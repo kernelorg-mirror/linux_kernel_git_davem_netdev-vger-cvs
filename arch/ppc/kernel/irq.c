@@ -286,7 +286,7 @@ int get_irq_list(char *buf)
 	for (j=0; j<smp_num_cpus; j++)
 		len += sprintf(buf+len, "CPU%d       ",j);
 	*(char *)(buf+len++) = '\n';
-	
+
 	for (i = 0 ; i < NR_IRQS ; i++) {
 		action = irq_action[i];
 		if (!action || !action->handler)
@@ -501,12 +501,14 @@ asmlinkage void do_IRQ(struct pt_regs *regs)
 	dcache_locked = unlock_dcache();	
 	hardirq_enter(cpu);
 #ifndef CONFIG_8xx		  
-#ifdef __SMP__	
+#ifdef __SMP__
 	if ( cpu != 0 )
 	{
 		if ( !lost_interrupts )
 		{
 			extern smp_message_recv(void);
+			goto out;
+			
 			ipi_count++;
 			smp_message_recv();
 			goto out;
@@ -780,7 +782,7 @@ __initfunc(void init_IRQ(void))
 		i8259_init();
 		route_pci_interrupts();
 		/*
-		 * According to the Carolina spec from ibm irq's 0,1,2, and 8
+		 * According to the Carolina spec from ibm irqs 0,1,2, and 8
 		 * must be edge triggered.  Also, the pci intrs must be level
 		 * triggered and _only_ isa intrs can be level sensitive
 		 * which are 3-7,9-12,14-15. 13 is special - it can be level.
@@ -813,6 +815,6 @@ __initfunc(void init_IRQ(void))
 
 		}
 		break;
-	}
+	}	
 #endif /* CONFIG_8xx */
 }

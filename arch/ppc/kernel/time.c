@@ -1,5 +1,5 @@
 /*
- * $Id: time.c,v 1.26 1998/04/01 07:46:01 geert Exp $
+ * $Id: time.c,v 1.27 1998/04/01 10:18:28 cort Exp $
  * Common time routines among all ppc machines.
  *
  * Written by Cort Dougan (cort@cs.nmt.edu) to merge
@@ -48,6 +48,8 @@
 /* this is set to the appropriate pmac/prep/chrp func in init_IRQ() */
 int (*set_rtc_time)(unsigned long);
 
+void smp_local_timer_interrupt(struct pt_regs *);
+
 /* keep track of when we need to update the rtc */
 unsigned long last_rtc_update = 0;
 
@@ -73,6 +75,7 @@ void timer_interrupt(struct pt_regs * regs)
 	 * this hack should leave for a better solution -- Cort */
 	unsigned dcache_locked = unlock_dcache();
 	
+if ( smp_processor_id() ) printk("SMP 1: timer intr\n");	
 	hardirq_enter(cpu);
 	
 	while ((dval = get_dec()) < 0) {
@@ -97,6 +100,10 @@ void timer_interrupt(struct pt_regs * regs)
 					last_rtc_update = xtime.tv_sec - 600; /* do it again in 60 s */
 		}
 	}
+#ifdef __SMP__
+	smp_local_timer_interrupt(regs);
+#endif		
+	
 	hardirq_exit(cpu);
 	/* restore the HID0 in case dcache was off - see idle.c
 	 * this hack should leave for a better solution -- Cort */

@@ -1,339 +1,311 @@
 /*
- * $Id: idle.c,v 1.32 1998/03/26 22:19:05 cort Exp $
+ * $Id: smp.c,v 1.20 1998/03/26 22:19:21 cort Exp $
  *
- * Idle daemon for PowerPC.  Idle daemon will handle any action
- * that needs to be taken when the system becomes idle.
+ * Smp support for ppc.
  *
- * Written by Cort Dougan (cort@cs.nmt.edu)
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version
- * 2 of the License, or (at your option) any later version.
+ * Written by Cort Dougan (cort@cs.nmt.edu) borrowing a great
+ * deal of code from the sparc and intel versions.
  */
-#define __KERNEL_SYSCALLS__
 
-#include <linux/errno.h>
-#include <linux/sched.h>
+
 #include <linux/kernel.h>
-#include <linux/mm.h>
+#include <linux/sched.h>
+#include <linux/tasks.h>
 #include <linux/smp.h>
 #include <linux/smp_lock.h>
-#include <linux/stddef.h>
+#include <linux/interrupt.h>
+#include <linux/kernel_stat.h>
+#include <linux/delay.h>
+#define __KERNEL_SYSCALLS__
 #include <linux/unistd.h>
-#include <linux/ptrace.h>
-#include <linux/malloc.h>
 
+#include <asm/ptrace.h>
+#include <asm/atomic.h>
+#include <asm/irq.h>
+#include <asm/page.h>
 #include <asm/pgtable.h>
-#include <asm/uaccess.h>
-#include <asm/system.h>
+#include <asm/spinlock.h>
+#include <asm/hardirq.h>
+#include <asm/softirq.h>
+#include <asm/init.h>
 #include <asm/io.h>
-#include <asm/smp_lock.h>
-#include <asm/processor.h>
-#include <asm/mmu.h>
-#include <asm/cache.h>
-#ifdef CONFIG_PMAC
-#include <asm/mediabay.h>
-#endif
 
-void zero_paged(void);
-void power_save(void);
-void inline htab_reclaim(void);
+#include "time.h"
 
-unsigned long htab_reclaim_on = 0;
-unsigned long zero_paged_on = 0;
+int smp_threads_ready = 0;
+volatile int smp_commenced = 0;
+int smp_num_cpus = 1;
+unsigned long cpu_present_map = 0;
+volatile int cpu_number_map[NR_CPUS];
+volatile unsigned long cpu_callin_map[NR_CPUS] = {0,};
+volatile int __cpu_logical_map[NR_CPUS];
+static unsigned char boot_cpu_id = 0;
+struct cpuinfo_PPC cpu_data[NR_CPUS];
+struct klock_info_struct klock_info = { KLOCK_CLEAR, 0 };
+volatile unsigned char active_kernel_processor = NO_PROC_ID;	/* Processor holding kernel spinlock		*/
 
-int idled(void *unused)
+volatile unsigned long ipi_count;
+volatile unsigned long hash_table_lock;
+
+unsigned int prof_multiplier[NR_CPUS];
+unsigned int prof_counter[NR_CPUS];
+
+int start_secondary(void *);
+
+extern int cpu_idle(void *unused);
+
+void smp_boot_cpus(void)
 {
-	int ret = -EPERM;
+	extern unsigned long secondary_entry[];
+	extern struct task_struct *current_set[NR_CPUS];
+	int i, timeout;
+	struct task_struct *p;
+	
+        printk("Entering SMP Mode...\n");
 
-	for (;;)
+	for (i = 0; i < NR_CPUS; i++) {
+		cpu_number_map[i] = -1;
+		prof_counter[i] = 1;
+		prof_multiplier[i] = 1;
+	}
+	
+	cpu_present_map = 0;
+	for(i=0; i < NR_CPUS; i++)
+		__cpu_logical_map[i] = -1;
+
+        smp_store_cpu_info(boot_cpu_id);
+        active_kernel_processor = boot_cpu_id;
+	current->processor = boot_cpu_id;
+        cpu_present_map |= 1;
+        cpu_number_map[boot_cpu_id] = 0;
+	__cpu_logical_map[0] = boot_cpu_id;
+	
+	if ( _machine != _MACH_Pmac )
 	{
-		__sti();
-		
-		/* endless loop with no priority at all */
-		current->priority = -100;
-		current->counter = -100;
-		
-		check_pgt_cache();
+		printk("SMP not supported on this machine.\n");
+		return;
+	}
+	
+        /* assume a 2nd processor for now */	
+        cpu_present_map |= (1 << 1); 
+	smp_num_cpus = 2;
+	
+	/* create a process for second processor */
+        kernel_thread(start_secondary, NULL, CLONE_PID);
+	p = task[1];
+	if ( !p )
+		panic("No idle task for secondary processor\n");
+	p->processor = 1;
+	current_set[1] = p;
+	/* need to flush here since secondary bat's aren't setup */
+	dcbf((volatile unsigned long *)&current_set[1]);
+	
+	/* setup entry point of secondary processor */
+	*(volatile unsigned long *)(0xf2800000)
+		= (unsigned long)secondary_entry-KERNELBASE;
+	eieio();
+	/* interrupt secondary to begin executing code */
+	*(volatile unsigned long *)(0xf80000c0) = 0L;
+	eieio();
+	/* wait to see if the secondary made a callin (is actually up) */
+	for ( timeout = 0; timeout < 15000 ; timeout++ )
+	{
+		if(cpu_callin_map[1])
+			break;
+		udelay(100);
+	}
+	if(cpu_callin_map[1]) {
+		cpu_number_map[1] = 1;
+		__cpu_logical_map[i] = 1;
+		printk("Processor 1 found.\n");
 
-		if ( !need_resched && zero_paged_on ) zero_paged();
-		if ( !need_resched && htab_reclaim_on ) htab_reclaim();
+#if 0 /* this sync's the decr's */
+		set_dec(decrementer_count);
+#endif
+		/* interrupt secondary to sync the time bases */
+		smp_message_pass(1,0xf0f0, 0, 0);
+		/* interrupt secondary to begin executing code */
+		/**(volatile unsigned long *)(0xf80000c0) = 0L;
+		eieio();*/
+	} else {
+		smp_num_cpus--;
+		printk("Processor %d is stuck.\n", 1);
+	}
+}
+
+void smp_commence(void)
+{
+	printk("SMP %d: smp_commence()\n",current->processor);
+	/*
+	 *	Lets the callin's below out of their loop.
+	 */
+	local_flush_tlb_all();
+	smp_commenced = 1;
+	local_flush_tlb_all();
+}
+
+/* intel needs this */
+void initialize_secondary(void)
+{
+}
+
+/* Activate a secondary processor. */
+int start_secondary(void *unused)
+{
+	printk("SMP %d: start_secondary()\n",current->processor);
+	smp_callin();
+	return cpu_idle(NULL);
+}
+
+void smp_callin(void)
+{
+	printk("SMP %d: smp_callin()\n",current->processor);
+        smp_store_cpu_info(1);
+	set_dec(decrementer_count);
+	
+	current->mm->mmap->vm_page_prot = PAGE_SHARED;
+	current->mm->mmap->vm_start = PAGE_OFFSET;
+	current->mm->mmap->vm_end = init_task.mm->mmap->vm_end;
+	
+	/* assume we're just the secondary processor for now */
+	cpu_callin_map[1] = 1;
+
+	while(!smp_commenced)
+		barrier();
+	__sti();
+}
+
+void smp_setup(char *str, int *ints)
+{
+	printk("SMP %d: smp_setup()\n",current->processor);
+}
+
+void smp_local_timer_interrupt(struct pt_regs * regs)
+{
+	int cpu = smp_processor_id();
+	extern void update_one_process(struct task_struct *,unsigned long,
+				       unsigned long,unsigned long,int);
+
+	if (!--prof_counter[cpu]) {
+		int user=0,system=0;
+		struct task_struct * p = current;
 
 		/*
-		 * Only processor 1 may sleep now since processor 2 would
-		 * never wake up.  Need to add timer code for processor 2
-		 * then it can sleep.
-		 *
-		 * Actually, this is even worse than that if we want to do this
-		 * efficiently so don't save power for now. -- Cort
+		 * After doing the above, we need to make like
+		 * a normal interrupt - otherwise timer interrupts
+		 * ignore the global interrupt lock, which is the
+		 * WrongThing (tm) to do.
 		 */
-#ifndef __SMP__
-		if ( !need_resched ) power_save();
-#endif /* __SMP__ */
-		schedule();
+
+		if (user_mode(regs))
+			user=1;
+		else
+			system=1;
+
+		if (p->pid) {
+			update_one_process(p, 1, user, system, cpu);
+
+			p->counter -= 1;
+			if (p->counter < 0) {
+				p->counter = 0;
+				need_resched = 1;
+			}
+			if (p->priority < DEF_PRIORITY) {
+				kstat.cpu_nice += user;
+				kstat.per_cpu_nice[cpu] += user;
+			} else {
+				kstat.cpu_user += user;
+				kstat.per_cpu_user[cpu] += user;
+			}
+
+			kstat.cpu_system += system;
+			kstat.per_cpu_system[cpu] += system;
+
+		}
+		prof_counter[cpu]=prof_multiplier[cpu];
 	}
-	ret = 0;
-	return ret;
 }
 
-
 /*
- * Mark 'zombie' pte's in the hash table as invalid.
- * This improves performance for the hash table reload code
- * a bit since we don't consider unused pages as valid.
+ * Dirty hack to get smp message passing working.
+ * Right now it only works for stop cpu's but will be setup
+ * later for more general message passing.
+ *
+ * As it is now, if we're sending two message as the same time
+ * we have race conditions.  I avoided doing locks here since
+ * all that works right now is the stop cpu message.
+ *
  *  -- Cort
  */
-PTE *reclaim_ptr = 0;
-void inline htab_reclaim(void)
+int smp_message[NR_CPUS];
+void smp_message_recv(void)
 {
-#ifndef CONFIG_8xx		
-#if 0	
-	PTE *ptr, *start;
-	static int dir = 1;
-#endif	
-	struct task_struct *p;
-	unsigned long valid = 0;
-	extern PTE *Hash, *Hash_end;
-	extern unsigned long Hash_size;
-
-	/* if we don't have a htab */
-	if ( Hash_size == 0 )
-		return;
-	lock_dcache(1);
-
-#if 0	
-	/* find a random place in the htab to start each time */
-	start = &Hash[jiffies%(Hash_size/sizeof(PTE))];
-	/* go a different direction each time */
-	dir *= -1;
-        for ( ptr = start;
-	      !need_resched && (ptr != Hash_end) && (ptr != Hash);
-	      ptr += dir)
-	{
-#else
-	if ( !reclaim_ptr ) reclaim_ptr = Hash;
-	while ( !need_resched )
-	{
-		reclaim_ptr++;
-		if ( reclaim_ptr == Hash_end ) reclaim_ptr = Hash;
-#endif	  
-		if (!reclaim_ptr->v)
-			continue;
-		valid = 0;
-		for_each_task(p)
-		{
-			if ( need_resched )
-				goto out;
-			/* if this vsid/context is in use */
-			if ( (reclaim_ptr->vsid >> 4) == p->mm->context )
-			{
-				valid = 1;
-				break;
-			}
-		}
-		if ( valid )
-			continue;
-		/* this pte isn't used */
-		reclaim_ptr->v = 0;
-	}
-out:
-	if ( need_resched ) printk("need_resched: %x\n", need_resched);
-	unlock_dcache();
-#endif /* CONFIG_8xx */
-}
+	int msg = smp_message[smp_processor_id()];
 	
-/*
- * Syscall entry into the idle task. -- Cort
- */
-asmlinkage int sys_idle(void)
-{
-	extern int media_bay_task(void *);
-	if(current->pid != 0)
-		return -EPERM;
-
-#ifdef CONFIG_PMAC
-	if (media_bay_present)
-		kernel_thread(media_bay_task, NULL, 0);
-#endif
-
-	idled(NULL);
-	return 0; /* should never execute this but it makes gcc happy -- Cort */
-}
-
-#ifdef __SMP__
-/*
- * SMP entry into the idle task - calls the same thing as the
- * non-smp versions. -- Cort
- */
-int cpu_idle(void *unused)
-{
-	idled(unused);
-	return 0; 
-}
-#endif /* __SMP__ */
-
-/*
- * vars for idle task zero'ing out pages
- */
-unsigned long zero_list = 0;	/* head linked list of pre-zero'd pages */
-unsigned long bytecount = 0;	/* pointer into the currently being zero'd page */
-unsigned long zerocount = 0;	/* # currently pre-zero'd pages */
-unsigned long zerototal = 0;	/* # pages zero'd over time -- for ooh's and ahhh's */
-unsigned long zeropage_hits = 0;/* # zero'd pages request that we've done */
-unsigned long zeropage_calls = 0;/* # zero'd pages request that've been made */
-#define PAGE_THRESHOLD 96       /* how many pages to keep pre-zero'd */
-
-/*
- * Returns a pre-zero'd page from the list otherwise returns
- * NULL.
- */
-unsigned long get_prezerod_page(void)
-{
-	unsigned long page;
-
-	atomic_inc((atomic_t *)&zeropage_calls);
-	if ( zero_list )
+	printk("SMP %d: smp_message_recv() msg %x\n", smp_processor_id(),msg);
+	
+	/* make sure msg is for us */
+	if ( msg == -1 ) return;
+printk("recv after msg check\n");	
+	switch( msg )
 	{
-		/* atomically remove this page from the list */
-		asm (	"101:lwarx  %1,0,%2\n"  /* reserve zero_list */
-			"    lwz    %0,0(%1)\n" /* get next -- new zero_list */
-			"    stwcx. %0,0,%2\n"  /* update zero_list */
-			"    bne-   101b\n"     /* if lost reservation try again */
-			: "=&r" (zero_list), "=&r" (page)
-			: "r" (&zero_list)
-			: "cc" );
-		/* we can update zerocount after the fact since it is not
-		 * used for anything but control of a loop which doesn't
-		 * matter since it won't effect anything if it zero's one
-		 * less page -- Cort
-		 */
-		atomic_inc((atomic_t *)&zeropage_hits);
-		atomic_dec((atomic_t *)&zerocount);
-		need_resched = 1;
-		
-		/* zero out the pointer to next in the page */
-		*(unsigned long *)page = 0;
-		return page;
+	case MSG_STOP_CPU:
+		__cli();
+		while (1) ;
+		break;
+	case 0xf0f0: /* syncing time bases - just return */
+		break;
+	default:
+		printk("SMP %d: smp_message_recv(): unknown msg %d\n",
+		       smp_processor_id(), msg);
+		break;
 	}
+	/* reset message */
+	smp_message[smp_processor_id()] = -1;
+}
+
+spinlock_t mesg_pass_lock = SPIN_LOCK_UNLOCKED;
+void smp_message_pass(int target, int msg, unsigned long data, int wait)
+{
+	printk("SMP %d: sending smp message\n", current->processor);
+
+	spin_lock(&mesg_pass_lock);
+	if ( _machine != _MACH_Pmac )
+		return;
+
+#define OTHER (~smp_processor_id() & 1)
+	
+	switch( target )
+	{
+	case MSG_ALL:
+		smp_message[smp_processor_id()] = msg;
+		/* fall through */
+	case MSG_ALL_BUT_SELF:
+		smp_message[OTHER] = msg;
+		break;
+	default:
+		smp_message[target] = msg;
+		break;
+	}
+	/* interrupt secondary processor */
+	/**(volatile unsigned long *)(0xf80000c0) = 0xffffffff;
+	eieio();*/
+	*(volatile unsigned long *)(0xf80000c0) = 0;
+	/* interrupt primary */
+	/**(volatile unsigned long *)(0xf3019000);*/
+	spin_unlock(&mesg_pass_lock);	
+}
+
+int setup_profiling_timer(unsigned int multiplier)
+{
 	return 0;
 }
 
-/*
- * Experimental stuff to zero out pages in the idle task
- * to speed up get_free_pages(). Zero's out pages until
- * we've reached the limit of zero'd pages.  We handle
- * reschedule()'s in here so when we return we know we've
- * zero'd all we need to for now.
- */
-void zero_paged(void)
+__initfunc(void smp_store_cpu_info(int id))
 {
-	unsigned long pageptr = 0;	/* current page being zero'd */
-	pte_t *pte;
-	
-	while ( zerocount <= PAGE_THRESHOLD )
-	{
-		/*
-		 * Mark a page as reserved so we can mess with it
-		 * If we're interrupted we keep this page and our place in it
-		 * since we validly hold it and it's reserved for us.
-		 */
-		pageptr = __get_free_pages(GFP_ATOMIC, 0);
-		if ( !pageptr )
-			return;
-		
-		if ( need_resched )
-			schedule();
-		
-		/*
-		 * Make the page no cache so we don't blow our cache with 0's
-		 */
-		pte = find_pte(init_task.mm, pageptr);
-		if ( !pte )
-		{
-			printk("pte NULL in zero_paged()\n");
-			return;
-		}
-		
-		pte_uncache(*pte);
-		flush_tlb_page(find_vma(init_task.mm,pageptr),pageptr);
-	
-		/*
-		 * Important here to not take time away from real processes.
-		 */
-		for ( bytecount = 0; bytecount < PAGE_SIZE ; bytecount += 4 )
-		{
-			if ( need_resched )
-				schedule();
-			*(unsigned long *)(bytecount + pageptr) = 0;
-		}
-		
-		/*
-		 * If we finished zero-ing out a page add this page to
-		 * the zero_list atomically -- we can't use
-		 * down/up since we can't sleep in idle.
-		 * Disabling interrupts is also a bad idea since we would
-		 * steal time away from real processes.
-		 * We can also have several zero_paged's running
-		 * on different processors so we can't interfere with them.
-		 * So we update the list atomically without locking it.
-		 * -- Cort
-		 */
-		/* turn cache on for this page */
-		pte_cache(*pte);
-		flush_tlb_page(find_vma(init_task.mm,pageptr),pageptr);
-		
-		/* atomically add this page to the list */
-		asm (	"101:lwarx  %0,0,%1\n"  /* reserve zero_list */
-			"    stw    %0,0(%2)\n" /* update *pageptr */
-#ifdef __SMP__
-			"    sync\n"            /* let store settle */
-#endif			
-			"    mr     %0,%2\n"    /* update zero_list in reg */
-			"    stwcx. %2,0,%1\n"  /* update zero_list in mem */
-			"    bne-   101b\n"     /* if lost reservation try again */
-			: "=&r" (zero_list)
-			: "r" (&zero_list), "r" (pageptr)
-			: "cc" );
-		/*
-		 * This variable is used in the above loop and nowhere
-		 * else so the worst that could happen is we would
-		 * zero out one more or one less page than we want
-		 * per processor on the machine.  This is because
-		 * we could add our page to the list but not have
-		 * zerocount updated yet when another processor
-		 * reads it.  -- Cort
-		 */
-		atomic_inc((atomic_t *)&zerocount);
-		atomic_inc((atomic_t *)&zerototal);
-	}
+        struct cpuinfo_PPC *c = &cpu_data[id];
+
+        c->loops_per_sec = loops_per_sec;
+        c->pvr = _get_PVR();
 }
 
-int powersave_mode = HID0_DOZE;
-
-void power_save(void)
-{
-	unsigned long msr, hid0;
-
-	/* only sleep on the 603-family/750 processors */
-	switch (_get_PVR() >> 16) {
-	case 3:			/* 603 */
-	case 6:			/* 603e */
-	case 7:			/* 603ev */
-	case 8:			/* 750 */
-		break;
-	default:
-		return;
-	}
-	
-	save_flags(msr);
-	cli();
-	if (!need_resched) {
-		asm("mfspr %0,1008" : "=r" (hid0) :);
-		hid0 &= ~(HID0_NAP | HID0_SLEEP | HID0_DOZE);
-		hid0 |= powersave_mode | HID0_DPM;
-		asm("mtspr 1008,%0" : : "r" (hid0));
-		msr |= MSR_POW;
-	}
-	restore_flags(msr);
-}
