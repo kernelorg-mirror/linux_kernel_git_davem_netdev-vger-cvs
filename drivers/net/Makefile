@@ -290,6 +290,14 @@ else
   endif
 endif
 
+ifeq ($(CONFIG_MYRI_SBUS),y)
+L_OBJS += myri_sbus.o
+else
+  ifeq ($(CONFIG_MYRI_SBUS),m)
+  M_OBJS += myri_sbus.o
+  endif
+endif
+
 ifeq ($(CONFIG_AT1700),y)
 L_OBJS += at1700.o
 else

@@ -79,6 +79,7 @@ extern int smc_init( struct device * );
 extern int sparc_lance_probe(struct device *);
 extern int happy_meal_probe(struct device *);
 extern int qec_probe(struct device *);
+extern int myri_sbus_probe(struct device *);
 extern int atarilance_probe(struct device *);
 extern int a2065_probe(struct device *);
 extern int ariadne_probe(struct device *);
@@ -232,6 +233,9 @@ ethif_probe(struct device *dev)
 #endif
 #ifdef CONFIG_SUNQE
 	&& qec_probe(dev)
+#endif
+#ifdef CONFIG_MYRI_SBUS
+	&& myri_sbus_probe(dev)
 #endif
 	&& 1 ) {
 	return 1;	/* -ENODEV or -EAGAIN would be more accurate. */
