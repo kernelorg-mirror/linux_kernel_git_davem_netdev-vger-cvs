@@ -42,8 +42,8 @@ struct Sun_Machine_Models Sun_Machines[NUM_SUN_MACHINES] = {
 { "Sun4c SparcStation IPX", (SM_SUN4C | SM_4C_IPX) },
 /* Finally, early Sun4m's */
 { "Sun4m SparcSystem 600", (SM_SUN4M | SM_4M_SS60) },
-{ "Sun4m ??? SS50 ???", (SM_SUN4M | SM_4M_SS50) },
-{ "Sun4m ??? SS40 ???", (SM_SUN4M | SM_4M_SS40) },
+{ "Sun4m SparcStation10", (SM_SUN4M | SM_4M_SS50) },
+{ "Sun4m SparcStation5", (SM_SUN4M | SM_4M_SS40) },
 /* One entry for the OBP arch's which are sun4d, sun4e, and newer sun4m's */
 { "Sun4M OBP based system", (SM_SUN4M_OBP | 0x0) } };
 
