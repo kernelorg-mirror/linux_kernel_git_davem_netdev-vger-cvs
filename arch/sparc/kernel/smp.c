@@ -425,7 +425,8 @@ struct smp_funcall {
  * this with either a broadcast conditional variable, a resource adaptive
  * generic mutex, or a convoy semaphore scheme of some sort.  No reason
  * we can't let multiple processors in here if the appropriate locking
- * is done.
+ * is done.  Note that such a scheme assumes we will have a
+ * prioritized ipi scheme using different software level irq's.
  */
 void smp_cross_call(smpfunc_t func, unsigned long arg1, unsigned long arg2,
 		    unsigned long arg3, unsigned long arg4, unsigned long arg5)

@@ -973,8 +973,13 @@ static void update_process_times(unsigned long ticks, unsigned long system)
 			 * Idle processor found, do we have anything
 			 * we could run?
 			 */
+#ifndef __sparc__
 			if (!(0x7fffffff & smp_process_available))
 				continue;
+#else
+			if (!(read_smp_counter(&smp_process_available)))
+				continue;
+#endif
 		}
 		/* Ok, we should reschedule, do the magic */
 		if (i==cpu)
