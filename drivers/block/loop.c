@@ -364,7 +364,7 @@ static int create_missing_block(struct loop_device *lo, int block, int blksize)
 
 	if (retval < 0) {
 		printk(KERN_WARNING "loop: cannot create block - FS write failed: code %d\n", 
-									(int)retval);
+									retval);
 		return FALSE;
 	} else {
 		return TRUE;
@@ -489,13 +489,16 @@ static int loop_clr_fd(struct loop_device *lo, kdev_t dev)
 static int loop_set_status(struct loop_device *lo, struct loop_info *arg)
 {
 	struct loop_info info;
+	int err;
 
 	if (!lo->lo_dentry)
 		return -ENXIO;
 	if (!arg)
 		return -EINVAL;
-	if (copy_from_user(&info, arg, sizeof(info)))
-		return -EFAULT;
+	err = verify_area(VERIFY_READ, arg, sizeof(info));
+	if (err)
+		return err;
+	copy_from_user(&info, arg, sizeof(info));
 	if ((unsigned int) info.lo_encrypt_key_size > LO_KEY_SIZE)
 		return -EINVAL;
 	switch (info.lo_encrypt_type) {
@@ -546,11 +549,15 @@ static int loop_set_status(struct loop_device *lo, struct loop_info *arg)
 static int loop_get_status(struct loop_device *lo, struct loop_info *arg)
 {
 	struct loop_info	info;
+	int err;
 	
 	if (!lo->lo_dentry)
 		return -ENXIO;
 	if (!arg)
 		return -EINVAL;
+	err = verify_area(VERIFY_WRITE, arg, sizeof(info));
+	if (err)
+		return err;
 	memset(&info, 0, sizeof(info));
 	info.lo_number = lo->lo_number;
 	info.lo_device = kdev_t_to_nr(lo->lo_dentry->d_inode->i_dev);
@@ -565,7 +572,8 @@ static int loop_get_status(struct loop_device *lo, struct loop_info *arg)
 		memcpy(info.lo_encrypt_key, lo->lo_encrypt_key,
 		       lo->lo_encrypt_key_size);
 	}
-	return copy_to_user(arg, &info, sizeof(info));
+	copy_to_user(arg, &info, sizeof(info));
+	return 0;
 }
 
 static int lo_ioctl(struct inode * inode, struct file * file,

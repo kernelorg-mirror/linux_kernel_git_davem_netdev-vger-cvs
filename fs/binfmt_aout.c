@@ -90,8 +90,6 @@ do_aout_core_dump(long signr, struct pt_regs * regs)
 	struct user dump;
 #if defined(__alpha__)
 #       define START_DATA(u)	(u.start_data)
-#elif defined(CONFIG_ARM)
-#	define START_DATA(u)	((u.u_tsize << PAGE_SHIFT) + u.start_code)
 #elif defined(__sparc__)
 #       define START_DATA(u)    (u.u_tsize)
 #elif defined(__i386__) || defined(__mc68000__)
@@ -269,7 +267,7 @@ static unsigned long * create_aout_tables(char * p, struct linux_binprm * bprm)
 	envp = (char **) sp;
 	sp -= argc+1;
 	argv = (char **) sp;
-#if defined(__i386__) || defined(__mc68000__) || defined(CONFIG_ARM)
+#if defined(__i386__) || defined(__mc68000__)
 	put_user((unsigned long) envp,--sp);
 	put_user((unsigned long) argv,--sp);
 #endif
@@ -323,7 +321,7 @@ static inline int do_load_aout_binary(struct linux_binprm * bprm, struct pt_regs
 	current->personality = PER_LINUX;
 	fd_offset = N_TXTOFF(ex);
 
-#if defined(__i386__) || defined(CONFIG_ARM)
+#ifdef __i386__
 	if (N_MAGIC(ex) == ZMAGIC && fd_offset != BLOCK_SIZE) {
 		printk(KERN_NOTICE "N_TXTOFF != BLOCK_SIZE. See a.out.h.\n");
 		return -ENOEXEC;
@@ -332,12 +330,6 @@ static inline int do_load_aout_binary(struct linux_binprm * bprm, struct pt_regs
 	if (N_MAGIC(ex) == ZMAGIC && ex.a_text &&
 	    (fd_offset < bprm->dentry->d_inode->i_sb->s_blocksize)) {
 		printk(KERN_NOTICE "N_TXTOFF < BLOCK_SIZE. Please convert binary.\n");
-		return -ENOEXEC;
-	}
-#endif
-#if defined(CONFIG_ARM)
-	if (N_MACHTYPE(ex) != M_ARM) {
-		printk(KERN_NOTICE "Binary != ARM.  Please recompile binary.\n");
 		return -ENOEXEC;
 	}
 #endif
@@ -391,23 +383,11 @@ static inline int do_load_aout_binary(struct linux_binprm * bprm, struct pt_regs
 #endif
 
 	if (N_MAGIC(ex) == OMAGIC) {
-#if defined(__alpha__) || defined(__sparc__) || defined(CONFIG_ARM)
-#if !defined(CONFIG_ARM)
+#if defined(__alpha__) || defined(__sparc__)
 		do_mmap(NULL, N_TXTADDR(ex) & PAGE_MASK,
 			ex.a_text+ex.a_data + PAGE_SIZE - 1,
 			PROT_READ|PROT_WRITE|PROT_EXEC,
 			MAP_FIXED|MAP_PRIVATE, 0);
-#else
-		/* shouldn't there be some error checking on this? */
-		error = do_mmap(NULL, N_TXTADDR(ex) & PAGE_MASK,
-				ex.a_text+ex.a_data,
-				PROT_READ|PROT_WRITE|PROT_EXEC,
-				MAP_FIXED|MAP_PRIVATE, 0);
-		if (error != (N_TXTADDR(ex) & PAGE_MASK)) {
-			send_sig(SIGKILL, current, 0);
-			return error;
-		}
-#endif
 		read_exec(bprm->dentry, fd_offset, (char *) N_TXTADDR(ex),
 			  ex.a_text+ex.a_data, 0);
 #else
@@ -422,10 +402,8 @@ static inline int do_load_aout_binary(struct linux_binprm * bprm, struct pt_regs
 			printk(KERN_NOTICE "executable not page aligned\n");
 
 		fd = open_dentry(bprm->dentry, O_RDONLY);
-		if (fd < 0) { /* RMK: can't return to calling process... send it a SIGKILL */
-			send_sig(SIGKILL, current, 0);
+		if (fd < 0)
 			return fd;
-		}
 		file = fcheck(fd);
 
 		if (!file->f_op || !file->f_op->mmap) {
@@ -483,11 +461,7 @@ beyond_if:
 	start_thread(regs, ex.a_entry, p);
 	if (current->flags & PF_PTRACED)
 		send_sig(SIGTRAP, current, 0);
-#ifndef CONFIG_ARM
 	return 0;
-#else
-	return regs->ARM_r0;
-#endif
 }
 
 
@@ -547,7 +521,7 @@ do_load_aout_library(int fd)
 
 	/* For  QMAGIC, the starting address is 0x20 into the page.  We mask
 	   this off to get the starting address for the page */
-#ifndef CONFIG_ARM  
+
 	start_addr =  ex.a_entry & 0xfffff000;
 
 	/* Now use mmap to map the library into memory. */
@@ -555,17 +529,6 @@ do_load_aout_library(int fd)
 			PROT_READ | PROT_WRITE | PROT_EXEC,
 			MAP_FIXED | MAP_PRIVATE | MAP_DENYWRITE,
 			N_TXTOFF(ex));
-#else
-	start_addr = ex.a_entry & 0xffff8000;	/* shouldn't this be in a header file? */
-	if (N_MAGIC(ex) != QMAGIC)
-		return -ENOEXEC;
-
-	/* Now use mmap to map the library into memory. */
-	error = do_mmap(file, start_addr, ex.a_text + ex.a_data,
-			PROT_READ | PROT_WRITE | PROT_EXEC,
-			MAP_FIXED | MAP_PRIVATE | MAP_DENYWRITE,
-			0);
-#endif
 	retval = error;
 	if (error != start_addr)
 		goto out_putf;
