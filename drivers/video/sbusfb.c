@@ -1085,6 +1085,10 @@ sizechange:
 	case FBTYPE_MDICOLOR:
 		p = cgfourteenfb_init(fb); break;
 #endif
+#ifdef CONFIG_FB_P9100
+	case FBTYPE_P9100COLOR:
+		p = p9100fb_init(fb); break;
+#endif
 	}
 	
 	if (!p) {
@@ -1148,6 +1152,8 @@ static inline int known_card(char *name)
 		return FBTYPE_SUN2BW;
 	if (!strcmp(name, "tcx"))
 		return FBTYPE_TCXCOLOR;
+	if (!strcmp(name, "p9100"))
+		return FBTYPE_P9100COLOR;
 	return FBTYPE_NOTYPE;
 }
 
