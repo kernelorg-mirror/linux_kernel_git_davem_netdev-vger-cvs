@@ -155,7 +155,10 @@ static ssize_t proc_mpc_read(struct file *file, char *buff,
 	if (*pos >= length) length = 0;
 	else {
 	  if ((count + *pos) > length) count = length - *pos;
-	  copy_to_user(buff, (char *)page , count);
+	  if (copy_to_user(buff, (char *)page , count)) {
+ 		  free_page(page);
+		  return -EFAULT;
+          }
 	  *pos += count;
 	}
 
