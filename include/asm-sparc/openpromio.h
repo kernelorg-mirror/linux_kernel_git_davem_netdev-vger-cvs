@@ -2,8 +2,8 @@
 #define	_SPARC_OPENPROMIO_H
 
 
-#include <sys/ioctl.h>
-#include <sys/types.h>
+#include <linux/ioctl.h>
+#include <linux/types.h>
 
 
 /*
