@@ -152,13 +152,8 @@ int sock_setsockopt(struct socket *sock, int level, int optname,
 	}
 #endif	
 		
-  	if(optlen<sizeof(int)) {
-#if 1 /* DaveM Debugging */
-		printk("sock_setsockopt: optlen is %d, going on anyways.\n", optlen);
-#else
+  	if(optlen<sizeof(int))
   		return(-EINVAL);
-#endif
-	}
   	
 	err = get_user(val, (int *)optval);
 	if (err)
@@ -195,7 +190,7 @@ int sock_setsockopt(struct socket *sock, int level, int optname,
 			 *	is best
 			 */
 			 
-			printk(KERN_DEBUG "setting SO_SNDBUF %d\n", val);
+			/* printk(KERN_DEBUG "setting SO_SNDBUF %d\n", val); */
 			if (val > sysctl_wmem_max)
 				return -EINVAL;
 
@@ -212,7 +207,7 @@ int sock_setsockopt(struct socket *sock, int level, int optname,
 			break;
 
 		case SO_RCVBUF:
-			printk(KERN_DEBUG "setting SO_RCVBUF %d\n", val);
+			/* printk(KERN_DEBUG "setting SO_RCVBUF %d\n", val); */
 
 			if (val > sysctl_rmem_max)
 				return -EINVAL;
