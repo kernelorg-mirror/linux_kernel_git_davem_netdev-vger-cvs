@@ -295,7 +295,8 @@ init_restart_lance (struct lance_private *lp)
 	;
     if ((i == 100) || (ll->rdp & LE_C0_ERR)){
 	printk ("LANCE unopened after %d ticks, csr0=%4.4x.\n", i, ll->rdp);
-	printk ("dcsr=%8.8x\n", (unsigned int) lp->ledma->regs->cond_reg);
+	if (lp->ledma)
+	    printk ("dcsr=%8.8x\n", (unsigned int) lp->ledma->regs->cond_reg);
 	return -1;
     }
 
@@ -509,6 +510,7 @@ lance_open (struct device *dev)
     dev->start = 1;
 
     status = init_restart_lance (lp);
+    if (lp->ledma)
 	lp->ledma->regs->cond_reg |= DMA_INT_ENAB;
 #if 0
     /* To emulate SunOS, we add a route to the local network */
