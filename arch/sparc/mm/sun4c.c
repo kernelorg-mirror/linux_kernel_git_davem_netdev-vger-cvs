@@ -390,12 +390,18 @@ sun4c_get_context(void)
  * routine directly, use sparc_alloc_io() instead.
  */
 void
-sun4c_mapioaddr(unsigned long physaddr, unsigned long virt_addr, int bus_type)
+sun4c_mapioaddr(unsigned long physaddr, unsigned long virt_addr,
+		int bus_type, int rdonly)
 {
   unsigned long page_entry;
 
   page_entry = ((physaddr >> PAGE_SHIFT) & _SUN4C_PFN_MASK);
-  page_entry |= (PTE_V | PTE_ACC | PTE_NC | PTE_IO);  /* kernel io addr */
+
+  if(!rdonly)
+	  page_entry |= (PTE_V | PTE_ACC | PTE_NC | PTE_IO);  /* kernel io addr */
+  else
+	  page_entry |= (PTE_V | PTE_P | PTE_NC | PTE_IO);  /* readonly io addr */
+
   page_entry &= (~PTE_RESV);
 
   /* Maybe have to do something with the bus_type on sun4c's? */
@@ -418,6 +424,8 @@ extern unsigned long eintstack, intstack;
  */
 extern unsigned long start;
 
+static unsigned long mempool;  /* This allows us to work with elf bootloaders */
+
 unsigned long
 sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 {
@@ -428,15 +436,13 @@ sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 	pmd_t *pmdp;
 	pte_t *ptep;
 
+	mempool = start_mem;
+
 	/* 127 on most sun4c's, 255 on SS2 and IPX. */
 	invalid_segment = (num_segmaps - 1);
 
 	memset(swapper_pg_dir, 0, PAGE_SIZE);
 	memset(pg0, 0, PAGE_SIZE);
-	start_mem = PAGE_ALIGN(start_mem);
-	start_mem = free_area_init(start_mem, end_mem);
-	start_mem = PAGE_ALIGN(start_mem);
-
 	/* Delete low mapping of the kernel and sanitize invalid segmap. */
 	for(vaddr=0; vaddr<(4*1024*1024); vaddr+=SUN4C_REAL_PGDIR_SIZE) 
 		put_segmap(vaddr, invalid_segment);
@@ -447,7 +453,7 @@ sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 	for(i=num_segmaps; i<PSEG_ENTRIES; i++) phys_seg_map[i] = PSEG_RSV;
 
 	kern_begin = KERNBASE;
-	kern_end = (((unsigned long) &end) + (512*1024)); /* hope 512k is enough */
+	kern_end = ((unsigned long) &end);
 	prom_begin = LINUX_OPPROM_BEGVM;
 	prom_end = LINUX_OPPROM_ENDVM;
 
@@ -471,16 +477,12 @@ sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 	 * just invalidating the relevant pte's.
 	 */
 
-	/* XXX This code DOES NOT work with elf Solaris bootloaders as of yet, XXX
-	 * XXX I need to rewrite this NOW!                                     XXX
-	 */
-
 	for(vaddr = KERNBASE; vaddr < end_mem; vaddr+=PAGE_SIZE) {
 		pgdp = sun4c_pgd_offset(current, vaddr);
 		pmdp = sun4c_pmd_offset(pgdp, vaddr);
 		if(sun4c_pmd_none(*pmdp)) {
-			pgd_set(pgdp, (pte_t *) start_mem);
-			start_mem += PAGE_SIZE;
+			pgd_set(pgdp, (pte_t *) mempool);
+			mempool += PAGE_SIZE;
 		}
 		ptep = sun4c_pte_offset(pmdp, vaddr);
 		*ptep = sun4c_mk_pte(vaddr, SUN4C_PAGE_KERNEL);
@@ -560,6 +562,10 @@ sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 		put_segmap(addr, phys_seg--);
 	}
 	phys_seg_map[IOBASE_SUN4C_SEGMAP] = PSEG_RSV;
+
+	start_mem = PAGE_ALIGN(mempool);
+	start_mem = free_area_init(start_mem, end_mem);
+	start_mem = PAGE_ALIGN(start_mem);
 
 	/* That should be it. */
 	invalidate();
