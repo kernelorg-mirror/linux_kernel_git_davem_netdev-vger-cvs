@@ -1,4 +1,4 @@
-/* $Id: sab82532.c,v 1.3 1997-09-03 11:54:55 ecd Exp $
+/* $Id: sab82532.c,v 1.4 1997-09-03 17:04:21 ecd Exp $
  * sab82532.c: ASYNC Driver for the SIEMENS SAB82532 DUSCC.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -41,8 +41,8 @@ static int sab82532_refcount;
 #define WAKEUP_CHARS 256
 
 /* Set of debugging defines */
-#undef SERIAL_DEBUG_INTR
 #undef SERIAL_DEBUG_OPEN
+#undef SERIAL_DEBUG_INTR
 #undef SERIAL_DEBUG_FLOW
 #undef SERIAL_DEBUG_WAIT_UNTIL_SENT
 
@@ -138,7 +138,6 @@ static struct ebrg_struct ebrg_table[] = {
 	{  307200,	 3,	 1 },
 	{  614400,	 3,	 0 },
 	{  921600,	 0,	 1 },
-	{ 1843200,	 0,	 0 }
 };
 
 #define NR_EBRG_VALUES	(sizeof(ebrg_table)/sizeof(struct ebrg_struct))
@@ -256,7 +255,7 @@ static inline void receive_chars(struct sab82532 *info,
 
 	/* Issue a FIFO read command in case we where idle. */
 	if (stat->sreg.isr0 & SAB82532_ISR0_TIME) {
-		while (info->regs->r.star & SAB82532_STAR_CEC)
+		if (info->regs->r.star & SAB82532_STAR_CEC)
 			udelay(1);
 		info->regs->w.cmdr = SAB82532_CMDR_RFRD;
 	}
@@ -267,16 +266,16 @@ static inline void receive_chars(struct sab82532 *info,
 
 	/* Issue Receive Message Complete command. */
 	if (free_fifo) {
-		while (info->regs->r.star & SAB82532_STAR_CEC)
+		if (info->regs->r.star & SAB82532_STAR_CEC)
 			udelay(1);
 		info->regs->w.cmdr = SAB82532_CMDR_RMC;
 	}
 
-#if 0
-printk("RX[%d]:", count >> 1);
-#endif
 	for (i = 0; i < count; ) {
 		if (tty->flip.count >= TTY_FLIPBUF_SIZE) {
+#if 1
+			printk("sab82532: receive_chars: tty overrun\n");
+#endif
 			info->icount.buf_overrun++;
 			break;
 		}
@@ -286,9 +285,6 @@ printk("RX[%d]:", count >> 1);
 		status = buf[i++];
 		info->icount.rx++;
 
-#if 0
-printk(" %02x:%02x", (unsigned char)*(tty->flip.char_buf_ptr - 1), status);
-#endif
 #ifdef SERIAL_DEBUG_INTR
                 printk("DR%02x:%02x...", (unsigned char)*(tty->flip.char_buf_ptr - 1), status);
 #endif
@@ -306,13 +302,7 @@ printk(" %02x:%02x", (unsigned char)*(tty->flip.char_buf_ptr - 1), status);
 #endif
 		else
 			*tty->flip.flag_buf_ptr++ = TTY_NORMAL;
-#if 0
-printk(":%02x", (unsigned char)*(tty->flip.flag_buf_ptr - 1));
-#endif
 	}
-#if 0
-printk("\n");
-#endif
 
 	queue_task(&tty->flip.tqueue, &tq_timer);
 }
@@ -332,26 +322,17 @@ static inline void transmit_chars(struct sab82532 *info,
 	}
 
 	/* Stuff 32 bytes into Transmit FIFO. */
-#if 0
-printk("TX:");
-#endif
 	info->all_sent = 0;
 	for (i = 0; i < info->xmit_fifo_size; i++) {
-#if 0
-printk(" %02x", info->xmit_buf[info->xmit_tail]);
-#endif
 		info->regs->w.xfifo[i] = info->xmit_buf[info->xmit_tail++];
 		info->xmit_tail &= (SERIAL_XMIT_SIZE - 1);
 		info->icount.tx++;
 		if (--info->xmit_cnt <= 0)
 			break;
 	}
-#if 0
-printk("\n");
-#endif
 
 	/* Issue a Transmit Frame command. */
-	while (info->regs->r.star & SAB82532_STAR_CEC)
+	if (info->regs->r.star & SAB82532_STAR_CEC)
 		udelay(1);
 	info->regs->w.cmdr = SAB82532_CMDR_XF;
 
@@ -636,10 +617,10 @@ static int startup(struct sab82532 *info)
 	/*
 	 * Clear the FIFO buffers.
 	 */
-	while (info->regs->r.star & SAB82532_STAR_CEC)
+	if (info->regs->r.star & SAB82532_STAR_CEC)
 		udelay(1);
 	info->regs->w.cmdr = SAB82532_CMDR_RRES;
-	while (info->regs->r.star & SAB82532_STAR_CEC)
+	if (info->regs->r.star & SAB82532_STAR_CEC)
 		udelay(1);
 	info->regs->w.cmdr = SAB82532_CMDR_XRES;
 
@@ -818,7 +799,7 @@ static void change_speed(struct sab82532 *info)
 	/* Determine EBRG values based on baud rate */
 	i = cflag & CBAUD;
 	if (i & CBAUDEX) {
-		i &= ~CBAUDEX;
+		i &= ~(CBAUDEX);
 		if ((i < 1) || ((i + 15) >= NR_EBRG_VALUES))
 			info->tty->termios->c_cflag &= ~CBAUDEX;
 		else
@@ -863,8 +844,8 @@ static void change_speed(struct sab82532 *info)
 	save_flags(flags); cli();
 	info->regs->w.dafo = dafo;
 	info->regs->w.bgr = ebrg & 0xff;
-	info->regs->w.ccr2 &= ~(0xc0);
-	info->regs->w.ccr2 |= (ebrg >> 2) & 0xc0;
+	info->regs->rw.ccr2 &= ~(0xc0);
+	info->regs->rw.ccr2 |= (ebrg >> 2) & 0xc0;
 	if (info->flags & ASYNC_CTS_FLOW) {
 		info->regs->rw.mode &= ~(SAB82532_MODE_RTS);
 		info->regs->rw.mode |= SAB82532_MODE_FRTS;
@@ -1022,7 +1003,7 @@ static void sab82532_send_xchar(struct tty_struct *tty, char ch)
 	if (serial_paranoia_check(info, tty->device, "sab82532_send_xchar"))
 		return;
 
-	while (info->regs->r.star & SAB82532_STAR_TEC)
+	if (info->regs->r.star & SAB82532_STAR_TEC)
 		udelay(1);
 	info->regs->w.tic = ch;
 }
@@ -1716,7 +1697,7 @@ static int block_til_ready(struct tty_struct *tty, struct file * filp,
 		}
 		if (!(info->flags & ASYNC_CALLOUT_ACTIVE) &&
 		    !(info->flags & ASYNC_CLOSING) &&
-		    (do_clocal || (info->regs->r.vstr & SAB82532_VSTR_CD)))
+		    (do_clocal || !(info->regs->r.vstr & SAB82532_VSTR_CD)))
 			break;
 		if (current->signal & ~current->blocked) {
 			retval = -ERESTARTSYS;
@@ -1875,7 +1856,7 @@ int sab82532_read_proc(char *page, char **start, off_t off, int count,
 	int i, len = 0;
 	off_t	begin = 0;
 
-	len += sprintf(page, "serinfo:1.0 driver:%s\n", "$Revision: 1.3 $");
+	len += sprintf(page, "serinfo:1.0 driver:%s\n", "$Revision: 1.4 $");
 	for (i = 0; i < NR_PORTS && len < 4000; i++) {
 		len += line_info(page + len, sab82532_table[i]);
 		if (len+begin > off+count)
@@ -1972,7 +1953,7 @@ sab82532_kgdb_hook(int line)
 
 __initfunc(static inline void show_serial_version(void))
 {
-	char *revision = "$Revision: 1.3 $";
+	char *revision = "$Revision: 1.4 $";
 	char *version, *p;
 
 	version = strchr(revision, ' ');
