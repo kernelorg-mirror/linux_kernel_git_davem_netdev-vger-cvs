@@ -772,8 +772,10 @@ static int encode_fix(struct fb_fix_screeninfo *fix,
     fix->smem_start = (char *)((chip_type != MACH64_GT_ID)
 	    ? (unsigned long) frame_buffer + init->offset[par->cmode]
 	    : (unsigned long) frame_buffer);
-    fix->smem_len = (unsigned long)total_vram-4096;	/* last page is MMIO */
-    fix->mmio_start = (char *)((unsigned long)ati_regbase & ~0xfff);
+    fix->smem_len = (u32)total_vram;
+    if (fix->smem_len > 0x7ff000)
+	fix->smem_len = 0x7ff000;	/* last page is MMIO */
+    fix->mmio_start = (char *)(ati_regbase & ~0xfff);
     fix->mmio_len = 4096;
     fix->type = FB_TYPE_PACKED_PIXELS;
     fix->type_aux = 0;
