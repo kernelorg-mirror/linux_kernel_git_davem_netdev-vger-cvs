@@ -1,4 +1,4 @@
-/* $Id: sunlance.c,v 1.111 2002-01-15 06:25:51 davem Exp $
+/* $Id: sunlance.c,v 1.112 2002-01-15 06:48:55 davem Exp $
  * lance.c: Linux/Sparc/Lance driver
  *
  *	Written 1995, 1996 by Miguel de Icaza
@@ -1181,7 +1181,7 @@ static void lance_load_multicast(struct net_device *dev)
 	volatile u16 *mcast_table = (u16 *) &ib->filter;
 	struct dev_mc_list *dmi = dev->mc_list;
 	char *addrs;
-	int i, j, bit, byte;
+	int i;
 	u32 crc;
 	
 	/* set all multicast bits */
