@@ -7,10 +7,10 @@
 #
 # Note 2! The CFLAGS definition is now in the main makefile...
 
-.c.o:
-	$(CC) $(CFLAGS) -c $<
 .s.o:
 	$(AS) -o $*.o $<
+.c.o:
+	$(CC) $(CFLAGS) -c $<
 .S.s:
 	$(CPP) -D__ASSEMBLY__ -ansi $< -o $*.s
 .S.o:
@@ -23,6 +23,11 @@ OBJS	= fault.o vac-flush.o init.o sun4c.o srmmu.o loadmmu.o mbus.o \
 
 mm.o: $(OBJS)
 	$(LD) -r -o mm.o $(OBJS)
+
+s4ctlb.o: s4ctlb.s
+
+s4ctlb.s: s4ctlb.S
+	$(CPP) -D__KERNEL__ -D__ASSEMBLY__ -ansi -o $*.s $<
 
 modules:
 

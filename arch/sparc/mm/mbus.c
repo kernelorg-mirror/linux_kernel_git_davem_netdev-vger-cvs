@@ -58,17 +58,21 @@ probe_mbus(void)
 			printk("Enabling HyperSparc features...\n");
 			/* FUCK IT, I wanna see this baby chug! */
 			/* First, flush the cache */
+#if 0
 			for(vaddr = 0; vaddr != vac_size; vaddr+=vac_linesize)
 				flush_ei_ctx(vaddr);
+#endif
 			mreg &= (~HYPERSPARC_CWENABLE);
 			mreg &= (~HYPERSPARC_CMODE);
 			mreg &= (~HYPERSPARC_WBENABLE);
 			mreg |= (HYPERSPARC_CENABLE);
 			srmmu_set_mmureg(mreg);
 			/* Clear all the cache tags */
+#if 0
 			for(vaddr = 0; vaddr != vac_size; vaddr+=vac_linesize)
 				__asm__ __volatile__("sta %%g0, [%0] %1" : :
 						     "r" (vaddr), "i" (0xe));
+#endif
 			/* Flush the ICACHE */
 			flush_whole_icache();
 
