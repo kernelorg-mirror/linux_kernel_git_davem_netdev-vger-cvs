@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.109 1998-02-22 10:34:15 ecd Exp $
+/*  $Id: process.c,v 1.110 1998-04-08 16:15:51 jj Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -390,8 +390,11 @@ void flush_thread(void)
 	}
 
 	/* Now, this task is no longer a kernel thread. */
-	current->tss.flags &= ~SPARC_FLAG_KTHREAD;
 	current->tss.current_ds = USER_DS;
+	if (current->tss.flags & SPARC_FLAG_KTHREAD) {
+		current->tss.flags &= ~SPARC_FLAG_KTHREAD;
+		switch_to_context(current);
+	}
 }
 
 static __inline__ void copy_regs(struct pt_regs *dst, struct pt_regs *src)
