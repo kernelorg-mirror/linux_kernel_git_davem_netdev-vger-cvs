@@ -1,4 +1,4 @@
-/* $Id: ns87415.c,v 1.4 1997-08-28 09:29:53 davem Exp $
+/* $Id: ns87415.c,v 1.5 1997-08-29 00:00:12 davem Exp $
  * ns87415.c: National Semiconductor 87415 PCI EIDE controller support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -19,14 +19,18 @@
 #include <asm/oplib.h>
 
 #include "ide.h"
+#include "ide_modes.h"
 
 static char *version =
-   "ns87415.c:v1.1 (DMA+PIO) 27/Aug/97 David S. Miller (davem@caipfs.rutgers.edu)\n";
+   "ns87415.c:v1.3 (DMA+PIO+ENH) 28/Aug/97 David S. Miller (davem@caipfs.rutgers.edu)\n";
 
 int sparc64_ide_ports_known = 0;
 ide_ioreg_t sparc64_ide_regbase[MAX_HWIFS];
 ide_ioreg_t sparc64_idedma_regbase;
 unsigned int sparc64_ide_irq;
+
+static ide_hwif_t *ns_hwif0, *ns_hwif1;
+static ide_drive_t *ns_drives[4];
 
 /* We need to make modifications to PCI config space while we enable/disable
  * DMA for a channels device.  So we have the following.
@@ -49,11 +53,11 @@ static void dma_intr(ide_drive_t *drive)
 	byte stat, dma_stat;
 	int i;
 
-	/* Get DMA status. */
-	dma_stat = inb(dma_base + 2);
-
 	/* Stop DMA engine. */
 	outb(inb(dma_base) & ~1, dma_base);
+
+	/* Get DMA status. */
+	dma_stat = inb(dma_base + 2);
 
 	stat = GET_STAT();
 	if (OK_STAT(stat,DRIVE_READY,drive->bad_wstat|DRQ_STAT)) {
@@ -74,6 +78,10 @@ static void dma_intr(ide_drive_t *drive)
 			printk("DMA_ERROR ");
 		printk("]\n");
 	}
+
+	/* Clear all error bits. */
+	outb(dma_stat & ~0x3, dma_base + 2);
+
 	sti();
 	ide_error(drive, "dma_intr", stat);
 }
@@ -111,21 +119,15 @@ static int build_dmatable(ide_drive_t *drive)
 
 				if(bcount > size)
 					bcount = size;
-				__asm__ __volatile__("
-				stwa	%3, [%0] %2
-				stwa	%4, [%1] %2"
-				: /* no outputs */
-				: "r" (table), "r" (table+1),
-				  "i" (ASI_PL), "r" (addr), "r" (bcount & 0xffff));
-				table += 2;
+				*table++ = cpu_to_le32(addr);
+				*table++ = cpu_to_le32(bcount & 0xffff);
 				addr += bcount;
 				size -= bcount;
 			}
 		}
 	} while(bh != NULL);
 	if(count) {
-		/* Note, sparc64 endian conversion! */
-		*(table - 1) |= 0x80; /* Set End of Table bit */
+		*--table |= cpu_to_le32(0x80000000); /* Set End of Table bit */
 		return 0;
 	}
 	printk("%s: Empty DMA table?  Tell DaveM!\n", drive->name);
@@ -137,8 +139,8 @@ static int config_drive_for_dma(ide_drive_t *, ide_ioreg_t);
 static int dmaproc(ide_dma_action_t func, ide_drive_t *drive)
 {
 	ide_ioreg_t dma_base = sparc64_idedma_regbase + HWIF(drive)->dma_base;
-	unsigned int ide_config, bit;
-	unsigned int reading = (1 << 3); /* XXX this means "write" fix this name */
+	unsigned int ide_config, bit, channel;
+	unsigned int reading = (1 << 3);
 
 	switch(func) {
 	case ide_dma_off:
@@ -152,7 +154,10 @@ static int dmaproc(ide_dma_action_t func, ide_drive_t *drive)
 		pcibios_read_config_dword(sparc64_ide_pcibus,
 					  sparc64_ide_pcidevfn,
 					  0x40, &ide_config);
-		if(HWIF(drive)->io_ports[IDE_DATA_OFFSET] == sparc64_ide_regbase[0])
+		channel = HWIF(drive)->io_ports[IDE_DATA_OFFSET] !=
+			sparc64_ide_regbase[0];
+
+		if(channel == 0)
 			bit = (1 << (20 + drive->select.b.unit));
 		else
 			bit = (1 << (22 + drive->select.b.unit));
@@ -205,14 +210,6 @@ static int dmaproc(ide_dma_action_t func, ide_drive_t *drive)
 	/* Set direction bit. */
 	outb(reading, dma_base);
 
-	/* Clear error status.
-	 *
-	 * NOTE: The NS parts have a hardware bug in the status bit clearing
-	 *       logic.  You clear the bits in the reserved I/O byte after
-	 *       the status register.  We clear both regs just to make sure.
-	 */
-	outw(0x22, dma_base + 2);
-
 	if(drive->media != ide_disk)
 		return 0;
 
@@ -222,7 +219,7 @@ static int dmaproc(ide_dma_action_t func, ide_drive_t *drive)
 	OUT_BYTE(reading ? WIN_READDMA : WIN_WRITEDMA, IDE_COMMAND_REG);
 
 	/* Drive is waiting for DMA req/ack signals to start popping,
-	 * start it up.
+	 * so enable DMA engine.
 	 */
 	outb(inb(dma_base)|1, dma_base);
 
@@ -231,14 +228,69 @@ static int dmaproc(ide_dma_action_t func, ide_drive_t *drive)
 
 static int config_drive_for_dma(ide_drive_t *drive, ide_ioreg_t dma_base)
 {
-#if 0
-	int bit = (1 << (5 + drive->select.b.unit));
+	struct hd_driveid *id = drive->id;
 
-	if(inb(dma_base + 2) & bit)
-		return dmaproc(ide_dma_on, drive);
-	else
-#endif
-		return dmaproc(ide_dma_off, drive);
+	if(id && (id->field_valid & 2)) {
+			int bit = (1 << (5 + drive->select.b.unit));
+
+			if((id->dma_mword & 0x404) == 0x404 ||
+			   (id->dma_1word & 0x404) == 0x404) {
+				outb((inb(dma_base + 2) & 0x60) | bit, dma_base + 2);
+				return dmaproc(ide_dma_on, drive);
+			}
+	}
+	return dmaproc(ide_dma_off, drive);
+}
+
+/* Configure for best PIO mode. */
+static void tune_drive(ide_drive_t *drive, byte mode_wanted)
+{
+	ide_pio_data_t d;
+	unsigned int index = 0;
+
+	while(drive != ns_drives[index] && index <= 3)
+		index++;
+
+	if(index > 3) {
+		printk("%s: Invalid drive index in ns87415 tune_drive()\n",
+		       drive->name);
+		return;
+	}
+
+	switch(mode_wanted) {
+	case 6:
+	case 7:
+		/* Changes to Fast-devsel are unsupported. */
+		return;
+
+	case 8:
+	case 9:
+		mode_wanted &= 1;
+		/* XXX set_prefetch_mode(index, mode_wanted); */
+		printk("%s: %sbled NS87415 prefetching...\n",
+		       drive->name,
+		       mode_wanted ? "en" : "dis");
+		return;
+	};
+
+	(void) ide_get_best_pio_mode(drive, mode_wanted, 5, &d);
+
+	/* XXX set_ide_modes(index, &d); */
+
+	printk("%s: selected NS87415 PIO mode%d (%dns)%s",
+	       drive->name, d.pio_mode, d.cycle_time,
+	       d.overridden ? " (overriding vendor mode)" : "");
+	/* XXX display_clocks(index); */
+}
+
+static void setup_device_ptrs(void)
+{
+	ns_hwif0 = &ide_hwifs[0];
+	ns_hwif1 = &ide_hwifs[1];
+	ns_drives[0] = &ns_hwif0->drives[0];
+	ns_drives[1] = &ns_hwif0->drives[1];
+	ns_drives[2] = &ns_hwif1->drives[0];
+	ns_drives[3] = &ns_hwif1->drives[1];
 }
 
 static void check_if_IO(ide_ioreg_t breg)
@@ -297,7 +349,8 @@ void ide_init_ns87415(byte bus, byte fn)
 	struct pci_dev *pdev;
 	unsigned int ide_control;
 	unsigned short pci_command;
-	int h;
+	unsigned char pfsz;
+	int which;
 
 	for(pdev = pci_devices; pdev; pdev = pdev->next) {
 		if(pdev->devfn == fn && pdev->bus->number == bus)
@@ -332,28 +385,34 @@ void ide_init_ns87415(byte bus, byte fn)
 				  sparc64_ide_pcidevfn,
 				  PCI_COMMAND, pci_command);
 
-	printk("ns87415: PCI bus mastering enabled.\n");
+	setup_device_ptrs();
+
+	/* Set chipset ident. */
+	ns_hwif0->chipset = ide_ns87415;
+	ns_hwif1->chipset = ide_ns87415;
 
 	/* Save dma regbase offsets for each hwif. */
-	for(h = 0; h < MAX_HWIFS; h++) {
-		ide_hwif_t *hwif = &ide_hwifs[h];
+	ns_hwif0->dma_base = 0x0;
+	ns_hwif1->dma_base = 0x8;
 
-		/* See if primary or secondary. */
-		if(hwif->io_ports[IDE_DATA_OFFSET] == sparc64_ide_regbase[0])
-			hwif->dma_base = 0x0;
-		else
-			hwif->dma_base = 0x8;
+	/* Setup DMA tables... */
+	dma_table = __get_free_page(GFP_DMA);
+	ns_hwif0->dmatable = (unsigned long *)dma_table;
+	dma_table += (PRD_ENTRIES * PRD_BYTES);
+	outl(virt_to_bus(ns_hwif0->dmatable),
+	     sparc64_idedma_regbase + ns_hwif0->dma_base);
+	ns_hwif0->dmaproc = &dmaproc;
 
-		if(!dma_table)
-			dma_table = __get_free_page(GFP_DMA);
-		if(dma_table) {
-			hwif->dmatable = (unsigned long *)dma_table;
+	ns_hwif1->dmatable = (unsigned long *)dma_table;
+	outl(virt_to_bus(ns_hwif1->dmatable),
+	     sparc64_idedma_regbase + ns_hwif1->dma_base);
+	ns_hwif1->dmaproc = &dmaproc;
 
-			dma_table += (PRD_ENTRIES * PRD_BYTES);
-			outl(virt_to_bus(hwif->dmatable),
-			     sparc64_idedma_regbase + hwif->dma_base);
-
-			hwif->dmaproc = &dmaproc;
-		}
-	}
+	/* Set sector size (on both channels) for prefetching to
+	 * the default (512 bytes).
+	 */
+	pfsz = 0xee;
+	pcibios_write_config_byte(sparc64_ide_pcibus,
+				  sparc64_ide_pcidevfn,
+				  0x55, pfsz);
 }

@@ -1,4 +1,4 @@
-/* $Id: ide.h,v 1.2 1997-08-27 09:51:32 davem Exp $
+/* $Id: ide.h,v 1.3 1997-08-29 00:00:22 davem Exp $
  * ide.h: Ultra/PCI specific IDE glue.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -102,14 +102,7 @@ static __inline__ void ide_release_region(ide_ioreg_t base, unsigned int size)
 
 static __inline__ int ide_ack_intr(ide_ioreg_t status_port, ide_ioreg_t irq_port)
 {
-	unsigned char raised = inb(irq_port);
-
-	if(raised & 0x4) {
-		/* ACK it... */
-		outb(0x4, irq_port);
-		return 1;
-	}
-	return 0;
+	return 1;
 }
 
 static __inline__ void ide_fix_driveid(struct hd_driveid *id)

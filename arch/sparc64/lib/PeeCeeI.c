@@ -1,4 +1,4 @@
-/* $Id: PeeCeeI.c,v 1.2 1997-08-19 03:24:00 davem Exp $
+/* $Id: PeeCeeI.c,v 1.3 1997-08-28 23:59:52 davem Exp $
  * PeeCeeI.c: The emerging standard...
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -9,8 +9,6 @@
 #ifdef CONFIG_PCI
 
 #include <asm/io.h>
-
-/* XXX Jakub, let's do this using VIS, VISpci.c spete sladce? ;-) */
 
 void outsb(unsigned long addr, const void *src, unsigned long count)
 {
@@ -30,8 +28,7 @@ void outsw(unsigned long addr, const void *src, unsigned long count)
 			outw(*ps++, addr);
 			count--;
 		}
-		src = ps;
-		pi = src;
+		pi = (const u32 *)ps;
 		while(count >= 2) {
 			u32 w;
 
