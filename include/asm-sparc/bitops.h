@@ -205,7 +205,8 @@ extern __inline__ unsigned long ext2_find_next_zero_bit(void *addr, unsigned lon
 found_first:
 	tmp |= ~0UL << size;
 found_middle:
-	return result + ffz(ext2fs_swab32(tmp));
+	tmp = ((tmp>>24) | ((tmp>>8)&0xff00) | ((tmp<<8)&0xff0000) | (tmp<<24));
+	return result + ffz(tmp);
 }
 
 #endif /* defined(_SPARC_BITOPS_H) */
