@@ -339,7 +339,7 @@ do_load_elf_binary(struct linux_binprm * bprm, struct pt_regs * regs)
 	struct elfhdr elf_ex;
 	struct elfhdr interp_elf_ex;
 	struct file * file;
-  	struct exec interp_ex;
+	struct exec interp_ex;
 	struct inode *interpreter_inode;
 	unsigned int load_addr;
 	unsigned int interpreter_type = INTERPRETER_NONE;
@@ -433,7 +433,7 @@ do_load_elf_binary(struct linux_binprm * bprm, struct pt_regs * regs)
 			 * shared libraries - for now assume that this
 			 * is an a.out format binary 
 			 */
-			
+
 			elf_interpreter = (char *) kmalloc(elf_ppnt->p_filesz, 
 							   GFP_KERNEL);
 			if (elf_interpreter == NULL) {
@@ -441,7 +441,7 @@ do_load_elf_binary(struct linux_binprm * bprm, struct pt_regs * regs)
 				sys_close(elf_exec_fileno);
 				return -ENOMEM;
 			}
-			
+
 			retval = read_exec(bprm->inode,elf_ppnt->p_offset,elf_interpreter,
 					   elf_ppnt->p_filesz, 1);
 			/* If the program interpreter is one of these two,
@@ -462,11 +462,11 @@ do_load_elf_binary(struct linux_binprm * bprm, struct pt_regs * regs)
 
 			if(retval >= 0)
 				retval = read_exec(interpreter_inode,0,bprm->buf,128, 1);
-			
+
 			if(retval >= 0) {
 				interp_ex = *((struct exec *) bprm->buf);		/* exec-header */
 				interp_elf_ex = *((struct elfhdr *) bprm->buf);	  /* exec-header */
-				
+
 			}
 			if(retval < 0) {
 				kfree (elf_phdata);
@@ -477,7 +477,7 @@ do_load_elf_binary(struct linux_binprm * bprm, struct pt_regs * regs)
 		}
 		elf_ppnt++;
 	}
-	
+
 	/* Some simple consistency checks for the interpreter */
 	if(elf_interpreter){
 		interpreter_type = INTERPRETER_ELF | INTERPRETER_AOUT;
@@ -500,17 +500,17 @@ do_load_elf_binary(struct linux_binprm * bprm, struct pt_regs * regs)
 		    return -ELIBBAD;
 		  }
 	}
-	
+
 	/* OK, we are done with that, now set up the arg stuff,
 	   and then start this sucker up */
-	
+
 	if (!bprm->sh_bang) {
 		char * passed_p;
-		
+
 		if(interpreter_type == INTERPRETER_AOUT) {
 		  sprintf(passed_fileno, "%d", elf_exec_fileno);
 		  passed_p = passed_fileno;
-		
+
 		  if(elf_interpreter) {
 		    bprm->p = copy_strings(1,&passed_p,bprm->page,bprm->p,2);
 		    bprm->argc++;
@@ -525,7 +525,7 @@ do_load_elf_binary(struct linux_binprm * bprm, struct pt_regs * regs)
 			return -E2BIG;
 		}
 	}
-	
+
 	/* OK, This is the point of no return */
 	flush_old_exec(bprm);
 
@@ -534,24 +534,24 @@ do_load_elf_binary(struct linux_binprm * bprm, struct pt_regs * regs)
 	current->mm->start_mmap = ELF_START_MMAP;
 	current->mm->mmap = NULL;
 	elf_entry = (unsigned int) elf_ex.e_entry;
-	
+
 	/* Do this so that we can load the interpreter, if need be.  We will
 	   change some of these later */
 	current->mm->rss = 0;
 	bprm->p = setup_arg_pages(bprm->p, bprm);
 	current->mm->start_stack = bprm->p;
-	
+
 	/* Now we do a little grungy work by mmaping the ELF image into
 	   the correct location in memory.  At this point, we assume that
 	   the image should be loaded at fixed address, not at a variable
 	   address. */
-	
+
 	old_fs = get_fs();
 	set_fs(get_ds());
-	
+
 	elf_ppnt = elf_phdata;
 	for(i=0;i < elf_ex.e_phnum; i++){
-		
+
 		if(elf_ppnt->p_type == PT_INTERP) {
 			/* Set these up so that we are able to load the interpreter */
 		  /* Now load the interpreter into user address space */
@@ -568,7 +568,7 @@ do_load_elf_binary(struct linux_binprm * bprm, struct pt_regs * regs)
 
 		  iput(interpreter_inode);
 		  kfree(elf_interpreter);
-			
+
 		  if(elf_entry == 0xffffffff) { 
 		    set_fs(old_fs);
 		    printk("Unable to load interpreter\n");
@@ -577,8 +577,8 @@ do_load_elf_binary(struct linux_binprm * bprm, struct pt_regs * regs)
 		    return 0;
 		  }
 		}
-		
-		
+
+
 		if(elf_ppnt->p_type == PT_LOAD) {
 			int elf_prot = (elf_ppnt->p_flags & PF_R) ? PROT_READ : 0;
 			if (elf_ppnt->p_flags & PF_W) elf_prot |= PROT_WRITE;
@@ -589,13 +589,13 @@ do_load_elf_binary(struct linux_binprm * bprm, struct pt_regs * regs)
 					elf_prot,
 					MAP_FIXED | MAP_PRIVATE | MAP_DENYWRITE | MAP_EXECUTABLE,
 					elf_ppnt->p_offset & 0xfffff000);
-			
+
 #ifdef LOW_ELF_STACK
 			if((elf_ppnt->p_vaddr & 0xfffff000) < elf_stack) 
 				elf_stack = elf_ppnt->p_vaddr & 0xfffff000;
 #endif
-			
-			if(!load_addr) 
+
+			if(!load_addr)
 			  load_addr = elf_ppnt->p_vaddr - elf_ppnt->p_offset;
 			k = elf_ppnt->p_vaddr;
 			if(k < start_code) start_code = k;
@@ -606,17 +606,17 @@ do_load_elf_binary(struct linux_binprm * bprm, struct pt_regs * regs)
 #else
 			if( !(elf_ppnt->p_flags & PF_W) && end_code <  k)
 #endif
-				end_code = k; 
-			if(end_data < k) end_data = k; 
+				end_code = k;
+			if(end_data < k) end_data = k;
 			k = elf_ppnt->p_vaddr + elf_ppnt->p_memsz;
-			if(k > elf_brk) elf_brk = k;		     
+			if(k > elf_brk) elf_brk = k;
 		      }
 		elf_ppnt++;
 	}
 	set_fs(old_fs);
-	
+
 	kfree(elf_phdata);
-	
+
 	if(interpreter_type != INTERPRETER_AOUT) sys_close(elf_exec_fileno);
 	current->personality = (ibcs2_interpreter ? PER_SVR4 : PER_LINUX);
 
@@ -663,7 +663,7 @@ do_load_elf_binary(struct linux_binprm * bprm, struct pt_regs * regs)
 
 	padzero(elf_bss);
 
-#if 0
+#if 1
 	printk("(start_brk) %x\n" , current->mm->start_brk);
 	printk("(end_code) %x\n" , current->mm->end_code);
 	printk("(start_code) %x\n" , current->mm->start_code);
@@ -1081,7 +1081,7 @@ static int elf_core_dump(long signr, struct pt_regs * regs)
 	}
 	else
 		*(struct pt_regs *)&prstatus.pr_reg = *regs;
-	
+
 #ifdef DEBUG
 	dump_regs("Passed in regs", (elf_greg_t *)regs);
 	dump_regs("prstatus regs", (elf_greg_t *)&prstatus.pr_reg);
@@ -1158,7 +1158,7 @@ static int elf_core_dump(long signr, struct pt_regs * regs)
 
 	/* Page-align dumped data */
 	dataoff = offset = roundup(offset, PAGE_SIZE);
-	
+
 	/* Write program headers for segments dump */
 	for(vma = current->mm->mmap, i = 0;
 		i < segs && vma != NULL; vma = vma->vm_next) {
@@ -1168,7 +1168,7 @@ static int elf_core_dump(long signr, struct pt_regs * regs)
 		i++;
 
 		sz = vma->vm_end - vma->vm_start;
-		
+
 		phdr.p_type = PT_LOAD;
 		phdr.p_offset = offset;
 		phdr.p_vaddr = vma->vm_start;
@@ -1187,17 +1187,17 @@ static int elf_core_dump(long signr, struct pt_regs * regs)
 	for(i = 0; i < numnote; i++)
 		if (!writenote(&notes[i], &file))
 			goto close_coredump;
-	
+
 	set_fs(fs);
 
 	DUMP_SEEK(dataoff);
-	
+
 	for(i = 0, vma = current->mm->mmap;
 	    i < segs && vma != NULL;
 	    vma = vma->vm_next) {
 		unsigned long addr = vma->vm_start;
 		unsigned long len = vma->vm_end - vma->vm_start;
-		
+
 		if (!maydump(vma))
 			continue;
 		i++;
