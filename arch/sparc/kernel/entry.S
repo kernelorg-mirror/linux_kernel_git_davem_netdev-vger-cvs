@@ -493,17 +493,23 @@ sparc_timer:
 	ld	[%l4 + %lo(C_LABEL(master_l10_limit))], %l4
 	ld	[%l4], %g0			! read the limit register
 
+	std	%g0, [%sp + STACKFRAME_SZ + PT_G0]
 	std	%g2, [%sp + STACKFRAME_SZ + PT_G2]
-	or	%g0, %g1, %l7
-	rd	%y, %l6
 	std	%g4, [%sp + STACKFRAME_SZ + PT_G4]
 	std	%g6, [%sp + STACKFRAME_SZ + PT_G6]
 
-	/* Magic, we can't increase PIL and set ET at the same
-	 * time or the chip calls prom_panic().
-	 */
-	andn	%l0, PSR_PIL, %l4
+	std	%l0, [%sp + STACKFRAME_SZ + PT_PSR]
+	rd	%y, %l3
+	std	%l2, [%sp + STACKFRAME_SZ + PT_NPC]
+	std	%i0, [%sp + STACKFRAME_SZ + PT_I0]
+	std	%i2, [%sp + STACKFRAME_SZ + PT_I2]
+	std	%i4, [%sp + STACKFRAME_SZ + PT_I4]
+	std	%i6, [%sp + STACKFRAME_SZ + PT_I6]
+	
+	/* Enable traps to call c-code */
+	andn	%l0, PST_PIL, %l4
 	wr	%l4, PSR_ET, %psr
+	nop
 
 	or	%g0, 10, %o0
 	add	%sp, STACKFRAME_SZ, %o1
@@ -531,8 +537,11 @@ sparc_timer:
 	nop
 	
 2:
-	or	%g0, %l7, %g1
-	wr	%l6, 0x0, %y
+	/* Load registers from pt_regs on stack */
+	ldd	[%sp + STACKFRAME_SZ + PT_PSR], %l0
+	ldd	[%sp + STACKFRAME_SZ + PT_NPC], %l2
+	wr	%l3, 0x0, %y
+	ldd	[%sp + STACKFRAME_SZ + PT_G0], %g0
 	ldd	[%sp + STACKFRAME_SZ + PT_G2], %g2
 	ldd	[%sp + STACKFRAME_SZ + PT_G4], %g4
 	ldd	[%sp + STACKFRAME_SZ + PT_G6], %g6
@@ -556,21 +565,24 @@ real_irq_entry:
 	add	%l5, 0x1, %l5
 	st	%l5, [%l4 + %lo(C_LABEL(intr_count))]
 
+	std	%g0, [%sp + STACKFRAME_SZ + PT_G0]
 	std	%g2, [%sp + STACKFRAME_SZ + PT_G2]
-	or	%g0, %g1, %l7
-	rd	%y, %l6
 	std	%g4, [%sp + STACKFRAME_SZ + PT_G4]
-	andn	%l0, PSR_PIL, %l4
-	sll	%l3, 0x8, %l5
 	std	%g6, [%sp + STACKFRAME_SZ + PT_G6]
-	or	%l5, %l4, %l4
-
-	wr	%l4, 0x0, %psr
-	wr	%l4, PSR_ET, %psr
 
 	std	%l0, [%sp + STACKFRAME_SZ + PT_PSR]
+	rd	%y, %l3
 	std	%l2, [%sp + STACKFRAME_SZ + PT_NPC]
+	std	%i0, [%sp + STACKFRAME_SZ + PT_I0]
+	std	%i2, [%sp + STACKFRAME_SZ + PT_I2]
+	std	%i4, [%sp + STACKFRAME_SZ + PT_I4]
+	std	%i6, [%sp + STACKFRAME_SZ + PT_I6]
 	
+	/* Enable traps to call c-code properly */
+	andn	%l0, PSR_PIL, %l4
+	wr	%l4, PSR_ET, %psr
+	nop
+
 	or	%g0, %l3, %o0	
 	add	%sp, STACKFRAME_SZ, %o1
 	call	C_LABEL(handler_irq)
@@ -597,8 +609,11 @@ real_irq_entry:
 	nop
 	
 2:
-	or	%g0, %l7, %g1
-	wr	%l6, 0x0, %y
+	/* Load registers from pt_regs on stack */
+	ldd	[%sp + STACKFRAME_SZ + PT_PSR], %l0
+	ldd	[%sp + STACKFRAME_SZ + PT_NPC], %l2
+	wr	%l3, 0x0, %y
+	ldd	[%sp + STACKFRAME_SZ + PT_G0], %g0
 	ldd	[%sp + STACKFRAME_SZ + PT_G2], %g2
 	ldd	[%sp + STACKFRAME_SZ + PT_G4], %g4
 	ldd	[%sp + STACKFRAME_SZ + PT_G6], %g6
@@ -615,6 +630,10 @@ real_irq_entry:
  * XXX BIG XXX a boot time based upon arch type
  * XXX BIG XXX OR... rewrite the appropriate IRQ trap table
  * XXX BIG XXX entries once the arch is detected (sun4/4c or sun4m)
+ *
+ * XXX EVEN BIGGER XXX Linux has bh_handlers for software interrupts
+ * XXX EVEN BIGGER XXX so we do not even have to worry about this
+ * XXX EVEN BIGGER XXX brain damaged software interrupt mechanism.
  */
 
 	.align 4
