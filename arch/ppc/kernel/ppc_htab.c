@@ -1,5 +1,5 @@
 /*
- * $Id: ppc_htab.c,v 1.11 1997/10/31 21:02:04 geert Exp $
+ * $Id: ppc_htab.c,v 1.12 1997/11/01 04:04:20 cort Exp $
  *
  * PowerPC hash table management proc entry.  Will show information
  * about the current hash table and will allow changes to it.
@@ -71,6 +71,51 @@ struct inode_operations proc_ppc_htab_inode_operations = {
     NULL	    /* permission  */
 };
 
+/* these will go into processor.h when I'm done debugging -- Cort */
+#define MMCR0 952
+#define MMCR0_PMC1_CYCLES (0x1<<7)
+#define MMCR0_PMC1_ICACHEMISS (0x5<<7)
+#define MMCR0_PMC1_DTLB (0x6<<7)
+#define MMCR0_PMC2_DCACHEMISS (0x6)
+#define MMCR0_PMC2_CYCLES (0x1)
+#define MMCR0_PMC2_ITLB (0x7)
+
+#define PMC1 953
+#define PMC2 954
+
+char *pmc1_lookup(unsigned long mmcr0)
+{
+	switch ( mmcr0 & (0x7f<<7) )
+	{
+	case 0x0:
+		return "none";
+	case MMCR0_PMC1_CYCLES:
+		return "cycles";
+	case MMCR0_PMC1_ICACHEMISS:
+		return "ic miss";
+	case MMCR0_PMC1_DTLB:
+		return "dtlb miss";
+	default:
+		return "unknown";
+	}
+}	
+
+char *pmc2_lookup(unsigned long mmcr0)
+{
+	switch ( mmcr0 & 0x3f )
+	{
+	case 0x0:
+		return "none";
+	case MMCR0_PMC2_CYCLES:
+		return "cycles";
+	case MMCR0_PMC2_DCACHEMISS:
+		return "dc miss";
+	case MMCR0_PMC2_ITLB:
+		return "itlb miss";
+	default:
+		return "unknown";
+	}
+}	
 
 /*
  * print some useful info about the hash table.  This function
@@ -80,11 +125,11 @@ struct inode_operations proc_ppc_htab_inode_operations = {
 static ssize_t ppc_htab_read(struct file * file, char * buf,
 			     size_t count, loff_t *ppos)
 {
+	unsigned long mmcr0 = 0, pmc1 = 0, pmc2 = 0;
 	int n = 0, valid;
 	unsigned int kptes = 0, overflow = 0, uptes = 0;
 	PTE *ptr;
 	struct task_struct *p;
-	unsigned long mmcr0, pmc1, pmc2;
 	char buffer[256];
 
 	if (count < 0)
@@ -100,24 +145,16 @@ static ssize_t ppc_htab_read(struct file * file, char * buf,
 		    "mfspr %2,954 \n\t"
 		    : "=r" (mmcr0), "=r" (pmc1), "=r" (pmc2) );
 		n += sprintf( buffer + n,
+			      "604 Performance Monitoring\n"
 			      "MMCR0\t\t: %08lx\n"
-			      "PMC1 (%s)\t: %08lx (%lu)\n"
-			      "PMC2 (%s)\t: %08lx (%lu)\n",
+			      "PMC1\t\t: %08lx (%s)\n"
+			      "PMC2\t\t: %08lx (%s)\n",
 			      mmcr0,
-			      "ic miss", pmc1, 0x7fffffff-pmc1,
-			      "dc miss", pmc2, 0x7fffffff-pmc2 );
-#define MMCR0_PMC1_ICACHEMISS (0x5<<6)
-#define MMCR0_PMC2_DCACHEMISS (0x6)
-#define MMCR0_PMC1_CYCLES (0x1<<6)
-#define MMCR0_PMC2_CYCLES (0x1)
-		/* setup counters to count i/dcache misses */
+			      pmc1, pmc1_lookup(mmcr0),
+			      pmc2, pmc2_lookup(mmcr0));
 		mmcr0 = MMCR0_PMC1_ICACHEMISS | MMCR0_PMC2_DCACHEMISS;
-		/*mmcr00 = MMCR0_PMC1_CYCLES | MMCR0_PMC2_CYCLES;*/
+		mmcr0 = MMCR0_PMC1_DTLB | MMCR0_PMC2_ITLB;
 		asm("mtspr 952, %0 \n\t" :: "r" (mmcr0));
-		/* reset counters */
-		asm("mtspr 953, %0 \n\t"
-		    "mtspr 954, %0 \n\t"
-		    :: "r" (0x7fffffff));
 		break;
 	default:
 		break;
@@ -165,6 +202,7 @@ static ssize_t ppc_htab_read(struct file * file, char * buf,
 	}
 	
 	n += sprintf( buffer + n,
+		      "PTE Hash Table Information\n"
 		      "Size\t\t: %luKb\n"
 		      "Buckets\t\t: %lu\n"
  		      "Address\t\t: %08lx\n"
@@ -193,16 +231,83 @@ return_string:
 }
 
 /*
- * Allow user to define performance counters
+ * Allow user to define performance counters and resize the hash table
  */
 static ssize_t ppc_htab_write(struct file * file, const char * buffer,
 			      size_t count, loff_t *ppos)
 {
-#if 0
-	unsigned long size;
-	extern void reset_SDR1(void);
+	unsigned long tmp;
 	if ( current->uid != 0 )
 		return -EACCES;
+	
+	/* don't set the htab size for now */
+	if ( strncmp( buffer, "size ", 5) )
+		return -EBUSY;
+
+	/* turn off performance monitoring */
+	if ( strncmp( buffer, "off", 3) )
+	{
+		switch ( _get_PVR()>>16 )
+		{
+		case 4:  /* 604 */
+		case 9:  /* 604e */
+		case 10: /* 604ev5 */
+			asm("mtspr %0, %3 \n\t"
+			    "mtspr %1, %3 \n\t"
+			    "mtspr %2, %3 \n\t"			    
+			    :: "i" (MMCR0), "i" (PMC1), "i" (PMC2), "r" (0));
+			break;
+		default:
+			break;
+		}
+			
+	}
+
+	/* turn on icache miss monitoring */
+	if ( strncmp( buffer, "ic miss", 7) )
+	{
+		switch ( _get_PVR()>>16 )
+		{
+		case 4:  /* 604 */
+		case 9:  /* 604e */
+		case 10: /* 604ev5 */
+			/* setup mmcr0 and clear the correct pmc */
+			asm("mfspr %0,%1 \n\t"
+			    "ori   %0,%0,%2 \n\t"
+			    "mtspr %1,%0 \n\t"
+			    "mtspr %3,%5 \n\t"
+			    : "=r" (tmp)
+			    : "i" (MMCR0), "i" (MMCR0_PMC1_ICACHEMISS),
+			      "i" (PMC1), "i" (PMC2),  "r" (0) );
+			break;
+		default:
+			break;
+		}
+	}	
+	/* reset counters */
+	if ( strncmp( buffer, "reset", 5) )
+	{
+		switch ( _get_PVR()>>16 )
+		{
+		case 4:  /* 604 */
+		case 9:  /* 604e */
+		case 10: /* 604ev5 */
+			/* reset PMC1 and PMC2 */
+			asm("mtspr 953, %0 \n\t"
+			    "mtspr 954, %0 \n\t"
+			    :: "r" (0));
+			break;
+		default:
+			break;
+		}
+	}
+
+	/* no command was recognized */
+	return -EINVAL;
+	
+#if 0 /* resizing htab is a bit difficult right now -- Cort */
+	unsigned long size;
+	extern void reset_SDR1(void);
 	
 	/* only know how to set size right now */
 	if ( strncmp( buffer, "size ", 5) )

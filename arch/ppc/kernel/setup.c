@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.39 1997/10/29 05:05:35 cort Exp $
+ * $Id: setup.c,v 1.40 1997/11/01 04:04:21 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -109,7 +109,9 @@ void machine_restart(char *cmd)
 void machine_power_off(void)
 {
 	struct adb_request req;
+#if 0	
 	int err;
+#endif	
 
 	switch (_machine) {
 	case _MACH_Pmac:
