@@ -340,12 +340,11 @@ asmlinkage void schedule(void)
  */
 /* this is the scheduler proper: */
 	c = -1000;
-	next = &init_task;
+	next = task[this_cpu];
 	while (p != &init_task) {
 		int weight = goodness(p, prev, this_cpu);
-		if (weight > c) {
+		if (weight > c)
 			c = weight, next = p;
-		}
 		p = p->next_run;
 	}
 
@@ -355,19 +354,12 @@ asmlinkage void schedule(void)
 			p->counter = (p->counter >> 1) + p->priority;
 	}
 #ifdef __SMP__	
-	
-	/*
-	 *	Context switching between two idle threads is pointless.
-	 */
-	if(!prev->pid && !next->pid)
-		next=prev;
 	/*
 	 *	Allocate process to CPU
 	 */
 	 
 	 next->processor = this_cpu;
 	 next->last_processor = this_cpu;
-	 
 #endif	 
 #ifdef __SMP_PROF__ 
 	/* mark processor running an idle thread */
@@ -379,7 +371,6 @@ asmlinkage void schedule(void)
 	if (prev != next) {
 		struct timer_list timer;
 
-		/* printk("<S%d[%d,%d]>",this_cpu, prev->pid, next->pid); */
 		kstat.context_swtch++;
 		if (timeout) {
 			init_timer(&timer);
@@ -393,7 +384,6 @@ asmlinkage void schedule(void)
 		if (timeout)
 			del_timer(&timer);
 	}
-		/* else printk("<s%d[%d]>",this_cpu, prev->pid); */
 	return;
 
 scheduling_in_interrupt:
@@ -944,13 +934,6 @@ static void update_process_times(unsigned long ticks, unsigned long system)
 			smp_idle_count[i]++;
 #endif
 		p = current_set[i];
-#ifdef __SMP__
-#ifdef __sparc__
-		/* Need this until Alan closes the boot time window. */
-		if(!p)
-			continue;
-#endif
-#endif
 		/*
 		 * Do we have a real process?
 		 */
@@ -1449,9 +1432,12 @@ void sched_init(void)
 	 *	process right in SMP mode.
 	 */
 	int cpu=smp_processor_id();
+#ifndef __SMP__
 	current_set[cpu]=&init_task;
-#ifdef __SMP__	
+#else
 	init_task.processor=cpu;
+	for(cpu = 0; cpu < NR_CPUS; cpu++)
+		current_set[cpu] = &init_task;
 #endif
 	init_bh(TIMER_BH, timer_bh);
 	init_bh(TQUEUE_BH, tqueue_bh);
