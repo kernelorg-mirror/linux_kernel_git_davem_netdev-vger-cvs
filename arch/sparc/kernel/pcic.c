@@ -1,4 +1,4 @@
-/* $Id: pcic.c,v 1.4 1999-01-21 13:32:24 davem Exp $
+/* $Id: pcic.c,v 1.5 1999-03-16 00:15:20 davem Exp $
  * pcic.c: Sparc/PCI controller support
  *
  * Copyright (C) 1998 V. Roganov and G. Raiko
@@ -500,7 +500,6 @@ static void pci_do_settimeofday(struct timeval *tv)
 	xtime = *tv;
 	time_adjust = 0;		/* stop active adjtime() */
 	time_status |= STA_UNSYNC;
-	time_state = TIME_ERROR;	/* p. 24, (a) */
 	time_maxerror = NTP_PHASE_LIMIT;
 	time_esterror = NTP_PHASE_LIMIT;
 	sti();
