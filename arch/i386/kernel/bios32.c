@@ -1,7 +1,7 @@
 /*
  * bios32.c - BIOS32, PCI BIOS functions.
  *
- * $Id: bios32.c,v 1.13 1997/08/02 21:54:18 mj Exp $
+ * $Id: bios32.c,v 1.14 1997/08/02 22:20:57 mj Exp $
  *
  * Sponsored by
  *	iX Multiuser Multitasking Magazine
@@ -897,6 +897,8 @@ __initfunc(unsigned long pcibios_init(unsigned long memory_start, unsigned long 
 #else
 #ifdef CONFIG_PCI_DIRECT
 	a = pci_check_direct();
+#else
+#error "You need to set CONFIG_PCI_BIOS or CONFIG_PCI_DIRECT if you want PCI support."
 #endif
 #endif
 	if (a)
