@@ -8,11 +8,10 @@
 #include <linux/types.h>
 #include <linux/string.h>
 #include <linux/malloc.h>
+#include <linux/blk.h>
 
-#include "../../block/blk.h"
-#include "../scsi.h"
-#include "../hosts.h"
-
+#include "scsi.h"
+#include "hosts.h"
 #include "esp.h"
 
 #include <asm/sbus.h>
