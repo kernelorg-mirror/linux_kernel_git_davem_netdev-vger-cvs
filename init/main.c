@@ -597,6 +597,9 @@ static void parse_root_dev(char * line)
 #if CONFIG_APBLOCK
 		{ "apblock", APBLOCK_MAJOR << 8},
 #endif
+#if CONFIG_DDV
+		{ "ddv", DDV_MAJOR << 8},
+#endif
 		{ NULL, 0 }
 	};
 
