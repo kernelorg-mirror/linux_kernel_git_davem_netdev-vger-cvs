@@ -14,10 +14,10 @@
  * a pointer and then the value in the assembly code
  */
 
-#define  AUXIO_VADDR  0xf8002000 /* Auxiliary IO register */
-#define  TIMER_VADDR  0xf8003000 /* Next page after where the interrupt enable
-				  * register gets mapped at boot.
-				  */
+#define  AUXIO_VADDR  (KERNBASE+0x2000) /* Auxiliary IO register */
+#define  TIMER_VADDR  (KERNBASE+0x3000) /* Next page after where the interrupt enable
+					 * register gets mapped at boot.
+					 */
 
 #define  IOBASE_VADDR   0xfe000000  /* Base for mapping pages */
 #define  IOBASE_LEN     0x00400000  /* Length of the IO area */
