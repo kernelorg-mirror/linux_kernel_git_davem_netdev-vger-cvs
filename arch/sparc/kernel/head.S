@@ -155,10 +155,10 @@ pstring4:
 	.text
 
 	.globl C_LABEL(auxio_reg_addr)
-C_LABEL(auxio_reg_addr) = (0xf8000000 + (PAGE_SIZE*2))
+C_LABEL(auxio_reg_addr) = (KERNBASE + (PAGE_SIZE*2))
 
 	.globl C_LABEL(clock_reg_addr)
-C_LABEL(clock_reg_addr) = (0xf8000000 + (PAGE_SIZE*3))
+C_LABEL(clock_reg_addr) = (KERNBASE + (PAGE_SIZE*3))
 
 /* Ok, things start to get interesting. We get linked such that 'start'
  * is the entry symbol. However, it is real low in kernel address space
@@ -503,12 +503,52 @@ gokernel:
 		rd	%tbr, %l4		! tbr
 		or	%g0, %o2, %l5		! and the possible magic func
 
+		/* Ok, it's nice to know, as early as possible, if we
+		 * are already mapped where we expect to be in virtual
+		 * memory.  The Solaris /boot elf format bootloader
+		 * will peek into our elf header and load us where
+		 * we want to be, otherwise we have to relocate.
+		 *
+		 * Interesting problem, we don't know what address we
+		 * are executing at.  We can't determine the PC right
+		 * now without trying to jump to address we can't
+		 * guarentee is even there.  There is only one thing
+		 * which knows for certain where we are, and that is
+		 * whoever called us ;).  So we take a look at %o7
+		 * which contains the address of the instruction that
+		 * transfered control over to us.  If the address
+		 * encoded in the jmp instruction does not match
+		 * the base of our trap table, we have to relocate.
+		 * If it does match, we can skip all that hairy code.
+		 *
+		 * Ahh, turns out that out address sits in %i0 from
+		 * the tests I have done...
+		 */
+		set	C_LABEL(trapbase), %g1
+		subcc	%g1, %i0, %g0
+		bz	already_mapped
+		nop
+
+		/* %l6 will hold the offset we have to subtract
+		 * from absolute symbols in order to access areas
+		 * in our own image.  If already mapped this is
+		 * just plain zero.
+		 */
+		set	PAGE_OFFSET, %l6
+		b	copy_vectors
+		nop
+
+already_mapped:
+		or	%g0, %g0, %l6
+
 		/* Copy over the Prom's level 14 clock handler. */
+copy_vectors:
 		rd	%tbr, %g1
 		andn	%g1, 0xfff, %g1		! proms trap table base
 		or	%g0, (0x1e<<4), %g2	! offset to lvl14 intr
 		or	%g1, %g2, %g2
-		set	prmclk-PAGE_OFFSET, %g3
+		set	prmclk, %g3
+		sub	%g3, %l6, %g3
 		ldd	[%g2], %g4
 		std	%g4, [%g3]
 		ldd	[%g2 + 0x8], %g4
@@ -525,9 +565,10 @@ gokernel:
 		be	no_debug
 		nop
 		/* Ok, we can safely copy things over. */
-		or	%g0, (0xff<<4), %g2
+		or	%g0, (0xfe<<4), %g2
 		or	%g1, %g2, %g2
-		set	dbtrap-PAGE_OFFSET, %g3
+		set	dbtrap, %g3
+		sub	%g3, %l6, %g3
 		ldd	[%g2], %g4
 		std	%g4, [%g3]
 		ldd	[%g2 + 0x8], %g4
@@ -553,16 +594,23 @@ no_debug:
 		/* We need traps on to do debugging, but must preserve CWP. */
 		rd	%psr, %g2
 		and	%g2, 0x1f, %g2
-		set	(PSR_S|PSR_ET|PSR_PIL), %g1
+		set	(PSR_S|PSR_PIL), %g1
 		or	%g1, %g2, %g1
 		wr	%g1, 0x0, %psr
-		
+		wr	%g1, PSR_ET, %psr		
 
+		/* Now check whether we are already mapped, if we
+		 * are we can skip all this garbage coming up.
+		 */
+		subcc	%l6, 0x0, %g0
+		bz	go_to_highmem		! this will be a nop then
+		nop
 1:
 /* Must determine whether we are on a sun4c MMU, SRMMU, or SUN4/400 MUTANT
  * MMU so we can remap ourselves properly.  DONT TOUCH %l0 thru %l5 in these
  * remapping routines, we need their values afterwards!
  */
+
 		sethi	%hi(LOAD_ADDR), %g6
 		subcc	%g7, %g6, %g0
 		bne	no_sun4_remap		! Not a SUN4
@@ -592,15 +640,18 @@ srmmu_remap:
 		/* The PROM gives (guarentees) us a 16MB virtual
 		 * linear mapping of ram starting at 0x0 using
 		 * a level 1 pte.  We want to be up in
-		 * the 0xf8000000 area, so we take the 0x0 slot
+		 * the KERNBASE area, so we take the 0x0 slot
 		 * in the level 1 table and poke it into the
-		 * 0xf8 slot (using magic imperical shift constant
+		 * upper slot (using magic imperical shift constant
 		 * in head.h) so we have a dual mapping.  paging_init()
 		 * will set up a real Linux page table later on.
 		 */
 
 #if 0		/* MMU CREG on TI,TMS390Z55 module 0x03015701 */
-		/* Are we really mapped in low ram on an MP sun4m??? */
+		/* Grrr, is this a V3 viking module just that they fucked up
+		 * the impl field to throw us off?  Looks like a fujitsu,
+		 * has bugs like a TI chip.
+		 */
 		lda	[%g0] ASI_M_MMUREGS, %g5
 
 		ld	[%g7 + 0x74], %o1
@@ -612,17 +663,16 @@ srmmu_remap:
 		 * We need to know if we have to play with the
 		 * AC bit and disable traps or not.
 		 */
+		/* I've only seen microSparc's on SparcClassics with this
+		 * bit set.
+		 */
 		set	0x800, %g2
 		lda	[%g0] ASI_M_MMUREGS, %g3	! peek in the control reg
 		and	%g2, %g3, %g3
 		subcc	%g3, 0x0, %g0
-		bz	srmmu_nviking			! not in mbus mode
+		bnz	srmmu_nviking			! not in mbus mode
 		nop
 		
-		/* Ok, we first turn off traps.  Sometimes my
-		 * SparcClassics end up here, and I know they should
-		 * not... XXX
-		 */
 		rd	%psr, %g3			! DONT TOUCH %g3
 		andn	%g3, PSR_ET, %g2
 		wr	%g2, 0x0, %psr
@@ -654,9 +704,9 @@ srmmu_remap:
 		/* Ok, pull in the PTD. */
 		lda	[%o1] ASI_M_BYPASS, %o2		! This is the 0x0 16MB pte
 
-		/* Calculate to 0xf8000000 entry. */
-		add	%o1, SRMMU_L1_KBASE_OFFSET, %o3
-		
+		/* Calculate to KERNBASE entry.  XXX */
+		add	%o1, 0x3c0, %o3		
+
 		/* Poke the entry into the calculated address. */
 		sta	%o2, [%o3] ASI_M_BYPASS
 
@@ -687,7 +737,8 @@ srmmu_remap:
 		 * the above madness sans turning traps off and flipping
 		 * the AC bit.
 		 */
-srmmu_nviking:	set	AC_M_CTPR, %g1
+srmmu_nviking:
+		set	AC_M_CTPR, %g1
 		lda	[%g1] ASI_M_MMUREGS, %g1	! get ctx table ptr
 		sll	%g1, 0x4, %g1			! make physical addr
 		lda	[%g1] ASI_M_BYPASS, %g1		! ptr to level 1 pg_table
@@ -695,8 +746,8 @@ srmmu_nviking:	set	AC_M_CTPR, %g1
 		sll	%g1, 0x8, %g1			! make phys addr for l1 tbl
 
 		lda	[%g1] ASI_M_BYPASS, %g2		! get level1 entry for 0x0
-		add	%g1, SRMMU_L1_KBASE_OFFSET, %g3
-		sta	%g2, [%g3] ASI_M_BYPASS		! place at 0xf8000000 entry
+		add	%g1, 0x3c0, %g3			! XXX
+		sta	%g2, [%g3] ASI_M_BYPASS		! place at KERNBASE entry
 		b	go_to_highmem
 		nop					! wheee....
 
@@ -708,13 +759,13 @@ srmmu_nviking:	set	AC_M_CTPR, %g1
 		 *
 		 * Basically, you take each entry in the top level
 		 * directory that maps the low 3MB starting at
-		 * address zero and put the mapping in the 0xf8000000
+		 * address zero and put the mapping in the KERNBASE
 		 * slots.  These top level pgd's are called regmaps.
 		 */
 sun4_mutant_remap:
 		or	%g0, %g0, %g3		! source base
-		sethi	%hi(0xf8000000), %g4	! destination base
-		or	%g4, %lo(0xf8000000), %g4
+		sethi	%hi(KERNBASE), %g4	! destination base
+		or	%g4, %lo(KERNBASE), %g4
 		sethi	%hi(0x300000), %g5
 		or	%g5, %lo(0x300000), %g5	! upper bound 3MB
 		or	%g0, 0x1, %l6
@@ -738,8 +789,8 @@ sun4_mutant_loop:
 /* The following works for normal (ie. non Sun4/400) Sun4 MMU's */
 sun4c_remap:
 		or	%g0, %g0, %g3		! source base
-		sethi	%hi(0xf8000000), %g4	! destination base
-		or	%g4, %lo(0xf8000000), %g4
+		sethi	%hi(KERNBASE), %g4	! destination base
+		or	%g4, %lo(KERNBASE), %g4
 		sethi	%hi(0x300000), %g5
 		or	%g5, %lo(0x300000), %g5	! upper bound 3MB
 		or	%g0, 0x1, %l6
