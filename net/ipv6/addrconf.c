@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: addrconf.c,v 1.23 1997-09-21 18:33:17 kuznet Exp $
+ *	$Id: addrconf.c,v 1.24 1997-09-21 19:51:39 davem Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -1348,10 +1348,10 @@ __initfunc(void addrconf_init(void))
 
 		switch (dev->type) {
 		case ARPHRD_LOOPBACK:	
-			init_looback(dev);
+			init_loopback(dev);
 			break;
 		case ARPHRD_ETHER:	
-			addrconf_eth_config(dev);
+			addrconf_dev_config(dev);
 			break;
 		default:
 			/* Ignore all other */
