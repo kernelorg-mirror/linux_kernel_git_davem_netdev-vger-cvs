@@ -258,6 +258,10 @@ endif
 
 ifeq ($(CONFIG_SUNQE),y)
 L_OBJS += sunqe.o
+else
+  ifeq ($(CONFIG_SUNQE),m)
+  M_OBJS += sunqe.o
+  endif
 endif
 
 ifeq ($(CONFIG_AT1700),y)

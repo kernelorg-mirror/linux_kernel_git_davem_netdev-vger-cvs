@@ -9,6 +9,8 @@
 static char *version =
         "sunqe.c:v1.0 8/Nov/96 David S. Miller (davem@caipfs.rutgers.edu)\n";
 
+#include <linux/module.h>
+
 #include <linux/kernel.h>
 #include <linux/sched.h>
 #include <linux/types.h>
@@ -39,6 +41,10 @@ static char *version =
 #include <linux/skbuff.h>
 
 #include "sunqe.h"
+
+#ifdef MODULE
+static struct sunqec *root_qec_dev = NULL;
+#endif
 
 #define QEC_RESET_TRIES 200
 
@@ -545,8 +551,13 @@ static void qec_interrupt(int irq, void *dev_id, struct pt_regs *regs)
 static int qe_open(struct device *dev)
 {
 	struct sunqe *qep = (struct sunqe *) dev->priv;
+	int res;
 
-	return qe_init(qep, 0);
+	res = qe_init(qep, 0);
+	if(!res) {
+		MOD_INC_USE_COUNT;
+	}
+	return res;
 }
 
 static int qe_close(struct device *dev)
@@ -555,6 +566,7 @@ static int qe_close(struct device *dev)
 
 	qe_stop(qep);
 	qe_clean_rings(qep);
+	MOD_DEC_USE_COUNT;
 	return 0;
 }
 
@@ -715,7 +727,7 @@ static int qec_ether_init(struct device *dev, struct linux_sbus_device *sdev)
 	struct sunqec *qecp;
 	struct linux_prom_ranges qranges[8];
 	unsigned char bsizes, bsizes_more, num_qranges;
-	int i, j;
+	int i, j, res = ENOMEM;
 
 	dev = init_etherdev(0, sizeof(struct sunqe));
 	qe_devs[0] = dev;
@@ -750,25 +762,25 @@ static int qec_ether_init(struct device *dev, struct linux_sbus_device *sdev)
 
 	/* Link in channel 0. */
 	i = prom_getintdefault(sdev->child->prom_node, "channel#", -1);
-	if(i == -1) goto qec_free_devs;
+	if(i == -1) { res=ENODEV; goto qec_free_devs; }
 	qesdevs[i] = sdev->child;
 	qe_devs[i]->base_addr = (long) qesdevs[i];
 
 	/* Link in channel 1. */
 	i = prom_getintdefault(sdev->child->next->prom_node, "channel#", -1);
-	if(i == -1) goto qec_free_devs;
+	if(i == -1) { res=ENODEV; goto qec_free_devs; }
 	qesdevs[i] = sdev->child->next;
 	qe_devs[i]->base_addr = (long) qesdevs[i];
 
 	/* Link in channel 2. */
 	i = prom_getintdefault(sdev->child->next->next->prom_node, "channel#", -1);
-	if(i == -1) goto qec_free_devs;
+	if(i == -1) { res=ENODEV; goto qec_free_devs; }
 	qesdevs[i] = sdev->child->next->next;
 	qe_devs[i]->base_addr = (long) qesdevs[i];
 
 	/* Link in channel 3. */
 	i = prom_getintdefault(sdev->child->next->next->next->prom_node, "channel#", -1);
-	if(i == -1) goto qec_free_devs;
+	if(i == -1) { res=ENODEV; goto qec_free_devs; }
 	qesdevs[i] = sdev->child->next->next->next;
 	qe_devs[i]->base_addr = (long) qesdevs[i];
 
@@ -807,18 +819,22 @@ static int qec_ether_init(struct device *dev, struct linux_sbus_device *sdev)
 				     sdev->reg_addrs[0].which_io, 0);
 	if(!qecp->gregs) {
 		printk("QuadEther: Cannot map QEC global registers.\n");
-		return ENODEV;
+		res = ENODEV;
+		goto qec_free_devs;
 	}
 
 	/* Make sure the QEC is in MACE mode. */
 	if((qecp->gregs->ctrl & 0xf0000000) != GLOB_CTRL_MMODE) {
 		printk("QuadEther: AIEEE, QEC is not in MACE mode!\n");
-		return ENODEV;
+		res = ENODEV;
+		goto qec_free_devs;
 	}
 
 	/* Reset the QEC. */
-	if(qec_global_reset(qecp->gregs))
-		return ENODEV;
+	if(qec_global_reset(qecp->gregs)) {
+		res = ENODEV;
+		goto qec_free_devs;
+	}
 
 	/* Find and set the burst sizes for the QEC, since it does
 	 * the actual dma for all 4 channels.
@@ -848,7 +864,8 @@ static int qec_ether_init(struct device *dev, struct linux_sbus_device *sdev)
 						 qesdevs[i]->reg_addrs[0].which_io, 0);
 		if(!qeps[i]->qcregs) {
 			printk("QuadEther: Cannot map QE %d's channel registers.\n", i);
-			return ENODEV;
+			res = ENODEV;
+			goto qec_free_devs;
 		}
 
 		/* Map in per-channel AMD MACE registers. */
@@ -858,7 +875,8 @@ static int qec_ether_init(struct device *dev, struct linux_sbus_device *sdev)
 						qesdevs[i]->reg_addrs[1].which_io, 0);
 		if(!qeps[i]->mregs) {
 			printk("QuadEther: Cannot map QE %d's MACE registers.\n", i);
-			return ENODEV;
+			res = ENODEV;
+			goto qec_free_devs;
 		}
 
 		qeps[i]->qe_block = (struct qe_init_block *)
@@ -885,9 +903,10 @@ static int qec_ether_init(struct device *dev, struct linux_sbus_device *sdev)
 	 * for it now.
 	 */
 	if(request_irq(sdev->irqs[0].pri, &qec_interrupt,
-		       0, "QuadEther", (void *) qecp)) {
+		       SA_SHIRQ, "QuadEther", (void *) qecp)) {
 		printk("QuadEther: Can't register QEC master irq handler.\n");
-		return -EAGAIN;
+		res = EAGAIN;
+		goto qec_free_devs;
 	}
 
 	/* Report the QE channels. */
@@ -900,6 +919,14 @@ static int qec_ether_init(struct device *dev, struct linux_sbus_device *sdev)
 		printk("\n");
 	}
 
+#ifdef MODULE
+	/* We are home free at this point, link the qe's into
+	 * the master list for later module unloading.
+	 */
+	qecp->next_module = root_qec_dev;
+	root_qec_dev = qecp;
+#endif
+
 	return 0;
 
 qec_free_devs:
@@ -910,7 +937,7 @@ qec_free_devs:
 			kfree(qe_devs[i]);
 		}
 	}
-	return ENOMEM;
+	return res;
 }
 
 int qec_probe(struct device *dev)
@@ -954,3 +981,34 @@ int qec_probe(struct device *dev)
 		return ENODEV;
 	return 0;
 }
+
+#ifdef MODULE
+
+int
+init_module(void)
+{
+	root_qec_dev = NULL;
+	return qec_probe(NULL);
+}
+
+void
+cleanup_module(void)
+{
+	struct sunqec *next_qec;
+	int i;
+
+	/* No need to check MOD_IN_USE, as sys_delete_module() checks. */
+	while (root_qec_dev) {
+		next_qec = root_qec_dev->next_module;
+
+		/* Release all four QE channels, then the QEC itself. */
+		for(i = 0; i < 4; i++) {
+			unregister_netdev(root_qec_dev->qes[i]->dev);
+			kfree(root_qec_dev->qes[i]);
+		}
+		kfree(root_qec_dev);
+		root_qec_dev = next_qec;
+	}
+}
+
+#endif /* MODULE */

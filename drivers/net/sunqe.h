@@ -319,6 +319,7 @@ struct sunqec {
 	struct sunqe              *qes[4];
 	unsigned int               qec_bursts;
 	struct linux_sbus_device  *qec_sbus_dev;
+	struct sunqec             *next_module;
 };
 
 struct sunqe {
