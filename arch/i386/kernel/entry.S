@@ -79,6 +79,7 @@ flags		= 20
 dbgreg6		= 52
 dbgreg7		= 56
 exec_domain	= 60
+processor	= 952
 
 ENOSYS = 38
 
@@ -168,8 +169,9 @@ ret_from_sys_call:
 	andl SYMBOL_NAME(bh_active),%eax
 	jne handle_bottom_half
 ret_with_reschedule:
-	cmpl $0,SYMBOL_NAME(need_resched)
-	jne reschedule
+	movl processor(%ebx),%eax
+	btl %eax,SYMBOL_NAME(need_resched)
+	jc reschedule
 	movl blocked(%ebx),%eax
 	movl %eax,%esi			# save blocked in %esi for signal handling
 	notl %eax

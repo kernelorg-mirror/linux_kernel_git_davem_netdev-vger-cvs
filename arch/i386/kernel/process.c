@@ -76,7 +76,7 @@ static void hard_idle(void)
 				/* If the APM BIOS is not enabled, or there
 				 is an error calling the idle routine, we
 				 should hlt if possible.  We need to check
-				 need_resched again because an interrupt
+				 resched_needed() again because an interrupt
 				 may have occurred in apm_do_idle(). */
 			start_bh_atomic();
 			if (!apm_do_idle() && !resched_needed())
