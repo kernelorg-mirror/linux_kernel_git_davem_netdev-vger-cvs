@@ -175,9 +175,8 @@ void set_palette (void);
 	 ((x_margin) + (((cindex)&127) << 3)))
 	 
 #ifdef CONFIG_SUN_FB_GX_ACCEL
-int gx_accel = 0;
+static int gx_accel = 0;
 #endif
-	 
 
 void
 __set_origin(unsigned short offset)
@@ -767,14 +766,14 @@ sparc_console_probe(void)
 			propl = prom_getproperty(con_node, "address", (char *) &con_fb_base, 4);
 			if (propl != 4) {
 				con_fb_base = 0;
-
-				/* ECD: I don't know if any of this is right. */
+#ifdef SUN_FB_TCX
 				if ((con_type == FBTYPE_SUN3COLOR) &&
 				    !strcmp(con_name, "SUNW,tcx") &&
 				    (sbdp->num_registers == 13)) {
 					fbbase = (long) sbdp->reg_addrs [10].phys_addr;
 					fbiospace = sbdp->reg_addrs[10].which_io;
 				}
+#endif
 			}
 		} else {
 			int bases [2];

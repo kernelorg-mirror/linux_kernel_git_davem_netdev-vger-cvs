@@ -1,4 +1,4 @@
-/* $Id: cgsix.c,v 1.10 1996-08-04 11:36:44 ecd Exp $
+/* $Id: cgsix.c,v 1.11 1996-08-07 20:22:29 ecd Exp $
  * cgsix.c: cgsix frame buffer driver
  *
  * Copyright (C) 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -65,6 +65,54 @@ static int cg6_cursor_shown = 0;
 #define CG6_FHC_TEST_X_MASK	     15
 #define CG6_FHC_TEST_Y_SHIFT	     0
 #define CG6_FHC_TEST_Y_MASK	     15
+
+/* FBC mode definitions */
+#define CG6_FBC_BLIT_IGNORE		0x00000000
+#define CG6_FBC_BLIT_NOSRC		0x00100000
+#define CG6_FBC_BLIT_SRC		0x00200000
+#define CG6_FBC_BLIT_ILLEGAL		0x00300000
+#define CG6_FBC_BLIT_MASK		0x00300000
+
+#define CG6_FBC_VBLANK			0x00080000
+
+#define CG6_FBC_MODE_IGNORE		0x00000000
+#define CG6_FBC_MODE_COLOR8		0x00020000
+#define CG6_FBC_MODE_COLOR1		0x00040000
+#define CG6_FBC_MODE_HRMONO		0x00060000
+#define CG6_FBC_MODE_MASK		0x00060000
+
+#define CG6_FBC_DRAW_IGNORE		0x00000000
+#define CG6_FBC_DRAW_RENDER		0x00008000
+#define CG6_FBC_DRAW_PICK		0x00010000
+#define CG6_FBC_DRAW_ILLEGAL		0x00018000
+#define CG6_FBC_DRAW_MASK		0x00018000
+
+#define CG6_FBC_BWRITE0_IGNORE		0x00000000
+#define CG6_FBC_BWRITE0_ENABLE		0x00002000
+#define CG6_FBC_BWRITE0_DISABLE		0x00004000
+#define CG6_FBC_BWRITE0_ILLEGAL		0x00006000
+#define CG6_FBC_BWRITE0_MASK		0x00006000
+
+#define CG6_FBC_BWRITE1_IGNORE		0x00000000
+#define CG6_FBC_BWRITE1_ENABLE		0x00000800
+#define CG6_FBC_BWRITE1_DISABLE		0x00001000
+#define CG6_FBC_BWRITE1_ILLEGAL		0x00001800
+#define CG6_FBC_BWRITE1_MASK		0x00001800
+
+#define CG6_FBC_BREAD_IGNORE		0x00000000
+#define CG6_FBC_BREAD_0			0x00000200
+#define CG6_FBC_BREAD_1			0x00000400
+#define CG6_FBC_BREAD_ILLEGAL		0x00000600
+#define CG6_FBC_BREAD_MASK		0x00000600
+
+#define CG6_FBC_BDISP_IGNORE		0x00000000
+#define CG6_FBC_BDISP_0			0x00000080
+#define CG6_FBC_BDISP_1			0x00000100
+#define CG6_FBC_BDISP_ILLEGAL		0x00000180
+#define CG6_FBC_BDISP_MASK		0x00000180
+
+#define CG6_FBC_INDEX_MOD		0x00000040
+#define CG6_FBC_INDEX_MASK		0x00000030
 
 /* THC definitions */
 #define CG6_THC_MISC_REV_SHIFT       16
@@ -283,7 +331,7 @@ cg6_setcursor (struct cg6_info *info)
 {
 	uint v;
 	struct cg6_cursor *c = &info->cursor;
-	
+
 	if (c->enable){
 		v = ((c->cpos.fbx - c->chot.fbx) << 16)
 		   |((c->cpos.fby - c->chot.fby) & 0xffff);
@@ -412,6 +460,7 @@ cg6_set_cursor (int xoff, int yoff)
 {
 	register struct cg6_thc * thc = fbinfo[0].info.cg6.thc;
 	register int i;
+
 	if (!cg6_cursor_shown) {
 		for (i = 0; i < CHAR_HEIGHT - 2; i++) {
 			thc->thc_cursmask[i] = 0;
@@ -470,6 +519,23 @@ cg6_reset (fbinfo_t *fb)
 			conf |= CG6_FHC_DST_DISABLE;
 		*(cg6->fhc) = conf;
 	}
+
+	/* Set things in the FBC. */
+	cg6->fbc->mode &= ~(CG6_FBC_BLIT_MASK | CG6_FBC_MODE_MASK |
+			    CG6_FBC_DRAW_MASK | CG6_FBC_BWRITE0_MASK |
+			    CG6_FBC_BWRITE1_MASK | CG6_FBC_BREAD_MASK |
+			    CG6_FBC_BDISP_MASK);
+	cg6->fbc->mode |= (CG6_FBC_BLIT_SRC | CG6_FBC_MODE_COLOR8 |
+			   CG6_FBC_DRAW_RENDER | CG6_FBC_BWRITE0_ENABLE |
+			   CG6_FBC_BWRITE1_DISABLE | CG6_FBC_BREAD_0 |
+			   CG6_FBC_BDISP_0);
+	cg6->fbc->clip = 0;
+	cg6->fbc->offx = 0;
+	cg6->fbc->offy = 0;
+	cg6->fbc->clipminx = 0;
+	cg6->fbc->clipminy = 0;
+	cg6->fbc->clipmaxx = fb->type.fb_width - 1;
+	cg6->fbc->clipmaxy = fb->type.fb_height - 1;
 
 	/* Enable cursor in Brooktree DAC. */
 	cg6->bt->addr = 0x06 << 24;
