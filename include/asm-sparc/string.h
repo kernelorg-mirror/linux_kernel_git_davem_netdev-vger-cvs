@@ -34,23 +34,18 @@ extern __inline__ int strcmp(const char* str1, const char* str2)
   register unsigned int tmp1=0, tmp2=0;
   register int retval=0;
 
-  __asm__("ldub [%1], %3\n\t"
+  __asm__("1: ldub [%1], %3\n\t"
 	  "ldub [%2], %4\n\t"
-	  "1: add %2, 0x1, %2\n\t"
-	  "cmp %3, %4\n\t"
-	  "bne,a 2f\n\t"
-	  "sub %2, 0x1, %2\n\t"
-	  "ldub [%1], %3\n\t"
-	  "add %1, 0x1, %1\n\t"
+	  "sub %3, %4, %0\n\t"
+	  "sll %0, 24, %4\n\t"
+	  "cmp %4, 0x0\n\t"
+	  "bne 1f\n\t"
+	  "add %2, 0x1, %2\n\t"
 	  "cmp %3, 0x0\n\t"
-	  "bne,a 1b\n\t"
-	  "ldub [%2], %4\n\t"
-	  "b 3f\n\t"
-	  "or %%g0, %%g0, %0\n\t"
-	  "2: ldub [%1], %3\n\t"
-	  "ldub [%2], %4\n\t"
-          "sub %3, %4, %0\n\t"
-	  "3: \n\t" :
+	  "bne 1b\n\t"
+	  "add %1, 0x1, %1\n\t"
+	  "1: sll %0, 24, %0\n\t"
+	  "sra %0, 24, %0\n\t" :
 	  "=r" (retval), "=r" (str1), "=r" (str2), "=r" (tmp1), "=r" (tmp2) :
 	  "0" (retval), "1" (str1), "2" (str2),
 	  "3" (tmp1), "4" (tmp2));
