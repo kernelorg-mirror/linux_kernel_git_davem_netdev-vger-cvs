@@ -48,6 +48,8 @@ extern unsigned long amifb_init(unsigned long mem_start);
 extern void amifb_setup(char *options, int *ints);
 extern unsigned long atafb_init(unsigned long mem_start);
 extern void atafb_setup(char *options, int *ints);
+extern unsigned long macfb_init(unsigned long mem_start);
+extern void macfb_setup(char *options, int *ints);
 extern unsigned long cyberfb_init(unsigned long mem_start);
 extern void cyberfb_setup(char *options, int *ints);
 extern unsigned long retz3fb_init(unsigned long mem_start);
@@ -84,6 +86,9 @@ static struct {
 #endif
 #ifdef CONFIG_FB_ATARI
 	{ "atafb", atafb_init, atafb_setup },
+#endif
+#ifdef CONFIG_FB_MAC
+	{ "macfb", macfb_init, macfb_setup },
 #endif
 #ifdef CONFIG_FB_CYBER
 	{ "cyber", cyberfb_init, cyberfb_setup },
