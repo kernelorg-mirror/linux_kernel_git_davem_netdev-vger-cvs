@@ -1,5 +1,5 @@
 /*
- * $Id: pci.c,v 1.51 1999/03/03 15:09:43 cort Exp $
+ * $Id: pci.c,v 1.52 1999/03/10 07:56:55 cort Exp $
  * Common pmac/prep/chrp pci routines. -- Cort
  */
 
@@ -185,7 +185,6 @@ void __init setup_pci_ptrs(void)
 					   "ibm,model-class", NULL),2) )
 		
 			{
-				/* these are changed later in chrp_setup_arch() -- Cort */
 				pci_dram_offset = 0x80000000;
 				isa_mem_base = 0xa0000000;
 				isa_io_base = 0x88000000;
