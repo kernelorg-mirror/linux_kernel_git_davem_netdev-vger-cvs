@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.84 1998-08-01 11:11:34 jj Exp $
+/* $Id: pgtable.h,v 1.85 1998-08-04 20:51:33 davem Exp $
  * pgtable.h: SpitFire page table operations.
  *
  * Copyright 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -331,16 +331,11 @@ extern struct pgtable_cache_struct {
 	unsigned long pgdcache_size;
 } pgt_quicklists;
 #endif
-#define __pgd_quicklist		(pgt_quicklists.pgd_cache)
+#define pgd_quicklist		(pgt_quicklists.pgd_cache)
 #define pmd_quicklist		((unsigned long *)0)
 #define pte_quicklist		(pgt_quicklists.pte_cache)
 #define pgtable_cache_size	(pgt_quicklists.pgcache_size)
 #define pgd_cache_size		(pgt_quicklists.pgdcache_size)
-#ifdef __SMP__
-#define pgd_quicklist		__pgd_quicklist
-#else
-#define pgd_quicklist		((unsigned long *)1)
-#endif
 
 #ifndef __SMP__
 
@@ -349,8 +344,8 @@ extern __inline__ void free_pgd_fast(pgd_t *pgd)
 	struct page *page = mem_map + MAP_NR(pgd);
 
 	if (!page->pprev_hash) {
-		(unsigned long *)page->next_hash = __pgd_quicklist;
-		__pgd_quicklist = (unsigned long *)page;
+		(unsigned long *)page->next_hash = pgd_quicklist;
+		pgd_quicklist = (unsigned long *)page;
 	}
 	(unsigned long)page->pprev_hash |=
 		(((unsigned long)pgd & (PAGE_SIZE / 2)) ? 2 : 1);
@@ -361,7 +356,7 @@ extern __inline__ pgd_t *get_pgd_fast(void)
 {
         struct page *ret;
 
-        if ((ret = (struct page *)__pgd_quicklist) != NULL) {
+        if ((ret = (struct page *)pgd_quicklist) != NULL) {
                 unsigned long mask = (unsigned long)ret->pprev_hash;
 		unsigned long off = 0;
 
@@ -373,7 +368,7 @@ extern __inline__ pgd_t *get_pgd_fast(void)
 		}
 		(unsigned long)ret->pprev_hash = mask;
 		if (!mask)
-			__pgd_quicklist = (unsigned long *)ret->next_hash;
+			pgd_quicklist = (unsigned long *)ret->next_hash;
                 ret = (struct page *)(PAGE_OFFSET + (ret->map_nr << PAGE_SHIFT) + off);
                 pgd_cache_size--;
         } else {
@@ -383,24 +378,20 @@ extern __inline__ pgd_t *get_pgd_fast(void)
 			
 			clear_page(ret);
 			(unsigned long)page->pprev_hash = 2;
-			(unsigned long *)page->next_hash = __pgd_quicklist;
-			__pgd_quicklist = (unsigned long *)page;
+			(unsigned long *)page->next_hash = pgd_quicklist;
+			pgd_quicklist = (unsigned long *)page;
 			pgd_cache_size++;
 		}
         }
         return (pgd_t *)ret;
 }
 
-extern void ultra_check_pgt_cache(void);
-
-#define free_pgd_slow(pgd) return ultra_check_pgt_cache()
-
 #else /* __SMP__ */
 
 extern __inline__ void free_pgd_fast(pgd_t *pgd)
 {
-	*(unsigned long *)pgd = (unsigned long) __pgd_quicklist;
-	__pgd_quicklist = (unsigned long *) pgd;
+	*(unsigned long *)pgd = (unsigned long) pgd_quicklist;
+	pgd_quicklist = (unsigned long *) pgd;
 	pgtable_cache_size++;
 }
 
@@ -408,8 +399,8 @@ extern __inline__ pgd_t *get_pgd_fast(void)
 {
 	unsigned long *ret;
 
-	if((ret = __pgd_quicklist) != NULL) {
-		__pgd_quicklist = (unsigned long *)(*ret);
+	if((ret = pgd_quicklist) != NULL) {
+		pgd_quicklist = (unsigned long *)(*ret);
 		ret[0] = 0;
 		pgtable_cache_size--;
 	} else {
@@ -516,6 +507,8 @@ extern inline pmd_t * pmd_alloc(pgd_t *pgd, unsigned long address)
 
 #define pte_alloc_kernel(pmd, addr)	pte_alloc(pmd, addr)
 #define pmd_alloc_kernel(pgd, addr)	pmd_alloc(pgd, addr)
+
+extern int do_check_pgt_cache(int, int);
 
 /* Nothing to do on sparc64 :) */
 #define set_pgdir(address, entry)	do { } while(0)

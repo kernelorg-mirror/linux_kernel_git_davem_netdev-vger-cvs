@@ -1,4 +1,4 @@
-/* $Id: wd7000.c,v 1.14 1998/05/15 13:07:43 davem Exp $
+/* $Id: wd7000.c,v 1.15 1998/05/21 07:36:19 davem Exp $
  *  linux/drivers/scsi/wd7000.c
  *
  *  Copyright (C) 1992  Thomas Wuensche
@@ -666,7 +666,7 @@ void wd7000_setup (char *str, int *ints)
 	        configs[wd7000_card_num].bus_on = BUS_ON;
 	    }
 	    else
-	        configs[wd7000_card_num].bus_on = ints[4] / 125.0;
+	        configs[wd7000_card_num].bus_on = ints[4] / 125;
 	}
 	else
 	    configs[wd7000_card_num].bus_on = BUS_ON;
@@ -678,7 +678,7 @@ void wd7000_setup (char *str, int *ints)
 	        configs[wd7000_card_num].bus_off = BUS_OFF;
 	    }
 	    else
-	        configs[wd7000_card_num].bus_off = ints[5] / 125.0;
+	        configs[wd7000_card_num].bus_off = ints[5] / 125;
 	}
 	else
 	    configs[wd7000_card_num].bus_off = BUS_OFF;

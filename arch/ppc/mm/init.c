@@ -1,5 +1,5 @@
 /*
- *  $Id: init.c,v 1.113 1998/07/08 21:16:26 geert Exp $
+ *  $Id: init.c,v 1.114 1998/07/28 01:42:55 cort Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -142,6 +142,22 @@ pte_t *get_pte_slow(pmd_t *pmd, unsigned long offset)
                 return NULL;
         }
         return (pte_t *) pmd_page(*pmd) + offset;
+}
+
+int do_check_pgt_cache(int low, int high)
+{
+	int freed = 0;
+	if(pgtable_cache_size > high) {
+		do {
+			if(pgd_quicklist)
+				free_pgd_slow(get_pgd_fast()), freed++;
+			if(pmd_quicklist)
+				free_pmd_slow(get_pmd_fast()), freed++;
+			if(pte_quicklist)
+				free_pte_slow(get_pte_fast()), freed++;
+		} while(pgtable_cache_size > low);
+	}
+	return freed;
 }
 
 /*

@@ -359,11 +359,6 @@ struct task_struct {
 /* mm */	&init_mm, \
 /* signals */	SPIN_LOCK_UNLOCKED, &init_signals, {{0}}, {{0}}, NULL, &init_task.sigqueue, 0, 0, \
 }
-/* Note: Do not allow a SPIN_LOCK_UNLOCKED to be at the end of the
- *       task structure, some versions of gcc will dump core when an
- *       empty structure constant is parsed at the end of a large top-
- *       level structure initialization. -DaveM
- */
 
 union task_union {
 	struct task_struct task;

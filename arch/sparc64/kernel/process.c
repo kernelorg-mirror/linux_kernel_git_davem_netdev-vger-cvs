@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.69 1998-08-03 12:32:55 davem Exp $
+/*  $Id: process.c,v 1.70 1998-08-04 20:49:15 davem Exp $
  *  arch/sparc64/kernel/process.c
  *
  *  Copyright (C) 1995, 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -43,43 +43,6 @@
 
 #ifndef __SMP__
 
-extern int pgt_cache_water[];
-
-void ultra_check_pgt_cache(void)
-{
-	struct page *page, *page2;
-
-	if(pgtable_cache_size > pgt_cache_water[0]) {
-		do {
-			if(pte_quicklist)
-				free_pte_slow(get_pte_fast());
-		} while(pgtable_cache_size > pgt_cache_water[1]);
-	}
-	if (pgd_cache_size > pgt_cache_water[0] / 4) {
-		for (page2 = NULL, page = (struct page *)__pgd_quicklist; page;) {
-			if ((unsigned long)page->pprev_hash == 3) {
-				if (page2)
-					page2->next_hash = page->next_hash;
-				else
-					(struct page *)__pgd_quicklist = page->next_hash;
-				page->next_hash = NULL;
-				page->pprev_hash = NULL;
-				pgd_cache_size -= 2;
-				free_page(PAGE_OFFSET + (page->map_nr << PAGE_SHIFT));
-				if (page2)
-					page = page2->next_hash;
-				else
-					page = (struct page *)__pgd_quicklist;
-				if (pgd_cache_size <= pgt_cache_water[1] / 4)
-					break;
-				continue;
-			}
-			page2 = page;
-			page = page->next_hash;
-		}
-	}
-}
-
 /*
  * the idle loop on a Sparc... ;)
  */
@@ -92,7 +55,7 @@ asmlinkage int sys_idle(void)
 	current->priority = 0;
 	current->counter = 0;
 	for (;;) {
-		ultra_check_pgt_cache();
+		check_pgt_cache();
 		run_task_queue(&tq_scheduler);
 		schedule();
 	}
