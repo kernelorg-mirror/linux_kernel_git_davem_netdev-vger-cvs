@@ -996,7 +996,7 @@ void scsi_request_fn(request_queue_t * q)
 			 * required).  Hosts that need bounce buffers will also
 			 * get those allocated here.  
 			 */
-			if (!SDpnt->scsi_init_io_fn(SCpnt)) {
+			if (!scsi_init_io(SCpnt)) {
 				SCpnt = __scsi_end_request(SCpnt, 0, 
 							   SCpnt->request.nr_sectors, 0, 0);
 				if( SCpnt != NULL )
