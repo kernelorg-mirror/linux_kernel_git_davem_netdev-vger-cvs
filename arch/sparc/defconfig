@@ -190,6 +190,7 @@ CONFIG_FC4_SOC=m
 # FC4 targets
 #
 CONFIG_SCSI_PLUTO=m
+CONFIG_SCSI_FCAL=m
 
 #
 # Network device support

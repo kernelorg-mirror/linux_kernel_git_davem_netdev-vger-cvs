@@ -219,11 +219,13 @@ CONFIG_FC4=m
 # FC4 drivers
 #
 CONFIG_FC4_SOC=m
+CONFIG_FC4_SOCAL=m
 
 #
 # FC4 targets
 #
 CONFIG_SCSI_PLUTO=m
+CONFIG_SCSI_FCAL=m
 
 #
 # Network device support
