@@ -1,4 +1,4 @@
-/* $Id: sys_sparc32.c,v 1.16 1997-05-24 08:44:08 jj Exp $
+/* $Id: sys_sparc32.c,v 1.17 1997-05-25 19:37:33 jj Exp $
  * sys_sparc32.c: Conversion between 32bit and 64bit native syscalls.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -761,6 +761,8 @@ asmlinkage int sys32_utime(u32 filename, u32 times)
 	int ret;
 	char *filenam;
 	
+	if (!times)
+		return sys_utime((char *)A(filename), NULL);
 	if (get_user (t.actime, &(((struct utimbuf32 *)A(times))->actime)) ||
 	    __get_user (t.modtime, &(((struct utimbuf32 *)A(times))->modtime)))
 		return -EFAULT;
