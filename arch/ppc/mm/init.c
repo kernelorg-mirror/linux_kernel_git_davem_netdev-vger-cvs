@@ -1,5 +1,5 @@
 /*
- *  $Id: init.c,v 1.112 1998/07/08 18:59:17 cort Exp $
+ *  $Id: init.c,v 1.113 1998/07/08 21:16:26 geert Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -68,9 +68,7 @@ struct device_node *memory_node;
 unsigned long ioremap_base;
 unsigned long ioremap_bot;
 unsigned long avail_start;
-#ifndef __SMP__
 struct pgtable_cache_struct quicklists;
-#endif
 struct mem_info memory[NUM_MEMINFO];
 
 void MMU_init(void);

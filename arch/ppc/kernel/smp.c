@@ -1,5 +1,5 @@
 /*
- * $Id: smp.c,v 1.24 1998/04/27 09:02:37 cort Exp $
+ * $Id: smp.c,v 1.25 1998/07/26 03:02:19 davem Exp $
  *
  * Smp support for ppc.
  *
@@ -136,6 +136,12 @@ printk("recv after msg check\n");
 	/* reset message */
 	smp_message[smp_processor_id()] = -1;
 }
+
+void smp_send_reschedule(int cpu)
+{
+	/* for now, nothing */
+}
+
 
 spinlock_t mesg_pass_lock = SPIN_LOCK_UNLOCKED;
 void smp_message_pass(int target, int msg, unsigned long data, int wait)
