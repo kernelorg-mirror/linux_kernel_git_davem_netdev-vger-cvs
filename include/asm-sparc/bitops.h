@@ -1,4 +1,4 @@
-/* $Id: bitops.h,v 1.34 1996-08-29 09:48:03 davem Exp $
+/* $Id: bitops.h,v 1.35 1996-09-14 08:13:36 davem Exp $
  * bitops.h: Bit string operations on the Sparc.
  *
  * Copyright 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -27,14 +27,14 @@ extern __inline__ unsigned long set_bit(unsigned long nr, void *addr)
 	ADDR += nr >> 5;
 	mask = 1 << (nr & 31);
 	__asm__ __volatile__("
-	ld	[%0], %%g6
-	or	%%g6, %2, %%g5
-	st	%%g5, [%0]
-	and	%%g6, %2, %0
+	ld	[%0], %%g3
+	or	%%g3, %2, %%g2
+	st	%%g2, [%0]
+	and	%%g3, %2, %0
 	"
 	: "=&r" (ADDR)
 	: "0" (ADDR), "r" (mask)
-	: "g5", "g6");
+	: "g2", "g3");
 
 	return (unsigned long) ADDR;
 }
@@ -47,14 +47,14 @@ extern __inline__ unsigned long clear_bit(unsigned long nr, void *addr)
 	ADDR += nr >> 5;
 	mask = 1 << (nr & 31);
 	__asm__ __volatile__("
-	ld	[%0], %%g6
-	andn	%%g6, %2, %%g5
-	st	%%g5, [%0]
-	and	%%g6, %2, %0
+	ld	[%0], %%g3
+	andn	%%g3, %2, %%g2
+	st	%%g2, [%0]
+	and	%%g3, %2, %0
 	"
 	: "=&r" (ADDR)
 	: "0" (ADDR), "r" (mask)
-	: "g5", "g6");
+	: "g2", "g3");
 
 	return (unsigned long) ADDR;
 }
@@ -67,14 +67,14 @@ extern __inline__ unsigned long change_bit(unsigned long nr, void *addr)
 	ADDR += nr >> 5;
 	mask = 1 << (nr & 31);
 	__asm__ __volatile__("
-	ld	[%0], %%g6
-	xor	%%g6, %2, %%g5
-	st	%%g5, [%0]
-	and	%%g6, %2, %0
+	ld	[%0], %%g3
+	xor	%%g3, %2, %%g2
+	st	%%g2, [%0]
+	and	%%g3, %2, %0
 	"
 	: "=&r" (ADDR)
 	: "0" (ADDR), "r" (mask)
-	: "g5", "g6");
+	: "g2", "g3");
 
 	return (unsigned long) ADDR;
 }
@@ -103,21 +103,21 @@ extern __inline__ unsigned long set_bit(unsigned long nr, __SMPVOL void *addr)
 	ADDR += nr >> 5;
 	mask = 1 << (nr & 31);
 	__asm__ __volatile__("
-	rd	%%psr, %%g6
-	or	%%g6, %3, %%g5
-	wr	%%g5, 0x0, %%psr
-	ld	[%0], %%g7
-	or	%%g7, %2, %%g5
-	st	%%g5, [%0]
-	and	%%g7, %2, %0
-	wr	%%g6, 0x0, %%psr
+	rd	%%psr, %%g3
+	or	%%g3, %3, %%g2
+	wr	%%g2, 0x0, %%psr
+	ld	[%0], %%g4
+	or	%%g4, %2, %%g2
+	st	%%g2, [%0]
+	and	%%g4, %2, %0
+	wr	%%g3, 0x0, %%psr
         nop
 	nop
 	nop
 	"
 	: "=&r" (ADDR)
 	: "0" (ADDR), "r" (mask), "i" (PSR_PIL)
-	: "g5", "g6", "g7");
+	: "g2", "g3", "g4");
 
 	return (unsigned long) ADDR;
 }
@@ -130,21 +130,21 @@ extern __inline__ unsigned long clear_bit(unsigned long nr, __SMPVOL void *addr)
 	ADDR += nr >> 5;
 	mask = 1 << (nr & 31);
 	__asm__ __volatile__("
-	rd	%%psr, %%g6
-	or	%%g6, %3, %%g5
-	wr	%%g5, 0x0, %%psr
-	ld	[%0], %%g7
-	andn	%%g7, %2, %%g5
-	st	%%g5, [%0]
-	and	%%g7, %2, %0
-	wr	%%g6, 0x0, %%psr
+	rd	%%psr, %%g3
+	or	%%g3, %3, %%g2
+	wr	%%g2, 0x0, %%psr
+	ld	[%0], %%g4
+	andn	%%g4, %2, %%g2
+	st	%%g2, [%0]
+	and	%%g4, %2, %0
+	wr	%%g3, 0x0, %%psr
         nop
 	nop
 	nop
 	"
 	: "=&r" (ADDR)
 	: "0" (ADDR), "r" (mask), "i" (PSR_PIL)
-	: "g5", "g6", "g7");
+	: "g2", "g3", "g4");
 
 	return (unsigned long) ADDR;
 }
@@ -157,21 +157,21 @@ extern __inline__ unsigned long change_bit(unsigned long nr, __SMPVOL void *addr
 	ADDR += nr >> 5;
 	mask = 1 << (nr & 31);
 	__asm__ __volatile__("
-	rd	%%psr, %%g6
-	or	%%g6, %3, %%g5
-	wr	%%g5, 0x0, %%psr
-	ld	[%0], %%g7
-	xor	%%g7, %2, %%g5
-	st	%%g5, [%0]
-	and	%%g7, %2, %0
-	wr	%%g6, 0x0, %%psr
+	rd	%%psr, %%g3
+	or	%%g3, %3, %%g2
+	wr	%%g2, 0x0, %%psr
+	ld	[%0], %%g4
+	xor	%%g4, %2, %%g2
+	st	%%g2, [%0]
+	and	%%g4, %2, %0
+	wr	%%g3, 0x0, %%psr
         nop
 	nop
 	nop
 	"
 	: "=&r" (ADDR)
 	: "0" (ADDR), "r" (mask), "i" (PSR_PIL)
-	: "g5", "g6", "g7");
+	: "g2", "g3", "g4");
 
 	return (unsigned long) ADDR;
 }
@@ -254,14 +254,14 @@ extern __inline__ int __ext2_set_bit(int nr, void *addr)
 	ADDR += nr >> 3;
 	mask = 1 << (nr & 0x07);
 	__asm__ __volatile__("
-	ldub	[%0], %%g6
-	or	%%g6, %2, %%g5
-	stb	%%g5, [%0]
-	and	%%g6, %2, %0
+	ldub	[%0], %%g3
+	or	%%g3, %2, %%g2
+	stb	%%g2, [%0]
+	and	%%g3, %2, %0
 	"
 	: "=&r" (ADDR)
 	: "0" (ADDR), "r" (mask)
-	: "g5", "g6");
+	: "g2", "g3");
 
 	return (int) ADDR;
 }
@@ -274,14 +274,14 @@ extern __inline__ int __ext2_clear_bit(int nr, void *addr)
 	ADDR += nr >> 3;
 	mask = 1 << (nr & 0x07);
 	__asm__ __volatile__("
-	ldub	[%0], %%g6
-	andn	%%g6, %2, %%g5
-	stb	%%g5, [%0]
-	and	%%g6, %2, %0
+	ldub	[%0], %%g3
+	andn	%%g3, %2, %%g2
+	stb	%%g2, [%0]
+	and	%%g3, %2, %0
 	"
 	: "=&r" (ADDR)
 	: "0" (ADDR), "r" (mask)
-	: "g5", "g6");
+	: "g2", "g3");
 
 	return (int) ADDR;
 }
@@ -298,21 +298,21 @@ extern __inline__ int __ext2_set_bit(int nr,void * addr)
 	ADDR += nr >> 3;
 	mask = 1 << (nr & 0x07);
 	__asm__ __volatile__("
-	rd	%%psr, %%g6
-	or	%%g6, %3, %%g5
-	wr	%%g5, 0x0, %%psr
-	ldub	[%0], %%g7
-	or	%%g7, %2, %%g5
-	stb	%%g5, [%0]
-	and	%%g7, %2, %0
-	wr	%%g6, 0x0, %%psr
+	rd	%%psr, %%g3
+	or	%%g3, %3, %%g2
+	wr	%%g2, 0x0, %%psr
+	ldub	[%0], %%g4
+	or	%%g4, %2, %%g2
+	stb	%%g2, [%0]
+	and	%%g4, %2, %0
+	wr	%%g3, 0x0, %%psr
         nop
 	nop
 	nop
 	"
 	: "=&r" (ADDR)
 	: "0" (ADDR), "r" (mask), "i" (PSR_PIL)
-	: "g5", "g6", "g7");
+	: "g2", "g3", "g4");
 
 	return (int) ADDR;
 }
@@ -325,21 +325,21 @@ extern __inline__ int __ext2_clear_bit(int nr, void * addr)
 	ADDR += nr >> 3;
 	mask = 1 << (nr & 0x07);
 	__asm__ __volatile__("
-	rd	%%psr, %%g6
-	or	%%g6, %3, %%g5
-	wr	%%g5, 0x0, %%psr
-	ldub	[%0], %%g7
-	andn	%%g7, %2, %%g5
-	stb	%%g5, [%0]
-	and	%%g7, %2, %0
-	wr	%%g6, 0x0, %%psr
+	rd	%%psr, %%g3
+	or	%%g3, %3, %%g2
+	wr	%%g2, 0x0, %%psr
+	ldub	[%0], %%g4
+	andn	%%g4, %2, %%g2
+	stb	%%g2, [%0]
+	and	%%g4, %2, %0
+	wr	%%g3, 0x0, %%psr
 	nop
 	nop
 	nop
 	"
 	: "=&r" (ADDR)
 	: "0" (ADDR), "r" (mask), "i" (PSR_PIL)
-	: "g5", "g6", "g7");
+	: "g2", "g3", "g4");
 
 	return (int) ADDR;
 }

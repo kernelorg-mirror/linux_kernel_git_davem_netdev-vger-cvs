@@ -22,50 +22,50 @@ typedef int atomic_t;
 static __inline__ void atomic_add(atomic_t i, atomic_t *v)
 {
 	__asm__ __volatile__("
-	rd	%%psr, %%g6
-	or	%%g6, %2, %%g7
-	wr	%%g7, 0x0, %%psr
-	ld	[%0], %%g7
-	add	%%g7, %1, %%g7
-	st	%%g7, [%0]
-	wr	%%g6, 0x0, %%psr
+	rd	%%psr, %%g2
+	or	%%g2, %2, %%g3
+	wr	%%g3, 0x0, %%psr
+	ld	[%0], %%g3
+	add	%%g3, %1, %%g3
+	st	%%g3, [%0]
+	wr	%%g2, 0x0, %%psr
         nop; nop; nop;
         "
         : : "r" (__atomic_fool_gcc(v)), "r" (i), "i" (PSR_PIL)
-        : "g6", "g7");
+        : "g2", "g3");
 }
 
 static __inline__ void atomic_sub(atomic_t i, atomic_t *v)
 {
 	__asm__ __volatile__("
-	rd	%%psr, %%g6
-	or	%%g6, %2, %%g7
-	wr	%%g7, 0x0, %%psr
-	ld	[%0], %%g7
-	sub	%%g7, %1, %%g7
-	st	%%g7, [%0]
-	wr	%%g6, 0x0, %%psr
+	rd	%%psr, %%g2
+	or	%%g2, %2, %%g3
+	wr	%%g3, 0x0, %%psr
+	ld	[%0], %%g3
+	sub	%%g3, %1, %%g3
+	st	%%g3, [%0]
+	wr	%%g2, 0x0, %%psr
         nop; nop; nop;
         "
         : : "r" (__atomic_fool_gcc(v)), "r" (i), "i" (PSR_PIL)
-        : "g6", "g7");
+        : "g2", "g3");
 }
 
 static __inline__ int atomic_add_return(atomic_t i, atomic_t *v)
 {
 	__asm__ __volatile__("
-	rd	%%psr, %%g6
-	or	%%g6, %3, %%g7
-	wr	%%g7, 0x0, %%psr
-	ld	[%1], %%g7
-	add	%%g7, %2, %0
+	rd	%%psr, %%g2
+	or	%%g2, %3, %%g3
+	wr	%%g3, 0x0, %%psr
+	ld	[%1], %%g3
+	add	%%g3, %2, %0
 	st	%0, [%1]
-	wr	%%g6, 0x0, %%psr
+	wr	%%g2, 0x0, %%psr
         nop; nop; nop;
         "
         : "=&r" (i)
         : "r" (__atomic_fool_gcc(v)), "0" (i), "i" (PSR_PIL)
-        : "g6", "g7");
+        : "g2", "g3");
 
 	return i;
 }
@@ -73,18 +73,18 @@ static __inline__ int atomic_add_return(atomic_t i, atomic_t *v)
 static __inline__ int atomic_sub_return(atomic_t i, atomic_t *v)
 {
 	__asm__ __volatile__("
-	rd	%%psr, %%g6
-	or	%%g6, %3, %%g7
-	wr	%%g7, 0x0, %%psr
-	ld	[%1], %%g7
-	sub	%%g7, %2, %0
+	rd	%%psr, %%g2
+	or	%%g2, %3, %%g3
+	wr	%%g3, 0x0, %%psr
+	ld	[%1], %%g3
+	sub	%%g3, %2, %0
 	st	%0, [%1]
-	wr	%%g6, 0x0, %%psr
+	wr	%%g2, 0x0, %%psr
         nop; nop; nop;
         "
         : "=&r" (i)
         : "r" (__atomic_fool_gcc(v)), "0" (i), "i" (PSR_PIL)
-        : "g6", "g7");
+        : "g2", "g3");
 
 	return i;
 }
