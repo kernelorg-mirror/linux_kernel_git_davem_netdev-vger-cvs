@@ -103,7 +103,7 @@ nfs_file_read(struct file * file, char * buf, size_t count, loff_t *ppos)
 	int	status;
 
 	dfprintk(VFS, "nfs: read(%x/%ld, %lu@%lu)\n",
-			inode->i_dev, inode->i_ino, count,
+			inode->i_dev, inode->i_ino, (unsigned long) count,
 			(unsigned long) *ppos);
 
 	if ((status = nfs_revalidate_inode(NFS_SERVER(inode), inode)) < 0)
@@ -142,7 +142,7 @@ nfs_file_write(struct file *file, const char *buf, size_t count, loff_t *ppos)
 	int	result;
 
 	dfprintk(VFS, "nfs: write(%x/%ld (%d), %lu@%lu)\n",
-			inode->i_dev, inode->i_ino, inode->i_count,
+			inode->i_dev, inode->i_ino, (unsigned long) inode->i_count,
 			count, (unsigned long) *ppos);
 
 	if (!inode) {
