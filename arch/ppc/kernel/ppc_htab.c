@@ -1,5 +1,5 @@
 /*
- * $Id: ppc_htab.c,v 1.9 1997/10/14 02:28:08 paulus Exp $
+ * $Id: ppc_htab.c,v 1.10 1997/10/29 05:05:33 cort Exp $
  *
  * PowerPC hash table management proc entry.  Will show information
  * about the current hash table and will allow changes to it.
@@ -25,10 +25,10 @@
 #include <asm/io.h>
 #include <asm/pgtable.h>
 
-static long ppc_htab_read(struct inode * inode, struct file * file,
-			   char * buf, unsigned long nbytes);
-static long ppc_htab_write(struct inode * inode, struct file * file,
-			    const char * buffer, unsigned long count);
+static ssize_t ppc_htab_read(struct file * file, char * buf,
+			     size_t count, loff_t *ppos);
+static ssize_t ppc_htab_write(struct file * file, const char * buffer,
+			      size_t count, loff_t *ppos);
 static long long ppc_htab_lseek(struct file * file, loff_t offset, int orig);
 
 extern PTE *Hash, *Hash_end;
@@ -77,8 +77,8 @@ struct inode_operations proc_ppc_htab_inode_operations = {
  * is _REALLY_ slow (see the nested for loops below) but nothing
  * in here should be really timing critical. -- Cort
  */
-static long ppc_htab_read(struct inode * inode, struct file * file,
-			   char * buf, unsigned long nbytes)
+static ssize_t ppc_htab_read(struct file * file, char * buf,
+			     size_t count, loff_t *ppos)
 {
 	int n = 0, valid;
 	unsigned int kptes = 0, overflow = 0, uptes = 0;
@@ -86,7 +86,7 @@ static long ppc_htab_read(struct inode * inode, struct file * file,
 	struct task_struct *p;
 	char buffer[128];
 
-	if (nbytes < 0)
+	if (count < 0)
 		return -EINVAL;
 
 	/* if we don't have a htab */
@@ -147,21 +147,20 @@ static long ppc_htab_read(struct inode * inode, struct file * file,
 		      ((kptes+uptes)*100) / (Hash_size/sizeof(PTE))
 		);
 return_string:
-	if (file->f_pos >= strlen(buffer))
+	if (*ppos >= strlen(buffer))
 		return 0;
-	if (n > strlen(buffer) - file->f_pos)
-		n = strlen(buffer) - file->f_pos;
-	copy_to_user(buf, buffer + file->f_pos, n);
-	file->f_pos += n;
+	if (n > strlen(buffer) - *ppos)
+		n = strlen(buffer) - *ppos;
+	copy_to_user(buf, buffer + *ppos, n);
+	*ppos += n;
 	return n;
 }
 
 /*
  * Can't _yet_ adjust the hash table size while running. -- Cort
  */
-static long
-ppc_htab_write(struct inode * inode, struct file * file,
-		const char * buffer, unsigned long count)
+static ssize_t ppc_htab_write(struct file * file, const char * buffer,
+			      size_t count, loff_t *ppos)
 {
 	unsigned long size;
 	extern void reset_SDR1(void);
