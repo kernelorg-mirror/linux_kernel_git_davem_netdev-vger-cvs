@@ -1,4 +1,4 @@
-/* $Id: checksum.h,v 1.14 1996-05-13 02:54:07 davem Exp $ */
+/* $Id: checksum.h,v 1.15 1996-05-14 04:27:16 davem Exp $ */
 #ifndef __SPARC_CHECKSUM_H
 #define __SPARC_CHECKSUM_H
 
@@ -14,46 +14,24 @@
  *      RFC1071 Computing the Internet Checksum
  */
 
+/* ihl is always 5 or greater, almost always is 5, iph is always word
+ * aligned but can fail to be dword aligned very often.
+ */
+extern unsigned short ip_fast_csum(const unsigned char *iph, unsigned int ihl);
+
 /*
  * computes the checksum of the TCP/UDP pseudo-header
  * returns a 16-bit checksum, already complemented
  */
+extern unsigned short csum_tcpudp_magic(unsigned long saddr, unsigned long daddr,
+					unsigned short len, unsigned short proto,
+					unsigned int sum);
 
-extern inline unsigned short csum_tcpudp_magic(unsigned long saddr,
-					       unsigned long daddr,
-					       unsigned short len,
-					       unsigned short proto,
-					       unsigned int sum)
-{
-	__asm__ __volatile__("
-		addcc	%0, %1, %0
-		addxcc	%0, %4, %0
-		addxcc	%0, %5, %0
-		addx	%0, %%g0, %0
 
-		! We need the carry from the addition of 16-bit
-		! significant addition, so we zap out the low bits
-		! in one half, zap out the high bits in another,
-		! shift them both up to the top 16-bits of a word
-		! and do the carry producing addition, finally
-		! shift the result back down to the low 16-bits.
-
-		! Actually, we can further optimize away two shifts
-		! because we know the low bits of the original
-		! value will be added to zero-only bits so cannot
-		! affect the addition result nor the final carry
-		! bit.
-
-		sll	%0, 16, %1
-		addcc	%0, %1, %0		! add and set carry, neat eh?
-		srl	%0, 16, %0		! shift back down the result
-		addx	%0, %%g0, %0		! get remaining carry bit
-		xnor	%%g0, %0, %0		! negate, sparc is cool
-		"
-		: "=&r" (sum), "=&r" (saddr)
-		: "0" (daddr), "1" (saddr), "r" (len+proto), "r" (sum));
-		return ((unsigned short) sum); 
-}
+/*
+ *	Fold a partial checksum without adding pseudo headers
+ */
+extern unsigned int csum_fold(unsigned int sum);
 
 extern inline unsigned short from32to16(unsigned long x)
 {
@@ -114,45 +92,6 @@ extern inline unsigned long do_csum(unsigned char * buff, int len)
 		result = ((result >> 8) & 0xff) | ((result & 0xff) << 8);
 out:
 	return result;
-}
-
-/* ihl is always 5 or greater, almost always is 5, iph is always word
- * aligned but can fail to be dword aligned very often.
- */
-extern inline unsigned short ip_fast_csum(const unsigned char *iph, unsigned int ihl)
-{
-	unsigned int sum;
-
-	__asm__ __volatile__("
-		ld	[%1], %0
-		sub	%2, 4, %2
-		ld	[%1 + 0x4], %%g1
-		ld	[%1 + 0x8], %%g2
-		addcc	%%g1, %0, %0
-		addxcc	%%g2, %0, %0
-		ld	[%1 + 0xc], %%g1
-		ld	[%1 + 0x10], %%g2
-		addxcc	%%g1, %0, %0
-		addxcc	%0, %%g0, %0
-1:
-		addcc	%%g2, %0, %0
-		add	%1, 0x4, %1
-		addxcc	%0, %%g0, %0
-		subcc	%2, 0x1, %2
-		bne,a	1b
-		 ld	[%1 + 0x10], %%g2
-
-		sll	%0, 16, %2
-		addcc	%0, %2, %2
-		srl	%2, 16, %0
-		addx	%0, %%g0, %2
-		xnor	%%g0, %2, %0
-2:
-		"
-		: "=&r" (sum), "=&r" (iph), "=&r" (ihl)
-		: "1" (iph), "2" (ihl)
-		: "g1", "g2");
-	return sum;
 }
 
 /*
@@ -298,21 +237,5 @@ extern inline unsigned short ip_compute_csum(unsigned char * buff, int len)
 
 #define csum_partial_copy_fromuser(s, d, l, w)  \
                        csum_partial_copy((char *) (s), (d), (l), (w))
-
-/*
- *	Fold a partial checksum without adding pseudo headers
- */
-extern inline unsigned int csum_fold(unsigned int sum)
-{
-	__asm__ __volatile__("
-		addcc	%0, %1, %0
-		srl	%0, 16, %0
-		addx	%%g0, %0, %0
-		xnor	%%g0, %0, %0
-		"
-		: "=r" (sum)
-		: "r" (sum << 16), "0" (sum)); 
-	return sum;
-}
 
 #endif /* !(__SPARC_CHECKSUM_H) */

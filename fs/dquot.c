@@ -13,7 +13,7 @@
  * diskquota system. This implementation is not based on any BSD
  * kernel sourcecode.
  * 
- * Version: $Id: dquot.c,v 1.3 1996/04/16 08:11:27 davem Exp $
+ * Version: $Id: dquot.c,v 1.4 1996/04/17 05:47:11 davem Exp $
  * 
  * Author:  Marco van Wieringen <mvw@mcs.ow.nl> <mvw@tnix.net>
  * 
@@ -904,7 +904,8 @@ int dquot_transfer(struct inode *inode, struct iattr *iattr, char direction)
 
 void dquot_init(void)
 {
-	printk("VFS: Diskquotas version %s initialized\r\n", __DQUOT_VERSION__);
+	printk(KERN_NOTICE "VFS: Diskquotas version %s initialized\r\n",
+	       __DQUOT_VERSION__);
 	memset(hash_table, 0, sizeof(hash_table));
 	memset((caddr_t)&dqstats, 0, sizeof(dqstats));
 	first_dquot = NODQUOT;

@@ -105,38 +105,93 @@ C_LABEL(csum_fold):		/* %o0=sum */
 	.align 4
 	.globl	C_LABEL(csum_partial)
 C_LABEL(csum_partial):		/* %o0=buff %o1=len %o2=sum */
-	cmp	%o1, 128		! Is the optimization worthwhile
-	bl,a	csum_partial_endcruft	! Nope...
-	 orcc	%g0, %o1, %g0
+	cmp	%o1, 0
+	mov	%o0, %g7
+	bg	1f
+	 andcc	%o0, 1, %g0
 
-	/* Become aligned on a 32 byte subblock if necessary. */
-	andcc	%o0, 31, %g0
-	be,a	csum_partial_bigloop_prepare
-	 and	%o1, 0x4c, %o3
+	retl
+	 clr %o0
 
 1:
-	lduh	[%o0], %o4
-	add	%o0, 0x2, %o0
-	add	%o4, %o2, %o2
-	andcc	%o0, 31, %g0
+	be,a	1f
+	 clr	%o2
+
+	ldub	[%o0], %o2
+	sub	%o1, 1, %o1
+	add	%o0, 1, %o0
+
+1:
+	srl	%o1, 1, %g1
+	andcc	%g0, %g1, %g0
+	be	5f
+	 nop
+
+	andcc	%o0, 2, %g0
+	be,a	2f
+	 srl	%g1, 1, %g1
+
+	lduh	[%o0], %g2
+	sub	%o1, 1, %o1
+	add	%g2, %o2, %o2
+	add	%o0, 2 %o0
+	srl	%g1, 1, %g1
+
+2:
+	andcc	%g0, g1, %g0
+	be,a	4f
+	 andcc	%o1, 2, %g0
+
+	clr %g5
+1:
+	ld	[%o0], %g1
+	sub	%g1, 1, %g1
+	add	%o0, 4, %o0
+	add	%g5, %o2, %o2
+	add	%g1, %o2, %o2
+	cmp	%g1, %o2
+	bgu,a	2f
+	 mov	1, %g5
+
+	clr	%g5
+2:
+	andcc	%g0, %g1, %g0
 	bne	1b
-	 sub	%o1, 2, %o1
+	 nop
 
-	and	%o1, 0x4c, %o3
+	andcc	%o1, 2, %g0
+4:
+	be	5f
+	 nop
 
-csum_partial_bigloop_prepare:
-	sethi	%hi(csum_partial_bigloop128_end), %o5
-	sll	%o3, 1, %o3
-	or	%o5, %lo(csum_partial_bigloop128_end), %o5
-	
+	lduh	[%o0], %g1
+	add	%g1, %o2, %o2
+	add	%o0, 2, %o0
 
-csum_partial_bigloop128_begin:
-	CSUM_BIGCHUNK(o0, o2, 0x60, o4, o5)
-	CSUM_BIGCHUNK(o0, o2, 0x40, o4, o5)
-	CSUM_BIGCHUNK(o0, o2, 0x20, o4, o5)
-	CSUM_BUGCHUNK(o0, o2, 0x00, o4, o5)
-csum_partial_bigloop128_end:
+5:
+	andcc	%o1, 1, %g0
+	be	1f
+	 nop
 
-csum_partial_endcryft:
+	ldub	[%o0], %g1
+	sll	%g1, 8, %g1
+	add	%g1, %o2, %o2
+	sll	%o2, 16, %g1
+	addcc	%g1, %o2, %o2
+	srl	%o2, 16, %o2
+	addx	%g0, %o2, %o2
+	andcc	%g7, 1, %g0
+	be	1f
+	 nop
+
+	srl	%o2, 8, %o3
+	and	%o3, 0xff, %o3
+	and	%o2, 0xff, %o2
+	sll	%o2, 8, %o2
+	or	%o3, %o2, %o2
+
+1:
+	retl
+	 mov	%o2, %o0
 
 #endif

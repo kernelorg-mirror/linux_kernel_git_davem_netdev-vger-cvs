@@ -6,7 +6,7 @@
  * Laboratory for Computer Science Research Computing Facility
  * Rutgers, The State University of New Jersey
  *
- * $Id: ufs_inode.c,v 1.4 1996-05-03 04:02:00 davem Exp $
+ * $Id: ufs_inode.c,v 1.5 1996-05-14 04:27:11 davem Exp $
  *
  */
 
@@ -257,7 +257,7 @@ void ufs_read_inode(struct inode * inode)
 
 	if (S_ISCHR(inode->i_mode) || S_ISBLK(inode->i_mode)) {
 	        /* XXX - should be ui_db[1] on little endian ufs filesystems */
-	        inode->i_rdev = ufsip->ui_db[0];
+	        inode->i_rdev = to_kdev_t(ufsip->ui_db[0]);
 	}
 
 	/* XXX - implement fast and slow symlinks */
