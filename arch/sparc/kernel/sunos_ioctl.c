@@ -1,4 +1,5 @@
-/* sunos_ioctl.c: The Linux Operating system: SunOS ioctl compatibility.
+/* $Id: sunos_ioctl.c,v 1.7 1995-11-25 00:58:30 davem Exp $
+ * sunos_ioctl.c: The Linux Operating system: SunOS ioctl compatibility.
  * 
  * Copyright (C) 1995 Miguel de Icaza (miguel@nuclecu.unam.mx)
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)

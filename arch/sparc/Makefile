@@ -1,4 +1,4 @@
-#
+# $Id: Makefile,v 1.6 1995-11-25 00:57:30 davem Exp $
 # sparc/Makefile
 #
 # Makefile for the architecture dependent flags and dependencies on the
@@ -25,7 +25,6 @@ HEAD := arch/sparc/kernel/head.o
 SUBDIRS := $(SUBDIRS) arch/sparc/kernel arch/sparc/lib arch/sparc/mm \
 	arch/sparc/prom
 
-ARCHIVES := arch/sparc/kernel/ibcs2/ibcs2.o $(ARCHIVES)
 ARCHIVES := arch/sparc/kernel/kernel.o arch/sparc/mm/mm.o $(ARCHIVES)
 
 LIBS := $(TOPDIR)/lib/lib.a $(LIBS) $(TOPDIR)/arch/sparc/prom/promlib.a \

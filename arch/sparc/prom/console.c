@@ -1,4 +1,5 @@
-/* console.c: Routines that deal with sending and receiving IO
+/* $Id: console.c,v 1.5 1995-11-25 00:59:54 davem Exp $
+ * console.c: Routines that deal with sending and receiving IO
  *            to/from the current console device using the PROM.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)

@@ -1,4 +1,5 @@
-/* s4cflush.S: Inline management of the sun4c cache.
+/* $Id: s4cflush.S,v 1.8 1995-11-25 00:59:29 davem Exp $
+ * s4cflush.S: Inline management of the sun4c cache.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  */

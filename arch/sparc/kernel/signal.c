@@ -1,4 +1,4 @@
-/*
+/*  $Id: signal.c,v 1.19 1995-11-25 00:58:24 davem Exp $
  *  linux/arch/sparc/kernel/signal.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)

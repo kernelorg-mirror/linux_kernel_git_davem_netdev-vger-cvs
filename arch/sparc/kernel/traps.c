@@ -1,4 +1,4 @@
-/*
+/* $Id: traps.c,v 1.18 1995-11-25 00:58:47 davem Exp $
  * arch/sparc/kernel/traps.c
  *
  * Copyright 1995 David S. Miller (davem@caip.rutgers.edu)

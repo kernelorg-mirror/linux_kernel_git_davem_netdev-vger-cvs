@@ -1,4 +1,5 @@
-/* head.S: The initial boot code for the Sparc port of Linux.
+/* $Id: head.S,v 1.39 1995-11-25 00:58:01 davem Exp $
+ * head.S: The initial boot code for the Sparc port of Linux.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  * Copyright (C) 1995 Peter Zaitcev   (Zaitcev@ipmce.su)

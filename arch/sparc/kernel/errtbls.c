@@ -1,4 +1,5 @@
-/* errtbls.c: Error number conversion tables between various syscall
+/* $Id: errtbls.c,v 1.2 1995-11-25 00:57:55 davem Exp $
+ * errtbls.c: Error number conversion tables between various syscall
  *            OS semantics.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)

@@ -1,4 +1,5 @@
-/* sys_sunos.c: SunOS specific syscall compatability support.
+/* $Id: sys_sunos.c,v 1.20 1995-11-25 00:58:37 davem Exp $
+ * sys_sunos.c: SunOS specific syscall compatability support.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  * Copyright (C) 1995 Miguel de Icaza (miguel@nuclecu.unam.mx)

@@ -1,4 +1,5 @@
-/* linux/arch/sparc/kernel/time.c
+/* $Id: time.c,v 1.3 1995-11-25 00:58:45 davem Exp $
+ * linux/arch/sparc/kernel/time.c
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  *

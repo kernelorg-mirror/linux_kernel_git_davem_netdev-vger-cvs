@@ -1,4 +1,5 @@
-/* srmmu.c:  SRMMU specific routines for memory management.
+/* $Id: srmmu.c,v 1.22 1995-11-25 00:59:33 davem Exp $
+ * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
  * Copyright (C) 1995 Peter A. Zaitcev (zaitcev@lab.ipmce.su)

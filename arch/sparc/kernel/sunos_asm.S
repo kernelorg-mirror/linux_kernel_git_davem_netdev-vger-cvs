@@ -1,4 +1,5 @@
-/* sunos_asm.S: SunOS system calls which must have a low-level
+/* $Id: sunos_asm.S,v 1.8 1995-11-25 00:58:29 davem Exp $
+ * sunos_asm.S: SunOS system calls which must have a low-level
  *              entry point to operate correctly.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)

@@ -1,4 +1,5 @@
-/* ioport.c:  Simple io mapping allocator.
+/* $Id: ioport.c,v 1.12 1995-11-25 00:58:07 davem Exp $
+ * ioport.c:  Simple io mapping allocator.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  * Copyright (C) 1995 Miguel de Icaza (miguel@nuclecu.unam.mx)

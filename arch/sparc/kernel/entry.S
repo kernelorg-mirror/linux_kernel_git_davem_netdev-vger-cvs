@@ -1,4 +1,5 @@
-/* arch/sparc/kernel/entry.S:  Sparc trap low-level entry points.
+/* $Id: entry.S,v 1.64 1995-11-25 00:57:53 davem Exp $
+ * arch/sparc/kernel/entry.S:  Sparc trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  */

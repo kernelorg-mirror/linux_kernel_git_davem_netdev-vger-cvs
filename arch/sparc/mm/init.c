@@ -1,4 +1,4 @@
-/*
+/*  $Id: init.c,v 1.26 1995-11-25 00:59:22 davem Exp $
  *  linux/arch/sparc/mm/init.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)

@@ -1,4 +1,5 @@
-/* etrap.S: Sparc trap window preparation for entry into the
+/* $Id: etrap.S,v 1.10 1995-11-25 00:57:58 davem Exp $
+ * etrap.S: Sparc trap window preparation for entry into the
  *          Linux kernel.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)

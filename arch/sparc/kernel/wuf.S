@@ -1,4 +1,5 @@
-/* wuf.S: Window underflow trap handler for the Sparc.
+/* $Id: wuf.S,v 1.13 1995-11-25 00:58:51 davem Exp $
+ * wuf.S: Window underflow trap handler for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller
  */

@@ -1,4 +1,5 @@
-/* switch.S: Sparc task switch code.
+/* $Id: switch.S,v 1.9 1995-11-25 00:58:32 davem Exp $
+ * switch.S: Sparc task switch code.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  */

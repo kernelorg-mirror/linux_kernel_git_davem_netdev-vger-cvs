@@ -1,4 +1,5 @@
-/* rtrap.S: Return from Sparc trap low-level code.
+/* $Id: rtrap.S,v 1.11 1995-11-25 00:58:19 davem Exp $
+ * rtrap.S: Return from Sparc trap low-level code.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  */

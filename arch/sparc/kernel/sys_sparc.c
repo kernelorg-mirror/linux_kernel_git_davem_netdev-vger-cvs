@@ -1,4 +1,4 @@
-/*
+/* $Id: sys_sparc.c,v 1.6 1995-11-25 00:58:34 davem Exp $
  * linux/arch/sparc/kernel/sys_sparc.c
  *
  * This file contains various random system calls that

@@ -1,4 +1,4 @@
-#
+# $Id: Makefile,v 1.18 1995-11-25 00:57:48 davem Exp $
 # Makefile for the linux kernel.
 #
 # Note! Dependencies are done automagically by 'make dep', which also

@@ -1,4 +1,5 @@
-/* mbus.c: MBUS probing routines, called from kernel/probe.c
+/* $Id: mbus.c,v 1.9 1995-11-25 00:59:26 davem Exp $
+ * mbus.c: MBUS probing routines, called from kernel/probe.c
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  */

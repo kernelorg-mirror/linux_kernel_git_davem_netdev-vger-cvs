@@ -1,4 +1,5 @@
-/* fault.c:  Page fault handlers for the Sparc.
+/* $Id: fault.c,v 1.42 1995-11-25 00:59:20 davem Exp $
+ * fault.c:  Page fault handlers for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  */
@@ -160,10 +161,8 @@ asmlinkage void do_sparc_fault(struct pt_regs *regs, unsigned long tbr)
 		goto good_area;
 	if(!(vma->vm_flags & VM_GROWSDOWN))
 		goto bad_area;
-	if(vma->vm_end - address > current->rlim[RLIMIT_STACK].rlim_cur)
+	if(expand_stack(vma, address))
 		goto bad_area;
-	vma->vm_offset -= vma->vm_start - (address & PAGE_MASK);
-	vma->vm_start = (address & PAGE_MASK);
 	/*
 	 * Ok, we have a good vm_area for this memory access, so
 	 * we can handle it..

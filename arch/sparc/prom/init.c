@@ -1,4 +1,5 @@
-/* init.c:  Initialize internal variables used by the PROM
+/* $Id: init.c,v 1.6 1995-11-25 01:00:01 davem Exp $
+ * init.c:  Initialize internal variables used by the PROM
  *          library functions.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)

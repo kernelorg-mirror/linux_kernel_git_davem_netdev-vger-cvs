@@ -1,4 +1,4 @@
-/*
+/*  $Id: setup.c,v 1.41 1995-11-25 00:58:21 davem Exp $
  *  linux/arch/sparc/kernel/setup.c
  *
  *  Copyright (C) 1995  David S. Miller (davem@caip.rutgers.edu)
@@ -262,5 +262,5 @@ asmlinkage int sys_ioperm(unsigned long from, unsigned long num, int on)
  */
 int get_cpuinfo(char *buffer)
 {
-	return sprintf(buffer, "Sparc RISC");
+	return sprintf(buffer, "Sparc RISC\n");
 }

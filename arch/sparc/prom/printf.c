@@ -1,4 +1,5 @@
-/* printf.c:  Internal prom library printf facility.
+/* $Id: printf.c,v 1.4 1995-11-25 01:00:10 davem Exp $
+ * printf.c:  Internal prom library printf facility.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  */

@@ -1,4 +1,5 @@
-/* vac.c:   Routines for flushing various amount of the Sparc VAC
+/* $Id: sun4c_vac.c,v 1.5 1995-11-25 00:59:43 davem Exp $
+ * vac.c:   Routines for flushing various amount of the Sparc VAC
  *          (virtual address cache) on the sun4c.
  *
  * Copyright (C) 1994 David S. Miller (davem@caip.rutgers.edu)

@@ -1,4 +1,5 @@
-/* sparc-stub.c:  KGDB support for the Linux kernel.
+/* $Id: sparc-stub.c,v 1.7 1995-11-25 00:58:26 davem Exp $
+ * sparc-stub.c:  KGDB support for the Linux kernel.
  *
  * Modifications to run under Linux
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)

@@ -1,4 +1,5 @@
-/* idprom.c: Routines to load the idprom into kernel addresses and
+/* $Id: idprom.c,v 1.18 1995-11-25 00:58:05 davem Exp $
+ * idprom.c: Routines to load the idprom into kernel addresses and
  *           interpret the data contained within.
  *
  * Because they use the IDPROM's machine type field, some of the
