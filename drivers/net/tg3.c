@@ -1,4 +1,4 @@
-/* $Id: tg3.c,v 1.19 2001-06-19 12:31:42 davem Exp $
+/* $Id: tg3.c,v 1.20 2001-06-19 12:41:23 davem Exp $
  * tg3.c: Broadcom Tigon3 ethernet driver.
  *
  * Copyright (C) 2001 David S. Miller (davem@redhat.com)
@@ -86,9 +86,11 @@ static int tg3_readphy(struct tg3 *tp, int reg, u32 *val)
 	u32 frame_val;
 	int loops, ret;
 
-	/* XXX If MII polling is enabled, turn it off while doing
-	 * XXX this.
-	 */
+	if ((tp->mi_mode & MAC_MI_MODE_AUTO_POLL) != 0) {
+		tw32(MAC_MI_MODE,
+		     (tp->mi_mode & ~MAC_MI_MODE_AUTO_POLL));
+		udelay(40);
+	}
 
 	*val = 0xffffffff;
 
@@ -114,7 +116,10 @@ static int tg3_readphy(struct tg3 *tp, int reg, u32 *val)
 		ret = 0;
 	}
 
-	/* XXX If MII polling was enabled, turn it back on here. */
+	if ((tp->mi_mode & MAC_MI_MODE_AUTO_POLL) != 0) {
+		tw32(MAC_MI_MODE, tp->mi_mode);
+		udelay(40);
+	}
 
 	return ret;
 }
@@ -124,9 +129,11 @@ static int tg3_writephy(struct tg3 *tp, int reg, u32 val)
 	u32 frame_val;
 	int loops, ret;
 
-	/* XXX If MII polling is enabled, turn it off while doing
-	 * XXX this.
-	 */
+	if ((tp->mi_mode & MAC_MI_MODE_AUTO_POLL) != 0) {
+		tw32(MAC_MI_MODE,
+		     (tp->mi_mode & ~MAC_MI_MODE_AUTO_POLL));
+		udelay(40);
+	}
 
 	frame_val  = ((PHY_ADDR << MI_COM_PHY_ADDR_SHIFT) &
 		      MI_COM_PHY_ADDR_MASK);
@@ -149,7 +156,10 @@ static int tg3_writephy(struct tg3 *tp, int reg, u32 val)
 	if (loops > 0)
 		ret = 0;
 
-	/* XXX If MII polling was enabled, turn it back on here. */
+	if ((tp->mi_mode & MAC_MI_MODE_AUTO_POLL) != 0) {
+		tw32(MAC_MI_MODE, tp->mi_mode);
+		udelay(40);
+	}
 
 	return ret;
 }
@@ -819,6 +829,9 @@ static int __devinit tg3_get_invariants(struct tg3 *tp)
 	if ((pci_state_reg & PCISTATE_BUS_32BIT) != 0)
 		tp->tg3_flags |= TG3_FLAG_PCI_32BIT;
 
+	/* Initialize MAC MI mode, polling disabled. */
+	tw32(MAC_MI_MODE, tp->mi_mode);
+
 	err  = tg3_readphy(tp, MII_PHYSID1, &phy_id_1);
 	err |= tg3_readphy(tp, MII_PHYSID2, &phy_id_2);
 	if (!err) {
@@ -973,6 +986,7 @@ static int __devinit tg3_init_one(struct pci_dev *pdev,
 	tp->mac_mode = TG3_DEF_MAC_MODE;
 	tp->rx_mode = TG3_DEF_RX_MODE;
 	tp->tx_mode = TG3_DEF_TX_MODE;
+	tp->mi_mode = MAC_MI_MODE_BASE;
 	spin_lock_init(&tp->lock);
 
 	err = tg3_alloc_consistent(tp);
