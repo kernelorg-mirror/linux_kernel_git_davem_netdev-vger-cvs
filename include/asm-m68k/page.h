@@ -32,7 +32,7 @@
  * We don't need to check for alignment etc.
  */
 #ifdef CPU_M68040_OR_M68060_ONLY
-static inline void copy_page(void *to, void *from)
+static inline void copy_page(void *to, void *from, unsigned long vaddr)
 {
   unsigned long tmp;
 
@@ -47,7 +47,7 @@ static inline void copy_page(void *to, void *from)
 		       );
 }
 
-static inline void clear_page(void *page)
+static inline void clear_page(void *page, unsigned long vaddr)
 {
 	unsigned long data, tmp;
 	void *sp = page;
@@ -72,8 +72,8 @@ static inline void clear_page(void *page)
 }
 
 #else
-#define clear_page(page)	memset((page), 0, PAGE_SIZE)
-#define copy_page(to,from)	memcpy((to), (from), PAGE_SIZE)
+#define clear_page(page,vaddr)	 memset((page), 0, PAGE_SIZE)
+#define copy_page(to,from,vaddr) memcpy((to), (from), PAGE_SIZE)
 #endif
 
 /*

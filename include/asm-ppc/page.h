@@ -76,8 +76,8 @@ typedef unsigned long pgprot_t;
 /* to align the pointer to the (next) page boundary */
 #define PAGE_ALIGN(addr)	(((addr)+PAGE_SIZE-1)&PAGE_MASK)
 
-extern void clear_page(void *page);
-extern void copy_page(void *to, void *from);
+extern void clear_page(void *page, unsigned long vaddr);
+extern void copy_page(void *to, void *from, unsigned long vaddr);
 
 /* map phys->virtual and virtual->phys for RAM pages */
 static inline unsigned long ___pa(unsigned long v)

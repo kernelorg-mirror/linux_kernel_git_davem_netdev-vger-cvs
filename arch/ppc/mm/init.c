@@ -188,7 +188,7 @@ pte_t *get_pte_slow(pmd_t *pmd, unsigned long offset)
 		if (!mem_init_done)
 			pte = (pte_t *) MMU_get_page();
 		else if ((pte = (pte_t *) __get_free_page(GFP_KERNEL)))
-			clear_page(pte);
+			clear_page(pte, 0);
                 if (pte) {
                         pmd_val(*pmd) = (unsigned long)pte;
                         return pte + offset;
@@ -236,7 +236,7 @@ pte_t *empty_bad_page_table;
 
 pte_t * __bad_pagetable(void)
 {
-	clear_page(empty_bad_page_table);
+	clear_page(empty_bad_page_table, 0);
 	return empty_bad_page_table;
 }
 
@@ -244,7 +244,7 @@ void *empty_bad_page;
 
 pte_t __bad_page(void)
 {
-	clear_page(empty_bad_page);
+	clear_page(empty_bad_page, 0);
 	return pte_mkdirty(mk_pte_phys(__pa(empty_bad_page), PAGE_SHARED));
 }
 

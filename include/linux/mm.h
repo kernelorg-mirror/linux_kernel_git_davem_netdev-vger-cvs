@@ -336,7 +336,7 @@ extern inline unsigned long get_zeroed_page(int gfp_mask)
 
 	page = __get_free_page(gfp_mask);
 	if (page)
-		clear_page((void *)page);
+		clear_page((void *)page, page);
 	return page;
 }
 

@@ -37,8 +37,8 @@
 # ifdef __KERNEL__
 #  define STRICT_MM_TYPECHECKS
 
-extern void clear_page (void *page);
-extern void copy_page (void *to, void *from);
+extern void clear_page (void *page, unsigned long vaddr);
+extern void copy_page (void *to, void *from, unsigned long vaddr);
 
 #  ifdef STRICT_MM_TYPECHECKS
 /*

@@ -29,12 +29,12 @@ extern inline unsigned int nr_free_highpages(void) { return 0; }
 #endif /* CONFIG_HIGHMEM */
 
 /* when CONFIG_HIGHMEM is not set these will be plain clear/copy_page */
-extern inline void clear_highpage(struct page *page)
+extern inline void clear_highpage(struct page *page, unsigned long vaddr)
 {
 	unsigned long kaddr;
 
 	kaddr = kmap(page);
-	clear_page((void *)kaddr);
+	clear_page((void *)kaddr, vaddr);
 	kunmap(page);
 }
 
@@ -64,13 +64,13 @@ extern inline void memclear_highpage_flush(struct page *page, unsigned int offse
 	kunmap(page);
 }
 
-extern inline void copy_highpage(struct page *to, struct page *from)
+extern inline void copy_highpage(struct page *to, struct page *from, unsigned long vaddr)
 {
 	unsigned long vfrom, vto;
 
 	vfrom = kmap(from);
 	vto = kmap(to);
-	copy_page((void *)vto, (void *)vfrom);
+	copy_page((void *)vto, (void *)vfrom, vaddr);
 	kunmap(from);
 	kunmap(to);
 }

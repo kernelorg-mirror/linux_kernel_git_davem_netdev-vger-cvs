@@ -36,7 +36,7 @@ extern __inline__ int md_cpu_has_mmx(void)
 #endif
 
 /* 002 */
-#define md_clear_page(page)        clear_page(page)
+#define md_clear_page(page)        clear_page(page, (unsigned long)page)
 
 /* 003 */
 #define MD_EXPORT_SYMBOL(x) EXPORT_SYMBOL(x)
