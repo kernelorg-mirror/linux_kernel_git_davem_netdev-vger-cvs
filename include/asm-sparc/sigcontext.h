@@ -18,8 +18,8 @@ struct sigcontext_struct {
 	int sigc_pc;           /* program counter */
 	int sigc_npc;          /* next program counter */
 	int sigc_psr;          /* for condition codes etc */
-	int sigc_g1;           /* XXX must guarentee this? XXX */
-	int sigc_o0;           /* XXX this too? XXX */
+	int sigc_g1;           /* User uses these two registers */
+	int sigc_o0;           /* within the trampoline code. */
 
 	/* Now comes information regarding the users window set
 	 * at the time of the signal.
