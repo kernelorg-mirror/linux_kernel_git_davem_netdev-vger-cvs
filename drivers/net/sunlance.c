@@ -1,4 +1,4 @@
-/* $Id: sunlance.c,v 1.95 2000-02-10 21:14:24 davem Exp $
+/* $Id: sunlance.c,v 1.96 2000-02-13 08:38:47 anton Exp $
  * lance.c: Linux/Sparc/Lance driver
  *
  *	Written 1995, 1996 by Miguel de Icaza
@@ -1014,7 +1014,7 @@ static int lance_reset(struct net_device *dev)
 	return status;
 }
 
-static void lance_piocopy_from_skb(volatile void *dest, char *src, int len)
+static void lance_piocopy_from_skb(volatile void *dest, unsigned char *src, int len)
 {
 	unsigned long piobuf = (unsigned long) dest;
 	u32 *p32;
