@@ -144,11 +144,11 @@ D: Original author of the Linux networking code
 
 N: Philip Blundell
 E: Philip.Blundell@pobox.com
-D: Device driver hacking (especially EtherExpress16/3C505 net cards)
+D: Device driver hacking 
 D: Some Linux/ARM stuff
 D: Co-architect of the parallel port sharing system
-S: 201 Gilbert Road
-S: Cambridge, UK. CB4 3PA
+S: Nexus Electronics Ltd
+S: 10 St Barnabas Road, Cambridge, UK. CB1 2BY
 
 N: Thomas Bogendoerfer
 E: tsbogend@alpha.franken.de
