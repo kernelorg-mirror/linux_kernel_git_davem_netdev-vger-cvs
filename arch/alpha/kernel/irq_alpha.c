@@ -26,6 +26,14 @@ unsigned long __irq_attempt[NR_IRQS];
 int __min_ipl;
 #endif
 
+/* Hook irq management for RTLinux.  */
+#ifdef CONFIG_RTLINUX
+unsigned long (*soft_getipl)(void) = hard_getipl;
+unsigned long (*soft_swpipl)(unsigned long) = hard_swpipl;
+void (*handle_irq) (int irq, struct pt_regs * regs) = hard_handle_irq;
+#endif
+
+
 /*
  * Performance counter hook.  A module can override this to
  * do something useful.

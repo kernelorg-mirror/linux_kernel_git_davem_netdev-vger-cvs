@@ -8,6 +8,7 @@
  * with the IRQ handling routines in irq.c.
  */
 
+#include <linux/config.h>
 #include <linux/interrupt.h>
 #include <linux/irq.h>
 
@@ -38,7 +39,13 @@ extern void i8259a_end_irq(unsigned int);
 extern struct hw_interrupt_type i8259a_irq_type;
 extern void init_i8259a_irqs(void);
 
-extern void handle_irq(int irq, struct pt_regs * regs);
+extern void hard_handle_irq(int irq, struct pt_regs * regs);
+
+#ifdef CONFIG_RTLINUX
+extern void (*handle_irq)(int irq, struct pt_regs * regs);
+#else
+#define handle_irq(irq,regs)  hard_handle_irq((irq),(regs))
+#endif
 
 extern unsigned long prof_cpu_mask;
 

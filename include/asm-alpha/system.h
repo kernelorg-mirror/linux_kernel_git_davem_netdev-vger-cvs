@@ -183,8 +183,8 @@ enum amask_enum {
    __asm__ ("amask %1,%0" : "=r"(__amask) : "rI"(__input));	\
    __amask; })
 
-#define __CALL_PAL_R0(NAME, TYPE)				\
-static inline TYPE NAME(void)					\
+#define __CALL_PAL_R0(FN, NAME, TYPE)				\
+static inline TYPE FN(void)					\
 {								\
 	register TYPE __r0 __asm__("$0");			\
 	__asm__ __volatile__(					\
@@ -195,8 +195,8 @@ static inline TYPE NAME(void)					\
 	return __r0;						\
 }
 
-#define __CALL_PAL_W1(NAME, TYPE0)				\
-static inline void NAME(TYPE0 arg0)				\
+#define __CALL_PAL_W1(FN, NAME, TYPE0)				\
+static inline void FN(TYPE0 arg0)				\
 {								\
 	register TYPE0 __r16 __asm__("$16") = arg0;		\
 	__asm__ __volatile__(					\
@@ -206,8 +206,8 @@ static inline void NAME(TYPE0 arg0)				\
 		: "$1", "$22", "$23", "$24", "$25");		\
 }
 
-#define __CALL_PAL_W2(NAME, TYPE0, TYPE1)			\
-static inline void NAME(TYPE0 arg0, TYPE1 arg1)			\
+#define __CALL_PAL_W2(FN, NAME, TYPE0, TYPE1)			\
+static inline void FN(TYPE0 arg0, TYPE1 arg1)			\
 {								\
 	register TYPE0 __r16 __asm__("$16") = arg0;		\
 	register TYPE1 __r17 __asm__("$17") = arg1;		\
@@ -218,8 +218,8 @@ static inline void NAME(TYPE0 arg0, TYPE1 arg1)			\
 		: "$1", "$22", "$23", "$24", "$25");		\
 }
 
-#define __CALL_PAL_RW1(NAME, RTYPE, TYPE0)			\
-static inline RTYPE NAME(TYPE0 arg0)				\
+#define __CALL_PAL_RW1(FN, NAME, RTYPE, TYPE0)			\
+static inline RTYPE FN(TYPE0 arg0)				\
 {								\
 	register RTYPE __r0 __asm__("$0");			\
 	register TYPE0 __r16 __asm__("$16") = arg0;		\
@@ -231,8 +231,8 @@ static inline RTYPE NAME(TYPE0 arg0)				\
 	return __r0;						\
 }
 
-#define __CALL_PAL_RW2(NAME, RTYPE, TYPE0, TYPE1)		\
-static inline RTYPE NAME(TYPE0 arg0, TYPE1 arg1)		\
+#define __CALL_PAL_RW2(FN, NAME, RTYPE, TYPE0, TYPE1)		\
+static inline RTYPE FN(TYPE0 arg0, TYPE1 arg1)			\
 {								\
 	register RTYPE __r0 __asm__("$0");			\
 	register TYPE0 __r16 __asm__("$16") = arg0;		\
@@ -245,19 +245,19 @@ static inline RTYPE NAME(TYPE0 arg0, TYPE1 arg1)		\
 	return __r0;						\
 }
 
-__CALL_PAL_W1(cflush, unsigned long);
-__CALL_PAL_R0(rdmces, unsigned long);
-__CALL_PAL_R0(rdps, unsigned long);
-__CALL_PAL_R0(rdusp, unsigned long);
-__CALL_PAL_RW1(swpipl, unsigned long, unsigned long);
-__CALL_PAL_R0(whami, unsigned long);
-__CALL_PAL_W2(wrent, void*, unsigned long);
-__CALL_PAL_W1(wripir, unsigned long);
-__CALL_PAL_W1(wrkgp, unsigned long);
-__CALL_PAL_W1(wrmces, unsigned long);
-__CALL_PAL_RW2(wrperfmon, unsigned long, unsigned long, unsigned long);
-__CALL_PAL_W1(wrusp, unsigned long);
-__CALL_PAL_W1(wrvptptr, unsigned long);
+__CALL_PAL_W1(cflush, cflush, unsigned long);
+__CALL_PAL_R0(rdmces, rdmces, unsigned long);
+__CALL_PAL_R0(rdps, rdps, unsigned long);
+__CALL_PAL_R0(rdusp, rdusp, unsigned long);
+__CALL_PAL_RW1(hard_swpipl, swpipl, unsigned long, unsigned long);
+__CALL_PAL_R0(whami, whami, unsigned long);
+__CALL_PAL_W2(wrent, wrent, void*, unsigned long);
+__CALL_PAL_W1(wripir, wripir, unsigned long);
+__CALL_PAL_W1(wrkgp, wrkgp, unsigned long);
+__CALL_PAL_W1(wrmces, wrmces, unsigned long);
+__CALL_PAL_RW2(wrperfmon, wrperfmon, unsigned long, unsigned long, unsigned long);
+__CALL_PAL_W1(wrusp, wrusp, unsigned long);
+__CALL_PAL_W1(wrvptptr, wrvptptr, unsigned long);
 
 #define IPL_MIN		0
 #define IPL_SW0		1
@@ -276,12 +276,27 @@ __CALL_PAL_W1(wrvptptr, unsigned long);
 extern int __min_ipl;
 #endif
 
-#define getipl()		(rdps() & 7)
+static inline unsigned long hard_getipl(void) { return rdps() & 7; }
+
+#ifdef CONFIG_RTLINUX
+extern unsigned long (*soft_getipl)(void);
+extern unsigned long (*soft_swpipl)(unsigned long);
+#define getipl()		soft_getipl()
+#define swpipl(x)		soft_swpipl(x)
+#else
+#define getipl()		hard_getipl()
+#define swpipl(x)		hard_swpipl(x)
+#endif
+
 #define setipl(ipl)		((void) swpipl(ipl))
 
 #define __cli()			setipl(IPL_MAX)
 #define __sti()			setipl(IPL_MIN)
+#ifdef CONFIG_RTLINUX
+#define __save_flags(flags)	((flags) = soft_getipl())
+#else
 #define __save_flags(flags)	((flags) = rdps())
+#endif
 #define __save_and_cli(flags)	((flags) = swpipl(IPL_MAX))
 #define __restore_flags(flags)	setipl(flags)
 
@@ -319,23 +334,15 @@ extern void __global_restore_flags(unsigned long flags);
 /*
  * TB routines..
  */
-#define __tbi(nr,arg,arg1...)					\
-({								\
-	register unsigned long __r16 __asm__("$16") = (nr);	\
-	register unsigned long __r17 __asm__("$17"); arg;	\
-	__asm__ __volatile__(					\
-		"call_pal %3 #__tbi"				\
-		:"=r" (__r16),"=r" (__r17)			\
-		:"0" (__r16),"i" (PAL_tbi) ,##arg1		\
-		:"$0", "$1", "$22", "$23", "$24", "$25");	\
-})
 
-#define tbi(x,y)	__tbi(x,__r17=(y),"1" (__r17))
-#define tbisi(x)	__tbi(1,__r17=(x),"1" (__r17))
-#define tbisd(x)	__tbi(2,__r17=(x),"1" (__r17))
-#define tbis(x)		__tbi(3,__r17=(x),"1" (__r17))
-#define tbiap()		__tbi(-1, /* no second argument */)
-#define tbia()		__tbi(-2, /* no second argument */)
+__CALL_PAL_W2(tbi, tbi, unsigned long, unsigned long);
+__CALL_PAL_W1(__tbi1, tbi, unsigned long);
+
+extern inline void tbisi(unsigned long addr)	{ tbi(1, addr); }
+extern inline void tbisd(unsigned long addr)	{ tbi(2, addr); }
+extern inline void tbis(unsigned long addr)	{ tbi(3, addr); }
+extern inline void tbiap(void)			{ __tbi1(-1); }
+extern inline void tbia(void)			{ __tbi1(-2); }
 
 /*
  * Atomic exchange.
