@@ -1,4 +1,4 @@
-/* $Id: psycho.c,v 1.81 1999-03-29 11:20:59 davem Exp $
+/* $Id: psycho.c,v 1.82 1999-03-31 14:46:03 davem Exp $
  * psycho.c: Ultra/AX U2P PCI controller support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caipfs.rutgers.edu)
@@ -1641,7 +1641,6 @@ static int __init pbm_intmap_match(struct linux_pbm_info *pbm,
 		struct pcidev_cookie *pcp;
 		int node, offset;
 		char prom_name[64];
-		char model_name[64];
 
 #ifdef FIXUP_IRQ_DEBUG
 		dprintf("UnderBridge, ");
@@ -1679,11 +1678,9 @@ static int __init pbm_intmap_match(struct linux_pbm_info *pbm,
 
 		offset = prom_getint(node, "fcode-rom-offset");
 		prom_getstring(node, "name", prom_name, sizeof(prom_name));
-		prom_getstring(node, "model", model_name, sizeof(model_name));
 		if (offset == -1 || 
 		    !strcmp(prom_name, "SUNW,qfe") ||
-		    !strcmp(prom_name, "qfe") ||
-		    !strcmp(model_name, "SUNW,qsi-cheerio")) {
+		    !strcmp(prom_name, "qfe")) {
 			/*
 			 * No, use low slot number bits of child as IRQ line.
 			 */
@@ -1772,7 +1769,15 @@ static void __init fixup_irq(struct pci_dev *pdev,
 		unsigned int bus, slot, line;
 
 		bus = (pbm == &pbm->parent->pbm_B) ? (1 << 4) : 0;
-		line = (pci_irq_line) & 3;
+
+		/* Use the given interrupt property value as the line if it
+		 * is non-zero and legal.  Legal encodings are INTA=1, INTB=2,
+		 * INTC=3, INTD=4 as per PCI OBP binding spec version 2.1 -DaveM
+		 */
+		if(prom_irq > 0 && prom_irq < 5)
+			line = ((prom_irq - 1) & 3);
+		else
+			line = ((pci_irq_line - 1) & 3);
 
 		/* Slot determination is only slightly complex.  Handle
 		 * the easy case first.
