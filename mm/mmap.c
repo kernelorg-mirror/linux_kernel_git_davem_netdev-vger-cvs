@@ -556,7 +556,7 @@ static void free_pgtables(struct mm_struct * mm, struct vm_area_struct *prev,
 	unsigned long start, unsigned long end)
 {
 	unsigned long first = start & PGDIR_MASK;
-	unsigned long last = (end & PGDIR_MASK) + PGDIR_SIZE;
+	unsigned long last = ((end - 1) & PGDIR_MASK) + PGDIR_SIZE;
 
 	if (!prev) {
 		prev = mm->mmap;
