@@ -3,7 +3,7 @@
  *	
  *		Alan Cox, <alan@redhat.com>
  *
- *	Version: $Id: icmp.c,v 1.58 1999-07-23 02:05:32 davem Exp $
+ *	Version: $Id: icmp.c,v 1.59 1999-08-20 00:35:03 davem Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *	modify it under the terms of the GNU General Public License
@@ -935,7 +935,7 @@ static void icmp_address(struct icmphdr *icmph, struct sk_buff *skb, int len)
 static void icmp_address_reply(struct icmphdr *icmph, struct sk_buff *skb, int len)
 {
 	struct rtable *rt = (struct rtable*)skb->dst;
-	struct device *dev = skb->dev;
+	struct net_device *dev = skb->dev;
 	struct in_device *in_dev = dev->ip_ptr;
 	struct in_ifaddr *ifa;
 	u32 mask;

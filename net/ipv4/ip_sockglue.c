@@ -5,7 +5,7 @@
  *
  *		The IP to API glue.
  *		
- * Version:	$Id: ip_sockglue.c,v 1.42 1999-04-22 10:07:34 davem Exp $
+ * Version:	$Id: ip_sockglue.c,v 1.43 1999-08-20 00:35:13 davem Exp $
  *
  * Authors:	see ip.c
  *
@@ -515,7 +515,7 @@ int ip_setsockopt(struct sock *sk, int level, int optname, char *optval, int opt
 		case IP_MULTICAST_IF: 
 		{
 			struct ip_mreqn mreq;
-			struct device *dev = NULL;
+			struct net_device *dev = NULL;
 			
 			/*
 			 *	Check the arguments are allowable

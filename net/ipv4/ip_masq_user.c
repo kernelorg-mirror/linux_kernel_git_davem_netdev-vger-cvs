@@ -2,7 +2,7 @@
  *	IP_MASQ_USER user space control module
  *
  *
- *	$Id: ip_masq_user.c,v 1.1 1998-08-29 23:51:08 davem Exp $
+ *	$Id: ip_masq_user.c,v 1.2 1999-08-20 00:35:11 davem Exp $
  */
 
 #include <linux/config.h>
@@ -58,7 +58,7 @@ static void masq_user_k2u(const struct ip_masq *ms, struct ip_masq_user *ums)
 
 static int ip_masq_user_maddr(struct ip_masq_user *ums)
 {
-	struct device *dev;
+	struct net_device *dev;
 	struct rtable *rt;
 	int ret = -EINVAL;
 	u32 rt_daddr, rt_saddr;

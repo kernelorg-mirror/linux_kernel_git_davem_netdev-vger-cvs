@@ -1,4 +1,4 @@
-/* $Id: ioctl.c,v 1.12 1999-07-23 01:57:03 davem Exp $
+/* $Id: ioctl.c,v 1.13 1999-08-20 00:27:15 davem Exp $
  * ioctl.c: Solaris ioctl emulation.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -663,7 +663,7 @@ static inline int solaris_i(unsigned int fd, unsigned int cmd, u32 arg)
 #endif		
 	case 87: /* SIOCGIFNUM */
 		{
-			struct device *d;
+			struct net_device *d;
 			int i = 0;
 			
 			read_lock_bh(&dev_base_lock);

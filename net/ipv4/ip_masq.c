@@ -4,7 +4,7 @@
  *
  * 	Copyright (c) 1994 Pauline Middelink
  *
- *	$Id: ip_masq.c,v 1.35 1999-06-29 12:35:46 davem Exp $
+ *	$Id: ip_masq.c,v 1.36 1999-08-20 00:35:10 davem Exp $
  *
  *
  *	See ip_fw.c for original log
@@ -2388,7 +2388,7 @@ __initfunc(static void masq_proc_init(void))
 /*
  *	Wrapper over inet_select_addr()
  */
-u32 ip_masq_select_addr(struct device *dev, u32 dst, int scope)
+u32 ip_masq_select_addr(struct net_device *dev, u32 dst, int scope)
 {
 	return inet_select_addr(dev, dst, scope);
 }

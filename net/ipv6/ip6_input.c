@@ -6,7 +6,7 @@
  *	Pedro Roque		<roque@di.fc.ul.pt>
  *	Ian P. Morris		<I.P.Morris@soton.ac.uk>
  *
- *	$Id: ip6_input.c,v 1.11 1998-08-26 12:04:59 davem Exp $
+ *	$Id: ip6_input.c,v 1.12 1999-08-20 00:35:29 davem Exp $
  *
  *	Based in linux/net/ipv4/ip_input.c
  *
@@ -38,7 +38,7 @@
 #include <net/addrconf.h>
 
 
-int ipv6_rcv(struct sk_buff *skb, struct device *dev, struct packet_type *pt)
+int ipv6_rcv(struct sk_buff *skb, struct net_device *dev, struct packet_type *pt)
 {
 	struct ipv6hdr *hdr;
 	u32 		pkt_len;

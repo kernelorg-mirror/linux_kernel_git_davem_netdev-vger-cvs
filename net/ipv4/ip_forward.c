@@ -5,7 +5,7 @@
  *
  *		The IP forwarding functionality.
  *		
- * Version:	$Id: ip_forward.c,v 1.43 1999-03-21 05:22:37 davem Exp $
+ * Version:	$Id: ip_forward.c,v 1.44 1999-08-20 00:35:05 davem Exp $
  *
  * Authors:	see ip.c
  *
@@ -70,7 +70,7 @@ int ip_chksock(struct sk_buff *skb)
 
 int ip_forward(struct sk_buff *skb)
 {
-	struct device *dev2;	/* Output device */
+	struct net_device *dev2;	/* Output device */
 	struct iphdr *iph;	/* Our header */
 	struct rtable *rt;	/* Route we use */
 	struct ip_options * opt	= &(IPCB(skb)->opt);
