@@ -13,9 +13,6 @@
 static char *version =
 	"lance.c:v1.2 29/Oct/95 Miguel de Icaza (miguel@nuclecu.unam.mx)\n";
 
-#include <linux/config.h>
-
-
 #include <linux/kernel.h>
 #include <linux/sched.h>
 #include <linux/types.h>

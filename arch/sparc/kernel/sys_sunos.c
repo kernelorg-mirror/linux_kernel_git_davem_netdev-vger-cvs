@@ -739,15 +739,15 @@ sunos_mount(char *type, char *dir, int flags, void *data)
 	if(error)
 		return error;
 	if(strcmp(type, "ext2") == 0) {
-		dev_fname = (((struct ext2_mntargs *) data)->dev_name);
+		dev_fname = (char *) data;;
 	} else if(strcmp(type, "iso9660") == 0) {
-		dev_fname = (((struct iso9660_mntargs *) data)->dev_name);
+		dev_fname = (char *) data;
 	} else if(strcmp(type, "minix") == 0) {
-		dev_fname = (((struct minix_mntargs *) data)->dev_name);
+		dev_fname = (char *) data;
 	} else if(strcmp(type, "ext") == 0) {
-		dev_fname = (((struct ext_mntargs *) data)->dev_name);
+		dev_fname = (char *) data;
 	} else if(strcmp(type, "xiafs") == 0) {
-		dev_fname = (((struct xiafs_mntargs *) data)->dev_name);
+		dev_fname = (char *) data;
 	} else if(strcmp(type, "nfs") == 0) {
 		error = sunos_nfs_mount (dir, flags, data);
 		return error;

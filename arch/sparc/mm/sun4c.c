@@ -9,7 +9,6 @@
  */
 
 #include <linux/kernel.h>
-#include <linux/config.h>
 #include <linux/sched.h>
 
 #include <asm/processor.h>

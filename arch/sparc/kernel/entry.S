@@ -3,7 +3,7 @@
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  */
 
-#include <linux/autoconf.h>
+#include <linux/config.h>
 
 #include <asm/head.h>
 #include <asm/asi.h>

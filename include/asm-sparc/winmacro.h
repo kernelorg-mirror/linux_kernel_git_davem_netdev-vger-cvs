@@ -112,12 +112,8 @@
         st       %scratch, [%cur_reg + THREAD_W_SAVED];
 
 /* For now on a uniprocessor this is ok. */
-#ifndef CONFIG_SMP
 #define LOAD_CURRENT(dest_reg) \
         sethi    %hi(C_LABEL(current_set)), %dest_reg; \
         ld       [%dest_reg + %lo(C_LABEL(current_set))], %dest_reg;
-#else
-#error  Multiprocessing not supported yet on the Sparc!
-#endif
 
 #endif /* !(_SPARC_WINMACRO_H) */
