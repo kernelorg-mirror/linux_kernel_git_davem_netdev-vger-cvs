@@ -160,7 +160,7 @@ struct parport_dir {
 
 /* A parallel port */
 struct parport {
-	unsigned int base;	/* base address */
+	unsigned long base;	/* base address */
 	unsigned int size;	/* IO extent */
 	char *name;
 	int irq;		/* interrupt (or -1 for none) */

@@ -275,7 +275,7 @@ int parport_claim(struct pardevice *dev)
 	dev->port->cad = dev;
 
 	/* Swap the IRQ handlers. */
-	if (dev->port->irq >= 0) {
+	if (dev->port->irq != PARPORT_IRQ_NONE) {
 		free_irq(dev->port->irq, dev->port);
 		request_irq(dev->port->irq, dev->irq_func ? dev->irq_func :
 			    parport_null_intr_func, SA_INTERRUPT, dev->name,
@@ -303,7 +303,7 @@ void parport_release(struct pardevice *dev)
 	dev->port->ops->save_state(dev->port, dev->state);
 
 	/* Point IRQs somewhere harmless. */
-	if (dev->port->irq >= 0) {
+	if (dev->port->irq != PARPORT_IRQ_NONE) {
 		free_irq(dev->port->irq, dev->port);
 		request_irq(dev->port->irq, parport_null_intr_func,
 			    SA_INTERRUPT, dev->port->name, dev->port);
