@@ -6,7 +6,7 @@
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *	Alexey Kuznetsov	<kuznet@ms2.inr.ac.ru>
  *
- *	$Id: sit.c,v 1.22 1997-11-06 19:24:31 kuznet Exp $
+ *	$Id: sit.c,v 1.23 1997-11-08 18:15:49 kuznet Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -537,8 +537,13 @@ ipip6_tunnel_ioctl (struct device *dev, struct ifreq *ifr, int cmd)
 	switch (cmd) {
 	case SIOCGETTUNNEL:
 		t = NULL;
-		if (dev == &ipip6_fb_tunnel_dev)
+		if (dev == &ipip6_fb_tunnel_dev) {
+			if (copy_from_user(&p, ifr->ifr_ifru.ifru_data, sizeof(p))) {
+				err = -EFAULT;
+				break;
+			}
 			t = ipip6_tunnel_locate(&p, 0);
+		}
 		if (t == NULL)
 			t = (struct ip_tunnel*)dev->priv;
 		memcpy(&p, &t->parms, sizeof(p));
