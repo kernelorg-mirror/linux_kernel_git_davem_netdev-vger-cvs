@@ -413,14 +413,7 @@ static int valkyriefb_setcolreg(u_int regno, u_int red, u_int green, u_int blue,
 
 	if (regno < 16) {
 #ifdef FBCON_HAS_CFB16
-#if 0
-		red >>= 3;
-		green >>= 3;
-		blue >>= 3;
-		p->fbcon_cfb16_cmap[regno] = (red << 10) | (green << 5) | blue;
-#else
 		p->fbcon_cfb16_cmap[regno] = (regno << 10) | (regno << 5) | regno;
-#endif
 #endif
 	}
 
@@ -775,7 +768,7 @@ static void valkyrie_par_to_fix(struct fb_par_valkyrie *par,
 	fix->smem_len = p->total_vram;
 #endif
 	fix->visual = (par->cmode == CMODE_8) ?
-		FB_VISUAL_PSEUDOCOLOR : FB_VISUAL_TRUECOLOR;
+		FB_VISUAL_PSEUDOCOLOR : FB_VISUAL_DIRECTCOLOR;
 	fix->line_length = par->vxres << par->cmode;
 		/* ywrapstep, xpanstep, ypanstep */
 }
