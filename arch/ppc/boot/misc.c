@@ -11,16 +11,22 @@
 #include "asm/residual.h"
 #include <elf.h>
 #include <linux/config.h>
-#ifdef CONFIG_MBX8xx
+#ifdef CONFIG_MBX
 #include <asm/mbx.h>
 #endif
 
 /* this is where the INITRD gets moved to for safe keeping */
 #define INITRD_DESTINATION /*0x00f00000*/ 0x01800000
+#ifdef CONFIG_8xx
+char *avail_ram = (char *) 0x00200000; /* start with 8M */
+char *end_avail = (char *) 0x00400000;
+char *def_cmd_line = "root=/dev/nfs ip=bootp nfsroot=/sys/mbxroot";
+#else /* CONFIG_8xx */
 /* this will do for now - Cort */
 char *avail_ram = (char *) 0x00800000; /* start with 8M */
 /* assume 15M max since this is where we copy the initrd to -- Cort */
 char *end_avail = (char *) INITRD_DESTINATION; 
+#endif /* CONFIG_8xx */
 
 RESIDUAL hold_residual;
 unsigned long initrd_start = 0, initrd_end = 0;
@@ -308,14 +314,17 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
 	
 	/* Turn off MMU.  Since we are mapped 1-1, this is OK. */
 	flush_instruction_cache();
+#ifndef CONFIG_8xx
 	_put_HID0(_get_HID0() & ~0x0000C000);
 	_put_MSR(_get_MSR() & ~0x0030);
+#endif	
 
+#ifndef CONFIG_MBX	
 	vga_init(0xC0000000);
 	/*clear_screen();*/
-
 	/* copy the residual data */
 	memcpy(&hold_residual,residual,sizeof(RESIDUAL));
+#endif /* CONFIG_MBX */
 	
 
 	puts("loaded at:    "); puthex(load_addr);
@@ -348,8 +357,10 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
 		puts("Moved initrd to: "); puthex(initrd_start);
 		puts(" "); puthex(initrd_end); puts("\n");
 	}
-	
+#ifndef CONFIG_MBX
 	CRT_tstc();  /* Forces keyboard to be initialized */
+	strcpy(cmd_line,def_cmd_line);
+#endif	
 	puts("\nLinux/PPC load: ");
 	timer = 0;
 	cp = cmd_line;

@@ -1,5 +1,5 @@
 /*
- * $Id: idle.c,v 1.27 1998/03/05 08:53:16 cort Exp $
+ * $Id: idle.c,v 1.28 1998/03/14 03:14:15 cort Exp $
  *
  * Idle daemon for PowerPC.  Idle daemon will handle any action
  * that needs to be taken when the system becomes idle.
@@ -38,7 +38,9 @@
 
 void zero_paged(void);
 void inline power_save(void);
+#ifndef CONFIG_8xx		
 void inline htab_reclaim(void);
+#endif /* CONFIG_8xx */
 
 unsigned long htab_reclaim_on = 0;
 unsigned long zero_paged_on = 0;
@@ -58,7 +60,9 @@ int idled(void *unused)
 		check_pgt_cache();
 
 		if ( !need_resched && zero_paged_on ) zero_paged();
+#ifndef CONFIG_8xx		
 		if ( !need_resched && htab_reclaim_on ) htab_reclaim();
+#endif /* CONFIG_8xx */
 		/*
 		 * Only processor 1 may sleep now since processor 2 would
 		 * never wake up.  Need to add timer code for processor 2
@@ -79,6 +83,7 @@ int idled(void *unused)
  * a bit since we don't consider unused pages as valid.
  *  -- Cort
  */
+#ifndef CONFIG_8xx		
 PTE *reclaim_ptr = 0;
 void inline htab_reclaim(void)
 {
@@ -135,7 +140,8 @@ out:
 	if ( need_resched ) printk("need_resched: %x\n", need_resched);
 	unlock_dcache();
 }
-
+#endif /* CONFIG_8xx */
+	
 /*
  * Syscall entry into the idle task. -- Cort
  */

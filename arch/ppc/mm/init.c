@@ -44,7 +44,7 @@
 #ifdef CONFIG_8xx
 #include <asm/8xx_immap.h>
 #endif
-#ifdef CONFIG_8xx
+#ifdef CONFIG_MBX
 #include <asm/mbx.h>
 #endif
 
@@ -70,9 +70,10 @@ unsigned long ioremap_bot;
 struct pgtable_cache_struct quicklists;
 #endif
 
-void *find_mem_piece(unsigned, unsigned);
-static void mapin_ram(void);
+#ifndef CONFIG_8xx
 static void hash_init(void);
+#endif /* CONFIG_8xx */
+static void mapin_ram(void);
 static void *MMU_get_page(void);
 void map_page(struct task_struct *, unsigned long va,
 		     unsigned long pa, int flags);
@@ -195,65 +196,32 @@ struct mem_pieces phys_mem;
 struct mem_pieces phys_avail;
 struct mem_pieces prom_mem;
 
-static void get_mem_prop(char *, struct mem_pieces *);
-static void sort_mem_pieces(struct mem_pieces *);
-static void coalesce_mem_pieces(struct mem_pieces *);
-static void append_mem_piece(struct mem_pieces *, unsigned, unsigned);
 static void remove_mem_piece(struct mem_pieces *, unsigned, unsigned, int);
+void *find_mem_piece(unsigned, unsigned);
 static void print_mem_pieces(struct mem_pieces *);
 
-static void
-sort_mem_pieces(struct mem_pieces *mp)
+/*
+ * Scan a region for a piece of a given size with the required alignment.
+ */
+void *
+find_mem_piece(unsigned size, unsigned align)
 {
-	unsigned long a, s;
-	int i, j;
+	int i;
+	unsigned a, e;
+	struct mem_pieces *mp = &phys_avail;
 
-	for (i = 1; i < mp->n_regions; ++i) {
-		a = mp->regions[i].address;
-		s = mp->regions[i].size;
-		for (j = i - 1; j >= 0; --j) {
-			if (a >= mp->regions[j].address)
-				break;
-			mp->regions[j+1] = mp->regions[j];
-		}
-		mp->regions[j+1].address = a;
-		mp->regions[j+1].size = s;
-	}
-}
-
-static void
-coalesce_mem_pieces(struct mem_pieces *mp)
-{
-	unsigned long a, e;
-	int i, j, d;
-
-	d = 0;
-	for (i = 0; i < mp->n_regions; i = j) {
+	for (i = 0; i < mp->n_regions; ++i) {
 		a = mp->regions[i].address;
 		e = a + mp->regions[i].size;
-		for (j = i + 1; j < mp->n_regions
-			     && mp->regions[j].address <= e; ++j)
-			e = mp->regions[j].address + mp->regions[j].size;
-		mp->regions[d].address = a;
-		mp->regions[d].size = e - a;
-		++d;
+		a = (a + align - 1) & -align;
+		if (a + size <= e) {
+			remove_mem_piece(mp, a, size, 1);
+			return __va(a);
+		}
 	}
-	mp->n_regions = d;
-}
-
-/*
- * Add some memory to an array of pieces
- */
-static void
-append_mem_piece(struct mem_pieces *mp, unsigned start, unsigned size)
-{
-	struct reg_property *rp;
-
-	if (mp->n_regions >= MAX_MEM_REGIONS)
-		return;
-	rp = &mp->regions[mp->n_regions++];
-	rp->address = start;
-	rp->size = size;
+	printk("Couldn't find %u bytes at %u alignment\n", size, align);
+	abort();
+	return NULL;
 }
 
 /*
@@ -326,34 +294,73 @@ print_mem_pieces(struct mem_pieces *mp)
 	printk("\n");
 }
 
-/*
- * Scan a region for a piece of a given size with the required alignment.
- */
-void *
-find_mem_piece(unsigned size, unsigned align)
-{
-	int i;
-	unsigned a, e;
-	struct mem_pieces *mp = &phys_avail;
 
-	for (i = 0; i < mp->n_regions; ++i) {
+
+#ifndef CONFIG_8xx
+static void hash_init(void);
+static void get_mem_prop(char *, struct mem_pieces *);
+static void sort_mem_pieces(struct mem_pieces *);
+static void coalesce_mem_pieces(struct mem_pieces *);
+static void append_mem_piece(struct mem_pieces *, unsigned, unsigned);
+
+static void
+sort_mem_pieces(struct mem_pieces *mp)
+{
+	unsigned long a, s;
+	int i, j;
+
+	for (i = 1; i < mp->n_regions; ++i) {
+		a = mp->regions[i].address;
+		s = mp->regions[i].size;
+		for (j = i - 1; j >= 0; --j) {
+			if (a >= mp->regions[j].address)
+				break;
+			mp->regions[j+1] = mp->regions[j];
+		}
+		mp->regions[j+1].address = a;
+		mp->regions[j+1].size = s;
+	}
+}
+
+static void
+coalesce_mem_pieces(struct mem_pieces *mp)
+{
+	unsigned long a, e;
+	int i, j, d;
+
+	d = 0;
+	for (i = 0; i < mp->n_regions; i = j) {
 		a = mp->regions[i].address;
 		e = a + mp->regions[i].size;
-		a = (a + align - 1) & -align;
-		if (a + size <= e) {
-			remove_mem_piece(mp, a, size, 1);
-			return __va(a);
-		}
+		for (j = i + 1; j < mp->n_regions
+			     && mp->regions[j].address <= e; ++j)
+			e = mp->regions[j].address + mp->regions[j].size;
+		mp->regions[d].address = a;
+		mp->regions[d].size = e - a;
+		++d;
 	}
-	printk("Couldn't find %u bytes at %u alignment\n", size, align);
-	abort();
-	return NULL;
+	mp->n_regions = d;
+}
+
+/*
+ * Add some memory to an array of pieces
+ */
+static void
+append_mem_piece(struct mem_pieces *mp, unsigned start, unsigned size)
+{
+	struct reg_property *rp;
+
+	if (mp->n_regions >= MAX_MEM_REGIONS)
+		return;
+	rp = &mp->regions[mp->n_regions++];
+	rp->address = start;
+	rp->size = size;
 }
 
 /*
  * Read in a property describing some pieces of memory.
  */
-#ifndef CONFIG_8xx
+
 static void
 get_mem_prop(char *name, struct mem_pieces *mp)
 {
@@ -674,9 +681,11 @@ void mem_init(unsigned long start_mem, unsigned long end_mem)
 		if (!initrd_start ||
 		    addr < (initrd_start & PAGE_MASK) || addr >= initrd_end)
 #endif /* CONFIG_BLK_DEV_INITRD */
+#ifndef CONFIG_8xx		  
 			if ( !rtas_data ||
 			     addr < (rtas_data & PAGE_MASK) ||
 			     addr >= (rtas_data+rtas_size))
+#endif /* CONFIG_8xx */
 				free_page(addr);
 	}
 
@@ -843,10 +852,10 @@ unsigned long *prep_find_end_of_memory(void)
 static void mapin_ram()
 {
 	int i;
-	unsigned long tot, bl, done;
 	unsigned long v, p, s, f;
-
 #ifndef CONFIG_8xx
+	unsigned long tot, bl, done;
+
 #ifndef MAP_RAM_WITH_SEGREGS
 	/* Set up BAT2 and if necessary BAT3 to cover RAM. */
 	tot = (unsigned long)end_of_DRAM - KERNELBASE;
@@ -1114,18 +1123,21 @@ void iounmap(void *addr)
 unsigned long iopa(unsigned long addr)
 {
 	unsigned long idx;
-	int b;
 	pmd_t *pd;
 	pte_t *pg;
-
+#ifndef CONFIG_8xx
+	unsigned long tot, bl, done;
+	int b;
+#endif
 	idx = addr & ~PAGE_MASK;
 	addr = addr & PAGE_MASK;
 
+#ifndef CONFIG_8xx
 	/* Check the BATs */
 	for (b = 0; b < 4; ++b)
 		if (addr >= bat_addrs[b].start && addr <= bat_addrs[b].limit)
 			return bat_addrs[b].phys | idx;
-
+#endif /* CONFIG_8xx */
 	/* Do we have a page table? */
 	if (init_task.mm->pgd == NULL)
 		return 0;
@@ -1146,8 +1158,10 @@ map_page(struct task_struct *tsk, unsigned long va,
 {
 	pmd_t *pd;
 	pte_t *pg;
+#ifndef CONFIG_8xx
 	int b;
-
+#endif
+	
 	if (tsk->mm->pgd == NULL) {
 		/* Allocate upper level page map */
 		tsk->mm->pgd = (pgd_t *) MMU_get_page();
@@ -1353,5 +1367,72 @@ void local_flush_cache_range(struct mm_struct *mm, unsigned long start,
 	unsigned long i;
 	for ( i = start ; i <= end; i += 32 )
 		asm volatile("dcbf %0,%1\n\ticbi %0,%1\n\t" :: "r" (i), "r" (0));
+}
+#endif
+
+#ifdef CONFIG_MBX
+/*
+ * This is a big hack right now, but it may turn into something real
+ * someday.
+ *
+ * For the MBX860 (at this time anyway), there is nothing to initialize
+ * associated the the PROM.  Rather than include all of the prom.c
+ * functions in the image just to get prom_init, all we really need right
+ * now is the initialization of the physical memory region.
+ */
+void
+set_mbx_memory(void)
+{
+	unsigned long kstart, ksize;
+	bd_t	*binfo;
+#ifdef DIMM_8xx
+	volatile memctl8xx_t	*mcp;
+#endif
+
+	binfo = (bd_t *)&res;
+
+	/* The MBX can have up to three memory regions, the on-board
+	 * DRAM plus two more banks of DIMM socket memory.  The DIMM is
+	 * 64 bits, seen from the processor as two 32 bit banks.
+	 * The on-board DRAM is reflected in the board information
+	 * structure, and is either 4 Mbytes or 16 Mbytes.
+	 * I think there is a way to program the serial EEPROM information
+	 * so EPPC-Bug will initialize this memory, but I have not
+	 * done that and it may not be a wise thing to do.  If you
+	 * remove the DIMM without reprogramming the EEPROM, bad things
+	 * could happen since EPPC-Bug tries to use the upper 128K of
+	 * memory.
+	 */
+	phys_mem.n_regions = 1;
+	phys_mem.regions[0].address = 0;
+	phys_mem.regions[0].size = binfo->bi_memsize;
+	end_of_DRAM = __va(binfo->bi_memsize);
+
+#ifdef DIMM_8xx
+	/* This is a big hack.  It assumes my 32 Mbyte DIMM in a 40 MHz
+	 * MPC860.  Don't do this (or change this) if you are running
+	 * something else.
+	 */
+	mcp = (memctl8xx_t *)(&(((immap_t *)MBX_IMAP_ADDR)->im_memctl));
+
+	mcp->memc_or2 = (~(DIMM_SIZE-1) | 0x00000400);
+	mcp->memc_br2 = DIMM_SIZE | 0x00000081;
+	mcp->memc_or3 = (~((2*DIMM_SIZE)-1) | 0x00000400);
+	mcp->memc_br3 = 2*DIMM_SIZE | 0x00000081;
+
+
+	phys_mem.regions[phys_mem.n_regions].address = DIMM_SIZE;
+	phys_mem.regions[phys_mem.n_regions++].size = DIMM_SIZE;
+	phys_mem.regions[phys_mem.n_regions].address = 2 * DIMM_SIZE;
+	phys_mem.regions[phys_mem.n_regions++].size = DIMM_SIZE;
+
+	end_of_DRAM = __va(3 * DIMM_SIZE);
+#endif
+
+	phys_avail = phys_mem;
+
+	kstart = __pa(_stext);	/* should be 0 */
+	ksize = PAGE_ALIGN(_end - _stext);
+	remove_mem_piece(&phys_avail, kstart, ksize, 0);
 }
 #endif

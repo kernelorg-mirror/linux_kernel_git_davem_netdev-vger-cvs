@@ -1,6 +1,7 @@
 #include "../kernel/ppc_defs.h"
 #include "../kernel/ppc_asm.tmpl"
 #include <asm/processor.h>
+#include <asm/cache.h>
 
 	.text
 
@@ -192,6 +193,7 @@ _put_MSR:
 	mtmsr	r3
 	blr
 
+#ifndef CONFIG_8xx	
 	.globl	_get_HID0
 _get_HID0:
 	mfspr	r3,HID0
@@ -202,6 +204,7 @@ _put_HID0:
 	sync
 	mtspr	HID0,r3
 	blr
+#endif	
 
 /*
  * Delay for a number of microseconds

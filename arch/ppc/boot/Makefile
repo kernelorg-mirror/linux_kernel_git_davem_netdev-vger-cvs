@@ -78,10 +78,16 @@ zImage: zvmlinux mkprep
 ifeq ($(CONFIG_PREP),y)
 	./mkprep -pbp zvmlinux zImage
 endif
+ifeq ($(CONFIG_MBX),y)
+	ln -sf zvmlinux zImage
+endif
 
 zImage.initrd: zvmlinux.initrd mkprep
 ifeq ($(CONFIG_PREP),y)
 	./mkprep -pbp zvmlinux.initrd zImage.initrd
+endif
+ifeq ($(CONFIG_MBX),y)
+	ln -sf zvmlinux.initrd zImage.initrd
 endif
 
 zvmlinux: $(OBJECTS) ../coffboot/vmlinux.gz
@@ -143,4 +149,3 @@ dep:
 vmlinux.coff:
 
 vmlinux.coff.initrd:
-

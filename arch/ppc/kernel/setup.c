@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.63 1998/03/13 23:42:27 cort Exp $
+ * $Id: setup.c,v 1.64 1998/03/14 03:14:16 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -19,6 +19,9 @@
 #include <asm/ide.h>
 #include <asm/prom.h>
 #include <asm/processor.h>
+#ifdef CONFIG_MBX
+#include <asm/mbx.h>
+#endif
 
 extern char cmd_line[512];
 char saved_command_line[256];
@@ -28,13 +31,13 @@ unsigned char aux_device_present;
 unsigned long ISA_DMA_THRESHOLD;
 unsigned long DMA_MODE_READ, DMA_MODE_WRITE;
 int _machine;
+/* if we have openfirmware */
+unsigned long have_of;
 #endif /* ! CONFIG_MACH_SPECIFIC */
 
 /* copy of the residual data */
 RESIDUAL res;
 int _prep_type;
-/* if we have openfirmware */
-unsigned long have_of;
 
 /*
  * Perhaps we can put the pmac screen_info[] here
@@ -42,6 +45,7 @@ unsigned long have_of;
  * Until we get multiple-console support in here
  * that is.  -- Cort
  */ 
+#ifndef CONFIG_MBX
 #if !defined(CONFIG_PMAC_CONSOLE)
 struct screen_info screen_info = {
 	0, 25,			/* orig-x, orig-y */
@@ -66,6 +70,24 @@ void pmac_find_display(void)
 {
 }
 #endif
+
+#else /* CONFIG_MBX */
+
+/* We need this to satisfy some external references until we can
+ * strip the kernel down.
+ */
+struct screen_info screen_info = {
+	0, 25,			/* orig-x, orig-y */
+	{ 0, 0 },		/* unused */
+	0,			/* orig-video-page */
+	0,			/* orig-video-mode */
+	80,			/* orig-video-cols */
+	0,0,0,			/* ega_ax, ega_bx, ega_cx */
+	25,			/* orig-video-lines */
+	0,			/* orig-video-isVGA */
+	16			/* orig-video-points */
+};
+#endif /* CONFIG_MBX */
 
 /* cmd is ignored for now... */
 void machine_restart(char *cmd)
@@ -361,16 +383,9 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 		 unsigned long r6, unsigned long r7))
 {
 	extern setup_pci_ptrs(void);
+#ifndef CONFIG_MBX8xx
 
-#ifdef CONFIG_MACH_SPECIFIC
-	
-#ifdef CONFIG_PREP
-	have_of = 0;
-#else /* CONFIG_PREP */
-	have_of = 1;
-#endif /* CONFIG_PREP */
-
-#else /* CONFIG_MACH_SPECIFIC */
+#ifndef CONFIG_MACH_SPECIFIC
 	/* prep boot loader tells us if we're prep or not */
 	if ( *(unsigned long *)(KERNELBASE) == (0xdeadc0de) )
 	{
@@ -510,6 +525,32 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 	default:
 		printk("Unknown machine type in identify_machine!\n");
 	}
+#else /* CONFIG_MBX8xx */
+	extern setup_pci_ptrs(void);
+
+	if ( r3 )
+		memcpy( (void *)&res,(void *)(r3+KERNELBASE), sizeof(bd_t) );
+
+	setup_pci_ptrs();
+
+#ifdef CONFIG_BLK_DEV_RAM
+	/* take care of initrd if we have one */
+	if ( r4 )
+	{
+		initrd_start = r4 + KERNELBASE;
+		initrd_end = r5 + KERNELBASE;
+	}
+#endif /* CONFIG_BLK_DEV_RAM */
+	/* take care of cmd line */
+	if ( r6 )
+	{
+		
+		*(char *)(r7+KERNELBASE) = 0;
+		strcpy(cmd_line, (char *)(r6+KERNELBASE));
+	}
+
+#endif /* CONFIG_MBX */
+	
 	return 0;
 }
 

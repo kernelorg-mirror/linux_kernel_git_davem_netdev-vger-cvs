@@ -270,19 +270,6 @@ unsigned long va_to_phys(unsigned long address)
 	return (0);
 }
 
-#if 0
-/*
- * Misc debugging functions.  Please leave them here. -- Cort
- */
-void print_pte(struct _PTE p)
-{
-	printk(
-"%08x %08x vsid: %06x h: %01x api: %02x rpn: %05x rcwimg: %d%d%d%d%d%d pp: %02x\n",
-		*((unsigned long *)(&p)), *((long *)&p+1),
-		p.vsid, p.h, p.api, p.rpn,
-		p.r,p.c,p.w,p.i,p.m,p.g,p.pp);
-}
-
 void
 print_8xx_pte(struct mm_struct *mm, unsigned long addr)
 {
@@ -332,6 +319,19 @@ get_8xx_pte(struct mm_struct *mm, unsigned long addr)
                 }
         }
         return(retval);
+}
+
+#if 0
+/*
+ * Misc debugging functions.  Please leave them here. -- Cort
+ */
+void print_pte(struct _PTE p)
+{
+	printk(
+"%08x %08x vsid: %06x h: %01x api: %02x rpn: %05x rcwimg: %d%d%d%d%d%d pp: %02x\n",
+		*((unsigned long *)(&p)), *((long *)&p+1),
+		p.vsid, p.h, p.api, p.rpn,
+		p.r,p.c,p.w,p.i,p.m,p.g,p.pp);
 }
 
 /*

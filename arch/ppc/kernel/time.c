@@ -1,5 +1,5 @@
 /*
- * $Id: time.c,v 1.22 1998/03/05 06:19:30 cort Exp $
+ * $Id: time.c,v 1.23 1998/03/05 07:54:19 cort Exp $
  * Common time routines among all ppc machines.
  *
  * Written by Cort Dougan (cort@cs.nmt.edu) to merge
@@ -331,7 +331,7 @@ void mbx_calibrate_decr(void)
 	 * as MHz.  The value 'fp' is the number of decrementer ticks
 	 * per second.
 	 */
-	fp = (mbx_board_info.bi_intfreq * 1000000) / 16;
+	/*fp = (mbx_board_info.bi_intfreq * 1000000) / 16;*/
 	freq = fp*60;	/* try to make freq/1e6 an integer */
         divisor = 60;
         printk("time_init: decrementer frequency = %d/%d\n", freq, divisor);
