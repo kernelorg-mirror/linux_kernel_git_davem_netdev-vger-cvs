@@ -50,45 +50,34 @@ floppy.initrd: $(TOPDIR)/vmlinux zImage
 	dd if=$(TOPDIR)/zImage.initrd of=/dev/fd0H1440 bs=64b
 
 znetboot : zImage mkprep
-	cp $(TOPDIR)/zImage /usr/local/tftpboot/vmlinux
+	cp zImage /usr/local/tftpboot/vmlinux
 
 znetboot.initrd : zImage.initrd mkprep
 	cp $(TOPDIR)/zImage.initrd /usr/local/tftpboot/vmlinux
 
-#
-# This really needs to go away.  Perhaps a 
-# zImage.prep and zImage.chrp might be better.
-# Once we're able to get a lilo-ish program 
-# on prep systems this won't be a problem.
-#   -- Cort
-#
-ifdef CONFIG_CHRP
-zImage: zvmlinux
-	cp zvmlinux $(TOPDIR)/zImage
-
-zImage.initrd: zvmlinux.initrd
-	cp zvmlinux.initrd $(TOPDIR)/zImage.initrd
-
-zvmlinux: $(OBJECTS) $(SYSTEM) find_name vmlinux.gz piggyback
-	./piggyback < vmlinux.gz | $(AS) -o piggy.o
-	$(LD) $(ZLINKFLAGS) -o $@ $(OBJECTS) piggy.o
-	rm -f piggy.o
-else
-zImage: zvmlinux mkprep
-	mkprep -pbp zvmlinux $(TOPDIR)/zImage
-
-zImage.initrd: zvmlinux.initrd mkprep
-	mkprep -pbp zvmlinux.initrd $(TOPDIR)/zImage.initrd
-
-zvmlinux: $(OBJECTS) $(SYSTEM) mkprep  find_name vmlinux.gz
+zvmlinux: $(OBJECTS) $(SYSTEM) mkprep  find_name vmlinux.gz piggyback
 	$(LD) $(ZLINKFLAGS) -o zvmlinux.tmp $(OBJECTS)
 	$(OBJCOPY) $(OBJCOPY_ARGS) --add-section=image=vmlinux.gz \
 		zvmlinux.tmp $@
 	rm zvmlinux.tmp
-endif
+	./piggyback < vmlinux.gz | $(AS) -o piggy.o
+	$(LD) $(ZLINKFLAGS) -o $@.chrp $(OBJECTS) piggy.o
+	rm -f piggy.o
+
+zImage: zvmlinux mkprep
+	mkprep -pbp zvmlinux zImage
+	cp zvmlinux.chrp zImage.chrp
+
+zImage.initrd: zvmlinux.initrd mkprep
+	mkprep -pbp zvmlinux.initrd zImage.initrd
+	cp zvmlinux.initrd.chrp zImage.initrd.chrp
 
 vmlinux.gz: $(TOPDIR)/vmlinux
 	dd bs=64k skip=1 if=$(TOPDIR)/vmlinux | gzip -vf9 - > vmlinux.gz
+
+# just here to match coffboot/Makefile
+vmlinux.coff:
+
 
 zvmlinux.initrd: zvmlinux
 	$(OBJCOPY) $(OBJCOPY_ARGS) --add-section=initrd=ramdisk.image.gz \
@@ -96,7 +85,7 @@ zvmlinux.initrd: zvmlinux
 
 clean:
 	rm -f vmlinux* znetboot* zImage* zvmlinux* mkprep find_name
-	rm -f $(TOPDIR)/{zImage*,znetboot*,zvmlinux*,vmlinux*}
+	rm -f {zImage*,znetboot*,zvmlinux*,vmlinux*}
 
 fastdep:
 	$(TOPDIR)/scripts/mkdep *.[Sch] > .depend

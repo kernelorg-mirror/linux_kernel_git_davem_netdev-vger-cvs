@@ -170,7 +170,9 @@ void find_boot_device(void)
 	if (boot_host == NULL)
 		return;
 #ifdef CONFIG_SCSI
-	dev = sd_find_target(boot_host, boot_target);
+	/* removed this to get the compile to finish -- Cort */
+	/*dev = sd_find_target(boot_host, boot_target);*/
+	printk("find_boot_device(): not looking for scsi target\n");
 	if (dev == 0)
 		return;
 	boot_dev = to_kdev_t(dev + boot_part);

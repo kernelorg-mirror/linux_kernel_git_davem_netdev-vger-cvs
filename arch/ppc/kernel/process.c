@@ -434,4 +434,4 @@ void ll_puts(const char *s)
 	orig_x = x;
 	orig_y = y;
 }
-#endif /* CONFIG_PREP */
+#endif

@@ -56,12 +56,8 @@ SUBDIRS += arch/ppc/xmon
 CORE_FILES += arch/ppc/xmon/x.o
 endif
 
-ifdef CONFIG_PMAC
-MAKEBOOT = $(MAKE) -C arch/$(ARCH)/coffboot
-else
-# PReP and CHRP systems
 MAKEBOOT = $(MAKE) -C arch/$(ARCH)/boot
-endif
+MAKECOFFBOOT = $(MAKE) -C arch/$(ARCH)/coffboot
 
 checks:
 	@$(MAKE) -C arch/$(ARCH)/kernel checks
@@ -71,6 +67,7 @@ BOOT_TARGETS = netboot znetboot zImage floppy install \
 
 $(BOOT_TARGETS): $(CHECKS) vmlinux
 	@$(MAKEBOOT) $@
+	@$(MAKECOFFBOOT) $@
 
 tags:
 	etags */*.c include/{asm,linux}/*.h arch/ppc/kernel/*.{c,h}
@@ -79,6 +76,7 @@ archclean:
 	rm -f arch/ppc/kernel/mk_defs arch/ppc/kernel/ppc_defs.h
 	rm -f arch/ppc/kernel/checks
 	@$(MAKEBOOT) clean
+	@$(MAKECOFFBOOT) clean
 
 archdep:
 	$(MAKEBOOT) fastdep

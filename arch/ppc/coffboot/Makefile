@@ -23,6 +23,9 @@ GZ = gzip -9
 OBJS = crt0.o start.o main.o misc.o string.o zlib.o
 LIBS = $(TOPDIR)/lib/lib.a
 
+znetboot: vmlinux.coff
+	cp vmlinux.coff /usr/local/tftpboot/vmlinux.coff
+
 vmlinux.coff: coffboot hack-coff zImage
 	$(OBJCOPY) $(OBJCOPY_ARGS) coffboot $@
 	./hack-coff $@
