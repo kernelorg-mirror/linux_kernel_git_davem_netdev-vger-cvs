@@ -1,4 +1,4 @@
-/* $Id: unaligned.c,v 1.21 2001-03-21 11:46:20 davem Exp $
+/* $Id: unaligned.c,v 1.22 2001-04-03 13:53:31 davem Exp $
  * unaligned.c: Unaligned load/store trap handling with special
  *              cases for the kernel to do them more quickly.
  *
@@ -376,6 +376,11 @@ void kernel_mna_trap_fault(struct pt_regs *regs, unsigned int insn)
 	regs->tpc = fixup;
 	regs->tnpc = regs->tpc + 4;
 	regs->u_regs [UREG_G2] = g2;
+
+	__asm__ __volatile__("wr %%g0, %0, %%asi"
+			     : /* no outputs */
+			     : "i" (ASI_AIUS));
+
 }
 
 asmlinkage void kernel_unaligned_trap(struct pt_regs *regs, unsigned int insn, unsigned long sfar, unsigned long sfsr)
