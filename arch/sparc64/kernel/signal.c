@@ -1,4 +1,4 @@
-/*  $Id: signal.c,v 1.12 1997-06-24 17:44:16 davem Exp $
+/*  $Id: signal.c,v 1.13 1997-06-24 23:59:16 davem Exp $
  *  arch/sparc64/kernel/signal.c
  *
  *  Copyright (C) 1991, 1992  Linus Torvalds
@@ -87,8 +87,8 @@ asmlinkage void sparc64_set_context(struct pt_regs *regs)
 
 	__get_user(fp, &(ucp->uc_mcontext.mc_fp));
 	__get_user(i7, &(ucp->uc_mcontext.mc_i7));
-	__put_user(fp, (&(((struct reg_window *)regs->u_regs[UREG_I6])->ins[6])));
-	__put_user(i7, (&(((struct reg_window *)regs->u_regs[UREG_I6])->ins[7])));
+	__put_user(fp, (&(((struct reg_window *)(STACK_BIAS+regs->u_regs[UREG_I6]))->ins[6])));
+	__put_user(i7, (&(((struct reg_window *)(STACK_BIAS+regs->u_regs[UREG_I6]))->ins[7])));
 
 	__get_user(fenab, &(ucp->uc_mcontext.mc_fpregs.mcfpu_enab));
 	if(fenab) {
@@ -141,8 +141,8 @@ asmlinkage void sparc64_get_context(struct pt_regs *regs)
 	__put_user(regs->u_regs[UREG_I6], &((*grp)[MC_O6]));
 	__put_user(regs->u_regs[UREG_I7], &((*grp)[MC_O7]));
 
-	__get_user(fp, (&(((struct reg_window *)regs->u_regs[UREG_I6])->ins[6])));
-	__get_user(i7, (&(((struct reg_window *)regs->u_regs[UREG_I6])->ins[7])));
+	__get_user(fp, (&(((struct reg_window *)(STACK_BIAS+regs->u_regs[UREG_I6]))->ins[6])));
+	__get_user(i7, (&(((struct reg_window *)(STACK_BIAS+regs->u_regs[UREG_I6]))->ins[7])));
 	__put_user(fp, &(mcp->mc_fp));
 	__put_user(i7, &(mcp->mc_i7));
 
