@@ -24,8 +24,8 @@ static struct idp_struct idprom_buff;
  */
 struct Sun_Machine_Models Sun_Machines[NUM_SUN_MACHINES] = {
 /* First, Sun4's */
-{ "Sun 4/200 Series", (SM_SUN4 | SM_4_260) },
 { "Sun 4/100 Series", (SM_SUN4 | SM_4_110) },
+{ "Sun 4/200 Series", (SM_SUN4 | SM_4_260) },
 { "Sun 4/300 Series", (SM_SUN4 | SM_4_330) },
 { "Sun 4/400 Series", (SM_SUN4 | SM_4_470) },
 /* Now, Sun4c's */
@@ -37,7 +37,7 @@ struct Sun_Machine_Models Sun_Machines[NUM_SUN_MACHINES] = {
 { "Sun4c SparcStation ELC", (SM_SUN4C | SM_4C_ELC) },
 { "Sun4c SparcStation IPX", (SM_SUN4C | SM_4C_IPX) },
 /* Finally, early Sun4m's */
-{ "Sun4m SparcSystem 600", (SM_SUN4M | SM_4M_SS60) },
+{ "Sun4m SparcSystem600", (SM_SUN4M | SM_4M_SS60) },
 { "Sun4m SparcStation10", (SM_SUN4M | SM_4M_SS50) },
 { "Sun4m SparcStation5", (SM_SUN4M | SM_4M_SS40) },
 /* One entry for the OBP arch's which are sun4d, sun4e, and newer sun4m's */
@@ -62,8 +62,7 @@ sparc_display_systype(unsigned char machtyp)
 void
 get_idprom(void)
 {
-	if(prom_getidp(&idprom_buff, sizeof(idprom_buff)) == 0xff)
-		printk("cannot find IDPROM.\n");
+	prom_getidp((char *) &idprom_buff, sizeof(idprom_buff));
 
 	idprom = &idprom_buff;
 
@@ -86,9 +85,9 @@ find_vac_size(void)
 	int vac_prop_len;
 	int vacsize = 0;
 
-	vac_prop_len = prom_getproplen(prom_node_root, "vac-size");
+	vac_prop_len = prom_getproplen(prom_root_node, "vac-size");
 	if(vac_prop_len != -1) {
-		vacsize = prom_getint(prom_node_root, "vac-size");
+		vacsize = prom_getint(prom_root_node, "vac-size");
 		return vacsize;
 	} else {
 		switch(idprom->id_machtype) {
@@ -106,6 +105,7 @@ find_vac_size(void)
 			break;
 		};
 	};
+	return -1;
 }
 
 /* find_vac_linesize() returns the size in bytes of the VAC linesize */ 
@@ -115,10 +115,10 @@ find_vac_linesize(void)
 {
 	int vac_prop_len;
 
-	vac_prop_len = prom_getproplen(prom_node_root, "vac-linesize");
+	vac_prop_len = prom_getproplen(prom_root_node, "vac-linesize");
 
 	if(vac_prop_len != -1)
-		return prom_getint(prom_node_root, "vac-linesize");
+		return prom_getint(prom_root_node, "vac-linesize");
 	else {
 		switch(idprom->id_machtype) {
 		case (SM_SUN4C | SM_4C_SS1):     /* SparcStation1 */
@@ -136,6 +136,7 @@ find_vac_linesize(void)
 			break;
 		};
 	};
+	return -1;
 }
 
 int
@@ -147,11 +148,11 @@ find_vac_hwflushes(void)
 	/* Sun 4/75 has typo in prom_node, it's a dash instead of an underscore
 	 * in the property name. :-(
 	 */
-	len = prom_getproperty(prom_node_root, "vac_hwflush",
+	len = prom_getproperty(prom_root_node, "vac_hwflush",
 			       (char *) &tmp1, sizeof(int));
 	if(len != 4) tmp1=0;
 
-	len = prom_getproperty(prom_node_root, "vac-hwflush",
+	len = prom_getproperty(prom_root_node, "vac-hwflush",
 			       (char *) &tmp2, sizeof(int));
 	if(len != 4) tmp2=0;
 
