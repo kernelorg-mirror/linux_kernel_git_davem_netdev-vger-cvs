@@ -16,24 +16,22 @@ struct old_stat {
 };
 
 struct new_stat {
-	unsigned short st_dev;
-	unsigned short __pad1;
-	unsigned long st_ino;
-	unsigned short st_mode;
-	unsigned short st_nlink;
-	unsigned short st_uid;
-	unsigned short st_gid;
-	unsigned short st_rdev;
-	unsigned short __pad2;
-	unsigned long  st_size;
-	unsigned long  st_atime;
+	dev_t   st_dev;
+	ino_t   st_ino;
+	mode_t  st_mode;
+	nlink_t st_nlink;
+	uid_t   st_uid;
+	gid_t   st_gid;
+	dev_t   st_rdev;
+	off_t   st_size;
+	time_t  st_atime;
 	unsigned long  __unused1;
-	unsigned long  st_mtime;
+	time_t  st_mtime;
 	unsigned long  __unused2;
-	unsigned long  st_ctime;
-	unsigned long  st_blksize;
-	unsigned long  st_blocks;
-	unsigned long  __unused5[2];
+	time_t  st_ctime;
+	off_t   st_blksize;
+	off_t   st_blocks;
+	unsigned long  __unused3[2];
 };
 
 #endif
