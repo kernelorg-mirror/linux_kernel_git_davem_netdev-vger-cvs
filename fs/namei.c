@@ -61,7 +61,7 @@
  *
  * With the new dcache, the pathname is stored at each inode, at least as
  * long as the refcount of the inode is positive.  As a side effect, the
- * size of the dcache depends on the inode cache und thus is dynamic.
+ * size of the dcache depends on the inode cache and thus is dynamic.
  */
 
 /* [24-Feb-97 T. Schoebel-Theuer] Side effects caused by new implementation:
@@ -247,10 +247,6 @@ static int cached_lookup(struct inode * dir, struct qstr * name,
 	struct qstr tmp = { name->name, name->len };
 	int error;
 	struct dentry * cached;
-#ifdef CACHE_SUPERVISE
-	struct inode * old = NULL;
-	int olderror = 0;
-#endif
 
 	*result = NULL;
 	if(name->len >= D_MAXLEN)
@@ -258,7 +254,9 @@ static int cached_lookup(struct inode * dir, struct qstr * name,
 	vfs_lock();
 	cached = d_lookup(dir, name, appendix);
 	if(cached) {
-		if(cached->u.d_inode && (*result = d_inode(&cached))) {
+		struct inode *inode = NULL;
+
+		if(cached->u.d_inode && (inode = d_inode(&cached))) {
 			error = 0;
 			if(appendix && res_name) {
 				tmp.len = error = concat(name, appendix, buf);
@@ -272,12 +270,20 @@ static int cached_lookup(struct inode * dir, struct qstr * name,
 		vfs_unlock();
 		if(res_entry)
 			*res_entry = cached;
-#ifdef CACHE_SUPERVISE
-		old = *result;
-		olderror = error;
-#else
+
+		/* Since we are bypassing the iget() mechanism, we have to
+		 * fabricate the act of crossing any mount points.
+		 */
+		if(!error && inode && inode->i_mount) {
+			do {
+				struct inode *mnti = inode->i_mount;
+				iinc(mnti);
+				iput(inode);
+				inode = mnti;
+			} while(inode->i_mount);
+		}
+		*result = inode;
 		goto done;
-#endif
 	} else
 		vfs_unlock();
 
@@ -299,25 +305,6 @@ static int cached_lookup(struct inode * dir, struct qstr * name,
 		if(res_entry)
 			*res_entry = res;
 	}
-#ifdef CACHE_SUPERVISE
-	if(cached) {
-		if(!error && !old) {
-			printk("Name %s wrongly marked as bad in dcache\n", tmp.name);
-		}
-		if(error && old) {
-			if(tmp.len > 10 && 
-			   (!strncmp(tmp.name, ".deleted-0", 10) ||
-			    !strncmp(tmp.name, ".anonymous", 10))) {
-				*result = old;
-				old = NULL;
-				error = olderror;
-			} else
-				printk("Name %s should not be in dcache\n", tmp.name);
-		}
-		if(old)
-			iput(old);
-	}
-#endif
 done:
 	if(res_name) {
                 if(error) {

@@ -38,7 +38,7 @@
  *     filedescriptor, but would not be accessible for lookup() any more.
  *     The basket simply keeps such files in the dcache (for potential
  *     dcache lookup) until they are either eventually removed completely,
- *     or transferred to the socond-level basket, the so-called *ibasket*.
+ *     or transferred to the second-level basket, the so-called *ibasket*.
  *     The ibasket is implemented in the new inode code, on request of
  *     filesystem types that have the flag FS_IBASKET set, and proliferates
  *     the unlinked files when i_count has gone to zero, at least as long
@@ -76,7 +76,6 @@
 /* #define DEBUG */
 /*#undef DEBUG*/
 /* #define DEBUG_DDIR_COUNT */
-/* #define DEBUG_ALIASES */
 
 #define D_HASHSIZE   64
 
@@ -86,7 +85,6 @@
 #define D_ZOMBIE       64
 #define D_PRELIMINARY 128
 #define D_INC_DDIR    256
-#define D_ALIASED     512
 
 /* local flags for d_del() */
 #define D_RECURSIVE 4
@@ -267,8 +265,10 @@ void recursive_test(struct dentry * entry)
 
 static inline long has_sons(struct ddir * ddir)
 {
-	return (ddir->dd_alloced | ddir->dd_hashed) | (long)ddir->dd_neglist |
-		(long)ddir->dd_basketlist | (long)ddir->dd_zombielist;
+	return ((ddir->dd_alloced | ddir->dd_hashed)	||
+		ddir->dd_neglist			||
+		ddir->dd_basketlist			||
+		ddir->dd_zombielist);
 }
 
 static inline int has_true_sons(struct ddir * ddir)
@@ -299,9 +299,8 @@ static inline blocking void dec_ddir(struct dentry * entry, struct inode * inode
 	if(entry->d_flag & D_INC_DDIR) {
 		entry->d_flag &= ~D_INC_DDIR;
 		inode->i_ddir_count--;
-		if(!inode->i_ddir_count) {
+		if(!inode->i_ddir_count)
 			__iput(inode);
-		}
 	}
 }
 
@@ -314,6 +313,7 @@ static void d_panic(void)
 static inline struct ddir * d_dir(struct dentry * entry)
 {
 	struct ddir * res = BYTE_SUB(entry, sizeof(struct ddir));
+
 	if(!(entry->d_flag & D_DIR))
 		d_panic();
 #ifdef DEBUG
@@ -405,8 +405,7 @@ static /*inline*/ struct dentry * __dalloc(struct anchors * anchor,
 
 struct dentry * d_alloc(struct dentry * parent, int len, int isdir)
 {
-	int i;
-	int size;
+	int i, size;
 
 #ifdef DEBUG
         if(the_root)
@@ -439,6 +438,7 @@ extern blocking struct dentry * d_alloc_root(struct inode * root_inode)
 		d_del(res, D_NO_CLEAR_INODE); /* invalidate everything beyond */
 	} else {
 		struct ddir * ddir;
+
 		the_root = res = d_alloc(NULL, 0, 1);
 		LOG("d_alloc_root", res);
 		res->d_parent = res;
@@ -446,12 +446,7 @@ extern blocking struct dentry * d_alloc_root(struct inode * root_inode)
 		ddir = d_dir(res);
 		ddir->dd_alloced = 999; /* protect from deletion */
 	}
-#ifdef DEBUG_ALIASES
-	if(res->d_flag & D_ALIASED)
-		printk("dcache: Aliasing a dentry twice!\n");
-#endif
 	insert_alias(&root_inode->i_dentry, res);
-	res->d_flag |= D_ALIASED;
 	root_inode->i_dent_count++;
 	root_inode->i_ddir_count++;
 	res->u.d_inode = root_inode;
@@ -474,6 +469,7 @@ static inline struct dentry ** d_base_qstr(struct ddir * pdir,
 					   struct qstr * s2)
 {
 	unsigned long hash;
+
 	if(s2 && s2->len) {
 		hash = d_hash(s1->name[0], s2->name[s2->len-1]);
 	} else {
@@ -485,18 +481,20 @@ static inline struct dentry ** d_base_qstr(struct ddir * pdir,
 
 static /*inline*/ blocking void recursive_clear(struct ddir * ddir, int flags)
 {
-	int retry = 0;
-	int i;
+	int i, retry = 0;
+
+	flags = (flags | D_RECURSIVE) & ~D_NO_CLEAR_INODE;
 again:
-	/* clear those separately that are not in the hashtable */
-	while(ddir->dd_zombielist) {
-		d_del(ddir->dd_zombielist, (flags | D_RECURSIVE) & ~D_NO_CLEAR_INODE);
-	}
+	/* Clear those separately that are not in the hashtable. */
+	while(ddir->dd_zombielist)
+		d_del(ddir->dd_zombielist, flags);
+
 	if(!ddir->dd_hashed)
 		return; /* shortcut */
 	for(i=0; i < D_HASHSIZE; i++) {
 		struct dentry ** base = &ddir->dd_hashtable[i];
 		struct dentry * tmp;
+
 		while((tmp = *base)) {
 #ifdef DEBUG
 			TST("__clear",tmp);
@@ -507,14 +505,15 @@ again:
 			}
 #endif
 			/* printk("["); */
-			d_del(tmp, (flags | D_RECURSIVE) & ~D_NO_CLEAR_INODE);
+			d_del(tmp, flags);
 			/* printk("]"); */
 		}
 	}
-	/* new entries may have been added during blocking */
-	if(ddir->dd_hashed && ++retry < 10) {
+
+	/* New entries may have been added during blocking. */
+	if(ddir->dd_hashed && ++retry < 10)
 		goto again;
-	}
+
 #ifdef DEBUG
 	if(ddir->dd_hashed || ddir->dd_true_hashed) {
 		printk("remained %d/%d in hashtable\n",
@@ -530,12 +529,13 @@ static /*inline*/ blocking void _d_remove_from_parent(struct dentry * entry,
 {
 	if(entry->d_flag & D_HASHED) {
 		struct dentry ** base = d_base_entry(pdir, entry);
+
 		remove_hash(base, entry);
 		entry->d_flag &= ~D_HASHED;
 		pdir->dd_hashed--;
 		if(!(entry->d_flag & D_PRELIMINARY)) {
 			pdir->dd_true_hashed--;
-			if(!inode && (entry->d_flag & D_ALIASED)) {
+			if(!inode) {
 #ifdef DEBUG
 				if(!entry->d_next || !entry->d_prev) {
 					printpath(entry);
@@ -545,7 +545,6 @@ static /*inline*/ blocking void _d_remove_from_parent(struct dentry * entry,
 				}
 #endif
 				remove_alias(&pdir->dd_neglist, entry);
-				entry->d_flag &= ~(D_ALIASED);
 				pdir->dd_negs--;
 			}
 		}
@@ -588,7 +587,8 @@ static /*inline*/ void _d_handle_zombie(struct dentry * entry,
 		} else if(has_sons(ddir)) {
 			entry->d_flag |= D_ZOMBIE;
 			insert_hash(&pdir->dd_zombielist, entry);
-			/*not sure when this message should show up*/
+
+			/* Not sure when this message should show up... */
 			if(!IS_ROOT(entry)) {
 				printk("VFS: clearing dcache directory "
 				       "with successors\n");
@@ -644,23 +644,18 @@ static /*inline*/ blocking void _d_del(struct dentry * entry,
 	}
 	if(IS_ROOT(entry))
 		return;
-	if(!has_true_sons(pdir)) {
+	if(!has_true_sons(pdir))
 		dec_ddir(entry->d_parent, entry->d_parent->u.d_inode);
-	}
+
 	if(flags & D_NO_FREE) {
 		/* Make it re-d_add()able */
 		pdir->dd_alloced++;
-		entry->d_flag &= (D_DIR | D_ALIASED);
+		entry->d_flag &= D_DIR;
 	} else
 		_d_handle_zombie(entry, ddir, pdir);
 	entry->u.d_inode = NULL;
 	if(inode) {
-#ifdef DEBUG_ALIASES
-		if(!(entry->d_flag & D_ALIASED))
-			printk("dcache: Unaliasing a dentry twice!\n");
-#endif
 		remove_alias(&inode->i_dentry, entry);
-		entry->d_flag &= ~(D_ALIASED);
 		inode->i_dent_count--;
 		if (entry->d_flag & D_DIR)
 			dec_ddir(entry, inode);
@@ -705,6 +700,7 @@ done:
 blocking void d_del(struct dentry * entry, int flags)
 {
 	int i;
+
 	if(!entry)
 		return;
 	LOG("d_clear", entry);
@@ -730,11 +726,13 @@ static inline struct dentry * __dlookup(struct dentry ** base,
 
 	if(tmp && name->len) {
 		int totallen = name->len;
+
 		if(appendix)
 			totallen += appendix->len;
 		do {
-			if(tmp->d_len == totallen && !(tmp->d_flag & D_DUPLICATE) &&
-			   !strncmp(tmp->d_name, name->name, name->len) &&
+			if(tmp->d_len == totallen			&&
+			   !(tmp->d_flag & D_DUPLICATE)			&&
+			   !strncmp(tmp->d_name, name->name, name->len)	&&
 			   (!appendix || !strncmp(tmp->d_name+name->len,
 						  appendix->name, appendix->len)))
 				return tmp;
@@ -751,6 +749,7 @@ struct dentry * d_lookup(struct inode * dir,
 	if(dir->i_dentry) {
 		struct ddir * ddir = d_dir(dir->i_dentry);
 		struct dentry ** base = d_base_qstr(ddir, name, appendix);
+
 		return __dlookup(base, name, appendix);
 	}
 	return NULL;
@@ -805,25 +804,25 @@ static /*inline*/ blocking void _d_insert_to_parent(struct dentry * entry,
 	if(has_true_sons(pdir))
 		inc_ddir(parent, parent->u.d_inode);
 	if(!inode && !(flags & D_PRELIMINARY)) {
-#ifdef DEBUG_ALIASES
-		if(entry->d_flag & D_ALIASED)
-			printk("dcache: Aliasing a dentry twice!\n");
-#endif
 		insert_alias(&pdir->dd_neglist, entry);
-		entry->d_flag |= D_ALIASED;
 		pdir->dd_negs++;
+
 		/* Don't allow the negative list to grow too much ... */
+
+		/* XXX There is a bad bug here.  We remove the dentry from
+		 * XXX the alias list, but later on recursive_clear() and
+		 * XXX d_del() have no way of knowing this, they thus try
+		 * XXX to remove it again from the alias linked list and we
+		 * XXX get a crash.  -DaveM
+		 */
+#if 0 /* FIXME */
 		while(pdir->dd_negs > (pdir->dd_true_hashed >> 1) + 5) {
 			struct dentry *removal = pdir->dd_neglist->d_prev;
 
-#ifdef DEBUG_ALIASES
-			if(!(removal->d_flag & D_ALIASED))
-				printk("dcache: Unaliasing a dentry twice!\n");
-#endif
 			remove_alias(&pdir->dd_neglist, removal);
-			removal->d_flag &= ~(D_ALIASED);
 			pdir->dd_negs--;
 		}
+#endif
 	}
 }
 
@@ -875,12 +874,7 @@ blocking void d_add(struct dentry * entry, struct inode * inode,
 				return;
 			}
 		}
-#ifdef DEBUG_ALIASES
-		if(entry->d_flag & D_ALIASED)
-			printk("dcache: Aliasing a dentry twice!\n");
-#endif
 		insert_alias(&inode->i_dentry, entry);
-		entry->d_flag |= D_ALIASED;
 		inode->i_dent_count++;
 	}
 	entry->u.d_inode = inode;
@@ -896,6 +890,7 @@ blocking struct dentry * d_entry(struct dentry * parent,
 
 	if(!found) {
 		int isdir = (inode && S_ISDIR(inode->i_mode));
+
 		found = d_alloc(parent, name->len, isdir);
 		if(found) {
 			d_add(found, inode, name,
@@ -916,6 +911,7 @@ blocking void d_entry_preliminary(struct dentry * parent,
 
 	if(!found && ino) {
 		struct dentry * new = d_alloc(parent, name->len, 0);
+
 		if(new) {
 			d_add(new, NULL, name, D_PRELIMINARY|D_NOCHECKDUP);
 			new->u.d_ino = ino;
@@ -952,8 +948,10 @@ printk("d_move %p '%s' -> '%s%s' dent_count=%d\n", inode, entry->d_name,
 	}
 	if(flags & D_DIR) {
 		struct ddir * ddir = d_dir(entry);
+
 		memcpy(&tmp, ddir, sizeof(struct ddir));
-                /* simulate empty dir for d_del() */
+
+                /* Simulate empty dir for d_del(). */
 		memset(ddir, 0, sizeof(struct ddir));
 	}
 	len = newname->len;
@@ -971,6 +969,7 @@ printk("d_move %p '%s' -> '%s%s' dent_count=%d\n", inode, entry->d_name,
 	d_add(new, inode, NULL, flags & (D_DIR|D_BASKET));
 	if(flags & D_DIR) {
 		struct ddir * ddir = d_dir(new);
+
 		memcpy(ddir, &tmp, sizeof(struct ddir));
        	}
 }
@@ -983,6 +982,7 @@ int d_path(struct dentry * entry, struct inode * chroot, char * buf)
 		return 1;
 	} else {
 		int len = d_path(entry->d_parent, chroot, buf);
+
 		buf += len;
 		if(len > 1) {
 			*buf++ = '/';
@@ -997,10 +997,10 @@ struct dentry * d_basket(struct dentry * dir_entry)
 {
 	if(dir_entry && (dir_entry->d_flag & D_DIR)) {
 		struct ddir * ddir = d_dir(dir_entry);
+
 		return ddir->dd_basketlist;
 	} else
 		return NULL;
-		
 }
 
 int d_isbasket(struct dentry * entry)
