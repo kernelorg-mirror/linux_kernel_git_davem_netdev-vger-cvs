@@ -55,12 +55,12 @@ srmmu_pte_page(pte_t pte)
 
 int srmmu_pte_none(pte_t pte)		{ return !pte_val(pte); }
 int srmmu_pte_present(pte_t pte)	{ return pte_val(pte) & SRMMU_ET_PTE; }
-int srmmu_pte_inuse(pte_t *ptep)        { return mem_map[MAP_NR(ptep)] != 1; }
+int srmmu_pte_inuse(pte_t *ptep)        { return mem_map[MAP_NR(ptep)].reserved || mem_map[MAP_NR(ptep)].count != 1; }
 void srmmu_pte_clear(pte_t *ptep)	{ pte_val(*ptep) = 0; }
 void srmmu_pte_reuse(pte_t *ptep)
 {
-  if(!(mem_map[MAP_NR(ptep)] & MAP_PAGE_RESERVED))
-    mem_map[MAP_NR(ptep)]++;
+  if(!mem_map[MAP_NR(ptep)].reserved)
+    mem_map[MAP_NR(ptep)].count++;
 }
 
 int srmmu_pmd_none(pmd_t pmd)		{ return !pmd_val(pmd); }
@@ -71,12 +71,12 @@ int srmmu_pmd_bad(pmd_t pmd)
 }
 
 int srmmu_pmd_present(pmd_t pmd)	{ return pmd_val(pmd) & SRMMU_ET_PTD; }
-int srmmu_pmd_inuse(pmd_t *pmdp)        { return mem_map[MAP_NR(pmdp)] != 1; }
+int srmmu_pmd_inuse(pmd_t *pmdp)        { return mem_map[MAP_NR(pmdp)].reserved || mem_map[MAP_NR(pmdp)].count != 1; }
 void srmmu_pmd_clear(pmd_t *pmdp)	{ pmd_val(*pmdp) = 0; }
 void srmmu_pmd_reuse(pmd_t * pmdp)
 {
-        if (!(mem_map[MAP_NR(pmdp)] & MAP_PAGE_RESERVED))
-                mem_map[MAP_NR(pmdp)]++;
+        if (!mem_map[MAP_NR(pmdp)].reserved)
+                mem_map[MAP_NR(pmdp)].count++;
 }
 
 int srmmu_pgd_none(pgd_t pgd)		{ return !pgd_val(pgd); }
@@ -86,12 +86,12 @@ int srmmu_pgd_bad(pgd_t pgd)
 		(srmmu_pgd_page(pgd) > high_memory);
 }
 int srmmu_pgd_present(pgd_t pgd)	{ return pgd_val(pgd) & SRMMU_ET_PTD; }
-int srmmu_pgd_inuse(pgd_t *pgdp)        { return mem_map[MAP_NR(pgdp)] != 1; }
+int srmmu_pgd_inuse(pgd_t *pgdp)        { return mem_map[MAP_NR(pgdp)].reserved; }
 void srmmu_pgd_clear(pgd_t * pgdp)	{ pgd_val(*pgdp) = 0; }
 void srmmu_pgd_reuse(pgd_t *pgdp)
 {
-  if (!(mem_map[MAP_NR(pgdp)] & MAP_PAGE_RESERVED))
-    mem_map[MAP_NR(pgdp)]++;
+  if (!mem_map[MAP_NR(pgdp)].reserved)
+    mem_map[MAP_NR(pgdp)].count++;
 }
 
 /*
@@ -215,7 +215,7 @@ srmmu_update_rootmmu_dir(struct task_struct *tsk, pgd_t *pgdir)
 void
 srmmu_pte_free_kernel(pte_t *pte)
 {
-	mem_map[MAP_NR(pte)] = 1;
+	mem_map[MAP_NR(pte)].reserved = 0;
 	free_page((unsigned long) pte);
 }
 
@@ -230,7 +230,7 @@ srmmu_pte_alloc_kernel(pmd_t *pmd, unsigned long address)
 		if (srmmu_pmd_none(*pmd)) {
 			if (page) {
 				srmmu_pmd_set(pmd, page);
-				mem_map[MAP_NR(page)] = MAP_PAGE_RESERVED;
+				mem_map[MAP_NR(page)].reserved = 1;
 				return page + address;
 			}
 			srmmu_pmd_set(pmd, (pte_t *) SRMMU_ET_PTDBAD);
@@ -250,7 +250,7 @@ srmmu_pte_alloc_kernel(pmd_t *pmd, unsigned long address)
 void
 srmmu_pmd_free_kernel(pmd_t *pmd)
 {
-	mem_map[MAP_NR(pmd)] = 1;
+	mem_map[MAP_NR(pmd)].reserved = 0;
 	free_page((unsigned long) pmd);
 }
 
@@ -265,7 +265,7 @@ srmmu_pmd_alloc_kernel(pgd_t *pgd, unsigned long address)
 		if (srmmu_pgd_none(*pgd)) {
 			if (page) {
 				srmmu_pgd_set(pgd, page);
-				mem_map[MAP_NR(page)] = MAP_PAGE_RESERVED;
+				mem_map[MAP_NR(page)].reserved = 1;
 				return page + address;
 			}
 			srmmu_pgd_set(pgd, (pmd_t *) SRMMU_ET_PTDBAD);
@@ -298,7 +298,6 @@ srmmu_pte_alloc(pmd_t * pmd, unsigned long address)
 		if (srmmu_pmd_none(*pmd)) {
 			if (page) {
 				srmmu_pmd_set(pmd, page);
-				mem_map[MAP_NR(page)] = MAP_PAGE_RESERVED;
 				return page + address;
 			}
 			srmmu_pmd_set(pmd, (pte_t *) SRMMU_ET_PTDBAD);
@@ -335,7 +334,6 @@ srmmu_pmd_alloc(pgd_t * pgd, unsigned long address)
 		if (srmmu_pgd_none(*pgd)) {
 			if (page) {
 				srmmu_pgd_set(pgd, page);
-				mem_map[MAP_NR(page)] = MAP_PAGE_RESERVED;
 				return page + address;
 			}
 			srmmu_pgd_set(pgd, (pmd_t *) SRMMU_ET_PTDBAD);

@@ -63,12 +63,12 @@ unsigned long sun4c_pgd_page(pgd_t pgd)
 
 int sun4c_pte_none(pte_t pte)		{ return !pte_val(pte); }
 int sun4c_pte_present(pte_t pte)	{ return pte_val(pte) & _SUN4C_PAGE_VALID; }
-int sun4c_pte_inuse(pte_t *ptep)        { return mem_map[MAP_NR(ptep)] != 1; }
+int sun4c_pte_inuse(pte_t *ptep)        { return mem_map[MAP_NR(ptep)].reserved || mem_map[MAP_NR(ptep)].count != 1; }
 void sun4c_pte_clear(pte_t *ptep)	{ pte_val(*ptep) = 0; }
 void sun4c_pte_reuse(pte_t *ptep)
 {
-	if(!(mem_map[MAP_NR(ptep)] & MAP_PAGE_RESERVED))
-		mem_map[MAP_NR(ptep)]++;
+	if(!mem_map[MAP_NR(ptep)].reserved)
+		mem_map[MAP_NR(ptep)].count++;
 }
 
 int sun4c_pmd_none(pmd_t pmd)		{ return !pmd_val(pmd); }
@@ -85,12 +85,12 @@ void sun4c_pmd_reuse(pmd_t * pmdp)      { }
 int sun4c_pgd_none(pgd_t pgd)		{ return 0; }
 int sun4c_pgd_bad(pgd_t pgd)		{ return 0; }
 int sun4c_pgd_present(pgd_t pgd)	{ return 1; }
-int sun4c_pgd_inuse(pgd_t *pgdp)        { return mem_map[MAP_NR(pgdp)] != 1; }
+int sun4c_pgd_inuse(pgd_t *pgdp)        { return mem_map[MAP_NR(pgdp)].reserved; }
 void sun4c_pgd_clear(pgd_t * pgdp)	{ }
 void sun4c_pgd_reuse(pgd_t *pgdp)
 {
-	if (!(mem_map[MAP_NR(pgdp)] & MAP_PAGE_RESERVED))
-		mem_map[MAP_NR(pgdp)]++;
+	if (!(mem_map[MAP_NR(pgdp)].reserved))
+		mem_map[MAP_NR(pgdp)].count++;
 }
 
 /*
@@ -380,7 +380,7 @@ void sun4c_update_rootmmu_dir(struct task_struct *tsk, pgd_t *pgdir)
  */
 void sun4c_pte_free_kernel(pte_t *pte)
 {
-	mem_map[MAP_NR(pte)] = 1;
+	mem_map[MAP_NR(pte)].reserved = 0;
 	sun4c_unlock_tlb_entry((unsigned long) pte);
 	free_page((unsigned long) pte);
 }
@@ -393,7 +393,7 @@ pte_t *sun4c_pte_alloc_kernel(pmd_t *pmd, unsigned long address)
 		if (sun4c_pmd_none(*pmd)) {
 			if (page) {
 				sun4c_pmd_set(pmd, page);
-				mem_map[MAP_NR(page)] = MAP_PAGE_RESERVED;
+				mem_map[MAP_NR(page)].reserved = 1;
 				sun4c_lock_tlb_entry((unsigned long) page);
 				return page + address;
 			}
