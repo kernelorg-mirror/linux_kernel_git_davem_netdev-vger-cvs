@@ -43,6 +43,9 @@ extern int psaux_init(void);
 extern int ms_bus_mouse_init(void);
 extern int atixl_busmouse_init(void);
 #endif
+#ifdef __sparc__
+extern int sun_mouse_init(void);
+#endif
 
 static int mouse_open(struct inode * inode, struct file * file)
 {
@@ -118,6 +121,9 @@ int mouse_init(void)
 #endif
 #ifdef CONFIG_ATIXL_BUSMOUSE
  	atixl_busmouse_init();
+#endif
+#ifdef __sparc__
+ 	sun_mouse_init();
 #endif
 #endif /* !MODULE */
 	if (register_chrdev(MOUSE_MAJOR,"mouse",&mouse_fops)) {
