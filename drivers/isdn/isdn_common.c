@@ -1,4 +1,4 @@
-/* $Id: isdn_common.c,v 1.49 1997/11/06 17:16:52 keil Exp $
+/* $Id: isdn_common.c,v 1.44 1997/05/27 15:17:23 fritz Exp $
 
  * Linux ISDN subsystem, common used functions (linklevel).
  *
@@ -21,31 +21,6 @@
  * Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
  *
  * $Log: isdn_common.c,v $
- * Revision 1.49  1997/11/06 17:16:52  keil
- * Sync to 2.1.62 changes
- *
- * Revision 1.48  1997/11/02 23:55:50  keil
- * Andi Kleen's changes for 2.1.60
- * without it the isdninfo and isdnctrl devices won't work
- *
- * Revision 1.47  1997/10/09 21:28:46  fritz
- * New HL<->LL interface:
- *   New BSENT callback with nr. of bytes included.
- *   Sending without ACK.
- *   New L1 error status (not yet in use).
- *   Cleaned up obsolete structures.
- * Implemented Cisco-SLARP.
- * Changed local net-interface data to be dynamically allocated.
- * Removed old 2.0 compatibility stuff.
- *
- * Revision 1.46  1997/10/01 09:20:27  fritz
- * Removed old compatibility stuff for 2.0.X kernels.
- * From now on, this code is for 2.1.X ONLY!
- * Old stuff is still in the separate branch.
- *
- * Revision 1.45  1997/08/21 23:11:41  fritz
- * Added changes for kernels >= 2.1.45
- *
  * Revision 1.44  1997/05/27 15:17:23  fritz
  * Added changes for recent 2.1.x kernels:
  *   changed return type of isdn_close
@@ -225,7 +200,9 @@
 #define __NO_VERSION__
 #include <linux/module.h>
 #include <linux/version.h>
+#if (LINUX_VERSION_CODE >= 0x020117)
 #include <linux/poll.h>
+#endif
 #include <linux/isdn.h>
 #include "isdn_common.h"
 #include "isdn_tty.h"
@@ -241,7 +218,7 @@
 
 isdn_dev *dev = (isdn_dev *) 0;
 
-static char *isdn_revision = "$Revision: 1.49 $";
+static char *isdn_revision = "$Revision: 1.44 $";
 
 extern char *isdn_net_revision;
 extern char *isdn_tty_revision;
@@ -283,6 +260,13 @@ isdn_dumppkt(char *s, u_char * p, int len, int dumplen)
 }
 #endif
 
+static __inline void
+isdn_trash_skb(struct sk_buff *skb, int rw)
+{
+	SET_SKB_FREE(skb);
+	kfree_skb(skb, rw);
+}
+
 static void
 isdn_free_queue(struct sk_buff_head *queue)
 {
@@ -293,7 +277,7 @@ isdn_free_queue(struct sk_buff_head *queue)
 	cli();
 	if (skb_queue_len(queue))
 		while ((skb = skb_dequeue(queue)))
-			kfree_skb(skb, FREE_READ);
+			isdn_trash_skb(skb, FREE_READ);
 	restore_flags(flags);
 }
 
@@ -310,7 +294,6 @@ isdn_dc2minor(int di, int ch)
 static int isdn_timer_cnt1 = 0;
 static int isdn_timer_cnt2 = 0;
 static int isdn_timer_cnt3 = 0;
-static int isdn_timer_cnt4 = 0;
 
 static void
 isdn_timer_funct(ulong dummy)
@@ -339,11 +322,6 @@ isdn_timer_funct(ulong dummy)
 				isdn_timer_cnt3 = 0;
 				if (tf & ISDN_TIMER_MODEMRING)
 					isdn_tty_modem_ring();
-			}
-			if (++isdn_timer_cnt4 > ISDN_TIMER_KEEPINT) {
-				isdn_timer_cnt4 = 0;
-				if (tf & ISDN_TIMER_KEEPALIVE)
-					isdn_net_slarp_out();
 			}
 #if (defined CONFIG_ISDN_PPP) && (defined CONFIG_ISDN_MPP)
 			if (tf & ISDN_TIMER_IPPP)
@@ -396,7 +374,7 @@ isdn_receive_skb_callback(int di, int channel, struct sk_buff *skb)
 	int i;
 
 	if ((i = isdn_dc2minor(di, channel)) == -1) {
-		kfree_skb(skb, FREE_READ);
+		isdn_trash_skb(skb, FREE_READ);
 		return;
 	}
 	/* Update statistics */
@@ -405,12 +383,13 @@ isdn_receive_skb_callback(int di, int channel, struct sk_buff *skb)
 	if (isdn_net_rcv_skb(i, skb))
 		return;
 	/* No network-device found, deliver to tty or raw-channel */
+	SET_SKB_FREE(skb);
 	if (skb->len) {
 		if (isdn_tty_rcv_skb(i, di, channel, skb))
 			return;
 		wake_up_interruptible(&dev->drv[di]->rcv_waitq[channel]);
 	} else
-		kfree_skb(skb, FREE_READ);
+		isdn_trash_skb(skb, FREE_READ);
 }
 
 void
@@ -445,7 +424,7 @@ isdn_status_callback(isdn_ctrl * c)
 				return -1;
 			if (dev->global_flags & ISDN_GLOBAL_STOPPED)
 				return 0;
-			if (isdn_net_stat_callback(i, c))
+			if (isdn_net_stat_callback(i, c->command))
 				return 0;
 			if (isdn_tty_stat_callback(i, c))
 				return 0;
@@ -543,7 +522,7 @@ isdn_status_callback(isdn_ctrl * c)
 			if (dev->global_flags & ISDN_GLOBAL_STOPPED)
 				return 0;
 			if (strcmp(c->parm.num, "0"))
-				isdn_net_stat_callback(i, c);
+				isdn_net_stat_callback(i, c->command);
 			break;
 		case ISDN_STAT_CAUSE:
 #ifdef ISDN_DEBUG_STATCALLB
@@ -562,7 +541,7 @@ isdn_status_callback(isdn_ctrl * c)
 			if (dev->global_flags & ISDN_GLOBAL_STOPPED)
 				return 0;
 			/* Find any net-device, waiting for D-channel setup */
-			if (isdn_net_stat_callback(i, c))
+			if (isdn_net_stat_callback(i, c->command))
 				break;
 			/* Find any ttyI, waiting for D-channel setup */
 			if (isdn_tty_stat_callback(i, c)) {
@@ -584,7 +563,7 @@ isdn_status_callback(isdn_ctrl * c)
 			dev->drv[di]->flags &= ~(1 << (c->arg));
 			isdn_info_update();
 			/* Signal hangup to network-devices */
-			if (isdn_net_stat_callback(i, c))
+			if (isdn_net_stat_callback(i, c->command))
 				break;
 			if (isdn_tty_stat_callback(i, c))
 				break;
@@ -600,7 +579,7 @@ isdn_status_callback(isdn_ctrl * c)
 				return 0;
 			dev->drv[di]->flags |= (1 << (c->arg));
 			isdn_info_update();
-			if (isdn_net_stat_callback(i, c))
+			if (isdn_net_stat_callback(i, c->command))
 				break;
 			if (isdn_tty_stat_callback(i, c))
 				break;
@@ -626,7 +605,7 @@ isdn_status_callback(isdn_ctrl * c)
 #endif
 			if (dev->global_flags & ISDN_GLOBAL_STOPPED)
 				return 0;
-			if (isdn_net_stat_callback(i, c))
+			if (isdn_net_stat_callback(i, c->command))
 				break;
 			if (isdn_tty_stat_callback(i, c))
 				break;
@@ -657,8 +636,6 @@ isdn_status_callback(isdn_ctrl * c)
 			isdn_info_update();
 			restore_flags(flags);
 			return 0;
-		case ISDN_STAT_L1ERR:
-			break;
 		default:
 			return -1;
 	}
@@ -775,7 +752,7 @@ isdn_readbchan(int di, int channel, u_char * buf, u_char * fp, int len, int user
 			ISDN_AUDIO_SKB_LOCK(skb) = 0;
 #endif
 			skb = skb_dequeue(&dev->drv[di]->rpqueue[channel]);
-			kfree_skb(skb, FREE_READ);
+			isdn_trash_skb(skb, FREE_READ);
 		} else {
 			/* Not yet emptied this buff, so it
 			 * must stay in the queue, for further calls
@@ -871,17 +848,14 @@ isdn_info_update(void)
 	wake_up_interruptible(&(dev->info_waitq));
 }
 
-static ssize_t
-isdn_read(struct file *file, char *buf, size_t count, loff_t *off)
+static RWTYPE
+isdn_read(struct file *file, char *buf, RWARG count, loff_t *off)
 {
 	uint minor = MINOR(file->f_dentry->d_inode->i_rdev);
 	int len = 0;
 	ulong flags;
 	int drvidx;
 	int chidx;
-
-	if (off != &file->f_pos)
-		return -ESPIPE;
 
 	if (minor == ISDN_MINOR_STATUS) {
 		char *p;
@@ -948,21 +922,17 @@ isdn_read(struct file *file, char *buf, size_t count, loff_t *off)
 	return -ENODEV;
 }
 
-static long long
-isdn_lseek(struct file *file, long long offset, int orig)
+static LSTYPE isdn_lseek(struct file *file, LSARG offset, int orig)
 {
 	return -ESPIPE;
 }
 
-static ssize_t
-isdn_write(struct file *file, const char *buf, size_t count, loff_t *off)
+static RWTYPE
+isdn_write(struct file *file, const char *buf, RWARG count, loff_t * off)
 {
 	uint minor = MINOR(file->f_dentry->d_inode->i_rdev);
 	int drvidx;
 	int chidx;
-
-	if (off != &file->f_pos)
-		return -ESPIPE;
 
 	if (minor == ISDN_MINOR_STATUS)
 		return -EPERM;
@@ -1002,15 +972,46 @@ isdn_write(struct file *file, const char *buf, size_t count, loff_t *off)
 	return -ENODEV;
 }
 
+#if (LINUX_VERSION_CODE < 0x020117)
+static int
+isdn_select(struct inode *inode, struct file *file, int type, select_table * st)
+{
+	uint minor = MINOR(inode->i_rdev);
+	int drvidx = isdn_minor2drv(minor - ISDN_MINOR_CTRL);
+
+	if (minor == ISDN_MINOR_STATUS) {
+		if (file->private_data)
+			return 1;
+		else {
+			if (st)
+				select_wait(&(dev->info_waitq), st);
+			return 0;
+		}
+	}
+	if (minor >= ISDN_MINOR_CTRL && minor <= ISDN_MINOR_CTRLMAX) {
+		if (drvidx < 0)
+			return -ENODEV;
+		if (dev->drv[drvidx]->stavail)
+			return 1;
+		else {
+			if (st)
+				select_wait(&(dev->drv[drvidx]->st_waitq), st);
+			return 0;
+		}
+		return 1;
+	}
+#ifdef CONFIG_ISDN_PPP
+	if (minor <= ISDN_MINOR_PPPMAX)
+		return (isdn_ppp_select(minor - ISDN_MINOR_PPP, file, type, st));
+#endif
+	return -ENODEV;
+}
+#else
 static unsigned int
 isdn_poll(struct file *file, poll_table * wait)
 {
 	unsigned int mask = 0;
-#if (LINUX_VERSION_CODE >= 0x02012d)
 	unsigned int minor = MINOR(file->f_dentry->d_inode->i_rdev);
-#else
-	unsigned int minor = MINOR(file->f_inode->i_rdev);
-#endif
 	int drvidx = isdn_minor2drv(minor - ISDN_MINOR_CTRL);
 
 	if (minor == ISDN_MINOR_STATUS) {
@@ -1040,6 +1041,7 @@ isdn_poll(struct file *file, poll_table * wait)
 	printk(KERN_ERR "isdn_common: isdn_poll 2 -> what the hell\n");
 	return POLLERR;
 }
+#endif
 
 static int
 isdn_set_allcfg(char *src)
@@ -1080,7 +1082,7 @@ isdn_set_allcfg(char *src)
 				restore_flags(flags);
 				return ret;
 			}
-			get_user(phone.phone[phone_len], src++);
+			GET_USER(phone.phone[phone_len], src++);
 			if ((phone.phone[phone_len] == ' ') ||
 			    (phone.phone[phone_len] == '\0')) {
 				if (phone_len) {
@@ -1120,30 +1122,28 @@ isdn_get_allcfg(char *dest)
 	cli();
 	p = dev->netdev;
 	while (p) {
-		isdn_net_local *lp = p->local;
-
 		if ((ret = verify_area(VERIFY_WRITE, (void *) dest, sizeof(cfg) + 200))) {
 			restore_flags(flags);
 			return ret;
 		}
-		strcpy(cfg.eaz, lp->msn);
-		cfg.exclusive = lp->exclusive;
-		if (lp->pre_device >= 0) {
-			sprintf(cfg.drvid, "%s,%d", dev->drvid[lp->pre_device],
-				lp->pre_channel);
+		strcpy(cfg.eaz, p->local.msn);
+		cfg.exclusive = p->local.exclusive;
+		if (p->local.pre_device >= 0) {
+			sprintf(cfg.drvid, "%s,%d", dev->drvid[p->local.pre_device],
+				p->local.pre_channel);
 		} else
 			cfg.drvid[0] = '\0';
-		cfg.onhtime = lp->onhtime;
-		cfg.charge = lp->charge;
-		cfg.l2_proto = lp->l2_proto;
-		cfg.l3_proto = lp->l3_proto;
-		cfg.p_encap = lp->p_encap;
-		cfg.secure = (lp->flags & ISDN_NET_SECURE) ? 1 : 0;
-		cfg.callback = (lp->flags & ISDN_NET_CALLBACK) ? 1 : 0;
-		cfg.chargehup = (lp->hupflags & ISDN_CHARGEHUP) ? 1 : 0;
-		cfg.ihup = (lp->hupflags & ISDN_INHUP) ? 1 : 0;
-		cfg.chargeint = lp->chargeint;
-		if (copy_to_user(dest, lp->name, 10)) {
+		cfg.onhtime = p->local.onhtime;
+		cfg.charge = p->local.charge;
+		cfg.l2_proto = p->local.l2_proto;
+		cfg.l3_proto = p->local.l3_proto;
+		cfg.p_encap = p->local.p_encap;
+		cfg.secure = (p->local.flags & ISDN_NET_SECURE) ? 1 : 0;
+		cfg.callback = (p->local.flags & ISDN_NET_CALLBACK) ? 1 : 0;
+		cfg.chargehup = (p->local.hupflags & ISDN_CHARGEHUP) ? 1 : 0;
+		cfg.ihup = (p->local.hupflags & ISDN_INHUP) ? 1 : 0;
+		cfg.chargeint = p->local.chargeint;
+		if (copy_to_user(dest, p->local.name, 10)) {
 			restore_flags(flags);
 			return -EFAULT;
 		}
@@ -1153,14 +1153,14 @@ isdn_get_allcfg(char *dest)
 			return -EFAULT;
 		}
 		dest += sizeof(cfg);
-		strcpy(phone.name, lp->name);
+		strcpy(phone.name, p->local.name);
 		phone.outgoing = 0;
 		if ((ret = isdn_net_getphones(&phone, dest)) < 0) {
 			restore_flags(flags);
 			return ret;
 		} else
 			dest += ret;
-		strcpy(phone.name, lp->name);
+		strcpy(phone.name, p->local.name);
 		phone.outgoing = 1;
 		if ((ret = isdn_net_getphones(&phone, dest)) < 0) {
 			restore_flags(flags);
@@ -1482,7 +1482,7 @@ isdn_ioctl(struct inode *inode, struct file *file, uint cmd, ulong arg)
 							while (1) {
 								if ((ret = verify_area(VERIFY_READ, p, 1)))
 									return ret;
-								get_user(bname[j], p++);
+								GET_USER(bname[j], p++);
 								switch (bname[j]) {
 									case '\0':
 										loop = 0;
@@ -1641,7 +1641,7 @@ isdn_open(struct inode *ino, struct file *filep)
 	return -ENODEV;
 }
 
-static int
+static CLOSETYPE
 isdn_close(struct inode *ino, struct file *filep)
 {
 	uint minor = MINOR(ino->i_rdev);
@@ -1659,39 +1659,39 @@ isdn_close(struct inode *ino, struct file *filep)
 				else
 					dev->infochain = (infostruct *) (p->next);
 				kfree(p);
-				return 0;
+				return CLOSEVAL;
 			}
 			q = p;
 			p = (infostruct *) (p->next);
 		}
 		printk(KERN_WARNING "isdn: No private data while closing isdnctrl\n");
-		return 0;
+		return CLOSEVAL;
 	}
 	if (minor < ISDN_MINOR_CTRL) {
 		drvidx = isdn_minor2drv(minor);
 		if (drvidx < 0)
-			return 0;
+			return CLOSEVAL;
 		c.command = ISDN_CMD_UNLOCK;
 		c.driver = drvidx;
 		(void) dev->drv[drvidx]->interface->command(&c);
-		return 0;
+		return CLOSEVAL;
 	}
 	if (minor <= ISDN_MINOR_CTRLMAX) {
 		drvidx = isdn_minor2drv(minor - ISDN_MINOR_CTRL);
 		if (drvidx < 0)
-			return 0;
+			return CLOSEVAL;
 		if (dev->profd == current)
 			dev->profd = NULL;
 		c.command = ISDN_CMD_UNLOCK;
 		c.driver = drvidx;
 		(void) dev->drv[drvidx]->interface->command(&c);
-		return 0;
+		return CLOSEVAL;
 	}
 #ifdef CONFIG_ISDN_PPP
 	if (minor <= ISDN_MINOR_PPPMAX)
 		isdn_ppp_release(minor - ISDN_MINOR_PPP, filep);
 #endif
-	return 0;
+	return CLOSEVAL;
 }
 
 static struct file_operations isdn_fops =
@@ -1700,7 +1700,11 @@ static struct file_operations isdn_fops =
 	isdn_read,
 	isdn_write,
 	NULL,                   /* isdn_readdir */
+#if (LINUX_VERSION_CODE < 0x020117)
+	isdn_select,            /* isdn_select */
+#else
 	isdn_poll,              /* isdn_poll */
+#endif
 	isdn_ioctl,             /* isdn_ioctl */
 	NULL,                   /* isdn_mmap */
 	isdn_open,
@@ -1833,6 +1837,31 @@ isdn_unexclusive_channel(int di, int ch)
 }
 
 /*
+ * receive callback handler for drivers not supporting sk_buff's.
+ * Parameters:
+ *
+ * di      = Driver-Index.
+ * channel = Number of B-Channel (0...)
+ * buf     = pointer to packet-data
+ * len     = Length of packet-data
+ *
+ */
+static void
+isdn_receive_callback(int drvidx, int chan, u_char * buf, int len)
+{
+	struct sk_buff *skb;
+
+	if (dev->global_flags & ISDN_GLOBAL_STOPPED)
+		return;
+	skb = dev_alloc_skb(len);
+	if (skb) {
+		memcpy(skb_put(skb, len), buf, len);
+		isdn_receive_skb_callback(drvidx, chan, skb);
+	} else
+		printk(KERN_WARNING "isdn: rcv alloc_skb failed, packet dropped.\n");
+}
+
+/*
  *  writebuf replacement for SKB_ABLE drivers
  */
 static int
@@ -1840,36 +1869,60 @@ isdn_writebuf_stub(int drvidx, int chan, const u_char * buf, int len,
 		   int user)
 {
 	int ret;
-	int hl = dev->drv[drvidx]->interface->hl_hdrlen;
-	struct sk_buff *skb = alloc_skb(hl + len, GFP_ATOMIC);
 
-	if (!skb)
-		return 0;
-	skb_reserve(skb, hl);
-	if (user)
-		copy_from_user(skb_put(skb, len), buf, len);
-	else
-		memcpy(skb_put(skb, len), buf, len);
+	if (dev->drv[drvidx]->interface->writebuf)
+		ret = dev->drv[drvidx]->interface->writebuf(drvidx, chan, buf,
+							    len, user);
+	else {
+		struct sk_buff *skb;
 
-	ret = dev->drv[drvidx]->interface->writebuf_skb(drvidx, chan, 1, skb);
-	if (ret <= 0)
-		kfree_skb(skb, FREE_WRITE);
+		skb = alloc_skb(dev->drv[drvidx]->interface->hl_hdrlen + len,
+				GFP_ATOMIC);
+		if (skb == NULL)
+			return 0;
+
+		skb_reserve(skb, dev->drv[drvidx]->interface->hl_hdrlen);
+		SET_SKB_FREE(skb);
+
+		if (user)
+			copy_from_user(skb_put(skb, len), buf, len);
+		else
+			memcpy(skb_put(skb, len), buf, len);
+
+		ret = dev->drv[drvidx]->interface->writebuf_skb(drvidx,
+							      chan, skb);
+		if (ret <= 0)
+			kfree_skb(skb, FREE_WRITE);
+	}
 	if (ret > 0)
 		dev->obytes[isdn_dc2minor(drvidx, chan)] += ret;
 	return ret;
 }
 
 /*
+ * writebuf_skb replacement for NON SKB_ABLE drivers
+ * If lowlevel-device does not support supports skbufs, use
+ * standard send-routine, else sind directly.
+ *
  * Return: length of data on success, -ERRcode on failure.
  */
+
 int
-isdn_writebuf_skb_stub(int drvidx, int chan, int ack, struct sk_buff *skb)
+isdn_writebuf_skb_stub(int drvidx, int chan, struct sk_buff *skb)
 {
 	int ret;
+	int len = skb->len;     /* skb pointer no longer valid after free */
 
-	ret = dev->drv[drvidx]->interface->writebuf_skb(drvidx, chan, ack, skb);
+	if (dev->drv[drvidx]->interface->writebuf_skb)
+		ret = dev->drv[drvidx]->interface->
+		    writebuf_skb(drvidx, chan, skb);
+	else {
+		if ((ret = dev->drv[drvidx]->interface->
+		  writebuf(drvidx, chan, skb->data, skb->len, 0)) == len)
+			dev_kfree_skb(skb, FREE_WRITE);
+	}
 	if (ret > 0)
-		dev->obytes[isdn_dc2minor(drvidx, chan)] += ret;
+		dev->obytes[isdn_dc2minor(drvidx, chan)] += len;
 	return ret;
 }
 
@@ -1898,7 +1951,7 @@ register_isdn(isdn_if * i)
 		       ISDN_MAX_CHANNELS);
 		return 0;
 	}
-	if (!i->writebuf_skb) {
+	if ((!i->writebuf_skb) && (!i->writebuf)) {
 		printk(KERN_WARNING "register_isdn: No write routine given.\n");
 		return 0;
 	}
@@ -1966,6 +2019,7 @@ register_isdn(isdn_if * i)
 	i->channels = drvidx;
 
 	i->rcvcallb_skb = isdn_receive_skb_callback;
+	i->rcvcallb = isdn_receive_callback;
 	i->statcallb = isdn_status_callback;
 	if (!strlen(i->id))
 		sprintf(i->id, "line%d", drvidx);
@@ -2071,6 +2125,8 @@ isdn_init(void)
 		return -EIO;
 	}
 #endif                          /* CONFIG_ISDN_PPP */
+
+	isdn_export_syms();
 
 	strcpy(irev, isdn_revision);
 	strcpy(trev, isdn_tty_revision);

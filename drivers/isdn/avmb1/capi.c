@@ -1,28 +1,11 @@
 /*
- * $Id: capi.c,v 1.8 1997/11/04 06:12:08 calle Exp $
+ * $Id: capi.c,v 1.4 1997/05/27 15:17:50 fritz Exp $
  *
  * CAPI 2.0 Interface for Linux
  *
  * Copyright 1996 by Carsten Paeth (calle@calle.in-berlin.de)
  *
  * $Log: capi.c,v $
- * Revision 1.8  1997/11/04 06:12:08  calle
- * capi.c: new read/write in file_ops since 2.1.60
- * capidrv.c: prepared isdnlog interface for d2-trace in newer firmware.
- * capiutil.c: needs config.h (CONFIG_ISDN_DRV_AVMB1_VERBOSE_REASON)
- * compat.h: added #define LinuxVersionCode
- *
- * Revision 1.7  1997/10/11 10:29:34  calle
- * llseek() parameters changed in 2.1.56.
- *
- * Revision 1.6  1997/10/01 09:21:15  fritz
- * Removed old compatibility stuff for 2.0.X kernels.
- * From now on, this code is for 2.1.X ONLY!
- * Old stuff is still in the separate branch.
- *
- * Revision 1.5  1997/08/21 23:11:55  fritz
- * Added changes for kernels >= 2.1.45
- *
  * Revision 1.4  1997/05/27 15:17:50  fritz
  * Added changes for recent 2.1.x kernels:
  *   changed return type of isdn_close
@@ -62,22 +45,26 @@
 #include <linux/timer.h>
 #include <linux/wait.h>
 #include <linux/skbuff.h>
-#include <asm/poll.h>
 #include <linux/capi.h>
 #include <linux/kernelcapi.h>
+#include <linux/poll.h>
 
 #include "compat.h"
 #include "capiutil.h"
 #include "capicmd.h"
 #include "capidev.h"
 
+#ifdef HAS_NEW_SYMTAB
 MODULE_AUTHOR("Carsten Paeth (calle@calle.in-berlin.de)");
+#endif
 
 /* -------- driver information -------------------------------------- */
 
 int capi_major = 68;		/* allocated */
 
+#ifdef HAS_NEW_SYMTAB
 MODULE_PARM(capi_major, "i");
+#endif
 
 /* -------- global variables ---------------------------------------- */
 
@@ -107,37 +94,20 @@ static void capi_signal(__u16 applid, __u32 minor)
 
 /* -------- file_operations ----------------------------------------- */
 
-static long long capi_llseek(
-#if LINUX_VERSION_CODE < LinuxVersionCode(2,1,56)
-			     struct inode *inode,
-#endif
-			     struct file *file,
-			     long long offset, int origin)
+static loff_t capi_llseek(struct file *file, loff_t offset, int origin)
 {
 	return -ESPIPE;
 }
 
-#if LINUX_VERSION_CODE < LinuxVersionCode(2,1,60)
-static long capi_read(struct inode *inode, struct file *file,
-		      char *buf, unsigned long count)
+static ssize_t capi_read(struct file *file,
+		      char *buf, size_t count,
+		      loff_t *off)
 {
-#else
-static ssize_t capi_read(struct file *file, char *buf,
-		      size_t count, loff_t *ppos)
-{
-        struct inode *inode = file->f_dentry->d_inode;
-#endif
-	unsigned int minor = MINOR(inode->i_rdev);
+	unsigned int minor = MINOR(file->f_dentry->d_inode->i_rdev);
 	struct capidev *cdev;
 	struct sk_buff *skb;
 	int retval;
 	size_t copied;
-
-#if LINUX_VERSION_CODE >= LinuxVersionCode(2,1,60)
-       if (ppos != &file->f_pos)
-		return -ESPIPE;
-#endif
-
 
 	if (!minor || minor > CAPI_MAXMINOR || !capidevs[minor].is_registered)
 		return -ENODEV;
@@ -153,7 +123,7 @@ static ssize_t capi_read(struct file *file, char *buf,
 			interruptible_sleep_on(&cdev->recv_wait);
 			if ((skb = skb_dequeue(&cdev->recv_queue)) != 0)
 				break;
-			if (current->signal & ~current->blocked)
+			if (signal_pending(current))
 				break;
 		}
 		if (skb == 0)
@@ -179,28 +149,17 @@ static ssize_t capi_read(struct file *file, char *buf,
 	return copied;
 }
 
-#if LINUX_VERSION_CODE < LinuxVersionCode(2,1,60)
-static long capi_write(struct inode *inode, struct file *file,
-		       const char *buf, unsigned long count)
+static ssize_t capi_write(struct file *file,
+		       const char *buf, size_t count,
+		       loff_t *off)
 {
-#else
-static ssize_t capi_write(struct file *file, const char *buf,
-		       size_t count, loff_t *ppos)
-{
-        struct inode *inode = file->f_dentry->d_inode;
-#endif
-	unsigned int minor = MINOR(inode->i_rdev);
+	unsigned int minor = MINOR(file->f_dentry->d_inode->i_rdev);
 	struct capidev *cdev;
 	struct sk_buff *skb;
 	int retval;
 	__u8 cmd;
 	__u8 subcmd;
 	__u16 mlen;
-
-#if LINUX_VERSION_CODE >= LinuxVersionCode(2,1,60)
-       if (ppos != &file->f_pos)
-		return -ESPIPE;
-#endif
 
 	if (!minor || minor > CAPI_MAXMINOR || !capidevs[minor].is_registered)
 		return -ENODEV;
@@ -241,11 +200,7 @@ static unsigned int
 capi_poll(struct file *file, poll_table * wait)
 {
 	unsigned int mask = 0;
-#if (LINUX_VERSION_CODE >= 0x02012d)
 	unsigned int minor = MINOR(file->f_dentry->d_inode->i_rdev);
-#else
-	unsigned int minor = MINOR(file->f_inode->i_rdev);
-#endif
 	struct capidev *cdev;
 
 	if (!minor || minor > CAPI_MAXMINOR || !capidevs[minor].is_registered)
@@ -439,7 +394,7 @@ static int capi_open(struct inode *inode, struct file *file)
 	return 0;
 }
 
-static int
+static CLOSETYPE
 capi_release(struct inode *inode, struct file *file)
 {
 	unsigned int minor = MINOR(inode->i_rdev);
@@ -448,7 +403,7 @@ capi_release(struct inode *inode, struct file *file)
 
 	if (minor >= CAPI_MAXMINOR || !capidevs[minor].is_open) {
 		printk(KERN_ERR "capi20: release minor %d ???\n", minor);
-		return 0;
+		return CLOSEVAL;
 	}
 	cdev = &capidevs[minor];
 
@@ -466,7 +421,7 @@ capi_release(struct inode *inode, struct file *file)
 	cdev->is_open = 0;
 
 	MOD_DEC_USE_COUNT;
-	return 0;
+	return CLOSEVAL;
 }
 
 static struct file_operations capi_fops =

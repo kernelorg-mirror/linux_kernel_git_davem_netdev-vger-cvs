@@ -1,33 +1,11 @@
 /*
- * $Id: b1capi.c,v 1.8 1997/12/10 20:00:46 calle Exp $
+ * $Id: b1capi.c,v 1.4 1997/05/27 15:17:45 fritz Exp $
  * 
  * CAPI 2.0 Module for AVM B1-card.
  * 
  * (c) Copyright 1997 by Carsten Paeth (calle@calle.in-berlin.de)
  * 
  * $Log: b1capi.c,v $
- * Revision 1.8  1997/12/10 20:00:46  calle
- * get changes from 2.0 version
- *
- * Revision 1.4.2.5  1997/12/07 19:59:54  calle
- * more changes for M1/T1/B1 + config
- *
- * Revision 1.4.2.4  1997/11/26 16:57:20  calle
- * more changes for B1/M1/T1.
- *
- * Revision 1.7  1997/10/19 14:45:40  calle
- * fixed capi_get_version.
- *
- * Revision 1.6  1997/10/01 09:21:09  fritz
- * Removed old compatibility stuff for 2.0.X kernels.
- * From now on, this code is for 2.1.X ONLY!
- * Old stuff is still in the separate branch.
- *
- * Revision 1.5  1997/07/12 08:22:26  calle
- * Correct bug in CARD_NR macro, so now more than one card will work.
- * Allow card reset, even if card is in running state.
- *
- *
  * Revision 1.4  1997/05/27 15:17:45  fritz
  * Added changes for recent 2.1.x kernels:
  *   changed return type of isdn_close
@@ -70,16 +48,22 @@
 #include "capicmd.h"
 #include "capiutil.h"
 
-static char *revision = "$Revision: 1.8 $";
+static char *revision = "$Revision: 1.4 $";
 
 /* ------------------------------------------------------------- */
 
+int portbase = 0x150;
+int irq = 15;
 int showcapimsgs = 0;		/* used in lli.c */
 int loaddebug = 0;
 
+#ifdef HAS_NEW_SYMTAB
 MODULE_AUTHOR("Carsten Paeth <calle@calle.in-berlin.de>");
+MODULE_PARM(portbase, "i");
+MODULE_PARM(irq, "2-15i");
 MODULE_PARM(showcapimsgs, "0-3i");
 MODULE_PARM(loaddebug, "0-1i");
+#endif
 
 /* ------------------------------------------------------------- */
 
@@ -111,7 +95,7 @@ typedef struct avmb1_appl {
 
 /* ------------------------------------------------------------- */
 
-static struct capi_version driver_version = {2, 0, 1, 1<<4};
+static struct capi_version driver_version = {2, 0, 0, 9};
 static char driver_serial[CAPI_SERIAL_LEN] = "4711";
 static char capi_manufakturer[64] = "AVM Berlin";
 
@@ -125,7 +109,7 @@ static char capi_manufakturer[64] = "AVM Berlin";
 
 #define VALID_CARD(c)	   ((c) > 0 && (c) <= ncards)
 #define CARD(c)		   (&cards[(c)-1])
-#define CARDNR(cp)	   (((cp)-cards)+1)
+#define CARDNR(cp)	   ((cards-(cp))+1)
 
 static avmb1_appl applications[CAPI_MAXAPPL];
 static avmb1_card cards[CAPI_MAXCONTR];
@@ -301,8 +285,6 @@ static avmb1_ncci *find_ncci(avmb1_appl * app, __u32 ncci)
 	return 0;
 }
 
-
-
 /* -------- Receiver ------------------------------------------ */
 
 
@@ -383,7 +365,6 @@ static void notify_up(__u16 contr)
 {
 	struct capi_interface_user *p;
 
-        printk(KERN_NOTICE "b1capi: notify up contr %d\n", contr);
 	for (p = capi_users; p; p = p->next) {
 		if (p->callback)
 			(*p->callback) (KCI_CONTRUP, contr,
@@ -395,7 +376,6 @@ static void notify_up(__u16 contr)
 static void notify_down(__u16 contr)
 {
 	struct capi_interface_user *p;
-        printk(KERN_NOTICE "b1capi: notify down contr %d\n", contr);
 	for (p = capi_users; p; p = p->next) {
 		if (p->callback)
 			(*p->callback) (KCI_CONTRDOWN, contr, 0);
@@ -419,16 +399,16 @@ static void notify_handler(void *dummy)
 void avmb1_card_ready(avmb1_card * card)
 {
 	__u16 appl;
-	char *dversion = card->version[VER_DRIVER];
 
 	card->cversion.majorversion = 2;
 	card->cversion.minorversion = 0;
-	card->cversion.majormanuversion = (((dversion[0] - '0') & 0xf) << 4);
-	card->cversion.majormanuversion |= ((dversion[2] - '0') & 0xf);
-	card->cversion.minormanuversion = (dversion[3] - '0') << 4;
-	card->cversion.minormanuversion |=
-		(dversion[5] - '0') * 10 + ((dversion[6] - '0') & 0xf);
+	card->cversion.majormanuversion = (card->version[VER_DRIVER][0] - '0') << 4;
+	card->cversion.majormanuversion |= (card->version[VER_DRIVER][2] - '0');
+	card->cversion.minormanuversion = (card->version[VER_DRIVER][3] - '0') << 4;
+	card->cversion.minormanuversion |= (card->version[VER_DRIVER][5] - '0') * 10;
+	card->cversion.minormanuversion |= (card->version[VER_DRIVER][6] - '0');
 	card->cardstate = CARD_RUNNING;
+
 
 	for (appl = 1; appl <= CAPI_MAXAPPL; appl++) {
 		if (VALID_APPLID(appl) && !APPL(appl)->releasing) {
@@ -442,37 +422,11 @@ void avmb1_card_ready(avmb1_card * card)
 
         set_bit(CARDNR(card), &notify_up_set);
         queue_task(&tq_state_notify, &tq_scheduler);
-        printk(KERN_NOTICE "b1capi: card %d ready.\n", CARDNR(card));
-}
-
-static void avmb1_card_down(avmb1_card * card)
-{
-	__u16 appl;
-
-        card->cardstate = CARD_DETECTED;
-
-	for (appl = 1; appl <= CAPI_MAXAPPL; appl++) {
-		avmb1_ncci **pp, **nextpp;
-		for (pp = &APPL(appl)->nccilist; *pp; pp = nextpp) {
-			if (NCCI2CTRL((*pp)->ncci) == card->cnr) {
-				avmb1_ncci *np = *pp;
-				*pp = np->next;
-				printk(KERN_INFO "b1capi: appl %d ncci 0x%x forced down!\n", appl, np->ncci);
-				kfree(np);
-				nextpp = pp;
-			} else {
-				nextpp = &(*pp)->next;
-			}
-		}
-	}
-	set_bit(CARDNR(card), &notify_down_set);
-	queue_task(&tq_state_notify, &tq_scheduler);
-	printk(KERN_NOTICE "b1capi: card %d down.\n", CARDNR(card));
 }
 
 /* ------------------------------------------------------------- */
 
-int avmb1_addcard(int port, int irq, int cardtype)
+int avmb1_addcard(int port, int irq)
 {
 	struct avmb1_card *card;
 	int irqval;
@@ -494,42 +448,30 @@ int avmb1_addcard(int port, int irq, int cardtype)
 	card->cnr = ncards;
 	card->port = port;
 	card->irq = irq;
-	card->cardtype = cardtype;
 	card->cardstate = CARD_DETECTED;
 	return 0;
 }
 
-int avmb1_probecard(int port, int irq, int cardtype)
+int avmb1_probecard(int port, int irq)
 {
 	int rc;
 
 	if (check_region((unsigned short) port, AVMB1_PORTLEN)) {
 		printk(KERN_WARNING
 		       "b1capi: ports 0x%03x-0x%03x in use.\n",
-		       port, port + AVMB1_PORTLEN);
+		       portbase, portbase + AVMB1_PORTLEN);
 		return -EIO;
 	}
-	if (!B1_valid_irq(irq, cardtype)) {
+	if (!B1_valid_irq(irq)) {
 		printk(KERN_WARNING "b1capi: irq %d not valid.\n", irq);
 		return -EIO;
 	}
-	if ((rc = B1_detect(port, cardtype)) != 0) {
+	if ((rc = B1_detect(port)) != 0) {
 		printk(KERN_NOTICE "b1capi: NO card at 0x%x (%d)\n", port, rc);
 		return -EIO;
 	}
 	B1_reset(port);
-	switch (cardtype) {
-	   	default:
-	   	case AVM_CARDTYPE_B1:
-	    		printk(KERN_NOTICE "b1capi: AVM-B1-Controller detected at 0x%x\n", port);
-			break;
-	   	case AVM_CARDTYPE_M1:
-	    		printk(KERN_NOTICE "b1capi: AVM-M1-Controller detected at 0x%x\n", port);
-			break;
-	   	case AVM_CARDTYPE_T1:
-	    		printk(KERN_NOTICE "b1capi: AVM-T1-Controller may be at 0x%x\n", port);
-			break;
-	}
+	printk(KERN_NOTICE "b1capi: AVM-B1-Controller detected at 0x%x\n", port);
 
 	return 0;
 }
@@ -595,9 +537,8 @@ static __u16 capi_release(__u16 applid)
 	while ((skb = skb_dequeue(&APPL(applid)->recv_queue)) != 0)
 		kfree_skb(skb, FREE_READ);
 	for (i = 0; i < ncards; i++) {
-		if (cards[i].cardstate != CARD_RUNNING) {
+		if (cards[i].cardstate != CARD_RUNNING)
 			continue;
-		}
 		APPL(applid)->releasing++;
 		B1_send_release(cards[i].port, applid);
 	}
@@ -685,7 +626,7 @@ static __u16 capi_get_version(__u16 contr, struct capi_version *verp)
 	if (!VALID_CARD(contr) || CARD(contr)->cardstate != CARD_RUNNING) 
 		return 0x2002;
 
-	memcpy((void *) verp, &CARD(contr)->cversion,
+	memcpy((void *) verp, CARD(contr)->version[VER_SERIAL],
 	       sizeof(capi_version));
 	return CAPI_NOERROR;
 }
@@ -722,54 +663,33 @@ static __u16 capi_get_profile(__u16 contr, struct capi_profile *profp)
 static int capi_manufacturer(unsigned int cmd, void *data)
 {
 	unsigned long flags;
-	avmb1_loadandconfigdef ldef;
-	avmb1_extcarddef cdef;
+	avmb1_loaddef ldef;
+	avmb1_carddef cdef;
 	avmb1_resetdef rdef;
-	avmb1_getdef gdef;
 	avmb1_card *card;
 	int rc;
 
 	switch (cmd) {
 	case AVMB1_ADDCARD:
-	case AVMB1_ADDCARD_WITH_TYPE:
-		if (cmd == AVMB1_ADDCARD) {
-		   if ((rc = copy_from_user((void *) &cdef, data,
-					    sizeof(avmb1_carddef))))
-			   return rc;
-		   cdef.cardtype = AVM_CARDTYPE_B1;
-		} else {
-		   if ((rc = copy_from_user((void *) &cdef, data,
-					    sizeof(avmb1_extcarddef))))
-			   return rc;
-		}
-		if (!B1_valid_irq(cdef.irq, cdef.cardtype))
+		if ((rc = copy_from_user((void *) &cdef, data,
+					 sizeof(avmb1_carddef))))
+			return rc;
+		if (!B1_valid_irq(cdef.irq))
 			return -EINVAL;
 
-		if ((rc = avmb1_probecard(cdef.port, cdef.irq, cdef.cardtype)) != 0)
+		if ((rc = avmb1_probecard(cdef.port, cdef.irq)) != 0)
 			return rc;
 
-		return avmb1_addcard(cdef.port, cdef.irq, cdef.cardtype);
+		return avmb1_addcard(cdef.port, cdef.irq);
 
 	case AVMB1_LOAD:
-	case AVMB1_LOAD_AND_CONFIG:
 
-		if (cmd == AVMB1_LOAD) {
-			if ((rc = copy_from_user((void *) &ldef, data,
-						sizeof(avmb1_loaddef))))
-				return rc;
-			ldef.t4config.len = 0;
-			ldef.t4config.data = 0;
-		} else {
-			if ((rc = copy_from_user((void *) &ldef, data,
-					    	sizeof(avmb1_loadandconfigdef))))
-				return rc;
-		}
-		if (!VALID_CARD(ldef.contr))
-			return -ESRCH;
-
-		if (ldef.t4file.len <= 0) {
+		if ((rc = copy_from_user((void *) &ldef, data,
+					 sizeof(avmb1_loaddef))))
+			return rc;
+		if (!VALID_CARD(ldef.contr) || ldef.t4file.len <= 0) {
 			if (loaddebug)
-				printk(KERN_DEBUG "b1capi: load: invalid parameter length of t4file is %d ?\n", ldef.t4file.len);
+				printk(KERN_DEBUG "b1capi: load: invalid parameter contr=%d len=%d\n", ldef.contr, ldef.t4file.len);
 			return -EINVAL;
 		}
 
@@ -798,20 +718,6 @@ static int capi_manufacturer(unsigned int cmd, void *data)
 			return rc;
 		}
 		B1_disable_irq(card->port);
-
-		if (ldef.t4config.len > 0) { /* load config */
-		        if (loaddebug) {
-				printk(KERN_DEBUG "b1capi: loading config to contr %d\n",
-				   			ldef.contr);
-		   	}
-			if ((rc = B1_load_config(card->port, &ldef.t4config))) {
-				B1_reset(card->port);
-				printk(KERN_ERR "b1capi: failed to load config!!\n");
-				card->cardstate = CARD_DETECTED;
-				return rc;
-			}
-		}
-
 		if (loaddebug) {
 			printk(KERN_DEBUG "b1capi: load: ready contr %d: checking\n",
 				ldef.contr);
@@ -829,7 +735,7 @@ static int capi_manufacturer(unsigned int cmd, void *data)
 		card->cardstate = CARD_INITSTATE;
 		save_flags(flags);
 		cli();
-		B1_assign_irq(card->port, card->irq, card->cardtype);
+		B1_assign_irq(card->port, card->irq);
 		B1_enable_irq(card->port);
 		restore_flags(flags);
 
@@ -854,47 +760,27 @@ static int capi_manufacturer(unsigned int cmd, void *data)
 			current->state = TASK_INTERRUPTIBLE;
 			schedule();
 
-			if (current->signal & ~current->blocked)
+			if (signal_pending(current))
 				return -EINTR;
 		}
 		return 0;
-
 	case AVMB1_RESETCARD:
 		if ((rc = copy_from_user((void *) &rdef, data,
 					 sizeof(avmb1_resetdef))))
 			return rc;
 
 		if (!VALID_CARD(rdef.contr))
-			return -ESRCH;
+			return -EINVAL;
 
 		card = CARD(rdef.contr);
 
 		if (card->cardstate == CARD_RUNNING)
-			avmb1_card_down(card);
+			return -EBUSY;
+
+		B1_reset(card->port);
+		B1_reset(card->port);
 
 		card->cardstate = CARD_DETECTED;
-
-		B1_reset(card->port);
-		B1_reset(card->port);
-
-		return 0;
-	case AVMB1_GET_CARDINFO:
-		if ((rc = copy_from_user((void *) &gdef, data,
-					 sizeof(avmb1_getdef))))
-			return rc;
-
-		if (!VALID_CARD(gdef.contr))
-			return -ESRCH;
-
-		card = CARD(gdef.contr);
-
-		gdef.cardstate = card->cardstate;
-		gdef.cardtype = card->cardtype;
-
-		if ((rc = copy_to_user(data, (void *) &gdef,
-					 sizeof(avmb1_getdef))))
-			return rc;
-
 		return 0;
 	}
 	return -EINVAL;
@@ -957,10 +843,22 @@ int detach_capi_interface(struct capi_interface_user *userp)
 /* -------- Init & Cleanup ------------------------------------- */
 /* ------------------------------------------------------------- */
 
+#ifdef HAS_NEW_SYMTAB
 EXPORT_SYMBOL(attach_capi_interface);
 EXPORT_SYMBOL(detach_capi_interface);
 EXPORT_SYMBOL(avmb1_addcard);
 EXPORT_SYMBOL(avmb1_probecard);
+#else
+static struct symbol_table capidev_syms =
+{
+#include <linux/symtab_begin.h>
+	X(attach_capi_interface),
+	X(detach_capi_interface),
+	X(avmb1_addcard),
+	X(avmb1_probecard),
+#include <linux/symtab_end.h>
+};
+#endif
 
 
 /*
@@ -976,6 +874,11 @@ int avmb1_init(void)
 	char *p;
 	char rev[10];
 
+
+#ifndef HAS_NEW_SYMTAB
+	/* No symbols to export, hide all symbols */
+	register_symtab(&capidev_syms);
+#endif
 	skb_queue_head_init(&recv_queue);
 	/* init_bh(CAPI_BH, do_capi_bh); */
 
@@ -994,7 +897,15 @@ int avmb1_init(void)
 		strcpy(rev, " ??? ");
 
 #ifdef MODULE
-        printk(KERN_NOTICE "AVM-B1-CAPI-driver Rev%s: loaded\n", rev);
+	if (portbase) {
+	        int rc;
+		if ((rc = avmb1_probecard(portbase, irq)) != 0)
+			return rc;
+		if ((rc = avmb1_addcard(portbase, irq)) != 0)
+			return rc;
+	} else {
+		printk(KERN_NOTICE "AVM-B1-CAPI-driver Rev%s: loaded\n", rev);
+	}
 #else
 	printk(KERN_NOTICE "AVM-B1-CAPI-driver Rev%s: started\n", rev);
 #endif
