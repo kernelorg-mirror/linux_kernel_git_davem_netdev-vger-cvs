@@ -8,7 +8,7 @@
  * in Boston, this is a broken way of doing things.
  */
 
-#include <linux/kernel.h>  /* for printk */
+#include <linux/kernel.h>
 #include <linux/config.h>
 #include <linux/sched.h>
 
@@ -125,10 +125,6 @@ pte_t sun4c_mk_pte(unsigned long page, pgprot_t pgprot)
 {
 	pte_t pte;
 
-	if(page & (~PAGE_MASK)) {
-		printk("Trying to make pte using page value %08lx\n", page);
-		panic("sun4c_mk_pte() called with unaligned page");
-	}
 	pte_val(pte) = (((page-PAGE_OFFSET)>>PAGE_SHIFT)&_SUN4C_PFN_MASK) |
 		(pgprot_val(pgprot) & _SUN4C_MMU_MASK);
 	return pte;
@@ -179,21 +175,9 @@ static inline void add_pseg_list(struct pseg_list *head, struct pseg_list *entry
 	(entry->prev = head->prev)->next = entry;
 	head->prev = entry;
 }
-
-static inline void add_to_used_pseg_list(struct pseg_list *entry)
-{
-	add_pseg_list(&s4cpseg_used, entry);
-}
-
-static inline void add_to_free_pseg_list(struct pseg_list *entry)
-{
-	add_pseg_list(&s4cpseg_free, entry);
-}
-
-static inline void add_to_locked_pseg_list(struct pseg_list *entry)
-{
-	add_pseg_list(&s4cpseg_locked, entry);
-}
+#define add_to_used_pseg_list(entry) add_pseg_list(&s4cpseg_used, entry)
+#define add_to_free_pseg_list(entry) add_pseg_list(&s4cpseg_free, entry)
+#define add_to_locked_pseg_list(entry) add_pseg_list(&s4cpseg_locked, entry)
 
 static inline void remove_pseg_list(struct pseg_list *entry)
 {
@@ -258,7 +242,9 @@ static inline void sun4c_delete_kernel_mapping(unsigned long address)
 
 	save_ctx = get_context();
 	flush_user_windows();
-	sun4c_flush_segment(address); /* Only needed in one context */
+
+	/* Flush only needed in one context for kernel mappings. */
+	sun4c_flush_segment(address);
 	for(ctx = 0; ctx < num_contexts; ctx++) {
 		set_context(ctx);
 		put_segmap(address, invalid_segment);
@@ -279,6 +265,8 @@ static void sun4c_lock_tlb_entry(unsigned long address)
 	__asm__ __volatile__("ldub [%0], %%g0\n\t" : : "r" (address));
 	address &= SUN4C_REAL_PGDIR_MASK;
 	pseg = get_segmap(address);
+	if(address < KERNBASE)
+		panic("locking user address space into tlb!");
 	if(pseg == invalid_segment)
 		panic("cannot lock kernel tlb entry...");
 	if(!s4cpseg_pool[pseg].ref_cnt++) {
@@ -298,6 +286,8 @@ static void sun4c_unlock_tlb_entry(unsigned long address)
 	save_flags(flags); cli();
 	address &= SUN4C_REAL_PGDIR_MASK;
 	pseg = get_segmap(address);
+	if(address < KERNBASE)
+		panic("unlocking user tlb entry!");
 	if(pseg == invalid_segment)
 		panic("unlocking non-locked kernel tlb entry...");
 	psegp = &s4cpseg_pool[pseg];
@@ -310,13 +300,15 @@ static void sun4c_unlock_tlb_entry(unsigned long address)
 	restore_flags(flags);
 }
 
-/* Anyone who calls this must turn _all_ interrupts off beforehand. */
+/* Anyone who calls this must turn _all_ interrupts off and flush
+ * any necessary user windows beforehand.
+ */
 static inline void sun4c_unload_context_from_tlb(unsigned char ctx)
 {
 	struct pseg_list *psegp, *pnextp;
 
 	if(pseg_count_per_context[ctx]) {
-		sun4c_flush_context();
+		sun4c_flush_context(); /* Most efficient */
 		psegp = s4cpseg_per_context[ctx].ctx_next;
 		while(psegp != &s4cpseg_per_context[ctx]) {
 			pnextp = psegp->ctx_next;
@@ -339,8 +331,8 @@ static inline void sun4c_unload_page_from_tlb(unsigned long addr,
 	unsigned char save_ctx;
 
 	if(tsk->tss.context != -1) {
-		flush_user_windows();
 		save_ctx = get_context();
+		flush_user_windows();
 		set_context(tsk->tss.context);
 		sun4c_flush_page(addr);
 		put_pte(addr, 0);
@@ -394,7 +386,6 @@ pte_t *sun4c_pte_alloc_kernel(pmd_t *pmd, unsigned long address)
 		if (sun4c_pmd_none(*pmd)) {
 			if (page) {
 				sun4c_pmd_set(pmd, page);
-				sun4c_lock_tlb_entry((unsigned long) page);
 				mem_map[MAP_NR(page)] = MAP_PAGE_RESERVED;
 				return page + address;
 			}
@@ -438,7 +429,6 @@ pte_t *sun4c_pte_alloc(pmd_t * pmd, unsigned long address)
 		if (sun4c_pmd_none(*pmd)) {
 			if (page) {
 				sun4c_pmd_set(pmd, page);
-				sun4c_lock_tlb_entry((unsigned long) page);
 				return page + address;
 			}
 			sun4c_pmd_set(pmd, (pte_t *) BAD_PAGETABLE);
@@ -470,6 +460,10 @@ pmd_t *sun4c_pmd_alloc(pgd_t * pgd, unsigned long address)
 
 void sun4c_pgd_free(pgd_t *pgd)
 {
+	if(pgd != swapper_pg_dir)
+		sun4c_unlock_tlb_entry((unsigned long) pgd);
+	else
+		printk("sun4c: pgd_free() called for swapper_pg_dir\n");
 	free_page((unsigned long) pgd);
 }
 
@@ -510,6 +504,9 @@ void sun4c_switch_to_context(void *new_task)
 		restore_flags(flags);
 		return;
 	}
+	/* May want to try to prevent stealing a context from
+	 * 'current' at some point for performance.
+	 */
 	save_flags(flags); cli();
 	ctxp = ctx_used.prev;
 	if(ctxp == &ctx_used)
@@ -520,7 +517,7 @@ void sun4c_switch_to_context(void *new_task)
 	ctxp->ctx_task = tsk;
 	tsk->tss.context = ctxp->ctx_number;
 	add_to_used_ctxlist(ctxp);
-	flush_user_windows();
+	/* User windows flushed already by switch_to(p) macro. */
 	set_context(ctxp->ctx_number);
 	sun4c_unload_context_from_tlb(ctxp->ctx_number);
 	restore_flags(flags);
@@ -575,6 +572,7 @@ try_lock_again:
 	/* Whee, load it up, but first flush cache at orig mapping */
 	retval = addr | (orig_addr & ~PAGE_MASK);
 	while(saddr <= last_page) {
+		/* Kernel addresses need only be flushed in one ctx. */
 		sun4c_flush_page(saddr);
 		saddr += PAGE_SIZE;
 	}
@@ -649,6 +647,7 @@ static inline void sun4c_alloc_pseg(unsigned long address)
 			add_pseg_ctxlist(psegp, cur_ctx);
 		psegp->vaddr = address;
 		psegp->context = cur_ctx;
+		/* No cache flush needed */
 		if(kernel_address)
 			sun4c_distribute_kernel_mapping(address, psegp->pseg);
 		else
@@ -658,7 +657,7 @@ static inline void sun4c_alloc_pseg(unsigned long address)
 	}
 	psegp = s4cpseg_used.prev; /* Take last used list entry. */
 	if(psegp == &s4cpseg_used)
-		panic("Sun4c psegs? Which way did they go George?");
+		panic("Sun4c psegs have disappeared...");
 	if(psegp->vaddr >= KERNBASE) {
 		sun4c_delete_kernel_mapping(psegp->vaddr);
 	} else {
@@ -1001,6 +1000,7 @@ static void sun4c_release_hook(void *vtask)
 	}
 	sun4c_unlock_tlb_entry(old_task->kernel_stack_page);
 	sun4c_unlock_tlb_entry((unsigned long) old_task);
+	/* bye bye... */
 }
 
 static void sun4c_flush_hook(void *vtask)
@@ -1021,7 +1021,6 @@ static void sun4c_task_cacheflush(void *vtask)
 
 static void sun4c_exit_hook(void *vtask)
 {
-	return;
 }
 
 /* Load up routines and constants for sun4c mmu */
