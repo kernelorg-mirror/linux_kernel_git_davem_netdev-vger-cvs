@@ -1,27 +1,12 @@
 /*
+ * drivers/sbus/char/bpp.c
+ *
  * Copyright (c) 1995 Picture Elements
  *      Stephen Williams (steve@icarus.com)
  *      Gus Baldauf (gbaldauf@ix.netcom.com)
- */
-#ident "$Id: bpp.c,v 1.2 1997-02-04 01:46:26 tdyas Exp $"
-/*
- * $Log: bpp.c,v $
- * Revision 1.2  1997-02-04 01:46:26  tdyas
- * Place it in the devel tree as well.
  *
- * Revision 1.1.1.1  1996/08/20 06:53:51  zaitcev
- * Bidirectional parallel port for Sparclinux
- *
- * Revision 1.3  1996/06/02 16:43:40  steve
- *  Move to 1.3 kernel.
- *
- * Revision 1.2  1995/11/09 00:33:15  steve
- *  More thorough cleanup if terminate fails.
- *
- * Revision 1.1  1995/10/27 03:22:57  steve
- *  Add bpp to CVS.
- *
- *
+ * Linux/SPARC port by Peter Zaitcev.
+ * Integration into SPARC tree by Tom Dyas.
  */
 
 
@@ -53,23 +38,23 @@
 #define BPP_PROBE_CODE 0x55
 #define BPP_DELAY 100
 
-const unsigned  BPP_MAJOR = 32;
-const char* dev_name = "bpp";
+static const unsigned  BPP_MAJOR = 32;
+static const char* dev_name = "bpp";
 
 /* When switching from compatability to a mode where I can read, try
    the following mode first. */
 
 /* const unsigned char DEFAULT_ECP = 0x10; */
-const unsigned char DEFAULT_ECP = 0x30;
-const unsigned char DEFAULT_NIBBLE = 0x00;
+static const unsigned char DEFAULT_ECP = 0x30;
+static const unsigned char DEFAULT_NIBBLE = 0x00;
 
 /*
  * These are 1284 time constraints, in units of jiffies.
  */
 
-const unsigned long TIME_PSetup = 1;
-const unsigned long TIME_PResponse = 6;
-const unsigned long TIME_IDLE_LIMIT = 2000;
+static const unsigned long TIME_PSetup = 1;
+static const unsigned long TIME_PResponse = 6;
+static const unsigned long TIME_IDLE_LIMIT = 2000;
 
 /*
  * One instance per supported subdevice...
@@ -536,7 +521,7 @@ static int read_nibble(unsigned minor, char*c, int cnt)
           if (pins & BPP_GP_PError) byte |= 0x40;
           if (pins & BPP_GP_Busy)   byte |= 0x80;
 
-          put_user(byte, c);
+          put_user_ret(byte, c, -EFAULT);
           c += 1;
           remaining -= 1;
 
@@ -588,7 +573,7 @@ static int read_ecp(unsigned minor, char *c, int cnt)
               for (idx = 0 ;  idx < repeat ;  idx += 1)
                 buffer[idx] = instances[minor].repeat_byte;
 
-              memcpy_tofs(c, buffer, repeat);
+              copy_to_user_ret(c, buffer, repeat, -EFAULT);
               remaining -= repeat;
               c += repeat;
               instances[minor].run_length -= repeat;
@@ -604,7 +589,7 @@ static int read_ecp(unsigned minor, char *c, int cnt)
           if (rc & BPP_GP_Busy) {
                 /* OK, this is data. read it in. */
               unsigned char byte = bpp_inb(base_addrs[minor]);
-              put_user(byte, c);
+              put_user_ret(byte, c, -EFAULT);
               c += 1;
               remaining -= 1;
 
@@ -711,8 +696,9 @@ static int write_compat(unsigned minor, const char *c, int cnt)
       unsigned remaining = cnt;
 
       while (remaining > 0) {
-            unsigned char byte = get_user(c);
+            unsigned char byte;
             c += 1;
+            get_user_ret(byte, c, -EFAULT);
 
             rc = wait_for(BPP_GP_nAck, BPP_GP_Busy, TIME_IDLE_LIMIT, minor);
             if (rc == -1) return -ETIMEDOUT;
@@ -758,8 +744,12 @@ static int write_ecp(unsigned minor, const char *c, int cnt)
       }
 
       while (remaining > 0) {
-          unsigned char byte = get_user(c);
-          int rc = wait_for(0, BPP_GP_Busy, TIME_PResponse, minor);
+          unsigned char byte;
+          int rc;
+
+          get_user_ret(byte, c, -EFAULT);
+
+          rc = wait_for(0, BPP_GP_Busy, TIME_PResponse, minor);
           if (rc == -1) return -ETIMEDOUT;
 
           c += 1;
@@ -860,7 +850,7 @@ static int ioctl(struct inode *inode, struct file *f, unsigned int cmd,
       return errno;
 }
 
-static struct file_operations fileops = {
+static struct file_operations bpp_fops = {
       0,
       read, /* read */
       write, /* write */
@@ -975,26 +965,23 @@ static volatile struct bpp_regs *map_bpp(struct linux_sbus_device *dev, int idx)
       return regs;
 }
 
-static void collectLptPorts(void)
+static int collectLptPorts(void)
 {
-      struct linux_sbus *bus;
-      struct linux_sbus_device *dev;
-      int count;
+	struct linux_sbus *bus;
+	struct linux_sbus_device *dev;
+	int count;
 
-      count = 0;
-      for (bus = SBus_chain; bus != 0; bus = bus->next) {
-            for (dev = bus->devices; dev != 0; dev = dev->next) {
-                  if (strcmp(dev->prom_name, "SUNW,bpp") == 0) {
-                        if (count >= BPP_NO) {
-                              printk("More than %d bpp ports, rest is ignored\n", BPP_NO);
-                              return;
-                        }
-                        base_addrs[count] = map_bpp(dev, count);
-                        count++;
-                  }
-            }
-      }
-      return;
+	count = 0;
+	for_all_sbusdev(dev,bus) {
+		if (strcmp(dev->prom_name, "SUNW,bpp") == 0) {
+		if (count >= BPP_NO) {
+			printk(KERN_NOTICE "bpp: More than %d bpp ports, rest is ignored\n", BPP_NO);
+			return count;
+		}
+		base_addrs[count] = map_bpp(dev, count);
+		count++;
+	}
+	return count;
 }
 
 static void probeLptPort(unsigned idx)
@@ -1058,35 +1045,41 @@ static inline void freeLptPort(int idx)
 
 #endif
 
-int init_module()
+#ifdef MODULE
+int init_module(void)
+#else
+__initfunc(int bpp_init(void))
+#endif
 {
-      int rc;
-      unsigned idx;
+	int rc;
+	unsigned idx;
 
-      collectLptPorts();
-      for (idx = 0 ;  idx < BPP_NO ;  idx += 1) {
-            instances[idx].opened = 0;
-            probeLptPort(idx);
-      }
+	rc = collectLptPorts();
+	if (rc == 0)
+		return -ENODEV;
 
-      rc = register_chrdev(BPP_MAJOR, dev_name, &fileops);
-      if (rc == 0) loaded_flag = 1;
+	rc = register_chrdev(BPP_MAJOR, dev_name, &bpp_fops);
+	if (rc < 0)
+		return rc;
 
-      return 0;
+	for (idx = 0; idx < BPP_NO; idx += 1) {
+		instances[idx].opened = 0;
+		probeLptPort(idx);
+	}
+
+	return 0;
 }
 
+#ifdef MODULE
 void cleanup_module()
 {
-      int rc;
+	unsigned idx;
 
-      if (loaded_flag) {
-            unsigned idx;
+	unregister_chrdev(BPP_MAJOR, dev_name);
 
-            rc = unregister_chrdev(BPP_MAJOR, dev_name);
-
-            for (idx = 0 ;  idx < BPP_NO ;  idx += 1) {
-                  if (instances[idx].present)
-                        freeLptPort(idx);
-            }
-      }
+	for (idx = 0 ;  idx < BPP_NO ;  idx += 1) {
+		if (instances[idx].present)
+			freeLptPort(idx);
+	}
 }
+#endif

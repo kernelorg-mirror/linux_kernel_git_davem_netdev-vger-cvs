@@ -1,27 +1,16 @@
-#ifndef __sys_bpp_H
-#define __sys_bpp_H
+#ifndef _SPARC_BPP_H
+#define _SPARC_BPP_H
 
 /*
  * Copyright (c) 1995 Picture Elements
  *	Stephen Williams
  *	Gus Baldauf
  *
- * $Id: bpp.h,v 1.2 1997-02-04 01:46:24 tdyas Exp $
- *
- * $Log: bpp.h,v $
- * Revision 1.2  1997-02-04 01:46:24  tdyas
- * Place it in the devel tree as well.
- *
- * Revision 1.1.1.1  1996/08/20 06:53:51  zaitcev
- * Bidirectional parallel port for Sparclinux
- *
- * Revision 1.1  1995/10/27 03:22:58  steve
- *  Add bpp to CVS.
- *
- *
+ * Linux/SPARC port by Peter Zaitcev.
+ * Integration into SPARC tree by Tom Dyas.
  */
 
-# include  <linux/ioctl.h>
+#include  <linux/ioctl.h>
 
 /*
  * This is a driver that supports IEEE Std 1284-1994 communications
@@ -80,5 +69,14 @@
 # define BPP_GP_PError 0x0400
 # define BPP_GP_Select 0x0800
 # define BPP_GP_nFault 0x1000
+
+
+/*
+ * Prototype for the initialization routine.
+ */
+
+#ifdef __KERNEL__
+extern int bpp_init(void);
+#endif
 
 #endif

@@ -12,6 +12,7 @@
 #include <asm/sbus.h>
 #include <asm/dma.h>
 #include <asm/oplib.h>
+#include <asm/bpp.h>
 
 /* This file has been written to be more dynamic and a bit cleaner,
  * but it still needs some spring cleaning.
@@ -332,6 +333,9 @@ sbus_init(unsigned long memory_start, unsigned long memory_end))
 #endif
 #ifdef CONFIG_SUN_MOSTEK_RTC
 	rtc_init();
+#endif
+#ifdef CONFIG_SUN_BPP
+	bpp_init();
 #endif
 	return memory_start;
 }
