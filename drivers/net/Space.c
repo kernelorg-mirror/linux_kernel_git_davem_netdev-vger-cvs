@@ -95,6 +95,7 @@ extern int bionet_probe(struct device *);
 extern int pamsnet_probe(struct device *);
 extern int tlan_probe(struct device *);
 extern int mace_probe(struct device *);
+extern int bmac_probe(struct device *);
 extern int cs89x0_probe(struct device *dev);
 extern int ethertap_probe(struct device *dev);
 extern int epic100_probe(struct device *dev);
@@ -294,6 +295,9 @@ __initfunc(static int ethif_probe(struct device *dev))
 #endif
 #ifdef CONFIG_MACE
 	&& mace_probe(dev)
+#endif
+#ifdef CONFIG_BMAC
+	&& bmac_probe(dev)
 #endif
 #ifdef CONFIG_SGISEEQ
 	&& sgiseeq_probe(dev)

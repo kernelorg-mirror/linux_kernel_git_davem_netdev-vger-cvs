@@ -778,6 +778,10 @@ ifeq ($(CONFIG_MACE),y)
 L_OBJS += mace.o
 endif
 
+ifeq ($(CONFIG_BMAC),y)
+L_OBJS += bmac.o
+endif
+
 ifeq ($(CONFIG_VENDOR_SANGOMA),y)
   LX_OBJS += sdladrv.o
   L_OBJS += sdlamain.o

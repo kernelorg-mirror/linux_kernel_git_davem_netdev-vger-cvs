@@ -33,6 +33,7 @@ if [ "$CONFIG_NET_ETHERNET" = "y" ]; then
   fi
   if [ "$CONFIG_PMAC" = "y" ]; then
     bool 'MACE (Power Mac ethernet) support' CONFIG_MACE
+    bool 'BMAC (G3 ethernet) support' CONFIG_BMAC
   fi
   if [ "$CONFIG_APUS" = "y" ]; then
     tristate 'Ariadne support' CONFIG_ARIADNE
