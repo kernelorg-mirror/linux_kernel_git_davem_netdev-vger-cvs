@@ -25,14 +25,14 @@ L_OBJS   := tty_io.o n_tty.o console.o \
 	consolemap.o selection.o
 
 ifeq ($(CONFIG_SERIAL),y)
-LX_OBJS += serial.o
+  ifdef CONFIG_SUN_SERIAL
+  LX_OBJS += sunserial.o
+  else
+  LX_OBJS += serial.o
+  endif
 else
   ifeq ($(CONFIG_SERIAL),m)
   MX_OBJS += serial.o
-  else
-    ifdef CONFIG_SUN_SERIAL
-    LX_OBJS += sunserial.o
-    endif
   endif
 endif
 
