@@ -2,6 +2,10 @@
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  */
+
+#ifndef _SPARC_WINMACRO_H
+#define _SPARC_WINMACRO_H
+
 /* Store the register window onto the 8-byte aligned area starting
  * at %reg.  It might be %sp, it might not, we don't care.
  */
@@ -26,18 +30,4 @@
 	ldd	[%reg + RW_I4], %i4; \
 	ldd	[%reg + RW_I6], %i6;
 
-/* Clean all window registers except %o6 and %o7. */
-#define CLEAN_WINDOW \
-        or      %g0, %g0, %l0; \
-        or      %g0, %g0, %l1; \
-        or      %g0, %g0, %l2; \
-        or      %g0, %g0, %l3; \
-        or      %g0, %g0, %l4; \
-        or      %g0, %g0, %l5; \
-        or      %g0, %g0, %l6; \
-        or      %g0, %g0, %o0; \
-        or      %g0, %g0, %o1; \
-        or      %g0, %g0, %o2; \
-        or      %g0, %g0, %o3; \
-        or      %g0, %g0, %o4; \
-        or      %g0, %g0, %o5;
+#endif /* !(_SPARC_WINMACRO_H) */
