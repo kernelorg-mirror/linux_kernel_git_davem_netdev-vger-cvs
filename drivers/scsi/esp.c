@@ -1167,7 +1167,7 @@ static inline void esp_exec_cmd(struct Sparc_ESP *esp)
 		 *           Therefore _no_ disconnects for SCSI1 targets
 		 *           thank you very much. ;-)
 		 */
-		if((SDptr->scsi_level < SCSI_2) || toshiba_cdrom_hwbug_wkaround ||
+		if((SDptr->scsi_level < 3) || toshiba_cdrom_hwbug_wkaround ||
 		   SDptr->borken) {
 			printk("esp%d: Disabling DISCONNECT for target %d lun %d\n",
 			       esp->esp_id, SCptr->target, SCptr->lun);
