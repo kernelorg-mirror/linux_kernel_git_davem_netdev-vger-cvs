@@ -8,6 +8,7 @@
 #include <linux/errno.h>
 #include <linux/kernel.h>
 #include <linux/malloc.h>
+#include <linux/module.h>
 #include <linux/fs.h>
 #include <linux/mm.h>
 #include <linux/sched.h>
@@ -18,6 +19,8 @@
 #include <asm/uaccess.h>
 #include <asm/hydra.h>
 #include <asm/init.h>
+
+EXPORT_SYMBOL(adb_hardware);
 
 enum adb_hw adb_hardware = ADB_NONE;
 int (*adb_send_request)(struct adb_request *req, int sync);

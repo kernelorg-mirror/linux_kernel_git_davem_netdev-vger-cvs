@@ -16,7 +16,8 @@ L_TARGET := macintosh.a
 M_OBJS   :=
 
 ifndef CONFIG_MBX
-L_OBJS   := via-cuda.o adb.o nvram.o macio-adb.o via-pmu.o mediabay.o
+L_OBJS   := via-cuda.o nvram.o macio-adb.o via-pmu.o mediabay.o
+LX_OBJS  := adb.o
 endif
 
 ifeq ($(CONFIG_MAC_SERIAL),y)
