@@ -4087,8 +4087,7 @@ CONFIG_SCSI_AM53C974
   If you want to compile this driver as a module ( = code which can be
   inserted in and removed from the running kernel whenever you want),
   say M here and read Documentation/modules.txt. The module will be
-  called AM53C974.o.  If you have a Tekram DC-390 card, you should
-  probably use the native Tekram driver instead.
+  called AM53C974.o.
 
 GDT SCSI Disk Array Controller support
 CONFIG_SCSI_GDTH
@@ -8324,7 +8323,7 @@ CONFIG_SOUND_WAVEFRONT
   Answer Y or M if you have a Tropez Plus, Tropez or Maui sound card
   and read the files Documentation/sound/Wavefront and
   Documentation/sound/Tropez+.
-   
+  
 Support MIDI in older MAD16 based cards (requires SB)
 CONFIG_MAD16_OLDCARD
   Answer Y (or M) if you have an older card based on the C928
@@ -8454,11 +8453,6 @@ CONFIG_LOWLEVEL_SOUND
   appeared, say Y. The answer to this question does not directly
   affect the kernel; saying Y will simply cause this configure script
   to present you with more options. If unsure, say Y.
-
-SB32/AWE support
-CONFIG_AWE32_SYNTH
-  Say Y here if you have a SB32 or SB AWE soundcard. See
-  drivers/sound/lowlevel/README.awe for more info.
 
 ACI mixer (miroPCM12)
 CONFIG_ACI_MIXER
