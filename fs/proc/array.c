@@ -1350,8 +1350,10 @@ static long get_root_array(char * page, int type, char **start,
 		case PROC_MEMINFO:
 			return get_meminfo(page);
 
+#ifdef CONFIG_PCI
 	        case PROC_PCI:
 			return get_pci_list(page);
+#endif
 
 #ifdef CONFIG_NUBUS
 		case PROC_NUBUS:
