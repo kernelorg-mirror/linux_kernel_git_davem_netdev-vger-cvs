@@ -17,6 +17,7 @@
 #include <asm/pgtable.h>
 #include <asm/memreg.h>
 #include <asm/openprom.h>
+#include <asm/kdebug.h>
 
 #define ELEMENTS(arr) (sizeof (arr)/sizeof (arr[0]))
 
@@ -256,6 +257,7 @@ asmlinkage void sparc_txtmem_error(int type, unsigned long sync_err_reg,
 	 type, (unsigned int) sync_err_reg, (unsigned int) sync_vaddr);
   printk("async_err_reg = 0x%x  async_vaddr = 0x%x\n",
 	 (unsigned int) async_err_reg, (unsigned int) async_vaddr);
+  SP_ENTER_DEBUGGER;
   halt();
 }
 
@@ -303,6 +305,8 @@ bad_area:
   printk(" at virtual address %08lx\n",address);
   printk(KERN_ALERT "current->tss.pgd_ptr = %08lx\n",
 	 (unsigned long) current->tss.pgd_ptr);
+  SP_ENTER_DEBUGGER;
+  halt();
 }
 
 asmlinkage void sparc_datamem_error(int type, unsigned long sync_err_reg,
@@ -317,6 +321,7 @@ asmlinkage void sparc_datamem_error(int type, unsigned long sync_err_reg,
 	 (unsigned int) async_err_reg, (unsigned int) async_vaddr);
   printk("SYNC PAGE has MMU entry %08lx\n",
 	 (unsigned long) get_pte(sync_vaddr));
+  SP_ENTER_DEBUGGER;
   halt();
 }
 
@@ -421,7 +426,7 @@ bad_area:
   printk(" at virtual address %08lx\n",address);
   printk(KERN_ALERT "current->tss.pgd_ptr = %08lx\n",
 	 (unsigned long) current->tss.pgd_ptr);
+  SP_ENTER_DEBUGGER;
   halt();
-
 }
 
