@@ -3,8 +3,9 @@
  *                            and you are supposed to probe the prom's device
  *                            node trees to find out who's got which IRQ.
  *
- *  Copyright (C) 1994 David S. Miller (davem@caip.rutgers.edu)
+ *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  *  Copyright (C) 1995 Miguel de Icaza (miguel@nuclecu.unam.mx)
+ *  Copyright (C) 1995 Pete A. Zaitcev (zaitcev@jamica.lab.ipmce.su)
  */
 
 /*
@@ -335,13 +336,36 @@ void init_IRQ(void)
 {
 	int ie_node;		/* Interrupt enable node */
 
-	ie_node = find_node (prom_nextchild (prom_node_root), "interrupt-enable");
-	printk ("Interrupt enable node: 0x%x\n", ie_node);
+	if(sparc_cpu_model != sun4m) {
+		ie_node = find_node (first_descent, "interrupt-enable");
+		if(ie_node == 0) {
+			printk("Cannot find /interrupt-enable node\n");
+			prom_halt();
+		}
+		printk ("Interrupt enable node: 0x%x\n", ie_node);
 
-	interrupt_enable = (char *) prom_getint (ie_node, "address");
+		interrupt_enable = (char *) prom_getint (ie_node, "address");
 
-	/* Default value, accept interrupts, but no one is actually active */
-	*interrupt_enable = SPARC_INTERRUPT_ENABLE;
+		/* Default value, accept interrupts, but no one is actually active */
+		*interrupt_enable = SPARC_INTERRUPT_ENABLE;
+	} else {
+		if((ie_node = find_node (first_descent, "obio")) == 0 ||
+		   (ie_node = prom_nextchild (ie_node)) == 0 ||
+		   (ie_node = find_node (ie_node, "interrupt")) == 0)
+		{
+			printk("Cannot find /obio/interrupt node\n");
+			prom_halt();
+		}
+
+		/* P3: Hitchhiker's Guide prohibits the use of "address" outside */
+                /* of the { rom->open(); .... rom->close(); } context. We must   */
+                /* map it explicitly.                                            */
+		/* interrupt_enable = (char *) prom_getint (ie_node, "address"); */
+
+		/* P3: I do not enable interrupts because my documentation  */
+		/* (L64851) does not match my hardware (Aurora).            */
+	}
+
 
 	return;
 }
