@@ -315,6 +315,10 @@ __initfunc(void pmac_ide_probe(void))
 	p = find_devices("ATA");
 	if (p == NULL)
 		p = find_devices("IDE");
+	if (p == NULL)
+		p = find_type_devices("ide");
+	if (p == NULL)
+		p = find_type_devices("ata");
 	/* Move removable devices such as the media-bay CDROM
 	   on the PB3400 to the end of the list. */
 	for (; p != NULL; p = p->next) {

@@ -33,6 +33,7 @@ static void add_bridges(struct device_node *dev, unsigned long *mem_ptr);
  */
 #define APPLE_VENDID	0x106b
 #define BANDIT_DEVID	1
+#define BANDIT_DEVID_2	8
 #define BANDIT_REVID	3
 
 #define BANDIT_DEVNUM	11
@@ -211,7 +212,17 @@ __initfunc(static void init_bandit(struct bridge_data *bp))
 	out_le32(bp->cfg_addr, (1UL << BANDIT_DEVNUM) + PCI_VENDOR_ID);
 	udelay(2);
 	vendev = in_le32((volatile unsigned int *)bp->cfg_data);
-	if (vendev != (BANDIT_DEVID << 16) + APPLE_VENDID) {
+	if (vendev == (BANDIT_DEVID << 16) + APPLE_VENDID) {
+		/* read the revision id */
+		out_le32(bp->cfg_addr,
+			 (1UL << BANDIT_DEVNUM) + PCI_REVISION_ID);
+		udelay(2);
+		rev = in_8(bp->cfg_data);
+		if (rev != BANDIT_REVID)
+			printk(KERN_WARNING
+			       "Unknown revision %d for bandit at %p\n",
+			       rev, bp->io_base);
+	} else if (vendev != (BANDIT_DEVID_2 << 16) + APPLE_VENDID) {
 		printk(KERN_WARNING "bandit isn't? (%x)\n", vendev);
 		return;
 	}
