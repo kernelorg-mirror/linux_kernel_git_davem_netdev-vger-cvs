@@ -516,6 +516,7 @@ sparc_timer:
 	call	C_LABEL(do_IRQ)
 	nop
 
+stimer_checkbh:
 	sethi	%hi(C_LABEL(intr_count)), %l4
 1:
 	ld	[%l4 + %lo(C_LABEL(intr_count))], %l5
@@ -590,6 +591,7 @@ real_irq_entry:
 	call	C_LABEL(handler_irq)
 	nop
 
+rie_checkbh:
 	sethi	%hi(C_LABEL(intr_count)), %l4
 1:
 	ld	[%l4 + %lo(C_LABEL(intr_count))], %l5
