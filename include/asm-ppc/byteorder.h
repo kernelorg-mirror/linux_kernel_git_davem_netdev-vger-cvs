@@ -5,30 +5,30 @@
 
 #ifdef __GNUC__
 
-extern inline unsigned ld_le16(volatile unsigned short *addr)
+extern __inline__ unsigned ld_le16(volatile unsigned short *addr)
 {
 	unsigned val;
 
-	asm volatile("lhbrx %0,0,%1" : "=r" (val) : "r" (addr));
+	__asm__ volatile("lhbrx %0,0,%1" : "=r" (val) : "r" (addr));
 	return val;
 }
 
-extern inline void st_le16(volatile unsigned short *addr, unsigned val)
+extern __inline__ void st_le16(volatile unsigned short *addr, unsigned val)
 {
-	asm volatile("sthbrx %0,0,%1" : : "r" (val), "r" (addr) : "memory");
+	__asm__ volatile("sthbrx %0,0,%1" : : "r" (val), "r" (addr) : "memory");
 }
 
-extern inline unsigned ld_le32(volatile unsigned *addr)
+extern __inline__ unsigned ld_le32(volatile unsigned *addr)
 {
 	unsigned val;
 
-	asm volatile("lwbrx %0,0,%1" : "=r" (val) : "r" (addr));
+	__asm__ volatile("lwbrx %0,0,%1" : "=r" (val) : "r" (addr));
 	return val;
 }
 
-extern inline void st_le32(volatile unsigned *addr, unsigned val)
+extern __inline__ void st_le32(volatile unsigned *addr, unsigned val)
 {
-	asm volatile("stwbrx %0,0,%1" : : "r" (val), "r" (addr) : "memory");
+	__asm__ volatile("stwbrx %0,0,%1" : : "r" (val), "r" (addr) : "memory");
 }
 
 /* alas, egcs sounds like it has a bug in this code that doesn't use the
@@ -43,7 +43,7 @@ static __inline__ __const__ __u16 ___arch__swab16(__u16 value)
 {
 	__u16 result;
 
-	asm("rlwimi %0,%1,8,16,23"
+	__asm__("rlwimi %0,%1,8,16,23"
 	    : "=r" (result)
 	    : "r" (value), "0" (value >> 8));
 	return result;
@@ -53,7 +53,7 @@ static __inline__ __const__ __u32 ___arch__swab32(__u32 value)
 {
 	__u32 result;
 
-	asm("rlwimi %0,%1,24,16,23\n\t"
+	__asm__("rlwimi %0,%1,24,16,23\n\t"
 	    "rlwimi %0,%1,8,8,15\n\t"
 	    "rlwimi %0,%1,24,0,7"
 	    : "=r" (result)
