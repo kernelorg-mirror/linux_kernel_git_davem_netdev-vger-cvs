@@ -53,6 +53,7 @@ struct  fbcmap {
 };
 
 #define FBIOPUTCMAP _IOW('F', 3, struct fbcmap)
+#define FBIOGETCMAP _IOW('F', 4, struct fbcmap)
 
 /* # of device specific values */
 #define FB_ATTR_NDEVSPECIFIC    8
