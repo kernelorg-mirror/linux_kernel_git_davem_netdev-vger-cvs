@@ -407,7 +407,7 @@ static int x25_getsockopt(struct socket *sock, int level, int optname,
 			return -ENOPROTOOPT;
 	}
 
-	len = min(len, sizeof(int));
+	len = sint_min(len, sizeof(int));
 
 	if (len < 0)
 		return -EINVAL;

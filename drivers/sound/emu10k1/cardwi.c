@@ -317,7 +317,7 @@ void emu10k1_wavein_xferdata(struct wiinst *wiinst, u8 * data, u32 * size)
 	u32 sizetocopy, sizetocopy_now, start;
 	unsigned long flags;
 
-	sizetocopy = min(buffer->size, *size);
+	sizetocopy = u32_min(buffer->size, *size);
 	*size = sizetocopy;
 
 	if (!sizetocopy)

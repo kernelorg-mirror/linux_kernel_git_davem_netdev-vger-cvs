@@ -10,6 +10,7 @@
 #include <stdarg.h>
 #include <linux/linkage.h>
 #include <linux/stddef.h>
+#include <linux/types.h>
 
 /* Optimization barrier */
 /* The "volatile" is due to gcc bugs */
@@ -111,6 +112,94 @@ static inline void console_verbose(void)
 	((unsigned char *)&addr)[2], \
 	((unsigned char *)&addr)[1], \
 	((unsigned char *)&addr)[0]
+
+/*
+ * These cannot be used! do this so that people can't use them
+ * inside their own files either. There's no way to sanely get
+ * signs and types right without thinking about it.
+ */
+#define min(x,y)	__compile_error_dont_use_min_macro
+#define max(x,y)	__compile_error_dont_use_max_macro
+
+static inline unsigned int uint_min(unsigned int x, unsigned int y)
+{
+	return (x < y) ? x : y;
+}
+
+static inline unsigned int uint_max(unsigned int x, unsigned int y)
+{
+	return (x > y) ? x : y;
+}
+
+static inline int sint_min(int x, int y)
+{
+	return (x < y) ? x : y;
+}
+
+static inline int sint_max(int x, int y)
+{
+	return (x > y) ? x : y;
+}
+
+static inline unsigned long ulong_min(unsigned long x, unsigned long y)
+{
+	return (x < y) ? x : y;
+}
+
+static inline unsigned long ulong_max(unsigned long x, unsigned long y)
+{
+	return (x > y) ? x : y;
+}
+
+static inline long slong_min(long x, long y)
+{
+	return (x < y) ? x : y;
+}
+
+static inline long slong_max(long x, long y)
+{
+	return (x > y) ? x : y;
+}
+
+static inline u32 u32_min(u32 x, u32 y)
+{
+	return (x < y) ? x : y;
+}
+
+static inline u32 u32_max(u32 x, u32 y)
+{
+	return (x > y) ? x : y;
+}
+
+static inline s32 s32_min(s32 x, s32 y)
+{
+	return (x < y) ? x : y;
+}
+
+static inline s32 s32_max(s32 x, s32 y)
+{
+	return (x > y) ? x : y;
+}
+
+static inline u64 u64_min(u64 x, u64 y)
+{
+	return (x < y) ? x : y;
+}
+
+static inline u64 u64_max(u64 x, u64 y)
+{
+	return (x > y) ? x : y;
+}
+
+static inline s64 s64_min(s64 x, s64 y)
+{
+	return (x < y) ? x : y;
+}
+
+static inline s64 s64_max(s64 x, s64 y)
+{
+	return (x > y) ? x : y;
+}
 
 #endif /* __KERNEL__ */
 

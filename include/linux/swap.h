@@ -264,8 +264,7 @@ extern spinlock_t pagemap_lru_lock;
  * 64 (1 << INACTIVE_SHIFT) seconds.
  */
 #define INACTIVE_SHIFT 6
-#define inactive_min(a,b) ((a) < (b) ? (a) : (b))
-#define inactive_target inactive_min((memory_pressure >> INACTIVE_SHIFT), \
+#define inactive_target slong_min((memory_pressure >> INACTIVE_SHIFT), \
 		(num_physpages / 4))
 
 /*

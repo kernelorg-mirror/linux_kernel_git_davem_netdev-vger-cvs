@@ -3,7 +3,7 @@
  *	
  *		Alan Cox, <alan@redhat.com>
  *
- *	Version: $Id: icmp.c,v 1.77 2001-06-14 13:40:46 davem Exp $
+ *	Version: $Id: icmp.c,v 1.78 2001-08-03 14:27:25 davem Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *	modify it under the terms of the GNU General Public License
@@ -87,8 +87,6 @@
 #include <asm/system.h>
 #include <asm/uaccess.h>
 #include <net/checksum.h>
-
-#define min(a,b)	((a)<(b)?(a):(b))
 
 /*
  *	Build xmit assembly blocks

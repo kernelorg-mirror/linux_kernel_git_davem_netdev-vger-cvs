@@ -428,9 +428,9 @@ static void agp_generic_agp_enable(u32 mode)
 			/* adjust RQ depth */
 			command =
 			    ((command & ~0xff000000) |
-			     min((mode & 0xff000000),
-				 min((command & 0xff000000),
-				     (scratch & 0xff000000))));
+			     u32_min((mode & 0xff000000),
+				     u32_min((command & 0xff000000),
+					     (scratch & 0xff000000))));
 
 			/* disable SBA if it's not supported */
 			if (!((command & 0x00000200) &&
@@ -2655,9 +2655,9 @@ static void serverworks_agp_enable(u32 mode)
 			/* adjust RQ depth */
 			command =
 			    ((command & ~0xff000000) |
-			     min((mode & 0xff000000),
-				 min((command & 0xff000000),
-				     (scratch & 0xff000000))));
+			     u32_min((mode & 0xff000000),
+				     u32_min((command & 0xff000000),
+					     (scratch & 0xff000000))));
 
 			/* disable SBA if it's not supported */
 			if (!((command & 0x00000200) &&

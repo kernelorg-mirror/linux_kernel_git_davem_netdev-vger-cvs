@@ -2159,11 +2159,11 @@ _static int rh_submit_urb (urb_t *urb)
 	case RH_GET_DESCRIPTOR:
 		switch ((wValue & 0xff00) >> 8) {
 		case (0x01):	/* device descriptor */
-			len = min (leni, min (sizeof (root_hub_dev_des), wLength));
+			len = sint_min(leni, sint_min(sizeof (root_hub_dev_des), wLength));
 			memcpy (data, root_hub_dev_des, len);
 			OK (len);
 		case (0x02):	/* configuration descriptor */
-			len = min (leni, min (sizeof (root_hub_config_des), wLength));
+			len = sint_min(leni, sint_min(sizeof (root_hub_config_des), wLength));
 			memcpy (data, root_hub_config_des, len);
 			OK (len);
 		case (0x03):	/* string descriptors */
@@ -2171,7 +2171,7 @@ _static int rh_submit_urb (urb_t *urb)
 			        uhci->io_addr, "UHCI",
 				data, wLength);
 			if (len > 0) {
-				OK (min (leni, len));
+				OK (sint_min(leni, len));
 			} else 
 				stat = -EPIPE;
 		}
@@ -2179,7 +2179,7 @@ _static int rh_submit_urb (urb_t *urb)
 
 	case RH_GET_DESCRIPTOR | RH_CLASS:
 		root_hub_hub_des[2] = uhci->rh.numports;
-		len = min (leni, min (sizeof (root_hub_hub_des), wLength));
+		len = sint_min(leni, sint_min(sizeof (root_hub_hub_des), wLength));
 		memcpy (data, root_hub_hub_des, len);
 		OK (len);
 
