@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.116 1996-12-12 11:57:59 davem Exp $
+/* $Id: srmmu.c,v 1.117 1996-12-13 21:47:03 ecd Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -3457,6 +3457,7 @@ __initfunc(static void get_srmmu_type(void))
 			init_hypersparc();
 			break;
 		case 0:
+		case 2:
 			/* Uniprocessor Cypress */
 			init_cypress_604();
 			break;
