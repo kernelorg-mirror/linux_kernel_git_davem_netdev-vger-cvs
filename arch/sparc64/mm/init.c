@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.181 2001-08-16 22:18:40 kanoj Exp $
+/*  $Id: init.c,v 1.182 2001-08-16 23:25:35 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996-1999 David S. Miller (davem@caip.rutgers.edu)
@@ -224,7 +224,7 @@ static void inherit_prom_mappings(void)
 	n += 5 * sizeof(struct linux_prom_translation);
 	for (tsz = 1; tsz < n; tsz <<= 1)
 		/* empty */;
-	prom_mappings = (struct linux_prom_translation *)__pa(__alloc_bootmem(tsz, SMP_CACHE_BYTES, 0UL));
+	prom_mappings = (struct linux_prom_translation *) __alloc_bootmem(tsz, SMP_CACHE_BYTES, 0UL);
 	trans = __alloc_bootmem(tsz, SMP_CACHE_BYTES, 0UL);
 	if ((trans == NULL) || (prom_mappings == NULL)) {
 		prom_printf("inherit_prom_mappings: Cannot alloc translations.\n");
@@ -237,6 +237,7 @@ static void inherit_prom_mappings(void)
 		prom_printf("Couldn't get translation property\n");
 		prom_halt();
 	}
+	prom_mappings = (struct linux_prom_translation *) __pa(prom_mappings);
 	num_prom_mappings = n = n / sizeof(*prom_mappings);
 	for (i = 0; i < n; i++) {
 		trans[i].data &= ~0x0003fe0000000000UL;
