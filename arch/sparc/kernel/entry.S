@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.100 1996-06-09 23:41:43 ecd Exp $
+/* $Id: entry.S,v 1.101 1996-06-13 09:24:49 ecd Exp $
  * arch/sparc/kernel/entry.S:  Sparc trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -1498,7 +1498,7 @@ solaris_is_too_hard:
 #else
 	mov	%i5, %o5
 	call	C_LABEL(do_solaris_syscall)
-	add	%sp,REGWIN_SZ,%o0
+	 add	%sp, REGWIN_SZ, %o0
 #endif
 
 	st	%o0, [%sp + REGWIN_SZ + PT_I0]
