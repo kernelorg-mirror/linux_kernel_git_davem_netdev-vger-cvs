@@ -43,6 +43,8 @@
 #ifndef IPHASE_H  
 #define IPHASE_H  
 
+#include <linux/config.h>
+
 /************************ IADBG DEFINE *********************************/
 /* IADebugFlag Bit Map */ 
 #define IF_IADBG_INIT_ADAPTER   0x00000001        // init adapter info
