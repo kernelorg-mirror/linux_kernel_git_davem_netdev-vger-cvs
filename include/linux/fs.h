@@ -415,7 +415,6 @@ struct inode {
 	unsigned char		i_sock;
 
 	atomic_t		i_writecount;
-	atomic_t		i_shwritemaps;
 	unsigned int		i_attr_flags;
 	__u32			i_generation;
 	union {
