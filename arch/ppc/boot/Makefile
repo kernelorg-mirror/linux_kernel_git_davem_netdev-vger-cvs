@@ -26,9 +26,9 @@ ZLINKFLAGS = -T ../vmlinux.lds -Ttext 0x00800000
 GZIP_FLAGS = -v9
 
 SYSTEM = $(TOPDIR)/vmlinux
-OBJECTS = head.o inflate.o unzip.o misc.o vreset.o #kbd.o
+OBJECTS := head.o inflate.o unzip.o misc.o vreset.o kbd.o
 CFLAGS = -O2 -DSTDC_HEADERS -I$(TOPDIR)/include
-OBJCOPY = objcopy
+OBJCOPY = $(CROSS_COMPILE)objcopy
 OBJCOPY_ARGS = -O elf32-powerpc
 
 
@@ -36,6 +36,9 @@ all:	$(TOPDIR)/zImage
 
 mkprep : mkprep.c
 	$(HOSTCC) $(CFLAGSINC) -o mkprep mkprep.c
+
+piggyback : piggyback.c
+	$(HOSTCC) $(CFLAGSINC) -o piggyback piggyback.c
 
 find_name : find_name.c
 	$(HOSTCC) $(CFLAGSINC) -o find_name find_name.c

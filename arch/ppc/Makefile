@@ -20,7 +20,9 @@ endif
 
 # PowerPC (cross) tools
 ifneq ($(shell uname -m),ppc)
-CROSS_COMPILE 	=powerpc-eabi-
+CROSS_COMPILE 	= ppc-linux-elf-
+else
+CHECKS		= checks
 endif
 
 ASFLAGS		=
@@ -57,7 +59,7 @@ endif
 ifdef CONFIG_PMAC
 MAKEBOOT = $(MAKE) -C arch/$(ARCH)/coffboot
 else
-# PReP systems
+# PReP and CHRP systems
 MAKEBOOT = $(MAKE) -C arch/$(ARCH)/boot
 endif
 
@@ -67,7 +69,7 @@ checks:
 BOOT_TARGETS = netboot znetboot zImage floppy install \
 	vmlinux.coff znetboot.initrd zImage.initrd
 
-$(BOOT_TARGETS): checks vmlinux
+$(BOOT_TARGETS): $(CHECKS) vmlinux
 	@$(MAKEBOOT) $@
 
 tags:
