@@ -11,6 +11,7 @@
 #include <linux/fcntl.h>
 #include <linux/termios.h>
 #include <linux/mm.h>
+#include <linux/file.h>
 
 #include <asm/poll.h>
 #include <asm/uaccess.h>
@@ -440,9 +441,9 @@ close_f12_inode:
 	inode->i_count--;
 	iput(inode);
 close_f12:
-	f2->f_count--;
+	put_filp(f2);
 close_f1:
-	f1->f_count--;
+	put_filp(f1);
 no_files:
 	return error;	
 }
