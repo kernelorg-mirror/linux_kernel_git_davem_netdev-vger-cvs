@@ -122,14 +122,6 @@ else
   endif
 endif
 
-# Add PCI console/fb drivers here.
-#
-ifneq ($(CONFIG_FB),y)
-ifeq ($(CONFIG_PCI),y)
-O_OBJS += mach64.o
-endif
-endif
-
 include $(TOPDIR)/Rules.make
 
 sunkbdmap.o: sunkeymap.c
