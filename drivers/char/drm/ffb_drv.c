@@ -1,4 +1,4 @@
-/* $Id: ffb_drv.c,v 1.9 2001-03-23 07:58:39 davem Exp $
+/* $Id: ffb_drv.c,v 1.10 2001-03-26 10:39:29 davem Exp $
  * ffb_drv.c: Creator/Creator3D direct rendering driver.
  *
  * Copyright (C) 2000 David S. Miller (davem@redhat.com)
@@ -6,6 +6,7 @@
 
 #include "drmP.h"
 
+#include <linux/config.h>
 #include <linux/sched.h>
 #include <linux/smp_lock.h>
 #include <asm/oplib.h>
@@ -796,17 +797,57 @@ static void align_fb_mapping(struct vm_area_struct *vma)
  * we must make sure the shared memory area lands in the
  * same dcache line for both the kernel and all drm clients.
  */
-static void align_shm_mapping(struct vm_area_struct *vma, unsigned long kvirt)
+static int align_shm_mapping(struct vm_area_struct *vma, unsigned long kvirt)
 {
 	kvirt &= PAGE_SIZE;
 	if ((vma->vm_start & PAGE_SIZE) != kvirt) {
 		struct vm_area_struct *vmm = find_vma(current->mm, vma->vm_start);
+		unsigned long vma_size = vma->vm_end - vma->vm_start;
+		unsigned long addr, task_size = TASK_SIZE;
 
 		if (!vmm || vmm->vm_start >= vma->vm_end + PAGE_SIZE) {
 			vma->vm_start += PAGE_SIZE;
 			vma->vm_end += PAGE_SIZE;
+			return 0;
 		}
+
+		/* Ok, lets try a little harder. */
+#ifdef CONFIG_SPARC64
+		if (current->thread.flags & SPARC_FLAG_32BIT)
+			task_size = 0xf0000000UL;
+#endif
+		vma_size += PAGE_SIZE;
+		task_size -= vma_size;
+		addr = TASK_UNMAPPED_BASE;
+		for (vmm = find_vma(current->mm, addr); ; vmm = vmm->vm_next) {
+#ifdef CONFIG_SPARC64
+			if (addr < PAGE_OFFSET && -PAGE_OFFSET - vma_size < addr) {
+				addr = PAGE_OFFSET;
+				vmm = find_vma(current->mm, PAGE_OFFSET);
+			}
+			if (task_size < addr)
+				return 1;
+#else
+			if (task_size - len < addr)
+				return 1;
+#endif
+			if (!vmm || (addr + vma_size) <= vmm->vm_start) {
+				/* OK, we can use this. */
+				if ((addr & PAGE_SIZE) != kvirt)
+					addr += PAGE_SIZE;
+				vma->vm_start = addr;
+				vma->vm_end = addr + (vma_size - PAGE_SIZE);
+				return 0;
+			}
+			addr = vmm->vm_end;
+		}
+
+		DRM_ERROR("Could not align SHM mapping for %s.\n",
+			  current->comm);
+		return 1;
 	}
+
+	return 0;
 }
 
 extern struct vm_operations_struct drm_vm_ops;
@@ -887,7 +928,9 @@ static int ffb_mmap(struct file *filp, struct vm_area_struct *vma)
 		vma->vm_ops = &drm_vm_ops;
 		break;
 	case _DRM_SHM:
-		align_shm_mapping(vma, (unsigned long)dev->lock.hw_lock);
+		if (align_shm_mapping(vma, (unsigned long)dev->lock.hw_lock))
+			return -EAGAIN;
+
 		if (map->flags & _DRM_CONTAINS_LOCK)
 			vma->vm_ops = &drm_vm_shm_lock_ops;
 		else {
