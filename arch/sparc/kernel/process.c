@@ -156,5 +156,6 @@ asmlinkage int sys_execve(struct pt_regs regs)
 {
   printk("sys_execve: halting...\n");
   halt();
+  return 0;
 }
 
