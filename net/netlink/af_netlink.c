@@ -34,6 +34,7 @@
 #include <linux/skbuff.h>
 #include <linux/netdevice.h>
 #include <linux/netlink.h>
+#include <linux/proc_fs.h>
 #include <net/sock.h>
 #include <net/scm.h>
 
@@ -931,6 +932,54 @@ void __nlmsg_transmit(struct sock *sk, int allocation)
 
 #endif
 
+#ifdef CONFIG_PROC_FS
+static int netlink_read_proc(char *buffer, char **start, off_t offset,
+			     int length, int *eof, void *data)
+{
+	off_t pos=0;
+	off_t begin=0;
+	int len=0;
+	int i;
+	struct sock *s;
+	
+	len+= sprintf(buffer,"sk       Eth Pid    Groups   "
+		      "Rmem     Wmem     Dump     Locks\n");
+	
+	for (i=0; i<MAX_LINKS; i++) {
+		for (s = nl_table[i]; s; s = s->next) {
+			len+=sprintf(buffer+len,"%p %-3d %-6d %08x %-8d %-8d %p %d",
+				     s,
+				     s->protocol,
+				     s->protinfo.af_netlink.pid,
+				     s->protinfo.af_netlink.groups,
+				     atomic_read(&s->rmem_alloc),
+				     atomic_read(&s->wmem_alloc),
+				     s->protinfo.af_netlink.cb,
+				     atomic_read(&s->protinfo.af_netlink.locks)
+				     );
+
+			buffer[len++]='\n';
+		
+			pos=begin+len;
+			if(pos<offset) {
+				len=0;
+				begin=pos;
+			}
+			if(pos>offset+length)
+				goto done;
+		}
+	}
+	*eof = 1;
+
+done:
+	*start=buffer+(offset-begin);
+	len-=(offset-begin);
+	if(len>length)
+		len=length;
+	return len;
+}
+#endif
+
 struct proto_ops netlink_ops = {
 	AF_NETLINK,
 
@@ -959,11 +1008,18 @@ struct net_proto_family netlink_family_ops = {
 
 void netlink_proto_init(struct net_proto *pro)
 {
+#ifdef CONFIG_PROC_FS
+	struct proc_dir_entry *ent;
+#endif
 	struct sk_buff *dummy_skb;
+
 	if (sizeof(struct netlink_skb_parms) > sizeof(dummy_skb->cb)) {
 		printk(KERN_CRIT "netlink_proto_init: panic\n");
 		return;
 	}
 	sock_register(&netlink_family_ops);
+#ifdef CONFIG_PROC_FS
+	ent = create_proc_entry("net/netlink", 0, 0);
+	ent->read_proc = netlink_read_proc;
+#endif
 }
-

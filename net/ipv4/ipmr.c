@@ -9,7 +9,7 @@
  *	as published by the Free Software Foundation; either version
  *	2 of the License, or (at your option) any later version.
  *
- *	Version: $Id: ipmr.c,v 1.25 1997-10-12 17:01:49 kuznet Exp $
+ *	Version: $Id: ipmr.c,v 1.26 1997-10-24 17:16:03 kuznet Exp $
  *
  *	Fixes:
  *	Michael Chastain	:	Incorrect size of copying.
@@ -51,6 +51,7 @@
 #include <net/sock.h>
 #include <net/icmp.h>
 #include <net/udp.h>
+#include <net/raw.h>
 #include <linux/notifier.h>
 #include <linux/if_arp.h>
 #include <net/ipip.h>
@@ -73,6 +74,9 @@ static struct mfc_cache *mfc_cache_array[MFC_LINES];	/* Forwarding cache	*/
 int cache_resolve_queue_len = 0;			/* Size of unresolved	*/
 
 static int ip_mr_forward(struct sk_buff *skb, struct mfc_cache *cache, int local);
+static int ipmr_cache_report(struct sk_buff *pkt, vifi_t vifi, int assert);
+static int ipmr_fill_mroute(struct sk_buff *skb, struct mfc_cache *c, struct rtmsg *rtm);
+
 extern struct inet_protocol pim_protocol;
 
 
@@ -153,8 +157,9 @@ static struct device * reg_dev;
 
 static int reg_vif_xmit(struct sk_buff *skb, struct device *dev)
 {
+	ipmr_cache_report(skb, reg_vif_num, IGMPMSG_WHOLEPKT);
 	kfree_skb(skb, FREE_WRITE);
-	return -EINVAL;
+	return 0;
 }
 
 static
@@ -315,8 +320,19 @@ static void ipmr_cache_delete(struct mfc_cache *cache)
 	if(cache->mfc_flags&MFC_QUEUED)
 	{
 		cache_resolve_queue_len--;
-		while((skb=skb_dequeue(&cache->mfc_unresolved)))
+		while((skb=skb_dequeue(&cache->mfc_unresolved))) {
+#ifdef CONFIG_RTNETLINK
+			if (skb->nh.iph->version == 0) {
+				struct nlmsghdr *nlh = (struct nlmsghdr *)skb_pull(skb, sizeof(struct iphdr));
+				nlh->nlmsg_type = NLMSG_ERROR;
+				nlh->nlmsg_len = NLMSG_LENGTH(sizeof(struct nlmsgerr));
+				skb_trim(skb, nlh->nlmsg_len);
+				((struct nlmsgerr*)NLMSG_DATA(nlh))->error = -ETIMEDOUT;
+				netlink_unicast(rtnl, skb, NETLINK_CB(skb).pid, MSG_DONTWAIT);
+			} else
+#endif
 			kfree_skb(skb, FREE_WRITE);
+		}
 	}
 	kfree_s(cache,sizeof(cache));
 }
@@ -405,8 +421,26 @@ static void ipmr_cache_resolve(struct mfc_cache *cache)
 	/*
 	 *	Play the pending entries through our router
 	 */
-	while((skb=skb_dequeue(&cache->mfc_unresolved)))
-		ip_mr_forward(skb, cache, 0);
+	while((skb=skb_dequeue(&cache->mfc_unresolved))) {
+#ifdef CONFIG_RTNETLINK
+		if (skb->nh.iph->version == 0) {
+			int err;
+			struct nlmsghdr *nlh = (struct nlmsghdr *)skb_pull(skb, sizeof(struct iphdr));
+
+			if (ipmr_fill_mroute(skb, cache, NLMSG_DATA(nlh)) > 0) {
+				nlh->nlmsg_len = skb->tail - (u8*)nlh;
+			} else {
+				nlh->nlmsg_type = NLMSG_ERROR;
+				nlh->nlmsg_len = NLMSG_LENGTH(sizeof(struct nlmsgerr));
+				skb_trim(skb, nlh->nlmsg_len);
+				((struct nlmsgerr*)NLMSG_DATA(nlh))->error = -EMSGSIZE;
+			}
+			err = netlink_unicast(rtnl, skb, NETLINK_CB(skb).pid, MSG_DONTWAIT);
+			if (err < 0) printk(KERN_DEBUG "Err=%d", err);
+		} else
+#endif
+			ip_mr_forward(skb, cache, 0);
+	}
 }
 
 /*
@@ -424,20 +458,29 @@ static int ipmr_cache_report(struct sk_buff *pkt, vifi_t vifi, int assert)
 
 #ifdef CONFIG_IP_PIMSM
 	if (assert == IGMPMSG_WHOLEPKT)
-		skb = skb_copy( pkt, GFP_ATOMIC);
+		skb = skb_realloc_headroom(pkt, sizeof(struct iphdr));
 	else
 #endif
 		skb = alloc_skb(128, GFP_ATOMIC);
 
 	if(!skb)
-		return -ENOMEM;
+		return -ENOBUFS;
 
 #ifdef CONFIG_IP_PIMSM
 	if (assert == IGMPMSG_WHOLEPKT) {
-		msg = (struct igmpmsg*)skb->nh.iph;
+		/* Ugly, but we have no choice with this interface.
+		   Duplicate old header, fix ihl, length etc.
+		   And all this only to mangle msg->im_msgtype and
+		   to set msg->im_mbz to "mbz" :-)
+		 */
+		msg = (struct igmpmsg*)skb_push(skb, sizeof(struct iphdr));
+		skb->nh.raw = skb->h.raw = (u8*)msg;
+		memcpy(msg, pkt->nh.raw, sizeof(struct iphdr));
 		msg->im_msgtype = IGMPMSG_WHOLEPKT;
 		msg->im_mbz = 0;
- 		msg->im_vif = vifi;
+ 		msg->im_vif = reg_vif_num;
+		skb->nh.iph->ihl = sizeof(struct iphdr) >> 2;
+		skb->nh.iph->tot_len = htons(ntohs(pkt->nh.iph->tot_len) + sizeof(struct iphdr));
 	} else {
 #endif
 
@@ -451,11 +494,11 @@ static int ipmr_cache_report(struct sk_buff *pkt, vifi_t vifi, int assert)
 	msg = (struct igmpmsg*)skb->nh.iph;
 	msg->im_vif = vifi;
 	skb->dst = dst_clone(pkt->dst);
-	
+
 	/*
 	 *	Add our header
 	 */
-	
+
 	igmp=(struct igmphdr *)skb_put(skb,sizeof(struct igmphdr));
 	igmp->type	=
 	msg->im_msgtype = assert;
@@ -482,7 +525,7 @@ static int ipmr_cache_report(struct sk_buff *pkt, vifi_t vifi, int assert)
  *	Queue a packet for resolution
  */
  
-static void ipmr_cache_unresolved(struct mfc_cache *cache, vifi_t vifi, struct sk_buff *skb)
+static int ipmr_cache_unresolved(struct mfc_cache *cache, vifi_t vifi, struct sk_buff *skb)
 {
 	if(cache==NULL)
 	{	
@@ -492,7 +535,7 @@ static void ipmr_cache_unresolved(struct mfc_cache *cache, vifi_t vifi, struct s
 		if(cache_resolve_queue_len>=10 || (cache=ipmr_cache_alloc(GFP_ATOMIC))==NULL)
 		{
 			kfree_skb(skb, FREE_WRITE);
-			return;
+			return -ENOBUFS;
 		}
 		/*
 		 *	Fill in the new cache entry
@@ -517,9 +560,16 @@ static void ipmr_cache_unresolved(struct mfc_cache *cache, vifi_t vifi, struct s
 		if(mroute_socket)
 		{
 			/* If the report failed throw the cache entry 
-			   out - Brad Parker */
-			if(ipmr_cache_report(skb, vifi, IGMPMSG_NOCACHE)<0)
+			   out - Brad Parker
+
+			   OK, OK, Brad. Only do not forget to free skb
+			   and return :-) --ANK
+			 */
+			if (ipmr_cache_report(skb, vifi, IGMPMSG_NOCACHE)<0) {
 				ipmr_cache_delete(cache);
+				kfree_skb(skb, FREE_WRITE);
+				return -ENOBUFS;
+			}
 		}
 	}
 	/*
@@ -528,10 +578,11 @@ static void ipmr_cache_unresolved(struct mfc_cache *cache, vifi_t vifi, struct s
 	if(cache->mfc_queuelen>3)
 	{
 		kfree_skb(skb, FREE_WRITE);
-		return;
+		return -ENOBUFS;
 	}
 	cache->mfc_queuelen++;
 	skb_queue_tail(&cache->mfc_unresolved,skb);
+	return 0;
 }
 
 /*
@@ -610,7 +661,16 @@ int ipmr_mfc_modify(int action, struct mfcctl *mfc)
 	end_bh_atomic();
 	return 0;
 }
- 
+
+static void mrtsock_destruct(struct sock *sk)
+{
+	if (sk == mroute_socket) {
+		ipv4_config.multicast_route = 0;
+		mroute_close(sk);
+		mroute_socket=NULL;
+	}
+}
+
 /*
  *	Socket options and virtual interface manipulation. The whole
  *	virtual interface system is a complete heap, but unfortunately
@@ -649,12 +709,12 @@ int ip_mroute_setsockopt(struct sock *sk,int optname,char *optval,int optlen)
 				return -EADDRINUSE;
 			mroute_socket=sk;
 			ipv4_config.multicast_route = 1;
-			/* Initialise state */
-			return 0;
+			if (ip_ra_control(sk, 1, mrtsock_destruct) == 0)
+				return 0;
+			mrtsock_destruct(sk);
+			return -EADDRINUSE;
 		case MRT_DONE:
-			ipv4_config.multicast_route = 0;
-			mroute_close(sk);
-			mroute_socket=NULL;
+			mrtsock_destruct(sk);
 			return 0;
 		case MRT_ADD_VIF:
 		case MRT_DEL_VIF:
@@ -1108,11 +1168,11 @@ int ip_mr_forward(struct sk_buff *skb, struct mfc_cache *cache, int local)
 
 		if (vif < MAXVIFS && true_vifi < MAXVIFS && mroute_do_assert &&
 		    /* pimsm uses asserts, when switching from RPT to SPT,
-		       so that we cannot check that packet arrived on oif.
+		       so that we cannot check that packet arrived on an oif.
 		       It is bad, but otherwise we would need to move pretty
 		       large chunk of pimd to kernel. Ough... --ANK
 		     */
-		    (!mroute_do_pim || cache->mfc_ttls[true_vifi]) &&
+		    (mroute_do_pim || cache->mfc_ttls[true_vifi]) &&
 		    jiffies - cache->mfc_last_assert > MFC_ASSERT_THRESH) {
 			cache->mfc_last_assert = jiffies;
 			ipmr_cache_report(skb, true_vifi, IGMPMSG_WRONGVIF);
@@ -1165,23 +1225,17 @@ int ip_mr_input(struct sk_buff *skb)
 
 	if (!local) {
 		    if (IPCB(skb)->opt.router_alert) {
-			    /* Really, it is wrong. I'll add code later,
-			       when tuning RSVP.
-			     */
-			    local = 1;
-			    goto dont_forward;
-		    }
-		    if (skb->nh.iph->protocol == IPPROTO_IGMP) {
+			    if (ip_call_ra_chain(skb))
+				    return 0;
+		    } else if (skb->nh.iph->protocol == IPPROTO_IGMP && mroute_socket) {
 			    /* IGMPv1 (and broken IGMPv2 implementations sort of
 			       Cisco IOS <= 11.2(8)) do not put router alert
 			       option to IGMP packets destined to routable
 			       groups. It is very bad, because it means
 			       that we can forward NO IGMP messages.
-
-			       Not a big problem, though mtrace will not work.
 			     */
-			    local = 1;
-			    goto dont_forward;
+			    raw_rcv(mroute_socket, skb);
+			    return 0;
 		    }
 	}
 
@@ -1308,6 +1362,76 @@ int pim_rcv(struct sk_buff * skb, unsigned short len)
 }
 #endif
 
+#ifdef CONFIG_RTNETLINK
+
+static int
+ipmr_fill_mroute(struct sk_buff *skb, struct mfc_cache *c, struct rtmsg *rtm)
+{
+	int ct;
+	struct rtnexthop *nhp;
+	struct device *dev = vif_table[c->mfc_parent].dev;
+
+	if (dev) {
+		u8 *o = skb->tail;
+		RTA_PUT(skb, RTA_IIF, 4, &dev->ifindex);
+		rtm->rtm_optlen += skb->tail - o;
+	}
+
+	for (ct = c->mfc_minvif; ct <= c->mfc_maxvif; ct++) {
+		if (c->mfc_ttls[ct]) {
+			if (skb_tailroom(skb) < RTA_ALIGN(RTA_ALIGN(sizeof(*nhp)) + 4))
+				goto rtattr_failure;
+			nhp = (struct rtnexthop*)skb_put(skb, RTA_ALIGN(sizeof(*nhp)));
+			nhp->rtnh_flags = 0;
+			nhp->rtnh_hops = c->mfc_ttls[ct];
+			nhp->rtnh_ifindex = vif_table[ct].dev->ifindex;
+			nhp->rtnh_len = skb->tail - (unsigned char*)nhp;
+			rtm->rtm_nhs++;
+		}
+	}
+	rtm->rtm_type = RTN_MULTICAST;
+	return 1;
+
+rtattr_failure:
+	return -EMSGSIZE;
+}
+
+int ipmr_get_route(struct sk_buff *skb, struct rtmsg *rtm)
+{
+	struct mfc_cache *cache;
+	struct rtable *rt = (struct rtable*)skb->dst;
+
+	start_bh_atomic();
+	cache = ipmr_cache_find(rt->rt_src, rt->rt_dst);
+	if (cache==NULL || (cache->mfc_flags&MFC_QUEUED)) {
+		struct device *dev = skb->dev;
+		int vif;
+		int err;
+
+		if (dev == NULL || (vif = ipmr_find_vif(dev)) == ALL_VIFS) {
+			end_bh_atomic();
+			return -ENODEV;
+		}
+		skb->nh.raw = skb_push(skb, sizeof(struct iphdr));
+		skb->nh.iph->ihl = sizeof(struct iphdr)>>2;
+		skb->nh.iph->saddr = rt->rt_src;
+		skb->nh.iph->daddr = rt->rt_dst;
+		skb->nh.iph->version = 0;
+		err = ipmr_cache_unresolved(cache, vif, skb);
+		end_bh_atomic();
+		return err;
+	}
+	/* Resolved cache entry is not changed by net bh,
+	   so that we are allowed to enable it.
+	 */
+	end_bh_atomic();
+
+	if (rtm->rtm_flags & RTM_F_NOTIFY)
+		cache->mfc_flags |= MFC_NOTIFY;
+	return ipmr_fill_mroute(skb, cache, rtm);
+}
+#endif
+
 /*
  *	The /proc interfaces to multicast routing /proc/ip_mr_cache /proc/ip_mr_vif
  */
@@ -1382,7 +1506,7 @@ int ipmr_mfc_info(char *buffer, char **start, off_t offset, int length, int dumm
 				(unsigned long)mfc->mfc_mcastgrp,
 				(unsigned long)mfc->mfc_origin,
 				mfc->mfc_parent == ALL_VIFS ? -1 : mfc->mfc_parent,
-				mfc->mfc_pkt,
+				(mfc->mfc_flags & MFC_QUEUED) ? mfc->mfc_unresolved.qlen : mfc->mfc_pkt,
 				mfc->mfc_bytes,
 				mfc->mfc_wrong_if);
 			for(n=mfc->mfc_minvif;n<=mfc->mfc_maxvif;n++)

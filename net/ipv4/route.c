@@ -5,7 +5,7 @@
  *
  *		ROUTE - implementation of the IP router.
  *
- * Version:	$Id: route.c,v 1.32 1997-10-10 22:41:25 davem Exp $
+ * Version:	$Id: route.c,v 1.33 1997-10-24 17:16:08 kuznet Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -75,6 +75,7 @@
 #include <linux/inetdevice.h>
 #include <linux/igmp.h>
 #include <linux/pkt_sched.h>
+#include <linux/mroute.h>
 #include <net/protocol.h>
 #include <net/ip.h>
 #include <net/route.h>
@@ -1416,35 +1417,46 @@ int inet_rtm_getroute(struct sk_buff *in_skb, struct nlmsghdr* nlh, void *arg)
 	struct sk_buff *skb;
 	u8  *o;
 
+	skb = alloc_skb(NLMSG_GOODSIZE, GFP_KERNEL);
+	if (skb == NULL)
+		return -ENOBUFS;
+
+	/* Reserve room for dummy headers, this skb can pass
+	   through good chunk of routing engine.
+	 */
+	skb->mac.raw = skb->data;
+	skb_reserve(skb, MAX_HEADER + sizeof(struct iphdr));
+
 	if (rta->rta_dst)
 		memcpy(&dst, rta->rta_dst, 4);
 	if (rta->rta_src)
 		memcpy(&src, rta->rta_src, 4);
 
 	if (rta->rta_iif) {
-		struct sk_buff *dummy;
 		struct device *dev;
 		dev = dev_get_by_index(*rta->rta_iif);
 		if (!dev)
 			return -ENODEV;
-		dummy = alloc_skb(MAX_HEADER, GFP_KERNEL);
-		err = -ENOBUFS;
-		if (dummy) {
-			dummy->protocol = __constant_htons(ETH_P_IP);
-			dummy->mac.raw = dummy->data;
-			err = ip_route_input(dummy, dst, src, rtm->rtm_tos, dev);
-			kfree_skb(dummy, 0);
-		}
+		skb->protocol = __constant_htons(ETH_P_IP);
+		skb->dev = dev;
+		start_bh_atomic();
+		err = ip_route_input(skb, dst, src, rtm->rtm_tos, dev);
+		end_bh_atomic();
+		rt = (struct rtable*)skb->dst;
+		if (!err && rt->u.dst.error)
+			err = rt->u.dst.error;
 	} else {
 		err = ip_route_output(&rt, dst, src, rtm->rtm_tos,
 				      rta->rta_oif ? *rta->rta_oif : 0);
 	}
-	if (err)
+	if (err) {
+		kfree_skb(skb, FREE_WRITE);
 		return err;
+	}
 
-	skb = alloc_skb(NLMSG_GOODSIZE, GFP_KERNEL);
-	if (skb == NULL)
-		goto rtattr_failure;
+	skb->dst = &rt->u.dst;
+	if (rtm->rtm_flags & RTM_F_NOTIFY)
+		rt->rt_flags |= RTCF_NOTIFY;
 
 	nlh = NLMSG_PUT(skb, NETLINK_CB(in_skb).pid, nlh->nlmsg_seq,
 			RTM_NEWROUTE, sizeof(*rtm));
@@ -1454,10 +1466,11 @@ int inet_rtm_getroute(struct sk_buff *in_skb, struct nlmsghdr* nlh, void *arg)
 	rtm->rtm_dst_len = 32;
 	rtm->rtm_src_len = 32;
 	rtm->rtm_tos = rt->key.tos;
-	rtm->rtm_table = 0;
+	rtm->rtm_table = RT_TABLE_MAIN;
 	rtm->rtm_type = rt->rt_type;
+	rtm->rtm_scope = RT_SCOPE_UNIVERSE;
 	rtm->rtm_protocol = RTPROT_UNSPEC;
-	rtm->rtm_flags = 0;
+	rtm->rtm_flags = (rt->rt_flags&~0xFFFF) | RTM_F_CLONED;
 	rtm->rtm_nhs = 0;
 
 	o = skb->tail;
@@ -1472,17 +1485,29 @@ int inet_rtm_getroute(struct sk_buff *in_skb, struct nlmsghdr* nlh, void *arg)
 	RTA_PUT(skb, RTA_RTT, sizeof(unsigned), &rt->u.dst.rtt);
 	RTA_PUT(skb, RTA_PREFSRC, 4, &rt->rt_spec_dst);
 	rtm->rtm_optlen = skb->tail - o;
-	err = netlink_unicast(rtnl, skb, NETLINK_CB(in_skb).pid, 1);
+	if (rta->rta_iif) {
+#ifdef CONFIG_IP_MROUTE
+		if (MULTICAST(dst) && !LOCAL_MCAST(dst) && ipv4_config.multicast_route) {
+			NETLINK_CB(skb).pid = NETLINK_CB(in_skb).pid;
+			err = ipmr_get_route(skb, rtm);
+			if (err <= 0)
+				return err;
+		} else
+#endif
+		{
+			RTA_PUT(skb, RTA_IIF, 4, rta->rta_iif);
+			rtm->rtm_optlen = skb->tail - o;
+		}
+	}
+	nlh->nlmsg_len = skb->tail - (u8*)nlh;
+	err = netlink_unicast(rtnl, skb, NETLINK_CB(in_skb).pid, MSG_DONTWAIT);
 	if (err < 0)
 		return err;
 	return 0;
 
 nlmsg_failure:
 rtattr_failure:
-	if (skb)
-		kfree_skb(skb, FREE_WRITE);
-	if (rt)
-		ip_rt_put(rt);
+	kfree_skb(skb, FREE_WRITE);
 	return -EMSGSIZE;
 }
 

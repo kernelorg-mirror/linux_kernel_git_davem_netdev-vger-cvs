@@ -5,7 +5,7 @@
  *
  *		The IP forwarding functionality.
  *		
- * Version:	$Id: ip_forward.c,v 1.31 1997-10-10 22:40:59 davem Exp $
+ * Version:	$Id: ip_forward.c,v 1.32 1997-10-24 17:16:06 kuznet Exp $
  *
  * Authors:	see ip.c
  *
@@ -78,8 +78,10 @@ int ip_forward(struct sk_buff *skb)
 	int fw_res = 0;
 #endif
 
-	if (IPCB(skb)->opt.router_alert)
-		goto local_pkt;
+	if (IPCB(skb)->opt.router_alert) {
+		if (ip_call_ra_chain(skb))
+			return 0;
+	}
 
 	if (skb->pkt_type != PACKET_HOST)
 		goto drop;
@@ -262,7 +264,9 @@ skip_call_fw_firewall:
 	}
 	return 0;
 
+#ifdef CONFIG_TRANSPARENT_PROXY
 local_pkt:
+#endif
 	return ip_local_deliver(skb);
 
 frag_needed:

@@ -169,6 +169,7 @@ struct mfc_cache
 
 #define MFC_QUEUED		1
 #define MFC_RESOLVED		2
+#define MFC_NOTIFY		4
 
 
 #define MFC_LINES		64
@@ -214,6 +215,9 @@ struct pimreghdr
 
 extern int pim_rcv(struct sk_buff * , unsigned short);
 extern int pim_rcv_v1(struct sk_buff * , unsigned short len);
+
+struct rtmsg;
+extern int ipmr_get_route(struct sk_buff *skb, struct rtmsg *rtm);
 #endif
 
 #endif
