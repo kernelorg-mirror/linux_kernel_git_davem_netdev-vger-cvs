@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.138 1998-04-16 16:29:10 freitag Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.139 1998-04-22 12:57:14 davem Exp $
  *
  *		IPv4 specific functions
  *
@@ -166,6 +166,18 @@ struct tcp_bind_bucket *tcp_bucket_create(unsigned short snum)
 		tb->pprev = head;
 	}
 	return tb;
+}
+
+/* Ensure that the bound bucket for the port exists.
+ * Return 0 on success.
+ */
+static __inline__ int tcp_bucket_check(unsigned short snum)
+{
+	if (tcp_bound_hash[tcp_bhashfn(snum)] == NULL &&
+			tcp_bucket_create(snum) == NULL)
+		return 1;
+	else
+		return 0;
 }
 
 static int tcp_v4_verify_bind(struct sock *sk, unsigned short snum)
@@ -1278,9 +1290,16 @@ struct sock * tcp_v4_syn_recv_sock(struct sock *sk, struct sk_buff *skb,
 			return NULL;
 	        dst = &rt->u.dst;
 	}
-
-	sk->tp_pinfo.af_tcp.syn_backlog--;
-	sk->ack_backlog++;
+#ifdef CONFIG_IP_TRANSPARENT_PROXY
+	/* The new socket created for transparent proxy may fall
+	 * into a non-existed bind bucket because sk->num != newsk->num.
+	 * Ensure existance of the bucket now. The placement of the check
+	 * later will require to destroy just created newsk in the case of fail.
+	 * 1998/04/22 Andrey V. Savochkin <saw@msu.ru>
+	 */
+	if (tcp_bucket_check(ntohs(skb->h.th->dest)))
+		goto exit;
+#endif
 
 	mtu = dst->pmtu;
 	if (mtu < 68)
@@ -1290,6 +1309,9 @@ struct sock * tcp_v4_syn_recv_sock(struct sock *sk, struct sk_buff *skb,
 	newsk = tcp_create_openreq_child(sk, req, skb, snd_mss);
 	if (!newsk) 
 		goto exit;
+
+	sk->tp_pinfo.af_tcp.syn_backlog--;
+	sk->ack_backlog++;
 
 	newsk->dst_cache = dst;
 
