@@ -1,5 +1,5 @@
 /*
- *  $Id: init.c,v 1.94 1998/05/06 02:07:36 paulus Exp $
+ *  $Id: init.c,v 1.95 1998/05/07 05:08:34 cort Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -763,8 +763,11 @@ __initfunc(void setbat(int index, unsigned long virt, unsigned long phys,
 }
 
 #define IO_PAGE	(_PAGE_NO_CACHE | _PAGE_GUARDED | _PAGE_RW)
+#ifdef __SMP__
+#define RAM_PAGE (_PAGE_RW|_PAGE_COHERENT)
+#else
 #define RAM_PAGE (_PAGE_RW)
-
+#endif
 #endif /* CONFIG_8xx */
 
 /*
