@@ -284,6 +284,10 @@ static const char *aty_names[] = {
     "ATY,XCLAIMVRPro", "ATY,mach64_3DU"
 };
 #endif /* CONFIG_FB_ATY */
+#ifdef CONFIG_FB_S3TRIO
+extern unsigned long s3triofb_init_of(unsigned long mem_start,
+				      struct device_node *dp);
+#endif /* CONFIG_FB_S3TRIO */
 
 
     /*
@@ -314,6 +318,10 @@ __initfunc(unsigned long offb_init(unsigned long mem_start))
 		continue;
 	    }
 #endif /* CONFIG_FB_ATY */
+#ifdef CONFIG_FB_S3TRIO
+            if (s3triofb_init_of(mem_start, dp))
+                continue;
+#endif /* CONFIG_FB_S3TRIO */
 	}
 
 	info = (struct fb_info_offb *)mem_start;
