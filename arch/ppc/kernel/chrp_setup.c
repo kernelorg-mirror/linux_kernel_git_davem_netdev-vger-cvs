@@ -53,7 +53,6 @@ extern int probingmem;
 extern unsigned long loops_per_sec;
 
 unsigned long empty_zero_page[1024];
-extern unsigned char aux_device_present;
 
 #ifdef CONFIG_BLK_DEV_RAM
 extern int rd_doload;		/* 1 = load ramdisk, 0 = don't load */
@@ -221,7 +220,7 @@ chrp_setup_arch(unsigned long * memory_start_p, unsigned long * memory_end_p))
 		out_be32( (unsigned *)(0xfef00000+0xf7fb0), 0x80000000 );
 		out_be32( (unsigned *)(0xfee00000+0xf7fb0), 0x84000000 );
 		out_be32( (unsigned *)(0xfed00000+0xf7fb0), 0x88000000 );
-		/* remap the PCI mem base addr and sizes */
+		/* remap the PCI mem base addrs and sizes */
 		out_be32( (unsigned *)(0xfef00000+0xf7f40), 0xf0000000 );
 		out_be32( (unsigned *)(0xfee00000+0xf7f40), 0xf8000000 );
 		out_be32( (unsigned *)(0xfed00000+0xf7f40), 0xf8000000 );
@@ -234,8 +233,6 @@ chrp_setup_arch(unsigned long * memory_start_p, unsigned long * memory_end_p))
 	/* init to some ~sane value until calibrate_delay() runs */
 	loops_per_sec = 50000000;
 	
-	aux_device_present = 0xaa;
-
 #ifdef CONFIG_BLK_DEV_INITRD
 	/* this is fine for chrp */
 	initrd_below_start_ok = 1;
