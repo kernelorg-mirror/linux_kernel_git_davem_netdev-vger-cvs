@@ -189,7 +189,7 @@ struct device
 	unsigned int		irq;		/* device IRQ number	*/
 	
 	/* Low-level status flags. */
-	volatile unsigned char	start,		/* start an operation	*/
+	volatile unsigned long	start,		/* start an operation	*/
 				interrupt;	/* interrupt arrived	*/
 	unsigned long		tbusy;		/* transmitter busy must be
 						   long for bitops	*/
