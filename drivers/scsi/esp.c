@@ -47,7 +47,7 @@
 /* #define DEBUG_SDTR */
 /* #define DEBUG_ESP_SG */
 
-/* Use the following to sprinkle debugging messages in a way whic
+/* Use the following to sprinkle debugging messages in a way which
  * suits you if combinations of the above become too verbose when
  * trying to track down a specific problem.
  */
@@ -113,14 +113,6 @@
 #define ESPMISC(foo)
 #endif
 
-#define INTERNAL_ESP_ERROR \
-        (panic ("Internal ESP driver error in file %s, line %d\n", \
-		__FILE__, __LINE__))
-
-#define INTERNAL_ESP_ERROR_NOPANIC \
-        (printk ("Internal ESP driver error in file %s, line %d\n", \
-		 __FILE__, __LINE__))
-
 /* Command phase enumeration. */
 enum {
 	not_issued    = 0x00,  /* Still in the issue_SC queue.          */
@@ -140,7 +132,7 @@ enum {
 	in_data_done  = 0x22,  /* Last DMA data operation done (maybe)  */
 	in_msgin      = 0x23,  /* Eating message from target            */
 	in_msgincont  = 0x24,  /* Eating more msg bytes from target     */
-	in_msgindone  = 0x25,  /* Deciding to do with what we were sent */
+	in_msgindone  = 0x25,  /* Decide what to do with what we got    */
 	in_msgout     = 0x26,  /* Sending message to target             */
 	in_msgoutdone = 0x27,  /* Done sending msg out                  */
 	in_cmdbegin   = 0x28,  /* Sending cmd after abnormal selection  */
@@ -163,9 +155,11 @@ struct proc_dir_entry proc_scsi_esp = {
 	S_IFDIR | S_IRUGO | S_IXUGO, 2
 };
 
+/* The master ring of all esp hosts we are managing in this driver. */
 static struct Sparc_ESP *espchain;
 static int esps_running = 0;
 
+/* Forward declarations. */
 static void esp_intr(int irq, void *dev_id, struct pt_regs *pregs);
 static void esp_done(struct Sparc_ESP *esp, int error);
 
@@ -379,31 +373,6 @@ extern inline void esp_cmd(struct Sparc_ESP *esp, struct Sparc_ESP_regs *eregs,
  *   is really stupid.  If we notice the target is dropping the
  *   bus, and we have been allowing it to disconnect, we clear
  *   the disconnect flag.
- *
- *   XXX When and how to first set the disconnect flag initially? XXX
- *
- *   XXX Tagged commands?  Linked commands, if at all? XXX
- *
- *   The scsi_pointer member of a command structure is used for a few
- *   things.  We hold the scatter list, if any, here first of all.  Since
- *   we may need to virtually remap some transfers to different addresses
- *   we keep track of this in the dvma_address member per scatter, before
- *   we call the completion routine we call the mmu specific unmapping
- *   routine which is expected to set all the dvma_address fields to NULL
- *   so that the target driver does not get confused.
- *   As expected the Status and Message members of the scsi_pointer struct
- *   hold the information few to us by the target when a command completes.
- *   The have_data_in field is used as our "save/restore pointers" save area.
- *   To make scatter and non-scatter work correctly, this value is said
- *   to be the logic offset from the beggining of this data transfer.  So
- *   if for example, the target disconnects (legally) in the middle of
- *   the third scatter list element we will save have_data_in to be the
- *   (length_of_scatter_element1 + length_of_scatter_element2 +
- *    how_far_we_got_in_scatter_element3).  This works out perfectly because
- *   this is what the numbers mean when the target gives us a modify data
- *   pointers message.
- *   The phase keeps track of the state of the ESP driver for this particular
- *   command.  We hold the previous phase in the sent_command field.
  */
 
 
@@ -487,7 +456,7 @@ static inline void esp_reset_dma(struct Sparc_ESP *esp)
 	switch(esp->dma->revision) {
 	case dvmarev2:
 		/* This is the gate array found in the sun4m
-		 * NCR SBUS I/O subsystem onboard.
+		 * NCR SBUS I/O subsystem.
 		 */
 		if(esp->erev != esp100)
 			dregs->cond_reg |= DMA_3CLKS;
@@ -501,6 +470,7 @@ static inline void esp_reset_dma(struct Sparc_ESP *esp)
 		}
 		break;
 	case dvmaesc1:
+		/* This is the DMA unit found on SCSI/Ether cards. */
 		dregs->cond_reg |= DMA_ADD_ENABLE;
 		dregs->cond_reg &= ~DMA_BCNT_ENAB;
 		if(!can_do_burst32 && can_do_burst16) {
@@ -533,8 +503,9 @@ static inline void esp_reset_esp(struct Sparc_ESP *esp, struct Sparc_ESP_regs *e
 	eregs->esp_timeo = esp->neg_defp;
 
 	/* This is the only point at which it is reliable to read
-	 * the ID-code for a fast ESP chip variant.
+	 * the ID-code for a fast ESP chip variants.
 	 */
+	esp->max_period = ((35 * esp->ccycle) / 1000);
 	if(esp->erev == fast) {
 		version = eregs->esp_uid;
 		family_code = (version & 0xf8) >> 3;
@@ -547,11 +518,8 @@ static inline void esp_reset_esp(struct Sparc_ESP *esp, struct Sparc_ESP_regs *e
 		       (esp->erev == fas236) ? "fas236" : "fas100a",
 		       family_code, (version & 7));
 
-
-		esp->max_period = ((35 * esp->ccycle) / 1000);
 		esp->min_period = ((4 * esp->ccycle) / 1000);
 	} else {
-		esp->max_period = ((35 * esp->ccycle) / 1000);
 		esp->min_period = ((5 * esp->ccycle) / 1000);
 	}
 	esp->max_period = (esp->max_period + 3)>>2;
@@ -953,8 +921,7 @@ esp_irq_acquired:
 	return esps_in_use;
 }
 
-/*
- * The info function will return whatever useful
+/* The info function will return whatever useful
  * information the developer sees fit.  If not provided, then
  * the name field will be used instead.
  */
@@ -1037,16 +1004,14 @@ static inline void esp_exec_cmd(struct Sparc_ESP *esp)
 	int lun, target;
 	int i;
 
-	/* Try to save the register access. */
-	if(esp->disconnected_SC && DMA_IRQ_P(dregs))
-		return; /* Hold off, we've been reselected. */
+	/* Hold off if we've been reselected. */
+	if(esp->disconnected_SC && DMA_IRQ_P(dregs)) return;
 
 	/* Grab first member of the issue queue. */
 	SCptr = esp->current_SC = remove_first_SC(&esp->issue_SC);
 
 	/* Safe to panic here because current_SC is null. */
-	if(!SCptr)
-		panic("esp: esp_exec_cmd and issue queue is NULL");
+	if(!SCptr) panic("esp: esp_exec_cmd and issue queue is NULL");
 
 	SDptr = SCptr->device;
 	lun = SCptr->lun;
@@ -1203,10 +1168,9 @@ static inline void esp_exec_cmd(struct Sparc_ESP *esp)
 	/* Set up the DMA and ESP counters */
 	eregs->esp_tclow = i;
 	eregs->esp_tcmed = 0;
-	dregs->cond_reg &= ~(DMA_ST_WRITE);
-	dregs->cond_reg |= DMA_ENABLE;
+	dregs->cond_reg = ((dregs->cond_reg & ~(DMA_ST_WRITE)) | DMA_ENABLE);
 	if(esp->dma->revision == dvmaesc1)
-		if(i)
+		if(i) /* Workaround ESC gate array SBUS rerun bug. */
 			dregs->cnt = (PAGE_SIZE);
 	dregs->st_addr = esp->esp_command;
 
@@ -1419,13 +1383,14 @@ int esp_abort(Scsi_Cmnd *SCptr)
 		if(don)
 			DMA_INTSON(dregs);
 		restore_flags(flags);
-		return SCSI_ABORT_SNOOZE;
+		return SCSI_ABORT_BUSY;
 	}
 
 	/* It's disconnected, we have to reconnect to re-establish
-	 * the nexus and tell the device to abort.
-	 *
-	 * XXX write this code.
+	 * the nexus and tell the device to abort.  However, we really
+	 * cannot 'reconnect' per se, therefore we tell the upper layer
+	 * the safest thing we can.  This is, wait a bit, if nothing
+	 * happens, we are really hung so reset the bug.
 	 */
 
 	if(don)
@@ -1504,7 +1469,7 @@ static inline void esp_done(struct Sparc_ESP *esp, int error)
 		/* End of critical section... */
 	} else {
 		/* Panic is safe as current_SC is null so we may still
-		 * be able to accept more commands to sync buffers.
+		 * be able to accept more commands to sync disk buffers.
 		 */
 		ESPLOG(("panicing\n"));
 		panic("esp: done() called with NULL esp->current_SC");
@@ -1642,23 +1607,24 @@ static inline void dma_drain(struct sparc_dma_registers *dregs, enum dvma_rev dr
 
 		case dvmarev3:
 		case dvmaesc1:
-			/* XXX Wheee, this kills the bus, add some udelay()'s. */
 			while(dregs->cond_reg & DMA_FIFO_ISDRAIN)
-				barrier();
+				udelay(1);
 		};
 	}
 }
 
 static inline void dma_invalidate(struct sparc_dma_registers *dregs)
 {
-	/* XXX Wheee, this kills the bus, add some udelay()'s. */
-	while(dregs->cond_reg & DMA_PEND_READ)
-		barrier();
+	unsigned long tmp;
 
-	/* XXX Wheee, fix this too, we're flooding the bus here. */
-	dregs->cond_reg &= ~(DMA_ENABLE | DMA_ST_WRITE | DMA_BCNT_ENAB);
-	dregs->cond_reg |= DMA_FIFO_INV;
-	dregs->cond_reg &= ~(DMA_FIFO_INV);
+	while(dregs->cond_reg & DMA_PEND_READ)
+		udelay(1);
+
+	tmp = dregs->cond_reg;
+	tmp &= ~(DMA_ENABLE | DMA_ST_WRITE | DMA_BCNT_ENAB);
+	tmp |= DMA_FIFO_INV;
+	dregs->cond_reg = tmp;
+	dregs->cond_reg = (tmp & ~(DMA_FIFO_INV));
 }
 
 static inline void dma_flashclear(struct sparc_dma_registers *dregs, enum dvma_rev drev)
@@ -1740,7 +1706,7 @@ static inline int sreg_dataoutp(unchar sreg)
 /* The ESP100 when in synchronous data phase, can mistake a long final
  * REQ pulse from the target as an extra byte, it places whatever is on
  * the data lines into the fifo.  For now, we will assume when this
- * happens is that the target is a bit quirky and we don't want to
+ * happens that the target is a bit quirky and we don't want to
  * be talking synchronously to it anyways.  Regardless, we need to
  * tell the ESP to eat the extraneous byte so that we can proceed
  * to the next phase.
@@ -1824,8 +1790,8 @@ static inline int reconnect_lun(struct Sparc_ESP *esp, struct Sparc_ESP_regs *er
 	return lun & 7;
 }
 
-/* This puts the driver in a state where it can continue a command that
- * is being continued via reselection.
+/* This puts the driver in a state where it can revitalize a command that
+ * is being continued due to reselection.
  */
 static inline void esp_connect(struct Sparc_ESP *esp, struct Sparc_ESP_regs *eregs,
 			       Scsi_Cmnd *sp)
@@ -1854,7 +1820,7 @@ static inline void esp_reconnect(struct Sparc_ESP *esp, Scsi_Cmnd *sp)
 
 /* Begin message in phase. */
 static inline int esp_do_msgin(struct Sparc_ESP *esp, struct Sparc_ESP_regs *eregs,
-			struct sparc_dma_registers *dregs)
+			       struct sparc_dma_registers *dregs)
 {
 	esp_cmd(esp, eregs, ESP_CMD_FLUSH);
 	esp_maybe_nop(esp, eregs);
@@ -2034,7 +2000,7 @@ static inline int esp_do_data_finale(struct Sparc_ESP *esp,
 		/* NO MATTER WHAT, we advance the scatterlist,
 		 * if the target should decide to disconnect
 		 * in between scatter chunks (which is common)
-		 * we could die horribly!  I used have the sg
+		 * we could die horribly!  I used to have the sg
 		 * advance occur only if we are going back into
 		 * (or are staying in) a data phase, you can
 		 * imagine the hell I went through trying to
@@ -2220,7 +2186,7 @@ static int esp_do_status(struct Sparc_ESP *esp, struct Sparc_ESP_regs *eregs,
 
 		/* Wait till the first bits settle. */
 		while(esp->esp_command[0] == 0xff)
-			barrier();
+			udelay(1);
 
 		ESPSTAT(("got something, "));
 		/* ESP chimes in with one of
@@ -3083,7 +3049,7 @@ static inline int esp_do_msgoutdone(struct Sparc_ESP *esp, struct Sparc_ESP_regs
 {
 	if(esp->msgout_len > 1) {
 		while(dregs->cond_reg & DMA_PEND_READ)
-			barrier();
+			udelay(1);
 		dregs->cond_reg &= ~(DMA_ENABLE);
 		dma_invalidate(dregs);
 	}
@@ -3272,7 +3238,7 @@ v		 * - DMA setup to go in one direction, SCSI
 
 	esp->ireg = eregs->esp_intrpt;   /* Unlatch intr and stat regs */
 
-	/* No current cmd is only valid this point when there are
+	/* No current cmd is only valid at this point when there are
 	 * commands off the bus or we are trying a reset.
 	 */
 	if(!SCptr && !esp->disconnected_SC && !(esp->ireg & ESP_INTR_SR)) {

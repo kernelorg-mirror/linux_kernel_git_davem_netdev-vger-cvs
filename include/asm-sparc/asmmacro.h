@@ -68,7 +68,7 @@
  * have to appropriate code to actually release the kernel
  * entry lock.
  */
-#define RESTORE_ALL b,a	ret_trap_entry;
+#define RESTORE_ALL b ret_trap_entry; clr %l6;
 
 #ifndef __SMP__
 

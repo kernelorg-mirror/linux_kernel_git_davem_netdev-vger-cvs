@@ -1,4 +1,4 @@
-/*  $Id: signal.c,v 1.47 1996-09-05 10:39:24 davem Exp $
+/*  $Id: signal.c,v 1.48 1996-10-03 18:32:32 davem Exp $
  *  linux/arch/sparc/kernel/signal.c
  *
  *  Copyright (C) 1991, 1992  Linus Torvalds
@@ -25,7 +25,8 @@
 #define _BLOCKABLE (~(_S(SIGKILL) | _S(SIGSTOP)))
 
 asmlinkage int sys_waitpid(pid_t pid, unsigned long *stat_addr, int options);
-asmlinkage int do_signal(unsigned long oldmask, struct pt_regs * regs);
+asmlinkage int do_signal(unsigned long oldmask, struct pt_regs * regs,
+			 unsigned long orig_o0, int ret_from_syscall);
 
 /* This turned off for production... */
 /* #define DEBUG_FATAL_SIGNAL 1 */
@@ -54,7 +55,7 @@ asmlinkage inline void _sigpause_common(unsigned int set, struct pt_regs *regs)
 	while (1) {
 		current->state = TASK_INTERRUPTIBLE;
 		schedule();
-		if (do_signal(mask, regs)) {
+		if (do_signal(mask, regs, 0, 0)) {
 			/*
 			 * Return -EINTR and set condition code here,
 			 * so the interrupted system call actually returns
@@ -419,7 +420,8 @@ asmlinkage int svr4_setcontext (svr4_ucontext_t *c, struct pt_regs *regs)
  * stack-frames in one go after that.
  */
 
-asmlinkage int do_signal(unsigned long oldmask, struct pt_regs * regs)
+asmlinkage int do_signal(unsigned long oldmask, struct pt_regs * regs,
+			 unsigned long orig_o0, int ret_from_syscall)
 {
 	unsigned long mask = ~current->blocked;
 	unsigned long handler_signal = 0;
@@ -501,11 +503,11 @@ asmlinkage int do_signal(unsigned long oldmask, struct pt_regs * regs)
 			}
 		}
 		/* OK, we're invoking a handler. */
-		if(regs->psr & PSR_C) {
+		if(ret_from_syscall) {
 			if (regs->u_regs[UREG_I0] == ERESTARTNOHAND) {
 			        regs->u_regs[UREG_I0] = EINTR;
                         } else if(regs->u_regs[UREG_I0] == ERESTARTSYS && !(sa->sa_flags & SA_RESTART)) {
-				regs->u_regs[UREG_I0] = regs->u_regs[UREG_G0];
+				regs->u_regs[UREG_I0] = orig_o0;
 				regs->pc -= 4;
 				regs->npc -= 4;
 			}
@@ -513,12 +515,12 @@ asmlinkage int do_signal(unsigned long oldmask, struct pt_regs * regs)
 		handler_signal |= 1 << (signr - 1);
 		mask &= ~sa->sa_mask;
 	}
-	if((regs->psr & PSR_C) &&
+	if(ret_from_syscall &&
 	   (regs->u_regs[UREG_I0] == ERESTARTNOHAND ||
 	    regs->u_regs[UREG_I0] == ERESTARTSYS ||
 	    regs->u_regs[UREG_I0] == ERESTARTNOINTR)) {
 		/* replay the system call when we are done */
-		regs->u_regs[UREG_I0] = regs->u_regs[UREG_G0];
+		regs->u_regs[UREG_I0] = orig_o0;
 		regs->pc -= 4;
 		regs->npc -= 4;
 	}

@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.113 1996-10-02 17:36:52 davem Exp $
+/* $Id: entry.S,v 1.114 1996-10-03 18:32:25 davem Exp $
  * arch/sparc/kernel/entry.S:  Sparc trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -1247,10 +1247,6 @@ flush_patch_three:
 	.align	4
 	.globl	linux_sparc_syscall
 linux_sparc_syscall:
-	/* Yeeee... took out the lowsys garbage for now,
-	 * it was too hairy.
-	 */
-
 	/* Direct access to user regs, must faster. */
 	cmp	%g1, NR_SYSCALLS
 	blu,a	1f
@@ -1284,7 +1280,7 @@ syscall_is_too_hard:
 2:
 	mov	%i1, %o1
 	mov	%i2, %o2
-	st	%i0, [%sp + REGWIN_SZ + PT_G0]	! for restarting syscalls
+	mov	%i0, %l5
 	mov	%i3, %o3
 	mov	%i4, %o4
 	call	%l7
@@ -1295,28 +1291,30 @@ syscall_is_too_hard:
 	.globl	C_LABEL(ret_sys_call)
 C_LABEL(ret_sys_call):
 	ld	[%sp + REGWIN_SZ + PT_I0], %o0
-	set	PSR_C, %l6
+	set	PSR_C, %g2
 	cmp	%o0, -ENOIOCTLCMD
 	bgeu	1f
-	 ld	[%sp + REGWIN_SZ + PT_PSR], %l5
+	 ld	[%sp + REGWIN_SZ + PT_PSR], %g3
 
 	/* System call success, clear Carry condition code. */		
-	andn	%l5, %l6, %l5
+	andn	%g3, %g2, %g3
+	clr	%l6
 	b	2f
-	 st	%l5, [%sp + REGWIN_SZ + PT_PSR]	
+	 st	%g3, [%sp + REGWIN_SZ + PT_PSR]	
 
 1:
 	/* System call failure, set Carry condition code.
 	 * Also, get abs(errno) to return to the process.
 	 */
 	sub	%g0, %o0, %o0
-	or	%l5, %l6, %l5
+	or	%g3, %g2, %g3
 	st	%o0, [%sp + REGWIN_SZ + PT_I0]
-	st	%l5, [%sp + REGWIN_SZ + PT_PSR]
+	mov	1, %l6
+	st	%g3, [%sp + REGWIN_SZ + PT_PSR]
 
 2:
-	ld	[%curptr + 0x14], %l5
-	andcc	%l5, 0x20, %g0
+	ld	[%curptr + 0x14], %g2
+	andcc	%g2, 0x20, %g0
 	be,a	3f
 	 ld	[%sp + REGWIN_SZ + PT_NPC], %l1	/* pc  = npc   */
 
@@ -1328,9 +1326,8 @@ C_LABEL(ret_sys_call):
 3:
 	add	%l1, 0x4, %l2			/* npc = npc+4 */
 	st	%l1, [%sp + REGWIN_SZ + PT_PC]
-	st	%l2, [%sp + REGWIN_SZ + PT_NPC]
-
-	RESTORE_ALL
+	b	ret_trap_entry
+	 st	%l2, [%sp + REGWIN_SZ + PT_NPC]
 
 	/*
 	 * Solaris system calls and indirect system calls enter here.
@@ -1377,7 +1374,7 @@ solaris_is_too_hard:
 	mov	%i0, %o0
 	mov	%i1, %o1
 	mov	%i2, %o2
-	st	%i0, [%sp + REGWIN_SZ + PT_G0]	! for restarting syscalls
+	mov	%i0, %l5
 	mov	%i3, %o3
 	mov	%i4, %o4
 #ifdef OLD_SOLARIS
@@ -1390,15 +1387,16 @@ solaris_is_too_hard:
 #endif
 
 	st	%o0, [%sp + REGWIN_SZ + PT_I0]
-	set	PSR_C, %l6
+	set	PSR_C, %g2
 	cmp	%o0, -ENOIOCTLCMD
 	bgeu	1f
-	 ld	[%sp + REGWIN_SZ + PT_PSR], %l5
+	 ld	[%sp + REGWIN_SZ + PT_PSR], %g3
 
 	/* System call success, clear Carry condition code. */		
-	andn	%l5, %l6, %l5
+	andn	%g3, %g2, %g3
+	clr	%l6
 	b	2f
-	 st	%l5, [%sp + REGWIN_SZ + PT_PSR]	
+	 st	%g3, [%sp + REGWIN_SZ + PT_PSR]	
 
 1:
 	/* System call failure, set Carry condition code.
@@ -1409,18 +1407,18 @@ solaris_is_too_hard:
 	or	%o3, %lo(C_LABEL(solaris_xlatb_rorl)), %o3
 	sll	%o0, 2, %o0
 	ld	[%o3 + %o0], %o0
+	mov	1, %l6
 	st	%o0, [%sp + REGWIN_SZ + PT_I0]
-	or	%l5, %l6, %l5
-	st	%l5, [%sp + REGWIN_SZ + PT_PSR]
+	or	%g3, %g2, %g3
+	st	%g3, [%sp + REGWIN_SZ + PT_PSR]
 
 	/* Advance the pc and npc over the trap instruction. */
 2:
 	ld	[%sp + REGWIN_SZ + PT_NPC], %l1	/* pc  = npc   */
 	add	%l1, 0x4, %l2			/* npc = npc+4 */
 	st	%l1, [%sp + REGWIN_SZ + PT_PC]
-	st	%l2, [%sp + REGWIN_SZ + PT_NPC]
-
-	RESTORE_ALL
+	b	ret_trap_entry
+	 st	%l2, [%sp + REGWIN_SZ + PT_NPC]
 
 	/* {net, open}bsd system calls enter here... */
 	.align	4
@@ -1451,22 +1449,23 @@ bsd_is_too_hard:
 	mov	%i0, %o0
 	mov	%i1, %o1
 	mov	%i2, %o2
-	st	%i0, [%sp + REGWIN_SZ + PT_G0]	! for restarting syscalls
+	mov	%i0, %l5
 	mov	%i3, %o3
 	mov	%i4, %o4
 	call	%l7
 	 mov	%i5, %o5
 
 	st	%o0, [%sp + REGWIN_SZ + PT_I0]
-	set	PSR_C, %l6
+	set	PSR_C, %g2
 	cmp	%o0, -ENOIOCTLCMD
 	bgeu	1f
-	 ld	[%sp + REGWIN_SZ + PT_PSR], %l5
+	 ld	[%sp + REGWIN_SZ + PT_PSR], %g3
 
 	/* System call success, clear Carry condition code. */		
-	andn	%l5, %l6, %l5
+	andn	%g3, %g2, %g3
+	clr	%l6
 	b	2f
-	 st	%l5, [%sp + REGWIN_SZ + PT_PSR]	
+	 st	%g3, [%sp + REGWIN_SZ + PT_PSR]	
 
 1:
 	/* System call failure, set Carry condition code.
@@ -1479,18 +1478,18 @@ bsd_is_too_hard:
 	sll	%o0, 2, %o0
 	ld	[%o3 + %o0], %o0
 #endif
+	mov	1, %l6
 	st	%o0, [%sp + REGWIN_SZ + PT_I0]
-	or	%l5, %l6, %l5
-	st	%l5, [%sp + REGWIN_SZ + PT_PSR]
+	or	%g3, %g2, %g3
+	st	%g3, [%sp + REGWIN_SZ + PT_PSR]
 
 	/* Advance the pc and npc over the trap instruction. */
 2:
 	ld	[%sp + REGWIN_SZ + PT_NPC], %l1	/* pc  = npc   */
 	add	%l1, 0x4, %l2			/* npc = npc+4 */
 	st	%l1, [%sp + REGWIN_SZ + PT_PC]
-	st	%l2, [%sp + REGWIN_SZ + PT_NPC]
-
-	RESTORE_ALL
+	b	ret_trap_entry
+	 st	%l2, [%sp + REGWIN_SZ + PT_NPC]
 
 /* Saving and restoring the FPU state is best done from lowlevel code.
  *

@@ -1,4 +1,4 @@
-/* $Id: rtrap.S,v 1.31 1996-10-02 17:36:57 davem Exp $
+/* $Id: rtrap.S,v 1.32 1996-10-03 18:32:29 davem Exp $
  * rtrap.S: Return from Sparc trap low-level code.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -74,9 +74,9 @@ ret_trap_entry:
 	 wr	%t_psr, 0x0, %psr
 
 1:
-	ld	[%twin_tmp1 + %lo(C_LABEL(need_resched))], %twin_tmp2
+	ld	[%twin_tmp1 + %lo(C_LABEL(need_resched))], %g2
 
-	cmp	%twin_tmp2, 0
+	cmp	%g2, 0
 	be	signal_p
 	 nop
 
@@ -84,12 +84,14 @@ ret_trap_entry:
 	 nop
 
 signal_p:
-	ld	[%curptr + TASK_SIGNAL], %twin_tmp2
+	ld	[%curptr + TASK_SIGNAL], %g2
 	ld	[%curptr + TASK_BLOCKED], %o0
-	andncc	%twin_tmp2, %o0, %g0
+	andncc	%g2, %o0, %g0
 	be,a	ret_trap_continue
 	 ld	[%sp + REGWIN_SZ + PT_PSR], %t_psr
 
+	mov	%l5, %o2
+	mov	%l6, %o3
 	call	C_LABEL(do_signal)
 	 add	%sp, REGWIN_SZ, %o1	! pt_regs ptr
 
