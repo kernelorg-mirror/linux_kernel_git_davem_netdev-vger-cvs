@@ -144,10 +144,15 @@ start_ldr:
 	mr	r3, r11
         mr      r21, r11
 	bl      serial_init		/* Init MBX serial port */
+
+	lis	r8, 0xfa200000@h	/* Disable Ethernet SCC */
+	li	r0, 0
+	stw	r0, 0x0a00(r8)
+
 	mr      r11, r21
 	lis	r8,start@h
 	ori	r8,r8,start@l
-	lis	r9,end@h
+	li	r9,end@h
 	ori	r9,r9,end@l
 	sub	r7,r8,r9
 	srwi	r7,r7,2
@@ -166,6 +171,7 @@ start_ldr:
 	   as ptr to residual -- Cort*/
 	lis	r6,cmd_line@h
 	ori	r6,r6,cmd_line@l
+	lwz	r6, 0(r6)
 	subi	r7,r6,1
 00:	lbzu	r2,1(r7)
 	cmpi	0,r2,0
