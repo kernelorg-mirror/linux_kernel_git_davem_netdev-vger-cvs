@@ -223,7 +223,7 @@ struct sock
 	volatile unsigned short	user_mss;  /* mss requested by user in ioctl */
 	volatile unsigned short	max_window;
 	unsigned long 		window_clamp;
-	volatile unsigned short	ssthresh;
+	unsigned int		ssthresh;
 	unsigned short		num;
 	volatile unsigned short	cong_window;
 	volatile unsigned short	cong_count;
@@ -413,7 +413,7 @@ extern void __release_sock(struct sock *sk);
 
 static inline void lock_sock(struct sock *sk)
 {
-#if 1
+#if 0
 /* debugging code: the test isn't even 100% correct, but it can catch bugs */
 /* Note that a double lock is ok in theory - it's just _usually_ a bug */
 	if (sk->users) {
@@ -429,7 +429,7 @@ here:
 static inline void release_sock(struct sock *sk)
 {
 	barrier();
-#if 1
+#if 0
 /* debugging code: remove me when ok */
 	if (sk->users == 0) {
 		__label__ here;
@@ -438,7 +438,7 @@ static inline void release_sock(struct sock *sk)
 here:
 	}
 #endif
-	if (!--sk->users)
+	if ((sk->users = sk->users-1) == 0)
 		__release_sock(sk);
 }
 

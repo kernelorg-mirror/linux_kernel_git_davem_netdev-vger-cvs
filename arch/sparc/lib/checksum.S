@@ -32,26 +32,27 @@
 	 *    with no exceptions!  If you don't understand
 	 *    why you need to abide by this then you shouldn't
 	 *    be touching this code, QED.
+	 *
+	 * TODO:
+	 *  1) Get rid of extraneous addxcc %g0, %g0, %g0 instructions,
+	 *     problem right now is I have nothing to replace them with
+	 *     in the delay slots, so for now they stay until I figure
+	 *     it out.
 	 */
 
-#define CSUM_BIGCHUNK(ptr, accum, offset, tmp1, tmp2) \
-	ld	[%ptr + offset + 0x1c], %tmp1;        \
-	ld	[%ptr + offset + 0x18], %tmp2;        \
-	addxcc	%tmp1, %accum, %accum;                \
-	ld	[%ptr + offset + 0x14], %tmp1;        \
-	addxcc	%tmp2, %accum, %accum;                \
-	ld	[%ptr + offset + 0x10], %tmp2;        \
-	addxcc	%tmp1, %accum, %accum;                \
-	ld	[%ptr + offset + 0x0c], %tmp1;        \
-	addxcc	%tmp2, %accum, %accum;                \
-	ld	[%ptr + offset + 0x08], %tmp2;        \
-	addxcc	%tmp1, %accum, %accum;                \
-	ld	[%ptr + offset + 0x04], %tmp1;        \
-	addxcc	%tmp2, %accum, %accum;                \
-	ld	[%ptr + offset + 0x00], %tmp2;        \
-	addxcc	%tmp1, %accum, %accum;                \
-	addxcc	%tmp2, %accum, %accum;
-	
+	/* The scheme of things is, we assume a cache miss on the
+	 * first load and the second load can not pair with the
+	 * first one anyways.  Regardless of what happens to
+	 * the first load the second one will indeed pair every
+	 * time with the add, and the same goes for each ld/addxcc
+	 * duo as well.  We eat one dead cycle at the end to catch
+	 * up with the missed addxcc at the top.  Note how we work
+	 * the cache backwards, this is the only way to guarentee
+	 * a real hit in all subsequent loads for all Sparc cache
+	 * types.
+	 *
+	 * XXX Can this be scheduled into only one stall?
+	 */
 #define CSUM_BIGCHUNK_FIRST(ptr, accum, offset, tmp1, tmp2) \
 	ld	[%ptr + offset + 0x1c], %tmp1;        \
 	ld	[%ptr + offset + 0x18], %tmp2;        \
@@ -70,6 +71,35 @@
 	addxcc	%tmp1, %accum, %accum;                \
 	addxcc	%tmp2, %accum, %accum;
 	
+#define CSUM_BIGCHUNK(ptr, accum, offset, tmp1, tmp2) \
+	ld	[%ptr + offset + 0x1c], %tmp1;        \
+	ld	[%ptr + offset + 0x18], %tmp2;        \
+	addxcc	%tmp1, %accum, %accum;                \
+	ld	[%ptr + offset + 0x14], %tmp1;        \
+	addxcc	%tmp2, %accum, %accum;                \
+	ld	[%ptr + offset + 0x10], %tmp2;        \
+	addxcc	%tmp1, %accum, %accum;                \
+	ld	[%ptr + offset + 0x0c], %tmp1;        \
+	addxcc	%tmp2, %accum, %accum;                \
+	ld	[%ptr + offset + 0x08], %tmp2;        \
+	addxcc	%tmp1, %accum, %accum;                \
+	ld	[%ptr + offset + 0x04], %tmp1;        \
+	addxcc	%tmp2, %accum, %accum;                \
+	ld	[%ptr + offset + 0x00], %tmp2;        \
+	addxcc	%tmp1, %accum, %accum;                \
+	addxcc	%tmp2, %accum, %accum;
+	
+	/* We keep track of _minimal_ state.  Note the trick
+	 * where we only modify the len parameter to become aligned
+	 * at the beginning and that is it!  For the rest, simple
+	 * srl into %g7 for the big unrolled 128byte loop and
+	 * low order bit tests on the len value for the remaining
+	 * expansions work just fine and minimize starvation on the
+	 * register ports of the chip.
+	 *
+	 * XXX I'd like to get away with even less state...
+	 */
+
 	.align 4
 	.globl	C_LABEL(csum_partial), C_LABEL(csum_partial_end)
 C_LABEL(csum_partial):		/* %o0=buff %o1=len %o2=sum */
@@ -94,8 +124,46 @@ C_LABEL(csum_partial):		/* %o0=buff %o1=len %o2=sum */
 	sll	%o5, 16, %o5
 	srl	%o2, 16, %o2
 	or	%o5, %o2, %o2
-	srl	%o1, 7, %g7
 2:
+	/* Now that we are longword aligned we go for 32-byte
+	 * alignment to make the cache trickles in the unrolled
+	 * loops stall only twice per macro expansion.  But first see
+	 * if at least 32 bytes are left in buff.  These instructions
+	 * to get ourselves aligned are _petty_ cycles compared to the
+	 * kind of cycles we eat below in the unrolled loops if
+	 * we are not cache line aligned.
+	 *
+	 * XXX expand this alignment loop into one sequence which looks
+	 * XXX like
+	 * XXX
+	 * XXX      set forward_label, %reg
+	 * XXX      sll longs_to_go, 3, %offset
+	 * XXX      jmpl %reg + %offset, %g0
+	 * XXX       addcc %g0, %g0, %g0	! clear %psr.Carry
+	 * XXX forward_label:
+	 * XXX      bunch 'o' loads/n/stores/addxcc's
+	 * XXX      addx %g0, %g0, %g0
+	 * XXX big_128byte_loop:
+	 */
+	cmp	%o1, 32
+	ble	8f
+	 andcc	%o1, 0x20, %g0
+
+	andcc	%o1, 0x1c, %g0
+	be	0f
+	 srl	%o1, 5, %g7
+1:
+	ld	[%o0 + 0x00], %o4
+	addcc	%o4, %o2, %o2
+	sub	%o1, 0x4, %o1
+	addx	%g0, %o2, %o2
+	subcc	%g7, 1, %g7
+	bne	1b
+	 add	%o0, 4, %o0
+
+0:
+	srl	%o1, 7, %g7
+9:
 	orcc	%g0, %g7, %g0
 	bne,a	1f
 	 addcc	%g0, %g0, %g0		! clear carry flag XXX no longer needed
@@ -119,7 +187,7 @@ C_LABEL(csum_partial):		/* %o0=buff %o1=len %o2=sum */
 	bne	1f
 	 addcc	%g0, %g0, %g0		! clear carry flag XXX no longer needed
 
-	b	2f
+	b	8f
 	 andcc	%o1, 0x20, %g0
 
 	/* CSUM 64 byte end cruft. */
@@ -130,7 +198,7 @@ C_LABEL(csum_partial):		/* %o0=buff %o1=len %o2=sum */
 	addx	%g0, %o2, %o2
 
 	andcc	%o1, 0x20, %g0
-2:
+8:
 	bne	1f
 	 addcc	%g0, %g0, %g0		! clear carry flag XXX no longer needed
 
@@ -188,17 +256,28 @@ C_LABEL(csum_partial):		/* %o0=buff %o1=len %o2=sum */
 	 mov	%o2, %o0
 C_LABEL(csum_partial_end):
 
-#define CSUMCOPY_BIGCHUNK(src, dest, accum, offset, t0, t1, t2, t3, t4, t5) \
+	/* The time between the third ldd and the following ldd must be
+	 * as short as possible.  We want to take no risk that any of the
+	 * stores in between (or an IRQ) blow the cache line we worked so
+	 * hard to bring in.
+	 *
+	 * XXX Experiment with doing a ld[%dest], %g0 at the top before the
+	 * XXX first store.  Not only would that help with caches which do
+	 * XXX not write allocate, it may make the cache access patterns
+	 * XXX look a bit better.  It may end up just becoming a dead cycle,
+	 * XXX we'll see.
+	 */
+#define CSUMCOPY_BIGCHUNK_FIRST(src, dest, accum, offset, t0, t1, t2, t3, t4, t5) \
 	ldd	[%src + offset + 0x18], %t0; \
 	ldd	[%src + offset + 0x10], %t2; \
 	ldd	[%src + offset + 0x08], %t4; \
 	st	%t0, [%dest + offset + 0x18]; \
-	addxcc	%t0, %accum, %accum; \
+	addcc	%t0, %accum, %accum; \
 	st	%t1, [%dest + offset + 0x1c]; \
 	addxcc	%t1, %accum, %accum; \
 	st	%t2, [%dest + offset + 0x10]; \
-	addxcc	%t2, %accum, %accum; \
 	ldd	[%src + offset + 0x00], %t0; \
+	addxcc	%t2, %accum, %accum; \
 	st	%t3, [%dest + offset + 0x14]; \
 	addxcc	%t3, %accum, %accum; \
 	st	%t4, [%dest + offset + 0x08]; \
@@ -210,17 +289,17 @@ C_LABEL(csum_partial_end):
 	st	%t1, [%dest + offset + 0x04]; \
 	addxcc	%t1, %accum, %accum; \
 
-#define CSUMCOPY_BIGCHUNK_FIRST(src, dest, accum, offset, t0, t1, t2, t3, t4, t5) \
+#define CSUMCOPY_BIGCHUNK(src, dest, accum, offset, t0, t1, t2, t3, t4, t5) \
 	ldd	[%src + offset + 0x18], %t0; \
 	ldd	[%src + offset + 0x10], %t2; \
 	ldd	[%src + offset + 0x08], %t4; \
 	st	%t0, [%dest + offset + 0x18]; \
-	addcc	%t0, %accum, %accum; \
+	addxcc	%t0, %accum, %accum; \
 	st	%t1, [%dest + offset + 0x1c]; \
 	addxcc	%t1, %accum, %accum; \
 	st	%t2, [%dest + offset + 0x10]; \
-	addxcc	%t2, %accum, %accum; \
 	ldd	[%src + offset + 0x00], %t0; \
+	addxcc	%t2, %accum, %accum; \
 	st	%t3, [%dest + offset + 0x14]; \
 	addxcc	%t3, %accum, %accum; \
 	st	%t4, [%dest + offset + 0x08]; \
@@ -260,6 +339,8 @@ C_LABEL(csum_partial_copy):	/* %o0=src %o1=dst %o2=len %o3=sum */
 	srl	%o3, 16, %o3
 	or	%o5, %o3, %o3
 2:
+
+	/* XXX 32 byte alignment code goes here XXX */
 
 	/* Align source on 8 byte boundry if we need to. */
 	andcc	%o0, 4, %g0

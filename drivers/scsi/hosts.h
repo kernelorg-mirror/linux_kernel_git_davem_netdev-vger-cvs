@@ -20,7 +20,7 @@
 #define _HOSTS_H
 
 /*
-    $Header: /vger/u4/cvs/linux/drivers/scsi/hosts.h,v 1.2 1996/01/14 07:01:26 davem Exp $
+    $Header: /vger/u4/cvs/linux/drivers/scsi/hosts.h,v 1.3 1996/04/16 08:09:38 davem Exp $
 */
 
 #include <linux/proc_fs.h>
@@ -235,7 +235,7 @@ typedef struct	SHT
  * Scsi_Host_Template, except that we have one entry for each
  * actual physical host adapter on the system, stored as a linked
  * list.  Note that if there are 2 aha1542 boards, then there will
- * be two Scsi_Host entries, but only 1 Scsi_Host_Template entries.
+ * be two Scsi_Host entries, but only 1 Scsi_Host_Template entry.
  */
 
 struct Scsi_Host
