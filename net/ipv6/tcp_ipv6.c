@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: tcp_ipv6.c,v 1.40 1997-09-16 17:16:52 freitag Exp $
+ *	$Id: tcp_ipv6.c,v 1.41 1997-09-17 18:50:38 freitag Exp $
  *
  *	Based on: 
  *	linux/net/ipv4/tcp.c
@@ -1149,7 +1149,7 @@ int tcp_v6_rcv(struct sk_buff *skb, struct device *dev,
 		 *	Pull up the IP header.
 		 */
 
-		skb_pull(skb, skb->h.raw - skb->data);
+		__skb_pull(skb, skb->h.raw - skb->data);
 
 		/*
 		 *	Try to use the device checksum if provided.
@@ -1209,11 +1209,6 @@ int tcp_v6_rcv(struct sk_buff *skb, struct device *dev,
 		}
 	}
 
-	if (!sk->prot) {
-		printk(KERN_DEBUG "tcp_rcv: sk->prot == NULL\n");
-		return(0);
-	}
-
 	skb_set_owner_r(skb, sk);
 
 	if (sk->state == TCP_ESTABLISHED) {
@@ -1221,7 +1216,6 @@ int tcp_v6_rcv(struct sk_buff *skb, struct device *dev,
 			goto no_tcp_socket;
 		return 0;
 	}
-
 
 	if (sk->state == TCP_LISTEN) { 
 		__u32 flg = ((u32 *)th)[3]; 

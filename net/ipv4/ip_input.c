@@ -5,7 +5,7 @@
  *
  *		The Internet Protocol (IP) module.
  *
- * Version:	@(#)ip.c	1.0.16b	9/1/93
+ * Version:	$Id: ip_input.c,v 1.20 1997-09-17 18:50:09 freitag Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -402,8 +402,7 @@ int ip_rcv(struct sk_buff *skb, struct device *dev, struct packet_type *pt)
 	 *	is IP we can trim to the true length of the frame.
 	 *	Note this now means skb->len holds ntohs(iph->tot_len).
 	 */
-
-	skb_trim(skb, ntohs(iph->tot_len));
+	__skb_trim(skb, ntohs(iph->tot_len));
 
 	if (skb->dst == NULL) {
 		err = ip_route_input(skb, iph->daddr, iph->saddr, iph->tos, dev);
@@ -435,7 +434,7 @@ int ip_rcv(struct sk_buff *skb, struct device *dev, struct packet_type *pt)
 		opt = &(IPCB(skb)->opt);
 		if (opt->srr) {
 			if (!ipv4_config.source_route) {
-				if (ipv4_config.log_martians)
+				if (ipv4_config.log_martians && net_ratelimit())
 					printk(KERN_INFO "source route option %08lx -> %08lx\n",
 					       ntohl(iph->saddr), ntohl(iph->daddr));
 				goto drop;

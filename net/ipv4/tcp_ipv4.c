@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.67 1997-09-16 20:28:26 freitag Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.68 1997-09-17 18:50:19 freitag Exp $
  *
  *		IPv4 specific functions
  *
@@ -1110,10 +1110,6 @@ struct or_calltable or_ipv4 = {
 #define BACKLOGMAX(sk) ((sk)->max_ack_backlog)
 #endif
 
-/* FIXME: need to check for multicast syns here to satisfy RFC1122
- * 4.2.3.10, p. 104: discard bcast/mcast SYN. I'm not sure if they're
- * filtered out at the IP layer (I think not) 
- */
 int tcp_v4_conn_request(struct sock *sk, struct sk_buff *skb, void *ptr, 
 						__u32 isn)
 {
@@ -1492,28 +1488,25 @@ int tcp_v4_rcv(struct sk_buff *skb, unsigned short len)
 {
 	struct tcphdr *th;
 	struct sock *sk;
-	u32	saddr = skb->nh.iph->saddr;
-	u32	daddr = skb->nh.iph->daddr;
-
-	th = skb->h.th;
 
 	if (skb->pkt_type!=PACKET_HOST)
 		goto discard_it;
 
+	th = skb->h.th;
+
 	/* Pull up the IP header. */
-	skb_pull(skb, skb->h.raw-skb->data);
+	__skb_pull(skb, skb->h.raw - skb->data);
 
 	/* Try to use the device checksum if provided. */
 	switch (skb->ip_summed) {
 	case CHECKSUM_NONE:
 		skb->csum = csum_partial((char *)th, len, 0);
 	case CHECKSUM_HW:
-		if (tcp_v4_check(th,len,saddr,daddr,skb->csum)) {
-			struct iphdr * iph = skb->nh.iph;
- 			printk(KERN_DEBUG "TCPv4 bad checksum from %d.%d.%d.%d:%04x to %d.%d.%d.%d:%04x, len=%d/%d/%d\n",
- 			       NIPQUAD(saddr), ntohs(th->source), NIPQUAD(daddr),
-			       ntohs(th->dest), len, skb->len, ntohs(iph->tot_len));
-					goto discard_it;
+		if (tcp_v4_check(th,len,skb->nh.iph->saddr,skb->nh.iph->daddr,skb->csum)) {
+			printk(KERN_DEBUG "TCPv4 bad checksum from %d.%d.%d.%d:%04x to %d.%d.%d.%d:%04x, len=%d/%d/%d\n",
+ 			       NIPQUAD(skb->nh.iph->saddr), ntohs(th->source), NIPQUAD(skb->nh.iph->daddr),
+			       ntohs(th->dest), len, skb->len, ntohs(skb->nh.iph->tot_len));
+			goto discard_it;
 		}
 	default:
 		/* CHECKSUM_UNNECESSARY */
@@ -1527,7 +1520,7 @@ int tcp_v4_rcv(struct sk_buff *skb, unsigned short len)
 					 skb->dev->pa_addr, IPCB(skb)->redirport);
 	else
 #endif
-	sk = __tcp_v4_lookup(th, saddr, th->source, daddr, th->dest);
+	sk = __tcp_v4_lookup(th, skb->nh.iph->saddr, th->source, skb->nh.iph->daddr, th->dest);
 	if (!sk)
 		goto no_tcp_socket;
 	if(!ipsec_sk_policy(sk,skb))
