@@ -1,4 +1,4 @@
-/* $Id: viking.h,v 1.14 1996-05-03 04:02:20 davem Exp $
+/* $Id: viking.h,v 1.15 1996-06-09 22:12:50 ecd Exp $
  * viking.h:  Defines specific to the GNU/Viking MBUS module.
  *            This is SRMMU stuff.
  *
@@ -7,6 +7,7 @@
 #ifndef _SPARC_VIKING_H
 #define _SPARC_VIKING_H
 
+#include <asm/asi.h>
 #include <asm/mxcc.h>
 
 /* Bits in the SRMMU control register for GNU/Viking modules.
@@ -162,6 +163,36 @@ extern inline void viking_get_dcache_ptag(int set, int block,
 			      "g2", "g3");
 	data[0] = info;
 	data[1] = page;
+}
+
+extern inline void viking_mxcc_turn_off_parity(unsigned long *mregp,
+					       unsigned long *mxcc_cregp)
+{
+	unsigned long mreg = *mregp;
+	unsigned long mxcc_creg = *mxcc_cregp;
+
+	mreg &= ~(VIKING_PCENABLE);
+	mxcc_creg &= ~(MXCC_CTL_PARE);
+
+	__asm__ __volatile__ ("set 1f, %%g2\n\t"
+			      "andcc %%g2, 4, %%g0\n\t"
+			      "bne 2f\n\t"
+			      " nop\n"
+			      "1:\n\t"
+			      "sta %0, [%%g0] %3\n\t"
+			      "sta %1, [%2] %4\n\t"
+			      "b 1f\n\t"
+			      " nop\n\t"
+			      "nop\n"
+			      "2:\n\t"
+			      "sta %0, [%%g0] %3\n\t"
+			      "sta %1, [%2] %4\n"
+			      "1:\n\t" : :
+			      "r" (mreg), "r" (mxcc_creg),
+			      "r" (MXCC_CREG), "i" (ASI_M_MMUREGS),
+			      "i" (ASI_M_MXCC) : "g2");
+	*mregp = mreg;
+	*mxcc_cregp = mxcc_creg;
 }
 
 #endif /* !(_SPARC_VIKING_H) */

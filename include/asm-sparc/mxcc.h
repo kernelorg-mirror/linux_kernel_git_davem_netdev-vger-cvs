@@ -1,4 +1,4 @@
-/* $Id: mxcc.h,v 1.4 1996-04-25 06:13:21 davem Exp $
+/* $Id: mxcc.h,v 1.5 1996-06-09 22:12:53 ecd Exp $
  * mxcc.h:  Definitions of the Viking MXCC registers
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -107,6 +107,27 @@ extern inline void mxcc_set_stream_dst(unsigned long *paddr)
 			      "r" (data0), "r" (data1),
 			      "r" (MXCC_DESSTREAM),
 			      "i" (ASI_M_MXCC) : "g2", "g3");
+}
+
+extern inline unsigned long mxcc_get_creg(void)
+{
+	unsigned long mxcc_control;
+
+	__asm__ __volatile__("set -1, %%g2\n\t"
+			     "set -1, %%g3\n\t"
+			     "stda %%g2, [%1] %2\n\t"
+			     "lda [%3] %2, %0\n\t" :
+			     "=r" (mxcc_control) :
+			     "r" (MXCC_EREG), "i" (ASI_M_MXCC),
+			     "r" (MXCC_CREG) : "g2", "g3");
+	return mxcc_control;
+}
+
+extern inline void mxcc_set_creg(unsigned long mxcc_control)
+{
+	__asm__ __volatile__("sta %0, [%1] %2\n\t" : :
+			     "r" (mxcc_control), "r" (MXCC_CREG),
+			     "i" (ASI_M_MXCC));
 }
 
 #endif /* !(_SPARC_MXCC_H) */
