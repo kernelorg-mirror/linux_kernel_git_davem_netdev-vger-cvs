@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.105 1998/10/06 20:11:04 cort Exp $
+ * $Id: setup.c,v 1.106 1998/10/07 15:09:19 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -24,6 +24,7 @@
 #include <asm/bootinfo.h>
 #include <asm/setup.h>
 #include <asm/amigappc.h>
+#include <asm/smp.h>
 #ifdef CONFIG_MBX
 #include <asm/mbx.h>
 #endif
@@ -345,12 +346,11 @@ int get_cpuinfo(char *buffer)
 	unsigned long i;
 	
 #ifdef __SMP__
-	extern volatile unsigned long cpu_callin_map[NR_CPUS];
-	extern struct cpuinfo_PPC cpu_data[NR_CPUS];
+#define CPU_PRESENT(x) (cpu_callin_map[(x)])
 #define GET_PVR ((long int)(cpu_data[i].pvr))
 #define CD(x) (cpu_data[i].x)
 #else
-	volatile unsigned long cpu_callin_map[1] = {1};
+#define CPU_PRESENT(x) ((x)==0)
 #define smp_num_cpus 1
 #define GET_PVR ((long int)_get_PVR())
 #define CD(x) (x)
@@ -358,7 +358,7 @@ int get_cpuinfo(char *buffer)
 
 	for ( i = 0; i < smp_num_cpus ; i++ )
 	{
-		if ( ! ( cpu_callin_map[i] ) )
+		if ( !CPU_PRESENT(i) )
 			continue;
 		if ( i )
 			len += sprintf(len+buffer,"\n");

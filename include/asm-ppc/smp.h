@@ -25,6 +25,7 @@ extern void smp_store_cpu_info(int id);
 /* 1 to 1 mapping on PPC -- Cort */
 #define cpu_logical_map(cpu) (cpu)
 extern int cpu_number_map[NR_CPUS];
+extern volatile unsigned long cpu_callin_map[NR_CPUS];
 
 #define hard_smp_processor_id() (0)
 #define smp_processor_id() (current->processor)
