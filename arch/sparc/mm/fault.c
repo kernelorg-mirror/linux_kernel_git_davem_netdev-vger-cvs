@@ -136,7 +136,7 @@ int prom_v2_probe_memory (void)
   }
 
   len = prom_getprop (mem_node, "available", (void *) prom_meminfo,
-		  sizeof (prom_meminfo) - (2 * sizeof(prom_meminfo[0])));
+		  sizeof (prom_meminfo));
 
   entries = len / sizeof (prom_meminfo [0]);
   printk ("Banks = %d\n", entries);
@@ -275,6 +275,8 @@ asmlinkage void sparc_text_access_fault(int type, unsigned long sync_err_reg,
   printk("Text FAULT: address = %08lx  code = %08lx\n",
 	 (unsigned long) address, (unsigned long) sync_err_reg);
   printk("PC = %08lx\n", (unsigned long) regs->pc);
+  SP_ENTER_DEBUGGER;
+  halt();
 #endif
   address = sync_vaddr;
   vma = find_vma(current, address);
@@ -341,6 +343,7 @@ asmlinkage void sparc_data_access_fault(int type, unsigned long sync_err_reg,
   printk("Data FAULT: address = %08lx  code = %08lx\n",
 	 (unsigned long) address, (unsigned long) sync_err_reg);
   printk("PC = %08lx\n", (unsigned long) regs->pc);
+  printk("PTE = %08lx\n", (unsigned long) get_pte(address));
 #endif
   vma = find_vma(current, address);
   if(!vma) {
