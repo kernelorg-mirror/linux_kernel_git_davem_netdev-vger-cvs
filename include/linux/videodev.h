@@ -78,7 +78,8 @@ struct video_tuner
 	__u16 mode;			/* PAL/NTSC/SECAM/OTHER */
 #define VIDEO_MODE_PAL		0
 #define VIDEO_MODE_NTSC		1
-#define VIDEO_MODE_SCAM		2
+#define VIDEO_MODE_SECAM	2
+#define VIDEO_MODE_AUTO		3
 };
 
 struct video_picture
@@ -95,6 +96,7 @@ struct video_picture
 #define VIDEO_PALETTE_RGB565	3	/* 565 16 bit RGB */
 #define VIDEO_PALETTE_RGB24	4	/* 24bit RGB */
 #define VIDEO_PALETTE_RGB32	5	/* 32bit RGB */	
+#define VIDEO_PALETTE_RGB555	6	/* 555 15bit RGB */
 };
 
 struct video_audio
@@ -164,4 +166,6 @@ struct video_key
 
 #define VID_HARDWARE_BT848	1
 #define VID_HARDWARE_QCAM_BW	2
+#define VID_HARDWARE_PMS	3
+
 #endif
