@@ -303,7 +303,7 @@ extern __inline int between(__u32 seq1, __u32 seq2, __u32 seq3)
 extern struct proto tcp_prot;
 extern struct tcp_mib tcp_statistics;
 
-extern unsigned short		tcp_good_socknum(unsigned short base);
+extern unsigned short		tcp_good_socknum(void);
 
 extern void			tcp_v4_err(struct sk_buff *skb,
 					   unsigned char *);

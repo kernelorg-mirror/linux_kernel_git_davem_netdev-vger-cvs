@@ -32,7 +32,7 @@
  */
 extern struct sock *udp_hash[UDP_HTABLE_SIZE];
 
-extern unsigned short udp_good_socknum(unsigned short base);
+extern unsigned short udp_good_socknum(void);
 
 #define UDP_NO_CHECK	0
 

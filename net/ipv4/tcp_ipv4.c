@@ -83,11 +83,12 @@ static int tcp_v4_verify_bind(struct sock *sk, unsigned short snum)
 	int retval = 0, sk_reuse = sk->reuse;
 
 	SOCKHASH_LOCK();
-	sk2 = tcp_bound_hash[tcp_sk_bhashfn(sk)];
+	sk2 = tcp_bound_hash[tcp_bhashfn(snum)];
 	for(; sk2 != NULL; sk2 = sk2->prev) {
 		if((sk2->num == snum) && (sk2 != sk)) {
 			unsigned char state = sk2->state;
 			int sk2_reuse = sk2->reuse;
+
 			if(!sk2->rcv_saddr || !sk->rcv_saddr) {
 				if((!sk2_reuse)			||
 				   (!sk_reuse)			||
@@ -131,7 +132,7 @@ static __inline__ int tcp_lport_inuse(int num)
  * one entry.  The base helps us walk the chains in an
  * order such that a good chain is found as quickly as possible.  -DaveM
  */
-unsigned short tcp_good_socknum(unsigned short base)
+unsigned short tcp_good_socknum(void)
 {
 	static int start = 0;
 	static int binding_contour = 0;
@@ -139,21 +140,14 @@ unsigned short tcp_good_socknum(unsigned short base)
 	int size = 32767; /* a big num. */
 	int retval = 0, i, end, bc;
 
-	if(base == 0)
-		base  = PROT_SOCK + start + 1;
-	else if(base <= PROT_SOCK)
-		base += PROT_SOCK + start;
-
-	/* Setup wrap-around search for best match. */
-	end = i = tcp_bhashfn(base);
-
 	SOCKHASH_LOCK();
+	end = i = tcp_bhashfn(start);
 	bc = binding_contour;
 	do {
 		struct sock *sk = tcp_bound_hash[i];
 		if(!sk) {
-			retval = (i + base + 1);
-			start  = (retval & 32767);
+			retval = (i + PROT_SOCK);
+			start  = (i + 1);
 
 			/* Check for decreasing load. */
 			if(bc != 0)
@@ -165,7 +159,7 @@ unsigned short tcp_good_socknum(unsigned short base)
 			if(j < size) {
 				best = i;
 				size = j;
-				if(bc && best <= bc)
+				if(bc && size <= bc)
 					goto verify;
 			}
 		}
@@ -173,14 +167,17 @@ unsigned short tcp_good_socknum(unsigned short base)
 	} while(i != end);
 
 	/* Socket load is increasing, adjust our load average. */
-	binding_contour = best;
+	binding_contour = size;
 verify:
-	if(best < binding_contour)
-		binding_contour = best;
+	if(size < binding_contour)
+		binding_contour = size;
 
-	while(tcp_lport_inuse(base + best + 1))
+	best += PROT_SOCK;
+
+	/* Handle port space exhaustion properly under high load. */
+	while(tcp_lport_inuse(best) && best < 65536)
 		best += TCP_BHTABLE_SIZE;
-	retval = (best + base + 1);
+	retval = best;
 done:
 	SOCKHASH_UNLOCK();
 
@@ -228,7 +225,8 @@ static void tcp_v4_unhash(struct sock *sk)
 		}
 		sk->hashtable = NULL;
 	}
-	tcp_sk_unbindify(sk);
+	if(sk->state == TCP_CLOSE && sk->dead)
+		tcp_sk_unbindify(sk);
 	SOCKHASH_UNLOCK();
 }
 
@@ -249,6 +247,7 @@ static void tcp_v4_rehash(struct sock *sk)
 			htable = &((*htable)->next);
 		}
 	}
+	tcp_sk_unbindify(sk);
 	htable = NULL;
 	if(state != TCP_CLOSE || !sk->dead) {
 		if(state == TCP_LISTEN) {
@@ -260,6 +259,7 @@ static void tcp_v4_rehash(struct sock *sk)
 		}
 		sk->next = htable[sk->hashent];
 		htable[sk->hashent] = sk;
+		tcp_sk_bindify(sk);
 	}
 	sk->hashtable = htable;
 	SOCKHASH_UNLOCK();

@@ -574,7 +574,7 @@ struct proto
 	void			(*hash)(struct sock *sk);
 	void			(*unhash)(struct sock *sk);
 	void			(*rehash)(struct sock *sk);
-	unsigned short		(*good_socknum)(unsigned short base);
+	unsigned short		(*good_socknum)(void);
 	int			(*verify_bind)(struct sock *sk, unsigned short snum);
 
 	unsigned short		max_header;

@@ -157,16 +157,14 @@ static inline int udp_lport_inuse(int num)
 }
 
 /* Shared by v4/v6 tcp. */
-unsigned short udp_good_socknum(unsigned short base)
+unsigned short udp_good_socknum(void)
 {
 	static int start = 0;
+	unsigned short base;
 	int i, best = 0, size = 32767; /* a big num. */
 	int result;
 
-	if(base == 0)
-		base  = PROT_SOCK + (start & 1023) + 1;
-	else if(base <= PROT_SOCK)
-		base += PROT_SOCK + (start & 1023);
+	base = PROT_SOCK + (start & 1023) + 1;
 
 	SOCKHASH_LOCK();
 	for(i = 0; i < UDP_HTABLE_SIZE; i++) {

@@ -7,7 +7,7 @@
  *
  *	Adapted from linux/net/ipv4/af_inet.c
  *
- *	$Id: af_inet6.c,v 1.11 1997-02-28 10:49:18 davem Exp $
+ *	$Id: af_inet6.c,v 1.12 1997-03-02 06:14:44 davem Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -191,7 +191,7 @@ static int inet6_bind(struct socket *sock, struct sockaddr *uaddr, int addr_len)
 		
 	snum = ntohs(addr->sin6_port);
 	if (snum == 0) 
-		snum = sk->prot->good_socknum(0);
+		snum = sk->prot->good_socknum();
 	if (snum < PROT_SOCK && !suser()) 
 		return(-EACCES);
 	

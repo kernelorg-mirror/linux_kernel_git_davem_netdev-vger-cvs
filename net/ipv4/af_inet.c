@@ -267,7 +267,7 @@ static int inet_autobind(struct sock *sk)
 {
 	/* We may need to bind the socket. */
 	if (sk->num == 0) {
-		sk->num = sk->prot->good_socknum(0);
+		sk->num = sk->prot->good_socknum();
 		if (sk->num == 0) 
 			return(-EAGAIN);
 		sk->dummy_th.source = htons(sk->num);
@@ -511,8 +511,8 @@ static int inet_bind(struct socket *sock, struct sockaddr *uaddr, int addr_len)
 		return -EADDRINUSE;
 #endif		 
 	if (snum == 0) 
-		snum = sk->prot->good_socknum(0);
-	if (snum < PROT_SOCK && !suser()) 
+		snum = sk->prot->good_socknum();
+	if (snum < PROT_SOCK && !suser())
 		return(-EACCES);
 	
 	chk_addr_ret = __ip_chk_addr(addr->sin_addr.s_addr);
@@ -601,7 +601,7 @@ int inet_stream_connect(struct socket *sock, struct sockaddr * uaddr,
 		if (sk->prot->connect == NULL) 
 			return(-EOPNOTSUPP);
 		err = sk->prot->connect(sk, uaddr, addr_len);
-		if (err < 0) 
+		if (err < 0)
 			return(err);
   		sock->state = SS_CONNECTING;
 	}
