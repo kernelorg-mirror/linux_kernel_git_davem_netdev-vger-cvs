@@ -238,7 +238,7 @@ hide_cursor(void)
 		unsigned char *dst;
 		dst = (unsigned char *)((unsigned long)con_fb_base +
 					FBUF_OFFSET(cursor_pos));
-		for(j=0; j < CHAR_HEIGHT; j++, dst+=CHARS_PER_LINE)
+		for(j = 0; j < CHAR_HEIGHT; j++, dst += CHARS_PER_LINE)
 			*dst = ~(*dst);
 		break;
 	}
@@ -882,6 +882,7 @@ sparc_console_probe(void)
 	default:
 		break;
 	}
+	con_fb_base = fbinfo[0].base;
 	if (!con_fb_base){
 		prom_printf ("PROM does not have an 'address' property for this\n"
 			     "frame buffer and the Linux drivers do not know how\n"
