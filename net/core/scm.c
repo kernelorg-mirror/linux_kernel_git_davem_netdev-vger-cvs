@@ -45,18 +45,16 @@
 
 static __inline__ int scm_check_creds(struct ucred *creds)
 {
-	/* N.B. The test for suser should follow the credential check */
-	if (suser())
-		return 0;
-	if (creds->pid != current->pid ||
-	    (creds->uid != current->uid && creds->uid != current->euid &&
-	     creds->uid != current->suid) ||
-	    (creds->gid != current->gid && creds->gid != current->egid &&
-	     creds->gid != current->sgid))
-		return -EPERM;
-	return 0;
+       if (creds->pid == current->pid &&
+           (creds->uid == current->uid || creds->uid == current->euid ||
+            creds->uid == current->suid) &&
+           (creds->gid == current->gid || creds->gid == current->egid ||
+            creds->gid == current->sgid))
+	       return 0;
+       if (capable(CAP_SETUID))
+               return 0;
+       return -EPERM;
 }
-
 
 static int scm_fp_copy(struct cmsghdr *cmsg, struct scm_fp_list **fplp)
 {
