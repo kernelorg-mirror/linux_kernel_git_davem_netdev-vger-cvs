@@ -421,30 +421,6 @@ pcibios_find_class (unsigned int class_code, unsigned short index,
 	return PCIBIOS_DEVICE_NOT_FOUND;
 }    
 
-const char *pcibios_strerror(int error)
-{
-	static char buf[32];
-	switch (error)
-	{	case PCIBIOS_SUCCESSFUL:
-		return ("PCI BIOS: no error");
-	case PCIBIOS_FUNC_NOT_SUPPORTED:
-		return ("PCI BIOS: function not supported");
-	case PCIBIOS_BAD_VENDOR_ID:
-		return ("PCI BIOS: bad vendor ID");
-	case PCIBIOS_DEVICE_NOT_FOUND:
-		return ("PCI BIOS: device not found");
-	case PCIBIOS_BAD_REGISTER_NUMBER:
-		return ("PCI BIOS: bad register number");
-	case PCIBIOS_SET_FAILED:
-		return ("PCI BIOS: set failed");
-	case PCIBIOS_BUFFER_TOO_SMALL:
-		return ("PCI BIOS: buffer too small");
-	default:
-		sprintf(buf, "PCI BIOS: invalid error #%d", error);
-		return(buf);
-	}
-}
-
 /*
  * Note: This routine has to access the PCI configuration space
  * for the PCI bridge chip (Intel 82378).
