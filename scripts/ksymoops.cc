@@ -466,11 +466,12 @@ main(int argc, char** argv)
 		{ "l4: ", 4 },
 		{ "i0: ", 4 },
 #endif
+		{ 0, 0 },
 	};
 	int i, j, ndigits;
 	char *kp, *kp2;
 	long value;
-	for (i = 0; i < 11; i++) {
+	for (i = 0; i < 11 && tests[i].str; i++) {
 		kp = strstr(buffer, tests[i].str);
 		if (!kp) continue;
 		if (i < 5) {
