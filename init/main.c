@@ -630,6 +630,9 @@ static int init(void * unused)
 	(void) dup(0);
 	(void) dup(0);
 
+#ifdef __sparc__
+	execve("/bin/sh", argv, envp);
+#endif
 	execve("/etc/init",argv_init,envp_init);
 	execve("/bin/init",argv_init,envp_init);
 	execve("/sbin/init",argv_init,envp_init);
