@@ -1,5 +1,5 @@
 /*
- *  $Id: init.c,v 1.95 1998/05/07 05:08:34 cort Exp $
+ *  $Id: init.c,v 1.96 1998/05/07 05:10:33 cort Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -79,7 +79,7 @@ unsigned long *prep_find_end_of_memory(void);
 unsigned long *pmac_find_end_of_memory(void);
 extern unsigned long *find_end_of_memory(void);
 #ifdef CONFIG_MBX
-void mbx_find_end_of_memory(void);
+unsigned long *mbx_find_end_of_memory(void);
 #endif /* CONFIG_MBX */
 static void mapin_ram(void);
 void map_page(struct task_struct *, unsigned long va,
@@ -1070,6 +1070,12 @@ __initfunc(void mem_init(unsigned long start_mem, unsigned long end_mem))
 		for (; a < lim; a += PAGE_SIZE)
 			clear_bit(PG_reserved, &mem_map[MAP_NR(a)].flags);
 	}
+
+#ifdef CONFIG_MBX	
+	/* mark mem bad on the mbx, my dimm isn't healthy -- Cort*/
+	for (a = 0xc1400000; a < 0xc1ffffff; a+=PAGE_SIZE)
+		set_bit(PG_reserved, &mem_map[MAP_NR(a)].flags);
+#endif /* CONFIG_MBX */	
 	prom_trashed = 1;
 	
 	for (addr = PAGE_OFFSET; addr < end_mem; addr += PAGE_SIZE) {
