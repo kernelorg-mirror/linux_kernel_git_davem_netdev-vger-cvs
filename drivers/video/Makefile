@@ -64,15 +64,7 @@ ifeq ($(CONFIG_FB_MAC),y)
 L_OBJS += macfb.o
 endif
 
-ifeq ($(CONFIG_FB_MACH64),y)
-L_OBJS += mach64fb.o
-else
-  ifeq ($(CONFIG_FB_MACH64),m)
-  M_OBJS += mach64fb.o
-  endif
-endif
-
-ifeq ($(CONFIG_FB_OPEN_FIRMWARE),y)
+ifeq ($(CONFIG_FB_OF),y)
 L_OBJS += offb.o
 endif
 

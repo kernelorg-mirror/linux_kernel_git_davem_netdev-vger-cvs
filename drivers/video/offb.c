@@ -47,8 +47,6 @@ struct fb_info_offb {
     volatile unsigned char *cmap_data;
 };
 
-static struct fb_info_offb fb_info[FB_MAX];
-
 #ifdef __powerpc__
 #define mach_eieio()	eieio()
 #else
@@ -85,6 +83,7 @@ static int offb_ioctl(struct inode *inode, struct file *file, u_int cmd,
 #ifdef CONFIG_FB_COMPAT_XPMAC
 int console_getmode(struct vc_mode *);
 int console_setmode(struct vc_mode *, int);
+int console_setcmap(int, unsigned char *, unsigned char *, unsigned char *);
 int console_powermode(int);
 struct fb_info *console_fb_info = NULL;
 int (*console_setmode_ptr)(struct vc_mode *, int) = NULL;
@@ -305,11 +304,6 @@ __initfunc(unsigned long offb_init(unsigned long mem_start))
 	if (!(dp = find_path_device(prom_display_paths[dpy])))
 	    continue;
 
-	info = &fb_info[dpy];
-	fix = &info->fix;
-	var = &info->var;
-	disp = &info->disp;
-
 	if (!ofonly) {
 #ifdef CONFIG_FB_ATY
 	    for (i = 0; i < sizeof(aty_names)/sizeof(*aty_names); i++)
@@ -322,6 +316,12 @@ __initfunc(unsigned long offb_init(unsigned long mem_start))
 #endif /* CONFIG_FB_ATY */
 	}
 
+	info = (struct fb_info_offb *)mem_start;
+	mem_start += sizeof(struct fb_info_offb);
+	fix = &info->fix;
+	var = &info->var;
+	disp = &info->disp;
+
 	strcpy(fix->id, "OFfb ");
 	strncat(fix->id, dp->name, sizeof(fix->id));
 	fix->id[sizeof(fix->id)-1] = '\0';
@@ -329,6 +329,7 @@ __initfunc(unsigned long offb_init(unsigned long mem_start))
 	if ((pp = (int *)get_property(dp, "depth", &len)) != NULL
 	    && len == sizeof(int) && *pp != 8) {
 	    printk("%s: can't use depth = %d\n", dp->full_name, *pp);
+	    mem_start -= sizeof(struct fb_info_offb);
 	    continue;
 	}
 	if ((pp = (int *)get_property(dp, "width", &len)) != NULL
@@ -352,6 +353,7 @@ __initfunc(unsigned long offb_init(unsigned long mem_start))
 		    break;
 	    if (i >= dp->n_addrs) {
 		printk("no framebuffer address found for %s\n", dp->full_name);
+		mem_start -= sizeof(struct fb_info_offb);
 		continue;
 	    }
 	    address = (u_long)dp->addrs[i].address;
@@ -379,7 +381,6 @@ __initfunc(unsigned long offb_init(unsigned long mem_start))
 	var->nonstd = 0;
 	var->activate = 0;
 	var->height = var->width = -1;
-	var->accel = FB_ACCEL_NONE;
 	var->pixclock = 10000;
 	var->left_margin = var->right_margin = 16;
 	var->upper_margin = var->lower_margin = 16;
@@ -400,7 +401,11 @@ __initfunc(unsigned long offb_init(unsigned long mem_start))
 	disp->line_length = fix->line_length;
 	disp->can_soft_blank = info->cmap_adr ? 1 : 0;
 	disp->inverse = 0;
+#ifdef CONFIG_FBCON_CFB8
 	disp->dispsw = &fbcon_cfb8;
+#else
+	disp->dispsw = NULL;
+#endif
 
 	strcpy(info->info.modename, "OFfb ");
 	strncat(info->info.modename, dp->full_name,
@@ -415,8 +420,10 @@ __initfunc(unsigned long offb_init(unsigned long mem_start))
 	info->info.blank = &offbcon_blank;
 
 	err = register_framebuffer(&info->info);
-	if (err < 0)
+	if (err < 0) {
+	    mem_start -= sizeof(struct fb_info_offb);
 	    continue;
+	}
 
 	for (i = 0; i < 16; i++) {
 	    int j = color_table[i];
@@ -589,6 +596,7 @@ static void do_install_cmap(int con, struct fb_info *info)
      *    - console_setmode() should fill in a struct fb_var_screeninfo (using
      *	    the MacOS video mode database) and simply call a decode_var()
      *	    function, so console_setmode_ptr is no longer needed.
+     *	    console_getmode() should convert in the other direction.
      *
      *    - instead of using the console_* stuff (filled in by the frame
      *      buffer), we should use the correct struct fb_info for the

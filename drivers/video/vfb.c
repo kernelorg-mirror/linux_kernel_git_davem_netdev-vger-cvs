@@ -8,6 +8,7 @@
  *  more details.
  */
 
+#include <linux/config.h>
 #include <linux/module.h>
 #include <linux/kernel.h>
 #include <linux/errno.h>
@@ -27,6 +28,7 @@
 #include "fbcon-cfb4.h"
 #include "fbcon-cfb8.h"
 #include "fbcon-cfb16.h"
+#include "fbcon-cfb24.h"
 #include "fbcon-cfb32.h"
 
 
@@ -54,7 +56,7 @@ static struct fb_var_screeninfo vfb_default = {
     /* 640x480, 8 bpp */
     640, 480, 640, 480, 0, 0, 8, 0,
     {0, 8, 0}, {0, 8, 0}, {0, 8, 0}, {0, 0, 0},
-    0, 0, -1, -1, FB_ACCEL_NONE, 20000, 64, 64, 32, 32, 64, 2,
+    0, 0, -1, -1, 0, 20000, 64, 64, 32, 32, 64, 2,
     0, FB_VMODE_NONINTERLACED
 };
 
@@ -111,8 +113,7 @@ static void do_install_cmap(int con, struct fb_info *info);
 
 
 static struct fb_ops vfb_ops = {
-    vfb_open, vfb_release, vfb_get_fix,
-    vfb_get_var, vfb_set_var, vfb_get_cmap,
+    vfb_open, vfb_release, vfb_get_fix, vfb_get_var, vfb_set_var, vfb_get_cmap,
     vfb_set_cmap, vfb_pan_display, vfb_ioctl
 };
 
@@ -259,29 +260,41 @@ static int vfb_set_var(struct fb_var_screeninfo *var, int con,
 	    display->can_soft_blank = 1;
 	    display->inverse = 0;
 	    switch (var->bits_per_pixel) {
+#ifdef CONFIG_FBCON_MFB
 		case 1:
 		    display->dispsw = &fbcon_mfb;
 		    break;
+#endif
+#ifdef CONFIG_FBCON_CFB2
 		case 2:
 		    display->dispsw = &fbcon_cfb2;
 		    break;
+#endif
+#ifdef CONFIG_FBCON_CFB4
 		case 4:
 		    display->dispsw = &fbcon_cfb4;
 		    break;
+#endif
+#ifdef CONFIG_FBCON_CFB8
 		case 8:
 		    display->dispsw = &fbcon_cfb8;
 		    break;
+#endif
+#ifdef CONFIG_FBCON_CFB16
 		case 16:
 		    display->dispsw = &fbcon_cfb16;
 		    break;
-#if 0
+#endif
+#ifdef CONFIG_FBCON_CFB24
 		case 24:
 		    display->dispsw = &fbcon_cfb24;
 		    break;
 #endif
+#ifdef CONFIG_FBCON_CFB32
 		case 32:
 		    display->dispsw = &fbcon_cfb32;
 		    break;
+#endif
 		default:
 		    display->dispsw = NULL;
 		    break;
@@ -435,8 +448,8 @@ __initfunc(unsigned long vfb_init(unsigned long mem_start))
 
     vfb_set_var(&vfb_default, -1, &fb_info);
 
-    printk("Virtual frame buffer device, using %ldK of video memory\n",
-	   videomemorysize>>10);
+    printk("fb%d: Virtual frame buffer device, using %ldK of video memory\n",
+	   GET_FB_IDX(fb_info.node), videomemorysize>>10);
     return mem_start;
 }
 

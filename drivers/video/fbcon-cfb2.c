@@ -3,7 +3,7 @@
  *				  packed pixels
  *
  *	Created 26 Dec 1997 by Michael Schmitz
- *	Based on 
+ *	Based on cfb4.c
  *
  *  This file is subject to the terms and conditions of the GNU General Public
  *  License.  See the file COPYING in the main directory of this archive for
@@ -14,7 +14,6 @@
 #include <linux/tty.h>
 #include <linux/console.h>
 #include <linux/string.h>
-#include <linux/config.h>
 #include <linux/fb.h>
 
 #include "fbcon.h"
@@ -32,12 +31,13 @@
      *  all week. On a MacII that matters _lots_
      */
 
-static u8 nibbletab_cfb2[] = {
-    0x00,0x03,0x0c,0x0f,
-    0x30,0x33,0x3c,0x3f,
-    0xc0,0xc3,0xcc,0xcf,
-    0xf0,0xf3,0xfc,0xff
+static u_char nibbletab_cfb2[]={
+	0x00,0x03,0x0c,0x0f,
+	0x30,0x33,0x3c,0x3f,
+	0xc0,0xc3,0xcc,0xcf,
+	0xf0,0xf3,0xfc,0xff
 };
+ 
 
 void fbcon_cfb2_setup(struct display *p)
 {
@@ -87,12 +87,10 @@ void fbcon_cfb2_clear(struct vc_data *conp, struct display *p, int sy, int sx,
 	int bytes=p->next_line,lines=height * p->fontheight, rows, i;
 	u32 bgx;
 
-/*	if(p->screen_base!=0xFDD00020)
-		mac_boom(1);*/
 	dest = p->screen_base + sy * p->fontheight * bytes + sx * 2;
 
 	bgx=attr_bgcol_ec(p,conp);
-	bgx |= (bgx << 2);	/* expand the colour to 32 bits */
+	bgx |= (bgx << 2);	/* expand the colour to 16 bits */
 	bgx |= (bgx << 4);
 	bgx |= (bgx << 8);
 

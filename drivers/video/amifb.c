@@ -56,12 +56,13 @@
 #include <asm/uaccess.h>
 #include <asm/system.h>
 #include <asm/irq.h>
-#include <asm/amiga/hardware.h>
-#include <asm/amiga/ints.h>
+#include <asm/amigahw.h>
+#include <asm/amigaints.h>
 #include <asm/setup.h>
 
 #include "fbcon-afb.h"
 #include "fbcon-ilbm.h"
+#include "fbcon-mfb.h"
 
 
 #define DEBUG
@@ -539,15 +540,6 @@ static u_short maxfmode, chipset;
 
 
 	/*
-	 * Monitor Specifications
-	 *
-	 * These are typical for a `generic' Amiga monitor (e.g. A1960)
-	 */
-
-static long vfmin = 50, vfmax = 90, hfmin = 15000, hfmax = 38000;
-
-
-	/*
 	 * Various macros
 	 */
 
@@ -744,6 +736,7 @@ static struct amifb_par {
 static int currcon = 0;
 
 static struct display disp;
+
 static struct fb_info fb_info;
 
 
@@ -811,126 +804,126 @@ static struct fb_videomode amifb_predefined[] __initdata = {
 	"ntsc", {		/* 640x200, 15 kHz, 60 Hz (NTSC) */
 	    640, 200, 640, 200, 0, 0, 4, 0,
 	    {0, 8, 0}, {0, 8, 0}, {0, 8, 0}, {0, 0, 0},
-	    0, 0, -1, -1, FB_ACCEL_NONE, TAG_HIRES, 106, 86, 44, 16, 76, 2,
+	    0, 0, -1, -1, 0, TAG_HIRES, 106, 86, 44, 16, 76, 2,
 	    FB_SYNC_BROADCAST, FB_VMODE_NONINTERLACED | FB_VMODE_YWRAP
 	}
     }, {
 	"ntsc-lace", {		/* 640x400, 15 kHz, 60 Hz interlaced (NTSC) */
 	    640, 400, 640, 400, 0, 0, 4, 0,
 	    {0, 8, 0}, {0, 8, 0}, {0, 8, 0}, {0, 0, 0},
-	    0, 0, -1, -1, FB_ACCEL_NONE, TAG_HIRES, 106, 86, 88, 33, 76, 4,
+	    0, 0, -1, -1, 0, TAG_HIRES, 106, 86, 88, 33, 76, 4,
 	    FB_SYNC_BROADCAST, FB_VMODE_INTERLACED | FB_VMODE_YWRAP
 	}
     }, {
 	"pal", {		/* 640x256, 15 kHz, 50 Hz (PAL) */
 	    640, 256, 640, 256, 0, 0, 4, 0,
 	    {0, 8, 0}, {0, 8, 0}, {0, 8, 0}, {0, 0, 0},
-	    0, 0, -1, -1, FB_ACCEL_NONE, TAG_HIRES, 106, 86, 40, 14, 76, 2,
+	    0, 0, -1, -1, 0, TAG_HIRES, 106, 86, 40, 14, 76, 2,
 	    FB_SYNC_BROADCAST, FB_VMODE_NONINTERLACED | FB_VMODE_YWRAP
 	}
     }, {
 	"pal-lace", {		/* 640x512, 15 kHz, 50 Hz interlaced (PAL) */
 	    640, 512, 640, 512, 0, 0, 4, 0,
 	    {0, 8, 0}, {0, 8, 0}, {0, 8, 0}, {0, 0, 0},
-	    0, 0, -1, -1, FB_ACCEL_NONE, TAG_HIRES, 106, 86, 80, 29, 76, 4,
+	    0, 0, -1, -1, 0, TAG_HIRES, 106, 86, 80, 29, 76, 4,
 	    FB_SYNC_BROADCAST, FB_VMODE_INTERLACED | FB_VMODE_YWRAP
 	}
     }, {
 	"multiscan", {		/* 640x480, 29 kHz, 57 Hz */
 	    640, 480, 640, 480, 0, 0, 4, 0,
 	    {0, 8, 0}, {0, 8, 0}, {0, 8, 0}, {0, 0, 0},
-	    0, 0, -1, -1, FB_ACCEL_NONE, TAG_SHRES, 96, 112, 29, 8, 72, 8,
+	    0, 0, -1, -1, 0, TAG_SHRES, 96, 112, 29, 8, 72, 8,
 	    0, FB_VMODE_NONINTERLACED | FB_VMODE_YWRAP
 	}
     }, {
 	"multiscan-lace", {	/* 640x960, 29 kHz, 57 Hz interlaced */
 	    640, 960, 640, 960, 0, 0, 4, 0,
 	    {0, 8, 0}, {0, 8, 0}, {0, 8, 0}, {0, 0, 0},
-	    0, 0, -1, -1, FB_ACCEL_NONE, TAG_SHRES, 96, 112, 58, 16, 72, 16,
+	    0, 0, -1, -1, 0, TAG_SHRES, 96, 112, 58, 16, 72, 16,
 	    0, FB_VMODE_INTERLACED | FB_VMODE_YWRAP
 	}
     }, {
 	"euro36", {		/* 640x200, 15 kHz, 72 Hz */
 	    640, 200, 640, 200, 0, 0, 4, 0,
 	    {0, 8, 0}, {0, 8, 0}, {0, 8, 0}, {0, 0, 0},
-	    0, 0, -1, -1, FB_ACCEL_NONE, TAG_HIRES, 92, 124, 6, 6, 52, 5,
+	    0, 0, -1, -1, 0, TAG_HIRES, 92, 124, 6, 6, 52, 5,
 	    0, FB_VMODE_NONINTERLACED | FB_VMODE_YWRAP
 	}
     }, {
 	"euro36-lace", {	/* 640x400, 15 kHz, 72 Hz interlaced */
 	    640, 400, 640, 400, 0, 0, 4, 0,
 	    {0, 8, 0}, {0, 8, 0}, {0, 8, 0}, {0, 0, 0},
-	    0, 0, -1, -1, FB_ACCEL_NONE, TAG_HIRES, 92, 124, 12, 12, 52, 10,
+	    0, 0, -1, -1, 0, TAG_HIRES, 92, 124, 12, 12, 52, 10,
 	    0, FB_VMODE_INTERLACED | FB_VMODE_YWRAP
 	}
     }, {
 	"euro72", {		/* 640x400, 29 kHz, 68 Hz */
 	    640, 400, 640, 400, 0, 0, 4, 0,
 	    {0, 8, 0}, {0, 8, 0}, {0, 8, 0}, {0, 0, 0},
-	    0, 0, -1, -1, FB_ACCEL_NONE, TAG_SHRES, 164, 92, 9, 9, 80, 8,
+	    0, 0, -1, -1, 0, TAG_SHRES, 164, 92, 9, 9, 80, 8,
 	    0, FB_VMODE_NONINTERLACED | FB_VMODE_YWRAP
 	}
     }, {
 	"euro72-lace", {	/* 640x800, 29 kHz, 68 Hz interlaced */
 	    640, 800, 640, 800, 0, 0, 4, 0,
 	    {0, 8, 0}, {0, 8, 0}, {0, 8, 0}, {0, 0, 0},
-	    0, 0, -1, -1, FB_ACCEL_NONE, TAG_SHRES, 164, 92, 18, 18, 80, 16,
+	    0, 0, -1, -1, 0, TAG_SHRES, 164, 92, 18, 18, 80, 16,
 	    0, FB_VMODE_INTERLACED | FB_VMODE_YWRAP
 	}
     }, {
 	"super72", {		/* 800x300, 23 kHz, 70 Hz */
 	    800, 300, 800, 300, 0, 0, 4, 0,
 	    {0, 8, 0}, {0, 8, 0}, {0, 8, 0}, {0, 0, 0},
-	    0, 0, -1, -1, FB_ACCEL_NONE, TAG_SHRES, 212, 140, 10, 11, 80, 7,
+	    0, 0, -1, -1, 0, TAG_SHRES, 212, 140, 10, 11, 80, 7,
 	    0, FB_VMODE_NONINTERLACED | FB_VMODE_YWRAP
 	}
     }, {
 	"super72-lace", {	/* 800x600, 23 kHz, 70 Hz interlaced */
 	    800, 600, 800, 600, 0, 0, 4, 0,
 	    {0, 8, 0}, {0, 8, 0}, {0, 8, 0}, {0, 0, 0},
-	    0, 0, -1, -1, FB_ACCEL_NONE, TAG_SHRES, 212, 140, 20, 22, 80, 14,
+	    0, 0, -1, -1, 0, TAG_SHRES, 212, 140, 20, 22, 80, 14,
 	    0, FB_VMODE_INTERLACED | FB_VMODE_YWRAP
 	}
     }, {
 	"dblntsc", {		/* 640x200, 27 kHz, 57 Hz doublescan */
 	    640, 200, 640, 200, 0, 0, 4, 0,
 	    {0, 8, 0}, {0, 8, 0}, {0, 8, 0}, {0, 0, 0},
-	    0, 0, -1, -1, FB_ACCEL_NONE, TAG_SHRES, 196, 124, 18, 17, 80, 4,
+	    0, 0, -1, -1, 0, TAG_SHRES, 196, 124, 18, 17, 80, 4,
 	    0, FB_VMODE_DOUBLE | FB_VMODE_YWRAP
 	}
     }, {
 	"dblntsc-ff", {		/* 640x400, 27 kHz, 57 Hz */
 	    640, 400, 640, 400, 0, 0, 4, 0,
 	    {0, 8, 0}, {0, 8, 0}, {0, 8, 0}, {0, 0, 0},
-	    0, 0, -1, -1, FB_ACCEL_NONE, TAG_SHRES, 196, 124, 36, 35, 80, 7,
+	    0, 0, -1, -1, 0, TAG_SHRES, 196, 124, 36, 35, 80, 7,
 	    0, FB_VMODE_NONINTERLACED | FB_VMODE_YWRAP
 	}
     }, {
 	"dblntsc-lace", {	/* 640x800, 27 kHz, 57 Hz interlaced */
 	    640, 800, 640, 800, 0, 0, 4, 0,
 	    {0, 8, 0}, {0, 8, 0}, {0, 8, 0}, {0, 0, 0},
-	    0, 0, -1, -1, FB_ACCEL_NONE, TAG_SHRES, 196, 124, 72, 70, 80, 14,
+	    0, 0, -1, -1, 0, TAG_SHRES, 196, 124, 72, 70, 80, 14,
 	    0, FB_VMODE_INTERLACED | FB_VMODE_YWRAP
 	}
     }, {
 	"dblpal", {		/* 640x256, 27 kHz, 47 Hz doublescan */
 	    640, 256, 640, 256, 0, 0, 4, 0,
 	    {0, 8, 0}, {0, 8, 0}, {0, 8, 0}, {0, 0, 0},
-	    0, 0, -1, -1, FB_ACCEL_NONE, TAG_SHRES, 196, 124, 14, 13, 80, 4,
+	    0, 0, -1, -1, 0, TAG_SHRES, 196, 124, 14, 13, 80, 4,
 	    0, FB_VMODE_DOUBLE | FB_VMODE_YWRAP
 	}
     }, {
 	"dblpal-ff", {		/* 640x512, 27 kHz, 47 Hz */
 	    640, 512, 640, 512, 0, 0, 4, 0,
 	    {0, 8, 0}, {0, 8, 0}, {0, 8, 0}, {0, 0, 0},
-	    0, 0, -1, -1, FB_ACCEL_NONE, TAG_SHRES, 196, 124, 28, 27, 80, 7,
+	    0, 0, -1, -1, 0, TAG_SHRES, 196, 124, 28, 27, 80, 7,
 	    0, FB_VMODE_NONINTERLACED | FB_VMODE_YWRAP
 	}
     }, {
 	"dblpal-lace", {	/* 640x1024, 27 kHz, 47 Hz interlaced */
 	    640, 1024, 640, 1024, 0, 0, 4, 0,
 	    {0, 8, 0}, {0, 8, 0}, {0, 8, 0}, {0, 0, 0},
-	    0, 0, -1, -1, FB_ACCEL_NONE, TAG_SHRES, 196, 124, 56, 54, 80, 14,
+	    0, 0, -1, -1, 0, TAG_SHRES, 196, 124, 56, 54, 80, 14,
 	    0, FB_VMODE_INTERLACED | FB_VMODE_YWRAP
 	}
     },
@@ -943,14 +936,14 @@ static struct fb_videomode amifb_predefined[] __initdata = {
 	"vga", {		/* 640x480, 31 kHz, 60 Hz (VGA) */
 	    640, 480, 640, 480, 0, 0, 4, 0,
 	    {0, 8, 0}, {0, 8, 0}, {0, 8, 0}, {0, 0, 0},
-	    0, 0, -1, -1, FB_ACCEL_NONE, TAG_SHRES, 64, 96, 30, 9, 112, 2,
+	    0, 0, -1, -1, 0, TAG_SHRES, 64, 96, 30, 9, 112, 2,
 	    0, FB_VMODE_NONINTERLACED | FB_VMODE_YWRAP
 	}
     }, {
 	"vga70", {		/* 640x400, 31 kHz, 70 Hz (VGA) */
 	    640, 400, 640, 400, 0, 0, 4, 0,
 	    {0, 8, 0}, {0, 8, 0}, {0, 8, 0}, {0, 0, 0},
-	    0, 0, -1, -1, FB_ACCEL_NONE, TAG_SHRES, 64, 96, 35, 12, 112, 2,
+	    0, 0, -1, -1, 0, TAG_SHRES, 64, 96, 35, 12, 112, 2,
 	    FB_SYNC_VERT_HIGH_ACT | FB_SYNC_COMP_HIGH_ACT, FB_VMODE_NONINTERLACED | FB_VMODE_YWRAP
 	}
     },
@@ -966,14 +959,14 @@ static struct fb_videomode amifb_predefined[] __initdata = {
 	"a2024-10", {		/* 1024x800, 10 Hz */
 	    1024, 800, 1024, 800, 0, 0, 2, 0,
 	    {0, 2, 0}, {0, 2, 0}, {0, 2, 0}, {0, 0, 0},
-	    0, 0, -1, -1, FB_ACCEL_NONE, TAG_HIRES, 0, 0, 0, 0, 0, 0,
+	    0, 0, -1, -1, 0, TAG_HIRES, 0, 0, 0, 0, 0, 0,
 	    0, FB_VMODE_NONINTERLACED | FB_VMODE_YWRAP
 	}
     }, {
 	"a2024-15", {		/* 1024x800, 15 Hz */
 	    1024, 800, 1024, 800, 0, 0, 2, 0,
 	    {0, 2, 0}, {0, 2, 0}, {0, 2, 0}, {0, 0, 0},
-	    0, 0, -1, -1, FB_ACCEL_NONE, TAG_HIRES, 0, 0, 0, 0, 0, 0,
+	    0, 0, -1, -1, 0, TAG_HIRES, 0, 0, 0, 0, 0, 0,
 	    0, FB_VMODE_NONINTERLACED | FB_VMODE_YWRAP
 	}
     }
@@ -985,6 +978,7 @@ static struct fb_videomode amifb_predefined[] __initdata = {
 static int amifb_ilbm = 0;	/* interleaved or normal bitplanes */
 static int amifb_inverse = 0;
 static int amifb_usermode __initdata = 0;
+static int amifb_userdepth __initdata = -1;
 
 	/*
 	 * Some default modes
@@ -1254,21 +1248,6 @@ static struct fb_ops amifb_ops = {
 	amifb_pan_display, amifb_ioctl
 };
 
-static struct useropts {
-	long xres;
-	long yres;
-	long xres_virtual;
-	long yres_virtual;
-	long bits_per_pixel;
-	long left_margin;
-	long right_margin;
-	long upper_margin;
-	long lower_margin;
-	long hsync_len;
-	long vsync_len;
-} useropts __initdata = {
-    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1
-};
 
 __initfunc(void amifb_setup(char *options, int *ints))
 {
@@ -1296,51 +1275,51 @@ __initfunc(void amifb_setup(char *options, int *ints))
 		else if (!strncmp(this_opt, "fstart:", 7))
 			min_fstrt = simple_strtoul(this_opt+7, NULL, 0);
 		else if (!strncmp(this_opt, "depth:", 6))
-			useropts.bits_per_pixel = simple_strtoul(this_opt+6, NULL, 0);
+			amifb_userdepth = simple_strtoul(this_opt+6, NULL, 0);
 		else if (!strncmp(this_opt, "size:", 5)) {
 			p = this_opt + 5;
 			if (*p != ';')
-				useropts.xres = simple_strtoul(p, NULL, 0);
+				amifb_default.xres = simple_strtoul(p, NULL, 0);
 			if (!(p = strchr(p, ';')))
 				continue;
 			if (*++p != ';')
-				useropts.yres = simple_strtoul(p, NULL, 0);
+				amifb_default.yres = simple_strtoul(p, NULL, 0);
 			if (!(p = strchr(p, ';')))
 				continue;
 			if (*++p != ';')
-				useropts.xres_virtual = simple_strtoul(p, NULL, 0);
+				amifb_default.xres_virtual = simple_strtoul(p, NULL, 0);
 			if (!(p = strchr(p, ';')))
 				continue;
 			if (*++p != ';')
-				useropts.yres_virtual = simple_strtoul(p, NULL, 0);
+				amifb_default.yres_virtual = simple_strtoul(p, NULL, 0);
 			if (!(p = strchr(p, ';')))
 				continue;
 			if (*++p)
-				useropts.bits_per_pixel = simple_strtoul(p, NULL, 0);
+				amifb_default.bits_per_pixel = simple_strtoul(p, NULL, 0);
 		} else if (!strncmp(this_opt, "timing:", 7)) {
 			p = this_opt + 7;
 			if (*p != ';')
-				useropts.left_margin = simple_strtoul(p, NULL, 0);
+				amifb_default.left_margin = simple_strtoul(p, NULL, 0);
 			if (!(p = strchr(p, ';')))
 				continue;
 			if (*++p != ';')
-				useropts.right_margin = simple_strtoul(p, NULL, 0);
+				amifb_default.right_margin = simple_strtoul(p, NULL, 0);
 			if (!(p = strchr(p, ';')))
 				continue;
 			if (*++p != ';')
-				useropts.upper_margin = simple_strtoul(p, NULL, 0);
+				amifb_default.upper_margin = simple_strtoul(p, NULL, 0);
 			if (!(p = strchr(p, ';')))
 				continue;
 			if (*++p)
-				useropts.lower_margin = simple_strtoul(p, NULL, 0);
+				amifb_default.lower_margin = simple_strtoul(p, NULL, 0);
 		} else if (!strncmp(this_opt, "sync:", 5)) {
 			p = this_opt + 5;
 			if (*p != ';')
-				useropts.hsync_len = simple_strtoul(p, NULL, 0);
+				amifb_default.hsync_len = simple_strtoul(p, NULL, 0);
 			if (!(p = strchr(p, ';')))
 				continue;
 			if (*++p)
-				useropts.vsync_len = simple_strtoul(p, NULL, 0);
+				amifb_default.vsync_len = simple_strtoul(p, NULL, 0);
 		} else
 			get_video_mode(this_opt);
 	}
@@ -1378,10 +1357,10 @@ __initfunc(void amifb_setup(char *options, int *ints))
 		if (hmax <= 0 || hmax <= hmin)
 			goto cap_invalid;
 
-		vfmin = vmin;
-		vfmax = vmax;
-		hfmin = hmin;
-		hfmax = hmax;
+		fb_info.monspecs.vfmin = vmin;
+		fb_info.monspecs.vfmax = vmax;
+		fb_info.monspecs.hfmin = hmin;
+		fb_info.monspecs.hfmax = hmax;
 cap_invalid:
 		;
 	}
@@ -1499,10 +1478,25 @@ static int amifb_set_var(struct fb_var_screeninfo *var, int con,
 			display->line_length = fix.line_length;
 			display->can_soft_blank = 1;
 			display->inverse = amifb_inverse;
-			if (amifb_ilbm)
-			    display->dispsw = &fbcon_ilbm;
-			else
-			    display->dispsw = &fbcon_afb;
+			switch (fix.type) {
+#ifdef CONFIG_FBCON_ILBM
+			    case FB_TYPE_INTERLEAVED_PLANES:
+				display->dispsw = &fbcon_ilbm;
+				break;
+#endif
+#ifdef CONFIG_FBCON_AFB
+			    case FB_TYPE_PLANES:
+				display->dispsw = &fbcon_afb;
+				break;
+#endif
+#ifdef CONFIG_FBCON_MFB
+			    case FB_TYPE_PACKED_PIXELS:	/* depth == 1 */
+				display->dispsw = &fbcon_mfb;
+				break;
+#endif
+			    default:
+				display->dispsw = NULL;
+			}
 			if (fb_info.changevar)
 				(*fb_info.changevar)(con);
 		}
@@ -1817,6 +1811,8 @@ default_chipset:
 	 * Replace the Tag Values with the Real Pixel Clock Values
 	 */
 
+	if (amifb_userdepth != -1)
+		amifb_default.bits_per_pixel = amifb_userdepth;
 	for (i = 0; i < NUM_TOTAL_MODES; i++) {
 		struct fb_var_screeninfo *var = &amifb_predefined[i].var;
 		tag = var->pixclock;
@@ -1825,6 +1821,22 @@ default_chipset:
 			if (var->bits_per_pixel > maxdepth[tag])
 				var->bits_per_pixel = maxdepth[tag];
 		}
+	}
+	tag = amifb_default.pixclock;
+	if (tag == TAG_SHRES || tag == TAG_HIRES || tag == TAG_LORES) {
+		amifb_default.pixclock = pixclock[tag];
+		if (amifb_default.bits_per_pixel > maxdepth[tag])
+			amifb_default.bits_per_pixel = maxdepth[tag];
+	}
+
+	/*
+	 *  These monitor specs are for a typical Amiga monitor (e.g. A1960)
+	 */
+	if (fb_info.monspecs.hfmin == 0) {
+	    fb_info.monspecs.hfmin = 15000;
+	    fb_info.monspecs.hfmax = 38000;
+	    fb_info.monspecs.vfmin = 49;
+	    fb_info.monspecs.vfmax = 90;
 	}
 
 	strcpy(fb_info.modename, amifb_name);
@@ -1882,8 +1894,9 @@ default_chipset:
 
 	amifb_set_var(&amifb_default, -1, &fb_info);
 
-	printk("%s frame buffer device, using %ldK of video memory\n",
-	       fb_info.modename, videomemorysize>>10);
+	printk("fb%d: %s frame buffer device, using %ldK of video memory\n",
+	       GET_FB_IDX(fb_info.node), fb_info.modename,
+	       videomemorysize>>10);
 
 	/* TODO: This driver cannot be unloaded yet */
 	MOD_INC_USE_COUNT;
@@ -2027,30 +2040,6 @@ __initfunc(static void get_video_mode(const char *name))
 	for (i = 0; i < NUM_TOTAL_MODES; i++) {
 		if (!strcmp(name, amifb_predefined[i].name)) {
 			amifb_default = amifb_predefined[i].var;
-
-			if (useropts.xres != -1)
-				amifb_default.xres = useropts.xres;
-			if (useropts.yres != -1)
-				amifb_default.yres = useropts.yres;
-			if (useropts.xres_virtual != -1)
-				amifb_default.xres_virtual = useropts.xres_virtual;
-			if (useropts.yres_virtual != -1)
-				amifb_default.yres_virtual = useropts.yres_virtual;
-			if (useropts.bits_per_pixel != -1)
-				amifb_default.bits_per_pixel = useropts.bits_per_pixel;
-			if (useropts.left_margin != -1)
-				amifb_default.left_margin = useropts.left_margin;
-			if (useropts.right_margin != -1)
-				amifb_default.right_margin = useropts.right_margin;
-			if (useropts.upper_margin != -1)
-				amifb_default.upper_margin = useropts.upper_margin;
-			if (useropts.lower_margin != -1)
-				amifb_default.lower_margin = useropts.lower_margin;
-			if (useropts.hsync_len != -1)
-				amifb_default.hsync_len = useropts.hsync_len;
-			if (useropts.vsync_len != -1)
-				amifb_default.vsync_len = useropts.vsync_len;
-
 			amifb_usermode = i;
 			return;
 		}
@@ -2132,6 +2121,12 @@ static int ami_encode_fix(struct fb_fix_screeninfo *fix,
 	fix->smem_start = (char *)videomemory;
 	fix->smem_len = videomemorysize;
 
+#ifdef CONFIG_FBCON_MFB
+	if (par->bpp == 1) {
+		fix->type = FB_TYPE_PACKED_PIXELS;
+		fix->type_aux = 0;
+	} else
+#endif
 	if (amifb_ilbm) {
 		fix->type = FB_TYPE_INTERLEAVED_PLANES;
 		fix->type_aux = par->next_line;
@@ -2153,6 +2148,7 @@ static int ami_encode_fix(struct fb_fix_screeninfo *fix,
 			fix->xpanstep = 16<<maxfmode;
 		fix->ypanstep = 1;
 	}
+	fix->accel = FB_ACCEL_AMIGABLITT;
 	return 0;
 }
 
@@ -2166,7 +2162,7 @@ static int ami_decode_var(struct fb_var_screeninfo *var,
 {
 	u_short clk_shift, line_shift;
 	u_long maxfetchstop, fstrt, fsize, fconst, xres_n, yres_n;
-	u_long hrate = 0, vrate = 0;
+	u_int htotal, vtotal;
 
 	/*
 	 * Find a matching Pixel Clock
@@ -2303,8 +2299,8 @@ static int ami_decode_var(struct fb_var_screeninfo *var,
 				DPRINTK("diwstrt_v too low for pal\n");
 				return -EINVAL;
 			}
-			hrate = 15625;
-			vrate = 50;
+			htotal = PAL_HTOTAL>>clk_shift;
+			vtotal = PAL_VTOTAL>>1;
 			if (!IS_OCS) {
 				par->beamcon0 = BMC0_PAL;
 				par->bplcon3 |= BPC3_BRDRBLNK;
@@ -2333,8 +2329,8 @@ static int ami_decode_var(struct fb_var_screeninfo *var,
 				DPRINTK("diwstrt_v too low for ntsc\n");
 				return -EINVAL;
 			}
-			hrate = 15750;
-			vrate = 60;
+			htotal = NTSC_HTOTAL>>clk_shift;
+			vtotal = NTSC_VTOTAL>>1;
 			if (!IS_OCS) {
 				par->beamcon0 = 0;
 				par->bplcon3 |= BPC3_BRDRBLNK;
@@ -2393,9 +2389,8 @@ static int ami_decode_var(struct fb_var_screeninfo *var,
 			par->beamcon0 |= BMC0_VSYTRUE;
 		if (var->sync & FB_SYNC_COMP_HIGH_ACT)
 			par->beamcon0 |= BMC0_CSYTRUE;
-		hrate = (amiga_masterclock+par->htotal/2)/par->htotal;
-		vrate = div2(par->vtotal) * par->htotal;
-		vrate = (amiga_masterclock+vrate/2)/vrate;
+		htotal = par->htotal>>clk_shift;
+		vtotal = par->vtotal>>1;
 	} else {
 		DPRINTK("only broadcast modes possible for ocs\n");
 		return -EINVAL;
@@ -2530,7 +2525,8 @@ static int ami_decode_var(struct fb_var_screeninfo *var,
 	par->crsr.spot_x = par->crsr.spot_y = 0;
 	par->crsr.height = par->crsr.width = 0;
 
-	if (hrate < hfmin || hrate > hfmax || vrate < vfmin || vrate > vfmax) {
+	if (!fbmon_valid_timings(pixclock[clk_shift], htotal, vtotal,
+				 &fb_info)) {
 		DPRINTK("mode doesn't fit for monitor\n");
 		return -EINVAL;
 	}
@@ -2547,7 +2543,8 @@ static int ami_encode_var(struct fb_var_screeninfo *var,
                           struct amifb_par *par)
 {
 	u_short clk_shift, line_shift;
-	int i;
+
+	memset(var, 0, sizeof(struct fb_var_screeninfo));
 
 	clk_shift = par->clk_shift;
 	line_shift = par->line_shift;
@@ -2590,7 +2587,6 @@ static int ami_encode_var(struct fb_var_screeninfo *var,
 
 	var->height = -1;
 	var->width = -1;
-	var->accel = 0;
 
 	var->pixclock = pixclock[clk_shift];
 
@@ -2630,9 +2626,6 @@ static int ami_encode_var(struct fb_var_screeninfo *var,
 		var->sync |= FB_SYNC_EXT;
 	if (par->vmode & FB_VMODE_YWRAP)
 		var->vmode |= FB_VMODE_YWRAP;
-
-	for (i = 0; i < arraysize(var->reserved); i++)
-		var->reserved[i] = 0;
 
 	return 0;
 }

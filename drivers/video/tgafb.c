@@ -695,6 +695,7 @@ __initfunc(unsigned long tgafb_init(unsigned long mem_start))
     fb_fix.type_aux = 0;
     fb_fix.mmio_start = (unsigned char *)tga_regs_base;
     fb_fix.mmio_len = 0x1000;		/* Is this sufficient? */
+    fb_fix.accel = FB_ACCEL_DEC_TGA;
 
     fb_var.xoffset = fb_var.yoffset = 0;
     fb_var.grayscale = 0;
@@ -714,7 +715,7 @@ __initfunc(unsigned long tgafb_init(unsigned long mem_start))
     fb_var.nonstd = 0;
     fb_var.activate = 0;
     fb_var.height = fb_var.width = -1;
-    fb_var.accel = FB_ACCEL_TGA;
+    fb_var.accel_flags = 0;
     fb_var.pixclock = 39722;
     fb_var.left_margin = 40;
     fb_var.right_margin = 24;
@@ -738,10 +739,21 @@ __initfunc(unsigned long tgafb_init(unsigned long mem_start))
     disp.line_length = fb_fix.line_length;
     disp.can_soft_blank = 1;
     disp.inverse = 0;
-    if (tga_type == 0)	/* 8-plane */
-	disp.dispsw = &fbcon_cfb8;
-    else		/* 24-plane or 24plusZ */
-	disp.dispsw = &fbcon_cfb32;
+    switch (tga_type) {
+#ifdef CONFIG_FBCON_CFB8
+	case 0: /* 8-plane */
+	    disp.dispsw = &fbcon_cfb8;
+	    break;
+#endif
+#ifdef CONFIG_FBCON_CFB32
+	case 1: /* 24-plane */
+	case 3: /* 24plusZ */
+	    disp.dispsw = &fbcon_cfb32;
+	    break;
+#endif
+	default:
+	    disp.dispsw = NULL;
+    }
 
     strcpy(fb_info.modename, fb_fix.id);
     fb_info.node = -1;
@@ -759,7 +771,8 @@ __initfunc(unsigned long tgafb_init(unsigned long mem_start))
 
     tgafb_set_var(&fb_var, -1, &fb_info);
 
-    printk("%s frame buffer device\n", fb_fix.id);
+    printk("fb%d: %s frame buffer device\n", GET_FB_IDX(fb_info.node),
+	   fb_fix.id);
     return mem_start;
 }
 

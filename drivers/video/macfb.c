@@ -23,6 +23,9 @@
 #include <asm/macintosh.h>
 #include <linux/fb.h>
 
+
+/* conditionalize these ?? */
+#include "fbcon-mfb.h"
 #include "fbcon-cfb2.h"
 #include "fbcon-cfb4.h"
 #include "fbcon-cfb8.h"
@@ -41,7 +44,7 @@ static struct fb_var_screeninfo macfb_defined={
 	0,		/* standard pixel format */
 	FB_ACTIVATE_NOW,
 	274,195,	/* 14" monitor *Mikael Nykvist's anyway* */
-	FB_ACCEL_NONE,	/* The only way to accelerate a mac is .. */
+	0,		/* The only way to accelerate a mac is .. */
 	0L,0L,0L,0L,0L,
 	0L,0L,0,	/* No sync info */
 	FB_VMODE_NONINTERLACED,
@@ -91,7 +94,7 @@ static int macfb_release(struct fb_info *info)
 static void macfb_encode_var(struct fb_var_screeninfo *var, 
 				struct macfb_par *par)
 {
-	int i=0;
+	memset(var, 0, sizeof(struct fb_var_screeninfo));
 	var->xres=mac_xres;
 	var->yres=mac_yres;
 	var->xres_virtual=mac_vxres;
@@ -107,7 +110,6 @@ static void macfb_encode_var(struct fb_var_screeninfo *var,
 	var->activate=0;
 	var->height= -1;
 	var->width= -1;
-	var->accel=0;
 	var->vmode=FB_VMODE_NONINTERLACED;
 	var->pixclock=0;
 	var->sync=0;
@@ -117,8 +119,6 @@ static void macfb_encode_var(struct fb_var_screeninfo *var,
 	var->lower_margin=0;
 	var->hsync_len=0;
 	var->vsync_len=0;
-	for(i=0;i<arraysize(var->reserved);i++)
-		var->reserved[i]=0;
 	return;
 }
 
@@ -152,8 +152,6 @@ extern int console_loglevel;
 static void macfb_encode_fix(struct fb_fix_screeninfo *fix, 
 				struct macfb_par *par)
 {
-	int i;
-
 	memset(fix, 0, sizeof(struct fb_fix_screeninfo));
 	strcpy(fix->id,"Macintosh");
 
@@ -219,15 +217,26 @@ static void macfb_set_disp(int con)
 	display->inverse = inverse;
 
 	switch (mac_depth) {
+#ifdef CONFIG_FBCON_MFB
+	    case 1:
+		display->dispsw = &fbcon_mfb;
+		break;
+#endif
+#ifdef CONFIG_FBCON_CFB2
 	    case 2:
 		display->dispsw = &fbcon_cfb2;
 		break;
+#endif
+#ifdef CONFIG_FBCON_CFB4
 	    case 4:
 		display->dispsw = &fbcon_cfb4;
 		break;
+#endif
+#ifdef CONFIG_FBCON_CFB8
 	    case 8:
 		display->dispsw = &fbcon_cfb8;
 		break;
+#endif
 	    default:
 		display->dispsw = NULL;
 		break;
@@ -247,8 +256,8 @@ static int macfb_set_var(struct fb_var_screeninfo *var, int con,
 static int macfb_get_cmap(struct fb_cmap *cmap, int kspc, int con,
 			  struct fb_info *info)
 {
-	printk("macfb_get_cmap: not supported!\n");
 #if 0
+	printk("macfb_get_cmap: not supported!\n");
 	/* interferes with X11 */
 	if (console_loglevel < 7)
 		return -EINVAL;
@@ -267,8 +276,8 @@ static int macfb_get_cmap(struct fb_cmap *cmap, int kspc, int con,
 static int macfb_set_cmap(struct fb_cmap *cmap, int kspc, int con,
 			  struct fb_info *info)
 {
-	printk("macfb_set_cmap: not supported!\n");
 #if 0
+	printk("macfb_set_cmap: not supported!\n");
 	if (console_loglevel < 7)
 		return -EINVAL;
 	if (!fb_display[con].cmap.len) {	/* no colormap allocated? */
@@ -315,7 +324,6 @@ static struct fb_ops macfb_ops = {
 void macfb_setup(char *options, int *ints)
 {
     char *this_opt;
-    int temp;
 
     fb_info.fontname[0] = '\0';
 
@@ -418,15 +426,18 @@ __initfunc(unsigned long macfb_init(unsigned long mem_start))
 		return NULL;
 	}
 
-	macfb_get_var(&disp.var, -1, &fb_info));
+	macfb_get_var(&disp.var, -1, &fb_info);
 	macfb_set_disp(-1);
-	
+
 	/*
 	 *	Register the nubus hook
 	 */
 	 
 	register_nubus_device(&nb_video);
-	
+
+	printk("fb%d: %s frame buffer device using %ldK of video memory\n",
+	       GET_FB_IDX(fb_info.node), fb_info.modename, mac_videosize>>10);
+
 	return mem_start;
 }
 

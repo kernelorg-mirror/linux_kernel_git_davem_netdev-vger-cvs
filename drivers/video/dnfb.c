@@ -11,7 +11,7 @@
 #include <asm/segment.h>
 #include <asm/system.h>
 #include <asm/irq.h>
-#include <asm/apollo/hardware.h>
+#include <asm/apollohw.h>
 #include <linux/fb.h>
 #include <linux/module.h>
 
@@ -187,6 +187,7 @@ static int dnfb_get_fix(struct fb_fix_screeninfo *fix, int con,
 static int dnfb_get_var(struct fb_var_screeninfo *var, int con,
 			struct fb_info *info)
 {
+	memset(var, 0, sizeof(struct fb_var_screeninfo));
 	var->xres=1280;
 	var->yres=1024;
 	var->xres_virtual=2048;
@@ -206,7 +207,6 @@ static int dnfb_get_var(struct fb_var_screeninfo *var, int con,
 	var->vsync_len=0;
 	var->sync=0;
 	var->vmode=FB_VMODE_NONINTERLACED;
-	var->accel=FB_ACCEL_NONE;
 
 	return 0;
 
@@ -248,8 +248,6 @@ static int dnfb_set_var(struct fb_var_screeninfo *var, int con,
 	if(var->sync!=0)
 		return -EINVAL;
 	if(var->vmode!=FB_VMODE_NONINTERLACED)
-		return -EINVAL;
-	if(var->accel!=FB_ACCEL_NONE)
 		return -EINVAL;
 
 	return 0;
@@ -306,7 +304,11 @@ static void dnfb_set_disp(int con, struct fb_info *info)
    disp[con].can_soft_blank = 1;
    disp[con].inverse = 0;
    disp[con].line_length = fix.line_length;
+#ifdef CONFIG_FBCON_MFB
    disp[con].dispsw = &fbcon_mfb;
+#else
+   disp[con].dispsw = NULL;
+#endif
 }
   
 unsigned long dnfb_init(unsigned long mem_start)
@@ -337,7 +339,8 @@ unsigned long dnfb_init(unsigned long mem_start)
         outb(S_DATA_PLN, AP_CONTROL_2);
         outw(SWAP(0x3),AP_ROP_1);
 
-        printk("apollo frame buffer alive and kicking !\n");
+        printk("fb%d: apollo frame buffer alive and kicking !\n",
+	       GET_FB_IDX(fb_info.node));
 
 	
         dnfb_get_var(&disp[0].var, 0, &fb_info);

@@ -63,8 +63,6 @@ extern void offb_setup(char *options, int *ints);
 extern unsigned long atyfb_init(unsigned long mem_start);
 extern void atyfb_setup(char *options, int *ints);
 extern unsigned long dnfb_init(unsigned long mem_start);
-extern unsigned long mach64fb_init(unsigned long mem_start);
-extern void mach64fb_setup(char *options, int *ints);
 extern unsigned long tgafb_init(unsigned long mem_start);
 extern unsigned long virgefb_init(unsigned long mem_start);
 extern void virgefb_setup(char *options, int *ints);
@@ -99,7 +97,7 @@ static struct {
 #ifdef CONFIG_FB_VIRTUAL
 	{ "vfb", vfb_init, vfb_setup },
 #endif
-#ifdef CONFIG_FB_OPEN_FIRMWARE
+#ifdef CONFIG_FB_OF
 	{ "offb", offb_init, offb_setup },
 #endif
 #ifdef CONFIG_FB_ATY
@@ -107,9 +105,6 @@ static struct {
 #endif
 #ifdef CONFIG_APOLLO
 	{ "apollo", dnfb_init, NULL },
-#endif
-#ifdef CONFIG_FB_MACH64
-	{ "mach64", mach64fb_init, mach64fb_setup },
 #endif
 #ifdef CONFIG_FB_S3TRIO
 	{ "s3trio",s3triofb_init,s3trio_video_setup },
@@ -356,6 +351,10 @@ fb_mmap(struct file *file, struct vm_area_struct * vma)
 		len = fix.smem_len;
 	} else {
 		/* memory mapped io */
+		struct fb_var_screeninfo var;
+		fb->fb_get_var(&var, PROC_CONSOLE(), info);
+		if (var.accel_flags)
+			return -EINVAL;
 		start = fix.mmio_start;
 		len = fix.mmio_len;
 		vma->vm_offset -= fix.smem_len;
@@ -487,6 +486,38 @@ fbmem_init(void))
 
 	if (register_chrdev(FB_MAJOR,"fb",&fb_fops))
 		printk("unable to get major %d for fb devs\n", FB_MAJOR);
+}
+
+
+int fbmon_valid_timings(u_int pixclock, u_int htotal, u_int vtotal,
+			const struct fb_info *fb_info)
+{
+#if 0
+	/*
+	 * long long divisions .... $#%%#$ 
+	 */
+    unsigned long long hpicos, vpicos;
+    const unsigned long long _1e12 = 1000000000000ULL;
+    const struct fb_monspecs *monspecs = &fb_info->monspecs;
+
+    hpicos = (unsigned long long)htotal*(unsigned long long)pixclock;
+    vpicos = (unsigned long long)vtotal*(unsigned long long)hpicos;
+    if (!vpicos)
+	return 0;
+
+    if (monspecs->hfmin == 0)
+	return 1;
+
+    if (hpicos*monspecs->hfmin > _1e12 || hpicos*monspecs->hfmax < _1e12 ||
+	vpicos*monspecs->vfmin > _1e12 || vpicos*monspecs->vfmax < _1e12)
+	return 0;
+#endif
+    return 1;
+}
+
+int fbmon_dpms(const struct fb_info *fb_info)
+{
+    return fb_info->monspecs.dpms;
 }
 
 

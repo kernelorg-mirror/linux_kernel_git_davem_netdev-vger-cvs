@@ -8,6 +8,7 @@
  * for more details.
  */
 
+#include <linux/config.h>
 #include <linux/module.h>
 #include <linux/kernel.h>
 #include <linux/errno.h>
@@ -114,6 +115,11 @@ static int xxx_decode_var(struct fb_var_screeninfo *var, struct xxxfb_par *par,
      */
 
     /* ... */
+
+    /* pixclock in picos, htotal in pixels, vtotal in scanlines */
+    if (!fbmon_valid_timings(pixclock, htotal, vtotal, info))
+	    return -EINVAL;
+
     return 0;
 }
 
@@ -181,17 +187,17 @@ static int xxx_setcolreg(unsigned regno, unsigned red, unsigned green,
 	 *  Make the first 16 colors of the palette available to fbcon
 	 */
 	if (is_cfb15)		/* RGB 555 */
-	    packed16_cmap[regno] = be16_to_cpu((red << 10) | (green << 5) |
-					       blue);
+	    fbcon_cfb15_cmap[regno] = be16_to_cpu((red << 10) | (green << 5) |
+						  blue);
 	if (is_cfb16)		/* RGB 565 */
-	    packed16_cmap[regno] = be16_to_cpu((red << 11) | (green << 5) |
-					       blue);
+	    fbcon_cfb16_cmap[regno] = be16_to_cpu((red << 11) | (green << 5) |
+						  blue);
 	if (is_cfb24)		/* RGB 888 */
-	    packed24_cmap[regno] = be32_to_cpu((red << 16) | (green << 8) |
-					       blue);
+	    fbcon_cfb24_cmap[regno] = be32_to_cpu((red << 16) | (green << 8) |
+						  blue);
 	if (is_cfb32)		/* RGBA 8888 */
-	    packed32_cmap[regno] = be32_to_cpu((red << 24) | (green << 16) |
-					       (blue << 8) | transp);
+	    fbcon_cfb32_cmap[regno] = be32_to_cpu((red << 24) | (green << 16) |
+						  (blue << 8) | transp);
     }
     /* ... */
     return 0;
@@ -234,12 +240,24 @@ static struct display_switch *xxx_get_dispsw(const void *par,
     /*
      *  Return a pointer to appropriate low level text console operations for
      *  the video mode `par' of your video hardware. These can be generic
-     *  software operations, or hardware accelerated routines specifically
+     *  software routines, or hardware accelerated routines specifically
      *  tailored for your hardware.
      *  If you don't have any appropriate operations, simple fill in the NULL
      *  pointer, and there will be no text output.
      */
-    return &fbcon_cfb8;
+#ifdef CONFIG_FBCON_CFB8
+    if (is_cfb8)
+	return &fbcon_cfb8;
+#endif
+#ifdef CONFIG_FBCON_CFB16
+    if (is_cfb16)
+	return &fbcon_cfb16;
+#endif
+#ifdef CONFIG_FBCON_CFB32
+    if (is_cfb32)
+	return &fbcon_cfb32;
+#endif
+    return NULL;
 }
 
 
@@ -283,7 +301,8 @@ __initfunc(unsigned long xxxfb_init(unsigned long mem_start))
 	return err;
     fbgen_set_disp(-1, &fb_info.gen.info);
     fbgen_install_cmap(0, &fb_info.gen);
-    printk("%s frame buffer device\n", fb_info.modename);
+    printk("fb%d: %s frame buffer device\n", GET_FB_IDX(fb_info.node),
+	   fb_info.modename);
 
     /* uncomment this if your driver cannot be unloaded */
     /* MOD_INC_USE_COUNT; */

@@ -74,17 +74,20 @@ void of_video_setup(char *options, int *ints);
 
 static int s3trio_open(struct fb_info *info);
 static int s3trio_release(struct fb_info *info);
-static int s3trio_get_fix(struct fb_fix_screeninfo *fix, struct fb_info *info);
-static int s3trio_get_var(struct fb_var_screeninfo *var, struct fb_info *info);
-static int s3trio_set_var(struct fb_var_screeninfo *var, struct fb_info *info);
-static int s3trio_pan_display(struct fb_var_screeninfo *var,
+static int s3trio_get_fix(struct fb_fix_screeninfo *fix, int con,
+			  struct fb_info *info);
+static int s3trio_get_var(struct fb_var_screeninfo *var, int con,
+			  struct fb_info *info);
+static int s3trio_set_var(struct fb_var_screeninfo *var, int con,
+			  struct fb_info *info);
+static int s3trio_get_cmap(struct fb_cmap *cmap, int kspc, int con,
+			   struct fb_info *info);
+static int s3trio_set_cmap(struct fb_cmap *cmap, int kspc, int con,
+			   struct fb_info *info);
+static int s3trio_pan_display(struct fb_var_screeninfo *var, int con,
 			      struct fb_info *info);
-static int s3trio_get_cmap(struct fb_cmap *cmap, int kspc,
-			   struct fb_info *info);
-static int s3trio_set_cmap(struct fb_cmap *cmap, int kspc,
-			   struct fb_info *info);
 static int s3trio_ioctl(struct inode *inode, struct file *file, u_int cmd,
-			    u_long arg, struct fb_info *info);
+			u_long arg, int con, struct fb_info *info);
 
 #ifdef CONFIG_FB_COMPAT_XPMAC
 extern struct vc_mode display_info;
@@ -109,7 +112,9 @@ static int s3triofbcon_setcmap(struct fb_cmap *cmap, int con);
      *  Text console acceleration
      */
 
+#ifdef CONFIG_FBCON_CFB8
 static struct display_switch fbcon_trio8;
+#endif
 
     /*
      *    Accelerated Functions used by the low level console driver
@@ -167,7 +172,8 @@ static int s3trio_release(struct fb_info *info)
      *  Get the Fixed Part of the Display
      */
 
-static int s3trio_get_fix(struct fb_fix_screeninfo *fix, struct fb_info *info)
+static int s3trio_get_fix(struct fb_fix_screeninfo *fix, int con,
+			  struct fb_info *info)
 {
     memcpy(fix, &fb_fix, sizeof(fb_fix));
     return 0;
@@ -178,7 +184,8 @@ static int s3trio_get_fix(struct fb_fix_screeninfo *fix, struct fb_info *info)
      *  Get the User Defined Part of the Display
      */
 
-static int s3trio_get_var(struct fb_var_screeninfo *var, struct fb_info *info)
+static int s3trio_get_var(struct fb_var_screeninfo *var, int con,
+			  struct fb_info *info)
 {
     memcpy(var, &fb_var, sizeof(fb_var));
     return 0;
@@ -189,7 +196,8 @@ static int s3trio_get_var(struct fb_var_screeninfo *var, struct fb_info *info)
      *  Set the User Defined Part of the Display
      */
 
-static int s3trio_set_var(struct fb_var_screeninfo *var, struct fb_info *info)
+static int s3trio_set_var(struct fb_var_screeninfo *var, int con,
+			  struct fb_info *info)
 {
     if (var->xres > fb_var.xres || var->yres > fb_var.yres ||
 	var->xres_virtual > fb_var.xres_virtual ||
@@ -208,7 +216,7 @@ static int s3trio_set_var(struct fb_var_screeninfo *var, struct fb_info *info)
      *  This call looks only at xoffset, yoffset and the FB_VMODE_YWRAP flag
      */
 
-static int s3trio_pan_display(struct fb_var_screeninfo *var,
+static int s3trio_pan_display(struct fb_var_screeninfo *var, int con,
 			      struct fb_info *info)
 {
     if (var->xoffset || var->yoffset)
@@ -221,7 +229,7 @@ static int s3trio_pan_display(struct fb_var_screeninfo *var,
      *  Get the Colormap
      */
 
-static int s3trio_get_cmap(struct fb_cmap *cmap, int kspc,
+static int s3trio_get_cmap(struct fb_cmap *cmap, int kspc, int con,
 			   struct fb_info *info)
 {
     if (con == currcon) /* current console? */
@@ -239,7 +247,7 @@ static int s3trio_get_cmap(struct fb_cmap *cmap, int kspc,
      *  Set the Colormap
      */
 
-static int s3trio_set_cmap(struct fb_cmap *cmap, int kspc,
+static int s3trio_set_cmap(struct fb_cmap *cmap, int kspc, int con,
 			   struct fb_info *info)
 {
     int err;
@@ -260,7 +268,7 @@ static int s3trio_set_cmap(struct fb_cmap *cmap, int kspc,
 
 
 static int s3trio_ioctl(struct inode *inode, struct file *file, u_int cmd,
-			u_long arg, struct fb_info *info)
+			u_long arg, int con, struct fb_info *info)
 {
     return -EINVAL;
 }
@@ -422,7 +430,7 @@ __initfunc(unsigned long s3trio_fb_init(unsigned long mem_start))
     fb_fix.smem_start = ioremap(address,64*1024*1024);
     fb_fix.type = FB_TYPE_PACKED_PIXELS;
     fb_fix.type_aux = 0;
-
+    fb_fix.accel = FB_ACCEL_S3_TRIO64;
 
     s3trio_resetaccel();
 
@@ -504,7 +512,8 @@ __initfunc(unsigned long s3trio_fb_init(unsigned long mem_start))
     fb_var.nonstd = 0;
     fb_var.activate = 0;
     fb_var.height = fb_var.width = -1;
-    fb_var.accel = 5;
+    fb_var.text_accel = FB_ACCELF_TEXT;
+#warning FIXME: always obey fb_var.text_accel
     fb_var.pixclock = 1;
     fb_var.left_margin = fb_var.right_margin = 0;
     fb_var.upper_margin = fb_var.lower_margin = 0;
@@ -525,7 +534,14 @@ __initfunc(unsigned long s3trio_fb_init(unsigned long mem_start))
     disp.line_length = fb_fix.line_length;
     disp.can_soft_blank = 1;
     disp.inverse = 0;
-    disp.dispsw = &fbcon_trio8;
+#ifdef CONFIG_FBCON_CFB8
+    if (fb_var.text_accel & FB_ACCELF_TEXT)
+	disp.dispsw = &fbcon_trio8;
+    else
+	disp.dispsw = &fbcon_cfb8;
+#else
+    disp.dispsw = NULL;
+#endif
 
     strcpy(fb_info.modename, "Trio64 ");
     strncat(fb_info.modename, dp->full_name, sizeof(fb_info.modename));
@@ -567,7 +583,8 @@ __initfunc(unsigned long s3trio_fb_init(unsigned long mem_start))
     if (err < 0)
 	return mem_start;
 
-    printk("S3 Trio frame buffer device on %s\n", dp->full_name);
+    printk("fb%d: S3 Trio frame buffer device on %s\n",
+	   GET_FB_IDX(fb_info.node), dp->full_name);
 
     return mem_start;
 }
@@ -611,7 +628,7 @@ static void s3triofbcon_blank(int blank, struct fb_info *info)
 
 static int s3triofbcon_setcmap(struct fb_cmap *cmap, int con)
 {
-    return(s3trio_set_cmap(cmap, 1, con));
+    return(s3trio_set_cmap(cmap, 1, con, &fb_info));
 }
 
 
@@ -662,10 +679,10 @@ static void do_install_cmap(int con)
 	return;
     if (fb_display[con].cmap.len)
 	fb_set_cmap(&fb_display[con].cmap, &fb_display[con].var, 1,
-		    s3trio_setcolreg, info);
+		    s3trio_setcolreg, &fb_info);
     else
 	fb_set_cmap(fb_default_cmap(fb_display[con].var.bits_per_pixel),
-		    &fb_display[con].var, 1, s3trio_setcolreg, info);
+		    &fb_display[con].var, 1, s3trio_setcolreg, &fb_info);
 }
 
 #ifdef CONFIG_FB_COMPAT_XPMAC
@@ -820,6 +837,7 @@ static void Trio_MoveCursor(u_short x, u_short y) {
      *  Text console acceleration
      */
 
+#ifdef CONFIG_FBCON_CFB8
 static void fbcon_trio8_bmove(struct display *p, int sy, int sx, int dy,
 			      int dx, int height, int width)
 {
@@ -868,3 +886,4 @@ static struct display_switch fbcon_trio8 = {
    fbcon_cfb8_setup, fbcon_trio8_bmove, fbcon_trio8_clear, fbcon_trio8_putc,
    fbcon_trio8_putcs, fbcon_trio8_revc
 };
+#endif

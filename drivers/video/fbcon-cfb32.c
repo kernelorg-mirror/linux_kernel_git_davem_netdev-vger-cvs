@@ -13,7 +13,6 @@
 #include <linux/tty.h>
 #include <linux/console.h>
 #include <linux/string.h>
-#include <linux/config.h>
 #include <linux/fb.h>
 
 #include "fbcon.h"
@@ -28,7 +27,7 @@ u32 fbcon_cfb32_cmap[16];
 
 void fbcon_cfb32_setup(struct display *p)
 {
-    p->next_line = p->var.xres_virtual<<2;
+    p->next_line = p->line_length ? p->line_length : p->var.xres_virtual<<2;
     p->next_plane = 0;
 }
 
