@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: sit.c,v 1.17 1997-09-16 17:16:46 freitag Exp $
+ *	$Id: sit.c,v 1.18 1997-09-18 14:12:25 freitag Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -53,7 +53,7 @@ static void			sit_mtu_cache_gc(void);
 static int			sit_xmit(struct sk_buff *skb, 
 					 struct device *dev);
 static int			sit_rcv(struct sk_buff *skb, unsigned short len);
-static void 			sit_err(struct sk_buff *skb, unsigned char *dp);
+static void 			sit_err(struct sk_buff *skb, unsigned char *dp, int len);
 
 static int			sit_open(struct device *dev);
 static int			sit_close(struct device *dev);
@@ -310,7 +310,7 @@ void sit_cleanup(void)
  *	receive IPv4 ICMP messages
  */
 
-static void sit_err(struct sk_buff *skb, unsigned char *dp)
+static void sit_err(struct sk_buff *skb, unsigned char *dp, int len)
 {
 	struct iphdr *iph = (struct iphdr*)dp;
 	int type = skb->h.icmph->type;
