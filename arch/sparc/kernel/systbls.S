@@ -414,7 +414,7 @@ C_LABEL(sunos_sys_table):
 	.long C_LABEL(sys_flock)
 	.long C_LABEL(sunos_nosys)
 	.long C_LABEL(sys_sendto)		/* sendto */
-	.long C_LABEL(sunos_nosys)		/* shutdown */
+	.long C_LABEL(sys_shutdown)		/* shutdown */
 	.long C_LABEL(sunos_nosys)		/* socketpair -- 135 */
 	.long C_LABEL(sys_mkdir)
 	.long C_LABEL(sys_rmdir)
