@@ -1,4 +1,4 @@
-# $Id: Makefile,v 1.31 1998-02-06 06:31:59 jj Exp $
+# $Id: Makefile,v 1.32 1998-02-10 13:11:35 jj Exp $
 # sparc/Makefile
 #
 # Makefile for the architecture dependent flags and dependencies on the
@@ -59,7 +59,7 @@ arch/sparc/boot/btfix.s: arch/sparc/boot/btfixupprep vmlinux.o
 arch/sparc/boot/btfix.o: arch/sparc/boot/btfix.s
 	$(CC) -c -o arch/sparc/boot/btfix.o arch/sparc/boot/btfix.s
 
-arch/sparc/boot/btfixupprep:
+arch/sparc/boot/btfixupprep: arch/sparc/boot/btfixupprep.c
 	$(MAKE) -C arch/sparc/boot btfixupprep
 
 vmlinux: arch/sparc/boot/btfix.o
