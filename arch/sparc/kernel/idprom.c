@@ -138,25 +138,3 @@ find_vac_hwflushes(void)
   return (tmp1|tmp2);
 }
 
-void
-find_mmu_num_segmaps(void)
-{
-  register int root_node;
-
-  root_node = prom_nextnode(0);
-  num_segmaps = prom_getint_default(root_node, "mmu-npmg", 128);
-
-  return;
-}
-
-void
-find_mmu_num_contexts(void)
-{
-  register int root_node;
-
-  root_node = prom_nextnode(0);
-  num_contexts = prom_getint_default(root_node, "mmu-nctx", 8);
-
-  return;
-}
-
