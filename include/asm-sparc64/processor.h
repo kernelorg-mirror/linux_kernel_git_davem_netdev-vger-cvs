@@ -1,4 +1,4 @@
-/* $Id: processor.h,v 1.5 1996-12-28 19:18:03 davem Exp $
+/* $Id: processor.h,v 1.6 1996-12-28 20:05:14 davem Exp $
  * include/asm-sparc64/processor.h
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -151,7 +151,7 @@ extern __inline__ void start_thread(struct pt_regs *regs, unsigned long pc,
 		      "i" ((const unsigned long)(&((struct pt_regs *)0)->u_regs[0])));
 }
 
-extern __inline__ void start_thread32(struct pt_regs32 *regs, unsigned long pc,
+extern __inline__ void start_thread32(struct pt_regs *regs, unsigned long pc,
 				      unsigned long sp)
 {
 	register unsigned int zero asm("g1");
@@ -165,17 +165,24 @@ extern __inline__ void start_thread32(struct pt_regs32 *regs, unsigned long pc,
 	regs->y = 0;
 	zero = 0;
 	__asm__ __volatile__("
-		std		%%g0, [%0 + %2 + 0x00]
-		std		%%g0, [%0 + %2 + 0x08]
-		std		%%g0, [%0 + %2 + 0x10]
-		std		%%g0, [%0 + %2 + 0x18]
-		std		%%g0, [%0 + %2 + 0x20]
-		std		%%g0, [%0 + %2 + 0x28]
-		std		%%g0, [%0 + %2 + 0x30]
-		st		%1,   [%0 + %2 + 0x38]
-		st		%%g0, [%0 + %2 + 0x3c]
+		stx		%%g0, [%0 + %2 + 0x00]
+		stx		%%g0, [%0 + %2 + 0x08]
+		stx		%%g0, [%0 + %2 + 0x10]
+		stx		%%g0, [%0 + %2 + 0x18]
+		stx		%%g0, [%0 + %2 + 0x20]
+		stx		%%g0, [%0 + %2 + 0x28]
+		stx		%%g0, [%0 + %2 + 0x30]
+		stx		%%g0, [%0 + %2 + 0x38]
+		stx		%%g0, [%0 + %2 + 0x40]
+		stx		%%g0, [%0 + %2 + 0x48]
+		stx		%%g0, [%0 + %2 + 0x50]
+		stx		%%g0, [%0 + %2 + 0x58]
+		stx		%%g0, [%0 + %2 + 0x60]
+		stx		%%g0, [%0 + %2 + 0x68]
+		stx		%1,   [%0 + %2 + 0x70]
+		stx		%%g0, [%0 + %2 + 0x78]
 		" : : "r" (regs), "r" (sp - REGWIN32_SZ),
-		      "i" ((const unsigned long)(&((struct pt_regs32 *)0)->u_regs[0])),
+		      "i" ((const unsigned long)(&((struct pt_regs *)0)->u_regs[0])),
 		      "r" (zero));
 }
 
