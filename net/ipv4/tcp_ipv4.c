@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.61 1997-09-02 09:46:55 freitag Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.62 1997-09-04 22:34:59 davem Exp $
  *
  *		IPv4 specific functions
  *
@@ -1116,7 +1116,10 @@ int tcp_v4_conn_request(struct sock *sk, struct sk_buff *skb, void *ptr,
 		} else 
 #endif
 		if (sysctl_tcp_syn_taildrop) {
-			tcp_openreq_free(tcp_synq_unlink_tail(&sk->tp_pinfo.af_tcp));
+			struct open_request *req;
+
+			req = tcp_synq_unlink_tail(&sk->tp_pinfo.af_tcp);
+			tcp_openreq_free(req);
 			tcp_statistics.TcpAttemptFails++;
 		} else {
 			goto error;
@@ -1302,7 +1305,7 @@ struct sock * tcp_v4_syn_recv_sock(struct sock *sk, struct sk_buff *skb,
 				    newsk->opt && newsk->opt->srr ? 
 				    newsk->opt->faddr : newsk->daddr,
 				    newsk->saddr, newsk->ip_tos, NULL)) {
-			kfree(newsk);
+			sk_free(newsk);
 			return NULL;
 		}
 	        dst = &rt->u.dst;
@@ -1438,7 +1441,7 @@ int tcp_v4_rcv(struct sk_buff *skb, unsigned short len)
 		if (tcp_v4_check(th,len,saddr,daddr,skb->csum)) {
 			struct iphdr * iph = skb->nh.iph;
 			printk(KERN_DEBUG "TCPv4 bad checksum from %I:%04x to %I:%04x, len=%d/%d/%d\n",
-			       saddr, ntohs(th->source), daddr,
+			       &saddr, ntohs(th->source), &daddr,
 			       ntohs(th->dest), len, skb->len, ntohs(iph->tot_len));
 					goto discard_it;
 		}

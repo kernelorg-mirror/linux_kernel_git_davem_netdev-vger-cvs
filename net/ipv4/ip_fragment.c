@@ -5,7 +5,7 @@
  *
  *		The IP fragmentation functionality.
  *		
- * Version:	$Id: ip_fragment.c,v 1.25 1997-08-17 05:56:07 freitag Exp $
+ * Version:	$Id: ip_fragment.c,v 1.26 1997-09-04 22:35:00 davem Exp $
  *
  * Authors:	Fred N. van Kempen <waltje@uWalt.NL.Mugnet.ORG>
  *		Alan Cox <Alan.Cox@linux.org>
@@ -314,7 +314,7 @@ static struct sk_buff *ip_glue(struct ipq *qp)
 	
 	if(len>65535) {
 		printk(KERN_INFO "Oversized IP packet from %I.\n", 
-		       qp->iph->saddr);
+		       &qp->iph->saddr);
 		ip_statistics.IpReasmFails++;
 		ip_free(qp);
 		return NULL;
@@ -437,7 +437,7 @@ struct sk_buff *ip_defrag(struct sk_buff *skb)
 	/* Attempt to construct an oversize packet. */
 	if(ntohs(iph->tot_len)+(int)offset>65535) {
 		printk(KERN_INFO "Oversized packet received from %I\n",
-		       iph->saddr);
+		       &iph->saddr);
 		frag_kfree_skb(skb, FREE_READ);
 		ip_statistics.IpReasmFails++;
 		return NULL;
