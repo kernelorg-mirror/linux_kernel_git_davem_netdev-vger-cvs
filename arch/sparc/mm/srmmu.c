@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.87 1996-09-22 06:43:16 davem Exp $
+/* $Id: srmmu.c,v 1.88 1996-09-22 08:32:29 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -1162,6 +1162,121 @@ static void viking_flush_tlb_page_for_cbit(unsigned long page)
 }
 
 /* Cypress flushes. */
+static void cypress_flush_cache_all(void)
+{
+	volatile unsigned long cypress_sucks;
+	unsigned long faddr, tagval;
+
+	flush_user_windows();
+	for(faddr = 0; faddr < 0x10000; faddr += 0x20) {
+		__asm__ __volatile__("lda [%1 + %2] %3, %0\n\t" :
+				     "=r" (tagval) :
+				     "r" (faddr), "r" (0x40000),
+				     "i" (ASI_M_DATAC_TAG));
+
+		/* If modified and valid, kick it. */
+		if((tagval & 0x60) == 0x60)
+			cypress_sucks = *(unsigned long *)(0xf0020000 + faddr);
+	}
+}
+
+static void cypress_flush_cache_mm(struct mm_struct *mm)
+{
+	unsigned long flags, faddr;
+	int octx;
+
+#ifndef __SMP__
+	if(mm->context != NO_CONTEXT) {
+#endif
+		flush_user_windows();
+		save_flags(flags); cli();
+		octx = srmmu_get_context();
+		srmmu_set_context(mm->context);
+		for(faddr = 0; faddr < 0x10000; faddr += 20) {
+			__asm__ __volatile__("sta %%g0, [%0] %1\n\t" : :
+					     "r" (faddr), "i" (ASI_M_FLUSH_CTX));
+		}
+		srmmu_set_context(octx);
+		restore_flags(flags);
+#ifndef __SMP__
+	}
+#endif
+}
+
+static void cypress_flush_cache_range(struct mm_struct *mm, unsigned long start, unsigned long end)
+{
+	unsigned long flags, faddr;
+	int octx;
+
+#ifndef __SMP__
+	if(mm->context != NO_CONTEXT) {
+#endif
+		flush_user_windows();
+		save_flags(flags); cli();
+		octx = srmmu_get_context();
+		srmmu_set_context(mm->context);
+		for(faddr = 0; faddr < 0x10000; faddr += 20) {
+			__asm__ __volatile__("sta %%g0, [%0] %1\n\t" : :
+					     "r" (faddr), "i" (ASI_M_FLUSH_CTX));
+		}
+		srmmu_set_context(octx);
+		restore_flags(flags);
+#ifndef __SMP__
+	}
+#endif
+}
+
+static void cypress_flush_cache_page(struct vm_area_struct *vma, unsigned long page)
+{
+	struct mm_struct *mm = vma->vm_mm;
+	unsigned long flags, line;
+	int octx;
+
+#ifndef __SMP__
+	if(mm->context != NO_CONTEXT) {
+#endif
+		flush_user_windows();
+		save_flags(flags); cli();
+		octx = srmmu_get_context();
+		srmmu_set_context(mm->context);
+		for(line = page; line < (page + PAGE_SIZE); line += 0x20) {
+			__asm__ __volatile__("sta %%g0, [%0] %1\n\t" : :
+					     "r" (line), "i" (ASI_M_FLUSH_PAGE));
+		}
+		srmmu_set_context(octx);
+		restore_flags(flags);
+#ifndef __SMP__
+	}
+#endif
+}
+
+/* Cypress is copy-back, at least that is how we configure it. */
+static void cypress_flush_page_to_ram(unsigned long page)
+{
+	unsigned long line = page;
+
+	while(line < (page + PAGE_SIZE)) {
+		__asm__ __volatile__("sta %%g0, [%0] %1\n\t" : :
+				     "r" (line), "i" (ASI_M_FLUSH_PAGE));
+		line += 0x20;
+	}
+}
+
+/* Cypress is also IO cache coherent. */
+static void cypress_flush_page_for_dma(unsigned long page)
+{
+}
+
+static void cypress_flush_page_to_uncache(unsigned long page)
+{
+	unsigned long line = page;
+
+	while(line < (page + PAGE_SIZE)) {
+		__asm__ __volatile__("sta %%g0, [%0] %1\n\t" : :
+				     "r" (line), "i" (ASI_M_FLUSH_PAGE));
+		line += 0x20;
+	}
+}
 
 static void cypress_flush_tlb_all(void)
 {
@@ -1223,6 +1338,11 @@ static void cypress_flush_tlb_page(struct vm_area_struct *vma, unsigned long pag
 #ifndef __SMP__
 	}
 #endif
+}
+
+static void cypress_flush_tlb_page_for_cbit(unsigned long page)
+{
+	srmmu_flush_tlb_page(page);
 }
 
 /* Hypersparc flushes.  Very nice chip... */
@@ -2237,9 +2357,24 @@ static void init_hypersparc(void)
 static void poke_cypress(void)
 {
 	unsigned long mreg = srmmu_get_mmureg();
+	unsigned long faddr;
+	volatile unsigned long clear;
 
-	mreg &= ~CYPRESS_CMODE;
-	mreg |= CYPRESS_CENABLE;
+	clear = srmmu_get_faddr();
+	clear = srmmu_get_fstatus();
+
+	for(faddr = 0x0; faddr < 0x10000; faddr += 20) {
+		__asm__ __volatile__("sta %%g0, [%0 + %1] %2\n\t"
+				     "sta %%g0, [%0] %2\n\t" : :
+				     "r" (faddr), "r" (0x40000),
+				     "i" (ASI_M_DATAC_TAG));
+	}
+
+	/* And one more, for our good neighbor, Mr. Broken Cypress. */
+	clear = srmmu_get_faddr();
+	clear = srmmu_get_fstatus();
+
+	mreg |= (CYPRESS_CENABLE | CYPRESS_CMODE);
 	srmmu_set_mmureg(mreg);
 }
 
@@ -2247,14 +2382,23 @@ static void init_cypress_common(void)
 {
 	init_vac_layout();
 
+	flush_cache_all = cypress_flush_cache_all;
+	flush_cache_mm = cypress_flush_cache_mm;
+	flush_cache_range = cypress_flush_cache_range;
+	flush_cache_page = cypress_flush_cache_page;
+
 	flush_tlb_all = cypress_flush_tlb_all;
 	flush_tlb_mm = cypress_flush_tlb_mm;
 	flush_tlb_page = cypress_flush_tlb_page;
 	flush_tlb_range = cypress_flush_tlb_range;
-	poke_srmmu = poke_cypress;
 
-	/* XXX Need to write cache flushes for this one... XXX */
+	flush_page_to_ram = cypress_flush_page_to_ram;
+	flush_page_for_dma = cypress_flush_page_for_dma;
+	flush_cache_page_to_uncache = cypress_flush_page_to_uncache;
+	flush_tlb_page_for_cbit = cypress_flush_tlb_page_for_cbit;
+
 	update_mmu_cache = srmmu_vac_update_mmu_cache;
+	poke_srmmu = poke_cypress;
 }
 
 static void init_cypress_604(void)
@@ -2550,6 +2694,8 @@ static void get_srmmu_type(void)
 			/* Uniprocessor Cypress */
 			init_cypress_604();
 			break;
+		case 12:
+			/* _REALLY OLD_ Cypress MP chips... */
 		case 13:
 		case 14:
 		case 15:

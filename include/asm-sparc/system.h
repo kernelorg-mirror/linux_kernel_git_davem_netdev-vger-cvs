@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.37 1996-09-21 04:07:55 davem Exp $ */
+/* $Id: system.h,v 1.38 1996-09-22 08:32:55 davem Exp $ */
 #ifndef __SPARC_SYSTEM_H
 #define __SPARC_SYSTEM_H
 
@@ -117,8 +117,10 @@ extern void fpsave(unsigned long *fpregs, unsigned long *fsr,
 	"ldd [%%sp + 0x28], %%i2\n\t"							\
 	"ldd [%%sp + 0x30], %%i4\n\t"							\
 	"ldd [%%sp + 0x38], %%i6\n\t"							\
+	"wr %%g4, 0x0, %%psr\n\t"							\
+	"nop\n\t"									\
 	"jmpl %%o7 + 0x8, %%g0\n\t"							\
-	" wr %%g4, 0x0, %%psr\n\t"							\
+	" nop\n\t"									\
 	: :										\
 	"r" (&(current_set[smp_processor_id()])),					\
 	"r" (next),									\
