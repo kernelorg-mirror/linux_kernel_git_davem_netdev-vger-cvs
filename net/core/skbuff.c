@@ -4,7 +4,7 @@
  *	Authors:	Alan Cox <iiitac@pyr.swan.ac.uk>
  *			Florian La Roche <rzsfl@rz.uni-sb.de>
  *
- *	Version:	$Id: skbuff.c,v 1.86 2001-02-28 23:08:56 davem Exp $
+ *	Version:	$Id: skbuff.c,v 1.87 2001-03-06 22:09:50 davem Exp $
  *
  *	Fixes:	
  *		Alan Cox	:	Fixed the worst of the load balancer bugs.
@@ -372,7 +372,6 @@ struct sk_buff *skb_clone(struct sk_buff *skb, int gfp_mask)
 	C(len);
 	C(data_len);
 	C(csum);
-	C(used);
 	n->cloned = 1;
 	C(pkt_type);
 	C(ip_summed);
@@ -426,7 +425,6 @@ static void copy_skb_header(struct sk_buff *new, const struct sk_buff *old)
 	new->nh.raw=old->nh.raw+offset;
 	new->mac.raw=old->mac.raw+offset;
 	memcpy(new->cb, old->cb, sizeof(old->cb));
-	new->used=old->used;
 	atomic_set(&new->users, 1);
 	new->pkt_type=old->pkt_type;
 	new->stamp=old->stamp;

@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: tcp_ipv6.c,v 1.133 2001-03-06 06:42:19 davem Exp $
+ *	$Id: tcp_ipv6.c,v 1.134 2001-03-06 22:09:51 davem Exp $
  *
  *	Based on: 
  *	linux/net/ipv4/tcp.c
@@ -1565,7 +1565,6 @@ int tcp_v6_rcv(struct sk_buff *skb)
 	TCP_SKB_CB(skb)->when = 0;
 	TCP_SKB_CB(skb)->flags = ip6_get_dsfield(skb->nh.ipv6h);
 	TCP_SKB_CB(skb)->sacked = 0;
-	skb->used = 0;
 
 	sk = __tcp_v6_lookup(&skb->nh.ipv6h->saddr, th->source,
 			     &skb->nh.ipv6h->daddr, ntohs(th->dest), tcp_v6_iif(skb));
