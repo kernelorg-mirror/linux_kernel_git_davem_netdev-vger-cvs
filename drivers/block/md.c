@@ -853,11 +853,12 @@ void md_unregister_thread (struct md_thread *thread)
 	thread->sem = &sem;
 	thread->run = NULL;
 	if (thread->tsk)
-		printk("Killing md_thread %d %08lx %s\n", thread->tsk->pid, thread->tsk, thread->tsk->comm);
+		printk("Killing md_thread %d %p %s\n",
+		       thread->tsk->pid, thread->tsk, thread->tsk->comm);
 	else
 		printk("Aiee. md_thread has 0 tsk\n");
 	send_sig(SIGKILL, thread->tsk, 1);
-	printk("downing on %08lx\n", &sem);
+	printk("downing on %p\n", &sem);
 	down(&sem);
 }
 
