@@ -25,7 +25,7 @@
 /*
  * BlueZ HCI Core.
  *
- * $Id: hci_core.c,v 1.1.1.1 2001/05/04 00:45:37 maxk Exp $
+ * $Id: hci_core.c,v 1.1 2001/06/01 08:12:11 davem Exp $
  */
 
 #include <linux/config.h>
@@ -661,7 +661,7 @@ int hci_unregister_dev(struct hci_dev *hdev)
 
 	/* Sleep while device is in use */
 	while (atomic_read(&hdev->refcnt)) {
-		static int sleep_cnt = 100;
+		int sleep_cnt = 100;
 
 		DBG("%s sleeping on lock %d", hdev->name, atomic_read(&hdev->refcnt));
 
