@@ -2524,7 +2524,6 @@ static struct console sercons = {
  */
 __initfunc (long console_8xx_init(long kmem_start, long kmem_end))
 {
-printk("8xx console init\n");  
 	register_console(&sercons);
 	return kmem_start;
 }

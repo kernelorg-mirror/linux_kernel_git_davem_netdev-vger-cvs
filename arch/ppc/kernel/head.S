@@ -687,11 +687,11 @@ InstructionAddressInvalid:
 	STD_EXCEPTION(0x1000, SoftEmu, SoftwareEmulation)
 #endif
 
-#ifndef CONFIG_8xx
 /*
  * Handle TLB miss for DATA Load operation on 603/603e
  */
 	. = 0x1100
+#ifndef CONFIG_8xx
 DataLoadTLBMiss:
 #ifdef NO_RELOAD_HTAB
 /*
@@ -1586,7 +1586,7 @@ start_here:
 /* Load up the kernel context */
 2:
 	SYNC			/* Force all PTE updates to finish */
-	/*tlbia*/			/* Clear all TLB entries */
+	tlbia			/* Clear all TLB entries */
 #ifndef CONFIG_8xx
 	mtspr	SDR1,r6
 	li	r0,16		/* load up segment register values */
