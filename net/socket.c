@@ -376,8 +376,9 @@ void sock_release(struct socket *sock)
 
 	if (sock->fasync_list)
 		printk(KERN_ERR "sock_release: fasync list not empty!\n");
-
 	sockets_in_use[smp_processor_id()].counter--;
+	if (sock->file == NULL)
+		iput(sock->inode);
 	sock->file=NULL;
 }
 
