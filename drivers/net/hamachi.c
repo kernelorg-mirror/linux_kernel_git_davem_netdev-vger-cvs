@@ -1053,18 +1053,16 @@ static void hamachi_tx_timeout(struct net_device *dev)
 	printk(KERN_WARNING "%s: Hamachi transmit timed out, status %8.8x,"
 		   " resetting...\n", dev->name, (int)readw(ioaddr + TxStatus));
 
-#ifndef __alpha__
 	{
 		int i;
-		printk(KERN_DEBUG "  Rx ring %8.8x: ", (int)hmp->rx_ring);
+		printk(KERN_DEBUG "  Rx ring %p: ", hmp->rx_ring);
 		for (i = 0; i < RX_RING_SIZE; i++)
 			printk(" %8.8x", (unsigned int)hmp->rx_ring[i].status_n_length);
-		printk("\n"KERN_DEBUG"  Tx ring %8.8x: ", (int)hmp->tx_ring);
+		printk("\n"KERN_DEBUG"  Tx ring %p: ", hmp->tx_ring);
 		for (i = 0; i < TX_RING_SIZE; i++)
 			printk(" %4.4x", hmp->tx_ring[i].status_n_length);
 		printk("\n");
 	}
-#endif
 
 	/* Reinit the hardware and make sure the Rx and Tx processes 
 		are up and running.
@@ -1544,8 +1542,7 @@ static int hamachi_rx(struct net_device *dev)
 			break;
 		pci_dma_sync_single(hmp->pci_dev, desc->addr, hmp->rx_buf_sz, 
 			PCI_DMA_FROMDEVICE);
-		buf_addr = (u8 *)le32_to_cpu(hmp->rx_ring_dma + 
-			entry*sizeof(*desc));
+		buf_addr = (u8 *)hmp->rx_ring + entry*sizeof(*desc);
 		frame_status = le32_to_cpu(get_unaligned((s32*)&(buf_addr[data_size - 12])));
 		if (hamachi_debug > 4)
 			printk(KERN_DEBUG "  hamachi_rx() status was %8.8x.\n",
