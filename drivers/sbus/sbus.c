@@ -55,7 +55,8 @@ fill_sbus_device(int nd, struct linux_sbus_device *sbus_dev)
 	sbus_dev->num_registers = (len/sizeof(struct linux_prom_registers));
 
 	base = (unsigned long) sbus_dev->reg_addrs[0].phys_addr;
-	if(base>=SUN_SBUS_BVADDR) {  /* Ahh, we can determine the slot and offset */
+	if(base>=SUN_SBUS_BVADDR || sparc_cpu_model == sun4m) {
+		/* Ahh, we can determine the slot and offset */
 		sbus_dev->slot = sbus_dev_slot(base);
 		sbus_dev->offset = sbus_dev_offset(base);
 	} else {   /* Grrr, gotta do calculations to fix things up */
@@ -201,6 +202,8 @@ sbus_init(unsigned long memory_start, unsigned long memory_end)
 			/* Fill it */
 			fill_sbus_device(prom_getchild(sbus_devs), this_dev->child);
 			this_dev->child->my_bus = sbus;
+		} else {
+			this_dev->child = 0;
 		}
 
 		while((sbus_devs = prom_getsibling(sbus_devs)) != 0) {

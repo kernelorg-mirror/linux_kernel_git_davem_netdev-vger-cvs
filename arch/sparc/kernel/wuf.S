@@ -1,4 +1,4 @@
-/* $Id: wuf.S,v 1.19 1996-01-03 03:35:09 davem Exp $
+/* $Id: wuf.S,v 1.20 1996-02-20 07:45:22 davem Exp $
  * wuf.S: Window underflow trap handler for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller
@@ -341,5 +341,11 @@ C_LABEL(srmmu_fwin_stackchk):
 	be	fwin_user_finish_up
 	 nop
 
+	/* Did I ever tell you about my window labotomy?
+	 * anyways... fwin_user_stack_is_bolixed expects
+	 * to be in window 'W' so make it happy or else
+	 * we watchdog badly.
+	 */
+	restore	%g0, %g0, %g0
 	b	fwin_user_stack_is_bolixed	! oh well
-	 nop
+	 restore	%g0, %g0, %g0

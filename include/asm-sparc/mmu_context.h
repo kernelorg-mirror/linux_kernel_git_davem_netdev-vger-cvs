@@ -6,4 +6,9 @@
  */
 #define get_mmu_context(x) do { } while (0)
 
+/* Initialize the context related info for a new mm_struct
+ * instance.
+ */
+#define init_new_context(mm) ((mm)->context = NO_CONTEXT)
+
 #endif /* !(__SPARC_MMU_CONTEXT_H) */

@@ -1,4 +1,4 @@
-/* $Id: rtrap.S,v 1.20 1996-02-15 09:12:06 davem Exp $
+/* $Id: rtrap.S,v 1.21 1996-02-20 07:45:11 davem Exp $
  * rtrap.S: Return from Sparc trap low-level code.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -169,6 +169,16 @@ ret_trap_userwins_ok:
 	jmp	%t_pc
 	rett	%t_npc
 	
+	/* HyperSparc special nop patching, if we are on a hypersparc
+	 * we nop the top two instructions and the first nop coming
+	 * up to be:
+	 * rd	%iccr, %g0  <-- flush on-chip instruction cache
+	 * jmp	%t_pc
+	 * rett	%t_npc
+	 */
+	nop
+	nop
+
 ret_trap_unaligned_pc:
 	add	%sp, REGWIN_SZ, %o0
 	ld	[%sp + REGWIN_SZ + PT_PC], %o1

@@ -1,4 +1,4 @@
-/*  $Id: setup.c,v 1.52 1996-02-11 00:42:16 davem Exp $
+/*  $Id: setup.c,v 1.53 1996-02-20 07:45:14 davem Exp $
  *  linux/arch/sparc/kernel/setup.c
  *
  *  Copyright (C) 1995  David S. Miller (davem@caip.rutgers.edu)
@@ -171,6 +171,8 @@ enum sparc_cpu sparc_cpu_model;
 
 struct tt_entry *sparc_ttable;
 
+static struct pt_regs fake_swapper_regs = { 0, 0, 0, 0, { 0, } };
+
 void setup_arch(char **cmdline_p,
 	unsigned long * memory_start_p, unsigned long * memory_end_p)
 {
@@ -252,6 +254,7 @@ void setup_arch(char **cmdline_p,
 	init_task.mm->mmap->vm_page_prot = PAGE_SHARED;
 	init_task.mm->mmap->vm_start = KERNBASE;
 	init_task.mm->mmap->vm_end = *memory_end_p;
+	init_task.tss.kregs = &fake_swapper_regs;
 
 	{
 		extern int serial_console;  /* in console.c, of course */

@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.77 1996-02-15 09:11:49 davem Exp $
+/* $Id: entry.S,v 1.78 1996-02-20 07:44:58 davem Exp $
  * arch/sparc/kernel/entry.S:  Sparc trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -679,6 +679,7 @@ linux_trap_nmi:
 sun4c_fault:
 	SAVE_ALL
 
+	/* XXX This needs to be scheduled better */
 	sethi	%hi(AC_SYNC_ERR), %l4
 	add	%l4, 0x4, %l5		! AC_SYNC_VA in %l5
 	lda	[%l5] ASI_CONTROL, %o3		/* Address */
@@ -698,21 +699,30 @@ sun4c_fault:
 	.align	4
 	.globl	C_LABEL(srmmu_fault)
 C_LABEL(srmmu_fault):
+	mov	0x400, %l5
+	lda	[%l5] ASI_M_MMUREGS, %l6	! read sfar first
+	mov	0x300, %l5
+	andn	%l6, 0xfff, %l6
+	lda	[%l5] ASI_M_MMUREGS, %l5	! read sfsr last
+	srl	%l5, 6, %l5			! and encode all info into l7
+	and	%l5, 2, %l5
+	or	%l5, %l6, %l6
+	or	%l6, %l7, %l7			! l7 = [addr,write,txtfault]
+
 	SAVE_ALL
 
 	mov	%l7, %o1
-	mov	0x300, %g1
-	lda	[%g1] ASI_M_MMUREGS, %o2
-	srl	%o2, 7, %o2
-	and	%o2, 1, %o2		! check for a store
-	mov	0x400, %g2
-	lda	[%g1] ASI_M_MMUREGS, %o3
+	mov	%l7, %o2
+	and	%o1, 1, %o1		! arg2 = text_faultp
+	mov	%l7, %o3
+	and	%o2, 2, %o2		! arg3 = writep
+	andn	%o3, 0xfff, %o3		! arg4 = faulting address
 
 	wr	%l0, PSR_ET, %psr
 	WRITE_PAUSE
 
 	call	C_LABEL(do_sparc_fault)
-	 add	%sp, REGWIN_SZ, %o0
+	 add	%sp, REGWIN_SZ, %o0	! arg1 = pt_regs ptr
 
 	RESTORE_ALL
 

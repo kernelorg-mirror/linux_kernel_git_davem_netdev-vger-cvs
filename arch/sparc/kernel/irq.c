@@ -1,4 +1,4 @@
-/*  $Id: irq.c,v 1.33 1996-02-15 09:12:02 davem Exp $
+/*  $Id: irq.c,v 1.34 1996-02-20 07:45:04 davem Exp $
  *  arch/sparc/kernel/irq.c:  Interrupt request handling routines. On the
  *                            Sparc the IRQ's are basically 'cast in stone'
  *                            and you are supposed to probe the prom's device
@@ -79,6 +79,7 @@ void disable_irq(unsigned int irq_nr)
 		break;
 	case sun4m:
 		sun4m_disable_irq(irq_nr);
+		break;
 	default:
 		panic("disable_irq: Unsupported arch.");
 	}

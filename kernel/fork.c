@@ -25,6 +25,7 @@
 #include <asm/segment.h>
 #include <asm/system.h>
 #include <asm/pgtable.h>
+#include <asm/mmu_context.h>
 
 int nr_tasks=1;
 int nr_running=1;
@@ -122,6 +123,7 @@ static inline int copy_mm(unsigned long clone_flags, struct task_struct * tsk)
 	if (!tsk->mm)
 		return -1;
 	*tsk->mm = *current->mm;
+	init_new_context(tsk->mm);
 	tsk->mm->count = 1;
 	tsk->mm->def_flags = 0;
 	tsk->min_flt = tsk->maj_flt = 0;

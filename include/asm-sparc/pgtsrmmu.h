@@ -1,4 +1,4 @@
-/* $Id: pgtsrmmu.h,v 1.11 1996-01-10 21:00:00 davem Exp $
+/* $Id: pgtsrmmu.h,v 1.12 1996-02-20 07:46:02 davem Exp $
  * pgtsrmmu.h:  SRMMU page table defines and code.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -36,41 +36,60 @@
 #define SRMMU_ET_INVALID      0x0
 #define SRMMU_ET_PTD          0x1
 #define SRMMU_ET_PTE          0x2
-#define SRMMU_ET_REPTE        0x3 /* SuperSparc II reverse endian page */
+#define SRMMU_ET_REPTE        0x3 /* AIEEE, SuperSparc II reverse endian page! */
 
-/* Physical page extraction. */
-#define SRMMU_CTX_PMASK    0xfffffffc
-#define SRMMU_PTD_PMASK    0xfffffffc
+/* Physical page extraction from PTP's and PTE's. */
+#define SRMMU_CTX_PMASK    0xfffffff0
+#define SRMMU_PTD_PMASK    0xfffffff0
 #define SRMMU_PTE_PMASK    0xffffff00
 
+/* The pte non-page bits.  Some notes:
+ * 1) cache, dirty, valid, and ref are frobbable
+ *    for both supervisor and user pages.
+ * 2) exec and write will only give the desired effect
+ *    on user pages
+ * 3) use priv and priv_readonly for changing the
+ *    characteristics of supervisor ptes
+ */
 #define SRMMU_CACHE        0x80
-#define SRMMU_VALID        (SRMMU_ET_PTE | SRMMU_CACHE)
-#define SRMMU_WRITE        0x04
-#define SRMMU_REF          0x20
 #define SRMMU_DIRTY        0x40
+#define SRMMU_REF          0x20
+#define SRMMU_EXEC         0x08
+#define SRMMU_WRITE        0x04
+#define SRMMU_VALID        0x02 /* SRMMU_ET_PTE */
 #define SRMMU_PRIV         0x1c
 #define SRMMU_PRIV_RDONLY  0x18
 
 #define SRMMU_CHG_MASK    (SRMMU_REF | SRMMU_DIRTY | SRMMU_ET_PTE)
-#define SRMMU_PAGE_NONE    __pgprot(SRMMU_VALID | SRMMU_PRIV)
-#define SRMMU_PAGE_SHARED  __pgprot(SRMMU_VALID | SRMMU_WRITE | SRMMU_REF)
-#define SRMMU_PAGE_COPY    __pgprot(SRMMU_VALID | SRMMU_REF)
-#define SRMMU_PAGE_RDONLY  __pgprot(SRMMU_VALID | SRMMU_REF)
-#define SRMMU_PAGE_KERNEL  __pgprot(SRMMU_VALID | SRMMU_PRIV)
 
-/* SRMMU Register addresses */
+/* Some day I will implement true fine grained access bits for
+ * user pages because the SRMMU gives us the capabilities to
+ * enforce all the protection levels that vma's can have.
+ * XXX But for now...
+ */
+#define SRMMU_PAGE_NONE    __pgprot(SRMMU_VALID | SRMMU_CACHE | \
+				    SRMMU_PRIV | SRMMU_REF)
+#define SRMMU_PAGE_SHARED  __pgprot(SRMMU_VALID | SRMMU_CACHE | \
+				    SRMMU_EXEC | SRMMU_WRITE | SRMMU_REF)
+#define SRMMU_PAGE_COPY    __pgprot(SRMMU_VALID | SRMMU_CACHE | \
+				    SRMMU_EXEC | SRMMU_REF)
+#define SRMMU_PAGE_RDONLY  __pgprot(SRMMU_VALID | SRMMU_CACHE | \
+				    SRMMU_EXEC | SRMMU_REF)
+#define SRMMU_PAGE_KERNEL  __pgprot(SRMMU_VALID | SRMMU_CACHE | SRMMU_PRIV)
+
+/* SRMMU Register addresses in ASI 0x4.  These are valid for all
+ * current SRMMU implementations that exist.
+ */
 #define SRMMU_CTRL_REG           0x00000000
 #define SRMMU_CTXTBL_PTR         0x00000100
 #define SRMMU_CTX_REG            0x00000200
 #define SRMMU_FAULT_STATUS       0x00000300
 #define SRMMU_FAULT_ADDR         0x00000400
-#define SRMMU_AFAULT_STATUS      0x00000500
-#define SRMMU_AFAULT_ADDR        0x00000600
 
 /* Accessing the MMU control register. */
 extern inline unsigned int srmmu_get_mmureg(void)
 {
-        register unsigned int retval;
+        unsigned int retval;
 	__asm__ __volatile__("lda [%%g0] %1, %0\n\t" :
 			     "=r" (retval) :
 			     "i" (ASI_M_MMUREGS));
@@ -82,7 +101,6 @@ extern inline void srmmu_set_mmureg(unsigned long regval)
 	__asm__ __volatile__("sta %0, [%%g0] %1\n\t" : :
 			     "r" (regval), "i" (ASI_M_MMUREGS) : "memory");
 
-	return;
 }
 
 extern inline void srmmu_set_ctable_ptr(unsigned long paddr)
@@ -92,12 +110,11 @@ extern inline void srmmu_set_ctable_ptr(unsigned long paddr)
 			     "r" (paddr), "r" (SRMMU_CTXTBL_PTR),
 			     "i" (ASI_M_MMUREGS) :
 			     "memory");
-	return;
 }
 
 extern inline unsigned long srmmu_get_ctable_ptr(void)
 {
-	register unsigned int retval;
+	unsigned int retval;
 
 	__asm__ __volatile__("lda [%1] %2, %0\n\t" :
 			     "=r" (retval) :
@@ -111,7 +128,6 @@ extern inline void srmmu_set_context(int context)
 	__asm__ __volatile__("sta %0, [%1] %2\n\t" : :
 			     "r" (context), "r" (SRMMU_CTX_REG),
 			     "i" (ASI_M_MMUREGS) : "memory");
-	return;
 }
 
 extern inline int srmmu_get_context(void)
@@ -126,7 +142,7 @@ extern inline int srmmu_get_context(void)
 
 extern inline unsigned int srmmu_get_fstatus(void)
 {
-	register unsigned int retval;
+	unsigned int retval;
 
 	__asm__ __volatile__("lda [%1] %2, %0\n\t" :
 			     "=r" (retval) :
@@ -136,31 +152,11 @@ extern inline unsigned int srmmu_get_fstatus(void)
 
 extern inline unsigned int srmmu_get_faddr(void)
 {
-	register unsigned int retval;
+	unsigned int retval;
 
 	__asm__ __volatile__("lda [%1] %2, %0\n\t" :
 			     "=r" (retval) :
 			     "r" (SRMMU_FAULT_ADDR), "i" (ASI_M_MMUREGS));
-	return retval;
-}
-
-extern inline unsigned int srmmu_get_afstatus(void)
-{
-	register unsigned int retval;
-
-	__asm__ __volatile__("lda [%1] %2, %0\n\t" :
-			     "=r" (retval) :
-			     "r" (SRMMU_AFAULT_STATUS), "i" (ASI_M_MMUREGS));
-	return retval;
-}
-
-extern inline unsigned int srmmu_get_afaddr(void)
-{
-	register unsigned int retval;
-
-	__asm__ __volatile__("lda [%1] %2, %0\n\t" :
-			     "=r" (retval) :
-			     "r" (SRMMU_AFAULT_ADDR), "i" (ASI_M_MMUREGS));
 	return retval;
 }
 
@@ -170,7 +166,6 @@ extern inline void srmmu_flush_whole_tlb(void)
 			     "r" (0x400),        /* Flush entire TLB!! */
 			     "i" (ASI_M_FLUSH_PROBE) : "memory");
 
-	return;
 }
 
 extern inline unsigned long srmmu_hwprobe(unsigned long vaddr)

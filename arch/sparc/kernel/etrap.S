@@ -1,4 +1,4 @@
-/* $Id: etrap.S,v 1.15 1996-01-03 03:34:34 davem Exp $
+/* $Id: etrap.S,v 1.16 1996-02-20 07:45:01 davem Exp $
  * etrap.S: Sparc trap window preparation for entry into the
  *          Linux kernel.
  *
@@ -232,7 +232,6 @@ trap_setup_finish_up:
 #define glob_tmp     g1
 
 	.globl	C_LABEL(tsetup_sun4c_stackchk)
-	.globl	C_LABEL(tsetup_srmmu_stackchk)
 C_LABEL(tsetup_sun4c_stackchk):
 	/* Done by caller: andcc %sp, 0x7, %g0 */
 	be	1f
@@ -291,6 +290,7 @@ tsetup_sun4c_onepage:
 	b	trap_setup_user_stack_is_bolixed
 	 nop
 
+	.globl	C_LABEL(tsetup_srmmu_stackchk)
 C_LABEL(tsetup_srmmu_stackchk):
 	/* Check results of callers andcc %sp, 0x7, %g0 */
 	bne	trap_setup_user_stack_is_bolixed
@@ -300,8 +300,6 @@ C_LABEL(tsetup_srmmu_stackchk):
 	 nop
 
 	/* Clear the fault status and turn on the no_fault bit. */
-	mov	AC_M_SFSR, %glob_tmp			! delay from above...
-	lda	[%glob_tmp] ASI_M_MMUREGS, %g0		! eat SFSR
 	lda	[%g0] ASI_M_MMUREGS, %glob_tmp		! read MMU control
 	or	%glob_tmp, 0x2, %glob_tmp		! or in no_fault bit
 	sta	%glob_tmp, [%g0] ASI_M_MMUREGS		! set it
@@ -315,10 +313,11 @@ C_LABEL(tsetup_srmmu_stackchk):
 	mov	AC_M_SFAR, %glob_tmp
 	lda	[%glob_tmp] ASI_M_MMUREGS, %g0
 	mov	AC_M_SFSR, %glob_tmp
-	lda	[%glob_tmp] ASI_M_MMUREGS, %glob_tmp
+	lda	[%glob_tmp] ASI_M_MMUREGS, %glob_tmp	! save away status of winstore
 	andcc	%glob_tmp, 0x2, %g0			! did we fault?
 	be	trap_setup_finish_up			! cool beans, success
 	 nop
 
 	b	trap_setup_user_stack_is_bolixed	! we faulted, ugh
 	 nop
+

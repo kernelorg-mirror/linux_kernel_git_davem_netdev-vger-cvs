@@ -314,7 +314,7 @@ int esp_detect(Scsi_Host_Template *tpnt)
 	struct Sparc_ESP *esp, *elink;
 	struct Scsi_Host *esp_host;
 	struct linux_sbus *sbus;
-	struct linux_sbus_device *esp_dev;
+	struct linux_sbus_device *esp_dev, *sbdev_iter;
 	struct Sparc_ESP_regs *eregs;
 	struct sparc_dma_registers *dregs;
 	struct Linux_SBus_DMA *dma, *dlink;
@@ -327,11 +327,19 @@ int esp_detect(Scsi_Host_Template *tpnt)
 	if(!SBus_chain)
 		panic("No SBUS in esp_detect()");
 	for_each_sbus(sbus) {
-		for_each_sbusdev(esp_dev, sbus) {
+		for_each_sbusdev(sbdev_iter, sbus) {
 			/* Is it an esp sbus device? */
+			esp_dev = sbdev_iter;
 			if(strcmp(esp_dev->prom_name, "esp") &&
-			   strcmp(esp_dev->prom_name, "SUNW,esp"))
-				continue; /* nope... */
+			   strcmp(esp_dev->prom_name, "SUNW,esp")) {
+				if(!esp_dev->child ||
+				   strcmp(esp_dev->prom_name, "espdma"))
+					continue; /* nope... */
+				esp_dev = esp_dev->child;
+				if(strcmp(esp_dev->prom_name, "esp") &&
+				   strcmp(esp_dev->prom_name, "SUNW,esp"))
+					continue; /* how can this happen? */
+			}
 			esp_host = scsi_register(tpnt, sizeof(struct Sparc_ESP));
 			if(!esp_host)
 				panic("Cannot register ESP SCSI host");
@@ -353,7 +361,9 @@ int esp_detect(Scsi_Host_Template *tpnt)
 			/* Get misc. prom information */
 #define ESP_IS_MY_DVMA(esp, dma)  \
 	((esp->edev->my_bus == dma->SBus_dev->my_bus) && \
-         (esp->edev->slot == dma->SBus_dev->slot))
+         (esp->edev->slot == dma->SBus_dev->slot) && \
+	 (!strcmp(dma->SBus_dev->prom_name, "dma") || \
+	  !strcmp(dma->SBus_dev->prom_name, "espdma")))
 
 			esp_node = esp_dev->prom_node;
 			prom_getstring(esp_node, "name", esp->prom_name,

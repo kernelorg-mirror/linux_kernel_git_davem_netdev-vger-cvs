@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.41 1996-02-11 00:42:13 davem Exp $
+/*  $Id: process.c,v 1.42 1996-02-20 07:45:08 davem Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -159,9 +159,6 @@ void copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 	struct pt_regs *childregs;
 	struct reg_window *old_stack, *new_stack;
 	unsigned long stack_offset;
-
-	if(p->mm->count == 1)
-		p->mm->context = NO_CONTEXT;
 
 	if(last_task_used_math == current) {
 		put_psr(get_psr() | PSR_EF);
