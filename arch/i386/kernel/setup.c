@@ -254,7 +254,7 @@ static const char * k5model(unsigned int nr)
 	static const char *model[] = {
 		"SSA5 (PR-75, PR-90, PR-100)", "5k86 (PR-120, PR-133)",
 		"5k86 (PR-166)", "5k86 (PR-200)", "", "", 
-		"K6 (166..266)","K6 (166..300)", "K6 (model 8),
+		"K6 (166..266)","K6 (166..300)", "K6 (model 8)",
 		"K6 (model 9)"
 	};
 	if (nr < sizeof(model)/sizeof(char *))
