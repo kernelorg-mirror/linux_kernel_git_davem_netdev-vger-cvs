@@ -83,6 +83,9 @@ ifdef CONFIG_SMP
 else
 	cp -f vmlinux /tftpboot/vmlinux
 endif
+	@$(MAKECOFFBOOT) $@
+	@$(MAKEBOOT) $@
+	@$(MAKECHRPBOOT) $@
 endif
 
 pmac_config:
