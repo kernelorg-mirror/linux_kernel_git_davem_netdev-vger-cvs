@@ -1216,18 +1216,6 @@ static int happy_meal_init(struct happy_meal *hp, int from_irq)
 	unsigned long regtmp;
 	unsigned char *e = &hp->dev->dev_addr[0];
 
-	/*
-	 * roganov: switch off time recursion 
-	 *
-	 * happy_meal_init might be (and usually is) called from interrupt handler
-	 * in case of unrecovable error. So, need to delete timer that was set in the 
-	 * previous call.
-	 *
-	 * I found this bug (?) while porting the code to JE1. 
-	 * I guess it's common. Thus, I didn't put #ifdef CONFIG_JE1/#endif here.
-         */
-	del_timer(&hp->happy_timer); 
-
 	HMD(("happy_meal_init: happy_flags[%08x] ",
 	     hp->happy_flags));
 	if(!(hp->happy_flags & HFLAG_INIT)) {
@@ -1688,14 +1676,9 @@ static inline void pci_happy_meal_tx(struct happy_meal *hp)
 
 		TXD(("[%d]", elem));
 		this = &txbase[elem];
-#ifdef  __sparc_v9__
 		__asm__ __volatile__("lduwa [%1] %2, %0"
 				     : "=r" (flags)
 				     : "r" (&this->tx_flags), "i" (ASI_PL));
-#else
-		flush_cache_all();
-		flags = flip_dword(this->tx_flags);
-#endif
 		if(flags & TXFLAG_OWN)
 			break;
 		skb = hp->tx_skbs[elem];
@@ -1862,14 +1845,9 @@ static inline void pci_happy_meal_rx(struct happy_meal *hp, struct device *dev,
 
 	RXD(("RX<"));
 	this = &rxbase[elem];
-#ifdef  __sparc_v9__
 	__asm__ __volatile__("lduwa [%1] %2, %0"
 			     : "=r" (flags)
 			     : "r" (&this->rx_flags), "i" (ASI_PL));
-#else
-	flush_cache_all();
-	flags = flip_dword(this->rx_flags); /* FIXME */
-#endif
 	while(!(flags & RXFLAG_OWN)) {
 		struct sk_buff *skb;
 		int len;
@@ -1956,14 +1934,9 @@ static inline void pci_happy_meal_rx(struct happy_meal *hp, struct device *dev,
 	next:
 		elem = NEXT_RX(elem);
 		this = &rxbase[elem];
-#ifdef __sparc_v9__ 
 		__asm__ __volatile__("lduwa [%1] %2, %0"
 				     : "=r" (flags)
 				     : "r" (&this->rx_flags), "i" (ASI_PL));
-#else
-		flush_cache_all();
-		flags = flip_dword(this->rx_flags); /* FIXME */
-#endif
 	}
 	hp->rx_new = elem;
 	if(drops)
@@ -2186,7 +2159,7 @@ static int happy_meal_open(struct device *dev)
 			return -EAGAIN;
 		}
 	} else
-#endif
+#else
 #ifdef CONFIG_PCI
 	if(hp->happy_flags & HFLAG_PCI) {
 		if(request_irq(dev->irq, &pci_happy_meal_interrupt,
@@ -2197,6 +2170,7 @@ static int happy_meal_open(struct device *dev)
 			return -EAGAIN;
 		}
 	} else
+#endif
 #endif
 	if(request_irq(dev->irq, &happy_meal_interrupt,
 		       SA_SHIRQ, "HAPPY MEAL", (void *)dev)) {
