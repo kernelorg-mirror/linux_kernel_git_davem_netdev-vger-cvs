@@ -16,8 +16,6 @@
 bd_t	hold_board_info;
 #endif
 
-/* this is where the INITRD gets moved to for safe keeping */
-#define INITRD_DESTINATION /*0x00f00000*/ 0x01800000
 /*
  * MBX: loads at:      	0x00210000
  *      board data at: 	0xfa202c10
@@ -41,9 +39,13 @@ bd_t	hold_board_info;
  * -- Cort
  */
 #ifdef CONFIG_8xx
+/* this is where the INITRD gets moved to for safe keeping */
+#define INITRD_DESTINATION /*0x00f00000*/ 0x00300000
 char *avail_ram = (char *) 0x00200000;
 char *end_avail = (char *) 0x00400000;
 #else /* CONFIG_8xx */
+/* this is where the INITRD gets moved to for safe keeping */
+#define INITRD_DESTINATION /*0x00f00000*/ 0x01800000
 char *avail_ram = (char *) 0x00800000; /* start with 8M */
 /* assume 15M max since this is where we copy the initrd to -- Cort */
 char *end_avail = (char *) INITRD_DESTINATION; 
@@ -402,10 +404,28 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
 		puts("initrd at:     "); puthex(initrd_start);
 		puts(" "); puthex(initrd_end); puts("\n");
 		
+#ifdef CONFIG_MBX
+		/*
+		 * Memory is really tight on the MBX (we can assume 4M)
+		 * so put the initrd at the TOP of ram, and set end_avail
+		 * to right after that.
+		 *
+		 * We should do something like this for prep, too and keep
+		 * a variable end_of_DRAM to keep track of what we think the
+		 * max ram is.
+		 * -- Cort
+		 */
+		memcpy ((void *)0x00400000-INITRD_SIZE,(void *)initrd_start,
+			INITRD_SIZE );
+		initrd_start = 0x00400000 - INITRD_SIZE;
+		initrd_end = initrd_start + INITRD_SIZE;
+		end_avail = initrd_start;
+#else /* CONFIG_MBX */
 		memcpy ((void *)INITRD_DESTINATION,(void *)initrd_start,
 			INITRD_SIZE );
 		initrd_end = INITRD_DESTINATION + INITRD_SIZE;
 		initrd_start = INITRD_DESTINATION;
+#endif /* CONFIG_MBX */		  
 		puts("Moved initrd to:  "); puthex(initrd_start);
 		puts(" "); puthex(initrd_end); puts("\n");
 	}
