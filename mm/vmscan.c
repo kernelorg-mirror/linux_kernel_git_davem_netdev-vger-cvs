@@ -21,6 +21,7 @@
 #include <linux/swapctl.h>
 #include <linux/smp_lock.h>
 #include <linux/slab.h>
+#include <linux/simp.h>
 #include <linux/dcache.h>
 #include <linux/fs.h>
 #include <linux/pagemap.h>
@@ -443,6 +444,7 @@ static inline int do_try_to_free_page(int gfp_mask)
 
 	/* Always trim SLAB caches when memory gets low. */
 	kmem_cache_reap(gfp_mask);
+	simp_garbage();
 
 	/* We try harder if we are waiting .. */
 	stop = 3;

@@ -11,7 +11,7 @@
 #include <asm/spinlock.h>
 #include <asm/hardirq.h>
 
-#define BENCHMARK
+/*#define BENCHMARK*/
 
 #ifdef BENCHMARK
 #include <linux/slab.h>
@@ -556,10 +556,12 @@ long simp_garbage(void)
 	 * policies.
 	 */
 	res = 0;
-	for(i = 0; i < global->nr_simps; i++) {
-		struct simp * simp = &global->simps[i];
-		if(simp->name)
-			res += __simp_garbage(simp);
+	if(global) {
+		for(i = 0; i < global->nr_simps; i++) {
+			struct simp * simp = &global->simps[i];
+			if(simp->name)
+				res += __simp_garbage(simp);
+		}
 	}
 	return res;
 }

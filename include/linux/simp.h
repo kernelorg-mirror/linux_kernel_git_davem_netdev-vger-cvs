@@ -197,7 +197,6 @@ extern inline TYPE * __##NAME##_alloc(struct NAME##_simp * _simp)             \
 extern inline void __##NAME##_dealloc(struct NAME##_simp * _simp, TYPE * objp)\
 {                                                                             \
         struct simp * simp = (struct simp*)_simp;                             \
-	struct simp_header * hdr;                                             \
 	void ** buffer_pos;                                                   \
 	struct per_cpu * private;                                             \
                                                                               \
@@ -206,8 +205,7 @@ extern inline void __##NAME##_dealloc(struct NAME##_simp * _simp, TYPE * objp)\
 	extern void make_dead_beef(struct simp_header * hdr, void * objp);    \
                                                                               \
 	_SIMP_DEBUG(                                                          \
-	hdr = CHUNK_BASE(MODE,objp,CHUNK_SIZE(ORDER));                        \
-	if(check_header(hdr, objp))                                           \
+	if(check_header(CHUNK_BASE(MODE,objp,CHUNK_SIZE(ORDER)), objp))       \
 		return;                                                       \
 	)                                                                     \
                                                                               \
@@ -224,8 +222,7 @@ extern inline void __##NAME##_dealloc(struct NAME##_simp * _simp, TYPE * objp)\
 	private->buffer_pos = buffer_pos;                                     \
                                                                               \
 	_DEAD_BEEF(                                                           \
-	hdr = CHUNK_BASE(MODE,objp,CHUNK_SIZE(ORDER));                        \
-	make_dead_beef(hdr, objp);                                            \
+	make_dead_beef(CHUNK_BASE(MODE,objp,CHUNK_SIZE(ORDER)), objp);        \
 	)                                                                     \
 }                                                                             \
                                                                               \
