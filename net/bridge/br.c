@@ -1613,28 +1613,6 @@ static int br_dev_drop(struct sk_buff *skb)
 	return(1);
 }
 
-#ifdef BRIDGE_LAYERVIOLATION_IP
-
-/*
- *	Search the device based on the target IP address
- */
-
-static struct device *find_dev_from_ip(u32 tip)
-{
-	int port_no;
-
-	for(port_no = One; port_no <= No_of_ports; port_no++) 
-	{
-		Port_data *p = &port_info[port_no];
-		if(p->state == Disabled || !p->dev)
-			continue;
-		if(p->dev->pa_addr == tip)
-			return p->dev;
-	}
-	return NULL;
-}
-#endif
-
 /*
  * Forward the frame SKB to proper port[s].  PORT is the port that the
  * frame has come from; we will not send the frame back there.  PORT == 0
@@ -1658,26 +1636,6 @@ static int br_forward(struct sk_buff *skb, int port)	/* 3.7 */
 	if (skb->mac.ethernet->h_dest[0] & 0x01) 
 	{
 		/* group address */
-#ifdef BRIDGE_LAYERVIOLATION_IP		
-		if((port != 0) && (skb->mac.ethernet->h_proto == htons(ETH_P_ARP))) 
-		{
-			struct arphdr *arp = (struct arphdr *)(skb->h.raw+sizeof(struct ethhdr));
-			if(arp->ar_op == htons(ARPOP_REQUEST)) 
-			{
-				unsigned char *arp_ptr= (unsigned char *)(arp+1);
-				struct device *dev;
-
-				dev = find_dev_from_ip(*(u32*) (arp_ptr+4+2*skb->dev->addr_len));
-				if(dev != NULL) 
-				{
-		   			/* lies on the receive device */
-		  			skb->dev = dev;
-					++br_stats_cnt.arp_for_local_mac;
-		   			return 0; /* passes up stack */
-				}
-			}
-		}
-#endif		
 		br_flood(skb, port);
 		/*
 		 *	External groups are fed out via the normal source
@@ -1704,33 +1662,6 @@ static int br_forward(struct sk_buff *skb, int port)	/* 3.7 */
 		{
 	 		if(f && (f->port == 0)) 
 	 		{
-#ifdef BRIDGE_LAYERVIOLATION_IP	 		
-				/*
-				 *	Local address. Send up stack , for IP lies on
-				 *	the device
-				 */
-
-				if (skb->mac.ethernet->h_proto == htons(ETH_P_IP)) 
-				{
-					struct iphdr *iph =(struct iphdr *)(skb->h.raw+sizeof(struct ethhdr));
-
-					if(skb->dev->pa_addr == iph->daddr) 
-					{
-						++br_stats_cnt.forwarded_ip_up_stack;
-					}
-					else
-					{
-						struct device *dev;
-						dev = find_dev_from_ip(iph->daddr);
-						if(dev != NULL) 
-						{
-							/* Lies on the receive device */
-							++br_stats_cnt.forwarded_ip_up_stack_lie;
-							skb->dev = dev;
-						}
-					}
-				}
-#endif				
 				skb->pkt_type = PACKET_HOST;
 				++br_stats_cnt.forwarded_unicast_up_stack;
 				return(0);
