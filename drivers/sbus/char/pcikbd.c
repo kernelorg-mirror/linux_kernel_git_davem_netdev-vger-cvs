@@ -1,4 +1,4 @@
-/* $Id: pcikbd.c,v 1.12 1997-12-27 16:28:27 jj Exp $
+/* $Id: pcikbd.c,v 1.13 1998-01-19 19:39:10 jj Exp $
  * pcikbd.c: Ultra/AX PC keyboard support.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -954,13 +954,13 @@ __initfunc(int ps2kbd_probe(unsigned long *memory_start))
 
 	len = prom_getproperty(node, "keyboard", prop, sizeof(prop));
 	if (len > 0)
-		kbnode = prom_pathtoinode(prop);
+		kbnode = prom_finddevice(prop);
 	if (!kbnode)
 		return -ENODEV;
 
 	len = prom_getproperty(node, "mouse", prop, sizeof(prop));
 	if (len > 0)
-		msnode = prom_pathtoinode(prop);
+		msnode = prom_finddevice(prop);
 	if (!msnode)
 		return -ENODEV;
 

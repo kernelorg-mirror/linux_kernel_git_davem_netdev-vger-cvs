@@ -1,4 +1,4 @@
-/* $Id: ebus.c,v 1.17 1998-01-10 18:26:13 ecd Exp $
+/* $Id: ebus.c,v 1.18 1998-01-19 19:39:07 jj Exp $
  * ebus.c: PCI to EBus bridge device.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -183,6 +183,9 @@ __initfunc(unsigned long fill_ebus_device(int node, struct linux_ebus_device *de
 	return memory_start;
 }
 
+extern void sun4u_start_timers(void);
+extern void clock_probe(void);
+
 __initfunc(unsigned long ebus_init(unsigned long memory_start,
 				   unsigned long memory_end))
 {
@@ -345,20 +348,12 @@ __initfunc(unsigned long ebus_init(unsigned long memory_start,
 	bpp_init();
 #endif
 #ifdef CONFIG_SUN_AUXIO
-	if (sparc_cpu_model == sun4u)
-		auxio_probe();
+	auxio_probe();
 #endif
 #ifdef CONFIG_OBP_FLASH
 	flash_init();
 #endif
-#ifdef __sparc_v9__
-	if (sparc_cpu_model == sun4u) {
-		extern void sun4u_start_timers(void);
-		extern void clock_probe(void);
-
-		sun4u_start_timers();
-		clock_probe();
-	}
-#endif
+	sun4u_start_timers();
+	clock_probe();
 	return memory_start;
 }
