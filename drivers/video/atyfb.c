@@ -452,24 +452,6 @@ static inline void aty_st_8(volatile unsigned int regindex, u8 val,
     *(volatile u8 *)(info->ati_regbase+regindex) = val;
 }
 
-#ifdef __mc68000__
-static void bha_delay(int units)
-{
-    unsigned int n;
-    unsigned int maxn;
-#if defined(__mc68000__)
-    maxn = 1000000;
-#else
-    maxn = 20000000;
-#endif
-
-    do {
-	for (n = 0; n < maxn; n++);
-	units--;
-    } while(units > 0);
-}
-#endif
-
 static void aty_st_514(int offset, u8 val, struct fb_info_aty *info)
 {
     aty_WaitQueue(5, info);
@@ -619,10 +601,6 @@ static void atyfb_set_par(struct atyfb_par *par, struct fb_info_aty *info)
     int i, hres;
     struct aty_regvals *init = get_aty_struct(par->hw.gx.vmode, info);
     int vram_type = aty_ld_le32(CONFIG_STAT0, info) & 7;
-
-#ifdef __mc68000__
-    bha_delay(3);
-#endif
 
     if (init == 0)	/* paranoia, shouldn't get here */
 	panic("aty: display mode %d not supported", par->hw.gx.vmode);
@@ -1378,9 +1356,6 @@ static int atyfb_set_cmap(struct fb_cmap *cmap, int kspc, int con,
 			   info);
     else
 	fb_copy_cmap(cmap, &fb_display[con].cmap, kspc ? 0 : 1);
-#ifdef __mc68000__
-    bha_delay(2);
-#endif
     return 0;
 }
 
@@ -1664,10 +1639,6 @@ UMC_R3B:	    printk(" UMC R3B/D/P-A%d", i);
 
     printk("fb%d: %s frame buffer device on %s\n",
 	   GET_FB_IDX(info->fb_info.node), atyfb_name, name);
-#ifdef __mc68000__
-    bha_delay(3);
-#endif
-
     return 1;
 }
 
@@ -1863,10 +1834,6 @@ static int atyfbcon_switch(int con, struct fb_info *info)
 {
     struct fb_info_aty *info2 = (struct fb_info_aty *)info;
     struct atyfb_par par;
-
-#ifdef __mc68000__
-    bha_delay(4);
-#endif
 
     /* Do we have to save the colormap? */
     if (fb_display[currcon].cmap.len)
