@@ -1,5 +1,5 @@
 /*
- * net/core/sch_red.c	Random Early Detection scheduler.
+ * net/sched/sch_red.c	Random Early Detection scheduler.
  *
  *		This program is free software; you can redistribute it and/or
  *		modify it under the terms of the GNU General Public License

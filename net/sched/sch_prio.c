@@ -1,5 +1,5 @@
 /*
- * net/core/sch_prio.c	Simple 3-band priority "scheduler".
+ * net/sched/sch_prio.c	Simple 3-band priority "scheduler".
  *
  * Authors:	Alexey Kuznetsov, <kuznet@ms2.inr.ac.ru>
  */

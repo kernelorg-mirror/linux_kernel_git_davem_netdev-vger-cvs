@@ -1,5 +1,5 @@
 /*
- * net/core/sch_csz.c	Clark-Shenker-Zhang scheduler.
+ * net/sched/sch_csz.c	Clark-Shenker-Zhang scheduler.
  *
  *		This program is free software; you can redistribute it and/or
  *		modify it under the terms of the GNU General Public License

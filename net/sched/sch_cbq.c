@@ -1,5 +1,5 @@
 /*
- * net/core/sch_cbq.c	Class-Based Queueing discipline.
+ * net/sched/sch_cbq.c	Class-Based Queueing discipline.
  *
  *		This program is free software; you can redistribute it and/or
  *		modify it under the terms of the GNU General Public License

@@ -1,5 +1,5 @@
 /*
- * net/core/sch_generic.c	Generic packet scheduler routines.
+ * net/sched/sch_generic.c	Generic packet scheduler routines.
  *
  *		This program is free software; you can redistribute it and/or
  *		modify it under the terms of the GNU General Public License

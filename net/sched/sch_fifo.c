@@ -1,5 +1,5 @@
 /*
- * net/core/sch_fifo.c	Simple FIFO "scheduler"
+ * net/sched/sch_fifo.c	Simple FIFO "scheduler"
  *
  * Authors:	Alexey Kuznetsov, <kuznet@ms2.inr.ac.ru>
  */
