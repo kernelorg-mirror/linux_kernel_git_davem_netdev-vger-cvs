@@ -147,7 +147,7 @@ static int ethertap_rx(int id, struct sk_buff *skb)
 	
 	if(dev==NULL)
 	{
-		printk("%s: bad unit!\n",dev->name);
+		printk("ethertap: bad unit!\n");
 		kfree_skb(skb, FREE_WRITE);
 		return -ENXIO;
 	}
