@@ -1,4 +1,4 @@
-/* $Id: zs.c,v 1.5 1997-09-10 07:53:14 ecd Exp $
+/* $Id: zs.c,v 1.6 1997-09-12 03:17:07 davem Exp $
  * zs.c: Zilog serial port driver for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -1878,7 +1878,7 @@ int zs_open(struct tty_struct *tty, struct file * filp)
 
 static void show_serial_version(void)
 {
-	char *revision = "$Revision: 1.5 $";
+	char *revision = "$Revision: 1.6 $";
 	char *version, *p;
 
 	version = strchr(revision, ' ');
@@ -2255,6 +2255,16 @@ __initfunc(int zs_probe (unsigned long *memory_start))
 		goto no_probe;
 	} else if (sparc_cpu_model == sun4u) {
 		node = prom_searchsiblings(node, "sbus");
+		if(!node) {
+			/* On Enterprise, zilogs live under the 'central'
+			 * FireHose controller.
+			 */
+			node = prom_searchsiblings(prom_getchild(prom_root_node),
+						   "central");
+			if(node)
+				node = prom_searchsiblings(prom_getchild(node),
+							   "fhc");
+		}
 		if(node)
 			node = prom_getchild(node);
 		if(!node)
