@@ -1,5 +1,5 @@
 /*
- * $Id: pci.c,v 1.42 1997/08/17 22:39:55 ecd Exp $
+ * $Id: pci.c,v 1.43 1997/08/31 03:11:32 davem Exp $
  *
  * PCI services that are built on top of the BIOS32 service.
  *
@@ -78,8 +78,9 @@ struct pci_dev_info dev_info[] = {
 	DEVICE( WEITEK,		WEITEK_P9100,	"P9100"),
 	BRIDGE( DEC,		DEC_BRD,	"DC21050", 		0x00),
 	DEVICE( DEC,		DEC_TULIP,	"DC21040"),
-	DEVICE( DEC,		DEC_TGA,	"DC21030"),
+	DEVICE( DEC,		DEC_TGA,	"TGA"),
 	DEVICE( DEC,		DEC_TULIP_FAST,	"DC21140"),
+	DEVICE( DEC,		DEC_TGA2,	"TGA2"),
 	DEVICE( DEC,		DEC_FDDI,	"DEFPA"),
 	DEVICE( DEC,		DEC_TULIP_PLUS,	"DC21041"),
 	DEVICE( DEC,		DEC_21142,	"DC21142"),
