@@ -21,6 +21,7 @@
 #include <asm/uaccess.h>
 #include <asm/adb.h>
 #include <asm/cuda.h>
+#define INCLUDE_LINUX_LOGO_DATA
 #include <asm/linux_logo.h>
 #include <linux/selection.h>
 #include <linux/console_struct.h>
