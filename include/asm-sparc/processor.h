@@ -11,6 +11,7 @@
 #include <asm/psr.h>
 #include <asm/ptrace.h>
 #include <asm/head.h>
+#include <asm/signal.h>
 
 /*
  * Bus types
@@ -65,8 +66,9 @@ struct thread_struct {
 	int context;
 
 	/* Floating point regs */
-	unsigned long float_regs[64];
-	unsigned long fsr;
+	unsigned long   float_regs[64];
+	unsigned long   fsr;
+	struct sigstack sstk_info;
 };
 
 #define INIT_MMAP { &init_task, (0xf0000000UL), (0xffffffffUL), \
@@ -85,8 +87,8 @@ struct thread_struct {
                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, \
                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, \
                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, }, \
-/* float status reg */ \
-   0, \
+/* float status reg, sstk_info */ \
+   0,                { 0, 0, }, \
 }
 
 /* Return saved PC of a blocked thread. */
