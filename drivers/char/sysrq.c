@@ -1,6 +1,6 @@
 /* -*- linux-c -*-
  *
- *	$Id: sysrq.c,v 1.3 1997/06/18 09:42:12 mj Exp $
+ *	$Id: sysrq.c,v 1.4 1997/07/17 11:54:15 mj Exp $
  *
  *	Linux Magic System Request Key Hacks
  *
@@ -193,7 +193,7 @@ static void go_sync(kdev_t dev, int remount_flag)
 			printk("R/O\n");
 			return;
 		}
-		quota_off(dev, -1);
+		DQUOT_OFF(dev);
 		fsync_dev(dev);
 		flags = MS_RDONLY;
 		if (sb->s_op && sb->s_op->remount_fs) {
