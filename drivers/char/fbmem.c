@@ -68,7 +68,10 @@ extern unsigned long virgefb_init(unsigned long mem_start);
 extern void virgefb_setup(char *options, int *ints);
 extern void resolver_video_setup(char *options, int *ints);
 extern unsigned long s3triofb_init(unsigned long mem_start);
-extern void s3trio_video_setup(char *options, int *ints);
+extern void s3triofb_setup(char *options, int *ints);
+extern unsigned long vgafb_init(unsigned long mem_start);
+extern void vgafb_setup(char *options, int *ints);
+
 
 
 static struct {
@@ -107,7 +110,7 @@ static struct {
 	{ "apollo", dnfb_init, NULL },
 #endif
 #ifdef CONFIG_FB_S3TRIO
-	{ "s3trio",s3triofb_init,s3trio_video_setup },
+	{ "s3trio", s3triofb_init, s3triofb_setup },
 #endif 
 #ifdef CONFIG_FB_TGA
 	{ "tga", tgafb_init, NULL },
@@ -115,6 +118,9 @@ static struct {
 #ifdef CONFIG_FB_VIRGE
 	{ "virge", virgefb_init, virgefb_setup },
 #endif
+#ifdef CONFIG_FB_VGA
+	{ "vga", vgafb_init, vgafb_setup },
+#endif 
 #ifdef CONFIG_GSP_RESOLVER
 	/* Not a real frame buffer device... */
 	{ "resolver", NULL, resolver_video_setup },
