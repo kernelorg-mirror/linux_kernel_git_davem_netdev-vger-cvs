@@ -1,4 +1,4 @@
-/* $Id: promcon.c,v 1.7 1998/07/23 14:22:00 jj Exp $
+/* $Id: promcon.c,v 1.8 1998/07/24 06:03:58 ecd Exp $
  * Console driver utilizing PROM sun terminal emulation
  *
  * Copyright (C) 1998  Eddie C. Dost  (ecd@skynet.be)
@@ -32,7 +32,7 @@ static unsigned long promcon_uni_pagedir[2];
 extern u8 promfont_unicount[];
 extern u16 promfont_unitable[];
 
-#define PROMCON_COLOR 1
+#define PROMCON_COLOR 0
 
 #if PROMCON_COLOR
 #define inverted(s)	((((s) & 0x7700) == 0x0700) ? 0 : 1)
@@ -163,8 +163,10 @@ promcon_init(struct vc_data *conp, int init)
 	unsigned long p;
 	
 	conp->vc_can_do_color = PROMCON_COLOR;
-	conp->vc_cols = pw + 1;
-	conp->vc_rows = ph + 1;
+	if (init) {
+		conp->vc_cols = pw + 1;
+		conp->vc_rows = ph + 1;
+	}
 	p = *conp->vc_uni_pagedir_loc;
 	if (conp->vc_uni_pagedir_loc == &conp->vc_uni_pagedir ||
 	    !--conp->vc_uni_pagedir_loc[1])
@@ -173,6 +175,12 @@ promcon_init(struct vc_data *conp, int init)
 	promcon_uni_pagedir[1]++;
 	if (!promcon_uni_pagedir[0] && p) {
 		promcon_init_unimap(conp);
+	}
+	if (!init) {
+		if (conp->vc_cols != pw + 1 || conp->vc_rows != ph + 1)
+			vc_resize_con(ph + 1, pw + 1, conp->vc_num);
+		else if (conp->vc_num == fg_console)
+			update_screen(fg_console);
 	}
 }
 
@@ -541,6 +549,19 @@ promcon_scroll(struct vc_data *conp, int t, int b, int dir, int count)
 	return 0;
 }
 
+#if !(PROMCON_COLOR)
+static u8 promcon_build_attr(struct vc_data *conp, u8 _color, u8 _intensity, u8 _blink, u8 _underline, u8 _reverse)
+{
+	return (_reverse) ? 0xf : 0x7;
+}
+
+static void promcon_invert_region(struct vc_data *conp, u16 *p, int count)
+{
+	while (count--)
+		*p++ ^= 0x0800;
+}
+#endif
+
 /*
  *  The console 'switch' structure for the VGA based console
  */
@@ -569,8 +590,13 @@ struct consw prom_con = {
 	con_scrolldelta:	DUMMY,
 	con_set_origin:		NULL,
 	con_save_screen:	NULL,
+#if PROMCON_COLOR
 	con_build_attr:		NULL,
 	con_invert_region:	NULL,
+#else
+	con_build_attr:		promcon_build_attr,
+	con_invert_region:	promcon_invert_region,
+#endif
 };
 
 __initfunc(void prom_con_init(void))

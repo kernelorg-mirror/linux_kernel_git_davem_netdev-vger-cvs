@@ -110,7 +110,6 @@
 
 struct display fb_display[MAX_NR_CONSOLES];
 
-
 /*
  * Emmanuel: fbcon will now use a hardware cursor if the
  * low-level driver provides a non-NULL dispsw->cursor pointer,
@@ -397,10 +396,10 @@ static void fbcon_setup(int con, int init, int logo)
     int nr_rows, nr_cols;
     int old_rows, old_cols;
     unsigned short *save = NULL, *r, *q;
-    int logo_lines = 0;
     /* Only if not module */
     extern int initmem_freed;
     struct fbcon_font_desc *font;
+    int logo_lines;
     
     if (con != fg_console || initmem_freed || p->type == FB_TYPE_TEXT)
     	logo = 0;
@@ -517,8 +516,10 @@ static void fbcon_setup(int con, int init, int logo)
 	    update_screen(con); /* So that we set origin correctly */
     }
 	
-    if (logo)
+    if (logo) {
     	fbcon_show_logo(); /* This is protected above by initmem_freed */
+    	conp->vc_top = logo_lines;
+    }
 }
 
 
@@ -1030,7 +1031,7 @@ static void fbcon_bmove(struct vc_data *conp, int sy, int sx, int dy, int dx,
 {
     int unit = conp->vc_num;
     struct display *p = &fb_display[unit];
-
+    
     if (!p->can_soft_blank && console_blanked)
 	return;
 
@@ -1052,7 +1053,6 @@ static void fbcon_bmove(struct vc_data *conp, int sy, int sx, int dy, int dx,
      */
     fbcon_bmove_rec(p, sy, sx, dy, dx, height, width, p->vrows-p->yscroll);
 }
-
 
 static void fbcon_bmove_rec(struct display *p, int sy, int sx, int dy, int dx,
 			    int height, int width, u_int y_break)

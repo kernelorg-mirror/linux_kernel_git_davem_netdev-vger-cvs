@@ -1,4 +1,4 @@
-/*  $Id: setup.c,v 1.29 1998-07-23 14:21:45 jj Exp $
+/*  $Id: setup.c,v 1.30 1998-07-24 09:50:08 jj Exp $
  *  linux/arch/sparc64/kernel/setup.c
  *
  *  Copyright (C) 1995,1996  David S. Miller (davem@caip.rutgers.edu)
@@ -291,8 +291,10 @@ __initfunc(void setup_arch(char **cmdline_p,
 
 	printk("ARCH: SUN4U\n");
 
-#if defined(CONFIG_DUMMY_CONSOLE)
+#ifdef CONFIG_DUMMY_CONSOLE
 	conswitchp = &dummy_con;
+#elif defined(CONFIG_PROM_CONSOLE)
+	conswitchp = &prom_con;
 #endif
 
 	boot_flags_init(*cmdline_p);
