@@ -1,5 +1,5 @@
 /*
- * $Id: time.c,v 1.40 1999/01/03 22:00:41 paulus Exp $
+ * $Id: time.c,v 1.41 1999/01/21 08:58:36 cort Exp $
  * Common time routines among all ppc machines.
  *
  * Written by Cort Dougan (cort@cs.nmt.edu) to merge
@@ -198,17 +198,11 @@ void do_settimeofday(struct timeval *tv)
 	xtime.tv_sec = tv->tv_sec;
 	xtime.tv_usec = tv->tv_usec - frac_tick;
 	set_dec(frac_tick * count_period_den / count_period_num);
-	/*
-	 * XXX: remove ifdef when pre9 gets merged in  -- Cort
-	 *
-	 */
-#ifdef NTP_PHASE_LIMIT	
 	time_adjust = 0;                /* stop active adjtime() */
 	time_status |= STA_UNSYNC;
 	time_state = TIME_ERROR;        /* p. 24, (a) */
 	time_maxerror = NTP_PHASE_LIMIT;
 	time_esterror = NTP_PHASE_LIMIT;
-#endif	
 	restore_flags(flags);
 }
 
