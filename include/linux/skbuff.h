@@ -439,9 +439,6 @@ extern __inline__ struct sk_buff *skb_dequeue_tail(struct sk_buff_head *list)
 	return result;
 }
 
-
-extern const char skb_push_errstr[];
-
 /*
  *	Add data to an sk_buff
  */
