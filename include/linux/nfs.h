@@ -132,9 +132,9 @@ struct nfs_sattr {
 struct nfs_entry {
 	__u32			fileid;
 	char *			name;
-	unsigned int		length;
+	unsigned int		length:31,
+				eof:1;
 	__u32			cookie;
-	__u32			eof;
 };
 
 struct nfs_fsinfo {
