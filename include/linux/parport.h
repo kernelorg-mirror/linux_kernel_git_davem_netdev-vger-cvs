@@ -170,13 +170,14 @@ struct pardevice {
 	void (*wakeup)(void *);
 	void *private;
 	void (*irq_func)(int, void *, struct pt_regs *);
-	int flags;
+	unsigned int flags;
 	struct pardevice *next;
 	struct pardevice *prev;
 	struct parport_state *state;     /* saved status over preemption */
 	struct wait_queue *wait_q;
 	unsigned long int time;
 	unsigned long int timeslice;
+	unsigned int waiting;
 };
 
 /* Directory information for the /proc interface */
