@@ -1,4 +1,4 @@
-/* $Id: bwtwofb.c,v 1.2 1998-07-28 13:08:29 jj Exp $
+/* $Id: bwtwofb.c,v 1.3 1998-07-28 16:53:24 jj Exp $
  * bwtwofb.c: BWtwo frame buffer driver
  *
  * Copyright (C) 1998 Jakub Jelinek   (jj@ultra.linux.cz)
@@ -140,7 +140,7 @@ __initfunc(char *bwtwofb_init(struct fb_info_sbusfb *fb))
 	struct display *disp = &fb->disp;
 	struct fbtype *type = &fb->type;
 #ifdef CONFIG_SUN4
-	unsigned long phys = SUN4_300_BWTWO_PHYSADDR;
+	unsigned long phys = sun4_bwtwo_physaddr;
 #else
 	unsigned long phys = fb->sbdp->reg_addrs[0].phys_addr;
 #endif

@@ -83,6 +83,7 @@ extern int tc59x_probe(struct device *);
 extern int dgrs_probe(struct device *);
 extern int smc_init( struct device * );
 extern int sparc_lance_probe(struct device *);
+extern int sparc_intel_probe(struct device *);
 extern int happy_meal_probe(struct device *);
 extern int qec_probe(struct device *);
 extern int myri_sbus_probe(struct device *);
@@ -228,6 +229,9 @@ struct devprobe sparc_probes[] __initdata = {
 #endif
 #ifdef CONFIG_MYRI_SBUS
 	{myri_sbus_probe, 0},
+#endif
+#ifdef CONFIG_SUNINTEL
+	{sparc_intel_probe, 0},
 #endif
 	{NULL, 0},
 };

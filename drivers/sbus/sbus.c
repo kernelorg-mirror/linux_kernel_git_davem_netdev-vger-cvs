@@ -1,4 +1,4 @@
-/* $Id: sbus.c,v 1.68 1998-07-28 13:59:56 jj Exp $
+/* $Id: sbus.c,v 1.69 1998-07-28 16:53:11 jj Exp $
  * sbus.c:  SBus support routines.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -433,7 +433,6 @@ extern void sun4_dvma_init(void);
 
 __initfunc(void sun4_init(void))
 {
-	sun_console_init();
 	sun4_dvma_init();
 }
 #endif

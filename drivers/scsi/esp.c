@@ -979,14 +979,16 @@ __initfunc(int esp_detect(Scsi_Host_Template *tpnt))
 
 	espchain = 0;
 
-	memset (&esp_dev, 0, sizeof(esp_dev));
-	esp_dev.reg_addrs[0].phys_addr = SUN4_300_ESP_PHYSADDR;
-	esp_dev.irqs[0] = 4;
+	if(sun4_esp_physaddr) {
+		memset (&esp_dev, 0, sizeof(esp_dev));
+		esp_dev.reg_addrs[0].phys_addr = sun4_esp_physaddr;
+		esp_dev.irqs[0] = 4;
 
-	if (!detect_one_esp(tpnt, &esp_dev, NULL, NULL, 0, 0))
-		esps_in_use++;
-	printk("ESP: Total of 1 ESP hosts found, %d actually in use.\n", esps_in_use);
-	esps_running = esps_in_use;
+		if (!detect_one_esp(tpnt, &esp_dev, NULL, NULL, 0, 0))
+			esps_in_use++;
+		printk("ESP: Total of 1 ESP hosts found, %d actually in use.\n", esps_in_use);
+		esps_running = esps_in_use;
+	}
 	return esps_in_use;
 }
 
