@@ -41,12 +41,13 @@
    Digital Semiconductor   SROM   Specification.    The  driver   currently
    recognises the following chips:
 
-   DC21040     (no SROM)
-   DC21041[A]
-   DC21140[A]
+        DC21040  (no SROM) 
+	DC21041[A]  
+	DC21140[A] 
+	DC21142 
+	DC21143 
 
-   I plan to  add DC2114[23]  support ASAP,  time permitting.   So far  the
-   driver is known to work with the following cards:
+    So far the driver is known to work with the following cards:
 
    KINGSTON
    Linksys
@@ -101,7 +102,7 @@
    1) copy de4x5.c from the  /linux/drivers/net directory to your favourite
    temporary directory.
    2) for fixed  autoprobes (not  recommended),  edit the source code  near
-   line 5005 to reflect the I/O address  you're using, or assign these when
+   line 5539 to reflect the I/O address  you're using, or assign these when
    loading by:
 
    insmod de4x5 io=0xghh           where g = bus number
@@ -179,9 +180,27 @@
    INTERRUPT CARDS FROM THE SLOW INTERRUPT CARDS to ensure that they do not
    run on the same interrupt. PCMCIA/CardBus is another can of worms...
 
+    Finally, I think  I have really  fixed  the module  loading problem with
+    more than one DECchip based  card.  As a  side effect, I don't mess with
+    the  device structure any  more which means that  if more than 1 card in
+    2.0.x is    installed (4  in   2.1.x),  the  user   will have   to  edit
+    linux/drivers/net/Space.c  to make room for  them. Hence, module loading
+    is  the preferred way to use   this driver, since  it  doesn't have this
+    limitation.
+
+    Where SROM  media detection is used and  full duplex is specified in the
+    SROM, the feature is ignored unless de4x5_full_duplex  is set at compile
+    time OR during a module  load (insmod de4x5 de4x5_full_duplex=1).   This
+    is because there  is no way  to automatically  detect full duplex  links
+    except through  autonegotiation.   When I  include  the  autonegotiation
+    feature  in  the  SROM  autoconf   code,   this detection  will    occur
+    automatically.
+
    TO DO:
    ------
 
+    o check what revision numbers the 21142 and 21143 have
+    o
 
    Revision History
    ----------------
@@ -300,11 +319,19 @@
    Added byte counters from <phil@tazenda.demon.co.uk>
    Added SA_INTERRUPT temporary fix from 
    <mjacob@feral.com>.
+      0.53   12-Nov-97    Fix the *_probe() to include 'eth??' name during
+                           module load: bug reported by
+			   <Piete.Brooks@cl.cam.ac.uk>
+			  Fix multi-MAC, one SROM, to work with 2114x chips:
+			   bug reported by <cmetz@inner.net>.
+			  Make above search independent of BIOS device scan
+			   direction.
+			  Completed DC2114[23] autosense functions.
 
    =========================================================================
  */
 
-static const char *version = "de4x5.c:V0.52 1997/4/26 davies@maniac.ultranet.com\n";
+static const char *version = "de4x5.c:V0.53 1997/11/12 davies@maniac.ultranet.com\n";
 
 #include <linux/module.h>
 
@@ -319,7 +346,6 @@ static const char *version = "de4x5.c:V0.52 1997/4/26 davies@maniac.ultranet.com
 #include <linux/bios32.h>
 #include <linux/pci.h>
 #include <linux/delay.h>
-#include <linux/init.h>
 #include <asm/bitops.h>
 #include <asm/io.h>
 #include <asm/dma.h>
@@ -340,31 +366,34 @@ static const char *version = "de4x5.c:V0.52 1997/4/26 davies@maniac.ultranet.com
 #define c_char const char
 
 #include <linux/version.h>
-#if	LINUX_VERSION_CODE < ((2 << 16) | (1 << 8))
-#define        net_device_stats      enet_statistics
-#define copy_to_user(a,b,c)   memcpy_tofs(a,b,c)
-#define copy_from_user(a,b,c) memcpy_fromfs(a,b,c)
-#define le16_to_cpu(a) cpu_to_le16(a)
-#define le32_to_cpu(a) cpu_to_le32(a)
-#ifdef __powerpc__
-#define cpu_to_le16(a) ((((a) & 0x00ffU) << 8) | (((a) & 0xff00U) >> 8))
-#define cpu_to_le32(a) ((((a) & 0x000000ffU) << 24) |\
-		        (((a) & 0x0000ff00U) <<  8) |\
-		        (((a) & 0x00ff0000U) >>  8) |\
-		        (((a) & 0xff000000U) >> 24))
+#if	LINUX_VERSION_CODE < LinuxVersionCode(2,1,0)
+#  define __initfunc(__arginit) __arginit
+#  define test_and_set_bit      set_bit
+#  define net_device_stats      enet_statistics
+#  define copy_to_user(a,b,c)   memcpy_tofs(a,b,c)
+#  define copy_from_user(a,b,c) memcpy_fromfs(a,b,c)
+#  define le16_to_cpu(a)        cpu_to_le16(a) 
+#  define le32_to_cpu(a)        cpu_to_le32(a) 
+#  ifdef __powerpc__
+#    define cpu_to_le16(a) ((((a) & 0x00ffU) << 8) | (((a) & 0xff00U) >> 8))
+#    define cpu_to_le32(a) ((((a) & 0x000000ffU) << 24) |\
+		            (((a) & 0x0000ff00U) <<  8) |\
+		            (((a) & 0x00ff0000U) >>  8) |\
+		            (((a) & 0xff000000U) >> 24))
+#  else
+#    define cpu_to_le16(a)      (a)
+#    define cpu_to_le32(a)      (a)
+#  endif  /* __powerpc__ */
+#  include <asm/segment.h>
 #else
-#define cpu_to_le16(a) (a)
-#define cpu_to_le32(a) (a)
-#endif				/* __powerpc__ */
-#include	<asm/segment.h>
-#else
-#include	<asm/uaccess.h>
+#  include <asm/uaccess.h>
+#  include <linux/init.h>
 #endif				/* LINUX_VERSION_CODE */
 #define TWIDDLE(a) (u_short)le16_to_cpu(get_unaligned((u_short *)(a)))
 
 /*
-   ** MII Information
- */
+** MII Information
+*/
 struct phy_table {
 	int reset;		/* Hard reset required?                         */
 	int id;			/* IEEE OUI                                     */
@@ -392,6 +421,7 @@ struct mii_phy {
 	u_int ana;		/* NWay Advertisement                        */
 	u_int fdx;		/* Full DupleX capabilites for each media    */
 	u_int ttm;		/* Transmit Threshold Mode for each media    */
+	u_int mci;              /* 21142 MII Connector Interrupt info        */
 };
 
 #define DE4X5_MAX_PHY 8		/* Allow upto 8 attached PHY devices per board */
@@ -407,9 +437,9 @@ struct sia_phy {
 };
 
 /*
-   ** Define the know universe of PHY devices that can be
-   ** recognised by this driver
- */
+** Define the know universe of PHY devices that can be
+** recognised by this driver
+*/
 static struct phy_table phy_info[] =
 {
 	{0, NATIONAL_TX, 1,
@@ -423,8 +453,8 @@ static struct phy_table phy_info[] =
 };
 
 /*
-   ** Define special SROM detection cases
- */
+** Define special SROM detection cases
+*/
 static c_char enet_det[][ETH_ALEN] =
 {
 	{0x00, 0x00, 0xc0, 0x00, 0x00, 0x00},
@@ -435,10 +465,10 @@ static c_char enet_det[][ETH_ALEN] =
 #define ACCTON 2
 
 /*
-   ** SROM Repair definitions. If a broken SROM is detected a card may
-   ** use this information to help figure out what to do. This is a
-   ** "stab in the dark" and so far for SMC9332's only.
- */
+** SROM Repair definitions. If a broken SROM is detected a card may
+** use this information to help figure out what to do. This is a
+** "stab in the dark" and so far for SMC9332's only.
+*/
 static c_char srom_repair_info[][100] =
 {
 	{0x00, 0x1e, 0x00, 0x00, 0x00, 0x08,	/* SMC9332 */
@@ -450,7 +480,8 @@ static c_char srom_repair_info[][100] =
 #ifdef DE4X5_DEBUG
 static int de4x5_debug = DE4X5_DEBUG;
 #else
-static int de4x5_debug = (0);
+/*static int de4x5_debug = (DEBUG_MII | DEBUG_SROM | DEBUG_PCICFG | DEBUG_MEDIA | DEBUG_VERSION);*/
+static int de4x5_debug = (DEBUG_MEDIA | DEBUG_VERSION);
 #endif
 
 #ifdef DE4X5_AUTOSENSE		/* Should be done on a per adapter basis */
@@ -469,14 +500,14 @@ static s32 de4x5_full_duplex = 0;
 #define DE4X5_NDA 0xffe0	/* No Device (I/O) Address */
 
 /*
-   ** Ethernet PROM defines
- */
+** Ethernet PROM defines
+*/
 #define PROBE_LENGTH    32
 #define ETH_PROM_SIG    0xAA5500FFUL
 
 /*
-   ** Ethernet Info
- */
+** Ethernet Info
+*/
 #define PKT_BUF_SZ	1536	/* Buffer size for each Tx/Rx buffer */
 #define IEEE802_3_SZ    1518	/* Packet + CRC */
 #define MAX_PKT_SZ   	1514	/* Maximum ethernet packet length */
@@ -491,8 +522,8 @@ static s32 de4x5_full_duplex = 0;
 #define CRC_POLYNOMIAL_LE 0xedb88320UL	/* Ethernet CRC, little endian */
 
 /*
-   ** EISA bus defines
- */
+** EISA bus defines
+*/
 #define DE4X5_EISA_IO_PORTS   0x0c00	/* I/O port base address, slot 0 */
 #define DE4X5_EISA_TOTAL_SIZE 0x100	/* I/O address extent */
 
@@ -504,18 +535,19 @@ static s32 de4x5_full_duplex = 0;
 #define DE4X5_NAME_LENGTH 8
 
 /*
-   ** PCI Bus defines
- */
+** PCI Bus defines
+*/
 #define PCI_MAX_BUS_NUM      8
 #define DE4X5_PCI_TOTAL_SIZE 0x80	/* I/O address extent */
 #define DE4X5_CLASS_CODE     0x00020000		/* Network controller, Ethernet */
+#define NO_MORE_PCI          -2         /* PCI bus search all done */
 
 /*
-   ** Memory Alignment. Each descriptor is 4 longwords long. To force a
-   ** particular alignment on the TX descriptor, adjust DESC_SKIP_LEN and
-   ** DESC_ALIGN. ALIGN aligns the start address of the private memory area
-   ** and hence the RX descriptor ring's first entry. 
- */
+** Memory Alignment. Each descriptor is 4 longwords long. To force a
+** particular alignment on the TX descriptor, adjust DESC_SKIP_LEN and
+** DESC_ALIGN. ALIGN aligns the start address of the private memory area
+** and hence the RX descriptor ring's first entry. 
+*/
 #define ALIGN4      ((u_long)4 - 1)	/* 1 longword align */
 #define ALIGN8      ((u_long)8 - 1)	/* 2 longword align */
 #define ALIGN16     ((u_long)16 - 1)	/* 4 longword align */
@@ -536,8 +568,8 @@ static int dec_only = 1;
 #endif
 
 /*
-   ** DE4X5 IRQ ENABLE/DISABLE
- */
+** DE4X5 IRQ ENABLE/DISABLE
+*/
 #define ENABLE_IRQs { \
     imr |= lp->irq_en;\
     outl(imr, DE4X5_IMR);               /* Enable the IRQs */\
@@ -561,8 +593,8 @@ static int dec_only = 1;
 }
 
 /*
-   ** DE4X5 START/STOP
- */
+** DE4X5 START/STOP
+*/
 #define START_DE4X5 {\
     omr = inl(DE4X5_OMR);\
     omr |= OMR_ST | OMR_SR;\
@@ -576,18 +608,18 @@ static int dec_only = 1;
 }
 
 /*
-   ** DE4X5 SIA RESET
- */
+** DE4X5 SIA RESET
+*/
 #define RESET_SIA outl(0, DE4X5_SICR);	/* Reset SIA connectivity regs */
 
 /*
-   ** DE500 AUTOSENSE TIMER INTERVAL (MILLISECS)
- */
+** DE500 AUTOSENSE TIMER INTERVAL (MILLISECS)
+*/
 #define DE4X5_AUTOSENSE_MS  250
 
 /*
-   ** SROM Structure
- */
+** SROM Structure
+*/
 struct de4x5_srom {
 	char sub_vendor_id[2];
 	char sub_system_id[2];
@@ -604,13 +636,13 @@ struct de4x5_srom {
 #define SUB_VENDOR_ID 0x500a
 
 /*
-   ** DE4X5 Descriptors. Make sure that all the RX buffers are contiguous
-   ** and have sizes of both a power of 2 and a multiple of 4.
-   ** A size of 256 bytes for each buffer could be chosen because over 90% of
-   ** all packets in our network are <256 bytes long and 64 longword alignment
-   ** is possible. 1536 showed better 'ttcp' performance. Take your pick. 32 TX
-   ** descriptors are needed for machines with an ALPHA CPU.
- */
+** DE4X5 Descriptors. Make sure that all the RX buffers are contiguous
+** and have sizes of both a power of 2 and a multiple of 4.
+** A size of 256 bytes for each buffer could be chosen because over 90% of
+** all packets in our network are <256 bytes long and 64 longword alignment
+** is possible. 1536 showed better 'ttcp' performance. Take your pick. 32 TX
+** descriptors are needed for machines with an ALPHA CPU.
+*/
 #define NUM_RX_DESC 8		/* Number of RX descriptors   */
 #define NUM_TX_DESC 32		/* Number of TX descriptors   */
 #define RX_BUFF_SZ  1536	/* Power of 2 for kmalloc and */
@@ -625,8 +657,8 @@ struct de4x5_desc {
 };
 
 /*
-   ** The DE4X5 private structure
- */
+** The DE4X5 private structure
+*/
 #define DE4X5_PKT_STAT_SZ 16
 #define DE4X5_PKT_BIN_SZ  128	/* Should be >=100 unless you
 				   increase DE4X5_PKT_STAT_SZ */
@@ -714,10 +746,10 @@ struct de4x5_private {
 };
 
 /*
-   ** Kludge to get around the fact that the CSR addresses have different
-   ** offsets in the PCI and EISA boards. Also note that the ethernet address
-   ** PROM is accessed differently.
- */
+** Kludge to get around the fact that the CSR addresses have different
+** offsets in the PCI and EISA boards. Also note that the ethernet address
+** PROM is accessed differently.
+*/
 static struct bus_type {
 	int bus;
 	int bus_num;
@@ -729,17 +761,17 @@ static struct bus_type {
 } bus;
 
 /*
-   ** To get around certain poxy cards that don't provide an SROM
-   ** for the second and more DECchip, I have to key off the first
-   ** chip's address. I'll assume there's not a bad SROM iff:
-   **
-   **      o the chipset is the same
-   **      o the bus number is the same and > 0
-   **      o the sum of all the returned hw address bytes is 0 or 0x5fa
-   **
-   ** Also have to save the irq for those cards whose hardware designers
-   ** can't follow the PCI to PCI Bridge Architecture spec.
- */
+** To get around certain poxy cards that don't provide an SROM
+** for the second and more DECchip, I have to key off the first
+** chip's address. I'll assume there's not a bad SROM iff:
+**
+**      o the chipset is the same
+**      o the bus number is the same and > 0
+**      o the sum of all the returned hw address bytes is 0 or 0x5fa
+**
+** Also have to save the irq for those cards whose hardware designers
+** can't follow the PCI to PCI Bridge Architecture spec.
+*/
 static struct {
 	int chipset;
 	int bus;
@@ -751,12 +783,12 @@ static struct {
 };
 
 /*
-   ** The transmit ring full condition is described by the tx_old and tx_new
-   ** pointers by:
-   **    tx_old            = tx_new    Empty ring
-   **    tx_old            = tx_new+1  Full ring
-   **    tx_old+txRingSize = tx_new+1  Full ring  (wrapped condition)
- */
+** The transmit ring full condition is described by the tx_old and tx_new
+** pointers by:
+**    tx_old            = tx_new    Empty ring
+**    tx_old            = tx_new+1  Full ring
+**    tx_old+txRingSize = tx_new+1  Full ring  (wrapped condition)
+*/
 #define TX_BUFFS_AVAIL ((lp->tx_old<=lp->tx_new)?\
 			lp->tx_old+lp->txRingSize-lp->tx_new-1:\
 			lp->tx_old               -lp->tx_new-1)
@@ -764,8 +796,8 @@ static struct {
 #define TX_PKT_PENDING (lp->tx_old != lp->tx_new)
 
 /*
-   ** Public Functions
- */
+** Public Functions
+*/
 static int de4x5_open(struct device *dev);
 static int de4x5_queue_pkt(struct sk_buff *skb, struct device *dev);
 static void de4x5_interrupt(int irq, void *dev_id, struct pt_regs *regs);
@@ -776,8 +808,8 @@ static void set_multicast_list(struct device *dev);
 static int de4x5_ioctl(struct device *dev, struct ifreq *rq, int cmd);
 
 /*
-   ** Private functions
- */
+** Private functions
+*/
 static int de4x5_hw_init(struct device *dev, u_long iobase);
 static int de4x5_init(struct device *dev);
 static int de4x5_sw_reset(struct device *dev);
@@ -795,11 +827,14 @@ static void load_packet(struct device *dev, char *buf, u32 flags, struct sk_buff
 static int dc21040_autoconf(struct device *dev);
 static int dc21041_autoconf(struct device *dev);
 static int dc21140m_autoconf(struct device *dev);
+static int dc2114x_autoconf(struct device *dev);
 static int srom_autoconf(struct device *dev);
 static int de4x5_suspect_state(struct device *dev, int timeout, int prev_state, int (*fn) (struct device *, int), int (*asfn) (struct device *));
 static int dc21040_state(struct device *dev, int csr13, int csr14, int csr15, int timeout, int next_state, int suspect_state, int (*fn) (struct device *, int));
 static int test_media(struct device *dev, s32 irqs, s32 irq_mask, s32 csr13, s32 csr14, s32 csr15, s32 msec);
 static int test_sym_link(struct device *dev, int msec);
+static int test_for_100Mb(struct device *dev, int msec);
+static int wait_for_link(struct device *dev);
 static int test_mii_reg(struct device *dev, int reg, int mask, int pol, long msec);
 static int is_spd_100(struct device *dev);
 static int is_100_up(struct device *dev);
@@ -833,7 +868,7 @@ static short srom_data(u_int command, u_long address);
 /*static void    srom_busy(u_int command, u_long address); */
 static void sendto_srom(u_int command, u_long addr);
 static int getfrom_srom(u_long addr);
-static void srom_map_media(struct device *dev);
+static int srom_map_media(struct device *dev);
 static int srom_infoleaf_info(struct device *dev);
 static void srom_init(struct device *dev);
 static void srom_exec(struct device *dev, u_char * p);
@@ -857,16 +892,15 @@ static int test_bad_enet(struct device *dev, int status);
 static void eisa_probe(struct device *dev, u_long iobase);
 #endif
 static void pci_probe(struct device *dev, u_long iobase);
-static struct device *alloc_device(struct device *dev, u_long iobase);
-static struct device *insert_device(struct device *dev, u_long iobase,
-				    int (*init) (struct device *));
+static void srom_search(int index);
 static char *build_setup_frame(struct device *dev, int mode);
 static void disable_ast(struct device *dev);
 static void enable_ast(struct device *dev, u32 time_out);
 static long de4x5_switch_mac_port(struct device *dev);
+static int  gep_rd(struct device *dev);
+static void gep_wr(s32 data, struct device *dev);
 static void timeout(struct device *dev, void (*fn) (u_long data), u_long data, u_long msec);
 static void yawn(struct device *dev, int state);
-static int de4x5_dev_index(char *s);
 static void link_modules(struct device *dev, struct device *tmp);
 static void de4x5_dbg_open(struct device *dev);
 static void de4x5_dbg_mii(struct device *dev, int k);
@@ -890,21 +924,31 @@ static int compact_infoblock(struct device *dev, u_char count, u_char * p);
 int init_module(void);
 void cleanup_module(void);
 static struct device *unlink_modules(struct device *p);
-static int autoprobed = 0, loading_module = 1;
+static struct  device *insert_device(struct device *dev, u_long iobase,
+				     int (*init)(struct device *));
+static int count_adapters(void);
+static int loading_module = 1;
+#if LINUX_VERSION_CODE >= LinuxVersionCode(2,1,0)
+MODULE_PARM(de4x5_debug, "i");
+MODULE_PARM(de4x5_full_duplex, "i");
+MODULE_PARM(dec_only, "i");
+#endif /* LINUX_VERSION_CODE */
 #else
-static int autoprobed = 0, loading_module = 0;
+static int loading_module = 0;
 #endif				/* MODULE */
 
 static char name[DE4X5_NAME_LENGTH + 1];
 #ifndef __sparc_v9__
 static u_char de4x5_irq[] = EISA_ALLOWED_IRQ_LIST;
 #endif
-static int num_de4x5s = 0, num_eth = 0;
+static int num_de4x5s = 0;
 static int cfrv = 0, useSROM = 0;
+static int lastEISA = 0, lastPCI = -1;
+static struct device *lastModule = NULL;
 
 /*
-   ** List the SROM infoleaf functions and chipsets
- */
+** List the SROM infoleaf functions and chipsets
+*/
 struct InfoLeaf {
 	int chipset;
 	int (*fn) (struct device *);
@@ -919,8 +963,8 @@ static struct InfoLeaf infoleaf_array[] =
 #define INFOLEAF_SIZE (sizeof(infoleaf_array)/(sizeof(int)+sizeof(int *)))
 
 /*
-   ** List the SROM info block functions
- */
+** List the SROM info block functions
+*/
 static int (*dc_infoblock[]) (struct device * dev, u_char, u_char *) = {
 	type0_infoblock,
 	    type1_infoblock,
@@ -934,8 +978,8 @@ static int (*dc_infoblock[]) (struct device * dev, u_char, u_char *) = {
 #define COMPACT (sizeof(dc_infoblock)/sizeof(int *) - 1)
 
 /*
-   ** Miscellaneous defines...
- */
+** Miscellaneous defines...
+*/
 #define RESET_DE4X5 {\
     int i;\
     i=inl(DE4X5_BMR);\
@@ -957,13 +1001,11 @@ static int (*dc_infoblock[]) (struct device * dev, u_char, u_char *) = {
 
 
 /*
-   ** Autoprobing in modules is allowed here. See the top of the file for
-   ** more info. Until I fix (un)register_netdevice() we won't be able to use it
-   ** though.
- */
+** Autoprobing in modules is allowed here. See the top of the file for
+** more info.
+*/
 __initfunc(int de4x5_probe(struct device *dev))
 {
-	int status = -ENODEV;
 	u_long iobase = dev->base_addr;
 
 #ifndef __sparc_v9__
@@ -971,18 +1013,7 @@ __initfunc(int de4x5_probe(struct device *dev))
 #endif
 	pci_probe(dev, iobase);
 
-	/*
-	   ** Walk the device list to check that at least one device
-	   ** initialised OK
-	 */
-	for (; (dev->priv == NULL) && (dev->next != NULL); dev = dev->next);
-
-	if (dev->priv)
-		status = 0;
-	if (iobase == 0)
-		autoprobed = 1;
-
-	return status;
+	return (dev->priv ? 0 : -ENODEV);
 }
 
 __initfunc(static int
@@ -1007,8 +1038,8 @@ __initfunc(static int
 		return -ENXIO;	/* Hardware could not reset */
 	}
 	/* 
-	   ** Now find out what kind of DC21040/DC21041/DC21140 board we have.
-	 */
+	** Now find out what kind of DC21040/DC21041/DC21140 board we have.
+	*/
 	useSROM = FALSE;
 	if (lp->bus == PCI) {
 		PCI_signature(name, lp);
@@ -1042,17 +1073,17 @@ __initfunc(static int
 		struct de4x5_private *lp;
 
 		/* 
-		   ** Reserve a section of kernel memory for the adapter
-		   ** private area and the TX/RX descriptor rings.
-		 */
+		** Reserve a section of kernel memory for the adapter
+		** private area and the TX/RX descriptor rings.
+		*/
 		dev->priv = (void *) kmalloc(sizeof(struct de4x5_private) + ALIGN,
 					     GFP_KERNEL);
 		if (dev->priv == NULL) {
 			return -ENOMEM;
 		}
 		/*
-		   ** Align to a longword boundary
-		 */
+		** Align to a longword boundary
+		*/
 		tmp = dev->priv;
 		dev->priv = (void *) (((u_long) dev->priv + ALIGN) & ~ALIGN);
 		lp = (struct de4x5_private *) dev->priv;
@@ -1071,8 +1102,8 @@ __initfunc(static int
 		memcpy((char *) &lp->srom, (char *) &bus.srom, sizeof(struct de4x5_srom));
 
 		/*
-		   ** Choose correct autosensing in case someone messed up
-		 */
+		** Choose correct autosensing in case someone messed up
+		*/
 		if ((de4x5_autosense & AUTO) || lp->useSROM) {
 			lp->autosense = AUTO;
 		} else {
@@ -1092,9 +1123,9 @@ __initfunc(static int
 		sprintf(lp->adapter_name, "%s (%s)", name, dev->name);
 
 		/*
-		   ** Set up the RX descriptor ring (Intels)
-		   ** Allocate contiguous receive buffers, long word aligned (Alphas) 
-		 */
+		** Set up the RX descriptor ring (Intels)
+		** Allocate contiguous receive buffers, long word aligned (Alphas) 
+		*/
 #if !defined(__alpha__) && !defined(__powerpc__) && !defined(__sparc_v9__) && !defined(DE4X5_DO_MEMCPY)
 		for (i = 0; i < NUM_RX_DESC; i++) {
 			lp->rx_ring[i].status = 0;
@@ -1153,7 +1184,6 @@ __initfunc(static int
 		/* Initialise the SROM pointers if possible */
 		if (lp->useSROM) {
 			lp->state = INITIALISED;
-			de4x5_dbg_srom((struct de4x5_srom *) &lp->srom);
 			if (srom_infoleaf_info(dev)) {
 				return -ENXIO;
 			}
@@ -1162,8 +1192,8 @@ __initfunc(static int
 		lp->state = CLOSED;
 
 		/*
-		   ** Check for an MII interface
-		 */
+		** Check for an MII interface
+		*/
 		if ((lp->chipset != DC21040) && (lp->chipset != DC21041)) {
 			mii_get_phy(dev);
 		}
@@ -1210,13 +1240,13 @@ static int de4x5_open(struct device *dev)
 	}
 
 	/*
-	   ** Wake up the adapter
-	 */
+	** Wake up the adapter
+	*/
 	yawn(dev, WAKEUP);
 
 	/* 
-	   ** Re-initialize the DE4X5... 
-	 */
+	** Re-initialize the DE4X5... 
+	*/
 	status = de4x5_init(dev);
 
 	lp->state = OPEN;
@@ -1239,6 +1269,7 @@ static int de4x5_open(struct device *dev)
 			printk("WARNING: there may be IRQ related problems in heavily loaded systems.\n");
 		}
 	}
+
 	dev->tbusy = 0;
 	dev->start = 1;
 	dev->interrupt = UNMASK_INTERRUPTS;
@@ -1264,17 +1295,17 @@ static int de4x5_open(struct device *dev)
 }
 
 /*
-   ** Initialize the DE4X5 operating conditions. NB: a chip problem with the
-   ** DC21140 requires using perfect filtering mode for that chip. Since I can't
-   ** see why I'd want > 14 multicast addresses, I have changed all chips to use
-   ** the perfect filtering mode. Keep the DMA burst length at 8: there seems
-   ** to be data corruption problems if it is larger (UDP errors seen from a
-   ** ttcp source).
- */
+** Initialize the DE4X5 operating conditions. NB: a chip problem with the
+** DC21140 requires using perfect filtering mode for that chip. Since I can't
+** see why I'd want > 14 multicast addresses, I have changed all chips to use
+** the perfect filtering mode. Keep the DMA burst length at 8: there seems
+** to be data corruption problems if it is larger (UDP errors seen from a
+** ttcp source).
+*/
 static int de4x5_init(struct device *dev)
 {
 	/* Lock out other processes whilst setting up the hardware */
-	set_bit(0, (void *) &dev->tbusy);
+	test_and_set_bit(0, (void *)&dev->tbusy);
 
 	de4x5_sw_reset(dev);
 
@@ -1301,11 +1332,12 @@ static int de4x5_sw_reset(struct device *dev)
 		de4x5_switch_mac_port(dev);
 	}
 	/* 
-	   ** Set the programmable burst length to 8 longwords for all the DC21140
-	   ** Fasternet chips and 4 longwords for all others: DMA errors result
-	   ** without these values. Cache align 16 long.
-	 */
+	** Set the programmable burst length to 8 longwords for all the DC21140
+	** Fasternet chips and 4 longwords for all others: DMA errors result
+	** without these values. Cache align 16 long.
+	*/
 	bmr = (lp->chipset == DC21140 ? PBL_8 : PBL_4) | DESC_SKIP_LEN | CACHE_ALIGN;
+	bmr |= ((lp->chipset & ~0x00ff)==DC2114x ? BMR_RML : 0);
 	outl(bmr, DE4X5_BMR);
 
 	omr = inl(DE4X5_OMR) & ~OMR_PR;		/* Turn off promiscuous mode */
@@ -1356,23 +1388,23 @@ static int de4x5_sw_reset(struct device *dev)
 }
 
 /* 
-   ** Writes a socket buffer address to the next available transmit descriptor
- */
+** Writes a socket buffer address to the next available transmit descriptor
+*/
 static int de4x5_queue_pkt(struct sk_buff *skb, struct device *dev)
 {
 	struct de4x5_private *lp = (struct de4x5_private *) dev->priv;
 	u_long iobase = dev->base_addr;
 	int status = 0;
 
-	set_bit(0, (void *) &dev->tbusy);	/* Stop send re-tries */
+	test_and_set_bit(0, (void*)&dev->tbusy);     /* Stop send re-tries */
 	if (lp->tx_enable == NO) {	/* Cannot send for now */
 		return -1;
 	}
 	/*
-	   ** Clean out the TX ring asynchronously to interrupts - sometimes the
-	   ** interrupts are lost by delayed descriptor status updates relative to
-	   ** the irq assertion, especially with a busy PCI bus.
-	 */
+	** Clean out the TX ring asynchronously to interrupts - sometimes the
+	** interrupts are lost by delayed descriptor status updates relative to
+	** the irq assertion, especially with a busy PCI bus.
+	*/
 	cli();
 	de4x5_tx(dev);
 	sti();
@@ -1399,7 +1431,7 @@ static int de4x5_queue_pkt(struct sk_buff *skb, struct device *dev)
 		}
 		while (skb && !dev->tbusy && !lp->tx_skb[lp->tx_new]) {
 			cli();
-			set_bit(0, (void *) &dev->tbusy);
+			test_and_set_bit(0, (void*)&dev->tbusy);
 			load_packet(dev, skb->data, TD_IC | TD_LS | TD_FS | skb->len, skb);
 #if	LINUX_VERSION_CODE >= ((2 << 16) | (1 << 8))
 			lp->stats.tx_bytes += skb->len;
@@ -1424,16 +1456,16 @@ static int de4x5_queue_pkt(struct sk_buff *skb, struct device *dev)
 }
 
 /*
-   ** The DE4X5 interrupt handler. 
-   ** 
-   ** I/O Read/Writes through intermediate PCI bridges are never 'posted',
-   ** so that the asserted interrupt always has some real data to work with -
-   ** if these I/O accesses are ever changed to memory accesses, ensure the
-   ** STS write is read immediately to complete the transaction if the adapter
-   ** is not on bus 0. Lost interrupts can still occur when the PCI bus load
-   ** is high and descriptor status bits cannot be set before the associated
-   ** interrupt is asserted and this routine entered.
- */
+** The DE4X5 interrupt handler. 
+** 
+** I/O Read/Writes through intermediate PCI bridges are never 'posted',
+** so that the asserted interrupt always has some real data to work with -
+** if these I/O accesses are ever changed to memory accesses, ensure the
+** STS write is read immediately to complete the transaction if the adapter
+** is not on bus 0. Lost interrupts can still occur when the PCI bus load
+** is high and descriptor status bits cannot be set before the associated
+** interrupt is asserted and this routine entered.
+*/
 static void de4x5_interrupt(int irq, void *dev_id, struct pt_regs *regs)
 {
 	struct device *dev = (struct device *) dev_id;
@@ -1572,8 +1604,8 @@ static int de4x5_rx(struct device *dev)
 			barrier();
 		}
 		/*
-		   ** Update entry information
-		 */
+		** Update entry information
+		*/
 		lp->rx_new = (++lp->rx_new) % lp->rxRingSize;
 	}
 
@@ -1581,8 +1613,8 @@ static int de4x5_rx(struct device *dev)
 }
 
 /*
-   ** Buffer sent - check for TX buffer errors.
- */
+** Buffer sent - check for TX buffer errors.
+*/
 static int de4x5_tx(struct device *dev)
 {
 	struct de4x5_private *lp = (struct de4x5_private *) dev->priv;
@@ -1663,7 +1695,7 @@ static int de4x5_ast(struct device *dev)
 static int de4x5_txur(struct device *dev)
 {
 	struct de4x5_private *lp = (struct de4x5_private *) dev->priv;
-	int iobase = dev->base_addr;
+	u_long iobase = dev->base_addr;
 	int omr;
 
 	omr = inl(DE4X5_OMR);
@@ -1684,7 +1716,7 @@ static int de4x5_txur(struct device *dev)
 static int de4x5_rx_ovfc(struct device *dev)
 {
 	struct de4x5_private *lp = (struct de4x5_private *) dev->priv;
-	int iobase = dev->base_addr;
+	u_long iobase = dev->base_addr;
 	int omr;
 
 	omr = inl(DE4X5_OMR);
@@ -1716,8 +1748,8 @@ static int de4x5_close(struct device *dev)
 		       dev->name, inl(DE4X5_STS));
 	}
 	/* 
-	   ** We stop the DE4X5 here... mask interrupts and stop TX & RX
-	 */
+	** We stop the DE4X5 here... mask interrupts and stop TX & RX
+	*/
 	DISABLE_IRQs;
 	STOP_DE4X5;
 
@@ -1738,7 +1770,7 @@ static int de4x5_close(struct device *dev)
 }
 
 static struct net_device_stats *
- de4x5_get_stats(struct device *dev)
+de4x5_get_stats(struct device *dev)
 {
 	struct de4x5_private *lp = (struct de4x5_private *) dev->priv;
 	u_long iobase = dev->base_addr;
@@ -1792,8 +1824,8 @@ static void load_packet(struct device *dev, char *buf, u32 flags, struct sk_buff
 }
 
 /*
-   ** Set or clear the multicast filter for this adaptor.
- */
+** Set or clear the multicast filter for this adaptor.
+*/
 static void set_multicast_list(struct device *dev)
 {
 	struct de4x5_private *lp = (struct de4x5_private *) dev->priv;
@@ -1820,10 +1852,10 @@ static void set_multicast_list(struct device *dev)
 }
 
 /*
-   ** Calculate the hash code and update the logical address filter
-   ** from a list of ethernet multicast addresses.
-   ** Little endian crc one liner from Matt Thomas, DEC.
- */
+** Calculate the hash code and update the logical address filter
+** from a list of ethernet multicast addresses.
+** Little endian crc one liner from Matt Thomas, DEC.
+*/
 static void SetMulticastFilter(struct device *dev)
 {
 	struct de4x5_private *lp = (struct de4x5_private *) dev->priv;
@@ -1883,22 +1915,22 @@ static void SetMulticastFilter(struct device *dev)
 
 #ifndef __sparc_v9__
 /*
-   ** EISA bus I/O device probe. Probe from slot 1 since slot 0 is usually
-   ** the motherboard. Upto 15 EISA devices are supported.
- */
+** EISA bus I/O device probe. Probe from slot 1 since slot 0 is usually
+** the motherboard. Upto 15 EISA devices are supported.
+*/
 __initfunc(static void
 	   eisa_probe(struct device *dev, u_long ioaddr))
 {
 	int i, maxSlots, status, device;
+	u_char irq;
 	u_short vendor;
 	u32 cfid;
 	u_long iobase;
 	struct bus_type *lp = &bus;
 	char name[DE4X5_STRLEN];
-	struct device *tmp;
 
-	if (autoprobed)
-		return;		/* Been here before ! */
+	if (lastEISA == MAX_EISA_SLOTS)
+		return; /* No more EISA devices to search */
 
 	lp->bus = EISA;
 
@@ -1920,70 +1952,74 @@ __initfunc(static void
 			vendor = (u_short) cfid;
 
 			/* Read the EISA Configuration Registers */
-			dev->irq = inb(EISA_REG0);
-			dev->irq = de4x5_irq[(dev->irq >> 1) & 0x03];
+			irq = inb(EISA_REG0);
+			irq = de4x5_irq[(irq >> 1) & 0x03];
 
 			if (is_DC2114x)
-				device |= (cfrv & 0x00f0);
+				device |= (cfrv & CFRV_RN);
 			lp->chipset = device;
-			DevicePresent(DE4X5_APROM);
+
 			/* Write the PCI Configuration Registers */
 			outl(PCI_COMMAND_IO | PCI_COMMAND_MASTER, PCI_CFCS);
 			outl(0x00006000, PCI_CFLT);
 			outl(iobase, PCI_CBIO);
 
+			DevicePresent(DE4X5_APROM);
 			if (check_region(iobase, DE4X5_EISA_TOTAL_SIZE) == 0) {
-				if ((tmp = alloc_device(dev, iobase)) != NULL) {
-					if ((status = de4x5_hw_init(tmp, iobase)) == 0) {
-						num_de4x5s++;
-						if (loading_module)
-							link_modules(dev, tmp);
-					} else if (loading_module && (tmp != dev)) {
-						kfree(tmp);
-					}
+				dev->irq = irq;
+				if ((status = de4x5_hw_init(dev, iobase)) == 0) {
+					num_de4x5s++;
+					if (loading_module) link_modules(lastModule, dev);
+					lastEISA = i;
+					return;
 				}
-			} else if (autoprobed) {
-				printk("%s: region already allocated at 0x%04lx.\n", dev->name, iobase);
+			} else if (ioaddr != 0) {
+				printk("%s: region already allocated at 0x%04lx.\n",
+				       dev->name, iobase);
 			}
 		}
 	}
+
+	if (ioaddr == 0)
+		lastEISA = i;
 
 	return;
 }
 #endif				/* !(__sparc_v9__) */
 
 /*
-   ** PCI bus I/O device probe
-   ** NB: PCI I/O accesses and Bus Mastering are enabled by the PCI BIOS, not
-   ** the driver. Some PCI BIOS's, pre V2.1, need the slot + features to be
-   ** enabled by the user first in the set up utility. Hence we just check for
-   ** enabled features and silently ignore the card if they're not.
-   **
-   ** STOP PRESS: Some BIOS's __require__ the driver to enable the bus mastering
-   ** bit. Here, check for I/O accesses and then set BM. If you put the card in
-   ** a non BM slot, you're on your own (and complain to the PC vendor that your
-   ** PC doesn't conform to the PCI standard)!
- */
+** PCI bus I/O device probe
+** NB: PCI I/O accesses and Bus Mastering are enabled by the PCI BIOS, not
+** the driver. Some PCI BIOS's, pre V2.1, need the slot + features to be
+** enabled by the user first in the set up utility. Hence we just check for
+** enabled features and silently ignore the card if they're not.
+**
+** STOP PRESS: Some BIOS's __require__ the driver to enable the bus mastering
+** bit. Here, check for I/O accesses and then set BM. If you put the card in
+** a non BM slot, you're on your own (and complain to the PC vendor that your
+** PC doesn't conform to the PCI standard)!
+*/
 #define PCI_DEVICE    (dev_num << 3)
 #define PCI_LAST_DEV  32
 
 __initfunc(static void
 	   pci_probe(struct device *dev, u_long ioaddr))
 {
-	u_char pb, pbus, dev_num, dnum, dev_fn;
+	u_char pb, pbus, dev_num, dnum, dev_fn, timer;
 	u_short dev_id, vendor, index, status;
 	u_int irq;
 	u_int class = DE4X5_CLASS_CODE;
 	u_int device;
 	u_long iobase;
 	struct bus_type *lp = &bus;
-	struct device *tmp;
 
-	if (autoprobed)
+	if (lastPCI == NO_MORE_PCI)
 		return;
 
-	if (!pcibios_present())
-		return;		/* No PCI bus in this machine! */
+	if (!pcibios_present()) {
+		lastPCI = NO_MORE_PCI;
+		return;          /* No PCI bus in this machine! */
+	}
 
 	lp->bus = PCI;
 
@@ -1995,7 +2031,7 @@ __initfunc(static void
 		dnum = 0;
 	}
 
-	for (index = 0;
+	for (index = lastPCI+1;
 	     (pcibios_find_class(class, index, &pb, &dev_fn) != PCIBIOS_DEVICE_NOT_FOUND);
 	     index++) {
 		dev_num = PCI_SLOT(dev_fn);
@@ -2017,6 +2053,13 @@ __initfunc(static void
 			if (!(is_DC21040 || is_DC21041 || is_DC21140 || is_DC2114x)) {
 				continue;
 			}
+
+			/* Search for an SROM on this bus */
+			if (lp->bus_num != pb) {
+				lp->bus_num = pb;
+				srom_search(index);
+			}
+
 			/* Get the chip configuration revision register */
 			pcibios_read_config_dword(pb, PCI_DEVICE, PCI_REVISION_ID, &cfrv);
 
@@ -2026,13 +2069,9 @@ __initfunc(static void
 
 			/* Set the chipset information */
 			if (is_DC2114x)
-				device |= (cfrv & 0x00f0);
+				device |= (cfrv & CFRV_RN);
 			lp->chipset = device;
 
-			if (is_DC21142 || is_DC21143) {
-				printk("de4x5: Detected a %s chip. Currently this is unsupported in this driver.\nPlease email the author to request its inclusion!\n", (is_DC21142 ? "DC21142" : "DC21143"));
-				continue;
-			}
 			/* Get the board I/O address */
 #ifdef __sparc_v9__
 			iobase = pdev->base_address[0];
@@ -2079,128 +2118,115 @@ __initfunc(static void
 			if (!(status & PCI_COMMAND_MASTER))
 				continue;
 
+			/* Check the latency timer for values > 0x60 */
+			pcibios_read_config_byte(pb, PCI_DEVICE,
+						 PCI_LATENCY_TIMER, &timer);
+			if (timer < 0x60) {
+				pcibios_write_config_byte(pb, PCI_DEVICE,
+							  PCI_LATENCY_TIMER, 0x60);
+			}
+
 			DevicePresent(DE4X5_APROM);
 			if (check_region(iobase, DE4X5_PCI_TOTAL_SIZE) == 0) {
-				if ((tmp = alloc_device(dev, iobase)) != NULL) {
-					tmp->irq = irq;
-					if ((status = de4x5_hw_init(tmp, iobase)) == 0) {
-						num_de4x5s++;
-						if (loading_module)
-							link_modules(dev, tmp);
-					} else if (loading_module && (tmp != dev)) {
-						kfree(tmp);
+				dev->irq = irq;
+				if ((status = de4x5_hw_init(dev, iobase)) == 0) {
+					num_de4x5s++;
+					if (loading_module) {
+						link_modules(lastModule, dev);
+						lastPCI = index;
 					}
+					return;
 				}
-			} else if (autoprobed) {
+			} else if (ioaddr != 0) {
 				printk("%s: region already allocated at 0x%04x.\n", dev->name,
 				       (u_short) iobase);
 			}
 		}
 	}
 
+	if (loading_module)
+		lastPCI = NO_MORE_PCI;
+
 	return;
 }
 
 /*
-   ** Search the entire 'eth' device list for a fixed probe. If a match isn't
-   ** found then check for an autoprobe or unused device location. If they
-   ** are not available then insert a new device structure at the end of
-   ** the current list.
- */
-__initfunc(static struct device *
-	   alloc_device(struct device *dev, u_long iobase))
+** This function searches the current bus (which is >0) for a DECchip with an
+** SROM, so that in multiport cards that have one SROM shared between multiple 
+** DECchips, we can find the base SROM irrespective of the BIOS scan direction.
+** For single port cards this is a time waster...
+*/
+__initfunc(static void
+	   srom_search(int index))
 {
-	struct device *adev = NULL;
-	int fixed = 0, new_dev = 0;
+	u_char irq, pb, dev_fn;
+	u_short dev_id, dev_num, vendor, status;
+	u_int class = DE4X5_CLASS_CODE;
+	u_int device, iobase;
+	int i, j;
+	struct bus_type *lp = &bus;
 
-	if (!dev)
-		return dev;
-	num_eth = de4x5_dev_index(dev->name);
+	for (; 
+	     (pcibios_find_class(class, index,
+				 &pb, &dev_fn)!= PCIBIOS_DEVICE_NOT_FOUND);
+	     index++) {
 
-	if (loading_module) {
-		if (dev->priv) {
-			dev = insert_device(dev, iobase, de4x5_probe);
+		if (lp->bus_num != pb)
+			return;
+		dev_num = PCI_SLOT(dev_fn);
+		device = 0;
+		pcibios_read_config_word(pb, PCI_DEVICE, PCI_VENDOR_ID, &vendor);
+		pcibios_read_config_word(pb, PCI_DEVICE, PCI_DEVICE_ID, &dev_id);
+		device = dev_id;
+		device <<= 8;
+		if (!(is_DC21040 || is_DC21041 || is_DC21140 || is_DC2114x)) {
+			continue;
 		}
-		num_eth++;
-		return dev;
-	}
-	while (1) {
-		if (((dev->base_addr == DE4X5_NDA) || (dev->base_addr == 0)) && !adev) {
-			adev = dev;
-		} else if ((dev->priv == NULL) && (dev->base_addr == iobase)) {
-			fixed = 1;
-		} else {
-			if (dev->next == NULL) {
-				new_dev = 1;
-			} else if (strncmp(dev->next->name, "eth", 3) != 0) {
-				new_dev = 1;
+
+		/* Get the chip configuration revision register */
+		pcibios_read_config_dword(pb, PCI_DEVICE, PCI_REVISION_ID, &cfrv);
+
+		/* Set the device number information */
+		lp->device = dev_num;
+		lp->bus_num = pb;
+	    
+		/* Set the chipset information */
+		if (is_DC2114x)
+			device |= (cfrv & CFRV_RN);
+		lp->chipset = device;
+
+		/* Get the board I/O address */
+		pcibios_read_config_dword(pb, PCI_DEVICE, PCI_BASE_ADDRESS_0, &iobase);
+		iobase &= CBIO_MASK;
+
+		/* Fetch the IRQ to be used */
+		pcibios_read_config_byte(pb, PCI_DEVICE, PCI_INTERRUPT_LINE, &irq);
+		if ((irq == 0) || (irq == (u_char) 0xff))
+			continue;
+	    
+		/* Check if I/O accesses are enabled */
+		pcibios_read_config_word(pb, PCI_DEVICE, PCI_COMMAND, &status);
+		if (!(status & PCI_COMMAND_IO))
+			continue;
+
+		/* Search for a valid SROM attached to this DECchip */
+		DevicePresent(DE4X5_APROM);
+		for (j=0, i=0; i<ETH_ALEN; i++) {
+			j += (u_char) *((u_char *)&lp->srom + SROM_HWADD + i);
+		}
+		if ((j != 0) && (j != 0x5fa)) {
+			last.chipset = device;
+			last.bus = pb;
+			last.irq = irq;
+			for (i=0; i<ETH_ALEN; i++) {
+				last.addr[i] =
+					(u_char)*((u_char *)&lp->srom + SROM_HWADD + i);
 			}
-		}
-		if ((dev->next == NULL) || new_dev || fixed)
-			break;
-		dev = dev->next;
-		num_eth++;
-	}
-	if (adev && !fixed) {
-		dev = adev;
-		num_eth = de4x5_dev_index(dev->name);
-		new_dev = 0;
-	}
-	if (((dev->next == NULL) &&
-	     ((dev->base_addr != DE4X5_NDA) && (dev->base_addr != 0)) && !fixed) ||
-	    new_dev) {
-		num_eth++;	/* New device */
-		dev = insert_device(dev, iobase, de4x5_probe);
-	}
-	return dev;
-}
-
-/*
-   ** If at end of eth device list and can't use current entry, malloc
-   ** one up. If memory could not be allocated, print an error message.
- */
-__initfunc(static struct device *
-	   insert_device(struct device *dev, u_long iobase, int (*init) (struct device *)))
-{
-	struct device *new;
-
-	new = (struct device *) kmalloc(sizeof(struct device) + 8, GFP_KERNEL);
-	if (new == NULL) {
-		printk("eth%d: Device not initialised, insufficient memory\n", num_eth);
-		return NULL;
-	} else {
-		memset((char *) new, 0, sizeof(struct device) + 8);
-		new->name = (char *) (new + 1);
-		new->base_addr = iobase;	/* assign the io address */
-		new->init = init;	/* initialisation routine */
-		if (!loading_module) {
-			new->next = dev->next;
-			dev->next = new;
-			if (num_eth > 9999) {
-				sprintf(new->name, "eth????");	/* New device name */
-			} else {
-				sprintf(new->name, "eth%d", num_eth);	/* New device name */
-			}
+			return;
 		}
 	}
 
-	return new;
-}
-
-__initfunc(static int
-	   de4x5_dev_index(char *s))
-{
-	int i = 0, j = 0;
-
-	for (; *s; s++) {
-		if (isdigit(*s)) {
-			j = 1;
-			i = (i * 10) + (*s - '0');
-		} else if (j)
-			break;
-	}
-
-	return i;
+	return;
 }
 
 __initfunc(static void
@@ -2223,23 +2249,25 @@ __initfunc(static void
 }
 
 /*
-   ** Auto configure the media here rather than setting the port at compile
-   ** time. This routine is called by de4x5_init() and when a loss of media is
-   ** detected (excessive collisions, loss of carrier, no carrier or link fail
-   ** [TP] or no recent receive activity) to check whether the user has been 
-   ** sneaky and changed the port on us.
- */
+** Auto configure the media here rather than setting the port at compile
+** time. This routine is called by de4x5_init() and when a loss of media is
+** detected (excessive collisions, loss of carrier, no carrier or link fail
+** [TP] or no recent receive activity) to check whether the user has been 
+** sneaky and changed the port on us.
+*/
 static int autoconf_media(struct device *dev)
 {
 	struct de4x5_private *lp = (struct de4x5_private *) dev->priv;
 	u_long iobase = dev->base_addr;
-	int next_tick = DE4X5_AUTOSENSE_MS;;
+	int next_tick = DE4X5_AUTOSENSE_MS;
 
 	lp->linkOK = 0;
 	lp->c_media = AUTO;	/* Bogus last media */
 	disable_ast(dev);
 	inl(DE4X5_MFC);		/* Zero the lost frames counter */
 	lp->media = INIT;
+	lp->tcount = 0;
+
 	if (lp->useSROM) {
 		next_tick = srom_autoconf(dev);
 	} else if (lp->chipset == DC21040) {
@@ -2255,17 +2283,17 @@ static int autoconf_media(struct device *dev)
 }
 
 /*
-   ** Autoconfigure the media when using the DC21040. AUI cannot be distinguished
-   ** from BNC as the port has a jumper to set thick or thin wire. When set for
-   ** BNC, the BNC port will indicate activity if it's not terminated correctly.
-   ** The only way to test for that is to place a loopback packet onto the
-   ** network and watch for errors. Since we're messing with the interrupt mask
-   ** register, disable the board interrupts and do not allow any more packets to
-   ** be queued to the hardware. Re-enable everything only when the media is
-   ** found.
-   ** I may have to "age out" locally queued packets so that the higher layer
-   ** timeouts don't effectively duplicate packets on the network.
- */
+** Autoconfigure the media when using the DC21040. AUI cannot be distinguished
+** from BNC as the port has a jumper to set thick or thin wire. When set for
+** BNC, the BNC port will indicate activity if it's not terminated correctly.
+** The only way to test for that is to place a loopback packet onto the
+** network and watch for errors. Since we're messing with the interrupt mask
+** register, disable the board interrupts and do not allow any more packets to
+** be queued to the hardware. Re-enable everything only when the media is
+** found.
+** I may have to "age out" locally queued packets so that the higher layer
+** timeouts don't effectively duplicate packets on the network.
+*/
 static int dc21040_autoconf(struct device *dev)
 {
 	struct de4x5_private *lp = (struct de4x5_private *) dev->priv;
@@ -2409,14 +2437,14 @@ static int de4x5_suspect_state(struct device *dev, int timeout, int prev_state,
 }
 
 /*
-   ** Autoconfigure the media when using the DC21041. AUI needs to be tested
-   ** before BNC, because the BNC port will indicate activity if it's not
-   ** terminated correctly. The only way to test for that is to place a loopback
-   ** packet onto the network and watch for errors. Since we're messing with
-   ** the interrupt mask register, disable the board interrupts and do not allow
-   ** any more packets to be queued to the hardware. Re-enable everything only
-   ** when the media is found.
- */
+** Autoconfigure the media when using the DC21041. AUI needs to be tested
+** before BNC, because the BNC port will indicate activity if it's not
+** terminated correctly. The only way to test for that is to place a loopback
+** packet onto the network and watch for errors. Since we're messing with
+** the interrupt mask register, disable the board interrupts and do not allow
+** any more packets to be queued to the hardware. Re-enable everything only
+** when the media is found.
+*/
 static int dc21041_autoconf(struct device *dev)
 {
 	struct de4x5_private *lp = (struct de4x5_private *) dev->priv;
@@ -2614,10 +2642,10 @@ static int dc21041_autoconf(struct device *dev)
 }
 
 /*
-   ** Some autonegotiation chips are broken in that they do not return the
-   ** acknowledge bit (anlpa & MII_ANLPA_ACK) in the link partner advertisement
-   ** register, except at the first power up negotiation.
- */
+** Some autonegotiation chips are broken in that they do not return the
+** acknowledge bit (anlpa & MII_ANLPA_ACK) in the link partner advertisement
+** register, except at the first power up negotiation.
+*/
 static int dc21140m_autoconf(struct device *dev)
 {
 	struct de4x5_private *lp = (struct de4x5_private *) dev->priv;
@@ -2638,7 +2666,10 @@ static int dc21140m_autoconf(struct device *dev)
 			next_tick &= ~TIMER_CB;
 		} else {
 			if (lp->useSROM) {
-				srom_map_media(dev);
+				if (srom_map_media(dev) < 0) {
+					lp->tcount++;
+					return next_tick;
+				}
 				srom_exec(dev, lp->phy[lp->active].gep);
 				if (lp->infoblock_media == ANS) {
 					ana = lp->phy[lp->active].ana | MII_ANA_CSMA;
@@ -2720,11 +2751,11 @@ static int dc21140m_autoconf(struct device *dev)
 
 	case SPD_DET:		/* Choose 10Mb/s or 100Mb/s */
 		if (lp->timeout < 0) {
-			lp->tmp = (lp->phy[lp->active].id ? MII_SR_LKS :
-				   (~inl(DE4X5_GEP) & GEP_LNP));
+			lp->tmp = (lp->phy[lp->active].id ? MII_SR_LKS : 
+				   (~gep_rd(dev) & GEP_LNP));
 			SET_100Mb_PDET;
 		}
-		if ((slnk = test_sym_link(dev, 6200)) < 0) {
+		if ((slnk = test_for_100Mb(dev, 6500)) < 0) {
 			next_tick = slnk & ~TIMER_CB;
 		} else {
 			if (is_spd_100(dev) && is_100_up(dev)) {
@@ -2745,7 +2776,8 @@ static int dc21140m_autoconf(struct device *dev)
 			de4x5_init_connection(dev);
 		} else {
 			if (!lp->linkOK && (lp->autosense == AUTO)) {
-				if (!(is_spd_100(dev) && is_100_up(dev))) {
+				if (!is_100_up(dev) ||
+				    (!lp->useSROM && !is_spd_100(dev))) {
 					lp->media = INIT;
 					lp->tcount++;
 					next_tick = DE4X5_AUTOSENSE_MS;
@@ -2761,7 +2793,8 @@ static int dc21140m_autoconf(struct device *dev)
 			de4x5_init_connection(dev);
 		} else {
 			if (!lp->linkOK && (lp->autosense == AUTO)) {
-				if (!(!is_spd_100(dev) && is_10_up(dev))) {
+				if (!is_10_up(dev) ||
+				    (!lp->useSROM && is_spd_100(dev))) {
 					lp->media = INIT;
 					lp->tcount++;
 					next_tick = DE4X5_AUTOSENSE_MS;
@@ -2783,27 +2816,282 @@ static int dc21140m_autoconf(struct device *dev)
 	return next_tick;
 }
 
-static int srom_autoconf(struct device *dev)
+/*
+** This routine may be merged into dc21140m_autoconf() sometime as I'm
+** changing how I figure out the media - but trying to keep it backwards
+** compatible with the de500-xa and de500-aa.
+** Whether it's BNC, AUI, SYM or MII is sorted out in the infoblock
+** functions and set during de4x5_mac_port() and/or de4x5_reset_phy().
+** This routine just has to figure out whether 10Mb/s or 100Mb/s is
+** active.
+** When autonegotiation is working, the ANS part searches the SROM for
+** the highest common speed (TP) link that both can run and if that can
+** be full duplex. That infoblock is executed and then the link speed set.
+**
+** Only _10Mb and _100Mb are tested here.
+*/
+static int
+dc2114x_autoconf(struct device *dev)
 {
 	struct de4x5_private *lp = (struct de4x5_private *) dev->priv;
+	u_long iobase = dev->base_addr;
+	s32 cr, anlpa, ana, cap, irqs, irq_mask, imr, omr, slnk, sr, sts;
+	int next_tick = DE4X5_AUTOSENSE_MS;
+
+	switch (lp->media) {
+	case INIT:
+		if (lp->timeout < 0) {
+			DISABLE_IRQs;
+			lp->tx_enable = FALSE;
+			lp->linkOK = 0;
+			lp->timeout = -1;
+			de4x5_save_skbs(dev);          /* Save non transmitted skb's */
+		}
+		if ((next_tick = de4x5_reset_phy(dev)) < 0) {
+			next_tick &= ~TIMER_CB;
+		} else {
+			lp->media = SPD_DET;
+			if ((lp->infoblock_media == ANS) && 
+			    ((sr=is_anc_capable(dev)) & MII_SR_ANC)) {
+				ana = (((sr >> 6) & MII_ANA_TAF) | MII_ANA_CSMA);
+				ana &= (lp->fdx ? ~0 : ~MII_ANA_FDAM);
+				mii_wr(ana, MII_ANA,
+				       lp->phy[lp->active].addr,
+				       DE4X5_MII);
+				lp->media = ANS;
+			}
+			lp->local_state = 0;
+			next_tick = dc2114x_autoconf(dev);
+		}
+		break;
+
+	case ANS:
+		switch (lp->local_state) {
+		case 0:
+			if (lp->timeout < 0) {
+				mii_wr(MII_CR_ASSE | MII_CR_RAN,
+				       MII_CR, lp->phy[lp->active].addr, DE4X5_MII);
+			}
+			cr = test_mii_reg(dev, MII_CR, MII_CR_RAN, FALSE, 500);
+			if (cr < 0) {
+				next_tick = cr & ~TIMER_CB;
+			} else {
+				if (cr) {
+					lp->local_state = 0;
+					lp->media = SPD_DET;
+				} else {
+					lp->local_state++;
+				}
+				next_tick = dc2114x_autoconf(dev);
+			}
+			break;
+	    
+		case 1:
+			if ((sr=test_mii_reg(dev, MII_SR, MII_SR_ASSC, TRUE, 2000)) < 0) {
+				next_tick = sr & ~TIMER_CB;
+			} else {
+				lp->media = SPD_DET;
+				lp->local_state = 0;
+				if (sr) {                         /* Success! */
+					lp->tmp = MII_SR_ASSC;
+					anlpa = mii_rd(MII_ANLPA,
+						       lp->phy[lp->active].addr,
+						       DE4X5_MII);
+					ana = mii_rd(MII_ANA,
+						     lp->phy[lp->active].addr,
+						     DE4X5_MII);
+					if (!(anlpa & MII_ANLPA_RF) && 
+					    (cap = anlpa & MII_ANLPA_TAF & ana)) {
+						if (cap & MII_ANA_100M) {
+							lp->fdx = ((ana & anlpa & MII_ANA_FDAM & MII_ANA_100M) ? TRUE : FALSE);
+							lp->media = _100Mb;
+						} else if (cap & MII_ANA_10M) {
+							lp->fdx = ((ana & anlpa & MII_ANA_FDAM & MII_ANA_10M) ? TRUE : FALSE);
+							lp->media = _10Mb;
+						}
+					}
+				}                       /* Auto Negotiation failed to finish */
+				next_tick = dc2114x_autoconf(dev);
+			}                           /* Auto Negotiation failed to start */
+			break;
+		}
+		break;
+	
+	case AUI:
+		if (!lp->tx_enable) {
+			if (lp->timeout < 0) {
+				omr = inl(DE4X5_OMR);          /* Set up half duplex for AUI */
+				outl(omr & ~OMR_FDX, DE4X5_OMR);
+			}
+			irqs = 0;
+			irq_mask = 0;
+			sts = test_media(dev,irqs, irq_mask, 0, 0, 0, 1000);
+			if (sts < 0) {
+				next_tick = sts & ~TIMER_CB;
+			} else {
+				if (!(inl(DE4X5_SISR) & SISR_SRA) && (lp->autosense == AUTO)) {
+					lp->media = BNC;
+					next_tick = dc2114x_autoconf(dev);
+				} else {
+					lp->local_state = 1;
+					de4x5_init_connection(dev);
+				}
+			}
+		} else if (!lp->linkOK && (lp->autosense == AUTO)) {
+			lp->media = AUI_SUSPECT;
+			next_tick = 3000;
+		}
+		break;
+	
+	case AUI_SUSPECT:
+		next_tick = de4x5_suspect_state(dev, 1000, AUI,
+						ping_media, dc2114x_autoconf);
+		break;
+	
+	case BNC:
+		switch (lp->local_state) {
+		case 0:
+			if (lp->timeout < 0) {
+				omr = inl(DE4X5_OMR);          /* Set up half duplex for BNC */
+				outl(omr & ~OMR_FDX, DE4X5_OMR);
+			}
+			irqs = 0;
+			irq_mask = 0;
+			sts = test_media(dev,irqs, irq_mask, 0, 0, 0, 1000);
+			if (sts < 0) {
+				next_tick = sts & ~TIMER_CB;
+			} else {
+				lp->local_state++;             /* Ensure media connected */
+				next_tick = dc2114x_autoconf(dev);
+			}
+			break;
+	    
+		case 1:
+			if (!lp->tx_enable) {
+				if ((sts = ping_media(dev, 3000)) < 0) {
+					next_tick = sts & ~TIMER_CB;
+				} else {
+					if (sts) {
+						lp->local_state = 0;
+						lp->tcount++;
+						lp->media = INIT;
+					} else {
+						de4x5_init_connection(dev);
+					}
+				}
+			} else if (!lp->linkOK && (lp->autosense == AUTO)) {
+				lp->media = BNC_SUSPECT;
+				next_tick = 3000;
+			}
+			break;
+		}
+		break;
+	
+	case BNC_SUSPECT:
+		next_tick = de4x5_suspect_state(dev, 1000, BNC,
+						ping_media, dc2114x_autoconf);
+		break;
+	
+	case SPD_DET:                              /* Choose 10Mb/s or 100Mb/s */
+		if (srom_map_media(dev) < 0) {
+			lp->tcount++;
+			lp->media = INIT;
+			return next_tick;
+		}
+		if (lp->media == _100Mb) {
+			if ((slnk = test_for_100Mb(dev, 6500)) < 0) {
+				lp->media = SPD_DET;
+				return  (slnk & ~TIMER_CB);
+			}
+		} else {
+			if (wait_for_link(dev) < 0) {
+				lp->media = SPD_DET;
+				return PDET_LINK_WAIT;
+			}
+		} 
+		if (((lp->media == _100Mb) && is_100_up(dev)) ||
+		    ((lp->media == _10Mb)  && is_10_up(dev)) ||
+		    (lp->media == BNC) || (lp->media == AUI)) {
+			next_tick = dc2114x_autoconf(dev);
+		} else {
+			lp->tcount++;
+			lp->media = INIT;
+		}
+		break;
+	
+	case _10Mb:
+		next_tick = 3000;
+		if (!lp->tx_enable) {
+			SET_10Mb;
+			de4x5_init_connection(dev);
+		} else {
+			if (!lp->linkOK && (lp->autosense == AUTO)) {
+				if (!is_10_up(dev) ||
+				    (!lp->useSROM && is_spd_100(dev))) {
+					lp->media = INIT;
+					lp->tcount++;
+					next_tick = DE4X5_AUTOSENSE_MS;
+				}
+			}
+		}
+		break;
+
+	case _100Mb:
+		next_tick = 3000;
+		if (!lp->tx_enable) {
+			SET_100Mb;
+			de4x5_init_connection(dev);
+		} else {
+			if (!lp->linkOK && (lp->autosense == AUTO)) {
+				if (!is_100_up(dev) ||
+				    (!lp->useSROM && !is_spd_100(dev))) {
+					lp->media = INIT;
+					lp->tcount++;
+					next_tick = DE4X5_AUTOSENSE_MS;
+				}
+			}
+		}
+		break;
+
+	default:
+		lp->tcount++;
+		printk("Huh?: media:%02x\n", lp->media);
+		lp->media = INIT;
+		break;
+	}
+    
+	return next_tick;
+}
+
+static int srom_autoconf(struct device *dev)
+{
+	struct de4x5_private *lp = (struct de4x5_private *)dev->priv;
 
 	return lp->infoleaf_fn(dev);
 }
 
 /*
-   ** This mapping keeps the original media codes and FDX flag unchanged.
-   ** While it isn't strictly necessary, it helps me for the moment...
- */
-static void srom_map_media(struct device *dev)
+** This mapping keeps the original media codes and FDX flag unchanged.
+** While it isn't strictly necessary, it helps me for the moment...
+** The early return avoids a media state / SROM media space clash.
+*/
+static int srom_map_media(struct device *dev)
 {
-	struct de4x5_private *lp = (struct de4x5_private *) dev->priv;
+	struct de4x5_private *lp = (struct de4x5_private *)dev->priv;
 
 	lp->fdx = 0;
-	switch (lp->infoblock_media) {
+	if (lp->infoblock_media == lp->media) 
+		return 0;
+
+	switch(lp->infoblock_media) {
 	case SROM_10BASETF:
+		if (!de4x5_full_duplex)
+			return -1;
 		lp->fdx = TRUE;
 	case SROM_10BASET:
-		if (lp->chipset == DC21140) {
+		if (de4x5_full_duplex && !lp->fdx)
+			return -1;
+		if ((lp->chipset == DC21140) || ((lp->chipset & ~0x00ff) == DC2114x)) {
 			lp->media = _10Mb;
 		} else {
 			lp->media = TP;
@@ -2819,8 +3107,12 @@ static void srom_map_media(struct device *dev)
 		break;
 
 	case SROM_100BASETF:
+		if (!de4x5_full_duplex)
+			return -1;
 		lp->fdx = TRUE;
 	case SROM_100BASET:
+		if (de4x5_full_duplex && !lp->fdx)
+			return -1;
 		lp->media = _100Mb;
 		break;
 
@@ -2829,8 +3121,12 @@ static void srom_map_media(struct device *dev)
 		break;
 
 	case SROM_100BASEFF:
+		if (!de4x5_full_duplex)
+			return -1;
 		lp->fdx = TRUE;
-	case SROM_100BASEF:
+	case SROM_100BASEF: 
+		if (de4x5_full_duplex && !lp->fdx)
+			return -1;
 		lp->media = _100Mb;
 		break;
 
@@ -2838,24 +3134,26 @@ static void srom_map_media(struct device *dev)
 		lp->media = ANS;
 		break;
 
-	default:
-		printk("%s: Bad media code [%d] detected in SROM!\n", dev->name,
+	default: 
+		printk("%s: Bad media code [%d] detected in SROM!\n", dev->name, 
 		       lp->infoblock_media);
+		return -1;
 		break;
 	}
 
-	return;
+	return 0;
 }
 
 static void de4x5_init_connection(struct device *dev)
 {
-	struct de4x5_private *lp = (struct de4x5_private *) dev->priv;
+	struct de4x5_private *lp = (struct de4x5_private *)dev->priv;
 	u_long iobase = dev->base_addr;
 
 	if (lp->media != lp->c_media) {
 		de4x5_dbg_media(dev);
-		lp->c_media = lp->media;	/* Stop scrolling media messages */
+		lp->c_media = lp->media;          /* Stop scrolling media messages */
 	}
+
 	cli();
 	de4x5_restore_skbs(dev);
 	de4x5_setup_intr(dev);
@@ -2869,23 +3167,23 @@ static void de4x5_init_connection(struct device *dev)
 }
 
 /*
-   ** General PHY reset function. Some MII devices don't reset correctly
-   ** since their MII address pins can float at voltages that are dependent
-   ** on the signal pin use. Do a double reset to ensure a reset.
- */
+** General PHY reset function. Some MII devices don't reset correctly
+** since their MII address pins can float at voltages that are dependent
+** on the signal pin use. Do a double reset to ensure a reset.
+*/
 static int de4x5_reset_phy(struct device *dev)
 {
-	struct de4x5_private *lp = (struct de4x5_private *) dev->priv;
+	struct de4x5_private *lp = (struct de4x5_private *)dev->priv;
 	u_long iobase = dev->base_addr;
 	int next_tick = 0;
 
 	if ((lp->useSROM) || (lp->phy[lp->active].id)) {
 		if (lp->timeout < 0) {
 			if (lp->useSROM) {
-				if (lp->phy[lp->active].rst) {	/* MII device specific reset */
+				if (lp->phy[lp->active].rst) {
 					srom_exec(dev, lp->phy[lp->active].rst);
 					srom_exec(dev, lp->phy[lp->active].rst);
-				} else if (lp->rst) {	/* Type 5 infoblock reset */
+				} else if (lp->rst) {          /* Type 5 infoblock reset */
 					srom_exec(dev, lp->rst);
 					srom_exec(dev, lp->rst);
 				}
@@ -2893,7 +3191,8 @@ static int de4x5_reset_phy(struct device *dev)
 				PHY_HARD_RESET;
 			}
 			if (lp->useMII) {
-				mii_wr(MII_CR_RST, MII_CR, lp->phy[lp->active].addr, DE4X5_MII);
+				mii_wr(MII_CR_RST, MII_CR,
+				       lp->phy[lp->active].addr, DE4X5_MII);
 			}
 		}
 		if (lp->useMII) {
@@ -2902,6 +3201,7 @@ static int de4x5_reset_phy(struct device *dev)
 	} else if (lp->chipset == DC21140) {
 		PHY_HARD_RESET;
 	}
+
 	return next_tick;
 }
 
@@ -2913,7 +3213,9 @@ static int test_media(struct device *dev, s32 irqs, s32 irq_mask, s32 csr13, s32
 
 	if (lp->timeout < 0) {
 		lp->timeout = msec / 100;
-		reset_init_sia(dev, csr13, csr14, csr15);
+		if (!lp->useSROM) {      /* Already done if by SROM, else dc2104[01] */
+			reset_init_sia(dev, csr13, csr14, csr15);
+		}
 
 		/* set up the interrupt mask */
 		outl(irq_mask, DE4X5_IMR);
@@ -2923,7 +3225,7 @@ static int test_media(struct device *dev, s32 irqs, s32 irq_mask, s32 csr13, s32
 		outl(sts, DE4X5_STS);
 
 		/* clear csr12 NRA and SRA bits */
-		if (lp->chipset == DC21041) {
+		if ((lp->chipset == DC21041) || lp->useSROM) {
 			csr12 = inl(DE4X5_SISR);
 			outl(csr12, DE4X5_SISR);
 		}
@@ -2959,22 +3261,36 @@ static int test_tp(struct device *dev, s32 msec)
 	return sisr;
 }
 
-static int test_sym_link(struct device *dev, int msec)
+/*
+** Samples the 100Mb Link State Signal. The sample interval is important
+** because too fast a rate can give erroneous results and confuse the
+** speed sense algorithm.
+*/
+#define SAMPLE_INTERVAL 500  /* ms */
+#define SAMPLE_DELAY    2000 /* ms */
+static int test_for_100Mb(struct device *dev, int msec)
 {
 	struct de4x5_private *lp = (struct de4x5_private *) dev->priv;
-	u_long iobase = dev->base_addr;
-	int gep = 0;
+	int gep = 0, ret = ((lp->chipset & ~0x00ff)==DC2114x? -1 :GEP_SLNK);
 
 	if (lp->timeout < 0) {
-		lp->timeout = msec / 100;
+		if ((msec/SAMPLE_INTERVAL) <= 0)
+			return 0;
+		if (msec > SAMPLE_DELAY) {
+			lp->timeout = (msec - SAMPLE_DELAY)/SAMPLE_INTERVAL;
+			gep = SAMPLE_DELAY | TIMER_CB;
+			return gep;
+		} else {
+			lp->timeout = msec/SAMPLE_INTERVAL;
+		}
 	}
 	if (lp->phy[lp->active].id || lp->useSROM) {
-		gep = ((is_100_up(dev) && is_spd_100(dev)) ? GEP_SLNK : 0);
+		gep = is_100_up(dev) | is_spd_100(dev);
 	} else {
-		gep = (~inl(DE4X5_GEP) & (GEP_SLNK | GEP_LNP));
+		gep = (~gep_rd(dev) & (GEP_SLNK | GEP_LNP));
 	}
-	if (!(gep & GEP_SLNK) && --lp->timeout) {
-		gep = 100 | TIMER_CB;
+	if (!(gep & ret) && --lp->timeout) {
+		gep = SAMPLE_INTERVAL | TIMER_CB;
 	} else {
 		lp->timeout = -1;
 	}
@@ -2982,10 +3298,27 @@ static int test_sym_link(struct device *dev, int msec)
 	return gep;
 }
 
+static int wait_for_link(struct device *dev)
+{
+	struct de4x5_private *lp = (struct de4x5_private *)dev->priv;
+
+	if (lp->timeout < 0) {
+		lp->timeout = 1;
+	}
+    
+	if (lp->timeout--) {
+		return TIMER_CB;
+	} else {
+		lp->timeout = -1;
+	}
+    
+	return 0;
+}
+
 /*
-   **
-   **
- */
+**
+**
+*/
 static int test_mii_reg(struct device *dev, int reg, int mask, int pol, long msec)
 {
 	struct de4x5_private *lp = (struct de4x5_private *) dev->priv;
@@ -3015,16 +3348,18 @@ static int is_spd_100(struct device *dev)
 	u_long iobase = dev->base_addr;
 	int spd;
 
-	if (lp->useSROM && !lp->useMII) {
-		spd = (lp->asBitValid &
-		       (lp->asPolarity ^ (inl(DE4X5_GEP) & lp->asBit))) |
-		    (lp->linkOK & ~lp->asBitValid);
-	} else if (lp->phy[lp->active].id && (!lp->useSROM || lp->useMII)) {
+	if (lp->useMII) {
 		spd = mii_rd(lp->phy[lp->active].spd.reg, lp->phy[lp->active].addr, DE4X5_MII);
 		spd = ~(spd ^ lp->phy[lp->active].spd.value);
 		spd &= lp->phy[lp->active].spd.mask;
+	} else if (!lp->useSROM) {                      /* de500-xa */
+		spd = ((~gep_rd(dev)) & GEP_SLNK);
 	} else {
-		spd = ((~inl(DE4X5_GEP)) & GEP_SLNK);
+		if ((lp->ibn == 2) || !lp->asBitValid)
+			return ((lp->chipset == DC21143)?(~inl(DE4X5_SISR)&SISR_LS100):0);
+
+		spd = (lp->asBitValid & (lp->asPolarity ^ (gep_rd(dev) & lp->asBit))) |
+			(lp->linkOK & ~lp->asBitValid);
 	}
 
 	return spd;
@@ -3035,16 +3370,18 @@ static int is_100_up(struct device *dev)
 	struct de4x5_private *lp = (struct de4x5_private *) dev->priv;
 	u_long iobase = dev->base_addr;
 
-	if (lp->useSROM && !lp->useMII) {
-		return ((lp->asBitValid &
-		       (lp->asPolarity ^ (inl(DE4X5_GEP) & lp->asBit))) |
-			(lp->linkOK & ~lp->asBitValid));
-	} else if (lp->phy[lp->active].id && (!lp->useSROM || lp->useMII)) {
+	if (lp->useMII) {
 		/* Double read for sticky bits & temporary drops */
 		mii_rd(MII_SR, lp->phy[lp->active].addr, DE4X5_MII);
 		return (mii_rd(MII_SR, lp->phy[lp->active].addr, DE4X5_MII) & MII_SR_LKS);
+	} else if (!lp->useSROM) {                       /* de500-xa */
+		return ((~gep_rd(dev)) & GEP_SLNK);
 	} else {
-		return ((~inl(DE4X5_GEP)) & GEP_SLNK);
+		if ((lp->ibn == 2) || !lp->asBitValid)
+			return ((lp->chipset == DC21143)?(~inl(DE4X5_SISR)&SISR_LS100):0);
+
+		return ((lp->asBitValid&(lp->asPolarity^(gep_rd(dev)&lp->asBit))) |
+			(lp->linkOK & ~lp->asBitValid));
 	}
 }
 
@@ -3053,16 +3390,20 @@ static int is_10_up(struct device *dev)
 	struct de4x5_private *lp = (struct de4x5_private *) dev->priv;
 	u_long iobase = dev->base_addr;
 
-	if (lp->useSROM && !lp->useMII) {
-		return ((lp->asBitValid &
-		       (lp->asPolarity ^ (inl(DE4X5_GEP) & lp->asBit))) |
-			(lp->linkOK & ~lp->asBitValid));
-	} else if (lp->phy[lp->active].id && (!lp->useSROM || lp->useMII)) {
+	if (lp->useMII) {
 		/* Double read for sticky bits & temporary drops */
 		mii_rd(MII_SR, lp->phy[lp->active].addr, DE4X5_MII);
 		return (mii_rd(MII_SR, lp->phy[lp->active].addr, DE4X5_MII) & MII_SR_LKS);
+	} else if (!lp->useSROM) {                       /* de500-xa */
+		return ((~gep_rd(dev)) & GEP_LNP);
 	} else {
-		return ((~inl(DE4X5_GEP)) & GEP_LNP);
+		if ((lp->ibn == 2) || !lp->asBitValid)
+			return (((lp->chipset & ~0x00ff) == DC2114x) ?
+				(~inl(DE4X5_SISR)&SISR_LS10):
+				0);
+
+		return ((lp->asBitValid&(lp->asPolarity^(gep_rd(dev)&lp->asBit))) |
+			(lp->linkOK & ~lp->asBitValid));
 	}
 }
 
@@ -3073,15 +3414,17 @@ static int is_anc_capable(struct device *dev)
 
 	if (lp->phy[lp->active].id && (!lp->useSROM || lp->useMII)) {
 		return (mii_rd(MII_SR, lp->phy[lp->active].addr, DE4X5_MII));
+	} else if ((lp->chipset & ~0x00ff) == DC2114x) {
+		return (inl(DE4X5_SISR) & SISR_LPN) >> 11;
 	} else {
 		return 0;
 	}
 }
 
 /*
-   ** Send a packet onto the media and watch for send errors that indicate the
-   ** media is bad or unconnected.
- */
+** Send a packet onto the media and watch for send errors that indicate the
+** media is bad or unconnected.
+*/
 static int ping_media(struct device *dev, int msec)
 {
 	struct de4x5_private *lp = (struct de4x5_private *) dev->priv;
@@ -3117,12 +3460,11 @@ static int ping_media(struct device *dev, int msec)
 }
 
 /*
-   ** This function does 2 things: on Intels it kmalloc's another buffer to
-   ** replace the one about to be passed up. On Alpha's it kmallocs a buffer
-   ** into which the packet is copied.
- */
-static struct sk_buff *
- de4x5_alloc_rx_buff(struct device *dev, int index, int len)
+** This function does 2 things: on Intels it kmalloc's another buffer to
+** replace the one about to be passed up. On Alpha's it kmallocs a buffer
+** into which the packet is copied.
+*/
+static struct sk_buff *de4x5_alloc_rx_buff(struct device *dev, int index, int len)
 {
 	struct de4x5_private *lp = (struct de4x5_private *) dev->priv;
 	struct sk_buff *p;
@@ -3212,12 +3554,12 @@ static void de4x5_free_tx_buffs(struct device *dev)
 }
 
 /*
-   ** When a user pulls a connection, the DECchip can end up in a
-   ** 'running - waiting for end of transmission' state. This means that we
-   ** have to perform a chip soft reset to ensure that we can synchronize
-   ** the hardware and software and make any media probes using a loopback
-   ** packet meaningful.
- */
+** When a user pulls a connection, the DECchip can end up in a
+** 'running - waiting for end of transmission' state. This means that we
+** have to perform a chip soft reset to ensure that we can synchronize
+** the hardware and software and make any media probes using a loopback
+** packet meaningful.
+*/
 static void de4x5_save_skbs(struct device *dev)
 {
 	struct de4x5_private *lp = (struct de4x5_private *) dev->priv;
@@ -3277,11 +3619,6 @@ static void de4x5_cache_state(struct device *dev, int flag)
 		lp->cache.csr0 = inl(DE4X5_BMR);
 		lp->cache.csr6 = (inl(DE4X5_OMR) & ~(OMR_ST | OMR_SR));
 		lp->cache.csr7 = inl(DE4X5_IMR);
-		if (lp->chipset != DC21140) {
-			lp->cache.csr13 = inl(DE4X5_SICR);
-			lp->cache.csr14 = inl(DE4X5_STRR);
-			lp->cache.csr15 = inl(DE4X5_SIGR);
-		}
 		break;
 
 	case DE4X5_RESTORE_STATE:
@@ -3289,8 +3626,8 @@ static void de4x5_cache_state(struct device *dev, int flag)
 		outl(lp->cache.csr6, DE4X5_OMR);
 		outl(lp->cache.csr7, DE4X5_IMR);
 		if (lp->chipset == DC21140) {
-			outl(lp->cache.gepc, DE4X5_GEP);
-			outl(lp->cache.gep, DE4X5_GEP);
+	    gep_wr(lp->cache.gepc, dev);
+	    gep_wr(lp->cache.gep, dev);
 		} else {
 			reset_init_sia(dev, lp->cache.csr13, lp->cache.csr14,
 				       lp->cache.csr15);
@@ -3328,8 +3665,7 @@ static void de4x5_putb_cache(struct device *dev, struct sk_buff *skb)
 	return;
 }
 
-static struct sk_buff *
- de4x5_get_cache(struct device *dev)
+static struct sk_buff *de4x5_get_cache(struct device *dev)
 {
 	struct de4x5_private *lp = (struct de4x5_private *) dev->priv;
 	struct sk_buff *p = lp->cache.skb;
@@ -3342,9 +3678,9 @@ static struct sk_buff *
 }
 
 /*
-   ** Check the Auto Negotiation State. Return OK when a link pass interrupt
-   ** is received and the auto-negotiation status is NWAY OK.
- */
+** Check the Auto Negotiation State. Return OK when a link pass interrupt
+** is received and the auto-negotiation status is NWAY OK.
+*/
 static int test_ans(struct device *dev, s32 irqs, s32 irq_mask, s32 msec)
 {
 	struct de4x5_private *lp = (struct de4x5_private *) dev->priv;
@@ -3388,24 +3724,41 @@ static void de4x5_setup_intr(struct device *dev)
 }
 
 /*
-   **
- */
-static void reset_init_sia(struct device *dev, s32 sicr, s32 strr, s32 sigr)
+**
+*/
+reset_init_sia(struct device *dev, s32 csr13, s32 csr14, s32 csr15)
 {
 	struct de4x5_private *lp = (struct de4x5_private *) dev->priv;
 	u_long iobase = dev->base_addr;
 
 	RESET_SIA;
-	outl(sigr, DE4X5_SIGR);
-	outl(strr, DE4X5_STRR);
-	outl(sicr, DE4X5_SICR);
+	if (lp->useSROM) {
+		if (lp->ibn == 3) {
+			srom_exec(dev, lp->phy[lp->active].rst);
+			srom_exec(dev, lp->phy[lp->active].gep);
+			outl(1, DE4X5_SICR);
+			return;
+		} else {
+			csr15 = lp->cache.csr15;
+			csr14 = lp->cache.csr14;
+			csr13 = lp->cache.csr13;
+			outl(csr15 | lp->cache.gepc, DE4X5_SIGR);
+			outl(csr15 | lp->cache.gep, DE4X5_SIGR);
+		}
+	} else {
+		outl(csr15, DE4X5_SIGR);
+	}
+	outl(csr14, DE4X5_STRR);
+	outl(csr13, DE4X5_SICR);
+
+	de4x5_ms_delay(10);
 
 	return;
 }
 
 /*
-   ** Create a loopback ethernet packet
- */
+** Create a loopback ethernet packet
+*/
 static void create_packet(struct device *dev, char *frame, int len)
 {
 	int i;
@@ -3425,8 +3778,8 @@ static void create_packet(struct device *dev, char *frame, int len)
 }
 
 /*
-   ** Known delay in microseconds
- */
+** Known delay in microseconds
+*/
 static void de4x5_us_delay(u32 usec)
 {
 	udelay(usec);
@@ -3435,8 +3788,8 @@ static void de4x5_us_delay(u32 usec)
 }
 
 /*
-   ** Known delay in milliseconds, in millisecond steps.
- */
+** Known delay in milliseconds, in millisecond steps.
+*/
 static void de4x5_ms_delay(u32 msec)
 {
 	u_int i;
@@ -3450,8 +3803,8 @@ static void de4x5_ms_delay(u32 msec)
 
 
 /*
-   ** Look for a particular board name in the EISA configuration space
- */
+** Look for a particular board name in the EISA configuration space
+*/
 static int EISA_signature(char *name, s32 eisa_id)
 {
 	c_char *signatures[] = DE4X5_SIGNATURE;
@@ -3484,8 +3837,8 @@ static int EISA_signature(char *name, s32 eisa_id)
 }
 
 /*
-   ** Look for a particular board name in the PCI configuration space
- */
+** Look for a particular board name in the PCI configuration space
+*/
 static int PCI_signature(char *name, struct bus_type *lp)
 {
 	c_char *de4x5_signatures[] = DE4X5_SIGNATURE;
@@ -3517,23 +3870,40 @@ static int PCI_signature(char *name, struct bus_type *lp)
 		if (lp->chipset != DC21041) {
 			useSROM = TRUE;		/* card is not recognisably DEC */
 		}
+	} else if ((lp->chipset & ~0x00ff) == DC2114x) {
+		useSROM = TRUE;
 	}
+
 	return status;
 }
 
 /*
-   ** Set up the Ethernet PROM counter to the start of the Ethernet address on
-   ** the DC21040, else  read the SROM for the other chips.
- */
+** Set up the Ethernet PROM counter to the start of the Ethernet address on
+** the DC21040, else  read the SROM for the other chips.
+** The SROM may not be present in a multi-MAC card, so first read the
+** MAC address and check for a bad address. If there is a bad one then exit
+** immediately with the prior srom contents intact (the h/w address will
+** be fixed up later).
+*/
 static void DevicePresent(u_long aprom_addr)
 {
-	int i;
+	int i, j=0;
 	struct bus_type *lp = &bus;
 
 	if (lp->chipset == DC21040) {
 		outl(0, aprom_addr);	/* Reset Ethernet Address ROM Pointer */
 	} else {		/* Read new srom */
-		u_short tmp, *p = (short *) &lp->srom;
+		u_short tmp, *p = (short *)((char *)&lp->srom + SROM_HWADD);
+		for (i=0; i<(ETH_ALEN>>1); i++) {
+			tmp = srom_rd(aprom_addr, (SROM_HWADD>>1) + i);
+			*p = le16_to_cpu(tmp);
+			j += *p++;
+		}
+		if ((j == 0) || (j == 0x2fffd)) {
+			return;
+		}
+
+		p=(short *)&lp->srom;
 		for (i = 0; i < (sizeof(struct de4x5_srom) >> 1); i++) {
 			tmp = srom_rd(aprom_addr, i);
 			*p++ = le16_to_cpu(tmp);
@@ -3545,11 +3915,11 @@ static void DevicePresent(u_long aprom_addr)
 }
 
 /*
-   ** For the bad status case and no SROM, then add one to the previous
-   ** address. However, need to add one backwards in case we have 0xff
-   ** as one or more of the bytes. Only the last 3 bytes should be checked
-   ** as the first three are invariant - assigned to an organisation.
- */
+** For the bad status case and no SROM, then add one to the previous
+** address. However, need to add one backwards in case we have 0xff
+** as one or more of the bytes. Only the last 3 bytes should be checked
+** as the first three are invariant - assigned to an organisation.
+*/
 static int get_hw_addr(struct device *dev)
 {
 	u_long iobase = dev->base_addr;
@@ -3558,6 +3928,7 @@ static int get_hw_addr(struct device *dev)
 	struct bus_type *lp = &bus;
 
 	broken = de4x5_bad_srom(lp);
+
 	for (i = 0, k = 0, j = 0; j < 3; j++) {
 		k <<= 1;
 		if (k > 0xffff)
@@ -3621,9 +3992,9 @@ static int get_hw_addr(struct device *dev)
 }
 
 /*
-   ** Test for enet addresses in the first 32 bytes. The built-in strncmp
-   ** didn't seem to work here...?
- */
+** Test for enet addresses in the first 32 bytes. The built-in strncmp
+** didn't seem to work here...?
+*/
 static int de4x5_bad_srom(struct bus_type *lp)
 {
 	int i, status = 0;
@@ -3670,6 +4041,10 @@ static void srom_repair(struct device *dev, int card)
 	return;
 }
 
+/*
+** Assume that the irq's do not follow the PCI spec - this is seems
+** to be true so far (2 for 2).
+*/
 static int test_bad_enet(struct device *dev, int status)
 {
 	struct bus_type *lp = &bus;
@@ -3689,10 +4064,8 @@ static int test_bad_enet(struct device *dev, int status)
 			}
 			for (i = 0; i < ETH_ALEN; i++)
 				last.addr[i] = dev->dev_addr[i];
-			if (((*((int *) dev->dev_addr) & 0x00ffffff) == 0x95c000) &&
-			    (lp->chipset == DC21040)) {
-				dev->irq = last.irq;
-			}
+			dev->irq = last.irq;
+
 			status = 0;
 		}
 	} else if (!status) {
@@ -3706,8 +4079,8 @@ static int test_bad_enet(struct device *dev, int status)
 }
 
 /*
-   ** SROM Read
- */
+** SROM Read
+*/
 static short srom_rd(u_long addr, u_char offset)
 {
 	sendto_srom(SROM_RD | SROM_SR, addr);
@@ -3749,9 +4122,6 @@ static void srom_address(u_int command, u_long addr, u_char offset)
 	de4x5_us_delay(1);
 
 	i = (getfrom_srom(addr) >> 3) & 0x01;
-	if (i != 0) {
-		printk("Bad SROM address phase.....\n");
-	}
 	return;
 }
 
@@ -3849,23 +4219,22 @@ static int srom_infoleaf_info(struct device *dev)
 }
 
 /*
-   ** This routine loads any type 1 or 3 MII info into the mii device
-   ** struct and executes any type 5 code to reset PHY devices for this
-   ** controller.
-   ** The info for the MII devices will be valid since the index used
-   ** will follow the discovery process from MII address 1-31 then 0.
- */
+** This routine loads any type 1 or 3 MII info into the mii device
+** struct and executes any type 5 code to reset PHY devices for this
+** controller.
+** The info for the MII devices will be valid since the index used
+** will follow the discovery process from MII address 1-31 then 0.
+*/
 static void srom_init(struct device *dev)
 {
 	struct de4x5_private *lp = (struct de4x5_private *) dev->priv;
-	u_long iobase = dev->base_addr;
 	u_char *p = (u_char *) & lp->srom + lp->infoleaf_offset;
 	u_char count;
 
 	p += 2;
 	if (lp->chipset == DC21140) {
 		lp->cache.gepc = (*p++ | GEP_CTRL);
-		outl(lp->cache.gepc, DE4X5_GEP);
+		gep_wr(lp->cache.gepc, dev);
 	}
 	/* Block count */
 	count = *p++;
@@ -3877,8 +4246,12 @@ static void srom_init(struct device *dev)
 		} else if (*(p + 1) == 5) {
 			type5_infoblock(dev, 1, p);
 			p += ((*p & BLOCK_LEN) + 1);
+		} else if (*(p+1) == 4) {
+			p += ((*p & BLOCK_LEN) + 1);
 		} else if (*(p + 1) == 3) {
 			type3_infoblock(dev, 1, p);
+			p += ((*p & BLOCK_LEN) + 1);
+		} else if (*(p+1) == 2) {
 			p += ((*p & BLOCK_LEN) + 1);
 		} else if (*(p + 1) == 1) {
 			type1_infoblock(dev, 1, p);
@@ -3891,27 +4264,42 @@ static void srom_init(struct device *dev)
 	return;
 }
 
+/*
+** A generic routine that writes GEP control, data and reset information
+** to the GEP register (21140) or csr15 GEP portion (2114[23]).
+*/
 static void srom_exec(struct device *dev, u_char * p)
 {
 	struct de4x5_private *lp = (struct de4x5_private *) dev->priv;
 	u_long iobase = dev->base_addr;
 	u_char count = (p ? *p++ : 0);
+	u_short *w = (u_short *)p;
 
+	if (((lp->ibn != 1) && (lp->ibn != 3) && (lp->ibn != 5)) || !count)
+		return;
+
+	if (lp->chipset != DC21140)
+		RESET_SIA;
+ 
 	while (count--) {
-		if (lp->chipset == DC21140) {
-			outl(*p++, DE4X5_GEP);
-		}
+		gep_wr(((lp->chipset==DC21140) && (lp->ibn!=5) ? 
+			*p++ : TWIDDLE(w++)), dev);
 		udelay(2000);	/* 2ms per action */
+	}
+
+	if (lp->chipset != DC21140) {
+		outl(lp->cache.csr14, DE4X5_STRR);
+		outl(lp->cache.csr13, DE4X5_SICR);
 	}
 
 	return;
 }
 
 /*
-   ** Basically this function is a NOP since it will never be called,
-   ** unless I implement the DC21041 SROM functions. There's no need
-   ** since the existing code will be satisfactory for all boards.
- */
+** Basically this function is a NOP since it will never be called,
+** unless I implement the DC21041 SROM functions. There's no need
+** since the existing code will be satisfactory for all boards.
+*/
 static int dc21041_infoleaf(struct device *dev)
 {
 	return DE4X5_AUTOSENSE_MS;
@@ -3955,24 +4343,78 @@ static int dc21140_infoleaf(struct device *dev)
 
 static int dc21142_infoleaf(struct device *dev)
 {
-	printk("dc21142_infoleaf()\n");
-	return DE4X5_AUTOSENSE_MS;
+	struct de4x5_private *lp = (struct de4x5_private *)dev->priv;
+	u_char count = 0;
+	u_char *p = (u_char *)&lp->srom + lp->infoleaf_offset;
+	int next_tick = DE4X5_AUTOSENSE_MS;
+
+	/* Read the connection type */
+	p+=2;
+
+	/* Block count */
+	count = *p++;
+
+	/* Recursively figure out the info blocks */
+	if (*p < 128) {
+		next_tick = dc_infoblock[COMPACT](dev, count, p);
+	} else {
+		next_tick = dc_infoblock[*(p+1)](dev, count, p);
+	}
+
+	if (lp->tcount == count) {
+		lp->media = NC;
+		if (lp->media != lp->c_media) {
+			de4x5_dbg_media(dev);
+			lp->c_media = lp->media;
+		}
+		lp->media = INIT;
+		lp->tcount = 0;
+		lp->tx_enable = FALSE;
+	}
+
+	return next_tick & ~TIMER_CB;
 }
 
 static int dc21143_infoleaf(struct device *dev)
 {
-	printk("dc21143_infoleaf()\n");
-	return DE4X5_AUTOSENSE_MS;
+	struct de4x5_private *lp = (struct de4x5_private *)dev->priv;
+	u_char count = 0;
+	u_char *p = (u_char *)&lp->srom + lp->infoleaf_offset;
+	int next_tick = DE4X5_AUTOSENSE_MS;
+
+	/* Read the connection type */
+	p+=2;
+
+	/* Block count */
+	count = *p++;
+
+	/* Recursively figure out the info blocks */
+	if (*p < 128) {
+		next_tick = dc_infoblock[COMPACT](dev, count, p);
+	} else {
+		next_tick = dc_infoblock[*(p+1)](dev, count, p);
+	}
+	if (lp->tcount == count) {
+		lp->media = NC;
+		if (lp->media != lp->c_media) {
+			de4x5_dbg_media(dev);
+			lp->c_media = lp->media;
+		}
+		lp->media = INIT;
+		lp->tcount = 0;
+		lp->tx_enable = FALSE;
+	}
+
+	return next_tick & ~TIMER_CB;
 }
 
 /*
-   ** The compact infoblock is only designed for DC21140[A] chips, so
-   ** we'll reuse the dc21140m_autoconf function. Non MII media only.
- */
+** The compact infoblock is only designed for DC21140[A] chips, so
+** we'll reuse the dc21140m_autoconf function. Non MII media only.
+*/
 static int compact_infoblock(struct device *dev, u_char count, u_char * p)
 {
 	struct de4x5_private *lp = (struct de4x5_private *) dev->priv;
-	u_long iobase = dev->base_addr;
 	u_char flags, csr6;
 
 	/* Recursively figure out the info blocks */
@@ -3984,7 +4426,9 @@ static int compact_infoblock(struct device *dev, u_char count, u_char * p)
 		}
 	}
 	if ((lp->media == INIT) && (lp->timeout < 0)) {
-		outl(lp->cache.gepc, DE4X5_GEP);
+		lp->ibn = COMPACT;
+		lp->active = 0;
+		gep_wr(lp->cache.gepc, dev);
 		lp->infoblock_media = (*p++) & COMPACT_MC;
 		lp->cache.gep = *p++;
 		csr6 = *p++;
@@ -3994,7 +4438,7 @@ static int compact_infoblock(struct device *dev, u_char count, u_char * p)
 		lp->defMedium = (flags & 0x40) ? -1 : 0;
 		lp->asBit = 1 << ((csr6 >> 1) & 0x07);
 		lp->asPolarity = ((csr6 & 0x80) ? -1 : 0) & lp->asBit;
-		lp->infoblock_csr6 = (csr6 & 0x71) << 18;
+		lp->infoblock_csr6 = OMR_DEF | ((csr6 & 0x71) << 18);
 		lp->useMII = FALSE;
 
 		de4x5_switch_mac_port(dev);
@@ -4003,12 +4447,11 @@ static int compact_infoblock(struct device *dev, u_char count, u_char * p)
 }
 
 /*
-   ** This block describes non MII media for the DC21140[A] only.
- */
+** This block describes non MII media for the DC21140[A] only.
+*/
 static int type0_infoblock(struct device *dev, u_char count, u_char * p)
 {
 	struct de4x5_private *lp = (struct de4x5_private *) dev->priv;
-	u_long iobase = dev->base_addr;
 	u_char flags, csr6, len = (*p & BLOCK_LEN) + 1;
 
 	/* Recursively figure out the info blocks */
@@ -4020,7 +4463,9 @@ static int type0_infoblock(struct device *dev, u_char count, u_char * p)
 		}
 	}
 	if ((lp->media == INIT) && (lp->timeout < 0)) {
-		outl(lp->cache.gepc, DE4X5_GEP);
+		lp->ibn = 0;
+		lp->active = 0;
+		gep_wr(lp->cache.gepc, dev);
 		p += 2;
 		lp->infoblock_media = (*p++) & BLOCK0_MC;
 		lp->cache.gep = *p++;
@@ -4031,7 +4476,7 @@ static int type0_infoblock(struct device *dev, u_char count, u_char * p)
 		lp->defMedium = (flags & 0x40) ? -1 : 0;
 		lp->asBit = 1 << ((csr6 >> 1) & 0x07);
 		lp->asPolarity = ((csr6 & 0x80) ? -1 : 0) & lp->asBit;
-		lp->infoblock_csr6 = (csr6 & 0x71) << 18;
+		lp->infoblock_csr6 = OMR_DEF | ((csr6 & 0x71) << 18);
 		lp->useMII = FALSE;
 
 		de4x5_switch_mac_port(dev);
@@ -4056,7 +4501,6 @@ static int type1_infoblock(struct device *dev, u_char count, u_char * p)
 	}
 	p += 2;
 	if (lp->state == INITIALISED) {
-		lp->ibn = 1;
 		lp->active = *p++;
 		lp->phy[lp->active].gep = (*p ? p : 0);
 		p += (*p + 1);
@@ -4073,9 +4517,10 @@ static int type1_infoblock(struct device *dev, u_char count, u_char * p)
 	} else if ((lp->media == INIT) && (lp->timeout < 0)) {
 		lp->ibn = 1;
 		lp->active = *p;
-		lp->infoblock_csr6 = OMR_PS | OMR_HBD;
+		lp->infoblock_csr6 = OMR_MII_100;
 		lp->useMII = TRUE;
 		lp->infoblock_media = ANS;
+		lp->media = ANS;
 		de4x5_switch_mac_port(dev);
 	}
 	return dc21140m_autoconf(dev);
@@ -4083,13 +4528,48 @@ static int type1_infoblock(struct device *dev, u_char count, u_char * p)
 
 static int type2_infoblock(struct device *dev, u_char count, u_char * p)
 {
-	return DE4X5_AUTOSENSE_MS;
+	struct de4x5_private *lp = (struct de4x5_private *)dev->priv;
+	u_char len = (*p & BLOCK_LEN)+1;
+
+	/* Recursively figure out the info blocks */
+	if (--count > lp->tcount) {
+		if (*(p+len) < 128) {
+			return dc_infoblock[COMPACT](dev, count, p+len);
+		} else {
+			return dc_infoblock[*(p+len+1)](dev, count, p+len);
+		}
+	}
+
+	if ((lp->media == INIT) && (lp->timeout < 0)) {
+		lp->ibn = 2;
+		lp->active = 0;
+		p += 2;
+		lp->infoblock_media = (*p) & MEDIA_CODE;
+
+		if ((*p++) & EXT_FIELD) {
+			lp->cache.csr13 = TWIDDLE(p); p += 2;
+			lp->cache.csr14 = TWIDDLE(p); p += 2;
+			lp->cache.csr15 = TWIDDLE(p); p += 2;
+		} else {
+			lp->cache.csr13 = CSR13;
+			lp->cache.csr14 = CSR14;
+			lp->cache.csr15 = CSR15;
+		}
+		lp->cache.gepc = ((s32)(TWIDDLE(p)) << 16); p += 2;
+		lp->cache.gep  = ((s32)(TWIDDLE(p)) << 16);
+		lp->infoblock_csr6 = OMR_SIA;
+		lp->useMII = FALSE;
+
+		de4x5_switch_mac_port(dev);
+	}
+
+	return dc2114x_autoconf(dev);
 }
 
 static int type3_infoblock(struct device *dev, u_char count, u_char * p)
 {
 	struct de4x5_private *lp = (struct de4x5_private *) dev->priv;
-	u_char flags, csr6, len = (*p & BLOCK_LEN) + 1;
+	u_char len = (*p & BLOCK_LEN)+1;
 
 	/* Recursively figure out the info blocks */
 	if (--count > lp->tcount) {
@@ -4099,14 +4579,14 @@ static int type3_infoblock(struct device *dev, u_char count, u_char * p)
 			return dc_infoblock[*(p + len + 1)] (dev, count, p + len);
 		}
 	}
+
+	p += 2;
 	if (lp->state == INITIALISED) {
-		lp->ibn = 3;
-		p += 2;
 		lp->active = *p++;
 		lp->phy[lp->active].gep = (*p ? p : 0);
-		p += (*p + 1);
+		p += (2 * (*p) + 1);
 		lp->phy[lp->active].rst = (*p ? p : 0);
-		p += (*p + 1);
+		p += (2 * (*p) + 1);
 		lp->phy[lp->active].mc = TWIDDLE(p);
 		p += 2;
 		lp->phy[lp->active].ana = TWIDDLE(p);
@@ -4114,11 +4594,46 @@ static int type3_infoblock(struct device *dev, u_char count, u_char * p)
 		lp->phy[lp->active].fdx = TWIDDLE(p);
 		p += 2;
 		lp->phy[lp->active].ttm = TWIDDLE(p);
-		return 0;
-	} else if (lp->media == INIT) {
 		p += 2;
-		lp->infoblock_media = (*p++) & BLOCK0_MC;
-		lp->cache.gep = *p++;
+		lp->phy[lp->active].mci = *p;
+		return 0;
+	} else if ((lp->media == INIT) && (lp->timeout < 0)) {
+		lp->ibn = 3;
+		lp->active = *p;
+		lp->infoblock_csr6 = OMR_MII_100;
+		lp->useMII = TRUE;
+		lp->infoblock_media = ANS;
+
+		de4x5_switch_mac_port(dev);
+	}
+
+	return dc2114x_autoconf(dev);
+}
+
+static int type4_infoblock(struct device *dev, u_char count, u_char *p)
+{
+	struct de4x5_private *lp = (struct de4x5_private *)dev->priv;
+	u_char flags, csr6, len = (*p & BLOCK_LEN)+1;
+
+	/* Recursively figure out the info blocks */
+	if (--count > lp->tcount) {
+		if (*(p+len) < 128) {
+			return dc_infoblock[COMPACT](dev, count, p+len);
+		} else {
+			return dc_infoblock[*(p+len+1)](dev, count, p+len);
+		}
+	}
+
+	if ((lp->media == INIT) && (lp->timeout < 0)) {
+		lp->ibn = 4;
+		lp->active = 0;
+		p += 2;
+		lp->infoblock_media = (*p++) & MEDIA_CODE;
+		lp->cache.csr13 = CSR13;              /* Hard coded defaults */
+		lp->cache.csr14 = CSR14;
+		lp->cache.csr15 = CSR15;
+		lp->cache.gepc = ((s32)(TWIDDLE(p)) << 16); p += 2;
+		lp->cache.gep  = ((s32)(TWIDDLE(p)) << 16); p += 2;
 		csr6 = *p++;
 		flags = *p++;
 
@@ -4126,28 +4641,23 @@ static int type3_infoblock(struct device *dev, u_char count, u_char * p)
 		lp->defMedium = (flags & 0x40) ? -1 : 0;
 		lp->asBit = 1 << ((csr6 >> 1) & 0x07);
 		lp->asPolarity = ((csr6 & 0x80) ? -1 : 0) & lp->asBit;
-		lp->infoblock_csr6 = (csr6 & 0x71) << 18;
-		lp->useMII = TRUE;
+		lp->infoblock_csr6 = OMR_DEF | ((csr6 & 0x71) << 18);
+		lp->useMII = FALSE;
 
 		de4x5_switch_mac_port(dev);
 	}
-	return dc21140m_autoconf(dev);
-}
 
-static int type4_infoblock(struct device *dev, u_char count, u_char * p)
-{
-	return DE4X5_AUTOSENSE_MS;
+	return dc2114x_autoconf(dev);
 }
 
 /*
-   ** This block type provides information for resetting external devices
-   ** (chips) through the General Purpose Register.
- */
+** This block type provides information for resetting external devices
+** (chips) through the General Purpose Register.
+*/
 static int type5_infoblock(struct device *dev, u_char count, u_char * p)
 {
 	struct de4x5_private *lp = (struct de4x5_private *) dev->priv;
-	u_long iobase = dev->base_addr;
-	u_char i, j, len = (*p & BLOCK_LEN) + 1;
+	u_char len = (*p & BLOCK_LEN)+1;
 
 	/* Recursively figure out the info blocks */
 	if (--count > lp->tcount) {
@@ -4161,26 +4671,14 @@ static int type5_infoblock(struct device *dev, u_char count, u_char * p)
 	if ((lp->state == INITIALISED) || (lp->media == INIT)) {
 		p += 2;
 		lp->rst = p;
-		i = *p++;
-		for (j = 0; i; --i) {
-			if (lp->chipset == DC21140) {
-				if (!j) {
-					outl(*p++ | GEP_CTRL, DE4X5_GEP);
-					j++;
-				}
-				outl(*p++, DE4X5_GEP);
-			} else if (lp->chipset == DC21142) {
-			} else if (lp->chipset == DC21143) {
-			}
-		}
-
+		srom_exec(dev, lp->rst);
 	}
 	return DE4X5_AUTOSENSE_MS;
 }
 
 /*
-   ** MII Read/Write
- */
+** MII Read/Write
+*/
 
 static int mii_rd(u_char phyreg, u_char phyaddr, u_long ioaddr)
 {
@@ -4295,9 +4793,8 @@ static int getfrom_mii(u32 command, u_long ioaddr)
 }
 
 /*
-   ** Here's 3 ways to calculate the OUI from the ID registers. One's a brain
-   ** dead approach, 2 aren't (clue: mine isn't!).
- */
+** Here's 3 ways to calculate the OUI from the ID registers.
+*/
 static int mii_get_oui(u_char phyaddr, u_long ioaddr)
 {
 /*
@@ -4342,8 +4839,8 @@ static int mii_get_oui(u_char phyaddr, u_long ioaddr)
 }
 
 /*
-   ** The SROM spec forces us to search addresses [1-31 0]. Bummer.
- */
+** The SROM spec forces us to search addresses [1-31 0]. Bummer.
+*/
 static int mii_get_phy(struct device *dev)
 {
 	struct de4x5_private *lp = (struct de4x5_private *) dev->priv;
@@ -4362,7 +4859,7 @@ static int mii_get_phy(struct device *dev)
 		while (de4x5_reset_phy(dev) < 0)
 			udelay(100);	/* Wait for reset */
 		id = mii_get_oui(i, DE4X5_MII);
-		if ((id == 0) || (id == -1))
+		if ((id == 0) || (id == 65535))
 			continue;	/* Valid ID? */
 		for (j = 0; j < limit; j++) {	/* Search PHY table */
 			if (id != phy_info[j].id)
@@ -4375,11 +4872,18 @@ static int mii_get_phy(struct device *dev)
 				lp->mii_cnt++;
 				lp->active++;
 			} else {
-				i = DE4X5_MAX_MII;	/* Stop the search */
-				j = limit;
+				goto purgatory;                    /* Stop the search */
 			}
+			break;
+		}
+		if ((j == limit) && (i < DE4X5_MAX_MII)) {
+			printk("%s: Found MII device not currently supported. Please mail the following dump to\nthe author:\n", dev->name);
+			de4x5_debug |= DEBUG_MII;
+			de4x5_dbg_mii(dev, i);
+			printk("\n");
 		}
 	}
+  purgatory:
 	lp->active = 0;
 	if (lp->phy[0].id) {	/* Reset the PHY devices */
 		for (k = 0; lp->phy[k].id && (k < DE4X5_MAX_PHY); k++) {	/*For each PHY */
@@ -4389,11 +4893,13 @@ static int mii_get_phy(struct device *dev)
 			de4x5_dbg_mii(dev, k);
 		}
 	}
+	if (!lp->mii_cnt)
+		lp->useMII = FALSE;
+
 	return lp->mii_cnt;
 }
 
-static char *
- build_setup_frame(struct device *dev, int mode)
+static char *build_setup_frame(struct device *dev, int mode)
 {
 	struct de4x5_private *lp = (struct de4x5_private *) dev->priv;
 	int i;
@@ -4448,6 +4954,8 @@ static long de4x5_switch_mac_port(struct device *dev)
 	u_long iobase = dev->base_addr;
 	s32 omr;
 
+	STOP_DE4X5;
+
 	/* Assert the OMR_PS bit in CSR6 */
 	omr = (inl(DE4X5_OMR) & ~(OMR_PS | OMR_HBD | OMR_TTM | OMR_PCS | OMR_SCR |
 				  OMR_FDX));
@@ -4459,10 +4967,12 @@ static long de4x5_switch_mac_port(struct device *dev)
 	/* Soft Reset */
 	RESET_DE4X5;
 
-	/* Restore the GEP */
+	/* Restore the GEP - especially for COMPACT and Type 0 Infoblocks */
 	if (lp->chipset == DC21140) {
-		outl(lp->cache.gepc, DE4X5_GEP);
-		outl(lp->cache.gep, DE4X5_GEP);
+		gep_wr(lp->cache.gepc, dev);
+		gep_wr(lp->cache.gep, dev);
+	} else if ((lp->chipset & ~0x0ff) == DC2114x) {
+		reset_init_sia(dev, lp->cache.csr13, lp->cache.csr14, lp->cache.csr15);
 	}
 	/* Restore CSR6 */
 	outl(omr, DE4X5_OMR);
@@ -4471,6 +4981,34 @@ static long de4x5_switch_mac_port(struct device *dev)
 	inl(DE4X5_MFC);
 
 	return omr;
+}
+
+static void gep_wr(s32 data, struct device *dev)
+{
+	struct de4x5_private *lp = (struct de4x5_private *)dev->priv;
+	u_long iobase = dev->base_addr;
+
+	if (lp->chipset == DC21140) {
+		outl(data, DE4X5_GEP);
+	} else if ((lp->chipset & ~0x00ff) == DC2114x) {
+		outl((data<<16) | lp->cache.csr15, DE4X5_SIGR);
+	}
+
+	return;
+}
+
+static int gep_rd(struct device *dev)
+{
+	struct de4x5_private *lp = (struct de4x5_private *)dev->priv;
+	u_long iobase = dev->base_addr;
+
+	if (lp->chipset == DC21140) {
+		return inl(DE4X5_GEP);
+	} else if ((lp->chipset & ~0x00ff) == DC2114x) {
+		return (inl(DE4X5_SIGR) & 0x000fffff);
+	}
+
+	return 0;
 }
 
 static void timeout(struct device *dev, void (*fn) (u_long data), u_long data, u_long msec)
@@ -4624,23 +5162,19 @@ static void de4x5_dbg_media(struct device *dev)
 	if (lp->media != lp->c_media) {
 		if (de4x5_debug & DEBUG_MEDIA) {
 			if (lp->chipset != DC21140) {
-				printk("%s: media is %s\n", dev->name,
-				       (lp->media == NC ? "unconnected!" :
-					(lp->media == TP ? "TP." :
-					 (lp->media == ANS ? "TP/Nway." :
-					  (lp->media == BNC ? "BNC." :
-					   (lp->media == AUI ? "AUI." :
-				     (lp->media == BNC_AUI ? "BNC/AUI." :
-				      (lp->media == EXT_SIA ? "EXT SIA." :
-				       "???."
-				      ))))))));
-			} else {
-				printk("%s: mode is %s\n", dev->name,
-				       (lp->media == NC ? "link down or incompatible connection." :
-				      (lp->media == _100Mb ? "100Mb/s." :
-				       (lp->media == _10Mb ? "10Mb/s." :
-					"\?\?\?"
-				       ))));
+				printk("%s: media is %s%s\n", dev->name,
+				       (lp->media == NC  ? "unconnected, link down or incompatible connection" :
+					(lp->media == TP  ? "TP" :
+					 (lp->media == ANS ? "TP/Nway" :
+					  (lp->media == BNC ? "BNC" : 
+					   (lp->media == AUI ? "AUI" : 
+					    (lp->media == BNC_AUI ? "BNC/AUI" : 
+					     (lp->media == EXT_SIA ? "EXT SIA" : 
+					      (lp->media == _100Mb  ? "100Mb/s" :
+					       (lp->media == _10Mb   ? "10Mb/s" :
+						"???"
+						       ))))))))),
+				       (lp->fdx?" full duplex.":"."));
 			}
 		}
 		lp->c_media = lp->media;
@@ -4707,9 +5241,10 @@ static void de4x5_dbg_rx(struct sk_buff *skb, int len)
 }
 
 /*
-   ** Perform IOCTL call functions here. Some are privileged operations and the
-   ** effective uid is checked in those cases.
- */
+** Perform IOCTL call functions here. Some are privileged operations and the
+** effective uid is checked in those cases. In the normal course of events
+** this function is only used for my testing.
+*/
 static int de4x5_ioctl(struct device *dev, struct ifreq *rq, int cmd)
 {
 	struct de4x5_private *lp = (struct de4x5_private *) dev->priv;
@@ -4749,7 +5284,7 @@ static int de4x5_ioctl(struct device *dev, struct ifreq *rq, int cmd)
 		}
 		build_setup_frame(dev, PHYS_ADDR_ONLY);
 		/* Set up the descriptor and give ownership to the card */
-		while (test_and_set_bit(0, (void *) &dev->tbusy) != 0);		/* Wait for lock to free */
+		while (test_and_set_bit(0, (void *)&dev->tbusy) != 0);
 		load_packet(dev, lp->setup_frame, TD_IC | PERFECT_F | TD_SET |
 			    SETUP_FRAME_LEN, NULL);
 		lp->tx_new = (++lp->tx_new) % lp->txRingSize;
@@ -4762,6 +5297,7 @@ static int de4x5_ioctl(struct device *dev, struct ifreq *rq, int cmd)
 			omr = inl(DE4X5_OMR);
 			omr |= OMR_PR;
 			outl(omr, DE4X5_OMR);
+			dev->flags |= IFF_PROMISC;
 		} else {
 			status = -EPERM;
 		}
@@ -4772,6 +5308,7 @@ static int de4x5_ioctl(struct device *dev, struct ifreq *rq, int cmd)
 			omr = inl(DE4X5_OMR);
 			omr &= ~OMR_PR;
 			outb(omr, DE4X5_OMR);
+			dev->flags &= ~IFF_PROMISC;
 		} else {
 			status = -EPERM;
 		}
@@ -4781,13 +5318,7 @@ static int de4x5_ioctl(struct device *dev, struct ifreq *rq, int cmd)
 		printk("%s: Boo!\n", dev->name);
 
 		break;
-	case DE4X5_GET_MCA:	/* Get the multicast address table */
-		break;
-	case DE4X5_SET_MCA:	/* Set a multicast address */
-		break;
-	case DE4X5_CLR_MCA:	/* Clear all multicast addresses */
-		break;
-	case DE4X5_MCA_EN:	/* Enable pass all multicast addresses */
+	case DE4X5_MCA_EN:               /* Enable pass all multicast addressing */
 		if (suser()) {
 			omr = inl(DE4X5_OMR);
 			omr |= OMR_PM;
@@ -4859,9 +5390,8 @@ static int de4x5_ioctl(struct device *dev, struct ifreq *rq, int cmd)
 		}
 		break;
 
-/*
-   #define DE4X5_DUMP              0x0f / * Dump the DE4X5 Status * /
-
+#define DE4X5_DUMP              0x0f /* Dump the DE4X5 Status */
+/*	
    case DE4X5_DUMP:
    j = 0;
    tmp.addr[j++] = dev->irq;
@@ -4915,7 +5445,7 @@ static int de4x5_ioctl(struct device *dev, struct ifreq *rq, int cmd)
    tmp.lval[j>>2] = inl(DE4X5_IMR);  j+=4;
    tmp.lval[j>>2] = lp->chipset; j+=4; 
    if (lp->chipset == DC21140) {
-   tmp.lval[j>>2] = inl(DE4X5_GEP);  j+=4;
+   tmp.lval[j>>2] = gep_rd(dev);  j+=4;
    } else {
    tmp.lval[j>>2] = inl(DE4X5_SISR); j+=4;
    tmp.lval[j>>2] = inl(DE4X5_SICR); j+=4;
@@ -4961,27 +5491,40 @@ static int de4x5_ioctl(struct device *dev, struct ifreq *rq, int cmd)
 
 #ifdef MODULE
 /*
-   ** Note now that module autoprobing is allowed under EISA and PCI. The
-   ** IRQ lines will not be auto-detected; instead I'll rely on the BIOSes
-   ** to "do the right thing".
- */
+** Note now that module autoprobing is allowed under EISA and PCI. The
+** IRQ lines will not be auto-detected; instead I'll rely on the BIOSes
+** to "do the right thing".
+*/
 #define LP(a) ((struct de4x5_private *)(a))
 static struct device *mdev = NULL;
 static int io = 0x0;		/* EDIT THIS LINE FOR YOUR CONFIGURATION IF NEEDED        */
+#if LINUX_VERSION_CODE >= LinuxVersionCode(2,1,0)
+MODULE_PARM(io, "i");
+#endif /* LINUX_VERSION_CODE */
 
 int init_module(void)
 {
+	int i, num, status = -EIO;
 	struct device *p;
 
-	if ((mdev = insert_device(NULL, io, de4x5_probe)) == NULL)
-		return -ENOMEM;
+	num = count_adapters();
 
-	for (p = mdev; p != NULL; p = LP(p->priv)->next_module) {
-		if (register_netdev(p) != 0)
-			return -EIO;
+	for (i=0; i<num; i++) {
+		if ((p = insert_device(NULL, io, de4x5_probe)) == NULL) 
+			return -ENOMEM;
+
+		if (!mdev)
+			mdev = p;
+
+		if (register_netdev(p) != 0) {
+			kfree(p);
+		} else {
+			status = 0;                 /* At least one adapter will work */
+			lastModule = p;
+		}
 	}
 
-	return 0;
+	return status;
 }
 
 void cleanup_module(void)
@@ -4993,8 +5536,7 @@ void cleanup_module(void)
 	return;
 }
 
-static struct device *
- unlink_modules(struct device *p)
+static struct device *unlink_modules(struct device *p)
 {
 	struct device *next = NULL;
 
@@ -5016,6 +5558,64 @@ static struct device *
 	return next;
 }
 
+static int count_adapters(void)
+{
+	int i, j = 0;
+	char name[DE4X5_STRLEN];
+	u_char pb, dev_fn, dev_num;
+	u_short dev_id, vendor;
+	u_int class = DE4X5_CLASS_CODE;
+	u_int device;
+#ifndef __sparc_v9__
+	u_int iobase = 0x1000;
+
+	for (i=1; i<MAX_EISA_SLOTS; i++, iobase+=EISA_SLOT_INC) {
+		if (EISA_signature(name, EISA_ID))
+			j++;
+	}
+#endif
+	if (!pcibios_present())
+		return j;
+
+	for (i=0; 
+	     (pcibios_find_class(class, i, &pb, &dev_fn)!= PCIBIOS_DEVICE_NOT_FOUND);
+	     i++) {
+		dev_num = PCI_SLOT(dev_fn);
+		device = 0;
+		pcibios_read_config_word(pb, PCI_DEVICE, PCI_VENDOR_ID, &vendor);
+		pcibios_read_config_word(pb, PCI_DEVICE, PCI_DEVICE_ID, &dev_id);
+		device = dev_id;
+		device <<= 8;
+		if (is_DC21040 || is_DC21041 || is_DC21140 || is_DC2114x)
+			j++;
+	}
+
+	return j;
+}
+
+/*
+** If at end of eth device list and can't use current entry, malloc
+** one up. If memory could not be allocated, print an error message.
+*/
+__initfunc(static struct device *
+insert_device(struct device *dev, u_long iobase, int (*init)(struct device *)))
+{
+	struct device *new;
+
+	new = (struct device *)kmalloc(sizeof(struct device)+8, GFP_KERNEL);
+	if (new == NULL) {
+		printk("de4x5.c: Device not initialised, insufficient memory\n");
+		return NULL;
+	} else {
+		memset((char *)new, 0, sizeof(struct device)+8);
+		new->name = (char *)(new + 1);
+		new->base_addr = iobase;       /* assign the io address */
+		new->init = init;              /* initialisation routine */
+	}
+
+	return new;
+}
+
 #endif				/* MODULE */
 
 
@@ -5026,3 +5626,10 @@ static struct device *
  *  compile-command: "gcc -D__KERNEL__ -DMODULE -I/linux/include -Wall -Wstrict-prototypes -fomit-frame-pointer -fno-strength-reduce -malign-loops=2 -malign-jumps=2 -malign-functions=2 -O2 -m486 -c de4x5.c"
  * End:
  */
+
+
+
+
+
+
+

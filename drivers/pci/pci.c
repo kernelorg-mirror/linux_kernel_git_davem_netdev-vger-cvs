@@ -1,5 +1,5 @@
 /*
- * $Id: pci.c,v 1.47 1997/10/16 08:30:27 geert Exp $
+ * $Id: pci.c,v 1.48 1997/10/28 01:00:38 davem Exp $
  *
  * PCI services that are built on top of the BIOS32 service.
  *
@@ -152,6 +152,7 @@ struct pci_dev_info dev_info[] = {
 	DEVICE( MOTOROLA,	MOTOROLA_MPC105,"MPC105 Eagle"),
 	DEVICE( MOTOROLA,	MOTOROLA_MPC106,"MPC106 Grackle"),
 	DEVICE( MOTOROLA,	MOTOROLA_RAVEN,	"Raven"),
+	DEVICE( PROMISE,        PROMISE_IDE_UDMA,"IDE Ultra DMA/33"),
 	DEVICE( PROMISE,	PROMISE_5300,	"DC5030"),
 	DEVICE( N9,		N9_I128,	"Imagine 128"),
 	DEVICE( N9,		N9_I128_2,	"Imagine 128v2"),

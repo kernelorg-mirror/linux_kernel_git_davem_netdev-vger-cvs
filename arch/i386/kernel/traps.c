@@ -101,6 +101,7 @@ asmlinkage void segment_not_present(void);
 asmlinkage void stack_segment(void);
 asmlinkage void general_protection(void);
 asmlinkage void page_fault(void);
+asmlinkage void page_fault_f00f(void);
 asmlinkage void coprocessor_error(void);
 asmlinkage void reserved(void);
 asmlinkage void alignment_check(void);
@@ -411,41 +412,35 @@ asmlinkage void math_emulate(long arg)
 
 #endif /* CONFIG_MATH_EMULATION */
 
-struct f00fbug_idt_struct idt_d;
-void * idt2;
-
 __initfunc(void trap_init_f00f_bug(void))
 {
-	pgd_t * pgd;
-	pmd_t * pmd;
-	pte_t * pte;
-	unsigned long twopage;
-
-	printk("moving IDT ... ");
-
-	twopage = (unsigned long) vmalloc (2*PAGE_SIZE);
-
-	idt2 = (void *)(twopage + 4096-7*8);
-
-	memcpy(idt2,&idt,sizeof(idt));
-
-	idt_d.limit = 256*8-1;
-	idt_d.addr = idt2;
-	idt_d.__pad = 0;
-
-        __asm__ __volatile__("\tlidt %0": "=m" (idt_d));
+	unsigned long page;
 
 	/*
-	 * Unmap lower page:
+	 * We use a special page fault handler, to actually detect
+	 * 'bounced' traps/exceptions #0-6. This new page fault
+	 * handler is a few tens of cycles slower than the 'normal'
+	 * one.
 	 */
-	pgd = pgd_offset(current->mm, twopage);
-	pmd = pmd_offset(pgd, twopage);
-	pte = pte_offset(pmd, twopage);
+	set_trap_gate(14,&page_fault_f00f);
 
-	pte_clear(pte);
-	flush_tlb_all();
+	/*
+	 * Allocate a new page in virtual address space, 
+	 * and move the IDT to have entry #7 starting at
+	 * the beginning of the page. We'll force a page
+	 * fault for IDT entries #0-#6..
+	 */
+	page = (unsigned long) vmalloc(PAGE_SIZE);
+	memcpy((void *) page, idt_table + 7, (256-7)*8);
 
-	printk(" ... done\n");
+	/*
+	 * "idt" is magic - it overlaps the idt_descr
+	 * variable so that updating idt will automatically
+	 * update the idt descriptor..
+	 */
+	idt = (struct desc_struct *)(page - 7*8);
+	__asm__ __volatile__("lidt %0": "=m" (idt_descr));
+
 }
 
 

@@ -142,7 +142,7 @@ __initfunc(static void check_popad(void))
 	  : "edx" (inp)
 	  : "eax", "ecx", "edx", "edi" );
 	/* If this fails, it means that any user program may lock CPU hard. Too bad. */
-	if (res != 12345678) printk( "Bad.\n" );
+	if (res != 12345678) printk( "Buggy.\n" );
 		        else printk( "Ok.\n" );
 #endif
 }
@@ -170,7 +170,7 @@ __initfunc(static void check_amd_k6(void))
 	    boot_cpu_data.x86_mask == 1)
 	{
 		int n;
-		void (*f_vide)();
+		void (*f_vide)(void);
 		unsigned long d, d2;
 
 		printk(KERN_INFO "AMD K6 stepping B detected - ");
@@ -191,7 +191,7 @@ __initfunc(static void check_amd_k6(void))
 		d = d2-d;
 
 		/* Knock these two lines out if it debugs out ok */
-		printk(KERN_INFO "K6 BUG %ld %ld (Report these if test report is incorrect)\n", d, 20*K6_BUG_LOOP);
+		printk(KERN_INFO "K6 BUG %ld %d (Report these if test report is incorrect)\n", d, 20*K6_BUG_LOOP);
 		printk(KERN_INFO "AMD K6 stepping B detected - ");
 		/* -- cut here -- */
 		if (d > 20*K6_BUG_LOOP) 
@@ -211,16 +211,15 @@ __initfunc(static void check_amd_k6(void))
  * have the F0 0F bug, which lets nonpriviledged users lock up the system:
  */
 
+extern void trap_init_f00f_bug(void);
+
 __initfunc(static void check_pentium_f00f(void))
 {
 	/*
 	 * Pentium and Pentium MMX
 	 */
         boot_cpu_data.f00f_bug = 0;
-	if (0 && boot_cpu_data.x86 == 5 && boot_cpu_data.x86_vendor == X86_VENDOR_INTEL)
-	{
-		extern void trap_init_f00f_bug(void);
-
+	if (boot_cpu_data.x86 == 5 && boot_cpu_data.x86_vendor == X86_VENDOR_INTEL) {
 		printk(KERN_INFO "Intel Pentium with F0 0F bug - workaround enabled.\n");
 		boot_cpu_data.f00f_bug = 1;
 		trap_init_f00f_bug();
