@@ -654,12 +654,6 @@ void ll_rw_swap_file(int rw, kdev_t dev, unsigned int *b, int nb, char *buf)
 		}
 	}
 }
-#ifdef CONFIG_BLK_DEV_EZ
-extern void ez_init( void );
-#endif
-#ifdef CONFIG_BPCD
-extern void bpcd_init( void );
-#endif
 
 /*
  * First step of what used to be end_request
@@ -725,6 +719,7 @@ __initfunc(int blk_dev_init(void))
 		dev->plug.rq_status  = RQ_INACTIVE;
 		dev->plug.cmd        = -1;
 		dev->plug.next       = NULL;
+		dev->plug_tq.sync    = 0;
 		dev->plug_tq.routine = &unplug_device;
 		dev->plug_tq.data    = dev;
 	}
@@ -763,8 +758,8 @@ __initfunc(int blk_dev_init(void))
 #ifdef CONFIG_BLK_DEV_XD
 	xd_init();
 #endif
-#ifdef CONFIG_BLK_DEV_EZ
-	ez_init();
+#ifdef CONFIG_PARIDE
+	{ extern void paride_init(void); paride_init(); };
 #endif
 #ifdef CONFIG_MAC_FLOPPY
 	swim3_init();
@@ -806,9 +801,6 @@ __initfunc(int blk_dev_init(void))
 #ifdef CONFIG_GSCD
 	gscd_init();
 #endif CONFIG_GSCD
-#ifdef CONFIG_BPCD
-	bpcd_init();
-#endif CONFIG_BPCD
 #ifdef CONFIG_CM206
 	cm206_init();
 #endif

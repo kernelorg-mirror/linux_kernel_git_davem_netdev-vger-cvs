@@ -1,6 +1,6 @@
 /* -*- linux-c -*-
  *
- *	$Id: sysrq.c,v 1.6 1997/10/16 11:30:59 freitag Exp $
+ *	$Id: sysrq.c,v 1.7 1997/11/06 15:57:09 mj Exp $
  *
  *	Linux Magic System Request Key Hacks
  *
@@ -56,6 +56,9 @@ void handle_sysrq(int key, struct pt_regs *pt_regs,
 		  struct kbd_struct *kbd, struct tty_struct *tty)
 {
 	int orig_log_level = console_loglevel;
+
+	if (!key)
+		return;
 
 	if (!key)
 		return;

@@ -238,6 +238,7 @@ EXPORT_SYMBOL(make_request);
 EXPORT_SYMBOL(tq_disk);
 EXPORT_SYMBOL(find_buffer);
 EXPORT_SYMBOL(init_buffer);
+EXPORT_SYMBOL(max_readahead);
 
 /* tty routines */
 EXPORT_SYMBOL(tty_hangup);

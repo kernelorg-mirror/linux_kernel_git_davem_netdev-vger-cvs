@@ -829,6 +829,9 @@ static inline int do_rmdir(const char * name)
 
 	DQUOT_INIT(dir->d_inode);
 
+	if (dentry->d_count > 1)
+		shrink_dcache_parent(dentry);
+
 	error = dir->d_inode->i_op->rmdir(dir->d_inode, dentry);
 
 exit_lock:

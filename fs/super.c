@@ -440,6 +440,11 @@ repeat:
 	current->state = TASK_RUNNING;
 }
 
+/*
+ * Note: check the dirty flag before waiting, so we don't
+ * hold up the sync while mounting a device. (The newly
+ * mounted device won't need syncing.)
+ */
 void sync_supers(kdev_t dev)
 {
 	struct vfsmount *vfsmnt;
@@ -451,6 +456,9 @@ void sync_supers(kdev_t dev)
 			continue;
 		if (dev && vfsmnt->mnt_sb->s_dev != dev)
 			continue;
+		if (!vfsmnt->mnt_sb->s_dirt)
+			continue;
+		/* N.B. Should lock the superblock while writing */
 		wait_on_super(vfsmnt->mnt_sb);
 		if (!vfsmnt->mnt_sb->s_dev || !vfsmnt->mnt_sb->s_dirt)
 			continue;
@@ -519,16 +527,17 @@ static struct super_block * read_super(kdev_t dev, const char *name, int flags,
 	struct file_system_type *type;
 
 	if (!dev)
-		return NULL;
+		goto out_fail;
 	check_disk_change(dev);
 	sb = get_super(dev);
 	if (sb)
 		return sb;
 
-	if (!(type = get_fs_type(name))) {
+	type = get_fs_type(name);
+	if (!type) {
 		printk("VFS: on device %s: get_fs_type(%s) failed\n",
 		       kdevname(dev), name);
-		return NULL;
+		goto out_fail;
 	}
 
 	for (vfsmnt = vfsmntlist;
@@ -543,15 +552,22 @@ static struct super_block * read_super(kdev_t dev, const char *name, int flags,
 	sb = vfsmnt->mnt_sb;
 	sb->s_dev = dev;
 	sb->s_flags = flags;
+	sb->s_dirt = 0;
+	/* N.B. Should lock superblock now ... */
 	if (!type->read_super(sb, data, silent)) {
 		sb->s_dev = 0;
 		return NULL;
 	}
-	sb->s_dev = dev;
+	s->s_dev = dev; /* N.B. why do this again?? */
 	sb->s_rd_only = 0;
-	sb->s_dirt = 0;
 	sb->s_type = type;
 	return sb;
+
+	/* N.B. s_dev should be cleared in type->read_super */
+fail:
+	s->s_dev = 0;
+out_fail:
+	return NULL;
 }
 
 /*

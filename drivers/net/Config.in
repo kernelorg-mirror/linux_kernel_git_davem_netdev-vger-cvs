@@ -15,7 +15,9 @@ fi
 tristate 'Dummy net driver support' CONFIG_DUMMY
 tristate 'EQL (serial line load balancing) support' CONFIG_EQUALIZER
 if [ "$CONFIG_EXPERIMENTAL" = "y" ]; then
-  tristate 'Ethertap network tap' CONFIG_ETHERTAP
+  if [ "$CONFIG_NETLINK_DEV" != "n" ]; then
+     dep_tristate 'Ethertap network tap' CONFIG_ETHERTAP $CONFIG_NETLINK_DEV
+  fi
 fi
 #
 #	Ethernet
@@ -142,7 +144,11 @@ if [ "$CONFIG_EXPERIMENTAL" = "y" ]; then
 	bool 'Dayna firmware support' CONFIG_COPS_DAYNA
 	bool 'Tangent firmware support' CONFIG_COPS_TANGENT
     fi
-    dep_tristate 'IP-over-DDP driver support' CONFIG_IPDDP $CONFIG_ATALK
+    tristate 'Appletalk-IP driver support' CONFIG_IPDDP
+    if [ "$CONFIG_IPDDP" != "n" ]; then
+       bool 'IP to Appletalk-IP Encapsulation support' CONFIG_IPDDP_ENCAP
+       bool 'Appletalk-IP to IP Decapsulation support' CONFIG_IPDDP_DECAP
+    fi
   fi
 fi
 
@@ -162,8 +168,11 @@ if [ "$CONFIG_SLIP" != "n" ]; then
   bool ' Six bit SLIP encapsulation' CONFIG_SLIP_MODE_SLIP6
 fi
 
-tristate 'STRIP (Metricom starmode radio IP)' CONFIG_STRIP
-tristate 'AT&T WaveLAN & DEC RoamAbout DS support' CONFIG_WAVELAN
+bool 'Wireless LAN (non-hamradio)' CONFIG_NET_RADIO
+if [ "$CONFIG_NET_RADIO" = "y" ]; then
+  tristate 'STRIP (Metricom starmode radio IP)' CONFIG_STRIP
+  tristate 'AT&T WaveLAN & DEC RoamAbout DS support' CONFIG_WAVELAN
+fi
 
 bool 'Token Ring driver support' CONFIG_TR
 if [ "$CONFIG_TR" = "y" ]; then

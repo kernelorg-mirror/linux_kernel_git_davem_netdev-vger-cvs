@@ -59,10 +59,6 @@ vcs_size(struct inode *inode)
 {
 	int size;
    	int currcons = MINOR(inode->i_rdev) & 127;
-#ifdef CONFIG_MULTIMON
-	/* Multimon patch	*/
-	if (!vc_cons[currcons].d) return 0;
-#endif
 #ifdef CONFIG_ABSTRACT_CONSOLE
 	if (currcons == 0)
 		currcons = fg_console;

@@ -1,4 +1,4 @@
-# $Id: config.in,v 1.34 1997-12-22 17:22:09 mj Exp $
+# $Id: config.in,v 1.35 1998-01-04 12:45:36 philip Exp $
 # For a description of the syntax of this configuration file,
 # see the Configure script.
 #
@@ -76,6 +76,9 @@ if [ "$CONFIG_PCI" = "y" ]; then
   tristate 'Parallel port support' CONFIG_PARPORT
   if [ "$CONFIG_PARPORT" != "n" ]; then
     dep_tristate '  Ultra/AX-style hardware' CONFIG_PARPORT_AX $CONFIG_PARPORT
+    if [ "$CONFIG_PARPORT_AX" != "n" ]; then
+      bool '  Support foreign hardware' CONFIG_PARPORT_OTHER
+    fi
     dep_tristate '  Parallel printer support' CONFIG_PRINTER $CONFIG_PARPORT
     if [ "$CONFIG_PRINTER" != "n" ]; then
       bool '    Support IEEE1284 status readback' CONFIG_PRINTER_READBACK

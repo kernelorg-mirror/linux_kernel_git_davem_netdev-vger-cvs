@@ -1,4 +1,4 @@
-/* $Id: isdn_tty.c,v 1.43 1997/10/09 21:29:04 fritz Exp $
+/* $Id: isdn_tty.c,v 1.4 1998/01/03 23:15:54 phil Exp $
 
  * Linux ISDN subsystem, tty functions and AT-command emulator (linklevel).
  *
@@ -238,7 +238,7 @@ static int bit2si[8] =
 static int si2bit[8] =
 {4, 1, 4, 4, 4, 4, 4, 4};
 
-char *isdn_tty_revision = "$Revision: 1.43 $";
+char *isdn_tty_revision = "$Revision: 1.43$";
 
 #define DLE 0x10
 #define ETX 0x03
@@ -3102,7 +3102,7 @@ isdn_tty_parse_at(modem_info * info)
 				break;
 			case 'D':
 				/* D - Dial */
-				isdn_tty_getdial(++p, ds);
+				isdn_tty_getdial(++p, ds, sizeof ds);
 				p += strlen(p);
 				if (!strlen(m->msn))
 					isdn_tty_modem_result(10, info);

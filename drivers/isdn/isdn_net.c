@@ -1,4 +1,4 @@
-/* $Id: isdn_net.c,v 1.51 1997/10/09 21:28:50 fritz Exp $
+/* $Id: isdn_net.c,v 1.5 1998/01/03 23:15:52 phil Exp $
 
  * Linux ISDN subsystem, network interfaces and related functions (linklevel).
  *
@@ -2389,7 +2389,7 @@ isdn_net_setcfg(isdn_net_ioctl_cfg * cfg)
 				p->dev.hard_header = NULL;
 				p->dev.hard_header_cache = NULL;
 				p->dev.header_cache_update = NULL;
-				p->dev.flags = IFF_NOARP;
+				p->dev.flags = IFF_NOARP|IFF_POINTOPOINT;
 			} else {
 				p->dev.hard_header = isdn_net_header;
 				if (cfg->p_encap == ISDN_NET_ENCAP_ETHER) {
@@ -2399,7 +2399,7 @@ isdn_net_setcfg(isdn_net_ioctl_cfg * cfg)
 				} else {
 					p->dev.hard_header_cache = NULL;
 					p->dev.header_cache_update = NULL;
-					p->dev.flags = IFF_NOARP;
+					p->dev.flags = IFF_NOARP|IFF_POINTOPOINT;
 				}
 			}
 		}
@@ -2586,6 +2586,7 @@ isdn_net_rmallphone(isdn_net_dev * p)
 	return 0;
 }
 
+#ifdef DEV_NUMBUFFS
 /*
  * Force a hangup of a network-interface.
  */
@@ -2739,4 +2740,5 @@ dev_purge_queues(struct device *dev)
 	}
 
 }
+#endif
 #endif

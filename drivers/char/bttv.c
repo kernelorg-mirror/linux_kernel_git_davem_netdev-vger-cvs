@@ -22,6 +22,7 @@
     all will now be really sweet.
 */
 
+#include <linux/init.h>
 #include <linux/module.h>
 #include <linux/bios32.h>
 #include <linux/config.h>
@@ -1976,7 +1977,7 @@ static void release_bttv(void)
 int init_module(void)
 {
 #else
-int init_bttv_cards(struct video_init *unused)
+__initfunc(int init_bttv_cards(struct video_init *unused))
 {
 #endif
 	int i;

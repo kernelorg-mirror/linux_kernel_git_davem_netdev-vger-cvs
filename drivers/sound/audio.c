@@ -11,13 +11,15 @@
  * Version 2 (June 1991). See the "COPYING" file distributed with this software
  * for more info.
  */
-#include <linux/config.h>
+/*
+ * Thomas Sailer   : ioctl code reworked (vmalloc/vfree removed)
+ */
 
+#include <linux/config.h>
 
 #include "sound_config.h"
 
 #if defined(CONFIG_AUDIO) || defined(MODULE)
-
 #include "ulaw.h"
 #include "coproc.h"
 
@@ -37,36 +39,38 @@ static int      local_format[MAX_AUDIO_DEV], audio_format[MAX_AUDIO_DEV];
 static int      local_conversion[MAX_AUDIO_DEV];
 
 #define CNV_MU_LAW	0x00000001
-static int
-set_format(int dev, int fmt)
+
+static int set_format(int dev, int fmt)
 {
 	if (fmt != AFMT_QUERY)
-	  {
-		  local_conversion[dev] = 0;
+	{
+		local_conversion[dev] = 0;
 
-		  if (!(audio_devs[dev]->format_mask & fmt))	/* Not supported */
-			  if (fmt == AFMT_MU_LAW)
-			    {
-				    fmt = AFMT_U8;
-				    local_conversion[dev] = CNV_MU_LAW;
-			  } else
-				  fmt = AFMT_U8;	/* This is always supported */
-
-		  audio_format[dev] = audio_devs[dev]->d->set_bits(dev, fmt);
-		  local_format[dev] = fmt;
-	} else
+		if (!(audio_devs[dev]->format_mask & fmt))	/* Not supported */
+		{
+			if (fmt == AFMT_MU_LAW)
+			{
+				fmt = AFMT_U8;
+				local_conversion[dev] = CNV_MU_LAW;
+			}
+			else
+				fmt = AFMT_U8;	/* This is always supported */
+		}
+		audio_format[dev] = audio_devs[dev]->d->set_bits(dev, fmt);
+		local_format[dev] = fmt;
+	}
+	else
 		return local_format[dev];
 
 	return local_format[dev];
 }
 
-int
-audio_open(int dev, struct fileinfo *file)
+int audio_open(int dev, struct fileinfo *file)
 {
-	int             ret;
-	int             bits;
-	int             dev_type = dev & 0x0f;
-	int             mode = file->mode & O_ACCMODE;
+	int ret;
+	int bits;
+	int dev_type = dev & 0x0f;
+	int mode = file->mode & O_ACCMODE;
 
 	dev = dev >> 4;
 
@@ -82,20 +86,21 @@ audio_open(int dev, struct fileinfo *file)
 		return ret;
 
 	if (audio_devs[dev]->coproc)
+	{
 		if ((ret = audio_devs[dev]->coproc->
-		     open(audio_devs[dev]->coproc->devc, COPR_PCM)) < 0)
-		  {
-			  audio_release(dev, file);
-			  printk("Sound: Can't access coprocessor device\n");
-
-			  return ret;
-		  }
+			open(audio_devs[dev]->coproc->devc, COPR_PCM)) < 0)
+		{
+			audio_release(dev, file);
+			printk(KERN_WARNING "Sound: Can't access coprocessor device\n");
+			return ret;
+		}
+	}
+	
 	local_conversion[dev] = 0;
 
 	if (dev_type == SND_DEV_AUDIO)
-	  {
 		  set_format(dev, AFMT_MU_LAW);
-	} else
+	else 
 		set_format(dev, bits);
 
 	audio_mode[dev] = AM_NONE;
@@ -105,8 +110,7 @@ audio_open(int dev, struct fileinfo *file)
 	return ret;
 }
 
-static void
-sync_output(int dev)
+static void sync_output(int dev)
 {
 	int             p, i;
 	int             l;
@@ -117,39 +121,40 @@ sync_output(int dev)
 	dmap->flags |= DMA_POST;
 
 	/* Align the write pointer with fragment boundaries */
+	
 	if ((l = dmap->user_counter % dmap->fragment_size) > 0)
-	  {
-		  int             len;
-		  unsigned long   offs = dmap->user_counter % dmap->bytes_in_use;
+	{
+		int len;
+		unsigned long offs = dmap->user_counter % dmap->bytes_in_use;
 
-		  len = dmap->fragment_size - l;
-		  memset(dmap->raw_buf + offs, dmap->neutral_byte, len);
-		  DMAbuf_move_wrpointer(dev, len);
-	  }
-/*
- * Clean all unused buffer fragments.
- */
+		len = dmap->fragment_size - l;
+		memset(dmap->raw_buf + offs, dmap->neutral_byte, len);
+		DMAbuf_move_wrpointer(dev, len);
+	}
+	
+	/*
+	 * Clean all unused buffer fragments.
+	 */
 
 	p = dmap->qtail;
 	dmap->flags |= DMA_POST;
 
 	for (i = dmap->qlen + 1; i < dmap->nbufs; i++)
-	  {
-		  p = (p + 1) % dmap->nbufs;
-		  if (((dmap->raw_buf + p * dmap->fragment_size) + dmap->fragment_size) >
-		      (dmap->raw_buf + dmap->buffsize))
-			  printk("audio: Buffer error 2\n");
+	{
+		p = (p + 1) % dmap->nbufs;
+		if (((dmap->raw_buf + p * dmap->fragment_size) + dmap->fragment_size) >
+			(dmap->raw_buf + dmap->buffsize))
+				printk(KERN_ERR "audio: Buffer error 2\n");
 
-		  memset(dmap->raw_buf + p * dmap->fragment_size,
-			 dmap->neutral_byte,
-			 dmap->fragment_size);
-	  }
+		memset(dmap->raw_buf + p * dmap->fragment_size,
+			dmap->neutral_byte,
+			dmap->fragment_size);
+	}
 
 	dmap->flags |= DMA_DIRTY;
 }
 
-void
-audio_release(int dev, struct fileinfo *file)
+void audio_release(int dev, struct fileinfo *file)
 {
 	int             mode;
 
@@ -167,8 +172,8 @@ audio_release(int dev, struct fileinfo *file)
 }
 
 #if defined(NO_INLINE_ASM) || !defined(i386)
-static void
-translate_bytes(const unsigned char *table, unsigned char *buff, int n)
+
+static void translate_bytes(const unsigned char *table, unsigned char *buff, int n)
 {
 	unsigned long   i;
 
@@ -184,25 +189,24 @@ extern inline void
 translate_bytes(const void *table, void *buff, int n)
 {
 	if (n > 0)
-	  {
-		  __asm__("cld\n"
-			  "1:\tlodsb\n\t"
-			  "xlatb\n\t"
-			  "stosb\n\t"
+	{
+		__asm__("cld\n"
+			"1:\tlodsb\n\t"
+			"xlatb\n\t"
+			"stosb\n\t"
 		"loop 1b\n\t":
 		:	  "b"((long) table), "c"(n), "D"((long) buff), "S"((long) buff)
 		:	  "bx", "cx", "di", "si", "ax");
-	  }
+	}
 }
 
 #endif
 
-int
-audio_write(int dev, struct fileinfo *file, const char *buf, int count)
+int audio_write(int dev, struct fileinfo *file, const char *buf, int count)
 {
-	int             c, p, l, buf_size;
-	int             err;
-	char           *dma_buf;
+	int c, p, l, buf_size;
+	int err;
+	char *dma_buf;
 
 	dev = dev >> 4;
 
@@ -218,61 +222,61 @@ audio_write(int dev, struct fileinfo *file, const char *buf, int count)
 		audio_mode[dev] = AM_WRITE;
 
 	if (!count)		/* Flush output */
-	  {
+	{
 		  sync_output(dev);
 		  return 0;
-	  }
+	}
+	
 	while (c)
-	  {
-		  if ((err = DMAbuf_getwrbuffer(dev, &dma_buf, &buf_size, dev_nblock[dev])) < 0)
-		    {
+	{
+		if ((err = DMAbuf_getwrbuffer(dev, &dma_buf, &buf_size, dev_nblock[dev])) < 0)
+		{
 			    /* Handle nonblocking mode */
-			    if (dev_nblock[dev] && err == -EAGAIN)
-				    return p;	/* No more space. Return # of accepted bytes */
-			    return err;
-		    }
-		  l = c;
+			if (dev_nblock[dev] && err == -EAGAIN)
+				return p;	/* No more space. Return # of accepted bytes */
+			return err;
+		}
+		l = c;
 
-		  if (l > buf_size)
-			  l = buf_size;
+		if (l > buf_size)
+			l = buf_size;
 
-		  if (!audio_devs[dev]->d->copy_user)
-		    {
-			    if ((dma_buf + l) >
+		if (!audio_devs[dev]->d->copy_user)
+		{
+			if ((dma_buf + l) >
 				(audio_devs[dev]->dmap_out->raw_buf + audio_devs[dev]->dmap_out->buffsize))
-			      {
-				      printk("audio: Buffer error 3 (%lx,%d), (%lx, %d)\n", (long) dma_buf, l, (long) audio_devs[dev]->dmap_out->raw_buf, (int) audio_devs[dev]->dmap_out->buffsize);
-				      return -EDOM;
-			      }
-			    if (dma_buf < audio_devs[dev]->dmap_out->raw_buf)
-			      {
-				      printk("audio: Buffer error 13 (%lx<%lx)\n", (long) dma_buf, (long) audio_devs[dev]->dmap_out->raw_buf);
-				      return -EDOM;
-			      }
-			    copy_from_user(dma_buf, &(buf)[p], l);
-		  } else
-			  audio_devs[dev]->d->copy_user(dev,
-						  dma_buf, 0, buf, p, l);
+			{
+				printk(KERN_ERR "audio: Buffer error 3 (%lx,%d), (%lx, %d)\n", (long) dma_buf, l, (long) audio_devs[dev]->dmap_out->raw_buf, (int) audio_devs[dev]->dmap_out->buffsize);
+				return -EDOM;
+			}
+			if (dma_buf < audio_devs[dev]->dmap_out->raw_buf)
+			{
+				printk(KERN_ERR "audio: Buffer error 13 (%lx<%lx)\n", (long) dma_buf, (long) audio_devs[dev]->dmap_out->raw_buf);
+				return -EDOM;
+			}
+			if(copy_from_user(dma_buf, &(buf)[p], l))
+				return -EFAULT;
+		} 
+		else audio_devs[dev]->d->copy_user(dev, dma_buf, 0, buf, p, l);
 
-		  if (local_conversion[dev] & CNV_MU_LAW)
-		    {
-			    /*
-			     * This just allows interrupts while the conversion is running
-			     */
-			    sti();
-			    translate_bytes(ulaw_dsp, (unsigned char *) dma_buf, l);
-		    }
-		  c -= l;
-		  p += l;
-		  DMAbuf_move_wrpointer(dev, l);
+		if (local_conversion[dev] & CNV_MU_LAW)
+		{
+			/*
+			 * This just allows interrupts while the conversion is running
+			 */
+			sti();
+			translate_bytes(ulaw_dsp, (unsigned char *) dma_buf, l);
+		}
+		c -= l;
+		p += l;
+		DMAbuf_move_wrpointer(dev, l);
 
-	  }
+	}
 
 	return count;
 }
 
-int
-audio_read(int dev, struct fileinfo *file, char *buf, int count)
+int audio_read(int dev, struct fileinfo *file, char *buf, int count)
 {
 	int             c, p, l;
 	char           *dmabuf;
@@ -535,8 +539,8 @@ reorganize_buffers(int dev, struct dma_buffparms *dmap, int recording)
 
 	struct audio_operations *dsp_dev = audio_devs[dev];
 
-	unsigned        i, n;
-	unsigned        sr, nc, sz, bsz;
+	unsigned i, n;
+	unsigned sr, nc, sz, bsz;
 
 	sr = dsp_dev->d->set_speed(dev, 0);
 	nc = dsp_dev->d->set_channels(dev, 0);
@@ -548,12 +552,13 @@ reorganize_buffers(int dev, struct dma_buffparms *dmap, int recording)
 		dmap->neutral_byte = NEUTRAL16;
 
 	if (sr < 1 || nc < 1 || sz < 1)
-	  {
-		  printk("Warning: Invalid PCM parameters[%d] sr=%d, nc=%d, sz=%d\n", dev, sr, nc, sz);
-		  sr = DSP_DEFAULT_SPEED;
-		  nc = 1;
-		  sz = 8;
-	  }
+	{
+/*		printk(KERN_DEBUG "Warning: Invalid PCM parameters[%d] sr=%d, nc=%d, sz=%d\n", dev, sr, nc, sz);*/
+		sr = DSP_DEFAULT_SPEED;
+		nc = 1;
+		sz = 8;
+	}
+	
 	sz = sr * nc * sz;
 
 	sz /= 8;		/* #bits -> #bytes */
@@ -564,52 +569,54 @@ reorganize_buffers(int dev, struct dma_buffparms *dmap, int recording)
 	dmap->needs_reorg = 0;
 
 	if (dmap->fragment_size == 0)
-	  {			/* Compute the fragment size using the default algorithm */
+	{	
+		/* Compute the fragment size using the default algorithm */
 
-		  /*
-		     * Compute a buffer size for time not exceeding 1 second.
-		     * Usually this algorithm gives a buffer size for 0.5 to 1.0 seconds
-		     * of sound (using the current speed, sample size and #channels).
-		   */
+		/*
+		 * Compute a buffer size for time not exceeding 1 second.
+		 * Usually this algorithm gives a buffer size for 0.5 to 1.0 seconds
+		 * of sound (using the current speed, sample size and #channels).
+		 */
 
-		  bsz = dmap->buffsize;
-		  while (bsz > sz)
-			  bsz /= 2;
+		bsz = dmap->buffsize;
+		while (bsz > sz)
+			bsz /= 2;
 
-		  if (bsz == dmap->buffsize)
-			  bsz /= 2;	/* Needs at least 2 buffers */
+		if (bsz == dmap->buffsize)
+			bsz /= 2;	/* Needs at least 2 buffers */
 
-/*
- *    Split the computed fragment to smaller parts. After 3.5a9
- *      the default subdivision is 4 which should give better
- *      results when recording.
- */
+		/*
+		 *    Split the computed fragment to smaller parts. After 3.5a9
+		 *      the default subdivision is 4 which should give better
+		 *      results when recording.
+		 */
 
-		  if (dmap->subdivision == 0)	/* Not already set */
-		    {
-			    dmap->subdivision = 4;	/* Init to the default value */
+		if (dmap->subdivision == 0)	/* Not already set */
+		{
+			dmap->subdivision = 4;	/* Init to the default value */
 
-			    if ((bsz / dmap->subdivision) > 4096)
-				    dmap->subdivision *= 2;
-			    if ((bsz / dmap->subdivision) < 4096)
-				    dmap->subdivision = 1;
-		    }
-		  bsz /= dmap->subdivision;
+			if ((bsz / dmap->subdivision) > 4096)
+				dmap->subdivision *= 2;
+			if ((bsz / dmap->subdivision) < 4096)
+				dmap->subdivision = 1;
+		}
+		bsz /= dmap->subdivision;
 
-		  if (bsz < 16)
-			  bsz = 16;	/* Just a sanity check */
+		if (bsz < 16)
+			bsz = 16;	/* Just a sanity check */
 
-		  dmap->fragment_size = bsz;
-	} else
-	  {
-		  /*
-		     * The process has specified the buffer size with SNDCTL_DSP_SETFRAGMENT or
-		     * the buffer size computation has already been done.
-		   */
-		  if (dmap->fragment_size > (dmap->buffsize / 2))
-			  dmap->fragment_size = (dmap->buffsize / 2);
-		  bsz = dmap->fragment_size;
-	  }
+		dmap->fragment_size = bsz;
+	}
+	else
+	{
+		/*
+		 * The process has specified the buffer size with SNDCTL_DSP_SETFRAGMENT or
+		 * the buffer size computation has already been done.
+		 */
+		if (dmap->fragment_size > (dmap->buffsize / 2))
+			dmap->fragment_size = (dmap->buffsize / 2);
+		bsz = dmap->fragment_size;
+	}
 
 	if (audio_devs[dev]->min_fragment)
 		if (bsz < (1 << audio_devs[dev]->min_fragment))
@@ -629,42 +636,38 @@ reorganize_buffers(int dev, struct dma_buffparms *dmap, int recording)
 		n = dmap->max_fragments;
 
 	if (n < 2)
-	  {
-		  n = 2;
-		  bsz /= 2;
-	  }
+	{
+		n = 2;
+		bsz /= 2;
+	}
 	dmap->nbufs = n;
 	dmap->bytes_in_use = n * bsz;
 	dmap->fragment_size = bsz;
 	dmap->max_byte_counter = (dmap->data_rate * 60 * 60) +
-	    dmap->bytes_in_use;	/* Approximately one hour */
+			dmap->bytes_in_use;	/* Approximately one hour */
 
 	if (dmap->raw_buf)
-	  {
-		  memset(dmap->raw_buf,
-			 dmap->neutral_byte,
-			 dmap->bytes_in_use);
-	  }
+	{
+		memset(dmap->raw_buf, dmap->neutral_byte, dmap->bytes_in_use);
+	}
+	
 	for (i = 0; i < dmap->nbufs; i++)
-	  {
-		  dmap->counts[i] = 0;
-	  }
+	{
+		dmap->counts[i] = 0;
+	}
 
 	dmap->flags |= DMA_ALLOC_DONE | DMA_EMPTY;
 }
 
-static int
-dma_subdivide(int dev, struct dma_buffparms *dmap, caddr_t arg, int fact)
+static int dma_subdivide(int dev, struct dma_buffparms *dmap, int fact)
 {
-	if (fact == 0)
-	  {
-		  fact = dmap->subdivision;
-		  if (fact == 0)
-			  fact = 1;
-		  return (*(int *) arg = fact);
-	  }
-	if (dmap->subdivision != 0 ||
-	    dmap->fragment_size)	/* Too late to change */
+	if (fact == 0) {
+		fact = dmap->subdivision;
+		if (fact == 0)
+			fact = 1;
+		return fact;
+	}
+	if (dmap->subdivision != 0 || dmap->fragment_size)	/* Too late to change */
 		return -EINVAL;
 
 	if (fact > MAX_REALTIME_FACTOR)
@@ -674,13 +677,12 @@ dma_subdivide(int dev, struct dma_buffparms *dmap, caddr_t arg, int fact)
 		return -EINVAL;
 
 	dmap->subdivision = fact;
-	return (*(int *) arg = fact);
+	return fact;
 }
 
-static int
-dma_set_fragment(int dev, struct dma_buffparms *dmap, caddr_t arg, int fact)
+static int dma_set_fragment(int dev, struct dma_buffparms *dmap, int fact)
 {
-	int             bytes, count;
+	int bytes, count;
 
 	if (fact == 0)
 		return -EIO;

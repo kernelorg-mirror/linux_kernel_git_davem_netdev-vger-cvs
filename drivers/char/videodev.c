@@ -51,7 +51,13 @@ extern int init_bttv_cards(struct video_init *);
 static struct video_init video_init_list[]={
 #ifdef CONFIG_VIDEO_BT848
 	{"bttv", init_bttv_cards},
-#endif	
+#endif
+#ifdef CONFIG_VIDEO_CQCAM
+	{"c-qcam", init_cqcams},
+#endif
+#ifdef CONFIG_VIDEO_BWQCAM
+	{"bw-qcam", init_bwqcams},
+#endif
 	{"end", NULL}
 };
 

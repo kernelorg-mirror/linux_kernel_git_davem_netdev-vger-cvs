@@ -1,6 +1,6 @@
 #ifndef A3000_H
 
-/* $Id: a3000.h,v 1.3 1996/12/23 05:28:07 davem Exp $
+/* $Id: a3000.h,v 1.4 1997/01/19 23:07:10 davem Exp $
  *
  * Header file for the Amiga 3000 built-in SCSI controller for Linux
  *
@@ -33,27 +33,19 @@ int wd33c93_reset(Scsi_Cmnd *, unsigned int);
 
 extern struct proc_dir_entry proc_scsi_a3000;
 
-#define A3000_SCSI {  /* next */                NULL,            \
-		      /* module */         NULL,	         \
-		      /* proc_dir_entry */      &proc_scsi_a3000, \
-		      /* proc_info */           NULL,            \
-		      /* name */                "Amiga 3000 built-in SCSI", \
-		      /* detect */              a3000_detect,    \
-		      /* release */             a3000_release,   \
-		      /* info */                NULL,	         \
-		      /* command */             NULL,            \
-		      /* queuecommand */        wd33c93_queuecommand, \
-		      /* abort */               wd33c93_abort,   \
-		      /* reset */               wd33c93_reset,   \
-		      /* slave_attach */        NULL,            \
-		      /* bios_param */          NULL, 	         \
-		      /* can_queue */           CAN_QUEUE,       \
-		      /* this_id */             7,               \
-		      /* sg_tablesize */        SG_ALL,          \
-		      /* cmd_per_lun */	        CMD_PER_LUN,     \
-		      /* present */             0,               \
-		      /* unchecked_isa_dma */   0,               \
-		      /* use_clustering */      ENABLE_CLUSTERING }
+#define A3000_SCSI {  proc_dir:		   &proc_scsi_a3000,		\
+		      proc_info:           NULL,			\
+		      name:                "Amiga 3000 built-in SCSI",	\
+		      detect:              a3000_detect,		\
+		      release:             a3000_release,		\
+		      queuecommand:        wd33c93_queuecommand,	\
+		      abort:               wd33c93_abort,		\
+		      reset:               wd33c93_reset,		\
+		      can_queue:           CAN_QUEUE,			\
+		      this_id:             7,				\
+		      sg_tablesize:        SG_ALL,			\
+		      cmd_per_lun:	   CMD_PER_LUN,			\
+		      use_clustering:      ENABLE_CLUSTERING }
 #else
 
 /*

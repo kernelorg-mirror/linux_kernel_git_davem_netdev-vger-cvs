@@ -537,15 +537,6 @@ S: P.O. Box 76, Epping
 S: N.S.W., 2121
 S: Australia
 
-N: Richard E. Gooch
-E: rgooch@atnf.csiro.au
-D: parent process death signal to children
-D: prctl() syscall
-S: CSIRO Australia Telescope National Facility
-S: P.O. Box 76, Epping
-S: N.S.W., 2121
-S: Australia
-
 N: Dmitry S. Gorodchanin
 E: begemot@bgm.rosprint.net
 D: RISCom/8 driver, misc kernel fixes.
@@ -581,10 +572,12 @@ S: USA
 
 N: Grant Guenther
 E: grant@torque.net
-D: drivers for parallel port devices: ppa, ez, bpcd
-D: original architect of the parallel-port sharing scheme. 
-S: 906-1001 Bay St.
-S: Toronto, Ontario, M5S 3A6 
+W: http://www.torque.net/linux-pp.html
+D: original author of ppa driver for parallel port ZIP drive
+D: original architect of the parallel-port sharing scheme 
+D: PARIDE subsystem: drivers for parallel port IDE & ATAPI devices
+S: 44 St. Joseph St., Suite 506
+S: Toronto, Ontario, M4Y 2W4
 S: Canada
 
 N: Richard Günther

@@ -549,6 +549,9 @@ __initfunc(int chr_dev_init(void))
 #ifdef CONFIG_SPARCAUDIO
 	sparcaudio_init();
 #endif
+#ifdef CONFIG_VIDEO_DEV
+	videodev_init();
+#endif
 #ifdef CONFIG_JOYSTICK
 	/*
 	 *	Some joysticks only appear when the soundcard they are
