@@ -898,43 +898,8 @@ start_here:
 	addis	r4,r4,0x1000	/* address of next segment */
 	bdnz	3b
 
-#if !defined(CONFIG_MACH_SPECIFIC)
-	lis	r3,_machine@ha
-	addis	r3,r3,-KERNELBASE@h
-	lwz	r0,_machine@l(r3)
-	cmpi	0,r0,_MACH_Pmac
-	beq	99f
-#else
-#ifdef CONFIG_PMAC
-	b	99f
-#endif			
-#endif	
-	
-/* on prep/chrp reload the bats now that MMU_init() has setup them up -- Cort */
+/* reload the bats now that MMU_init() has setup them up -- Cort */
 	LOAD_BATS(r3,r14)
-	b	100f
-	
-/* on pmac clear the bats out */	
-99:	li	r0,0		/* zot the BATs */
-#if 1
-	mtspr	IBAT0U,r0
-	mtspr	IBAT0L,r0
-	mtspr	DBAT0U,r0
-	mtspr	DBAT0L,r0
-#endif
-	mtspr	IBAT1U,r0
-	mtspr	IBAT1L,r0
-	mtspr	DBAT1U,r0
-	mtspr	DBAT1L,r0
-	mtspr	IBAT2U,r0
-	mtspr	IBAT2L,r0
-	mtspr	DBAT2U,r0
-	mtspr	DBAT2L,r0
-	mtspr	IBAT3U,r0
-	mtspr	IBAT3L,r0
-	mtspr	DBAT3U,r0
-	mtspr	DBAT3L,r0
-100:	
 /* Now turn on the MMU for real! */
 	li	r4,MSR_KERNEL
 	lis	r3,start_kernel@h

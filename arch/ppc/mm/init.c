@@ -73,7 +73,11 @@ extern unsigned long *find_end_of_memory(void);
  * mapped with bats.
  * -- Cort
  */
-#undef MAP_RAM_WITH_SEGREGS 1 
+#ifdef CONFIG_PMAC
+#define MAP_RAM_WITH_SEGREGS 1
+#else
+#undef MAP_RAM_WITH_SEGREGS 1
+#endif
 
 /*
  * these are used to setup the initial page tables
@@ -396,6 +400,9 @@ void show_mem(void)
 
 		printk("\n");
 	}
+#ifdef MAP_RAM_WITH_SEGREGS
+printk("ram mapped with segregs\n");	
+#endif	
 }
 
 extern unsigned long free_area_init(unsigned long, unsigned long);
@@ -699,8 +706,6 @@ P601_BAT BAT3_601 =
  */
 unsigned long *prep_find_end_of_memory(void)
 {
-	int i;
-	
 	if (res.TotalMemory == 0 )
 	{
 		/*
@@ -749,9 +754,9 @@ static void mapin_ram()
 #ifdef MAP_RAM_WITH_SEGREGS
     printk("Mapping ram with segment registers, clearing bats.\n");
     /* zero out the bats mapping _ram_ (not io areas)*/
-    memset(&BAT2, sizeof(BAT2), 0);
-    memset(&BAT2_601, sizeof(BAT2), 0);
-    memset(&BAT3_601, sizeof(BAT2), 0);
+    memset(&BAT2, 0,sizeof(BAT2));
+    memset(&BAT2_601, 0,sizeof(BAT2));
+    memset(&BAT3_601, 0,sizeof(BAT2));
 #endif /* MAP_RAM_WITH_SEGREGS */
 
     if ( _machine == _MACH_Pmac )
@@ -786,9 +791,7 @@ static void mapin_ram()
 					     _PAGE_PRESENT| _PAGE_RW|_PAGE_DIRTY|_PAGE_ACCESSED);
 		    }
 	    }
-#endif /* MAP_RAM_WITH_SEGREGS */
-	    
-#ifdef MAP_RAM_WITH_SEGREGS
+#else
 	    /* map all of ram for kernel with segregs */
 	    for (i = KERNELBASE; i < KERNELBASE+res.TotalMemory;  i += PAGE_SIZE)
 	    {
@@ -800,8 +803,6 @@ static void mapin_ram()
 				     _PAGE_PRESENT| _PAGE_RW|_PAGE_DIRTY|_PAGE_ACCESSED);
 	    }
 #endif /* MAP_RAM_WITH_SEGREGS */
-	    
-	
 	    /*
 	     * let ibm get to the device mem from user mode since
 	     * the X for them needs it right now -- Cort
@@ -961,6 +962,13 @@ MMU_init(void)
 		/* 601 bat regs */
 		BAT0_601.batu.bepi = BAT0_601.batl.brpn = BAT0.batu.bepi;
 		BAT1_601.batu.bepi = BAT1_601.batl.brpn = BAT1.batu.bepi;
+		break;
+	case _MACH_Pmac:
+		/* pmac doesn't use bats for io areas yet */
+		memset(&BAT0,0,sizeof(BAT0));
+		memset(&BAT1,0,sizeof(BAT1));
+		memset(&BAT0_601,0,sizeof(BAT0_601));
+		memset(&BAT1_601,0,sizeof(BAT1_601));
 		break;
 	}
 }
