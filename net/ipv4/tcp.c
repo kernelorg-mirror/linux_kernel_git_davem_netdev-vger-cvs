@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp.c,v 1.124 1998-09-26 06:20:25 freitag Exp $
+ * Version:	$Id: tcp.c,v 1.125 1998-10-03 09:37:59 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -1108,6 +1108,9 @@ int tcp_recvmsg(struct sock *sk, struct msghdr *msg,
 	int err = 0; 
 	int target = 1;		/* Read at least this many bytes */
 
+	if (sk->err)
+		return sock_error(sk);
+
 	if (sk->state == TCP_LISTEN)
 		return -ENOTCONN;
 
@@ -1189,6 +1192,14 @@ int tcp_recvmsg(struct sock *sk, struct msghdr *msg,
 		if (copied >= target)
 			break;
 
+		/*
+		   These three lines and clause if (sk->state == TCP_CLOSE)
+		   are unlikely to be correct, if target > 1.
+		   I DO NOT FIX IT, because I have no idea, what
+		   POSIX prescribes to make here. Probably, it really
+		   wants to lose data 8), if not all target is received.
+		                                                 --ANK
+		 */
 		if (sk->err && !(flags&MSG_PEEK)) {
 			copied = sock_error(sk);
 			break;
@@ -1620,6 +1631,9 @@ struct sock *tcp_accept(struct sock *sk, int flags)
 	 * This does not pass any already set errors on the new socket
 	 * to the user, but they will be returned on the first socket operation
 	 * after the accept.
+	 *
+	 * Once linux gets a multithreaded net_bh or equivalent there will be a race
+	 * here - you'll have to check for sk->zapped as set by the ICMP handler then.
 	 */ 
 
 	error = 0;
