@@ -1,4 +1,4 @@
-/* $Id: psycho.c,v 1.5 1997-08-15 06:44:18 davem Exp $
+/* $Id: psycho.c,v 1.6 1997-08-16 22:31:21 davem Exp $
  * psycho.c: Ultra/AX U2P PCI controller support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caipfs.rutgers.edu)
@@ -71,7 +71,6 @@ unsigned long pcibios_init(unsigned long memory_start, unsigned long memory_end)
 	u32 portid;
 	int node;
 
-	/* prom_printf("PSYCHO: Probing for controllers.\n"); */
 	printk("PSYCHO: Probing for controllers.\n");
 
 	memory_start = long_align(memory_start);
@@ -126,8 +125,6 @@ unsigned long pcibios_init(unsigned long memory_start, unsigned long memory_end)
 			prom_halt();
 		}
 
-		prom_printf("PSYCHO: Found controller, main regs at %p\n",
-			    psycho->psycho_regs);
 		printk("PSYCHO: Found controller, main regs at %p\n",
 		       psycho->psycho_regs);
 
@@ -158,12 +155,6 @@ unsigned long pcibios_init(unsigned long memory_start, unsigned long memory_end)
 		psycho->pbm_A.pbm_mem = __va(pr_regs[2].phys_addr + 0x100000000UL);
 
 		/* Report some more info. */
-		prom_printf("PSYCHO: PCI config space at %p\n",
-			    psycho->pci_config_space);
-		prom_printf("PSYCHO: PBM A I/O space at %p, PBM B I/O at %p\n",
-			    psycho->pbm_A.pbm_IO, psycho->pbm_B.pbm_IO);
-		prom_printf("PSYCHO: PBM A MEM at %p, PBM B MEM at %p\n");
-
 		printk("PSYCHO: PCI config space at %p\n", psycho->pci_config_space);
 		printk("PSYCHO: PBM A I/O space at %p, PBM B I/O at %p\n",
 		       psycho->pbm_A.pbm_IO, psycho->pbm_B.pbm_IO);
@@ -485,9 +476,9 @@ int pcibios_read_config_word (unsigned char bus, unsigned char device_fn,
 			*value = (word >> 16) & 0xffff;
 			break;
 		default:
-			prom_printf("pcibios_read_config_word: misaligned "
-				    "reg [%x]\n", where);
-			prom_halt();
+			printk("pcibios_read_config_word: misaligned "
+			       "reg [%x]\n", where);
+			break;
 		};
 	}
 	return PCIBIOS_SUCCESSFUL;

@@ -1,4 +1,4 @@
-/* $Id: io.h,v 1.10 1997-04-10 05:13:29 davem Exp $ */
+/* $Id: io.h,v 1.11 1997-08-16 22:31:25 davem Exp $ */
 #ifndef __SPARC64_IO_H
 #define __SPARC64_IO_H
 
@@ -8,7 +8,24 @@
 #include <asm/page.h>      /* IO address mapping routines need this */
 #include <asm/system.h>
 
-extern __inline__ unsigned long inb_local(unsigned long addr)
+/* PC crapola... */
+#define __SLOW_DOWN_IO	do { } while (0)
+#define SLOW_DOWN_IO	do { } while (0)
+
+extern __inline__ unsigned long virt_to_phys(volatile void *addr)
+{
+	return ((((unsigned long)addr) - PAGE_OFFSET) | 0x80000000UL);
+}
+
+extern __inline__ void *phys_to_virt(unsigned long addr)
+{
+	return ((void *)((addr & ~0x80000000) + PAGE_OFFSET));
+}
+
+#define virt_to_bus virt_to_phys
+#define bus_to_virt phys_to_virt
+
+extern __inline__ unsigned int inb_local(unsigned long addr)
 {
 	return 0;
 }
@@ -18,22 +35,39 @@ extern __inline__ void outb_local(unsigned char b, unsigned long addr)
 	return;
 }
 
-extern __inline__ unsigned long inb(unsigned long addr)
+extern __inline__ unsigned int inb(unsigned long addr)
 {
 	return 0;
 }
 
-extern __inline__ unsigned long inw(unsigned long addr)
+extern __inline__ void insb(unsigned long addr, void *dst, unsigned long count)
+{
+}
+
+extern __inline__ unsigned int inw(unsigned long addr)
 {
 	return 0;
 }
 
-extern __inline__ unsigned long inl(unsigned long addr)
+extern __inline__ void insw(unsigned long addr, void *dst, unsigned long count)
+{
+}
+
+extern __inline__ unsigned int inl(unsigned long addr)
 {
 	return 0;
+}
+
+extern __inline__ void insl(unsigned long addr, void *dst, unsigned long count)
+{
 }
 
 extern __inline__ void outb(unsigned char b, unsigned long addr)
+{
+	return;
+}
+
+extern __inline__ void outsb(unsigned long addr, const void *src, unsigned long count)
 {
 	return;
 }
@@ -43,7 +77,17 @@ extern __inline__ void outw(unsigned short b, unsigned long addr)
 	return;
 }
 
+extern __inline__ void outsw(unsigned long addr, const void *src, unsigned long count)
+{
+	return;
+}
+
 extern __inline__ void outl(unsigned int b, unsigned long addr)
+{
+	return;
+}
+
+extern __inline__ void outsl(unsigned long addr, const void *src, unsigned long count)
 {
 	return;
 }
@@ -66,7 +110,7 @@ extern __inline__ unsigned long readl(unsigned long addr)
 	return 0;
 }
 
-extern __inline__ void writeb(unsigned short b, unsigned long addr)
+extern __inline__ void writeb(unsigned char b, unsigned long addr)
 {
 	return;
 }
