@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.4 1996-12-26 13:25:25 davem Exp $
+/* $Id: pgtable.h,v 1.5 1996-12-26 15:36:51 davem Exp $
  * pgtable.h: SpitFire page table operations.
  *
  * Copyright 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -162,9 +162,9 @@ extern __inline__ void spitfire_flush_icache_page(unsigned long page)
 	flush		%0 + 0x30
 	flush		%0 + 0x38
 	subcc		%1, 0x40, %1
-	bge,pt		%icc, 1b
+	bge,pt		%%icc, 1b
 	 add		%2, %1, %0
-"	: "=&r" (page), "=&r" (temp),
+"	: "=&r" (page), "=&r" (temp)
 	: "r" (page), "0" (page + PAGE_SIZE - 0x40), "1" (PAGE_SIZE - 0x40));
 }
 
@@ -331,7 +331,7 @@ extern inline pte_t pte_rdprotect(pte_t pte)
 { return __pte(pte_val(pte) & ~(_PAGE_READ|_PAGE_R)); }
 
 extern inline pte_t pte_mkclean(pte_t pte)
-{ return __pte(pte_val(pte) & ~(_PAGE_MODIFIED | _PAGE_W); }
+{ return __pte(pte_val(pte) & ~(_PAGE_MODIFIED | _PAGE_W)); }
 
 extern inline pte_t pte_mkold(pte_t pte)
 { return __pte(pte_val(pte) & ~(_PAGE_ACCESSED | _PAGE_R)); }
@@ -367,11 +367,11 @@ extern inline void SET_PAGE_DIR(struct task_struct *tsk, pgd_t *pgdir)
 	paddr = ((unsigned long) pgdir) - PAGE_OFFSET;
 
 	__asm__ __volatile__("
-		rdpr		%pstate, %g1
-		or		%g1, %1, %g2
-		wrpr		%g2, %2, %pstate
-		mov		%0, %g7
-		wrpr		%g1, 0x0, %pstate
+		rdpr		%%pstate, %%g1
+		or		%%g1, %1, %%g2
+		wrpr		%%g2, %2, %%pstate
+		mov		%0, %%g7
+		wrpr		%%g1, 0x0, %%pstate
 	" : : "r" (paddr), "i" (PSTATE_MG), "i" (PSTATE_IE)
 	  : "g1", "g2");
 }

@@ -1,4 +1,4 @@
-/* $Id: ptrace.h,v 1.2 1996-12-26 13:25:26 davem Exp $ */
+/* $Id: ptrace.h,v 1.3 1996-12-26 15:36:52 davem Exp $ */
 #ifndef _SPARC64_PTRACE_H
 #define _SPARC64_PTRACE_H
 
@@ -103,3 +103,5 @@ extern void show_regs(struct pt_regs *);
 #define STACKFRAME32_SZ		0x60
 #define REGWIN32_SZ		0x40
 #endif
+
+#endif /* !(_SPARC64_PTRACE_H) */

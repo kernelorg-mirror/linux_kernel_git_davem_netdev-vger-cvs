@@ -1,4 +1,4 @@
-/* $Id: processor.h,v 1.1 1996-12-26 14:22:32 davem Exp $
+/* $Id: processor.h,v 1.2 1996-12-26 15:36:52 davem Exp $
  * include/asm-sparc64/processor.h
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -29,7 +29,7 @@
  * That one page is used to protect kernel from intruders, so that
  * we can make our access_ok test faster
  */
-#define TASK_SIZE	(page_offset)
+#define TASK_SIZE	(PAGE_OFFSET)
 
 /* Ok this is hot.  Sparc exception save area. */
 struct exception_struct {
@@ -115,7 +115,7 @@ extern __inline__ void start_thread(struct pt_regs *regs, unsigned long pc,
 {
 	regs->tstate = (regs->tstate & (TSTATE_CWP)) | TSTATE_IE;
 	regs->tpc = ((pc & (~3)) - 4);
-	regs->tnpc = regs->pc + 4;
+	regs->tnpc = regs->tpc + 4;
 	regs->y = 0;
 	__asm__ __volatile__("
 		stx		%%g0, [%0 + %2 + 0x00]
@@ -145,7 +145,7 @@ extern __inline__ void start_thread(struct pt_regs *regs, unsigned long pc,
 /* Allocation and freeing of basic task resources. */
 #define alloc_kernel_stack(tsk)		__get_free_page(GFP_KERNEL)
 #define free_kernel_stack(stack)	free_page(stack)
-#define alloc_task_struct()		kmalloc(sizeof(struct task_struct))
+#define alloc_task_struct()		kmalloc(sizeof(struct task_struct), GFP_KERNEL)
 #define free_task_struct(tsk)		kfree(tsk)
 #endif
 

@@ -1,6 +1,8 @@
-/* $Id: mmu_context.h,v 1.1 1996-12-26 13:25:22 davem Exp $ */
+/* $Id: mmu_context.h,v 1.2 1996-12-26 15:36:50 davem Exp $ */
 #ifndef __SPARC64_MMU_CONTEXT_H
 #define __SPARC64_MMU_CONTEXT_H
+
+#define NO_CONTEXT     -1
 
 /* Initialize the context related info for a new mm_struct
  * instance.

@@ -1,4 +1,4 @@
-/* $Id: page.h,v 1.2 1996-12-02 00:01:06 davem Exp $ */
+/* $Id: page.h,v 1.3 1996-12-26 15:36:50 davem Exp $ */
 
 #ifndef _SPARC64_PAGE_H
 #define _SPARC64_PAGE_H
@@ -8,6 +8,9 @@
 #define PAGE_MASK    (~(PAGE_SIZE-1))
 
 #ifdef __KERNEL__
+
+#define clear_page(page)	memset((void *)(page), 0, PAGE_SIZE)
+#define copy_page(to,from)	memcpy((void *)(to), (void *)(from), PAGE_SIZE)
 
 #define STRICT_MM_TYPECHECKS
 
