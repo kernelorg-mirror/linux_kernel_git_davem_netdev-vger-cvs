@@ -93,7 +93,7 @@ static struct Aurora_port aurora_port[AURORA_TNPORTS] =  {
 
 /* no longer used. static struct Aurora_board * IRQ_to_board[16] = { NULL, } ;*/
 static unsigned char * tmp_buf = NULL;
-static struct semaphore tmp_buf_sem = MUTEX;
+static DECLARE_MUTEX(tmp_buf_sem);
 static int    aurora_refcount = 0;
 static struct tty_struct * aurora_table[AURORA_TNPORTS] = { NULL, };
 static struct termios * aurora_termios[AURORA_TNPORTS] = { NULL, };
@@ -1260,7 +1260,7 @@ printk("aurora_shutdown_port: end\n");
 static int block_til_ready(struct tty_struct *tty, struct file * filp,
 			   struct Aurora_port *port)
 {
-	struct wait_queue wait = { current, NULL };
+	DECLARE_WAITQUEUE(wait, current);
 	struct Aurora_board *bp = port_Board(port);
 	int    retval;
 	int    do_clocal = 0;
@@ -2267,6 +2267,8 @@ printk("aurora_init_drivers: start\n");
 		aurora_port[i].tqueue_hangup.data = &aurora_port[i];
 		aurora_port[i].close_delay = 50 * HZ/100;
 		aurora_port[i].closing_wait = 3000 * HZ/100;
+		init_waitqueue_head(&aurora_port[i].open_wait);
+		init_waitqueue_head(&aurora_port[i].close_wait);
 	}
 #ifdef AURORA_DEBUG
 printk("aurora_init_drivers: end\n");
