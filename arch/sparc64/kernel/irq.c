@@ -1,4 +1,4 @@
-/* $Id: irq.c,v 1.109 2001-11-12 22:22:37 davem Exp $
+/* $Id: irq.c,v 1.110 2001-11-14 13:17:56 davem Exp $
  * irq.c: UltraSparc IRQ handling/init/registry.
  *
  * Copyright (C) 1997  David S. Miller  (davem@caip.rutgers.edu)
@@ -18,6 +18,7 @@
 #include <linux/init.h>
 #include <linux/delay.h>
 #include <linux/proc_fs.h>
+#include <linux/kbd_ll.h>
 
 #include <asm/ptrace.h>
 #include <asm/processor.h>
@@ -821,6 +822,8 @@ void handler_irq(int irq, struct pt_regs *regs)
 
 	irq_enter(cpu, irq);
 	kstat.irqs[cpu][irq]++;
+	if (irq == 9)
+		kbd_pt_regs = regs;
 
 	/* Sliiiick... */
 #ifndef CONFIG_SMP
