@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.43 1997-07-31 02:38:15 davem Exp $
+/*  $Id: init.c,v 1.44 1997-07-31 07:36:41 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -453,7 +453,8 @@ void __flush_tlb_all(void)
 	int i;
 
 	__asm__ __volatile__("rdpr	%%pstate, %0\n\t"
-			     "wrpr	%0, %1, %%pstate"
+			     "wrpr	%0, %1, %%pstate\n\t"
+			     "flushw"
 			     : "=r" (pstate)
 			     : "i" (PSTATE_IE));
 	for(i = 0; i < 64; i++) {
@@ -487,13 +488,16 @@ extern void smp_tlbcachesync(void);
 
 void get_new_mmu_context(struct mm_struct *mm, atomic_t *ctx)
 {
-	if((atomic_read(ctx) & ~(CTX_VERSION_MASK)) == 0) {
+	unsigned int new_ctx = (unsigned int)atomic_read(ctx);
+
+	if((new_ctx & ~(CTX_VERSION_MASK)) == 0) {
 		atomic_add(CTX_FIRST_VERSION, ctx);
 		if(atomic_read(ctx) == 1)
 			atomic_set(ctx, CTX_FIRST_VERSION);
 		SYNC_TLBS();
+		new_ctx = atomic_read(ctx);
 	}
-	mm->context = atomic_read(ctx);
+	mm->context = new_ctx;
 	atomic_inc(ctx);
 }
 

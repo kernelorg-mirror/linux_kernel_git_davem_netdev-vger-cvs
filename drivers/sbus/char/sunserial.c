@@ -1,4 +1,4 @@
-/* $Id: sunserial.c,v 1.43 1997-07-05 09:53:23 davem Exp $
+/* $Id: sunserial.c,v 1.44 1997-07-31 07:37:17 davem Exp $
  * serial.c: Serial port driver for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -21,6 +21,7 @@
 #include <linux/kernel.h>
 #include <linux/keyboard.h>
 #include <linux/console.h>
+#include <linux/delay.h>
 #include <linux/init.h>
 
 #include <asm/io.h>
@@ -29,7 +30,6 @@
 #include <asm/system.h>
 #include <asm/uaccess.h>
 #include <asm/bitops.h>
-#include <asm/delay.h>
 #include <asm/kdebug.h>
 
 #include "sunserial.h"
@@ -1872,7 +1872,7 @@ int rs_open(struct tty_struct *tty, struct file * filp)
 
 static void show_serial_version(void)
 {
-	char *revision = "$Revision: 1.43 $";
+	char *revision = "$Revision: 1.44 $";
 	char *version, *p;
 
 	version = strchr(revision, ' ');

@@ -346,28 +346,39 @@ void smp_tlbcachesync(void)
 	__flush_tlb_all();
 }
 
-/* XXX This is not clone() safe at all, FIXME! */
+extern spinlock_t scheduler_lock;
+
 void smp_cachesync_callin(void)
 {
+	struct mm_struct *mm = current->mm;
+
+	__asm__ __volatile__("flushw");
 	if(!(current->tss.flags & SPARC_FLAG_KTHREAD) &&
-	   !(current->flags & PF_EXITING)) {
-		struct mm_struct *mm = current->mm;
+	   mm && (mm->context != NO_CONTEXT)) {
+		spin_lock(&scheduler_lock);
 
-		init_new_context(mm);
-		mm->cpu_vm_mask = (1UL << smp_processor_id());
-		if(current->tss.current_ds) {
-			u32 ctx = mm->context & 0x1fff;
+		/* Check for a special case w/clone(). */
+		if(mm->count <= 1 ||
+		   ((mm->context ^ atomic_read(&tlb_context_cache))&CTX_VERSION_MASK)) {
+			get_new_mmu_context(mm, &tlb_context_cache);
+			mm->cpu_vm_mask = (1UL << smp_processor_id());
 
-			current->tss.ctx = ctx;
-			spitfire_set_secondary_context(ctx);
-			__asm__ __volatile__("flush %g6");
+			if(current->tss.current_ds) {
+				u32 ctx = mm->context & 0x1fff;
+
+				current->tss.ctx = ctx;
+				spitfire_set_secondary_context(ctx);
+				__asm__ __volatile__("flush %g6");
+			}
 		}
+		spin_unlock(&scheduler_lock);
 	}
 }
 
 static void smp_cross_call_avoidance(struct mm_struct *mm)
 {
-	init_new_context(mm);
+	spin_lock(&scheduler_lock);
+	get_new_mmu_context(mm, &tlb_context_cache);
 	mm->cpu_vm_mask = (1UL << smp_processor_id());
 	if(current->tss.current_ds) {
 		u32 ctx = mm->context & 0x1fff;
@@ -376,6 +387,7 @@ static void smp_cross_call_avoidance(struct mm_struct *mm)
 		spitfire_set_secondary_context(ctx);
 		__asm__ __volatile__("flush %g6");
 	}
+	spin_unlock(&scheduler_lock);
 }
 
 void smp_flush_tlb_mm(struct mm_struct *mm)
@@ -409,9 +421,8 @@ local_flush_and_out:
 	__flush_tlb_range(ctx, start, end);
 }
 
-void smp_flush_tlb_page(struct vm_area_struct *vma, unsigned long page)
+void smp_flush_tlb_page(struct mm_struct *mm, unsigned long page)
 {
-	struct mm_struct *mm = vma->vm_mm;
 	u32 ctx = mm->context & 0x1fff;
 
 	if(mm == current->mm) {

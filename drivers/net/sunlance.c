@@ -1,4 +1,4 @@
-/* $Id: sunlance.c,v 1.64 1997-05-14 20:46:40 davem Exp $
+/* $Id: sunlance.c,v 1.65 1997-07-31 07:36:48 davem Exp $
  * lance.c: Linux/Sparc/Lance driver
  *
  *	Written 1995, 1996 by Miguel de Icaza
@@ -75,6 +75,7 @@ static char *lancedma = "LANCE DMA";
 #include <linux/in.h>
 #include <linux/malloc.h>
 #include <linux/string.h>
+#include <linux/delay.h>
 #include <linux/init.h>
 #include <asm/system.h>
 #include <asm/bitops.h>
