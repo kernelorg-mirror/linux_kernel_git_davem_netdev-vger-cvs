@@ -243,7 +243,7 @@ http://www.adelaide.net.au/~rustcorp/ipfwchains/ipfwchains.html, and use
 that instead of ipfwadm.
 
    To use masq forwarding additional modules you will need to obtain
-"ipmasqadm", available from http://pic.mendoza.gov.ar/~jjo
+"ipmasqadm", available from http://juanjox.linuxhq.com/
 
 Memory
 ======
@@ -576,7 +576,7 @@ IP Masq Adm
 ===========
 
 The 0.4.2 release:
-http://pic.mendoza.gov.ar/~jjo/ipmasqadm-0.4.2.tar.gz
+http://juanjox.linuxhq.com/ipmasqadm-0.4.2.tar.gz
 
 iBCS
 ====
