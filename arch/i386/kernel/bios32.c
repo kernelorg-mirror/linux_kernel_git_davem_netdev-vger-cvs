@@ -1,7 +1,7 @@
 /*
  * bios32.c - Low-Level PCI Access
  *
- * $Id: bios32.c,v 1.29 1998/04/17 16:31:15 mj Exp $
+ * $Id: bios32.c,v 1.30 1998/05/01 10:57:28 mj Exp $
  *
  * Sponsored by
  *	iX Multiuser Multitasking Magazine
@@ -943,7 +943,7 @@ __initfunc(void pcibios_fixup_peer_bridges(void))
 	for(dev=pci_root.devices; dev; dev=dev->sibling)
 		if ((dev->class >> 8) == PCI_CLASS_BRIDGE_HOST) {
 			DBG("PCI: Host bridge at %02x\n", dev->devfn);
-			if (cnt++) {
+			if (cnt) {
 				struct pci_bus *b = kmalloc(sizeof(struct pci_bus), GFP_KERNEL);
 				memset(b, 0, sizeof(*b));
 				b->parent = &pci_root;
@@ -954,6 +954,7 @@ __initfunc(void pcibios_fixup_peer_bridges(void))
 				b->subordinate = 0xff;
 				b->subordinate = pci_scan_bus(b);
 			}
+			cnt++;
 		}
 }
 
