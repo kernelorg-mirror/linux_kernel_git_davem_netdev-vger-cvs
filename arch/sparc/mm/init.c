@@ -23,20 +23,9 @@
 #include <asm/pgtable.h>
 #include <asm/vaddrs.h>
 
-extern void die_if_kernel(char *,struct pt_regs *,long);
 extern void show_net_buffers(void);
 
 struct sparc_phys_banks sp_banks[SPARC_PHYS_BANKS];
-
-/* The following number keeps track of which page table is to
- * next be allocated in a page.  This is necessary since there
- * are 16 page tables per page on the space.
- */
-unsigned long ptr_in_current_pgd;
-
-/* Context allocation. */
-struct task_struct *ctx_tasks[MAX_CTXS];
-int ctx_tasks_last_frd;
 
 extern int invalid_segment, num_segmaps, num_contexts;
 
@@ -112,15 +101,13 @@ extern unsigned long probe_devices(unsigned long);
 
 unsigned long paging_init(unsigned long start_mem, unsigned long end_mem)
 {
-	int i;
-
 	switch(sparc_cpu_model) {
 	case sun4c:
+	case sun4e:
 		start_mem = sun4c_paging_init(start_mem, end_mem);
 		break;
 	case sun4m:
 	case sun4d:
-	case sun4e:
 		start_mem = srmmu_paging_init(start_mem, end_mem);
 		break;
 	default:
@@ -129,9 +116,6 @@ unsigned long paging_init(unsigned long start_mem, unsigned long end_mem)
 		printk("paging_init: Halting...\n");
 		halt();
 	};
-
-	/* Initialize context map. */
-	for(i=0; i<MAX_CTXS; i++) ctx_tasks[i] = NULL;
 
 	/* Initialize the protection map with non-constant values
 	 * MMU dependant values.
@@ -159,6 +143,7 @@ unsigned long paging_init(unsigned long start_mem, unsigned long end_mem)
 }
 
 extern void sun4c_test_wp(void);
+extern void sun4c_lock_entire_kernel(unsigned long start_mem);
 extern void srmmu_test_wp(void);
 
 void mem_init(unsigned long start_mem, unsigned long end_mem)
@@ -166,7 +151,6 @@ void mem_init(unsigned long start_mem, unsigned long end_mem)
 	int codepages = 0;
 	int datapages = 0;
 	unsigned long tmp2, addr;
-	int flags;
 	extern char etext;
 
 	end_mem &= PAGE_MASK;
@@ -200,9 +184,6 @@ void mem_init(unsigned long start_mem, unsigned long end_mem)
 			continue;
 		}
 		mem_map[MAP_NR(addr)] = 1;
-#if 0
-		printk("freeing %08lx ", addr);
-#endif
 		free_page(addr);
 	}
 
@@ -216,14 +197,14 @@ void mem_init(unsigned long start_mem, unsigned long end_mem)
 /* Heh, test write protection just like the i386, this is bogus but it is
  * fun to do ;)
  */
-	save_flags(flags); cli();
 	switch(sparc_cpu_model) {
 	case sun4c:
+	case sun4e:
+		sun4c_lock_entire_kernel(start_mem);
 		sun4c_test_wp();
 		break;
 	case sun4m:
 	case sun4d:
-	case sun4e:
 		srmmu_test_wp();
 		break;
 	default:
@@ -232,12 +213,6 @@ void mem_init(unsigned long start_mem, unsigned long end_mem)
 		printk("mem_init: Halting...\n");
 		halt();
 	};
-	restore_flags(flags);
-
-#ifdef DEBUG_MEMINIT
-	printk("Breaker breaker...Roger roger.... Over and out...\n");
-#endif
-	invalidate();
 
 	return;
 }
