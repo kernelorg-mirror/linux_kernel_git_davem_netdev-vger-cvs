@@ -1,3 +1,4 @@
+#include <linux/kernel.h>
 int FMOVS(unsigned long *rd, unsigned long *rs2)
 {
 	rd[0] = rs2[0];
