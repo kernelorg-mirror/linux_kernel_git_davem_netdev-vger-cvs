@@ -71,7 +71,7 @@ void force_sig(unsigned long sig, struct task_struct * p)
 			wake_up_process(p);
 	}
 }
-
+		
 
 int send_sig(unsigned long sig,struct task_struct * p,int priv)
 {

@@ -13,7 +13,7 @@
  * diskquota system. This implementation is not based on any BSD
  * kernel sourcecode.
  * 
- * Version: $Id: dquot.c,v 1.7 1996/10/30 05:56:42 davem Exp $
+ * Version: $Id: dquot.c,v 1.8 1996/11/12 05:20:04 davem Exp $
  * 
  * Author:  Marco van Wieringen <mvw@mcs.ow.nl> <mvw@tnix.net>
  * 
@@ -996,7 +996,7 @@ int quota_on(kdev_t dev, short type, char *path)
 			}
 		} else
 			error = -EIO;
-		free_filp(filp);
+	  filp->f_count--;
 	} else
 		error = -EMFILE;
 	iput(inode);

@@ -943,14 +943,14 @@ static int unix_sendmsg(struct socket *sock, struct msghdr *msg, int len, int no
 			return err;
 		}
 
- 		/*
- 		 *	If you pass two values to the sock_alloc_send_skb
- 		 *	it tries to grab the large buffer with GFP_BUFFER
- 		 *	(which can fail easily), and if it fails grab the
- 		 *	fallback size buffer which is under a page and will
- 		 *	succeed. [Alan]
- 		 */
- 		size = min(size, skb_tailroom(skb));
+		/*
+		 *	If you pass two values to the sock_alloc_send_skb
+		 *	it tries to grab the large buffer with GFP_BUFFER
+		 *	(which can fail easily), and if it fails grab the
+		 *	fallback size buffer which is under a page and will
+		 *	succeed. [Alan]
+		 */
+		size = min(size, skb_tailroom(skb));
 
 		skb->sk=sk;
 		skb->free=1;

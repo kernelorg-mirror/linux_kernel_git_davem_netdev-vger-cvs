@@ -464,9 +464,9 @@ close_f12_inode:
 	inode->i_count--;
 	iput(inode);
 close_f12:
-	free_filp(f2);
+	f2->f_count--;
 close_f1:
-	free_filp(f1);
+	f1->f_count--;
 no_files:
 	return error;	
 }

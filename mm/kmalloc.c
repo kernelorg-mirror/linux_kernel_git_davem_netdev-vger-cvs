@@ -201,7 +201,7 @@ static inline void free_kmalloc_pages(struct page_descriptor * page,
 	free_pages((unsigned long) page, order);
 }
 
-void kmalloc_init(void)
+long kmalloc_init(long start_mem, long end_mem)
 {
 	int order;
 
@@ -220,6 +220,7 @@ void kmalloc_init(void)
 			panic("This only happens if someone messes with kmalloc");
 		}
 	}
+	return start_mem;
 }
 
 

@@ -5,7 +5,7 @@
  *
  *  Swap reorganised 29.12.95, Stephen Tweedie.
  *  kswapd added: 7.1.96  sct
- *  Version: $Id: vmscan.c,v 1.16 1996/10/30 06:03:14 davem Exp $
+ *  Version: $Id: vmscan.c,v 1.17 1996/11/12 05:21:12 davem Exp $
  */
 
 #include <linux/mm.h>
@@ -20,7 +20,6 @@
 #include <linux/fs.h>
 #include <linux/swapctl.h>
 #include <linux/smp_lock.h>
-#include <linux/slab.h>
 
 #include <asm/dma.h>
 #include <asm/system.h> /* for cli()/sti() */
@@ -352,17 +351,13 @@ int try_to_free_page(int priority, int dma, int wait)
 	switch (state) {
 		do {
 		case 0:
-			if (kmem_cache_reap(i, wait))
+			if (shrink_mmap(i, dma))
 				return 1;
 			state = 1;
 		case 1:
-			if (shrink_mmap(i, dma))
-				return 1;
-			state = 2;
-		case 2:
 			if (shm_swap(i, dma))
 				return 1;
-			state = 3;
+			state = 2;
 		default:
 			if (swap_out(i, dma, wait))
 				return 1;
@@ -381,7 +376,7 @@ int try_to_free_page(int priority, int dma, int wait)
 int kswapd(void *unused)
 {
 	int i;
-	char *revision="$Revision: 1.16 $", *s, *e;
+	char *revision="$Revision: 1.17 $", *s, *e;
 	
 	current->session = 1;
 	current->pgrp = 1;

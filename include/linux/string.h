@@ -1,7 +1,7 @@
 #ifndef _LINUX_STRING_H_
 #define _LINUX_STRING_H_
 
-#include <linux/types.h>	/* for __kernel_size_t */
+#include <linux/types.h>	/* for size_t */
 
 #ifndef NULL
 #define NULL ((void *) 0)

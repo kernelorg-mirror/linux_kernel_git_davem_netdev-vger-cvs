@@ -126,9 +126,9 @@ extern int max_files, nr_files;
 #include <asm/bitops.h>
 
 extern void buffer_init(void);
-extern void inode_init(void);
-extern void file_table_init(void);
-extern void name_cache_init(void);
+extern unsigned long inode_init(unsigned long start, unsigned long end);
+extern unsigned long file_table_init(unsigned long start, unsigned long end);
+extern unsigned long name_cache_init(unsigned long start, unsigned long end);
 
 typedef char buffer_block[BLOCK_SIZE];
 
@@ -325,17 +325,17 @@ struct inode {
 };
 
 struct file {
+	mode_t f_mode;
 	loff_t f_pos;
 	unsigned short f_flags;
 	unsigned short f_count;
 	unsigned long f_reada, f_ramax, f_raend, f_ralen, f_rawin;
+	struct file *f_next, *f_prev;
 	int f_owner;		/* pid or -pgrp where SIGIO should be sent */
 	struct inode * f_inode;
 	struct file_operations * f_op;
 	unsigned long f_version;
 	void *private_data;	/* needed for tty driver, and maybe others */
-	mode_t f_mode;
-	struct file *f_next, *f_prev;
 };
 
 #define FL_POSIX	1
@@ -628,7 +628,6 @@ extern int do_pipe(int *);
 extern void iput(struct inode * inode);
 extern struct inode * __iget(struct super_block * sb,int nr,int crsmnt);
 extern struct inode * get_empty_inode(void);
-extern void free_filp(struct file *);
 extern void insert_inode_hash(struct inode *);
 extern void clear_inode(struct inode *);
 extern struct inode * get_pipe_inode(void);

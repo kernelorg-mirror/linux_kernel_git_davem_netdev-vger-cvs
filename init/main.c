@@ -33,7 +33,6 @@
 #include <linux/mm.h>
 #include <linux/major.h>
 #include <linux/blk.h>
-#include <linux/slab.h>
 #ifdef CONFIG_ROOT_NFS
 #include <linux/nfs_fs.h>
 #endif
@@ -69,8 +68,7 @@ extern int kswapd(void *);
 extern void init_IRQ(void);
 extern void init_modules(void);
 extern long console_init(long, long);
-extern void kmalloc_init(void);
-extern void mmap_init(void);
+extern long kmalloc_init(long,long);
 extern void sock_init(void);
 extern long pci_init(long, long);
 extern long sbus_init(long, long);
@@ -540,7 +538,7 @@ static void parse_root_dev(char * line)
 {
 	int base = 0;
 	static struct dev_name_struct {
-	const char *name;
+		const char *name;
 		const int num;
 	} devices[] = {
 		{ "nfs",     0x00ff },
@@ -730,6 +728,7 @@ static void smp_init(void)
 	 *	This should only happen if we have virtual CPU numbers
 	 *	higher than 0.
 	 */
+
 	for (i=1; i<smp_num_cpus; i++)
 	{
 		struct task_struct *n, *p;
@@ -827,10 +826,12 @@ asmlinkage void start_kernel(void)
 #ifdef CONFIG_PCI
 	memory_start = pci_init(memory_start,memory_end);
 #endif
- 	kmem_cache_init();
-	kmalloc_init();
+	memory_start = kmalloc_init(memory_start,memory_end);
 	sti();
 	calibrate_delay();
+	memory_start = inode_init(memory_start,memory_end);
+	memory_start = file_table_init(memory_start,memory_end);
+	memory_start = name_cache_init(memory_start,memory_end);
 #ifdef CONFIG_BLK_DEV_INITRD
 	if (initrd_start && !initrd_below_start_ok && initrd_start < memory_start) {
 		printk(KERN_CRIT "initrd overwritten (0x%08lx < 0x%08lx) - "
@@ -839,10 +840,6 @@ asmlinkage void start_kernel(void)
 	}
 #endif
 	mem_init(memory_start,memory_end);
-	mmap_init();
-	inode_init();
-	file_table_init();
-	name_cache_init();
 	buffer_init();
 	sock_init();
 #if defined(CONFIG_SYSVIPC) || defined(CONFIG_KERNELD)
@@ -971,6 +968,7 @@ static int init(void * unused)
 	 *	With the devices probed and setup we can
 	 *	now enter SMP mode.
 	 */
+	
 	smp_begin();
 #endif	
 

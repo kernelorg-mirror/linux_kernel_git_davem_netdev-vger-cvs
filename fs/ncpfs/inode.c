@@ -341,9 +341,9 @@ ncp_read_super(struct super_block *sb, void *raw_data, int silent)
 	ncp_kfree_s(server->packet, server->packet_size);
 	ncp_dont_catch_watchdog(server);
  fail:
-	free_filp(ncp_filp);
-	free_filp(wdog_filp);
-	free_filp(msg_filp);
+	ncp_filp->f_count -= 1;
+	wdog_filp->f_count -= 1;
+	msg_filp->f_count -= 1;
         ncp_kfree_s(NCP_SBP(sb), sizeof(struct ncp_server));
         return NULL;
 }

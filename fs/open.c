@@ -545,7 +545,7 @@ cleanup_all:
 cleanup_inode:
 	iput(inode);
 cleanup_file:
-	free_filp(f);
+	f->f_count--;
 	return error;
 }
 

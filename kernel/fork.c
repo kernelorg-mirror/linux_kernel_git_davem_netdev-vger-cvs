@@ -18,15 +18,12 @@
 #include <linux/unistd.h>
 #include <linux/ptrace.h>
 #include <linux/malloc.h>
-#include <linux/slab.h>
 #include <linux/smp.h>
 
 #include <asm/system.h>
 #include <asm/pgtable.h>
 #include <asm/mmu_context.h>
 #include <asm/uaccess.h>
-
-extern kmem_cache_t *vma_cachep;
 
 int nr_tasks=1;
 int nr_running=1;
@@ -86,7 +83,7 @@ static inline int dup_mmap(struct mm_struct * mm)
 	mm->mmap = NULL;
 	p = &mm->mmap;
 	for (mpnt = current->mm->mmap ; mpnt ; mpnt = mpnt->vm_next) {
-		tmp = (struct vm_area_struct *)kmem_cache_alloc(vma_cachep, SLAB_KERNEL);
+		tmp = (struct vm_area_struct *) kmalloc(sizeof(struct vm_area_struct), GFP_KERNEL);
 		if (!tmp) {
 			exit_mmap(mm);
 			return -ENOMEM;

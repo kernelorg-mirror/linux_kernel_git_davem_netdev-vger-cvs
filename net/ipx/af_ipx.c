@@ -2171,14 +2171,14 @@ static int ipx_recvmsg(struct socket *sock, struct msghdr *msg, int size, int no
 
 	ipx = (ipx_packet *)(skb->h.raw);
 	truesize=ntohs(ipx->ipx_pktsize) - sizeof(ipx_packet);
-
+	
 	copied = truesize;
 	if(copied > size)
 	{
 		copied=size;
 		msg->msg_flags|=MSG_TRUNC;
 	}
-
+	
 	err = skb_copy_datagram_iovec(skb,sizeof(struct ipx_packet),msg->msg_iov,copied);
 	
 	if (err)

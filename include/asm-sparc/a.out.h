@@ -1,4 +1,4 @@
-/* $Id: a.out.h,v 1.9 1996-05-29 13:44:54 ecd Exp $ */
+/* $Id: a.out.h,v 1.10 1996-12-02 09:41:23 davem Exp $ */
 #ifndef __SPARC_A_OUT_H__
 #define __SPARC_A_OUT_H__
 
@@ -89,7 +89,7 @@ struct relocation_info /* used when header.a_machtype == M_SPARC */
 
 #ifdef __KERNEL__
 
-#define STACK_TOP	TASK_SIZE
+#define STACK_TOP	(TASK_SIZE - PAGE_SIZE)
 
 #endif
 

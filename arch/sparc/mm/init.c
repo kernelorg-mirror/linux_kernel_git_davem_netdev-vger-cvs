@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.43 1996-11-13 05:09:51 davem Exp $
+/*  $Id: init.c,v 1.44 1996-12-02 09:40:30 davem Exp $
  *  linux/arch/sparc/mm/init.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -211,6 +211,7 @@ __initfunc(void mem_init(unsigned long start_mem, unsigned long end_mem))
 	high_memory = (void *) end_mem;
 
 	start_mem = PAGE_ALIGN(start_mem);
+	num_physpages = (start_mem - KERNBASE) >> PAGE_SHIFT;
 
 	addr = KERNBASE;
 	while(addr < start_mem) {
@@ -233,6 +234,7 @@ __initfunc(void mem_init(unsigned long start_mem, unsigned long end_mem))
 			continue;
 		}
 		mem_map[MAP_NR(addr)].count = 1;
+		num_physpages++;
 #ifdef CONFIG_BLK_DEV_INITRD
 		if (!initrd_start ||
 		    (addr < initrd_start || addr >= initrd_end))
@@ -266,6 +268,7 @@ void free_initmem (void)
 		mem_map[MAP_NR(addr)].flags &= ~(1 << PG_reserved);
 		mem_map[MAP_NR(addr)].count = 1;
 		free_page(addr);
+		num_physpages++;
 	}
 	if (savec < 0) savec = 0;
 	addr = PAGE_ALIGN((unsigned long)(&data_init_begin));
@@ -274,6 +277,7 @@ void free_initmem (void)
 		mem_map[MAP_NR(addr)].flags &= ~(1 << PG_reserved);
 		mem_map[MAP_NR(addr)].count = 1;
 		free_page(addr);
+		num_physpages++;
 	}
 	if (saved < 0) saved = 0;
 	printk ("Freeing unused kernel memory: %dk code, %dk data\n",

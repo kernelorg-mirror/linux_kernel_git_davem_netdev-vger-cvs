@@ -9,7 +9,6 @@
 #include <linux/kernel.h>
 #include <linux/mm.h>
 #include <linux/string.h>
-#include <linux/slab.h>
 
 #include <asm/system.h>
 
@@ -131,10 +130,11 @@ int grow_inodes(void)
 	return 0;
 }
 
-void inode_init(void)
+unsigned long inode_init(unsigned long start, unsigned long end)
 {
 	memset(hash_table, 0, sizeof(hash_table));
 	first_inode = NULL;
+	return start;
 }
 
 static void __wait_on_inode(struct inode *);

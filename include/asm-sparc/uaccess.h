@@ -1,4 +1,4 @@
-/* $Id: uaccess.h,v 1.7 1996-11-26 13:05:15 jj Exp $ */
+/* $Id: uaccess.h,v 1.8 1996-12-02 09:41:26 davem Exp $ */
 #ifndef _ASM_UACCESS_H
 #define _ASM_UACCESS_H
 
@@ -32,7 +32,8 @@
 /* We have there a nice not-mapped page at page_offset - PAGE_SIZE, so that this test
  * can be fairly lightweight.
  * No one can read/write anything from userland in the kernel space by setting
- * large size and address near to page_offset - a fault will break his intentions */
+ * large size and address near to page_offset - a fault will break his intentions.
+ */
 #define __user_ok(addr,size) ((addr) < task_size)
 #define __kernel_ok (get_fs() == KERNEL_DS)
 #define __access_ok(addr,size) (__user_ok((addr) & get_fs(),(size)))

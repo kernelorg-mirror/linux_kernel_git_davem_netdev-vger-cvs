@@ -568,6 +568,7 @@ static int inet_create(struct socket *sock, int protocol)
 	sk = sk_alloc(GFP_KERNEL);
 	if (sk == NULL) 
 		return(-ENOBUFS);
+	memset(sk,0,sizeof(*sk));	/* Efficient way to set most fields to zero */
 	/*
 	 *	Note for tcp that also wiped the dummy_th block for us.
 	 */

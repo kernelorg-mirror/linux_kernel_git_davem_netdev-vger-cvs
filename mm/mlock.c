@@ -12,13 +12,10 @@
 #include <linux/mman.h>
 #include <linux/string.h>
 #include <linux/malloc.h>
-#include <linux/slab.h>
 
 #include <asm/uaccess.h>
 #include <asm/system.h>
 #include <asm/pgtable.h>
-
-extern kmem_cache_t *vma_cachep;
 
 static inline int mlock_fixup_all(struct vm_area_struct * vma, int newflags)
 {
@@ -31,7 +28,7 @@ static inline int mlock_fixup_start(struct vm_area_struct * vma,
 {
 	struct vm_area_struct * n;
 
-	n = (struct vm_area_struct *) kmem_cache_alloc(vma_cachep, SLAB_KERNEL);
+	n = (struct vm_area_struct *) kmalloc(sizeof(struct vm_area_struct), GFP_KERNEL);
 	if (!n)
 		return -EAGAIN;
 	*n = *vma;
@@ -52,7 +49,7 @@ static inline int mlock_fixup_end(struct vm_area_struct * vma,
 {
 	struct vm_area_struct * n;
 
-	n = (struct vm_area_struct *) kmem_cache_alloc(vma_cachep, SLAB_KERNEL);
+	n = (struct vm_area_struct *) kmalloc(sizeof(struct vm_area_struct), GFP_KERNEL);
 	if (!n)
 		return -EAGAIN;
 	*n = *vma;
@@ -73,12 +70,12 @@ static inline int mlock_fixup_middle(struct vm_area_struct * vma,
 {
 	struct vm_area_struct * left, * right;
 
-	left = (struct vm_area_struct *) kmem_cache_alloc(vma_cachep, SLAB_KERNEL);
+	left = (struct vm_area_struct *) kmalloc(sizeof(struct vm_area_struct), GFP_KERNEL);
 	if (!left)
 		return -EAGAIN;
-	right = (struct vm_area_struct *) kmem_cache_alloc(vma_cachep, SLAB_KERNEL);
+	right = (struct vm_area_struct *) kmalloc(sizeof(struct vm_area_struct), GFP_KERNEL);
 	if (!right) {
-		kmem_cache_free(vma_cachep, left);
+		kfree(left);
 		return -EAGAIN;
 	}
 	*left = *vma;
@@ -206,7 +203,7 @@ asmlinkage int sys_mlock(unsigned long start, size_t len)
 
 	/* we may lock at most half of physical memory... */
 	/* (this check is pretty bogus, but doesn't hurt) */
-	if (locked > max_mapnr/2)
+	if (locked > num_physpages/2)
 		return -ENOMEM;
 
 	return do_mlock(start, len, 1);
@@ -263,7 +260,7 @@ asmlinkage int sys_mlockall(int flags)
 
 	/* we may lock at most half of physical memory... */
 	/* (this check is pretty bogus, but doesn't hurt) */
-	if (current->mm->total_vm > max_mapnr/2)
+	if (current->mm->total_vm > num_physpages/2)
 		return -ENOMEM;
 
 	return do_mlockall(flags);

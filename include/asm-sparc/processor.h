@@ -1,4 +1,4 @@
-/* $Id: processor.h,v 1.50 1996-11-27 01:46:49 miguel Exp $
+/* $Id: processor.h,v 1.51 1996-12-02 09:41:24 davem Exp $
  * include/asm-sparc/processor.h
  *
  * Copyright (C) 1994 David S. Miller (davem@caip.rutgers.edu)
@@ -116,7 +116,7 @@ struct thread_struct {
 /* core_exec */ \
 { 0, }, \
 /* new_signal */ \
-{ 0, }, \
+  0, \
 }
 
 /* Return saved PC of a blocked thread. */

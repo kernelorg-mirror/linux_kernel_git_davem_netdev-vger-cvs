@@ -221,7 +221,7 @@ void dcache_add(struct inode * dir, const char * name, int len, unsigned long in
 	add_hash(de, hash);
 }
 
-void name_cache_init(void)
+unsigned long name_cache_init(unsigned long mem_start, unsigned long mem_end)
 {
 	int i;
 	struct dir_cache_entry * p;
@@ -260,4 +260,5 @@ void name_cache_init(void)
 	for (i = 0 ; i < DCACHE_HASH_QUEUES ; i++)
 		hash_table[i].next = hash_table[i].next =
 			(struct dir_cache_entry *) &hash_table[i];
+	return mem_start;
 }

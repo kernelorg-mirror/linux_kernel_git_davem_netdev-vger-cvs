@@ -1,4 +1,4 @@
-/* $Id: sys_sparc.c,v 1.26 1996-11-27 01:46:40 miguel Exp $
+/* $Id: sys_sparc.c,v 1.27 1996-12-02 09:40:25 davem Exp $
  * linux/arch/sparc/kernel/sys_sparc.c
  *
  * This file contains various random system calls that
@@ -179,6 +179,11 @@ asmlinkage unsigned long sys_mmap(unsigned long addr, unsigned long len,
 			return -ENOMEM;
 		}
 	}
+
+	/* See asm-sparc/uaccess.h */
+	if((len > (TASK_SIZE - PAGE_SIZE)) || (addr > (TASK_SIZE-len-PAGE_SIZE)))
+		return -EINVAL;
+
 	retval = do_mmap(file, addr, len, prot, flags, off);
 	return retval;
 }

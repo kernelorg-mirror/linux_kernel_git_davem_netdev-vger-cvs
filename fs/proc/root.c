@@ -13,7 +13,6 @@
 #include <linux/proc_fs.h>
 #include <linux/stat.h>
 #include <linux/config.h>
-#include <linux/slab.h>
 #include <asm/bitops.h>
 #ifdef CONFIG_KERNELD
 #include <linux/kerneld.h>
@@ -499,11 +498,6 @@ static struct proc_dir_entry proc_root_profile = {
 	PROC_PROFILE, 7, "profile",
 	S_IFREG | S_IRUGO | S_IWUSR, 1, 0, 0,
 };
-static struct proc_dir_entry proc_root_slab =  {
-	PROC_SLABINFO, 8, "slabinfo",
-	S_IFREG | S_IRUGO, 1, 0, 0,
-};
-
 
 void proc_root_init(void)
 {
@@ -522,7 +516,6 @@ void proc_root_init(void)
 	proc_register(&proc_root, &proc_root_pci);
 #endif
 	proc_register(&proc_root, &proc_root_cpuinfo);
-	proc_register(&proc_root, &proc_root_slab);
 	proc_register(&proc_root, &proc_root_self);
 	proc_register(&proc_root, &proc_net);
 	proc_register(&proc_root, &proc_scsi);

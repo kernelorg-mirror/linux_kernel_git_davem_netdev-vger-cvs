@@ -12,14 +12,12 @@
 #include <linux/errno.h>
 #include <linux/mman.h>
 #include <linux/string.h>
-#include <linux/slab.h>
+#include <linux/malloc.h>
 #include <linux/swap.h>
 
 #include <asm/uaccess.h>
 #include <asm/system.h>
 #include <asm/pgtable.h>
-
-extern kmem_cache_t *vma_cachep;
 
 static inline pte_t *get_one_pte(struct mm_struct *mm, unsigned long addr)
 {
@@ -131,7 +129,8 @@ static inline unsigned long move_vma(struct vm_area_struct * vma,
 {
 	struct vm_area_struct * new_vma;
 
-	new_vma = (struct vm_area_struct *) kmem_cache_alloc(vma_cachep, SLAB_KERNEL);
+	new_vma = (struct vm_area_struct *)
+		kmalloc(sizeof(struct vm_area_struct), GFP_KERNEL);
 	if (new_vma) {
 		unsigned long new_addr = get_unmapped_area(addr, new_len);
 
@@ -150,7 +149,7 @@ static inline unsigned long move_vma(struct vm_area_struct * vma,
 			current->mm->total_vm += new_len >> PAGE_SHIFT;
 			return new_addr;
 		}
-		kmem_cache_free(vma_cachep, new_vma);
+		kfree(new_vma);
 	}
 	return -ENOMEM;
 }
