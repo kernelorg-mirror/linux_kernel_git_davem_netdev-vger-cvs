@@ -52,7 +52,7 @@
 
 #define DMFE_VERSION "1.36p1 (May 12, 2001)"
 
-#if defined(__alpha__) || defined(__ia64__)
+#if BITS_PER_LONG == 64
 #error FIXME: driver does not support 64-bit platforms
 #endif
 

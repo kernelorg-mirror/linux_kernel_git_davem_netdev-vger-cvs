@@ -26,7 +26,7 @@
  *    1. Multicast support.
  */
 
-#if defined(__alpha__) || defined(__ia64__)
+#if BITS_PER_LONG == 64
 #error FIXME: driver does not support 64-bit platforms
 #endif
 
