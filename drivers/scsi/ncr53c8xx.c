@@ -9578,8 +9578,9 @@ if (ncr53c8xx)
 static int __init 
 pci_get_base_address(struct pci_dev *pdev, int index, u_long *base)
 {
-	*base = pdev->resource[++index].start;
-	return index;
+	*base = pdev->resource[index].start |
+		(pdev->resource[index].flags & IORESOURCE_BITS);
+	return ++index;
 }
 
 /*
