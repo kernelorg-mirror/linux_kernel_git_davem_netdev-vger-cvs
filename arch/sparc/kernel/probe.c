@@ -46,10 +46,10 @@ struct cpu_fp_info {
 
 struct cpu_fp_info linux_sparc_fpu[] = {
   { 0, 0, "Fujitsu MB86910 or Weitek WTL1164/5"},
-  { 0, 1, "Fujitsu MB86911 or Weitek WTL1164/5"},
+  { 0, 1, "Fujitsu MB86911 or Weitek WTL1164/5 or LSI L64831"},
   { 0, 2, "LSI Logic L64802 or Texas Instruments ACT8847"},
   { 0, 3, "Weitek WTL3170/2"},
-  { 0, 4, "Lsi Logic/Meiko L64804"},
+  { 0, 4, "Lsi Logic/Meiko L64804 or compatible"}, /* SPARCstation-5 */
   { 0, 5, "reserved"},
   { 0, 6, "reserved"},
   { 0, 7, "No FPU"},
@@ -79,15 +79,18 @@ struct cpu_fp_info linux_sparc_fpu[] = {
   { 5, 7, "No FPU"},
 };
 
+#define NSPARCFPU  (sizeof(linux_sparc_fpu)/sizeof(struct cpu_fp_info))
+
 struct cpu_iu_info linux_sparc_chips[] = {
-  { 0, 0, "Fujitsu Microelectronics, Inc. - MB86900/1A"},
+  { 0, 0, "Fujitsu Microelectronics, Inc. - MB86900/1A or LSI L64831"},
+  { 0, 4, "Fujitsu Microelectronics, Inc. - MB86904"}, /* borned STP1012PGA */
   { 1, 0, "Cypress CY7C601"},
   { 1, 1, "LSI Logic Corporation - L64811"},
   { 1, 3, "Cypress CY7C611"},
   { 2, 0, "Bipolar Integrated Technology - B5010"},
   { 3, 0, "LSI Logic Corporation - unknown-type"},
   { 4, 0, "Texas Instruments, Inc. - unknown"},
-  { 4, 1, "Texas Instruments, Inc. - Sparc Classic"},
+  { 4, 1, "Texas Instruments, Inc. - Sparc Classic"}, /* borned STP1010TAB-50*/
   { 4, 2, "Texas Instruments, Inc. - unknown"},
   { 4, 3, "Texas Instruments, Inc. - unknown"},
   { 4, 4, "Texas Instruments, Inc. - unknown"},
@@ -104,6 +107,8 @@ struct cpu_iu_info linux_sparc_chips[] = {
   { 0xe, 0, "UNKNOWN CPU-VENDOR/TYPE"},
   { 0xf, 0, "UNKNOWN CPU-VENDOR/TYPE"},
 };
+
+#define NSPARCCHIPS  (sizeof(linux_sparc_chips)/sizeof(struct cpu_iu_info))
 
 char *sparc_cpu_type = "cpu-oops";
 char *sparc_fpu_type = "fpu-oops";
@@ -154,11 +159,13 @@ probe_cpu(void)
 	  "0" (fpu_vers),
 	  "1" (tmp_fsr));
 
+#if 0 /* Only for debugging */
   printk("fpu_vers: %d ", fpu_vers);
   printk("psr_impl: %d ", psr_impl);
   printk("psr_vers: %d \n\n", psr_vers);
+#endif
 
-  for(i = 0; i<23; i++)
+  for(i = 0; i<NSPARCCHIPS; i++)
     {
       if(linux_sparc_chips[i].psr_impl == psr_impl)
 	if(linux_sparc_chips[i].psr_vers == psr_vers)
@@ -168,15 +175,18 @@ probe_cpu(void)
 	  }
     }
 
-  if(i==23)
+  if(i==NSPARCCHIPS)
     {
       printk("No CPU type! You lose\n");
       printk("DEBUG: psr.impl = 0x%x   psr.vers = 0x%x\n", psr_impl, 
 	     psr_vers);
-      return;
+      printk("Send this information and the type of SUN and CPU/FPU type you have\n");
+      printk("to davem@caip.rutgers.edu so that this can be fixed.\n");
+      printk("halting...\n\r\n");
+      halt();
     }
 
-  for(i = 0; i<32; i++)
+  for(i = 0; i<NSPARCFPU; i++)
     {
       if(linux_sparc_fpu[i].psr_impl == psr_impl)
 	if(linux_sparc_fpu[i].fp_vers == fpu_vers)
@@ -186,10 +196,12 @@ probe_cpu(void)
 	  }
     }
 
-  if(i == 32)
+  if(i == NSPARCFPU)
     {
       printk("No FPU type! You don't completely lose though...\n");
       printk("DEBUG: psr.impl = 0x%x  fsr.vers = 0x%x\n", psr_impl, fpu_vers);
+      printk("Send this information and the type of SUN and CPU/FPU type you have\n");
+      printk("to davem@caip.rutgers.edu so that this can be fixed.\n");
       sparc_fpu_type = linux_sparc_fpu[31].fp_name;
     }
 
@@ -373,16 +385,31 @@ probe_devices(void)
   register int nd, i;
   register char* str;
 
-  nd = prom_node_root;
-
   printk("PROBING DEVICES:\n");
 
+  nd = prom_node_root;
   str = get_str_from_prom(nd, "device_type", promstr_buf);
   if(strcmp(str, "cpu") == 0) {
     printk("Found CPU root prom device tree node.\n");
   } else {
-    printk("Root node in device tree was not 'cpu' cannot continue.\n");
-    halt();
+    int scan;
+    scan = node_get_child(nd);
+    nd = 0;
+    while((scan = node_get_sibling(scan)) != 0) {
+      str = get_str_from_prom(scan, "device_type", promstr_buf);
+      if(strcmp(str, "cpu") == 0) {
+        if(nd != 0) {
+          printk("Several CPUs, cannot continue.\n");
+          halt();
+        }
+        nd = scan;
+      }
+    };
+    if(nd == 0) {
+      printk("CPU not found, cannot continue.\n");
+      halt();
+    }
+    printk("Found one CPU prom device tree node.\n");
   };
 
 #ifdef DEBUG_PROBING
@@ -399,8 +426,7 @@ probe_devices(void)
 
   printk("Name: %s \n", str);
 
-  first_descent = nd = node_get_child(nd);
-
+  first_descent = nd = node_get_child(prom_node_root);
 
 /* Ok, here will go a call to each specific device probe. We can
  * call these now that we have the 'root' node and the child of
