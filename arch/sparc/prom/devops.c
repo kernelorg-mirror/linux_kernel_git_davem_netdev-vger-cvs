@@ -22,6 +22,7 @@ prom_devopen(char *dstr)
 		break;
 	case PROM_V2:
 	case PROM_V3:
+	case PROM_P1275:
 		handle = (*(romvec->pv_v2devops.v2_dev_open))(dstr);
 		return handle;
 		break;
@@ -40,6 +41,7 @@ prom_close(int dhandle)
 		return;
 	case PROM_V2:
 	case PROM_V3:
+	case PROM_P1275:
 		(*(romvec->pv_v2devops.v2_dev_close))(dhandle);
 		return;
 	};
@@ -58,6 +60,7 @@ prom_seek(int dhandle, unsigned int seekhi, unsigned int seeklo)
 		break;
 	case PROM_V2:
 	case PROM_V3:
+	case PROM_P1275:
 		(*(romvec->pv_v2devops.v2_dev_seek))(dhandle, seekhi, seeklo);
 		break;
 	};

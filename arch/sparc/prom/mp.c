@@ -20,6 +20,7 @@ prom_startcpu(int cpunode, struct linux_prom_registers *ctable_reg, int ctx, cha
 	case PROM_V2:
 		break;
 	case PROM_V3:
+	case PROM_P1275:
 		return (*(romvec->v3_cpustart))(cpunode, (int) ctable_reg, ctx, pc);
 		break;
 	};
@@ -38,6 +39,7 @@ prom_stopcpu(int cpunode)
 	case PROM_V2:
 		break;
 	case PROM_V3:
+	case PROM_P1275:
 		return (*(romvec->v3_cpustop))(cpunode);
 		break;
 	};
@@ -56,6 +58,7 @@ prom_idlecpu(int cpunode)
 	case PROM_V2:
 		break;
 	case PROM_V3:
+	case PROM_P1275:
 		return (*(romvec->v3_cpuidle))(cpunode);
 		break;
 	};
@@ -74,6 +77,7 @@ prom_restartcpu(int cpunode)
 	case PROM_V2:
 		break;
 	case PROM_V3:
+	case PROM_P1275:
 		return (*(romvec->v3_cpuresume))(cpunode);
 		break;
 	};

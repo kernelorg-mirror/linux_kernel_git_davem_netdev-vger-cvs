@@ -103,6 +103,7 @@ prom_meminit(void)
 		break;
 	case PROM_V2:
 	case PROM_V3:
+	case PROM_P1275:
 		/* Grrr, have to traverse the prom device tree ;( */
 		node = prom_getchild(prom_root_node);
 		node = prom_searchsiblings(node, "memory");
