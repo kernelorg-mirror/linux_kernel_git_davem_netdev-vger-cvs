@@ -5,7 +5,7 @@
  *
  *		IPv4 Forwarding Information Base: FIB frontend.
  *
- * Version:	$Id: fib_frontend.c,v 1.3 1997-10-10 22:40:47 davem Exp $
+ * Version:	$Id: fib_frontend.c,v 1.4 1997-11-09 20:05:23 kuznet Exp $
  *
  * Authors:	Alexey Kuznetsov, <kuznet@ms2.inr.ac.ru>
  *
@@ -64,7 +64,7 @@ struct fib_table *__fib_new_table(int id)
 {
 	struct fib_table *tb;
 
-	tb = fib_trie_init(id);
+	tb = fib_hash_init(id);
 	if (!tb)
 		return NULL;
 	fib_tables[id] = tb;
@@ -560,8 +560,8 @@ __initfunc(void ip_fib_init(void))
 #endif		/* CONFIG_PROC_FS */
 
 #ifndef CONFIG_IP_MULTIPLE_TABLES
-	local_table = fib_trie_init(RT_TABLE_LOCAL);
-	main_table = fib_trie_init(RT_TABLE_MAIN);
+	local_table = fib_hash_init(RT_TABLE_LOCAL);
+	main_table = fib_hash_init(RT_TABLE_MAIN);
 #else
 	fib_rules_init();
 #endif
