@@ -2705,6 +2705,7 @@ int __init net_dev_init(void)
 }
 
 #ifdef CONFIG_HOTPLUG
+
 /* Notify userspace when a netdevice event occurs,
  * by running '/sbin/hotplug net' with certain
  * environment variables set.
@@ -2765,5 +2766,4 @@ void __init net_notifier_init (void)
 		printk (KERN_WARNING "unable to register netdev notifier\n"
 			KERN_WARNING "/sbin/hotplug will not be run.\n");
 }
-
 #endif
