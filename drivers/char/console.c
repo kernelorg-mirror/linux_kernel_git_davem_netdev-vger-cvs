@@ -1980,6 +1980,9 @@ void vt_console_print(struct console *co, const char * b, unsigned count)
 		goto quit;
 	}
 
+	if (vcmode != KD_TEXT)
+		return;
+
 	/* undraw cursor first */
 	if (IS_FG)
 		hide_cursor(currcons);

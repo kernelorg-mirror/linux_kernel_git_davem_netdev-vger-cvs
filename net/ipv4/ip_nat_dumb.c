@@ -5,7 +5,7 @@
  *
  *		Dumb Network Address Translation.
  *
- * Version:	$Id: ip_nat_dumb.c,v 1.6 1998-10-03 09:37:25 davem Exp $
+ * Version:	$Id: ip_nat_dumb.c,v 1.7 1998-10-06 04:49:09 davem Exp $
  *
  * Authors:	Alexey Kuznetsov, <kuznet@ms2.inr.ac.ru>
  *
@@ -24,6 +24,7 @@
  * NOTE:	It is just working model of real NAT.
  */
 
+#include <linux/config.h>
 #include <linux/types.h>
 #include <linux/mm.h>
 #include <linux/sched.h>
