@@ -316,6 +316,9 @@ extern void truncate_inode_pages(struct inode *, unsigned long);
 extern unsigned long get_cached_page(struct inode *, unsigned long, int);
 extern void put_cached_page(unsigned long);
 
+/* mlock.c */
+extern int do_mlock(unsigned long start, size_t len, int on);
+
 /*
  * GFP bitmasks..
  */
