@@ -31,9 +31,12 @@ enum sparc_cpu sparc_cpu_model;
 /*
  * Write Protection works right in supervisor mode on the Sparc
  */
-
+#if 0  /* Let's try this out ;) */
 #define wp_works_ok 1
 #define wp_works_ok__is_a_macro /* for versions in ksyms.c */
+#else
+extern char wp_works_ok;
+#endif
 
 /*
  * User space process size: 3GB. This is hardcoded into a few places,
