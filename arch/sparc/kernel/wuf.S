@@ -341,7 +341,7 @@ C_LABEL(srmmu_fwin_stackchk):
 	mov	AC_M_SFSR, %twin_tmp2
 	lda	[%twin_tmp2] ASI_M_MMUREGS, %twin_tmp2	! read fault status
 	andcc	%twin_tmp2, 0x2, %g0			! did fault occur?
-	be	fwin_user_finish_up_entry2
+	be	fwin_user_finish_up
 	nop
 
 	b	fwin_user_stack_is_bolixed	! oh well
