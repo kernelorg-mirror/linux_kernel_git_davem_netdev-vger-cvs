@@ -46,7 +46,7 @@
 static loff_t udf_file_llseek(struct file *, loff_t, int);
 static ssize_t udf_file_read_adinicb (struct file *, char *, size_t, loff_t *);
 static ssize_t udf_file_write (struct file *, const char *, size_t, loff_t *);
-#if BITS_PER_LONG < 64
+#if (BITS_PER_LONG < 64) || defined(__sparc__)
 static int udf_open_file(struct inode *, struct file *);
 #endif
 static int udf_release_file(struct inode *, struct file *);
@@ -55,22 +55,22 @@ static struct file_operations udf_file_operations = {
 	udf_file_llseek,	/* llseek */
 	generic_file_read,	/* read */
 	udf_file_write,		/* write */
-	NULL,				/* readdir */
-	NULL,				/* poll */
-	udf_ioctl,			/* ioctl */
+	NULL,			/* readdir */
+	NULL,			/* poll */
+	udf_ioctl,		/* ioctl */
 	generic_file_mmap,	/* mmap */
-#if BITS_PER_LONG == 64
-	NULL, 				/* open */
-#else
+#if (BITS_PER_LONG < 64) || defined(__sparc__)
 	udf_open_file,		/* open */
+#else
+	NULL, 			/* open */
 #endif
-	NULL,				/* flush */
+	NULL,			/* flush */
 	udf_release_file,	/* release */
 	udf_sync_file,		/* fsync */
-	NULL,				/* fasync */
-	NULL,				/* check_media_change */
-	NULL,				/* revalidate */
-	NULL				/* lock */
+	NULL,			/* fasync */
+	NULL,			/* check_media_change */
+	NULL,			/* revalidate */
+	NULL			/* lock */
 };
 
 struct inode_operations udf_file_inode_operations = {
@@ -86,11 +86,11 @@ struct inode_operations udf_file_inode_operations = {
 	NULL,					/* rename */
 	NULL,					/* readlink */
 	NULL,					/* follow_link */
-	udf_get_block,			/* get_block */
-	block_read_full_page,	/* readpage */
-	block_write_full_page,	/* writepage */
+	udf_get_block,				/* get_block */
+	block_read_full_page,			/* readpage */
+	block_write_full_page,			/* writepage */
 #ifdef CONFIG_UDF_RW
-	udf_truncate,			/* truncate */
+	udf_truncate,				/* truncate */
 #else
 	NULL,					/* truncate */
 #endif
@@ -99,17 +99,17 @@ struct inode_operations udf_file_inode_operations = {
 };
 
 static struct file_operations udf_file_operations_adinicb = {
-	udf_file_llseek,	/* llseek */
-	udf_file_read_adinicb,/* read */
-	udf_file_write,		/* write */
+	udf_file_llseek,		/* llseek */
+	udf_file_read_adinicb,		/* read */
+	udf_file_write,			/* write */
 	NULL,				/* readdir */
 	NULL,				/* poll */
 	udf_ioctl,			/* ioctl */
 	NULL,				/* mmap */
 	NULL, 				/* open */
 	NULL,				/* flush */
-	udf_release_file,	/* release */
-	udf_sync_file,		/* fsync */
+	udf_release_file,		/* release */
+	udf_sync_file,			/* fsync */
 	NULL,				/* fasync */
 	NULL,				/* check_media_change */
 	NULL,				/* revalidate */
@@ -129,11 +129,11 @@ struct inode_operations udf_file_inode_operations_adinicb = {
 	NULL,					/* rename */
 	NULL,					/* readlink */
 	NULL,					/* follow_link */
-	udf_get_block,			/* get_block */
-	block_read_full_page,	/* readpage */
-	block_write_full_page,	/* writepage */
+	udf_get_block,				/* get_block */
+	block_read_full_page,			/* readpage */
+	block_write_full_page,			/* writepage */
 #ifdef CONFIG_UDF_RW
-	udf_truncate,			/* truncate */
+	udf_truncate,				/* truncate */
 #else
 	NULL,					/* truncate */
 #endif
@@ -426,7 +426,7 @@ static int udf_release_file(struct inode * inode, struct file * filp)
 	return 0;
 }
 
-#if BITS_PER_LONG < 64
+#if (BITS_PER_LONG < 64) || defined(__sparc__)
 /*
  * udf_open_file
  *
@@ -441,7 +441,9 @@ static int udf_release_file(struct inode * inode, struct file * filp)
  */
 static int udf_open_file(struct inode * inode, struct file * filp)
 {
-	if ((inode->i_size & 0xFFFFFFFF00000000UL) && !(filp->f_flags & O_LARGEFILE))
+	if (O_LARGEFILE &&
+	    (inode->i_size & 0xFFFFFFFF00000000UL) &&
+	    !(filp->f_flags & O_LARGEFILE))
 		return -EFBIG;
 	return 0;
 }

@@ -1,4 +1,4 @@
-/* $Id: fcntl.h,v 1.5 1998-10-26 20:03:15 davem Exp $ */
+/* $Id: fcntl.h,v 1.6 2000-01-04 10:02:30 jj Exp $ */
 #ifndef _SPARC64_FCNTL_H
 #define _SPARC64_FCNTL_H
 
@@ -19,6 +19,12 @@
 #define O_NOCTTY	0x8000	/* not fcntl */
 #define O_DIRECTORY	0x10000	/* must be a directory */
 #define O_NOFOLLOW	0x20000	/* don't follow links */
+#ifdef __KERNEL__
+#include <asm/processor.h>
+#define O_LARGEFILE	((current->thread.flags & SPARC_FLAG_32BIT) ? 0x40000 : 0)
+#else
+#define O_LARGEFILE	0
+#endif
 
 #define F_DUPFD		0	/* dup */
 #define F_GETFD		1	/* get f_flags */
