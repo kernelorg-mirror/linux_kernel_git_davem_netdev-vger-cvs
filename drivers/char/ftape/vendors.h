@@ -19,12 +19,12 @@
  the Free Software Foundation, 675 Mass Ave, Cambridge, MA 02139, USA.
 
  *
- $Source: /vger/u4/cvs/linux/drivers/char/ftape/vendors.h,v $
- $Author: davem $
+ $Source: /home/bas/distr/ftape-2.03b/RCS/vendors.h,v $
+ $Author: bas $
  *
- $Revision: 1.1 $
- $Date: 1996/03/14 08:35:56 $
- $State: Exp $
+ $Revision: 1.34 $
+ $Date: 1995/05/27 08:54:21 $
+ $State: Beta $
  *
  *      This file contains the supported drive types
  *      with their QIC-117 spec. vendor code and

@@ -15,12 +15,12 @@
  along with this program; see the file COPYING.  If not, write to
  the Free Software Foundation, 675 Mass Ave, Cambridge, MA 02139, USA.
 
- $Source: /vger/u4/cvs/linux/drivers/char/ftape/ftape-rw.c,v $
- $Author: davem $
+ $Source: /home/bas/distr/ftape-2.03b/RCS/ftape-rw.c,v $
+ $Author: bas $
  *
- $Revision: 1.2 $
- $Date: 1996/03/16 05:25:23 $
- $State: Exp $
+ $Revision: 1.54 $
+ $Date: 1995/05/27 08:55:27 $
+ $State: Beta $
  *
  *      This file contains some common code for the segment read and segment
  *      write routines for the QIC-117 floppy-tape driver for Linux.

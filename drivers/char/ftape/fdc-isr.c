@@ -15,12 +15,12 @@
  along with this program; see the file COPYING.  If not, write to
  the Free Software Foundation, 675 Mass Ave, Cambridge, MA 02139, USA.
 
- $Source: /vger/u4/cvs/linux/drivers/char/ftape/fdc-isr.c,v $
- $Author: davem $
+ $Source: /home/bas/distr/ftape-2.03b/RCS/fdc-isr.c,v $
+ $Author: bas $
  *
- $Revision: 1.3 $
- $Date: 1996/04/16 08:05:07 $
- $State: Exp $
+ $Revision: 1.36 $
+ $Date: 1995/05/27 08:54:21 $
+ $State: Beta $
  *
  *      This file contains the interrupt service routine and associated
  *      code for the QIC-40/80 tape streamer device driver.

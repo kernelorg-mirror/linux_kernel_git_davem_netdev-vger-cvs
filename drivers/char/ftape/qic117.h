@@ -19,12 +19,12 @@
  the Free Software Foundation, 675 Mass Ave, Cambridge, MA 02139, USA.
 
  *
- $Source: /vger/u4/cvs/linux/drivers/char/ftape/qic117.h,v $
- $Author: davem $
+ $Source: /home/bas/distr/ftape-2.03b/RCS/qic117.h,v $
+ $Author: bas $
  *
- $Revision: 1.1 $
- $Date: 1996/03/14 08:35:53 $
- $State: Exp $
+ $Revision: 1.27 $
+ $Date: 1995/05/01 19:02:20 $
+ $State: Beta $
  *
  *      This file contains QIC-117 spec. related definitions
  *      for the QIC-40/80 floppy-tape driver for Linux.
