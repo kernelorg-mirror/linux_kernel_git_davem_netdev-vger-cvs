@@ -62,7 +62,7 @@
 #define	SOL_EBADRQC        54    /* Req code was invalid             */
 #define	SOL_EBADSLT        55    /* Bad slot number                  */
 #define	SOL_EDEADLOCK      56    /* Deadlock in fs error             */
-#define	SOL_EBFONT         57    /* Font file format invalid XXX???  */
+#define	SOL_EBFONT         57    /* Font file format invalid         */
 /* YOW, I LOVE SYSV STREAMS!!!! */
 #define	SOL_ENOSTR         60    /* Stream-op on non-stream dev      */
 #define	SOL_ENODATA        61    /* No data avail at this time       */
