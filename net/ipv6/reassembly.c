@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: reassembly.c,v 1.18 2000-07-07 22:29:42 davem Exp $
+ *	$Id: reassembly.c,v 1.19 2000-07-11 22:35:24 davem Exp $
  *
  *	Based on: net/ipv4/ip_fragment.c
  *
@@ -23,6 +23,7 @@
  *      Horst von Brand Add missing #include <linux/string.h>
  *	Alexey Kuznetsov	SMP races, threading, cleanup.
  */
+#include <linux/config.h>
 #include <linux/errno.h>
 #include <linux/types.h>
 #include <linux/string.h>
