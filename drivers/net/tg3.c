@@ -1,4 +1,4 @@
-/* $Id: tg3.c,v 1.6 2001-06-17 08:04:43 jgarzik Exp $
+/* $Id: tg3.c,v 1.7 2001-06-17 09:13:47 jgarzik Exp $
  * tg3.c: Broadcom Tigon3 ethernet driver.
  *
  * Copyright (C) 2001 David S. Miller (davem@redhat.com)
@@ -95,73 +95,123 @@ static void tg3_tx(struct net_device *dev, struct tg3 *tp)
 	/* XXX Implement me XXX */
 }
 
+static int tg3_alloc_rx_skb (struct tg3 *tp, struct tg3_rx_buffer_desc *desc,
+			     struct ring_info *map)
+{
+	dma_addr_t mapping;
+	struct sk_buff *skb = dev_alloc_skb (PKT_BUF_SZ);
+	map->skb = skb;
+	if (skb == NULL)
+		return -ENOMEM;
+	skb->dev = tp->dev;
+	skb_put(skb, (ETH_FRAME_LEN + RX_OFFSET));
+	mapping = pci_map_single (tp->pdev, skb->tail,
+				  PKT_BUF_SZ, PCI_DMA_FROMDEVICE);
+	map->mapping = mapping;
+	skb_reserve (skb, RX_OFFSET);
+
+#if BITS_PER_LONG == 64
+	desc->addr_hi = (mapping >> 32) & 0xffffffff;
+#else
+	desc->addr_hi = 0;
+#endif
+	desc->addr_lo = mapping & 0xffffffff;
+	desc->len = PKT_BUF_SZ;
+	return 0;
+}
+
 static void tg3_rx(struct tg3 *tp)
 {
 	unsigned long rx_std_ptr = tp->rx_std_ptr;
-	struct tg3_rx_buffer_desc *desc;
 	u16 hw_idx, sw_idx;
-	unsigned int work = 100;
+	int work = 100;
 
 	wmb(); /* XXX needed? XXX */
 	hw_idx = tp->hw_status->idx[0].rx_producer;
 	sw_idx = tp->rx_std_ptr % TG3_RING_SIZE;
 
 	while (sw_idx != hw_idx) {
-		desc = &tp->rx_std[sw_idx];
+		unsigned int len;
+		struct tg3_rx_buffer_desc *desc = &tp->rx_std[sw_idx];
+		struct sk_buff *skb = tp->rx_std_buffers[sw_idx].skb;
+		dma_addr_t dma_addr = tp->rx_std_buffers[sw_idx].mapping;
+
 		if (desc->err_flag &&
 		    (desc->err_flag != RCV_BD_ERR_ODD_NIBBLED_RCVD_MII)) {
 			/* XXX finish me XXX */
 			tp->net_stats.rx_errors++;
+			goto next_pkt;
 		}
 
-		else {
-			unsigned int pktlen = desc->len - 4; /* omit CRC */
-			/* Malloc up new buffer, compatible with net-2e. */
-			/* Omit the four octet CRC from the length. */
-			struct sk_buff *skb;
+		len = desc->len - 4; /* omit crc */
 
-			pci_dma_sync_single(tp->pdev, tp->rx_std_buffers[sw_idx].mapping,
-					    PKT_BUF_SZ, PCI_DMA_FROMDEVICE);
-			pci_unmap_single(tp->pdev, tp->rx_std_buffers[sw_idx].mapping,
+		if (len > RX_COPY_THRESHOLD) {
+			pci_unmap_single(tp->pdev, dma_addr,
 					 PKT_BUF_SZ, PCI_DMA_FROMDEVICE);
-			if (pktlen > PKT_BUF_SZ - 4) {
-				printk(KERN_ERR "%s: Oversized Ethernet frame, "
-					   "%d bytes.\n",
-					   tp->dev->name, pktlen);
-				pktlen = 1514;
+
+			/* Trim the original skb for the netif. */
+			skb_trim(skb, len);
+		} else {
+			struct sk_buff *copy_skb = dev_alloc_skb(len + 2);
+
+			if (copy_skb == NULL) {
+				tp->net_stats.rx_dropped++;
+				goto next_pkt;
 			}
-			/* Check if the packet is long enough to accept without copying
-			   to a minimally-sized skbuff. */
-			if (pktlen < RX_COPY_THRESHOLD
-				&& (skb = dev_alloc_skb(pktlen + 2)) != NULL) {
-				skb->dev = tp->dev;
-				skb_reserve(skb, 2);	/* 16 byte align the IP header */
-				eth_copy_and_sum(skb, tp->rx_std_buffers[sw_idx].skb->tail, pktlen, 0);
-				skb_put(skb, pktlen);
-			} else {
-				skb_put(skb = tp->rx_std_buffers[sw_idx].skb, pktlen);
-				tp->rx_std_buffers[sw_idx].skb = NULL;
-			}
-			skb->protocol = eth_type_trans(skb, tp->dev);
-			netif_rx(skb);
-			tp->dev->last_rx = jiffies;
-			tp->net_stats.rx_packets++;
-			tp->net_stats.rx_bytes += pktlen;
+
+			copy_skb->dev = tp->dev;
+			skb_reserve(copy_skb, RX_OFFSET);
+			skb_put(copy_skb, len);
+			pci_dma_sync_single(tp->pdev, dma_addr, len, PCI_DMA_FROMDEVICE);
+			memcpy(copy_skb->data, skb->data, len);
+
+			/* We'll reuse the original ring buffer. */
+			skb = copy_skb;
 		}
 
+#if 0
+		skb->csum = desc->tcp_udp_csum;
+		skb->ip_summed = CHECKSUM_HW;
+#endif
+		skb->protocol = eth_type_trans(skb, tp->dev);
+		netif_rx(skb);
+
+		tp->dev->last_rx = jiffies;
+		tp->net_stats.rx_packets++;
+		tp->net_stats.rx_bytes += len;
+
+next_pkt:
 		rx_std_ptr++;
 		wmb(); /* XXX needed? XXX */
 		hw_idx = tp->hw_status->idx[0].rx_producer;
 		sw_idx = rx_std_ptr % TG3_RING_SIZE;
 
 		work--;
-		if (work == 0) {
+		if (work <= 0) {
 			printk(KERN_WARNING "%s: rx work limit reached\n", tp->dev->name);
 			break;
 		}
 	}
 
-	tp->rx_std_ptr = rx_std_ptr;
+	/* refill rx ring */
+	sw_idx = tp->rx_std_ptr % TG3_RING_SIZE;
+	while (tp->rx_std_ptr != rx_std_ptr) {
+		
+		if (!tp->rx_std_buffers[sw_idx].skb &&
+		     tg3_alloc_rx_skb(tp, &tp->rx_std[sw_idx],
+		     		    &tp->rx_std_buffers[sw_idx]))
+			break;
+
+		tp->rx_std_ptr++;
+		sw_idx = tp->rx_std_ptr % TG3_RING_SIZE;
+
+		work--;
+		if (work <= 0) {
+			printk(KERN_WARNING "%s: rx work limit reached during refill\n", tp->dev->name);
+			break;
+		}
+	}
+
 	tw32(MAILBOX_RCVRET_CON_IDX_0, sw_idx);
 }
 
@@ -428,25 +478,9 @@ static void tg3_init_rings(struct tg3 *tp)
 		desc->flags = RCV_BD_FLAG_END;
 	}
 
-	for (i = 0; i < TG3_RING_SIZE; i++) {
-		struct tg3_rx_buffer_desc *desc = &tp->rx_std[i];
-		dma_addr_t mapping;
-
-		struct sk_buff *skb = dev_alloc_skb (PKT_BUF_SZ);
-		tp->rx_std_buffers[i].skb = skb;
-		if (skb == NULL)
+	for (i = 0; i < TG3_RING_SIZE; i++)
+		if (tg3_alloc_rx_skb(tp, &tp->rx_std[i], &tp->rx_std_buffers[i]))
 			break;
-		mapping = pci_map_single (tp->pdev, skb->tail,
-					  PKT_BUF_SZ, PCI_DMA_FROMDEVICE);
-		tp->rx_std_buffers[i].mapping = mapping;
-		skb->dev = tp->dev; /* Mark as being used by this device. */
-
-#if BITS_PER_LONG == 64
-		desc->addr_hi = (mapping >> 32) & 0xffffffff;
-#endif
-		desc->addr_lo = mapping & 0xffffffff;
-		desc->len = PKT_BUF_SZ;
-	}
 
 	for (i = 0; i < TG3_RING_SIZE; i++) {
 		struct tg3_tx_buffer_desc *desc = &tp->tx_ring[i];
