@@ -1,4 +1,4 @@
-/* $Id: ide.h,v 1.3 1998/05/07 00:40:00 ralf Exp $
+/* $Id: ide.h,v 1.4 1998/05/08 21:05:26 davem Exp $
  *
  *  linux/include/asm-mips/ide.h
  *

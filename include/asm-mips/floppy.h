@@ -1,4 +1,4 @@
-/* $Id: floppy.h,v 1.15 1998/10/26 19:59:32 davem Exp $
+/* $Id: floppy.h,v 1.4 1998/05/07 18:38:41 ralf Exp $
  *
  * Architecture specific parts of the Floppy driver
  *

@@ -1,4 +1,4 @@
-/* $Id: pci.h,v 1.3 1998/05/01 01:36:00 ralf Exp $
+/* $Id: pci.h,v 1.4 1998/05/08 01:44:30 ralf Exp $
  *
  * This file is subject to the terms and conditions of the GNU General Public
  * License.  See the file "COPYING" in the main directory of this archive

@@ -5,7 +5,7 @@
  * License.  See the file "COPYING" in the main directory of this archive
  * for more details.
  *
- * $Id: init.h,v 1.2 1998/04/05 11:25:06 ralf Exp $
+ * $Id: init.h,v 1.3 1998/05/01 01:35:53 ralf Exp $
  */
 #ifndef __MIPS_INIT_H
 #define __MIPS_INIT_H
