@@ -15,13 +15,6 @@
  * but it still needs some spring cleaning.
  */
 
-/* This lets the kernel know if the SBus has been probed for devices
- * yet.  If th Sbus can't be probed, we panic, so you can be sure that
- * if you need sbus information you can call the probe_sbus() function
- * if sbus_initted is zero.
- */
-int sbus_initted;
-
 struct linux_sbus *SBus_chain;
 
 static char lbuf[128];
@@ -134,8 +127,8 @@ fill_sbus_device(int nd, struct linux_sbus_device *sbus_dev)
  * found on the bus and builds trees of SBUS structs and attached
  * devices.
  */
-void
-probe_sbus(sbus_malloc_funct sbus_malloc)
+unsigned long
+sbus_init(unsigned long memory_start, unsigned long memory_end)
 {
 	register int nd, this_sbus, sbus_devs, topnd;
 	unsigned int sbus_clock;
@@ -143,7 +136,7 @@ probe_sbus(sbus_malloc_funct sbus_malloc)
 	struct linux_sbus_device *this_dev;
 	int num_sbus = 0;  /* How many did we find? */
 
-	sbus_initted=1;
+	memory_start &= (~7);
 
 	topnd = prom_getchild(prom_root_node);
 
@@ -160,9 +153,8 @@ probe_sbus(sbus_malloc_funct sbus_malloc)
 	/* Ok, we've found the first one, allocate first SBus struct
 	 * and place in chain.
 	 */
-	sbus = SBus_chain = sbus_malloc(sizeof(struct linux_sbus), GFP_KERNEL);
-	if(!sbus)
-		panic("Couldn't allocate SBUS structs");
+	sbus = SBus_chain = memory_start;
+	memory_start += sizeof(struct linux_sbus);
 	sbus->next = 0;
 	this_sbus=nd;
 
@@ -182,10 +174,8 @@ probe_sbus(sbus_malloc_funct sbus_malloc)
 
 		sbus_devs = prom_getchild(this_sbus);
 
-		sbus->devices = sbus_malloc(sizeof(struct linux_sbus_device),
-					     GFP_KERNEL);
-		if(!sbus->devices)
-			panic("Couldn't allocate SBUS device struct");
+		sbus->devices = memory_start;
+		memory_start += sizeof(struct linux_sbus_device);
 
 		this_dev = sbus->devices;
 		this_dev->next = 0;
@@ -197,10 +187,8 @@ probe_sbus(sbus_malloc_funct sbus_malloc)
 		if(strcmp(this_dev->prom_name, "espdma")==0 ||
 		   strcmp(this_dev->prom_name, "ledma")==0) {
 			/* Allocate device node */
-			this_dev->child = sbus_malloc(sizeof(struct linux_sbus_device),
-					      GFP_KERNEL);
-			if(!this_dev->child)
-				panic("Couldn't allocate SBUS child device");
+			this_dev->child = memory_start;
+			memory_start += sizeof(struct linux_sbus_device);
 			/* Fill it */
 			fill_sbus_device(prom_getchild(sbus_devs), this_dev->child);
 			this_dev->child->my_bus = sbus;
@@ -208,10 +196,8 @@ probe_sbus(sbus_malloc_funct sbus_malloc)
 
 		while((sbus_devs = prom_getsibling(sbus_devs)) != 0) {
 			/* Allocate device node */
-			this_dev->next = sbus_malloc(sizeof(struct linux_sbus_device),
-						 GFP_KERNEL);
-			if(!this_dev->next)
-				panic("Couldn't allocate SBUS device struct");
+			this_dev->next = memory_start;
+			memory_start += sizeof(struct linux_sbus_device)
 			this_dev=this_dev->next;
 			this_dev->next=0;
 
@@ -223,11 +209,8 @@ probe_sbus(sbus_malloc_funct sbus_malloc)
 			if(strcmp(this_dev->prom_name, "espdma")==0 ||
 			   strcmp(this_dev->prom_name, "ledma")==0) {
 				/* Get new device struct */
-				this_dev->child =
-					sbus_malloc(sizeof(struct linux_sbus_device),
-						      GFP_KERNEL);
-				if(!this_dev->child)
-					panic("Couldn't allocate SBUS child device");
+				this_dev->child = memory_start;
+				memory_start += sizeof(struct linux_sbus_device);
 
 				/* Fill it */
 				fill_sbus_device(prom_getchild(sbus_devs),
@@ -236,22 +219,20 @@ probe_sbus(sbus_malloc_funct sbus_malloc)
 			}
 		}
 
-		probe_dma(sbus, sbus_malloc);
+		memory_start = dvma_init(sbus, memory_start);
 
 		num_sbus++;
 		this_sbus = prom_getsibling(this_sbus);
 		if(!this_sbus) break;
 		this_sbus = prom_searchsiblings(this_sbus, "sbus");
 		if(this_sbus) {
-			sbus->next = sbus_malloc(sizeof(struct linux_sbus),
-					     GFP_KERNEL);
-			if(!sbus->next)
-				panic("Couldn't allocate SBUS structs");
+			sbus->next = memory_start;
+			memory_start += sizeof(struct linux_sbus);
 			sbus = sbus->next;
 			sbus->next = 0;
 		} else {
 			break;
 		}
 	} /* while(this_sbus) */
-	return;
+	return memory_start;
 }
