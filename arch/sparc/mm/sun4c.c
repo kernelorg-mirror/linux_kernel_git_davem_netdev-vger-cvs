@@ -1076,23 +1076,19 @@ static void sun4c_flush_cache_range(struct mm_struct *mm, unsigned long start, u
 		flush_user_windows();
 		sun4c_set_context(mm->context);
 
-#if 0
-		if(size <= (PAGE_SIZE << 1)) {
+		if (size <= (PAGE_SIZE << 3)) {
 			start &= PAGE_MASK;
 			while(start < end) {
 				sun4c_flush_page(start);
 				start += PAGE_SIZE;
 			}
 		} else {
-#endif
 			start &= SUN4C_REAL_PGDIR_MASK;
 			while(start < end) {
 				sun4c_flush_segment(start);
 				start += SUN4C_REAL_PGDIR_SIZE;
 			}
-#if 0
 		}
-#endif
 
 		sun4c_set_context(octx);
 		restore_flags(flags);
@@ -1104,6 +1100,7 @@ static void sun4c_flush_cache_range(struct mm_struct *mm, unsigned long start, u
 flush_it_all:
 	/* Cache size bounded flushing, thank you. */
 	sun4c_flush_cache_all();
+#undef FLUSH_PAGES
 }
 
 static void sun4c_flush_cache_page(struct vm_area_struct *vma, unsigned long page)
@@ -1177,7 +1174,9 @@ static void sun4c_flush_tlb_mm(struct mm_struct *mm)
 		savectx = sun4c_get_context();
 		ctx = mm->context;
 		this_entry = crp->ringhd.next;
+		flush_user_windows();
 		sun4c_set_context(mm->context);
+		sun4c_flush_context();
 		while(crp->num_entries) {
 			next_entry = this_entry->next;
 			sun4c_user_unmap(this_entry);
@@ -1207,7 +1206,8 @@ static void sun4c_flush_tlb_range(struct mm_struct *mm, unsigned long start, uns
 		if(pseg == invalid_segment)
 			goto next_one;
 		this_entry = &mmu_entry_pool[pseg];
-		sun4c_put_segmap(this_entry->vaddr, invalid_segment);
+		sun4c_flush_segment(this_entry->vaddr);
+		sun4c_user_unmap(this_entry);
 		free_user_entry(mm->context, this_entry);
 	next_one:
 		start += SUN4C_REAL_PGDIR_SIZE;
