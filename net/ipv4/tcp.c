@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp.c,v 1.108 1998-03-29 08:43:51 davem Exp $
+ * Version:	$Id: tcp.c,v 1.109 1998-03-31 17:01:19 ecd Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -1160,17 +1160,17 @@ int tcp_recvmsg(struct sock *sk, struct msghdr *msg,
 			break;
 		}
 
+		if (sk->shutdown & RCV_SHUTDOWN) {
+			sk->done = 1;
+			break;
+		}
+
 		if (sk->state == TCP_CLOSE) {
 			if (!sk->done) {
 				sk->done = 1;
 				break;
 			}
 			copied = -ENOTCONN;
-			break;
-		}
-
-		if (sk->shutdown & RCV_SHUTDOWN) {
-			sk->done = 1;
 			break;
 		}
 
