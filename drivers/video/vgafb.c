@@ -157,7 +157,7 @@ static int vgafb_ioctl(struct inode *inode, struct file *file, u_int cmd,
      *  Interface to the low level console driver
      */
 
-unsigned long vgafb_init(unsigned long mem_start);
+void vgafb_init(void);
 void vgafb_setup(char *options, int *ints);
 static int vgafbcon_switch(int con, struct fb_info *info);
 static int vgafbcon_updatevar(int con, struct fb_info *info);
@@ -336,7 +336,7 @@ static int vgafb_ioctl(struct inode *inode, struct file *file, u_int cmd,
      *  Initialisation
      */
 
-__initfunc(unsigned long vgafb_init(unsigned long mem_start))
+__initfunc(void vgafb_init(void))
 {
     int err;
     u16 saved;
@@ -433,12 +433,12 @@ __initfunc(unsigned long vgafb_init(unsigned long mem_start))
     vga_writew(0xAA55, p);
     if (vga_readw(p) != 0xAA55) {
 	vga_writew(saved, p);
-	return mem_start;
+	return;
     }
     vga_writew(0x55AA, p);
     if (vga_readw(p) != 0x55AA) {
 	vga_writew(saved, p);
-	return mem_start;
+	return;
     }
     vga_writew(saved, p);
 
@@ -536,13 +536,12 @@ __initfunc(unsigned long vgafb_init(unsigned long mem_start))
 
     err = register_framebuffer(&fb_info);
     if (err < 0)
-	return mem_start;
+	return;
 
     vgafb_set_var(&fb_var, -1, &fb_info);
 
     printk("fb%d: VGA frame buffer device, using %dK of video memory\n",
 	   GET_FB_IDX(fb_info.node), fb_fix.smem_len>>10);
-    return mem_start;
 }
 
 __initfunc(void vgafb_setup(char *options, int *ints))

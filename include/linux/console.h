@@ -27,7 +27,7 @@ struct vc_data;
 /* DPC: 1994-04-13 !!! con_putcs is new entry !!! */
 
 struct consw {
-	unsigned long	(*con_startup)(unsigned long, const char **);
+	const char *(*con_startup)(void);
 	void	(*con_init)(struct vc_data *);
 	void	(*con_deinit)(struct vc_data *);
 	void	(*con_clear)(struct vc_data *, int, int, int, int);

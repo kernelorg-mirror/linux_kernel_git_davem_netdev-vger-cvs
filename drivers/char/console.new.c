@@ -15,7 +15,7 @@
  *			  unsigned int currcons)'
  *     'void vc_disallocate(unsigned int currcons)'
  *
- *     'unsigned long con_init(unsigned long)'
+ *     'void con_init(void)'
  *     'int con_open(struct tty_struct *tty, struct file * filp)'
  *     'void con_write(struct tty_struct * tty)'
  *     'void vt_console_print(struct console *co, const char * b,
@@ -90,8 +90,7 @@
  *   (struct consw) which contains function pointers to the following
  *   operations:
  *
- *     unsigned long con_startup(unsigned long kmem_start,
- *				 const char **display_desc)
+ *     const char *con_startup(void)
  *     void con_init(struct vc_data *conp)
  *     int con_deinit(struct vc_data *conp)
  *     int con_clear(struct vc_data *conp, int sy, int sx, int height,
@@ -2310,7 +2309,7 @@ static void console_bh(void)
 }
 
 /*
- *  unsigned long con_init(unsigned long);
+ *  void con_init(void);
  *
  * This routine initializes console interrupts, and does nothing
  * else. If you want the screen to clear, call tty_write with
@@ -2322,18 +2321,17 @@ static void console_bh(void)
  * FIXME: return early if we don't _have_ a video card installed.
  *
  */
-__initfunc(unsigned long con_init(unsigned long kmem_start))
+__initfunc(void con_init(void))
 {
 	const char *display_desc = NULL;
 	unsigned int currcons = 0;
 	char q[2] = { 0, 1 };
 
 	if (conswitchp)
-		kmem_start = conswitchp->con_startup(kmem_start,
-						     &display_desc);
+		display_desc = conswitchp->con_startup();
 	if (!display_desc) {
 		fg_console = 0;
-		return kmem_start;
+		return;
 	}
 
 	memset(&console_driver, 0, sizeof(struct tty_driver));
@@ -2367,7 +2365,7 @@ __initfunc(unsigned long con_init(unsigned long kmem_start))
 		panic("Couldn't register console driver\n");
 
 #if CONFIG_AP1000
-        return(kmem_start);
+        return;
 #endif
 
 	timer_table[BLANK_TIMER].fn = blank_screen;
@@ -2382,14 +2380,14 @@ __initfunc(unsigned long con_init(unsigned long kmem_start))
 	for (currcons = 0; currcons < MIN_NR_CONSOLES; currcons++) {
 		int j, k ;
 
-		vc_cons[currcons].d = (struct vc_data *) kmem_start;
-		kmem_start += sizeof(struct vc_data);
-		vt_cons[currcons] = (struct vt_struct *) kmem_start;
-		kmem_start += sizeof(struct vt_struct);
+		vc_cons[currcons].d = kmalloc(sizeof(struct vc_data),
+					      GFP_ATOMIC);
+		vt_cons[currcons] = kmalloc(sizeof(struct vt_struct),
+					    GFP_ATOMIC);
 		visual_init(currcons);
-		vc_scrbuf[currcons] = (unsigned short *) kmem_start;
-		kmem_start += video_screen_size;
-		kmalloced = 0;
+		vc_scrbuf[currcons] = kmalloc(video_screen_size,
+					      GFP_ATOMIC);
+		kmalloced = 1;
 		screenbuf_size = video_screen_size;
        		vc_init(currcons, video_num_lines, video_num_columns, currcons);
 		for (j=k=0; j<16; j++) {
@@ -2421,7 +2419,6 @@ __initfunc(unsigned long con_init(unsigned long kmem_start))
 #endif
 
 	init_bh(CONSOLE_BH, console_bh);
-	return kmem_start;
 }
 
 void set_vesa_blanking(unsigned long arg)

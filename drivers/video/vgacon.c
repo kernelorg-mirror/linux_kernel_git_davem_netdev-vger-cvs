@@ -84,8 +84,7 @@
  *  Interface used by the world
  */
 
-static unsigned long vgacon_startup(unsigned long kmem_start,
-				   const char **display_desc);
+static const char *vgacon_startup(void);
 static void vgacon_init(struct vc_data *conp);
 static void vgacon_deinit(struct vc_data *conp);
 static void vgacon_clear(struct vc_data *conp, int sy, int sx, int height,
@@ -208,9 +207,9 @@ static inline void write_vga(unsigned char reg, unsigned int val)
 }
 
 
-__initfunc(static unsigned long vgacon_startup(unsigned long kmem_start,
-					       const char **display_desc))
+__initfunc(static const char *vgacon_startup(void))
 {
+	const char *display_desc = NULL;
 	u16 saved;
 	u16 *p;
 
@@ -228,14 +227,14 @@ __initfunc(static unsigned long vgacon_startup(unsigned long kmem_start,
 		{
 			vga_video_type = VIDEO_TYPE_EGAM;
 			vga_video_mem_term = 0xb8000 + VGA_OFFSET;
-			*display_desc = "EGA+";
+			display_desc = "EGA+";
 			request_region(0x3b0,16,"ega");
 		}
 		else
 		{
 			vga_video_type = VIDEO_TYPE_MDA;
 			vga_video_mem_term = 0xb2000 + VGA_OFFSET;
-			*display_desc = "*MDA";
+			display_desc = "*MDA";
 			request_region(0x3b0,12,"mda");
 			request_region(0x3bf, 1,"mda");
 		}
@@ -254,11 +253,11 @@ __initfunc(static unsigned long vgacon_startup(unsigned long kmem_start,
 
 			if (!ORIG_VIDEO_ISVGA) {
 				vga_video_type = VIDEO_TYPE_EGAC;
-				*display_desc = "EGA";
+				display_desc = "EGA";
 				request_region(0x3c0,32,"ega");
 			} else {
 				vga_video_type = VIDEO_TYPE_VGAC;
-				*display_desc = "VGA+";
+				display_desc = "VGA+";
 				request_region(0x3c0,32,"vga+");
 
 #ifdef VGA_CAN_DO_64KB
@@ -302,7 +301,7 @@ __initfunc(static unsigned long vgacon_startup(unsigned long kmem_start,
 		{
 			vga_video_type = VIDEO_TYPE_CGA;
 			vga_video_mem_term = 0xba000 + VGA_OFFSET;
-			*display_desc = "*CGA";
+			display_desc = "*CGA";
 			request_region(0x3d4,2,"cga");
 		}
 	}
@@ -316,12 +315,12 @@ __initfunc(static unsigned long vgacon_startup(unsigned long kmem_start,
 	vga_writew(0xAA55, p);
 	if (vga_readw(p) != 0xAA55) {
 		vga_writew(saved, p);
-		return kmem_start;
+		return NULL;
 	}
 	vga_writew(0x55AA, p);
 	if (vga_readw(p) != 0x55AA) {
 		vga_writew(saved, p);
-		return kmem_start;
+		return NULL;
 	}
 	vga_writew(saved, p);
 
@@ -345,7 +344,7 @@ __initfunc(static unsigned long vgacon_startup(unsigned long kmem_start,
 	if (!console_show_logo)
 	    console_show_logo = vgacon_show_logo;
 
-	return kmem_start;
+	return display_desc;
 }
 
 

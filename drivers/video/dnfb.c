@@ -311,7 +311,7 @@ static void dnfb_set_disp(int con, struct fb_info *info)
 #endif
 }
   
-unsigned long dnfb_init(unsigned long mem_start)
+void dnfb_init(void)
 {
 	int err;
        
@@ -346,9 +346,6 @@ unsigned long dnfb_init(unsigned long mem_start)
         dnfb_get_var(&disp[0].var, 0, &fb_info);
 
 	dnfb_set_disp(-1, &fb_info);
-
-	return mem_start;
-
 }	
 
 	

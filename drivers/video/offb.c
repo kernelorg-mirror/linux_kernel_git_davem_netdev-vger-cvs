@@ -60,7 +60,7 @@ static int ofonly = 0;
      *  Interface used by the world
      */
 
-unsigned long offb_init(unsigned long mem_start);
+void offb_init(void);
 void offb_setup(char *options, int *ints);
 
 static int offb_open(struct fb_info *info);
@@ -275,8 +275,7 @@ static int offb_ioctl(struct inode *inode, struct file *file, u_int cmd,
 
 
 #ifdef CONFIG_FB_ATY
-extern unsigned long atyfb_of_init(unsigned long mem_start,
-				   struct device_node *dp);
+extern void atyfb_of_init(struct device_node *dp);
 
 static const char *aty_names[] = {
     "ATY,mach64", "ATY,XCLAIM", "ATY,264VT", "ATY,mach64ii", "ATY,264GT-B", 
@@ -285,8 +284,7 @@ static const char *aty_names[] = {
 };
 #endif /* CONFIG_FB_ATY */
 #ifdef CONFIG_FB_S3TRIO
-extern unsigned long s3triofb_init_of(unsigned long mem_start,
-				      struct device_node *dp);
+extern void long s3triofb_init_of(struct device_node *dp);
 #endif /* CONFIG_FB_S3TRIO */
 
 
@@ -294,7 +292,7 @@ extern unsigned long s3triofb_init_of(unsigned long mem_start,
      *  Initialisation
      */
 
-__initfunc(unsigned long offb_init(unsigned long mem_start))
+__initfunc(void offb_init(void))
 {
     struct device_node *dp;
     int dpy, i, err, *pp, len;
@@ -314,18 +312,17 @@ __initfunc(unsigned long offb_init(unsigned long mem_start))
 		if (!strcmp(dp->name, aty_names[i]))
 		    break;
 	    if (i < sizeof(aty_names)/sizeof(*aty_names)) {
-		mem_start = atyfb_of_init(mem_start, dp);
+		atyfb_of_init(dp);
 		continue;
 	    }
 #endif /* CONFIG_FB_ATY */
 #ifdef CONFIG_FB_S3TRIO
-            if (s3triofb_init_of(mem_start, dp))
+            if (s3triofb_init_of(dp))
                 continue;
 #endif /* CONFIG_FB_S3TRIO */
 	}
 
-	info = (struct fb_info_offb *)mem_start;
-	mem_start += sizeof(struct fb_info_offb);
+	info = kmalloc(sizeof(struct fb_info_offb), GFP_ATOMIC);
 	fix = &info->fix;
 	var = &info->var;
 	disp = &info->disp;
@@ -337,7 +334,7 @@ __initfunc(unsigned long offb_init(unsigned long mem_start))
 	if ((pp = (int *)get_property(dp, "depth", &len)) != NULL
 	    && len == sizeof(int) && *pp != 8) {
 	    printk("%s: can't use depth = %d\n", dp->full_name, *pp);
-	    mem_start -= sizeof(struct fb_info_offb);
+	    kfree(info);
 	    continue;
 	}
 	if ((pp = (int *)get_property(dp, "width", &len)) != NULL
@@ -361,7 +358,7 @@ __initfunc(unsigned long offb_init(unsigned long mem_start))
 		    break;
 	    if (i >= dp->n_addrs) {
 		printk("no framebuffer address found for %s\n", dp->full_name);
-		mem_start -= sizeof(struct fb_info_offb);
+		kfree(info);
 		continue;
 	    }
 	    address = (u_long)dp->addrs[i].address;
@@ -429,8 +426,8 @@ __initfunc(unsigned long offb_init(unsigned long mem_start))
 
 	err = register_framebuffer(&info->info);
 	if (err < 0) {
-	    mem_start -= sizeof(struct fb_info_offb);
-	    return mem_start;
+	    kfree(info);
+	    return;
 	}
 
 	for (i = 0; i < 16; i++) {
@@ -467,7 +464,6 @@ __initfunc(unsigned long offb_init(unsigned long mem_start))
 	}
 #endif /* CONFIG_FB_COMPAT_XPMAC) */
     }
-    return mem_start;
 }
 
 

@@ -18,14 +18,14 @@
 #include <linux/types.h>
 #include <linux/kdev_t.h>
 #include <linux/console.h>
+#include <linux/init.h>
 
 
     /*
      *  Interface used by the world
      */
 
-static unsigned long txtcon_startup(unsigned long kmem_start,
-				    const char **display_desc);
+static const char *txtcon_startup(void);
 static void txtcon_init(struct vc_data *conp);
 static void txtcon_deinit(struct vc_data *conp);
 static void txtcon_clear(struct vc_data *conp, int sy, int sx, int height,
@@ -46,10 +46,10 @@ static int txtcon_set_palette(struct vc_data *conp, unsigned char *table);
 static int txtcon_scrolldelta(int lines);
 
 
-static unsigned long txtcon_startup(unsigned long kmem_start,
-				    const char **display_desc)
+__initfunc(static const char *txtcon_startup(void))
 {
-    return kmem_start;
+    /* Should return the name of this driver */
+    return NULL;
 }
 
 

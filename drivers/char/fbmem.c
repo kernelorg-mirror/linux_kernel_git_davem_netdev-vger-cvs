@@ -44,39 +44,39 @@
      *  Frame buffer device initialization and setup routines
      */
 
-extern unsigned long amifb_init(unsigned long mem_start);
+extern void amifb_init(void);
 extern void amifb_setup(char *options, int *ints);
-extern unsigned long atafb_init(unsigned long mem_start);
+extern void atafb_init(void);
 extern void atafb_setup(char *options, int *ints);
-extern unsigned long macfb_init(unsigned long mem_start);
+extern void macfb_init(void);
 extern void macfb_setup(char *options, int *ints);
-extern unsigned long cyberfb_init(unsigned long mem_start);
+extern void cyberfb_init(void);
 extern void cyberfb_setup(char *options, int *ints);
-extern unsigned long retz3fb_init(unsigned long mem_start);
+extern void retz3fb_init(void);
 extern void retz3fb_setup(char *options, int *ints);
-extern unsigned long clgenfb_init(unsigned long mem_start);
+extern void clgenfb_init(void);
 extern void clgenfb_setup(char *options, int *ints);
-extern unsigned long vfb_init(unsigned long mem_start);
+extern void vfb_init(void);
 extern void vfb_setup(char *options, int *ints);
-extern unsigned long offb_init(unsigned long mem_start);
+extern void offb_init(void);
 extern void offb_setup(char *options, int *ints);
-extern unsigned long atyfb_init(unsigned long mem_start);
+extern void atyfb_init(void);
 extern void atyfb_setup(char *options, int *ints);
-extern unsigned long dnfb_init(unsigned long mem_start);
-extern unsigned long tgafb_init(unsigned long mem_start);
-extern unsigned long virgefb_init(unsigned long mem_start);
+extern void dnfb_init(void);
+extern void tgafb_init(void);
+extern void virgefb_init(void);
 extern void virgefb_setup(char *options, int *ints);
 extern void resolver_video_setup(char *options, int *ints);
-extern unsigned long s3triofb_init(unsigned long mem_start);
+extern void s3triofb_init(void);
 extern void s3triofb_setup(char *options, int *ints);
-extern unsigned long vgafb_init(unsigned long mem_start);
+extern void vgafb_init(void);
 extern void vgafb_setup(char *options, int *ints);
 
 
 
 static struct {
 	const char *name;
-	unsigned long (*init)(unsigned long mem_start);
+	void (*init)(void);
 	void (*setup)(char *options, int *ints);
 } fb_drivers[] __initdata = {
 #ifdef CONFIG_FB_RETINAZ3
@@ -129,7 +129,7 @@ static struct {
 
 #define NUM_FB_DRIVERS	(sizeof(fb_drivers)/sizeof(*fb_drivers))
 
-static fb_init_func *pref_init_funcs[FB_MAX];
+static void (*pref_init_funcs[FB_MAX])(void);
 static int num_pref_init_funcs __initdata = 0;
 
 
@@ -531,18 +531,16 @@ int fbmon_dpms(const struct fb_info *fb_info)
      *  Probe for all builtin frame buffer devices
      */
 
-__initfunc(unsigned long probe_framebuffers(unsigned long kmem_start))
+__initfunc(void probe_framebuffers(void))
 {
     int i;
 
     for (i = 0; i < num_pref_init_funcs; i++)
-	    kmem_start = pref_init_funcs[i](kmem_start);
+	    pref_init_funcs[i]();
 
     for (i = 0; i < NUM_FB_DRIVERS; i++)
 	    if (fb_drivers[i].init)
-		    kmem_start = fb_drivers[i].init(kmem_start);
-
-    return kmem_start;
+		    fb_drivers[i].init();
 }
 
 

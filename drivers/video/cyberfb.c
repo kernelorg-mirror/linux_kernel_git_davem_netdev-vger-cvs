@@ -231,7 +231,7 @@ static int cyberfb_ioctl(struct inode *inode, struct file *file, u_int cmd,
  *    Interface to the low level console driver
  */
 
-unsigned long cyberfb_init(unsigned long mem_start);
+void cyberfb_init(void);
 static int Cyberfb_switch(int con, struct fb_info *info);
 static int Cyberfb_updatevar(int con, struct fb_info *info);
 static void Cyberfb_blank(int blank, struct fb_info *info);
@@ -1016,7 +1016,7 @@ __initfunc(void cyberfb_setup(char *options, int *ints))
  *    Initialization
  */
 
-__initfunc(unsigned long cyberfb_init(unsigned long mem_start))
+__initfunc(void cyberfb_init(void))
 {
 	int err;
 	struct cyberfb_par par;
@@ -1024,7 +1024,7 @@ __initfunc(unsigned long cyberfb_init(unsigned long mem_start))
 	const struct ConfigDev *cd;
 
 	if (!(CyberKey = zorro_find(ZORRO_PROD_PHASE5_CYBERVISION64, 0, 0)))
-		return mem_start;
+		return;
 
 	cd = zorro_get_board (CyberKey);
 	zorro_config_board (CyberKey, 0);
@@ -1032,7 +1032,7 @@ __initfunc(unsigned long cyberfb_init(unsigned long mem_start))
 
 	/* This includes the video memory as well as the S3 register set */
 	CyberMem = kernel_map (board_addr + 0x01400000, 0x01000000,
-			       KERNELMAP_NOCACHE_SER, &mem_start);
+			       KERNELMAP_NOCACHE_SER, NULL);
 	CyberRegs = (char*) (CyberMem + 0x00c00000);
 
 	fbhw = &Cyber_switch;
@@ -1048,7 +1048,7 @@ __initfunc(unsigned long cyberfb_init(unsigned long mem_start))
 
 	err = register_framebuffer(&fb_info);
 	if (err < 0)
-		return mem_start;
+		return;
 
 	fbhw->init();
 	fbhw->decode_var(&cyberfb_default, &par);
@@ -1064,8 +1064,6 @@ __initfunc(unsigned long cyberfb_init(unsigned long mem_start))
 
 	/* TODO: This driver cannot be unloaded yet */
 	MOD_INC_USE_COUNT;
-
-	return mem_start;
 }
 
 
@@ -1186,7 +1184,8 @@ static struct display_switch fbcon_cyber8 = {
 #ifdef MODULE
 int init_module(void)
 {
-	return(cyberfb_init(NULL));
+	cyberfb_init();
+	return 0;
 }
 
 void cleanup_module(void)

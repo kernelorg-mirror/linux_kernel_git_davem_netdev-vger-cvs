@@ -60,8 +60,7 @@ struct xxxfb_par {
 
     /*
      *  If your driver supports multiple boards, you should make these arrays,
-     *  or allocate them dynamically (using mem_start for builtin drivers, and
-     *  kmalloc() for loaded modules).
+     *  or allocate them dynamically (using kmalloc()).
      */
 
 static struct xxxfb_info fb_info;
@@ -278,7 +277,7 @@ struct fbgen_hwswitch xxx_switch = {
      *  Initialization
      */
 
-__initfunc(unsigned long xxxfb_init(unsigned long mem_start))
+__initfunc(void xxxfb_init(void))
 {
     int err;
     struct fb_var_screeninfo var;
@@ -298,7 +297,7 @@ __initfunc(unsigned long xxxfb_init(unsigned long mem_start))
     fbgen_do_set_var(var, 1, &fbinfo.gen);
     err = register_framebuffer(&fb_info.gen.info);
     if (err < 0)
-	return err;
+	return;
     fbgen_set_disp(-1, &fb_info.gen.info);
     fbgen_install_cmap(0, &fb_info.gen);
     printk("fb%d: %s frame buffer device\n", GET_FB_IDX(fb_info.node),
@@ -306,8 +305,6 @@ __initfunc(unsigned long xxxfb_init(unsigned long mem_start))
 
     /* uncomment this if your driver cannot be unloaded */
     /* MOD_INC_USE_COUNT; */
-
-    return mem_start;
 }
 
 
@@ -379,7 +376,8 @@ static struct fb_ops xxxfb_ops = {
 #ifdef MODULE
 int init_module(void)
 {
-    return xxxfb_init(NULL);
+    xxxfb_init();
+    return 0;
 }
 
 void cleanup_module(void)

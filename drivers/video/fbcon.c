@@ -144,8 +144,7 @@ static __inline__ int CURSOR_UNDRAWN(void)
  *  Interface used by the world
  */
 
-static unsigned long fbcon_startup(unsigned long kmem_start,
-				   const char **display_desc);
+static const char *fbcon_startup(void);
 static void fbcon_init(struct vc_data *conp);
 static void fbcon_deinit(struct vc_data *conp);
 static int fbcon_changevar(int con);
@@ -232,20 +231,17 @@ static void cursor_timer_handler(unsigned long dev_addr)
 static struct display_switch fbcon_dummy;
 
 
-__initfunc(static unsigned long fbcon_startup(unsigned long kmem_start,
-					      const char **display_desc))
+__initfunc(static const char *fbcon_startup(void))
 {
     int irqres = 1;
 
     /* Probe all frame buffer devices */
-    kmem_start = probe_framebuffers(kmem_start);
+    probe_framebuffers();
 
     if (!num_registered_fb) {
             DPRINTK("no framebuffer registered\n");
-	    return kmem_start;
+	    return NULL;
     }
-
-    *display_desc = "frame buffer device";
 
 #ifdef CONFIG_AMIGA
     if (MACH_IS_AMIGA) {
@@ -312,7 +308,7 @@ __initfunc(static unsigned long fbcon_startup(unsigned long kmem_start,
     if (!console_show_logo)
 	console_show_logo = fbcon_show_logo;
 
-    return kmem_start;
+    return "frame buffer device";
 }
 
 

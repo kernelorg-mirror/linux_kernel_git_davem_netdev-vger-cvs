@@ -53,10 +53,14 @@
 #include <linux/init.h>
 #include <linux/pci.h>
 #include <linux/nvram.h>
+#ifdef CONFIG_FB_COMPAT_XPMAC
 #include <linux/vc_ioctl.h>
+#endif
 #include <asm/io.h>
+#ifdef __powerpc__
 #include <asm/prom.h>
 #include <asm/pci-bridge.h>
+#endif
 
 #include "aty.h"
 #include "fbcon.h"
@@ -135,27 +139,24 @@ static struct atyfb_par default_par;
 static struct atyfb_par current_par;
 
 
+#ifdef __powerpc__
 /*
  * Addresses in NVRAM where video mode and pixel size are stored.
  */
 #define NV_VMODE	0x140f
 #define NV_CMODE	0x1410
-
-/*
- * Horizontal and vertical resolution information.
- */
-struct vmode_attr {
-	int	hres;
-	int	vres;
-	int	vfreq;
-	int	interlaced;
-};
+#endif /* __powerpc__ */
 
 
 /*
  * Horizontal and vertical resolution for each mode.
  */
-static struct vmode_attr vmode_attrs[VMODE_MAX] = {
+static struct vmode_attr {
+	int	hres;
+	int	vres;
+	int	vfreq;
+	int	interlaced;
+} vmode_attrs[VMODE_MAX] = {
     {512, 384, 60, 1},
     {512, 384, 60},
     {640, 480, 50, 1},
@@ -252,37 +253,19 @@ struct rage_regvals {
 
 struct fb_info_aty {
     struct fb_info fb_info;
+    unsigned long ati_regbase;
+    unsigned long frame_buffer;
     u32 chip_type;
     u32 total_vram;
-    unsigned long frame_buffer;
-    unsigned long ati_regbase;
     struct aty_cmap_regs *aty_cmap_regs;
     struct { u8 red, green, blue, pad; } palette[256];
-#ifdef __mc68000__
-    unsigned long phys_vmembase;
-    unsigned long phys_size;
-    unsigned long phys_vgaiobase;
-    unsigned long phys_guiregbase;
-
-    unsigned long virt_vmembase;
-    unsigned long virt_size;
-    unsigned long virt_vgaiobase;
-    unsigned long virt_guiregbase;
-
-    u32 mach64_xres;
-    u32 mach64_yres;
-    u32 mach64_depth;
-
-    u32 mach64_bitspercol;
-
-    u16 mach64_pmode;
-    u16 mach64_mode;	/* 0..31 */
-    u16 mach64_use_accel;
-#endif
 };
 
 #ifdef __mc68000__
 static unsigned int mach64_count;
+static unsigned long phys_vmembase[FB_MAX] __initdata = { 0, };
+static unsigned long phys_size[FB_MAX] __initdata = { 0, };
+static unsigned long phys_guiregbase[FB_MAX] __initdata = { 0, };
 #endif
 
 static int aty_vram_reqd(const struct atyfb_par *par);
@@ -348,8 +331,10 @@ static struct aty_regvals *aty_vt_reg_init[21] = {
      *  Interface used by the world
      */
 
-unsigned long atyfb_init(unsigned long mem_start);
-unsigned long atyfb_of_init(unsigned long mem_start, struct device_node *dp);
+void atyfb_init(void);
+#ifdef CONFIG_FB_OF
+void atyfb_of_init(struct device_node *dp);
+#endif
 void atyfb_setup(char *options, int *ints);
 
 static int atyfb_open(struct fb_info *info);
@@ -402,8 +387,11 @@ static int atyfb_console_setmode(struct vc_mode *, int);
      *  Internal routines
      */
 
-static int get_video_mode(const char *name);
+static int aty_init(struct fb_info_aty *info, const char *name);
+#ifndef CONFIG_FB_OF
+static int store_video_par(char *videopar, unsigned char m64_num);
 static char *strtoke(char *s, const char *ct);
+#endif
 
 static int atyfb_getcolreg(u_int regno, u_int *red, u_int *green, u_int *blue,
 			 u_int *transp, struct fb_info *info);
@@ -473,10 +461,16 @@ static inline void aty_st_8(volatile unsigned int regindex, u8 val,
 static void bha_delay(int units)
 {
     unsigned int n;
+    unsigned int maxn;
+#if defined(__mc68000__)
+    maxn = 1000000;
+#else
+    maxn = 20000000;
+#endif
 
     do {
-	for (n = 0; n < 1000000; n++);
-	    units--;
+	for (n = 0; n < maxn; n++);
+	units--;
     } while(units > 0);
 }
 #endif
@@ -485,8 +479,10 @@ static void aty_st_514(int offset, u8 val, struct fb_info_aty *info)
 {
     aty_WaitQueue(5, info);
     aty_st_8(DAC_CNTL, 1, info);
-    aty_st_8(DAC_W_INDEX, offset & 0xff, info);		/* right addr byte */
-    aty_st_8(DAC_DATA, (offset >> 8) & 0xff, info);	/* left addr byte */
+    /* right addr byte */
+    aty_st_8(DAC_W_INDEX, offset & 0xff, info);	
+    /* left addr byte */
+    aty_st_8(DAC_DATA, (offset >> 8) & 0xff, info);
     eieio();
     aty_st_8(DAC_MASK, val, info);
     eieio();
@@ -496,9 +492,11 @@ static void aty_st_514(int offset, u8 val, struct fb_info_aty *info)
 static void aty_st_pll(int offset, u8 val, struct fb_info_aty *info)
 {
     aty_WaitQueue(3, info);
-    aty_st_8(CLOCK_CNTL + 1, (offset << 2) | PLL_WR_EN, info);	/* write addr byte */
+    /* write addr byte */
+    aty_st_8(CLOCK_CNTL + 1, (offset << 2) | PLL_WR_EN, info);
     eieio();
-    aty_st_8(CLOCK_CNTL + 2, val, info);	/* write the register value */
+    /* write the register value */
+    aty_st_8(CLOCK_CNTL + 2, val, info);
     eieio();
     aty_st_8(CLOCK_CNTL + 1, (offset << 2) & ~PLL_WR_EN, info);
 }
@@ -989,11 +987,6 @@ static int decode_var(struct fb_var_screeninfo *var,
     } else
 	return -EINVAL;
 
-#ifdef __mc68000__
-    if (!info->mach64_use_accel)
-	par->accel = 0;
-#endif
-
     if (aty_vram_reqd(par) > info->total_vram)
 	return -EINVAL;
 
@@ -1144,14 +1137,32 @@ static int encode_var(struct fb_var_screeninfo *var,
 	    vclk /= 2*vclk_fb_div;
 	    break;
 	default: /* MACH64_GX_ID */
-	    /* don't have specs for the IBM RGB514 yet, so just guesses */
-	    /* no long long support in the kernel :-( */
-	    /* this splitting trick will work if xres > 232 */
-	    vclk = 1000000000/
-		(var->left_margin+var->xres+var->right_margin+var->hsync_len);
-	    vclk *= 1000;
-	    vclk /= vmode_attrs[vmode-1].vfreq*
-		 (var->upper_margin+var->yres+var->lower_margin+var->vsync_len);
+	    {
+		/* haven't read the IBM RGB514 PDF yet, so just guesses */
+		static u32 gx_vclk[VMODE_MAX] = {
+		        0,	/* vmode  1 */	
+		        0,	/* vmode  2 */	
+		        0,	/* vmode  3 */	
+		        0,	/* vmode  4 */	
+		    39722,	/* vmode  5 (25.175 MHz) */
+		    33333,	/* vmode  6 (30 MHz) */
+		        0,	/* vmode  7 */	
+		        0,	/* vmode  8 */	
+		    27778,	/* vmode  9 (36 MHz) */
+		    25000,	/* vmode 10 (40 MHz) */
+		    20000,	/* vmode 11 (50 MHz) */
+		    20000,	/* vmode 12 (50 MHz) */
+		    17544,	/* vmode 13 (57 MHz) */
+		    15385,	/* vmode 14 (65 MHz) */
+		    13333,	/* vmode 15 (75 MHz) */
+		        0,	/* vmode 16 */	
+		    12821,	/* vmode 17 (78 MHz) */
+		    10000,	/* vmode 18 (100 MHz) */
+		     7937,	/* vmode 19 (126 MHz) */
+		     7407	/* vmode 20 (135 MHz) */
+		};
+		vclk = gx_vclk[vmode-1];
+	    }
 	    break;
     }
     var->pixclock = vclk;
@@ -1216,7 +1227,7 @@ static int atyfb_set_var(struct fb_var_screeninfo *var, int con,
     struct fb_info_aty *info2 = (struct fb_info_aty *)info;
     struct atyfb_par par;
     struct display *display;
-    int oldxres, oldyres, oldvxres, oldvyres, oldbpp;
+    int oldxres, oldyres, oldvxres, oldvyres, oldbpp, oldaccel;
     int err;
     int activate = var->activate;
 
@@ -1236,10 +1247,11 @@ static int atyfb_set_var(struct fb_var_screeninfo *var, int con,
 	oldvxres = display->var.xres_virtual;
 	oldvyres = display->var.yres_virtual;
 	oldbpp = display->var.bits_per_pixel;
+	oldaccel = display->var.accel_flags;
 	display->var = *var;
 	if (oldxres != var->xres || oldyres != var->yres ||
 	    oldvxres != var->xres_virtual || oldvyres != var->yres_virtual ||
-	    oldbpp != var->bits_per_pixel) {
+	    oldbpp != var->bits_per_pixel || oldaccel != var->accel_flags) {
 	    struct fb_fix_screeninfo fix;
 
 	    encode_fix(&fix, &par, info2);
@@ -1253,19 +1265,25 @@ static int atyfb_set_var(struct fb_var_screeninfo *var, int con,
 	    display->can_soft_blank = 1;
 	    display->inverse = 0;
 	    switch (par.hw.gx.cmode) {
+#ifdef CONFIG_FBCON_CFB8
 		case CMODE_8:
-		    if (par.accel & FB_ACCELF_TEXT) {
+		    if (var->accel_flags & FB_ACCELF_TEXT) {
 			display->dispsw = &fbcon_aty8;	/* doesn't work yet */
 #warning FIXME: We should reinit the graphics engine here
 		    } else
 			display->dispsw = &fbcon_cfb8;
 		    break;
+#endif
+#ifdef CONFIG_FBCON_CFB16
 		case CMODE_16:
 		    display->dispsw = &fbcon_cfb16;
 		    break;
+#endif
+#ifdef CONFIG_FBCON_CFB32
 		case CMODE_32:
 		    display->dispsw = &fbcon_cfb32;
 		    break;
+#endif
 		default:
 		    display->dispsw = NULL;
 		    break;
@@ -1348,6 +1366,9 @@ static int atyfb_set_cmap(struct fb_cmap *cmap, int kspc, int con,
 			   info);
     else
 	fb_copy_cmap(cmap, &fb_display[con].cmap, kspc ? 0 : 1);
+#ifdef __mc68000__
+    bha_delay(2);
+#endif
     return 0;
 }
 
@@ -1363,26 +1384,211 @@ static int atyfb_ioctl(struct inode *inode, struct file *file, u_int cmd,
      *  Initialisation
      */
 
-__initfunc(unsigned long atyfb_init(unsigned long mem_start))
+__initfunc(static int aty_init(struct fb_info_aty *info, const char *name))
 {
-#ifdef __powerpc__
-    /* We don't want to be called like this. */
-    /* We rely on Open Firmware (offb) instead. */
-    return mem_start;
-#else /* !__powerpc__ */
-    /* To be merged with Bernd's mach64fb */
-    return mem_start;
-#endif /* !__powerpc__ */
-}
-
-
-#ifdef __powerpc__
-__initfunc(unsigned long atyfb_of_init(unsigned long mem_start,
-				       struct device_node *dp))
-{
-    int i, err, sense;
+    u32 i;
+    int j, k, err, sense;
     struct fb_var_screeninfo var;
     struct aty_regvals *init;
+
+    info->aty_cmap_regs = (struct aty_cmap_regs *)(info->ati_regbase+0xc0);
+    info->chip_type = (aty_ld_le32(CONFIG_CHIP_ID, info) & CFG_CHIP_TYPE);
+
+    i = aty_ld_le32(MEM_CNTL, info);
+    if (info->chip_type != MACH64_GT_ID)
+	switch (i & MEM_SIZE_ALIAS) {
+	    case MEM_SIZE_512K:
+		info->total_vram = 0x80000;
+		break;
+	    case MEM_SIZE_1M:
+		info->total_vram = 0x100000;
+		break;
+	    case MEM_SIZE_2M:
+		info->total_vram = 0x200000;
+		break;
+	    case MEM_SIZE_4M:
+		info->total_vram = 0x400000;
+		break;
+	    case MEM_SIZE_6M:
+		info->total_vram = 0x600000;
+		break;
+	    case MEM_SIZE_8M:
+		info->total_vram = 0x800000;
+		break;
+	    default:
+		info->total_vram = 0x80000;
+	}
+    else
+	switch (i & 0xF) {	/* 0xF used instead of MEM_SIZE_ALIAS */
+	    case MEM_SIZE_512K:
+		info->total_vram = 0x80000;
+		break;
+	    case MEM_SIZE_1M:
+		info->total_vram = 0x100000;
+		break;
+	    case MEM_SIZE_2M_GTB:
+		info->total_vram = 0x200000;
+		break;
+	    case MEM_SIZE_4M_GTB:
+		info->total_vram = 0x400000;
+		break;
+	    case MEM_SIZE_6M_GTB:
+		info->total_vram = 0x600000;
+		break;
+	    case MEM_SIZE_8M_GTB:
+		info->total_vram = 0x800000;
+		break;
+	    default:
+		info->total_vram = 0x80000;
+	}
+#ifdef __mc68000__
+    info->total_vram -= 0x00080000;
+#endif
+
+#if 1
+    printk("aty_init: regbase = %lx, frame_buffer = %lx, total_vram = %x\n",
+	   info->ati_regbase, info->frame_buffer, info->total_vram);
+#endif
+
+    sense = read_aty_sense(info);
+    printk("monitor sense = %x\n", sense);
+#ifdef __powerpc__
+    if (default_vmode == VMODE_NVRAM) {
+	default_vmode = nvram_read_byte(NV_VMODE);
+	init = get_aty_struct(default_vmode, info);
+	if (default_vmode <= 0 || default_vmode > VMODE_MAX || init == 0)
+	    default_vmode = VMODE_CHOOSE;
+    }
+    if (default_vmode == VMODE_CHOOSE)
+#endif
+	default_vmode = map_monitor_sense(sense);
+
+    init = get_aty_struct(default_vmode, info);
+    if (!init)
+	default_vmode = VMODE_640_480_60;
+
+    /*
+     * Reduce the pixel size if we don't have enough VRAM.
+     */
+
+#ifdef __powerpc__
+    if (default_cmode == CMODE_NVRAM)
+	default_cmode = nvram_read_byte(NV_CMODE);
+#endif
+    if (default_cmode < CMODE_8 || default_cmode > CMODE_32)
+	default_cmode = CMODE_8;
+
+    init_par(&default_par, default_vmode, default_cmode);
+    while (aty_vram_reqd(&default_par) > info->total_vram) {
+	while (default_cmode > CMODE_8 &&
+	       aty_vram_reqd(&default_par) > info->total_vram) {
+	    --default_cmode;
+	    init_par(&default_par, default_vmode, default_cmode);
+	}
+	/*
+	 * Adjust the video mode smaller if there still is not enough VRAM
+	 */
+	if (aty_vram_reqd(&default_par) > info->total_vram)
+	    do {
+		default_vmode--;
+		init_par(&default_par, default_vmode, default_cmode);
+		init = get_aty_struct(default_vmode, info);
+	    } while ((init == 0) &&
+		     (default_vmode > VMODE_640_480_60));
+    }
+
+    if (info->chip_type == MACH64_GT_ID &&
+	(aty_ld_le32(CONFIG_STAT0, info) & 7) == 5
+	&& init->crtc_gen_cntl[1] == 0) {
+	    default_vmode = VMODE_640_480_67;
+	    default_cmode = CMODE_8;
+	    init_par(&default_par, default_vmode, default_cmode);
+    }
+
+    switch (info->chip_type) {
+	case MACH64_GX_ID:
+	    strcat(atyfb_name, "GX");
+	    break;
+	case MACH64_VT_ID:
+	    strcat(atyfb_name, "VT");
+	    break;
+	case MACH64_GT_ID:
+	    strcat(atyfb_name, "GT");
+	    break;
+	default:
+	    break;
+    }
+    strcpy(info->fb_info.modename, atyfb_name);
+    info->fb_info.node = -1;
+    info->fb_info.fbops = &atyfb_ops;
+    info->fb_info.disp = &fb_disp;
+    info->fb_info.fontname[0] = '\0';
+    info->fb_info.changevar = NULL;
+    info->fb_info.switch_con = &atyfbcon_switch;
+    info->fb_info.updatevar = &atyfbcon_updatevar;
+    info->fb_info.blank = &atyfbcon_blank;
+
+    for (j = 0; j < 16; j++) {
+	k = color_table[j];
+	info->palette[j].red = default_red[k];
+	info->palette[j].green = default_grn[k];
+	info->palette[j].blue = default_blu[k];
+    }
+
+    err = register_framebuffer(&info->fb_info);
+    if (err < 0)
+	return 0;
+    atyfb_set_par(&default_par, info);
+    encode_var(&var, &default_par, info);
+    atyfb_set_var(&var, -1, &info->fb_info);
+
+    printk("fb%d: %s frame buffer device on %s\n",
+	   GET_FB_IDX(info->fb_info.node), atyfb_name, name);
+#ifdef __mc68000__
+    bha_delay(3);
+#endif
+
+    return 1;
+}
+
+__initfunc(void atyfb_init(void))
+{
+#if defined(CONFIG_FB_OF)
+    /* We don't want to be called like this. */
+    /* We rely on Open Firmware (offb) instead. */
+#elif defined(CONFIG_PCI)
+    /* Anyone who wants to probe for a PCI ATI chip? */
+#elif defined(__mc68000__)
+    int m64_num;
+    struct fb_info_aty *info;
+
+    for (m64_num = 0; m64_num < mach64_count; m64_num++) {
+	if (!phys_vmembase[m64_num] || !phys_size || !phys_guiregbase[m64_num])
+	    continue;
+
+	info = kmalloc(sizeof(struct fb_info_aty), GFP_ATOMIC);
+
+	/*
+	 *  Map the video memory (physical address given) to somewhere in the
+	 *  kernel address space.
+	 */
+	info->frame_buffer = kernel_map(phys_vmembase[m64_num],
+					phys_size[m64_num],
+					KERNELMAP_NOCACHE_SER, NULL);
+	info->ati_regbase = kernel_map(phys_guiregbase[m64_num], 0x10000,
+				       KERNELMAP_NOCACHE_SER, NULL)+0xFC00ul;
+
+	if (!aty_init(info, "ISA bus")) {
+	    kfree(info);
+	    return;
+	}
+    }
+#endif
+}
+
+#ifdef CONFIG_FB_OF
+__initfunc(void atyfb_of_init(struct device_node *dp))
+{
     unsigned long addr;
     u8 bus, devfn;
     u16 cmd;
@@ -1393,13 +1599,11 @@ __initfunc(unsigned long atyfb_of_init(unsigned long mem_start,
 	    printk("Warning: expecting 1 or 3 addresses for ATY (got %d)",
 		   dp->n_addrs);
 
-	info = (struct fb_info_aty *)mem_start;
-	mem_start += sizeof(struct fb_info_aty);
+	info = kmalloc(sizeof(struct fb_info_aty), GFP_ATOMIC);
 
 	info->ati_regbase = (unsigned long)ioremap(0x7ffc00+
 						   dp->addrs[0].address,
 						   0x1000);
-	info->aty_cmap_regs = (struct aty_cmap_regs *)(info->ati_regbase+0xc0);
 
 	/* enable memory-space accesses using config-space command register */
 	if (pci_device_loc(dp, &bus, &devfn) == 0) {
@@ -1409,67 +1613,6 @@ __initfunc(unsigned long atyfb_of_init(unsigned long mem_start,
 		pcibios_write_config_word(bus, devfn, PCI_COMMAND, cmd);
 	    }
 	}
-	info->chip_type = (aty_ld_le32(CONFIG_CHIP_ID, info) & CFG_CHIP_TYPE);
-
-	i = aty_ld_le32(MEM_CNTL, info);
-	if (info->chip_type != MACH64_GT_ID)
-	    switch (i & MEM_SIZE_ALIAS) {
-		case MEM_SIZE_512K:
-		    info->total_vram = 0x80000;
-		    break;
-		case MEM_SIZE_1M:
-		    info->total_vram = 0x100000;
-		    break;
-		case MEM_SIZE_2M:
-		    info->total_vram = 0x200000;
-		    break;
-		case MEM_SIZE_4M:
-		    info->total_vram = 0x400000;
-		    break;
-		case MEM_SIZE_6M:
-		    info->total_vram = 0x600000;
-		    break;
-		case MEM_SIZE_8M:
-		    info->total_vram = 0x800000;
-		    break;
-		default:
-		    info->total_vram = 0x80000;
-	    }
-	else
-	    switch (i & 0xF) {	/* 0xF used instead of MEM_SIZE_ALIAS */
-		case MEM_SIZE_512K:
-		    info->total_vram = 0x80000;
-		    break;
-		case MEM_SIZE_1M:
-		    info->total_vram = 0x100000;
-		    break;
-		case MEM_SIZE_2M_GTB:
-		    info->total_vram = 0x200000;
-		    break;
-		case MEM_SIZE_4M_GTB:
-		    info->total_vram = 0x400000;
-		    break;
-		case MEM_SIZE_6M_GTB:
-		    info->total_vram = 0x600000;
-		    break;
-		case MEM_SIZE_8M_GTB:
-		    info->total_vram = 0x800000;
-		    break;
-		default:
-		    info->total_vram = 0x80000;
-	    }
-
-#if 1
-	printk("aty_display_init: node = %p, addrs = ", dp->node);
-	printk(" %x(%x)", dp->addrs[0].address, dp->addrs[0].size);
-	printk(", intrs =");
-	for (i = 0; i < dp->n_intrs; ++i)
-	    printk(" %x", dp->intrs[i].line);
-	printk("\nregbase: %lx pci loc: %x:%x total_vram: %x cregs: %p\n",
-	       info->ati_regbase, bus, devfn, info->total_vram,
-	       info->aty_cmap_regs);
-#endif
-
 	/* Map in frame buffer */
 	addr = dp->addrs[0].address;
 
@@ -1478,101 +1621,10 @@ __initfunc(unsigned long atyfb_of_init(unsigned long mem_start,
 	info->frame_buffer = (unsigned long)__ioremap(addr, 0x800000,
 						      _PAGE_WRITETHRU);
 
-	if (default_vmode != -1) {
-	    sense = read_aty_sense(info);
-	    printk("monitor sense = %x\n", sense);
-	    if (default_vmode == VMODE_NVRAM) {
-		default_vmode = nvram_read_byte(NV_VMODE);
-		init = get_aty_struct(default_vmode, info);
-		if (default_vmode <= 0 || default_vmode > VMODE_MAX ||
-		    init == 0)
-		    default_vmode = VMODE_CHOOSE;
-	    }
-	    if (default_vmode == VMODE_CHOOSE)
-		default_vmode = map_monitor_sense(sense);
-
-	    init = get_aty_struct(default_vmode, info);
-	    if (!init)
-		default_vmode = VMODE_640_480_60;
+	if (!aty_init(info, dp->full_name)) {
+	    kfree(info);
+	    return;
 	}
-
-	/*
-	 * Reduce the pixel size if we don't have enough VRAM.
-	 */
-
-	if (default_cmode == CMODE_NVRAM)
-	    default_cmode = nvram_read_byte(NV_CMODE);
-	if (default_cmode < CMODE_8 || default_cmode > CMODE_32)
-	    default_cmode = CMODE_8;
-
-	init_par(&default_par, default_vmode, default_cmode);
-	while (aty_vram_reqd(&default_par) > info->total_vram) {
-	    while (default_cmode > CMODE_8 &&
-		   aty_vram_reqd(&default_par) > info->total_vram) {
-		--default_cmode;
-		init_par(&default_par, default_vmode, default_cmode);
-	    }
-	    /*
-	     * adjust the video mode smaller if there still is not enough VRAM
-	     */
-	    if (aty_vram_reqd(&default_par) > info->total_vram)
-		do {
-		    default_vmode--;
-		    init_par(&default_par, default_vmode, default_cmode);
-		    init = get_aty_struct(default_vmode, info);
-		} while ((init == 0) &&
-			 (default_vmode > VMODE_640_480_60));
-	}
-
-	if (info->chip_type == MACH64_GT_ID &&
-	    (aty_ld_le32(CONFIG_STAT0, info) & 7) == 5
-	    && init->crtc_gen_cntl[1] == 0) {
-		default_vmode = VMODE_640_480_67;
-		default_cmode = CMODE_8;
-		init_par(&default_par, default_vmode, default_cmode);
-	}
-
-	switch (info->chip_type) {
-	    case MACH64_GX_ID:
-		strcat(atyfb_name, "GX");
-		break;
-	    case MACH64_VT_ID:
-		strcat(atyfb_name, "VT");
-		break;
-	    case MACH64_GT_ID:
-		strcat(atyfb_name, "GT");
-		break;
-	    default:
-		break;
-	}
-	strcpy(info->fb_info.modename, atyfb_name);
-	info->fb_info.node = -1;
-	info->fb_info.fbops = &atyfb_ops;
-	info->fb_info.disp = &fb_disp;
-	info->fb_info.fontname[0] = '\0';
-	info->fb_info.changevar = NULL;
-	info->fb_info.switch_con = &atyfbcon_switch;
-	info->fb_info.updatevar = &atyfbcon_updatevar;
-	info->fb_info.blank = &atyfbcon_blank;
-
-	err = register_framebuffer(&info->fb_info);
-	if (err < 0) {
-	    mem_start -= sizeof(struct fb_info_aty);
-	    return mem_start;
-	}
-
-	for (i = 0; i < 16; i++) {
-	    int j = color_table[i];
-	    info->palette[i].red = default_red[j];
-	    info->palette[i].green = default_grn[j];
-	    info->palette[i].blue = default_blu[j];
-	}
-	atyfb_set_par(&default_par, info);
-	encode_var(&var, &default_par, info);
-	atyfb_set_var(&var, -1, &info->fb_info);
-
-	printk("fb%d: %s frame buffer device on %s\n",
-	       GET_FB_IDX(info->fb_info.node), atyfb_name, dp->full_name);
 
 #ifdef CONFIG_FB_COMPAT_XPMAC
 	if (!console_fb_info) {
@@ -1582,19 +1634,15 @@ __initfunc(unsigned long atyfb_of_init(unsigned long mem_start,
 	}
 #endif /* CONFIG_FB_COMPAT_XPMAC) */
     }
-
-    return mem_start;
 }
-#endif /* __powerpc__ */
+#endif /* CONFIG_FB_OF */
 
 
-/* XXX: doesn't work yet */
 __initfunc(void atyfb_setup(char *options, int *ints))
 {
     char *this_opt;
     int vmode;
     int depth;
-
     if (!options || !*options)
 	return;
 
@@ -1618,11 +1666,67 @@ __initfunc(void atyfb_setup(char *options, int *ints))
 		case 32:
 		    default_cmode = CMODE_32;
 		    break;
-	    };
+	    }
 	}
+#ifndef CONFIG_FB_OF
+	else if (!strncmp(this_opt, "Mach64:", 7)) {
+	    static unsigned char m64_num;
+	    static char mach64_str[80];
+	    strncpy(mach64_str, this_opt+7, 80);
+	    if (!store_video_par(mach64_str, m64_num)) {
+		m64_num++;
+		mach64_count = m64_num;
+	    }
+	}
+#endif /* !CONFIG_FB_OF */
     }
 }
 
+#ifndef CONFIG_FB_OF
+__initfunc(static int store_video_par(char *video_str, unsigned char m64_num))
+{
+    char *p;
+    unsigned long vmembase, size, guiregbase;
+
+    if (!(p = strtoke(video_str, ";")) || !*p)
+	goto mach64_invalid;
+    vmembase = simple_strtoul(p, NULL, 10);
+    if (!(p = strtoke(NULL, ";")) || !*p)
+	goto mach64_invalid;
+    size = simple_strtoul(p, NULL, 10);
+    if (!(p = strtoke(NULL, ";")) || !*p)
+	goto mach64_invalid;
+    guiregbase = simple_strtoul(p, NULL, 10);
+
+    phys_vmembase[m64_num] = vmembase;
+    phys_size[m64_num] = size;
+    phys_guiregbase[m64_num] = guiregbase;
+    return 0;
+
+mach64_invalid:
+    phys_vmembase[m64_num]   = 0;
+    return -1;
+}
+
+__initfunc(static char *strtoke(char *s, const char *ct))
+{
+    static char *ssave = NULL;
+    char *sbegin, *send;
+
+    sbegin  = s ? s : ssave;
+    if (!sbegin)
+	return NULL;
+    if (*sbegin == '\0') {
+	ssave = NULL;
+	return NULL;
+    }
+    send = strpbrk(sbegin, ct);
+    if (send && *send != '\0')
+	*send++ = '\0';
+    ssave = send;
+    return sbegin;
+}
+#endif /* !CONFIG_FB_OF */
 
 static int atyfbcon_switch(int con, struct fb_info *info)
 {
@@ -1765,13 +1869,13 @@ static void do_install_cmap(int con, struct fb_info *info)
      *  Accelerated functions
      */
 
-void aty_waitblit(struct fb_info_aty *info)
+static void aty_waitblit(struct fb_info_aty *info)
 {
     aty_WaitIdleEmpty(info);	/* Make sure that all commands have finished */
 }
 
-void aty_rectcopy(int srcx, int srcy, int dstx, int dsty, u_int width,
-		  u_int height, struct fb_info_aty *info)
+static void aty_rectcopy(int srcx, int srcy, int dstx, int dsty, u_int width,
+			 u_int height, struct fb_info_aty *info)
 {
     u_int direction = 0;
 
@@ -1809,8 +1913,8 @@ void aty_rectcopy(int srcx, int srcy, int dstx, int dsty, u_int width,
     aty_st_le32(DST_CNTL, (DST_X_LEFT_TO_RIGHT | DST_Y_TOP_TO_BOTTOM), info);
 }
 
-void aty_rectfill(int dstx, int dsty, u_int width, u_int height, u_int color,
-		  struct fb_info_aty *info)
+static void aty_rectfill(int dstx, int dsty, u_int width, u_int height,
+			 u_int color, struct fb_info_aty *info)
 {
     if (!width || !height)
 	return;

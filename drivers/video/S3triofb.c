@@ -23,7 +23,6 @@
 
 */
 
-#include <linux/module.h>
 #include <linux/kernel.h>
 #include <linux/errno.h>
 #include <linux/string.h>
@@ -106,7 +105,7 @@ static int s3trio_console_setmode(struct vc_mode *mode, int doit);
      *  Interface to the low level console driver
      */
 
-unsigned long s3triofb_init(unsigned long mem_start);
+void s3triofb_init(void);
 static int s3triofbcon_switch(int con, struct fb_info *info);
 static int s3triofbcon_updatevar(int con, struct fb_info *info);
 static void s3triofbcon_blank(int blank, struct fb_info *info);
@@ -297,15 +296,13 @@ static int s3trio_ioctl(struct inode *inode, struct file *file, u_int cmd,
     return -EINVAL;
 }
 
-__initfunc(unsigned long s3triofb_init(unsigned long mem_start))
+__initfunc(void s3triofb_init(void))
 {
 #ifdef __powerpc__
     /* We don't want to be called like this. */
     /* We rely on Open Firmware (offb) instead. */
-    return mem_start;
 #else /* !__powerpc__ */
     /* To be merged with cybervision */
-    return mem_start;
 #endif /* !__powerpc__ */
 }
 
@@ -413,8 +410,7 @@ __initfunc(int s3trio_init(struct device_node *dp)) {
      *  We heavily rely on OF for the moment. This needs fixing.
      */
 
-__initfunc(unsigned long s3triofb_init_of(unsigned long mem_start,
-					  struct device_node *dp))
+__initfunc(void s3triofb_init_of(struct device_node *dp))
 {
     int i, err, *pp, len;
     unsigned long address;
@@ -427,19 +423,19 @@ __initfunc(unsigned long s3triofb_init_of(unsigned long mem_start,
     if((pp = (int *)get_property(dp, "vendor-id", &len)) != NULL
 	&& *pp!=PCI_VENDOR_ID_S3) {
 	printk("%s: can't find S3 Trio board\n", dp->full_name);
-	return mem_start;
+	return;
     }
 
     if((pp = (int *)get_property(dp, "device-id", &len)) != NULL
 	&& *pp!=PCI_DEVICE_ID_S3_TRIO) {
 	printk("%s: can't find S3 Trio board\n", dp->full_name);
-	return mem_start;
+	return;
     }
 
     if ((pp = (int *)get_property(dp, "depth", &len)) != NULL
 	&& len == sizeof(int) && *pp != 8) {
 	printk("%s: can't use depth = %d\n", dp->full_name, *pp);
-	return mem_start;
+	return;
     }
     if ((pp = (int *)get_property(dp, "width", &len)) != NULL
 	&& len == sizeof(int))
@@ -622,12 +618,10 @@ __initfunc(unsigned long s3triofb_init_of(unsigned long mem_start,
 
     err = register_framebuffer(&fb_info);
     if (err < 0)
-	return mem_start;
+	return;
 
     printk("fb%d: S3 Trio frame buffer device on %s\n",
 	   GET_FB_IDX(fb_info.node), dp->full_name);
-
-    return mem_start;
 }
 
 

@@ -374,13 +374,13 @@ static struct nubus_device_specifier nb_video={
 	NULL
 };
 
-__initfunc(unsigned long macfb_init(unsigned long mem_start))
+__initfunc(void macfb_init(void))
 {
 	/* nubus_remap the video .. */
 	int err;
 
 	if (!MACH_IS_MAC) 
-		return mem_start;
+		return;
 
 	mac_xres=mac_bi_data.dimensions&0xFFFF;
 	mac_yres=(mac_bi_data.dimensions&0xFFFF0000)>>16;
@@ -423,7 +423,7 @@ __initfunc(unsigned long macfb_init(unsigned long mem_start))
 	if(err<0)
 	{
 		mac_boom(6);
-		return NULL;
+		return;
 	}
 
 	macfb_get_var(&disp.var, -1, &fb_info);
@@ -437,8 +437,6 @@ __initfunc(unsigned long macfb_init(unsigned long mem_start))
 
 	printk("fb%d: %s frame buffer device using %ldK of video memory\n",
 	       GET_FB_IDX(fb_info.node), fb_info.modename, mac_videosize>>10);
-
-	return mem_start;
 }
 
 #if 0
