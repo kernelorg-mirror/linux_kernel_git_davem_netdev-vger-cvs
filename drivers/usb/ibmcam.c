@@ -46,6 +46,8 @@
 #define	ENABLE_HEXDUMP	0	/* Enable if you need it */
 static int debug = 0;
 
+static int video_nr = -1;
+
 /* Completion states of the data parser */
 typedef enum {
 	scan_Continue,		/* Just parse next item */
@@ -3032,7 +3034,7 @@ static void *usb_ibmcam_probe(struct usb_device *dev, unsigned int ifnum,
 	usb_ibmcam_configure_video(ibmcam);
 	up (&ibmcam->lock);
 
-	if (video_register_device(&ibmcam->vdev, VFL_TYPE_GRABBER) == -1) {
+	if (video_register_device(&ibmcam->vdev, VFL_TYPE_GRABBER, video_nr) == -1) {
 		printk(KERN_ERR "video_register_device failed\n");
 		ibmcam = NULL; /* Do not free, it's preallocated */
 	}
