@@ -104,7 +104,7 @@ unsigned int csum_partial(const unsigned char * buff, int len, unsigned int sum)
 7:	    "
 	: "=a"(sum)
 	: "0"(sum), "c"(len), "S"(buff)
-	: "bx", "dx", "memory");
+	: "bx", "dx", "si", "cx", "memory");
 	return(sum);
 }
 
@@ -197,7 +197,7 @@ unsigned int csum_partial(const unsigned char * buf, int len, unsigned int sum) 
 80:          "
         : "=a"(sum)
         : "0"(sum), "c"(len), "S"(buf)
-        : "bx", "dx", "memory");
+        : "bx", "dx", "cx", "si", "memory");
         return(sum);
 }
 
@@ -331,7 +331,6 @@ unsigned int csum_partial_copy_generic (const char *src, char *dst,
 	movl	%9, %%ecx
 	xorl	%%eax,%%eax
 	rep ; stosb
-	notl	%%eax	# make csum invalid
 						#
 	jmp	5000b				#
 						#
@@ -353,7 +352,7 @@ unsigned int csum_partial_copy_generic (const char *src, char *dst,
 	  "0" (sum), "c" (len), "S" (src), "m" (dst),
 		"i" (-EFAULT), "m"(tmp_var),
 		"m" (len)
-	: "bx", "dx", "di", "memory" );
+	: "bx", "dx", "si", "di", "cx", "memory" );
 
     return(sum);
 }
@@ -416,7 +415,6 @@ ROUND (-16) ROUND(-12) ROUND(-8)  ROUND(-4)
 	movl	%4,%%ecx
 	xorl	%%eax,%%eax
 	rep ; stosb
-	notl	%%eax	# make csum invalid
 	jmp	7b
 6001:	movl    %1, %%ebx	
 	jmp	6000b	
@@ -429,7 +427,7 @@ ROUND (-16) ROUND(-12) ROUND(-8)  ROUND(-4)
 	  "0"(sum), "m"(len), "S"(src), "D" (dst),
 	  "i" (-EFAULT),
 	  "m" (dst)
-        : "bx", "cx", "dx", "memory" );
+        : "bx", "cx", "si", "di", "dx", "memory" );
 	return(sum);
 }
 
