@@ -9,6 +9,12 @@
 #include <asm/page.h>
 #include <asm/pgtable.h>
 
+struct ctx_list *ctx_list_pool;  /* Dynamically allocated */
+struct ctx_list ctx_free;       /* Free list */
+struct ctx_list ctx_used;       /* Used list of contexts */
+
+void (*update_mmu_cache)(struct vm_area_struct *vma, unsigned long address, pte_t pte);
+
 void (*invalidate)(void);
 
 unsigned int pmd_shift, pmd_size, pmd_mask;
@@ -27,7 +33,7 @@ unsigned long (*pgd_page)(pgd_t);
 
 void (*sparc_update_rootmmu_dir)(struct task_struct *, pgd_t *pgdir);
 unsigned long (*(vmalloc_start))(void);
-void (*switch_to_context)(int);
+void (*switch_to_context)(void *vtask);
 
 int (*pte_none)(pte_t);
 int (*pte_present)(pte_t);
