@@ -1,4 +1,4 @@
-/*  $Id: signal32.c,v 1.18 1997-06-24 17:44:15 davem Exp $
+/*  $Id: signal32.c,v 1.19 1997-06-26 12:47:40 jj Exp $
  *  arch/sparc64/kernel/signal32.c
  *
  *  Copyright (C) 1991, 1992  Linus Torvalds
@@ -403,7 +403,7 @@ static inline void new_setup_frame32(struct sigaction *sa, struct pt_regs *regs,
 	membar		#StoreStore
 	stxa		%%g0, [%0] %2
 	stxa		%%g0, [%1] %2
-	flush		%%g4
+	flush		%%g0
 "	: /* no outputs */
 	: "r" (((unsigned long)&(sf->insns[0])) & ~(PAGE_MASK)),
 	  "r" ((((unsigned long)&(sf->insns[0])) & ~(PAGE_MASK)) + PAGE_SIZE),

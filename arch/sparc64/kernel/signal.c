@@ -1,4 +1,4 @@
-/*  $Id: signal.c,v 1.14 1997-06-25 19:38:54 davem Exp $
+/*  $Id: signal.c,v 1.15 1997-06-26 12:47:33 jj Exp $
  *  arch/sparc64/kernel/signal.c
  *
  *  Copyright (C) 1991, 1992  Linus Torvalds
@@ -375,7 +375,7 @@ new_setup_frame(struct sigaction *sa, struct pt_regs *regs,
 	membar		#StoreStore
 	stxa		%%g0, [%0] %2
 	stxa		%%g0, [%1] %2
-	flush		%%g4
+	flush		%%g0
 "	: /* no outputs */
 	: "r" (((unsigned long)&(sf->insns[0])) & ~(PAGE_MASK)),
 	  "r" ((((unsigned long)&(sf->insns[0])) & ~(PAGE_MASK)) + PAGE_SIZE),

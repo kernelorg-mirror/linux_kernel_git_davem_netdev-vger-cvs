@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.33 1997-06-21 11:52:44 jj Exp $
+/* $Id: entry.S,v 1.34 1997-06-26 12:47:13 jj Exp $
  * arch/sparc64/kernel/entry.S:  Sparc64 trap low-level entry points.
  *
  * Copyright (C) 1995,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -156,13 +156,11 @@ do_fpdis:
 	faddd		%f0, %f2, %f40
 	fmuld		%f0, %f2, %f42
 
-	sethi		%uhi(KERNBASE), %g5		! wheee, empty_zero_page
 	faddd		%f0, %f2, %f44
 	fmuld		%f0, %f2, %f46
 	ldx		[%g3 + AOFF_task_flags], %g2
 	faddd		%f0, %f2, %f48
 	fmuld		%f0, %f2, %f50
-	sllx		%g5, 32, %g5
 	or		%g2, %g4, %g2
 	faddd		%f0, %f2, %f52
 	fmuld		%f0, %f2, %f54
@@ -171,7 +169,7 @@ do_fpdis:
 	fmuld		%f0, %f2, %f58
 
 	faddd		%f0, %f2, %f60
-	ldx		[%g5], %fsr
+	ldx		[%g0], %fsr			! wheee, empty_zero_page
 	b,pt		%xcc, fpdis_exit
 	 wr		%g0, 0, %gsr
 
@@ -219,16 +217,12 @@ do_ivec:
 	 mov		0x40, %g2
 
 	/* Load up Interrupt Vector Data 0 register. */
-	sethi		%uhi(ivector_to_mask), %g4
 	ldxa		[%g2] ASI_UDB_INTR_R, %g3
-	or		%g4, %ulo(ivector_to_mask), %g4
-	and		%g3, 0x7ff, %g3
-	sllx		%g4, 32, %g4
 	sethi		%hi(ivector_to_mask), %g5
+	and		%g3, 0x7ff, %g3
+	orcc		%g5, %lo(ivector_to_mask), %g5
 	sllx		%g3, 3, %g3
-	or		%g5, %lo(ivector_to_mask), %g5
-	add		%g5, %g4, %g4
-	ldx		[%g4 + %g3], %g2
+	ldx		[%g5 + %g3], %g2
 	brz,pn		%g2, do_ivec_spurious
 	 nop
 
@@ -282,25 +276,21 @@ breakpoint_trap:
 
 sys_pipe:
 	sethi		%hi(sparc_pipe), %g1
-	add		%g1, %g4, %g1
 	jmpl		%g1 + %lo(sparc_pipe), %g0
 	 add		%sp, STACK_BIAS + REGWIN_SZ, %o0
 
 sys_nis_syscall:
 	sethi		%hi(c_sys_nis_syscall), %g1
-	add		%g1, %g4, %g1
 	jmpl		%g1 + %lo(c_sys_nis_syscall), %g0
 	 add		%sp, STACK_BIAS + REGWIN_SZ, %o0
 
 sys_execve:
 	sethi		%hi(sparc_execve), %g1
-	add		%g1, %g4, %g1
 	jmpl		%g1 + %lo(sparc_execve), %g0
 	 add		%sp, STACK_BIAS + REGWIN_SZ, %o0
 
 sys32_execve:
 	sethi		%hi(sparc32_execve), %g1
-	add		%g1, %g4, %g1
 	jmpl		%g1 + %lo(sparc32_execve), %g0
 	 add		%sp, STACK_BIAS + REGWIN_SZ, %o0
 
@@ -379,9 +369,8 @@ sys_clone:
 
 linux_sparc_ni_syscall:
 	sethi		%hi(sys_ni_syscall), %l7
-	or		%l7, %lo(sys_ni_syscall), %l7
 	ba,pt		%xcc,syscall_is_too_hard
-	 add		%l7, %g4, %l7
+	 or		%l7, %lo(sys_ni_syscall), %l7
 
 linux_fast_syscall:
 	andn		%l7, 3, %l7
@@ -412,7 +401,6 @@ ret_from_syscall:
 linux_sparc_syscall:
 	/* Direct access to user regs, must faster. */
 	cmp		%g1, NR_SYSCALLS
-	add		%l7, %g4, %l7
 	bgeu,pn		%xcc, linux_sparc_ni_syscall
 	 sll		%g1, 3, %l4
 	ldx		[%l7 + %l4], %l7
@@ -423,7 +411,7 @@ linux_sparc_syscall:
 	.globl	syscall_is_too_hard
 syscall_is_too_hard:
 #ifdef SYSCALL_TRACING	/* Debugging... */
-	mov		%g1, %o0				! o0=scall, o1=ptregs
+	 mov		%g1, %o0				! o0=scall, o1=ptregs
 	call		syscall_trace_entry
 	 add		%sp, STACK_BIAS + REGWIN_SZ, %o1
 #endif

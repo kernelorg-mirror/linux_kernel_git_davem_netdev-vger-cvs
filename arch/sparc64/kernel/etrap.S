@@ -1,4 +1,4 @@
-/* $Id: etrap.S,v 1.25 1997-06-25 06:42:37 davem Exp $
+/* $Id: etrap.S,v 1.26 1997-06-26 12:47:17 jj Exp $
  * etrap.S: Preparing for entry into the kernel on Sparc V9.
  *
  * Copyright (C) 1996, 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -54,14 +54,12 @@ etrap_after_fpu:rdpr			%tpc, %g3
 		sll			%g6, 3, %g6
 		wrpr			%g3, 0, %otherwin
 		wrpr			%g6, 0, %wstate
-		sethi			%uhi(KERNBASE), %g3
 
 		wr			%g0, ASI_DMMU, %asi
-		sllx			%g3, 32, %g3
 		ldxa			[%g0 + PRIMARY_CONTEXT] %asi, %g2
 		stxa			%g0, [%g0 + PRIMARY_CONTEXT] %asi
 		stxa			%g2, [%g0 + SECONDARY_CONTEXT] %asi
-		flush			%g3
+		flush			%g0
 2:		wrpr			%g0, 0x0, %tl
 		or			%g1, 0, %l1
 
@@ -83,14 +81,14 @@ etrap_after_fpu:rdpr			%tpc, %g3
 		stx			%i3, [%sp + STACK_BIAS + REGWIN_SZ + PT_V9_I3]
 		stx			%i4, [%sp + STACK_BIAS + REGWIN_SZ + PT_V9_I4]
 
+		sethi			%uhi(PAGE_OFFSET), %g4
 		stx			%i5, [%sp + STACK_BIAS + REGWIN_SZ + PT_V9_I5]
 		stx			%i6, [%sp + STACK_BIAS + REGWIN_SZ + PT_V9_I6]
+		sllx			%g4, 32, %g4
 		stx			%i7, [%sp + STACK_BIAS + REGWIN_SZ + PT_V9_I7]
 		wrpr			%l1, (PSTATE_IE|PSTATE_AG|PSTATE_RMO), %pstate
-		sethi			%uhi(KERNBASE), %g4
-		rd			%pic, %g6
 		jmpl			%l2 + 0x4, %g0
-		 sllx			%g4, 32, %g4
+		 rd			%pic, %g6
 
 etrap_save_fpu:	and			%g3, FPRS_FEF, %g3
 		brz,pn			%g3, 2f

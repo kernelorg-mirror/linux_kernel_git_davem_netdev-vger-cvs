@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.40 1997-06-24 23:19:54 davem Exp $
+/* $Id: pgtable.h,v 1.41 1997-06-26 12:49:05 jj Exp $
  * pgtable.h: SpitFire page table operations.
  *
  * Copyright 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -51,7 +51,7 @@
 #define PTRS_PER_PAGE	(1UL << (PAGE_SHIFT-3))
 
 /* NOTE: TLB miss handlers depend heavily upon where this is. */
-#define VMALLOC_START		0xFFFFFc0000000000UL
+#define VMALLOC_START		0x0000000800000000UL
 #define VMALLOC_VMADDR(x)	((unsigned long)(x))
 
 #endif /* !(__ASSEMBLY__) */
@@ -185,12 +185,13 @@ extern __inline__ void flush_tlb_all(void)
 			     "stxa	%%g0, [%0] %2"
 			     : /* No outputs */
 			     : "r" (TLB_TAG_ACCESS), "i" (ASI_IMMU), "i" (ASI_DMMU));
-	for(entry = 0; entry < 62; entry++) {
+	for(entry = 0; entry < 61; entry++) {
 		spitfire_put_dtlb_data(entry, 0x0UL);
 		spitfire_put_itlb_data(entry, 0x0UL);
 	}
+	spitfire_put_itlb_data(61, 0x0UL);
 	membar("#Sync");
-	__asm__ __volatile__("flush %g4");
+	__asm__ __volatile__("flush %g0");
 	restore_flags(flags);
 }
 

@@ -1,4 +1,4 @@
-/* $Id: rtrap.S,v 1.24 1997-06-20 11:54:25 davem Exp $
+/* $Id: rtrap.S,v 1.25 1997-06-26 12:47:27 jj Exp $
  * rtrap.S: Preparing for return from trap on Sparc V9.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -18,11 +18,9 @@
 rtrap_clr_l6:	ba,pt			%xcc, rtrap
 		 clr			%l6
 rtrap:		sethi			%hi(bh_active), %l2
-		or			%l2, %lo(bh_active), %l2
 		sethi			%hi(bh_mask), %l1
-		or			%l1, %lo(bh_mask), %l1
-		ldx			[%l2 + %g4], %l4
-		ldx			[%l1 + %g4], %l7
+		ldx			[%l2 + %lo(bh_active)], %l4
+		ldx			[%l1 + %lo(bh_mask)], %l7
 
 		andcc			%l4, %l7, %g0
 		be,pt			%xcc, 2f
@@ -71,12 +69,10 @@ rt_after_fpu:	ldx			[%sp + PTREGS_OFF + PT_V9_G3], %g3
 
 		wrpr			%l2, %g0, %tpc
 		mov			PRIMARY_CONTEXT, %l7
-		wrpr			%o2, %g0, %tnpc
 		brnz,pn			%l3, kern_rtt
-		 sethi			%uhi(KERNBASE), %l5
-		sllx			%l5, 32, %l5
+		 wrpr			%o2, %g0, %tnpc
 		stxa			%l0, [%l7] ASI_DMMU
-		flush			%l5
+		flush			%g0
 
 		rdpr			%wstate, %l1
 		rdpr			%otherwin, %l2
@@ -92,8 +88,7 @@ rt_after_fpu:	ldx			[%sp + PTREGS_OFF + PT_V9_G3], %g3
 kern_rtt:	restore
 		retry
 to_user:	sethi			%hi(need_resched), %l0
-		or			%l0, %lo(need_resched), %l0
-		ld			[%l0 + %g4], %l0
+		ld			[%l0 + %lo(need_resched)], %l0
 		wrpr			%l7, PSTATE_IE, %pstate
 
 		brz,pt			%l0, check_signal

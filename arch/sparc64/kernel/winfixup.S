@@ -1,4 +1,4 @@
-/* $Id: winfixup.S,v 1.9 1997-06-20 11:54:33 davem Exp $
+/* $Id: winfixup.S,v 1.10 1997-06-26 12:47:53 jj Exp $
  *
  * winfixup.S: Handle cases where user stack pointer is found to be bogus.
  *
@@ -58,21 +58,19 @@ fill_fixup:
 	wr		%g0, 0x0, %fprs			! zap FPU just in case...
 	wrpr		%g2, 0x0, %wstate		! This must be consistant.
 	wrpr		%g0, 0x0, %otherwin		! We know this.
-	sethi		%uhi(KERNBASE), %g2		! Set this up
-	sllx		%g2, 32, %g2			! for the iflush
 	mov		PRIMARY_CONTEXT, %g1		! Change contexts...
 	stxa		%g0, [%g1] ASI_DMMU		! Back into the nucleus.
-	flush		%g2				! Flush instruction buffers
+	flush		%g0				! Flush instruction buffers
 	rdpr		%pstate, %l1			! Prepare to change globals.
 	mov		%g4, %o5			! Setup args for
 	mov		%g5, %o4			! final call to do_sparc64_fault.
 
 	wrpr		%g0, 0x0, %tl			! Out of trap levels.
 	wrpr		%l1, (PSTATE_IE | PSTATE_AG), %pstate
-	sethi		%uhi(KERNBASE), %g4		! Restore med-any global reg.
 	rd		%pic, %g6			! Get current as well.
+	sethi		%uhi(PAGE_OFFSET), %g4		! Prepare page_offset global reg
 	b,pt		%xcc, window_scheisse_merge	! And merge.
-	 sllx		%g4, 32, %g4			! Finish med-any reg setup.
+	 sllx		%g4, 32, %g4			! and finish it...
 
 	/* Be very careful about usage of the alternate globals here.
 	 * You cannot touch %g4/%g5 as that has the fault information
@@ -175,20 +173,19 @@ fill_fixup_mna:
 	wrpr		%g0, 0x0, %canrestore		! Standard etrap stuff.
 	wrpr		%g2, 0x0, %wstate		! This must be consistant.
 	wrpr		%g0, 0x0, %otherwin		! We know this.
-	sethi		%uhi(KERNBASE), %g2		! Set this up
-	sllx		%g2, 32, %g2			! for the iflush
 	mov		PRIMARY_CONTEXT, %g1		! Change contexts...
 	stxa		%g0, [%g1] ASI_DMMU		! Back into the nucleus.
-	flush		%g2				! Flush instruction buffers
+	flush		%g0				! Flush instruction buffers
 	rdpr		%pstate, %l1			! Prepare to change globals.
 	mov		%g4, %o5			! Setup args for
 	mov		%g5, %o4			! final call to do_sparc64_fault.
 	wrpr		%g0, 0x0, %tl			! Out of trap levels.
 	wrpr		%l1, (PSTATE_IE | PSTATE_AG), %pstate
-	sethi		%uhi(KERNBASE), %g4		! Restore med-any global reg.
-	rd		%pic, %g6			! Get current as well.
+	rd		%pic, %g6			! Get current.
+	sethi		%uhi(PAGE_OFFSET), %g4		! Set page_offset global reg.
 	b,pt		%xcc, window_mna_merge		! And merge.
-	 sllx		%g4, 32, %g4			! Finish med-any reg setup.
+	 sllx		%g4, 32, %g4			! Finish it.
+
 spill_fixup_mna:
 	rd		%pic, %g1
 	ld		[%g1 + AOFF_task_tss + AOFF_thread_flags], %g6

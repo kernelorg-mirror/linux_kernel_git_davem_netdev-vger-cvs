@@ -17,6 +17,7 @@
 #include <asm/head.h>
 #include <asm/ptrace.h>
 #include <asm/asi.h>
+#include <asm/page.h>
 
 	/* The problem with the "add with carry" instructions on Ultra
 	 * are two fold.  Firstly, they cannot pair with jack shit,
@@ -147,7 +148,7 @@ csum_partial_end_cruft:
 	or		%o5, %o4, %o4			! IEU0	Group
 	addcc		%o4, %o2, %o2			! IEU1	Group (regdep)
 	bcc,pt		%xcc, cfold			! CTI
-	 sethi		%uhi(KERNBASE), %g4		! IEU0
+	 sethi		%uhi(PAGE_OFFSET), %g4		! IEU0
 1:	b,pt		%xcc, cfold			! CTI	Group
 	 add		%o2, 1, %o2			! IEU0
 
@@ -231,7 +232,7 @@ cptbl:	CSUM_LASTCHUNK(%o0, 0xe8, %o2, %g2, %g3)
 	CSUM_LASTCHUNK(%o0, 0x18, %o2, %g2, %g3)
 	CSUM_LASTCHUNK(%o0, 0x08, %o2, %g2, %g3)
 cpte:	brnz,pn		%o3, csum_partial_end_cruft	! CTI	Group
-	 sethi		%uhi(KERNBASE), %g4		! IEU0
+	 sethi		%uhi(PAGE_OFFSET), %g4		! IEU0
 cfold:	rd		%pic, %g6			! LSU	Group + 4 clocks
 	sllx		%o2, 32, %o0			! IEU0	Group
 	addcc		%o2, %o0, %o0			! IEU1
@@ -478,7 +479,7 @@ cctbl:	CSUMCOPY_LASTCHUNK(%o0,%o1,%g7,0x68,%g2,%g3,%g4,%g5)
 	addc	%g0, %g7, %g7
 	andcc	%g1, 0xf, %o3		! check for low bits set
 ccte:	bne,pn	%icc, cc_end_cruft	! something left, handle it out of band
-	 sethi	%uhi(KERNBASE), %g4	! restore gfp
+	 sethi	%uhi(PAGE_OFFSET), %g4	! restore gfp
 	mov	%g7, %o0		! give em the computed checksum
 	sllx	%g4, 32, %g4		! finish gfp restoration
 	retl				! return
