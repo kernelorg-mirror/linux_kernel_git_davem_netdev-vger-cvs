@@ -33,8 +33,6 @@
  */
 unsigned long *swap_cache;
 
-int nr_swap_cache_pages = 0;
-
 #ifdef SWAP_CACHE_INFO
 unsigned long swap_cache_add_total = 0;
 unsigned long swap_cache_add_success = 0;
@@ -67,7 +65,6 @@ int add_to_swap_cache(unsigned long index, unsigned long entry)
 #ifdef SWAP_CACHE_INFO
 		swap_cache_add_success++;
 #endif
-		nr_swap_cache_pages++;
 		return 1;
 	}
 	return 0;

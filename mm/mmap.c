@@ -64,9 +64,9 @@ static inline int vm_enough_memory(long pages)
 
 	freepages = buffermem >> PAGE_SHIFT;
 	freepages += page_cache_size;
+	freepages >>= 1;
 	freepages += nr_free_pages;
 	freepages += nr_swap_pages;
-	freepages += nr_swap_cache_pages;
 	freepages -= num_physpages >> 4;
 	return freepages > pages;
 }
