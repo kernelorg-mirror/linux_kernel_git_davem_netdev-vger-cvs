@@ -1,4 +1,4 @@
-/* $Id: fault.c,v 1.108 1999-09-12 01:44:06 anton Exp $
+/* $Id: fault.c,v 1.109 1999-09-12 02:12:53 anton Exp $
  * fault.c:  Page fault handlers for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -150,7 +150,7 @@ static void unhandled_fault(unsigned long address, struct task_struct *tsk,
 		(tsk->mm ? tsk->mm->context : tsk->active_mm->context));
 	printk(KERN_ALERT "tsk->{mm,active_mm}->pgd = %08lx\n",
 		(tsk->mm ? (unsigned long) tsk->mm->pgd :
-		 	(unsigned long) tsk->active_mm->pgd))
+		 	(unsigned long) tsk->active_mm->pgd));
 	die_if_kernel("Oops", regs);
 }
 
