@@ -370,7 +370,6 @@ static int loop_clr_fd(struct loop_device *lo, kdev_t dev)
 static int loop_set_status(struct loop_device *lo, struct loop_info *arg)
 {
 	struct loop_info info;
-	int err;
 
 	if (!lo->lo_inode)
 		return -ENXIO;
@@ -428,7 +427,6 @@ static int loop_set_status(struct loop_device *lo, struct loop_info *arg)
 static int loop_get_status(struct loop_device *lo, struct loop_info *arg)
 {
 	struct loop_info	info;
-	int err;
 	
 	if (!lo->lo_inode)
 		return -ENXIO;

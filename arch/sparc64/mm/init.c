@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.84 1998-05-14 13:35:49 jj Exp $
+/*  $Id: init.c,v 1.85 1998-05-15 17:00:33 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -896,7 +896,6 @@ paging_init(unsigned long start_mem, unsigned long end_mem))
 	extern unsigned long phys_base;
 	extern void setup_tba(void);
 	extern pmd_t swapper_pmd_dir[1024];
-	extern pgd_t empty_pg_dir[1024];
 	unsigned long alias_base = phys_base + PAGE_OFFSET;
 	unsigned long pt;
 	unsigned long flags;
@@ -1095,12 +1094,12 @@ __initfunc(void mem_init(unsigned long start_mem, unsigned long end_mem))
 	{
 		/* Put empty_pg_dir on pgd_quicklist */
 		extern pgd_t empty_pg_dir[1024];
-		unsigned long addr = empty_pg_dir;
+		unsigned long addr = (unsigned long)empty_pg_dir;
 		
 		memset(empty_pg_dir, 0, sizeof(empty_pg_dir));
 		addr += alias_base;
 		mem_map[MAP_NR(addr)].pprev_hash = 0;
-		free_pgd_fast(addr);
+		free_pgd_fast((pgd_t *)addr);
 	}
 #endif
 

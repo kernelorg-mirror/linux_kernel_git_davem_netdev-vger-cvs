@@ -7,7 +7,7 @@
  *
  *	Adapted from linux/net/ipv4/af_inet.c
  *
- *	$Id: af_inet6.c,v 1.33 1998-05-08 21:06:32 davem Exp $
+ *	$Id: af_inet6.c,v 1.34 1998-05-15 17:00:58 davem Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -415,6 +415,11 @@ int ipv6_unload(void)
 	/* We keep internally 3 raw sockets */
 	return __this_module.usecount - 3;
 }
+#endif
+
+#if defined(MODULE) && defined(CONFIG_SYSCTL)
+extern void ipv6_sysctl_register(void);
+extern void ipv6_sysctl_unregister(void);
 #endif
 
 #ifdef MODULE

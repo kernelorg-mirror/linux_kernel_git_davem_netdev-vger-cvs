@@ -244,7 +244,7 @@ int minix_create(struct inode * dir, struct dentry *dentry, int mode)
 	return 0;
 }
 
-int minix_mknod(struct inode * dir, struct dentry *dentry, int mode, int rdev)
+int minix_mknod(struct inode * dir, struct dentry *dentry, int mode, kdev_t rdev)
 {
 	int error;
 	struct inode * inode;
