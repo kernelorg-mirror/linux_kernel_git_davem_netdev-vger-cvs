@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.24 1997/09/18 00:36:09 cort Exp $
+ * $Id: setup.c,v 1.25 1997/09/19 07:04:07 paulus Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -8,11 +8,13 @@
 #include <linux/sched.h>
 #include <linux/init.h>
 #include <linux/reboot.h>
+#include <linux/delay.h>
 
 #include <asm/cuda.h>
 #include <asm/residual.h>
 #include <asm/io.h>
 #include <asm/ide.h>
+#include <asm/prom.h>
 
 char saved_command_line[256];
 unsigned char aux_device_present;
@@ -131,30 +133,106 @@ void ide_init_hwif_ports (ide_ioreg_t *p, ide_ioreg_t base, int *irq)
 	
 }
 
-/*
- * Will merge more into here later  -- Cort
- */
 int get_cpuinfo(char *buffer)
 {
 	extern int pmac_get_cpuinfo(char *);
 	extern int chrp_get_cpuinfo(char *);	
 	extern int prep_get_cpuinfo(char *);
+	unsigned long len = 0;
+	unsigned long i;
+#ifndef __SMP__
+#define smp_num_cpus 1	
+#endif	
+
+	/*
+	 * For now just print info about the currently
+	 * active cpu until we actually load up data about
+	 * the cpus on boot
+	 * -- Cort
+	 */
+	for ( i = 0; i < smp_num_cpus ; i++ )
+	{		
+		len += sprintf(len+buffer,"processor\t: %lu\n",i);
+		len += sprintf(len+buffer,"cpu\t\t: ");
 	
+		switch (_get_PVR()>>16)
+		{
+		case 1:
+			len += sprintf(len+buffer, "601\n");
+			break;
+		case 3:
+			len += sprintf(len+buffer, "603\n");
+			break;
+		case 4:
+			len += sprintf(len+buffer, "604\n");
+			break;
+		case 6:
+			len += sprintf(len+buffer, "603e\n");
+			break;
+		case 7:
+			len += sprintf(len+buffer, "603ev\n");
+			break;
+		default:
+			len += sprintf(len+buffer, "unknown\n");
+			break;
+		}
+
+		if ( have_of() )
+		{
+			struct device_node *cpu_node;
+			int *fp;
+			
+			cpu_node = find_type_devices("cpu");
+			if ( !cpu_node ) break;
+			fp = (int *) get_property(cpu_node, "clock-frequency", NULL);
+			if ( !fp ) break;
+			len += sprintf(len+buffer, "clock\t\t: %dMHz\n",
+				       *fp / 1000000);
+		}
+		if ( is_prep && res.ResidualLength )
+			len += sprintf(len+buffer, "clock\t\t: %ldMHz\n",
+				       (res.VitalProductData.ProcessorHz > 1024) ?
+				       res.VitalProductData.ProcessorHz>>20 :
+				       res.VitalProductData.ProcessorHz);
+		
+		len += sprintf(len+buffer, "revision\t: %d.%d\n",
+			       (_get_PVR() & 0xff00) >> 8, _get_PVR() & 0xff);
+
+	}
+
+	len += sprintf(buffer+len, "bogomips\t: %lu.%02lu\n",
+		       (loops_per_sec+2500)/500000,
+		       (loops_per_sec+2500)/5000 % 100);
+  
+
+	/*
+	 * Ooh's and aah's info about zero'd pages in idle task
+	 */ 
+	{
+		extern unsigned int zerocount, zerototal, zeropage_hits,zeropage_calls;
+		len += sprintf(buffer+len,"zero pages\t: total %u (%luKb) "
+			       "current: %u (%luKb) hits: %u/%u (%u%%)\n",
+			       zerototal, (zerototal*PAGE_SIZE)>>10,
+			       zerocount, (zerocount*PAGE_SIZE)>>10,
+			       zeropage_hits,zeropage_calls,
+			       /* : 1 below is so we don't div by zero */
+			       (zeropage_hits*100) /
+			            ((zeropage_calls)?zeropage_calls:1));
+	}
 
 	switch (_machine)
 	{
 	case _MACH_Pmac:
-		return pmac_get_cpuinfo(buffer);
+		len += pmac_get_cpuinfo(buffer+len);
 		break;
 	case _MACH_prep:
-		return prep_get_cpuinfo(buffer);
+		len += prep_get_cpuinfo(buffer+len);
 		break;
 	case _MACH_chrp:
-		return chrp_get_cpuinfo(buffer);
+		len += chrp_get_cpuinfo(buffer+len);
 		break;
 	}
-	printk("Unknown machine %d in get_cpuinfo()\n",_machine);
-	return 0;
+	return len;
 }
 
 /*
@@ -167,7 +245,6 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 {
 	extern unsigned long initrd_start, initrd_end;
 	extern char cmd_line[256];
-	extern void prom_init(unsigned long,unsigned long,unsigned long);
 
 #ifdef CONFIG_PMAC /* cheat for now - perhaps a check for OF could tell us */
 #ifndef CONFIG_MACH_SPECIFIC	  
@@ -210,7 +287,7 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 		DMA_MODE_READ = 1;
 		DMA_MODE_WRITE = 2;
 #endif /* ! CONFIG_MACH_SPECIFIC */
-		prom_init(r3,r4,r5);
+		prom_init( (char *)r3, (int)r4, (void(*)(void *))r5);
 		break;
 	case _MACH_prep:
 #if !defined(CONFIG_MACH_SPECIFIC)

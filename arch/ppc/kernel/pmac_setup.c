@@ -252,42 +252,5 @@ void pmac_ide_init_hwif_ports(ide_ioreg_t *p, ide_ioreg_t base, int *irq)
 int
 pmac_get_cpuinfo(char *buffer)
 {
-	int pvr = _get_PVR();
-	char *model;
-	struct device_node *cpu;
-	int l, *fp;
-
-	l = 0;
-	cpu = find_type_devices("cpu");
-	if (cpu != 0) {
-		fp = (int *) get_property(cpu, "clock-frequency", NULL);
-		if (fp != 0)
-			l += sprintf(buffer, "%dMHz ", *fp / 1000000);
-	}
-
-	switch (pvr>>16) {
-	case 1:
-		model = "601";
-		break;
-	case 3:
-		model = "603";
-		break;
-	case 4:
-		model = "604";
-		break;
-	case 6:
-		model = "603e";
-		break;
-	case 7:
-		model = "603ev";
-		break;
-	case 9:
-		model = "604e";
-		break;
-	default:
-		model = "unknown";
-		break;
-	}
-	return l + sprintf(buffer+l, "PowerPC %s rev %d.%d\n", model,
-			   (pvr & 0xff00) >> 8, pvr & 0xff);
+	return 0;
 }

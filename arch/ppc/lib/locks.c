@@ -1,5 +1,5 @@
 /*
- * $Id: locks.c,v 1.4 1997/09/20 06:02:08 cort Exp $
+ * $Id: locks.c,v 1.5 1997/09/20 07:25:09 cort Exp $
  *
  * Locks for smp ppc 
  * 
@@ -124,13 +124,41 @@ void _write_unlock(rwlock_t *rw)
 	clear_bit(31,&(rw)->lock);
 }
 
-void __lock_kernel(void)
+void __lock_kernel(struct task_struct *task)
 {
+	/*if ( task->lock_depth > 0xffff )
+		printk("__lock_kernel(): %s lock depth %x\n",
+		       task->comm,task->lock_depth);*/
+	/* mine! */
+	if ( atomic_inc_return((atomic_t *) &task->lock_depth) == 1 )
+		klock_info.akp = smp_processor_id();
+	/* my kernel mode! mine!!! */
+}
+ 
+void __unlock_kernel(struct task_struct *task)
+{
+	/*if ( task->lock_depth == 0 )
+		printk("__unlock_kernel(): %s lock depth %x\n",
+		       task->comm,task->lock_depth);*/
+	if ( atomic_dec_and_test((atomic_t *) &task->lock_depth) )
+	{
+		klock_info.akp = NO_PROC_ID;		
+		klock_info.kernel_flag = 0;
+	}
+}	
+
+
+void reacquire_kernel_lock(struct task_struct *task, int cpu,int depth)
+{
+	if (depth)
+	{
+		__cli();
+		__lock_kernel(task);
+		task->lock_depth = depth;
+		__sti();
+       }
 }
 
-void __unlock_kernel(void)
-{
-}
 
 
 

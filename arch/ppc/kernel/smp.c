@@ -1,5 +1,5 @@
 /*
- * $Id: smp.c,v 1.1 1997/09/10 20:23:40 cort Exp $
+ * $Id: smp.c,v 1.2 1997/09/19 07:17:40 cort Exp $
  *
  * Smp support for ppc.
  *
@@ -77,7 +77,9 @@ void smp_setup(char *str, int *ints)
 
 void smp_callin(void)
 {
-	int cpuid = hard_smp_processor_id();
+	void calibrate_delay(void);
+	/*int cpuid = hard_smp_processor_id();*/
+	
 	printk("smp_callin()\n");
 	calibrate_delay();
 	current->mm->mmap->vm_page_prot = PAGE_SHARED;

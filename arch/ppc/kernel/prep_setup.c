@@ -81,49 +81,18 @@ prep_get_cpuinfo(char *buffer)
 	int len;
 	char *model;
   
-	switch (pvr>>16)
-	{
-	case 1:
-		model = "601";
-		break;
-	case 3:
-		model = "603";
-		break;
-	case 4:
-		model = "604";
-		break;
-	case 6:
-		model = "603e";
-		break;
-	case 7:
-		model = "603ev";
-		break;
-	default:
-		model = "unknown";
-		break;
-	}
-  
 #ifdef __SMP__
 #define CD(X)		(cpu_data[n].X)  
 #else
 #define CD(X) (X)
 #endif
   
-	len = sprintf(buffer,"processor\t: %d\n"
-		      "cpu\t\t: %s\n"
-		      "revision\t: %d.%d\n"
+	len = sprintf(buffer,
 		      "upgrade\t\t: %s\n"
-		      "clock\t\t: %dMHz\n"
 		      "bus clock\t: %dMHz\n"
 		      "machine\t\t: %s (sn %s)\n"
 		      "pci map\t\t: %s\n",
-		      0,
-		      model,
-		      MAJOR(pvr), MINOR(pvr),
 		      (inb(IBM_EQUIP_PRESENT) & 2) ? "not upgrade" : "upgrade",
-		      (res.VitalProductData.ProcessorHz > 1024) ?
-		      res.VitalProductData.ProcessorHz>>20 :
-		      res.VitalProductData.ProcessorHz,
 		      (res.VitalProductData.ProcessorBusHz > 1024) ?
 		      res.VitalProductData.ProcessorBusHz>>20 :
 		      res.VitalProductData.ProcessorBusHz,
@@ -131,7 +100,7 @@ prep_get_cpuinfo(char *buffer)
 		      res.VitalProductData.Serial,
 		      Motherboard_map_name
 		);
-  
+
 	/* print info about SIMMs */
 	len += sprintf(buffer+len,"simms\t\t: ");
 	for ( i = 0 ; (res.ActualNumMemories) && (i < MAX_MEMS) ; i++ )
@@ -195,25 +164,6 @@ prep_get_cpuinfo(char *buffer)
 		len += sprintf(buffer+len,"l2\t\t: not present\n");
 	}
 
-
-	len += sprintf(buffer+len, "bogomips\t: %lu.%02lu\n",
-		       (loops_per_sec+2500)/500000,
-		       (loops_per_sec+2500)/5000 % 100);
-  
-	/*
-	 * Ooh's and aah's info about zero'd pages in idle task
-	 */ 
-	{
-		extern unsigned int zerocount, zerototal, zeropage_hits,zeropage_calls;
-		len += sprintf(buffer+len,"zero pages\t: total %u (%uKb) "
-			       "current: %u (%uKb) hits: %u/%u (%lu%%)\n",
-			       zerototal, (zerototal*PAGE_SIZE)>>10,
-			       zerocount, (zerocount*PAGE_SIZE)>>10,
-			       zeropage_hits,zeropage_calls,
-			       /* : 1 below is so we don't div by zero */
-			       (zeropage_hits*100) /
-			            ((zeropage_calls)?zeropage_calls:1));
-	}
 	return len;
 }
 

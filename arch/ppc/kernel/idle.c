@@ -1,5 +1,5 @@
 /*
- * $Id: idle.c,v 1.7 1997/09/18 00:36:00 cort Exp $
+ * $Id: idle.c,v 1.8 1997/09/20 06:02:04 cort Exp $
  *
  * Idle daemon for PowerPC.  Idle daemon will handle any action
  * that needs to be taken when the system becomes idle.
@@ -144,7 +144,11 @@ int zero_paged(void *unused)
 	sprintf(current->comm, "zero_paged (idle)");
 	current->blocked = ~0UL;
 	
+#ifdef __SMP__
+	printk("Started zero_paged (cpu %d)\n", hard_smp_processor_id());
+#else
 	printk("Started zero_paged\n");
+#endif /* __SMP__ */
 	
 	__sti();
 	while ( 1 )
@@ -244,7 +248,11 @@ int power_saved(void *unused)
 	sprintf(current->comm, "power_saved (idle)");
 	current->blocked = ~0UL;
 	
+#ifdef __SMP__
+	printk("Power saving daemon started (cpu %d)\n", hard_smp_processor_id());
+#else
 	printk("Power saving daemon started\n");
+#endif /* __SMP__ */
 	
 	__sti();
 	while (1)

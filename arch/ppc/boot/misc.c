@@ -378,7 +378,7 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
   Elf32_Shdr *sh, *strtab_shdr;
   char *strtab;
   unsigned long i;
-  extern unsigned long start(void);
+  /*extern unsigned long start(void);*/
 
   
   output_data = (char *)0x0;	/* Points to 0 */
@@ -409,13 +409,14 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
   puts("Cksum: ");  puthex(cksum);  puts("\n");
   puts("Loaded at: ");  puthex(load_addr); puts(" ");  puthex(num_words+load_addr);
   puts("\n");
-  puts("Boot code relocated to: ");  puthex((unsigned long)start); puts(" ");
+  /*puts("Boot code relocated to: ");  puthex((unsigned long)start); puts(" ");
   puthex((unsigned long)(num_words+start));
-  puts("\n");
+  puts("\n");*/
   if (residual) {
     _bcopy((char *)residual, (char *)&hold_residual, sizeof(hold_residual));
     puts("Residual data at: ");  puthex((unsigned long)residual); puts(" ");
-    puthex((unsigned long)((unsigned long)(residual->ResidualLength) + residual));  puts("\n");
+    /*puthex((unsigned long)((unsigned long)(residual->ResidualLength) + (unsigned long)residual));*/
+    puts("\n");
     puts("Residual data relocated to: ");  puthex((unsigned long)&hold_residual); puts("\n");
   }
 
