@@ -1,4 +1,4 @@
-/* $Id: fb.h,v 1.28 1997-07-09 11:00:01 jj Exp $
+/* $Id: fb.h,v 1.29 1997-07-15 09:48:48 jj Exp $
  * fb.h: contains the definitions of the structures that various sun
  *       frame buffer can use to do console driver stuff.
  *
@@ -33,7 +33,7 @@ struct cg_cursor {
         struct  fbcurpos chot;	/* hot-spot */
         struct  fbcurpos size;	/* size of mask & image fields */
         struct	fbcurpos hwsize; /* hw max size */
-        int     bits[2][32];	/* space for mask & image bits */
+        int     bits[2][128];	/* space for mask & image bits */
 	char    color [6];	/* cursor colors */
 };
 
@@ -61,6 +61,8 @@ struct ffb_info {
 	unsigned long physbase;
 	struct ffb_fbc *fbc;
 	struct ffb_dac *dac;
+	int dac_rev;
+	u32	*clut;
 };
 
 struct leo_info {
