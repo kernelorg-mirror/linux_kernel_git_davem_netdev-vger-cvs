@@ -81,8 +81,6 @@ static int aux_count = 0;
 #define MAX_RETRIES	60		/* some aux operations take long time*/
 #if defined(__alpha__) && !defined(CONFIG_PCI)
 # define AUX_IRQ	9		/* Jensen is odd indeed */
-#elif defined(CONFIG_MBX)
-# define AUX_IRQ	12+16
 #else
 # define AUX_IRQ	12
 #endif

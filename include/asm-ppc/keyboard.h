@@ -22,11 +22,7 @@
 #include <asm-m68k/keyboard.h>
 #else
 
-#ifndef CONFIG_MBX
 #define KEYBOARD_IRQ			1
-#else /* CONFIG_MBX */
-#define KEYBOARD_IRQ			(1+16)
-#endif /* CONFIG_MBX */
 #define DISABLE_KBD_DURING_INTERRUPTS	0
 #define INIT_KBD
 

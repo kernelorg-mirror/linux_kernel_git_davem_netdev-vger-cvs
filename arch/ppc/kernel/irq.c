@@ -1,5 +1,5 @@
 /*
- * $Id: irq.c,v 1.96 1999/01/19 08:26:39 cort Exp $
+ * $Id: irq.c,v 1.97 1999/01/19 22:15:14 geert Exp $
  *
  *  arch/ppc/kernel/irq.c
  *
@@ -224,7 +224,7 @@ static struct hw_interrupt_type gatwick_pic = {
 };
 
 static struct hw_interrupt_type open_pic = {
-	" OPENPIC  ",
+	" OpenPIC  ",
 	NULL,
 	NULL,
 	NULL,
@@ -235,7 +235,7 @@ static struct hw_interrupt_type open_pic = {
 };
 #else
 static struct hw_interrupt_type ppc8xx_pic = {
-	" 8xx      ",
+	" 8xx SIU  ",
 	NULL,
 	NULL,
 	NULL,
@@ -254,7 +254,6 @@ int request_irq(unsigned int irq, void (*handler)(int, void *, struct pt_regs *)
 
 	if (irq >= NR_IRQS)
 		return -EINVAL;
-
 	if (!handler)
 	{
 		/* Free */
@@ -370,7 +369,7 @@ static void dispatch_handler(struct pt_regs *regs, int irq)
 	int status;
 	struct irqaction *action;
 	int cpu = smp_processor_id();
-
+	
 	mask_and_ack_irq(irq);
 	status = 0;
 	action = irq_desc[irq].action;
@@ -568,6 +567,7 @@ apus_out:
 	 */
 	bits = ((immap_t *)IMAP_ADDR)->im_siu_conf.sc_sivec;
 	irq = bits >> 26;
+	irq += ppc8xx_pic.irq_offset;
 	bits = 1UL << irq;
 #endif /* CONFIG_8xx */
 #if 0
@@ -609,7 +609,7 @@ int probe_irq_off (unsigned long irqs)
 
 static void i8259_mask_and_ack_irq(unsigned int irq_nr)
 {
-	if ( irq_nr >= 16 )	
+	if ( irq_nr >= i8259_pic.irq_offset )	
 		irq_nr -= i8259_pic.irq_offset;
 	if (irq_nr > 7) {
 		cached_A1 |= 1 << (irq_nr-8);
@@ -635,7 +635,7 @@ static void i8259_set_irq_mask(int irq_nr)
 
 static void i8259_mask_irq(unsigned int irq_nr)
 {
-	if ( irq_nr >= 16 )	
+	if ( irq_nr >= i8259_pic.irq_offset )	
 		irq_nr -= i8259_pic.irq_offset;
 	if ( irq_nr < 8 )
 		cached_21 |= 1 << irq_nr;
@@ -647,7 +647,7 @@ static void i8259_mask_irq(unsigned int irq_nr)
 static void i8259_unmask_irq(unsigned int irq_nr)
 {
   
-	if ( irq_nr >= 16 )	
+	if ( irq_nr >= i8259_pic.irq_offset )	
 		irq_nr -= i8259_pic.irq_offset;
 	if ( irq_nr < 8 )
 		cached_21 &= ~(1 << irq_nr);
@@ -878,6 +878,8 @@ static void mbx_mask_and_ack(unsigned int irq_nr)
 	/* this shouldn't be masked, we mask the 8259 if we need to -- Cort */
 	if ( irq_nr != ISA_BRIDGE_INT )
 		mbx_mask_irq(irq_nr);
+	if ( irq_nr >= ppc8xx_pic.irq_offset )
+		irq_nr -= ppc8xx_pic.irq_offset;
 	/* clear the pending bits */
 	((immap_t *)IMAP_ADDR)->im_siu_conf.sc_sipend = 1 << (31-irq_nr);
 }
@@ -885,12 +887,16 @@ static void mbx_mask_and_ack(unsigned int irq_nr)
 static void mbx_mask_irq(unsigned int irq_nr)
 {
 	if ( irq_nr == ISA_BRIDGE_INT ) return;
+	if ( irq_nr >= ppc8xx_pic.irq_offset )
+		irq_nr -= ppc8xx_pic.irq_offset;
 	cached_irq_mask[0] &= ~(1 << (31-irq_nr));
 	((immap_t *)IMAP_ADDR)->im_siu_conf.sc_simask =	cached_irq_mask[0];
 }
 
 static void mbx_unmask_irq(unsigned int irq_nr)
 {
+	if ( irq_nr >= ppc8xx_pic.irq_offset )
+		irq_nr -= ppc8xx_pic.irq_offset;
 	cached_irq_mask[0] |= (1 << (31-irq_nr));
 	((immap_t *)IMAP_ADDR)->im_siu_conf.sc_simask =	cached_irq_mask[0];
 }
@@ -1035,12 +1041,13 @@ void __init init_IRQ(void)
 #endif	
 	}
 #else /* CONFIG_8xx */
-	for ( i = 0 ; i < 16 ; i++ )
-		irq_desc[i].ctl = &ppc8xx_pic;
-	unmask_irq(5);
-
-	i8259_pic.irq_offset = 16;
+	ppc8xx_pic.irq_offset = 16;
 	for ( i = 16 ; i < 32 ; i++ )
+		irq_desc[i].ctl = &ppc8xx_pic;
+	unmask_irq(CPM_INTERRUPT);
+
+	/*i8259_pic.irq_offset = 16;*/
+	for ( i = 0 ; i < 16 ; i++ )
 		irq_desc[i].ctl = &i8259_pic;
 	i8259_init();
 	request_irq(ISA_BRIDGE_INT, mbx_i8259_action, 0, "8259 cascade", NULL);
