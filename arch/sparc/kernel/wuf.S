@@ -3,9 +3,10 @@
  * Copyright (C) 1995 David S. Miller
  */
 
-#include <asm/head.h>
 #include <asm/cprefix.h>
+#include <asm/contregs.h>
 #include <asm/page.h>
+#include <asm/ptrace.h>
 #include <asm/psr.h>
 #include <asm/asi.h>
 #include <asm/winmacro.h>
@@ -66,14 +67,17 @@
 	/* On 7-window Sparc the boot code patches fnwin_patch1
 	 * with the following instruction.
 	 */
-	.globl	fnwin_patch1_7win
+	.globl	fnwin_patch1_7win, fnwin_patch2_7win
 fnwin_patch1_7win:
-	srl	%t_wim, 7, %twin_tmp2
+	srl	%t_wim, 6, %twin_tmp2
 
+fnwin_patch2_7win:
+	and	%twin_tmp1, 0x7f, %twin_tmp1
 	/* END OF PATCH INSTRUCTIONS */
 
-	.globl	fill_window_entry, fnwin_patch1
+	.globl	fill_window_entry, fnwin_patch1, fnwin_patch2
 fill_window_entry:
+
 	/* LOCATION: Window 'T' */
 
 	/* Compute what the new %wim is going to be if we retrieve
@@ -81,8 +85,10 @@ fill_window_entry:
 	 */
 fnwin_patch1:
 	srl	%t_wim, 7, %twin_tmp2	! patched on 7win Sparcs
-	sll	%t_wim, 0x1, %twin_tmp1
+	sll	%t_wim, 1, %twin_tmp1
 	or	%twin_tmp1, %twin_tmp2, %twin_tmp1
+fnwin_patch2:
+	and	%twin_tmp1, 0xff, %twin_tmp1	! patched on 7win Sparcs
 
 	/* Now store it and branch conditionally based upon where
 	 * we have trapped from (ie. user or kernel).
@@ -119,7 +125,7 @@ fwin_from_kernel:
 	wr	%t_psr, 0x0, %psr
 	WRITE_PAUSE
 
-	jmpl	%t_pc, %g0
+	jmp	%t_pc
 	rett	%t_npc
 	/* We are done... */
 
@@ -148,7 +154,6 @@ fwin_user_stack_is_bolixed:
 	ld	[%l4 + %lo(C_LABEL(current))], %l4
 	ld	[%l4 + TASK_KSTACK_PG], %l5
 	add	%l5, (PAGE_SIZE - TRACEREG_SZ - STACKFRAME_SZ), %l5
-	andn	%l5, 0x7, %l5
 
 	/* Store globals into pt_regs frame. */
 	st	%g1, [%l5 + STACKFRAME_SZ + PT_G1]
@@ -264,7 +269,7 @@ fwin_user_finish_up_entry2:		! fill the delay slots
 	or	%g0, %g0, %l4
 	or	%g0, %g0, %l5
 
-	jmpl	%o6, %g0
+	jmp	%o6
 	rett	%o7
 	/* We are done... */
 
