@@ -1,4 +1,4 @@
-# $Id: config.in,v 1.74 1998/10/10 12:16:06 geert Exp $
+# $Id: config.in,v 1.75 1998/10/11 17:48:38 cort Exp $
 # For a description of the syntax of this configuration file,
 # see the Configure script.
 #
@@ -18,6 +18,10 @@ choice 'Machine Type' \
 	 PowerMac/PReP/CHRP	CONFIG_ALL_PPC \
   	 APUS           CONFIG_APUS \
 	 MBX		CONFIG_MBX" PowerMac
+
+if [ "$CONFIG_ALL_PPC" != "y" ];then
+  define_bool CONFIG_MACH_SPECIFIC y
+fi
 
 mainmenu_option next_comment
 comment 'Cross development support'
