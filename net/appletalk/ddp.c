@@ -1913,6 +1913,7 @@ static struct proto_ops SOCKOPS_WRAPPED(atalk_dgram_ops)=
 	sendmsg:	atalk_sendmsg,
 	recvmsg:	atalk_recvmsg,
 	mmap:		sock_no_mmap,
+	sendpage:	sock_no_sendpage,
 };
 
 #include <linux/smp_lock.h>

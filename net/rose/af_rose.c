@@ -1417,6 +1417,7 @@ static struct proto_ops SOCKOPS_WRAPPED(rose_proto_ops) = {
 	sendmsg:	rose_sendmsg,
 	recvmsg:	rose_recvmsg,
 	mmap:		sock_no_mmap,
+	sendpage:	sock_no_sendpage,
 };
 
 #include <linux/smp_lock.h>

@@ -610,7 +610,6 @@ ssize_t sock_writepage(struct file *file, struct page *page,
 		       int offset, size_t size, loff_t *ppos, int more)
 {
 	struct socket *sock;
-	char *kaddr;
 	int flags;
 
 	if (ppos != &file->f_pos)
@@ -622,36 +621,7 @@ ssize_t sock_writepage(struct file *file, struct page *page,
 	if (more)
 		flags |= MSG_MORE;
 
-	if (sock->ops->sendpage &&
-	    (sock->sk->route_caps&NETIF_F_SG) &&
-	    (sock->sk->route_caps&(NETIF_F_IP_CSUM|NETIF_F_NO_CSUM|NETIF_F_HW_CSUM))) {
-		return sock->ops->sendpage(sock, page, offset, size, flags);
-	} else {
-		ssize_t res;
-		struct msghdr msg;
-		struct iovec iov;
-		mm_segment_t old_fs;
-
-		kaddr = kmap(page);
-	
-		msg.msg_name=NULL;
-		msg.msg_namelen=0;
-		msg.msg_iov=&iov;
-		msg.msg_iovlen=1;
-		msg.msg_control=NULL;
-		msg.msg_controllen=0;
-		msg.msg_flags=flags;
-		iov.iov_base=kaddr+offset;
-		iov.iov_len=size;
-	
-		old_fs = get_fs();
-		set_fs(KERNEL_DS);
-		res = sock_sendmsg(sock, &msg, size);
-		set_fs(old_fs);
-
-		kunmap(page);
-		return res;
-	}
+	return sock->ops->sendpage(sock, page, offset, size, flags);
 }
 
 int sock_readv_writev(int type, struct inode * inode, struct file * file,

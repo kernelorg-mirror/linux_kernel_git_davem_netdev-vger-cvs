@@ -1286,6 +1286,7 @@ static struct proto_ops SOCKOPS_WRAPPED(x25_proto_ops) = {
 	sendmsg:	x25_sendmsg,
 	recvmsg:	x25_recvmsg,
 	mmap:		sock_no_mmap,
+	sendpage:	sock_no_sendpage,
 };
 
 #include <linux/smp_lock.h>
