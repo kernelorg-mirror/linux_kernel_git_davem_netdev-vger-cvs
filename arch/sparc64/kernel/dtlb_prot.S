@@ -1,4 +1,4 @@
-/* $Id: dtlb_prot.S,v 1.4 1997-02-25 20:00:03 jj Exp $
+/* $Id: dtlb_prot.S,v 1.5 1997-02-26 11:09:26 jj Exp $
  * dtlb_prot.S:	Fast TLB protection trap processing.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -52,7 +52,7 @@
 	 or		%g3, (_PAGE_WRITE|_PAGE_W|_PAGE_MODIFIED|_PAGE_ACCESSED), %g3
 
 	/* Blamo... */
-	stxa		%g3, [%g4 + %g1] ASI_AIUP /* FIXME: This is wrong, just to compile. */
+	stxa		%g3, [%g4 + %g1] ASI_DMMU
 	stxa		%g3, [%g0] ASI_DTLB_DATA_IN
 	retry
 

@@ -1,4 +1,4 @@
-/* $Id: head.S,v 1.8 1997-02-25 19:59:56 jj Exp $
+/* $Id: head.S,v 1.9 1997-02-26 11:09:25 jj Exp $
  * head.S: Initial boot code for the Sparc64 port of Linux.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -13,28 +13,20 @@
 #include <asm/pgtable.h>
 #include <asm/errno.h>
 
+/* This section from from _start to sparc64_boot_end should fit into
+   0xfffff80000004000 to 0xfffff80000008000 and will be sharing space
+   with bootup_user_stack, which is from 0xfffff80000004000 to
+   0xfffff80000006000 and bootup_kernel_stack, which is from
+   0xfffff80000006000 to 0xfffff80000008000. */
+
 	.text
-
-! 0xfffff80000004000
-! bootup_kernel_stack
-! 0xfffff80000006000
-! bootup_user_stack
-
-! 0xfffff80000008000
-
 	.globl	start, _start
 _start:
 start:
-
-! 0xfffff80000008000
-
-#include "ttable.S"
-
-        .global root_flags
-        .global ram_flags
-        .global root_dev
-        .global ramdisk_image
-        .global ramdisk_size
+bootup_user_stack:
+! 0xfffff80000004000
+	b	sparc64_boot
+	 rdpr	%ver, %g1			/* Get VERSION register.	*/
 
 /* This stuff has to be in sync with SILO and other potential boot loaders
  * Fields should be kept upward compatible and whenever any change is made,
@@ -56,8 +48,6 @@ ramdisk_size:
         .word   reboot_command
 
 sparc64_boot:
-	rdpr	%ver, %g1			/* Get VERSION register.	*/
-
 	/* We must be careful, 32-bit OpenBOOT will get confused if it
 	 * tries to save away a register window to a 64-bit kernel
 	 * stack address.  Flush all windows, disable interrupts,
@@ -117,7 +107,7 @@ execute_in_high_mem:
 	   but before firing up init we will use PROM a lot, so we
 	   lock it there now... */
 	sethi	%uhi(_PAGE_VALID), %g5
-	sethi	%hi(__p1275_start), %g3
+	sethi	%hi(0x8000), %g3
 	sllx	%g5, 32, %g5
 	mov	TLB_TAG_ACCESS, %g6
 	or	%g5, %g7, %g5
@@ -148,10 +138,8 @@ execute_in_high_mem:
 	add	%g5, %g4, %g5
 	wrpr	%g5, %tba
 
-/* bootup_kernel_stack is at PAGE_OFFSET + 0x4000, we set it from top, which
-   is at 0xfffff80000006000 - REGWIN_SZ and adjust stack bias */
-	sethi	%hi(0x5000), %g5
-	or	%g5, %lo(0x1000 - STACK_BIAS - REGWIN_SZ), %g5
+	sethi	%hi(bootup_kernel_stack + 0x2000 - STACK_BIAS - REGWIN_SZ), %g5
+	or	%g5, %lo(bootup_kernel_stack + 0x2000 - STACK_BIAS - REGWIN_SZ), %g5
 	add	%g5, %g4, %sp
 	mov	0, %fp
 	wrpr	%g0, PSTATE_PEF | PSTATE_PRIV, %pstate
@@ -164,8 +152,24 @@ execute_in_high_mem:
 	/* Off we go.... */
 	call	start_kernel
 	 nop
-
 	/* Not reached... */
+
+sparc64_boot_end:
+	.skip	0x2000 + _start - sparc64_boot_end
+bootup_user_stack_end:
+
+bootup_kernel_stack:
+	.skip	0x2000
+
+! 0xfffff80000008000
+
+#include "ttable.S"
+
+        .global root_flags
+        .global ram_flags
+        .global root_dev
+        .global ramdisk_image
+        .global ramdisk_size
 
 	.data
 	.align	8
