@@ -1,4 +1,4 @@
-/* $Id: unistd.h,v 1.23 1998-10-07 01:28:02 davem Exp $ */
+/* $Id: unistd.h,v 1.24 1998-12-03 08:13:31 davem Exp $ */
 #ifndef _SPARC64_UNISTD_H
 #define _SPARC64_UNISTD_H
 
@@ -430,70 +430,7 @@ static __inline__ pid_t wait(int * wait_stat)
 	return waitpid(-1,wait_stat,0);
 }
 
-/*
- * This is the mechanism for creating a new kernel thread.
- *
- * NOTE! Only a kernel-only process(ie the swapper or direct descendants
- * who haven't done an "execve()") should use this: it will work within
- * a system call from a "real" process, but the process memory space will
- * not be free'd until both the parent and the child have exited.
- */
-static __inline__ pid_t kernel_thread(int (*fn)(void *), void * arg, unsigned long flags)
-{
-	long retval;
-
-	__asm__ __volatile("mov %1, %%g1\n\t"
-			   "mov %2, %%o0\n\t"	   /* Clone flags. */
-			   "mov 0, %%o1\n\t"	   /* usp arg == 0 */
-			   "t 0x6d\n\t"		   /* Linux/Sparc clone(). */
-			   "brz,a,pn %%o1, 1f\n\t" /* Parent, just return. */
-			   " mov %%o0, %0\n\t"
-			   "jmpl %4, %%o7\n\t"	   /* Call the function. */
-			   " mov %5, %%o0\n\t"	   /* Set arg in delay. */
-			   "mov %3, %%g1\n\t"
-			   "t 0x6d\n\t"		   /* Linux/Sparc exit(). */
-			   /* Notreached by child. */
-			   "1:" :
-			   "=r" (retval) :
-			   "i" (__NR_clone), "r" (flags | CLONE_VM),
-			   "i" (__NR_exit),  "r" (fn), "r" (arg) :
-			   "g1", "o0", "o1", "memory", "cc");
-	return retval;
-}
-
-static __inline__ pid_t fork(void)
-{
-	long retval;
-
-	__asm__ __volatile("mov %1, %%g1\n\t"
-			   "t 0x6d\n\t"
-			   "brz,a,pn %%o1, 1f\n\t"
-			   " mov %%o0, %0\n\t"
-			   "mov %%g0, %0\n\t"
-			   "1:" :
-			   "=r" (retval) :
-			   "i" (__NR_fork) :
-			   "g1", "o0", "o1", "memory", "cc");
-	return retval;
-}
-
-static __inline__ pid_t clone(unsigned long flags, char *ksp)
-{
-	long retval;
-
-	__asm__ __volatile("mov %1, %%g1\n\t"
-			   "mov %2, %%o0\n\t"
-			   "mov %3, %%o1\n\t"
-			   "t 0x6d\n\t"
-			   "brz,a,pn %%o1, 1f\n\t"
-			   " mov %%o0, %0\n\t"
-			   "mov %%g0, %0\n\t"
-			   "1:" :
-			   "=r" (retval) :
-			   "i" (__NR_fork), "r" (flags), "r" (ksp) :
-			   "g1", "o0", "o1", "memory", "cc");
-	return retval;
-}
+extern pid_t kernel_thread(int (*fn)(void *), void * arg, unsigned long flags);
 
 #endif /* __KERNEL_SYSCALLS__ */
 
