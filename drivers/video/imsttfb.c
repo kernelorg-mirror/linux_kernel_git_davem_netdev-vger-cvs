@@ -130,17 +130,17 @@ enum {
 	CLKCTL		= 0x02,	/* (0x01) Miscellaneous Clock Control */
 	SYNCCTL		= 0x03,	/* (0x00) Sync Control */
 	HSYNCPOS	= 0x04,	/* (0x00) Horizontal Sync Position */
-	PWRMNGMT	= 0x05,	/* (0x00) Power Management  [multiples of 4 unblack screen] */
-	DACOP		= 0x06,	/* (0x02) DAC Operation  [0-3 coloured, 4-7 green, odd light, even dark] */
+	PWRMNGMT	= 0x05,	/* (0x00) Power Management */
+	DACOP		= 0x06,	/* (0x02) DAC Operation */
 	PALETCTL	= 0x07,	/* (0x00) Palette Control */
 	SYSCLKCTL	= 0x08,	/* (0x01) System Clock Control */
 	PIXFMT		= 0x0a,	/* () Pixel Format  [bpp >> 3 + 2] */
 	BPP8		= 0x0b,	/* () 8 Bits/Pixel Control */
-	BPP16		= 0x0c, /* () 16 Bits/Pixel Control  [15 or 1 for 555] */
+	BPP16		= 0x0c, /* () 16 Bits/Pixel Control  [bit 1=1 for 565] */
 	BPP24		= 0x0d,	/* () 24 Bits/Pixel Control */
 	BPP32		= 0x0e,	/* () 32 Bits/Pixel Control */
-	PIXCTL1		= 0x10, /* (0x05) Pixel PLL Control 1  [5-7 ok] */
-	PIXCTL2		= 0x11,	/* (0x00) Pixel PLL Control 2  [multiples of 20 ok] */
+	PIXCTL1		= 0x10, /* (0x05) Pixel PLL Control 1 */
+	PIXCTL2		= 0x11,	/* (0x00) Pixel PLL Control 2 */
 	SYSCLKN		= 0x15,	/* () System Clock N (System PLL Reference Divider) */
 	SYSCLKM		= 0x16,	/* () System Clock M (System PLL VCO Divider) */
 	SYSCLKP		= 0x17,	/* () System Clock P */
@@ -149,18 +149,19 @@ enum {
 	 * Dot clock rate is 20MHz * (m + 1) / ((n + 1) * (p ? 2 * p : 1)
 	 * c is charge pump bias which depends on the VCO frequency  
 	 */
-	PIXCLKM		= 0x20,	/* () Pixel Clock M */
-	PIXCLKN		= 0x21,	/* () Pixel Clock N */
-	PIXCLKP		= 0x22,	/* () Pixel Clock P */
-	PIXCLKC		= 0x23,	/* () Pixel Clock C */
-	CURSCTL		= 0x30,	/* (0x00) Cursor Control  [1=curs1, 2=curs2, 5=curs3] */
+	PIXM0		= 0x20,	/* () Pixel M 0 */
+	PIXN0		= 0x21,	/* () Pixel N 0 */
+	PIXP0		= 0x22,	/* () Pixel P 0 */
+	PIXC0		= 0x23,	/* () Pixel C 0 */
+	CURSCTL		= 0x30,	/* (0x00) Cursor Control */
 	CURSXLO		= 0x31,	/* () Cursor X position, low 8 bits */
 	CURSXHI		= 0x32,	/* () Cursor X position, high 8 bits */
 	CURSYLO		= 0x33,	/* () Cursor Y position, low 8 bits */
 	CURSYHI		= 0x34,	/* () Cursor Y position, high 8 bits */
-	CURSHOTX	= 0x35,	/* () ???  [position relative to CURSX] */
-	CURSHOTY	= 0x36,	/* () ???  [position relative to CURSY] */
-	CURSACAEN	= 0x37,	/* () ???  [even=cursor on, odd=cursor off] */
+	CURSHOTX	= 0x35,	/* () Cursor Hot Spot X */
+	CURSHOTY	= 0x36,	/* () Cursor Hot Spot Y */
+	CURSACCTL	= 0x37,	/* () Advanced Cursor Control Enable */
+	CURSACATTR	= 0x38,	/* () Advanced Cursor Attribute */
 	CURS1R		= 0x40,	/* () Cursor 1 Red */
 	CURS1G		= 0x41,	/* () Cursor 1 Green */
 	CURS1B		= 0x42,	/* () Cursor 1 Blue */
@@ -238,7 +239,7 @@ struct initvalues {
 	__u8 addr, value;
 };
 
-static struct initvalues ibm_initregs[] = {
+static struct initvalues ibm_initregs[] __initdata = {
 	{ CLKCTL,	0x21 },
 	{ SYNCCTL,	0x00 },
 	{ HSYNCPOS,	0x00 },
@@ -265,9 +266,17 @@ static struct initvalues ibm_initregs[] = {
 	{ SYSCLKP,	0x00 },
 	{ SYSCLKC,	0x00 },
 	{ CURSCTL,	0x02 },
+	{ CURSACCTL,	0x01 },
+	{ CURSACATTR,	0xa8 },
+	{ CURS1R,	0xff },
+	{ CURS1G,	0xff },
+	{ CURS1B,	0xff },
 	{ CURS2R,	0xff },
 	{ CURS2G,	0xff },
 	{ CURS2B,	0xff },
+	{ CURS3R,	0xff },
+	{ CURS3G,	0xff },
+	{ CURS3B,	0xff },
 	{ BORDR,	0xff },
 	{ BORDG,	0xff },
 	{ BORDB,	0xff },
@@ -277,7 +286,7 @@ static struct initvalues ibm_initregs[] = {
 	{ KEYCTL,	0x00 }
 };
 
-static struct initvalues tvp_initregs[] = {
+static struct initvalues tvp_initregs[] __initdata = {
 	{ 0x6,	0x00 },
 	{ 0x7,	0xe4 },
 	{ 0xf,	0x06 },
@@ -320,12 +329,13 @@ struct imstt_regvals {
 };
 
 struct imstt_cursor {
+	struct fb_fix_cursorinfo fix;
+	struct timer_list timer;
 	int enable;
 	int on;
 	int vbl_cnt;
 	int blink_rate;
-	__u16 x, y;
-	struct timer_list timer;
+	__u16 x, y, width, height;
 };
 
 struct fb_info_imstt {
@@ -349,9 +359,9 @@ struct fb_info_imstt {
 	} palette[256];
 	struct imstt_regvals init;
 	struct imstt_cursor cursor;
-	__u8 *frame_buffer_phys, *frame_buffer;
-	__u32 *dc_regs_phys, *dc_regs;
-	__u8 *cmap_regs_phys, *cmap_regs;
+	volatile __u8 *frame_buffer_phys, *frame_buffer;
+	volatile __u32 *dc_regs_phys, *dc_regs;
+	volatile __u8 *cmap_regs_phys, *cmap_regs;
 	__u32 total_vram;
 	__u32 ramdac;
 };
@@ -574,16 +584,15 @@ set_imstt_regvals_ibm (struct fb_info_imstt *p, u_int bpp)
 	__u8 pformat = (bpp >> 3) + 2;
 
 	p->cmap_regs[PIDXHI] = 0;		eieio();
-	p->cmap_regs[PIDXLO] = PIXCLKM;		eieio();
+	p->cmap_regs[PIDXLO] = PIXM0;		eieio();
 	p->cmap_regs[PIDXDATA] = init->pclk_m;	eieio();
-	p->cmap_regs[PIDXLO] = PIXCLKN;		eieio();
+	p->cmap_regs[PIDXLO] = PIXN0;		eieio();
 	p->cmap_regs[PIDXDATA] = init->pclk_n;	eieio();
-	p->cmap_regs[PIDXLO] = PIXCLKP;		eieio();
+	p->cmap_regs[PIDXLO] = PIXP0;		eieio();
 	p->cmap_regs[PIDXDATA] = init->pclk_p;	eieio();
-	p->cmap_regs[PIDXLO] = PIXCLKC;		eieio();
+	p->cmap_regs[PIDXLO] = PIXC0;		eieio();
 	p->cmap_regs[PIDXDATA] = 0x02;		eieio();
 
-	p->cmap_regs[PIDXHI] = 0;		eieio();
 	p->cmap_regs[PIDXLO] = PIXFMT;		eieio();
 	p->cmap_regs[PIDXDATA] = pformat;	eieio();
 }
@@ -761,8 +770,8 @@ set_16 (struct fb_info_imstt *p, __u8 x)
 	}
 }
 
-#define set_555(_p)	set_16(_p, 15)
-#define set_565(_p)	set_16(_p, 0)	/* 220, 224 is darker in X */
+#define set_555(_p)	set_16(_p, 0x01)
+#define set_565(_p)	set_16(_p, 0x03)
 
 static void
 imstt_set_cursor (struct fb_info_imstt *p, int on)
@@ -771,20 +780,135 @@ imstt_set_cursor (struct fb_info_imstt *p, int on)
 
 	p->cmap_regs[PIDXHI] = 0;
 	if (!on) {
-		p->cmap_regs[PIDXLO] = CURSACAEN;
-		p->cmap_regs[PIDXDATA] = 0x01;
+		p->cmap_regs[PIDXLO] = CURSCTL;	eieio();
+		p->cmap_regs[PIDXDATA] = 0x00;	eieio();
 	} else {
-		p->cmap_regs[PIDXLO] = CURSXHI;
-		p->cmap_regs[PIDXDATA] = c->x >> 8;
-		p->cmap_regs[PIDXLO] = CURSXLO;
-		p->cmap_regs[PIDXDATA] = c->x & 0xff;
-		p->cmap_regs[PIDXLO] = CURSYHI;
-		p->cmap_regs[PIDXDATA] = c->y >> 8;
-		p->cmap_regs[PIDXLO] = CURSYLO;
-		p->cmap_regs[PIDXDATA] = c->y & 0xff;
-		p->cmap_regs[PIDXLO] = CURSACAEN;
-		p->cmap_regs[PIDXDATA] = 0x00;
+		p->cmap_regs[PIDXLO] = CURSXHI;		eieio();
+		p->cmap_regs[PIDXDATA] = c->x >> 8;	eieio();
+		p->cmap_regs[PIDXLO] = CURSXLO;		eieio();
+		p->cmap_regs[PIDXDATA] = c->x & 0xff;	eieio();
+		p->cmap_regs[PIDXLO] = CURSYHI;		eieio();
+		p->cmap_regs[PIDXDATA] = c->y >> 8;	eieio();
+		p->cmap_regs[PIDXLO] = CURSYLO;		eieio();
+		p->cmap_regs[PIDXDATA] = c->y & 0xff;	eieio();
+		p->cmap_regs[PIDXLO] = CURSCTL;		eieio();
+		p->cmap_regs[PIDXDATA] = 0x02;		eieio();
 	}
+}
+
+static int
+imsttfb_get_fix_cursorinfo (struct fb_fix_cursorinfo *fix, int con)
+{
+	struct fb_info_imstt *p = (struct fb_info_imstt *)fb_display[con].fb_info;
+	struct imstt_cursor *c = &p->cursor;
+
+	*fix = c->fix;
+	
+	return 0;
+}
+
+static int
+imsttfb_get_var_cursorinfo (struct fb_var_cursorinfo *var, u_char *data, int con)
+{
+	struct fb_info_imstt *p = (struct fb_info_imstt *)fb_display[con].fb_info;
+	struct imstt_cursor *c = &p->cursor;
+	__u8 d;
+	u_int width = c->width, height = c->height, x, y;
+	int i;
+
+	p->cmap_regs[PIDXHI] = 0;		eieio();
+	p->cmap_regs[PIDXLO] = CURSHOTX;	eieio();
+	var->xspot = p->cmap_regs[PIDXDATA];	eieio();
+	p->cmap_regs[PIDXLO] = CURSHOTY;	eieio();
+	var->yspot = p->cmap_regs[PIDXDATA];	eieio();
+	var->width = width;
+	var->height = height;
+
+	if ((i = verify_area(VERIFY_WRITE, data, 0x100)))
+		return i;
+
+	p->cmap_regs[PIDXHI] = 1;	eieio();
+	for (y = 0; y < height; y++)
+		for (x = 0; x < width / 4; x++) {
+			p->cmap_regs[PIDXLO] = x + y * 8;	eieio();
+			d = p->cmap_regs[PIDXDATA];		eieio();
+			put_user(d, data + x + y * (width / 4));
+		}
+
+	return 0;
+}
+
+static int
+imsttfb_set_var_cursorinfo (struct fb_var_cursorinfo *var, u_char *data, int con)
+{
+	struct fb_info_imstt *p = (struct fb_info_imstt *)fb_display[con].fb_info;
+	struct imstt_cursor *c = &p->cursor;
+	__u8 d;
+	u_int width = var->width, height = var->height, x, y;
+	int i;
+
+	if (width > 32 || height > 32
+	   || var->xspot > 32 || var->yspot > 32)
+		return -EINVAL;
+
+	if ((i = verify_area(VERIFY_READ, data, 0x100)))
+		return i;
+
+	p->cmap_regs[PIDXHI] = 1;	eieio();
+	for (x = 0; x < 0x100; x++) {
+		p->cmap_regs[PIDXLO] = x;	eieio();
+		p->cmap_regs[PIDXDATA] = 0x00;	eieio();
+	}
+	p->cmap_regs[PIDXHI] = 1;	eieio();
+	for (y = 0; y < height; y++)
+		for (x = 0; x < width / 4; x++) {
+			get_user(d, data + x + y * (width / 4));
+			p->cmap_regs[PIDXLO] = x + y * 8;	eieio();
+			p->cmap_regs[PIDXDATA] = d;		eieio();
+		}
+
+	c->width = width;
+	c->height = height;
+	p->cmap_regs[PIDXHI] = 0;		eieio();
+	p->cmap_regs[PIDXLO] = CURSHOTX;	eieio();
+	p->cmap_regs[PIDXDATA] = var->xspot;	eieio();
+	p->cmap_regs[PIDXLO] = CURSHOTY;	eieio();
+	p->cmap_regs[PIDXDATA] = var->yspot;	eieio();
+
+	return 0;
+}
+
+static int
+imsttfb_get_cursorstate (struct fb_cursorstate *state, int con)
+{
+	struct fb_info_imstt *p = (struct fb_info_imstt *)fb_display[con].fb_info;
+	struct imstt_cursor *c = &p->cursor;
+
+	state->xoffset = c->x;
+	state->yoffset = c->y;
+	state->mode = c->enable;
+
+	return 0;
+}
+
+static int
+imsttfb_set_cursorstate (struct fb_cursorstate *state, int con)
+{
+	struct display *disp = &fb_display[con];
+	struct fb_info_imstt *p = (struct fb_info_imstt *)disp->fb_info;
+	struct imstt_cursor *c = &p->cursor;
+	struct fb_var_screeninfo *scrvar = &disp->var;
+
+	if (state->xoffset > scrvar->xres - fontwidth(disp)
+	    || state->yoffset > scrvar->yres - fontheight(disp)
+	    || state->mode > 1)
+		return -EINVAL;
+
+	c->x = state->xoffset;
+	c->y = state->yoffset;
+	c->enable = state->mode;
+
+	return 0;
 }
 
 static void
@@ -823,6 +947,28 @@ imsttfb_cursor (struct display *disp, int mode, int x, int y)
 static int
 imsttfb_set_font (struct display *disp, int width, int height)
 {
+	struct fb_info_imstt *p = (struct fb_info_imstt *)disp->fb_info;
+	struct imstt_cursor *c = &p->cursor;
+	u_int x, y;
+
+	if (width > 32 || height > 32)
+		return -EINVAL;
+
+	c->height = height;
+	c->width = width;
+
+	p->cmap_regs[PIDXHI] = 1;	eieio();
+	for (x = 0; x < 0x100; x++) {
+		p->cmap_regs[PIDXLO] = x;	eieio();
+		p->cmap_regs[PIDXDATA] = 0x00;	eieio();
+	}
+	p->cmap_regs[PIDXHI] = 1;	eieio();
+	for (y = 0; y < height; y++)
+		for (x = 0; x < width / 4; x++) {
+			p->cmap_regs[PIDXLO] = x + y * 8;	eieio();
+			p->cmap_regs[PIDXDATA] = 0xff;		eieio();
+		}
+
 	return 1;
 }
 
@@ -850,6 +996,22 @@ __initfunc(static void
 imstt_cursor_init (struct fb_info_imstt *p))
 {
 	struct imstt_cursor *c = &p->cursor;
+	u_int x, y;
+
+	c->width = fontwidth(&p->disp);
+	c->height = fontheight(&p->disp);
+
+	p->cmap_regs[PIDXHI] = 1;	eieio();
+	for (x = 0; x < 0x100; x++) {
+		p->cmap_regs[PIDXLO] = x;	eieio();
+		p->cmap_regs[PIDXDATA] = 0x00;	eieio();
+	}
+	p->cmap_regs[PIDXHI] = 1;	eieio();
+	for (y = 0; y < c->height; y++)
+		for (x = 0; x < c->width / 4; x++) {
+			p->cmap_regs[PIDXLO] = x + y * 8;	eieio();
+			p->cmap_regs[PIDXDATA] = 0xff;		eieio();
+		}
 
 	c->enable = 1;
 	c->on = 1;
@@ -894,12 +1056,10 @@ imsttfb_rectcopy (struct display *disp, int sy, int sx, int dy, int dx, int heig
 
 	cnt_reg = ((rect_height - 1) << 16) | (0xffff - (rect_width - 2));
 	out_le32(&p->dc_regs[CNT], cnt_reg);
-	out_le32(&p->dc_regs[DSA], fb_offset_new);
-#if 0
 	out_le32(&p->dc_regs[S1SA], fb_offset_old);
+	out_le32(&p->dc_regs[DSA], fb_offset_new);
 	out_le32(&p->dc_regs[SP], line_pitch);
 	out_le32(&p->dc_regs[DP_OCTRL], line_pitch);
-#endif
 	out_le32(&p->dc_regs[BLTCTL], 0x85);
 
 	if (++stat == 0x20)
@@ -1108,12 +1268,10 @@ imsttfb_get_var (struct fb_var_screeninfo *var, int con, struct fb_info *info)
 }
 
 static void
-set_dispsw (struct display *disp, struct fb_info_imstt *p)
+set_disp (struct display *disp, struct fb_info_imstt *p)
 {
 	u_int accel = disp->var.accel_flags & FB_ACCELF_TEXT;
 
-	disp->visual = disp->var.bits_per_pixel == 8 ? FB_VISUAL_PSEUDOCOLOR
-					 	     : FB_VISUAL_DIRECTCOLOR;
 	p->dispsw = fbcon_dummy;
 	disp->dispsw = &p->dispsw;
 	disp->dispsw_data = 0;
@@ -1132,7 +1290,7 @@ set_dispsw (struct display *disp, struct fb_info_imstt *p)
 #endif
 			break;
 		case 16:	/* RGB 555 */
-			if (disp->var.red.offset != 11)
+			if (disp->var.green.length != 6)
 				disp->var.red.offset = 10;
 			disp->var.red.length = 5;
 			disp->var.green.offset = 5;
@@ -1181,6 +1339,31 @@ set_dispsw (struct display *disp, struct fb_info_imstt *p)
 		p->dispsw.cursor = imsttfb_cursor;
 		p->dispsw.set_font = imsttfb_set_font;
 	}
+
+	disp->visual = disp->var.bits_per_pixel == 8 ? FB_VISUAL_PSEUDOCOLOR
+					 	     : FB_VISUAL_DIRECTCOLOR;
+	disp->screen_base = (__u8 *)p->frame_buffer;
+	disp->visual = p->fix.visual;
+	disp->type = p->fix.type;
+	disp->type_aux = p->fix.type_aux;
+	disp->line_length = disp->var.xres * (disp->var.bits_per_pixel >> 3);
+	disp->can_soft_blank = 1;
+	disp->inverse = 0;
+	disp->ypanstep = 1;
+	disp->ywrapstep = 0;
+	disp->scrollmode = SCROLL_YREDRAW;
+
+	disp->var.activate = 0;
+	disp->var.red.msb_right = 0;
+	disp->var.green.msb_right = 0;
+	disp->var.blue.msb_right = 0;
+	disp->var.transp.msb_right = 0;
+	disp->var.height = -1;
+	disp->var.width = -1;
+	disp->var.vmode = FB_VMODE_NONINTERLACED;
+	disp->var.left_margin = disp->var.right_margin = 16;
+	disp->var.upper_margin = disp->var.lower_margin = 16;
+	disp->var.hsync_len = disp->var.vsync_len = 8;
 }
 
 static int
@@ -1215,31 +1398,15 @@ imsttfb_set_var (struct fb_var_screeninfo *var, int con, struct fb_info *info)
 	oldgreenlen = disp->var.green.length;
 	oldaccel = disp->var.accel_flags;
 
-	disp->var = *var;
+	disp->var.bits_per_pixel = var->bits_per_pixel;
+	disp->var.xres = var->xres;
+	disp->var.yres = var->yres;
+	disp->var.xres_virtual = var->xres_virtual;
+	disp->var.yres_virtual = var->yres_virtual;
+	disp->var.green.length = var->green.length;
+	disp->var.accel_flags = var->accel_flags;
 
-	disp->var.activate = 0;
-	disp->var.red.msb_right = 0;
-	disp->var.green.msb_right = 0;
-	disp->var.blue.msb_right = 0;
-	disp->var.transp.msb_right = 0;
-	disp->var.height = -1;
-	disp->var.width = -1;
-	disp->var.vmode = FB_VMODE_NONINTERLACED;
-	disp->var.left_margin = disp->var.right_margin = 16;
-	disp->var.upper_margin = disp->var.lower_margin = 16;
-	disp->var.hsync_len = disp->var.vsync_len = 8;
-
-	disp->screen_base = p->frame_buffer;
-	disp->inverse = 0;
-	disp->ypanstep = 1;
-	disp->ywrapstep = 0;
-	disp->scrollmode = SCROLL_YREDRAW;
-
-	if (oldbpp != disp->var.bits_per_pixel || oldgreenlen != disp->var.green.length || oldaccel != disp->var.accel_flags)
-		set_dispsw(disp, p);
-
-	if (oldxres != disp->var.xres || oldbpp != disp->var.bits_per_pixel)
-		disp->line_length = disp->var.xres * (disp->var.bits_per_pixel >> 3);
+	set_disp(disp, p);
 
 #ifdef CONFIG_FB_COMPAT_XPMAC
 	set_display_info(disp);
@@ -1329,50 +1496,77 @@ imsttfb_set_cmap (struct fb_cmap *cmap, int kspc, int con, struct fb_info *info)
 #define FBIMSTT_GETREG		0x545402
 #define FBIMSTT_SETCMAPREG	0x545403
 #define FBIMSTT_GETCMAPREG	0x545404
-#define FBIMSTT_SETINITREG	0x545405
-#define FBIMSTT_GETINITREG	0x545406
+#define FBIMSTT_SETIDXREG	0x545405
+#define FBIMSTT_GETIDXREG	0x545406
 
 static int
 imsttfb_ioctl (struct inode *inode, struct file *file, u_int cmd,
 	       u_long arg, int con, struct fb_info *info)
 {
 	struct fb_info_imstt *p = (struct fb_info_imstt *)info;
+	struct fb_fix_cursorinfo cursfix;
+	struct fb_var_cursorinfo cursvar;
+	struct fb_cursorstate cursstate;
 	__u8 init[2];
 	__u32 reg[2];
+	int i;
 
 	switch (cmd) {
+		case FBIOGET_FCURSORINFO:
+			i = imsttfb_get_fix_cursorinfo(&cursfix, con);
+			if (copy_to_user((void *)arg, &cursfix, sizeof(cursfix)))
+				return -EFAULT;
+			return i;
+		case FBIOGET_VCURSORINFO:
+			i = imsttfb_get_var_cursorinfo(&cursvar, ((struct fb_var_cursorinfo *)arg)->data, con);
+			if (copy_to_user((void *)arg, &cursvar, sizeof(cursvar)))
+				return -EFAULT;
+			return i;
+		case FBIOPUT_VCURSORINFO:
+			if (copy_from_user(&cursvar, (void *)arg, sizeof(cursvar)))
+				return -EFAULT;
+			return imsttfb_set_var_cursorinfo(&cursvar, ((struct fb_var_cursorinfo *)arg)->data, con);
+		case FBIOGET_CURSORSTATE:
+			i = imsttfb_get_cursorstate(&cursstate, con);
+			if (copy_to_user((void *)arg, &cursstate, sizeof(cursstate)))
+				return -EFAULT;
+			return i;
+		case FBIOPUT_CURSORSTATE:
+			if (copy_from_user(&cursstate, (void *)arg, sizeof(cursstate)))
+				return -EFAULT;
+			return imsttfb_set_cursorstate(&cursstate, con);
 		case FBIMSTT_SETREG:
 			if (copy_from_user(reg, (void *)arg, 8) || reg[0] > (0x40000 - sizeof(reg[0])) / sizeof(reg[0]))
 				return -EFAULT;
 			out_le32(&p->dc_regs[reg[0]], reg[1]);
-			break;
+			return 0;
 		case FBIMSTT_GETREG:
 			if (copy_from_user(reg, (void *)arg, 4) || reg[0] > (0x40000 - sizeof(reg[0])) / sizeof(reg[0]))
 				return -EFAULT;
 			reg[1] = in_le32(&p->dc_regs[reg[0]]);
 			if (copy_to_user((void *)(arg + 4), &reg[1], 4))
 				return -EFAULT;
-			break;
+			return 0;
 		case FBIMSTT_SETCMAPREG:
 			if (copy_from_user(reg, (void *)arg, 8) || reg[0] > (0x17c0000 - sizeof(reg[0])) / sizeof(reg[0]))
 				return -EFAULT;
 			out_le32(&((u_int *)p->cmap_regs)[reg[0]], reg[1]);
-			break;
+			return 0;
 		case FBIMSTT_GETCMAPREG:
 			if (copy_from_user(reg, (void *)arg, 4) || reg[0] > (0x17c0000 - sizeof(reg[0])) / sizeof(reg[0]))
 				return -EFAULT;
 			reg[1] = in_le32(&((u_int *)p->cmap_regs)[reg[0]]);
 			if (copy_to_user((void *)(arg + 4), &reg[1], 4))
 				return -EFAULT;
-			break;
-		case FBIMSTT_SETINITREG:
+			return 0;
+		case FBIMSTT_SETIDXREG:
 			if (copy_from_user(init, (void *)arg, 2))
 				return -EFAULT;
 			p->cmap_regs[PIDXHI] = 0;		eieio();
 			p->cmap_regs[PIDXLO] = init[0];		eieio();
 			p->cmap_regs[PIDXDATA] = init[1];	eieio();
-			break;
-		case FBIMSTT_GETINITREG:
+			return 0;
+		case FBIMSTT_GETIDXREG:
 			if (copy_from_user(init, (void *)arg, 1))
 				return -EFAULT;
 			p->cmap_regs[PIDXHI] = 0;		eieio();
@@ -1380,12 +1574,10 @@ imsttfb_ioctl (struct inode *inode, struct file *file, u_int cmd,
 			init[1] = p->cmap_regs[PIDXDATA];
 			if (copy_to_user((void *)(arg + 1), &init[1], 1))
 				return -EFAULT;
-			break;
+			return 0;
 		default:
 			return -ENOIOCTLCMD;
 	}
-
-	return 0;
 }
 
 static struct fb_ops imsttfb_ops = {
@@ -1418,7 +1610,7 @@ imsttfbcon_switch (int con, struct fb_info *info)
 	    || old->var.yres != new->var.yres
 	    || old->var.bits_per_pixel != new->var.bits_per_pixel
 	    || old->var.green.length != new->var.green.length) {
-		set_dispsw(new, p);
+		set_disp(new, p);
 		if (!compute_imstt_regvals(p, new->var.xres, new->var.yres))
 			return -1;
 		if (new->var.bits_per_pixel == 16) {
@@ -1463,7 +1655,21 @@ imsttfbcon_blank (int blank, struct fb_info *info)
 	if (blank > 0) {
 		switch (blank - 1) {
 			case VESA_NO_BLANKING:
+			case VESA_POWERDOWN:
 				ctrl &= ~0x00000380;
+				if (p->ramdac == IBM) {
+					p->cmap_regs[PIDXHI] = 0;	eieio();
+					p->cmap_regs[PIDXLO] = MISCTL2;	eieio();
+					p->cmap_regs[PIDXDATA] = 0x55;	eieio();
+					p->cmap_regs[PIDXLO] = MISCTL1;	eieio();
+					p->cmap_regs[PIDXDATA] = 0x11;	eieio();
+					p->cmap_regs[PIDXLO] = SYNCCTL;	eieio();
+					p->cmap_regs[PIDXDATA] = 0x0f;	eieio();
+					p->cmap_regs[PIDXLO] = PWRMNGMT;eieio();
+					p->cmap_regs[PIDXDATA] = 0x1f;	eieio();
+					p->cmap_regs[PIDXLO] = CLKCTL;	eieio();
+					p->cmap_regs[PIDXDATA] = 0xc0;
+				}
 				break;
 			case VESA_VSYNC_SUSPEND:
 				ctrl &= ~0x00000020;
@@ -1471,12 +1677,23 @@ imsttfbcon_blank (int blank, struct fb_info *info)
 			case VESA_HSYNC_SUSPEND:
 				ctrl &= ~0x00000010;
 				break;
-			case VESA_POWERDOWN:
-				ctrl &= ~0x00000380;
-				break;
 		}
 	} else {
-		ctrl |= p->ramdac == IBM ? 0x000017b0 : 0x00001780;
+		if (p->ramdac == IBM) {
+			ctrl |= 0x000017b0;
+			p->cmap_regs[PIDXHI] = 0;	eieio();
+			p->cmap_regs[PIDXLO] = CLKCTL;	eieio();
+			p->cmap_regs[PIDXDATA] = 0x01;	eieio();
+			p->cmap_regs[PIDXLO] = PWRMNGMT;eieio();
+			p->cmap_regs[PIDXDATA] = 0x00;	eieio();
+			p->cmap_regs[PIDXLO] = SYNCCTL;	eieio();
+			p->cmap_regs[PIDXDATA] = 0x00;	eieio();
+			p->cmap_regs[PIDXLO] = MISCTL1;	eieio();
+			p->cmap_regs[PIDXDATA] = 0x01;	eieio();
+			p->cmap_regs[PIDXLO] = MISCTL2;	eieio();
+			p->cmap_regs[PIDXDATA] = 0x45;	eieio();
+		} else
+			ctrl |= 0x00001780;
 	}
 	out_le32(&p->dc_regs[STGCTL], ctrl);
 }
@@ -1485,6 +1702,7 @@ __initfunc(static void
 init_imstt(struct fb_info_imstt *p))
 {
 	__u32 i, tmp;
+	__u32 *ip, *end;
 
 	tmp = in_le32(&p->dc_regs[PRC]);
 	if (p->ramdac == IBM)
@@ -1492,7 +1710,10 @@ init_imstt(struct fb_info_imstt *p))
 	else
 		p->total_vram = 0x00800000;
 
-	memset(p->frame_buffer, 0, p->total_vram);
+	ip = (__u32 *)p->frame_buffer;
+	end = (__u32 *)(p->frame_buffer + p->total_vram);
+	while (ip < end)
+		*ip++ = 0;
 
 	/* initialize the card */
 	tmp = in_le32(&p->dc_regs[STGCTL]);
@@ -1539,32 +1760,12 @@ init_imstt(struct fb_info_imstt *p))
 	p->disp.var.bits_per_pixel = INIT_BPP;
 #endif
 
-	p->disp.var.height = p->disp.var.width = -1;
-	p->disp.var.vmode = FB_VMODE_NONINTERLACED;
-	p->disp.var.left_margin = p->disp.var.right_margin = 16;
-	p->disp.var.upper_margin = p->disp.var.lower_margin = 16;
-	p->disp.var.hsync_len = p->disp.var.vsync_len = 8;
-	p->disp.var.accel_flags = 0; /* FB_ACCELF_TEXT; */
-
-	if (p->ramdac == IBM)
-		imstt_cursor_init(p);
-	set_dispsw(&p->disp, p);
-
-	if (p->disp.var.green.length == 6)
-		set_565(p);
-	else
-		set_555(p);
-
 	if ((p->disp.var.xres * p->disp.var.yres) * (p->disp.var.bits_per_pixel >> 3) > p->total_vram
 	    || !(compute_imstt_regvals(p, p->disp.var.xres, p->disp.var.yres))) {
 		printk("imsttfb: %ux%ux%u not supported\n", p->disp.var.xres, p->disp.var.yres, p->disp.var.bits_per_pixel);
 		kfree(p);
 		return;
 	}
-
-	set_imstt_regvals(p, p->disp.var.bits_per_pixel);
-
-	p->disp.var.pixclock = 1000000 / getclkMHz(p);
 
 	sprintf(p->fix.id, "IMS TT (%s)", p->ramdac == IBM ? "IBM" : "TVP");
 	p->fix.smem_start = (__u8 *)p->frame_buffer_phys;
@@ -1580,15 +1781,18 @@ init_imstt(struct fb_info_imstt *p))
 	p->fix.ypanstep = 1;
 	p->fix.ywrapstep = 0;
 
-	p->disp.screen_base = p->frame_buffer;
-	p->disp.visual = p->fix.visual;
-	p->disp.type = p->fix.type;
-	p->disp.type_aux = p->fix.type_aux;
-	p->disp.line_length = p->fix.line_length;
-	p->disp.can_soft_blank = 1;
-	p->disp.ypanstep = 1;
-	p->disp.ywrapstep = 0;
-	p->disp.scrollmode = SCROLL_YREDRAW;
+	p->disp.var.accel_flags = 0; /* FB_ACCELF_TEXT; */
+	set_disp(&p->disp, p);
+
+	if (p->ramdac == IBM)
+		imstt_cursor_init(p);
+	if (p->disp.var.green.length == 6)
+		set_565(p);
+	else
+		set_555(p);
+	set_imstt_regvals(p, p->disp.var.bits_per_pixel);
+
+	p->disp.var.pixclock = 1000000 / getclkMHz(p);
 
 	strcpy(p->info.modename, p->fix.id);
 	strcpy(p->info.fontname, fontname);
@@ -1618,7 +1822,7 @@ init_imstt(struct fb_info_imstt *p))
 		GET_FB_IDX(p->info.node), p->fix.id, p->total_vram >> 20, tmp);
 
 #ifdef CONFIG_FB_COMPAT_XPMAC
-	strncpy(display_info.name, p->fix.id, sizeof display_info.name);
+	strncpy(display_info.name, p->fix.id, sizeof(display_info.name));
 	display_info.fb_address = (__u32)p->frame_buffer_phys;
 	display_info.cmap_adr_address = (__u32)&p->cmap_regs_phys[PADDRW];
 	display_info.cmap_data_address = (__u32)&p->cmap_regs_phys[PDATA];
