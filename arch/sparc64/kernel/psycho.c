@@ -1,4 +1,4 @@
-/* $Id: psycho.c,v 1.36 1998-03-15 13:24:29 ecd Exp $
+/* $Id: psycho.c,v 1.37 1998-03-24 05:54:19 ecd Exp $
  * psycho.c: Ultra/AX U2P PCI controller support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caipfs.rutgers.edu)
@@ -60,6 +60,7 @@ asmlinkage int sys_pciconfig_write(unsigned long bus,
 #include <asm/io.h>
 #include <asm/oplib.h>
 #include <asm/pbm.h>
+#include <asm/apb.h>
 #include <asm/uaccess.h>
 
 struct linux_psycho *psycho_root = NULL;
@@ -159,6 +160,189 @@ __initfunc(static unsigned long psycho_iommu_init(struct linux_psycho *psycho,
 extern void prom_pbm_ranges_init(int node, struct linux_pbm_info *pbm);
 extern void prom_pbm_intmap_init(int node, struct linux_pbm_info *pbm);
 
+/*
+ * Poor man's PCI...
+ */
+__initfunc(unsigned long sabre_init(int pnode, unsigned long memory_start))
+{
+	struct linux_prom64_registers pr_regs[2];
+	struct linux_psycho *sabre;
+	unsigned long ctrl;
+	int tsbsize, node, err;
+	u32 busrange[2];
+	u32 vdma[2];
+	u32 portid;
+	int bus;
+
+	sabre = (struct linux_psycho *)memory_start;
+	memory_start = long_align(memory_start + sizeof(struct linux_psycho));
+
+	portid = prom_getintdefault(pnode, "upa-portid", 0xff);
+
+	memset(sabre, 0, sizeof(*sabre));
+
+	sabre->next = psycho_root;
+	psycho_root = sabre;
+
+	sabre->upa_portid = portid;
+	sabre->index = linux_num_psycho++;
+
+	/*
+	 * Map in SABRE register set and report the presence of this SABRE.
+	 */
+	err = prom_getproperty(pnode, "reg",
+			       (char *)&pr_regs[0], sizeof(pr_regs));
+	if(err == 0 || err == -1) {
+		prom_printf("SABRE: Error, cannot get U2P registers "
+			    "from PROM.\n");
+		prom_halt();
+	}
+
+	/*
+	 * First REG in property is base of entire SABRE register space.
+	 */
+	sabre->psycho_regs =
+			sparc_alloc_io((pr_regs[0].phys_addr & 0xffffffff),
+				       NULL, sizeof(struct psycho_regs),
+				       "SABRE Registers",
+				       (pr_regs[0].phys_addr >> 32), 0);
+	if(sabre->psycho_regs == NULL) {
+		prom_printf("SABRE: Error, cannot map SABRE main registers.\n");
+		prom_halt();
+	}
+
+	printk("PCI: Found SABRE, main regs at %p\n", sabre->psycho_regs);
+#ifdef PROM_DEBUG
+	dprintf("PCI: Found SABRE, main regs at %p\n", sabre->psycho_regs);
+#endif
+
+prom_printf("SABRE: cntl %016lx\n", sabre->psycho_regs->pci_a_control);
+	ctrl = sabre->psycho_regs->pci_a_control;
+	ctrl = (1UL << 36) | (1UL << 34) | (1UL << 21) | (1UL << 8) | 0x0fUL;
+	sabre->psycho_regs->pci_a_control = ctrl;
+prom_printf("SABRE: cntl %016lx\n", sabre->psycho_regs->pci_a_control);
+
+	/* Now map in PCI config space for entire SABRE. */
+	sabre->pci_config_space =
+			sparc_alloc_io(((pr_regs[0].phys_addr & 0xffffffff)
+								+ 0x01000000),
+				       NULL, 0x01000000,
+				       "PCI Config Space",
+				       (pr_regs[0].phys_addr >> 32), 0);
+	if(sabre->pci_config_space == NULL) {
+		prom_printf("SABRE: Error, cannot map PCI config space.\n");
+		prom_halt();
+	}
+
+	/* Report some more info. */
+	printk("SABRE: PCI config space at %p\n", sabre->pci_config_space);
+#ifdef PROM_DEBUG
+	dprintf("SABRE: PCI config space at %p\n", sabre->pci_config_space);
+#endif
+
+	err = prom_getproperty(pnode, "virtual-dma",
+			       (char *)&vdma[0], sizeof(vdma));
+	if(err == 0 || err == -1) {
+		prom_printf("SABRE: Error, cannot get virtual-dma property "
+			    "from PROM.\n");
+		prom_halt();
+	}
+
+	switch(vdma[1]) {
+		case 0x20000000:
+			tsbsize = 8;
+			break;
+		case 0x40000000:
+			tsbsize = 16;
+			break;
+		case 0x80000000:
+			tsbsize = 32;
+			break;
+		default:
+			prom_printf("SABRE: strange virtual-dma size.\n");
+			prom_halt();
+	}
+
+	memory_start = psycho_iommu_init(sabre, tsbsize, memory_start);
+	pci_dvma_offset = vdma[0];
+
+	printk("SABRE: DVMA at %08x [%08x]\n", vdma[0], vdma[1]);
+#ifdef PROM_DEBUG
+	dprintf("SABRE: DVMA at %08x [%08x]\n", vdma[0], vdma[1]);
+#endif
+
+	err = prom_getproperty(pnode, "bus-range",
+				       (char *)&busrange[0], sizeof(busrange));
+	if(err == 0 || err == -1) {
+		prom_printf("SIMBA: Error, cannot get PCI bus-range "
+			    " from PROM.\n");
+		prom_halt();
+	}
+
+	sabre->pci_first_busno = busrange[0];
+	sabre->pci_last_busno = busrange[1];
+	sabre->pci_bus = &pci_root;
+
+	/*
+	 * Handle config space reads through any Simba on APB.
+	 */
+	for (bus = sabre->pci_first_busno; bus <= sabre->pci_last_busno; bus++)
+		bus2pbm[bus] = &sabre->pbm_A;
+
+	/*
+	 * Look for APB underneath.
+	 */
+	node = prom_getchild(pnode);
+	while ((node = prom_searchsiblings(node, "pci"))) {
+		struct linux_pbm_info *pbm;
+		char namebuf[128];
+
+		err = prom_getproperty(node, "model", namebuf, sizeof(namebuf));
+		if ((err <= 0) || strncmp(namebuf, "SUNW,simba", err))
+			goto next_pci;
+
+		err = prom_getproperty(node, "bus-range",
+				       (char *)&busrange[0], sizeof(busrange));
+		if(err == 0 || err == -1) {
+			prom_printf("SIMBA: Error, cannot get PCI bus-range "
+				    " from PROM.\n");
+			prom_halt();
+		}
+
+		if (busrange[0] == 1)
+			pbm = &sabre->pbm_B;
+		else
+			pbm = &sabre->pbm_A;
+
+		pbm->parent = sabre;
+		pbm->IO_assignments = NULL;
+		pbm->MEM_assignments = NULL;
+		pbm->prom_node = node;
+
+		prom_getstring(node, "name", namebuf, sizeof(namebuf));
+		strcpy(pbm->prom_name, namebuf);
+
+		/* Now the ranges. */
+		prom_pbm_ranges_init(pnode, pbm);
+		prom_pbm_intmap_init(node, pbm);
+
+		pbm->pci_first_busno = busrange[0];
+		pbm->pci_last_busno = busrange[1];
+		memset(&pbm->pci_bus, 0, sizeof(struct pci_bus));
+
+		for (bus = pbm->pci_first_busno;
+		     bus <= pbm->pci_last_busno; bus++)
+			bus2pbm[bus] = pbm;
+
+	next_pci:
+		node = prom_getsibling(node);
+		if (!node)
+			break;
+	}
+
+	return memory_start;
+}
+
 __initfunc(unsigned long pcibios_init(unsigned long memory_start, unsigned long memory_end))
 {
 	struct linux_prom64_registers pr_regs[3];
@@ -167,9 +351,9 @@ __initfunc(unsigned long pcibios_init(unsigned long memory_start, unsigned long 
 	u32 portid;
 	int node;
 
-	printk("PSYCHO: Probing for controllers.\n");
+	printk("PCI: Probing for controllers.\n");
 #ifdef PROM_DEBUG
-	dprintf("PSYCHO: Probing for controllers.\n");
+	dprintf("PCI: Probing for controllers.\n");
 #endif
 
 	memory_start = long_align(memory_start);
@@ -179,6 +363,12 @@ __initfunc(unsigned long pcibios_init(unsigned long memory_start, unsigned long 
 		struct linux_pbm_info *pbm = NULL;
 		u32 busrange[2];
 		int err, is_pbm_a;
+
+		err = prom_getproperty(node, "model", namebuf, sizeof(namebuf));
+		if ((err > 0) && !strncmp(namebuf, "SUNW,sabre", err)) {
+			memory_start = sabre_init(node, memory_start);
+			goto next_pci;
+		}
 
 		psycho = (struct linux_psycho *)memory_start;
 
@@ -234,10 +424,10 @@ __initfunc(unsigned long pcibios_init(unsigned long memory_start, unsigned long 
 			prom_halt();
 		}
 
-		printk("PSYCHO: Found controller, main regs at %p\n",
+		printk("PCI: Found PSYCHO, main regs at %p\n",
 		       psycho->psycho_regs);
 #ifdef PROM_DEBUG
-		dprintf("PSYCHO: Found controller, main regs at %p\n",
+		dprintf("PCI: Found PSYCHO, main regs at %p\n",
 			psycho->psycho_regs);
 #endif
 
@@ -303,6 +493,7 @@ __initfunc(unsigned long pcibios_init(unsigned long memory_start, unsigned long 
 		pbm->pci_last_busno = busrange[1];
 		memset(&pbm->pci_bus, 0, sizeof(struct pci_bus));
 
+	next_pci:
 		node = prom_getsibling(node);
 		if(!node)
 			break;
@@ -495,7 +686,69 @@ __initfunc(static void pbm_fixup_busno(struct linux_pbm_info *pbm, unsigned char
 }
 
 
-__initfunc(static void pbm_probe(struct linux_pbm_info *pbm, unsigned long *mstart))
+__initfunc(static void apb_init(struct linux_psycho *sabre))
+{
+	struct pci_dev *pdev;
+	unsigned short stmp;
+	unsigned int itmp;
+
+	for (pdev = sabre->pci_bus->devices; pdev; pdev = pdev->sibling) {
+		if (pdev->vendor == PCI_VENDOR_ID_SUN &&
+		    pdev->device == PCI_DEVICE_ID_SUN_SIMBA) {
+
+			pci_read_config_word(pdev, PCI_COMMAND, &stmp);
+			stmp |= PCI_COMMAND_SERR | PCI_COMMAND_PARITY |
+				PCI_COMMAND_MASTER | PCI_COMMAND_MEMORY |
+				PCI_COMMAND_IO;
+			pci_write_config_word(pdev, PCI_COMMAND, stmp);
+
+			pci_write_config_word(pdev, PCI_STATUS, 0xffff);
+			pci_write_config_word(pdev, PCI_SEC_STATUS, 0xffff);
+
+			pci_read_config_word(pdev, PCI_BRIDGE_CONTROL, &stmp);
+			stmp = PCI_BRIDGE_CTL_MASTER_ABORT |
+			       PCI_BRIDGE_CTL_SERR |
+			       PCI_BRIDGE_CTL_PARITY;
+			pci_write_config_word(pdev, PCI_BRIDGE_CONTROL, stmp);
+
+			pci_read_config_dword(pdev, APB_PCI_CONTROL_HIGH, &itmp);
+			itmp = APB_PCI_CTL_HIGH_SERR |
+			       APB_PCI_CTL_HIGH_ARBITER_EN;
+			pci_write_config_dword(pdev, APB_PCI_CONTROL_HIGH, itmp);
+
+			pci_read_config_dword(pdev, APB_PCI_CONTROL_LOW, &itmp);
+			itmp = APB_PCI_CTL_LOW_ARB_PARK |
+			       APB_PCI_CTL_LOW_ERRINT_EN | 0x0f;
+			pci_write_config_dword(pdev, APB_PCI_CONTROL_LOW, itmp);
+		}
+	}
+}
+
+__initfunc(static void sabre_probe(struct linux_psycho *sabre,
+				   unsigned long *mstart))
+{
+	struct pci_bus *pbus = sabre->pci_bus;
+	static unsigned char busno = 0;
+
+	pbus->number = pbus->secondary = busno;
+	pbus->sysdata = sabre;
+
+	pbus->subordinate = pci_scan_bus(pbus, mstart);
+	busno = pbus->subordinate + 1;
+
+	for(pbus = pbus->children; pbus; pbus = pbus->next) {
+		if (pbus->number == sabre->pbm_A.pci_first_busno)
+			memcpy(&sabre->pbm_A.pci_bus, pbus, sizeof(*pbus));
+		if (pbus->number == sabre->pbm_B.pci_first_busno)
+			memcpy(&sabre->pbm_B.pci_bus, pbus, sizeof(*pbus));
+	}
+
+	apb_init(sabre);
+}
+
+
+__initfunc(static void pbm_probe(struct linux_pbm_info *pbm,
+				 unsigned long *mstart))
 {
 	static struct pci_bus *pchain = NULL;
 	struct pci_bus *pbus = &pbm->pci_bus;
@@ -579,17 +832,18 @@ __initfunc(static void pdev_cookie_fillin(struct linux_pbm_info *pbm, struct pci
 	pdev->sysdata = pcp;
 }
 
-__initfunc(static void fill_in_pbm_cookies(struct linux_pbm_info *pbm))
+__initfunc(static void fill_in_pbm_cookies(struct pci_bus *pbus,
+					   struct linux_pbm_info *pbm))
 {
-	struct pci_bus *pbtmp, *pbus = &pbm->pci_bus;
 	struct pci_dev *pdev;
 
-	for(pbtmp = pbus->children; pbtmp; pbtmp = pbtmp->children)
-		pbtmp->sysdata = pbm;
+	pbus->sysdata = pbm;
 
-	for( ; pbus; pbus = pbus->children)
-		for(pdev = pbus->devices; pdev; pdev = pdev->sibling)
-			pdev_cookie_fillin(pbm, pdev);
+	for(pdev = pbus->devices; pdev; pdev = pdev->sibling)
+		pdev_cookie_fillin(pbm, pdev);
+
+	for(pbus = pbus->children; pbus; pbus = pbus->next)
+		fill_in_pbm_cookies(pbus, pbm);
 }
 
 /* Walk PROM device tree under PBM, looking for 'assigned-address'
@@ -1272,7 +1526,7 @@ __initfunc(static void fixup_pci_bus(struct pci_bus *pbus, struct linux_pbm_info
 	for(pdev = pbus->devices; pdev; pdev = pdev->sibling)
 		fixup_pci_dev(pdev, pbus, pbm);
 
-	for(pbus = pbus->children; pbus; pbus = pbus->children)
+	for(pbus = pbus->children; pbus; pbus = pbus->next)
 		fixup_pci_bus(pbus, pbm);
 }
 
@@ -1317,13 +1571,16 @@ __initfunc(unsigned long pcibios_fixup(unsigned long memory_start, unsigned long
 	 */
 
 	for (psycho = psycho_root; psycho; psycho = psycho->next) {
-		/* Probe busses under PBM B. */
-		if (psycho->pbm_B.parent)
+		/* Probe bus on builtin PCI. */
+		if (psycho->pci_bus)
+			sabre_probe(psycho, &memory_start);
+		else {
+			/* Probe busses under PBM B. */
 			pbm_probe(&psycho->pbm_B, &memory_start);
 
-		/* Probe busses under PBM A. */
-		if (psycho->pbm_A.parent)
+			/* Probe busses under PBM A. */
 			pbm_probe(&psycho->pbm_A, &memory_start);
+		}
 	}
 
 	pci_init_alloc_init(&memory_start);
@@ -1334,16 +1591,14 @@ __initfunc(unsigned long pcibios_fixup(unsigned long memory_start, unsigned long
 	 * a pci_dev cookie (PBM+PROM_NODE, for pci_dev's).
 	 */
 	for (psycho = psycho_root; psycho; psycho = psycho->next) {
-		if (psycho->pbm_A.parent)
-			fill_in_pbm_cookies(&psycho->pbm_A);
-		if (psycho->pbm_B.parent)
-			fill_in_pbm_cookies(&psycho->pbm_B);
+		fill_in_pbm_cookies(&psycho->pbm_A.pci_bus,
+				    &psycho->pbm_A);
+		fill_in_pbm_cookies(&psycho->pbm_B.pci_bus,
+				    &psycho->pbm_B);
 
 		/* See what OBP has taken care of already. */
-		if (psycho->pbm_A.parent)
-			record_assignments(&psycho->pbm_A);
-		if (psycho->pbm_B.parent)
-			record_assignments(&psycho->pbm_B);
+		record_assignments(&psycho->pbm_A);
+		record_assignments(&psycho->pbm_B);
 
 		/* Now, fix it all up. */
 		psycho_final_fixup(psycho);
@@ -1388,6 +1643,119 @@ out_of_range(struct linux_pbm_info *pbm, unsigned char bus, unsigned char devfn)
 		((pbm == &pbm->parent->pbm_B) && (bus == pbm->pci_first_busno) && PCI_SLOT(devfn) > 4) ||
 		((pbm == &pbm->parent->pbm_A) && (bus == pbm->pci_first_busno) && PCI_SLOT(devfn) > 6) ||
 		(pci_probe_enable == 0));
+}
+
+static int
+sabre_read_config_byte(struct linux_pbm_info *pbm,
+		       unsigned char bus, unsigned char devfn,
+		       unsigned char where, unsigned char *value)
+{
+	if (bus || devfn)
+		return pbm_read_config_byte(pbm, bus, devfn, where, value);
+
+	if (where < 8) {
+		unsigned short tmp;
+
+		pbm_read_config_word(pbm, bus, devfn, where & ~1, &tmp);
+		if (where & 1)
+			*value = tmp >> 8;
+		else
+			*value = tmp & 0xff;
+		return PCIBIOS_SUCCESSFUL;
+	} else
+		return pbm_read_config_byte(pbm, bus, devfn, where, value);
+}
+
+static int
+sabre_read_config_word(struct linux_pbm_info *pbm,
+		       unsigned char bus, unsigned char devfn,
+		       unsigned char where, unsigned short *value)
+{
+	if (bus || devfn)
+		return pbm_read_config_word(pbm, bus, devfn, where, value);
+
+	if (where < 8)
+		return pbm_read_config_word(pbm, bus, devfn, where, value);
+	else {
+		unsigned char tmp;
+
+		pbm_read_config_byte(pbm, bus, devfn, where, &tmp);
+		*value = tmp;
+		pbm_read_config_byte(pbm, bus, devfn, where + 1, &tmp);
+		*value |= tmp << 8;
+		return PCIBIOS_SUCCESSFUL;
+	}
+}
+
+static int
+sabre_read_config_dword(struct linux_pbm_info *pbm,
+			unsigned char bus, unsigned char devfn,
+			unsigned char where, unsigned int *value)
+{
+	unsigned short tmp;
+
+	if (bus || devfn)
+		return pbm_read_config_dword(pbm, bus, devfn, where, value);
+
+	sabre_read_config_word(pbm, bus, devfn, where, &tmp);
+	*value = tmp;
+	sabre_read_config_word(pbm, bus, devfn, where + 2, &tmp);
+	*value |= tmp << 16;
+	return PCIBIOS_SUCCESSFUL;
+}
+
+static int
+sabre_write_config_byte(struct linux_pbm_info *pbm,
+			unsigned char bus, unsigned char devfn,
+			unsigned char where, unsigned char value)
+{
+	if (bus || devfn)
+		return pbm_write_config_byte(pbm, bus, devfn, where, value);
+
+	if (where < 8) {
+		unsigned short tmp;
+
+		pbm_read_config_word(pbm, bus, devfn, where & ~1, &tmp);
+		if (where & 1) {
+			value &= 0x00ff;
+			value |= tmp << 8;
+		} else {
+			value &= 0xff00;
+			value |= tmp;
+		}
+		return pbm_write_config_word(pbm, bus, devfn, where & ~1, tmp);
+	} else
+		return pbm_write_config_byte(pbm, bus, devfn, where, value);
+}
+
+static int
+sabre_write_config_word(struct linux_pbm_info *pbm,
+			unsigned char bus, unsigned char devfn,
+			unsigned char where, unsigned short value)
+{
+	if (bus || devfn)
+		return pbm_write_config_word(pbm, bus, devfn, where, value);
+
+	if (where < 8)
+		return pbm_write_config_word(pbm, bus, devfn, where, value);
+	else {
+		pbm_write_config_byte(pbm, bus, devfn, where, value & 0xff);
+		pbm_write_config_byte(pbm, bus, devfn, where + 1, value >> 8);
+		return PCIBIOS_SUCCESSFUL;
+	}
+}
+
+static int
+sabre_write_config_dword(struct linux_pbm_info *pbm,
+			 unsigned char bus, unsigned char devfn,
+			 unsigned char where, unsigned int value)
+{
+	if (bus || devfn)
+		return pbm_write_config_dword(pbm, bus, devfn, where, value);
+
+	sabre_write_config_word(pbm, bus, devfn, where, value & 0xffff);
+	sabre_write_config_word(pbm, bus, devfn, where + 2, value >> 16);
+	return PCIBIOS_SUCCESSFUL;
 }
 
 static int
@@ -1586,36 +1954,60 @@ pbm_write_config_dword(struct linux_pbm_info *pbm,
 int pcibios_read_config_byte (unsigned char bus, unsigned char devfn,
 			      unsigned char where, unsigned char *value)
 {
-	return pbm_read_config_byte(bus2pbm[bus], bus, devfn, where, value);
+	struct linux_pbm_info *pbm = bus2pbm[bus];
+
+	if (pbm && pbm->parent && pbm->parent->pci_bus)
+		return sabre_read_config_byte(pbm, bus, devfn, where, value);
+	return pbm_read_config_byte(pbm, bus, devfn, where, value);
 }
 
 int pcibios_read_config_word (unsigned char bus, unsigned char devfn,
 			      unsigned char where, unsigned short *value)
 {
-	return pbm_read_config_word(bus2pbm[bus], bus, devfn, where, value);
+	struct linux_pbm_info *pbm = bus2pbm[bus];
+
+	if (pbm && pbm->parent && pbm->parent->pci_bus)
+		return sabre_read_config_word(pbm, bus, devfn, where, value);
+	return pbm_read_config_word(pbm, bus, devfn, where, value);
 }
 
 int pcibios_read_config_dword (unsigned char bus, unsigned char devfn,
 			       unsigned char where, unsigned int *value)
 {
-	return pbm_read_config_dword(bus2pbm[bus], bus, devfn, where, value);
+	struct linux_pbm_info *pbm = bus2pbm[bus];
+
+	if (pbm && pbm->parent && pbm->parent->pci_bus)
+		return sabre_read_config_dword(pbm, bus, devfn, where, value);
+	return pbm_read_config_dword(pbm, bus, devfn, where, value);
 }
 
 int pcibios_write_config_byte (unsigned char bus, unsigned char devfn,
 			       unsigned char where, unsigned char value)
 {
-	return pbm_write_config_byte(bus2pbm[bus], bus, devfn, where, value);
+	struct linux_pbm_info *pbm = bus2pbm[bus];
+
+	if (pbm && pbm->parent && pbm->parent->pci_bus)
+		return sabre_write_config_byte(pbm, bus, devfn, where, value);
+	return pbm_write_config_byte(pbm, bus, devfn, where, value);
 }
 
 int pcibios_write_config_word (unsigned char bus, unsigned char devfn,
 			       unsigned char where, unsigned short value)
 {
+	struct linux_pbm_info *pbm = bus2pbm[bus];
+
+	if (pbm && pbm->parent && pbm->parent->pci_bus)
+		return sabre_write_config_word(pbm, bus, devfn, where, value);
 	return pbm_write_config_word(bus2pbm[bus], bus, devfn, where, value);
 }
 
 int pcibios_write_config_dword (unsigned char bus, unsigned char devfn,
 			        unsigned char where, unsigned int value)
 {
+	struct linux_pbm_info *pbm = bus2pbm[bus];
+
+	if (pbm && pbm->parent && pbm->parent->pci_bus)
+		return sabre_write_config_dword(pbm, bus, devfn, where, value);
 	return pbm_write_config_dword(bus2pbm[bus], bus, devfn, where, value);
 }
 

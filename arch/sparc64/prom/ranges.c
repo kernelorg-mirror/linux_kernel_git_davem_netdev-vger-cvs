@@ -1,4 +1,4 @@
-/* $Id: ranges.c,v 1.9 1998-03-15 10:14:45 ecd Exp $
+/* $Id: ranges.c,v 1.10 1998-03-24 05:54:29 ecd Exp $
  * ranges.c: Handle ranges in newer proms for obio/sbus.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -167,7 +167,7 @@ __initfunc(void prom_pbm_ranges_init(int pnode, struct linux_pbm_info *pbm))
 	int success;
 
 	pbm->num_pbm_ranges = 0;
-	success = prom_getproperty(pbm->prom_node, "ranges",
+	success = prom_getproperty(pnode, "ranges",
 				   (char *)&pbm->pbm_ranges,
 				   sizeof(pbm->pbm_ranges));
 	if(success != -1)

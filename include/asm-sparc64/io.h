@@ -1,4 +1,4 @@
-/* $Id: io.h,v 1.15 1998-03-15 13:24:27 ecd Exp $ */
+/* $Id: io.h,v 1.16 1998-03-24 05:54:40 ecd Exp $ */
 #ifndef __SPARC64_IO_H
 #define __SPARC64_IO_H
 
@@ -99,9 +99,9 @@ extern void insw(unsigned long addr, void *dst, unsigned long count);
 extern void insl(unsigned long addr, void *dst, unsigned long count);
 
 /* Memory functions, same as I/O accesses on Ultra. */
-#define readb(addr)		inb((unsigned long)addr)
-#define readw(addr)		inw((unsigned long)addr)
-#define readl(addr)		inl((unsigned long)addr)
+#define readb(addr)		inb((unsigned long)(addr))
+#define readw(addr)		inw((unsigned long)(addr))
+#define readl(addr)		inl((unsigned long)(addr))
 #define writeb(b, addr)		outb((b), (unsigned long)(addr))
 #define writew(w, addr)		outw((w), (unsigned long)(addr))
 #define writel(l, addr)		outl((l), (unsigned long)(addr))
