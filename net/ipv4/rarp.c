@@ -3,7 +3,7 @@
  * Copyright (C) 1994 by Ross Martin
  * Based on linux/net/inet/arp.c, Copyright (C) 1994 by Florian La Roche
  *
- * $Id: rarp.c,v 1.20 1997-10-24 13:46:01 alan Exp $
+ * $Id: rarp.c,v 1.21 1997-10-27 09:13:16 geert Exp $
  *
  * This module implements the Reverse Address Resolution Protocol 
  * (RARP, RFC 903), which is used to convert low level addresses such
@@ -195,7 +195,7 @@ static void rarp_end_pkt(void)
 	if(!rarp_pkt_inited)
 		return;
 	dev_remove_pack(&rarp_packet_type);
-	unregister_netdevice_notifer(&rarp_dev_notifier);
+	unregister_netdevice_notifier(&rarp_dev_notifier);
 	rarp_pkt_inited=0;
 }
 
