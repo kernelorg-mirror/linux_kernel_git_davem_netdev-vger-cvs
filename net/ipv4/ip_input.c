@@ -5,7 +5,7 @@
  *
  *		The Internet Protocol (IP) module.
  *
- * Version:	$Id: ip_input.c,v 1.27 1998-03-08 05:56:24 davem Exp $
+ * Version:	$Id: ip_input.c,v 1.28 1998-04-03 09:49:44 freitag Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -468,7 +468,7 @@ int ip_rcv(struct sk_buff *skb, struct device *dev, struct packet_type *pt)
 			struct in_device *in_dev = dev->ip_ptr;
 			if (in_dev && !IN_DEV_SOURCE_ROUTE(in_dev)) {
 				if (IN_DEV_LOG_MARTIANS(in_dev) && net_ratelimit())
-					printk(KERN_INFO "source route option %08lx -> %08lx\n",
+					printk(KERN_INFO "source route option %08x -> %08x\n",
 					       ntohl(iph->saddr), ntohl(iph->daddr));
 				goto drop;
 			}
