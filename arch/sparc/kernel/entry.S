@@ -263,56 +263,6 @@ bad_trap_handler:
 	 mov	%l1, %o2		! pc
 	RESTORE_ALL
 	
-	.align	4
-	.globl	sparc_timer
-sparc_timer:
-	SAVE_ALL
-
-	/* start atomic operation with respect to software interrupts */
-	sethi	%hi(C_LABEL(intr_count)), %l4
-	ld	[%l4 + %lo(C_LABEL(intr_count))], %l5
-	add	%l5, 0x1, %l5
-	st	%l5, [%l4 + %lo(C_LABEL(intr_count))]
-
-	sethi	%hi(C_LABEL(master_l10_limit)), %l4
-	ld	[%l4 + %lo(C_LABEL(master_l10_limit))], %l4
-	ld	[%l4], %g0			! read the limit register
-
-	/* Enable traps to call c-code */
-	andn	%l0, PSR_PIL, %l4
-	or	%l4, (10 << 8), %l4
-	wr	%l4, 0x0, %psr
-	wr	%l4, PSR_ET, %psr
-	WRITE_PAUSE
-
-	mov	10, %o0			! irq level
-	call	C_LABEL(do_IRQ)
-	 add	%sp, STACKFRAME_SZ, %o1	! pt_regs ptr
-
-stimer_checkbh:
-	sethi	%hi(C_LABEL(intr_count)), %l4
-1:
-	ld	[%l4 + %lo(C_LABEL(intr_count))], %l5
-	subcc	%l5, 0x1, %l5
-	bne,a	2f	/* IRQ within IRQ, get out of here... */
-	 st	%l5, [%l4 + %lo(C_LABEL(intr_count))]
-
-	sethi	%hi(C_LABEL(bh_active)), %l3
-	ld	[%l3 + %lo(C_LABEL(bh_active))], %g2
-	sethi	%hi(C_LABEL(bh_mask)), %l3
-	ld	[%l3 + %lo(C_LABEL(bh_mask))], %g3
-	andcc	%g2, %g3, %g0
-	be,a	2f
-	 st	%l5, [%l4 + %lo(C_LABEL(intr_count))]
-	call	C_LABEL(do_bottom_half)	
-	 nop
-	/* Try again... */
-	b	1b
-	 sethi	%hi(C_LABEL(intr_count)), %l4
-	
-2:
-	RESTORE_ALL
-
 /* For now all IRQ's not registered get sent here. handler_irq() will
  * see if a routine is registered to handle this interrupt and if not
  * it will say so on the console.
@@ -329,11 +279,11 @@ real_irq_entry:
 	add	%l5, 0x1, %l5
 	st	%l5, [%l4 + %lo(C_LABEL(intr_count))]
 
-	/* Enable traps to call c-code properly */
-	andn	%l0, PSR_PIL, %l4
-	sll	%l7, 0x8, %l5
-	and	%l5, PSR_PIL, %l5	! super anal...
-	or	%l5, %l4, %l4
+	/* Enable traps w/IRQs off, so we can call c-code properly.
+	 * Note how we are increasing PIL so we need to do two writes
+	 * to work around a MicroSPARC bug of sorts.
+	 */
+	or	%l0, PSR_PIL, %l4
 	wr	%l4, 0x0, %psr
 	wr	%l4, PSR_ET, %psr
 	WRITE_PAUSE
