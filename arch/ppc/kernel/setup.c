@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.69 1998/04/20 03:36:50 cort Exp $
+ * $Id: setup.c,v 1.70 1998/04/23 01:56:49 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -717,7 +717,9 @@ __initfunc(void setup_arch(char **cmdline_p,
 
 	*memory_start_p = find_available_memory();
 	*memory_end_p = (unsigned long) end_of_DRAM;
-
+#ifdef CONFIG_MBX
+	/*mbx_setup_arch(memory_start_p,memory_end_p);*/
+#else /* CONFIG_MBX */	
 	switch (_machine) {
 	case _MACH_Pmac:
 		pmac_setup_arch(memory_start_p, memory_end_p);
@@ -737,4 +739,5 @@ __initfunc(void setup_arch(char **cmdline_p,
 	default:
 		printk("Unknown machine %d in setup_arch()\n", _machine);
 	}
+#endif /* CONFIG_MBX */	
 }
