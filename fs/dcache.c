@@ -18,7 +18,6 @@
 #include <linux/fs.h>
 #include <linux/malloc.h>
 #include <linux/init.h>
-#include <linux/mount.h>
 
 #define DCACHE_PARANOIA 1
 /* #define DCACHE_DEBUG 1 */
@@ -69,6 +68,7 @@ static inline void dentry_iput(struct dentry * dentry)
 	if (inode) {
 		dentry->d_inode = NULL;
 		list_del(&dentry->d_alias);
+		INIT_LIST_HEAD(&dentry->d_alias);
 		if (dentry->d_op && dentry->d_op->d_iput)
 			dentry->d_op->d_iput(dentry, inode);
 		else
@@ -618,13 +618,9 @@ int d_validate(struct dentry *dentry, struct dentry *dparent,
 		 * Special case: local mount points don't live in
 		 * the hashes, so we search the super blocks.
 		 */
-		struct vfsmount *vfsmnt;
+		struct super_block *sb = super_blocks + 0;
 
-		for (vfsmnt = vfsmntlist;
-		     vfsmnt != (struct vfsmount *) NULL;
-		     vfsmnt = vfsmnt->mnt_next) {
-			struct super_block *sb = vfsmnt->mnt_sb;
-
+		for (; sb < super_blocks + NR_SUPER; sb++) {
 			if (!sb->s_dev)
 				continue;
 			if (sb->s_root == dentry)

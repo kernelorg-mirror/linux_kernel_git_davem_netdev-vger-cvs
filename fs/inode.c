@@ -177,19 +177,20 @@ static inline void sync_list(struct list_head *head)
  */
 void sync_inodes(kdev_t dev)
 {
-	struct vfsmount *vfsmnt;
+	struct super_block * sb = super_blocks + 0;
+	int i;
 
 	/*
-	 * Search the super_blocks for the device(s) to sync.
+	 * Search the super_blocks array for the device(s) to sync.
 	 */
 	spin_lock(&inode_lock);
-	for (vfsmnt = vfsmntlist; vfsmnt != (struct vfsmount *)NULL; vfsmnt = vfsmnt->mnt_next) {
-		if (!vfsmnt->mnt_sb->s_dev)
+	for (i = NR_SUPER ; i-- ; sb++) {
+		if (!sb->s_dev)
 			continue;
-		if (dev && vfsmnt->mnt_sb->s_dev != dev)
+		if (dev && sb->s_dev != dev)
 			continue;
 
-		sync_list(&vfsmnt->mnt_sb->s_dirty);
+		sync_list(&sb->s_dirty);
 
 		if (dev)
 			break;

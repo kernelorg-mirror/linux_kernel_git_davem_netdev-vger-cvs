@@ -20,9 +20,9 @@
  the Free Software Foundation, 675 Mass Ave, Cambridge, MA 02139, USA.
 
  *
- * $Source: /homes/cvs/ftape-stacked/ftape/lowlevel/ftape-tracing.h,v $
- * $Revision: 1.2 $
- * $Date: 1997/10/05 19:18:28 $
+ * $Source: /vger/u4/cvs/linux/drivers/char/ftape/lowlevel/ftape-tracing.h,v $
+ * $Revision: 1.1 $
+ * $Date: 1997/11/30 04:14:39 $
  *
  *      This file contains definitions that eases the debugging of the
  *      QIC-40/80/3010/3020 floppy-tape driver "ftape" for Linux.
@@ -171,7 +171,7 @@ extern void ftape_trace_log (const char *file, const char *name);
  *  but rather into ftape-rw.h (maybe)
  */
 #define FT_SIGNAL_EXIT(sig_mask)					\
-	if (current->signal & (sig_mask)) {				\
+	if (sigtestsetmask(&current->signal, sig_mask)) {		\
 		TRACE_ABORT(-EINTR,					\
 			    ft_t_warn,					\
 			    "interrupted by non-blockable signal");	\

@@ -1,5 +1,5 @@
 /*
- * $Id: smp.c,v 1.13 1998/02/04 11:47:51 cort Exp $
+ * $Id: smp.c,v 1.14 1998/02/04 23:46:55 cort Exp $
  *
  * Smp support for ppc.
  *
@@ -38,7 +38,7 @@ int smp_num_cpus = 1;
 unsigned long cpu_present_map = 0;
 volatile int cpu_number_map[NR_CPUS];
 volatile unsigned long cpu_callin_map[NR_CPUS] = {0,};
-volatile int cpu_logical_map[NR_CPUS];
+volatile int __cpu_logical_map[NR_CPUS];
 static unsigned char boot_cpu_id = 0;
 struct cpuinfo_PPC cpu_data[NR_CPUS];
 struct klock_info_struct klock_info = { KLOCK_CLEAR, 0 };
@@ -64,14 +64,14 @@ void smp_boot_cpus(void)
 	for(i=0; i < NR_CPUS; i++)
 		cpu_number_map[i] = -1;
 	for(i=0; i < NR_CPUS; i++)
-		cpu_logical_map[i] = -1;
+		__cpu_logical_map[i] = -1;
 
         smp_store_cpu_info(boot_cpu_id);
         active_kernel_processor = boot_cpu_id;
 	current->processor = boot_cpu_id;
         cpu_present_map |= 1;
         cpu_number_map[boot_cpu_id] = 0;
-	cpu_logical_map[0] = boot_cpu_id;
+	__cpu_logical_map[0] = boot_cpu_id;
 	
 	if ( _machine != _MACH_Pmac )
 	{
@@ -109,7 +109,7 @@ void smp_boot_cpus(void)
 	}
 	if(cpu_callin_map[1]) {
 		cpu_number_map[1] = 1;
-		cpu_logical_map[i] = 1;
+		__cpu_logical_map[i] = 1;
 		printk("Processor 1 found.\n");
 	} else {
 		smp_num_cpus--;

@@ -532,9 +532,10 @@ ENTRY(sys_call_table)
 	.long SYMBOL_NAME(sys_rt_sigsuspend)
 	.long SYMBOL_NAME(sys_pread)		/* 180 */
 	.long SYMBOL_NAME(sys_pwrite)
+	.long SYMBOL_NAME(sys_lchown)
 	.long SYMBOL_NAME(sys_xstat)
 	.long SYMBOL_NAME(sys_xmknod)
 	
-	.rept NR_syscalls-183
+	.rept NR_syscalls-184
 		.long SYMBOL_NAME(sys_ni_syscall)
 	.endr

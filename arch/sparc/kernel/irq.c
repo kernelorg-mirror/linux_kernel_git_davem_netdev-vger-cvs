@@ -1,4 +1,4 @@
-/*  $Id: irq.c,v 1.82 1998-02-05 14:18:52 jj Exp $
+/*  $Id: irq.c,v 1.83 1998-02-08 07:58:38 ecd Exp $
  *  arch/sparc/kernel/irq.c:  Interrupt request handling routines. On the
  *                            Sparc the IRQ's are basically 'cast in stone'
  *                            and you are supposed to probe the prom's device
@@ -115,11 +115,11 @@ int get_irq_list(char *buf)
 		        continue;
 		len += sprintf(buf+len, "%3d: ", i);
 #ifndef __SMP__
-		len += sprintf(buf+len, "%10u ", kstat.interrupts[0][i]);
+		len += sprintf(buf+len, "%10u ", kstat_irqs(i));
 #else
 		for (j = 0; j < smp_num_cpus; j++)
 			len += sprintf(buf+len, "%10u ",
-				kstat.interrupts[cpu_logical_map[j]][i]);
+				kstat.irqs[cpu_logical_map(j)][i]);
 #endif
 		len += sprintf(buf+len, " %c %s",
 			(action->flags & SA_INTERRUPT) ? '+' : ' ',
@@ -149,7 +149,7 @@ int get_smp_prof_list(char *buf) {
 	unsigned long sum_local_timer_ticks = 0;
 
 	for (i=0;i<smp_num_cpus;i++) {
-		int cpunum = cpu_logical_map[i];
+		int cpunum = cpu_logical_map(i);
 		sum_spins+=smp_spins[cpunum];
 		sum_spins_syscall+=smp_spins_syscall[cpunum];
 		sum_spins_sys_idle+=smp_spins_sys_idle[cpunum];
@@ -160,7 +160,7 @@ int get_smp_prof_list(char *buf) {
 	len += sprintf(buf+len,"CPUS: %10i \n", smp_num_cpus);
 	len += sprintf(buf+len,"            SUM ");
 	for (i=0;i<smp_num_cpus;i++)
-		len += sprintf(buf+len,"        P%1d ",cpu_logical_map[i]);
+		len += sprintf(buf+len,"        P%1d ", cpu_logical_map(i));
 	len += sprintf(buf+len,"\n");
 	for (i = 0 ; i < NR_IRQS ; i++) {
 		action = *(i + irq_action);
@@ -168,11 +168,11 @@ int get_smp_prof_list(char *buf) {
 			continue;
 		len += sprintf(buf+len, "%3d: ", i);
 #ifndef __SMP__
-		len += sprintf(buf+len, "%10u ", kstat.interrupts[0][i]);
+		len += sprintf(buf+len, "%10u ", kstat_irqs(i));
 #else
 		for (j = 0; j < smp_num_cpus; j++)
 			len += sprintf(buf+len, "%10u ",
-				kstat.interrupts[cpu_logical_map[j]][i]);
+				kstat.irqs[cpu_logical_map(j)][i]);
 #endif
 		len += sprintf(buf+len, "%c %s",
 			(action->flags & SA_INTERRUPT) ? '+' : ' ',
@@ -188,7 +188,7 @@ int get_smp_prof_list(char *buf) {
 		sum_spins);
 
 	for (i=0;i<smp_num_cpus;i++)
-		len+=sprintf(buf+len," %10lu",smp_spins[cpu_logical_map[i]]);
+		len+=sprintf(buf+len," %10lu", smp_spins[cpu_logical_map(i)]);
 
 	len +=sprintf(buf+len,"   spins from int\n");
 
@@ -196,7 +196,7 @@ int get_smp_prof_list(char *buf) {
 		sum_spins_syscall);
 
 	for (i=0;i<smp_num_cpus;i++)
-		len+=sprintf(buf+len," %10lu",smp_spins_syscall[cpu_logical_map[i]]);
+		len+=sprintf(buf+len," %10lu",smp_spins_syscall[cpu_logical_map(i)]);
 
 	len +=sprintf(buf+len,"   spins from syscall\n");
 
@@ -204,30 +204,30 @@ int get_smp_prof_list(char *buf) {
 		sum_spins_sys_idle);
 
 	for (i=0;i<smp_num_cpus;i++)
-		len+=sprintf(buf+len," %10lu",smp_spins_sys_idle[cpu_logical_map[i]]);
+		len+=sprintf(buf+len," %10lu",smp_spins_sys_idle[cpu_logical_map(i)]);
 
 	len +=sprintf(buf+len,"   spins from sysidle\n");
 	len+=sprintf(buf+len,"IDLE %10lu",sum_smp_idle_count);
 
 	for (i=0;i<smp_num_cpus;i++)
-		len+=sprintf(buf+len," %10lu",smp_idle_count[cpu_logical_map[i]]);
+		len+=sprintf(buf+len," %10lu",smp_idle_count[cpu_logical_map(i)]);
 
 	len +=sprintf(buf+len,"   idle ticks\n");
 
 	len+=sprintf(buf+len,"TICK %10lu",sum_local_timer_ticks);
 	for (i=0;i<smp_num_cpus;i++)
-		len+=sprintf(buf+len," %10lu",smp_local_timer_ticks[cpu_logical_map[i]]);
+		len+=sprintf(buf+len," %10lu",smp_local_timer_ticks[cpu_logical_map(i)]);
 
 	len +=sprintf(buf+len,"   local APIC timer ticks\n");
 
 	len+=sprintf(buf+len,"MULT:          ");
 	for (i=0;i<smp_num_cpus;i++)
-		len+=sprintf(buf+len," %10u",prof_multiplier[cpu_logical_map[i]]);
+		len+=sprintf(buf+len," %10u",prof_multiplier[cpu_logical_map(i)]);
 	len +=sprintf(buf+len,"   profiling multiplier\n");
 
 	len+=sprintf(buf+len,"COUNT:         ");
 	for (i=0;i<smp_num_cpus;i++)
-		len+=sprintf(buf+len," %10u",prof_counter[cpu_logical_map[i]]);
+		len+=sprintf(buf+len," %10u",prof_counter[cpu_logical_map(i)]);
 
 	len +=sprintf(buf+len,"   profiling counter\n");
 
@@ -554,7 +554,7 @@ void handler_irq(int irq, struct pt_regs * regs)
 #endif
 	irq_enter(cpu, irq, regs);
 	action = *(irq + irq_action);
-	kstat.interrupts[cpu][irq]++;
+	kstat.irqs[cpu][irq]++;
 	do {
 		if (!action || !action->handler)
 			unexpected_irq(irq, 0, regs);
@@ -574,7 +574,7 @@ void sparc_floppy_irq(int irq, void *dev_id, struct pt_regs *regs)
 
 	disable_pil_irq(irq);
 	irq_enter(cpu, irq, regs);
-	kstat.interrupts[cpu][irq]++;
+	kstat.irqs[cpu][irq]++;
 	floppy_interrupt(irq, dev_id, regs);
 	irq_exit(cpu, irq);
 	enable_pil_irq(irq);

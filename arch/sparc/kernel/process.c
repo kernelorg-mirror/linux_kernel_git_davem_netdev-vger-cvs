@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.105 1998-02-06 14:14:15 jj Exp $
+/*  $Id: process.c,v 1.106 1998-02-08 07:58:41 ecd Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -318,7 +318,7 @@ void show_thread(struct thread_struct *tss)
 	printk("sstk_info.status:  0x%08lx\n",
 	        (unsigned long)tss->sstk_info.cur_status);
 	printk("flags:             0x%08lx\n", tss->flags);
-	printk("current_ds:        0x%08x\n", tss->current_ds);
+	printk("current_ds:        0x%08x\n", tss->current_ds.seg);
 
 	/* XXX missing: core_exec */
 }

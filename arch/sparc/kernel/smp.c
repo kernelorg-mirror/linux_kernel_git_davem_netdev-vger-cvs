@@ -54,7 +54,7 @@ struct cpuinfo_sparc cpu_data[NR_CPUS];
 static unsigned char boot_cpu_id = 0;
 static int smp_activated = 0;
 volatile int cpu_number_map[NR_CPUS];
-volatile int cpu_logical_map[NR_CPUS];
+volatile int __cpu_logical_map[NR_CPUS];
 
 /* The only guaranteed locking primitive available on all Sparc
  * processors is 'ldstub [%reg + immediate], %dest_reg' which atomically
@@ -232,10 +232,10 @@ void smp_boot_cpus(void)
 	for(i=0; i < NR_CPUS; i++)
 		cpu_number_map[i] = -1;
 	for(i=0; i < NR_CPUS; i++)
-		cpu_logical_map[i] = -1;
+		__cpu_logical_map[i] = -1;
 	mid_xlate[boot_cpu_id] = (linux_cpus[boot_cpu_id].mid & ~8);
 	cpu_number_map[boot_cpu_id] = 0;
-	cpu_logical_map[0] = boot_cpu_id;
+	__cpu_logical_map[0] = boot_cpu_id;
 	klock_info.akp = boot_cpu_id;
 	current->processor = boot_cpu_id;
 	smp_store_cpu_info(boot_cpu_id);
@@ -281,7 +281,7 @@ void smp_boot_cpus(void)
 			if(cpu_callin_map[i]) {
 				/* Another "Red Snapper". */
 				cpu_number_map[i] = i;
-				cpu_logical_map[i] = i;
+				__cpu_logical_map[i] = i;
 			} else {
 				cpucount--;
 				printk("Processor %d is stuck.\n", i);

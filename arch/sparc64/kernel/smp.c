@@ -43,7 +43,7 @@ static unsigned char boot_cpu_id = 0;
 static int smp_activated = 0;
 
 volatile int cpu_number_map[NR_CPUS];
-volatile int cpu_logical_map[NR_CPUS];
+volatile int __cpu_logical_map[NR_CPUS];
 
 struct klock_info klock_info = { KLOCK_CLEAR, 0 };
 
@@ -168,10 +168,10 @@ void smp_boot_cpus(void)
 		cpu_present_map |= (1UL << i);
 	for(i = 0; i < NR_CPUS; i++) {
 		cpu_number_map[i] = -1;
-		cpu_logical_map[i] = -1;
+		__cpu_logical_map[i] = -1;
 	}
 	cpu_number_map[boot_cpu_id] = 0;
-	cpu_logical_map[0] = boot_cpu_id;
+	__cpu_logical_map[0] = boot_cpu_id;
 	klock_info.akp = boot_cpu_id;
 	current->processor = boot_cpu_id;
 	smp_store_cpu_info(boot_cpu_id);
@@ -203,7 +203,7 @@ void smp_boot_cpus(void)
 			}
 			if(callin_flag) {
 				cpu_number_map[i] = i;
-				cpu_logical_map[i] = i;
+				__cpu_logical_map[i] = i;
 			} else {
 				cpucount--;
 				printk("Processor %d is stuck.\n", i);

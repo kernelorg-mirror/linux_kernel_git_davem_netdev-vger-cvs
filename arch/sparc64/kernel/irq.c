@@ -1,4 +1,4 @@
-/* $Id: irq.c,v 1.48 1998-01-28 09:52:36 ecd Exp $
+/* $Id: irq.c,v 1.49 1998-02-08 07:58:58 ecd Exp $
  * irq.c: UltraSparc IRQ handling/init/registry.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -107,11 +107,11 @@ int get_irq_list(char *buf)
 			continue;
 		len += sprintf(buf + len, "%3d: ", i);
 #ifndef __SMP__
-		len += sprintf(buf + len, "%10u ", kstat.interrupts[0][i]);
+		len += sprintf(buf + len, "%10u ", kstat_irqs(i));
 #else
 		for (j = 0; j < smp_num_cpus; j++)
 			len += sprintf(buf + len, "%10u ",
-				kstat.interrupts[cpu_logical_map[j]][i]);
+				kstat.irqs[cpu_logical_map(j)][i]);
 #endif
 		len += sprintf(buf + len, "%c %s",
 			       (action->flags & SA_INTERRUPT) ? '+' : ' ',
@@ -968,7 +968,7 @@ void handler_irq(int irq, struct pt_regs *regs)
 
 	irq_enter(cpu, irq);
 	action = *(irq + irq_action);
-	kstat.interrupts[cpu][irq]++;
+	kstat.irqs[cpu][irq]++;
 	if(!action) {
 		unexpected_irq(irq, 0, regs);
 	} else {
@@ -1003,7 +1003,7 @@ void sparc_floppy_irq(int irq, void *dev_cookie, struct pt_regs *regs)
 	int cpu = smp_processor_id();
 
 	irq_enter(cpu, irq);
-	kstat.interrupts[cpu][irq]++;
+	kstat.irqs[cpu][irq]++;
 	bucket = (struct ino_bucket *)action->mask;
 	floppy_interrupt(irq, dev_cookie, regs);
 	ivector_to_mask[bucket->ino] &= ~(0x80000000);

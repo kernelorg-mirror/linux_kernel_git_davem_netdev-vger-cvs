@@ -1,4 +1,4 @@
-/* $Id: btfixup.c,v 1.2 1998-02-06 08:01:18 jj Exp $
+/* $Id: btfixup.c,v 1.3 1998-02-08 07:58:50 ecd Exp $
  * btfixup.c: Boot time code fixup and relocator, so that
  * we can get rid of most indirect calls to achieve single
  * image sun4c and srmmu kernel.
@@ -166,9 +166,9 @@ __initfunc(void btfixup(void))
 			p = q + count;
 	}
 #ifdef __SMP__
-	flush_cacheall = (void (*)())BTFIXUPVAL_CALL(local_flush_cache_all);
+	flush_cacheall = (void (*)(void))BTFIXUPVAL_CALL(local_flush_cache_all);
 #else
-	flush_cacheall = (void (*)())BTFIXUPVAL_CALL(flush_cache_all);
+	flush_cacheall = (void (*)(void))BTFIXUPVAL_CALL(flush_cache_all);
 #endif
 	if (!flush_cacheall) {
 		prom_printf("flush_cache_all undefined in btfixup()\n");

@@ -38,6 +38,7 @@ struct poll_table_struct;
 #undef NR_OPEN
 #define NR_OPEN 1024
 
+#define NR_SUPER 64
 #define BLOCK_SIZE 1024
 #define BLOCK_SIZE_BITS 10
 
@@ -530,7 +531,6 @@ struct super_block {
 	unsigned long		s_magic;
 	unsigned long		s_time;
 	struct dentry		*s_root;
-	struct vfsmount		*s_vfsmnt;
 	struct wait_queue	*s_wait;
 
 	struct inode		*s_ibasket;
@@ -556,7 +556,7 @@ struct super_block {
 		void			*generic_sbp;
 	} u;
 };
-  
+
 /*
  * This is the "filldir" function type, used by readdir() to let
  * the kernel specify what kind of dirent layout it wants to have.
@@ -681,6 +681,7 @@ extern int fs_may_remount_ro(struct super_block *);
 extern int fs_may_mount(kdev_t dev);
 
 extern struct file *inuse_filps;
+extern struct super_block super_blocks[NR_SUPER];
 
 extern void refile_buffer(struct buffer_head * buf);
 extern void set_writetime(struct buffer_head * buf, int flag);
@@ -821,7 +822,7 @@ extern int generic_file_mmap(struct file *, struct vm_area_struct *);
 extern ssize_t generic_file_read(struct file *, char *, size_t, loff_t *);
 extern ssize_t generic_file_write(struct file *, const char*, size_t, loff_t*);
 
-extern struct super_block * get_super(kdev_t dev);
+extern struct super_block *get_super(kdev_t dev);
 extern void put_super(kdev_t dev);
 unsigned long generate_cluster(kdev_t dev, int b[], int size);
 unsigned long generate_cluster_swab32(kdev_t dev, int b[], int size);

@@ -77,7 +77,9 @@ static inline char is_enabled(struct vfsmount *vfsmnt, short type)
 
 static inline char sb_has_quota_enabled(struct super_block *sb, short type)
 {
-	return(sb->s_vfsmnt != (struct vfsmount *)NULL && is_enabled(sb->s_vfsmnt, type));
+	struct vfsmount *vfsmnt;
+
+	return((vfsmnt = lookup_vfsmnt(sb->s_dev)) != (struct vfsmount *)NULL && is_enabled(vfsmnt, type));
 }
 
 static inline char dev_has_quota_enabled(kdev_t dev, short type)

@@ -225,9 +225,9 @@ int get_irq_list(char *buf)
 #ifdef __SMP__
 		for (j = 0; j < smp_num_cpus; j++)
 			len += sprintf(buf+len, "%10u ",
-				kstat.interrupts[cpu_logical_map[j]][i]);
+				kstat.irqs[cpu_logical_map(j)][i]);
 #else		
-		len += sprintf(buf+len, "%10u ", kstat.interrupts[0][i]);
+		len += sprintf(buf+len, "%10u ", kstat_irqs(i));
 #endif /* __SMP__ */		
 		len += sprintf(buf+len, "   %s",action->name);
 		for (action=action->next; action; action = action->next) {
@@ -503,7 +503,7 @@ retry_cascade:
 
 	status = 0;
 	action = irq_action + irq;
-	kstat.interrupts[cpu][irq]++;
+	kstat.irqs[cpu][irq]++;
 	if (action->handler) {
 		if (!(action->flags & SA_INTERRUPT))
 			__sti();
