@@ -1,7 +1,7 @@
 /*
  * misc.c
  *
- * $Id: misc.c,v 1.43 1998/05/29 00:09:25 cort Exp $
+ * $Id: misc.c,v 1.44 1998/06/10 07:21:30 davem Exp $
  * 
  * Adapted for PowerPC by Gary Thomas
  *
@@ -464,7 +464,7 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
 			}
 			break;  /* Exit 'timer' loop */
 		}
-		mdelay(1);  /* 1 msec */
+		udelay(1000);  /* 1 msec */
 	}
 	*cp = 0;
 	puts("\n");
