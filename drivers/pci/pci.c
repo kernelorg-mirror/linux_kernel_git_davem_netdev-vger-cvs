@@ -1,5 +1,5 @@
 /*
- *	$Id: pci.c,v 1.77 1998/04/16 07:04:47 ecd Exp $
+ *	$Id: pci.c,v 1.78 1998/04/16 20:48:29 mj Exp $
  *
  *	PCI Bus Services
  *
@@ -17,12 +17,18 @@
 
 #include <asm/page.h>
 
+#undef DEBUG
+
+#ifdef DEBUG
+#define DBG(x...) printk(x)
+#else
+#define DBG(x...)
+#endif
+
 struct pci_bus pci_root;
 struct pci_dev *pci_devices = NULL;
 static struct pci_dev **pci_last_dev_p = &pci_devices;
 static int pci_reverse __initdata = 0;
-
-#undef DEBUG
 
 struct pci_dev *
 pci_find_slot(unsigned int bus, unsigned int devfn)
@@ -92,10 +98,7 @@ __initfunc(unsigned int pci_scan_bus(struct pci_bus *bus))
 	struct pci_bus *child;
 	int reg;
 
-#ifdef DEBUG
-	printk("pci_scan_bus for bus %d\n", bus->number);
-#endif
-
+	DBG("pci_scan_bus for bus %d\n", bus->number);
 	max = bus->secondary;
 	for (devfn = 0; devfn < 0xff; ++devfn) {
 		if (PCI_FUNC(devfn) && !is_multi) {
@@ -180,10 +183,7 @@ __initfunc(unsigned int pci_scan_bus(struct pci_bus *bus))
 			continue;
 		}
 
-#ifdef DEBUG
-		printk("PCI: %02x:%02x [%04x/%04x]\n",
-		       bus->number, dev->devfn, dev->vendor, dev->device);
-#endif
+		DBG("PCI: %02x:%02x [%04x/%04x]\n", bus->number, dev->devfn, dev->vendor, dev->device);
 
 		/*
 		 * Put it into the global PCI device chain. It's used to
@@ -297,9 +297,7 @@ __initfunc(unsigned int pci_scan_bus(struct pci_bus *bus))
 	 *
 	 * Return how far we've got finding sub-buses.
 	 */
-#ifdef DEBUG
-	printk("PCI: pci_scan_bus returning with max=%02x\n", max);
-#endif
+	DBG("PCI: pci_scan_bus returning with max=%02x\n", max);
 	return max;
 }
 
