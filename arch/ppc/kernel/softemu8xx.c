@@ -71,16 +71,13 @@ Soft_emulate_8xx(struct pt_regs *regs)
 		/* this is a 16 bit quantity that is sign extended
 		 * so use a signed short here -- Cort
 		 */
-		sdisp = (instword & 0xffffffff);
+		sdisp = (instword & 0xffff);
 		ea = (uint *)(regs->gpr[idxreg] + sdisp);
 		if (copy_from_user(ip, ea, sizeof(double)))
 			retval = EFAULT;
 		break;
 		
 	case LFDU:
-		/* disp here is actually a ushort - but leave
-		 * this for now -- Cort
-		 */
 		if (copy_from_user(ip, ea, sizeof(double)))
 			retval = EFAULT;
 		else
@@ -90,7 +87,7 @@ Soft_emulate_8xx(struct pt_regs *regs)
 		/* this is a 16 bit quantity that is sign extended
 		 * so use a signed short here -- Cort
 		 */
-		sdisp = (instword & 0xffffffff);
+		sdisp = (instword & 0xffff);
 		ea = (uint *)(regs->gpr[idxreg] + sdisp);
 		if (copy_to_user(ea, ip, sizeof(double)))
 			retval = EFAULT;
