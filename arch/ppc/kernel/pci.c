@@ -1,5 +1,5 @@
 /*
- * $Id: pci.c,v 1.70 2000/01/15 02:12:35 davem Exp $
+ * $Id: pci.c,v 1.64 1999/09/17 18:01:53 cort Exp $
  * Common pmac/prep/chrp pci routines. -- Cort
  */
 

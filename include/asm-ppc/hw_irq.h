@@ -1,5 +1,5 @@
 /*
- * $Id: hw_irq.h,v 1.1 2000/01/01 03:32:24 davem Exp $
+ * $Id: irq_control.h,v 1.8 1999/09/15 23:58:48 cort Exp $
  *
  * Copyright (C) 1999 Cort Dougan <cort@cs.nmt.edu>
  */

@@ -1,5 +1,5 @@
 /*
- * $Id: process.c,v 1.102 2000/01/11 10:02:07 davem Exp $
+ * $Id: process.c,v 1.97 1999/09/14 19:07:42 cort Exp $
  *
  *  linux/arch/ppc/kernel/process.c
  *

@@ -1,5 +1,5 @@
 /*
- *  $Id: init.c,v 1.203 2000/01/09 03:10:30 davem Exp $
+ *  $Id: init.c,v 1.195 1999/10/15 16:39:39 cort Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)

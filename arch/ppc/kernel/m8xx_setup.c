@@ -1,5 +1,5 @@
 /*
- * $Id: m8xx_setup.c,v 1.5 1999/12/01 10:44:13 davem Exp $
+ * $Id: m8xx_setup.c,v 1.4 1999/09/18 18:40:36 dmalek Exp $
  *
  *  linux/arch/ppc/kernel/setup.c
  *

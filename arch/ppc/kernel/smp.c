@@ -1,5 +1,5 @@
 /*
- * $Id: smp.c,v 1.71 1999/12/21 04:02:08 davem Exp $
+ * $Id: smp.c,v 1.68 1999/09/17 19:38:05 cort Exp $
  *
  * Smp support for ppc.
  *

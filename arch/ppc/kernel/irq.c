@@ -1,5 +1,5 @@
 /*
- * $Id: irq.c,v 1.118 2000/01/01 03:32:44 davem Exp $
+ * $Id: irq.c,v 1.113 1999/09/17 17:22:56 cort Exp $
  *
  *  arch/ppc/kernel/irq.c
  *

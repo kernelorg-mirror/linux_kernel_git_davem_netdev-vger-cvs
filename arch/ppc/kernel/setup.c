@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.166 2000/01/11 10:02:08 davem Exp $
+ * $Id: setup.c,v 1.160 1999/10/08 01:56:38 paulus Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
