@@ -253,6 +253,9 @@ static void set_con2fb_map(int unit, int newidx)
     int oldidx = con2fb_map[unit];
     struct fb_info *oldfb, *newfb;
     struct vc_data *conp;
+    char *fontdata;
+    unsigned short fontwidth, fontheight, fontwidthlog, fontheightlog;
+    int userfont;
 
     if (newidx != con2fb_map[unit]) {
        oldfb = registered_fb[oldidx];
@@ -261,9 +264,21 @@ static void set_con2fb_map(int unit, int newidx)
 	   return;
        oldfb->fbops->fb_release(oldfb,0);
        conp = fb_display[unit].conp;
+       fontdata = fb_display[unit].fontdata;
+       fontwidth = fb_display[unit]._fontwidth;
+       fontheight = fb_display[unit]._fontheight;
+       fontwidthlog = fb_display[unit]._fontwidthlog;
+       fontheightlog = fb_display[unit]._fontheightlog;
+       userfont = fb_display[unit].userfont;
        con2fb_map[unit] = newidx;
        fb_display[unit] = *(newfb->disp);
        fb_display[unit].conp = conp;
+       fb_display[unit].fontdata = fontdata;
+       fb_display[unit]._fontwidth = fontwidth;
+       fb_display[unit]._fontheight = fontheight;
+       fb_display[unit]._fontwidthlog = fontwidthlog;
+       fb_display[unit]._fontheightlog = fontheightlog;
+       fb_display[unit].userfont = userfont;
        fb_display[unit].fb_info = newfb;
        if (!newfb->changevar)
 	   newfb->changevar = oldfb->changevar;
@@ -594,7 +609,7 @@ __initfunc(void video_setup(char *options, int *ints))
 
     if (!options || !*options)
 	    return;
-
+	    
     if (!strncmp(options, "map:", 4)) {
 	    options += 4;
 	    if (*options)

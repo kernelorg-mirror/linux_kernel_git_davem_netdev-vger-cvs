@@ -118,6 +118,8 @@ static int logo_shown = -1;
 #define FNTSUM(fd)	(((int *)(fd))[-4])
 #define FONT_EXTRA_WORDS 4
 
+static void fbcon_free_font(struct display *p);
+
 /*
  * Emmanuel: fbcon will now use a hardware cursor if the
  * low-level driver provides a non-NULL dispsw->cursor pointer,
@@ -355,6 +357,7 @@ static void fbcon_deinit(struct vc_data *conp)
     int unit = conp->vc_num;
     struct display *p = &fb_display[unit];
 
+    fbcon_free_font(p);
     p->dispsw = NULL;
     p->conp = 0;
 }
@@ -418,10 +421,10 @@ static void fbcon_setup(int con, int init, int logo)
     
     for (i = 0; i < MAX_NR_CONSOLES; i++)
     	if (i != con && fb_display[i].fb_info == p->fb_info &&
-    	    fb_display[i].fontdata)
+    	    fb_display[i].conp && fb_display[i].fontdata)
     		break;
-    
-    p->fontdata = NULL;	
+
+    fbcon_free_font(p);    
     if (i < MAX_NR_CONSOLES) {
     	struct display *q = &fb_display[i];
 
@@ -1202,6 +1205,14 @@ static int fbcon_blank(struct vc_data *conp, int blank)
     return 0;
 }
 
+static void fbcon_free_font(struct display *p)
+{
+    if (p->userfont && p->fontdata &&
+        (--REFCOUNT(p->fontdata) == 0))
+	kfree(p->fontdata - FONT_EXTRA_WORDS*sizeof(int));
+    p->fontdata = NULL;
+    p->userfont = 0;
+}
 
 static inline int fbcon_get_font(int unit, struct console_font_op *op)
 {
