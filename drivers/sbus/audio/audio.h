@@ -155,6 +155,14 @@ typedef struct audio_info {
 
 
 /*
+ * These allow testing for what the user wants to set 
+ */
+#define AUD_INITVALUE   (~0)
+#define Modify(X)       ((unsigned int)(X) != AUD_INITVALUE)
+#define Modifys(X)      ((X) != (unsigned short)AUD_INITVALUE)
+#define Modifyc(X)      ((X) != (unsigned char)AUD_INITVALUE)
+
+/*
  * Parameter for the AUDIO_GETDEV ioctl to determine current
  * audio devices.
  */
@@ -346,6 +354,14 @@ struct sparcaudio_operations
 
 	/* Return driver number to caller. (SunOS /dev/audio specific) */
 	int (*sunaudio_getdev_sunos)(struct sparcaudio_driver *);
+
+	/* Get available ports */
+	int (*get_output_ports)(struct sparcaudio_driver *);
+	int (*get_input_ports)(struct sparcaudio_driver *);
+
+	/* Get and set output mute */
+	int (*set_output_muted)(struct sparcaudio_driver *, int);
+	int (*get_output_muted)(struct sparcaudio_driver *);
 };
 
 extern int register_sparcaudio_driver(struct sparcaudio_driver *);

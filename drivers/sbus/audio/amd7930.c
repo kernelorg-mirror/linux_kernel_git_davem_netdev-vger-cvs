@@ -215,6 +215,9 @@ static void amd7930_update_map(struct sparcaudio_driver *drv)
 	/* force output to speaker for now */
 	map->mmr2 |= AM_MAP_MMR2_LS;
 
+	/* input from external microphone */
+	map->mmr2 |= AM_MAP_MMR2_AINB;
+
 	amd7930_write_map(drv);
 }
 
@@ -445,6 +448,21 @@ static int amd7930_get_input_rate(struct sparcaudio_driver *drv)
 	return AMD7930_RATE;
 }
 
+static int amd7930_get_output_muted(struct sparcaudio_driver *drv)
+{
+      return 0;
+}
+
+static int amd7930_get_output_ports(struct sparcaudio_driver *drv)
+{
+      return AUDIO_SPEAKER | AUDIO_HEADPHONE;
+}
+
+static int amd7930_get_input_ports(struct sparcaudio_driver *drv)
+{
+      return AUDIO_MICROPHONE;
+}
+
 static int amd7930_get_monitor_volume(struct sparcaudio_driver *drv)
 {
 	struct amd7930_info *info = (struct amd7930_info *)drv->private;
@@ -501,6 +519,10 @@ static struct sparcaudio_operations amd7930_ops = {
 	NULL,			/* amd7930_set_input_rate */
 	amd7930_get_input_rate,
 	amd7930_sunaudio_getdev_sunos,
+	amd7930_get_output_ports,
+	amd7930_get_input_ports,
+	NULL,                   /* amd7930_set_output_muted */
+	amd7930_get_output_muted,
 };
 
 /* Attach to an amd7930 chip given its PROM node. */
