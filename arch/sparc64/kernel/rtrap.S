@@ -1,4 +1,4 @@
-/* $Id: rtrap.S,v 1.52 2000-08-05 21:45:42 anton Exp $
+/* $Id: rtrap.S,v 1.53 2000-08-06 05:20:35 davem Exp $
  * rtrap.S: Preparing for return from trap on Sparc V9.
  *
  * Copyright (C) 1997,1998 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -85,10 +85,10 @@ __handle_signal:
 		.globl			rtrap_clr_l6, rtrap
 rtrap_clr_l6:	clr			%l6
 rtrap:		lduw			[%g6 + AOFF_task_processor], %l0
-		sethi			%hi(irq_stat), %l2
-		or			%l2, %lo(irq_stat), %l2
+		sethi			%hi(irq_stat), %l2	! &softirq_active
+		or			%l2, %lo(irq_stat), %l2	! &softirq_active
 		sllx			%l0, 6, %l0
-		ldx			[%l2 + %l0], %l1
+		ldx			[%l2 + %l0], %l1	! softirq_active + softirq_mask
 		srlx			%l1, 32, %l2
 		andcc			%l1, %l2, %g0
 
