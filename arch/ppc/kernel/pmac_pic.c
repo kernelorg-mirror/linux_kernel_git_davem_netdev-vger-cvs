@@ -154,19 +154,13 @@ pmac_do_IRQ(struct pt_regs *regs,
         /* IPI's are a hack on the powersurge -- Cort */
         if ( cpu != 0 )
         {
-                if (!isfake)
-                {
 #ifdef CONFIG_XMON
-                        static int xmon_2nd;
-                        if (xmon_2nd)
-                                xmon(regs);
+		static int xmon_2nd;
+		if (xmon_2nd)
+			xmon(regs);
 #endif
-                        smp_message_recv();
-                        goto out;
-                }
-                /* could be here due to a do_fake_interrupt call but we don't
-                   mess with the controller from the second cpu -- Cort */
-                goto out;
+		smp_message_recv();
+		return -1;
         }
 
         {
@@ -223,19 +217,14 @@ pmac_get_irq(struct pt_regs *regs)
 
 #ifdef __SMP__
         /* IPI's are a hack on the powersurge -- Cort */
-        if ( cpu != 0 )
+        if ( smp_processor_id() != 0 )
         {
-                if (!isfake)
-                {
 #ifdef CONFIG_XMON
-                        static int xmon_2nd;
-                        if (xmon_2nd)
-                                xmon(regs);
+		static int xmon_2nd;
+		if (xmon_2nd)
+			xmon(regs);
 #endif
-                        smp_message_recv();
-                }
-                /* could be here due to a do_fake_interrupt call but we don't
-                   mess with the controller from the second cpu -- Cort */
+		smp_message_recv();
 		return -1;
         }
 
