@@ -17,8 +17,10 @@
 #error SMP not supported on sparc64 yet
 #else
 
-#define softirq_trylock()	(intr_count ? 0 : ((intr_count=1),1))
-#define softirq_endlock()	(intr_count = 0)
+#define softirq_trylock()	(atomic_read(&intr_count) ? \
+				0 : \
+				((atomic_set(&intr_count,1)),1))
+#define softirq_endlock()	(atomic_set(&intr_count, 0))
 #define clear_active_bhs(x)	(bh_active &= ~(x))
 
 extern inline void init_bh(int nr, void (*routine)(void))
@@ -50,8 +52,8 @@ extern inline void enable_bh(int nr)
  * start_bh_atomic/end_bh_atomic also nest
  * naturally by using a counter
  */
-#define start_bh_atomic()	do { intr_count++; barrier(); } while(0)
-#define end_bh_atomic()		do { barrier(); intr_count--; } while(0)
+#define start_bh_atomic()	do { atoimc_inc(&intr_count); barrier(); } while(0)
+#define end_bh_atomic()		do { barrier(); atomic_dec(&intr_count); } while(0)
 
 #endif /* !(__SMP__) */
 

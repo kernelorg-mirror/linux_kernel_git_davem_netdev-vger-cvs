@@ -26,7 +26,7 @@
 #include <asm/hardirq.h>
 #include <asm/softirq.h>
 
-atomic_t intr_count = 0;
+atomic_t intr_count = ATOMIC_INIT;
 
 int bh_mask_count[32];
 unsigned long bh_active = 0;

@@ -521,8 +521,8 @@ static inline int waking_non_zero(struct semaphore *sem)
 	cli();
 
 	ret = 0;
-	if (sem->waking > 0) {
-		sem->waking--;
+	if (atomic_read(&sem->waking) > 0) {
+		atomic_dec(&sem->waking);
 		ret = 1;
 	}
 

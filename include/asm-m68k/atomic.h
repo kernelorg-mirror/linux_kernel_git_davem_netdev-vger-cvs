@@ -10,7 +10,11 @@
  * We do not have SMP m68k systems, so we don't have to deal with that.
  */
 
-typedef int atomic_t;
+typedef struct { int counter; } atomic_t;
+#define ATOMIC_INIT	{ 0 }
+
+#define atomic_read(v)		((v)->counter)
+#define atomic_set(v)		(((v)->counter) = i)
 
 static __inline__ void atomic_add(atomic_t i, atomic_t *v)
 {

@@ -6,7 +6,8 @@
 #ifndef __ARCH_SPARC_ATOMIC__
 #define __ARCH_SPARC_ATOMIC__
 
-typedef int atomic_t;
+typedef struct { int counter; } atomic_t;
+#define ATOMIC_INIT	{ 0 }
 
 #ifdef __KERNEL__
 #include <asm/system.h>
@@ -15,7 +16,27 @@ typedef int atomic_t;
 /* We do the bulk of the actual work out of line in two common
  * routines in assembler, see arch/sparc/lib/atomic.S for the
  * "fun" details.
+ *
+ * For SMP the trick is you embed the spin lock byte within
+ * the word, use the low byte so signedness is easily retained
+ * via a quick arithmetic shift.  It looks like this:
+ *
+ *	----------------------------------------
+ *	| signed 24-bit counter value |  lock  |  atomic_t
+ *	----------------------------------------
+ *	 31                          8 7      0
  */
+
+static __inline__ int atomic_read(atomic_t *v)
+{
+	int val;
+
+	__asm__ __volatile__("sra	%1, 0x8, %0"
+			     : "=r" (val)
+			     : "r" (v->counter));
+	return val;
+}
+#define atomic_set(v, i)	(((v)->counter) = ((i) << 8))
 
 /* Make sure gcc doesn't try to be clever and move things around
  * on us. We need to use _exactly_ the address the user gave us,
@@ -23,17 +44,10 @@ typedef int atomic_t;
  */
 #define __atomic_fool_gcc(x) ((struct { int a[100]; } *)x)
 
-static __inline__ void atomic_add(atomic_t i, atomic_t *v)
+static __inline__ void atomic_add(int i, atomic_t *v)
 {
-#ifdef __SMP__
-	unsigned long flags;
-
-	save_and_cli(flags);
-	*v += i;
-	restore_flags(flags);
-#else
 	register atomic_t *ptr asm("g1");
-	register atomic_t increment asm("g2");
+	register int increment asm("g2");
 	ptr = (atomic_t *) __atomic_fool_gcc(v);
 	increment = i;
 
@@ -44,20 +58,12 @@ static __inline__ void atomic_add(atomic_t i, atomic_t *v)
 "	: "=&r" (increment)
 	: "0" (increment), "r" (ptr)
 	: "g3", "g4", "g7", "memory", "cc");
-#endif
 }
 
-static __inline__ void atomic_sub(atomic_t i, atomic_t *v)
+static __inline__ void atomic_sub(int i, atomic_t *v)
 {
-#ifdef __SMP__
-	unsigned long flags;
-
-	save_and_cli(flags);
-	*v -= i;
-	restore_flags(flags);
-#else
 	register atomic_t *ptr asm("g1");
-	register atomic_t increment asm("g2");
+	register int increment asm("g2");
 
 	ptr = (atomic_t *) __atomic_fool_gcc(v);
 	increment = i;
@@ -69,21 +75,12 @@ static __inline__ void atomic_sub(atomic_t i, atomic_t *v)
 "	: "=&r" (increment)
 	: "0" (increment), "r" (ptr)
 	: "g3", "g4", "g7", "memory", "cc");
-#endif
 }
 
-static __inline__ int atomic_add_return(atomic_t i, atomic_t *v)
+static __inline__ int atomic_add_return(int i, atomic_t *v)
 {
-#ifdef __SMP__
-	unsigned long flags;
-	atomic_t increment;
-
-	save_and_cli(flags);
-	increment = (*v += i);
-	restore_flags(flags);
-#else
 	register atomic_t *ptr asm("g1");
-	register atomic_t increment asm("g2");
+	register int increment asm("g2");
 
 	ptr = (atomic_t *) __atomic_fool_gcc(v);
 	increment = i;
@@ -95,22 +92,14 @@ static __inline__ int atomic_add_return(atomic_t i, atomic_t *v)
 "	: "=&r" (increment)
 	: "0" (increment), "r" (ptr)
 	: "g3", "g4", "g7", "memory", "cc");
-#endif
+
 	return increment;
 }
 
-static __inline__ int atomic_sub_return(atomic_t i, atomic_t *v)
+static __inline__ int atomic_sub_return(int i, atomic_t *v)
 {
-#ifdef __SMP__
-	unsigned long flags;
-	atomic_t increment;
-
-	save_and_cli(flags);
-	increment = (*v -= i);
-	restore_flags(flags);
-#else
 	register atomic_t *ptr asm("g1");
-	register atomic_t increment asm("g2");
+	register int increment asm("g2");
 
 	ptr = (atomic_t *) __atomic_fool_gcc(v);
 	increment = i;
@@ -122,7 +111,7 @@ static __inline__ int atomic_sub_return(atomic_t i, atomic_t *v)
 "	: "=&r" (increment)
 	: "0" (increment), "r" (ptr)
 	: "g3", "g4", "g7", "memory", "cc");
-#endif
+
 	return increment;
 }
 

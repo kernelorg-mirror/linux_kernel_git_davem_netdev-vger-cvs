@@ -702,10 +702,10 @@ qpti_irq_acquired:
 
 			qpti->res_cpu = sparc_dvma_malloc(QSIZE(RES_QUEUE_LEN),
 							  "PTISP Response Queue",
-							  qpti->res_dvma);
+							  &qpti->res_dvma);
 			qpti->req_cpu = sparc_dvma_malloc(QSIZE(QLOGICISP_REQ_QUEUE_LEN),
 							  "PTISP Request Queue",
-							  qpti->req_dvma);
+							  &qpti->req_dvma);
 
 #undef QSIZE
 

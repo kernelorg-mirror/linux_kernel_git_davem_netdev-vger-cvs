@@ -228,7 +228,7 @@ static unix_socket *unix_find_socket_byinode(struct inode *i)
 static void unix_destroy_timer(unsigned long data)
 {
 	unix_socket *sk=(unix_socket *)data;
-	if(!unix_locked(sk) && sk->wmem_alloc==0)
+	if(!unix_locked(sk) && atomic_read(&sk->wmem_alloc) == 0)
 	{
 		unix_release_addr(sk->protinfo.af_unix.addr);
 		sk_free(sk);
@@ -281,7 +281,7 @@ static void unix_destroy_socket(unix_socket *sk)
 		sk->protinfo.af_unix.inode=NULL;
 	}
 	
-	if(!unix_unlock(sk) && sk->wmem_alloc==0)
+	if(!unix_unlock(sk) && atomic_read(&sk->wmem_alloc) == 0)
 	{
 		unix_release_addr(sk->protinfo.af_unix.addr);
 		sk_free(sk);
@@ -418,7 +418,7 @@ static int unix_autobind(struct socket *sock)
 	}
 	memset(addr, 0, sizeof(*addr) + sizeof(short) + 16);
 	addr->name->sun_family = AF_UNIX;
-	addr->refcnt = 1;
+	atomic_set(&addr->refcnt, 1);
 
 retry:
 	addr->len = sprintf(addr->name->sun_path+1, "%08x", ordernum) + 1 + sizeof(short);
@@ -515,7 +515,7 @@ static int unix_bind(struct socket *sock, struct sockaddr *uaddr, int addr_len)
 	memcpy(addr->name, sunaddr, addr_len);
 	addr->len = addr_len;
 	addr->hash = hash;
-	addr->refcnt = 1;
+	atomic_set(&addr->refcnt, 1);
 
 	if (!sunaddr->sun_path[0])
 	{
@@ -1342,7 +1342,7 @@ static int unix_ioctl(struct socket *sock, unsigned int cmd, unsigned long arg)
 	{
 	
 		case TIOCOUTQ:
-			amount=sk->sndbuf-sk->wmem_alloc;
+			amount = sk->sndbuf - atomic_read(&sk->wmem_alloc);
 			if(amount<0)
 				amount=0;
 			return put_user(amount, (int *)arg);

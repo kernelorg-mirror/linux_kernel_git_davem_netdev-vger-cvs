@@ -69,19 +69,13 @@ extern inline void enable_bh(int nr)
  */
 extern inline void start_bh_atomic(void)
 {
-	spin_lock_irq(&global_bh_lock);
-	intr_count++;
-	spin_unlock_irq(&global_bh_lock);
+	atomic_inc(&intr_count);
 	synchronize_irq();
 }
 
 extern inline void end_bh_atomic(void)
 {
-	unsigned long flags;
-
-	spin_lock_irqsave(&global_bh_lock, flags);
-	intr_count--;
-	spin_unlock_irqrestore(&global_bh_lock, flags);
+	atomic_dec(&intr_count);
 }
 
 /* These are for irq's testing the lock */
@@ -91,8 +85,10 @@ static inline int softirq_trylock(void)
 
 	__cli();
 	spin_lock(&global_bh_lock);
-	if(!intr_count)
-		intr_count = ret = 1;
+	if(!atomic_read(&intr_count)) {
+		atomic_set(&intr_count, 1);
+		ret = 1;
+	}
 	spin_unlock(&global_bh_lock);
 	__sti();
 	return ret;
@@ -100,11 +96,7 @@ static inline int softirq_trylock(void)
 
 static inline void softirq_endlock(void)
 {
-	unsigned long flags;
-
-	spin_lock_irqsave(&global_bh_lock, flags);
-	intr_count--;
-	spin_unlock_irqrestore(&global_bh_lock, flags);
+	atomic_dec(&intr_count);
 }
 
 static inline void clear_active_bhs(int x)
@@ -118,8 +110,10 @@ static inline void clear_active_bhs(int x)
 
 #else
 
-#define softirq_trylock()	(intr_count ? 0 : ((intr_count=1),1))
-#define softirq_endlock()	(intr_count = 0)
+#define softirq_trylock()	(atomic_read(&intr_count) ? \
+				0 : \
+				((atomic_set(&intr_count,1)),1))
+#define softirq_endlock()	(atomic_set(&intr_count, 0))
 #define clear_active_bhs(x)	(bh_active &= ~(x))
 
 extern inline void init_bh(int nr, void (*routine)(void))
@@ -151,8 +145,8 @@ extern inline void enable_bh(int nr)
  * start_bh_atomic/end_bh_atomic also nest
  * naturally by using a counter
  */
-#define start_bh_atomic()	do { intr_count++; barrier(); } while(0)
-#define end_bh_atomic()		do { barrier(); intr_count--; } while(0)
+#define start_bh_atomic()	do { atomic_inc(&intr_count); barrier(); } while(0)
+#define end_bh_atomic()		do { barrier(); atomic_dec(&intr_count); } while(0)
 
 #endif /* __SMP__ */
 

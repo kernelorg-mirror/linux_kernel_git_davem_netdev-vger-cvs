@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_input.c,v 1.41 1997-04-11 05:46:58 schenk Exp $
+ * Version:	$Id: tcp_input.c,v 1.42 1997-04-12 04:32:24 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -332,7 +332,7 @@ static void tcp_fast_retrans(struct sock *sk, u32 ack, int not_dup)
 	 *     The packet acked data after high_seq;
 	 */
 
-	if (ack == tp->snd_una && sk->packets_out && (not_dup == 0))
+	if (ack == tp->snd_una && atomic_read(&sk->packets_out) && (not_dup == 0))
 	{
 		/*
 		 * 1. When the third duplicate ack is received, set ssthresh 
@@ -382,7 +382,7 @@ static void tcp_fast_retrans(struct sock *sk, u32 ack, int not_dup)
 		{
 			tp->retrans_head = NULL;
 			tp->snd_cwnd = max(sk->ssthresh, 1);
-			sk->retransmits = 0;
+			atomic_set(&sk->retransmits, 0);
 		}
 		sk->dup_acks = 0;
 		tp->high_seq = 0;
@@ -742,10 +742,10 @@ static int tcp_ack(struct sock *sk, struct tcphdr *th,
 	 *	if we where retransmiting don't count rtt estimate
 	 */
 
-	if (sk->retransmits)
+	if (atomic_read(&sk->retransmits))
 	{
-		if (sk->packets_out == 0)
-			sk->retransmits = 0;
+		if (atomic_read(&sk->packets_out) == 0)
+			atomic_set(&sk->retransmits, 0);
 	}
 	else
 	{
@@ -769,7 +769,7 @@ static int tcp_ack(struct sock *sk, struct tcphdr *th,
 		}
 	}
 
-	if (sk->packets_out)
+	if (atomic_read(&sk->packets_out))
 	{
 		if (flag & FLAG_DATA_ACKED)
 		{
@@ -792,7 +792,7 @@ static int tcp_ack(struct sock *sk, struct tcphdr *th,
 			 * updates so that it works during retransmission.
 			 */
 
-			if (sk->retransmits)
+			if (atomic_read(&sk->retransmits))
 			{
 				tp->retrans_head = NULL;
 				/* 
@@ -1152,7 +1152,7 @@ static void tcp_data_snd_check(struct sock *sk)
 	if ((skb = tp->send_head))
 	{
 		if (!after(skb->end_seq, tp->snd_una + tp->snd_wnd) &&
-		    sk->packets_out < tp->snd_cwnd )
+		    atomic_read(&sk->packets_out) < tp->snd_cwnd )
 		{
 			/*
 			 *	Add more data to the send queue.
@@ -1165,7 +1165,7 @@ static void tcp_data_snd_check(struct sock *sk)
 			if(!sk->dead)
 				sk->write_space(sk);
 		}
-		else if (sk->packets_out == 0 && !tp->pending)
+		else if (atomic_read(&sk->packets_out) == 0 && !tp->pending)
  		{
  			/*
  			 *	Data to queue but no room.
@@ -1447,7 +1447,7 @@ int tcp_rcv_established(struct sock *sk, struct sk_buff *skb,
 	 *	If our receive queue has grown past its limits,
 	 *	try to prune away duplicates etc..
 	 */
-	if (sk->rmem_alloc > sk->rcvbuf)
+	if (atomic_read(&sk->rmem_alloc) > sk->rcvbuf)
 		prune_queue(sk);
 
 	/*

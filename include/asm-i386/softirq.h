@@ -45,7 +45,7 @@ extern inline void start_bh_atomic(void)
 	atomic_inc(&intr_count);
 	synchronize_irq();
 #else
-	intr_count++;
+	atomic_inc(&intr_count);
 	barrier();
 #endif
 }
@@ -56,7 +56,7 @@ extern inline void end_bh_atomic(void)
 	atomic_dec(&intr_count);
 #else
 	barrier();
-	intr_count--;
+	atomic_dec(&intr_count);
 #endif
 }
 
@@ -66,7 +66,7 @@ extern inline void end_bh_atomic(void)
 static inline int softirq_trylock(void)
 {
 	atomic_inc(&intr_count);
-	if (intr_count != 1) {
+	if (atomic_read(&intr_count) != 1) {
 		atomic_dec(&intr_count);
 		return 0;
 	}
@@ -78,8 +78,10 @@ static inline int softirq_trylock(void)
 #else
 
 /* These are for the irq's testing the lock */
-#define softirq_trylock()	(intr_count ? 0 : ((intr_count=1),1))
-#define softirq_endlock()	(intr_count = 0)
+#define softirq_trylock()	(atomic_read(&intr_count) ? \
+				0 : \
+				((atomic_set(&intr_count,1)),1))
+#define softirq_endlock()	(atomic_set(&intr_count, 0))
 
 #endif
 

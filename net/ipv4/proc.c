@@ -121,9 +121,10 @@ get__netinfo(struct proto *pro, char *buffer, int format, char **start, off_t of
 		sprintf(tmpbuf, "%4d: %08lX:%04X %08lX:%04X"
 			" %02X %08X:%08X %02X:%08lX %08X %5d %8d %ld",
 			i, src, srcp, dest, destp, sp->state, 
-			format==0?sp->write_seq-tp->snd_una:sp->wmem_alloc, 
-			format==0?tp->rcv_nxt-sp->copied_seq:sp->rmem_alloc,
-			timer_active, timer_expires-jiffies, (unsigned) sp->retransmits,
+			format==0?sp->write_seq-tp->snd_una:atomic_read(&sp->wmem_alloc), 
+			format==0?tp->rcv_nxt-sp->copied_seq:atomic_read(&sp->rmem_alloc),
+			timer_active, timer_expires-jiffies,
+			(unsigned) atomic_read(&sp->retransmits),
 			sp->socket ? sp->socket->inode->i_uid:0,
 			timer_active?sp->timeout:0,
 			sp->socket ? sp->socket->inode->i_ino:0);

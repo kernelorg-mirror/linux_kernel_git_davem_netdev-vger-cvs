@@ -1,4 +1,4 @@
-/* $Id: atomic.h,v 1.11 1997-04-10 23:32:41 davem Exp $
+/* $Id: atomic.h,v 1.12 1997-04-12 04:30:10 davem Exp $
  * atomic.h: Thankfully the V9 is at least reasonable for this
  *           stuff.
  *
@@ -14,7 +14,11 @@
  */
 #define __atomic_fool_gcc(x) ((struct { int a[100]; } *)x)
 
-typedef int atomic_t;
+typedef struct { int counter; } atomic_t;
+#define ATOMIC_INIT	{ 0 }
+
+#define atomic_read(v)		((v)->counter)
+#define atomic_set(v)		(((v)->counter) = i)
 
 extern __inline__ void atomic_add(atomic_t i, atomic_t *v)
 {

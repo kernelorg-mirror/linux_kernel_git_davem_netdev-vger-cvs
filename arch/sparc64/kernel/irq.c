@@ -1,4 +1,4 @@
-/* $Id: irq.c,v 1.9 1997-04-08 11:02:57 davem Exp $
+/* $Id: irq.c,v 1.10 1997-04-12 04:28:42 davem Exp $
  * irq.c: UltraSparc IRQ handling/init/registry.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -387,8 +387,8 @@ unsigned int local_irq_count[NR_CPUS];
 #error SMP not supported on sparc64 just yet
 #else
 
-#define irq_enter(cpu, irq)	(++intr_count)
-#define irq_exit(cpu, irq)	(--intr_count)
+#define irq_enter(cpu, irq)	(atomic_inc(&intr_count))
+#define irq_exit(cpu, irq)	(atomic_dec(&intr_count))
 
 #endif /* __SMP__ */
 

@@ -1,4 +1,4 @@
-/*  $Id: irq.c,v 1.63 1997-04-07 06:54:11 davem Exp $
+/*  $Id: irq.c,v 1.64 1997-04-12 04:28:25 davem Exp $
  *  arch/sparc/kernel/irq.c:  Interrupt request handling routines. On the
  *                            Sparc the IRQ's are basically 'cast in stone'
  *                            and you are supposed to probe the prom's device
@@ -359,25 +359,21 @@ static void irq_enter(int cpu, int irq)
 		}
 		STUCK;
 	}
-	spin_lock(&global_bh_lock);
-	intr_count++;
-	spin_unlock(&global_bh_lock);
+	atomic_inc(&intr_count);
 }
 
 static void irq_exit(int cpu, int irq)
 {
 	__cli();
-	spin_lock(&global_bh_lock);
-	intr_count--;
-	spin_unlock(&global_bh_lock);
+	atomic_dec(&intr_count);
 	hardirq_exit(cpu);
 	release_irqlock(cpu);
 }
 
 #else /* !__SMP__ */
 
-#define irq_enter(cpu, irq)	(++intr_count)
-#define irq_exit(cpu, irq)	(--intr_count)
+#define irq_enter(cpu, irq)	(atomic_inc(&intr_count))
+#define irq_exit(cpu, irq)	(atomic_dec(&intr_count))
 
 #endif /* __SMP__ */
 

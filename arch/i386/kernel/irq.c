@@ -538,8 +538,8 @@ static inline void irq_exit(int cpu, int irq)
 
 #else
 
-#define irq_enter(cpu, irq)	(++intr_count)
-#define irq_exit(cpu, irq)	(--intr_count)
+#define irq_enter(cpu, irq)	(atomic_inc(&intr_count))
+#define irq_exit(cpu, irq)	(atomic_dec(&intr_count))
 
 #endif
 

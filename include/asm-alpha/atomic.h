@@ -9,7 +9,11 @@
  * than regular operations.
  */
 
-typedef int atomic_t;
+typedef struct { int counter; } atomic_t;
+#define ATOMIC_INIT	{ 0 }
+
+#define atomic_read(v)		((v)->counter)
+#define atomic_set(v)		(((v)->counter) = i)
 
 /*
  * Make sure gcc doesn't try to be clever and move things around
