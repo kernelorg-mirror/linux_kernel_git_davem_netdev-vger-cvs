@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.133 2002-02-11 04:47:29 davem Exp $
+/*  $Id: process.c,v 1.134 2002-02-11 06:42:06 davem Exp $
  *  arch/sparc64/kernel/process.c
  *
  *  Copyright (C) 1995, 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -98,6 +98,18 @@ int cpu_idle(void)
 	}
 }
 
+#endif
+
+#ifdef CONFIG_PREEMPT
+void kpreempt_maybe(void)
+{
+	int cpu = smp_processor_id();
+
+	if (local_irq_count(cpu) == 0 &&
+	    local_bh_count(cpu) == 0)
+		preempt_schedule();
+	current_thread_info()->preempt_count--;
+}
 #endif
 
 extern char reboot_command [];
@@ -371,7 +383,7 @@ unsigned long thread_saved_pc(struct task_struct *tsk)
 {
 	struct thread_info *ti = tsk->thread_info;
 	unsigned long ret = 0xdeadbeefUL;
-
+	
 	if (ti && ti->ksp) {
 		unsigned long *sp;
 		sp = (unsigned long *)(ti->ksp + STACK_BIAS);

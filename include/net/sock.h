@@ -301,6 +301,8 @@ static __inline__ void sock_prot_dec_use(struct proto *prot)
 #define SOCK_BINDADDR_LOCK	4
 #define SOCK_BINDPORT_LOCK	8
 
+#include <linux/fs.h>	/* just for inode - yeuch.*/
+
 
 /* Used by processes to "lock" a socket state, so that
  * interrupts and bottom half handlers won't change it

@@ -1,4 +1,4 @@
-/* $Id: sys_sparc32.c,v 1.184 2002-02-09 19:49:31 davem Exp $
+/* $Id: sys_sparc32.c,v 1.185 2002-02-11 06:42:06 davem Exp $
  * sys_sparc32.c: Conversion between 32bit and 64bit native syscalls.
  *
  * Copyright (C) 1997,1998 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -49,6 +49,7 @@
 #include <linux/in.h>
 #include <linux/icmpv6.h>
 #include <linux/sysctl.h>
+#include <linux/binfmts.h>
 
 #include <asm/types.h>
 #include <asm/ipc.h>

@@ -1,4 +1,4 @@
-/* $Id: VISsave.S,v 1.6 2002-02-09 19:49:30 davem Exp $
+/* $Id: VISsave.S,v 1.7 2002-02-11 06:42:06 davem Exp $
  * VISsave.S: Code for saving FPU register state for
  *            VIS routines. One should not call this directly,
  *            but use macros provided in <asm/visasm.h>.
@@ -17,6 +17,10 @@
 
 	/* On entry: %o5=current FPRS value, %g7 is callers address */
 	/* May clobber %o5, %g1, %g2, %g3, %g7, %icc, %xcc */
+
+	/* Nothing special need be done here to handle pre-emption, this
+	 * FPU save/restore mechanism is already preemption safe.
+	 */
 
 	.align		32
 VISenter:
