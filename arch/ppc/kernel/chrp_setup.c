@@ -289,7 +289,7 @@ __initfunc(void
 
 
 	/* turn on the L2 for processor 0 */
-	if ( rtas_data )
+	if ( 0/*rtas_data*/ )
 	{
 		struct device_node *device;
 		device = find_type_devices("cache");
@@ -672,7 +672,7 @@ __initfunc(void
 void chrp_progress(char *s)
 {
 	extern unsigned int rtas_data;
-	char *p;
+	char *p = s;
 	
 	if ( !(_machine == _MACH_chrp) || !rtas_data )
 		return;

@@ -1,5 +1,5 @@
 /*
- * $Id: smp.c,v 1.49 1999/03/18 04:16:31 cort Exp $
+ * $Id: smp.c,v 1.50 1999/05/20 22:14:31 cort Exp $
  *
  * Smp support for ppc.
  *
@@ -395,7 +395,7 @@ void __init smp_callin(void)
 	set_dec(decrementer_count);
 	
 	/* enable the l2 */
-	if ( rtas_data )
+	if ( 0 /*rtas_data*/ )
 	{
 		struct device_node *device;
 		device = find_type_devices("cache");
