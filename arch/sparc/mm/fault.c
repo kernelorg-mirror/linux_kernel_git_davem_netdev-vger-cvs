@@ -157,14 +157,14 @@ int prom_v2_probe_memory (void)
   return total;
 }
 
-int prom_v1_probe_memory (void)
+int prom_v0_probe_memory (void)
 {
   register struct linux_mlist_v0 *mlist;
   register unsigned long bytes, base_paddr, tally;
   register int i;
 
   i = 0;
-  mlist= (*(romvec->pv_v0mem.v0_totphys));
+  mlist= (*(romvec->pv_v0mem.v0_available));
   bytes = tally = mlist->num_bytes;
   base_paddr = (unsigned long) mlist->start_adr;
   
@@ -178,7 +178,8 @@ int prom_v1_probe_memory (void)
     tally += bytes;
     if (i >= SPARC_PHYS_BANKS-1) {
       printk ("The machine has more banks that this kernel can support\n"
-	      "Increase the SPARC_PHYS_BANKS setting (%d)\n", SPARC_PHYS_BANKS);
+	      "Increase the SPARC_PHYS_BANKS setting (%d)\n",
+	      SPARC_PHYS_BANKS);
       i = SPARC_PHYS_BANKS-1;
       break;
     }
@@ -206,7 +207,7 @@ probe_memory(void)
   switch(lprom->pv_romvers)
     {
     case 0:
-      return prom_v1_probe_memory();
+      return prom_v0_probe_memory();
       break;
     case 2:
       return prom_v3_probe_memory();
@@ -238,7 +239,7 @@ map_the_prom(int curr_num_segs)
   prom_va_end   = LINUX_OPPROM_ENDVM;
 
 #ifdef DEBUG_MAP_PROM
-  printk("\ncurr_num_segs = 0x%x\n", curr_num_segs);
+  printk("\ncurr_num_segs = %d\n", curr_num_segs);
 #endif
 
   while( prom_va_begin < prom_va_end)
@@ -274,7 +275,7 @@ map_the_prom(int curr_num_segs)
 
       for(i = 0x40; --i >= 0; prom_va_begin+=4096)
 	{
-	  put_pte(prom_va_begin, get_pte(prom_va_begin) | 0x20000000);
+	  put_pte(prom_va_begin, get_pte(prom_va_begin) | PTE_P);
 	}
 
     }
@@ -282,7 +283,7 @@ map_the_prom(int curr_num_segs)
   printk("Mapped the PROM in all contexts...\n");
 
 #ifdef DEBUG_MAP_PROM
-  printk("curr_num_segs = 0x%x\n", curr_num_segs);
+  printk("curr_num_segs = %d\n", curr_num_segs);
 #endif
 
   return curr_num_segs;
@@ -356,6 +357,8 @@ asmlinkage void sparc_datamem_error(int type, unsigned long sync_err_reg,
 	 type, (unsigned int) sync_err_reg, (unsigned int) sync_vaddr);
   printk("async_err_reg = 0x%x  async_vaddr = 0x%x\n",
 	 (unsigned int) async_err_reg, (unsigned int) async_vaddr);
+  printk("SYNC PAGE has MMU entry %08lx\n",
+	 (unsigned long) get_pte(sync_vaddr));
   halt();
 }
 
@@ -370,8 +373,13 @@ asmlinkage void sparc_data_access_fault(int type, unsigned long sync_err_reg,
   int error_code;
 
   address = sync_vaddr;
+#if 0
+  printk("Data FAULT: address = %08lx  code = %08lx\n",
+	 (unsigned long) address, (unsigned long) sync_err_reg);
+#endif
   vma = find_vma(current, address);
   if(!vma) {
+    printk("NULL VMA\n");
     goto bad_area;
   }
   if(vma->vm_start <= address)
@@ -392,15 +400,21 @@ asmlinkage void sparc_data_access_fault(int type, unsigned long sync_err_reg,
  * we can handle it..
  */
 good_area:
+#if 0
+  printk("Found good_area\n");
+#endif
   if(sync_err_reg & SUN4C_SYNC_BADWRITE) {
     if(!(vma->vm_flags & VM_WRITE)) {
+      printk("oops, vma not writable\n");
       goto bad_area;
     }
   } else {
     if(sync_err_reg & SUN4C_SYNC_PROT) {
+      printk("PROT violation\n");
       goto bad_area;
     }
     if(!(vma->vm_flags & (VM_READ | VM_EXEC))) {
+      printk("vma not readable nor executable\n");
       goto bad_area;
     }
   }
@@ -410,6 +424,11 @@ good_area:
   else
     error_code = 0x0;
 
+#if 0
+  printk("calling handle_mm_fault vma=%08lx addr=%08lx code=%d\n",
+	 (unsigned long) vma, (unsigned long) address,
+	 (int) error_code);
+#endif
   handle_mm_fault(vma, address, error_code);
   return;
 
