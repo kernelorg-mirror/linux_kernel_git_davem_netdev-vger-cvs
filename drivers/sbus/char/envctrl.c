@@ -1,4 +1,4 @@
-/* $Id: envctrl.c,v 1.2 1998-04-01 06:56:13 ecd Exp $
+/* $Id: envctrl.c,v 1.3 1998-04-10 08:42:24 jj Exp $
  * envctrl.c: Temperature and Fan monitoring on Machines providing it.
  *
  * Copyright (C) 1998  Eddie C. Dost  (ecd@skynet.be)
@@ -6,7 +6,7 @@
 
 #include <linux/config.h>
 #include <linux/module.h>
-#include <linux/kernel.h>
+#include <linux/sched.h>
 #include <linux/errno.h>
 #include <linux/delay.h>
 #include <linux/ioport.h>
