@@ -1605,6 +1605,7 @@ extern int pt_init(void);
 extern int sm_init(void);
 extern int baycom_init(void);
 extern int lapbeth_init(void);
+extern void arcnet_init(void);
 
 #ifdef CONFIG_PROC_FS
 static struct proc_dir_entry proc_net_dev = {
@@ -1681,6 +1682,9 @@ __initfunc(int net_dev_init(void))
 #endif
 #if defined(CONFIG_PLIP)
 	plip_init();
+#endif
+#if defined(CONFIG_ARCNET)
+	arcnet_init();
 #endif
 	/*
 	 *	SLHC if present needs attaching so other people see it
