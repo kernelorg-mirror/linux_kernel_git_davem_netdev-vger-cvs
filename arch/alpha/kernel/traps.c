@@ -103,7 +103,7 @@ asmlinkage void do_entArith(unsigned long summary, unsigned long write_mask,
 	printk("%s: arithmetic trap at %016lx: %02lx %016lx\n",
 		current->comm, regs.pc, summary, write_mask);
 	die_if_kernel("Arithmetic fault", &regs, 0, 0);
-	force_sig(SIGFPE, current);
+	send_sig(SIGFPE, current, 1);
 	unlock_kernel();
 }
 
@@ -120,7 +120,7 @@ asmlinkage void do_entIF(unsigned long type, unsigned long a1,
 		if (ptrace_cancel_bpt(current)) {
 			regs.pc -= 4;	/* make pc point to former bpt */
 		}
-		force_sig(SIGTRAP, current);
+		send_sig(SIGTRAP, current, 1);
 		break;
 
 	      case 2: /* gentrap */
@@ -135,7 +135,7 @@ asmlinkage void do_entIF(unsigned long type, unsigned long a1,
 		      case GEN_INTOVF: case GEN_INTDIV: case GEN_FLTOVF:
 		      case GEN_FLTDIV: case GEN_FLTUND: case GEN_FLTINV:
 		      case GEN_FLTINE:
-			force_sig(SIGFPE, current);
+			send_sig(SIGFPE, current, 1);
 			break;
 
 		      case GEN_DECOVF:
@@ -156,6 +156,7 @@ asmlinkage void do_entIF(unsigned long type, unsigned long a1,
 		      case GEN_SUBRNG5:
 		      case GEN_SUBRNG6:
 		      case GEN_SUBRNG7:
+			*(long *)&regs.pc -= 4;
 			force_sig(SIGILL, current);
 			break;
 		}
@@ -163,6 +164,7 @@ asmlinkage void do_entIF(unsigned long type, unsigned long a1,
 
 	      case 1: /* bugcheck */
 	      case 3: /* FEN fault */
+		*(long *)&regs.pc -= 4;
 		force_sig(SIGILL, current);
 		break;
 
@@ -181,11 +183,12 @@ asmlinkage void do_entIF(unsigned long type, unsigned long a1,
 				 * (we don't do no stinkin' VAX fp...)
 				 */
 				if (!alpha_fp_emul(regs.pc - 4))
-					force_sig(SIGFPE, current);
+					send_sig(SIGFPE, current, 1);
 				break;
 			}
 		}
 #endif
+		*(long *)&regs.pc -= 4;
 		force_sig(SIGILL, current);
 		break;
 
