@@ -1,5 +1,5 @@
 /*
- * $Id: idle.c,v 1.43 1998/06/12 21:44:31 cort Exp $
+ * $Id: idle.c,v 1.44 1998/06/16 23:33:59 cort Exp $
  *
  * Idle daemon for PowerPC.  Idle daemon will handle any action
  * that needs to be taken when the system becomes idle.
@@ -43,6 +43,7 @@ void inline htab_reclaim(void);
 
 unsigned long htab_reclaim_on = 0;
 unsigned long zero_paged_on = 0;
+unsigned long powersave_nap = 0;
 
 int idled(void *unused)
 {
@@ -303,8 +304,6 @@ void zero_paged(void)
 	}
 }
 
-int powersave_mode = HID0_DOZE;
-
 void power_save(void)
 {
 	unsigned long msr, hid0;
@@ -320,7 +319,7 @@ void power_save(void)
 		if (!need_resched) {
 			asm("mfspr %0,1008" : "=r" (hid0) :);
 			hid0 &= ~(HID0_NAP | HID0_SLEEP | HID0_DOZE);
-			hid0 |= powersave_mode | HID0_DPM;
+			hid0 |= (powersave_nap? HID0_NAP: HID0_DOZE) | HID0_DPM;
 			asm("mtspr 1008,%0" : : "r" (hid0));
 			msr |= MSR_POW;
 		}

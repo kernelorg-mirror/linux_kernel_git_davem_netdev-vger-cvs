@@ -105,6 +105,9 @@ pmac_mksound(unsigned int hz, unsigned int ticks)
 {
 }
 
+static volatile u32 *sysctrl_regs;
+static volatile u32 *feature_addr;
+
 __initfunc(void
 pmac_setup_arch(unsigned long *memory_start_p, unsigned long *memory_end_p))
 {
@@ -133,7 +136,7 @@ pmac_setup_arch(unsigned long *memory_start_p, unsigned long *memory_end_p))
 
 	/* this area has the CPU identification register
 	   and some registers used by smp boards */
-	ioremap(0xf8000000, 0x1000);
+	sysctrl_regs = (volatile u32 *) ioremap(0xf8000000, 0x1000);
 	__ioremap(0xffc00000, 0x400000, pgprot_val(PAGE_READONLY));
 
 	*memory_start_p = pmac_find_bridges(*memory_start_p, *memory_end_p);
@@ -158,8 +161,6 @@ pmac_setup_arch(unsigned long *memory_start_p, unsigned long *memory_end_p))
 	kd_mksound = pmac_mksound;
 }
 
-static volatile u32 *feature_addr;
-
 __initfunc(static void ohare_init(void))
 {
 	struct device_node *np;
@@ -182,6 +183,19 @@ __initfunc(static void ohare_init(void))
 	} else {
 		out_le32(feature_addr, in_le32(feature_addr) | PBOOK_FEATURES);
 		printk(KERN_DEBUG "feature reg = %x\n", in_le32(feature_addr));
+	}
+
+	/*
+	 * Turn on the L2 cache.
+	 * We assume that we have a PSX memory controller iff
+	 * we have an ohare I/O controller.
+	 */
+	if (((sysctrl_regs[2] >> 24) & 0xf) >= 3) {
+		if (sysctrl_regs[4] & 0x10)
+			sysctrl_regs[4] |= 0x04000020;
+		else
+			sysctrl_regs[4] |= 0x04000000;
+		printk(KERN_INFO "Level 2 cache enabled\n");
 	}
 }
 
