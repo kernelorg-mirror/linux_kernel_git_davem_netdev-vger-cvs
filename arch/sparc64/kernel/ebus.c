@@ -1,4 +1,4 @@
-/* $Id: ebus.c,v 1.51 2000-11-08 04:57:48 davem Exp $
+/* $Id: ebus.c,v 1.52 2000-11-08 05:06:21 davem Exp $
  * ebus.c: PCI to EBus bridge device.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -24,9 +24,6 @@ struct linux_ebus *ebus_chain = 0;
 
 #ifdef CONFIG_SUN_AUXIO
 extern void auxio_probe(void);
-#endif
-#ifdef CONFIG_ENVCTRL
-extern int envctrl_init(void);
 #endif
 #ifdef CONFIG_DISPLAY7SEG
 extern int d7s_init(void);
@@ -368,9 +365,6 @@ void __init ebus_init(void)
 
 #ifdef CONFIG_SUN_AUXIO
 	auxio_probe();
-#endif
-#ifdef CONFIG_ENVCTRL
-	envctrl_init();
 #endif
 #ifdef CONFIG_DISPLAY7SEG
 	d7s_init();
