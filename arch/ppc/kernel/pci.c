@@ -1,5 +1,5 @@
 /*
- * $Id: pci.c,v 1.55 1999/07/23 01:55:47 davem Exp $
+ * $Id: pci.c,v 1.56 1999/08/31 15:42:37 cort Exp $
  * Common pmac/prep/chrp pci routines. -- Cort
  */
 
@@ -110,3 +110,8 @@ void __init fix_intr(struct device_node *node, struct pci_dev *dev)
 	}
 }
 #endif
+
+int pcibios_assign_resource(struct pci_dev *pdev, int resource)
+{
+	return 0;
+}
