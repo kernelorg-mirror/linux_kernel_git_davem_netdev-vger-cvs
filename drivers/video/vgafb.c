@@ -107,6 +107,57 @@ static inline u16 vga_readw(u16 *addr)
 #endif /* !__powerpc__ */	
 }
 
+static void vga_set_origin(unsigned short offset)
+{
+	unsigned long flags;
+	
+	if (vga_video_type != VIDEO_TYPE_VGAC) {
+		return;
+	}
+
+	save_flags(flags); cli();
+
+	outb_p(12, vga_video_port_reg);
+	outb_p(offset >> 8, vga_video_port_val);
+	outb_p(13, vga_video_port_reg);
+	outb_p(offset, vga_video_port_val);
+
+	restore_flags(flags);
+}
+
+static void vga_set_split(unsigned short linenum)
+{
+	unsigned long flags;
+	unsigned char overflow, fontsize;
+	
+	if (vga_video_type != VIDEO_TYPE_VGAC) {
+		return;
+	}
+
+	save_flags(flags); cli();
+
+	outb_p(0x07, vga_video_port_reg);
+	overflow = inb_p(vga_video_port_val);
+
+	outb_p(0x09, vga_video_port_reg);
+	fontsize = inb_p(vga_video_port_val);
+	
+	overflow &= ~0x10; overflow |= (linenum & 0x100) ? 0x10 : 0;
+	fontsize &= ~0x40; fontsize |= (linenum & 0x200) ? 0x40 : 0;
+	linenum  &=  0xff;
+
+	outb_p(0x18, vga_video_port_reg);
+	outb_p(linenum, vga_video_port_val);
+
+	outb_p(0x07, vga_video_port_reg);
+	outb_p(overflow, vga_video_port_val);
+
+	outb_p(0x09, vga_video_port_reg);
+	outb_p(fontsize, vga_video_port_val);
+
+	restore_flags(flags);
+}
+
 
 /*
  * By replacing the four outb_p with two back to back outw, we can reduce
@@ -499,6 +550,11 @@ __initfunc(void vgafb_init(void))
     fb_fix.mmio_len = 0;
     fb_fix.accel = FB_ACCEL_NONE;
 
+    if (vga_video_type == VIDEO_TYPE_VGAC) {
+    	/* Enable YWRAP for fast scrolling */
+	fb_fix.ywrapstep = video_font_height;
+    }
+
     fb_var.xres = vga_video_num_columns*8;
     fb_var.yres = vga_video_num_lines*video_font_height;
     fb_var.xres_virtual = fb_var.xres;
@@ -581,6 +637,27 @@ __initfunc(void vgafb_setup(char *options, int *ints))
     /* nothing yet */
 }
 
+    /*
+     *  Update the `var' structure (called by fbcon.c)
+     */
+
+static int vgafbcon_updatevar(int con, struct fb_info *info)
+{
+	if (con == currcon) {
+		struct fb_var_screeninfo *var = &fb_display[currcon].var;
+
+		/* hardware scrolling */
+
+		vga_set_origin(var->yoffset / video_font_height *
+			fb_fix.line_length / 2);
+
+		vga_set_split(var->yres - ((var->vmode & FB_VMODE_YWRAP) ?
+			var->yoffset+1 : 0));
+	}
+
+	return 0;
+}
+
 static int vgafbcon_switch(int con, struct fb_info *info)
 {
     /* Do we have to save the colormap? */
@@ -591,16 +668,7 @@ static int vgafbcon_switch(int con, struct fb_info *info)
     currcon = con;
     /* Install new colormap */
     do_install_cmap(con, info);
-    return 0;
-}
-
-    /*
-     *  Update the `var' structure (called by fbcon.c)
-     */
-
-static int vgafbcon_updatevar(int con, struct fb_info *info)
-{
-    /* Nothing */
+    vgafbcon_updatevar(con, info);
     return 0;
 }
 
