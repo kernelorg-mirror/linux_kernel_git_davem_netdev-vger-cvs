@@ -2,33 +2,34 @@
 #define __SPARC_OPENPROM_H
 
 /* openprom.h:  Prom structures and defines for access to the OPENBOOT
-                prom routines and data areas.
-
-   Copyright (C) 1994 David S. Miller (davem@caip.rutgers.edu)
-*/
+ *              prom routines and data areas.
+ *
+ * Copyright (C) 1994 David S. Miller (davem@caip.rutgers.edu)
+ */
 
 /* In the v0 interface of the openboot prom we could traverse a nice
-   little list structure to figure out where in vm-space the prom had
-   mapped itself and how much space it was taking up. In the v2 prom
-   interface we have to rely on 'magic' values. :-( Most of the machines
-   I have checked on have the prom mapped here all the time though.
-*/
+ * little list structure to figure out where in vm-space the prom had
+ * mapped itself and how much space it was taking up. In the v2 prom
+ * interface we have to rely on 'magic' values. :-( Most of the machines
+ * I have checked on have the prom mapped here all the time though.
+ */
+
 #define	LINUX_OPPROM_BEGVM	0xffd00000
 #define	LINUX_OPPROM_ENDVM	0xfff00000
 
 #define	LINUX_OPPROM_MAGIC      0x10010407
 
 /* The device functions structure for the v0 prom. Nice and neat, open,
-   close, read & write divvied up between net + block + char devices. We
-   also have a seek routine only usable for block devices. The divide
-   and conquer strategy of this struct becomes unnecessary for v2.
-
-   V0 device names are limited to two characters, 'sd' for scsi-disk,
-   'le' for local-ethernet, etc. Note that it is technically possible
-   to boot a kernel off of a tape drive and use the tape as the root
-   partition! In order to do this you have to have 'magic' formatted
-   tapes from Sun supposedly :-)
-*/
+ * close, read & write divvied up between net + block + char devices. We
+ * also have a seek routine only usable for block devices. The divide
+ * and conquer strategy of this struct becomes unnecessary for v2.
+ *
+ * V0 device names are limited to two characters, 'sd' for scsi-disk,
+ * 'le' for local-ethernet, etc. Note that it is technically possible
+ * to boot a kernel off of a tape drive and use the tape as the root
+ * partition! In order to do this you have to have 'magic' formatted
+ * tapes from Sun supposedly :-)
+ */
 
 struct linux_dev_v0_funcs {
 	int	(*v0_devopen)(char *device_str);
@@ -43,26 +44,26 @@ struct linux_dev_v0_funcs {
 };
 
 /* The OpenBoot Prom device operations for version-2 interfaces are both
-   good and bad. They now allow you to address ANY device whatsoever
-   that is in the machine via these funny "device paths". They look like
-   this:
-
-     "/sbus/esp@0,0xf004002c/sd@3,1"
-
-   You can basically reference any device on the machine this way, and
-   you pass this string to the v2 dev_ops. Producing these strings all
-   the time can be a pain in the rear after a while. Why v2 has memory
-   allocations in here are beyond me. Perhaps they figure that if you
-   are going to use only the prom's device drivers then your memory
-   management is either non-existent or pretty sad. :-)
-*/
+ * good and bad. They now allow you to address ANY device whatsoever
+ * that is in the machine via these funny "device paths". They look like
+ * this:
+ *
+ *   "/sbus/esp@0,0xf004002c/sd@3,1"
+ *
+ * You can basically reference any device on the machine this way, and
+ * you pass this string to the v2 dev_ops. Producing these strings all
+ * the time can be a pain in the rear after a while. Why v2 has memory
+ * allocations in here are beyond me. Perhaps they figure that if you
+ * are going to use only the prom's device drivers then your memory
+ * management is either non-existent or pretty sad. :-)
+ */
 
 struct linux_dev_v2_funcs {
 	int	(*v2_aieee)(int d);	/* figure this out later... */
 
 	/* "dumb" prom memory management routines, probably
-	    only safe to use for mapping device address spaces...
-        */
+	 *  only safe to use for mapping device address spaces...
+         */
 
 	char* 	(*v2_dumb_mem_alloc)(char*  va, unsigned sz);
 	void	(*v2_dumb_mem_free)(char*  va, unsigned sz);
@@ -84,10 +85,10 @@ struct linux_dev_v2_funcs {
 };
 
 /* Just like the device ops, they slightly screwed up the mem-list
-   from v0 to v2. Probably easier on the prom-writer dude, sucks for
-   us though. See above comment about prom-vm mapped address space
-   magic numbers. :-(
-*/
+ * from v0 to v2. Probably easier on the prom-writer dude, sucks for
+ * us though. See above comment about prom-vm mapped address space
+ * magic numbers. :-(
+ */
 
 struct linux_mlist_v0 {
 	struct	linux_mlist_v0 *theres_more;
@@ -96,10 +97,11 @@ struct linux_mlist_v0 {
 };
 
 /* The linux_mlist_v0's are pointer by this structure. One list
-   per description. This means one list for total physical memory,
-   one for prom's address mapping, and one for physical mem left after
-   the kernel is loaded.
+ * per description. This means one list for total physical memory,
+ * one for prom's address mapping, and one for physical mem left after
+ * the kernel is loaded.
  */
+
 struct linux_mem_v0 {
 	struct	linux_mlist_v0 **v0_totphys;	/* all of physical */
 	struct	linux_mlist_v0 **v0_prommap;	/* addresses map'd by prom */
@@ -120,9 +122,9 @@ struct linux_arguments_v0 {
 };
 
 /* Prom version-2 gives us the raw strings for boot arguments and
-   boot device path. We also get the stdin and stdout file pseudo
-   descriptors for use with the mungy v2 device functions.
-*/
+ * boot device path. We also get the stdin and stdout file pseudo
+ * descriptors for use with the mungy v2 device functions.
+ */
 struct linux_bootargs_v2 {
 	char	**bootpath;		/* V2: Path to boot device */
 	char	**bootargs;		/* V2: Boot args */
@@ -131,11 +133,12 @@ struct linux_bootargs_v2 {
 };
 
 /* This is the actual Prom Vector from which everything else is accessed
-   via struct and function pointers, etc. The prom when it loads us into
-   memory plops a pointer to this master structure in register %o0 before
-   it jumps to the kernel start address. I will update this soon to cover
-   the v3 semantics (cpu_start, cpu_stop and other SMP fun things). :-)
-*/
+ * via struct and function pointers, etc. The prom when it loads us into
+ * memory plops a pointer to this master structure in register %o0 before
+ * it jumps to the kernel start address. I will update this soon to cover
+ * the v3 semantics (cpu_start, cpu_stop and other SMP fun things). :-)
+ */
+
 struct linux_romvec {
 	/* Version numbers. */
 	unsigned int	pv_magic_cookie;      /* Magic Mushroom... */
@@ -277,6 +280,7 @@ struct linux_romvec {
  * are not in the openprom vectors but rather found by indirection from
  * there.  So the taste balances out.
  */
+
 struct linux_prom_addr {
 	int	oa_space;		/* address space (may be relative) */
 	unsigned int	oa_base;		/* address within space */
