@@ -11,6 +11,8 @@
 # sbus audio drivers
 #
 
+M :=
+MM :=
 O_TARGET := sparcaudio.o
 O_OBJS   :=
 M_OBJS   :=
