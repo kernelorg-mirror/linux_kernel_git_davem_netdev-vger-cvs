@@ -1,4 +1,4 @@
-/* $Id: $
+/* $Id: amd7930.c,v 1.1 1998/01/08 04:17:12 baccala Exp $
  *
  * HiSax ISDN driver - chip specific routines for AMD 7930
  *
@@ -6,7 +6,20 @@
  *
  *
  *
- * $Log: $
+ * $Log: amd7930.c,v $
+ * Revision 1.1  1998/01/08 04:17:12  baccala
+ * ISDN comes to the Sparc.  Key points:
+ *
+ *    - Existing ISDN HiSax driver provides all the smarts
+ *    - it compiles, runs, talks to an isolated phone switch, connects
+ *      to a Cisco, pings go through
+ *    - AMD 7930 support only (no DBRI yet)
+ *    - no US NI-1 support (may not work on US phone system - untested)
+ *    - periodic packet loss, apparently due to lost interrupts
+ *    - ISDN sometimes freezes, requiring reboot before it will work again
+ *
+ * The code is unreliable enough to be consider alpha
+ *
  *
  * Advanced Micro Devices' Am79C30A is an ISDN/audio chip used in the
  * SparcStation 1+.  The chip provides microphone and speaker interfaces
@@ -86,7 +99,7 @@
 #include "rawhdlc.h"
 #include <linux/interrupt.h>
 
-static const char *amd7930_revision = "$Revision: 0.0$";
+static const char *amd7930_revision = "$Revision: 1.1 $";
 
 #define RCV_BUFSIZE	1024	/* Size of raw receive buffer in bytes */
 #define RCV_BUFBLKS	4	/* Number of blocks to divide buffer into
@@ -702,7 +715,7 @@ static void init_amd7930(struct IsdnCardState *cs)
 }
 
 void
-release_amd7930(struct IsdnCardState *cs)
+release_io_amd7930(struct IsdnCardState *cs)
 {
 }
 

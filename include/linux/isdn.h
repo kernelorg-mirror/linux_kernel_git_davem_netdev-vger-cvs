@@ -439,8 +439,7 @@ typedef struct isdn_net_local_s {
 				    struct hh_cache *hh);
 #else
                                        /* Ptr to orig. hard_header_cache   */
-  int                    (*org_hhc)(struct dst_entry *dst,
-				    struct neighbour *neigh,
+  int                    (*org_hhc)(struct neighbour *neigh,
 				    struct hh_cache *hh);
 #endif
 #endif

@@ -192,6 +192,7 @@ struct HscxIoctlArg {
 #define HSCX_BUFMAX	4096
 #define MAX_DATA_SIZE	(HSCX_BUFMAX - 4)
 #define MAX_DATA_MEM    (HSCX_BUFMAX * 2)
+#define RAW_BUFMAX	(((HSCX_BUFMAX*6)/5) + 5)
 #define MAX_HEADER_LEN	4
 #define MAX_WINDOW	8
 
@@ -422,8 +423,9 @@ struct IsdnCardState {
 #define  ISDN_CTYPE_ELSA_QS1000	7
 #define  ISDN_CTYPE_TELESPCMCIA	8
 #define  ISDN_CTYPE_IX1MICROR2	9
+#define  ISDN_CTYPE_AMD7930	10
 
-#define  ISDN_CTYPE_COUNT	9
+#define  ISDN_CTYPE_COUNT	10
 
 #ifdef	CONFIG_HISAX_16_0
 #define  CARD_TELES0 (1<< ISDN_CTYPE_16_0) | (1<< ISDN_CTYPE_8_0)
@@ -465,8 +467,14 @@ struct IsdnCardState {
 #define CARD_IX1MICROR2 0
 #endif
 
+#ifdef	CONFIG_HISAX_AMD7930
+#define CARD_AMD7930 (1 << ISDN_CTYPE_AMD7930)
+#else
+#define CARD_AMD7930 0
+#endif
+
 #define  SUPORTED_CARDS  (CARD_TELES0 | CARD_TELES3 | CARD_AVM_A1 | CARD_ELSA \
-			 | CARD_IX1MICROR2)
+			 | CARD_IX1MICROR2 | CARD_AMD7930)
 
 struct IsdnCard {
 	int typ;

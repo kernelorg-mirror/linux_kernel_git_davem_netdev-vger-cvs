@@ -41,6 +41,10 @@ ifeq ($(CONFIG_HISAX_IX1MICROR2),y)
 	 O_OBJS += ix1_micro.o
 endif
 
+ifeq ($(CONFIG_HISAX_AMD7930),y)
+	O_OBJS += amd7930.o rawhdlc.o
+endif
+
 O_TARGET :=
 ifeq ($(CONFIG_ISDN_DRV_HISAX),y)
   O_TARGET += hisax.o

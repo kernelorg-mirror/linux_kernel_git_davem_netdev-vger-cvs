@@ -296,7 +296,7 @@ hscx_interrupt(struct IsdnCardState *sp, u_char val, u_char hscx)
 			hscx_empty_fifo(hsp, count);
 			if ((count = hsp->rcvidx - 1) > 0) {
 				if (!(skb = dev_alloc_skb(count)))
-					printk(KERN_WARNING "AVM: receive out of memory\n");
+					printk(KERN_WARNING "teles0: receive out of memory\n");
 				else {
 					memcpy(skb_put(skb, count), hsp->rcvbuf, count);
 					skb_queue_tail(&hsp->rqueue, skb);
@@ -311,7 +311,7 @@ hscx_interrupt(struct IsdnCardState *sp, u_char val, u_char hscx)
 		if (hsp->mode == 1) {
 			/* receive audio data */
 			if (!(skb = dev_alloc_skb(32)))
-				printk(KERN_WARNING "AVM: receive out of memory\n");
+				printk(KERN_WARNING "teles0: receive out of memory\n");
 			else {
 				memcpy(skb_put(skb, 32), hsp->rcvbuf, 32);
 				skb_queue_tail(&hsp->rqueue, skb);

@@ -91,6 +91,10 @@ const char *l1_revision = "$Revision: 1.15 $";
 #include "ix1_micro.h"
 #endif
 
+#if CARD_AMD7930
+#include "amd7930.h"
+#endif
+
 /* #define I4L_IRQ_FLAG SA_INTERRUPT */
 #define I4L_IRQ_FLAG    0
 
@@ -108,7 +112,7 @@ const char *CardType[] =
 #else
  "Elsa Quickstep",
 #endif
- "Teles PCMCIA", "ITK ix1-micro Rev.2"};
+ "Teles PCMCIA", "ITK ix1-micro Rev.2", "AMD 7930"};
 
 static char *HSCXVer[] =
 {"A1", "?1", "A2", "?3", "A3", "V2.1", "?6", "?7",
@@ -243,8 +247,10 @@ debugl1(struct IsdnCardState *sp, char *msg)
 	char tmp[256], tm[32];
 
 	jiftime(tm, jiffies);
-	sprintf(tmp, "%s Card %d %s\n", tm, sp->cardnr + 1, msg);
+	sprintf(tmp, "%s Card %d \n", tm, sp->cardnr + 1);
 	HiSax_putstatus(sp, tmp);
+	HiSax_putstatus(sp, msg);
+	HiSax_putstatus(sp, "\n");
 }
 
 /*
@@ -869,6 +875,11 @@ closecard(int cardnr)
 			release_io_ix1micro(cards + cardnr);
 			break;
 #endif
+#if CARD_AMD7930
+		case ISDN_CTYPE_IX1MICROR2:
+			release_io_amd7930(cards + cardnr);
+			break;
+#endif
 		default:
 			break;
 	}
@@ -998,6 +1009,11 @@ checkcard(int cardnr, char *id)
 			ret = setup_ix1micro(card);
 			break;
 #endif
+#if CARD_AMD7930
+		case ISDN_CTYPE_AMD7930:
+			ret = setup_amd7930(card);
+			break;
+#endif
 		default:
 			printk(KERN_WARNING "HiSax: Unknown Card Typ %d\n",
 			       card->typ);
@@ -1064,6 +1080,11 @@ checkcard(int cardnr, char *id)
 #if CARD_IX1MICROR2
 		case ISDN_CTYPE_IX1MICROR2:
 			ret = initix1micro(sp);
+			break;
+#endif
+#if CARD_AMD7930
+		case ISDN_CTYPE_AMD7930:
+			ret = init_amd7930(sp);
 			break;
 #endif
 		default:

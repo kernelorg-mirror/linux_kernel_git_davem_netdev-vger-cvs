@@ -849,13 +849,16 @@ isdn_info_update(void)
 }
 
 static RWTYPE
-isdn_read(struct file *file, char *buf, RWARG count, loff_t *off)
+isdn_read(struct file *file, char *buf, RWARG count, loff_t *ppos)
 {
 	uint minor = MINOR(file->f_dentry->d_inode->i_rdev);
 	int len = 0;
 	ulong flags;
 	int drvidx;
 	int chidx;
+
+	if (ppos != &file->f_pos)
+		return -ESPIPE;
 
 	if (minor == ISDN_MINOR_STATUS) {
 		char *p;
@@ -869,7 +872,7 @@ isdn_read(struct file *file, char *buf, RWARG count, loff_t *off)
 		if ((len = strlen(p)) <= count) {
 			if (copy_to_user(buf, p, len))
 				return -EFAULT;
-			*off += len;
+			file->f_pos += len;
 			return len;
 		}
 		return 0;
@@ -886,7 +889,7 @@ isdn_read(struct file *file, char *buf, RWARG count, loff_t *off)
 		save_flags(flags);
 		cli();
 		len = isdn_readbchan(drvidx, chidx, buf, 0, count, 1);
-		*off += len;
+		file->f_pos += len;
 		restore_flags(flags);
 		return len;
 	}
@@ -912,7 +915,7 @@ isdn_read(struct file *file, char *buf, RWARG count, loff_t *off)
 		else
 			dev->drv[drvidx]->stavail = 0;
 		restore_flags(flags);
-		*off += len;
+		file->f_pos += len;
 		return len;
 	}
 #ifdef CONFIG_ISDN_PPP
@@ -928,12 +931,14 @@ static LSTYPE isdn_lseek(struct file *file, LSARG offset, int orig)
 }
 
 static RWTYPE
-isdn_write(struct file *file, const char *buf, RWARG count, loff_t * off)
+isdn_write(struct file *file, const char *buf, RWARG count, loff_t *ppos)
 {
 	uint minor = MINOR(file->f_dentry->d_inode->i_rdev);
 	int drvidx;
 	int chidx;
 
+	if (ppos != &file->f_pos)
+		return -ESPIPE;
 	if (minor == ISDN_MINOR_STATUS)
 		return -EPERM;
 	if (!dev->drivers)

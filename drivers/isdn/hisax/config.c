@@ -119,6 +119,13 @@
 #define DEFAULT_CFG {5,0x390,0}
 #endif
 
+#ifdef CONFIG_HISAX_AMD7930
+#undef DEFAULT_CARD
+#undef DEFAULT_CFG
+#define DEFAULT_CARD ISDN_CTYPE_AMD7930
+#define DEFAULT_CFG {12,0x3e0,0}
+#endif
+
 #ifdef CONFIG_HISAX_1TR6
 #define DEFAULT_PROTO ISDN_PTYPE_1TR6
 #define DEFAULT_PROTO_NAME "1TR6"
@@ -374,6 +381,8 @@ HiSax_init(void)
 				cards[i].para[1] = io[i];
 				break;
 
+			case ISDN_CTYPE_AMD7930:
+				break;
 		}
 	}
 	if (!nzproto) {
