@@ -961,8 +961,7 @@ static void icmp_address_reply(struct icmphdr *icmph, struct sk_buff *skb, int l
 	mask = *(u32*)&icmph[1];
 	if (mask != dev->pa_mask)
 		printk(KERN_INFO "Wrong address mask %08lX from %08lX/%s\n",
-		       (unsigned long) ntohl(mask), (unsigned long) ntohl(rt->rt_src),
-		       dev->name);
+		       ntohl(mask), ntohl(rt->rt_src), dev->name);
 	kfree_skb(skb, FREE_READ);
 }
 

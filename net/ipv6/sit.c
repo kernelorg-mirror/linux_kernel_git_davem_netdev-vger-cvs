@@ -354,8 +354,8 @@ static void sit_err(struct sk_buff *skb, unsigned char *dp)
 
 		minfo = sit_mtu_lookup(iph->daddr);
 
-		printk(KERN_DEBUG "sit: %08lx pmtu = %ul\n",
-		       (unsigned long) ntohl(iph->saddr), info);
+		printk(KERN_DEBUG "sit: %08lx pmtu = %ul\n", ntohl(iph->saddr),
+		       info);
 		if (minfo == NULL)
 		{
 			minfo = kmalloc(sizeof(struct sit_mtu_info),

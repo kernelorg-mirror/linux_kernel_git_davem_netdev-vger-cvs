@@ -563,9 +563,8 @@ reject_redirect:
 	if (ipv4_config.log_martians)
 		printk(KERN_INFO "Redirect from %lX/%s to %lX ignored."
 		       "Path = %lX -> %lX, tos %02x\n",
-		       (unsigned long) ntohl(old_gw), dev->name,
-		       (unsigned long) ntohl(new_gw),
-		       (unsigned long) ntohl(saddr), (unsigned long) ntohl(daddr), tos);
+		       ntohl(old_gw), dev->name, ntohl(new_gw),
+		       ntohl(saddr), ntohl(daddr), tos);
 }
 
 
@@ -1000,9 +999,7 @@ make_route:
 	rth->rt_flags = flags;
 
 	if (log)
-		printk(KERN_INFO "installing route %08lX -> %08lX\n",
-		       (unsigned long) ntohl(rth->rt_src),
-		       (unsigned long) ntohl(rth->rt_dst));
+		printk(KERN_INFO "installing route %08lX -> %08lX\n", ntohl(rth->rt_src), ntohl(rth->rt_dst));
 
 	if (flags&(RTF_LOCAL|RTF_MULTICAST|RTF_BROADCAST|RTF_REJECT)) {
 		skb->dst = (struct dst_entry*)rt_intern_hash(hash, rth, 0);

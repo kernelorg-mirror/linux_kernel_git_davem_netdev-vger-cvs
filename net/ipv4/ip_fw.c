@@ -1115,12 +1115,10 @@ static int ip_chain_procinfo(int stage, char *buffer, char **start,
 	while(i!=NULL)
 	{
 		len+=sprintf(buffer+len,"%08lX/%08lX->%08lX/%08lX %.16s %08lX %X ",
-			     (unsigned long) ntohl(i->fw_src.s_addr),
-			     (unsigned long) ntohl(i->fw_smsk.s_addr),
-			     (unsigned long) ntohl(i->fw_dst.s_addr),
-			     (unsigned long) ntohl(i->fw_dmsk.s_addr),
-			     (i->fw_vianame)[0] ? i->fw_vianame : "-",
-			     (unsigned long) ntohl(i->fw_via.s_addr),i->fw_flg);
+			ntohl(i->fw_src.s_addr),ntohl(i->fw_smsk.s_addr),
+			ntohl(i->fw_dst.s_addr),ntohl(i->fw_dmsk.s_addr),
+			(i->fw_vianame)[0] ? i->fw_vianame : "-",
+			ntohl(i->fw_via.s_addr),i->fw_flg);
 		len+=sprintf(buffer+len,"%u %u %-9lu %-9lu",
 			i->fw_nsp,i->fw_ndp, i->fw_pcnt,i->fw_bcnt);
 		for (p = 0; p < IP_FW_MAX_PORTS; p++)
