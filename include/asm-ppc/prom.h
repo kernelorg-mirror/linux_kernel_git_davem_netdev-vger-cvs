@@ -68,6 +68,9 @@ struct device_node *find_type_devices(const char *type);
 struct device_node *find_path_device(const char *path);
 struct device_node *find_compatible_devices(const char *type,
 					    const char *compat);
+struct device_node *find_phandle(phandle);
 unsigned char *get_property(struct device_node *node, const char *name,
 	int *lenp);
 void print_properties(struct device_node *node);
+int call_rtas(const char *service, int nargs, int nret,
+	      unsigned long *outputs, ...);
