@@ -6,7 +6,7 @@
  * Laboratory for Computer Science Research Computing Facility
  * Rutgers, The State University of New Jersey
  *
- * $Id: ufs_fs.h,v 1.6 1996-05-21 19:02:59 davem Exp $
+ * $Id: ufs_fs.h,v 1.7 1996-08-13 19:27:59 ecd Exp $
  *
  */
 
@@ -249,21 +249,21 @@ extern struct inode_operations ufs_symlink_inode_operations;
 extern struct file_operations ufs_symlink_operations;
 
 /* Byte swapping 32/16-bit quantities into little endian format. */
-#ifdef __i386__
+extern int ufs_need_swab;
+
 extern __inline__ __u32 ufs_swab32(__u32 value)
 {
-	return((value>>24) | ((value>>8)&0xff00) |
-		((value<<8)&0xff0000) | (value<<24));
+	return (ufs_need_swab ? ((value >> 24) |
+				((value >> 8) & 0xff00) |
+				((value << 8) & 0xff0000) |
+				 (value << 24)) : value);
 }
 
 extern __inline__ __u16 ufs_swab16(__u16 value)
 {
-	return (value >> 8) | (value << 8);
+	return (ufs_need_swab ? ((value >> 8) |
+				 (value << 8)) : value);
 }
-#else
-#define ufs_swab32(x) (x)
-#define ufs_swab16(x) (x)
-#endif
 
 #endif	/* __KERNEL__ */
 
