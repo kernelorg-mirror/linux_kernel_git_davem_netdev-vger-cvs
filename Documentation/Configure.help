@@ -1658,22 +1658,19 @@ CONFIG_IP_FIREWALL
   More powerful than the old IP firewalling but also provides similar
   structure to original firewalling for experienced users.  IP
   accounting and packet logging are automatically included with firewall
-  chains, so you don't need them them if you say Y here.  See
+  chains.  See
   http://www.adelaide.net.au/~rustcorp for new ipfwadm (called ipchains).
   If in doubt, say N here.
 
 IP: firewall packet netlink device
 CONFIG_IP_FIREWALL_NETLINK
-  If you say Y here and then packets hit your Linux firewall and are
-  blocked, the first 128 bytes of each such packet are passed on to
-  optional user space monitoring software that can then look for
-  attacks and take actions such as paging the administrator of the
-  site. To use this, you need to create a character special file under
-  /dev with major number 36 and minor number 3 using mknod ("man
-  mknod"), and you need (to write) a program that reads from that
-  device and takes appropriate action.
-  With the current generic firewalling chains you can specify which
-  packets go to this device, as well as how many bytes.
+  If you say Y here, then packets which hit your Linux firewall can
+  be copied to optional user space monitoring software that can then
+  respond accordingly: see the ipchains source distributions for an
+  example if this.  To use this, you need to create a character
+  special file under /dev with major number 36 and minor number 3
+  using mknod ("man mknod"), and you need (to write) a program that
+  reads from that device and takes appropriate action.
 
 IP: kernel level autoconfiguration
 CONFIG_IP_PNP
