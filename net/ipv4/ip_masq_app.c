@@ -506,7 +506,7 @@ static struct sk_buff * skb_replace(struct sk_buff *skb, int pri, char *o_buf, i
         struct sk_buff *n_skb;
 	int offset;
 
-	maxsize = skb->truesize - sizeof(struct sk_buff);
+	maxsize = skb->truesize;
 
         diff = n_len - o_len;
         o_offset = o_buf - (char*) skb->data;
