@@ -458,7 +458,7 @@ int orig_x = 0, orig_y = 0;
 void ll_puts(const char *s)
 {
 	int x,y;
-	char *vidmem = (char *)(_ISA_MEM_BASE + 0xB8000) /*0xC00B8000*/;
+	char *vidmem = (char *)/*(_ISA_MEM_BASE + 0xB8000) */0xD00B8000;
 	char c;
 	extern int mem_init_done;
 
@@ -486,6 +486,7 @@ void ll_puts(const char *s)
 	x = orig_x;
 	y = orig_y;
 
+*(unsigned char *)(0xd00b8000) = '9';
 	while ( ( c = *s++ ) != '\0' ) {
 		if ( c == '\n' ) {
 			x = 0;
@@ -506,6 +507,7 @@ void ll_puts(const char *s)
 			}
 		}
 	}
+*(unsigned char *)(0xd00b8002) = '9';
 
 	orig_x = x;
 	orig_y = y;
