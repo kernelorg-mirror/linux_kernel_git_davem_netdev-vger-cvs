@@ -8,7 +8,7 @@
  *		as published by the Free Software Foundation; either version
  *		2 of the License, or (at your option) any later version.
  *
- * Version:	$Id: af_unix.c,v 1.124 2001-11-06 21:13:16 davem Exp $
+ * Version:	$Id: af_unix.c,v 1.125 2001-11-06 22:21:08 davem Exp $
  *
  * Fixes:
  *		Linus Torvalds	:	Assorted bug cures.
@@ -1184,10 +1184,8 @@ static int unix_dgram_sendmsg(struct socket *sock, struct msghdr *msg, int len,
 		goto out;
 
 	err = -EMSGSIZE;
-	if ((unsigned)len > sk->sndbuf - 32)
-		goto out;
-	if ((SKB_DATA_ALIGN(len) + sizeof(struct skb_shared_info))
-	    > (128 * 1024))
+	if ((unsigned)len > sk->sndbuf - 32 ||
+	    len > SKB_MAX_ALLOC)
 		goto out;
 
 #ifdef UNIX_PAGED_SKBS
@@ -1385,8 +1383,8 @@ static int unix_stream_sendmsg(struct socket *sock, struct msghdr *msg, int len,
 #else /* !(UNIX_PAGED_SKBS) */
 		if (size > sk->sndbuf/2 - 64)
 			size = sk->sndbuf/2 - 64;
-		if (size > (128 * 1024) / 2)
-			size = (128 * 1024) / 2;
+		if (size > SKB_MAX_ALLOC)
+			size = SKB_MAX_ALLOC;
 		skb = sock_alloc_send_skb(sk, size,
 					  (msg->msg_flags & MSG_DONTWAIT),
 					  &err);
