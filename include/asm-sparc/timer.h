@@ -2,6 +2,8 @@
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  */
+#ifndef _SPARC_TIMER_H
+#define _SPARC_TIMER_H
 
 /* Clock timer structures. The interrupt timer has two properties which
  * are the counter (which is handled in do_timer in sched.c) and the limit.
@@ -17,12 +19,17 @@
  * change. It might make a nice kernel/user profiler etc.
  */
 
-struct sparc_timer_info {
+struct sun4c_timer_info {
   unsigned int cur_count10;
   unsigned int timer_limit10;
   unsigned int cur_count14;
   unsigned int timer_limit14;
 };
+
+#define SUN4C_TIMER_PHYSADDR   0xf3000000
+
+/* YUCK YUCK YUCK, grrr... */
+#define  SUN4C_TIMER_STRUCT  ((volatile struct sun4c_timer_info *)((struct sparc_clock_info *) TIMER_VADDR))
 
 /* A sun4m has two blocks of registers which are probably of the same
  * structure. LSI Logic's L64851 is told to _decrement_ from the limit
@@ -40,30 +47,4 @@ struct sun4m_timer_info {
   unsigned int unknown;            /* =1 after POST on Aurora */
 };
 
-struct sparc_clock_info {
-  unsigned char hsec;
-  unsigned char hr;
-  unsigned char min;
-  unsigned char sec;
-  unsigned char mon;
-  unsigned char day;
-  unsigned char yr;
-  unsigned char wkday;
-  unsigned char ram_hsec;
-  unsigned char ram_hr;
-  unsigned char ram_min;
-  unsigned char ram_sec;
-  unsigned char ram_mon;
-  unsigned char ram_day;
-  unsigned char ram_year;
-  unsigned char ram_wkday;
-  unsigned char intr_reg;
-  unsigned char cmd_reg;
-  unsigned char foo[14];
-};
-
-#define TIMER_PHYSADDR   0xf3000000
-
-/* YUCK YUCK YUCK, grrr... */
-#define  TIMER_STRUCT  ((volatile struct sparc_timer_info *)((struct sparc_clock_info *) TIMER_VADDR))
-
+#endif /* !(_SPARC_TIMER_H) */
