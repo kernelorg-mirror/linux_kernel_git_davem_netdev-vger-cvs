@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.86 2000-06-04 06:23:52 anton Exp $
+/*  $Id: init.c,v 1.87 2000-07-07 07:33:11 anton Exp $
  *  linux/arch/sparc/mm/init.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -36,6 +36,8 @@
 unsigned long *sparc_valid_addr_bitmap;
 
 unsigned long phys_base;
+
+unsigned long page_kernel;
 
 struct sparc_phys_banks sp_banks[SPARC_PHYS_BANKS];
 unsigned long sparc_unmapped_base;

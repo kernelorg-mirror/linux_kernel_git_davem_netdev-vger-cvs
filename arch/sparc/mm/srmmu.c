@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.215 2000-06-30 13:25:28 anton Exp $
+/* $Id: srmmu.c,v 1.216 2000-07-07 07:33:11 anton Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -56,6 +56,8 @@ int vac_badbits;
 extern struct resource sparc_iomap;
 
 extern unsigned long last_valid_pfn;
+
+extern unsigned long page_kernel;
 
 pgd_t *srmmu_swapper_pg_dir;
 
@@ -2129,6 +2131,7 @@ void __init ld_mmu_srmmu(void)
 	BTFIXUPSET_INT(page_copy, pgprot_val(SRMMU_PAGE_COPY));
 	BTFIXUPSET_INT(page_readonly, pgprot_val(SRMMU_PAGE_RDONLY));
 	BTFIXUPSET_INT(page_kernel, pgprot_val(SRMMU_PAGE_KERNEL));
+	page_kernel = pgprot_val(SRMMU_PAGE_KERNEL);
 	pg_iobits = SRMMU_VALID | SRMMU_WRITE | SRMMU_REF;
 	
 	/* Functions */
