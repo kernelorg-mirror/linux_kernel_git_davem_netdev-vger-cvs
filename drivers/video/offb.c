@@ -175,7 +175,8 @@ static int offb_set_var(struct fb_var_screeninfo *var, int con,
 			struct fb_info *info)
 {
     struct display *display;
-    int oldbpp = -1, err;
+    unsigned int oldbpp = 0;
+    int err;
     int activate = var->activate;
     struct fb_info_offb *info2 = (struct fb_info_offb *)info;
 
@@ -301,7 +302,8 @@ extern void platinum_of_init(struct device_node *dp);
 __initfunc(void offb_init(void))
 {
     struct device_node *dp;
-    int dpy, i, *pp, len;
+    int i, *pp;
+    unsigned int dpy, len;
     unsigned *up, address;
     struct fb_fix_screeninfo *fix;
     struct fb_var_screeninfo *var;

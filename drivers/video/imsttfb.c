@@ -132,7 +132,7 @@ enum {
 };
 
 /* TI TVP 3030 RAMDAC Direct Registers */
-enum  {
+enum {
 	TVPADDRW = 0x00,	/* 0  Palette/Cursor RAM Write Adress/Index */
 	TVPPDATA = 0x04,	/* 1  Palette Data RAM Data */
 	TVPPMASK = 0x08,	/* 2  Pixel Read-Mask */
@@ -284,12 +284,10 @@ struct fb_info_imstt {
 	} fbcon_cmap;
 };
 
-#define USE_NV_MODES
+#define USE_NV_MODES	1
 #define INIT_BPP	8
 #define INIT_XRES	640
 #define INIT_YRES	480
-#define MAX_XRES	1600
-#define MAX_YRES	1200
 
 static int currcon = 0;
 
@@ -603,6 +601,7 @@ set_imstt_regvals (struct fb_info_imstt *p, struct imstt_regvals *init, int bpp)
    *     ==========     =====   =====
    *        8bpp          0       0
    *       16bpp          0       1
+   *       24bpp          1       0
    *       32bpp          1       1
    */
 	switch (bpp) {
@@ -616,8 +615,8 @@ set_imstt_regvals (struct fb_info_imstt *p, struct imstt_regvals *init, int bpp)
 			pitch = init->pitch / 2;
 			byteswap = 0x1;
 			break;
-		case 24: /* FIXME */
-			ctl = 0x17b5;
+		case 24:
+			ctl = 0x17b9;
 			pitch = init->pitch - (init->pitch / 4);
 			byteswap = 0x2;
 			break;
@@ -770,7 +769,7 @@ imsttfb_setcolreg (u_int regno, u_int red, u_int green, u_int blue,
 	p->palette[regno].blue = blue;
 
 	/* PADDRW/PDATA are the same as TVPPADDRW/TVPPDATA */
-	if (bpp == 16) {
+	if (fb_display[currcon].var.green.length == 5 /* && bpp == 16 */ && p->ramdac == TVP) {
 		p->cmap_regs[PADDRW] = regno << 3;	eieio();
 	} else {
 		p->cmap_regs[PADDRW] = regno;		eieio();
@@ -783,7 +782,7 @@ imsttfb_setcolreg (u_int regno, u_int red, u_int green, u_int blue,
 		switch (bpp) {
 #ifdef FBCON_HAS_CFB16
 			case 16:
-				p->fbcon_cmap.cfb16[regno] = (regno << 10) | (regno << 5) | regno;
+				p->fbcon_cmap.cfb16[regno] = (regno << (fb_display[currcon].var.green.length == 5 ? 10 : 11)) | (regno << 5) | regno;
 				break;
 #endif
 #ifdef FBCON_HAS_CFB24
@@ -835,7 +834,7 @@ imsttfb_get_fix (struct fb_fix_screeninfo *fix, int con, struct fb_info *info)
 
 	*fix = p->fix;
 	fix->visual = var->bits_per_pixel == 8 ? FB_VISUAL_PSEUDOCOLOR
-					       : FB_VISUAL_DIRECTCOLOR;
+					       : FB_VISUAL_TRUECOLOR;
 	fix->line_length = var->xres * (var->bits_per_pixel >> 3);
 
 	return 0;
@@ -859,15 +858,15 @@ imsttfb_set_var (struct fb_var_screeninfo *var, int con, struct fb_info *info)
 
 	disp = &fb_display[con];
 
-	if (var->xres > MAX_XRES || var->yres > MAX_YRES
-	    || var->xres_virtual > MAX_XRES || var->yres_virtual > MAX_YRES
-	    || (var->bits_per_pixel != 8 && var->bits_per_pixel != 16
-	        && var->bits_per_pixel != 24 && var->bits_per_pixel != 32)
+	if ((var->bits_per_pixel != 8 && var->bits_per_pixel != 16
+	    && var->bits_per_pixel != 24 && var->bits_per_pixel != 32)
+	    || var->xres_virtual < var->xres || var->yres_virtual < var->yres
 	    || var->nonstd
 	    || (var->vmode & FB_VMODE_MASK) != FB_VMODE_NONINTERLACED)
 		return -EINVAL;
 
-	if ((var->xres * var->yres) * (var->bits_per_pixel >> 3) > p->total_vram)
+	if ((var->xres * var->yres) * (var->bits_per_pixel >> 3) > p->total_vram
+	    || (var->xres_virtual * var->yres_virtual) * (var->bits_per_pixel >> 3) > p->total_vram)
 		return -EINVAL;
 
 	if (!((var->activate & FB_ACTIVATE_MASK) == FB_ACTIVATE_NOW))
@@ -884,8 +883,6 @@ imsttfb_set_var (struct fb_var_screeninfo *var, int con, struct fb_info *info)
 
 	disp->var = *var;
 
-	disp->var.xres_virtual = disp->var.xres;
-	disp->var.yres_virtual = disp->var.yres;
 	disp->var.activate = 0;
 	disp->var.red.msb_right = 0;
 	disp->var.green.msb_right = 0;
@@ -905,8 +902,9 @@ imsttfb_set_var (struct fb_var_screeninfo *var, int con, struct fb_info *info)
 
 	if (oldbpp != disp->var.bits_per_pixel) {
 		disp->visual = disp->var.bits_per_pixel == 8 ? FB_VISUAL_PSEUDOCOLOR
-						 	     : FB_VISUAL_DIRECTCOLOR;
+						 	     : FB_VISUAL_TRUECOLOR;
 		disp->dispsw = 0;
+		disp->dispsw_data = 0;
 		switch (disp->var.bits_per_pixel) {
 			case 8:
 				disp->var.red.offset = 0;
@@ -923,11 +921,11 @@ imsttfb_set_var (struct fb_var_screeninfo *var, int con, struct fb_info *info)
 				break;
 			case 16:	/* RGB 565 */
 				if (disp->var.red.offset != 10 && disp->var.red.offset != 11)
-					disp->var.red.offset = 11;
+					disp->var.red.offset = 10;
 				disp->var.red.length = 5;
 				disp->var.green.offset = 5;
 				if (disp->var.green.length != 5 && disp->var.green.length != 6)
-					disp->var.green.length = 6;
+					disp->var.green.length = 5;
 				disp->var.blue.offset = 0;
 				disp->var.blue.length = 5;
 				disp->var.transp.offset = 0;
@@ -1002,8 +1000,20 @@ imsttfb_set_var (struct fb_var_screeninfo *var, int con, struct fb_info *info)
 static int
 imsttfb_pan_display (struct fb_var_screeninfo *var, int con, struct fb_info *info)
 {
-	if (var->xoffset != 0 || var->yoffset != 0)
+	struct fb_info_imstt *p = (struct fb_info_imstt *)info;
+	unsigned int off;
+
+	if (var->xoffset + fb_display[con].var.xres > fb_display[con].var.xres_virtual
+	    || var->yoffset + fb_display[con].var.yres > fb_display[con].var.yres_virtual)
 		return -EINVAL;
+
+	fb_display[con].var.xoffset = var->xoffset;
+	fb_display[con].var.yoffset = var->yoffset;
+	if (con == currcon) {
+		off = var->yoffset * (fb_display[con].line_length / 8)
+		      + (var->xoffset * (fb_display[con].var.bits_per_pixel >> 3)) / 8;
+		out_le32(&p->dc_regs[SSR], off);
+	}
 
 	return 0;
 }
@@ -1041,34 +1051,67 @@ imsttfb_set_cmap (struct fb_cmap *cmap, int kspc, int con, struct fb_info *info)
 	return 0;
 }
 
+#define FBIMSTT_SETREG		0x545401
+#define FBIMSTT_GETREG		0x545402
+#define FBIMSTT_SETCMAPREG	0x545403
+#define FBIMSTT_GETCMAPREG	0x545404
+#define FBIMSTT_SETINITREG	0x545405
+#define FBIMSTT_GETINITREG	0x545406
+
 static int
 imsttfb_ioctl (struct inode *inode, struct file *file, u_int cmd,
 	       u_long arg, int con, struct fb_info *info)
 {
-	int r;
-	__u8 inits[4];
 	struct fb_info_imstt *p = (struct fb_info_imstt *)info;
+	__u8 init[2];
+	__u32 reg[2];
 
 	switch (cmd) {
-		case 31340:
-			r = verify_area(VERIFY_READ, (void *)arg, 4);
-			if (!r) r = copy_from_user(inits, (void *)arg, 4);
+		case FBIMSTT_SETREG:
+			if (copy_from_user(reg, (void *)arg, 8) || reg[0] > (0x40000 - sizeof(reg[0])) / sizeof(reg[0]))
+				return -EFAULT;
+			out_le32(&p->dc_regs[reg[0]], reg[1]);
+			break;
+		case FBIMSTT_GETREG:
+			if (copy_from_user(reg, (void *)arg, 4) || reg[0] > (0x40000 - sizeof(reg[0])) / sizeof(reg[0]))
+				return -EFAULT;
+			reg[1] = in_le32(&p->dc_regs[reg[0]]);
+			if (copy_to_user((void *)(arg + 4), &reg[1], 4))
+				return -EFAULT;
+			break;
+		case FBIMSTT_SETCMAPREG:
+			if (copy_from_user(reg, (void *)arg, 8) || reg[0] > (0x17c0000 - sizeof(reg[0])) / sizeof(reg[0]))
+				return -EFAULT;
+			out_le32(&((unsigned int *)p->cmap_regs)[reg[0]], reg[1]);
+			break;
+		case FBIMSTT_GETCMAPREG:
+			if (copy_from_user(reg, (void *)arg, 4) || reg[0] > (0x17c0000 - sizeof(reg[0])) / sizeof(reg[0]))
+				return -EFAULT;
+			reg[1] = in_le32(&((unsigned int *)p->cmap_regs)[reg[0]]);
+			if (copy_to_user((void *)(arg + 4), &reg[1], 4))
+				return -EFAULT;
+			break;
+		case FBIMSTT_SETINITREG:
+			if (copy_from_user(init, (void *)arg, 2))
+				return -EFAULT;
 			p->cmap_regs[PIDXHI] = 0;		eieio();
-			p->cmap_regs[PIDXLO] = 0xb;		eieio();
-			p->cmap_regs[PIDXDATA] = inits[0];	eieio();
-			p->cmap_regs[PIDXLO] = 0xc;		eieio();
-			p->cmap_regs[PIDXDATA] = inits[1];	eieio();
-			p->cmap_regs[PIDXLO] = 0xd;		eieio();
-			p->cmap_regs[PIDXDATA] = inits[2];	eieio();
-			p->cmap_regs[PIDXLO] = 0xe;		eieio();
-			p->cmap_regs[PIDXDATA] = inits[3];	eieio();
+			p->cmap_regs[PIDXLO] = init[0];		eieio();
+			p->cmap_regs[PIDXDATA] = init[1];	eieio();
+			break;
+		case FBIMSTT_GETINITREG:
+			if (copy_from_user(init, (void *)arg, 1))
+				return -EFAULT;
+			p->cmap_regs[PIDXHI] = 0;		eieio();
+			p->cmap_regs[PIDXLO] = init[0];		eieio();
+			init[1] = p->cmap_regs[PIDXDATA];
+			if (copy_to_user((void *)(arg + 1), &init[1], 1))
+				return -EFAULT;
 			break;
 		default:
-			r = -ENOIOCTLCMD;
-			break;
+			return -ENOIOCTLCMD;
 	}
 
-	return r;
+	return 0;
 }
 
 static struct fb_ops imsttfb_ops = {
@@ -1116,6 +1159,15 @@ imsttfb_switch (int con, struct fb_info *info)
 static int
 imsttfb_updatevar (int con, struct fb_info *info)
 {
+	struct fb_info_imstt *p = (struct fb_info_imstt *)info;
+	unsigned int off;
+
+	if (con == currcon) {
+		off = fb_display[con].var.yoffset * (fb_display[con].line_length / 8)
+		      + (fb_display[con].var.xoffset * (fb_display[con].var.bits_per_pixel >> 3)) / 8;
+		out_le32(&p->dc_regs[SSR], off);
+	}
+
 	return 0;
 }
 
@@ -1123,31 +1175,26 @@ static void
 imsttfb_blank (int blank, struct fb_info *info)
 {
 	struct fb_info_imstt *p = (struct fb_info_imstt *)info;
-	long ctrl;
+	__u32 ctrl;
 
-	ctrl = ld_le32(&p->dc_regs[STGCTL]);
+	ctrl = in_le32(&p->dc_regs[STGCTL]);
 	if (blank > 0) {
 		switch (blank - 1) {
 			case VESA_NO_BLANKING:
-				printk("VESA_OFF");
-				ctrl |= (1<<8)|(1<<9)|(1<<7);
+				ctrl &= ~0x000000f0;
 				break;
 			case VESA_VSYNC_SUSPEND:
-				printk("VESA_VSYNC");
-				ctrl &= ~(1<<9); /* clear Bit9 (was bit 5) */
-				ctrl &= ~(1<<7);
+				ctrl &= ~0x00000020;
 				break;
 			case VESA_HSYNC_SUSPEND:
-				printk("VESA_HSYNC");
-				ctrl &= ~(1<<8); /* clear Bit8 (was bit 4) */
-				ctrl &= ~(1<<7); 
+				ctrl &= ~0x00000010;
 				break;
 			case VESA_POWERDOWN:
-				printk("VESA_PD");
-                		ctrl |= 1<<10;
-				ctrl &= ~(1<<7);
+				ctrl &= ~0x000000f0;
 				break;
 		}
+	} else {
+		ctrl |= p->ramdac == IBM ? 0x000000b0 : 0x00000080;
 	}
 	out_le32(&p->dc_regs[STGCTL], ctrl);
 }
@@ -1166,13 +1213,15 @@ __initfunc(static void init_imstt(struct fb_info_imstt *p))
 	else
 		p->total_vram = 0x00800000;
 
+	memset(p->frame_buffer, 0, p->total_vram);
+
 	/* initialize the card */
 	tmp = in_le32(&p->dc_regs[STGCTL]);
 	out_le32(&p->dc_regs[STGCTL], tmp & ~0x1);
 
 	/* set default values for DAC registers */ 
 	if (p->ramdac == IBM) {
-		p->cmap_regs[PPMASK] = 0xFF;
+		p->cmap_regs[PPMASK] = 0xff;
 		p->cmap_regs[PIDXHI] = 0;	eieio();
 		for (i = 0; i < sizeof(ibm_initregs) / sizeof(*ibm_initregs); i++) {
 			p->cmap_regs[PIDXLO] = ibm_initregs[i].addr;	eieio();
@@ -1185,7 +1234,7 @@ __initfunc(static void init_imstt(struct fb_info_imstt *p))
 		}
 	}
 
-#if defined(USE_NV_MODES) && (defined(CONFIG_PMAC) || defined(CONFIG_CHRP))
+#if USE_NV_MODES && (defined(CONFIG_PMAC) || defined(CONFIG_CHRP))
 	{
 		int vmode, cmode;
 
@@ -1214,6 +1263,7 @@ __initfunc(static void init_imstt(struct fb_info_imstt *p))
 	p->disp.var.upper_margin = p->disp.var.lower_margin = 16;
 	p->disp.var.hsync_len = p->disp.var.vsync_len = 8;
 	p->disp.dispsw = 0;
+	p->disp.dispsw_data = 0;
 	switch (p->disp.var.bits_per_pixel) {
 		case 8:
 			p->disp.var.red.offset = 0;
@@ -1230,11 +1280,11 @@ __initfunc(static void init_imstt(struct fb_info_imstt *p))
 			break;
 		case 16:	/* RGB 565 */
 			if (p->disp.var.red.offset != 10 && p->disp.var.red.offset != 11)
-				p->disp.var.red.offset = 11;
+				p->disp.var.red.offset = 10;
 			p->disp.var.red.length = 5;
 			p->disp.var.green.offset = 5;
 			if (p->disp.var.green.length != 5 && p->disp.var.green.length != 6)
-				p->disp.var.green.length = 6;
+				p->disp.var.green.length = 5;
 			p->disp.var.blue.offset = 0;
 			p->disp.var.blue.length = 5;
 			p->disp.var.transp.offset = 0;
@@ -1362,6 +1412,7 @@ __initfunc(void imsttfb_of_init(struct device_node *dp))
 	p = kmalloc(sizeof(struct fb_info_imstt), GFP_ATOMIC);
 	if (!p)
 		return;
+
 	memset(p, 0, sizeof(struct fb_info_imstt));
 	p->frame_buffer_phys = (__u8 *)addr;
 	p->frame_buffer = (__u8 *)ioremap(addr, size);
@@ -1375,9 +1426,8 @@ __initfunc(void imsttfb_of_init(struct device_node *dp))
 	else
 		p->ramdac = IBM;
 
-	if (pci_device_loc(dp, &bus, &devfn) == 0) {
-		pcibios_read_config_word(bus, devfn, PCI_COMMAND, &cmd);
-		if (cmd != 0xffff) {
+	if (!pci_device_loc(dp, &bus, &devfn)) {
+		if (!pcibios_read_config_word(bus, devfn, PCI_COMMAND, &cmd)) {
 			cmd |= PCI_COMMAND_MEMORY;
 			pcibios_write_config_word(bus, devfn, PCI_COMMAND, cmd);
 		}
