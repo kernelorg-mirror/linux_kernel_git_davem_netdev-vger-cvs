@@ -40,6 +40,9 @@
 #ifdef CONFIG_IMSTT_VIDEO
 #include "imstt.h"
 #endif
+#ifdef CONFIG_ABSCON_COMPAT
+#include <linux/console_compat.h>
+#endif
 
 int video_mode = VMODE_NVRAM;
 int color_mode = CMODE_NVRAM;
@@ -320,7 +323,7 @@ set_cursor(int currcons)
 		hide_cursor();
 	} else {
 		old_cursor = cursor_pos;
-		cursor_pos = (pos - video_mem_base) >> 1;
+		cursor_pos = (pos - video_mem_start) >> 1;
 		if (old_cursor != -1)
 			invert_cursor(-1);
 		invert_cursor(cursor_pos);
@@ -394,7 +397,7 @@ set_get_cmap(unsigned char *p, int set)
 }
 
 int
-set_get_font(char *p, int set, int ch512)
+set_get_font(unsigned char *p, int set, int ch512)
 {
 	return 0;
 }

@@ -182,6 +182,12 @@ endif
 endif
 endif
 
+# Console Wrapper
+
+ifdef CONFIG_ABSCON_COMPAT
+L_OBJS := $(L_OBJS) compatcon.o
+endif
+
 include $(TOPDIR)/Rules.make
 
 gspcore.c: gspcore.gsp

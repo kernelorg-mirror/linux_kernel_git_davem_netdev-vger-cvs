@@ -261,4 +261,8 @@ prep_setup_arch(unsigned long * memory_start_p, unsigned long * memory_end_p))
         conswitchp = &vga_con;
 #endif
 #endif
+#ifdef CONFIG_ABSCON_COMPAT
+	/* Console wrapper */
+	conswitchp = &compat_con;
+#endif
 }

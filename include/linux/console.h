@@ -48,6 +48,7 @@ extern struct consw *conswitchp;
 
 extern struct consw fb_con;	/* frame buffer based console */
 extern struct consw vga_con;	/* VGA text console */
+extern struct consw compat_con;	/* console wrapper */
 
 /* flag bits */
 #define CON_INITED  (1)
@@ -105,5 +106,11 @@ struct console
 extern void register_console(struct console *);
 extern int unregister_console(struct console *);
 extern struct console *console_drivers;
+
+/* VEA Blanking Levels */
+#define VESA_NO_BLANKING        0
+#define VESA_VSYNC_SUSPEND      1
+#define VESA_HSYNC_SUSPEND      2
+#define VESA_POWERDOWN          3
 
 #endif /* linux/console.h */

@@ -146,7 +146,9 @@
 #include <asm/uaccess.h>
 #include <asm/bitops.h>
 
+#ifndef CONFIG_ABSCON_COMPAT
 #define INCLUDE_LINUX_LOGO_DATA
+#endif
 #include <asm/linux_logo.h>
 
 #include "console_macros.h"
@@ -2446,12 +2448,12 @@ void vesa_powerdown(void)
      *  Called only if powerdown features are allowed.
      */
     switch (vesa_blank_mode) {
-	case 0:
-	    vc_cons[fg_console].d->vc_sw->con_blank(2);
+	case VESA_NO_BLANKING:
+	    vc_cons[fg_console].d->vc_sw->con_blank(VESA_VSYNC_SUSPEND+1);
 	    break;
-	case 1:
-	case 2:
-	    vc_cons[fg_console].d->vc_sw->con_blank(4);
+	case VESA_VSYNC_SUSPEND:
+	case VESA_HSYNC_SUSPEND:
+	    vc_cons[fg_console].d->vc_sw->con_blank(VESA_POWERDOWN+1);
 	    break;
     }
 }

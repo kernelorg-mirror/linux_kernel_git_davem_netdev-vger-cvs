@@ -142,6 +142,10 @@ pmac_setup_arch(unsigned long *memory_start_p, unsigned long *memory_end_p))
 	/* Frame buffer device based console */
 	conswitchp = &fb_con;
 #endif
+#ifdef CONFIG_ABSCON_COMPAT
+	/* Console wrapper */
+	conswitchp = &compat_con;
+#endif
 }
 
 static volatile u32 *feature_addr;

@@ -81,7 +81,19 @@ extern void putconsxy(int currcons, char *p);
 
 #include <linux/config.h>
 
-#if defined(CONFIG_TGA_CONSOLE)
+#if defined(CONFIG_ABSTRACT_CONSOLE)
+static inline void scr_writew(unsigned short val, unsigned short *addr)
+{
+	/* simply store the value in the "shadow screen" memory */
+	*addr = val;
+}
+
+static inline unsigned short scr_readw(unsigned short * addr)
+{
+	return *addr;
+}
+
+#elif defined(CONFIG_TGA_CONSOLE)
 
 extern int tga_blitc(unsigned int, unsigned long);
 extern unsigned long video_mem_term;
@@ -179,18 +191,6 @@ static inline unsigned short scr_readw(unsigned short * addr)
 	return *addr;
 }
 
-#elif defined(CONFIG_ABSTRACT_CONSOLE)
-static inline void scr_writew(unsigned short val, unsigned short *addr)
-{
-	/* simply store the value in the "shadow screen" memory */
-	*addr = val;
-}
-
-static inline unsigned short scr_readw(unsigned short * addr)
-{
-	return *addr;
-}
-
 #elif defined(CONFIG_VGA_CONSOLE)
 
 /*
@@ -264,7 +264,8 @@ static inline unsigned short scr_readw(unsigned short * addr)
 #error "Oh no, where is my console?"
 #endif /* CONFIG_TGA_CONSOLE */
 
-#if !(defined(CONFIG_SUN_CONSOLE) || defined(CONFIG_PMAC_CONSOLE))
+#if defined(CONFIG_ABSTRACT_CONSOLE) || \
+    !(defined(CONFIG_SUN_CONSOLE) || defined(CONFIG_PMAC_CONSOLE))
 static inline void memsetw(void * s, unsigned short c, unsigned int count)
 {
 	unsigned short * addr = (unsigned short *) s;
