@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.45 1996-04-18 03:29:21 davem Exp $ */
+/* $Id: pgtable.h,v 1.46 1996-04-21 11:01:53 davem Exp $ */
 #ifndef _SPARC_PGTABLE_H
 #define _SPARC_PGTABLE_H
 
@@ -17,6 +17,8 @@
 #include <asm/sbus.h>
 
 extern void load_mmu(void);
+extern int io_remap_page_range(unsigned long from, unsigned long to,
+			       unsigned long size, pgprot_t prot, int space);
 
 extern void (*quick_kernel_fault)(unsigned long);
 
