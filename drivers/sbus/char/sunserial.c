@@ -1,4 +1,4 @@
-/* $Id: sunserial.c,v 1.65 1998-09-21 05:07:02 jj Exp $
+/* $Id: sunserial.c,v 1.66 1998-09-21 05:48:48 jj Exp $
  * serial.c: Serial port driver infrastructure for the Sparc.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -355,9 +355,9 @@ extern int ps2kbd_probe(unsigned long *);
 __initfunc(unsigned long
 sun_serial_setup(unsigned long memory_start))
 {
-
-#ifndef __sparc_v9__
-#if defined(CONFIG_PCI)
+	int ret = 1;
+	
+#if defined(CONFIG_PCI) && !defined(__sparc_v9__)
 	/*
 	 * Probing sequence on sparc differs from sparc64.
 	 * Keyboard is probed ahead of su because we want su function
@@ -369,15 +369,15 @@ sun_serial_setup(unsigned long memory_start))
 	if (su_probe(&memory_start) == 0)
 		return memory_start;
 #endif
-#endif
+
 	if (zs_probe(&memory_start) == 0)
 		return memory_start;
+		
 #ifdef CONFIG_SAB82532
-	if (sab82532_probe(&memory_start) == 0)
-		return memory_start;
+	ret = sab82532_probe(&memory_start);
 #endif
-#ifdef __sparc_v9__
-#ifdef CONFIG_PCI
+
+#if defined(CONFIG_PCI) && defined(__sparc_v9__)
 	/*
 	 * Keyboard serial devices.
 	 *
@@ -392,11 +392,13 @@ sun_serial_setup(unsigned long memory_start))
 	if (!serial_console) {
 		if (ps2kbd_probe(&memory_start) == 0)
 			return memory_start;
-	}
 		if (su_probe(&memory_start) == 0)
 			return memory_start;
+	}
 #endif
-#endif
+
+	if (!ret)
+		return memory_start;
 
 	prom_printf("No serial devices found, bailing out.\n");
 	prom_halt();
