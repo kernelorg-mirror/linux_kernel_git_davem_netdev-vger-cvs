@@ -8,6 +8,8 @@
  *  for more details.
  */
 
+#include <linux/config.h>
+
 #ifndef _LINUX_CONSOLE_COMPAT_H_
 #define _LINUX_CONSOLE_COMPAT_H_
 
