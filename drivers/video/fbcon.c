@@ -269,37 +269,38 @@ static const char *fbcon_startup(void)
      * probe for VBL interrupts.
      */
     if (MACH_IS_MAC) {
-       int ct = 0;
-       /*
-        * Probe for VBL: set temp. handler ...
-        */
-       irqres = request_irq(IRQ_MAC_VBL, fbcon_vbl_detect, 0,
-                            "console/cursor", fbcon_vbl_detect);
-       vbl_detected = 0;
+	int ct = 0;
+	/*
+	 * Probe for VBL: set temp. handler ...
+	 */
+	irqres = request_irq(IRQ_MAC_VBL, fbcon_vbl_detect, 0,
+			     "console/cursor", fbcon_vbl_detect);
+	vbl_detected = 0;
 
-       /*
-        * ... and spin for 20 ms ...
-        */
-       while (!vbl_detected && ++ct<1000)
-          udelay(20);
+	/*
+	 * ... and spin for 20 ms ...
+	 */
+	while (!vbl_detected && ++ct<1000)
+	    udelay(20);
  
-       if(ct==1000)
-          printk("fbcon_startup: No VBL detected, using timer based cursor.\n");
+	if(ct==1000)
+	    printk("fbcon_startup: No VBL detected, using timer based cursor.\n");
  
-       if (vbl_detected) {
-         /*
-          * interrupt based cursor ok
-          */
-          cursor_blink_rate = MAC_CURSOR_BLINK_RATE;
-          irqres = request_irq(IRQ_MAC_VBL, fbcon_vbl_handler, 0,
-                               "console/cursor", fbcon_vbl_handler);
-       } else {
-          /*
-           * VBL not detected: fall through, use timer based cursor
-           */
-           irqres = 1;
-	   /* free interrupt here ?? */
-       }
+	free_irq(IRQ_MAC_VBL, fbcon_vbl_detect);
+
+	if (vbl_detected) {
+	    /*
+	     * interrupt based cursor ok
+	     */
+	    cursor_blink_rate = MAC_CURSOR_BLINK_RATE;
+	    irqres = request_irq(IRQ_MAC_VBL, fbcon_vbl_handler, 0,
+				 "console/cursor", fbcon_vbl_handler);
+	} else {
+	    /*
+	     * VBL not detected: fall through, use timer based cursor
+	     */
+	    irqres = 1;
+	}
     }
 #endif /* CONFIG_MAC */
 
