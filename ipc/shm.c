@@ -134,12 +134,7 @@ static struct dentry *zdent;
 
 static struct super_block * shm_sb;
 
-static struct file_system_type shm_fs_type = {
-	"shm",
-	0,
-	shm_read_super,
-	NULL
-};
+static DECLARE_FSTYPE(shm_fs_type, "shm", shm_read_super, 0);
 
 static struct super_operations shm_sops = {
 	read_inode:	shm_read_inode,
@@ -275,7 +270,6 @@ static struct super_block *shm_read_super(struct super_block *s,void *data,
 		return NULL;
 	}
 
-	lock_super(s);
 	shm_ctlall = SHMALL;
 	shm_ctlmni = SHMMNI;
 	shm_mode   = S_IRWXUGO | S_ISVTX;
@@ -300,15 +294,12 @@ static struct super_block *shm_read_super(struct super_block *s,void *data,
 		goto out_no_root;
 	s->u.generic_sbp = (void*) shm_sb;
 	shm_sb = s;
-	unlock_super(s);
 	return s;
 
 out_no_root:
 	printk("proc_read_super: get root inode failed\n");
 	iput(root_inode);
 out_unlock:
-	s->s_dev = 0;
-	unlock_super(s);
 	return NULL;
 }
 
