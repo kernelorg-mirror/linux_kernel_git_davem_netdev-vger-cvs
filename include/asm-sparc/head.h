@@ -1,4 +1,4 @@
-/* $Id: head.h,v 1.29 1996-07-08 23:33:06 miguel Exp $ */
+/* $Id: head.h,v 1.30 1996-07-29 21:00:28 miguel Exp $ */
 #ifndef __SPARC_HEAD_H
 #define __SPARC_HEAD_H
 
@@ -64,6 +64,12 @@
 	or %g0,%lo(x),%g1; \
 	b solaris_indirect_syscall; \
         rd %psr, %l0; 
+
+#define BREAKPOINT_TRAP \
+	b breakpoint_trap; \
+	rd %psr,%l0; \
+	nop; \
+	nop;
 
 /* Software trap for Sparc-netbsd system calls. */
 #define NETBSD_SYSCALL_TRAP \
