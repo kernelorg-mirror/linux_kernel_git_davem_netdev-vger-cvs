@@ -443,7 +443,7 @@ chrp_init_IRQ(void))
 			(*(unsigned long *)get_property(np,
 				"8259-interrupt-acknowledge", NULL));
 	}
-	for ( i = 16 ; i < 36 ; i++ )
+	for ( i = 16 ; i < NR_IRQS ; i++ )
 		irq_desc[i].ctl = &open_pic;
 	/* openpic knows that it's at irq 16 offset
 	 * so we don't need to set it in the pic structure
