@@ -748,3 +748,17 @@ static struct display_switch fbcon_vgafb = {
     fbcon_vga_setup, fbcon_vga_bmove, fbcon_vga_clear, fbcon_vga_putc,
     fbcon_vga_putcs, fbcon_vga_revc, fbcon_vgafb_cursor
 };
+
+
+#ifdef MODULE
+int init_module(void)
+{
+    vgafb_init();
+    return 0;
+}
+
+void cleanup_module(void)
+{
+    unregister_framebuffer(&fb_info);
+}
+#endif /* MODULE */

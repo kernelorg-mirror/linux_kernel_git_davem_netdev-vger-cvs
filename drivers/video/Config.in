@@ -54,12 +54,17 @@ if [ "$CONFIG_FB" = "y" ]; then
   if [ "$CONFIG_TGA_CONSOLE" = "y" ]; then
     define_bool CONFIG_FB_TGA y
   fi
-  if [ "$ARCH" = "i386" -o "$ARCH" = "alpha" -o "$ARCH" = "ppc" ]; then
-    bool 'VGA chipset support (text only)' CONFIG_FB_VGA
+  # I used CONFIG_ARM here because the ARCH construct doesn't seem to work
+  # with xconfig.  --pb
+  if [ "$ARCH" = "i386" -o "$ARCH" = "alpha" -o "$ARCH" = "ppc" -o \
+       "$CONFIG_ARM" = "y" ]; then
+    tristate 'VGA chipset support (text only)' CONFIG_FB_VGA
   fi
   if [ "$ARCH" = "i386" ]; then
-    bool 'VESA VGA graphics console' CONFIG_FB_VESA
-    define_bool CONFIG_VIDEO_SELECT y
+    if [ "$CONFIG_VGA_CONSOLE" != "y" ]; then
+      bool 'VESA VGA graphics console' CONFIG_FB_VESA
+      define_bool CONFIG_VIDEO_SELECT y
+    fi
     tristate 'MDA dual-headed support' CONFIG_FB_MDA
   fi
   if [ "$ARCH" = "sparc" -o "$ARCH" = "sparc64" ]; then
@@ -131,12 +136,12 @@ if [ "$CONFIG_FB" = "y" ]; then
     fi
     if [ "$CONFIG_FB_ATARI" = "y" -o "$CONFIG_FB_ATY" = "y" -o \
 	 "$CONFIG_FB_MAC" = "y" -o "$CONFIG_FB_VESA" = "y" -o \
-	 "$CONFIG_FB_VIRTUAL" = "y" ]; then
+	 "$CONFIG_FB_VIRTUAL" = "y" -o "$CONFIG_FB_TBOX" = "y" ]; then
       define_bool CONFIG_FBCON_CFB16 y
     else
       if [ "$CONFIG_FB_ATARI" = "m" -o "$CONFIG_FB_ATY" = "m" -o \
 	   "$CONFIG_FB_MAC" = "m" -o "$CONFIG_FB_VESA" = "m" -o \
-	   "$CONFIG_FB_VIRTUAL" = "m" ]; then
+	   "$CONFIG_FB_VIRTUAL" = "m" -o "$CONFIG_FB_TBOX" = "m" ]; then
 	define_bool CONFIG_FBCON_CFB16 m
       fi
     fi

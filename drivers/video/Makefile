@@ -21,9 +21,13 @@ MOD_LIST_NAME := VIDEO_MODULES
 
 # Frame Buffer Console
 
+# Nasty trick to make sure all wanted stuff is linked in
+O_TARGET = fbdev.o
+L_OBJS += fbdev.o
+
 ifeq ($(CONFIG_FB),y)
   L_OBJS += fonts.o font_8x8.o font_8x16.o pearl_8x8.o font_6x11.o font_sun8x16.o
-  LX_OBJS += fbcon.o fbcmap.o fbgen.o
+  OX_OBJS += fbcon.o fbcmap.o fbgen.o
 endif
 
 # Frame Buffer Devices
@@ -94,6 +98,10 @@ endif
 
 ifeq ($(CONFIG_FB_VGA),y)
 L_OBJS += vgafb.o
+else
+  ifeq ($(CONFIG_FB_VGA),m)
+  M_OBJS += vgafb.o
+  endif
 endif
 
 ifeq ($(CONFIG_FB_VESA),y)
@@ -155,10 +163,6 @@ else
 endif
 
 # Generic Low Level Drivers
-
-# Nasty trick to make sure all wanted drivers are linked in
-O_TARGET = fbcon_ll.o
-L_OBJS += fbcon_ll.o
 
 ifeq ($(CONFIG_FBCON_AFB),y)
 OX_OBJS += fbcon-afb.o
@@ -289,9 +293,7 @@ endif
 # VGA Text Console
 
 ifdef CONFIG_VGA_CONSOLE
-ifndef CONFIG_FB_VGA
 L_OBJS += vgacon.o
-endif
 endif
 
 # Console Wrapper
