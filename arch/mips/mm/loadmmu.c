@@ -1,7 +1,9 @@
-/* $Id: loadmmu.c,v 1.2 1997/07/29 22:54:53 tsbogend Exp $
+/*
  * loadmmu.c: Setup cpu/cache specific function ptrs at boot time.
  *
  * Copyright (C) 1996 David S. Miller (dm@engr.sgi.com)
+ *
+ * $Id: loadmmu.c,v 1.3 1997/09/12 01:30:27 ralf Exp $
  */
 
 #include <linux/kernel.h>
@@ -76,6 +78,7 @@ void loadmmu(void)
 	case CPU_R4700:
 	case CPU_R5000:
 	case CPU_R5000A:
+	case CPU_NEVADA:
 		printk("Loading R4000 MMU routines.\n");
 		ld_mmu_r4xx0();
 		break;

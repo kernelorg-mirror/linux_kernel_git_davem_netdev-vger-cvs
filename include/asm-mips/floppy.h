@@ -6,6 +6,8 @@
  * for more details.
  *
  * Copyright (C) 1995
+ *
+ * $Id: floppy.h,v 1.3 1997/09/12 01:33:32 ralf Exp $
  */
 #ifndef __ASM_MIPS_FLOPPY_H
 #define __ASM_MIPS_FLOPPY_H

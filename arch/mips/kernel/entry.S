@@ -6,6 +6,8 @@
  * for more details.
  *
  * Copyright (C) 1994, 1995 by Ralf Baechle
+ *
+ * $Id: entry.S,v 1.3 1997/09/12 01:30:21 ralf Exp $
  */
 
 /*
@@ -38,24 +40,17 @@
 		.set	noreorder
 		.set	mips3
 		.align 4
-/* XXX cli/sti ??? */
 handle_bottom_half:
-		mfc0	s3,CP0_STATUS		# Enable IRQs
-		ori	t0,s3, 0x1f
-		xori	t0,0x1e
-
 		jal	do_bottom_half
-		 mtc0	t0,CP0_STATUS
-
+		 nop
 		b	9f
-		 mtc0	s3,CP0_STATUS		# Restore old IRQ state
+		 nop
 
-reschedule:
-		jal	schedule 
+reschedule:	jal	schedule 
 		 nop
 
 EXPORT(ret_from_sys_call)
-		 lw	t0,bh_mask
+		lw	t0,bh_mask
 		lw	t1,bh_active		# unused delay slot
 		and	t0,t1
 		bnez	t0,handle_bottom_half
@@ -229,10 +224,10 @@ EXPORT(exception_handlers)
 		.fill	32,PTRSIZE,0
 
 /*
- * Interrupt handler table with 16 entries.
+ * Interrupt handler table with 32 entries.
  */
 EXPORT(IRQ_vectors)
-		.fill	16,PTRSIZE,0
+		.fill	32,PTRSIZE,0
 
 /*
  * Table of syscalls
