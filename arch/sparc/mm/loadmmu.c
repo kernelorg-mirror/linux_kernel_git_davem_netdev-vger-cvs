@@ -21,6 +21,12 @@ void (*mmu_release_hook)(void *);
 void (*mmu_flush_hook)(void *);
 void (*mmu_task_cacheflush)(void *);
 
+char *(*mmu_lockarea)(char *, unsigned long);
+void  (*mmu_unlockarea)(char *, unsigned long);
+char *(*mmu_get_scsi_buffer)(char *, unsigned long);
+void  (*mmu_release_scsi_buffer)(char *, unsigned long);
+
+
 int (*get_fault_info)(unsigned long *, unsigned long *, unsigned long);
 void (*update_mmu_cache)(struct vm_area_struct *vma, unsigned long address, pte_t pte);
 
