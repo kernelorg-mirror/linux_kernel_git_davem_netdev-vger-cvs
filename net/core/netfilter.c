@@ -452,7 +452,7 @@ int nf_hook_slow(int pf, unsigned int hook, struct sk_buff *skb,
 	int ret = 0;
 
 	/* We may already have this, but read-locks nest anyway */
-	br_read_lock(BR_NETPROTO_LOCK);
+	br_read_lock_bh(BR_NETPROTO_LOCK);
 
 	/* This stopgap cannot be removed until all the hooks are audited. */
 	if (skb_is_nonlinear(skb) && skb_linearize(skb, GFP_ATOMIC) != 0) {
