@@ -1,5 +1,5 @@
 /*
- *  $Id: init.c,v 1.133 1998/11/15 22:30:57 geert Exp $
+ *  $Id: init.c,v 1.134 1998/11/16 15:46:38 cort Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -1412,7 +1412,7 @@ __initfunc(static void hash_init(void))
 	unsigned long h, ramsize;
 
 	extern unsigned int hash_page_patch_A[], hash_page_patch_B[],
-		hash_page_patch_C[];
+		hash_page_patch_C[], hash_page[];
 
 	/*
 	 * Allow 64k of hash table for every 16MB of memory,
@@ -1487,8 +1487,17 @@ __initfunc(static void hash_init(void))
 		flush_icache_range((unsigned long) b(hash_page_patch_A),
 				   (unsigned long) b(hash_page_patch_C + 1));
 	}
-	else
+	else {
 		Hash_end = 0;
+		/*
+		 * XXX Put a blr (procedure return) instruction at the
+		 * start of hash_page, since we can still get into
+		 * hash_page even on the 603 for some reason.
+		 */
+		*b(hash_page) = 0x4e800020;
+		flush_icache_range((unsigned long) b(hash_page),
+				   (unsigned long) b(hash_page + 1));
+	}
 }
 #endif /* ndef CONFIG_8xx */
 
