@@ -1575,7 +1575,7 @@ int_return:
 	SYNC
 	rfi
 
-
+#ifdef __SMP__
 	.globl	ret_from_smpfork
 ret_from_smpfork:
 	lis	r4,scheduler_lock@h
@@ -1584,6 +1584,7 @@ ret_from_smpfork:
 	sync
 	isync
 	b	syscall_ret_1
+#endif /* __SMP__ */
 	
 /*
  * Fake an interrupt from kernel mode.
