@@ -7,7 +7,7 @@
  *		handler for protocols to use and generic option handler.
  *
  *
- * Version:	$Id: sock.c,v 1.87 1999-11-23 08:56:59 davem Exp $
+ * Version:	$Id: sock.c,v 1.88 2000-01-16 05:11:01 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -266,16 +266,19 @@ int sock_setsockopt(struct socket *sock, int level, int optname,
 				ret = -EINVAL;	/* 1003.1g */
 				break;
 			}
-			if (copy_from_user(&ling,optval,sizeof(ling)))
-			{
+			if (copy_from_user(&ling,optval,sizeof(ling))) {
 				ret = -EFAULT;
 				break;
 			}
-			if(ling.l_onoff==0)
+			if(ling.l_onoff==0) {
 				sk->linger=0;
-			else
-			{
-				sk->lingertime=ling.l_linger;
+			} else {
+#if (BITS_PER_LONG == 32)
+				if (ling.l_linger >= MAX_SCHEDULE_TIMEOUT/HZ)
+					sk->lingertime=MAX_SCHEDULE_TIMEOUT;
+				else
+#endif
+					sk->lingertime=ling.l_linger*HZ;
 				sk->linger=1;
 			}
 			break;
@@ -287,8 +290,13 @@ int sock_setsockopt(struct socket *sock, int level, int optname,
 		case SO_PASSCRED:
 			sock->passcred = valbool;
 			break;
-			
-			
+
+		case SO_RCVLOWAT:
+			if (val < 0)
+				sk->rcvlowat = INT_MAX;
+			sk->rcvlowat = val;
+			break;
+
 #ifdef CONFIG_NETDEVICES
 		case SO_BINDTODEVICE:
 		{
@@ -446,7 +454,7 @@ int sock_getsockopt(struct socket *sock, int level, int optname,
 		case SO_LINGER:	
 			lv=sizeof(v.ling);
 			v.ling.l_onoff=sk->linger;
- 			v.ling.l_linger=sk->lingertime;
+ 			v.ling.l_linger=sk->lingertime/HZ;
 			break;
 					
 		case SO_BSDCOMPAT:
@@ -461,6 +469,9 @@ int sock_getsockopt(struct socket *sock, int level, int optname,
 			break;
 
 		case SO_RCVLOWAT:
+			v.val = sk->rcvlowat ? : 1;
+			break;
+
 		case SO_SNDLOWAT:
 			v.val=1;
 			break; 
@@ -771,13 +782,21 @@ void __lock_sock(struct sock *sk)
 void __release_sock(struct sock *sk)
 {
 	struct sk_buff *skb = sk->backlog.head;
+
 	do {
-		struct sk_buff *next = skb->next;
-		skb->next = NULL;
-		sk->backlog_rcv(sk, skb);
-		skb = next;
-	} while(skb != NULL);
-	sk->backlog.head = sk->backlog.tail = NULL;
+		sk->backlog.head = sk->backlog.tail = NULL;
+		bh_unlock_sock(sk);
+
+		do {
+			struct sk_buff *next = skb->next;
+
+			skb->next = NULL;
+			sk->backlog_rcv(sk, skb);
+			skb = next;
+		} while (skb != NULL);
+
+		bh_lock_sock(sk);
+	} while((skb = sk->backlog.head) != NULL);
 }
 
 /*
