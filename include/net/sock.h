@@ -341,8 +341,7 @@ struct sock
 	__u32			syn_seq;
 	__u32			urg_seq;
 	__u32			urg_data;
-	unsigned char		delayed_acks,
-				dup_acks;
+	unsigned char		delayed_acks;
 	/* End of block to move */
 
 	int			sock_readers;		/* user count */

@@ -392,7 +392,7 @@ void tcp_retransmit_timer(unsigned long data)
 
 	tp->retransmits++;
 
-	sk->dup_acks = 0;
+	tp->dup_acks = 0;
 	tp->high_seq = tp->snd_nxt;
 	tcp_do_retransmit(sk, 0);
 

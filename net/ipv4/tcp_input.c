@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_input.c,v 1.48 1997-04-22 01:06:32 davem Exp $
+ * Version:	$Id: tcp_input.c,v 1.49 1997-04-22 01:33:19 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -462,7 +462,7 @@ static void tcp_fast_retrans(struct sock *sk, u32 ack, int not_dup)
 			tp->snd_cwnd = max(tp->snd_ssthresh, 1);
 			tp->retransmits = 0;
 		}
-		sk->dup_acks = 0;
+		tp->dup_acks = 0;
 
 		/* FIXME: This is wrong if the new ack that arrives
 		 * is below the value for high_seq.
@@ -478,15 +478,15 @@ static void tcp_fast_retrans(struct sock *sk, u32 ack, int not_dup)
 
 static __inline__ void clear_fast_retransmit(struct sock *sk) {
 	struct tcp_opt *tp=&(sk->tp_pinfo.af_tcp);
-	if (sk->dup_acks > 3) {
+	if (tp->dup_acks > 3) {
 		tp->retrans_head = NULL;
 		tp->snd_cwnd = max(tp->snd_ssthresh, 1);
 	}
-	sk->dup_acks = 0;
+	tp->dup_acks = 0;
 }
 
 /*
- * NOTE: This code assumes that sk->dup_acks gets cleared when a
+ * NOTE: This code assumes that tp->dup_acks gets cleared when a
  * retransmit timer fires.
  */
 
@@ -515,9 +515,9 @@ static void tcp_fast_retrans(struct sock *sk, u32 ack, int not_dup)
                  * than two segments. Retransmit the missing segment.
                  */
 		if (tp->high_seq == 0 || after(ack, tp->high_seq)) {
-			sk->dup_acks++;
-			if (sk->dup_acks == 3) {
-				sk->dup_acks++;
+			tp->dup_acks++;
+			if (tp->dup_acks == 3) {
+				tp->dup_acks++;
                                 tp->snd_ssthresh = max(tp->snd_cwnd >> 1, 2);
                                 tp->snd_cwnd = tp->snd_ssthresh + 3;
 				tp->high_seq = tp->snd_nxt;
@@ -532,7 +532,7 @@ static void tcp_fast_retrans(struct sock *sk, u32 ack, int not_dup)
                  * Packet transmission will be done on normal flow processing
                  * since we're not in "retransmit mode"
                  */
-                if (sk->dup_acks > 3)
+                if (tp->dup_acks > 3)
                         tp->snd_cwnd++;
 	} else if (tp->high_seq != 0) {
 		/* In this branch we deal with clearing the Floyd style
@@ -554,7 +554,7 @@ static void tcp_fast_retrans(struct sock *sk, u32 ack, int not_dup)
 			 */
 			if (after(ack,tp->high_seq))
 				tp->high_seq = 0;
-		} else if (sk->dup_acks >= 3) {
+		} else if (tp->dup_acks >= 3) {
 			if (sysctl_tcp_hoe_retransmits) {
 				/* Hoe Style. We didn't ack the whole
 				 * window. Take this as a cue that
@@ -585,7 +585,7 @@ static void tcp_fast_retrans(struct sock *sk, u32 ack, int not_dup)
 		}
 	} else {
 		/* Clear any aborted fast retransmit starts. */
-		sk->dup_acks = 0;
+		tp->dup_acks = 0;
 	}
 }
 
