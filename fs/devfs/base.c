@@ -3172,9 +3172,9 @@ static ssize_t devfsd_read (struct file *file, char *buf, size_t len,
     info.minor = 0;
     /*  Block for a new entry  */
     add_wait_queue (&fs_info->devfsd_wait_queue, &wait);
+    current->state = TASK_INTERRUPTIBLE;
     while ( devfsd_queue_empty (fs_info) )
     {
-        set_current_state(TASK_INTERRUPTIBLE);
 	fs_info->devfsd_sleeping = TRUE;
 	wake_up (&fs_info->revalidate_wait_queue);
 	schedule ();
@@ -3185,6 +3185,7 @@ static ssize_t devfsd_read (struct file *file, char *buf, size_t len,
 	    current->state = TASK_RUNNING;
 	    return -EINTR;
 	}
+        set_current_state(TASK_INTERRUPTIBLE);
     }
     remove_wait_queue (&fs_info->devfsd_wait_queue, &wait);
     current->state = TASK_RUNNING;
