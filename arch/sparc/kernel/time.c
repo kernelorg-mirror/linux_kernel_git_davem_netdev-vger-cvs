@@ -23,15 +23,14 @@ static int set_rtc_mmss(unsigned long);
  * timer_interrupt() needs to keep up the real-time clock,
  * as well as call the "do_timer()" routine every clocktick
  */
-void timer_interrupt(struct pt_regs * regs)
+void timer_interrupt(int irq, struct pt_regs * regs)
 {
+	/* last time the cmos clock got updated */
+	static long last_rtc_update=0;
 	volatile unsigned int clear_intr;
 
 	/* First, clear the interrupt. */
 	clear_intr = *master_l10_limit;
-
-	/* last time the cmos clock got updated */
-	static long last_rtc_update=0;
 
 	do_timer(regs);
 
@@ -45,9 +44,9 @@ void timer_interrupt(struct pt_regs * regs)
 	    last_rtc_update = xtime.tv_sec - 600; /* do it again in 60 s */
 }
 
-/* XXX Put the Mostek probing/init'ing here. XXX */
 void time_init(void)
 {
+	request_irq(TIMER_IRQ, timer_interrupt, SA_INTERRUPT, "timer");
 	return;
 }
 /* Nothing fancy on the Sparc yet. */
