@@ -1,4 +1,4 @@
-/* $Id: tg3.c,v 1.15 2001-06-19 11:36:44 davem Exp $
+/* $Id: tg3.c,v 1.16 2001-06-19 11:47:17 davem Exp $
  * tg3.c: Broadcom Tigon3 ethernet driver.
  *
  * Copyright (C) 2001 David S. Miller (davem@redhat.com)
@@ -629,7 +629,7 @@ static struct net_device_stats *tg3_get_stats(struct net_device *dev)
 }
 
 /* copied from tigon3.c's ComputeCrc32 */
-static inline unsigned long calc_crc (unsigned char *buf, unsigned long len)
+static inline unsigned long calc_crc(unsigned char *buf, unsigned long len)
 {
 	unsigned long reg;
 	unsigned long tmp;
@@ -654,7 +654,7 @@ static inline unsigned long calc_crc (unsigned char *buf, unsigned long len)
 	return ~reg;
 }
 
-static void tg3_set_multi (struct tg3 *tp, unsigned int accept_all)
+static void tg3_set_multi(struct tg3 *tp, unsigned int accept_all)
 {
 	/* accept or reject all multicast frames */
 	tw32 (MAC_HASH_REG_0, accept_all ? 0xffffffff : 0);
@@ -663,10 +663,12 @@ static void tg3_set_multi (struct tg3 *tp, unsigned int accept_all)
 	tw32 (MAC_HASH_REG_3, accept_all ? 0xffffffff : 0);
 }
 
-static void tg3_set_rx_mode (struct net_device *dev)
+static void tg3_set_rx_mode(struct net_device *dev)
 {
 	struct tg3 *tp = dev->priv;
-	unsigned long rx_mode;
+	u32 rx_mode;
+
+	spin_lock_irq(&tp->lock);
 
 	rx_mode = tp->rx_mode & ~RX_MODE_PROMISC;
 
@@ -708,6 +710,8 @@ static void tg3_set_rx_mode (struct net_device *dev)
 		tp->rx_mode = rx_mode;
 		tw32 (MAC_RX_MODE, rx_mode);
 	}
+
+	spin_unlock_irq(&tp->lock);
 }
 
 static int tg3_ethtool_ioctl (struct net_device *dev, void *useraddr)
