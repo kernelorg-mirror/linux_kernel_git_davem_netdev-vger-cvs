@@ -145,6 +145,7 @@ struct Sparc_ESP {
 #define SYNC_DEFP_FAST            0x19   /* 10mb/s */
 
   unsigned int snip;                      /* Sync. negotiation in progress */
+  unsigned int wnip;                      /* WIDE negotiation in progress */
   unsigned int targets_present;           /* targets spoken to before */
 
   int current_transfer_size;              /* Set at beginning of data dma */

@@ -1062,6 +1062,28 @@ static inline void build_sync_nego_msg(struct Sparc_ESP *esp, int period, int of
 	esp->msgout_len = 5;
 }
 
+/* SIZE is in bits, currently HME only supports 16 bit wide transfers. */
+static inline void build_wide_nego_msg(struct Sparc_ESP *esp, int size)
+{
+	esp->cur_msgout[0] = EXTENDED_MESSAGE;
+	esp->cur_msgout[1] = 2;
+	esp->cur_msgout[2] = EXTENDED_WDTR;
+	switch(size) {
+	case 32:
+		esp->cur_msgout[3] = 2;
+		break;
+	case 16:
+		esp->cur_msgout[3] = 1;
+		break;
+	case 8:
+	default:
+		esp->cur_msgout[3] = 0;
+		break;
+	};
+
+	esp->msgout_len = 4;
+}
+
 static inline void esp_exec_cmd(struct Sparc_ESP *esp)
 {
 	struct sparc_dma_registers *dregs = esp->dregs;
@@ -1158,8 +1180,24 @@ static inline void esp_exec_cmd(struct Sparc_ESP *esp)
 		int toshiba_cdrom_hwbug_wkaround = 0;
 
 		/* We've talked to this guy before,
-		 * but never negotiated.. lets try
+		 * but never negotiated.. lets try,
+		 * need to attempt WIDE first, before
+		 * sync nego, as per SCSI 2 standard.
 		 */
+		if(esp->erev == fashme && !SDptr->wide) {
+			if(!SDptr->borken &&
+			   (SDptr->type != TYPE_ROM ||
+			    strncmp(SDptr->vendor, "TOSHIBA", 7))) {
+				build_wide_nego_msg(esp, 16);
+				esp->config3[SCptr->target] |= ESP_CONFIG3_EWIDE;
+				SDptr->wide = 1;
+				esp->wnip = 1;
+				goto after_nego_msg_built;
+			} else {
+				SDptr->wide = 1;
+				/* Fall through and try sync. */
+			}
+		}
 
 		if(!SDptr->borken) {
 			if((SDptr->type == TYPE_ROM) &&
@@ -1178,6 +1216,7 @@ static inline void esp_exec_cmd(struct Sparc_ESP *esp)
 		SDptr->sync = 1;
 		esp->snip = 1;
 
+after_nego_msg_built:
 		/* A fix for broken SCSI1 targets, when they disconnect
 		 * they lock up the bus and confuse ESP.  So disallow
 		 * disconnects for SCSI1 targets for now until we
@@ -3004,10 +3043,11 @@ static inline int check_singlebyte_msg(struct Sparc_ESP *esp,
 			Scsi_Device *SDptr = esp->current_SC->device;
 
 			/* Doesn't look like this target can
-			 * do synchronous transfers.
+			 * do synchronous or WIDE transfers.
 			 */
-			ESPSDTR(("got reject, was trying sync nego, clearing sync\n"));
+			ESPSDTR(("got reject, was trying nego, clearing sync/WIDE\n"));
 			SDptr->sync = 1;
+			SDptr->wide = 1;
 			SDptr->sync_min_period = 0;
 			SDptr->sync_max_offset = 0;
 			return 0;
@@ -3045,6 +3085,7 @@ static inline int target_with_ants_in_pants(struct Sparc_ESP *esp,
 static inline void sync_report(struct Sparc_ESP *esp)
 {
 	int msg3, msg4;
+	char *type;
 
 	msg3 = esp->cur_msgin[3];
 	msg4 = esp->cur_msgin[4];
@@ -3052,12 +3093,21 @@ static inline void sync_report(struct Sparc_ESP *esp)
 		int hz = 1000000000 / (msg3 * 4);
 		int integer = hz / 1000000;
 		int fraction = (hz - (integer * 1000000)) / 10000;
+		if((esp->erev == fashme) &&
+		   (esp->config3[esp->current_SC->target] & ESP_CONFIG3_EWIDE)) {
+			type = "FAST-WIDE";
+			integer <<= 1;
+			fraction <<= 1;
+		} else if((msg3 * 4) < 200) {
+			type = "FAST";
+		} else {
+			type = "synchronous";
+		}
 		printk(KERN_INFO "esp%d: target %d [period %dns offset %d %d.%02dMHz %s SCSI%s]\n",
 		       esp->esp_id, esp->current_SC->target,
 		       (int) msg3 * 4,
 		       (int) msg4,
-		       integer, fraction,
-		       (((msg3 * 4) < 200) ? "FAST" : "synchronous"),
+		       integer, fraction, type,
 		       (((msg3 * 4) < 200) ? "-II" : ""));
 	} else {
 		printk(KERN_INFO "esp%d: target %d asynchronous\n",
@@ -3190,10 +3240,49 @@ static inline int check_multibyte_msg(struct Sparc_ESP *esp,
 		ESPSDTR(("returning zero\n"));
 		esp_advance_phase(SCptr, in_the_dark); /* ...or else! */
 		return 0;
+	} else if(esp->cur_msgin[2] == EXTENDED_WDTR) {
+		int size = 8 << esp->cur_msgin[3];
+
+		esp->wnip = 0;
+		if(esp->erev != fashme) {
+			printk("esp%d: AIEEE wide msg received and not HME.\n",
+			       esp->esp_id);
+			message_out = MESSAGE_REJECT;
+		} else if(size > 16) {
+			printk("esp%d: AIEEE wide transfer for %d size not supported.\n",
+			       esp->esp_id, size);
+			message_out = MESSAGE_REJECT;
+		} else {
+			/* Things look good, lets see what we got. */
+			if(size == 16) {
+				/* Set config 3 register for this target. */
+				printk("esp%d: 16 byte WIDE transfers enabled for target %d.\n",
+				       esp->esp_id, SCptr->target);
+				esp->config3[SCptr->target] |= ESP_CONFIG3_EWIDE;
+			} else {
+				/* Just make sure it was one byte sized. */
+				if(size != 8) {
+					printk("esp%d: Aieee, wide nego of %d size.\n",
+					       esp->esp_id, size);
+					message_out = MESSAGE_REJECT;
+					goto finish;
+				}
+				/* Pure paranoia. */
+				esp->config3[SCptr->target] &= ~(ESP_CONFIG3_EWIDE);
+			}
+			eregs->esp_cfg3 = esp->config3[SCptr->target];
+
+			/* Regardless, next try for sync transfers. */
+			build_sync_nego_msg(esp, esp->sync_defp, 15);
+			SDptr->sync = 1;
+			esp->snip = 1;
+			message_out = EXTENDED_MESSAGE;
+		}
 	} else if(esp->cur_msgin[2] == EXTENDED_MODIFY_DATA_POINTER) {
 		ESPLOG(("esp%d: rejecting modify data ptr msg\n", esp->esp_id));
 		message_out = MESSAGE_REJECT;
 	}
+finish:
 	esp_advance_phase(SCptr, in_the_dark);
 	return message_out;
 }
@@ -3268,7 +3357,7 @@ static int esp_do_msgindone(struct Sparc_ESP *esp, struct Sparc_ESP_regs *eregs,
 			esp->msgout_len = 1;
 		esp->cur_msgout[0] = message_out;
 		esp_cmd(esp, eregs, ESP_CMD_SATN);
-		esp_advance_phase(SCptr, in_msgincont);
+		esp_advance_phase(SCptr, in_the_dark);
 		esp->msgin_len = 0;
 	}
 	esp->sreg = eregs->esp_status;
@@ -3367,13 +3456,42 @@ static int esp_do_msgout(struct Sparc_ESP *esp, struct Sparc_ESP_regs *eregs,
 		}
 		break;
 
+	case 4:
+		esp->esp_command[0] = esp->cur_msgout[0];
+		esp->esp_command[1] = esp->cur_msgout[1];
+		esp->esp_command[2] = esp->cur_msgout[2];
+		esp->esp_command[3] = esp->cur_msgout[3];
+		esp->snip = 1;
+		if(esp->erev == fashme) {
+			hme_fifo_push(esp, eregs, &esp->cur_msgout[0], 4);
+			esp_cmd(esp, eregs, ESP_CMD_TI);
+
+#if 0     /* HME blows up with this code enabled... */
+			unsigned long tmp = dregs->cond_reg;
+
+			/* Touchy chip, this stupid HME scsi adapter... */
+			esp_setcount(eregs, 4, 1);
+			esp_cmd(esp, eregs, ESP_CMD_DMA | ESP_CMD_TI);
+			dregs->cnt = 16;
+			tmp |= (DMA_SCSI_DISAB | DMA_ENABLE);
+			tmp &= ~(DMA_ST_WRITE);
+			dregs->st_addr = (char *) esp->esp_command;
+			dregs->cond_reg = tmp;
+#endif
+		} else {
+			dma_setup(dregs, esp->dma->revision,
+				  (char *) esp->esp_command, 4, 0);
+			esp_setcount(eregs, 4, 0);
+			esp_cmd(esp, eregs, ESP_CMD_DMA | ESP_CMD_TI);
+		}
+		break;
+
 	case 5:
 		esp->esp_command[0] = esp->cur_msgout[0];
 		esp->esp_command[1] = esp->cur_msgout[1];
 		esp->esp_command[2] = esp->cur_msgout[2];
 		esp->esp_command[3] = esp->cur_msgout[3];
 		esp->esp_command[4] = esp->cur_msgout[4];
-		esp->esp_command[5] = esp->cur_msgout[5];
 		esp->snip = 1;
 		if(esp->erev == fashme) {
 			hme_fifo_push(esp, eregs, &esp->cur_msgout[0], 5);
