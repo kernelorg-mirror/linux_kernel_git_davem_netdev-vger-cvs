@@ -867,7 +867,7 @@ static int x25_sendmsg(struct socket *sock, struct msghdr *msg, int len, struct 
 		return -EINVAL;
 
 	/* we currently don't support segmented records at the user interface */
-	if (!(msg->msg_flags & MSG_EOR))
+	if (!(msg->msg_flags & (MSG_EOR|MSG_OOB)))
 		return -EINVAL;
 
 	if (sk->zapped)
