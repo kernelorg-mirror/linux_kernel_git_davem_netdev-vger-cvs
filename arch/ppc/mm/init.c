@@ -72,7 +72,7 @@ extern unsigned long *find_end_of_memory(void);
  */
 #undef MAP_RAM_WITH_SEGREGS 1
 /* optimization for 603 to load the tlb directly from the linux table */
-#undef NO_RELOAD_HTAB 1 /* change in kernel/head.S too! */
+#define NO_RELOAD_HTAB 1 /* change in kernel/head.S too! */
 
 /*
  * BAD_PAGE is the page that is used for page faults when linux
