@@ -116,11 +116,11 @@ endif
 ifdef CONFIG_TGA_CONSOLE
 L_OBJS += tga.o
 else
-	ifdef CONFIG_SUN_CONSOLE
-	L_OBJS += suncons.o
-	else
-	L_OBJS += vga.o vesa_blank.o
-	endif
+ ifdef CONFIG_SUN_CONSOLE
+ L_OBJS += suncons.o
+ else
+ L_OBJS += vga.o vesa_blank.o
+ endif
 endif
 
 include $(TOPDIR)/Rules.make
