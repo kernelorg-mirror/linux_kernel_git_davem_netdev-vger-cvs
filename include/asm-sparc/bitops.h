@@ -1,4 +1,4 @@
-/* $Id: bitops.h,v 1.18 1996-01-03 03:53:00 davem Exp $
+/* $Id: bitops.h,v 1.19 1996-03-09 06:36:39 davem Exp $
  * bitops.h: Bit string operations on the Sparc.
  *
  * Copyright 1995, David S. Miller (davem@caip.rutgers.edu).
@@ -99,7 +99,7 @@ extern __inline__ unsigned long find_next_zero_bit(void *addr, unsigned long siz
 	offset &= 31UL;
 	if (offset) {
 		tmp = *(p++);
-		tmp |= ~0UL << (32-offset);
+		tmp |= ~0UL >> (32-offset);
 		if (size < 32)
 			goto found_first;
 		if (~tmp)
