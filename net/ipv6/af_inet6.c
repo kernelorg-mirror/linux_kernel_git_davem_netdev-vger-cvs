@@ -7,7 +7,7 @@
  *
  *	Adapted from linux/net/ipv4/af_inet.c
  *
- *	$Id: af_inet6.c,v 1.25 1998-01-18 15:44:31 ecd Exp $
+ *	$Id: af_inet6.c,v 1.26 1998-03-04 01:31:54 davem Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -139,8 +139,7 @@ static int inet6_create(struct socket *sock, int protocol)
 		 * creation time automatically shares.
 		 */
 		sk->dummy_th.source = ntohs(sk->num);
-		if(sk->prot->hash)
-			sk->prot->hash(sk);
+		sk->prot->hash(sk);
 		add_to_prot_sklist(sk);
 	}
 
