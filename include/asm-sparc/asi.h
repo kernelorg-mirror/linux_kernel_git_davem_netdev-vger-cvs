@@ -71,8 +71,6 @@
 #ifndef __ASSEMBLY__
 
 /* Better to do these inline with gcc __asm__ statements. */
-unsigned ldb_sun4m_bypass(unsigned addr);
-unsigned ldw_sun4m_bypass(unsigned addr);
 
 extern __inline__ unsigned int
 ldb_sun4m_bypass(unsigned int addr)

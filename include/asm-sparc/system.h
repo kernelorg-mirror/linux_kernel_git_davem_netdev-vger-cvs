@@ -4,35 +4,24 @@
 #include <asm/segment.h>
 
 /*
- * System defines.. Note that this is included both from .c and .S
- * files, so it does only defines, not any C code.
- */
-
-/*
  * I wish the boot time image was as beautiful as the Alpha's
  * but no such luck. The icky PROM loads us at 0x0, and jumps
- * to magic address 0x4000 to start thing going. This means that
- * I can stick the pcb and user/kernel stacks in the area from
- * 0x0-0x4000 and be reasonably sure that this is sane.
+ * to magic address 0x4000 to start things going.
  *
  * Sorry, I can't impress people with cool looking 64-bit values
- * yet. ;-)
+ * yet. Wait till V9 ;-)
  */
 
 #include <asm/page.h>
 #include <asm/openprom.h>
 #include <asm/psr.h>
 
-#define INIT_PCB	(0x00011fe0)
-#define INIT_STACK	(0x00013fe0)
 #define START_ADDR	(0x00004000)
-#define START_SIZE	(32*1024)
 #define EMPTY_PGT       (&empty_bad_page)
 #define EMPTY_PGE	(&empty_bad_page_table)
 #define ZERO_PGE	(&empty_zero_page)
-#define IRQ_ENA_ADR     (0x2000)      /* This is a bitmap of all activated IRQ's
-				       * which is mapped in head.S during boot.
-				       */
+
+#define NCPUS           4            /* Architectual limit of sun4m. */
 
 #ifndef __ASSEMBLY__
 
@@ -92,10 +81,7 @@ do { __asm__ __volatile__( \
 
 extern void sparc_switch_to(void *new_task);
 
-#define switch_to(p) do { \
-				  sparc_switch_to(p); \
-		  } while (0)
-
+#define switch_to(p) sparc_switch_to(p)
 
 /* Changing the PIL on the sparc is a bit hairy. I'll figure out some
  * more optimized way of doing this soon. This is bletcherous code.
@@ -121,36 +107,6 @@ retval; })
 
 #define iret() __asm__ __volatile__ ("jmp %%l1\n\t" \
 				     "rett %%l2\n\t": : :"memory")
-
-#define _set_gate(gate_addr,type,dpl,addr) \
-__asm__ __volatile__ ("nop\n\t")
-
-#define set_intr_gate(n,addr) \
-	_set_gate(&idt[n],14,0,addr)
-
-#define set_trap_gate(n,addr) \
-	_set_gate(&idt[n],15,0,addr)
-
-#define set_system_gate(n,addr) \
-	_set_gate(&idt[n],15,3,addr)
-
-#define set_call_gate(a,addr) \
-	_set_gate(a,12,3,addr)
-
-
-extern inline unsigned int get_psr(void)
-{
-  unsigned int ret_val;
-  __asm__("rd %%psr, %0\n\t" :
-	  "=r" (ret_val));
-  return ret_val;
-}
-
-extern inline void put_psr(unsigned int new_psr)
-{
-  __asm__("wr %0, 0x0, %%psr\n\t" : :
-	  "r" (new_psr));
-}
 
 /* Must this be atomic? */
 

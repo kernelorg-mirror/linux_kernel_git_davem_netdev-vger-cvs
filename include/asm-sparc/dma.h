@@ -14,6 +14,7 @@
 #include <asm/vac-ops.h>  /* for invalidate's, etc. */
 #include <asm/sbus.h>
 #include <asm/delay.h>
+#include <asm/oplib.h>
 
 /* DMA probing routine */
 extern unsigned long probe_dma(unsigned long);

@@ -16,7 +16,6 @@ extern __inline__ size_t strlen(const char * str)
   return sc - str;
 }
 
-/* Eric Youngdale wrote this strcmp() 05/04/95 */
 extern __inline__ int strcmp(const char* str1, const char* str2)
 {
   register signed char __res;

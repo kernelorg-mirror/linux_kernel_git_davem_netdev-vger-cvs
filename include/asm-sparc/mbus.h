@@ -40,10 +40,10 @@
  * the MBUS Module id.
  */
 
-/* The CPU ID is encoded in the trap base register, 20 bits to the left of
+/* The CPU ID is encoded in the trap base register, 16 bits to the left of
  * bit zero, with 3 bits being significant.
  */
-#define TBR_ID_SHIFT            0x14
+#define TBR_ID_SHIFT            0x16
 
 extern inline int get_cpuid(void)
 {

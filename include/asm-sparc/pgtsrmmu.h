@@ -31,7 +31,7 @@
 
 #define SRMMU_PTRS_PER_PTE    64
 #define SRMMU_PTRS_PER_PMD    64
-#define SRMMU_PTRS_PER_PGD    1024
+#define SRMMU_PTRS_PER_PGD    256
 
 /* Just any arbitrary offset to the start of the vmalloc VM area: the
  * current 8MB value just means that there will be a 8MB "hole" after the
@@ -75,7 +75,7 @@
 #define SRMMU_PAGE_SHARED     __pgprot(_SRMMU_PAGE_VALID | _SRMMU_PAGE_WRITE_USR | _SRMMU_PAGE_REF)
 #define SRMMU_PAGE_COPY       __pgprot(_SRMMU_PAGE_VALID | _SRMMU_PAGE_REF | _SRMMU_PAGE_COW)
 #define SRMMU_PAGE_READONLY   __pgprot(_SRMMU_PAGE_VALID | _SRMMU_PAGE_REF | SRMMU_ACC_US_RDONLY)
-#define SRMMU_PAGE_KERNEL     __pgprot(_SRMMU_PAGE_VALID | _SRMMU_PAGE_PRIV)
+#define SRMMU_PAGE_KERNEL     __pgprot(_SRMMU_PAGE_VALID | _SRMMU_PAGE_PRIV | SRMMU_PTE_C_MASK)
 #define SRMMU_PAGE_INVALID    __pgprot(SRMMU_ET_INVALID)
 
 #define _SRMMU_PAGE_NORMAL(x) __pgprot(_SRMMU_PAGE_VALID | _SRMMU_PAGE_REF | (x))
@@ -137,6 +137,13 @@ extern inline unsigned int srmmu_get_mmureg(void)
 	return retval;
 }
 
+/* Set the MMU control register */
+extern inline void srmmu_set_mmureg(unsigned long regval)
+{
+	__asm__ __volatile__("sta %0, [%%g0] %1\n\t" : :
+			     "r" (regval), "i" (ASI_M_MMUREGS));
+}
+
 /* The SRMMU Context Table Pointer Register:
  * ---------------------------------
  * |  Context Table Pointer | Resv |
@@ -170,7 +177,8 @@ extern inline void srmmu_set_ctable_ptr(unsigned long paddr)
 
 	__asm__ __volatile__("sta %0, [%1] %2\n\t" : :
 			     "r" (ctp), "r" (SRMMU_CTXTBL_PTR),
-			     "i" (ASI_M_MMUREGS));
+			     "i" (ASI_M_MMUREGS) :
+			     "memory");
 	return;
 }
 

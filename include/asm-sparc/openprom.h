@@ -72,7 +72,7 @@ struct linux_dev_v2_funcs {
 	void	(*v2_dumb_mem_free)(char*  va, unsigned sz);
 
 	/* "dumb" mmap() munmap(), copy on write? what's that? */
-	char* 	(*v2_dumb_mmap)(char*  virta, int asi, unsigned prot, unsigned sz);
+	char* 	(*v2_dumb_mmap)(char*  virta, int which_io, unsigned paddr, unsigned sz);
 	void	(*v2_dumb_munmap)(char*  virta, unsigned size);
 
 	/* Basic Operations, self-explanatory */
@@ -206,7 +206,7 @@ struct linux_romvec {
 	struct	linux_bootargs_v2 pv_v2bootargs;    /* V2: Boot args+std-in/out */
 	struct	linux_dev_v2_funcs pv_v2devops;	    /* V2: device operations */
 
-	int	whatzthis[15];       /* huh? */
+	int	filler[15];
 
 	/*
 	 * The following is machine-dependent.
@@ -282,22 +282,6 @@ struct linux_romvec {
  * there.  So the taste balances out.
  */
 
-/* Element of the "reg" vector */
-struct linux_prom_addr {
-	int	oa_space;		/* address space (may be relative) */
-	unsigned int	oa_base;		/* address within space */
-	unsigned int	oa_size;		/* extent (number of bytes) */
-};
-
-/* Element of the "ranges" vector */
-struct linux_prom_ranges {
-	unsigned int	ot_child_space;
-	unsigned int	ot_child_base;		/* Bus feels this */
-	unsigned int	ot_parent_space;
-	unsigned int	ot_parent_base;		/* CPU looks from here */
-	unsigned int	or_size;
-};
-
 struct linux_nodeops {
 	/*
 	 * Tree traversal.
@@ -317,9 +301,9 @@ struct linux_nodeops {
 };
 
 /* More fun PROM structures for device probing. */
-#define PROMREG_MAX     8
-#define PROMVADDR_MAX   8
-#define PROMINTR_MAX    8
+#define PROMREG_MAX     16
+#define PROMVADDR_MAX   16
+#define PROMINTR_MAX    15
 
 struct linux_prom_registers {
   int which_io;         /* is this in OBIO space? */
@@ -332,57 +316,14 @@ struct linux_prom_irqs {
   int vector; /* This is foobar, what does it do? */
 };
 
-/* Property retrieving functions */
-int prom_getprop  (int node, char *name, void *buf, int bufsize);
-int prom_getint   (int node, char *prop_name);
-int prom_getint_default (int node, char *prop, int def);
-char *prom_getstr (int node, char *prop_name);
-
-void prom_init (struct linux_romvec *r_ptr);
-
-/* Utility functions */
-void prom_halt (void);
-int find_node (int base, char *name);
-void dump_node_names (int base_node);
-
-extern int prom_node_root;
-extern int num_segmaps, num_contexts;
-extern struct linux_romvec *romvec;
-
-/* Utility macros to call the prom operations via romvec */
-/* They rely on romvec being initialized */
-
-/* First the node-ops */
-extern __inline__ int prom_nextnode (int node)
-{
-    return (*(romvec->pv_nodeops->no_nextnode))(node);
-}
-
-extern __inline__ int prom_proplen (int node, char *prop_name)
-{
-    return (*(romvec->pv_nodeops->no_proplen))(node, prop_name);
-}
-
-extern __inline__ int prom_nextchild (int node)
-{
-    return (*(romvec->pv_nodeops->no_child))(node);
-}
-
-/* Now, the rest */
-extern __inline__ void prom_putchar (char c)
-{
-    (*(romvec->pv_putchar))(c);
-}
-
-extern __inline__ int prom_getchar (void)
-{
-    (*(romvec->pv_getchar))();
-}
-
-extern __inline__ void prom_halt (void)
-{
-    (*(romvec->pv_halt))();
-}
+/* Element of the "ranges" vector */
+struct linux_prom_ranges {
+	unsigned int	ot_child_space;
+	unsigned int	ot_child_base;		/* Bus feels this */
+	unsigned int	ot_parent_space;
+	unsigned int	ot_parent_base;		/* CPU looks from here */
+	unsigned int	or_size;
+};
 
 #endif /* !(__ASSEMBLY__) */
 

@@ -102,6 +102,8 @@ extern unsigned long ptr_in_current_pgd;
 extern struct task_struct * ctx_tasks[MAX_CTXS];
 extern int ctx_tasks_last_frd;
 
+extern int num_contexts;
+
 /* This routine allocates a new context.  And 'p' must not be 'current'! */
 extern inline int alloc_mmu_ctx(struct task_struct *p)
 {

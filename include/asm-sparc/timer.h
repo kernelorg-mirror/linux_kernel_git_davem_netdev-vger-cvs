@@ -5,6 +5,8 @@
 #ifndef _SPARC_TIMER_H
 #define _SPARC_TIMER_H
 
+#include <asm/system.h>  /* For NCPUS */
+
 /* Timer structures. The interrupt timer has two properties which
  * are the counter (which is handled in do_timer in sched.c) and the limit.
  * This limit is where the timer's counter 'wraps' around. Oddly enough,
@@ -38,14 +40,32 @@ struct sun4c_timer_info {
  * other fashion (it's wider). Documented fields are defined here.
  */
 
+/* As with the interrupt register, we have two classes of timer registers
+ * which are per-cpu and master.  Per-cpu timers only hit that cpu and are
+ * only level 14 ticks, master timer hits all cpus and is level 10.
+ */
+
 #define SUN4M_PRM_CNT_L       0x80000000
 #define SUN4M_PRM_CNT_LVALUE  0x7FFFFC00
 
-struct sun4m_timer_info {
-  unsigned int timer_limit;        /* Initial value is 0x009c4000 */
-  unsigned int cur_count;
-  unsigned int do_not_refer;       /* Data access error is here */
-  unsigned int unknown;            /* =1 after POST on Aurora */
+struct sun4m_timer_percpu_info {
+  unsigned int l14_timer_limit;    /* Initial value is 0x009c4000 */
+  unsigned int l14_cur_count;
+  unsigned int l14_limit_noclear;  /* Data access error is here */
+  unsigned int cntrl;            /* =1 after POST on Aurora */
+  unsigned char space[PAGE_SIZE - 16];
 };
+
+struct sun4m_timer_regs {
+	struct sun4m_timer_percpu_info cpu_timers[NCPUS];
+	unsigned int l10_timer_limit;
+	unsigned int l10_cur_count;
+	unsigned int l10_limit_noclear;
+	unsigned int foobar;
+	unsigned int cfg;
+};
+
+extern struct sun4m_timer_regs *sun4m_timers;
+extern volatile unsigned int *master_l10_limit;
 
 #endif /* !(_SPARC_TIMER_H) */

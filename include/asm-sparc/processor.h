@@ -100,16 +100,6 @@ struct sparc_save_stack {
   unsigned int padd[8];
 };
 
-/* Magic fork state saving information, this is *special*. */
-struct magic_sparc_state {
-	unsigned long wim;
-	unsigned long uwindows;
-	unsigned long w_saved;
-	unsigned long psr;
-};
-
-extern struct magic_sparc_state sparc_mss;
-
 /*
  * These are the "cli()" and "sti()" for software interrupts
  * They work by increasing/decreasing the "intr_count" value, 
@@ -145,12 +135,6 @@ extern inline void end_bh_atomic(void)
 static inline void start_thread(struct pt_regs * regs, unsigned long sp,
 				unsigned long fp)
 {
-  struct pt_regs *foo_regs;
-  unsigned long foo_sp, foo_fp;
-  foo_regs = regs;
-  foo_sp = sp;
-  foo_fp = fp;
-  
   printk("start_thread called, halting..n");
   halt();
 }

@@ -145,19 +145,19 @@ extern inline void writel(unsigned int b, unsigned long addr)
 #define inb_p inb
 #define outb_p outb
 
-extern void sun4c_mapioaddr(unsigned long, unsigned long);
-extern void srmmu_mapioaddr(unsigned long, unsigned long);
+extern void sun4c_mapioaddr(unsigned long, unsigned long, int bus_type);
+extern void srmmu_mapioaddr(unsigned long, unsigned long, int bus_type);
 
-extern inline void mapioaddr(unsigned long physaddr, unsigned long virt_addr)
+extern inline void mapioaddr(unsigned long physaddr, unsigned long virt_addr, int bus)
 {
 	switch(sparc_cpu_model) {
 	case sun4c:
-		sun4c_mapioaddr(physaddr, virt_addr);
+		sun4c_mapioaddr(physaddr, virt_addr, bus);
 		break;
 	case sun4m:
 	case sun4d:
 	case sun4e:
-		srmmu_mapioaddr(physaddr, virt_addr);
+		srmmu_mapioaddr(physaddr, virt_addr, bus);
 		break;
 	default:
 		printk("mapioaddr: Trying to map IO space for unsupported machine.\n");
@@ -168,6 +168,7 @@ extern inline void mapioaddr(unsigned long physaddr, unsigned long virt_addr)
 	return;
 }
 
-extern void *sparc_alloc_io (void *, void *, int, char *);
+extern void *sparc_alloc_io (void *, void *, int, char *, int);
+extern void *sparc_dvma_malloc (int, char *);
 
 #endif /* !(__SPARC_IO_H) */

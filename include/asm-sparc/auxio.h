@@ -14,11 +14,11 @@
 /* This register is an unsigned char in IO space.  It does two things.
  * First, it is used to control the front panel LED light on machines
  * that have it (good for testing entry points to trap handlers and irq's)
- * Secondly, it controls various floppy drive parametes on machines that
+ * Secondly, it controls various floppy drive parameters on machines that
  * have a drive.
  */
 
-#define AUXIO_ORMEIN      0xf0    /* All write must set this bit. */
+#define AUXIO_ORMEIN      0xf0    /* All writes must set these bits. */
 #define AUXIO_FLPY_DENS   0x20    /* Floppy density, high if set. */
 #define AUXIO_FLPY_DCHG   0x10    /* A disk change occurred. */
 #define AUXIO_FLPY_DSEL   0x08    /* Drive select, 0 'a drive' 1 'b drive'. */
