@@ -6,7 +6,7 @@
  * Laboratory for Computer Science Research Computing Facility
  * Rutgers, The State University of New Jersey
  *
- * $Id: ufs_namei.c,v 1.5 1996-05-19 03:55:51 krioles Exp $
+ * $Id: ufs_namei.c,v 1.6 1996-05-21 19:01:47 davem Exp $
  *
  */
 
@@ -17,9 +17,9 @@
  * NOTE! unlike strncmp, ext2_match returns 1 for success, 0 for failure.
  * stolen from ext2fs
  */
-static int ufs_match (int len, const char * const name, struct direct * d)
+static int ufs_match (int len, const char * const name, struct ufs_direct * d)
 {
-	if (!d || len > MAXNAMLEN) /* XXX - name space */
+	if (!d || len > UFS_MAXNAMLEN) /* XXX - name space */
 		return 0;
 	/*
 	 * "" means "." ---> so paths like "/usr/lib//libc.a" work
@@ -38,7 +38,7 @@ int ufs_lookup (struct inode * dir, const char * name, int len,
 {
 	unsigned long int lfragno, fragno;
 	struct buffer_head * bh;
-	struct direct * d;
+	struct ufs_direct * d;
 
 	printk("Passed name: %s\nPassed length: %d\n", name, len);
 	/*
@@ -107,7 +107,7 @@ int ufs_lookup (struct inode * dir, const char * name, int len,
 	                       dir->i_ino, lfragno);
 	                return(-EIO);
 	        }
-	        d = (struct direct *)(bh->b_data);
+	        d = (struct ufs_direct *)(bh->b_data);
 	        while (((char *)d - bh->b_data + ufs_swab16(d->d_reclen)) <=
 	               dir->i_sb->s_blocksize) {
 	                /* XXX - skip block if d_reclen or d_namlen is 0 */
@@ -136,7 +136,7 @@ int ufs_lookup (struct inode * dir, const char * name, int len,
 	                                       name, len, d->d_name, ufs_swab16(d->d_namlen));
 	                        }
 	                }
-	                d = (struct direct *)((char *)d + ufs_swab16(d->d_reclen));
+	                d = (struct ufs_direct *)((char *)d + ufs_swab16(d->d_reclen));
 	        }
 	        brelse(bh);
 	}

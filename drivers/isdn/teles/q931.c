@@ -1,4 +1,4 @@
-/* $Id: q931.c,v 1.4 1996/05/17 03:46:17 fritz Exp $
+/* $Id: q931.c,v 1.4 1996/05/20 05:57:26 davem Exp $
  *
  * q931.c               code to decode ITU Q.931 call control messages
  * 
@@ -14,6 +14,9 @@
  *
  * 
  * $Log: q931.c,v $
+ * Revision 1.4  1996/05/20 05:57:26  davem
+ * Merge to pre206
+ *
  * Revision 1.4  1996/05/17 03:46:17  fritz
  * General cleanup.
  *
@@ -230,7 +233,7 @@ struct MessageType mt_n1[] =
 	{MT_N1_FAC_CAN, "FACility CANcel"},
 	{MT_N1_FAC_REG, "FACility REGister"},
 	{MT_N1_FAC_REJ, "FACility REJect"},
-	{MT_N1_INFO, "INFOmation"},
+	{MT_N1_INFO, "INFOrmation"},
 	{MT_N1_REG_ACK, "REGister ACKnowledge"},
 	{MT_N1_REG_REJ, "REGister REJect"},
 	{MT_N1_STAT, "STATus"}

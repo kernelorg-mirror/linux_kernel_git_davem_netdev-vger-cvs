@@ -6,7 +6,7 @@
  * Laboratory for Computer Science Research Computing Facility
  * Rutgers, The State University of New Jersey
  *
- * $Id: ufs_fs.h,v 1.5 1996-05-19 03:54:06 krioles Exp $
+ * $Id: ufs_fs.h,v 1.6 1996-05-21 19:02:59 davem Exp $
  *
  */
 
@@ -70,23 +70,23 @@
 /* XXX - this can be optimized if s_ipg is a power of 2. */
 #define ufs_ino2cg(inode)  ((inode)->i_ino/(inode)->i_sb->u.ufs_sb.s_ipg)
 
-#define	MAXNAMLEN 255
+#define	UFS_MAXNAMLEN 255
 
 #define ufs_lbn(sb, block)		((block) >> (sb)->u.ufs_sb.s_lshift)
 #define ufs_boff(sb, block)		((block) & ~((sb)->u.ufs_sb.s_lmask))
 #define ufs_dbn(sb, block, boff)	((block) + ufs_boff((sb), (boff)))
 
-struct direct {
+struct ufs_direct {
 	__u32  d_ino;			/* inode number of this entry */
 	__u16  d_reclen;		/* length of this entry */
 	__u16  d_namlen;		/* actual length of d_name */
-	char   d_name[MAXNAMLEN + 1];	/* file name */
+	char   d_name[UFS_MAXNAMLEN + 1];	/* file name */
 };
 
 #define MAXMNTLEN 512
 #define MAXCSBUFS 32
 
-struct csum {
+struct ufs_csum {
 	__u32	cs_ndir;	/* number of directories */
 	__u32	cs_nbfree;	/* number of free blocks */
 	__u32	cs_nifree;	/* number of free inodes */
@@ -163,7 +163,7 @@ struct ufs_superblock {
 	__u32	fs_ipg;		/* inodes per group */
 	__u32	fs_fpg;		/* blocks per group * fs_frag */
 /* this data must be re-computed after crashes */
-	struct csum fs_cstotal;	/* cylinder summary information */
+	struct ufs_csum fs_cstotal;	/* cylinder summary information */
 /* these fields are cleared at mount time */
 	__u8	fs_fmod;	/* super block modified flag */
 	__u8	fs_clean;	/* file system is clean flag */
@@ -172,7 +172,7 @@ struct ufs_superblock {
 	__u8	fs_fsmnt[MAXMNTLEN];	/* name mounted on */
 /* these fields retain the current block allocation info */
 	__u32	fs_cgrotor;	/* last cg searched */
-	struct csum * fs_csp[MAXCSBUFS];	/* list of fs_cs info buffers */
+	struct ufs_csum * fs_csp[MAXCSBUFS];	/* list of fs_cs info buffers */
 	__u32	fs_cpc;		/* cyl per cycle in postbl */
 	__u16	fs_opostbl[16][8];	/* old rotation block list head */	
 	__s32	fs_sparecon[55];	/* reserved for future constants */

@@ -1,6 +1,9 @@
-/* $Id: isdnl3.c,v 1.5 1996/05/18 01:37:16 fritz Exp $
+/* $Id: isdnl3.c,v 1.5 1996/05/20 05:57:18 davem Exp $
  *
  * $Log: isdnl3.c,v $
+ * Revision 1.5  1996/05/20 05:57:18  davem
+ * Merge to pre206
+ *
  * Revision 1.5  1996/05/18 01:37:16  fritz
  * Added spelling corrections and some minor changes
  * to stay in sync with kernel.
@@ -571,7 +574,7 @@ l3down(struct PStack *st,
 				  break;
 		  if (i == downsllen) {
 			  if (DEBUG_1TR6 > 0) {
-				  printk(KERN_INFO "isdnl3down unhandled E-DSS1 state %d primitiv %x\n", st->l3.state, pr);
+				  printk(KERN_INFO "isdnl3down unhandled E-DSS1 state %d primitive %x\n", st->l3.state, pr);
 			  }
 		  } else
 			  downstatelist[i].rout(st, pr, ibh);

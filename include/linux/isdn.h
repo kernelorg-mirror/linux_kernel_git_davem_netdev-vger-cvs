@@ -1,4 +1,4 @@
-/* $Id: isdn.h,v 1.10 1996/05/18 01:37:18 fritz Exp $
+/* $Id: isdn.h,v 1.5 1996/05/20 05:59:20 davem Exp $
  *
  * Main header for the Linux ISDN subsystem (linklevel).
  *
@@ -21,6 +21,9 @@
  * Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA. 
  *
  * $Log: isdn.h,v $
+ * Revision 1.5  1996/05/20 05:59:20  davem
+ * Merge to pre206
+ *
  * Revision 1.10  1996/05/18 01:37:18  fritz
  * Added spelling corrections and some minor changes
  * to stay in sync with kernel.
@@ -29,7 +32,7 @@
  * Added flags for DLE handling.
  *
  * Revision 1.8  1996/05/11 21:49:55  fritz
- * Removed queue mamagement variables.
+ * Removed queue management variables.
  * Changed queue management to use sk_buffs.
  *
  * Revision 1.7  1996/05/07 09:10:06  fritz

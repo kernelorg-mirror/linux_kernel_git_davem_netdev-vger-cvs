@@ -1,4 +1,4 @@
-/* $Id: icn.c,v 1.22 1996/05/17 15:46:41 fritz Exp $
+/* $Id: icn.c,v 1.4 1996/05/20 05:56:53 davem Exp $
  *
  * ISDN low-level module for the ICN active ISDN-Card.
  *
@@ -19,13 +19,16 @@
  * Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA. 
  *
  * $Log: icn.c,v $
+ * Revision 1.4  1996/05/20 05:56:53  davem
+ * Merge to pre206
+ *
  * Revision 1.22  1996/05/17 15:46:41  fritz
  * Removed own queue management.
  * Changed queue management to use sk_buffs.
  *
  * Revision 1.21  1996/05/02 04:01:20  fritz
  * Bugfix:
- *  - icn_addcard() evalueated wrong driverId.
+ *  - icn_addcard() evaluated wrong driverId.
  *
  * Revision 1.20  1996/05/02 00:40:27  fritz
  * Major rewrite to support more than one card
@@ -113,7 +116,7 @@
 #undef MAP_DEBUG
 
 static char
-*revision = "$Revision: 1.22 $";
+*revision = "$Revision: 1.4 $";
 
 static int icn_addcard(int, char *, char *);
 
@@ -273,7 +276,7 @@ static inline int icn_trymaplock_channel(icn_card *card, int channel)
 }
 
 /*
- * Release currend card/channel lock,
+ * Release current card/channel lock,
  * then map same or other channel without locking.
  */
 static inline void icn_maprelease_channel(icn_card *card, int channel)
