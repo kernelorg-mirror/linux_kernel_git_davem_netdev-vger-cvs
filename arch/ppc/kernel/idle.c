@@ -1,5 +1,5 @@
 /*
- * $Id: idle.c,v 1.45 1998/07/13 10:37:29 paulus Exp $
+ * $Id: idle.c,v 1.46 1998/07/26 03:02:17 davem Exp $
  *
  * Idle daemon for PowerPC.  Idle daemon will handle any action
  * that needs to be taken when the system becomes idle.
@@ -166,7 +166,7 @@ void inline htab_reclaim(void)
 		reclaim_ptr->v = 0;
 	}
 out:
-	if ( current->need_resched ) printk("need_resched: %x\n", current->need_resched);
+	if ( current->need_resched ) printk("need_resched: %lx\n", current->need_resched);
 	unlock_dcache();
 #endif /* CONFIG_8xx */
 }
