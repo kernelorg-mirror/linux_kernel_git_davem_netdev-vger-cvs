@@ -89,7 +89,7 @@ fnwin_patch2:	and	%twin_tmp1, 0xff, %twin_tmp1
 
 	andcc	%t_psr, PSR_PS, %g0
 	be	fwin_from_user
-	restore	%g0, %g0, %g0		/* Restore to window 'O' */
+	 restore	%g0, %g0, %g0		/* Restore to window 'O' */
 
 	/* Trapped from kernel, we trust that the kernel does not
 	 * 'over restore' sorta speak and just grab the window
@@ -183,14 +183,14 @@ fwin_user_stack_is_bolixed:
 
 	mov	0, %o1
 	call	C_LABEL(do_sparc_winfault)		! call c-code
-	add	%sp, STACKFRAME_SZ, %o0			! pt_regs ptr is arg0
+	 add	%sp, STACKFRAME_SZ, %o0			! pt_regs ptr is arg0
 
 	/* Return from trap if C-code actually fixes things, if it
 	 * doesn't then we never get this far as the process will
 	 * be given the look of death from Commander Peanut.
 	 */
 	b	ret_trap_entry
-	nop
+	 nop
 
 fwin_user_stack_is_ok:
 	/* LOCATION: Window 'W' */
@@ -246,10 +246,10 @@ C_LABEL(sun4c_fwin_stackchk):
 
 	/* Caller did 'andcc %sp, 0x7, %g0' */
 	be	1f
-	and	%sp, 0xfff, %l0		! delay slot
+	 and	%sp, 0xfff, %l0		! delay slot
 
 	b	fwin_user_stack_is_bolixed
-	nop
+	 nop
 
 	/* See if we have to check the sanity of one page or two */
 1:
@@ -258,43 +258,43 @@ C_LABEL(sun4c_fwin_stackchk):
 	add	%l5, 0x1, %l5
 	andncc	%l5, 0x1, %l5
 	be	1f
-	andncc	%l0, 0xff8, %g0
+	 andncc	%l0, 0xff8, %g0
 
 	b	fwin_user_stack_is_bolixed	/* %sp is in vma hole, yuck */
-	nop
+	 nop
 
 1:
 	be	sun4c_fwin_onepage	/* Only one page to check */
-	lda	[%sp] ASI_PTE, %l1
+	 lda	[%sp] ASI_PTE, %l1
 sun4c_fwin_twopages:
 	add	%sp, 38, %l0
 	sra	%l0, 29, %l5
 	add	%l5, 0x1, %l5
 	andncc	%l5, 0x1, %l5
 	be	1f
-	lda	[%l0] ASI_PTE, %l1
+	 lda	[%l0] ASI_PTE, %l1
 
-	b	fwin_user_stack_is_bolixed	/* Second page is in vma hole */
-	nop
+	b	fwin_user_stack_is_bolixed	/* Second page in vma hole */
+	 nop
 
 1:
 	srl	%l1, 29, %l1
 	andcc	%l1, 0x4, %g0
 	bne	sun4c_fwin_onepage
-	lda	[%sp] ASI_PTE, %l1	
+	 lda	[%sp] ASI_PTE, %l1	
 
 	b	fwin_user_stack_is_bolixed	/* Second page has bad perms */
-	nop
+	 nop
 
 sun4c_fwin_onepage:
 	srl	%l1, 29, %l1
 	andcc	%l1, 0x4, %g0
 	bne	fwin_user_stack_is_ok
-	nop
+	 nop
 
 	/* A page had bad page permissions, losing... */
 	b	fwin_user_stack_is_bolixed
-	nop
+	 nop
 
 	.globl	C_LABEL(srmmu_fwin_stackchk)
 C_LABEL(srmmu_fwin_stackchk):
@@ -302,6 +302,7 @@ C_LABEL(srmmu_fwin_stackchk):
 
 	/* Caller did 'andcc %sp, 0x7, %g0' */
 	bne	fwin_user_stack_is_bolixed
+	 nop
 
 	/* Check if the users stack is in kernel vma, then our
 	 * trial and error technique below would succeed for
@@ -311,7 +312,7 @@ C_LABEL(srmmu_fwin_stackchk):
 	mov	AC_M_SFSR, %l4
 	cmp	%l5, %sp
 	bleu	fwin_user_stack_is_bolixed
-	lda	[%l4] ASI_M_MMUREGS, %g0	! clear fault status
+	 lda	[%l4] ASI_M_MMUREGS, %g0	! clear fault status
 
 	/* The technique is, turn off faults on this processor,
 	 * just let the load rip, then check the sfsr to see if
@@ -343,7 +344,7 @@ C_LABEL(srmmu_fwin_stackchk):
 	lda	[%twin_tmp2] ASI_M_MMUREGS, %twin_tmp2	! read fault status
 	andcc	%twin_tmp2, 0x2, %g0			! did fault occur?
 	be	fwin_user_finish_up
-	nop
+	 nop
 
 	b	fwin_user_stack_is_bolixed	! oh well
-	nop
+	 nop
