@@ -1,5 +1,5 @@
 /*
- * $Id: ppc_htab.c,v 1.22 1998/08/20 06:04:14 cort Exp $
+ * $Id: ppc_htab.c,v 1.23 1998/08/20 06:47:07 cort Exp $
  *
  * PowerPC hash table management proc entry.  Will show information
  * about the current hash table and will allow changes to it.
@@ -569,6 +569,9 @@ int proc_dol2crvec(ctl_table *table, int write, struct file *filp,
 			buffer += len;
 			left -= len;
 			_set_L2CR(val);
+			while ( _get_L2CR() & 0x1 )
+				/* wait for invalidate to finish */;
+			  
 		} else {
 			p = buf;
 			if (!first)
