@@ -36,13 +36,14 @@
 	.align	4
 
 	.globl	C_LABEL(bcopy), C_LABEL(amemmove), C_LABEL(memmove)
-	.globl	C_LABEL(memcpy)
+	.globl	C_LABEL(memcpy), C_LABEL(__memcpy)
 C_LABEL(bcopy):
 	mov	%o0, %o3
 	mov	%o1, %o0
 	mov	%o3, %o1
 C_LABEL(amemmove):
 C_LABEL(memmove):
+C_LABEL(__memcpy):
 C_LABEL(memcpy):	/* %o0=dst %o1=src %o2=len */
 	mov	%o0, %g6
 
