@@ -1,5 +1,5 @@
 /*
- * $Id: prep_pci.c,v 1.13 1998/02/06 19:51:15 mj Exp $
+ * $Id: prep_pci.c,v 1.14 1998/02/18 15:27:19 mj Exp $
  * PReP pci functions.
  * Originally by Gary Thomas
  * rewritten and updated by Cort Dougan (cort@cs.nmt.edu)
@@ -402,7 +402,7 @@ __initfunc(unsigned long route_pci_interrupts(void))
 	int i;
 	
 	if ( _prep_type == _PREP_Motorola)
-	{ 
+	{
 		switch (inb(0x800) & 0xF0)
 		{
 		case 0x10: /* MVME16xx */
@@ -426,7 +426,6 @@ __initfunc(unsigned long route_pci_interrupts(void))
 			break;
 		case 0x40: /* PowerStack */
 		default: /* Can't hurt, can it? */
-		  
 			Motherboard_map_name = "Blackhawk (Powerstack)";
 			Motherboard_map = Blackhawk_pci_IRQ_map;
 			Motherboard_routes = Blackhawk_pci_IRQ_routes;
@@ -471,19 +470,3 @@ __initfunc(unsigned long route_pci_interrupts(void))
 	return 0;
 }
 
-__initfunc(unsigned long prep_pcibios_fixup(unsigned long mem_start, unsigned long mem_end))
-{
-	struct pci_dev *dev;
-
-	for(dev=pci_devices; dev; dev=dev->next) {
-		/*
-		 * FIXME: This is broken: We should not assign IRQ's to IRQless
-		 *	  devices (look at PCI_INTERRUPT_PIN) and we also should
-		 *	  honor the existence of multi-function devices where
-		 *	  different functions have different interrupt pins. [mj]
-		 *
-		unsigned char d = PCI_SLOT(dev->devfn);
-		dev->irq = Motherboard_routes[Motherboard_map[d]];
-	}
-	return mem_start;
-}

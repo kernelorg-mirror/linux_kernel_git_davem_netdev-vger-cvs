@@ -235,7 +235,7 @@ int get_irq_list(char *buf)
 		}
 		len += sprintf(buf+len, "\n");
 	}
-	len += sprintf(buf+len, "99: %10u   spurious or short\n",
+	len += sprintf(buf+len, " 99: %10u   spurious or short\n",
 		       spurious_interrupts);
 	return len;
 }

@@ -1,5 +1,5 @@
 /*
- * $Id: pci.c,v 1.21 1998/02/12 10:08:36 mj Exp $
+ * $Id: pci.c,v 1.22 1998/02/18 15:27:18 mj Exp $
  * Common pmac/prep/chrp pci routines. -- Cort
  */
 
@@ -10,6 +10,7 @@
 #include <linux/init.h>
 #include <linux/config.h>
 #include <linux/pci.h>
+#include <linux/openpic.h>
 
 #include <asm/processor.h>
 #include <asm/io.h>
@@ -46,7 +47,6 @@ int (*ptr_pcibios_write_config_word)(unsigned char bus, unsigned char dev_fn,
 				     unsigned char offset, unsigned short val);
 int (*ptr_pcibios_write_config_dword)(unsigned char bus, unsigned char dev_fn,
 				      unsigned char offset, unsigned int val);
-unsigned long (*ptr_pcibios_fixup)(unsinged long mem_start, unsigned long mem_end);
 
 extern int pmac_pcibios_read_config_byte(unsigned char bus, unsigned char dev_fn,
 					 unsigned char offset, unsigned char *val);
@@ -60,7 +60,6 @@ extern int pmac_pcibios_write_config_word(unsigned char bus, unsigned char dev_f
 					  unsigned char offset, unsigned short val);
 extern int pmac_pcibios_write_config_dword(unsigned char bus, unsigned char dev_fn,
 					   unsigned char offset, unsigned int val);
-extern unsigned long pmac_pcibios_fixup(unsinged long mem_start, unsigned long mem_end);
 
 extern int chrp_pcibios_read_config_byte(unsigned char bus, unsigned char dev_fn,
 					 unsigned char offset, unsigned char *val);
@@ -74,7 +73,6 @@ extern int chrp_pcibios_write_config_word(unsigned char bus, unsigned char dev_f
 					  unsigned char offset, unsigned short val);
 extern int chrp_pcibios_write_config_dword(unsigned char bus, unsigned char dev_fn,
 					   unsigned char offset, unsigned int val);
-extern unsigned long chrp_pcibios_fixup(unsinged long mem_start, unsigned long mem_end);
 
 extern int prep_pcibios_read_config_byte(unsigned char bus, unsigned char dev_fn,
 					 unsigned char offset, unsigned char *val);
@@ -88,7 +86,6 @@ extern int prep_pcibios_write_config_word(unsigned char bus, unsigned char dev_f
 					  unsigned char offset, unsigned short val);
 extern int prep_pcibios_write_config_dword(unsigned char bus, unsigned char dev_fn,
 					   unsigned char offset, unsigned int val);
-extern unsigned long prep_pcibios_fixup(unsinged long mem_start, unsigned long mem_end);
 
 int pcibios_read_config_byte(unsigned char bus, unsigned char dev_fn,
 			     unsigned char offset, unsigned char *val)
@@ -143,7 +140,6 @@ __initfunc(void
 		ptr_pcibios_write_config_byte = prep_pcibios_write_config_byte;
 		ptr_pcibios_write_config_word = prep_pcibios_write_config_word;
 		ptr_pcibios_write_config_dword = prep_pcibios_write_config_dword;
-		ptr_pcibios_fixup = prep_pcibios_fixup;
 		break;
 	case _MACH_Pmac:
 		ptr_pcibios_read_config_byte = pmac_pcibios_read_config_byte;
@@ -152,7 +148,6 @@ __initfunc(void
 		ptr_pcibios_write_config_byte = pmac_pcibios_write_config_byte;
 		ptr_pcibios_write_config_word = pmac_pcibios_write_config_word;
 		ptr_pcibios_write_config_dword = pmac_pcibios_write_config_dword;
-		ptr_pcibios_fixup = pmac_pcibios_fixup;
 		break;
 	case _MACH_chrp:
 		ptr_pcibios_read_config_byte = chrp_pcibios_read_config_byte;
@@ -161,15 +156,73 @@ __initfunc(void
 		ptr_pcibios_write_config_byte = chrp_pcibios_write_config_byte;
 		ptr_pcibios_write_config_word = chrp_pcibios_write_config_word;
 		ptr_pcibios_write_config_dword = chrp_pcibios_write_config_dword;
-		ptr_pcibios_fixup = chrp_pcibios_fixup;
 		break;
 	}
 }
 
 __initfunc(unsigned long
 	   pcibios_fixup(unsigned long mem_start, unsigned long mem_end))
+
 {
-	return ptr_pcibios_fixup(mem_start, mem_end);
+	extern route_pci_interrupts(void);
+	struct pci_dev *dev;
+	extern struct bridge_data **bridges;
+	extern unsigned char *Motherboard_map;
+	extern unsigned char *Motherboard_routes;
+	
+	/*
+	 * FIXME: This is broken: We should not assign IRQ's to IRQless
+	 *	  devices (look at PCI_INTERRUPT_PIN) and we also should
+	 *	  honor the existence of multi-function devices where
+	 *	  different functions have different interrupt pins. [mj]
+	 */
+	switch (_machine )
+	{
+	case _MACH_prep:
+		route_pci_interrupts();
+		for(dev=pci_devices; dev; dev=dev->next)
+		{
+			unsigned char d = PCI_SLOT(dev->devfn);
+			dev->irq = Motherboard_routes[Motherboard_map[d]];
+		}
+		break;
+	case _MACH_chrp:
+		/* PCI interrupts are controlled by the OpenPIC */
+		for(dev=pci_devices; dev; dev=dev->next)
+			if (dev->irq)
+				dev->irq = openpic_to_irq(dev->irq);
+		break;
+	case _MACH_Pmac:
+		for(dev=pci_devices; dev; dev=dev->next)
+		{
+			/*
+			 * Open Firmware often doesn't initialize the,
+			 * PCI_INTERRUPT_LINE config register properly, so we
+			 * should find the device node and se if it has an
+			 * AAPL,interrupts property.
+			 */
+			struct bridge_data *bp = bridges[dev->bus->number];
+			struct device_node *node;
+			unsigned int *reg;
+			unsigned char pin;
+			
+			if (pci_read_config_byte(dev, PCI_INTERRUPT_PIN, &pin) ||
+			    !pin)
+				continue;	/* No interrupt generated -> no fixup */
+			for (node = bp->node->child; node != 0;
+			     node = node->sibling) {
+				reg = (unsigned int *) get_property(node, "reg", 0);
+				if (reg == 0 || ((reg[0] >> 8) & 0xff) != dev->devfn)
+					continue;
+				/* this is the node, see if it has interrupts */
+				if (node->n_intrs > 0)
+					dev->irq = node->intrs[0].line;
+				break;
+			}
+		}
+		break;
+	}
+	return mem_start;
 }
 
 __initfunc(char *pcibios_setup(char *str))

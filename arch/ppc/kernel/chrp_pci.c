@@ -287,15 +287,3 @@ __initfunc(int w83c553f_init(void))
     }
     return 0;
 }
-
-__initfunc(unsigned long chrp_pcibios_fixup(unsigned long mem_start, unsigned long mem_end))
-{
-	struct pci_dev *dev;
-
-	/* PCI interrupts are controlled by the OpenPIC */
-	for(dev=pci_devices; dev; dev=dev->next)
-		if (dev->irq)
-			dev->irq = openpic_to_irq(dev->irq);
-
-	return mem_start;
-}
