@@ -5,6 +5,7 @@
  */
 
 #include <linux/kernel.h>
+#include <linux/tasks.h>
 #include <linux/config.h>
 
 #include <asm/page.h>
