@@ -240,14 +240,6 @@ static inline Scsi_Cmnd *remove_SC(Scsi_Cmnd **SC, int target, int lun)
 	return ptr;
 }
 
-static inline void do_pause(unsigned amount)
-{
-	unsigned long the_time = jiffies + amount;
-
-	while(jiffies < the_time)
-		barrier(); /* Not really needed, but... */
-}
-
 /* This places the ESP into a known state at boot time. */
 static inline void esp_bootup_reset(struct Sparc_ESP *esp, struct Sparc_ESP_regs *eregs)
 {
@@ -256,7 +248,6 @@ static inline void esp_bootup_reset(struct Sparc_ESP *esp, struct Sparc_ESP_regs
 
 	/* Punt the DVMA into a known state. */
 	dregs->cond_reg |= DMA_RST_SCSI;
-	do_pause(100);
 	dregs->cond_reg &= ~(DMA_RST_SCSI);
 	if(esp->dma->revision == dvmarev2)
 		if(esp->erev != esp100)
@@ -291,7 +282,7 @@ static inline void esp_bootup_reset(struct Sparc_ESP *esp, struct Sparc_ESP_regs
 	/* Reset the SCSI bus, but tell ESP not to generate an irq */
 	eregs->esp_cfg1 |= ESP_CONFIG1_SRRDISAB;
 	eregs->esp_cmd = ESP_CMD_RS;
-	do_pause(200);
+	udelay(200);
 	eregs->esp_cfg1 = esp->config1;
 
 	/* Eat any bitrot in the chip and we are done... */
