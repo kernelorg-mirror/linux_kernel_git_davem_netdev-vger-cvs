@@ -256,6 +256,14 @@ extern void ipc_init(void);
 extern void dquot_init_hash(void);
 #endif
 
+#ifdef CONFIG_PNP_DRV
+extern void pnp_init(void);
+extern void pnp_initdevices(void);
+#ifdef CONFIG_PNP_ISA
+extern void pnp_isa_setup(char *str, int *ints);
+#endif
+#endif
+
 #ifdef __sparc__
 extern int serial_console;
 #endif
@@ -425,7 +433,12 @@ struct kernel_param {
 };
 
 static struct kernel_param cooked_params[] __initdata = {
+/* FIXME: make PNP just become reserve_setup */
+#ifndef CONFIG_KERNEL_PNP_RESOURCE
 	{ "reserve=", reserve_setup },
+#else
+	{ "reserve=", pnp_reserve_setup },
+#endif
 #ifdef CONFIG_PROFILE
 	{ "profile=", profile_setup },
 #endif
@@ -682,6 +695,9 @@ static struct kernel_param raw_params[] __initdata = {
 #endif
 #ifdef CONFIG_IP_PNP
 	{ "ip=", ip_auto_config_setup },
+#endif
+#ifdef CONFIG_PNP_ISA
+	{ "pnpisa=", pnp_isa_setup },
 #endif
 	{ 0, 0 }
 };
@@ -993,6 +1009,9 @@ __initfunc(asmlinkage void start_kernel(void))
 	check_bugs();
 
 	printk("POSIX conformance testing by UNIFIX\n");
+#ifdef CONFIG_PNP_DRV
+	pnp_init();
+#endif
 #ifdef __SMP__
 	smp_init();
 #endif
@@ -1063,7 +1082,9 @@ static int init(void * unused)
 	else mount_initrd =0;
 #endif
 	setup(0);
-
+#ifdef CONFIG_PNP_DRV
+	pnp_initdevices();
+#endif
 #ifdef __SMP__
 	/*
 	 *	With the devices probed and setup we can
