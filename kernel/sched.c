@@ -571,7 +571,11 @@ static union {
 		long prevstate;
 		cycles_t last_schedule;
 	} schedule_data;
+#ifdef __sparc_v9__
+	char __pad [64];
+#else
 	char __pad [L1_CACHE_BYTES];
+#endif
 } aligned_data [NR_CPUS] __cacheline_aligned = { {{&init_task,0}}};
 
 
