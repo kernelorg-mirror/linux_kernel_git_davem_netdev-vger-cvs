@@ -1,4 +1,4 @@
-/* $Id: socksys.c,v 1.3 1998-01-14 17:15:50 jj Exp $
+/* $Id: socksys.c,v 1.4 1998-03-26 08:46:05 jj Exp $
  * socksys.c: /dev/inet/ stuff for Solaris emulation.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -32,6 +32,20 @@ IPPROTO_ICMP, IPPROTO_ICMP, IPPROTO_IGMP, IPPROTO_IPIP, IPPROTO_TCP,
 IPPROTO_EGP, IPPROTO_PUP, IPPROTO_UDP, IPPROTO_IDP, IPPROTO_RAW,
 0, 0, 0, 0, 0, 0,
 };
+
+#ifndef DEBUG_SOLARIS_KMALLOC
+
+#define mykmalloc kmalloc
+#define mykfree kfree
+
+#else
+
+extern void * mykmalloc(size_t s, int gfp);
+extern void mykfree(void *);
+
+#endif
+
+static unsigned int (*sock_poll)(struct file *, poll_table *);
 
 static struct file_operations socksys_file_ops = {
 	NULL,		/* lseek */
@@ -81,11 +95,16 @@ static int socksys_open(struct inode * inode, struct file * filp)
 	filp->f_dentry->d_inode->u.socket_i.file = filp;
 	filp->f_op = &socksys_file_ops;
         sock = (struct sol_socket_struct*) 
-        	kmalloc(sizeof(struct sol_socket_struct), GFP_KERNEL);
+        	mykmalloc(sizeof(struct sol_socket_struct), GFP_KERNEL);
         if (!sock) return -ENOMEM;
+	SOLDD(("sock=%016lx(%016lx)\n", sock, filp));
         sock->magic = SOLARIS_SOCKET_MAGIC;
         sock->modcount = 0;
+        sock->state = TS_UNBND;
+        sock->offset = 0;
+        sock->pfirst = sock->plast = NULL;
         filp->private_data = sock;
+	SOLDD(("filp->private_data %016lx\n", filp->private_data));
 	dput(dentry);
 	FD_CLR(fd, &current->files->close_on_exec);
 	FD_CLR(fd, &current->files->open_fds);
@@ -96,16 +115,44 @@ static int socksys_open(struct inode * inode, struct file * filp)
 
 static int socksys_release(struct inode * inode, struct file * filp)
 {
+        struct sol_socket_struct * sock;
+        struct T_primsg *it;
+
 	/* XXX: check this */
-	char *p = filp->private_data;
+	sock = (struct sol_socket_struct *)filp->private_data;
+	SOLDD(("sock release %016lx(%016lx)\n", sock, filp));
+	it = sock->pfirst;
+	while (it) {
+		struct T_primsg *next = it->next;
+		
+		SOLDD(("socksys_release %016lx->%016lx\n", it, next));
+		mykfree((char*)it);
+		it = next;
+	}
 	filp->private_data = NULL;
-	kfree(p);
+	SOLDD(("socksys_release %016lx\n", sock));
+	mykfree((char*)sock);
 	return 0;
 }
 
 static unsigned int socksys_poll(struct file * filp, poll_table * wait)
 {
-	return 0;
+	struct inode *ino;
+	unsigned int mask = 0;
+
+	ino=filp->f_dentry->d_inode;
+	if (ino && ino->i_sock) {
+		struct sol_socket_struct *sock;
+		sock = (struct sol_socket_struct*)filp->private_data;
+		if (sock && sock->pfirst) {
+			mask |= POLLIN | POLLRDNORM;
+			if (sock->pfirst->pri == MSG_HIPRI)
+				mask |= POLLPRI;
+		}
+	}
+	if (sock_poll)
+		mask |= (*sock_poll)(filp, wait);
+	return mask;
 }
 	
 static struct file_operations socksys_fops = {
@@ -141,6 +188,7 @@ init_socksys(void))
 	}
 	socksys_file_ops = *current->files->fd[ret]->f_op;
 	sys_close(ret);
+	sock_poll = socksys_file_ops.poll;
 	socksys_file_ops.poll = socksys_poll;
 	socksys_file_ops.release = socksys_release;
 	return 0;
