@@ -106,7 +106,7 @@
 #define TIOCSERSETMULTI 0x545B /* Set multiport config */
 
 /* Kernel definitions */
-#ifdef KERNEL
+#ifdef __KERNEL__
 #define TIOCGETC __TIOCGETC
 #define TIOCGETP __TIOCGETP
 #define TIOCGLTC __TIOCGLTC

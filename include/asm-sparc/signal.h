@@ -1,4 +1,4 @@
-/* $Id: signal.h,v 1.24 1996-06-09 16:20:32 miguel Exp $ */
+/* $Id: signal.h,v 1.25 1996-07-06 07:51:14 tridge Exp $ */
 #ifndef _ASMSPARC_SIGNAL_H
 #define _ASMSPARC_SIGNAL_H
 
@@ -154,7 +154,12 @@ struct sigaction {
 	__sighandler_t  sa_handler;
 	sigset_t        sa_mask;
 	unsigned long   sa_flags;
+#if 0
+	/* tridge: I pulled this one out as its unused and including it
+	   caused several sunos apps (including tcsh) to misbehave 
+	   badly. */
 	void (*sa_restorer) (void);     /* not used by Linux/SPARC yet */
+#endif
 };
 
 #endif /* !(__ASSEMBLY__) */
