@@ -35,19 +35,31 @@ enum system_feature {
 	FEATURE_Mediabay_floppy_enable,
 	FEATURE_BMac_reset,
 	FEATURE_BMac_IO_enable,
-	FEATURE_last
+	FEATURE_Modem_PowerOn,
+	FEATURE_Modem_Reset,
+	FEATURE_last,
 };
 
-/* Test whether a particular feature is enabled. */
-extern int feature_test(enum system_feature f);
+/* Note about the device parameter: Each device gives it's own entry. If NULL,
+   the feature function will just do nothing and return -EINVAL.
+   The feature management will walk up the device tree until in reaches a recognized
+   chip for which features can be changed and it will then apply the necessary
+   features to that chip. If it's not found, -ENODEV is returned.
+   Note also that feature_test/set/clear are interrupt-safe provided that they are
+   called _after_ feature_init() is completed.
+ */
 
-/* Set a particular feature */
-extern void feature_set(enum system_feature f);
+/* Test whether a particular feature is enabled. May return -ENODEV*/
+extern int	feature_test(struct device_node* device, enum system_feature f);
+
+/* Set a particular feature. Returns 0 or -ENODEV */
+extern int	feature_set(struct device_node* device, enum system_feature f);
 
 /* Clear a particular feature */
-extern void feature_clear(enum system_feature f);
+extern int	feature_clear(struct device_node* device, enum system_feature f);
 
 /* Initialize feature stuff */
-extern void feature_init(void);
+extern void	feature_init(void);
+
 
 #endif /* __ASM_PPC_FEATURE_H */
