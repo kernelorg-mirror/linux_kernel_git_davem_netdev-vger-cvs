@@ -48,7 +48,7 @@
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(2,4,3)
  #include <net/syncppp.h>
 #else
- #include <../drivers/net/wan/syncppp.h>
+ #include "syncppp.h"
 #endif
 
 #else
