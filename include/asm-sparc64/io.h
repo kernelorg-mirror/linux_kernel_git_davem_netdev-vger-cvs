@@ -1,4 +1,4 @@
-/* $Id: io.h,v 1.38 2001-11-10 08:42:05 davem Exp $ */
+/* $Id: io.h,v 1.39 2001-11-10 09:20:21 davem Exp $ */
 #ifndef __SPARC64_IO_H
 #define __SPARC64_IO_H
 
@@ -162,7 +162,7 @@ extern __inline__ void _writel(u32 l, unsigned long addr)
 
 extern __inline__ void _writeq(u64 q, unsigned long addr)
 {
-	__asm__ __volatile__("stxa\t%r0, [%1] %2\t/* pci_writel */"
+	__asm__ __volatile__("stxa\t%r0, [%1] %2\t/* pci_writeq */"
 			     : /* no outputs */
 			     : "Jr" (q), "r" (addr), "i" (ASI_PHYS_BYPASS_EC_E_L));
 }
@@ -174,7 +174,7 @@ extern __inline__ void _writeq(u64 q, unsigned long addr)
 #define writeb(__b, __addr)	(_writeb((u8)(__b), (unsigned long)(__addr)))
 #define writew(__w, __addr)	(_writew((u16)(__w), (unsigned long)(__addr)))
 #define writel(__l, __addr)	(_writel((u32)(__l), (unsigned long)(__addr)))
-#define writeq(__q, __addr)	(_writel((u64)(__q), (unsigned long)(__addr)))
+#define writeq(__q, __addr)	(_writeq((u64)(__q), (unsigned long)(__addr)))
 
 /* Now versions without byte-swapping. */
 extern __inline__ u8 _raw_readb(unsigned long addr)
@@ -244,7 +244,7 @@ extern __inline__ void _raw_writel(u32 l, unsigned long addr)
 
 extern __inline__ void _raw_writeq(u64 q, unsigned long addr)
 {
-	__asm__ __volatile__("stxa\t%r0, [%1] %2\t/* pci_raw_writel */"
+	__asm__ __volatile__("stxa\t%r0, [%1] %2\t/* pci_raw_writeq */"
 			     : /* no outputs */
 			     : "Jr" (q), "r" (addr), "i" (ASI_PHYS_BYPASS_EC_E));
 }
@@ -255,7 +255,7 @@ extern __inline__ void _raw_writeq(u64 q, unsigned long addr)
 #define __raw_writeb(__b, __addr)	(_raw_writeb((u8)(__b), (unsigned long)(__addr)))
 #define __raw_writew(__w, __addr)	(_raw_writew((u16)(__w), (unsigned long)(__addr)))
 #define __raw_writel(__l, __addr)	(_raw_writel((u32)(__l), (unsigned long)(__addr)))
-#define __raw_writeq(__q, __addr)	(_raw_writel((u64)(__q), (unsigned long)(__addr)))
+#define __raw_writeq(__q, __addr)	(_raw_writeq((u64)(__q), (unsigned long)(__addr)))
 
 /* Valid I/O Space regions are anywhere, because each PCI bus supported
  * can live in an arbitrary area of the physical address range.
