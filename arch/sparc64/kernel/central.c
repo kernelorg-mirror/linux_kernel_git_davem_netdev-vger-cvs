@@ -1,4 +1,4 @@
-/* $Id: central.c,v 1.7 1998-12-02 02:46:02 davem Exp $
+/* $Id: central.c,v 1.8 1998-12-02 10:16:44 davem Exp $
  * central.c: Central FHC driver for Sunfire/Starfire/Wildfire.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -84,7 +84,7 @@ static unsigned long probe_other_fhcs(unsigned long memory_start)
 		fhc->board = board;
 
 		tmp = fhc->fhc_regs.pregs->fhc_jtag_ctrl;
-		if((tmp & 0x80000000) != 0)
+		if((tmp & FHC_JTAG_CTRL_MENAB) != 0)
 			fhc->jtag_master = 1;
 		else
 			fhc->jtag_master = 0;
