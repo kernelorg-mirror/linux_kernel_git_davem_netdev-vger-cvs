@@ -1,4 +1,4 @@
-/* $Id: processor.h,v 1.72 2001-09-07 23:00:15 kanoj Exp $
+/* $Id: processor.h,v 1.73 2001-09-08 02:57:20 kanoj Exp $
  * include/asm-sparc64/processor.h
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -33,11 +33,7 @@
 #define wp_works_ok__is_a_macro /* for versions in ksyms.c */
 
 /* User lives in his very own context, and cannot reference us. */
-#ifndef __ASSEMBLY__
 #define TASK_SIZE	((unsigned long)-PGDIR_SIZE)
-#else
-#define TASK_SIZE	0xfffffffc00000000
-#endif
 
 #ifndef __ASSEMBLY__
 
