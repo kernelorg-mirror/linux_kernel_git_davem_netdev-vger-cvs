@@ -149,10 +149,16 @@ ip_local_port_range - 2 INTEGERS
 	second the last local port number. For high-usage systems
 	change this to 32768-61000.
 
+icmp_echo_ignore_all - BOOLEAN
+icmp_echo_ignore_broadcasts - BOOLEAN
+	If either is set to true, then the kernel will ignore either all
+	ICMP ECHO requests sent to it or just those to broadcast/multicast
+	addresses, respectively.
+
 Alexey Kuznetsov.
 kuznet@ms2.inr.ac.ru
 
 Updated by:
 Andi Kleen
 ak@muc.de
-$Id: ip-sysctl.txt,v 1.4 1997-09-16 20:28:45 freitag Exp $
+$Id: ip-sysctl.txt,v 1.5 1997-10-17 03:58:23 tdyas Exp $
