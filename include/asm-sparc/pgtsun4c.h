@@ -69,33 +69,21 @@
  * you may want to turn it on for debugging the flushing of the virtual
  * cache on the SUN4C MMU.
  */
-#define _SUN4C_PAGE_TABLE     (_SUN4C_PAGE_VALID | _SUN4C_PAGE_USER | \
-			       _SUN4C_PAGE_WRITE | _SUN4C_PAGE_REF | _SUN4C_PAGE_DIRTY)
-
+#define _SUN4C_PAGE_TABLE     (_SUN4C_PAGE_VALID | _SUN4C_PAGE_WRITE | _SUN4C_PAGE_USER | _SUN4C_PAGE_REF | _SUN4C_PAGE_DIRTY)
 #define _SUN4C_PAGE_CHG_MASK  (_SUN4C_PFN_MASK | _SUN4C_PAGE_REF | _SUN4C_PAGE_DIRTY)
 
-#define _SUN4C_PGD_CHG_MASK   (_SUN4C_PGD_PFN_MASK | _SUN4C_PAGE_REF | \
-			       _SUN4C_PAGE_DIRTY)
-
-#define SUN4C_PAGE_NONE       __pgprot(_SUN4C_PAGE_VALID | _SUN4C_PAGE_PRIV | \
-				       _SUN4C_PAGE_REF)
-
-#define SUN4C_PAGE_SHARED     __pgprot(_SUN4C_PAGE_VALID | _SUN4C_PAGE_USER | \
-				       _SUN4C_PAGE_WRITE | _SUN4C_PAGE_REF)
-
-#define SUN4C_PAGE_COPY       __pgprot(_SUN4C_PAGE_VALID | _SUN4C_PAGE_USER | \
-				       _SUN4C_PAGE_REF | _SUN4C_PAGE_COW)
-
-#define SUN4C_PAGE_READONLY   __pgprot(_SUN4C_PAGE_VALID | _SUN4C_PAGE_USER | \
-				       _SUN4C_PAGE_REF)
-
-#define SUN4C_PAGE_KERNEL     __pgprot(_SUN4C_PAGE_VALID | _SUN4C_PAGE_PRIV | \
-				       _SUN4C_PAGE_WRITE | _SUN4C_PAGE_DIRTY | \
-				       _SUN4C_PAGE_REF)
-
-#define SUN4C_PAGE_INVALID    __pgprot(0)
-
-#define _SUN4C_PAGE_NORMAL(x) __pgprot(_SUN4C_PAGE_VALID | _SUN4C_PAGE_REF | (x))
+#define SUN4C_PAGE_NONE     __pgprot(_SUN4C_PAGE_VALID | _SUN4C_PAGE_PRIV | \
+				     _SUN4C_PAGE_REF)
+#define SUN4C_PAGE_SHARED   __pgprot(_SUN4C_PAGE_VALID | _SUN4C_PAGE_USER | \
+				     _SUN4C_PAGE_WRITE | _SUN4C_PAGE_REF)
+#define SUN4C_PAGE_COPY     __pgprot(_SUN4C_PAGE_VALID | _SUN4C_PAGE_USER | \
+				     _SUN4C_PAGE_REF | _SUN4C_PAGE_COW)
+#define SUN4C_PAGE_READONLY __pgprot(_SUN4C_PAGE_VALID | _SUN4C_PAGE_USER | \
+				     _SUN4C_PAGE_REF)
+#define SUN4C_PAGE_KERNEL   __pgprot(_SUN4C_PAGE_VALID | _SUN4C_PAGE_PRIV | \
+				     _SUN4C_PAGE_WRITE | _SUN4C_PAGE_DIRTY | \
+				     _SUN4C_PAGE_REF)
+#define SUN4C_PAGE_INVALID  __pgprot(0)
 
 struct pseg_list {
 	struct pseg_list *next;
