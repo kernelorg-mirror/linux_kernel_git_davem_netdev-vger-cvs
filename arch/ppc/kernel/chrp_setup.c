@@ -42,7 +42,6 @@
 #include <asm/pci-bridge.h>
 
 extern void hydra_init(void);
-extern void w83c553f_init(void);
 
 /* for the mac fs */
 kdev_t boot_dev;
@@ -219,7 +218,6 @@ chrp_setup_arch(unsigned long * memory_start_p, unsigned long * memory_end_p))
 	 *  -- Geert
 	 */
 	hydra_init();		/* Mac I/O */
-	w83c553f_init();	/* PCI-ISA bridge and IDE */
 
 	/*
 	 *  Fix the Super I/O configuration
