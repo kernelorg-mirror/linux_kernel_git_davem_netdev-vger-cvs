@@ -1,5 +1,5 @@
 /*
- * $Id: time.c,v 1.6 1997/08/04 04:38:24 cort Exp $
+ * $Id: time.c,v 1.7 1997/08/05 02:49:23 paulus Exp $
  * Common time routines among all ppc machines.
  *
  * Written by Cort Dougan (cort@cs.nmt.edu) to merge
@@ -147,22 +147,18 @@ time_init(void)
 		/*
 		 * These should setup decrementer_count 
 		 */
-		/*if ( _machine == _MACH_Pmac )*/
-#ifdef CONFIG_PMAC
+		if ( _machine == _MACH_Pmac )
 			pmac_calibrate_decr();
-#endif /* CONFIG_PMAC */
-		/*else*/ /* PReP */
 #ifdef CONFIG_PREP
+		else /* PReP */
 			prep_calibrate_decr();
 #endif /* CONFIG_PREP */
 	}
 
-	/*if ( _machine = _MACH_Pmac )*/
-#ifdef CONFIG_PMAC
+	if ( _machine == _MACH_Pmac )
 		set_rtc_time = pmac_set_rtc_time;
-#endif /* CONFIG_PMAC */
-	/*else *//* prep */
 #ifdef CONFIG_PREP
+	else /* prep */
 		set_rtc_time = prep_set_rtc_time;
 #endif /* CONFIG_PREP */
 		

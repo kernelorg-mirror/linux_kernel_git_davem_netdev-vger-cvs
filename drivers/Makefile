@@ -19,7 +19,7 @@ ifdef CONFIG_SBUS
 SUB_DIRS += sbus
 endif
 
-ifdef CONFIG_PMAC
+ifdef CONFIG_PPC
 SUB_DIRS += macintosh
 MOD_SUB_DIRS += macintosh
 endif
