@@ -278,7 +278,7 @@ asmlinkage int sunos_mincore(unsigned long addr, unsigned long len, char *array)
  */
 asmlinkage long sunos_getdtablesize(void)
 {
-	return current->rlim[RLIMIT_NOFILE].rlim_cur; /* easy enough.. */
+	return NR_OPEN;
 }
 #define _S(nr) (1<<((nr)-1))
 
