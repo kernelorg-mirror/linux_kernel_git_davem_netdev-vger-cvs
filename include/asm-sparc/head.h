@@ -1,20 +1,14 @@
 #ifndef __SPARC_HEAD_H
 #define __SPARC_HEAD_H
 
-#define KERNSIZE	134217728   /* this is how much of a mapping the prom promises */
 #define KERNBASE        0xf0000000  /* First address the kernel will eventually be */
-#define PROM_BASE	-1568768    /* casa 'de PROM */
 #define LOAD_ADDR       0x4000      /* prom jumps to us here unless this is elf /boot */
 #define C_STACK         96
 #define SUN4C_SEGSZ     (1 << 18)
-#define USRSTACK        0x0         /* no joke, this is temporary, trust me */
 #define SRMMU_L1_KBASE_OFFSET ((KERNBASE>>24)<<2)  /* Used in boot remapping. */
-#define INT_ENABLE_REG_PHYSADR      0xf5000000
-#define INTS_ENAB   0x01
+#define INTS_ENAB   0x01            /* entry.S uses this. */
 
-#define BOOT_MSG_LEN    80
-
-#define  SUN4_PROM_VECTOR   0xFFE81000
+#define  SUN4_PROM_VECTOR   0xFFE81000    /* To safely die on a SUN4 */
 #define  SUN4_PRINTF   0x84               /* Offset into SUN4_PROM_VECTOR */
 
 #define WRITE_PAUSE     nop; nop; nop;
@@ -22,7 +16,6 @@
 #define NOP_INSN        0x01000000        /* Used to patch sparc_save_state */
 
 /* Here are some trap goodies */
-
 
 /* Generic trap entry. */
 #define TRAP_ENTRY(type, label) \
@@ -116,11 +109,5 @@
 #define PT_I5     0x44
 #define PT_I6     0x48
 #define PT_I7     0x4c
-
-/* Fun with fork() */
-#define MSS_WIM       0x0
-#define MSS_UWINDOWS  0x4
-#define MSS_W_SAVED    0x8
-#define MSS_PSR       0xc
 
 #endif __SPARC_HEAD_H
