@@ -2168,6 +2168,10 @@ static int happy_meal_close(struct device *dev)
 
 	happy_meal_stop(hp, hp->gregs);
 	happy_meal_clean_rings(hp);
+
+	/* If auto-negotiation timer is running, kill it. */
+	del_timer(&hp->happy_timer);
+
 	free_irq(dev->irq, (void *)dev);
 	MOD_DEC_USE_COUNT;
 	return 0;
