@@ -22,7 +22,7 @@
 #define RTF_NONEXTHOP	0x00200000	/* route with no nexthop	*/
 
 #define RTF_CACHE	0x01000000	/* cache entry			*/
-#define RTF_FLOWRT	0x02000000	/* flow significant route	*/
+#define RTF_FLOW	0x02000000	/* flow significant route	*/
 #define RTF_POLICY	0x04000000	/* policy route			*/
 
 struct in6_rtmsg {

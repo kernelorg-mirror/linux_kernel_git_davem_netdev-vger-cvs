@@ -231,7 +231,6 @@ static struct fib6_node * fib6_add_1(struct fib6_node *root, void *addr,
 			ln->fn_bit = plen;
 			
 			ln->parent = pn;
-			ln->fn_flags = pn->fn_flags & RTN_LEVEL_MASK;
 			ln->fn_sernum = sernum;
 			rt->rt6i_node = ln;
 
@@ -314,7 +313,6 @@ static struct fib6_node * fib6_add_1(struct fib6_node *root, void *addr,
 			in->parent = pn;
 			in->leaf = rt;
 
-			in->fn_flags = pn->fn_flags & RTN_LEVEL_MASK;
 			in->fn_sernum = sernum;
 			atomic_inc(&rt->rt6i_ref);
 
@@ -338,7 +336,6 @@ static struct fib6_node * fib6_add_1(struct fib6_node *root, void *addr,
 			ln->parent = in;
 			fn->parent = in;
 
-			ln->fn_flags = pn->fn_flags & RTN_LEVEL_MASK;
 			ln->fn_sernum = sernum;
 
 			if (addr_bit_set(addr, bit))
@@ -370,7 +367,6 @@ static struct fib6_node * fib6_add_1(struct fib6_node *root, void *addr,
 
 		ln->parent = pn;
 
-		ln->fn_flags = pn->fn_flags & RTN_LEVEL_MASK;
 		ln->fn_sernum = sernum;
 		
 		if (dir)
@@ -512,7 +508,7 @@ int fib6_add(struct fib6_node *root, struct rt6_info *rt)
 
 			sfn->parent = fn;
 			sfn->leaf = &ip6_null_entry;
-			sfn->fn_flags = RTN_ROOT | RTN_LEVEL2;
+			sfn->fn_flags = RTN_ROOT;
 			sfn->fn_sernum = ++rt_sernum;
 
 			fn->subtree = sfn;

@@ -72,41 +72,24 @@ struct pkt_filter {
 #define FLR_INPUT		1
 #define FLR_OUTPUT		2
 
-struct flow_rule {
-	atomic_t			refcnt;
-	int				valid;
+struct flow_filter {
 	int				type;
 	union {
 		struct pkt_filter	*filter;
 		struct sock		*sk;
 	} u;
+};
+
+struct flow_rule {
 	struct flow_rule_ops		*ops;
 	unsigned char			private[0];
 };
 
 struct flow_rule_ops {
-	int			(*accept)(struct dst_entry *,
-					  struct fl_acc_args *args);
-	struct dst_entry *	(*rt_cache)(struct dst_entry *frule,
-					    struct dst_entry *rt,
-					    struct fl_acc_args *args);
-	void			(*destroy)(struct flow_rule *);
+	int			(*accept)(struct rt6_info *rt,
+					  struct rt6_info *rule,
+					  struct fl_acc_args *args,
+					  struct rt6_info **nrt);
 };
-
-
-static __inline__ struct flow_rule * flow_clone(struct flow_rule *rule)
-{
-	if (rule)
-	{
-		atomic_inc(&rule->refcnt);
-	}
-	return rule;
-}
-
-static __inline__ void flow_release(struct flow_rule *rule)
-{
-	if (atomic_dec_and_test(&rule->refcnt))
-		rule->ops->destroy(rule);
-}
 
 #endif

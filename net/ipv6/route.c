@@ -56,7 +56,7 @@ struct rt6_info ip6_null_entry = {
 	  0, 0, 0, 0, 0, 0, 0, 0, -ENETUNREACH, NULL, NULL,
 	  ip6_pkt_discard, ip6_pkt_discard, &ip6_dst_ops}},
 	NULL, {{{0}}}, 256, RTF_REJECT|RTF_NONEXTHOP, ~0UL,
-	0, NULL, {{{{0}}}, 128}, {{{{0}}}, 128}
+	0, {NULL}, {{{{0}}}, 128}, {{{{0}}}, 128}
 };
 
 struct fib6_node ip6_routing_table = {
@@ -67,13 +67,6 @@ struct fib6_node ip6_routing_table = {
 
 #ifdef CONFIG_RT6_POLICY
 int	ip6_rt_policy = 0;
-
-struct pol_chain {
-	int			type;
-	int			priority;
-	struct fib6_node	rules;
-	struct pol_chain	*next;
-};
 
 struct pol_chain *rt6_pol_list = NULL;
 
@@ -332,8 +325,8 @@ static __inline__ struct rt6_info *rt6_flow_lookup_in(struct rt6_info *rt,
 	arg.type = FL_ARG_FORWARD;
 	arg.fl_u.skb = skb;
 
-	saddr = &skb->nh.ipv6h.saddr;
-	daddr = &skb->nh.ipv6h.daddr;
+	saddr = &skb->nh.ipv6h->saddr;
+	daddr = &skb->nh.ipv6h->daddr;
 
 	return rt6_flow_lookup(rt, daddr, saddr, &arg);
 }
@@ -992,7 +985,6 @@ struct rt6_info * ip6_rt_copy(struct rt6_info *ort)
 		rt->rt6i_flags = ort->rt6i_flags;
 		rt->rt6i_metric = ort->rt6i_metric;
 		
-		rt->rt6i_flowr = flow_clone(ort->rt6i_flowr);
 		memcpy(&rt->rt6i_dst, &ort->rt6i_dst, sizeof(struct rt6key));
 		memcpy(&rt->rt6i_src, &ort->rt6i_src, sizeof(struct rt6key));
 	}
@@ -1164,11 +1156,11 @@ int ip6_rt_addr_add(struct in6_addr *addr, struct device *dev)
 
 static int rt6_flow_match_in(struct rt6_info *rt, struct sk_buff *skb)
 {
-	struct flow_rule frule;
+	struct flow_filter *frule;
 	struct pkt_filter *filter;
 	int res = 1;
 
-	if ((frule = rt->rt6i_flowr) == NULL)
+	if ((frule = rt->rt6i_filter) == NULL)
 		goto out;
 
 	if (frule->type != FLR_INPUT)
@@ -1184,7 +1176,7 @@ static int rt6_flow_match_in(struct rt6_info *rt, struct sk_buff *skb)
 		word = (__u32 *) skb->h.raw;
 		word += filter->offset;
 
-		if ((word ^ value) & mask)
+		if ((*word ^ filter->value) & filter->mask)
 		{
 			res = 0;
 			break;
@@ -1197,11 +1189,10 @@ static int rt6_flow_match_in(struct rt6_info *rt, struct sk_buff *skb)
 
 static int rt6_flow_match_out(struct rt6_info *rt, struct sock *sk)
 {
-	struct flow_rule frule;
-	struct pkt_filter *filter;
+	struct flow_filter *frule;
 	int res = 1;
 
-	if ((frule = rt->rt6i_flowr) == NULL)
+	if ((frule = rt->rt6i_filter) == NULL)
 		goto out;
 
 	if (frule->type != FLR_INPUT)
@@ -1222,28 +1213,30 @@ static struct rt6_info *rt6_flow_lookup(struct rt6_info *rt,
 					struct fl_acc_args *args)
 {
 	struct flow_rule *frule;
+	struct rt6_info *nrt = NULL;
 	struct pol_chain *pol;
 
 	for (pol = rt6_pol_list; pol; pol = pol->next)
 	{
 		struct fib6_node *fn;
+		struct rt6_info *sprt;
 
 		fn = fib6_lookup(pol->rules, daddr, saddr);
 
 		do {
-			for (rt = fn->leaf; rt; rt=rt->u.next)
+			for (sprt = fn->leaf; sprt; sprt=sprt->u.next)
 			{
 				int res;
 
-				frule = rt->rt6i_flowr;
+				frule = sprt->rt6i_flowr;
 #if RT6_DEBUG >= 2
 				if (frule == NULL)
 				{
-					printk(kern_debug "NULL flowr\n");
+					printk(KERN_DEBUG "NULL flowr\n");
 					goto error;
 				}
 #endif
-				res = frule->ops->accept(rt, skb);
+				res = frule->ops->accept(rt, sprt, args, &nrt);
 
 				switch (res) {
 				case FLOWR_SELECT:
@@ -1268,9 +1261,13 @@ static struct rt6_info *rt6_flow_lookup(struct rt6_info *rt,
 
   found:
 
-	frt = flowr->ops->rt_cache(flowr, rt, skb);
+	if (nrt == NULL)
+		goto error;
 
-	return frt;
+	nrt->rt6i_flags |= RTF_CACHE;
+	rt6_ins(nrt);
+
+	return nrt;
 }
 #endif
 

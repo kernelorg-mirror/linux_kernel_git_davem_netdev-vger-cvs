@@ -17,7 +17,7 @@ MOD_LIST_NAME := IPV6_MODULES
 M_OBJS   := $(O_TARGET)
 
 #ifeq ($(CONFIG_IPV6_FIREWALL),y)
-  IPV6_OBJS += ip6_fw.o
+#  IPV6_OBJS += ip6_fw.o
 #endif
 
 O_OBJS := $(IPV6_OBJS)

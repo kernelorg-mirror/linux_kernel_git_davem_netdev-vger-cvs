@@ -18,20 +18,28 @@ static struct ip6_fw_rule ip6_fw_rule_list = {
 	{0},
 	NULL, NULL,
 	{0},
-	IP6_FW_LISTHEAD
+	IP6_FW_REJECT
 };
 
 static int ip6_fw_accept(struct dst_entry *dst, struct fl_acc_args *args);
-static struct dst_entry * ip6_fw_dup(struct dst_entry *frule,
-				     struct dst_entry *rt,
-				     struct fl_acc_args *args);
-
-static void ip6_fw_destroy(struct flow_rule *);
 
 struct flow_rule_ops ip6_fw_ops = {
-	ip6_fw_accept,
-	ip6_fw_dup,
-	ip6_fw_destroy
+	ip6_fw_accept
+};
+
+
+static struct rt6_info ip6_fw_null_entry = {
+	{{NULL, 0, 0, NULL,
+	  0, 0, 0, 0, 0, 0, 0, 0, -ENETUNREACH, NULL, NULL,
+	  ip6_pkt_discard, ip6_pkt_discard, NULL}},
+	NULL, {{{0}}}, 256, RTF_REJECT|RTF_NONEXTHOP, ~0UL,
+	0, &ip6_fw_rule_list, {{{{0}}}, 128}, {{{{0}}}, 128}
+};
+
+static struct fib6_node ip6_fw_fib = {
+	NULL, NULL, NULL, NULL,
+	&ip6_fw_null_entry,
+	0, RTN_ROOT|RTN_TL_ROOT, 0
 };
 
 static void ip6_rule_add(struct ip6_fw_rule *rl)

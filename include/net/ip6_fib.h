@@ -70,7 +70,13 @@ struct rt6_info {
 	unsigned long			rt6i_metric;
 	unsigned long			rt6i_expires;
 
-	struct flow_rule		*rt6i_flowr;
+	union {
+		struct flow_rule	*rt6iu_flowr;
+		struct flow_filter	*rt6iu_filter;
+	} flow_u;
+
+#define rt6i_flowr			flow_u.rt6iu_flowr
+#define rt6i_filter			flow_u.rt6iu_filter
 
 	struct rt6key			rt6i_dst;
 	struct rt6key			rt6i_src;
@@ -85,13 +91,9 @@ struct rt6_statistics {
 	__u32		fib_rt_cache;		/* cache routes		*/
 };
 
-#define RTN_LEVEL1	0x0001
-#define RTN_LEVEL2	0x0002
-#define RTN_LEVEL_MASK	0x000f
-
-#define RTN_TL_ROOT	0x0010
-#define RTN_ROOT	0x0020		/* tree root node		*/
-#define RTN_RTINFO	0x0040		/* node with valid routing info	*/
+#define RTN_TL_ROOT	0x0001
+#define RTN_ROOT	0x0002		/* tree root node		*/
+#define RTN_RTINFO	0x0004		/* node with valid routing info	*/
 
 #define RTN_TAG		0x0100
 

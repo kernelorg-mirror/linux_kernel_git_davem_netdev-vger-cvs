@@ -28,6 +28,14 @@ struct rt6_req {
 #define RT_OPER_DEL		2
 };
 
+
+struct pol_chain {
+	int			type;
+	int			priority;
+	struct fib6_node	*rules;
+	struct pol_chain	*next;
+};
+
 extern struct rt6_info	ip6_null_entry;
 
 extern void			ip6_route_input(struct sk_buff *skb);
