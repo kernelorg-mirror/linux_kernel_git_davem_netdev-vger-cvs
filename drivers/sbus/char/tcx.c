@@ -1,4 +1,4 @@
-/* $Id: tcx.c,v 1.21 1998-02-09 01:33:17 shadow Exp $
+/* $Id: tcx.c,v 1.22 1998-03-10 20:18:47 jj Exp $
  * tcx.c: SUNW,tcx 24/8bit frame buffer driver
  *
  * Copyright (C) 1996 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -176,7 +176,8 @@ tcx_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma,
 		page += map_size;
 	}
 
-	vma->vm_dentry = dget(file->f_dentry);
+	vma->vm_file = file;
+	file->f_count++;
         return 0;
 }
 

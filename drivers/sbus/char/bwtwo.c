@@ -1,4 +1,4 @@
-/* $Id: bwtwo.c,v 1.19 1998-01-30 10:59:26 jj Exp $
+/* $Id: bwtwo.c,v 1.20 1998-03-10 20:18:22 jj Exp $
  * bwtwo.c: bwtwo console driver
  *
  * Copyright (C) 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -96,7 +96,8 @@ bwtwo_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma,
 	if (r)
 		return -EAGAIN;
 
-	vma->vm_dentry = dget(file->f_dentry);
+	vma->vm_file = file;
+	file->f_count++;
 	return 0;
 }
 
