@@ -74,7 +74,7 @@ static int      mad16_cdsel;
 
 #endif
 
-#if defined(CONFIG_MAD16) || defined(MODULE)
+#ifdef CONFIG_MAD16
 
 #include "sb.h"
 

@@ -1,4 +1,5 @@
 #include <linux/config.h>
+#include "legacy.h"
 
 #ifdef CONFIG_SBDSP
 #define DSP_RESET	(devc->base + 0x6)
