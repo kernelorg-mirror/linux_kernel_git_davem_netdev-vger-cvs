@@ -1,4 +1,4 @@
-/* $Id: sab82532.c,v 1.59 2001-05-23 23:09:10 ecd Exp $
+/* $Id: sab82532.c,v 1.60 2001-05-29 05:56:06 ecd Exp $
  * sab82532.c: ASYNC Driver for the SIEMENS SAB82532 DUSCC.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -454,13 +454,6 @@ static void transmit_chars(struct sab82532 *info,
 
 #ifdef SERIAL_DEBUG_INTR
 	printk("THRE...");
-#endif
-
-#if 0
-	if (info->xmit.head == info->xmit.tail) {
-		info->interrupt_mask1 |= SAB82532_IMR1_XPR;
-		writeb(info->interrupt_mask1, &info->regs->w.imr1);
-	}
 #endif
 }
 
@@ -2218,7 +2211,7 @@ static void __init sab82532_kgdb_hook(int line)
 
 static inline void __init show_serial_version(void)
 {
-	char *revision = "$Revision: 1.59 $";
+	char *revision = "$Revision: 1.60 $";
 	char *version, *p;
 
 	version = strchr(revision, ' ');
