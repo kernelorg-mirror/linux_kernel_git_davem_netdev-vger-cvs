@@ -15,6 +15,7 @@
 #include <asm/page.h>
 #include <asm/pgtable.h>
 #include <asm/vac-ops.h>
+#include <asm/vaddrs.h>
 
 unsigned int sun4c_pmd_align(unsigned int addr) { return SUN4C_PMD_ALIGN(addr); }
 unsigned int sun4c_pgdir_align(unsigned int addr) { return SUN4C_PGDIR_ALIGN(addr); }
@@ -176,7 +177,7 @@ sun4c_pmd_set(pmd_t * pmdp, pte_t * ptep)
 }
 
 
-#define DEBUG_PTE_ALLOC_KERNEL
+/* #define DEBUG_PTE_ALLOC_KERNEL */
 
 pte_t *
 sun4c_pte_alloc_kernel(pmd_t *pmd, unsigned long address)
@@ -422,13 +423,20 @@ sun4c_get_context(void)
 	return ctx;
 }
 
-/* Low level IO area allocation on the Sun4c MMU. */
-void sun4c_mapioaddr(unsigned long physaddr, unsigned long virt_addr)
+/* Low level IO area allocation on the Sun4c MMU.  This function is called
+ * for each page of IO area you need.  Kernel code should not call this
+ * routine directly, use sparc_alloc_io() instead.
+ */
+void
+sun4c_mapioaddr(unsigned long physaddr, unsigned long virt_addr)
 {
   unsigned long page_entry;
 
+  printk("sun4c_mapioaddr: physaddr %08lx virt_addr %08lx ",
+	 physaddr, virt_addr);
   page_entry = physaddr >> PAGE_SHIFT;
   page_entry |= (PTE_V | PTE_ACC | PTE_NC | PTE_IO);  /* kernel io addr */
+  printk("page_entry %08lx\n", page_entry);
 
   put_pte(virt_addr, page_entry);
   return;
@@ -436,7 +444,6 @@ void sun4c_mapioaddr(unsigned long physaddr, unsigned long virt_addr)
 
 /* Paging initialization on the Sun4c. */
 extern unsigned long free_area_init(unsigned long, unsigned long);
-extern int map_the_prom(int);
 extern struct sparc_phys_banks sp_banks[SPARC_PHYS_BANKS];
 
 /* This code was soooo krufty, I have to rewrite this now! XXX */
@@ -445,287 +452,209 @@ extern struct sparc_phys_banks sp_banks[SPARC_PHYS_BANKS];
 unsigned long
 sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 {
-	unsigned long i, a, b, mask=0;
+	unsigned long addr, kern_begin, kern_end;
+	unsigned long prom_begin, prom_end, kern_low_end;
+	unsigned long first_phys, last_phys, low_start_mem;
+	int num_segs, num_ctx, phys_seg, bank_iter, i, min_prom_segmap;
 	pgd_t *pg_dir;
 	pte_t *pg_table;
-	unsigned long curseg, curpte, num_inval;
-	unsigned long address, end_of_kern_static;
-	unsigned long ptpp_ctr;
-
-	register int num_segs, num_ctx, seg_used;
-	register char * c;
 
 	num_segs = num_segmaps;
 	num_ctx = num_contexts;
 
-	num_segs -= 1;
-	invalid_segment = num_segs; /* 127 on most sun4c's, 255 on SS2 I think */
+	invalid_segment = (num_segs - 1); /* 127 on most sun4c's, 255 on SS2 I think */
 
 	memset(swapper_pg_dir, 0, PAGE_SIZE);
 	memset(pg0, 0, PAGE_SIZE);
 	start_mem = PAGE_ALIGN(start_mem);
 	start_mem = free_area_init(start_mem, end_mem);
-
-	/* Remember this is in upper addresses */
-	end_of_kern_static = PAGE_ALIGN((((unsigned long) &end) + 524288));
-
-	/* On the sparc we first need to allocate the segmaps for the
-	 * PROM's virtual space, and make those segmaps unusable. We
-	 * map the PROM in ALL contexts therefore the break key and the
-	 * sync command work no matter what state you took the machine
-	 * out of
-	 */
-
 	start_mem = PAGE_ALIGN(start_mem);
-	/* Mark all physical segments as free */
-	memset(phys_seg_map, PSEG_AVL, (sizeof(unsigned int[PSEG_ENTRIES])));
+	low_start_mem = (start_mem - 0xf8000000);
 
-#ifdef DEBUG_PAGING
-	printk("mapping the prom...\n");
-#endif
+	/* Delete low mapping of the kernel and sanitize invalid segmap. */
+	for(addr=0; addr<(4*1024*1024); addr+=SUN4C_PGDIR_SIZE) 
+		put_segmap(addr, invalid_segment);
+	for(addr=0; addr<(256*1024); addr+=PAGE_SIZE) put_pte(addr, 0);
 
-	num_segs = map_the_prom(num_segs);
+	/* Initialize phys_seg_map[] */
+	for(i=0; i<num_segs; i++) phys_seg_map[i] = PSEG_AVL;
+	for(i=num_segs; i<PSEG_ENTRIES; i++) phys_seg_map[i] = PSEG_RSV;
 
-	/* Set up static page tables in kernel space, this will be used
-	 * so that the low-level page fault handler can fill in missing
-	 * TLB entries since all mmu entries cannot be loaded at once
-	 * on the sun4c.  Only keep the 0xf8000000 mapping of the kernel.
+	kern_begin = 0xf8000000;
+	kern_end = (((unsigned long) &end) + (512*1024)); /* hope 512k is enough */
+	kern_low_end = (kern_end - 0xf8000000);
+	kern_low_end = PAGE_ALIGN(kern_low_end);
+	prom_begin = LINUX_OPPROM_BEGVM;
+	prom_end = LINUX_OPPROM_ENDVM;
+
+	/* Set up swapper_pg_dir based upon three things:
+	 * 1) Where the kernel lives (0xf8000000)
+	 * 2) Where the PROM lives (PROM_BEGVM -> PROM_ENDVM)
+	 *    This is cheese, should do it dynamically XXX
+	 * 3) Where the valid physical pages are (sp_banks[])
+	 *    This is done last.
+	 *
+	 * I'm trying to concentrate this into one big loop and localize
+	 * the logic because it is so messy to do it in seperate loop
+	 * stages.  If anyone else has better ideas, let me know.
 	 */
 
-	pg_dir = swapper_pg_dir;
-	for(i=0; i<=SUN4C_PTRS_PER_PGD; i++) {
-		if(i<16) sun4c_pgd_set(&pg_dir[i], (pte_t *) (pg0+(64*i)));
-		if(i>=16 && i<3968) pgd_val(pg_dir[i])=0;
-		if(i>=15872 && i<(15872 + 16))
-		   sun4c_pgd_set(&pg_dir[i], (pte_t *) (pg0+(64*(i-15872))));
-		if(i>=(15872+16)) pgd_val(pg_dir[i])=0;
-	}
-
-        printk("Mapped swapper_pg_dir for 0 -> 4MB and 0xf8000000 -> (0xf80000+4MB)\n");
-#if 0
-	printk("Table DUMP:\n");
-	pg_dir = swapper_pg_dir;
-	for(i=0; i<=SUN4C_PTRS_PER_PGD; i++) {
-		if((i>16 && i<15872) || (i>(15872+16))) {
-			pg_dir++;
+	/* First, linearly map all physical RAM to the equivalent virtual pages.
+	 * Then, we invalidate everything the kernel uses by either invalidating
+	 * the entire segmep (if the whole segment is used by the kernel) or
+	 * just invalidating the relevant pte's.
+	 */
+	bank_iter = 0; phys_seg = 0; addr = 0;
+	first_phys = sp_banks[0].base_addr;
+	last_phys = (first_phys + sp_banks[0].num_bytes);
+	/* Lay down the segmaps. */
+	while(sp_banks[bank_iter].num_bytes != 0) {
+		if(addr & (~SUN4C_PGDIR_MASK)) {
+			printk("paging_init: Physical RAM address not segmap aligned, halting...\n");
+			halt();
+		}
+		if(addr < last_phys) {
+			if(addr >= first_phys) {
+				put_segmap(addr, phys_seg);
+				phys_seg_map[phys_seg++] = PSEG_USED;
+			}
+			addr += SUN4C_PGDIR_SIZE;
 			continue;
 		}
-		printk("%d <%08lx> PAGE_TABLE_PTR<%08lx> PROT<%08lx> start addr<%08lx>\n",
-		       (int) i, (unsigned long) pgd_val(*pg_dir),
-		       (unsigned long) ((pgd_val(*pg_dir) & _SUN4C_PGD_PFN_MASK) << _SUN4C_PGD_PAGE_SHIFT),
-		       (unsigned long) ((pgd_val(*pg_dir) & _SUN4C_PGD_MMU_MASK)),
-		       (unsigned long) (i << SUN4C_PGDIR_SHIFT));
-		pg_dir++;
+		bank_iter++;
+		first_phys = sp_banks[bank_iter].base_addr;
+		last_phys = (first_phys + sp_banks[bank_iter].num_bytes);
+		addr = first_phys;
 	}
-#endif
-
-	/* First set up swapper_pg_dir for the first 4MB */
-
-	pg_table = (pte_t *) sun4c_pgd_page(*pgd_offset(&init_task,0xf8000000));
-	for(i=0xf8000000; i<((4*1024*1024) + 0xf8000000); i+=PAGE_SIZE) {
-		if(i<end_of_kern_static)
-			pte_val(*pg_table++) = get_pte(i);
-		else
-			sun4c_pte_clear(pg_table++);
+	if(addr != 0xdeadbeef) {
+		printk("paging_init: BOTCH! halting...\n");
+		halt();
 	}
 
-	printk("Set up page tables for first 4MB\n");
-#if 0
-	pg_table = (pte_t *) sun4c_pgd_page(*pgd_offset(&init_task,0xf8000000));
-	printk("Initial pg_table = %p <%08lx>\n", pg_table, pte_val(*pg_table));
-	for(i=0xf8000000; i<((4*1024*1024) + 0xf8000000); i+=PAGE_SIZE) {
-		if(i<end_of_kern_static) {
-			printk("highaddr<%08lx> pgd<%08lx> pte<%08lx> lowaddr<%08lx> pgd<%08lx> pte<%08lx>\n",
-			       (unsigned long) i,
-			       (unsigned long) pgd_val(*sun4c_pgd_offset(&init_task, i)),
-			       (unsigned long) pte_val(*sun4c_pte_offset((pmd_t *)sun4c_pgd_offset(&init_task, i), i)),
-			       (unsigned long) (i - 0xf8000000),
-			       (unsigned long) pgd_val(*sun4c_pgd_offset(&init_task, (i - 0xf8000000))),
-			       (unsigned long) pte_val(*sun4c_pte_offset((pmd_t *)sun4c_pgd_offset(&init_task, (i - 0xf8000000)), (i - 0xf8000000))));
-		};
-		if(i>=end_of_kern_static) pg_table++;
-	}
-#endif
-
-	address = 0; /* ((unsigned long) &end) + 524288; */
-	curseg = curpte = num_inval = ptpp_ctr = 0;
-	pg_dir = swapper_pg_dir;	
-	while(address < (end_mem - 0xf8000000)) {
-		if (!pgd_val(pg_dir[0])) {
-			sun4c_pgd_set(&pg_dir[0], (pte_t *) start_mem);
-			memset((void *) start_mem, 0, SUN4C_PAGE_TABLE_SIZE);
-			start_mem += (SUN4C_PAGE_TABLE_SIZE);
-		}
-		pg_table = (pte_t *) sun4c_pgd_page(pg_dir[0]);
-		for(i = 0; i < PTRS_PER_PTE; i++,pg_table++) {
-			if(address >= (4*1024*1024))
-				sun4c_pte_clear(pg_table);
-			address += PAGE_SIZE;
-		}
-		pg_dir++;
-	}
-
-	ptr_in_current_pgd = start_mem;
-
-#ifdef DEBUG_PAGING
-	printk("priming mmu TLB...\n");
-#endif
-	address = 0; seg_used = 0;
-	while(address < (end_mem - 0xf8000000)) {
-		if(curpte == 0)
-		{
-			put_segmap((address&SUN4C_PGDIR_MASK), curseg);
-			seg_used = 0; /* Reset state */
-		}
-		for(i=0; sp_banks[i].num_bytes != 0; i++)
-			if((address >= sp_banks[i].base_addr) && 
-			   (address < (sp_banks[i].base_addr + sp_banks[i].num_bytes)))
-				goto good_address;
-		/* No physical memory here, so set the virtual segment to
-		 * the invalid one, and put an invalid pte in the static
-		 * kernel table.
-		 */
-		curpte++;
-		if(curpte > 63) {
-			if(!seg_used) {
-				put_segmap((address&SUN4C_PGDIR_MASK), invalid_segment);
-			} else {
-				/* Mark as used, in mem_init we'll mark it PSEG_KERNEL
-				 * if necessary.
-				 */
-				phys_seg_map[curseg] = PSEG_USED;
-				curseg++;
+	bank_iter = 0; addr = 0;
+	first_phys = sp_banks[0].base_addr;
+	last_phys = (first_phys + sp_banks[0].num_bytes);
+	pg_table = (pte_t *) start_mem; start_mem += SUN4C_PAGE_TABLE_SIZE;
+	/* Lay down the ptes. */
+	while(sp_banks[bank_iter].num_bytes != 0) {
+		if(addr < last_phys) {
+			if(addr >= first_phys) {
+				pg_dir = sun4c_pgd_offset(&init_task, addr);
+				sun4c_pgd_set(pg_dir, pg_table);
+				*pg_table = sun4c_mk_pte(addr, PAGE_KERNEL);
+				put_pte(addr, pte_val(*pg_table++));
 			}
-			seg_used = 0;  /* Reset state */
-			curpte = 0;
+			if(((unsigned long) pg_table) == start_mem)
+				start_mem += SUN4C_PAGE_TABLE_SIZE;
+			addr += PAGE_SIZE;
+			continue;
 		}
-		address += PAGE_SIZE;
-		continue;
-
-	good_address:
-		/* Create pte entry. */
-		if(address >= (end_of_kern_static - 0xf8000000)) {
-			put_pte(address, pte_val(sun4c_mk_pte(address, SUN4C_PAGE_KERNEL)));
-			pg_table = sun4c_pte_offset((pmd_t *) sun4c_pgd_offset(&init_task, address), address);
-			*pg_table = sun4c_mk_pte(address, SUN4C_PAGE_KERNEL);
-			seg_used = 1; /* This segmap is now in use */
-		}
-
-		curpte++;
-		if(curpte > 63) {
-			/* Mark as used, in mem_init we'll mark it PSEG_KERNEL
-			 * if necessary.
-			 */
-			phys_seg_map[curseg] = PSEG_USED;
-			curseg++;
-			curpte = 0;
-			seg_used = 0; /* Reset state */
-		}
-		address += PAGE_SIZE;
+		bank_iter++;
+		first_phys = sp_banks[bank_iter].base_addr;
+		last_phys = (first_phys + sp_banks[bank_iter].num_bytes);
+		addr = first_phys;
+	}
+	if(addr != 0xdeadbeef) {
+		printk("paging_init: DOUBLE BOTCH! halting...\n");
+		halt();
 	}
 
-
-	/* Unmap first page to catch NULL pointer dereferences */
-	put_pte((unsigned long) 0x0, 0x0);
-	put_pte((unsigned long) 0xf8000000, 0x0);
-	pg_table = (pte_t *) sun4c_pgd_page(*sun4c_pgd_offset(&init_task,0));
-	sun4c_pte_clear(pg_table);
-	pg_table = (pte_t *) sun4c_pgd_page(*sun4c_pgd_offset(&init_task,0xf8000000));
-	sun4c_pte_clear(pg_table);
-
-	/* Now make the rest of the virtual segmaps point to
-	 * the invalid physical segmap.
+	/* Now map the kernel, and mark the segmaps as PSEG_KERN.
+	 *
+	 * NOTE: The first address of the upper kernel mapping must be
+	 *       segment aligned.
 	 */
-#ifdef DEBUG_PAGING
-	printk("Invalidating rest of segmap...");
-#endif
-	address=SUN4C_PGDIR_ALIGN(address);
-	while(address < (0x1fffffff)) {
-		put_segmap((address&SUN4C_PGDIR_MASK), invalid_segment);
-		pg_dir = sun4c_pgd_offset(&init_task, address);
-		pgd_val(*pg_dir) = 0;
-		address += SUN4C_PGDIR_SIZE;
-	}
-	/* This is the hole in the address space */
-	while(address < 0xe0000000) {
-		pg_dir = sun4c_pgd_offset(&init_task, address);
-		pgd_val(*pg_dir) = 0;
-		address += SUN4C_PGDIR_SIZE;
-	}
-	address=SUN4C_PGDIR_ALIGN(0xe0000000);
-	while(address < (0xf8000000)) {  /* Don't stomp on the kernel */
-		put_segmap((address&SUN4C_PGDIR_MASK), invalid_segment);
-		pg_dir = sun4c_pgd_offset(&init_task, address);
-		pgd_val(*pg_dir) = 0;
-		address += SUN4C_PGDIR_SIZE;
-	}
-#ifdef DEBUG_PAGING
-	printk("done\n");
-#endif
-	start_mem = PAGE_ALIGN(start_mem);
-
-	b=SUN4C_PGDIR_ALIGN((end_of_kern_static - 0xf8000000))>>SUN4C_PGDIR_SHIFT;
-	c= (char *)0xf8000000;
-
-#ifdef DEBUG_PAGING
-	printk("mapping kernel in all contexts...\n");
-#endif
-	for(a=0; a<b; a++) {
-		for(i=0; i<num_contexts; i++) {
-			/* map the kernel virt_addrs */
-			(*(romvec->pv_setctxt))(i, (char *) c, a);
-		}
-		c += SUN4C_PGDIR_SIZE;
+	if(kern_begin & (~SUN4C_PGDIR_MASK)) {
+		printk("paging_init: Kernel not segmap aligned, halting...\n");
+		halt();
 	}
 
-	/* Make the kernel text unwritable and cacheable, the prom
-	 * loaded our text as writable, only sneaky sunos kernels need
-	 * self-modifying code.
+	printk("Mapping the kernel\n");
+	/* Mark the segmaps so that our phys_seg allocator doesn't try to
+	 * use them for TLB misses.
 	 */
-
-	a= (unsigned long) &etext;
-	mask=~(PTE_NC|PTE_W);    /* make cacheable + not writable */
-
-	/* must do for every segment since kernel uses all contexts
-	 * and unlike some sun kernels I know of, we can't hard wire
-	 * context 0 just for the kernel, that is unnecessary.
-	 */
-
-	for(i=0; i<num_contexts; i++) {
-		b=(((unsigned long) &empty_zero_page)+PAGE_SIZE);
-
-		switch_to_context(i);
-		for(;b<a; b+=PAGE_SIZE) {
-			put_pte(b, (get_pte(b) & mask));
+	for(addr=kern_begin; addr < kern_end; addr += SUN4C_PGDIR_SIZE) {
+		if(get_segmap(addr) == invalid_segment) {
+			printk("paging_init: AIEEE, Kernel has invalid mapping, halting...\n");
+			halt();
 		}
+		phys_seg = get_segmap(addr);
+		phys_seg_map[phys_seg] = PSEG_KERNEL;
+		/* Map this segment in every context */
+		for(i=0; i<num_contexts; i++)
+			(*romvec->pv_setctxt)(i, (char *) addr, phys_seg);
 	}
 
-	invalidate(); /* flush the virtual address cache */
-	switch_to_context(0);
+	pg_table = (pte_t *) start_mem; start_mem += SUN4C_PAGE_TABLE_SIZE;
+	for(addr=kern_begin; addr < kern_end; addr += PAGE_SIZE) {
+		pg_dir = sun4c_pgd_offset(&init_task, addr);
+		sun4c_pgd_set(pg_dir, pg_table);
+		pte_val(*pg_table++) = get_pte(addr);
+		if(((unsigned long) pg_table) == start_mem)
+			start_mem += SUN4C_PAGE_TABLE_SIZE;
+		/* Make text pages not writable */
+		if((addr > (unsigned long) (&empty_zero_page)) &&
+		   (addr < (unsigned long) (&etext)))
+			put_pte(addr, (get_pte(addr) & (~PTE_W)));
+	}
 
-	/* Initialize every ctx_task to NULL which means unallocated. */
-	for(i=0; i<MAX_CTXS; i++) ctx_tasks[i] = NULL;
-	ctx_tasks_last_frd = 0;
+	/* Finally map the prom's address space.  Any segments that
+	 * are not the invalid segment are marked as PSEG_RESV so
+	 * they are never re-allocated.  This guarentees the PROM
+	 * a sane state if we have to return execution over to it.
+	 * Our kernel static tables make it look like nothing is
+	 * mapped in these segments, if we get a page fault for
+	 * a prom address either the user is gonna die or the kernel
+	 * is doing something *really* bad.
+	 */
+	if(prom_begin & (~SUN4C_PGDIR_MASK)) {
+		printk("paging_init: Boot PROM not segmap aligned, halting...\n");
+		halt();
+	}
 
-#if 0
-	/* DUMP */
-	address = 0;
-	printk("Done initialization, dumping page tables for your pleasure\n");
-	while(address < 0xf8000000) {
-		if(pgd_val(*sun4c_pgd_offset(&init_task, address))) {
-			printk("addr<%08lx> pgd<%08lx> ", (unsigned long) address,
-			       (unsigned long) pgd_val(*sun4c_pgd_offset(&init_task, address)));
-			printk("pte's:\n");
-			for(i=0; i<SUN4C_PTRS_PER_PTE; i++) {
-				printk("<%08lx>", (unsigned long) pte_val(*sun4c_pte_offset((pmd_t *) sun4c_pgd_offset(&init_task, (address + (i*PAGE_SIZE))), (address + (i*PAGE_SIZE)))));
-			}
-			printk("\n");
+	printk("Mapping the boot PROM\n");
+	min_prom_segmap = 254;
+	for(addr=prom_begin; addr < prom_end; addr += SUN4C_PGDIR_SIZE) {
+		if(get_segmap(addr) == invalid_segment)
+			continue;
+		phys_seg = get_segmap(addr);
+		if(phys_seg < min_prom_segmap) min_prom_segmap = phys_seg;
+		phys_seg_map[phys_seg] = PSEG_RSV;
+		pg_dir = sun4c_pgd_offset(&init_task, addr);
+		pgd_val(*pg_dir) = 0;
+		/* Map this segment in every context */
+		for(i=0; i<num_contexts; i++)
+			(*romvec->pv_setctxt)(i, (char *) addr, phys_seg);
+	}
+
+	/* Finally, unmap kernel page zero.  This is really two pages, one
+	 * at the low mapping (0x0) and one at the high mapping (0xf8000000).
+	 */
+	pg_dir = sun4c_pgd_offset(&init_task, 0x0);
+	pg_table = sun4c_pte_offset((pmd_t *) pg_dir, 0x0);
+	pte_val(*pg_table) = 0x0;
+	put_pte(0x0, 0x0);
+	pg_dir = sun4c_pgd_offset(&init_task, 0xf8000000);
+	pg_table = sun4c_pte_offset((pmd_t *) pg_dir, 0xf8000000);
+	pte_val(*pg_table) = 0x0;
+	put_pte(0xf8000000, 0x0);
+
+	invalidate();
+
+	/* Hard pin down the IO area segmaps */
+	printk("Allocating IO space segmaps\n");
+	phys_seg = (min_prom_segmap - 1);
+	for(addr = IOBASE_VADDR; addr < (IOBASE_VADDR + IOBASE_LEN);
+	    addr += SUN4C_PGDIR_SIZE) {
+		if(addr & (~SUN4C_PGDIR_MASK)) {
+			printk("paging_init: IO segment not aligned, halting...\n");
+			halt();
 		}
-		address += SUN4C_PGDIR_SIZE;
-	   }
-	halt();
-#endif
+		phys_seg_map[phys_seg] = PSEG_RSV; /* Don't touch */
+		put_segmap(addr, phys_seg--);
+	}
 
+	/* That should be it. */
 	return start_mem;
 }
 
