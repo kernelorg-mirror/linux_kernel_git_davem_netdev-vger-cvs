@@ -1,4 +1,4 @@
-# $Id: Makefile,v 1.1 1996-12-26 09:43:43 davem Exp $
+# $Id: Makefile,v 1.2 1996-12-27 17:28:20 davem Exp $
 # sparc64/Makefile
 #
 # Makefile for the architecture dependent flags and dependencies on the
@@ -11,12 +11,19 @@
 # line...
 SHELL  =/bin/bash
 
+CC		= sparc64-linux-gcc -D__KERNEL__ -I$(TOPDIR)/include
+AS		= sparc64-linux-as
+LD		= sparc64-linux-ld
+NM		= sparc64-linux-nm
+AR		= sparc64-linux-ar
+RANLIB		= sparc64-linux-ranlib
+
 #
 # Uncomment the first CFLAGS if you are doing kgdb source level
 # debugging of the kernel to get the proper debugging information.
 
-#CFLAGS := $(CFLAGS) -g -pipe -mmedany
-CFLAGS := $(CFLAGS) -pipe -mmedany
+#CFLAGS := $(CFLAGS) -g -pipe
+CFLAGS := $(CFLAGS) -pipe
 
 LINKFLAGS = -N -Ttext 0xFFFFF80000008000
 
