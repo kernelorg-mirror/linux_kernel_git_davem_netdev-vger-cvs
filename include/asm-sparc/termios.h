@@ -94,8 +94,8 @@ struct sunos_ttysize {
 #define TIOCOUTQ	_IOR('t', 115, int)
 #define TIOCGLTC        _IOR('t', 116, struct ltchars) /* SunOS Specific */
 #define TIOCSLTC        _IOW('t', 117, struct ltchars) /* SunOS Specific */
-#define TIOCSPGRP	_IOW('t', 118, int)
-#define TIOCGPGRP	_IOR('t', 119, int)
+/* 118 is the non-posix setpgrp tty ioctl */
+/* 119 is the non-posix getpgrp tty ioctl */
 #define TIOCCDTR        _IO('t', 120) /* SunOS Specific */
 #define TIOCSDTR        _IO('t', 121) /* SunOS Specific */
 #define TIOCCBRK        _IO('t', 122) /* SunOS Specific */
@@ -106,6 +106,8 @@ struct sunos_ttysize {
 #define TIOCLBIS        _IOW('t', 127, int) /* SunOS Specific */
 #define TIOCISPACE      _IOR('t', 128, int) /* SunOS Specific */
 #define TIOCISIZE       _IOR('t', 129, int) /* SunOS Specific */
+#define TIOCSPGRP	_IOW('t', 130, int)
+#define TIOCGPGRP	_IOR('t', 131, int)
 #define TIOCSCTTY	_IO('t', 132)
 
 /* Little f */
