@@ -10,18 +10,11 @@
 typedef void *phandle;
 typedef void *ihandle;
 
-extern ihandle prom_stdout;
-extern ihandle prom_chosen;
-extern phandle cpu_node;
-#ifdef CONFIG_ABSTRACT_CONSOLE
 #ifndef FB_MAX
 #define FB_MAX	8	/* I don't want to include the whole console stuff */
 #endif
-extern char prom_display_paths[FB_MAX][128];
+extern char *prom_display_paths[FB_MAX];
 extern unsigned int prom_num_displays;
-#else /* !CONFIG_ABSTRACT_CONSOLE */
-extern char prom_display_path[128];
-#endif /* !CONFIG_ABSTRACT_CONSOLE */
 
 struct address_range {
 	unsigned int space;
@@ -65,14 +58,13 @@ struct device_node {
 	struct	device_node *allnext;	/* next in list of all nodes */
 };
 
+struct prom_args;
+typedef void (*prom_entry)(struct prom_args *);
+
 /* Prototypes */
 void abort(void);
-void prom_exit(void);
-void *call_prom(const char *service, int nargs, int nret, ...);
-void prom_print(const char *msg);
-void prom_init(char *params, int unused, void (*)(void *));
-void set_prom_callback(void);
-unsigned long copy_device_tree(unsigned long, unsigned long);
+void prom_init(int, int, prom_entry);
+void finish_device_tree(void);
 struct device_node *find_devices(const char *name);
 struct device_node *find_type_devices(const char *type);
 struct device_node *find_path_device(const char *path);
