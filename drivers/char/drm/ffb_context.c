@@ -1,4 +1,4 @@
-/* $Id: ffb_context.c,v 1.2 2000-06-01 04:24:39 davem Exp $
+/* $Id: ffb_context.c,v 1.3 2000-06-09 03:46:53 davem Exp $
  * ffb_context.c: Creator/Creator3D DRI/DRM context switching.
  *
  * Copyright (C) 2000 David S. Miller (davem@redhat.com)
@@ -67,6 +67,16 @@ static void ffb_save_context(ffb_dev_priv_t *fpriv, int idx)
 		ctx->fontxy = upa_readl(&ffb->fontxy);
 		ctx->fontw = upa_readl(&ffb->fontw);
 		ctx->fontinc = upa_readl(&ffb->fontinc);
+
+		/* stencil/stencilctl only exists on FFB2+ and later
+		 * due to the introduction of 3DRAM-III.
+		 */
+		if (fpriv->ffb_type == ffb2_vertical_plus ||
+		    fpriv->ffb_type == ffb2_horizontal_plus) {
+			ctx->stencil = upa_readl(&ffb->stencil);
+			ctx->stencilctl = upa_readl(&ffb->stencilctl);
+		}
+
 		for (i = 0; i < 32; i++)
 			ctx->area_pattern[i] = upa_readl(&ffb->pattern[i]);
 		ctx->ucsr = upa_readl(&ffb->ucsr);
@@ -131,15 +141,15 @@ static void ffb_save_context(ffb_dev_priv_t *fpriv, int idx)
 
 	/* These registers/features only exist on FFB2 and later chips. */
 	if (fpriv->ffb_type >= ffb2_prototype) {
-		ctx->dcss1 = upa_readl(&ffb->dcss1);	/* Alternate Depth Cue Scale Slope 1 */
-		ctx->dcss2 = upa_readl(&ffb->dcss2);	/* Alternate Depth Cue Scale Slope 2 */
-		ctx->dcss2 = upa_readl(&ffb->dcss3);	/* Alternate Depth Cue Scale Slope 3 */
-		ctx->dcs2  = upa_readl(&ffb->dcs2);		/* Alternate Depth Cue Scale 2 */
-		ctx->dcs3  = upa_readl(&ffb->dcs3);		/* Alternate Depth Cue Scale 3 */
-		ctx->dcs4  = upa_readl(&ffb->dcs4);		/* Alternate Depth Cue Scale 4 */
-		ctx->dcd2  = upa_readl(&ffb->dcd2);		/* Alternate Depth Cue Depth 2 */
-		ctx->dcd3  = upa_readl(&ffb->dcd3);		/* Alternate Depth Cue Depth 3 */
-		ctx->dcd4  = upa_readl(&ffb->dcd4);		/* Alternate Depth Cue Depth 4 */
+		ctx->dcss1 = upa_readl(&ffb->dcss1);	/* Depth Cue Scale Slope 1 */
+		ctx->dcss2 = upa_readl(&ffb->dcss2);	/* Depth Cue Scale Slope 2 */
+		ctx->dcss2 = upa_readl(&ffb->dcss3);	/* Depth Cue Scale Slope 3 */
+		ctx->dcs2  = upa_readl(&ffb->dcs2);	/* Depth Cue Scale 2 */
+		ctx->dcs3  = upa_readl(&ffb->dcs3);	/* Depth Cue Scale 3 */
+		ctx->dcs4  = upa_readl(&ffb->dcs4);	/* Depth Cue Scale 4 */
+		ctx->dcd2  = upa_readl(&ffb->dcd2);	/* Depth Cue Depth 2 */
+		ctx->dcd3  = upa_readl(&ffb->dcd3);	/* Depth Cue Depth 3 */
+		ctx->dcd4  = upa_readl(&ffb->dcd4);	/* Depth Cue Depth 4 */
 
 		/* And stencil/stencilctl only exists on FFB2+ and later
 		 * due to the introduction of 3DRAM-III.
@@ -159,7 +169,7 @@ static void ffb_save_context(ffb_dev_priv_t *fpriv, int idx)
 	ctx->ucsr = upa_readl(&ffb->ucsr);
 }
 
-static void ffb_restore_context(ffb_dev_priv_t *fpriv, int idx)
+static void ffb_restore_context(ffb_dev_priv_t *fpriv, int old, int idx)
 {
 	ffb_fbcPtr ffb = fpriv->regs;
 	struct ffb_hw_context *ctx;
@@ -174,6 +184,12 @@ static void ffb_restore_context(ffb_dev_priv_t *fpriv, int idx)
 		 * of state.
 		 */
 		upa_writel(ctx->drawop, &ffb->drawop);
+
+		/* If we were restoring the vertex registers, this is where
+		 * we would do it.  We would restore 32 32-bit words starting
+		 * at ffb->suvtx.
+		 */
+
 		upa_writel(ctx->ppc, &ffb->ppc);
 		upa_writel(ctx->wid, &ffb->wid);
 		upa_writel(ctx->fg,  &ffb->fg);
@@ -190,6 +206,20 @@ static void ffb_restore_context(ffb_dev_priv_t *fpriv, int idx)
 		upa_writel(ctx->fontxy, &ffb->fontxy);
 		upa_writel(ctx->fontw, &ffb->fontw);
 		upa_writel(ctx->fontinc, &ffb->fontinc);
+
+		/* stencil/stencilctl only exists on FFB2+ and later
+		 * due to the introduction of 3DRAM-III.
+		 */
+		if (fpriv->ffb_type == ffb2_vertical_plus ||
+		    fpriv->ffb_type == ffb2_horizontal_plus) {
+			upa_writel(ctx->stencil, &ffb->stencil);
+			upa_writel(ctx->stencilctl, &ffb->stencilctl);
+			upa_writel(0x80000000, &ffb->fbc);
+			upa_writel((ctx->stencilctl | 0x80000),
+				   &ffb->rawstencilctl);
+			upa_writel(ctx->fbc, &ffb->fbc);
+		}
+
 		for (i = 0; i < 32; i++)
 			upa_writel(ctx->area_pattern[i], &ffb->pattern[i]);
 		upa_writel((ctx->ucsr & 0xf0000), &ffb->ucsr);
@@ -254,15 +284,15 @@ static void ffb_restore_context(ffb_dev_priv_t *fpriv, int idx)
 
 	/* These registers/features only exist on FFB2 and later chips. */
 	if (fpriv->ffb_type >= ffb2_prototype) {
-		upa_writel(ctx->dcss1, &ffb->dcss1);	/* Alternate Depth Cue Scale Slope 1 */
-		upa_writel(ctx->dcss2, &ffb->dcss2);	/* Alternate Depth Cue Scale Slope 2 */
-		upa_writel(ctx->dcss3, &ffb->dcss2);	/* Alternate Depth Cue Scale Slope 3 */
-		upa_writel(ctx->dcs2, &ffb->dcs2);	/* Alternate Depth Cue Scale 2 */
-		upa_writel(ctx->dcs3, &ffb->dcs3);	/* Alternate Depth Cue Scale 3 */
-		upa_writel(ctx->dcs4, &ffb->dcs4);	/* Alternate Depth Cue Scale 4 */
-		upa_writel(ctx->dcd2, &ffb->dcd2);	/* Alternate Depth Cue Depth 2 */
-		upa_writel(ctx->dcd3, &ffb->dcd3);	/* Alternate Depth Cue Depth 3 */
-		upa_writel(ctx->dcd4, &ffb->dcd4);	/* Alternate Depth Cue Depth 4 */
+		upa_writel(ctx->dcss1, &ffb->dcss1);	/* Depth Cue Scale Slope 1 */
+		upa_writel(ctx->dcss2, &ffb->dcss2);	/* Depth Cue Scale Slope 2 */
+		upa_writel(ctx->dcss3, &ffb->dcss2);	/* Depth Cue Scale Slope 3 */
+		upa_writel(ctx->dcs2, &ffb->dcs2);	/* Depth Cue Scale 2 */
+		upa_writel(ctx->dcs3, &ffb->dcs3);	/* Depth Cue Scale 3 */
+		upa_writel(ctx->dcs4, &ffb->dcs4);	/* Depth Cue Scale 4 */
+		upa_writel(ctx->dcd2, &ffb->dcd2);	/* Depth Cue Depth 2 */
+		upa_writel(ctx->dcd3, &ffb->dcd3);	/* Depth Cue Depth 3 */
+		upa_writel(ctx->dcd4, &ffb->dcd4);	/* Depth Cue Depth 4 */
 
 		/* And stencil/stencilctl only exists on FFB2+ and later
 		 * due to the introduction of 3DRAM-III.
@@ -343,7 +373,7 @@ int ffb_context_switch(drm_device_t *dev, int old, int new)
         
 	FFBWait(fpriv->regs);
 	ffb_save_context(fpriv, old);
-	ffb_restore_context(fpriv, new);
+	ffb_restore_context(fpriv, old, new);
 	FFBWait(fpriv->regs);
         
 	dev->last_context = new;
