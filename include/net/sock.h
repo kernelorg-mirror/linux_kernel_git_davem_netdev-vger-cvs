@@ -363,6 +363,10 @@ struct sock
 	__u16			sport;		/* Source port				*/
 	__u16			dport;		/* Destination port			*/
 
+	unsigned short		family;
+	unsigned char		reuse,
+				nonagle;
+
 	int			sock_readers;	/* user count				*/
 	int			rcvbuf;
 
@@ -385,13 +389,11 @@ struct sock
 	volatile char		dead,
 				done,
 				urginline,
-				reuse,
 				keepopen,
 				linger,
 				destroy,
 				no_check,
 				broadcast,
-				nonagle,
 				bsdism;
 	unsigned char		debug;
 	int			proc;
@@ -404,7 +406,6 @@ struct sock
 	struct sk_buff_head	back_log,
 	                        error_queue;
 
-	unsigned short		family;
 	struct proto		*prot;
 
 /*
