@@ -29,11 +29,13 @@
 1.7:
 	6/26/96: Bug fix for multiple ledmas, miguel.
 1.8:
-        Stole multicast code from depca.c, fixed lance_tx. 
+        Stole multicast code from depca.c, fixed lance_tx.
+1.9:
+        Fixed the multicast code (Pedro Roque)
 */
 #undef DEBUG_DRIVER
 static char *version =
-	"sunlance.c:v1.8 29/Jul/96 Miguel de Icaza (miguel@nuclecu.unam.mx)\n";
+	"sunlance.c:v1.9 21/Aug/96 Miguel de Icaza (miguel@nuclecu.unam.mx)\n";
 
 static char *lancestr = "LANCE";
 static char *lancedma = "LANCE DMA";
@@ -787,12 +789,11 @@ static void lance_load_multicast (struct device *dev)
 {
 	struct lance_private *lp = (struct lance_private *) dev->priv;
 	volatile struct lance_init_block *ib = lp->init_block;
-	volatile u8 *mcast_table = (u8 *)&ib->filter;
+	volatile u16 *mcast_table = (u16 *)&ib->filter;
 	struct dev_mc_list *dmi=dev->mc_list;
 	char *addrs;
-	u16 hashcode;
 	int i, j, bit, byte;
-	s32 crc, poly = CRC_POLYNOMIAL_BE;
+	u32 crc, poly = CRC_POLYNOMIAL_LE;
 	
 	/* set all multicast bits */
 	if (dev->flags & IFF_ALLMULTI){ 
@@ -816,13 +817,20 @@ static void lance_load_multicast (struct device *dev)
 		crc = 0xffffffff;
 		for (byte = 0; byte < 6; byte++)
 			for (bit = *addrs++, j = 0; j < 8; j++, bit>>=1)
-				crc = (crc << 1) ^ ((((crc<0?1:0) ^ bit) & 0x01) ? poly : 0);
-		hashcode = (crc & 1);
-		for (j = 0; j < 5; j++) 
-			hashcode = (hashcode << 1) | ((crc >>= 1) & 1);
-		byte = hashcode >> 3;
-		bit  = 1 << (hashcode & 0x07);
-		mcast_table [byte] |= bit;
+			{
+				int test;
+
+				test = ((bit ^ crc) & 0x01);
+				crc >>= 1;
+
+				if (test)
+				{
+					crc = crc ^ poly;
+				}
+			}
+		
+		crc = crc >> 26;
+		mcast_table [crc >> 4] |= 1 << (crc & 0xf);
 	}
 	return;
 }
