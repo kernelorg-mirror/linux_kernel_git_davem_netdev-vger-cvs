@@ -17,13 +17,13 @@
  */
 
 /* This driver should, in theory, work with any parallel port that has an
- * appropriate low-level driver; all I/O is done through the parport abstraction
- * layer.  There is a performance penalty for this, but parallel ports are
- * comparitively low-speed devices anyway.  It should be possible to eliminate or
- * reduce this overhead in the common case, as well.
+ * appropriate low-level driver; all I/O is done through the parport
+ * abstraction layer.  There is a performance penalty for this, but parallel
+ * ports are comparitively low-speed devices anyway.  It should be possible
+ * to eliminate or reduce this overhead in the common case, as well.
  *
- * If this driver is built into the kernel, you can configure it using the kernel
- * command-line.  For example:
+ * If this driver is built into the kernel, you can configure it using the
+ * kernel command-line.  For example:
  *
  *      lp=parport1,none,parport2	(bind lp0 to parport1, disable lp1 and
  *					 bind lp2 to parport2)
@@ -32,16 +32,17 @@
  *				         have printers attached, as determined
  *					 by the IEEE-1284 autoprobe)
  * 
- *      lp=reset			(reset the printer during initialisation)
+ *      lp=reset			(reset the printer during 
+ *					 initialisation)
  *
  *	lp=off				(disable the printer driver entirely)
  *
- * If the driver is loaded as a module, similar functionality is available using
- * module parameters.  The equivalent of the above commands would be:
+ * If the driver is loaded as a module, similar functionality is available
+ * using module parameters.  The equivalent of the above commands would be:
  *
- *	# insmod lp.o parport=1,-1,2	(use -1 for disabled ports, since module
- *					 parameters do not allow you to mix textual
- *					 and numeric values)
+ *	# insmod lp.o parport=1,-1,2	(use -1 for disabled ports, since
+ *					 module parameters do not allow you
+ *					 to mix textual and numeric values)
  *
  *      # insmod lp.o autoprobe=1
  *
@@ -103,47 +104,22 @@ struct lp_struct lp_table[LP_NO] =
 #undef LP_DEBUG
 #undef LP_READ_DEBUG
 
-/* --- parport support functions ------------------------------- */
-
-static inline void lp_parport_release (int minor)
-{
-	parport_release (lp_table[minor].dev);
-	lp_table[minor].should_relinquish = 0;
-}
-
-static inline void lp_parport_claim (int minor)
-{
-	if (parport_claim (lp_table[minor].dev))
-		sleep_on (&lp_table[minor].lp_wait_q);
-}
-
-static void lp_wakeup(void *ref)
-{
-	struct lp_struct *lp_dev = (struct lp_struct *) ref;
-
-	if (!waitqueue_active (&lp_dev->lp_wait_q))
-		return;	/* Wake up whom? */
-
-	/* Claim the Parport */
-	if (parport_claim(lp_dev->dev))
-		return;	/* Shouldn't happen */
-
-	wake_up(&lp_dev->lp_wait_q);
-}
+/* --- parport support ----------------------------------------- */
 
 static int lp_preempt(void *handle)
 {
-	struct lp_struct *lps = (struct lp_struct *)handle;
+       struct lp_struct *lps = (struct lp_struct *)handle;
 
-	if (waitqueue_active (&lps->lp_wait_q))
-		wake_up_interruptible(&lps->lp_wait_q);
+       /* Just remember that someone wants the port */
+       lps->should_relinquish = 1;
 
-	/* Just remember that someone wants the port */
-	lps->should_relinquish = 1;
+       if (waitqueue_active (&lps->lp_wait_q))
+               wake_up_interruptible(&lps->lp_wait_q);
 
-	/* Don't actually release the port now */
-	return 1;
+       /* Don't actually release the port now */
+       return 1;
 }
+
 
 /* --- low-level port access ----------------------------------- */
 
@@ -151,27 +127,24 @@ static int lp_preempt(void *handle)
 #define r_str(x)	(parport_read_status(lp_table[(x)].dev->port))
 #define w_ctr(x,y)	do { parport_write_control(lp_table[(x)].dev->port, (y)); } while (0)
 #define w_dtr(x,y)	do { parport_write_data(lp_table[(x)].dev->port, (y)); } while (0)
+#define lp_parport_release(x)	do { parport_release(lp_table[(x)].dev); } while (0);
+#define lp_parport_claim(x)	do { parport_claim_or_block(lp_table[(x)].dev); } while (0);
 
-static inline void lp_schedule (int minor)
+static __inline__ void lp_schedule (int minor)
 {
-	if (lp_table[minor].should_relinquish) {
-		lp_parport_release (minor);
-		schedule ();
-		lp_parport_claim (minor);
-	}
-	else
+	if (parport_yield (lp_table[minor].dev, 1) == 1 && need_resched)
 		schedule ();
 }
 
 static int lp_reset(int minor)
 {
 	int retval;
-	lp_parport_claim(minor);
+	lp_parport_claim (minor);
 	w_ctr(minor, LP_PSELECP);
-	udelay(LP_DELAY);
+	udelay (LP_DELAY);
 	w_ctr(minor, LP_PSELECP | LP_PINITP);
 	retval = r_str(minor);
-	lp_parport_release(minor);
+	lp_parport_release (minor);
 	return retval;
 }
 
@@ -189,10 +162,9 @@ static inline int lp_char(char lpchar, int minor)
 	struct lp_stats *stats;
 
 	do {
-		status = r_str(minor);
+		status = r_str (minor);
 		count++;
-		if (need_resched || lp_table[minor].should_relinquish)
-			lp_schedule (minor);
+		lp_schedule (minor);
 	} while (!LP_READY(minor, status) && count < LP_CHAR(minor));
 
 	if (count == LP_CHAR(minor))
@@ -247,7 +219,7 @@ static void lp_interrupt(int irq, void *dev_id, struct pt_regs *regs)
 
 static void lp_error(int minor)
 {
-	if (LP_POLLING(minor) || lp_table[minor].should_relinquish) {
+	if (LP_POLLING(minor)) {
 		current->state = TASK_INTERRUPTIBLE;
 		current->timeout = jiffies + LP_TIMEOUT_POLLED;
 		lp_schedule (minor);
@@ -369,7 +341,6 @@ static ssize_t lp_write(struct file * file, const char * buf,
 	lp_table[minor].lastcall = jiffies;
 
  	/* Claim Parport or sleep until it becomes available
- 	 * (see lp_wakeup() for details)
  	 */
  	lp_parport_claim (minor);
 
@@ -412,7 +383,6 @@ static ssize_t lp_read(struct file * file, char * buf,
 	unsigned int minor=MINOR(file->f_dentry->d_inode->i_rdev);
 	
  	/* Claim Parport or sleep until it becomes available
- 	 * (see lp_wakeup() for details)
  	 */
  	lp_parport_claim (minor);
 
@@ -704,7 +674,7 @@ __initfunc(void lp_setup(char *str, int *ints))
 int lp_register(int nr, struct parport *port)
 {
 	lp_table[nr].dev = parport_register_device(port, "lp", 
-						   lp_preempt, lp_wakeup,
+						   lp_preempt, NULL,
 						   lp_interrupt, 
 						   PARPORT_DEV_TRAN,
 						   (void *) &lp_table[nr]);

@@ -1,12 +1,13 @@
-/* $Id: parport_share.c,v 1.9 1997/12/03 06:17:52 davem Exp $
+/* $Id: parport_share.c,v 1.10 1997/12/22 22:03:36 philip Exp $
  * Parallel-port resource manager code.
  * 
  * Authors: David Campbell <campbell@tirian.che.curtin.edu.au>
  *          Tim Waugh <tim@cyberelk.demon.co.uk>
- *	    Jose Renau <renau@acm.org>
+ *          Jose Renau <renau@acm.org>
+ *          Philip Blundell <philb@gnu.org>
  *
  * based on work by Grant Guenther <grant@torque.net>
- *              and Philip Blundell <Philip.Blundell@pobox.com>
+ *              and Philip Blundell
  */
 
 #include <linux/tasks.h>
@@ -18,6 +19,7 @@
 #include <linux/ioport.h>
 #include <linux/kernel.h>
 #include <linux/malloc.h>
+#include <linux/sched.h>
 
 #include <linux/config.h>
 
@@ -26,6 +28,8 @@
 #endif
 
 #undef PARPORT_PARANOID
+
+#define PARPORT_DEFAULT_TIMESLICE	(HZ/10)
 
 static struct parport *portlist = NULL, *portlist_tail = NULL;
 static int portcount = 0;
@@ -48,8 +52,8 @@ struct parport *parport_enumerate(void)
 
 void parport_null_intr_func(int irq, void *dev_id, struct pt_regs *regs)
 {
-	/* NULL function - Does nothing */
-	return;
+	/* Null function - does nothing.  IRQs are pointed here whenever
+	   there is no real handler for them.  */
 }
 
 struct parport *parport_register_port(unsigned long base, int irq, int dma,
@@ -58,9 +62,8 @@ struct parport *parport_register_port(unsigned long base, int irq, int dma,
 	struct parport *tmp;
 
 	/* Check for a previously registered port.
-	 * NOTE: we will ignore irq and dma if we find a previously
-	 * registered device.
-	 */
+	   NOTE: we will ignore irq and dma if we find a previously
+	   registered device.  */
 	for (tmp = portlist; tmp; tmp = tmp->next) {
 		if (tmp->base == base)
 			return tmp;
@@ -91,7 +94,7 @@ struct parport *parport_register_port(unsigned long base, int irq, int dma,
 	}
 	sprintf(tmp->name, "parport%d", portcount);
 
-	/* Here we chain the entry to our list. */
+	/* Chain the entry to our list. */
 	if (portlist_tail)
 		portlist_tail->next = tmp;
 	portlist_tail = tmp;
@@ -203,6 +206,9 @@ struct pardevice *parport_register_device(struct parport *port, const char *name
 	inc_parport_count();
 	port->ops->inc_use_count();
 
+	init_waitqueue(&tmp->wait_q);
+	tmp->timeslice = PARPORT_DEFAULT_TIMESLICE;
+
 	return tmp;
 }
 
@@ -210,15 +216,18 @@ void parport_unregister_device(struct pardevice *dev)
 {
 	struct parport *port;
 
+#ifdef PARPORT_PARANOID
 	if (dev == NULL) {
 		printk(KERN_ERR "parport_unregister_device: passed NULL\n");
 		return;
 	}
+#endif
 
 	port = dev->port;
 
 	if (port->cad == dev) {
-		printk(KERN_WARNING "%s: refused to unregister currently active device %s.\n", port->name, dev->name);
+		printk(KERN_WARNING "%s: refused to unregister "
+		       "currently active device %s.\n", port->name, dev->name);
 		return;
 	}
 
@@ -247,94 +256,133 @@ void parport_unregister_device(struct pardevice *dev)
 
 int parport_claim(struct pardevice *dev)
 {
-	struct pardevice *pd1;
+	struct pardevice *oldcad;
+	struct parport *port = dev->port;
 
-	if (dev->port->cad == dev) {
+	if (port->cad == dev) {
 		printk(KERN_INFO "%s: %s already owner\n",
 			   dev->port->name,dev->name);
 		return 0;
 	}
 
 	/* Preempt any current device */
-	pd1 = dev->port->cad;
-	if (dev->port->cad) {
-		if (dev->port->cad->preempt) {
-			if (dev->port->cad->preempt(dev->port->cad->private))
+	if ((oldcad = port->cad)) {
+		if (oldcad->preempt) {
+			if (oldcad->preempt(oldcad->private))
 				return -EAGAIN;
-			dev->port->ops->save_state(dev->port, dev->state);
+			port->ops->save_state(port, dev->state);
 		} else
 			return -EAGAIN;
-	}
 
-	/* Watch out for bad things */
-	if (dev->port->cad != pd1) {
-		printk(KERN_WARNING "%s: death while preempting %s\n",
-		       dev->port->name, dev->name);
-		if (dev->port->cad)
-			return -EAGAIN;
+		if (port->cad != oldcad) {
+			printk(KERN_WARNING 
+			       "%s: %s released port when preempted!\n",
+			       port->name, oldcad->name);
+			if (port->cad)
+				return -EAGAIN;
+		}
 	}
 
 	/* Now we do the change of devices */
-	dev->port->cad = dev;
+	port->cad = dev;
 
 	/* Swap the IRQ handlers. */
-	if (dev->port->irq != PARPORT_IRQ_NONE) {
-		if (pd1 && pd1->irq_func) {
-			free_irq(dev->port->irq,pd1->private);
-			request_irq(dev->port->irq, parport_null_intr_func,
-				    SA_INTERRUPT, dev->port->name, NULL);
+	if (port->irq != PARPORT_IRQ_NONE) {
+		if (oldcad && oldcad->irq_func) {
+			free_irq(port->irq, oldcad->private);
+			request_irq(port->irq, parport_null_intr_func,
+				    SA_INTERRUPT, port->name, NULL);
 		}
 		if (dev->irq_func) {
-			free_irq(dev->port->irq, NULL);
-			request_irq(dev->port->irq, dev->irq_func,
+			free_irq(port->irq, NULL);
+			request_irq(port->irq, dev->irq_func,
 				    SA_INTERRUPT, dev->name, dev->private);
 		}
 	}
 
 	/* Restore control registers */
-	dev->port->ops->restore_state(dev->port, dev->state);
+	port->ops->restore_state(port, dev->state);
+
+	dev->time = jiffies;
 
 	return 0;
 }
 
+int parport_claim_or_block(struct pardevice *dev)
+{
+	int r;
+	dev->time = jiffies;
+	atomic_inc(&dev->port->waiters);
+	r = parport_claim(dev);
+	if (r == -EAGAIN) {
+		sleep_on(&dev->wait_q);
+		r = parport_claim(dev); /* never fails */
+	}
+	atomic_dec(&dev->port->waiters);
+	return r;
+}
+
 void parport_release(struct pardevice *dev)
 {
-	struct pardevice *pd1;
+	struct parport *port = dev->port;
+	struct pardevice *pd, *oldest = NULL;
+	unsigned long int oldest_time = 0;
 
 	/* Make sure that dev is the current device */
-	if (dev->port->cad != dev) {
-		printk(KERN_WARNING "%s: %s tried to release parport when not owner\n", dev->port->name, dev->name);
+	if (port->cad != dev) {
+		printk(KERN_WARNING "%s: %s tried to release parport "
+		       "when not owner\n", port->name, dev->name);
 		return;
 	}
-	dev->port->cad = NULL;
+	port->cad = NULL;
 
 	/* Save control registers */
-	dev->port->ops->save_state(dev->port, dev->state);
+	port->ops->save_state(port, dev->state);
 
 	/* Point IRQs somewhere harmless. */
-	if (dev->port->irq != PARPORT_IRQ_NONE && dev->irq_func) {
-		free_irq(dev->port->irq, dev->private);
-		request_irq(dev->port->irq, parport_null_intr_func,
-			    SA_INTERRUPT, dev->port->name, NULL);
+	if (port->irq != PARPORT_IRQ_NONE && dev->irq_func) {
+		free_irq(port->irq, dev->private);
+		request_irq(port->irq, parport_null_intr_func,
+			    SA_INTERRUPT, port->name, NULL);
  	}
 
+	/* If anybody is waiting, find out who's been there longest and
+	   then wake them up.  */
+	if (atomic_read(&port->waiters)) {
+		for (pd = port->devices; pd; pd = pd->next) {
+			if (waitqueue_active(&pd->wait_q)) {
+				if ((jiffies - pd->time) >= oldest_time) {
+					oldest_time = jiffies - pd->time;
+					oldest = pd;
+				}
+			}
+		}
+		if (oldest == NULL) {
+			printk("%s: nobody (%d) is waiting.\n", port->name,
+			       atomic_read(&port->waiters));
+			atomic_set(&port->waiters, 0);
+		} else {
+			wake_up(&oldest->wait_q);
+			return;
+		}
+	}
+
 	/* Walk the list, offering a wakeup callback to everybody other
-	 * than the lurker and the device that called us.
-	 */
-	for (pd1 = dev->next; pd1; pd1 = pd1->next) {
-		if (!(pd1->flags & PARPORT_DEV_LURK)) {
-			if (pd1->wakeup) {
-				pd1->wakeup(pd1->private);
+	   than the lurker and the device that called us.  Do this in two
+	   steps to get some semblance of fairness.  */
+	for (pd = dev->next; pd; pd = pd->next) {
+		if (!(pd->flags & PARPORT_DEV_LURK)) {
+			if (pd->wakeup) {
+				pd->wakeup(pd->private);
 				if (dev->port->cad)
 					return;
 			}
 		}
 	}
-
-	for (pd1 = dev->port->devices; pd1 && pd1 != dev; pd1 = pd1->next) {
-		if (!(pd1->flags & PARPORT_DEV_LURK)) {
-			if (pd1->wakeup) {
-				pd1->wakeup(pd1->private);
+	for (pd = dev->port->devices; pd; pd = pd->next) {
+		if (pd != dev && !(pd->flags & PARPORT_DEV_LURK)) {
+			if (pd->wakeup) {
+				pd->wakeup(pd->private);
 				if (dev->port->cad)
 					return;
 			}
@@ -342,10 +390,8 @@ void parport_release(struct pardevice *dev)
 	}
 
 	/* Now give the lurker a chance.
-	 * There must be a wakeup callback because we checked for it
-	 * at registration.
-	 */
-	if (dev->port->lurker && (dev->port->lurker != dev)) {
+	   There must be a wakeup callback because we checked for it
+	   at registration.  */
+	if (dev->port->lurker && (dev->port->lurker != dev)) 
 		dev->port->lurker->wakeup(dev->port->lurker->private);
-	}
 }
