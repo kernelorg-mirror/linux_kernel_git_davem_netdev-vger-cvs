@@ -349,6 +349,8 @@ prep_setup_arch(unsigned long * memory_start_p, unsigned long * memory_end_p))
 	request_region(0x80,0x10,"dma page reg");
 	request_region(0xc0,0x20,"dma2");
 
+	raven_init();
+
 #ifdef CONFIG_VGA_CONSOLE
 	/* remap the VGA memory */
 	vgacon_remap_base = 0xf0000000;
@@ -762,19 +764,6 @@ prep_init(unsigned long r3, unsigned long r4, unsigned long r5,
 		strcpy(cmd_line, (char *)(r6+KERNELBASE));
 	}
 
-	if ( is_powerplus ) {	/* look for a Raven OpenPIC */
-		pcibios_read_config_dword(0, 0, 0, &tmp);
-		if (tmp == PCI_VENDOR_ID_MOTOROLA + (PCI_DEVICE_ID_MOTOROLA_RAVEN<<16)) {
-			pcibios_read_config_dword(0, 0, PCI_BASE_ADDRESS_1, &tmp);
-			if (tmp) {
-				OpenPIC=(volatile struct OpenPIC *)
-					(tmp + isa_mem_base);
-				/* printk("OpenPIC found at %p: \n", OpenPIC);*/
-			}
-		} else {
-			printk ("prep_init: WARNING: can't find an OpenPIC on what looks like a PowerPlus board\n");
-		}
-	}
 
 
 	ppc_md.setup_arch     = prep_setup_arch;

@@ -1,5 +1,5 @@
 /*
- * $Id: prep_pci.c,v 1.31 1999/04/21 18:21:37 cort Exp $
+ * $Id: prep_pci.c,v 1.32 1999/05/04 19:32:55 cort Exp $
  * PReP pci functions.
  * Originally by Gary Thomas
  * rewritten and updated by Cort Dougan (cort@cs.nmt.edu)
@@ -767,6 +767,7 @@ struct mot_info {
 	{0x1E0, 0xE1, 0x00, "Sitka cPCI (MCPN750)",		Sitka_pci_IRQ_map,	Raven_pci_IRQ_routes},
 	{0x1E0, 0xE2, 0x00, "Mesquite cPCI (MCP750) w/ HAC",	Mesquite_pci_IRQ_map,	Raven_pci_IRQ_routes},
 	{0x1E0, 0xF6, 0x80, "MTX Plus",				MTXplus_pci_IRQ_map,	Raven_pci_IRQ_routes},
+	{0x1E0, 0xF6, 0x81, "Dual MTX Plus",			MTXplus_pci_IRQ_map,	Raven_pci_IRQ_routes},
 	{0x1E0, 0xF7, 0x80, "MTX wo/ Parallel Port",		MTX_pci_IRQ_map,	Raven_pci_IRQ_routes},
 	{0x1E0, 0xF7, 0x81, "Dual MTX wo/ Parallel Port",	MTX_pci_IRQ_map,	Raven_pci_IRQ_routes},
 	{0x1E0, 0xF8, 0x80, "MTX w/ Parallel Port",		MTX_pci_IRQ_map,	Raven_pci_IRQ_routes},
@@ -836,7 +837,7 @@ __initfunc(unsigned long prep_route_pci_interrupts(void))
 		}
 
 		if (mot_entry == -1) 	/* No particular cpu type found - assume Blackhawk */
-			mot_entry = 2;
+			mot_entry = 3;
 
 		Motherboard_map_name = (unsigned char *)mot_info[mot_entry].name;
 		Motherboard_map = mot_info[mot_entry].map;
@@ -992,8 +993,10 @@ prep_pcibios_fixup(void))
 	if (OpenPIC) {
 		/* PCI interrupts are controlled by the OpenPIC */
 		for(dev=pci_devices; dev; dev=dev->next) {
-                       	dev->irq = openpic_to_irq(Motherboard_map[PCI_SLOT(dev->devfn)]);
-			pcibios_write_config_byte(dev->bus->number, dev->devfn, PCI_INTERRUPT_PIN, dev->irq);
+			if (dev->bus->number == 0) {
+                       		dev->irq = openpic_to_irq(Motherboard_map[PCI_SLOT(dev->devfn)]);
+				pcibios_write_config_byte(dev->bus->number, dev->devfn, PCI_INTERRUPT_PIN, dev->irq);
+			}
 		}
 		return;
 	}
