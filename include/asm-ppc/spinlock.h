@@ -111,9 +111,9 @@ extern void _write_lock(rwlock_t *rw);
 extern void _write_unlock(rwlock_t *rw);
 
 #define read_lock(rw)		_read_lock(rw)
-#define read_unlock(rw)		_read_unlock(rw)
 #define write_lock(rw)		_write_lock(rw)
 #define write_unlock(rw)	_write_unlock(rw)
+#define read_unlock(rw)		_read_unlock(rw)
 
 #define read_lock_irq(lock)	do { __cli(); read_lock(lock); } while (0)
 #define read_unlock_irq(lock)	do { read_unlock(lock); __sti(); } while (0)
