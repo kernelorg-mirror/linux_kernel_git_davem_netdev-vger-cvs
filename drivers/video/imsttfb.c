@@ -329,7 +329,6 @@ struct imstt_regvals {
 };
 
 struct imstt_cursor {
-	struct fb_fix_cursorinfo fix;
 	struct timer_list timer;
 	int enable;
 	int on;
@@ -796,121 +795,6 @@ imstt_set_cursor (struct fb_info_imstt *p, int on)
 	}
 }
 
-static int
-imsttfb_get_fix_cursorinfo (struct fb_fix_cursorinfo *fix, int con)
-{
-	struct fb_info_imstt *p = (struct fb_info_imstt *)fb_display[con].fb_info;
-	struct imstt_cursor *c = &p->cursor;
-
-	*fix = c->fix;
-	
-	return 0;
-}
-
-static int
-imsttfb_get_var_cursorinfo (struct fb_var_cursorinfo *var, u_char *data, int con)
-{
-	struct fb_info_imstt *p = (struct fb_info_imstt *)fb_display[con].fb_info;
-	struct imstt_cursor *c = &p->cursor;
-	__u8 d;
-	u_int width = c->width, height = c->height, x, y;
-	int i;
-
-	p->cmap_regs[PIDXHI] = 0;		eieio();
-	p->cmap_regs[PIDXLO] = CURSHOTX;	eieio();
-	var->xspot = p->cmap_regs[PIDXDATA];	eieio();
-	p->cmap_regs[PIDXLO] = CURSHOTY;	eieio();
-	var->yspot = p->cmap_regs[PIDXDATA];	eieio();
-	var->width = width;
-	var->height = height;
-
-	if ((i = verify_area(VERIFY_WRITE, data, 0x100)))
-		return i;
-
-	p->cmap_regs[PIDXHI] = 1;	eieio();
-	for (y = 0; y < height; y++)
-		for (x = 0; x < width / 4; x++) {
-			p->cmap_regs[PIDXLO] = x + y * 8;	eieio();
-			d = p->cmap_regs[PIDXDATA];		eieio();
-			put_user(d, data + x + y * (width / 4));
-		}
-
-	return 0;
-}
-
-static int
-imsttfb_set_var_cursorinfo (struct fb_var_cursorinfo *var, u_char *data, int con)
-{
-	struct fb_info_imstt *p = (struct fb_info_imstt *)fb_display[con].fb_info;
-	struct imstt_cursor *c = &p->cursor;
-	__u8 d;
-	u_int width = var->width, height = var->height, x, y;
-	int i;
-
-	if (width > 32 || height > 32
-	   || var->xspot > 32 || var->yspot > 32)
-		return -EINVAL;
-
-	if ((i = verify_area(VERIFY_READ, data, 0x100)))
-		return i;
-
-	p->cmap_regs[PIDXHI] = 1;	eieio();
-	for (x = 0; x < 0x100; x++) {
-		p->cmap_regs[PIDXLO] = x;	eieio();
-		p->cmap_regs[PIDXDATA] = 0x00;	eieio();
-	}
-	p->cmap_regs[PIDXHI] = 1;	eieio();
-	for (y = 0; y < height; y++)
-		for (x = 0; x < width / 4; x++) {
-			get_user(d, data + x + y * (width / 4));
-			p->cmap_regs[PIDXLO] = x + y * 8;	eieio();
-			p->cmap_regs[PIDXDATA] = d;		eieio();
-		}
-
-	c->width = width;
-	c->height = height;
-	p->cmap_regs[PIDXHI] = 0;		eieio();
-	p->cmap_regs[PIDXLO] = CURSHOTX;	eieio();
-	p->cmap_regs[PIDXDATA] = var->xspot;	eieio();
-	p->cmap_regs[PIDXLO] = CURSHOTY;	eieio();
-	p->cmap_regs[PIDXDATA] = var->yspot;	eieio();
-
-	return 0;
-}
-
-static int
-imsttfb_get_cursorstate (struct fb_cursorstate *state, int con)
-{
-	struct fb_info_imstt *p = (struct fb_info_imstt *)fb_display[con].fb_info;
-	struct imstt_cursor *c = &p->cursor;
-
-	state->xoffset = c->x;
-	state->yoffset = c->y;
-	state->mode = c->enable;
-
-	return 0;
-}
-
-static int
-imsttfb_set_cursorstate (struct fb_cursorstate *state, int con)
-{
-	struct display *disp = &fb_display[con];
-	struct fb_info_imstt *p = (struct fb_info_imstt *)disp->fb_info;
-	struct imstt_cursor *c = &p->cursor;
-	struct fb_var_screeninfo *scrvar = &disp->var;
-
-	if (state->xoffset > scrvar->xres - fontwidth(disp)
-	    || state->yoffset > scrvar->yres - fontheight(disp)
-	    || state->mode > 1)
-		return -EINVAL;
-
-	c->x = state->xoffset;
-	c->y = state->yoffset;
-	c->enable = state->mode;
-
-	return 0;
-}
-
 static void
 imsttfb_cursor (struct display *disp, int mode, int x, int y)
 {
@@ -996,30 +880,17 @@ __initfunc(static void
 imstt_cursor_init (struct fb_info_imstt *p))
 {
 	struct imstt_cursor *c = &p->cursor;
-	u_int x, y;
 
-	c->width = fontwidth(&p->disp);
-	c->height = fontheight(&p->disp);
-
-	p->cmap_regs[PIDXHI] = 1;	eieio();
-	for (x = 0; x < 0x100; x++) {
-		p->cmap_regs[PIDXLO] = x;	eieio();
-		p->cmap_regs[PIDXDATA] = 0x00;	eieio();
-	}
-	p->cmap_regs[PIDXHI] = 1;	eieio();
-	for (y = 0; y < c->height; y++)
-		for (x = 0; x < c->width / 4; x++) {
-			p->cmap_regs[PIDXLO] = x + y * 8;	eieio();
-			p->cmap_regs[PIDXDATA] = 0xff;		eieio();
-		}
+	imsttfb_set_font(&p->disp, fontwidth(&p->disp), fontheight(&p->disp));
 
 	c->enable = 1;
 	c->on = 1;
-	c->blink_rate = CURSOR_BLINK_RATE;
-	c->vbl_cnt = CURSOR_DRAW_DELAY;
 	c->x = c->y = 0;
+	c->blink_rate = 0;
+	c->vbl_cnt = CURSOR_DRAW_DELAY;
 
 	if (curblink) {
+		c->blink_rate = CURSOR_BLINK_RATE;
 		init_timer(&c->timer);
 		c->timer.expires = jiffies + (HZ / 50);
 		c->timer.data = (unsigned long)p;
@@ -1188,7 +1059,7 @@ imsttfb_setcolreg (u_int regno, u_int red, u_int green, u_int blue,
 	p->palette[regno].blue = blue;
 
 	/* PADDRW/PDATA are the same as TVPPADDRW/TVPPDATA */
-	if (p->ramdac == TVP && fb_display[currcon].var.green.length == 5 /* && bpp == 16 */) {
+	if (bpp == 16 && p->ramdac == TVP && fb_display[currcon].var.green.length == 5) {
 		p->cmap_regs[PADDRW] = regno << 3;	eieio();
 	} else {
 		p->cmap_regs[PADDRW] = regno;		eieio();
@@ -1504,37 +1375,10 @@ imsttfb_ioctl (struct inode *inode, struct file *file, u_int cmd,
 	       u_long arg, int con, struct fb_info *info)
 {
 	struct fb_info_imstt *p = (struct fb_info_imstt *)info;
-	struct fb_fix_cursorinfo cursfix;
-	struct fb_var_cursorinfo cursvar;
-	struct fb_cursorstate cursstate;
 	__u8 init[2];
 	__u32 reg[2];
-	int i;
 
 	switch (cmd) {
-		case FBIOGET_FCURSORINFO:
-			i = imsttfb_get_fix_cursorinfo(&cursfix, con);
-			if (copy_to_user((void *)arg, &cursfix, sizeof(cursfix)))
-				return -EFAULT;
-			return i;
-		case FBIOGET_VCURSORINFO:
-			i = imsttfb_get_var_cursorinfo(&cursvar, ((struct fb_var_cursorinfo *)arg)->data, con);
-			if (copy_to_user((void *)arg, &cursvar, sizeof(cursvar)))
-				return -EFAULT;
-			return i;
-		case FBIOPUT_VCURSORINFO:
-			if (copy_from_user(&cursvar, (void *)arg, sizeof(cursvar)))
-				return -EFAULT;
-			return imsttfb_set_var_cursorinfo(&cursvar, ((struct fb_var_cursorinfo *)arg)->data, con);
-		case FBIOGET_CURSORSTATE:
-			i = imsttfb_get_cursorstate(&cursstate, con);
-			if (copy_to_user((void *)arg, &cursstate, sizeof(cursstate)))
-				return -EFAULT;
-			return i;
-		case FBIOPUT_CURSORSTATE:
-			if (copy_from_user(&cursstate, (void *)arg, sizeof(cursstate)))
-				return -EFAULT;
-			return imsttfb_set_cursorstate(&cursstate, con);
 		case FBIMSTT_SETREG:
 			if (copy_from_user(reg, (void *)arg, 8) || reg[0] > (0x40000 - sizeof(reg[0])) / sizeof(reg[0]))
 				return -EFAULT;
