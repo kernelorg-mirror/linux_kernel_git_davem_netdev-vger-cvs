@@ -1,4 +1,4 @@
-/* $Id: irq.c,v 1.7 1997-04-03 09:29:17 davem Exp $
+/* $Id: irq.c,v 1.8 1997-04-03 22:08:17 davem Exp $
  * irq.c: UltraSparc IRQ handling/init/registry.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -19,10 +19,16 @@
 #include <asm/atomic.h>
 #include <asm/system.h>
 #include <asm/irq.h>
+#include <asm/sbus.h>
+#include <asm/iommu.h>
+#include <asm/upa.h>
 #include <asm/oplib.h>
 #include <asm/smp.h>
 #include <asm/hardirq.h>
 #include <asm/softirq.h>
+
+/* Internal flag, should not be visible elsewhere at all. */
+#define SA_SYSIO_MASKED		0x100
 
 /* UPA nodes send interrupt packet to UltraSparc with first data reg value
  * low 5 bits holding the IRQ identifier being delivered.  We must translate
@@ -68,17 +74,166 @@ int get_irq_list(char *buf)
 	return len;
 }
 
+/* INO number to Sparc PIL level. */
+static unsigned char ino_to_pil[] = {
+	0, 1, 2, 3, 5, 7, 8, 9,		/* SBUS slot 0 */
+	0, 1, 2, 3, 5, 7, 8, 9,		/* SBUS slot 1 */
+	0, 1, 2, 3, 5, 7, 8, 9,		/* SBUS slot 2 */
+	0, 1, 2, 3, 5, 7, 8, 9,		/* SBUS slot 3 */
+	3, /* Onboard SCSI */
+	5, /* Onboard Ethernet */
+/*XXX*/	8, /* Onboard BPP */
+	0, /* Bogon */
+       13, /* Audio */
+/*XXX*/15, /* PowerFail */
+	0, /* Bogon */
+	0, /* Bogon */
+       12, /* Zilog Serial Channels (incl. Keyboard/Mouse lines) */
+       11, /* Floppy */
+	0, /* Spare Hardware (bogon for now) */
+	0, /* Keyboard (bogon for now) */
+	0, /* Mouse (bogon for now) */
+	0, /* Serial (bogon for now) */
+     0, 0, /* Bogon, Bogon */
+       10, /* Timer 0 */
+       11, /* Timer 1 */
+     0, 0, /* Bogon, Bogon */
+       15, /* Uncorrectable SBUS Error */
+       15, /* Correctable SBUS Error */
+       15, /* SBUS Error */
+/*XXX*/ 0, /* Power Management (bogon for now) */
+};
+
+/* INO number to IMAP register offset for SYSIO external IRQ's.
+ * This should conform to both Sunfire/Wildfire server and Fusion
+ * desktop designs.
+ */
+#define offset(x) ((unsigned long)(&(((struct sysio_regs *)0)->x)))
+#define bogon     ((unsigned long) -1)
+static unsigned long irq_offsets[] = {
+/* SBUS Slot 0 --> 3, level 1 --> 7 */
+offset(imap_slot0),offset(imap_slot0),offset(imap_slot0),offset(imap_slot0),
+offset(imap_slot0),offset(imap_slot0),offset(imap_slot0),offset(imap_slot0),
+offset(imap_slot1),offset(imap_slot1),offset(imap_slot1),offset(imap_slot1),
+offset(imap_slot1),offset(imap_slot1),offset(imap_slot1),offset(imap_slot1),
+offset(imap_slot2),offset(imap_slot2),offset(imap_slot2),offset(imap_slot2),
+offset(imap_slot2),offset(imap_slot2),offset(imap_slot2),offset(imap_slot2),
+offset(imap_slot3),offset(imap_slot3),offset(imap_slot3),offset(imap_slot3),
+offset(imap_slot3),offset(imap_slot3),offset(imap_slot3),offset(imap_slot3),
+/* Onboard devices (not relevant/used on SunFire). */
+offset(imap_scsi), offset(imap_eth), offset(imap_bpp), bogon,
+offset(imap_audio), offset(imap_pfail), bogon, bogon,
+offset(imap_kms), offset(imap_flpy), offset(imap_shw),
+offset(imap_kbd), offset(imap_ms), offset(imap_ser), bogon, bogon,
+offset(imap_tim0), offset(imap_tim1), bogon, bogon,
+offset(imap_ue), offset(imap_ce), offset(imap_sberr),
+offset(imap_pmgmt),
+};
+
+#undef bogon
+
+#define NUM_IRQ_ENTRIES (sizeof(irq_offsets) / sizeof(irq_offsets[0]))
+
+/* Convert an "interrupts" property IRQ level to an SBUS/SYSIO
+ * Interrupt Mapping register pointer, or NULL if none exists.
+ */
+static unsigned int *irq_to_imap(unsigned int irq)
+{
+	unsigned long offset;
+	struct sysio_regs *sregs;
+
+	if((irq == 14) ||
+	   (irq >= NUM_IRQ_ENTRIES) ||
+	   ((offset = irq_offsets[irq]) == ((unsigned long)-1)))
+		return NULL;
+	sregs = SBus_chain->iommu->sysio_regs;
+	offset += ((unsigned long) sregs);
+	return ((unsigned int *)offset) + 1;
+}
+
+/* Convert Interrupt Mapping register pointer to assosciated
+ * Interrupt Clear register pointer.
+ */
+static unsigned int *imap_to_iclr(unsigned int *imap)
+{
+	unsigned long diff;
+
+	diff = offset(iclr_unused0) - offset(imap_slot0);
+	return (unsigned int *) (((unsigned long)imap) + diff);
+}
+
+#undef offset
+
 /* For non-SBUS IRQ's we do nothing, else we must enable them in the
  * appropriate SYSIO interrupt map registers.
- *
- * XXX Write this code... -DaveM
  */
 void enable_irq(unsigned int irq)
 {
+	unsigned long tid;
+	unsigned int *imap;
+
+	/* If this is for the tick interrupt, just ignore, note
+	 * that this is the one and only locally generated interrupt
+	 * source, all others come from external sources (essentially
+	 * any UPA device which is an interruptor).  (actually, on
+	 * second thought Ultra can generate local interrupts for
+	 * async memory errors and we may setup handlers for those
+	 * at some point as well)
+	 *
+	 * XXX See commentary below in request_irq() this assumption
+	 * XXX is broken and needs to be fixed.
+	 */
+	if(irq == 14)
+		return;
+
+	/* Check for bogons. */
+	imap = irq_to_imap(irq);
+	if(imap == NULL)
+		goto do_the_stb_watoosi;
+
+	/* We send it to our UPA MID, for SMP this will be different. */
+	__asm__ __volatile__("ldxa [%%g0] %1, %0" : "=r" (tid) : "i" (ASI_UPA_CONFIG));
+	tid = ((tid & UPA_CONFIG_MID) << 9);
+
+	/* NOTE NOTE NOTE, IGN and INO are read-only, IGN is a product
+	 * of this SYSIO's preconfigured IGN in the SYSIO Control
+	 * Register, the hardware just mirrors that value here.
+	 * However for Graphics and UPA Slave devices the full
+	 * SYSIO_IMAP_INR field can be set by the programmer here.
+	 * (XXX we will have to handle those for FFB etc. XXX)
+	 */
+	*imap = SYSIO_IMAP_VALID | (tid & SYSIO_IMAP_TID);
+	return;
+
+do_the_stb_watoosi:
+	printk("Cannot enable irq(%d), doing the \"STB Watoosi\" instead.", irq);
+	panic("Trying to enable bogon IRQ");
 }
 
 void disable_irq(unsigned int irq)
 {
+	unsigned int *imap;
+
+	/* XXX Grrr, I know this is broken... */
+	if(irq == 14)
+		return;
+
+	/* Check for bogons. */
+	imap = irq_to_imap(irq);
+	if(imap == NULL)
+		goto do_the_stb_watoosi;
+
+	/* NOTE: We do not want to futz with the IRQ clear registers
+	 *       and move the state to IDLE, the SCSI code does call
+	 *       disable_irq() to assure atomicity in the queue cmd
+	 *       SCSI adapter driver code.  Thus we'd lose interrupts.
+	 */
+	*imap &= ~(SYSIO_IMAP_VALID);
+	return;
+
+do_the_stb_watoosi:
+	printk("Cannot disable irq(%d), doing the \"STB Watoosi\" instead.", irq);
+	panic("Trying to enable bogon IRQ");
 }
 
 int request_irq(unsigned int irq, void (*handler)(int, void *, struct pt_regs *),
@@ -86,11 +241,22 @@ int request_irq(unsigned int irq, void (*handler)(int, void *, struct pt_regs *)
 {
 	struct irqaction *action, *tmp = NULL;
 	unsigned long flags;
-	unsigned int cpu_irq;
+	unsigned int cpu_irq, *imap, *iclr;
 	
-	cpu_irq = irq & NR_IRQS;
+	/* XXX This really is not the way to do it, the "right way"
+	 * XXX is to have drivers set SA_SBUS or something like that
+	 * XXX in irqflags and we base our decision here on whether
+	 * XXX that flag bit is set or not.
+	 */
+	if(irq == 14)
+		cpu_irq = irq;
+	else
+		cpu_irq = ino_to_pil[irq];
+
 	if(!handler)
 	    return -EINVAL;
+
+	imap = irq_to_imap(irq);
 
 	action = *(cpu_irq + irq_action);
 	if(action) {
@@ -129,9 +295,17 @@ int request_irq(unsigned int irq, void (*handler)(int, void *, struct pt_regs *)
 		return -ENOMEM;
 	}
 
+	if(imap) {
+		ivector_to_mask[*imap & (SYSIO_IMAP_IGN | SYSIO_IMAP_INO)]=(1<<cpu_irq);
+		iclr = imap_to_iclr(imap);
+		action->mask = (unsigned long) iclr;
+		irqflags |= SA_SYSIO_MASKED;
+	} else {
+		action->mask = 0;
+	}
+
 	action->handler = handler;
 	action->flags = irqflags;
-	action->mask = 0;
 	action->name = name;
 	action->next = NULL;
 	action->dev_id = dev_cookie;
@@ -153,7 +327,10 @@ void free_irq(unsigned int irq, void *dev_cookie)
 	unsigned long flags;
 	unsigned int cpu_irq;
 
-	cpu_irq = irq & NR_IRQS;
+	if(irq == 14)
+		cpu_irq = irq;
+	else
+		cpu_irq = ino_to_pil[irq];
 	action = *(cpu_irq + irq_action);
 	if(!action->handler) {
 		printk("Freeing free IRQ %d\n", irq);
@@ -186,6 +363,14 @@ void free_irq(unsigned int irq, void *dev_cookie)
 	else
 		*(cpu_irq + irq_action) = action->next;
 
+	if(action->flags & SA_SYSIO_MASKED) {
+		unsigned int *imap = irq_to_imap(irq);
+		if(imap != NULL)
+			ivector_to_mask[*imap & (SYSIO_IMAP_IGN | SYSIO_IMAP_INO)] = 0;
+		else
+			printk("free_irq: WHeee, SYSIO_MASKED yet no imap reg.\n");
+	}
+
 	kfree(action);
 	if(!*(cpu_irq + irq_action))
 		disable_irq(irq);
@@ -204,6 +389,13 @@ unsigned int local_irq_count[NR_CPUS];
 #define irq_exit(cpu, irq)	do { hardirq_exit(cpu); } while(0)
 
 #endif /* __SMP__ */
+
+void report_spurious_ivec(struct pt_regs *regs)
+{
+	printk("IVEC: Spurious interrupt vector received at (%016lx)\n",
+	       regs->tpc);
+	return;
+}
 
 void unexpected_irq(int irq, void *dev_cookie, struct pt_regs *regs)
 {
@@ -234,17 +426,21 @@ void unexpected_irq(int irq, void *dev_cookie, struct pt_regs *regs)
 void handler_irq(int irq, struct pt_regs *regs)
 {
 	struct irqaction *action;
-	unsigned int cpu_irq;
 	int cpu = smp_processor_id();
 
+	/* XXX */
+	if(irq != 14)
+		clear_softint(1 << irq);
+
 	irq_enter(cpu, irq);
-	cpu_irq = irq & NR_IRQS;
-	action = *(cpu_irq + irq_action);
-	kstat.interrupts[cpu_irq]++;
+	action = *(irq + irq_action);
+	kstat.interrupts[irq]++;
 	do {
 		if(!action || !action->handler)
 			unexpected_irq(irq, 0, regs);
 		action->handler(irq, action->dev_id, regs);
+		if(action->flags & SA_SYSIO_MASKED)
+			*((unsigned int *)action->mask) = SYSIO_ICLR_IDLE;
 	} while((action = action->next) != NULL);
 	irq_exit(cpu, irq);
 }
@@ -254,10 +450,13 @@ extern void floppy_interrupt(int irq, void *dev_cookie, struct pt_regs *regs);
 
 void sparc_floppy_irq(int irq, void *dev_cookie, struct pt_regs *regs)
 {
+	struct irqaction *action = *(irq + irq_action);
 	int cpu = smp_processor_id();
 
 	irq_enter(cpu, irq);
 	floppy_interrupt(irq, dev_cookie, regs);
+	if(action->flags & SA_SYSIO_MASKED)
+		*((unsigned int *)action->mask) = SYSIO_ICLR_IDLE;
 	irq_exit(cpu, irq);
 }
 #endif
@@ -300,6 +499,7 @@ static void timer_handler(int irq, void *dev_id, struct pt_regs *regs)
 	if (!(get_softint () & 1)) {
 		/* Just to be sure... */
 		clear_softint(1 << 14);
+		printk("Spurious level14 at %016lx\n", regs->tpc);
 		return;
 	}
 
@@ -319,7 +519,6 @@ static void timer_handler(int irq, void *dev_id, struct pt_regs *regs)
 /* This is called from time_init() to get the jiffies timer going. */
 void init_timers(void (*cfunc)(int, void *, struct pt_regs *))
 {
-	char nstring[4];
 	int node, err;
 
 	/* XXX FIX this for SMP -JJ */

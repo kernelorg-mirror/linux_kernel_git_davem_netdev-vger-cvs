@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.11 1997-04-03 13:03:48 davem Exp $
+/* $Id: entry.S,v 1.12 1997-04-03 22:08:16 davem Exp $
  * arch/sparc64/kernel/entry.S:  Sparc64 trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -79,6 +79,8 @@ do_ivec:
 	or	%g5, %lo(ivector_to_mask), %g5
 	add	%g5, %g4, %g4
 	ldx	[%g4 + %g3], %g2
+	brz,pn	%g2, do_ivec_spurious
+	 nop
 
 	/* No branches, worse case we don't know about this interrupt
 	 * yet, so we would just write a zero into the softint register
@@ -89,8 +91,19 @@ do_ivec:
 do_ivec_return:
 	/* Acknowledge the UPA */
 	stxa	%g0, [%g0] ASI_INTR_RECEIVE
-	membar	#Sync	/* XXX Not really needed. */
+	membar	#Sync
 	retry
+
+do_ivec_spurious:
+	stxa	%g0, [%g0] ASI_INTR_RECEIVE
+	rdpr	%pstate, %g1
+	wrpr	%g1, PSTATE_IG | PSTATE_AG, %pstate
+	ba,pt	%xcc, etrap
+	 rd	%pc, %g7
+	call	report_spurious_ivec
+	 add	%sp, STACK_BIAS + REGWIN_SZ, %o0
+	ba,pt	%xcc, rtrap
+	 nop
 
 breakpoint_t:
 	.asciz	"Breakpoint Trap %lx\n"

@@ -1,4 +1,4 @@
-/* $Id: sunserial.c,v 1.32 1997-04-03 09:29:23 davem Exp $
+/* $Id: sunserial.c,v 1.33 1997-04-03 22:08:20 davem Exp $
  * serial.c: Serial port driver for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -1778,7 +1778,7 @@ int rs_open(struct tty_struct *tty, struct file * filp)
 
 static void show_serial_version(void)
 {
-	char *revision = "$Revision: 1.32 $";
+	char *revision = "$Revision: 1.33 $";
 	char *version, *p;
 
 	version = strchr(revision, ' ');
@@ -1799,7 +1799,7 @@ static struct sun_zslayout *get_zs(int chip)
 	struct linux_prom_irqs tmp_irq[2];
 	unsigned long paddr = 0;
 	unsigned int vaddr[2] = { 0, 0 };
-	int zsnode, tmpnode, iospace, slave, len;
+	int zsnode, tmpnode, iospace, slave, len, seen, sun4u_irq;
 	static int irq = 0;
 
 #if CONFIG_AP1000
@@ -1859,10 +1859,12 @@ static struct sun_zslayout *get_zs(int chip)
 		}
 		if(!zsnode)
 			panic("get_zs no zs serial prom node");
+		seen = 0;
 		while(zsnode) {
 			zsnode = prom_searchsiblings(zsnode, "zs");
 			slave = prom_getintdefault(zsnode, "slave", -1);
-			if(slave==chip) {
+			if((slave == chip) ||
+			   (sparc_cpu_model == sun4u && seen == chip)) {
 				/* The one we want */
 				len = prom_getproperty(zsnode, "address",
 						       (void *) vaddr,
@@ -1877,19 +1879,21 @@ static struct sun_zslayout *get_zs(int chip)
 				zs_nodes[chip] = zsnode;
 				if(sparc_cpu_model == sun4u) {
 					len = prom_getproperty(zsnode, "interrupts",
-							       (char *) tmp_irq,
+							       (char *) &sun4u_irq,
 							       sizeof(tmp_irq));
+					tmp_irq[0].pri = sun4u_irq;
 				} else {
 					len = prom_getproperty(zsnode, "intr",
 							       (char *) tmp_irq,
 							       sizeof(tmp_irq));
-				}
-        			if (len % sizeof(struct linux_prom_irqs)) {
-					prom_printf("WHOOPS:  proplen for %s "
-						"was %d, need multiple of "
-						"%d\n", "address", len,
-						sizeof(struct linux_prom_irqs));
-					panic("zilog: address property");
+					if (len % sizeof(struct linux_prom_irqs)) {
+						prom_printf(
+						      "WHOOPS:  proplen for %s "
+						      "was %d, need multiple of "
+						      "%d\n", "address", len,
+						      sizeof(struct linux_prom_irqs));
+						panic("zilog: address property");
+					}
 				}
 				if(!irq) {
 					irq = zilog_irq = tmp_irq[0].pri;
@@ -1900,6 +1904,7 @@ static struct sun_zslayout *get_zs(int chip)
 				break;
 			}
 			zsnode = prom_getsibling(zsnode);
+			seen++;
 		}
 		if(!zsnode)
 			panic("get_zs whee chip not found");
@@ -2201,7 +2206,6 @@ __initfunc(int rs_init(void))
         printk("not doing rs_init()\n");
         return 0;
 #endif
-
 	/* Setup base handler, and timer table. */
 	init_bh(SERIAL_BH, do_serial_bh);
 	timer_table[RS_TIMER].fn = rs_timer;
