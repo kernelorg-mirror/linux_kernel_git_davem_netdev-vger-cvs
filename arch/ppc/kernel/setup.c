@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.85 1998/06/12 12:58:38 geert Exp $
+ * $Id: setup.c,v 1.86 1998/06/16 23:34:07 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -740,6 +740,21 @@ __initfunc(void setup_arch(char **cmdline_p,
 
 	*memory_start_p = find_available_memory();
 	*memory_end_p = (unsigned long) end_of_DRAM;
+	
+#ifdef CONFIG_BLK_DEV_INITRD
+	/* initrd_start and size are setup by boot/head.S and kernel/head.S */
+	if ( initrd_start )
+	{
+		if (initrd_end > *memory_end_p)
+		{
+			printk("initrd extends beyond end of memory "
+			       "(0x%08lx > 0x%08lx)\ndisabling initrd\n",
+			       initrd_end,*memory_end_p);
+			initrd_start = 0;
+		}
+	}
+#endif
+	
 #ifdef CONFIG_MBX
 	mbx_setup_arch(memory_start_p,memory_end_p);
 #else /* CONFIG_MBX */	
