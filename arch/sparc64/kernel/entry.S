@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.140 2001-12-05 01:24:54 davem Exp $
+/* $Id: entry.S,v 1.141 2001-12-05 23:56:32 davem Exp $
  * arch/sparc64/kernel/entry.S:  Sparc64 trap low-level entry points.
  *
  * Copyright (C) 1995,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -40,9 +40,6 @@
  * the 8k aligned faulting address if we are using >8k kernel pagesize. This also
  * ensures no vpte range addresses are dropped into tlb while obp is executing
  * (see inherit_locked_prom_mappings() rant).
- *
- * Please see arch/sparc64/mm/modutil.c, in particular the comment above
- * MODULES_VADDR, to better understand where all of this stuff lives.
  */
 sparc64_vpte_nucleus:
 	mov		0xf, %g5
