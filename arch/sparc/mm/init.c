@@ -105,7 +105,6 @@ void show_mem(void)
 #endif
 }
 
-extern unsigned long free_area_init(unsigned long, unsigned long);
 extern pgprot_t protection_map[16];
 
 /*
