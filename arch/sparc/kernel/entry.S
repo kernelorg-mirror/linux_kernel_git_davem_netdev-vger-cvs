@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.117 1996-11-21 11:56:40 ecd Exp $
+/* $Id: entry.S,v 1.118 1996-11-26 03:59:19 davem Exp $
  * arch/sparc/kernel/entry.S:  Sparc trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -391,7 +391,9 @@ priv_instruction:
 mna_handler:
 	andcc	%l0, PSR_PS, %g0
 	be	mna_fromuser
-	 ld	[%l1], %l7
+	 nop
+
+	ld	[%l1], %l7
 
 	SAVE_ALL
 	ENTER_SYSCALL
@@ -412,7 +414,7 @@ mna_fromuser:
 	wr	%l0, PSR_ET, %psr		! re-enable traps
 	WRITE_PAUSE
 
-	mov	%l7, %o1
+	ld	[%l1], %o1
 	call	C_LABEL(user_unaligned_trap)
 	 add	%sp, REGWIN_SZ, %o0
 
