@@ -1,4 +1,4 @@
-/* $Id: fb.h,v 1.9 1996-08-04 11:36:50 ecd Exp $
+/* $Id: fb.h,v 1.10 1996-08-07 00:04:10 miguel Exp $
  * fb.h: contains the definitions of the structures that various sun
  *       frame buffer can use to do console driver stuff.
  *
@@ -14,9 +14,13 @@
 
 #include <linux/config.h>
 
-#define FRAME_BUFFERS 1
-#define CHAR_WIDTH	8
-#define CHAR_HEIGHT	16
+#define FRAME_BUFFERS    1
+#define CHAR_WIDTH	 8
+#define CHAR_HEIGHT	 16
+
+/* Change this if we run into problems if the kernel want's to free or
+ * use our frame buffer pages, never seen it though.
+ */
 #define FB_MMAP_VM_FLAGS (VM_SHM| VM_LOCKED)
 
 #undef color
@@ -135,6 +139,8 @@ extern union fb_cmap color_map;
 
 extern void (*hw_hide_cursor_func)(void);
 extern void (*hw_set_cursor_func)(int, int);
+
+#define FBDEV(x) (MINOR(x) / 32)
 
 #ifdef CONFIG_SUN_FB_GX_ACCEL
 extern int gx_blitc(unsigned short charattr, int xoff, int yoff);

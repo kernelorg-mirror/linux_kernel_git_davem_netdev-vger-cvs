@@ -1,4 +1,4 @@
-/* $Id: sunfb.c,v 1.6 1996-08-04 11:36:52 ecd Exp $
+/* $Id: sunfb.c,v 1.7 1996-08-07 00:04:06 miguel Exp $
  * sunfb.c: Sun generic frame buffer support.
  *
  * Copyright (C) 1995, 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -46,7 +46,7 @@ extern void sun_clear_screen(void);
 static int
 fb_open (struct inode * inode, struct file * file)
 {
-	int minor = MINOR (inode->i_rdev);
+	int minor = FB_DEV (inode->i_rdev);
 
 	if (minor >= FRAME_BUFFERS)
 		return -EBADF;
@@ -60,7 +60,7 @@ fb_open (struct inode * inode, struct file * file)
 static int
 fb_ioctl (struct inode *inode, struct file *file, uint cmd, unsigned long arg)
 {
-	int minor = MINOR (inode->i_rdev);
+	int minor = FB_DEV (inode->i_rdev);
 	fbinfo_t *fb;
 	struct fbcmap *cmap;
 	int i;
@@ -190,7 +190,7 @@ fb_ioctl (struct inode *inode, struct file *file, uint cmd, unsigned long arg)
 static void
 fb_close (struct inode * inode, struct file *filp)
 {
-	int minor = MINOR(inode->i_rdev);
+	int minor = FB_DEV(inode->i_rdev);
 	fbinfo_t *fb;
 	struct fbcursor cursor;
 	
@@ -221,7 +221,7 @@ fb_close (struct inode * inode, struct file *filp)
 static int
 fb_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma)
 {
-	int minor = MINOR (inode->i_rdev);
+	int minor = FB_DEV (inode->i_rdev);
 	fbinfo_t *fb;
 
 	if (minor >= FRAME_BUFFERS)
