@@ -1,5 +1,5 @@
 /*
- *	$Id: pci.h,v 1.55 1998/02/02 14:15:41 mj Exp $
+ *	$Id: pci.h,v 1.56 1998/02/06 19:51:56 mj Exp $
  *
  *	PCI defines and function prototypes
  *	Copyright 1994, Drew Eckhardt
@@ -103,8 +103,8 @@
 
 /* Header type 0 (normal devices) */
 #define PCI_CARDBUS_CIS		0x28
-#define PCI_SUBSYSTEM_ID	0x2c
-#define PCI_SUBSYSTEM_VENDOR_ID	0x2e  
+#define PCI_SUBSYSTEM_VENDOR_ID	0x2c
+#define PCI_SUBSYSTEM_ID	0x2e  
 #define PCI_ROM_ADDRESS		0x30	/* 32 bits */
 #define  PCI_ROM_ADDRESS_ENABLE	0x01	/* Write 1 to enable ROM,
 					   bits 31..11 are address,
@@ -945,6 +945,7 @@
 int pcibios_present (void);
 unsigned long pcibios_init (unsigned long memory_start, unsigned long memory_end);
 unsigned long pcibios_fixup (unsigned long memory_start, unsigned long memory_end);
+char *pcibios_setup (char *str);
 int pcibios_read_config_byte (unsigned char bus, unsigned char dev_fn,
 			      unsigned char where, unsigned char *val);
 int pcibios_read_config_word (unsigned char bus, unsigned char dev_fn,
@@ -1022,6 +1023,7 @@ extern struct pci_bus	pci_root;	/* root bus */
 extern struct pci_dev	*pci_devices;	/* list of all devices */
 
 unsigned long pci_init (unsigned long mem_start, unsigned long mem_end);
+void pci_setup (char *str, int *ints);
 void pci_quirks_init (void);
 unsigned int pci_scan_bus (struct pci_bus *bus, unsigned long *mem_startp);
 
