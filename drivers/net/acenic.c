@@ -2585,7 +2585,6 @@ restart:
 		flagsize = ((skb->len - skb->data_len) << 16);
 		if (skb->ip_summed == CHECKSUM_HW)
 			flagsize |= BD_FLG_TCP_UDP_SUM;
-		ap->stats.rx_compressed++;
 
 		ace_load_tx_bd(ap->tx_ring + idx, addr, flagsize);
 

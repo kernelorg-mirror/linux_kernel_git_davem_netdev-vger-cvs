@@ -1,4 +1,4 @@
-/* $Id: sunhme.c,v 1.106 2000-12-13 18:31:46 davem Exp $
+/* $Id: sunhme.c,v 1.107 2001-01-29 21:56:03 davem Exp $
  * sunhme.c: Sparc HME/BigMac 10/100baseT half/full duplex auto switching,
  *           auto carrier detecting ethernet driver.  Also known as the
  *           "Happy Meal Ethernet" found on SunSwift SBUS cards.
@@ -2293,8 +2293,6 @@ static int happy_meal_start_xmit(struct sk_buff *skb, struct net_device *dev)
 	if (skb->ip_summed == CHECKSUM_HW) {
 		u32 csum_start_off, csum_stuff_off;
 
-		hp->net_stats.rx_compressed++;
-
 		csum_start_off = (u32) (skb->h.raw - skb->data);
 		csum_stuff_off = (u32) ((skb->h.raw + skb->csum) - skb->data);
 
@@ -2328,8 +2326,6 @@ static int happy_meal_start_xmit(struct sk_buff *skb, struct net_device *dev)
 	} else {
 		u32 first_len, first_mapping;
 		int frag, first_entry = entry;
-
-		hp->net_stats.tx_compressed++;
 
 		/* We must give this initial chunk to the device last.
 		 * Otherwise we could race with the device.
