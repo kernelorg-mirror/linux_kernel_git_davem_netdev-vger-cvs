@@ -14,8 +14,6 @@
 #ifndef _LINUX_CONSOLE_H_
 #define _LINUX_CONSOLE_H_ 1
 
-#define NPAR 16
-
 struct vc_data;
 
 /*
@@ -42,6 +40,9 @@ struct consw {
 	int	(*con_set_font)(struct vc_data *, int, int, char *);
 	int	(*con_set_palette)(struct vc_data *, unsigned char *);
 	int	(*con_scrolldelta)(struct vc_data *, int);
+	int	(*con_set_origin)(struct vc_data *);
+	void	(*con_save_screen)(struct vc_data *);
+	int	(*con_vram_scroll)(struct vc_data *, int, int);
 };
 
 extern struct consw *conswitchp;
@@ -63,9 +64,6 @@ extern struct consw compat_con;	/* console wrapper */
 #define CM_DRAW     (1)
 #define CM_ERASE    (2)
 #define CM_MOVE     (3)
-
-struct tty_struct;
-int tioclinux(struct tty_struct *tty, unsigned long arg);
 
 /*
  *	Array of consoles built from command line options (console=)
