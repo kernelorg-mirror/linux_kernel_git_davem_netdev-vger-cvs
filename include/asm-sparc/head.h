@@ -89,12 +89,6 @@
 #define NMI_TRAP \
         rd %wim, %l3; b linux_trap_nmi; mov %psr, %l0; nop;
 
-/* The above two macros are for generic traps. The following is made
- * especially for timer interrupts at IRQ level 14.
- */
-#define TRAP_ENTRY_TIMER \
-        rd %psr, %l0; b sparc_timer; rd %wim, %l3; nop;
-
 /* Window overflows/underflows are special and we need to try and be as
  * efficient as possible here....
  */
