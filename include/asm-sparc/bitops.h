@@ -1,4 +1,4 @@
-/* $Id: bitops.h,v 1.32 1996-08-13 19:38:58 ecd Exp $
+/* $Id: bitops.h,v 1.33 1996-08-13 21:41:49 ecd Exp $
  * bitops.h: Bit string operations on the Sparc.
  *
  * Copyright 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -244,10 +244,53 @@ found_middle:
 #define find_first_zero_bit(addr, size) \
         find_next_zero_bit((addr), (size), 0)
 
-#ifdef __KERNEL__
+#ifndef __KERNEL__
+
+extern __inline__ int __ext2_set_bit(int nr, void *addr)
+{
+	int		mask;
+	unsigned char	*ADDR = (unsigned char *) addr;
+
+	ADDR += nr >> 3;
+	mask = 1 << (nr & 0x07);
+	__asm__ __volatile__("
+	ldub	[%0], %%g6
+	or	%%g6, %2, %%g5
+	stb	%%g5, [%0]
+	and	%%g6, %2, %0
+	"
+	: "=&r" (ADDR)
+	: "0" (ADDR), "r" (mask)
+	: "g5", "g6");
+
+	return (int) ADDR;
+}
+
+extern __inline__ int __ext2_clear_bit(int nr, void *addr)
+{
+	int		mask;
+	unsigned char	*ADDR = (unsigned char *) addr;
+
+	ADDR += nr >> 3;
+	mask = 1 << (nr & 0x07);
+	__asm__ __volatile__("
+	ldub	[%0], %%g6
+	andn	%%g6, %2, %%g5
+	stb	%%g5, [%0]
+	and	%%g6, %2, %0
+	"
+	: "=&r" (ADDR)
+	: "0" (ADDR), "r" (mask)
+	: "g5", "g6");
+
+	return (int) ADDR;
+}
+
+#else /* __KERNEL__ */
+
 /* Now for the ext2 filesystem bit operations and helper routines. */
 
-extern __inline__ int ext2_set_bit(int nr,void * addr)
+extern __inline__ int __ext2_set_bit(int nr,void * addr)
 {
 	int		mask;
 	unsigned char	*ADDR = (unsigned char *) addr;
@@ -274,7 +317,7 @@ extern __inline__ int ext2_set_bit(int nr,void * addr)
 	return (int) ADDR;
 }
 
-extern __inline__ int ext2_clear_bit(int nr, void * addr)
+extern __inline__ int __ext2_clear_bit(int nr, void * addr)
 {
 	int		mask;
 	unsigned char	*ADDR = (unsigned char *) addr;
@@ -301,7 +344,9 @@ extern __inline__ int ext2_clear_bit(int nr, void * addr)
 	return (int) ADDR;
 }
 
-extern __inline__ int ext2_test_bit(int nr, const void * addr)
+#endif /* __KERNEL__ */
+
+extern __inline__ int __ext2_test_bit(int nr, const void * addr)
 {
 	int			mask;
 	const unsigned char	*ADDR = (const unsigned char *) addr;
@@ -311,16 +356,21 @@ extern __inline__ int ext2_test_bit(int nr, const void * addr)
 	return ((mask & *ADDR) != 0);
 }
 
+extern __inline__ unsigned short __swab16(unsigned short value)
+{
+        return ((value >> 8) | (value << 8));
+}     
+
 extern __inline__ unsigned long __swab32(unsigned long value)
 {
         return ((value >> 24) | ((value >> 8) & 0xff00) |
                ((value << 8) & 0xff0000) | (value << 24));
 }     
 
-#define ext2_find_first_zero_bit(addr, size) \
-        ext2_find_next_zero_bit((addr), (size), 0)
+#define __ext2_find_first_zero_bit(addr, size) \
+        __ext2_find_next_zero_bit((addr), (size), 0)
 
-extern __inline__ unsigned long ext2_find_next_zero_bit(void *addr, unsigned long size, unsigned long offset)
+extern __inline__ unsigned long __ext2_find_next_zero_bit(void *addr, unsigned long size, unsigned long offset)
 {
 	unsigned long *p = ((unsigned long *) addr) + (offset >> 5);
 	unsigned long result = offset & ~31UL;
@@ -355,8 +405,6 @@ found_first:
 found_middle:
 	return result + ffz(__swab32(tmp));
 }
-
-#endif /* __KERNEL__ */
 
 #endif /* defined(_SPARC_BITOPS_H) */
 
