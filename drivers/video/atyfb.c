@@ -1,4 +1,4 @@
-/*  $Id: atyfb.c,v 1.109 1999/08/08 01:38:05 davem Exp $
+/*  $Id: atyfb.c,v 1.110 1999/08/08 09:24:03 davem Exp $
  *  linux/drivers/video/atyfb.c -- Frame buffer device for ATI Mach64
  *
  *	Copyright (C) 1997-1998  Geert Uytterhoeven
@@ -261,6 +261,7 @@ static int atyfb_ioctl(struct inode *inode, struct file *file, u_int cmd,
 static int atyfb_mmap(struct fb_info *info, struct file *file,
 		      struct vm_area_struct *vma);
 #endif
+static int atyfb_rasterimg(struct fb_info *info, int start);
 
 
     /*
@@ -397,10 +398,11 @@ static struct fb_ops atyfb_ops = {
     atyfb_open, atyfb_release, atyfb_get_fix, atyfb_get_var, atyfb_set_var,
     atyfb_get_cmap, atyfb_set_cmap, atyfb_pan_display, atyfb_ioctl,
 #ifdef __sparc__
-    atyfb_mmap
+    atyfb_mmap,
 #else
-    NULL
+    NULL,
 #endif
+    atyfb_rasterimg
 };
 
 static char atyfb_name[16] = "ATY Mach64";
@@ -2409,6 +2411,15 @@ static int atyfb_mmap(struct fb_info *info, struct file *file,
 		}
 	}
 	return 0;
+}
+
+static int atyfb_rasterimg(struct fb_info *info, int start)
+{
+    struct fb_info_aty *fb = (struct fb_info_aty *)info;
+
+    if (fb->blitter_may_be_busy)
+	wait_for_idle(fb);
+    return 0;
 }
 
 static struct {
