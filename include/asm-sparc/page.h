@@ -89,6 +89,12 @@ typedef unsigned long pgprot_t;
 
 extern void (*invalidate)(void);
 
+/* Certain architectures need to do special things when pte's
+ * within a page table are directly modified.  Thus, the following
+ * hook is made available.
+ */
+extern void (*set_pte)(pte_t *pteptr, pte_t pteval);
+
 /* to align the pointer to the (next) page boundary */
 #define PAGE_ALIGN(addr)  (((addr)+PAGE_SIZE-1)&PAGE_MASK)
 
@@ -96,9 +102,13 @@ extern void (*invalidate)(void);
  * the kernel.
  */
 #define MAP_NR(addr) ((((unsigned long) (addr)) - PAGE_OFFSET) >> PAGE_SHIFT)
-#define MAP_PAGE_RESERVED (1<<15)
 
-
+typedef struct {
+  unsigned count:24,
+           age:6,
+           dirty:1,
+           reserved:1,
+} mem_map_t;
 #endif /* !(__ASSEMBLY__) */
 
 /* The rest is kind of funky because on the sparc, the offsets into the mmu 
@@ -306,8 +316,6 @@ extern __inline__ int set_context(int ctx)
 
   return ctx;
 }
-
-typedef unsigned short mem_map_t;
 
 #endif /* __ASSEMBLY__ */
 
