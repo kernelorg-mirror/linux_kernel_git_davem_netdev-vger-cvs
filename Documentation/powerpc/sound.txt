@@ -4,6 +4,8 @@
 Please mail me me (Cort Dougan, cort@cs.nmt.edu) if you have questions,
 comments or corrections.
 
+Last Change: 2.16.98
+
 This just covers sound on the PReP systems for now, and later will
 contain information on the PowerMac's.
 
@@ -19,7 +21,7 @@ which use different values and isn't allowed by the driver, so things are
 hacked together in such a way as to allow this information to be set
 automatically on boot.
 
-1. PowerStack
+1. Motorola PowerStack PReP machines
 
   Enable support for "Crystal CS4232 based (PnP) cards".  Although the
   options you set are ignored and determined automatically on boot these
@@ -35,7 +37,7 @@ automatically on boot.
 
   Midi is not supported since the cs4232 driver doesn't support midi yet.
 
-2. IBM machines
+2. IBM PowerPersonal PReP machines
 
   I've only tested sound on the Power Personal Series of IBM workstations
   so if you try it on others please let me know the result.
@@ -54,4 +56,3 @@ automatically on boot.
   This setup does _NOT_ allow for recording yet.
 
   Midi is not supported since the cs4232 driver doesn't support midi yet.
-
