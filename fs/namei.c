@@ -24,7 +24,6 @@
 #include <linux/nametrans.h>
 #include <linux/proc_fs.h>
 #include <linux/omirr.h>
-#include <linux/rwlocks.h>
 #include <linux/smp.h>
 #include <linux/smp_lock.h>
 
