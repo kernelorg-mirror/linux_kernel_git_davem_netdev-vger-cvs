@@ -120,7 +120,7 @@ asmlinkage void sparc_lvl15_nmi(struct pt_regs *regs, unsigned long serr,
 	printk("      Asynchronous Vaddr %08lx\n", avaddr);
 	printk("REGISTER DUMP:\n");
 	show_regs(regs);
-	panic("Unrecoverable NMI memory error, yieee!");
+	prom_halt();
 }
 
 /* Whee, looks like an i386 to me ;-) */
