@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.117 1999-01-05 01:17:49 davem Exp $
+/*  $Id: init.c,v 1.118 1999-01-05 03:07:00 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -1289,6 +1289,8 @@ __initfunc(void mem_init(unsigned long start_mem, unsigned long end_mem))
 	if (phys_base) {
 		mem_map[0].flags |= (1<<PG_skip) | (1<<PG_reserved);
 		mem_map[0].next_hash = mem_map + (phys_base >> PAGE_SHIFT);
+		mem_map[1].flags |= (1<<PG_skip) | (1<<PG_reserved);
+		mem_map[1].next_hash = mem_map + (phys_base >> PAGE_SHIFT);
 	}
 
 	addr = PAGE_OFFSET + phys_base;
