@@ -9,6 +9,7 @@
 #define SIMP_NUM_ORDER ((SIMP_MAX_ORDER)-(SIMP_MIN_ORDER)+1)
 #define CHUNK_SIZE(ORDER) (PAGE_SIZE*(1<<(ORDER)))
 #define CHUNK_BASE(ptr,size) (struct simp_header*)(((unsigned long)(ptr)) & ~((size)-1))
+#define __CHUNK_BASE(ptr,simp) (struct simp_header*)(((unsigned long)(ptr)) & (simp)->hdr_mask)
 
 #ifdef __SMP__
 #define NR_PROCESSORS  NR_CPUS
@@ -41,11 +42,11 @@ struct per_cpu {
 
 struct simp_header {
 	/* 1st cache line */
-	struct simp * father; /* this _must_ remain the first member */
+	struct simp * father;
+	struct simp_header * next;
 	void ** index;
 	void ** fresh;
 	void ** emptypos;
-	struct simp_header * next;
 	structor first_ctor;
 	void * fill[2];
 #ifdef SIMP_DEBUG
@@ -55,25 +56,26 @@ struct simp_header {
 };
 
 struct simp {
-	/* 1st cache lines, this _must_ remain the first member! */
-	struct per_cpu private[NR_PROCESSORS];
-	/* next cache line */
+	/* 1st cache line */
 	struct simp_header * usable_list;
 	spinlock_t lock;
+	unsigned long hdr_mask;
 	char fill[sizeof(void*) - sizeof(spinlock_t)];
 	long real_size;
 	long max_elems;
 	long order;
 	long chunksize;
 	structor first_ctor;
-	structor dtor;
-	/* next cache line */
+	/* 2nd cache line */
 	long create_offset;
 	long color;
 	long max_color;
 	long size;
 	long nr_header;
+	long do_free;
+	structor dtor;
 	char * name;
-	long fill3[2];
+	/* next cache lines */
+	struct per_cpu private[NR_PROCESSORS];
 };
 

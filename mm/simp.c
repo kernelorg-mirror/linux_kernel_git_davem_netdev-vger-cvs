@@ -22,7 +22,7 @@ struct cons {
 
 static struct cons * table[10000];
 
-DEF_SIMP_HEADER(cons,struct cons,sizeof(struct cons),0,(structor)0,(structor)0,(structor)0)
+DEF_SIMP_HEADER(cons,struct cons,sizeof(struct cons),0,(structor)0,(structor)0,(structor)0,1)
 
 static struct cons_simp *  cons_simp;
 static kmem_cache_t * slab;
@@ -260,7 +260,7 @@ void * always_get_pages(int priority, unsigned long gfporder, int dma)
 
 struct simp * simp_create(char * name, long size, long order,
 			    structor first_ctor, 
-			    structor dtor)
+			    structor dtor, int free)
 {
 	struct simp * simp;
 	long fraction;
@@ -299,8 +299,10 @@ struct simp * simp_create(char * name, long size, long order,
 	simp->real_size = real_size;
 	simp->order = order;
 	simp->chunksize = CHUNK_SIZE(order);
+	simp->hdr_mask = ~(CHUNK_SIZE(order)-1);
         simp->first_ctor = first_ctor;
         simp->dtor = dtor;
+	simp->do_free = free;
 	
 	real_size += sizeof(void*);
 	simp->max_elems = (CHUNK_SIZE(order) - HEADER_SIZE) / real_size;
@@ -332,7 +334,7 @@ static void alloc_simp_header(struct simp * simp)
 			return;
 	}
 #ifdef SIMP_DEBUG
-	if(CHUNK_BASE(hdr,simp->chunksize) != hdr)
+	if(__CHUNK_BASE(hdr,simp) != hdr)
 		panic("simp: bad kernel page alignment");
 #endif
 
@@ -381,11 +383,6 @@ void ** bunch_alloc(struct simp * simp, void ** buffer)
 	if(!hdr) {
 		alloc_simp_header(simp);
 		hdr = simp->usable_list;
-		if(!hdr) {
-			spin_unlock(&simp->lock);
-			*buffer = NULL;
-			return buffer+1;
-		}
 	}
 	
 	index = hdr->index;
@@ -455,11 +452,11 @@ long check_header(struct simp_header * hdr, void * ptr)
 #endif
 
 static inline
-void ** __bunch_free(struct simp * simp, void ** buffer, void ** stop)
+void ** __bunch_free(struct simp * simp, void ** buffer, void ** stop, int one)
 {
 	while(buffer > stop) {
 		void * elem = buffer[-1];
-		struct simp_header * hdr = CHUNK_BASE(elem,simp->chunksize);
+		struct simp_header * hdr = __CHUNK_BASE(elem,simp);
 		void ** index = hdr->index;
 		index--;
 		hdr->index = index;
@@ -468,10 +465,14 @@ void ** __bunch_free(struct simp * simp, void ** buffer, void ** stop)
 			hdr->next = simp->usable_list;
 			simp->usable_list = hdr;
 		}
+		if(one) {
+			buffer--;
+			continue;
+		}
 
 		buffer -= 2;
 		elem = *buffer;
-		hdr = CHUNK_BASE(elem,simp->chunksize);
+		hdr = __CHUNK_BASE(elem,simp);
 		index = hdr->index;
 		index--;
 		hdr->index = index;
@@ -490,7 +491,7 @@ void ** bunch_free(struct simp * simp, void ** buffer)
 	void ** res;
 
 	spin_lock(&simp->lock);
-	res = __bunch_free(simp, buffer, stop);
+	res = __bunch_free(simp, buffer, stop, 0);
 	spin_unlock(&simp->lock);
 	return res;
 }
@@ -508,7 +509,7 @@ long __simp_garbage(struct simp * simp)
 		private->buffer_pos =
 			__bunch_free(simp,
 				     private->buffer_pos,
-				     private->postbuffer);
+				     private->postbuffer, 1);
 	}
 	
 	del = *base;
@@ -548,6 +549,8 @@ long simp_garbage(void)
 	res = 0;
 	for(i = 0; i < global->nr_simps; i++) {
 		struct simp * simp = &global->simps[i];
+		if(!simp->do_free)
+			continue;
 		res += __simp_garbage(simp);
 	}
 	return res;

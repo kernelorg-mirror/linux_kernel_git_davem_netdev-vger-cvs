@@ -24,7 +24,7 @@ typedef void (*structor)(void *);
 
 /* Usage:
 
-   Do a DEF_SIMP_HEADER(NAME,TYPE,SIZE,ORDER,FIRST_CTOR,AGAIN_CTOR,DTOR)
+   Do a DEF_SIMP_HEADER(NAME,TYPE,SIZE,ORDER,FIRST_CTOR,AGAIN_CTOR,DTOR,FREE)
    either in a header file, or at the beginning of your program.
 
    NAME  : this is used to define <NAME>_alloc() and <NAME>_free() routines,
@@ -60,6 +60,13 @@ typedef void (*structor)(void *);
            already done bu AGAIN_CTOR().
    DTOR :  Destructor function, only called by simp_garbage(), to do
            optional cleanups.
+   FREE :  0 = do not reclaim chunks when simp_garbage() is called,
+           otherwise do. Setting this to 0 is useful for pools which
+           always require reserved chunks, such as io_requests
+           (where it would be quite bad if other memory can be only freed
+           if a request has to be generated for transferring it to disk,
+           but no memory is available for that reqeust, so we would have
+           a deadlock).
 
    In _one_ *.c file, you should call the macro DEF_SIMP(NAME,TYPE).
    This defines instances for <NAME>_*() functions. You may however
@@ -71,15 +78,16 @@ typedef void (*structor)(void *);
 #include <linux/simp_i.h>
 /********************************************************************/
 
-#define DEF_SIMP_HEADER(NAME,TYPE,SIZE,ORDER,FIRST_CTOR,AGAIN_CTOR,DTOR)      \
+#define DEF_SIMP_HEADER(NAME,TYPE,SIZE,ORDER,FIRST_CTOR,AGAIN_CTOR,DTOR,FREE) \
                                                                               \
 /* create an object cache */                                                  \
 extern inline struct NAME##_simp * NAME##_create(void)                        \
 {                                                                             \
 	extern struct simp * simp_create(char * name, long size, long order,  \
-					 structor first_ctor, structor dtor); \
+					 structor first_ctor, structor dtor,  \
+					 int free);                           \
 	return (struct NAME##_simp*)                                          \
-		          simp_create(#NAME,SIZE,ORDER,FIRST_CTOR,DTOR);      \
+		          simp_create(#NAME,SIZE,ORDER,FIRST_CTOR,DTOR,FREE); \
 }                                                                             \
                                                                               \
 /* allocate an object */                                                      \
@@ -110,7 +118,7 @@ extern inline TYPE * __##NAME##_alloc(struct NAME##_simp * _simp)             \
 	extern void test_dead_beef(struct simp * simp, void * objp);          \
                                                                               \
         struct simp * simp = (struct simp*)_simp;                             \
-	struct per_cpu * priv = (struct per_cpu*)simp;                        \
+	struct per_cpu * priv = simp->private;                                \
 	void ** buffer_pos;                                                   \
 	void * res;                                                           \
                                                                               \
@@ -153,13 +161,13 @@ extern inline void __##NAME##_free(TYPE * objp)                               \
 		return;                                                       \
 	)                                                                     \
                                                                               \
-	private = (struct per_cpu*)hdr->father;                               \
+	private = hdr->father->private;                                       \
 	_SMP(                                                                 \
 	private += smp_processor_id();                                        \
 	)                                                                     \
 	buffer_pos = private->buffer_pos;                                     \
 	if(buffer_pos >= private->postbuffer+POSTBUFFER_SIZE) {               \
-		buffer_pos = bunch_free(*(struct simp**)hdr, buffer_pos);     \
+		buffer_pos = bunch_free(hdr->father, buffer_pos);             \
 	}                                                                     \
                                                                               \
 	*buffer_pos++ = objp;                                                 \

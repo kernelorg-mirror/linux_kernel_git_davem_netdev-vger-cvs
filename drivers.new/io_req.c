@@ -53,7 +53,7 @@ static inline void req_again_ctor(void * arg)
 	req->status.callback = NULL;
 }
 
-DEF_SIMP_HEADER(io_request,struct io_request,sizeof(struct io_request),0,req_first_ctor,req_again_ctor,(structor)NULL)
+DEF_SIMP_HEADER(io_request,struct io_request,sizeof(struct io_request),0,req_first_ctor,req_again_ctor,(structor)NULL,0)
 
 static struct io_request_simp * io_request_simp = NULL;
 
@@ -64,7 +64,7 @@ static inline void source_ctor(void * arg)
 	queuelist_init(&src->_i.queueanchor);
 }
 
-DEF_SIMP_HEADER(io_source,struct io_source,sizeof(struct io_source),0,(structor)NULL,source_ctor,(structor)NULL)
+DEF_SIMP_HEADER(io_source,struct io_source,sizeof(struct io_source),0,(structor)NULL,source_ctor,(structor)NULL,0)
 
 static struct io_source_simp * io_source_simp = NULL;
 
@@ -75,7 +75,7 @@ static inline void queue_ctor(void * arg)
 	priolist_init(&q->enteranchor);
 }
 
-DEF_SIMP_HEADER(io_queue,struct io_queue,sizeof(struct io_queue),0,(structor)NULL,queue_ctor,(structor)NULL)
+DEF_SIMP_HEADER(io_queue,struct io_queue,sizeof(struct io_queue),0,(structor)NULL,queue_ctor,(structor)NULL,1)
 
 static struct io_queue_simp * io_queue_simp = NULL;
 
@@ -85,7 +85,7 @@ static inline void dev_ctor(void * arg)
 	memset(dev, 0, sizeof(struct io_device));
 }
 
-DEF_SIMP_HEADER(io_device,struct io_device,sizeof(struct io_device),0,(structor)NULL,dev_ctor,(structor)NULL)
+DEF_SIMP_HEADER(io_device,struct io_device,sizeof(struct io_device),0,(structor)NULL,dev_ctor,(structor)NULL,1)
 
 static struct io_device_simp * io_device_simp = NULL;
 
