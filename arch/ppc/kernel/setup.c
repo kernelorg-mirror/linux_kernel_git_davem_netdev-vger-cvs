@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.41 1997/11/01 21:57:51 cort Exp $
+ * $Id: setup.c,v 1.42 1997/11/14 01:00:04 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -225,11 +225,19 @@ int get_cpuinfo(char *buffer)
 			len += sprintf(len+buffer, "clock\t\t: %dMHz\n",
 				       *fp / 1000000);
 		}
-		if ( is_prep && res.ResidualLength )
-			len += sprintf(len+buffer, "clock\t\t: %ldMHz\n",
+		/* PREP's without residual data for some reason will give
+		   incorrect values here */
+		if ( is_prep )
+		{
+			len += sprintf(len+buffer, "clock\t\t: ");
+			if ( res.ResidualLength )
+				len += sprintf(len+buffer, "%ldMHz\n",
 				       (res.VitalProductData.ProcessorHz > 1024) ?
 				       res.VitalProductData.ProcessorHz>>20 :
 				       res.VitalProductData.ProcessorHz);
+			else
+				len += sprintf(len+buffer, "???\n");
+		}				
 		
 		len += sprintf(len+buffer, "revision\t: %d.%d\n",
 			       (GET_PVR & 0xff00) >> 8, GET_PVR & 0xff);
