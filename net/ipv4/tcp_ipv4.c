@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.135 1998-04-15 21:21:40 freitag Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.136 1998-04-16 13:01:56 freitag Exp $
  *
  *		IPv4 specific functions
  *
@@ -878,7 +878,8 @@ static void tcp_v4_send_reset(struct sk_buff *skb)
 
 	memset(&arg, 0, sizeof arg); 
 	arg.iov[0].iov_base = (unsigned char *)&rth; 
-	arg.iov[0].iov_len  = sizeof rth; 
+	arg.iov[0].iov_len  = sizeof rth;
+	arg.csum = tcp_v4_check(&rth, sizeof rth, rth.source, rth.dest, 0);     
 	arg.n_iov = 1;
 	arg.hdrcsum = &(rth.check); 
 
