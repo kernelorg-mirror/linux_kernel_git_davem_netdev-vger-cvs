@@ -1,5 +1,5 @@
 /*
- * $Id: idle.c,v 1.21 1998/02/16 23:23:52 cort Exp $
+ * $Id: idle.c,v 1.22 1998/02/23 02:47:32 davem Exp $
  *
  * Idle daemon for PowerPC.  Idle daemon will handle any action
  * that needs to be taken when the system becomes idle.
@@ -52,21 +52,30 @@ int idled(void *unused)
 		current->counter = -100;
 		
 		check_pgt_cache();
+#if 0		
 		if (tq_scheduler) {
 			lock_kernel();
 			run_task_queue(&tq_scheduler);
 			unlock_kernel();
 		}
-		
+#endif
+
+		/*
+		 * It would be a good idea if we allowed the user to
+		 * specify their priorities here.  A portable user
+		 * might want to ignore the zero pages and hash table
+		 * reclaim in favor of saving power.  Perhaps a boot
+		 * argument lowpower. -- Cort
+		 */
 		/* if ( !need_resched ) zero_paged(); */
-		/* if ( !need_resched ) htab_reclaim(); */
+		if ( !need_resched ) htab_reclaim();
 		/*
 		 * Only processor 1 may sleep now since processor 2 would
 		 * never wake up.  Need to add timer code for processor 2
 		 * then it can sleep. -- Cort
 		 */
-		if ( !need_resched && !smp_processor_id() ) power_save();
-		if ( !smp_processor_id() )
+		/*if ( !need_resched && !smp_processor_id() ) power_save();*/
+		/*if ( !smp_processor_id() )*/
 			schedule();
 	}
 	ret = 0;
@@ -78,8 +87,6 @@ int idled(void *unused)
  * Mark 'zombie' pte's in the hash table as invalid.
  * This improves performance for the hash table reload code
  * a bit since we don't consider unused pages as valid.
- * I haven't done any rigorous performance analysis yet
- * so it's still experimental and turned off here.
  *  -- Cort
  */
 void inline htab_reclaim(void)
@@ -89,30 +96,28 @@ void inline htab_reclaim(void)
 	unsigned long valid = 0;
 	extern PTE *Hash, *Hash_end;
 	extern unsigned long Hash_size;
+	static dir = 1;
 
 	/* if we don't have a htab */
 	if ( Hash_size == 0 )
 		return;
-	/*lock_dcache();*/
-	
+	lock_dcache();
+
 	/* find a random place in the htab to start each time */
-	start = &Hash[jiffies%(Hash_size/sizeof(ptr))];
-	for ( ptr = start; ptr < Hash_end ; ptr++)
+	start = &Hash[jiffies%(Hash_size/sizeof(PTE))];
+	/* go a different direction each time */
+	dir *= -1;
+        for ( ptr = start;
+	      !need_resched && (ptr != Hash_end) && (ptr != Hash);
+	      ptr += dir)
 	{
-		if ( ptr == start )
-			return;
-		if ( ptr == Hash_end )
-			ptr = Hash;
 		valid = 0;
 		if (!ptr->v)
 			continue;
 		for_each_task(p)
 		{
 			if ( need_resched )
-			{
-				/*unlock_dcache();*/
-				return;
-			}
+				goto out;
 			/* if this vsid/context is in use */
 			if ( (ptr->vsid >> 4) == p->mm->context )
 			{
@@ -125,7 +130,8 @@ void inline htab_reclaim(void)
 		/* this pte isn't used */
 		ptr->v = 0;
 	}
-	/*unlock_dcache();*/
+out:
+	unlock_dcache();
 }
 
 /*
