@@ -230,9 +230,6 @@ struct devprobe sparc_probes[] __initdata = {
 #ifdef CONFIG_MYRI_SBUS
 	{myri_sbus_probe, 0},
 #endif
-#ifdef CONFIG_SUNINTEL
-	{sparc_intel_probe, 0},
-#endif
 	{NULL, 0},
 };
 

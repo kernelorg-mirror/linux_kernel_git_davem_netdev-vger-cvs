@@ -366,14 +366,6 @@ else
   endif
 endif
 
-ifeq ($(CONFIG_SUNINTEL),y)
-L_OBJS += sunintel.o
-else
-  ifeq ($(CONFIG_SUNINTEL),m)
-  M_OBJS += sunintel.o
-  endif
-endif
-
 ifeq ($(CONFIG_SGISEEQ), y)
 L_OBJS += sgiseeq.o
 endif
