@@ -23,6 +23,7 @@
 #include <linux/fs.h>
 #include <linux/string.h>
 
+#include <asm/unaligned.h>
 #include <asm/spinlock.h>
 
 spinlock_t dcache_lock = SPIN_LOCK_UNLOCKED;
@@ -76,32 +77,19 @@ static struct dir_cache_entry *hash_table[DCACHE_HASH_QUEUES];
 
 /*
  * Stupid name"hash" algorithm. Write something better if you want to,
- * but I doubt it matters that much
+ * but I doubt it matters that much.
  */
 static unsigned long namehash(const char * name, int len)
 {
 	unsigned long hash = 0;
 
-	switch(len) {
-	default:
-	case 8:
-		hash += ((const unsigned char *)name)[7];
-	case 7:
-		hash += ((const unsigned char *)name)[6];
-	case 6:
-		hash += ((const unsigned char *)name)[5];
-	case 5:
-		hash += ((const unsigned char *)name)[4];
-	case 4:
-		hash += ((const unsigned char *)name)[3];
-	case 3:
-		hash += ((const unsigned char *)name)[2];
-	case 2:
-		hash += ((const unsigned char *)name)[1];
-	case 1:
-		hash += ((const unsigned char *)name)[0];
-	};
-	return hash;
+	while ((len -= sizeof(unsigned long)) > 0) {
+		hash += get_unaligned((unsigned long *)name);
+		name += sizeof(unsigned long);
+	}
+	return hash +
+		(get_unaligned((unsigned long *)name) &
+		 ~(~0UL << ((len + sizeof(unsigned long)) << 3)));
 }
 
 static inline struct dir_cache_entry **get_hlist(struct inode *dir,
