@@ -1,4 +1,4 @@
-/*  $Id: irq.c,v 1.42 1996-04-04 16:30:25 tridge Exp $
+/*  $Id: irq.c,v 1.43 1996-04-17 12:37:45 zaitcev Exp $
  *  arch/sparc/kernel/irq.c:  Interrupt request handling routines. On the
  *                            Sparc the IRQ's are basically 'cast in stone'
  *                            and you are supposed to probe the prom's device
@@ -6,7 +6,7 @@
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  *  Copyright (C) 1995 Miguel de Icaza (miguel@nuclecu.unam.mx)
- *  Copyright (C) 1995 Pete A. Zaitcev (zaitcev@jamica.lab.ipmce.su)
+ *  Copyright (C) 1995 Pete A. Zaitcev (zaitcev@ipmce.su)
  *  Copyright (C) 1996 Dave Redman (djhr@tadpole.co.uk)
  */
 
