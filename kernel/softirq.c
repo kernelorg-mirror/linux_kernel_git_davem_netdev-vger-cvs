@@ -58,5 +58,5 @@ bad_bh:
 out:
 	intr_count=0;
 	unlock_kernel();
-	return 0;
+	return;
 }
