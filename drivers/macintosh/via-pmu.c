@@ -118,7 +118,7 @@ static void set_volume(int level);
  * - the number of response bytes which the PMU will return, or
  *   -1 if it will send a length byte.
  */
-static s8 pmu_data_len[256][2] = {
+static s8 pmu_data_len[256][2] __openfirmwaredata = {
 /*	   0	   1	   2	   3	   4	   5	   6	   7  */
 /*00*/	{-1, 0},{-1, 0},{-1, 0},{-1, 0},{-1, 0},{-1, 0},{-1, 0},{-1, 0},
 /*08*/	{-1,-1},{-1,-1},{-1,-1},{-1,-1},{-1,-1},{-1,-1},{-1,-1},{-1,-1},
@@ -154,9 +154,8 @@ static s8 pmu_data_len[256][2] = {
 /*f8*/	{-1,-1},{-1,-1},{-1,-1},{-1,-1},{-1,-1},{-1,-1},{-1,-1},{-1,-1},
 };
 
-__openfirmware
 
-void
+void __openfirmware
 find_via_pmu()
 {
 	vias = find_devices("via-pmu");
@@ -197,7 +196,7 @@ find_via_pmu()
 	adb_hardware = ADB_VIAPMU;
 }
 
-void
+void __openfirmware
 via_pmu_init(void)
 {
 	if (vias == NULL)
@@ -222,7 +221,7 @@ via_pmu_init(void)
 	adb_reset_bus = pmu_reset_bus;
 }
 
-static int
+static int __openfirmware
 init_pmu()
 {
 	int timeout;
@@ -260,7 +259,7 @@ init_pmu()
 }
 
 /* Send an ADB command */
-static int
+static int __openfirmware
 pmu_adb_send_request(struct adb_request *req, int sync)
 {
 	int i;
@@ -285,7 +284,7 @@ pmu_adb_send_request(struct adb_request *req, int sync)
 }
 
 /* Enable/disable autopolling */
-static int
+static int __openfirmware
 pmu_adb_autopoll(int devs)
 {
 	struct adb_request req;
@@ -305,7 +304,7 @@ pmu_adb_autopoll(int devs)
 }
 
 /* Reset the ADB bus */
-static int
+static int __openfirmware
 pmu_reset_bus(void)
 {
 	struct adb_request req;
@@ -348,7 +347,7 @@ pmu_reset_bus(void)
 }
 
 /* Construct and send a pmu request */
-int
+int __openfirmware
 pmu_request(struct adb_request *req, void (*done)(struct adb_request *),
 	    int nbytes, ...)
 {
@@ -380,7 +379,7 @@ pmu_request(struct adb_request *req, void (*done)(struct adb_request *),
  * first byte is CUDA_PACKET or PMU_PACKET.  For CUDA_PACKET, we
  * emulate a few CUDA requests.
  */
-int
+int __openfirmware
 pmu_send_request(struct adb_request *req)
 {
 	int i;
@@ -426,7 +425,7 @@ pmu_send_request(struct adb_request *req)
 	return -EINVAL;
 }
 
-int
+int __openfirmware
 pmu_queue_request(struct adb_request *req)
 {
 	unsigned long flags;
@@ -465,7 +464,7 @@ pmu_queue_request(struct adb_request *req)
 	return 0;
 }
 
-static void
+static void __openfirmware
 send_byte(int x)
 {
 	out_8(&via[ACR], 0x1c);
@@ -473,7 +472,7 @@ send_byte(int x)
 	out_8(&via[B], via[B] & ~0x10);		/* assert TREQ */
 }
 
-static void
+static void __openfirmware
 recv_byte()
 {
 	out_8(&via[ACR], 0x0c);
@@ -481,7 +480,7 @@ recv_byte()
 	out_8(&via[B], via[B] & ~0x10);
 }
 
-static void
+static void __openfirmware
 pmu_start()
 {
 	unsigned long flags;
@@ -506,7 +505,7 @@ out:
 	restore_flags(flags);
 }
 
-void
+void __openfirmware
 pmu_poll()
 {
 	int ie;
@@ -517,7 +516,7 @@ pmu_poll()
 	_enable_interrupts(ie);
 }
 
-static void
+static void __openfirmware
 via_pmu_interrupt(int irq, void *arg, struct pt_regs *regs)
 {
 	int intr;
@@ -553,7 +552,7 @@ via_pmu_interrupt(int irq, void *arg, struct pt_regs *regs)
 	}
 }
 
-static void
+static void __openfirmware
 pmu_sr_intr(struct pt_regs *regs)
 {
 	struct adb_request *req;
@@ -649,7 +648,7 @@ pmu_sr_intr(struct pt_regs *regs)
 	}
 }
 
-static void
+static void __openfirmware
 pmu_done(struct adb_request *req)
 {
 	req->complete = 1;
@@ -658,7 +657,7 @@ pmu_done(struct adb_request *req)
 }
 
 /* Interrupt data could be the result data from an ADB cmd */
-static void
+static void __openfirmware
 pmu_handle_data(unsigned char *data, int len, struct pt_regs *regs)
 {
 	static int show_pmu_ints = 1;
@@ -684,7 +683,59 @@ pmu_handle_data(unsigned char *data, int len, struct pt_regs *regs)
 			}
 			pmu_done(req);
 		} else {
-			adb_input(data+1, len-1, regs, 1);
+			/*
+			 * Things are a bit different on the wallstreet I have.
+			 * Is this the case with all passive screens?  This is
+			 * a hack to get it in right now, I should stick in
+			 * an adb handler for these events.
+			 *
+			 * XXX: Where is the contrast control for the passive?
+			 *  -- Cort
+			 */
+			if ( (data[0]==0x16) && (data[1] == 0x7c) )
+			{
+				switch ( data[2]&0xf )
+				{
+				/* mute */
+				case 0x8:
+					/* down event */
+					if ( data[2] == (data[2]&0xf) )
+					{
+					}
+					break;
+				/* contrast decrease */
+				case 0x7:
+					/* down event */
+					if ( data[2] == (data[2]&0xf) )
+					{
+					}
+					break;
+				/* contrast increase */
+				case 0x6:
+					/* down event */
+					if ( data[2] == (data[2]&0xf) )
+					{
+					}
+					break;
+				/* brightness decrease */
+				case 0xa:
+					/* down event */
+					if ( data[2] == (data[2]&0xf) )
+					{
+					}
+					break;
+				/* brightness increase */
+				case 0x9:
+					/* down event */
+					if ( data[2] == (data[2]&0xf) )
+					{
+					}
+					break;
+				}
+			} else
+			{
+				adb_input(data+1, len-1, regs, 1);
+			}
 		}
 	} else {
 		if (data[0] == 0x08 && len == 3) {
@@ -707,11 +758,11 @@ int backlight_enabled = 0;
 
 #define LEVEL_TO_BRIGHT(lev)	((lev) < 8? 0x7f: 0x4a - ((lev) >> 2))
 
-void
+void __openfirmware
 pmu_enable_backlight(int on)
 {
 	struct adb_request req;
-
+printk("enable backlight: %d\n", on);
 	if (on) {
 		if (backlight_bright < 0) {
 			pmu_request(&req, NULL, 2, 0xd9, 0);
@@ -730,7 +781,7 @@ pmu_enable_backlight(int on)
 	backlight_enabled = on;
 }
 
-static void
+static void __openfirmware
 set_brightness(int level)
 {
 	backlight_bright = LEVEL_TO_BRIGHT(level);
@@ -744,12 +795,12 @@ set_brightness(int level)
 			    backlight_bright < 0x7f? 0x81: 1);
 }
 
-static void
+static void __openfirmware
 set_volume(int level)
 {
 }
 
-void
+void __openfirmware
 pmu_restart(void)
 {
 	struct adb_request req;
@@ -768,7 +819,7 @@ pmu_restart(void)
 		;
 }
 
-void
+void __openfirmware
 pmu_shutdown(void)
 {
 	struct adb_request req;
@@ -802,7 +853,7 @@ static struct pci_save {
 } *pbook_pci_saves;
 static int n_pbook_pci_saves;
 
-static inline void
+static inline void __openfirmware
 pbook_pci_save(void)
 {
 	int npci;
@@ -829,7 +880,7 @@ pbook_pci_save(void)
 	}
 }
 
-static inline void
+static inline void __openfirmware
 pbook_pci_restore(void)
 {
 	u16 cmd;
@@ -868,7 +919,7 @@ pbook_pci_restore(void)
 #define IRQ_ENABLE	((unsigned int *)0xf3000024)
 #define MEM_CTRL	((unsigned int *)0xf8000070)
 
-int powerbook_sleep(void)
+int __openfirmware powerbook_sleep(void)
 {
 	int ret, i, x;
 	static int save_backlight;
@@ -967,24 +1018,24 @@ int powerbook_sleep(void)
 /*
  * Support for /dev/pmu device
  */
-static int pmu_open(struct inode *inode, struct file *file)
+static int __openfirmware pmu_open(struct inode *inode, struct file *file)
 {
 	return 0;
 }
 
-static ssize_t pmu_read(struct file *file, char *buf,
+static ssize_t __openfirmware pmu_read(struct file *file, char *buf,
 			size_t count, loff_t *ppos)
 {
 	return 0;
 }
 
-static ssize_t pmu_write(struct file *file, const char *buf,
+static ssize_t __openfirmware pmu_write(struct file *file, const char *buf,
 			 size_t count, loff_t *ppos)
 {
 	return 0;
 }
 
-static int pmu_ioctl(struct inode * inode, struct file *filp,
+static int __openfirmware pmu_ioctl(struct inode * inode, struct file *filp,
 		     u_int cmd, u_long arg)
 {
 	switch (cmd) {
