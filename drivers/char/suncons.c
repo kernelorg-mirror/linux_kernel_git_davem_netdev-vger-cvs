@@ -80,24 +80,54 @@ enum sparc_cons { BWTWO, CGTHREE, CGSIX, CGFOURTEEN, NO_CONS } con_type;
  *      |                          ^^^^^^^^^^^                           |
  *      ------------------------------------------------------------------
  */
+/* First for MONO displays. */
 #define SCREEN_WIDTH     1152     /* Screen width in pixels  */
 #define SCREEN_HEIGHT    900      /* Screen height in pixels */
 #define CHARS_PER_LINE   144      /* Make this imperical for speed */
 #define NICE_Y_MARGIN    18       /* We skip 18 y-pixels at top/bottom */
 #define NICE_X_MARGIN    8        /* We skip 64 x-pixels at left/right */
 #define FBUF_TOP_SKIP    2592     /* Imperical, (CHARS_PER_LINE * NICE_Y_MARGIN) */
-#define CHAR_WIDTH       8
-#define LOG2_CHAR_WIDTH  3        /* For speed */
 #define CHAR_HEIGHT      16
-#define LOG2_CHAR_HEIGHT 4        /* For speed */
+#define ONE_ROW          2304     /* CHARS_PER_LINE * CHAR_HEIGHT */
 
 /* Now we have this, to compute the base frame buffer position
  * for a new character to be rendered.
  */
 #define FBUF_OFFSET(cindex) \
-        (((FBUF_TOP_SKIP) + (((cindex)>>7) * CHARS_PER_LINE * CHAR_HEIGHT)) + \
+        (((FBUF_TOP_SKIP) + (((cindex)>>7) * ONE_ROW)) + \
 	 ((NICE_X_MARGIN) + (((cindex)&127))))
 
+
+/* Now for COLOR displays, 8-bpp only at this point. */
+/* 1152 X 900 */
+#define COLOR_SCREEN_WIDTH      1152
+#define COLOR_SCREEN_HEIGHT     900
+#define COLOR_INTS_PER_LINE     288
+#define COLOR_CHARS_PER_LINE    1152
+#define COLOR_NICE_Y_MARGIN     18
+#define COLOR_NICE_X_MARGIN     64
+#define COLOR_FBUF_TOP_SKIP     20736  /* (COLOR_CHARS_PER_LINE * COLOR_NICE_Y_MARGIN) */
+#define COLOR_CHAR_HEIGHT       16
+#define COLOR_ONE_ROW           18432  /* CHARS_PER_LINE * CHAR_HEIGHT */
+
+#define COLOR_FBUF_OFFSET(cindex) \
+        (((COLOR_FBUF_TOP_SKIP) + (((cindex)>>7) * COLOR_ONE_ROW)) + \
+	 ((COLOR_NICE_X_MARGIN) + (((cindex)&127) << 3)))
+
+/* 1280 X 1024 */
+#define BIGCOLOR_SCREEN_WIDTH      1280
+#define BIGCOLOR_SCREEN_HEIGHT     1024
+#define BIGCOLOR_INTS_PER_LINE     320
+#define BIGCOLOR_CHARS_PER_LINE    1280
+#define BIGCOLOR_NICE_Y_MARGIN     80
+#define BIGCOLOR_NICE_X_MARGIN     96
+#define BIGCOLOR_FBUF_TOP_SKIP     102400
+#define BIGCOLOR_CHAR_HEIGHT       16
+#define BIGCOLOR_ONE_ROW           20480  /* CHARS_PER_LINE * CHAR_HEIGHT */
+
+#define BIGCOLOR_FBUF_OFFSET(cindex) \
+        (((BIGCOLOR_FBUF_TOP_SKIP) + (((cindex)>>7) * BIGCOLOR_ONE_ROW)) + \
+	 ((BIGCOLOR_NICE_X_MARGIN) + (((cindex)&127) << 3)))
 
 /* Getting there... */
 void
@@ -123,21 +153,39 @@ void
 hide_cursor(void)
 {
 	unsigned long flags;
-	unsigned char *dst;
 	int j;
 
 	save_flags(flags); cli();
 
 	if(cursor_pos != -1) {
-		dst = (unsigned char *)((unsigned long)con_fb_base +
-					FBUF_OFFSET(cursor_pos));
 		/* We just zero out the area for now.  Certain graphics
 		 * cards like the cg6 have a hardware cursor that we could
 		 * use, but this is an optimization for some time later.
 		 */
-		if(con_type == BWTWO) { /* 1-plane */
-			for(j = 0; j < 16; j++, dst += CHARS_PER_LINE)
-				*dst = 0;
+		if(con_depth == 1) { /* 1-plane at 1152 X 900 */
+			unsigned char *dst;
+			dst = (unsigned char *)((unsigned long)con_fb_base +
+						FBUF_OFFSET(cursor_pos));
+			for(j = 0; j < CHAR_HEIGHT; j++, dst += CHARS_PER_LINE)
+				*dst = ~(0);
+		} else if (con_depth == 8) { /* 8-plane at 1152 X 900 */
+			unsigned long *dst;
+			dst = (unsigned long *)((unsigned long)con_fb_base +
+						COLOR_FBUF_OFFSET(cursor_pos));
+			for(j = 0; j < COLOR_CHAR_HEIGHT;
+			    j++, dst += COLOR_INTS_PER_LINE) {
+				*dst = ~(0UL);
+				*(dst + 1) = ~(0UL);
+			}
+		} else { /* 8-plane at 1280 X 1024 */
+			unsigned long *dst;
+			dst = (unsigned long *)((unsigned long)con_fb_base +
+						BIGCOLOR_FBUF_OFFSET(cursor_pos));
+			for(j = 0; j < BIGCOLOR_CHAR_HEIGHT;
+			    j++, dst += BIGCOLOR_INTS_PER_LINE) {
+				*dst = ~(0UL);
+				*(dst + 1) = ~(0UL);
+			}
 		}
 	}
 
@@ -148,7 +196,6 @@ void
 set_cursor(int currcons)
 {
 	int j, idx, oldpos;
-	unsigned char *dst, *opos;
 	unsigned long flags;
 
 	if (currcons != fg_console || console_blanked || vcmode == KD_GRAPHICS)
@@ -163,18 +210,58 @@ set_cursor(int currcons)
 	oldpos = cursor_pos;
 	cursor_pos = idx;
 	if (deccm) {
-		dst = (unsigned char *)((unsigned long)con_fb_base + FBUF_OFFSET(idx));
-		opos = (unsigned char *)((unsigned long)con_fb_base + FBUF_OFFSET(oldpos));
-
-		if (con_type == BWTWO) { /* 1-plane */
+		if (con_depth == 1) { /* 1-plane at 1152 X 900 */
+			unsigned char *dst, *opos;
+			dst = (unsigned char *)((unsigned long)con_fb_base +
+						FBUF_OFFSET(idx));
+			opos = (unsigned char *)((unsigned long)con_fb_base +
+						 FBUF_OFFSET(oldpos));
 			if(oldpos != -1) {
 				/* Restore what was at the old position */
-				for(j=0; j < 16; j++, opos += CHARS_PER_LINE) {
+				for(j=0; j < CHAR_HEIGHT; j++, opos += CHARS_PER_LINE) {
 					*opos = ~*opos;
 				}
 			}
 			for(j=0; j < 16; j++, dst+=CHARS_PER_LINE) {
 				*dst = ~*dst;
+			}
+		} else if(con_depth == 8) { /* 8-plane at 1152 X 900 */
+			unsigned long *dst, *opos;
+			dst = (unsigned long *)((unsigned long)con_fb_base +
+						COLOR_FBUF_OFFSET(idx));
+			opos = (unsigned long *)((unsigned long)con_fb_base +
+						 COLOR_FBUF_OFFSET(oldpos));
+			if(oldpos != -1) {
+				/* Restore what was at the old position */
+				for(j=0; j < COLOR_CHAR_HEIGHT;
+				    j++, opos += COLOR_INTS_PER_LINE) {
+					*opos = ~*opos;
+					*(opos+1) = ~*(opos+1);
+				}
+			}
+			for(j=0; j < COLOR_CHAR_HEIGHT;
+			    j++, dst+=COLOR_INTS_PER_LINE) {
+				*dst = ~*dst;
+				*(dst+1) = ~*(dst+1);
+			}
+		} else { /* 8-planes at 1280 X 1024 */
+			unsigned long *dst, *opos;
+			dst = (unsigned long *)((unsigned long)con_fb_base +
+						BIGCOLOR_FBUF_OFFSET(idx));
+			opos = (unsigned long *)((unsigned long)con_fb_base +
+						 BIGCOLOR_FBUF_OFFSET(oldpos));
+			if(oldpos != -1) {
+				/* Restore what was at the old position */
+				for(j=0; j < BIGCOLOR_CHAR_HEIGHT;
+				    j++, opos += BIGCOLOR_INTS_PER_LINE) {
+					*opos = ~*opos;
+					*(opos+1) = ~*(opos+1);
+				}
+			}
+			for(j=0; j < BIGCOLOR_CHAR_HEIGHT;
+			    j++, dst+=BIGCOLOR_INTS_PER_LINE) {
+				*dst = ~*dst;
+				*(dst+1) = ~*(dst+1);
 			}
 		}
 	} else
@@ -309,7 +396,7 @@ void set_vesa_blanking(const unsigned long arg)
 static int
 sparc_console_probe(void)
 {
-	int propl, con_node;
+	int propl, con_node, i;
 	struct linux_sbus_device *sbdp;
 
 	con_node = 0;
@@ -387,14 +474,9 @@ sparc_console_probe(void)
 	con_linebytes = prom_getintdefault(con_node, "linebytes", 1152);
 	con_width = prom_getintdefault(con_node, "width", 1152);
 	if (con_type == BWTWO) {
-		int i;
-
 		con_depth = 1;
 	} else {
-		prom_printf("Color consoles not supported yet...\n");
-		prom_printf("Bailing out.\n");
-		prom_halt();
-		/* con_depth = 8; */
+		con_depth = 8;
 	}
 
 	/* P3: I fear this strips 15inch 1024/768 PC-like monitors out. */
@@ -404,12 +486,15 @@ sparc_console_probe(void)
 		return -1;
 	}
 	con_height = prom_getintdefault(con_node, "height", 900);
-	if(con_width != 1152 || con_height != 900) {
-		prom_printf("Unsupported console resolution %d X %d\n",
-			    con_width, con_height);
-		prom_printf("Tell davem@caip.rutgers.edu, bailing out...\n");
-		prom_halt();
-	}
+	if(con_width == 1280 && con_height == 1024)
+		con_depth = 9;
+	else
+		if(con_width != 1152 || con_height != 900) {
+			prom_printf("Unsupported console resolution %d X %d\n",
+				    con_width, con_height);
+			prom_printf("Tell davem@caip.rutgers.edu, bailing out...\n");
+			prom_halt();
+		}
 	/* Negate the font table so we have white on black */
 	for(i=0; i<(16 * 256); i++)
 		vga_font[i] = ~vga_font[i];
@@ -421,13 +506,27 @@ void
 sun_clear_screen(void)
 {
 	register int i, j;
-	register unsigned char *dst;
 
-	dst = (unsigned char *) con_fb_base;
-	for (i = 0; i < SCREEN_HEIGHT; i++, dst += CHARS_PER_LINE)
-		for (j = 0; j < CHARS_PER_LINE; j++)
-			*(dst+j) = ~(0);
 
+	if(con_depth == 1) { /* 1-plane at 1152 X 900 */
+		register unsigned char *dst;
+		dst = (unsigned char *) con_fb_base;
+		for (i = 0; i < SCREEN_HEIGHT; i++, dst += CHARS_PER_LINE)
+			for (j = 0; j < CHARS_PER_LINE; j++)
+				*(dst+j) = ~(0);
+	} else if(con_depth == 8) { /* 8-plane at 1152 X 900 */
+		register unsigned long *dst;
+		dst = (unsigned long *) con_fb_base;
+		for(i=0; i < COLOR_SCREEN_HEIGHT; i++, dst+=COLOR_INTS_PER_LINE)
+			for(j=0; j < COLOR_INTS_PER_LINE; j++)
+				*(dst+j) = ~(0UL);
+	} else { /* 8-plane at 1152 X 900 */
+		register unsigned long *dst;
+		dst = (unsigned long *) con_fb_base;
+		for(i=0; i < BIGCOLOR_SCREEN_HEIGHT; i++, dst+=BIGCOLOR_INTS_PER_LINE)
+			for(j=0; j < BIGCOLOR_INTS_PER_LINE; j++)
+				*(dst+j) = ~(0UL);
+	}
 	/* also clear out the "shadow" screen memory */
 	memset((char *)video_mem_base, 0, (video_mem_term - video_mem_base));
 }
@@ -453,15 +552,32 @@ sun_console_init(void)
  *
  * Called from scr_writew() when the destination is
  *  the "shadow" screen
- *
- * NOTE: This assumes an 1152x900 screen dimension.  This assumption
- *       allows us to make this routine *extremely* efficient.
  */
+static unsigned int
+fontmask_bits[16] = {
+    0x00000000,
+    0x000000ff,
+    0x0000ff00,
+    0x0000ffff,
+    0x00ff0000,
+    0x00ff00ff,
+    0x00ffff00,
+    0x00ffffff,
+    0xff000000,
+    0xff0000ff,
+    0xff00ff00,
+    0xff00ffff,
+    0xffff0000,
+    0xffff00ff,
+    0xffffff00,
+    0xffffffff
+};
+
 int
 sun_blitc(unsigned int charattr, unsigned long addr)
 {
 	int j, idx;
-	unsigned char *dst, *font_row;
+	unsigned char *font_row;
 
 	idx = (addr - video_mem_base) >> 1;
 
@@ -470,13 +586,55 @@ sun_blitc(unsigned int charattr, unsigned long addr)
 		cursor_pos = -1;
 	font_row = &vga_font[(charattr & 0xff) << 4];
 
-	if (con_type == BWTWO) {
+	if (con_depth == 1) { /* 1-plane at 1152x900 */
+		register unsigned char *dst;
 		dst = (unsigned char *)(((unsigned long)con_fb_base) + FBUF_OFFSET(idx));
-		for(j = 0; j < 16; j++, font_row++, dst+=CHARS_PER_LINE)
+		for(j = 0; j < CHAR_HEIGHT; j++, font_row++, dst+=CHARS_PER_LINE)
 			*dst = *font_row;
-	} else {
-		idx <<= 8;
-		dst = (unsigned char *)(((unsigned long)con_fb_base) + FBUF_OFFSET(idx));
+	} else if(con_depth == 8) { /* 8-plane at 1152x900 */
+		register unsigned long *dst;
+		unsigned long fgmask, bgmask, data, rowbits, attrib;
+		dst = (unsigned long *)(((unsigned long)con_fb_base) +
+					COLOR_FBUF_OFFSET(idx));
+		attrib = (charattr >> 8) & 0x0ff;
+		fgmask = attrib & 0x0f;
+		bgmask = (attrib >> 4) & 0x0f;
+		fgmask = fgmask << 8 | fgmask;
+		fgmask |= fgmask << 16;
+		bgmask = bgmask << 8 | bgmask;
+		bgmask |= bgmask << 16;
+		for(j = 0; j < COLOR_CHAR_HEIGHT;
+		    j++, font_row++, dst+=COLOR_INTS_PER_LINE) {
+			rowbits = *font_row;
+			data = fontmask_bits[(rowbits>>4)&0xf];
+			data = (data & fgmask) | (~data & bgmask);
+			*dst = data;
+			data = fontmask_bits[rowbits&0xf];
+			data = (data & fgmask) | (~data & bgmask);
+			*(dst+1) = data;
+		}
+	} else { /* 8-plane at 1280x1024 */
+		register unsigned long *dst;
+		unsigned long fgmask, bgmask, data, rowbits, attrib;
+		dst = (unsigned long *)(((unsigned long)con_fb_base) +
+					BIGCOLOR_FBUF_OFFSET(idx));
+		attrib = (charattr >> 8) & 0x0ff;
+		fgmask = attrib & 0x0f;
+		bgmask = (attrib >> 4) & 0x0f;
+		fgmask = fgmask << 8 | fgmask;
+		fgmask |= fgmask << 16;
+		bgmask = bgmask << 8 | bgmask;
+		bgmask |= bgmask << 16;
+		for(j = 0; j < BIGCOLOR_CHAR_HEIGHT;
+		    j++, font_row++, dst+=BIGCOLOR_INTS_PER_LINE) {
+			rowbits = *font_row;
+			data = fontmask_bits[(rowbits>>4)&0xf];
+			data = (data & fgmask) | (~data & bgmask);
+			*dst = data;
+			data = fontmask_bits[rowbits&0xf];
+			data = (data & fgmask) | (~data & bgmask);
+			*(dst+1) = data;
+		}
 	}
 	return (0);
 }
