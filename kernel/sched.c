@@ -17,7 +17,6 @@
  */
 
 #include <linux/signal.h>
-#include <linux/config.h>
 #include <linux/sched.h>
 #include <linux/timer.h>
 #include <linux/kernel.h>
@@ -41,9 +40,6 @@
 #include <asm/mmu_context.h>
 
 #include <linux/timex.h>
-#ifdef __MPP__
-#include <asm/ap1000/apreg.h>
-#endif
 
 /*
  * kernel variables
@@ -270,10 +266,6 @@ static inline int goodness(struct task_struct * p, struct task_struct * prev, in
 			weight += PROC_CHANGE_PENALTY;
 #endif
 
-#ifdef __MPP__
-	if (MPP_IS_PAR_TASK(p->taskid))
-	  weight += mpp_weight(p);
-#endif
 		/* .. and a slight advantage to the current process */
 		if (p == prev)
 			weight += 1;
@@ -281,6 +273,25 @@ static inline int goodness(struct task_struct * p, struct task_struct * prev, in
 
 	return weight;
 }
+
+void allow_interrupts(void)
+{
+#if defined(__SMP__) && defined(__i386__)
+/* UGH UGH UGH. Damn broken IRQ handling test-fix for x86.. */
+	int this_cpu=smp_processor_id();
+	int lock_depth = current_set[this_cpu]->lock_depth;
+	if (lock_depth) {
+		cli();
+		current_set[this_cpu]->lock_depth = 0;
+		active_kernel_processor = NO_PROC_ID;
+		__asm__ __volatile__("lock ; btrl    $0, kernel_flag");
+		sti();
+		/* interrupts should work here */
+		lock_kernel();
+		current_set[this_cpu]->lock_depth += lock_depth-1;
+	}
+#endif
+}		
 
 /*
  *  'schedule()' is the scheduler function. It's a very simple and nice
@@ -301,7 +312,7 @@ asmlinkage void schedule(void)
 	int this_cpu=smp_processor_id();
 
 /* check alarm, wake up any interruptible tasks that have got a signal */
-
+	allow_interrupts();
 	lock_kernel();
 	if (intr_count)
 		goto scheduling_in_interrupt;
@@ -382,11 +393,6 @@ asmlinkage void schedule(void)
 		set_bit(this_cpu,&smp_idle_map);
 	else
 		clear_bit(this_cpu,&smp_idle_map);
-#endif
-#ifdef __MPP__
-	/* hook for mpp scheduling support */
-	if (MPP_IS_PAR_TASK(next->taskid)) 
-	  mpp_notify_schedule(next);
 #endif
 	if (prev != next) {
 		struct timer_list timer;
