@@ -1,4 +1,4 @@
-/* $Id: tg3.c,v 1.16 2001-06-19 11:47:17 davem Exp $
+/* $Id: tg3.c,v 1.17 2001-06-19 11:54:28 davem Exp $
  * tg3.c: Broadcom Tigon3 ethernet driver.
  *
  * Copyright (C) 2001 David S. Miller (davem@redhat.com)
@@ -628,12 +628,11 @@ static struct net_device_stats *tg3_get_stats(struct net_device *dev)
 	return stats;
 }
 
-/* copied from tigon3.c's ComputeCrc32 */
-static inline unsigned long calc_crc(unsigned char *buf, unsigned long len)
+static inline u32 calc_crc(unsigned char *buf, int len)
 {
-	unsigned long reg;
-	unsigned long tmp;
-	unsigned long j, k;
+	u32 reg;
+	u32 tmp;
+	int j, k;
 
 	reg = 0xffffffff;
 
