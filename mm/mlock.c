@@ -136,7 +136,7 @@ static int mlock_fixup(struct vm_area_struct * vma,
 	return retval;
 }
 
-static int do_mlock(unsigned long start, size_t len, int on)
+int do_mlock(unsigned long start, size_t len, int on)
 {
 	unsigned long nstart, end, tmp;
 	struct vm_area_struct * vma, * next;
