@@ -31,7 +31,7 @@ else
 TFTPIMAGE=/tftpboot/zImage.prep
 endif
 
-ZLINKFLAGS = -T ../vmlinux.lds -Ttext 0x00600000
+ZLINKFLAGS = -T ../vmlinux.lds -Ttext 0x00800000
 
 GZIP_FLAGS = -v9
 
