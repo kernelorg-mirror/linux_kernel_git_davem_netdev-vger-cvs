@@ -89,6 +89,8 @@ static int scsi_debug_fake_blk0 = DEF_FAKE_BLK0;
 /* Only use this in the actual kernel, not in the simulator. */
 #define IMMEDIATE
 
+#define SDEBUG_SG_ADDRESS
+
 #define START_PARTITION 4
 
 /* Time to wait before completing a command */
@@ -511,9 +513,16 @@ unsigned char * sdebug_scatg2virt(const struct scatterlist * sclp)
 {
 	if (NULL == sclp)
 		return NULL;
-	else
+	else if (sclp->page)
 		return (unsigned char *)page_address(sclp->page) + 
-			sclp->offset;
+		       sclp->offset;
+	else {
+#ifdef SDEBUG_SG_ADDRESS
+		return sclp->address;
+#else
+		return NULL;
+#endif
+	}
 }
 
 static int scsi_debug_read(Scsi_Cmnd * SCpnt, int upper_blk, int block, 
