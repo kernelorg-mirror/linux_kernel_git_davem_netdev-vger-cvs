@@ -1,4 +1,4 @@
-/* $Id: head.S,v 1.57 1998-12-23 05:18:25 davem Exp $
+/* $Id: head.S,v 1.58 1999-01-06 01:19:21 davem Exp $
  * head.S: Initial boot code for the Sparc64 port of Linux.
  *
  * Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -331,7 +331,7 @@ sun4u_init:
 /* IMPORTANT NOTE: Whenever making changes here, check
  * trampoline.S as well. -jj */
 	.globl	setup_tba
-setup_tba:
+setup_tba:	/* i0 = is_starfire */
 	save	%sp, -160, %sp
 
 	rdpr	%tba, %g7
@@ -385,14 +385,24 @@ setup_tba:
 	sethi	%hi(cpu_data), %g5
 	or	%g5, %lo(cpu_data), %g5
 
-	/* XXX FIXME FOR STARFIRE XXX -DaveM */
+	brz,pt	%i0, not_starfire
+	 sethi	%hi(0xfffff9ff), %g2
+	or	%g2, %lo(0xfffff9ff), %g2
+	sethi	%hi(0xf40000d0), %g1
+	sllx	%g2, 32, %g2
+	or	%g1, %lo(0xf40000d0), %g1
+	b,pt	%xcc, set_worklist
+	 lduw	[%g2 + %g1], %g1
+
+not_starfire:
 	ldxa	[%g0] ASI_UPA_CONFIG, %g1
 	srlx	%g1, 17, %g1
 	and	%g1, 0x1f, %g1
-	sllx	%g1, 7, %g1
-	add	%g5, %g1, %g5
 
 	/* In theory this is: &(cpu_data[boot_cpu_id].irq_worklists[0]) */
+set_worklist:
+	sllx	%g1, 7, %g1
+	add	%g5, %g1, %g5
 	add	%g5, 64, %g1
 #endif
 

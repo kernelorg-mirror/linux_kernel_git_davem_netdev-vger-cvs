@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.118 1999-01-05 03:07:00 davem Exp $
+/*  $Id: init.c,v 1.119 1999-01-06 01:19:28 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -1125,7 +1125,6 @@ extern unsigned long free_area_init(unsigned long, unsigned long);
 __initfunc(unsigned long 
 paging_init(unsigned long start_mem, unsigned long end_mem))
 {
-	extern void setup_tba(void);
 	extern pmd_t swapper_pmd_dir[1024];
 	extern unsigned int sparc64_vpte_patchme1[1];
 	extern unsigned int sparc64_vpte_patchme2[1];
@@ -1195,8 +1194,20 @@ paging_init(unsigned long start_mem, unsigned long end_mem))
 	allocate_ptable_skeleton(DVMA_VADDR, DVMA_VADDR + 0x4000000);
 	inherit_prom_mappings();
 	
-	/* Ok, we can use our TLB miss and window trap handlers safely. */
-	setup_tba();
+	/* Ok, we can use our TLB miss and window trap handlers safely.
+	 * We need to do a quick peek here to see if we are on StarFire
+	 * or not, so setup_tba can setup the IRQ globals correctly (it
+	 * needs to get the hard smp processor id correctly).
+	 */
+	{
+		extern void setup_tba(int);
+		int is_starfire = prom_finddevice("/ssp-serial");
+		if(is_starfire != 0 && is_starfire != -1)
+			is_starfire = 1;
+		else
+			is_starfire = 0;
+		setup_tba(is_starfire);
+	}
 
 	/* Really paranoid. */
 	flushi((long)&empty_zero_page);
