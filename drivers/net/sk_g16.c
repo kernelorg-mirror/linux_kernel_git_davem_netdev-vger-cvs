@@ -6,12 +6,12 @@
  *
  * Module         : sk_g16.c
  *
- * Version        : $Revision: 1.5 $
+ * Version        : $Revision: 1.6 $
  *
  * Author         : Patrick J.D. Weichmann
  *
  * Date Created   : 94/05/26
- * Last Updated   : $Date: 1996/03/07 06:33:41 $
+ * Last Updated   : $Date: 1996/04/16 08:07:21 $
  *
  * Description    : Schneider & Koch G16 Ethernet Device Driver for
  *                  Linux Kernel >= 1.1.22
@@ -19,7 +19,7 @@
  *
 -*/
 
-static const char *rcsid = "$Id: sk_g16.c,v 1.5 1996/03/07 06:33:41 davem Exp $";
+static const char *rcsid = "$Id: sk_g16.c,v 1.6 1996/04/16 08:07:21 davem Exp $";
 
 /*
  * The Schneider & Koch (SK) G16 Network device driver is based
@@ -1534,7 +1534,7 @@ static void SK_rxintr(struct device *dev)
 	    if (rmdstat & RX_STP) 
 	    {
 		p->stats.rx_errors++;        /* bad packet received */
-		p->stats.rx_length_errors++; /* packet to long */
+		p->stats.rx_length_errors++; /* packet too long */
 
 		printk("%s: packet too long\n", dev->name);
 	    }

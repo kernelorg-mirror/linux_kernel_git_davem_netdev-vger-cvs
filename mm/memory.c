@@ -605,7 +605,7 @@ static void put_page(pte_t * page_table, pte_t pte)
 		free_page(pte_page(pte));
 		return;
 	}
-/* no need for invalidate */
+/* no need for flush_tlb */
 	set_pte(page_table, pte);
 }
 
