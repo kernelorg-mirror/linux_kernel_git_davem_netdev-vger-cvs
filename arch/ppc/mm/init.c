@@ -1,5 +1,5 @@
 /*
- *  $Id: init.c,v 1.183 1999/09/05 19:29:44 cort Exp $
+ *  $Id: init.c,v 1.184 1999/09/13 22:51:51 cort Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -997,9 +997,6 @@ void __init free_initmem(void)
  */
 void __init MMU_init(void)
 {
-#ifdef __SMP__
-	if ( first_cpu_booted ) return;
-#endif /* __SMP__ */
 	if ( ppc_md.progress ) ppc_md.progress("MMU:enter", 0x111);
 #ifndef CONFIG_8xx
 	if (have_of)

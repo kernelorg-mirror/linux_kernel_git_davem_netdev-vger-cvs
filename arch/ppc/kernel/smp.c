@@ -1,5 +1,5 @@
 /*
- * $Id: smp.c,v 1.63 1999/09/10 05:05:57 paulus Exp $
+ * $Id: smp.c,v 1.64 1999/09/10 10:40:08 davem Exp $
  *
  * Smp support for ppc.
  *
@@ -34,9 +34,9 @@
 #include <asm/io.h>
 #include <asm/prom.h>
 #include <asm/smp.h>
+#include <asm/gemini.h>
 
 #include "time.h"
-int first_cpu_booted = 0;
 int smp_threads_ready = 0;
 volatile int smp_commenced = 0;
 int smp_num_cpus = 1;
@@ -251,7 +251,6 @@ void __init smp_boot_cpus(void)
 
         printk("Entering SMP Mode...\n");
 	/* let other processors know to not do certain initialization */
-	first_cpu_booted = 1;
 	smp_num_cpus = 1;
         smp_store_cpu_info(0);
 
@@ -276,7 +275,7 @@ void __init smp_boot_cpus(void)
 	 */
 	cacheflush_time = 5 * 1024;
 
-	if ( !(_machine & (_MACH_Pmac|_MACH_chrp)) )
+	if ( !(_machine & (_MACH_Pmac|_MACH_chrp|_MACH_gemini)) )
 	{
 		printk("SMP not supported on this machine.\n");
 		return;
@@ -296,6 +295,18 @@ void __init smp_boot_cpus(void)
 				OPENPIC_FEATURE_LAST_PROCESSOR_SHIFT)+1;
 #endif
 		cpu_nr = smp_chrp_cpu_nr;
+		break;
+	case _MACH_gemini:
+                cpu_nr =
+			((readb(GEMINI_CPUSTAT) & GEMINI_CPU_COUNT_MASK)>>2);
+                /* I put this here because you won't get anything to work
+                 * on multiple 750's without the cache locking bit on
+                 * spinlocks.  --Dan */
+#ifdef CONFIG_QUAD_750
+                cpu_nr = (smp_num_cpus == 0) ? 4 : smp_num_cpus;
+#else
+                cpu_nr = 2;
+#endif
 		break;
 	}
 
@@ -358,6 +369,9 @@ void __init smp_boot_cpus(void)
 				   *(ulong *)get_property(device, "reg", NULL),
 				   __pa(__secondary_start_chrp), i);
 #endif			
+			break;
+		case _MACH_gemini:
+			openpic_init_processor( 1<<i );
 			break;
 		}
 		

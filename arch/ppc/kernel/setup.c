@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.152 1999/09/11 20:07:21 cort Exp $
+ * $Id: setup.c,v 1.153 1999/09/13 21:02:33 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -341,9 +341,6 @@ unsigned long __init
 identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 		 unsigned long r6, unsigned long r7)
 {
-#ifdef __SMP__
-	if ( first_cpu_booted ) return 0;
-#endif /* __SMP__ */
 	if ( ppc_md.progress ) ppc_md.progress("id mach(): start", 0x100);
 	
 #ifndef CONFIG_MACH_SPECIFIC
