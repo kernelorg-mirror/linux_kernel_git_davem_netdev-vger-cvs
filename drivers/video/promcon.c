@@ -1,4 +1,4 @@
-/* $Id: promcon.c,v 1.8 1998/07/24 06:03:58 ecd Exp $
+/* $Id: promcon.c,v 1.9 1998/07/24 09:50:13 jj Exp $
  * Console driver utilizing PROM sun terminal emulation
  *
  * Copyright (C) 1998  Eddie C. Dost  (ecd@skynet.be)
@@ -554,12 +554,6 @@ static u8 promcon_build_attr(struct vc_data *conp, u8 _color, u8 _intensity, u8 
 {
 	return (_reverse) ? 0xf : 0x7;
 }
-
-static void promcon_invert_region(struct vc_data *conp, u16 *p, int count)
-{
-	while (count--)
-		*p++ ^= 0x0800;
-}
 #endif
 
 /*
@@ -592,11 +586,10 @@ struct consw prom_con = {
 	con_save_screen:	NULL,
 #if PROMCON_COLOR
 	con_build_attr:		NULL,
-	con_invert_region:	NULL,
 #else
 	con_build_attr:		promcon_build_attr,
-	con_invert_region:	promcon_invert_region,
 #endif
+	con_invert_region:	NULL,
 };
 
 __initfunc(void prom_con_init(void))
