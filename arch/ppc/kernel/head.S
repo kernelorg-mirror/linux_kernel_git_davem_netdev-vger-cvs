@@ -800,7 +800,16 @@ load_up_fpu:
 	mtmsr	r5			/* enable use of fpu now */
 	SYNC
 	cmpi	0,r4,0
+#ifndef __SMP__
 	beq	1f
+#else
+/*
+ * All the saving of last_task_used_math is handled
+ * by switch_to() in SMP so last_task_used_math is only
+ * used by giveup_fpu() -- Cort
+ */
+	b	1f
+#endif	
 	add	r4,r4,r6
 	addi	r4,r4,TSS	        /* want TSS of last_task_used_math */
 	SAVE_32FPRS(0, r4)

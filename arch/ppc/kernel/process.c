@@ -169,7 +169,16 @@ switch_to(struct task_struct *prev, struct task_struct *new)
 	 * Just avoid this complexity for the moment.
 	 * I need to figure out some way of doing lazy fpu switching
 	 * in SMP.  Changing the code to keep a last_task_used_math_set[]
-	 * just like current_set[] would work.
+	 * just like current_set[] would work but the message passing involved
+	 * is expensive.
+	 *
+	 * Right now, if the last task used the fpu then we copy it's registers
+	 * out of the fpu and into the task_struct so if we move to another
+	 * cpu everything is there.
+	 *
+	 * There is a race condition though, if we enter giveup_fpu()
+	 * at the same time on different processors but we can
+	 * remove that when we find a complete solution.
 	 * -- Cort
 	 */
 	if ( prev->tss.regs->msr & MSR_FP )
