@@ -456,6 +456,13 @@ int nf_hook_slow(int pf, unsigned int hook, struct sk_buff *skb,
 		kfree_skb(skb);
 		return -ENOMEM;
 	}
+	if (skb->ip_summed == CHECKSUM_HW) {
+		if (outdev == NULL) {
+			skb->ip_summed = CHECKSUM_NONE;
+		} else {
+			skb_checksum_help(skb);
+		}
+	}
 
 	/* We may already have this, but read-locks nest anyway */
 	br_read_lock_bh(BR_NETPROTO_LOCK);
