@@ -67,7 +67,7 @@ struct thread_struct {
 	struct sigstack sstk_info;
 };
 
-#define INIT_MMAP { &init_task, (0xf0000000UL), (0xffffffffUL), \
+#define INIT_MMAP { &init_mm, (0xf0000000UL), (0xffffffffUL), \
 		    __pgprot(0x0) , VM_READ | VM_WRITE | VM_EXEC }
 
 #define INIT_TSS  { \
