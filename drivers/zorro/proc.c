@@ -1,5 +1,5 @@
 /*
- *	$Id: proc.c,v 1.1 1998/06/07 20:21:08 geert Exp $
+ *	$Id: proc.c,v 1.2 1998/06/16 08:10:14 geert Exp $
  *
  *	Procfs interface for the Zorro bus.
  *
@@ -71,6 +71,7 @@ static struct file_operations proc_bus_zorro_operations = {
 	NULL,		/* ioctl */
 	NULL,		/* mmap */
 	NULL,		/* no special open code */
+	NULL,		/* flush */
 	NULL,		/* no special release code */
 	NULL		/* can't fsync */
 };

@@ -52,8 +52,8 @@
 #include "../zftape/zftape_syms.h"
 
 char zft_src[] __initdata = "$Source: /vger/u4/cvs/linux/drivers/char/ftape/zftape/zftape-init.c,v $";
-char zft_rev[] __initdata = "$Revision: 1.3 $";
-char zft_dat[] __initdata = "$Date: 1998/03/08 05:51:12 $";
+char zft_rev[] __initdata = "$Revision: 1.4 $";
+char zft_dat[] __initdata = "$Date: 1998/03/27 07:00:27 $";
 
 #if LINUX_VERSION_CODE >= KERNEL_VER(2,1,18)
 MODULE_AUTHOR("(c) 1996, 1997 Claus-Justus Heine "
@@ -134,6 +134,7 @@ static struct file_operations zft_cdev =
 	zft_ioctl,		/* ioctl */
 	zft_mmap,		/* mmap */
 	zft_open,		/* open */
+	NULL,			/* flush */
 	zft_close,		/* release */
 	NULL,			/* fsync */
 };

@@ -34,11 +34,13 @@ typedef struct {
 	int	val[2];
 } __kernel_fsid_t;
 
+#ifdef __KERNEL__
+
 #ifndef __GNUC__
 
 #define	__FD_SET(d, set)	((set)->fds_bits[__FDELT(d)] |= __FDMASK(d))
 #define	__FD_CLR(d, set)	((set)->fds_bits[__FDELT(d)] &= ~__FDMASK(d))
-#define	__FD_ISSET(d, set)	((set)->fds_bits[__FDELT(d)] & __FDMASK(d))
+#define	__FD_ISSET(d, set)	(((set)->fds_bits[__FDELT(d)] & __FDMASK(d)) != 0)
 #define	__FD_ZERO(set)	\
   ((void) memset ((__ptr_t) (set), 0, sizeof (__kernel_fd_set)))
 
@@ -108,5 +110,7 @@ static __inline__ void __FD_ZERO(__kernel_fd_set *p)
 }
 
 #endif /* __GNUC__ */
+
+#endif /* __KERNEL__ */
 
 #endif /* _ALPHA_POSIX_TYPES_H */

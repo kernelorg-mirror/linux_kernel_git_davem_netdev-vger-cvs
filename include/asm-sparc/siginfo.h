@@ -1,4 +1,4 @@
-/* $Id: siginfo.h,v 1.2 1998-07-30 11:31:49 davem Exp $
+/* $Id: siginfo.h,v 1.3 1998-08-26 10:33:29 davem Exp $
  * siginfo.c:
  */
 
@@ -91,6 +91,7 @@ typedef struct siginfo {
 #define SI_TIMER	-2	/* sent by timer expiration */
 #define SI_MESGQ	-3	/* sent by real time mesq state change */
 #define SI_ASYNCIO	-4	/* sent by AIO completion */
+#define SI_SIGIO	-5	/* sent by queued SIGIO */
 
 #define SI_FROMUSER(siptr)	((siptr)->si_code <= 0)
 #define SI_FROMKERNEL(siptr)	((siptr)->si_code > 0)

@@ -1,4 +1,4 @@
-/* $Id: fcntl.h,v 1.3 1997-04-14 17:05:20 jj Exp $ */
+/* $Id: fcntl.h,v 1.4 1998-08-26 10:33:36 davem Exp $ */
 #ifndef _SPARC64_FCNTL_H
 #define _SPARC64_FCNTL_H
 
@@ -28,6 +28,8 @@
 #define F_GETLK		7
 #define F_SETLK		8
 #define F_SETLKW	9
+#define F_SETSIG	10	/*  for sockets. */
+#define F_GETSIG	11	/*  for sockets. */
 
 /* for F_[GET|SET]FL */
 #define FD_CLOEXEC	1	/* actually anything with low bit set goes */

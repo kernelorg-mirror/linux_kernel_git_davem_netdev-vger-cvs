@@ -113,7 +113,8 @@ static int az_setfreq(struct az_device *dev, unsigned long frequency)
 {
 	int  i;
 
-	frequency = (frequency * 100) / 16;	/* massage data a bit */
+	/*  6.25 *  */
+	frequency = frequency*6 + frequency/4;	/* massage data a bit */
   
 	frequency += 1070;		/* tuning needs 24 data bits  */
 	frequency /= 5;
@@ -166,6 +167,7 @@ static int az_ioctl(struct video_device *dev, unsigned int cmd, void *arg)
 			v.maxheight=0;
 			v.minwidth=0;
 			v.minheight=0;
+			strcpy(v.name, "Aztech Radio");
 			if(copy_to_user(arg,&v,sizeof(v)))
 				return -EFAULT;
 			return 0;
@@ -217,6 +219,7 @@ static int az_ioctl(struct video_device *dev, unsigned int cmd, void *arg)
 			else
 				v.mode=VIDEO_SOUND_MONO;
 			v.volume=az->curvol;
+			v.step=16384;
 			strcpy(v.name, "Radio");
 			if(copy_to_user(arg,&v, sizeof(v)))
 				return -EFAULT;
@@ -269,6 +272,7 @@ static struct video_device aztech_radio=
 	az_close,
 	NULL,	/* Can't read  (no capture ability) */
 	NULL,	/* Can't write */
+	NULL,	/* No poll */
 	az_ioctl,
 	NULL,
 	NULL

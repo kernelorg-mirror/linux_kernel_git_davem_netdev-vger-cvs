@@ -1,5 +1,5 @@
 /*
- *	$Id: proc.c,v 1.12 1998/05/08 21:04:33 davem Exp $
+ *	$Id: proc.c,v 1.13 1998/05/12 07:36:07 mj Exp $
  *
  *	Procfs interface for the PCI bus.
  *
@@ -204,6 +204,7 @@ static struct file_operations proc_bus_pci_operations = {
 	NULL,		/* ioctl */
 	NULL,		/* mmap */
 	NULL,		/* no special open code */
+	NULL,		/* flush */
 	NULL,		/* no special release code */
 	NULL		/* can't fsync */
 };

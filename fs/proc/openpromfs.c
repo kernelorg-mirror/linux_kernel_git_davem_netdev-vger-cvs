@@ -1,4 +1,4 @@
-/* $Id: openpromfs.c,v 1.30 1998-07-25 18:02:56 ecd Exp $
+/* $Id: openpromfs.c,v 1.31 1998-08-26 10:32:19 davem Exp $
  * openpromfs.c: /proc/openprom handling routines
  *
  * Copyright (C) 1996-1998 Jakub Jelinek  (jj@sunsite.mff.cuni.cz)
@@ -559,6 +559,7 @@ static struct file_operations openpromfs_prop_ops = {
 	NULL,			/* ioctl - default */
 	NULL,			/* mmap */
 	NULL,			/* no special open code */
+	NULL,			/* flush */
 	property_release,	/* no special release code */
 	NULL			/* can't fsync */
 };
@@ -592,6 +593,7 @@ static struct file_operations openpromfs_nodenum_ops = {
 	NULL,			/* ioctl - default */
 	NULL,			/* mmap */
 	NULL,			/* no special open code */
+	NULL,			/* flush */
 	NULL,			/* no special release code */
 	NULL			/* can't fsync */
 };
@@ -625,6 +627,7 @@ static struct file_operations openprom_alias_operations = {
 	NULL,			/* ioctl - default */
 	NULL,			/* mmap */
 	NULL,			/* no special open code */
+	NULL,			/* flush */
 	NULL,			/* no special release code */
 	NULL			/* can't fsync */
 };

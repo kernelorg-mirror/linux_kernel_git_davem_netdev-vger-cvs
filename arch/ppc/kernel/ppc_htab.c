@@ -1,5 +1,5 @@
 /*
- * $Id: ppc_htab.c,v 1.23 1998/08/20 06:47:07 cort Exp $
+ * $Id: ppc_htab.c,v 1.24 1998/08/20 18:45:59 cort Exp $
  *
  * PowerPC hash table management proc entry.  Will show information
  * about the current hash table and will allow changes to it.
@@ -53,6 +53,7 @@ static struct file_operations ppc_htab_operations = {
     NULL,		/* ioctl   */
     NULL,		/* mmap	   */
     NULL,		/* no special open code	   */
+    NULL,		/* flush */
     NULL,		/* no special release code */
     NULL		/* can't fsync */
 };

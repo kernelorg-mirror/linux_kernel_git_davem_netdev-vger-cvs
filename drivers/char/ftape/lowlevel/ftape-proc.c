@@ -16,9 +16,9 @@
  the Free Software Foundation, 675 Mass Ave, Cambridge, MA 02139, USA.
 
  *
- * $Source: /homes/cvs/ftape-stacked/ftape/lowlevel/ftape-proc.c,v $
- * $Revision: 1.11 $
- * $Date: 1997/10/24 14:47:37 $
+ * $Source: /vger/u4/cvs/linux/drivers/char/ftape/lowlevel/ftape-proc.c,v $
+ * $Revision: 1.1 $
+ * $Date: 1997/11/30 04:14:35 $
  *
  *      This file contains the procfs interface for the
  *      QIC-40/80/3010/3020 floppy-tape driver "ftape" for Linux.
@@ -94,6 +94,7 @@ static struct file_operations ftape_proc_fops =
 	NULL,			/* ioctl   */
 	NULL,			/* mmap	   */
 	NULL,			/* no special open code	   */
+	NULL,			/* flush */
 	NULL,			/* no special release code */
 	NULL,			/* can't fsync */
 };

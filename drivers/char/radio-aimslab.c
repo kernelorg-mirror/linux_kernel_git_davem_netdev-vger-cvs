@@ -155,7 +155,11 @@ static int rt_setfreq(struct rt_device *dev, unsigned long freq)
 
 	/* adapted from radio-aztech.c */
 
-	freq = (freq * 100) / 16;	/* massage the data a little	*/
+	/* We want to compute x * 100 / 16 without overflow 
+	 * So we compute x*6 + (x/100)*25 to give x*6.25
+	 */
+	 
+	freq = freq * 6 + freq/4;	/* massage the data a little	*/
 	freq += 1070;			/* IF = 10.7 MHz 		*/
 	freq /= 5;			/* ref = 25 kHz			*/
 
@@ -212,6 +216,7 @@ static int rt_ioctl(struct video_device *dev, unsigned int cmd, void *arg)
 			v.maxheight=0;
 			v.minwidth=0;
 			v.minheight=0;
+			strcpy(v.name, "RadioTrack");
 			if(copy_to_user(arg,&v,sizeof(v)))
 				return -EFAULT;
 			return 0;
@@ -257,6 +262,7 @@ static int rt_ioctl(struct video_device *dev, unsigned int cmd, void *arg)
 			memset(&v,0, sizeof(v));
 			v.flags|=VIDEO_AUDIO_MUTABLE|VIDEO_AUDIO_VOLUME;
 			v.volume=rt->curvol * 6554;
+			v.step=6554;
 			strcpy(v.name, "Radio");
 			if(copy_to_user(arg,&v, sizeof(v)))
 				return -EFAULT;
@@ -308,6 +314,7 @@ static struct video_device rtrack_radio=
 	rt_close,
 	NULL,	/* Can't read  (no capture ability) */
 	NULL,	/* Can't write */
+	NULL,	/* No poll */
 	rt_ioctl,
 	NULL,
 	NULL
