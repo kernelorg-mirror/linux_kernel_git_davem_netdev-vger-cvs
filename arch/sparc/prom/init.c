@@ -22,6 +22,9 @@ struct linux_nodeops *prom_nodeops;
  * failure.  It gets passed the pointer to the PROM vector.
  */
 
+extern void prom_meminit(void);
+extern void prom_ranges_init(void);
+
 int
 prom_init(struct linux_romvec *rp)
 {
@@ -42,24 +45,29 @@ prom_init(struct linux_romvec *rp)
 		prom_vers = PROM_V3;
 		break;
 	default:
-		prom_printf("Bad PROM version %d\n");
+		prom_printf("PROMLIB: Bad PROM version %d\n",
+			    romvec->pv_romvers);
 		return 1;
 		break;
 	};
 
 	prom_rev = romvec->pv_plugin_revision;
 	prom_prev = romvec->pv_printrev;
+	prom_nodeops = romvec->pv_nodeops;
 
-	prom_root_node = prom_nextnode(0);
+	prom_root_node = prom_getsibling(0);
 	if((prom_root_node == 0) || (prom_root_node == -1))
 		return 1;
 
-	prom_nodeops = romvec->pv_nodeops;
-	if((prom_nodeops == 0) || (prom_nodeops == -1))
+	if((((unsigned long) prom_nodeops) == 0) || 
+	   (((unsigned long) prom_nodeops) == -1))
 		return 1;
 
-	prom_printf("Sun Boot Prom Version %d Revision %d Firmware %08lx\n",
-		    romvec->pv_romvers, prom_rev, (unsigned long) prom_prev);
+	prom_meminit();
+	prom_ranges_init();
+
+	prom_printf("PROMLIB: Sun Boot Prom Version %d Revision %d\n",
+		    romvec->pv_romvers, prom_rev);
 
 	/* Initialization successful. */
 	return 0;
