@@ -364,7 +364,6 @@ EXPORT_SYMBOL(tcp_cwnd_application_limited);
 EXPORT_SYMBOL(xrlim_allow);
 
 EXPORT_SYMBOL(tcp_write_xmit);
-EXPORT_SYMBOL(dev_loopback_xmit);
 
 EXPORT_SYMBOL(tcp_v4_remember_stamp); 
 
