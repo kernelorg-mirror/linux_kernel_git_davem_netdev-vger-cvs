@@ -12,8 +12,6 @@ NM := nm -B
 
 LINKFLAGS = -static -T arch/alpha/vmlinux.lds
 CFLAGS := $(CFLAGS) -pipe -mno-fp-regs -ffixed-8
-# Sigh, until GCC is fixed wrt inline assembly...
-CFLAGS := $(CFLAGS) -Wno-uninitialized
 
 HEAD := arch/alpha/kernel/head.o
 
