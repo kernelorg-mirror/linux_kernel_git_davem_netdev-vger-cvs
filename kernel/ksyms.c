@@ -341,6 +341,7 @@ EXPORT_SYMBOL(proc_doulongvec_minmax);
 /* interrupt handling */
 EXPORT_SYMBOL(add_timer);
 EXPORT_SYMBOL(del_timer);
+EXPORT_SYMBOL(timer_sequence);
 EXPORT_SYMBOL(request_irq);
 EXPORT_SYMBOL(free_irq);
 
