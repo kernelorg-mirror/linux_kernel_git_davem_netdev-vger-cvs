@@ -1,4 +1,4 @@
-/*  $Id: signal.c,v 1.41 1996-07-30 08:23:24 tridge Exp $
+/*  $Id: signal.c,v 1.42 1996-08-03 04:09:37 davem Exp $
  *  linux/arch/sparc/kernel/signal.c
  *
  *  Copyright (C) 1991, 1992  Linus Torvalds
@@ -487,9 +487,13 @@ asmlinkage int do_signal(unsigned long oldmask, struct pt_regs * regs)
 		}
 		/* OK, we're invoking a handler. */
 		if(regs->psr & PSR_C) {
-			if (regs->u_regs[UREG_I0] == ERESTARTNOHAND ||
-			   (regs->u_regs[UREG_I0] == ERESTARTSYS && !(sa->sa_flags & SA_RESTART)))
-				regs->u_regs[UREG_I0] = EINTR;
+			if (regs->u_regs[UREG_I0] == ERESTARTNOHAND) {
+			        regs->u_regs[UREG_I0] = EINTR;
+                        } else if(regs->u_regs[UREG_I0] == ERESTARTSYS && !(sa->sa_flags & SA_RESTART)) {
+				regs->u_regs[UREG_I0] = regs->u_regs[UREG_G0];
+				regs->pc -= 4;
+				regs->npc -= 4;
+			}
 		}
 		handler_signal |= 1 << (signr - 1);
 		mask &= ~sa->sa_mask;
