@@ -90,6 +90,7 @@ void release_thread(struct task_struct *dead_task)
 void flush_thread(void)
 {
 	/* Make sure old user windows don't get in the way. */
+	mmu_flush_hook(current);
 	flush_user_windows();
 	current->tss.w_saved = 0;
 	current->tss.uwinmask = 0;

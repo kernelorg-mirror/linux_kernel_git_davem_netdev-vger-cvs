@@ -83,7 +83,7 @@ C_LABEL(sys_call_table):
 	.long C_LABEL(sys_ni_syscall)
 	.long C_LABEL(sys_getpagesize)
 	.long C_LABEL(sys_ni_syscall)		/* 65 */
-	.long C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sys_vfork)
 	.long C_LABEL(sys_ni_syscall)
 	.long C_LABEL(sys_ni_syscall)
 	.long C_LABEL(sys_ni_syscall)
@@ -346,7 +346,7 @@ C_LABEL(sunos_sys_table):
 	.long C_LABEL(sunos_nosys)
 	.long C_LABEL(sys_getpagesize)
 	.long C_LABEL(sunos_msync)		/* 65 */
-	.long C_LABEL(sunos_vfork)
+	.long C_LABEL(sys_vfork)
 	.long C_LABEL(sunos_nosys)
 	.long C_LABEL(sunos_nosys)
 	.long C_LABEL(sunos_sbrk)

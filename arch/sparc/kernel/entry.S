@@ -705,15 +705,12 @@ C_LABEL(sys_sigreturn):
 	 */
 	RESTORE_ALL
 
-	/* For now vfork() just a normal fork(), I may work out the
-	 * proper semantics when I find the time...
-	 * Now that we have a real sys_clone, sys_fork() is
+	/* Now that we have a real sys_clone, sys_fork() is
 	 * implemented in terms of it.  Our _real_ implementation
 	 * of SunOS vfork() will use sys_clone() instead.
 	 */
 	.align	4
-	.globl	C_LABEL(sys_fork), C_LABEL(sunos_vfork)
-C_LABEL(sunos_vfork):
+	.globl	C_LABEL(sys_fork)
 C_LABEL(sys_fork):
 	/* Save the kernel state as of now. */
 	FLUSH_ALL_KERNEL_WINDOWS;
@@ -749,6 +746,26 @@ C_LABEL(sys_clone):
 	be,a	1f
 	 mov	%fp, %o1				! yes, use current usp
 1:
+	call	C_LABEL(do_fork)
+	 add	%sp, STACKFRAME_SZ, %o2			! arg2:	pt_regs ptr
+
+	b	scall_store_args
+	 nop
+
+	/* Whee, vfork... */
+	.globl	C_LABEL(sys_vfork)
+C_LABEL(sys_vfork):
+	/* Save the kernel state as of now. */
+	FLUSH_ALL_KERNEL_WINDOWS;
+	STORE_WINDOW(sp)
+	LOAD_CURRENT(g6)
+	rd	%psr, %g4
+	rd	%wim, %g5
+	std	%g4, [%g6 + THREAD_KPSR]
+	std	%sp, [%g6 + THREAD_KSP]
+
+	set	(0x00002100 | SIGCHLD), %o0
+	mov	%fp, %o1				! use current usp
 	call	C_LABEL(do_fork)
 	 add	%sp, STACKFRAME_SZ, %o2			! arg2:	pt_regs ptr
 
