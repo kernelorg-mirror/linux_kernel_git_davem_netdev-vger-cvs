@@ -1307,8 +1307,6 @@ static int fbcon_scrolldelta(struct vc_data *conp, int lines)
     int unit, offset, limit, scrollback_old;
     struct display *p;
 
-    /* FIXME: Sync to new code, remember to set visible_origin */
-
     if (!scrollback_phys_max)
 	return -ENOSYS;
 
@@ -1346,6 +1344,8 @@ static int fbcon_scrolldelta(struct vc_data *conp, int lines)
     p->var.xoffset = 0;
     p->var.yoffset = offset*p->fontheight;
     p->fb_info->updatevar(unit, p->fb_info);
+    if (!offset)
+	fbcon_cursor(conp, CM_DRAW);
     return 0;
 }
 
@@ -1657,3 +1657,4 @@ static struct display_switch fbcon_dummy = {
  */
 
 EXPORT_SYMBOL(fb_display);
+EXPORT_SYMBOL(fbcon_redraw_bmove);
