@@ -188,7 +188,7 @@ prep_setup_arch(unsigned long * memory_start_p, unsigned long * memory_end_p))
 		break;
 	}
 	
-#ifdef CONFIG_BLK_DEV_RAM
+#ifdef CONFIG_BLK_DEV_INITRD
 	/* initrd_start and size are setup by boot/head.S and kernel/head.S */
 	if ( initrd_start )
 	{
