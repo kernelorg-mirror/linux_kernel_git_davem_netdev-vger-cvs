@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.76 1996-10-30 05:46:39 davem Exp $
+/*  $Id: process.c,v 1.77 1996-11-03 08:25:43 davem Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -506,14 +506,18 @@ int dump_fpu (struct pt_regs * regs, elf_fpregset_t * fpregs)
  */
 asmlinkage int sparc_execve(struct pt_regs *regs)
 {
-	int error;
+	int error, base = 0;
 	char *filename;
 
-	error = getname((char *) regs->u_regs[UREG_I0], &filename);
+	/* Check for indirect call. */
+	if(regs->u_regs[UREG_G1] == 0)
+		base = 1;
+
+	error = getname((char *) regs->u_regs[base + UREG_I0], &filename);
 	if(error)
 		return error;
-	error = do_execve(filename, (char **) regs->u_regs[UREG_I1],
-			  (char **) regs->u_regs[UREG_I2], regs);
+	error = do_execve(filename, (char **) regs->u_regs[base + UREG_I1],
+			  (char **) regs->u_regs[base + UREG_I2], regs);
 	putname(filename);
 	return error;
 }
