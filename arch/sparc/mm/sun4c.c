@@ -21,6 +21,7 @@
 #include <asm/vaddrs.h>
 #include <asm/asi.h>
 #include <asm/contregs.h>
+#include <asm/oplib.h>
 #include <asm/kdebug.h>
 
 unsigned int sun4c_pmd_align(unsigned int addr) { return SUN4C_PMD_ALIGN(addr); }
@@ -438,6 +439,7 @@ sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 
 	mempool = start_mem;
 
+	printk("In paging_init()...\n");
 	/* 127 on most sun4c's, 255 on SS2 and IPX. */
 	invalid_segment = (num_segmaps - 1);
 
@@ -508,7 +510,7 @@ sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 		phys_seg_map[phys_seg] = PSEG_KERNEL;
 		/* Map this segment in every context */
 		for(i=0; i<num_contexts; i++)
-			(*romvec->pv_setctxt)(i, (char *) addr, phys_seg);
+			prom_putsegment(i, (char *) addr, phys_seg);
 	}
 
 	for(addr=((unsigned long) (&empty_zero_page)) + PAGE_SIZE; 
@@ -537,7 +539,7 @@ sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 		if(phys_seg < min_prom_segmap) min_prom_segmap = phys_seg;
 		phys_seg_map[phys_seg] = PSEG_RSV;
 		/* Make the prom pages unaccessible from userland.  However, we
-		 * don't touch debugger segmaps/ptes.
+		 * don't touch debugger segmaps/ptes. XXX should we? XXX
 		 */
 		if((addr>=LINUX_OPPROM_BEGVM) && (addr<LINUX_OPPROM_ENDVM))
 			for(vaddr=addr; vaddr < (addr+SUN4C_REAL_PGDIR_SIZE); vaddr+=PAGE_SIZE)
@@ -545,7 +547,7 @@ sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 
 		/* Map this segment in every context */
 		for(i=0; i<num_contexts; i++)
-			(*romvec->pv_setctxt)(i, (char *) addr, phys_seg);
+			prom_putsegment(i, (char *) addr, phys_seg);
 	}
 
 	/* Finally, unmap kernel page zero. */
@@ -569,6 +571,7 @@ sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 
 	/* That should be it. */
 	invalidate();
+	printk("Done in paging_init()\n");
 
 	return start_mem;
 }

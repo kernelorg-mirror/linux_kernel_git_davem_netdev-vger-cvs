@@ -284,6 +284,8 @@ bad_area:
   } else
     printk(KERN_ALERT "Unable to handle kernel paging request");
   printk(" at virtual address %08lx\n",address);
+  printk("At PC %08lx nPC %08lx\n", (unsigned long) regs->pc,
+	 (unsigned long) regs->npc);
   printk(KERN_ALERT "current->tss.pgd_ptr = %08lx\n",
 	 (unsigned long) current->tss.pgd_ptr);
   halt();

@@ -140,23 +140,25 @@ unsigned long paging_init(unsigned long start_mem, unsigned long end_mem)
 	/* Initialize context map. */
 	for(i=0; i<MAX_CTXS; i++) ctx_tasks[i] = NULL;
 
-	/* Initialize the protection map */
-	protection_map[0] = __P000;
-	protection_map[1] = __P001;
-	protection_map[2] = __P010;
-	protection_map[3] = __P011;
-	protection_map[4] = __P100;
-	protection_map[5] = __P101;
-	protection_map[6] = __P110;
-	protection_map[7] = __P111;
-	protection_map[8] = __S000;
-	protection_map[9] = __S001;
-	protection_map[10] = __S010;
-	protection_map[11] = __S011;
-	protection_map[12] = __S100;
-	protection_map[13] = __S101;
-	protection_map[14] = __S110;
-	protection_map[15] = __S111;
+	/* Initialize the protection map with non-constant values
+	 * MMU dependant values.
+	 */
+	protection_map[0] = PAGE_NONE;
+	protection_map[1] = PAGE_READONLY;
+	protection_map[2] = PAGE_COPY;
+	protection_map[3] = PAGE_COPY;
+	protection_map[4] = PAGE_READONLY;
+	protection_map[5] = PAGE_READONLY;
+	protection_map[6] = PAGE_COPY;
+	protection_map[7] = PAGE_COPY;
+	protection_map[8] = PAGE_NONE;
+	protection_map[9] = PAGE_READONLY;
+	protection_map[10] = PAGE_SHARED;
+	protection_map[11] = PAGE_SHARED;
+	protection_map[12] = PAGE_READONLY;
+	protection_map[13] = PAGE_READONLY;
+	protection_map[14] = PAGE_SHARED;
+	protection_map[15] = PAGE_SHARED;
 
 	start_mem = probe_devices(start_mem);
 

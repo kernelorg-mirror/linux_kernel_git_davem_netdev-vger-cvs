@@ -74,27 +74,28 @@ extern unsigned long ptr_in_current_pgd;
 /* the no. of pointers that fit on a page: this will go away */
 #define PTRS_PER_PAGE   (PAGE_SIZE/sizeof(void*))
 
-/* I define these like the i386 does because the check for text or data fault
- * is done at trap time by the low level handler. Maybe I can set these bits
- * then once determined. I leave them like this for now though.
+/* Here is a trick, since mmap.c need the initializer elements for
+ * protection_map[] to be constant at compile time, I set the following
+ * to all zeros.  I set it to the real values after I link in the
+ * appropriate MMU page table routines at boot time.
  */
-#define __P000  PAGE_NONE
-#define __P001  PAGE_READONLY
-#define __P010  PAGE_COPY
-#define __P011  PAGE_COPY
-#define __P100  PAGE_READONLY
-#define __P101  PAGE_READONLY
-#define __P110  PAGE_COPY
-#define __P111  PAGE_COPY
+#define __P000  0
+#define __P001  0
+#define __P010  0
+#define __P011  0
+#define __P100  0
+#define __P101  0
+#define __P110  0
+#define __P111  0
 
-#define __S000	PAGE_NONE
-#define __S001	PAGE_READONLY
-#define __S010	PAGE_SHARED
-#define __S011	PAGE_SHARED
-#define __S100	PAGE_READONLY
-#define __S101	PAGE_READONLY
-#define __S110	PAGE_SHARED
-#define __S111	PAGE_SHARED
+#define __S000	0
+#define __S001	0
+#define __S010	0
+#define __S011	0
+#define __S100	0
+#define __S101	0
+#define __S110	0
+#define __S111	0
 
 /* Contexts on the Sparc. */
 #define MAX_CTXS 256
@@ -303,8 +304,11 @@ extern inline int alloc_sun4c_pseg(void)
 		/* Can not touch PSEG_KERNEL and PSEG_RSV segmaps */
 		if(phys_seg_map[i]!=PSEG_USED) continue;
 		/* Ok, take a look at it's lifespan */
-		oldseg = (phys_seg_life[i]>oldseg) ? phys_seg_life[i] : oldseg;
+		oldseg = (phys_seg_life[i]>phys_seg_life[oldseg]) ? phys_seg_life[i] : oldseg;
 	}
+	/* PSEG zero is always a kernel segmap, panic if no other one found */
+	if(oldseg==0)
+		panic("Trying to use PSEG zero!");
 	phys_seg_life[oldseg]=PSEG_BORN;
 	return oldseg;
 }
@@ -348,5 +352,9 @@ extern inline void update_mmu_cache(struct vm_area_struct * vma,
   return;
 
 }
+
+#define SWP_TYPE(entry) (((entry) >> 1) & 0x7f)
+#define SWP_OFFSET(entry) ((entry) >> 8)
+#define SWP_ENTRY(type,offset) (((type) << 1) | ((offset) << 8))
 
 #endif /* !(_SPARC_PGTABLE_H) */

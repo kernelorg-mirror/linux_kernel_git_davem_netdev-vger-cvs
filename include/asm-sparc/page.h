@@ -296,7 +296,7 @@ extern __inline__ int get_context(void)
   return ctx;
 }
 
-typedef unsigned short mem_map_t;
+typedef unsigned long mem_map_t;
 
 #endif /* __ASSEMBLY__ */
 

@@ -19,14 +19,10 @@
 #define MCA_bus__is_a_macro /* for versions in ksyms.c */
 
 /*
- * Write Protection works right in supervisor mode on the Sparc
+ * Write Protection works right in supervisor mode on the Sparc...
+ * And then there came the Swift module, which isn't so swift...
  */
-#if 0  /* Let's try this out ;) */
-#define wp_works_ok 1
-#define wp_works_ok__is_a_macro /* for versions in ksyms.c */
-#else
 extern char wp_works_ok;
-#endif
 
 /*
  * User space process size: 3GB. This is hardcoded into a few places,
@@ -85,48 +81,12 @@ struct thread_struct {
         0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, }, \
 }
 
-/* The thread_frame is what needs to be set up in certain circumstances
- * upon entry to a trap. It is also loaded sometimes during a window
- * spill if things don't go right (bad user stack pointer). In reality
- * it is not per-process per se, it just sits in the kernel stack while
- * the current process is in a handler then it is basically forgotten
- * about the next time flow control goes back to that process.
- */
-
-/* Sparc stack save area allocated for each save, not very exciting. */
-struct sparc_save_stack {
-  unsigned int locals[8];
-  unsigned int ins[8];
-  unsigned int padd[8];
-};
-
 /*
- * These are the "cli()" and "sti()" for software interrupts
- * They work by increasing/decreasing the "intr_count" value, 
- * and as such can be nested arbitrarily.
+ * Return saved PC of a blocked thread.
  */
-extern inline void start_bh_atomic(void)
+extern inline unsigned long thread_saved_pc(struct thread_struct *t)
 {
-	__asm__ __volatile__("rd %%psr, %%g2\n\t"
-			     "wr %%g2, 0x20, %%psr\n\t"  /* disable traps */
-			     "ld %0,%%g3\n\t"
-			     "add %%g3,1,%%g3\n\t"
-			     "st %%g3,%0\n\t"
-			     "wr %%g2, 0x0, %%psr\n\t"   /* enable traps */
-			     : "=m" (intr_count)
-			     : : "g2", "g3", "memory");
-}
-
-extern inline void end_bh_atomic(void)
-{
-	__asm__ __volatile__("rd %%psr, %%g2\n\t"
-			     "wr %%g2, 0x20, %%psr\n\t"
-			     "ld %0,%%g3\n\t"
-			     "sub %%g3,1,%%g3\n\t"
-			     "st %%g3,%0\n\t"
-			     "wr %%g2, 0x0, %%psr\n\t"
-			     : "=m" (intr_count)
-			     : : "g2", "g3", "memory");
+	return t->pc;
 }
 
 /*
