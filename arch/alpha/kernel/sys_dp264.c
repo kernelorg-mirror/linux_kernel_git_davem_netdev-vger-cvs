@@ -48,7 +48,7 @@ do {						\
 static inline void
 do_flush_irq_mask(unsigned long value)
 {
-	switch (TSUNAMI_bootcpu) {
+	switch (boot_cpuid) {
 	case 0:
 		TSUNAMI_SET_IRQ_MASK(0, value);
 		break;
@@ -68,8 +68,7 @@ do_flush_irq_mask(unsigned long value)
 static inline void
 do_flush_smp_irq_mask(unsigned long value)
 {
-	extern unsigned long cpu_present_mask;
-	unsigned long other_cpus = cpu_present_mask & ~(1L << TSUNAMI_bootcpu);
+	unsigned long other_cpus = cpu_present_mask & ~(1L << boot_cpuid);
 
 	if (other_cpus & 1)
 		TSUNAMI_SET_IRQ_MASK(0, value);
