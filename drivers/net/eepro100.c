@@ -135,7 +135,7 @@ MODULE_PARM(multicast_filter_limit, "i");
 #if ! defined(CAP_NET_ADMIN)
 #define capable(CAP_XXX) (suser())
 #endif
-#if ! defined(HAS_NETIF_QUEUE)
+#if ! defined(HAVE_NETIF_QUEUE)
 #define netif_wake_queue(dev)  mark_bh(NET_BH);
 #endif
 
