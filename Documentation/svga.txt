@@ -268,4 +268,3 @@ force setting of the correct mode.
 		- Removed the doc section describing adding of new probing
 		  functions as I try to get rid of _all_ hardware probing here.
 2.12 (25-May-98)- Added support for VESA frame buffer graphics.
-2.12 (25-May-98)- Added support for VESA frame buffer graphics.

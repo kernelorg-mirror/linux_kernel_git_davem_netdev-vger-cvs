@@ -25,10 +25,6 @@
 #include <linux/mc146818rtc.h>
 #include <linux/console.h>
 
-#ifdef CONFIG_ABSTRACT_CONSOLE
-#include <linux/console.h>
-#endif
-
 #ifdef CONFIG_RTC
 #include <linux/timex.h>
 #endif
@@ -92,7 +88,7 @@ struct screen_info screen_info = {
         37,			/* orig-video-lines */
 	1,			/* orig-video-isVGA */
 	16			/* orig-video-points */
-#else /* BOOK1 */
+#else
 	0, 25,			/* orig-x, orig-y */
 	{ 0, 0 },		/* unused */
 	0,			/* orig-video-page */
@@ -102,7 +98,7 @@ struct screen_info screen_info = {
 	25,			/* orig-video-lines */
 	1,			/* orig-video-isVGA */
 	16			/* orig-video-points */
-#endif /* BOOK1 */
+#endif
 };
 
 /*
@@ -226,7 +222,6 @@ void setup_arch(char **cmdline_p,
 #ifdef __SMP__
 	setup_smp();
 #endif
-
 
 #ifdef CONFIG_VGA_CONSOLE
 	conswitchp = &vga_con;

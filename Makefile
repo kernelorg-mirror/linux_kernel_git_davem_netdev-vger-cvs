@@ -131,7 +131,7 @@ DRIVERS := $(DRIVERS) drivers/cdrom/cdrom.a
 endif
 
 ifeq ($(CONFIG_SOUND),y)
-DRIVERS := drivers/sound/sound.a $(DRIVERS)
+DRIVERS := $(DRIVERS) drivers/sound/sound.a
 endif
 
 ifdef CONFIG_PCI
