@@ -1,4 +1,4 @@
-/* $Id: sys_sparc32.c,v 1.11 1997-05-12 23:52:15 davem Exp $
+/* $Id: sys_sparc32.c,v 1.12 1997-05-14 14:50:58 jj Exp $
  * sys_sparc32.c: Conversion between 32bit and 64bit native syscalls.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -139,6 +139,10 @@ extern asmlinkage int sys_sendmsg(int fd, struct msghdr *msg, unsigned flags);
 extern asmlinkage int sys_recvmsg(int fd, struct msghdr *msg, unsigned int flags);
 extern asmlinkage int sys_socketcall(int call, unsigned long *args);
 extern asmlinkage int sys_nfsservctl(int cmd, void *argp, void *resp);
+extern asmlinkage int sys_listen(int fd, int backlog);
+extern asmlinkage int sys_socket(int family, int type, int protocol);
+extern asmlinkage int sys_socketpair(int family, int type, int protocol, int usockvec[2]);
+extern asmlinkage int sys_shutdown(int fd, int how);
 
 asmlinkage int sys32_ioperm(u32 from, u32 num, int on)
 {
@@ -617,7 +621,7 @@ asmlinkage int sys32_quotactl(int cmd, u32 special, int id, u32 addr)
 	case Q_SETQUOTA:
 	case Q_SETUSE:
 	case Q_SETQLIM:
-		if (copy_from_user (&d, addr, sizeof (struct dqblk32)))
+		if (copy_from_user (&d, (struct dqblk32 *)A(addr), sizeof (struct dqblk32)))
 			return -EFAULT;
 		d.dqb_itime = ((struct dqblk32 *)&d)->dqb_itime;
 		d.dqb_btime = ((struct dqblk32 *)&d)->dqb_btime;
@@ -633,7 +637,7 @@ asmlinkage int sys32_quotactl(int cmd, u32 special, int id, u32 addr)
 		__kernel_time_t b = d.dqb_btime, i = d.dqb_itime;
 		((struct dqblk32 *)&d)->dqb_itime = i;
 		((struct dqblk32 *)&d)->dqb_btime = b;
-		if (copy_to_user (addr, &d, sizeof (struct dqblk32)))
+		if (copy_to_user ((struct dqblk32 *)A(addr), &d, sizeof (struct dqblk32)))
 			return -EFAULT;
 	}
 	return err;
@@ -1721,15 +1725,15 @@ asmlinkage int sys32_sendmsg(int fd, u32 msg, unsigned flags)
 	int count;
 	struct iovec *v;
 	struct iovec vf[UIO_FASTIOV];
-	u32 i;
+	u32 i, vector;
 	long ret;
 	unsigned long old_fs;
 	
-	if (get_user (m.msg_name, &(((struct msghdr32 *)A(msg))->msg_name)) ||
+	if (get_user ((long)m.msg_name, &(((struct msghdr32 *)A(msg))->msg_name)) ||
 	    __get_user (m.msg_namelen, &(((struct msghdr32 *)A(msg))->msg_namelen)) ||
-	    __get_user (m.msg_iov, &(((struct msghdr32 *)A(msg))->msg_iov)) ||
+	    __get_user (vector, &(((struct msghdr32 *)A(msg))->msg_iov)) ||
 	    __get_user (m.msg_iovlen, &(((struct msghdr32 *)A(msg))->msg_iovlen)) ||
-	    __get_user (m.msg_control, &(((struct msghdr32 *)A(msg))->msg_control)) ||
+	    __get_user ((long)m.msg_control, &(((struct msghdr32 *)A(msg))->msg_control)) ||
 	    __get_user (m.msg_controllen, &(((struct msghdr32 *)A(msg))->msg_controllen)) ||
 	    __get_user (m.msg_flags, &(((struct msghdr32 *)A(msg))->msg_flags)))
 		return -EFAULT;
@@ -1747,7 +1751,6 @@ asmlinkage int sys32_sendmsg(int fd, u32 msg, unsigned flags)
 		}
 	}
 
-#if 0 /* Fix this... */
 	for (i = 0; i < count; i++) {
 		if (__get_user ((unsigned long)(v[i].iov_base), &((((struct iovec32 *)A(vector))+i)->iov_base)) ||
 		    __get_user (v[i].iov_len, &((((struct iovec32 *)A(vector))+i)->iov_len))) {
@@ -1755,7 +1758,8 @@ asmlinkage int sys32_sendmsg(int fd, u32 msg, unsigned flags)
 		    	goto out;
 		}
 	}
-#endif
+	
+	m.msg_iov = v;
 
 	if (m.msg_controllen) {
 		/* XXX Handle msg_control stuff... Or should that go into ip_sockglue.c etc.? */
@@ -1778,15 +1782,15 @@ asmlinkage int sys32_recvmsg(int fd, u32 msg, unsigned int flags)
 	int count;
 	struct iovec *v;
 	struct iovec vf[UIO_FASTIOV];
-	u32 i;
+	u32 i, vector;
 	long ret;
 	unsigned long old_fs;
 	
-	if (get_user (m.msg_name, &(((struct msghdr32 *)A(msg))->msg_name)) ||
+	if (get_user ((long)m.msg_name, &(((struct msghdr32 *)A(msg))->msg_name)) ||
 	    __get_user (m.msg_namelen, &(((struct msghdr32 *)A(msg))->msg_namelen)) ||
-	    __get_user (m.msg_iov, &(((struct msghdr32 *)A(msg))->msg_iov)) ||
+	    __get_user (vector, &(((struct msghdr32 *)A(msg))->msg_iov)) ||
 	    __get_user (m.msg_iovlen, &(((struct msghdr32 *)A(msg))->msg_iovlen)) ||
-	    __get_user (m.msg_control, &(((struct msghdr32 *)A(msg))->msg_control)) ||
+	    __get_user ((long)m.msg_control, &(((struct msghdr32 *)A(msg))->msg_control)) ||
 	    __get_user (m.msg_controllen, &(((struct msghdr32 *)A(msg))->msg_controllen)) ||
 	    __get_user (m.msg_flags, &(((struct msghdr32 *)A(msg))->msg_flags)))
 		return -EFAULT;
@@ -1804,7 +1808,6 @@ asmlinkage int sys32_recvmsg(int fd, u32 msg, unsigned int flags)
 		}
 	}
 
-#if 0 /* Fix this... */
 	for (i = 0; i < count; i++) {
 		if (__get_user ((unsigned long)(v[i].iov_base), &((((struct iovec32 *)A(vector))+i)->iov_base)) ||
 		    __get_user (v[i].iov_len, &((((struct iovec32 *)A(vector))+i)->iov_len))) {
@@ -1812,7 +1815,8 @@ asmlinkage int sys32_recvmsg(int fd, u32 msg, unsigned int flags)
 		    	goto out;
 		}
 	}
-#endif
+	
+	m.msg_iov = v;
 
 	if (m.msg_controllen) {
 		/* XXX Handle msg_control stuff... Or should that go into ip_sockglue.c etc.? */
@@ -1837,8 +1841,8 @@ out:
 
 asmlinkage int sys32_socketcall(int call, u32 args)
 {
-	unsigned char nargs[18]={0,3,3,3,2,3,3,3,
-				 4,4,4,6,6,2,5,5,3,3};
+	static unsigned char nargs[18]={0,3,3,3,2,3,3,3,
+				        4,4,4,6,6,2,5,5,3,3};
 	u32 a[6];
 	u32 a0,a1;
 	int err = -EINVAL;
