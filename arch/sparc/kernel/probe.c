@@ -591,6 +591,7 @@ probe_devices(unsigned long mem_start)
 
   printk("Physical Memory: %d bytes\n", (int) phys_bytes_of_ram);
 
+#define DEBUG_SPARC_PHYSMEM
   for(i=0; sp_banks[i].num_bytes != 0; i++) {
 #ifdef DEBUG_SPARC_PHYSMEM
     printk("Bank %d:  base 0x%x  bytes %d\n", i,
