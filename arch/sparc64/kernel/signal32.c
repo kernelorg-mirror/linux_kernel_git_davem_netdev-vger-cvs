@@ -1,4 +1,4 @@
-/*  $Id: signal32.c,v 1.1 1996-12-26 10:16:41 davem Exp $
+/*  $Id: signal32.c,v 1.2 1997-01-15 01:37:13 miguel Exp $
  *  arch/sparc64/kernel/signal32.c
  *
  *  Copyright (C) 1991, 1992  Linus Torvalds
@@ -503,7 +503,7 @@ svr4_getcontext32(svr4_ucontext_t *uc, struct pt_regs *regs)
 	gr = &mc->greg;
 	
 	/* We only have < 32 signals, fill the first slot only */
-	__put_user(current->sig->action->sa_mask, &uc->sigmask.sigbits [0]);
+	__put_user(current->blocked, &uc->sigmask.sigbits [0]);
 
 	/* Store registers */
 	__put_user(regs->pc, &uc->mcontext.greg [SVR4_PC]);
