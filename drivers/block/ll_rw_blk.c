@@ -981,8 +981,10 @@ static int __make_request(request_queue_t *q, struct bio *bio)
 	cur_nr_sectors = bio_iovec(bio)->bv_len >> 9;
 	rw = bio_data_dir(bio);
 
-#error THIS KERNEL EATS DISKS FOR LUNCH
-#if 1
+#if 1 /* XXX Makes no writes actually go to disk.
+       * XXX Use this on kernels you do not trust such
+       * XXX as current 2.5.1-preX :-) -DaveM
+       */
 	if (rw & WRITE) {
 		set_bit(BIO_UPTODATE, &bio->bi_flags);
 		bio->bi_end_io(bio, nr_sectors);
