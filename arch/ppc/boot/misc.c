@@ -1,14 +1,10 @@
 /*
  * misc.c
  * 
- * This is a collection of several routines from gzip-1.0.3 
- * adapted for Linux.
- *
- * malloc by Hannu Savolainen 1993 and Matthias Urlichs 1994
- * puts by Nick Holloway 1993
- *
  * Adapted for PowerPC by Gary Thomas
+ *
  * Rewritten by Cort Dougan (cort@cs.nmt.edu)
+ * Soon to be replaced by a single bootloader for chrp/prep/pmac. -- Cort
  */
 
 #include "../coffboot/zlib.h"
@@ -24,6 +20,11 @@ RESIDUAL hold_residual;
 unsigned long initrd_start = 0, initrd_end = 0;
 char *zimage_start;
 int zimage_size;
+char cmd_line[256];
+
+char *vidmem = (char *)0xC00B8000;
+int lines, cols;
+int orig_x, orig_y;
 
 void puts(const char *);
 void putc(const char c);
@@ -31,6 +32,7 @@ void puthex(unsigned long val);
 void _bcopy(char *src, char *dst, int len);
 void * memcpy(void * __dest, __const void * __src,
 			    int __n);
+void gunzip(void *, int, unsigned char *, int *);
 
 void pause()
 {
@@ -42,30 +44,6 @@ void exit()
 	puts("exit\n");
 	while(1); 
 }
-
-
-char cmd_line[256];
-
-int input_ptr;
-
-int method, exit_code, part_nb, last_member;
-int test = 0;
-int force = 0;
-int verbose = 1;
-long bytes_in, bytes_out;
-
-char *output_data;
-unsigned long output_ptr;
-
-extern int end;
-long free_mem_ptr = (long)&end;
-
-int to_stdout = 0;
-int hard_math = 0;
-
-char *vidmem = (char *)0xC00B8000;
-int lines, cols;
-int orig_x, orig_y;
 
 static void clear_screen()
 {
@@ -201,16 +179,16 @@ void error(char *x)
 
 void *zalloc(void *x, unsigned items, unsigned size)
 {
-    void *p = avail_ram;
-
-    size *= items;
-    size = (size + 7) & -8;
-    avail_ram += size;
-    if (avail_ram > end_avail) {
-	puts("oops... out of memory\n");
-	pause();
-    }
-    return p;
+	void *p = avail_ram;
+	
+	size *= items;
+	size = (size + 7) & -8;
+	avail_ram += size;
+	if (avail_ram > end_avail) {
+		puts("oops... out of memory\n");
+		pause();
+	}
+	return p;
 }
 
 void zfree(void *x, void *addr, unsigned nb)
@@ -228,225 +206,148 @@ void zfree(void *x, void *addr, unsigned nb)
 
 void gunzip(void *dst, int dstlen, unsigned char *src, int *lenp)
 {
-    z_stream s;
-    int r, i, flags;
-
-    /* skip header */
-    i = 10;
-    flags = src[3];
-    if (src[2] != DEFLATED || (flags & RESERVED) != 0) {
-	puts("bad gzipped data\n");
-	exit();
-    }
-    if ((flags & EXTRA_FIELD) != 0)
-	i = 12 + src[10] + (src[11] << 8);
-    if ((flags & ORIG_NAME) != 0)
-	while (src[i++] != 0)
-	    ;
-    if ((flags & COMMENT) != 0)
-	while (src[i++] != 0)
-	    ;
-    if ((flags & HEAD_CRC) != 0)
-	i += 2;
-    if (i >= *lenp) {
-	puts("gunzip: ran out of data in header\n");
-	exit();
-    }
-
-    s.zalloc = zalloc;
-    s.zfree = zfree;
-    r = inflateInit2(&s, -MAX_WBITS);
-    if (r != Z_OK) {
-	puts("inflateInit2 returned %d\n");
-	exit();
-    }
-    s.next_in = src + i;
-    s.avail_in = *lenp - i;
-    s.next_out = dst;
-    s.avail_out = dstlen;
-    r = inflate(&s, Z_FINISH);
-    if (r != Z_OK && r != Z_STREAM_END) {
-	puts("inflate returned %d\n");
-	exit();
-    }
-    *lenp = s.next_out - (unsigned char *) dst;
-    inflateEnd(&s);
+	z_stream s;
+	int r, i, flags;
+	
+	/* skip header */
+	i = 10;
+	flags = src[3];
+	if (src[2] != DEFLATED || (flags & RESERVED) != 0) {
+		puts("bad gzipped data\n");
+		exit();
+	}
+	if ((flags & EXTRA_FIELD) != 0)
+		i = 12 + src[10] + (src[11] << 8);
+	if ((flags & ORIG_NAME) != 0)
+		while (src[i++] != 0)
+			;
+	if ((flags & COMMENT) != 0)
+		while (src[i++] != 0)
+			;
+	if ((flags & HEAD_CRC) != 0)
+		i += 2;
+	if (i >= *lenp) {
+		puts("gunzip: ran out of data in header\n");
+		exit();
+	}
+	
+	s.zalloc = zalloc;
+	s.zfree = zfree;
+	r = inflateInit2(&s, -MAX_WBITS);
+	if (r != Z_OK) {
+		puts("inflateInit2 returned %d\n");
+		exit();
+	}
+	s.next_in = src + i;
+	s.avail_in = *lenp - i;
+	s.next_out = dst;
+	s.avail_out = dstlen;
+	r = inflate(&s, Z_FINISH);
+	if (r != Z_OK && r != Z_STREAM_END) {
+		puts("inflate returned %d\n");
+		exit();
+	}
+	*lenp = s.next_out - (unsigned char *) dst;
+	inflateEnd(&s);
 }
 
 unsigned long
 decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, RESIDUAL *residual)
 {
-  int timer;
-  char *cp, ch;
-  Elf32_Ehdr *eh;
-  Elf32_Shdr *sh, *strtab_shdr;
-  char *strtab;
-  unsigned long i;
-  /*extern unsigned long start(void);*/
-  void gunzip(void *, int, unsigned char *, int *);
+	int timer;
+	unsigned long start;
+	char *cp, ch;
+	Elf32_Ehdr *eh;
+	Elf32_Shdr *sh, *strtab_shdr;
+	char *strtab;
+	unsigned long i;
+	
+	
+	lines = 25;
+	cols = 80;
+	orig_x = 0;
+	orig_y = 24;
+	
+	
+	/* Turn off MMU.  Since we are mapped 1-1, this is OK. */
+	flush_instruction_cache();
+	_put_HID0(_get_HID0() & ~0x0000C000);
+	_put_MSR(_get_MSR() & ~0x0030);
 
+	vga_init(0xC0000000);
+	/*clear_screen();*/
+
+	zimage_start = (char *)(load_addr - 0x10000 + ZIMAGE_OFFSET);
+	zimage_size = ZIMAGE_SIZE;
+
+	if ( INITRD_OFFSET )
+		initrd_start = initrd_start - 0x10000 + INITRD_OFFSET;
+	else
+		initrd_start = 0;
+	initrd_end = INITRD_SIZE + initrd_start;
   
-  output_data = (char *)0x0;	/* Points to 0 */
-  lines = 25;
-  cols = 80;
-  orig_x = 0;
-  orig_y = 24;
+	/* relocate initrd */
+	if ( initrd_start )
+	{
+		memcpy ((void *)0x00D00000,(void *)initrd_start,
+			initrd_end - initrd_start );
+		initrd_end = 0x00D00000 + initrd_end - initrd_start;
+		initrd_start = 0x00D00000;
+		puts("Moved initrd to: "); puthex(initrd_start);
+		puts(" "); puthex(initrd_end); puts("\n");
+	}
 
-  
-  /* Turn off MMU.  Since we are mapped 1-1, this is OK. */
-  flush_instruction_cache();
-  _put_HID0(_get_HID0() & ~0x0000C000);
-  _put_MSR(_get_MSR() & ~0x0030);
+	CRT_tstc();  /* Forces keyboard to be initialized */
+	puts("\nLinux/PPC load: ");
+	timer = 0;
+	cp = cmd_line;
+	while (timer++ < 5*1000) {
+		if (tstc()) {
+			while ((ch = getc()) != '\n' && ch != '\r') {
+				if (ch == '\b') {
+					if (cp != cmd_line) {
+						cp--;
+						puts("\b \b");
+					}
+				} else {
+					*cp++ = ch;
+					putc(ch);
+				}
+			}
+			break;  /* Exit 'timer' loop */
+		}
+		udelay(1000);  /* 1 msec */
+	}
+	*cp = 0;
+	puts("\n");
 
-  vga_init(0xC0000000);
-  /*clear_screen();*/
-
-  output_ptr = 0;
-
-  exit_code = 0;
-  test = 0;
-  input_ptr = 0;
-  part_nb = 0;
-
-  /*clear_bufs();
-  makecrc();
-  */
-  puts("Cksum: ");  puthex(cksum);  puts("\n");
-  puts("Loaded at: ");  puthex(load_addr); puts(" ");  puthex(num_words+load_addr);
-  puts("\n");
-  /*puts("Boot code relocated to: ");  puthex((unsigned long)start); puts(" ");
-  puthex((unsigned long)(num_words+start));
-  puts("\n");*/
-  if (residual) {
-    _bcopy((char *)residual, (char *)&hold_residual, sizeof(hold_residual));
-    puts("Residual data at: ");  puthex((unsigned long)residual); puts(" ");
-    /*puthex((unsigned long)((unsigned long)(residual->ResidualLength) + (unsigned long)residual));*/
-    puts("\n");
-    puts("Residual data relocated to: ");  puthex((unsigned long)&hold_residual); puts("\n");
-  }
-
-  /*
-   * Take care of initrd if we have one
-   */
-  /*
-   * the _actual_ load addr is 64k (elf hdr size) lower but the
-   * firmware gives us the starting exec point not the load ptr
-   * -- Cort
-   */
-  eh = (Elf32_Ehdr *)(load_addr - 65536);
-  sh = (Elf32_Shdr *)((unsigned long)eh + eh->e_shoff );
-  /*puts("Entry point: "); puthex(eh->e_entry); puts("\n");*/
-  
-  /* find string table */
-  for ( i = 0 ; i <= eh->e_shnum ; i++,sh++)
-  {
-	  /*puts("Section: "); puthex(i);
-	  puts(" type: "); puthex(sh->sh_type);
-	  puts(" offset: "); puthex(sh->sh_offset);
-	  puts("\n");*/
-
-	  if ( sh->sh_type == SHT_STRTAB )
-	  {
-		  strtab_shdr = sh;
-		  strtab = (char *)(sh->sh_offset + (unsigned long)eh);
-		  /*puts("Found strtab at: "); puthex((unsigned long)strtab);
-		  puts("\n");*/
-		  break;
-	  }
-  }  
-
-  /* find the initrd and image sections */
-  if ( strtab_shdr )
-  {
-	  sh = (Elf32_Shdr *)((unsigned long)eh + eh->e_shoff );
-	  for ( i = 0 ; i <= eh->e_shnum ; i++,sh++)
-	  {
-		  if ( !memcmp("initrd", (char *)(strtab+sh->sh_name), 6 ) )
-		  {
-			  initrd_start = (unsigned long)eh + sh->sh_offset;
-			  initrd_end =  initrd_start + sh->sh_size;
-			  puts("Found initrd at: "); puthex(initrd_start);
-			  puts(" "); puthex(initrd_end);
-			  puts("\n");
-		  }
-		  if ( !memcmp("image", (char *)(strtab+sh->sh_name), 5 ) )
-		  {
-			  zimage_start = (char *)((unsigned long)eh + sh->sh_offset);
-			  zimage_size =  sh->sh_size;
-			  puts("Found zimage at: "); puthex((unsigned long)zimage_start);
-			  puts(" "); puthex((unsigned long)(zimage_size+zimage_start));
-			  puts("\n");
-		  }
-	  }
-  }
-  else
-  {
-	  puts("Couldn't find string table for boot image!\n");
-  }
-  
-  /* relocate initrd */
-  if ( initrd_start )
-  {
-	  memcpy ((void *)0x00D00000,(void *)initrd_start,
-		  initrd_end - initrd_start );
-	  initrd_end = 0x00D00000 + initrd_end - initrd_start;
-	  initrd_start = 0x00D00000;
-	  puts("Moved initrd to: "); puthex(initrd_start);
-	  puts(" "); puthex(initrd_end); puts("\n");
-  }
-
-
-  CRT_tstc();  /* Forces keyboard to be initialized */
-  puts("\nLinux/PPC load: ");
-  timer = 0;
-  cp = cmd_line;
-  while (timer++ < 5*1000) {
-	  if (tstc()) {
-		  while ((ch = getc()) != '\n' && ch != '\r') {
-			  if (ch == '\b') {
-				  if (cp != cmd_line) {
-					  cp--;
-					  puts("\b \b");
-				  }
-			  } else {
-				  *cp++ = ch;
-				  putc(ch);
-			  }
-		  }
-		  break;  /* Exit 'timer' loop */
-	  }
-	  udelay(1000);  /* 1 msec */
-  }
-  *cp = 0;
-  puts("\n");
-
-  /* mappings on early boot can only handle 16M */
-  if ( (int)(&cmd_line[0]) > (16<<20))
-	  puts("cmd_line > 16M\n");
-  if ( (int)&hold_residual > (16<<20))
-	  puts("hold_residual > 16M\n");
-  if ( initrd_start > (16<<20))
-	  puts("initrd_start > 16M\n");
+	/* mappings on early boot can only handle 16M */
+	if ( (int)(&cmd_line[0]) > (16<<20))
+		puts("cmd_line located > 16M\n");
+	if ( (int)&hold_residual > (16<<20))
+		puts("hold_residual located > 16M\n");
+	if ( initrd_start > (16<<20))
+		puts("initrd_start located > 16M\n");
        
   
-  puts("Uncompressing Linux...");
-  gunzip(0, 0x400000, zimage_start, &zimage_size);  
-  puts("done.\n");
-  puts("Now booting the kernel\n");
-  return (unsigned long)&hold_residual;
+	puts("Uncompressing Linux...");
+	gunzip(0, 0x400000, zimage_start, &zimage_size);  
+	puts("done.\n");
+	puts("Now booting the kernel\n");
+	return (unsigned long)&hold_residual;
 }
 
 void puthex(unsigned long val)
 {
-  unsigned char buf[10];
-  int i;
-  for (i = 7;  i >= 0;  i--)
-    {
-      buf[i] = "0123456789ABCDEF"[val & 0x0F];
-      val >>= 4;
-    }
-  buf[8] = '\0';
-  puts(buf);
+	unsigned char buf[10];
+	int i;
+	for (i = 7;  i >= 0;  i--)
+	{
+		buf[i] = "0123456789ABCDEF"[val & 0x0F];
+		val >>= 4;
+	}
+	buf[8] = '\0';
+	puts(buf);
 }
 
 /*
@@ -481,5 +382,5 @@ local_to_PCI(unsigned long addr)
 void
 _bcopy(char *src, char *dst, int len)
 {
-  while (len--) *dst++ = *src++;
+	while (len--) *dst++ = *src++;
 }
