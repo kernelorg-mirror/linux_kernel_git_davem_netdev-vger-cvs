@@ -1,4 +1,4 @@
-# $Id: config.in,v 1.136 2001-03-24 06:04:24 davem Exp $
+# $Id: config.in,v 1.137 2001-03-29 11:43:28 davem Exp $
 # For a description of the syntax of this configuration file,
 # see the Configure script.
 #
@@ -20,6 +20,8 @@ endmenu
 
 mainmenu_option next_comment
 comment 'General setup'
+
+tristate 'UltraSPARC-III memory controller driver' CONFIG_US3_MEMCTRL
 
 define_bool CONFIG_VT y
 define_bool CONFIG_VT_CONSOLE y

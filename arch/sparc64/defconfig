@@ -17,6 +17,7 @@ CONFIG_KMOD=y
 #
 # General setup
 #
+CONFIG_US3_MEMCTRL=m
 CONFIG_VT=y
 CONFIG_VT_CONSOLE=y
 # CONFIG_SMP is not set
