@@ -85,7 +85,7 @@ void fbcon_cfb8_clear(struct vc_data *conp, struct display *p, int sy, int sx,
 		      int height, int width)
 {
     u8 *dest;
-    int bytes=p->next_line,lines=height * p->fontheight, rows, i;
+    int bytes=p->next_line,lines=height * p->fontheight, rows;
     u8 bgx;
 
     dest = p->screen_base + sy * p->fontheight * bytes + sx * p->fontwidth;

@@ -99,7 +99,6 @@ struct vesafb_par current_par;
 #define USE_MEMMOVE  2
   
 static vesafb_scroll = USE_REDRAW;
-static struct display_switch vesafb_sw;
 
 /* --------------------------------------------------------------------- */
 
