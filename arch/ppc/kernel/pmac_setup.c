@@ -137,6 +137,10 @@ kdev_t boot_dev;
 unsigned long
 powermac_init(unsigned long mem_start, unsigned long mem_end)
 {
+#ifdef CONFIG_KGDB
+	extern void zs_kgdb_hook(int tty_num);
+	zs_kgdb_hook(0);
+#endif
 	adb_init();
 	pmac_nvram_init();
 	if (_machine == _MACH_Pmac) {

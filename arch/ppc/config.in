@@ -1,4 +1,4 @@
-# $Id: config.in,v 1.45 1998/03/27 06:59:31 davem Exp $
+# $Id: config.in,v 1.46 1998/04/01 07:46:13 geert Exp $
 # For a description of the syntax of this configuration file,
 # see the Configure script.
 #
@@ -99,6 +99,7 @@ if [ "$CONFIG_EXPERIMENTAL" = "y" ]; then
   bool 'Support for PowerMac mouse (EXPERIMENTAL)' CONFIG_MACMOUSE
 fi
 bool 'Support for Open Firmware device tree in /proc' CONFIG_PROC_DEVICETREE
+bool 'Include kgdb kernel debugger' CONFIG_KGDB
 bool 'Include xmon kernel debugger' CONFIG_XMON
 
 if [ "$CONFIG_ABSTRACT_CONSOLE" != "y" ]; then

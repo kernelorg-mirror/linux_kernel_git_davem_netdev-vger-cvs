@@ -35,11 +35,11 @@
 #include <asm/system.h>
 #include <asm/uaccess.h>
 
-#ifdef CONFIG_XMON
-extern void xmon(struct pt_regs *);
-extern void (*xmon_fault_handler)(struct pt_regs *);
-extern int xmon_dabr_match(struct pt_regs *);
-int xmon_kernel_faults = 0;
+#if defined(CONFIG_XMON) || defined(CONFIG_KGDB)
+extern void (*debugger)(struct pt_regs *);
+extern void (*debugger_fault_handler)(struct pt_regs *);
+extern int (*debugger_dabr_match)(struct pt_regs *);
+int debugger_kernel_faults = 0;
 #endif
 
 unsigned long htab_reloads = 0; /* updated by head.S:hash_page() */
@@ -72,14 +72,14 @@ void do_page_fault(struct pt_regs *regs, unsigned long address,
 	       (regs->trap == 0x400)?"instr":"data"
 	       );*/
 	       
-#ifdef CONFIG_XMON
-	if (xmon_fault_handler && regs->trap == 0x300) {
-		xmon_fault_handler(regs);
+#if defined(CONFIG_XMON) || defined(CONFIG_KGDB
+	if (debugger_fault_handler && regs->trap == 0x300) {
+		debugger_fault_handler(regs);
 		return;
 	}
 	if (error_code & 0x00400000) {
 		/* DABR match */
-		if (xmon_dabr_match(regs))
+		if (debugger_dabr_match(regs))
 			return;
 	}
 #endif
@@ -90,9 +90,9 @@ void do_page_fault(struct pt_regs *regs, unsigned long address,
 			printk("page fault in interrupt handler, addr=%lx\n",
 			       address);
 			show_regs(regs);
-#ifdef CONFIG_XMON
-			if (xmon_kernel_faults)
-				xmon(regs);
+#if defined(CONFIG_XMON) || defined(CONFIG_KGDB)
+			if (debugger_kernel_faults)
+				debugger(regs);
 #endif
 		}
 	}
@@ -201,9 +201,9 @@ bad_page_fault(struct pt_regs *regs, unsigned long address)
 	/* kernel has accessed a bad area */
 	show_regs(regs);
 	print_backtrace( (unsigned long *)regs->gpr[1] );
-#ifdef CONFIG_XMON
-	if (xmon_kernel_faults)
-		xmon(regs);
+#if defined(CONFIG_XMON) || defined(CONFIG_KGDB)
+	if (debugger_kernel_faults)
+		debugger(regs);
 #endif
 	panic("kernel access of bad area pc %lx lr %lx address %lX tsk %s/%d",
 	      regs->nip,regs->link,address,current->comm,current->pid);
