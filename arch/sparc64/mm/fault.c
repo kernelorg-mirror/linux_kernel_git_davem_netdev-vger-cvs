@@ -1,4 +1,4 @@
-/* $Id: fault.c,v 1.9 1997-05-19 05:58:54 davem Exp $
+/* $Id: fault.c,v 1.10 1997-05-31 21:27:59 davem Exp $
  * arch/sparc64/mm/fault.c: Page fault handlers for the 64-bit Sparc.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -150,7 +150,7 @@ asmlinkage void do_sparc64_fault(struct pt_regs *regs, int text_fault, int write
 	static unsigned long last_addr = 0;
 	static int rcnt = 0;
 
-	printk("FAULT(PC[%016lx],t[%d],w[%d],addr[%016lx])\n",
+	printk("FAULT(PC[%016lx],t[%d],w[%d],addr[%016lx])...",
 	       regs->tpc, text_fault, write, address);
 	if(address == last_addr && rcnt++ > 5) {
 		printk("Wheee lotsa bogus faults, something wrong, spinning\n");
@@ -205,6 +205,10 @@ bad_area:
 		goto out;
 	}
 	if(from_user) {
+#if 1
+		printk("[%s:%d] SIGSEGV pc[%016lx] addr[%016lx] w[%d] sfsr[%016lx]\n",
+		       current->comm, current->pid, regs->tpc, address, write, sfsr);
+#endif
 		tsk->tss.sig_address = address;
 		tsk->tss.sig_desc = SUBSIG_NOMAPPING;
 		send_sig(SIGSEGV, tsk, 1);
@@ -213,4 +217,8 @@ bad_area:
 	unhandled_fault (address, tsk, regs);
 out:
 	unlock_kernel();
+#ifdef FAULT_TRACER
+	printk(" done\n");
+#endif
 }
+
