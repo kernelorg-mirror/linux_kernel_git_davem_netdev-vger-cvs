@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.79 1999-10-19 02:38:45 zaitcev Exp $ */
+/* $Id: system.h,v 1.80 1999-12-16 12:58:31 anton Exp $ */
 #include <linux/config.h>
 
 #ifndef __SPARC_SYSTEM_H
@@ -15,8 +15,6 @@
 #include <asm/ptrace.h>
 #include <asm/btfixup.h>
 
-#define EMPTY_PGT       (&empty_bad_page)
-#define EMPTY_PGE	(&empty_bad_page_table)
 #endif /* __KERNEL__ */
 
 #ifndef __ASSEMBLY__
