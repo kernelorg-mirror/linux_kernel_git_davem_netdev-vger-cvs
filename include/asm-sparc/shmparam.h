@@ -2,8 +2,8 @@
 #define _ASMSPARC_SHMPARAM_H
 
 /* address range for shared memory attaches if no address passed to shmat() */
-#define SHM_RANGE_START	0x50000000
-#define SHM_RANGE_END	0x60000000
+#define SHM_RANGE_START	0x10000000
+#define SHM_RANGE_END	0x20000000
 
 /*
  * Format of a swap-entry for shared memory pages currently out in
@@ -33,7 +33,7 @@
  * SHMMAX <= (PAGE_SIZE << _SHM_IDX_BITS).
  */
 
-#define SHMMAX 0x3fa000			/* max shared seg size (bytes) */
+#define SHMMAX (1024 * 1024)		/* max shared seg size (bytes) */
 #define SHMMIN 1 /* really PAGE_SIZE */	/* min shared seg size (bytes) */
 #define SHMMNI (1<<_SHM_ID_BITS)	/* max num of segs system wide */
 #define SHMALL				/* max shm system wide (pages) */ \
