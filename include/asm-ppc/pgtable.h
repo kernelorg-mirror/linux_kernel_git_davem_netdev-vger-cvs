@@ -379,12 +379,9 @@ extern inline pte_t * pte_offset(pmd_t * dir, unsigned long address)
  * -- Cort
  */
 extern struct pgtable_cache_struct {
-#ifndef __SMP__
 	unsigned long *pgd_cache;
 	unsigned long *pte_cache;
 	unsigned long pgtable_cache_sz;
-#endif /* ndef __SMP__ */
-  
 	unsigned long *zero_cache;    /* head linked list of pre-zero'd pages */
   	unsigned long zero_sz;	      /* # currently pre-zero'd pages */
 	unsigned long zeropage_hits;  /* # zero'd pages request that we've done */
@@ -393,7 +390,11 @@ extern struct pgtable_cache_struct {
 } quicklists;
 
 #ifdef __SMP__
-#error Tell Cort to do the pgt cache for SMP
+/*#warning Tell Cort to do the pgt cache for SMP*/
+#define pgd_quicklist (quicklists.pgd_cache)
+#define pmd_quicklist ((unsigned long *)0)
+#define pte_quicklist (quicklists.pte_cache)
+#define pgtable_cache_size (quicklists.pgtable_cache_sz)
 #else /* __SMP__ */
 #define pgd_quicklist (quicklists.pgd_cache)
 #define pmd_quicklist ((unsigned long *)0)
