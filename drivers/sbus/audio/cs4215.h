@@ -12,9 +12,9 @@ struct cs4215 {
 	__u8	data[4];	/* Data mode: Time slots 5-8 */
 	__u8	ctrl[4];	/* Ctrl mode: Time slots 1-4 */
 	__u8	onboard;
-        __u8	offset;		/* Bit offset from frame sync to time slot 1 */
+	__u8	offset;		/* Bit offset from frame sync to time slot 1 */
 	volatile __u32	status;
-        volatile __u32	version;
+	volatile __u32	version;
 };
 
 

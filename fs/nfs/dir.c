@@ -78,13 +78,13 @@ struct inode_operations nfs_dir_inode_operations = {
 	nfs_rename,		/* rename */
 	NULL,			/* readlink */
 	NULL,			/* follow_link */
+	NULL,			/* bmap */
 	NULL,			/* readpage */
 	NULL,			/* writepage */
-	NULL,			/* bmap */
+	NULL,			/* flushpage */
 	NULL,			/* truncate */
 	NULL,			/* permission */
 	NULL,			/* smap */
-	NULL,			/* updatepage */
 	nfs_revalidate,		/* revalidate */
 };
 
@@ -248,31 +248,27 @@ static struct page *try_to_get_dirent_page(struct file *, __u32, int);
  */
 static long refetch_to_readdir_cookie(struct file *file, struct inode *inode)
 {
+	struct page *page;
 	u32 goal_cookie = file->f_pos;
 	long cur_off, ret = -1L;
 
 again:
 	cur_off = 0;
 	for (;;) {
-		struct page *page = find_page(inode, cur_off);
-
+		page = find_get_page(inode, cur_off);
 		if (page) {
-			if (PageLocked(page))
-				__wait_on_page(page);
-			if (!PageUptodate(page)) {
-				page_cache_release(page);
-				break;
-			}
+			if (!Page_Uptodate(page))
+				goto out_error;
 		} else {
 			__u32 *cp = find_cookie(inode, cur_off);
 
 			if (!cp)
-				break;
+				goto out_error;
 
 			page = try_to_get_dirent_page(file, *cp, 0);
 			if (!page) {
 				if (!cur_off)
-					break;
+					goto out_error;
 
 				/* Someone touched the dir on us. */
 				goto again;
@@ -281,12 +277,17 @@ again:
 		page_cache_release(page);
 
 		if ((ret = nfs_readdir_offset(inode, goal_cookie)) >= 0)
-			break;
+			goto out;
 
 		cur_off += 1;
 	}
-
+out:
 	return ret;
+
+out_error:
+	if (page)
+		page_cache_release(page);
+	goto out;
 }
 
 /* Now we cache directories properly, by stuffing the dirent
@@ -333,20 +334,18 @@ static struct page *try_to_get_dirent_page(struct file *file, __u32 cookie, int 
 	}
 
 	hash = page_hash(inode, offset);
-	page = __find_page(inode, offset, *hash);
+repeat:
+	page = __find_lock_page(inode, offset, hash);
 	if (page) {
 		page_cache_free(page_cache);
-		goto out;
+		goto unlock_out;
 	}
 
 	page = page_cache_entry(page_cache);
-	atomic_inc(&page->count);
-	page->flags = ((page->flags &
-			~((1 << PG_uptodate) | (1 << PG_error))) |
-		       ((1 << PG_referenced) | (1 << PG_locked)));
-	page->offset = offset;
-	add_page_to_inode_queue(inode, page);
-	__add_page_to_hash_queue(page, hash);
+	if (add_to_page_cache_unique(page, inode, offset, hash)) {
+		page_cache_release(page);
+		goto repeat;
+	}
 
 	rd_args.fh = NFS_FH(dentry);
 	rd_res.buffer = (char *)page_cache;
@@ -366,15 +365,14 @@ static struct page *try_to_get_dirent_page(struct file *file, __u32 cookie, int 
 	else if (create_cookie(rd_res.cookie, offset, inode))
 		goto error;
 
-	set_bit(PG_uptodate, &page->flags);
+	SetPageUptodate(page);
 unlock_out:
-	clear_bit(PG_locked, &page->flags);
-	wake_up(&page->wait);
+	UnlockPage(page);
 out:
 	return page;
 
 error:
-	set_bit(PG_error, &page->flags);
+	SetPageError(page);
 	goto unlock_out;
 }
 
@@ -435,12 +433,10 @@ static int nfs_readdir(struct file *filp, void *dirent, filldir_t filldir)
 		goto no_dirent_page;
 
 	hash = page_hash(inode, offset);
-	page = __find_page(inode, offset, *hash);
+	page = __find_get_page(inode, offset, hash);
 	if (!page)
 		goto no_dirent_page;
-	if (PageLocked(page))
-		goto dirent_locked_wait;
-	if (!PageUptodate(page))
+	if (!Page_Uptodate(page))
 		goto dirent_read_error;
 success:
 	filp->f_pos = nfs_do_filldir((__u32 *) page_address(page),
@@ -453,9 +449,7 @@ no_dirent_page:
 	if (!page)
 		goto no_page;
 
-dirent_locked_wait:
-	wait_on_page(page);
-	if (PageUptodate(page))
+	if (Page_Uptodate(page))
 		goto success;
 dirent_read_error:
 	page_cache_release(page);

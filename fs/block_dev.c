@@ -124,7 +124,8 @@ ssize_t block_write(struct file * filp, const char * buf,
 			}
 			buffercount=0;
 		}
-		if(write_error)
+		balance_dirty(dev);
+		if (write_error)
 			break;
 	}
 	if ( buffercount ){

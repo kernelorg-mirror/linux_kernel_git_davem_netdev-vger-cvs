@@ -52,13 +52,13 @@ enum direction { in, out };
 
 struct dbri_pipe {
         u32 sdp;				/* SDP command word */
-        enum direction direction;
+	enum direction direction;
         int nextpipe;				/* Next pipe in linked list */
-        int prevpipe;
+	int prevpipe;
         int cycle;				/* Offset of timeslot (bits) */
         int length;				/* Length of timeslot (bits) */
         int desc;				/* Index of active descriptor*/
-        volatile __u32 *recv_fixed_ptr;		/* Ptr to receive fixed data */
+	volatile __u32 *recv_fixed_ptr;		/* Ptr to receive fixed data */
 };
 
 struct dbri_desc {
