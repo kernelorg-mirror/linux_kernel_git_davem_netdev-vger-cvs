@@ -18,8 +18,8 @@
  $Source: /vger/u4/cvs/linux/drivers/char/ftape/fdc-isr.c,v $
  $Author: davem $
  *
- $Revision: 1.2 $
- $Date: 1996/03/16 05:25:08 $
+ $Revision: 1.3 $
+ $Date: 1996/04/16 08:05:07 $
  $State: Exp $
  *
  *      This file contains the interrupt service routine and associated
@@ -771,7 +771,7 @@ fdc_isr(void)
 			}
 			seek_completed = 1;
 			fdc_mode = fdc_idle;
-		} else if (!wait_intr) {
+		} else if (!waitqueue_active(&wait_intr)) {
 			if (expected_stray_interrupts == 0) {
 				TRACE(2, "unexpected stray interrupt");
 			} else {
