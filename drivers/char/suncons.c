@@ -9,6 +9,7 @@
  * Added console palette code for cg6 Dec/13/95, miguel
  * Added generic frame buffer support Dec/14/95, miguel
  * Added cgsix and bwtwo drivers Jan/96, miguel
+ * Added 4m, and cg3 driver Feb/96, miguel
  */
 
 /* Much of this driver is derived from the DEC TGA driver by
@@ -95,10 +96,10 @@ static unsigned char *con_fb_base;
 static have_fb_support;
 
 /* Functions used by the SPARC dependant console code
- * to perform the set_palette and restore_palette functions
+ * to perform the restore_palette function.
  */
-static void (*set_palette_fn)(void);
 static void (*restore_palette)(void);
+void set_palette (void);
 
 
 /* Our screen looks like at 1152 X 900:
@@ -168,24 +169,6 @@ static void (*restore_palette)(void);
 	 ((BIGCOLOR_NICE_X_MARGIN) + (((cindex)&127) << 3)))
 extern int graphics_on;
 
-
-/* Call the frame buffer routine for setting the palette */
-void
-set_palette (void)
-{
-	if (console_blanked || vt_cons [fg_console]->vc_mode == KD_GRAPHICS)
-		return;
-	if (set_palette_fn)
-		(*set_palette_fn)();
-}
-
-/* Called when returning to prom */
-void
-console_restore_palette (void)
-{
-        if (restore_palette)
-	        (*restore_palette) ();
-}
 
 void
 __set_origin(unsigned short offset)
@@ -538,12 +521,12 @@ struct cg6_cursor {
 };
 
 struct cg6_info {
-	struct bt_regs *bt;
+	struct bt_regs *bt;	/* color control */
 	void *fbc;
 	struct cg6_fhc *fhc;
 	struct cg6_tec *tec;
 	struct cg6_thc *thc;
-	struct cg6_cursor cursor;
+	struct cg6_cursor cursor; /* cursor control */
 	void *dhc;
 };
 
@@ -551,11 +534,17 @@ struct bwtwo_info {
         struct bwtwo_regs *regs;
 };
 
+struct cg3_info {
+	struct bt_regs *bt;	/* brooktree (color) registers */
+	char *video;
+};
+
 /* Array holding the information for the frame buffers */
 typedef struct {
 	union {
-		struct cg6_info cg6;
 		struct bwtwo_info bwtwo;
+		struct cg3_info   cg3;
+		struct cg6_info   cg6;
 	} info;		        /* per frame information */
 	int    vtconsole;	/* virtual console where it is opened */
 	long   base;		/* frame buffer base    */
@@ -573,6 +562,8 @@ static union {
 	unsigned char   map[256][3];    /* reasonable way to access */
         unsigned int    raw[256*3/4];   /* hardware wants it like this */
 } color_map;
+
+#define FB_MMAP_VM_FLAGS (VM_SHM| VM_LOCKED)
 
 static int
 fb_open (struct inode * inode, struct file * file)
@@ -627,13 +618,18 @@ fb_ioctl (struct inode *inode, struct file *file, unsigned int cmd, unsigned lon
 		break;
 	case FBIOPUTCMAP: {	/* load color map entries */
 		char *rp, *gp, *bp;
-		int end;
+		int end, count;;
 		
 		if (!fb->loadcmap)
 			return -EINVAL;
 		i = verify_area (VERIFY_READ, (void *) arg, sizeof (struct fbcmap));
 		if (i) return i;
 		cmap = (struct fbcmap *) arg;
+		count = cmap->count;
+		if ((cmap->index < 0) || (cmap->index > 255))
+			return -EINVAL;
+		if (cmap->index + count > 256)
+			count = 256 - cmap->index;
 		i = verify_area (VERIFY_READ, rp = cmap->red, cmap->count);
 		if (i) return i;
 		i = verify_area (VERIFY_READ, gp = cmap->green, cmap->count);
@@ -641,13 +637,13 @@ fb_ioctl (struct inode *inode, struct file *file, unsigned int cmd, unsigned lon
 		i = verify_area (VERIFY_READ, bp = cmap->blue, cmap->count);
 		if (i) return i;
 
-		end = cmap->index + cmap->count;
+		end = cmap->index + count;
 		for (i = cmap->index; i < end; i++){
 			color_map.map [i][0] = *rp++;
 			color_map.map [i][1] = *gp++;
 			color_map.map [i][2] = *bp++;
 		}
-		(*fb->loadcmap)(fb, cmap->index, cmap->count);
+		(*fb->loadcmap)(fb, cmap->index, count);
                 break;			
 	}
 
@@ -724,6 +720,62 @@ static struct file_operations graphdev_fops =
 	fb_close,		/* close */
 };
 
+/* Call the frame buffer routine for setting the palette */
+void
+set_palette (void)
+{
+	if (console_blanked || vt_cons [fg_console]->vc_mode == KD_GRAPHICS)
+		return;
+
+	if (fbinfo [0].loadcmap){
+		int i, j;
+	
+		/* First keep color_map with the palette colors */
+		for (i = 0; i < 16; i++){
+			j = color_table [i];
+			color_map.map [i][0] = default_red [j];
+			color_map.map [i][1] = default_grn [j];
+			color_map.map [i][2] = default_blu [j];
+		}
+		(*fbinfo [0].loadcmap)(&fbinfo [0], 0, 16);
+	}
+}
+
+/* Called when returning to prom */
+void
+console_restore_palette (void)
+{
+        if (restore_palette)
+	        (*restore_palette) ();
+}
+
+/* This routine should be moved to srmmu.c */
+static __inline__ unsigned int
+srmmu_get_pte (unsigned long addr)
+{
+	register unsigned long entry;
+
+	__asm__ __volatile__("\n\tlda [%1] %2,%0\n\t" :
+			     "=r" (entry):
+			     "r" (addr & 0xfffff000), "i" (ASI_M_FLUSH_PROBE));
+	return entry;
+}
+
+unsigned int get_phys (unsigned int addr)
+{
+	/* This code is ok for the 4c port */
+	/* note that it does not need to be very fast, it's just called 12 times or so per mmap */
+	switch (sparc_cpu_model){
+	case sun4c:
+		return sun4c_get_pte (addr) << PAGE_SHIFT;
+	case sun4m:
+		return (srmmu_get_pte (addr) & 0xffffff00) << 4; 
+	default:
+		panic ("get_phys called for unsupported cpu model\n");
+		return 0;
+	}
+}
+
 /* CG6 support code */
 
 /* Offset of interesting structures in the OBIO space */
@@ -783,47 +835,13 @@ cg6_restore_palette (void)
 	bt->color_map = 0xffffffff;
 }
 
-void cg6_loadcmap (void *fbinfo, int index, int count);
-
-static void
-cg6_set_palette (void)
-{
-	int i, j;
-	int *k;
-	volatile struct bt_regs *bt;
-
-	bt = fbinfo [0].info.cg6.bt;
-	
-	/* First keep color_map with the palette colors */
-	for (i = 0; i < 16; i++){
-		j = color_table [i];
-		color_map.map [i][0] = default_red [j];
-		color_map.map [i][1] = default_grn [j];
-		color_map.map [i][2] = default_blu [j];
-	}
-	cg6_loadcmap (&fbinfo [0], 0, 16);
-	return;
-	/* Now, load the palette into the cg6 */
-	k = (int *) &color_map.raw [0];
-
-	bt->addr = 0;
-	/* Load our 16 colors */
-	for (i = 0; i < (16*3)/4; i++, k++){
-		j = *k;
-		bt->color_map = j;
-		bt->color_map = j << 8;
-		bt->color_map = j << 16;
-		bt->color_map = j << 24;
-	}
-}
-
 /* Ugh: X wants to mmap a bunch of cute stuff at the same time :-( */
 /* So, we just mmap the things that are being asked for */
 static int
 cg6_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma, long base, void *xx)
 {
 	unsigned int size, page, r, map_size;
-	int map_offset = 0;
+	unsigned int map_offset = 0;
 	fbinfo_t *fb = (fbinfo_t *) xx;
 	
 	size = vma->vm_end - vma->vm_start;
@@ -831,35 +849,35 @@ cg6_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma, lo
                 return -ENXIO;
 
 	/* To stop the swapper from even considering these pages */
-	vma->vm_flags |= VM_SHM /*| VM_LOCKED*/ ;
+	vma->vm_flags |= FB_MMAP_VM_FLAGS;
 	
 	/* Each page, see which map applies */
 	for (page = 0; page < size; ){
 		switch (vma->vm_offset+page){
 		case CG6_TEC:
 			map_size = PAGE_SIZE;
-			map_offset = sun4c_get_pte ((long)fb->info.cg6.tec) << 12;
+			map_offset = get_phys ((uint)fb->info.cg6.tec);
 			break;
 		case CG6_FBC:
 			map_size = PAGE_SIZE;
-			map_offset = sun4c_get_pte ((long)fb->info.cg6.fbc)<< 12;
+			map_offset = get_phys ((uint)fb->info.cg6.fbc);
 			break;
 		case CG6_FHC:
 			map_size = PAGE_SIZE;
-			map_offset = sun4c_get_pte ((long)fb->info.cg6.fhc)<< 12;
+			map_offset = get_phys ((uint)fb->info.cg6.fhc);
 			break;
 		case CG6_THC:
 			map_size = PAGE_SIZE;
-			map_offset = sun4c_get_pte ((long)fb->info.cg6.thc)<< 12;
+			map_offset = get_phys ((uint)fb->info.cg6.thc);
 			break;
 		case CG6_BTREGS:
 			map_size = PAGE_SIZE;
-			map_offset = sun4c_get_pte ((long)fb->info.cg6.bt)<< 12;
+			map_offset = get_phys ((uint)fb->info.cg6.bt);
 			break;
 			
 		case CG6_DHC:
 			map_size = PAGE_SIZE * 40;
-			map_offset = sun4c_get_pte ((long)fb->info.cg6.dhc)<< 12;
+			map_offset = get_phys ((uint)fb->info.cg6.dhc);
 			break;
 			
 		case CG6_ROM:
@@ -868,7 +886,7 @@ cg6_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma, lo
 
 		case CG6_RAM:
 			map_size = size-page;
-			map_offset = sun4c_get_pte ((int) con_fb_base) << 12;
+			map_offset = get_phys ((uint) con_fb_base);
 			if (map_size > fb->type.fb_size)
 				map_size = fb->type.fb_size;
 			break;
@@ -894,7 +912,7 @@ cg6_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma, lo
 #define BT_D4M3(x) ((((x) >> 2) << 1) + ((x) >> 2))     /* (x / 4) * 3 */
 #define BT_D4M4(x) ((x) & ~3)                           /* (x / 4) * 4 */
 
-void
+static void
 cg6_loadcmap (void *fbinfo, int index, int count)
 {
 	fbinfo_t *fb = (fbinfo_t *) fbinfo;
@@ -1025,8 +1043,8 @@ cg6_setup (int slot)
 		}
 	}
 	cg6 = (long) sdev->reg_addrs [0].phys_addr;
-
-	printk ("cg6 at %8.8lx\n", cg6);
+	printk ("cgsix%d at %8.8x\n", slot, cg6);
+	
 	/* Fill in parameters we left out */
 	fbinfo [slot].type.fb_cmsize = 256;
 	fbinfo [slot].mmap = cg6_mmap;
@@ -1048,11 +1066,123 @@ cg6_setup (int slot)
 		 0x40000, "cgsix_dhc", 0, 0);
 	cg6info->fbc = sparc_alloc_io ((void *) cg6+CG6_FBC_OFFSET, 0,
 		 0x1000, "cgsix_fbc", 0, 0);
-
-	if (!slot){
-		set_palette_fn  = cg6_set_palette;
+	if (!slot)
 		restore_palette = cg6_restore_palette;
+}
+
+/* The cg3 driver, obio space addresses for mapping the cg3 stuff */
+#define CG3_REGS 0x400000
+#define CG3_RAM  0x800000
+#define D4M3(x) ((((x)>>2)<<1) + ((x)>>2))      /* (x/4)*3 */
+#define D4M4(x) ((x)&~0x3)                      /* (x/4)*4 */
+
+/* The cg3 palette is loaded with 4 color values at each time  */
+/* so you end up with: (rgb)(r), (gb)(rg), (b)(rgb), and so on */
+static void
+cg3_loadcmap (void *fbinfo, int index, int count)
+{
+	fbinfo_t *fb = (fbinfo_t *) fbinfo;
+	struct bt_regs *bt = fb->info.cg3.bt;
+	int *i, steps;
+
+	i = &color_map.raw [D4M3(index)];
+	steps = D4M3(index+count-1) - D4M3(index)+3;
+	bt->addr = D4M4(index);
+	while (steps--)
+		bt->color_map = *i++;
+}
+
+/* The cg3 is pressumed to emulate a cg4, I guess older programs will want that */
+/* addresses above 0x4000000 are for cg3, below that it's cg4 emulation          */
+static int
+cg3_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma, long base, void *xx)
+{
+	unsigned int size, page, r, map_size;
+	unsigned int map_offset = 0;
+	fbinfo_t *fb = (fbinfo_t *) xx;
+	
+	size = vma->vm_end - vma->vm_start;
+        if (vma->vm_offset & ~PAGE_MASK)
+                return -ENXIO;
+
+	/* To stop the swapper from even considering these pages */
+	vma->vm_flags |= FB_MMAP_VM_FLAGS; 
+	
+	/* Each page, see which map applies */
+	for (page = 0; page < size; ){
+		switch (vma->vm_offset+page){
+		case CG3_MMAP_OFFSET:
+			map_size = size-page;
+			map_offset = get_phys ((uint) con_fb_base);
+			if (map_size > fb->type.fb_size)
+				map_size = fb->type.fb_size;
+			break;
+		default:
+			map_size = 0;
+			break;
+		}
+		if (!map_size){
+			page += PAGE_SIZE;
+			continue;
+		}
+		r = io_remap_page_range (vma->vm_start+page,
+					 map_offset,
+					 map_size, vma->vm_page_prot);
+		if (r) return -EAGAIN;
+		page += map_size;
 	}
+        vma->vm_inode = inode;
+        inode->i_count++;
+        return 0;
+}
+
+static int
+cg3_ioctl  (struct inode *inode, struct file *file, unsigned cmd, unsigned long arg, fbinfo_t *fb)
+{
+	return -EINVAL;
+}
+
+static void
+cg3_setup (int slot)
+{
+	struct linux_sbus *bus;
+	struct linux_sbus_device *sdev = 0;
+	struct cg3_info *cg3info;
+	unsigned int cg3;
+	
+	/* FIXME: Should be moved to the probe routine for multiple adapters */
+	for_each_sbus (bus){
+		for_each_sbusdev (sdev, bus){
+			if (!strcmp (sdev->prom_name, "cgthree"))
+				break;
+		}
+	}
+	prom_apply_sbus_ranges (&sdev->reg_addrs [0], sdev->num_registers);
+	cg3 = (unsigned int) sdev->reg_addrs [0].phys_addr;
+	printk ("cgthree%d at %8.8x\n", slot, cg3);
+	
+	/* Fill in parameters we left out */
+	fbinfo [slot].type.fb_cmsize = 256;
+	fbinfo [slot].mmap = cg3_mmap;
+	fbinfo [slot].loadcmap = cg3_loadcmap;
+	fbinfo [slot].ioctl = (void *) cg3_ioctl;
+
+	cg3info = (struct cg3_info *) &fbinfo [slot].info.cg3;
+
+	/* Map the card registers */
+#if 0
+	cg3info->video=sparc_alloc_io ((void*) cg3+CG3_RAM, 0,
+                 fbinfo [slot].type.fb_size, "cg3_ram", 0, 0);
+#endif
+	cg3info->bt = sparc_alloc_io ((void *) cg3+CG3_REGS, 0,
+		 sizeof (struct bt_regs),"cg3_bt", 0, 0);
+	printk ("%8.8x has pte: %8.8x\n", (unsigned int) con_fb_base,
+		(unsigned int) get_phys ((unsigned long) con_fb_base));
+	printk ("video at %p\n", cg3info->bt);
+#if 0
+	if (!slot)
+		restore_palette = cg3_restore_palette;
+#endif
 }
 
 /* OBio addresses for the bwtwo registers */
@@ -1077,18 +1207,15 @@ bwtwo_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma, 
 		return -ENXIO;
 
 	/* To stop the swapper from even considering these pages */
-	vma->vm_flags |= VM_SHM | VM_LOCKED;
+	vma->vm_flags |= FB_MMAP_VM_FLAGS;
 	printk ("base=%8.8xl start=%8.8xl size=%x offset=%8.8x\n",
 		(unsigned int) base,
 		(unsigned int) vma->vm_start, size,
 		(unsigned int) vma->vm_offset);
 
 	/* This routine should also map the register if asked for, but we don't do that yet */
-	map_offset = sun4c_get_pte ((unsigned long) con_fb_base) << 12;
+	map_offset = get_phys ((uint) con_fb_base);
 	r = io_remap_page_range (vma->vm_start, map_offset, map_size, vma->vm_page_prot);
-	printk ("Veamos: %8.8x, %8.8x\n",
-		(unsigned int) sun4c_get_pte (vma->vm_start),
-		(unsigned int) sun4c_get_pte ((unsigned long) con_fb_base));
 	if (r) return -EAGAIN;
 	vma->vm_inode = inode;
 	inode->i_count++;
@@ -1132,7 +1259,7 @@ bwtwo_setup (int slot)
 		return;
 	}
 	bwtwo = (long) sdev->reg_addrs [0].phys_addr;
-	printk ("bwtwo at %8.8lx\n", bwtwo);
+	printk ("bwtwo%d at %8.8lx\n", slot, bwtwo);
 	fbinfo [slot].type.fb_cmsize = 2;
 	fbinfo [slot].mmap = bwtwo_mmap;
 	fbinfo [slot].loadcmap = 0;
@@ -1258,7 +1385,7 @@ sparc_console_probe(void)
 #if 0
 	printk ("Frame buffer at %8.8x, pte=%8.8x\n",
 		(unsigned int) con_fb_base,
-		(unsigned int) sun4c_get_pte ((unsigned long) con_fb_base));
+		(unsigned int) get_pte ((unsigned long) con_fb_base));
 #endif
 	/* Fill in common fb information */
 	fbinfo [0].type.fb_type   = con_type;
@@ -1270,6 +1397,9 @@ sparc_console_probe(void)
 
 	/* Per card setup */
 	switch (con_type){
+	case FBTYPE_SUN3COLOR:
+		cg3_setup (0);
+		break;
 	case FBTYPE_SUNFAST_COLOR:
 		cg6_setup (0);
 		break;
