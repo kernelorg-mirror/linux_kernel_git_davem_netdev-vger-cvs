@@ -1,4 +1,4 @@
-/*  $Id: signal.c,v 1.32 1996-04-22 19:37:48 davem Exp $
+/*  $Id: signal.c,v 1.33 1996-05-23 03:24:33 davem Exp $
  *  linux/arch/sparc/kernel/signal.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -95,7 +95,7 @@ asmlinkage void do_sigreturn(struct pt_regs *regs)
 	}
 
 	if((scptr->sigc_pc | scptr->sigc_npc) & 3)
-		return; /* Nice try. */
+		do_exit(SIGSEGV); /* Nice try. */
 
 	current->blocked = scptr->sigc_mask & _BLOCKABLE;
 	current->tss.sstk_info.cur_status = (scptr->sigc_onstack & 1);
@@ -162,9 +162,7 @@ setup_frame(struct sigaction *sa, struct sigcontext_struct **fp,
 		/* Don't change signal code and address, so that
 		 * post mortem debuggers can have a look.
 		 */
-		current->sig->action[SIGILL-1].sa_handler = SIG_DFL;
-		current->blocked &= ~(1<<(SIGILL-1));
-		send_sig(SIGILL,current,1);
+		do_exit(SIGILL);
 		return;
 	}
 	*fp = (struct sigcontext_struct *) sframep;
