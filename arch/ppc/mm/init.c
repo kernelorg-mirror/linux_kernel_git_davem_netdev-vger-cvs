@@ -1,5 +1,5 @@
 /*
- *  $Id: init.c,v 1.158 1999/03/31 23:37:31 cort Exp $
+ *  $Id: init.c,v 1.159 1999/04/02 21:06:51 cort Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -349,9 +349,10 @@ __ioremap(unsigned long addr, unsigned long size, unsigned long flags)
 	size = PAGE_ALIGN(addr + size) - p;
 
 	/*
-	 * Don't allow anybody to remap normal RAM that we're using..
+	 * Don't allow anybody to remap normal RAM that we're using.
+	 * mem_init() sets high_memory so only do the check after that.
 	 */
-	if (p < virt_to_phys(high_memory))
+	if ( mem_init_done && (p < virt_to_phys(high_memory)) )
 	{
 		printk("__ioremap(): phys addr %0lx is RAM lr %p\n", p,
 		       __builtin_return_address(0));
@@ -1310,7 +1311,7 @@ __initfunc(unsigned long *pmac_find_end_of_memory(void))
 	int i;
 	
 	/* max amount of RAM we allow -- Cort */
-#define RAM_LIMIT (256<<20)
+#define RAM_LIMIT (768<<20)
 
 	memory_node = find_devices("memory");
 	if (memory_node == NULL) {
