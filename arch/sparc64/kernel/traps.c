@@ -1,4 +1,4 @@
-/* $Id: traps.c,v 1.71 2001-03-14 04:26:58 davem Exp $
+/* $Id: traps.c,v 1.72 2001-03-21 11:46:19 davem Exp $
  * arch/sparc64/kernel/traps.c
  *
  * Copyright (C) 1995,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -264,6 +264,10 @@ void bad_trap (struct pt_regs *regs, long lvl)
 	}
 	if (regs->tstate & TSTATE_PRIV)
 		die_if_kernel ("Kernel bad trap", regs);
+	if ((current->thread.flags & SPARC_FLAG_32BIT) != 0) {
+		regs->tpc &= 0xffffffff;
+		regs->tnpc &= 0xffffffff;
+	}
 	info.si_signo = SIGILL;
 	info.si_errno = 0;
 	info.si_code = ILL_ILLTRP;
@@ -291,6 +295,10 @@ void instruction_access_exception (struct pt_regs *regs,
 		       sfsr, sfar);
 #endif
 		die_if_kernel("Iax", regs);
+	}
+	if ((current->thread.flags & SPARC_FLAG_32BIT) != 0) {
+		regs->tpc &= 0xffffffff;
+		regs->tnpc &= 0xffffffff;
 	}
 	info.si_signo = SIGSEGV;
 	info.si_errno = 0;
@@ -539,6 +547,10 @@ void do_fpe_common(struct pt_regs *regs)
 		unsigned long fsr = current->thread.xfsr[0];
 		siginfo_t info;
 
+		if ((current->thread.flags & SPARC_FLAG_32BIT) != 0) {
+			regs->tpc &= 0xffffffff;
+			regs->tnpc &= 0xffffffff;
+		}
 		info.si_signo = SIGFPE;
 		info.si_errno = 0;
 		info.si_addr = (void *)regs->tpc;
@@ -594,6 +606,10 @@ void do_tof(struct pt_regs *regs)
 
 	if(regs->tstate & TSTATE_PRIV)
 		die_if_kernel("Penguin overflow trap from kernel mode", regs);
+	if ((current->thread.flags & SPARC_FLAG_32BIT) != 0) {
+		regs->tpc &= 0xffffffff;
+		regs->tnpc &= 0xffffffff;
+	}
 	info.si_signo = SIGEMT;
 	info.si_errno = 0;
 	info.si_code = EMT_TAGOVF;
@@ -606,6 +622,10 @@ void do_div0(struct pt_regs *regs)
 {
 	siginfo_t info;
 
+	if ((current->thread.flags & SPARC_FLAG_32BIT) != 0) {
+		regs->tpc &= 0xffffffff;
+		regs->tnpc &= 0xffffffff;
+	}
 	info.si_signo = SIGFPE;
 	info.si_errno = 0;
 	info.si_code = FPE_INTDIV;
@@ -705,8 +725,13 @@ void die_if_kernel(char *str, struct pt_regs *regs)
 				(rw->ins[6] + STACK_BIAS);
 		}
 		instruction_dump ((unsigned int *) regs->tpc);
-	} else
+	} else {
+		if ((current->thread.flags & SPARC_FLAG_32BIT) != 0) {
+			regs->tpc &= 0xffffffff;
+			regs->tnpc &= 0xffffffff;
+		}
 		user_instruction_dump ((unsigned int *) regs->tpc);
+	}
 #ifdef CONFIG_SMP
 	smp_report_regs();
 #endif
@@ -770,6 +795,10 @@ void do_privop(struct pt_regs *regs)
 {
 	siginfo_t info;
 
+	if ((current->thread.flags & SPARC_FLAG_32BIT) != 0) {
+		regs->tpc &= 0xffffffff;
+		regs->tnpc &= 0xffffffff;
+	}
 	info.si_signo = SIGILL;
 	info.si_errno = 0;
 	info.si_code = ILL_PRVOPC;
@@ -912,6 +941,10 @@ void do_getpsr(struct pt_regs *regs)
 	regs->u_regs[UREG_I0] = tstate_to_psr(regs->tstate);
 	regs->tpc   = regs->tnpc;
 	regs->tnpc += 4;
+	if ((current->thread.flags & SPARC_FLAG_32BIT) != 0) {
+		regs->tpc &= 0xffffffff;
+		regs->tnpc &= 0xffffffff;
+	}
 }
 
 void trap_init(void)

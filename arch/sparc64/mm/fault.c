@@ -1,4 +1,4 @@
-/* $Id: fault.c,v 1.52 2001-03-08 09:55:56 davem Exp $
+/* $Id: fault.c,v 1.53 2001-03-21 11:46:20 davem Exp $
  * arch/sparc64/mm/fault.c: Page fault handlers for the 64-bit Sparc.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -142,7 +142,7 @@ static void do_kernel_fault(struct pt_regs *regs, int si_code, int fault_code,
 {
 	unsigned long g2;
 	unsigned char asi = ASI_P;
-		
+
 	if (!insn) {
 		if (regs->tstate & TSTATE_PRIV) {
 			if (!regs->tpc || (regs->tpc & 0x3))
@@ -233,6 +233,11 @@ asmlinkage void do_sparc64_fault(struct pt_regs *regs)
 	 */
 	if (in_interrupt() || !mm)
 		goto handle_kernel_fault;
+
+	if ((current->thread.flags & SPARC_FLAG_32BIT) != 0) {
+		regs->tpc &= 0xffffffff;
+		address &= 0xffffffff;
+	}
 
 	down(&mm->mmap_sem);
 	vma = find_vma(mm, address);

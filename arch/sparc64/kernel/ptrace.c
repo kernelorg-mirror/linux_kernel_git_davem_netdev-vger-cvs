@@ -312,10 +312,13 @@ asmlinkage void do_ptrace(struct pt_regs *regs)
 	case PTRACE_GETREGS64: {
 		struct pt_regs *pregs = (struct pt_regs *) addr;
 		struct pt_regs *cregs = child->thread.kregs;
+		unsigned long tpc = cregs->tpc;
 		int rval;
 
+		if ((child->thread.flags & SPARC_FLAG_32BIT) != 0)
+			tpc &= 0xffffffff;
 		if (__put_user(cregs->tstate, (&pregs->tstate)) ||
-		    __put_user(cregs->tpc, (&pregs->tpc)) ||
+		    __put_user(tpc, (&pregs->tpc)) ||
 		    __put_user(cregs->tnpc, (&pregs->tnpc)) ||
 		    __put_user(cregs->y, (&pregs->y))) {
 			pt_error_return(regs, EFAULT);
@@ -381,6 +384,10 @@ asmlinkage void do_ptrace(struct pt_regs *regs)
 		    __get_user(y, (&pregs->y))) {
 			pt_error_return(regs, EFAULT);
 			goto out;
+		}
+		if ((child->thread.flags & SPARC_FLAG_32BIT) != 0) {
+			tpc &= 0xffffffff;
+			tnpc &= 0xffffffff;
 		}
 		tstate &= (TSTATE_ICC | TSTATE_XCC);
 		cregs->tstate &= ~(TSTATE_ICC | TSTATE_XCC);
@@ -531,6 +538,11 @@ asmlinkage void do_ptrace(struct pt_regs *regs)
 			goto out;
 		}
 		if (addr != 1) {
+			unsigned long pc_mask = ~0UL;
+
+			if ((child->thread.flags & SPARC_FLAG_32BIT) != 0)
+				pc_mask = 0xffffffff;
+
 			if (addr & 3) {
 				pt_error_return(regs, EINVAL);
 				goto out;
@@ -539,8 +551,8 @@ asmlinkage void do_ptrace(struct pt_regs *regs)
 			printk ("Original: %016lx %016lx\n", child->thread.kregs->tpc, child->thread.kregs->tnpc);
 			printk ("Continuing with %016lx %016lx\n", addr, addr+4);
 #endif
-			child->thread.kregs->tpc = addr;
-			child->thread.kregs->tnpc = addr + 4;
+			child->thread.kregs->tpc = (addr & pc_mask);
+			child->thread.kregs->tnpc = ((addr + 4) & pc_mask);
 		}
 
 		if (request == PTRACE_SYSCALL)

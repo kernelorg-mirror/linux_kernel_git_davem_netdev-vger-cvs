@@ -1,4 +1,4 @@
-/* $Id: ultra.S,v 1.52 2001-03-20 05:50:45 davem Exp $
+/* $Id: ultra.S,v 1.53 2001-03-21 11:46:20 davem Exp $
  * ultra.S: Don't expand these all over the place...
  *
  * Copyright (C) 1997, 2000 David S. Miller (davem@redhat.com)
@@ -572,7 +572,6 @@ __spitfire_xcall_flush_tlb_all:
 	stx		%g0, [%g4 + %lo(errata32_hwbug)]
 
 2:	add		%g2, 1, %g2
-	/* XXX Spitfire dependency... */
 	cmp		%g2, 63
 	ble,pt		%icc, 1b
 	 sll		%g2, 3, %g3
