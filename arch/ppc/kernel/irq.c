@@ -56,6 +56,7 @@ atomic_t __ppc_bh_counter = ATOMIC_INIT(0);
 int __ppc_bh_counter = 0;
 #endif
 static volatile unsigned char *gg2_int_ack_special;
+extern volatile unsigned long ipi_count;
 
 #define cached_21	(((char *)(&cached_irq_mask))[3])
 #define cached_A1	(((char *)(&cached_irq_mask))[2])
@@ -472,8 +473,8 @@ asmlinkage void do_IRQ(struct pt_regs *regs)
 		 */
 		if ( !bits )
 		{
-			ipi_count++;
 			extern smp_message_recv(void);
+			ipi_count++;
 			smp_message_recv();
 			goto out;
 		}
