@@ -63,15 +63,19 @@
 static struct sparcaudio_driver drivers[MAX_DRIVERS];
 static int num_drivers;
 
-static int cs4231_record_gain(struct sparcaudio_driver *drv, int value, unsigned char balance);
-static int cs4231_play_gain(struct sparcaudio_driver *drv, int value, unsigned char balance);
+static int cs4231_record_gain(struct sparcaudio_driver *drv, int value, 
+                              unsigned char balance);
+static int cs4231_play_gain(struct sparcaudio_driver *drv, int value, 
+                            unsigned char balance);
 static void cs4231_ready(struct sparcaudio_driver *drv);
 static void cs4231_playintr(struct sparcaudio_driver *drv);
 static int cs4231_recintr(struct sparcaudio_driver *drv);
 static int cs4231_output_muted(struct sparcaudio_driver *drv, int value);
 static void cs4231_pollinput(struct sparcaudio_driver *drv);
-static int cs4231_length_to_samplecount(struct audio_prinfo *thisdir, unsigned int length);
-static void cs4231_getsamplecount(struct sparcaudio_driver *drv, unsigned int length, unsigned int value);
+static int cs4231_length_to_samplecount(struct audio_prinfo *thisdir, 
+                                        unsigned int length);
+static void cs4231_getsamplecount(struct sparcaudio_driver *drv, 
+                                  unsigned int length, unsigned int value);
 
 #define CHIP_READY udelay(100); cs4231_ready(drv); udelay(1000);
 
@@ -1287,6 +1291,8 @@ static int cs4231_attach(struct sparcaudio_driver *drv,
   cs4231_chip->input_size = cs4231_chip->output_size = 0;
   cs4231_chip->status = 0;
 
+  drv->dev = sdev;
+
   /* Map the registers into memory. */
   prom_apply_sbus_ranges(sbus, sdev->reg_addrs, 1, sdev);
   cs4231_chip->regs_size = sdev->reg_addrs[0].reg_size;
@@ -1333,6 +1339,8 @@ static int cs4231_attach(struct sparcaudio_driver *drv,
     kfree(drv->private);
     return -EIO;
   }
+
+  drv->flags |= SDF_DOES_DMA;
 
   cs4231_chip->perchip_info.play.active = 
     cs4231_chip->perchip_info.play.pause = 0;

@@ -254,6 +254,7 @@ struct audtrace_hdr {
 
 #define	SDF_OPEN_WRITE	0x00000001
 #define	SDF_OPEN_READ	0x00000002
+#define SDF_DOES_DMA    0x00000004
 
 struct sparcaudio_driver
 {
@@ -262,6 +263,9 @@ struct sparcaudio_driver
 	void *private;
 	unsigned long flags;
 
+	/* This device */
+	struct linux_sbus_device *dev;
+
 	/* Processes blocked on open() sit here. */
 	struct wait_queue *open_wait;
 
@@ -269,7 +273,7 @@ struct sparcaudio_driver
 	struct tq_struct tqueue;
 
 	/* Support for a circular queue of output buffers. */
-	__u8 **output_buffers;
+	__u8 **output_buffers, **output_dma_handles;
 	size_t *output_sizes, output_size;
 	int num_output_buffers, output_front, output_rear;
 	int output_count, output_active, playing_count;

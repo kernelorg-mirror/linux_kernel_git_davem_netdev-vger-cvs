@@ -27,6 +27,7 @@
 #include <linux/init.h>
 #include <linux/soundcard.h>
 #include <asm/uaccess.h>
+#include <asm/pgtable.h>
 
 #include <asm/audioio.h>
 
@@ -70,6 +71,7 @@ int register_sparcaudio_driver(struct sparcaudio_driver *drv)
 	drv->output_count = 0;
 	drv->output_active = 0;
 	drv->output_buffers = kmalloc(drv->num_output_buffers * sizeof(__u8 *), GFP_KERNEL);
+        drv->output_dma_handles = kmalloc(drv->num_output_buffers * sizeof(__u8 *), GFP_KERNEL);
 	drv->output_sizes = kmalloc(drv->num_output_buffers * sizeof(size_t), GFP_KERNEL);
 	if (!drv->output_buffers || !drv->output_sizes) goto kmalloc_failed1;
 
@@ -155,9 +157,10 @@ void sparcaudio_output_done(struct sparcaudio_driver * drv, int reclaim)
 {
     /* Reclaim a buffer unless it's still in the DMA pipe */
     if (reclaim) {
-        if (drv->output_count > 0) 
+        if (drv->output_count > 0) {
             drv->output_count--;
-        else 
+            mmu_release_scsi_one((char *)drv->output_dma_handles[drv->output_front], drv->output_sizes[drv->output_front], drv->dev->my_bus);
+        } else 
             if (drv->playing_count > 0) 
                 drv->playing_count--;
     } else 
@@ -186,8 +189,13 @@ void sparcaudio_output_done(struct sparcaudio_driver * drv, int reclaim)
                     < drv->num_output_buffers))
         wake_up_interruptible(&drv->output_write_wait);
     
-    drv->ops->start_output(drv, drv->output_buffers[drv->output_front],
-                                drv->output_sizes[drv->output_front]);
+    if (drv->flags & SDF_DOES_DMA)
+        drv->ops->start_output(drv, drv->output_dma_handles[drv->output_front],
+                               drv->output_sizes[drv->output_front]);
+    else
+        drv->ops->start_output(drv, drv->output_buffers[drv->output_front],
+                               drv->output_sizes[drv->output_front]);
+
 }
 
 void sparcaudio_input_done(struct sparcaudio_driver * drv)
@@ -266,10 +274,15 @@ static void sparcaudio_sync_output(struct sparcaudio_driver * driver)
 	/* If the low-level driver is not active, activate it. */
 	save_and_cli(flags);
         if ((!driver->output_active) && (driver->output_count > 0)) {
+            if (driver->flags & SDF_DOES_DMA)
 		driver->ops->start_output(driver,
-				driver->output_buffers[driver->output_front],
-				driver->output_sizes[driver->output_front]);
-		driver->output_active = 1;
+                                          driver->output_dma_handles[driver->output_front],
+                                          driver->output_sizes[driver->output_front]);
+            else
+		driver->ops->start_output(driver,
+                                          driver->output_buffers[driver->output_front],
+                                          driver->output_sizes[driver->output_front]);
+            driver->output_active = 1;
 	}
 	restore_flags(flags);
 }
@@ -311,6 +324,10 @@ static ssize_t sparcaudio_write(struct file * file, const char *buf,
 
             copy_from_user_ret(driver->output_buffers[driver->output_rear],
 			       buf, bytes_to_copy, -EFAULT);
+
+            driver->output_dma_handles[driver->output_rear] =
+                mmu_get_scsi_one((char *)driver->output_buffers[driver->output_rear], 
+                                 PAGE_SIZE, driver->dev->my_bus);
 
             /* Update the queue pointers. */
             buf += bytes_to_copy;
