@@ -2371,8 +2371,7 @@ __initfunc(int happy_meal_pci_init(struct device *dev, struct pci_dev *pdev))
 	/* Assume PCI happy meals can handle all burst sizes (XXX for now). */
 	hp->happy_bursts = DMA_BURSTBITS;
 
-	hp->happy_block = (struct hmeal_init_block *)
-		kmalloc(sizeof(struct hmeal_init_block), GFP_DMA);
+	hp->happy_block = (struct hmeal_init_block *) get_free_page(GFP_DMA);
 	if(!hp->happy_block) {
 		printk("happymeal(PCI): Cannot get hme init block.\n");
 		return ENODEV;
@@ -2437,7 +2436,7 @@ __initfunc(int happy_meal_probe(struct device *dev))
 			if(cards)
 				dev = NULL;
 			if((pdev->vendor == PCI_VENDOR_ID_SUN) &&
-			   (pdev->vendor == PCI_DEVICE_ID_SUN_HAPPYMEAL)) {
+			   (pdev->device == PCI_DEVICE_ID_SUN_HAPPYMEAL)) {
 				cards++;
 				if((v = happy_meal_pci_init(dev, pdev)))
 					return v;
