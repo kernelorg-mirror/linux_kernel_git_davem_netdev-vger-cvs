@@ -1,4 +1,4 @@
-/* $Id: cgsixfb.c,v 1.14 1999-03-05 08:23:58 jj Exp $
+/* $Id: cgsixfb.c,v 1.15 1999-03-06 08:02:05 davem Exp $
  * cgsixfb.c: CGsix (GX,GXplus) frame buffer driver
  *
  * Copyright (C) 1996,1998 Jakub Jelinek (jj@ultra.linux.cz)
@@ -215,7 +215,7 @@ static struct sbus_mmap_map cg6_mmap_map[] = {
 	{ CG6_FHC,		CG6_FHC_OFFSET,		PAGE_SIZE 		},
 	{ CG6_THC,		CG6_THC_OFFSET,		PAGE_SIZE 		},
 	{ CG6_ROM,		CG6_ROM_OFFSET,		0x10000   		},
-	{ CG6_RAM,		CG6_RAM_OFFSET|1,	SBUS_MMAP_FBSIZE(1)  	},
+	{ CG6_RAM,		CG6_RAM_OFFSET,		SBUS_MMAP_FBSIZE(1)  	},
 	{ CG6_DHC,		CG6_DHC_OFFSET,		0x40000   		},
 	{ 0,			0,			0	  		}
 };

@@ -1,4 +1,4 @@
-/* $Id: fault.c,v 1.31 1999-03-02 15:55:03 jj Exp $
+/* $Id: fault.c,v 1.32 1999-03-06 08:02:02 davem Exp $
  * arch/sparc64/mm/fault.c: Page fault handlers for the 64-bit Sparc.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -105,7 +105,6 @@ static inline u32 get_user_insn(unsigned long tpc)
 	 * dtlb_miss handler. -jj */
 	pte = ((((long)tpc) >> (PAGE_SHIFT-3)) & ~7);
 	asm volatile ("
-		wrpr    15, %%pil
 		rdpr    %%pstate, %%l0
 		wrpr    %%l0, %2, %%pstate
 		wrpr    %%g0, 1, %%tl
@@ -114,8 +113,7 @@ static inline u32 get_user_insn(unsigned long tpc)
 		mov     %%g5, %%l1
 		wrpr    %%g0, 0, %%tl
 		wrpr    %%l0, 0, %%pstate
-		wrpr    0, %%pil
-	" : "=r" (pte) : "0" (pte), "i" (PSTATE_MG), "i" (ASI_S) : "l0");
+	" : "=r" (pte) : "0" (pte), "i" (PSTATE_MG|PSTATE_IE), "i" (ASI_S) : "l0");
 			
 	if ((long)pte >= 0) return 0;
 
