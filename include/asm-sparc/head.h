@@ -1,4 +1,4 @@
-/* $Id: head.h,v 1.28 1996-05-10 19:52:33 davem Exp $ */
+/* $Id: head.h,v 1.29 1996-07-08 23:33:06 miguel Exp $ */
 #ifndef __SPARC_HEAD_H
 #define __SPARC_HEAD_H
 
@@ -58,6 +58,12 @@
         or %l7, %lo(C_LABEL(sys_call_table)), %l7; \
         b solaris_syscall; \
         rd %psr, %l0;
+
+#define INDIRECT_SOLARIS_SYSCALL(x) \
+        sethi %hi(C_LABEL(sys_call_table)), %l7; \
+	or %g0,%lo(x),%g1; \
+	b solaris_indirect_syscall; \
+        rd %psr, %l0; 
 
 /* Software trap for Sparc-netbsd system calls. */
 #define NETBSD_SYSCALL_TRAP \
