@@ -1,7 +1,7 @@
 #ifndef _PPC_INIT_H
 #define _PPC_INIT_H
 
-#if 0 /* __GNUC__ >= 2 && __GNUC_MINOR__ >= 90 */ /* egcs */
+#if __GNUC__ > 2 || __GNUC_MINOR__ >= 90 /* egcs */
 #define __init __attribute__ ((__section__ (".text.init")))
 #define __initdata __attribute__ ((__section__ (".data.init")))
 #define __initfunc(__arginit) \
@@ -20,7 +20,7 @@
 	__argprep __prep; \
 	__argprep
 
-/* this is actually just common chrp/prep code, not OF code -- Cort */
+/* this is actually just common chrp/pmac code, not OF code -- Cort */
 #define __openfirmware __attribute__ ((__section__ (".text.openfirmware")))
 #define __openfirmwaredata __attribute__ ((__section__ (".data.openfirmware")))
 #define __openfirmwarefunc(__argopenfirmware) \
