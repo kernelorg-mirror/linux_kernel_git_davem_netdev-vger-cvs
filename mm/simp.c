@@ -9,6 +9,7 @@
 #include <linux/smp.h>
 #include <linux/mm.h>
 #include <linux/dlists.h>
+#include <asm/spinlock.h>
 
 /* The next two defines can be independently enabled for debugging */
 /*#define DEBUG*/
@@ -94,7 +95,8 @@ struct global_data {
 	struct header * global_headers;
 	long changed_flag;
 	long nr_simps;
-	void * fill[5+8];
+	spinlock_t lock;
+	char fill[(5+8)*sizeof(void*)-sizeof(spinlock_t)];
 	/* rest */
 	struct simp simps[MAX_SIMPS];
 };
@@ -151,8 +153,10 @@ static void alloc_header(struct simp * simp, struct elem ** anchor)
 		 * polluted after a simp_alloc() anyway,
 		 * and not here. */
 	}
+	spin_lock(global->lock);
 	append_header(&global->global_headers, hdr);
 	global->changed_flag = 1;
+	spin_unlock(global->lock);
 }
 
 struct simp * simp_create(char * name, long size, long clearable_offset,
@@ -162,9 +166,13 @@ struct simp * simp_create(char * name, long size, long clearable_offset,
 	long fraction;
 	int cpu;
 
-	if(!global)
+	if(!global) {
 		global = (struct global_data*)get_free_page(GFP_KERNEL);
+		spin_lock_init(global->lock);
+	}
+	spin_lock(global->lock);
 	simp = &global->simps[global->nr_simps++];
+	spin_unlock(global->lock);
 	if(global->nr_simps >= MAX_SIMPS) {
 		printk("SIMP: too many simps allocated\n");
 		return NULL;
@@ -328,6 +336,7 @@ long simp_garbage(void)
 
 	if(!global->changed_flag)
 		return 0; /* shortcut */
+	spin_lock(global->lock);
 	delinquish = global->global_headers;
 	if(delinquish) do {
 		struct simp * simp = delinquish->father;
@@ -351,6 +360,7 @@ long simp_garbage(void)
 			first->next = ptr;
 			ptr->prev = first;
 		done:
+			spin_unlock(global->lock);
 #ifdef DEBUG
 			memset(delinquish, 0, SIMP_SIZE);
 #endif
@@ -360,6 +370,7 @@ long simp_garbage(void)
 		delinquish = delinquish->next;
 	} while(delinquish != global->global_headers);
 	global->changed_flag = 0;
+	spin_unlock(global->lock);
 	return 0;
 }
 
