@@ -50,7 +50,7 @@ extern void fbmem_init(void);
 #ifdef CONFIG_PROM_CONSOLE
 extern void prom_con_init(void);
 #endif
-#if defined(CONFIG_PMAC) || defined(CONFIG_CHRP)
+#if defined(CONFIG_PMAC) || defined(CONFIG_CHRP) || defined(CONFIG_MAC)
 extern void adbdev_init(void);
 #endif
 
@@ -600,7 +600,7 @@ __initfunc(int chr_dev_init(void))
 #ifdef CONFIG_VIDEO_BT848
 	i2c_init();
 #endif
-#if defined(CONFIG_PMAC) || defined(CONFIG_CHRP)
+#if defined(CONFIG_PMAC) || defined(CONFIG_CHRP) || defined(CONFIG_MAC)
 	adbdev_init();
 #endif
 #if defined(CONFIG_VIDEO_DEV)
