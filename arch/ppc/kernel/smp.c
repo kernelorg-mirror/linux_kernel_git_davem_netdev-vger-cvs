@@ -1,5 +1,5 @@
 /*
- * $Id: smp.c,v 1.34 1998/10/06 03:13:08 cort Exp $
+ * $Id: smp.c,v 1.35 1998/10/06 20:11:07 cort Exp $
  *
  * Smp support for ppc.
  *
@@ -153,7 +153,7 @@ void smp_message_pass(int target, int msg, unsigned long data, int wait)
 	if ( _machine != _MACH_Pmac )
 		return;
 	/*printk("SMP %d: sending smp message\n", current->processor);*/
-
+if (smp_processor_id() ) printk("pass from cpu 1\n");
 	spin_lock(&mesg_pass_lock);
 #define OTHER (~smp_processor_id() & 1)
 	
