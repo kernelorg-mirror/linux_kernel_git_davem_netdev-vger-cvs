@@ -30,15 +30,19 @@ static struct fbcon_font_desc *fbcon_fonts[] = {
     &font_vga_8x16,
 #endif
 #ifdef CONFIG_FONT_6x11
+#if !defined(CONFIG_MAC) && !defined(CONFIG_FB_SBUS)
 #undef NO_FONTS
+#endif
     &font_vga_6x11,
 #endif
 #ifdef CONFIG_FONT_SUN8x16
 #undef NO_FONTS
     &font_sun_8x16,
 #endif
-#ifdef CONFIG_FONT_SUN12x22    
+#ifdef CONFIG_FONT_SUN12x22
+#if !defined(CONFIG_FB_SBUS) && !defined(CONFIG_FBCON_CFB8)
 #undef NO_FONTS
+#endif
     &font_sun_12x22,
 #endif
 #ifdef CONFIG_FONT_ACORN_8x8

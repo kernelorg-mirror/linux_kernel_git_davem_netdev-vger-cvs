@@ -497,6 +497,9 @@ static void fbcon_setup(int con, int init, int logo)
     p->bgcol = 0;
 
     if (!init) {
+        if (con == fg_console)
+            set_palette(); /* Unlike vgacon, we have to set palette before resize on directcolor, 
+                              so that it is drawn with correct colors */
 	vc_resize_con(nr_rows, nr_cols, con);
 	if (save) {
     	    q = (unsigned short *)(conp->vc_origin + conp->vc_size_row * old_rows);

@@ -1,4 +1,4 @@
-/* $Id: creatorfb.c,v 1.6 1998-07-20 21:39:11 geert Exp $
+/* $Id: creatorfb.c,v 1.7 1998-07-21 10:36:48 jj Exp $
  * creatorfb.c: Creator/Creator3D frame buffer driver
  *
  * Copyright (C) 1997,1998 Jakub Jelinek (jj@ultra.linux.cz)
@@ -191,7 +191,6 @@ static void ffb_clear(struct vc_data *conp, struct display *p, int sy, int sx,
 	fbc->pmask = 0xffffffff;
 	fbc->unk2 = 8;
 
-	/* FIXME: Optimize this by allowing 8/16 fontheigh only and introduce p->fontheightlog */
 	if (p->fontheightlog) {
 		y = sy << p->fontheightlog; h = height << p->fontheightlog;
 	} else {
@@ -477,6 +476,7 @@ __initfunc(char *creatorfb_init(struct fb_info_sbusfb *fb))
 	fix->line_length = 8192;
 	fix->mmio_start = (char *)(regs[0].phys_addr) + FFB_FBC_REGS_POFF;
 	fix->mmio_len = PAGE_SIZE;
+	fix->accel = FB_ACCEL_SUN_CREATOR;
 	
 	var->bits_per_pixel = 32;
 	var->green.offset = 8;

@@ -1,4 +1,4 @@
-/*  $Id: setup.c,v 1.95 1998-07-13 12:46:57 jj Exp $
+/*  $Id: setup.c,v 1.96 1998-07-21 10:36:17 jj Exp $
  *  linux/arch/sparc/kernel/setup.c
  *
  *  Copyright (C) 1995  David S. Miller (davem@caip.rutgers.edu)
@@ -66,9 +66,10 @@ unsigned int phys_bytes_of_ram, end_of_phys_memory;
  */
 
 extern unsigned long trapbase;
+extern int serial_console;
 extern void breakpoint(void);
 #if CONFIG_SUN_CONSOLE
-extern void console_restore_palette(void);
+void (*prom_palette)(int);
 #endif
 asmlinkage void sys_sync(void);	/* it's really int */
 
@@ -90,7 +91,8 @@ void prom_sync_me(void)
 			     "nop\n\t" : : "r" (&trapbase));
 
 #ifdef CONFIG_SUN_CONSOLE
-        console_restore_palette ();
+	if (prom_palette)
+		prom_palette(1);
 #endif
 	prom_printf("PROM SYNC COMMAND...\n");
 	show_free_areas();
@@ -419,7 +421,6 @@ __initfunc(void setup_arch(char **cmdline_p,
 	*memory_start_p = sun_serial_setup(*memory_start_p); /* set this up ASAP */
 #endif
 	{
-		extern int serial_console;  /* in console.c, of course */
 #if !CONFIG_SUN_SERIAL
 		serial_console = 0;
 #else
