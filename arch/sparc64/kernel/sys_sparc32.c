@@ -1,4 +1,4 @@
-/* $Id: sys_sparc32.c,v 1.93 1998-08-20 17:15:48 jj Exp $
+/* $Id: sys_sparc32.c,v 1.94 1998-09-02 04:54:36 jj Exp $
  * sys_sparc32.c: Conversion between 32bit and 64bit native syscalls.
  *
  * Copyright (C) 1997,1998 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -250,7 +250,7 @@ static int do_sys32_semctl(int first, int second, int third, void *uptr)
 	if (IPCOP_MASK (third) &
 	    (IPCOP_MASK (IPC_INFO) | IPCOP_MASK (SEM_INFO) | IPCOP_MASK (GETVAL) |
 	     IPCOP_MASK (GETPID) | IPCOP_MASK (GETNCNT) | IPCOP_MASK (GETZCNT) |
-	     IPCOP_MASK (GETALL) | IPCOP_MASK (SETALL))) {
+	     IPCOP_MASK (GETALL) | IPCOP_MASK (SETALL) | IPCOP_MASK (IPC_RMID))) {
 		err = sys_semctl (first, second, third, fourth);
 	} else {
 		struct semid_ds s;
@@ -259,11 +259,12 @@ static int do_sys32_semctl(int first, int second, int third, void *uptr)
 		int need_back_translation;
 
 		if (third == IPC_SET) {
-			err = -EFAULT;
-			if (get_user (s.sem_perm.uid, &usp->sem_perm.uid) ||
-			    __get_user (s.sem_perm.gid, &usp->sem_perm.gid) ||
-			    __get_user (s.sem_perm.mode, &usp->sem_perm.mode))
+			err = get_user (s.sem_perm.uid, &usp->sem_perm.uid);
+			err |= __get_user (s.sem_perm.gid, &usp->sem_perm.gid);
+			err |= __get_user (s.sem_perm.mode, &usp->sem_perm.mode);
+			if (err)
 				goto out;
+			fourth.__pad = &s;
 		}
 		need_back_translation =
 			(IPCOP_MASK (third) &
@@ -275,17 +276,17 @@ static int do_sys32_semctl(int first, int second, int third, void *uptr)
 		err = sys_semctl (first, second, third, fourth);
 		set_fs (old_fs);
 		if (need_back_translation) {
-			if (put_user (s.sem_perm.key, &usp->sem_perm.key) ||
-			    __put_user (s.sem_perm.uid, &usp->sem_perm.uid) ||
-			    __put_user (s.sem_perm.gid, &usp->sem_perm.gid) ||
-			    __put_user (s.sem_perm.cuid, &usp->sem_perm.cuid) ||
-			    __put_user (s.sem_perm.cgid, &usp->sem_perm.cgid) ||
-			    __put_user (s.sem_perm.mode, &usp->sem_perm.mode) ||
-			    __put_user (s.sem_perm.seq, &usp->sem_perm.seq) ||
-			    __put_user (s.sem_otime, &usp->sem_otime) ||
-			    __put_user (s.sem_ctime, &usp->sem_ctime) ||
-			    __put_user (s.sem_nsems, &usp->sem_nsems))
-				err = -EFAULT;
+			int err2 = put_user (s.sem_perm.key, &usp->sem_perm.key);
+			err2 |= __put_user (s.sem_perm.uid, &usp->sem_perm.uid);
+			err2 |= __put_user (s.sem_perm.gid, &usp->sem_perm.gid);
+			err2 |= __put_user (s.sem_perm.cuid, &usp->sem_perm.cuid);
+			err2 |= __put_user (s.sem_perm.cgid, &usp->sem_perm.cgid);
+			err2 |= __put_user (s.sem_perm.mode, &usp->sem_perm.mode);
+			err2 |= __put_user (s.sem_perm.seq, &usp->sem_perm.seq);
+			err2 |= __put_user (s.sem_otime, &usp->sem_otime);
+			err2 |= __put_user (s.sem_ctime, &usp->sem_ctime);
+			err2 |= __put_user (s.sem_nsems, &usp->sem_nsems);
+			if (err2) err = -EFAULT;
 		}
 	}
 out:
@@ -297,20 +298,20 @@ static int do_sys32_msgsnd (int first, int second, int third, void *uptr)
 	struct msgbuf *p = kmalloc (second + sizeof (struct msgbuf) + 4, GFP_USER);
 	struct msgbuf32 *up = (struct msgbuf32 *)uptr;
 	mm_segment_t old_fs;
-	int err = -ENOMEM;
+	int err;
 
 	if (!p)
-		goto out;
-	err = -EFAULT;
-	if (get_user (p->mtype, &up->mtype) ||
-	    __copy_from_user (p->mtext, &up->mtext, second))
+		return -ENOMEM;
+	err = get_user (p->mtype, &up->mtype);
+	err |= __copy_from_user (p->mtext, &up->mtext, second);
+	if (err)
 		goto out;
 	old_fs = get_fs ();
 	set_fs (KERNEL_DS);
 	err = sys_msgsnd (first, p, second, third);
 	set_fs (old_fs);
-	kfree (p);
 out:
+	kfree (p);
 	return err;
 }
 
@@ -369,11 +370,11 @@ static int do_sys32_msgctl (int first, int second, void *uptr)
 		mm_segment_t old_fs;
 
 		if (second == IPC_SET) {
-			err = -EFAULT;
-			if (get_user (m.msg_perm.uid, &up->msg_perm.uid) ||
-			    __get_user (m.msg_perm.gid, &up->msg_perm.gid) ||
-			    __get_user (m.msg_perm.mode, &up->msg_perm.mode) ||
-			    __get_user (m.msg_qbytes, &up->msg_qbytes))
+			err = get_user (m.msg_perm.uid, &up->msg_perm.uid);
+			err |= __get_user (m.msg_perm.gid, &up->msg_perm.gid);
+			err |= __get_user (m.msg_perm.mode, &up->msg_perm.mode);
+			err |= __get_user (m.msg_qbytes, &up->msg_qbytes);
+			if (err)
 				goto out;
 		}
 		old_fs = get_fs ();
@@ -382,21 +383,22 @@ static int do_sys32_msgctl (int first, int second, void *uptr)
 		set_fs (old_fs);
 		if (IPCOP_MASK (second) &
 		    (IPCOP_MASK (MSG_STAT) | IPCOP_MASK (IPC_STAT))) {
-			if (put_user (m.msg_perm.key, &up->msg_perm.key) ||
-			    __put_user (m.msg_perm.uid, &up->msg_perm.uid) ||
-			    __put_user (m.msg_perm.gid, &up->msg_perm.gid) ||
-			    __put_user (m.msg_perm.cuid, &up->msg_perm.cuid) ||
-			    __put_user (m.msg_perm.cgid, &up->msg_perm.cgid) ||
-			    __put_user (m.msg_perm.mode, &up->msg_perm.mode) ||
-			    __put_user (m.msg_perm.seq, &up->msg_perm.seq) ||
-			    __put_user (m.msg_stime, &up->msg_stime) ||
-			    __put_user (m.msg_rtime, &up->msg_rtime) ||
-			    __put_user (m.msg_ctime, &up->msg_ctime) ||
-			    __put_user (m.msg_cbytes, &up->msg_cbytes) ||
-			    __put_user (m.msg_qnum, &up->msg_qnum) ||
-			    __put_user (m.msg_qbytes, &up->msg_qbytes) ||
-			    __put_user (m.msg_lspid, &up->msg_lspid) ||
-			    __put_user (m.msg_lrpid, &up->msg_lrpid))
+			int err2 = put_user (m.msg_perm.key, &up->msg_perm.key);
+			err2 |= __put_user (m.msg_perm.uid, &up->msg_perm.uid);
+			err2 |= __put_user (m.msg_perm.gid, &up->msg_perm.gid);
+			err2 |= __put_user (m.msg_perm.cuid, &up->msg_perm.cuid);
+			err2 |= __put_user (m.msg_perm.cgid, &up->msg_perm.cgid);
+			err2 |= __put_user (m.msg_perm.mode, &up->msg_perm.mode);
+			err2 |= __put_user (m.msg_perm.seq, &up->msg_perm.seq);
+			err2 |= __put_user (m.msg_stime, &up->msg_stime);
+			err2 |= __put_user (m.msg_rtime, &up->msg_rtime);
+			err2 |= __put_user (m.msg_ctime, &up->msg_ctime);
+			err2 |= __put_user (m.msg_cbytes, &up->msg_cbytes);
+			err2 |= __put_user (m.msg_qnum, &up->msg_qnum);
+			err2 |= __put_user (m.msg_qbytes, &up->msg_qbytes);
+			err2 |= __put_user (m.msg_lspid, &up->msg_lspid);
+			err2 |= __put_user (m.msg_lrpid, &up->msg_lrpid);
+			if (err2)
 				err = -EFAULT;
 		}
 	}
@@ -416,8 +418,7 @@ static int do_sys32_shmat (int first, int second, int third, int version, void *
 	err = sys_shmat (first, uptr, second, &raddr);
 	if (err)
 		goto out;
-	if (put_user (raddr, uaddr))
-		err = -EFAULT;
+	err = put_user (raddr, uaddr);
 out:
 	return err;
 }
@@ -436,10 +437,10 @@ static int do_sys32_shmctl (int first, int second, void *uptr)
 		mm_segment_t old_fs;
 
 		if (second == IPC_SET) {
-			err = -EFAULT;
-			if (get_user (s.shm_perm.uid, &up->shm_perm.uid) ||
-			    __get_user (s.shm_perm.gid, &up->shm_perm.gid) ||
-			    __get_user (s.shm_perm.mode, &up->shm_perm.mode))
+			err = get_user (s.shm_perm.uid, &up->shm_perm.uid);
+			err |= __get_user (s.shm_perm.gid, &up->shm_perm.gid);
+			err |= __get_user (s.shm_perm.mode, &up->shm_perm.mode);
+			if (err)
 				goto out;
 		}
 		old_fs = get_fs ();
@@ -450,36 +451,38 @@ static int do_sys32_shmctl (int first, int second, void *uptr)
 			goto out;
 
 		/* Mask it even in this case so it becomes a CSE. */
-		if (IPCOP_MASK(second) & IPCOP_MASK(SHM_INFO)) {
+		if (second == SHM_INFO) {
 			struct shm_info32 {
 				int used_ids;
 				u32 shm_tot, shm_rss, shm_swp;
 				u32 swap_attempts, swap_successes;
 			} *uip = (struct shm_info32 *)uptr;
 			struct shm_info *kp = (struct shm_info *)&s;
-			if (put_user (kp->used_ids, &uip->used_ids) ||
-			    __put_user (kp->shm_tot, &uip->shm_tot) ||
-			    __put_user (kp->shm_rss, &uip->shm_rss) ||
-			    __put_user (kp->shm_swp, &uip->shm_swp) ||
-			    __put_user (kp->swap_attempts, &uip->swap_attempts) ||
-			    __put_user (kp->swap_successes, &uip->swap_successes))
+			int err2 = put_user (kp->used_ids, &uip->used_ids);
+			err2 |= __put_user (kp->shm_tot, &uip->shm_tot);
+			err2 |= __put_user (kp->shm_rss, &uip->shm_rss);
+			err2 |= __put_user (kp->shm_swp, &uip->shm_swp);
+			err2 |= __put_user (kp->swap_attempts, &uip->swap_attempts);
+			err2 |= __put_user (kp->swap_successes, &uip->swap_successes);
+			if (err2)
 				err = -EFAULT;
 		} else if (IPCOP_MASK (second) &
 			   (IPCOP_MASK (SHM_STAT) | IPCOP_MASK (IPC_STAT))) {
-			if (put_user (s.shm_perm.key, &up->shm_perm.key) ||
-			    __put_user (s.shm_perm.uid, &up->shm_perm.uid) ||
-			    __put_user (s.shm_perm.gid, &up->shm_perm.gid) ||
-			    __put_user (s.shm_perm.cuid, &up->shm_perm.cuid) ||
-			    __put_user (s.shm_perm.cgid, &up->shm_perm.cgid) ||
-			    __put_user (s.shm_perm.mode, &up->shm_perm.mode) ||
-			    __put_user (s.shm_perm.seq, &up->shm_perm.seq) ||
-			    __put_user (s.shm_atime, &up->shm_atime) ||
-			    __put_user (s.shm_dtime, &up->shm_dtime) ||
-			    __put_user (s.shm_ctime, &up->shm_ctime) ||
-			    __put_user (s.shm_segsz, &up->shm_segsz) ||
-			    __put_user (s.shm_nattch, &up->shm_nattch) ||
-			    __put_user (s.shm_cpid, &up->shm_cpid) ||
-			    __put_user (s.shm_lpid, &up->shm_lpid))
+			int err2 = put_user (s.shm_perm.key, &up->shm_perm.key);
+			err2 |= __put_user (s.shm_perm.uid, &up->shm_perm.uid);
+			err2 |= __put_user (s.shm_perm.gid, &up->shm_perm.gid);
+			err2 |= __put_user (s.shm_perm.cuid, &up->shm_perm.cuid);
+			err2 |= __put_user (s.shm_perm.cgid, &up->shm_perm.cgid);
+			err2 |= __put_user (s.shm_perm.mode, &up->shm_perm.mode);
+			err2 |= __put_user (s.shm_perm.seq, &up->shm_perm.seq);
+			err2 |= __put_user (s.shm_atime, &up->shm_atime);
+			err2 |= __put_user (s.shm_dtime, &up->shm_dtime);
+			err2 |= __put_user (s.shm_ctime, &up->shm_ctime);
+			err2 |= __put_user (s.shm_segsz, &up->shm_segsz);
+			err2 |= __put_user (s.shm_nattch, &up->shm_nattch);
+			err2 |= __put_user (s.shm_cpid, &up->shm_cpid);
+			err2 |= __put_user (s.shm_lpid, &up->shm_lpid);
+			if (err2)
 				err = -EFAULT;
 		}
 	}
@@ -559,24 +562,26 @@ out:
 
 static inline int get_flock(struct flock *kfl, struct flock32 *ufl)
 {
-	if(get_user(kfl->l_type, &ufl->l_type)		||
-	   __get_user(kfl->l_whence, &ufl->l_whence)	||
-	   __get_user(kfl->l_start, &ufl->l_start)	||
-	   __get_user(kfl->l_len, &ufl->l_len)		||
-	   __get_user(kfl->l_pid, &ufl->l_pid))
-		return -EFAULT;
-	return 0;
+	int err;
+	
+	err = get_user(kfl->l_type, &ufl->l_type);
+	err |= __get_user(kfl->l_whence, &ufl->l_whence);
+	err |= __get_user(kfl->l_start, &ufl->l_start);
+	err |= __get_user(kfl->l_len, &ufl->l_len);
+	err |= __get_user(kfl->l_pid, &ufl->l_pid);
+	return err;
 }
 
 static inline int put_flock(struct flock *kfl, struct flock32 *ufl)
 {
-	if(__put_user(kfl->l_type, &ufl->l_type)	||
-	   __put_user(kfl->l_whence, &ufl->l_whence)	||
-	   __put_user(kfl->l_start, &ufl->l_start)	||
-	   __put_user(kfl->l_len, &ufl->l_len)		||
-	   __put_user(kfl->l_pid, &ufl->l_pid))
-		return -EFAULT;
-	return 0;
+	int err;
+	
+	err = __put_user(kfl->l_type, &ufl->l_type);
+	err |= __put_user(kfl->l_whence, &ufl->l_whence);
+	err |= __put_user(kfl->l_start, &ufl->l_start);
+	err |= __put_user(kfl->l_len, &ufl->l_len);
+	err |= __put_user(kfl->l_pid, &ufl->l_pid);
+	return err;
 }
 
 extern asmlinkage long sys_fcntl(unsigned int fd, unsigned int cmd, unsigned long arg);
@@ -664,18 +669,19 @@ asmlinkage int sys32_quotactl(int cmd, const char *special, int id, unsigned lon
 
 static inline int put_statfs (struct statfs32 *ubuf, struct statfs *kbuf)
 {
-	if (put_user (kbuf->f_type, &ubuf->f_type)			||
-	    __put_user (kbuf->f_bsize, &ubuf->f_bsize)			||
-	    __put_user (kbuf->f_blocks, &ubuf->f_blocks)		||
-	    __put_user (kbuf->f_bfree, &ubuf->f_bfree)			||
-	    __put_user (kbuf->f_bavail, &ubuf->f_bavail)		||
-	    __put_user (kbuf->f_files, &ubuf->f_files)			||
-	    __put_user (kbuf->f_ffree, &ubuf->f_ffree)			||
-	    __put_user (kbuf->f_namelen, &ubuf->f_namelen)		||
-	    __put_user (kbuf->f_fsid.val[0], &ubuf->f_fsid.val[0])	||
-	    __put_user (kbuf->f_fsid.val[1], &ubuf->f_fsid.val[1]))
-		return -EFAULT;
-	return 0;
+	int err;
+	
+	err = put_user (kbuf->f_type, &ubuf->f_type);
+	err |= __put_user (kbuf->f_bsize, &ubuf->f_bsize);
+	err |= __put_user (kbuf->f_blocks, &ubuf->f_blocks);
+	err |= __put_user (kbuf->f_bfree, &ubuf->f_bfree);
+	err |= __put_user (kbuf->f_bavail, &ubuf->f_bavail);
+	err |= __put_user (kbuf->f_files, &ubuf->f_files);
+	err |= __put_user (kbuf->f_ffree, &ubuf->f_ffree);
+	err |= __put_user (kbuf->f_namelen, &ubuf->f_namelen);
+	err |= __put_user (kbuf->f_fsid.val[0], &ubuf->f_fsid.val[0]);
+	err |= __put_user (kbuf->f_fsid.val[1], &ubuf->f_fsid.val[1]);
+	return err;
 }
 
 extern asmlinkage int sys_statfs(const char * path, struct statfs * buf);
@@ -1180,21 +1186,22 @@ out_nofds:
 
 static inline int putstat(struct stat32 *ubuf, struct stat *kbuf)
 {
-	if (put_user (kbuf->st_dev, &ubuf->st_dev)		||
-	    __put_user (kbuf->st_ino, &ubuf->st_ino)		||
-	    __put_user (kbuf->st_mode, &ubuf->st_mode)		||
-	    __put_user (kbuf->st_nlink, &ubuf->st_nlink)	||
-	    __put_user (kbuf->st_uid, &ubuf->st_uid)		||
-	    __put_user (kbuf->st_gid, &ubuf->st_gid)		||
-	    __put_user (kbuf->st_rdev, &ubuf->st_rdev)		||
-	    __put_user (kbuf->st_size, &ubuf->st_size)		||
-	    __put_user (kbuf->st_atime, &ubuf->st_atime)	||
-	    __put_user (kbuf->st_mtime, &ubuf->st_mtime)	||
-	    __put_user (kbuf->st_ctime, &ubuf->st_ctime)	||
-	    __put_user (kbuf->st_blksize, &ubuf->st_blksize)	||
-	    __put_user (kbuf->st_blocks, &ubuf->st_blocks))
-		return -EFAULT;
-	return 0;
+	int err;
+	
+	err = put_user (kbuf->st_dev, &ubuf->st_dev);
+	err |= __put_user (kbuf->st_ino, &ubuf->st_ino);
+	err |= __put_user (kbuf->st_mode, &ubuf->st_mode);
+	err |= __put_user (kbuf->st_nlink, &ubuf->st_nlink);
+	err |= __put_user (kbuf->st_uid, &ubuf->st_uid);
+	err |= __put_user (kbuf->st_gid, &ubuf->st_gid);
+	err |= __put_user (kbuf->st_rdev, &ubuf->st_rdev);
+	err |= __put_user (kbuf->st_size, &ubuf->st_size);
+	err |= __put_user (kbuf->st_atime, &ubuf->st_atime);
+	err |= __put_user (kbuf->st_mtime, &ubuf->st_mtime);
+	err |= __put_user (kbuf->st_ctime, &ubuf->st_ctime);
+	err |= __put_user (kbuf->st_blksize, &ubuf->st_blksize);
+	err |= __put_user (kbuf->st_blocks, &ubuf->st_blocks);
+	return err;
 }
 
 extern asmlinkage int sys_newstat(char * filename, struct stat * statbuf);
@@ -1431,26 +1438,27 @@ struct rusage32 {
 
 static int put_rusage (struct rusage32 *ru, struct rusage *r)
 {
-	if (put_user (r->ru_utime.tv_sec, &ru->ru_utime.tv_sec) ||
-	    __put_user (r->ru_utime.tv_usec, &ru->ru_utime.tv_usec) ||
-	    __put_user (r->ru_stime.tv_sec, &ru->ru_stime.tv_sec) ||
-	    __put_user (r->ru_stime.tv_usec, &ru->ru_stime.tv_usec) ||
-	    __put_user (r->ru_maxrss, &ru->ru_maxrss) ||
-	    __put_user (r->ru_ixrss, &ru->ru_ixrss) ||
-	    __put_user (r->ru_idrss, &ru->ru_idrss) ||
-	    __put_user (r->ru_isrss, &ru->ru_isrss) ||
-	    __put_user (r->ru_minflt, &ru->ru_minflt) ||
-	    __put_user (r->ru_majflt, &ru->ru_majflt) ||
-	    __put_user (r->ru_nswap, &ru->ru_nswap) ||
-	    __put_user (r->ru_inblock, &ru->ru_inblock) ||
-	    __put_user (r->ru_oublock, &ru->ru_oublock) ||
-	    __put_user (r->ru_msgsnd, &ru->ru_msgsnd) ||
-	    __put_user (r->ru_msgrcv, &ru->ru_msgrcv) ||
-	    __put_user (r->ru_nsignals, &ru->ru_nsignals) ||
-	    __put_user (r->ru_nvcsw, &ru->ru_nvcsw) ||
-	    __put_user (r->ru_nivcsw, &ru->ru_nivcsw))
-		return -EFAULT;
-	return 0;
+	int err;
+	
+	err = put_user (r->ru_utime.tv_sec, &ru->ru_utime.tv_sec);
+	err |= __put_user (r->ru_utime.tv_usec, &ru->ru_utime.tv_usec);
+	err |= __put_user (r->ru_stime.tv_sec, &ru->ru_stime.tv_sec);
+	err |= __put_user (r->ru_stime.tv_usec, &ru->ru_stime.tv_usec);
+	err |= __put_user (r->ru_maxrss, &ru->ru_maxrss);
+	err |= __put_user (r->ru_ixrss, &ru->ru_ixrss);
+	err |= __put_user (r->ru_idrss, &ru->ru_idrss);
+	err |= __put_user (r->ru_isrss, &ru->ru_isrss);
+	err |= __put_user (r->ru_minflt, &ru->ru_minflt);
+	err |= __put_user (r->ru_majflt, &ru->ru_majflt);
+	err |= __put_user (r->ru_nswap, &ru->ru_nswap);
+	err |= __put_user (r->ru_inblock, &ru->ru_inblock);
+	err |= __put_user (r->ru_oublock, &ru->ru_oublock);
+	err |= __put_user (r->ru_msgsnd, &ru->ru_msgsnd);
+	err |= __put_user (r->ru_msgrcv, &ru->ru_msgrcv);
+	err |= __put_user (r->ru_nsignals, &ru->ru_nsignals);
+	err |= __put_user (r->ru_nvcsw, &ru->ru_nvcsw);
+	err |= __put_user (r->ru_nivcsw, &ru->ru_nivcsw);
+	return err;
 }
 
 extern asmlinkage int sys_wait4(pid_t pid,unsigned int * stat_addr,
@@ -1494,23 +1502,24 @@ extern asmlinkage int sys_sysinfo(struct sysinfo *info);
 asmlinkage int sys32_sysinfo(struct sysinfo32 *info)
 {
 	struct sysinfo s;
-	int ret;
+	int ret, err;
 	mm_segment_t old_fs = get_fs ();
 	
 	set_fs (KERNEL_DS);
 	ret = sys_sysinfo(&s);
 	set_fs (old_fs);
-	if (put_user (s.uptime, &info->uptime) ||
-	    __put_user (s.loads[0], &info->loads[0]) ||
-	    __put_user (s.loads[1], &info->loads[1]) ||
-	    __put_user (s.loads[2], &info->loads[2]) ||
-	    __put_user (s.totalram, &info->totalram) ||
-	    __put_user (s.freeram, &info->freeram) ||
-	    __put_user (s.sharedram, &info->sharedram) ||
-	    __put_user (s.bufferram, &info->bufferram) ||
-	    __put_user (s.totalswap, &info->totalswap) ||
-	    __put_user (s.freeswap, &info->freeswap) ||
-	    __put_user (s.procs, &info->procs))
+	err = put_user (s.uptime, &info->uptime);
+	err |= __put_user (s.loads[0], &info->loads[0]);
+	err |= __put_user (s.loads[1], &info->loads[1]);
+	err |= __put_user (s.loads[2], &info->loads[2]);
+	err |= __put_user (s.totalram, &info->totalram);
+	err |= __put_user (s.freeram, &info->freeram);
+	err |= __put_user (s.sharedram, &info->sharedram);
+	err |= __put_user (s.bufferram, &info->bufferram);
+	err |= __put_user (s.totalswap, &info->totalswap);
+	err |= __put_user (s.freeswap, &info->freeswap);
+	err |= __put_user (s.procs, &info->procs);
+	if (err)
 		return -EFAULT;
 	return ret;
 }
@@ -1756,8 +1765,9 @@ sys32_rt_sigtimedwait(sigset_t32 *uthese, siginfo_t32 *uinfo,
 	case 1: s.sig[0] = s32.sig[0] | (((long)s32.sig[1]) << 32);
 	}
 	if (uts) {
-		if (get_user (t.tv_sec, &uts->tv_sec) ||
-		    __get_user (t.tv_nsec, &uts->tv_nsec))
+		ret = get_user (t.tv_sec, &uts->tv_sec);
+		ret |= __get_user (t.tv_nsec, &uts->tv_nsec);
+		if (ret)
 			return -EFAULT;
 	}
 	set_fs (KERNEL_DS);
@@ -2158,22 +2168,23 @@ static inline int msghdr_from_user32_to_kern(struct msghdr *kmsg,
 					     struct msghdr32 *umsg)
 {
 	u32 tmp1, tmp2, tmp3;
+	int err;
 
-	if(get_user(tmp1, &umsg->msg_name)	||
-	   get_user(tmp2, &umsg->msg_iov)	||
-	   get_user(tmp3, &umsg->msg_control))
+	err = get_user(tmp1, &umsg->msg_name);
+	err |= __get_user(tmp2, &umsg->msg_iov);
+	err |= __get_user(tmp3, &umsg->msg_control);
+	if (err)
 		return -EFAULT;
 
 	kmsg->msg_name = (void *)A(tmp1);
 	kmsg->msg_iov = (struct iovec *)A(tmp2);
 	kmsg->msg_control = (void *)A(tmp3);
 
-	if(get_user(kmsg->msg_namelen, &umsg->msg_namelen)		||
-	   get_user(kmsg->msg_controllen, &umsg->msg_controllen)	||
-	   get_user(kmsg->msg_flags, &umsg->msg_flags))
-		return -EFAULT;
-
-	return 0;
+	err = get_user(kmsg->msg_namelen, &umsg->msg_namelen);
+	err |= get_user(kmsg->msg_controllen, &umsg->msg_controllen);
+	err |= get_user(kmsg->msg_flags, &umsg->msg_flags);
+	
+	return err;
 }
 
 /* I've named the args so it is easy to tell whose space the pointers are in. */
@@ -2407,9 +2418,9 @@ asmlinkage int sys32_socketcall(int call, u32 *args)
 		case SYS_GETSOCKOPT:
 			return sys32_getsockopt(a0, a1, a[2], a[3], a[4]);
 		case SYS_SENDMSG:
-			return sys32_sendmsg(a0, a1, a[2]);
+			return sys32_sendmsg(a0, (struct msghdr32 *)A(a1), a[2]);
 		case SYS_RECVMSG:
-			return sys32_recvmsg(a0, a1, a[2]);
+			return sys32_recvmsg(a0, (struct msghdr32 *)A(a1), a[2]);
 	}
 	return -EINVAL;
 }
@@ -3097,61 +3108,65 @@ union nfsctl_res32 {
 
 static int nfs_svc32_trans(struct nfsctl_arg *karg, struct nfsctl_arg32 *arg32)
 {
-	if(__get_user(karg->ca_version, &arg32->ca32_version)			||
-	   __get_user(karg->ca_svc.svc_port, &arg32->ca32_svc.svc32_port)	||
-	   __get_user(karg->ca_svc.svc_nthreads, &arg32->ca32_svc.svc32_nthreads))
-		return -EFAULT;
-	return 0;
+	int err;
+	
+	err = __get_user(karg->ca_version, &arg32->ca32_version);
+	err |= __get_user(karg->ca_svc.svc_port, &arg32->ca32_svc.svc32_port);
+	err |= __get_user(karg->ca_svc.svc_nthreads, &arg32->ca32_svc.svc32_nthreads);
+	return err;
 }
 
 static int nfs_clnt32_trans(struct nfsctl_arg *karg, struct nfsctl_arg32 *arg32)
 {
-	if(__get_user(karg->ca_version, &arg32->ca32_version)			||
-	   copy_from_user(&karg->ca_client.cl_ident[0],
+	int err;
+	
+	err = __get_user(karg->ca_version, &arg32->ca32_version);
+	err |= copy_from_user(&karg->ca_client.cl_ident[0],
 			  &arg32->ca32_client.cl32_ident[0],
-			  NFSCLNT_IDMAX)					||
-	   __get_user(karg->ca_client.cl_naddr, &arg32->ca32_client.cl32_naddr)	||
-	   copy_from_user(&karg->ca_client.cl_addrlist[0],
+			  NFSCLNT_IDMAX);
+	err |= __get_user(karg->ca_client.cl_naddr, &arg32->ca32_client.cl32_naddr);
+	err |= copy_from_user(&karg->ca_client.cl_addrlist[0],
 			  &arg32->ca32_client.cl32_addrlist[0],
-			  (sizeof(struct in_addr) * NFSCLNT_ADDRMAX))		||
-	   __get_user(karg->ca_client.cl_fhkeytype,
-		      &arg32->ca32_client.cl32_fhkeytype)			||
-	   __get_user(karg->ca_client.cl_fhkeylen,
-		      &arg32->ca32_client.cl32_fhkeylen)			||
-	   copy_from_user(&karg->ca_client.cl_fhkey[0],
+			  (sizeof(struct in_addr) * NFSCLNT_ADDRMAX));
+	err |= __get_user(karg->ca_client.cl_fhkeytype,
+		      &arg32->ca32_client.cl32_fhkeytype);
+	err |= __get_user(karg->ca_client.cl_fhkeylen,
+		      &arg32->ca32_client.cl32_fhkeylen);
+	err |= copy_from_user(&karg->ca_client.cl_fhkey[0],
 			  &arg32->ca32_client.cl32_fhkey[0],
-			  NFSCLNT_KEYMAX))
-		return -EFAULT;
-	return 0;
+			  NFSCLNT_KEYMAX);
+	return err;
 }
 
 static int nfs_exp32_trans(struct nfsctl_arg *karg, struct nfsctl_arg32 *arg32)
 {
-	if(__get_user(karg->ca_version, &arg32->ca32_version)			||
-	   copy_from_user(&karg->ca_export.ex_client[0],
+	int err;
+	
+	err = __get_user(karg->ca_version, &arg32->ca32_version);
+	err |= copy_from_user(&karg->ca_export.ex_client[0],
 			  &arg32->ca32_export.ex32_client[0],
-			  NFSCLNT_IDMAX)					||
-	   copy_from_user(&karg->ca_export.ex_path[0],
+			  NFSCLNT_IDMAX);
+	err |= copy_from_user(&karg->ca_export.ex_path[0],
 			  &arg32->ca32_export.ex32_path[0],
-			  NFS_MAXPATHLEN)					||
-	   __get_user(karg->ca_export.ex_dev,
-		      &arg32->ca32_export.ex32_dev)				||
-	   __get_user(karg->ca_export.ex_ino,
-		      &arg32->ca32_export.ex32_ino)				||
-	   __get_user(karg->ca_export.ex_flags,
-		      &arg32->ca32_export.ex32_flags)				||
-	   __get_user(karg->ca_export.ex_anon_uid,
-		      &arg32->ca32_export.ex32_anon_uid)			||
-	   __get_user(karg->ca_export.ex_anon_gid,
-		      &arg32->ca32_export.ex32_anon_gid))
-		return -EFAULT;
-	return 0;
+			  NFS_MAXPATHLEN);
+	err |= __get_user(karg->ca_export.ex_dev,
+		      &arg32->ca32_export.ex32_dev);
+	err |= __get_user(karg->ca_export.ex_ino,
+		      &arg32->ca32_export.ex32_ino);
+	err |= __get_user(karg->ca_export.ex_flags,
+		      &arg32->ca32_export.ex32_flags);
+	err |= __get_user(karg->ca_export.ex_anon_uid,
+		      &arg32->ca32_export.ex32_anon_uid);
+	err |= __get_user(karg->ca_export.ex_anon_gid,
+		      &arg32->ca32_export.ex32_anon_gid);
+	return err;
 }
 
 static int nfs_uud32_trans(struct nfsctl_arg *karg, struct nfsctl_arg32 *arg32)
 {
 	u32 uaddr;
 	int i;
+	int err;
 
 	memset(karg, 0, sizeof(*karg));
 	if(__get_user(karg->ca_version, &arg32->ca32_version))
@@ -3159,68 +3174,68 @@ static int nfs_uud32_trans(struct nfsctl_arg *karg, struct nfsctl_arg32 *arg32)
 	karg->ca_umap.ug_ident = (char *)get_free_page(GFP_USER);
 	if(!karg->ca_umap.ug_ident)
 		return -ENOMEM;
-	if(__get_user(uaddr, &arg32->ca32_umap.ug32_ident))
-		return -EFAULT;
+	err = __get_user(uaddr, &arg32->ca32_umap.ug32_ident);
 	if(strncpy_from_user(karg->ca_umap.ug_ident,
 			     (char *)A(uaddr), PAGE_SIZE) <= 0)
 		return -EFAULT;
-	if(__get_user(karg->ca_umap.ug_uidbase,
-		      &arg32->ca32_umap.ug32_uidbase)		||
-	   __get_user(karg->ca_umap.ug_uidlen,
-		      &arg32->ca32_umap.ug32_uidlen)		||
-	   __get_user(uaddr, &arg32->ca32_umap.ug32_udimap))
+	err |= __get_user(karg->ca_umap.ug_uidbase,
+		      &arg32->ca32_umap.ug32_uidbase);
+	err |= __get_user(karg->ca_umap.ug_uidlen,
+		      &arg32->ca32_umap.ug32_uidlen);
+	err |= __get_user(uaddr, &arg32->ca32_umap.ug32_udimap);
+	if (err)
 		return -EFAULT;
 	karg->ca_umap.ug_udimap = kmalloc((sizeof(uid_t) * karg->ca_umap.ug_uidlen),
 					  GFP_USER);
 	if(!karg->ca_umap.ug_udimap)
-		return -EFAULT;
+		return -ENOMEM;
 	for(i = 0; i < karg->ca_umap.ug_uidlen; i++)
-		if(__get_user(karg->ca_umap.ug_udimap[i],
-			      &(((__kernel_uid_t32 *)A(uaddr))[i])))
-			return -EFAULT;
-	if(__get_user(karg->ca_umap.ug_gidbase,
-		      &arg32->ca32_umap.ug32_gidbase)		||
-	   __get_user(karg->ca_umap.ug_uidlen,
-		      &arg32->ca32_umap.ug32_gidlen)		||
-	   __get_user(uaddr, &arg32->ca32_umap.ug32_gdimap))
+		err |= __get_user(karg->ca_umap.ug_udimap[i],
+			      &(((__kernel_uid_t32 *)A(uaddr))[i]));
+	err |= __get_user(karg->ca_umap.ug_gidbase,
+		      &arg32->ca32_umap.ug32_gidbase);
+	err |= __get_user(karg->ca_umap.ug_uidlen,
+		      &arg32->ca32_umap.ug32_gidlen);
+	err |= __get_user(uaddr, &arg32->ca32_umap.ug32_gdimap);
+	if (err)
 		return -EFAULT;
 	karg->ca_umap.ug_gdimap = kmalloc((sizeof(gid_t) * karg->ca_umap.ug_uidlen),
 					  GFP_USER);
 	if(!karg->ca_umap.ug_gdimap)
-		return -EFAULT;
+		return -ENOMEM;
 	for(i = 0; i < karg->ca_umap.ug_gidlen; i++)
-		if(__get_user(karg->ca_umap.ug_gdimap[i],
-			      &(((__kernel_gid_t32 *)A(uaddr))[i])))
-			return -EFAULT;
+		err |= __get_user(karg->ca_umap.ug_gdimap[i],
+			      &(((__kernel_gid_t32 *)A(uaddr))[i]));
 
-	/* Success! */
-	return 0;
+	return err;
 }
 
 static int nfs_getfh32_trans(struct nfsctl_arg *karg, struct nfsctl_arg32 *arg32)
 {
-	if(__get_user(karg->ca_version, &arg32->ca32_version)	||
-	   copy_from_user(&karg->ca_getfh.gf_addr,
+	int err;
+	
+	err = __get_user(karg->ca_version, &arg32->ca32_version);
+	err |= copy_from_user(&karg->ca_getfh.gf_addr,
 			  &arg32->ca32_getfh.gf32_addr,
-			  (sizeof(struct sockaddr)))		||
-	   __get_user(karg->ca_getfh.gf_dev,
-		      &arg32->ca32_getfh.gf32_dev)		||
-	   __get_user(karg->ca_getfh.gf_ino,
-		      &arg32->ca32_getfh.gf32_ino)		||
-	   __get_user(karg->ca_getfh.gf_version,
-		      &arg32->ca32_getfh.gf32_version))
-		return -EFAULT;
-	return 0;
+			  (sizeof(struct sockaddr)));
+	err |= __get_user(karg->ca_getfh.gf_dev,
+		      &arg32->ca32_getfh.gf32_dev);
+	err |= __get_user(karg->ca_getfh.gf_ino,
+		      &arg32->ca32_getfh.gf32_ino);
+	err |= __get_user(karg->ca_getfh.gf_version,
+		      &arg32->ca32_getfh.gf32_version);
+	return err;
 }
 
 static int nfs_getfh32_res_trans(union nfsctl_res *kres, union nfsctl_res32 *res32)
 {
-	if(copy_to_user(&res32->cr32_getfh,
+	int err;
+	
+	err = copy_to_user(&res32->cr32_getfh,
 			&kres->cr_getfh,
-			sizeof(res32->cr32_getfh))		||
-	   __put_user(kres->cr_debug, &res32->cr32_debug))
-		return -EFAULT;
-	return 0;
+			sizeof(res32->cr32_getfh));
+	err |= __put_user(kres->cr_debug, &res32->cr32_debug);
+	return err;
 }
 
 extern asmlinkage int sys_nfsservctl(int cmd, void *arg, void *resp);
