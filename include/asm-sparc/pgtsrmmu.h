@@ -80,5 +80,184 @@
 
 #define _SRMMU_PAGE_NORMAL(x) __pgprot(_SRMMU_PAGE_VALID | _SRMMU_PAGE_REF | (x))
 
+/* SRMMU Register addresses */
+#define SRMMU_CTRL_REG           0x00000000
+#define SRMMU_CTXTBL_PTR         0x00000100
+#define SRMMU_CTX_REG            0x00000200
+#define SRMMU_FAULT_STATUS       0x00000300
+#define SRMMU_FAULT_ADDR         0x00000400
+
+/* The SRMMU control register fields:
+ * -------------------------------------------------------------------
+ * | IMPL  |  VERS  |    SysControl | PSO | Resv | No Fault | Enable |
+ * -------------------------------------------------------------------
+ * 31    28 27    24 23            8   7    6   2      1        0
+ *
+ * IMPL:  Indicates the implementation of this SRMMU, read-only.
+ * VERS:  The version of this implementation, again read-only.
+ * SysControl:  This is an implementation specific field, the SRMMU
+ *              specification does not define anything for this field.
+ * PSO: This determines whether the memory model as seen by the CPU
+ *      is Partial Store Order (PSO=1) or Total Store Ordering (PSO=0).
+ * Resv: Don't touch these bits ;)
+ * No Fault: If zero, any fault acts as expected where the fault status
+ *           and address registers are updated and a trap hits the CPU.
+ *           When this bit is one, on any fault other than in ASI 9, the
+ *           MMU updates the status and address fault registers but does
+ *           not signal the CPU with a trap.  This is useful to beat
+ *           race conditions in low-level code when we have to throw
+ *           a register window onto the stack in a spill/fill handler
+ *           on multiprocessors.
+ * Enable: If one the MMU is doing translations, if zero the addresses
+ *         given to the bus are pure physical.
+ */
+
+#define SRMMU_CTREG_IMPL_MASK        0xf0000000
+#define SRMMU_CTREG_VERS_MASK        0x0f000000
+#define SRMMU_CTREG_SYSCNTRL_MASK    0x00ffff00
+#define SRMMU_CTREG_PSO_MASK         0x00000080
+#define SRMMU_CTREG_RESV_MASK        0x0000007c
+#define SRMMU_CTREG_NOFAULT_MASK     0x00000002
+#define SRMMU_CTREG_ENABLE_MASK      0x00000001
+
+/* The SRMMU Context Table Pointer Register:
+ * ---------------------------------
+ * |  Context Table Pointer | Resv |
+ * ---------------------------------
+ * 31                      2 1    0
+ *
+ * This is where the MMU goes to in physical RAM to fetch the
+ * elements in the context table.  The non-Resv bits of this
+ * address appear in bits 6-35 of the physical bus during miss
+ * processing, then indexed by the value in the Context Register.
+ * This table must be aligned on a boundary equal to the size of
+ * the table, we provide a nice macro for doing this based upon
+ * the significant bits in the context register.
+ */
+#define SRMMU_CTP_ADDR_MASK          0xfffffffc
+#define SRMMU_CTP_RESV_MASK          0x00000003
+
+#define SRMMU_SIGBITS_TO_ALIGNMENT(numbits)  ((1 << (numbits + 2)))
+
+/* SRMMU diagnostic register:
+ * --------------------------------------------------------
+ * |   Virtual Address   |   PDC entry   | DiagReg | Resv |
+ * --------------------------------------------------------
+ * 31                  12 11            4 3       2 1    0
+ *
+ * An SRMMU implementation has the choice of providing this register
+ * and I don't know much about it.
+ */
+
+#define SRMMU_DIAG_VADDR_MASK        0xfffff000
+#define SRMMU_DIAG_PDC_MASK          0x00000ff0
+#define SRMMU_DIAG_REG_MASK          0x0000000c
+#define SRMMU_DIAG_RESV_MASK         0x00000003
+
+/* SRMMU Fault Status Register:
+ * -----------------------------------------------------------
+ * |    Reserved      |  EBE  |  L  |  AT  |  FT  | FAV | OW |
+ * -----------------------------------------------------------
+ *  31              18 17   11 10  9 8    5  4   2   1     0
+ *
+ * WARNING!!! On certain VERY BROKEN Viking Sun4d chips this register
+ * is complete TOAST!  During a fault you cannot trust the values
+ * contained in this register, you must calculate them yourself
+ * by first using the trap program counter to decode the
+ * instruction the code tried to execute (ie. load or store) and
+ * the address they tried to access.  I think the Fault Virtual
+ * Address register may be ok on these chips, but who knows. Grrr.
+ *
+ * Reserved:  These bits must be zero.
+ * EBE: External bus error bits, implementation dependant (at least
+ *      we know what the bits mean on Viking chips) ;)
+ * L: The level in tree traversal at which the fault occured. The
+ *    values are... 0 = context table
+ *                  1 = level-1 page table
+ *                  2 = level-2 page table
+ *                  3 = level-3 page table
+ * AT: Access type field. This is decoded as follows...
+ *     0 -- Load from user data space
+ *     1 -- Load from supervisor data space
+ *     2 -- Read/Execute from user instruction space
+ *     3 -- Read/Execute from supervisor instruction space
+ *     4 -- Store to user data space
+ *     5 -- Store to supervisor data space
+ *     6 -- Store to user instruction space
+ *     7 -- Store to supervisor instruction space (emacs does this)
+ *     On the Viking --  TOAST!
+ * FT:  This is the fault type field.  It is used to determine what was
+ *      wrong in the attempted translation. It can be one of...
+ *     0 -- None
+ *     1 -- Invalid address error
+ *     2 -- Protection violation error
+ *     3 -- Priviledge violation error
+ *     4 -- Translation error (your tables are fucked up)
+ *     5 -- Bus access error (you lose)
+ *     6 -- Internal error (might as well have a Viking)
+ *     7 -- Reserved (don't touch)
+ * FAV: Fault Address Valid bit.  When set to one the fault address
+ *      register contents are valid.  It need not be valid for text
+ *      faults as the trapped PC tells us this anyway.
+ * OW: The Overwrite Bit, if set to one, this register has been
+ *     written to more than once by the hardware since software did
+ *     a read.  This mean multiple faults have occurred and you have
+ *     to a manual page table tree traversal to continue the handling
+ *     of the first fault. And on the Viking....
+ *
+ * The Fault Address Register is just a 32-bit register representing the
+ * virtual address which caused the fault.  It's validity is determined
+ * by the following equation:
+ * if(chip==VIKING || FSR.FAV==0) forget_it();
+ */
+
+#define SRMMU_FSR_RESV_MASK      0xfffc0000
+#define SRMMU_FSR_EBE_MASK       0x0003f800
+#define SRMMU_FSR_L_MASK         0x00000600
+#define SRMMU_FSR_AT_MASK        0x000001e0
+#define SRMMU_FSR_FT_MASK        0x0000001c
+#define SRMMU_FSR_FAV_MASK       0x00000002
+#define SRMMU_FSR_OW_MASK        0x00000001
+
+
+/* Set the address of the context table */
+extern inline void srmmu_set_ctable_ptr(unsigned long address)
+{
+	__asm__ __volatile__("st %0, [%1] %2\n\t" : :
+			     "r" (address), "i" (SRMMU_CTXTBL_PTR),
+			     "i" (ASI_M_MMUREGS));
+	return;
+}
+
+/* Set the context on an SRMMU */
+extern inline void srmmu_set_context(int context)
+{
+	__asm__ __volatile__("st %0, [%1] %2\n\t" : :
+			     "r" (context), "i" (SRMMU_CTX_REG),
+			     "i" (ASI_M_MMUREGS));
+	return;
+}
+
+/* Read the Fault Status Register on the SRMMU */
+extern inline unsigned int srmmu_get_fstatus(void)
+{
+	register unsigned int retval;
+
+	__asm__ __volatile__("lda [%1] %2, %0\n\t" :
+			     "=r" (retval) :
+			     "i" (SRMMU_FAULT_STATUS), "i" (ASI_M_MMUREGS));
+	return retval;
+}
+
+extern inline unsigned int srmmu_get_faddr(void)
+{
+	register unsigned int retval;
+
+	__asm__ __volatile__("lda [%1] %2, %0\n\t" :
+			     "=r" (retval) :
+			     "i" (SRMMU_FAULT_ADDR), "i" (ASI_M_MMUREGS));
+	return retval;
+}
+
 #endif /* !(_SPARC_PGTSRMMU_H) */
 
