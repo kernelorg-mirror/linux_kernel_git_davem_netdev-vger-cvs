@@ -99,7 +99,7 @@ device_scan(unsigned long mem_start))
 #endif
 	clock_stop_probe();
 
-	if (sparc_cpu_model == sun4c)
+	if (ARCH_SUN4C_SUN4)
 		sun4c_probe_memerr_reg();
 
 	return mem_start;

@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.68 1998-01-29 10:14:01 jj Exp $ */
+/* $Id: pgtable.h,v 1.69 1998-01-30 11:00:04 jj Exp $ */
 #ifndef _SPARC_PGTABLE_H
 #define _SPARC_PGTABLE_H
 
@@ -9,8 +9,13 @@
  */
 
 #include <linux/mm.h>
+#include <linux/config.h>
 #include <asm/asi.h>
+#ifdef CONFIG_SUN4
+#include <asm/pgtsun4.h>
+#else
 #include <asm/pgtsun4c.h>
+#endif
 #include <asm/pgtsrmmu.h>
 #include <asm/vac-ops.h>
 #include <asm/oplib.h>
@@ -396,6 +401,7 @@ extern __inline__ unsigned long
 __get_phys (unsigned long addr)
 {
 	switch (sparc_cpu_model){
+	case sun4:
 	case sun4c:
 		return sun4c_get_pte (addr) << PAGE_SHIFT;
 	case sun4m:
@@ -410,6 +416,7 @@ extern __inline__ int
 __get_iospace (unsigned long addr)
 {
 	switch (sparc_cpu_model){
+	case sun4:
 	case sun4c:
 		return -1; /* Don't check iospace on sun4c */
 	case sun4m:

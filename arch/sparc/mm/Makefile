@@ -1,4 +1,4 @@
-# $Id: Makefile,v 1.27 1997-11-07 15:01:27 jj Exp $
+# $Id: Makefile,v 1.28 1998-01-30 10:58:48 jj Exp $
 # Makefile for the linux Sparc-specific parts of the memory manager.
 #
 # Note! Dependencies are done automagically by 'make dep', which also
@@ -8,9 +8,13 @@
 # Note 2! The CFLAGS definition is now in the main makefile...
 
 O_TARGET := mm.o
-O_OBJS   := fault.o init.o sun4c.o srmmu.o hypersparc.o viking.o \
-	    tsunami.o loadmmu.o generic.o asyncd.o extable.o \
-	    turbosparc.o iommu.o io-unit.o
+O_OBJS   := fault.o init.o sun4c.o  \
+	     loadmmu.o generic.o asyncd.o extable.o
+ifeq ($(CONFIG_SUN4),y)
+O_OBJS	 += sun4.o
+else
+O_OBJS	 += srmmu.o iommu.o io-unit.o hypersparc.o viking.o tsunami.o turbosparc.o
+endif
 
 include $(TOPDIR)/Rules.make
 

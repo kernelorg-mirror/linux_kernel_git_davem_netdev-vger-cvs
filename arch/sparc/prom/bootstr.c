@@ -1,4 +1,4 @@
-/* $Id: bootstr.c,v 1.15 1998-01-23 08:51:23 jj Exp $
+/* $Id: bootstr.c,v 1.16 1998-01-30 10:59:00 jj Exp $
  * bootstr.c:  Boot string/argument acquisition from the PROM.
  *
  * Copyright(C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -56,6 +56,8 @@ prom_getbootargs(void))
                 ap_getbootargs(barg_buf, BARG_LEN);
                 break;
 #endif
+	case PROM_SUN4:
+		/* This needs to be written (Anton) */
 	default:
 		break;
 	}

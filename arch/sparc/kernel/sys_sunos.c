@@ -1,4 +1,4 @@
-/* $Id: sys_sunos.c,v 1.83 1997-12-14 23:24:28 ecd Exp $
+/* $Id: sys_sunos.c,v 1.84 1998-01-30 10:58:35 jj Exp $
  * sys_sunos.c: SunOS specific syscall compatibility support.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -107,7 +107,7 @@ asmlinkage unsigned long sunos_mmap(unsigned long addr, unsigned long len,
 	if((len > (TASK_SIZE - PAGE_SIZE)) || (addr > (TASK_SIZE-len-PAGE_SIZE)))
 		goto out;
 
-	if(sparc_cpu_model == sun4c) {
+	if(ARCH_SUN4C_SUN4) {
 		if(((addr >= 0x20000000) && (addr < 0xe0000000))) {
 			retval = current->mm->brk;
 			goto out;
@@ -139,7 +139,7 @@ asmlinkage int sunos_brk(unsigned long brk)
 	unsigned long newbrk, oldbrk;
 
 	lock_kernel();
-	if(sparc_cpu_model == sun4c) {
+	if(ARCH_SUN4C_SUN4) {
 		if(brk >= 0x20000000 && brk < 0xe0000000) {
 			goto out;
 		}

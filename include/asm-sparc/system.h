@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.65 1997-05-14 20:47:59 davem Exp $ */
+/* $Id: system.h,v 1.66 1998-01-30 10:59:58 jj Exp $ */
 #ifndef __SPARC_SYSTEM_H
 #define __SPARC_SYSTEM_H
 
@@ -36,6 +36,14 @@ enum sparc_cpu {
 #ifdef __KERNEL__
 
 extern enum sparc_cpu sparc_cpu_model;
+
+#ifndef CONFIG_SUN4
+#define ARCH_SUN4C_SUN4 (sparc_cpu_model==sun4c)
+#define ARCH_SUN4 0
+#else
+#define ARCH_SUN4C_SUN4 1
+#define ARCH_SUN4 1
+#endif
 
 extern unsigned long empty_bad_page;
 extern unsigned long empty_bad_page_table;

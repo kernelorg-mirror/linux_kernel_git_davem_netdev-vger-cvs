@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.52 1998-01-28 23:10:34 ecd Exp $
+/*  $Id: init.c,v 1.53 1998-01-30 10:58:49 jj Exp $
  *  linux/arch/sparc/mm/init.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -135,6 +135,7 @@ paging_init(unsigned long start_mem, unsigned long end_mem))
 	switch(sparc_cpu_model) {
 	case sun4c:
 	case sun4e:
+	case sun4:
 		start_mem = sun4c_paging_init(start_mem, end_mem);
 		sparc_unmapped_base = 0xe0000000;
 		break;

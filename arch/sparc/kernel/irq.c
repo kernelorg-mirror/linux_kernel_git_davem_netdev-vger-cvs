@@ -1,4 +1,4 @@
-/*  $Id: irq.c,v 1.78 1998-01-28 09:52:19 ecd Exp $
+/*  $Id: irq.c,v 1.79 1998-01-30 10:58:24 jj Exp $
  *  arch/sparc/kernel/irq.c:  Interrupt request handling routines. On the
  *                            Sparc the IRQ's are basically 'cast in stone'
  *                            and you are supposed to probe the prom's device
@@ -786,6 +786,7 @@ __initfunc(void init_IRQ(void))
     
 	switch(sparc_cpu_model) {
 	case sun4c:
+	case sun4:
 		sun4c_init_IRQ();
 		break;
 

@@ -186,6 +186,7 @@ extern unsigned long iommu_init(int iommu_node, unsigned long memstart,
 				unsigned long memend, struct linux_sbus *sbus);
 extern unsigned long iounit_init(int sbi_node, int iounit_node, unsigned long memstart,
 				unsigned long memend, struct linux_sbus *sbus);
+unsigned long sun4_init(unsigned long memory_start, unsigned long memory_end);
 #ifdef CONFIG_SUN_OPENPROMIO
 extern int openprom_init(void);
 #endif
@@ -241,6 +242,10 @@ sbus_init(unsigned long memory_start, unsigned long memory_end))
 	struct linux_sbus *sbus;
 	struct linux_sbus_device *this_dev;
 	int num_sbus = 0;  /* How many did we find? */
+	
+#ifdef CONFIG_SUN4
+	return sun4_init(memory_start, memory_end);
+#endif
 
 #ifdef E3000_DEBUG
 	prom_printf("sbus_init: Radek, record following output for me. -DaveM\n");
@@ -499,3 +504,15 @@ sbus_init(unsigned long memory_start, unsigned long memory_end))
 #endif
 	return memory_start;
 }
+
+#ifdef CONFIG_SUN4
+__initfunc(unsigned long
+sun4_init(unsigned long memory_start, unsigned long memory_end))
+{
+	memory_start = ((memory_start + 7) & (~7));
+	
+	memory_start = sun_console_init(memory_start);
+	
+	return memory_start;
+}
+#endif

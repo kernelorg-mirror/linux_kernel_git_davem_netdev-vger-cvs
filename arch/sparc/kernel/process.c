@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.103 1998-01-21 16:11:13 jj Exp $
+/*  $Id: process.c,v 1.104 1998-01-30 10:58:27 jj Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -62,7 +62,7 @@ asmlinkage int sys_idle(void)
 	current->priority = -100;
 	current->counter = -100;
 	for (;;) {
-		if (sparc_cpu_model == sun4c) {
+		if (ARCH_SUN4C_SUN4) {
 			static int count = HZ;
 			static unsigned long last_jiffies = 0;
 			static unsigned long last_faults = 0;

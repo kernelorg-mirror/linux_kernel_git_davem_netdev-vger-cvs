@@ -6,6 +6,8 @@
 #ifndef _SPARC_ASMMACRO_H
 #define _SPARC_ASMMACRO_H
 
+#include <linux/config.h>
+
 #define GET_PROCESSOR_ID(reg) \
 	rd	%tbr, %reg; \
 	srl	%reg, 12, %reg; \
@@ -42,5 +44,16 @@
 
 /* All traps low-level code here must end with this macro. */
 #define RESTORE_ALL b ret_trap_entry; clr %l6;
+
+/* sun4 probably wants half word accesses to ASI_SEGMAP, while sun4c+
+   likes byte accesses. These are to avoid ifdef mania. */
+
+#ifdef CONFIG_SUN4
+#define lduXa	lduha
+#define stXa	stha
+#else
+#define lduXa	lduba
+#define stXa	stba
+#endif
 
 #endif /* !(_SPARC_ASMMACRO_H) */

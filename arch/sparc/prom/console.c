@@ -1,4 +1,4 @@
-/* $Id: console.c,v 1.14 1997-05-14 20:44:58 davem Exp $
+/* $Id: console.c,v 1.15 1998-01-30 10:59:01 jj Exp $
  * console.c: Routines that deal with sending and receiving IO
  *            to/from the current console device using the PROM.
  *
@@ -10,6 +10,7 @@
 #include <linux/kernel.h>
 #include <linux/sched.h>
 #include <asm/openprom.h>
+#include <asm/sun4prom.h>
 #include <asm/oplib.h>
 #include <asm/system.h>
 #include <linux/string.h>
@@ -85,6 +86,10 @@ prom_nbputchar(char c)
 #endif
 	
 		break;
+	case PROM_SUN4:
+		sun4_romvec->putchar(c);
+		i = 0;
+		break;
 	default:
 		i = -1;
 		break;
@@ -155,6 +160,8 @@ prom_query_input_device()
 				return PROMDEV_ITTYB;
 		}
 		return PROMDEV_I_UNK;
+	case PROM_SUN4:
+		return PROMDEV_IKBD; /* hardcoded */
 	case PROM_AP1000:
 		return PROMDEV_I_UNK;
 	};
@@ -214,6 +221,8 @@ prom_query_output_device()
 			};
 		}
 		break;
+	case PROM_SUN4:
+		return PROMDEV_OSCREEN; /* hardcoded */
 	case PROM_AP1000:
 	default:
 		return PROMDEV_I_UNK;
