@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.76 1996-06-13 09:27:02 ecd Exp $
+/* $Id: srmmu.c,v 1.77 1996-06-26 22:39:29 ecd Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -551,8 +551,14 @@ static void srmmu_set_pte(pte_t *ptep, pte_t pteval)
 
 static void srmmu_quick_kernel_fault(unsigned long address)
 {
-	printk("Penguin faults at address %08lx\n", address);
+#ifdef __SMP__
+	printk("CPU[%d]: Kernel faults at addr=0x%08lx\n",
+	       smp_processor_id(), address);
+	while (1) ;
+#else
+	printk("Kernel faults at addr=0x%08lx\n", address);
 	panic("Srmmu bolixed...");
+#endif
 }
 
 static inline void alloc_context(struct mm_struct *mm)
