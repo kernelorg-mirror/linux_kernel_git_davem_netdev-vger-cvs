@@ -1861,6 +1861,7 @@ static void console_bh(void)
 {
 	if (want_console >= 0) {
 		if (want_console != fg_console) {
+			clear_selection();
 			save_screen();
 			change_console(want_console);
 			/* we only changed when the console had already
