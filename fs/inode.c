@@ -7,6 +7,7 @@
 #include <linux/fs.h>
 #include <linux/string.h>
 #include <linux/mm.h>
+#include <linux/quotaops.h>
 
 /*
  * New inode.c implementation.
@@ -167,20 +168,20 @@ static inline void sync_list(struct list_head *head)
  */
 void sync_inodes(kdev_t dev)
 {
-	struct super_block * sb = super_blocks + 0;
-	int i;
+	struct vfsmount *vfsmnt;
 
 	/*
-	 * Search the super_blocks array for the device(s) to sync.
+	 * Search the super_blocks for the device(s) to sync.
 	 */
 	spin_lock(&inode_lock);
-	for (i = NR_SUPER ; i-- ; sb++) {
-		if (!sb->s_dev)
+	for (vfsmnt = vfsmntlist; vfsmnt != (struct vfsmount *)NULL; vfsmnt = vfsmnt->mnt_next) {
+		if (!vfsmnt->mnt_sb->s_dev)
 			continue;
-		if (dev && sb->s_dev != dev)
+		if (dev && vfsmnt->mnt_sb->s_dev != dev)
 			continue;
 
-		sync_list(&sb->s_dirty);
+		sync_list(&vfsmnt->mnt_sb->s_dirty);
+
 		if (dev)
 			break;
 	}
@@ -214,8 +215,8 @@ void clear_inode(struct inode *inode)
 	if (inode->i_nrpages)
 		truncate_inode_pages(inode, 0);
 	wait_on_inode(inode);
-	if (IS_WRITABLE(inode) && inode->i_sb && inode->i_sb->dq_op)
-		inode->i_sb->dq_op->drop(inode);
+	if (IS_QUOTAINIT(inode))
+		DQUOT_DROP(inode);
 
 	inode->i_state = 0;
 }

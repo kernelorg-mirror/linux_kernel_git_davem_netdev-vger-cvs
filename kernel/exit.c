@@ -20,13 +20,15 @@
 #include <linux/smp_lock.h>
 #include <linux/module.h>
 #include <linux/slab.h>
+#ifdef CONFIG_BSD_PROCESS_ACCT
+#include <linux/acct.h>
+#endif
 
 #include <asm/uaccess.h>
 #include <asm/pgtable.h>
 #include <asm/mmu_context.h>
 
 extern void sem_exit (void);
-extern void acct_process (long exitcode);
 extern void kerneld_exit(void);
 
 int getrusage(struct task_struct *, int, struct rusage *);
@@ -531,8 +533,10 @@ NORET_TYPE void do_exit(long code)
 	if (current == task[0])
 		panic("Attempted to kill the idle task!");
 fake_volatile:
-	acct_process(code);
 	current->flags |= PF_EXITING;
+#ifdef CONFIG_BSD_PROCESS_ACCT
+	acct_process(code);
+#endif
 	del_timer(&current->real_timer);
 	sem_exit();
 	kerneld_exit();

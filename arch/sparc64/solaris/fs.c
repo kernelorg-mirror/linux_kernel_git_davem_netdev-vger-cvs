@@ -1,4 +1,4 @@
-/* $Id: fs.c,v 1.5 1997-09-18 10:38:19 rth Exp $
+/* $Id: fs.c,v 1.6 1997-10-13 03:54:05 davem Exp $
  * fs.c: fs related syscall emulation for Solaris
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -10,6 +10,7 @@
 #include <linux/smp_lock.h>
 #include <linux/limits.h>
 #include <linux/resource.h>
+#include <linux/quotaops.h>
 
 #include <asm/uaccess.h>
 #include <asm/string.h>
@@ -515,16 +516,7 @@ static int chown_common(struct dentry * dentry, uid_t user, gid_t group)
 		newattrs.ia_mode &= ~S_ISGID;
 		newattrs.ia_valid |= ATTR_MODE;
 	}
-	if (inode->i_sb && inode->i_sb->dq_op) {
-		inode->i_sb->dq_op->initialize(inode, -1);
-		error = -EDQUOT;
-		if (inode->i_sb->dq_op->transfer(inode, &newattrs, 0))
-			goto out;
-		error = notify_change(inode, &newattrs);
-		if (error)
-			inode->i_sb->dq_op->transfer(inode, &newattrs, 1);
-	} else
-		error = notify_change(inode, &newattrs);
+	DQUOT_TRANSFER(inode, newattrs);
 out:
 	return error;
 }

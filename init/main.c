@@ -248,6 +248,9 @@ extern void nfs_root_setup(char *str, int *ints);
 #if defined(CONFIG_SYSVIPC) || defined(CONFIG_KERNELD)
 extern void ipc_init(void);
 #endif
+#if defined(CONFIG_QUOTA)
+extern void dquot_init_hash(void);
+#endif
 
 #ifdef __sparc__
 extern int serial_console;
@@ -278,8 +281,6 @@ kdev_t real_root_dev;
 
 int root_mountflags = MS_RDONLY;
 char *execute_command = NULL;
-
-extern void dquot_init(void);
 
 static char * argv_init[MAX_INIT_ARGS+2] = { "init", NULL, };
 static char * envp_init[MAX_INIT_ENVS+2] = { "HOME=/", "TERM=linux", NULL, };
@@ -978,7 +979,9 @@ __initfunc(asmlinkage void start_kernel(void))
 #if defined(CONFIG_SYSVIPC) || defined(CONFIG_KERNELD)
 	ipc_init();
 #endif
-	dquot_init();
+#if defined(CONFIG_QUOTA)
+	dquot_init_hash();
+#endif
 	check_bugs();
 
 	printk("POSIX conformance testing by UNIFIX\n");

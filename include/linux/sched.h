@@ -238,6 +238,7 @@ struct task_struct {
 /* limits */
 	struct rlimit rlim[RLIM_NLIMITS];
 	unsigned short used_math;
+	unsigned long io_usage;
 	char comm[16];
 /* file system info */
 	int link_count;
@@ -328,6 +329,7 @@ struct task_struct {
 /* swp */	0,0,0,0,0, \
 /* rlimits */   INIT_RLIMITS, \
 /* math */	0, \
+/* io_usage */  0, \
 /* comm */	"swapper", \
 /* fs info */	0,NULL, \
 /* ipc */	NULL, NULL, \
@@ -494,21 +496,6 @@ extern int request_irq(unsigned int irq,
 extern void free_irq(unsigned int irq, void *dev_id);
 
 /*
- * This has now become a routine instead of a macro, it sets a flag if
- * it returns true (to do BSD-style accounting where the process is flagged
- * if it uses root privs). The implication of this is that you should do
- * normal permissions checks first, and check suser() last.
- */
-extern inline int suser(void)
-{
-	if (current->euid == 0) {
-		current->flags |= PF_SUPERPRIV;
-		return 1;
-	}
-	return 0;
-}
-
-/*
  * Routines for handling mm_structs
  */
 extern struct mm_struct * mm_alloc(void);
@@ -530,6 +517,7 @@ extern void exit_sighand(struct task_struct *);
 extern int do_execve(char *, char **, char **, struct pt_regs *);
 extern int do_fork(unsigned long, unsigned long, struct pt_regs *);
 
+
 /* See if we have a valid user level fd.
  * If it makes sense, return the file structure it references.
  * Otherwise return NULL.
@@ -543,6 +531,21 @@ extern inline struct file *file_from_fd(const unsigned int fd)
 	return current->files->fd[fd];
 }
 	
+/*
+ * This has now become a routine instead of a macro, it sets a flag if
+ * it returns true (to do BSD-style accounting where the process is flagged
+ * if it uses root privs). The implication of this is that you should do
+ * normal permissions checks first, and check suser() last.
+ */
+extern inline int suser(void)
+{
+	if (current->euid == 0) {
+		current->flags |= PF_SUPERPRIV;
+		return 1;
+	}
+	return 0;
+}
+
 /*
  * The wait-queues are circular lists, and you have to be *very* sure
  * to keep them correct. Use only these two functions to add/remove

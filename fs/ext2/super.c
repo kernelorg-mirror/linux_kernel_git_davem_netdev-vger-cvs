@@ -263,9 +263,9 @@ static int parse_options (char * options, unsigned long * sb_block,
 		}
 		/* Silently ignore the quota options */
 		else if (!strcmp (this_char, "grpquota")
-		         || !strcmp (this_char, "noquota")
-		         || !strcmp (this_char, "quota")
-		         || !strcmp (this_char, "usrquota"))
+		         || !strcmp (this_char, "usrquota")
+		         || !strcmp (this_char, "rsquash")
+		         || !strcmp (this_char, "noquota"))
 			/* Don't do anything ;-) */ ;
 		else {
 			printk ("EXT2-fs: Unrecognized mount option %s\n", this_char);

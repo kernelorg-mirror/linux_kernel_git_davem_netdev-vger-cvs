@@ -79,7 +79,7 @@ flags		= 20
 dbgreg6		= 52
 dbgreg7		= 56
 exec_domain	= 60
-processor	= 956
+processor	= 960
 
 ENOSYS = 38
 

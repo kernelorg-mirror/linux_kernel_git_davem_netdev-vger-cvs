@@ -18,6 +18,7 @@
 #include <linux/fs.h>
 #include <linux/malloc.h>
 #include <linux/init.h>
+#include <linux/mount.h>
 
 /* For managing the dcache */
 extern int nr_free_pages, free_pages_low;
@@ -284,6 +285,7 @@ int d_validate(struct dentry *dentry, struct dentry *dparent,
 {
 	struct list_head *base = d_hash(dparent, hash);
 	struct list_head *lhp = base;
+	struct vfsmount *vfsmnt;
 
 	while ((lhp = lhp->next) != base) {
 		if (dentry == list_entry(lhp, struct dentry, d_hash))
@@ -294,10 +296,10 @@ int d_validate(struct dentry *dentry, struct dentry *dparent,
 	 * So if we exhausted the chain, search the super blocks.
 	 */
 	if (dentry && dentry == dparent) {
-		struct super_block *sb;
-
-		for (sb = super_blocks + 0; sb < super_blocks + NR_SUPER; sb++) {
-			if (sb->s_root == dentry)
+		for (vfsmnt = vfsmntlist;
+		     vfsmnt != (struct vfsmount *)NULL;
+		     vfsmnt = vfsmnt->mnt_next) {
+			if (vfsmnt->mnt_sb->s_root == dentry)
 				goto found_it;
 		}
 	}

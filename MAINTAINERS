@@ -70,6 +70,12 @@ M:	Remy.Card@linux.org
 L:	linux-kernel@vger.rutgers.edu
 S:	Maintained
 
+DISKQUOTA:
+P:	Marco van Wieringen
+M:	mvw@planets.elm.net
+L:	linux-kernel@vger.rutgers.edu
+S:	Maintained
+
 3C501 NETWORK DRIVER
 P:	Alan Cox
 M:	net-patches@lxorguk.ukuu.org.uk

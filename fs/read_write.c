@@ -112,7 +112,7 @@ bad:
 
 asmlinkage long sys_read(unsigned int fd, char * buf, unsigned long count)
 {
-	int error;
+	int error, nread;
 	struct file * file;
 	struct dentry * dentry;
 	struct inode * inode;
@@ -130,7 +130,7 @@ asmlinkage long sys_read(unsigned int fd, char * buf, unsigned long count)
 	if (!inode)
 		goto out;
 	error = -EBADF;
-	if (!(file->f_mode & 1))
+	if (!(file->f_mode & FMODE_READ))
 		goto out;
 	error = locks_verify_area(FLOCK_VERIFY_READ,inode,file,file->f_pos,count);
 	if (error)
@@ -138,7 +138,10 @@ asmlinkage long sys_read(unsigned int fd, char * buf, unsigned long count)
 	error = -EINVAL;
 	if (!file->f_op || !(read = file->f_op->read))
 		goto out;
-	error = read(inode,file,buf,count);
+	nread = read(inode, file, buf, count);
+	if (nread > 0)
+		current->io_usage += nread;
+	error = nread;
 out:
 	fput(file);
 bad_file:
@@ -148,7 +151,7 @@ bad_file:
 
 asmlinkage long sys_write(unsigned int fd, const char * buf, unsigned long count)
 {
-	int error;
+	int error, nwrite;
 	struct file * file;
 	struct dentry * dentry;
 	struct inode * inode;
@@ -165,7 +168,7 @@ asmlinkage long sys_write(unsigned int fd, const char * buf, unsigned long count
 	inode = dentry->d_inode;
 	if (!inode)
 		goto out;
-	if (!(file->f_mode & 2))
+	if (!(file->f_mode & FMODE_WRITE))
 		goto out;
 	error = locks_verify_area(FLOCK_VERIFY_WRITE,inode,file,file->f_pos,count);
 	if (error)
@@ -174,8 +177,11 @@ asmlinkage long sys_write(unsigned int fd, const char * buf, unsigned long count
 	if (!file->f_op || !(write = file->f_op->write))
 		goto out;
 	down(&inode->i_sem);
-	error = write(inode,file,buf,count);
+	nwrite = write(inode, file, buf, count);
 	up(&inode->i_sem);
+	if (nwrite > 0)
+		current->io_usage += nwrite;
+	error = nwrite;
 out:
 	fput(file);
 bad_file:
@@ -280,8 +286,9 @@ asmlinkage long sys_readv(unsigned long fd, const struct iovec * vector, unsigne
 	struct file * file;
 	struct dentry * dentry;
 	struct inode * inode;
+	int nread;
 	long err;
-
+  
 	lock_kernel();
 	err = -EBADF;
 	if (fd >= NR_OPEN)
@@ -302,7 +309,10 @@ asmlinkage long sys_readv(unsigned long fd, const struct iovec * vector, unsigne
 	if (!inode)
 		goto out;
 
-	err = do_readv_writev(VERIFY_WRITE, inode, file, vector, count);
+	nread = do_readv_writev(VERIFY_WRITE, inode, file, vector, count);
+	if (nread > 0)
+		current->io_usage += nread;
+	err = nread;
 out:
 	unlock_kernel();
 	return err;
@@ -314,6 +324,7 @@ asmlinkage long sys_writev(unsigned long fd, const struct iovec * vector, unsign
 	struct file * file;
 	struct dentry * dentry;
 	struct inode * inode;
+	int nwrite;
 
 	lock_kernel();
 	error = -EBADF;
@@ -337,8 +348,11 @@ asmlinkage long sys_writev(unsigned long fd, const struct iovec * vector, unsign
 		goto out;
 
 	down(&inode->i_sem);
-	error = do_readv_writev(VERIFY_READ, inode, file, vector, count);
+  	nwrite = do_readv_writev(VERIFY_READ, inode, file, vector, count);
 	up(&inode->i_sem);
+	if (nwrite > 0)
+		current->io_usage += nwrite;
+	error = nwrite;
 out:
 	unlock_kernel();
 	return error;

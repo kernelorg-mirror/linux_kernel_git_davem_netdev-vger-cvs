@@ -4,7 +4,6 @@
  *  Copyright (C) 1991, 1992  Linus Torvalds
  *
  *  super.c contains code to handle: - mount structures
- *                                   - super-block tables.
  *                                   - mount systemcall
  *                                   - umount systemcall
  *
@@ -34,6 +33,7 @@
 #include <linux/smp_lock.h>
 #include <linux/fd.h>
 #include <linux/init.h>
+#include <linux/quotaops.h>
 
 #include <asm/system.h>
 #include <asm/uaccess.h>
@@ -57,19 +57,19 @@ static struct semaphore mount_sem = MUTEX;
 
 extern void wait_for_keypress(void);
 extern struct file_operations * get_blkfops(unsigned int major);
-
 extern int root_mountflags;
+static int do_remount_sb(struct super_block *sb, int flags, char *data);
 
-static int do_remount_sb(struct super_block *sb, int flags, char * data);
-
-/* this is initialized in init/main.c */
+/*
+ * This is initialized in init/main.c
+ */
 kdev_t ROOT_DEV;
 
-struct super_block super_blocks[NR_SUPER];
-static struct file_system_type *file_systems = (struct file_system_type *) NULL;
-struct vfsmount *vfsmntlist = (struct vfsmount *) NULL;
-static struct vfsmount *vfsmnttail = (struct vfsmount *) NULL,
-                       *mru_vfsmnt = (struct vfsmount *) NULL;
+struct vfsmount *vfsmntlist = (struct vfsmount *)NULL;
+static struct vfsmount *vfsmnttail = (struct vfsmount *)NULL,
+                       *mru_vfsmnt = (struct vfsmount *)NULL;
+
+static struct file_system_type *file_systems = (struct file_system_type *)NULL;
 
 /* 
  * This part handles the management of the list of mounted filesystems.
@@ -94,7 +94,6 @@ struct vfsmount *lookup_vfsmnt(kdev_t dev)
 		}
 
 	return ((struct vfsmount *)NULL);
-	/* NOTREACHED */
 }
 
 struct vfsmount *add_vfsmnt(kdev_t dev, const char *dev_name, const char *dir_name)
@@ -104,20 +103,33 @@ struct vfsmount *add_vfsmnt(kdev_t dev, const char *dev_name, const char *dir_na
 
 	lptr = (struct vfsmount *)kmalloc(sizeof(struct vfsmount), GFP_KERNEL);
         if (!lptr)
-		return NULL;
+		return ((struct vfsmount *)NULL);
 	memset(lptr, 0, sizeof(struct vfsmount));
 
+	if ((lptr->mnt_sb = (struct super_block *)
+	    kmalloc(sizeof(struct super_block), GFP_KERNEL)) == (struct super_block *)NULL) {
+		kfree_s(lptr, sizeof(struct vfsmount));
+		return ((struct vfsmount *)NULL);
+	}
+	memset(lptr->mnt_sb, 0, sizeof(struct super_block));
+	lptr->mnt_sb->s_vfsmnt = lptr;
+	INIT_LIST_HEAD(&lptr->mnt_sb->s_dirty);
+	
 	lptr->mnt_dev = dev;
-	sema_init(&lptr->mnt_sem, 1);
+	sema_init(&lptr->mnt_dquot.semaphore, 1);
+
+	lptr->mnt_dquot.flags = 0;
+
 	if (dev_name && !IS_ERR(tmp = getname(dev_name))) {
 		if ((lptr->mnt_devname =
-		    (char *) kmalloc(strlen(tmp)+1, GFP_KERNEL)) != (char *)NULL)
+		    (char *) kmalloc(strlen(tmp) + 1, GFP_KERNEL)) != (char *)NULL)
 			strcpy(lptr->mnt_devname, tmp);
 		putname(tmp);
 	}
+
 	if (dir_name && !IS_ERR(tmp = getname(dir_name))) {
 		if ((lptr->mnt_dirname =
-		    (char *) kmalloc(strlen(tmp)+1, GFP_KERNEL)) != (char *)NULL)
+		    (char *) kmalloc(strlen(tmp) + 1, GFP_KERNEL)) != (char *)NULL)
 			strcpy(lptr->mnt_dirname, tmp);
 		putname(tmp);
 	}
@@ -128,57 +140,65 @@ struct vfsmount *add_vfsmnt(kdev_t dev, const char *dev_name, const char *dir_na
 		vfsmnttail->mnt_next = lptr;
 		vfsmnttail = lptr;
 	}
+
 	return (lptr);
 }
 
 void remove_vfsmnt(kdev_t dev)
 {
-	struct vfsmount *lptr, *tofree;
+	struct vfsmount *lptr, *tofree = (struct vfsmount *)NULL;
 
 	if (vfsmntlist == (struct vfsmount *)NULL)
 		return;
+
 	lptr = vfsmntlist;
 	if (lptr->mnt_dev == dev) {
 		tofree = lptr;
 		vfsmntlist = lptr->mnt_next;
-		if (vfsmnttail->mnt_dev == dev)
+		if (vfsmnttail == tofree)
 			vfsmnttail = vfsmntlist;
 	} else {
 		while (lptr->mnt_next != (struct vfsmount *)NULL) {
-			if (lptr->mnt_next->mnt_dev == dev)
+			if (lptr->mnt_next->mnt_dev == dev) {
+				tofree = lptr->mnt_next;
 				break;
+			}
 			lptr = lptr->mnt_next;
 		}
-		tofree = lptr->mnt_next;
+
 		if (tofree == (struct vfsmount *)NULL)
 			return;
-		lptr->mnt_next = lptr->mnt_next->mnt_next;
-		if (vfsmnttail->mnt_dev == dev)
+
+		lptr->mnt_next = tofree->mnt_next;
+		if (vfsmnttail == tofree)
 			vfsmnttail = lptr;
 	}
+
 	if (tofree == mru_vfsmnt)
-		mru_vfsmnt = NULL;
+		mru_vfsmnt = (struct vfsmount *)NULL;
+
 	kfree(tofree->mnt_devname);
 	kfree(tofree->mnt_dirname);
+	kfree_s(tofree->mnt_sb, sizeof(struct super_block));
 	kfree_s(tofree, sizeof(struct vfsmount));
 }
 
 int register_filesystem(struct file_system_type * fs)
 {
-        struct file_system_type ** tmp;
+	struct file_system_type ** tmp;
 
-        if (!fs)
-                return -EINVAL;
-        if (fs->next)
-                return -EBUSY;
-        tmp = &file_systems;
-        while (*tmp) {
-                if (strcmp((*tmp)->name, fs->name) == 0)
-                        return -EBUSY;
-                tmp = &(*tmp)->next;
-        }
-        *tmp = fs;
-        return 0;
+	if (!fs)
+		return -EINVAL;
+	if (fs->next)
+		return -EBUSY;
+	tmp = &file_systems;
+	while (*tmp) {
+		if (strcmp((*tmp)->name, fs->name) == 0)
+			return -EBUSY;
+		tmp = &(*tmp)->next;
+	}
+	*tmp = fs;
+	return 0;
 }
 
 #ifdef CONFIG_MODULES
@@ -428,38 +448,41 @@ repeat:
 
 void sync_supers(kdev_t dev)
 {
-	struct super_block * sb;
+	struct vfsmount *vfsmnt;
 
-	for (sb = super_blocks + 0 ; sb < super_blocks + NR_SUPER ; sb++) {
-		if (!sb->s_dev)
+	for (vfsmnt = vfsmntlist;
+	     vfsmnt != (struct vfsmount *)NULL;
+	     vfsmnt = vfsmnt->mnt_next) {
+		if (!vfsmnt->mnt_sb->s_dev)
 			continue;
-		if (dev && sb->s_dev != dev)
+		if (dev && vfsmnt->mnt_sb->s_dev != dev)
 			continue;
-		wait_on_super(sb);
-		if (!sb->s_dev || !sb->s_dirt)
+		wait_on_super(vfsmnt->mnt_sb);
+		if (!vfsmnt->mnt_sb->s_dev || !vfsmnt->mnt_sb->s_dirt)
 			continue;
-		if (dev && (dev != sb->s_dev))
+		if (dev && (dev != vfsmnt->mnt_sb->s_dev))
 			continue;
-		if (sb->s_op && sb->s_op->write_super)
-			sb->s_op->write_super(sb);
+		if (vfsmnt->mnt_sb->s_op && vfsmnt->mnt_sb->s_op->write_super)
+			vfsmnt->mnt_sb->s_op->write_super(vfsmnt->mnt_sb);
 	}
 }
 
 struct super_block * get_super(kdev_t dev)
 {
-	struct super_block * s;
+	struct vfsmount *vfsmnt;
 
 	if (!dev)
 		return NULL;
-	s = 0+super_blocks;
-	while (s < NR_SUPER+super_blocks)
-		if (s->s_dev == dev) {
-			wait_on_super(s);
-			if (s->s_dev == dev)
-				return s;
-			s = 0+super_blocks;
+	vfsmnt = vfsmntlist;
+	while (vfsmnt != (struct vfsmount *)NULL) {
+		if (vfsmnt->mnt_sb->s_dev == dev) {
+			wait_on_super(vfsmnt->mnt_sb);
+			if (vfsmnt->mnt_sb->s_dev == dev)
+				return vfsmnt->mnt_sb;
+			vfsmnt = vfsmntlist;
 		} else
-			s++;
+			vfsmnt = vfsmnt->mnt_next;
+	}
 	return NULL;
 }
 
@@ -494,40 +517,47 @@ out:
 	return err;
 }
 
-static struct super_block * read_super(kdev_t dev,const char *name,int flags,
-				       void *data, int silent)
+static struct super_block * read_super(kdev_t dev, const char *name, int flags,
+                                       void *data, int silent)
 {
-	struct super_block * s;
+	struct vfsmount *vfsmnt;
+	struct super_block *sb;
 	struct file_system_type *type;
 
 	if (!dev)
 		return NULL;
 	check_disk_change(dev);
-	s = get_super(dev);
-	if (s)
-		return s;
+	sb = get_super(dev);
+	if (sb)
+		return sb;
+
 	if (!(type = get_fs_type(name))) {
 		printk("VFS: on device %s: get_fs_type(%s) failed\n",
 		       kdevname(dev), name);
 		return NULL;
 	}
-	for (s = 0+super_blocks ;; s++) {
-		if (s >= NR_SUPER+super_blocks)
-			return NULL;
-		if (!(s->s_dev))
-			break;
+
+	for (vfsmnt = vfsmntlist;
+	     vfsmnt != (struct vfsmount *)NULL;
+	     vfsmnt = vfsmnt->mnt_next) {
+		if (vfsmnt->mnt_dev == dev)
+                   break;
 	}
-	s->s_dev = dev;
-	s->s_flags = flags;
-	if (!type->read_super(s,data, silent)) {
-		s->s_dev = 0;
+	if (vfsmnt == (struct vfsmount *)NULL)
+		return NULL;
+
+	sb = vfsmnt->mnt_sb;
+	sb->s_dev = dev;
+	sb->s_flags = flags;
+	if (!type->read_super(sb, data, silent)) {
+		sb->s_dev = 0;
 		return NULL;
 	}
-	s->s_dev = dev;
-	s->s_rd_only = 0;
-	s->s_dirt = 0;
-	s->s_type = type;
-	return s;
+	sb->s_dev = dev;
+	sb->s_rd_only = 0;
+	sb->s_dirt = 0;
+	sb->s_type = type;
+	return sb;
 }
 
 /*
@@ -539,11 +569,11 @@ static unsigned int unnamed_dev_in_use[256/(8*sizeof(unsigned int))] = { 0, };
 
 kdev_t get_unnamed_dev(void)
 {
-	int i;
+	int cnt;
 
-	for (i = 1; i < 256; i++) {
-		if (!test_and_set_bit(i,unnamed_dev_in_use))
-			return MKDEV(UNNAMED_MAJOR, i);
+	for (cnt = 1; cnt < 256; cnt++) {
+		if (!test_and_set_bit(cnt, unnamed_dev_in_use))
+			return MKDEV(UNNAMED_MAJOR, cnt);
 	}
 	return 0;
 }
@@ -555,7 +585,7 @@ void put_unnamed_dev(kdev_t dev)
 	if (test_and_clear_bit(MINOR(dev), unnamed_dev_in_use))
 		return;
 	printk("VFS: put_unnamed_dev: freeing unused device %s\n",
-			kdevname(dev));
+		kdevname(dev));
 }
 
 static int d_umount(struct super_block * sb)
@@ -590,9 +620,13 @@ static void d_mount(struct dentry *covered, struct dentry *dentry)
 	dentry->d_covers = covered;
 }
 
-static int do_umount(kdev_t dev,int unmount_root)
+#ifdef CONFIG_BSD_PROCESS_ACCT
+extern void acct_auto_close(kdev_t dev);
+#endif
+
+static int do_umount(kdev_t dev, int unmount_root)
 {
-	struct super_block * sb;
+	struct super_block *sb;
 	int retval;
 	
 	sb = get_super(dev);
@@ -602,11 +636,12 @@ static int do_umount(kdev_t dev,int unmount_root)
 	if (!sb->s_root)
 		return -ENOENT;
 
-	if (dev==ROOT_DEV && !unmount_root) {
+	if (dev == ROOT_DEV && !unmount_root) {
 		/*
 		 * Special case for "unmounting" root. We just try to remount
 		 * it readonly, and sync() the device.
 		 */
+
 		if (!(sb->s_flags & MS_RDONLY)) {
 			/*
 			 * Make sure all quotas are turned off on this device we need to mount
@@ -614,7 +649,12 @@ static int do_umount(kdev_t dev,int unmount_root)
 			 * If later on the remount fails too bad there are no quotas running
 			 * anymore. Turn them on again by hand.
 			 */
-			quota_off(dev, -1);
+			DQUOT_OFF(dev);
+
+#ifdef CONFIG_BSD_PROCESS_ACCT
+			(void) acct_auto_close(dev);
+#endif
+
 			fsync_dev(dev);
 			retval = do_remount_sb(sb, MS_RDONLY, 0);
 			return retval;
@@ -627,7 +667,11 @@ static int do_umount(kdev_t dev,int unmount_root)
 	 * doesn't hold any quotafiles open on that device. If the umount fails
 	 * too bad there are no quotas running anymore. Turn them on again by hand.
 	 */
-	quota_off(dev, -1);
+	DQUOT_OFF(dev);
+
+#ifdef CONFIG_BSD_PROCESS_ACCT
+	(void) acct_auto_close(dev);
+#endif
 
 	/*
 	 * Shrink dcache, then fsync. This guarantees that if the
@@ -641,7 +685,7 @@ static int do_umount(kdev_t dev,int unmount_root)
 	retval = d_umount(sb);
 	if (retval)
 		return retval;
-
+  
 	/* Forget any inodes */
 	if (invalidate_inodes(sb)) {
 		printk("VFS: Busy inodes after unmount. "
@@ -772,12 +816,11 @@ int fs_may_mount(kdev_t dev)
  * mountpoint will always go to the top of stack element.
  * Anyone using this new feature must know what he/she is doing.
  */
-
 int do_mount(kdev_t dev, const char * dev_name, const char * dir_name, const char * type, int flags, void * data)
 {
 	struct dentry * dir_d = NULL;
 	struct super_block * sb;
-	struct vfsmount *vfsmnt;
+	struct vfsmount * vfsmnt;
 	int error;
 
 	down(&mount_sem);
@@ -800,33 +843,40 @@ int do_mount(kdev_t dev, const char * dev_name, const char * dir_name, const cha
 		goto dput_and_out;
 
 	/*
-	 * Check whether to read the super block
+	 * Make sure there is a vfsmount structure for this device. We need
+	 * to have this in place before we try to read a superblock because
+	 * the superblock is allocated in the vfsmount structure.
 	 */
-	sb = get_super(dev);
-	if (!sb || !sb->s_root) {
-		error = -EINVAL;
-		sb = read_super(dev,type,flags,data,0);
-		if (!sb)
-			goto dput_and_out;
-	}
+	if ((vfsmnt = lookup_vfsmnt(dev)) == (struct vfsmount *) NULL)
+		vfsmnt = add_vfsmnt(dev, dev_name, dir_name);
 
-	/*
-	 * We may have slept while reading the super block, 
-	 * so we check afterwards whether it's safe to mount.
-	 */
-	error = -EBUSY;
-	if (!fs_may_mount(dev))
-		goto dput_and_out;
-
-	error = -ENOMEM;
-	vfsmnt = add_vfsmnt(dev, dev_name, dir_name);
 	if (vfsmnt) {
+		/*
+	 	 * Check whether to read the super block
+	 	 */
+		sb = get_super(dev);
+		if (!sb || !sb->s_root) {
+			error = -EINVAL;
+			sb = read_super(dev,type,flags,data,0);
+			if (!sb)
+				goto dput_and_out;
+		}
+
+		/*
+	 	 * We may have slept while reading the super block, 
+	 	 * so we check afterwards whether it's safe to mount.
+	 	 */
+		error = -EBUSY;
+		if (!fs_may_mount(dev))
+			goto dput_and_out;
+
 		vfsmnt->mnt_sb = sb;
 		vfsmnt->mnt_flags = flags;
 		d_mount(dir_d, sb->s_root);
 		error = 0;
 		goto out;		/* we don't dput(dir) - see umount */
-	}
+	} else
+		error = -ENOMEM;
 
 dput_and_out:
 	dput(dir_d);
@@ -1040,27 +1090,23 @@ __initfunc(static void do_mount_root(void))
 	if (MAJOR(ROOT_DEV) == UNNAMED_MAJOR) {
 		ROOT_DEV = 0;
 		if ((fs_type = get_fs_type("nfs"))) {
-			sb = &super_blocks[0];
-			while (sb->s_dev) sb++;
-			sb->s_dev = get_unnamed_dev();
-			sb->s_flags = root_mountflags & ~MS_RDONLY;
-			if (nfs_root_mount(sb) >= 0) {
-				sb->s_rd_only = 0;
-				sb->s_dirt = 0;
-				sb->s_type = fs_type;
-				current->fs->root = dget(sb->s_root);
-				current->fs->pwd = dget(sb->s_root);
-				ROOT_DEV = sb->s_dev;
-				printk (KERN_NOTICE "VFS: Mounted root (nfs filesystem).\n");
-				vfsmnt = add_vfsmnt(ROOT_DEV, "/dev/root", "/");
-				if (!vfsmnt)
-					panic("VFS: add_vfsmnt failed for NFS root.");
-				vfsmnt->mnt_sb = sb;
-				vfsmnt->mnt_flags = sb->s_flags;
-				return;
+			if ((vfsmnt = add_vfsmnt(ROOT_DEV, "/dev/root", "/"))) {
+				sb = vfsmnt->mnt_sb;
+				sb->s_dev = get_unnamed_dev();
+				sb->s_flags = root_mountflags & ~MS_RDONLY;
+				if (nfs_root_mount(sb) >= 0) {
+					sb->s_rd_only = 0;
+					sb->s_dirt = 0;
+					sb->s_type = fs_type;
+					current->fs->root = dget(sb->s_root);
+					current->fs->pwd = dget(sb->s_root);
+					ROOT_DEV = sb->s_dev;
+					printk (KERN_NOTICE "VFS: Mounted root (nfs filesystem).\n");
+					return;
+				}
+				sb->s_dev = 0;
+				put_unnamed_dev(sb->s_dev);
 			}
-			put_unnamed_dev(sb->s_dev);
-			sb->s_dev = 0;
 		}
 		if (!ROOT_DEV) {
 			printk(KERN_ERR "VFS: Unable to mount root fs via NFS, trying floppy.\n");
@@ -1084,60 +1130,61 @@ __initfunc(static void do_mount_root(void))
 	d_inode = get_empty_inode();
 	d_inode->i_rdev = ROOT_DEV;
 	filp.f_dentry = NULL;
-	if ( root_mountflags & MS_RDONLY)
+	if (root_mountflags & MS_RDONLY)
 		filp.f_mode = 1; /* read only */
 	else
 		filp.f_mode = 3; /* read write */
 	retval = blkdev_open(d_inode, &filp);
-	if (retval == -EROFS) {
+	if (retval == -EROFS){
 		root_mountflags |= MS_RDONLY;
 		filp.f_mode = 1;
 		retval = blkdev_open(d_inode, &filp);
 	}
 	iput(d_inode);
-	if (retval)
-	        /*
-		 * Allow the user to distinguish between failed open
-		 * and bad superblock on root device.
-		 */
-		printk("VFS: Cannot open root device %s\n",
-		       kdevname(ROOT_DEV));
-	else for (fs_type = file_systems ; fs_type ; fs_type = fs_type->next) {
-  		if (!(fs_type->fs_flags & FS_REQUIRES_DEV))
-  			continue;
-  		sb = read_super(ROOT_DEV,fs_type->name,root_mountflags,NULL,1);
-		if (sb) {
-			sb->s_flags = root_mountflags;
-			current->fs->root = dget(sb->s_root);
-			current->fs->pwd = dget(sb->s_root);
-			printk ("VFS: Mounted root (%s filesystem)%s.\n",
-				fs_type->name,
-				(sb->s_flags & MS_RDONLY) ? " readonly" : "");
-			vfsmnt = add_vfsmnt(ROOT_DEV, "/dev/root", "/");
-			if (!vfsmnt)
-				panic("VFS: add_vfsmnt failed for root fs");
-			vfsmnt->mnt_sb = sb;
-			vfsmnt->mnt_flags = root_mountflags;
-			return;
+
+	if ((vfsmnt = add_vfsmnt(ROOT_DEV, "/dev/root", "/"))) {
+		vfsmnt->mnt_flags = root_mountflags;
+		if (retval)
+	        	/*
+		 	 * Allow the user to distinguish between failed open
+		 	 * and bad superblock on root device.
+		 	 */
+			printk("VFS: Cannot open root device %s\n", kdevname(ROOT_DEV));
+		else for (fs_type = file_systems ; fs_type ; fs_type = fs_type->next) {
+			if (!(fs_type->fs_flags & FS_REQUIRES_DEV))
+  				continue;
+  			sb = read_super(ROOT_DEV, fs_type->name, root_mountflags, NULL, 1);
+			if (sb) {
+				sb->s_flags = root_mountflags;
+				current->fs->root = dget(sb->s_root);
+				current->fs->pwd = dget(sb->s_root);
+				printk ("VFS: Mounted root (%s filesystem)%s.\n",
+					fs_type->name, (sb->s_flags & MS_RDONLY) ? " readonly" : "");
+				return;
+			}
 		}
+		remove_vfsmnt(ROOT_DEV);
 	}
-	panic("VFS: Unable to mount root fs on %s",
-		kdevname(ROOT_DEV));
+	panic("VFS: Unable to mount root fs on %s", kdevname(ROOT_DEV));
 }
 
 
 __initfunc(void mount_root(void))
 {
-	struct super_block * sb = super_blocks;
-	int i;
+	struct vfsmount *tofree, *next;
 
-	memset(super_blocks, 0, sizeof(super_blocks));
-	/*
-	 * Initialize the dirty inode list headers for the super blocks
-	 */
-	for (i = NR_SUPER ; i-- ; sb++)
-		INIT_LIST_HEAD(&sb->s_dirty);
-
+	for (tofree = vfsmntlist;
+	     tofree != (struct vfsmount *)NULL;
+	     tofree = next) {
+		next = tofree->mnt_next;
+		kfree(tofree->mnt_devname);
+		kfree(tofree->mnt_dirname);
+		kfree_s(tofree->mnt_sb, sizeof(struct super_block));
+		kfree_s(tofree, sizeof(struct vfsmount));
+	}
+	vfsmntlist = (struct vfsmount *)NULL;
+	vfsmnttail = (struct vfsmount *)NULL;
+	mru_vfsmnt = (struct vfsmount *)NULL;
 	do_mount_root();
 }
 
@@ -1212,7 +1259,7 @@ __initfunc(static int do_change_root(kdev_t new_root_dev,const char *put_old))
 	printk(KERN_CRIT "Trouble: add_vfsmnt failed\n");
 	return -ENOMEM;
 }
-
+  
 int change_root(kdev_t new_root_dev,const char *put_old)
 {
 	if (initmem_freed) {
@@ -1221,5 +1268,4 @@ int change_root(kdev_t new_root_dev,const char *put_old)
 	}
 	return do_change_root(new_root_dev, put_old);
 }
-
 #endif
