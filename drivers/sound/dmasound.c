@@ -669,7 +669,7 @@ static long state_read(char *dest, unsigned long count);
 
 static int sound_open(struct inode *inode, struct file *file);
 static int sound_fsync(struct inode *inode, struct file *filp);
-static void sound_release(struct inode *inode, struct file *file);
+static int sound_release(struct inode *inode, struct file *file);
 static long long sound_lseek(struct inode *inode, struct file *file,
 			     long long offset, int orig);
 static long sound_read(struct inode *inode, struct file *file, char *buf,
@@ -3088,7 +3088,7 @@ static int sound_fsync(struct inode *inode, struct file *filp)
 }
 
 
-static void sound_release(struct inode *inode, struct file *file)
+static int sound_release(struct inode *inode, struct file *file)
 {
     int dev = MINOR(inode->i_rdev);
 
@@ -3107,12 +3107,12 @@ static void sound_release(struct inode *inode, struct file *file)
 	    sound_silence();
 	    break;
 	default:
-	    unknown_minor_dev("sound_release", dev);
-	    return;
+	    return unknown_minor_dev("sound_release", dev);
     }
 #ifdef MODULE
     MOD_DEC_USE_COUNT;
 #endif
+    return 0;
 }
 
 

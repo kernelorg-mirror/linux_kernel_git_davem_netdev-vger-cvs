@@ -37,7 +37,6 @@
 #include <asm/bootinfo.h>
 #include <asm/setup.h>
 #include <asm/atarihw.h>
-#include <asm/atarihdreg.h>
 #include <asm/atariints.h>
 
 #include <asm/system.h>
@@ -80,14 +79,11 @@ static int atari_mste_set_clock_mmss (unsigned long);
 static int atari_set_clock_mmss (unsigned long);
 extern void atari_mksound( unsigned int count, unsigned int ticks );
 static void atari_reset( void );
-#ifdef CONFIG_BLK_DEV_FD
-extern int atari_floppy_init (void);
+#ifdef CONFIG_ATARI_FLOPPY
 extern void atari_floppy_setup(char *, int *);
 #endif
 extern struct consw fb_con;
-extern struct fb_info *atari_fb_init(long *);
 static void atari_debug_init(void);
-extern void atari_video_setup(char *, int *);
 
 static struct console atari_console_driver;
 
@@ -95,6 +91,26 @@ static struct console atari_console_driver;
  * not be repeated; used by kgdb */
 int atari_SCC_reset_done = 0;
 
+#ifdef CONFIG_MAGIC_SYSRQ
+static int atari_sysrq_keys[] = {
+	19, /* R */
+	30, /* A */
+	48, /* B */
+	35, /* H */
+	24, /* O */
+	31, /* S */
+	22, /* U */
+	25, /* P */
+	20, /* T */
+	50, /* M */
+	2,  /* 1 */
+	11, /* 0 */
+	18, /* E */
+	37, /* K */
+	38, /* L */
+	-1
+};
+#endif
 
 extern void (*kd_mksound)(unsigned int, unsigned int);
 
@@ -267,15 +283,16 @@ __initfunc(void config_atari(void))
     mach_get_irq_list	 = atari_get_irq_list;
     mach_gettimeoffset   = atari_gettimeoffset;
     mach_reset           = atari_reset;
-#ifdef CONFIG_BLK_DEV_FD
-    mach_floppy_init	 = atari_floppy_init;
+#ifdef CONFIG_ATARI_FLOPPY
     mach_floppy_setup	 = atari_floppy_setup;
 #endif
     conswitchp	         = &fb_con;
-    mach_fb_init         = atari_fb_init;
     mach_max_dma_address = 0xffffff;
-    mach_video_setup	 = atari_video_setup;
     kd_mksound		 = atari_mksound;
+#ifdef CONFIG_MAGIC_SYSRQ
+	mach_sysrq_key = 98; /* HELP */
+	mach_sysrq_keys = atari_sysrq_keys;
+#endif
 
     /* ++bjoern: 
      * Determine hardware present
@@ -397,7 +414,7 @@ __initfunc(void config_atari(void))
 	ATARIHW_SET(BLITTER);
         printk( "BLITTER " );
     }
-    if (hwreg_present( (void *)(ATA_HD_BASE+ATA_HD_CMD) )) {
+    if (hwreg_present((void *)0xfff00039)) {
 	ATARIHW_SET(IDE);
         printk( "IDE " );
     }

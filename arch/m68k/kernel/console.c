@@ -126,6 +126,9 @@
 #include <asm/system.h>
 #include <asm/bitops.h>
 
+#define INCLUDE_LINUX_LOGO_DATA
+#include <asm/linux_logo.h>
+
 #include <linux/kbd_kern.h>
 #include <linux/vt_kern.h>
 #include <linux/consolemap.h>
@@ -2288,6 +2291,20 @@ static void console_bh(void)
 	}
 }
 
+int (*console_show_logo)(void) __initdata = NULL;
+
+__initfunc(void con_init_finish(void))
+{
+	char q[2] = { 0, 1 };
+
+	if (console_show_logo)
+		q[1] += console_show_logo();
+	conswitchp->con_putcs(vc_cons[fg_console].d, linux_logo_banner,
+			      sizeof(linux_logo_banner)-1, q[1]-1, q[0]);
+	putconsxy(0, q);
+}
+
+
 /*
  *  unsigned long con_init(unsigned long);
  *
@@ -2333,7 +2350,7 @@ __initfunc(unsigned long con_init(unsigned long kmem_start))
 	
 	if (tty_register_driver(&console_driver))
 		panic("Couldn't register console driver\n");
-	
+
 	kmem_start = conswitchp->con_startup (kmem_start, &display_desc);
 
 	timer_table[BLANK_TIMER].fn = blank_screen;
@@ -2354,6 +2371,7 @@ __initfunc(unsigned long con_init(unsigned long kmem_start))
 		/* ++Geert: sw->con_init determines console size */
 		sw = conswitchp;
 		cons_num = currcons;
+
 		sw->con_init (vc_cons[currcons].d);
 		size_row = cols<<1;
 		screenbuf_size = rows*size_row;
@@ -2370,11 +2388,13 @@ __initfunc(unsigned long con_init(unsigned long kmem_start))
 	csi_J(currcons, 0);
 	printable = 1;
 	update_screen(fg_console);
+
+	con_init_finish();
+
 	sw->con_cursor(vc_cons[currcons].d, CM_DRAW);
 	printable = 1;
 
 	/* If "serdebug" cmd line option was present, don't register for printk */
-#ifdef CONFIG_VT_CONSOLE
 	if (!serial_debug)
 		register_console(&vt_console_driver);
 	printk("Console: %s %s %ldx%ld, %d virtual console%s (max %d)\n",
@@ -2382,7 +2402,7 @@ __initfunc(unsigned long con_init(unsigned long kmem_start))
 		display_desc,
 		cols,rows,
 		MIN_NR_CONSOLES, (MIN_NR_CONSOLES == 1) ? "" : "s", MAX_NR_CONSOLES);
-#endif
+
 	init_bh(CONSOLE_BH, console_bh);
 	return kmem_start;
 }

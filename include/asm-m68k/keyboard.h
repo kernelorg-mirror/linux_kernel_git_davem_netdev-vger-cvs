@@ -49,8 +49,16 @@ static __inline__ void kbd_leds(unsigned char leds)
 	mach_kbd_leds(leds);
 }
 
+#ifdef CONFIG_MAGIC_SYSRQ
+static __inline__ int kbd_is_sysrq(unsigned char keycode)
+{
+    return( keycode == mach_sysrq_key );
+}
+#define kbd_sysrq_keys	mach_sysrq_keys
+#endif
+
 #define kbd_init_hw	mach_keyb_init
 
 #endif /* __KERNEL__ */
 
-#endif /* __ASMm68k_KEYBOARD_H */
+#endif /* __M68K_KEYBOARD_H */

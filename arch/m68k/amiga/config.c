@@ -31,13 +31,13 @@
 #include <asm/machdep.h>
 #include <linux/zorro.h>
 
-u_long amiga_model;
-u_long amiga_eclock;
-u_long amiga_masterclock;
-u_long amiga_colorclock;
-u_long amiga_chipset;
-u_char amiga_vblank;
-u_char amiga_psfreq;
+unsigned long amiga_model;
+unsigned long amiga_eclock;
+unsigned long amiga_masterclock;
+unsigned long amiga_colorclock;
+unsigned long amiga_chipset;
+unsigned char amiga_vblank;
+unsigned char amiga_psfreq;
 struct amiga_hw_present amiga_hw_present;
 
 static const char *amiga_models[] = {
@@ -54,8 +54,10 @@ extern int amiga_kbdrate (struct kbd_repeat *);
 /* amiga specific irq functions */
 extern void amiga_init_IRQ (void);
 extern void (*amiga_default_handler[]) (int, void *, struct pt_regs *);
-extern int amiga_request_irq (unsigned int irq, void (*handler)(int, void *, struct pt_regs *),
-                              unsigned long flags, const char *devname, void *dev_id);
+extern int amiga_request_irq (unsigned int irq,
+			      void (*handler)(int, void *, struct pt_regs *),
+                              unsigned long flags, const char *devname,
+			      void *dev_id);
 extern void amiga_free_irq (unsigned int irq, void *dev_id);
 extern void amiga_enable_irq (unsigned int);
 extern void amiga_disable_irq (unsigned int);
@@ -69,14 +71,12 @@ static void a2000_gettod (int *, int *, int *, int *, int *, int *);
 static int amiga_hwclk (int, struct hwclk_time *);
 static int amiga_set_clock_mmss (unsigned long);
 extern void amiga_mksound( unsigned int count, unsigned int ticks );
-#ifdef CONFIG_BLK_DEV_FD
-extern int amiga_floppy_init (void);
+#ifdef CONFIG_AMIGA_FLOPPY
 extern void amiga_floppy_setup(char *, int *);
 #endif
 static void amiga_reset (void);
 static void amiga_wait_key(void);
 extern struct consw fb_con;
-extern struct fb_info *amiga_fb_init(long *);
 extern void zorro_init(void);
 extern void amiga_init_sound(void);
 static void amiga_savekmsg_init(void);
@@ -84,12 +84,30 @@ static void amiga_mem_console_write(const char *b, unsigned int count);
 static void amiga_serial_console_write(const char *s, unsigned int count);
 static void amiga_debug_init(void);
 
-extern void amiga_video_setup(char *, int *);
-extern void amiga_init_sound(void);
-
 static struct console amiga_console_driver = {
     NULL, NULL, amiga_wait_key
 };
+
+#ifdef CONFIG_MAGIC_SYSRQ
+static int amiga_sysrq_keys[] = {
+	0x13, /* R */
+	0x20, /* A */
+	0x35, /* B */
+	0x25, /* H */
+	0x18, /* O */
+	0x21, /* S */
+	0x16, /* U */
+	0x19, /* P */
+	0x14, /* T */
+	0x37, /* M */
+	0x01, /* 1 */
+	0x0A, /* 0 */
+	0x12, /* E */
+	0x27, /* K */
+	0x28, /* L */
+	-1
+};
+#endif
 
 extern void (*kd_mksound)(unsigned int, unsigned int);
 
@@ -100,7 +118,7 @@ extern void (*kd_mksound)(unsigned int, unsigned int);
 int amiga_parse_bootinfo(const struct bi_record *record)
 {
     int unknown = 0;
-    const u_long *data = record->data;
+    const unsigned long *data = record->data;
 
     switch (record->tag) {
 	case BI_AMIGA_MODEL:
@@ -120,11 +138,11 @@ int amiga_parse_bootinfo(const struct bi_record *record)
 	    break;
 
 	case BI_AMIGA_VBLANK:
-	    amiga_vblank = *(const u_char *)data;
+	    amiga_vblank = *(const unsigned char *)data;
 	    break;
 
 	case BI_AMIGA_PSFREQ:
-	    amiga_psfreq = *(const u_char *)data;
+	    amiga_psfreq = *(const unsigned char *)data;
 	    break;
 
 	case BI_AMIGA_AUTOCON:
@@ -171,6 +189,7 @@ __initfunc(void config_amiga(void))
   case AMI_600:
   case AMI_1200:
     AMIGAHW_SET(A1200_IDE);
+    AMIGAHW_SET(PCMCIA);
   case AMI_500:
   case AMI_500PLUS:
   case AMI_1000:
@@ -300,6 +319,7 @@ __initfunc(void config_amiga(void))
   AMIGAHW_ANNOUNCE(ALICE_PAL, "ALICE_PAL ");
   AMIGAHW_ANNOUNCE(ALICE_NTSC, "ALICE_NTSC ");
   AMIGAHW_ANNOUNCE(MAGIC_REKICK, "MAGIC_REKICK ");
+  AMIGAHW_ANNOUNCE(PCMCIA, "PCMCIA ");
   if (AMIGAHW_SET(ZORRO))
     printk("ZORRO%s ", AMIGAHW_SET(ZORRO3) ? "3" : "");
   printk("\n");
@@ -338,15 +358,16 @@ __initfunc(void config_amiga(void))
 
   mach_hwclk           = amiga_hwclk;
   mach_set_clock_mmss  = amiga_set_clock_mmss;
-#ifdef CONFIG_BLK_DEV_FD
-  mach_floppy_init     = amiga_floppy_init;
+#ifdef CONFIG_AMIGA_FLOPPY
   mach_floppy_setup    = amiga_floppy_setup;
 #endif
   mach_reset           = amiga_reset;
   conswitchp           = &fb_con;
-  mach_fb_init         = amiga_fb_init;
-  mach_video_setup     = amiga_video_setup;
   kd_mksound           = amiga_mksound;
+#ifdef CONFIG_MAGIC_SYSRQ
+  mach_sysrq_key = 0x5f;	/* HELP */
+  mach_sysrq_keys = amiga_sysrq_keys;
+#endif
 
   /* Fill in the clock values (based on the 700 kHz E-Clock) */
   amiga_masterclock = 40*amiga_eclock;	/* 28 MHz */
@@ -360,12 +381,28 @@ __initfunc(void config_amiga(void))
   /* initialize chipram allocator */
   amiga_chip_init ();
 
+  /* debugging using chipram */
+  if (!strcmp( m68k_debug_device, "mem" ))
+	  if (!AMIGAHW_PRESENT(CHIP_RAM))
+		  printk("Warning: no chipram present for debugging\n");
+	  else {
+		  amiga_savekmsg_init();
+		  amiga_console_driver.write = amiga_mem_console_write;
+		  register_console(&amiga_console_driver);
+	  }
+
+  /* It must _not_ be initialized here as the chip mem is not yet free. */
+
+  /* our beloved beeper */
+  if (AMIGAHW_PRESENT(AMI_AUDIO))
+	  amiga_init_sound();
+
   /*
    * if it is an A3000, set the magic bit that forces
    * a hard rekick
    */
   if (AMIGAHW_PRESENT(MAGIC_REKICK))
-    *(u_char *)ZTWO_VADDR(0xde0002) |= 0x80;
+	  *(unsigned char *)ZTWO_VADDR(0xde0002) |= 0x80;
 
   zorro_init();
 #ifdef CONFIG_ZORRO
@@ -373,7 +410,7 @@ __initfunc(void config_amiga(void))
    * Identify all known AutoConfig Expansion Devices
    */
   zorro_identify();
-#endif /* CONFIG_ZORRO */
+#endif
 }
 
 static unsigned short jiffy_ticks;
@@ -383,7 +420,7 @@ __initfunc(static void amiga_sched_init(void (*timer_routine)(int, void *,
 {
 	jiffy_ticks = (amiga_eclock+HZ/2)/HZ;
 
-	ciab.cra &= 0xC0;	 /* turn off timer A, continuous mode, from Eclk */
+	ciab.cra &= 0xC0;   /* turn off timer A, continuous mode, from Eclk */
 	ciab.talo = jiffy_ticks % 256;
 	ciab.tahi = jiffy_ticks / 256;
 
@@ -392,7 +429,8 @@ __initfunc(static void amiga_sched_init(void (*timer_routine)(int, void *,
 	 * Please don't change this to use ciaa, as it interferes with the
 	 * SCSI code. We'll have to take a look at this later
 	 */
-	request_irq(IRQ_AMIGA_CIAB_TA, timer_routine, IRQ_FLG_LOCK, "timer", NULL);
+	request_irq(IRQ_AMIGA_CIAB_TA, timer_routine, IRQ_FLG_LOCK,
+		    "timer", NULL);
 	/* start timer */
 	ciab.cra |= 0x11;
 }
@@ -707,10 +745,10 @@ static void amiga_reset (void)
 #define SAVEKMSG_MAGIC2		0x4B4D5347	/* 'KMSG' */
 
 struct savekmsg {
-    u_long magic1;		/* SAVEKMSG_MAGIC1 */
-    u_long magic2;		/* SAVEKMSG_MAGIC2 */
-    u_long magicptr;		/* address of magic1 */
-    u_long size;
+    unsigned long magic1;		/* SAVEKMSG_MAGIC1 */
+    unsigned long magic2;		/* SAVEKMSG_MAGIC2 */
+    unsigned long magicptr;		/* address of magic1 */
+    unsigned long size;
     char data[0];
 };
 
@@ -803,15 +841,8 @@ __initfunc(static void amiga_debug_init(void))
 	if (!strcmp( m68k_debug_device, "ser" )) {
 		/* no initialization required (?) */
 		amiga_console_driver.write = amiga_serial_console_write;
-	} else if (!strcmp( m68k_debug_device, "mem" )) {
-		amiga_savekmsg_init();
-		amiga_console_driver.write = amiga_mem_console_write;
+		register_console(&amiga_console_driver);
 	}
-	register_console(&amiga_console_driver);
-
-	/* our beloved beeper */
-	if (AMIGAHW_PRESENT(AMI_AUDIO))
-		amiga_init_sound();
 }
 
 
@@ -888,6 +919,7 @@ static int amiga_get_hardware_list(char *buffer)
     AMIGAHW_ANNOUNCE(ALICE_PAL, "PAL Alice 8374");
     AMIGAHW_ANNOUNCE(ALICE_NTSC, "NTSC Alice 8374");
     AMIGAHW_ANNOUNCE(MAGIC_REKICK, "Magic Hard Rekick");
+    AMIGAHW_ANNOUNCE(PCMCIA, "PCMCIA Slot");
     if (AMIGAHW_PRESENT(ZORRO))
 	len += sprintf(buffer+len, "\tZorro%s AutoConfig: %d Expansion Device%s\n",
 		       AMIGAHW_PRESENT(ZORRO3) ? " III" : "",

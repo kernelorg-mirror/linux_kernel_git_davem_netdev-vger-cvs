@@ -26,14 +26,15 @@ endif
 
 LINKFLAGS = -T $(TOPDIR)/arch/m68k/vmlinux.lds
 
-CFLAGS += -pipe -fno-strength-reduce -ffixed-a2
+#CFLAGS += -pipe -fno-strength-reduce -ffixed-a2
+CFLAGS += -pipe -ffixed-a2
 
 ifdef CONFIG_OPTIMIZE_040
 CFLAGS := $(CFLAGS) -m68040
 endif
 
 ifdef CONFIG_OPTIMIZE_060
-CFLAGS := $(CFLAGS) -m68020-40
+CFLAGS := $(CFLAGS) -m68060
 endif
 
 ifdef CONFIG_KGDB
@@ -61,12 +62,6 @@ endif
 ifdef CONFIG_MAC
 CORE_FILES := $(CORE_FILES) arch/m68k/mac/mac.o
 SUBDIRS := $(SUBDIRS) arch/m68k/mac
-endif
-
-ifdef CONFIG_VT
-# add in console.a after {amiga,atari}.o that need it
-CORE_FILES := $(CORE_FILES) arch/m68k/console/console.a
-SUBDIRS := $(SUBDIRS) arch/m68k/console
 endif
 
 ifdef CONFIG_M68040
@@ -98,9 +93,6 @@ ifdef CONFIG_KGDB
 else
 	gzip -9c vmlinux >vmlinux.gz
 endif
-
-bootstrap: dummy
-	@$(MAKEBOOT) bootstrap
 
 archclean:
 	rm -f vmlinux.gz
