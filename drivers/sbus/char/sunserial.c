@@ -408,7 +408,7 @@ static _INLINE_ void receive_chars(struct sun_serial *info, struct pt_regs *regs
 			batten_down_hatches();
 			rs_recv_clear(info->zs_channel);
 			return;
-#if 0
+#if 1
 		} else if (ch == 1) {
 			show_state();
 			return;
@@ -826,15 +826,20 @@ static void change_speed(struct sun_serial *info)
 		 */
 		i = B9600;
 	}
-	info->zs_baud = baud_table[i];
-	info->clk_divisor = 16;
+	if (i == 0) {
+		/* XXX B0, hangup the line. */
+		do_serial_hangup(info);
+	} else if (baud_table[i]) {
+		info->zs_baud = baud_table[i];
+		info->clk_divisor = 16;
 
-	info->curregs[4] = X16CLK;
-	info->curregs[11] = TCBR | RCBR;
-	brg = BPS_TO_BRG(info->zs_baud, ZS_CLOCK/info->clk_divisor);
-	info->curregs[12] = (brg & 255);
-	info->curregs[13] = ((brg >> 8) & 255);
-	info->curregs[14] = BRSRC | BRENABL;
+		info->curregs[4] = X16CLK;
+		info->curregs[11] = TCBR | RCBR;
+		brg = BPS_TO_BRG(info->zs_baud, ZS_CLOCK/info->clk_divisor);
+		info->curregs[12] = (brg & 255);
+		info->curregs[13] = ((brg >> 8) & 255);
+		info->curregs[14] = BRSRC | BRENABL;
+	}
 
 	/* byte size and parity */
 	switch (cflag & CSIZE) {
