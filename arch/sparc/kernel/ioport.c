@@ -97,7 +97,6 @@ void *sparc_dvma_malloc (int len, char *name)
 {
 	unsigned long vaddr, base_address;
 
-	printk("dvma_malloc: len<%d> name<%s> ", len, name);
 	vaddr = dvma_next_free;
 	if (check_region (vaddr, len)){
 		printk ("alloc_dma: 0x%lx is already in use\n", vaddr);
@@ -118,7 +117,5 @@ void *sparc_dvma_malloc (int len, char *name)
 
 	request_region(base_address, len, name);
 
-	printk("returning<%08lx> pte<%08lx>\n", base_address,
-	       get_pte(base_address));
 	return (void *) base_address;
 }
