@@ -1,4 +1,4 @@
-/* $Id: starfire.c,v 1.6 2000-09-21 06:33:05 anton Exp $
+/* $Id: starfire.c,v 1.7 2000-09-22 23:02:13 davem Exp $
  * starfire.c: Starfire/E10000 support.
  *
  * Copyright (C) 1998 David S. Miller (davem@redhat.com)
@@ -30,11 +30,11 @@ void check_if_starfire(void)
 
 void starfire_cpu_setup(void)
 {
-	int i;
-
 	if (this_is_starfire) {
 /* We do this in starfire_translate - Anton */
 #if 0
+		int i;
+
 		/*
 		 * Now must fixup cpu MIDs.  OBP gave us a logical
 		 * linear cpuid number, not the real upaid.

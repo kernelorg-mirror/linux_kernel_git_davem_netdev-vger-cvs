@@ -1,4 +1,4 @@
-/* $Id: time.c,v 1.31 2000-09-21 06:25:14 anton Exp $
+/* $Id: time.c,v 1.32 2000-09-22 23:02:13 davem Exp $
  * time.c: UltraSparc timer and TOD clock support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -312,7 +312,8 @@ void __init clock_probe(void)
 		static char obp_gettod[256];
 		static u32 unix_tod;
 
-		sprintf(obp_gettod, "h# %08x unix-gettod", &unix_tod);
+		sprintf(obp_gettod, "h# %08x unix-gettod",
+			(unsigned int) (long) &unix_tod);
 		prom_feval(obp_gettod);
 		xtime.tv_sec = unix_tod;
 		xtime.tv_usec = 0;
