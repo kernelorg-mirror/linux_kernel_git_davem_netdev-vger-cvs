@@ -1,4 +1,4 @@
-/* $Id: irq.c,v 1.26 1997-08-07 08:06:21 davem Exp $
+/* $Id: irq.c,v 1.27 1997-08-08 00:00:46 davem Exp $
  * irq.c: UltraSparc IRQ handling/init/registry.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -179,7 +179,7 @@ static unsigned int *sysio_irq_to_imap(unsigned int irq)
 		return NULL;
 	sregs = SBus_chain->iommu->sysio_regs;
 	offset += ((unsigned long) sregs);
-	return ((unsigned int *)offset) + 1;
+	return ((unsigned int *)offset);
 }
 
 /* Convert Interrupt Mapping register pointer to assosciated
@@ -273,7 +273,7 @@ static void get_irq_translations(int *cpu_irq,
 			panic("BAD SYSIO IRQ offset...");
 		}
 		offset += ((unsigned long)sregs);
-		*imap = (((unsigned int *)offset)+1);
+		*imap = ((unsigned int *)offset);
 		*iclr = sysio_imap_to_iclr(*imap);
 		return;
 	}
