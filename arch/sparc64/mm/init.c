@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.189 2001-09-02 23:27:18 kanoj Exp $
+/*  $Id: init.c,v 1.190 2001-09-21 22:51:48 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996-1999 David S. Miller (davem@caip.rutgers.edu)
@@ -29,6 +29,9 @@
 #include <asm/mmu_context.h>
 #include <asm/dma.h>
 #include <asm/starfire.h>
+#include <asm/tlb.h>
+
+mmu_gather_t mmu_gathers[NR_CPUS];
 
 extern void device_scan(void);
 

@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.99 2001-07-17 16:17:33 anton Exp $
+/*  $Id: init.c,v 1.100 2001-09-21 22:51:47 davem Exp $
  *  linux/arch/sparc/mm/init.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -32,6 +32,9 @@
 #include <asm/page.h>
 #include <asm/pgtable.h>
 #include <asm/vaddrs.h>
+#include <asm/tlb.h>
+
+mmu_gather_t mmu_gathers[NR_CPUS];
 
 unsigned long *sparc_valid_addr_bitmap;
 
