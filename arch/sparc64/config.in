@@ -1,4 +1,4 @@
-# $Id: config.in,v 1.135 2001-03-16 06:21:58 davem Exp $
+# $Id: config.in,v 1.136 2001-03-24 06:04:24 davem Exp $
 # For a description of the syntax of this configuration file,
 # see the Configure script.
 #
@@ -77,6 +77,7 @@ if [ "$CONFIG_PCI" = "y" ]; then
    tristate 'SUNW, envctrl support' CONFIG_ENVCTRL
    tristate '7-Segment Display support' CONFIG_DISPLAY7SEG
    tristate 'CP1XXX Hardware Watchdog support' CONFIG_WATCHDOG_CP1XXX
+   tristate 'RIO Hardware Watchdog support' CONFIG_WATCHDOG_RIO
 fi
 endmenu
 
