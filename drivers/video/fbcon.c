@@ -1420,7 +1420,7 @@ static inline int fbcon_set_font(int unit, struct console_font_op *op)
     int w = op->width;
     int h = op->height;
     int size = h;
-    int i, j, k;
+    int i, k, j;
     u8 *new_data, *data = op->data, *p;
 
 #ifdef CONFIG_FBCON_FONTWIDTH8_ONLY
