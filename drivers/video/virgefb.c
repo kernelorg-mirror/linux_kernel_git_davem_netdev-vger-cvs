@@ -849,7 +849,7 @@ static void virgefb_set_disp(int con, struct fb_info *info)
 	switch (display->var.bits_per_pixel) {
 #ifdef CONFIG_FBCON_CFB8
 	    case 8:
-		if (display->var.accel_text & FB_ACCELF_TEXT) {
+		if (display->var.accel_flags & FB_ACCELF_TEXT) {
 		    display->dispsw = &fbcon_virge8;
 #warning FIXME: We should reinit the graphics engine here
 		} else
