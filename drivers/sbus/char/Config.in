@@ -4,6 +4,9 @@ bool 'Load All Supported Drivers' CONFIG_SUN_FB_DISPLAY
 
 if [ "$CONFIG_SUN_FB_DISPLAY" = "n" ]; then
 	bool 'cgsix support' SUN_FB_CGSIX
+	if [ "$SUN_FB_CGSIX" = "y" ]; then
+		bool 'GX acceleration for cgsix (EXPERIMENTAL)' CONFIG_SUN_FB_GX_ACCEL
+	fi
 	bool 'cgthree support' SUN_FB_CGTHREE
 	bool 'tcx support (implies cg3 at present)' SUN_FB_TCX
 	if [ "$SUN_FB_TCX" = "n" ]; then
@@ -34,6 +37,7 @@ if [ "$CONFIG_SUN_FB_DISPLAY" = "n" ]; then
 	fi
 else
 	define_bool SUN_FB_CGSIX y
+	bool 'GX acceleration for cgsix (EXPERIMENTAL)' CONFIG_SUN_FB_GX_ACCEL
 	define_bool SUN_FB_CGTHREE y
 	define_bool SUN_FB_TCX y
 	define_bool SUN_FB_CGFOURTEEN y

@@ -124,11 +124,11 @@ fb_ioctl (struct inode *inode, struct file *file, uint cmd, unsigned long arg)
 			return -EINVAL;
 		if (cmap->index + count > 256)
 			count = 256 - cmap->index;
-		i = verify_area (VERIFY_READ, rp = cmap->red, cmap->count);
+		i = verify_area (VERIFY_WRITE, rp = cmap->red, cmap->count);
 		if (i) return i;
-		i = verify_area (VERIFY_READ, gp = cmap->green, cmap->count);
+		i = verify_area (VERIFY_WRITE, gp = cmap->green, cmap->count);
 		if (i) return i;
-		i = verify_area (VERIFY_READ, bp = cmap->blue, cmap->count);
+		i = verify_area (VERIFY_WRITE, bp = cmap->blue, cmap->count);
 		if (i) return i;
 		end = cmap->index + count;
 		for (i = cmap->index; i < end; i++){
@@ -174,8 +174,10 @@ fb_ioctl (struct inode *inode, struct file *file, uint cmd, unsigned long arg)
 	default:
 		if (fb->ioctl){
 			i = fb->ioctl (inode, file, cmd, arg, fb);
-			if (i == -EINVAL)
+			if (i == -ENOSYS) {
 				printk ("[[FBIO: %8.8x]]\n", cmd);
+				return -EINVAL;
+			}
 			return i;
 		}
 		printk ("[[FBIO: %8.8x]]\n", cmd);

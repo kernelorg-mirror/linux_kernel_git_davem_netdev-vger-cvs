@@ -15,6 +15,8 @@
 #include "fb.h"
 #include "cg_common.h"
 
+static int cg6_cursor_shown = 0;
+
 /* Offset of interesting structures in the OBIO space */
 /*
  * Brooktree is the video dac and is funny to program on the cg6.
@@ -40,18 +42,76 @@ struct cg6_tec {
 };
 
 struct cg6_thc {
-        uint thc_xxx0[512];	/* ??? */
-	uint thc_hsync1;	/* hsync timing */
-	uint thc_hsync2;
-	uint thc_hsync3;
-	uint thc_vsync1;	/* vsync timing */
-	uint thc_vsync2;
-	uint thc_refresh;
-	uint thc_misc;
+        uint thc_xxx0[512];		/* ??? */
+	volatile uint thc_hsync1;	/* hsync timing */
+	volatile uint thc_hsync2;
+	volatile uint thc_hsync3;
+	volatile uint thc_vsync1;	/* vsync timing */
+	volatile uint thc_vsync2;
+	volatile uint thc_refresh;
+	volatile uint thc_misc;
 	uint thc_xxx1[56];
-	uint thc_cursxy;	/* cursor x,y position (16 bits each) */
-	uint thc_cursmask[32];	/* cursor mask bits */
-	uint thc_cursbits[32];	/* what to show where mask enabled */
+	volatile uint thc_cursxy;	/* cursor x,y position (16 bits each) */
+	volatile uint thc_cursmask[32];	/* cursor mask bits */
+	volatile uint thc_cursbits[32];	/* what to show where mask enabled */
+};
+
+struct cg6_fbc {
+	uint		xxx0[1];
+	volatile uint	mode;
+	volatile uint	clip;
+	uint		xxx1[1];	    
+	volatile uint	s;
+	volatile uint	draw;
+	volatile uint	blit;
+	volatile uint	font;
+	uint		xxx2[24];
+	volatile uint	x0, y0, z0, color0;
+	volatile uint	x1, y1, z1, color1;
+	volatile uint	x2, y2, z2, color2;
+	volatile uint	x3, y3, z3, color3;
+	volatile uint	offx, offy;
+	uint		xxx3[2];
+	volatile uint	incx, incy;
+	uint		xxx4[2];
+	volatile uint	clipminx, clipminy;
+	uint		xxx5[2];
+	volatile uint	clipmaxx, clipmaxy;
+	uint		xxx6[2];
+	volatile uint	fg;
+	volatile uint	bg;
+	volatile uint	alu;
+	volatile uint	pm;
+	volatile uint	pixelm;
+	uint		xxx7[2];
+	volatile uint	patalign;
+	volatile uint	pattern[8];
+	uint		xxx8[432];
+	volatile uint	apointx, apointy, apointz;
+	uint		xxx9[1];
+	volatile uint	rpointx, rpointy, rpointz;
+	uint		xxx10[5];
+	volatile uint	pointr, pointg, pointb, pointa;
+	volatile uint	alinex, aliney, alinez;
+	uint		xxx11[1];
+	volatile uint	rlinex, rliney, rlinez;
+	uint		xxx12[5];
+	volatile uint	liner, lineg, lineb, linea;
+	volatile uint	atrix, atriy, atriz;
+	uint		xxx13[1];
+	volatile uint	rtrix, rtriy, rtriz;
+	uint		xxx14[5];
+	volatile uint	trir, trig, trib, tria;
+	volatile uint	aquadx, aquady, aquadz;
+	uint		xxx15[1];
+	volatile uint	rquadx, rquady, rquadz;
+	uint		xxx16[5];
+	volatile uint	quadr, quadg, quadb, quada;
+	volatile uint	arectx, arecty, arectz;
+	uint		xxx17[1];
+	volatile uint	rrectx, rrecty, rrectz;
+	uint		xxx18[5];
+	volatile uint	rectr, rectg, rectb, recta;
 };
 
 static void
@@ -156,6 +216,22 @@ cg6_loadcmap (void *fbinfo, int index, int count)
 	}
 }
 
+static void
+cg6_loadcursormap (void *fbinfo, unsigned char *red, unsigned char *green, unsigned char *blue)
+{
+	fbinfo_t *fb = (fbinfo_t *) fbinfo;
+	struct bt_regs *bt = fb->info.cg6.bt;
+	
+	bt->addr = 1 << 24;
+	bt->cursor = red[0] << 24;
+	bt->cursor = green[0] << 24;
+	bt->cursor = blue[0] << 24;
+	bt->addr = 3 << 24;
+	bt->cursor = red[1] << 24;
+	bt->cursor = green[1] << 24;
+	bt->cursor = blue[1] << 24;
+}
+
 /* Load cursor information */
 static void
 cg6_setcursor (struct cg6_info *info)
@@ -178,7 +254,7 @@ static int
 cg6_scursor (struct fbcursor *cursor, fbinfo_t *fb)
 {
 	int op = cursor->set;
-	volatile struct cg6_thc *thc = fb->info.cg6.thc;
+	struct cg6_thc *thc = fb->info.cg6.thc;
 	struct cg6_cursor *cursor_info = &fb->info.cg6.cursor;
 	int i, bytes = 0;
 	
@@ -193,6 +269,16 @@ cg6_scursor (struct fbcursor *cursor, fbinfo_t *fb)
 		i = verify_area (VERIFY_READ, cursor->mask, bytes);
 		if (i) return i;
 	}
+	if (op & FB_CUR_SETCMAP){
+		if (cursor->cmap.index && cursor->cmap.count != 2)
+			return -EINVAL;
+		i = verify_area (VERIFY_READ, cursor->cmap.red, 2);
+		if (i) return i;
+		i = verify_area (VERIFY_READ, cursor->cmap.green, 2);
+		if (i) return i;
+		i = verify_area (VERIFY_READ, cursor->cmap.blue, 2);
+		if (i) return i;
+	}
 	if (op & (FB_CUR_SETCUR | FB_CUR_SETPOS | FB_CUR_SETHOT)){
 		if (op & FB_CUR_SETCUR)
 			cursor_info->enable = cursor->enable;
@@ -201,6 +287,9 @@ cg6_scursor (struct fbcursor *cursor, fbinfo_t *fb)
 		if (op & FB_CUR_SETHOT)
 			cursor_info->chot = cursor->hot;
 		cg6_setcursor (&fb->info.cg6);
+	}
+	if (op & FB_CUR_SETCMAP){
+		cg6_loadcursormap (fb, cursor->cmap.red, cursor->cmap.green, cursor->cmap.blue);
 	}
 	if (op & FB_CUR_SETSHAPE){
 		uint u;
@@ -240,21 +329,62 @@ cg6_ioctl (struct inode *inode, struct file *file, unsigned cmd, unsigned long a
 		break;
 
 	case FBIOSCURSOR:
+ 		if (vt_cons[fg_console]->vc_mode == KD_TEXT)
+ 			return -EINVAL; /* Don't let graphics programs hide our nice text cursor */
+ 		cg6_cursor_shown = 0; /* Forget state of our text cursor */
 		return cg6_scursor ((struct fbcursor *) arg, fb);
 
 	case FBIOSCURPOS:
-		/*
+                /* Don't let graphics programs move our nice text cursor */
+ 		if (vt_cons[fg_console]->vc_mode == KD_TEXT)
+ 			return -EINVAL; 
 		i= verify_area (VERIFY_READ, (void *) arg, sizeof (struct fbcurpos));
 		if (i) return i;
-		*/
 		fb->info.cg6.cursor.cpos = *(struct fbcurpos *)arg;
 		cg6_setcursor (&fb->info.cg6);
 		break;
 	default:
-		return -EINVAL;
+		return -ENOSYS;
 	}
 	return 0;
 }
+
+#ifdef CONFIG_SUN_FB_GX_ACCEL
+#define CHAR_HEIGHT 16
+
+static unsigned char cg6_cursor_cmap[2] = { 0, 0xff };
+
+void
+cg6_hide_cursor (void)
+{
+	(fbinfo[0].info.cg6.thc)->thc_cursxy = ((65536-32) << 16) | (65536-32);
+	cg6_cursor_shown = 0;
+}
+
+void
+cg6_set_cursor (int xoff, int yoff)
+{
+	register struct cg6_thc * thc = fbinfo[0].info.cg6.thc;
+	register int i;
+	if (!cg6_cursor_shown) {
+		for (i = 0; i < CHAR_HEIGHT - 2; i++) {
+			thc->thc_cursmask[i] = 0;
+			thc->thc_cursbits[i] = 0;
+		}
+		thc->thc_cursmask[i] = 0xff000000;
+		thc->thc_cursbits[i++] = 0xff000000;
+		thc->thc_cursmask[i] = 0xff000000;
+		thc->thc_cursbits[i++] = 0xff000000;
+		for (; i < 32; i++) {
+			thc->thc_cursmask[i] = 0;
+			thc->thc_cursbits[i] = 0;
+		}
+		cg6_loadcursormap(&fbinfo[0], cg6_cursor_cmap, cg6_cursor_cmap, cg6_cursor_cmap);
+		cg6_cursor_shown = 1;
+	}
+	thc->thc_cursxy = (xoff << 16) | (yoff & 0xffff);
+}
+#endif
 
 void
 cg6_setup (fbinfo_t *fb, int slot, uint cg6, int cg6_io)
@@ -290,7 +420,108 @@ cg6_setup (fbinfo_t *fb, int slot, uint cg6, int cg6_io)
 		fb->base = (uint) sparc_alloc_io ((void *) cg6+CG6_RAM_OFFSET, 0,
                     fb->type.fb_size, "cgsix_ram", cg6_io, 0);
 	}
-	if (!slot)
+	if (!slot) {
 		fb_restore_palette = cg6_restore_palette;
+#ifdef CONFIG_SUN_FB_GX_ACCEL		
+		hw_hide_cursor_func = cg6_hide_cursor;
+		hw_set_cursor_func = cg6_set_cursor;
+#endif
+	}
 }
 
+#ifdef CONFIG_SUN_FB_GX_ACCEL
+extern unsigned char vga_font[];
+
+#define GX_BLITC_START(attr) \
+	{ \
+		register struct cg6_fbc *gx = fbinfo[0].info.cg6.fbc; \
+		register uint i; \
+		do { \
+			i = gx->s; \
+		} while (i & 0x10000000); \
+		gx->fg = attr & 0xf; \
+		gx->bg = (attr>>4); \
+		gx->mode = 0x140000; \
+		gx->alu = 0xe880fc30; \
+		gx->pixelm = ~(0); \
+		gx->s = 0; \
+		gx->clip = 0; \
+		gx->pm = 0xff;
+#define GX_BLITC_BODY4(count,x,y,start,action) \
+		while (count >= 4) { \
+			count -= 4; \
+		    	gx->incx = 0; \
+		    	gx->incy = 1; \
+		    	gx->x0 = x; \
+		    	gx->x1 = (x += 32) - 1; \
+		    	gx->y0 = y; \
+		    	start; \
+		    	for (i = 0; i < CHAR_HEIGHT; i++) { \
+		    		action; \
+		    	} \
+		}
+#define GX_BLITC_BODY1(x,y,action) \
+		    	gx->incx = 0; \
+		    	gx->incy = 1; \
+		    	gx->x0 = x; \
+		    	gx->x1 = (x += 8) - 1; \
+		    	gx->y0 = y; \
+		    	for (i = 0; i < CHAR_HEIGHT; i++) { \
+		    		action; \
+		    	}
+#define GX_BLITC_END \
+	}
+	
+int gx_blitc(unsigned short charattr, int xoff, int yoff)
+{
+	unsigned char attrib = charattr >> 8;
+	unsigned char *p = &vga_font[((unsigned char)charattr) << 4];
+	GX_BLITC_START(attrib)
+	GX_BLITC_BODY1(xoff, yoff, gx->font=((*p++) << 24))
+	GX_BLITC_END
+	return 0;
+}
+
+void gx_setw(int xoff, int yoff, unsigned short c, int count)
+{
+	unsigned char attrib = c >> 8;
+	unsigned char *p = &vga_font[((unsigned char)c) << 4];
+	register unsigned char *q;
+	register uint l;
+	GX_BLITC_START(attrib)
+	if (count >= 4) {
+		GX_BLITC_BODY4(count, xoff, yoff, q = p, 
+			l = *q++;
+			l |= l << 8;
+			l |= l << 16;
+			gx->font=l)
+	}
+	while (count) {
+		count--;
+		q = p;
+		GX_BLITC_BODY1(xoff, yoff, gx->font=((*q++) << 24));
+	}
+	GX_BLITC_END
+}
+
+void gx_cpyw(int xoff, int yoff, unsigned short *p, int count)
+{
+	unsigned char attrib = *p >> 8;
+	unsigned char *p1, *p2, *p3, *p4;
+	GX_BLITC_START(attrib)
+	if (count >= 4) {
+		GX_BLITC_BODY4(count, xoff, yoff, 
+			p1 = &vga_font[((unsigned char)*p++) << 4];
+			p2 = &vga_font[((unsigned char)*p++) << 4];
+			p3 = &vga_font[((unsigned char)*p++) << 4];
+			p4 = &vga_font[((unsigned char)*p++) << 4], 
+			gx->font=((uint)*p4++) | ((((uint)*p3++) | ((((uint)*p2++) | (((uint)*p1++) << 8)) << 8)) << 8))
+	}
+	while (count) {
+		count--;
+		p1 = &vga_font[((unsigned char)*p++) << 4];
+		GX_BLITC_BODY1(xoff, yoff, gx->font=((*p1++) << 24));
+	}
+	GX_BLITC_END
+}
+#endif /* CONFIG_SUN_FB_GX_ACCEL */

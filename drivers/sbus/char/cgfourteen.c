@@ -134,7 +134,7 @@ cg14_ioctl (struct inode *inode, struct file *file, unsigned cmd, unsigned long 
 			break;
 
 		default:
-			return -EINVAL;
+			return -ENOSYS;
 		}
 	}
 	break;

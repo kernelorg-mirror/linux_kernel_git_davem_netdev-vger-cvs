@@ -24,6 +24,11 @@
 #include <asm/segment.h>
 #include <asm/system.h>
 
+/* The sparc has a smaller termios structure exported to user space */
+#ifndef SIZEOF_USER_TERMIOS
+#define SIZEOF_USER_TERMIOS sizeof (struct termios)
+#endif
+
 #undef TTY_DEBUG_WAIT_UNTIL_SENT
 
 #undef	DEBUG
@@ -157,13 +162,16 @@ static int set_termios(struct tty_struct * tty, unsigned long arg, int opt)
 		tmp_termios = *tty->termios;
 		memcpy_fromfs(&tmp_termio, (struct termio *) arg,
 			      sizeof (struct termio));
+		
 		trans_from_termio(&tmp_termio, &tmp_termios);
 	} else {
+		struct termios tmp_termios_2;
+		
 		retval = verify_area(VERIFY_READ, (void *) arg, sizeof(struct termios));
 		if (retval)
 			return retval;
-		memcpy_fromfs(&tmp_termios, (struct termios *) arg,
-			      sizeof (struct termios));
+		memcpy_fromfs(&tmp_termios_2, (struct termios *) arg, SIZEOF_USER_TERMIOS);
+		termios_from_userland (&tmp_termios_2, &tmp_termios);
 	}
 
 	if ((opt & TERMIOS_FLUSH) && tty->ldisc.flush_buffer)
@@ -327,9 +335,7 @@ static int set_tchars(struct tty_struct * tty, struct tchars * tchars)
 	tty->termios->c_cc[VQUIT] = tmp.t_quitc;
 	tty->termios->c_cc[VSTART] = tmp.t_startc;
 	tty->termios->c_cc[VSTOP] = tmp.t_stopc;
-#if 0 /* XXX SunOS weirdness going on here... */
 	tty->termios->c_cc[VEOF] = tmp.t_eofc;
-#endif
 	tty->termios->c_cc[VEOL2] = tmp.t_brkc;	/* what is brkc anyway? */
 	return 0;
 }
@@ -408,12 +414,10 @@ int n_tty_ioctl(struct tty_struct * tty, struct file * file,
 #endif
 		case TCGETS:
 			retval = verify_area(VERIFY_WRITE, (void *) arg,
-					     sizeof (struct termios));
+					     SIZEOF_USER_TERMIOS);
 			if (retval)
 				return retval;
-			memcpy_tofs((struct termios *) arg,
-				    real_tty->termios,
-				    sizeof (struct termios));
+			termios_to_userland ((struct termios *)arg, real_tty->termios);
 			return 0;
 		case TCSETSF:
 			opt |= TERMIOS_FLUSH;
@@ -500,23 +504,23 @@ int n_tty_ioctl(struct tty_struct * tty, struct file * file,
 			return 0;
 		case TIOCGLCKTRMIOS:
 			retval = verify_area(VERIFY_WRITE, (void *) arg,
-					     sizeof (struct termios));
+					     SIZEOF_USER_TERMIOS);
 			if (retval)
 				return retval;
 			memcpy_tofs((struct termios *) arg,
 				    real_tty->termios_locked,
-				    sizeof (struct termios));
+				    SIZEOF_USER_TERMIOS);
 			return 0;
 		case TIOCSLCKTRMIOS:
 			if (!suser())
 				return -EPERM;
 			retval = verify_area(VERIFY_READ, (void *) arg,
-					     sizeof (struct termios));
+					     SIZEOF_USER_TERMIOS);
 			if (retval)
 				return retval;
 			memcpy_fromfs(real_tty->termios_locked,
 				      (struct termios *) arg,
-				      sizeof (struct termios));
+				      SIZEOF_USER_TERMIOS);
 			return 0;
 		case TIOCPKT:
 			if (tty->driver.type != TTY_DRIVER_TYPE_PTY ||

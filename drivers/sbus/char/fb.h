@@ -1,3 +1,4 @@
+#define CONFIG_SUN_FB_GX_ACCEL
 /* sun_framebuffer.h
  * (C) 1996 Dave Redman     (djhr@tadpole.co.uk)
  * (C) 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -29,7 +30,7 @@ struct cg6_cursor {
 
 struct cg6_info {
 	struct bt_regs *bt;	/* color control */
-	void *fbc;
+	struct cg6_fbc *fbc;
 	struct cg6_fhc *fhc;
 	struct cg6_tec *tec;
 	struct cg6_thc *thc;
@@ -126,4 +127,12 @@ union fb_cmap
     
 extern union fb_cmap color_map;
 
+extern void (*hw_hide_cursor_func)(void);
+extern void (*hw_set_cursor_func)(int, int);
+
+#ifdef CONFIG_SUN_FB_GX_ACCEL
+extern int gx_blitc(unsigned short charattr, int xoff, int yoff);
+extern void gx_setw(int xoff, int yoff, unsigned short c, int count);
+extern void gx_cpyw(int xoff, int yoff, unsigned short *p, int count);
+#endif
 #endif __SPARC_FB_H_

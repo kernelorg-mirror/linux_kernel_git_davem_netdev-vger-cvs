@@ -91,6 +91,9 @@ extern bwtwo_setup (fbinfo_t *, int, uint, int);
 
 fbinfo_t fbinfo [FRAME_BUFFERS];
 
+void (*hw_hide_cursor_func)(void) = NULL;
+void (*hw_set_cursor_func)(int,int) = NULL;
+
 /* We need to keep a copy of the color map to answer ioctl requests */
 union fb_cmap color_map;
 
@@ -164,6 +167,11 @@ void set_palette (void);
 #define COLOR_FBUF_OFFSET(cindex) \
         (((skip_bytes) + (((cindex)>>7) * bytes_per_row)) + \
 	 ((x_margin) + (((cindex)&127) << 3)))
+	 
+#ifdef CONFIG_SUN_FB_GX_ACCEL
+int gx_accel = 0;
+#endif
+	 
 
 void
 __set_origin(unsigned short offset)
@@ -185,16 +193,21 @@ hide_cursor(void)
 	unsigned long flags;
 	int j;
 
+	if (hw_hide_cursor_func) {
+		(*hw_hide_cursor_func)();
+		return;
+	}
+	
+	if (vt_cons[fg_console]->vc_mode == KD_GRAPHICS)
+		return; /* Don't paint anything on fb which is not ours,
+			   but turn off the hw cursor in such case */
+	
 	save_flags(flags); cli();
 
 	if(cursor_pos == -1) {
 		restore_flags (flags);
 		return;
 	}
-	/* We just zero out the area for now.  Certain graphics
-	 * cards like the cg6 have a hardware cursor that we could
-	 * use, but this is an optimization for some time later.
-	 */
 	switch (con_depth){
 	case 1: {
 		unsigned char *dst;
@@ -250,6 +263,17 @@ set_cursor(int currcons)
 
 	if (__real_origin != __origin)
 		__set_origin(__real_origin);
+		
+	if (hw_set_cursor_func) {
+		if (!deccm)
+			hide_cursor();
+		else {
+			idx = (pos - video_mem_base) >> 1;
+			
+			(*hw_set_cursor_func)(x_margin + ((idx % video_num_columns) << 3), y_margin + ((idx / video_num_columns) * CHAR_HEIGHT));
+		}
+		return;
+	}
 
 	save_flags(flags); cli();
 
@@ -295,7 +319,8 @@ set_cursor(int currcons)
 
 /*
  * Render the current screen
- * Only used at startup to avoid the caching that is being done in selection.h
+ * Only used at startup and when switching from KD_GRAPHICS to KD_TEXT
+ * to avoid the caching that is being done in selection.h
  */
 void
 render_screen(void)
@@ -454,6 +479,27 @@ sun_clear_screen(void)
 		(con_depth * con_height * con_width) / 8);
 	/* also clear out the "shadow" screen memory */
 	memset((char *)video_mem_base, 0, (video_mem_term - video_mem_base));
+}
+
+void
+sun_clear_margin(void)
+{
+	int h, he, i;
+	unsigned char *p;
+	
+	memset (con_fb_base, 
+		(con_depth == 1) ? ~(0) : (0), skip_bytes - x_margin);
+	memset (con_fb_base + chars_per_line * con_height - skip_bytes + x_margin,
+		(con_depth == 1) ? ~(0) : (0), skip_bytes - x_margin);
+	he = con_height - 2 * y_margin;
+	i = 2 * x_margin;
+	if (con_depth == 1) {
+		for (p = con_fb_base + skip_bytes - x_margin, h = 0; h <= he; p += chars_per_line, h++)
+			memset (p, ~(0), i);			
+	} else {
+		for (p = con_fb_base + skip_bytes - x_margin, h = 0; h <= he; p += chars_per_line, h++)
+			memset (p, 0, i);
+	}
 }
 
 /*
@@ -758,6 +804,9 @@ sparc_console_probe(void)
 #endif
 #ifdef SUN_FB_CGSIX
 	case FBTYPE_SUNFAST_COLOR:
+#ifdef CONFIG_SUN_FB_GX_ACCEL
+		gx_accel = 1;
+#endif
 		cg6_setup (&fbinfo [0], 0, fbbase, fbiospace);
 		break;
 #endif
@@ -834,11 +883,20 @@ sun_blitc(uint charattr, unsigned long addr)
 	int j, idx;
 	unsigned char *font_row;
 
+  	/* Invalidate the cursor position if necessary. */
 	idx = (addr - video_mem_base) >> 1;
 
 	/* Invalidate the cursor position if necessary. */
 	if(idx == cursor_pos)
 		cursor_pos = -1;
+		
+#ifdef CONFIG_SUN_FB_GX_ACCEL
+	if (gx_accel)
+		return gx_blitc(charattr, 
+			        x_margin + (((addr - video_mem_base) % video_size_row)<<2),
+		 	        y_margin + CHAR_HEIGHT * ((addr - video_mem_base) / video_size_row));
+#endif	
+
 	font_row = &vga_font[(charattr & 0xff) << 4];
 
 	switch (con_depth){
@@ -877,6 +935,153 @@ sun_blitc(uint charattr, unsigned long addr)
 	} /* case */
 	} /* switch */
 	return (0);
+}
+/* #undef CONFIG_SUN_FB_GX_ACCEL */
+void memsetw(void * s, unsigned short c, unsigned int count)
+{
+	unsigned short * addr = (unsigned short *) s;
+
+	count /= 2;
+	if (vt_cons[fg_console]->vc_mode == KD_GRAPHICS) {
+		while (count) {
+			count--;
+			*addr++ = c;
+		}
+		return;
+	}
+	if ((unsigned long) addr + count > video_mem_term ||
+	    (unsigned long) addr < video_mem_base) {
+	    	if ((unsigned long) addr + count <= video_mem_term ||
+	    	    (unsigned long) addr > video_mem_base) {
+			while (count) {
+				count--;
+				*addr++ = c;
+			}
+			return;
+	    	} else {
+			while (count) {
+				count--;
+				scr_writew(c, addr++);
+			}
+		}
+#ifdef CONFIG_SUN_FB_GX_ACCEL
+#define GX_SETW gx_setw(x_margin + ((xoff - (addr - last)) << 3), y_margin + CHAR_HEIGHT * yoff, c, addr - last);
+	} else if (gx_accel) {
+		int yoff = (addr - (unsigned short *)video_mem_base) / video_num_columns;
+		int xoff = (addr - (unsigned short *)video_mem_base) % video_num_columns;
+		unsigned short * last = addr;
+		
+		while (count) {
+			count--;
+			if (*addr != c) {
+				if (xoff == video_num_columns) {
+					if (last != addr)
+						GX_SETW
+					xoff = 0;
+					yoff++;
+					last = addr;
+				}
+				*addr++ = c;
+				xoff++;
+			} else {
+				if (last != addr)
+					GX_SETW
+				if (xoff == video_num_columns) {
+					xoff = 0;
+					yoff++;
+				}
+				addr++;
+				xoff++;
+				last = addr;
+			}
+		}
+		if (last != addr)
+			GX_SETW
+#endif /* CONFIG_SUN_FB_GX_ACCEL */		
+	} else {
+		while (count) {
+			count--;
+			if (*addr != c) {
+				sun_blitc(c, (unsigned long)addr);
+				*addr++ = c;
+			} else
+				addr++;
+		}
+	}
+}
+
+void memcpyw(unsigned short *to, unsigned short *from, unsigned int count)
+{
+	if (vt_cons[fg_console]->vc_mode == KD_GRAPHICS) {
+		memcpy(to, from, count);
+		return;
+	}
+	if ((unsigned long) to + count > video_mem_term ||
+	    (unsigned long) to < video_mem_base) {
+	    	if ((unsigned long) to + count <= video_mem_term ||
+	    	    (unsigned long) to > video_mem_base)
+	    	    	memcpy(to, from, count);
+	    	else {
+	    		count /= 2;
+			while (count) {
+				count--;
+				scr_writew(scr_readw(from++), to++);
+			}
+		}
+#ifdef CONFIG_SUN_FB_GX_ACCEL
+#define GX_CPYW gx_cpyw(x_margin + ((xoff - (to - last)) << 3), y_margin + CHAR_HEIGHT * yoff, last, to - last);
+	} else if (gx_accel) {
+		int yoff = (to - (unsigned short *)video_mem_base) / video_num_columns;
+		int xoff = (to - (unsigned short *)video_mem_base) % video_num_columns;
+		unsigned short * last = to;
+		
+		count /= 2;
+		while (count) {
+			count--;
+			if (*to != *from) {
+				if (xoff == video_num_columns) {
+					if (last != to)
+						GX_CPYW
+					xoff = 0;
+					yoff++;
+					last = to;
+				} else if ((*to & 0xff00) != (*from & 0xff00)) {
+					if (last != to) {
+						GX_CPYW
+						last = to;
+					}
+				}
+				*to++ = *from++;
+				xoff++;
+			} else {
+				if (last != to)
+					GX_CPYW
+				if (xoff == video_num_columns) {
+					xoff = 0;
+					yoff++;
+				}
+				to++;
+				xoff++;
+				last = to;
+				from++;
+			}
+		}
+		if (last != to)
+			GX_CPYW
+#endif /* CONFIG_SUN_FB_GX_ACCEL */		
+	} else {
+		count /= 2;
+		while (count) {
+			count--;
+			if (*to != *from) {
+				sun_blitc(*from, (unsigned long)to);
+				*to++ = *from++;
+			} else {
+				from++;
+				to++;
+			}
+		}
+	}
 }
 
 unsigned char vga_font[cmapsz] = {

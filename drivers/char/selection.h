@@ -102,23 +102,24 @@ static inline unsigned short scr_readw(unsigned short * addr)
 #include "vt_kern.h"
 #include <linux/kd.h>
 extern int sun_blitc(unsigned int, unsigned long);
+extern void memsetw(void * s, unsigned short c, unsigned int count);
+extern void memcpyw(unsigned short *to, unsigned short *from, unsigned int count);
 extern unsigned long video_mem_term;
 
 /* Basically the same as the TGA stuff. */
 static inline void scr_writew(unsigned short val, unsigned short * addr)
 {
-        int different; 
         /*
          * always deposit the char/attr, then see if it was to "screen" mem.
 	 * if so, then render the char/attr onto the real screen.
          */
-	different = (*addr != val);
-        *addr = val;
-        if ((unsigned long)addr < video_mem_term &&
-	    (unsigned long)addr >= video_mem_base) {
-	        if (different && vt_cons [fg_console]->vc_mode == KD_TEXT)
-	                sun_blitc(val, (unsigned long) addr);
-        }
+	if (*addr != val) {
+        	*addr = val;
+		if ((unsigned long)addr < video_mem_term &&
+		    (unsigned long)addr >= video_mem_base &&
+		    vt_cons [fg_console]->vc_mode == KD_TEXT)
+			sun_blitc(val, (unsigned long) addr);
+	}
 }
 
 static inline unsigned short scr_readw(unsigned short * addr)
@@ -201,6 +202,7 @@ static inline unsigned short scr_readw(unsigned short * addr)
 #endif /* __alpha__ */
 #endif /* CONFIG_TGA_CONSOLE */
 
+#ifndef CONFIG_SUN_CONSOLE
 static inline void memsetw(void * s, unsigned short c, unsigned int count)
 {
 	unsigned short * addr = (unsigned short *) s;
@@ -221,3 +223,4 @@ static inline void memcpyw(unsigned short *to, unsigned short *from,
 		scr_writew(scr_readw(from++), to++);
 	}
 }
+#endif /* CONFIG_SUN_CONSOLE */
