@@ -1,4 +1,4 @@
-/* $Id: iommu.c,v 1.3 1997-11-07 15:01:30 jj Exp $
+/* $Id: iommu.c,v 1.4 1997-11-21 17:31:31 jj Exp $
  * iommu.c:  IOMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -19,6 +19,7 @@
 /* srmmu.c */
 extern int viking_mxcc_present;
 extern void (*flush_page_for_dma)(unsigned long page);
+extern int flush_page_for_dma_global;
 /* viking.S */
 extern void viking_flush_page(unsigned long page);
 extern void viking_mxcc_flush_page(unsigned long page);
@@ -130,7 +131,18 @@ iommu_init(int iommund, unsigned long memory_start,
 	return memory_start;
 }
 
-static __u32 iommu_get_scsi_one(char *vaddr, unsigned long len, struct linux_sbus *sbus)
+static __u32 iommu_get_scsi_one_noflush(char *vaddr, unsigned long len, struct linux_sbus *sbus)
+{
+	return (__u32)vaddr;
+}
+
+static __u32 iommu_get_scsi_one_gflush(char *vaddr, unsigned long len, struct linux_sbus *sbus)
+{
+	flush_page_for_dma(0);
+	return (__u32)vaddr;
+}
+
+static __u32 iommu_get_scsi_one_pflush(char *vaddr, unsigned long len, struct linux_sbus *sbus)
 {
 	unsigned long page = ((unsigned long) vaddr) & PAGE_MASK;
 
@@ -141,18 +153,34 @@ static __u32 iommu_get_scsi_one(char *vaddr, unsigned long len, struct linux_sbu
 	return (__u32)vaddr;
 }
 
-static void iommu_get_scsi_sgl(struct mmu_sglist *sg, int sz, struct linux_sbus *sbus)
+static void iommu_get_scsi_sgl_noflush(struct mmu_sglist *sg, int sz, struct linux_sbus *sbus)
 {
-        unsigned long page;
+	for (; sz >= 0; sz--)
+		sg[sz].dvma_addr = (__u32) (sg[sz].addr);
+}
+
+static void iommu_get_scsi_sgl_gflush(struct mmu_sglist *sg, int sz, struct linux_sbus *sbus)
+{
+	flush_page_for_dma(0);
+	for (; sz >= 0; sz--)
+		sg[sz].dvma_addr = (__u32) (sg[sz].addr);
+}
+
+static void iommu_get_scsi_sgl_pflush(struct mmu_sglist *sg, int sz, struct linux_sbus *sbus)
+{
+	unsigned long page, oldpage = 0;
 
 	while(sz >= 0) {
 		page = ((unsigned long) sg[sz].addr) & PAGE_MASK;
+		if (oldpage == page)
+			page += PAGE_SIZE; /* We flushed that page already */
 		while(page < (unsigned long)(sg[sz].addr + sg[sz].len)) {
 			flush_page_for_dma(page);
 			page += PAGE_SIZE;
 		}
 		sg[sz].dvma_addr = (__u32) (sg[sz].addr);
 		sz--;
+		oldpage = page - PAGE_SIZE;
 	}
 }
 
@@ -235,8 +263,18 @@ __initfunc(void ld_mmu_iommu(void))
 	mmu_lockarea = iommu_lockarea;
 	mmu_unlockarea = iommu_unlockarea;
 
-	mmu_get_scsi_one = iommu_get_scsi_one;
-	mmu_get_scsi_sgl = iommu_get_scsi_sgl;
+	if (!flush_page_for_dma) {
+		/* IO coherent chip */
+		mmu_get_scsi_one = iommu_get_scsi_one_noflush;
+		mmu_get_scsi_sgl = iommu_get_scsi_sgl_noflush;
+	} else if (flush_page_for_dma_global) {
+		/* flush_page_for_dma flushes everything, no matter of what page is it */
+		mmu_get_scsi_one = iommu_get_scsi_one_gflush;
+		mmu_get_scsi_sgl = iommu_get_scsi_sgl_gflush;
+	} else {
+		mmu_get_scsi_one = iommu_get_scsi_one_pflush;
+		mmu_get_scsi_sgl = iommu_get_scsi_sgl_pflush;
+	}
 	mmu_release_scsi_one = iommu_release_scsi_one;
 	mmu_release_scsi_sgl = iommu_release_scsi_sgl;
 

@@ -1,4 +1,4 @@
-/* $Id: io-unit.c,v 1.2 1997-11-19 15:12:08 jj Exp $
+/* $Id: io-unit.c,v 1.3 1997-11-21 17:31:32 jj Exp $
  * io-unit.c:  IO-UNIT specific routines for memory management.
  *
  * Copyright (C) 1997 Jakub Jelinek    (jj@sunsite.mff.cuni.cz)
@@ -13,10 +13,6 @@
 #include <asm/io.h>
 #include <asm/io-unit.h>
 #include <asm/mxcc.h>
-
-/* srmmu.c */
-extern int viking_mxcc_present;
-extern void (*flush_page_for_dma)(unsigned long page);
 
 #define LONG_ALIGN(x) (((x)+(sizeof(long))-1)&~((sizeof(long))-1))
 
@@ -62,37 +58,25 @@ iounit_init(int sbi_node, unsigned long memory_start,
 
 static __u32 iounit_get_scsi_one(char *vaddr, unsigned long len, struct linux_sbus *sbus)
 {
-	unsigned long page = ((unsigned long) vaddr) & PAGE_MASK;
-
+	/* Viking MXCC is IO coherent, just need to translate the address to DMA handle */
 #ifdef IOUNIT_DEBUG
-	if (page < sun4d_dma_vaddr || page > sun4d_dma_vbase + sun4d_dma_size) {
-		panic("Using non-DMA memory for iounit_get_scsi_one");
-	}
+	if ((((unsigned long) vaddr) & PAGE_MASK) < sun4d_dma_vaddr || 
+	    (((unsigned long) vaddr) & PAGE_MASK) + len > sun4d_dma_vbase + sun4d_dma_size)
+			panic("Using non-DMA memory for iounit_get_scsi_one");
 #endif	
-	while(page < ((unsigned long)(vaddr + len))) {
-		flush_page_for_dma(page);
-		page += PAGE_SIZE;
-	}
-	return (__u32)(sun4d_dma_base + mmu_v2p((long)vaddr));
+	return (__u32)(sun4d_dma_base + (long)mmu_v2p(vaddr));
 }
 
 static void iounit_get_scsi_sgl(struct mmu_sglist *sg, int sz, struct linux_sbus *sbus)
 {
-        unsigned long page;
-
-	while(sz >= 0) {
-		page = ((unsigned long) sg[sz].addr) & PAGE_MASK;
+	/* Viking MXCC is IO coherent, just need to translate the address to DMA handle */
+	for (; sz >= 0; sz--) {
 #ifdef IOUNIT_DEBUG
-		if (page < sun4d_dma_vbase || page > sun4d_dma_vbase + sun4d_dma_size) {
+		unsigned long page = ((unsigned long) sg[sz].addr) & PAGE_MASK;
+		if (page < sun4d_dma_vbase || page + sg[sz].len > sun4d_dma_vbase + sun4d_dma_size)
 			panic("Using non-DMA memory for iounit_get_scsi_sgl");
-		}
 #endif	
-		while(page < (unsigned long)(sg[sz].addr + sg[sz].len)) {
-			flush_page_for_dma(page);
-			page += PAGE_SIZE;
-		}
-		sg[sz].dvma_addr = (__u32) (sun4d_dma_base + mmu_v2p((long)sg[sz].addr));
-		sz--;
+		sg[sz].dvma_addr = (__u32) (sun4d_dma_base + (long)mmu_v2p(sg[sz].addr));;
 	}
 }
 
@@ -114,11 +98,7 @@ static void iounit_map_dma_area(unsigned long addr, int len)
 	iopte_t *iopte;
 	struct linux_sbus *sbus;
 
-	if(viking_mxcc_present)
-		dvma_prot = __pgprot(SRMMU_CACHE | SRMMU_ET_PTE | SRMMU_PRIV);
-	else
-		dvma_prot = __pgprot(SRMMU_ET_PTE | SRMMU_PRIV);
-
+	dvma_prot = __pgprot(SRMMU_CACHE | SRMMU_ET_PTE | SRMMU_PRIV);
 	end = PAGE_ALIGN((addr + len));
 	while(addr < end) {
 		page = get_free_page(GFP_KERNEL);
