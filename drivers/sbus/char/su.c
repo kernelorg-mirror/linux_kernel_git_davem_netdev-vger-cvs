@@ -1,4 +1,4 @@
-/* $Id: su.c,v 1.6 1998-03-15 12:23:30 ecd Exp $
+/* $Id: su.c,v 1.7 1998-04-01 04:12:39 davem Exp $
  * su.c: Small serial driver for keyboard/mouse interface on Ultra/AX
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -595,14 +595,18 @@ __initfunc(int su_probe (unsigned long *memory_start))
 		return -ENODEV;
 
 	len = prom_getproperty(node, "keyboard", prop, sizeof(prop));
-	if (len > 0)
+	if (len > 0) {
+		prop[len] = 0;
 		kbnode = prom_finddevice(prop);
+	}
 	if (!kbnode)
 		return -ENODEV;
 
 	len = prom_getproperty(node, "mouse", prop, sizeof(prop));
-	if (len > 0)
+	if (len > 0) {
+		prop[len] = 0;
 		msnode = prom_finddevice(prop);
+	}
 	if (!msnode)
 		return -ENODEV;
 
