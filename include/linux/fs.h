@@ -362,6 +362,7 @@ struct address_space {
 	struct list_head	pages;		/* list of pages */
 	unsigned long		nrpages;	/* number of pages */
 	struct address_space_operations *a_ops;	/* methods */
+	atomic_t		shwrmaps;	/* # of shared-writable mappings */
 	void			*host;		/* owner: inode, block_device */
 	struct vm_area_struct	*i_mmap;	/* list of mappings */
 	spinlock_t		i_shared_lock;  /* and spinlock protecting it */
@@ -416,6 +417,7 @@ struct inode {
 	unsigned char		i_sock;
 
 	atomic_t		i_writecount;
+	atomic_t		i_shwritemaps;
 	unsigned int		i_attr_flags;
 	__u32			i_generation;
 	union {

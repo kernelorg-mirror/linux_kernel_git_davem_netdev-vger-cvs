@@ -323,6 +323,10 @@ unsigned long do_mmap_pgoff(struct file * file, unsigned long addr, unsigned lon
 		atomic_inc(&file->f_dentry->d_inode->i_writecount);
 	merge_segments(mm, vma->vm_start, vma->vm_end);
 	vmlist_modify_unlock(mm);
+
+	if (vma->vm_file &&
+	    (vma->vm_flags & (VM_SHARED | VM_WRITE)) == (VM_SHARED | VM_WRITE))
+		atomic_inc(&file->f_dentry->d_inode->i_data.shwrmaps);
 	
 	mm->total_vm += len >> PAGE_SHIFT;
 	if (flags & VM_LOCKED) {
@@ -525,8 +529,14 @@ static struct vm_area_struct * unmap_fixup(struct mm_struct *mm,
 	if (addr == area->vm_start && end == area->vm_end) {
 		if (area->vm_ops && area->vm_ops->close)
 			area->vm_ops->close(area);
-		if (area->vm_file)
-			fput(area->vm_file);
+		if (area->vm_file) {
+			struct file *filp = area->vm_file;
+
+			if ((area->vm_flags & (VM_SHARED | VM_WRITE)) ==
+			    (VM_SHARED | VM_WRITE))
+				atomic_dec(&filp->f_dentry->d_inode->i_data.shwrmaps);
+			fput(filp);
+		}
 		kmem_cache_free(vm_area_cachep, area);
 		return extra;
 	}
@@ -555,8 +565,13 @@ static struct vm_area_struct * unmap_fixup(struct mm_struct *mm,
 		mpnt->vm_pgoff = area->vm_pgoff + ((end - area->vm_start) >> PAGE_SHIFT);
 		mpnt->vm_file = area->vm_file;
 		mpnt->vm_private_data = area->vm_private_data;
-		if (mpnt->vm_file)
-			get_file(mpnt->vm_file);
+		if (mpnt->vm_file) {
+			struct file *filp = mpnt->vm_file;
+
+			get_file(filp);
+			if ((mpnt->vm_flags & (VM_SHARED | VM_WRITE)) == (VM_SHARED | VM_WRITE))
+				atomic_inc(&filp->f_dentry->d_inode->i_data.shwrmaps);
+		}
 		if (mpnt->vm_ops && mpnt->vm_ops->open)
 			mpnt->vm_ops->open(mpnt);
 		area->vm_end = addr;	/* Truncate area */
@@ -863,8 +878,14 @@ void exit_mmap(struct mm_struct * mm)
 		remove_shared_vm_struct(mpnt);
 		flush_cache_range(mm, start, end);
 		zap_page_range(mm, start, size);
-		if (mpnt->vm_file)
-			fput(mpnt->vm_file);
+		if (mpnt->vm_file) {
+			struct file *filp = mpnt->vm_file;
+
+			if ((mpnt->vm_flags & (VM_SHARED | VM_WRITE)) ==
+			    (VM_SHARED | VM_WRITE))
+				atomic_dec(&filp->f_dentry->d_inode->i_data.shwrmaps);
+			fput(filp);
+		}
 		kmem_cache_free(vm_area_cachep, mpnt);
 		mpnt = next;
 	}
@@ -985,8 +1006,14 @@ void merge_segments (struct mm_struct * mm, unsigned long start_addr, unsigned l
 		}
 		mm->map_count--;
 		remove_shared_vm_struct(mpnt);
-		if (mpnt->vm_file)
-			fput(mpnt->vm_file);
+		if (mpnt->vm_file) {
+			struct file *filp = mpnt->vm_file;
+
+			if ((mpnt->vm_flags & (VM_SHARED | VM_WRITE)) ==
+			    (VM_SHARED | VM_WRITE))
+				atomic_dec(&filp->f_dentry->d_inode->i_data.shwrmaps);
+			fput(filp);
+		}
 		kmem_cache_free(vm_area_cachep, mpnt);
 		mpnt = prev;
 	}

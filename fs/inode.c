@@ -524,6 +524,7 @@ static void clean_inode(struct inode *inode)
 	inode->i_pipe = NULL;
 	inode->i_bdev = NULL;
 	inode->i_data.a_ops = &empty_aops;
+	atomic_set(&inode->i_data.shwrmaps, 0);
 	inode->i_data.host = (void*)inode;
 	inode->i_mapping = &inode->i_data;
 }

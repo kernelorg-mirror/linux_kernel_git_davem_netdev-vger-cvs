@@ -1077,6 +1077,13 @@ found_page:
 		if (!Page_Uptodate(page))
 			goto page_not_up_to_date;
 page_ok:
+		/* If users can be writing to this page using arbitrary
+		 * virtual addresses, take care about potential aliasing
+		 * before reading the page on the kernel side.
+		 */
+		if (atomic_read(&page->mapping->shwrmaps))
+			flush_dcache_page(page);
+
 		/*
 		 * Ok, we have the page, and it's up-to-date, so
 		 * now we can copy it to user space...
