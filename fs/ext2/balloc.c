@@ -344,6 +344,7 @@ repeat:
 			j = k;
 			goto search_back;
 		}
+
 		k = find_next_zero_bit ((unsigned long *) bh->b_data, 
 					EXT2_BLOCKS_PER_GROUP(sb),
 					j);

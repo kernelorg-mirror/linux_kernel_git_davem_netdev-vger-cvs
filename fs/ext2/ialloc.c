@@ -33,6 +33,7 @@
 #include <linux/locks.h>
 
 #include <asm/bitops.h>
+#include <asm/byteorder.h>
 
 static struct ext2_group_desc * get_group_desc (struct super_block * sb,
 						unsigned int block_group,
@@ -505,8 +506,13 @@ unsigned long ext2_count_free_inodes (struct super_block * sb)
 		gdp = get_group_desc (sb, i, NULL);
 		desc_count += gdp->bg_free_inodes_count;
 		bitmap_nr = load_inode_bitmap (sb, i);
+#ifdef __LITTLE_ENDIAN
 		x = ext2_count_free (sb->u.ext2_sb.s_inode_bitmap[bitmap_nr],
 				     EXT2_INODES_PER_GROUP(sb) / 8);
+#else
+		x = ext2_count_free (sb->u.ext2_sb.s_inode_bitmap[bitmap_nr],
+				     (EXT2_INODES_PER_GROUP(sb) + 31) / 8);
+#endif
 		printk ("group %d: stored = %d, counted = %lu\n",
 			i, gdp->bg_free_inodes_count, x);
 		bitmap_count += x;
@@ -537,8 +543,13 @@ void ext2_check_inodes_bitmap (struct super_block * sb)
 		gdp = get_group_desc (sb, i, NULL);
 		desc_count += gdp->bg_free_inodes_count;
 		bitmap_nr = load_inode_bitmap (sb, i);
+#ifdef __LITTLE_ENDIAN
 		x = ext2_count_free (sb->u.ext2_sb.s_inode_bitmap[bitmap_nr],
 				     EXT2_INODES_PER_GROUP(sb) / 8);
+#else
+		x = ext2_count_free (sb->u.ext2_sb.s_inode_bitmap[bitmap_nr],
+				     (EXT2_INODES_PER_GROUP(sb) + 31) / 8);
+#endif
 		if (gdp->bg_free_inodes_count != x)
 			ext2_error (sb, "ext2_check_inodes_bitmap",
 				    "Wrong free inodes count in group %d, "
