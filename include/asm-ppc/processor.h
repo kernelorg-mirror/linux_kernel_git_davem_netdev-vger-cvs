@@ -60,8 +60,11 @@
 #define _MACH_Pmac     2 /* pmac or pmac clone (non-chrp) */
 #define _MACH_chrp     4 /* chrp machine */
 
-#define _PREP_Motorola 0xfe /* motorola prep */
-#define _PREP_IBM      0xff /* ibm prep */
+/* see residual.h for these */
+#define _PREP_Motorola 0x01  /* motorola prep */
+#define _PREP_IBM      0x00  /* ibm prep */
+#define _PREP_Firm     0x02  /* firmworks prep */
+#define _PREP_Bull     0x03  /* bull prep */
 
 #ifndef __ASSEMBLY__
 /*

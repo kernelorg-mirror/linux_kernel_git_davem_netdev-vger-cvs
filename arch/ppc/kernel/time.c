@@ -1,5 +1,5 @@
 /*
- * $Id: time.c,v 1.12 1997/10/14 02:28:14 paulus Exp $
+ * $Id: time.c,v 1.13 1997/10/15 06:46:31 cort Exp $
  * Common time routines among all ppc machines.
  *
  * Written by Cort Dougan (cort@cs.nmt.edu) to merge
@@ -180,7 +180,12 @@ void prep_calibrate_decr(void)
 	unsigned long flags;
 	
 	save_flags(flags);
-	
+
+	printk("procbus %x(%d) %x : decr hz %d\n",
+	       res.VitalProductData.ProcessorBusHz,res.VitalProductData.ProcessorBusHz>>20,
+	       res.VitalProductData.TimeBaseDivisor,
+	       (res.VitalProductData.ProcessorBusHz/(res.VitalProductData.TimeBaseDivisor/1000))>>20
+	       );
 #define TIMER0_COUNT 0x40
 #define TIMER_CONTROL 0x43
 	/* set timer to periodic mode */
