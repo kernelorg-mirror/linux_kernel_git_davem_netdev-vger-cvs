@@ -90,13 +90,13 @@ spnwin_patch2:	and	%glob_tmp, 0xff, %glob_tmp
 
 	andcc	%t_psr, PSR_PS, %g0
 	be	spwin_fromuser				! all user wins, branch
-	nop
+	 nop
 	
 	/* See if any user windows are active in the set. */
 	ld	[%curptr + THREAD_UMASK], %twin_tmp	! grab currents win mask
 	orcc	%g0, %twin_tmp, %g0			! check for set bits
 	bne	spwin_exist_uwins			! yep, there are some
-	nop
+	 nop
 
 	/* Save into the window which must be saved and do it.
 	 * Basically if we are here, this means that we trapped
@@ -167,7 +167,7 @@ spwin_fromuser:
 	 */
 				.globl	C_LABEL(spwin_mmu_patchme)
 C_LABEL(spwin_mmu_patchme):	b	C_LABEL(spwin_sun4c_stackchk)
-				andcc	%sp, 0x7, %g0
+				 andcc	%sp, 0x7, %g0
 
 spwin_good_ustack:
 	/* LOCATION: Window to be saved */
@@ -208,7 +208,7 @@ spwin_user_stack_is_bolixed:
 	rd	%psr, %glob_tmp
 	andcc	%glob_tmp, PSR_PS, %g0
 	bne	spwin_bad_ustack_from_kernel
-	nop
+	 nop
 
 	/* Oh well, throw this one window into the per-task window
 	 * buffer, the first one.
@@ -251,14 +251,14 @@ spnwin_patch3:	and	%twin_tmp, 0xff, %twin_tmp	! patched on 7win Sparcs
 
 	mov	1, %o1
 	call	C_LABEL(do_sparc_winfault)
-	add	%sp, STACKFRAME_SZ, %o0
+	 add	%sp, STACKFRAME_SZ, %o0
 
 	/* Return from trap if C-code actually fixes things, if it
 	 * doesn't then we never get this far as the process will
 	 * be given the look of death from Commander Peanut.
 	 */
 	b	ret_trap_entry
-	nop
+	 nop
 
 spwin_bad_ustack_from_kernel:
 	/* LOCATION: Window to be saved */
@@ -311,19 +311,19 @@ C_LABEL(spwin_sun4c_stackchk):
 	 * check results of callers andcc %sp, 0x7, %g0
 	 */
 	be	1f
-	sra	%sp, 29, %glob_tmp
+	 sra	%sp, 29, %glob_tmp
 
 	b	spwin_user_stack_is_bolixed
-	nop
+	 nop
 
 1:
 	add	%glob_tmp, 0x1, %glob_tmp
 	andncc	%glob_tmp, 0x1, %g0
 	be	1f
-	and	%sp, 0xfff, %glob_tmp		! delay slot
+	 and	%sp, 0xfff, %glob_tmp		! delay slot
 
 	b	spwin_user_stack_is_bolixed
-	nop
+	 nop
 
 	/* See if our dump area will be on more than one
 	 * page.
@@ -332,27 +332,27 @@ C_LABEL(spwin_sun4c_stackchk):
 	add	%glob_tmp, 0x38, %glob_tmp
 	andncc	%glob_tmp, 0xff8, %g0
 	be	spwin_sun4c_onepage		! only one page to check
-	lda	[%sp] ASI_PTE, %glob_tmp	! have to check first page anyways
+	 lda	[%sp] ASI_PTE, %glob_tmp	! have to check first page anyways
 
 spwin_sun4c_twopages:
 	/* Is first page ok permission wise? */
 	srl	%glob_tmp, 29, %glob_tmp
 	cmp	%glob_tmp, 0x6
 	be	1f
-	add	%sp, 38, %glob_tmp	/* Is second page in vma hole? */
+	 add	%sp, 38, %glob_tmp	/* Is second page in vma hole? */
 
 	b	spwin_user_stack_is_bolixed
-	nop
+	 nop
 
 1:
 	sra	%glob_tmp, 29, %glob_tmp
 	add	%glob_tmp, 0x1, %glob_tmp
 	andncc	%glob_tmp, 0x1, %g0
 	be	1f
-	add	%sp, 38, %glob_tmp
+	 add	%sp, 38, %glob_tmp
 
 	b	spwin_user_stack_is_bolixed
-	nop
+	 nop
 
 1:
 	lda	[%glob_tmp] ASI_PTE, %glob_tmp
@@ -361,10 +361,10 @@ spwin_sun4c_onepage:
 	srl	%glob_tmp, 29, %glob_tmp
 	cmp	%glob_tmp, 0x6				! can user write to it?
 	be	spwin_good_ustack			! success
-	nop
+	 nop
 
 	b	spwin_user_stack_is_bolixed
-	nop
+	 nop
 
 	/* This is a generic SRMMU routine.  As far as I know this
 	 * works for all current v8/srmmu implementations, we'll
@@ -390,7 +390,7 @@ C_LABEL(spwin_srmmu_stackchk):
 	sethi	%hi(KERNBASE), %glob_tmp
 	cmp	%glob_tmp, %sp
 	bleu	spwin_user_stack_is_bolixed
-	mov	AC_M_SFSR, %glob_tmp
+	 mov	AC_M_SFSR, %glob_tmp
 
 	/* Clear the fault status and turn on the no_fault bit. */
 	lda	[%glob_tmp] ASI_M_MMUREGS, %g0		! eat SFSR
@@ -413,6 +413,7 @@ C_LABEL(spwin_srmmu_stackchk):
 	lda	[%glob_tmp] ASI_M_MMUREGS, %glob_tmp
 	andcc	%glob_tmp, 0x2, %g0			! did we fault?
 	be	spwin_finish_up				! cool beans, success
-	nop
+	 nop
 
-	b,a	spwin_user_stack_is_bolixed		! we faulted, ugh
+	b	spwin_user_stack_is_bolixed		! we faulted, ugh
+	 nop
