@@ -272,6 +272,10 @@ endif
 
 ifeq ($(CONFIG_SUNLANCE),y)
 L_OBJS += sunlance.o
+else
+  ifeq ($(CONFIG_SUNLANCE),m)
+  M_OBJS += sunlance.o
+  endif
 endif
 
 ifeq ($(CONFIG_HAPPYMEAL),y)

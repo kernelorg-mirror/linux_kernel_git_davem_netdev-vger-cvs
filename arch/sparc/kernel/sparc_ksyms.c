@@ -1,4 +1,4 @@
-/* $Id: sparc_ksyms.c,v 1.41 1997-01-25 04:42:46 davem Exp $
+/* $Id: sparc_ksyms.c,v 1.42 1997-01-25 23:10:14 ecd Exp $
  * arch/sparc/kernel/ksyms.c: Sparc specific ksyms support.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -27,6 +27,7 @@
 #include <asm/uaccess.h>
 #ifdef CONFIG_SBUS
 #include <asm/sbus.h>
+#include <asm/dma.h>
 #endif
 #include <asm/a.out.h>
 
@@ -120,6 +121,7 @@ EXPORT_SYMBOL(sun4c_unmapioaddr);
 EXPORT_SYMBOL(srmmu_unmapioaddr);
 #if CONFIG_SBUS
 EXPORT_SYMBOL(SBus_chain);
+EXPORT_SYMBOL(dma_chain);
 #endif
 
 /* Solaris/SunOS binary compatibility */
@@ -142,6 +144,7 @@ EXPORT_SYMBOL(prom_firstprop);
 EXPORT_SYMBOL(prom_nextprop);
 EXPORT_SYMBOL(prom_getproplen);
 EXPORT_SYMBOL(prom_getproperty);
+EXPORT_SYMBOL(prom_node_has_property);
 EXPORT_SYMBOL(prom_setprop);
 EXPORT_SYMBOL(prom_nodeops);
 EXPORT_SYMBOL(prom_getbootargs);
