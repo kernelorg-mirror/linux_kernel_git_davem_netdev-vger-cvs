@@ -21,7 +21,7 @@
  ****************************************************************
  */
 
-#include <linux/lists.h>
+#include <linux/list.h>
 
 #ifndef _LINUX_SYSCTL_H
 #define _LINUX_SYSCTL_H
