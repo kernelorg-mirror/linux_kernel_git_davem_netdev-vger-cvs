@@ -104,3 +104,5 @@ extern struct vc vc_cons [MAX_NR_CONSOLES];
 #define CUR_SWMASK	0xfff0
 
 #define CUR_DEFAULT CUR_UNDERLINE
+
+#define CON_IS_VISIBLE(conp) (*conp->vc_display_fg == conp)

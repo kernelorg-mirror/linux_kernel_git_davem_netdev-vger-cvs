@@ -409,7 +409,6 @@ static void fbcon_setup(int con, int init, int logo)
 {
     struct display *p = &fb_display[con];
     struct vc_data *conp = p->conp;
-    int unit = conp->vc_num;
     int nr_rows, nr_cols;
     int old_rows, old_cols;
     unsigned short *save = NULL, *r, *q;
@@ -500,7 +499,7 @@ static void fbcon_setup(int con, int init, int logo)
     	    	scr_memsetw(save, conp->vc_video_erase_char, logo_lines * nr_cols * 2);
     	    	r = q - step;
     	    	for (cnt = 0; cnt < logo_lines; cnt++, r += i)
-    	    		scr_memcpyw(save + cnt * nr_cols, r, 2 * i);
+    	    		scr_memcpyw_to(save + cnt * nr_cols, r, 2 * i);
     	    	r = q;
     	    }
     	}
@@ -556,24 +555,18 @@ static void fbcon_setup(int con, int init, int logo)
     p->bgcol = 0;
 
     if (!init) {
-        if (con == fg_console)
-            set_palette(); /* Unlike vgacon, we have to set palette before resize on directcolor, 
-                              so that it is drawn with correct colors */
 	vc_resize_con(nr_rows, nr_cols, con);
 	if (save) {
     	    q = (unsigned short *)(conp->vc_origin + conp->vc_size_row * old_rows);
-	    scr_memcpyw(q, save, logo_lines * nr_cols * 2);
+	    scr_memcpyw_from(q, save, logo_lines * nr_cols * 2);
 	    conp->vc_y += logo_lines;
     	    conp->vc_pos += logo_lines * conp->vc_size_row;
     	    kfree(save);
 	}
-	if (con == fg_console && vt_cons[unit]->vc_mode == KD_TEXT)
-	    update_screen(con); /* So that we set origin correctly */
     }
 	
     if (logo) {
-    	logo_shown = fg_console;
-    	fbcon_show_logo(); /* This is protected above by initmem_freed */
+	logo_shown = -2;
     	conp->vc_top = logo_lines;
     }
 }
@@ -1166,6 +1159,14 @@ static int fbcon_switch(struct vc_data *conp)
 	(*info->switch_con)(conp->vc_num, info);
     if (p->dispsw && p->dispsw->clear_margins)
 	p->dispsw->clear_margins(conp, p);
+    if (logo_shown == -2) {
+	logo_shown = fg_console;
+	fbcon_show_logo(); /* This is protected above by initmem_freed */
+	update_region(fg_console,
+		      conp->vc_origin + conp->vc_size_row * conp->vc_top,
+		      conp->vc_size_row * (conp->vc_bottom - conp->vc_top) / 2);
+	return 0;
+    }
     return 1;
 }
 
@@ -1327,7 +1328,7 @@ static int fbcon_do_set_font(int unit, struct console_font_op *op, u8 *data, int
 	p->vrows = p->var.yres_virtual/h;
 	updatescrollmode(p);
 	vc_resize_con( p->var.yres/h, p->var.xres/w, unit );
-    } else if (unit == fg_console)
+    } else if (p->fb_info->display_fg == p->conp)
 	update_screen( unit );
 
     if (old_data && (--REFCOUNT(old_data) == 0))

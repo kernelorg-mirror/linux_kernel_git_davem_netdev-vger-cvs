@@ -394,10 +394,6 @@ extern void serial_console_init(void);
 
 extern int pcxe_open(struct tty_struct *tty, struct file *filp);
 
-/* console.c */
-
-extern void update_screen(int new_console);
-
 /* printk.c */
 
 extern void console_print(const char *);

@@ -48,7 +48,7 @@ void set_vesa_blanking(unsigned long arg);
 void vesa_blank(void);
 void vesa_powerdown(void);
 void reset_palette(int currcons);
-void set_palette(void);
+void set_palette(int currcons);
 void do_blank_screen(int nopowersave);
 int con_font_op(int currcons, struct console_font_op *op);
 int con_set_cmap(unsigned char *cmap);
@@ -56,6 +56,9 @@ int con_get_cmap(unsigned char *cmap);
 void scrollback(int);
 void scrollfront(int);
 void update_region(int currcons, unsigned long start, int count);
+void redraw_screen(int new_console, int is_switch);
+#define update_screen(x) redraw_screen(x, 0)
+#define switch_screen(x) redraw_screen(x, 1)
 
 struct tty_struct;
 int tioclinux(struct tty_struct *tty, unsigned long arg);
