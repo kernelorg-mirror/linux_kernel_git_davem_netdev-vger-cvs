@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: tcp_ipv6.c,v 1.90 1998-08-28 01:15:37 davem Exp $
+ *	$Id: tcp_ipv6.c,v 1.91 1998-09-07 00:13:58 davem Exp $
  *
  *	Based on: 
  *	linux/net/ipv4/tcp.c
@@ -634,7 +634,7 @@ void tcp_v6_err(struct sk_buff *skb, struct ipv6hdr *hdr,
 		if (dst->error) {
 			sk->err_soft = dst->error;
 		} else if (tp->pmtu_cookie > dst->pmtu
-			   && !atomic_read (&sk->sock_readers)) {
+			   && !atomic_read(&sk->sock_readers)) {
 			lock_sock(sk); 
 			tcp_sync_mss(sk, dst->pmtu);
 			tcp_simple_retransmit(sk);

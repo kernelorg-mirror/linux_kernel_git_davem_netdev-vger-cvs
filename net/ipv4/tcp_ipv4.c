@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.158 1998-08-28 01:15:24 davem Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.159 1998-09-07 00:13:54 davem Exp $
  *
  *		IPv4 specific functions
  *
@@ -210,7 +210,7 @@ static int tcp_v4_verify_bind(struct sock *sk, unsigned short snum)
 
 			/* We must walk the whole port owner list in this case. -DaveM */
 			for(sk2 = tb->owners; sk2; sk2 = sk2->bind_next) {
-				if(sk->bound_dev_if == sk2->bound_dev_if) {
+				if (sk->bound_dev_if == sk2->bound_dev_if) {
 					if(!sk_reuse || !sk2->reuse || sk2->state == TCP_LISTEN) {
 						if(!sk2->rcv_saddr		||
 						   !sk->rcv_saddr		||
@@ -748,7 +748,7 @@ static inline void do_pmtu_discovery(struct sock *sk, struct iphdr *ip)
 	 */
 	if (sk->ip_pmtudisc != IP_PMTUDISC_DONT && sk->dst_cache) {
 		if (tp->pmtu_cookie > sk->dst_cache->pmtu &&
-		    !atomic_read (&sk->sock_readers)) {
+		    !atomic_read(&sk->sock_readers)) {
 			lock_sock(sk); 
 			tcp_sync_mss(sk, sk->dst_cache->pmtu);
 
