@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: route.c,v 1.20 1998-02-12 07:43:50 davem Exp $
+ *	$Id: route.c,v 1.21 1998-02-16 14:12:59 jj Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -1749,7 +1749,7 @@ void inet6_rt_notify(int event, struct rt6_info *rt)
 		return;
 	}
 	if (rt6_fill_node(skb, rt, event, 0, 0) < 0) {
-		kfree_skb(skb, 0);
+		kfree_skb(skb);
 		netlink_set_err(rtnl, 0, RTMGRP_IPV6_ROUTE, EINVAL);
 		return;
 	}

@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: addrconf.c,v 1.32 1997-12-27 20:41:18 kuznet Exp $
+ *	$Id: addrconf.c,v 1.33 1998-02-16 14:12:57 jj Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -1530,7 +1530,7 @@ static void inet6_ifa_notify(int event, struct inet6_ifaddr *ifa)
 		return;
 	}
 	if (inet6_fill_ifaddr(skb, ifa, 0, 0, event) < 0) {
-		kfree_skb(skb, 0);
+		kfree_skb(skb);
 		netlink_set_err(rtnl, 0, RTMGRP_IPV6_IFADDR, EINVAL);
 		return;
 	}
