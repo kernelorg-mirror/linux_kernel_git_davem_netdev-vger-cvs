@@ -101,7 +101,8 @@ ret_trap_continue:
 	wr	%t_psr, PSR_ET, %psr
 	WRITE_PAUSE
 
-	call	C_LABEL(do_bad_user_save_from_rtt)
+	mov	1, %o1
+	call	C_LABEL(do_sparc_winfault)
 	add	%sp, STACKFRAME_SZ, %o0
 
 	b	ret_trap_entry
@@ -220,7 +221,8 @@ ret_trap_user_stack_is_bolixed:
 	wr	%t_psr, PSR_ET, %psr
 	WRITE_PAUSE
 
-	call	C_LABEL(do_bad_user_rett)
+	mov	0, %o1
+	call	C_LABEL(do_sparc_winfault)
 	add	%sp, STACKFRAME_SZ, %o0
 
 	/* Try it all again. */
