@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.59 1996-04-21 10:32:21 davem Exp $
+/* $Id: srmmu.c,v 1.60 1996-04-23 03:26:53 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -805,7 +805,6 @@ static void swift_flush_tlb_page_for_cbit(unsigned long page)
 
 static void viking_flush_cache_all(void)
 {
-	viking_flush_icache();
 }
 
 static void viking_flush_cache_mm(struct mm_struct *mm)
@@ -814,7 +813,6 @@ static void viking_flush_cache_mm(struct mm_struct *mm)
 	if(mm->context != NO_CONTEXT) {
 #endif
 		flush_user_windows();
-		viking_flush_icache();
 #ifndef __SMP__
 	}
 #endif
@@ -826,7 +824,6 @@ static void viking_flush_cache_range(struct mm_struct *mm, unsigned long start, 
 	if(mm->context != NO_CONTEXT) {
 #endif
 		flush_user_windows();
-		viking_flush_icache();
 #ifndef __SMP__
 	}
 #endif
@@ -839,8 +836,6 @@ static void viking_flush_cache_page(struct vm_area_struct *vma, unsigned long pa
 	if(mm->context != NO_CONTEXT) {
 #endif
 		flush_user_windows();
-		if(vma->vm_flags & VM_EXEC)
-			viking_flush_icache();
 #ifndef __SMP__
 	}
 #endif
