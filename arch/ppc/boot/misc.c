@@ -222,7 +222,7 @@ __ptr_t memcpy(__ptr_t __dest, __const __ptr_t __src,
 	for (i=0;i<__n;i++) d[i] = s[i];
 }
 
-int memcmp(__ptr_t __dest, __const __ptr_t __src,
+int memcmp(__const __ptr_t __dest, __const __ptr_t __src,
 			    size_t __n)
 {
 	int i;
