@@ -1,5 +1,5 @@
 /*
- * $Id: system.h,v 1.49 1999/09/11 18:37:54 cort Exp $
+ * $Id: system.h,v 1.50 1999/12/09 10:32:30 davem Exp $
  *
  * Copyright (C) 1999 Cort Dougan <cort@cs.nmt.edu>
  */
@@ -10,7 +10,7 @@
 
 #include <asm/processor.h>
 #include <asm/atomic.h>
-#include <asm/irq_control.h>
+#include <asm/hw_irq.h>
 
 /*
  * Memory barrier.
