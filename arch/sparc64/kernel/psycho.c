@@ -1,4 +1,4 @@
-/* $Id: psycho.c,v 1.6 1997-08-16 22:31:21 davem Exp $
+/* $Id: psycho.c,v 1.7 1997-08-17 04:44:44 davem Exp $
  * psycho.c: Ultra/AX U2P PCI controller support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caipfs.rutgers.edu)
@@ -274,38 +274,213 @@ static void fill_in_pbm_cookies(struct linux_pbm_info *pbm)
 			pdev->sysdata = pbm;
 }
 
+/* #define FIXUP_REGS_DEBUG */
+
+static void fixup_regs(struct pci_dev *pdev,
+		       struct linux_pbm_info *pbm,
+		       struct linux_prom_pci_registers *pregs,
+		       int nregs,
+		       struct linux_prom_pci_registers *assigned,
+		       int numaa)
+{
+	int preg;
+
+	for(preg = 0; preg < nregs; preg++) {
+		struct linux_prom_pci_registers *ap = NULL;
+		int bustype = (pregs[preg].phys_hi >> 24) & 0x3;
+		int bsreg, brindex, rng;
+		u64 pci_addr;
+
+		if(bustype == 0) {
+			/* Config space cookie, nothing to do. */
+			if(preg != 0)
+				prom_printf("fixup_doit: strange, config space not 0\n");
+			continue;
+		} else if(bustype == 3) {
+			/* XXX add support for this... */
+			prom_printf("fixup_doit: Warning, ignoring 64-bit PCI "
+				    "memory space, tell DaveM.\n");
+			continue;
+		}
+		bsreg = (pregs[preg].phys_hi & 0xff);
+
+		/* We can safely ignore these. */
+		if(bsreg == PCI_ROM_ADDRESS)
+			continue;
+
+		/* Sanity */
+		if((bsreg < PCI_BASE_ADDRESS_0) ||
+		   (bsreg > (PCI_BASE_ADDRESS_5 + 4)) ||
+		   (bsreg & 3)) {
+			prom_printf("fixup_doit: Warning, ignoring bogus basereg [%x]\n",
+				    bsreg);
+			continue;
+		}
+
+		brindex = (bsreg - PCI_BASE_ADDRESS_0) >> 2;
+		if(numaa) {
+			int r;
+
+			for(r = 0; r < numaa; r++) {
+				int abreg;
+
+				abreg = (assigned[r].phys_hi & 0xff);
+				if(abreg == bsreg) {
+					ap = &assigned[r];
+					break;
+				}
+			}
+		}
+
+		/* Now construct UPA physical address. */
+		pci_addr  = (((u64)pregs[preg].phys_mid) << 32UL);
+		pci_addr |= (((u64)pregs[preg].phys_lo));
+
+		if(ap) {
+			pci_addr += ((u64)ap->phys_lo);
+			pci_addr += (((u64)ap->phys_mid) << 32UL);
+		}
+
+		/* Final step, apply PBM range. */
+		for(rng = 0; rng < pbm->num_pbm_ranges; rng++) {
+			struct linux_prom_pci_ranges *rp = &pbm->pbm_ranges[rng];
+			int space = (rp->child_phys_hi >> 24) & 3;
+
+			if(space == bustype) {
+				pci_addr += ((u64)rp->parent_phys_lo);
+				pci_addr += (((u64)rp->parent_phys_hi) << 32UL);
+				break;
+			}
+		}
+		if(rng == pbm->num_pbm_ranges) {
+			/* AIEEE */
+			prom_printf("fixup_doit: YIEEE, cannot find PBM ranges\n");
+		}
+		pdev->base_address[brindex] = (unsigned long)__va(pci_addr);
+	}
+
+#ifdef FIXUP_REGS_DEBUG
+	prom_printf("REG_FIXUP[%s]: ", pci_strdev(pdev->vendor, pdev->device));
+	for(preg = 0; preg < 6; preg++) {
+		if(pdev->base_address[preg] != 0)
+			prom_printf("%d[%016lx] ", preg, pdev->base_address[preg]);
+	}
+	prom_printf("\n");
+#endif
+}
+
+static void fixup_doit(struct pci_dev *pdev,
+		       struct linux_pbm_info *pbm,
+		       struct linux_prom_pci_registers *pregs,
+		       int nregs,
+		       int node)
+{
+	struct linux_prom_pci_registers assigned[PROMREG_MAX];
+	int numaa, err;
+
+	/* Get assigned addresses, if any. */
+	err = prom_getproperty(node, "assigned-addresses",
+			       (char *)&assigned[0], sizeof(assigned));
+	if(err == 0 || err == -1)
+		numaa = 0;
+	else
+		numaa = (err / sizeof(struct linux_prom_pci_registers));
+
+	/* First, scan and fixup base registers. */
+	fixup_regs(pdev, pbm, pregs, nregs, &assigned[0], numaa);
+
+	/* Next, fixup interrupt numbers. */
+
+}
+
+/* #define FIXUP_COMPARE_DEBUG */
+
+static int fixup_compare(struct pci_dev *pdev,
+			 struct linux_pbm_info *pbm,
+			 int node)
+{
+	struct linux_prom_pci_registers pregs[PROMREG_MAX];
+	u32 devfn;
+	int err, nregs;
+
+	err = prom_getproperty(node, "reg", (char *)&pregs[0], sizeof(pregs));
+	if(err == 0 || err == -1)
+		return 0;
+
+	nregs = (err / sizeof(struct linux_prom_pci_registers));
+
+	devfn = (pregs[0].phys_hi >> 8) & 0xff;
+	if(devfn == pdev->devfn) {
+#ifdef FIXUP_COMPARE_DEBUG
+		prom_printf("fixup_pci_dev: MATCH pci_dev[%s:%s] pnode[%x] "
+			    "devfn[%x]\n",
+			    pci_strvendor(pdev->vendor),
+			    pci_strdev(pdev->vendor, pdev->device),
+			    node, devfn);
+#endif
+		fixup_doit(pdev, pbm, &pregs[0], nregs, node);
+		return 1;
+	}
+
+	return 0;
+}
+
+static int fixup_scan_children(struct pci_dev *pdev,
+			       struct linux_pbm_info *pbm,
+			       int cnode)
+{
+	while(cnode) {
+		int chld = prom_getchild(cnode);
+
+		if(chld) {
+			int found = fixup_scan_children(pdev, pbm, chld);
+
+			if(found)
+				return 1;
+		}
+		if(fixup_compare(pdev, pbm, cnode))
+			return 1;
+
+		cnode = prom_getsibling(cnode);
+	}
+	return 0;
+}
+
 static void fixup_pci_dev(struct pci_dev *pdev,
 			  struct pci_bus *pbus,
 			  struct linux_pbm_info *pbm)
 {
-	struct linux_prom_pci_registers pregs[PROMREG_MAX];
 	int node;
-#if 0
-	int nregs, busno = pbus->number;
-#endif
+
+	/* Ignore if this is one of the PBM's, EBUS, or a sub-bridge
+	 * underneath the PBM.  We only need to fixup true devices.
+	 */
+	if((pdev->class >> 8 == PCI_CLASS_BRIDGE_PCI) ||
+	   (pdev->class >> 8 == PCI_CLASS_BRIDGE_HOST) ||
+	   (pdev->class >> 8 == PCI_CLASS_BRIDGE_OTHER))
+		return;
 
 	node = prom_getchild(pbm->prom_node);
 	while(node) {
-		u32 devfn;
-		int err, nregs;
+		int chld = prom_getchild(node);
 
-		err = prom_getproperty(node, "reg", (char *)&pregs[0], sizeof(pregs));
-		if(err == 0 || err == -1) {
-			prom_printf("fixup_pci_dev: No PCI device reg property?!?!\n");
-			prom_halt();
+		if(chld) {
+			int found = fixup_scan_children(pdev, pbm, chld);
+
+			if(found)
+				return;
 		}
-		nregs = (err / sizeof(struct linux_prom_pci_registers));
-
-		devfn = (pregs[0].phys_hi >> 8) & 0xff;
-		if(devfn == pdev->devfn) {
-
+		if(fixup_compare(pdev, pbm, node))
 			return;
-		}
 
 		node = prom_getsibling(node);
 	}
 
-	prom_printf("fixup_pci_dev: Cannot find prom node for PCI device\n");
+	prom_printf("fixup_pci_dev: Cannot find prom node for PCI device devfn[%x] "
+		    "[%s:%s]\n",
+		    pdev->devfn,
+		    pci_strvendor(pdev->vendor),
+		    pci_strdev(pdev->vendor, pdev->device));
 	prom_halt();
 }
 
@@ -371,8 +546,9 @@ unsigned long pcibios_fixup(unsigned long memory_start, unsigned long memory_end
 	/* Probe busses under PBM B. */
 	pbm_probe(&psycho->pbm_B, &memory_start);
 
-
 	psycho_final_fixup(psycho);
+
+	prom_halt();
 
 	return ebus_init(memory_start, memory_end);
 }
@@ -455,8 +631,6 @@ int pcibios_read_config_word (unsigned char bus, unsigned char device_fn,
 	if(out_of_range(bus, device_fn))
 		return PCIBIOS_SUCCESSFUL;
 
-	/* XXX Check no-probe-list conflicts here. XXX */
-
 	pci_poke_in_progress = 1;
 	pci_poke_faulted = 0;
 	__asm__ __volatile__("membar #Sync\n\t"
@@ -495,8 +669,6 @@ int pcibios_read_config_dword (unsigned char bus, unsigned char device_fn,
 	if(out_of_range(bus, device_fn))
 		return PCIBIOS_SUCCESSFUL;
 
-	/* XXX Check no-probe-list conflicts here. XXX */
-
 	pci_poke_in_progress = 1;
 	pci_poke_faulted = 0;
 	__asm__ __volatile__("membar #Sync\n\t"
@@ -519,8 +691,6 @@ int pcibios_write_config_byte (unsigned char bus, unsigned char device_fn,
 
 	if(out_of_range(bus, device_fn))
 		return PCIBIOS_SUCCESSFUL;
-
-	/* XXX Check no-probe-list conflicts here. XXX */
 
 	pci_poke_in_progress = 1;
 
@@ -545,8 +715,6 @@ int pcibios_write_config_word (unsigned char bus, unsigned char device_fn,
 	if(out_of_range(bus, device_fn))
 		return PCIBIOS_SUCCESSFUL;
 
-	/* XXX Check no-probe-list conflicts here. XXX */
-
 	pci_poke_in_progress = 1;
 	__asm__ __volatile__("membar #Sync\n\t"
 			     "stha %0, [%1] %2\n\t"
@@ -564,8 +732,6 @@ int pcibios_write_config_dword (unsigned char bus, unsigned char device_fn,
 
 	if(out_of_range(bus, device_fn))
 		return PCIBIOS_SUCCESSFUL;
-
-	/* XXX Check no-probe-list conflicts here. XXX */
 
 	pci_poke_in_progress = 1;
 	__asm__ __volatile__("membar #Sync\n\t"
