@@ -26,6 +26,10 @@
 
 #else /* not egcs */
 
+#define __init
+#define __initdata
+#define __initfunc(x) x
+	
 #define __INIT
 #define __FINIT
 #define __INITDATA
