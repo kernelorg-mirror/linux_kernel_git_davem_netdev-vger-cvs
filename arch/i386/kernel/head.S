@@ -356,7 +356,7 @@ ENTRY(swapper_pg_dir)
 	.long 0x00102007
 	.fill 767,4,0
 	.long 0x00102007
-	.fill 127,4,0
+	.fill 255,4,0
 
 /*
  * The page tables are initialized to only 4MB here - the final page
