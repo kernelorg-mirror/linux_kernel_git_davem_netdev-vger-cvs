@@ -19,6 +19,9 @@
 
 	5/15/96: auto carrier detection on sun4m by Eddie C. Dost
 	         (ecd@pool.informatik.rwth-aachen.de)
+
+        5/17/96: lebuffer on scsi/ether cards now work David S. Miller
+		 (davem@caip.rutgers.edu)
 */
 #undef DEBUG_DRIVER
 static char *version =
@@ -183,6 +186,7 @@ struct lance_private {
 	int tpe;		      /* cable-selection is TPE */
 	int auto_select;	      /* cable-selection by carrier */
 	int burst_sizes;	      /* ledma SBus burst sizes */
+	unsigned short busmaster_regval, pio_buffer;
 };
 
 #define TX_BUFFS_AVAIL ((lp->tx_old<=lp->tx_new)?\
@@ -200,6 +204,11 @@ int sparc_lance_debug = 2;
 /* The Lance uses 24 bit addresses */
 /* On the Sun4c the DVMA will provide the remaining bytes for us */
 /* On the Sun4m we have to instruct the ledma to provide them    */
+/* Even worse, on scsi/ether SBUS cards, the init block and the
+ * transmit/receive buffers are addresses as offsets from absolute
+ * zero on the lebuffer PIO area. -davem
+ */
+
 #define LANCE_ADDR(x) ((int)(x) & ~0xff000000)
 
 /* Load the CSR registers */
@@ -209,13 +218,16 @@ static void load_csrs (struct lance_private *lp)
 	volatile struct lance_init_block *ib = lp->init_block;
 	int leptr;
 
-	leptr = LANCE_ADDR (ib);
+	if(lp->pio_buffer)
+		leptr = 0;
+	else
+		leptr = LANCE_ADDR (ib);
 	ll->rap = LE_CSR1;
 	ll->rdp = (leptr & 0xFFFF);
 	ll->rap = LE_CSR2;
 	ll->rdp = leptr >> 16;
 	ll->rap = LE_CSR3;
-	ll->rdp = LE_C3_BSWP | LE_C3_ACON | LE_C3_BCON;
+	ll->rdp = lp->busmaster_regval;
 
 	/* Point back to csr0 */
 	ll->rap = LE_CSR0;
@@ -229,9 +241,15 @@ static void lance_init_ring (struct device *dev)
 {
 	struct lance_private *lp = (struct lance_private *) dev->priv;
 	volatile struct lance_init_block *ib = lp->init_block;
+	struct lance_init_block *aib; /* for LANCE_ADDR computations */
 	int leptr;
 	int i;
     
+	if(lp->pio_buffer)
+		aib = 0;
+	else
+		aib = ib;
+
 	/* Lock out other processes while setting up hardware */
 	dev->tbusy = 1;
 	lp->rx_new = lp->tx_new = 0;
@@ -254,7 +272,7 @@ static void lance_init_ring (struct device *dev)
     
 	/* Setup the Tx ring entries */
 	for (i = 0; i <= TX_RING_SIZE; i++) {
-		leptr = LANCE_ADDR(&ib->tx_buf[i][0]);
+		leptr = LANCE_ADDR(&aib->tx_buf[i][0]);
 		ib->btx_ring [i].tmd0      = leptr;
 		ib->btx_ring [i].tmd1_hadr = leptr >> 16;
 		ib->btx_ring [i].tmd1_bits = 0;
@@ -268,7 +286,7 @@ static void lance_init_ring (struct device *dev)
 	if (ZERO)
 		printk ("RX rings:\n");
 	for (i = 0; i < RX_RING_SIZE; i++) {
-		leptr = LANCE_ADDR(&ib->rx_buf[i][0]);
+		leptr = LANCE_ADDR(&aib->rx_buf[i][0]);
 
 		ib->brx_ring [i].rmd0      = leptr;
 		ib->brx_ring [i].rmd1_hadr = leptr >> 16;
@@ -282,14 +300,14 @@ static void lance_init_ring (struct device *dev)
 	/* Setup the initialization block */
     
 	/* Setup rx descriptor pointer */
-	leptr = LANCE_ADDR(&ib->brx_ring);
+	leptr = LANCE_ADDR(&aib->brx_ring);
 	ib->rx_len = (LANCE_LOG_RX_BUFFERS << 13) | (leptr >> 16);
 	ib->rx_ptr = leptr;
 	if (ZERO)
 		printk ("RX ptr: %8.8x\n", leptr);
     
 	/* Setup tx descriptor pointer */
-	leptr = LANCE_ADDR(&ib->btx_ring);
+	leptr = LANCE_ADDR(&aib->btx_ring);
 	ib->tx_len = (LANCE_LOG_TX_BUFFERS << 13) | (leptr >> 16);
 	ib->tx_ptr = leptr;
 	if (ZERO)
@@ -820,16 +838,21 @@ int sparc_lance_init (struct device *dev, struct linux_sbus_device *sdev,
 	memset ((char *)dev->priv, 0, sizeof (struct lance_private));
 
 	if (lebuffer){
-		prom_apply_sbus_ranges (&sdev->reg_addrs [0], sdev->num_registers);
+		prom_apply_sbus_ranges (&lebuffer->reg_addrs [0],
+					lebuffer->num_registers);
 		lp->init_block = (void *)
 			sparc_alloc_io (lebuffer->reg_addrs [0].phys_addr, 0,
 				sizeof (struct lance_init_block), "lebuffer", 
 				lebuffer->reg_addrs [0].which_io, 0);
+		lp->pio_buffer = 1;
 	} else {
 		lp->init_block = (void *)
 			sparc_dvma_malloc (sizeof (struct lance_init_block),
 				   lancedma);
+		lp->pio_buffer = 0;
 	}
+	lp->busmaster_regval = prom_getintdefault(sdev->prom_node, "busmaster-regval",
+						  (LE_C3_BSWP|LE_C3_ACON|LE_C3_BCON));
     
 	lp->ll = ll;
 	lp->name = lancestr;
@@ -929,23 +952,22 @@ int sparc_lance_probe (struct device *dev)
 			if (cards) dev = NULL;
 			if (strcmp (sdev->prom_name, "le") == 0) {
 				cards++;
-				if ((v = sparc_lance_init(dev, sdev, ledma,0)))
+				if ((v = sparc_lance_init(dev, sdev, 0, 0)))
 					return v;
+				continue;
 			}
 			if (strcmp (sdev->prom_name, "ledma") == 0) {
 				cards++;
 				ledma = find_ledma (sdev);
-				sdev = sdev->child;
-				if ((v = sparc_lance_init(dev, sdev, ledma,0)))
+				if ((v = sparc_lance_init(dev, sdev->child, ledma, 0)))
 					return v;
-				break;
+				continue;
 			}
 			if (strcmp (sdev->prom_name, "lebuffer") == 0){
-				struct linux_sbus_device *le = sdev->child;
 				cards++;
-				if ((v = sparc_lance_init(dev, le, ledma,sdev)))
+				if ((v = sparc_lance_init(dev, sdev->child, 0, sdev)))
 					return v;
-				break;
+				continue;
 			}
 		} /* for each sbusdev */
 	} /* for each sbus */
