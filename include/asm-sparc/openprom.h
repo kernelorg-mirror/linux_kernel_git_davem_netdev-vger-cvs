@@ -1,4 +1,4 @@
-/* $Id: openprom.h,v 1.16 1996-04-23 01:54:46 davem Exp $ */
+/* $Id: openprom.h,v 1.17 1996-06-26 23:25:32 ecd Exp $ */
 #ifndef __SPARC_OPENPROM_H
 #define __SPARC_OPENPROM_H
 
@@ -42,7 +42,7 @@ struct linux_dev_v2_funcs {
 	void (*v2_dev_close)(int d);
 	int (*v2_dev_read)(int d, char *buf, int nbytes);
 	int (*v2_dev_write)(int d, char *buf, int nbytes);
-	void (*v2_dev_seek)(int d, int hi, int lo);
+	int (*v2_dev_seek)(int d, int hi, int lo);
 
 	/* Never issued (multistage load support) */
 	void (*v2_wheee2)(void);
