@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.121 1998-09-01 03:57:13 davem Exp $
+/*  $Id: process.c,v 1.122 1998-09-01 21:31:26 davem Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -570,7 +570,9 @@ void dump_thread(struct pt_regs * regs, struct user * dump)
 	/* fuck me plenty */
 	memcpy(&dump->regs.regs[0], &regs->u_regs[1], (sizeof(unsigned long) * 15));
 	dump->uexec = current->tss.core_exec;
-	dump->u_tsize = (((unsigned long)                                                                 ode)) &                                                                 ->brk + (PAGE_SIZE-1)));
+	dump->u_tsize = (((unsigned long) current->mm->end_code) -
+		((unsigned long) current->mm->start_code)) & ~(PAGE_SIZE - 1);
+	dump->u_dsize = ((unsigned long) (current->mm->brk + (PAGE_SIZE-1)));
 	dump->u_dsize -= dump->u_tsize;
 	dump->u_dsize &= ~(PAGE_SIZE - 1);
 	first_stack_page = (regs->u_regs[UREG_FP] & ~(PAGE_SIZE - 1));
