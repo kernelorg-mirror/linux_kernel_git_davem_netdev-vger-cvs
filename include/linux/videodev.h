@@ -29,6 +29,8 @@ extern int video_register_device(struct video_device *, int type);
 #define VFL_TYPE_GRABBER	0
 #define VFL_TYPE_VBI		1
 #define VFL_TYPE_RADIO		2
+#define VFL_TYPE_VTX		3
+
 extern void video_unregister_device(struct video_device *);
 #endif
 
@@ -42,7 +44,6 @@ extern void video_unregister_device(struct video_device *);
 #define VID_TYPE_FRAMERAM	64	/* Uses the frame buffer memory */
 #define VID_TYPE_SCALES		128	/* Scalable */
 #define VID_TYPE_MONOCHROME	256	/* Monochrome only */
-
 
 struct video_capability
 {
@@ -190,6 +191,7 @@ struct video_key
 #define VID_HARDWARE_PMS	3
 #define VID_HARDWARE_QCAM_C	4
 #define VID_HARDWARE_PSEUDO	5
+#define VID_HARDWARE_SAA5249	6
 
 /*
  *	Initialiser list
