@@ -15,6 +15,7 @@ CONFIG_EXPERIMENTAL=y
 CONFIG_M586=y
 # CONFIG_M686 is not set
 # CONFIG_MATH_EMULATION is not set
+# CONFIG_MTRR is not set
 
 #
 # Loadable module support
@@ -28,7 +29,7 @@ CONFIG_NET=y
 CONFIG_PCI=y
 CONFIG_PCI_BIOS=y
 CONFIG_PCI_DIRECT=y
-# CONFIG_PCI_OPTIMIZE is not set
+# CONFIG_PCI_QUIRKS is not set
 CONFIG_PCI_OLD_PROC=y
 # CONFIG_MCA is not set
 CONFIG_SYSVIPC=y
