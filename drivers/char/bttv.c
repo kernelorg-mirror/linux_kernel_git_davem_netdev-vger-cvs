@@ -1391,9 +1391,9 @@ static int find_vga(void)
 	unsigned long vidadr=0;
 
 	for(pdev = pci_devices; pdev; pdev = pdev->next)
-		if ((class >> 16) == PCI_BASE_CLASS_DISPLAY ||
+		if ((pdev->class >> 16) == PCI_BASE_CLASS_DISPLAY ||
 			/* Number 9 GXE64Pro needs this */
-			(class >> 8) == PCI_CLASS_NOT_DEFINED_VGA)
+			(pdev->class >> 8) == PCI_CLASS_NOT_DEFINED_VGA)
 		{
 			badr=-1;
 			printk(KERN_INFO "bttv: PCI display adapter: ");
