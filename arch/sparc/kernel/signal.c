@@ -1,4 +1,4 @@
-/*  $Id: signal.c,v 1.58 1996-11-27 01:46:39 miguel Exp $
+/*  $Id: signal.c,v 1.59 1996-11-28 07:37:47 davem Exp $
  *  linux/arch/sparc/kernel/signal.c
  *
  *  Copyright (C) 1991, 1992  Linus Torvalds
@@ -19,7 +19,6 @@
 #include <asm/bitops.h>
 #include <asm/ptrace.h>
 #include <asm/svr4.h>
-#include <asm/ross.h>
 
 #define _S(nr) (1<<((nr)-1))
 
@@ -318,7 +317,7 @@ new_setup_frame(struct sigaction *sa, struct pt_regs *regs, int signo, unsigned 
 	regs->npc = (regs->pc + 4);
 
 	/* Flush cache, replace this with a generic thingie */
-	hyper_flush_whole_icache();/* FIXME */
+	flush_sig_insns(current->mm, (unsigned long) &(sf->insns[0]));
 }
 
 /* Setup a Solaris stack frame */
