@@ -68,6 +68,14 @@ $(BOOT_TARGETS): $(CHECKS) vmlinux
 	@$(MAKEBOOT) $@
 	@$(MAKECHRPBOOT) $@
 
+pmac_config:
+	rm -f $(TOPDIR)/.config defconfig
+	ln -s pmac_defconfig defconfig
+
+prep_config:
+	rm -f .config arch/ppc/defconfig
+	ln -s prep_defconfig arch/ppc/defconfig
+
 tags:
 	etags */*.c include/{asm,linux}/*.h arch/ppc/kernel/*.{c,h}
 
