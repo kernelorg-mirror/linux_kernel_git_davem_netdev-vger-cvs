@@ -970,8 +970,11 @@ __initfunc(asmlinkage void start_kernel(void))
 #if defined(CONFIG_PMAC) || defined(CONFIG_CHRP)
 	memory_start = powermac_init(memory_start, memory_end);
 #endif
+#if defined(CONFIG_PCI) && defined(CONFIG_PCI_CONSOLE)
+	memory_start = pci_init(memory_start,memory_end);
+#endif
 	memory_start = console_init(memory_start,memory_end);
-#ifdef CONFIG_PCI
+#if defined(CONFIG_PCI) && !defined(CONFIG_PCI_CONSOLE)
 	memory_start = pci_init(memory_start,memory_end);
 #endif
 #ifdef CONFIG_MCA
