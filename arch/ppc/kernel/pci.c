@@ -1,5 +1,5 @@
 /*
- * $Id: pci.c,v 1.59 1999/09/07 23:56:21 cort Exp $
+ * $Id: pci.c,v 1.60 1999/09/08 03:04:07 cort Exp $
  * Common pmac/prep/chrp pci routines. -- Cort
  */
 
@@ -117,7 +117,7 @@ char __init *pcibios_setup(char *str)
 	return str;
 }
 
-#ifndef CONFIG_MBX
+#ifndef CONFIG_8xx
 /* Recursively searches any node that is of type PCI-PCI bridge. Without
  * this, the old code would miss children of P2P bridges and hence not
  * fix IRQ's for cards located behind P2P bridges.
