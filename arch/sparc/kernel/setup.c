@@ -1,4 +1,4 @@
-/*  $Id: setup.c,v 1.50 1996-01-28 02:09:00 davem Exp $
+/*  $Id: setup.c,v 1.51 1996-02-08 07:05:20 zaitcev Exp $
  *  linux/arch/sparc/kernel/setup.c
  *
  *  Copyright (C) 1995  David S. Miller (davem@caip.rutgers.edu)
@@ -166,7 +166,6 @@ extern void get_idprom(void);
 extern char cputypval;
 extern unsigned long start, end;
 
-char sparc_command_line[256];  /* Should be enough */
 char saved_command_line[256];
 enum sparc_cpu sparc_cpu_model;
 
