@@ -35,6 +35,7 @@ struct swap_info_struct {
 
 extern int nr_swap_pages;
 extern int nr_free_pages;
+extern int nr_swap_cache_pages;
 extern atomic_t nr_async_pages;
 extern int min_free_pages;
 extern int free_pages_low;
@@ -114,10 +115,12 @@ extern inline long find_in_swap_cache(unsigned long index)
 	swap_cache_find_total++;
 #endif
 	entry = xchg(swap_cache + index, 0);
+	if (entry) {
 #ifdef SWAP_CACHE_INFO
-	if (entry)
 		swap_cache_find_success++;
 #endif	
+		nr_swap_cache_pages--;
+	}
 	return entry;
 }
 
@@ -134,6 +137,7 @@ extern inline int delete_from_swap_cache(unsigned long index)
 		swap_cache_del_success++;
 #endif
 		swap_free(entry);
+		nr_swap_cache_pages--;
 		return 1;
 	}
 	return 0;

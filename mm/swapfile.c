@@ -625,6 +625,7 @@ void si_swapinfo(struct sysinfo *val)
 					++val->totalswap;
 			}
 	}
+	val->freeswap += nr_swap_cache_pages;
 	val->freeswap <<= PAGE_SHIFT;
 	val->totalswap <<= PAGE_SHIFT;
 	return;
