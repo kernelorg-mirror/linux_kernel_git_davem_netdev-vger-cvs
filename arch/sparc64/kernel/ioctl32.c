@@ -1,4 +1,4 @@
-/* $Id: ioctl32.c,v 1.33 1998-04-01 21:19:37 ecd Exp $
+/* $Id: ioctl32.c,v 1.34 1998-04-10 01:53:25 davem Exp $
  * ioctl32.c: Conversion between 32bit and 64bit native ioctls.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -66,6 +66,25 @@ static int w_long(unsigned int fd, unsigned int cmd, u32 arg)
 	return err;
 }
  
+static int do_siocgstamp(unsigned int fd, unsigned int cmd, u32 arg)
+{
+	struct timeval32 { int tv_sec, tv_usec } *up = (struct timeval32 *)A(arg);
+	struct timeval ktv;
+	mm_segment_t old_fs = get_fs();
+	int err;
+
+	set_fs(KERNEL_DS);
+	err = sys_ioctl(fd, cmd, (unsigned long)&ktv);
+	set_fs(old_fs);
+	if(!err) {
+		if(!access_ok(VERIFY_WRITE, up, sizeof(*up))	||
+		   __put_user(ktv.tv_sec, &up->tv_sec)		||
+		   __put_user(ktv.tv_usec, &up->tv_usec))
+			err = -EFAULT;
+	}
+	return err;
+}
+
 struct ifmap32 {
 	u32 mem_start;
 	u32 mem_end;
@@ -1096,6 +1115,11 @@ asmlinkage int sys32_ioctl(unsigned int fd, unsigned int cmd, u32 arg)
 		error = -EINVAL;
 		goto out;
 
+	case SIOCGSTAMP:
+		/* Sorry, timeval in the kernel is different now. */
+		error = do_siocgstamp(fd, cmd, arg);
+		goto out;
+
 	case HDIO_GETGEO:
 		error = hdio_getgeo(fd, arg);
 		goto out;
@@ -1360,7 +1384,6 @@ asmlinkage int sys32_ioctl(unsigned int fd, unsigned int cmd, u32 arg)
 	case FIOGETOWN:
 	case SIOCGPGRP:
 	case SIOCATMARK:
-	case SIOCGSTAMP:
 	case SIOCSIFLINK:
 	case SIOCSIFENCAP:
 	case SIOCGIFENCAP:
