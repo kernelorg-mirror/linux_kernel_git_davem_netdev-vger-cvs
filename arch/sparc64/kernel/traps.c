@@ -1,4 +1,4 @@
-/* $Id: traps.c,v 1.51 1998-06-12 14:54:20 jj Exp $
+/* $Id: traps.c,v 1.52 1998-09-06 21:59:43 davem Exp $
  * arch/sparc64/kernel/traps.c
  *
  * Copyright (C) 1995,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -205,6 +205,13 @@ void bad_trap_tl1 (struct pt_regs *regs, long lvl)
 	unlock_kernel();
 }
 
+void instruction_access_exception (struct pt_regs *regs)
+{
+	lock_kernel();
+	force_sig(SIGSEGV, current);
+	unlock_kernel();
+}
+
 void data_access_exception (struct pt_regs *regs)
 {
 	if (regs->tstate & TSTATE_PRIV) {
@@ -286,17 +293,10 @@ void do_dae(struct pt_regs *regs)
 	unlock_kernel();
 }
 
-void instruction_access_exception (struct pt_regs *regs)
+void do_iae(struct pt_regs *regs)
 {
 	clean_and_reenable_l1_caches();
 
-	lock_kernel();
-	force_sig(SIGSEGV, current);
-	unlock_kernel();
-}
-
-void do_iae(struct pt_regs *regs)
-{
 	lock_kernel();
 	force_sig(SIGSEGV, current);
 	unlock_kernel();
