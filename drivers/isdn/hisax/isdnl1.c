@@ -831,21 +831,34 @@ checkcard(int cardnr, char *id, int *busy_flag))
 
 	init_bcstate(cs, 0);
 	init_bcstate(cs, 1);
-#if 0
-	ret = init_card(cs);
-	if (ret) {
-		closecard(cardnr);
-		restore_flags(flags);
-		return (0);
+	if (card->typ == ISDN_CTYPE_AMD7930) {
+
+		/* This is init_card() without the interrupt checks,
+		 * which take long enough that the AMD7930 inits the
+		 * line... before the callbacks have been setup
+		 * in CallcNewChan()!
+		 */
+
+		if (cs->cardmsg(cs, CARD_INIT, NULL)) {
+			printk(KERN_WARNING "HiSax: couldn't init card\n");
+			closecard(cardnr);
+			restore_flags(flags);
+			return (0);
+		}
+	} else {
+
+		/* This is the original HISAX code.  init_card() does
+		 * basically what you see above, but waits around to
+		 * make sure we're getting interrupts before returning
+		 */
+
+		ret = init_card(cs);
+		if (ret) {
+			closecard(cardnr);
+			restore_flags(flags);
+			return (0);
+		}
 	}
-#else
-	if (cs->cardmsg(cs, CARD_INIT, NULL)) {
-		printk(KERN_WARNING "HiSax: couldn't init card\n");
-		closecard(cardnr);
-		restore_flags(flags);
-		return (0);
-	}
-#endif
 	init_tei(cs, cs->protocol);
 	CallcNewChan(cs);
 	ll_run(cs);
