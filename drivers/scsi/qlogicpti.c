@@ -1114,7 +1114,11 @@ static __inline__ int qlogicpti_intr_handler(struct qlogicpti *qpti)
 	while(out_ptr != in_ptr) {
 		sts = (struct Status_Entry *) &qpti->res_cpu[out_ptr];
 		out_ptr = NEXT_RES_PTR(out_ptr);
+#ifdef __sparc_v9__		
 		Cmnd = (Scsi_Cmnd *) (((unsigned long)sts->handle)+PAGE_OFFSET);
+#else
+		Cmnd = (Scsi_Cmnd *) ((unsigned long)sts->handle);
+#endif
 
 		if(sts->completion_status == CS_RESET_OCCURRED ||
 		   sts->completion_status == CS_ABORTED ||
@@ -1157,8 +1161,8 @@ static void do_qlogicpti_intr_handler_sun4m(int irq, void *dev_id, struct pt_reg
 	int again;
 
 	spin_lock_irqsave(&io_request_lock, flags);
-	again = 0;
 	do {
+		again = 0;
 		for_each_qlogicpti(qpti)
 			again |= qlogicpti_intr_handler(qpti);
 	} while (again);
