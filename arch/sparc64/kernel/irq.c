@@ -1,4 +1,4 @@
-/* $Id: irq.c,v 1.106 2001-11-09 04:44:20 kanoj Exp $
+/* $Id: irq.c,v 1.107 2001-11-09 08:22:02 davem Exp $
  * irq.c: UltraSparc IRQ handling/init/registry.
  *
  * Copyright (C) 1997  David S. Miller  (davem@caip.rutgers.edu)
@@ -737,35 +737,53 @@ static inline void redirect_intr(int cpu, struct ino_bucket *bp)
 	 *    Just Do It.
 	 */
 	struct irqaction *ap = bp->irq_info;
+	unsigned long cpu_mask = get_smpaff_in_irqaction(ap);
+	unsigned int buddy, ticks;
 
-	if (get_smpaff_in_irqaction(ap) != 0) {
-		/* this currently turns off migration */
+	if (cpu_mask == 0)
+		cpu_mask = ~0UL;
+
+	if (this_is_starfire != 0 ||
+	    bp->pil >= 10 || current->pid == 0)
 		goto out;
-	} else {
-		unsigned int buddy;
 
-		if (this_is_starfire != 0 ||
-		    bp->pil >= 10 || current->pid == 0)
-			goto out;
-		/* 'cpu' is the MID (ie. UPAID), calculate the MID
-	 	 * of our buddy.
-	 	 */
-		buddy = cpu_number_map(cpu) + 1;
+	/* 'cpu' is the MID (ie. UPAID), calculate the MID
+	 * of our buddy.
+	 */
+	buddy = cpu_number_map(cpu) + 1;
+	if (buddy >= NR_CPUS ||
+	    cpu_logical_map(buddy) == -1)
+		buddy = 0;
+
+	ticks = 0;
+	while ((cpu_mask & (1UL << buddy)) == 0) {
+		buddy++;
 		if (buddy >= NR_CPUS ||
-	    	  (buddy = cpu_logical_map(buddy)) == -1)
+		    cpu_logical_map(buddy) == -1)
 			buddy = cpu_logical_map(0);
-
-		/* Voo-doo programming. */
-		if (cpu_data[buddy].idle_volume < FORWARD_VOLUME)
+		if (++ticks > NR_CPUS) {
+			put_smpaff_in_irqaction(ap, 0);
 			goto out;
-
-		/* This just so happens to be correct on Cheetah
-	 	 * at the moment.
-	 	 */
-		buddy <<= 26;
-		/* Push it to our buddy. */
-		upa_writel(buddy | IMAP_VALID, bp->imap);
+		}
 	}
+
+	if (buddy == cpu_number_map(cpu))
+		goto out;
+
+	buddy = cpu_logical_map(buddy);
+
+	/* Voo-doo programming. */
+	if (cpu_data[buddy].idle_volume < FORWARD_VOLUME)
+		goto out;
+
+	/* This just so happens to be correct on Cheetah
+	 * at the moment.
+	 */
+	buddy <<= 26;
+
+	/* Push it to our buddy. */
+	upa_writel(buddy | IMAP_VALID, bp->imap);
+
 out:
 	return;
 }
@@ -1318,7 +1336,6 @@ static int irq_affinity_read_proc (char *page, char **start, off_t off,
 
 static inline void set_intr_affinity(int irq, unsigned long aff)
 {
-	unsigned int buddy = 0;
 	struct ino_bucket *bp = ivector_table + irq;
 
 	/*
@@ -1328,28 +1345,9 @@ static inline void set_intr_affinity(int irq, unsigned long aff)
 	 */
 	put_smpaff_in_irqaction((struct irqaction *)bp->irq_info, aff);
 
-	/*
-	 * Lets pick lowest cpu id in set to put the intr on initially.
+	/* Migration is simply done by the next cpu to service this
+	 * interrupt.
 	 */
-	while ((aff & 1) != 1) {
-		buddy++;
-		aff >>= 1;
-	}
-
-	/* This just so happens to be correct on Cheetah
-	 * at the moment.
-	 */
-	buddy <<= 26;
-
-	/*
-	 * Tricky: we have to migrate the intr. First disable it, then wait
-	 * for it to go idle (the cpu currently fielding the intr will
-	 * have to execute the handler for any pending intr before it
-	 * sets the intr to idle state), then reenable.
-	 */
-	disable_irq(__irq(bp));
-	while (upa_readl(bp->iclr) != ICLR_IDLE);	/* Dangerous? */
-	upa_writel(buddy | IMAP_VALID, bp->imap);
 }
 
 static int irq_affinity_write_proc (struct file *file, const char *buffer,
@@ -1365,7 +1363,8 @@ static int irq_affinity_write_proc (struct file *file, const char *buffer,
 	 * way to make the system unusable accidentally :-) At least
 	 * one online CPU still has to be targeted.
 	 */
-	if (!(new_value & cpu_online_map))
+	new_value &= cpu_online_map;
+	if (!new_value)
 		return -EINVAL;
 
 	set_intr_affinity(irq, new_value);
@@ -1391,7 +1390,8 @@ static void register_irq_proc (unsigned int irq)
 	irq_dir[irq] = proc_mkdir(name, root_irq_dir);
 
 #ifdef CONFIG_SMP
-	{
+	/* XXX SMP affinity not supported on starfire yet. */
+	if (this_is_starfire == 0) {
 		struct proc_dir_entry *entry;
 
 		/* create /proc/irq/1234/smp_affinity */
