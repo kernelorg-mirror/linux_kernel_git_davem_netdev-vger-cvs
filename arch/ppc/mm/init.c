@@ -1126,7 +1126,6 @@ unsigned long iopa(unsigned long addr)
 	pmd_t *pd;
 	pte_t *pg;
 #ifndef CONFIG_8xx
-	unsigned long tot, bl, done;
 	int b;
 #endif
 	idx = addr & ~PAGE_MASK;
