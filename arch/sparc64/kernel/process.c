@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.19 1997-06-17 09:06:18 davem Exp $
+/*  $Id: process.c,v 1.20 1997-06-20 11:54:22 davem Exp $
  *  arch/sparc64/kernel/process.c
  *
  *  Copyright (C) 1995, 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -231,7 +231,7 @@ void show_regs(struct pt_regs * regs)
 #if __MPP__
 	printk("CID: %d\n",mpp_cid());
 #endif
-        printk("TSTATE: %016lx TPC: %016lx TNPC: %016lx Y: %016lx\n", regs->tstate,
+        printk("TSTATE: %016lx TPC: %016lx TNPC: %016lx Y: %08x\n", regs->tstate,
 	       regs->tpc, regs->tnpc, regs->y);
 	printk("g0: %016lx g1: %016lx g2: %016lx g3: %016lx\n",
 	       regs->u_regs[0], regs->u_regs[1], regs->u_regs[2],
@@ -294,38 +294,19 @@ void show_thread(struct thread_struct *tss)
 	}
 	printk("w_saved:           0x%08lx\n", tss->w_saved);
 
-	/* XXX missing: float_regs */
-	printk("fsr:               0x%016lx\n", tss->fsr);
-
 	printk("sstk_info.stack:   0x%016lx\n",
 	        (unsigned long)tss->sstk_info.the_stack);
 	printk("sstk_info.status:  0x%016lx\n",
 	        (unsigned long)tss->sstk_info.cur_status);
-	printk("flags:             0x%016lx\n", tss->flags);
-	printk("current_ds:        0x%016x\n", tss->current_ds);
+	printk("flags:             0x%08x\n", tss->flags);
+	printk("current_ds:        0x%016lx\n", tss->current_ds);
 
 	/* XXX missing: core_exec */
 }
 
-/*
- * Free current thread data structures etc..
- */
+/* Free current thread data structures etc.. */
 void exit_thread(void)
 {
-#ifndef __SMP__
-	if(last_task_used_math == current) {
-#else
-	if(current->flags & PF_USEDFPU) {
-#endif
-		fprs_write(FPRS_FEF);
-		fpsave((unsigned long *)&current->tss.float_regs[0],
-		       &current->tss.fsr, &current->tss.gsr);
-#ifndef __SMP__
-		last_task_used_math = NULL;
-#else
-		current->flags &= ~PF_USEDFPU;
-#endif
-	}
 }
 
 void flush_thread(void)
@@ -334,22 +315,9 @@ void flush_thread(void)
 	current->tss.sstk_info.cur_status = 0;
 	current->tss.sstk_info.the_stack = 0;
 
-	/* No new signal delivery by default */
+	/* No new signal delivery by default. */
 	current->tss.new_signal = 0;
-#ifndef __SMP__
-	if(last_task_used_math == current) {
-#else
-	if(current->flags & PF_USEDFPU) {
-#endif
-		fprs_write(FPRS_FEF);
-		fpsave((unsigned long *)&current->tss.float_regs[0],
-		       &current->tss.fsr, &current->tss.gsr);
-#ifndef __SMP__
-		last_task_used_math = NULL;
-#else
-		current->flags &= ~PF_USEDFPU;
-#endif
-	}
+	current->flags &= ~PF_USEDFPU;
 	
 	/* Now, this task is no longer a kernel thread. */
 	current->tss.current_ds = USER_DS;
@@ -363,6 +331,7 @@ void flush_thread(void)
 	}
 	current->tss.ctx = current->mm->context & 0x1fff;
 	spitfire_set_secondary_context (current->tss.ctx);
+	__asm__ __volatile__("flush %g4");
 }
 
 static __inline__ void copy_regs(struct pt_regs *dst, struct pt_regs *src)
@@ -523,52 +492,32 @@ extern void ret_from_syscall(void);
 int copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 		struct task_struct *p, struct pt_regs *regs)
 {
-	struct pt_regs *childregs;
-	struct reg_window *new_stack, *old_stack;
 	unsigned long stack_offset;
-
-#ifndef __SMP__
-	if(last_task_used_math == current) {
-#else
-	if(current->flags & PF_USEDFPU) {
-#endif
-		fprs_write(FPRS_FEF);
-		fpsave((unsigned long *)&p->tss.float_regs[0],
-		       &p->tss.fsr, &p->tss.gsr);
-#ifdef __SMP__
-		current->flags &= ~PF_USEDFPU;
-#endif
-	}
-
-	/* Calculate offset to stack_frame & pt_regs */
-	stack_offset = ((PAGE_SIZE<<1) - TRACEREG_SZ);
+	char *child_trap_frame;
+	int tframe_size;
 
 	if(regs->tstate & TSTATE_PRIV)
-		stack_offset -= REGWIN_SZ;
-
-	childregs = ((struct pt_regs *) (((unsigned long)p) + stack_offset));
-	*childregs = *regs;
-	new_stack = (((struct reg_window *) childregs) - 1);
-	old_stack = (((struct reg_window *) regs) - 1);
-	*new_stack = *old_stack;
-
-	p->tss.ksp = ((unsigned long) new_stack) - STACK_BIAS;
+		regs->fprs = 0;
+	/* Calculate offset to stack_frame & pt_regs */
+	stack_offset = (((PAGE_SIZE << 1) -
+			((sizeof(unsigned int)*64) + (2*sizeof(unsigned long)))) &
+		~(64 - 1)) - (TRACEREG_SZ+REGWIN_SZ);
+	tframe_size = (TRACEREG_SZ + REGWIN_SZ) +
+		(sizeof(unsigned int) * 64) + (2 * sizeof(unsigned long));
+	child_trap_frame = ((char *)p) + stack_offset;
+	memcpy(child_trap_frame, (((struct reg_window *)regs)-1), tframe_size);
+	p->tss.ksp = ((unsigned long) child_trap_frame) - STACK_BIAS;
 	p->tss.kpc = ((unsigned long) ret_from_syscall) - 0x8;
-	p->tss.kregs = childregs;
-
-	/* Don't look... */
+	p->tss.kregs = (struct pt_regs *)(child_trap_frame+sizeof(struct reg_window));
 	p->tss.cwp = regs->u_regs[UREG_G0];
-
-	/* tss.wstate was copied by do_fork() */
-
 	if(regs->tstate & TSTATE_PRIV) {
-		childregs->u_regs[UREG_FP] = p->tss.ksp;
+		p->tss.kregs->u_regs[UREG_FP] = p->tss.ksp;
 		p->tss.flags |= SPARC_FLAG_KTHREAD;
 		p->tss.current_ds = KERNEL_DS;
 		p->tss.ctx = 0;
-		childregs->u_regs[UREG_G6] = (unsigned long) p;
+		p->tss.kregs->u_regs[UREG_G6] = (unsigned long) p;
 	} else {
-		childregs->u_regs[UREG_FP] = sp;
+		p->tss.kregs->u_regs[UREG_FP] = sp;
 		p->tss.flags &= ~SPARC_FLAG_KTHREAD;
 		p->tss.current_ds = USER_DS;
 		p->tss.ctx = (p->mm->context & 0x1fff);
@@ -583,39 +532,20 @@ int copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 			 */
 			childstack = (struct sparc_stackf *)sp;
 			parentstack = (struct sparc_stackf *)regs->u_regs[UREG_FP];
-
-#if 0
-			printk("clone: parent stack:\n");
-			show_stackframe(parentstack);
-#endif
-
 			childstack = clone_stackframe(childstack, parentstack);
 			if (!childstack)
 				return -EFAULT;
-
-#if 0
-			printk("clone: child stack:\n");
-			show_stackframe(childstack);
-#endif
-
 			childregs->u_regs[UREG_FP] = (unsigned long)childstack;
 		}
 #endif
 	}
 
 	/* Set the return value for the child. */
-	childregs->u_regs[UREG_I0] = current->pid;
-	childregs->u_regs[UREG_I1] = 1;
+	p->tss.kregs->u_regs[UREG_I0] = current->pid;
+	p->tss.kregs->u_regs[UREG_I1] = 1;
 
-	/* Set the return value for the parent. */
+	/* Set the second return value for the parent. */
 	regs->u_regs[UREG_I1] = 0;
-#if 0
-	printk("CHILD register dump\n");
-	show_regs(childregs);
-	show_regwindow(new_stack);
-	while(1)
-		barrier();
-#endif
 	return 0;
 }
 
@@ -677,5 +607,9 @@ asmlinkage int sparc_execve(struct pt_regs *regs)
 	error = do_execve(filename, (char **) regs->u_regs[base + UREG_I1],
 			  (char **) regs->u_regs[base + UREG_I2], regs);
 	putname(filename);
+	if(!error) {
+		fprs_write(0);
+		regs->fprs = 0;
+	}
 	return error;
 }

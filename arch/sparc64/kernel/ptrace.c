@@ -780,9 +780,11 @@ asmlinkage void do_ptrace(struct pt_regs *regs)
 					unsigned int insn;
 				} fpq[16];
 			} *fps = (struct fps *) addr;
+			unsigned long *fpregs = (unsigned long *)(child->tss.kregs+1);
 
-			if (copy_to_user(&fps->regs[0], &child->tss.float_regs[0], (32 * sizeof(unsigned int))) ||
-			    __put_user(child->tss.fsr, (&fps->fsr)) ||
+			if (copy_to_user(&fps->regs[0], fpregs,
+					 (32 * sizeof(unsigned int))) ||
+			    __put_user(((unsigned int)fpregs[32]), (&fps->fsr)) ||
 			    __put_user(0, (&fps->fpqd)) ||
 			    __put_user(0, (&fps->flags)) ||
 			    __put_user(0, (&fps->extra)) ||
@@ -797,9 +799,11 @@ asmlinkage void do_ptrace(struct pt_regs *regs)
 				unsigned int regs[64];
 				unsigned long fsr;
 			} *fps = (struct fps *) addr;
+			unsigned long *fpregs = (unsigned long *)(child->tss.kregs+1);
 
-			if (copy_to_user(&fps->regs[0], &child->tss.float_regs[0], (64 * sizeof(unsigned int))) ||
-			    __put_user(child->tss.fsr, (&fps->fsr))) {
+			if (copy_to_user(&fps->regs[0], fpregs,
+					 (64 * sizeof(unsigned int))) ||
+			    __put_user(fpregs[32], (&fps->fsr))) {
 				pt_error_return(regs, EFAULT);
 				goto out;
 			}
@@ -820,15 +824,17 @@ asmlinkage void do_ptrace(struct pt_regs *regs)
 					unsigned int insn;
 				} fpq[16];
 			} *fps = (struct fps *) addr;
+			unsigned long *fpregs = (unsigned long *)(child->tss.kregs+1);
 			unsigned fsr;
 
-			if (copy_from_user(&child->tss.float_regs[0], &fps->regs[0], (32 * sizeof(unsigned int))) ||
+			if (copy_from_user(fpregs, &fps->regs[0],
+					   (32 * sizeof(unsigned int))) ||
 			    __get_user(fsr, (&fps->fsr))) {
 				pt_error_return(regs, EFAULT);
 				goto out;
 			}
-			child->tss.fsr &= 0xffffffff00000000UL;
-			child->tss.fsr |= fsr;
+			fpregs[32] &= 0xffffffff00000000UL;
+			fpregs[32] |= fsr;
 			pt_succ_return(regs, 0);
 			goto out;
 		} else {
@@ -836,9 +842,11 @@ asmlinkage void do_ptrace(struct pt_regs *regs)
 				unsigned int regs[64];
 				unsigned long fsr;
 			} *fps = (struct fps *) addr;
+			unsigned long *fpregs = (unsigned long *)(child->tss.kregs+1);
 
-			if (copy_from_user(&child->tss.float_regs[0], &fps->regs[0], (64 * sizeof(unsigned int))) ||
-			    __get_user(child->tss.fsr, (&fps->fsr))) {
+			if (copy_from_user(fpregs, &fps->regs[0],
+					   (64 * sizeof(unsigned int))) ||
+			    __get_user(fpregs[32], (&fps->fsr))) {
 				pt_error_return(regs, EFAULT);
 				goto out;
 			}
@@ -1037,7 +1045,10 @@ asmlinkage void syscall_trace(void)
 		current->pid, current->exit_code);
 #endif
 	if (current->exit_code) {
-		set_bit(current->exit_code + 31, &current->signal);
+		/* spin_lock_irq(&current->sigmask_lock); */
+		current->signal |= (1 << (current->exit_code - 1));
+		/* spin_unlock_irq(&current->sigmask_lock); */
 	}
+
 	current->exit_code = 0;
 }

@@ -1,4 +1,4 @@
-/* $Id: sys_sparc32.c,v 1.32 1997-06-17 05:36:40 davem Exp $
+/* $Id: sys_sparc32.c,v 1.33 1997-06-20 11:54:29 davem Exp $
  * sys_sparc32.c: Conversion between 32bit and 64bit native syscalls.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -35,6 +35,7 @@
 #include <asm/poll.h>
 #include <asm/ipc.h>
 #include <asm/uaccess.h>
+#include <asm/fpumacro.h>
 
 /* As gcc will warn about casting u32 to some ptr, we have to cast it to
  * unsigned long first, and that's what is A() for.
@@ -2731,6 +2732,10 @@ asmlinkage int sparc32_execve(struct pt_regs *regs)
         	(u32 *)A((u32)regs->u_regs[base + UREG_I1]),
         	(u32 *)A((u32)regs->u_regs[base + UREG_I2]), regs);
         putname(filename);
+	if(!error) {
+		fprs_write(0);
+		regs->fprs = 0;
+	}
         return error;
 }
 

@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.31 1997-06-02 06:33:25 davem Exp $
+/* $Id: entry.S,v 1.32 1997-06-20 11:54:21 davem Exp $
  * arch/sparc64/kernel/entry.S:  Sparc64 trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -119,6 +119,90 @@ sparc64_itlb_refbit_catch:
 	stxa		%g5, [%g0] ASI_ITLB_DATA_IN		! TLB load
 	retry
 
+	/* This is trivial with the new code... */
+	.align		32
+	.globl		do_fpdis
+do_fpdis:
+	rdpr		%tstate, %g3
+	andcc		%g3, TSTATE_PRIV, %g0
+	bne,pt		%xcc, fpdis_exit
+	 wr		%g0, FPRS_FEF, %fprs
+	rd		%pic, %g3
+	sethi		%hi(0x00100000), %g4		! XXX PF_USEDFPU
+	ldx		[%g3 + AOFF_task_flags], %g2
+	andcc		%g2, %g4, %g0
+
+	bne,pt		%xcc, fpload_fromkstk
+	 nop
+	fzero		%f0
+	fzero		%f2
+	faddd		%f0, %f2, %f4
+	fmuld		%f0, %f2, %f6
+	faddd		%f0, %f2, %f8
+	fmuld		%f0, %f2, %f10
+
+	faddd		%f0, %f2, %f12
+	fmuld		%f0, %f2, %f14
+	faddd		%f0, %f2, %f16
+	fmuld		%f0, %f2, %f18
+	faddd		%f0, %f2, %f20
+	fmuld		%f0, %f2, %f22
+	faddd		%f0, %f2, %f24
+	fmuld		%f0, %f2, %f26
+
+	faddd		%f0, %f2, %f28
+	fmuld		%f0, %f2, %f30
+	faddd		%f0, %f2, %f32
+	fmuld		%f0, %f2, %f34
+	faddd		%f0, %f2, %f36
+	fmuld		%f0, %f2, %f38
+	faddd		%f0, %f2, %f40
+	fmuld		%f0, %f2, %f42
+
+	faddd		%f0, %f2, %f44
+	fmuld		%f0, %f2, %f46
+	faddd		%f0, %f2, %f48
+	fmuld		%f0, %f2, %f50
+	faddd		%f0, %f2, %f52
+	fmuld		%f0, %f2, %f54
+	faddd		%f0, %f2, %f56
+	fmuld		%f0, %f2, %f58
+
+	faddd		%f0, %f2, %f60
+	sethi		%uhi(KERNBASE), %g5		! wheee, empty_zero_page
+	sllx		%g5, 32, %g5
+	ldx		[%g5], %fsr
+	wr		%g0, 0, %gsr
+	ldx		[%g3 + AOFF_task_flags], %g2
+	or		%g2, %g4, %g2
+
+	b,pt		%xcc, fpdis_exit
+	 stx		%g2, [%g3 + AOFF_task_flags]
+fpload_fromkstk:
+	sethi		%hi((((PAGE_SIZE<<1)-((64*4)+(2*8))) & ~(64 - 1))), %g2
+	or		%g2, %lo((((PAGE_SIZE<<1)-((64*4)+(2*8))) & ~(64 - 1))), %g2
+	add		%g3, %g2, %g2
+	mov		SECONDARY_CONTEXT, %g3
+	stxa		%g0, [%g3] ASI_DMMU
+	flush		%g2
+	wr		%g0, ASI_BLK_S, %asi	! grrr, where is ASI_BLK_NUCLEUS 8-(
+	membar		#StoreLoad | #LoadLoad
+
+	ldda		[%g2 + 0x000] %asi, %f0
+	ldda		[%g2 + 0x040] %asi, %f16
+	ldda		[%g2 + 0x080] %asi, %f32
+	ldda		[%g2 + 0x0c0] %asi, %f48
+	ldx		[%g2 + 0x100], %fsr
+	ldx		[%g2 + 0x108], %g2
+	membar		#Sync
+	wr		%g2, 0, %gsr
+fpdis_exit:
+	rdpr		%tstate, %g3
+	sethi		%hi(TSTATE_PEF), %g4
+	or		%g3, %g4, %g3		! anal...
+	wrpr		%g3, %tstate
+	retry
+
 	/* Note check out head.h, this code isn't even used for UP,
 	 * for SMP things will be different.  In particular the data
 	 * registers for cross calls will be:
@@ -130,7 +214,7 @@ sparc64_itlb_refbit_catch:
 	 * With this method we can do most of the cross-call tlb/cache
 	 * flushing in very quickly.
 	 */
-	.align	4
+	.align	32
 	.globl	do_ivec
 do_ivec:
 	ldxa		[%g0] ASI_INTR_RECEIVE, %g1
@@ -166,6 +250,7 @@ do_ivec_return:
 
 do_ivec_spurious:
 	stxa		%g0, [%g0] ASI_INTR_RECEIVE
+	membar		#Sync
 	rdpr		%pstate, %g1
 	wrpr		%g1, PSTATE_IG | PSTATE_AG, %pstate
 	ba,pt		%xcc, etrap
@@ -228,7 +313,7 @@ sys_sigpause:
 	call		do_sigpause
 	 add		%sp, STACK_BIAS + REGWIN_SZ, %o1
 	
-	ld		[%curptr + AOFF_task_flags], %l5
+	ldx		[%curptr + AOFF_task_flags], %l5
 	andcc		%l5, 0x20, %g0
 	be,pt		%icc, rtrap
 	 clr		%l6
@@ -241,7 +326,7 @@ sys_sigsuspend:
 	call		do_sigsuspend
 	 add		%sp, STACK_BIAS + REGWIN_SZ, %o0
 	
-	ld		[%curptr + AOFF_task_flags], %l5
+	ldx		[%curptr + AOFF_task_flags], %l5
 	andcc		%l5, 0x20, %g0
 	be,pt		%icc, rtrap
 	 clr		%l6
@@ -254,7 +339,7 @@ sys_sigreturn:
 	call		do_sigreturn
 	 add		%sp, STACK_BIAS + REGWIN_SZ, %o0
 	
-	ld		[%curptr + AOFF_task_flags], %l5
+	ldx		[%curptr + AOFF_task_flags], %l5
 	andcc		%l5, 0x20, %g0
 	be,pt		%icc, rtrap
 	 clr		%l6
@@ -267,7 +352,7 @@ sys_ptrace:
 	call		do_ptrace
 	 add		%sp, STACK_BIAS + REGWIN_SZ, %o0
 	
-	ld		[%curptr + AOFF_task_flags], %l5
+	ldx		[%curptr + AOFF_task_flags], %l5
 	andcc		%l5, 0x20, %g0
 	be,pt		%icc, rtrap
 	 clr		%l6
@@ -369,7 +454,7 @@ syscall_is_too_hard:
 	.globl	ret_sys_call
 ret_sys_call:
 	ldx		[%curptr + AOFF_task_flags], %l6
-	ldx		[%curptr + AOFF_task_tss + AOFF_thread_flags], %l2
+	ld		[%curptr + AOFF_task_tss + AOFF_thread_flags], %l2
 	mov		%ulo(TSTATE_XCARRY | TSTATE_ICARRY), %g2
 	and		%l2, SPARC_FLAG_32BIT, %l2
 	ldx		[%sp + STACK_BIAS + REGWIN_SZ + PT_V9_TSTATE], %g3

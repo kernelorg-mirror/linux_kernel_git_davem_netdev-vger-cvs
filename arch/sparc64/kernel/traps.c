@@ -1,4 +1,4 @@
-/* $Id: traps.c,v 1.23 1997-06-18 17:47:50 davem Exp $
+/* $Id: traps.c,v 1.24 1997-06-20 11:54:31 davem Exp $
  * arch/sparc/kernel/traps.c
  *
  * Copyright (C) 1995,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -212,120 +212,18 @@ void do_iae(struct pt_regs *regs)
 	die_if_kernel("Instruction access exception", regs);
 }
 
-static unsigned int init_fregs[64] __attribute__ ((aligned (64))) =
-                { ~0U, ~0U, ~0U, ~0U, ~0U, ~0U, ~0U, ~0U,
-		  ~0U, ~0U, ~0U, ~0U, ~0U, ~0U, ~0U, ~0U,
-		  ~0U, ~0U, ~0U, ~0U, ~0U, ~0U, ~0U, ~0U,
-		  ~0U, ~0U, ~0U, ~0U, ~0U, ~0U, ~0U, ~0U,
-		  ~0U, ~0U, ~0U, ~0U, ~0U, ~0U, ~0U, ~0U,
-		  ~0U, ~0U, ~0U, ~0U, ~0U, ~0U, ~0U, ~0U,
-		  ~0U, ~0U, ~0U, ~0U, ~0U, ~0U, ~0U, ~0U,
-		  ~0U, ~0U, ~0U, ~0U, ~0U, ~0U, ~0U, ~0U };
-static unsigned long init_fsr = 0x0UL;
-static unsigned long init_gsr = 0x0UL;
-
-void do_fpdis(struct pt_regs *regs)
-{
-	lock_kernel();
-
-	regs->tstate |= TSTATE_PEF;
-	fprs_write(FPRS_FEF);
-
-	/* This is allowed now because the V9 ABI varargs passes floating
-	 * point args in floating point registers, so vsprintf() and sprintf()
-	 * cause problems.  Luckily we never actually pass floating point values
-	 * to those routines in the kernel and the code generated just does
-	 * stores of them to the stack.  Therefore, for the moment this fix
-	 * is sufficient. -DaveM
-	 */
-	if(regs->tstate & TSTATE_PRIV)
-		goto out;
-
-#ifndef __SMP__
-	if(last_task_used_math == current)
-		goto out;
-	if(last_task_used_math) {
-		struct task_struct *fptask = last_task_used_math;
-
-		fpsave((unsigned long *)&fptask->tss.float_regs[0],
-		       &fptask->tss.fsr, &fptask->tss.gsr);
-	}
-	last_task_used_math = current;
-	if(current->used_math) {
-		fpload((unsigned long *)&current->tss.float_regs[0],
-		       &current->tss.fsr, &current->tss.gsr);
-	} else {
-		/* Set inital sane state. */
-		fpload((unsigned long *)&init_fregs[0], &init_fsr, &init_gsr);
-		current->used_math = 1;
-	}
-#else
-	if(!current->used_math) {
-		fpload(&init_fregs[0], &init_fsr, &init_gsr);
-		current->used_math = 1;
-	} else {
-		fpload(&current->tss.float_regs[0],
-		       &current->tss.fsr, &current->tss.gsr);
-	}
-	current->flags |= PF_USEDFPU;
-#endif
-#ifndef __SMP__
-out:
-#endif
-	unlock_kernel();
-}
-
-static unsigned long fake_regs[32] __attribute__ ((aligned (8)));
-static unsigned long fake_fsr, fake_gsr;
-
 void do_fpe_common(struct pt_regs *regs)
 {
-	static int calls = 0;
-#ifndef __SMP__
-	struct task_struct *fpt = last_task_used_math;
-#else
-	struct task_struct *fpt = current;
-#endif
-
-	lock_kernel();
-	fprs_write(FPRS_FEF);
-
-#ifndef __SMP__
-	if(!fpt) {
-#else
-	if(!(fpt->flags & PF_USEDFPU)) {
-#endif
-		fpsave(&fake_regs[0], &fake_fsr, &fake_gsr);
-		regs->tstate &= ~(TSTATE_PEF);
-		goto out;
-	}
-	fpsave((unsigned long *)&fpt->tss.float_regs[0],
-	       &fpt->tss.fsr, &fpt->tss.gsr);
-	fpt->tss.sig_address = regs->tpc;
-	fpt->tss.sig_desc = SUBSIG_FPERROR;
-#ifdef __SMP__
-	fpt->flags &= ~PF_USEDFPU;
-#endif
 	if(regs->tstate & TSTATE_PRIV) {
-		printk("WARNING: FPU exception from kernel mode. at pc=%016lx\n",
-		       regs->tpc);
 		regs->tpc = regs->tnpc;
 		regs->tnpc += 4;
-		calls++;
-		if(calls > 2)
-			die_if_kernel("Too many Penguin-FPU traps from kernel mode",
-				      regs);
-		goto out;
+	} else {
+		lock_kernel();
+		current->tss.sig_address = regs->tpc;
+		current->tss.sig_desc = SUBSIG_FPERROR;
+		send_sig(SIGFPE, current, 1);
+		unlock_kernel();
 	}
-	send_sig(SIGFPE, fpt, 1);
-#ifndef __SMP__
-	last_task_used_math = NULL;
-#endif
-	regs->tstate &= ~TSTATE_PEF;
-	if(calls > 0)
-		calls = 0;
-out:
-	unlock_kernel();
 }
 
 void do_fpieee(struct pt_regs *regs)
@@ -371,7 +269,7 @@ void die_if_kernel(char *str, struct pt_regs *regs)
 	/* Amuse the user. */
 	printk(
 "              \\|/ ____ \\|/\n"
-"              \"@'/ .` \\`@\"\n"
+"              \"@'/ .. \\`@\"\n"
 "              /_| \\__/ |_\\\n"
 "                 \\__U_/\n");
 

@@ -1,4 +1,4 @@
-/* $Id: winfixup.S,v 1.8 1997-06-02 06:33:35 davem Exp $
+/* $Id: winfixup.S,v 1.9 1997-06-20 11:54:33 davem Exp $
  *
  * winfixup.S: Handle cases where user stack pointer is found to be bogus.
  *
@@ -55,6 +55,7 @@ fill_fixup:
 	sll		%g2, 3, %g2			! NORMAL-->OTHER
 	wrpr		%g0, 0x0, %canrestore		! Standard etrap stuff.
 
+	wr		%g0, 0x0, %fprs			! zap FPU just in case...
 	wrpr		%g2, 0x0, %wstate		! This must be consistant.
 	wrpr		%g0, 0x0, %otherwin		! We know this.
 	sethi		%uhi(KERNBASE), %g2		! Set this up
@@ -83,7 +84,7 @@ fill_fixup:
 	 */
 spill_fixup:
 	rd		%pic, %g1
-	ldx		[%g1 + AOFF_task_tss + AOFF_thread_flags], %g6
+	ld		[%g1 + AOFF_task_tss + AOFF_thread_flags], %g6
 	andcc		%g6, SPARC_FLAG_32BIT, %g0
 	ldx		[%g1 + AOFF_task_tss + AOFF_thread_w_saved], %g6
 	sll		%g6, 3, %g3
@@ -190,7 +191,7 @@ fill_fixup_mna:
 	 sllx		%g4, 32, %g4			! Finish med-any reg setup.
 spill_fixup_mna:
 	rd		%pic, %g1
-	ldx		[%g1 + AOFF_task_tss + AOFF_thread_flags], %g6
+	ld		[%g1 + AOFF_task_tss + AOFF_thread_flags], %g6
 	andcc		%g6, SPARC_FLAG_32BIT, %g0
 	ldx		[%g1 + AOFF_task_tss + AOFF_thread_w_saved], %g6
 	sll		%g6, 3, %g3
