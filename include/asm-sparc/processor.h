@@ -15,6 +15,20 @@
 #define MCA_bus__is_a_macro /* for versions in ksyms.c */
 
 /*
+ * Sparc (general) CPU types
+ */
+enum sparc_cpu {
+  sun4        = 0x00,
+  sun4c       = 0x01,
+  sun4m       = 0x02,
+  sun4d       = 0x03,
+  sun4e       = 0x04,
+  sun_unknown = 0x05,
+};
+
+enum sparc_cpu sparc_cpu_model;
+
+/*
  * Write Protection works right in supervisor mode on the Sparc
  */
 
