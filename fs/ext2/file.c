@@ -37,17 +37,6 @@ static long long ext2_file_lseek(struct file *, long long, int);
 static ssize_t ext2_file_write (struct file *, const char *, size_t, loff_t *);
 static int ext2_release_file (struct inode *, struct file *);
 
-#define EXT2_MAX_SIZE(bits)							\
-	(((EXT2_NDIR_BLOCKS + (1LL << (bits - 2)) + 				\
-	   (1LL << (bits - 2)) * (1LL << (bits - 2)) + 				\
-	   (1LL << (bits - 2)) * (1LL << (bits - 2)) * (1LL << (bits - 2))) * 	\
-	  (1LL << bits)) - 1)
-
-static long long ext2_max_sizes[] = {
-0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 
-EXT2_MAX_SIZE(10), EXT2_MAX_SIZE(11), EXT2_MAX_SIZE(12), EXT2_MAX_SIZE(13)
-};
-
 /*
  * We have mostly NULL's here: the current defaults are ok for
  * the ext2 filesystem.
@@ -97,6 +86,7 @@ static long long ext2_file_lseek(
 	long long offset,
 	int origin)
 {
+	long long retval;
 	struct inode *inode = file->f_dentry->d_inode;
 
 	switch (origin) {
@@ -106,20 +96,17 @@ static long long ext2_file_lseek(
 		case 1:
 			offset += file->f_pos;
 	}
-	if (((unsigned long long) offset >> 32) != 0) {
-		if (sizeof(inode->i_size) > 4) {
-			if (offset > ext2_max_sizes
-				[EXT2_BLOCK_SIZE_BITS(inode->i_sb)])
-				return -EINVAL;
-		} else
-			return -EINVAL;
+	retval = -EINVAL;
+	/* make sure the offset fits in 32 bits */
+	if (((unsigned long long) offset >> 32) == 0) {
+		if (offset != file->f_pos) {
+			file->f_pos = offset;
+			file->f_reada = 0;
+			file->f_version = ++event;
+		}
+		retval = offset;
 	}
-	if (offset != file->f_pos) {
-		file->f_pos = offset;
-		file->f_reada = 0;
-		file->f_version = ++event;
-	}
-	return offset;
+	return retval;
 }
 
 static inline void remove_suid(struct inode *inode)
@@ -141,7 +128,7 @@ static ssize_t ext2_file_write (struct file * filp, const char * buf,
 				size_t count, loff_t *ppos)
 {
 	struct inode * inode = filp->f_dentry->d_inode;
-	off_t pos;
+	__u32 pos;
 	long block;
 	int offset;
 	int written, c;
@@ -178,26 +165,13 @@ static ssize_t ext2_file_write (struct file * filp, const char * buf,
 		pos = *ppos;
 		if (pos != *ppos)
 			return -EINVAL;
-		if (sizeof(inode->i_size) > 4 && pos >
-		    ext2_max_sizes[EXT2_BLOCK_SIZE_BITS(sb)])
-			return -EINVAL;
 	}
 
 	/* Check for overflow.. */
-	if (sizeof(inode->i_size) > 4) {
-		off_t max = ext2_max_sizes[EXT2_BLOCK_SIZE_BITS(sb)];
-
-		if (pos + count > max) {
-			count = max - pos;
-			if (!count)
-				return -EFBIG;
-		}
-	} else {
-		if (pos > (__u32) (pos + count)) {
-			count = ~pos; /* == 0xFFFFFFFF - pos */
-			if (!count)
-				return -EFBIG;
-		}
+	if (pos > (__u32) (pos + count)) {
+		count = ~pos; /* == 0xFFFFFFFF - pos */
+		if (!count)
+			return -EFBIG;
 	}
 
 	/*
