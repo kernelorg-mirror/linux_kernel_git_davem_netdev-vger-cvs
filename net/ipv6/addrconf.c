@@ -1289,6 +1289,7 @@ static void addrconf_dad_completed(struct inet6_ifaddr *ifp)
 	ip6_rt_addr_add(&ifp->addr, dev);
 }
 
+#ifdef CONFIG_PROC_FS
 static int iface_proc_info(char *buffer, char **start, off_t offset,
 			   int length, int dummy)
 {
@@ -1326,7 +1327,6 @@ static int iface_proc_info(char *buffer, char **start, off_t offset,
 	return len;
 }
 
-#ifdef CONFIG_PROC_FS
 struct proc_dir_entry iface_proc_entry =
 {
         0, 8, "if_inet6",
@@ -1334,7 +1334,7 @@ struct proc_dir_entry iface_proc_entry =
         0, NULL,
         &iface_proc_info
 };
-#endif
+#endif	/* CONFIG_PROC_FS */
 
 /*
  *	Periodic address status verification
@@ -1465,6 +1465,8 @@ void addrconf_cleanup(void)
 		}
 	}
 
+#ifdef CONFIG_PROC_FS
 	proc_net_unregister(iface_proc_entry.low_ino);
-}
 #endif
+}
+#endif	/* MODULE */

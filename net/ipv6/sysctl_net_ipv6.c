@@ -141,6 +141,4 @@ void ipv6_sysctl_unregister(void)
 {
 	unregister_sysctl_table(ipv6_sysctl_header);
 }
-
-#endif
-
+#endif	/* MODULE */

@@ -252,7 +252,6 @@ static int sit_close(struct device *dev)
 	return 0;
 }
 
-
 int sit_init(void)
 {
 	int i;
@@ -333,8 +332,6 @@ void sit_cleanup(void)
 	inet_del_protocol(&sit_protocol);
 	
 }
-
-
 
 /*
  *	receive IPv4 ICMP messages

@@ -6,7 +6,7 @@
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *	Mike Shaver		<shaver@ingenia.com>
  *
- *	$Id: ndisc.c,v 1.9 1997-03-14 07:55:32 davem Exp $
+ *	$Id: ndisc.c,v 1.10 1997-03-16 09:46:21 davem Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -1644,6 +1644,7 @@ int ndisc_rcv(struct sk_buff *skb, struct device *dev,
 	return 0;
 }
 
+#ifdef CONFIG_PROC_FS
 int ndisc_get_info(char *buffer, char **start, off_t offset, int length,
 		   int dummy)
 {
@@ -1716,6 +1717,7 @@ struct proc_dir_entry ndisc_proc_entry =
         0, NULL,
         &ndisc_get_info
 };
+#endif	/* CONFIG_PROC_FS */
 
 void ndisc_init(struct net_proto_family *ops)
 {

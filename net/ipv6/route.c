@@ -1274,7 +1274,9 @@ static struct rt6_info *rt6_flow_lookup(struct rt6_info *rt,
 /*
  *	/proc
  */
+
 #ifdef CONFIG_PROC_FS
+
 #define RT6_INFO_LEN (32 + 4 + 32 + 4 + 32 + 40 + 5 + 1)
 
 struct rt6_proc_arg {
@@ -1465,9 +1467,6 @@ static int rt6_proc_stats(char *buffer, char **start, off_t offset, int length,
 	return len;
 }
 
-#endif
-
-#ifdef CONFIG_PROC_FS
 static struct proc_dir_entry proc_rt6_info = {
 	PROC_NET_RT6, 10, "ipv6_route",
 	S_IFREG | S_IRUGO, 1, 0, 0,
@@ -1486,7 +1485,7 @@ static struct proc_dir_entry proc_rt6_tree = {
 	0, &proc_net_inode_operations,
 	rt6_proc_tree
 };
-#endif
+#endif	/* CONFIG_PROC_FS */
 
 void ip6_route_init(void)
 {
@@ -1511,4 +1510,4 @@ void ip6_route_cleanup(void)
 	fib6_flush();
 #endif
 }
-#endif
+#endif	/* MODULE */
