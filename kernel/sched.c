@@ -1636,7 +1636,7 @@ asmlinkage int sys_nanosleep(struct timespec *rqtp, struct timespec *rmtp)
 		return -EFAULT;
 
 	if (t.tv_nsec >= 1000000000L || t.tv_nsec < 0 || t.tv_sec < 0)
-		return -EFAULT;
+		return -EINVAL;
 
 
 	if (t.tv_sec == 0 && t.tv_nsec <= 2000000L &&
