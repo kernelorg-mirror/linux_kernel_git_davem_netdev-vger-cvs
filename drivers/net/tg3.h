@@ -1,4 +1,4 @@
-/* $Id: tg3.h,v 1.12 2001-06-17 08:04:43 jgarzik Exp $
+/* $Id: tg3.h,v 1.13 2001-06-17 09:09:40 jgarzik Exp $
  * tg3.h: Definitions for Broadcom Tigon3 ethernet driver.
  *
  * Copyright (C) 2001 David S. Miller (davem@redhat.com)
@@ -893,6 +893,8 @@
 #define NIC_SRAM_WIN_BASE		0x00008000
 
 #define RX_COPY_THRESHOLD  256
+
+#define RX_OFFSET 2
 
 struct tg3_tx_buffer_desc {
 	u32				addr_hi;
