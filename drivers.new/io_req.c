@@ -10,11 +10,18 @@
 #include <linux/sched.h>
 #include <linux/init.h>
 #include <linux/string.h>
+#include <linux/timer.h>
 
 #define DEBUG
 
 #define MIN_BLIND ((loff_t)-999)
 #define MAX_BLIND ((loff_t)(((unsigned long long)-1)>>1))
+
+/* a /proc interface for this should be implemented later */
+static long timeout_offset[MAX_IO_TIMOUTS] = {0, 100, 2000, 10000};
+static long pause = 200;
+static io_prio_t min_prio = prio_foreground;
+static grouplist_anchor groupanchor;
 
 /******************************************************************/
 
@@ -23,6 +30,7 @@
 #define INIT_MIN(x)         (x) = MIN_BLIND
 #define INIT_MAX(x)         (x) = MAX_BLIND
 
+DEF_DLIST(grouplist,struct io_group,grouplink,DEL_FAST)
 DEF_DLIST(queuelist,struct io_queue,queuelink,DEL_FAST)
 DEF_DLIST(priolist,struct io_request,_i.priolink,DEL_SAFE_REMOVE)
 
@@ -47,6 +55,7 @@ static inline void req_again_ctor(void * arg)
 {
 	struct io_request * req = arg;
 	req->auto_dealloc = 1;
+	req->timout = timout_never;
 	req->state = iost_unused;
 	req->errors = 0;
 	req->callback = NULL;
@@ -88,6 +97,8 @@ DEF_SIMP_HEADER(io_device,struct io_device,sizeof(struct io_device),0,(structor)
 
 static struct io_device_simp * io_device_simp = NULL;
 
+static void switch_background(void);
+
 __initfunc(void io_init(void))
 {
 	io_request_simp = io_request_create();
@@ -95,6 +106,8 @@ __initfunc(void io_init(void))
 	io_queue_simp = io_queue_create();
 	io_device_simp = io_device_create();
 	memset(&dev_table, 0, sizeof(dev_table));
+	grouplist_init(&groupanchor);
+	timer_table[BACKGR_TIMER].fn = switch_background;
 }
 
 /******************************************************************/
@@ -188,10 +201,12 @@ void add_sortlist(struct io_target * targ, struct io_request * elem)
 	prio = elem->prio;
 	if(prio > targ->_i.maxprio)
 		targ->_i.maxprio = prio;
+	if(prio > prio_background)
+		elem->timout = timout_never;
 
 	elem->state = iost_entered;
 	base = &targ->_i.anchor[prio];
-	priolist_insert(&base->prioanchor, elem);
+	priolist_insert(&base->prioanchor[elem->timout], elem);
 	insert_req_hash(&base->hashtable, elem);
 }
 
@@ -264,12 +279,16 @@ static void wait_done(struct io_target * target)
 	int prio;
  again:
 	for(prio = 0; prio < MAX_IO_PRIO; prio++) {
+		int timout;
 		struct io_anchors * base = &target->_i.anchor[prio];
-		if(!priolist_empty(&base->prioanchor)) {
-			struct io_request * req;
-			req = priolist_base(base->prioanchor.prev);
-			wait_completion(&req, 1);
-			goto again;
+		for(timout = 0; timout < MAX_IO_TIMOUTS; timout++) {
+			priolist_anchor * anchor = &base->prioanchor[timout];
+			if(!priolist_empty(anchor)) {
+				struct io_request * req;
+				req = priolist_base(anchor->prev);
+				wait_completion(&req, 1);
+				goto again;
+			}
 		}
 	}
 }
@@ -302,6 +321,63 @@ static inline void trigger(struct io_group * group)
 		group->io_req_fn(group);
 }
 
+/* Note: for the first implementation, I have choosen to do background
+ * IO only on a global basis, not per-io_group. I'm not sure whether
+ * using independent timers for each io_group is a good idea,
+ * because there _may_ be a performance influence from IO on one group
+ * to another, such as different IDE interfaces which could theoretically
+ * run in parallel, but may consume the CPU during data transfer. */
+static inline void start_timer(void)
+{
+	timer_table[BACKGR_TIMER].expires = jiffies + pause;
+	timer_active |= 1 << BACKGR_TIMER;
+}
+
+static inline void stop_timer(int new)
+{
+	timer_active &= ~(1 << BACKGR_TIMER);
+	if(new) {
+		min_prio = prio_foreground;
+	}
+}
+
+static void switch_background(void)
+{
+	grouplist_link * first;
+	grouplist_link * next;
+
+	min_prio = prio_background;
+	first = next = &groupanchor;
+	while((next = next->next) != first) {
+		struct io_group * group = grouplist_base(next);
+		trigger(group);
+	}
+}
+
+static void test_timeouts(struct io_anchors * base)
+{
+	int j;
+	long now = jiffies;
+	for(j = 1; j < MAX_IO_TIMOUTS; j++) {
+		struct io_request * candidate;
+		priolist_anchor * anchor;
+
+		anchor = &base->prioanchor[j];
+	again:
+		if(priolist_empty(anchor))
+			continue;
+		candidate = priolist_base(anchor->next);
+		if(candidate->time_entered + timeout_offset[j] <= now)
+			continue;
+		remove_completely(candidate);
+		candidate->prio++;
+		add_sortlist(candidate->iodev->target, candidate);
+		goto again;
+	}
+}
+
+/*************************************************************************/
+
 void add_requests(struct io_source * source, struct io_request * list[], int nr) {
 	int i;
 	int flags;
@@ -332,7 +408,9 @@ void add_requests(struct io_source * source, struct io_request * list[], int nr)
 	targ = source->target;
 	save_flags(flags);
 	cli();
+	stop_timer(1);
 	spin_lock(targ->_i.lock);
+	test_timeouts(&targ->_i.anchor[prio_background]);
 	iodev->_i.nr_submitted += nr;
 	for(i = 0; i < nr; i++) {
 		add_sortlist(targ, list[i]);
@@ -353,7 +431,6 @@ void raise_prio(struct io_request * list[], int nr, io_prio_t new_min_prio)
 		io_prio_t oldprio = elem->prio;
 		if(oldprio >= new_min_prio)
 			continue;
-		elem->prio = new_min_prio;
 		if(elem->state == iost_entered) { 
 			struct io_target * target = elem->iodev->target;
 			if(target != oldtarget) {
@@ -370,8 +447,11 @@ void raise_prio(struct io_request * list[], int nr, io_prio_t new_min_prio)
 					target->_i.maxprio = new_min_prio;
 			}
 			remove_completely(elem);
+			elem->prio = new_min_prio;
 			add_sortlist(target, elem);
-		}
+		} else
+			elem->prio = new_min_prio;
+
 	}
 	if(oldtarget) {
 		spin_unlock(oldtarget->_i.lock);
@@ -436,9 +516,9 @@ static struct io_request * strategy(struct io_constraint * max,
 				req = next;
 		}
 	} else {
-		if(priolist_empty(&base->prioanchor))
+		if(priolist_empty(&base->prioanchor[timout_never]))
 			return NULL;
-		req = priolist_base(base->prioanchor.prev);
+		req = priolist_base(base->prioanchor[timout_never].prev);
 		return req;
 	}
 #if 0
@@ -446,7 +526,7 @@ static struct io_request * strategy(struct io_constraint * max,
 	   ++max->_i.starv_counter > max->starv_retry) {
 		struct io_request * hungry;
 		max->_i.starv_counter = 0;
-		hungry = priolist_base(base->prioanchor.prev);
+		hungry = priolist_base(base->prioanchor[timout_never].prev);
 		if(req->time_entered - hungry->time_entered > max->starv_jiffies) {
 			req = hungry;
 		}
@@ -520,18 +600,21 @@ struct io_request * simple_query(struct io_query * query)
 	struct io_target * targ = query->targets[0];
 	int prio;
 
-	for(prio = targ->_i.maxprio; prio >= (int)query->min_prio; prio--) {
+	for(prio = targ->_i.maxprio; prio >= (int)min_prio; prio--) {
 		struct io_anchors * base = &targ->_i.anchor[prio];
-		if(!priolist_empty(&base->prioanchor)) {
+		if(!priolist_empty(&base->prioanchor[timout_never])) {
 			struct io_constraint tmp;
+			struct io_constraint * orig;
 			struct io_request * res;
-			memcpy(&tmp, query->max, sizeof(struct io_constraint));
+			orig = &query->constr[prio][0];
+			memcpy(&tmp, orig, sizeof(struct io_constraint));
 			spin_lock(targ->_i.lock);
 			res = retrieve(&tmp, base, prio);
 			spin_unlock(targ->_i.lock);
 			return res;
 		}
 	}
+	start_timer();
 	return NULL;
 }
 
@@ -549,19 +632,22 @@ struct io_request * query_requests(struct io_query * query)
 	int targno;
 	int prio;
 
+	stop_timer(0);
 	if(query->nr_targets == 1) { /* streamlined default case */
 		return simple_query(query);
 	}
 	targno = next_target(query);
-	for(prio = MAX_IO_PRIO-1; prio >= (int)query->min_prio; prio--) {
+	for(prio = MAX_IO_PRIO-1; prio >= (int)min_prio; prio--) {
 		int firsttry = targno;
 		do {
 			struct io_target * targ = query->targets[targno];
 			struct io_anchors * base = &targ->_i.anchor[prio];
-			if(!priolist_empty(&base->prioanchor)) {
+			if(!priolist_empty(&base->prioanchor[timout_never])) {
 				struct io_constraint tmp;
+				struct io_constraint * orig;
 				struct io_request * res;
-				memcpy(&tmp, query->max + targno,
+				orig = &query->constr[prio][targno];
+				memcpy(&tmp, orig,
 				       sizeof(struct io_constraint));
 				spin_lock(targ->_i.lock);
 				res = retrieve(&tmp, base, prio);
@@ -572,6 +658,7 @@ struct io_request * query_requests(struct io_query * query)
 			targno = next_target(query);
 		} while(targno != firsttry);
 	}
+	start_timer();
 	return NULL;
 }
 
@@ -633,6 +720,7 @@ void io_group_init(struct io_group * ini)
 {
 	memset(ini, 0, sizeof(struct io_group));
 	targlist_init(&ini->targanchor);
+	grouplist_insert(&groupanchor, ini);
 }
 
 void io_target_init(struct io_target * ini, struct io_group * grp)
@@ -645,9 +733,12 @@ void io_target_init(struct io_target * ini, struct io_group * grp)
 	sema_init(&ini->busy_mutex, 1);
 	spin_lock_init(&ini->_i.lock);
 	for(i = 0; i< MAX_IO_PRIO; i++) {
+		int j;
 		struct io_anchors * base = &ini->_i.anchor[i];
-		priolist_init(&base->prioanchor);
 		init_req_hash(&base->hashtable);
+		for(j = 0; j < MAX_IO_TIMOUTS; j++) {
+			priolist_init(&base->prioanchor[j]);
+		}
 	}
 }
 

@@ -848,10 +848,13 @@ __initfunc(int hd_init(void))
 	}
 	memset(&hd_query, 0, sizeof(hd_query));
 	for(i = 0; i < MAX_HD; i++) {
+		int j;
 		hd_query.targets[i] = hd_target + i;
-		hd_query.max[i].max_clusterlen = 512 * 254;
-		hd_query.max[i].max_chainlen = 254;
-		hd_query.max[i].strategy = query_sawtooth;
+		for(j = 0; j < MAX_IO_PRIO; j++) {
+			hd_query.constr[j][i].max_clusterlen = 512 * 254;
+			hd_query.constr[j][i].max_chainlen = 254;
+			hd_query.constr[j][i].strategy = query_sawtooth;
+		}
 	}
 	return 0;
 }

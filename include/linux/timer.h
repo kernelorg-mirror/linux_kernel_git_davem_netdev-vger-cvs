@@ -16,6 +16,8 @@
  * RS_TIMER		timer for the RS-232 ports
  *
  * SWAP_TIMER		timer for the background pageout daemon
+ *
+ * BACKGR_TIMER         timer for io_request background IO
  * 
  * HD_TIMER		harddisk timer
  *
@@ -41,6 +43,7 @@
 #define BEEP_TIMER	1
 #define RS_TIMER	2
 #define SWAP_TIMER	3
+#define BACKGR_TIMER    4
 
 #define HD_TIMER	16
 #define FLOPPY_TIMER	17

@@ -3,7 +3,6 @@
  */
 
 #define MAX_IO_HASH 32 /* leave this at 32, it's optimal for our load */
-#define MAX_IO_PRIO 3
 #define MAX_DEV_HASH 64
 
 #include <linux/ghash.h>
@@ -31,7 +30,7 @@ struct io_source_i {
 };
 
 struct io_anchors {
-	priolist_anchor  prioanchor;
+	priolist_anchor  prioanchor[MAX_IO_TIMOUTS];
 	struct req_table hashtable;
 };
 

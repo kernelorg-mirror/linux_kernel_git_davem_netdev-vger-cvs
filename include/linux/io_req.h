@@ -306,11 +306,21 @@
 #include <asm/atomic.h>
 #include <asm/semaphore.h>
 
+#define MAX_IO_PRIO 3
 typedef enum {
 	prio_background,
 	prio_foreground,
 	prio_realtime
 } io_prio_t;
+
+#define MAX_IO_TIMOUTS 4
+typedef enum {
+	timout_never,
+	timout_long,
+	timout_middle,
+	timout_short
+} io_timout_t;
+
 
 #include <linux/io_req_i.h>
 
@@ -332,6 +342,7 @@ struct mem_region {
 			       the len must be a multiple of blocksize */
 };
 
+DEF_DLIST_LINK(grouplist)
 DEF_DLIST_LINK(targlist)
 
 /* To be used only by the backend:
@@ -400,7 +411,7 @@ struct io_group {
 	   #include chains and move virtually everything from implementation
 	   files to a global level */
 	targlist_anchor targanchor;
-	
+	grouplist_link  grouplink;
 };
 
 extern void io_group_init(struct io_group * ini);  /* basic initialization */
@@ -570,7 +581,8 @@ struct io_request {
 	short errors;
 	/* public read-write for frontend, read-only for backend */
 	char auto_dealloc;
-	io_prio_t prio : 8;
+	io_prio_t   prio : 8;
+	io_timout_t timout : 8;
 	char operation;
 	struct io_source * source;
 	struct io_device * iodev;
@@ -633,9 +645,8 @@ struct io_constraint {
 
 struct io_query {
 	struct io_target * targets[MAX_TARGETS_PER_CONTROLLER];
-	struct io_constraint max[MAX_TARGETS_PER_CONTROLLER];
+	struct io_constraint constr[MAX_IO_PRIO][MAX_TARGETS_PER_CONTROLLER];
 	int nr_targets;
-	io_prio_t min_prio; /* only deliver requests with prio >= min_prio */
 
 	/* private */
 	struct io_query_i _i;
