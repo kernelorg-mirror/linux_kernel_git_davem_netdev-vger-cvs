@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: tcp_ipv6.c,v 1.65 1998-03-20 09:12:21 davem Exp $
+ *	$Id: tcp_ipv6.c,v 1.66 1998-03-21 07:28:05 davem Exp $
  *
  *	Based on: 
  *	linux/net/ipv4/tcp.c
@@ -112,12 +112,14 @@ static int tcp_v6_verify_bind(struct sock *sk, unsigned short snum)
 
 			/* We must walk the whole port owner list in this case. -DaveM */
 			for(sk2 = tb->owners; sk2; sk2 = sk2->bind_next) {
-				if(!sk_reuse || !sk2->reuse || sk2->state == TCP_LISTEN) {
-					if(addr_type == IPV6_ADDR_ANY	||
-					   !sk2->rcv_saddr		||
-					   !ipv6_addr_cmp(&sk->net_pinfo.af_inet6.rcv_saddr,
-							  &sk2->net_pinfo.af_inet6.rcv_saddr))
-						break;
+				if(sk->bound_dev_if == sk2->bound_dev_if) {
+					if(!sk_reuse || !sk2->reuse || sk2->state == TCP_LISTEN) {
+						if(addr_type == IPV6_ADDR_ANY	||
+						   !sk2->rcv_saddr		||
+						   !ipv6_addr_cmp(&sk->net_pinfo.af_inet6.rcv_saddr,
+								  &sk2->net_pinfo.af_inet6.rcv_saddr))
+							break;
+					}
 				}
 			}
 			if(sk2 != NULL)
@@ -194,20 +196,35 @@ static void tcp_v6_rehash(struct sock *sk)
 	SOCKHASH_UNLOCK();
 }
 
-static struct sock *tcp_v6_lookup_listener(struct in6_addr *daddr, unsigned short hnum)
+static struct sock *tcp_v6_lookup_listener(struct in6_addr *daddr, unsigned short hnum, int dif)
 {
 	struct sock *sk;
 	struct sock *result = NULL;
+	int score, hiscore;
 
+	hiscore=0;
 	sk = tcp_listening_hash[tcp_lhashfn(hnum)];
 	for(; sk; sk = sk->next) {
 		if((sk->num == hnum) && (sk->family == AF_INET6)) {
 			struct ipv6_pinfo *np = &sk->net_pinfo.af_inet6;
+			
+			score = 1;
 			if(!ipv6_addr_any(&np->rcv_saddr)) {
-				if(!ipv6_addr_cmp(&np->rcv_saddr, daddr))
-					return sk; /* Best possible match. */
-			} else if(!result)
+				if(ipv6_addr_cmp(&np->rcv_saddr, daddr))
+					continue;
+				score++;
+			}
+			if (sk->bound_dev_if) {
+				if (sk->bound_dev_if != dif)
+					continue;
+				score++;
+			}
+			if (score == 3)
+				return sk;
+			if (score > hiscore) {
+				hiscore = score;
 				result = sk;
+			}
 		}
 	}
 	return result;
@@ -222,7 +239,8 @@ static struct sock *tcp_v6_lookup_listener(struct in6_addr *daddr, unsigned shor
  */
 static inline struct sock *__tcp_v6_lookup(struct tcphdr *th,
 					   struct in6_addr *saddr, u16 sport,
-					   struct in6_addr *daddr, u16 dport)
+					   struct in6_addr *daddr, u16 dport,
+					   int dif)
 {
 	unsigned short hnum = ntohs(dport);
 	struct sock *sk;
@@ -241,7 +259,8 @@ static inline struct sock *__tcp_v6_lookup(struct tcphdr *th,
 	   sk->family		== AF_INET6		&& /* address family */
 	   sk->dport		== sport		&& /* remote port    */
 	   !ipv6_addr_cmp(&sk->net_pinfo.af_inet6.daddr, saddr)	&&
-	   !ipv6_addr_cmp(&sk->net_pinfo.af_inet6.rcv_saddr, daddr))
+	   !ipv6_addr_cmp(&sk->net_pinfo.af_inet6.rcv_saddr, daddr) &&
+	   (!sk->bound_dev_if || sk->bound_dev_if == dif))
 		goto hit;
 
 	/* Optimize here for direct hit, only listening connections can
@@ -254,7 +273,8 @@ static inline struct sock *__tcp_v6_lookup(struct tcphdr *th,
 		   sk->family		== AF_INET6		&& /* address family */
 		   sk->dport		== sport		&& /* remote port    */
 		   !ipv6_addr_cmp(&sk->net_pinfo.af_inet6.daddr, saddr)	&&
-		   !ipv6_addr_cmp(&sk->net_pinfo.af_inet6.rcv_saddr, daddr)) {
+		   !ipv6_addr_cmp(&sk->net_pinfo.af_inet6.rcv_saddr, daddr) &&
+		   (!sk->bound_dev_if || sk->bound_dev_if == dif)) {
 			if (sk->state == TCP_ESTABLISHED)
 				TCP_RHASH(sport) = sk;
 			goto hit; /* You sunk my battleship! */
@@ -267,18 +287,19 @@ static inline struct sock *__tcp_v6_lookup(struct tcphdr *th,
 		   sk->dport		== sport) {		   /* remote port    */
 			struct tcp_tw_bucket *tw = (struct tcp_tw_bucket *)sk;
 			if(!ipv6_addr_cmp(&tw->v6_daddr, saddr)	&&
-			   !ipv6_addr_cmp(&tw->v6_rcv_saddr, daddr))
+			   !ipv6_addr_cmp(&tw->v6_rcv_saddr, daddr) &&
+			   (!sk->bound_dev_if || sk->bound_dev_if == dif))
 				goto hit;
 		}
 #ifdef USE_QUICKSYNS
 listener_shortcut:
 #endif
-	sk = tcp_v6_lookup_listener(daddr, hnum);
+	sk = tcp_v6_lookup_listener(daddr, hnum, dif);
 hit:
 	return sk;
 }
 
-#define tcp_v6_lookup(sa, sp, da, dp) __tcp_v6_lookup((0),(sa),(sp),(da),(dp))
+#define tcp_v6_lookup(sa, sp, da, dp, dif) __tcp_v6_lookup((0),(sa),(sp),(da),(dp),(dif))
 
 static __inline__ u16 tcp_v6_check(struct tcphdr *th, int len,
 				   struct in6_addr *saddr, 
@@ -323,7 +344,8 @@ static int tcp_v6_unique_address(struct sock *sk)
 			 */
 			sk = __tcp_v6_lookup(NULL, &sk->net_pinfo.af_inet6.daddr,
 					     sk->dport,
-					     &sk->net_pinfo.af_inet6.rcv_saddr, snum);
+					     &sk->net_pinfo.af_inet6.rcv_saddr, snum,
+					     sk->bound_dev_if);
 			if((sk != NULL) && (sk->state != TCP_LISTEN))
 				retval = 0;
 			break;
@@ -505,7 +527,7 @@ static int tcp_v6_sendmsg(struct sock *sk, struct msghdr *msg, int len)
 	 *	Do sanity checking for sendmsg/sendto/send
 	 */
 
-	if (msg->msg_flags & ~(MSG_OOB|MSG_DONTROUTE|MSG_DONTWAIT))
+	if (msg->msg_flags & ~(MSG_OOB|MSG_DONTROUTE|MSG_DONTWAIT|MSG_NOSIGNAL))
 		goto out;
 	if (msg->msg_name) {
 		struct sockaddr_in6 *addr=(struct sockaddr_in6 *)msg->msg_name;
@@ -539,7 +561,7 @@ out:
 	return retval;
 }
 
-void tcp_v6_err(int type, int code, unsigned char *header, __u32 info,
+void tcp_v6_err(struct sk_buff *skb, int type, int code, unsigned char *header, __u32 info,
 		struct in6_addr *saddr, struct in6_addr *daddr,
 		struct inet6_protocol *protocol)
 {
@@ -555,7 +577,7 @@ void tcp_v6_err(int type, int code, unsigned char *header, __u32 info,
 
 	/* XXX: length check for tcphdr missing here */
 
-	sk = tcp_v6_lookup(daddr, th->dest, saddr, th->source);
+	sk = tcp_v6_lookup(daddr, th->dest, saddr, th->source, skb->dev->ifindex);
 
 	if (sk == NULL || sk->state == TCP_TIME_WAIT) {
 		/* XXX: Update ICMP error count */
@@ -752,14 +774,6 @@ static int tcp_v6_conn_request(struct sock *sk, struct sk_buff *skb, void *ptr,
 		goto exit;
 	}
 
-#if 1
-	/* For now device binding is not implemented for IPv6, so that... */
-	if (sk->bound_dev_if && sk->bound_dev_if != skb->dev->ifindex) {
-		tcp_statistics.TcpAttemptFails++;
-		goto exit;		
-	}
-#endif
-
 	req = tcp_openreq_alloc();
 	if (req == NULL) {
 	}
@@ -789,7 +803,7 @@ static int tcp_v6_conn_request(struct sock *sk, struct sk_buff *skb, void *ptr,
 	req->af.v6_req.iif = sk->bound_dev_if;
 
 	/* So that link locals have meaning */
-	if (ipv6_addr_type(&req->af.v6_req.rmt_addr)&IPV6_ADDR_LINKLOCAL)
+	if (!sk->bound_dev_if && ipv6_addr_type(&req->af.v6_req.rmt_addr)&IPV6_ADDR_LINKLOCAL)
 		req->af.v6_req.iif = skb->dev->ifindex;
 
 	req->class = &or_ipv6;
@@ -827,6 +841,7 @@ static struct sock * tcp_v6_syn_recv_sock(struct sock *sk, struct sk_buff *skb,
 	struct flowi fl;
 	struct tcp_opt *newtp;
 	struct sock *newsk;
+	int mss;
 
 	if (skb->protocol == __constant_htons(ETH_P_IP)) {
 		/*
@@ -854,21 +869,6 @@ static struct sock * tcp_v6_syn_recv_sock(struct sock *sk, struct sk_buff *skb,
 		return newsk;
 	}
 
-	newsk = tcp_create_openreq_child(sk, req, skb);
-	if (newsk == NULL) {
-		dst_release(dst);
-		return NULL;
-	}
-
-	newsk->dst_cache  = NULL;
-
-	newtp = &(newsk->tp_pinfo.af_tcp);
-
-	np = &newsk->net_pinfo.af_inet6;
-	ipv6_addr_copy(&np->daddr, &req->af.v6_req.rmt_addr);
-	ipv6_addr_copy(&np->saddr, &req->af.v6_req.loc_addr);
-	ipv6_addr_copy(&np->rcv_saddr, &req->af.v6_req.loc_addr);
-	sk->bound_dev_if = req->af.v6_req.iif;
 
 	if (dst == NULL) {
 		/*
@@ -876,47 +876,39 @@ static struct sock * tcp_v6_syn_recv_sock(struct sock *sk, struct sk_buff *skb,
 		 */
 	    
 		fl.proto = IPPROTO_TCP;
-		fl.nl_u.ip6_u.daddr = &np->daddr;
-		fl.nl_u.ip6_u.saddr = &np->saddr;
+		fl.nl_u.ip6_u.daddr = &req->af.v6_req.rmt_addr;
+		fl.nl_u.ip6_u.saddr = &req->af.v6_req.loc_addr;
 		fl.oif = sk->bound_dev_if;
-		fl.uli_u.ports.dport = newsk->dport;
-		fl.uli_u.ports.sport = newsk->sport;
+		fl.uli_u.ports.dport = req->rmt_port;
+		fl.uli_u.ports.sport = sk->sport;
 
-		dst = ip6_route_output(newsk, &fl);
+		dst = ip6_route_output(sk, &fl);
 	}
-	if (dst->error) {
-		dst_release(dst);
-		sk_free(newsk);
-		return NULL;
-	}
+
+	if (dst->error || dst->pmtu < 576)
+		goto out;
+	
+
+	mss = dst->pmtu - sizeof(struct ipv6hdr);
+#if 0
+	/* Adjust mss by option size */
+#endif
+
+	newsk = tcp_create_openreq_child(sk, req, skb, mss);
+	if (newsk == NULL)
+		goto out;
 
 	ip6_dst_store(newsk, dst);
 
-        newtp->tstamp_ok = req->tstamp_ok;
-	if((newtp->sack_ok = req->sack_ok) != 0)
-		newtp->num_sacks = 0;
-	newtp->window_clamp = req->window_clamp;
-	newtp->rcv_wnd = req->rcv_wnd;
-	newtp->wscale_ok = req->wscale_ok;
-	if (newtp->wscale_ok) {
-		newtp->snd_wscale = req->snd_wscale;
-		newtp->rcv_wscale = req->rcv_wscale;
-	} else {
-		newtp->snd_wscale = newtp->rcv_wscale = 0;
-		newtp->window_clamp = min(newtp->window_clamp,65535);
-	}
-        if (newtp->tstamp_ok) {
-		newtp->ts_recent = req->ts_recent;
-		newtp->ts_recent_stamp = jiffies;
-		newtp->tcp_header_len = sizeof(struct tcphdr) + TCPOLEN_TSTAMP_ALIGNED;
-        } else {
-                newtp->tcp_header_len = sizeof(struct tcphdr);
-        }
+	newtp = &(newsk->tp_pinfo.af_tcp);
 
+	np = &newsk->net_pinfo.af_inet6;
+	ipv6_addr_copy(&np->daddr, &req->af.v6_req.rmt_addr);
+	ipv6_addr_copy(&np->saddr, &req->af.v6_req.loc_addr);
+	ipv6_addr_copy(&np->rcv_saddr, &req->af.v6_req.loc_addr);
+	newsk->bound_dev_if = req->af.v6_req.iif;
 	newsk->mtu = dst->pmtu;
-
-	newsk->mss = min(req->mss+sizeof(struct tcphdr)-newtp->tcp_header_len,
-		(newsk->mtu - sizeof(struct ipv6hdr) - newtp->tcp_header_len));
+	newsk->opt = NULL;
 
 	newsk->daddr	= LOOPBACK4_IPV6;
 	newsk->saddr	= LOOPBACK4_IPV6;
@@ -925,6 +917,10 @@ static struct sock * tcp_v6_syn_recv_sock(struct sock *sk, struct sk_buff *skb,
 	newsk->prot->hash(newsk);
 	add_to_prot_sklist(newsk);
 	return newsk;
+
+out:
+	dst_release(dst);
+	return NULL;
 }
 
 static void tcp_v6_send_reset(struct sk_buff *skb)
@@ -1087,7 +1083,7 @@ int tcp_v6_rcv(struct sk_buff *skb, struct device *dev,
 			/* CHECKSUM_UNNECESSARY */
 		};
 
-		sk = __tcp_v6_lookup(th, saddr, th->source, daddr, th->dest);
+		sk = __tcp_v6_lookup(th, saddr, th->source, daddr, th->dest, dev->ifindex);
 
 		if (!sk) {
 			printk(KERN_DEBUG "socket not found\n");
@@ -1222,7 +1218,7 @@ static struct sock * tcp_v6_get_sock(struct sk_buff *skb, struct tcphdr *th)
 
 	saddr = &skb->nh.ipv6h->saddr;
 	daddr = &skb->nh.ipv6h->daddr;
-	return tcp_v6_lookup(saddr, th->source, daddr, th->dest);
+	return tcp_v6_lookup(saddr, th->source, daddr, th->dest, skb->dev->ifindex);
 }
 
 static void tcp_v6_xmit(struct sk_buff *skb)
