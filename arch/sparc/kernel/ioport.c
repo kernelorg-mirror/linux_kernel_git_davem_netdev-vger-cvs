@@ -37,12 +37,16 @@ void *sparc_alloc_io (void *address, void *virtual, int len, char *name)
 	long addr = (long) address;
 
 	if (virtual){
+#ifdef DEBUG_SPARC_ALLOC_IO
 		printk ("HARD CODED: ");
+#endif
 		vaddr = (long) virtual;
 	} else {
 		vaddr = next_free_region;
 	}
+#ifdef DEBUG_SPARC_ALLOC_IO
 	printk ("Mapping obio 0x%x at virtual 0x%lx\n", address, vaddr);
+#endif
 	
 	if (((long) virtual + len) > (IOBASE_VADDR + IOBASE_LEN)){
 		printk ("alloc_io: warning mapping ouside IOBASE area\n");
