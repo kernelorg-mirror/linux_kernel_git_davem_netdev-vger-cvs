@@ -1,4 +1,4 @@
-/* $Id: pgalloc.h,v 1.27 2001-10-18 21:54:53 kanoj Exp $ */
+/* $Id: pgalloc.h,v 1.28 2001-10-19 00:33:40 davem Exp $ */
 #ifndef _SPARC64_PGALLOC_H
 #define _SPARC64_PGALLOC_H
 
@@ -32,23 +32,12 @@ extern void flush_icache_range(unsigned long start, unsigned long end);
 
 extern void __flush_dcache_page(void *addr, int flush_icache);
 extern void __flush_icache_page(unsigned long);
+extern void flush_dcache_page_impl(struct page *page);
 #ifdef CONFIG_SMP
-extern void smp_flush_dcache_page_impl(struct page *page, int cpu);
+extern void smp_flush_dcache_page_impl(struct page *page);
 #else
-#define smp_flush_dcache_page_impl 		do { } while (0)
+#define smp_flush_dcache_page_impl flush_dcache_page_impl
 #endif
-extern __inline__ void flush_dcache_page_impl(struct page *page)
-{
-#if (L1DCACHE_SIZE > PAGE_SIZE)
-	__flush_dcache_page(page->virtual,
-			    ((tlb_type == spitfire) &&
-			     page->mapping != NULL));
-#else
-	if (page->mapping != NULL &&
-	    tlb_type == spitfire)
-		__flush_icache_page(__pa(page->virtual));
-#endif
-}
 
 extern void flush_dcache_page(struct page *page);
 

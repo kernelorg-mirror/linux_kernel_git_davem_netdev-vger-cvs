@@ -1,4 +1,4 @@
-/* $Id: ultra.S,v 1.64 2001-10-18 21:54:53 kanoj Exp $
+/* $Id: ultra.S,v 1.65 2001-10-19 00:33:40 davem Exp $
  * ultra.S: Don't expand these all over the place...
  *
  * Copyright (C) 1997, 2000 David S. Miller (davem@redhat.com)
@@ -503,8 +503,20 @@ xcall_report_regs:
 	b,pt		%xcc, rtrap
 	 clr		%l6
 
-	.globl		xcall_flush_dcache_page
-xcall_flush_dcache_page:
+	.align		32
+	.globl		xcall_flush_dcache_page_cheetah
+xcall_flush_dcache_page_cheetah:
+	sethi		%hi(PAGE_SIZE), %g3
+1:	subcc		%g3, (1 << 5), %g3
+	stxa		%g0, [%g1 + %g3] ASI_DCACHE_INVALIDATE
+	membar		#Sync
+	bne,pt		%icc, 1b
+	 nop
+	retry
+	nop
+
+	.globl		xcall_flush_dcache_page_spitfire
+xcall_flush_dcache_page_spitfire:
 	rdpr		%pstate, %g2
 	wrpr		%g2, PSTATE_IG | PSTATE_AG, %pstate
 	rdpr		%pil, %g2

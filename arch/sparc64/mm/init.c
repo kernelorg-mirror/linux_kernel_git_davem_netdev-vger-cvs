@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.195 2001-10-18 21:54:53 kanoj Exp $
+/*  $Id: init.c,v 1.196 2001-10-19 00:33:40 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996-1999 David S. Miller (davem@caip.rutgers.edu)
@@ -115,75 +115,37 @@ atomic_t dcpage_flushes_xcall = ATOMIC_INIT(0);
 #endif
 #endif
 
-static spinlock_t dcache_xcall_lock = SPIN_LOCK_UNLOCKED;
+__inline__ void flush_dcache_page_impl(struct page *page)
+{
+#ifdef DCFLUSH_DEBUG
+	atomic_inc(&dcpage_flushes);
+#endif
 
-/*
- * Atomically read dirtyness and owner, which can change under us.
- */
-#define dcache_dirty_owner(PAGE) \
-({	unsigned long flags = PAGE->flags; \
-	(test_bit(PG_dcache_dirty, &flags) ? ((flags >> 24) & (NR_CPUS - 1UL)) : -1); \
-})
-
-/*
- * Unconditionally become the "dirty" owner of the page, setting the dirty
- * bit and the cpu bits.
- */
-#define set_dcache_dirty(PAGE) \
-do {	unsigned long mask = smp_processor_id(); \
-	unsigned long non_cpu_bits = (1UL << 24UL) - 1UL; \
-	mask = (mask << 24) | (1UL << PG_dcache_dirty); \
-	__asm__ __volatile__("1:\n\t" \
-			     "ldx	[%2], %%g7\n\t" \
-			     "and	%%g7, %1, %%g5\n\t" \
-			     "or	%%g5, %0, %%g5\n\t" \
-			     "casx	[%2], %%g7, %%g5\n\t" \
-			     "cmp	%%g7, %%g5\n\t" \
-			     "bne,pn	%%xcc, 1b\n\t" \
-			     " nop" \
-			     : /* no outputs */ \
-			     : "r" (mask), "r" (non_cpu_bits), "r" (&(PAGE)->flags) \
-			     : "g5", "g7"); \
-} while (0)
-
-/*
- * Atomically check we are the "dirty" owner of the page, and if so,
- * give up ownership by clearing dirtiness (dirty cpu bits are not changed).
- */
-#define clear_dcache_dirty(PAGE) \
-do {	unsigned long mask = (~(1UL << PG_dcache_dirty)); \
-	unsigned long cpu = smp_processor_id(); \
-	__asm__ __volatile__("1:\n\t" \
-			     "ldx	[%2], %%g7\n\t" \
-			     "and	%%g7, %0, %%g5\n\t" \
-			     "casx	[%2], %%g7, %%g5\n\t" \
-			     "cmp	%%g7, %%g5\n\t" \
-			     "be,pt	%%xcc, 2f\n\t" \
-			     " srl	%%g5, 24, %%g5\n\t" \
-			     "cmp	%%g5, %1\n\t" \
-			     "be,pt	%%xcc, 1b\n\t" \
-			     " nop\n\t" \
-			     "2:\n\t" \
-			     : /* no outputs */ \
-			     : "r" (mask), "r" (cpu), "r" (&(PAGE)->flags) \
-			     : "g5", "g7"); \
-} while (0)
-	
+#if (L1DCACHE_SIZE > PAGE_SIZE)
+	__flush_dcache_page(page->virtual,
+			    ((tlb_type == spitfire) &&
+			     page->mapping != NULL));
+#else
+	if (page->mapping != NULL &&
+	    tlb_type == spitfire)
+		__flush_icache_page(__pa(page->virtual));
+#endif
+}
 
 void update_mmu_cache(struct vm_area_struct *vma, unsigned long address, pte_t pte)
 {
 	struct page *page = pte_page(pte);
 
-	/*
-	 * We might not remain the "owner" immediately after we check, ie,
-	 * we might do a flush out of dcache ipi. Tough.
-	 */
-	if (VALID_PAGE(page) && page->mapping && 
-			(smp_processor_id() == dcache_dirty_owner(page))) {
-#ifdef DCFLUSH_DEBUG
-		atomic_inc(&dcpage_flushes);
-#endif
-		flush_dcache_page_impl(page);
+	if (VALID_PAGE(page) && page->mapping &&
+	    test_bit(PG_dcache_dirty, &page->flags)) {
+		/* This is just to optimize away some function calls
+		 * in the SMP case.
+		 */
+		if (dcache_dirty_cpu(page) == smp_processor_id())
+			flush_dcache_page_impl(page);
+		else
+			smp_flush_dcache_page_impl(page);
+
 		clear_dcache_dirty(page);
 	}
 	__update_mmu_cache(vma, address, pte);
@@ -191,37 +153,24 @@ void update_mmu_cache(struct vm_area_struct *vma, unsigned long address, pte_t p
 
 void flush_dcache_page(struct page *page)
 {
+	int dirty = test_bit(PG_dcache_dirty, &page->flags);
+	int dirty_cpu = dcache_dirty_cpu(page);
+
 	if (page->mapping &&
 	    page->mapping->i_mmap == NULL &&
 	    page->mapping->i_mmap_shared == NULL) {
-		int cpu;
-
-		/*
-		 * If we are the "dirty" owner, we might not remain the "owner"
-		 * immediately after we check, ie, we might do a flush out of 
-		 * dcache ipi; anyhow, we do not have to do anything.
-		 */
-		if (smp_processor_id() == dcache_dirty_owner(page))
-			return;
-		/*
-		 * dcache_xcall_lock protects us from multiple people in this
-		 * code, as well as some smp dcache ipi data.
-		 */
-		spin_lock(&dcache_xcall_lock);
-		cpu = dcache_dirty_owner(page);
-		if (cpu != -1)
-			smp_flush_dcache_page_impl(page, cpu);
+		if (dirty) {
+			if (dirty_cpu == smp_processor_id())
+				return;
+			smp_flush_dcache_page_impl(page);
+		}
 		set_dcache_dirty(page);
-		spin_unlock(&dcache_xcall_lock);
 	} else {
 		/* We could delay the flush for the !page->mapping
 		 * case too.  But that case is for exec env/arg
 		 * pages and those are %99 certainly going to get
 		 * faulted into the tlb (and thus flushed) anyways.
 		 */
-#ifdef DCFLUSH_DEBUG
-		atomic_inc(&dcpage_flushes);
-#endif
 		flush_dcache_page_impl(page);
 	}
 }
