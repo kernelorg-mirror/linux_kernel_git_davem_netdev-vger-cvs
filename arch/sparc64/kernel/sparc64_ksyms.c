@@ -1,4 +1,4 @@
-/* $Id: sparc64_ksyms.c,v 1.32 1998-03-15 13:24:31 ecd Exp $
+/* $Id: sparc64_ksyms.c,v 1.33 1998-04-06 16:09:40 jj Exp $
  * arch/sparc64/kernel/sparc64_ksyms.c: Sparc64 specific ksyms support.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -207,10 +207,6 @@ EXPORT_SYMBOL(svr4_setcontext);
 EXPORT_SYMBOL(prom_cpu_nodes);
 EXPORT_SYMBOL(sys_ioctl);
 EXPORT_SYMBOL(sys32_ioctl);
-#endif
-
-#ifdef CONFIG_MATHEMU_MODULE
-EXPORT_SYMBOL(handle_mathemu);
 #endif
 
 /* Special internal versions of library functions. */

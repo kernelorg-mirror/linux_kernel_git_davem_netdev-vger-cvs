@@ -1,4 +1,4 @@
-# $Id: Makefile,v 1.33 1998-02-23 01:44:31 rth Exp $
+# $Id: Makefile,v 1.34 1998-04-06 16:09:34 jj Exp $
 # sparc/Makefile
 #
 # Makefile for the architecture dependent flags and dependencies on the
@@ -32,6 +32,9 @@ CORE_FILES := arch/sparc/kernel/kernel.o arch/sparc/mm/mm.o $(CORE_FILES)
 LIBS := $(TOPDIR)/lib/lib.a $(LIBS) $(TOPDIR)/arch/sparc/prom/promlib.a \
 	$(TOPDIR)/arch/sparc/lib/lib.a
 
+SUBDIRS += arch/sparc/math-emu
+CORE_FILES += arch/sparc/math-emu/math-emu.o
+
 ifdef CONFIG_AP1000
 SUBDIRS := $(SUBDIRS) arch/sparc/ap1000 mpp
 CORE_FILES := $(TOPDIR)/arch/sparc/ap1000/ap1000lib.o \
@@ -42,8 +45,10 @@ endif
 
 archclean:
 	-$(MAKE) -C arch/sparc/boot archclean
+	-$(MAKE) -C arch/sparc/math-emu cleansymlinks
 
 archdep:
+	-$(MAKE) -C arch/sparc/math-emu symlinks
 
 check_asm:
 	$(MAKE) -C arch/sparc/kernel check_asm
