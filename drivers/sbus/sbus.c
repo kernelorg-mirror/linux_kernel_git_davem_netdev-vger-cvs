@@ -7,6 +7,7 @@
 
 #include <asm/openprom.h>
 #include <asm/sbus.h>
+#include <asm/dma.h>
 
 struct linux_sbus Linux_SBus;   /* Support one SBus for now. */
 
@@ -90,6 +91,14 @@ fill_sbus_device(int nd, struct linux_sbus_device *sbus_dev, unsigned long mem_s
   printk("Found %s at SBUS slot %d offset %08lx irq-level %d\n",
 	 sbus_dev->prom_name, sbus_dev->slot, sbus_dev->offset,
 	 sbus_dev->irqs[0].pri);
+  printk("Base address %08lx\n", sbus_dev->sbus_addr);
+  printk("REGISTERS: Probed %d register(s)\n", sbus_dev->num_registers);
+  for(len=0; len<sbus_dev->num_registers; len++) {
+    printk("Register %d at address %08lx IO-space %d size %d bytes %d words\n",
+	   (int) len, (unsigned long) sbus_dev->reg_addrs[len].phys_addr,
+	   sbus_dev->reg_addrs[len].which_io, sbus_dev->reg_addrs[len].reg_size,
+	   (sbus_dev->reg_addrs[len].reg_size/4));
+  }
 
   return mem_start;
 }
@@ -160,6 +169,8 @@ probe_sbus(int cpu_child_node, unsigned long mem_start)
       espnd = nd;
     };
   };
+  mem_start = probe_dma(mem_start);
+
   probe_esp(espnd);
   printk("\n");
 
