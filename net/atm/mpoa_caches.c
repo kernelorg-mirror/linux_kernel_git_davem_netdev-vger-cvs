@@ -22,71 +22,70 @@
 #define ddprintk(format,args...)
 #endif
 
-static in_cache_entry *in_cache_search(uint32_t dst_ip, 
-				       struct mpoa_client *client)
+static in_cache_entry *in_cache_get(uint32_t dst_ip, 
+                                    struct mpoa_client *client)
 {
-        unsigned long flags;
         in_cache_entry *entry;
 
-        read_lock_irqsave(&client->ingress_lock, flags);
+        read_lock_bh(&client->ingress_lock);
         entry = client->in_cache;
         while(entry != NULL){
                 if( entry->ctrl_info.in_dst_ip == dst_ip ){
-                        read_unlock_irqrestore(&client->ingress_lock, flags);
+                        atomic_inc(&entry->use);
+                        read_unlock_bh(&client->ingress_lock);
                         return entry;
                 }
                 entry = entry->next;
         }
-        read_unlock_irqrestore(&client->ingress_lock, flags);
+        read_unlock_bh(&client->ingress_lock);
 
         return NULL;
 }
 
-static in_cache_entry *in_cache_search_with_mask(uint32_t dst_ip,
-						 struct mpoa_client *client,
-						 uint32_t mask){
-        unsigned long flags;
+static in_cache_entry *in_cache_get_with_mask(uint32_t dst_ip,
+                                              struct mpoa_client *client,
+                                              uint32_t mask){
         in_cache_entry *entry;
 
-        read_lock_irqsave(&client->ingress_lock, flags);
+        read_lock_bh(&client->ingress_lock);
         entry = client->in_cache;
         while(entry != NULL){
                 if((entry->ctrl_info.in_dst_ip & mask)  == (dst_ip & mask )){
-                        read_unlock_irqrestore(&client->ingress_lock, flags);
+                        atomic_inc(&entry->use);
+                        read_unlock_bh(&client->ingress_lock);
                         return entry;
                 }
                 entry = entry->next;
         }
-        read_unlock_irqrestore(&client->ingress_lock, flags);
+        read_unlock_bh(&client->ingress_lock);
 
         return NULL;
   
 }
 
-static in_cache_entry *in_cache_search_by_vcc(struct atm_vcc *vcc, 
-					      struct mpoa_client *client )
+static in_cache_entry *in_cache_get_by_vcc(struct atm_vcc *vcc, 
+                                           struct mpoa_client *client )
 {
-        unsigned long flags;
         in_cache_entry *entry;
 
-        read_lock_irqsave(&client->ingress_lock, flags);
+        read_lock_bh(&client->ingress_lock);
         entry = client->in_cache;
         while(entry != NULL){
 	        if(entry->shortcut == vcc) {
-                        read_unlock_irqrestore(&client->ingress_lock, flags);
+                        atomic_inc(&entry->use);
+                        read_unlock_bh(&client->ingress_lock);
 		        return entry;
                 }
 		entry = entry->next;
         }
-        read_unlock_irqrestore(&client->ingress_lock, flags);
+        read_unlock_bh(&client->ingress_lock);
 
         return NULL;
 }
 
-static in_cache_entry *new_in_cache_entry(uint32_t dst_ip, 
-					  struct mpoa_client *client)
+static in_cache_entry *in_cache_add_entry(uint32_t dst_ip, 
+                                          struct mpoa_client *client)
 {
-        unsigned long flags;
         unsigned char *ip __attribute__ ((unused)) = (unsigned char *)&dst_ip;
         in_cache_entry* entry = kmalloc(sizeof(in_cache_entry), GFP_KERNEL);
 
@@ -98,15 +97,14 @@ static in_cache_entry *new_in_cache_entry(uint32_t dst_ip,
         dprintk("mpoa: mpoa_caches.c: adding an ingress entry, ip = %u.%u.%u.%u\n", ip[0], ip[1], ip[2], ip[3]);
         memset(entry,0,sizeof(in_cache_entry));
 
+        atomic_set(&entry->use, 1);
         dprintk("mpoa: mpoa_caches.c: new_in_cache_entry: about to lock\n");
-        write_lock_irqsave(&client->ingress_lock, flags);
+        write_lock_bh(&client->ingress_lock);
         entry->next = client->in_cache;
         entry->prev = NULL;
         if (client->in_cache != NULL)
                 client->in_cache->prev = entry;
         client->in_cache = entry;
-        write_unlock_irqrestore(&client->ingress_lock, flags);
-        dprintk("mpoa: mpoa_caches.c: new_in_cache_entry: unlocked\n");
 
         memcpy(entry->MPS_ctrl_ATM_addr, client->mps_ctrl_addr, ATM_ESA_LEN);
         entry->ctrl_info.in_dst_ip = dst_ip;
@@ -115,11 +113,15 @@ static in_cache_entry *new_in_cache_entry(uint32_t dst_ip,
         entry->count = 1;
         entry->entry_state = INGRESS_INVALID; 
         entry->ctrl_info.holding_time = HOLDING_TIME_DEFAULT;
+        atomic_inc(&entry->use);
+
+        write_unlock_bh(&client->ingress_lock);
+        dprintk("mpoa: mpoa_caches.c: new_in_cache_entry: unlocked\n");
 
 	return entry;
 }
 
-static int cache_hit( in_cache_entry * entry, struct mpoa_client *mpc)
+static int cache_hit(in_cache_entry *entry, struct mpoa_client *mpc)
 {
         struct atm_mpoa_qos *qos;
         struct k_message msg;
@@ -166,37 +168,25 @@ static int cache_hit( in_cache_entry * entry, struct mpoa_client *mpc)
         return CLOSED;
 }
 
-/*
- * If there are no more references to vcc in egress cache,
- * we are ready to close it.
- */
-static void close_unused_egress_vcc(struct atm_vcc *vcc, struct mpoa_client *mpc)
+static void in_cache_put(in_cache_entry *entry)
 {
-	if (vcc == NULL)
-		return;
+        if (atomic_dec_and_test(&entry->use)) {
+                memset(entry, 0, sizeof(in_cache_entry));
+                kfree(entry);
+        }
 
-	dprintk("mpoa: mpoa_caches.c: close_unused_egress_vcc:\n");
-        if (mpc->eg_ops->search_by_vcc(vcc, mpc) != NULL)
-                return;                             /* entry still in use */
-
-	atm_async_release_vcc(vcc, -EPIPE); /* nobody uses this VCC anymore, close it */
-	dprintk("mpoa: mpoa_caches.c: close_unused_egress_vcc, closed one:\n");
-
-	return;
+        return;
 }
 
 /*
  * This should be called with write lock on
  */
-static int in_cache_remove( in_cache_entry *entry,
-                            struct mpoa_client *client )
+static void in_cache_remove_entry(in_cache_entry *entry,
+                                  struct mpoa_client *client)
 {
 	struct atm_vcc *vcc;
         struct k_message msg;
         unsigned char *ip;
-
-        if(entry == NULL)
-                return 0;
 
 	vcc = entry->shortcut;
         ip = (unsigned char *)&entry->ctrl_info.in_dst_ip;
@@ -208,31 +198,37 @@ static int in_cache_remove( in_cache_entry *entry,
                 client->in_cache = entry->next;
         if (entry->next != NULL)
                 entry->next->prev = entry->prev;
-        memset(entry, 0, sizeof(in_cache_entry));
-        kfree(entry);
+        client->in_ops->put(entry);
 	if(client->in_cache == NULL && client->eg_cache == NULL){
 	        msg.type = STOP_KEEP_ALIVE_SM;
 		msg_to_mpoad(&msg,client);
 	}
 
-	close_unused_egress_vcc(vcc, client);
-        return 1;
+        /* Check if the egress side still uses this VCC */
+        if (vcc != NULL) {
+                eg_cache_entry *eg_entry = client->eg_ops->get_by_vcc(vcc, client);
+                if (eg_entry != NULL) {
+                        client->eg_ops->put(eg_entry);
+                        return;
+                }
+                atm_async_release_vcc(vcc, -EPIPE);
+        }
+
+        return;
 } 
 
 
 /* Call this every MPC-p2 seconds... Not exactly correct solution, 
    but an easy one... */
-
 static void clear_count_and_expired(struct mpoa_client *client)
 {
         unsigned char *ip;
-        unsigned long flags;
         in_cache_entry *entry, *next_entry;
         struct timeval now;
 
 	do_gettimeofday(&now);
         
-        write_lock_irqsave(&client->ingress_lock, flags);
+        write_lock_bh(&client->ingress_lock);
         entry = client->in_cache;
         while(entry != NULL){
                 entry->count=0;
@@ -241,29 +237,27 @@ static void clear_count_and_expired(struct mpoa_client *client)
                    > entry->ctrl_info.holding_time){
 		        ip = (unsigned char*)&entry->ctrl_info.in_dst_ip;
 		        dprintk("mpoa: mpoa_caches.c: holding time expired, ip = %d.%d.%d.%d\n", ip[0], ip[1], ip[2], ip[3]);
-                        in_cache_remove(entry, client);
+                        client->in_ops->remove_entry(entry, client);
                 }
                 entry = next_entry;
         }
-        write_unlock_irqrestore(&client->ingress_lock, flags);
+        write_unlock_bh(&client->ingress_lock);
 
         return;
 }
 
 /* Call this every MPC-p4 seconds. */ 
-
-static void check_resolving_entries( struct mpoa_client * client )
+static void check_resolving_entries(struct mpoa_client *client)
 {
 
         struct atm_mpoa_qos *qos;
-        unsigned long flags;
         in_cache_entry *entry;
         struct timeval now;
         struct k_message msg;
 
 	do_gettimeofday( &now );
 
-        read_lock_irqsave(&client->ingress_lock, flags);
+        read_lock_bh(&client->ingress_lock);
         entry = client->in_cache;
         while( entry != NULL ){
                 if(entry->entry_state == INGRESS_RESOLVING){
@@ -294,21 +288,19 @@ static void check_resolving_entries( struct mpoa_client * client )
                 }
                 entry = entry->next;
         }
-        read_unlock_irqrestore(&client->ingress_lock, flags);
+        read_unlock_bh(&client->ingress_lock);
 }
 
 /* Call this every MPC-p5 seconds. */
-
-static void refresh_entries( struct mpoa_client * client )
+static void refresh_entries(struct mpoa_client *client)
 {
-        unsigned long flags;
         struct timeval now;
         struct in_cache_entry *entry = client->in_cache;
         
         ddprintk("mpoa: mpoa_caches.c: refresh_entries\n");
 	do_gettimeofday(&now);
 
-        read_lock_irqsave(&client->ingress_lock, flags);
+        read_lock_bh(&client->ingress_lock);
         while( entry != NULL ){
                 if( entry->entry_state == INGRESS_RESOLVED ){
                         if(!(entry->refresh_time))
@@ -321,116 +313,117 @@ static void refresh_entries( struct mpoa_client * client )
                 }
                 entry = entry->next;
         }
-        read_unlock_irqrestore(&client->ingress_lock, flags);
+        read_unlock_bh(&client->ingress_lock);
 }
 
-static eg_cache_entry *eg_cache_search_by_cache_id(uint32_t cache_id,
-						  struct mpoa_client *client)
+static void in_destroy_cache(struct mpoa_client *mpc)
+{
+        write_lock_irq(&mpc->ingress_lock);
+        while(mpc->in_cache != NULL)
+                mpc->in_ops->remove_entry(mpc->in_cache, mpc);
+        write_unlock_irq(&mpc->ingress_lock);
+
+        return;
+}
+
+static eg_cache_entry *eg_cache_get_by_cache_id(uint32_t cache_id, struct mpoa_client *mpc)
 {
         eg_cache_entry *entry;
-        unsigned long flags;
 
-        read_lock_irqsave(&client->egress_lock, flags);
-        entry = client->eg_cache;
+        read_lock_irq(&mpc->egress_lock);
+        entry = mpc->eg_cache;
         while(entry != NULL){
-                if( entry->ctrl_info.cache_id == cache_id){
-                        read_unlock_irqrestore(&client->egress_lock, flags);
+                if(entry->ctrl_info.cache_id == cache_id){
+                        atomic_inc(&entry->use);
+                        read_unlock_irq(&mpc->egress_lock);
                         return entry;
                 }
                 entry = entry->next;
         }
-	read_unlock_irqrestore(&client->egress_lock, flags);
+	read_unlock_irq(&mpc->egress_lock);
 
         return NULL;
 }
 
-static eg_cache_entry *eg_cache_search_by_tag(uint32_t tag,
-					      struct mpoa_client *client)
+/* This can be called from any context since it saves CPU flags */
+static eg_cache_entry *eg_cache_get_by_tag(uint32_t tag, struct mpoa_client *mpc)
 {
         unsigned long flags;
         eg_cache_entry *entry;
 
-        read_lock_irqsave(&client->egress_lock, flags);
-        entry = client->eg_cache;
-        while(entry != NULL){
-                if( entry->ctrl_info.tag == tag){
-                        read_unlock_irqrestore(&client->egress_lock, flags);
+        read_lock_irqsave(&mpc->egress_lock, flags);
+        entry = mpc->eg_cache;
+        while (entry != NULL){
+                if (entry->ctrl_info.tag == tag) {
+                        atomic_inc(&entry->use);
+                        read_unlock_irqrestore(&mpc->egress_lock, flags);
                         return entry;
                 }
                 entry = entry->next;
         }
-	read_unlock_irqrestore(&client->egress_lock, flags);
+	read_unlock_irqrestore(&mpc->egress_lock, flags);
 
         return NULL;
 }
 
-static eg_cache_entry *eg_cache_search_by_vcc(struct atm_vcc *vcc,
-                                               struct mpoa_client *client )
+/* This can be called from any context since it saves CPU flags */
+static eg_cache_entry *eg_cache_get_by_vcc(struct atm_vcc *vcc, struct mpoa_client *mpc)
 {
         unsigned long flags;
         eg_cache_entry *entry;
 
-        read_lock_irqsave(&client->egress_lock, flags);
-        entry = client->eg_cache;
-        while( entry != NULL ){
-                if( entry->shortcut == vcc ) {
-               	        read_unlock_irqrestore(&client->egress_lock, flags);
+        read_lock_irqsave(&mpc->egress_lock, flags);
+        entry = mpc->eg_cache;
+        while (entry != NULL){
+                if (entry->shortcut == vcc) {
+                        atomic_inc(&entry->use);
+               	        read_unlock_irqrestore(&mpc->egress_lock, flags);
                         return entry;
 		}
                 entry = entry->next;
         }
-	read_unlock_irqrestore(&client->egress_lock, flags);
+	read_unlock_irqrestore(&mpc->egress_lock, flags);
 
         return NULL;
 }
 
-static eg_cache_entry *eg_cache_search_by_src_ip(uint32_t ipaddr,
-						 struct mpoa_client *client)
+static eg_cache_entry *eg_cache_get_by_src_ip(uint32_t ipaddr, struct mpoa_client *mpc)
 {
-        unsigned long flags;
         eg_cache_entry *entry;
 
-        read_lock_irqsave(&client->egress_lock, flags);
-        entry = client->eg_cache;
-        while( entry != NULL ){
+        read_lock_irq(&mpc->egress_lock);
+        entry = mpc->eg_cache;
+        while(entry != NULL){
                 if(entry->latest_ip_addr == ipaddr) {
-                        break;
+                        atomic_inc(&entry->use);
+               	        read_unlock_irq(&mpc->egress_lock);
+                        return entry;
 		}
                 entry = entry->next;
         }
-	read_unlock_irqrestore(&client->egress_lock, flags);
+	read_unlock_irq(&mpc->egress_lock);
 
-        return entry;
+        return NULL;
 }
 
-/*
- * If there are no more references to vcc in ingress cache,
- * we are ready to close it.
- */
-static void close_unused_ingress_vcc(struct atm_vcc *vcc, struct mpoa_client *mpc)
+static void eg_cache_put(eg_cache_entry *entry)
 {
-	if (vcc == NULL)
-		return;
+        if (atomic_dec_and_test(&entry->use)) {
+                memset(entry, 0, sizeof(eg_cache_entry));
+                kfree(entry);
+        }
 
-	dprintk("mpoa: mpoa_caches.c: close_unused_ingress_vcc:\n");
-        if (mpc->in_ops->search_by_vcc(vcc, mpc) != NULL)
-                return;                             /* entry still in use */
-
-	atm_async_release_vcc(vcc, -EPIPE); /* nobody uses this VCC anymore, close it */
-	dprintk("mpoa: mpoa_caches.c: close_unused_ingress_vcc:, closed one\n");
-
-	return;
+        return;
 }
+
 /*
  * This should be called with write lock on
  */
-static int eg_cache_remove(eg_cache_entry *entry, 
-                           struct mpoa_client *client)
+static void eg_cache_remove_entry(eg_cache_entry *entry, 
+                                  struct mpoa_client *client)
 {
 	struct atm_vcc *vcc;
         struct k_message msg; 
-        if(entry == NULL)
-                return 0;
 
 	vcc = entry->shortcut;
         dprintk("mpoa: mpoa_caches.c: removing an egress entry.\n");
@@ -440,21 +433,27 @@ static int eg_cache_remove(eg_cache_entry *entry,
                 client->eg_cache = entry->next;
         if (entry->next != NULL)
                 entry->next->prev = entry->prev;
-        memset(entry, 0, sizeof(eg_cache_entry));
-        kfree(entry);
+        client->eg_ops->put(entry);
 	if(client->in_cache == NULL && client->eg_cache == NULL){
 	        msg.type = STOP_KEEP_ALIVE_SM;
 		msg_to_mpoad(&msg,client);
 	}
 
-	close_unused_ingress_vcc(vcc, client);
+        /* Check if the ingress side still uses this VCC */
+        if (vcc != NULL) {
+                in_cache_entry *in_entry = client->in_ops->get_by_vcc(vcc, client);
+                if (in_entry != NULL) {
+                        client->in_ops->put(in_entry);
+                        return;
+                }
+                atm_async_release_vcc(vcc, -EPIPE);
+        }
 
-        return 1;
+        return;
 } 
 
-static eg_cache_entry *new_eg_cache_entry(struct k_message *msg, struct mpoa_client *client)
+static eg_cache_entry *eg_cache_add_entry(struct k_message *msg, struct mpoa_client *client)
 {
-        unsigned long flags;
         unsigned char *ip;
         eg_cache_entry *entry = kmalloc(sizeof(eg_cache_entry), GFP_KERNEL);
 
@@ -467,15 +466,14 @@ static eg_cache_entry *new_eg_cache_entry(struct k_message *msg, struct mpoa_cli
         dprintk("mpoa: mpoa_caches.c: adding an egress entry, ip = %d.%d.%d.%d, this should be our IP\n", ip[0], ip[1], ip[2], ip[3]);
         memset(entry, 0, sizeof(eg_cache_entry));
 
+        atomic_set(&entry->use, 1);
         dprintk("mpoa: mpoa_caches.c: new_eg_cache_entry: about to lock\n");
-        write_lock_irqsave(&client->egress_lock, flags);
+        write_lock_irq(&client->egress_lock);
         entry->next = client->eg_cache;
         entry->prev = NULL;
         if (client->eg_cache != NULL)
                 client->eg_cache->prev = entry;
         client->eg_cache = entry;
-        write_unlock_irqrestore(&client->egress_lock, flags);
-        dprintk("mpoa: mpoa_caches.c: new_eg_cache_entry: unlocked\n");
 
         memcpy(entry->MPS_ctrl_ATM_addr, client->mps_ctrl_addr, ATM_ESA_LEN);
         entry->ctrl_info = msg->content.eg_info;
@@ -484,6 +482,11 @@ static eg_cache_entry *new_eg_cache_entry(struct k_message *msg, struct mpoa_cli
         dprintk("mpoa: mpoa_caches.c: new_eg_cache_entry cache_id %lu\n", ntohl(entry->ctrl_info.cache_id));
         ip = (unsigned char *)&entry->ctrl_info.mps_ip;
         dprintk("mpoa: mpoa_caches.c: mps_ip = %d.%d.%d.%d\n", ip[0], ip[1], ip[2], ip[3]);
+        atomic_inc(&entry->use);
+
+        write_unlock_irq(&client->egress_lock);
+        dprintk("mpoa: mpoa_caches.c: new_eg_cache_entry: unlocked\n");
+
         return entry;
 }
 
@@ -496,15 +499,15 @@ static void update_eg_cache_entry(eg_cache_entry * entry, uint16_t holding_time)
         return;
 }
 
-static void clear_expired(struct mpoa_client *client){
+static void clear_expired(struct mpoa_client *client)
+{
         eg_cache_entry *entry, *next_entry;
-        unsigned long flags;
         struct timeval now;
 	struct k_message msg;
 
         do_gettimeofday(&now);
 
-        write_lock_irqsave(&client->egress_lock, flags);
+        write_lock_irq(&client->egress_lock);
         entry = client->eg_cache;
         while(entry != NULL){
 	        next_entry = entry->next;
@@ -514,38 +517,52 @@ static void clear_expired(struct mpoa_client *client){
 			msg.content.eg_info = entry->ctrl_info;
 		        dprintk("mpoa: mpoa_caches.c: egress_cache: holding time expired, cache_id = %lu.\n",ntohl(entry->ctrl_info.cache_id));
 			msg_to_mpoad(&msg, client);
-                        eg_cache_remove(entry, client);
+                        client->eg_ops->remove_entry(entry, client);
                 }
                 entry = next_entry;
         }
-        write_unlock_irqrestore(&client->egress_lock, flags);
+        write_unlock_irq(&client->egress_lock);
 
         return;
 }
 
+static void eg_destroy_cache(struct mpoa_client *mpc)
+{
+        write_lock_irq(&mpc->egress_lock);
+        while(mpc->eg_cache != NULL)
+                mpc->eg_ops->remove_entry(mpc->eg_cache, mpc);
+        write_unlock_irq(&mpc->egress_lock);
 
+        return;
+}
+
+                        
 
 static struct in_cache_ops ingress_ops = {
-        new_in_cache_entry,               /* new_entry        */
-        in_cache_search,                  /* search           */
-        in_cache_search_with_mask,        /* search_with_mask */
-	in_cache_search_by_vcc,           /* search_by_vcc    */
-        cache_hit,                        /* cache_hit        */
-        in_cache_remove,                  /* cache_remove     */
-        clear_count_and_expired,          /* clear_count      */
-        check_resolving_entries,          /* check_resolving  */
-        refresh_entries,                  /* refresh          */
+        in_cache_add_entry,               /* add_entry       */
+        in_cache_get,                     /* get             */
+        in_cache_get_with_mask,           /* get_with_mask   */
+	in_cache_get_by_vcc,              /* get_by_vcc      */
+        in_cache_put,                     /* put             */
+        in_cache_remove_entry,            /* remove_entry    */
+        cache_hit,                        /* cache_hit       */
+        clear_count_and_expired,          /* clear_count     */
+        check_resolving_entries,          /* check_resolving */
+        refresh_entries,                  /* refresh         */
+        in_destroy_cache                  /* destroy_cache   */
 };
 
 static struct eg_cache_ops egress_ops = {
-        new_eg_cache_entry,               /* new_entry          */
-        eg_cache_search_by_cache_id,      /* search_by_cache_id */
-        eg_cache_search_by_tag,           /* search_by_tag      */ 
-        eg_cache_search_by_vcc,           /* search_by_vcc      */
-        eg_cache_search_by_src_ip,        /* search_by_src_ip   */
-        eg_cache_remove,                  /* cache_remove       */
-        update_eg_cache_entry,            /* update             */
-	clear_expired                     /* clear_expired      */
+        eg_cache_add_entry,               /* add_entry        */
+        eg_cache_get_by_cache_id,         /* get_by_cache_id  */
+        eg_cache_get_by_tag,              /* get_by_tag       */ 
+        eg_cache_get_by_vcc,              /* get_by_vcc       */
+        eg_cache_get_by_src_ip,           /* get_by_src_ip    */
+        eg_cache_put,                     /* put              */
+        eg_cache_remove_entry,            /* remove_entry     */
+        update_eg_cache_entry,            /* update           */
+	clear_expired,                    /* clear_expired    */
+        eg_destroy_cache                  /* destroy_cache    */
 };
 
 

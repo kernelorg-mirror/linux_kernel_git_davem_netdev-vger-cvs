@@ -267,10 +267,8 @@ static struct mpoa_client *alloc_mpc(void)
         if (mpc == NULL)
                 return NULL;
         memset(mpc, 0, sizeof(struct mpoa_client));
-#if 0 /* compiler seems to barf on this */
         mpc->ingress_lock = RW_LOCK_UNLOCKED;
         mpc->egress_lock  = RW_LOCK_UNLOCKED;
-#endif
         mpc->next = mpcs;
         atm_mpoa_init_cache(mpc);
 
@@ -466,7 +464,6 @@ static uint8_t *copy_macs(struct mpoa_client *mpc, uint8_t *router_mac,
         return tlvs;
 }
 
-/* FIXME: tarvitsee työtä */
 static int send_via_shortcut(struct sk_buff *skb, struct mpoa_client *mpc)
 {
         in_cache_entry *entry;
@@ -488,21 +485,24 @@ static int send_via_shortcut(struct sk_buff *skb, struct mpoa_client *mpc)
 
         ddprintk("mpoa: (%s) send_via_shortcut: ipaddr 0x%x\n", mpc->dev->name, ipaddr);        
 
-        entry = mpc->in_ops->search(ipaddr, mpc);
+        entry = mpc->in_ops->get(ipaddr, mpc);
         if (entry == NULL) {
-                mpc->in_ops->new_entry(ipaddr, mpc);
+                entry = mpc->in_ops->add_entry(ipaddr, mpc);
+                if (entry != NULL) mpc->in_ops->put(entry);
                 return 1;
         }
         if (mpc->in_ops->cache_hit(entry, mpc) != OPEN){   /* threshold not exceeded or VCC not ready */
                 ddprintk("mpoa: (%s) send_via_shortcut: cache_hit: returns != OPEN\n", mpc->dev->name);        
+                mpc->in_ops->put(entry);
                 return 1;
         }
 
         ddprintk("mpoa: (%s) send_via_shortcut: using shortcut\n", mpc->dev->name);        
         /* MPOA spec A.1.4, MPOA client must decrement IP ttl at least by one */
         if (iph->ttl <= 1) {
-              ddprintk("mpoa: (%s) send_via_shortcut: IP ttl = %u, using LANE\n", mpc->dev->name, iph->ttl);        
-              return 1;
+                ddprintk("mpoa: (%s) send_via_shortcut: IP ttl = %u, using LANE\n", mpc->dev->name, iph->ttl);        
+                mpc->in_ops->put(entry);
+                return 1;
         }
         iph->ttl--;
         iph->check = 0;
@@ -525,6 +525,7 @@ static int send_via_shortcut(struct sk_buff *skb, struct mpoa_client *mpc)
 	ATM_SKB(skb)->atm_options = entry->shortcut->atm_options;
         entry->shortcut->send(entry->shortcut, skb);
 	entry->packets_fwded++;
+        mpc->in_ops->put(entry);
 
         return 0;
 }
@@ -585,20 +586,22 @@ int atm_mpoa_vcc_attach(struct atm_vcc *vcc, long arg)
                 return -EINVAL;
         
         if (ioc_data.type == MPC_SOCKET_INGRESS) {
-                in_entry = mpc->in_ops->search(ipaddr, mpc);
+                in_entry = mpc->in_ops->get(ipaddr, mpc);
                 if (in_entry == NULL || in_entry->entry_state < INGRESS_RESOLVED) {
                         printk("mpoa: (%s) mpc_vcc_attach: did not find RESOLVED entry from ingress cache\n",
                                 mpc->dev->name);
+                        if (in_entry != NULL) mpc->in_ops->put(in_entry);
                         return -EINVAL;
                 }
 		ip = (unsigned char*)&in_entry->ctrl_info.in_dst_ip;
                 printk("mpoa: (%s) mpc_vcc_attach: attaching ingress SVC, entry = %u.%u.%u.%u\n",
                        mpc->dev->name, ip[0], ip[1], ip[2], ip[3]);
                 in_entry->shortcut = vcc;
+                mpc->in_ops->put(in_entry);
         } else {
                 printk("mpoa: (%s) mpc_vcc_attach: attaching egress SVC\n", mpc->dev->name);
         }
-        
+
         vcc->proto_data = mpc->dev;
         vcc->push = mpc_push;
 
@@ -621,18 +624,20 @@ static void mpc_vcc_close(struct atm_vcc *vcc, struct net_device *dev)
         }
 
         dprintk("mpoa: (%s) mpc_vcc_close:\n", dev->name);
-        in_entry = mpc->in_ops->search_by_vcc(vcc, mpc);
+        in_entry = mpc->in_ops->get_by_vcc(vcc, mpc);
         if (in_entry) {
                 unsigned char *ip __attribute__ ((unused)) =
 		    (unsigned char *)&in_entry->ctrl_info.in_dst_ip;
 	        dprintk("mpoa: (%s) mpc_vcc_close: ingress SVC closed ip = %u.%u.%u.%u\n",
                        mpc->dev->name, ip[0], ip[1], ip[2], ip[3]);
                 in_entry->shortcut = NULL;
+                mpc->in_ops->put(in_entry);
         }
-        eg_entry = mpc->eg_ops->search_by_vcc(vcc, mpc);
+        eg_entry = mpc->eg_ops->get_by_vcc(vcc, mpc);
         if (eg_entry) {
 	        dprintk("mpoa: (%s) mpc_vcc_close: egress SVC closed\n", mpc->dev->name);
                 eg_entry->shortcut = NULL;
+                mpc->eg_ops->put(eg_entry);
         }
 
         if (in_entry == NULL && eg_entry == NULL)
@@ -680,23 +685,23 @@ static void mpc_push(struct atm_vcc *vcc, struct sk_buff *skb)
         } else if (memcmp(skb->data, &llc_snap_mpoa_data, sizeof(struct llc_snap_hdr)) == 0) { /* MPOA data */
                 printk("mpoa: (%s) mpc_push: non-tagged data packet arrived\n", dev->name);
                 printk("           mpc_push: non-tagged data unsupported, purging\n");
-		kfree_skb(skb);
+		dev_kfree_skb_any(skb);
                 return;
         } else {
                 printk("mpoa: (%s) mpc_push: garbage arrived, purging\n", dev->name);
-		kfree_skb(skb);
+		dev_kfree_skb_any(skb);
                 return;
         }
 
         tmp = skb->data + sizeof(struct llc_snap_hdr);
         tag = *(uint32_t *)tmp;
 
-        eg = mpc->eg_ops->search_by_tag(tag, mpc);
+        eg = mpc->eg_ops->get_by_tag(tag, mpc);
         if (eg == NULL) {
                 printk("mpoa: (%s) mpc_push: Didn't find egress cache entry, tag = %u\n",
                        dev->name,tag);
                 purge_egress_shortcut(vcc, NULL);
-                kfree_skb(skb);
+                dev_kfree_skb_any(skb);
                 return;
         }
         
@@ -711,8 +716,11 @@ static void mpc_push(struct atm_vcc *vcc, struct sk_buff *skb)
 
         skb_pull(skb, sizeof(struct llc_snap_hdr) + sizeof(tag)); /* get rid of LLC/SNAP header */
         new_skb = skb_realloc_headroom(skb, eg->ctrl_info.DH_length); /* LLC/SNAP is shorter than MAC header :( */
-        kfree_skb(skb);
-        if (new_skb == NULL) return;
+        dev_kfree_skb_any(skb);
+        if (new_skb == NULL){
+                mpc->eg_ops->put(eg);
+                return;
+        }
         skb_push(new_skb, eg->ctrl_info.DH_length);     /* add MAC header */
         memcpy(new_skb->data, eg->ctrl_info.DLL_header, eg->ctrl_info.DH_length);
         new_skb->protocol = eth_type_trans(new_skb, dev);
@@ -720,7 +728,8 @@ static void mpc_push(struct atm_vcc *vcc, struct sk_buff *skb)
 
 	eg->latest_ip_addr = new_skb->nh.iph->saddr;
         eg->packets_rcvd++;
-                
+        mpc->eg_ops->put(eg);
+
         netif_rx(new_skb);
 
         return;
@@ -815,7 +824,6 @@ static void send_set_mps_ctrl_addr(char *addr, struct mpoa_client *mpc)
 
 static void mpoad_close(struct atm_vcc *vcc)
 {
-        unsigned long flags;
         struct mpoa_client *mpc;
         struct sk_buff *skb;
 
@@ -836,14 +844,8 @@ static void mpoad_close(struct atm_vcc *vcc)
                 stop_mpc(mpc);
         }
 
-        /* clear the caches */
-        write_lock_irqsave(&mpc->ingress_lock, flags);
-        while(mpc->in_ops->cache_remove(mpc->in_cache, mpc));
-        write_unlock_irqrestore(&mpc->ingress_lock, flags);
-
-        write_lock_irqsave(&mpc->egress_lock, flags);
-        while(mpc->eg_ops->cache_remove(mpc->eg_cache, mpc));
-        write_unlock_irqrestore(&mpc->egress_lock, flags);
+        mpc->in_ops->destroy_cache(mpc);
+        mpc->eg_ops->destroy_cache(mpc);
 
 	while ( (skb = skb_dequeue(&vcc->recvq)) ){
                 atm_return(vcc, skb->truesize);
@@ -926,6 +928,7 @@ static int msg_from_mpoad(struct atm_vcc *vcc, struct sk_buff *skb)
         return 0;
 }
 
+/* Remember that this function may not do things that sleep */
 int msg_to_mpoad(struct k_message *mesg, struct mpoa_client *mpc)
 {
         struct sk_buff *skb;
@@ -997,8 +1000,7 @@ static int mpoa_event_listener(struct notifier_block *mpoa_notifier, unsigned lo
                 break;
         case NETDEV_DOWN:
                 /* the dev was ifconfig'ed down */
-                /* this means dev->start == 0 and
-                 * the flow of packets from the
+                /* this means that the flow of packets from the
                  * upper layer stops
                  */
                 mpc = find_mpc_by_lec(dev);
@@ -1027,33 +1029,36 @@ static int mpoa_event_listener(struct notifier_block *mpoa_notifier, unsigned lo
  */
 
 
-static void MPOA_trigger_rcvd(struct k_message *msg, struct mpoa_client *client)
+static void MPOA_trigger_rcvd(struct k_message *msg, struct mpoa_client *mpc)
 {
         uint32_t dst_ip = msg->content.in_info.in_dst_ip;
         in_cache_entry *entry;
 
-	entry = client->in_ops->search(dst_ip, client);
-        if( entry == NULL ){
-                entry = client->in_ops->new_entry(dst_ip, client);
+	entry = mpc->in_ops->get(dst_ip, mpc);
+        if(entry == NULL){
+                entry = mpc->in_ops->add_entry(dst_ip, mpc);
                 entry->entry_state = INGRESS_RESOLVING;
 		msg->type = SND_MPOA_RES_RQST;
                 msg->content.in_info = entry->ctrl_info;
-		msg_to_mpoad(msg,client);
+		msg_to_mpoad(msg, mpc);
 		do_gettimeofday(&(entry->reply_wait));
+                mpc->in_ops->put(entry);
 		return;
         }
         
-        if( entry->entry_state == INGRESS_INVALID ){
+        if(entry->entry_state == INGRESS_INVALID){
                 entry->entry_state = INGRESS_RESOLVING;
 		msg->type = SND_MPOA_RES_RQST;
                 msg->content.in_info = entry->ctrl_info;
-		msg_to_mpoad(msg,client);
+		msg_to_mpoad(msg, mpc);
 		do_gettimeofday(&(entry->reply_wait));
+                mpc->in_ops->put(entry);
                 return;
         }
         
         printk("mpoa: (%s) MPOA_trigger_rcvd: entry already in resolving state\n",
-                (client->dev) ? client->dev->name : "<unknown>");
+                (mpc->dev) ? mpc->dev->name : "<unknown>");
+        mpc->in_ops->put(entry);
 	return;
 }
 
@@ -1061,11 +1066,13 @@ static void MPOA_trigger_rcvd(struct k_message *msg, struct mpoa_client *client)
  * Things get complicated because we have to check if there's an egress
  * shortcut with suitable traffic parameters we could use. 
  */
-static void check_qos_and_open_shortcut(struct k_message *msg, struct mpoa_client *client, in_cache_entry *entry){
+static void check_qos_and_open_shortcut(struct k_message *msg, struct mpoa_client *client, in_cache_entry *entry)
+{
         uint32_t dst_ip = msg->content.in_info.in_dst_ip;
         unsigned char *ip __attribute__ ((unused)) = (unsigned char *)&dst_ip;
 	struct atm_mpoa_qos *qos = atm_mpoa_search_qos(dst_ip);
-	eg_cache_entry *eg_entry = client->eg_ops->search_by_src_ip(dst_ip, client);
+	eg_cache_entry *eg_entry = client->eg_ops->get_by_src_ip(dst_ip, client);
+
 	if(eg_entry && eg_entry->shortcut){
 	        if(eg_entry->shortcut->qos.txtp.traffic_class &
 		   msg->qos.txtp.traffic_class &
@@ -1077,9 +1084,13 @@ static void check_qos_and_open_shortcut(struct k_message *msg, struct mpoa_clien
 		}
 	 	if(entry->shortcut){
 		        dprintk("mpoa: (%s) using egress SVC to reach %d.%d.%d.%d\n",client->dev->name, ip[0], ip[1], ip[2], ip[3]);
+                        client->eg_ops->put(eg_entry);
 			return;
 		}
 	}
+        if (eg_entry != NULL)
+                client->eg_ops->put(eg_entry);
+
 	/* No luck in the egress cache we must open an ingress SVC */
 	msg->type = OPEN_INGRESS_SVC;
 	if (qos && (qos->qos.txtp.traffic_class == msg->qos.txtp.traffic_class))
@@ -1092,23 +1103,24 @@ static void check_qos_and_open_shortcut(struct k_message *msg, struct mpoa_clien
 	return;
 }
 
-static void MPOA_res_reply_rcvd(struct k_message *msg, struct mpoa_client *client)
+static void MPOA_res_reply_rcvd(struct k_message *msg, struct mpoa_client *mpc)
 {
 	unsigned char *ip;
 
         uint32_t dst_ip = msg->content.in_info.in_dst_ip;
-        in_cache_entry *entry = client->in_ops->search(dst_ip, client);
+        in_cache_entry *entry = mpc->in_ops->get(dst_ip, mpc);
 	ip = (unsigned char *)&dst_ip;
-        dprintk("mpoa: (%s) MPOA_res_reply_rcvd: ip %d.%d.%d.%d\n", client->dev->name, ip[0], ip[1], ip[2], ip[3]);
-        ddprintk("mpoa: (%s) MPOA_res_reply_rcvd() entry = %p", client->dev->name, entry);
+        dprintk("mpoa: (%s) MPOA_res_reply_rcvd: ip %d.%d.%d.%d\n", mpc->dev->name, ip[0], ip[1], ip[2], ip[3]);
+        ddprintk("mpoa: (%s) MPOA_res_reply_rcvd() entry = %p", mpc->dev->name, entry);
         if(entry == NULL){
-                printk("\nmpoa: (%s) ARGH, received res. reply for an entry that doesn't exist.\n", client->dev->name);
+                printk("\nmpoa: (%s) ARGH, received res. reply for an entry that doesn't exist.\n", mpc->dev->name);
                 return;
         }
         ddprintk(" entry_state = %d ", entry->entry_state);	
 
         if (entry->entry_state == INGRESS_RESOLVED) {
-                printk("\nmpoa: (%s) MPOA_res_reply_rcvd for RESOLVED entry!\n", client->dev->name);
+                printk("\nmpoa: (%s) MPOA_res_reply_rcvd for RESOLVED entry!\n", mpc->dev->name);
+                mpc->in_ops->put(entry);
                 return;
         }
 
@@ -1120,17 +1132,20 @@ static void MPOA_res_reply_rcvd(struct k_message *msg, struct mpoa_client *clien
 
 	if(entry->entry_state == INGRESS_RESOLVING && entry->shortcut != NULL){
 	        entry->entry_state = INGRESS_RESOLVED; 
+                mpc->in_ops->put(entry);
 		return; /* Shortcut already open... */
 	}
 
 	if (entry->shortcut != NULL) {
 		printk("mpoa: (%s) MPOA_res_reply_rcvd: entry->shortcut != NULL, impossible!\n",
-		       client->dev->name);
+		       mpc->dev->name);
+                mpc->in_ops->put(entry);
 		return;
 	}
 	
-	check_qos_and_open_shortcut(msg, client, entry);
+	check_qos_and_open_shortcut(msg, mpc, entry);
 	entry->entry_state = INGRESS_RESOLVED;
+        mpc->in_ops->put(entry);
 
 	return;
 
@@ -1141,36 +1156,42 @@ static void ingress_purge_rcvd(struct k_message *msg, struct mpoa_client *mpc)
         uint32_t dst_ip = msg->content.in_info.in_dst_ip;
         uint32_t mask = msg->ip_mask;
 	unsigned char *ip = (unsigned char *)&dst_ip;
+        in_cache_entry *entry = mpc->in_ops->get_with_mask(dst_ip, mpc, mask);
 
-        in_cache_entry *entry = mpc->in_ops->search_with_mask(dst_ip, mpc, mask);
-        if( entry == NULL ){
-                printk("mpoa: (%s) ingress_purge_rcvd: recieved a purge for an entry that doesn't exist, ", mpc->dev->name);
+        if(entry == NULL){
+                printk("mpoa: (%s) ingress_purge_rcvd: purge for a non-existing entry, ", mpc->dev->name);
                 printk("ip = %u.%u.%u.%u\n", ip[0], ip[1], ip[2], ip[3]);
                 return;
         }
-	while(entry != NULL){
+
+	do {
 	        dprintk("mpoa: (%s) ingress_purge_rcvd: removing an ingress entry, ip = %u.%u.%u.%u\n" ,
-		       mpc->dev->name, ip[0], ip[1], ip[2], ip[3]);
-		mpc->in_ops->cache_remove(entry, mpc);
-		entry = mpc->in_ops->search_with_mask(dst_ip, mpc, mask);
-	}
+			mpc->dev->name, ip[0], ip[1], ip[2], ip[3]);
+		write_lock_bh(&mpc->ingress_lock);
+		mpc->in_ops->remove_entry(entry, mpc);
+		write_unlock_bh(&mpc->ingress_lock);
+                mpc->in_ops->put(entry);
+		entry = mpc->in_ops->get_with_mask(dst_ip, mpc, mask);
+	} while (entry != NULL);
+
         return;
 } 
 
 static void egress_purge_rcvd(struct k_message *msg, struct mpoa_client *mpc)
 {
-        unsigned long flags;
         uint32_t cache_id = msg->content.eg_info.cache_id;
-        eg_cache_entry *entry = mpc->eg_ops->search_by_cache_id(cache_id, mpc);
+        eg_cache_entry *entry = mpc->eg_ops->get_by_cache_id(cache_id, mpc);
         
-        if( entry == NULL ){
-                printk("mpoa: (%s) egress_purge_rcvd: received a purge reply for an entry that doesn't exist\n", mpc->dev->name);
+        if (entry == NULL) {
+                dprintk("mpoa: (%s) egress_purge_rcvd: purge for a non-existing entry\n", mpc->dev->name);
                 return;
         }
 
-        write_lock_irqsave(&mpc->egress_lock, flags);
-        mpc->eg_ops->cache_remove(entry, mpc);
-        write_unlock_irqrestore(&mpc->egress_lock, flags);
+        write_lock_irq(&mpc->egress_lock);
+        mpc->eg_ops->remove_entry(entry, mpc);
+        write_unlock_irq(&mpc->egress_lock);
+
+        mpc->eg_ops->put(entry);
 
         return;
 } 
@@ -1213,8 +1234,6 @@ static void purge_egress_shortcut(struct atm_vcc *vcc, eg_cache_entry *entry)
  */
 static void mps_death( struct k_message * msg, struct mpoa_client * mpc )
 {
-
-        unsigned long flags;
         eg_cache_entry *entry;
 
         dprintk("mpoa: (%s) mps_death:\n", mpc->dev->name);
@@ -1224,34 +1243,32 @@ static void mps_death( struct k_message * msg, struct mpoa_client * mpc )
                 return;
         }
 
+        /* FIXME: This knows too much of the cache structure */
+        read_lock_irq(&mpc->egress_lock);
         entry = mpc->eg_cache;
         while (entry != NULL) {
                 purge_egress_shortcut(entry->shortcut, entry);
                 entry = entry->next;
         }
+        read_unlock_irq(&mpc->egress_lock);
 
-        write_lock_irqsave(&mpc->ingress_lock, flags);
-        while(mpc->in_ops->cache_remove(mpc->in_cache, mpc));
-        write_unlock_irqrestore(&mpc->ingress_lock, flags);
-
-        write_lock_irqsave(&mpc->egress_lock, flags);
-        while(mpc->eg_ops->cache_remove(mpc->eg_cache, mpc));
-        write_unlock_irqrestore(&mpc->egress_lock, flags);
+        mpc->in_ops->destroy_cache(mpc);
+        mpc->eg_ops->destroy_cache(mpc);
 
         return;
 }
 
-static void MPOA_cache_impos_rcvd( struct k_message * msg, struct mpoa_client * mpc){
-
+static void MPOA_cache_impos_rcvd( struct k_message * msg, struct mpoa_client * mpc)
+{
         uint16_t holding_time;
-        unsigned long flags;
-        eg_cache_entry *entry = mpc->eg_ops->search_by_cache_id(msg->content.eg_info.cache_id, mpc);
+        eg_cache_entry *entry = mpc->eg_ops->get_by_cache_id(msg->content.eg_info.cache_id, mpc);
         
         holding_time = msg->content.eg_info.holding_time;
         dprintk("mpoa: (%s) MPOA_cache_impos_rcvd: entry = %p, holding_time = %u\n",
                mpc->dev->name, entry, holding_time);
         if(entry == NULL && holding_time) {
-                mpc->eg_ops->new_entry(msg, mpc);
+                entry = mpc->eg_ops->add_entry(msg, mpc);
+                mpc->eg_ops->put(entry);
                 return;
         }
         if(holding_time){
@@ -1259,10 +1276,11 @@ static void MPOA_cache_impos_rcvd( struct k_message * msg, struct mpoa_client * 
                 return;
         }
         
-        write_lock_irqsave(&mpc->egress_lock, flags);
-        mpc->eg_ops->cache_remove(entry, mpc);
-        write_unlock_irqrestore(&mpc->egress_lock, flags);
+        write_lock_irq(&mpc->egress_lock);
+        mpc->eg_ops->remove_entry(entry, mpc);
+        write_unlock_irq(&mpc->egress_lock);
 
+        mpc->eg_ops->put(entry);
         
         return;
 }
@@ -1301,7 +1319,8 @@ static void set_mpc_ctrl_addr_rcvd(struct k_message *mesg, struct mpoa_client *m
         return;
 }
 
-static void set_mps_mac_addr_rcvd(struct k_message *msg, struct mpoa_client *client){
+static void set_mps_mac_addr_rcvd(struct k_message *msg, struct mpoa_client *client)
+{
 
         if(client->number_of_mps_macs)
                 kfree(client->mps_macs);
@@ -1320,22 +1339,23 @@ static void set_mps_mac_addr_rcvd(struct k_message *msg, struct mpoa_client *cli
 /*
  * purge egress cache and tell daemon to 'action' (DIE, RELOAD)
  */
-static void clean_up(struct k_message *msg, struct mpoa_client *mpc, int action){
+static void clean_up(struct k_message *msg, struct mpoa_client *mpc, int action)
+{
 
-        unsigned long flags;
         eg_cache_entry *entry;
 	msg->type = SND_EGRESS_PURGE;
 
 
-        read_lock_irqsave(&mpc->egress_lock, flags);
+        /* FIXME: This knows too much of the cache structure */
+        read_lock_irq(&mpc->egress_lock);
         entry = mpc->eg_cache;
-	while(entry != NULL){
+	while (entry != NULL){
 	            msg->content.eg_info = entry->ctrl_info;
                     dprintk("mpoa: cache_id %u\n", entry->ctrl_info.cache_id);
 		    msg_to_mpoad(msg, mpc);
 		    entry = entry->next;
 	}
-        read_unlock_irqrestore(&mpc->egress_lock, flags);
+        read_unlock_irq(&mpc->egress_lock);
 
 	msg->type = action;
 	msg_to_mpoad(msg, mpc);
@@ -1434,8 +1454,8 @@ void cleanup_module(void)
                                 priv->lane2_ops->associate_indicator = NULL;
                 }
                 ddprintk("mpoa: cleanup_module: about to clear caches\n");
-                while(mpc->in_ops->cache_remove(mpc->in_cache, mpc));
-                while(mpc->eg_ops->cache_remove(mpc->eg_cache, mpc));        
+                mpc->in_ops->destroy_cache(mpc);
+                mpc->eg_ops->destroy_cache(mpc);
                 ddprintk("mpoa: cleanup_module: caches cleared\n");
                 kfree(mpc->mps_macs);
                 memset(mpc, 0, sizeof(struct mpoa_client));
