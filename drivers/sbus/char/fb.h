@@ -1,4 +1,4 @@
-/* $Id: fb.h,v 1.30 1997-08-20 07:38:34 davem Exp $
+/* $Id: fb.h,v 1.31 1997-08-22 17:33:55 jj Exp $
  * fb.h: contains the definitions of the structures that various sun
  *       frame buffer can use to do console driver stuff.
  *
@@ -155,6 +155,7 @@ typedef struct fbinfo {
 	void	(*setw)(int, int, unsigned short, int);
 	void	(*cpyw)(int, int, unsigned short *, int);
 	void	(*fill)(int, int, int *);
+	void 	(*draw_penguin)(int,int,int);
 	unsigned char *color_map;
 	struct openpromfs_dev proc_entry;
 } fbinfo_t;
@@ -217,5 +218,11 @@ extern void leo_setup (fbinfo_t *, int, u32, int);
 extern void tcx_setup (fbinfo_t *, int, int, u32, struct linux_sbus_device *);
 extern void creator_setup (fbinfo_t *, int, int, unsigned long, int);
 extern int io_remap_page_range(unsigned long from, unsigned long offset, unsigned long size, pgprot_t prot, int space);
+
+extern unsigned char linux_logo_red[];
+extern unsigned char linux_logo_green[];
+extern unsigned char linux_logo_blue[];
+extern unsigned char linux_logo[];
+extern unsigned char linux_logo_bw[];
 
 #endif __SPARC_FB_H_

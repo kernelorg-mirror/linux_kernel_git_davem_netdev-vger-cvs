@@ -1,4 +1,4 @@
-/* $Id: sbuscons.c,v 1.2 1997-08-22 15:55:05 jj Exp $
+/* $Id: sbuscons.c,v 1.3 1997-08-22 17:33:48 jj Exp $
  * sbuscons.c: Routines specific to SBUS frame buffer consoles.
  *
  * Copyright (C) 1995 Peter Zaitcev (zaitcev@lab.ipmce.su)
@@ -396,20 +396,15 @@ __initfunc(static void sbus_con_type_init_finish(void))
 	char q[2] = {0,5};
 	int currcons = 0;
 	unsigned short *ush;
+	int ncpus;
 
 	if (serial_console)
 		return;
-	if (con_type == FBTYPE_SUNLEO || con_type == FBTYPE_CREATOR) {
-		int rects [4];
-		
-		rects [0] = 0;
-		rects [1] = 0;
-		rects [2] = con_width;
-		rects [3] = con_height;
-		(*fbinfo[0].fill)(reverse_color_table[0], 1, rects);
-		return; /* Dunno how to display logo on leo/ffb yet */
-	}
-	if (con_depth == 8 && fbinfo[0].loadcmap) {
+	ncpus = linux_num_cpus;
+	if (ncpus > 4) ncpus = 4;
+	if (fbinfo[0].draw_penguin) {
+		(*fbinfo[0].draw_penguin)(x_margin, y_margin, ncpus);
+	} else if (con_depth == 8 && fbinfo[0].loadcmap) {
 		for (i = 0; i < LINUX_LOGO_COLORS; i++) {
 			fbinfo[0].color_map CM(i+32,0) = linux_logo_red [i];
 			fbinfo[0].color_map CM(i+32,1) = linux_logo_green [i];
@@ -417,7 +412,7 @@ __initfunc(static void sbus_con_type_init_finish(void))
 		}
 		(*fbinfo [0].loadcmap)(&fbinfo [0], 0, LINUX_LOGO_COLORS + 32);
 		for (i = 0; i < 80; i++, p += chars_per_line){
-		        for (cpu = 0; cpu < linux_num_cpus; cpu++){
+		        for (cpu = 0; cpu < ncpus; cpu++){
 				memcpy (p + (cpu * 88), linux_logo + 80 * i, 80);
 			}
 		}
@@ -426,7 +421,7 @@ __initfunc(static void sbus_con_type_init_finish(void))
 			memcpy (p, linux_logo_bw + 10 * i, 10);
 	}
 	putconsxy(0, q);
-	ush = (unsigned short *) video_mem_base + video_num_columns * 2 + 20 + 11 * (linux_num_cpus - 1);
+	ush = (unsigned short *) video_mem_base + video_num_columns * 2 + 20 + 11 * (ncpus - 1);
 
 	p = linux_logo_banner;
 	for (; *p; p++, ush++) {

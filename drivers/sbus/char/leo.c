@@ -1,4 +1,4 @@
-/* $Id: leo.c,v 1.24 1997-08-22 15:55:12 jj Exp $
+/* $Id: leo.c,v 1.25 1997-08-22 17:33:58 jj Exp $
  * leo.c: SUNW,leo 24/8bit frame buffer driver
  *
  * Copyright (C) 1996,1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -129,6 +129,7 @@ static void leo_blitc(unsigned short, int, int);
 static void leo_setw(int, int, unsigned short, int);
 static void leo_cpyw(int, int, unsigned short *, int);
 static void leo_fill(int, int, int *);
+static void leo_penguin(int,int,int);
 
 static void
 leo_restore_palette (fbinfo_t *fb)
@@ -537,6 +538,7 @@ __initfunc(void leo_setup (fbinfo_t *fb, int slot, u32 leo, int leo_io))
 	fb->setw = leo_setw;
 	fb->cpyw = leo_cpyw;
 	fb->fill = leo_fill;
+	fb->draw_penguin = leo_penguin;
 	fb->base_depth = 0;
 	
 	leoinfo = (struct leo_info *) &fb->info.leo;
@@ -691,4 +693,10 @@ static void leo_fill(int attrib, int count, int *boxes)
 		i = us->attrs;
 		us->fill = (boxes[0] & 0x7ff) | ((boxes[1] & 0x7ff) << 11) | ((i & 3) << 29) | ((i & 8) ? 0x80000000 : 0);
 	}
+}
+
+__initfunc(void leo_penguin(int x_margin, int y_margin, int ncpus))
+{
+	suncons_ops.clear_screen();
+	/* FIXME: Write this */
 }
