@@ -19,8 +19,8 @@ struct ipc64_perm
 	__kernel_uid_t	cuid;
 	__kernel_gid_t	cgid;
 	__kernel_mode_t	mode; 
-	unsigned short	seq;
 	unsigned short	__pad1;
+	unsigned short	seq;
 	unsigned long	__unused1;
 	unsigned long	__unused2;
 };

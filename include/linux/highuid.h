@@ -10,11 +10,12 @@
  * if the given architecture needs to support backwards compatibility
  * for old system calls.
  *
- * old_uid_t and old_gid_t are only used if UID16_COMPAT_NEEDED
- * is defined.
- *
  * uid16_t and gid16_t are used on all architectures. (when dealing
  * with structures hard coded to 16 bits, such as in filesystems)
+ *
+ * old_uid_t and old_gid_t are used on all architectures to represent
+ * the pre-2.3.39 uid_t/gid_t types, may be the same as uid_t/gid_t
+ * if it has not changed.
  */
 
 
@@ -49,32 +50,43 @@ extern int overflowgid;
 
 /* Avoid extra ifdefs with these macros */
 
-#define SET_UID16(var, uid)	var = high2lowuid(uid)
-#define SET_GID16(var, gid)	var = high2lowgid(gid)
 #define NEW_TO_OLD_UID(uid)	high2lowuid(uid)
 #define NEW_TO_OLD_GID(gid)	high2lowgid(gid)
 
-#define SET_OLDSTAT_UID(stat, uid)	(stat).st_uid = high2lowuid(uid)
-#define SET_OLDSTAT_GID(stat, gid)	(stat).st_gid = high2lowgid(gid)
-#define SET_STAT_UID(stat, uid)		(stat).st_uid = high2lowuid(uid)
-#define SET_STAT_GID(stat, gid)		(stat).st_gid = high2lowgid(gid)
+#define SET_UID(var, uid)	do { if (sizeof(var) < sizeof(uid_t)) var = high2lowuid(uid); else var = uid; } while (0)
+#define SET_GID(var, gid)	do { if (sizeof(var) < sizeof(gid_t)) var = high2lowgid(gid); else var = gid; } while (0)
+
+#ifdef UID16_SIGINFO_COMPAT_NEEDED
+
+#define SET_SI_UID16(var, uid)	var = high2lowuid(uid)
+#define SET_SI_GID16(var, gid)	var = high2lowgid(gid)
 
 #else
 
-#define SET_UID16(var, uid)	do { ; } while (0)
-#define SET_GID16(var, gid)	do { ; } while (0)
+#define SET_SI_UID16(var, uid)	do { ; } while (0)
+#define SET_SI_GID16(var, gid)	do { ; } while (0)
+
+#endif
+
+#else /* UID16_COMPAT_NEEDED */
+
 #define NEW_TO_OLD_UID(uid)	uid
 #define NEW_TO_OLD_GID(gid)	gid
 
-#define SET_OLDSTAT_UID(stat, uid)	(stat).st_uid = uid
-#define SET_OLDSTAT_GID(stat, gid)	(stat).st_gid = gid
-#define SET_STAT_UID(stat, uid)		(stat).st_uid = uid
-#define SET_STAT_GID(stat, gid)		(stat).st_gid = gid
-
 #define high2lowuid(x)		(x)
+
+#define SET_SI_UID16(var, uid)	do { ; } while (0)
+#define SET_SI_GID16(var, gid)	do { ; } while (0)
+
+#define SET_UID(var, uid)	var = uid
+#define SET_GID(var, gid)	var = gid
 
 #endif /* UID16_COMPAT_NEEDED */
 
+#define SET_OLDSTAT_UID(stat, uid)	SET_UID((stat).st_uid, uid)
+#define SET_OLDSTAT_GID(stat, gid)	SET_GID((stat).st_gid, gid)
+#define SET_STAT_UID(stat, uid)		SET_UID((stat).st_uid, uid)
+#define SET_STAT_GID(stat, gid)		SET_GID((stat).st_gid, gid)
 
 /*
  * Everything below this line is needed on all architectures, to deal with

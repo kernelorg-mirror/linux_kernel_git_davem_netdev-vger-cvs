@@ -31,6 +31,7 @@ typedef unsigned int	__kernel_gid32_t;
 
 #ifdef __KERNEL__
 #define UID16_COMPAT_NEEDED
+#define UID16_SIGINFO_COMPAT_NEEDED
 typedef unsigned short	__kernel_old_uid_t;
 typedef unsigned short	__kernel_old_gid_t;
 #endif /* __KERNEL__ */
