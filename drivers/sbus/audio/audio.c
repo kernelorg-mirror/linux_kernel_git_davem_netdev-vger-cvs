@@ -22,7 +22,7 @@
 #include <linux/soundcard.h>
 #include <asm/uaccess.h>
 
-#include "audio.h"
+#include <asm/audioio.h>
 
 
 /*
