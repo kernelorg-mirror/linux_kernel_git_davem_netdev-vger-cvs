@@ -192,10 +192,15 @@ void free_irq(unsigned int irq)
 }
 
 #if 0
-static void handle_nmi(struct pt_regs * regs)
+void handle_nmi(struct pt_regs * regs)
 {
   printk("NMI, probably due to bus-parity error.\n");
-  printk("PC=%08lx, SP=%08lx\n", regs->pc, regs->sp);
+  printk("PC=%08lx, NPC=%08lx\n", regs->pc, regs->npc);
+  printk("PSR=%08lx, regs at %08lx\n", regs->psr,
+	 (unsigned long) regs);
+
+  printk("halting\n");
+  halt();
 }
 #endif
 
