@@ -1828,9 +1828,9 @@ static int do_con_write(struct tty_struct * tty, int from_user,
 	    return 0;
 	}
 
-	down(&con_buf_sem);
-
 	if (from_user) {
+		down(&con_buf_sem);
+
 		if (count > CON_BUF_SIZE)
 			count = CON_BUF_SIZE;
 		if (copy_from_user(con_buf, buf, count)) {
@@ -1969,7 +1969,8 @@ static int do_con_write(struct tty_struct * tty, int from_user,
 	spin_unlock_irq(&console_lock);
 
 out:
-	up(&con_buf_sem);
+	if (from_user)
+		up(&con_buf_sem);
 
 	return n;
 #undef FLUSH
