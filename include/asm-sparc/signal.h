@@ -4,8 +4,6 @@
 /* On the Sparc the signal handlers get passed a 'sub-signal' code
  * for certain signal types, which we document here.
  */
-typedef unsigned long sigset_t;
-
 #define _NSIG             32
 #define NSIG		_NSIG
 
@@ -72,6 +70,10 @@ typedef unsigned long sigset_t;
 #define SIGUSR1		30
 #define SIGUSR2		31
 
+#ifndef __ASSEMBLY__
+
+typedef unsigned long sigset_t;
+
 #ifdef __KERNEL__
 #include <asm/sigcontext.h>
 #endif
@@ -130,5 +132,7 @@ struct sigaction {
 	sigset_t        sa_mask;
 	unsigned long   sa_flags;
 };
+
+#endif /* !(__ASSEMBLY__) */
 
 #endif /* !(_ASMSPARC_SIGNAL_H) */
