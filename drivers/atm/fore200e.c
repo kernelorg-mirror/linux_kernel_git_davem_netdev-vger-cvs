@@ -1,5 +1,5 @@
 /*
-  $Id: fore200e.c,v 1.1 2000/02/21 16:04:31 davem Exp $
+  $Id: fore200e.c,v 1.2 2000/03/21 21:19:24 davem Exp $
 
   A FORE Systems 200E-series driver for ATM on Linux.
   Christophe Lizzi (lizzi@cnam.fr), October 1999-February 2000.
@@ -45,10 +45,7 @@
 #include <asm/byteorder.h>
 #include <asm/uaccess.h>
 #include <asm/atomic.h>
-
-#ifdef CONFIG_ATM_FORE200E_PCA
 #include <linux/pci.h>
-#endif
 
 #ifdef CONFIG_ATM_FORE200E_SBA
 #include <asm/idprom.h>
