@@ -472,21 +472,6 @@ asmlinkage void schedule(void)
 	if (bh_active & bh_mask)
 		do_bottom_half();
 
-	/* Sorry, but this run_task_queue is necessary here.
-	 * Putting it to sys_idle turns this feature off COMPLETELY
-	 * on really working system f.e. modem hangups are
-	 * never delivered. --ANK
-	 *
-	 * The reason it was removed was because calling it requires
-	 * acquisition of the kernel master lock, and that is costly
-	 * in the current threaded scheduler under SMP.  -DaveM
-	 */
-	if (tq_scheduler) {
-		lock_kernel();
-		run_task_queue(&tq_scheduler);
-		unlock_kernel();
-	}
-
 	spin_lock(&scheduler_lock);
 	spin_lock_irq(&runqueue_lock);
 
