@@ -1,4 +1,4 @@
-# $Id: Makefile,v 1.18 1997-05-16 07:17:47 jj Exp $
+# $Id: Makefile,v 1.19 1997-05-17 09:57:56 jj Exp $
 # Makefile for the linux kernel.
 #
 # Note! Dependencies are done automagically by 'make dep', which also
@@ -18,7 +18,7 @@ all: kernel.o head.o init_task.o
 O_TARGET := kernel.o
 O_OBJS   := etrap.o rtrap.o hack.o process.o setup.o cpu.o idprom.o \
 	    systbls.o traps.o entry.o devices.o auxio.o ioport.o \
-	    irq.o time.o sys_sparc.o
+	    irq.o time.o sys_sparc.o signal.o
 OX_OBJS  := sparc64_ksyms.o
 
 ifdef CONFIG_SPARC32_COMPAT

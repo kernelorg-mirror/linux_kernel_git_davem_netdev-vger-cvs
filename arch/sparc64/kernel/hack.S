@@ -4,8 +4,6 @@
    to compile... */
 	.text
 	.align	8
-	.globl	_sigpause_common
-_sigpause_common:	retl;nop
 	.globl	breakpoint
 breakpoint:	retl;nop
 	.globl	do_cee
@@ -58,8 +56,6 @@ do_paw_tl1:	retl;nop
 do_privact:	retl;nop
 	.globl	do_privop
 do_privop:	retl;nop
-	.globl	do_signal
-do_signal:	retl;nop
 	.globl	do_stdfmna
 do_stdfmna:	retl;nop
 	.globl	do_stdfmna_tl1
@@ -198,15 +194,7 @@ sunos_write:	retl;nop
 sunos_writev:	retl;nop
 	.globl	sys_ptrace
 sys_ptrace:	retl;nop
-	.globl	sys_sigreturn
-sys_sigreturn:	retl;nop
-	.globl	sys_sigstack
-sys_sigstack:	retl;nop
-	.globl	sys_sigsuspend
-sys_sigsuspend:	retl;nop
 	.globl	syscall_trace
 syscall_trace:	retl;nop
 	.globl	sys32_ptrace
 sys32_ptrace:	retl;nop
-	.globl	do_sigpause
-do_sigpause:	retl;nop
