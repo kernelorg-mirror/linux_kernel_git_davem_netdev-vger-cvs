@@ -14,6 +14,8 @@
 extern void disable_irq(unsigned int);
 extern void enable_irq(unsigned int);
 
+extern int request_fast_irq(unsigned int irq, void (*handler)(int, struct pt_regs *), unsigned long flags, const char *devname);
+
 /* On the sun4m, just like the timers, we have both per-cpu and master
  * interrupt registers.
  */
