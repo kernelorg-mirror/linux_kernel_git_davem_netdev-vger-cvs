@@ -27,7 +27,7 @@
 #define SAVE_ALL \
 	sethi	%hi(trap_setup), %l4; \
 	jmpl	%l4 + %lo(trap_setup), %l6; \
-	nop;
+	 nop;
 
 /* All traps low-level code here must end with this macro.
  * For SMP configurations the ret_trap_entry routine will
@@ -36,7 +36,7 @@
  */
 #define RESTORE_ALL \
 	b	ret_trap_entry; \
-	nop;
+	 nop;
 
 /* First, KGDB low level things.  This is a rewrite
  * of the routines found in the sparc-stub.c asm() statement
@@ -93,7 +93,7 @@ C_LABEL(trap_low):
 	WRITE_PAUSE
 
 	call	C_LABEL(handle_exception)
-	add	%sp, STACKFRAME_SZ, %o0	! Pass address of registers
+	 add	%sp, STACKFRAME_SZ, %o0	! Pass address of registers
 
 	/* Load new kgdb register set. */
 	LOAD_KGDB_GLOBALS(sp)
@@ -138,7 +138,7 @@ C_LABEL(floppy_hardint):
 	ld	[%l4 + %lo(C_LABEL(doing_pdma))], %l4
 	cmp	%l4, 0
 	be	floppy_dosoftint
-	nop
+	 nop
 
 	/* Load fdc register base */
 	sethi	%hi(C_LABEL(fdc_status)), %l3
@@ -153,21 +153,21 @@ next_byte:
 	ldub	[%l3], %l7
 	andcc	%l7, 0x80, %g0		! Does fifo still have data
 	bz	floppy_fifo_emptied	! fifo has been emptied...
-	andcc	%l7, 0x20, %g0		! in non-dma mode still?
+	 andcc	%l7, 0x20, %g0		! in non-dma mode still?
 	bz	floppy_overrun		! nope, overrun
-	andcc	%l7, 0x40, %g0		! 0=write 1=read
+	 andcc	%l7, 0x40, %g0		! 0=write 1=read
 	bz	floppy_write
-	sub	%l6, 0x1, %l6
+	 sub	%l6, 0x1, %l6
 
 	/* Ok, actually read this byte */
 	ldub	[%l3 + 0x1], %l7
 	orcc	%g0, %l6, %g0
 	stb	%l7, [%l4]
 	bne	next_byte
-	add	%l4, 0x1, %l4
+	 add	%l4, 0x1, %l4
 
 	b	floppy_tdone
-	nop
+	 nop
 
 floppy_write:
 	/* Ok, actually write this byte */
@@ -175,7 +175,7 @@ floppy_write:
 	orcc	%g0, %l6, %g0
 	stb	%l7, [%l3 + 0x1]
 	bne	next_byte
-	add	%l4, 0x1, %l4
+	 add	%l4, 0x1, %l4
 
 	/* fall through... */
 floppy_tdone:
@@ -201,7 +201,7 @@ floppy_tdone:
 	/* Prevent recursion */
 	sethi	%hi(C_LABEL(doing_pdma)), %l4
 	b	floppy_dosoftint
-	st	%g0, [%l4 + %lo(C_LABEL(doing_pdma))]
+	 st	%g0, [%l4 + %lo(C_LABEL(doing_pdma))]
 
 	/* We emptied the FIFO, but we haven't read everything
 	 * as of yet.  Store the current transfer address and
@@ -244,7 +244,7 @@ floppy_dosoftint:
 
 	mov	11, %o0			! floppy irq level
 	call	C_LABEL(floppy_interrupt)
-	add	%sp, STACKFRAME_SZ, %o1	! struct pt_regs *regs
+	 add	%sp, STACKFRAME_SZ, %o1	! struct pt_regs *regs
 
 	RESTORE_ALL
 	
@@ -260,7 +260,7 @@ bad_trap_handler:
 	mov	%l7, %o0		! trap number
 	mov	%l0, %o1		! psr
 	call	C_LABEL(do_hw_interrupt)
-	mov	%l1, %o2		! pc
+	 mov	%l1, %o2		! pc
 	RESTORE_ALL
 	
 	.align	4
@@ -287,7 +287,7 @@ sparc_timer:
 
 	mov	10, %o0			! irq level
 	call	C_LABEL(do_IRQ)
-	add	%sp, STACKFRAME_SZ, %o1	! pt_regs ptr
+	 add	%sp, STACKFRAME_SZ, %o1	! pt_regs ptr
 
 stimer_checkbh:
 	sethi	%hi(C_LABEL(intr_count)), %l4
@@ -295,7 +295,7 @@ stimer_checkbh:
 	ld	[%l4 + %lo(C_LABEL(intr_count))], %l5
 	subcc	%l5, 0x1, %l5
 	bne,a	2f	/* IRQ within IRQ, get out of here... */
-	st	%l5, [%l4 + %lo(C_LABEL(intr_count))]
+	 st	%l5, [%l4 + %lo(C_LABEL(intr_count))]
 
 	sethi	%hi(C_LABEL(bh_active)), %l3
 	ld	[%l3 + %lo(C_LABEL(bh_active))], %g2
@@ -303,12 +303,12 @@ stimer_checkbh:
 	ld	[%l3 + %lo(C_LABEL(bh_mask))], %g3
 	andcc	%g2, %g3, %g0
 	be,a	2f
-	st	%l5, [%l4 + %lo(C_LABEL(intr_count))]
+	 st	%l5, [%l4 + %lo(C_LABEL(intr_count))]
 	call	C_LABEL(do_bottom_half)	
-	nop
+	 nop
 	/* Try again... */
 	b	1b
-	sethi	%hi(C_LABEL(intr_count)), %l4
+	 sethi	%hi(C_LABEL(intr_count)), %l4
 	
 2:
 	RESTORE_ALL
@@ -340,7 +340,7 @@ real_irq_entry:
 
 	mov	%l7, %o0		! irq level
 	call	C_LABEL(handler_irq)
-	add	%sp, STACKFRAME_SZ, %o1	! pt_regs ptr
+	 add	%sp, STACKFRAME_SZ, %o1	! pt_regs ptr
 
 rie_checkbh:
 	sethi	%hi(C_LABEL(intr_count)), %l4
@@ -348,7 +348,7 @@ rie_checkbh:
 	ld	[%l4 + %lo(C_LABEL(intr_count))], %l5
 	subcc	%l5, 0x1, %l5
 	bne,a	2f	/* IRQ within IRQ, get out of here... */
-	st	%l5, [%l4 + %lo(C_LABEL(intr_count))]
+	 st	%l5, [%l4 + %lo(C_LABEL(intr_count))]
 
 	sethi	%hi(C_LABEL(bh_active)), %l3
 	ld	[%l3 + %lo(C_LABEL(bh_active))], %g2
@@ -356,12 +356,12 @@ rie_checkbh:
 	ld	[%l3 + %lo(C_LABEL(bh_mask))], %g3
 	andcc	%g2, %g3, %g0
 	be,a	2f
-	st	%l5, [%l4 + %lo(C_LABEL(intr_count))]
+	 st	%l5, [%l4 + %lo(C_LABEL(intr_count))]
 	call	C_LABEL(do_bottom_half)	
-	nop
+	 nop
 	/* Try again... */
 	b	1b
-	sethi	%hi(C_LABEL(intr_count)), %l4
+	 sethi	%hi(C_LABEL(intr_count)), %l4
 	
 2:
 	RESTORE_ALL
@@ -408,7 +408,7 @@ soft_irq_entry:
 	mov	%l7, %o0	
 	add	%sp, STACKFRAME_SZ, %o1
 	call	C_LABEL(handler_irq)
-	nop
+	 nop
 
 	sethi	%hi(C_LABEL(intr_count)), %l4
 	ld	[%l4 + %lo(C_LABEL(intr_count))], %l5
@@ -431,7 +431,7 @@ bad_instruction:
 	mov	%l1, %o1
 	mov	%l2, %o2
 	call	C_LABEL(do_illegal_instruction)
-	mov	%l0, %o3
+	 mov	%l0, %o3
 	RESTORE_ALL
 
 	.align	4
@@ -445,7 +445,7 @@ priv_instruction:
 	mov	%l1, %o1
 	mov	%l2, %o2
 	call	C_LABEL(do_priv_instruction)
-	mov	%l0, %o3
+	 mov	%l0, %o3
 	RESTORE_ALL
 
 	/* This routine handles unaligned data accesses.
@@ -461,7 +461,7 @@ mna_handler:
 	mov	%l1, %o1
 	mov	%l2, %o2
 	call	C_LABEL(do_memaccess_unaligned)
-	mov	%l0, %o3
+	 mov	%l0, %o3
 	RESTORE_ALL
 
 	/* This routine handles floating point disabled traps. */
@@ -476,7 +476,7 @@ fpd_trap_handler:
 	mov	%l1, %o1
 	mov	%l2, %o2
 	call	C_LABEL(do_fpd_trap)
-	mov	%l0, %o3
+	 mov	%l0, %o3
 	RESTORE_ALL
 
 	/* This routine handles Floating Point Exceptions. */
@@ -491,7 +491,7 @@ fpe_trap_handler:
 	mov	%l1, %o1
 	mov	%l2, %o2
 	call	C_LABEL(do_fpe_trap)
-	mov	%l0, %o3
+	 mov	%l0, %o3
 	RESTORE_ALL
 
 	/* This routine handles Tag Overflow Exceptions. */
@@ -506,7 +506,7 @@ do_tag_overflow:
 	mov	%l1, %o1
 	mov	%l2, %o2
 	call	C_LABEL(handle_tag_overflow)
-	mov	%l0, %o3
+	 mov	%l0, %o3
 	RESTORE_ALL
 
 	/* This routine handles Watchpoint Exceptions. */
@@ -521,7 +521,7 @@ do_watchpoint:
 	mov	%l1, %o1
 	mov	%l2, %o2
 	call	C_LABEL(handle_watchpoint)
-	mov	%l0, %o3
+	 mov	%l0, %o3
 	RESTORE_ALL
 
 	/* This routine handles Register Access Exceptions. */
@@ -536,7 +536,7 @@ do_reg_access:
 	mov	%l1, %o1
 	mov	%l2, %o2
 	call	C_LABEL(handle_reg_access)
-	mov	%l0, %o3
+	 mov	%l0, %o3
 	RESTORE_ALL
 
 	/* This routine handles Co-Processor Disabled Exceptions. */
@@ -551,7 +551,7 @@ do_cp_disabled:
 	mov	%l1, %o1
 	mov	%l2, %o2
 	call	C_LABEL(handle_cp_disabled)
-	mov	%l0, %o3
+	 mov	%l0, %o3
 	RESTORE_ALL
 
 	/* This routine handles Unimplemented FLUSH Exceptions. */
@@ -566,7 +566,7 @@ do_bad_flush:
 	mov	%l1, %o1
 	mov	%l2, %o2
 	call	C_LABEL(handle_bad_flush)
-	mov	%l0, %o3
+	 mov	%l0, %o3
 	RESTORE_ALL
 
 	/* This routine handles Co-Processor Exceptions. */
@@ -581,7 +581,7 @@ do_cp_exception:
 	mov	%l1, %o1
 	mov	%l2, %o2
 	call	C_LABEL(handle_cp_exception)
-	mov	%l0, %o3
+	 mov	%l0, %o3
 	RESTORE_ALL
 
 	/* This routine handles Hardware Divide By Zero Exceptions. */
@@ -596,7 +596,7 @@ do_hw_divzero:
 	mov	%l1, %o1
 	mov	%l2, %o2
 	call	C_LABEL(handle_hw_divzero)
-	mov	%l0, %o3
+	 mov	%l0, %o3
 	RESTORE_ALL
 
 	.align	4
@@ -608,7 +608,7 @@ do_flush_windows:
 	WRITE_PAUSE
 
 	call	C_LABEL(flush_user_windows)
-	nop
+	 nop
 
 	/* Advance over the trap instruction. */
 	ld	[%sp + STACKFRAME_SZ + PT_NPC], %l1
@@ -679,7 +679,7 @@ linux_trap_nmi:
 	sub	%o0, 0x4, %o0
 	lda	[%o0] ASI_CONTROL, %o3	! async error
 	call	C_LABEL(sparc_lvl15_nmi)
-	add	%sp, STACKFRAME_SZ, %o0
+	 add	%sp, STACKFRAME_SZ, %o0
 
 	RESTORE_ALL
 
@@ -692,7 +692,7 @@ sparc_fault:
 	WRITE_PAUSE
 
 	call	C_LABEL(do_sparc_fault)
-	add	%sp, STACKFRAME_SZ, %o0
+	 add	%sp, STACKFRAME_SZ, %o0
 	RESTORE_ALL
 
 	/* SunOS uses syscall zero as the 'indirect syscall' it looks
@@ -704,10 +704,11 @@ C_LABEL(sunos_indir):
 	ld	[%sp + STACKFRAME_SZ + PT_I0], %g1
 	cmp	%g1, NR_SYSCALLS
 	bleu,a	1f
-	sll	%g1, 0x2, %g1
+	 sll	%g1, 0x2, %g1
 
-	b	2f
 	set	C_LABEL(sunos_nosys), %l6
+	b	2f
+	 nop
 
 1:
 	set	C_LABEL(sunos_sys_table), %l7
@@ -719,25 +720,25 @@ C_LABEL(sunos_indir):
 	ld	[%sp + STACKFRAME_SZ + PT_I3], %o2
 	ld	[%sp + STACKFRAME_SZ + PT_I4], %o3
 	call	%l6
-	ld	[%sp + STACKFRAME_SZ + PT_I5], %o4
+	 ld	[%sp + STACKFRAME_SZ + PT_I5], %o4
 
 	b	scall_store_args		/* so stupid... */
-	nop
+	 nop
 
 	.align	4
 	.globl	C_LABEL(sys_execve)
 C_LABEL(sys_execve):
 	call	C_LABEL(sparc_execve)
-	add	%sp, STACKFRAME_SZ, %o0		! pt_regs *regs arg
+	 add	%sp, STACKFRAME_SZ, %o0		! pt_regs *regs arg
 
 	b	scall_store_args
-	nop
+	 nop
 
 	.align	4
 	.globl	C_LABEL(sys_sigreturn)
 C_LABEL(sys_sigreturn):
 	call	C_LABEL(do_sigreturn)
-	add	%sp, STACKFRAME_SZ, %o0
+	 add	%sp, STACKFRAME_SZ, %o0
 
 	/* We don't want to muck with user registers like a
 	 * normal syscall, just return.
@@ -764,10 +765,10 @@ C_LABEL(sys_fork):
 	mov	0x114, %o0			! arg0:	clone flags
 	mov	%fp, %o1			! arg1:	usp
 	call	C_LABEL(do_fork)
-	add	%sp, STACKFRAME_SZ, %o2		! arg2:	pt_regs ptr
+	 add	%sp, STACKFRAME_SZ, %o2		! arg2:	pt_regs ptr
 
 	b	scall_store_args
-	nop
+	 nop
 	
 
 	/* All system calls enter here... */
@@ -787,17 +788,18 @@ linux_sparc_syscall:
 #if 0 /* Trace all system calls... */
 	add	%sp, STACKFRAME_SZ, %o0
 	call	C_LABEL(syscall_trace_entry)
-	nop
+	 nop
 #endif
 
 	/* SAVE_ALL may have blown away %g1, reload it. */
 	ld	[%sp + STACKFRAME_SZ + PT_G1], %g1
 	cmp	%g1, NR_SYSCALLS
 	bleu,a	1f
-	sll	%g1, 0x2, %g1
+	 sll	%g1, 0x2, %g1
 
-	b	2f
 	set	C_LABEL(sys_ni_syscall), %l6
+	b	2f
+	 nop
 
 1:
 	/* Syscall table ptr is in %l7. */
@@ -809,7 +811,7 @@ linux_sparc_syscall:
 	ldd	[%sp + STACKFRAME_SZ + PT_I2], %o2
 	ldd	[%sp + STACKFRAME_SZ + PT_I4], %o4
 	call	%l6
-	nop
+	 nop
 
 scall_store_args:
 	st	%o0, [%sp + STACKFRAME_SZ + PT_I0]
@@ -820,12 +822,12 @@ C_LABEL(ret_sys_call):
 	set	PSR_C, %l6
 	tst	%o0
 	bneg	1f
-	ld	[%sp + STACKFRAME_SZ + PT_PSR], %l5
+	 ld	[%sp + STACKFRAME_SZ + PT_PSR], %l5
 
 	/* System call success, clear Carry condition code. */		
 	andn	%l5, %l6, %l5
 	b	2f
-	st	%l5, [%sp + STACKFRAME_SZ + PT_PSR]	
+	 st	%l5, [%sp + STACKFRAME_SZ + PT_PSR]	
 
 1:
 	/* System call failure, set Carry condition code.
@@ -849,7 +851,7 @@ C_LABEL(ret_sys_call):
 #if 0 /* Trace all system calls... */
 	add	%sp, STACKFRAME_SZ, %o0
 	call	C_LABEL(syscall_trace_exit)
-	nop
+	 nop
 #endif
 
 	RESTORE_ALL
@@ -861,7 +863,7 @@ C_LABEL(flush_user_windows):
 	ld	[%g2 + THREAD_UMASK], %g1
 	orcc	%g0, %g1, %g0
 	be	3f
-	clr	%g3
+	 clr	%g3
 1:
 	_SV
 	sethi	%hi(C_LABEL(current)), %g1
@@ -869,13 +871,13 @@ C_LABEL(flush_user_windows):
 	ld	[%g2 + THREAD_UMASK], %g1
 	orcc	%g0, %g1, %g0
 	bne	1b
-	add	%g3, 1, %g3
+	 add	%g3, 1, %g3
 2:
 	subcc	%g3, 1, %g3
 	bne	2b
-	_RS
+	 _RS
 3:
 	jmp	%o7 + 0x8
-	nop
+	 nop
 
 /* End of entry.S */
