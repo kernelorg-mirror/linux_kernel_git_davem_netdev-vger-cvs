@@ -63,12 +63,11 @@ void sparc_console_print(const char * p)
 {
   unsigned char c;
 
-	while ((c = *(p++)) != 0)
-	  {
-	    if (c == '\n')
-	      prom_putchar('\r');
-	    prom_putchar(c);
-	  }
+	while ((c = *(p++)) != 0) {
+		if (c == '\n')
+			prom_putchar('\r');
+		prom_putchar(c);
+	}
 
   return;
 
