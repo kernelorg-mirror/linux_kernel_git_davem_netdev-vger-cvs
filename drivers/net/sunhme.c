@@ -242,7 +242,7 @@ static inline void happy_meal_tcvr_write(struct happy_meal *hp,
  * The DP83840 is first told to start doing it's thing, we set up the time
  * and place the timer state machine in it's initial state.
  *
- * Here the time peeks at the DP83840 status registers at each click to see
+ * Here the timer peeks at the DP83840 status registers at each click to see
  * if the auto negotiation has completed, we assume here that the DP83840 PHY
  * will time out at some point and just tell us what (didn't) happen.  For
  * complete coverage we only allow so many of the ticks at this level to run,
@@ -366,7 +366,7 @@ static int set_happy_link_modes(struct happy_meal *hp, struct hmeal_tcvregs *tre
 	return 0;
 }
 
-static int happy_meal_init(struct happy_meal *hp);
+static int happy_meal_init(struct happy_meal *hp, int from_irq);
 
 static void happy_meal_timer(unsigned long data)
 {
@@ -469,7 +469,7 @@ static void happy_meal_timer(unsigned long data)
 					printk("%s: Link down, cable problem?\n",
 					       hp->dev->name);
 
-					ret = happy_meal_init(hp);
+					ret = happy_meal_init(hp, 0);
 					if(ret) {
 						/* ho hum... */
 						printk("%s: Error, cannot re-init the "
@@ -497,7 +497,7 @@ static void happy_meal_timer(unsigned long data)
 	};
 
 	if(restart_timer) {
-		hp->happy_timer.expires = jiffies + ((24 * HZ)/10); /* 2.4 sec. */
+		hp->happy_timer.expires = jiffies + ((12 * HZ)/10); /* 1.2 sec. */
 		add_timer(&hp->happy_timer);
 	}
 }
@@ -551,7 +551,7 @@ static inline void happy_meal_stop(struct hmeal_gregs *gregs)
 
 	HMD(("happy_meal_stop: reset, "));
 
-	/* We're consolidating our SMCC products, it's your lucky day. */
+	/* We're consolidating our STP products, it's your lucky day. */
 	gregs->sw_reset = GREG_RESET_ALL;
 	while(gregs->sw_reset && --tries)
 		udelay(20);
@@ -658,7 +658,7 @@ static inline void happy_meal_poll_stop(struct happy_meal *hp,
 	ASD(("done\n"));
 }
 
-/* Only SMCC can take such nice parts and fuck up the programming interface
+/* Only Sun can take such nice parts and fuck up the programming interface
  * like this.  Good job guys...
  */
 #define TCVR_RESET_TRIES       16 /* It should reset quickly        */
@@ -731,50 +731,6 @@ static int happy_meal_tcvr_reset(struct happy_meal *hp,
 	hp->sw_physid1   = happy_meal_tcvr_read(hp, tregs, DP83840_PHYSID1);
 	hp->sw_physid2   = happy_meal_tcvr_read(hp, tregs, DP83840_PHYSID2);
 	hp->sw_advertise = happy_meal_tcvr_read(hp, tregs, DP83840_ADVERTISE);
-
-#if 0 /* Done differently now... */
-
-	ASD(("PHYDUMP: bmsr<%04x> physid1<%04x> physid2<%04x> advertise<%04x>\n", hp->sw_bmsr, hp->sw_physid1, hp->sw_physid2, hp->sw_advertise));
-
-	if(hp->tcvr_type == internal)
-		hp->sw_advertise |= (ADVERTISE_100HALF | ADVERTISE_100FULL |
-				     ADVERTISE_10HALF | ADVERTISE_100FULL |
-				     ADVERTISE_CSMA);
-
-#define ADVER_TO_BMSR(hp, abit, bbit, c)  \
-do {                                      \
-	if((hp)->sw_advertise & (abit)) { \
-		(hp)->sw_bmsr |= (bbit);  \
-		(c)++;                    \
-	} else {                          \
-		(hp)->sw_bmsr &= ~(bbit); \
-	}                                 \
-} while(0)
-
-#define NSC_OUI_CODE 0x080017
-
-	if((hp->sw_physid1 == (NSC_OUI_CODE >> 6)) &&
-	   (hp->sw_physid2 == ((NSC_OUI_CODE & 0x3f) << 10))) {
-		int feature_count = 0;
-
-		ASD(("Is NSC chip, "));
-		ADVER_TO_BMSR(hp, ADVERTISE_100FULL, BMSR_100FULL, feature_count);
-		ADVER_TO_BMSR(hp, ADVERTISE_100HALF, BMSR_100HALF, feature_count);
-		ADVER_TO_BMSR(hp, ADVERTISE_10FULL, BMSR_10FULL, feature_count);
-		ADVER_TO_BMSR(hp, ADVERTISE_10HALF, BMSR_10HALF, feature_count);
-
-		ASD(("BMSR now %08x ", hp->sw_bmsr));
-		if(feature_count == 1) {
-			/* If we only advertise one thing, don't bother
-			 * with auto negotiations.
-			 */
-			ASD(("and disabling auto-negiation "));
-			hp->sw_bmsr &= ~(BMSR_ANEGCAPABLE);
-			hp->sw_bmcr &= ~(BMCR_ANENABLE);
-		}
-	}
-
-#endif
 
 	ASD(("UNISOLATE"));
 	hp->sw_bmcr &= ~(BMCR_ISOLATE);
@@ -924,11 +880,14 @@ static inline void happy_meal_clean_rings(struct happy_meal *hp)
 	}
 }
 
-static void happy_meal_init_rings(struct happy_meal *hp)
+static void happy_meal_init_rings(struct happy_meal *hp, int from_irq)
 {
 	struct hmeal_init_block *hb = hp->happy_block;
 	struct device *dev = hp->dev;
-	int i;
+	int i, gfp_flags = GFP_KERNEL;
+
+	if(from_irq || intr_count)
+		gfp_flags = GFP_ATOMIC;
 
 	HMD(("happy_meal_init_rings: counters to zero, "));
 	hp->rx_new = hp->rx_old = hp->tx_new = hp->tx_old = 0;
@@ -942,7 +901,9 @@ static void happy_meal_init_rings(struct happy_meal *hp)
 	for(i = 0; i < RX_RING_SIZE; i++) {
 		struct sk_buff *skb;
 
-		skb = happy_meal_alloc_skb(RX_BUF_ALLOC_SIZE, GFP_KERNEL);
+		skb = happy_meal_alloc_skb(RX_BUF_ALLOC_SIZE, gfp_flags);
+		if(!skb)
+			continue;
 		/* flush_page_to_ram(((unsigned long) skb->data) & PAGE_MASK); */
 		hp->rx_skbs[i] = skb;
 		skb->dev = dev;
@@ -1052,13 +1013,13 @@ static void happy_meal_begin_auto_negotiation(struct happy_meal *hp,
 	}
 
 	hp->timer_ticks = 0;
-	hp->happy_timer.expires = jiffies + (24 * HZ)/10;  /* 2.4 sec. */
+	hp->happy_timer.expires = jiffies + (12 * HZ)/10;  /* 1.2 sec. */
 	hp->happy_timer.data = (unsigned long) hp;
 	hp->happy_timer.function = &happy_meal_timer;
 	add_timer(&hp->happy_timer);
 }
 
-static int happy_meal_init(struct happy_meal *hp)
+static int happy_meal_init(struct happy_meal *hp, int from_irq)
 {
 	struct hmeal_gregs   *gregs        = hp->gregs;
 	struct hmeal_etxregs *etxregs      = hp->etxregs;
@@ -1085,7 +1046,7 @@ static int happy_meal_init(struct happy_meal *hp)
 
 	/* Alloc and reset the tx/rx descriptor chains. */
 	HMD(("happy_meal_init: to happy_meal_init_rings\n"));
-	happy_meal_init_rings(hp);
+	happy_meal_init_rings(hp, from_irq);
 
 	/* Shut up the MIF. */
 	HMD(("happy_meal_init: Disable all MIF irqs, "));
@@ -1163,6 +1124,7 @@ static int happy_meal_init(struct happy_meal *hp)
 
 	/* Set the supported SBUS burst sizes. */
 	HMD(("happy_meal_init: bursts<"));
+
 #if 0 /* XXX take down huahaga and debug this... */
 	/* Grrr... */
 	if(hp->happy_bursts & DMA_BURST64) {
@@ -1187,8 +1149,8 @@ static int happy_meal_init(struct happy_meal *hp)
 			GREG_IMASK_SENTFRAME | GREG_IMASK_TXPERR);
 
 	/* Set the transmit ring buffer size. */
-	HMD(("tx rsize=15, "));
-	etxregs->tx_rsize = 15;
+	HMD(("tx rsize=%d, ", (int)TX_RING_SIZE));
+	etxregs->tx_rsize = (TX_RING_SIZE >> ETX_RSIZE_SHIFT) - 1;
 
 	/* Enable transmitter DVMA. */
 	HMD(("tx dma enable, "));
@@ -1224,12 +1186,6 @@ static int happy_meal_init(struct happy_meal *hp)
 		regtmp |= BIGMAC_TXCFG_FULLDPLX;
 	bregs->tx_cfg = regtmp | BIGMAC_TXCFG_DGIVEUP;
 
-	/* Make the both MAC and non-MAC full duplex flags match. */
-	if(hp->happy_flags & HFLAG_FULL)
-		hp->happy_flags |= HFLAG_MACFULL;
-	else
-		hp->happy_flags &= ~(HFLAG_MACFULL);
-
 	/* Enable the output drivers no matter what. */
 	regtmp = BIGMAC_XCFG_ODENABLE;
 
@@ -1252,57 +1208,6 @@ static int happy_meal_init(struct happy_meal *hp)
 	/* Get the autonegotiation started, and the watch timer ticking. */
 	happy_meal_begin_auto_negotiation(hp, tregs);
 
-#if 1 /* debugging */
-	hp->sw_bmsr      = happy_meal_tcvr_read(hp, tregs, DP83840_BMSR);
-	hp->sw_physid1   = happy_meal_tcvr_read(hp, tregs, DP83840_PHYSID1);
-	hp->sw_physid2   = happy_meal_tcvr_read(hp, tregs, DP83840_PHYSID2);
-	hp->sw_advertise = happy_meal_tcvr_read(hp, tregs, DP83840_ADVERTISE);
-
-	ASD(("PHYDUMP: bmsr<%04x> physid1<%04x> physid2<%04x> advertise<%04x>\n", hp->sw_bmsr, hp->sw_physid1, hp->sw_physid2, hp->sw_advertise));
-#endif
-
-#if 0 /* XXX THis isn't how you do it. */
-
-	hp->sw_advertise = happy_meal_tcvr_read(hp, hp->tcvregs, DP83840_ADVERTISE);
-	hp->sw_advertise |= (ADVERTISE_CSMA);
-
-	hp->sw_bmsr = happy_meal_tcvr_read(hp, hp->tcvregs, DP83840_BMSR);
-	if(hp->sw_bmsr & BMSR_ANEGCAPABLE) {
-		printk("%s: Doing auto negotiation.\n", hp->dev->name);
-		printk("%s: Advertising ", hp->dev->name);
-
-		if(hp->sw_bmsr & BMSR_100FULL) {
-			printk("100FULL ");
-			hp->sw_advertise |= ADVERTISE_100FULL;
-		}
-		if(hp->sw_bmsr & BMSR_100HALF) {
-			printk("100HALF ");
-			hp->sw_advertise |= ADVERTISE_100HALF;
-		}
-		if(hp->sw_bmsr & BMSR_10FULL) {
-			printk("10FULL ");
-			hp->sw_advertise |= ADVERTISE_10FULL;
-		}
-		if(hp->sw_bmsr & BMSR_10HALF) {
-			printk("10HALF ");
-			hp->sw_advertise |= ADVERTISE_10HALF;
-		}
-		printk("capabilities to link partner.\n");
-
-		/* Set the new advertise control register value. */
-		happy_meal_tcvr_write(hp, hp->tcvregs,
-				      DP83840_ADVERTISE, hp->sw_advertise);
-
-		/* Enable the auto negotiation in the DP83840. */
-		hp->sw_bmcr = happy_meal_tcvr_read(hp, hp->tcvregs, DP83840_BMCR);
-		hp->sw_bmcr |= (BMCR_ANENABLE);
-
-		/* Start polling so we can detect the link capability change. */
-		happy_meal_poll_start(hp, hp->tcvregs);
-		printk("%s: Polling for response from link partner.\n", hp->dev->name);
-	}
-#endif
-
 	/* Success. */
 	return 0;
 }
@@ -1310,17 +1215,14 @@ static int happy_meal_init(struct happy_meal *hp)
 /* Once status is latched (by happy_meal_interrupt) it is cleared by
  * the hardware, so we cannot re-read it and get a correct value.
  */
-static inline void happy_meal_is_not_so_happy(struct happy_meal *hp,
-					      struct hmeal_gregs *gregs,
-					      unsigned long status)
+static int happy_meal_is_not_so_happy(struct happy_meal *hp,
+				      struct hmeal_gregs *gregs,
+				      unsigned long status)
 {
+	int reset = 0;
+
 	printk("%s: Error interrupt for happy meal, status = %08lx\n",
 	       hp->dev->name, status);
-
-	if(status & GREG_STAT_GOTFRAME) {
-		/* Happy Meal received a frame. */
-		printk("%s: Happy Meal received a frame.\n", hp->dev->name);
-	}
 
 	if(status &
 	   (GREG_STAT_RCNTEXP|GREG_STAT_ACNTEXP|GREG_STAT_CCNTEXP|GREG_STAT_LCNTEXP)) {
@@ -1344,6 +1246,7 @@ static inline void happy_meal_is_not_so_happy(struct happy_meal *hp,
 	if(status & GREG_STAT_RFIFOVF) {
 		/* The receive FIFO overflowwed, usually a DMA error. */
 		printk("%s: Happy Meal receive FIFO overflow.\n", hp->dev->name);
+		reset = 1;
 	}
 
 	if(status & GREG_STAT_CVCNTEXP) {
@@ -1354,17 +1257,14 @@ static inline void happy_meal_is_not_so_happy(struct happy_meal *hp,
 	if(status & GREG_STAT_STSTERR) {
 		/* BigMAC SQE link test failed. */
 		printk("%s: Happy Meal BigMAC SQE test failed.\n", hp->dev->name);
-	}
-
-	if(status & GREG_STAT_SENTFRAME) {
-		/* Happy Meal put a packet on the wire. */
-		printk("%s: Happy Meal sent a frame.\n", hp->dev->name);
+		reset = 1;
 	}
 
 	if(status & GREG_STAT_TFIFO_UND) {
 		/* Transmit FIFO underrun, again DMA error likely. */
 		printk("%s: Happy Meal transmitter FIFO underrun, DMA error.\n",
 		       hp->dev->name);
+		reset = 1;
 	}
 
 	if(status & GREG_STAT_MAXPKTERR) {
@@ -1372,6 +1272,7 @@ static inline void happy_meal_is_not_so_happy(struct happy_meal *hp,
 		 * than ethernet max mtu.
 		 */
 		printk("%s: Happy Meal MAX Packet size error.\n", hp->dev->name);
+		reset = 1;
 	}
 
 	if(status & (GREG_STAT_NCNTEXP|GREG_STAT_ECNTEXP|GREG_STAT_LCCNTEXP|
@@ -1395,18 +1296,17 @@ static inline void happy_meal_is_not_so_happy(struct happy_meal *hp,
 		 */
 		printk("%s: Transmit defer timer expired, subnet congested?\n",
 		       hp->dev->name);
-	}
-
-	if(status & GREG_STAT_RXTOHOST) {
-		/* DMA moved rx packet from FIFO to main memory. */
-		printk("%s: Happy Meal received a frame, DMA complete.\n",
-		       hp->dev->name);
+		reset = 1;
 	}
 
 	if(status & GREG_STAT_NORXD) {
-		/* AIEEE, out of receive descriptors. */
+		/* AIEEE, out of receive descriptors.  Check out our drop
+		 * processing in happy_meal_rx to see how we try very hard
+		 * to avoid this situation.
+		 */
 		printk("%s: Happy Meal out of receive descriptors, aieee!\n",
 		       hp->dev->name);
+		reset = 1;
 	}
 
 	if(status & (GREG_STAT_RXERR|GREG_STAT_RXPERR|GREG_STAT_RXTERR)) {
@@ -1419,6 +1319,7 @@ static inline void happy_meal_is_not_so_happy(struct happy_meal *hp,
 		if(status & GREG_STAT_RXTERR)
 			printk("RxTagBotch ");
 		printk("]\n");
+		reset = 1;
 	}
 
 	if(status & GREG_STAT_EOPERR) {
@@ -1427,22 +1328,12 @@ static inline void happy_meal_is_not_so_happy(struct happy_meal *hp,
 		 */
 		printk("%s: EOP not set in happy meal transmit descriptor!\n",
 		       hp->dev->name);
+		reset = 1;
 	}
 
 	if(status & GREG_STAT_MIFIRQ) {
 		/* MIF signalled an interrupt, were we polling it? */
 		printk("%s: Happy Meal MIF interrupt.\n", hp->dev->name);
-	}
-
-	if(status & GREG_STAT_HOSTTOTX) {
-		/* DMA transferred from main memory into happy meal tx FIFO. */
-		printk("%s: Happy Meal DMA's transmit from memory to FIFO.\n",
-		       hp->dev->name);
-	}
-
-	if(status & GREG_STAT_TXALL) {
-		/* All live tx packets in the ring have been sent. */
-		printk("%s: Happy Meal transmitted all live packets.\n", hp->dev->name);
 	}
 
 	if(status &
@@ -1458,6 +1349,7 @@ static inline void happy_meal_is_not_so_happy(struct happy_meal *hp,
 		if(status & GREG_STAT_TXTERR)
 			printk("TagBotch ");
 		printk("]\n");
+		reset = 1;
 	}
 
 	if(status & (GREG_STAT_SLVERR|GREG_STAT_SLVPERR)) {
@@ -1467,11 +1359,15 @@ static inline void happy_meal_is_not_so_happy(struct happy_meal *hp,
 		printk("%s: Happy Meal register access SBUS slave (%s) error.\n",
 		       hp->dev->name,
 		       (status & GREG_STAT_SLVPERR) ? "parity" : "generic");
+		reset = 1;
 	}
 
-	/* XXX here goes logic to determine whether to re-init the card
-	 * XXX or perform some other kind of recovery...
-	 */
+	if(reset) {
+		printk("%s: Resetting...\n", hp->dev->name);
+		happy_meal_init(hp, 1);
+		return 1;
+	}
+	return 0;
 }
 
 static inline void happy_meal_mif_interrupt(struct happy_meal *hp,
@@ -1504,7 +1400,7 @@ static inline void happy_meal_mif_interrupt(struct happy_meal *hp,
 /* #define TXD(x) printk x */
 #define TXD(x)
 
-static inline void happy_meal_tx(struct happy_meal *hp, struct hmeal_etxregs *etxregs)
+static inline void happy_meal_tx(struct happy_meal *hp)
 {
 	struct happy_meal_txd *txbase = &hp->happy_block->happy_meal_txd[0];
 	struct happy_meal_txd *this;
@@ -1534,12 +1430,19 @@ static inline void happy_meal_tx(struct happy_meal *hp, struct hmeal_etxregs *et
 /* #define RXD(x) printk x */
 #define RXD(x)
 
+/* Originally I use to handle the allocation failure by just giving back just
+ * that one ring buffer to the happy meal.  Problem is that usually when that
+ * condition is triggered, the happy meal expects you to do something reasonable
+ * with all of the packets it has DMA'd in.  So now I just drop the entire
+ * ring when we cannot get a new skb and give them all back to the happy meal,
+ * maybe things will be "happier" now.
+ */
 static inline void happy_meal_rx(struct happy_meal *hp, struct device *dev,
 				 struct hmeal_gregs *gregs)
 {
 	struct happy_meal_rxd *rxbase = &hp->happy_block->happy_meal_rxd[0];
 	struct happy_meal_rxd *this;
-	int elem = hp->rx_new;
+	int elem = hp->rx_new, drops = 0;
 
 	RXD(("RX<"));
 	this = &rxbase[elem];
@@ -1554,7 +1457,6 @@ static inline void happy_meal_rx(struct happy_meal *hp, struct device *dev,
 		/* Check for errors. */
 		if((len < ETH_ZLEN) || (flags & RXFLAG_OVERFLOW)) {
 			RXD(("ERR(%08lx)]", flags));
-			hp->enet_stats.rx_dropped++;
 			hp->enet_stats.rx_errors++;
 			if(len < ETH_ZLEN)
 				hp->enet_stats.rx_length_errors++;
@@ -1564,13 +1466,55 @@ static inline void happy_meal_rx(struct happy_meal *hp, struct device *dev,
 			}
 
 			/* Return it to the Happy meal. */
+	drop_it:
+			hp->enet_stats.rx_dropped++;
 			this->rx_addr = (unsigned long) hp->rx_skbs[elem]->data;
 			this->rx_flags =
 				(RXFLAG_OWN | ((RX_BUF_ALLOC_SIZE - RX_OFFSET) << 16));
 			goto next;
 		}
 		skb = hp->rx_skbs[elem];
-		skb_trim(skb, len);
+		if(len > RX_COPY_THRESHOLD) {
+			struct sk_buff *new_skb;
+
+			/* Now refill the entry, if we can. */
+			new_skb = happy_meal_alloc_skb(RX_BUF_ALLOC_SIZE, GFP_ATOMIC);
+			if(!new_skb) {
+				drops++;
+				goto drop_it;
+			}
+
+			/* flush_page_to_ram(((unsigned long) skb->data) & PAGE_MASK); */
+			hp->rx_skbs[elem] = new_skb;
+			new_skb->dev = dev;
+			skb_put(new_skb, (ETH_FRAME_LEN + RX_OFFSET));
+			rxbase[elem].rx_addr = (unsigned long) new_skb->data;
+			skb_reserve(new_skb, RX_OFFSET);
+			rxbase[elem].rx_flags =
+				(RXFLAG_OWN | ((RX_BUF_ALLOC_SIZE - RX_OFFSET) << 16));
+
+			/* Trim the original skb for the netif. */
+			skb_trim(skb, len);
+		} else {
+			struct sk_buff *copy_skb = dev_alloc_skb(len+2);
+
+			if(!copy_skb) {
+				drops++;
+				goto drop_it;
+			}
+
+			copy_skb->dev = dev;
+			skb_reserve(copy_skb, 2);
+			skb_put(copy_skb, len);
+			memcpy(copy_skb->data, skb->data, len);
+
+			/* Reuse original ring buffer. */
+			rxbase[elem].rx_addr = (unsigned long) skb->data;
+			rxbase[elem].rx_flags =
+				(RXFLAG_OWN | ((RX_BUF_ALLOC_SIZE - RX_OFFSET) << 16));
+
+			skb = copy_skb;
+		}
 
 		/* This card is _fucking_ hot... */
 		if(!~(csum))
@@ -1581,24 +1525,15 @@ static inline void happy_meal_rx(struct happy_meal *hp, struct device *dev,
 		RXD(("len=%d csum=%4x]", len, csum));
 		skb->protocol = eth_type_trans(skb, dev);
 		netif_rx(skb);
+
 		hp->enet_stats.rx_packets++;
-
-		/* Now refill the entry. */
-		skb = happy_meal_alloc_skb(RX_BUF_ALLOC_SIZE, GFP_ATOMIC);
-		/* flush_page_to_ram(((unsigned long) skb->data) & PAGE_MASK); */
-		hp->rx_skbs[elem] = skb;
-		skb->dev = dev;
-		skb_put(skb, (ETH_FRAME_LEN + RX_OFFSET));
-		rxbase[elem].rx_addr = (unsigned long) skb->data;
-		skb_reserve(skb, RX_OFFSET);
-		rxbase[elem].rx_flags =
-			(RXFLAG_OWN | ((RX_BUF_ALLOC_SIZE - RX_OFFSET) << 16));
-
 	next:
 		elem = NEXT_RX(elem);
 		this = &rxbase[elem];
 	}
 	hp->rx_new = elem;
+	if(drops)
+		printk("%s: Memory squeeze, deferring packet.\n", hp->dev->name);
 	RXD((">"));
 }
 
@@ -1614,18 +1549,12 @@ static void happy_meal_interrupt(int irq, void *dev_id, struct pt_regs *regs)
 
 	dev->interrupt = 1;
 
-#if 1 /* debugging */
-	hp->sw_bmsr      = happy_meal_tcvr_read(hp, tregs, DP83840_BMSR);
-	hp->sw_physid1   = happy_meal_tcvr_read(hp, tregs, DP83840_PHYSID1);
-	hp->sw_physid2   = happy_meal_tcvr_read(hp, tregs, DP83840_PHYSID2);
-	hp->sw_advertise = happy_meal_tcvr_read(hp, tregs, DP83840_ADVERTISE);
-
-	ASD(("PHYDUMP: bmsr<%04x> physid1<%04x> physid2<%04x> advertise<%04x>\n", hp->sw_bmsr, hp->sw_physid1, hp->sw_physid2, hp->sw_advertise));
-#endif
-
 	if(happy_status & GREG_STAT_ERRORS) {
 		HMD(("ERRORS "));
-		happy_meal_is_not_so_happy(hp, gregs, /* un- */ happy_status);
+		if(happy_meal_is_not_so_happy(hp, gregs, /* un- */ happy_status)) {
+			dev->interrupt = 0;
+			return;
+		}
 	}
 
 	if(happy_status & GREG_STAT_MIFIRQ) {
@@ -1635,7 +1564,7 @@ static void happy_meal_interrupt(int irq, void *dev_id, struct pt_regs *regs)
 
 	if(happy_status & GREG_STAT_TXALL) {
 		HMD(("TXALL "));
-		happy_meal_tx(hp, hp->etxregs);
+		happy_meal_tx(hp);
 	}
 
 	if(happy_status & GREG_STAT_RXTOHOST) {
@@ -1665,7 +1594,7 @@ static int happy_meal_open(struct device *dev)
 	HMD(("Init happy timer\n"));
 	init_timer(&hp->happy_timer);
 	HMD(("to happy_meal_init\n"));
-	return happy_meal_init(hp);
+	return happy_meal_init(hp, 0);
 }
 
 static int happy_meal_close(struct device *dev)
@@ -1685,38 +1614,35 @@ static int happy_meal_start_xmit(struct sk_buff *skb, struct device *dev)
 {
 	struct happy_meal *hp = (struct happy_meal *) dev->priv;
 	int len, entry;
-	int status = 0;
 
 	if(dev->tbusy) {
 		int tickssofar = jiffies - dev->trans_start;
 	    
-		if (tickssofar < 100) {
-			status = -1;
+		if (tickssofar < 40) {
+			return 1;
 		} else {
 			printk ("%s: transmit timed out, resetting\n", dev->name);
-			/* lance_reset (dev); */
+			hp->enet_stats.tx_errors++;
+			happy_meal_init(hp, 0);
+			dev->tbusy = 0;
+			dev->trans_start = jiffies;
+			return 0;
 		}
-		return status;
 	}
 
-	if(skb == NULL) {
-		dev_tint(dev);
+	if(skb == NULL || skb->len <= 0) {
 		printk("%s: skb is NULL\n", dev->name);
-		return 0;
-	}
-
-	if(skb->len <= 0) {
-		printk("%s: skb len is %ld\n", dev->name, skb->len);
+		dev_tint(dev);
 		return 0;
 	}
 
 	if(set_bit(0, (void *) &dev->tbusy) != 0) {
 		printk("happy meal: Transmitter access conflict.\n");
-		return -1;
+		return 1;
 	}
 
 	if(!TX_BUFFS_AVAIL(hp))
-		return -1;
+		return 1;
 
 	len = skb->len;
 	entry = hp->tx_new;
@@ -1730,8 +1656,9 @@ static int happy_meal_start_xmit(struct sk_buff *skb, struct device *dev)
 	hp->tx_new = NEXT_TX(entry);
 
 	/* Get it going. */
-	hp->etxregs->tx_pnding = ETX_TP_DMAWAKEUP;
 	dev->trans_start = jiffies;
+	hp->etxregs->tx_pnding = ETX_TP_DMAWAKEUP;
+
 	if(TX_BUFFS_AVAIL(hp))
 		dev->tbusy = 0;
 
@@ -1746,9 +1673,17 @@ static struct enet_statistics *happy_meal_get_stats(struct device *dev)
 	return &hp->enet_stats;
 }
 
+#define CRC_POLYNOMIAL_BE 0x04c11db7UL  /* Ethernet CRC, big endian */
+#define CRC_POLYNOMIAL_LE 0xedb88320UL  /* Ethernet CRC, little endian */
+
 static void happy_meal_set_multicast(struct device *dev)
 {
 	struct happy_meal *hp = (struct happy_meal *) dev->priv;
+	struct hmeal_bigmacregs *bregs = hp->bigmacregs;
+	struct dev_mc_list *dmi = dev->mc_list;
+	char *addrs;
+	int i, j, bit, byte;
+	u32 crc, poly = CRC_POLYNOMIAL_LE;
 
 	/* Let the transmits drain. */
 	while(dev->tbusy)
@@ -1757,7 +1692,45 @@ static void happy_meal_set_multicast(struct device *dev)
 	/* Lock out others. */
 	set_bit(0, (void *) &dev->tbusy);
 
-	/* XXX Dork with the hash tables here. */
+	if((dev->flags & IFF_ALLMULTI) || (dev->mc_count > 64)) {
+		bregs->htable0 = 0xffff;
+		bregs->htable1 = 0xffff;
+		bregs->htable2 = 0xffff;
+		bregs->htable3 = 0xffff;
+	} else if(dev->flags & IFF_PROMISC) {
+		bregs->rx_cfg |= BIGMAC_RXCFG_PMISC;
+	} else {
+		u16 hash_table[4];
+
+		for(i = 0; i < 4; i++)
+			hash_table[i] = 0;
+
+		for(i = 0; i < dev->mc_count; i++) {
+			addrs = dmi->dmi_addr;
+			dmi = dmi->next;
+
+			if(!(*addrs & 1))
+				continue;
+
+			crc = 0xffffffffU;
+			for(byte = 0; byte < 6; byte++) {
+				for(bit = *addrs++, j = 0; j < 8; j++, bit >>= 1) {
+					int test;
+
+					test = ((bit ^ crc) & 0x01);
+					crc >>= 1;
+					if(test)
+						crc = crc ^ poly;
+				}
+			}
+			crc >>= 26;
+			hash_table[crc >> 4] |= 1 << (crc & 0xf);
+		}
+		bregs->htable0 = hash_table[0];
+		bregs->htable1 = hash_table[1];
+		bregs->htable2 = hash_table[2];
+		bregs->htable3 = hash_table[3];
+	}
 
 	/* Let us get going again. */
 	dev->tbusy = 0;
@@ -1892,15 +1865,15 @@ int happy_meal_probe(struct device *dev)
 		return ENODEV;
 	called++;
 
-	if(sparc_cpu_model == sun4c) {
-		printk("%s: Happy Meal not supported on sun4c yet.", dev->name);
-		return ENODEV;
-	}
-
 	for_each_sbus(bus) {
 		for_each_sbusdev(sdev, bus) {
 			if(cards) dev = NULL;
 			if(!strcmp(sdev->prom_name, "SUNW,hme")) {
+				if(sparc_cpu_model == sun4c) {
+					printk("%s: Happy Meal not supported on "
+					       "sun4c yet.", dev->name);
+					return ENODEV;
+				}
 				cards++;
 				if((v = happy_meal_ether_init(dev, sdev)))
 					return v;

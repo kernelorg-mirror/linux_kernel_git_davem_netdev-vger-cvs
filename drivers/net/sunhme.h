@@ -127,6 +127,8 @@ struct hmeal_etxregs {
 #define ETX_CFG_IRQDAFTER        0x00000400 /* Interrupt after TX-FIFO drained  */
 #define ETX_CFG_IRQDBEFORE       0x00000000 /* Interrupt before TX-FIFO drained */
 
+#define ETX_RSIZE_SHIFT          4
+
 /* Happy Meal external receiver registers. */
 struct hmeal_erxregs {
 	volatile unsigned int cfg;           /* Receiver config register         */
@@ -150,12 +152,6 @@ struct hmeal_erxregs {
 #define ERX_CFG_SIZE256      0x00000600 /* Receive ring size == 256  */
 #define ERX_CFG_RESV3        0x0000f800 /* Unused...                 */
 #define ERX_CFG_CSUMSTART    0x007f0000 /* Offset of checksum start  */
-
-/* 34 byte offset for checksum computation.  This works because ip_input() will clear out
- * the skb->csum and skb->ip_summed fields and recompute the csum if IP options are
- * present in the header.  34 == (ethernet header len) + sizeof(struct iphdr)
- */
-#define ERX_CFG_DEFAULT(off) (ERX_CFG_DMAENABLE|((off)<<3)|ERX_CFG_SIZE256|(0x22<<16))
 
 /* I'd like a Big Mac, small fries, small coke, and SparcLinux please. */
 struct hmeal_bigmacregs {
@@ -447,8 +443,17 @@ struct happy_meal_txd {
 #define TXFLAG_CSBUFBEGIN  0x000fc000 /* Where to begin checksum    */
 #define TXFLAG_SIZE        0x00003fff /* Size of the packet         */
 
-#define TX_RING_SIZE       256
-#define RX_RING_SIZE       256
+#define TX_RING_SIZE       32         /* Must be >16 and <255, multiple of 16  */
+#define RX_RING_SIZE       32         /* see ERX_CFG_SIZE* for possible values */
+
+#define TX_RING_MAXSIZE    256
+#define RX_RING_MAXSIZE    256
+
+/* 34 byte offset for checksum computation.  This works because ip_input() will clear out
+ * the skb->csum and skb->ip_summed fields and recompute the csum if IP options are
+ * present in the header.  34 == (ethernet header len) + sizeof(struct iphdr)
+ */
+#define ERX_CFG_DEFAULT(off) (ERX_CFG_DMAENABLE|((off)<<3)|ERX_CFG_SIZE32|(0x22<<16))
 
 #define NEXT_RX(num)       (((num) + 1) & (RX_RING_SIZE - 1))
 #define NEXT_TX(num)       (((num) + 1) & (TX_RING_SIZE - 1))
@@ -463,9 +468,11 @@ struct happy_meal_txd {
 #define RX_OFFSET          2
 #define RX_BUF_ALLOC_SIZE  (ETH_FRAME_LEN + RX_OFFSET + (64 * 3))
 
+#define RX_COPY_THRESHOLD  128
+
 struct hmeal_init_block {
-	struct happy_meal_rxd happy_meal_rxd[RX_RING_SIZE];
-	struct happy_meal_txd happy_meal_txd[TX_RING_SIZE];
+	struct happy_meal_rxd happy_meal_rxd[RX_RING_MAXSIZE];
+	struct happy_meal_txd happy_meal_txd[TX_RING_MAXSIZE];
 };
 
 /* Now software state stuff. */
