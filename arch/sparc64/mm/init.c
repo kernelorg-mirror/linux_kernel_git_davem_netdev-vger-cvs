@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.110 1998-11-29 15:49:10 davem Exp $
+/*  $Id: init.c,v 1.111 1998-12-06 03:05:14 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -1116,7 +1116,6 @@ paging_init(unsigned long start_mem, unsigned long end_mem))
 {
 	extern void setup_tba(void);
 	extern pmd_t swapper_pmd_dir[1024];
-	extern unsigned long irq_init(unsigned long start_mem, unsigned long end_mem);
 	extern unsigned int sparc64_vpte_patchme[1];
 	unsigned long alias_base = phys_base + PAGE_OFFSET;
 	unsigned long pt;
@@ -1157,8 +1156,6 @@ paging_init(unsigned long start_mem, unsigned long end_mem))
 	
 	sparc64_vpte_patchme[0] |= (init_mm.pgd[0] >> 10);
 	
-	start_mem = irq_init(start_mem, end_mem);
-
 	/* We use mempool to create page tables, therefore adjust it up
 	 * such that __pa() macros etc. work.
 	 */

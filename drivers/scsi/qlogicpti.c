@@ -614,8 +614,17 @@ __initfunc(int qlogicpti_detect(Scsi_Host_Template *tpnt))
 			if(!qpti)
 				panic("No qpti in hostdata");
 
+#if 0
 			/* We are wide capable, 16 targets. */
 			qpti_host->max_id = MAX_TARGETS;
+#else
+			/* XXX I don't know why, but when probing target
+			 * XXX 14 on a StorEdge (ie. Dilbert) disk box
+			 * XXX the ISP gets into a weird state and locks
+			 * XXX up.  So for now... -DaveM
+			 */
+			qpti_host->max_id = 14;
+#endif
 
 #ifdef __sparc_v9__
 			qpti_host->unchecked_isa_dma = 1;

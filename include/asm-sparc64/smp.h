@@ -44,6 +44,9 @@ struct cpuinfo_sparc {
 	unsigned long	*pte_cache;
 	unsigned long	pgdcache_size;
 	unsigned long	*pgd_cache;
+
+	/* Dcache lines 3 and 4 */
+	unsigned int	irq_worklists[16];
 };
 
 extern struct cpuinfo_sparc cpu_data[NR_CPUS];
