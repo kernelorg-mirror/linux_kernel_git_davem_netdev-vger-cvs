@@ -1,4 +1,4 @@
-/* $Id: spitfire.h,v 1.11 2001-03-03 10:34:45 davem Exp $
+/* $Id: spitfire.h,v 1.12 2001-03-09 21:15:59 davem Exp $
  * spitfire.h: SpitFire/BlackBird/Cheetah inline MMU operations.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -35,6 +35,8 @@ enum ultra_tlb_layout {
 };
 
 extern enum ultra_tlb_layout tlb_type;
+
+#define SPARC64_USE_STICK	(tlb_type == cheetah)
 
 #define SPITFIRE_HIGHEST_LOCKED_TLBENT	(64 - 1)
 #define CHEETAH_HIGHEST_LOCKED_TLBENT	(16 - 1)

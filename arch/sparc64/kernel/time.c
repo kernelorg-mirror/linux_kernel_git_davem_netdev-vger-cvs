@@ -1,4 +1,4 @@
-/* $Id: time.c,v 1.33 2001-01-11 15:07:09 davem Exp $
+/* $Id: time.c,v 1.34 2001-03-09 21:15:59 davem Exp $
  * time.c: UltraSparc timer and TOD clock support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -135,6 +135,7 @@ static void timer_interrupt(int irq, void *dev_id, struct pt_regs * regs)
 		 * that %tick is not prone to this bug, but I am not
 		 * taking any chances.
 		 */
+		if (!SPARC64_USE_STICK) {
 		__asm__ __volatile__("
 			rd	%%tick_cmpr, %0
 			ba,pt	%%xcc, 1f
@@ -146,6 +147,15 @@ static void timer_interrupt(int irq, void *dev_id, struct pt_regs * regs)
 			mov	%1, %1"
 			: "=&r" (timer_tick_compare), "=r" (ticks)
 			: "r" (timer_tick_offset));
+		} else {
+		__asm__ __volatile__("
+			rd	%%asr25, %0
+			add	%0, %2, %0
+			wr	%0, 0, %%asr25
+			rd	%%asr24, %1"
+			: "=&r" (timer_tick_compare), "=r" (ticks)
+			: "r" (timer_tick_offset));
+		}
 
 		/* Restore PSTATE_IE. */
 		__asm__ __volatile__("wrpr	%0, 0x0, %%pstate"
@@ -168,11 +178,19 @@ void timer_tick_interrupt(struct pt_regs *regs)
 	/*
 	 * Only keep timer_tick_offset uptodate, but don't set TICK_CMPR.
 	 */
+	if (!SPARC64_USE_STICK) {
 	__asm__ __volatile__("
 		rd	%%tick_cmpr, %0
 		add	%0, %1, %0"
 		: "=&r" (timer_tick_compare)
 		: "r" (timer_tick_offset));
+	} else {
+	__asm__ __volatile__("
+		rd	%%asr25, %0
+		add	%0, %1, %0"
+		: "=&r" (timer_tick_compare)
+		: "r" (timer_tick_offset));
+	}
 
 	timer_check_rtc();
 
@@ -497,6 +515,7 @@ static __inline__ unsigned long do_gettimeoffset(void)
 {
 	unsigned long ticks;
 
+	if (!SPARC64_USE_STICK) {
 	__asm__ __volatile__("
 		rd	%%tick, %%g1
 		add	%1, %%g1, %0
@@ -505,6 +524,14 @@ static __inline__ unsigned long do_gettimeoffset(void)
 		: "=r" (ticks)
 		: "r" (timer_tick_offset), "r" (timer_tick_compare)
 		: "g1", "g2");
+	} else {
+	__asm__ __volatile__("rd	%%asr24, %%g1\n\t"
+			     "add	%1, %%g1, %0\n\t"
+			     "sub	%0, %2, %0\n\t"
+			     : "=&r" (ticks)
+			     : "r" (timer_tick_offset), "r" (timer_tick_compare)
+			     : "g1");
+	}
 
 	return (ticks * timer_ticks_per_usec_quotient) >> 32UL;
 }
