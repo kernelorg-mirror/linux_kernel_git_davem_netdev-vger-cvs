@@ -470,12 +470,6 @@ void dev_queue_xmit_nit(struct sk_buff *skb, struct device *dev)
 				if (dev->hard_header)
 					skb2->nh.raw += dev->hard_header_len;
 			}
-#if 1
-			if ((unsigned long)skb2->nh.raw & 3) {
-				if (net_ratelimit())
-					printk(KERN_DEBUG "dev_queue_xmit_nit: protocol %04x handed us unaligned packet, %s\n", skb->protocol, skb->dev->name);
-			}
-#endif
 
 			skb2->h.raw = skb2->nh.raw;
 			skb2->pkt_type = PACKET_OUTGOING;
@@ -529,13 +523,6 @@ int dev_queue_xmit(struct sk_buff *skb)
 	 
 	if (!skb->arp && dev->rebuild_header(skb))
 		return 0;
-
-#if 1
-	if ((unsigned long)skb->nh.raw & 3) {
-		if (net_ratelimit())
-			printk(KERN_DEBUG "dev_queue_xmit: protocol %04x handed us unaligned packet, %s\n", skb->protocol, dev->name);
-	}
-#endif
 
 	q = dev->qdisc;
 	if (q->enqueue) {
@@ -750,12 +737,6 @@ void net_bh(void)
 
 		/* XXX until we figure out every place to modify.. */
 		skb->h.raw = skb->nh.raw = skb->data;
-#if 1
-		if ((unsigned long)skb->nh.raw & 3) {
-			if (net_ratelimit())
-				printk(KERN_DEBUG "net_bh: dev %s (protocol %04x) handed us unaligned packet\n", skb->dev->name, skb->protocol);
-		}
-#endif
 
 		/*
 		 *	We got a packet ID.  Now loop over the "known protocols"
