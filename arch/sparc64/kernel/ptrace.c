@@ -43,7 +43,12 @@ static pte_t *get_page(struct task_struct * tsk,
 
 repeat:
 	pgdir = pgd_offset(vma->vm_mm, addr);
-	tsk->mm->segments = (void *) (addr & PAGE_SIZE);
+
+	/* Seems non-intuitive but the page copy/clear routines always
+	 * check current's value.
+	 */
+	current->mm->segments = (void *) (addr & PAGE_SIZE);
+
 	if (pgd_none(*pgdir)) {
 		handle_mm_fault(tsk, vma, addr, write);
 		goto repeat;
