@@ -1,4 +1,4 @@
-/*  $Id: setup.c,v 1.25 1998-07-08 07:36:44 ecd Exp $
+/*  $Id: setup.c,v 1.26 1998-07-08 10:21:15 jj Exp $
  *  linux/arch/sparc64/kernel/setup.c
  *
  *  Copyright (C) 1995,1996  David S. Miller (davem@caip.rutgers.edu)
@@ -409,13 +409,13 @@ __initfunc(void setup_arch(char **cmdline_p,
 #else
 	serial_console = 0;
 #endif
-#ifdef CONFIG_FB
-	conswitchp = NULL;
-
-	/* Frame buffer device based console */
-	if (!serial_console)
-		conswitchp = &fb_con;
+	if (!serial_console) {
+#ifdef CONFIG_PROM_CONSOLE
+		conswitchp = &prom_con;
+#elif defined(CONFIG_DUMMY_CONSOLE)	
+		conswitchp = &dummy_con;
 #endif
+	}
 }
 
 asmlinkage int sys_ioperm(unsigned long from, unsigned long num, int on)

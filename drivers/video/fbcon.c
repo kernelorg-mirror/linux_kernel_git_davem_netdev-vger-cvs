@@ -240,7 +240,7 @@ static const char *fbcon_startup(void)
 {
     const char *display_desc = "frame buffer device";
     int irqres = 1;
-    int done = 0;
+    static int done = 0;
 
     /*
      *  If num_registered_fb is zero, this is a call for the dummy part.
@@ -251,20 +251,6 @@ static const char *fbcon_startup(void)
     done = 1;
 
     /* Replace the dummy calls by the real calls */
-    fb_con.con_init = fbcon_init;
-    fb_con.con_deinit = fbcon_deinit;
-    fb_con.con_clear = fbcon_clear;
-    fb_con.con_putc = fbcon_putc;
-    fb_con.con_putcs = fbcon_putcs;
-    fb_con.con_cursor = fbcon_cursor;
-    fb_con.con_scroll = fbcon_scroll;
-    fb_con.con_bmove = fbcon_bmove;
-    fb_con.con_switch = fbcon_switch;
-    fb_con.con_blank = fbcon_blank;
-    fb_con.con_get_font = fbcon_get_font;
-    fb_con.con_set_font = fbcon_set_font;
-    fb_con.con_set_palette = fbcon_set_palette;
-    fb_con.con_scrolldelta = fbcon_scrolldelta;
 
 #ifdef CONFIG_AMIGA
     if (MACH_IS_AMIGA) {
@@ -1510,43 +1496,6 @@ __initfunc(static int fbcon_show_logo( void ))
 	    done = 1;
 	}
 #endif
-#ifdef CONFIG_FBCON_VGA
-	if (p->type == FB_TYPE_TEXT && p->type_aux == FB_AUX_TEXT_MDA) {
-
-	    int x = 0, y = 0, attr = 0x07;
-	    int width, height;
-
-	    unsigned char *cur = linux_logo_mda;
-
-	    width = *cur++; height = *cur++;
-
-	    for (; y < height; cur++) {
-		
-		int count = 1;
-
-		if (*cur == 0x0e) {
-		    attr = 0x70; continue;
-		}
-		if (*cur == 0x0f) {
-			attr = 0x07; continue;
-		}
-		if ((0x10 <= *cur) && (*cur <= 0x1f)) {
-			count = (*cur++) & 0x0f;
-		}
-
-		for(; count > 0; count--) {
-
-			((__u16 *) fb)[x] = (attr << 8) | *cur;
-
-			x++; if (x >= width) {
-				x=0; y++; fb += line;
-			}
-		}
-	    }
-
-            return height;
-        }
-#endif
     }
     
     /* Modes not yet supported: packed pixels with depth != 8 (does such a
@@ -1556,60 +1505,27 @@ __initfunc(static int fbcon_show_logo( void ))
 }
 
 /*
- *  Dummy console driver
- *
- *  To be used if there's no other console driver (e.g. for plain VGA text)
- *  available
- */
-
-#ifdef __sparc__
-/* Some reasonable defaults, so that we don't loose any text */
-#define DUMMY_COLUMNS	128
-#define DUMMY_ROWS	54
-#else
-#define DUMMY_COLUMNS	80
-#define DUMMY_ROWS	25
-#endif
-
-static void dummycon_init(struct vc_data *conp, int init)
-{
-    conp->vc_can_do_color = 1;
-    if (init) {
-	conp->vc_cols = DUMMY_COLUMNS;
-	conp->vc_rows = DUMMY_ROWS;
-    } else
-	vc_resize_con(DUMMY_ROWS, DUMMY_COLUMNS, conp->vc_num);
-}
-
-static int dummycon_dummy(void)
-{
-    return 0;
-}
-
-
-/*
  *  The console `switch' structure for the frame buffer based console
- *
- *  Most of the operations are dummies. They are replaced by fbcon_startup().
  */
-
+ 
 struct consw fb_con = {
-    fbcon_startup, dummycon_init,
-    (void *)dummycon_dummy,	/* con_deinit */
-    (void *)dummycon_dummy,	/* con_clear */
-    (void *)dummycon_dummy,	/* con_putc */
-    (void *)dummycon_dummy,	/* con_putcs */
-    (void *)dummycon_dummy,	/* con_cursor */
-    (void *)dummycon_dummy,	/* con_scroll */
-    (void *)dummycon_dummy,	/* con_bmove */
-    (void *)dummycon_dummy,	/* con_switch */
-    (void *)dummycon_dummy,	/* con_blank */
-    (void *)dummycon_dummy,	/* con_get_font */
-    (void *)dummycon_dummy,	/* con_set_font */
-    (void *)dummycon_dummy,	/* con_set_palette */
-    (void *)dummycon_dummy,	/* con_scrolldelta */
-    NULL,			/* con_set_origin */
-    NULL,			/* con_save_screen */
+    con_startup: 	fbcon_startup, 
+    con_init: 		fbcon_init,
+    con_deinit: 	fbcon_deinit,
+    con_clear: 		fbcon_clear,
+    con_putc: 		fbcon_putc,
+    con_putcs: 		fbcon_putcs,
+    con_cursor: 	fbcon_cursor,
+    con_scroll: 	fbcon_scroll,
+    con_bmove: 		fbcon_bmove,
+    con_switch: 	fbcon_switch,
+    con_blank: 		fbcon_blank,
+    con_get_font: 	fbcon_get_font,
+    con_set_font: 	fbcon_set_font,
+    con_set_palette: 	fbcon_set_palette,
+    con_scrolldelta: 	fbcon_scrolldelta,
+    con_set_origin: 	NULL,
+    con_save_screen: 	NULL,
 };
 
 

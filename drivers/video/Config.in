@@ -3,6 +3,7 @@
 #
 
 if [ "$CONFIG_FB" = "y" ]; then
+  define_bool CONFIG_DUMMY_CONSOLE y
   if [ "$CONFIG_ARCH_ACORN" = "y" ]; then
     define_bool CONFIG_FB_ACORN y
   fi

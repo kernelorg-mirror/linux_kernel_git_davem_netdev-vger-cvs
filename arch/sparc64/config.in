@@ -1,4 +1,4 @@
-# $Id: config.in,v 1.50 1998-07-06 21:16:51 mj Exp $
+# $Id: config.in,v 1.51 1998-07-08 10:21:14 jj Exp $
 # For a description of the syntax of this configuration file,
 # see the Configure script.
 #
@@ -28,6 +28,7 @@ bool 'Support for AP1000 multicomputer' CONFIG_AP1000
 
 mainmenu_option next_comment
 comment 'Console drivers'
+bool 'PROM console' CONFIG_PROM_CONSOLE
 bool 'Support Frame buffer devices' CONFIG_FB
 source drivers/video/Config.in
 endmenu
@@ -75,7 +76,6 @@ fi
 if [ "$CONFIG_EXPERIMENTAL" = "y" ]; then
   tristate 'Solaris binary emulation' CONFIG_SOLARIS_EMUL
 fi
-endmenu
 
 if [ "$CONFIG_PCI" = "y" ]; then
   tristate 'Parallel port support' CONFIG_PARPORT
@@ -94,6 +94,7 @@ if [ "$CONFIG_PCI" = "y" ]; then
   fi
   tristate 'SUNW,envctrl support' CONFIG_ENVCTRL
 fi
+endmenu
 
 mainmenu_option next_comment
 comment 'Floppy, IDE, and other block devices'

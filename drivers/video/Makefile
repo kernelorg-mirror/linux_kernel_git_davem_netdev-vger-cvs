@@ -25,6 +25,10 @@ MOD_LIST_NAME := VIDEO_MODULES
 O_TARGET = fbdev.o
 L_OBJS += fbdev.o
 
+ifeq ($(CONFIG_DUMMY_CONSOLE),y)
+  L_OBJS += dummycon.o
+endif
+
 ifeq ($(CONFIG_FB),y)
   L_OBJS += fonts.o font_8x8.o font_8x16.o pearl_8x8.o font_6x11.o font_sun8x16.o
   OX_OBJS += fbcon.o fbcmap.o fbgen.o
