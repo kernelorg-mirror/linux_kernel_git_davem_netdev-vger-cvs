@@ -1,4 +1,4 @@
-/* $Id: unistd.h,v 1.29 1999-07-31 00:07:27 davem Exp $ */
+/* $Id: unistd.h,v 1.30 1999-07-31 04:05:24 ecd Exp $ */
 #ifndef _SPARC64_UNISTD_H
 #define _SPARC64_UNISTD_H
 
@@ -411,7 +411,6 @@ return -1; \
  * some others too.
  */
 #define __NR__exit __NR_exit
-static __inline__ _syscall0(int,idle)
 static __inline__ _syscall0(int,pause)
 static __inline__ _syscall0(int,sync)
 static __inline__ _syscall0(pid_t,setsid)
