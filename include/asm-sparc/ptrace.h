@@ -1,6 +1,8 @@
 #ifndef _SPARC_PTRACE_H
 #define _SPARC_PTRACE_H
 
+#include <asm/psr.h>
+
 /* I have not looked enough into how this should be done. Without playing
  * lots of tricks to optimize I think we need to save the whole register
  * window frame plus the floating-point registers. We'll see...
@@ -65,6 +67,28 @@ struct pt_regs {
 	unsigned long u_regs[16]; /* globals and ins */
 };
 
+/* Handy macros for the u_regs[] array entries.. */
+#define UREG_G0        0
+#define UREG_G1        1
+#define UREG_G2        2
+#define UREG_G3        3
+#define UREG_G4        4
+#define UREG_G5        5
+#define UREG_G6        6
+#define UREG_G7        7
+#define UREG_I0        8
+#define UREG_I1        9
+#define UREG_I2        10
+#define UREG_I3        11
+#define UREG_I4        12
+#define UREG_I5        13
+#define UREG_I6        14
+#define UREG_I7        15
+
+#define UREG_WIM       UREG_G0
+#define UREG_FP        UREG_I6
+#define UREG_RETPC     UREG_I7
+
 /* A register window */
 struct reg_window {
 	unsigned long locals[8];  /* This windows locals */
@@ -106,7 +130,7 @@ struct switch_stack {
 
 #ifdef __KERNEL__
 /* if previous supervisor is 0, came from user */
-#define user_mode(regs) (0x0)
+#define user_mode(regs) (!((regs)->psr & PSR_PS))
 extern void show_regs(struct pt_regs *);
 #endif
 
@@ -126,25 +150,35 @@ extern void show_regs(struct pt_regs *);
  *       See TRAP_WIN_CLEAN in entry.S for details.
  */
 
-/* First generic task_struct offsets */
+/* First generic task_struct offsets. */
 #define TASK_STATE        0x000
 #define TASK_PRIORITY	  0x008
-#define TASK_SIGNAL	  0x018
-#define TASK_BLOCKED	  0x020
-#define TASK_FLAGS	  0x028
-#define TASK_KSTACK_PG    0x258
+#define TASK_SIGNAL	  0x00c
+#define TASK_BLOCKED	  0x010
+#define TASK_FLAGS	  0x014
+#define TASK_SAVED_KSTACK 0x1d4
+#define TASK_KSTACK_PG    0x1d8
 
-/* Members of the tss part of task_struct */
-#define THREAD_UWINDOWS   0x3d4
-#define THREAD_WIM        0x3d8
-#define THREAD_W_SAVED    0x3dc
-#define THREAD_KSP        0x3e0
-#define THREAD_USP        0x3e4
-#define THREAD_PSR        0x3e8
-#define THREAD_PC         0x3ec
-#define THREAD_NPC        0x3f0
-#define THREAD_Y          0x3f4
-#define THREAD_REG_WINDOW 0x3fc
+/* Members of the tss part of task_struct offset from start
+ * of task_struct.
+ */
+#define THREAD_UMASK      0x354
+#define THREAD_W_SAVED    0x358
+#define THREAD_KSP        0x35c
+#define THREAD_FJMP       0x360
+#define THREAD_SADDR      0x364
+#define THREAD_SDESC      0x368
+#define THREAD_TSS_FLAGS  0x36c
+#define THREAD_REG_WINDOW 0x370
+#define THREAD_STACK_PTRS 0x570
+#define THREAD_PGD_PTR    0x590
+#define THREAD_CONTEXT    0x594
+#define THREAD_FLOAT_REGS 0x598
+#define THREAD_FSR        0x698
+
+/* UGH, these really doesn't belong here. */
+#define TSS_FLAGS_CLEANWINS  0x00000001 /* Clean all windows given to this process */
+#define TSS_FLAGS_AST        0x80000000
 
 /* More fun offset macros. These are for pt_regs. */
 #define PT_PSR    0x0
@@ -217,6 +251,6 @@ extern void show_regs(struct pt_regs *);
 #define SF_XARG3  0x50
 #define SF_XARG4  0x54
 #define SF_XARG5  0x58
-#define SF_XXARG  0x5c    /* And then some more */
+#define SF_XXARG  0x5c    /* And then some more... */
 
 #endif /* !(_SPARC_PTRACE_H) */
