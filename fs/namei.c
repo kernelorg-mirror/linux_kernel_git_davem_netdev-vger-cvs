@@ -384,10 +384,12 @@ static /*inline*/ int reserved_lookup(struct inode * dir, struct qstr * name,
 				error = 0;
 			}
 			else if(dir->i_dentry) {
-				*result = dir->i_dentry->d_parent->u.d_inode;
-				if(!*result)
-					panic("dcache parent directory is lost");
 				error = 0;
+				*result = dir->i_dentry->d_parent->u.d_inode;
+				if(!*result) {
+					printk("dcache parent directory is lost");
+					error = -ESTALE;	/* random error */
+				}
 			}
 		}
 		if(!error)

@@ -808,6 +808,20 @@ CONFIG_BINFMT_JAVA
   will be called binfmt_java.o. If you don't know what to answer at
   this point then answer Y.
 
+Kernel support for MISC binaries
+CONFIG_BINFMT_MISC
+  This enables the possibility to plug wrapper-driven binary formats
+  into the kernel. You will like this especially when you use programs
+  that need an interpreter to run like Java, Python or Emacs-Lisp. And
+  you don't need CONFIG_BINFMT_JAVA or CONFIG_BINFMT_EM86, as this is
+  a more general feature.
+  You can do other nice things, too. Read Documentation/binfmt_misc.txt
+  to learn how to use this feature.
+  You must enable CONFIG_PROC_FS to use this part of the kernel.
+  You may answer M for module support and later load the module when
+  you have use for it.
+  If you don't know what to answer at this point, say Y.
+
 Processor type
 CONFIG_M386
   This is the processor type of your CPU. This information is used for

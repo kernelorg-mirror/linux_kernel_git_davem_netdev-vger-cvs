@@ -5,7 +5,6 @@
 
 extern unsigned long event;
 
-#include <linux/config.h>
 #include <linux/binfmts.h>
 #include <linux/personality.h>
 #include <linux/tasks.h>
@@ -264,12 +263,6 @@ struct task_struct {
 	int lock_depth;		/* Lock depth. We can context switch in and out of holding a syscall kernel lock... */	
 	/* Spinlocks for various pieces or per-task state. */
 	spinlock_t sigmask_lock;	/* Protects signal and blocked */
-/* debugging of rw_locks etc. */
-#ifdef CONFIG_DEBUG_LOCKS
-#define MAX_LOCKS_PER_TASK 8
-	struct generic_lock * lock_table[MAX_LOCKS_PER_TASK];
-	unsigned char lock_level[MAX_LOCKS_PER_TASK];
-#endif
 };
 
 /*
@@ -507,13 +500,8 @@ extern inline struct file *file_from_fd(const unsigned int fd)
  */
 extern inline void __add_wait_queue(struct wait_queue ** p, struct wait_queue * wait)
 {
-	struct wait_queue *head = *p;
-	struct wait_queue *next = WAIT_QUEUE_HEAD(p);
-
-	if (head)
-		next = head;
+	wait->next = *p ? : WAIT_QUEUE_HEAD(p);
 	*p = wait;
-	wait->next = next;
 }
 
 extern rwlock_t waitqueue_lock;
