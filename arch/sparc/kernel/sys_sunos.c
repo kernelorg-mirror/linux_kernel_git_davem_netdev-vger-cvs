@@ -1,4 +1,4 @@
-/* $Id: sys_sunos.c,v 1.44 1996-07-08 16:07:53 tridge Exp $
+/* $Id: sys_sunos.c,v 1.45 1996-07-12 10:50:21 tridge Exp $
  * sys_sunos.c: SunOS specific syscall compatibility support.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -44,6 +44,7 @@
 #include <linux/stat.h>
 #include <linux/malloc.h>
 #include <linux/pagemap.h>
+#include <linux/errno.h>
 
 #include <asm/segment.h>
 #ifndef KERNEL_DS
@@ -1054,4 +1055,31 @@ asmlinkage int sunos_open(const char *filename, int flags, int mode)
 {
 	current->personality |= PER_BSD;
 	return sys_open (filename, flags, mode);
+}
+
+
+#define SUNOS_EWOULDBLOCK 35
+
+static inline int check_nonblock(int ret,int fd)
+{
+	/* see the sunos man page read(2v) for an explanation
+	   of this garbage. We use O_NDELAY to mark
+	   file descriptors that have been set non-blocking 
+	   using 4.2BSD style calls. (tridge) */
+	if (ret == -EAGAIN && (current->files->fd[fd]->f_flags & O_NDELAY))
+		return -SUNOS_EWOULDBLOCK;
+	return ret;
+}
+
+extern asmlinkage int sys_read(unsigned int fd,char *buf,int count);
+extern asmlinkage int sys_write(unsigned int fd,char *buf,int count);
+
+asmlinkage int sunos_read(unsigned int fd,char *buf,int count)
+{
+	return check_nonblock(sys_read(fd,buf,count),fd);
+}
+
+asmlinkage int sunos_write(unsigned int fd,char *buf,int count)
+{
+	return check_nonblock(sys_write(fd,buf,count),fd);
 }
