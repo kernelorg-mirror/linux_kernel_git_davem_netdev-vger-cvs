@@ -174,7 +174,7 @@ switch_to(struct task_struct *prev, struct task_struct *new)
 	 * this task used the fpu during the last quantum.
 	 * 
 	 * If it tries to use the fpu again, it'll trap and
-	 * reload it's fp regs.
+	 * reload its fp regs.
 	 *  -- Cort
 	 */
 	if ( prev->tss.regs->msr & MSR_FP )
