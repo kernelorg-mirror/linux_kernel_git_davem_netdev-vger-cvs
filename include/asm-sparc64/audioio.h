@@ -254,7 +254,6 @@ struct audtrace_hdr {
 
 #define	SDF_OPEN_WRITE	0x00000001
 #define	SDF_OPEN_READ	0x00000002
-#define SDF_DOES_DMA    0x00000004
 
 struct sparcaudio_driver
 {
@@ -273,7 +272,7 @@ struct sparcaudio_driver
 	struct tq_struct tqueue;
 
 	/* Support for a circular queue of output buffers. */
-	__u8 **output_buffers, **output_dma_handles;
+	__u8 **output_buffers;
 	size_t *output_sizes, output_size;
 	int num_output_buffers, output_front, output_rear;
 	int output_count, output_active, playing_count;
@@ -290,12 +289,14 @@ struct sparcaudio_driver
 struct sparcaudio_operations
 {
 	int (*open)(struct inode *, struct file *, struct sparcaudio_driver *);
-	void (*release)(struct inode *, struct file *, struct sparcaudio_driver *);
-	int (*ioctl)(struct inode *, struct file *, unsigned int, unsigned long,
-		     struct sparcaudio_driver *);
+	void (*release)(struct inode *, struct file *, 
+			struct sparcaudio_driver *);
+	int (*ioctl)(struct inode *, struct file *, unsigned int, 
+		     unsigned long, struct sparcaudio_driver *);
 
 	/* Ask driver to begin playing a buffer. */
-	void (*start_output)(struct sparcaudio_driver *, __u8 *, unsigned long);
+	void (*start_output)(struct sparcaudio_driver *, __u8 *, 
+			     unsigned long);
 
 	/* Ask driver to stop playing a buffer. */
 	void (*stop_output)(struct sparcaudio_driver *);
