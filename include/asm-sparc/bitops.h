@@ -2,7 +2,7 @@
 #define _SPARC_BITOPS_H
 
 /*
- * Copyright 1994, David S. Miller (davem@caip.rutgers.edu).
+ * Copyright 1995, David S. Miller (davem@caip.rutgers.edu).
  */
 
 
@@ -19,20 +19,21 @@
 
 extern __inline__ unsigned int set_bit(unsigned int nr, void *addr)
 {
-  register unsigned long retval, tmp, mask, psr;
+  register unsigned long retval;
 
-  __asm__ __volatile__("or %%g0, 0x1, %3\n\t"     /* produce the mask */
-		       "sll %3, %4, %3\n\t"
-		       "rd %%psr, %5\n\t"         /* read the psr */
-		       "wr %5, 0x20, %%psr\n\t"   /* traps disabled */
-		       "ld [%1], %2\n\t"          /* critical section */
-		       "and %3, %2, %0\n\t"
-		       "or  %3, %2, %2\n\t"
-		       "st  %2, [%1]\n\t"
-		       "wr %5, 0x0, %%psr\n\t" :  /* re-enable traps */
-                       "=r" (retval) :
-                       "r" (addr), "r" (tmp=0), "r" (mask=0),
-                       "r" (nr), "r" (psr=0));
+  while(nr&(~7)) { nr-=8; addr=(void *) (((unsigned char *) addr)+1); };
+  __asm__ __volatile__("or %%g0, 0x1, %%g3\n\t"     /* produce the mask */
+		       "sll %%g3, %2, %%g3\n\t"
+		       "rd %%psr, %%g5\n\t"         /* read the psr */
+		       "wr %%g5, 0x20, %%psr\n\t"   /* traps disabled */
+		       "ldub [%1], %%g2\n\t"        /* critical section */
+		       "and %%g3, %%g2, %0\n\t"
+		       "or  %%g3, %%g2, %%g2\n\t"
+		       "stb  %%g2, [%1]\n\t"
+		       "wr %%g5, 0x0, %%psr\n\t" :  /* re-enable traps */
+                       "=r" (retval), "=r" (addr) :
+                       "1" (addr), "r" (nr) :
+		       "g2", "g3", "g5");
 
   return retval; /* confuse gcc :-) */
 
@@ -40,20 +41,21 @@ extern __inline__ unsigned int set_bit(unsigned int nr, void *addr)
 
 extern __inline__ unsigned int clear_bit(unsigned int nr, void *addr)
 {
-  register unsigned long retval, tmp, mask, psr;
+  register unsigned long retval;
 
-  __asm__ __volatile__("or %%g0, 0x1, %3\n\t"
-		       "sll %3, %4, %3\n\t"
-		       "rd %%psr, %5\n\t"
-		       "wr %5, 0x20, %%psr\n\t"   /* disable traps */
-                       "ld [%1], %2\n\t"
-		       "and %2, %3, %0\n\t"       /* get old bit */
-		       "andn %2, %3, %2\n\t"      /* set new val */
-		       "st  %2, [%1]\n\t"
-		       "wr %5, 0x0, %%psr\n\t" :  /* enable traps */
-		       "=r" (retval) :
-		       "r" (addr), "r" (tmp=0), "r" (mask=0),
-		       "r" (nr), "r" (psr=0));
+  while(nr&(~7)) { nr-=8; addr=(void *) (((unsigned char *) addr)+1); };
+  __asm__ __volatile__("or %%g0, 0x1, %%g3\n\t"
+		       "sll %%g3, %2, %%g3\n\t"
+		       "rd %%psr, %%g5\n\t"
+		       "wr %%g5, 0x20, %%psr\n\t"   /* disable traps */
+                       "ldub [%1], %2\n\t"
+		       "and %%g2, %%g3, %0\n\t"     /* get old bit */
+		       "andn %%g2, %%g3, %%g2\n\t"  /* set new val */
+		       "stb  %%g2, [%1]\n\t"
+		       "wr %%g5, 0x0, %%psr\n\t" :  /* enable traps */
+		       "=r" (retval), "=r" (addr) :
+		       "1" (addr), "r" (nr) :
+		       "g2", "g3", "g5");
 
   return retval; /* confuse gcc ;-) */
 
@@ -61,20 +63,21 @@ extern __inline__ unsigned int clear_bit(unsigned int nr, void *addr)
 
 extern __inline__ unsigned int change_bit(unsigned int nr, void *addr)
 {
-  register unsigned long retval, tmp, mask, psr;
+  register unsigned long retval;
 
-  __asm__ __volatile__("or %%g0, 0x1, %3\n\t"
-		       "sll %3, %4, %3\n\t"
-		       "rd %%psr, %5\n\t"
-		       "wr %5, 0x20, %%psr\n\t"   /* disable traps */
-                       "ld [%1], %2\n\t"
-		       "and %3, %2, %0\n\t"       /* get old bit val */
-		       "xor %3, %2, %2\n\t"       /* set new val */
-		       "st  %2, [%1]\n\t"
-		       "wr %5, 0x0, %%psr\n\t" :  /* enable traps */
-		       "=r" (retval) :
-		       "r" (addr), "r" (tmp=0), "r" (mask=0),
-		       "r" (nr), "r" (psr=0));
+  while(nr&(~7)) { nr-=8; addr=(void *) (((unsigned char *) addr)+1); };
+  __asm__ __volatile__("or %%g0, 0x1, %%g3\n\t"
+		       "sll %%g3, %2, %%g3\n\t"
+		       "rd %%psr, %%g5\n\t"
+		       "wr %%g5, 0x20, %%psr\n\t"   /* disable traps */
+                       "ldub [%1], %%g2\n\t"
+		       "and %%g3, %%g2, %0\n\t"     /* get old bit val */
+		       "xor %%g3, %%g2, %%g2\n\t"   /* set new val */
+		       "stb  %%g2, [%1]\n\t"
+		       "wr %%g5, 0x0, %%psr\n\t" :  /* enable traps */
+		       "=r" (retval), "=r" (addr) :
+		       "1" (addr), "r" (nr) :
+		       "g2", "g3", "g5");
 
   return retval; /* confuse gcc ;-) */
 
@@ -84,15 +87,16 @@ extern __inline__ unsigned int change_bit(unsigned int nr, void *addr)
 
 extern __inline__ unsigned int test_bit(int nr, void *addr)
 {
-  register unsigned long retval, tmp;
+  register unsigned long retval;
 
-  __asm__ __volatile__("ld [%1], %2\n\t"
+  while(nr&(~7)) { nr-=8; addr=(void *) (((unsigned char *) addr)+1); };
+  __asm__ __volatile__("ldub [%1], %%g2\n\t"
 		       "or %%g0, 0x1, %0\n\t"
 		       "sll %0, %3, %0\n\t"
-		       "and %0, %2, %0\n\t" :
-		       "=r" (retval) :
-		       "r" (addr), "r" (tmp=0),
-		       "r" (nr));
+		       "and %0, %%g2, %0\n\t" :
+		       "=r" (retval), "=r" (addr) :
+		       "1" (addr), "r" (nr) :
+		       "g2");
 
   return retval; /* confuse gcc :> */
 
@@ -102,18 +106,19 @@ extern __inline__ unsigned int test_bit(int nr, void *addr)
 
 extern __inline__ unsigned long ffz(unsigned long word)
 {
-  register unsigned long cnt, tmp, tmp2;
+  register unsigned long cnt;
 
   cnt = 0;
 
-  __asm__("or %%g0, %3, %2\n\t"
-	  "1: and %2, 0x1, %1\n\t"
-	  "srl %2, 0x1, %2\n\t"
-	  "cmp %1, 0\n\t"
-	  "bne,a 1b\n\t"
-	  "add %0, 0x1, %0\n\t" :
-	  "=r" (cnt) :
-	  "r" (tmp=0), "r" (tmp2=0), "r" (word));
+  __asm__ __volatile__("or %%g0, %1, %%g2\n\t"
+		       "1: and %%g2, 0x1, %%g1\n\t"
+		       "srl %%g2, 0x1, %%g2\n\t"
+		       "cmp %%g1, 0\n\t"
+		       "bne,a 1b\n\t"
+		       "add %0, 0x1, %0\n\t" :
+		       "=r" (cnt) :
+		       "r" (word) :
+		       "g1", "g2");
 
   return cnt;
 }
