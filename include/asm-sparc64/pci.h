@@ -14,16 +14,16 @@ struct pci_dev;
 /* Map kernel buffer using consistant mode DMA for PCI device.
  * Returns a 32-bit PCI DMA address.
  */
-extern u32 pci_map_consistant(struct pci_dev *, void *, int);
+extern u32 pci_map_consistant(struct pci_dev *, void *, long);
 
 /* Unmap a consistant DMA translation. */
-extern void pci_unmap_consistant(struct pci_dev *, u32, int);
+extern void pci_unmap_consistant(struct pci_dev *, u32, long);
 
 /* Map a single buffer for PCI DMA in streaming mode. */
-extern u32 pci_map_single(struct pci_dev *, void *, int);
+extern u32 pci_map_single(struct pci_dev *, void *, long);
 
 /* Unmap a single streaming mode DMA translation. */
-extern void pci_unmap_single(struct pci_dev *, u32, int);
+extern void pci_unmap_single(struct pci_dev *, u32, long);
 
 /* Map a set of buffers described by scatterlist in streaming
  * mode for PCI DMA.
@@ -36,7 +36,7 @@ extern void pci_unmap_sg(struct pci_dev *, struct scatterlist *, int);
 /* Make physical memory consistant for a single
  * streaming mode DMA translation after a transfer.
  */
-extern void pci_dma_sync_single(struct pci_dev *, u32, int);
+extern void pci_dma_sync_single(struct pci_dev *, u32, long);
 
 /* Make physical memory consistant for a set of streaming
  * mode DMA translations after a transfer.

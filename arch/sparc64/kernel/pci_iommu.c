@@ -1,4 +1,4 @@
-/* $Id: pci_iommu.c,v 1.2 1999-12-17 12:31:55 jj Exp $
+/* $Id: pci_iommu.c,v 1.3 1999-12-17 14:02:20 jj Exp $
  * pci_iommu.c: UltraSparc PCI controller IOM/STC support.
  *
  * Copyright (C) 1999 David S. Miller (davem@redhat.com)
@@ -108,7 +108,7 @@ static iopte_t *alloc_consistant_cluster(struct pci_iommu *iommu, unsigned long 
 /* Map kernel buffer at ADDR of size SZ using consistant mode
  * DMA for PCI device PDEV.  Return 32-bit PCI DMA address.
  */
-u32 pci_map_consistant(struct pci_dev *pdev, void *addr, int sz)
+u32 pci_map_consistant(struct pci_dev *pdev, void *addr, long sz)
 {
 	struct pcidev_cookie *pcp = pdev->sysdata;
 	struct pci_iommu *iommu = &pcp->pbm->parent->iommu;
@@ -151,7 +151,7 @@ u32 pci_map_consistant(struct pci_dev *pdev, void *addr, int sz)
 }
 
 /* Unmap a consistant DMA translation. */
-void pci_unmap_consistant(struct pci_dev *pdev, u32 bus_addr, int sz)
+void pci_unmap_consistant(struct pci_dev *pdev, u32 bus_addr, long sz)
 {
 	struct pcidev_cookie *pcp = pdev->sysdata;
 	struct pci_iommu *iommu = &pcp->pbm->parent->iommu;
@@ -182,7 +182,7 @@ void pci_unmap_consistant(struct pci_dev *pdev, u32 bus_addr, int sz)
 /* Map a single buffer at PTR of SZ bytes for PCI DMA
  * in streaming mode.
  */
-u32 pci_map_single(struct pci_dev *pdev, void *ptr, int sz)
+u32 pci_map_single(struct pci_dev *pdev, void *ptr, long sz)
 {
 	struct pcidev_cookie *pcp = pdev->sysdata;
 	struct pci_iommu *iommu = &pcp->pbm->parent->iommu;
@@ -222,7 +222,7 @@ u32 pci_map_single(struct pci_dev *pdev, void *ptr, int sz)
 }
 
 /* Unmap a single streaming mode DMA translation. */
-void pci_unmap_single(struct pci_dev *pdev, u32 bus_addr, int sz)
+void pci_unmap_single(struct pci_dev *pdev, u32 bus_addr, long sz)
 {
 	struct pcidev_cookie *pcp = pdev->sysdata;
 	struct pci_iommu *iommu = &pcp->pbm->parent->iommu;
@@ -487,7 +487,7 @@ void pci_unmap_sg(struct pci_dev *pdev, struct scatterlist *sglist, int nelems)
 /* Make physical memory consistant for a single
  * streaming mode DMA translation after a transfer.
  */
-void pci_dma_sync_single(struct pci_dev *pdev, u32 bus_addr, int sz)
+void pci_dma_sync_single(struct pci_dev *pdev, u32 bus_addr, long sz)
 {
 	struct pcidev_cookie *pcp = pdev->sysdata;
 	struct pci_iommu *iommu = &pcp->pbm->parent->iommu;
