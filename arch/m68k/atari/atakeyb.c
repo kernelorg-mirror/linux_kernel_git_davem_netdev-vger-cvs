@@ -23,6 +23,7 @@
 #include <linux/kd.h>
 #include <linux/random.h>
 #include <linux/init.h>
+#include <linux/kbd_ll.h>
 
 #include <asm/atariints.h>
 #include <asm/atarihw.h>
@@ -31,7 +32,6 @@
 #include <asm/atari_joystick.h>
 #include <asm/irq.h>
 
-extern void handle_scancode(unsigned char);
 extern int ovsc_switchmode;
 extern unsigned char mach_keyboard_type;
 static void atakeyb_rep( unsigned long ignore );
@@ -277,12 +277,10 @@ static unsigned int key_repeat_rate  = DEFAULT_KEYB_REP_RATE;
 static unsigned char rep_scancode;
 static struct timer_list atakeyb_rep_timer = { NULL, NULL, 0, 0, atakeyb_rep };
 
-extern struct pt_regs *pt_regs;
-
 static void atakeyb_rep( unsigned long ignore )
 
 {
-	pt_regs = NULL;
+	kbd_pt_regs = NULL;
 
 	/* Disable keyboard for the time we call handle_scancode(), else a race
 	 * in the keyboard tty queue may happen */
@@ -327,7 +325,7 @@ static void keyboard_interrupt(int irq, void *dummy, struct pt_regs *fp)
   int break_flag;
 
   /* save frame for register dump */
-  pt_regs = (struct pt_regs *)fp;
+  kbd_pt_regs = fp;
 
  repeat:
   if (acia.mid_ctrl & ACIA_IRQ)

@@ -1,4 +1,4 @@
-/* $Id: cgthree.c,v 1.18 1997-04-16 17:51:09 jj Exp $
+/* $Id: cgthree.c,v 1.19 1997-05-31 18:33:22 mj Exp $
  * cgtree.c: cg3 frame buffer driver
  *
  * Copyright (C) 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -12,15 +12,15 @@
 #include <linux/tty.h>
 #include <linux/malloc.h>
 #include <linux/proc_fs.h>
+#include <linux/vt_kern.h>
+#include <linux/selection.h>
+#include <linux/console_struct.h>
 
 #include <asm/sbus.h>
 #include <asm/io.h>
 #include <asm/fbio.h>
 #include <asm/pgtable.h>
 
-#include "../../char/vt_kern.h"
-#include "../../char/selection.h"
-#include "../../char/console_struct.h"
 #include "fb.h"
 #include "cg_common.h"
 

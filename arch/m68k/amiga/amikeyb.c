@@ -23,12 +23,11 @@
 #include <linux/random.h>
 #include <linux/kernel.h>
 #include <linux/init.h>
+#include <linux/kbd_ll.h>
 
 #include <asm/amigaints.h>
 #include <asm/amigahw.h>
 #include <asm/irq.h>
-
-extern void handle_scancode(unsigned char);
 
 #define AMIKEY_CAPS	(0x62)
 #define BREAK_MASK	(0x80)
@@ -178,15 +177,13 @@ static unsigned char rep_scancode;
 static void amikeyb_rep(unsigned long ignore);
 static struct timer_list amikeyb_rep_timer = {NULL, NULL, 0, 0, amikeyb_rep};
 
-extern struct pt_regs *pt_regs;
-
 static void amikeyb_rep(unsigned long ignore)
 {
     unsigned long flags;
     save_flags(flags);
     cli();
 
-    pt_regs = NULL;
+    kbd_pt_regs = NULL;
 
     amikeyb_rep_timer.expires = jiffies + key_repeat_rate;
     amikeyb_rep_timer.prev = amikeyb_rep_timer.next = NULL;
@@ -202,7 +199,7 @@ static void keyboard_interrupt(int irq, void *dummy, struct pt_regs *fp)
     static int reset_warning = 0;
 
     /* save frame for register dump */
-    pt_regs = (struct pt_regs *)fp;
+    kbd_pt_regs = fp;
 
     /* get and invert scancode (keyboard is active low) */
     scancode = ~ciaa.sdr;

@@ -1,11 +1,14 @@
 /* -*- linux-c -*-
  *
+ *	$Id$
+ *
  *	Linux Magic System Request Key Hacks
  *
  *	(c) 1997 Martin Mares <mj@atrey.karlin.mff.cuni.cz>
  *	based on ideas by Pavel Machek <pavel@atrey.karlin.mff.cuni.cz>
  */
 
+#include <linux/config.h>
 #include <linux/sched.h>
 #include <linux/interrupt.h>
 #include <linux/mm.h>
@@ -15,14 +18,13 @@
 #include <linux/major.h>
 #include <linux/reboot.h>
 #include <linux/sysrq.h>
+#include <linux/kbd_kern.h>
 #include <asm/ptrace.h>
 #include <asm/smp_lock.h>
 
 #ifdef CONFIG_APM
 #include <linux/apm_bios.h>
 #endif
-
-#include "kbd_kern.h"
 
 extern void wakeup_bdflush(int);
 extern void reset_vc(unsigned int);

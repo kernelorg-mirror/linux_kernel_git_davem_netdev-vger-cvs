@@ -1,4 +1,4 @@
-/* $Id: leo.c,v 1.15 1997-04-14 17:04:54 jj Exp $
+/* $Id: leo.c,v 1.16 1997-05-31 18:33:23 mj Exp $
  * leo.c: SUNW,leo 24/8bit frame buffer driver
  *
  * Copyright (C) 1996 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -9,6 +9,9 @@
 #include <linux/tty.h>
 #include <linux/malloc.h>
 #include <linux/proc_fs.h>
+#include <linux/vt_kern.h>
+#include <linux/selection.h>
+#include <linux/console_struct.h>
 
 #include <asm/sbus.h>
 #include <asm/io.h>
@@ -17,9 +20,6 @@
 #include <asm/delay.h>
 #include <asm/uaccess.h>
 
-#include "../../char/vt_kern.h"
-#include "../../char/selection.h"
-#include "../../char/console_struct.h"
 #include "fb.h"
 #include "cg_common.h"
 

@@ -1,11 +1,13 @@
 /* -*- linux-c -*-
  *
- *	$Id$
+ *	$Id: sysrq.h,v 1.1 1997/05/29 16:35:18 mj Exp $
  *
  *	Linux Magic System Request Key Hacks
  *
  *	(c) 1997 Martin Mares <mj@atrey.karlin.mff.cuni.cz>
  */
+
+#include <linux/config.h>
 
 extern int emergency_sync_scheduled;
 
