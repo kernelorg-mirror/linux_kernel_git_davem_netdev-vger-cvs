@@ -1,4 +1,4 @@
-/* $Id: elf.h,v 1.10 1997-09-24 07:42:30 rth Exp $ */
+/* $Id: elf.h,v 1.11 1997-09-25 02:21:28 davem Exp $ */
 #ifndef __ASM_SPARC64_ELF_H
 #define __ASM_SPARC64_ELF_H
 
@@ -53,7 +53,9 @@ typedef unsigned long elf_fpregset_t;
    instruction set this cpu supports.  This could be done in userspace,
    but it's not easy, and we've already done it here.  */
 
-#define ELF_HWCAP	(0)
+/* On Ultra, we support all of the capabilities. */
+#define ELF_HWCAP	(HWCAP_SPARC_FLUSH | HWCAP_SPARC_STBAR | \
+			 HWCAP_SPARC_SWAP | HWCAP_SPARC_MULDIV)
 
 /* This yields a string that ld.so will use to load implementation
    specific libraries for optimization.  This is more specific in

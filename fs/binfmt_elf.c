@@ -113,7 +113,7 @@ create_elf_tables(char *p, int argc, int envc,
 	elf_caddr_t *envp;
 	elf_addr_t *sp, *csp;
 
-	char *k_platform, *u_platform;
+	char *k_platform, *u_platform = NULL;
 	long hwcap;
 	size_t platform_len = 0;
 	
@@ -160,7 +160,7 @@ create_elf_tables(char *p, int argc, int envc,
 
 	if (k_platform) {
 		sp -= 2;
-		NEW_AUX_ENT(1, AT_PLATFORM, (elf_addr_t) u_platform);
+		NEW_AUX_ENT(1, AT_PLATFORM, (elf_addr_t)(unsigned long) u_platform);
 	}
 	NEW_AUX_ENT(0, AT_HWCAP, hwcap);
 
