@@ -4,7 +4,7 @@
  * switching to graphics mode happens at boot time (while
  * running in real mode, see arch/i386/video.S).
  *
- * (c) 1998 Gerd Knorr <kraxel@cs.tu-berlin.de>
+ * (c) 1998 Gerd Knorr <kraxel@goldbach.in-berlin.de>
  *
  */
 
@@ -94,8 +94,8 @@ static union {
 static int             inverse   = 0;
 static int             currcon   = 0;
 
-static int             pmi_setpal = 1;	/* pmi for palette changes ??? */
-static int             ypan       = 1;
+static int             pmi_setpal = 0;	/* pmi for palette changes ??? */
+static int             ypan       = 0;
 static int             ywrap      = 0;
 static unsigned short  *pmi_base  = 0;
 static void            (*pmi_start)(void);
@@ -453,8 +453,10 @@ void vesafb_setup(char *options, int *ints)
 			ywrap=0,ypan=1;
 		else if (! strcmp(this_opt, "ywrap"))
 			ywrap=1,ypan=0;
-		else if (! strcmp(this_opt, "nopal"))
+		else if (! strcmp(this_opt, "vgapal"))
 			pmi_setpal=0;
+		else if (! strcmp(this_opt, "pmipal"))
+			pmi_setpal=1;
 		else if (!strncmp(this_opt, "font:", 5))
 			strcpy(fb_info.fontname, this_opt+5);
 	}
