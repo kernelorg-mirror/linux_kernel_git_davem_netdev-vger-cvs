@@ -87,7 +87,6 @@ int prep_cmos_clock_write(unsigned long val, int addr)
 	printk("Unknown machine in prep_cmos_clock_write()!\n");
 	return -1;
 }
-
 #define TICK_SIZE tick
 #define FEBRUARY	2
 #define	STARTOFTIME	1970
@@ -101,6 +100,7 @@ static int      month_days[12] = {
 	31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31
 };
 
+#if 0
 static unsigned long do_slow_gettimeoffset(void)
 {
 	int count;
@@ -121,8 +121,6 @@ static unsigned long do_slow_gettimeoffset(void)
 	count = (count + LATCH/2) / LATCH;
 	return offset + count;
 }
-
-#if 0
 static unsigned long (*do_gettimeoffset)(void) = do_slow_gettimeoffset;
 
 /*
@@ -198,16 +196,16 @@ int prep_set_rtc_time(unsigned long nowtime)
 {
 	unsigned char save_control, save_freq_select;
 	struct rtc_time tm;
-
+printk("prep set rtc time\n");
 	to_tm(nowtime, &tm);
 
 	save_control = prep_cmos_clock_read(RTC_CONTROL); /* tell the clock it's being set */
 
-	CMOS_WRITE((save_control|RTC_SET), RTC_CONTROL);
+	prep_cmos_clock_write((save_control|RTC_SET), RTC_CONTROL);
 
 	save_freq_select = prep_cmos_clock_read(RTC_FREQ_SELECT); /* stop and reset prescaler */
 	
-	CMOS_WRITE((save_freq_select|RTC_DIV_RESET2), RTC_FREQ_SELECT);
+	prep_cmos_clock_write((save_freq_select|RTC_DIV_RESET2), RTC_FREQ_SELECT);
 
         tm.tm_year -= 1900;
 	if (!(save_control & RTC_DM_BINARY) || RTC_ALWAYS_BCD) {
@@ -218,12 +216,12 @@ int prep_set_rtc_time(unsigned long nowtime)
 		BIN_TO_BCD(tm.tm_mday);
 		BIN_TO_BCD(tm.tm_year);
 	}
-	CMOS_WRITE(tm.tm_sec,RTC_SECONDS);
-	CMOS_WRITE(tm.tm_min,RTC_MINUTES);
-	CMOS_WRITE(tm.tm_hour,RTC_HOURS);
-	CMOS_WRITE(tm.tm_mon,RTC_MONTH);
-	CMOS_WRITE(tm.tm_mday,RTC_DAY_OF_MONTH);
-	CMOS_WRITE(tm.tm_year,RTC_YEAR);
+	prep_cmos_clock_write(tm.tm_sec,RTC_SECONDS);
+	prep_cmos_clock_write(tm.tm_min,RTC_MINUTES);
+	prep_cmos_clock_write(tm.tm_hour,RTC_HOURS);
+	prep_cmos_clock_write(tm.tm_mon,RTC_MONTH);
+	prep_cmos_clock_write(tm.tm_mday,RTC_DAY_OF_MONTH);
+	prep_cmos_clock_write(tm.tm_year,RTC_YEAR);
 	
 	/* The following flags have to be released exactly in this order,
 	 * otherwise the DS12887 (popular MC146818A clone with integrated
@@ -232,8 +230,8 @@ int prep_set_rtc_time(unsigned long nowtime)
 	 * the Dallas Semiconductor data sheets, but who believes data
 	 * sheets anyway ...                           -- Markus Kuhn
 	 */
-	CMOS_WRITE(save_control, RTC_CONTROL);
-	CMOS_WRITE(save_freq_select, RTC_FREQ_SELECT);
+	prep_cmos_clock_write(save_control, RTC_CONTROL);
+	prep_cmos_clock_write(save_freq_select, RTC_FREQ_SELECT);
 
 	if ( (time_state == TIME_ERROR) || (time_state == TIME_BAD) )
 		time_state = TIME_OK;

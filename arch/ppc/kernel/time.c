@@ -1,5 +1,5 @@
 /*
- * $Id: time.c,v 1.4 1997/08/03 06:14:48 cort Exp $
+ * $Id: time.c,v 1.5 1997/08/03 07:30:07 cort Exp $
  * Common time routines among all ppc machines.
  *
  * Written by Cort Dougan (cort@cs.nmt.edu) to merge
@@ -28,6 +28,9 @@
 
 /* this is set to the appropriate pmac/prep func in init_IRQ() */
 int (*set_rtc_time)(unsigned long);
+
+/* keep track of when we need to update the rtc */
+unsigned long last_rtc_update = 0;
 
 /* The decrementer counts down by 128 every 128ns on a 601. */
 #define DECREMENTER_COUNT_601	(1000000000 / HZ)
@@ -71,10 +74,15 @@ void timer_interrupt(struct pt_regs * regs)
 		while ((d = get_dec()) == dval)
 			;
 		set_dec(d + decrementer_count);
-		/*
-		 * Should update the rtc here -- Cort
-		 */
 		do_timer(regs);
+		/*
+		 * update the rtc when needed
+		 */
+		if ( xtime.tv_sec > last_rtc_update + 660 )
+			if (set_rtc_time(xtime.tv_sec) == 0)
+				last_rtc_update = xtime.tv_sec;
+			else
+				last_rtc_update = xtime.tv_sec - 600; /* do it again in 60 s */
 	}
 }
 
@@ -102,6 +110,8 @@ void do_settimeofday(struct timeval *tv)
 	unsigned long flags;
 	int frac_tick;
 	
+	last_rtc_update = 0; /* so the rtc gets updated soon */
+	
 	frac_tick = tv->tv_usec % (1000000 / HZ);
 	save_flags(flags);
 	cli();
@@ -120,6 +130,11 @@ time_init(void)
 	{
 		xtime.tv_sec = prep_get_rtc_time();
 		xtime.tv_usec = 0;
+		/*
+		 * mark the rtc/on-chip timer as in sync
+		 * so we don't update right away
+		 */
+		last_rtc_update = xtime.tv_sec;
 	}
 		
 	if ((_get_PVR() >> 16) == 1) {
@@ -152,10 +167,11 @@ time_init(void)
  * but on prep we have to figure it out.
  * -- Cort
  */
+int calibrate_done = 0;
+volatile int *done_ptr = &calibrate_done;
 void prep_calibrate_decr(void)
 {
 	unsigned long flags;
-	unsigned long cnt = 0xf8000000;
 	
 	save_flags(flags);
 	
@@ -170,35 +186,31 @@ void prep_calibrate_decr(void)
 	if (request_irq(0, prep_calibrate_decr_handler, 0, "timer", NULL) != 0)
 		panic("Could not allocate timer IRQ!");
 	__sti();
-	while ( cnt++ ) ; /* nothing */
+	while ( ! *done_ptr ) /* nothing */; /* wait for calibrate */
         restore_flags(flags);
 	free_irq( 0, NULL);
 }
 
 void prep_calibrate_decr_handler(int irq, void *dev, struct pt_regs * regs)
 {
-	static unsigned long t1 = 0, t2 = 0;
 	int freq, divisor;
+	static unsigned long t1 = 0, t2 = 0;
 
 	if ( !t1 )
 		t1 = get_dec();
 	else if (!t2)
 	{
 		t2 = get_dec();
-		printk("diff %lu %lu = %lu\n", t1, t2, t2-t1);
-		t2 = t2-t1;  /* decr's in 1/HZ */
-		t2 = t2*HZ; /* make t2 units of Hz */
-		printk("Calibrated Decr: %luMHz\n",
-		       t2>>20);
-/* this doesn't work correctly right now - this approximates */		
-t2 = (67<<20)/4;
+		t2 = t1-t2;  /* decr's in 1/HZ */
+		t2 = t2*HZ;  /* # decrs in 1s - thus in Hz */
 		freq = t2 * 60;	/* try to make freq/1e6 an integer */
 		divisor = 60;
-		printk("time_init: decrementer frequency = %d/%d\n",
-		       freq, divisor);
+		printk("time_init: decrementer frequency = %d/%d (%luMHz)\n",
+		       freq, divisor,t2>>20);
 		decrementer_count = freq / HZ / divisor;
 		count_period_num = divisor;
 		count_period_den = freq / 1000000;
+		*done_ptr = 1;
 	}
 }
 
