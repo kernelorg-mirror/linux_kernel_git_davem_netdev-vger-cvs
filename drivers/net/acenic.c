@@ -2508,7 +2508,7 @@ pci_map_single_high(struct pci_dev *hwdev, struct page *page,
 		(dmaaddr_high_t) PAGE_SIZE +
 			offset;
 
-	return phys+PCI_RAM_OFFSET;
+	return phys+DMAADDR_OFFSET;
 }
 
 #else
