@@ -18,10 +18,11 @@
 
 extern unsigned long io_base;
 #define SLOW_DOWN_IO
-
 #define _IO_BASE io_base
+
+extern unsigned long pci_dram_offset;
 #undef PCI_DRAM_OFFSET
-#define PCI_DRAM_OFFSET  _IO_BASE
+#define PCI_DRAM_OFFSET  pci_dram_offset
 
 #define readb(addr) (*(volatile unsigned char *) (addr))
 #define readw(addr) ld_le16((volatile unsigned short *)(addr))

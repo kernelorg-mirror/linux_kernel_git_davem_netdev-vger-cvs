@@ -24,7 +24,7 @@
 typedef unsigned short ide_ioreg_t;
 void ide_init_hwif_ports(ide_ioreg_t *p, ide_ioreg_t base, int *irq);
 
-#ifdef CONFIG_PREP
+#if defined(CONFIG_PREP) || defined(CONFIG_CHRP)
 
 
 static __inline__ int ide_default_irq(ide_ioreg_t base)
