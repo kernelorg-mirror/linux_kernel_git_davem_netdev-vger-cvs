@@ -360,16 +360,16 @@ sun_mouse_ioctl (struct inode *inode, struct file *file, unsigned int cmd, unsig
 	case _IOR('v', 2, int):
 		i = verify_area (VERIFY_WRITE, (void *)arg, sizeof (int));
 		if (i) return i;
-		*(int *)arg = sunmouse.vuid_mode;
+		put_user(sunmouse.vuid_mode, (int *) arg);
 		break;
 
 		/* VUIDSFORMAT - Set input device byte stream format*/
 	case _IOW('v', 1, int):
 		i = verify_area (VERIFY_READ, (void *)arg, sizeof (int));
 	        if (i) return i;
-		i = *(int *) arg;
+		i = get_user((int *) arg);
 		if (i == VUID_NATIVE || i == VUID_FIRM_EVENT){
-			sunmouse.vuid_mode = *(int *)arg;
+			sunmouse.vuid_mode = get_user((int *)arg);
 			sunmouse.head = sunmouse.tail = 0;
 		} else
 			return -EINVAL;
