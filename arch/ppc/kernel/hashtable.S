@@ -1,7 +1,7 @@
 /*
  *  arch/ppc/kernel/hashtable.S
  *
- *  $Id: hashtable.S,v 1.2 1999/08/23 02:53:17 paulus Exp $
+ *  $Id: hashtable.S,v 1.3 1999/09/05 11:56:27 paulus Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -57,7 +57,7 @@ hash_page:
 	lis	r2,hash_table_lock@h
 	ori	r2,r2,hash_table_lock@l
  	tophys(r2,r2)
-	lis	r6,100000000@h
+	lis	r6,0x0fff0000@h
 	mtctr	r6
 	lwz	r0,PROCESSOR-THREAD(r5)
 	or	r0,r0,r6
