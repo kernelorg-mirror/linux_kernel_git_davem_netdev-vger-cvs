@@ -64,8 +64,6 @@
 
 #define OHCI_USE_NPS		// force NoPowerSwitching mode
 // #define OHCI_VERBOSE_DEBUG	/* not always helpful */
-// #define OHCI_MEM_SLAB
-// #define OHCI_MEM_FLAGS	SLAB_POISON	/* no redzones; see mm/slab.c */
 
 #include "usb-ohci.h"
 
@@ -92,6 +90,149 @@ static LIST_HEAD (ohci_hcd_list);
 static spinlock_t usb_ed_lock = SPIN_LOCK_UNLOCKED;
 
 /*-------------------------------------------------------------------------*
+ * DMA'able object allocator
+ *-------------------------------------------------------------------------*/
+ 
+static void *chunk_dma_to_cpu(struct obj_pool *pool, dma_addr_t busaddr)
+{
+	unsigned int hash = CHUNK_HASH(busaddr);
+	struct chunk_desc *p;
+	unsigned long flags;
+
+	spin_lock_irqsave(&pool->lock, flags);
+
+	p = pool->chunk_hash[hash];
+	while (p) {
+		if (busaddr >= p->dma_base &&
+		    busaddr < (p->dma_base + CHUNK_SIZE))
+			break;
+
+		p = p->next;
+	}
+
+	spin_unlock_irqrestore(&pool->lock, flags);
+
+	if (p)
+		return p->cpu_base +
+			(busaddr - p->dma_base);
+	else
+		return NULL;
+}
+
+/* Allocate object from POOL, on success the bus address is returned in HANDLE. */
+static void *obj_alloc(struct obj_pool *pool, dma_addr_t *handle)
+{
+	unsigned long flags;
+
+	spin_lock_irqsave(&pool->lock, flags);
+
+	if (pool->free_list != NULL) {
+		struct obj_list *p = pool->free_list;
+		pool->free_list = p->next;
+
+		spin_unlock_irqrestore(&pool->lock, flags);
+
+		*handle = p->obj_addr;
+		return OBJ_TO_PTR(p, pool);
+	} else {
+		struct chunk_desc *desc = kmalloc(sizeof(*desc), GFP_ATOMIC);
+		unsigned int hash;
+		void *objs;
+		int off;
+
+		if (!desc) {
+			spin_unlock_irqrestore(&pool->lock, flags);
+			return NULL;
+		}
+
+		desc->cpu_base = objs =
+			pci_alloc_consistent(pool->pdev, CHUNK_SIZE, &desc->dma_base);
+		if (!objs) {
+			kfree(desc);
+			spin_unlock_irqrestore(&pool->lock, flags);
+			return NULL;
+		}
+
+		hash = CHUNK_HASH(desc->dma_base);
+		desc->next = pool->chunk_hash[hash];
+		pool->chunk_hash[hash] = desc;
+
+		for (off = pool->rounded_size;
+		     off <= (PAGE_SIZE - pool->rounded_size);
+		     off += pool->rounded_size) {
+			struct obj_list *this = PTR_TO_OBJ(objs + off, pool);
+
+			this->next = pool->free_list;
+			this->obj_addr = (desc->dma_base + off);
+			pool->free_list = this;
+		}
+		spin_unlock_irqrestore(&pool->lock, flags);
+
+		*handle = PTR_TO_OBJ(objs, pool)->obj_addr = desc->dma_base;
+		return objs;
+	}
+}
+
+/* Free object P to POOL. */
+static void obj_free(struct obj_pool *pool, void *p)
+{
+	struct obj_list *obj = PTR_TO_OBJ(p, pool);
+	unsigned long flags;
+
+	spin_lock_irqsave(&pool->lock, flags);
+
+	obj->next = pool->free_list;
+	pool->free_list = obj;
+
+	spin_unlock_irqrestore(&pool->lock, flags);
+}
+
+/* Initialize POOL, for PCI device PDEV and objects of SIZE bytes. */
+static void obj_pool_init(struct obj_pool *pool, struct pci_dev *pdev, int size)
+{
+	int i, rounded_size;
+
+	spin_lock_init(&pool->lock);
+
+	for (i = 0; i < CHUNK_HASH_SIZE; i++)
+		pool->chunk_hash[i] = NULL;
+	pool->free_list = NULL;
+
+	size += sizeof(struct obj_list);
+	for (rounded_size = 1; rounded_size; rounded_size <<= 1)
+		if (rounded_size >= size)
+			break;
+	pool->rounded_size = rounded_size;
+	pool->pdev = pdev;
+}
+
+/* Liberate all memory assosciated with POOL. */
+static void obj_pool_shutdown(struct obj_pool *pool)
+{
+	unsigned long flags;
+	int i;
+
+	spin_lock_irqsave(&pool->lock, flags);
+
+	for (i = 0; i < CHUNK_HASH_SIZE; i++) {
+		struct chunk_desc *desc = pool->chunk_hash[i];
+
+		while (desc) {
+			struct chunk_desc *next = desc->next;
+
+			pci_free_consistent(pool->pdev, CHUNK_SIZE,
+					    desc->cpu_base, desc->dma_base);
+			kfree(desc);
+			desc = next;
+		}
+		pool->chunk_hash[i] = NULL;
+	}
+	pool->free_list = NULL;
+
+	spin_unlock_irqrestore(&pool->lock, flags);
+}
+
+/*-------------------------------------------------------------------------*
  * URB support functions 
  *-------------------------------------------------------------------------*/ 
  
@@ -102,9 +243,8 @@ static void urb_free_priv (struct ohci *hc, urb_priv_t * urb_priv)
 	int i;
 
 	for (i = 0; i < urb_priv->length; i++) {
-		if (urb_priv->td [i]) {
-			td_free (hc, urb_priv->td [i]);
-		}
+		if (urb_priv->td [i])
+			obj_free(&hc->td_pool, urb_priv->td[i]);
 	}
 
 	kfree (urb_priv);
@@ -533,12 +673,17 @@ static int sohci_submit_urb (urb_t * urb)
 
 	/* allocate the TDs */
 	for (i = 0; i < size; i++) { 
-		urb_priv->td[i] = td_alloc (ohci);
+		dma_addr_t bus_addr;
+
+		urb_priv->td[i] = obj_alloc(&ohci->td_pool, &bus_addr);
 		if (!urb_priv->td[i]) {
+			while (--i >= 0)
+				obj_free(&ohci->td_pool, urb_priv->td[i]);
 			urb_free_priv (ohci, urb_priv);
 			usb_dec_dev_use (urb->dev);	
 			return -ENOMEM;
 		}
+		urb_priv->td[i]->td_dma = bus_addr;
 	}	
 
 	if (ed->state == ED_NEW || (ed->state & ED_DEL)) {
@@ -684,17 +829,20 @@ static int sohci_unlink_urb (urb_t * urb)
 
 static int sohci_alloc_dev (struct usb_device *usb_dev)
 {
+	ohci_t * ohci = usb_dev->bus->hcpriv;
 	struct ohci_device * dev;
+	dma_addr_t bus_addr;
+	int i;
 
-	/* FIXME:  ED allocation with pci_consistent memory
-	 * must know the controller ... either pass it in here,
-	 * or decouple ED allocation from dev allocation.
-	 */
-	dev = dev_alloc (NULL);
+	dev = obj_alloc(&ohci->dev_pool, &bus_addr);
 	if (!dev)
 		return -ENOMEM;
 		
 	memset (dev, 0, sizeof (*dev));
+	for (i = 0; i < NUM_EDS; i++) {
+		dev->ed[i].ed_dma = bus_addr;
+		bus_addr += sizeof(ed_t);
+	}
 
 	usb_dev->hcpriv = dev;
 
@@ -782,7 +930,7 @@ static int sohci_free_dev (struct usb_device * usb_dev)
 	}
 
 	/* free device, and associated EDs */
-	dev_free (dev);
+	obj_free(&ohci->dev_pool, dev);
 
 	return 0;
 }
@@ -876,9 +1024,9 @@ static int ep_link (ohci_t * ohci, ed_t * edi)
 	case PIPE_CONTROL:
 		ed->hwNextED = 0;
 		if (ohci->ed_controltail == NULL) {
-			writel (virt_to_bus (ed), &ohci->regs->ed_controlhead);
+			writel (ed->ed_dma, &ohci->regs->ed_controlhead);
 		} else {
-			ohci->ed_controltail->hwNextED = cpu_to_le32 (virt_to_bus (ed));
+			ohci->ed_controltail->hwNextED = cpu_to_le32 (ed->ed_dma);
 		}
 		ed->ed_prev = ohci->ed_controltail;
 		if (!ohci->ed_controltail && !ohci->ed_rm_list[0] &&
@@ -892,9 +1040,9 @@ static int ep_link (ohci_t * ohci, ed_t * edi)
 	case PIPE_BULK:
 		ed->hwNextED = 0;
 		if (ohci->ed_bulktail == NULL) {
-			writel (virt_to_bus (ed), &ohci->regs->ed_bulkhead);
+			writel (ed->ed_dma, &ohci->regs->ed_bulkhead);
 		} else {
-			ohci->ed_bulktail->hwNextED = cpu_to_le32 (virt_to_bus (ed));
+			ohci->ed_bulktail->hwNextED = cpu_to_le32 (ed->ed_dma);
 		}
 		ed->ed_prev = ohci->ed_bulktail;
 		if (!ohci->ed_bulktail && !ohci->ed_rm_list[0] &&
@@ -915,11 +1063,11 @@ static int ep_link (ohci_t * ohci, ed_t * edi)
 		for (i = 0; i < ep_rev (6, interval); i += inter) {
 			inter = 1;
 			for (ed_p = &(ohci->hcca.int_table[ep_rev (5, i) + int_branch]); 
-				(*ed_p != 0) && (((ed_t *) bus_to_virt (le32_to_cpup (ed_p)))->int_interval >= interval); 
-				ed_p = &(((ed_t *) bus_to_virt (le32_to_cpup (ed_p)))->hwNextED)) 
-					inter = ep_rev (6, ((ed_t *) bus_to_virt (le32_to_cpup (ed_p)))->int_interval);
+				(*ed_p != 0) && (((ed_t *) chunk_dma_to_cpu (&ohci->dev_pool, le32_to_cpup (ed_p)))->int_interval >= interval); 
+				ed_p = &(((ed_t *) chunk_dma_to_cpu (&ohci->dev_pool, le32_to_cpup (ed_p)))->hwNextED)) 
+					inter = ep_rev (6, ((ed_t *) chunk_dma_to_cpu (&ohci->dev_pool, le32_to_cpup (ed_p)))->int_interval);
 			ed->hwNextED = *ed_p; 
-			*ed_p = cpu_to_le32 (virt_to_bus (ed));
+			*ed_p = cpu_to_le32 (ed->ed_dma);
 		}
 #ifdef DEBUG
 		ep_print_int_eds (ohci, "LINK_INT");
@@ -930,16 +1078,16 @@ static int ep_link (ohci_t * ohci, ed_t * edi)
 		ed->hwNextED = 0;
 		ed->int_interval = 1;
 		if (ohci->ed_isotail != NULL) {
-			ohci->ed_isotail->hwNextED = cpu_to_le32 (virt_to_bus (ed));
+			ohci->ed_isotail->hwNextED = cpu_to_le32 (ed->ed_dma);
 			ed->ed_prev = ohci->ed_isotail;
 		} else {
 			for ( i = 0; i < 32; i += inter) {
 				inter = 1;
 				for (ed_p = &(ohci->hcca.int_table[ep_rev (5, i)]); 
 					*ed_p != 0; 
-					ed_p = &(((ed_t *) bus_to_virt (le32_to_cpup (ed_p)))->hwNextED)) 
-						inter = ep_rev (6, ((ed_t *) bus_to_virt (le32_to_cpup (ed_p)))->int_interval);
-				*ed_p = cpu_to_le32 (virt_to_bus (ed));	
+					ed_p = &(((ed_t *) chunk_dma_to_cpu (&ohci->dev_pool, le32_to_cpup (ed_p)))->hwNextED)) 
+						inter = ep_rev (6, ((ed_t *) chunk_dma_to_cpu (&ohci->dev_pool, le32_to_cpup (ed_p)))->int_interval);
+				*ed_p = cpu_to_le32 (ed->ed_dma);	
 			}	
 			ed->ed_prev = NULL;
 		}	
@@ -983,7 +1131,7 @@ static int ep_unlink (ohci_t * ohci, ed_t * ed)
 		if (ohci->ed_controltail == ed) {
 			ohci->ed_controltail = ed->ed_prev;
 		} else {
-			((ed_t *) bus_to_virt (le32_to_cpup (&ed->hwNextED)))->ed_prev = ed->ed_prev;
+			((ed_t *) chunk_dma_to_cpu (&ohci->dev_pool, le32_to_cpup (&ed->hwNextED)))->ed_prev = ed->ed_prev;
 		}
 		break;
       
@@ -1000,7 +1148,7 @@ static int ep_unlink (ohci_t * ohci, ed_t * ed)
 		if (ohci->ed_bulktail == ed) {
 			ohci->ed_bulktail = ed->ed_prev;
 		} else {
-			((ed_t *) bus_to_virt (le32_to_cpup (&ed->hwNextED)))->ed_prev = ed->ed_prev;
+			((ed_t *) chunk_dma_to_cpu (&ohci->dev_pool, le32_to_cpup (&ed->hwNextED)))->ed_prev = ed->ed_prev;
 		}
 		break;
       
@@ -1011,9 +1159,9 @@ static int ep_unlink (ohci_t * ohci, ed_t * ed)
 		for (i = 0; i < ep_rev (6, interval); i += inter) {
 			for (ed_p = &(ohci->hcca.int_table[ep_rev (5, i) + int_branch]), inter = 1; 
 				(*ed_p != 0) && (*ed_p != ed->hwNextED); 
-				ed_p = &(((ed_t *) bus_to_virt (le32_to_cpup (ed_p)))->hwNextED), 
-				inter = ep_rev (6, ((ed_t *) bus_to_virt (le32_to_cpup (ed_p)))->int_interval)) {				
-					if(((ed_t *) bus_to_virt (le32_to_cpup (ed_p))) == ed) {
+				ed_p = &(((ed_t *) chunk_dma_to_cpu (&ohci->dev_pool, le32_to_cpup (ed_p)))->hwNextED), 
+				inter = ep_rev (6, ((ed_t *) chunk_dma_to_cpu (&ohci->dev_pool, le32_to_cpup (ed_p)))->int_interval)) {				
+					if (le32_to_cpup (ed_p) == ed->ed_dma) {
 			  			*ed_p = ed->hwNextED;		
 			  			break;
 			  		}
@@ -1030,7 +1178,7 @@ static int ep_unlink (ohci_t * ohci, ed_t * ed)
 		if (ohci->ed_isotail == ed)
 			ohci->ed_isotail = ed->ed_prev;
 		if (ed->hwNextED != 0) 
-		    ((ed_t *) bus_to_virt (le32_to_cpup (&ed->hwNextED)))->ed_prev = ed->ed_prev;
+		    ((ed_t *) chunk_dma_to_cpu (&ohci->dev_pool, le32_to_cpup (&ed->hwNextED)))->ed_prev = ed->ed_prev;
 				    
 		if (ed->ed_prev != NULL) {
 			ed->ed_prev->hwNextED = ed->hwNextED;
@@ -1038,9 +1186,9 @@ static int ep_unlink (ohci_t * ohci, ed_t * ed)
 			for (i = 0; i < 32; i++) {
 				for (ed_p = &(ohci->hcca.int_table[ep_rev (5, i)]); 
 						*ed_p != 0; 
-						ed_p = &(((ed_t *) bus_to_virt (le32_to_cpup (ed_p)))->hwNextED)) {
-					// inter = ep_rev (6, ((ed_t *) bus_to_virt (le32_to_cpup (ed_p)))->int_interval);
-					if(((ed_t *) bus_to_virt (le32_to_cpup (ed_p))) == ed) {
+						ed_p = &(((ed_t *) chunk_dma_to_cpu (&ohci->dev_pool, le32_to_cpup (ed_p)))->hwNextED)) {
+					// inter = ep_rev (6, ((ed_t *) chunk_dma_to_cpu (&ohci->dev_pool, le32_to_cpup (ed_p)))->int_interval);
+					if (le32_to_cpup (ed_p) == ed->ed_dma) {
 						*ed_p = ed->hwNextED;		
 						break;
 					}
@@ -1086,15 +1234,19 @@ static ed_t * ep_add_ed (struct usb_device * usb_dev, unsigned int pipe, int int
 	}
 	
 	if (ed->state == ED_NEW) {
+		dma_addr_t bus_addr;
+
 		ed->hwINFO = cpu_to_le32 (OHCI_ED_SKIP); /* skip ed */
   		/* dummy td; end of td list for ed */
-		td = td_alloc (ohci);
+		td = obj_alloc (&ohci->td_pool, &bus_addr);
   		if (!td) {
 			/* out of memory */
 			spin_unlock_irqrestore (&usb_ed_lock, flags);
 			return NULL;
 		}
-		ed->hwTailP = cpu_to_le32 (virt_to_bus (td));
+		td->td_dma = bus_addr;
+
+		ed->hwTailP = cpu_to_le32 (td->td_dma);
 		ed->hwHeadP = ed->hwTailP;	
 		ed->state = ED_UNLINK;
 		ed->type = usb_pipetype (pipe);
@@ -1167,6 +1319,7 @@ static void ep_rm_ed (struct usb_device * usb_dev, ed_t * ed)
 
 static void td_fill (unsigned int info, void * data, int len, urb_t * urb, int index)
 {
+	ohci_t * ohci = (ohci_t *) urb->dev->bus->hcpriv;
 	volatile td_t  * td, * td_pt;
 	urb_priv_t * urb_priv = urb->hcpriv;
 
@@ -1178,27 +1331,29 @@ static void td_fill (unsigned int info, void * data, int len, urb_t * urb, int i
 	td_pt = urb_priv->td [index];
 	/* fill the old dummy TD */
 	td = urb_priv->td [index] = (td_t *)
-		bus_to_virt (le32_to_cpup (&urb_priv->ed->hwTailP) & 0xfffffff0);
+		chunk_dma_to_cpu (&ohci->td_pool, le32_to_cpup (&urb_priv->ed->hwTailP) & 0xfffffff0);
 	td->ed = urb_priv->ed;
 	td->next_dl_td = NULL;
 	td->index = index;
 	td->urb = urb; 
 	td->hwINFO = cpu_to_le32 (info);
+	td->data_dma = 0;
+	if (data && len) {
+		/* XXX Figure out direction... -DaveM XXX */
+		td->data_dma = pci_map_single(ohci->ohci_dev, data, len, PCI_DMA_BIDIRECTIONAL);
+	}
 	if ((td->ed->type) == PIPE_ISOCHRONOUS) {
-		td->hwCBP = cpu_to_le32 (((!data || !len)
-			? 0
-			: virt_to_bus (data)) & 0xFFFFF000);
+		td->hwCBP = cpu_to_le32 (td->data_dma & 0xFFFFF000);
 		td->ed->last_iso = info & 0xffff;
 	} else {
-		td->hwCBP = cpu_to_le32 (((!data || !len)
-			? 0
-			: virt_to_bus (data))); 
+		td->hwCBP = cpu_to_le32 (td->data_dma);
 	}			
-	td->hwBE = cpu_to_le32 ((!data || !len )
-		? 0
-		: virt_to_bus (data + len - 1));
-	td->hwNextTD = cpu_to_le32 (virt_to_bus (td_pt));
-	td->hwPSW [0] = cpu_to_le16 ((virt_to_bus (data) & 0x0FFF) | 0xE000);
+	if (td->data_dma)
+		td->hwBE = cpu_to_le32(td->data_dma + len - 1);
+	else
+		td->hwBE = 0;
+	td->hwNextTD = cpu_to_le32 (td_pt->td_dma);
+	td->hwPSW [0] = cpu_to_le16 ((td->data_dma & 0x0FFF) | 0xE000);
 	td_pt->hwNextTD = 0;
 	td->ed->hwTailP = td->hwNextTD;
 }
@@ -1280,7 +1435,9 @@ static void td_submit_urb (urb_t * urb)
  *-------------------------------------------------------------------------*/
 
 
-/* calculate the transfer length and update the urb */
+/* Calculate the transfer length and update the urb, this also frees up the
+ * DMA mapping if any.
+ */
 
 static void dl_transfer_length(td_t * td)
 {
@@ -1317,12 +1474,21 @@ static void dl_transfer_length(td_t * td)
 				((td->index == 0) || (td->index == urb_priv->length - 1)))) {
  			if (tdBE != 0) {
  				if (td->hwCBP == 0)
-					urb->actual_length = bus_to_virt (tdBE) - urb->transfer_buffer + 1;
+					urb->actual_length = tdBE - td->data_dma + 1;
   				else
-					urb->actual_length = bus_to_virt (tdCBP) - urb->transfer_buffer;
+					urb->actual_length = tdCBP - td->data_dma;
 			}
   		}
   	}
+
+	if (td->data_dma != 0) {
+		ohci_t * ohci = (ohci_t *) urb->dev->bus->hcpriv;
+
+		/* XXX Figure out direction... -DaveM XXX */
+		pci_unmap_single(ohci->ohci_dev, td->data_dma,
+				 urb->transfer_buffer_length,
+				 PCI_DMA_BIDIRECTIONAL);
+	}
 }
 
 /* handle an urb that is being unlinked */
@@ -1365,7 +1531,7 @@ static td_t * dl_reverse_done_list (ohci_t * ohci)
 	ohci->hcca.done_head = 0;
 	
 	while (td_list_hc) {		
-		td_list = (td_t *) bus_to_virt (td_list_hc);
+		td_list = (td_t *) chunk_dma_to_cpu (&ohci->td_pool, td_list_hc);
 
 		if (TD_CC_GET (le32_to_cpup (&td_list->hwINFO))) {
 			urb_priv = (urb_priv_t *) td_list->urb->hcpriv;
@@ -1409,9 +1575,10 @@ static void dl_del_list (ohci_t  * ohci, unsigned int frame)
 	spin_lock_irqsave (&usb_ed_lock, flags);
 
 	for (ed = ohci->ed_rm_list[frame]; ed != NULL; ed = ed->ed_rm_list) {
-
-   	 	tdTailP = bus_to_virt (le32_to_cpup (&ed->hwTailP) & 0xfffffff0);
-		tdHeadP = bus_to_virt (le32_to_cpup (&ed->hwHeadP) & 0xfffffff0);
+   	 	tdTailP = chunk_dma_to_cpu (&ohci->td_pool,
+					    le32_to_cpup (&ed->hwTailP) & 0xfffffff0);
+		tdHeadP = chunk_dma_to_cpu (&ohci->td_pool,
+					    le32_to_cpup (&ed->hwHeadP) & 0xfffffff0);
 		edINFO = le32_to_cpup (&ed->hwINFO);
 		td_p = &ed->hwHeadP;
 
@@ -1419,7 +1586,8 @@ static void dl_del_list (ohci_t  * ohci, unsigned int frame)
 			urb_t * urb = td->urb;
 			urb_priv_t * urb_priv = td->urb->hcpriv;
 			
-			td_next = bus_to_virt (le32_to_cpup (&td->hwNextTD) & 0xfffffff0);
+			td_next = chunk_dma_to_cpu (&ohci->td_pool,
+						    le32_to_cpup (&td->hwNextTD) & 0xfffffff0);
 			if ((urb_priv->state == URB_DEL) || (ed->state & ED_DEL)) {
 				tdINFO = le32_to_cpup (&td->hwINFO);
 				if (TD_CC_GET (tdINFO) < 0xE)
@@ -1436,7 +1604,7 @@ static void dl_del_list (ohci_t  * ohci, unsigned int frame)
 
 		if (ed->state & ED_DEL) { /* set by sohci_free_dev */
 			struct ohci_device * dev = usb_to_ohci (ohci->dev[edINFO & 0x7F]);
-			td_free (ohci, tdTailP); /* free dummy td */
+			obj_free(&ohci->td_pool, tdTailP);
    	 		ed->hwINFO = cpu_to_le32 (OHCI_ED_SKIP); 
    	 		ed->state = ED_NEW; 
    	 		/* if all eds are removed wake up sohci_free_dev */
@@ -1449,12 +1617,13 @@ static void dl_del_list (ohci_t  * ohci, unsigned int frame)
 			}
    	 	} else {
    	 		ed->state &= ~ED_URB_DEL;
-			tdHeadP = bus_to_virt (le32_to_cpup (&ed->hwHeadP) & 0xfffffff0);
+			tdHeadP = chunk_dma_to_cpu (&ohci->td_pool,
+						    le32_to_cpup (&ed->hwHeadP) & 0xfffffff0);
 
 			if (tdHeadP == tdTailP) {
 				if (ed->state == ED_OPER)
 					ep_unlink(ohci, ed);
-				td_free (ohci, tdTailP);
+				obj_free(&ohci->td_pool, tdTailP);
 				ed->hwINFO = cpu_to_le32 (OHCI_ED_SKIP);
 				ed->state = ED_NEW;
 				--(usb_to_ohci (ohci->dev[edINFO & 0x7F]))->ed_cnt;
@@ -2018,7 +2187,7 @@ static int hc_start (ohci_t * ohci)
 	writel (0, &ohci->regs->ed_controlhead);
 	writel (0, &ohci->regs->ed_bulkhead);
 	
-	writel (virt_to_bus (&ohci->hcca), &ohci->regs->hcca); /* a reset clears this */
+	writel (ohci->hcca_dma, &ohci->regs->hcca); /* a reset clears this */
    
   	fminterval = 0x2edf;
 	writel ((fminterval * 9) / 10, &ohci->regs->periodicstart);
@@ -2133,13 +2302,15 @@ static ohci_t * __devinit hc_alloc_ohci (struct pci_dev *dev, void * mem_base)
 {
 	ohci_t * ohci;
 	struct usb_bus * bus;
+	dma_addr_t bus_addr;
 
-	ohci = (ohci_t *) kmalloc (sizeof *ohci, GFP_KERNEL);
+	ohci = pci_alloc_consistent(dev, sizeof(*ohci), &bus_addr);
 	if (!ohci)
 		return NULL;
 		
 	memset (ohci, 0, sizeof (ohci_t));
 	
+	ohci->hcca_dma = bus_addr;
 	ohci->disabled = 1;
 	ohci->irq = -1;
 	ohci->regs = mem_base;   
@@ -2152,7 +2323,7 @@ static ohci_t * __devinit hc_alloc_ohci (struct pci_dev *dev, void * mem_base)
 
 	bus = usb_alloc_bus (&sohci_device_operations);
 	if (!bus) {
-		kfree (ohci);
+		pci_free_consistent(dev, sizeof(*ohci), ohci, bus_addr);
 		return NULL;
 	}
 
@@ -2193,7 +2364,10 @@ static void hc_release_ohci (ohci_t * ohci)
 	/* unmap the IO address space */
 	iounmap (ohci->regs);
        
-	kfree (ohci);
+	obj_pool_shutdown(&ohci->dev_pool);
+	obj_pool_shutdown(&ohci->td_pool);
+
+	pci_free_consistent(ohci->ohci_dev, sizeof(*ohci), ohci, ohci->hcca_dma);
 }
 
 /*-------------------------------------------------------------------------*/
@@ -2223,6 +2397,9 @@ hc_found_ohci (struct pci_dev *dev, int irq, void * mem_base)
 	if (!ohci) {
 		return -ENOMEM;
 	}
+
+	obj_pool_init(&ohci->dev_pool, dev, sizeof(struct ohci_device));
+	obj_pool_init(&ohci->td_pool, dev, sizeof(td_t));
 
 	/* bad pci latencies can contribute to overruns */ 
 	pci_read_config_byte (dev, PCI_LATENCY_TIMER, &latency);
@@ -2554,13 +2731,8 @@ static int __init ohci_hcd_init (void)
 {
 	int ret;
 
-	if ((ret = ohci_mem_init ()) < 0)
+	if ((ret = pci_module_init (&ohci_pci_driver)) < 0)
 		return ret;
-
-	if ((ret = pci_module_init (&ohci_pci_driver)) < 0) {
-		ohci_mem_cleanup ();
-		return ret;
-	}
 
 #ifdef CONFIG_PMAC_PBOOK
 	pmu_register_sleep_notifier (&ohci_sleep_notifier);
@@ -2576,7 +2748,6 @@ static void __exit ohci_hcd_cleanup (void)
 	pmu_unregister_sleep_notifier (&ohci_sleep_notifier);
 #endif  
 	pci_unregister_driver (&ohci_pci_driver);
-	ohci_mem_cleanup ();
 }
 
 module_init (ohci_hcd_init);
