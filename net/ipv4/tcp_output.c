@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_output.c,v 1.39 1997-04-20 22:50:55 schenk Exp $
+ * Version:	$Id: tcp_output.c,v 1.40 1997-04-21 20:20:37 schenk Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -104,6 +104,12 @@ static __inline__ void tcp_build_options(__u32 *ptr, struct tcp_opt *tp)
 			| (TCPOPT_NOP << 16)
                         | (TCPOPT_TIMESTAMP << 8)
 			| TCPOLEN_TIMESTAMP);
+		/* WARNING: If HZ is every larger than 1000 on some system,
+	 	 * then we will be violating RFC1323 here because our timestamps
+	 	 * will be moving too fast.
+		 * FIXME: code TCP so it uses at most ~ 1000 ticks a second?
+		 * (I notice alpha is 1024 ticks now). -- erics
+	 	 */
 		*ptr++ = htonl(jiffies);
 		*ptr = htonl(tp->ts_recent);
 	}
@@ -147,9 +153,9 @@ int tcp_send_skb(struct sock *sk, struct sk_buff *skb)
 		return 0;
 	}
 
-	/*
-	 *	If we have queued a header size packet.. (these crash a few
-	 *	tcp stacks if ack is not set)
+	/* If we have queued a header size packet.. (these crash a few
+	 * tcp stacks if ack is not set)
+	 * FIXME: What is the equivalent below when we have options?
 	 */
 
 	if (size == sizeof(struct tcphdr))
@@ -833,7 +839,7 @@ void tcp_send_fin(struct sock *sk)
 	t1->window = htons(tcp_select_window(sk));
 	t1->fin = 1;
 
-	tp->af_specific->send_check(sk, t1, sizeof(*t1), buff);
+	tp->af_specific->send_check(sk, t1, tp->tcp_header_len, buff);
 
 	/*
 	 *	The fin can only be transmited after the data.
@@ -907,9 +913,9 @@ int tcp_send_synack(struct sock *sk)
 		tp->sack_ok, tp->tstamp_ok,
 		tp->snd_wscale?tp->rcv_wscale:0);
 	skb->csum = 0;
-	th->doff = sizeof(*th)/4 + (tmp>>2);
+	th->doff = (sizeof(*th) + tmp)>>2;
 
-	tp->af_specific->send_check(sk, th, sizeof(*th)+4, skb);
+	tp->af_specific->send_check(sk, th, sizeof(*th)+tmp, skb);
 
 	skb_queue_tail(&sk->write_queue, skb);
 	
@@ -1164,7 +1170,7 @@ void tcp_write_wakeup(struct sock *sk)
 /*		t1->fin = 0;	-- We are sending a 'previous' sequence, and 0 bytes of data - thus no FIN bit */
 		t1->ack_seq = htonl(tp->rcv_nxt);
 		t1->window = htons(tcp_select_window(sk));
-		t1->doff = 5;	/* value from dummy_th may be larger */
+		t1->doff = sizeof(struct tcphdr)/4;	/* value from dummy_th may be larger */
 
 		tp->af_specific->send_check(sk, t1, sizeof(*t1), buff);
 	}

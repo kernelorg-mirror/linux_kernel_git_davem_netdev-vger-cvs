@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_input.c,v 1.46 1997-04-20 22:50:50 schenk Exp $
+ * Version:	$Id: tcp_input.c,v 1.47 1997-04-21 20:19:51 schenk Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -111,13 +111,17 @@ static void tcp_delack_estimator(struct tcp_opt *tp)
 		tp->ato = 0;
 }
 
-/*
- *	Called on frames that were known _not_ to have been
- *	retransmitted [see Karn/Partridge Proceedings SIGCOMM 87]. 
- *	The algorithm is from the SIGCOMM 88 piece by Van Jacobson.
+/* Called to compute a smoothed rtt estimate. The data fed to this
+ * routine either comes from timestamps, or from segments that were
+ * known _not_ to have been retransmitted [see Karn/Partridge
+ * Proceedings SIGCOMM 87]. The algorithm is from the SIGCOMM 88
+ * piece by Van Jacobson.
+ * NOTE: the next three routines used to be one big routine.
+ * To save cycles in the RFC 1323 implementation it was better to break
+ * it up into three procedures. -- erics
  */
 
-extern __inline__ void tcp_rtt_estimator(struct tcp_opt *tp, __u32 mrtt)
+static __inline__ void tcp_rtt_estimator(struct tcp_opt *tp, __u32 mrtt)
 {
 	long m;
 	/*
@@ -149,33 +153,63 @@ extern __inline__ void tcp_rtt_estimator(struct tcp_opt *tp, __u32 mrtt)
 		tp->srtt = m<<3;	/* take the measured time to be rtt */
 		tp->mdev = m<<2;	/* make sure rto = 3*rtt */
 	}
+}
 
-	/* Now update timeout.  Note that this removes any backoff.
-	 * FIXME. Wrong place to do this with timestamps.
-	 * We need to seperate the backoff reset from the calculation
-	 * of the rest of this stuff. Backoff gets reset at the same
-	 * point in the as we end a retransmit phase.
-	 * With timestamps we may be getting new rto measurements
-	 * throughout the retransmit phase. What does BSD do?
-	 */
+/* Calculate rto without backoff. This is the second half of Van Jacobsons
+ * routine refered to above.
+ */
+
+static __inline__ void tcp_set_rto(struct tcp_opt *tp)
+{
 	tp->rto = (tp->srtt >> 3) + tp->mdev;
 	tp->rto += (tp->rto >> 2) + (tp->rto >> (tp->snd_cwnd-1));
+}
+ 
 
+/* Keep the rto between HZ/5 and 120*HZ. 120*HZ is the upper bound
+ * on packet lifetime in the internet. We need the HZ/5 lower
+ * bound to behave correctly against BSD stacks with a fixed
+ * delayed ack.
+ * FIXME: It's not entirely clear this lower bound is the best
+ * way to avoid the problem. Is it possible to drop the lower
+ * bound and still avoid trouble with BSD stacks? Perhaps
+ * some modification to the RTO calculation that takes delayed
+ * ack bais into account? This needs serious thought. -- erics
+ */
+
+static __inline__ void tcp_bound_rto(struct tcp_opt *tp)
+{
 	if (tp->rto > 120*HZ)
 		tp->rto = 120*HZ;
-
-	/* Was 1*HZ - keep .2 as minimum cos of the BSD delayed acks 
-	 * FIXME: It's not entirely clear this lower bound is the best
-	 * way to avoid the problem. Is it possible to drop the lower
-	 * bound and still avoid trouble with BSD stacks? Perhaps
-	 * some modification to the RTO calculation that takes delayed
-	 * ack bais into account? This needs serious thought. -- erics
-	 */
 	if (tp->rto < HZ/5)
 		tp->rto = HZ/5;
-
-	tp->backoff = 0;
 }
+
+/* WARNING: this must not be called if tp->saw_timestamp was false. */
+
+extern __inline__ void tcp_replace_ts_recent(struct tcp_opt *tp, __u32 end_seq)
+{
+	/* From draft-ietf-tcplw-high-performance: the correct
+	 * test is last_ack_sent <= end_seq.
+	 * (RFC1323 stated last_ack_sent < end_seq.)
+	 */
+	if (!before(end_seq,tp->last_ack_sent)) {
+		tp->ts_recent = tp->rcv_tsval;
+		/* FIXME: need a corse timestamp. Days uptime
+		 * would be good.
+		 */
+		tp->ts_recent_stamp = jiffies;
+	}
+}
+
+extern __inline__ int tcp_paws_discard(struct tcp_opt *tp)
+{
+	/* FIXME: must check that ts_recent is not
+ 	 * more than 24 days old here. Yuck.
+ 	 */
+	return (tp->rcv_tsval-tp->ts_recent < 0);
+}
+
 
 static int __tcp_sequence(struct tcp_opt *tp, u32 seq, u32 end_seq)
 {
@@ -195,13 +229,6 @@ static int __tcp_sequence(struct tcp_opt *tp, u32 seq, u32 end_seq)
 	return 0;
 }
 
-static __inline__ int tcp_paws_discard(struct tcp_opt *tp)
-{
-	/* FIXME: must check that ts_recent is not
- 	 * more than 24 days old here. Yuck.
- 	 */
-	return (tp->rcv_tsval-tp->ts_recent < 0);
-}
 
 /*
  *	This functions checks to see if the tcp header is actually acceptable. 
@@ -356,7 +383,7 @@ static __inline__ int tcp_fast_parse_options(struct tcphdr *th, struct tcp_opt *
 		tp->saw_tstamp = 0;
 		tp->sacks = 0;
 		return 0;
-	} else if (th->doff == sizeof(struct tcphdr)+3) {
+	} else if (th->doff == (sizeof(struct tcphdr)>>2)+3) {
 		__u32 *ptr = (__u32 *)(th + 1);
 		if (*ptr == htonl((TCPOPT_NOP << 24) | (TCPOPT_NOP << 16)
 				  | (TCPOPT_TIMESTAMP << 8) | TCPOLEN_TIMESTAMP)) {
@@ -849,31 +876,51 @@ static int tcp_ack(struct sock *sk, struct tcphdr *th,
 	if (tcp_clean_rtx_queue(sk, ack, &seq, &seq_rtt))
 		flag |= FLAG_DATA_ACKED;
 
-	/* If we where retransmiting don't count rtt estimate. */
-	if (tp->retransmits) {
-		if (tp->packets_out == 0)
-			tp->retransmits = 0;
-	} else {
-		/* Note that we only reset backoff and rto in the
-		 * rtt recomputation code.  And that doesn't happen
-		 * if there were retransmissions in effect.  So the
-		 * first new packet after the retransmissions is
-		 * sent with the backoff still in effect.  Not until
-		 * we get an ack from a non-retransmitted packet do
-		 * we reset the backoff and rto.  This allows us to deal
-		 * with a situation where the network delay has increased
-		 * suddenly.  I.e. Karn's algorithm. (SIGCOMM '87, p5.)
-		 * Note: If we have timestamps, then we prefer to use them.
-		 * FIXME: we should be using timestamps on the first packet
-		 * after a retransmit, and possibly sooner. This implies
-		 * changes to the way that the rtt estimator code must work.
+	/* If we have a timestamp, we always do rtt estimates. */
+	if (tp->saw_tstamp) {
+		/* Read draft-ietf-tcplw-high-performance before mucking
+		 * with this code. (Superceeds RFC1323)
 		 */
-
-		if (flag & FLAG_DATA_ACKED) {
-			if (tp->saw_tstamp)
-				seq_rtt = (jiffies-tp->rcv_tsecr);
-			tcp_rtt_estimator(tp, seq_rtt);
-			(*tcp_sys_cong_ctl_f)(sk, seq, ack, seq_rtt);
+		seq_rtt = (jiffies-tp->rcv_tsecr);
+		tcp_rtt_estimator(tp, seq_rtt);
+		if (tp->retransmits) {
+			if (tp->packets_out == 0) {
+				tp->retransmits = 0;
+				tp->backoff = 0;
+				tcp_set_rto(tp);
+			} else {
+				/* Still retransmitting, use backoff */
+				tcp_set_rto(tp);
+				tp->rto = tp->rto << tp->backoff;
+			}
+		} else {
+			tcp_set_rto(tp);
+			if (flag && FLAG_DATA_ACKED)
+				(*tcp_sys_cong_ctl_f)(sk, seq, ack, seq_rtt);
+		}
+		/* NOTE: safe here so long as cong_ctl doesn't use rto */
+		tcp_bound_rto(tp);
+	} else {
+		/* If we where retransmiting don't count rtt estimate. */
+		if (tp->retransmits) {
+			if (tp->packets_out == 0)
+				tp->retransmits = 0;
+		} else {
+			/* We don't have a timestamp. Can only use
+			 * packets that are not retransmitted to determine
+			 * rtt estimates. Also, we must not reset the
+			 * backoff for rto until we get a non-retransmitted
+			 * packet. This allows us to deal with a situation
+			 * where the network delay has increased suddenly.
+			 * I.e. Karn's algorithm. (SIGCOMM '87, p5.)
+			 */
+			if (flag & FLAG_DATA_ACKED) {
+				tp->backoff = 0;
+				tcp_rtt_estimator(tp, seq_rtt);
+				tcp_set_rto(tp);
+				tcp_bound_rto(tp);
+				(*tcp_sys_cong_ctl_f)(sk, seq, ack, seq_rtt);
+			}
 		}
 	}
 
@@ -910,10 +957,6 @@ static int tcp_ack(struct sock *sk, struct tcphdr *th,
 	} else
 		tcp_clear_xmit_timer(sk, TIME_RETRANS);
 
-	/* FIXME: danger, if we just did a timeout and got the third
-	 * ack on this packet, then this is going to send it again!
-	 * [No. Floyd retransmit war check keeps this from happening. -- erics]
-	 */
 	tcp_fast_retrans(sk, ack, (flag & (FLAG_DATA|FLAG_WIN_UPDATE)));
 
 	/* Remember the highest ack received. */
@@ -1176,7 +1219,7 @@ static void tcp_data_snd_check(struct sock *sk)
 			/* Add more data to the send queue. */
 
 			/* FIXME: the congestion window is checked
-			 * again in tcp_write_xmit anyway?!
+			 * again in tcp_write_xmit anyway?! -- erics
 			 */
 			tcp_write_xmit(sk);
 			if(!sk->dead)
@@ -1185,7 +1228,7 @@ static void tcp_data_snd_check(struct sock *sk)
  			/* Data to queue but no room. */
 
 			/* FIXME: Is it right to do a zero window probe into
-			 * a congestion window limited window???
+			 * a congestion window limited window??? -- erics
 			 */
  			tcp_reset_xmit_timer(sk, TIME_PROBE0, tp->rto);
  		}
@@ -1323,12 +1366,15 @@ int tcp_rcv_established(struct sock *sk, struct sk_buff *skb,
 	 * RFC1323: H1. Apply PAWS check first.
 	 */
 	if (tcp_fast_parse_options(th,tp)) {
-		if (tp->saw_tstamp && tcp_paws_discard(tp)) {
-			if (!th->rst) {
-				tcp_send_ack(sk);
-				kfree_skb(skb, FREE_READ);
-				return 0;
+		if (tp->saw_tstamp) {
+			if (tcp_paws_discard(tp)) {
+				if (!th->rst) {
+					tcp_send_ack(sk);
+					kfree_skb(skb, FREE_READ);
+					return 0;
+				}
 			}
+			tcp_replace_ts_recent(tp,skb->end_seq);
 		}
 	}
 
@@ -1343,11 +1389,9 @@ int tcp_rcv_established(struct sock *sk, struct sk_buff *skb,
 	 */
 
 	if (flg == tp->pred_flags && skb->seq == tp->rcv_nxt) {
-		if (len <= sizeof(struct tcphdr)) {
-			/* Pure ack. Don't even bother checking
-			 * the timestamp here. It can't be relevant.
-			 */
-			if (len == sizeof(struct tcphdr)) {
+		if (len <= th->doff*4) {
+			/* Bulk data transfer: sender */
+			if (len == th->doff*4) {
 				tcp_ack(sk, th, skb->seq, skb->ack_seq, len);
 				tcp_data_snd_check(sk);
 			}
@@ -1357,19 +1401,13 @@ int tcp_rcv_established(struct sock *sk, struct sk_buff *skb,
 		} else if (skb->ack_seq == tp->snd_una) {
 			/* Bulk data transfer: receiver */
 			
-			skb_pull(skb,sizeof(struct tcphdr));
+			skb_pull(skb,th->doff*4);
 			
 			skb_queue_tail(&sk->receive_queue, skb);
 			tp->rcv_nxt = skb->end_seq;
-			/* FIXME: this is wrong with timetamps in the packet */
-			tp->bytes_rcv += len - sizeof(struct tcphdr);
 
-			if (tp->saw_tstamp && !before(tp->last_ack_sent,skb->seq)
-			&& before(tp->last_ack_sent,skb->end_seq)) {
-				tp->ts_recent = tp->rcv_tsval;
-				tp->ts_recent_stamp = jiffies;
-			}
-			
+			tp->bytes_rcv += len - th->doff*4;
+
 			sk->data_ready(sk, 0);
 			tcp_delack_estimator(tp);
 
@@ -1380,12 +1418,6 @@ int tcp_rcv_established(struct sock *sk, struct sk_buff *skb,
 
 			return 0;
 		}
-	}
-
-	if (tp->saw_tstamp && !before(tp->last_ack_sent,skb->seq)
-	&& before(tp->last_ack_sent,skb->end_seq)) {
-		tp->ts_recent = tp->rcv_tsval;
-		tp->ts_recent_stamp = jiffies;
 	}
 
 	if (!tcp_sequence(tp, skb->seq, skb->end_seq)) {
@@ -1641,6 +1673,10 @@ int tcp_rcv_state_process(struct sock *sk, struct sk_buff *skb,
 	 *   (RFC1323) to work.
 	 */
 	if (tcp_fast_parse_options(th,tp)) {
+		/* NOTE: assumes saw_tstamp is never set if we didn't
+		 * negotiate the option. tcp_fast_parse_options() must
+		 * guarantee this.
+		 */
 		if (tp->saw_tstamp) {
 			if (tcp_paws_discard(tp)) {
 				if (!th->rst) {
@@ -1648,15 +1684,7 @@ int tcp_rcv_state_process(struct sock *sk, struct sk_buff *skb,
 					goto discard;
 				}
 			}
-			/*
-			 *	Record changes to ts_recent.
-			 */
-			if (!before(tp->last_ack_sent,skb->seq)
-			&& before(tp->last_ack_sent,skb->end_seq))
-			{
-				tp->ts_recent = tp->rcv_tsval;
-				tp->ts_recent_stamp = jiffies;
-			}
+			tcp_replace_ts_recent(tp,skb->end_seq);
 		}
 	}
 

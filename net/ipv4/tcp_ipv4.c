@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.36 1997-04-20 22:50:52 schenk Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.37 1997-04-21 20:20:26 schenk Exp $
  *
  *		IPv4 specific functions
  *
@@ -589,7 +589,7 @@ int tcp_v4_connect(struct sock *sk, struct sockaddr *uaddr, int addr_len)
 		sysctl_tcp_timestamps,
 		sysctl_tcp_window_scaling?tp->rcv_wscale:0);
 	buff->csum = 0;
-	t1->doff = sizeof(*t1)/4 + (tmp>>2);
+	t1->doff = (sizeof(*t1)+ tmp)>>2;
 
 	tcp_v4_send_check(sk, t1, sizeof(struct tcphdr) + tmp, buff);
 
@@ -874,10 +874,10 @@ static void tcp_v4_send_synack(struct sock *sk, struct open_request *req)
 	tmp = tcp_syn_build_options(skb, req->mss, req->sack_ok, req->tstamp_ok,
 		(req->snd_wscale)?tp->rcv_wscale:0);
 	skb->csum = 0;
-	th->doff = sizeof(*th)/4 + (tmp>>2);
+	th->doff = (sizeof(*th) + tmp)>>2;
 	th->check = tcp_v4_check(th, sizeof(*th) + tmp,
 				 req->af.v4_req.loc_addr, req->af.v4_req.rmt_addr,
-				 csum_partial((char *)th, th->doff<<2, skb->csum));
+				 csum_partial((char *)th, sizeof(*th)+tmp, skb->csum));
 
 	ip_queue_xmit(skb);
 	tcp_statistics.TcpOutSegs++;
