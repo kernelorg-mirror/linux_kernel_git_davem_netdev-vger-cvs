@@ -7,7 +7,7 @@
  *		PROC file system.  It is mainly used for debugging and
  *		statistics.
  *
- * Version:	$Id: proc.c,v 1.29 1998-04-13 17:05:51 davem Exp $
+ * Version:	$Id: proc.c,v 1.30 1998-04-16 16:29:05 freitag Exp $
  *
  * Authors:	Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
  *		Gerald J. Heim, <heim@peanuts.informatik.uni-tuebingen.de>
@@ -356,11 +356,13 @@ int netstat_get_info(char *buffer, char **start, off_t offset, int length, int d
 	int len;
 
 	len = sprintf(buffer,
-		      "TcpExt: SyncookiesSent SyncookiesRecv SyncookiesFailed\n"
-		      "TcpExt: %lu %lu %lu\n",
+		      "TcpExt: SyncookiesSent SyncookiesRecv SyncookiesFailed"
+		      "EmbryonicRsts\n"
+		      "TcpExt: %lu %lu %lu %lu\n",
 		      net_statistics.SyncookiesSent,
 		      net_statistics.SyncookiesRecv,
-		      net_statistics.SyncookiesFailed);
+		      net_statistics.SyncookiesFailed,
+		      net_statistics.EmbryonicRsts);
 
 	if (offset >= len)
 	{

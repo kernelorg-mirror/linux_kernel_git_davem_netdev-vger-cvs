@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: tcp_ipv6.c,v 1.77 1998-04-14 06:15:12 davem Exp $
+ *	$Id: tcp_ipv6.c,v 1.78 1998-04-16 16:29:22 freitag Exp $
  *
  *	Based on: 
  *	linux/net/ipv4/tcp.c
@@ -1008,6 +1008,7 @@ static void tcp_v6_rst_req(struct sock *sk, struct sk_buff *skb)
 	tcp_synq_unlink(tp, req, prev);
 	req->class->destructor(req);
 	tcp_openreq_free(req); 
+	net_statistics.EmbryonicRsts++; 
 }
 
 static inline struct sock *tcp_v6_hnd_req(struct sock *sk, struct sk_buff *skb)

@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.137 1998-04-16 16:19:24 freitag Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.138 1998-04-16 16:29:10 freitag Exp $
  *
  *		IPv4 specific functions
  *
@@ -1330,6 +1330,8 @@ static void tcp_v4_rst_req(struct sock *sk, struct sk_buff *skb)
 	(req->sk ? sk->ack_backlog : tp->syn_backlog)--;
 	req->class->destructor(req);
 	tcp_openreq_free(req); 
+
+	net_statistics.EmbryonicRsts++;
 }
 
 /* Check for embryonic sockets (open_requests) We check packets with
