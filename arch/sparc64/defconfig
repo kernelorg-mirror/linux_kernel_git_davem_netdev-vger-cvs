@@ -368,6 +368,11 @@ CONFIG_VIDEO_DEV=y
 # CONFIG_VIDEO_BT848 is not set
 
 #
+# XFree86 DRI support
+#
+CONFIG_DRM=y
+
+#
 # File systems
 #
 # CONFIG_QUOTA is not set
