@@ -4056,6 +4056,14 @@ int get_PCI_configuration(unsigned char bus, unsigned char device_fn,
 	*base_addr4 = dev->resource[4].start;
 	*base_addr5 = dev->resource[5].start;
 
+	/* ------------------------------------------------------------------------
+			 NOTE - The code below mask out either the 2 or 4 bits dependent on the
+				space being addressed. (base_addr value reflecting io space, have their
+				first 2 bits mask out, while base_addr value reflecting mem space, have
+				their first 4 bits mask out.)  These bits are flag bits and should always
+				be 0 when used as an address.
+	---------------------------------------------------------------------------- */
+
 	return(1);
 } /* End get_PCI_configuration */
 

@@ -1847,17 +1847,11 @@ static int start_uhci(struct pci_dev *dev)
 
 	/* Search for the IO base address.. */
 	for (i = 0; i < 6; i++) {
-		struct resource *rp = &dev->resource[i];
-		unsigned int io_addr = rp->start;
+		unsigned int io_addr = dev->resource[i].start;
 
 		/* IO address? */
-		if (rp->flags & IORESOURCE_IOPORT)
+		if (!(dev->resource[i].flags & 1))
 			continue;
-
-		/* Is it already in use? */
-		if (check_region(io_addr, 32))
-			break;
-
 		return found_uhci(dev->irq, io_addr);
 	}
 	return -1;

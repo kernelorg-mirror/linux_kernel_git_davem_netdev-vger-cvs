@@ -1,4 +1,4 @@
-/* $Id: parport.h,v 1.3 1999-08-04 03:20:03 davem Exp $
+/* $Id: parport.h,v 1.4 1999-08-08 01:38:18 davem Exp $
  * parport.h: sparc64 specific parport initialization and dma.
  *
  * Copyright (C) 1999  Eddie C. Dost  (ecd@skynet.be)
@@ -7,6 +7,7 @@
 #ifndef _ASM_SPARC64_PARPORT_H
 #define _ASM_SPARC64_PARPORT_H 1
 
+#include <linux/config.h>
 #include <asm/ebus.h>
 #include <asm/ns87303.h>
 

@@ -30,30 +30,16 @@ endif
 
 ifeq ($(CONFIG_SERIAL),y)
   ifeq ($(CONFIG_SUN_SERIAL),)
-    ifeq ($(CONFIG_SGI_SERIAL),)
-      ifeq ($(CONFIG_DECSTATION),)
-	ifeq ($(CONFIG_BAGET_MIPS),)
-      OX_OBJS += serial.o
-    endif
-  endif
-    endif
+  OX_OBJS += serial.o
   endif
 else
   ifeq ($(CONFIG_SERIAL),m)
     ifeq ($(CONFIG_SUN_SERIAL),)
-      ifeq ($(CONFIG_SGI_SERIAL),)
-        ifeq ($(CONFIG_DECSTATION),)
-          ifeq ($(CONFIG_BAGET_MIPS),)
-      MX_OBJS += serial.o
-      endif
-    endif
-  endif
+    MX_OBJS += serial.o
     endif
   endif
 endif
 
-ifndef CONFIG_DECSTATION
-ifndef CONFIG_BAGET_MIPS
 ifndef CONFIG_SUN_KEYBOARD
 ifdef CONFIG_VT
 OX_OBJS += keyboard.o
@@ -70,8 +56,6 @@ endif
 
 ifdef CONFIG_MAGIC_SYSRQ
 OX_OBJS += sysrq.o
-endif
-endif
 endif
 
 ifeq ($(CONFIG_ATARI_DSP56K),y)
@@ -169,6 +153,14 @@ O_OBJS += specialix.o
 else
   ifeq ($(CONFIG_SPECIALIX),m)
   M_OBJS += specialix.o
+  endif
+endif
+
+ifeq ($(CONFIG_SX),y)
+L_OBJS += sx.o generic_serial.o
+else
+  ifeq ($(CONFIG_SX),m)
+  M_OBJS += sx.o
   endif
 endif
 
@@ -430,14 +422,6 @@ else
   endif
 endif
 
-ifeq ($(CONFIG_VIDEO_VINO),y)
-O_OBJS += vino.o
-else
-  ifeq ($(CONFIG_VIDEO_VINO),m)
-  M_OBJS += vino.o
-  endif
-endif
-
 ifeq ($(CONFIG_RADIO_AZTECH),y)
 O_OBJS += radio-aztech.o
 else
@@ -556,10 +540,6 @@ else
   ifeq ($(M_I2C),y)
   MX_OBJS += i2c.o
   endif
-endif
-
-ifeq ($(CONFIG_DZ),y)
-  O_OBJS += dz.o
 endif
 
 include $(TOPDIR)/Rules.make

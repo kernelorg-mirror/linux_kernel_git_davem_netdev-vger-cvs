@@ -463,7 +463,7 @@ int __init pcnet32_probe (struct device *dev)
 	    
 	    ioaddr = pdev->resource[0].start;
 	    irq_line = pdev->irq;
-
+	    
 	    /* Avoid already found cards from previous pcnet32_probe() calls */
 	    if ((pcnet32_tbl[chip_idx].flags & PCI_USES_IO) &&
 		check_region(ioaddr, pcnet32_tbl[chip_idx].io_size))

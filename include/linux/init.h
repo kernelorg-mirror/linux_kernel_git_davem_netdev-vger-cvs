@@ -50,6 +50,7 @@
 #ifndef MODULE
 
 #ifndef __ASSEMBLY__
+
 /*
  * Used for initialization calls..
  */
@@ -73,7 +74,8 @@ extern struct kernel_param __setup_start, __setup_end;
 #define __setup(str, fn)								\
 	static char __setup_str_##fn[] __initdata = str;				\
 	static struct kernel_param __setup_##fn __initsetup = { __setup_str_##fn, fn }
-#endif
+
+#endif /* __ASSEMBLY__ */
 
 /*
  * Mark functions and data as being only used at initialization
