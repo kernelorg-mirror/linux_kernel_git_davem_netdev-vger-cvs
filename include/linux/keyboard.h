@@ -24,6 +24,12 @@ extern const int NR_TYPES;
 extern const int max_vals[];
 extern unsigned short *key_maps[MAX_NR_KEYMAPS];
 extern unsigned short plain_map[NR_KEYS];
+extern unsigned short shift_map[NR_KEYS];
+extern unsigned short altgr_map[NR_KEYS];
+extern unsigned short ctrl_map[NR_KEYS];
+extern unsigned short shift_ctrl_map[NR_KEYS];
+extern unsigned short alt_map[NR_KEYS];
+extern unsigned short ctrl_alt_map[NR_KEYS];
 extern struct wait_queue * keypress_wait;
 #endif
 

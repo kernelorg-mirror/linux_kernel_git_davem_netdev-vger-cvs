@@ -536,12 +536,12 @@ __initfunc(void mackbd_init_hw(void))
 
 	/* setup key map */
 	memcpy(plain_map, macplain_map, sizeof(plain_map));
-	key_maps[1]  = macshift_map;
-	key_maps[2]  = macaltgr_map;
-	key_maps[4]  = macctrl_map;
-	key_maps[5]  = macshift_ctrl_map;
-	key_maps[8]  = macalt_map;
-	key_maps[12] = macctrl_alt_map;
+	memcpy(shift_map, macshift_map, sizeof(shift_map));
+	memcpy(altgr_map, macaltgr_map, sizeof(altgr_map));
+	memcpy(ctrl_map, macctrl_map, sizeof(ctrl_map));
+	memcpy(shift_ctrl_map, macshift_ctrl_map, sizeof(shift_ctrl_map));
+	memcpy(alt_map, macalt_map, sizeof(alt_map));
+	memcpy(ctrl_alt_map, macctrl_alt_map, sizeof(ctrl_alt_map));
 
 	/* initialize mouse interrupt hook */
 	adb_mouse_interrupt_hook = NULL;
