@@ -264,9 +264,8 @@ S:	Maintained
 DECnet NETWORK LAYER
 P:	Steven Whitehouse
 M:	SteveW@ACM.org
-W:	http://www.sucs.swan.ac.uk/~rohan/
-W:	http://www-sigproc.eng.cam.ac.uk/~sjw44/
-L:	netdev@oss.sgi.com
+W:	http://www.sucs.swan.ac.uk/~rohan/DECnet/index.html
+L:	linux-decnet@dreamtime.org
 S:	Maintained
 
 DEVICE NUMBER REGISTRY
