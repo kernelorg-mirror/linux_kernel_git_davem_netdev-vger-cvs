@@ -1,4 +1,4 @@
-/* $Id: rem.S,v 1.4 1996-09-07 23:18:13 davem Exp $
+/* $Id: rem.S,v 1.5 1996-09-10 02:28:27 ecd Exp $
  * rem.S:       This routine was taken from glibc-1.09 and is covered
  *              by the GNU Library General Public License Version 2.
  */
@@ -47,7 +47,7 @@
 	! compute sign of result; if neither is negative, no problem
 	orcc	%o1, %o0, %g0	! either negative?
 	bge	2f			! no, go do the divide
-	 xor	%o1, %o0, %g6	! compute sign in any case
+	 mov	%o0, %g6	! compute sign in any case
 
 	tst	%o1
 	bge	1f
