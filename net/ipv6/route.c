@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: route.c,v 1.46 2000-07-07 22:40:35 davem Exp $
+ *	$Id: route.c,v 1.47 2000-08-09 11:59:04 davem Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -77,6 +77,7 @@ static int		 ip6_dst_gc(void);
 static int		ip6_pkt_discard(struct sk_buff *skb);
 static void		ip6_link_failure(struct sk_buff *skb);
 
+#if 1
 struct dst_ops ip6_dst_ops = {
 	AF_INET6,
 	__constant_htons(ETH_P_IPV6),
@@ -93,7 +94,7 @@ struct dst_ops ip6_dst_ops = {
 
 struct rt6_info ip6_null_entry = {
 	{{NULL, ATOMIC_INIT(1), 1, &loopback_dev,
-	  -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+	  -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 	  -ENETUNREACH, NULL, NULL,
 	  ip6_pkt_discard, ip6_pkt_discard,
 #ifdef CONFIG_NET_CLS_ROUTE
@@ -109,6 +110,43 @@ struct fib6_node ip6_routing_table = {
 	&ip6_null_entry,
 	0, RTN_ROOT|RTN_TL_ROOT|RTN_RTINFO, 0
 };
+
+#else
+struct dst_ops ip6_dst_ops = {
+	family:		AF_INET6,
+	protocol:	__constant_htons(ETH_P_IPV6),
+	gc_thresh:	1024,
+
+        gc:		ip6_dst_gc,
+	check:		ip6_dst_check,
+	reroute:	ip6_dst_reroute,
+	negative_advice:ip6_negative_advice,
+	link_failure:	ip6_link_failure,
+	entry_size:	sizeof(struct rt6_info),
+};
+
+struct rt6_info ip6_null_entry = {
+	u:	{{
+	  __refcnt:	ATOMIC_INIT(1),
+	  __use:	1,
+	  dev:		&loopback_dev,
+	  obsolete:	-1,
+	  error:	-ENETUNREACH,
+	  input:	ip6_pkt_discard,
+	  output:	ip6_pkt_discard,
+	  ops:		&ip6_dst_ops,
+        }},
+	rt6i_flags:	RTF_REJECT|RTF_NONEXTHOP,
+	rt6i_metric:	~0U,
+	rt6i_hoplimit:	255,
+	rt6i_ref:	ATOMIC_INIT(1),
+};
+
+struct fib6_node ip6_routing_table = {
+	leaf:		&ip6_null_entry,
+	fn_flags:	RTN_ROOT|RTN_TL_ROOT|RTN_RTINFO,
+};
+#endif
 
 #ifdef CONFIG_RT6_POLICY
 int	ip6_rt_policy = 0;
