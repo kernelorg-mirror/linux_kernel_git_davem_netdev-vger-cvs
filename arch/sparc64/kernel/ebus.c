@@ -1,4 +1,4 @@
-/* $Id: ebus.c,v 1.41 1999-08-31 06:18:25 ecd Exp $
+/* $Id: ebus.c,v 1.42 1999-08-31 09:12:31 davem Exp $
  * ebus.c: PCI to EBus bridge device.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -159,7 +159,7 @@ void __init fill_ebus_device(int node, struct linux_ebus_device *dev)
 		dev->resource[i].start  = dev->bus->self->resource[n].start;
 		dev->resource[i].start += (unsigned long)regs[i].phys_addr;
 		dev->resource[i].end    =
-			(dev->resource[i].start + (unsigned long)regs[i].reg_size);
+			(dev->resource[i].start + (unsigned long)regs[i].reg_size - 1UL);
 		dev->resource[i].flags  = IORESOURCE_MEM;
 		dev->resource[i].name   = dev->prom_name;
 		request_resource(&dev->bus->self->resource[n],

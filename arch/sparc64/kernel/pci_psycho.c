@@ -1,4 +1,4 @@
-/* $Id: pci_psycho.c,v 1.1 1999-08-30 10:00:28 davem Exp $
+/* $Id: pci_psycho.c,v 1.2 1999-08-31 09:12:34 davem Exp $
  * pci_psycho.c: PSYCHO/U2P specific PCI controller support.
  *
  * Copyright (C) 1997, 1998, 1999 David S. Miller (davem@caipfs.rutgers.edu)
@@ -1484,9 +1484,9 @@ static void psycho_pbm_init(struct pci_controller_info *p,
 		pbm->io_space.start = p->controller_regs + PSYCHO_IOSPACE_B;
 		pbm->mem_space.start = p->controller_regs + PSYCHO_MEMSPACE_B;
 	}
-	pbm->io_space.end = pbm->io_space.start + PSYCHO_IOSPACE_SIZE - 1;
+	pbm->io_space.end = pbm->io_space.start + PSYCHO_IOSPACE_SIZE;
 	pbm->io_space.flags = IORESOURCE_IO;
-	pbm->mem_space.end = pbm->mem_space.start + PSYCHO_MEMSPACE_SIZE - 1;
+	pbm->mem_space.end = pbm->mem_space.start + PSYCHO_MEMSPACE_SIZE;
 	pbm->mem_space.flags = IORESOURCE_MEM;
 	pbm_register_toplevel_resources(p, pbm);
 
