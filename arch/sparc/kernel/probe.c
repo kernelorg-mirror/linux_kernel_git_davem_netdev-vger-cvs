@@ -24,7 +24,8 @@
 /* #define DEBUG_PROBING */
 
 /* XXX Grrr, this stuff should have it's own file, only generic stuff goes
- * XXX here.  Possibly clock.c and timer.c?
+ * XXX here.  Possibly clock.c and timer.c?  This file should get smaller
+ * XXX and smaller as time goes on...
  */
 enum sparc_clock_type sp_clock_typ;
 struct mostek48t02 *mstk48t02_regs;
@@ -429,7 +430,6 @@ probe_auxio(void)
 extern unsigned long probe_memory(void);
 extern struct sparc_phys_banks sp_banks[SPARC_PHYS_BANKS];
 unsigned int phys_bytes_of_ram, end_of_phys_memory;
-extern unsigned long probe_sbus(int, unsigned long);
 extern void probe_mbus(void);
 
 /* #define DEBUG_PROBE_DEVICES */
@@ -480,8 +480,6 @@ probe_devices(unsigned long mem_start)
 	probe_auxio();
 	if(sparc_cpu_model == sun4c) probe_vac();
 	if(sparc_cpu_model != sun4c) probe_mbus();
-
-	mem_start = probe_sbus(prom_getchild(prom_root_node), mem_start);
 
 	return mem_start;
 }
