@@ -55,6 +55,7 @@ struct sun_flpy_controller {
 
 /* You'll only ever find one controller on a SparcStation anyways. */
 static struct sun_flpy_controller *sun_fdc = NULL;
+volatile unsigned char *fdc_status;
 
 struct sun_floppy_ops {
 	unsigned char (*fd_inb)(int port);
@@ -326,6 +327,7 @@ static int sun_floppy_init(void)
 	 */
 	sun_fdops.fd_inb = sun_82077_fd_inb;
 	sun_fdops.fd_outb = sun_82077_fd_outb;
+	fdc_status = &sun_fdc->status_82077;
 
 	/* This controller detection technique is from the netbsd
 	 * Sun floppy driver, origionally Chris Torek of BSDI came
@@ -337,6 +339,7 @@ static int sun_floppy_init(void)
 			/* Ok, it's really an 82077. */
 			sun_fdops.fd_inb = sun_82072_fd_inb;
 			sun_fdops.fd_outb = sun_82072_fd_outb;
+			fdc_status = &sun_fdc->status_82072;
 		}
 	}
 
