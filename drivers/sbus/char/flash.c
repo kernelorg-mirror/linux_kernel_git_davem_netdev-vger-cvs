@@ -1,4 +1,4 @@
-/* $Id: flash.c,v 1.3 1997-09-15 20:56:00 davem Exp $
+/* $Id: flash.c,v 1.4 1997-10-04 08:47:33 ecd Exp $
  * flash.c: Allow mmap access to the OBP Flash, for OBP updates.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -32,8 +32,7 @@ static struct {
 #define FLASH_MINOR	152
 
 static int
-flash_mmap(struct inode *inode, struct file *file,
-	   struct vm_area_struct *vma)
+flash_mmap(struct file *file, struct vm_area_struct *vma)
 {
 	unsigned long addr;
 	unsigned long size;
@@ -77,8 +76,7 @@ flash_mmap(struct inode *inode, struct file *file,
 }
 
 static long long
-flash_lseek(struct inode *inode, struct file *file,
-	    long long offset, int origin)
+flash_llseek(struct file *file, long long offset, int origin)
 {
 	switch (origin) {
 		case 0:
@@ -133,8 +131,8 @@ flash_release(struct inode *inode, struct file *file)
 }
 
 static struct file_operations flash_fops = {
-	flash_lseek,	/* lseek */
-	flash_read,	/* read */
+	flash_llseek,
+	flash_read,
 	NULL,		/* no write to the Flash, use mmap
 			 * and play flash dependant tricks.
 			 */
