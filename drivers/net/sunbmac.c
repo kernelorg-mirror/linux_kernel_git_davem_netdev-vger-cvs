@@ -1,4 +1,4 @@
-/* $Id: sunbmac.c,v 1.25 2001-02-18 08:10:21 davem Exp $
+/* $Id: sunbmac.c,v 1.26 2001-04-19 22:32:41 davem Exp $
  * sunbmac.c: Driver for Sparc BigMAC 100baseT ethernet adapters.
  *
  * Copyright (C) 1997, 1998, 1999 David S. Miller (davem@redhat.com)
@@ -63,7 +63,7 @@ static char version[] __initdata =
 #define DIRQ(x)
 #endif
 
-static struct bigmac *root_bigmac_dev = NULL;
+static struct bigmac *root_bigmac_dev;
 
 #define DEFAULT_JAMSIZE    4 /* Toe jam */
 
