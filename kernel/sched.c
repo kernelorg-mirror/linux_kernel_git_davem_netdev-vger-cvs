@@ -21,6 +21,9 @@
 #include <asm/mmu_context.h>
 
 #define BITMAP_SIZE ((((MAX_PRIO+7)/8)+sizeof(long)-1)/sizeof(long))
+#define PRIO_INTERACTIVE	(MAX_RT_PRIO + (MAX_PRIO - MAX_RT_PRIO) / 3)
+#define TASK_INTERACTIVE(p)	((p)->prio >= MAX_RT_PRIO && (p)->prio <= PRIO_INTERACTIVE)
+#define JSLEEP_TO_PRIO(t)	(((t) * 20) / HZ)
 
 typedef struct runqueue runqueue_t;
 
@@ -37,36 +40,33 @@ struct prio_array {
  *
  * Locking rule: those places that want to lock multiple runqueues
  * (such as the load balancing or the process migration code), lock
- * acquire operations must be ordered by the runqueue's cpu id.
+ * acquire operations must be ordered by rq->cpu.
  *
  * The RT event id is used to avoid calling into the the RT scheduler
  * if there is a RT task active in an SMP system but there is no
  * RT scheduling activity otherwise.
  */
-struct runqueue {
+static struct runqueue {
+	int cpu;
 	spinlock_t lock;
 	unsigned long nr_running, nr_switches;
 	task_t *curr, *idle;
 	prio_array_t *active, *expired, arrays[2];
-	int prev_nr_running[NR_CPUS];
-} ____cacheline_aligned;
+	char __pad [SMP_CACHE_BYTES];
+} runqueues [NR_CPUS] __cacheline_aligned;
 
-static struct runqueue runqueues[NR_CPUS] __cacheline_aligned;
-
+#define this_rq()		(runqueues + smp_processor_id())
+#define task_rq(p)		(runqueues + (p)->cpu)
 #define cpu_rq(cpu)		(runqueues + (cpu))
-#define this_rq()		cpu_rq(smp_processor_id())
-#define task_rq(p)		cpu_rq((p)->cpu)
-#define cpu_curr(cpu)		(cpu_rq(cpu)->curr)
-#define rq_cpu(rq)		((rq) - runqueues)
+#define cpu_curr(cpu)		(runqueues[(cpu)].curr)
 #define rt_task(p)		((p)->policy != SCHED_OTHER)
-
 
 #define lock_task_rq(rq,p,flags)				\
 do {								\
 repeat_lock_task:						\
 	rq = task_rq(p);					\
 	spin_lock_irqsave(&rq->lock, flags);			\
-	if (unlikely(rq_cpu(rq) != (p)->cpu)) {			\
+	if (unlikely((rq)->cpu != (p)->cpu)) {			\
 		spin_unlock_irqrestore(&rq->lock, flags);	\
 		goto repeat_lock_task;				\
 	}							\
@@ -94,214 +94,19 @@ static inline void enqueue_task(struct task_struct *p, prio_array_t *array)
 	p->array = array;
 }
 
-/*
- * This is the per-process load estimator. Processes that generate
- * more load than the system can handle get a priority penalty.
- *
- * The estimator uses a 4-entry load-history ringbuffer which is
- * updated whenever a task is moved to/from the runqueue. The load
- * estimate is also updated from the timer tick to get an accurate
- * estimation of currently executing tasks as well.
- *
- * The 4-entry p->hist[4] array holds the 'sleep history' of
- * every task. Every entry holds the number of time ticks spent
- * sleeping in the past 4 seconds. Three of the entries belong to
- * one-one second in the past, the fourth entry belongs to the current
- * second. (the p->hist_idx index is used in fact as a rotating index
- * to reduce overhead.)
- *
- * The array elements are integers in the range of 0-HZ. If HZ is 100,
- * then '100' means a process has spent 100% of it's time sleeping, in
- * that particular second of time. '0' means the process has spent all
- * its time on the runqueue - ie. it was a CPU hog in that second.
- *
- * For RAM usage and algorithmic overhead reasons we do not want a too
- * big history buffer. It's also usually not interesting to the scheduler
- * to know whether a task was idle or not 10 minutes ago. 'Recent behavior'
- * is what matters, if a task was mostly sleeping recently then it's a
- * 'good' interactive task. If it has spent most (or all) of its time
- * running then it's a 'bad' CPU-hog that gets a priority penalty.
- *
- * The load estimator itself was written to be fast as well in every
- * circumstance. Eg. if a task is context switching heavily then we do
- * not call into the estimator, only about once per timer tick, on average.
- */
-
-/*
- * The 'history index' goes forward in time, if one second passes then
- * the index is increased by 1 via this function. We wrap around the
- * index if it reaches 4. (The modulo is fast with the current
- * SLEEP_HIST_SIZE of 4.)
- */
-static inline void new_second(task_t *p)
-{
-	p->hist_idx = (p->hist_idx + 1) % SLEEP_HIST_SIZE;
-}
-
-/*
- * process load-history tick length. Right now it's 1 second:
- */
-#define HHZ (HZ)
-
-/*
- * This function clears the load-history entries when a task has spent
- * more than 4 seconds running.
- */
-static inline void clear_hist(task_t *p)
-{
-	p->hist[0] = p->hist[1] = p->hist[2] = p->hist[3] = 0;
-}
-
-/*
- * This function fills in the load-history entries with the maximum
- * values when a task has spent more than 4 seconds sleeping.
- */
-static inline void fill_hist(task_t *p)
-{
-	p->hist[0] = p->hist[1] = p->hist[2] = p->hist[3] = HHZ;
-}
-
-/*
- * This function is called when a task goes sleeping, ie. when the task
- * has potentially spent alot of time on the runqueue. p->run_timestamp
- * is the time the task has started running, 'now' is the time when the
- * task goes to sleep.
- */
-static inline void update_sleep_avg_deactivate(task_t *p)
-{
-	int idx;
-	unsigned long now = jiffies,
-			seconds_passed = now/HHZ - p->run_timestamp/HHZ;
-
-	/*
-	 * Do we have to update the history entries becase a
-	 * 'new second' has been started? If a new second has
-	 * been started then we have to clear all the 'full'
-	 * seconds that have been passed during the time the
-	 * task was running, and the new current entry has
-	 * to be cleared as well.
-	 *
-	 * Otherwise we only have to update the sleep timestamp.
-	 */
-	if (unlikely(seconds_passed)) {
-		if (seconds_passed < SLEEP_HIST_SIZE)
-			for (idx = 0; idx < seconds_passed; idx++) {
-				new_second(p);
-				p->hist[p->hist_idx] = 0;
-			}
-		else
-			clear_hist(p);
-	}
-	p->sleep_timestamp = now;
-}
-
-/*
- * This is called when a task gets runnable and gets moved to the runqueue.
- * ie. when the task has potentially spent alot of time sleeping.
- * p->sleep_timestamp is the time the task has started sleeping, 'now' is
- * the time when we go to the runqueue.
- */
-static inline void update_sleep_avg_activate(task_t *p, unsigned long now)
-{
-	int idx;
-	unsigned long sleep_ticks,
-			seconds_passed = now/HHZ - p->sleep_timestamp/HHZ;
-
-	/*
-	 * Do we have to update the history entries becase a
-	 * 'new second' has been started? This is slightly more
-	 * complex than the deactivate path, because in the deactivate
-	 * path history entries are simply cleared, but here we have
-	 * to add any potential time spent sleeping in the current
-	 * second. This value is 'sleep_ticks' - it can be anywhere
-	 * between 0 and HZ-1. (it cannot be HZ because that would mean
-	 * that the current second is over and we'd have to go to the
-	 * next history entry.) Another detail is that we might
-	 * have gone sleeping in this second, or in any previous second.
-	 *
-	 * Otherwise we only have to update the run timestamp and the
-	 * current history entry.
-	 */
-	if (unlikely(seconds_passed)) {
-		if (seconds_passed < SLEEP_HIST_SIZE) {
-			/*
-			 * Update the "last partially-slept" second's entry:
-			 */
-			p->hist[p->hist_idx] += HHZ - (p->sleep_timestamp % HHZ);
-			new_second(p);
-
-			/*
-			 * Clear any (optional) interim seconds that were
-			 * spent fully sleeping:
-			 */
-			for (idx = 1; idx < seconds_passed; idx++) {
-				new_second(p);
-				p->hist[p->hist_idx] = HHZ;
-			}
-		} else
-			/*
-			 * We slept more than 4 seconds, fill in the
-			 * history:
-			 */
-			fill_hist(p);
-
-		/* Clear the new current entry: */
-		p->hist[p->hist_idx] = 0;
-		sleep_ticks = now % HHZ;
-	} else
-		sleep_ticks = now - p->sleep_timestamp;
-	/*
-	 * Update the current entry with the amount of
-	 * ticks the task spent sleeping:
-	 */
-	p->hist[p->hist_idx] += sleep_ticks;
-	p->run_timestamp = now;
-}
-
-/*
- * Get the current 'load average' of the task.
- *
- * Naively one would divide the sum by 4. But in fact the current entry
- * is just a partial history, so we have to divide by the actual portion
- * we recorded, which is somewhere between 3.0 and 4.0 seconds.
- */
-static inline unsigned int get_run_avg(task_t *p, unsigned long new)
-{
-	return HHZ - (p->hist[0] + p->hist[1] + p->hist[2] +
-		p->hist[3]) * HHZ / ((SLEEP_HIST_SIZE-1)*HHZ + (new % HHZ));
-}
-
 static inline void activate_task(task_t *p, runqueue_t *rq)
 {
 	prio_array_t *array = rq->active;
-	unsigned long now = jiffies;
-	unsigned int penalty;
 
-	if (likely(p->run_timestamp == now))
-		goto enqueue;
-	update_sleep_avg_activate(p, now);
-
-	/*
-	 * Give the process a priority penalty if it has not slept often
-	 * enough in the past. We scale the priority penalty according
-	 * to the current load of the runqueue, and the 'load history'
-	 * this process has. Eg. if the CPU has 3 processes running
-	 * right now then a process that has slept more than two-thirds
-	 * of the time is considered to be 'interactive'. The higher
-	 * the load of the CPUs is, the easier it is for a process to
-	 * get an non-interactivity penalty.
-	 *
-	 * the return value of get_run_avg() is an integer between 0 and HZ.
-	 * We scale this 'load value' to between 0 and MAX_USER_PRIO/3.
-	 * A task that generates 100% load gets the maximum penalty.
-	 */
-	penalty = MAX_USER_PRIO * get_run_avg(p, now) / (3 * HHZ);
 	if (!rt_task(p)) {
-		p->prio = NICE_TO_PRIO(p->__nice) + penalty;
-		if (p->prio > MAX_PRIO-1)
-			p->prio = MAX_PRIO-1;
+		unsigned long prio_bonus = JSLEEP_TO_PRIO(jiffies - p->sleep_jtime);
+
+		if (prio_bonus > MAX_PRIO)
+			prio_bonus = MAX_PRIO;
+		p->prio -= prio_bonus;
+		if (p->prio < MAX_RT_PRIO)
+			p->prio = MAX_RT_PRIO;
 	}
-enqueue:
 	enqueue_task(p, array);
 	rq->nr_running++;
 }
@@ -311,7 +116,7 @@ static inline void deactivate_task(struct task_struct *p, runqueue_t *rq)
 	rq->nr_running--;
 	dequeue_task(p, p->array);
 	p->array = NULL;
-	update_sleep_avg_deactivate(p);
+	p->sleep_jtime = jiffies;
 }
 
 static inline void resched_task(task_t *p)
@@ -482,98 +287,59 @@ static inline unsigned long max_rq_len(void)
 }
 
 /*
- * Current runqueue is empty, or rebalance tick: if there is an
- * inbalance (current runqueue is too short) then pull from
- * busiest runqueue(s).
+ * Current runqueue is empty, try to find work on
+ * other runqueues.
  *
  * We call this with the current runqueue locked,
  * irqs disabled.
  */
-static void load_balance(runqueue_t *this_rq, int idle)
+static void load_balance(runqueue_t *this_rq)
 {
-	int imbalance, nr_running, load, prev_max_load,
-		max_load, idx, i, this_cpu = smp_processor_id();
+	int nr_tasks, load, prev_max_load, max_load, idx, i;
 	task_t *next = this_rq->idle, *tmp;
-	runqueue_t *busiest, *rq_src;
+	runqueue_t *busiest, *rq_tmp;
 	prio_array_t *array;
 	list_t *head, *curr;
 
+	prev_max_load = max_rq_len();
+	nr_tasks = prev_max_load - this_rq->nr_running;
+	/*
+	 * It needs an at least ~10% imbalance to trigger balancing:
+	 */
+	if (nr_tasks <= 1 + prev_max_load/8)
+		return;
+	prev_max_load++;
+
+repeat_search:
 	/*
 	 * We search all runqueues to find the most busy one.
 	 * We do this lockless to reduce cache-bouncing overhead,
-	 * we re-check the 'best' source CPU later on again, with
-	 * the lock held.
-	 *
-	 * We fend off statistical fluctuations in runqueue lengths by
-	 * saving the runqueue length during the previous load-balancing
-	 * operation and using the smaller one the current and saved lengths.
-	 * If a runqueue is long enough for a longer amount of time then
-	 * we recognize it and pull tasks from it.
-	 *
-	 * The 'current runqueue length' is a statistical maximum variable,
-	 * for that one we take the longer one - to avoid fluctuations in
-	 * the other direction. So for a load-balance to happen it needs
-	 * stable long runqueue on the target CPU and stable short runqueue
-	 * on the local runqueue.
-	 *
-	 * We make an exception if this CPU is about to become idle - in
-	 * that case we are less picky about moving a task across CPUs and
-	 * take what can be taken.
+	 * we re-check the source CPU with the lock held.
 	 */
-	if (idle || (this_rq->nr_running > this_rq->prev_nr_running[this_cpu]))
-		nr_running = this_rq->nr_running;
-	else
-		nr_running = this_rq->prev_nr_running[this_cpu];
-	prev_max_load = 1000000000;
-
 	busiest = NULL;
 	max_load = 0;
 	for (i = 0; i < smp_num_cpus; i++) {
-		rq_src = cpu_rq(i);
-		if (idle || (rq_src->nr_running < this_rq->prev_nr_running[i]))
-			load = rq_src->nr_running;
-		else
-			load = this_rq->prev_nr_running[i];
-		this_rq->prev_nr_running[i] = rq_src->nr_running;
-
+		rq_tmp = cpu_rq(i);
+		load = rq_tmp->nr_running;
 		if ((load > max_load) && (load < prev_max_load) &&
-						(rq_src != this_rq)) {
-			busiest = rq_src;
+						(rq_tmp != this_rq)) {
+			busiest = rq_tmp;
 			max_load = load;
 		}
 	}
 
 	if (likely(!busiest))
 		return;
-
-	imbalance = (max_load - nr_running) / 2;
-
-	/*
-	 * It needs an at least ~25% imbalance to trigger balancing.
-	 *
-	 * prev_max_load makes sure that we do not try to balance
-	 * ad infinitum - certain tasks might be impossible to be
-	 * pulled into this runqueue.
-	 */
-	if (!idle && (imbalance < (max_load + 3)/4))
+	if (max_load <= this_rq->nr_running)
 		return;
 	prev_max_load = max_load;
-
-	/*
-	 * Ok, lets do some actual balancing:
-	 */
-
-	if (rq_cpu(busiest) < this_cpu) {
+	if (busiest->cpu < this_rq->cpu) {
 		spin_unlock(&this_rq->lock);
 		spin_lock(&busiest->lock);
 		spin_lock(&this_rq->lock);
 	} else
 		spin_lock(&busiest->lock);
-	/*
-	 * Make sure nothing changed since we checked the
-	 * runqueue length.
-	 */
-	if (busiest->nr_running <= nr_running + 1)
+	if (busiest->nr_running <= this_rq->nr_running + 1)
 		goto out_unlock;
 
 	/*
@@ -600,14 +366,14 @@ skip_bitmap:
 			goto new_array;
 		}
 		spin_unlock(&busiest->lock);
-		goto out_unlock;
+		goto repeat_search;
 	}
 
 	head = array->queue + idx;
 	curr = head->next;
 skip_queue:
 	tmp = list_entry(curr, task_t, run_list);
-	if ((tmp == busiest->curr) || !(tmp->cpus_allowed & (1 << this_cpu))) {
+	if ((tmp == busiest->curr) || !(tmp->cpus_allowed & (1 << smp_processor_id()))) {
 		curr = curr->next;
 		if (curr != head)
 			goto skip_queue;
@@ -621,73 +387,42 @@ skip_queue:
 	 */
 	dequeue_task(next, array);
 	busiest->nr_running--;
-	next->cpu = this_cpu;
+	next->cpu = smp_processor_id();
 	this_rq->nr_running++;
 	enqueue_task(next, this_rq->active);
 	if (next->prio < current->prio)
 		current->need_resched = 1;
-	if (!idle && --imbalance) {
+	if (--nr_tasks) {
 		if (array == busiest->expired) {
 			array = busiest->active;
 			goto new_array;
 		}
 		spin_unlock(&busiest->lock);
+		goto repeat_search;
 	}
 out_unlock:
 	spin_unlock(&busiest->lock);
 }
 
-/*
- * One of the idle_cpu_tick() or the busy_cpu_tick() function will
- * gets called every timer tick, on every CPU. Our balancing action
- * frequency and balancing agressivity depends on whether the CPU is
- * idle or not.
- *
- * busy-rebalance every 250 msecs. idle-rebalance every 1 msec. (or on
- * systems with HZ=100, every 10 msecs.)
- */
-#define BUSY_REBALANCE_TICK (HZ/4 ?: 1)
-#define IDLE_REBALANCE_TICK (HZ/1000 ?: 1)
+/* Rebalance every 250 msecs */
+#define REBALANCE_TICK (HZ/4)
 
-static inline void idle_tick(void)
+void idle_tick(void)
 {
-	if ((jiffies % IDLE_REBALANCE_TICK) ||
-			likely(this_rq()->curr == NULL))
-		return;
-	spin_lock(&this_rq()->lock);
-	load_balance(this_rq(), 1);
-	spin_unlock(&this_rq()->lock);
+	unsigned long flags;
+
+	if (!(jiffies % REBALANCE_TICK) && likely(this_rq()->curr != NULL)) {
+		spin_lock_irqsave(&this_rq()->lock, flags);
+		load_balance(this_rq());
+		spin_unlock_irqrestore(&this_rq()->lock, flags);
+	}
 }
 
-/*
- * Should we treat the task as interactive or not.
- * A task is interactive if it has not exceeded 50%
- * of the max CPU-hog penalty yet.
- */
-static int task_interactive(task_t *p, unsigned long now)
+void expire_task(task_t *p)
 {
-	int penalty;
-
-	if (rt_task(p))
-		return 1;
-	penalty = MAX_USER_PRIO * get_run_avg(p, jiffies) / (3 * HHZ);
-	if (penalty <= MAX_USER_PRIO/6)
-		return 1;
-	return 0;
-}
-
-/*
- * This function gets called by the timer code, with HZ frequency.
- * We call it with interrupts disabled.
- */
-void scheduler_tick(task_t *p)
-{
-	unsigned long now = jiffies;
 	runqueue_t *rq = this_rq();
+	unsigned long flags;
 
-	if (p == rq->idle || !rq->idle)
-		return idle_tick();
-	/* Task might have expired already, but not scheduled off yet */
 	if (p->array != rq->active) {
 		p->need_resched = 1;
 		return;
@@ -695,43 +430,21 @@ void scheduler_tick(task_t *p)
 	/*
 	 * The task cannot change CPUs because it's the current task.
 	 */
-	spin_lock(&rq->lock);
+	spin_lock_irqsave(&rq->lock, flags);
 	if ((p->policy != SCHED_FIFO) && !--p->time_slice) {
+		prio_array_t *array = rq->active;
 		p->need_resched = 1;
-		if (rt_task(p))
-			p->time_slice = RT_PRIO_TO_TIMESLICE(p->prio);
-		else
-			p->time_slice = PRIO_TO_TIMESLICE(p->prio);
-
-		/*
-		 * Timeslice used up - discard any possible
-		 * priority penalty:
-		 */
 		dequeue_task(p, rq->active);
-		/*
-		 * Tasks that have nice values of -20 ... -15 are put
-		 * back into the active array. If they use up too much
-		 * CPU time then they'll get a priority penalty anyway
-		 * so this can not starve other processes accidentally.
-		 * Otherwise this is pretty handy for sysadmins ...
-		 */
-		if (task_interactive(p, now))
-			enqueue_task(p, rq->active);
-		else
-			enqueue_task(p, rq->expired);
-	} else {
-		/*
-		 * Deactivate + activate the task so that the
-		 * load estimator gets updated properly:
-		 */
 		if (!rt_task(p)) {
-			deactivate_task(p, rq);
-			activate_task(p, rq);
+			if (++p->prio >= MAX_PRIO)
+				p->prio = MAX_PRIO - 1;
+			if (!TASK_INTERACTIVE(p))
+				array = rq->expired;
 		}
+		enqueue_task(p, array);
+		p->time_slice = NICE_TO_TIMESLICE(p->__nice);
 	}
-	if (!(now % BUSY_REBALANCE_TICK))
-		load_balance(rq, 0);
-	spin_unlock(&rq->lock);
+	spin_unlock_irqrestore(&rq->lock, flags);
 }
 
 void scheduling_functions_start_here(void) { }
@@ -756,18 +469,18 @@ need_resched_back:
 	spin_lock_irq(&rq->lock);
 
 	switch (prev->state) {
-		case TASK_INTERRUPTIBLE:
-			if (unlikely(signal_pending(prev))) {
-				prev->state = TASK_RUNNING;
-				break;
-			}
-		default:
-			deactivate_task(prev, rq);
-		case TASK_RUNNING:
+	case TASK_INTERRUPTIBLE:
+		if (unlikely(signal_pending(prev))) {
+			prev->state = TASK_RUNNING;
+			break;
+		}
+	default:
+		deactivate_task(prev, rq);
+	case TASK_RUNNING:
 	}
 pick_next_task:
 	if (unlikely(!rq->nr_running)) {
-		load_balance(rq, 1);
+		load_balance(rq);
 		if (rq->nr_running)
 			goto pick_next_task;
 		next = rq->idle;
@@ -1302,7 +1015,7 @@ asmlinkage long sys_sched_rr_get_interval(pid_t pid, struct timespec *interval)
 	p = find_process_by_pid(pid);
 	if (p)
 		jiffies_to_timespec(p->policy & SCHED_FIFO ?
-					 0 : RT_PRIO_TO_TIMESLICE(p->prio), &t);
+					 0 : NICE_TO_TIMESLICE(p->__nice), &t);
 	read_unlock(&tasklist_lock);
 	if (p)
 		retval = copy_to_user(interval, &t, sizeof(t)) ? -EFAULT : 0;
@@ -1410,7 +1123,7 @@ static inline void double_rq_lock(runqueue_t *rq1, runqueue_t *rq2)
 	if (rq1 == rq2)
 		spin_lock(&rq1->lock);
 	else {
-		if (rq_cpu(rq1) < rq_cpu(rq2)) {
+		if (rq1->cpu < rq2->cpu) {
 			spin_lock(&rq1->lock);
 			spin_lock(&rq2->lock);
 		} else {
@@ -1468,6 +1181,7 @@ void __init sched_init(void)
 		rq->active = rq->arrays + 0;
 		rq->expired = rq->arrays + 1;
 		spin_lock_init(&rq->lock);
+		rq->cpu = i;
 
 		for (j = 0; j < 2; j++) {
 			array = rq->arrays + j;
