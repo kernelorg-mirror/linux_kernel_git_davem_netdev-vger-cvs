@@ -3,7 +3,7 @@
  * Copyright (C) 1994 by Ross Martin
  * Based on linux/net/inet/arp.c, Copyright (C) 1994 by Florian La Roche
  *
- * $Id: rarp.c,v 1.19 1997-10-10 22:41:20 davem Exp $
+ * $Id: rarp.c,v 1.20 1997-10-24 13:46:01 alan Exp $
  *
  * This module implements the Reverse Address Resolution Protocol 
  * (RARP, RFC 903), which is used to convert low level addresses such
@@ -178,6 +178,8 @@ static struct notifier_block rarp_dev_notifier={
 	NULL,
 	0
 };
+
+static int rarp_pkt_inited=0;
  
 static void rarp_init_pkt (void)
 {
@@ -185,7 +187,18 @@ static void rarp_init_pkt (void)
 	rarp_packet_type.type=htons(ETH_P_RARP);
 	dev_add_pack(&rarp_packet_type);
 	register_netdevice_notifier(&rarp_dev_notifier);
+	rarp_pkt_inited=1;
 }
+
+static void rarp_end_pkt(void)
+{
+	if(!rarp_pkt_inited)
+		return;
+	dev_remove_pack(&rarp_packet_type);
+	unregister_netdevice_notifer(&rarp_dev_notifier);
+	rarp_pkt_inited=0;
+}
+
 
 /*
  *	Receive an arp request by the device layer.  Maybe it should be 
@@ -584,5 +597,6 @@ void cleanup_module(void)
 		rt_next = rt->next;
 		rarp_release_entry(rt);
 	}
+	rarp_end_pkt();
 }
 #endif
