@@ -1,4 +1,4 @@
-/*  $Id: signal32.c,v 1.57 2000-01-14 07:12:32 davem Exp $
+/*  $Id: signal32.c,v 1.58 2000-01-14 09:40:08 jj Exp $
  *  arch/sparc64/kernel/signal32.c
  *
  *  Copyright (C) 1991, 1992  Linus Torvalds
@@ -16,7 +16,6 @@
 #include <linux/ptrace.h>
 #include <linux/unistd.h>
 #include <linux/mm.h>
-#include <linux/highuid.h>
 #include <linux/smp_lock.h>
 
 #include <asm/uaccess.h>
@@ -977,9 +976,6 @@ sigsegv:
 	do_exit(SIGSEGV);
 }
 
-#undef high2lowuid
-#define high2lowuid(uid) ((uid) > 65535) ? (u16)overflowuid : (u16)(uid)
-
 static inline void setup_rt_frame32(struct k_sigaction *ka, struct pt_regs *regs,
 				        unsigned long signr, sigset_t *oldset,
 				        siginfo_t *info)
@@ -1074,7 +1070,7 @@ static inline void setup_rt_frame32(struct k_sigaction *ka, struct pt_regs *regs
 			break;
 		case SIGCHLD:
 			err |= __put_user (info->si_pid, &sf->info.si_pid);
-			err |= __put_user (high2lowuid(info->si_uid), &sf->info.si_uid);
+			err |= __put_user (info->si_uid, &sf->info.si_uid);
 			err |= __put_user (info->si_status, &sf->info.si_status);
 			err |= __put_user (info->si_utime, &sf->info.si_utime);
 			err |= __put_user (info->si_stime, &sf->info.si_stime);
@@ -1089,7 +1085,7 @@ static inline void setup_rt_frame32(struct k_sigaction *ka, struct pt_regs *regs
 			break;
 		default:
 			err |= __put_user (info->si_pid, &sf->info.si_pid);
-			err |= __put_user (high2lowuid(info->si_uid), &sf->info.si_uid);
+			err |= __put_user (info->si_uid, &sf->info.si_uid);
 			break;
 		}
 	}

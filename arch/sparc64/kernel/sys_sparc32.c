@@ -1,4 +1,4 @@
-/* $Id: sys_sparc32.c,v 1.129 2000-01-14 07:12:32 davem Exp $
+/* $Id: sys_sparc32.c,v 1.130 2000-01-14 09:40:07 jj Exp $
  * sys_sparc32.c: Conversion between 32bit and 64bit native syscalls.
  *
  * Copyright (C) 1997,1998 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -103,7 +103,6 @@ extern asmlinkage long sys_setfsgid(gid_t);
 #undef SET_OLDSTAT_GID
 #undef SET_STAT_UID
 #undef SET_STAT_GID
-#undef SET_SIGINFO_UID16
 
 #define high2lowuid(uid) ((uid) > 65535) ? (u16)overflowuid : (u16)(uid)
 #define high2lowgid(gid) ((gid) > 65535) ? (u16)overflowgid : (u16)(gid)
@@ -117,7 +116,6 @@ extern asmlinkage long sys_setfsgid(gid_t);
 #define SET_OLDSTAT_GID(stat, gid)	(stat).st_gid = high2lowgid(gid)
 #define SET_STAT_UID(stat, uid)		(stat).st_uid = high2lowuid(uid)
 #define SET_STAT_GID(stat, gid)		(stat).st_gid = high2lowgid(gid)
-#define SET_SIGINFO_UID16(var, uid)	var = high2lowuid(uid)
 
 asmlinkage long sys32_chown16(const char * filename, u16 user, u16 group)
 {
@@ -1529,8 +1527,8 @@ static int cp_new_stat32(struct inode *inode, struct stat32 *statbuf)
 	kdev_t dev, rdev;
 	umode_t mode;
 	nlink_t nlink;
-	u16 uid;
-	u16 gid;
+	uid_t uid;
+	gid_t gid;
 	off_t size;
 	time_t atime, mtime, ctime;
 	int err;
@@ -2122,7 +2120,7 @@ sys32_rt_sigtimedwait(sigset_t32 *uthese, siginfo_t32 *uinfo,
 				break;
 			case SIGCHLD:
 				err |= __put_user (info.si_pid, &uinfo->si_pid);
-				err |= __put_user (high2lowuid(info.si_uid), &uinfo->si_uid);
+				err |= __put_user (info.si_uid, &uinfo->si_uid);
 				err |= __put_user (info.si_status, &uinfo->si_status);
 				err |= __put_user (info.si_utime, &uinfo->si_utime);
 				err |= __put_user (info.si_stime, &uinfo->si_stime);
@@ -2137,7 +2135,7 @@ sys32_rt_sigtimedwait(sigset_t32 *uthese, siginfo_t32 *uinfo,
 				break;
 			default:
 				err |= __put_user (info.si_pid, &uinfo->si_pid);
-				err |= __put_user (high2lowuid(info.si_uid), &uinfo->si_uid);
+				err |= __put_user (info.si_uid, &uinfo->si_uid);
 				break;
 			}
 		}
