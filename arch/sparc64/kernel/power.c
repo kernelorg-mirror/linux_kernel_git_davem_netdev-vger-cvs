@@ -1,9 +1,10 @@
-/* $Id: power.c,v 1.1 1999-08-30 15:57:15 davem Exp $
+/* $Id: power.c,v 1.2 1999-08-31 04:39:38 davem Exp $
  * power.c: Power management driver.
  *
  * Copyright (C) 1999 David S. Miller (davem@redhat.com)
  */
 
+#include <linux/config.h>
 #include <linux/kernel.h>
 #include <linux/init.h>
 #include <linux/sched.h>
@@ -15,6 +16,7 @@
 #define __KERNEL_SYSCALLS__
 #include <linux/unistd.h>
 
+#ifdef CONFIG_PCI
 static unsigned long power_reg = 0UL;
 #define POWER_SYSTEM_OFF (1 << 0)
 #define POWER_COURTESY_OFF (1 << 1)
@@ -29,11 +31,13 @@ static void power_handler(int irq, void *dev_id, struct pt_regs *regs)
 		button_pressed = 1;
 	}
 }
+#endif /* CONFIG_PCI */
 
 extern void machine_halt(void);
 
 void machine_power_off(void)
 {
+#ifdef CONFIG_PCI
 	if (power_reg != 0UL) {
 		/* Both register bits seem to have the
 		 * same effect, so until I figure out
@@ -41,9 +45,11 @@ void machine_power_off(void)
 		 */
 		writel(POWER_COURTESY_OFF | POWER_SYSTEM_OFF, power_reg);
 	}
+#endif /* CONFIG_PCI */
 	machine_halt();
 }
 
+#ifdef CONFIG_PCI
 static int powerd(void *__unused)
 {
 	static char *envp[] = { "HOME=/", "TERM=linux", "PATH=/sbin:/usr/sbin:/bin:/usr/bin", NULL };
@@ -96,3 +102,4 @@ found:
 			(void *) power_reg) < 0)
 		printk("power: Error, cannot register IRQ handler.\n");
 }
+#endif /* CONFIG_PCI */
