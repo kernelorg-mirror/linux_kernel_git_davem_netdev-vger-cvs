@@ -796,7 +796,7 @@ extern int find_first_zero_bit (void *addr, unsigned size);
 /* Now for the ext2 filesystem bit operations and helper routines. */
 
 #ifdef __MIPSEB__
-extern __inline__ int ext2_test_and_set_bit(int nr, void * addr)
+extern __inline__ int ext2_set_bit(int nr, void * addr)
 {
 	int		mask, retval, flags;
 	unsigned char	*ADDR = (unsigned char *) addr;
@@ -810,9 +810,7 @@ extern __inline__ int ext2_test_and_set_bit(int nr, void * addr)
 	return retval;
 }
 
-#define ext2_set_bit(NR,VADDR)	((void) ext2_test_and_set_bit(NR,VADDR))
-
-extern __inline__ int ext2_test_and_clear_bit(int nr, void * addr)
+extern __inline__ int ext2_clear_bit(int nr, void * addr)
 {
 	int		mask, retval, flags;
 	unsigned char	*ADDR = (unsigned char *) addr;
@@ -891,9 +889,8 @@ found_middle:
 #else /* !(__MIPSEB__) */
 
 /* Native ext2 byte ordering, just collapse using defines. */
-#define ext2_test_and_set_bit(nr, addr) test_and_set_bit((nr), (addr))
-#define ext2_set_bit(nr, addr) set_bit((nr), (addr))
-#define ext2_test_and_clear_bit(nr, addr) test_and_clear_bit((nr), (addr))
+#define ext2_set_bit(nr, addr) test_and_set_bit((nr), (addr))
+#define ext2_clear_bit(nr, addr) test_and_clear_bit((nr), (addr))
 #define ext2_test_bit(nr, addr) test_bit((nr), (addr))
 #define ext2_find_first_zero_bit(addr, size) find_first_zero_bit((addr), (size))
 #define ext2_find_next_zero_bit(addr, size, offset) \

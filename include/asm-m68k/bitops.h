@@ -307,7 +307,7 @@ minix_test_bit (int nr, const volatile void *vaddr)
 /* Bitmap functions for the ext2 filesystem. */
 
 extern __inline__ int
-ext2_test_and_set_bit (int nr, volatile void *vaddr)
+ext2_set_bit (int nr, volatile void *vaddr)
 {
 	char retval;
 
@@ -317,10 +317,8 @@ ext2_test_and_set_bit (int nr, volatile void *vaddr)
 	return retval;
 }
 
-#define ext2_set_bit(NR,VADDR)	((void) ext2_test_and_set_bit(NR,VADDR))
-
 extern __inline__ int
-ext2_test_and_clear_bit (int nr, volatile void *vaddr)
+ext2_clear_bit (int nr, volatile void *vaddr)
 {
 	char retval;
 

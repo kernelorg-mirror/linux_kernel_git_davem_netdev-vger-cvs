@@ -243,15 +243,14 @@ found_middle:
 #define hweight8(x) generic_hweight8(x)
 
 #ifdef __LITTLE_ENDIAN__
-#define ext2_test_and_set_bit(nr, addr) test_and_set_bit((nr), (addr))
-#define ext2_set_bit(nr, addr) set_bit((nr), (addr))
-#define ext2_test_and_clear_bit(nr, addr) test_and_clear_bit((nr), (addr))
+#define ext2_set_bit(nr, addr) test_and_set_bit((nr), (addr))
+#define ext2_clear_bit(nr, addr) test_and_clear_bit((nr), (addr))
 #define ext2_test_bit(nr, addr) test_bit((nr), (addr))
 #define ext2_find_first_zero_bit(addr, size) find_first_zero_bit((addr), (size))
 #define ext2_find_next_zero_bit(addr, size, offset) \
                 find_next_zero_bit((addr), (size), (offset))
 #else
-static __inline__ int ext2_test_and_set_bit(int nr, volatile void * addr)
+static __inline__ int ext2_set_bit(int nr, volatile void * addr)
 {
 	int		mask, retval;
 	unsigned long	flags;
@@ -266,9 +265,7 @@ static __inline__ int ext2_test_and_set_bit(int nr, volatile void * addr)
 	return retval;
 }
 
-#define ext2_set_bit(NR,VADDR)	((void) ext2_test_and_set_bit(NR,VADDR))
-
-static __inline__ int ext2_test_and_clear_bit(int nr, volatile void * addr)
+static __inline__ int ext2_clear_bit(int nr, volatile void * addr)
 {
 	int		mask, retval;
 	unsigned long	flags;

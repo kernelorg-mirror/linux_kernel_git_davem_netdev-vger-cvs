@@ -1,4 +1,4 @@
-/* $Id: bitops.h,v 1.66 2001-11-12 10:16:35 davem Exp $
+/* $Id: bitops.h,v 1.67 2001-11-19 18:36:34 davem Exp $
  * bitops.h: Bit string operations on the Sparc.
  *
  * Copyright 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -364,9 +364,8 @@ found_middle:
 #define find_first_zero_le_bit(addr, size) \
         find_next_zero_le_bit((addr), (size), 0)
 
-#define ext2_test_and_set_bit		__test_and_set_le_bit
-#define ext2_set_bit			__set_le_bit
-#define ext2_test_and_clear_bit		__test_and_clear_le_bit
+#define ext2_set_bit			__test_and_set_le_bit
+#define ext2_clear_bit			__test_and_clear_le_bit
 #define ext2_test_bit			test_le_bit
 #define ext2_find_first_zero_bit	find_first_zero_le_bit
 #define ext2_find_next_zero_bit		find_next_zero_le_bit

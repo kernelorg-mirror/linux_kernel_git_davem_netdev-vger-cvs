@@ -35,8 +35,8 @@
 #include "udf_i.h"
 #include "udf_sb.h"
 
-#define udf_test_and_clear_bit(nr,addr) ext2_test_and_clear_bit(nr,addr)
-#define udf_test_and_set_bit(nr,addr) ext2_test_and_set_bit(nr,addr)
+#define udf_clear_bit(nr,addr) ext2_clear_bit(nr,addr)
+#define udf_set_bit(nr,addr) ext2_set_bit(nr,addr)
 #define udf_test_bit(nr, addr) ext2_test_bit(nr, addr)
 #define udf_find_first_one_bit(addr, size) find_first_one_bit(addr, size)
 #define udf_find_next_one_bit(addr, size, offset) find_next_one_bit(addr, size, offset)
@@ -189,7 +189,7 @@ do_more:
 	bh = bitmap->s_block_bitmap[bitmap_nr];
 	for (i=0; i < count; i++)
 	{
-		if (udf_test_and_set_bit(bit + i, bh->b_data))
+		if (udf_set_bit(bit + i, bh->b_data))
 		{
 			udf_debug("bit %ld already set\n", bit + i);
 			udf_debug("byte=%2x\n", ((char *)bh->b_data)[(bit + i) >> 3]);
@@ -258,7 +258,7 @@ repeat:
 			goto out;
 		else if (DQUOT_PREALLOC_BLOCK(inode, 1))
 			goto out;
-		else if (!udf_test_and_clear_bit(bit, bh->b_data))
+		else if (!udf_clear_bit(bit, bh->b_data))
 		{
 			udf_debug("bit already cleared for block %d\n", bit);
 			DQUOT_FREE_BLOCK(inode, 1);
@@ -399,7 +399,7 @@ got_block:
 	newblock = bit + (block_group << (sb->s_blocksize_bits + 3)) -
 		(sizeof(struct SpaceBitmapDesc) << 3);
 
-	if (!udf_test_and_clear_bit(bit, bh->b_data))
+	if (!udf_clear_bit(bit, bh->b_data))
 	{
 		udf_debug("bit already cleared for block %d\n", bit);
 		goto repeat;

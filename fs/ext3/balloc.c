@@ -366,7 +366,7 @@ do_more:
 		}
 #endif
 		BUFFER_TRACE(bitmap_bh, "clear bit");
-		if (!ext3_test_and_clear_bit (bit + i, bitmap_bh->b_data)) {
+		if (!ext3_clear_bit (bit + i, bitmap_bh->b_data)) {
 			ext3_error (sb, __FUNCTION__,
 				      "bit already cleared for block %lu", 
 				      block + i);
@@ -742,7 +742,7 @@ got_block:
 				break;
 			/* Writer: ->i_prealloc* */
 			if (*prealloc_block + *prealloc_count != next_block ||
-			    ext3_test_and_set_bit (j + k, bh->b_data)) {
+			    ext3_set_bit (j + k, bh->b_data)) {
 				/* Writer: end */
 				DQUOT_FREE_BLOCK(inode, 1);
  				break;
