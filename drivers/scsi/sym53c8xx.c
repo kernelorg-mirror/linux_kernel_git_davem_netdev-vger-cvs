@@ -9406,7 +9406,6 @@ static int ncr_evaluate_dp(ncb_p np, ccb_p cp, u_int32 scr, int *ofs)
 	dp_sg = MAX_SCATTER;
 	if (dp_scr != tmp)
 		dp_sg -= (tmp - 8 - (int)dp_scr) / (SCR_SG_SIZE*4);
-	dp_sg = MAX_SCATTER - (tmp - 8 - (int)dp_scr) / (SCR_SG_SIZE*4);
 	dp_sgmin = MAX_SCATTER - cp->segments;
 
 	/*
@@ -11139,8 +11138,6 @@ static void __init ncr_getclock (ncb_p np, int mult)
 	**	Otherwise trust scntl3 BIOS setting.
 	*/
 	if (np->multiplier != mult || (scntl3 & 7) < 3 || !(scntl3 & 1)) {
-		OUTB(nc_istat, SRST); UDELAY (5); OUTB(nc_istat, 0);
-
 		OUTB (nc_stest1, 0);		/* make sure doubler is OFF */
 		f1 = ncr_getfreq (np);
 
