@@ -1,4 +1,4 @@
-/* $Id: head.S,v 1.58 1999-01-06 01:19:21 davem Exp $
+/* $Id: head.S,v 1.59 1999-01-06 01:37:35 davem Exp $
  * head.S: Initial boot code for the Sparc64 port of Linux.
  *
  * Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -386,13 +386,13 @@ setup_tba:	/* i0 = is_starfire */
 	or	%g5, %lo(cpu_data), %g5
 
 	brz,pt	%i0, not_starfire
-	 sethi	%hi(0xfffff9ff), %g2
-	or	%g2, %lo(0xfffff9ff), %g2
-	sethi	%hi(0xf40000d0), %g1
-	sllx	%g2, 32, %g2
-	or	%g1, %lo(0xf40000d0), %g1
+	 sethi	%hi(0x1fff4000), %g1
+	or	%g1, %lo(0x1fff4000), %g1
+	sllx	%g1, 12, %g1
+	or	%g1, 0xd0, %g1
+	lduwa	[%g1] ASI_PHYS_BYPASS_EC_E, %g1
 	b,pt	%xcc, set_worklist
-	 lduw	[%g2 + %g1], %g1
+	 nop
 
 not_starfire:
 	ldxa	[%g0] ASI_UPA_CONFIG, %g1
