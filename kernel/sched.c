@@ -548,6 +548,7 @@ int del_timer(struct timer_list * timer)
 			timer->next = timer->prev = NULL;
 			ret = 1;
 		}
+		restore_flags(flags);
 	}
 	return ret;
 }
