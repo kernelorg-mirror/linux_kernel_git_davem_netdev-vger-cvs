@@ -1,4 +1,4 @@
-/* $Id: traps.c,v 1.26 1997-06-25 10:12:13 jj Exp $
+/* $Id: traps.c,v 1.27 1997-07-04 01:41:06 davem Exp $
  * arch/sparc64/kernel/traps.c
  *
  * Copyright (C) 1995,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -180,37 +180,30 @@ void bad_trap_tl1 (struct pt_regs *regs, long lvl)
 {
 	char buffer[24];
 	
-	lock_kernel ();
+	lock_kernel();
 	sprintf (buffer, "Bad trap %lx at tl>0", lvl);
 	die_if_kernel (buffer, regs);
+	unlock_kernel();
 }
 
 void data_access_exception (struct pt_regs *regs)
 {
-	lock_kernel ();
-	printk ("Unhandled data access exception ");
-	printk("sfsr %016lx sfar %016lx\n", spitfire_get_dsfsr(), spitfire_get_sfar());
-	die_if_kernel("Data access exception", regs);
+	send_sig(SIGSEGV, current, 1);
 }
 
 void do_dae(struct pt_regs *regs)
 {
-	printk("DAE: at %016lx\n", regs->tpc);
-	die_if_kernel("Data access exception", regs);
+	send_sig(SIGSEGV, current, 1);
 }
 
 void instruction_access_exception (struct pt_regs *regs)
 {
-	lock_kernel ();
-	printk ("Unhandled instruction access exception ");
-	printk("sfsr %016lx\n", spitfire_get_isfsr());
-	die_if_kernel("Instruction access exception", regs);
+	send_sig(SIGSEGV, current, 1);
 }
 
 void do_iae(struct pt_regs *regs)
 {
-	printk("IAE at %016lx\n", regs->tpc);
-	die_if_kernel("Instruction access exception", regs);
+	send_sig(SIGSEGV, current, 1);
 }
 
 void do_fpe_common(struct pt_regs *regs)
@@ -248,8 +241,6 @@ void do_tof(struct pt_regs *regs)
 
 void do_div0(struct pt_regs *regs)
 {
-	printk("DIV0: at %016lx\n", regs->tpc);
-	show_regs(regs);
 	send_sig(SIGILL, current, 1);
 }
 
@@ -307,16 +298,6 @@ void do_illegal_instruction(struct pt_regs *regs)
 	lock_kernel();
 	if(tstate & TSTATE_PRIV)
 		die_if_kernel("Kernel illegal instruction", regs);
-#if 1
-	{
-		unsigned int insn;
-
-		printk("Ill instr. at pc=%016lx ", pc);
-		get_user(insn, ((unsigned int *)pc));
-		printk("insn=[%08x]\n", insn);
-		show_regs(regs);
-	}
-#endif
 	current->tss.sig_address = pc;
 	current->tss.sig_desc = SUBSIG_ILLINST;
 	send_sig(SIGILL, current, 1);
@@ -325,10 +306,6 @@ void do_illegal_instruction(struct pt_regs *regs)
 
 void mem_address_unaligned(struct pt_regs *regs)
 {
-#if 0
-	printk("AIEEE: do_mna at %016lx\n", regs->tpc);
-	show_regs(regs);
-#endif
 	if(regs->tstate & TSTATE_PRIV) {
 		extern void kernel_unaligned_trap(struct pt_regs *regs,
 						  unsigned int insn);
@@ -343,8 +320,6 @@ void mem_address_unaligned(struct pt_regs *regs)
 
 void do_privop(struct pt_regs *regs)
 {
-	printk("PRIVOP: at %016lx\n", regs->tpc);
-	show_regs(regs);
 	current->tss.sig_address = regs->tpc;
 	current->tss.sig_desc = SUBSIG_PRIVINST;
 	send_sig(SIGILL, current, 1);
@@ -352,8 +327,6 @@ void do_privop(struct pt_regs *regs)
 
 void do_privact(struct pt_regs *regs)
 {
-	printk("PRIVACT: at %016lx\n", regs->tpc);
-	show_regs(regs);
 	current->tss.sig_address = regs->tpc;
 	current->tss.sig_desc = SUBSIG_PRIVINST;
 	send_sig(SIGILL, current, 1);
@@ -386,11 +359,6 @@ void do_memaccess_unaligned(struct pt_regs *regs, unsigned long pc, unsigned lon
 	}
 	current->tss.sig_address = pc;
 	current->tss.sig_desc = SUBSIG_PRIVINST;
-#if 0
-	show_regs (regs);
-	instruction_dump ((unsigned long *) regs->tpc);
-	printk ("do_MNA!\n");
-#endif
 	send_sig(SIGBUS, current, 1);
 	unlock_kernel();
 }

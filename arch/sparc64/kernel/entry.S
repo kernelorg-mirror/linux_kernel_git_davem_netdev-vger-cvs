@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.40 1997-06-30 10:31:36 jj Exp $
+/* $Id: entry.S,v 1.41 1997-07-04 01:41:05 davem Exp $
  * arch/sparc64/kernel/entry.S:  Sparc64 trap low-level entry points.
  *
  * Copyright (C) 1995,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -44,51 +44,47 @@ sparc64_dtlb_prot_catch:
 	wrpr		%g1, PSTATE_AG|PSTATE_MG, %pstate
 	rdpr		%tl, %g3
 	ldxa		[%g0 + TLB_TAG_ACCESS] %asi, %g5
-	ldxa		[%g0 + TLB_SFSR] %asi, %g4
 	stxa		%g0, [%g0 + TLB_SFSR] %asi
 	membar		#Sync
-
 	cmp		%g3, 1
+
 	bgu,a,pn	%icc, winfix_trampoline
 	 rdpr		%tpc, %g3
 	ba,pt		%xcc, etrap
 	 rd		%pc, %g7
 	b,pt		%xcc, 1f
-	 mov		%l5, %o4
-
-	.align		32
+	 mov		1, %o2
 sparc64_dtlb_refbit_catch:
 	srlx		%g5, 9, %g4
 	and		%g4, ((_PAGE_PRESENT | _PAGE_READ) >> 9), %g4
+
 	cmp		%g4, ((_PAGE_PRESENT | _PAGE_READ) >> 9)
 	be,a,pt		%xcc, 2f
 	 mov		1, %g4
 	wr		%g0, ASI_DMMU, %asi
 	rdpr		%pstate, %g1
 	wrpr		%g1, PSTATE_AG|PSTATE_MG, %pstate
-
 	rdpr		%tl, %g3
 	ldxa		[%g0 + TLB_TAG_ACCESS] %asi, %g5
+
 	cmp		%g3, 1
-	clr		%g4			! sfsr not updated for tlb misses
-	bgu,a,pn	%icc, winfix_trampoline
+	bgu,pn		%icc, winfix_trampoline
 	 rdpr		%tpc, %g3
-	ba,pt		%xcc, etrap
+	b,pt		%xcc, etrap
 	 rd		%pc, %g7
+	clr		%o2
+1:	srlx		%l5, PAGE_SHIFT, %o1
+	add		%sp, STACK_BIAS + REGWIN_SZ, %o0
 
-	mov		%l5, %o4		! raw tag access
-1:	mov		%l4, %o5		! raw sfsr
-	srlx		%l5, PAGE_SHIFT, %o3
-	clr		%o1			! text_fault == 0
-	sllx		%o3, PAGE_SHIFT, %o3	! address
-	and		%l4, 0x4, %o2		! write == sfsr.W
 	call		do_sparc64_fault
-	 add		%sp, STACK_BIAS + REGWIN_SZ, %o0	! pt_regs ptr
-
+	 sllx		%o1, PAGE_SHIFT, %o1
 	b,pt		%xcc, rtrap
 	 clr		%l6
+	nop
+	nop
+	nop
+	nop
 
-	.align		32
 sparc64_itlb_refbit_catch:
 	srlx		%g5, 9, %g4
 	and		%g4, ((_PAGE_PRESENT | _PAGE_READ) >> 9), %g4
@@ -97,34 +93,20 @@ sparc64_itlb_refbit_catch:
 	 mov		1, %g4
 	rdpr		%pstate, %g1
 	wrpr		%g1, PSTATE_AG|PSTATE_MG, %pstate
-	nop
+	rdpr		%tpc, %g5
 
-	ba,pt		%xcc, etrap
+	b,pt		%xcc, etrap
 	 rd		%pc, %g7
-	ldx		[%sp + STACK_BIAS + REGWIN_SZ + PT_V9_TPC], %o3
-	mov		1, %o1					! text_fault == 1
-	clr		%o2					! write == 0
-	clr		%o4					! tag access (N/A)
-	clr		%o5					! raw sfsr (N/A)
-	nop
-
-	call		do_sparc64_fault
-	 add		%sp, STACK_BIAS + REGWIN_SZ, %o0	! pt_regs ptr
-	b,pt		%xcc, rtrap
-	 clr		%l6
-
-	.align		32
-2:
-	sllx		%g4, 63, %g4				! _PAGE_VALID
+	b,pt		%xcc, 1b
+	 clr		%o2
+2:	sllx		%g4, 63, %g4				! _PAGE_VALID
 	or		%g5, _PAGE_ACCESSED, %g5
 	or		%g5, %g4, %g5
 	stxa		%g5, [%g3 + %g1] ASI_PHYS_USE_EC	! store new PTE
+
 	stxa		%g5, [%g0] ASI_DTLB_DATA_IN		! TLB load
 	retry
-
-	.align		32
-3:
-	sllx		%g4, 63, %g4				! _PAGE_VALID
+3:	sllx		%g4, 63, %g4				! _PAGE_VALID
 	or		%g5, _PAGE_ACCESSED, %g5
 	or		%g5, %g4, %g5
 	stxa		%g5, [%g3 + %g1] ASI_PHYS_USE_EC	! store new PTE

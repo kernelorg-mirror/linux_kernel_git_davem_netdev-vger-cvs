@@ -1,4 +1,4 @@
-/*  $Id: signal32.c,v 1.21 1997-07-03 04:38:06 davem Exp $
+/*  $Id: signal32.c,v 1.22 1997-07-04 01:41:05 davem Exp $
  *  arch/sparc64/kernel/signal32.c
  *
  *  Copyright (C) 1991, 1992  Linus Torvalds
@@ -349,15 +349,19 @@ static inline void new_setup_frame32(struct sigaction *sa, struct pt_regs *regs,
 	sf = (struct new_signal_frame32 *)(regs->u_regs[UREG_FP] - sigframe_size);
 	
 	if (invalid_frame_pointer (sf, sigframe_size)) {
+#ifdef DEBUG_SIGNALS
 		printk("new_setup_frame32(%s:%d): invalid_frame_pointer(%p, %d)\n",
 		       current->comm, current->pid, sf, sigframe_size);
+#endif
 		lock_kernel ();
 		do_exit(SIGILL);
 	}
 
 	if (current->tss.w_saved != 0) {
+#ifdef DEBUG_SIGNALS
 		printk ("%s[%d]: Invalid user stack frame for "
 			"signal delivery.\n", current->comm, current->pid);
+#endif
 		lock_kernel ();
 		do_exit (SIGILL);
 	}
