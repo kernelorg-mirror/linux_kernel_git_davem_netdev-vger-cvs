@@ -363,8 +363,6 @@ chrp_do_IRQ(struct pt_regs *regs,
         unsigned long bits = 0;
         int openpic_eoi_done = 0;
 
-        hardirq_enter(cpu);
-
 #ifdef __SMP__
         {
                 unsigned int loops = 1000000;
@@ -425,8 +423,6 @@ chrp_do_IRQ(struct pt_regs *regs,
 
         if (!openpic_eoi_done)
                 openpic_eoi(0);
-
-        hardirq_exit(cpu);
 }
 
 __initfunc(void

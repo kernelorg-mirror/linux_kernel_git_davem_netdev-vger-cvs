@@ -1,5 +1,5 @@
 /*
- * $Id: mbx_setup.c,v 1.6 1999-03-18 04:15:54 cort Exp $
+ * $Id: mbx_setup.c,v 1.7 1999-03-25 19:51:51 cort Exp $
  *
  *  linux/arch/ppc/kernel/setup.c
  *
@@ -261,7 +261,6 @@ mbx_do_IRQ(struct pt_regs *regs,
 {
 	int irq;
         unsigned long bits = 0;
-
 
         /* For MPC8xx, read the SIVEC register and shift the bits down
          * to get the irq number.         */

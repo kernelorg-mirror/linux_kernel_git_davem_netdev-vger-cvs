@@ -485,9 +485,6 @@ apus_do_IRQ(struct pt_regs *regs,
 {
         int old_level, new_level;
 
-
-        hardirq_enter(cpu);
-
 	/* I don't think we need SMP code here - Corey */
 
         old_level = ~(regs->mq) & IPLEMU_IPLMASK;
@@ -505,8 +502,6 @@ apus_do_IRQ(struct pt_regs *regs,
                 APUS_WRITE(APUS_IPL_EMU, (IPLEMU_SETRESET
                                           | (~(old_level) & IPLEMU_IPLMASK)));
         }
-
-        hardirq_exit(cpu);
         APUS_WRITE(APUS_IPL_EMU, IPLEMU_DISABLEINT);
 }
 

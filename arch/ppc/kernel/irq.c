@@ -1,5 +1,5 @@
 /*
- * $Id: irq.c,v 1.103 1999/03/18 04:15:49 cort Exp $
+ * $Id: irq.c,v 1.104 1999/03/19 23:50:42 cort Exp $
  *
  *  arch/ppc/kernel/irq.c
  *
@@ -273,7 +273,9 @@ asmlinkage void do_IRQ(struct pt_regs *regs, int isfake)
 {
 	int cpu = smp_processor_id();
 
+        hardirq_enter(cpu);
         ppc_md.do_IRQ(regs, cpu, isfake);
+        hardirq_exit(cpu);
 }
 
 unsigned long probe_irq_on (void)

@@ -149,8 +149,6 @@ pmac_do_IRQ(struct pt_regs *regs,
 	int irq;
 	unsigned long bits = 0;
 
-        hardirq_enter(cpu);
-
 #ifdef __SMP__
         /* IPI's are a hack on the powersurge -- Cort */
         if ( cpu != 0 )
@@ -213,7 +211,6 @@ pmac_do_IRQ(struct pt_regs *regs,
 #ifdef CONFIG_SMP	
 out:
 #endif /* CONFIG_SMP */
-        hardirq_exit(cpu);
 }
 
 /* This routine will fix some missing interrupt values in the device tree

@@ -522,8 +522,6 @@ prep_do_IRQ(struct pt_regs *regs,
 	int irq, last_irq = -1;
 	unsigned long bits = 0;
 
-        hardirq_enter(cpu);
-
         outb(0x0C, 0x20);
         irq = inb(0x20) & 7;
         if (irq == 2)
@@ -557,7 +555,6 @@ retry_cascade:
 	if ( irq > 7 )
 		goto retry_cascade;
 out:	
-        hardirq_exit(cpu);
 }
 
 __initfunc(void
