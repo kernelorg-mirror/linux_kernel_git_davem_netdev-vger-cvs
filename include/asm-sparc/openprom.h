@@ -281,10 +281,20 @@ struct linux_romvec {
  * there.  So the taste balances out.
  */
 
+/* Element of the "reg" vector */
 struct linux_prom_addr {
 	int	oa_space;		/* address space (may be relative) */
 	unsigned int	oa_base;		/* address within space */
 	unsigned int	oa_size;		/* extent (number of bytes) */
+};
+
+/* Element of the "ranges" vector */
+struct linux_prom_ranges {
+	unsigned int	ot_child_space;
+	unsigned int	ot_child_base;		/* Bus feels this */
+	unsigned int	ot_parent_space;
+	unsigned int	ot_parent_base;		/* CPU looks from here */
+	unsigned int	or_size;
 };
 
 struct linux_nodeops {
