@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.57 1996-05-05 02:55:13 zaitcev Exp $
+/*  $Id: process.c,v 1.58 1996-06-07 02:55:38 ecd Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -114,6 +114,10 @@ void hard_reset_now(void)
 
 void show_regwindow(struct reg_window *rw)
 {
+	if (verify_area(VERIFY_WRITE, rw, sizeof(*rw))
+	    || (((unsigned long) rw) & 3))
+		return;
+
 	printk("l0: %08lx l1: %08lx l2: %08lx l3: %08lx\n"
 	       "l4: %08lx l5: %08lx l6: %08lx l7: %08lx\n",
 	       rw->locals[0], rw->locals[1], rw->locals[2], rw->locals[3],
