@@ -1,6 +1,9 @@
 /* idprom.c: Routines to load the idprom into kernel addresses and
  *           interpret the data contained within.
  *
+ * Because they use the IDPROM's machine type field, some of the
+ * virtual address cache probings on the sun4c are done here.
+ *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  */
 
@@ -84,12 +87,9 @@ void get_idprom(void)
 
   sparc_display_systype(idprom->id_machtype);
 
-/* Enable the following while we are still debugging this stuff. */
-#if 1
   printk("Ethernet address: %x:%x:%x:%x:%x:%x\n",
 	 idprom->id_eaddr[0], idprom->id_eaddr[1], idprom->id_eaddr[2],
 	 idprom->id_eaddr[3], idprom->id_eaddr[4], idprom->id_eaddr[5]);
-#endif
 
   return;
 }
@@ -112,16 +112,18 @@ find_vac_size(void)
     return vacsize;
   } else {
     switch(idprom->id_machtype) {
-    case 0x51:
-    case 0x52:
-    case 0x53:
-    case 0x54:
-    case 0x55:
-    case 0x56:
-    case 0x57:
+    case (SM_SUN4C | SM_4C_SS1):     /* SparcStation1 */
+    case (SM_SUN4C | SM_4C_IPC):     /* SparcStation IPX */
+    case (SM_SUN4C | SM_4C_SS1PLUS): /* SparcStation1+ */
+    case (SM_SUN4C | SM_4C_SLC):     /* SparcStation SLC */
+    case (SM_SUN4C | SM_4C_SS2):     /* SparcStation2 Cache-Chip BUG! */
+    case (SM_SUN4C | SM_4C_ELC):     /* SparcStation ELC */
+    case (SM_SUN4C | SM_4C_IPX):     /* SparcStation IPX */
       return 65536;
     default:
-      return -1;
+      printk("find_vac_size: Can't determine size of VAC, bailing out...\n");
+      halt();
+      break;
     }
   };
 }
@@ -141,17 +143,19 @@ find_vac_linesize(void)
     return prom_getint(node_root, "vac-linesize");
   else {
     switch(idprom->id_machtype) {
-    case 0x51:
-    case 0x52:
-    case 0x53:
-    case 0x54:
+    case (SM_SUN4C | SM_4C_SS1):     /* SparcStation1 */
+    case (SM_SUN4C | SM_4C_IPC):     /* SparcStation IPC */
+    case (SM_SUN4C | SM_4C_SS1PLUS): /* SparcStation1+ */
+    case (SM_SUN4C | SM_4C_SLC):     /* SparcStation SLC */
       return 16;
-    case 0x55:
-    case 0x56:
-    case 0x57:
+    case (SM_SUN4C | SM_4C_SS2):     /* SparcStation2 Cache-Chip BUG! */
+    case (SM_SUN4C | SM_4C_ELC):     /* SparcStation ELC */
+    case (SM_SUN4C | SM_4C_IPX):     /* SparcStation IPX */
       return 32;
     default:
-      return -1;
+      printk("find_vac_linesize: Can't determine VAC linesize, bailing out...\n");
+      halt();
+      break;
     }
   };
 }
@@ -163,25 +167,19 @@ find_vac_hwflushes(void)
   int tmp1, tmp2;
 
   node_root = prom_nextnode(0);
-  len = prom_proplen(node_root, "vac_hwflush");
-
-#ifdef DEBUG_IDPROM
-  printf("DEBUG: find_vac_hwflushes: proplen vac_hwflush=0x%x\n", len);
-#endif
 
   /* Sun 4/75 has typo in prom_node, it's a dash instead of an underscore
    * in the property name. :-(
    */
-  len |= prom_proplen(node_root, "vac-hwflush");
-
-#ifdef DEBUG_IDPROM
-  printf("DEBUG: find_vac_hwflushes: proplen vac-hwflush=0x%x\n", len);
-#endif
-
   len = prom_getprop(node_root, "vac_hwflush", (char *) &tmp1, sizeof(int));
   if(len != 4) tmp1=0;
   len = prom_getprop(node_root, "vac-hwflush", (char *) &tmp2, sizeof(int));
   if(len != 4) tmp2=0;
+
+  if((tmp1==0) && (tmp2==0)) {
+	  printk("find_vac_hwflushes: Cannot probe for value...\n");
+	  halt();
+  }
 
   return (tmp1|tmp2);
 }
