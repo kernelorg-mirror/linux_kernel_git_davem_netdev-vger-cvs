@@ -5,6 +5,10 @@
 
 	Copyright Keith Owens <kaos@ocs.com.au>.
 	Released under the GNU Public Licence, Version 2.
+	
+	Sun Jan  3 10:55:12 CET 1999
+	Added SPARC64 support and some SPARC hacks by "Jakub Jelinek"
+	<jj@ultra.linux.cz>
 
 	Tue Nov  3 02:31:01 EST 1998
 	Version 0.6
@@ -30,6 +34,20 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+
+enum oops_arch {
+	OOPS_NOARCH,
+	OOPS_I386,
+	OOPS_SPARC,
+	OOPS_SPARC64,
+	OOPS_ARM,
+	OOPS_ALPHA,
+	OOPS_MIPS,
+	OOPS_PPC,
+	OOPS_M68K
+} oops_arch;
+
+char *eip_names[] = { "IP", "EIP", "PC", "PC", "PC", "PC", "PC", "NIP", "PC" };
 
 /* Error detected by bfd */
 static void Oops_bfd_perror(const char *msg)
@@ -174,11 +192,13 @@ static FILE *Oops_objdump(const char *file)
 	static char const options[] = "-dhf ";
 	static char const procname[] = "Oops_objdump";
 
-	cmd = malloc(strlen(path_objdump)+1+strlen(options)+strlen(file)+1);
+	cmd = malloc(strlen(path_objdump)+1+13+strlen(options)+strlen(file)+1);
 	if (!cmd)
 		malloc_error(procname);
 	strcpy(cmd, path_objdump);
 	strcat(cmd, " ");
+	if (oops_arch == OOPS_SPARC64)
+		strcat(cmd, "-m sparc:v9a ");
 	strcat(cmd, options);
 	strcat(cmd, file);
 	if (debug > 1)
@@ -194,7 +214,7 @@ static void Oops_decode_one(SYMBOL_SET *ss, const char *line, elf_addr_t eip,
 {
 	int i;
 	elf_addr_t address, eip_relative;
-	char *line2, *map, **string = NULL;
+	char *line2, *map, **string = NULL, *p;
 	static regex_t     re_Oops_objdump;
 	static regmatch_t *re_Oops_objdump_pmatch;
 	static char const procname[] = "Oops_decode_one";
@@ -271,11 +291,20 @@ static void Oops_decode_one(SYMBOL_SET *ss, const char *line, elf_addr_t eip,
 			malloc_error(procname);
 		snprintf(line2, i, "%s %s %s",
 			line, format_address(eip_relative), map);
-		add_symbol_n(ss, address, 'C', 1, line2);
-		free(line2);
+	} else
+		line2 = strdup(line);
+	if (oops_arch != OOPS_I386) {
+		p = line2;
+		while ((p = strstr(p, "_EIP"))) {
+			int l = strlen(eip_names[oops_arch]);
+			memcpy(p + 1, eip_names[oops_arch], l);
+			if (l < 3)
+				strcpy(p + 1 + l, p + 4);
+			p += 1 + l;
+		}
 	}
-	else
-		add_symbol_n(ss, address, 'C', 1, line);	/* as is */
+	add_symbol_n(ss, address, 'C', 1, line2);	/* as is */
+	free(line2);
 	re_strings_free(&re_Oops_objdump, &string);
 }
 
@@ -392,6 +421,8 @@ static char *Oops_eip(const char *line, char ***string, int string_max)
 	int i;
 	static regex_t     re_Oops_eip_sparc;
 	static regmatch_t *re_Oops_eip_sparc_pmatch;
+	static regex_t     re_Oops_eip_sparc64;
+	static regmatch_t *re_Oops_eip_sparc64_pmatch;
 	static regex_t     re_Oops_eip_ppc;
 	static regmatch_t *re_Oops_eip_ppc_pmatch;
 	static regex_t     re_Oops_eip_mips;
@@ -399,7 +430,7 @@ static char *Oops_eip(const char *line, char ***string, int string_max)
 	static regex_t     re_Oops_eip_other;
 	static regmatch_t *re_Oops_eip_other_pmatch;
 	static const char procname[] = "Oops_eip";
-
+	
 	/* Oops 'EIP:' line for sparc, actually PSR followed by PC */
 	re_compile(&re_Oops_eip_sparc,
 			"^PSR: [0-9a-fA-F]+ PC: " UNBRACKETED_ADDRESS,
@@ -414,7 +445,26 @@ static char *Oops_eip(const char *line, char ***string, int string_max)
 	if (i == 0) {
 		re_strings(&re_Oops_eip_sparc, line, re_Oops_eip_sparc_pmatch,
 			string);
+		oops_arch = OOPS_SPARC;
 		return((*string)[re_Oops_eip_sparc.re_nsub]);
+	}
+
+	/* Oops 'EIP:' line for sparc64, actually TSTATE followed by TPC */
+	re_compile(&re_Oops_eip_sparc64,
+			"^TSTATE: [0-9a-fA-F]{16} TPC: " UNBRACKETED_ADDRESS,
+		REG_NEWLINE|REG_EXTENDED|REG_ICASE,
+		&re_Oops_eip_sparc64_pmatch);
+
+	re_string_check(re_Oops_eip_sparc64.re_nsub+1, string_max, procname);
+	i = regexec(&re_Oops_eip_sparc64, line, re_Oops_eip_sparc64.re_nsub+1,
+		re_Oops_eip_sparc64_pmatch, 0);
+	if (debug > 3)
+		fprintf(stderr, "DEBUG: %s regexec sparc64 %d\n", procname, i);
+	if (i == 0) {
+		re_strings(&re_Oops_eip_sparc64, line, re_Oops_eip_sparc64_pmatch,
+			string);
+		oops_arch = OOPS_SPARC64;
+		return((*string)[re_Oops_eip_sparc64.re_nsub]);
 	}
 
 	/* Oops 'EIP:' line for PPC, all over the place */
@@ -437,6 +487,7 @@ static char *Oops_eip(const char *line, char ***string, int string_max)
 	if (i == 0) {
 		re_strings(&re_Oops_eip_ppc, line, re_Oops_eip_ppc_pmatch,
 			string);
+		oops_arch = OOPS_PPC;
 		return((*string)[re_Oops_eip_ppc.re_nsub]);
 	}
 
@@ -457,6 +508,7 @@ static char *Oops_eip(const char *line, char ***string, int string_max)
 	if (i == 0) {
 		re_strings(&re_Oops_eip_mips, line, re_Oops_eip_mips_pmatch,
 			string);
+		oops_arch = OOPS_MIPS;
 		return((*string)[re_Oops_eip_mips.re_nsub]);
 	}
 
@@ -479,6 +531,7 @@ static char *Oops_eip(const char *line, char ***string, int string_max)
 	if (i == 0) {
 		re_strings(&re_Oops_eip_other, line, re_Oops_eip_other_pmatch,
 			string);
+		oops_arch = OOPS_I386;
 		return((*string)[re_Oops_eip_other.re_nsub]);
 	}
 	return(NULL);
@@ -488,6 +541,7 @@ static char *Oops_eip(const char *line, char ***string, int string_max)
 static void Oops_set_eip(const char *value, elf_addr_t *eip, SYMBOL_SET *ss)
 {
 	static const char procname[] = "Oops_set_eip";
+	char buf[10];
 	errno = 0;
 	*eip = strtoul(value, NULL, 16);
 	if (errno) {
@@ -498,7 +552,8 @@ static void Oops_set_eip(const char *value, elf_addr_t *eip, SYMBOL_SET *ss)
 		++errors;
 		*eip = 0;
 	}
-	add_symbol_n(ss, *eip, 'E', 1, ">>EIP:");
+	sprintf(buf, ">>%s:", eip_names[oops_arch]);
+	add_symbol_n(ss, *eip, 'E', 1, buf);
 }
 
 /* Look for the MIPS ra line, returns start of the relevant hex value */
@@ -549,6 +604,54 @@ static void Oops_set_ra(const char *value, SYMBOL_SET *ss)
 	add_symbol_n(ss, ra, 'R', 1, ">>RA :");
 }
 
+/* Look for the SPARC o7/i7 registers line, returns start of the relevant hex value */
+static char *Oops_oi7(const char *line, char ***string, int string_max)
+{
+	int i;
+	static regex_t     re_Oops_oi7;
+	static regmatch_t *re_Oops_oi7_pmatch;
+	static const char procname[] = "Oops_oi7";
+
+	re_compile(&re_Oops_oi7,
+			"^[io][04]: [0-9a-fA-F iosp:]+ ([io]7|ret_pc): "
+			UNBRACKETED_ADDRESS,
+		REG_NEWLINE|REG_EXTENDED|REG_ICASE,
+		&re_Oops_oi7_pmatch);
+
+	re_string_check(re_Oops_oi7.re_nsub+1, string_max, procname);
+	i = regexec(&re_Oops_oi7, line, re_Oops_oi7.re_nsub+1,
+		re_Oops_oi7_pmatch, 0);
+	if (debug > 3)
+		fprintf(stderr, "DEBUG: %s regexec %d\n", procname, i);
+	if (i == 0) {
+		re_strings(&re_Oops_oi7, line, re_Oops_oi7_pmatch,
+			string);
+		return((*string)[re_Oops_oi7.re_nsub]);
+	}
+	return(NULL);
+}
+
+/* Set the SPARC o7/i7 from the oi7 line */
+static void Oops_set_oi7(const char *value, char ***string, SYMBOL_SET *ss)
+{
+	static const char procname[] = "Oops_set_oi7";
+	elf_addr_t oi7;
+	int o7 = 1;
+	errno = 0;
+	oi7 = strtoul(value, NULL, 16);
+	if ((*string)[1] && !strcmp((*string)[1], "i7"))
+		o7 = 0;
+	if (errno) {
+		fprintf(stderr,
+			"%s Invalid hex value in oi7 line, ignored - '%s'\n",
+			procname, value);
+		perror(" ");
+		++errors;
+		oi7 = 0;
+	}
+	add_symbol_n(ss, oi7, 'O', 1, o7 ? ">>O7 :" : ">>I7 :");
+}
+
 /* Look for the Trace multilines :(.  Returns start of addresses. */
 static const char *Oops_trace(const char *line, char ***string, int string_max)
 {
@@ -568,6 +671,7 @@ static const char *Oops_trace(const char *line, char ***string, int string_max)
 	/* various */	"|(" BRACKETED_ADDRESS ")"	   	/* 3,4*/
 	/* ppc */	"|^(Call backtrace:)"			/*  5 */
 	/* ppc */	"|^(" UNBRACKETED_ADDRESS ")"		/* 6,7*/
+	/* sparc64 */	"|^(Caller\\[" UNBRACKETED_ADDRESS "\\])"/* 8,9*/
 			,
 		REG_NEWLINE|REG_EXTENDED|REG_ICASE,
 		&re_Oops_trace_pmatch);
@@ -587,6 +691,10 @@ static const char *Oops_trace(const char *line, char ***string, int string_max)
 		else if ((*string)[5]) {
 			trace_line = 2;		/* ppc */
 			start = line + re_Oops_trace_pmatch[0].rm_eo;
+		}
+		else if ((*string)[8]) {	/* sparc64 */
+			trace_line = 0;
+			return line + re_Oops_trace_pmatch[9].rm_so;
 		}
 		else if (trace_line == 1 && (*string)[3])
 			start = line + re_Oops_trace_pmatch[3].rm_so;
@@ -751,35 +859,42 @@ static int Oops_print(const char *line, const char **text, char ***string,
 	/* m68k */	"|^(baddr=)"
 	/* any other m68K lines to print? */
 
-	/* sparc */	"|(\\([0-9]\\): Oops )"
-	/* sparc */	"|(: memory violation)"
-	/* sparc */	"|(: Exception at)"
-	/* sparc */	"|(: Arithmetic fault)"
-	/* sparc */	"|(: Instruction fault)"
-	/* sparc */	"|(: arithmetic trap)"
-	/* sparc */	"|^(Bad unaligned kernel)"
-	/* sparc */	"|^(Forwarding unaligned exception)"
-	/* sparc */	"|^(: unhandled unaligned exception)"
-	/* sparc */	"|(: unaligned trap)"
-	/* sparc */	"|^(<sc)"
-	/* sparc */	"|^(pc *=)"
-	/* sparc */	"|^(r[0-9]+ *=)"
-	/* sparc */	"|^(gp *=)"
-	/* any other sparc lines to print? */
+	/* alpha */	"|(\\([0-9]\\): Oops )"
+	/* alpha */	"|(: memory violation)"
+	/* alpha */	"|(: Exception at)"
+	/* alpha */	"|(: Arithmetic fault)"
+	/* alpha */	"|(: Instruction fault)"
+	/* alpha */	"|(: arithmetic trap)"
+	/* alpha */	"|^(Bad unaligned kernel)"
+	/* alpha */	"|^(Forwarding unaligned exception)"
+	/* alpha */	"|^(: unhandled unaligned exception)"
+	/* alpha */	"|(: unaligned trap)"
+	/* alpha */	"|^(<sc)"
+	/* alpha */	"|^(pc *=)"
+	/* alpha */	"|^(r[0-9]+ *=)"
+	/* alpha */	"|^(gp *=)"
+	/* any other alpha lines to print? */
 
-	/* alpha */	"|^(tsk->)"
-	/* alpha   die_if_kernel has no fixed text, identify by (pid): text. */
-	/* alpha */	"|^(.*\\([0-9]+\\): "
+	/* sparc */	"|^(tsk->)"
+	/* sparc   die_if_kernel has no fixed text, identify by (pid): text. */
+	/* sparc */	"|^(.*\\([0-9]+\\): "
 			   /* Somebody has been playful with the texts.  */
 			   "((Whee)|(Oops)|(Kernel)|(.*Penguin)|(BOGUS))"
 			  ")"
-	/* alpha */	"|^(PSR: )"
-	/* alpha */	"|^(g0: )"
-	/* alpha */	"|^(o0: )"
-	/* alpha */	"|^(l0: )"
-	/* alpha */	"|^(i0: )"
-	/* alpha */	"|^(Instruction DUMP: )"
-	/* any other alpha lines to print? */
+	/* sparc */	"|^(PSR: )"
+	/* sparc */	"|^(g0: )"
+	/* sparc */	"|^(o0: )"
+	/* sparc */	"|^(l0: )"
+	/* sparc */	"|^(i0: )"
+	/* sparc */	"|^(Instruction DUMP: )"
+	/* any other sparc lines to print? */
+	
+	/* sparc64 */	"|^(TSTATE: )"
+	/* sparc64 */	"|^(g4: )"
+	/* sparc64 */	"|^(o4: )"
+	/* sparc64 */	"|^(l4: )"
+	/* sparc64 */	"|^(i4: )"
+	/* any other sparc64 lines to print? */
 
 	/* ppc */	"|^(MSR: )"
 	/* ppc */	"|^(TASK = )"
@@ -1022,6 +1137,8 @@ void Oops_read(int filecount, char * const *filename)
 				Oops_set_eip(start, &eip, &ss_format);
 			if ((start = Oops_ra(text, &string, MAX_STRINGS)))
 				Oops_set_ra(start, &ss_format);
+			if ((start = Oops_oi7(text, &string, MAX_STRINGS)))
+				Oops_set_oi7(start, &string, &ss_format);
 			if ((start = Oops_trace(text, &string, MAX_STRINGS)))
 				Oops_trace_line(text, start, &ss_format);
 			if ((start = Oops_code(text, &string, MAX_STRINGS))) {

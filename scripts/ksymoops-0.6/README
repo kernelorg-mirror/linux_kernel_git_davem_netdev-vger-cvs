@@ -334,6 +334,9 @@
   * The sparc PC line starts with PSR and PC is the second hex value, not
     bracketed.
 
+  * The sparc64 TPC line starts with TSTATE and TPC is the second hex value,
+    not bracketed.
+
   * A call trace line is identified by 'Call Trace:' followed by at least
     one white space.  Or it is a line starting with a bracketed address,
     but only if the previous line was a call trace line (I hate multi line
