@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.29 1997/09/24 08:11:15 cort Exp $
+ * $Id: setup.c,v 1.30 1997/09/25 05:26:07 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -181,7 +181,7 @@ int get_cpuinfo(char *buffer)
 			break;
 		default:
 			len += sprintf(len+buffer, "unknown (%d)\n",
-				       _get_PVR()>>16);
+				       PVR>>16);
 			break;
 		}
 
@@ -204,7 +204,7 @@ int get_cpuinfo(char *buffer)
 				       res.VitalProductData.ProcessorHz);
 		
 		len += sprintf(len+buffer, "revision\t: %d.%d\n",
-			       (_get_PVR() & 0xff00) >> 8, _get_PVR() & 0xff);
+			       (PVR & 0xff00) >> 8, PVR & 0xff);
 
 		len += sprintf(buffer+len, "bogomips\t: %lu.%02lu\n",
 			       (CD(loops_per_sec)+2500)/500000,
