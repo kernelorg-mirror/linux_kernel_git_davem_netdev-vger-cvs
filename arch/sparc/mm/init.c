@@ -39,6 +39,7 @@ unsigned long ptr_in_current_pgd;
 /* This keeps track of which physical segments are in use right now. */
 unsigned int phys_seg_map[PSEG_ENTRIES];
 unsigned int phys_seg_life[PSEG_ENTRIES];
+struct pseg_mapping pseg_maps[PSEG_ENTRIES];
 
 /* Context allocation. */
 struct task_struct *ctx_tasks[MAX_CTXS];
@@ -204,6 +205,9 @@ void mem_init(unsigned long start_mem, unsigned long end_mem)
 			continue;
 		}
 		mem_map[MAP_NR(addr)] = 1;
+#if 0
+		printk("mem_init: freeing %08lx ", addr);
+#endif
 		free_page(addr);
 	}
 
