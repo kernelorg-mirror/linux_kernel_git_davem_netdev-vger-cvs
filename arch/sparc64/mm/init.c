@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.196 2001-10-19 00:33:40 davem Exp $
+/*  $Id: init.c,v 1.197 2001-10-20 12:38:51 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996-1999 David S. Miller (davem@caip.rutgers.edu)
@@ -132,21 +132,69 @@ __inline__ void flush_dcache_page_impl(struct page *page)
 #endif
 }
 
+#define PG_dcache_dirty		PG_arch_1
+
+#define dcache_dirty_cpu(page) \
+	(((page)->flags >> 24) & (NR_CPUS - 1UL))
+
+static __inline__ void set_dcache_dirty(struct page *page)
+{
+	unsigned long mask = smp_processor_id();
+	unsigned long non_cpu_bits = (1UL << 24UL) - 1UL;
+	mask = (mask << 24) | (1UL << PG_dcache_dirty);
+	__asm__ __volatile__("1:\n\t"
+			     "ldx	[%2], %%g7\n\t"
+			     "and	%%g7, %1, %%g5\n\t"
+			     "or	%%g5, %0, %%g5\n\t"
+			     "casx	[%2], %%g7, %%g5\n\t"
+			     "cmp	%%g7, %%g5\n\t"
+			     "bne,pn	%%xcc, 1b\n\t"
+			     " nop"
+			     : /* no outputs */
+			     : "r" (mask), "r" (non_cpu_bits), "r" (&page->flags)
+			     : "g5", "g7");
+}
+
+static __inline__ int test_and_clear_dcache_dirty(struct page *page)
+{
+	unsigned long mask = (1UL << PG_dcache_dirty);
+	int dirty_cpu;
+
+	__asm__ __volatile__("! test_and_clear_dcache_dirty\n"
+			     "1:\n\t"
+			     "ldx	[%2], %%g7\n\t"
+			     "andcc	%%g7, %1, %%g0\n\t"
+			     "be,a,pt	%%xcc, 2f\n\t"
+			     " mov	-1, %0\n\t"
+			     "andn	%%g7, %1, %%g5\n\t"
+			     "casx	[%2], %%g7, %%g5\n\t"
+			     "cmp	%%g7, %%g5\n\t"
+			     "bne,pn	%%xcc, 1b\n\t"
+			     " srlx	%%g5, 24, %0\n"
+			     "2:"
+			     : "=&r" (dirty_cpu)
+			     : "r" (mask), "r" (&page->flags)
+			     : "g5", "g7");
+
+	return dirty_cpu;
+}
+
 void update_mmu_cache(struct vm_area_struct *vma, unsigned long address, pte_t pte)
 {
 	struct page *page = pte_page(pte);
 
-	if (VALID_PAGE(page) && page->mapping &&
-	    test_bit(PG_dcache_dirty, &page->flags)) {
-		/* This is just to optimize away some function calls
-		 * in the SMP case.
-		 */
-		if (dcache_dirty_cpu(page) == smp_processor_id())
-			flush_dcache_page_impl(page);
-		else
-			smp_flush_dcache_page_impl(page);
+	if (VALID_PAGE(page) && page->mapping) {
+		int cpu = test_and_clear_dcache_dirty(page);
 
-		clear_dcache_dirty(page);
+		if (cpu >= 0) {
+			/* This is just to optimize away some function calls
+			 * in the SMP case.
+			 */
+			if (cpu == smp_processor_id())
+				flush_dcache_page_impl(page);
+			else
+				smp_flush_dcache_page_impl(page, cpu);
+		}
 	}
 	__update_mmu_cache(vma, address, pte);
 }
@@ -162,7 +210,7 @@ void flush_dcache_page(struct page *page)
 		if (dirty) {
 			if (dirty_cpu == smp_processor_id())
 				return;
-			smp_flush_dcache_page_impl(page);
+			smp_flush_dcache_page_impl(page, dirty_cpu);
 		}
 		set_dcache_dirty(page);
 	} else {
