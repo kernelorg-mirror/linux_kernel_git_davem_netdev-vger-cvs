@@ -174,10 +174,6 @@ struct old_floppy_raw_cmd {
 #define FLOPPY_MOTOR_MASK 0xf0
 #endif
 
-#ifndef fd_eject
-#define fd_eject() -EINVAL
-#endif
-
 /* Dma Memory related stuff */
 
 /* It whould be good to have this corellated to the real NR_MEM_LISTS. */
@@ -3368,7 +3364,7 @@ static int fd_ioctl(struct inode *inode, struct file *filp, unsigned int cmd,
 					 * non-Sparc archtitectures */
 			USETF(FD_DISK_CHANGED);
 			USETF(FD_VERIFY);
-			process_fd_request();	/* ??? */
+			process_fd_request();	/* ???  P3: conflicts with new fd_eject() */
 			return ret;			
 		case FDCLRPRM:
 			LOCK_FDC(drive,1);
