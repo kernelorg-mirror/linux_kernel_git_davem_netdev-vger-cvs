@@ -1,4 +1,4 @@
-/* $Id: irq.c,v 1.4 1997-03-29 06:23:59 davem Exp $
+/* $Id: irq.c,v 1.5 1997-03-29 16:21:14 jj Exp $
  * irq.c: UltraSparc IRQ handling/init/registry.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -323,6 +323,8 @@ void init_timers(void (*cfunc)(int, void *, struct pt_regs *))
 				     "wrpr	%%g0, 0x0, %%tick"
 				     : /* No outputs */
 				     : "r" (tick_offset));
+				     
+		clear_softint (get_softint ());
 
 		restore_flags(flags);
 	}

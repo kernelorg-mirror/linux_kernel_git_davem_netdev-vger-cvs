@@ -1,6 +1,6 @@
 /* ld script to make UltraLinux kernel */
 OUTPUT_FORMAT("elf64-sparc", "elf64-sparc", "elf64-sparc")
-OUTPUT_ARCH(sparc:v9)
+OUTPUT_ARCH(sparc:v9a)
 ENTRY(_start)
 
 SECTIONS
