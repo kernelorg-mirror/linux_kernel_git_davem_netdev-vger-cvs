@@ -186,7 +186,8 @@ find_via_pmu()
 			return;
 	}
 
-	if (device_is_compatible(vias->parent, "ohare"))
+	if (vias->parent->name && strcmp(vias->parent->name, "ohare") == 0
+	    || device_is_compatible(vias->parent, "ohare"))
 		pmu_kind = PMU_OHARE_BASED;
 	else if (device_is_compatible(vias->parent, "heathrow"))
 		pmu_kind = PMU_HEATHROW_BASED;
