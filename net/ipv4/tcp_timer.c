@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_timer.c,v 1.70 2000-01-16 05:11:19 davem Exp $
+ * Version:	$Id: tcp_timer.c,v 1.71 2000-01-18 08:24:19 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -149,8 +149,7 @@ static int tcp_write_timeout(struct sock *sk)
 			dst_negative_advice(&sk->dst_cache);
 		retry_until = tp->syn_retries ? : sysctl_tcp_syn_retries;
 	} else {
-		if (tp->retransmits >= sysctl_tcp_retries1 &&
-		    (tp->retransmits%sysctl_tcp_retries1) == 0) {
+		if (tp->retransmits >= sysctl_tcp_retries1) {
 			/* NOTE. draft-ietf-tcpimpl-pmtud-01.txt requires pmtu black
 			   hole detection. :-(
 
@@ -496,9 +495,6 @@ static void tcp_retransmit_timer(unsigned long data)
 	if (tcp_write_timeout(sk))
 		goto out_unlock;
 
-	/* Clear delay ack timer. */
-	tcp_clear_xmit_timer(sk, TCP_TIME_DACK);
-
 	/* RFC 2018, clear all 'sacked' flags in retransmission queue,
 	 * the sender may have dropped out of order frames and we must
 	 * send them out should this timer fire on us.
@@ -618,6 +614,9 @@ static void tcp_synack_timer(struct sock *sk)
 		}
 	}
 
+	if (tp->defer_accept)
+		max_retries = tp->defer_accept;
+
 	budget = 2*(TCP_SYNQ_HSIZE/(TCP_TIMEOUT_INIT/TCP_SYNQ_INTERVAL));
 	i = lopt->clock_hand;
 
@@ -644,6 +643,8 @@ static void tcp_synack_timer(struct sock *sk)
 				*reqp = req->dl_next;
 				write_unlock(&tp->syn_wait_lock);
 				lopt->qlen--;
+				if (req->retrans == 0)
+					lopt->qlen_young--;
 				tcp_openreq_free(req);
 			}
 			reqp = &req->dl_next;

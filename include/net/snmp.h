@@ -196,7 +196,10 @@ struct linux_mib
 	unsigned long	TCPPrequeued;
 	unsigned long	TCPDirectCopyFromBacklog;
 	unsigned long	TCPDirectCopyFromPrequeue;
-	unsigned long	__pad[32-23];
+	unsigned long	TCPPrequeueDropped;
+	unsigned long	TCPHPHits;
+	unsigned long	TCPHPHitsToUser;
+	unsigned long	__pad[32-26];
 };
 
 #define SNMP_INC_STATS(mib, field) ((mib)[2*smp_processor_id()+!in_interrupt()].field++)

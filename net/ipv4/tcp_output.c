@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_output.c,v 1.117 2000-01-16 05:11:31 davem Exp $
+ * Version:	$Id: tcp_output.c,v 1.118 2000-01-18 08:24:19 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -361,6 +361,10 @@ int tcp_sync_mss(struct sock *sk, u32 pmtu)
 	/* Now subtract TCP options size, not including SACKs */
 	mss_now -= tp->tcp_header_len - sizeof(struct tcphdr);
 
+	/* Bound mss with half of window */
+	if (tp->max_window && mss_now > (tp->max_window>>1))
+		mss_now = max((tp->max_window>>1), 1);
+
 	/* And store cached results */
 	tp->pmtu_cookie = pmtu;
 	tp->mss_cache = mss_now;
@@ -504,12 +508,19 @@ u32 __tcp_select_window(struct sock *sk)
 		free_space = tp->window_clamp;
 	if (tp->window_clamp < mss)
 		mss = tp->window_clamp; 
-	
-	if ((free_space < (tcp_full_space(sk) / 2)) && 
+
+	if ((free_space < (min((int)tp->window_clamp, tcp_full_space(sk)) / 2)) && 
 		(free_space < ((int) (mss/2)))) {
 		window = 0;
-		/* Question: why is it here? */
-		tp->pred_flags = 0; 
+
+		/* THIS IS _VERY_ GOOD PLACE to play window clamp.
+		 * if free_space becomes suspiciously low
+		 * verify ratio rmem_alloc/(rcv_nxt - copied_seq),
+		 * and if we predict that when free_space will be lower mss,
+		 * rmem_alloc will run out of rcvbuf*2, shrink window_clamp.
+		 * It will eliminate most of prune events! Very simple,
+		 * it is the next thing to do.			--ANK
+		 */
 	} else {
 		/* Get the largest window that is a nice multiple of mss.
 		 * Window clamp already applied above.
@@ -929,6 +940,7 @@ int tcp_send_synack(struct sock *sk)
 struct sk_buff * tcp_make_synack(struct sock *sk, struct dst_entry *dst,
 				 struct open_request *req)
 {
+	struct tcp_opt *tp = &(sk->tp_pinfo.af_tcp);
 	struct tcphdr *th;
 	int tcp_header_size;
 	struct sk_buff *skb;
@@ -961,7 +973,7 @@ struct sk_buff * tcp_make_synack(struct sock *sk, struct dst_entry *dst,
 	if (req->rcv_wnd == 0) { /* ignored for retransmitted syns */
 		__u8 rcv_wscale; 
 		/* Set this up on the first call only */
-		req->window_clamp = skb->dst->window;
+		req->window_clamp = tp->window_clamp ? : skb->dst->window;
 		/* tcp_full_space because it is guaranteed to be the first packet */
 		tcp_select_initial_window(tcp_full_space(sk), 
 			dst->advmss - (req->tstamp_ok ? TCPOLEN_TSTAMP_ALIGNED : 0),
@@ -1004,10 +1016,12 @@ int tcp_connect(struct sock *sk, struct sk_buff *buff)
 	/* If user gave his TCP_MAXSEG, record it to clamp */
 	if (tp->user_mss)
 		tp->mss_clamp = tp->user_mss;
+	tp->max_window = 0;
 	tcp_sync_mss(sk, dst->pmtu);
 	tcp_initialize_rcv_mss(sk);
 
-	tp->window_clamp = dst->window;
+	if (!tp->window_clamp)
+		tp->window_clamp = dst->window;
 	tp->advmss = dst->advmss;
 
 	tcp_select_initial_window(tcp_full_space(sk),
@@ -1103,6 +1117,23 @@ void tcp_send_delayed_ack(struct sock *sk)
 	}
 	add_timer(&tp->delack_timer);
 	spin_unlock_bh(&sk->timer_lock);
+
+#ifdef TCP_FORMAL_WINDOW
+	/* Explanation. Header prediction path does not handle
+	 * case of zero window. If we send ACK immediately, pred_flags
+	 * are reset when sending ACK. If rcv_nxt is advanced and
+	 * ack is not sent, than delayed ack is scheduled.
+	 * Hence, it is the best place to check for zero window.
+	 */
+	if (tp->pred_flags) {
+		if (tcp_receive_window(tp) == 0)
+			tp->pred_flags = 0;
+	} else {
+		if (skb_queue_len(&tp->out_of_order_queue) == 0 &&
+		    !tp->urg_data)
+			tcp_fast_path_on(tp);
+	}
+#endif
 }
 
 /* This routine sends an ack and also updates the window. */

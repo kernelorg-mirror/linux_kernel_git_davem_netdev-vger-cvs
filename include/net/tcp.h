@@ -19,6 +19,7 @@
 #define _TCP_H
 
 #define TCP_DEBUG 1
+#undef  TCP_FORMAL_WINDOW
 
 #include <linux/config.h>
 #include <linux/tcp.h>
@@ -607,12 +608,6 @@ static __inline__ void tcp_delack_init(struct tcp_opt *tp)
 	memset(&tp->ack, 0, sizeof(tp->ack));
 }
 
-static __inline__ void tcp_prequeue_init(struct tcp_opt *tp)
-{
-	tp->ucopy.task = NULL;
-	skb_queue_head_init(&tp->ucopy.prequeue);
-}
-
 
 enum tcp_tw_status
 {
@@ -779,6 +774,21 @@ extern __inline__ void tcp_initialize_rcv_mss(struct sock *sk)
 	tp->ack.rcv_mss = max(min(mss, TCP_MIN_RCVMSS), TCP_MIN_MSS);
 }
 
+static __inline__ void __tcp_fast_path_on(struct tcp_opt *tp, u32 snd_wnd)
+{
+	tp->pred_flags = htonl((tp->tcp_header_len << 26) |
+			       ntohl(TCP_FLAG_ACK) |
+			       snd_wnd);
+}
+
+static __inline__ void tcp_fast_path_on(struct tcp_opt *tp)
+{
+	__tcp_fast_path_on(tp, tp->snd_wnd>>tp->snd_wscale);
+}
+
+
+
+
 /* Compute the actual receive window we are currently advertising.
  * Rcv_nxt can be after the window if our peer push more data
  * than the offered window.
@@ -823,22 +833,25 @@ extern __inline__ u16 tcp_select_window(struct sock *sk)
 	}
 
 	/* RFC1323 scaling applied */
-	return new_win >> tp->rcv_wscale;
+	new_win >>= tp->rcv_wscale;
+
+#ifdef TCP_FORMAL_WINDOW
+	if (new_win == 0) {
+		/* If we advertise zero window, disable fast path. */
+		tp->pred_flags = 0;
+	} else if (cur_win == 0 && tp->pred_flags == 0 &&
+		   skb_queue_len(&tp->out_of_order_queue) == 0 &&
+		   !tp->urg_data) {
+		/* If we open zero window, enable fast path.
+		   Without this it will be open by the first data packet,
+		   it is too late to merge checksumming to copy.
+		 */
+		tcp_fast_path_on(tp);
+	}
+#endif
+
+	return new_win;
 }
-
-/* See if we can advertise non-zero, and if so how much we
- * can increase our advertisement.  If it becomes more than
- * twice what we are talking about right now, return true.
- */
-extern __inline__ int tcp_raise_window(struct sock *sk)
-{
-	struct tcp_opt *tp = &(sk->tp_pinfo.af_tcp);
-	u32 cur_win = tcp_receive_window(tp);
-	u32 new_win = __tcp_select_window(sk);
-
-	return (new_win && (new_win > (cur_win << 1)));
-}
-
 
 /* TCP timestamps are only 32-bits, this causes a slight
  * complication on 64-bit systems since we store a snapshot
@@ -1109,6 +1122,42 @@ static __inline__ int tcp_checksum_complete(struct sk_buff *skb)
 {
 	return skb->ip_summed != CHECKSUM_UNNECESSARY &&
 		__tcp_checksum_complete(skb);
+}
+
+
+/* Prequeue for VJ style copy to user, combined with checksumming. */
+
+static __inline__ void tcp_prequeue_init(struct tcp_opt *tp)
+{
+	tp->ucopy.task = NULL;
+	tp->ucopy.len = 0;
+	tp->ucopy.memory = 0;
+	skb_queue_head_init(&tp->ucopy.prequeue);
+}
+
+/* Packet is added to VJ-style prequeue for processing in process
+ * context, if a reader task is waiting. Apparently, this exciting
+ * idea (VJ's mail "Re: query about TCP header on tcp-ip" of 07 Sep 93)
+ * failed somewhere. Latency? Burstiness? Well, at least now we will
+ * see, why it failed. 8)8)				  --ANK
+ */
+static __inline__ int tcp_prequeue(struct sock *sk, struct sk_buff *skb)
+{
+	struct tcp_opt *tp = &sk->tp_pinfo.af_tcp;
+
+	if (tp->ucopy.task) {
+		if ((tp->ucopy.memory += skb->truesize) <= (sk->rcvbuf<<1)) {
+			__skb_queue_tail(&tp->ucopy.prequeue, skb);
+			if (skb_queue_len(&tp->ucopy.prequeue) == 1)
+				wake_up_interruptible(sk->sleep);
+		} else {
+			NET_INC_STATS_BH(TCPPrequeueDropped);
+			tp->ucopy.memory -= skb->truesize;
+			kfree_skb(skb);
+		}
+		return 1;
+	}
+	return 0;
 }
 
 
@@ -1472,18 +1521,12 @@ extern __inline__ void tcp_listen_unlock(void)
 
 static inline int keepalive_intvl_when(struct tcp_opt *tp)
 {
-	if (tp->keepalive_intvl)
-		return tp->keepalive_intvl;
-	else
-		return sysctl_tcp_keepalive_intvl;
+	return tp->keepalive_intvl ? : sysctl_tcp_keepalive_intvl;
 }
 
 static inline int keepalive_time_when(struct tcp_opt *tp)
 {
-	if (tp->keepalive_time)
-		return tp->keepalive_time;
-	else
-		return sysctl_tcp_keepalive_time;
+	return tp->keepalive_time ? : sysctl_tcp_keepalive_time;
 }
 
 static inline int tcp_fin_time(struct tcp_opt *tp)

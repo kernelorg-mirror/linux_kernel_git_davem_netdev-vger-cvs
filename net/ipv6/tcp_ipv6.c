@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: tcp_ipv6.c,v 1.117 2000-01-16 05:11:39 davem Exp $
+ *	$Id: tcp_ipv6.c,v 1.118 2000-01-18 08:24:22 davem Exp $
  *
  *	Based on: 
  *	linux/net/ipv4/tcp.c
@@ -1413,13 +1413,6 @@ static int tcp_v6_do_rcv(struct sock *sk, struct sk_buff *skb)
 
   	IP6_INC_STATS_BH(Ip6InDelivers);
 
-	/* 
-	 * This doesn't check if the socket has enough room for the packet.
-	 * Either process the packet _without_ queueing it and then free it,
-	 * or do the check later.
-	 */
-	skb_set_owner_r(skb, sk);
-
 	/* Do Stevens' IPV6_PKTOPTIONS.
 
 	   Yes, guys, it is the only place in our code, where we
@@ -1576,13 +1569,7 @@ process:
 	bh_lock_sock(sk);
 	ret = 0;
 	if (!sk->lock.users) {
-		struct tcp_opt *tp = &sk->tp_pinfo.af_tcp;
-
-		if (tp->ucopy.task) {
-			NET_INC_STATS_BH(TCPPrequeued);
-			__skb_queue_tail(&tp->ucopy.prequeue, skb);
-			wake_up_interruptible(sk->sleep);
-		} else
+		if (!tcp_prequeue(sk, skb))
 			ret = tcp_v6_do_rcv(sk, skb);
 	} else
 		sk_add_backlog(sk, skb);
@@ -2077,7 +2064,6 @@ struct proto tcpv6_prot = {
 	tcp_v6_connect,			/* connect */
 	tcp_disconnect,			/* disconnect */
 	tcp_accept,			/* accept */
-	tcp_poll,			/* poll */
 	tcp_ioctl,			/* ioctl */
 	tcp_v6_init_sock,		/* init */
 	tcp_v6_destroy_sock,		/* destroy */

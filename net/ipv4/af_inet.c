@@ -5,7 +5,7 @@
  *
  *		PF_INET protocol family socket handler.
  *
- * Version:	$Id: af_inet.c,v 1.103 2000-01-16 05:11:20 davem Exp $
+ * Version:	$Id: af_inet.c,v 1.104 2000-01-18 08:24:14 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -516,7 +516,7 @@ int inet_dgram_connect(struct socket *sock, struct sockaddr * uaddr,
 	return sk->prot->connect(sk, (struct sockaddr *)uaddr, addr_len);
 }
 
-static void inet_wait_for_connect(struct sock *sk)
+static long inet_wait_for_connect(struct sock *sk, long timeo)
 {
 	DECLARE_WAITQUEUE(wait, current);
 
@@ -530,14 +530,15 @@ static void inet_wait_for_connect(struct sock *sk)
 	 */
 	while ((1<<sk->state)&(TCPF_SYN_SENT|TCPF_SYN_RECV)) {
 		release_sock(sk);
-		schedule();
+		timeo = schedule_timeout(timeo);
 		lock_sock(sk);
-		if (signal_pending(current))
+		if (signal_pending(current) || !timeo)
 			break;
 		set_current_state(TASK_INTERRUPTIBLE);
 	}
 	__set_current_state(TASK_RUNNING);
 	remove_wait_queue(sk->sleep, &wait);
+	return timeo;
 }
 
 /*
@@ -550,6 +551,7 @@ int inet_stream_connect(struct socket *sock, struct sockaddr * uaddr,
 {
 	struct sock *sk=sock->sk;
 	int err;
+	long timeo;
 
 	lock_sock(sk);
 
@@ -596,12 +598,12 @@ int inet_stream_connect(struct socket *sock, struct sockaddr * uaddr,
 		break;
 	}
 
+	timeo = sock_sndtimeo(sk, flags&O_NONBLOCK);
+
 	if ((1<<sk->state)&(TCPF_SYN_SENT|TCPF_SYN_RECV)) {
 		/* Error code is set above */
-		if (flags & O_NONBLOCK)
+		if (!timeo || !inet_wait_for_connect(sk, timeo))
 			goto out;
-
-		inet_wait_for_connect(sk);
 
 		err = -ERESTARTSYS;
 		if (signal_pending(current))
@@ -773,15 +775,6 @@ int inet_shutdown(struct socket *sock, int how)
 	return err;
 }
 
-unsigned int inet_poll(struct file * file, struct socket *sock, poll_table *wait)
-{
-	struct sock *sk = sock->sk;
-
-	if (sk->prot->poll == NULL)
-		return(0);
-	return sk->prot->poll(file, sock, wait);
-}
-
 /*
  *	ioctl() calls you can issue on an INET socket. Most of these are
  *	device configuration and stuff and very rarely used. Some ioctls
@@ -903,7 +896,7 @@ struct proto_ops inet_stream_ops = {
 	sock_no_socketpair,
 	inet_accept,
 	inet_getname, 
-	inet_poll,
+	tcp_poll,
 	inet_ioctl,
 	inet_listen,
 	inet_shutdown,

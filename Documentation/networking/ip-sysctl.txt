@@ -296,7 +296,7 @@ rp_filter - BOOLEAN
 
 	0 - No source validation. 
 
-	Default value is 0. Note that some distribution enable it
+	Default value is 0. Note that some distributions enable it
 	in startip scripts.
 
 Alexey Kuznetsov.
@@ -305,4 +305,4 @@ kuznet@ms2.inr.ac.ru
 Updated by:
 Andi Kleen
 ak@muc.de
-$Id: ip-sysctl.txt,v 1.12 2000-01-16 05:10:52 davem Exp $
+$Id: ip-sysctl.txt,v 1.13 2000-01-18 08:24:09 davem Exp $
