@@ -577,14 +577,14 @@ probe_devices(unsigned long mem_start)
 
   printk("Physical Memory: %d bytes\n", (int) phys_bytes_of_ram);
 
-#ifdef DEBUG_SPARC_PHYSMEM
   for(i=0; sp_banks[i].num_bytes != 0; i++) {
+#ifdef DEBUG_SPARC_PHYSMEM
     printk("Bank %d:  base 0x%x  bytes %d\n", i,
 	   (unsigned int) sp_banks[i].base_addr, 
 	   (int) sp_banks[i].num_bytes);
+#endif
     end_of_phys_memory = sp_banks[i].base_addr + sp_banks[i].num_bytes;
   }
-#endif
 
   while((nd = prom_nextnode(nd)) != 0) {
     char *name = prom_getstr (nd, "name");
