@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_input.c,v 1.153 1999-01-20 07:20:03 davem Exp $
+ * Version:	$Id: tcp_input.c,v 1.154 1999-01-22 08:42:26 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -1690,7 +1690,6 @@ static int prune_queue(struct sock *sk)
 		/* Free it all. */
 		do {	net_statistics.OfoPruned += skb->len; 
 			kfree_skb(skb);
-			skb = __skb_dequeue_tail(&tp->out_of_order_queue);
 		} while((skb = __skb_dequeue_tail(&tp->out_of_order_queue)) != NULL);
 
 		/* Reset SACK state.  A conforming SACK implementation will
