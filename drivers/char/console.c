@@ -106,6 +106,8 @@
 #define MIN(a,b)	((a) < (b) ? (a) : (b))
 #endif
 
+int serial_console;
+
 struct tty_driver console_driver;
 static int console_refcount;
 static struct tty_struct *console_table[MAX_NR_CONSOLES];
@@ -137,6 +139,7 @@ extern void set_palette(void);
 extern unsigned long con_type_init(unsigned long, char *);
 extern int set_get_cmap(unsigned char *, int);
 extern int set_get_font(unsigned char *, int, int);
+extern void rs_cons_hook(int chip, int out, int channel);
 
 /* Description of the hardware situation */
 /* used in vga.c/tga.c/etc.c... :-) */
@@ -2016,14 +2019,20 @@ unsigned long con_init(unsigned long kmem_start)
 		MIN_NR_CONSOLES, (MIN_NR_CONSOLES == 1) ? "" : "s",
 	        MAX_NR_CONSOLES);
 
-	/*
-	 * can't register TGA yet, because PCI bus probe has *not* taken
-	 * place before con_init() gets called. Trigger the real TGA hw
-	 * initialization and register_console() event from
-	 * within the bus probing code... :-(
-	 */
-	if (video_type != VIDEO_TYPE_TGAC)
-		register_console(console_print);
+	if (serial_console) {
+		/* Channel A s hardwired. */
+		rs_cons_hook(0, 0, 0);
+		rs_cons_hook(0, 1, 0);
+	} else {
+		/*
+		 * can't register TGA yet, because PCI bus probe has *not* taken
+		 * place before con_init() gets called. Trigger the real TGA hw
+		 * initialization and register_console() event from
+		 * within the bus probing code... :-(
+		 */
+		if (video_type != VIDEO_TYPE_TGAC)
+			register_console(console_print);
+	}
 
 	return kmem_start;
 }
