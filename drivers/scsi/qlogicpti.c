@@ -654,7 +654,7 @@ int qlogicpti_detect(Scsi_Host_Template *tpnt)
 				}
 			}
 			if(request_irq(qpti->qhost->irq, qlogicpti_intr_handler,
-				       0, "PTI Qlogic/ISP SCSI", NULL)) {
+				       SA_SHIRQ, "PTI Qlogic/ISP SCSI", NULL)) {
 				printk("Cannot acquire PTI Qlogic/ISP irq line\n");
 				/* XXX Unmap regs, unregister scsi host, free things. */
 				continue;
