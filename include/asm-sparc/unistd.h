@@ -407,19 +407,13 @@ static inline _syscall3(pid_t,waitpid,pid_t,pid,int *,wait_stat,int,options)
 extern void sys_idle(void);
 static inline void idle(void)
 {
-	printk("[%d]idle()\n",current->pid);
 	sys_idle();
-	for(;;);
 }
 
 extern int sys_setup(void);
 static inline int setup(void)
 {
-	int retval;
-
-	printk("[%d]setup()\n",current->pid);
-	retval = sys_setup();
-	printk("[%d]setup() returned %d\n",current->pid, retval);
+	return sys_setup();
 }
 
 extern int sys_waitpid(int, int *, int);
