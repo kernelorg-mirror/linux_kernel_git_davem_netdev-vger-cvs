@@ -270,7 +270,11 @@ struct thread_struct {
 	{0}, 0, 0, 0 \
 }
 
-#define INIT_MMAP { &init_mm, KERNELBASE/*0*/, 0xffffffff/*0x40000000*/, \
+/*
+ * Note: the vm_start and vm_end fields here should *not*
+ * be in kernel space.  (Could vm_end == vm_start perhaps?)
+ */
+#define INIT_MMAP { &init_mm, 0, 0x1000, \
 		      PAGE_SHARED, VM_READ | VM_WRITE | VM_EXEC }
 
 /*
