@@ -5,6 +5,7 @@
 
 #include <linux/kernel.h>
 
+#include <asm/system.h>
 #include <asm/openprom.h>
 #include <asm/sbus.h>
 #include <asm/dma.h>
@@ -88,6 +89,10 @@ fill_sbus_device(int nd, struct linux_sbus_device *sbus_dev, unsigned long mem_s
     len=0;
   }
   sbus_dev->num_irqs=(len/8);
+  /* Grrr, V3 prom tries to be efficient */
+  for(len=0; len<sbus_dev->num_irqs; len++) {
+	  sbus_dev->irqs[len].pri &= 0xf;
+  }
 
   printk("Found %s at SBUS slot %d offset %08lx irq-level %d\n",
 	 sbus_dev->prom_name, sbus_dev->slot, sbus_dev->offset,
@@ -174,11 +179,13 @@ probe_sbus(int cpu_child_node, unsigned long mem_start)
       espnd = nd;
     };
   };
-#ifndef CONFIG_SUN4M
-  mem_start = probe_dma(mem_start);
 
-  mem_start = probe_esp(espnd, mem_start);
-#endif
+  if(sparc_cpu_model == sun4c) {
+	  mem_start = probe_dma(mem_start);
+
+	  mem_start = probe_esp(espnd, mem_start);
+  }
+
   printk("\n");
 
   return STRUCT_ALIGN(mem_start);  /* I take no chances ;) */
