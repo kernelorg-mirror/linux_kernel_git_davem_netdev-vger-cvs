@@ -103,7 +103,7 @@
 #define REALLY_SLOW_IO
 
 #define DEBUGT 2
-#define DCL_DEBUG /* debug disk change line */
+#define DCL_DEBUG
 
 /* do print messages for unexpected interrupts */
 static int print_unex=1;
@@ -200,6 +200,11 @@ static unsigned long dma_mem_alloc(int size)
 
 static unsigned int fake_change = 0;
 static int initialising=1;
+
+/* We hold the FIFO configuration here.  We want to have Polling and
+ * Implied Seek enabled on Sun controllers.
+ */
+unsigned char fdc_cfg = 0;
 
 static inline int TYPE(kdev_t x) {
 	return  (MINOR(x)>>2) & 0x1f;
@@ -1067,8 +1072,10 @@ static int result(void)
 #endif
 			return i;
 		}
+
 		if (status & STATUS_DMA)
 			break;
+
 		if (status == (STATUS_DIR|STATUS_READY|STATUS_BUSY)) {
 			if (i >= MAX_REPLIES) {
 				DPRINT("floppy_stat reply overrun\n");
@@ -1154,6 +1161,12 @@ static void fdc_specify(void)
 	if (FDCS->need_configure && FDCS->has_fifo) {
 		if (FDCS->reset)
 			return;
+#ifdef __sparc__ 
+		output_byte(FD_CONFIGURE);
+		output_byte(0x64);	/* Motor off timeout */
+		output_byte(fdc_cfg | 0x0A);
+		output_byte(0);
+#else
 		/* Turn on FIFO for 82077-class FDC (improves performance) */
 		/* TODO: lock this in via LOCK during initialization */
 		output_byte(FD_CONFIGURE);
@@ -1164,9 +1177,14 @@ static void fdc_specify(void)
 			FDCS->has_fifo=0;
 			return;
 		}
+#endif
 		FDCS->need_configure = 0;
 		/*DPRINT("FIFO enabled\n");*/
 	}
+
+	/* If doing implied seeks, no specify necessary */
+	if(fdc_cfg&0x40)
+		return;
 
 	switch (raw_cmd->rate & 0x03) {
 		case 3:
@@ -1358,6 +1376,17 @@ static void setup_rw_floppy(void)
 
 	if (flags & FD_RAW_INTR)
 		SET_INTR(main_command_interrupt);
+#if 0
+	printk("rwcommand at 0x%x: cmd=%s dr=%x track=%d head=%d\n",
+		fd_inb(FD_STATUS),
+		(COMMAND==FD_READ ? "READ" :
+		 (COMMAND==FD_WRITE ? "WRITE" : "Unknown")), 
+		DR_SELECT, TRACK, HEAD);
+	printk("           sec=%d scode=%x spt=%d gap=%x scode2=%x\n",
+	       SECTOR, SIZECODE, SECT_PER_TRACK, GAP, SIZECODE2);
+	printk("           pdma_vaddr<%p> pdma_size<%d>\n", pdma_vaddr,
+	       pdma_size);
+#endif
 
 	r=0;
 	for (i=0; i< raw_cmd->cmd_count; i++)
@@ -1488,6 +1517,13 @@ static void seek_floppy(void)
 		}
 	}
 
+	if (fdc_cfg&0x40) {
+		/* Implied seeks being done... */
+		DRS->track = raw_cmd->track;
+		setup_rw_floppy();
+		return;
+	}
+
 	SET_INTR(seek_interrupt);
 	output_byte(FD_SEEK);
 	output_byte(UNIT(current_drive));
@@ -1587,7 +1623,7 @@ static struct tq_struct floppy_tq =
 { 0, 0, (void *) (void *) unexpected_floppy_interrupt, 0 };
 
 /* interrupt handler */
-static void floppy_interrupt(int irq, struct pt_regs * regs)
+void floppy_interrupt(int irq, struct pt_regs * regs)
 {
 	void (*handler)(void) = DEVICE_INTR;
 
@@ -1604,6 +1640,22 @@ static void floppy_interrupt(int irq, struct pt_regs * regs)
 		is_alive("bizarre fdc");
 		return;
 	}
+#ifdef TRACE_FLOPPY_HARDINT
+	{
+		int x;
+		extern unsigned char floppy_hardint_trace[32];
+		extern unsigned floppy_hardint_index;
+		static unsigned lastx = 0;
+
+		if (lastx != floppy_hardint_index) {
+			for (x = 32; --x >= 0; ) {
+				printk(" %x", floppy_hardint_trace[(floppy_hardint_index + x) % 32]);
+			}
+			lastx = floppy_hardint_index;
+			printk(" (%d)\n", floppy_hardint_index);
+		}
+	}
+#endif
 	inr = result();
 	if (!handler){
 		unexpected_floppy_interrupt();
@@ -1639,7 +1691,7 @@ static void reset_interrupt(void)
 #ifdef DEBUGT
 	debugt("reset interrupt:");
 #endif
-	/* fdc_specify();	   reprogram fdc */
+	fdc_specify();		/* reprogram fdc */
 	result();		/* get the status ready for set_fdc */
 	if (FDCS->reset) {
 		printk("reset set in interrupt, calling %p\n", cont->error);
@@ -1658,6 +1710,10 @@ static void reset_fdc(void)
 	FDCS->reset = 0;
 	reset_fdc_info(0);
 #ifdef __sparc__
+	/* Pseudo-DMA may intercept 'reset finished' interrupt.  */
+	/* Irrelevant for systems with true DMA (i386).          */
+	fd_disable_dma();
+
 	fd_outb(0x80, FD_STATUS);
 	udelay(10);
 	fd_outb(0x0, FD_STATUS);
@@ -1725,8 +1781,19 @@ void show_floppy(void)
 
 static void floppy_shutdown(void)
 {
+#if 1
+	{
+		int i;
+		printk("floppy_shutdown 0x%x, result", fd_inb(FD_STATUS));
+		for (i=0; i<resultsize; i++){
+			printk(" %x", reply_buffer[i]);
+		}
+		printk("\n");
+	}
+#else
 	if (!initialising)
 		show_floppy();
+#endif
 	CLEAR_INTR;
 	floppy_tq.routine = (void *)(void *) empty;
 	del_timer(&fd_timer);
@@ -1985,8 +2052,13 @@ static void setup_format_params(int track)
 	raw_cmd->track = track;
 
 	raw_cmd->flags = FD_RAW_WRITE | FD_RAW_INTR | FD_RAW_SPIN |
-		/*FD_RAW_NEED_DISK |*/ FD_RAW_NEED_SEEK;
+			/*FD_RAW_NEED_DISK |*/ FD_RAW_NEED_SEEK;
+	/* XXX  I have no 8272 manual. What does 0x40 means? --P3 */
+#if 0
+	raw_cmd->rate = floppy->rate & 0x3;
+#endif
 	raw_cmd->rate = floppy->rate & 0x43;
+#endif
 	raw_cmd->cmd_count = NR_F;
 	COMMAND = FM_MODE(floppy,FD_FORMAT);
 	DR_SELECT = UNIT(current_drive) + PH_HEAD(floppy,format_req.head);
@@ -2186,6 +2258,7 @@ static void rw_interrupt(void)
 			floppy_sizes[TOMINOR(current_drive) ]= floppy->size>>1;
 			break;
 	}
+
 
 	if (probing) {
 		if (DP->flags & FTD_MSG)
@@ -3825,6 +3898,9 @@ int floppy_init(void)
 	blksize_size[MAJOR_NR] = floppy_blocksizes;
 	blk_dev[MAJOR_NR].request_fn = DEVICE_REQUEST;
 	reschedule_timeout(MAXTIMEOUT, "floppy init", MAXTIMEOUT);
+
+	fdc_cfg = (0x40 | 0x10); /* ImplSeek+Polling+FIFO */
+
 	config_types();
 
 	for (i = 0; i < N_FDC; i++) {
@@ -3883,7 +3959,12 @@ int floppy_init(void)
 		 * properly, so force a reset for the standard FDC clones,
 		 * to avoid interrupt garbage.
 		 */
+#ifdef __sparc__
+		/* Fact 1. SS-IPC with 82072 has fifo. */
+		FDCS->has_fifo = 1;
+#else
 		FDCS->has_fifo = FDCS->version >= FDC_82077_ORIG;
+#endif
 		user_reset_fdc(-1,FD_RESET_ALWAYS,0);
 	}
 	fdc=0;
