@@ -36,6 +36,12 @@ static void keyboard_input(unsigned char *, int, struct pt_regs *, int);
 static void input_keycode(int, int);
 static void leds_done(struct adb_request *);
 
+/* XXX: Hook for mouse driver */
+void (*adb_mouse_interrupt_hook) (char *, int);
+int adb_emulate_button2;
+int adb_emulate_button3;
+extern int console_loglevel;
+
 extern struct kbd_struct kbd_table[];
 
 extern void handle_scancode(unsigned char);
@@ -114,6 +120,61 @@ input_keycode(int keycode, int repeat)
 
 	if (!repeat)
 		del_timer(&repeat_timer);
+
+	/*
+	 * XXX: Add mouse button 2+3 fake codes here if mouse open.
+	 *	Keep track of 'button' states here as we only send 
+	 *	single up/down events!
+	 *	Really messy; might need to check if keyboard is in
+	 *	VC_RAW mode.
+	 *	Might also want to know how many buttons need to be emulated.
+	 *	-> hide this as function in arch/m68k/mac ?
+	 */
+	if (adb_mouse_interrupt_hook || console_loglevel == 10) {
+		unsigned char button, button2, button3, fake_event;
+		static unsigned char button2state=0, button3state=0; /* up */
+		/* faked ADB packet */
+		static char data[4] = { 0, 0x80, 0x80, 0x80 };
+
+		button = 0;
+		fake_event = 0;
+		switch (keycode) {	/* which 'button' ? */
+			case 0x7c:	/* R-option */
+				button2 = (!up_flag);		/* new state */
+				if (button2 != button2state)	/* change ? */
+					button = 2; 
+				button2state = button2;		/* save state */
+				fake_event = 2;
+				break; 
+			case 0x7d:	/* R-control */
+				button3 = (!up_flag);		/* new state */
+				if (button3 != button3state)	/* change ? */ 
+					button = 3; 
+				button3state = button3; 	/* save state */
+				fake_event = 3;
+				break; 
+		}
+		if (fake_event && console_loglevel >= 8)
+			printk("fake event: button2 %d button3 %d button %d\n",
+				 button2state, button3state, button);
+		if (button) {		/* there's been a button state change */
+			/* fake a mouse packet : send all bytes, change one! */
+			data[button] = (up_flag ? 0x80 : 0);
+			if (adb_mouse_interrupt_hook)
+				adb_mouse_interrupt_hook(data, -1);
+			else
+				printk("mouse_fake: data %x %x %x buttons %x \n", 
+					data[1], data[2], data[3],
+					~( (data[1] & 0x80 ? 0 : 4) 
+					 | (data[2] & 0x80 ? 0 : 1) 
+					 | (data[3] & 0x80 ? 0 : 2) )&7 );
+		}
+		/*
+		 * XXX: testing mouse emulation ... don't process fake keys!
+		 */
+		if (fake_event)
+			return;
+	}
 
 	if (kbd->kbdmode != VC_RAW) {
 		if (!up_flag && !dont_repeat[keycode]) {
@@ -239,6 +300,18 @@ mouse_input(unsigned char *data, int nb, struct pt_regs *regs, int autopoll)
   */
 	struct kbd_struct *kbd;
 
+	if (adb_mouse_interrupt_hook)
+		adb_mouse_interrupt_hook(data, nb);
+	else
+		if (console_loglevel == 10)
+		    printk("mouse_input: data %x %x %x buttons %x dx %d dy %d \n", 
+			data[1], data[2], data[3],
+			~((data[1] & 0x80 ? 0 : 4) 
+			| (data[2] & 0x80 ? 0 : 1)
+			| (data[3] & 0x80 ? 0 : 2))&7,
+			((data[2]&0x7f) < 64 ? (data[2]&0x7f) : (data[2]&0x7f)-128 ),
+			((data[1]&0x7f) < 64 ? -(data[1]&0x7f) : 128-(data[1]&0x7f) ) );
+
 	kbd = kbd_table + fg_console;
 
 	/* Only send mouse codes when keyboard is in raw mode. */
@@ -318,6 +391,13 @@ static void leds_done(struct adb_request *req)
 void mackbd_init_hw(void)
 {
 	struct adb_request req;
+
+	/* initialize mouse interrupt hook */
+	adb_mouse_interrupt_hook = NULL;
+	/* assume broken mouse :-) - should be adjusted based on 
+	 * result of the mouse setup !! (or passed as  kernel option) */
+	adb_emulate_button2 = 1;
+	adb_emulate_button3 = 1;
 
 	adb_register(ADB_KEYBOARD, keyboard_input);
 	adb_register(ADB_MOUSE, mouse_input);

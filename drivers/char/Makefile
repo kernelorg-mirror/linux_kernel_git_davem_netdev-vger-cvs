@@ -279,6 +279,16 @@ else
   endif
 endif
 
+ifeq ($(CONFIG_MACMOUSE),y)
+M = y
+L_OBJS += adbmouse.o
+else
+  ifeq ($(CONFIG_MACMOUSE),m)
+    M_OBJS += adbmouse.o
+    MM = m
+  endif
+endif
+
 ifeq ($(CONFIG_SUN_OPENPROMIO),y)
 M = y
 else

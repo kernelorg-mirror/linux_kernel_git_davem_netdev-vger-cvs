@@ -69,6 +69,7 @@ extern int atixl_busmouse_init(void);
 extern int amiga_mouse_init(void);
 extern int atari_mouse_init(void);
 extern int sun_mouse_init(void);
+extern int adb_mouse_init(void);
 extern void watchdog_init(void);
 extern void wdt_init(void);
 extern void acq_init(void);
@@ -218,6 +219,9 @@ __initfunc(int misc_init(void))
 #endif
 #ifdef CONFIG_SUN_MOUSE
 	sun_mouse_init();
+#endif
+#ifdef CONFIG_MACMOUSE
+	adb_mouse_init();
 #endif
 #ifdef CONFIG_PC110_PAD
 	pc110pad_init();
