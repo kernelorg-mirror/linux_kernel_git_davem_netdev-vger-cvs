@@ -12,14 +12,16 @@
 #include <asm/head.h>       /* for KERNBASE */
 
 #define PAGE_SHIFT   12             /* This is the virtual page... */
-#define PAGE_OFFSET    KERNBASE
+#define PAGE_OFFSET  KERNBASE
 #define PAGE_SIZE    (1 << PAGE_SHIFT)
 
 /* to mask away the intra-page address bits */
-#define PAGE_MASK         (~(PAGE_SIZE-1))
+#define PAGE_MASK    (~(PAGE_SIZE-1))
 
 #ifdef __KERNEL__
 #ifndef __ASSEMBLY__
+
+#include <asm/processor.h>
 
 /* The following structure is used to hold the physical
  * memory configuration of the machine.  This is filled in
@@ -284,7 +286,7 @@ extern __inline__ void put_pte(unsigned long addr, unsigned long entry)
   return;
 }
 
-extern void (*switch_to_context)(int);
+extern void (*switch_to_context)(void *tsk);
 
 extern __inline__ int get_context(void)
 {
@@ -299,9 +301,8 @@ extern __inline__ int get_context(void)
 
 extern __inline__ int set_context(int ctx)
 {
-  __asm__ __volatile__("\n\tstba %0, [%1] %2\n\t" :
-		       "=r" (ctx) :
-		       "r" (AC_CONTEXT), "i" (ASI_CONTROL));
+  __asm__ __volatile__("\n\tstba %0, [%1] %2\n\t" : :
+		       "r" (ctx), "r" (AC_CONTEXT), "i" (ASI_CONTROL));
 
   return ctx;
 }
