@@ -1,4 +1,4 @@
-/* $Id: head.S,v 1.67 1996-10-11 00:59:43 davem Exp $
+/* $Id: head.S,v 1.68 1996-10-13 17:09:31 davem Exp $
  * head.S: The initial boot code for the Sparc port of Linux.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -448,7 +448,7 @@ C_LABEL(ramdisk_image):
 	.word	0
 C_LABEL(ramdisk_size):
 	.word	0
-	.word	reboot_command
+	.word	C_LABEL(reboot_command)
 
 /* Cool, here we go. Pick up the romvec pointer in %o0 and stash it in
  * %g7 and at prom_vector_p. And also quickly check whether we are on
