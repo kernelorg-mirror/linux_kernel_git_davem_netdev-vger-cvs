@@ -29,7 +29,9 @@
 #define FBTYPE_SUNGT            18
 #define FBTYPE_SUNLEO           19      /* zx Leo card */
 #define FBTYPE_MDICOLOR         20      /* cg14 */
-#define FBTYPE_LASTPLUSONE      21
+#define FBTYPE_TCXCOLOR		21	/* SUNW,tcx card */
+
+#define FBTYPE_LASTPLUSONE      21	/* This is not last + 1 in fact... */
 
 /* fbio ioctls */
 /* Returned by FBIOGTYPE */
@@ -130,6 +132,22 @@ struct fbcursor {
 #define CG6_DHC    0x80000000
 
 #define CG3_MMAP_OFFSET 0x4000000
+
+/* Addresses on the fd of a tcx that are mappable */
+#define TCX_RAM8BIT   		0x00000000
+#define TCX_RAM24BIT   		0x01000000
+#define TCX_UNK3   		0x10000000
+#define TCX_UNK4   		0x20000000
+#define TCX_CONTROLPLANE   	0x28000000
+#define TCX_UNK6   		0x30000000
+#define TCX_UNK7   		0x38000000
+#define TCX_TEC    		0x70000000
+#define TCX_BTREGS 		0x70002000
+#define TCX_THC    		0x70004000
+#define TCX_DHC    		0x70008000
+#define TCX_ALT	   		0x7000a000
+#define TCX_SYNC   		0x7000e000
+#define TCX_UNK2    		0x70010000
 
 /* CG14 definitions */
 

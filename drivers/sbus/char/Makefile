@@ -15,10 +15,9 @@ ifdef SUN_FB_CGSIX
 endif
 ifdef SUN_FB_CGTHREE
  FB_OBJS +=	cgthree.o
-else
- ifdef SUN_FB_TCX
-  FB_OBJS +=	cgthree.o
- endif
+endif
+ifdef SUN_FB_TCX
+  FB_OBJS +=	tcx.o
 endif
 ifdef SUN_FB_BWTWO
  FB_OBJS +=	bwtwo.o

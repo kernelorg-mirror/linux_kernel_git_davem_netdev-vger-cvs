@@ -7,10 +7,7 @@ if [ "$CONFIG_SUN_FB_DISPLAY" = "n" ]; then
 	if [ "$SUN_FB_CGSIX" = "y" ]; then
 		bool 'GX acceleration for cgsix' CONFIG_SUN_FB_GX_ACCEL
 	fi
-	bool 'tcx support (implies cg6 at present)' SUN_FB_TCX
-	if [ "$SUN_FB_TCX" != "n" ]; then
-		define_bool SUN_FB_CGSIX y
-	fi
+	bool 'tcx support' SUN_FB_TCX
 	bool 'cgthree support' SUN_FB_CGTHREE
 	bool 'cgfourteen support' SUN_FB_CGFOURTEEN
 	bool 'bwtwo support' SUN_FB_BWTWO

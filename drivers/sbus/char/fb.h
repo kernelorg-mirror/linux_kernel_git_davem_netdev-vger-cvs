@@ -1,4 +1,4 @@
-/* $Id: fb.h,v 1.11 1996-08-07 19:38:09 miguel Exp $
+/* $Id: fb.h,v 1.12 1996-08-21 23:41:19 ecd Exp $
  * fb.h: contains the definitions of the structures that various sun
  *       frame buffer can use to do console driver stuff.
  *
@@ -45,6 +45,20 @@ struct cg6_info {
 	void *dhc;
 };
 
+struct tcx_info {
+	struct bt_regs *bt;	/* color control */
+	struct tcx_tec *tec;
+	struct tcx_thc *thc;
+	struct cg6_cursor cursor; /* cursor control */
+	void *tcx_vaddrs[13];
+	int tcx_sizes[13];
+	long tcx_offsets[13];
+	int lowdepth;
+	int hw_cursor;
+	int tcx_io;
+	uint tcx_base;
+};
+
 struct bwtwo_info {
         struct bwtwo_regs *regs;
 };
@@ -82,6 +96,7 @@ typedef struct fbinfo {
 		struct cg3_info   cg3;
 		struct cg6_info   cg6;
 		struct cg14_info  cg14;
+		struct tcx_info   tcx;
 	} info;		        /* per frame information */
 	int    space;           /* I/O space this card resides in */
 	int    blanked;		/* true if video blanked */
@@ -90,6 +105,8 @@ typedef struct fbinfo {
 	int    vtconsole;	/* virtual console where it is opened */
 	long   base;		/* frame buffer base    */
 	struct fbtype type;	/* frame buffer type    */
+	int    real_type;	/* real frame buffer FBTYPE* */
+	int    emulations[4];   /* possible emulations (-1 N/A) */
 	int    (*mmap)(struct inode *, struct file *, struct vm_area_struct *,
 		       long fb_base, struct fbinfo *);
 	void   (*loadcmap)(struct fbinfo *fb, int index, int count);

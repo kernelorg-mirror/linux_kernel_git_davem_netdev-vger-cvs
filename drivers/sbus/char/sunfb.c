@@ -1,4 +1,4 @@
-/* $Id: sunfb.c,v 1.8 1996-08-08 00:03:54 ecd Exp $
+/* $Id: sunfb.c,v 1.9 1996-08-21 23:41:32 ecd Exp $
  * sunfb.c: Sun generic frame buffer support.
  *
  * Copyright (C) 1995, 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -80,15 +80,23 @@ fb_ioctl (struct inode *inode, struct file *file, uint cmd, unsigned long arg)
 		
 		i = verify_area (VERIFY_WRITE, (void *) arg, sizeof (struct fbgattr));
 		if (i) return i;
-		fba->real_type = fb->type.fb_type;
+		fba->real_type = fb->real_type;
 		fba->owner = 0;
 		fba->fbtype = fb->type;
 		fba->sattr.flags = 0;
 		fba->sattr.emu_type = fb->type.fb_type;
 		fba->sattr.dev_specific [0] = -1;
 		fba->emu_types [0] = fb->type.fb_type;
-		fba->emu_types [1] = -1;
+		for (i = 1; i < 4; i++)
+			fba->emu_types [i] = fb->emulations [i];
 		break;
+	}
+	case FBIOSATTR: {
+		struct fbsattr *fbs = (struct fbsattr *) arg;
+		
+		i = verify_area (VERIFY_READ, (void *) arg, sizeof (struct fbsattr));
+		if (i) return i;
+		return -EINVAL;
 	}
 	case FBIOSVIDEO:
 		i = verify_area(VERIFY_READ, (void *)arg, sizeof(int));

@@ -91,6 +91,7 @@ extern cg3_setup (fbinfo_t *, int, uint, int);
 extern cg6_setup (fbinfo_t *, int, uint, int);
 extern cg14_setup (fbinfo_t *, int, uint, int, int);
 extern bwtwo_setup (fbinfo_t *, int, uint, int);
+extern tcx_setup (fbinfo_t *, int, int, uint, int, struct linux_sbus_device *);
 
 #define cmapsz 8192
 
@@ -380,7 +381,7 @@ con_type_init(unsigned long kmem_start, const char **display_desc)
         *display_desc = "SUN";
 
 	if (!serial_console) {
-		/* If we fall back to PROM than our output have to remain readable. */
+		/* If we fall back to PROM then our output have to remain readable. */
 		prom_putchar('\033');  prom_putchar('[');  prom_putchar('H');
 
 		/*
@@ -546,9 +547,11 @@ sun_clear_margin(void)
 void vesa_blank(void)
 {
 }
+
 void vesa_unblank(void)
 {
 }
+
 void set_vesa_blanking(const unsigned long arg)
 {
 }
@@ -758,7 +761,7 @@ sparc_console_probe(void)
 			} else if(!strncmp(con_name, "bwtwo", sizeof (con_name))) {
 				con_type = FBTYPE_SUN2BW;
 			} else if(!strncmp(con_name,"SUNW,tcx", sizeof (con_name))){
-				con_type = FBTYPE_SUN3COLOR;
+				con_type = FBTYPE_TCXCOLOR;
 			} else {
 				prom_printf("console: \"%s\" is unsupported\n", con_name);
 				return -1;
@@ -767,8 +770,7 @@ sparc_console_probe(void)
 			if (propl != 4) {
 				con_fb_base = 0;
 #ifdef SUN_FB_TCX
-				if ((con_type == FBTYPE_SUN3COLOR) &&
-				    !strcmp(con_name, "SUNW,tcx") &&
+				if ((con_type == FBTYPE_TCXCOLOR) &&
 				    (sbdp->num_registers == 13)) {
 					fbbase = (long) sbdp->reg_addrs [10].phys_addr;
 					fbiospace = sbdp->reg_addrs[10].which_io;
@@ -842,6 +844,8 @@ sparc_console_probe(void)
 
 	/* Fill in common fb information */
 	fbinfo [0].type.fb_type   = con_type;
+	fbinfo [0].real_type	  = con_type;
+	memset (&(fbinfo [0].emulations), 0xff, sizeof (fbinfo [0].emulations));
 	fbinfo [0].type.fb_height = con_height;
 	fbinfo [0].type.fb_width  = con_width;
 	fbinfo [0].type.fb_depth  = con_depth;
@@ -864,9 +868,14 @@ sparc_console_probe(void)
 
 	/* Per card setup */
 	switch (con_type){
-#if defined(SUN_FB_CGTHREE) || defined(SUN_FB_TCX)
+#ifdef SUN_FB_CGTHREE
 	case FBTYPE_SUN3COLOR:
 		cg3_setup (&fbinfo [0], 0, fbbase, fbiospace);
+		break;
+#endif
+#ifdef SUN_FB_TCX
+	case FBTYPE_TCXCOLOR:
+		tcx_setup (&fbinfo [0], 0, con_node, fbbase, fbiospace, sbdp);
 		break;
 #endif
 #ifdef SUN_FB_CGSIX
