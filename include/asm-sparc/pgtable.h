@@ -157,6 +157,38 @@ extern unsigned int phys_seg_life[PSEG_ENTRIES];
  */
 #define PSEG_BORN     0x00     /* Just allocated */
 
+/* Contexts on the SUN4C. */
+#define MAX_CTXS 256
+#define NO_CTX   0xffff     /* In tss.context means task has no context currently */
+extern struct task_struct * ctx_tasks[MAX_CTXS];
+extern int ctx_tasks_last_frd;
+
+/* This routine allocates a new context.  And 'p' must not be 'current'! */
+extern inline int alloc_mmu_ctx(struct task_struct *p)
+{
+	int i;
+
+	for(i=0; i<num_contexts; i++)
+		if(ctx_tasks[i] == NULL) break;
+
+	if(i<num_contexts) {
+		p->tss.context = i;
+		ctx_tasks[i] = p;
+		return i;
+	}
+
+	/* Have to free one up */
+	ctx_tasks_last_frd++;
+	if(ctx_tasks_last_frd >= num_contexts) ctx_tasks_last_frd=0;
+	/* Right here is where we invalidate the user mappings that were
+	 * present.  TODO
+	 */
+        ctx_tasks[ctx_tasks_last_frd]->tss.context = NO_CTX;
+	ctx_tasks[ctx_tasks_last_frd] = p;
+	p->tss.context = ctx_tasks_last_frd;
+	return ctx_tasks_last_frd;
+}
+
 /*
  * BAD_PAGETABLE is used when we need a bogus page-table, while
  * BAD_PAGE is used for a bogus page.
