@@ -410,11 +410,6 @@ asmlinkage void do_IRQ(struct pt_regs *regs)
 	int status;
 	int openpic_eoi_done = 0;
 
-#ifdef __SMP__
-	if ( cpu != 0 )
-		panic("cpu %d received interrupt", cpu);
-#endif /* __SMP__ */		
-
 	hardirq_enter(cpu);
 
 	/*
@@ -484,7 +479,6 @@ asmlinkage void do_IRQ(struct pt_regs *regs)
 		}
 		break;
 	case _MACH_prep:
-#if 1
 		outb(0x0C, 0x20);
 		irq = inb(0x20) & 7;
 		if (irq == 2)
@@ -498,23 +492,6 @@ retry_cascade:
 			irq = (irq&7) + 8;
 		}
 		bits = 1UL << irq;
-#else
-		/*
-		 * get the isr from the intr controller since
-		 * the bit in the irr has been cleared
-		 */
-		outb(0x0a, 0x20);
-		bits = inb(0x20)&0xff;
-		/* handle cascade */
-		if ( bits & 4 )
-		{
-			bits &= ~4UL;
-			outb(0x0a, 0xA0);
-			bits |= inb(0xA0)<<8;
-		}
-		/* ignore masked irqs */
-		bits &= ~cached_irq_mask;
-#endif		
 		break;
 	}
 	
