@@ -197,9 +197,17 @@ CONFIG_SCSI_NCR53C8XX_SYNC=10
 #
 # Fibre Channel support
 #
-# CONFIG_FC4 is not set
-# CONFIG_FC4_SOC is not set
-# CONFIG_SCSI_PLUTO is not set
+CONFIG_FC4=m
+
+#
+# FC4 drivers
+#
+CONFIG_FC4_SOC=m
+
+#
+# FC4 targets
+#
+CONFIG_SCSI_PLUTO=m
 
 #
 # Network device support
@@ -243,6 +251,11 @@ CONFIG_LOCKD=y
 CONFIG_SMB_FS=m
 CONFIG_SMB_WIN95=y
 CONFIG_NCP_FS=m
+# CONFIG_NCPFS_IOCTL_LOCKING is not set
+# CONFIG_NCPFS_STRONG is not set
+# CONFIG_NCPFS_NFS_NS is not set
+# CONFIG_NCPFS_OS2_NS is not set
+# CONFIG_NCPFS_MOUNT_SUBDIR is not set
 CONFIG_HPFS_FS=m
 # CONFIG_NTFS_FS is not set
 CONFIG_SYSV_FS=m
