@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.103 1996-10-31 06:28:35 davem Exp $
+/* $Id: srmmu.c,v 1.104 1996-11-13 05:09:56 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -10,6 +10,7 @@
 #include <linux/kernel.h>
 #include <linux/mm.h>
 #include <linux/malloc.h>
+#include <linux/init.h>
 
 #include <asm/page.h>
 #include <asm/pgtable.h>
@@ -2819,13 +2820,13 @@ static void hypersparc_flush_hook(void)
 }
 
 /* Init various srmmu chip types. */
-static void srmmu_is_bad(void)
+__initfunc(static void srmmu_is_bad(void))
 {
 	prom_printf("Could not determine SRMMU chip type.\n");
 	prom_halt();
 }
 
-static void init_vac_layout(void)
+__initfunc(static void init_vac_layout(void))
 {
 	int nd, cache_lines;
 	char node_str[128];
@@ -2875,7 +2876,7 @@ static void poke_hypersparc(void)
 	clear = srmmu_get_fstatus();
 }
 
-static void init_hypersparc(void)
+__initfunc(static void init_hypersparc(void))
 {
 	srmmu_name = "ROSS HyperSparc";
 
@@ -2930,7 +2931,7 @@ static void poke_cypress(void)
 	srmmu_set_mmureg(mreg);
 }
 
-static void init_cypress_common(void)
+__initfunc(static void init_cypress_common(void))
 {
 	init_vac_layout();
 
@@ -2954,14 +2955,14 @@ static void init_cypress_common(void)
 	poke_srmmu = poke_cypress;
 }
 
-static void init_cypress_604(void)
+__initfunc(static void init_cypress_604(void))
 {
 	srmmu_name = "ROSS Cypress-604(UP)";
 	srmmu_modtype = Cypress;
 	init_cypress_common();
 }
 
-static void init_cypress_605(unsigned long mrev)
+__initfunc(static void init_cypress_605(unsigned long mrev))
 {
 	srmmu_name = "ROSS Cypress-605(MP)";
 	if(mrev == 0xe) {
@@ -2999,7 +3000,7 @@ static void poke_swift(void)
 }
 
 #define SWIFT_MASKID_ADDR  0x10003018
-static void init_swift(void)
+__initfunc(static void init_swift(void))
 {
 	unsigned long swift_rev;
 
@@ -3081,7 +3082,7 @@ static void poke_tsunami(void)
 	srmmu_set_mmureg(mreg);
 }
 
-static void init_tsunami(void)
+__initfunc(static void init_tsunami(void))
 {
 	/* Tsunami's pretty sane, Sun and TI actually got it
 	 * somewhat right this time.  Fujitsu should have
@@ -3166,7 +3167,7 @@ static void poke_viking(void)
 #endif
 }
 
-static void init_viking(void)
+__initfunc(static void init_viking(void))
 {
 	unsigned long mreg = srmmu_get_mmureg();
 
@@ -3220,7 +3221,7 @@ static void init_viking(void)
 }
 
 /* Probe for the srmmu chip version. */
-static void get_srmmu_type(void)
+__initfunc(static void get_srmmu_type(void))
 {
 	unsigned long mreg, psr;
 	unsigned long mod_typ, mod_rev, psr_typ, psr_vers;
@@ -3302,7 +3303,7 @@ extern unsigned long srmmu_fault;
 		*iaddr = SPARC_BRANCH((unsigned long) daddr, (unsigned long) iaddr); \
         } while(0);
 
-static void patch_window_trap_handlers(void)
+__initfunc(static void patch_window_trap_handlers(void))
 {
 	unsigned long *iaddr, *daddr;
 	
@@ -3337,7 +3338,7 @@ static void smp_flush_tlb_page_for_cbit(unsigned long page)
 #endif
 
 /* Load up routines and constants for sun4m mmu */
-void ld_mmu_srmmu(void)
+__initfunc(void ld_mmu_srmmu(void))
 {
 	/* First the constants */
 	pmd_shift = SRMMU_PMD_SHIFT;

@@ -1,4 +1,4 @@
-/* $Id: sunserial.c,v 1.22 1996-11-03 09:19:05 davem Exp $
+/* $Id: sunserial.c,v 1.23 1996-11-13 05:10:45 davem Exp $
  * serial.c: Serial port driver for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -18,6 +18,7 @@
 #include <linux/fcntl.h>
 #include <linux/mm.h>
 #include <linux/kernel.h>
+#include <linux/init.h>
 
 #include <asm/io.h>
 #include <asm/irq.h>
@@ -30,25 +31,26 @@
 
 #include "sunserial.h"
 
-#define NUM_SERIAL 2     /* Two chips on board. */
+static int num_serial = 2; /* sun4/sun4c/sun4m - Two chips on board. */
+#define NUM_SERIAL num_serial
 #define NUM_CHANNELS (NUM_SERIAL * 2)
 
 #define KEYBOARD_LINE 0x2
 #define MOUSE_LINE    0x3
 
-struct sun_zslayout *zs_chips[NUM_SERIAL] = { 0, 0, };
-struct sun_zschannel *zs_channels[NUM_CHANNELS] = { 0, 0, 0, 0, };
+struct sun_zslayout **zs_chips;
+struct sun_zschannel **zs_channels;
 struct sun_zschannel *zs_conschan;
 struct sun_zschannel *zs_mousechan;
 struct sun_zschannel *zs_kbdchan;
 struct sun_zschannel *zs_kgdbchan;
-int zs_nodes[NUM_SERIAL] = { 0, 0, };
+int *zs_nodes;
 
-struct sun_serial zs_soft[NUM_CHANNELS];
+struct sun_serial *zs_soft;
 struct sun_serial *zs_chain;  /* IRQ servicing chain */
 int zilog_irq;
 
-struct tty_struct zs_ttys[NUM_CHANNELS];
+struct tty_struct *zs_ttys;
 /** struct tty_struct *zs_constty; **/
 
 /* Console hooks... */
@@ -124,9 +126,9 @@ static int serial_refcount;
 
 static void change_speed(struct sun_serial *info);
 
-static struct tty_struct *serial_table[NUM_CHANNELS];
-static struct termios *serial_termios[NUM_CHANNELS];
-static struct termios *serial_termios_locked[NUM_CHANNELS];
+static struct tty_struct **serial_table;
+static struct termios **serial_termios;
+static struct termios **serial_termios_locked;
 
 #ifndef MIN
 #define MIN(a,b)	((a) < (b) ? (a) : (b))
@@ -570,68 +572,44 @@ void rs_interrupt(int irq, void *dev_id, struct pt_regs * regs)
 {
 	struct sun_serial * info = (struct sun_serial *)dev_id;
 	unsigned char zs_intreg;
+	int i;
 
-	zs_intreg = read_zsreg(info->zs_channel, 3);
+	for (i = 0; i < NUM_SERIAL; i++) {
+		zs_intreg = read_zsreg(info->zs_channel, 3);
 
-	/* NOTE: The read register 3, which holds the irq status,
-	 *       does so for both channels on each chip.  Although
-	 *       the status value itself must be read from the A
-	 *       channel and is only valid when read from channel A.
-	 *       Yes... broken hardware...
-	 */
+		/* NOTE: The read register 3, which holds the irq status,
+		 *       does so for both channels on each chip.  Although
+		 *       the status value itself must be read from the A
+		 *       channel and is only valid when read from channel A.
+		 *       Yes... broken hardware...
+		 */
 #define CHAN_A_IRQMASK (CHARxIP | CHATxIP | CHAEXT)
 #define CHAN_B_IRQMASK (CHBRxIP | CHBTxIP | CHBEXT)
 
-	/* *** Chip 1 *** */
-	/* Channel A -- /dev/ttya, could be the console */
-	if(zs_intreg & CHAN_A_IRQMASK) {
-		if (zs_intreg & CHARxIP)
-			receive_chars(info, regs);
-		if (zs_intreg & CHATxIP)
-			transmit_chars(info);
-		if (zs_intreg & CHAEXT)
-			status_handle(info);
+		/* Channel A -- /dev/ttya or /dev/kbd, could be the console */
+		if(zs_intreg & CHAN_A_IRQMASK) {
+			if (zs_intreg & CHARxIP)
+				receive_chars(info, regs);
+			if (zs_intreg & CHATxIP)
+				transmit_chars(info);
+			if (zs_intreg & CHAEXT)
+				status_handle(info);
+		}
+
+		info=info->zs_next;
+
+		/* Channel B -- /dev/ttyb or /dev/mouse, could be the console */
+		if(zs_intreg & CHAN_B_IRQMASK) {
+			if (zs_intreg & CHBRxIP)
+				receive_chars(info, regs);
+			if (zs_intreg & CHBTxIP)
+				transmit_chars(info);
+			if (zs_intreg & CHBEXT)
+				status_handle(info);
+		}
+
+		info = info->zs_next;
 	}
-
-	info=info->zs_next;
-
-	/* Channel B -- /dev/ttyb, could be the console */
-	if(zs_intreg & CHAN_B_IRQMASK) {
-		if (zs_intreg & CHBRxIP)
-			receive_chars(info, regs);
-		if (zs_intreg & CHBTxIP)
-			transmit_chars(info);
-		if (zs_intreg & CHBEXT)
-			status_handle(info);
-	}
-
-	info = info->zs_next;
-
-	zs_intreg = read_zsreg(info->zs_channel, 3);
-	/* *** Chip 2 *** */
-	/* Channel A -- /dev/kbd, pass communication to keyboard driver */
-	if(zs_intreg & CHAN_A_IRQMASK) {
-		if (zs_intreg & CHARxIP)
-			receive_chars(info, regs);
-		if (zs_intreg & CHATxIP)
-			transmit_chars(info);
-		if (zs_intreg & CHAEXT)
-			status_handle(info);
-	}
-
-	info=info->zs_next;
-
-	/* Channel B -- /dev/mouse, pass communication to mouse driver */
-	if(zs_intreg & CHAN_B_IRQMASK) {
-		if (zs_intreg & CHBRxIP)
-			receive_chars(info, regs);
-		if (zs_intreg & CHBTxIP)
-			transmit_chars(info);
-		if (zs_intreg & CHBEXT)
-			status_handle(info);
-	}
-
-	return;
 }
 
 /*
@@ -1736,13 +1714,14 @@ int rs_open(struct tty_struct *tty, struct file * filp)
 
 static void show_serial_version(void)
 {
-	char *revision = "$Revision: 1.22 $";
+	char *revision = "$Revision: 1.23 $";
 	char *version, *p;
 
 	version = strchr(revision, ' ');
 	p = strchr(++version, ' ');
 	*p = '\0';
 	printk("Sparc Zilog8530 serial driver version %s\n", version);
+	*p = ' ';
 }
 
 /* Probe the PROM for the request zs chip number.
@@ -1788,9 +1767,28 @@ static inline struct sun_zslayout *get_zs(int chip)
 	} else {
 		/* Can use the prom for other machine types */
 		zsnode = prom_getchild(prom_root_node);
-		tmpnode = prom_searchsiblings(zsnode, "obio");
-		if(tmpnode)
-			zsnode = prom_getchild(tmpnode);
+		if (sparc_cpu_model == sun4d) {
+			int board, node;
+			
+			tmpnode = zsnode;
+			while (tmpnode && (tmpnode = prom_searchsiblings(tmpnode, "cpu-unit"))) {
+				board = prom_getintdefault (tmpnode, "board#", -1);
+				if (board == (chip >> 1)) {
+					node = prom_getchild(tmpnode);
+					if (node && (node = prom_searchsiblings(node, "bootbus"))) {
+						zsnode = node;
+						break;
+					}
+				}
+				tmpnode = prom_getsibling(tmpnode);
+			}
+			if (!tmpnode)
+				panic ("get_zs: couldn't find board%d's bootbus\n", chip >> 1);
+		} else {
+			tmpnode = prom_searchsiblings(zsnode, "obio");
+			if(tmpnode)
+				zsnode = prom_getchild(tmpnode);
+		}
 		if(!zsnode)
 			panic("get_zs no zs serial prom node");
 		while(zsnode) {
@@ -2071,7 +2069,45 @@ rs_cons_check(struct sun_serial *ss, int channel)
 extern void keyboard_zsinit(void);
 extern void sun_mouse_zsinit(void);
 
-int rs_init(void)
+__initfunc(unsigned long sun_serial_setup (unsigned long memory_start))
+{
+	char *p;
+	int i;
+	
+	if (sparc_cpu_model == sun4d) {
+		int node = prom_searchsiblings(prom_getchild(prom_root_node), "boards");
+		NUM_SERIAL = 0;
+		if (!node)
+			panic ("Cannot find out count of boards");
+		else
+			node = prom_getchild(node);
+		while (node && (node = prom_searchsiblings(node, "bif"))) {
+			NUM_SERIAL += 2;
+			node = prom_getsibling(node);
+		}
+	}
+	p = (char *)((memory_start + 7) & ~7);
+	zs_chips = (struct sun_zslayout **)(p);
+	i = NUM_SERIAL * sizeof (struct sun_zslayout *);
+	zs_channels = (struct sun_zschannel **)(p + i);
+	i += NUM_CHANNELS * sizeof (struct sun_zschannel *);
+	zs_nodes = (int *)(p + i);
+	i += NUM_SERIAL * sizeof (int);
+	zs_soft = (struct sun_serial *)(p + i);
+	i += NUM_CHANNELS * sizeof (struct sun_serial);
+	zs_ttys = (struct tty_struct *)(p + i);
+	i += NUM_CHANNELS * sizeof (struct tty_struct);
+	serial_table = (struct tty_struct **)(p + i);
+	i += NUM_CHANNELS * sizeof (struct tty_struct *);
+	serial_termios = (struct termios **)(p + i);
+	i += NUM_CHANNELS * sizeof (struct termios *);
+	serial_termios_locked = (struct termios **)(p + i);
+	i += NUM_CHANNELS * sizeof (struct termios *);
+	memset (p, 0, i);
+	return (((unsigned long)p) + i + 7) & ~7;
+}
+
+__initfunc(int rs_init(void))
 {
 	int chip, channel, brg, i, flags;
 	struct sun_serial *info;
@@ -2145,10 +2181,9 @@ int rs_init(void)
 
 	/* Set up our interrupt linked list */
 	zs_chain = &zs_soft[0];
-	zs_soft[0].zs_next = &zs_soft[1];
-	zs_soft[1].zs_next = &zs_soft[2];
-	zs_soft[2].zs_next = &zs_soft[3];
-	zs_soft[3].zs_next = 0;
+	for(channel = 0; channel < NUM_CHANNELS - 1; channel++)
+		zs_soft[channel].zs_next = &zs_soft[channel + 1];
+	zs_soft[channel + 1].zs_next = 0;
 
 	/* Initialize Softinfo */
 	for(chip = 0; chip < NUM_SERIAL; chip++) {

@@ -1,4 +1,4 @@
-/* $Id: cgfourteen.c,v 1.13 1996-10-31 00:59:27 davem Exp $
+/* $Id: cgfourteen.c,v 1.14 1996-11-13 05:10:17 davem Exp $
  * cgfourteen.c: Sun SparcStation console support.
  *
  * Copyright (C) 1995 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -423,8 +423,7 @@ cg14_reset (fbinfo_t *fb)
 	*mcr = (*mcr & ~(CG14_MCR_PIXMODE_MASK));
 }
 
-void
-cg14_setup (fbinfo_t *fb, int slot, int con_node, uint cg14, int cg14_io)
+__initfunc(void cg14_setup (fbinfo_t *fb, int slot, int con_node, uint cg14, int cg14_io))
 {
 	struct cg14_info *cg14info;
 	uint bases [2];

@@ -1,4 +1,4 @@
-/* $Id: suncons.c,v 1.35 1996-11-05 20:51:48 davem Exp $
+/* $Id: suncons.c,v 1.36 1996-11-13 05:10:35 davem Exp $
  *
  * suncons.c: Sun SparcStation console support.
  *
@@ -28,11 +28,9 @@
  * Support for multiple framebuffers, Sep/96, jj.
  * Fix bwtwo inversion and handle inverse monochrome cells in
  *   sun_blitc, Nov/96, ecd.
+ * Fix sun_blitc and screen size on displays other than 1152x900, 
+ *   128x54 chars, Nov/96, jj.
  * 
- * This file contains the frame buffer device drivers.
- * Each driver is kept together in case we would like to
- * split this file.
- *
  * Much of this driver is derived from the DEC TGA driver by
  * Jay Estabrook who has done a nice job with the console
  * driver abstraction btw.
@@ -90,12 +88,7 @@
 fbinfo_t *fbinfo;
 int fbinfos;
 
-extern cg3_setup (fbinfo_t *, int, uint, int);
-extern cg6_setup (fbinfo_t *, int, uint, int);
-extern cg14_setup (fbinfo_t *, int, int, uint, int);
-extern bwtwo_setup (fbinfo_t *, int, uint, int);
-extern leo_setup (fbinfo_t *, int, uint, int);
-extern tcx_setup (fbinfo_t *, int, int, uint, struct linux_sbus_device *);
+/* #define ASM_BLITC */
 
 int sun_hw_cursor_shown = 0;
 
@@ -120,6 +113,7 @@ static unsigned char *con_fb_base;
 /* Screen parameters: we compute those at startup to make the code faster */
 static int chars_per_line;	/* number of bytes per line */
 static int ints_per_line;	/* number of ints per  line */
+static int ints_per_cursor;  	/* 14 * ints_per_line */
 static int skip_bytes;		/* number of bytes we skip for the y margin + x_margin */
 static int x_margin, y_margin;	/* the x and y margins */
 static int bytes_per_row;	/* bytes used by one screen line (of 16 scan lines)  */
@@ -229,23 +223,7 @@ __set_origin(unsigned short offset)
  */
 static int cursor_pos = -1;
 
-/* The idea is the following:
- * we only use the colors in the range 0..15, and we only
- * setup the palette on that range, so we better keep the
- * pixel inversion using those colors, that's why we have
- * those constants below.
- */
-inline static void
-cursor_reverse (long *dst, int height, const int ints_on_line)
-{
-    int j;
-
-    for (j = 0; j < height; j++){
-	*dst     = ~(*dst)     & 0x0f0f0f0f;
-	*(dst+1) = ~(*(dst+1)) & 0x0f0f0f0f;
-	dst += ints_on_line;
-    }
-}
+static unsigned int under_cursor[4];
 
 void
 hide_cursor(void)
@@ -262,7 +240,7 @@ hide_cursor(void)
 		return; /* Don't paint anything on fb which is not ours,
 			   but turn off the hw cursor in such case */
 	
-	save_flags(flags); cli();
+	save_and_cli(flags);
 
 	if(cursor_pos == -1) {
 		restore_flags (flags);
@@ -278,11 +256,14 @@ hide_cursor(void)
 		break;
 	}
 	case 8: {
-		unsigned long *dst;
+		unsigned int *dst;
 		
-		dst = (unsigned long *)((unsigned long)con_fb_base +
-					COLOR_FBUF_OFFSET(cursor_pos));
-		cursor_reverse(dst, CHAR_HEIGHT, ints_per_line);
+		dst = (unsigned int *)((unsigned long)con_fb_base +
+					COLOR_FBUF_OFFSET(cursor_pos)) + ints_per_cursor;
+		dst[0] = under_cursor[0];
+		dst[1] = under_cursor[1];
+		dst[ints_per_line] = under_cursor[2];
+		dst[ints_per_line+1] = under_cursor[3];
 		break;
 	}
 	default:
@@ -318,7 +299,7 @@ set_cursor(int currcons)
 		return;
 	}
 
-	save_flags(flags); cli();
+	save_and_cli(flags);
 
 	idx = (pos - video_mem_base) >> 1;
 	oldpos = cursor_pos;
@@ -346,13 +327,24 @@ set_cursor(int currcons)
 		break;
 	}
 	case 8: {
-		unsigned long *dst, *opos;
-		dst = (unsigned long *)((unsigned long)con_fb_base + COLOR_FBUF_OFFSET(idx));
-		opos = (unsigned long *)((unsigned long)con_fb_base + COLOR_FBUF_OFFSET(oldpos));
+		unsigned int *dst, *opos;
+		dst = (unsigned int *)((unsigned long)con_fb_base + COLOR_FBUF_OFFSET(idx)) + ints_per_cursor;
 			
-		if(oldpos != -1) 
-			cursor_reverse(opos, CHAR_HEIGHT, ints_per_line);
-		cursor_reverse (dst, CHAR_HEIGHT, ints_per_line);
+		if(oldpos != -1) {
+			opos = (unsigned int *)((unsigned long)con_fb_base + COLOR_FBUF_OFFSET(oldpos)) + ints_per_cursor;
+			opos[0] = under_cursor[0];
+			opos[1] = under_cursor[1];
+			opos[ints_per_line] = under_cursor[2];
+			opos[ints_per_line+1] = under_cursor[3];
+		}
+		under_cursor[0] = dst[0];
+		under_cursor[1] = dst[1];
+		under_cursor[2] = dst[ints_per_line];
+		under_cursor[3] = dst[ints_per_line+1];
+		dst[0] = 0x0f0f0f0f;
+		dst[1] = 0x0f0f0f0f;
+		dst[ints_per_line] = 0x0f0f0f0f;
+		dst[ints_per_line+1] = 0x0f0f0f0f;
 		break;
 	}
 	default:
@@ -378,8 +370,7 @@ render_screen(void)
 	sun_blitc (*contents, (unsigned long) contents);
 }
 
-void
-serial_finish_init(void (*printfunc)(const char *))
+__initfunc(void serial_finish_init(void (*printfunc)(const char *)))
 {
 	char buffer[2048];
 	
@@ -387,8 +378,7 @@ serial_finish_init(void (*printfunc)(const char *))
 	(*printfunc)(buffer);
 }
 
-void
-con_type_init_finish(void)
+__initfunc(void con_type_init_finish(void))
 {
 	int i;
 	char *p = con_fb_base + skip_bytes;
@@ -424,8 +414,8 @@ con_type_init_finish(void)
 	}
 }
 
-unsigned long
-con_type_init(unsigned long kmem_start, const char **display_desc)
+__initfunc(unsigned long
+con_type_init(unsigned long kmem_start, const char **display_desc))
 {
         can_do_color = (con_type != FBTYPE_SUN2BW);
 
@@ -740,21 +730,20 @@ get_iospace (uint addr)
 	}
 }
 
-unsigned long sun_cg_postsetup(fbinfo_t *fb, unsigned long start_mem)
+__initfunc(unsigned long sun_cg_postsetup(fbinfo_t *fb, unsigned long start_mem))
 {
 	fb->color_map = (char *)start_mem;
 	return start_mem + 256*3;
 }
 
-static char *known_cards [] = {
+static char *known_cards [] __initdata = {
 	"cgsix", "cgthree", "cgRDI", "cgthree+", "bwtwo", "SUNW,tcx", "cgfourteen", "SUNW,leo", 0
 };
-static char *v0_known_cards [] = {
+static char *v0_known_cards [] __initdata = {
 	"cgsix", "cgthree", "cgRDI", "cgthree+", "bwtwo", 0
 };
 
-static int
-known_card (char *name, char **known_cards)
+__initfunc(static int known_card (char *name, char **known_cards))
 {
 	int i;
 
@@ -778,8 +767,7 @@ static struct {
 	{ 0 },
 };
 
-static int
-cg14_present(void)
+__initfunc(static int cg14_present(void))
 {
 	int root, n;
 
@@ -793,9 +781,9 @@ cg14_present(void)
 	return n;
 }
 
-static void
+__initfunc(static void
 sparc_framebuffer_setup(int primary, int con_node, int type, struct linux_sbus_device *sbdp, 
-			uint base, uint con_base, int prom_fb, int parent_node)
+			uint base, uint con_base, int prom_fb, int parent_node))
 {
 	static int frame_buffers = 1;
 	int n, i;
@@ -847,23 +835,42 @@ sparc_framebuffer_setup(int primary, int con_node, int type, struct linux_sbus_d
 	fbinfo [n].setcursor = 0;
 	fbinfo [n].base_depth = fbinfo [n].type.fb_depth;
 	
-	if (sbdp && strstr (sbdp->prom_name, "cgRDI")) {
-		char buffer[40];
-		int w, h;
-		
-		prom_getstring (con_node, "params", buffer, sizeof(buffer));
-		if (*buffer) {
-			w = simple_strtoul (buffer, &p, 10);
-			if (w && *p == 'x') {
-				h = simple_strtoul (p + 1, &p, 10);
-				if (h && *p == '-') {
-					fbinfo [n].type.fb_width = w;
-					fbinfo [n].type.fb_height = h;
-				}
-			}
-		}
+	/* Per card setup */
+	switch (fbinfo [n].type.fb_type){
+#ifdef SUN_FB_CGTHREE
+	case FBTYPE_SUN3COLOR:
+		cg3_setup (&fbinfo [n], n, base, io, sbdp);
+		break;
+#endif
+#ifdef SUN_FB_TCX
+	case FBTYPE_TCXCOLOR:
+		tcx_setup (&fbinfo [n], n, con_node, base, sbdp);
+		break;
+#endif
+#ifdef SUN_FB_CGSIX
+	case FBTYPE_SUNFAST_COLOR:
+		cg6_setup (&fbinfo [n], n, base, io);
+		break;
+#endif
+#ifdef SUN_FB_BWTWO
+	case FBTYPE_SUN2BW:
+		bwtwo_setup (&fbinfo [n], n, base, io);
+		break;
+#endif
+#ifdef SUN_FB_CGFOURTEEN
+	case FBTYPE_MDICOLOR:
+		cg14_setup (&fbinfo [n], n, con_node, base, io);
+		break;
+#endif
+#ifdef SUN_FB_LEO
+	case FBTYPE_SUNLEO:
+		leo_setup (&fbinfo [n], n, base, io);
+		break;
+#endif
+	default:
+		fbinfo [n].type.fb_type = FBTYPE_NOTYPE;
+		return;
 	}
-	
 	if (!n) {
 		con_type = type;
 		con_height = fbinfo [n].type.fb_height;
@@ -880,6 +887,7 @@ sparc_framebuffer_setup(int primary, int con_node, int type, struct linux_sbus_d
 			chars_per_line = (con_width * con_depth) / 8;
 			skip_bytes = chars_per_line * y_margin + x_margin;
 			ints_per_line = chars_per_line / 4;
+			ints_per_cursor = 14 * ints_per_line;
 			bytes_per_row = CHAR_HEIGHT * chars_per_line;
 			ORIG_VIDEO_COLS = (con_width - 2 * x_margin) / 8;
 			ORIG_VIDEO_LINES = (con_height - 2 * y_margin) / 16;
@@ -916,46 +924,9 @@ sparc_framebuffer_setup(int primary, int con_node, int type, struct linux_sbus_d
 				vga_font[i] = ~vga_font[i];
 		}
 	}
-
-	/* Per card setup */
-	switch (fbinfo [n].type.fb_type){
-#ifdef SUN_FB_CGTHREE
-	case FBTYPE_SUN3COLOR:
-		cg3_setup (&fbinfo [n], n, base, io);
-		break;
-#endif
-#ifdef SUN_FB_TCX
-	case FBTYPE_TCXCOLOR:
-		tcx_setup (&fbinfo [n], n, con_node, base, sbdp);
-		break;
-#endif
-#ifdef SUN_FB_CGSIX
-	case FBTYPE_SUNFAST_COLOR:
-		cg6_setup (&fbinfo [n], n, base, io);
-		break;
-#endif
-#ifdef SUN_FB_BWTWO
-	case FBTYPE_SUN2BW:
-		bwtwo_setup (&fbinfo [n], n, base, io);
-		break;
-#endif
-#ifdef SUN_FB_CGFOURTEEN
-	case FBTYPE_MDICOLOR:
-		cg14_setup (&fbinfo [n], n, con_node, base, io);
-		break;
-#endif
-#ifdef SUN_FB_LEO
-	case FBTYPE_SUNLEO:
-		leo_setup (&fbinfo [n], n, base, io);
-		break;
-#endif
-	default:
-		break;
-	}
 }
 
-static int
-sparc_console_probe(void)
+__initfunc(static int sparc_console_probe(void))
 {
 	int propl, con_node, default_node = 0, i;
 	char prop[16];
@@ -1133,8 +1104,7 @@ sparc_console_probe(void)
 /* video init code, called from within the SBUS bus scanner at
  * boot time.
  */
-unsigned long
-sun_console_init(unsigned long memory_start)
+__initfunc(unsigned long sun_console_init(unsigned long memory_start))
 {
 	int i, j;
 	if(serial_console)
@@ -1199,7 +1169,7 @@ fontmask_bits[16] = {
 int
 sun_blitc(uint charattr, unsigned long addr)
 {
-	unsigned long fgmask, bgmask, attrib;
+	unsigned int fgmask, bgmask;
 	int j, idx;
 	unsigned char *font_row;
 
@@ -1213,47 +1183,225 @@ sun_blitc(uint charattr, unsigned long addr)
   	/* Invalidate the cursor position if necessary. */
 	idx = (addr - video_mem_base) >> 1;
 
-	/* Invalidate the cursor position if necessary. */
-	if(idx == cursor_pos)
-		cursor_pos = -1;
-		
-	font_row = &vga_font[(charattr & 0xff) << 4];
+	font_row = &vga_font[(j = (charattr & 0xff)) << 4];
 
 	switch (con_depth){
 	case 1: {
 		register unsigned char *dst;
+		unsigned long flags;
 		
 		dst = (unsigned char *)(((unsigned long)con_fb_base) + FBUF_OFFSET(idx));
-		attrib = (charattr >> 8) & 0x0ff;
-		fgmask = attrib & 0x0f;
-		bgmask = (attrib >> 4) & 0x0f;
 
-		for(j = 0; j < CHAR_HEIGHT; j++, font_row++, dst+=CHARS_PER_LINE)
-			*dst = bgmask ? ~(*font_row) : *font_row;
+		if (charattr & 0xf000) {
+			save_and_cli(flags);
+			if (idx != cursor_pos)
+				for(j = 0; j < CHAR_HEIGHT; j++, font_row++, dst+=CHARS_PER_LINE)
+					*dst = ~(*font_row);
+			else
+				for(j = 0; j < CHAR_HEIGHT; j++, font_row++, dst+=CHARS_PER_LINE)
+					*dst = *font_row;
+		} else {
+			save_and_cli(flags);
+			if (idx == cursor_pos)
+				for(j = 0; j < CHAR_HEIGHT; j++, font_row++, dst+=CHARS_PER_LINE)
+					*dst = ~(*font_row);
+			else
+				for(j = 0; j < CHAR_HEIGHT; j++, font_row++, dst+=CHARS_PER_LINE)
+					*dst = *font_row;
+		}
+		restore_flags(flags);
 		break;
 	}
 	case 8: {
-		register unsigned long *dst;
-		unsigned long data, rowbits;
+#ifdef ASM_BLITC		
+		const int cpl = chars_per_line;
+		/* The register assignment is important here, do not modify without touching the assembly code as well */
+		register unsigned int x1 __asm__("g4"), x2 __asm__("g5"), x3 __asm__("g2"), x4 __asm__("g3"), flags __asm__("g7");
+		register unsigned int *dst __asm__("g1");
+#else		
 		const int ipl = ints_per_line;
+		unsigned int data2, data3, data4;
+		unsigned int data, rowbits;
+		register unsigned int *dst;
+		unsigned long flags;
+#endif		
+		const uint *fontm_bits = fontmask_bits;
 		
-		dst = (unsigned long *)(((unsigned long)con_fb_base) + COLOR_FBUF_OFFSET(idx));
-		attrib = (charattr >> 8) & 0x0ff;
-		fgmask = attrib & 0x0f;
-		bgmask = (attrib >> 4) & 0x0f;
-		fgmask = fgmask << 8 | fgmask;
-		fgmask |= fgmask << 16;
-		bgmask = bgmask << 8 | bgmask;
-		bgmask |= bgmask << 16;
-		
-		for(j = 0; j < CHAR_HEIGHT; j++, font_row++, dst += ipl) {
-			rowbits = *font_row;
-			data = fontmask_bits[(rowbits>>4)&0xf];
-			data = (data & fgmask) | (~data & bgmask);
-			*dst = data;
-			data = fontmask_bits[rowbits&0xf];
-			data = (data & fgmask) | (~data & bgmask);
-			*(dst+1) = data;
+		dst = (unsigned int *)(((unsigned long)con_fb_base) + COLOR_FBUF_OFFSET(idx));
+		if (j == ' ') /* space is quite common, so we optimize a bit */ {
+#ifdef ASM_BLITC
+#define BLITC_SPACE \
+		"\n\t std	%%g4, [%%g1]" \
+		"\n\t std	%%g4, [%%g1 + %0]" \
+		"\n\t add	%%g1, %1, %%g1"
+#define BLITC_SPC \
+		"\n\t std	%0, [%1]" \
+		"\n\t std	%0, [%1 + %2]"
+
+			x1 = (charattr >> 12) & 0x0f;
+			x1 |= x1 << 8;
+			x1 |= x1 << 16;
+			x3 = cpl << 1;
+			
+			__asm__ __volatile__ (
+				"\n\t mov	%2, %3"
+				BLITC_SPACE
+				BLITC_SPACE
+				BLITC_SPACE
+				BLITC_SPACE
+				BLITC_SPACE
+				BLITC_SPACE
+				BLITC_SPACE
+					: : "r" (cpl), "r" (x3), "r" (x1), "r" (x2));
+			save_and_cli (flags);
+			if (idx != cursor_pos)
+				__asm__ __volatile__ (BLITC_SPC : : "r" (x1), "r" (dst), "r" (cpl));
+			else
+				__asm__ __volatile__ (BLITC_SPC : : "r" (x1), "r" (under_cursor), "i" (8));
+			restore_flags (flags);
+#else
+			bgmask = (charattr >> 12) & 0x0f;
+			bgmask |= bgmask << 8;
+			bgmask |= bgmask << 16;
+			
+	                for(j = 0; j < CHAR_HEIGHT - 2; j++, font_row++, dst += ipl) {
+        	                *dst = bgmask;
+        	                *(dst+1) = bgmask;
+                	}
+                	/* Prevent cursor spots left on the screen */
+			save_and_cli(flags);
+			if (idx != cursor_pos) {
+	                	*dst = bgmask;
+        	        	*(dst+1) = bgmask;
+                		dst += ipl;
+	                	*dst = bgmask;
+        	        	*(dst+1) = bgmask;
+                	} else {
+	                	under_cursor [0] = bgmask;
+        	        	under_cursor [1] = bgmask;
+                		under_cursor [2] = bgmask;
+	                	under_cursor [3] = bgmask;
+        	        }
+	                restore_flags(flags);
+#endif
+		} else /* non-space */ {
+			fgmask = (charattr >> 8) & 0x0f;
+			bgmask = (charattr >> 12) & 0x0f;
+			fgmask |= fgmask << 8;
+			fgmask |= fgmask << 16;
+			bgmask |= bgmask << 8;
+			bgmask |= bgmask << 16;
+
+#ifdef ASM_BLITC
+#define BLITC_INIT \
+			"\n\t ld	[%0], %%g2"
+#define BLITC_BODY(ST1,SC1,ST2,SC2)  \
+			"\n\t " #ST1 "	%%g2, " #SC1 ", %%g7"  \
+			"\n\t " #ST2 "	%%g2, " #SC2 ", %7"  \
+			"\n\t and	%%g7, 0x3c, %%g7"  \
+			"\n\t and	%7, 0x3c, %7"  \
+			"\n\t ld	[%1 + %%g7], %6"  \
+			"\n\t and	%6, %2, %%g7"  \
+			"\n\t andn	%3, %6, %6"  \
+			"\n\t or	%%g7, %6, %6"  \
+			"\n\t ld	[%1 + %7], %7"  \
+			"\n\t and	%7, %2, %%g7"  \
+			"\n\t andn	%3, %7, %7"  \
+			"\n\t or	%%g7, %7, %7"
+/* This does a save_flags(), cli() internally */
+#define BLITC_BODYEND \
+			"\n\t sll	%4, 2, %%g7"  \
+			"\n\t srl	%4, 2, %4"  \
+			"\n\t and	%%g7, 0x3c, %%g7"  \
+			"\n\t and	%4, 0x3c, %4"  \
+			"\n\t ld	[%1 + %%g7], %5"  \
+			"\n\t and	%5, %2, %%g7"  \
+			"\n\t andn	%3, %5, %5"  \
+			"\n\t or	%%g7, %5, %5"  \
+			"\n\t ld	[%1 + %4], %4"  \
+			"\n\t and	%4, %2, %%g7"  \
+			"\n\t rd	%%psr, %%g7" \
+			"\n\t andcc	%%g7, %0, %%g0" \
+			"\n\t be,a	1f" \
+			"\n\t  wr	%%g7, %0, %%psr" \
+			"\n1:\t andn	%3, %4, %4"  \
+			"\n\t or	%%g7, %4, %4"
+#define BLITC_STOREIT \
+			"\n\t std	%6, [%5]"  \
+			"\n\t add	%5, %4, %5"  \
+			"\n\t" 
+#define BLITC_STORE \
+			"\n\t std	%%g4, [%0]"  \
+			"\n\t std	%%g2, [%0 + %1]"
+	
+			for (j = 0; j < 3; j++, font_row+=4) {
+				__asm__ __volatile__ (BLITC_INIT
+					BLITC_BODY(srl, 26, srl, 22)
+					BLITC_STOREIT
+					BLITC_BODY(srl, 18, srl, 14)
+					BLITC_STOREIT
+					BLITC_BODY(srl, 10, srl, 6)
+					BLITC_STOREIT
+					BLITC_BODY(srl, 2, sll, 2)
+					BLITC_STOREIT
+					: : "r" (font_row), "r" (fontm_bits), "r" (fgmask), "r" (bgmask), "r" (cpl), "r" (dst),
+					    "r" (x1), "r" (x2));
+			}
+			__asm__ __volatile__ (BLITC_INIT
+				BLITC_BODY(srl, 26, srl, 22)
+				BLITC_STOREIT
+				BLITC_BODY(srl, 18, srl, 14)
+				BLITC_STOREIT
+				BLITC_BODY(srl, 10, srl, 6)
+				: : "r" (font_row), "r" (fontm_bits), "r" (fgmask), "r" (bgmask), "r" (cpl), "r" (dst),
+				    "r" (x1), "r" (x2));
+			/* Prepare the data for two bottom lines and do a cli() */
+			__asm__ __volatile__ (BLITC_BODYEND : : "i" (PSR_PIL), "r" (fontm_bits), "r" (fgmask), "r" (bgmask),
+								"r" (x3), "r" (x4));
+			if (idx != cursor_pos)
+				__asm__ __volatile__ (BLITC_STORE : : "r" (dst), "r" (cpl));
+			else
+				__asm__ __volatile__ (BLITC_STORE : : "r" (under_cursor), "i" (8));
+			restore_flags (flags);
+#else
+	                for(j = 0; j < CHAR_HEIGHT - 2; j++, font_row++, dst += ipl) {
+        	                rowbits = *font_row;
+                	        data = fontm_bits[(rowbits>>4)&0xf];
+	                        data = (data & fgmask) | (~data & bgmask);
+        	                *dst = data;
+                	        data = fontm_bits[rowbits&0xf];
+	                        data = (data & fgmask) | (~data & bgmask);
+        	                *(dst+1) = data;
+                	}
+	                rowbits = *font_row;
+        	        data = fontm_bits[(rowbits>>4)&0xf];
+                	data = (data & fgmask) | (~data & bgmask);
+	                data2 = fontm_bits[rowbits&0xf];
+        	        data2 = (data2 & fgmask) | (~data2 & bgmask);
+                	rowbits = font_row[1];
+	                data3 = fontm_bits[(rowbits>>4)&0xf];
+        	        data3 = (data3 & fgmask) | (~data3 & bgmask);
+                	data4 = fontm_bits[rowbits&0xf];
+	                data4 = (data4 & fgmask) | (~data4 & bgmask);
+        	        
+                	/* Prevent cursor spots left on the screen */
+			save_and_cli(flags);
+			
+			if (idx != cursor_pos) {
+	                	*dst = data;
+        	        	*(dst+1) = data2;
+                		dst += ipl;
+	                	*dst = data3;
+        	        	*(dst+1) = data4;
+                	} else {
+	                	under_cursor [0] = data;
+        	        	under_cursor [1] = data2;
+                		under_cursor [2] = data3;
+	                	under_cursor [3] = data4;
+        	        }
+                	
+	                restore_flags(flags);
+#endif
 		}
 		break;
 	} /* case */

@@ -1,4 +1,4 @@
-/* $Id: fb.h,v 1.18 1996-11-06 01:59:11 ecd Exp $
+/* $Id: fb.h,v 1.19 1996-11-13 05:10:23 davem Exp $
  * fb.h: contains the definitions of the structures that various sun
  *       frame buffer can use to do console driver stuff.
  *
@@ -14,6 +14,7 @@
 #define __SPARC_FB_H_
 
 #include <linux/proc_fs.h>
+#include <linux/init.h>
 
 #define FRAME_BUFFERS    8
 #define CHAR_WIDTH	 8
@@ -78,6 +79,7 @@ struct bwtwo_info {
 
 struct cg3_info {
 	struct bt_regs *bt;	/* brooktree (color) registers */
+	int cgrdi;		/* 1 if this is a cgRDI */
 };
 
 struct cg14_info {
@@ -189,5 +191,12 @@ extern int sun_prom_console_id;
 extern unsigned long sun_cg_postsetup(fbinfo_t *, unsigned long);
 
 #define FB_DEV(x) (MINOR(x) / 32)
+
+extern void cg3_setup (fbinfo_t *, int, uint, int, struct linux_sbus_device *);
+extern void cg6_setup (fbinfo_t *, int, uint, int);
+extern void cg14_setup (fbinfo_t *, int, int, uint, int);
+extern void bwtwo_setup (fbinfo_t *, int, uint, int);
+extern void leo_setup (fbinfo_t *, int, uint, int);
+extern void tcx_setup (fbinfo_t *, int, int, uint, struct linux_sbus_device *);
 
 #endif __SPARC_FB_H_

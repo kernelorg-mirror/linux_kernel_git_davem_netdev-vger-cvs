@@ -111,5 +111,8 @@ asmlinkage int sys_setup(void)
 #endif
 
 	mount_root();
+	
+	free_initmem();
+	
 	return 0;
 }

@@ -1,4 +1,4 @@
-/* $Id: weitek.c,v 1.5 1996-10-02 21:31:25 davem Exp $
+/* $Id: weitek.c,v 1.6 1996-11-13 05:10:51 davem Exp $
  * weitek.c: Tadpole P9100/P9000 console driver
  *
  * Copyright (C) 1996 David Redman (djhr@tadpole.co.uk)
@@ -94,8 +94,7 @@ weitek_loadcmap (void *fbinfo, int index, int count)
 }
 #endif
 
-void
-weitek_setup(fbinfo_t *fb, int slot, uint addr, int io)
+__initfunc(void weitek_setup(fbinfo_t *fb, int slot, uint addr, int io))
 {
 	extern struct screen_info screen_info;
 	

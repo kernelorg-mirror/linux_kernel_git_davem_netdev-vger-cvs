@@ -15,6 +15,7 @@
 #include <linux/string.h>
 #include <linux/fcntl.h>
 #include <linux/random.h>
+#include <linux/init.h>
 
 #include <asm/kbio.h>
 #include <asm/vuid_event.h>
@@ -1374,8 +1375,7 @@ file_operations kbd_fops =
 	NULL,			/* revalidate */
 };
 
-void
-keyboard_zsinit(void)
+__initfunc(void keyboard_zsinit(void))
 {
 	int timeout = 0;
 

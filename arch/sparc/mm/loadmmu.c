@@ -1,4 +1,4 @@
-/* $Id: loadmmu.c,v 1.36 1996-10-27 08:36:46 davem Exp $
+/* $Id: loadmmu.c,v 1.37 1996-11-13 05:09:53 davem Exp $
  * loadmmu.c:  This code loads up all the mm function pointers once the
  *             machine type has been determined.  It also sets the static
  *             mmu values such as PAGE_NONE, etc.
@@ -8,6 +8,7 @@
 
 #include <linux/kernel.h>
 #include <linux/mm.h>
+#include <linux/init.h>
 
 #include <asm/system.h>
 #include <asm/page.h>
@@ -145,8 +146,7 @@ char *(*mmu_info)(void);
 extern void ld_mmu_sun4c(void);
 extern void ld_mmu_srmmu(void);
 
-void
-load_mmu(void)
+__initfunc(void load_mmu(void))
 {
 	switch(sparc_cpu_model) {
 	case sun4c:

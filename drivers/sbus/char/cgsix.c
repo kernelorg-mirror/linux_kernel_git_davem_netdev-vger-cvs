@@ -1,4 +1,4 @@
-/* $Id: cgsix.c,v 1.17 1996-11-06 01:59:13 ecd Exp $
+/* $Id: cgsix.c,v 1.18 1996-11-13 05:10:19 davem Exp $
  * cgsix.c: cgsix frame buffer driver
  *
  * Copyright (C) 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -419,8 +419,7 @@ cg6_reset (fbinfo_t *fb)
 	cg6->bt->control |= 0x03 << 24;
 }
 
-void
-cg6_setup (fbinfo_t *fb, int slot, uint cg6, int cg6_io)
+__initfunc(void cg6_setup (fbinfo_t *fb, int slot, uint cg6, int cg6_io))
 {
 	struct cg6_info *cg6info;
 	unsigned int rev, cpu, conf;

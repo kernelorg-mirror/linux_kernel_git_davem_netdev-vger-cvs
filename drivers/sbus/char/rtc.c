@@ -1,4 +1,4 @@
-/* $Id: rtc.c,v 1.4 1996-10-30 05:51:50 davem Exp $
+/* $Id: rtc.c,v 1.5 1996-11-13 05:10:33 davem Exp $
  *
  * Linux/SPARC Real Time Clock Driver
  * Copyright (C) 1996 Thomas K. Dyas (tdyas@eden.rutgers.edu)
@@ -17,6 +17,7 @@
 #include <linux/miscdevice.h>
 #include <linux/malloc.h>
 #include <linux/fcntl.h>
+#include <linux/init.h>
 #include <asm/mostek.h>
 #include <asm/system.h>
 #include <asm/uaccess.h>
@@ -141,7 +142,7 @@ static struct miscdevice rtc_dev = { RTC_MINOR, "rtc", &rtc_fops };
 #ifdef MODULE
 int init_module(void)
 #else
-int rtc_init(void)
+__initfunc(int rtc_init(void))
 #endif
 {
 #ifdef MODULE

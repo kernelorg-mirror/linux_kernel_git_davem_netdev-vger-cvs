@@ -1,4 +1,4 @@
-/* $Id: tcx.c,v 1.6 1996-10-27 22:35:10 ecd Exp $
+/* $Id: tcx.c,v 1.7 1996-11-13 05:10:49 davem Exp $
  * tcx.c: SUNW,tcx 24/8bit frame buffer driver
  *
  * Copyright (C) 1996 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -292,8 +292,7 @@ tcx_reset (fbinfo_t *fb)
 	tcx->bt->control |= 0x03 << 24;
 }
 
-void
-tcx_setup (fbinfo_t *fb, int slot, int node, uint tcx, struct linux_sbus_device *sbdp)
+__initfunc(void tcx_setup (fbinfo_t *fb, int slot, int node, uint tcx, struct linux_sbus_device *sbdp))
 {
 	struct tcx_info *tcxinfo;
 	int i;

@@ -1,7 +1,9 @@
-/* $Id: cgthree.c,v 1.8 1996-10-02 21:31:19 davem Exp $
+/* $Id: cgthree.c,v 1.9 1996-11-13 05:10:21 davem Exp $
  * cgtree.c: cg3 frame buffer driver
  *
  * Copyright (C) 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)
+ *
+ * Support for cgRDI added, Nov/96, jj.
  */
 
 #include <linux/kd.h>
@@ -29,6 +31,11 @@ cg3_loadcmap (fbinfo_t *fb, int index, int count)
 
 	i = (((int *)fb->color_map) + D4M3(index));
 	steps = D4M3(index+count-1) - D4M3(index)+3;
+#if 0	
+	if (fb->info.cg3.cgrdi) {
+		*(volatile u8 *)bt->addr = (u8)(D4M4(index));
+	} else
+#endif	
 	bt->addr = D4M4(index);
 	while (steps--)
 		bt->color_map = *i++;
@@ -82,11 +89,32 @@ cg3_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma,
         return 0;
 }
 
-void
-cg3_setup (fbinfo_t *fb, int slot, uint cg3, int cg3_io)
+__initfunc(void cg3_setup (fbinfo_t *fb, int slot, uint cg3, int cg3_io, struct linux_sbus_device *sbdp))
 {
-	struct cg3_info *cg3info;
-	printk ("cgthree%d at 0x%8.8x\n", slot, cg3);
+	struct cg3_info *cg3info = (struct cg3_info *) &fb->info.cg3;
+
+	if (strstr (sbdp->prom_name, "cgRDI")) {
+		char buffer[40];
+		char *p;
+		int w, h;
+		
+		prom_getstring (sbdp->prom_node, "params", buffer, sizeof(buffer));
+		if (*buffer) {
+			w = simple_strtoul (buffer, &p, 10);
+			if (w && *p == 'x') {
+				h = simple_strtoul (p + 1, &p, 10);
+				if (h && *p == '-') {
+					fb->type.fb_width = w;
+					fb->type.fb_height = h;
+				}
+			}
+		}
+		printk ("cgRDI%d at 0x%8.8x\n", slot, cg3);
+		cg3info->cgrdi = 1;
+	} else {
+		printk ("cgthree%d at 0x%8.8x\n", slot, cg3);
+		cg3info->cgrdi = 0;
+	}
 	
 	/* Fill in parameters we left out */
 	fb->type.fb_cmsize = 256;
@@ -96,11 +124,11 @@ cg3_setup (fbinfo_t *fb, int slot, uint cg3, int cg3_io)
 	fb->ioctl = 0; /* no special ioctls */
 	fb->reset = 0;
 
-	cg3info = (struct cg3_info *) &fb->info.cg3;
-
 	/* Map the card registers */
 	cg3info->bt = sparc_alloc_io ((void *) cg3+CG3_REGS, 0,
 		 sizeof (struct bt_regs),"cg3_bt", cg3_io, 0);
+	/* cgRDI actually has 32 bytes of regs, but I don't understand
+	   those bitfields yet (guess it is some interrupt stuff etc. */
 	
 	if (!fb->base){
 		fb->base=(uint) sparc_alloc_io ((void*) cg3+CG3_RAM, 0,

@@ -5,7 +5,7 @@
  */
 
 #include <linux/kernel.h>
-
+#include <linux/init.h>
 #include <asm/oplib.h>
 #include <asm/page.h>
 #include <asm/head.h>
@@ -120,8 +120,7 @@ char *sparc_fpu_type[NCPUS] = { "fpu-oops", "fpu-oops1", "fpu-oops2", "fpu-oops3
 
 unsigned int fsr_storage;
 
-void
-cpu_probe(void)
+__initfunc(void cpu_probe(void))
 {
 	int psr_impl, psr_vers, fpu_vers;
 	int i, cpuid;

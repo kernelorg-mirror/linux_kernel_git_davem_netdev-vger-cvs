@@ -36,6 +36,7 @@
 #include <linux/malloc.h>
 #include <linux/string.h>
 #include <linux/miscdevice.h>
+#include <linux/init.h>
 #include <asm/oplib.h>
 #include <asm/system.h>
 #include <asm/uaccess.h>
@@ -590,7 +591,7 @@ static struct miscdevice misc_openprom = {
 	SUN_OPENPROM_MINOR, "openprom", &openprom_fops
 };
 
-int openprom_init(void)
+__initfunc(int openprom_init(void))
 {
 	unsigned long flags;
 	int error;

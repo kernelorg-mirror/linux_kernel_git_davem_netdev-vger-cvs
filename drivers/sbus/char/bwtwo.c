@@ -1,4 +1,4 @@
-/* $Id: bwtwo.c,v 1.6 1996-10-12 12:37:45 davem Exp $
+/* $Id: bwtwo.c,v 1.7 1996-11-13 05:10:16 davem Exp $
  * bwtwo.c: bwtwo console driver
  *
  * Copyright (C) 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -65,8 +65,7 @@ bwtwo_unblank (fbinfo_t *fb)
 	fb->info.bwtwo.regs->control |= BWTWO_ENABLE_VIDEO;
 }
 
-void
-bwtwo_setup (fbinfo_t *fb, int slot, uint bwtwo, int bw2_io)
+__initfunc(void bwtwo_setup (fbinfo_t *fb, int slot, uint bwtwo, int bw2_io))
 {
 	printk ("bwtwo%d at 0x%8.8x\n", slot, bwtwo);
 	fb->type.fb_cmsize = 2;

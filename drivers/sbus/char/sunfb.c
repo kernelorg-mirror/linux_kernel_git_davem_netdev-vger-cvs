@@ -1,4 +1,4 @@
-/* $Id: sunfb.c,v 1.15 1996-10-31 00:59:43 davem Exp $
+/* $Id: sunfb.c,v 1.16 1996-11-13 05:10:38 davem Exp $
  * sunfb.c: Sun generic frame buffer support.
  *
  * Copyright (C) 1995, 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -311,8 +311,7 @@ static struct file_operations graphdev_fops =
 	fb_close,		/* close */
 };
 
-int
-fb_init (void)
+__initfunc(int fb_init (void))
 {
 	/* Register the frame buffer device */
 	if (register_chrdev (GRAPHDEV_MAJOR, "graphics", &graphdev_fops)){

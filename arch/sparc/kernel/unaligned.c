@@ -1,4 +1,4 @@
-/* $Id: unaligned.c,v 1.11 1996-11-12 05:19:57 davem Exp $
+/* $Id: unaligned.c,v 1.12 1996-11-13 05:09:44 davem Exp $
  * unaligned.c: Unaligned load/store trap handling with special
  *              cases for the kernel to do them more quickly.
  *
@@ -73,13 +73,7 @@ static inline int decode_signedness(unsigned int insn)
 static inline void maybe_flush_windows(unsigned int rs1, unsigned int rs2,
 				       unsigned int rd)
 {
-	int yep;
-
-	if(rs2 >= 16 || rs1 >= 16 || rd >= 16)
-		yep = 1;
-	else
-		yep = 0;
-	if(yep) {
+	if(rs2 >= 16 || rs1 >= 16 || rd >= 16) {
 		/* Wheee... */
 		__asm__ __volatile__("save %sp, -0x40, %sp\n\t"
 				     "save %sp, -0x40, %sp\n\t"
@@ -131,11 +125,10 @@ static inline unsigned long compute_effective_address(struct pt_regs *regs,
 	unsigned int rs1 = (insn >> 14) & 0x1f;
 	unsigned int rs2 = insn & 0x1f;
 	unsigned int rd = (insn >> 25) & 0x1f;
-	unsigned int imm13 = (insn & 0x1fff);
 
 	if(insn & 0x2000) {
 		maybe_flush_windows(rs1, 0, rd);
-		return (fetch_reg(rs1, regs) + sign_extend_imm13(imm13));
+		return (fetch_reg(rs1, regs) + sign_extend_imm13(insn));
 	} else {
 		maybe_flush_windows(rs1, rs2, rd);
 		return (fetch_reg(rs1, regs) + fetch_reg(rs2, regs));

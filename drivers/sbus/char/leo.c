@@ -1,4 +1,4 @@
-/* $Id: leo.c,v 1.7 1996-10-30 05:51:45 davem Exp $
+/* $Id: leo.c,v 1.8 1996-11-13 05:10:25 davem Exp $
  * leo.c: SUNW,leo 24/8bit frame buffer driver
  *
  * Copyright (C) 1996 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -496,8 +496,8 @@ leo_reset (fbinfo_t *fb)
 		sun_hw_hide_cursor ();
 }
 
-static unsigned long
-leo_postsetup (fbinfo_t *fb, unsigned long memory_start)
+
+__initfunc(static unsigned long leo_postsetup (fbinfo_t *fb, unsigned long memory_start))
 {
 	fb->info.leo.cluts[0] = (u32 *)(memory_start);
 	fb->info.leo.cluts[1] = (u32 *)(memory_start+256*4);
@@ -507,8 +507,7 @@ leo_postsetup (fbinfo_t *fb, unsigned long memory_start)
 	return memory_start + (256*4*3) + 256 + 256*3;
 }
 
-void
-leo_setup (fbinfo_t *fb, int slot, uint leo, int leo_io)
+__initfunc(void leo_setup (fbinfo_t *fb, int slot, uint leo, int leo_io))
 {
 	struct leo_info *leoinfo;
 	int i;
