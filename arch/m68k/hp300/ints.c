@@ -24,22 +24,9 @@
 
 static void hp300_nmi_handler(int irq, void *dev_id, struct pt_regs *fp)
 {
-  printk("RESET pressed - self destruct initiated.\n\n");
-  show_state();
-  printk("PC: %08lx\nSR: %04x  SP: %p\n", fp->pc, fp->sr, fp);
-  printk("d0: %08lx    d1: %08lx    d2: %08lx    d3: %08lx\n",
-	 fp->d0, fp->d1, fp->d2, fp->d3);
-  printk("d4: %08lx    d5: %08lx    a0: %08lx    a1: %08lx\n",
-	 fp->d4, fp->d5, fp->a0, fp->a1);
-  cli();
-  for (;;);
-}
-
-static void hp300_hil_handler(int irq, void *dev_id, struct pt_regs *regs)
-{
-  unsigned char data;
-  /*  printk("Got HIL interrupt\n"); */
-  data = readb(0xf0428000);		/* clear it */
+  extern void hp300_reset(void);
+  printk("RESET pressed - self destruct sequence initiated.\n");
+  hp300_reset();
 }
 
 int hp300_request_irq(unsigned int irq,
@@ -56,8 +43,6 @@ void hp300_free_irq(unsigned int irq, void *dev_id)
 
 __initfunc(void hp300_init_IRQ(void))
 {
-  /* IPL1 - HIL */
-  sys_request_irq(1, hp300_hil_handler, IRQ_FLG_STD, "HIL", hp300_hil_handler);
   /* IPL6 - NMI (keyboard reset) */
   sys_request_irq(7, hp300_nmi_handler, IRQ_FLG_STD, "NMI", hp300_nmi_handler);
 }
