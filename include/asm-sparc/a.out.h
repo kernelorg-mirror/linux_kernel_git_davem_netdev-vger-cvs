@@ -5,17 +5,17 @@
 #define SEGMENT_SIZE    SPARC_PGSIZE  /* whee... */
 
 struct exec {
-	unsigned char a_dynamic:1;      /* has a __DYNAMIC in image */
-	unsigned char a_toolversion:7;  /* XXX more Sun magic... XXX */
-	unsigned char a_machtype;       /* Meaning defined via M_* macros */
-	unsigned short a_info;		/* Use macros N_MAGIC, etc for access */
+	unsigned char a_dynamic:1;      /* A __DYNAMIC is in this image */
+	unsigned char a_toolversion:7;
+	unsigned char a_machtype;
+	unsigned short a_info;
 	unsigned long a_text;		/* length of text, in bytes */
 	unsigned long a_data;		/* length of data, in bytes */
-	unsigned long a_bss;		/* length of uninitialized data area for file, in bytes */
-	unsigned long a_syms;		/* length of symbol table data in file, in bytes */
-	unsigned long a_entry;		/* start address */
-	unsigned long a_trsize;		/* length of relocation info for text, in bytes */
-	unsigned long a_drsize;		/* length of relocation info for data, in bytes */
+	unsigned long a_bss;		/* length of bss, in bytes */
+	unsigned long a_syms;		/* length of symbol table, in bytes */
+	unsigned long a_entry;		/* where program begins */
+	unsigned long a_trsize;
+	unsigned long a_drsize;
 };
 
 /* What type of a.out executable/library is this? */
@@ -35,7 +35,8 @@ struct exec {
 
 /* Where does text segment go in memory after being loaded? */
 #define N_TXTADDR(x)    \
-        ((N_MAGIC(x) == ZMAGIC) && ((x).a_entry < SPARC_PGSIZE) ? 0 : SPARC_PGSIZE)
+        ((N_MAGIC(x) == ZMAGIC) && \
+	 ((x).a_entry < SPARC_PGSIZE) ? 0 : SPARC_PGSIZE)
 
 /* And same for the data segment.. */
 #define N_DATADDR(x) \
@@ -67,4 +68,4 @@ struct exec {
 
 #endif
 
-#endif /* __A_OUT_GNU_H__ */
+#endif /* __SPARC_A_OUT_H__ */
