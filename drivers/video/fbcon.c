@@ -250,8 +250,6 @@ static const char *fbcon_startup(void)
 	return display_desc;
     done = 1;
 
-    /* Replace the dummy calls by the real calls */
-
 #ifdef CONFIG_AMIGA
     if (MACH_IS_AMIGA) {
 	cursor_blink_rate = AMIGA_CURSOR_BLINK_RATE;
