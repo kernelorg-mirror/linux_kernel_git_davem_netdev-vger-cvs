@@ -51,7 +51,7 @@ endif
 
 O_TARGET := sunchar.o
 ifneq ($(CONFIG_FB),y)
-O_OBJ    := ${FB_OBJS} suncons.o sbuscons.o pcicons.o sunfb.o
+O_OBJ    := ${FB_OBJS} suncons.o sbuscons.o sunfb.o
 endif
 O_OBJS   := ${O_OBJ} sunkbd.o sunkbdmap.o sunmouse.o sunserial.o zs.o
 M_OBJS   :=
