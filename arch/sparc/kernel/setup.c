@@ -166,10 +166,13 @@ void setup_arch(char **cmdline_p,
 	if(!strcmp(&cputypval,"sun4m")) { sparc_cpu_model=sun4m; }
 	if(!strcmp(&cputypval,"sun4d")) { sparc_cpu_model=sun4d; }
 	if(!strcmp(&cputypval,"sun4e")) { sparc_cpu_model=sun4e; }
-	printk("This machine was probed as a");
+	printk("ARCH: ");
 	switch(sparc_cpu_model)
 	  {
 	  case sun4c:
+
+		  memset(phys_seg_map, 0x0, sizeof(phys_seg_map[PSEG_ENTRIES]));
+
 		  /* For a sun4c we may have to map extra pages past
 		   * _end if the bootloader did not do this for us.
 		   * This hassle is mainly due to the Sun elf bootloader.
@@ -189,37 +192,36 @@ void setup_arch(char **cmdline_p,
 		  put_segmap(IOBASE_VADDR, IOBASE_SUN4C_SEGMAP);
 		  phys_seg_map[IOBASE_SUN4C_SEGMAP] = PSEG_RSV;
 
-		  printk(" SUN4C\n");
+		  printk("SUN4C\n");
 		  break;
           case sun4m:
 		  /* XXX Need extra-mapping routine just like sun4c above. XXX */
-		  printk(" SUN4M\n");
+		  printk("SUN4M\n");
 		  break;
 	  case sun4d:
-		  printk(" SUN4D\n");
+		  printk("SUN4D\n");
 		  break;
 	  case sun4e:
-		  printk(" SUN4E\n");
+		  printk("SUN4E\n");
 		  break;
 	  default:
-		  printk("n UNKNOWN!\n");
+		  printk("UNKNOWN!\n");
 		  break;
 	  };
 
-	memset(phys_seg_map, 0x0, sizeof(phys_seg_map[PSEG_ENTRIES]));
+	/* probe_devices() expects this to be done. */
+	get_idprom();
+
+	/* Set pointers to memory management routines. */
+	load_mmu();
 
 	*memory_start_p = (((unsigned long) &end));
-
-	get_idprom();     /* probe_devices expects this to be done */
 
 	/* XXX move to trap_init() XXX */
 	*memory_start_p = probe_devices(*memory_start_p);  /* cpu/fpu, mmu probes */
 
 	/* Set prom sync hook pointer */
 	prom_setsync(prom_sync_me);
-
-	/* Set pointers to memory management routines. */
-	load_mmu();
 
 	init_task.mm->start_code = PAGE_OFFSET;
 	init_task.mm->end_code = PAGE_OFFSET + (unsigned long) &etext;
