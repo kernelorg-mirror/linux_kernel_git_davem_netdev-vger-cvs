@@ -947,7 +947,7 @@ int init_module(void)
 	else printk(", IRQ %d", cdirq);
 
 	printk(".\n");
-	print(KERN_INFO "Joystick port ");
+	printk(KERN_INFO "Joystick port ");
 	if (joystick == 1)
 		printk("enabled.\n");
 	else
