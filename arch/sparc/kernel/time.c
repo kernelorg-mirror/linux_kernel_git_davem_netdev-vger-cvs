@@ -1,4 +1,4 @@
-/* $Id: time.c,v 1.41 1999-01-21 13:32:27 davem Exp $
+/* $Id: time.c,v 1.42 1999-01-25 14:03:02 anton Exp $
  * linux/arch/sparc/kernel/time.c
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -552,7 +552,7 @@ static int set_rtc_mmss(unsigned long nowtime)
 			} else {
 				printk(KERN_WARNING
 			       "set_rtc_mmss: can't update from %d to %d\n",
-				       cmos_minutes, real_minutes);
+				       mostek_minutes, real_minutes);
 				return -1;
 			}
 			
