@@ -6,10 +6,10 @@
 /* TODO:
  *
  * 1) Maybe disable parity checking in config register one for SCSI1
- *    targets.
+ *    targets.  (Gilmore says parity error on the SBus can lock up
+ *    old sun4c's)
  * 2) Add support for DMA2 pipelining.
  * 3) Add tagged queueing.
- * 4) WIDE support on Happy Meal cards...
  */
 
 #include <linux/kernel.h>
@@ -584,7 +584,7 @@ static inline void esp_reset_esp(struct Sparc_ESP *esp, struct Sparc_ESP_regs *e
 		for(i=0; i<8; i++) {
 			if(esp->erev == fashme)
 				esp->config3[i] |=
-					(ESP_CONFIG3_FCLOCK | ESP_CONFIG3_OBPUSH);
+					(ESP_CONFIG3_FCLOCK | ESP_CONFIG3_BIGID | ESP_CONFIG3_OBPUSH);
 			else
 				esp->config3[i] |= ESP_CONFIG3_FCLK;
 		}
@@ -684,6 +684,8 @@ int esp_detect(Scsi_Host_Template *tpnt)
 			esp_host = scsi_register(tpnt, sizeof(struct Sparc_ESP));
 			if(!esp_host)
 				panic("Cannot register ESP SCSI host");
+			if(hme)
+				esp_host->max_id = 16;
 			esp = (struct Sparc_ESP *) esp_host->hostdata;
 			if(!esp)
 				panic("No esp in hostdata");
@@ -957,10 +959,7 @@ esp_irq_acquired:
 
 			/* Clear the state machines. */
 			esp->targets_present = 0;
-			esp->being_reselected = 0;
 			esp->resetting_bus = 0;
-			esp->aborting_cmd = 0;
-			esp->aborting_all = 0;
 			esp->snip = 0;
 			esp->targets_present = 0;
 			for(i = 0; i < 32; i++)
@@ -977,10 +976,6 @@ esp_irq_acquired:
 			esp_bootup_reset(esp, eregs);
 
 			esps_in_use++;
-
-#ifdef THREADED_ESP_DRIVER
-			kernel_thread(esp_kernel_thread, esp, 0);
-#endif
 		} /* for each sbusdev */
 	} /* for each sbus */
 	printk("ESP: Total of %d ESP hosts found, %d actually in use.\n", nesps,
@@ -1272,7 +1267,7 @@ after_nego_msg_built:
 
 	/* HME sucks... */
 	if(esp->erev == fashme)
-		eregs->esp_busid = (target & 7) |
+		eregs->esp_busid = (target & 0xf) |
 			(ESP_BUSID_RESELID | ESP_BUSID_CTR32BIT);
 	else
 		eregs->esp_busid = (target & 7);
@@ -1615,33 +1610,6 @@ static inline void esp_done(struct Sparc_ESP *esp, int error)
 		panic("esp: done() called with NULL esp->current_SC");
 	}
 }
-
-#ifdef THREADED_ESP_DRIVER /* planning stage... */
-
-/* With multiple lots of commands being processed I frequently
- * see a situation where we see galloping esp herds.  esp_done()
- * wakes the entire world up and each interrupt causes a reschedule.
- * This kernel thread fixes some of these unwanted effects during
- * IO intensive activity.... I hope...
- */
-
-static void esp_kernel_thread(void *opaque)
-{
-	struct Sparc_ESP *esp = opaque;
-
-	for(;;) {
-		unsigned long flags;
-
-		while(esp->eatme_SC) {
-			struct Scsi_Cmnd *SCpnt;
-
-			SCpnt = remove_first_SC(esp->eatme_SC);
-			esp_done(esp, error, SCpnt);
-		}
-		sleep();
-	}
-}
-#endif
 
 /* Wheee, ESP interrupt engine. */  
 
@@ -2046,7 +2014,7 @@ static inline void esp_connect(struct Sparc_ESP *esp, struct Sparc_ESP_regs *ere
 	if(esp->erev > esp100a)
 		eregs->esp_cfg3 = esp->config3[sp->target];
 	if(esp->erev == fashme)
-		eregs->esp_busid = (sp->target & 7) |
+		eregs->esp_busid = (sp->target & 0xf) |
 			(ESP_BUSID_RESELID | ESP_BUSID_CTR32BIT);
 	esp->current_SC = sp;
 }
@@ -3436,19 +3404,6 @@ static int esp_do_msgout(struct Sparc_ESP *esp, struct Sparc_ESP_regs *eregs,
 		if(esp->erev == fashme) {
 			hme_fifo_push(esp, eregs, &esp->cur_msgout[0], 2);
 			esp_cmd(esp, eregs, ESP_CMD_TI);
-
-#if 0     /* HME blows up with this code enabled... */
-			unsigned long tmp = dregs->cond_reg;
-
-			/* Touchy chip, this stupid HME scsi adapter... */
-			esp_setcount(eregs, 2, 1);
-			esp_cmd(esp, eregs, ESP_CMD_DMA | ESP_CMD_TI);
-			dregs->cnt = 16;
-			tmp |= (DMA_SCSI_DISAB | DMA_ENABLE);
-			tmp &= ~(DMA_ST_WRITE);
-			dregs->st_addr = (char *) esp->esp_command;
-			dregs->cond_reg = tmp;
-#endif
 		} else {
 			dma_setup(dregs, esp->dma->revision,
 				  (char *) esp->esp_command, 2, 0);
@@ -3466,19 +3421,6 @@ static int esp_do_msgout(struct Sparc_ESP *esp, struct Sparc_ESP_regs *eregs,
 		if(esp->erev == fashme) {
 			hme_fifo_push(esp, eregs, &esp->cur_msgout[0], 4);
 			esp_cmd(esp, eregs, ESP_CMD_TI);
-
-#if 0     /* HME blows up with this code enabled... */
-			unsigned long tmp = dregs->cond_reg;
-
-			/* Touchy chip, this stupid HME scsi adapter... */
-			esp_setcount(eregs, 4, 1);
-			esp_cmd(esp, eregs, ESP_CMD_DMA | ESP_CMD_TI);
-			dregs->cnt = 16;
-			tmp |= (DMA_SCSI_DISAB | DMA_ENABLE);
-			tmp &= ~(DMA_ST_WRITE);
-			dregs->st_addr = (char *) esp->esp_command;
-			dregs->cond_reg = tmp;
-#endif
 		} else {
 			dma_setup(dregs, esp->dma->revision,
 				  (char *) esp->esp_command, 4, 0);
@@ -3497,19 +3439,6 @@ static int esp_do_msgout(struct Sparc_ESP *esp, struct Sparc_ESP_regs *eregs,
 		if(esp->erev == fashme) {
 			hme_fifo_push(esp, eregs, &esp->cur_msgout[0], 5);
 			esp_cmd(esp, eregs, ESP_CMD_TI);
-
-#if 0     /* HME blows up with this code enabled... */
-			unsigned long tmp = dregs->cond_reg;
-
-			/* Touchy chip, this stupid HME scsi adapter... */
-			esp_setcount(eregs, 5, 1);
-			esp_cmd(esp, eregs, ESP_CMD_DMA | ESP_CMD_TI);
-			dregs->cnt = 16;
-			tmp |= (DMA_SCSI_DISAB | DMA_ENABLE);
-			tmp &= ~(DMA_ST_WRITE);
-			dregs->st_addr = (char *) esp->esp_command;
-			dregs->cond_reg = tmp;
-#endif
 		} else {
 			dma_setup(dregs, esp->dma->revision,
 				  (char *) esp->esp_command, 5, 0);

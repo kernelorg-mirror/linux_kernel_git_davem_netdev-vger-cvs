@@ -97,7 +97,7 @@ struct Sparc_ESP {
   /* ESP Configuration Registers */
   unsigned char config1;                  /* Copy of the 1st config register */
   unsigned char config2;                  /* Copy of the 2nd config register */
-  unsigned char config3[8];               /* Copy of the 3rd config register */
+  unsigned char config3[16];              /* Copy of the 3rd config register */
 
   /* The current command we are sending to the ESP chip.  This esp_command
    * ptr needs to be mapped in DVMA area so we can send commands and read
@@ -166,10 +166,6 @@ struct Sparc_ESP {
   Scsi_Cmnd *current_SC;         /* Who is currently working the bus */
   Scsi_Cmnd *disconnected_SC;    /* Commands disconnected from the bus */
 
-#ifdef THREADED_ESP_DRIVER
-  Scsi_Cmnd *eatme_SC;           /* Cmds waiting for esp thread to process. */
-#endif
-
   /* Message goo */
   unchar cur_msgout[16];
   unchar cur_msgin[16];
@@ -180,10 +176,7 @@ struct Sparc_ESP {
   /* States that we cannot keep in the per cmd structure because they
    * cannot be assosciated with any specific command.
    */
-  unchar being_reselected;
   unchar resetting_bus;
-  unchar aborting_cmd;
-  unchar aborting_all;
 };
 
 /* Bitfield meanings for the above registers. */
