@@ -1,4 +1,4 @@
-/*  $Id: setup.c,v 1.60 2001-03-01 23:05:59 davem Exp $
+/*  $Id: setup.c,v 1.61 2001-03-02 03:12:00 davem Exp $
  *  linux/arch/sparc64/kernel/setup.c
  *
  *  Copyright (C) 1995,1996  David S. Miller (davem@caip.rutgers.edu)
@@ -168,6 +168,7 @@ int prom_callback(long *args)
 			/*
 			 * Locked down tlb entry 63.
 			 */
+			/* XXX Spitfire dependency... */
 
 			tte = spitfire_get_dtlb_data(63);
 			res = PROM_TRUE;

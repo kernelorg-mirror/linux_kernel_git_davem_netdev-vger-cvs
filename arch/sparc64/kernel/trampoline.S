@@ -1,4 +1,4 @@
-/* $Id: trampoline.S,v 1.12 1999-12-15 15:45:12 davem Exp $
+/* $Id: trampoline.S,v 1.13 2001-03-02 03:12:00 davem Exp $
  * trampoline.S: Jump start slave processors on sparc64.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -7,6 +7,8 @@
 #include <asm/head.h>
 #include <asm/asi.h>
 #include <asm/lsu.h>
+#include <asm/dcr.h>
+#include <asm/dcu.h>
 #include <asm/pstate.h>
 #include <asm/page.h>
 #include <asm/pgtable.h>
@@ -29,12 +31,38 @@ dtlb_load:
 	.globl		sparc64_cpu_startup, sparc64_cpu_startup_end
 sparc64_cpu_startup:
 	flushw
+#if 0
+	rdpr	%ver, %g1
+	srlx	%g1, 48, %g5
+	cmp	%g5, 0x3e
+	bne,pt	%icc, 1f
+	 srlx	%g1, 32, %g5
+	sethi	%hi(0xffff), %g1
+	or	%g1, %lo(0xffff), %g1
+	and	%g5, %g1, %g5
+	cmp	%g5, 0x14
+	bne,pn	%icc, 1f
+	 nop
 
-	mov	(LSU_CONTROL_IC | LSU_CONTROL_DC | LSU_CONTROL_IM | LSU_CONTROL_DM), %g1
+	mov	DCR_BPE | DCR_RPE | DCR_SI | DCR_MS, %g1
+	wr	%g1, %asr18
+
+	sethi	%uhi(DCU_ME | DCU_RE | DCU_PE | DCU_HPE | DCU_SPE | DCU_SL | DCU_WE), %g5
+	or	%g5, %ulo(DCU_ME | DCU_RE | DCU_PE | DCU_HPE | DCU_SPE | DCU_SL | DCU_WE), %g5
+	sllx	%g5, 32, %g5
+	ldxa	[%g0] ASI_DCU_CONTROL_REG, %g1
+	or	%g1, %g5, %g1
+	stxa	%g5, [%g0] ASI_DCU_CONTROL_REG
+	membar	#Sync
+
+	ba,pt	%xcc, 2f 
+	 nop
+#endif
+1:	mov	(LSU_CONTROL_IC | LSU_CONTROL_DC | LSU_CONTROL_IM | LSU_CONTROL_DM), %g1
 	stxa	%g1, [%g0] ASI_LSU_CONTROL
 	membar	#Sync
 
-	wrpr	%g0, 15, %pil
+2:	wrpr	%g0, 15, %pil
 	wr	%g0, 0, %tick_cmpr
 
 	/* Call OBP by hand to lock KERNBASE into i/d tlbs. */
@@ -70,6 +98,7 @@ sparc64_cpu_startup:
 	sethi	%hi(kern_locked_tte_data), %g2
 	ldx	[%g2 + %lo(kern_locked_tte_data)], %g2
 	stx	%g2, [%sp + 2047 + 128 + 0x30]
+	/* XXX Spitfire dependency... */
 	mov	63, %g2
 	stx	%g2, [%sp + 2047 + 128 + 0x38]
 	sethi	%hi(p1275buf), %g2
@@ -96,6 +125,7 @@ sparc64_cpu_startup:
 	sethi	%hi(kern_locked_tte_data), %g2
 	ldx	[%g2 + %lo(kern_locked_tte_data)], %g2
 	stx	%g2, [%sp + 2047 + 128 + 0x30]
+	/* XXX Spitfire dependency... */
 	mov	63, %g2
 	stx	%g2, [%sp + 2047 + 128 + 0x38]
 	sethi	%hi(p1275buf), %g2

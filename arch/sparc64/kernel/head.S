@@ -1,4 +1,4 @@
-/* $Id: head.S,v 1.65 2000-05-09 17:40:13 davem Exp $
+/* $Id: head.S,v 1.66 2001-03-02 03:12:00 davem Exp $
  * head.S: Initial boot code for the Sparc64 port of Linux.
  *
  * Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -21,6 +21,8 @@
 #include <asm/signal.h>
 #include <asm/processor.h>
 #include <asm/lsu.h>
+#include <asm/dcr.h>
+#include <asm/dcu.h>
 #include <asm/head.h>
 #include <asm/ttable.h>
 	
@@ -76,6 +78,38 @@ sparc_ramdisk_size:
 	 * PROM entry point is on %o4
 	 */
 sparc64_boot:
+#if 0
+	rdpr	%ver, %g1
+	srlx	%g1, 48, %g5
+	cmp	%g5, 0x3e
+	bne,pt	%icc, 1f
+	 srlx	%g1, 32, %g5
+	sethi	%hi(0xffff), %g1
+	or	%g1, %lo(0xffff), %g1
+	and	%g5, %g1, %g5
+	cmp	%g5, 0x14
+	bne,pn	%icc, 1f
+	 nop
+
+	mov	DCR_BPE | DCR_RPE | DCR_SI | DCR_MS, %g1
+	wr	%g1, %asr18
+
+	sethi	%uhi(DCU_ME | DCU_RE | DCU_PE | DCU_HPE | DCU_SPE | DCU_SL | DCU_WE), %g5
+	or	%g5, %ulo(DCU_ME | DCU_RE | DCU_PE | DCU_HPE | DCU_SPE | DCU_SL | DCU_WE), %g5
+	sllx	%g5, 32, %g5
+	ldxa	[%g0] ASI_DCU_CONTROL_REG, %g1
+	or	%g1, %g5, %g1
+	stxa	%g5, [%g0] ASI_DCU_CONTROL_REG
+	membar	#Sync
+
+	wrpr    %g0, (PSTATE_PRIV|PSTATE_PEF|PSTATE_IE), %pstate
+	wr	%g0, 0, %fprs
+
+	/* XXX Then search Cheetah style tlbs for our mapping and
+	 * XXX lock it into tlb #0 -DaveM
+	 */
+#endif
+1:
 	/* Typically PROM has already enabled both MMU's and both on-chip
 	 * caches, but we do it here anyway just to be paranoid.
 	 */
@@ -104,11 +138,11 @@ create_mappings:
 	 */
 
 	/* Put PADDR tlb data mask into %g3. */
-	sethi	%uhi(_PAGE_PADDR), %g3
-	or	%g3, %ulo(_PAGE_PADDR), %g3
+	sethi	%uhi(_PAGE_PADDR_SF), %g3
+	or	%g3, %ulo(_PAGE_PADDR_SF), %g3
 	sllx	%g3, 32, %g3
-	sethi	%hi(_PAGE_PADDR), %g7
-	or	%g7, %lo(_PAGE_PADDR), %g7
+	sethi	%hi(_PAGE_PADDR_SF), %g7
+	or	%g7, %lo(_PAGE_PADDR_SF), %g7
 	or	%g3, %g7, %g3
 
 	/* Walk through entire ITLB, looking for entry which maps
@@ -128,6 +162,7 @@ create_mappings:
 	cmp	%g1, %g2
 	be,a,pn	%xcc, got_tlbentry
 	 ldxa	[%l0] ASI_ITLB_DATA_ACCESS, %g1
+	/* XXX Spitfire dependency... */
 	cmp	%l0, (63 << 3)
 	blu,pt	%xcc, 1b
 	 add	%l0, (1 << 3), %l0
@@ -165,6 +200,7 @@ got_tlbentry:
 	stxa	%g0, [%l7] ASI_IMMU
 	stxa	%g0, [%l0] ASI_ITLB_DATA_ACCESS
 2:
+	/* XXX Spitfire dependency... */
 	cmp	%l0, (63 << 3)
 	blu,pt	%xcc, 1b
 	 add	%l0, (1 << 3), %l0
@@ -187,6 +223,7 @@ got_tlbentry:
 	stxa	%g0, [%l7] ASI_DMMU
 	stxa	%g0, [%l0] ASI_DTLB_DATA_ACCESS
 2:
+	/* XXX Spitfire dependency... */
 	cmp	%l0, (63 << 3)
 	blu,pt	%xcc, 1b
 	 add	%l0, (1 << 3), %l0
@@ -199,6 +236,7 @@ got_tlbentry:
 	 */
 
 	sethi	%hi(KERNBASE), %g3
+	/* XXX Spitfire dependency... */
 	mov	(63 << 3), %g7
 	stxa	%g3, [%l7] ASI_DMMU		/* KERNBASE into TLB TAG	*/
 	stxa	%g5, [%g7] ASI_DTLB_DATA_ACCESS	/* TTE into TLB DATA		*/
@@ -236,6 +274,7 @@ sun4u_init:
 	stxa	%g3, [%g2] ASI_IMMU
 	stxa	%g3, [%g2] ASI_DMMU
 
+	/* XXX Spitfire dependency... */
 	mov	(63 << 3), %g7
 	ldxa	[%g7] ASI_ITLB_DATA_ACCESS, %g1
 	andn	%g1, (_PAGE_G), %g1

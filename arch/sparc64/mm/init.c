@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.162 2001-02-13 01:16:44 davem Exp $
+/*  $Id: init.c,v 1.163 2001-03-02 03:12:00 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996-1999 David S. Miller (davem@caip.rutgers.edu)
@@ -231,6 +231,8 @@ static void inherit_prom_mappings(void)
 			for (vaddr = trans[i].virt;
 			     vaddr < trans[i].virt + trans[i].size;
 			     vaddr += PAGE_SIZE) {
+				unsigned long val;
+
 				pgdp = pgd_offset(&init_mm, vaddr);
 				if (pgd_none(*pgdp)) {
 					pmdp = __alloc_bootmem(PMD_TABLE_SIZE,
@@ -252,7 +254,11 @@ static void inherit_prom_mappings(void)
 					pmd_set(pmdp, ptep);
 				}
 				ptep = pte_offset(pmdp, vaddr);
-				set_pte (ptep, __pte(trans[i].data | _PAGE_MODIFIED));
+
+				/* XXX Spitfire dependency... XXX */
+				val = (trans[i].data & ~0x07FC000000000000UL);
+
+				set_pte (ptep, __pte(val | _PAGE_MODIFIED));
 				trans[i].data += PAGE_SIZE;
 			}
 		}
@@ -268,11 +274,13 @@ static void inherit_prom_mappings(void)
 			     : "r" (0),
 			     "r" (PRIMARY_CONTEXT), "i" (ASI_DMMU));
 
-	phys_page = spitfire_get_dtlb_data(63) & _PAGE_PADDR;
+	/* XXX Spitfire dependency... XXX */
+	phys_page = spitfire_get_dtlb_data(63) & _PAGE_PADDR_SF;
 	phys_page += ((unsigned long)&prom_boot_page -
 		      (unsigned long)&empty_zero_page);
 
 	/* Lock this into i/d tlb entry 59 */
+	/* XXX Spitfire dependency... XXX */
 	__asm__ __volatile__(
 		"stxa	%%g0, [%2] %3\n\t"
 		"stxa	%0, [%1] %4\n\t"
@@ -298,6 +306,7 @@ static void inherit_prom_mappings(void)
 			     : "r" (0),
 			     "r" (PRIMARY_CONTEXT), "i" (ASI_DMMU));
 
+	/* XXX Spitfire dependency... XXX */
 	kern_locked_tte_data = tte_data = spitfire_get_dtlb_data(63);
 
 	remap_func = (void *)  ((unsigned long) &prom_remap -
@@ -311,7 +320,8 @@ static void inherit_prom_mappings(void)
 			     : "r" (0),
 			     "r" (PRIMARY_CONTEXT), "i" (ASI_DMMU));
 
-	remap_func(spitfire_get_dtlb_data(63) & _PAGE_PADDR,
+	/* XXX Spitfire dependency... XXX */
+	remap_func(spitfire_get_dtlb_data(63) & _PAGE_PADDR_SF,
 		   (unsigned long) &empty_zero_page,
 		   prom_get_mmu_ihandle());
 
@@ -320,6 +330,7 @@ static void inherit_prom_mappings(void)
 	spitfire_flush_itlb_nucleus_page(0x0);
 
 	/* Now lock us back into the TLBs via OBP. */
+	/* XXX Spitfire dependency... XXX */
 	prom_dtlb_load(63, tte_data, tte_vaddr);
 	prom_itlb_load(63, tte_data, tte_vaddr);
 
@@ -372,6 +383,7 @@ static void __flush_nucleus_vptes(void)
 	int i;
 
 	/* Only DTLB must be checked for VPTE entries. */
+	/* XXX Spitfire dependency... XXX */
 	for(i = 0; i < 63; i++) {
 		unsigned long tag;
 
@@ -495,6 +507,7 @@ void inherit_locked_prom_mappings(int save_p)
 			prom_itlb[i].tlb_ent = -1;
 		}
 	}
+	/* XXX Spitfire dependency... XXX */
 	for(i = 0; i < 63; i++) {
 		unsigned long data;
 
@@ -534,6 +547,7 @@ void inherit_locked_prom_mappings(int save_p)
 				break;
 		}
 	}
+	/* XXX Spitfire dependency... XXX */
 	for(i = 0; i < 63; i++) {
 		unsigned long data;
 

@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.136 2001-03-01 22:04:54 davem Exp $
+/* $Id: pgtable.h,v 1.137 2001-03-02 03:12:01 davem Exp $
  * pgtable.h: SpitFire page table operations.
  *
  * Copyright 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -80,7 +80,8 @@
 #define _PAGE_NFO	0x1000000000000000	/* No Fault Only                      */
 #define _PAGE_IE	0x0800000000000000	/* Invert Endianness                  */
 #define _PAGE_SN	0x0000800000000000	/* Snoop                              */
-#define _PAGE_PADDR	0x000007FFFFFFE000	/* Physical Address bits [40:13]      */
+#define _PAGE_PADDR_SF	0x000001FFFFFFE000	/* (Spitfire) Phys Address [40:13]    */
+#define _PAGE_PADDR	0x000007FFFFFFE000	/* (Cheetah) Phys Address [42:13]     */
 #define _PAGE_SOFT	0x0000000000001F80	/* Software bits                      */
 #define _PAGE_L		0x0000000000000040	/* Locked TTE                         */
 #define _PAGE_CP	0x0000000000000020	/* Cacheable in Physical Cache        */
