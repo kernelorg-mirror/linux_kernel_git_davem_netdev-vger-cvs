@@ -54,7 +54,6 @@ unsigned char pckbd_sysrq_xlate[128] =
 
 __initfunc(static int kbd_wait_for_input(void))
 {
-	int     n;
 	int     status, data;
 	unsigned long start = jiffies;
 
