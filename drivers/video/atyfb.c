@@ -28,8 +28,6 @@
 
   (ecd):
 
-    - fix initialization and allocation of resources for cursor (and disp?).
-
     - fix initialization of cursor timer.
 
     - add code to detect ramdac type on initialization.
@@ -37,8 +35,6 @@
     - add code to support cursor on all cards and all ramdacs.
 
     - make cursor parameters controllable via ioctl()s.
-
-    - handle arbitrary fonts.
 
 						(Anyone to help with all this?)
 
@@ -172,18 +168,18 @@ struct pci_mmap_map {
 #define DEFAULT_CURSOR_BLINK_RATE	(20)
 
 struct aty_cursor {
-	int		   enable;
-    	int		   on;
-	int		   vbl_cnt;
-	int		   blink_rate;
-	u32		   offset;
-	struct {
-	    u16 x, y;
-	}		   pos, hot, size;
-	u32		   color[2];
-	u8		   bits[8][64];
-	u8		   mask[8][64];
-	struct timer_list *timer;
+    int	enable;
+    int on;
+    int vbl_cnt;
+    int blink_rate;
+    u32 offset;
+    struct {
+        u16 x, y;
+    } pos, hot, size;
+    u32 color[2];
+    u8 bits[8][64];
+    u8 mask[8][64];
+    struct timer_list *timer;
 };
 
 struct fb_info_aty {
@@ -192,6 +188,8 @@ struct fb_info_aty {
     unsigned long ati_regbase;
     unsigned long frame_buffer_phys;
     unsigned long frame_buffer;
+    struct display disp;
+    struct display_switch dispsw;
     struct pci_mmap_map *mmap_map;
     struct aty_cursor *cursor;
     struct aty_cmap_regs *aty_cmap_regs;
@@ -376,8 +374,6 @@ static struct fb_ops atyfb_ops = {
     NULL
 #endif
 };
-
-static struct display fb_disp;
 
 static char atyfb_name[16] = "ATY Mach64";
 static char fontname[40] __initdata = { 0 };
@@ -1781,7 +1777,6 @@ static int atyfb_open(struct fb_info *info, int user)
     /*
      *  Nothing, only a usage count for the moment
      */
-
     MOD_INC_USE_COUNT;
     return(0);
 }
@@ -1933,7 +1928,7 @@ static int atyfb_set_var(struct fb_var_screeninfo *var, int con,
     if (con >= 0)
 	display = &fb_display[con];
     else
-	display = &fb_disp;	/* used during initialization */
+	display = fb->disp;	/* used during initialization */
 
     if ((err = atyfb_decode_var(var, &par, info)))
 	return err;
@@ -1967,22 +1962,22 @@ static int atyfb_set_var(struct fb_var_screeninfo *var, int con,
 	    switch (par.crtc.bpp) {
 #ifdef FBCON_HAS_CFB8
 		case 8:
-		    display->dispsw = accel ? &fbcon_aty8 : &fbcon_cfb8;
+		    *display->dispsw = accel ? fbcon_aty8 : fbcon_cfb8;
 		    break;
 #endif
 #ifdef FBCON_HAS_CFB16
 		case 16:
-		    display->dispsw = accel ? &fbcon_aty16 : &fbcon_cfb16;
+		    *display->dispsw = accel ? fbcon_aty16 : fbcon_cfb16;
 		    break;
 #endif
 #ifdef FBCON_HAS_CFB24
 		case 24:
-		    display->dispsw = accel ? &fbcon_aty24 : &fbcon_cfb24;
+		    *display->dispsw = accel ? fbcon_aty24 : fbcon_cfb24;
 		    break;
 #endif
 #ifdef FBCON_HAS_CFB32
 		case 32:
-		    display->dispsw = accel ? &fbcon_aty32 : &fbcon_cfb32;
+		    *display->dispsw = accel ? fbcon_aty32 : fbcon_cfb32;
 		    break;
 #endif
 		default:
@@ -1993,8 +1988,8 @@ static int atyfb_set_var(struct fb_var_screeninfo *var, int con,
 	    if (info->fb_info.changevar)
 		(*info->fb_info.changevar)(con);
 	    if (info->cursor) {
-	    	display->dispsw->cursor = atyfb_cursor;
-	    	display->dispsw->set_font = atyfb_set_font;
+		display->dispsw->cursor = atyfb_cursor;
+		display->dispsw->set_font = atyfb_set_font;
 	    }
 	}
 	if (con == currcon)
@@ -2200,6 +2195,7 @@ __initfunc(static int aty_init(struct fb_info_aty *info, const char *name))
     u32 i;
     int j, k;
     struct fb_var_screeninfo var;
+    struct display *disp;
     const char *chipname = NULL;
     int pll, mclk;
 #if defined(CONFIG_PMAC) || defined(CONFIG_CHRP)
@@ -2390,10 +2386,12 @@ __initfunc(static int aty_init(struct fb_info_aty *info, const char *name))
     else
 	strcat(atyfb_name, "GT");
 
+    disp = &info->disp;
+
     strcpy(info->fb_info.modename, atyfb_name);
     info->fb_info.node = -1;
     info->fb_info.fbops = &atyfb_ops;
-    info->fb_info.disp = &fb_disp;
+    info->fb_info.disp = disp;
     strcpy(info->fb_info.fontname, fontname);
     info->fb_info.changevar = NULL;
     info->fb_info.switch_con = &atyfbcon_switch;
@@ -2412,9 +2410,11 @@ __initfunc(static int aty_init(struct fb_info_aty *info, const char *name))
 	(Gx == GI_CHIP_ID) || (Gx == GP_CHIP_ID) || (Gx == GQ_CHIP_ID) ||
 	(Gx == VU_CHIP_ID)) {
 	info->cursor = kmalloc(sizeof(struct aty_cursor), GFP_ATOMIC);
-	memset(info->cursor, 0, sizeof(*info->cursor));
+	if (info->cursor)
+	    memset(info->cursor, 0, sizeof(*info->cursor));
     }
 
+    disp->dispsw = &info->dispsw;
     atyfb_set_var(&var, -1, &info->fb_info);
 
     if (register_framebuffer(&info->fb_info) < 0)
@@ -2874,7 +2874,7 @@ static int atyfbcon_switch(int con, struct fb_info *fb)
 			     cursor_color_map, cursor_color_map);
 	aty_set_cursor_shape(info);
     }
-    return 0;
+    return 1;
 }
 
     /*
