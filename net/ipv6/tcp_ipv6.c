@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: tcp_ipv6.c,v 1.42 1997-09-20 20:33:53 freitag Exp $
+ *	$Id: tcp_ipv6.c,v 1.43 1997-10-30 23:52:34 davem Exp $
  *
  *	Based on: 
  *	linux/net/ipv4/tcp.c
@@ -1077,6 +1077,7 @@ static void tcp_v6_send_reset(struct sk_buff *skb)
 
 	ip6_xmit(NULL, buff, &fl, NULL);
 	tcp_statistics.TcpOutSegs++;
+	tcp_statistics.TcpOutRsts++;
 }
 
 static struct open_request *tcp_v6_search_req(struct tcp_opt *tp,
@@ -1150,6 +1151,12 @@ int tcp_v6_rcv(struct sk_buff *skb, struct device *dev,
 		__skb_pull(skb, skb->h.raw - skb->data);
 
 		/*
+		 *	Count it even if it's bad.
+		 */
+
+		tcp_statistics.TcpInSegs++;
+
+		/*
 		 *	Try to use the device checksum if provided.
 		 */
 
@@ -1159,13 +1166,12 @@ int tcp_v6_rcv(struct sk_buff *skb, struct device *dev,
 		case CHECKSUM_HW:
 			if (tcp_v6_check(th,len,saddr,daddr,skb->csum)) {
 				printk(KERN_DEBUG "tcp csum failed\n");
+				tcp_statistics.TcpInErrs++;
 				goto discard_it;
 			}
 		default:
 			/* CHECKSUM_UNNECESSARY */
 		};
-
-		tcp_statistics.TcpInSegs++;
 
 		sk = __tcp_v6_lookup(th, saddr, th->source, daddr, th->dest);
 

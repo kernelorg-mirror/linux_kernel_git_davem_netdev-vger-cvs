@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_input.c,v 1.63 1997-10-15 19:12:43 freitag Exp $
+ * Version:	$Id: tcp_input.c,v 1.64 1997-10-30 23:52:24 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -1379,6 +1379,7 @@ int tcp_rcv_established(struct sock *sk, struct sk_buff *skb,
 				tcp_data_snd_check(sk);
 			}
 
+			tcp_statistics.TcpInErrs++;
 			kfree_skb(skb, FREE_READ);
 			return 0;
 		} else if (skb->ack_seq == tp->snd_una) {
@@ -1415,6 +1416,7 @@ int tcp_rcv_established(struct sock *sk, struct sk_buff *skb,
 
 	if(th->syn && skb->seq != sk->syn_seq) {
 		SOCK_DEBUG(sk, "syn in established state\n");
+		tcp_statistics.TcpInErrs++;
 		tcp_reset(sk, skb);
 		return 1;
 	}

@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.73 1997-10-15 19:12:56 freitag Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.74 1997-10-30 23:52:27 davem Exp $
  *
  *		IPv4 specific functions
  *
@@ -1018,6 +1018,7 @@ static void tcp_v4_send_reset(struct sk_buff *skb)
 	/* FIXME: should this carry an options packet? */
 	ip_queue_xmit(skb1);
 	tcp_statistics.TcpOutSegs++;
+	tcp_statistics.TcpOutRsts++;
 }
 
 #ifdef CONFIG_IP_TRANSPARENT_PROXY
@@ -1546,6 +1547,9 @@ int tcp_v4_rcv(struct sk_buff *skb, unsigned short len)
 	/* Pull up the IP header. */
 	__skb_pull(skb, skb->h.raw - skb->data);
 
+	/* Count it even if it's bad */
+	tcp_statistics.TcpInSegs++;
+
 	/* Try to use the device checksum if provided. */
 	switch (skb->ip_summed) {
 	case CHECKSUM_NONE:
@@ -1555,13 +1559,12 @@ int tcp_v4_rcv(struct sk_buff *skb, unsigned short len)
 			printk(KERN_DEBUG "TCPv4 bad checksum from %d.%d.%d.%d:%04x to %d.%d.%d.%d:%04x, len=%d/%d/%d\n",
  			       NIPQUAD(skb->nh.iph->saddr), ntohs(th->source), NIPQUAD(skb->nh.iph->daddr),
 			       ntohs(th->dest), len, skb->len, ntohs(skb->nh.iph->tot_len));
+			tcp_statistics.TcpInErrs++;
 			goto discard_it;
 		}
 	default:
 		/* CHECKSUM_UNNECESSARY */
 	}
-
-	tcp_statistics.TcpInSegs++;
 
 #ifdef CONFIG_IP_TRANSPARENT_PROXY
 	if (IPCB(skb)->redirport)
