@@ -1,4 +1,4 @@
-/* $Id: sys_sparc32.c,v 1.80 1998-04-24 13:11:42 jj Exp $
+/* $Id: sys_sparc32.c,v 1.81 1998-04-27 05:47:27 ecd Exp $
  * sys_sparc32.c: Conversion between 32bit and 64bit native syscalls.
  *
  * Copyright (C) 1997,1998 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -2919,13 +2919,13 @@ asmlinkage int sys32_query_module(u32 name_user, int which, u32 buf, __kernel_si
 	int err;
 
 	lock_kernel();
-	if (name_user == NULL)
+	if (name_user == 0)
 		mod = &kernel_module;
 	else {
 		long namelen;
 		char *name;
 
-		if ((namelen = get_mod_name(A(name_user), &name)) < 0) {
+		if ((namelen = get_mod_name((char *)A(name_user), &name)) < 0) {
 			err = namelen;
 			goto out;
 		}
