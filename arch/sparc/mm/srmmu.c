@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.68 1996-05-03 04:01:46 davem Exp $
+/* $Id: srmmu.c,v 1.69 1996-05-04 03:09:55 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -2375,16 +2375,9 @@ void poke_viking(void)
 		}
 	}
 
-#if 0
-	viking_unlock_icache();
-	viking_flush_icache();
-	viking_unlock_dcache();
-	viking_flush_dcache();
-#endif
 	mreg |= VIKING_SPENABLE;
 	mreg |= (VIKING_ICENABLE | VIKING_DCENABLE);
 	mreg |= VIKING_SBENABLE;
-	mreg |= VIKING_DPENABLE;
 	mreg &= ~(VIKING_ACENABLE);
 #if CONFIG_AP1000
         mreg &= ~(VIKING_SBENABLE);
