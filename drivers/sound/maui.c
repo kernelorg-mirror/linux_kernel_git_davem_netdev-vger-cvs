@@ -453,6 +453,9 @@ void unload_maui(struct address_info *hw_config)
 
 #ifdef MODULE
 
+MODULE_PARM(io,"i");
+MODULE_PARM(irq,"i");
+
 int io = -1;
 int irq = -1;
 
