@@ -348,12 +348,7 @@ static inline int copy_files(unsigned long clone_flags, struct task_struct * tsk
 
 	newf->count = 1;
 	newf->close_on_exec = oldf->close_on_exec;
-#if 1
 	i = copy_fdset(&newf->open_fds,&oldf->open_fds);
-#else
-	i = NR_OPEN;
-	newf->open_fds = oldf->open_fds; 
-#endif
 
 	old_fds = oldf->fd;
 	new_fds = newf->fd;
