@@ -1,4 +1,4 @@
-/* $Id: leofb.c,v 1.1 1998-07-28 13:08:28 jj Exp $
+/* $Id: leofb.c,v 1.2 1998-07-29 10:06:04 jj Exp $
  * leofb.c: Leo (ZX) 24/8bit frame buffer driver
  *
  * Copyright (C) 1996,1997,1998 Jakub Jelinek (jj@ultra.linux.cz)
@@ -165,15 +165,15 @@ static void leo_clear(struct vc_data *conp, struct display *p, int sy, int sx,
 	ss->fg = (attr_bgcol_ec(p,conp)<<24) | 0x030703;
 	ss->planemask = 0xff000000;
 	ss->rop = 0xd0840;
-	if (p->fontheightlog) {
-		y = sy << p->fontheightlog; h = height << p->fontheightlog;
+	if (fontheightlog(p)) {
+		y = sy << fontheightlog(p); h = height << fontheightlog(p);
 	} else {
-		y = sy * p->fontheight; h = height * p->fontheight;
+		y = sy * fontheight(p); h = height * fontheight(p);
 	}
-	if (p->fontwidthlog) {
-		x = sx << p->fontwidthlog; w = width << p->fontwidthlog;
+	if (fontwidthlog(p)) {
+		x = sx << fontwidthlog(p); w = width << fontwidthlog(p);
 	} else {
-		x = sx * p->fontwidth; w = width * p->fontwidth;
+		x = sx * fontwidth(p); w = width * fontwidth(p);
 	}
 	us->extent = (w - 1) | ((h - 1) << 11);
 	i = us->attrs;
@@ -215,26 +215,21 @@ static void leo_putc(struct vc_data *conp, struct display *p, int c, int yy, int
 	u8 *fd;
 	u32 *u;
 
-	if (p->fontheightlog) {
-		y = yy << (p->fontheightlog + 11);
-		i = (c & p->charmask) << p->fontheightlog;
+	if (fontheightlog(p)) {
+		y = yy << (fontheightlog(p) + 11);
+		i = (c & p->charmask) << fontheightlog(p);
 	} else {
-		y = (yy * p->fontheight) << 11;
-		i = (c & p->charmask) * p->fontheight;
+		y = (yy * fontheight(p)) << 11;
+		i = (c & p->charmask) * fontheight(p);
 	}
-#ifdef CONFIG_FBCON_FONTWIDTH8_ONLY
-	fd = p->fontdata + i;
-	x = xx * 8;
-#else
-	if (p->fontwidth <= 8)
+	if (fontwidth(p) <= 8)
 		fd = p->fontdata + i;
 	else
 		fd = p->fontdata + (i << 1);
-	if (p->fontwidthlog)
-		x = xx << p->fontwidthlog;
+	if (fontwidthlog(p))
+		x = xx << fontwidthlog(p);
 	else
-		x = xx * p->fontwidth;
-#endif
+		x = xx * fontwidth(p);
 	do {
 		i = us->csr;
 	} while (i & 0x20000000);
@@ -244,25 +239,17 @@ static void leo_putc(struct vc_data *conp, struct display *p, int c, int yy, int
 	ss->planemask = 0xff000000;
 	us->fontc2 = 0xFFFFFFFE;
 	us->attrs = 4;
-#ifdef CONFIG_FBCON_FONTWIDTH8_ONLY
-	us->fontc = 0xFF000000;
-#else
-	us->fontc = 0xFFFFFFFF<<(32-p->fontwidth);
-#endif
+	us->fontc = 0xFFFFFFFF<<(32-fontwidth(p));
 	u = ((u32 *)p->screen_base) + y + x;
-#ifndef CONFIG_FBCON_FONTWIDTH8_ONLY
-	if (p->fontwidth <= 8) {
-#endif
-		for (i = 0; i < p->fontheight; i++, u += 2048)
+	if (fontwidth(p) <= 8) {
+		for (i = 0; i < fontheight(p); i++, u += 2048)
 			*u = *fd++ << 24;
-#ifndef CONFIG_FBCON_FONTWIDTH8_ONLY
 	} else {
-		for (i = 0; i < p->fontheight; i++, u += 2048) {
+		for (i = 0; i < fontheight(p); i++, u += 2048) {
 			*u = *(u16 *)fd << 16;
 			fd += 2;
 		}
 	}
-#endif
 }
 
 static void leo_putcs(struct vc_data *conp, struct display *p, const unsigned short *s,
@@ -284,110 +271,82 @@ static void leo_putcs(struct vc_data *conp, struct display *p, const unsigned sh
 	ss->planemask = 0xff000000;
 	us->fontc2 = 0xFFFFFFFE;
 	us->attrs = 4;
-#ifdef CONFIG_FBCON_FONTWIDTH8_ONLY
-	us->fontc = 0xFF000000;
-#else
-	us->fontc = 0xFFFFFFFF<<(32-p->fontwidth);
-#endif
-#ifdef CONFIG_FBCON_FONTWIDTH8_ONLY
-	x = xx * 8;
-#else
-	if (p->fontwidthlog)
-		x = (xx << p->fontwidthlog);
+	us->fontc = 0xFFFFFFFF<<(32-fontwidth(p));
+	if (fontwidthlog(p))
+		x = (xx << fontwidthlog(p));
 	else
-		x = xx * p->fontwidth;
-#endif
-	if (p->fontheightlog)
-		y = yy << (p->fontheightlog + 11);
+		x = xx * fontwidth(p);
+	if (fontheightlog(p))
+		y = yy << (fontheightlog(p) + 11);
 	else
-		y = (yy * p->fontheight) << 11;
+		y = (yy * fontheight(p)) << 11;
 	u = ((u32 *)p->screen_base) + y + x;
-#ifndef CONFIG_FBCON_FONTWIDTH8_ONLY
-	if (p->fontwidth <= 8) {
-#endif
-#ifdef CONFIG_FBCON_FONTWIDTH8_ONLY
-		us->fontc = 0xFFFFFFFF;
-		x = 32 - p->fontheight*2048;
-#else
-		us->fontc = 0xFFFFFFFF<<(32-4*p->fontwidth);
-		x = 4*p->fontwidth - p->fontheight*2048;
-#endif
+	if (fontwidth(p) <= 8) {
+		us->fontc = 0xFFFFFFFF<<(32-4*fontwidth(p));
+		x = 4*fontwidth(p) - fontheight(p)*2048;
 		while (count >= 4) {
 			count -= 4;
-			if (p->fontheightlog) {
-				fd1 = p->fontdata + ((*s++ & p->charmask) << p->fontheightlog);
-				fd2 = p->fontdata + ((*s++ & p->charmask) << p->fontheightlog);
-				fd3 = p->fontdata + ((*s++ & p->charmask) << p->fontheightlog);
-				fd4 = p->fontdata + ((*s++ & p->charmask) << p->fontheightlog);
+			if (fontheightlog(p)) {
+				fd1 = p->fontdata + ((*s++ & p->charmask) << fontheightlog(p));
+				fd2 = p->fontdata + ((*s++ & p->charmask) << fontheightlog(p));
+				fd3 = p->fontdata + ((*s++ & p->charmask) << fontheightlog(p));
+				fd4 = p->fontdata + ((*s++ & p->charmask) << fontheightlog(p));
 			} else {
-				fd1 = p->fontdata + ((*s++ & p->charmask) * p->fontheight);
-				fd2 = p->fontdata + ((*s++ & p->charmask) * p->fontheight);
-				fd3 = p->fontdata + ((*s++ & p->charmask) * p->fontheight);
-				fd4 = p->fontdata + ((*s++ & p->charmask) * p->fontheight);
+				fd1 = p->fontdata + ((*s++ & p->charmask) * fontheight(p));
+				fd2 = p->fontdata + ((*s++ & p->charmask) * fontheight(p));
+				fd3 = p->fontdata + ((*s++ & p->charmask) * fontheight(p));
+				fd4 = p->fontdata + ((*s++ & p->charmask) * fontheight(p));
 			}
-#ifndef CONFIG_FBCON_FONTWIDTH8_ONLY
-			if (p->fontwidth == 8) {
-#endif
-				for (i = 0; i < p->fontheight; i++, u += 2048)
+			if (fontwidth(p) == 8) {
+				for (i = 0; i < fontheight(p); i++, u += 2048)
 					*u = ((u32)*fd4++) | ((((u32)*fd3++) | ((((u32)*fd2++) | (((u32)*fd1++) 
 						<< 8)) << 8)) << 8);
 				u += x;
-#ifndef CONFIG_FBCON_FONTWIDTH8_ONLY
 			} else {
-				for (i = 0; i < p->fontheight; i++, u += 2048)
+				for (i = 0; i < fontheight(p); i++, u += 2048)
 					*u = (((u32)*fd4++) | ((((u32)*fd3++) | ((((u32)*fd2++) | (((u32)*fd1++) 
-						<< p->fontwidth)) << p->fontwidth)) << p->fontwidth)) << (24 - 3 * p->fontwidth);
+						<< fontwidth(p))) << fontwidth(p))) << fontwidth(p))) << (24 - 3 * fontwidth(p));
 				u += x;
 			}
 		}
 	} else {
-		us->fontc = 0xFFFFFFFF<<(32-2*p->fontwidth);
-		x = 2*p->fontwidth - p->fontheight*2048;
+		us->fontc = 0xFFFFFFFF<<(32-2*fontwidth(p));
+		x = 2*fontwidth(p) - fontheight(p)*2048;
 		while (count >= 2) {
 			count -= 2;
-			if (p->fontheightlog) {
-				fd1 = p->fontdata + ((*s++ & p->charmask) << (p->fontheightlog + 1));
-				fd2 = p->fontdata + ((*s++ & p->charmask) << (p->fontheightlog + 1));
+			if (fontheightlog(p)) {
+				fd1 = p->fontdata + ((*s++ & p->charmask) << (fontheightlog(p) + 1));
+				fd2 = p->fontdata + ((*s++ & p->charmask) << (fontheightlog(p) + 1));
 			} else {
-				fd1 = p->fontdata + (((*s++ & p->charmask) * p->fontheight) << 1);
-				fd2 = p->fontdata + (((*s++ & p->charmask) * p->fontheight) << 1);
+				fd1 = p->fontdata + (((*s++ & p->charmask) * fontheight(p)) << 1);
+				fd2 = p->fontdata + (((*s++ & p->charmask) * fontheight(p)) << 1);
 			}
-			for (i = 0; i < p->fontheight; i++, u += 2048) {
-				*u = ((((u32)*(u16 *)fd1) << p->fontwidth) | ((u32)*(u16 *)fd2)) << (16 - p->fontwidth);
+			for (i = 0; i < fontheight(p); i++, u += 2048) {
+				*u = ((((u32)*(u16 *)fd1) << fontwidth(p)) | ((u32)*(u16 *)fd2)) << (16 - fontwidth(p));
 				fd1 += 2; fd2 += 2;
 			}
 			u += x;
 		}
-#endif
 	}
-#ifdef CONFIG_FBCON_FONTWIDTH8_ONLY
-	us->fontc = 0xFF000000;
-	x = 8 - p->fontheight*2048;
-#else
-	us->fontc = 0xFFFFFFFF<<(32-p->fontwidth);
-	x = p->fontwidth - p->fontheight*2048;
-#endif
+	us->fontc = 0xFFFFFFFF<<(32-fontwidth(p));
+	x = fontwidth(p) - fontheight(p)*2048;
 	while (count) {
 		count--;
-		if (p->fontheightlog)
-			i = ((*s++ & p->charmask) << p->fontheightlog);
+		if (fontheightlog(p))
+			i = ((*s++ & p->charmask) << fontheightlog(p));
 		else
-			i = ((*s++ & p->charmask) * p->fontheight);
-#ifndef CONFIG_FBCON_FONTWIDTH8_ONLY
-		if (p->fontwidth <= 8) {
-#endif
+			i = ((*s++ & p->charmask) * fontheight(p));
+		if (fontwidth(p) <= 8) {
 			fd1 = p->fontdata + i;
-			for (i = 0; i < p->fontheight; i++, u += 2048)
+			for (i = 0; i < fontheight(p); i++, u += 2048)
 				*u = *fd1++ << 24;
-#ifndef CONFIG_FBCON_FONTWIDTH8_ONLY
 		} else {
 			fd1 = p->fontdata + (i << 1);
-			for (i = 0; i < p->fontheight; i++, u += 2048) {
+			for (i = 0; i < fontheight(p); i++, u += 2048) {
 				*u = *(u16 *)fd1 << 16;
 				fd1 += 2;
 			}
 		}
-#endif
 		u += x;
 	}
 }

@@ -36,6 +36,9 @@ struct display_switch {
     unsigned int fontwidthmask;      /* 1 at (1 << (width - 1)) if width is supported */
 }; 
 
+#define fontheight(p) ((p)->_fontheight)
+#define fontheightlog(p) ((p)->_fontheightlog)
+
 #ifdef CONFIG_FBCON_FONTWIDTH8_ONLY
 
 /* fontwidth w is supported by dispsw */
@@ -43,12 +46,18 @@ struct display_switch {
 /* fontwidths w1-w2 inclusive are supported by dispsw */
 #define FONTWIDTHRANGE(w1,w2)	FONTWIDTH(8)
 
+#define fontwidth(p) (8)
+#define fontwidthlog(p) (0)
+
 #else
 
 /* fontwidth w is supported by dispsw */
 #define FONTWIDTH(w)	(1 << ((w) - 1))
 /* fontwidths w1-w2 inclusive are supported by dispsw */
 #define FONTWIDTHRANGE(w1,w2)	(FONTWIDTH(w2+1) - FONTWIDTH(w1))
+
+#define fontwidth(p) ((p)->_fontwidth)
+#define fontwidthlog(p) ((p)->_fontwidthlog)
 
 #endif
 

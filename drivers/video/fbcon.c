@@ -366,11 +366,11 @@ static __inline__ void updatescrollmode(struct display *p)
 {
     if (p->scrollmode == SCROLL_YREDRAW)
     	return;
-    if (divides(p->ywrapstep, p->fontheight) &&
-	divides(p->fontheight, p->var.yres_virtual))
+    if (divides(p->ywrapstep, fontheight(p)) &&
+	divides(fontheight(p), p->var.yres_virtual))
 	p->scrollmode = SCROLL_YWRAP;
-    else if (divides(p->ypanstep, p->fontheight) &&
-	     p->var.yres_virtual >= p->var.yres+p->fontheight)
+    else if (divides(p->ypanstep, fontheight(p)) &&
+	     p->var.yres_virtual >= p->var.yres+fontheight(p))
 	p->scrollmode = SCROLL_YPAN;
     else
 	p->scrollmode = SCROLL_YMOVE;
@@ -379,14 +379,15 @@ static __inline__ void updatescrollmode(struct display *p)
 static void fbcon_font_widths(struct display *p)
 {
     int i;
-    p->fontwidthlog = 0;
+    
+    p->_fontwidthlog = 0;
     for (i = 2; i <= 6; i++)
-    	if (p->fontwidth == (1 << i))
-	    p->fontwidthlog = i;
-    p->fontheightlog = 0;
+    	if (fontwidth(p) == (1 << i))
+	    p->_fontwidthlog = i;
+    p->_fontheightlog = 0;
     for (i = 2; i <= 6; i++)
-    	if (p->fontheight == (1 << i))
-	    p->fontheightlog = i;
+    	if (fontheight(p) == (1 << i))
+	    p->_fontheightlog = i;
 }
 
 #define fontwidthvalid(p,w) ((p)->dispsw->fontwidthmask & FONTWIDTH(w))
@@ -410,11 +411,11 @@ static void fbcon_setup(int con, int init, int logo)
     if (!p->fb_info->fontname[0] ||
 	!(font = fbcon_find_font(p->fb_info->fontname)))
 	    font = fbcon_get_default_font(p->var.xres, p->var.yres);
-    p->fontwidth = font->width;
-    p->fontheight = font->height;
+    p->_fontwidth = font->width;
+    p->_fontheight = font->height;
     p->fontdata = font->data;
     fbcon_font_widths(p);
-    if (!fontwidthvalid(p,p->fontwidth)) {
+    if (!fontwidthvalid(p,fontwidth(p))) {
 #ifdef CONFIG_MAC
 	if (MACH_IS_MAC)
 	    /* ++Geert: hack to make 6x11 fonts work on mac */
@@ -423,26 +424,26 @@ static void fbcon_setup(int con, int init, int logo)
 #endif
 	{
 	    /* ++Geert: changed from panic() to `correct and continue' */
-	    printk(KERN_ERR "fbcon_setup: No support for fontwidth %d\n", p->fontwidth);
+	    printk(KERN_ERR "fbcon_setup: No support for fontwidth %d\n", fontwidth(p));
 	    p->dispsw = &fbcon_dummy;
 	}
     }
     if (p->dispsw->set_font)
-    	p->dispsw->set_font(p, p->fontwidth, p->fontheight);
+    	p->dispsw->set_font(p, fontwidth(p), fontheight(p));
     updatescrollmode(p);
     
     old_cols = conp->vc_cols;
     old_rows = conp->vc_rows;
     
-    nr_cols = p->var.xres/p->fontwidth;
-    nr_rows = p->var.yres/p->fontheight;
+    nr_cols = p->var.xres/fontwidth(p);
+    nr_rows = p->var.yres/fontheight(p);
     
     if (logo) {
     	/* Need to make room for the logo */
 	int cnt;
 	int step;
     
-    	logo_lines = (LOGO_H + p->fontheight - 1) / p->fontheight;
+    	logo_lines = (LOGO_H + fontheight(p) - 1) / fontheight(p);
     	q = (unsigned short *)(conp->vc_origin + conp->vc_size_row * old_rows);
     	step = logo_lines * old_cols;
     	for (r = q - logo_lines * old_cols; r < q; r++)
@@ -484,7 +485,7 @@ static void fbcon_setup(int con, int init, int logo)
 	conp->vc_cols = nr_cols;
 	conp->vc_rows = nr_rows;
     }
-    p->vrows = p->var.yres_virtual/p->fontheight;
+    p->vrows = p->var.yres_virtual/fontheight(p);
     conp->vc_can_do_color = p->var.bits_per_pixel != 1;
     p->fgshift = 8;
     p->bgshift = 12;
@@ -705,7 +706,7 @@ static __inline__ void ywrap_up(int unit, struct vc_data *conp,
     if (p->yscroll >= p->vrows)	/* Deal with wrap */
 	p->yscroll -= p->vrows;
     p->var.xoffset = 0;
-    p->var.yoffset = p->yscroll*p->fontheight;
+    p->var.yoffset = p->yscroll*fontheight(p);
     p->var.vmode |= FB_VMODE_YWRAP;
     p->fb_info->updatevar(unit, p->fb_info);
     scrollback_max += count;
@@ -722,7 +723,7 @@ static __inline__ void ywrap_down(int unit, struct vc_data *conp,
     if (p->yscroll < 0)		/* Deal with wrap */
 	p->yscroll += p->vrows;
     p->var.xoffset = 0;
-    p->var.yoffset = p->yscroll*p->fontheight;
+    p->var.yoffset = p->yscroll*fontheight(p);
     p->var.vmode |= FB_VMODE_YWRAP;
     p->fb_info->updatevar(unit, p->fb_info);
     scrollback_max -= count;
@@ -742,7 +743,7 @@ static __inline__ void ypan_up(int unit, struct vc_data *conp,
 	p->yscroll -= p->vrows-conp->vc_rows;
     }
     p->var.xoffset = 0;
-    p->var.yoffset = p->yscroll*p->fontheight;
+    p->var.yoffset = p->yscroll*fontheight(p);
     p->var.vmode &= ~FB_VMODE_YWRAP;
     p->fb_info->updatevar(unit, p->fb_info);
     scrollback_max += count;
@@ -762,7 +763,7 @@ static __inline__ void ypan_down(int unit, struct vc_data *conp,
 	p->yscroll += p->vrows-conp->vc_rows;
     }
     p->var.xoffset = 0;
-    p->var.yoffset = p->yscroll*p->fontheight;
+    p->var.yoffset = p->yscroll*fontheight(p);
     p->var.vmode &= ~FB_VMODE_YWRAP;
     p->fb_info->updatevar(unit, p->fb_info);
     scrollback_max -= count;
@@ -1101,7 +1102,7 @@ static int fbcon_switch(struct vc_data *conp)
     		conp2->vc_top = 0;
     	logo_shown = -1;
     }
-    p->var.yoffset = p->yscroll*p->fontheight;
+    p->var.yoffset = p->yscroll*fontheight(p);
     switch (p->scrollmode) {
 	case SCROLL_YWRAP:
 	    scrollback_phys_max = p->vrows-conp->vc_rows;
@@ -1172,16 +1173,16 @@ static inline int fbcon_get_font(int unit, struct console_font_op *op)
     int i, j;
 
 #ifdef CONFIG_FBCON_FONTWIDTH8_ONLY
-    if (p->fontwidth != 8) return -EINVAL;
+    if (fontwidth(p) != 8) return -EINVAL;
 #endif
-    op->width = p->fontwidth;
-    op->height = p->fontheight;
+    op->width = fontwidth(p);
+    op->height = fontheight(p);
     op->charcount = (p->charmask == 0x1ff) ? 512 : 256;
     if (!op->data) return 0;
     
     if (op->width <= 8) {
     	for (i = 0; i < op->charcount; i++) {
-	    for (j = 0; j < p->fontheight; j++)
+	    for (j = 0; j < fontheight(p); j++)
 		*data++ = *fontdata++;
 	    for (; j < 32; j++)
 		*data++ = 0;
@@ -1190,7 +1191,7 @@ static inline int fbcon_get_font(int unit, struct console_font_op *op)
 #ifndef CONFIG_FBCON_FONTWIDTH8_ONLY
     else if (op->width <= 16) {
 	for (i = 0; i < op->charcount; i++) {
-	    for (j = 0; j < p->fontheight; j++) {
+	    for (j = 0; j < fontheight(p); j++) {
 		*data++ = *(u16 *)fontdata >> 8;
 		*data++ = *(u16 *)fontdata;
 		fontdata += sizeof(u16);
@@ -1200,7 +1201,7 @@ static inline int fbcon_get_font(int unit, struct console_font_op *op)
 	}
     } else if (op->width <= 24) {
 	for (i = 0; i < op->charcount; i++) {
-	    for (j = 0; j < p->fontheight; j++) {
+	    for (j = 0; j < fontheight(p); j++) {
 		*data++ = *(u32 *)fontdata >> 24;
 		*data++ = *(u32 *)fontdata >> 16;
 		*data++ = *(u32 *)fontdata >> 8;
@@ -1211,7 +1212,7 @@ static inline int fbcon_get_font(int unit, struct console_font_op *op)
 	}
     } else {
 	for (i = 0; i < op->charcount; i++) {
-	    for (j = 0; j < p->fontheight; j++) {
+	    for (j = 0; j < fontheight(p); j++) {
 		*data++ = *(u32 *)fontdata >> 24;
 		*data++ = *(u32 *)fontdata >> 16;
 		*data++ = *(u32 *)fontdata >> 8;
@@ -1247,7 +1248,7 @@ static int fbcon_do_set_font(int unit, struct console_font_op *op, u8 *data, int
 	return -ENXIO;
     }
 
-    resize = (w != p->fontwidth) || (h != p->fontheight);
+    resize = (w != fontwidth(p)) || (h != fontheight(p));
     if (p->userfont)
         old_data = p->fontdata;
     if (userfont)
@@ -1257,8 +1258,8 @@ static int fbcon_do_set_font(int unit, struct console_font_op *op, u8 *data, int
     p->fontdata = data;
     if ((p->userfont = userfont))
         REFCOUNT(data)++;
-    p->fontwidth = w;
-    p->fontheight = h;
+    p->_fontwidth = w;
+    p->_fontheight = h;
     if (p->conp->vc_hi_font_mask && cnt == 256) {
     	p->conp->vc_hi_font_mask = 0;
     	p->conp->vc_complement_mask >>= 1;
@@ -1278,7 +1279,7 @@ static int fbcon_do_set_font(int unit, struct console_font_op *op, u8 *data, int
 	/* reset wrap/pan */
 	p->var.xoffset = p->var.yoffset = p->yscroll = 0;
 	if (!p->dispsw->set_font || 
-	    !p->dispsw->set_font(p, p->fontwidth, p->fontheight)) {
+	    !p->dispsw->set_font(p, fontwidth(p), fontheight(p))) {
 	    /* Adjust the virtual screen-size to fontheight*rows */
 	    p->var.yres_virtual = (p->var.yres/h)*h;
 	}
@@ -1306,8 +1307,8 @@ static inline int fbcon_copy_font(int unit, struct console_font_op *op)
     od = &fb_display[h];
     if (od->fontdata == p->fontdata)
         return 0; /* already the same font... */
-    op->width = od->fontwidth;
-    op->height = od->fontheight;
+    op->width = fontwidth(od);
+    op->height = fontheight(od);
     return fbcon_do_set_font(unit, op, od->fontdata, od->userfont);
 }
 
@@ -1520,7 +1521,7 @@ static int fbcon_scrolldelta(struct vc_data *conp, int lines)
     else if (offset >= limit)
 	offset -= limit;
     p->var.xoffset = 0;
-    p->var.yoffset = offset*p->fontheight;
+    p->var.yoffset = offset*fontheight(p);
     p->fb_info->updatevar(unit, p->fb_info);
     if (!offset)
 	fbcon_cursor(conp, CM_DRAW);
@@ -1788,7 +1789,7 @@ __initfunc(static int fbcon_show_logo( void ))
     /* Modes not yet supported: packed pixels with depth != 8 (does such a
      * thing exist in reality?) */
 
-    return done ? (LOGO_H + p->fontheight - 1) / p->fontheight : 0 ;
+    return done ? (LOGO_H + fontheight(p) - 1) / fontheight(p) : 0 ;
 }
 
 /*

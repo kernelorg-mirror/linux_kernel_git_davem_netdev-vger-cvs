@@ -848,9 +848,9 @@ out:
 }
 
 static void
-atyfb_cursor(struct display *d, int mode, int x, int y)
+atyfb_cursor(struct display *p, int mode, int x, int y)
 {
-	struct fb_info_aty *fb = (struct fb_info_aty *)d->fb_info;
+	struct fb_info_aty *fb = (struct fb_info_aty *)p->fb_info;
 	struct aty_cursor *c = fb->cursor;
 
 	if (!c)
@@ -861,8 +861,8 @@ atyfb_cursor(struct display *d, int mode, int x, int y)
 		return;
 #endif
 
-	x *= d->fontwidth;
-	y *= d->fontheight;
+	x *= fontwidth(p);
+	y *= fontheight(p);
 	if (c->pos.x == x && c->pos.y == y && (mode == CM_ERASE) == !c->on)
 		return;
 
@@ -3188,12 +3188,12 @@ static void fbcon_aty_bmove(struct display *p, int sy, int sx, int dy, int dx,
 	return;
 #endif
 
-    sx *= p->fontwidth;
-    sy *= p->fontheight;
-    dx *= p->fontwidth;
-    dy *= p->fontheight;
-    width *= p->fontwidth;
-    height *= p->fontheight;
+    sx *= fontwidth(p);
+    sy *= fontheight(p);
+    dx *= fontwidth(p);
+    dy *= fontheight(p);
+    width *= fontwidth(p);
+    height *= fontheight(p);
 
     aty_rectcopy(sx, sy, dx, dy, width, height,
 		 (struct fb_info_aty *)p->fb_info);
@@ -3214,10 +3214,10 @@ static void fbcon_aty_clear(struct vc_data *conp, struct display *p, int sy,
     bgx |= (bgx << 8);
     bgx |= (bgx << 16);
 
-    sx *= p->fontwidth;
-    sy *= p->fontheight;
-    width *= p->fontwidth;
-    height *= p->fontheight;
+    sx *= fontwidth(p);
+    sy *= fontheight(p);
+    width *= fontwidth(p);
+    height *= fontheight(p);
 
     aty_rectfill(sx, sy, width, height, bgx,
 		 (struct fb_info_aty *)p->fb_info);
