@@ -306,6 +306,26 @@ chrp_pcibios_fixup(void)
 			pcibios_write_config_word(dev->bus->number,
 			  dev->devfn, PCI_VENDOR_ID, PCI_VENDOR_ID_AMD);
 		}
+		if ( (dev->vendor == PCI_VENDOR_ID_AMD) &&
+		     (dev->class>>8 == PCI_CLASS_NETWORK_ETHERNET) &&
+		     ((dev->base_address[0]&PCI_BASE_ADDRESS_IO_MASK) == 0x7fff800) )
+		{
+			/*
+			 * On the F50 I've found that the enet card (when on bus 2)
+			 * conflicts with the enet card on bus 0 (builtin)
+			 * but on bus 1 it's fine.  Perhaps the firmware doesn't
+			 * move the iospace like it should on bus 2.
+			 *   -- Cort
+			 */
+			if ( dev->bus->number != 0 )
+			{
+				dev->base_address[0] += 0x08000000 *
+					dev->bus->number;
+				pcibios_write_config_word(dev->bus->number,
+				  dev->devfn, PCI_BASE_ADDRESS_0,
+				  dev->base_address[0] );
+			}
+		}
 	}
 }
 
