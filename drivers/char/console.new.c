@@ -1280,37 +1280,55 @@ static void setterm_command(int currcons)
 	}
 }
 
-static void visual_insert_chars(int currcons, unsigned int nr)
+static void insert_char(int currcons, unsigned int nr)
 {
-    unsigned short oldattr = attr;
-    sw->con_bmove(vc_cons[currcons].d,y,x,y,x+nr,1,video_num_columns-x-nr);
-    attr = video_erase_char >> 8;
-    while (nr--)
-	sw->con_putc(vc_cons[currcons].d,(video_erase_char & 0x00ff),y,x+nr);
-    attr = oldattr;
-}
+	unsigned short *p, *q = (unsigned short *) pos;
 
-static void insert_char(int currcons)
-{
-	unsigned int i = x;
-	unsigned short tmp, old = video_erase_char;
-	unsigned short * p = (unsigned short *) pos;
-
-	while (i++ < video_num_columns) {
-		tmp = scr_readw(p);
-		scr_writew(old, p);
-		old = tmp;
-		p++;
-	}
+	p = q + video_num_columns - nr - x;
+	while (--p >= q)
+		scr_writew(scr_readw(p), p + nr);
+	memsetw(q, video_erase_char, nr*2);
 	need_wrap = 0;
-	if (currcons == fg_console)
-		visual_insert_chars(currcons, 1);
+	if (currcons == fg_console) {
+		unsigned short oldattr = attr;
+		sw->con_bmove(vc_cons[currcons].d,y,x,y,x+nr,1,
+			      video_num_columns-x-nr);
+		attr = video_erase_char >> 8;
+		while (nr--)
+			sw->con_putc(vc_cons[currcons].d,
+				     (video_erase_char & 0x00ff),y,x+nr);
+		attr = oldattr;
+	}
 }
 
 static void insert_line(int currcons, unsigned int nr)
 {
 	scrdown(currcons,y,bottom,nr);
 	need_wrap = 0;
+}
+
+static void delete_char(int currcons, unsigned int nr)
+{
+	unsigned int i = x;
+	unsigned short *p = (unsigned short *) pos;
+
+	while (++i <= video_num_columns - nr) {
+		scr_writew(scr_readw(p+nr), p);
+		p++;
+	}
+	memsetw(p, video_erase_char, nr*2);
+	need_wrap = 0;
+	if (currcons == fg_console) {
+		unsigned short oldattr = attr;
+		sw->con_bmove(vc_cons[currcons].d, y, x+nr, y, x, 1,
+			      video_num_columns-x-nr);
+		attr = video_erase_char >> 8;
+		while (nr--)
+			sw->con_putc(vc_cons[currcons].d,
+				     (video_erase_char & 0x00ff), y,
+				     video_num_columns-1-nr);
+		attr = oldattr;
+	}
 }
 
 static void delete_line(int currcons, unsigned int nr)
@@ -1321,23 +1339,11 @@ static void delete_line(int currcons, unsigned int nr)
 
 static void csi_at(int currcons, unsigned int nr)
 {
-	unsigned int i;
-	unsigned short *p;
-
 	if (nr > video_num_columns - x)
 		nr = video_num_columns - x;
 	else if (!nr)
 		nr = 1;
-	i = video_num_columns-nr-x;
-	p = (unsigned short *)pos + i;
-	while (i--) {
-		p--;
-		scr_writew(scr_readw(p), p+nr);
-	}
-	memsetw(p, video_erase_char, 2 * nr);
-	need_wrap = 0;
-	if (currcons == fg_console)
-		visual_insert_chars(currcons, nr);
+	insert_char(currcons, nr);
 }
 
 static void csi_L(int currcons, unsigned int nr)
@@ -1351,32 +1357,11 @@ static void csi_L(int currcons, unsigned int nr)
 
 static void csi_P(int currcons, unsigned int nr)
 {
-	unsigned int i;
-	unsigned short *p;
-
 	if (nr > video_num_columns - x)
 		nr = video_num_columns - x;
 	else if (!nr)
 		nr = 1;
-	i = video_num_columns-nr-x;
-	p = (unsigned short *)pos;
-	while (i--) {
-		scr_writew(scr_readw(p+nr), p);
-		p++;
-	}
-	memsetw(p, video_erase_char, 2 * nr);
-	need_wrap = 0;
-	if (currcons == fg_console) {
-		unsigned short oldattr = attr;
-		sw->con_bmove(vc_cons[currcons].d, y, x+nr, y, x, 1,
-			      video_num_columns-x-nr);
-		attr = video_erase_char >> 8;
-		while (nr--)
-			sw->con_putc(vc_cons[currcons].d,
-				     (video_erase_char & 0x00ff), y,
-				     video_num_columns-1-nr);
-		attr = oldattr;
-	}
+	delete_char(currcons, nr);
 }
 
 static void csi_M(int currcons, unsigned int nr)
@@ -1724,7 +1709,7 @@ static int do_con_write(struct tty_struct * tty, int from_user,
                         /* DPC: End of putcs support */
 
 			if (decim)
-				insert_char(currcons);
+				insert_char(currcons, 1);
 			scr_writew( video_mode_512ch ?
 			   ((attr & 0xf7) << 8) + ((tc & 0x100) << 3) +
 			   (tc & 0x0ff) : (attr << 8) + tc,
