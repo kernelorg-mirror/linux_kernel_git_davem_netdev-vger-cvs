@@ -1,4 +1,4 @@
-/*  $Id: setup.c,v 1.87 1997-12-18 02:42:42 ecd Exp $
+/*  $Id: setup.c,v 1.88 1998-01-30 14:21:08 jj Exp $
  *  linux/arch/sparc/kernel/setup.c
  *
  *  Copyright (C) 1995  David S. Miller (davem@caip.rutgers.edu)
@@ -320,12 +320,10 @@ __initfunc(void setup_arch(char **cmdline_p,
 	switch(sparc_cpu_model) {
 	case sun4:
 		printk("SUN4\n");
-		sun4c_probe_vac();
 		packed = 0;
 		break;
 	case sun4c:
 		printk("SUN4C\n");
-		sun4c_probe_vac();
 		packed = 0;
 		break;
 	case sun4m:
@@ -356,6 +354,8 @@ __initfunc(void setup_arch(char **cmdline_p,
 	boot_flags_init(*cmdline_p);
 
 	idprom_init();
+	if (ARCH_SUN4C_SUN4)
+		sun4c_probe_vac();
 	load_mmu();
 	total = prom_probe_memory();
 	*memory_start_p = (((unsigned long) &end));

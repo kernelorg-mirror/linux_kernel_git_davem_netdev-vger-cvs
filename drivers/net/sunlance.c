@@ -1,4 +1,4 @@
-/* $Id: sunlance.c,v 1.70 1998-01-30 10:59:18 jj Exp $
+/* $Id: sunlance.c,v 1.71 1998-01-30 14:21:18 jj Exp $
  * lance.c: Linux/Sparc/Lance driver
  *
  *	Written 1995, 1996 by Miguel de Icaza
@@ -1167,7 +1167,7 @@ __initfunc(int sparc_lance_probe (struct device *dev))
 			struct linux_sbus_device *sdev;
 			
 			sdev = kmalloc(sizeof(struct linux_sbus_device), GFP_KERNEL);
-			if (!sdev) retur ENODEV;
+			if (!sdev) return ENODEV;
 			memset (sdev, 0, sizeof(*sdev));
 			sdev->reg_addrs[0].phys_addr = SUN4_300_ETH_PHYSADDR;
 			sdev->irqs[0].pri = 6;
