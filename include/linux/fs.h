@@ -305,9 +305,7 @@ struct inode {
 	unsigned char i_dirt;
 	unsigned char i_pipe;
 	unsigned char i_sock;
-	unsigned char i_seek;
-	unsigned char i_update;
-	unsigned short i_writecount;
+	int i_writecount;
 	union {
 		struct pipe_inode_info pipe_i;
 		struct minix_inode_info minix_i;

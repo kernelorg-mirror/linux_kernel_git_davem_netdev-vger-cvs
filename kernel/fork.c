@@ -95,6 +95,8 @@ static inline int dup_mmap(struct mm_struct * mm)
 	p = &mm->mmap;
 	flush_cache_mm(current->mm);
 	for (mpnt = current->mm->mmap ; mpnt ; mpnt = mpnt->vm_next) {
+		struct inode *inode;
+
 		tmp = kmem_cache_alloc(vm_area_cachep, SLAB_KERNEL);
 		if (!tmp) {
 			exit_mmap(mm);
@@ -105,8 +107,17 @@ static inline int dup_mmap(struct mm_struct * mm)
 		tmp->vm_flags &= ~VM_LOCKED;
 		tmp->vm_mm = mm;
 		tmp->vm_next = NULL;
-		if (tmp->vm_inode) {
-			tmp->vm_inode->i_count++;
+		inode = tmp->vm_inode;
+		if (inode) {
+			inode->i_count++;
+			if (tmp->vm_flags & VM_DENYWRITE) {
+				if (inode->i_writecount > 0)
+					printk (KERN_EMERG "dup_mmap: weird %p %d!\n",
+						inode, inode->i_writecount);
+				else
+					inode->i_writecount--;
+			}
+      
 			/* insert tmp into the share list, just after mpnt */
 			tmp->vm_next_share->vm_prev_share = tmp;
 			mpnt->vm_next_share = tmp;
