@@ -1,5 +1,5 @@
 /*
- * $Id: smp.c,v 1.54 1999/06/24 17:13:34 cort Exp $
+ * $Id: smp.c,v 1.55 1999/07/03 08:57:09 davem Exp $
  *
  * Smp support for ppc.
  *
@@ -405,6 +405,7 @@ void __init smp_callin(void)
 	current->mm->mmap->vm_start = PAGE_OFFSET;
 	current->mm->mmap->vm_end = init_task.mm->mmap->vm_end;
 #endif
+	init_idle();
 	cpu_callin_map[current->processor] = 1;
 	while(!smp_commenced)
 		barrier();
