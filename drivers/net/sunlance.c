@@ -792,8 +792,7 @@ static void lance_load_multicast (struct device *dev)
 {
 	struct lance_private *lp = (struct lance_private *) dev->priv;
 	volatile struct lance_init_block *ib = lp->init_block;
-	volatile struct lance_regs *ll = lp->ll;
-	volatile u8 *mcast_table = &ib->filter;
+	volatile u8 *mcast_table = (u8 *)&ib->filter;
 	struct dev_mc_list *dmi=dev->mc_list;
 	char *addrs;
 	u16 hashcode;
@@ -845,16 +844,16 @@ static void lance_set_multicast (struct device *dev)
 		if (!shown++)
 			printk ("Waiting for tbusy to go down\n");
 	set_bit (0, (void *) &dev->tbusy);
-	shown = 0
-	while (lp->tx_old != lp->tx_new){
+	shown = 0;
+	while (lp->tx_old != lp->tx_new) {
 		if (!shown++)
 			printk ("Waiting for tx buffers to empty\n");
-	
+	}
 	ll->rap = LE_CSR0;
 	ll->rdp = LE_C0_STOP;
 	lance_init_ring (dev);
 
-	if (dev->flags & IFF_PROMISC){
+	if (dev->flags & IFF_PROMISC) {
 		ib->mode |= LE_MO_PROM;
 	} else {
 		ib->mode &= LE_MO_PROM;
