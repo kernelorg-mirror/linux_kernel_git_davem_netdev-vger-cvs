@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.145 1999/08/24 21:14:38 cort Exp $
+ * $Id: setup.c,v 1.146 1999/08/31 06:54:08 davem Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -279,9 +279,11 @@ int get_cpuinfo(char *buffer)
 				for ( s = 0; (s < i) && cpu_node->next ;
 				      s++, cpu_node = cpu_node->next )
 					/* nothing */ ;
+#if 0 /* SMP Pmacs don't have all cpu nodes -- Cort */
 				if ( s != i )
 					printk("get_cpuinfo(): ran out of "
 					       "cpu nodes.\n");
+#endif
 			}
 			fp = (int *) get_property(cpu_node, "clock-frequency", NULL);
 			if ( !fp ) break;
