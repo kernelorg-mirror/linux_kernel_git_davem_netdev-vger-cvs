@@ -4,7 +4,7 @@
  *
  * (c) 1998 Petr Vandrovec <vandrove@vc.cvut.cz>
  *
- * Version: 1.6b 1998/12/06
+ * Version: 1.8 1998/12/11
  *
  * MTRR stuff: 1998 Tom Rini <tmrini@ntplx.net>
  *
@@ -28,6 +28,7 @@
  *                     Betatesting
  *
  *               "Kelly French" <targon@hazmat.com>
+ *               "Fernando Herrera" <fherrera@eurielec.etsit.upm.es>
  *                     Betatesting, bug reporting
  *
  *               "Pablo Bianucci" <pbian@pccp.com.ar>
@@ -47,7 +48,8 @@
  *                     Alpha betatesting
  *
  *               "Pieter van Leuven" <pvl@iae.nl>
- *                     G100 betatesting
+ *               "Ulf Jaenicke-Roessler" <ujr@physik.phy.tu-dresden.de>
+ *                     G100 testing
  *
  *               "H. Peter Arvin" <hpa@transmeta.com>
  *                     Ideas
@@ -195,6 +197,9 @@
 #endif
 #ifndef PCI_SS_VENDOR_ID_MATROX
 #define PCI_SS_VENDOR_ID_MATROX		PCI_VENDOR_ID_MATROX
+#endif
+#ifndef PCI_DEVICE_ID_MATROX_G200_PCI
+#define PCI_DEVICE_ID_MATROX_G200_PCI	0x0520
 #endif
 #ifndef PCI_DEVICE_ID_MATROX_G200_AGP
 #define PCI_DEVICE_ID_MATROX_G200_AGP	0x0521
@@ -353,11 +358,7 @@ static inline void mga_iounmap(vaddr_t va) {
 
 struct matroxfb_par
 {
-	struct fb_var_screeninfo var;
-
 	unsigned int	final_bppShift;
-	int		visual;		/* unfortunately, fix */
-	int		video_type;
 	unsigned int	cmap_len;
 	struct {
 		unsigned int bytes;
@@ -420,10 +421,6 @@ struct matrox_hw_state {
 	unsigned char	GCTL[9];
 	/* unused for MGA mode, but who knows... */
 	unsigned char	ATTR[21];
-	struct {
-		unsigned char dac6;
-		unsigned char dac8;
-		      } XMiscCtrl;
 };
 
 struct matrox_accel_data {
@@ -435,8 +432,8 @@ struct matrox_accel_data {
 };
 
 #ifdef CONFIG_FB_MATROX_MULTIHEAD
-#define ACCESS_FBINFO(x) (minfo->x)
-#define ACCESS_FBINFO2(info, x) (((struct matrox_fb_info*)info)->x)
+#define ACCESS_FBINFO2(info, x) (info->x)
+#define ACCESS_FBINFO(x) ACCESS_FBINFO2(minfo,x)
 
 #define MINFO minfo
 
@@ -535,7 +532,6 @@ struct matrox_fb_info {
 		const int*	vxres;
 		int		cross4MB;
 		int		text;
-		int		right24in8bpp;
 			      } capable;
 	struct {
 		unsigned int	size;
@@ -554,11 +550,13 @@ struct matrox_fb_info {
 		int		novga;
 		int		nobios;
 		int		nopciretry;
+		int		noinit;
 		int		inverse;
 		int		hwcursor;
 		int		blink;
 
 		int		accelerator;
+		int		text_type_aux;
 		int		video64bits;
 		unsigned int	vgastep;
 		unsigned int	vgastepdisp;
@@ -1049,20 +1047,21 @@ int matrox_of_init(struct device_node *dp);
 #define isMilleniumII(x) (0)
 #endif
 
-static void matrox_cfbX_init(struct matrox_fb_info* minfo) {
+static void matrox_cfbX_init(WPMINFO struct display* p) {
 	u_int32_t maccess;
 	u_int32_t mpitch;
 	u_int32_t mopmode;
 
 	DBG("matrox_cfbX_init")
 	
-	mpitch = ACCESS_FBINFO(curr.var.xres_virtual);
-	
-	switch (ACCESS_FBINFO(curr.var.bits_per_pixel)) {
-		case 0:		maccess = 0x00000000;
-				mpitch = (mpitch >> 4) | 0x8000;
-				mopmode = M_OPMODE_8BPP;
-				break;
+	mpitch = p->var.xres_virtual;
+
+	if (p->type == FB_TYPE_TEXT) {
+		maccess = 0x00000000;
+		mpitch = (mpitch >> 4) | 0x8000; /* set something */
+		mopmode = M_OPMODE_8BPP;
+	} else {
+		switch (p->var.bits_per_pixel) {
 		case 4:		maccess = 0x00000000;	/* accelerate as 8bpp video */
 				mpitch = (mpitch >> 1) | 0x8000; /* disable linearization */
 				mopmode = M_OPMODE_4BPP;
@@ -1070,7 +1069,7 @@ static void matrox_cfbX_init(struct matrox_fb_info* minfo) {
     		case 8:		maccess = 0x00000000; 
 				mopmode = M_OPMODE_8BPP;
 				break;
-    		case 16:	if (ACCESS_FBINFO(curr.var.green.length) == 5)
+    		case 16:	if (p->var.green.length == 5)
 					maccess = 0xC0000001; 
 				else
     				    	maccess = 0x40000001; 
@@ -1085,6 +1084,7 @@ static void matrox_cfbX_init(struct matrox_fb_info* minfo) {
 		default:	maccess = 0x00000000; 
 				mopmode = 0x00000000;
 				break;	/* turn off acceleration!!! */
+		}
 	}
 	mga_fifo(8);
 	mga_outl(M_PITCH, mpitch);
@@ -1722,39 +1722,17 @@ static int inDAC(CPMINFO int reg) {
 #define outDAC1064 outDAC
 #define inDAC1064 inDAC
 
-#ifdef CONFIG_FB_MATROX_MILLENIUM
-#define POS3026_XCURCTRL	20
+static void matroxfb_createcursorshape(WPMINFO struct display* p, int vmode) {
+	unsigned int h;
+	unsigned int cu, cd;
 
-static void matroxfb_ti3026_flashcursor(unsigned long ptr) {
-#define minfo ((struct matrox_fb_info*)ptr)
-	spin_lock(&ACCESS_FBINFO(lock.DAC));
-	outTi3026(PMINFO TVP3026_XCURCTRL, inTi3026(PMINFO TVP3026_XCURCTRL) ^ TVP3026_XCURCTRL_DIS ^ TVP3026_XCURCTRL_XGA);
-	ACCESS_FBINFO(cursor.timer.expires) = jiffies + HZ/2;
-	add_timer(&ACCESS_FBINFO(cursor.timer));
-	spin_unlock(&ACCESS_FBINFO(lock.DAC));
-#undef minfo
-}
-
-static void matroxfb_ti3026_createcursor(WPMINFO struct display* p) {
-	unsigned long flags;
-	u_int32_t xline;
-	unsigned int i;
-	unsigned int w, h;
-	unsigned int cd, cu;
-
-	if (ACCESS_FBINFO(currcon_display) != p)
-		return;
-
-	DBG("matroxfb_ti3026_createcursor");
-
-	w = fontwidth(p);
 	h = fontheight(p);
 
-	if (ACCESS_FBINFO(curr.var.vmode) & FB_VMODE_DOUBLE)
+	if (vmode & FB_VMODE_DOUBLE)
 		h *= 2;
 	cd = h;
 	if (cd >= 10)
-		cd -= 1;
+		cd--;
 	switch (ACCESS_FBINFO(cursor.type) = (p->conp->vc_cursor_type & CUR_HWMASK)) {
 		case CUR_NONE:
 				cu = cd;
@@ -1777,13 +1755,42 @@ static void matroxfb_ti3026_createcursor(WPMINFO struct display* p) {
 				cd = h;
 				break;
 	}
-	ACCESS_FBINFO(cursor.w) = w;
+	ACCESS_FBINFO(cursor.w) = fontwidth(p);
 	ACCESS_FBINFO(cursor.u) = cu;
 	ACCESS_FBINFO(cursor.d) = cd;
+}	
+
+#ifdef CONFIG_FB_MATROX_MILLENIUM
+#define POS3026_XCURCTRL	20
+
+static void matroxfb_ti3026_flashcursor(unsigned long ptr) {
+#define minfo ((struct matrox_fb_info*)ptr)
+	spin_lock(&ACCESS_FBINFO(lock.DAC));
+	outTi3026(PMINFO TVP3026_XCURCTRL, inTi3026(PMINFO TVP3026_XCURCTRL) ^ TVP3026_XCURCTRL_DIS ^ TVP3026_XCURCTRL_XGA);
+	ACCESS_FBINFO(cursor.timer.expires) = jiffies + HZ/2;
+	add_timer(&ACCESS_FBINFO(cursor.timer));
+	spin_unlock(&ACCESS_FBINFO(lock.DAC));
+#undef minfo
+}
+
+static void matroxfb_ti3026_createcursor(WPMINFO struct display* p) {
+	unsigned long flags;
+	u_int32_t xline;
+	unsigned int i;
+	unsigned int to;
+
+	if (ACCESS_FBINFO(currcon_display) != p)
+		return;
+
+	DBG("matroxfb_ti3026_createcursor");
+
+	matroxfb_createcursorshape(PMINFO p, p->var.vmode);
+
 	xline = (~0) << (32 - ACCESS_FBINFO(cursor.w));
 	spin_lock_irqsave(&ACCESS_FBINFO(lock.DAC), flags);
 	mga_outb(M_RAMDAC_BASE+TVP3026_INDEX, 0);
-	for (i = 0; i < cu; i++) {
+	to = ACCESS_FBINFO(cursor.u);
+	for (i = 0; i < to; i++) {
 		mga_outb(M_RAMDAC_BASE+TVP3026_CURRAMDATA, 0);
 		mga_outb(M_RAMDAC_BASE+TVP3026_CURRAMDATA, 0);
 		mga_outb(M_RAMDAC_BASE+TVP3026_CURRAMDATA, 0);
@@ -1793,7 +1800,8 @@ static void matroxfb_ti3026_createcursor(WPMINFO struct display* p) {
 		mga_outb(M_RAMDAC_BASE+TVP3026_CURRAMDATA, 0);
 		mga_outb(M_RAMDAC_BASE+TVP3026_CURRAMDATA, 0);
 	}
-	for (; i < cd; i++) {
+	to = ACCESS_FBINFO(cursor.d);
+	for (; i < to; i++) {
 		mga_outb(M_RAMDAC_BASE+TVP3026_CURRAMDATA, xline >> 24);
 		mga_outb(M_RAMDAC_BASE+TVP3026_CURRAMDATA, xline >> 16);
 		mga_outb(M_RAMDAC_BASE+TVP3026_CURRAMDATA, xline >> 8);
@@ -1839,7 +1847,7 @@ static void matroxfb_ti3026_cursor(struct display* p, int mode, int x, int y) {
 	x *= fontwidth(p);
 	y *= fontheight(p);
 	y -= p->var.yoffset;
-	if (ACCESS_FBINFO(curr.var.vmode) & FB_VMODE_DOUBLE)
+	if (p->var.vmode & FB_VMODE_DOUBLE)
 		y *= 2;
 	spin_lock_irqsave(&ACCESS_FBINFO(lock.DAC), flags);
 	if ((x != ACCESS_FBINFO(cursor.x)) || (y != ACCESS_FBINFO(cursor.y)) || ACCESS_FBINFO(cursor.redraw)) {
@@ -1888,45 +1896,13 @@ static void matroxfb_DAC1064_createcursor(WPMINFO struct display* p) {
 	vaddr_t cursorbase;
 	u_int32_t xline;
 	unsigned int i;
-	unsigned int w, h;
-	unsigned int cu, cd;
+	unsigned int h, to;
 
 	if (ACCESS_FBINFO(currcon_display) != p)
 		return;
 
-	w = fontwidth(p);
-	h = fontheight(p);
+	matroxfb_createcursorshape(PMINFO p, p->var.vmode);
 
-	if (ACCESS_FBINFO(curr.var.vmode) & FB_VMODE_DOUBLE)
-		h *= 2;
-	cd = h;
-	if (cd >= 10)
-		cd -= 1;
-	switch (ACCESS_FBINFO(cursor.type) = (p->conp->vc_cursor_type & CUR_HWMASK)) {
-		case CUR_NONE:
-				cu = cd;
-				break;
-		case CUR_UNDERLINE:
-				cu = cd - 2;
-				break;
-		case CUR_LOWER_THIRD:
-				cu = (h * 2) / 3;
-				break;
-		case CUR_LOWER_HALF:
-				cu = h / 2;
-				break;
-		case CUR_TWO_THIRDS:
-				cu = h / 3;
-				break;
-		case CUR_BLOCK:
-		default:
-				cu = 0;
-				cd = h;
-				break;
-	}
-	ACCESS_FBINFO(cursor.w) = w;
-	ACCESS_FBINFO(cursor.u) = cu;
-	ACCESS_FBINFO(cursor.d) = cd;
 	xline = (~0) << (32 - ACCESS_FBINFO(cursor.w));
 	cursorbase = ACCESS_FBINFO(video.vbase);
 	h = ACCESS_FBINFO(features.DAC1064.cursorimage);
@@ -1934,14 +1910,16 @@ static void matroxfb_DAC1064_createcursor(WPMINFO struct display* p) {
 	WaitTillIdle();
 	mga_outl(M_OPMODE, M_OPMODE_32BPP);
 #endif
-	for (i = 0; i < cu; i++) {
+	to = ACCESS_FBINFO(cursor.u);
+	for (i = 0; i < to; i++) {
 		mga_writel(cursorbase, h, 0);
 		mga_writel(cursorbase, h+4, 0);
 		mga_writel(cursorbase, h+8, ~0);
 		mga_writel(cursorbase, h+12, ~0);
 		h += 16;
 	}
-	for (; i < cd; i++) {
+	to = ACCESS_FBINFO(cursor.d);
+	for (; i < to; i++) {
 		mga_writel(cursorbase, h, 0);
 		mga_writel(cursorbase, h+4, xline);
 		mga_writel(cursorbase, h+8, ~0);
@@ -1979,7 +1957,7 @@ static void matroxfb_DAC1064_cursor(struct display* p, int mode, int x, int y) {
 	x *= fontwidth(p);
 	y *= fontheight(p);
 	y -= p->var.yoffset;
-	if (ACCESS_FBINFO(curr.var.vmode) & FB_VMODE_DOUBLE)
+	if (p->var.vmode & FB_VMODE_DOUBLE)
 		y *= 2;
 	spin_lock_irqsave(&ACCESS_FBINFO(lock.DAC), flags);
 	if ((x != ACCESS_FBINFO(cursor.x)) || (y != ACCESS_FBINFO(cursor.y)) || ACCESS_FBINFO(cursor.redraw)) {
@@ -2251,45 +2229,13 @@ static int matrox_text_loadfont(WPMINFO struct display* p) {
 }
 
 static void matrox_text_createcursor(WPMINFO struct display* p) {
-	unsigned int w, h;
-	unsigned int cu, cd;
 
 	if (ACCESS_FBINFO(currcon_display) != p)
 		return;
 
-	w = fontwidth(p);
-	h = fontheight(p);
-
-	cd = h;
-	if (cd >= 10)
-		cd -= 1;
-	switch (ACCESS_FBINFO(cursor.type) = (p->conp->vc_cursor_type & CUR_HWMASK)) {
-		case CUR_NONE:
-				cu = cd;
-				break;
-		case CUR_UNDERLINE:
-				cu = cd - 2;
-				break;
-		case CUR_LOWER_THIRD:
-				cu = (h * 2) / 3;
-				break;
-		case CUR_LOWER_HALF:
-				cu = h / 2;
-				break;
-		case CUR_TWO_THIRDS:
-				cu = h / 3;
-				break;
-		case CUR_BLOCK:
-		default:
-				cu = 0;
-				cd = h;
-				break;
-	}
-	ACCESS_FBINFO(cursor.w) = w;
-	ACCESS_FBINFO(cursor.u) = cu;
-	ACCESS_FBINFO(cursor.d) = cd;
-	mga_setr(M_CRTC_INDEX, 0x0A, cu);
-	mga_setr(M_CRTC_INDEX, 0x0B, cd - 1);
+	matroxfb_createcursorshape(PMINFO p, 0);
+	mga_setr(M_CRTC_INDEX, 0x0A, ACCESS_FBINFO(cursor.u));
+	mga_setr(M_CRTC_INDEX, 0x0B, ACCESS_FBINFO(cursor.d) - 1);
 }
 
 static void matrox_text_cursor(struct display* p, int mode, int x, int y) {
@@ -2318,19 +2264,19 @@ static void matrox_text_cursor(struct display* p, int mode, int x, int y) {
 }
 
 static void matrox_text_round(CPMINFO struct fb_var_screeninfo* var, struct display* p) {
-	int hf;
-	int vf;
-	int vxres;
-	int ych;
+	unsigned hf;
+	unsigned vf;
+	unsigned vxres;
+	unsigned ych;
 
 	hf = fontwidth(p);
 	if (!hf) hf = 8;
 	/* do not touch xres */
 	vxres = (var->xres_virtual + hf - 1) / hf;
-	if (var->xres_virtual >= 256)
-		var->xres_virtual = 256;
-	if (var->xres_virtual < 16)
-		var->xres_virtual = 16;
+	if (vxres >= 256)
+		vxres = 255;
+	if (vxres < 16)
+		vxres = 16;
 	vxres = (vxres + 1) & ~1;	/* must be even */
 	vf = fontheight(p);
 	if (!vf) vf = 16;
@@ -2439,12 +2385,10 @@ static void initMatrox(WPMINFO struct display* p) {
 	
 	p->dispsw_data = NULL;
 	if ((p->var.accel_flags & FB_ACCELF_TEXT) != FB_ACCELF_TEXT) {
-		switch (p->var.bits_per_pixel) {
-#ifdef FBCON_HAS_VGATEXT
-			case 0:
-				swtmp = &matroxfb_text;
-				break;
-#endif
+		if (p->type == FB_TYPE_TEXT) {
+			swtmp = &matroxfb_text;
+		} else {
+			switch (p->var.bits_per_pixel) {
 #ifdef FBCON_HAS_CFB4
 			case 4:
 				swtmp = &fbcon_cfb4;
@@ -2476,17 +2420,16 @@ static void initMatrox(WPMINFO struct display* p) {
 			default:
 				p->dispsw = &fbcon_dummy;
 				return;
+			}
 		}
 		dprintk(KERN_INFO "matroxfb: acceleration disabled\n");
 		p->dispsw = swtmp;
 		return;
 	}
-	switch (p->var.bits_per_pixel) {
-#ifdef FBCON_HAS_VGATEXT
-		case 0:
-			swtmp = &matroxfb_text;
-			break;
-#endif
+	if (p->type == FB_TYPE_TEXT) {
+		swtmp = &matroxfb_text;
+	} else {
+		switch (p->var.bits_per_pixel) {
 #ifdef FBCON_HAS_CFB4
 		case 4:
 			swtmp = &matroxfb_cfb4;
@@ -2518,6 +2461,7 @@ static void initMatrox(WPMINFO struct display* p) {
 		default:
 			p->dispsw = &fbcon_dummy;
 			return;
+		}
 	}
 	dprintk(KERN_INFO "matroxfb: now accelerated\n");
 	memcpy(&ACCESS_FBINFO(dispsw), swtmp, sizeof(ACCESS_FBINFO(dispsw)));
@@ -2569,25 +2513,17 @@ static struct fb_var_screeninfo vesafb_defined __initdata = {
 /* --------------------------------------------------------------------- */
 
 static void matrox_pan_var(WPMINFO struct fb_var_screeninfo *var) {
-	struct matroxfb_par* p = &ACCESS_FBINFO(curr);
 	unsigned int pos;
 	unsigned short p0, p1, p2;
 	struct display *disp;
 
 	DBG("matrox_pan_var")
 	
-	p->var.xoffset = var->xoffset;
-	p->var.yoffset = var->yoffset;
-	if (var->vmode & FB_VMODE_YWRAP)
-		p->var.vmode |= FB_VMODE_YWRAP;
-	else
-		p->var.vmode &= ~FB_VMODE_YWRAP;
-
 	disp = ACCESS_FBINFO(currcon_display);
 	if (disp->type == FB_TYPE_TEXT) {
-		pos = p->var.yoffset / fontheight(disp) * disp->next_line / ACCESS_FBINFO(devflags.textstep) + p->var.xoffset / 8; /* fontwidth */
+		pos = var->yoffset / fontheight(disp) * disp->next_line / ACCESS_FBINFO(devflags.textstep) + var->xoffset / (fontwidth(disp)?fontwidth(disp):8);
 	} else {
-		pos = (p->var.yoffset * p->var.xres_virtual + p->var.xoffset) * p->final_bppShift / 32;
+		pos = (var->yoffset * var->xres_virtual + var->xoffset) * ACCESS_FBINFO(curr.final_bppShift) / 32;
 		pos += ACCESS_FBINFO(curr.ydstorg.chunks);
 	}
 	p0 = ACCESS_FBINFO(currenthw)->CRTC[0x0D] = pos & 0xFF;
@@ -2861,7 +2797,7 @@ static int Ti3026_calcclock(CPMINFO unsigned int freq, unsigned int fmax, int* i
 	return fvco;
 }
 
-static int Ti3026_setpclk(CPMINFO struct matrox_hw_state* hw, int clk, int Bpp) {
+static int Ti3026_setpclk(CPMINFO struct matrox_hw_state* hw, int clk, struct display* p) {
 	unsigned int f_pll;
 	unsigned int pixfeed, pixin, pixpost;
 	
@@ -2873,15 +2809,18 @@ static int Ti3026_setpclk(CPMINFO struct matrox_hw_state* hw, int clk, int Bpp) 
 	hw->DACclk[1] = pixfeed;
 	hw->DACclk[2] = pixpost | 0xB0;
 
-	if (ACCESS_FBINFO(curr.video_type) == FB_TYPE_TEXT) {
+	if (p->type == FB_TYPE_TEXT) {
 		hw->DACreg[POS3026_XMEMPLLCTRL] = TVP3026_XMEMPLLCTRL_MCLK_MCLKPLL | TVP3026_XMEMPLLCTRL_RCLK_PIXPLL;
 		hw->DACclk[3] = 0xFD;
 		hw->DACclk[4] = 0x3D;
 		hw->DACclk[5] = 0x70;
 	} else {
 		unsigned int loopfeed, loopin, looppost, loopdiv, z;
+		unsigned int Bpp;
 
-		if (ACCESS_FBINFO(curr.var.bits_per_pixel) == 24) {
+		Bpp = ACCESS_FBINFO(curr.final_bppShift);
+
+		if (p->var.bits_per_pixel == 24) {
 			loopfeed = 3;		/* set lm to any possible value */
 			loopin = 3 * 32 / Bpp;
 		} else {
@@ -2900,7 +2839,7 @@ static int Ti3026_setpclk(CPMINFO struct matrox_hw_state* hw, int clk, int Bpp) 
 			looppost = 3;
 			loopdiv = z/16; 
 		}
-		if (ACCESS_FBINFO(curr.var.bits_per_pixel) == 24) {
+		if (p->var.bits_per_pixel == 24) {
 			hw->DACclk[3] = ((65 - loopin) & 0x3F) | 0xC0;
 			hw->DACclk[4] = (65 - loopfeed) | 0x80;
 			if (ACCESS_FBINFO(accel.ramdac_rev) > 0x20) {
@@ -2932,7 +2871,7 @@ static int Ti3026_setpclk(CPMINFO struct matrox_hw_state* hw, int clk, int Bpp) 
 }
 #endif
 
-static void var2my(CPMINFO struct fb_var_screeninfo* var, struct my_timming* mt) {
+static void var2my(struct fb_var_screeninfo* var, struct my_timming* mt) {
 	unsigned int pixclock = var->pixclock;
 	
 	DBG("var2my")
@@ -2943,11 +2882,6 @@ static void var2my(CPMINFO struct fb_var_screeninfo* var, struct my_timming* mt)
 	mt->dblscan = var->vmode & FB_VMODE_DOUBLE;
 	mt->interlaced = var->vmode & FB_VMODE_INTERLACED;
 	mt->HDisplay = var->xres;
-	/* HMMM... at least my Millenium G200 fails to display every 5 chars of 8 in left half of screen if
-	   right_margin = 24 (8, 16, 32, 40 ... works fine) and depth == 8 is selected...
-	   Until G100 and/or Mystique owners say otherwise, it is applied to their devices too */
-	if ((var->right_margin == 24) && (var->bits_per_pixel == 8) && !ACCESS_FBINFO(capable.right24in8bpp))
-		var->right_margin = 32;
 	mt->HSyncStart = mt->HDisplay + var->right_margin;
 	mt->HSyncEnd = mt->HSyncStart + var->hsync_len;
 	mt->HTotal = mt->HSyncEnd + var->left_margin;
@@ -3020,7 +2954,7 @@ static int vgaHWinit(CPMINFO struct matrox_hw_state* hw, struct my_timming* m, s
 	for (i = 0; i < 16; i++)
 		hw->ATTR[i] = i;
 	if (text) {
-		hw->ATTR[16] = 0x00;
+		hw->ATTR[16] = 0x04;
 	} else {
 		hw->ATTR[16] = 0x41;
 	}
@@ -3072,14 +3006,15 @@ static int vgaHWinit(CPMINFO struct matrox_hw_state* hw, struct my_timming* m, s
 	vs = m->VSyncStart - 1;
 	ve = m->VSyncEnd - 1;
 	vt = m->VTotal - 2;
-	if (((ht & 0x0F) == 0x0E) || ((ht & 0x0F) == 0x04))
+	/* G200 cannot work with (ht & 7) == 6 */
+	if (((ht & 0x07) == 0x06) || ((ht & 0x0F) == 0x04))
 		ht++;
 	if (text) {
 		hbe = ht - 1;
-		wd = ACCESS_FBINFO(curr.var.xres_virtual) / (fwidth * 2);
+		wd = p->var.xres_virtual / (fwidth * 2);
 	} else {
 		hbe = ht;
-		wd = ACCESS_FBINFO(curr.var.xres_virtual) * ACCESS_FBINFO(curr.final_bppShift) / 64;
+		wd = p->var.xres_virtual * ACCESS_FBINFO(curr.final_bppShift) / 64;
 	}
 
 	hw->CRTCEXT[0] = 0;
@@ -3201,7 +3136,14 @@ __initfunc(static void DAC1064_setmclk(CPMINFO struct matrox_hw_state* hw, int o
 	u_int32_t mx;
 
 	DBG("DAC1064_setmclk")
-	
+
+	if (ACCESS_FBINFO(devflags.noinit)) {
+		/* read MCLK and give up... */
+		hw->DACclk[3] = inDAC1064(PMINFO DAC1064_XSYSPLLM);
+		hw->DACclk[4] = inDAC1064(PMINFO DAC1064_XSYSPLLN);
+		hw->DACclk[5] = inDAC1064(PMINFO DAC1064_XSYSPLLP);
+		return;
+	}
 	mx = hw->MXoptionReg | 0x00000004;
 	pci_write_config_dword(ACCESS_FBINFO(pcidev), PCI_OPTION_REG, mx);
 	mx &= ~0x000000BB;
@@ -3251,21 +3193,26 @@ __initfunc(static void DAC1064_setmclk(CPMINFO struct matrox_hw_state* hw, int o
 	hw->MXoptionReg = mx;
 }
 
-static int DAC1064_init_1(CPMINFO struct matrox_hw_state* hw, struct my_timming* m) {
+static int DAC1064_init_1(CPMINFO struct matrox_hw_state* hw, struct my_timming* m, struct display *p) {
 	
 	DBG("DAC1064_init_1")
 	
 	memcpy(hw->DACreg, MGA1064_DAC, sizeof(MGA1064_DAC_regs));
-	switch (ACCESS_FBINFO(curr.var.bits_per_pixel)) {
-		case 0:
-			hw->DACreg[POS1064_XMULCTRL] = M1064_XMULCTRL_DEPTH_8BPP | M1064_XMULCTRL_GRAPHICS_PALETIZED;
-			break;
+	if (p->type == FB_TYPE_TEXT) {
+		hw->DACreg[POS1064_XMISCCTRL] = M1064_XMISCCTRL_DAC_EN
+					      | M1064_XMISCCTRL_MFC_VGA
+					      | M1064_XMISCCTRL_DAC_6BIT
+					      | M1064_XMISCCTRL_LUT_EN;
+		hw->DACreg[POS1064_XMULCTRL] = M1064_XMULCTRL_DEPTH_8BPP 
+				             | M1064_XMULCTRL_GRAPHICS_PALETIZED;
+	} else {
+		switch (p->var.bits_per_pixel) {
 		/* case 4: not supported by MGA1064 DAC */
 		case 8:	
 			hw->DACreg[POS1064_XMULCTRL] = M1064_XMULCTRL_DEPTH_8BPP | M1064_XMULCTRL_GRAPHICS_PALETIZED;
 			break;
 		case 16:
-			if (ACCESS_FBINFO(curr.var.green.length) == 5)
+			if (p->var.green.length == 5)
 				hw->DACreg[POS1064_XMULCTRL] = M1064_XMULCTRL_DEPTH_15BPP_1BPP | M1064_XMULCTRL_GRAPHICS_PALETIZED;
 			else
 				hw->DACreg[POS1064_XMULCTRL] = M1064_XMULCTRL_DEPTH_16BPP | M1064_XMULCTRL_GRAPHICS_PALETIZED;
@@ -3278,23 +3225,22 @@ static int DAC1064_init_1(CPMINFO struct matrox_hw_state* hw, struct my_timming*
 			break;
 		default:
 			return 1;	/* unsupported depth */
+		}
 	}
 	hw->DACreg[POS1064_XVREFCTRL] = ACCESS_FBINFO(features.DAC1064.xvrefctrl);
 	hw->DACreg[POS1064_XGENCTRL] &= ~M1064_XGENCTRL_SYNC_ON_GREEN_MASK;
 	hw->DACreg[POS1064_XGENCTRL] |= (m->sync & FB_SYNC_ON_GREEN)?M1064_XGENCTRL_SYNC_ON_GREEN:M1064_XGENCTRL_NO_SYNC_ON_GREEN;
 	hw->DACreg[POS1064_XCURADDL] = ACCESS_FBINFO(features.DAC1064.cursorimage) >> 10;
 	hw->DACreg[POS1064_XCURADDH] = ACCESS_FBINFO(features.DAC1064.cursorimage) >> 18;
-	hw->XMiscCtrl.dac8 = hw->DACreg[POS1064_XMISCCTRL];
-	hw->XMiscCtrl.dac6 = hw->XMiscCtrl.dac8 ^ M1064_XMISCCTRL_DAC_8BIT ^ M1064_XMISCCTRL_DAC_6BIT;
 	return 0;
 }
 
-static int DAC1064_init_2(CPMINFO struct matrox_hw_state* hw, struct my_timming* m) {
+static int DAC1064_init_2(CPMINFO struct matrox_hw_state* hw, struct my_timming* m, struct display* p) {
 	
 	DBG("DAC1064_init_2")
 	
 	DAC1064_setpclk(PMINFO hw, m->pixclock);
-	if (ACCESS_FBINFO(curr.var.bits_per_pixel) > 16) {	/* 256 entries */
+	if (p->var.bits_per_pixel > 16) {	/* 256 entries */
 		int i;
 
 		for (i = 0; i < 256; i++) {
@@ -3302,8 +3248,8 @@ static int DAC1064_init_2(CPMINFO struct matrox_hw_state* hw, struct my_timming*
 			hw->DACpal[i * 3 + 1] = i;
 			hw->DACpal[i * 3 + 2] = i;
 		}
-	} else if (ACCESS_FBINFO(curr.var.bits_per_pixel) > 8) {
-		if (ACCESS_FBINFO(curr.var.green.length) == 5) {	/* 0..31, 128..159 */
+	} else if (p->var.bits_per_pixel > 8) {
+		if (p->var.green.length == 5) {	/* 0..31, 128..159 */
 			int i;
 
 			for (i = 0; i < 32; i++) {
@@ -3399,7 +3345,7 @@ static int MGA1064_init(CPMINFO struct matrox_hw_state* hw, struct my_timming* m
 	
 	DBG("MGA1064_init")
 	
-	if (DAC1064_init_1(PMINFO hw, m)) return 1;
+	if (DAC1064_init_1(PMINFO hw, m, p)) return 1;
 	if (vgaHWinit(PMINFO hw, m, p)) return 1;
 
 	hw->MiscOutReg = 0xCB;
@@ -3410,7 +3356,7 @@ static int MGA1064_init(CPMINFO struct matrox_hw_state* hw, struct my_timming* m
 	if (m->sync & FB_SYNC_COMP_HIGH_ACT) /* should be only FB_SYNC_COMP */
 		hw->CRTCEXT[3] |= 0x40;
 
-	if (DAC1064_init_2(PMINFO hw, m)) return 1;
+	if (DAC1064_init_2(PMINFO hw, m, p)) return 1;
 	return 0;		
 }
 #endif
@@ -3420,7 +3366,7 @@ static int MGAG100_init(CPMINFO struct matrox_hw_state* hw, struct my_timming* m
 
 	DBG("MGAG100_init")
 
-	if (DAC1064_init_1(PMINFO hw, m)) return 1;
+	if (DAC1064_init_1(PMINFO hw, m, p)) return 1;
 	hw->MXoptionReg &= ~0x2000;
 	if (vgaHWinit(PMINFO hw, m, p)) return 1;
 
@@ -3432,7 +3378,7 @@ static int MGAG100_init(CPMINFO struct matrox_hw_state* hw, struct my_timming* m
 	if (m->sync & FB_SYNC_COMP_HIGH_ACT) /* should be only FB_SYNC_COMP */
 		hw->CRTCEXT[3] |= 0x40;
 
-	if (DAC1064_init_2(PMINFO hw, m)) return 1;
+	if (DAC1064_init_2(PMINFO hw, m, p)) return 1;
 	return 0;		
 }
 #endif	/* G100 */
@@ -3444,13 +3390,15 @@ static int Ti3026_init(CPMINFO struct matrox_hw_state* hw, struct my_timming* m,
 	DBG("Ti3026_init")
 
 	memcpy(hw->DACreg, MGADACbpp32, sizeof(hw->DACreg));
-	switch (ACCESS_FBINFO(curr.var.bits_per_pixel)) {
-		case 0:	hw->DACreg[POS3026_XLATCHCTRL] = TVP3026_XLATCHCTRL_8_1;
-			hw->DACreg[POS3026_XTRUECOLORCTRL] = TVP3026_XTRUECOLORCTRL_PSEUDOCOLOR;
-			hw->DACreg[POS3026_XMUXCTRL] = TVP3026_XMUXCTRL_VGA;
-			hw->DACreg[POS3026_XCLKCTRL] = TVP3026_XCLKCTRL_SRC_PLL | TVP3026_XCLKCTRL_DIV4;
-			hw->DACreg[POS3026_XMISCCTRL] = TVP3026_XMISCCTRL_DAC_PUP | TVP3026_XMISCCTRL_DAC_8BIT | TVP3026_XMISCCTRL_PSEL_DIS | TVP3026_XMISCCTRL_PSEL_LOW;
-			break;
+	if (p->type == FB_TYPE_TEXT) {
+		hw->DACreg[POS3026_XLATCHCTRL] = TVP3026_XLATCHCTRL_8_1;
+		hw->DACreg[POS3026_XTRUECOLORCTRL] = TVP3026_XTRUECOLORCTRL_PSEUDOCOLOR;
+		hw->DACreg[POS3026_XMUXCTRL] = TVP3026_XMUXCTRL_VGA;
+		hw->DACreg[POS3026_XCLKCTRL] = TVP3026_XCLKCTRL_SRC_PLL | 
+					       TVP3026_XCLKCTRL_DIV4;
+		hw->DACreg[POS3026_XMISCCTRL] = TVP3026_XMISCCTRL_DAC_PUP | TVP3026_XMISCCTRL_DAC_6BIT | TVP3026_XMISCCTRL_PSEL_DIS | TVP3026_XMISCCTRL_PSEL_LOW;
+	} else {
+		switch (p->var.bits_per_pixel) {
 		case 4:	hw->DACreg[POS3026_XLATCHCTRL] = TVP3026_XLATCHCTRL_16_1;	/* or _8_1, they are same */
 			hw->DACreg[POS3026_XTRUECOLORCTRL] = TVP3026_XTRUECOLORCTRL_PSEUDOCOLOR;
 			hw->DACreg[POS3026_XMUXCTRL] = muxctrl | TVP3026_XMUXCTRL_PIXEL_4BIT;
@@ -3465,7 +3413,7 @@ static int Ti3026_init(CPMINFO struct matrox_hw_state* hw, struct my_timming* m,
 			break;
 		case 16:
 			/* XLATCHCTRL should be _4_1 / _2_1... Why is not? (_2_1 is used everytime) */
-			hw->DACreg[POS3026_XTRUECOLORCTRL] = (ACCESS_FBINFO(curr.var.green.length) == 5)? (TVP3026_XTRUECOLORCTRL_DIRECTCOLOR | TVP3026_XTRUECOLORCTRL_ORGB_1555 ) : (TVP3026_XTRUECOLORCTRL_DIRECTCOLOR | TVP3026_XTRUECOLORCTRL_RGB_565);
+			hw->DACreg[POS3026_XTRUECOLORCTRL] = (p->var.green.length == 5)? (TVP3026_XTRUECOLORCTRL_DIRECTCOLOR | TVP3026_XTRUECOLORCTRL_ORGB_1555 ) : (TVP3026_XTRUECOLORCTRL_DIRECTCOLOR | TVP3026_XTRUECOLORCTRL_RGB_565);
 			hw->DACreg[POS3026_XMUXCTRL] = muxctrl | TVP3026_XMUXCTRL_PIXEL_16BIT;
 			hw->DACreg[POS3026_XCLKCTRL] = TVP3026_XCLKCTRL_SRC_PLL | TVP3026_XCLKCTRL_DIV2;
 			break;
@@ -3481,9 +3429,8 @@ static int Ti3026_init(CPMINFO struct matrox_hw_state* hw, struct my_timming* m,
 			break;
 		default:
 			return 1;	/* TODO: failed */
+		}
 	}
-	hw->XMiscCtrl.dac8 = hw->DACreg[POS3026_XMISCCTRL];
-	hw->XMiscCtrl.dac6 = hw->XMiscCtrl.dac8 ^ TVP3026_XMISCCTRL_DAC_8BIT ^ TVP3026_XMISCCTRL_DAC_6BIT;
 	if (vgaHWinit(PMINFO hw, m, p)) return 1;
 
 	/* set SYNC */
@@ -3510,10 +3457,10 @@ static int Ti3026_init(CPMINFO struct matrox_hw_state* hw, struct my_timming* m,
 
 	/* set interleaving */
 	hw->MXoptionReg &= ~0x00001000;
-	if (ACCESS_FBINFO(curr.var.bits_per_pixel) && isInterleave(MINFO)) hw->MXoptionReg |= 0x00001000;
+	if ((p->type != FB_TYPE_TEXT) && isInterleave(MINFO)) hw->MXoptionReg |= 0x00001000;
 
 	/* set DAC */
-	Ti3026_setpclk(PMINFO hw, m->pixclock, ACCESS_FBINFO(curr.final_bppShift));
+	Ti3026_setpclk(PMINFO hw, m->pixclock, p);
 	return 0;
 }
 #endif	/* CONFIG_FB_MATROX_MILLENIUM */
@@ -3589,7 +3536,8 @@ static int matroxfb_decode_var(CPMINFO struct display* p, struct fb_var_screenin
 		var->xres_virtual = matroxfb_pitch_adjust(PMINFO var->xres_virtual, var->bits_per_pixel);
 		memlen = var->xres_virtual * var->bits_per_pixel * var->yres_virtual / 8;
 		if (memlen > vramlen) {
-			return -EINVAL;	/* out of memory */
+			var->yres_virtual = vramlen * 8 / (var->xres_virtual * var->bits_per_pixel);
+			memlen = var->xres_virtual * var->bits_per_pixel * var->yres_virtual / 8;
 		}
 		/* There is hardware bug that no line can cross 4MB boundary */
 		/* give up for CFB24, it is impossible to easy workaround it */
@@ -3598,10 +3546,10 @@ static int matroxfb_decode_var(CPMINFO struct display* p, struct fb_var_screenin
 			if (var->bits_per_pixel == 24) {
 				/* sorry */
 			} else {
-				int linelen;
-				int m1 = linelen = var->xres_virtual * var->bits_per_pixel / 8;
-				int m2 = PAGE_SIZE;	/* or 128 if you do not need PAGE ALIGNED address */
-				int max_yres;
+				unsigned int linelen;
+				unsigned int m1 = linelen = var->xres_virtual * var->bits_per_pixel / 8;
+				unsigned int m2 = PAGE_SIZE;	/* or 128 if you do not need PAGE ALIGNED address */
+				unsigned int max_yres;
 
 				while (m1) {
 					int t;
@@ -3621,8 +3569,10 @@ static int matroxfb_decode_var(CPMINFO struct display* p, struct fb_var_screenin
 	} else {
 		matrox_text_round(PMINFO var, p);
 #if 0
-/* we must limit pixclock by mclk... MCLK are 66MHz, so pixclock must be < 66MHz */
-/* TBD Mystique, G100, G200 timmings */
+/* we must limit pixclock by mclk... 
+   Millenium I:    66 MHz = 15000
+   Millenium II:   61 MHz = 16300
+   Millenium G200: 83 MHz = 12000 */
 		if (var->pixclock < 15000)
 			var->pixclock = 15000;	/* limit for "normal" gclk & mclk */
 #endif
@@ -3639,11 +3589,11 @@ static int matroxfb_decode_var(CPMINFO struct display* p, struct fb_var_screenin
 
 	if (var->bits_per_pixel == 0) {
 		var->red.offset = 0;
-		var->red.length = 8;
+		var->red.length = 6;
 		var->green.offset = 0;
-		var->green.length = 8;
+		var->green.length = 6;
 		var->blue.offset = 0;
-		var->blue.length = 8;
+		var->blue.length = 6;
 		var->transp.offset = 0;
 		var->transp.length = 0;
 		*visual = MX_VISUAL_PSEUDOCOLOR;
@@ -3836,6 +3786,8 @@ __initfunc(static void ti3026_ramdac_init(WPMINFO struct matrox_hw_state* hw)) {
 	ACCESS_FBINFO(features.pll.in_div_min)   = 2;
 	ACCESS_FBINFO(features.pll.in_div_max)   = 63;
 	ACCESS_FBINFO(features.pll.post_shift_max) = 3;
+	if (ACCESS_FBINFO(devflags.noinit))
+		return;
 	ti3026_setMCLK(PMINFO hw, 60000);
 }
 #endif
@@ -3869,7 +3821,7 @@ __initfunc(static void MGA1064_ramdac_init(WPMINFO struct matrox_hw_state* hw)) 
 	DBG("MGA1064_ramdac_init");
 
 	/* ACCESS_FBINFO(features.DAC1064.vco_freq_min) = 120000; */
-	ACCESS_FBINFO(features.pll.vco_freq_min) = 50000; 
+	ACCESS_FBINFO(features.pll.vco_freq_min) = 62000; 
 	ACCESS_FBINFO(features.pll.ref_freq)     = 14318;
 	ACCESS_FBINFO(features.pll.feed_div_min) = 100;
 	ACCESS_FBINFO(features.pll.feed_div_max) = 127;
@@ -3893,6 +3845,8 @@ __initfunc(static int MGA1064_preinit(WPMINFO struct matrox_hw_state* hw)) {
 	ACCESS_FBINFO(features.accel.has_cacheflush) = 1;
 	ACCESS_FBINFO(cursor.timer.function) = matroxfb_DAC1064_flashcursor;
 
+	if (ACCESS_FBINFO(devflags.noinit)) 
+		return 0;	/* do not modify settings */
 	hw->MXoptionReg &= 0xC0000100;
 	hw->MXoptionReg |= 0x00094E20;
 	if (ACCESS_FBINFO(devflags.novga))
@@ -3925,7 +3879,8 @@ __initfunc(static void MGA1064_reset(WPMINFO struct matrox_hw_state* hw)) {
 
 #ifdef CONFIG_FB_MATROX_G100
 /* BIOS environ */
-static int x7AF4 = 0;    /* flags */
+static int x7AF4 = 0x10;    /* flags, maybe 0x10 = SDRAM, 0x00 = SGRAM??? */
+			/* G100 wants 0x10, G200 SGRAM does not care... */
 #if 0 
 static int def50 = 0;	/* reg50, & 0x0F, & 0x3000 (only 0x0000, 0x1000, 0x2000 (0x3000 disallowed and treated as 0) */
 #endif
@@ -3999,7 +3954,9 @@ __initfunc(static int MGAG100_preinit(WPMINFO struct matrox_hw_state* hw)) {
 	ACCESS_FBINFO(capable.vxres) = vxres_g100;
 	ACCESS_FBINFO(features.accel.has_cacheflush) = 1;
 	ACCESS_FBINFO(cursor.timer.function) = matroxfb_DAC1064_flashcursor;
-	
+
+	if (ACCESS_FBINFO(devflags.noinit))
+		return 0;
 	hw->MXoptionReg &= 0xC0000100;
 	hw->MXoptionReg |= 0x00078020;
 	if (ACCESS_FBINFO(devflags.novga))
@@ -4029,17 +3986,17 @@ __initfunc(static int MGAG100_preinit(WPMINFO struct matrox_hw_state* hw)) {
 		reg50 &= ~0xFF;
 		reg50 |=  0x07;
 		pci_write_config_dword(ACCESS_FBINFO(pcidev), 0x50, reg50);
-#if 0
+		/* it should help with G100 */
 		mga_outb(M_GRAPHICS_INDEX, 6);
 		mga_outb(M_GRAPHICS_DATA, (mga_inb(M_GRAPHICS_DATA) & 3) | 4);
 		mga_setr(M_EXTVGA_INDEX, 0x03, 0x81);
 		mga_setr(M_EXTVGA_INDEX, 0x04, 0x00);
 		mga_writeb(ACCESS_FBINFO(video.vbase), 0x0000, 0xAA);
+		mga_writeb(ACCESS_FBINFO(video.vbase), 0x0800, 0x55);
 		mga_writeb(ACCESS_FBINFO(video.vbase), 0x4000, 0x55);
 		if (mga_readb(ACCESS_FBINFO(video.vbase), 0x0000) != 0xAA) {
 			hw->MXoptionReg &= ~0x1000;
 		}
-#endif
 	} else {
 		hw->MXoptionReg |= 0x00000C00;
 		mga_outl(M_CTLWTST, 0x042450A1);
@@ -4060,8 +4017,9 @@ __initfunc(static void MGAG100_reset(WPMINFO struct matrox_hw_state* hw)) {
 	u_int8_t b;
 
 	DBG("MGAG100_reset")
-	
-	ACCESS_FBINFO(features.pll.vco_freq_min) = 50000;
+
+	/* there are some instabilities if in_div > 19 && vco < 61000 */
+	ACCESS_FBINFO(features.pll.vco_freq_min) = 62000;
 	ACCESS_FBINFO(features.pll.ref_freq)     = 27000;
 	ACCESS_FBINFO(features.pll.feed_div_min) = 7;
 	ACCESS_FBINFO(features.pll.feed_div_max) = 127;
@@ -4087,13 +4045,17 @@ __initfunc(static void MGAG100_reset(WPMINFO struct matrox_hw_state* hw)) {
 			pci_write_config_byte(ibm, PCI_IO_LIMIT, 0x00);	/* ??? */
 		}
 #endif
-		if (x7AF4 & 8) {
-			hw->MXoptionReg |= 0x40;
-			pci_write_config_dword(ACCESS_FBINFO(pcidev), PCI_OPTION_REG, hw->MXoptionReg);
+		if (!ACCESS_FBINFO(devflags.noinit)) {
+			if (x7AF4 & 8) {
+				hw->MXoptionReg |= 0x40;
+				pci_write_config_dword(ACCESS_FBINFO(pcidev), PCI_OPTION_REG, hw->MXoptionReg);
+			}
+			mga_setr(M_EXTVGA_INDEX, 0x06, 0x50);
 		}
-		mga_setr(M_EXTVGA_INDEX, 0x06, 0x50);
 	}
-	DAC1064_setmclk(PMINFO hw, DAC1064_OPT_RESERVED | DAC1064_OPT_MDIV2 | DAC1064_OPT_GDIV3 | DAC1064_OPT_SCLK_PLL, 133333);
+	DAC1064_setmclk(PMINFO hw, DAC1064_OPT_RESERVED | DAC1064_OPT_MDIV2 | DAC1064_OPT_GDIV1 | DAC1064_OPT_SCLK_PLL, 133333);
+	if (ACCESS_FBINFO(devflags.noinit))
+		return;
 	MGAG100_setPixClock(PMINFO 4, 25175);
 	MGAG100_setPixClock(PMINFO 5, 28322);
 	if (x7AF4 & 0x10) {
@@ -4143,7 +4105,6 @@ static void vgaHWrestore(CPMINFO struct matrox_hw_state* hw, struct matrox_hw_st
 		mga_outb(M_ATTR_INDEX, i);
 		mga_outb(M_ATTR_INDEX, hw->ATTR[i]);
 	}
-	outDAC(PMINFO TVP3026_XMISCCTRL, hw->XMiscCtrl.dac8);	/* set to 8bit DAC */
 	mga_outb(M_PALETTE_MASK, 0xFF);
 	mga_outb(M_DAC_REG, 0x00);
 	for (i = 0; i < 768; i++)
@@ -4156,6 +4117,7 @@ static int matrox_setcolreg(unsigned regno, unsigned red, unsigned green,
 			    unsigned blue, unsigned transp,
 			    struct fb_info *fb_info)
 {
+	struct display* p;
 #ifdef CONFIG_FB_MATROX_MULTIHEAD
 	struct matrox_fb_info* minfo = (struct matrox_fb_info*)fb_info;
 #endif
@@ -4177,17 +4139,18 @@ static int matrox_setcolreg(unsigned regno, unsigned red, unsigned green,
 	ACCESS_FBINFO(palette[regno].blue)  = blue;
 	ACCESS_FBINFO(palette[regno].transp) = transp;
 
-	if (ACCESS_FBINFO(curr.var.grayscale)) {
+	p = ACCESS_FBINFO(currcon_display);
+	if (p->var.grayscale) {
 		/* gray = 0.30*R + 0.59*G + 0.11*B */
 		red = green = blue = (red * 77 + green * 151 + blue * 28) >> 8;
 	}
 
-	red = CNVT_TOHW(red, ACCESS_FBINFO(curr.var.red.length));
-	green = CNVT_TOHW(green, ACCESS_FBINFO(curr.var.green.length));
-	blue = CNVT_TOHW(blue, ACCESS_FBINFO(curr.var.blue.length));
-	transp = CNVT_TOHW(transp, ACCESS_FBINFO(curr.var.transp.length));
+	red = CNVT_TOHW(red, p->var.red.length);
+	green = CNVT_TOHW(green, p->var.green.length);
+	blue = CNVT_TOHW(blue, p->var.blue.length);
+	transp = CNVT_TOHW(transp, p->var.transp.length);
 
-	switch (ACCESS_FBINFO(curr.var.bits_per_pixel)) {
+	switch (p->var.bits_per_pixel) {
 #if defined(FBCON_HAS_CFB8) || defined(FBCON_HAS_CFB4) || defined(FBCON_HAS_VGATEXT)
 #ifdef FBCON_HAS_VGATEXT
 	case 0:
@@ -4207,52 +4170,42 @@ static int matrox_setcolreg(unsigned regno, unsigned red, unsigned green,
 #ifdef FBCON_HAS_CFB16	
 	case 16:
 		ACCESS_FBINFO(cmap.cfb16[regno]) =
-			(red << ACCESS_FBINFO(curr.var.red.offset))     | 
-			(green << ACCESS_FBINFO(curr.var.green.offset)) | 
-			(blue << ACCESS_FBINFO(curr.var.blue.offset))   |
-			(transp << ACCESS_FBINFO(curr.var.transp.offset)); /* for 1:5:5:5 */
+			(red << p->var.red.offset)     | 
+			(green << p->var.green.offset) | 
+			(blue << p->var.blue.offset)   |
+			(transp << p->var.transp.offset); /* for 1:5:5:5 */
 		break;
 #endif
 #ifdef FBCON_HAS_CFB24
 	case 24:
 		ACCESS_FBINFO(cmap.cfb24[regno]) =
-			(red   << ACCESS_FBINFO(curr.var.red.offset))   |
-			(green << ACCESS_FBINFO(curr.var.green.offset)) |
-			(blue  << ACCESS_FBINFO(curr.var.blue.offset));
+			(red   << p->var.red.offset)   |
+			(green << p->var.green.offset) |
+			(blue  << p->var.blue.offset);
 		break;
 #endif
 #ifdef FBCON_HAS_CFB32
 	case 32:
 		ACCESS_FBINFO(cmap.cfb32[regno]) =
-			(red   << ACCESS_FBINFO(curr.var.red.offset))   |
-			(green << ACCESS_FBINFO(curr.var.green.offset)) |
-			(blue  << ACCESS_FBINFO(curr.var.blue.offset))  |
-			(transp << ACCESS_FBINFO(curr.var.transp.offset));	/* 8:8:8:8 */
+			(red   << p->var.red.offset)   |
+			(green << p->var.green.offset) |
+			(blue  << p->var.blue.offset)  |
+			(transp << p->var.transp.offset);	/* 8:8:8:8 */
 		break;
 #endif
 	}
 	return 0;
 }
 
-static void do_install_cmap(WPMINFO int con)
+static void do_install_cmap(WPMINFO struct display* dsp)
 {
-	struct display* dsp;
-
 	DBG("do_install_cmap")
 
-	if (con != ACCESS_FBINFO(currcon))
-		return;
-	if (con >= 0)
-		dsp = fb_display+con;
-	else
-		dsp = ACCESS_FBINFO(fbcon.disp);
-	outDAC(PMINFO TVP3026_XMISCCTRL, ACCESS_FBINFO(currenthw)->XMiscCtrl.dac8);
 	if (dsp->cmap.len)
 		fb_set_cmap(&dsp->cmap, 1, matrox_setcolreg, &ACCESS_FBINFO(fbcon));
 	else
 		fb_set_cmap(fb_default_cmap(ACCESS_FBINFO(curr.cmap_len)),
-			    1, matrox_setcolreg, &ACCESS_FBINFO(fbcon));	
-	outDAC(PMINFO TVP3026_XMISCCTRL, ACCESS_FBINFO(currenthw)->XMiscCtrl.dac6);
+			    1, matrox_setcolreg, &ACCESS_FBINFO(fbcon));
 }
 
 #ifdef CONFIG_FB_MATROX_MYSTIQUE
@@ -4387,22 +4340,28 @@ static void Ti3026_restore(WPMINFO struct matrox_hw_state* hw, struct matrox_hw_
 static int matroxfb_get_fix(struct fb_fix_screeninfo *fix, int con,
 			 struct fb_info *info)
 {
-
+	struct display* p;
 	DBG("matroxfb_get_fix")
 
 #define minfo ((struct matrox_fb_info*)info)
+
+	if (con >= 0)
+		p = fb_display + con;
+	else
+		p = ACCESS_FBINFO(fbcon.disp);
+
 	memset(fix, 0, sizeof(struct fb_fix_screeninfo));
 	strcpy(fix->id,"MATROX");
 
 	fix->smem_start = (void*)ACCESS_FBINFO(video.base) + ACCESS_FBINFO(curr.ydstorg.bytes);
 	fix->smem_len = ACCESS_FBINFO(video.len) - ACCESS_FBINFO(curr.ydstorg.bytes);
-	fix->type = ACCESS_FBINFO(curr.video_type);
-	fix->type_aux = 999;
-	fix->visual = ACCESS_FBINFO(curr.visual);
+	fix->type = p->type;
+	fix->type_aux = p->type_aux;
+	fix->visual = p->visual;
 	fix->xpanstep = 8; /* 8 for 8bpp, 4 for 16bpp, 2 for 32bpp */
 	fix->ypanstep = 1;
 	fix->ywrapstep = 0;
-	fix->line_length = (ACCESS_FBINFO(curr.var.xres_virtual) * ACCESS_FBINFO(curr.var.bits_per_pixel)) >> 3;
+	fix->line_length = p->line_length;
 	fix->mmio_start = (void*)ACCESS_FBINFO(mmio.base);
 	fix->mmio_len = ACCESS_FBINFO(mmio.len);
 	fix->accel = ACCESS_FBINFO(devflags.accelerator);
@@ -4413,14 +4372,15 @@ static int matroxfb_get_fix(struct fb_fix_screeninfo *fix, int con,
 static int matroxfb_get_var(struct fb_var_screeninfo *var, int con,
 			 struct fb_info *info)
 {
-
+#define minfo ((struct matrox_fb_info*)info)
 	DBG("matroxfb_get_var")
 	
 	if(con < 0)
-		*var=ACCESS_FBINFO2(info, curr.var);
+		*var=ACCESS_FBINFO(fbcon.disp)->var;
 	else
 		*var=fb_display[con].var;
 	return 0;
+#undef minfo
 }
 
 static int matroxfb_set_var(struct fb_var_screeninfo *var, int con,
@@ -4472,7 +4432,7 @@ static int matroxfb_set_var(struct fb_var_screeninfo *var, int con,
 		display->next_line = display->line_length = (var->xres_virtual * var->bits_per_pixel) >> 3;
 	} else {
 		display->type = FB_TYPE_TEXT;
-		display->type_aux = 999;
+		display->type_aux = ACCESS_FBINFO(devflags.text_type_aux);
 		display->next_line = display->line_length = (var->xres_virtual / (fontwidth(display)?fontwidth(display):8)) * ACCESS_FBINFO(devflags.textstep);
 	}
 	display->can_soft_blank = 1;
@@ -4487,10 +4447,7 @@ static int matroxfb_set_var(struct fb_var_screeninfo *var, int con,
 	if (con == ACCESS_FBINFO(currcon)) {
 		unsigned int pos;
 
-		ACCESS_FBINFO(curr.var) = *var;
-		ACCESS_FBINFO(curr.visual) = visual;
 		ACCESS_FBINFO(curr.cmap_len) = cmap_len;
-		ACCESS_FBINFO(curr.video_type) = display->type;
 		if (display->type == FB_TYPE_TEXT) {
 			/* textmode must be in first megabyte, so no ydstorg allowed */
 			ACCESS_FBINFO(curr.ydstorg.bytes) = 0;
@@ -4500,7 +4457,10 @@ static int matroxfb_set_var(struct fb_var_screeninfo *var, int con,
 			ydstorg += ACCESS_FBINFO(devflags.ydstorg);
 			ACCESS_FBINFO(curr.ydstorg.bytes) = ydstorg;
 			ACCESS_FBINFO(curr.ydstorg.chunks) = ydstorg >> (isInterleave(MINFO)?3:2);
-			ACCESS_FBINFO(curr.ydstorg.pixels) = (ydstorg * 8) / var->bits_per_pixel;
+			if (var->bits_per_pixel == 4)
+				ACCESS_FBINFO(curr.ydstorg.pixels) = ydstorg;
+			else
+				ACCESS_FBINFO(curr.ydstorg.pixels) = (ydstorg * 8) / var->bits_per_pixel;
 		}
 		ACCESS_FBINFO(curr.final_bppShift) = matroxfb_get_final_bppShift(PMINFO var->bits_per_pixel);
 		if (visual == MX_VISUAL_PSEUDOCOLOR) {
@@ -4520,7 +4480,7 @@ static int matroxfb_set_var(struct fb_var_screeninfo *var, int con,
 			struct matrox_hw_state* hw;
 			struct matrox_hw_state* ohw;
 
-			var2my(PMINFO var, &mt);
+			var2my(var, &mt);
 			hw = ACCESS_FBINFO(newhw);
 			ohw = ACCESS_FBINFO(currenthw);
 
@@ -4551,8 +4511,8 @@ static int matroxfb_set_var(struct fb_var_screeninfo *var, int con,
 			ACCESS_FBINFO(cursor.redraw) = 1;
 			ACCESS_FBINFO(currenthw) = hw;
 			ACCESS_FBINFO(newhw) = ohw;
-			matrox_cfbX_init(MINFO);
-			do_install_cmap(PMINFO con);
+			matrox_cfbX_init(PMINFO display);
+			do_install_cmap(PMINFO display);
 #if defined(CONFIG_PPC) && defined(CONFIG_FB_COMPAT_XPMAC)
 			if (console_fb_info == &ACCESS_FBINFO(fbcon)) {
 				int vmode, cmode;
@@ -4605,11 +4565,13 @@ static int matrox_getcolreg(unsigned regno, unsigned *red, unsigned *green,
 static int matroxfb_get_cmap(struct fb_cmap *cmap, int kspc, int con,
 			     struct fb_info *info)
 {
-	struct display* dsp = (con < 0) ? info->disp : fb_display+con;
+#define minfo ((struct matrox_fb_info*)info)
+	struct display* dsp = (con < 0) ? ACCESS_FBINFO(fbcon.disp) 
+					: fb_display + con;
 
 	DBG("matroxfb_get_cmap")
 
-	if (con == ACCESS_FBINFO2(info, currcon)) /* current console? */
+	if (con == ACCESS_FBINFO(currcon)) /* current console? */
 		return fb_get_cmap(cmap, kspc, matrox_getcolreg, info);
 	else if (dsp->cmap.len) /* non default colormap? */
 		fb_copy_cmap(&dsp->cmap, cmap, kspc ? 0 : 2);
@@ -4617,6 +4579,7 @@ static int matroxfb_get_cmap(struct fb_cmap *cmap, int kspc, int con,
 		fb_copy_cmap(fb_default_cmap(matroxfb_get_cmap_len(&dsp->var)),
 			     cmap, kspc ? 0 : 2);
 	return 0;
+#undef minfo
 }
 
 static int matroxfb_set_cmap(struct fb_cmap *cmap, int kspc, int con,
@@ -4636,13 +4599,8 @@ static int matroxfb_set_cmap(struct fb_cmap *cmap, int kspc, int con,
 		if (err)
 			return err;
 	}
-	if (con == ACCESS_FBINFO2(info, currcon)) {			/* current console? */
-		int err;
-
-		outDAC(PMINFO TVP3026_XMISCCTRL, ACCESS_FBINFO(currenthw)->XMiscCtrl.dac8);
-		err = fb_set_cmap(cmap, kspc, matrox_setcolreg, info);
-		outDAC(PMINFO TVP3026_XMISCCTRL, ACCESS_FBINFO(currenthw)->XMiscCtrl.dac6);
-		return err;
+	if (con == ACCESS_FBINFO(currcon)) {			/* current console? */
+		return fb_set_cmap(cmap, kspc, matrox_setcolreg, info);
 	} else
 		fb_copy_cmap(cmap, &dsp->cmap, kspc ? 0 : 1);
 	return 0;
@@ -4681,8 +4639,8 @@ static int matroxfb_switch(int con, struct fb_info *info)
 
 	if (ACCESS_FBINFO(currcon) >= 0) {
 		/* Do we have to save the colormap? */
-		cmap = &fb_display[ACCESS_FBINFO2(info, currcon)].cmap;
-		dprintk(KERN_DEBUG "switch1: con = %d, cmap.len = %d\n", ACCESS_FBINFO2(info, currcon), cmap->len);
+		cmap = &(ACCESS_FBINFO(currcon_display)->cmap);
+		dprintk(KERN_DEBUG "switch1: con = %d, cmap.len = %d\n", ACCESS_FBINFO(currcon), cmap->len);
 
 		if (cmap->len) {
 			dprintk(KERN_DEBUG "switch1a: %p %p %p %p\n", cmap->red, cmap->green, cmap->blue, cmap->transp);
@@ -4695,7 +4653,7 @@ static int matroxfb_switch(int con, struct fb_info *info)
 		}
 	}
 	ACCESS_FBINFO(currcon) = con;
-	ACCESS_FBINFO(currcon_display) = fb_display+con;
+	ACCESS_FBINFO(currcon_display) = fb_display + con;
 	fb_display[con].var.activate = FB_ACTIVATE_NOW;
 #ifdef DEBUG
 	cmap = &fb_display[con].cmap;
@@ -4783,7 +4741,7 @@ static struct { int xres, yres, left, right, upper, lower, hslen, vslen, vfreq; 
 #define RS24bpp		0x6
 #define RSText		0x7
 #define RSText8		0x8
-/* 8-F */
+/* 9-F */
 static struct { struct fb_bitfield red, green, blue, transp; int bits_per_pixel; } colors[] __initdata = {
 	{ {  0, 8, 0}, { 0, 8, 0}, { 0, 8, 0}, {  0, 0, 0},  8 },
 	{ { 10, 5, 0}, { 5, 5, 0}, { 0, 5, 0}, { 15, 1, 0}, 16 },
@@ -4791,8 +4749,8 @@ static struct { struct fb_bitfield red, green, blue, transp; int bits_per_pixel;
 	{ { 16, 8, 0}, { 8, 8, 0}, { 0, 8, 0}, { 24, 8, 0}, 32 },
 	{ {  0, 8, 0}, { 0, 8, 0}, { 0, 8, 0}, {  0, 0, 0},  4 },
 	{ { 16, 8, 0}, { 8, 8, 0}, { 0, 8, 0}, {  0, 0, 0}, 24 },
-	{ {  0, 8, 0}, { 0, 8, 0}, { 0, 8, 0}, {  0, 0, 0},  0 },	/* textmode with (default) VGA8x16 */
-	{ {  0, 8, 0}, { 0, 8, 0}, { 0, 8, 0}, {  0, 0, 0},  0 }	/* textmode hardwired to VGA8x8 */
+	{ {  0, 6, 0}, { 0, 6, 0}, { 0, 6, 0}, {  0, 0, 0},  0 },	/* textmode with (default) VGA8x16 */
+	{ {  0, 6, 0}, { 0, 6, 0}, { 0, 6, 0}, {  0, 0, 0},  0 }	/* textmode hardwired to VGA8x8 */
 };
 
 #define RSCreate(X,Y)	((X) | ((Y) << 8))
@@ -4857,6 +4815,7 @@ static struct { unsigned int vesa; unsigned int info; } *RSptr, vesamap[] __init
 	{ 0x193, RSCreate(RS1152x864,  RS32bpp) },
 	{ 0x11B, RSCreate(RS1280x1024, RS32bpp) },
 	{ 0x19B, RSCreate(RS1408x1056, RS32bpp) },
+	{ 0x11F, RSCreate(RS1600x1200, RS32bpp) },
 #endif
 #ifdef FBCON_HAS_VGATEXT
 	{ 0x002, RSCreate(RS640x400,   RSText)  },	/* 80x25 */
@@ -4882,6 +4841,7 @@ static int nopan = 0;			/* "matrox:nopan" */
 static int no_pci_retry = 0;		/* "matrox:nopciretry" */
 static int novga = 0;			/* "matrox:novga" */
 static int nobios = 0;			/* "matrox:nobios" */
+static int noinit = 0;			/* "matrox:noinit" */
 static int inverse = 0;			/* "matrox:inverse" */
 static int hwcursor = 1;		/* "matrox:nohwcursor" */
 static int blink = 1;			/* "matrox:noblink" */
@@ -4889,7 +4849,7 @@ static int grayscale = 0;		/* "matrox:grayscale" */
 static unsigned int fastfont = 0;	/* "matrox:fastfont:xxxxx" */
 static int dev = -1;			/* "matrox:dev:xxxxx" */
 static unsigned int vesa = 0x101;	/* "matrox:vesa:xxxxx" */
-static unsigned int depth = 0;		/* "matrox:depth:xxxxx" */
+static int depth = -1;			/* "matrox:depth:xxxxx" */
 static unsigned int xres = 0;		/* "matrox:xres:xxxxx" */
 static unsigned int yres = 0;		/* "matrox:yres:xxxxx" */
 static unsigned int upper = 0;		/* "matrox:upper:xxxxx" */
@@ -4994,6 +4954,8 @@ __initfunc(void matroxfb_setup(char *options, int *ints)) {
 				novga = !value;
 			else if (!strcmp(this_opt, "bios"))
 				nobios = !value;
+			else if (!strcmp(this_opt, "init"))
+				noinit = !value;
 			else if (!strcmp(this_opt, "inv24"))
 				inv24 = value;
 			else if (!strcmp(this_opt, "cross4MB"))
@@ -5102,6 +5064,8 @@ __initfunc(static int Ti3026_preinit(WPMINFO struct matrox_hw_state* hw)) {
 	ACCESS_FBINFO(capable.vxres) = isMilleniumII(MINFO)?vxres_mill2:vxres_mill1;
 	ACCESS_FBINFO(cursor.timer.function) = matroxfb_ti3026_flashcursor;
 
+	if (ACCESS_FBINFO(devflags.noinit))
+		return 0;
 	/* preserve VGA I/O, BIOS and PPC */
 	hw->MXoptionReg &= 0xC0000100;
 	hw->MXoptionReg |= 0x002C0000;
@@ -5188,7 +5152,6 @@ static struct video_board vbG200 __initdata		= {0x1000000,	FB_ACCEL_MATROX_MGAG2
 #define	DEVF_MILLENIUM2	0x08
 #define DEVF_CROSS4MB	0x10
 #define DEVF_TEXT4B	0x20
-#define DEVF_RIGHT24	0x40
 static struct board {
 	unsigned short vendor, device, rev, svid, sid;
 	unsigned int flags;
@@ -5199,19 +5162,19 @@ static struct board {
 #ifdef CONFIG_FB_MATROX_MILLENIUM
 	{PCI_VENDOR_ID_MATROX,	PCI_DEVICE_ID_MATROX_MIL,	0xFF,
 		0,			0,
-		DEVF_MILLENIUM | DEVF_TEXT4B | DEVF_RIGHT24,
-		220000,
+		DEVF_MILLENIUM | DEVF_TEXT4B,
+		230000,
 		&vbMillenium,
 		"Millennium (PCI)"},
 	{PCI_VENDOR_ID_MATROX,	PCI_DEVICE_ID_MATROX_MIL_2,	0xFF,
 		0,			0,
-		DEVF_MILLENIUM | DEVF_MILLENIUM2 | DEVF_SWAPS | DEVF_RIGHT24,
+		DEVF_MILLENIUM | DEVF_MILLENIUM2 | DEVF_SWAPS,
 		220000,
 		&vbMillenium2,
 		"Millennium II (PCI)"},
 	{PCI_VENDOR_ID_MATROX,	PCI_DEVICE_ID_MATROX_MIL_2_AGP,	0xFF,
 		0,			0,
-		DEVF_MILLENIUM | DEVF_MILLENIUM2 | DEVF_SWAPS | DEVF_RIGHT24,
+		DEVF_MILLENIUM | DEVF_MILLENIUM2 | DEVF_SWAPS,
 		250000,
 		&vbMillenium2A,
 		"Millennium II (AGP)"},
@@ -5234,45 +5197,51 @@ static struct board {
 	{PCI_VENDOR_ID_MATROX,	PCI_DEVICE_ID_MATROX_G100,	0xFF,
 		PCI_SS_VENDOR_ID_MATROX,	PCI_SS_ID_MATROX_MGA_G100_PCI,
 		DEVF_VIDEO64BIT | DEVF_SWAPS | DEVF_CROSS4MB,
-		220000,
+		230000,
 		&vbG100,
 		"MGA-G100 (PCI)"},
 	{PCI_VENDOR_ID_MATROX,	PCI_DEVICE_ID_MATROX_G100,	0xFF,
 		0,			0,
 		DEVF_VIDEO64BIT | DEVF_SWAPS | DEVF_CROSS4MB,
-		220000,
+		230000,
 		&vbG100,
 		"unknown G100 (PCI)"},
 	{PCI_VENDOR_ID_MATROX,	PCI_DEVICE_ID_MATROX_G100_AGP,	0xFF,
 		PCI_SS_VENDOR_ID_MATROX,	PCI_SS_ID_MATROX_GENERIC,
 		DEVF_VIDEO64BIT | DEVF_SWAPS | DEVF_CROSS4MB,
-		220000,
+		230000,
 		&vbG100,
 		"MGA-G100 (AGP)"},
 	{PCI_VENDOR_ID_MATROX,	PCI_DEVICE_ID_MATROX_G100_AGP,	0xFF,
 		PCI_SS_VENDOR_ID_MATROX,	PCI_SS_ID_MATROX_MGA_G100_AGP,
 		DEVF_VIDEO64BIT | DEVF_SWAPS | DEVF_CROSS4MB,
-		220000,
+		230000,
 		&vbG100,
 		"MGA-G100 (AGP)"},
 	{PCI_VENDOR_ID_MATROX,	PCI_DEVICE_ID_MATROX_G100_AGP,	0xFF,
 		PCI_SS_VENDOR_ID_SIEMENS_NIXDORF,	PCI_SS_ID_SIEMENS_MGA_G100_AGP,
 		DEVF_VIDEO64BIT | DEVF_SWAPS | DEVF_CROSS4MB,
-		220000,
+		230000,
 		&vbG100,
 		"MGA-G100 (AGP)"},
 	{PCI_VENDOR_ID_MATROX,	PCI_DEVICE_ID_MATROX_G100_AGP,	0xFF,
 		PCI_SS_VENDOR_ID_MATROX,	PCI_SS_ID_MATROX_PRODUCTIVA_G100_AGP,
 		DEVF_VIDEO64BIT | DEVF_SWAPS | DEVF_CROSS4MB,
-		220000,
+		230000,
 		&vbG100,
 		"Productiva G100 (AGP)"},
 	{PCI_VENDOR_ID_MATROX,	PCI_DEVICE_ID_MATROX_G100_AGP,	0xFF,
 		0,			0,
 		DEVF_VIDEO64BIT | DEVF_SWAPS | DEVF_CROSS4MB,
-		220000,
+		230000,
 		&vbG100,
 		"unknown G100 (AGP)"},
+	{PCI_VENDOR_ID_MATROX,	PCI_DEVICE_ID_MATROX_G200_PCI,	0xFF,
+		0,			0,
+		DEVF_VIDEO64BIT | DEVF_SWAPS | DEVF_CROSS4MB,
+		250000,
+		&vbG200,
+		"unknown G200 (PCI)"},
 	{PCI_VENDOR_ID_MATROX,	PCI_DEVICE_ID_MATROX_G200_AGP,	0xFF,
 		PCI_SS_VENDOR_ID_MATROX,	PCI_SS_ID_MATROX_GENERIC,
 		DEVF_VIDEO64BIT | DEVF_SWAPS | DEVF_CROSS4MB,
@@ -5282,7 +5251,7 @@ static struct board {
 	{PCI_VENDOR_ID_MATROX,	PCI_DEVICE_ID_MATROX_G200_AGP,	0xFF,
 		PCI_SS_VENDOR_ID_MATROX,	PCI_SS_ID_MATROX_MYSTIQUE_G200_AGP,
 		DEVF_VIDEO64BIT | DEVF_SWAPS | DEVF_CROSS4MB,
-		220000,
+		230000,
 		&vbG200,
 		"Mystique G200 (AGP)"},
 	{PCI_VENDOR_ID_MATROX,	PCI_DEVICE_ID_MATROX_G200_AGP,	0xFF,
@@ -5294,19 +5263,19 @@ static struct board {
 	{PCI_VENDOR_ID_MATROX,	PCI_DEVICE_ID_MATROX_G200_AGP,	0xFF,
 		PCI_SS_VENDOR_ID_MATROX,	PCI_SS_ID_MATROX_MARVEL_G200_AGP,
 		DEVF_VIDEO64BIT | DEVF_SWAPS | DEVF_CROSS4MB,
-		220000,
+		230000,
 		&vbG200,
 		"Marvel G200 (AGP)"},
 	{PCI_VENDOR_ID_MATROX,	PCI_DEVICE_ID_MATROX_G200_AGP,	0xFF,
 		PCI_SS_VENDOR_ID_SIEMENS_NIXDORF,	PCI_SS_ID_SIEMENS_MGA_G200_AGP,
 		DEVF_VIDEO64BIT | DEVF_SWAPS | DEVF_CROSS4MB,
-		220000,
+		230000,
 		&vbG200,
 		"MGA-G200 (AGP)"},
 	{PCI_VENDOR_ID_MATROX,	PCI_DEVICE_ID_MATROX_G200_AGP,	0xFF,
 		0,			0,
 		DEVF_VIDEO64BIT | DEVF_SWAPS,
-		220000,
+		230000,
 		&vbG200,
 		"unknown G200 (AGP)"},
 #endif
@@ -5338,17 +5307,18 @@ __initfunc(static int initMatrox2(WPMINFO struct display* d, struct board* b)) {
 		ACCESS_FBINFO(devflags.vgastep) = 4;
 		ACCESS_FBINFO(devflags.textmode) = 4;
 		ACCESS_FBINFO(devflags.vgastepdisp) = 16;
+		ACCESS_FBINFO(devflags.text_type_aux) = FB_AUX_TEXT_MGA_STEP16;
 	} else {
 		ACCESS_FBINFO(devflags.vgastep) = 8;
 		ACCESS_FBINFO(devflags.textmode) = 1;
 		ACCESS_FBINFO(devflags.vgastepdisp) = 64;
+		ACCESS_FBINFO(devflags.text_type_aux) = FB_AUX_TEXT_MGA_STEP8;
 	}
 	ACCESS_FBINFO(devflags.textstep) = ACCESS_FBINFO(devflags.vgastep) * ACCESS_FBINFO(devflags.textmode);
 	ACCESS_FBINFO(devflags.textvram) = 65536 / ACCESS_FBINFO(devflags.textmode);
 
 	if (ACCESS_FBINFO(capable.cross4MB) < 0)
 		ACCESS_FBINFO(capable.cross4MB) = b->flags & DEVF_CROSS4MB;
-	ACCESS_FBINFO(capable.right24in8bpp) = b->flags & DEVF_RIGHT24;
 	if (b->flags & DEVF_SWAPS) {
 		ctrlptr_phys = ACCESS_FBINFO(pcidev)->base_address[1] & ~0x3FFF;
 		video_base_phys = ACCESS_FBINFO(pcidev)->base_address[0] & ~0x7FFFFF;	/* aligned at 8MB (or 16 for Mill 2) */
@@ -5400,8 +5370,12 @@ __initfunc(static int initMatrox2(WPMINFO struct display* d, struct board* b)) {
 			dprintk(KERN_WARNING "matroxfb: PCI BIOS did not enable device!\n");
 			cmd = (cmd | PCI_COMMAND_MEMORY) & ~PCI_COMMAND_VGA_PALETTE;
 			mga_option &=  0xBFFFFEFF; 
+			/* we must not enable VGA, BIOS if PCI BIOS did not enable device itself */
 			ACCESS_FBINFO(devflags.novga) = 1;
 			ACCESS_FBINFO(devflags.nobios) = 1;
+			/* we must initialize device if PCI BIOS did not enable it.
+			   It probably means that it is second head ... */
+			ACCESS_FBINFO(devflags.noinit) = 0;
 		}
 		mga_option |= MX_OPTION_BSWAP;
 		if (pci_find_device(PCI_VENDOR_ID_INTEL, PCI_DEVICE_ID_INTEL_82437, NULL)) {
@@ -5453,9 +5427,8 @@ __initfunc(static int initMatrox2(WPMINFO struct display* d, struct board* b)) {
 		ACCESS_FBINFO(devflags.ydstorg) = 0;
 #endif
 	}
-	ACCESS_FBINFO(curr.video_type) = FB_TYPE_PACKED_PIXELS;
 	ACCESS_FBINFO(currcon) = -1;
-	ACCESS_FBINFO(currcon_display) = NULL;
+	ACCESS_FBINFO(currcon_display) = d;
 	mga_iounmap(ACCESS_FBINFO(video.vbase));
 	ACCESS_FBINFO(video.base) = video_base_phys;
 	if (mga_ioremap(video_base_phys, ACCESS_FBINFO(video.len), MGA_IOREMAP_FB, &ACCESS_FBINFO(video.vbase))) {
@@ -5513,7 +5486,7 @@ __initfunc(static int initMatrox2(WPMINFO struct display* d, struct board* b)) {
 			vslen = timmings[res].vslen;
 		if (!(fv||fh||maxclk||pixclock))
 			fv = timmings[res].vfreq;
-		if (!depth)
+		if (depth == -1)
 			depth = RSDepth(RSptr->info);
 	}
 	if (sync == -1) {
@@ -5615,19 +5588,13 @@ __initfunc(static int initMatrox2(WPMINFO struct display* d, struct board* b)) {
 #endif
 	{
 		int pixel_size = vesafb_defined.bits_per_pixel;
-		int avamem = ACCESS_FBINFO(video.len_usable);
 
 		vesafb_defined.xres_virtual = matroxfb_pitch_adjust(PMINFO vesafb_defined.xres, pixel_size);
 		if (nopan) {
 			vesafb_defined.yres_virtual = vesafb_defined.yres;
 		} else {
-			if (pixel_size) {
-				vesafb_defined.yres_virtual = (avamem * 8 / (pixel_size * vesafb_defined.xres_virtual)) & ~0x1F;
-			} else {
-				vesafb_defined.yres_virtual = 65536 * 8 / vesafb_defined.xres_virtual;
-			}
-			if (vesafb_defined.yres_virtual < vesafb_defined.yres)
-				vesafb_defined.yres_virtual = vesafb_defined.yres;
+			vesafb_defined.yres_virtual = 65536; /* large enough to be INF, but small enough
+			                                        to yres_virtual * xres_virtual < 2^32 */
 		}
 	}
 	if (matroxfb_set_var(&vesafb_defined, -2, &ACCESS_FBINFO(fbcon))) {
@@ -5706,6 +5673,7 @@ __initfunc(static int matrox_init(void)) {
 				ACCESS_FBINFO(devflags.inverse) = inverse;
 				ACCESS_FBINFO(devflags.novga) = novga;
 				ACCESS_FBINFO(devflags.nobios) = nobios;
+				ACCESS_FBINFO(devflags.noinit) = noinit;
 				ACCESS_FBINFO(devflags.nopciretry) = no_pci_retry;
 				ACCESS_FBINFO(devflags.mga_24bpp_fix) = inv24;
 				ACCESS_FBINFO(devflags.precise_width) = option_precise_width;
@@ -5786,6 +5754,8 @@ MODULE_PARM(novga, "i");
 MODULE_PARM_DESC(novga, "VGA I/O (0x3C0-0x3DF) disabled (0 or 1=disabled) (default=0)");
 MODULE_PARM(nobios, "i");
 MODULE_PARM_DESC(nobios, "Disables ROM BIOS (0 or 1=disabled) (default=do not change BIOS state)"); 
+MODULE_PARM(noinit, "i");
+MODULE_PARM_DESC(noinit, "Disables W/SG/SD-RAM and bus interface initialization (0 or 1=do not initialize) (default=0)");
 MODULE_PARM(inv24, "i");
 MODULE_PARM_DESC(inv24, "Inverts clock polarity for 24bpp and loop frequency > 100MHz (default=do not invert polarity)");
 MODULE_PARM(inverse, "i");
@@ -5798,7 +5768,7 @@ MODULE_PARM(dev, "i");
 MODULE_PARM_DESC(dev, "Multihead support, attach to device ID (0..N) (default=first working)");
 #endif
 MODULE_PARM(vesa, "i");
-MODULE_PARM_DESC(vesa, "Startup videomode (0x100-0x1FF) (default=0x101)");
+MODULE_PARM_DESC(vesa, "Startup videomode (0x000-0x1FF) (default=0x101)");
 MODULE_PARM(xres, "i");
 MODULE_PARM_DESC(xres, "Horizontal resolutioni (px), overrides xres from vesa (default=vesa)");
 MODULE_PARM(yres, "i");
@@ -5820,7 +5790,7 @@ MODULE_PARM_DESC(pixclock, "Pixelclock (ns), overrides pixclock from vesa (defau
 MODULE_PARM(sync, "i");
 MODULE_PARM_DESC(sync, "Sync polarity, overrides sync from vesa (default=vesa)");
 MODULE_PARM(depth, "i");
-MODULE_PARM_DESC(depth, "Color depth (8,15,16,24,32) (default=vesa)");
+MODULE_PARM_DESC(depth, "Color depth (0=text,8,15,16,24,32) (default=vesa)");
 MODULE_PARM(maxclk, "i");
 MODULE_PARM_DESC(maxclk, "Startup maximal clock, 0-999MHz, 1000-999999kHz, 1000000-INF Hz");
 MODULE_PARM(fh, "i");
@@ -5837,7 +5807,7 @@ MODULE_PARM_DESC(fastfont, "Specifies, how much memory should be used for font d
 MODULE_PARM(grayscale, "i");
 MODULE_PARM_DESC(grayscale, "Sets display into grayscale. Works perfectly with paletized videomode (4, 8bpp), some limitations apply to 16, 24 and 32bpp videomodes (default=nograyscale)");
 MODULE_PARM(cross4MB, "i");
-MODULE_PARM_DESC(cross4MB, "Specifies that 4MB boundary can be in middle of line. It cannot at least on Millennium (I/II).");
+MODULE_PARM_DESC(cross4MB, "Specifies that 4MB boundary can be in middle of line. (default=autodetected)");
 
 __initfunc(int init_module(void)) {
 
@@ -5848,9 +5818,7 @@ __initfunc(int init_module(void)) {
 		return 0;
 #endif /* DEBUG */
 
-	if (depth == -1)
-		depth = 0;	/* default */
-	else if (depth == 0)
+	if (depth == 0)
 		depth = RSText;
 	else if (depth == 4)
 		depth = RS4bpp;
@@ -5864,9 +5832,9 @@ __initfunc(int init_module(void)) {
 		depth = RS24bpp;
 	else if (depth == 32)
 		depth = RS32bpp;
-	else {
+	else if (depth != -1) {
 		printk(KERN_ERR "matroxfb: depth %d is not supported, using default\n", depth);
-		depth = 0;
+		depth = -1;
 	}
 	matrox_init();
 	if (!fb_list) return -ENXIO;
