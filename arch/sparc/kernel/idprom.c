@@ -46,12 +46,20 @@ struct Sun_Machine_Models Sun_Machines[NUM_SUN_MACHINES] = {
 void
 sparc_display_systype(unsigned char machtyp)
 {
+	char system_name[128];
 	int i;
 
 	for(i = 0; i<NUM_SUN_MACHINES; i++) {
 		if(Sun_Machines[i].id_machtype == machtyp) {
-			printk("TYPE: %s\n", Sun_Machines[i].name);
-			break;
+			if(machtyp!=(SM_SUN4M_OBP | 0x0)) {
+				printk("TYPE: %s\n", Sun_Machines[i].name);
+				break;
+			} else {
+				prom_getproperty(prom_root_node, "banner-name",
+						 system_name, sizeof(system_name));
+				printk("TYPE: %s\n", system_name);
+				break;
+			}
 		}
 	}
 	if(i == NUM_SUN_MACHINES)
