@@ -813,7 +813,7 @@ static struct net_device *vortex_probe1(int pci_bus, int pci_devfn,
 						     + 15, &vp->ring_dma);
 	/* Make sure rings are 16 byte aligned. */
 	vp->rx_ring = (void *)(((long)vp->priv_addr + 15) & ~15);
-	vp->tx_ring = (struct boom_tx_desc *)(vp->rx_ring + TX_RING_SIZE);
+	vp->tx_ring = (struct boom_tx_desc *)(vp->rx_ring + RX_RING_SIZE);
 	vp->rx_ring_dma = (vp->ring_dma + 15) & ~15;
 	vp->tx_ring_dma = vp->rx_ring_dma + sizeof(struct boom_rx_desc) * RX_RING_SIZE;
 
