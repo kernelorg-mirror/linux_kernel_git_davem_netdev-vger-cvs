@@ -1,4 +1,4 @@
-/* $Id: head.S,v 1.52 1998-06-12 14:54:22 jj Exp $
+/* $Id: head.S,v 1.53 1998-06-15 16:59:35 jj Exp $
  * head.S: Initial boot code for the Sparc64 port of Linux.
  *
  * Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -409,6 +409,12 @@ empty_bad_page:
 
 #include "ttable.S"
 #include "systbls.S"
+
+	.align	1024
+	.globl	swapper_pg_dir
+swapper_pg_dir:
+	.word	0
+
 #include "etrap.S"
 #include "rtrap.S"
 #include "winfixup.S"
@@ -426,3 +432,4 @@ prom_tba:	.xword	0
 __ret_efault:
 	ret
 	 restore %g0, -EFAULT, %o0
+

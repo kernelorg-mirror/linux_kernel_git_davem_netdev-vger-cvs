@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.87 1998-05-22 14:33:15 jj Exp $
+/*  $Id: init.c,v 1.88 1998-06-15 16:59:40 jj Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -769,7 +769,6 @@ out:
 #ifndef __SMP__
 struct pgtable_cache_struct pgt_quicklists;
 #endif
-pgd_t swapper_pg_dir[1];
 
 /* XXX Add __GFP_HIGH to these calls to "fool" page allocator
  * XXX so we don't go to swap so quickly... then do the same
@@ -906,11 +905,12 @@ paging_init(unsigned long start_mem, unsigned long end_mem))
 	extern void setup_tba(void);
 	extern pmd_t swapper_pmd_dir[1024];
 	extern unsigned long irq_init(unsigned long start_mem, unsigned long end_mem);
+	extern unsigned int sparc64_vpte_patchme[1];
 	unsigned long alias_base = phys_base + PAGE_OFFSET;
 	unsigned long pt;
 	unsigned long flags;
 	unsigned long shift = alias_base - ((unsigned long)&empty_zero_page);
-	
+
 	set_bit(0, mmu_context_bmap);
 	/* We assume physical memory starts at some 4mb multiple,
 	 * if this were not true we wouldn't boot up to this point
@@ -943,6 +943,8 @@ paging_init(unsigned long start_mem, unsigned long end_mem))
 	/* Now can init the kernel/bad page tables. */
 	pgd_set(&swapper_pg_dir[0], swapper_pmd_dir + (shift / sizeof(pgd_t)));
 	
+	sparc64_vpte_patchme[0] |= (init_mm.pgd[0] >> 10);
+	
 	start_mem = irq_init(start_mem, end_mem);
 
 	/* We use mempool to create page tables, therefore adjust it up
@@ -953,6 +955,7 @@ paging_init(unsigned long start_mem, unsigned long end_mem))
 	/* Allocate 64M for dynamic DVMA mapping area. */
 	allocate_ptable_skeleton(DVMA_VADDR, DVMA_VADDR + 0x4000000);
 	inherit_prom_mappings();
+	
 
 	/* Ok, we can use our TLB miss and window trap handlers safely. */
 	setup_tba();

@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.83 1998-06-12 14:54:07 jj Exp $
+/* $Id: entry.S,v 1.84 1998-06-15 16:59:36 jj Exp $
  * arch/sparc64/kernel/entry.S:  Sparc64 trap low-level entry points.
  *
  * Copyright (C) 1995,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -28,60 +28,6 @@
 
 	.text
 	.align		32
-	.globl		kernel_vmap_dmiss, kernel_vmap_imiss
-kernel_vmap_dmiss:
-	/* Thank you OBP for using the most convenient part of the
-	 * 64-bit address space for kernel VPTE's... Cholera!
-	 */
-	srlx		%g4, (13 + 10 - 2), %g4
-	sethi		%hi(swapper_pg_dir), %g5
-	lduw		[%g5 + %lo(swapper_pg_dir)], %g5
-	and		%g4, 0xffc, %g4
-	srlx		%g6, 1, %g6
-	and		%g6, 0xffc, %g6
-	lduwa		[%g5 + %g4] ASI_PHYS_USE_EC, %g5
-	brz,pn		%g5, kernel_vmap_dcholera
-
-	 sllx		%g6, 1, %g6
-	ldxa		[%g5 + %g6] ASI_PHYS_USE_EC, %g5
-	brgez,pn	%g5, kernel_vmap_dcholera
-	 stxa		%g5, [%g0] ASI_DTLB_DATA_IN
-	retry
-	nop
-	nop
-	nop
-kernel_vmap_imiss:
-	/* Thank you OBP for using the most convenient part of the
-	 * 64-bit address space for kernel VPTE's... Cholera!
-	 */
-	srlx		%g4, (13 + 10 - 2), %g4
-	sethi		%hi(swapper_pg_dir), %g5
-	lduw		[%g5 + %lo(swapper_pg_dir)], %g5
-	and		%g4, 0xffc, %g4
-	srlx		%g6, 1, %g6
-	and		%g6, 0xffc, %g6
-	lduwa		[%g5 + %g4] ASI_PHYS_USE_EC, %g5
-	brz,pn		%g5, kernel_vmap_icholera
-
-	 sllx		%g6, 1, %g6
-	ldxa		[%g5 + %g6] ASI_PHYS_USE_EC, %g5
-	brgez,pn	%g5, kernel_vmap_icholera
-	 stxa		%g5, [%g0] ASI_ITLB_DATA_IN
-	retry
-
-kernel_vmap_dcholera:
-	rdpr		%pstate, %g5
-	wrpr		%g5, PSTATE_AG|PSTATE_MG, %pstate
-	mov		TLB_TAG_ACCESS, %g4
-	ba,pt		%xcc, sparc64_realfault_common
-	 ldxa		[%g4] ASI_DMMU, %g5
-kernel_vmap_icholera:
-	rdpr		%pstate, %g5
-	wrpr		%g5, PSTATE_AG|PSTATE_MG, %pstate
-	ba,pt		%xcc, sparc64_realfault_common
-	 rdpr		%tpc, %g5
-	nop
-
 
 	/* This is trivial with the new code... */
 	.align		32
