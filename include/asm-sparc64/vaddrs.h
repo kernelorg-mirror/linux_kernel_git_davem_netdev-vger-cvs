@@ -1,4 +1,4 @@
-/* $Id: vaddrs.h,v 1.9 1998-05-11 06:24:04 davem Exp $ */
+/* $Id: vaddrs.h,v 1.10 1998-05-14 13:36:01 jj Exp $ */
 #ifndef _SPARC64_VADDRS_H
 #define _SPARC64_VADDRS_H
 
@@ -12,8 +12,8 @@
 
 /* Everything here must be in the first kernel PGD. */
 #define  DVMA_VADDR     0x0000000100000000ULL  /* Base area of the DVMA on suns */
-#define  DVMA_LEN       0x0000000100000000ULL  /* Size of the DVMA address space */
-#define  DVMA_END       0x0000000200000000ULL
+#define  DVMA_LEN       0x0000000040000000ULL  /* Size of the DVMA address space */
+#define  DVMA_END       0x0000000140000000ULL
 #define  MODULES_VADDR	0x0000000001000000ULL  /* Where to map modules */
 #define  MODULES_LEN	0x000000007f000000ULL
 #define  MODULES_END	0x0000000080000000ULL

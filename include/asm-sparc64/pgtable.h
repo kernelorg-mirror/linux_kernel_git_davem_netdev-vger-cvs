@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.71 1998-05-13 07:00:44 jj Exp $
+/* $Id: pgtable.h,v 1.72 1998-05-14 13:35:58 jj Exp $
  * pgtable.h: SpitFire page table operations.
  *
  * Copyright 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -57,7 +57,7 @@
 #define PTRS_PER_PAGE	(1UL << (PAGE_SHIFT-3))
 
 /* NOTE: TLB miss handlers depend heavily upon where this is. */
-#define VMALLOC_START		0x0000000200000000UL
+#define VMALLOC_START		0x0000000140000000UL
 #define VMALLOC_VMADDR(x)	((unsigned long)(x))
 
 #endif /* !(__ASSEMBLY__) */
@@ -140,11 +140,7 @@
 #ifndef __ASSEMBLY__
 
 extern pte_t __bad_page(void);
-extern pmd_t *__bad_pmd(void);
-extern pte_t *__bad_pte(void);
 
-#define BAD_PMD		__bad_pmd()
-#define BAD_PTE		__bad_pte()
 #define BAD_PAGE	__bad_page()
 
 /* First physical page can be anywhere, the following is needed so that
@@ -538,7 +534,7 @@ extern inline pmd_t * pmd_alloc(pgd_t *pgd, unsigned long address)
 /* Nothing to do on sparc64 :) */
 #define set_pgdir(address, entry)	do { } while(0)
 
-extern pgd_t swapper_pg_dir[1024];
+extern pgd_t swapper_pg_dir[1];
 
 extern inline void SET_PAGE_DIR(struct task_struct *tsk, pgd_t *pgdir)
 {

@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.83 1998-05-11 06:23:54 davem Exp $
+/*  $Id: init.c,v 1.84 1998-05-14 13:35:49 jj Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -55,21 +55,6 @@ extern char __init_begin, __init_end, etext, __bss_start;
  * ZERO_PAGE is a special page that is used for zero-initialized
  * data and COW.
  */
-pmd_t *__bad_pmd(void)
-{
-	pmd_t *pmdp = (pmd_t *) &empty_bad_pmd_table;
-
-	clear_page(pmdp);
-	return pmdp;
-}
-
-pte_t *__bad_pte(void)
-{
-	memset((void *) &empty_bad_pte_table, 0, PAGE_SIZE);
-	return (pte_t *) (((unsigned long)&empty_bad_pte_table) 
-		- ((unsigned long)&empty_zero_page) + phys_base + PAGE_OFFSET);
-}
-
 pte_t __bad_page(void)
 {
 	memset((void *) &empty_bad_page, 0, PAGE_SIZE);
@@ -775,6 +760,7 @@ out:
 #ifndef __SMP__
 struct pgtable_cache_struct pgt_quicklists;
 #endif
+pgd_t swapper_pg_dir[1];
 
 /* XXX Add __GFP_HIGH to these calls to "fool" page allocator
  * XXX so we don't go to swap so quickly... then do the same
@@ -909,6 +895,8 @@ paging_init(unsigned long start_mem, unsigned long end_mem))
 {
 	extern unsigned long phys_base;
 	extern void setup_tba(void);
+	extern pmd_t swapper_pmd_dir[1024];
+	extern pgd_t empty_pg_dir[1024];
 	unsigned long alias_base = phys_base + PAGE_OFFSET;
 	unsigned long pt;
 	unsigned long flags;
@@ -940,10 +928,11 @@ paging_init(unsigned long start_mem, unsigned long end_mem))
 	 * work.
 	 */
 	init_mm.pgd += ((shift) / (sizeof(pgd_t)));
+	
+	memset(swapper_pmd_dir, 0, sizeof(swapper_pmd_dir));
 
 	/* Now can init the kernel/bad page tables. */
-	clear_page(&swapper_pg_dir[0]);
-	clear_page(&empty_bad_pmd_table);
+	pgd_set(&swapper_pg_dir[0], swapper_pmd_dir + (shift / sizeof(pgd_t)));
 
 	/* We use mempool to create page tables, therefore adjust it up
 	 * such that __pa() macros etc. work.
@@ -1101,6 +1090,19 @@ __initfunc(void mem_init(unsigned long start_mem, unsigned long end_mem))
 #endif
 			free_page(addr);
 	}
+	
+#ifndef __SMP__
+	{
+		/* Put empty_pg_dir on pgd_quicklist */
+		extern pgd_t empty_pg_dir[1024];
+		unsigned long addr = empty_pg_dir;
+		
+		memset(empty_pg_dir, 0, sizeof(empty_pg_dir));
+		addr += alias_base;
+		mem_map[MAP_NR(addr)].pprev_hash = 0;
+		free_pgd_fast(addr);
+	}
+#endif
 
 	printk("Memory: %uk available (%dk kernel code, %dk data, %dk init) [%016lx,%016lx]\n",
 	       nr_free_pages << (PAGE_SHIFT-10),
