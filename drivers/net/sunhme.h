@@ -552,6 +552,9 @@ struct happy_meal {
 
 	struct net_device_stats	  net_stats;      /* Statistical counters              */
 	struct linux_sbus_device *happy_sbus_dev; /* ;-)                               */
+#ifdef CONFIG_PCI
+	struct pci_dev		 *happy_pci_dev;
+#endif
 	struct device            *dev;            /* Backpointer                       */
 	struct happy_meal        *next_module;
 };
@@ -568,7 +571,7 @@ struct happy_meal {
 #define HFLAG_RXCV                0x00000100      /* XXX RXCV ENABLE                   */
 #define HFLAG_INIT                0x00000200      /* Init called at least once         */
 #define HFLAG_LINKUP              0x00000400      /* 1 = Link is up                    */
-#define HFLAT_PCI                 0x00000800      /* PCI based Happy Meal              */
+#define HFLAG_PCI                 0x00000800      /* PCI based Happy Meal              */
 
 #define HFLAG_20_21  (HFLAG_POLLENABLE | HFLAG_FENABLE)
 #define HFLAG_NOT_A0 (HFLAG_POLLENABLE | HFLAG_FENABLE | HFLAG_LANCE | HFLAG_RXCV)
@@ -588,6 +591,42 @@ static inline struct sk_buff *happy_meal_alloc_skb(unsigned int length, int gfp_
 			skb_reserve(skb, offset);
 	}
 	return skb;
+}
+
+/* Register/DMA access stuff, used to cope with differences between
+ * PCI and SBUS happy meals.
+ */
+extern inline u32 kva_to_hva(struct happy_meal *hp, char *addr)
+{
+#ifdef CONFIG_PCI
+	if(hp->happy_flags & HFLAG_PCI)
+		return (u32) virt_to_bus((volatile void *)addr);
+	else
+#endif
+		return (u32) ((unsigned long)addr);
+}
+
+extern inline unsigned int hme_read32(struct happy_meal *hp,
+				      volatile unsigned int *reg)
+{
+#ifdef CONFIG_PCI
+	if(hp->happy_flags & HFLAG_PCI)
+		return readl((unsigned long)reg);
+	else
+#endif
+		return *reg;
+}
+
+extern inline void hme_write32(struct happy_meal *hp,
+			       volatile unsigned int *reg,
+			       unsigned int val)
+{
+#ifdef CONFIG_PCI
+	if(hp->happy_flags & HFLAG_PCI)
+		writel(val, (unsigned long)reg);
+	else
+#endif
+		*reg = val;
 }
 
 #endif /* !(_SUNHME_H) */
