@@ -1,4 +1,4 @@
-/* $Id: rtrap.S,v 1.32 1997-08-20 10:25:43 jj Exp $
+/* $Id: rtrap.S,v 1.33 1997-08-21 09:13:22 davem Exp $
  * rtrap.S: Preparing for return from trap on Sparc V9.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -53,8 +53,8 @@ rtrap:		sethi			%hi(bh_active), %l2
 		 wr			%g5, 0, %gsr
 		ldda			[%sp + PTREGS_OFF + TRACEREG_SZ + 0x080] %asi, %f32
 		ldda			[%sp + PTREGS_OFF + TRACEREG_SZ + 0x0c0] %asi, %f48
-1:		ldx			[%sp + PTREGS_OFF + TRACEREG_SZ + 0x100], %fsr
-		membar			#Sync
+1:		membar			#Sync
+		ldx			[%sp + PTREGS_OFF + TRACEREG_SZ + 0x100], %fsr
 rt_continue:	ld			[%g6 + AOFF_task_tss + AOFF_thread_ctx], %l0
 		ldx			[%sp + PTREGS_OFF + PT_V9_G1], %g1
 		ldx			[%sp + PTREGS_OFF + PT_V9_G2], %g2
@@ -201,8 +201,8 @@ check_user_wins:brz,pt			%o2, 1f
 		fmuld			%f0, %f2, %f26
 		faddd			%f0, %f2, %f28
 		fmuld			%f0, %f2, %f30
-		ldx			[%sp + PTREGS_OFF + TRACEREG_SZ + 0x100], %fsr
 		membar			#Sync
+		ldx			[%sp + PTREGS_OFF + TRACEREG_SZ + 0x100], %fsr
 		ba,pt			%xcc, rt_continue
 		 wr			%g0, FPRS_FEF, %fprs
 2:		membar			#StoreLoad | #LoadLoad
@@ -227,16 +227,16 @@ check_user_wins:brz,pt			%o2, 1f
 		fmuld			%f32, %f34, %f58
 		faddd			%f32, %f34, %f60
 		fmuld			%f32, %f34, %f62
-		ldx			[%sp + PTREGS_OFF + TRACEREG_SZ + 0x100], %fsr
 		membar			#Sync
+		ldx			[%sp + PTREGS_OFF + TRACEREG_SZ + 0x100], %fsr
 		ba,pt			%xcc, rt_continue
 		 wr			%g0, FPRS_FEF, %fprs
 3:		ldda			[%sp + PTREGS_OFF + TRACEREG_SZ + 0x000] %asi, %f0
 		ldda			[%sp + PTREGS_OFF + TRACEREG_SZ + 0x040] %asi, %f16
 		ldda			[%sp + PTREGS_OFF + TRACEREG_SZ + 0x080] %asi, %f32
 		ldda			[%sp + PTREGS_OFF + TRACEREG_SZ + 0x0c0] %asi, %f48
-		ldx			[%sp + PTREGS_OFF + TRACEREG_SZ + 0x100], %fsr
 		membar			#Sync
+		ldx			[%sp + PTREGS_OFF + TRACEREG_SZ + 0x100], %fsr
 		ba,pt			%xcc, rt_continue
 		 wr			%g0, FPRS_FEF, %fprs
 

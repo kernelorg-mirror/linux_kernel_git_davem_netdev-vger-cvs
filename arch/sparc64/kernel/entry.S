@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.62 1997-08-19 14:18:00 jj Exp $
+/* $Id: entry.S,v 1.63 1997-08-21 09:13:20 davem Exp $
  * arch/sparc64/kernel/entry.S:  Sparc64 trap low-level entry points.
  *
  * Copyright (C) 1995,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -234,6 +234,7 @@ do_fpdis:
 	membar		#Sync
 fpdis_exit:
 	stxa		%g5, [%g3] ASI_DMMU
+	flush		%g2
 fpdis_exit2:
 	wr		%g7, 0, %gsr
 	ldx		[%g1], %fsr

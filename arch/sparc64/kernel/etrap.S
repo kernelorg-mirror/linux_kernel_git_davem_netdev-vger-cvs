@@ -1,4 +1,4 @@
-/* $Id: etrap.S,v 1.36 1997-08-19 14:26:41 jj Exp $
+/* $Id: etrap.S,v 1.37 1997-08-21 09:13:18 davem Exp $
  * etrap.S: Preparing for entry into the kernel on Sparc V9.
  *
  * Copyright (C) 1996, 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -100,11 +100,11 @@ etrap_irq:	rdpr			%tstate, %g1						! Single 	Group
 		stda			%f0, [%sp + FPU_OFF + 0x000] %asi			! Store		Group
 		stda			%f16, [%sp + FPU_OFF + 0x040] %asi			! Store		Group
 		andcc			%l0, FPRS_DU, %g0					! IEU1
-		be,a,pn			%icc, 6f						! CTI
-		 membar			#Sync							! Memory
-4:		stda			%f32, [%sp + FPU_OFF + 0x080] %asi			! Store
+		be,pn			%icc, 5f						! CTI
+		 nop										! IEU0		Group
+4:		stda			%f32, [%sp + FPU_OFF + 0x080] %asi			! Store		Group
 		stda			%f48, [%sp + FPU_OFF + 0x0c0] %asi			! Store		Group
-		membar			#Sync							! Memory	
+5:		membar			#Sync							! Memory	
 6:		wr			%g0, 0x0, %fprs						! Single	Group+4bubbles
 		wrpr			%g0, 0x0, %tl						! Single	Group+4bubbles
 		mov			%g1, %l1						! IEU0		Group
