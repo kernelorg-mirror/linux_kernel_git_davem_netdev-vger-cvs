@@ -1,5 +1,5 @@
 /*
- *  $Id: init.c,v 1.121 1998/09/13 04:30:26 davem Exp $
+ *  $Id: init.c,v 1.122 1998/09/18 09:15:06 paulus Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -1089,13 +1089,15 @@ __initfunc(void mem_init(unsigned long start_mem, unsigned long end_mem))
 	}
 	phys_avail.n_regions = 0;
 
+#ifdef CONFIG_BLK_DEV_INITRD
 	/* if we are booted from BootX with an initial ramdisk,
 	   make sure the ramdisk pages aren't reserved. */
 	if (initrd_start) {
 		for (a = initrd_start; a < initrd_end; a += PAGE_SIZE)
 			clear_bit(PG_reserved, &mem_map[MAP_NR(a)].flags);
 	}
-
+#endif /* CONFIG_BLK_DEV_INITRD */
+	
 	/* free the prom's memory - no-op on prep */
 	for (i = 0; i < prom_mem.n_regions; ++i) {
 		a = (unsigned long) __va(prom_mem.regions[i].address);
