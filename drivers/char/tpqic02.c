@@ -1,4 +1,4 @@
-/* $Id: tpqic02.c,v 1.10 1997/01/26 07:13:20 davem Exp $
+/* $Id: tpqic02.c,v 1.11 1997/04/03 08:47:22 davem Exp $
  *
  * Driver for tape drive support for Linux-i386
  *
@@ -89,6 +89,7 @@
 #include <linux/tpqic02.h>
 #include <linux/mm.h>
 #include <linux/malloc.h>
+#include <linux/init.h>
  
 #include <asm/dma.h>
 #include <asm/system.h>
@@ -133,8 +134,8 @@ static volatile struct mtget ioctl_status;	/* current generic status */
 
 static volatile struct tpstatus tperror;	/* last drive status */
 
-static char rcs_revision[] = "$Revision: 1.10 $";
-static char rcs_date[] = "$Date: 1997/01/26 07:13:20 $";
+static char rcs_revision[] = "$Revision: 1.11 $";
+static char rcs_date[] = "$Date: 1997/04/03 08:47:22 $";
 
 /* Flag bits for status and outstanding requests.
  * (Could all be put in one bit-field-struct.)
@@ -2866,10 +2867,7 @@ static int qic02_get_resources(void)
     return 0;
 } /* qic02_get_resources */
 
-#ifdef MODULE
-static
-#endif
-int qic02_tape_init(void)
+__initfunc(static int qic02_tape_init(void))
 {
     if (TPSTATSIZE != 6)
     {

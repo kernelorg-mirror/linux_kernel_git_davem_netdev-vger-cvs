@@ -19,6 +19,7 @@
 #include <linux/kernel.h>
 #include <linux/types.h>
 #include <linux/sched.h>
+#include <linux/init.h>
 #include <asm/irq.h>
 #include <asm/setup.h>
 #ifdef CONFIG_AMIGA
@@ -160,7 +161,7 @@ static struct lp_struct tab = {
 	NULL,
 };
 
-int lp_internal_init(void)
+__initfunc(int lp_internal_init(void))
 {
 #ifdef CONFIG_AMIGA
   if (MACH_IS_AMIGA && AMIGAHW_PRESENT(AMI_PARALLEL))

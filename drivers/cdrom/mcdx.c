@@ -49,7 +49,7 @@
 
 #if RCS
 static const char *mcdx_c_version
-		= "$Id: mcdx.c,v 1.21 1997/01/26 07:12:59 davem Exp $";
+		= "$Id: mcdx.c,v 1.22 1997/04/03 08:46:07 davem Exp $";
 #endif
 
 #include <linux/version.h>
@@ -63,6 +63,7 @@ static const char *mcdx_c_version
 #include <linux/ioport.h>
 #include <linux/mm.h>
 #include <linux/malloc.h>
+#include <linux/init.h>
 #include <asm/io.h>
 #include <asm/uaccess.h>
 
@@ -910,7 +911,7 @@ int check_mcdx_media_change(kdev_t full_dev)
 	return 1;
 }
 
-void mcdx_setup(char *str, int *pi)
+__initfunc(void mcdx_setup(char *str, int *pi))
 {
 	if (pi[0] > 0) mcdx_drive_map[0][0] = pi[1];
 	if (pi[0] > 1) mcdx_drive_map[0][1] = pi[2];
@@ -1160,7 +1161,7 @@ void cleanup_module(void)
 
 /* Support functions ************************************************/
 
-int mcdx_init(void)
+__initfunc(int mcdx_init(void))
 {
 	int drive;
 
@@ -1170,7 +1171,7 @@ int mcdx_init(void)
 	xwarn("Version 2.14(hs) \n");
 #endif
 
-	xwarn("$Id: mcdx.c,v 1.21 1997/01/26 07:12:59 davem Exp $\n");
+	xwarn("$Id: mcdx.c,v 1.22 1997/04/03 08:46:07 davem Exp $\n");
 
 	/* zero the pointer array */
 	for (drive = 0; drive < MCDX_NDRIVES; drive++)

@@ -301,7 +301,8 @@ unregister_framebuffer(int node)
 	return 0;
 }
 
-__initfunc(void fbmem_init(void))
+__initfunc(void
+fbmem_init(void))
 {
 	if (register_chrdev(FB_MAJOR,"fb",&fb_fops))
 		printk("unable to get major %d for fb devs\n", FB_MAJOR);
