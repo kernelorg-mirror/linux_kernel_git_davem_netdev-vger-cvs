@@ -546,7 +546,9 @@ probe_devices(unsigned long mem_start)
 #ifdef DEBUG_PROBE_DEVICES
   printk("Mapping in auxiliary IO register.\n");
 #endif
+#if 0
   sparc_alloc_io((char *) AUXIO_IOADDR, (char *) AUXIO_VADDR, 0x4, "auxio");
+#endif
 
   nd = prom_node_root;
   str = prom_getstr(nd, "device_type");
