@@ -1,4 +1,4 @@
-/* $Id: fault.c,v 1.22 1998-09-17 11:05:08 jj Exp $
+/* $Id: fault.c,v 1.23 1998-09-18 19:50:41 davem Exp $
  * arch/sparc64/mm/fault.c: Page fault handlers for the 64-bit Sparc.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -100,7 +100,9 @@ void unhandled_fault(unsigned long address, struct task_struct *tsk,
 	       (unsigned long) tsk->mm->context);
 	printk(KERN_ALERT "tsk->mm->pgd = %016lx\n",
 	       (unsigned long) tsk->mm->pgd);
+	lock_kernel();
 	die_if_kernel("Oops", regs);
+	unlock_kernel();
 }
 
 asmlinkage int lookup_fault(unsigned long pc, unsigned long ret_pc, 
@@ -146,7 +148,6 @@ asmlinkage void do_sparc64_fault(struct pt_regs *regs, unsigned long address, in
 	static int lastwrite, lockcnt;
 #endif
 
-	lock_kernel();
 	down(&mm->mmap_sem);
 #ifdef DEBUG_LOCKUPS
 	if (regs->tpc == lastpc && address == lastaddr && write == lastwrite) {
@@ -186,7 +187,7 @@ good_area:
 	}
 	handle_mm_fault(current, vma, address, write);
 	up(&mm->mmap_sem);
-	goto out;
+	return;
 	/*
 	 * Something tried to access memory that isn't in our memory map..
 	 * Fix it, but check if it's kernel or user first..
@@ -223,16 +224,14 @@ bad_area:
 				regs->tpc = fixup;
 				regs->tnpc = regs->tpc + 4;
 				regs->u_regs[UREG_G2] = g2;
-				goto out;
+				return;
 			}
 		} else {
 			current->tss.sig_address = address;
 			current->tss.sig_desc = SUBSIG_NOMAPPING;
 			force_sig(SIGSEGV, current);
-			goto out;
+			return;
 		}
 		unhandled_fault (address, current, regs);
 	}
-out:
-	unlock_kernel();
 }
