@@ -1,5 +1,5 @@
 #
-#  $Id: Makefile.kernel,v 1.1 1996/11/07 13:07:40 fritz Exp $
+#  $Id: Makefile,v 1.1 1997/03/22 02:01:22 fritz Exp $
 #  Copyright (C) 1996  SpellCaster Telecommunications Inc.
 #
 #  This program is free software; you can redistribute it and/or modify

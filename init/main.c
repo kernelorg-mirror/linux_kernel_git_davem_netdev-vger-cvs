@@ -169,9 +169,6 @@ static void no_initrd(char *s,int *ints);
 #ifdef CONFIG_ISDN_DRV_ICN
 extern void icn_setup(char *str, int *ints);
 #endif
-#ifdef CONFIG_ISDN_DRV_TELES
-extern void teles_setup(char *str, int *ints);
-#endif
 #ifdef CONFIG_ISDN_DRV_HISAX
 extern void HiSax_setup(char *str, int *ints);
 #endif
@@ -458,9 +455,6 @@ struct {
 #endif
 #ifdef CONFIG_ISDN_DRV_ICN
 	{ "icn=", icn_setup },
-#endif
-#ifdef CONFIG_ISDN_DRV_TELES
-	{ "teles=", teles_setup },
 #endif
 #ifdef CONFIG_ISDN_DRV_HISAX
        { "hisax=", HiSax_setup },
