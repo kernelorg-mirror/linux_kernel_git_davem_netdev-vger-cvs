@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.154 2000-08-09 00:00:15 davem Exp $
+/*  $Id: init.c,v 1.155 2000-09-09 00:02:19 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996-1999 David S. Miller (davem@caip.rutgers.edu)
@@ -1029,7 +1029,7 @@ void __init paging_init(void)
 		zones_size[ZONE_DMA] = npages;
 		zholes_size[ZONE_DMA] = npages - pages_avail;
 
-		free_area_init_node(0, NULL, zones_size,
+		free_area_init_node(0, NULL, NULL, zones_size,
 				    phys_base, zholes_size);
 	}
 
