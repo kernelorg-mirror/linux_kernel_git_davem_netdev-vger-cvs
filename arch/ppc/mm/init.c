@@ -982,6 +982,11 @@ ioremap(unsigned long addr, unsigned long size)
 	return (void *) addr;
 }
 
+void iounmap(unsigned long addr, unsigned long size)
+{
+	printk("iounmap()\n");
+}
+
 void
 map_page(struct task_struct *tsk, unsigned long va,
 	 unsigned long pa, int flags)

@@ -409,8 +409,8 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
   puts("Cksum: ");  puthex(cksum);  puts("\n");
   puts("Loaded at: ");  puthex(load_addr); puts(" ");  puthex(num_words+load_addr);
   puts("\n");
-  puts("Boot code relocated to: ");  puthex(start); puts(" ");
-  puthex(num_words+start);
+  puts("Boot code relocated to: ");  puthex((unsigned long)start); puts(" ");
+  puthex((unsigned long)(num_words+start));
   puts("\n");
   if (residual) {
     _bcopy((char *)residual, (char *)&hold_residual, sizeof(hold_residual));
