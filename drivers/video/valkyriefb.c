@@ -3,6 +3,9 @@
  *
  *  Created 8 August 1998 by Martin Costabel and Kevin Schoedel
  *
+ *  Vmode-switching changes and vmode 15/17 modifications created 29 August
+ *  1998 by Barry Nathan <barryn@pobox.com>.
+ *
  *  Derived directly from:
  *
  *   controlfb.c -- frame buffer device for the PowerMac 'control' display
@@ -226,8 +229,9 @@ static int valkyrie_set_var(struct fb_var_screeninfo *var, int con,
 	 */
 #define DIRTY(x) (p->var.x != var->x)
 	depthchange = DIRTY(bits_per_pixel);
+	/* adding "&& !DIRTY(pixclock)" corrects vmode-switching problems */
 	if(!DIRTY(xres) && !DIRTY(yres) && !DIRTY(xres_virtual) &&
-	   !DIRTY(yres_virtual) && !DIRTY(bits_per_pixel)) {
+	   !DIRTY(yres_virtual) && !DIRTY(bits_per_pixel) && !DIRTY(pixclock)) {
 	   	valkyrie_par_to_var(&par, var);
 		p->var = disp->var = *var;
 		return 0;
@@ -339,7 +343,7 @@ static int valkyriefb_updatevar(int con, struct fb_info *info)
 static void valkyriefb_blank(int blank_mode, struct fb_info *info)
 {
 /*
- *  Blank the screen if blank_mode != 0, else unblank. If blank == NULL
+ *  Blank the screen if blank_mode != 0, else unblank. If blank_mode == NULL
  *  then the caller blanks by setting the CLUT (Color Look Up Table) to all
  *  black. Return 0 if blanking succeeded, != 0 if un-/blanking failed due
  *  to e.g. a video mode which doesn't support it. Implements VESA suspend
@@ -534,7 +538,7 @@ __initfunc(static void init_valkyrie(struct fb_info_valkyrie *p))
 }
 
 static void valkyrie_set_par(const struct fb_par_valkyrie *par,
-								  struct fb_info_valkyrie *p)
+			     struct fb_info_valkyrie *p)
 {
 	struct valkyrie_regvals	*init;
 	volatile struct valkyrie_regs *valkyrie_regs = p->valkyrie_regs;
@@ -655,12 +659,39 @@ static int read_valkyrie_sense(struct fb_info_valkyrie *p)
  */
 static int valkyrie_var_to_par(struct fb_var_screeninfo *var,
 	struct fb_par_valkyrie *par, const struct fb_info *fb_info)
+
+/* [bkn] I did a major overhaul of this function.
+ *
+ * Much of the old code was "swiped by jonh from atyfb.c". Because
+ * macmodes has mac_var_to_vmode, I felt that it would be better to
+ * rework this function to use that, instead of reinventing the wheel to
+ * add support for vmode 17. This was reinforced by the fact that
+ * the previously swiped atyfb.c code is no longer there.
+ *
+ * So, I swiped and adapted platinum_var_to_par (from platinumfb.c), replacing
+ * most, but not all, of the old code in the process. One side benefit of
+ * swiping the platinumfb code is that we now have more comprehensible error
+ * messages when a vmode/cmode switch fails. (Most of the error messages are
+ * platinumfb.c, but I added two of my own, and I also changed some commas
+ * into colons to make the messages more consistent with other Linux error
+ * messages.) In addition, I think the new code *might* fix some vmode-
+ * switching oddities, but I'm not sure.
+ *
+ * There may be some more opportunities for cleanup in here, but this is a
+ * good start...
+ */
+
 {
-	int xres = var->xres;
-	int yres = var->yres;
 	int bpp = var->bits_per_pixel;
 	struct valkyrie_regvals *init;
 	struct fb_info_valkyrie *p = (struct fb_info_valkyrie *) fb_info;
+
+    /* these are old variables that are no longer needed with my new code
+       [bkn]
+
+	int xres = var->xres;
+	int yres = var->yres;
+     */
 
     /*
      *  Get the video params out of 'var'. If a value doesn't fit, round it up,
@@ -670,73 +701,56 @@ static int valkyrie_var_to_par(struct fb_var_screeninfo *var,
      *  yres, xres_virtual, yres_virtual, xoffset, yoffset, grayscale,
      *  bitfields, horizontal timing, vertical timing.
      */
-	/* swiped by jonh from atyfb.c */
-	if (xres <= 640 && yres <= 480){
-		if (var->pixclock > 39000)
-			par->vmode = VMODE_640_480_60;	/* 5: 640x480, 60Hz */
-		else
-			par->vmode = VMODE_640_480_67;	/* 6: 640x480, 67Hz */
-	}
-	else if (xres <= 800 && yres <= 600){
-		if (var->bits_per_pixel == 16)
-			par->vmode = VMODE_800_600_60;	/* 10: 800x600, 60Hz */
-		else
-			par->vmode = VMODE_800_600_72;	/* 11: 800x600, 72Hz */
-	}
-	else if (xres <= 832 && yres <= 624)
-		par->vmode = VMODE_832_624_75;		/* 13: 832x624, 75Hz */
-	else if (xres <= 1024 && yres <= 768) {
-		if (var->pixclock > 15000)
-			par->vmode = VMODE_1024_768_60;	/* 15: 1024x768, 72Hz */
-		else
-			par->vmode = VMODE_1024_768_70;	/* 15: 1024x768, 72Hz */
-	}
-#if 0
-	else if (xres <= 1152 && yres <= 870)
-		par->vmode = VMODE_1152_870_75;		/* 1152x870, 75Hz */
-	else if (xres <= 1280 && yres <= 960)
-		par->vmode = VMODE_1280_960_75;		/* 1280x960, 75Hz */
-	else if (xres <= 1280 && yres <= 1024)
-		par->vmode = VMODE_1280_1024_75;	/* 1280x1024, 75Hz */
-#endif
-	else
-		return -EINVAL;
 
-	if (par->vmode <= 0 || valkyrie_reg_init[par->vmode-1] == NULL) {
-		printk(KERN_ERR "valkyrie_var_to_par, vmode %d not valid.\n",
-			par->vmode);
+	if(mac_var_to_vmode(var, &par->vmode, &par->cmode) != 0) {
+		printk(KERN_ERR "valkyrie_var_to_par: mac_var_to_vmode unsuccessful.\n");
+		printk(KERN_ERR "valkyrie_var_to_par: var->xres = %d\n", var->xres);
+		printk(KERN_ERR "valkyrie_var_to_par: var->yres = %d\n", var->yres);
+		printk(KERN_ERR "valkyrie_var_to_par: var->xres_virtual = %d\n", var->xres_virtual);
+		printk(KERN_ERR "valkyrie_var_to_par: var->yres_virtual = %d\n", var->yres_virtual);
+		printk(KERN_ERR "valkyrie_var_to_par: var->bits_per_pixel = %d\n", var->bits_per_pixel);
+		printk(KERN_ERR "valkyrie_var_to_par: var->pixclock = %d\n", var->pixclock);
+		printk(KERN_ERR "valkyrie_var_to_par: var->vmode = %d\n", var->vmode);
 		return -EINVAL;
 	}
-	xres = valkyrie_reg_init[par->vmode-1]->hres;
-	yres = valkyrie_reg_init[par->vmode-1]->vres;
 
-	if (var->xres_virtual > xres || var->yres_virtual > yres
+	/* Check if we know about the wanted video mode */
+	if(!valkyrie_reg_init[par->vmode-1]) {
+		printk(KERN_ERR "valkyrie_var_to_par: vmode %d not valid.\n", par->vmode);
+		return -EINVAL;
+	}
+
+	par->xres = var->xres;
+	par->yres = var->yres;
+	par->xoffset = 0;
+	par->yoffset = 0;
+	par->vxres = par->xres;
+	par->vyres = par->yres;
+	
+	if (var->xres_virtual > var->xres || var->yres_virtual > var->yres
 		|| var->xoffset != 0 || var->yoffset != 0) {
 		return -EINVAL;
 	}
-
-	par->xres = xres;
-	par->yres = yres;
-	par->vxres = xres;
-	par->vyres = yres;
-	par->xoffset = 0;
-	par->yoffset = 0;
 
 	if (bpp <= 8)
 		par->cmode = CMODE_8;
 	else if (bpp <= 16)
 		par->cmode = CMODE_16;
-	else
+	else {
+		printk(KERN_ERR "valkyrie_var_to_par: cmode %d not supported.\n", par->cmode);
 		return -EINVAL;
+	}
 
-	/* Check if we know about the wanted video mode */
 	init = valkyrie_reg_init[par->vmode-1];
-	if (init == NULL)
+	if (init->pitch[par->cmode] == 0) {
+		printk(KERN_ERR "valkyrie_var_to_par: vmode %d does not support cmode %d.\n", par->vmode, par->cmode);
 		return -EINVAL;
+	}
 
-	if (init->pitch[par->cmode] == 0
-	 || valkyrie_vram_reqd(par->vmode, par->cmode) > p->total_vram)
+	if (valkyrie_vram_reqd(par->vmode, par->cmode) > p->total_vram) {
+		printk(KERN_ERR "valkyrie_var_to_par: not enough ram for vmode %d, cmode %d.\n", par->vmode, par->cmode);
 		return -EINVAL;
+	}
 
 	return 0;
 }
