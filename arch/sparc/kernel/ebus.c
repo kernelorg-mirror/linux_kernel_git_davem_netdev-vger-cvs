@@ -1,4 +1,4 @@
-/* $Id: ebus.c,v 1.5 1999-09-11 23:06:16 zaitcev Exp $
+/* $Id: ebus.c,v 1.6 1999-10-18 01:46:41 zaitcev Exp $
  * ebus.c: PCI to EBus bridge device.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -23,9 +23,8 @@
 #include <asm/bpp.h>
 
 #undef PROM_DEBUG
-#undef DEBUG_FILL_EBUS_DEV
 
-#ifdef PROM_DEBUG
+#ifdef 0	/* separate from PROM_DEBUG for the sake of PROLL */
 #define dprintk prom_printf
 #else
 #define dprintk printk
@@ -165,11 +164,12 @@ void __init fill_ebus_device(int node, struct linux_ebus_device *dev)
 /*
  * XXX Now as we have regions, why don't we make an on-demand allocation...
  */
+		dev->resource[i].start = 0;
 		if ((baseaddr = dev->bus->self->resource[n].start +
 		    regs[i].phys_addr) != 0) {
-			if ((baseaddr = (unsigned long)sparc_alloc_io(baseaddr,
-			    0, regs[i].reg_size, dev->prom_name, 0, 0)) == 0) {
-				panic("ebus: unable sparc_alloc_io for dev %s",
+			/* dev->resource[i].name = dev->prom_name; */	/* aliases */
+			if ((baseaddr = ioremap(baseaddr, regs[i].reg_size)) == 0) {
+				panic("ebus: unable to remap dev %s",
 				    dev->prom_name);
 			}
 		}

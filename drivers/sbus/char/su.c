@@ -1,4 +1,4 @@
-/* $Id: su.c,v 1.29 1999-09-28 03:33:06 davem Exp $
+/* $Id: su.c,v 1.30 1999-10-18 01:47:04 zaitcev Exp $
  * su.c: Small serial driver for keyboard/mouse interface on sparc32/PCI
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -2220,7 +2220,7 @@ done:
  */
 static __inline__ void __init show_su_version(void)
 {
-	char *revision = "$Revision: 1.29 $";
+	char *revision = "$Revision: 1.30 $";
 	char *version, *p;
 
 	version = strchr(revision, ' ');
@@ -2279,8 +2279,12 @@ autoconfig(struct su_struct *info)
 		return;
 	}
 	prom_apply_obio_ranges(&reg0, 1);
-	if ((info->port = (unsigned long) sparc_alloc_io(reg0.phys_addr,
-	    0, reg0.reg_size, "su-regs", reg0.which_io, 0)) == 0) {
+	if (reg0.which_io != 0) {	/* Just in case... */
+		prom_printf("su: bus number nonzero: 0x%x:%x\n",
+		    reg0.which_io, reg0.phys_addr);
+		return;
+	}
+	if ((info->port = ioremap(reg0.phys_addr, reg0.reg_size)) == 0) {
 		prom_printf("su: cannot map\n");
 		return;
 	}

@@ -110,7 +110,6 @@ void __init dvma_init(struct sbus_bus *sbus)
 		dma->node = dma->sdev->prom_node;
 		
 		init_one_dvma(dma, num_dma++);
-		
 	}
 }
 
@@ -122,6 +121,7 @@ void __init sun4_dvma_init(void)
 {
 	struct sbus_dma *dma;
 	struct sbus_dma *dchain;
+	struct resource r;
 
 	if(sun4_dma_physaddr) {
 		dma = kmalloc(sizeof(struct sbus_dma), GFP_ATOMIC);
@@ -132,8 +132,9 @@ void __init sun4_dvma_init(void)
 		/* Only one DMA device */
 		dma_chain = dma;
 
-		dma->regs = sbus_ioremap(sun4_dma_physaddr, 0,
-					 PAGE_SIZE, "dma");
+		memset(&r, 0, sizeof(r));
+		r.start = sun4_dma_physaddr;
+		dma->regs = sbus_ioremap(&r, 0, PAGE_SIZE, "dma");
 
 		/* No prom node */
 		dma->node = 0x0;

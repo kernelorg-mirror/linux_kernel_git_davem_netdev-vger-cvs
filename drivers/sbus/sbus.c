@@ -1,4 +1,4 @@
-/* $Id: sbus.c,v 1.82 1999-10-15 22:37:24 zaitcev Exp $
+/* $Id: sbus.c,v 1.83 1999-10-18 01:47:01 zaitcev Exp $
  * sbus.c:  SBus support routines.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -214,14 +214,16 @@ static void __init sbus_do_child_siblings(int start_node,
 	}
 }
 
-static void __init sbus_bus_ranges_init(int prom_node, struct sbus_bus *sbus)
+/*
+ * XXX This functions appears to be a distorted version of
+ * prom_sbus_ranges_init(), with all sun4d stuff cut away.
+ * Ask DaveM what is going on here, how is sun4d supposed to work... XXX
+ */
+static void __init sbus_bus_ranges_init(int parent_node, struct sbus_bus *sbus)
 {
 	int len;
 
-#ifdef __sparc_v9__
-	prom_node = sbus->prom_node;
-#endif
-	len = prom_getproperty(prom_node, "ranges",
+	len = prom_getproperty(sbus->prom_node, "ranges",
 			       (char *) sbus->sbus_ranges,
 			       sizeof(sbus->sbus_ranges));
 	if (len == -1 || len == 0) {

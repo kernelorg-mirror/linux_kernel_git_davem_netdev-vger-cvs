@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.77 1999-09-11 15:37:41 anton Exp $ */
+/* $Id: system.h,v 1.78 1999-10-18 01:47:13 zaitcev Exp $ */
 #include <linux/config.h>
 
 #ifndef __SPARC_SYSTEM_H
@@ -84,6 +84,12 @@ extern void fpsave(unsigned long *fpregs, unsigned long *fsr,
 #define SWITCH_DO_LAZY_FPU if(last_task_used_math != next) next->thread.kregs->psr&=~PSR_EF;
 #endif
 
+/*
+ * Flush windows so that the VM switch which follows
+ * would not pull the stack from under us.
+ *
+ * SWITCH_ENTER and SWITH_DO_LAZY_FPU do not work yet (e.g. SMP does not work)
+ */
 #define prepare_to_switch() do { \
 	__asm__ __volatile__( \
 	".globl\tflush_patch_switch\nflush_patch_switch:\n\t" \
@@ -110,6 +116,7 @@ extern void fpsave(unsigned long *fpregs, unsigned long *fsr,
 	extern struct task_struct *current_set[NR_CPUS];				\
 	SWITCH_ENTER									\
 	SWITCH_DO_LAZY_FPU								\
+	next->active_mm->cpu_vm_mask |= (1 << smp_processor_id());			\
 	task_pc = ((unsigned long) &&here) - 0x8;					\
 	__asm__ __volatile__(								\
 	"mov	%%g6, %%g3\n\t"								\
@@ -146,17 +153,23 @@ extern void fpsave(unsigned long *fpregs, unsigned long *fsr,
 	"o3");										\
 here:  } while(0)
 
-/* Changing the IRQ level on the Sparc.   We now avoid writing the psr
- * whenever possible.
+/*
+ * Changing the IRQ level on the Sparc.
  */
 extern __inline__ void setipl(unsigned long __orig_psr)
 {
+	/* P3: added masking of CWP */
 	__asm__ __volatile__("
+		rd	%%psr, %%g1
+		nop; nop;
+		andn	%0, %1, %0
+		and	%%g1, %1, %%g1
+		or	%%g1, %0, %0
 		wr	%0, 0x0, %%psr
 		nop; nop; nop
 "		: /* no outputs */
-		: "r" (__orig_psr)
-		: "memory", "cc");
+		: "r" (__orig_psr), "i" (PSR_CWP)
+		: "g1", "memory", "cc");
 }
 
 extern __inline__ void __cli(void)

@@ -140,23 +140,19 @@ struct fb_var_screeninfo default_var_1280x1024 __initdata = {
 
 /*
  *   Memory-mapped I/O functions for Sparc PCI
+ *
+ * On sparc we happen to access I/O with memory mapped functions too.
  */ 
-static inline unsigned char pci_inb (struct fb_info_iga *info, 
-				     unsigned int reg) 
-{
-	return *(volatile unsigned char*)(info->io_base + reg);
-}
-static inline void pci_outb (struct fb_info_iga *info, unsigned char c,
-			     unsigned int reg) 
-{
-	*(volatile unsigned char*)(info->io_base + reg) = c;
-}
+#define pci_inb(info, reg)        readb(info->io_base+(reg))
+#define pci_outb(info, val, reg)  writeb(info->io_base+(reg), val)
+
 static inline unsigned int iga_inb(struct fb_info_iga *info,
 				   unsigned int reg, unsigned int idx )
 {
         pci_outb(info, idx, reg);
         return pci_inb(info, reg + 1);
 }
+
 static inline void iga_outb(struct fb_info_iga *info, unsigned char val,
 			    unsigned int reg, unsigned int idx )
 {
@@ -669,27 +665,37 @@ int __init igafb_init(void)
 		return -ENXIO;
 	}
 
-        pcibios_read_config_dword(0, pdev->devfn,
-                                  PCI_BASE_ADDRESS_0, 
-                                  (unsigned int*)&addr);
+	addr = pdev->resource[0].start;
 	if (!addr)
 		return -ENXIO;
 	info->frame_buffer_phys = addr & PCI_BASE_ADDRESS_MEM_MASK;
 
 #ifdef __sparc__
+	/*
+	 * The following is sparc specific and this is why:
+	 *
+	 * IGS2000 has its I/O memory mapped and we want
+	 * to generate memory cycles on PCI, e.g. do ioremap(),
+	 * then readb/writeb() as in Documentation/IO-mapping.txt.
+	 *
+	 * IGS1682 is more traditional, it responds to PCI I/O
+	 * cycles, so we want to access it with inb()/outb().
+	 *
+	 * On sparc, PCIC converts CPU memory access within
+	 * phys window 0x3000xxxx into PCI I/O cycles. Therefore
+	 * we may use readb/writeb to access them with IGS1682.
+	 *
+	 * We do not take io_base_phys from resource[n].start
+	 * on IGS1682 because that chip is BROKEN. It does not
+	 * have a base register for I/O. We just "know" what its
+	 * I/O addresses are.
+	 */
 	if (iga2000) {
 		info->io_base_phys = info->frame_buffer_phys | 0x00800000;
-		info->io_base = (int) sparc_alloc_io(info->io_base_phys,
-		    NULL, 0x1000, "iga", 0, 0);
 	} else {
-		/*
-		 * XXX 0x30000000 is PCIC translations base for I/O addresses.
-		 * How about a nice symbolic constant somewhere?
-		 */
-		info->io_base_phys = 0x30000000;
-		info->io_base = (int) sparc_alloc_io(info->io_base_phys,
-		    NULL, 0x1000, "iga", 0, 0);
+		info->io_base_phys = 0x30000000;	/* XXX */
 	}
+	info->io_base = (int) ioremap(info->io_base_phys, 0x1000);
 	if (!info->io_base) {
                 kfree(info);
 		return -ENXIO;

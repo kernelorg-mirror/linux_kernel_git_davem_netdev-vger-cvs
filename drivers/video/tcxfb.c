@@ -1,4 +1,4 @@
-/* $Id: tcxfb.c,v 1.9 1999-09-21 14:39:07 davem Exp $
+/* $Id: tcxfb.c,v 1.10 1999-10-18 01:47:07 zaitcev Exp $
  * tcxfb.c: TCX 24/8bit frame buffer driver
  *
  * Copyright (C) 1996,1998 Jakub Jelinek (jj@ultra.linux.cz)
@@ -23,6 +23,7 @@
 
 #include <video/sbusfb.h>
 #include <asm/io.h>
+#include <asm/sbus.h>
 
 #include <video/fbcon-cfb8.h>
 
@@ -237,7 +238,7 @@ char __init *tcxfb_init(struct fb_info_sbusfb *fb)
 #endif
 
 	lowdepth = prom_getbool (fb->prom_node, "tcx-8-bit");
-	
+
 	if (lowdepth) {
 		strcpy(fb->info.modename, "TCX8");
 		strcpy(fix->id, "TCX8");
@@ -247,7 +248,7 @@ char __init *tcxfb_init(struct fb_info_sbusfb *fb)
 	}
 	fix->line_length = fb->var.xres_virtual;
 	fix->accel = FB_ACCEL_SUN_TCX;
-	
+
 	disp->scrollmode = SCROLL_YREDRAW;
 	if (!disp->screen_base) {
 		disp->screen_base = (char *)
@@ -256,17 +257,17 @@ char __init *tcxfb_init(struct fb_info_sbusfb *fb)
 	}
 	disp->screen_base += fix->line_length * fb->y_margin + fb->x_margin;
 	fb->s.tcx.tec = (struct tcx_tec *)
-		sbus_ioremap(sdev->resource[7], 0,
+		sbus_ioremap(&sdev->resource[7], 0,
 			     sizeof(struct tcx_tec), "tcx tec");
 	fb->s.tcx.thc = (struct tcx_thc *)
-		sbus_ioremap(sdev->resource[9], 0,,
+		sbus_ioremap(&sdev->resource[9], 0,
 			     sizeof(struct tcx_thc), "tcx thc");
 	fb->s.tcx.bt = (struct bt_regs *)
-		sbus_ioremap(sdev->resource[8], 0, 
+		sbus_ioremap(&sdev->resource[8], 0, 
 			     sizeof(struct bt_regs), "tcx dac");
 	if (!lowdepth) {
 		fb->s.tcx.cplane = (u32 *)
-			sbus_ioremap(sdev->resource[4], 0, 
+			sbus_ioremap(&sdev->resource[4], 0, 
 				     type->fb_size * sizeof(u32), "tcx cplane");
 		type->fb_depth = 24;
 		fb->switch_from_graph = tcx_switch_from_graph;

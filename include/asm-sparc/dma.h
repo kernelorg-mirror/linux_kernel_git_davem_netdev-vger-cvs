@@ -1,4 +1,4 @@
-/* $Id: dma.h,v 1.32 1999-09-21 14:39:13 davem Exp $
+/* $Id: dma.h,v 1.33 1999-10-18 01:47:08 zaitcev Exp $
  * include/asm-sparc/dma.h
  *
  * Copyright 1995 (C) David S. Miller (davem@caip.rutgers.edu)
@@ -192,6 +192,7 @@ extern void dvma_init(struct sbus_bus *);
 	if(DMA_ISBROKEN(dma)) DMA_INTSON(dregs); \
    } while(0)
 
+#if 0	/* P3 this stuff is inline in ledma.c:init_restart_ledma() */
 /* Pause until counter runs out or BIT isn't set in the DMA condition
  * register.
  */
@@ -225,6 +226,7 @@ extern __inline__ void sparc_dma_pause(struct sparc_dma_registers *regs,
 	if(dma->revision>dvmarev1) regs->cond_reg |= DMA_3CLKS;            \
 	dma->running = 0;                                                  \
 } while(0)
+#endif
 
 #define for_each_dvma(dma) \
         for((dma) = dma_chain; (dma); (dma) = (dma)->next)
