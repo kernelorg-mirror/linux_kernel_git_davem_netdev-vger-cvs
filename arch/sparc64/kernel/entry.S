@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.3 1997-03-21 12:33:29 jj Exp $
+/* $Id: entry.S,v 1.4 1997-03-23 03:56:48 davem Exp $
  * arch/sparc64/kernel/entry.S:  Sparc64 trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -30,15 +30,14 @@ kernel_da_MMU_miss:
 	/* I-cache line 0 */
 	sllx		%g1, 2, %g4			! begin pmd_offset formation
 	ldxa		[%g0] ASI_DMMU_TSB_8KB_PTR, %g1	! get 8KB pointer bits
-	sethi		%hi(kernel_pgd), %g5		! prepare pgd offset
 	and		%g3, %g2, %g3			! get offset
-	ldxa		[%g5 + %g3] ASI_PHYS_USE_EC, %g5! load pgd
+	ldxa		[%g7 + %g3] ASI_PHYS_USE_EC, %g5! load pgd
 	and		%g4, %g2, %g3			! and now mask it
 	ldxa		[%g5 + %g3] ASI_PHYS_USE_EC, %g4! load pmd
 	srlx		%g1, 1, %g1			! shift right to get pte_offset
 	xor		%g6, _PAGE_P, %g5		! prepare P bit masking
-	/* I-cache line 1 */
 	ldxa		[%g4 + %g1] ASI_PHYS_USE_EC, %g3! load pte
+	/* I-cache line 1 */
 	and		%g5, _PAGE_P, %g5		! 2nd step of P bit masking
 	brgez,pn	%g3, sparc64_dtlb_refbit_catch	! is valid bit clear? longer processing is then needed
 	 andn		%g3, %g5, %g3			! ok, mask P bit off, if KERNEL_DS

@@ -1,4 +1,4 @@
-/* $Id: dtlb_miss.S,v 1.7 1997-03-21 12:33:30 jj Exp $
+/* $Id: dtlb_miss.S,v 1.8 1997-03-23 03:56:47 davem Exp $
  * dtlb_miss.S:	Data TLB miss code, this is included directly
  *              into the trap table.
  *
@@ -50,8 +50,13 @@
 	 */
 
 	/* I-cache line 0 */
+#if 1 /* FUCK, lets get this shit working first. */
+	b	dtlb_miss_slow
+	 nop
+#else
 	ldxa		[%g0] ASI_DMMU, %g1		! grab Tag Target either way
 	sllx		%g1, 22, %g5			! mask off context
+#endif
 	brlz,pn		%g5, 3f				! special kernel processing
 	 srlx		%g1, 8, %g3			! put high vaddr bits in place
 1:

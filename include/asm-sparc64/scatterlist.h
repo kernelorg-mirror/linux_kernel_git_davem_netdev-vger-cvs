@@ -1,4 +1,4 @@
-/* $Id: scatterlist.h,v 1.1 1996-12-26 14:22:32 davem Exp $ */
+/* $Id: scatterlist.h,v 1.2 1997-03-23 03:57:05 davem Exp $ */
 #ifndef _SPARC64_SCATTERLIST_H
 #define _SPARC64_SCATTERLIST_H
 
@@ -13,6 +13,6 @@ struct scatterlist {
     char * dvma_address; /* A place to hang host-specific addresses at. */
 };
 
-#define ISA_DMA_THRESHOLD ((0x100000000) + PAGE_OFFSET)
+#define ISA_DMA_THRESHOLD ((0xe0000000) + PAGE_OFFSET)
 
 #endif /* !(_SPARC64_SCATTERLIST_H) */

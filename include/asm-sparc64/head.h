@@ -1,8 +1,8 @@
-/* $Id: head.h,v 1.9 1997-03-20 15:33:30 jj Exp $ */
+/* $Id: head.h,v 1.10 1997-03-23 03:57:02 davem Exp $ */
 #ifndef _SPARC64_HEAD_H
 #define _SPARC64_HEAD_H
 
-#define KERNBASE    0xfffff80000000000
+#define KERNBASE    0xFFFFFC0000000000
 #define BOOT_KERNEL b sparc64_boot; nop; nop; nop; nop; nop; nop; nop;
 
 #define CLEAN_WINDOW							\

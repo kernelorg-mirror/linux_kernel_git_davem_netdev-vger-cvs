@@ -1,4 +1,4 @@
-/* $Id: itlb_miss.S,v 1.6 1997-03-21 12:33:31 jj Exp $
+/* $Id: itlb_miss.S,v 1.7 1997-03-23 03:56:50 davem Exp $
  * itlb_miss.S:	Instruction TLB miss code, this is included directly
  *              into the trap table.
  *
@@ -47,17 +47,20 @@
 	 */
 
 	/* I-cache line 0 */
+#if 1 /* FUCK, lets get this shit working first. */
+	b	itlb_miss_slow
+	 nop
+#else
 	ldxa		[%g0] ASI_IMMU, %g1		! grab Tag Target
 	sllx		%g1, 22, %g4			! mask off context
-	sethi		%hi(kernel_pgd), %g5		! if kernel
-	movrgez		%g4, %g7, %g5			! if not
+#endif
 	srlx		%g1, 8, %g3			! put high vaddr bits in place
 	and		%g3, %g2, %g3			! get offset
-	ldxa		[%g5 + %g3] ASI_PHYS_USE_EC, %g5! load pgd
+	ldxa		[%g7 + %g3] ASI_PHYS_USE_EC, %g5! load pgd
 	sllx		%g1, 2, %g4			! begin pmd_offset formation
-	/* I-cache line 1 */
 	and		%g4, %g2, %g3			! and now mask it
 	ldxa		[%g5 + %g3] ASI_PHYS_USE_EC, %g4! load pmd
+	/* I-cache line 1 */
 	ldxa		[%g0] ASI_IMMU_TSB_8KB_PTR, %g1	! get 8KB pointer bits
 	srlx		%g1, 1, %g1			! shift right to get pte_offset
 	ldxa		[%g4 + %g1] ASI_PHYS_USE_EC, %g2! load pte
@@ -65,9 +68,10 @@
 	 stxa		%g2, [%g0] ASI_ITLB_DATA_IN	! nope, load TTE into ITLB
 
 	ba,a,pt		%xcc, sparc64_itlb_refbit_catch	! longer processing needed
-	/* I-cache line 2 */
 1:
 	retry						! return from trap
-	nop; nop; nop; nop; nop; nop; nop;
-	/* I-cache line 3 */
+	nop
+	/* I-cache line 2 */
 	nop; nop; nop; nop; nop; nop; nop; nop;
+	/* I-cache line 3 */
+	nop; nop; nop; nop; nop; nop;

@@ -1,4 +1,4 @@
-/* $Id: processor.h,v 1.12 1997-03-21 12:33:44 jj Exp $
+/* $Id: processor.h,v 1.13 1997-03-23 03:57:04 davem Exp $
  * include/asm-sparc64/processor.h
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -82,7 +82,7 @@ struct thread_struct {
 #define SPARC_FLAG_NEWSIGNALS   0x4    /* task wants new-style signals */
 #define SPARC_FLAG_32BIT        0x8    /* task is older 32-bit binary */
 
-#define INIT_MMAP { &init_mm, 0xfffff80000000000, 0xfffffc0000000000, \
+#define INIT_MMAP { &init_mm, 0xfffffc0000000000, 0xfffffc0001000000, \
 		    PAGE_SHARED , VM_READ | VM_WRITE | VM_EXEC }
 
 #define INIT_TSS  {							\

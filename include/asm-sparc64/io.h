@@ -1,4 +1,4 @@
-/* $Id: io.h,v 1.5 1997-03-18 18:04:00 jj Exp $ */
+/* $Id: io.h,v 1.6 1997-03-23 03:57:03 davem Exp $ */
 #ifndef __SPARC64_IO_H
 #define __SPARC64_IO_H
 
@@ -100,7 +100,7 @@ extern __inline__ void unmapioaddr(unsigned long virt_addr)
 
 extern void *sparc_alloc_io (void *, void *, int, char *, unsigned, int);
 extern void sparc_free_io (void *, int);
-extern void *sparc_dvma_malloc (int, char *);
+extern void *sparc_dvma_malloc (int, char *, char **);
 
 #define virt_to_phys(x) __pa((unsigned long)(x))
 #define phys_to_virt(x) __va((unsigned long)(x))

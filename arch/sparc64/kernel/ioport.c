@@ -1,4 +1,4 @@
-/* $Id: ioport.c,v 1.2 1997-03-18 17:59:31 jj Exp $
+/* $Id: ioport.c,v 1.3 1997-03-23 03:56:50 davem Exp $
  * ioport.c:  Simple io mapping allocator.
  *
  * Copyright (C) 1995,1996 David S. Miller (davem@caip.rutgers.edu)
@@ -103,8 +103,11 @@ void sparc_free_io (void *virtual, int len)
  * at addresses above DVMA_VADDR it will grab them, this way it does not
  * now have to know the peculiarities of where to read the Lance data
  * from. (for example)
+ *
+ * Returns CPU visible address for the buffer returned, dvma_addr is
+ * set to the DVMA visible address.
  */
-void *sparc_dvma_malloc (int len, char *name)
+void *sparc_dvma_malloc (int len, char *name, char **dvma_addr)
 {
 	unsigned long vaddr, base_address;
 
@@ -128,6 +131,9 @@ void *sparc_dvma_malloc (int len, char *name)
 	dvma_next_free = PAGE_ALIGN(dvma_next_free+len);
 
 	request_region(base_address, len, name);
+
+	/* XXX do this right... -DaveM */
+	*dvma_addr = (char *)base_address;
 
 	return (void *) base_address;
 }

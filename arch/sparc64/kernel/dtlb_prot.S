@@ -1,4 +1,4 @@
-/* $Id: dtlb_prot.S,v 1.7 1997-03-21 12:33:29 jj Exp $
+/* $Id: dtlb_prot.S,v 1.8 1997-03-23 03:56:47 davem Exp $
  * dtlb_prot.S:	Data TLB protection code, this is included directly
  *              into the trap table.
  *
@@ -52,26 +52,28 @@
 	/* I-cache line 0 */
 	ldxa		[%g0] ASI_DMMU, %g1
 	sllx		%g1, 22, %g4
-	sethi		%hi(kernel_pgd), %g5
-	movrgez		%g4, %g7, %g5
 	srlx		%g1, 8, %g3
 	and		%g3, %g2, %g3
-	ldxa		[%g5 + %g3] ASI_PHYS_USE_EC, %g5
+	ldxa		[%g7 + %g3] ASI_PHYS_USE_EC, %g5
 	sllx		%g1, 2, %g4
-	/* I-cache line 1 */
 	and		%g4, %g2, %g3
 	ldxa		[%g5 + %g3] ASI_PHYS_USE_EC, %g4
+
+	/* I-cache line 1 */
 	ldxa		[%g0] ASI_DMMU_TSB_8KB_PTR, %g1
 	srlx		%g1, 1, %g1
 	ldxa		[%g4 + %g1] ASI_PHYS_USE_EC, %g3
 	andcc		%g3, _PAGE_WRITE, %g0
 	be,pn		%xcc, sparc64_dtlb_fault
 	 or		%g3, (_PAGE_WRITE|_PAGE_W|_PAGE_MODIFIED|_PAGE_ACCESSED), %g3
-	/* I-cache line 2 */
+
 	/* Blamo... */
 	stxa		%g3, [%g4 + %g1] ASI_PHYS_USE_EC
 	stxa		%g3, [%g0] ASI_DTLB_DATA_IN
+
+	/* I-cache line 2 */
 	retry
-	nop; nop; nop; nop; nop;
+	nop; nop; nop; nop; nop; nop; nop;
+
 	/* I-cache line 3 */
-	nop; nop; nop; nop; nop; nop; nop; nop;
+	nop; nop; nop; nop; nop; nop;

@@ -1,4 +1,4 @@
-/* $Id: dma.h,v 1.3 1997-03-14 21:05:36 jj Exp $
+/* $Id: dma.h,v 1.4 1997-03-23 03:57:01 davem Exp $
  * include/asm-sparc64/dma.h
  *
  * Copyright 1996 (C) David S. Miller (davem@caip.rutgers.edu)
@@ -17,7 +17,7 @@
  * things can compile.
  */
 #define MAX_DMA_CHANNELS 8
-#define MAX_DMA_ADDRESS  ((0x100000000) + PAGE_OFFSET)
+#define MAX_DMA_ADDRESS  ((0xe0000000) + PAGE_OFFSET)
 #define DMA_MODE_READ    1
 #define DMA_MODE_WRITE   2
 

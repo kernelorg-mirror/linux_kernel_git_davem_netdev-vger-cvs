@@ -1,4 +1,4 @@
-# $Id: Makefile,v 1.9 1997-03-14 21:04:39 jj Exp $
+# $Id: Makefile,v 1.10 1997-03-23 03:56:54 davem Exp $
 # sparc64/Makefile
 #
 # Makefile for the architecture dependent flags and dependencies on the
@@ -17,6 +17,7 @@ LD		= sparc64-linux-ld
 NM		= sparc64-linux-nm
 AR		= sparc64-linux-ar
 RANLIB		= sparc64-linux-ranlib
+ELF2AOUT64	= elf2aout64
 
 #
 # Uncomment the first CFLAGS if you are doing kgdb source level
@@ -37,7 +38,11 @@ ARCHIVES := arch/sparc64/kernel/kernel.o arch/sparc64/mm/mm.o $(ARCHIVES)
 LIBS := $(TOPDIR)/lib/lib.a $(LIBS) $(TOPDIR)/arch/sparc64/prom/promlib.a \
 	$(TOPDIR)/arch/sparc64/lib/lib.a
 
+vmlinux.aout: vmlinux
+	$(ELF2AOUT64) -o $(TOPDIR)/vmlinux.aout $(TOPDIR)/vmlinux
+
 archclean:
+	rm -f $(TOPDIR)/vmlinux.aout
 
 archdep:
 

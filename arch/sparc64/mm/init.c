@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.7 1997-03-21 12:33:34 jj Exp $
+/*  $Id: init.c,v 1.8 1997-03-23 03:56:59 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -20,6 +20,9 @@ extern void show_net_buffers(void);
 extern unsigned long device_scan(unsigned long);
 
 struct sparc_phys_banks sp_banks[SPARC_PHYS_BANKS];
+
+/* Ugly, but necessary... -DaveM */
+unsigned long phys_base;
 
 /*
  * BAD_PAGE is the page that is used for page faults when linux
@@ -235,34 +238,106 @@ __initfunc(unsigned long
 paging_init(unsigned long start_mem, unsigned long end_mem))
 {
 	extern unsigned long __p1275_loc;
-	extern void setup_tba(void);
+	extern unsigned long phys_base;
+	extern void setup_tba(unsigned long kpgdir);
+	pgd_t *pgdp;
+	pmd_t *pmdp;
+	pte_t *ptep, pte;
 
 	mempool = PAGE_ALIGN(start_mem);
-	/* FIXME: This should be done much nicer. Just now we allocate 64M for each */
+
+	/* Must create 2nd locked DTLB entry if physical ram starts at
+	 * 4MB absolute or higher, kernel image has been placed in the
+	 * right place at KERNBASE but references to start_mem and pages
+	 * will be to the perfect alias mapping, so set it up now.
+	 */
+	if(phys_base >= (4 * 1024 * 1024)) {
+		unsigned long alias_base = phys_base + KERNBASE;
+		unsigned long pte;
+		unsigned long flags;
+
+		/* We assume physical memory starts at some 4mb multiple,
+		 * if this were not true we wouldn't boot up to this point
+		 * anyways.
+		 */
+		pte  = phys_base | _PAGE_VALID | _PAGE_SZ4MB;
+		pte |= _PAGE_CP | _PAGE_CV | _PAGE_P | _PAGE_L | _PAGE_W | _PAGE_G;
+#ifndef NO_DAVEM_DEBUGGING
+		prom_printf("Doing funky mapping p[%016lx] v[%016lx] pte[%016lx]\n",
+			    phys_base, alias_base, pte);
+#endif
+		save_flags(flags); cli();
+		__asm__ __volatile__("
+		stxa	%1, [%0] %4
+		stxa	%2, [%%g0] %5
+		membar	#Sync
+		flush	%3
+		nop
+		nop
+		nop"
+		: /* No outputs */
+		: "r" (TLB_TAG_ACCESS), "r" (alias_base), "r" (pte), "r" (PAGE_OFFSET),
+		  "i" (ASI_DMMU), "i" (ASI_DTLB_DATA_IN)
+		: "memory");
+		restore_flags(flags);
+
+		/* Now set kernel pgd to upper alias so physical page computations
+		 * work.
+		 */
+		init_mm.pgd += (phys_base / (sizeof(pgd_t *)));
+	}
+
+	/* FIXME: This should be done much nicer.
+	 * Just now we allocate 64M for each.
+	 */
 	allocate_ptable_skeleton(IOBASE_VADDR, IOBASE_VADDR + 0x4000000);
 	allocate_ptable_skeleton(DVMA_VADDR, DVMA_VADDR + 0x4000000);
 	inherit_prom_mappings();
 	allocate_ptable_skeleton(0, 0x8000 + PAGE_SIZE);
-	/* The PROM interface page should not be global, that's why the strange stuff here */
-	set_pte (pte_offset(pmd_offset(pgd_offset(init_task.mm, 0x8000), 0x8000), 0x8000),
-		 mk_pte ((unsigned long)&__p1275_loc, __pgprot(pgprot_val(PAGE_KERNEL)&~_PAGE_G)));
+
+	/* The PROM interface page should not be global,
+	 * that's why the strange stuff here.
+	 */
+	pgdp = pgd_offset(init_task.mm, 0x8000);
+	pmdp = pmd_offset(pgdp, 0x8000);
+	ptep = pte_offset(pmdp, 0x8000);
+	pte  = mk_pte((unsigned long)&__p1275_loc,
+		      __pgprot(pgprot_val(PAGE_KERNEL) & ~_PAGE_G));
+	set_pte(ptep, pte);
+
 #ifdef DEBUG
 	allocate_ptable_skeleton(0xe0000000, 0xe0008000);
-	set_pte (pte_offset(pmd_offset(pgd_offset(init_task.mm, 0xe0000000), 0xe0000000), 0xe0000000),
-		 mk_pte_phys (0x8000, PAGE_KERNEL));
-	allocate_ptable_skeleton(0xfffffd00e0000000, 0xfffffd00e0008000);
-	set_pte (pte_offset(pmd_offset(pgd_offset(init_task.mm, 0xfffffd00e0000000), 0xfffffd00e0000000), 0xfffffd00e0000000),
-		 mk_pte_phys (0xe000, PAGE_KERNEL));
+	pgdp = pgd_offset(init_task.mm, 0xe0000000);
+	pmdp = pmd_offset(pgdp, 0xe0000000);
+	ptep = pte_offset(pmdp, 0xe0000000);
+	pte  = mk_pte_phys(0x8000, PAGE_KERNEL);
+	set_pte(ptep, pte);
+
+	allocate_ptable_skeleton(0xfffffe00e0000000, 0xfffffe00e0008000);
+	pgdp = pgd_offset(init_task.mm, 0xfffffe00e0000000);
+	pmdp = pmd_offset(pgdp, 0xfffffe00e0000000);
+	ptep = pte_offset(pmdp, 0xfffffe00e0000000);
+	pte  = mk_pte_phys(0xe000, PAGE_KERNEL);
+	set_pte(ptep, pte);
 #endif		 
-	setup_tba ();
+	setup_tba((unsigned long)init_mm.pgd);
 	start_mem = PAGE_ALIGN(mempool);
 #ifdef DEBUG
-prom_printf ("byte at 0xfffff80000080000 is %d\n", *(char *)(0xfffff80000080000));
+prom_printf ("byte at 0xfffffc0000080000 is %d\n", *(char *)(0xfffffc0000080000));
 prom_printf ("byte at 0x0000000000008000 is %d\n", *(char *)(0x0000000000008000));
 prom_printf ("byte at 0x00000000e0000000 is %d\n", *(char *)(0x00000000e0000000));
-prom_printf ("byte at 0xfffff80000800000 is %d\n", *(char *)(0xfffff80000800000));
-prom_printf ("byte at 0xfffffd00e0000000 is %d\n", *(char *)(0xfffffd00e0000000));
+prom_printf ("byte at 0xfffffc0000800000 is %d\n", *(char *)(0xfffffc0000800000));
+prom_printf ("byte at 0xfffffe00e0000000 is %d\n", *(char *)(0xfffffe00e0000000));
+#endif
+
+#ifndef NO_DAVEM_DEBUGGING
+sparc_ultra_dump_itlb();
+(void) prom_getchar();
 sparc_ultra_dump_dtlb();
+(void) prom_getchar();
+#endif /* NO_DAVEM_DEBUGGING */
+
+#ifdef DEBUG
 prom_cmdline ();
 #endif
 	start_mem = PAGE_ALIGN(mempool);
@@ -281,7 +356,7 @@ __initfunc(static void taint_real_pages(unsigned long start_mem, unsigned long e
 		if(addr >= KERNBASE && addr < start_mem)
 			addr = start_mem;
 		for(tmp2=0; sp_banks[tmp2].num_bytes != 0; tmp2++) {
-			unsigned long phys_addr = (addr - PAGE_OFFSET);
+			unsigned long phys_addr = __pa(addr);
 			unsigned long base = sp_banks[tmp2].base_addr;
 			unsigned long limit = base + sp_banks[tmp2].num_bytes;
 
@@ -297,6 +372,7 @@ __initfunc(void mem_init(unsigned long start_mem, unsigned long end_mem))
 	int codepages = 0;
 	int datapages = 0;
 	unsigned long tmp2, addr;
+	unsigned long data_end;
 	extern char etext;
 
 	end_mem &= PAGE_MASK;
@@ -304,7 +380,7 @@ __initfunc(void mem_init(unsigned long start_mem, unsigned long end_mem))
 	high_memory = (void *) end_mem;
 
 	start_mem = PAGE_ALIGN(start_mem);
-	num_physpages = (start_mem - KERNBASE) >> PAGE_SHIFT;
+	num_physpages = (start_mem - phys_base - KERNBASE) >> PAGE_SHIFT;
 
 	addr = KERNBASE;
 	while(addr < start_mem) {
@@ -318,11 +394,12 @@ __initfunc(void mem_init(unsigned long start_mem, unsigned long end_mem))
 	}
 
 	taint_real_pages(start_mem, end_mem);
+	data_end = start_mem - phys_base;
 	for (addr = PAGE_OFFSET; addr < end_mem; addr += PAGE_SIZE) {
 		if(PageReserved(mem_map + MAP_NR(addr))) {
 			if ((addr < (unsigned long) &etext) && (addr >= KERNBASE))
 				codepages++;
-			else if((addr < start_mem) && (addr >= KERNBASE))
+			else if((addr < data_end) && (addr >= KERNBASE))
 				datapages++;
 			continue;
 		}

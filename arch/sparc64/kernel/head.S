@@ -1,4 +1,4 @@
-/* $Id: head.S,v 1.20 1997-03-22 02:12:48 davem Exp $
+/* $Id: head.S,v 1.21 1997-03-23 03:56:49 davem Exp $
  * head.S: Initial boot code for the Sparc64 port of Linux.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -17,10 +17,10 @@
 #include <asm/lsu.h>
 	
 /* This section from from _start to sparc64_boot_end should fit into
- * 0xffff.f800.0000.4000 to 0xffff.f800.0000.8000 and will be sharing space
- * with bootup_user_stack, which is from 0xffff.f800.0000.4000 to
- * 0xffff.f800.0000.6000 and bootup_kernel_stack, which is from
- * 0xffff.f800.0000.6000 to 0xffff.f800.0000.8000. 
+ * 0xffff.fc00.0000.4000 to 0xffff.fc00.0000.8000 and will be sharing space
+ * with bootup_user_stack, which is from 0xffff.fc00.0000.4000 to
+ * 0xffff.fc00.0000.6000 and bootup_kernel_stack, which is from
+ * 0xffff.fc00.0000.6000 to 0xffff.fc00.0000.8000. 
  */
 
 	.text
@@ -28,7 +28,7 @@
 _start:
 start:
 bootup_user_stack:
-! 0xfffff80000004000
+! 0xfffffc0000004000
 	b	sparc64_boot
 	 flushw					/* Flush register file.      */
 
@@ -95,7 +95,7 @@ current_pc:
 	set	current_pc, %g5
 	add	%g5, %g4, %g5
 	cmp	%g3, %g5
-	be	%xcc,sun4u_init
+	be	%xcc, sun4u_init
 	 nop
 
 create_mappings:
@@ -171,6 +171,7 @@ got_tlbentry:
 	stxa    %g5, [%g0] ASI_DTLB_DATA_IN
 	membar  #Sync
 
+	flush	%g4
 	nop
 	nop	
 	membar	#Sync
@@ -268,9 +269,14 @@ sun4u_init:
 	blu,pt	%xcc, 1b
 	 add	%l0, %g4, %o0
 
-	/* Now clear empty_zero_page and kernel_pgd for the sake of MMU tricks */
-	call	bzero_2page
+	/* Now clear empty_zero_page */
+	call	bzero_1page
 	 mov	%g4, %o0
+
+	/* Clear out swapper_pg_dir. */
+	set	swapper_pg_dir, %o0
+	call	bzero_1page
+	 add	%o0, %g4, %o0
 
 	mov	%l6, %o1			! OpenPROM stack
 	call	prom_init
@@ -288,18 +294,18 @@ setup_tba:
 	wrpr	%g5, %tba
 
 	/* Set up MMU globals */
-	rdpr	%pstate, %o0
-	wrpr	%o0, PSTATE_MG, %pstate
+	rdpr	%pstate, %o1
+	wrpr	%o1, PSTATE_MG, %pstate
 	sethi	%hi(0x1ff8), %g2
 	or	%g2, %lo(0x1ff8), %g2
 	sethi	%uhi(_PAGE_VALID | _PAGE_SZ4MB), %g6
 	sllx	%g6, 32, %g6
 	or	%g6, (_PAGE_CP | _PAGE_CV | _PAGE_P | _PAGE_W | _PAGE_G), %g6
-	sethi	%hi(swapper_pg_dir), %g7
-	or	%g7, %lo(swapper_pg_dir), %g7
-	andn	%o0, PSTATE_IE, %o0
+	mov	%o0, %g7
+
+	andn	%o1, PSTATE_IE, %o1
 	wrpr	%g0, %g0, %wstate
-	wrpr	%o0, %g0, %pstate
+	wrpr	%o1, %g0, %pstate
 	membar	#Sync
 	retl
 	 nop
@@ -311,7 +317,7 @@ bootup_user_stack_end:
 bootup_kernel_stack:
 	.skip	0x2000
 
-! 0xfffff80000008000
+! 0xfffffc0000008000
 
 #include "ttable.S"
 

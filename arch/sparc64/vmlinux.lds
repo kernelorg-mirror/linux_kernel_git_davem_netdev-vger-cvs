@@ -5,10 +5,9 @@ ENTRY(_start)
 
 SECTIONS
 {
-  empty_zero_page = 0xfffff80000000000;
-  kernel_pgd      = 0xfffff80000002000;
+  empty_zero_page = 0xfffffc0000000000;
   . = 0x4000;
-  .text 0xfffff80000004000 :
+  .text 0xfffffc0000004000 :
   {
     *(.text)
     *(.gnu.warning)
