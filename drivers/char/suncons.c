@@ -12,12 +12,14 @@
  * Added 4m, and cg3 driver Feb/96, miguel
  * Fixed the cursor on color displays Feb/96, miguel.
  *
+ * Cleaned up the detection code, generic 8bit depth display 
+ * code, Mar/96 miguel
+ * 
  * This file contains the frame buffer device drivers.
  * Each driver is kept together in case we would like to
  * split this file.
- */
-
-/* Much of this driver is derived from the DEC TGA driver by
+ *
+ * Much of this driver is derived from the DEC TGA driver by
  * Jay Estabrook who has done a nice job with the console
  * driver abstraction btw.
  *
@@ -72,6 +74,7 @@
 extern void register_console(void (*proc)(const char *));
 extern void console_print(const char *);
 extern unsigned char vga_font[];
+extern int graphics_on;
 
 /* Based upon what the PROM tells us, we can figure out where
  * the console is currently located.  The situation can be either
@@ -96,9 +99,12 @@ static int con_linebytes;
 /* Base address of first line. */
 static unsigned char *con_fb_base;
 
-/* Screen parameters */
-static int chars_per_line;
-static int ints_per_line;
+/* Screen parameters: we compute those at startup to make the code faster */
+static int chars_per_line;	/* number of bytes per line */
+static int ints_per_line;	/* number of ints per  line */
+static int skip_bytes;		/* number of bytes we skip for the y margin */
+static int x_margin, y_margin;	/* the x and y margins */
+static int bytes_per_row;	/* bytes used by one screen line (of 16 scan lines)  */
 
 /* Functions used by the SPARC dependant console code
  * to perform the restore_palette function.
@@ -135,45 +141,16 @@ void set_palette (void);
 #define ONE_ROW          2304     /* CHARS_PER_LINE * CHAR_HEIGHT */
 
 /* Now we have this, to compute the base frame buffer position
- * for a new character to be rendered.
+ * for a new character to be rendered. 1 and 8 bit depth.
  */
 #define FBUF_OFFSET(cindex) \
         (((FBUF_TOP_SKIP) + (((cindex)>>7) * ONE_ROW)) + \
 	 ((NICE_X_MARGIN) + (((cindex)&127))))
 
 
-/* Now for COLOR displays, 8-bpp only at this point. */
-/* 1152 X 900 */
-#define COLOR_SCREEN_WIDTH      1152
-#define COLOR_SCREEN_HEIGHT     900
-#define COLOR_INTS_PER_LINE     288
-#define COLOR_CHARS_PER_LINE    1152
-#define COLOR_NICE_Y_MARGIN     18
-#define COLOR_NICE_X_MARGIN     64
-#define COLOR_FBUF_TOP_SKIP     20736  /* (COLOR_CHARS_PER_LINE * COLOR_NICE_Y_MARGIN) */
-#define COLOR_CHAR_HEIGHT       16
-#define COLOR_ONE_ROW           18432  /* CHARS_PER_LINE * CHAR_HEIGHT */
-
 #define COLOR_FBUF_OFFSET(cindex) \
-        (((COLOR_FBUF_TOP_SKIP) + (((cindex)>>7) * COLOR_ONE_ROW)) + \
-	 ((COLOR_NICE_X_MARGIN) + (((cindex)&127) << 3)))
-
-/* 1280 X 1024 */
-#define BIGCOLOR_SCREEN_WIDTH      1280
-#define BIGCOLOR_SCREEN_HEIGHT     1024
-#define BIGCOLOR_INTS_PER_LINE     320
-#define BIGCOLOR_CHARS_PER_LINE    1280
-#define BIGCOLOR_NICE_Y_MARGIN     80
-#define BIGCOLOR_NICE_X_MARGIN     96
-#define BIGCOLOR_FBUF_TOP_SKIP     102400
-#define BIGCOLOR_CHAR_HEIGHT       16
-#define BIGCOLOR_ONE_ROW           20480  /* CHARS_PER_LINE * CHAR_HEIGHT */
-
-#define BIGCOLOR_FBUF_OFFSET(cindex) \
-        (((BIGCOLOR_FBUF_TOP_SKIP) + (((cindex)>>7) * BIGCOLOR_ONE_ROW)) + \
-	 ((BIGCOLOR_NICE_X_MARGIN) + (((cindex)&127) << 3)))
-extern int graphics_on;
-
+        (((skip_bytes) + (((cindex)>>7) * bytes_per_row)) + \
+	 ((x_margin) + (((cindex)&127) << 3)))
 
 void
 __set_origin(unsigned short offset)
@@ -197,38 +174,37 @@ hide_cursor(void)
 
 	save_flags(flags); cli();
 
-	if(cursor_pos != -1) {
-		/* We just zero out the area for now.  Certain graphics
-		 * cards like the cg6 have a hardware cursor that we could
-		 * use, but this is an optimization for some time later.
-		 */
-		if(con_depth == 1) { /* 1-plane at 1152 X 900 */
-			unsigned char *dst;
-			dst = (unsigned char *)((unsigned long)con_fb_base +
-						FBUF_OFFSET(cursor_pos));
-			for(j = 0; j < CHAR_HEIGHT; j++, dst += CHARS_PER_LINE)
-				*dst = ~(0);
-		} else if (con_depth == 8) { /* 8-plane at 1152 X 900 */
-			unsigned long *dst;
-			dst = (unsigned long *)((unsigned long)con_fb_base +
-						COLOR_FBUF_OFFSET(cursor_pos));
-			for(j = 0; j < COLOR_CHAR_HEIGHT;
-			    j++, dst += COLOR_INTS_PER_LINE) {
-				*dst = ~(0UL);
-				*(dst + 1) = ~(0UL);
-			}
-		} else { /* 8-plane at 1280 X 1024 */
-			unsigned long *dst;
-			dst = (unsigned long *)((unsigned long)con_fb_base +
-						BIGCOLOR_FBUF_OFFSET(cursor_pos));
-			for(j = 0; j < BIGCOLOR_CHAR_HEIGHT;
-			    j++, dst += BIGCOLOR_INTS_PER_LINE) {
-				*dst = ~(0UL);
-				*(dst + 1) = ~(0UL);
-			}
-		}
+	if(cursor_pos == -1) {
+		restore_flags (flags);
+		return;
 	}
-
+	/* We just zero out the area for now.  Certain graphics
+	 * cards like the cg6 have a hardware cursor that we could
+	 * use, but this is an optimization for some time later.
+	 */
+	switch (con_depth){
+	case 1: {
+		unsigned char *dst;
+		dst = (unsigned char *)((unsigned long)con_fb_base +
+					FBUF_OFFSET(cursor_pos));
+		for(j = 0; j < CHAR_HEIGHT; j++, dst += CHARS_PER_LINE)
+			*dst = ~(0);
+		break;
+	}
+	case 8: {
+		unsigned long *dst;
+		const    int ipl = ints_per_line;
+		
+		dst = (unsigned long *)((unsigned long)con_fb_base + COLOR_FBUF_OFFSET(cursor_pos));
+		for(j = 0; j < CHAR_HEIGHT; j++, dst += ipl) {
+			*dst = ~(0UL);
+			*(dst + 1) = ~(0UL);
+		}
+		break;
+	}
+	default:
+		break;
+	}
 	restore_flags(flags);
 }
 
@@ -239,7 +215,7 @@ hide_cursor(void)
  * those constants below.
  */
 inline static void
-cursor_reverse (long *dst, int height, int ints_on_line)
+cursor_reverse (long *dst, int height, const int ints_on_line)
 {
     int j;
 
@@ -267,48 +243,40 @@ set_cursor(int currcons)
 	idx = (pos - video_mem_base) >> 1;
 	oldpos = cursor_pos;
 	cursor_pos = idx;
-	if (deccm) {
-		if (con_depth == 1) { /* 1-plane at 1152 X 900 */
-			unsigned char *dst, *opos;
-			dst = (unsigned char *)((unsigned long)con_fb_base +
-						FBUF_OFFSET(idx));
-			opos = (unsigned char *)((unsigned long)con_fb_base +
-						 FBUF_OFFSET(oldpos));
-			if(oldpos != -1) {
-				/* Restore what was at the old position */
-				for(j=0; j < CHAR_HEIGHT; j++, opos += CHARS_PER_LINE) {
-					*opos = ~*opos;
-				}
+	if (!deccm) {
+		hide_cursor ();
+		restore_flags (flags);
+		return;
+	}
+	switch (con_depth){
+	case 1: {
+		unsigned char *dst, *opos;
+		
+		dst = (unsigned char *)((unsigned long)con_fb_base + FBUF_OFFSET(idx));
+		opos = (unsigned char *)((unsigned long)con_fb_base + FBUF_OFFSET(oldpos));
+		if(oldpos != -1) {
+			/* Restore what was at the old position */
+			for(j=0; j < CHAR_HEIGHT; j++, opos += CHARS_PER_LINE) {
+				*opos = ~*opos;
 			}
-			for(j=0; j < 16; j++, dst+=CHARS_PER_LINE) {
-				*dst = ~*dst;
-			}
-		} else if(con_depth == 8) { /* 8-plane at 1152 X 900 */
-			unsigned long *dst, *opos;
-			dst = (unsigned long *)((unsigned long)con_fb_base +
-						COLOR_FBUF_OFFSET(idx));
-			opos = (unsigned long *)((unsigned long)con_fb_base +
-						 COLOR_FBUF_OFFSET(oldpos));
-			
-			if(oldpos != -1) 
-			    cursor_reverse(opos, COLOR_CHAR_HEIGHT, COLOR_INTS_PER_LINE);
-			cursor_reverse (dst, COLOR_CHAR_HEIGHT, COLOR_INTS_PER_LINE);
-			
-		} else { /* 8-planes at 1280 X 1024 */
-			unsigned long *dst, *opos;
-			dst = (unsigned long *)((unsigned long)con_fb_base +
-						BIGCOLOR_FBUF_OFFSET(idx));
-			opos = (unsigned long *)((unsigned long)con_fb_base +
-						 BIGCOLOR_FBUF_OFFSET(oldpos));
-			if(oldpos != -1)
-			    cursor_reverse(opos, BIGCOLOR_CHAR_HEIGHT,
-					   BIGCOLOR_INTS_PER_LINE);
-			cursor_reverse (opos, BIGCOLOR_CHAR_HEIGHT,
-					   BIGCOLOR_INTS_PER_LINE);
 		}
-	} else
-		hide_cursor();
-
+		for(j=0; j < 16; j++, dst+=CHARS_PER_LINE) {
+			*dst = ~*dst;
+		}
+		break;
+	}
+	case 8: {
+		unsigned long *dst, *opos;
+		dst = (unsigned long *)((unsigned long)con_fb_base + COLOR_FBUF_OFFSET(idx));
+		opos = (unsigned long *)((unsigned long)con_fb_base + COLOR_FBUF_OFFSET(oldpos));
+			
+		if(oldpos != -1) 
+			cursor_reverse(opos, CHAR_HEIGHT, ints_per_line);
+		cursor_reverse (dst, CHAR_HEIGHT, ints_per_line);
+		break;
+	}
+	default:
+	}
 	restore_flags(flags);
 }
 
@@ -364,6 +332,7 @@ get_scrmem(int currcons)
 {
 	memcpyw((unsigned short *)vc_scrbuf[currcons],
 		(unsigned short *)origin, video_screen_size);
+	__scrollback_mode = 0 ;
 	origin = video_mem_start = (unsigned long)vc_scrbuf[currcons];
 	scr_end = video_mem_end = video_mem_start + video_screen_size;
 	pos = origin + y*video_size_row + (x<<1);
@@ -373,7 +342,7 @@ void
 set_scrmem(int currcons, long offset)
 {
 	if (video_mem_term - video_mem_base < offset + video_screen_size)
-	  offset = 0;	/* strange ... */
+		offset = 0;
 	memcpyw((unsigned short *)(video_mem_base + offset),
 		(unsigned short *) origin, video_screen_size);
 	video_mem_start = video_mem_base;
@@ -398,16 +367,16 @@ set_get_font(char * arg, int set, int ch512)
 	if (error)
 		return error;
 
+	/* download the current font */
 	if (!set){
-		/* download the current font */
 		memset (arg, 0, cmapsz);
 		for (i = 0; i < 256; i++)
 		    for (line = 0; line < CHAR_HEIGHT; line++)
 			put_user (vga_font [i], arg+(i*32+line));
 		return 0;
 	}
-
-/* set the font */
+	
+        /* set the font */
 	for (i = 0; i < 256; i++)
 		for (line = 0; line < CHAR_HEIGHT; line++){
 			vga_font [i*CHAR_HEIGHT + line] = (get_user (arg + (i * 32 + line)));
@@ -431,7 +400,6 @@ con_adjust_height(unsigned long fontheight)
 	return -EINVAL;
 }
 
-/* Getting there... */
 int
 set_get_cmap(unsigned char * arg, int set)
 {
@@ -472,27 +440,7 @@ set_get_cmap(unsigned char * arg, int set)
 void
 sun_clear_screen(void)
 {
-	register int i, j;
-
-	if(con_depth == 1) { /* 1-plane at 1152 X 900 */
-		register unsigned char *dst;
-		dst = (unsigned char *) con_fb_base;
-		for (i = 0; i < SCREEN_HEIGHT; i++, dst += CHARS_PER_LINE)
-			for (j = 0; j < CHARS_PER_LINE; j++)
-				*(dst+j) = ~(0);
-	} else if(con_depth == 8) { /* 8-plane at 1152 X 900 */
-		register unsigned long *dst;
-		dst = (unsigned long *) con_fb_base;
-		for(i=0; i < COLOR_SCREEN_HEIGHT; i++, dst+=COLOR_INTS_PER_LINE)
-			for(j=0; j < COLOR_INTS_PER_LINE; j++)
-				*(dst+j) = (0UL);
-	} else { /* 8-plane at 1152 X 900 */
-		register unsigned long *dst;
-		dst = (unsigned long *) con_fb_base;
-		for(i=0; i < BIGCOLOR_SCREEN_HEIGHT; i++, dst+=BIGCOLOR_INTS_PER_LINE)
-			for(j=0; j < BIGCOLOR_INTS_PER_LINE; j++)
-				*(dst+j) = (0UL);
-	}
+	memset (con_fb_base, 0, (con_depth * con_height * con_width) / 8);
 	/* also clear out the "shadow" screen memory */
 	memset((char *)video_mem_base, 0, (video_mem_term - video_mem_base));
 }
@@ -756,6 +704,7 @@ set_palette (void)
 	if (console_blanked || vt_cons [fg_console]->vc_mode == KD_GRAPHICS)
 		return;
 
+	return;
 	if (fbinfo [0].loadcmap){
 		int i, j;
 	
@@ -774,6 +723,7 @@ set_palette (void)
 void
 console_restore_palette (void)
 {
+    return;
         if (restore_palette)
 	        (*restore_palette) ();
 }
@@ -915,7 +865,7 @@ cg6_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma, lo
 		case CG6_RAM:
 			map_size = size-page;
 			map_offset = get_phys ((uint) con_fb_base);
-			if (map_size < fb->type.fb_size)
+			if (map_size > fb->type.fb_size)
 				map_size = fb->type.fb_size;
 			break;
 		default:
@@ -1249,6 +1199,18 @@ bwtwo_setup (int slot, unsigned int bwtwo, int bw2_io)
 		0, sizeof (struct bwtwo_regs), "bwtwo_regs", bw2_io, 0);
 }
 
+static struct {
+	int depth;
+	int resx, resy;
+	int x_margin, y_margin;
+} scr_def [] = {
+	{ 1, 1152, 900,  8,  18 },
+	{ 8, 1152, 900,  64, 18 },
+	{ 8, 1280, 1024, 96, 80 },
+	{ 8, 1024, 768,  0,  0 },
+	{ 0 },
+};
+
 static int
 sparc_console_probe(void)
 {
@@ -1343,30 +1305,43 @@ sparc_console_probe(void)
 	default:
 		return -1;
 	};
+
+	/* Get the device geometry */
 	con_linebytes = prom_getintdefault(con_node, "linebytes", 1152);
 	con_width = prom_getintdefault(con_node, "width", 1152);
+	con_height = prom_getintdefault(con_node, "height", 900);
+
+	/* Currently we just support 1-bit and 8-bit depth displays */
 	if (con_type == FBTYPE_SUN2BW) {
 		con_depth = 1;
 	} else {
 		con_depth = 8;
 	}
-
+	for (i = 0; scr_def [i].depth; i++){
+		if (scr_def [i].resx != con_width || scr_def [i].resy != con_height)
+			continue;
+		if (scr_def [i].depth != con_depth)
+		        continue;
+		x_margin = scr_def [i].x_margin;
+		y_margin = scr_def [i].y_margin;
+		chars_per_line = (con_width * con_depth) / 8;
+		skip_bytes = chars_per_line * y_margin;
+		ints_per_line = chars_per_line / 4;
+		bytes_per_row = CHAR_HEIGHT * chars_per_line;
+		break;
+	}
+	if (!scr_def [i].depth){
+		x_margin = y_margin = 0;
+		prom_printf ("PenguinCon: unknown video resolution %dx%d may be slow\n", con_width, con_height);
+		prom_halt ();
+	}
 	/* P3: I fear this strips 15inch 1024/768 PC-like monitors out. */
 	if ((con_linebytes*8) / con_depth != con_width) {
 		prom_printf("console: UNUSUAL VIDEO, linebytes=%d, width=%d, depth=%d\n",
 			con_linebytes, con_width, con_depth);
 		return -1;
 	}
-	con_height = prom_getintdefault(con_node, "height", 900);
-	if(con_width == 1280 && con_height == 1024)
-		con_depth = 9;
-	else
-		if(con_width != 1152 || con_height != 900) {
-			prom_printf("Unsupported console resolution %d X %d\n",
-				    con_width, con_height);
-			prom_printf("Tell davem@caip.rutgers.edu, bailing out...\n");
-			prom_halt();
-		}
+
 	/* Negate the font table on 1 bit depth cards so we have white on black */
 	if (con_depth == 1)
 		for(i=0; i<(16 * 256); i++)
@@ -1389,7 +1364,7 @@ sparc_console_probe(void)
 	fbinfo [0].unblank = 0;
 
 	if (fbbase == 0xb001b001){
-	    printk ("Mail miguel@nuclecu.unam.mx video_card=%d (%s)\n", con_type, con_name);
+		printk ("Mail miguel@nuclecu.unam.mx video_card=%d (%s)\n", con_type, con_name);
 	}
 	/* Per card setup */
 	switch (con_type){
@@ -1473,57 +1448,41 @@ sun_blitc(unsigned int charattr, unsigned long addr)
 		cursor_pos = -1;
 	font_row = &vga_font[(charattr & 0xff) << 4];
 
-	if (con_depth == 1) { /* 1-plane at 1152x900 */
+	switch (con_depth){
+	case 1: {
 		register unsigned char *dst;
+		
 		dst = (unsigned char *)(((unsigned long)con_fb_base) + FBUF_OFFSET(idx));
 		for(j = 0; j < CHAR_HEIGHT; j++, font_row++, dst+=CHARS_PER_LINE)
 			*dst = *font_row;
-	} else if(con_depth == 8) { /* 8-plane at 1152x900 */
-		register unsigned long *dst;
-		unsigned long fgmask, bgmask, data, rowbits, attrib;
-		dst = (unsigned long *)(((unsigned long)con_fb_base) +
-					COLOR_FBUF_OFFSET(idx));
-		attrib = (charattr >> 8) & 0x0ff;
-		fgmask = attrib & 0x0f;
-		bgmask = (attrib >> 4) & 0x0f;
-		fgmask = fgmask << 8 | fgmask;
-		fgmask |= fgmask << 16;
-		bgmask = bgmask << 8 | bgmask;
-		bgmask |= bgmask << 16;
-		for(j = 0; j < COLOR_CHAR_HEIGHT;
-		    j++, font_row++, dst+=COLOR_INTS_PER_LINE) {
-			rowbits = *font_row;
-			data = fontmask_bits[(rowbits>>4)&0xf];
-			data = (data & fgmask) | (~data & bgmask);
-			*dst = data;
-			data = fontmask_bits[rowbits&0xf];
-			data = (data & fgmask) | (~data & bgmask);
-			*(dst+1) = data;
-		}
-	} else { /* 8-plane at 1280x1024 */
-		register unsigned long *dst;
-		unsigned long fgmask, bgmask, data, rowbits, attrib;
-		
-		dst = (unsigned long *)(((unsigned long)con_fb_base) +
-					BIGCOLOR_FBUF_OFFSET(idx));
-		attrib = (charattr >> 8) & 0x0ff;
-		fgmask = attrib & 0x0f;
-		bgmask = (attrib >> 4) & 0x0f;
-		fgmask = fgmask << 8 | fgmask;
-		fgmask |= fgmask << 16;
-		bgmask = bgmask << 8 | bgmask;
-		bgmask |= bgmask << 16;
-		for(j = 0; j < BIGCOLOR_CHAR_HEIGHT;
-		    j++, font_row++, dst+=BIGCOLOR_INTS_PER_LINE) {
-			rowbits = *font_row;
-			data = fontmask_bits[(rowbits>>4)&0xf];
-			data = (data & fgmask) | (~data & bgmask);
-			*dst = data;
-			data = fontmask_bits[rowbits&0xf];
-			data = (data & fgmask) | (~data & bgmask);
-			*(dst+1) = data;
-		}
+		break;
 	}
+	case 8: {
+		register unsigned long *dst;
+		unsigned long fgmask, bgmask, data, rowbits, attrib;
+		const int ipl = ints_per_line;
+		
+		dst = (unsigned long *)(((unsigned long)con_fb_base) + COLOR_FBUF_OFFSET(idx));
+		attrib = (charattr >> 8) & 0x0ff;
+		fgmask = attrib & 0x0f;
+		bgmask = (attrib >> 4) & 0x0f;
+		fgmask = fgmask << 8 | fgmask;
+		fgmask |= fgmask << 16;
+		bgmask = bgmask << 8 | bgmask;
+		bgmask |= bgmask << 16;
+		
+		for(j = 0; j < CHAR_HEIGHT; j++, font_row++, dst += ipl) {
+			rowbits = *font_row;
+			data = fontmask_bits[(rowbits>>4)&0xf];
+			data = (data & fgmask) | (~data & bgmask);
+			*dst = data;
+			data = fontmask_bits[rowbits&0xf];
+			data = (data & fgmask) | (~data & bgmask);
+			*(dst+1) = data;
+		}
+		break;
+	} /* case */
+	} /* switch */
 	return (0);
 }
 
