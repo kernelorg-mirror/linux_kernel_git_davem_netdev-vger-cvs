@@ -1,4 +1,4 @@
-/* $Id: sungem.h,v 1.1 2000-10-18 12:28:05 davem Exp $
+/* $Id: sungem.h,v 1.2 2000-10-18 14:33:44 davem Exp $
  * sungem.h: Definitions for Sun GEM ethernet driver.
  *
  * Copyright (C) 2000 David S. Miller (davem@redhat.com)
@@ -848,6 +848,10 @@ struct gem {
 	struct sk_buff *tx_skbs[RX_RING_SIZE];
 
 	struct net_device_stats net_stats;
+
+	/* Diagnostic counters and state. */
+	u64 pause_entered;
+	u16 pause_last_time_recvd;
 
 	struct timer_list link_timer;
 
