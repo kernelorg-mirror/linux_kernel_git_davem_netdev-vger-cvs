@@ -14,6 +14,7 @@
 #include <asm/psr.h>
 #include <asm/page.h>
 #include <asm/kdebug.h>
+#include <asm/winmacro.h>
 
 	.data
 /* 
@@ -71,10 +72,11 @@ sun4u_notsup:
 
 	/* The Sparc trap table, bootloader gives us control at _start. */
 	.text
-	.globl	start
-	.globl 	_start  /* warning, solaris hack */
+	.globl	start, _stext, _start, __stext
 	.globl  C_LABEL(trapbase)
 _start:   /* danger danger */
+__stext:
+_stext:
 start:
 C_LABEL(trapbase):
 /* We get control passed to us here at t_zero. */
@@ -193,15 +195,15 @@ C_LABEL(clock_reg_addr):	.skip	(PAGE_SIZE*5)
 	.globl C_LABEL(int_reg_addr)
 C_LABEL(int_reg_addr):		.skip	(PAGE_SIZE*5)
 
-	.globl C_LABEL(init_kernel_stack)
-	.globl C_LABEL(init_user_stack)
+	.globl C_LABEL(bootup_user_stack)
+	.globl C_LABEL(bootup_kernel_stack)
 	.globl C_LABEL(pg0)
 	.globl C_LABEL(empty_bad_page)
 	.globl C_LABEL(empty_bad_page_table)
 	.globl C_LABEL(empty_zero_page)
 	.globl C_LABEL(swapper_pg_dir)
-C_LABEL(init_kernel_stack):		.skip 0x1000
-C_LABEL(init_user_stack):		.skip 0x1000
+C_LABEL(bootup_user_stack):		.skip 0x1000
+C_LABEL(bootup_kernel_stack):		.skip 0x1000
 C_LABEL(swapper_pg_dir):		.skip 0x1000
 C_LABEL(pg0):				.skip 0x1000
 C_LABEL(empty_bad_page):		.skip 0x1000
@@ -640,10 +642,6 @@ sun4c_continue_boot:
 		sethi	%hi( C_LABEL(cputyp) ), %o0
 		st	%g4, [%o0 + %lo( C_LABEL(cputyp) )]
 
-		/* Initialize the umask value for init_task just in case. */
-		LOAD_CURRENT(g2)
-		st	%g0, [%g2 + THREAD_UMASK]
-
 		/* Turn on Supervisor, EnableFloating, and all the PIL bits.
 		 * Also puts us in register window zero with traps off.
 		 */
@@ -652,7 +650,7 @@ sun4c_continue_boot:
 		WRITE_PAUSE
 
 		/* I want a kernel stack NOW! */
-		set	C_LABEL(init_user_stack), %g1
+		set	C_LABEL(bootup_user_stack), %g1
 		add	%g1, (PAGE_SIZE - STACKFRAME_SZ - TRACEREG_SZ), %sp
 		mov	0, %fp			/* And for good luck */
 
@@ -665,6 +663,19 @@ sun4c_continue_boot:
 		subcc	%o0, %o1, %g0
 		bl	1b
 		 add	%o0, 0x1, %o0
+
+		/* Initialize the umask value for init_task just in case.
+		 * But first make current_set[0] point to something useful.
+		 */
+		set	C_LABEL(init_task), %g4
+		set	C_LABEL(current_set), %g2
+		st	%g4, [%g2]
+
+		/* So now this should work. */
+		LOAD_CURRENT(g2)
+		set	C_LABEL(bootup_kernel_stack), %g4
+		st	%g4, [%g2 + THREAD_KSTACK_PG]
+		st	%g0, [%g2 + THREAD_UMASK]
 
 /* Compute NWINDOWS and stash it away. Now uses %wim trick explained
  * in the V8 manual. Ok, this method seems to work, Sparc is cool...
