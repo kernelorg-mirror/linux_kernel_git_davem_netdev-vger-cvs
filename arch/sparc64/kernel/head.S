@@ -1,4 +1,4 @@
-/* $Id: head.S,v 1.79 2001-09-04 17:33:13 kanoj Exp $
+/* $Id: head.S,v 1.80 2001-09-07 20:54:37 kanoj Exp $
  * head.S: Initial boot code for the Sparc64 port of Linux.
  *
  * Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -474,7 +474,7 @@ tlb_fixup_done:
 	/*
 	 * The init_task_union is INIT_TASK_SIZE == 8192b large. Regular task structs 
 	 * are 2 * PAGE_SIZE large. To be safe, we should allocate the init_task_union
-	 * to be 2 * PAGE_SIZE large. But, to save some space, we just use a 8192b
+	 * to be 2 * PAGE_SIZE large. But, to save some space, we just use a 16kb
 	 * chunk, and set the kernel sp for init task properly.
 	 */
 	wr	%g0, ASI_P, %asi
