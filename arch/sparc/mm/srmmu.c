@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.105 1996-11-17 01:46:40 davem Exp $
+/* $Id: srmmu.c,v 1.106 1996-11-21 16:57:45 jj Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -2610,6 +2610,7 @@ check_and_return:
 	}
 	MKTRACE(("success\n"));
 	init_task.mm->mmap->vm_start = page_offset = low_base;
+	task_size = page_offset - PAGE_SIZE;
 	return; /* SUCCESS! */
 }
 

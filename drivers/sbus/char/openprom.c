@@ -67,8 +67,7 @@ static int copyin(struct openpromio *info, struct openpromio **opp_p)
 	if (!info || !opp_p)
 		return -EFAULT;
 
-	if(get_user(bufsize, &info->oprom_size))
-		return -EFAULT;
+	get_user_ret(bufsize, &info->oprom_size, -EFAULT);
 
 	if (bufsize == 0 || bufsize > OPROMMAXPARAM)
 		return -EINVAL;
@@ -77,12 +76,10 @@ static int copyin(struct openpromio *info, struct openpromio **opp_p)
 		return -ENOMEM;
 	memset(*opp_p, 0, sizeof(int) + bufsize + 1);
 
-	if (verify_area(VERIFY_READ, &info->oprom_array, bufsize)) {
+	if (copy_from_user(&(*opp_p)->oprom_array, &info->oprom_array, bufsize)) {
 		kfree(*opp_p);
 		return -EFAULT;
 	}
-
-	copy_from_user(&(*opp_p)->oprom_array, &info->oprom_array, bufsize);
 	return bufsize;
 }
 
@@ -102,11 +99,10 @@ static int getstrings(struct openpromio *info, struct openpromio **opp_p)
 
 	n = bufsize = 0;
 	while ((n < 2) && (bufsize < OPROMMAXPARAM)) {
-		if (verify_area(VERIFY_READ, &info->oprom_array[bufsize], 1)) {
+		if (get_user(c, &info->oprom_array[bufsize])) {
 			kfree(*opp_p);
 			return -EFAULT;
 		}
-		__get_user(c, &info->oprom_array[bufsize]);
 		if (c == '\0')
 			n++;
 		(*opp_p)->oprom_array[bufsize++] = c;
@@ -123,8 +119,7 @@ static int getstrings(struct openpromio *info, struct openpromio **opp_p)
  */
 static int copyout(void *info, struct openpromio *opp, int len)
 {
-	if(copy_to_user(info, (void *)opp, len))
-		return -EFAULT;
+	copy_to_user_ret(info, (void *)opp, len, -EFAULT);
 	return 0;
 }
 
@@ -320,8 +315,7 @@ static int openprom_bsd_ioctl(struct inode * inode, struct file * file,
 
 	switch (cmd) {
 	case OPIOCGET:
-		if(copy_from_user(&op, (void *)arg, sizeof(op)))
-			return -EFAULT;
+		copy_from_user_ret(&op, (void *)arg, sizeof(op), -EFAULT);
 
 		if (!goodnode(op.op_nodeid,data))
 			return -EINVAL;
@@ -343,8 +337,8 @@ static int openprom_bsd_ioctl(struct inode * inode, struct file * file,
 
 		if (len <= 0) {
 			kfree(str);
-			if(copy_to_user((void *)arg, &op, sizeof(op)))
-				return -EFAULT;
+			/* Verified by the above copy_from_user_ret */
+			__copy_to_user_ret((void *)arg, &op, sizeof(op)), -EFAULT);
 			return 0;
 		}
 
@@ -360,31 +354,16 @@ static int openprom_bsd_ioctl(struct inode * inode, struct file * file,
 
 		tmp[len] = '\0';
 
-		error = verify_area(VERIFY_WRITE, (void *)arg, sizeof(op));
-		if (error) {
-			kfree(tmp);
-			kfree(str);
-			return error;
-		}
-
-		error = verify_area(VERIFY_WRITE, op.op_buf, len);
-		if (error) {
-			kfree(tmp);
-			kfree(str);
-			return error;
-		}
-
-		copy_to_user((void *)arg, &op, sizeof(op));
-		copy_to_user(op.op_buf, tmp, len);
+		error = __copy_to_user((void *)arg, &op, sizeof(op));
+		if (!error) error = copy_to_user(op.op_buf, tmp, len);
 
 		kfree(tmp);
 		kfree(str);
 
-		return 0;
+		return error;
 
 	case OPIOCNEXTPROP:
-		if(copy_from_user(&op, (void *)arg, sizeof(op)))
-			return -EFAULT;
+		copy_from_user_ret(&op, (void *)arg, sizeof(op)), -EFAULT)
 
 		if (!goodnode(op.op_nodeid,data))
 			return -EINVAL;
@@ -419,16 +398,15 @@ static int openprom_bsd_ioctl(struct inode * inode, struct file * file,
 			return error;
 		}
 
-		copy_to_user((void *)arg, &op, sizeof(op));
-		copy_to_user(op.op_buf, tmp, len);
+		error = __copy_to_user((void *)arg, &op, sizeof(op));
+		if (!error) error = __copy_to_user(op.op_buf, tmp, len);
 
 		kfree(str);
 
-		return 0;
+		return error;
 
 	case OPIOCSET:
-		if(copy_from_user(&op, (void *)arg, sizeof(op)))
-			return -EFAULT;
+		copy_from_user_ret(&op, (void *)arg, sizeof(op), -EFAULT);
 
 		if (!goodnode(op.op_nodeid,data))
 			return -EINVAL;
@@ -456,15 +434,12 @@ static int openprom_bsd_ioctl(struct inode * inode, struct file * file,
 		return 0;
 
 	case OPIOCGETOPTNODE:
-		if(copy_to_user((void *)arg, &options_node, sizeof(int)))
-			return -EFAULT;
-
+		copy_to_user_ret((void *)arg, &options_node, sizeof(int), -EFAULT);
 		return 0;
 
 	case OPIOCGETNEXT:
 	case OPIOCGETCHILD:
-		if(copy_from_user(&node, (void *)arg, sizeof(int)))
-			return -EFAULT;
+		copy_from_user_ret(&node, (void *)arg, sizeof(int), -EFAULT);
 
 		save_and_cli(flags);
 		if (cmd == OPIOCGETNEXT)
@@ -473,8 +448,7 @@ static int openprom_bsd_ioctl(struct inode * inode, struct file * file,
 			node = prom_nodeops->no_child(node);
 		restore_flags(flags);
 
-		if(copy_to_user((void *)arg, &node, sizeof(int)))
-			return -EFAULT;
+		__copy_to_user_ret((void *)arg, &node, sizeof(int), -EFAULT);
 
 		return 0;
 

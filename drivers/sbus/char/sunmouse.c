@@ -321,8 +321,8 @@ sun_mouse_read(struct inode *inode, struct file *file, char *buffer,
 		char *p = buffer, *end = buffer+count;
 		
 		while (p < end && !queue_empty ()){
-			copy_to_user((Firm_event *)p, get_from_queue(),
-				     sizeof(Firm_event));
+			copy_to_user_ret((Firm_event *)p, get_from_queue(),
+				     sizeof(Firm_event), -EFAULT);
 			p += sizeof (Firm_event);
 		}
 		sunmouse.ready = !queue_empty ();
@@ -332,7 +332,7 @@ sun_mouse_read(struct inode *inode, struct file *file, char *buffer,
 		int c;
 		
 		for (c = count; !queue_empty() && c; c--){
-			put_user(sunmouse.queue.stream[sunmouse.tail], buffer);
+			put_user_ret(sunmouse.queue.stream[sunmouse.tail], buffer, -EFAULT);
 			buffer++;
 			sunmouse.tail = (sunmouse.tail + 1) % STREAM_SIZE;
 		}
@@ -365,19 +365,16 @@ sun_mouse_ioctl (struct inode *inode, struct file *file, unsigned int cmd, unsig
 	switch (cmd){
 		/* VUIDGFORMAT - Get input device byte stream format */
 	case _IOR('v', 2, int):
-		if(put_user(sunmouse.vuid_mode, (int *) arg))
-			return -EFAULT;
+		put_user_ret(sunmouse.vuid_mode, (int *) arg, -EFAULT);
 		break;
 
 		/* VUIDSFORMAT - Set input device byte stream format*/
 	case _IOW('v', 1, int):
-		if(get_user(i, (int *) arg))
-			return -EFAULT;
+		get_user_ret(i, (int *) arg, -EFAULT);
 		if (i == VUID_NATIVE || i == VUID_FIRM_EVENT){
 			int value;
 
-			if(get_user(value, (int *)arg))
-				return -EFAULT;
+			get_user_ret(value, (int *)arg, -EFAULT);
 			sunmouse.vuid_mode = value;
 			sunmouse.head = sunmouse.tail = 0;
 		} else

@@ -1218,7 +1218,7 @@ kbd_read (struct inode *inode, struct file *f, char *buffer, unsigned long count
 	end = buffer+count;
 	p = buffer;
 	for (; p < end && kbd_head != kbd_tail; p += sizeof (Firm_event)){
-		copy_to_user((Firm_event *)p, &kbd_queue [kbd_tail], sizeof(Firm_event));
+		copy_to_user_ret((Firm_event *)p, &kbd_queue [kbd_tail], sizeof(Firm_event), -EFAULT);
 #ifdef KBD_DEBUG
 		printk ("[%s]", kbd_queue [kbd_tail].value == VKEY_UP ? "UP" : "DOWN");
 #endif
@@ -1260,27 +1260,22 @@ kbd_ioctl (struct inode *i, struct file *f, unsigned int cmd, unsigned long arg)
 
 	switch (cmd){
 	case KIOCTYPE:		  /* return keyboard type */
-		if(put_user(sunkbd_type, (int *) arg))
-			return -EFAULT;
+		put_user_ret(sunkbd_type, (int *) arg, -EFAULT);
 		break;
 	case KIOCGTRANS:
-		if(put_user(TR_UNTRANS_EVENT, (int *) arg))
-			return -EFAULT;
+		put_user_ret(TR_UNTRANS_EVENT, (int *) arg, -EFAULT);
 		break;
 	case KIOCTRANS:
-		if(get_user(value, (int *) arg))
-			return -EFAULT;
+		get_user_ret(value, (int *) arg, -EFAULT);
 		if (value != TR_UNTRANS_EVENT)
 			return -EINVAL;
 		break;
 	case KIOCLAYOUT:
-		if(put_user(sunkbd_layout, (int *) arg))
-			return -EFAULT;
+		put_user_ret(sunkbd_layout, (int *) arg, -EFAULT);
 		break;
 	case KIOCSDIRECT:
 #ifndef CODING_NEW_DRIVER
-		if (get_user(value, (int *) arg))
-			return -EFAULT;
+		get_user_ret(value, (int *) arg, -EFAULT);
 		if(value)
 			kbd_redirected = fg_console + 1;
 		else
@@ -1289,8 +1284,7 @@ kbd_ioctl (struct inode *i, struct file *f, unsigned int cmd, unsigned long arg)
 #endif
 		break;
 	case KIOCCMD:
-		if(get_user(value, (int *) arg))
-			return -EFAULT;
+		get_user_ret(value, (int *) arg, -EFAULT);
 		c = (unsigned char) value;
 		switch (c) {
 			case SKBDCMD_CLICK:
@@ -1307,8 +1301,7 @@ kbd_ioctl (struct inode *i, struct file *f, unsigned int cmd, unsigned long arg)
 				return -EINVAL;
 		}
 	case KIOCSLED:
-		if(get_user(c, (unsigned char *) arg))
-			return -EFAULT;
+		get_user_ret(c, (unsigned char *) arg, -EFAULT);
 			
 		if (c & LED_SCRLCK) leds |= (1 << VC_SCROLLOCK);
 		if (c & LED_NLOCK) leds |= (1 << VC_NUMLOCK);
@@ -1317,16 +1310,14 @@ kbd_ioctl (struct inode *i, struct file *f, unsigned int cmd, unsigned long arg)
 		setledstate(kbd_table + fg_console, leds);
 		break;
 	case KIOCGLED:
-		if(put_user(vcleds_to_sunkbd(getleds()), (unsigned char *) arg))
-			return -EFAULT;
+		put_user_ret(vcleds_to_sunkbd(getleds()), (unsigned char *) arg, -EFAULT);
 		break;
 	case FIONREAD:		/* return number of bytes in kbd queue */
 	{
 		int count;
 		
 		count = kbd_head - kbd_tail;
-		if(put_user((count < 0) ? KBD_QSIZE - count : count, (int *) arg))
-			return -EFAULT;
+		put_user_ret((count < 0) ? KBD_QSIZE - count : count, (int *) arg, -EFAULT);
 		return 0;
 	}
 	default:

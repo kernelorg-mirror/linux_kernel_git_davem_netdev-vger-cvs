@@ -1,4 +1,4 @@
-/* $Id: rtc.c,v 1.5 1996-11-13 05:10:33 davem Exp $
+/* $Id: rtc.c,v 1.6 1996-11-21 16:57:50 jj Exp $
  *
  * Linux/SPARC Real Time Clock Driver
  * Copyright (C) 1996 Thomas K. Dyas (tdyas@eden.rutgers.edu)
@@ -85,8 +85,7 @@ static int rtc_ioctl(struct inode *inode, struct file *file, unsigned int cmd,
 	case RTCGET:
 		get_rtc_time(&rtc_tm);
 
-		if(copy_to_user((struct rtc_time*)arg, &rtc_tm, sizeof(struct rtc_time)))
-			return -EFAULT;
+		copy_to_user_ret((struct rtc_time*)arg, &rtc_tm, sizeof(struct rtc_time), -EFAULT);
 
 		return 0;
 
@@ -95,8 +94,7 @@ static int rtc_ioctl(struct inode *inode, struct file *file, unsigned int cmd,
 		if (!suser())
 			return -EPERM;
 
-		if(copy_from_user(&rtc_tm, (struct rtc_time*)arg, sizeof(struct rtc_time)))
-			return -EFAULT;
+		copy_from_user_ret(&rtc_tm, (struct rtc_time*)arg, sizeof(struct rtc_time), -EFAULT);
 
 		set_rtc_time(&rtc_tm);
 

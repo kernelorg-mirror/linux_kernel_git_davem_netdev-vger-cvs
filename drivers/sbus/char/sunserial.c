@@ -1,4 +1,4 @@
-/* $Id: sunserial.c,v 1.23 1996-11-13 05:10:45 davem Exp $
+/* $Id: sunserial.c,v 1.24 1996-11-21 16:57:56 jj Exp $
  * serial.c: Serial port driver for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -1217,8 +1217,7 @@ static int get_serial_info(struct sun_serial * info,
 	tmp.close_delay = info->close_delay;
 	tmp.closing_wait = info->closing_wait;
 	tmp.custom_divisor = info->custom_divisor;
-	if(copy_to_user(retinfo,&tmp,sizeof(*retinfo)))
-		return -EFAULT;
+	copy_to_user_ret(retinfo,&tmp,sizeof(*retinfo), -EFAULT);
 	return 0;
 }
 
@@ -1283,8 +1282,7 @@ static int get_lsr_info(struct sun_serial * info, unsigned int *value)
 	cli();
 	status = info->zs_channel->control;
 	sti();
-	if(put_user(status,value))
-		return -EFAULT;
+	put_user_ret(status,value, -EFAULT);
 	return 0;
 }
 
@@ -1337,12 +1335,10 @@ static int rs_ioctl(struct tty_struct *tty, struct file * file,
 			send_break(info, arg ? arg*(HZ/10) : HZ/4);
 			return 0;
 		case TIOCGSOFTCAR:
-			if(put_user(C_CLOCAL(tty) ? 1 : 0, (unsigned long *) arg))
-				return -EFAULT;
+			put_user_ret(C_CLOCAL(tty) ? 1 : 0, (unsigned long *) arg, -EFAULT);
 			return 0;
 		case TIOCSSOFTCAR:
-			if(get_user(arg, (unsigned long *) arg))
-				return -EFAULT;
+			get_user_ret(arg, (unsigned long *) arg, -EFAULT);
 			tty->termios->c_cflag =
 				((tty->termios->c_cflag & ~CLOCAL) |
 				 (arg ? CLOCAL : 0));
@@ -1357,9 +1353,8 @@ static int rs_ioctl(struct tty_struct *tty, struct file * file,
 			return get_lsr_info(info, (unsigned int *) arg);
 
 		case TIOCSERGSTRUCT:
-			if(copy_to_user((struct sun_serial *) arg,
-				    info, sizeof(struct sun_serial)))
-				return -EFAULT;
+			copy_to_user_ret((struct sun_serial *) arg,
+				    info, sizeof(struct sun_serial), -EFAULT);
 			return 0;
 			
 		default:
@@ -1714,7 +1709,7 @@ int rs_open(struct tty_struct *tty, struct file * filp)
 
 static void show_serial_version(void)
 {
-	char *revision = "$Revision: 1.23 $";
+	char *revision = "$Revision: 1.24 $";
 	char *version, *p;
 
 	version = strchr(revision, ' ');

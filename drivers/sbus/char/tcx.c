@@ -1,4 +1,4 @@
-/* $Id: tcx.c,v 1.7 1996-11-13 05:10:49 davem Exp $
+/* $Id: tcx.c,v 1.8 1996-11-21 16:57:57 jj Exp $
  * tcx.c: SUNW,tcx 24/8bit frame buffer driver
  *
  * Copyright (C) 1996 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -83,35 +83,12 @@ tcx_restore_palette (fbinfo_t *fbinfo)
 static void
 tcx_set_control_plane (fbinfo_t *fb)
 {
-	register uint *p, *q, *pend;
-	int i, j, k;
+	register uint *p, *pend;
 	
 	p = fb->info.tcx.tcx_cplane;
 	if (!p) return;
-	i = get_iospace ((unsigned int)p);
-	if ((i != -1 && fb->space != i) || 
-	    get_phys ((unsigned int)p) != 
-	    fb->info.tcx.tcx_offsets [TCX_CONTROLPLANE_OFFSET]) {
-	    	/* Seems that control plane is no longer mmaped in user process.
-	    	 * Ok, we'll map and reset it in short chunks, so that fb is sane.
-	    	 */
-#define SET_CPLANE_CHUNK 0x40000	    
-		k = fb->info.tcx.tcx_sizes [TCX_CONTROLPLANE_OFFSET];
-		for (i = 0; i < k; 
-		     i += SET_CPLANE_CHUNK) {
-			j = k - i;
-			if (j > SET_CPLANE_CHUNK) j = SET_CPLANE_CHUNK;
-			q = sparc_alloc_io ((void *) fb->info.tcx.tcx_offsets [TCX_CONTROLPLANE_OFFSET] + i, 0,
-					    j, "tcx_cplane", fb->space, 0);
-			for (p = q, pend = p + (j >> 2); p < pend; p++)
-				*p &= 0xffffff;
-			sparc_free_io (q, j);
-		}
-	} else {
-		for (pend = p + (fb->info.tcx.tcx_sizes [TCX_CONTROLPLANE_OFFSET] >> 2); 
-		     p < pend; p++)
-			*p &= 0xffffff;
-	}
+	for (pend = p + (fb->info.tcx.tcx_sizes [TCX_CONTROLPLANE_OFFSET] >> 2); p < pend; p++)
+		*p &= 0xffffff;
 }
 
 static void
@@ -133,12 +110,9 @@ tcx_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma,
 	uint size, page, r, map_size;
 	uint map_offset = 0, i;
 	long offsets[13] = { -1, TCX_RAM24BIT, TCX_UNK3, TCX_UNK4,
-			     TCX_CONTROLPLANE, TCX_UNK6, TCX_UNK7,
+			     -1, TCX_UNK6, TCX_UNK7,
 			     -1, -1, -1, TCX_UNK2, TCX_DHC, TCX_ALT };
 			     
-	if (!fb->mmaped)
-		fb->info.tcx.tcx_cplane = 0;
-	
 	size = vma->vm_end - vma->vm_start;
         if (vma->vm_offset & ~PAGE_MASK)
                 return -ENXIO;
@@ -165,6 +139,13 @@ tcx_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma,
 			map_size = PAGE_SIZE;
 			map_offset = get_phys ((uint)fb->info.tcx.thc);
 			break;
+		case TCX_CONTROLPLANE:
+			if (fb->info.tcx.tcx_cplane) {
+				map_size = fb->info.tcx.tcx_sizes [TCX_CONTROLPLANE_OFFSET];
+				map_offset = get_phys ((uint)fb->info.tcx.tcx_cplane);
+			} else
+				map_size = 0;
+			break;
 		default:
 			map_size = 0;
 			for (i = 0; i < 13; i++)
@@ -186,8 +167,6 @@ tcx_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma,
 					 map_size, vma->vm_page_prot,
 					 fb->space);
 		if (r) return -EAGAIN;
-		if (vma->vm_offset+page == TCX_CONTROLPLANE)
-			fb->info.tcx.tcx_cplane = (void *)(vma->vm_start+page);
 		page += map_size;
 	}
         vma->vm_inode = inode;
@@ -356,6 +335,8 @@ __initfunc(void tcx_setup (fbinfo_t *fb, int slot, int node, uint tcx, struct li
 		tcxinfo->tcx_sizes[5] = i << 3;
 		tcxinfo->tcx_sizes[6] = i << 3;
 		fb->type.fb_depth = 24;
+		tcxinfo->tcx_cplane = sparc_alloc_io ((void *) tcxinfo->tcx_offsets [TCX_CONTROLPLANE_OFFSET], 0,
+		 	tcxinfo->tcx_sizes [TCX_CONTROLPLANE_OFFSET], "tcx_cplane", fb->space, 0);
 	}
 	
 	/* Initialize Brooktree DAC */

@@ -1,4 +1,4 @@
-/* $Id: suncons.c,v 1.38 1996-11-21 11:11:16 ecd Exp $
+/* $Id: suncons.c,v 1.39 1996-11-21 16:57:51 jj Exp $
  *
  * suncons.c: Sun SparcStation console support.
  *
@@ -489,19 +489,20 @@ set_get_font(char * arg, int set, int ch512)
 
 				if(con_depth == 1)
 					value = ~value;
-				if(put_user(value, (arg+(i*32+line))))
-					return -EFAULT;
+				/* Access checked by the above clear_user */
+				__put_user_ret(value, (arg+(i*32+line)),-EFAULT);
 			}
 		}
 		return 0;
 	}
 	
         /* set the font */
+        
+        if (verify_area (VERIFY_READ, arg, 256 * CHAR_HEIGHT)) return -EFAULT;
 	for (i = 0; i < 256; i++) {
 		for (line = 0; line < CHAR_HEIGHT; line++){
 			unsigned char value;
-			if(get_user(value, (arg + (i * 32 + line))))
-				return -EFAULT;
+			__get_user_ret(value, (arg + (i * 32 + line)),-EFAULT);
 			if (con_depth != 1)
 				value = ~value;
 			vga_font [i*CHAR_HEIGHT + line] = value;
@@ -537,13 +538,13 @@ set_get_cmap(unsigned char * arg, int set)
 		return -EFAULT;
 	for (i=0; i<16; i++) {
 		if (set) {
-			__get_user(default_red[i], (arg+0));
-			__get_user(default_grn[i], (arg+1));
-			__get_user(default_blu[i], (arg+2));
+			__get_user_ret(default_red[i], (arg+0),-EFAULT);
+			__get_user_ret(default_grn[i], (arg+1),-EFAULT);
+			__get_user_ret(default_blu[i], (arg+2),-EFAULT);
 		} else {
-			__put_user(default_red[i], (arg+0));
-			__put_user(default_grn[i], (arg+1));
-			__put_user(default_blu[i], (arg+2));
+			__put_user_ret(default_red[i], (arg+0),-EFAULT);
+			__put_user_ret(default_grn[i], (arg+1),-EFAULT);
+			__put_user_ret(default_blu[i], (arg+2),-EFAULT);
 		}
 		arg += 3;
 	}
@@ -877,7 +878,7 @@ sparc_framebuffer_setup(int primary, int con_node, int type, struct linux_sbus_d
 		con_type = type;
 		con_height = fbinfo [n].type.fb_height;
 		con_width = fbinfo [n].type.fb_width;
-		con_depth = fbinfo [n].base_depth;
+		con_depth = (type == FBTYPE_SUN2BW) ? 1 : 8;
 		for (i = 0; scr_def [i].depth; i++){
 			if ((scr_def [i].resx != con_width) ||
 			    (scr_def [i].resy != con_height))
@@ -921,15 +922,15 @@ sparc_framebuffer_setup(int primary, int con_node, int type, struct linux_sbus_d
 
 		if (!scr_def [i].depth){
 			x_margin = y_margin = 0;
-			prom_printf ("console: unknown video resolution %dx%d\n",
-			      	     con_width, con_height);
+			prom_printf ("console: unknown video resolution %dx%d, depth %d\n",
+			      	     con_width, con_height, con_depth);
 			prom_halt ();
 		}
 
 		/* P3: I fear this strips 15inch 1024/768 PC-like
 		 * monitors out. */
 		if ((linebytes*8) / con_depth != con_width) {
-			prom_printf("console: UNUSUAL VIDEO, linebytes=%d, "
+			prom_printf("console: unusual video, linebytes=%d, "
 			    	    "width=%d, height=%d depth=%d\n",
 			    	    linebytes, con_width, con_height,
 				    con_depth);
