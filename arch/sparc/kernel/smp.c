@@ -597,8 +597,6 @@ static struct capture_struct {
 	volatile unsigned long processors_out[NR_CPUS];
 } cap_info = { 0, };
 
-static unsigned char wrxl = 0;
-
 void smp_capture(void)
 {
 	unsigned long flags;
@@ -619,8 +617,6 @@ void smp_capture(void)
 
 	if (! cap_info.capture_level++) {
 		int timeout;
-
-		ldstub(&wrxl);
 
 		/* Initialize Capture Info. */
 		for (cpu = 0; cpu < smp_num_cpus; cpu++) {
@@ -712,10 +708,6 @@ procs_time_out:
 		cap_info.processors_out[2], cap_info.processors_out[3]);
 	smp_cpu_in_msg[me]--;
 	restore_flags(flags);
-	wrxl = 0;
-	unlock_kernel();
-	while (1)
-		barrier();
 }
 
 /* Message call back. */
@@ -735,16 +727,8 @@ void smp_message_irq(void)
 	case MSG_CAPTURE:
 		flush_user_windows();
 		cap_info.processors_in[i] = 1;
-		while (cap_info.processors_in[i]) {
-			if (!ldstub(&wrxl)) {
-				lock_kernel();
-				printk("Hmmm. Did not see processors_in get 0\n");
-				sti();
-				while (1)
-					barrier();
-			}
+		while (cap_info.processors_in[i])
 			barrier();
-		}
 		cap_info.processors_out[i] = 1;
 		break;
 
