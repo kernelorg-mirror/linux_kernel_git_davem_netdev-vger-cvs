@@ -222,7 +222,7 @@ static inline int goodness(struct task_struct * p, struct task_struct * prev, in
 #ifdef __SMP__
 		/* Give a largish advantage to the same processor...   */
 		/* (this is equivalent to penalizing other processors) */
-		if (p->processor == this_cpu)
+		if (p->processor == this_cpu || p->processor == NO_PROC_ID)
 			weight += PROC_CHANGE_PENALTY;
 #endif
 
@@ -383,7 +383,7 @@ asmlinkage void schedule(void)
 	need_resched = 0;
 	prev = current;
 	this_cpu = smp_processor_id();
-	if (local_irq_count[this_cpu])
+	if (in_interrupt())
 		goto scheduling_in_interrupt;
 	release_kernel_lock(prev, this_cpu, lock_depth);
 	if (bh_active & bh_mask)

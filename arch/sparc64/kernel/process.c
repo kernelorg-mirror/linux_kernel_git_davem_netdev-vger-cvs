@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.38 1997-08-03 09:07:02 davem Exp $
+/*  $Id: process.c,v 1.39 1997-08-07 02:53:20 davem Exp $
  *  arch/sparc64/kernel/process.c
  *
  *  Copyright (C) 1995, 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -261,8 +261,8 @@ void __show_regs(struct pt_regs * regs)
 	unsigned long flags;
 
 	spin_lock_irqsave(&regdump_lock, flags);
-	printk("CPU[%d]: local_irq_count[%d] global_irq_count[%d]\n",
-	       smp_processor_id(), local_irq_count[smp_processor_id()],
+	printk("CPU[%d]: local_irq_count[%ld] global_irq_count[%d]\n",
+	       smp_processor_id(), local_irq_count,
 	       atomic_read(&global_irq_count));
 #endif
         printk("TSTATE: %016lx TPC: %016lx TNPC: %016lx Y: %08x\n", regs->tstate,

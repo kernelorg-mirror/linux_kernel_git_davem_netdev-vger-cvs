@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.44 1997-07-31 07:36:41 davem Exp $
+/*  $Id: init.c,v 1.45 1997-08-07 02:53:34 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -32,7 +32,7 @@ unsigned long phys_base, null_pmd_table, null_pte_table;
 extern unsigned long empty_null_pmd_table;
 extern unsigned long empty_null_pte_table;
 
-atomic_t tlb_context_cache = ATOMIC_INIT(CTX_FIRST_VERSION);
+unsigned long tlb_context_cache = CTX_FIRST_VERSION;
 
 /* References to section boundaries */
 extern char __init_begin, __init_end, etext, __bss_start;
@@ -479,26 +479,21 @@ void __flush_tlb_all(void)
 			     : : "r" (pstate));
 }
 
-#ifdef __SMP__
-extern void smp_tlbcachesync(void);
-#define SYNC_TLBS()	smp_tlbcachesync()
-#else
-#define SYNC_TLBS()	flush_tlb_all()
-#endif
-
-void get_new_mmu_context(struct mm_struct *mm, atomic_t *ctx)
+/* We are always protected by scheduler_lock under SMP. */
+void get_new_mmu_context(struct mm_struct *mm, unsigned long *ctx)
 {
-	unsigned int new_ctx = (unsigned int)atomic_read(ctx);
+	unsigned int new_ctx = *ctx;
 
 	if((new_ctx & ~(CTX_VERSION_MASK)) == 0) {
-		atomic_add(CTX_FIRST_VERSION, ctx);
-		if(atomic_read(ctx) == 1)
-			atomic_set(ctx, CTX_FIRST_VERSION);
-		SYNC_TLBS();
-		new_ctx = atomic_read(ctx);
+		new_ctx += CTX_FIRST_VERSION;
+		if(new_ctx == 1)
+			new_ctx = CTX_FIRST_VERSION;
+		*ctx = new_ctx;
+		DO_LOCAL_FLUSH(smp_processor_id());
 	}
 	mm->context = new_ctx;
-	atomic_inc(ctx);
+	mm->cpu_vm_mask = 0;	/* Callers sets it properly. */
+	(*ctx)++;
 }
 
 __initfunc(static void

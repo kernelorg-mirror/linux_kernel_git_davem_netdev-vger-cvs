@@ -1,4 +1,4 @@
-/* $Id: ultra.S,v 1.16 1997-08-03 01:21:42 davem Exp $
+/* $Id: ultra.S,v 1.17 1997-08-07 02:53:37 davem Exp $
  * ultra.S: Don't expand these all over the place...
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -153,43 +153,6 @@ xcall_flush_tlb_range:
 	retry
 	nop
 	nop
-
-	.globl		xcall_tlbcachesync
-xcall_tlbcachesync:
-	clr		%g2
-	clr		%g3
-1:	ldxa		[%g3] ASI_DTLB_DATA_ACCESS, %g4
-	and		%g4, _PAGE_L, %g5
-	brnz,pn		%g5, 2f
-	 mov		TLB_TAG_ACCESS, %g7
-	stxa		%g0, [%g7] ASI_DMMU
-	membar		#Sync
-
-	stxa		%g0, [%g3] ASI_DTLB_DATA_ACCESS
-	membar		#Sync
-2:	ldxa		[%g3] ASI_ITLB_DATA_ACCESS, %g4
-	and		%g4, _PAGE_L, %g5
-	brnz,pn		%g5, 2f
-	 mov		TLB_TAG_ACCESS, %g7
-	stxa		%g0, [%g7] ASI_IMMU
-	membar		#Sync
-
-	stxa		%g0, [%g3] ASI_ITLB_DATA_ACCESS
-2:	add		%g2, 1, %g2
-	cmp		%g2, 63
-	ble,pt		%icc, 1b
-	 sll		%g2, 3, %g3
-
-	rdpr		%pstate, %g2
-	wrpr		%g2, PSTATE_IG | PSTATE_AG, %pstate
-	rdpr		%pil, %g2
-	wrpr		%g0, 15, %pil
-	b,pt		%xcc, etrap_irq
-	 rd		%pc, %g7
-	call		smp_cachesync_callin
-	 add		%sp, STACK_BIAS + REGWIN_SZ, %o0
-	b,pt		%xcc, rtrap
-	 clr		%l6
 
 	.globl		xcall_report_regs
 xcall_report_regs:

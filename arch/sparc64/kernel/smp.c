@@ -35,7 +35,8 @@ unsigned long cpu_present_map = 0;
 int smp_num_cpus = 1;
 int smp_threads_ready = 0;
 
-struct cpuinfo_sparc cpu_data[NR_CPUS];
+struct cpuinfo_sparc cpu_data[NR_CPUS] __attribute__ ((aligned (64)));
+
 static unsigned char boot_cpu_id = 0;
 static int smp_activated = 0;
 
@@ -43,8 +44,6 @@ volatile int cpu_number_map[NR_CPUS];
 volatile int cpu_logical_map[NR_CPUS];
 
 struct klock_info klock_info = { KLOCK_CLEAR, 0 };
-
-static volatile int smp_commenced = 0;
 
 void smp_setup(char *str, int *ints)
 {
@@ -68,16 +67,13 @@ char *smp_info(void)
 
 void smp_store_cpu_info(int id)
 {
-	cpu_data[id].udelay_val = loops_per_sec;
+	cpu_data[id].udelay_val			= loops_per_sec;
+	cpu_data[id].irq_count			= 0;
+	cpu_data[id].last_tlbversion_seen	= tlb_context_cache & CTX_VERSION_MASK;
 }
 
 void smp_commence(void)
 {
-	__flush_cache_all();
-	__flush_tlb_all();
-	smp_commenced = 1;
-	__flush_cache_all();
-	__flush_tlb_all();
 }
 
 static void smp_setup_percpu_timer(void);
@@ -120,8 +116,8 @@ void smp_callin(void)
 	__asm__ __volatile__("membar #Sync\n\t"
 			     "flush  %%g6" : : : "memory");
 
-	while(!smp_commenced)
-		barrier();
+	while(!smp_processors_ready)
+		membar("#LoadLoad");
 }
 
 extern int cpu_idle(void *unused);
@@ -227,6 +223,7 @@ void smp_boot_cpus(void)
 		smp_num_cpus = cpucount + 1;
 	}
 	smp_processors_ready = 1;
+	membar("#StoreStore | #StoreLoad");
 }
 
 /* We don't even need to do anything, the only generic message pass done
@@ -337,65 +334,7 @@ void smp_flush_tlb_all(void)
 	__flush_tlb_all();
 }
 
-void smp_tlbcachesync(void)
-{
-#ifdef XCALL_DEBUG
-	printk("CPU[%d]: TLB cache sync MONDO!\n", smp_processor_id());
-#endif
-	smp_cross_call(&xcall_tlbcachesync, 0, 0, 0);
-
-	/* Master need only flush his local tlb. */
-	__flush_tlb_all();
-}
-
-/* #define CACHESYNC_DEBUG */
-
-extern spinlock_t scheduler_lock;
-
-void smp_cachesync_callin(struct pt_regs *regs)
-{
-	struct mm_struct *mm = current->mm;
-
-#ifdef CACHESYNC_DEBUG
-	printk("[%d:cachesync:%016lx,", smp_processor_id(), regs->tpc);
-#endif
-	__asm__ __volatile__("flushw");
-	if(!(current->tss.flags & SPARC_FLAG_KTHREAD) &&
-	   mm && (mm->context != NO_CONTEXT)) {
-#ifdef CACHESYNC_DEBUG
-		printk(".");
-#endif
-		spin_lock(&scheduler_lock);
-
-		/* Check for a special case w/clone(). */
-		if(mm->count <= 1 ||
-		   ((mm->context ^ atomic_read(&tlb_context_cache))&CTX_VERSION_MASK)) {
-			get_new_mmu_context(mm, &tlb_context_cache);
-			mm->cpu_vm_mask = (1UL << smp_processor_id());
-
-			if(current->tss.current_ds) {
-				u32 ctx = mm->context & 0x1fff;
-
-				current->tss.ctx = ctx;
-				spitfire_set_secondary_context(ctx);
-				__asm__ __volatile__("flush %g6");
-			}
-		}
-		spin_unlock(&scheduler_lock);
-#ifdef CACHESYNC_DEBUG
-		printk(".");
-#endif
-	}
-#ifdef CACHESYNC_DEBUG
-	printk("]\n");
-#endif
-}
-
-#define XCALL_OPTIMIZE
-/* #define XCALL_SLOW */
-
-#ifdef XCALL_OPTIMIZE
-static inline void smp_cross_call_avoidance(struct mm_struct *mm)
+static void smp_cross_call_avoidance(struct mm_struct *mm)
 {
 	spin_lock(&scheduler_lock);
 	get_new_mmu_context(mm, &tlb_context_cache);
@@ -409,26 +348,19 @@ static inline void smp_cross_call_avoidance(struct mm_struct *mm)
 	}
 	spin_unlock(&scheduler_lock);
 }
-#endif
 
 void smp_flush_tlb_mm(struct mm_struct *mm)
 {
 	u32 ctx = mm->context & 0x1fff;
 
-#ifndef XCALL_SLOW
-	if(mm == current->mm) {
+	if(mm == current->mm && mm->count == 1) {
 		if(mm->cpu_vm_mask == (1UL << smp_processor_id()))
 			goto local_flush_and_out;
-#ifdef XCALL_OPTIMIZE
-		if(mm->count == 1)
-			return smp_cross_call_avoidance(mm);
-#endif
+		return smp_cross_call_avoidance(mm);
 	}
-#endif
 	smp_cross_call(&xcall_flush_tlb_mm, ctx, 0, 0);
-#ifndef XCALL_SLOW
+
 local_flush_and_out:
-#endif
 	__flush_tlb_mm(ctx);
 }
 
@@ -437,20 +369,14 @@ void smp_flush_tlb_range(struct mm_struct *mm, unsigned long start,
 {
 	u32 ctx = mm->context & 0x1fff;
 
-#ifndef XCALL_SLOW
-	if(mm == current->mm) {
+	if(mm == current->mm && mm->count == 1) {
 		if(mm->cpu_vm_mask == (1UL << smp_processor_id()))
 			goto local_flush_and_out;
-#ifdef XCALL_OPTIMIZE
-		if(mm->count == 1)
-			return smp_cross_call_avoidance(mm);
-#endif
+		return smp_cross_call_avoidance(mm);
 	}
-#endif
 	smp_cross_call(&xcall_flush_tlb_range, ctx, start, end);
-#ifndef XCALL_SLOW
+
 local_flush_and_out:
-#endif
 	__flush_tlb_range(ctx, start, end);
 }
 
@@ -458,20 +384,23 @@ void smp_flush_tlb_page(struct mm_struct *mm, unsigned long page)
 {
 	u32 ctx = mm->context & 0x1fff;
 
-#ifndef XCALL_SLOW
-	if(mm == current->mm) {
+	if(mm == current->mm && mm->count == 1) {
 		if(mm->cpu_vm_mask == (1UL << smp_processor_id()))
 			goto local_flush_and_out;
-#ifdef XCALL_OPTIMIZE
-		if(mm->count == 1)
-			return smp_cross_call_avoidance(mm);
-#endif
+		return smp_cross_call_avoidance(mm);
+	} else if(mm != current->mm && mm->count == 1) {
+		/* Try to handle two special cases to avoid cross calls
+		 * in common scenerios where we are swapping process
+		 * pages out.
+		 */
+		if((mm->context ^ tlb_context_cache) & CTX_VERSION_MASK)
+			return; /* It's dead, nothing to do. */
+		if(mm->cpu_vm_mask == (1UL << smp_processor_id()))
+			goto local_flush_and_out;
 	}
-#endif
 	smp_cross_call(&xcall_flush_tlb_page, ctx, page, 0);
-#ifndef XCALL_SLOW
+
 local_flush_and_out:
-#endif
 	__flush_tlb_page(ctx, page);
 }
 
@@ -532,8 +461,6 @@ void smp_penguin_jailcell(void)
 	atomic_dec(&smp_capture_registry);
 }
 
-static spinlock_t ticker_lock = SPIN_LOCK_UNLOCKED;
-
 static inline void sparc64_do_profile(unsigned long pc)
 {
 	if(prof_buffer && current->pid) {
@@ -542,19 +469,16 @@ static inline void sparc64_do_profile(unsigned long pc)
 		pc -= (unsigned long) &_stext;
 		pc >>= prof_shift;
 
-		spin_lock(&ticker_lock);
-		if(pc < prof_len)
-			prof_buffer[pc]++;
-		else
-			prof_buffer[prof_len - 1]++;
-		spin_unlock(&ticker_lock);
+		if(pc >= prof_len)
+			pc = prof_len - 1;
+		atomic_inc((atomic_t *)&prof_buffer[pc]);
 	}
 }
 
 static unsigned long real_tick_offset, current_tick_offset;
 
-unsigned int prof_multiplier[NR_CPUS];
-unsigned int prof_counter[NR_CPUS];
+#define prof_multiplier(__cpu)		cpu_data[(__cpu)].multiplier
+#define prof_counter(__cpu)		cpu_data[(__cpu)].counter
 
 extern void update_one_process(struct task_struct *p, unsigned long ticks,
 			       unsigned long user, unsigned long system);
@@ -569,25 +493,27 @@ void smp_percpu_timer_interrupt(struct pt_regs *regs)
 	do {
 		if(!user)
 			sparc64_do_profile(regs->tpc);
-		if(!--prof_counter[cpu]) {
+		if(!--prof_counter(cpu)) {
 			if(current->pid) {
+				unsigned int *inc_me;
+
 				update_one_process(current, 1, user, !user);
 				if(--current->counter < 0) {
 					current->counter = 0;
 					need_resched = 1;
 				}
-				spin_lock(&ticker_lock);
+
 				if(user) {
 					if(current->priority < DEF_PRIORITY)
-						kstat.cpu_nice++;
+						inc_me = &kstat.cpu_nice;
 					else
-						kstat.cpu_user++;
+						inc_me = &kstat.cpu_user;
 				} else {
-					kstat.cpu_system++;
+					inc_me = &kstat.cpu_system;
 				}
-				spin_unlock(&ticker_lock);
+				atomic_inc((atomic_t *)inc_me);
 			}
-			prof_counter[cpu] = prof_multiplier[cpu];
+			prof_counter(cpu) = prof_multiplier(cpu);
 		}
 		__asm__ __volatile__("rd	%%tick_cmpr, %0\n\t"
 				     "add	%0, %2, %0\n\t"
@@ -602,7 +528,7 @@ static void smp_setup_percpu_timer(void)
 {
 	int cpu = smp_processor_id();
 
-	prof_counter[cpu] = prof_multiplier[cpu] = 1;
+	prof_counter(cpu) = prof_multiplier(cpu) = 1;
 
 	__asm__ __volatile__("rd	%%tick, %%g1\n\t"
 			     "add	%%g1, %0, %%g1\n\t"
@@ -633,7 +559,7 @@ int setup_profiling_timer(unsigned int multiplier)
 	save_and_cli(flags);
 	for(i = 0; i < NR_CPUS; i++) {
 		if(cpu_present_map & (1UL << i))
-			prof_multiplier[i] = multiplier;
+			prof_multiplier(i) = multiplier;
 	}
 	current_tick_offset = (real_tick_offset / multiplier);
 	restore_flags(flags);
