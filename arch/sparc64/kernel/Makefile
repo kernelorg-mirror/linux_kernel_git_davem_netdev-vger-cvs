@@ -1,4 +1,4 @@
-# $Id: Makefile,v 1.1 1996-12-26 10:16:41 davem Exp $
+# $Id: Makefile,v 1.2 1997-02-25 12:40:11 jj Exp $
 # Makefile for the linux kernel.
 #
 # Note! Dependencies are done automagically by 'make dep', which also
@@ -21,12 +21,5 @@ OX_OBJS  := sparc64_ksyms.o
 
 head.o: head.S
 	$(CC) -D__ASSEMBLY__ -ansi -c $*.S -o $*.o
-
-initobj.o: initobj.S
-	$(CC) -D__ASSEMBLY__ -ansi -c initobj.S -o initobj.o
-
-finitobj.o: initobj.S
-	$(CC) -D__ASSEMBLY__ -ansi -c finitobj.S -o finitobj.o
-
 
 include $(TOPDIR)/Rules.make

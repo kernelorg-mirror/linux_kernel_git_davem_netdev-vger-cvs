@@ -1,4 +1,4 @@
-# $Id: Makefile,v 1.3 1997-01-02 14:14:35 jj Exp $
+# $Id: Makefile,v 1.4 1997-02-25 12:40:32 jj Exp $
 # sparc64/Makefile
 #
 # Makefile for the architecture dependent flags and dependencies on the
@@ -22,8 +22,8 @@ RANLIB		= sparc64-linux-ranlib
 # Uncomment the first CFLAGS if you are doing kgdb source level
 # debugging of the kernel to get the proper debugging information.
 
-#CFLAGS := $(CFLAGS) -g -pipe
-CFLAGS := $(CFLAGS) -pipe
+#CFLAGS := $(CFLAGS) -g -pipe -fcall-used-g5 -fcall-used-g7 
+CFLAGS := $(CFLAGS) -pipe -fcall-used-g5 -fcall-used-g7
 
 LINKFLAGS = -T arch/sparc64/vmlinux.lds
 

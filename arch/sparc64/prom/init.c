@@ -1,9 +1,9 @@
-/* $Id: init.c,v 1.1 1996-12-27 08:49:11 jj Exp $
+/* $Id: init.c,v 1.2 1997-02-25 12:40:20 jj Exp $
  * init.c:  Initialize internal variables used by the PROM
  *          library functions.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
- * Copyright (C) 1996 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
+ * Copyright (C) 1996,1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
  */
 
 #include <linux/config.h>
@@ -19,6 +19,7 @@ unsigned int prom_rev, prom_prev;
 /* The root node of the prom device tree. */
 int prom_root_node;
 int prom_stdin, prom_stdout;
+int prom_chosen_node;
 (long)(*prom_command)(char *, long, ...);
 
 /* You must call prom_init() before you attempt to use any of the
@@ -43,12 +44,12 @@ __initfunc(void prom_init(void *cif_handler, void *cif_stack))
 	if((prom_root_node == 0) || (prom_root_node == -1))
 		prom_halt();
 
-	node = prom_finddevice("/chosen");
-	if (!node || node == -1)
+	prom_chosen_node = prom_finddevice("/chosen");
+	if (!prom_chosen_node || prom_chosen_node == -1)
 		prom_halt();
 		
-	prom_stdin = prom_getint (node, "stdin");
-	prom_stdout = prom_getint (node, "stdout");
+	prom_stdin = prom_getint (prom_chosen_node, "stdin");
+	prom_stdout = prom_getint (prom_chosen_node, "stdout");
 
 	node = prom_finddevice("/openprom");
 	if (!node || node == -1)

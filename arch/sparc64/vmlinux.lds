@@ -5,7 +5,7 @@ ENTRY(_start)
 SECTIONS
 {
   . = 0x100200 + SIZEOF_HEADERS;
-  .text 0xfffff80000008000 :
+  .text 0xfffff80000004000 :
   {
     *(.text)
     *(.gnu.warning)
@@ -48,9 +48,10 @@ SECTIONS
   __p1275_loc = .;
   .p1275 0x0000000000008000 :
   {
+	__p1275_start = .;
 	*(.p1275)
+	__p1275_end = .;
   }
-  __p1275_end = .;
   /* Stabs debugging sections.  */
   .stab 0 : { *(.stab) }
   .stabstr 0 : { *(.stabstr) }

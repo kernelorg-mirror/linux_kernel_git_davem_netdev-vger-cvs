@@ -1,4 +1,4 @@
-/* $Id: bootstr.c,v 1.1 1996-12-27 08:49:10 jj Exp $
+/* $Id: bootstr.c,v 1.2 1997-02-25 12:40:18 jj Exp $
  * bootstr.c:  Boot string/argument acquisition from the PROM.
  *
  * Copyright(C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -18,7 +18,7 @@ prom_getbootargs(void)
 {
 	/* This check saves us from a panic when bootfd patches args. */
 	if (fetched) return barg_buf;
-	prom_getstring(prom_finddevice ("/chosen"), "bootargs", barg_buf, BARG_LEN);
+	prom_getstring(prom_chosen_node, "bootargs", barg_buf, BARG_LEN);
 	fetched = 1;
 	return barg_buf;
 }

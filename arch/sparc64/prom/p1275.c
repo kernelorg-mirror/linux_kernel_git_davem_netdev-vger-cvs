@@ -1,7 +1,7 @@
-/* $Id: k1275d.c,v 1.2 1997-01-02 14:14:44 jj Exp $
- * k1275d.c: Sun IEEE 1275 PROM kernel daemon
+/* $Id: p1275.c,v 1.1 1997-02-25 12:40:24 jj Exp $
+ * p1275.c: Sun IEEE 1275 PROM low level interface routines
  *
- * Copyright (C) 1996 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
+ * Copyright (C) 1996,1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
  */
 
 #include <linux/config.h>
@@ -10,6 +10,7 @@
 
 #include <asm/openprom.h>
 #include <asm/oplib.h>
+#include <asm/spitfire.h>
 
 #define p1275sect __attribute__ ((__section__ (".p1275")))
 
@@ -23,32 +24,32 @@ static void prom_doit (void) p1275sect;
 
 static void prom_doit (void)
 {
-	/* FIXME: The PROM stack is grossly misaligned.
-	 * It needs some special way of handling spills/fills.
-	 * Either using %otherwin or doing flushw; wrpr somevalue, %wstate
-	 * should be done here to make difference between PROM stack
-	 * saving (32bit, misaligned stack) and kernel fill/spill).
-	 */
 	__asm__ __volatile__ ("
-	save	%%sp, -0xc0, %%sp;
-	mov	%%sp, %%l1;
-	mov	%0, %%sp;
+	save	%0, -0xc0, %%sp;
+	mov	%%g4, %%l0
+	mov	%%g6, %%l1
 	call	%1;
-	 mov	%0, %%o0;
-	mov	%%l1, %%sp;
+	 mov	%2, %%o0;
+	mov	%%l0, %%g4
+	mov	%%l1, %%g6
 	restore;
-	" : : "r" (prom_cif_stack), "r" (prom_cif_handler));
+	" : : "r" (prom_cif_stack), "r" (prom_cif_handler), "r" (prom_args) :
+	"g1", "g2", "g3", "g5", "g7");
 }
 
-long prom_handle_command(char *service, long fmt, ...)
+long p1275_cmd (char *service, long fmt, ...)
 {
 	char *p = prom_buffer;
 	unsigned long flags;
 	int nargs, nrets, i;
 	va_list list;
 	long attrs, x;
+	long ctx;
 	
 	save_and_cli(flags);
+	ctx = spitfire_get_primary_context ();
+	if (ctx)
+		spitfire_set_primary_context (0);
 	prom_args[0] = p;				/* service */
 	strcpy (p, function);
 	p = strchr (p, 0) + 1;
@@ -110,6 +111,8 @@ long prom_handle_command(char *service, long fmt, ...)
 	}
 	va_end(list);
 	x = prom_args [nargs + 3];
+	if (ctx)
+		spitfire_set_primary_context (ctx);
 	restore_flags(flags);
 	return x;
 }
@@ -118,6 +121,5 @@ void prom_cif_init(void *cif_handler, void *cif_stack)
 {
 	prom_cif_handler = (void (*)(long *))cif_handler;
 	prom_cif_stack = cif_stack;
-	prom_command = prom_handle_command;
         prom_do_it = prom_doit;
 }
