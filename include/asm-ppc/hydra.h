@@ -1,11 +1,7 @@
 /*
- *  linux/hydra.h -- Mac I/O `Hydra' definitions
+ *  asm-ppc/hydra.h -- Mac I/O `Hydra' definitions
  *
  *  Copyright (C) 1997 Geert Uytterhoeven
- *
- *  This file is subject to the terms and conditions of the GNU General Public
- *  License.  See the file COPYING in the main directory of this archive
- *  for more details.
  *
  *  This file is based on the following documentation:
  *
