@@ -8,6 +8,7 @@
 
 #include <linux/config.h>
 #include <asm/io.h>
+#include <asm/spinlock.h>
 
 /*
  * Note: Adapted for PowerPC by Gary Thomas
