@@ -25,13 +25,12 @@
 #include <asm/system.h>
 #include <asm/io.h>
 #include <asm/processor.h>
-#include <asm/openprom.h>   /* for console registration + cheese */
+#include <asm/oplib.h>    /* The PROM is your friend... */
 #include <asm/page.h>
 #include <asm/pgtable.h>
 #include <asm/vaddrs.h>
 #include <asm/kdebug.h>
 
-extern void get_idprom(void);
 extern unsigned long probe_devices(unsigned long);
 
 /*
@@ -49,18 +48,14 @@ struct screen_info screen_info = {
 
 char wp_works_ok = 0;
 
-/* At least I hide the sneaky floppy_track_buffer in my dirty assembly
- * code. ;-)
- */
-
 unsigned long bios32_init(unsigned long memory_start, unsigned long memory_end)
 {
 	return memory_start;
 }
 
 /* Lame prom console routines, gets registered below. Thanks for the
- * tip Linus.  First comes the V0 prom routine, then the V3 version
- * written by Paul Hatchman (paul@sfe.com.au).
+ * tip Linus.  We now use a generic putchar prom routine through the
+ * linux prom library.
  */
 
 void sparc_console_print(const char * p)
@@ -76,23 +71,6 @@ void sparc_console_print(const char * p)
 
   return;
 
-}
-
-/* paul@sfe.com.au */
-/* V3 prom console printing routines */
-void sparc_console_print_v3 (const char *p)
-{
-       unsigned char c;
-
-       while ((c = *(p++)) != 0)
-       {
-               if (c == '\n') romvec->pv_v2devops.v2_dev_write 
-                       ((*romvec->pv_v2bootargs.fd_stdout), "\r", 1);
-               romvec->pv_v2devops.v2_dev_write 
-                       ((*romvec->pv_v2bootargs.fd_stdout), &c, 1);
-       }
-
-       return;
 }
 
 /* Typing sync at the prom promptcalls the function pointed to by
@@ -114,6 +92,7 @@ unsigned int boot_flags;
 
 /* This routine does no error checking, make sure your string is sane
  * before calling this!
+ * XXX This is cheese, make generic and better.
  */
 void
 boot_flags_init(char *commands)
@@ -149,6 +128,7 @@ boot_flags_init(char *commands)
 
 extern void register_console(void (*proc)(const char *));
 extern void load_mmu(void);
+extern void get_idprom(void);
 extern unsigned int prom_iface_vers, end_of_phys_memory, phys_bytes_of_ram;
 extern char cputypval;
 char sparc_command_line[256];  /* Should be enough */
@@ -161,68 +141,12 @@ void setup_arch(char **cmdline_p,
 {
 	int counter, segmap;
 	unsigned int vaddr, pte;
-	char *cp, *s;
+
+	register_console(sparc_console_print);
 
 	/* Initialize PROM console and command line. */
-#ifdef DEBUG_CMDLINE
-	printk("romvec->pv_romvers %d\n", romvec->pv_romvers);
-#endif
-	switch(romvec->pv_romvers) {
-	case 0:
-		register_console(sparc_console_print);
-		*cmdline_p = cp = sparc_command_line;
-		for(counter=0; counter < 8; counter++) {
-			strcpy(cp, (*(romvec->pv_v0bootargs))->argv[counter]);
-			cp += strlen(cp); *cp++=' ';
-		}
-		*cp=0;
-#ifdef DEBUG_CMDLINE
-		printk("cmdline_p = %08lx *cmdline_p = %08lx\n",
-		       (unsigned long) cmdline_p, (unsigned long) *cmdline_p);
-		printk("sparc_command_line %s\n", sparc_command_line);
-#endif
-		break;
-	case 2:
-		register_console(sparc_console_print);
-		*cmdline_p = cp = sparc_command_line;
-		for(s = *romvec->pv_v2bootargs.bootpath; *s != 0; s++) {
-			*cp++ = *s;
-		}
-		*cp++=' ';
-		for(s = *romvec->pv_v2bootargs.bootargs; *s != 0; s++) {
-			*cp++ = *s;
-		}
-		*cp=0;
-#ifdef DEBUG_CMDLINE
-		printk("cmdline_p = %08lx *cmdline_p = %08lx\n",
-		       (unsigned long) cmdline_p, (unsigned long) *cmdline_p);
-		printk("sparc_command_line %s\n", sparc_command_line);
-#endif
-		break;
-	case 3:
-		register_console(sparc_console_print_v3);
-		*cmdline_p = cp = sparc_command_line;
-		for(s = *romvec->pv_v2bootargs.bootpath; *s != 0; s++) {
-			*cp++ = *s;
-		}
-		*cp++=' ';
-		for(s = *romvec->pv_v2bootargs.bootargs; *s != 0; s++) {
-			*cp++ = *s;
-		}
-		*cp=0;
-#ifdef DEBUG_CMDLINE
-		printk("cmdline_p = %08lx *cmdline_p = %08lx\n",
-		       (unsigned long) cmdline_p, (unsigned long) *cmdline_p);
-		printk("sparc_command_line %s\n", sparc_command_line);
-#endif
-		break;
-	default:
-		printk("GRRR:  Bad romvec PROM version %d\n", romvec->pv_romvers);
-		printk("Halting...\n");
-		halt();
-	}
-
-	boot_flags_init(sparc_command_line);
+	*cmdline_p = prom_getbootargs();
+	boot_flags_init(*cmdline_p);
 
 	/* Synchronize with debugger if necessary.  Grrr, have to check
 	 * the boot flags too. ;(
@@ -268,6 +192,7 @@ void setup_arch(char **cmdline_p,
 		  printk(" SUN4C\n");
 		  break;
           case sun4m:
+		  /* XXX Need extra-mapping routine just like sun4c above. XXX */
 		  printk(" SUN4M\n");
 		  break;
 	  case sun4d:
@@ -286,7 +211,15 @@ void setup_arch(char **cmdline_p,
 	*memory_start_p = (((unsigned long) &end));
 
 	get_idprom();     /* probe_devices expects this to be done */
+
+	/* XXX move to trap_init() XXX */
 	*memory_start_p = probe_devices(*memory_start_p);  /* cpu/fpu, mmu probes */
+
+	/* Set prom sync hook pointer */
+	prom_setsync(prom_sync_me);
+
+	/* Set pointers to memory management routines. */
+	load_mmu();
 
 	init_task.mm->start_code = PAGE_OFFSET;
 	init_task.mm->end_code = PAGE_OFFSET + (unsigned long) &etext;
@@ -294,18 +227,7 @@ void setup_arch(char **cmdline_p,
 	init_task.mm->brk = PAGE_OFFSET + (unsigned long) &end;
 	init_task.mm->mmap->vm_page_prot = PAGE_SHARED;
 
-	/* Set prom sync hook pointer */
-	(*(romvec->pv_synchook)) = prom_sync_me;
-
-#ifdef DEBUG_REGWINDOW
-	printk("Testing reg-window handlers...");
-	flush_user_windows();
-	printk("done\n");
-#endif
-
-	/* Set pointers to memory management routines. */
-	load_mmu();
-
+	/* Grrr, wish I knew why I have to do this ;-( */
 	for(counter=1; counter<NR_TASKS; counter++) {
 		task[counter] = NULL;
 	}
