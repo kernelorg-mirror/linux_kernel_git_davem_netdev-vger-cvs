@@ -115,9 +115,7 @@ void enable_irq(unsigned int irq_nr)
 		new_mask = ((current_mask) | 0x80);
 		break;
 	default:
-		printk("AIEEE, Illegal interrupt enable requested irq=%d\n", 
-		       (int) irq_nr);
-		prom_halt();
+		printk ("Interrupt does not need to enable IE\n");
 		return;
 	};
 
@@ -212,13 +210,15 @@ void unexpected_irq(int irq, struct pt_regs * regs)
         printk("Expecting: ");
         for (i = 0; i < 16; i++)
                 if (irq_action[i].handler)
-                        printk("[%s:%d] ", irq_action[i].name, i);
+                        printk("[%s:%d:0x%x] ", irq_action[i].name, i,
+			       irq_action [i].handler);
         printk("AIEEE\n");
+	prom_halt();
 }
 
-static inline void handler_irq(int irq, struct pt_regs * regs)
+void handler_irq(int irq, struct pt_regs * regs)
 {
-	struct irqaction * action = irq + irq_action;
+	struct irqaction * action = irq_action + irq;
 
 	if (!action->handler) {
 		unexpected_irq(irq, regs);
