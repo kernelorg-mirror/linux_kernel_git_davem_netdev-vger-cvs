@@ -1,4 +1,4 @@
-/* $Id: etrap.S,v 1.27 1998-02-05 14:18:40 jj Exp $
+/* $Id: etrap.S,v 1.28 1998-02-06 14:14:18 jj Exp $
  * etrap.S: Sparc trap window preparation for entry into the
  *          Linux kernel.
  *
@@ -127,13 +127,13 @@ tsetup_patch2:
 	jmpl	%t_retpc + 0x8, %g0	! return to caller
 	 mov	%t_kstack, %sp		! and onto new kernel stack
 
+#define STACK_OFFSET (TASK_UNION_SIZE - (TRACEREG_SZ + REGWIN_SZ))
 trap_setup_from_user:
 	/* We can't use %curptr yet. */
 	LOAD_CURRENT(t_kstack, t_twinmask)
 
-	mov	1, %t_twinmask
-	sll	%t_twinmask, (PAGE_SHIFT + 1), %t_twinmask
-	sub	%t_twinmask, (TRACEREG_SZ + REGWIN_SZ), %t_twinmask
+	sethi	%hi(STACK_OFFSET), %t_twinmask
+	or	%t_twinmask, %lo(STACK_OFFSET), %t_twinmask
 	add	%t_kstack, %t_twinmask, %t_kstack
 
 	mov	1, %t_twinmask
@@ -143,9 +143,8 @@ trap_setup_from_user:
 	STORE_PT_ALL(t_kstack, t_psr, t_pc, t_npc, g2)
 
 	/* Clear current->tss.w_saved */
-	mov	1, %curptr
-	sll	%curptr, (PAGE_SHIFT + 1), %curptr
-	sub	%curptr, (TRACEREG_SZ + REGWIN_SZ), %curptr
+	sethi	%hi(STACK_OFFSET), %curptr
+	or	%curptr, %lo(STACK_OFFSET), %curptr
 	sub	%t_kstack, %curptr, %curptr
 	st	%g0, [%curptr + AOFF_task_tss + AOFF_thread_w_saved]
 

@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.104 1998-01-30 10:58:27 jj Exp $
+/*  $Id: process.c,v 1.105 1998-02-06 14:14:15 jj Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -478,7 +478,7 @@ int copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 	}
 
 	/* Calculate offset to stack_frame & pt_regs */
-	stack_offset = ((PAGE_SIZE<<1) - TRACEREG_SZ);
+	stack_offset = TASK_UNION_SIZE - TRACEREG_SZ;
 
 	if(regs->psr & PSR_PS)
 		stack_offset -= REGWIN_SZ;

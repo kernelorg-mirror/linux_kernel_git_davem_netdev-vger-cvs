@@ -1,4 +1,4 @@
-/* $Id: page.h,v 1.39 1998-02-05 14:19:50 jj Exp $
+/* $Id: page.h,v 1.40 1998-02-06 14:14:46 jj Exp $
  * page.h:  Various defines and such for MMU operations on the Sparc for
  *          the Linux kernel.
  *
@@ -22,6 +22,9 @@
 #include <linux/config.h>
 #include <asm/head.h>       /* for KERNBASE */
 #include <asm/btfixup.h>
+
+/* This is always 2048*sizeof(long), doesn't change with PAGE_SIZE */
+#define TASK_UNION_SIZE		8192
 
 #ifndef __ASSEMBLY__
 
