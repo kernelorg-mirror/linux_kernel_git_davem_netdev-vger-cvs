@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.94 1998-10-20 03:09:19 jj Exp $
+/* $Id: pgtable.h,v 1.95 1998-10-22 03:05:57 davem Exp $
  * pgtable.h: SpitFire page table operations.
  *
  * Copyright 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -586,25 +586,14 @@ extern void mmu_release_scsi_sgl(struct mmu_sglist *sg, int sz, struct linux_sbu
  *    table.
  * 4) Splat.
  */
+extern void flush_icache_page(unsigned long phys_page);
 #define update_mmu_cache(__vma, __address, _pte) \
 do { \
 	unsigned short __flags = ((__vma)->vm_flags); \
 	if ((__flags & VM_EXEC) != 0 && \
-	    (__flags & (VM_WRITE | VM_MAYWRITE)) != 0 && \
-	    pte_present(_pte)) { \
-		unsigned long __begin = pte_page(_pte); \
-		unsigned long __pgsz = PAGE_SIZE; \
-		__asm__ __volatile__( \
-			"\n	membar	#StoreStore\n" \
-			"1:	flush	%0 + 0x00\n" \
-			"	flush	%0 + 0x08\n" \
-			"	flush	%0 + 0x10\n" \
-			"	flush	%0 + 0x18\n" \
-			"	subcc	%1, 0x20, %1\n" \
-			"	bne,pt	%%xcc, 1b\n" \
-			"	 add	%0, 0x8, %0\n\n" \
-			: "=&r" (__begin), "=&r" (__pgsz) \
-			: "0" (__begin), "1" (__pgsz)); \
+	    ((pte_val(_pte) & (_PAGE_PRESENT | _PAGE_WRITE | _PAGE_MODIFIED)) == \
+	     (_PAGE_PRESENT | _PAGE_WRITE | _PAGE_MODIFIED))) { \
+		flush_icache_page(pte_page(_pte) - page_offset); \
 	} \
 } while(0)
 

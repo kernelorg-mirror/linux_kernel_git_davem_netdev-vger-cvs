@@ -1,4 +1,4 @@
-/* $Id: ultra.S,v 1.28 1998-10-11 06:58:27 davem Exp $
+/* $Id: ultra.S,v 1.29 1998-10-22 03:05:51 davem Exp $
  * ultra.S: Don't expand these all over the place...
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -124,6 +124,40 @@ __flush_tlb_range_pbp_slow:
 	flush		%g6
 	retl
 	 wrpr		%g1, 0x0, %pstate
+
+	.align		32
+	.globl		flush_icache_page
+flush_icache_page:	/* %o0 = phys_page */
+	sethi		%hi(1 << 13), %o2	! I-cache valid/set bit
+	srlx		%o0, 5, %o0		! phys-addr comparitor
+	clr		%o1			! I-cache address
+1:	ldda		[%o1] ASI_IC_TAG, %o4
+	andcc		%o5, %o2, %g0
+	be,pn		%xcc, 2f
+	 andn		%o5, %o2, %o5
+	cmp		%o5, %o0
+
+	be,pn		%xcc, iflush1
+2:	 ldda		[%o1 + %o2] ASI_IC_TAG, %o4
+4:	andcc		%o5, %o2, %g0
+	be,pn		%xcc, 3f
+	 andn		%o5, %o2, %o5
+	cmp		%o5, %o0
+	be,pn		%xcc, iflush2
+	 nop
+
+3:	add		%o1, 0x20, %o1
+	cmp		%o1, %o2
+	bne,pt		%xcc, 1b
+	 nop
+	retl
+	 nop
+iflush1:stxa		%g0, [%o1] ASI_IC_TAG
+	membar		#Sync
+	ba,a,pt		%xcc, 4b
+iflush2:stxa		%g0, [%o1 + %o2] ASI_IC_TAG
+	membar		#Sync
+	ba,a,pt		%xcc, 3b
 
 #ifdef __SMP__
 	/* These are all called by the slaves of a cross call, at
