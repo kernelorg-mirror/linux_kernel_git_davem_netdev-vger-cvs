@@ -1,4 +1,4 @@
-/* $Id: tg3.c,v 1.22 2001-06-19 12:59:25 davem Exp $
+/* $Id: tg3.c,v 1.23 2001-06-19 13:34:48 davem Exp $
  * tg3.c: Broadcom Tigon3 ethernet driver.
  *
  * Copyright (C) 2001 David S. Miller (davem@redhat.com)
@@ -383,51 +383,61 @@ static struct block_reset_ent {
 
 static const unsigned int max_wait_cnt = 10000;
 
-static void tg3_poll_bit(struct tg3 *tp, unsigned long ofs,
-			 unsigned int bit, unsigned set_bit)
+/* To reset a block, set only the reset bit and poll till the
+ * reset bit clears.
+ */
+static void tg3_reset_block(struct tg3 *tp, struct block_reset_ent *bp)
+{
+	unsigned int i;
+
+	tw32(bp->reg_off, bp->bits);
+	for (i = 0; i < max_wait_cnt; i++) {
+		u32 val = tr32(bp->reg_off);
+
+		if ((val & bp->bits) == 0)
+			break;
+		udelay(100);
+	}
+
+	if (i == max_wait_cnt)
+		printk(KERN_ERR PFX "tg3_reset_block timed out, "
+		       "ofs=%lx reset_bit=%x\n",
+		       bp->reg_off, bp->bits);
+}
+
+/* To stop a block, clear the enable bit and poll till it
+ * clears.
+ */
+static void tg3_stop_block(struct tg3 *tp, unsigned long ofs, u32 enable_bit)
 {
 	unsigned int i;
 	u32 val;
 
 	val = tr32(ofs);
-	if (set_bit) {
-		if (val & (1<<bit))
-			return;
-		val |= (1<<bit);
-	} else {
-		if ((val & (1<<bit)) == 0)
-			return;
-		val &= ~(1<<bit);
-	}
+	val &= ~enable_bit;
 	tw32(ofs, val);
 
-	/* wait for bit to clear */
 	for (i = 0; i < max_wait_cnt; i++) {
-		if ((tr32(ofs) & (1<<bit)) == 0)
-			return;
+		val = tr32(ofs);
+
+		if ((val & enable_bit) == 0)
+			break;
 		udelay(100);
 	}
 
-	printk(KERN_ERR PFX "tg3_poll_bit timed out, ofs=%lx\n", ofs);
-}
-
-static void tg3_stop_block(struct tg3 *tp, unsigned long ofs, u32 bits)
-{
-	tg3_poll_bit(tp, ofs, bits, 0);
-}
-
-static void tg3_reset_block(struct tg3 *tp, struct block_reset_ent *bp)
-{
-	tg3_poll_bit(tp, bp->reg_off, 0, bp->bits);
+	if (i == max_wait_cnt)
+		printk(KERN_ERR PFX "tg3_stop_block timed out, "
+		       "ofs=%lx enable_bit=%x\n",
+		       ofs, enable_bit);
 }
 
 static void tg3_stop_intr(struct tg3 *tp)
 {
-	/* mask PCI interrupt */
+	/* Mask PCI interrupt. */
 	tw32(TG3PCI_MISC_HOST_CTRL,
 	     tp->misc_host_ctrl | MISC_HOST_CTRL_MASK_PCI_INT);
 
-	/* mask mailbox interrupts */
+	/* Mask mailbox interrupts. */
 	tw32(MAILBOX_INTERRUPT_0, 1);
 	tw32(MAILBOX_INTERRUPT_1, 1);
 	tw32(MAILBOX_INTERRUPT_2, 1);
