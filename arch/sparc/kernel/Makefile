@@ -14,14 +14,12 @@
 
 all: kernel.o head.o
 O_TARGET := kernel.o
-O_OBJS   := entry.o traps.o irq.o process.o signal.o ioport.o setup.o \
-	    idprom.o probe.o mp.o c_mp.o sys_sparc.o sparc-stub.o
-
-
-#head.o: head.s
+O_OBJS   := entry.o wof.o wuf.o etrap.o rtrap.o switch.o traps.o irq.o \
+	    process.o signal.o ioport.o setup.o idprom.o probe.o mp.o \
+	    c_mp.o sys_sparc.o sunos_asm.o sparc-stub.o systbls.o \
+	    sys_sunos.o wintraps.o
 
 head.o: head.S
 	$(CC) -D__ASSEMBLY__ -ansi -c $*.S -o $*.o
-#	$(CPP) -D__KERNEL__ -D__ASSEMBLY__ -ansi -o $*.s $<
 
 include $(TOPDIR)/Rules.make
