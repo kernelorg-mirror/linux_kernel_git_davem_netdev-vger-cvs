@@ -79,11 +79,7 @@
 
 #include <asm/uaccess.h>
 
-#include <linux/inet.h>
-#include <net/ip.h>
 #include <net/sock.h>
-#include <net/tcp.h>
-#include <net/udp.h>
 #include <net/scm.h>
 #include <linux/netfilter.h>
 
@@ -1724,7 +1720,9 @@ void __init sock_init(void)
 	 * The netlink device handler may be needed early.
 	 */
 
+#ifdef CONFIG_NET
 	rtnetlink_init();
+#endif
 #ifdef CONFIG_NETLINK_DEV
 	init_netlink();
 #endif
