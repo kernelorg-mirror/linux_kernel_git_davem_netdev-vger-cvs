@@ -11,8 +11,9 @@
 #define RLIMIT_STACK	3		/* max stack size */
 #define RLIMIT_CORE	4		/* max core file size */
 #define RLIMIT_RSS	5		/* max resident set size */
-#define RLIMIT_NPROC	6		/* max number of processes */
-#define RLIMIT_NOFILE	7		/* max number of open files */
+#define RLIMIT_NOFILE	6		/* max number of open files */
+/* This final one is Linux specific, no SunOS equivalent */
+#define RLIMIT_NPROC	7		/* max number of processes */
 
 #ifdef notdef
 #define RLIMIT_MEMLOCK	8		/* max locked-in-memory address space*/
