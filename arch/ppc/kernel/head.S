@@ -1,7 +1,7 @@
 /*
  *  arch/ppc/kernel/head.S
  *
- *  $Id: head.S,v 1.136 1999/07/17 16:42:05 cort Exp $
+ *  $Id: head.S,v 1.137 1999/08/03 19:16:16 cort Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -686,7 +686,8 @@ InstructionTLBMiss:
 	mfctr	r0
 	/* Get PTE (linux-style) and check access */
 	mfspr	r2,SPRG3
-	lwz	r2,PG_TABLES(r2)
+	lwz	r2,MM(r2)
+	lwz	r2,PGD(r2)
 	tophys(r2,r2,r3)
 	mfspr	r3,IMISS
 	rlwimi	r2,r3,12,20,29		/* insert top 10 bits of address */
@@ -759,7 +760,8 @@ DataLoadTLBMiss:
 	mfctr	r0
 	/* Get PTE (linux-style) and check access */
 	mfspr	r2,SPRG3
-	lwz	r2,PG_TABLES(r2)		
+	lwz	r2,MM(r2)
+	lwz	r2,PGD(r2)
 	tophys(r2,r2,r3)
 	mfspr	r3,DMISS
 	rlwimi	r2,r3,12,20,29		/* insert top 10 bits of address */
@@ -890,7 +892,8 @@ DataStoreTLBMiss:
 	mfctr	r0
 	/* Get PTE (linux-style) and check access */
 	mfspr	r2,SPRG3
-	lwz	r2,PG_TABLES(r2)		
+	lwz	r2,MM(r2)
+	lwz	r2,PGD(r2)
 	tophys(r2,r2,r3)
 	mfspr	r3,DMISS
 	rlwimi	r2,r3,12,20,29		/* insert top 10 bits of address */
@@ -1207,7 +1210,8 @@ hash_page:
 11:	eieio
 #endif
 	/* Get PTE (linux-style) and check access */
-	lwz	r5,PG_TABLES(r5)		
+	lwz	r2,MM(r2)
+	lwz	r2,PGD(r2)
 	tophys(r5,r5,r2)		/* convert to phys addr */
 	rlwimi	r5,r3,12,20,29		/* insert top 10 bits of address */
 	lwz	r5,0(r5)		/* get pmd entry */
