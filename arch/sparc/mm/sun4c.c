@@ -1184,13 +1184,7 @@ static unsigned long sun4c_vmalloc_start(void)
 
 static int sun4c_pte_none(pte_t pte)		{ return !pte_val(pte); }
 static int sun4c_pte_present(pte_t pte)	        { return pte_val(pte) & _SUN4C_PAGE_VALID; }
-static int sun4c_pte_inuse(pte_t *ptep)         { return mem_map[MAP_NR(ptep)].reserved || mem_map[MAP_NR(ptep)].count != 1; }
 static void sun4c_pte_clear(pte_t *ptep)	{ pte_val(*ptep) = 0; }
-static void sun4c_pte_reuse(pte_t *ptep)
-{
-	if(!mem_map[MAP_NR(ptep)].reserved)
-		mem_map[MAP_NR(ptep)].count++;
-}
 
 static int sun4c_pmd_none(pmd_t pmd)		{ return !pmd_val(pmd); }
 static int sun4c_pmd_bad(pmd_t pmd)
@@ -1199,14 +1193,11 @@ static int sun4c_pmd_bad(pmd_t pmd)
 }
 
 static int sun4c_pmd_present(pmd_t pmd)	        { return pmd_val(pmd) & PGD_PRESENT; }
-static int sun4c_pmd_inuse(pmd_t *pmdp)         { return 0; }
 static void sun4c_pmd_clear(pmd_t *pmdp)	{ pmd_val(*pmdp) = 0; }
-static void sun4c_pmd_reuse(pmd_t * pmdp)       { }
 
 static int sun4c_pgd_none(pgd_t pgd)		{ return 0; }
 static int sun4c_pgd_bad(pgd_t pgd)		{ return 0; }
 static int sun4c_pgd_present(pgd_t pgd)	        { return 1; }
-static int sun4c_pgd_inuse(pgd_t *pgdp)         { return mem_map[MAP_NR(pgdp)].reserved; }
 static void sun4c_pgd_clear(pgd_t * pgdp)	{ }
 
 /*
@@ -1282,7 +1273,6 @@ static void sun4c_update_rootmmu_dir(struct task_struct *tsk, pgd_t *pgdir)
  */
 static void sun4c_pte_free_kernel(pte_t *pte)
 {
-	mem_map[MAP_NR(pte)].reserved = 0;
 	free_page((unsigned long) pte);
 }
 
@@ -1294,7 +1284,6 @@ static pte_t *sun4c_pte_alloc_kernel(pmd_t *pmd, unsigned long address)
 		if (sun4c_pmd_none(*pmd)) {
 			if (page) {
 				pmd_val(*pmd) = PGD_TABLE | (unsigned long) page;
-				mem_map[MAP_NR(page)].reserved = 1;
 				return page + address;
 			}
 			pmd_val(*pmd) = PGD_TABLE | (unsigned long) BAD_PAGETABLE;
@@ -1463,21 +1452,16 @@ void ld_mmu_sun4c(void)
 
 	pte_none = sun4c_pte_none;
 	pte_present = sun4c_pte_present;
-	pte_inuse = sun4c_pte_inuse;
 	pte_clear = sun4c_pte_clear;
-	pte_reuse = sun4c_pte_reuse;
 
 	pmd_none = sun4c_pmd_none;
 	pmd_bad = sun4c_pmd_bad;
 	pmd_present = sun4c_pmd_present;
-	pmd_inuse = sun4c_pmd_inuse;
 	pmd_clear = sun4c_pmd_clear;
-	pmd_reuse = sun4c_pmd_reuse;
 
 	pgd_none = sun4c_pgd_none;
 	pgd_bad = sun4c_pgd_bad;
 	pgd_present = sun4c_pgd_present;
-	pgd_inuse = sun4c_pgd_inuse;
 	pgd_clear = sun4c_pgd_clear;
 
 	mk_pte = sun4c_mk_pte;

@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.35 1996-02-21 17:57:30 miguel Exp $ */
+/* $Id: pgtable.h,v 1.36 1996-03-23 18:33:07 davem Exp $ */
 #ifndef _SPARC_PGTABLE_H
 #define _SPARC_PGTABLE_H
 
@@ -156,21 +156,16 @@ extern unsigned long high_memory;
 
 extern int (*pte_none)(pte_t);
 extern int (*pte_present)(pte_t);
-extern int (*pte_inuse)(pte_t *);
 extern void (*pte_clear)(pte_t *);
-extern void (*pte_reuse)(pte_t *);
 
 extern int (*pmd_none)(pmd_t);
 extern int (*pmd_bad)(pmd_t);
 extern int (*pmd_present)(pmd_t);
-extern int (*pmd_inuse)(pmd_t *);
 extern void (*pmd_clear)(pmd_t *);
-extern void (*pmd_reuse)(pmd_t *);
 
 extern int (*pgd_none)(pgd_t);
 extern int (*pgd_bad)(pgd_t);
 extern int (*pgd_present)(pgd_t);
-extern int (*pgd_inuse)(pgd_t *);
 extern void (*pgd_clear)(pgd_t *);
 extern void (*pgd_reuse)(pgd_t *);
 

@@ -11,13 +11,15 @@
 
 1.4:
 	Added support to run with a ledma on the Sun4m
+1.5:
+        Added multiple card detection.
 */
 #undef DEBUG_DRIVER
 static char *version =
-	"sunlance.c:v1.4 17/Feb/96 Miguel de Icaza (miguel@nuclecu.unam.mx)\n";
+	"sunlance.c:v1.5 21/Mar/96 Miguel de Icaza (miguel@nuclecu.unam.mx)\n";
 
 static char *lancestr = "LANCE";
-static char *lanceDMA = "LANCE DMA";
+static char *lancedma = "LANCE DMA";
 
 #include <linux/kernel.h>
 #include <linux/sched.h>
@@ -307,7 +309,7 @@ init_restart_lance (struct lance_private *lp)
 
     /* On the 4m, enable dma interrupts */
     if (lp->ledma) {
-	lp->ledma->regs->cond_reg |= DMA_INT_ENAB;
+	lp->ledma->regs->cond_reg |= (DMA_INT_ENAB | DMA_EN_ENETAUI);
 
 	/* XXX figure out where cable-selection PROM property lives,
 	 * XXX this is a hack.
@@ -522,7 +524,6 @@ lance_open (struct device *dev)
     status = init_restart_lance (lp);
     if (lp->ledma)
 	lp->ledma->regs->cond_reg |= DMA_INT_ENAB;
-
 #if 0
     /* To emulate SunOS, we add a route to the local network */
     rt_add (RTF_UP,
@@ -571,10 +572,8 @@ lance_reset (struct device *dev)
 	lp->ledma->regs->cond_reg &= ~DMA_RST_ENET;
 	lp->ledma->regs->cond_reg |= DMA_INT_ENAB;
     }
-
     lance_init_ring (dev);
     load_csrs (lp);
-
     dev->trans_start = jiffies;
     dev->interrupt = 0;
     dev->start = 1;
@@ -706,60 +705,19 @@ lance_set_multicast (struct device *dev, int num_addrs, void *addrs)
 #endif
 }
 
-/* On 4m, find the associated dma for the lance chip */
-static struct Linux_SBus_DMA *
-find_ledma (struct linux_sbus_device *dev)
-{
-    struct Linux_SBus_DMA *p;
-
-    for (p = dma_chain; p; p = p->next)
-	if (p->SBus_dev == dev)
-	    return p;
-    return 0;
-}
-
-/* FIXME: the probe code should be able to detect  */
-int sparc_lance_probe (struct device *dev)
+int
+sparc_lance_init (struct device *dev,
+		  struct linux_sbus_device *sdev,
+		  struct Linux_SBus_DMA *ledma)
 {
     static unsigned version_printed = 0;
     int    i;
-    int    found = 0;
-    int    aui = 0;
-    char   cselect[64];
-    struct linux_sbus *bus;
-    struct linux_sbus_device *sdev = 0;
-    struct Linux_SBus_DMA *ledma = 0;
     struct lance_private *lp;
     volatile struct lance_regs *ll;
 
-#ifdef DEBUG_DRIVER
-    printk ("Lance probe...0x%p\n", SBus_chain);
-#endif
-    for_each_sbus (bus){
-	for_each_sbusdev (sdev, bus){
-	    if (strcmp (sdev->prom_name, "le") == 0){
-		found = 1;
-		break;
-	    }
-	    if (strcmp (sdev->prom_name, "ledma") == 0){
-		ledma = find_ledma (sdev);
-		found = 1;
-		prom_getstring(sdev->prom_node, "cable-selection", cselect,
-			       sizeof(cselect));
-		if(!strcmp(cselect, "aui"))
-			aui = 1;
-		sdev = sdev->child;
-		break;
-	    }
-	}
-    }
-    if (!found)
-	return ENODEV;
-
-    if (dev == NULL){
-	printk ("LANCE buffer @0x0. You don't really want this\n");
+    if (dev == NULL)
 	dev = init_etherdev (0, sizeof (struct lance_private));
-    } else {
+    else {
 	dev->priv = kmalloc (sizeof (struct lance_private), GFP_KERNEL);
 	if (dev->priv == NULL)
 		return -ENOMEM;
@@ -775,9 +733,8 @@ int sparc_lance_probe (struct device *dev)
      * will copy the address in the device structure to the lance initialization
      * block
      */
-    for (i = 0; i < 6; i++){
+    for (i = 0; i < 6; i++)
 	printk ("%2.2x%c", dev->dev_addr [i] = idprom->id_eaddr [i], i == 5 ? ' ': ':');
-    }
     printk("\n");
 
     /* Get the IO region */
@@ -792,12 +749,11 @@ int sparc_lance_probe (struct device *dev)
     memset ((char *)dev->priv, 0, sizeof (struct lance_private));
     
     lp->init_block = (void *)
-	sparc_dvma_malloc (sizeof (struct lance_init_block), lanceDMA);
+	sparc_dvma_malloc (sizeof (struct lance_init_block), lancedma);
     
     lp->ll = ll;
     lp->name = lancestr;
     lp->ledma = ledma;
-
 
     /* This should never happen. */
     if ((int)(lp->init_block->brx_ring) & 0x07) {
@@ -817,9 +773,53 @@ int sparc_lance_probe (struct device *dev)
 
     return 0;
 }
+
+/* On 4m, find the associated dma for the lance chip */
+static struct Linux_SBus_DMA *
+find_ledma (struct linux_sbus_device *dev)
+{
+    struct Linux_SBus_DMA *p;
+
+    for (p = dma_chain; p; p = p->next)
+	if (p->SBus_dev == dev)
+	    return p;
+    return 0;
+}
+
+/* Find all the lance cards on the system and initialize them */
+int
+sparc_lance_probe (struct device *dev)
+{
+    struct linux_sbus *bus;
+    struct linux_sbus_device *sdev = 0;
+    struct Linux_SBus_DMA *ledma = 0;
+    int cards = 0, v;
+    
+    for_each_sbus (bus){
+	for_each_sbusdev (sdev, bus){
+	    if (cards) dev = NULL;
+	    if (strcmp (sdev->prom_name, "le") == 0){
+		cards++;
+		if ((v = sparc_lance_init (dev, sdev, ledma)))
+		    return v;
+	    }
+	    if (strcmp (sdev->prom_name, "ledma") == 0){
+		cards++;
+		ledma = find_ledma (sdev);
+		sdev = sdev->child;
+		if ((v = sparc_lance_init (dev, sdev, ledma)))
+		    return v;
+		break;
+	    }
+	}
+    }
+    if (!cards)
+	return ENODEV;
+    return 0;
+}
+
 /*
  * Local variables:
- *  compile-command: "gcc -DKERNEL -Wall -O6 -fomit-frame-pointer -I../../..//net/tcp -c lance.c"
  *  version-control: t
  *  kept-new-versions: 5
  * End:
