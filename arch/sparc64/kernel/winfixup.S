@@ -1,4 +1,4 @@
-/* $Id: winfixup.S,v 1.3 1997-05-18 22:52:26 davem Exp $
+/* $Id: winfixup.S,v 1.4 1997-05-30 00:27:52 davem Exp $
  *
  * winfixup.S: Handle cases where user stack pointer is found to be bogus.
  *
@@ -42,53 +42,53 @@ fill_fixup:
 	ba,a,pt	%xcc, rtrap
 	nop
 winfix_trampoline:
-	andn		%g5, 0x7f, %g5
-	add		%g5, 0x7c, %g5
-	wrpr		%g5, %tnpc
+	andn		%g3, 0x7f, %g3
+	add		%g3, 0x7c, %g3
+	wrpr		%g3, %tnpc
 	done
 
 spill_fixup:
 	rd	%pic, %g1
 	ldx	[%g1 + AOFF_task_tss + AOFF_thread_w_saved], %g2
-	sll	%g2, 3, %g5
+	sll	%g2, 3, %g3
 	ldx	[%g1 + AOFF_task_tss + AOFF_thread_flags], %g7
-	add	%g1, %g5, %g5
+	add	%g1, %g3, %g3
 	andcc	%g7, SPARC_FLAG_32BIT, %g0
-	stx	%sp, [%g5 + AOFF_task_tss + AOFF_thread_rwbuf_stkptrs]
-	sll	%g2, 5, %g5
+	stx	%sp, [%g3 + AOFF_task_tss + AOFF_thread_rwbuf_stkptrs]
+	sll	%g2, 7, %g3
 
 	bne,pt	%xcc, 1f
-	 add	%g1, %g5, %g5
-	stx	%l0, [%g5 + AOFF_task_tss + AOFF_thread_reg_window + 0x00]
-	stx	%l1, [%g5 + AOFF_task_tss + AOFF_thread_reg_window + 0x08]
-	stx	%l2, [%g5 + AOFF_task_tss + AOFF_thread_reg_window + 0x10]
-	stx	%l3, [%g5 + AOFF_task_tss + AOFF_thread_reg_window + 0x18]
-	stx	%l4, [%g5 + AOFF_task_tss + AOFF_thread_reg_window + 0x20]
-	stx	%l5, [%g5 + AOFF_task_tss + AOFF_thread_reg_window + 0x28]
+	 add	%g1, %g3, %g3
+	stx	%l0, [%g3 + AOFF_task_tss + AOFF_thread_reg_window + 0x00]
+	stx	%l1, [%g3 + AOFF_task_tss + AOFF_thread_reg_window + 0x08]
+	stx	%l2, [%g3 + AOFF_task_tss + AOFF_thread_reg_window + 0x10]
+	stx	%l3, [%g3 + AOFF_task_tss + AOFF_thread_reg_window + 0x18]
+	stx	%l4, [%g3 + AOFF_task_tss + AOFF_thread_reg_window + 0x20]
+	stx	%l5, [%g3 + AOFF_task_tss + AOFF_thread_reg_window + 0x28]
 
-	stx	%l6, [%g5 + AOFF_task_tss + AOFF_thread_reg_window + 0x30]
-	stx	%l7, [%g5 + AOFF_task_tss + AOFF_thread_reg_window + 0x38]
-	stx	%i0, [%g5 + AOFF_task_tss + AOFF_thread_reg_window + 0x40]
-	stx	%i1, [%g5 + AOFF_task_tss + AOFF_thread_reg_window + 0x48]
-	stx	%i2, [%g5 + AOFF_task_tss + AOFF_thread_reg_window + 0x50]
-	stx	%i3, [%g5 + AOFF_task_tss + AOFF_thread_reg_window + 0x58]
-	stx	%i4, [%g5 + AOFF_task_tss + AOFF_thread_reg_window + 0x60]
-	stx	%i5, [%g5 + AOFF_task_tss + AOFF_thread_reg_window + 0x68]
+	stx	%l6, [%g3 + AOFF_task_tss + AOFF_thread_reg_window + 0x30]
+	stx	%l7, [%g3 + AOFF_task_tss + AOFF_thread_reg_window + 0x38]
+	stx	%i0, [%g3 + AOFF_task_tss + AOFF_thread_reg_window + 0x40]
+	stx	%i1, [%g3 + AOFF_task_tss + AOFF_thread_reg_window + 0x48]
+	stx	%i2, [%g3 + AOFF_task_tss + AOFF_thread_reg_window + 0x50]
+	stx	%i3, [%g3 + AOFF_task_tss + AOFF_thread_reg_window + 0x58]
+	stx	%i4, [%g3 + AOFF_task_tss + AOFF_thread_reg_window + 0x60]
+	stx	%i5, [%g3 + AOFF_task_tss + AOFF_thread_reg_window + 0x68]
 
-	stx	%i6, [%g5 + AOFF_task_tss + AOFF_thread_reg_window + 0x70]
-	stx	%i7, [%g5 + AOFF_task_tss + AOFF_thread_reg_window + 0x78]
+	stx	%i6, [%g3 + AOFF_task_tss + AOFF_thread_reg_window + 0x70]
+	stx	%i7, [%g3 + AOFF_task_tss + AOFF_thread_reg_window + 0x78]
 	b,a,pt	%xcc, 2f
 	 add	%g2, 1, %g2
 1:
-	std	%l0, [%g5 + AOFF_task_tss + AOFF_thread_reg_window + 0x00]
-	std	%l2, [%g5 + AOFF_task_tss + AOFF_thread_reg_window + 0x08]
-	std	%l4, [%g5 + AOFF_task_tss + AOFF_thread_reg_window + 0x10]
-	std	%l6, [%g5 + AOFF_task_tss + AOFF_thread_reg_window + 0x18]
+	std	%l0, [%g3 + AOFF_task_tss + AOFF_thread_reg_window + 0x00]
+	std	%l2, [%g3 + AOFF_task_tss + AOFF_thread_reg_window + 0x08]
+	std	%l4, [%g3 + AOFF_task_tss + AOFF_thread_reg_window + 0x10]
+	std	%l6, [%g3 + AOFF_task_tss + AOFF_thread_reg_window + 0x18]
 
-	std	%i0, [%g5 + AOFF_task_tss + AOFF_thread_reg_window + 0x20]
-	std	%i2, [%g5 + AOFF_task_tss + AOFF_thread_reg_window + 0x28]
-	std	%i4, [%g5 + AOFF_task_tss + AOFF_thread_reg_window + 0x30]
-	std	%i6, [%g5 + AOFF_task_tss + AOFF_thread_reg_window + 0x38]
+	std	%i0, [%g3 + AOFF_task_tss + AOFF_thread_reg_window + 0x20]
+	std	%i2, [%g3 + AOFF_task_tss + AOFF_thread_reg_window + 0x28]
+	std	%i4, [%g3 + AOFF_task_tss + AOFF_thread_reg_window + 0x30]
+	std	%i6, [%g3 + AOFF_task_tss + AOFF_thread_reg_window + 0x38]
 	add	%g2, 1, %g2
 2:
 	stx	%g2, [%g1 + AOFF_task_tss + AOFF_thread_w_saved]

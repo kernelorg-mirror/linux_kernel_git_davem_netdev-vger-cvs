@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.14 1997-05-29 12:44:47 jj Exp $
+/*  $Id: process.c,v 1.15 1997-05-30 00:27:43 davem Exp $
  *  arch/sparc64/kernel/process.c
  *
  *  Copyright (C) 1995, 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -438,6 +438,8 @@ clone_stackframe(struct sparc_stackf *dst, struct sparc_stackf *src)
 	return sp;
 }
 
+/* #define DEBUG_WINFIXUPS */
+
 /* Standard stuff. */
 static inline void shift_window_buffer(int first_win, int last_win,
 				       struct thread_struct *tp)
@@ -454,12 +456,15 @@ static inline void shift_window_buffer(int first_win, int last_win,
 void synchronize_user_stack(void)
 {
 	struct thread_struct *tp = &current->tss;
-	unsigned long window = tp->w_saved;
+	unsigned long window;
 
 	flush_user_windows();
-	if(window) {
+	if((window = tp->w_saved) != 0) {
 		int winsize = REGWIN_SZ;
 
+#ifdef DEBUG_WINFIXUPS
+		printk("synchronize_user_stack() w_saved=%d\n", (int)window);
+#endif
 		if(tp->flags & SPARC_FLAG_32BIT)
 			winsize = REGWIN32_SZ;
 
@@ -482,6 +487,9 @@ void fault_in_user_windows(struct pt_regs *regs)
 	unsigned long window = tp->w_saved;
 	int winsize = REGWIN_SZ;
 
+#ifdef DEBUG_WINFIXUPS
+	printk("fault_in_user_windows() w_saved=%d\n", (int)window);
+#endif
 	if(tp->flags & SPARC_FLAG_32BIT)
 		winsize = REGWIN32_SZ;
 	if(window) {

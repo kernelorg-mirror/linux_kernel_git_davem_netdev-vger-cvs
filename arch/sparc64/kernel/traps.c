@@ -1,4 +1,4 @@
-/* $Id: traps.c,v 1.15 1997-05-29 12:44:50 jj Exp $
+/* $Id: traps.c,v 1.16 1997-05-30 00:27:50 davem Exp $
  * arch/sparc/kernel/traps.c
  *
  * Copyright (C) 1995,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -471,15 +471,13 @@ void do_illegal_instruction(struct pt_regs *regs)
 		printk("Ill instr. at pc=%016lx ", pc);
 		get_user(insn, ((unsigned int *)pc));
 		printk("insn=[%08x]\n", insn);
+		show_regs(regs);
 	}
 #endif
 	current->tss.sig_address = pc;
 	current->tss.sig_desc = SUBSIG_ILLINST;
 	send_sig(SIGILL, current, 1);
 	unlock_kernel();
-
-	while(1)
-		barrier();
 }
 
 void do_mna(struct pt_regs *regs)

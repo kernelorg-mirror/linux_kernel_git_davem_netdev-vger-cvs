@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.28 1997-05-29 12:44:51 jj Exp $
+/* $Id: entry.S,v 1.29 1997-05-30 00:27:41 davem Exp $
  * arch/sparc64/kernel/entry.S:  Sparc64 trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -48,7 +48,7 @@ sparc64_dtlb_prot_catch:
 	cmp	%g2, 1
 	stxa	%g0, [%g0 + TLB_SFSR] %asi
 	bgu,a	%icc, winfix_trampoline
-	 rdpr	%tpc, %g5
+	 rdpr	%tpc, %g3
 	ba,pt	%xcc, etrap
 	 rd	%pc, %g7
 	b,a,pt	%xcc, 1f
@@ -67,7 +67,7 @@ sparc64_dtlb_refbit_catch:
 	cmp	%g2, 1
 	clr	%g4				! sfsr not updated for tlb misses
 	bgu,a	%icc, winfix_trampoline
-	 rdpr	%tpc, %g5
+	 rdpr	%tpc, %g3
 	ba,pt	%xcc, etrap
 	 rd	%pc, %g7
 1:

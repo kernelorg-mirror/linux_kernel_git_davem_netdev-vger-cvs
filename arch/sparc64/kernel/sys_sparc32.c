@@ -1,4 +1,4 @@
-/* $Id: sys_sparc32.c,v 1.19 1997-05-29 12:44:52 jj Exp $
+/* $Id: sys_sparc32.c,v 1.20 1997-05-30 00:27:46 davem Exp $
  * sys_sparc32.c: Conversion between 32bit and 64bit native syscalls.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -1061,6 +1061,8 @@ out:
 
 /* end of readdir & getdents */
 
+/* #define DEBUG_SELECT */
+
 asmlinkage int sys32_select(int n, u32 inp, u32 outp, u32 exp, u32 tvp)
 {
 	struct timeval kern_tv, *ktvp;
@@ -1070,42 +1072,89 @@ asmlinkage int sys32_select(int n, u32 inp, u32 outp, u32 exp, u32 tvp)
 	int i, ret = -EINVAL, nn;
 	u32 *Inp, *Outp, *Exp;
 	
-	if (n < 0 || n > PAGE_SIZE*2) return -EINVAL;
+#ifdef DEBUG_SELECT
+	printk("sys32_select(%d,%08x,%08x,%08x,%08x): ",
+	       n, inp, outp, exp, tvp);
+#endif
+	if (n < 0 || n > PAGE_SIZE*2) {
+#ifdef DEBUG_SELECT
+		printk("-EINVAL\n");
+#endif
+		return -EINVAL;
+	}
+
 	lock_kernel ();
 	p = (char *)__get_free_page (GFP_KERNEL);
-	if (!p) goto out;
+	if (!p)
+		goto out;
+
 	q = (u32 *)p;
-	nn = (n + 8 * sizeof(unsigned long) - 1) / (8 * sizeof (unsigned long));
-	Inp = (u32 *)A(inp); Outp = (u32 *)A(outp); Exp = (u32 *)A(exp);
+	Inp = (u32 *)A(inp);
+	Outp = (u32 *)A(outp);
+	Exp = (u32 *)A(exp);
+
 	ret = -EFAULT;
-	for (i = 0; i < ret; i++, Inp += 2, Outp += 2, Exp += 2, q += 2) {
-		if (__get_user (q[1], Inp) ||
-		    __get_user (q[0], Inp+1) ||
-		    __get_user (q[1+PAGE_SIZE/4], Outp) ||
-		    __get_user (q[PAGE_SIZE/4], Outp+1) ||
-		    __get_user (q[1+PAGE_SIZE/2], Exp) ||
-		    __get_user (q[PAGE_SIZE/2], Exp+1))
+
+	nn = (n + (8 * sizeof(unsigned long)) - 1) / (8 * sizeof (unsigned long));
+#ifdef DEBUG_SELECT
+	printk("nn(%d) ", nn);
+#endif
+	for (i = 0; i < nn; i++, Inp += 2, Outp += 2, Exp += 2, q += 2) {
+		if(inp && (__get_user (q[1], Inp) || __get_user (q[0], Inp+1)))
 			goto out;
+		if(outp && (__get_user (q[1+(PAGE_SIZE/4/sizeof(u32))], Outp) ||
+			    __get_user (q[(PAGE_SIZE/4/sizeof(u32))], Outp+1)))
+			goto out;
+		if(exp && (__get_user (q[1+(PAGE_SIZE/2/sizeof(u32))], Exp) ||
+			   __get_user (q[(PAGE_SIZE/2/sizeof(u32))], Exp+1)))
+			goto out;
+#ifdef DEBUG_SELECT
+		printk("[%d]:(in[%016lx]out[%016lx]exp[%016lx]) ", i,
+		       inp ? *((unsigned long *)&q[0]) : 0x0,
+		       outp ? *((unsigned long *)&q[(PAGE_SIZE/4/sizeof(u32))]) : 0x0,
+		       exp ? *((unsigned long *)&q[(PAGE_SIZE/2/sizeof(u32))]) : 0x0);
+#endif
 	}
+
 	ktvp = NULL;
 	if(tvp) {
 		if(copy_from_user(&kern_tv, (struct timeval *)A(tvp), sizeof(*ktvp)))
 			goto out;
 		ktvp = &kern_tv;
 	}
+
 	old_fs = get_fs ();
 	set_fs (KERNEL_DS);
-	ret = sys_select(n, (fd_set *)p, (fd_set *)(p + PAGE_SIZE/4), (fd_set *)(p + PAGE_SIZE/2), ktvp);
+	q = (u32 *) p;
+	ret = sys_select(n,
+			 inp ? (fd_set *)&q[0] : (fd_set *)0,
+			 outp ? (fd_set *)&q[PAGE_SIZE/4/sizeof(u32)] : (fd_set *)0,
+			 exp ? (fd_set *)&q[PAGE_SIZE/2/sizeof(u32)] : (fd_set *)0,
+			 ktvp);
 	set_fs (old_fs);
+
 	q = (u32 *)p;
-	Inp = (u32 *)A(inp); Outp = (u32 *)A(outp); Exp = (u32 *)A(exp);
-	for (i = 0; i < ret; i++, Inp += 2, Outp += 2, Exp += 2, q += 2) {
-		if (__put_user (q[1], Inp) ||
-		    __put_user (q[0], Inp+1) ||
-		    __put_user (q[1+PAGE_SIZE/4], Outp) ||
-		    __put_user (q[PAGE_SIZE/4], Outp+1) ||
-		    __put_user (q[1+PAGE_SIZE/2], Exp) ||
-		    __put_user (q[PAGE_SIZE/2], Exp+1)) {
+	Inp = (u32 *)A(inp);
+	Outp = (u32 *)A(outp);
+	Exp = (u32 *)A(exp);
+
+	if(ret < 0)
+		goto out;
+
+	for (i = 0;
+	     i < ret;
+	     i += (8 * sizeof(unsigned long)), Inp += 2, Outp += 2, Exp += 2, q += 2) {
+		if(inp && (__put_user (q[1], Inp) || __put_user (q[0], Inp+1))) {
+			ret = -EFAULT;
+			goto out;
+		}
+		if(outp && (__put_user (q[1+(PAGE_SIZE/4/sizeof(u32))], Outp) ||
+			    __put_user (q[(PAGE_SIZE/4/sizeof(u32))], Outp+1))) {
+			ret = -EFAULT;
+			goto out;
+		}
+		if(exp && (__put_user (q[1+(PAGE_SIZE/2/sizeof(u32))], Exp) ||
+			   __put_user (q[(PAGE_SIZE/2/sizeof(u32))], Exp+1))) {
 		    	ret = -EFAULT;
 			goto out;
 		}
@@ -1113,6 +1162,9 @@ asmlinkage int sys32_select(int n, u32 inp, u32 outp, u32 exp, u32 tvp)
 out:
 	free_page ((unsigned long)p);
 	unlock_kernel();
+#ifdef DEBUG_SELECT
+	printk("ret=%d\n", ret);
+#endif
 	return ret;
 }
 
@@ -1945,7 +1997,6 @@ asmlinkage int sys32_socketcall(int call, u32 args)
 {
 	u32 a[6];
 	u32 a0,a1;
-	int i;
 				 
 	if (call<SYS_SOCKET||call>SYS_RECVMSG)
 		return -EINVAL;
