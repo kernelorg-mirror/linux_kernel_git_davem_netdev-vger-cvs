@@ -1123,11 +1123,10 @@ int waitbusy (struct airo_info *ai) {
 }
 
 int reset_airo_card( struct net_device *dev ) {
-	int i, flags;
+	int i;
 	struct airo_info *ai = (struct airo_info*)dev->priv;
 
 	disable_MAC(ai);
-	spin_lock_irqsave(&ai->cmd_lock, flags);
 	waitbusy (ai);
 	OUT4500(ai,COMMAND,CMD_SOFTRESET);
 	set_current_state (TASK_UNINTERRUPTIBLE);
@@ -1135,7 +1134,6 @@ int reset_airo_card( struct net_device *dev ) {
 	waitbusy (ai);
 	set_current_state (TASK_UNINTERRUPTIBLE);
 	schedule_timeout (HZ/5);
-	spin_unlock_irqrestore(&ai->cmd_lock, flags);
 	if ( setup_card(ai, dev->dev_addr, &(ai)->config) != SUCCESS ) {
 		printk( KERN_ERR "airo: MAC could not be enabled\n" );
 		return -1;
@@ -4151,15 +4149,11 @@ int flashcard(struct net_device *dev, aironet_ioctl *comp) {
  */
 
 int cmdreset(struct airo_info *ai) {
-	int flags, rc = 0;
-
 	disable_MAC(ai);
 
-	spin_lock_irqsave(&ai->cmd_lock, flags);
 	if(!waitbusy (ai)){
 		printk(KERN_INFO "Waitbusy hang before RESET\n");
-		rc = -EBUSY;
-		goto done;
+		return -EBUSY;
 	}
     
 	OUT4500(ai,COMMAND,CMD_SOFTRESET);
@@ -4169,11 +4163,9 @@ int cmdreset(struct airo_info *ai) {
 
 	if(!waitbusy (ai)){
 		printk(KERN_INFO "Waitbusy hang AFTER RESET\n");
-		rc = -EBUSY;
+		return -EBUSY;
 	}
-done:
-	spin_unlock_irqrestore(&ai->cmd_lock, flags);
-	return rc;
+	return 0;
 }
 
 /* STEP 2)
@@ -4182,16 +4174,12 @@ done:
  */
 
 int setflashmode (struct airo_info *ai) {
-	int flags;
-
-	spin_lock_irqsave(&ai->cmd_lock, flags);
 	OUT4500(ai, SWS0, FLASH_COMMAND);
 	OUT4500(ai, SWS1, FLASH_COMMAND);
 	OUT4500(ai, SWS0, FLASH_COMMAND);
 	OUT4500(ai, COMMAND,0x10);
 	set_current_state (TASK_UNINTERRUPTIBLE);
 	schedule_timeout (HZ/2); /* 500ms delay */
-	spin_unlock_irqrestore(&ai->cmd_lock, flags);
   
 	if(!waitbusy(ai)) {
 		printk(KERN_INFO "Waitbusy hang after setflash mode\n");
