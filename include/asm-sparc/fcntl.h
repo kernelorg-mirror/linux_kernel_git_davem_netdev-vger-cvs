@@ -58,6 +58,7 @@ struct flock {
 	off_t l_start;
 	off_t l_len;
 	pid_t l_pid;
+	short l_xxx; /* Just here for SunOS future use. */
 };
 
 #endif
