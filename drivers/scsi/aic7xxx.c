@@ -2794,7 +2794,7 @@ aic7xxx_allocate_scb(struct aic7xxx_host *p)
 	  p->host_no, -1, -1, -1, scb_count);
     }
 #endif
-    memset(scb_ap, 0, sizeof (struct aic7xxx_scb) * scb_size);
+    memset(scb_ap, 0, sizeof (struct aic7xxx_scb) * scb_count);
     scb_dma->dma_offset = (unsigned long)scb_dma->dma_address
 			  - (unsigned long)hsgp;
     scb_dma->dma_len = (scb_size + 12 + 6) * scb_count;
