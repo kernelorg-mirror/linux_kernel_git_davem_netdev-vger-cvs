@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.57 1997-11-07 15:01:36 jj Exp $
+/*  $Id: init.c,v 1.58 1997-11-13 07:42:17 jj Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -883,6 +883,8 @@ __initfunc(static void taint_real_pages(unsigned long start_mem, unsigned long e
 			if((phys_addr >= base) && (phys_addr < limit) &&
 			   ((phys_addr + PAGE_SIZE) < limit))
 				mem_map[MAP_NR(addr)].flags &= ~(1<<PG_reserved);
+			if (phys_addr >= 0xf0000000)
+				mem_map[MAP_NR(addr)].flags &= ~(1<<PG_DMA);
 		}
 	}
 }
