@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.72 1996-10-27 08:35:56 davem Exp $
+/*  $Id: process.c,v 1.73 1996-10-27 23:13:24 ecd Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -20,7 +20,6 @@
 #include <linux/unistd.h>
 #include <linux/ptrace.h>
 #include <linux/malloc.h>
-#include <linux/ldt.h>
 #include <linux/user.h>
 #include <linux/a.out.h>
 #include <linux/config.h>
@@ -352,41 +351,10 @@ clone_stackframe(struct sparc_stackf *dst, struct sparc_stackf *src)
 	size = ((unsigned long)src->fp) - ((unsigned long)src);
 	sp = (struct sparc_stackf *)(((unsigned long)dst) - size); 
 
-	/* XXX Need to do exception stuff here... */
-
-	__asm__ __volatile__("ldd\t[%1 + 0x00], %%g2\n\t"
-			     "ldd\t[%1 + 0x08], %%g4\n\t"
-			     "ldd\t[%1 + 0x10], %%o4\n\t"
-			     "std\t%%g2, [%0 + 0x00]\n\t"
-			     "std\t%%g4, [%0 + 0x08]\n\t"
-			     "std\t%%o4, [%0 + 0x10]\n\t"
-			     "ldd\t[%1 + 0x18], %%g2\n\t"
-			     "ldd\t[%1 + 0x20], %%g4\n\t"
-			     "ldd\t[%1 + 0x28], %%o4\n\t"
-			     "std\t%%g2, [%0 + 0x18]\n\t"
-			     "std\t%%g4, [%0 + 0x20]\n\t"
-			     "std\t%%o4, [%0 + 0x28]\n\t"
-			     "ldd\t[%1 + 0x30], %%g2\n\t"
-			     "ldd\t[%1 + 0x38], %%g4\n\t"
-			     "ldd\t[%1 + 0x40], %%o4\n\t"
-			     "std\t%%g2, [%0 + 0x30]\n\t"
-			     "std\t%%g4, [%0 + 0x38]\n\t"
-			     "std\t%%o4, [%0 + 0x40]\n\t"
-			     "ldd\t[%1 + 0x48], %%g2\n\t"
-			     "ldd\t[%1 + 0x50], %%g4\n\t"
-			     "ldd\t[%1 + 0x58], %%o4\n\t"
-			     "std\t%%g2, [%0 + 0x48]\n\t"
-			     "std\t%%g4, [%0 + 0x50]\n\t"
-			     "std\t%%o4, [%0 + 0x58]\n\t" : :
-			     "r" (sp), "r" (src) :
-			     "g2", "g3", "g4", "g5", "o4", "o5");
-	sp->fp = dst;
-
-	if (size > STACKFRAME_SZ)
-		memcpy((void *)(((unsigned long)sp) + STACKFRAME_SZ),
-		       (void *)(((unsigned long)src) + STACKFRAME_SZ),
-		       size - STACKFRAME_SZ);
-
+	if (copy_to_user(sp, src, size))
+		return 0;
+	if (put_user(dst, &sp->fp))
+		return 0;
 	return sp;
 }
 
@@ -434,6 +402,8 @@ int copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 	copy_regs(childregs, regs);
 	new_stack = (((struct reg_window *) childregs) - 1);
 	copy_regwin(new_stack, (((struct reg_window *) regs) - 1));
+	new_stack->ins[6] = (unsigned long) childregs;
+
 	p->tss.ksp = p->saved_kernel_stack = (unsigned long) new_stack;
 	p->tss.kpc = (((unsigned long) ret_sys_call) - 0x8);
 	p->tss.kpsr = current->tss.fork_kpsr;
@@ -462,14 +432,19 @@ int copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 			parentstack = (struct sparc_stackf *)
 					current->tss.kregs->u_regs[UREG_FP];
 
-#if 0
+#if 1
 			printk("clone: parent stack:\n");
 			show_stackframe(parentstack);
 #endif
 
 			childstack = clone_stackframe(childstack, parentstack);
 			if (!childstack)
-				return -EINVAL;
+				return -EFAULT;
+
+#if 1
+			printk("clone: child stack:\n");
+			show_stackframe(childstack);
+#endif
 
 			childregs->u_regs[UREG_FP] = (unsigned long)childstack;
 		}
