@@ -1,4 +1,4 @@
-/* $Id: unaligned.c,v 1.12 1998-10-07 11:44:07 jj Exp $
+/* $Id: unaligned.c,v 1.13 1998-10-07 22:43:13 davem Exp $
  * unaligned.c: Unaligned load/store trap handling with special
  *              cases for the kernel to do them more quickly.
  *
@@ -59,7 +59,7 @@ static inline int decode_access_size(unsigned int insn)
 	unsigned int tmp;
 
 	tmp = ((insn >> 19) & 0xf);
-	if (tmp == 11 || tmp == 14) /* ldx*/stx* */
+	if (tmp == 11 || tmp == 14) /* ldx/stx */
 		return 8;
 	tmp &= 3;
 	if(!tmp)
