@@ -223,6 +223,9 @@ struct devprobe pci_probes[] __initdata = {
 #ifdef CONFIG_VIA_RHINE
 	{via_rhine_probe, 0},
 #endif
+#ifdef CONFIG_ADAPTEC_STARFIRE
+	{starfire_probe, 0},
+#endif
 	{NULL, 0},
 };
 
