@@ -9,7 +9,9 @@
 #define IFF_IP_PROXYARP		2
 #define IFF_IP_RXREDIRECTS	4
 #define IFF_IP_TXREDIRECTS	8
-#define IFF_IP_SHAREDMEDIA	16
+#define IFF_IP_SHAREDMEDIA	0x10
+#define IFF_IP_MFORWARD		0x20
+#define IFF_IP_RPFILTER		0x40
 
 #ifdef __KERNEL__
 
@@ -23,11 +25,11 @@ struct in_device
 };
 
 
-#define IN_DEV_PROMISC(in_dev)	((in_dev)->ifa_list == NULL)
-#define IN_DEV_MFORWARD(in_dev)	(ipv4_config.multicast_route && (in_dev)->dev->flags&IFF_ALLMULTI)
+#define IN_DEV_RPFILTER(in_dev)	(ipv4_config.rfc1812_filter && ((in_dev)->flags&IFF_IP_RPFILTER))
+#define IN_DEV_MFORWARD(in_dev)	(ipv4_config.multicast_route && ((in_dev)->flags&IFF_IP_MFORWARD))
 
 #if 1
-#define IN_DEV_FORWARD(in_dev)		(IS_ROUTER && !IN_DEV_PROMISC(in_dev))
+#define IN_DEV_FORWARD(in_dev)		(IS_ROUTER)
 #define IN_DEV_RX_REDIRECTS(in_dev)	(ipv4_config.accept_redirects)
 #define IN_DEV_TX_REDIRECTS(in_dev)	(1)
 #define IN_DEV_PROXY_ARP(in_dev)	(1)
@@ -62,6 +64,7 @@ extern struct device 	*ip_dev_find(u32 addr);
 extern struct in_ifaddr	*inet_addr_onlink(struct in_device *in_dev, u32 a, u32 b);
 extern int		devinet_ioctl(unsigned int cmd, void *);
 extern void		devinet_init(void);
+extern struct in_device *inetdev_init(struct device *dev);
 extern struct in_device	*inetdev_by_index(int);
 extern u32		inet_select_addr(struct device *dev, u32 dst, int scope);
 extern struct in_ifaddr *inet_ifa_byprefix(struct in_device *in_dev, u32 prefix, u32 mask);

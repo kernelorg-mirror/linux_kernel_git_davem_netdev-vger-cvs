@@ -46,9 +46,14 @@ static void ip_cmsg_recv_rxinfo(struct msghdr *msg, struct sk_buff *skb)
 	struct in_pktinfo info;
 	struct rtable *rt = (struct rtable *)skb->dst;
 
-	info.ipi_ifindex = skb->dev->ifindex;
 	info.ipi_addr.s_addr = skb->nh.iph->daddr;
-	info.ipi_spec_dst.s_addr = rt->rt_spec_dst;
+	if (rt) {
+		info.ipi_ifindex = rt->key.iif;
+		info.ipi_spec_dst.s_addr = rt->rt_spec_dst;
+	} else {
+		info.ipi_ifindex = 0;
+		info.ipi_spec_dst.s_addr = 0;
+	}
 
 	put_cmsg(msg, SOL_IP, IP_RXINFO, sizeof(info), &info);
 }

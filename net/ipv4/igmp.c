@@ -69,7 +69,6 @@
  */
 
 
-#include <linux/config.h>
 #include <asm/uaccess.h>
 #include <asm/system.h>
 #include <linux/types.h>
@@ -91,6 +90,9 @@
 #include <net/route.h>
 #include <net/sock.h>
 #include <net/checksum.h>
+#ifdef CONFIG_IP_MROUTE
+#include <linux/mroute.h>
+#endif
 
 
 #ifdef CONFIG_IP_MULTICAST
@@ -318,8 +320,11 @@ int igmp_rcv(struct sk_buff *skb, unsigned short len)
 			break;
 		igmp_heard_report(in_dev, ih->group);
 		break;
-	case IGMP_DVMRP:
 	case IGMP_PIM:
+#ifdef CONFIG_IP_PIMSM_V1
+		return pim_rcv_v1(skb, len);
+#endif
+	case IGMP_DVMRP:
 	case IGMP_TRACE:
 	case IGMP_HOST_LEAVE_MESSAGE:
 	case IGMP_MTRACE:
@@ -538,7 +543,7 @@ static struct in_device * ip_mc_find_dev(struct ip_mreqn *imr)
 			return NULL;
 	}
 
-	if (!dev && !ip_route_output(&rt, imr->imr_multiaddr.s_addr, 0, 1, 0)) {
+	if (!dev && !ip_route_output(&rt, imr->imr_multiaddr.s_addr, 0, 0, 0)) {
 		dev = rt->u.dst.dev;
 		ip_rt_put(rt);
 	}
@@ -581,8 +586,14 @@ int ip_mc_join_group(struct sock *sk , struct ip_mreqn *imr)
 
 	err = -EADDRINUSE;
 	for (i=sk->ip_mc_list; i; i=i->next) {
-		if (memcmp(&i->multi, imr, sizeof(*imr)) == 0)
+		if (memcmp(&i->multi, imr, sizeof(*imr)) == 0) {
+			/* New style additions are reference counted */
+			if (imr->imr_address.s_addr == 0) {
+				i->count++;
+				err = 0;
+			}
 			goto done;
+		}
 		count++;
 	}
 	err = -ENOBUFS;
@@ -590,6 +601,7 @@ int ip_mc_join_group(struct sock *sk , struct ip_mreqn *imr)
 		goto done;
 	memcpy(&iml->multi, imr, sizeof(*imr));
 	iml->next = sk->ip_mc_list;
+	iml->count = 1;
 	sk->ip_mc_list = iml;
 	ip_mc_inc_group(in_dev, addr);
 	iml = NULL;
@@ -614,6 +626,8 @@ int ip_mc_leave_group(struct sock *sk, struct ip_mreqn *imr)
 		    iml->multi.imr_address.s_addr==imr->imr_address.s_addr &&
 		    (!imr->imr_ifindex || iml->multi.imr_ifindex==imr->imr_ifindex)) {
 			struct in_device *in_dev;
+			if (--iml->count)
+				return 0;
 			*imlp = iml->next;
 			in_dev = inetdev_by_index(iml->multi.imr_ifindex);
 			if (in_dev)
@@ -637,7 +651,7 @@ void ip_mc_drop_socket(struct sock *sk)
 		struct in_device *in_dev;
 		sk->ip_mc_list = iml->next;
 		if ((in_dev = inetdev_by_index(iml->multi.imr_ifindex)) != NULL)
-			ip_mc_dec_group(in_dev, iml->multi.imr_ifindex);
+			ip_mc_dec_group(in_dev, iml->multi.imr_multiaddr.s_addr);
 		kfree_s(iml, sizeof(*iml));
 	}
 }

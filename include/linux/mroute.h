@@ -10,6 +10,9 @@
  *
  *	See the mrouted code for the original history.
  *
+ *      Protocol Independent Multicast (PIM) data structures included
+ *      Carlos Picoto (cap@di.fc.ul.pt)
+ *
  */
 
 #define MRT_BASE	200
@@ -57,16 +60,9 @@ struct vifctl {
 	struct in_addr vifc_rmt_addr;	/* IPIP tunnel addr */
 };
 
-#define VIFF_TUNNEL	0x1		/* IPIP tunnel */
-#define VIFF_SRCRT	0x2		/* NI */
-
-
-/* PIM Vif Flags */
-#define VIFF_DR                 0x0010          /* designated router    */
-#define VIFF_NOMRT              0x0020          /* no neighbor on vif   */
-#define VIFF_DOWN               0x0040          /* interface is down    */
-#define VIFF_DISABLED           0x0080          /* disabled interafce   */
-#define VIFF_REGISTER           0x00A0          /* MIssing cap@di.fc.ul.pt */
+#define VIFF_TUNNEL	0x1	/* IPIP tunnel */
+#define VIFF_SRCRT	0x2	/* NI */
+#define VIFF_REGISTER	0x4	/* register vif	*/
 
 /*
  *	Cache manipulation structures for mrouted and PIMd
@@ -111,16 +107,6 @@ struct sioc_vif_req
 };
 
 /*
- *	To get RPF from unicast routing table (PIM: cap@di.fc.ul.pt)
- */
-struct sioc_rpf_req
-{
-	unsigned long	source;	       /* Source address */
-	unsigned long   rpfneighbor;   /* RPF */
-        vifi_t	 iif;		       /* Incoming Interface */
-};
-
-/*
  *	This is the format the mroute daemon expects to see IGMP control
  *	data. Magically happens to be like an IP packet as per the original
  */
@@ -159,7 +145,6 @@ struct vif_device
 	unsigned char	threshold;		/* TTL threshold 		*/
 	unsigned short	flags;			/* Control flags 		*/
 	unsigned long	local,remote;		/* Addresses(remote for tunnels)*/
-	unsigned long	uptime;
 	int		link;			/* Physical interface index	*/
 };
 
@@ -176,8 +161,6 @@ struct mfc_cache
 	unsigned mfc_last_assert;
 	int mfc_minvif;
 	int mfc_maxvif;
-	unsigned long uptime;
-	unsigned long expire;
 	unsigned long mfc_bytes;
 	unsigned long mfc_pkt;
 	unsigned long mfc_wrong_if;
@@ -208,5 +191,29 @@ struct mfc_cache
 #define IGMPMSG_NOCACHE		1		/* Kern cache fill request to mrouted */
 #define IGMPMSG_WRONGVIF	2		/* For PIM assert processing (unused) */
 #define IGMPMSG_WHOLEPKT	3		/* For PIM Register processing */
+
+#ifdef __KERNEL__
+
+#define PIM_V1_VERSION		__constant_htonl(0x10000000)
+#define PIM_V1_REGISTER		1
+
+#define PIM_VERSION		2
+#define PIM_REGISTER		1
+
+#define PIM_NULL_REGISTER	__constant_htonl(0x40000000)
+
+/* PIMv2 register message header layout */
+
+struct pimreghdr
+{
+	__u8	type;
+	__u8	addrlen;
+	__u16	csum;
+	__u32	flags;
+};
+
+extern int pim_rcv(struct sk_buff * , unsigned short);
+extern int pim_rcv_v1(struct sk_buff * , unsigned short len);
+#endif
 
 #endif

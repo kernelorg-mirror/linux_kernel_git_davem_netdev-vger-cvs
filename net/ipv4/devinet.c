@@ -84,7 +84,7 @@ static __inline__ void inet_free_ifa(struct in_ifaddr *ifa)
 	inet_ifa_count--;
 }
 
-static struct in_device *inetdev_init(struct device *dev)
+struct in_device *inetdev_init(struct device *dev)
 {
 	struct in_device *in_dev;
 
@@ -154,7 +154,7 @@ inet_del_ifa(struct in_device *in_dev, struct in_ifaddr **ifap, int destroy)
 	/* 3. Announce address deletion */
 
 	/* Send message first, then call notifier.
-	   At first sight, FIB update triggred by notifier
+	   At first sight, FIB update triggered by notifier
 	   will refer to already deleted ifaddr, that could confuse
 	   netlink listeners. It is not true: look, gated sees
 	   that route deleted and if it still thinks that ifaddr

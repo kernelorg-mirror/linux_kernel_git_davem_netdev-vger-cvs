@@ -190,6 +190,7 @@ unsigned inet_addr_type(u32 addr)
 int fib_validate_source(u32 src, u32 dst, u8 tos, int oif,
 			struct device *dev, u32 *spec_dst)
 {
+	struct in_device *in_dev = dev->ip_ptr;
 	struct rt_key key;
 	struct fib_result res;
 
@@ -200,6 +201,8 @@ int fib_validate_source(u32 src, u32 dst, u8 tos, int oif,
 	key.iif = oif;
 	key.scope = RT_SCOPE_UNIVERSE;
 
+	if (in_dev == NULL)
+		return -EINVAL;
 	if (fib_lookup(&key, &res))
 		goto last_resort;
 	if (res.type != RTN_UNICAST)
@@ -211,7 +214,10 @@ int fib_validate_source(u32 src, u32 dst, u8 tos, int oif,
 	if (FIB_RES_DEV(res) == dev)
 #endif
 		return FIB_RES_NH(res).nh_scope >= RT_SCOPE_HOST;
-	if (ipv4_config.rfc1812_filter && IS_ROUTER)
+
+	if (in_dev->ifa_list == NULL)
+		goto last_resort;
+	if (IN_DEV_RPFILTER(in_dev))
 		return -EINVAL;
 	key.oif = dev->ifindex;
 	if (fib_lookup(&key, &res) == 0 && res.type == RTN_UNICAST) {
@@ -221,7 +227,7 @@ int fib_validate_source(u32 src, u32 dst, u8 tos, int oif,
 	return 0;
 
 last_resort:
-	if (ipv4_config.rfc1812_filter && IS_ROUTER)
+	if (IN_DEV_RPFILTER(in_dev))
 		return -EINVAL;
 	*spec_dst = inet_select_addr(dev, 0, RT_SCOPE_UNIVERSE);
 	return 0;

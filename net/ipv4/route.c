@@ -833,7 +833,7 @@ ip_route_input_mc(struct sk_buff *skb, u32 daddr, u32 saddr,
 	}
 
 #ifdef CONFIG_IP_MROUTE
-	if (!LOCAL_MCAST(daddr) && ipv4_config.multicast_route && dev->flags&IFF_ALLMULTI) {
+	if (!LOCAL_MCAST(daddr) && IN_DEV_MFORWARD(in_dev)) {
 		rth->u.dst.input = ip_mr_input;
 		rth->u.dst.output = ip_output;
 	}
@@ -901,9 +901,6 @@ int ip_route_input_slow(struct sk_buff *skb, u32 daddr, u32 saddr,
 
 	if (BADCLASS(daddr) || ZERONET(daddr) || LOOPBACK(daddr))
 		goto martian_destination;
-
-	if (IN_DEV_PROMISC(in_dev))
-		goto promiscuous_ip;
 
 	/*
 	 *	Now we are ready to route packet.
@@ -1061,12 +1058,6 @@ local_input:
 	skb->dst = (struct dst_entry*)rt_intern_hash(hash, rth, 0);
 	return 0;
 
-promiscuous_ip:
-	spec_dst = daddr;
-	res.type = RTN_BROADCAST;
-	flags |= RTCF_BROADCAST;
-	goto local_input;
-
 no_route:
 	spec_dst = inet_select_addr(dev, 0, RT_SCOPE_UNIVERSE);
 	res.type = RTN_UNREACHABLE;
@@ -1142,7 +1133,8 @@ int ip_route_input(struct sk_buff *skb, u32 daddr, u32 saddr,
 		int our = ip_check_mc(dev, daddr);
 		if (!our
 #ifdef CONFIG_IP_MROUTE
-		    && (ipv4_config.multicast_route || LOCAL_MCAST(daddr) || !(dev->flags&IFF_ALLMULTI))
+		    && (LOCAL_MCAST(daddr) || !dev->ip_ptr ||
+			!IN_DEV_MFORWARD((struct in_device*)dev->ip_ptr))
 #endif
 		    ) return -EINVAL;
 		return ip_route_input_mc(skb, daddr, saddr, tos, dev, our);
@@ -1201,7 +1193,8 @@ int ip_route_output_slow(struct rtable **rp, u32 daddr, u32 saddr, u8 tos, int o
 			goto make_route;
 		}
 		dev_out = NULL;
-	} else if (oif) {
+	}
+	if (oif) {
 		dev_out = dev_get_by_index(oif);
 		if (dev_out == NULL)
 			return -ENODEV;
@@ -1336,11 +1329,12 @@ make_route:
 		if (flags&RTCF_LOCAL)
 			rth->u.dst.output = ip_mc_output;
 #ifdef CONFIG_IP_MROUTE
-		if (res.type == RTN_MULTICAST) {
-			if (dev_out->flags&IFF_ALLMULTI)
-				rth->u.dst.output = ip_mc_output;
-			if (ipv4_config.multicast_route && !LOCAL_MCAST(daddr))
+		if (res.type == RTN_MULTICAST && dev_out->ip_ptr) {
+			struct in_device *in_dev = dev_out->ip_ptr;
+			if (IN_DEV_MFORWARD(in_dev) && !LOCAL_MCAST(daddr)) {
 				rth->u.dst.input = ip_mr_input;
+				rth->u.dst.output = ip_mc_output;
+			}
 		}
 #endif
 	}
@@ -1449,12 +1443,20 @@ int inet_rtm_getroute(struct sk_buff *in_skb, struct nlmsghdr* nlh, void *arg)
 
 	o = skb->tail;
 	RTA_PUT(skb, RTA_DST, 4, &rt->rt_dst);
+	RTA_PUT(skb, RTA_SRC, 4, &rt->rt_src);
+	if (rt->u.dst.dev)
+		RTA_PUT(skb, RTA_OIF, sizeof(int), &rt->u.dst.dev->ifindex);
+	if (rt->rt_dst != rt->rt_gateway)
+		RTA_PUT(skb, RTA_GATEWAY, 4, &rt->rt_gateway);
 	RTA_PUT(skb, RTA_MTU, sizeof(unsigned), &rt->u.dst.pmtu);
 	RTA_PUT(skb, RTA_WINDOW, sizeof(unsigned), &rt->u.dst.window);
 	RTA_PUT(skb, RTA_RTT, sizeof(unsigned), &rt->u.dst.rtt);
 	RTA_PUT(skb, RTA_PREFSRC, 4, &rt->rt_spec_dst);
 	rtm->rtm_optlen = skb->tail - o;
-	return skb->len;
+	err = netlink_unicast(rtnl, skb, NETLINK_CB(in_skb).pid, 1);
+	if (err < 0)
+		return err;
+	return 0;
 
 nlmsg_failure:
 rtattr_failure:
@@ -1462,7 +1464,7 @@ rtattr_failure:
 		kfree_skb(skb, FREE_WRITE);
 	if (rt)
 		ip_rt_put(rt);
-	return -1;
+	return -EMSGSIZE;
 }
 
 #endif /* CONFIG_RTNETLINK */

@@ -84,6 +84,7 @@ struct igmphdr
 struct ip_mc_socklist
 {
 	struct ip_mc_socklist	*next;
+	int			count;
 	struct ip_mreqn		multi;
 };
 
