@@ -79,7 +79,7 @@ static int fw_change(struct tcf_proto *tp, u32 handle,
 	return handle ? -EINVAL : 0;
 }
 
-struct tcf_proto_ops fw_cls_ops = {
+struct tcf_proto_ops cls_fw_ops = {
 	NULL,
 	"fw",
 	fw_classify,
