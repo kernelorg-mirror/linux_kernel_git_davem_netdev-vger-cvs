@@ -13,7 +13,7 @@
  */
 
 #define DEBUG_FIRSTVADDR       0xffc00000
-#define DEBUG_LASTVAADDR       LINUX_OPPROM_BEGVM
+#define DEBUG_LASTVADDR       LINUX_OPPROM_BEGVM
 
 /* Breakpoints are enter through trap table entry 126.  So in sparc assembly
  * if you want to drop into the debugger you do:
