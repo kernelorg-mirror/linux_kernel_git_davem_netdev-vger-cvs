@@ -70,6 +70,16 @@ about the PTE hash table.
 
      Note that counting will continue after the reset if it is enabled.
 
+   - To count only events in user mode or only in kernel mode:
+
+      echo 'user' > /proc/ppc_htab
+       ...or...
+      echo 'kernel' > /proc/ppc_htab
+
+     Note that these two options are exclusive of one another and the
+     lack of either of these options counts user and kernel.
+     Using 'reset' and 'off' reset these flags.
+
    - The 604 has 2 performance counters which can each count events from
      a specific set of events.  These sets are disjoint so it is not
      possible to count _any_ combination of 2 events.  One event can

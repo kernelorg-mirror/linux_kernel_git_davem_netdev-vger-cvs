@@ -1,5 +1,5 @@
 /*
- * $Id: ppc_htab.c,v 1.12 1997/11/01 04:04:20 cort Exp $
+ * $Id: ppc_htab.c,v 1.13 1997/11/01 21:57:50 cort Exp $
  *
  * PowerPC hash table management proc entry.  Will show information
  * about the current hash table and will allow changes to it.
@@ -117,6 +117,7 @@ char *pmc2_lookup(unsigned long mmcr0)
 	}
 }	
 
+
 /*
  * print some useful info about the hash table.  This function
  * is _REALLY_ slow (see the nested for loops below) but nothing
@@ -140,21 +141,21 @@ static ssize_t ppc_htab_read(struct file * file, char * buf,
 	case 4:  /* 604 */
 	case 9:  /* 604e */
 	case 10: /* 604ev5 */
-		asm("mfspr %0,952 \n\t"
+		asm volatile ("mfspr %0,952 \n\t"
 		    "mfspr %1,953 \n\t"
 		    "mfspr %2,954 \n\t"
 		    : "=r" (mmcr0), "=r" (pmc1), "=r" (pmc2) );
 		n += sprintf( buffer + n,
 			      "604 Performance Monitoring\n"
-			      "MMCR0\t\t: %08lx\n"
-			      "PMC1\t\t: %08lx (%s)\n"
-			      "PMC2\t\t: %08lx (%s)\n",
+			      "MMCR0\t\t: %08lx %s%s ",
 			      mmcr0,
+			      ( mmcr0>>28 & 0x2 ) ? "(user mode counted)" : "",
+			      ( mmcr0>>28 & 0x4 ) ? "(kernel mode counted)" : "");
+		n += sprintf( buffer + n,
+			      "\nPMC1\t\t: %08lx (%s)\n"
+			      "PMC2\t\t: %08lx (%s)\n",
 			      pmc1, pmc1_lookup(mmcr0),
 			      pmc2, pmc2_lookup(mmcr0));
-		mmcr0 = MMCR0_PMC1_ICACHEMISS | MMCR0_PMC2_DCACHEMISS;
-		mmcr0 = MMCR0_PMC1_DTLB | MMCR0_PMC2_ITLB;
-		asm("mtspr 952, %0 \n\t" :: "r" (mmcr0));
 		break;
 	default:
 		break;
@@ -176,7 +177,7 @@ static ssize_t ppc_htab_read(struct file * file, char * buf,
 	 * due to the way tlb invalidation is handled on the ppc
 	 * -- Cort
 	 */
-	for ( ptr = Hash ; ptr < Hash_end ; ptr += sizeof(PTE))
+	for ( ptr = Hash ; ptr < Hash_end ; ptr++)
 	{
 		if (ptr->v)
 		{
@@ -239,20 +240,19 @@ static ssize_t ppc_htab_write(struct file * file, const char * buffer,
 	unsigned long tmp;
 	if ( current->uid != 0 )
 		return -EACCES;
-	
 	/* don't set the htab size for now */
-	if ( strncmp( buffer, "size ", 5) )
+	if ( !strncmp( buffer, "size ", 5) )
 		return -EBUSY;
 
 	/* turn off performance monitoring */
-	if ( strncmp( buffer, "off", 3) )
+	if ( !strncmp( buffer, "off", 3) )
 	{
 		switch ( _get_PVR()>>16 )
 		{
 		case 4:  /* 604 */
 		case 9:  /* 604e */
 		case 10: /* 604ev5 */
-			asm("mtspr %0, %3 \n\t"
+			asm volatile ("mtspr %0, %3 \n\t"
 			    "mtspr %1, %3 \n\t"
 			    "mtspr %2, %3 \n\t"			    
 			    :: "i" (MMCR0), "i" (PMC1), "i" (PMC2), "r" (0));
@@ -263,29 +263,7 @@ static ssize_t ppc_htab_write(struct file * file, const char * buffer,
 			
 	}
 
-	/* turn on icache miss monitoring */
-	if ( strncmp( buffer, "ic miss", 7) )
-	{
-		switch ( _get_PVR()>>16 )
-		{
-		case 4:  /* 604 */
-		case 9:  /* 604e */
-		case 10: /* 604ev5 */
-			/* setup mmcr0 and clear the correct pmc */
-			asm("mfspr %0,%1 \n\t"
-			    "ori   %0,%0,%2 \n\t"
-			    "mtspr %1,%0 \n\t"
-			    "mtspr %3,%5 \n\t"
-			    : "=r" (tmp)
-			    : "i" (MMCR0), "i" (MMCR0_PMC1_ICACHEMISS),
-			      "i" (PMC1), "i" (PMC2),  "r" (0) );
-			break;
-		default:
-			break;
-		}
-	}	
-	/* reset counters */
-	if ( strncmp( buffer, "reset", 5) )
+	if ( !strncmp( buffer, "reset", 5) )
 	{
 		switch ( _get_PVR()>>16 )
 		{
@@ -293,17 +271,144 @@ static ssize_t ppc_htab_write(struct file * file, const char * buffer,
 		case 9:  /* 604e */
 		case 10: /* 604ev5 */
 			/* reset PMC1 and PMC2 */
-			asm("mtspr 953, %0 \n\t"
-			    "mtspr 954, %0 \n\t"
-			    :: "r" (0));
+			asm volatile (
+				"mtspr 953, %0 \n\t"
+				"mtspr 954, %0 \n\t"
+				:: "r" (0));
 			break;
 		default:
 			break;
 		}
 	}
 
-	/* no command was recognized */
-	return -EINVAL;
+	if ( !strncmp( buffer, "user", 4) )
+	{
+		switch ( _get_PVR()>>16 )
+		{
+		case 4:  /* 604 */
+		case 9:  /* 604e */
+		case 10: /* 604ev5 */
+			/* setup mmcr0 and clear the correct pmc */
+			asm("mfspr %0,%1\n\t"  : "=r" (tmp) : "i" (MMCR0));
+			tmp &= ~(0x60000000);
+			tmp |= 0x20000000;
+			asm volatile (
+				"mtspr %1,%0 \n\t"    /* set new mccr0 */
+				"mtspr %3,%4 \n\t"    /* reset the pmc */
+				"mtspr %5,%4 \n\t"    /* reset the pmc2 */
+				:: "r" (tmp), "i" (MMCR0), "i" (0),
+				"i" (PMC1),  "r" (0), "i"(PMC2) );
+			break;
+		default:
+			break;
+		}
+	}
+
+	if ( !strncmp( buffer, "kernel", 6) )
+	{
+		switch ( _get_PVR()>>16 )
+		{
+		case 4:  /* 604 */
+		case 9:  /* 604e */
+		case 10: /* 604ev5 */
+			/* setup mmcr0 and clear the correct pmc */
+			asm("mfspr %0,%1\n\t"  : "=r" (tmp) : "i" (MMCR0));
+			tmp &= ~(0x60000000);
+			tmp |= 0x40000000;
+			asm volatile (
+				"mtspr %1,%0 \n\t"    /* set new mccr0 */
+				"mtspr %3,%4 \n\t"    /* reset the pmc */
+				"mtspr %5,%4 \n\t"    /* reset the pmc2 */
+				:: "r" (tmp), "i" (MMCR0), "i" (0),
+				"i" (PMC1),  "r" (0), "i"(PMC2) );
+			break;
+		default:
+			break;
+		}
+	}
+	
+	/* PMC1 values */
+	if ( !strncmp( buffer, "dtlb", 4) )
+	{
+		switch ( _get_PVR()>>16 )
+		{
+		case 4:  /* 604 */
+		case 9:  /* 604e */
+		case 10: /* 604ev5 */
+			/* setup mmcr0 and clear the correct pmc */
+			asm("mfspr %0,%1\n\t"  : "=r" (tmp) : "i" (MMCR0));
+			tmp &= ~(0x7f<<7);
+			tmp |= MMCR0_PMC1_DTLB;
+			asm volatile (
+				"mtspr %1,%0 \n\t"    /* set new mccr0 */
+				"mtspr %3,%4 \n\t"    /* reset the pmc */
+				:: "r" (tmp), "i" (MMCR0), "i" (MMCR0_PMC1_DTLB),
+				"i" (PMC1),  "r" (0) );
+		}
+	}	
+
+	if ( !strncmp( buffer, "ic miss", 7) )
+	{
+		switch ( _get_PVR()>>16 )
+		{
+		case 4:  /* 604 */
+		case 9:  /* 604e */
+		case 10: /* 604ev5 */
+			/* setup mmcr0 and clear the correct pmc */
+			asm("mfspr %0,%1\n\t"  : "=r" (tmp) : "i" (MMCR0));
+			tmp &= ~(0x7f<<7);
+			tmp |= MMCR0_PMC1_ICACHEMISS;
+			asm volatile (
+				"mtspr %1,%0 \n\t"    /* set new mccr0 */
+				"mtspr %3,%4 \n\t"    /* reset the pmc */
+				:: "r" (tmp), "i" (MMCR0),
+				"i" (MMCR0_PMC1_ICACHEMISS), "i" (PMC1),  "r" (0));
+		}
+	}	
+
+	/* PMC2 values */
+	if ( !strncmp( buffer, "itlb", 4) )
+	{
+		switch ( _get_PVR()>>16 )
+		{
+		case 4:  /* 604 */
+		case 9:  /* 604e */
+		case 10: /* 604ev5 */
+			/* setup mmcr0 and clear the correct pmc */
+		       asm volatile(
+			       "mfspr %0,%1\n\t"     /* get current mccr0 */
+			       "rlwinm %0,%0,0,0,31-6\n\t"  /* clear bits [26-31] */
+			       "ori   %0,%0,%2 \n\t" /* or in mmcr0 settings */
+			       "mtspr %1,%0 \n\t"    /* set new mccr0 */
+			       "mtspr %3,%4 \n\t"    /* reset the pmc */
+			       : "=r" (tmp)
+			       : "i" (MMCR0), "i" (MMCR0_PMC2_ITLB),
+			       "i" (PMC2),  "r" (0) );
+		}
+	}
+
+	if ( !strncmp( buffer, "dc miss", 7) )
+	{
+		switch ( _get_PVR()>>16 )
+		{
+		case 4:  /* 604 */
+		case 9:  /* 604e */
+		case 10: /* 604ev5 */
+			/* setup mmcr0 and clear the correct pmc */
+		       asm volatile(
+			       "mfspr %0,%1\n\t"     /* get current mccr0 */
+			       "rlwinm %0,%0,0,0,31-6\n\t"  /* clear bits [26-31] */
+			       "ori   %0,%0,%2 \n\t" /* or in mmcr0 settings */
+			       "mtspr %1,%0 \n\t"    /* set new mccr0 */
+			       "mtspr %3,%4 \n\t"    /* reset the pmc */
+			       : "=r" (tmp)
+			       : "i" (MMCR0), "i" (MMCR0_PMC2_DCACHEMISS),
+			       "i" (PMC2),  "r" (0) );
+		}
+	}	
+	
+
+	return count;
 	
 #if 0 /* resizing htab is a bit difficult right now -- Cort */
 	unsigned long size;
