@@ -98,7 +98,7 @@ extern void distribute_irqs(void);
 
 __initfunc(void smp_commence(void))
 {
-	/*distribute_irqs();*/
+	distribute_irqs();
 }
 
 static void smp_setup_percpu_timer(void);

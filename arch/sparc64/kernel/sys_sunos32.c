@@ -1,4 +1,4 @@
-/* $Id: sys_sunos32.c,v 1.18 1998-08-31 03:41:01 davem Exp $
+/* $Id: sys_sunos32.c,v 1.19 1998-10-11 06:58:12 davem Exp $
  * sys_sunos32.c: SunOS binary compatability layer on sparc64.
  *
  * Copyright (C) 1995, 1996, 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -68,6 +68,7 @@ asmlinkage u32 sunos_mmap(u32 addr, u32 len, u32 prot, u32 flags, u32 fd, u32 of
 	struct file *file = NULL;
 	unsigned long retval, ret_type;
 
+	down(&current->mm->mmap_sem);
 	lock_kernel();
 	current->personality |= PER_BSD;
 	if(flags & MAP_NORESERVE) {
@@ -117,6 +118,7 @@ out_putf:
 		fput(file);
 out:
 	unlock_kernel();
+	up(&current->mm->mmap_sem);
 	return (u32) retval;
 }
 
@@ -131,6 +133,7 @@ asmlinkage int sunos_brk(u32 baddr)
 	unsigned long rlim;
 	unsigned long newbrk, oldbrk, brk = (unsigned long) baddr;
 
+	down(&current->mm->mmap_sem);
 	lock_kernel();
 	if (brk < current->mm->end_code)
 		goto out;
@@ -178,6 +181,7 @@ asmlinkage int sunos_brk(u32 baddr)
 	retval = 0;
 out:
 	unlock_kernel();
+	up(&current->mm->mmap_sem);
 	return retval;
 }
 

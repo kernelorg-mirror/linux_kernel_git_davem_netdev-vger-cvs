@@ -67,7 +67,7 @@ static inline void hardirq_exit(int cpu)
 static inline int hardirq_trylock(int cpu)
 {
 	return (! atomic_read(&global_irq_count) &&
-		! global_irq_lock);
+		! spin_is_locked (&global_irq_lock));
 }
 
 #define hardirq_endlock(cpu)	do { } while (0)

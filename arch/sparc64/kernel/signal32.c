@@ -1,4 +1,4 @@
-/*  $Id: signal32.c,v 1.45 1998-10-06 09:28:31 jj Exp $
+/*  $Id: signal32.c,v 1.46 1998-10-11 06:58:19 davem Exp $
  *  arch/sparc64/kernel/signal32.c
  *
  *  Copyright (C) 1991, 1992  Linus Torvalds
@@ -273,7 +273,6 @@ void do_new_sigreturn32(struct pt_regs *regs)
 	return;
 
 segv:
-	lock_kernel();
 	do_exit(SIGSEGV);
 }
 
@@ -334,7 +333,6 @@ asmlinkage void do_sigreturn32(struct pt_regs *regs)
 	return;
 
 segv:
-	lock_kernel();
 	do_exit(SIGSEGV);
 }
 
@@ -411,7 +409,6 @@ asmlinkage void do_rt_sigreturn32(struct pt_regs *regs)
 	spin_unlock_irq(&current->sigmask_lock);
 	return;
 segv:
-	lock_kernel();
 	do_exit(SIGSEGV);
 }
 
@@ -466,7 +463,6 @@ setup_frame32(struct sigaction *sa, unsigned long pc, unsigned long npc,
 		/* Don't change signal code and address, so that
 		 * post mortem debuggers can have a look.
 		 */
-		lock_kernel ();
 		do_exit(SIGILL);
 	}
 
@@ -538,7 +534,6 @@ setup_frame32(struct sigaction *sa, unsigned long pc, unsigned long npc,
 	return;
 
 sigsegv:
-	lock_kernel();
 	do_exit(SIGSEGV);
 }
 
@@ -680,10 +675,8 @@ static inline void new_setup_frame32(struct k_sigaction *ka, struct pt_regs *reg
 	return;
 
 sigill:
-	lock_kernel();
 	do_exit(SIGILL);
 sigsegv:
-	lock_kernel();
 	do_exit(SIGSEGV);
 }
 
@@ -715,7 +708,6 @@ setup_svr4_frame32(struct sigaction *sa, unsigned long pc, unsigned long npc,
 #ifdef DEBUG_SIGNALS
 		printk ("Invalid stack frame\n");
 #endif
-		lock_kernel ();
 		do_exit(SIGILL);
 	}
 
@@ -831,7 +823,6 @@ setup_svr4_frame32(struct sigaction *sa, unsigned long pc, unsigned long npc,
 	return;
 
 sigsegv:
-	lock_kernel();
 	do_exit(SIGSEGV);
 }
 
@@ -848,7 +839,6 @@ svr4_getcontext(svr4_ucontext_t *uc, struct pt_regs *regs)
 	
 	if (current->tss.w_saved){
 		printk ("Uh oh, w_saved is not zero (%d)\n", (int) current->tss.w_saved);
-		lock_kernel();
 		do_exit (SIGSEGV);
 	}
 	err = clear_user(uc, sizeof (*uc));
@@ -982,7 +972,6 @@ asmlinkage int svr4_setcontext(svr4_ucontext_t *c, struct pt_regs *regs)
 
 	return -EINTR;
 sigsegv:
-	lock_kernel();
 	do_exit(SIGSEGV);
 }
 
@@ -1109,10 +1098,8 @@ static inline void setup_rt_frame32(struct k_sigaction *ka, struct pt_regs *regs
 	return;
 
 sigill:
-	lock_kernel();
 	do_exit(SIGILL);
 sigsegv:
-	lock_kernel();
 	do_exit(SIGSEGV);
 }
 
@@ -1306,7 +1293,9 @@ asmlinkage int do_signal32(sigset_t *oldset, struct pt_regs * regs,
 			case SIGABRT: case SIGFPE: case SIGSEGV: case SIGBUS:
 				if(current->binfmt && current->binfmt->core_dump) {
 					lock_kernel();
-					if(current->binfmt->core_dump(signr, regs))
+					if(current->binfmt &&
+					   current->binfmt->core_dump &&
+					   current->binfmt->core_dump(signr, regs))
 						exit_code |= 0x80;
 					unlock_kernel();
 				}

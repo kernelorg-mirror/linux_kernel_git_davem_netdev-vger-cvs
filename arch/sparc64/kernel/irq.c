@@ -1,4 +1,4 @@
-/* $Id: irq.c,v 1.62 1998-10-10 20:29:46 davem Exp $
+/* $Id: irq.c,v 1.63 1998-10-11 06:58:11 davem Exp $
  * irq.c: UltraSparc IRQ handling/init/registry.
  *
  * Copyright (C) 1997  David S. Miller  (davem@caip.rutgers.edu)
@@ -602,34 +602,59 @@ do {	hardirq_enter(cpu);			\
 } while(0)
 #define irq_exit(cpu, irq)	hardirq_exit(cpu)
 
+static void show(char * str)
+{
+	int cpu = smp_processor_id();
+
+	printk("\n%s, CPU %d:\n", str, cpu);
+	printk("irq:  %d [%d %d]\n",
+	       atomic_read(&global_irq_count),
+	       cpu_data[0].irq_count, cpu_data[1].irq_count);
+	printk("bh:   %d [%d %d]\n",
+	       (spin_is_locked(&global_bh_count) ? 1 : 0),
+	       cpu_data[0].bh_count, cpu_data[1].bh_count);
+}
+
+#define MAXCOUNT 100000000
+
 static inline void wait_on_bh(void)
 {
+	int count = MAXCOUNT;
 	do {
+		if(!--count) {
+			show("wait_on_bh");
+			count = 0;
+		}
 		membar("#LoadLoad");
-	} while(global_bh_count != 0);
+	} while(spin_is_locked(&global_bh_count));
 }
 
 #define SYNC_OTHER_ULTRAS(x)	udelay(x+1)
 
 static inline void wait_on_irq(int cpu)
 {
+	int count = MAXCOUNT;
 	for(;;) {
 		membar("#LoadLoad");
 		if (!atomic_read (&global_irq_count)) {
-			if (local_bh_count || global_bh_count == 0)
+			if (local_bh_count || ! spin_is_locked(&global_bh_count))
 				break;
 		}
 		spin_unlock (&global_irq_lock);
 		membar("#StoreLoad | #StoreStore");
 		for(;;) {
+			if (!--count) {
+				show("wait_on_irq");
+				count = ~0;
+			}
 			__sti();
 			SYNC_OTHER_ULTRAS(cpu);
 			__cli();
 			if (atomic_read(&global_irq_count))
 				continue;
-			if (global_irq_lock != 0)
+			if (spin_is_locked (&global_irq_lock))
 				continue;
-			if (!local_bh_count && global_bh_count != 0)
+			if (!local_bh_count && spin_is_locked (&global_bh_count))
 				continue;
 			if (spin_trylock(&global_irq_lock))
 				break;
@@ -639,7 +664,7 @@ static inline void wait_on_irq(int cpu)
 
 void synchronize_bh(void)
 {
-	if (global_bh_count != 0 && !in_interrupt())
+	if (spin_is_locked (&global_bh_count) && !in_interrupt())
 		wait_on_bh();
 }
 
@@ -657,7 +682,7 @@ static inline void get_irqlock(int cpu)
 		if ((unsigned char) cpu == global_irq_holder)
 			return;
 		do {
-			while (global_irq_lock != 0)
+			while (spin_is_locked (&global_irq_lock))
 				membar("#LoadLoad");
 		} while(! spin_trylock(&global_irq_lock));
 	}
@@ -1113,12 +1138,17 @@ void enable_prom_timer(void)
 
 __initfunc(void init_IRQ(void))
 {
-	int i;
+	static int called = 0;
 
-	map_prom_timers();
-	kill_prom_timer();
-	for(i = 0; i < NUM_IVECS; i++)
-		ivector_to_mask[i] = 0;
+	if (called == 0) {
+		int i;
+
+		called = 1;
+		map_prom_timers();
+		kill_prom_timer();
+		for(i = 0; i < NUM_IVECS; i++)
+			ivector_to_mask[i] = 0;
+	}
 
 	/* We need to clear any IRQ's pending in the soft interrupt
 	 * registers, a spurious one could be left around from the

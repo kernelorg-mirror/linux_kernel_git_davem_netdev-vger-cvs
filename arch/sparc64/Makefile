@@ -1,4 +1,4 @@
-# $Id: Makefile,v 1.29 1998-09-16 12:25:20 jj Exp $
+# $Id: Makefile,v 1.30 1998-10-11 06:58:30 davem Exp $
 # sparc64/Makefile
 #
 # Makefile for the architecture dependent flags and dependencies on the
@@ -28,7 +28,6 @@ LD		:= $(LD) -m elf64_sparc
 endif
 ELFTOAOUT	= elftoaout
 
-
 #
 # Uncomment the first CFLAGS if you are doing kgdb source level
 # debugging of the kernel to get the proper debugging information.
@@ -40,6 +39,16 @@ ifneq ($(IS_EGCS),y)
 else
   CFLAGS := $(CFLAGS) -m64 -pipe -mno-fpu -mcpu=ultrasparc -mcmodel=medlow \
 	    -ffixed-g4 -fcall-used-g5 -fcall-used-g7 -Wno-sign-compare
+endif
+
+# Uncomment this to get spinlock/rwlock debugging on SMP.
+DEBUG_SPINLOCK = 1
+
+ifdef SMP
+  ifdef DEBUG_SPINLOCK
+    CFLAGS += -DSPIN_LOCK_DEBUG
+    AFLAGS += -DSPIN_LOCK_DEBUG
+  endif
 endif
 
 LINKFLAGS = -T arch/sparc64/vmlinux.lds
