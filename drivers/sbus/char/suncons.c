@@ -1,4 +1,4 @@
-/* $Id: suncons.c,v 1.58 1997-04-04 00:50:04 davem Exp $
+/* $Id: suncons.c,v 1.59 1997-04-14 17:04:58 jj Exp $
  *
  * suncons.c: Sun SparcStation console support.
  *
@@ -764,35 +764,15 @@ console_restore_palette (void)
 }
 
 unsigned int
-get_phys (unsigned int addr)
+get_phys (unsigned long addr)
 {
-	switch (sparc_cpu_model){
-	case sun4c:
-		return sun4c_get_pte (addr) << PAGE_SHIFT;
-	case sun4m:
-		return ((srmmu_get_pte (addr) & 0xffffff00) << 4);
-	case sun4u:
-		/* FIXME: */ return 0;
-	default:
-		panic ("get_phys called for unsupported cpu model\n");
-		return 0;
-	}
+	return __get_phys(addr);
 }
 
 int
-get_iospace (unsigned int addr)
+get_iospace (unsigned long addr)
 {
-	switch (sparc_cpu_model){
-	case sun4c:
-		return -1; /* Don't check iospace on sun4c */
-	case sun4m:
-		return (srmmu_get_pte (addr) >> 28);
-	case sun4u:
-		/* FIXME: */ return 0;
-	default:
-		panic ("get_iospace called for unsupported cpu model\n");
-		return -1;
-	}
+	return __get_iospace(addr);
 }
 
 __initfunc(unsigned long sun_cg_postsetup(fbinfo_t *fb, unsigned long start_mem))

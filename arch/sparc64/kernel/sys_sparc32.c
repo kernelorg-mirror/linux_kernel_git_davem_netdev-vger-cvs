@@ -1,4 +1,4 @@
-/* $Id: sys_sparc32.c,v 1.3 1997-04-09 08:25:17 jj Exp $
+/* $Id: sys_sparc32.c,v 1.4 1997-04-14 17:04:45 jj Exp $
  * sys_sparc32.c: Conversion between 32bit and 64bit native syscalls.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -14,6 +14,7 @@
 #include <linux/resource.h>
 #include <linux/sched.h>
 #include <linux/times.h>
+#include <linux/utime.h>
 #include <linux/utsname.h>
 #include <linux/timex.h>
 #include <linux/smp.h>
@@ -21,6 +22,8 @@
 #include <linux/sem.h>
 #include <linux/msg.h>
 #include <linux/shm.h>
+#include <linux/malloc.h>
+#include <linux/uio.h>
 
 #include <asm/types.h>
 #include <asm/poll.h>
@@ -142,6 +145,8 @@ asmlinkage int sys32_ioperm(u32 from, u32 num, int on)
 	return sys_ioperm((unsigned long)from, (unsigned long)num, on);
 }
 
+struct msgbuf32 { s32 mtype; char mtext[1]; };
+
 /*
  * sys32_ipc() is the de-multiplexer for the SysV IPC calls in 32bit emulation..
  *
@@ -184,25 +189,53 @@ asmlinkage int sys32_ipc (u32 call, int first, int second, int third, u32 ptr, u
 	if (call <= MSGCTL) 
 		switch (call) {
 		case MSGSND:
-			/* XXX struct msgbuf has a long first :(( */
-			err = sys_msgsnd (first, (struct msgbuf *) A(ptr), 
-					  second, third);
+			{
+				struct msgbuf *p = kmalloc (second + sizeof (struct msgbuf), GFP_KERNEL);
+				
+				if (!p) err = -ENOMEM;
+				else {
+					if (get_user(p->mtype, &(((struct msgbuf32 *)A(ptr))->mtype)) ||
+					    __copy_from_user(p->mtext, &(((struct msgbuf32 *)A(ptr))->mtext), second))
+						err = -EFAULT;
+					else {
+						unsigned long old_fs = get_fs();
+						set_fs (KERNEL_DS);
+						err = sys_msgsnd (first, p, second, third);
+						set_fs (old_fs);
+					}
+					kfree (p);
+				}
+			}
 			goto out;
 		case MSGRCV:
-			switch (version) {
-			case 0: {
-				struct ipc_kludge tmp;
-				err = -EINVAL;
-				if (!ptr)
-					goto out;
-				err = -EFAULT;
-				if(copy_from_user(&tmp,(struct ipc_kludge *) ptr, sizeof (tmp)))
-					goto out;
-				err = sys_msgrcv (first, tmp.msgp, second, tmp.msgtyp, third);
-				goto out;
+			{
+				struct msgbuf *p;
+				unsigned long old_fs;
+				
+				if (!version) {
+					struct ipc_kludge tmp;
+					err = -EINVAL;
+					if (!ptr)
+						goto out;
+					err = -EFAULT;
+					if(copy_from_user(&tmp,(struct ipc_kludge *)A(ptr), sizeof (tmp)))
+						goto out;
+					ptr = tmp.msgp;
+					fifth = tmp.msgtyp;
 				}
-			case 1: default:
-				err = sys_msgrcv (first, (struct msgbuf *) ptr, second, fifth, third);
+				p = kmalloc (second + sizeof (struct msgbuf), GFP_KERNEL);
+				if (!p) {
+					err = -EFAULT;
+					goto out;
+				}
+				old_fs = get_fs();
+				set_fs (KERNEL_DS);
+				err = sys_msgrcv (first, p, second, fifth, third);
+				set_fs (old_fs);
+				if (put_user (p->mtype, &(((struct msgbuf32 *)A(ptr))->mtype)) ||
+				    __copy_to_user(&(((struct msgbuf32 *)A(ptr))->mtext), p->mtext, second))
+					err = -EFAULT;
+				kfree (p);
 				goto out;
 			}
 		case MSGGET:
@@ -272,15 +305,45 @@ asmlinkage int sys32_uselib(u32 library)
 
 asmlinkage long sys32_fcntl(unsigned int fd, unsigned int cmd, u32 arg)
 {
-	return sys_fcntl(fd, cmd, (unsigned long)arg);
+	switch (cmd) {
+	case F_GETLK:
+	case F_SETLK:
+	case F_SETLKW:
+		{
+			struct flock f;
+			unsigned long old_fs;
+			long ret;
+			
+			if (get_user (f.l_type, &(((struct flock32 *)A(arg))->l_type)) ||
+			    __get_user (f.l_whence, &(((struct flock32 *)A(arg))->l_whence)) ||
+			    __get_user (f.l_start, &(((struct flock32 *)A(arg))->l_start)) ||
+			    __get_user (f.l_len, &(((struct flock32 *)A(arg))->l_len)) ||
+			    __get_user (f.l_pid, &(((struct flock32 *)A(arg))->l_pid)))
+				return -EFAULT;
+			old_fs = get_fs(); set_fs (KERNEL_DS);
+			ret = sys_fcntl(fd, cmd, (unsigned long)&f);
+			set_fs (old_fs);
+   			if (__put_user (f.l_type, &(((struct flock32 *)A(arg))->l_type)) ||
+			    __put_user (f.l_whence, &(((struct flock32 *)A(arg))->l_whence)) ||
+			    __put_user (f.l_start, &(((struct flock32 *)A(arg))->l_start)) ||
+			    __put_user (f.l_len, &(((struct flock32 *)A(arg))->l_len)) ||
+			    __put_user (f.l_pid, &(((struct flock32 *)A(arg))->l_pid)))
+				return -EFAULT;
+			return ret;
+		}
+	default:
+		return sys_fcntl(fd, cmd, (unsigned long)arg);
+	}
 }
 
+/* Conversion of args should be probably done in all the locations where it is handled,
+   using if (current->tss.flags & SPARC_FLAG_32BIT */
 asmlinkage int sys32_ioctl(unsigned int fd, unsigned int cmd, u32 arg)
 {
 	return sys_ioctl(fd, cmd, (unsigned long)arg);
 }
 
-asmlinkage int sys32_mknod(u32 filename, int mode, dev_t dev)
+asmlinkage int sys32_mknod(u32 filename, int mode, __kernel_dev_t32 dev)
 {
 	return sys_mknod((const char *)A(filename), mode, dev);
 }
@@ -315,19 +378,52 @@ asmlinkage int sys32_rename(u32 oldname, u32 newname)
 	return sys_rename((const char *)A(oldname), (const char *)A(newname));
 }
 
+/* XXX: Play with the addr, it will be ugly :(( */
 asmlinkage int sys32_quotactl(int cmd, u32 special, int id, u32 addr)
 {
 	return sys_quotactl(cmd, (const char *)A(special), id, (caddr_t)A(addr));
 }
 
+static int put_statfs (u32 buf, struct statfs *s)
+{
+	if (put_user (s->f_type, &(((struct statfs32 *)A(buf))->f_type)) ||
+	    __put_user (s->f_bsize, &(((struct statfs32 *)A(buf))->f_bsize)) ||
+	    __put_user (s->f_blocks, &(((struct statfs32 *)A(buf))->f_blocks)) ||
+	    __put_user (s->f_bfree, &(((struct statfs32 *)A(buf))->f_bfree)) ||
+	    __put_user (s->f_bavail, &(((struct statfs32 *)A(buf))->f_bavail)) ||
+	    __put_user (s->f_files, &(((struct statfs32 *)A(buf))->f_files)) ||
+	    __put_user (s->f_ffree, &(((struct statfs32 *)A(buf))->f_ffree)) ||
+	    __put_user (s->f_namelen, &(((struct statfs32 *)A(buf))->f_namelen)) ||
+	    __put_user (s->f_fsid.val[0], &(((struct statfs32 *)A(buf))->f_fsid.val[0])) ||
+	    __put_user (s->f_fsid.val[1], &(((struct statfs32 *)A(buf))->f_fsid.val[1])))
+		return -EFAULT;
+	return 0;
+}
+
 asmlinkage int sys32_statfs(u32 path, u32 buf)
 {
-	return sys_statfs((const char *)A(path), (struct statfs *)A(buf));
+	int ret;
+	struct statfs s;
+	unsigned long old_fs = get_fs();
+	
+	set_fs (KERNEL_DS);
+	ret = sys_statfs((const char *)A(path), &s);
+	set_fs (old_fs);
+	if (put_statfs(buf, &s)) return -EFAULT;
+	return ret;
 }
 
 asmlinkage int sys32_fstatfs(unsigned int fd, u32 buf)
 {
-	return sys_fstatfs(fd, (struct statfs *)A(buf));
+	int ret;
+	struct statfs s;
+	unsigned long old_fs = get_fs();
+	
+	set_fs (KERNEL_DS);
+	ret = sys_fstatfs(fd, &s);
+	set_fs (old_fs);
+	if (put_statfs(buf, &s)) return -EFAULT;
+	return ret;
 }
 
 asmlinkage int sys32_truncate(u32 path, u32 length)
@@ -342,11 +438,24 @@ asmlinkage int sys32_ftruncate(unsigned int fd, u32 length)
 
 asmlinkage int sys32_utime(u32 filename, u32 times)
 {
-	return sys_utime((char *)A(filename), (struct utimbuf *)A(times));
+	struct utimbuf32 { __kernel_time_t32 actime, modtime; };
+	struct utimbuf t;
+	unsigned long old_fs;
+	int ret;
+	
+	if (get_user (t.actime, &(((struct utimbuf32 *)A(times))->actime)) ||
+	    __get_user (t.modtime, &(((struct utimbuf32 *)A(times))->modtime)))
+		return -EFAULT;
+	old_fs = get_fs();
+	set_fs (KERNEL_DS); 
+	ret = sys_utime((char *)A(filename), &t);
+	set_fs (old_fs);
+	return ret;
 }
 
 asmlinkage int sys32_utimes(u32 filename, u32 utimes)
 {
+	/* struct timeval is the same :)) */
 	return sys_utimes((char *)A(filename), (struct timeval *)A(utimes));
 }
 
@@ -365,12 +474,12 @@ asmlinkage int sys32_chroot(u32 filename)
 	return sys_chroot((const char *)A(filename));
 }
 
-asmlinkage int sys32_chmod(u32 filename, mode_t mode)
+asmlinkage int sys32_chmod(u32 filename, __kernel_mode_t32 mode)
 {
 	return sys_chmod((const char *)A(filename), mode);
 }
 
-asmlinkage int sys32_chown(u32 filename, uid_t user, gid_t group)
+asmlinkage int sys32_chown(u32 filename, __kernel_uid_t32 user, __kernel_gid_t32 group)
 {
 	return sys_chown((const char *)A(filename), user, group);
 }
@@ -392,6 +501,7 @@ asmlinkage long sys32_lseek(unsigned int fd, s32 offset, unsigned int origin)
 
 asmlinkage int sys32_llseek(unsigned int fd, u32 offset_high, u32 offset_low, u32 result, unsigned int origin)
 {
+	/* loff_t is the same :)) */
 	return sys_llseek(fd, (unsigned long)offset_high, (unsigned long)offset_low, (loff_t *)A(result), origin);
 }
 
@@ -407,14 +517,55 @@ asmlinkage long sys32_write(unsigned int fd, u32 buf, u32 count)
 
 asmlinkage long sys32_readv(u32 fd, u32 vector, u32 count)
 {
-	return sys_readv((unsigned long)fd, (const struct iovec *)A(vector), (unsigned long)count);
+	struct iovec32 { u32 iov_base; __kernel_size_t32 iov_len; };
+	struct iovec *v;
+	u32 i;
+	long ret;
+	unsigned long old_fs;
+	
+	if (!count) return 0; if (count > UIO_MAXIOV) return -EINVAL;
+	v = kmalloc (count * sizeof (struct iovec), GFP_KERNEL); if (!v) return -ENOMEM;
+	for (i = 0; i < count; i++) {
+		if (__get_user ((unsigned long)(v[i].iov_base), &((((struct iovec32 *)A(vector))+i)->iov_base)) ||
+		    __get_user (v[i].iov_len, &((((struct iovec32 *)A(vector))+i)->iov_len))) {
+			kfree (v);
+			return -EFAULT;
+		}
+	}
+	old_fs = get_fs();
+	set_fs (KERNEL_DS);
+	ret = sys_readv((unsigned long)fd, v, (unsigned long)count);
+	set_fs (old_fs);
+	kfree (v);
+	return ret;
 }
 
 asmlinkage long sys32_writev(u32 fd, u32 vector, u32 count)
 {
-	return sys_writev((unsigned long)fd, (const struct iovec *)A(vector), (unsigned long)count);
+	struct iovec32 { u32 iov_base; __kernel_size_t32 iov_len; };
+	struct iovec *v;
+	u32 i;
+	long ret;
+	unsigned long old_fs;
+	
+	if (!count) return 0; if (count > UIO_MAXIOV) return -EINVAL;
+	v = kmalloc (count * sizeof (struct iovec), GFP_KERNEL); if (!v) return -ENOMEM;
+	for (i = 0; i < count; i++) {
+		if (__get_user ((unsigned long)(v[i].iov_base), &((((struct iovec32 *)A(vector))+i)->iov_base)) ||
+		    __get_user (v[i].iov_len, &((((struct iovec32 *)A(vector))+i)->iov_len))) {
+			kfree (v);
+			return -EFAULT;
+		}
+	}
+	old_fs = get_fs();
+	set_fs (KERNEL_DS);
+	ret = sys_writev((unsigned long)fd, v, (unsigned long)count);
+	set_fs (old_fs);
+	kfree (v);
+	return ret;
 }
 
+/* Continue here... */
 asmlinkage int sys32_getdents(unsigned int fd, u32 dirent, unsigned int count)
 {
 	return sys_getdents(fd, (void *)A(dirent), count);
@@ -454,7 +605,7 @@ asmlinkage int sys32_sysfs(int option, ...)
 {
         va_list args;
 	unsigned int x;
-	int ret;
+	int ret = -EINVAL;
 
         va_start(args, option);
         switch (option) {
