@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.16 1997-06-01 10:27:25 davem Exp $
+/*  $Id: process.c,v 1.17 1997-06-02 06:33:32 davem Exp $
  *  arch/sparc64/kernel/process.c
  *
  *  Copyright (C) 1995, 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -463,7 +463,7 @@ void synchronize_user_stack(void)
 		int winsize = REGWIN_SZ;
 
 #ifdef DEBUG_WINFIXUPS
-		printk("synchronize_user_stack() w_saved=%d\n", (int)window);
+		printk("sus(%d", (int)window);
 #endif
 		if(tp->flags & SPARC_FLAG_32BIT)
 			winsize = REGWIN32_SZ;
@@ -478,6 +478,9 @@ void synchronize_user_stack(void)
 				tp->w_saved--;
 			}
 		} while(window--);
+#ifdef DEBUG_WINFIXUPS
+		printk(")");
+#endif
 	}
 }
 
@@ -487,13 +490,14 @@ void fault_in_user_windows(struct pt_regs *regs)
 	unsigned long window;
 	int winsize = REGWIN_SZ;
 
-#ifdef DEBUG_WINFIXUPS
-	printk("fault_in_user_windows() w_saved=%d\n", (int)window);
-#endif
 	if(tp->flags & SPARC_FLAG_32BIT)
 		winsize = REGWIN32_SZ;
 	flush_user_windows();
-	if((window = tp->w_saved) != 0) {
+	window = tp->w_saved;
+#ifdef DEBUG_WINFIXUPS
+	printk("fiuw(%d", (int)window);
+#endif
+	if(window != 0) {
 		window -= 1;
 		do {
 			unsigned long sp = tp->rwbuf_stkptrs[window];
@@ -504,6 +508,9 @@ void fault_in_user_windows(struct pt_regs *regs)
 		} while(window--);
 	}
 	current->tss.w_saved = 0;
+#ifdef DEBUG_WINFIXUPS
+	printk(")");
+#endif
 }
 
 /* Copy a Sparc thread.  The fork() return value conventions

@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.30 1997-05-31 21:29:53 davem Exp $
+/* $Id: entry.S,v 1.31 1997-06-02 06:33:25 davem Exp $
  * arch/sparc64/kernel/entry.S:  Sparc64 trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -42,10 +42,10 @@ sparc64_dtlb_prot_catch:
 	wr		%g0, ASI_DMMU, %asi
 	rdpr		%pstate, %g1
 	wrpr		%g1, PSTATE_AG|PSTATE_MG, %pstate
-	rdpr		%tl, %g2
+	rdpr		%tl, %g3
 	ldxa		[%g0 + TLB_TAG_ACCESS] %asi, %g5
 	ldxa		[%g0 + TLB_SFSR] %asi, %g4
-	cmp		%g2, 1
+	cmp		%g3, 1
 	stxa		%g0, [%g0 + TLB_SFSR] %asi
 	bgu,a,pn	%icc, winfix_trampoline
 	 rdpr		%tpc, %g3
@@ -62,9 +62,9 @@ sparc64_dtlb_refbit_catch:
 	wr		%g0, ASI_DMMU, %asi
 	rdpr		%pstate, %g1
 	wrpr		%g1, PSTATE_AG|PSTATE_MG, %pstate
-	rdpr		%tl, %g2
+	rdpr		%tl, %g3
 	ldxa		[%g0 + TLB_TAG_ACCESS] %asi, %g5
-	cmp		%g2, 1
+	cmp		%g3, 1
 	clr		%g4			! sfsr not updated for tlb misses
 	bgu,a,pn	%icc, winfix_trampoline
 	 rdpr		%tpc, %g3
@@ -79,7 +79,8 @@ sparc64_dtlb_refbit_catch:
 	and		%l4, 0x4, %o2		! write == sfsr.W
 	call		do_sparc64_fault
 	 add		%sp, STACK_BIAS + REGWIN_SZ, %o0	! pt_regs ptr
-	ba,a,pt		%xcc, rtrap
+	ba,pt		%xcc, rtrap
+	 clr		%l6
 
 sparc64_itlb_refbit_catch:
 	srlx		%g5, 9, %g4
@@ -99,7 +100,8 @@ sparc64_itlb_refbit_catch:
 	clr		%o5					! raw sfsr (N/A)
 	call		do_sparc64_fault
 	 add		%sp, STACK_BIAS + REGWIN_SZ, %o0	! pt_regs ptr
-	ba,a,pt		%xcc, rtrap
+	ba,pt		%xcc, rtrap
+	 clr		%l6
 
 2:
 	sllx		%g4, 63, %g4				! _PAGE_VALID
@@ -171,13 +173,27 @@ do_ivec_spurious:
 	call		report_spurious_ivec
 	 add		%sp, STACK_BIAS + REGWIN_SZ, %o0
 	ba,pt		%xcc, rtrap
-	 nop
+	 clr		%l6
+
+	.globl	do_mna
+do_mna:
+	rdpr		%tl, %g3
+	cmp		%g3, 1
+	bgu,a,pn	%icc, winfix_mna
+	 rdpr		%tpc, %g3
+	ba,pt		%xcc, etrap
+	 rd		%pc, %g7
+	call		mem_address_unaligned
+	 add		%sp, STACK_BIAS + REGWIN_SZ, %o0
+	ba,pt		%xcc, rtrap
+	 clr		%l6
 
 	.globl	breakpoint_trap
 breakpoint_trap:
 	call		sparc_breakpoint
 	 add		%sp, STACK_BIAS + REGWIN_SZ, %o0
-	ba,a,pt		%xcc, rtrap
+	ba,pt		%xcc, rtrap
+	 nop
 
 	.globl	sys_pipe, sys_execve, sys_sigpause, sys_nis_syscall
 	.globl	sys_sigsuspend, sys_sigreturn
@@ -215,10 +231,11 @@ sys_sigpause:
 	ld		[%curptr + AOFF_task_flags], %l5
 	andcc		%l5, 0x20, %g0
 	be,pt		%icc, rtrap
-	 nop
+	 clr		%l6
 	call		syscall_trace
 	 nop
-	ba,a,pt		%xcc, rtrap
+	ba,pt		%xcc, rtrap
+	 clr		%l6
 
 sys_sigsuspend:
 	call		do_sigsuspend
@@ -227,10 +244,11 @@ sys_sigsuspend:
 	ld		[%curptr + AOFF_task_flags], %l5
 	andcc		%l5, 0x20, %g0
 	be,pt		%icc, rtrap
-	 nop
+	 clr		%l6
 	call		syscall_trace
 	 nop
-	ba,a,pt		%xcc, rtrap
+	ba,pt		%xcc, rtrap
+	 clr		%l6
 	
 sys_sigreturn:
 	call		do_sigreturn
@@ -239,10 +257,11 @@ sys_sigreturn:
 	ld		[%curptr + AOFF_task_flags], %l5
 	andcc		%l5, 0x20, %g0
 	be,pt		%icc, rtrap
-	 nop
+	 clr		%l6
 	call		syscall_trace
 	 nop
-	ba,a,pt		%xcc, rtrap
+	ba,pt		%xcc, rtrap
+	 clr		%l6
 
 sys_ptrace:
 	call		do_ptrace
@@ -251,12 +270,13 @@ sys_ptrace:
 	ld		[%curptr + AOFF_task_flags], %l5
 	andcc		%l5, 0x20, %g0
 	be,pt		%icc, rtrap
-	 nop
+	 clr		%l6
 	call		syscall_trace
 	 nop
-	ba,a,pt		%xcc, rtrap
+	ba,pt		%xcc, rtrap
+	 clr		%l6
 	
-	/* This is how fork() was meant to be done, 10 instruction entry. -DaveM */
+	/* This is how fork() was meant to be done, 12 instruction entry. -DaveM */
 	.globl	sys_fork, sys_vfork, sys_clone
 sys_fork:
 sys_vfork:
@@ -264,7 +284,9 @@ sys_vfork:
 	clr		%o1
 sys_clone:
 	mov		%o7, %l5
+	save		%sp, -REGWIN_SZ, %sp
 	flushw
+	restore		%g0, %g0, %g0
 	rdpr		%cwp, %o4
 	add		%sp, STACK_BIAS + REGWIN_SZ, %o2
 	movrz		%o1, %fp, %o1
