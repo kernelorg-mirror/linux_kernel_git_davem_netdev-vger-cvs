@@ -5,7 +5,7 @@
  *
  *		The IP forwarding functionality.
  *		
- * Version:	$Id: ip_forward.c,v 1.35 1997-12-17 20:14:13 kuznet Exp $
+ * Version:	$Id: ip_forward.c,v 1.36 1997-12-18 16:24:54 freitag Exp $
  *
  * Authors:	see ip.c
  *
@@ -163,13 +163,6 @@ int ip_forward(struct sk_buff *skb)
 
 #ifdef CONFIG_IP_MASQUERADE
 	if(!(IPCB(skb)->flags&IPSKB_MASQUERADED)) {
-
-		if (rt->rt_flags&RTCF_VALVE) {
-			icmp_send(skb, ICMP_DEST_UNREACH, ICMP_PKT_FILTERED, 0);
-			kfree_skb(skb, FREE_READ);
-			return -1;
-		}
-
 		/* 
 		 *	Check that any ICMP packets are not for a 
 		 *	masqueraded connection.  If so rewrite them
@@ -178,7 +171,7 @@ int ip_forward(struct sk_buff *skb)
 		if (iph->protocol == IPPROTO_ICMP) {
 			__u32 maddr;
 #ifdef CONFIG_IP_MASQUERADE_ICMP
-#define icmph ((struct icmphdr *)((char *)iph + (iph->ihl<<2)))
+			struct icmphdr *icmph = (struct icmphdr *)((char*)iph + (iph->ihl << 2));
 			if ((icmph->type==ICMP_DEST_UNREACH)||
 			    (icmph->type==ICMP_SOURCE_QUENCH)||
 			    (icmph->type==ICMP_TIME_EXCEEDED))
