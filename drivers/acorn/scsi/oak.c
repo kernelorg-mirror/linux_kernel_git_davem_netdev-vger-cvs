@@ -33,6 +33,9 @@
 
 /*
  * $Log: oak.c,v $
+ * Revision 1.2  1998/03/08 05:49:48  davem
+ * Merge to 2.1.89
+ *
  * Revision 1.1  1998/02/23 02:45:27  davem
  * Merge to 2.1.88
  *
@@ -119,7 +122,7 @@ int oakscsi_detect(Scsi_Host_Template * tpnt)
 	    printk("scsi%d: that the board had an interrupt!\n", instance->host_no);
 	}
 
-	printk("scsi%d: at port %X irq", instance->host_no, instance->io_port);
+	printk("scsi%d: at port %lX irq", instance->host_no, instance->io_port);
 	if (instance->irq == IRQ_NONE)
 	    printk ("s disabled");
 	else

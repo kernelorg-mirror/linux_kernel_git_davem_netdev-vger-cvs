@@ -34,6 +34,9 @@
 
 /*
  * $Log: cumana_1.c,v $
+ * Revision 1.2  1998/03/08 05:49:46  davem
+ * Merge to 2.1.89
+ *
  * Revision 1.1  1998/02/23 02:45:22  davem
  * Merge to 2.1.88
  *
@@ -131,7 +134,7 @@ int cumanascsi_detect(Scsi_Host_Template * tpnt)
 	    printk("scsi%d: please jumper the board for a free IRQ.\n", instance->host_no);
 	}
 
-	printk("scsi%d: at port %X irq", instance->host_no, instance->io_port);
+	printk("scsi%d: at port %lX irq", instance->host_no, instance->io_port);
 	if (instance->irq == IRQ_NONE)
 	    printk ("s disabled");
 	else
