@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.168 1999-03-10 08:56:38 davem Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.169 1999-03-11 00:04:22 davem Exp $
  *
  *		IPv4 specific functions
  *
@@ -678,9 +678,7 @@ static int tcp_v4_sendmsg(struct sock *sk, struct msghdr *msg, int len)
 		if (addr->sin_addr.s_addr != sk->daddr)
 			goto out;
 	}
-	retval = tcp_do_sendmsg(sk,
-				msg->msg_iovlen, msg->msg_iov,
-				msg->msg_flags);
+	retval = tcp_do_sendmsg(sk, msg);
 
 out:
 	return retval;

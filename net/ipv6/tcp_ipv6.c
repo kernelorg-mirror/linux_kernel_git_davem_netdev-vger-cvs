@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: tcp_ipv6.c,v 1.98 1999-03-10 08:56:41 davem Exp $
+ *	$Id: tcp_ipv6.c,v 1.99 1999-03-11 00:04:26 davem Exp $
  *
  *	Based on: 
  *	linux/net/ipv4/tcp.c
@@ -563,9 +563,7 @@ static int tcp_v6_sendmsg(struct sock *sk, struct msghdr *msg, int len)
 			goto out;
 	}
 
-	retval = tcp_do_sendmsg(sk,
-				msg->msg_iovlen, msg->msg_iov, 
-				msg->msg_flags);
+	retval = tcp_do_sendmsg(sk, msg);
 
 out:
 	return retval;
