@@ -204,20 +204,6 @@ struct ip_fw_masqctl
 	} u;
 };
 
-#define IP_FW_MASQCTL_MAX 256
-#define IP_MASQ_MOD_NMAX  32
-
-struct ip_fw_masqctl
-{
-	int mctl_action;
-	union {
-		struct {
-			char name[IP_MASQ_MOD_NMAX];
-			char data[1];
-		} mod;
-	} u;
-};
-
 /*
  * timeouts for ip masquerading
  */
