@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.107 1996-07-29 20:50:36 miguel Exp $
+/* $Id: entry.S,v 1.108 1996-09-14 07:06:03 davem Exp $
  * arch/sparc/kernel/entry.S:  Sparc trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -424,8 +424,7 @@ priv_instruction:
 #define csum_partial_copy foo_csum_partial_copy
 #endif
 
-	/* This routine handles unaligned data accesses.
-	 */
+	/* This routine handles unaligned data accesses. */
 	.align	4
 	.globl	mna_handler
 mna_handler:
@@ -484,11 +483,11 @@ mna_handler:
 1:
 	or	%l4, %lo(C_LABEL(csum_partial_copy)), %l4
 	cmp	%l1, %l4
-	bl	mna_fromuser
+	bl	mna_kernel_notcsum
 	 add	%l4, 0x3a4, %l4
 
 	cmp	%l1, %l4
-	bg	mna_fromuser
+	bg	mna_kernel_notcsum
 	 ld	[%l1], %l4
 
 	/* The csum_partial_copy() cases are much more difficult. */
@@ -675,7 +674,7 @@ mna_handler:
 1:	
 	set	0xd832, %l6
 	cmp	%l5, %l6
-	bne	mna_fromuser
+	bne	mna_kernel_notcsum
 	 nop
 
 	/* sth %o4, [%o1 + 0x00] */
@@ -686,6 +685,19 @@ mna_handler:
 	jmp	%l1
 	rett	%l1 + 0x4
 
+mna_kernel_notcsum:
+	SAVE_ALL
+	ENTER_SYSCALL
+
+	wr	%l0, PSR_ET, %psr
+	WRITE_PAUSE
+
+	ld	[%l1], %o1	
+	call	C_LABEL(kernel_unaligned_trap)
+	 add	%sp, REGWIN_SZ, %o0
+
+	RESTORE_ALL
+
 mna_fromuser:
 	SAVE_ALL
 	ENTER_SYSCALL
@@ -693,11 +705,9 @@ mna_fromuser:
 	wr	%l0, PSR_ET, %psr		! re-enable traps
 	WRITE_PAUSE
 
-	add	%sp, REGWIN_SZ, %o0
-	mov	%l1, %o1
-	mov	%l2, %o2
+	ld	[%l1], %o1
 	call	C_LABEL(do_memaccess_unaligned)
-	 mov	%l0, %o3
+	 add	%sp, REGWIN_SZ, %o0
 
 	RESTORE_ALL
 
@@ -1319,7 +1329,7 @@ sun4c_fault_fromuser:
 	wr	%l0, PSR_ET, %psr
 	WRITE_PAUSE
 
-	call	C_LABEL(do_sparc_fault)
+	call	C_LABEL(do_sun4c_fault)
 	 add	%sp, REGWIN_SZ, %o0	! arg1 = pt_regs ptr
 
 	RESTORE_ALL

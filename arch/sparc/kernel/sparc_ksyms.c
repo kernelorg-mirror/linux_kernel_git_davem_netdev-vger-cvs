@@ -1,4 +1,4 @@
-/* $Id: sparc_ksyms.c,v 1.13 1996-09-04 22:51:11 davem Exp $
+/* $Id: sparc_ksyms.c,v 1.14 1996-09-14 07:06:07 davem Exp $
  * arch/sparc/kernel/ksyms.c: Sparc specific ksyms support.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -33,6 +33,16 @@ extern int active_ds; /* from process.c */
 extern int svr4_setcontext (svr4_ucontext_t *, struct pt_regs *);
 extern unsigned long sunos_mmap(unsigned long, unsigned long, unsigned long,
 				unsigned long, unsigned long, unsigned long);
+
+extern void __copy_1page(void *, const void *);
+extern void *__memcpy(void *, const void *, __kernel_size_t);
+extern void *__memset(void *, int, __kernel_size_t);
+extern void *bzero_1page(void *);
+extern void *kernel_bzero(void *, size_t);
+extern void *__memscan_zero(void *, size_t);
+extern void *__memscan_generic(void *, int, size_t);
+extern int __memcmp(const void *, const void *, __kernel_size_t);
+extern int __strncmp(const char *, const char *, __kernel_size_t);
 
 extern void bcopy (const char *, char *, int);
 extern int __ashrdi3(int, int);
@@ -117,6 +127,17 @@ static struct symbol_table arch_symbol_table = {
 	X(strtok),
 	X(strstr),
 	X(strspn),
+
+	/* Special internal versions of library functions. */
+	X(__copy_1page),
+	X(__memcpy),
+	X(__memset),
+	X(bzero_1page),
+	X(kernel_bzero),
+	X(__memscan_zero),
+	X(__memscan_generic),
+	X(__memcmp),
+	X(__strncmp),
 
 	/* No version information on these, as gcc produces such symbols. */
 	XNOVERS(memcmp),

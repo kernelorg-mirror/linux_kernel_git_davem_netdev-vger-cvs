@@ -1,4 +1,4 @@
-/* $Id: unaligned.c,v 1.1 1996-09-07 21:45:26 davem Exp $
+/* $Id: unaligned.c,v 1.2 1996-09-14 07:06:09 davem Exp $
  * unaligned.c: Unaligned load/store trap handling with special
  *              cases for the kernel to do them more quickly.
  *
@@ -12,10 +12,14 @@
 #include <asm/processor.h>
 #include <asm/system.h>
 
+extern void die_if_kernel(char *, struct pt_regs *);
+
 enum direction {
-	load,    /* ld, ldd, ldh, ldsh, and floating point loads */
-	store,   /* st, std, sth, stsh, and floating point stores */
+	load,    /* ld, ldd, ldh, ldsh */
+	store,   /* st, std, sth, stsh */
 	both,    /* Swap, ldstub, etc. */
+	fpload,
+	fpstore,
 	invalid,
 };
 
@@ -45,7 +49,7 @@ static inline int decode_access_size(unsigned int insn)
 	else if(insn == 2)
 		return 2;
 	else {
-		printk("Impossible unaligned trap.\n");
+		printk("Impossible unaligned trap. insn=%08x\n", insn);
 		die_if_kernel("Byte sized unaligned access?!?!", current->tss.kregs);
 		return 4; /* just to keep gcc happy. */
 	}
@@ -130,7 +134,7 @@ static inline unsigned long compute_effective_address(struct pt_regs *regs,
 }
 
 static inline void do_integer_load(unsigned long *dest_reg, int size,
-				   unsigned long *saddr, int signed)
+				   unsigned long *saddr, int is_signed)
 {
 	unsigned char bytes[4];
 
@@ -139,7 +143,7 @@ static inline void do_integer_load(unsigned long *dest_reg, int size,
 		bytes[0] = *((unsigned char *)saddr + 1);
 		bytes[1] = *((unsigned char *)saddr + 0);
 		*dest_reg = (bytes[0] | (bytes[1] << 8));
-		if(signed)
+		if(is_signed)
 			*dest_reg = sign_extend_halfword(*dest_reg);
 		break;
 
@@ -218,7 +222,7 @@ static inline void do_atomic(unsigned long *srcdest_reg, unsigned long *mem)
 	save_flags(flags);
 	cli();
 	tmp = *srcdest_reg;
-	do_integer_load(*srcdest_reg, 4, mem, 0);
+	do_integer_load(srcdest_reg, 4, mem, 0);
 	do_integer_store(&tmp, 4, mem);
 	restore_flags(flags);
 }
@@ -229,7 +233,7 @@ static inline void advance(struct pt_regs *regs)
 	regs->npc += 4;
 }
 
-static inline int floating_point_load_or_store_p(insn)
+static inline int floating_point_load_or_store_p(unsigned int insn)
 {
 	return (insn >> 24) & 1;
 }
@@ -244,30 +248,33 @@ asmlinkage void kernel_unaligned_trap(struct pt_regs *regs, unsigned int insn)
 	enum direction dir = decode_direction(insn);
 	int size = decode_access_size(insn);
 
-	if(!ok_for_kernel(insn) || dir = both) {
+	if(!ok_for_kernel(insn) || dir == both) {
 		printk("Unsupported unaligned load/store trap for kernel.\n");
-		die_if_kernel("Wheee. Kernel does fpu/atomic unaligned load/store.",
-			      regs);
+		panic("Wheee. Kernel does fpu/atomic unaligned load/store.");
 		/* Not reached... */
 	} else {
 		unsigned long addr = compute_effective_address(regs, insn);
 
 		switch(dir) {
 		case load:
-			do_integer_load(fetch_reg_addr((insn>>25)&0x1f),
+			do_integer_load(fetch_reg_addr(((insn>>25)&0x1f), regs),
 					size, (unsigned long *) addr,
 					decode_signedness(insn));
 			break;
 
 		case store:
-			do_integer_store(fetch_reg_addr((insn>>25)&0x1f), size,
+			do_integer_store(fetch_reg_addr(((insn>>25)&0x1f), regs), size,
 					 (unsigned long *) addr);
 			break;
-
 		case both:
-			do_atomic(fetch_reg_addr((insn>>25)&0x1f),
+#if 0 /* unsupported */
+			do_atomic(fetch_reg_addr(((insn>>25)&0x1f), regs),
 				  (unsigned long *) addr);
 			break;
+#endif
+		default:
+			panic("Impossible kernel unaligned trap.");
+			/* Not reached... */
 		}
 		advance(regs);
 	}
@@ -276,7 +283,7 @@ asmlinkage void kernel_unaligned_trap(struct pt_regs *regs, unsigned int insn)
 static inline int ok_for_user(struct pt_regs *regs, unsigned int insn,
 			      enum direction dir)
 {
-	unsigned int reg, *raddr;
+	unsigned int reg;
 	int retval, check = (dir == load) ? VERIFY_READ : VERIFY_WRITE;
 	int size = ((insn >> 19) & 3) == 3 ? 8 : 4;
 
@@ -314,34 +321,37 @@ asmlinkage void user_unaligned_trap(struct pt_regs *regs, unsigned int insn)
 {
 	enum direction dir = decode_direction(insn);
 	int size = decode_access_size(insn);
-	unsigned long addr = compute_effective_address(regs, insn);
 
 	if(!ok_for_user(regs, insn, dir)) {
 		goto kill_user;
 	} else {
-		unsigned long addr = compute_effective_address(regs, insn);
+		unsigned long addr;
 
 		if(floating_point_load_or_store_p(insn)) {
 			printk("User FPU load/store unaligned unsupported.\n");
 			goto kill_user;
 		}
 
+		addr = compute_effective_address(regs, insn);
 		switch(dir) {
 		case load:
-			do_integer_load(fetch_reg_addr((insn>>25)&0x1f),
+			do_integer_load(fetch_reg_addr(((insn>>25)&0x1f), regs),
 					size, (unsigned long *) addr,
 					decode_signedness(insn));
 			break;
 
 		case store:
-			do_integer_store(fetch_reg_addr((insn>>25)&0x1f), size,
+			do_integer_store(fetch_reg_addr(((insn>>25)&0x1f), regs), size,
 					 (unsigned long *) addr);
 			break;
 
 		case both:
-			do_atomic(fetch_reg_addr((insn>>25)&0x1f),
+			do_atomic(fetch_reg_addr(((insn>>25)&0x1f), regs),
 				  (unsigned long *) addr);
 			break;
+
+		default:
+			panic("Impossible user unaligned trap.");
 		}
 		advance(regs);
 		return;

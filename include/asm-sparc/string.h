@@ -1,4 +1,4 @@
-/* $Id: string.h,v 1.22 1996-09-12 05:47:17 davem Exp $
+/* $Id: string.h,v 1.23 1996-09-14 07:06:40 davem Exp $
  * string.h: External definitions for optimized assembly string
  *           routines for the Linux Kernel.
  *
@@ -8,9 +8,9 @@
 #ifndef __SPARC_STRING_H__
 #define __SPARC_STRING_H__
 
-/* Really, userland should not see any of this stuff. */
+/* Really, userland/ksyms should not see any of this stuff. */
 
-#ifdef __KERNEL__
+#if defined(__KERNEL__) && !defined(EXPORT_SYMTAB)
 
 /* First the mem*() things. */
 #define __HAVE_ARCH_BCOPY
@@ -37,6 +37,7 @@ extern inline void *__constant_memcpy(void *to, const void *from, __kernel_size_
 	return to;
 }
 
+#undef memcpy
 #define memcpy(t, f, n) \
 (__builtin_constant_p(n) ? \
  __constant_memcpy((t),(f),(n)) : \
@@ -72,20 +73,16 @@ extern inline void *__constant_c_memset(void *s, char c, size_t count)
 	return s;
 }
 
+#undef memset
 #define memset(s, c, count) \
 (__builtin_constant_p(c) ? (__builtin_constant_p(count) ? \
                             __constant_c_and_count_memset((s), (c), (count)) : \
                             __constant_c_memset((s), (c), (count))) \
                          : __memset((s), (c), (count)))
 
-#if 0
-#define memset(s, c, count) \
-((__builtin_constant_p(c) && __builtin_constant_p(count)) ? \
- __constant_memset((s), (c), (count)) : \
- __memset((s), (c), (count)))
-#endif
-
 #define __HAVE_ARCH_MEMSCAN
+
+#undef memscan
 #define memscan(__arg0, __char, __arg2)						\
 ({										\
 	extern void *__memscan_zero(void *, size_t);				\
@@ -152,6 +149,8 @@ extern inline int memcmp(const void *dest, const void *src, __kernel_size_t coun
 #define __HAVE_ARCH_STRLEN
 
 #define __HAVE_ARCH_STRNCMP
+
+#undef strncmp
 #define strncmp(__arg0, __arg1, __arg2)						\
 ({										\
 	extern int __strncmp(const char *, const char *, __kernel_size_t);	\
@@ -190,6 +189,6 @@ extern inline int memcmp(const void *dest, const void *src, __kernel_size_t coun
 	__retval;								\
 })
 
-#endif /* !(__KERNEL__) */
+#endif /* (__KERNEL__) && !(_KSYMS_INTERNEL) */
 
 #endif /* !(__SPARC_STRING_H__) */
