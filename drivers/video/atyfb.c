@@ -1,4 +1,4 @@
-/*  $Id: atyfb.c,v 1.86 1998/11/09 12:43:49 geert Exp $
+/*  $Id: atyfb.c,v 1.87 1998/11/09 13:48:43 geert Exp $
  *  linux/drivers/video/atyfb.c -- Frame buffer device for ATI Mach64
  *
  *	Copyright (C) 1997-1998  Geert Uytterhoeven
@@ -2840,11 +2840,11 @@ __initfunc(void atyfb_init(void))
 	    if (node == pcp->prom_node) {
 
 		struct fb_var_screeninfo *var = &default_var;
+		unsigned int N, P, Q, M, T;
 		u32 v_total, h_total;
 		struct crtc crtc;
 		u8 pll_regs[16];
 		u8 clock_cntl;
-		unsigned int N, P, Q, M, T;
 
 		crtc.vxres = prom_getintdefault(node, "width", 1024);
 		crtc.vyres = prom_getintdefault(node, "height", 768);
@@ -2867,33 +2867,28 @@ __initfunc(void atyfb_init(void))
 		 */
     		clock_cntl = aty_ld_8(CLOCK_CNTL, info);
 		/* printk("atyfb: CLOCK_CNTL: %02x\n", clock_cntl); */
-		for (i = 0; i < 16; i++) {
+		for (i = 0; i < 16; i++)
 			pll_regs[i] = aty_ld_pll(i, info);
-			/* printk("atyfb: PLL %2d: %02x\n", i, pll_regs[i]); */
-		}
+
 		/*
 		 * PLL Reference Devider M:
 		 */
 		M = pll_regs[2];
-		/* printk("atyfb: M: %02x\n", M); */
 
 		/*
 		 * PLL Feedback Devider N (Dependant on CLOCK_CNTL):
 		 */
 		N = pll_regs[7 + (clock_cntl & 3)];
-		/* printk("atyfb: N: %02x\n", N); */
 
 		/*
 		 * PLL Post Devider P (Dependant on CLOCK_CNTL):
 		 */
 		P = 1 << (pll_regs[6] >> ((clock_cntl & 3) << 1));
-		/* printk("atyfb: P: %2d\n", P); */
 
 		/*
 		 * PLL Devider Q:
 		 */
 		Q = N / P;
-		/* printk("atyfb: Q: %d\n", Q); */
 
 		/*
 		 * Target Frequency:
@@ -2905,10 +2900,8 @@ __initfunc(void atyfb_init(void))
 		 * where R is XTALIN (= 14318 kHz).
 		 */
 		T = 2 * Q * 14318 / M;
-		/* printk("atyfb: T: %d\n", T); */
 
 		default_var.pixclock = 1000000000 / T;
-		/* printk("atyfb: pixclock: %d\n", default_var.pixclock); */
 	    }
 
 #else /* __sparc__ */
