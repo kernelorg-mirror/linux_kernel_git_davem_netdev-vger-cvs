@@ -424,10 +424,8 @@ int register_netdev(struct net_device *dev)
 		
 		
 	err = -EIO;
-	if (register_netdevice(dev)) {
-		rtnl_unlock();
+	if (register_netdevice(dev))
 		goto out;
-	}
 
 	err = 0;
 
