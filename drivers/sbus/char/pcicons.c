@@ -1,4 +1,4 @@
-/* $Id: pcicons.c,v 1.6 1997-08-25 07:50:32 jj Exp $
+/* $Id: pcicons.c,v 1.7 1997-08-26 05:53:52 ecd Exp $
  * pcicons.c: PCI specific probing and console operations layer.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -16,6 +16,7 @@
 #include <linux/proc_fs.h>
 #include <linux/major.h>
 #include <linux/timer.h>
+#include <linux/version.h>
 
 #include <asm/uaccess.h>
 #include <asm/oplib.h>
@@ -45,6 +46,17 @@ static struct timer_list pci_cursor_timer = {
 };
 
 extern int serial_console;
+
+/*
+ * This needs some changes to header files...
+ */
+extern unsigned char linux_logo_red[];
+extern unsigned char linux_logo_green[];
+extern unsigned char linux_logo_blue[];
+extern unsigned char linux_logo[];
+extern unsigned char linux_logo_bw[];
+#define linux_logo_banner "Linux/UltraSPARC version " UTS_RELEASE
+#define LINUX_LOGO_COLORS 215
 
 static void pci_install_consops(void);
 static int (*fbuf_offset)(int);
