@@ -121,7 +121,7 @@ void uidcache_init(void)
 	int i;
 
 	uid_cachep = kmem_cache_create("uid_cache", sizeof(struct uid_taskcount),
-				       sizeof(unsigned long) * 2,
+				       0,
 				       SLAB_HWCACHE_ALIGN, NULL, NULL);
 	if(!uid_cachep)
 		panic("Cannot create uid taskcount SLAB cache\n");
