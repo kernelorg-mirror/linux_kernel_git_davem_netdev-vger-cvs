@@ -1,4 +1,4 @@
-/* $Id: sun4c.c,v 1.155 1998-02-05 14:19:21 jj Exp $
+/* $Id: sun4c.c,v 1.156 1998-02-06 06:31:40 jj Exp $
  * sun4c.c: Doing in software what should be done in hardware.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -2063,6 +2063,11 @@ static void sun4c_set_pte(pte_t *ptep, pte_t pte)
 	*ptep = pte;
 }
 
+static void sun4c_pgd_set(pgd_t * pgdp, pmd_t * pmdp)
+{
+}
+
+
 void sun4c_mapioaddr(unsigned long physaddr, unsigned long virt_addr,
 		     int bus_type, int rdonly)
 {
@@ -2405,6 +2410,11 @@ static unsigned long sun4c_pte_page(pte_t pte)
 static inline unsigned long sun4c_pmd_page(pmd_t pmd)
 {
 	return (pmd_val(pmd) & PAGE_MASK);
+}
+
+static unsigned long sun4c_pgd_page(pgd_t pgd)
+{
+	return 0;
 }
 
 /* to find an entry in a page-table-directory */
@@ -2874,6 +2884,6 @@ __initfunc(void ld_mmu_sun4c(void))
 	BTFIXUPSET_CALL(mmu_info, sun4c_mmu_info, BTFIXUPCALL_NORM);
 
 	/* These should _never_ get called with two level tables. */
-	BTFIXUPSET_CALL(pgd_set, 0, BTFIXUPCALL_NORM);
-	BTFIXUPSET_CALL(pgd_page, 0, BTFIXUPCALL_NORM);
+	BTFIXUPSET_CALL(pgd_set, sun4c_pgd_set, BTFIXUPCALL_NOP);
+	BTFIXUPSET_CALL(pgd_page, sun4c_pgd_page, BTFIXUPCALL_ORINT(0));
 }

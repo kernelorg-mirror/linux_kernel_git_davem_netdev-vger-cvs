@@ -1,4 +1,4 @@
-# $Id: Makefile,v 1.30 1998-02-05 14:19:38 jj Exp $
+# $Id: Makefile,v 1.31 1998-02-06 06:31:59 jj Exp $
 # sparc/Makefile
 #
 # Makefile for the architecture dependent flags and dependencies on the
@@ -10,7 +10,6 @@
 # If the solaris /bin/sh wasn't so broken, I wouldn't need the following
 # line...
 SHELL  =/bin/bash
-OBJDUMP = objdump
 
 #
 # Uncomment the first CFLAGS if you are doing kgdb source level
@@ -58,7 +57,7 @@ arch/sparc/boot/btfix.s: arch/sparc/boot/btfixupprep vmlinux.o
 	$(OBJDUMP) -x vmlinux.o | arch/sparc/boot/btfixupprep > arch/sparc/boot/btfix.s
 
 arch/sparc/boot/btfix.o: arch/sparc/boot/btfix.s
-	$(HOSTCC) -c -o arch/sparc/boot/btfix.o arch/sparc/boot/btfix.s
+	$(CC) -c -o arch/sparc/boot/btfix.o arch/sparc/boot/btfix.s
 
 arch/sparc/boot/btfixupprep:
 	$(MAKE) -C arch/sparc/boot btfixupprep
