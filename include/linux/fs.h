@@ -13,6 +13,7 @@
 #include <linux/vfs.h>
 #include <linux/net.h>
 #include <linux/kdev_t.h>
+#include <asm/byteorder.h>
 
 /*
  * It's silly to have NR_OPEN bigger than NR_FILE, but I'll fix
@@ -544,6 +545,23 @@ extern inline struct inode * iget(struct super_block * sb,int nr)
 {
 	return __iget(sb,nr,1);
 }
+
+/* Byte swapping 32/16-bit quantities into little endian format. */
+#ifdef __LITTLE_ENDIAN
+#define swab32(x) (x)
+#define swab16(x) (x)
+#else /* __BIG_ENDIAN */
+extern __inline__ __u32 swab32(__u32 value)
+{
+	return((value>>24) | ((value>>8)&0xff00) |
+	       ((value<<8)&0xff0000) | (value<<24));
+}     
+
+extern __inline__ __u16 swab16(__u16 value)
+{
+	return (value >> 8) | (value << 8);
+}
+#endif
 
 #endif /* __KERNEL__ */
 

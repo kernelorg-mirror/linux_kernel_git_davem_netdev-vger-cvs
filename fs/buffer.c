@@ -1744,9 +1744,9 @@ unsigned long generate_cluster_swab32(kdev_t dev, int b[], int size)
 	int i, offset;
 	
 	for (i = 0, offset = 0 ; offset < PAGE_SIZE ; i++, offset += size) {
-		if(i && ext2fs_swab32(b[i])-1 !=
-		   ext2fs_swab32(b[i-1])) return 0;  /* No need to cluster */
-		if(find_buffer(dev, ext2fs_swab32(b[i]), size)) return 0;
+		if(i && swab32(b[i])-1 !=
+		   swab32(b[i-1])) return 0;  /* No need to cluster */
+		if(find_buffer(dev, swab32(b[i]), size)) return 0;
 	};
 
 	/* OK, we have a candidate for a new cluster */
@@ -1756,14 +1756,14 @@ unsigned long generate_cluster_swab32(kdev_t dev, int b[], int size)
 	if(maybe_shrink_lav_buffers(size))
 	 {
 		 int retval;
-		 retval = try_to_generate_cluster(dev, ext2fs_swab32(b[0]), size);
+		 retval = try_to_generate_cluster(dev, swab32(b[0]), size);
 		 if(retval) return retval;
 	 };
 	
 	if (nr_free_pages > min_free_pages*2) 
-		 return try_to_generate_cluster(dev, ext2fs_swab32(b[0]), size);
+		 return try_to_generate_cluster(dev, swab32(b[0]), size);
 	else
-		 return reassign_cluster(dev, ext2fs_swab32(b[0]), size);
+		 return reassign_cluster(dev, swab32(b[0]), size);
 }
 
 
