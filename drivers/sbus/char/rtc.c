@@ -1,4 +1,4 @@
-/* $Id: rtc.c,v 1.6 1996-11-21 16:57:50 jj Exp $
+/* $Id: rtc.c,v 1.7 1996-12-30 21:18:49 tdyas Exp $
  *
  * Linux/SPARC Real Time Clock Driver
  * Copyright (C) 1996 Thomas K. Dyas (tdyas@eden.rutgers.edu)
@@ -137,16 +137,22 @@ static struct file_operations rtc_fops = {
 
 static struct miscdevice rtc_dev = { RTC_MINOR, "rtc", &rtc_fops };
 
+EXPORT_NO_SYMBOLS
+
 #ifdef MODULE
 int init_module(void)
 #else
 __initfunc(int rtc_init(void))
 #endif
 {
-#ifdef MODULE
-	register_symtab(0);
-#endif
-	misc_register(&rtc_dev);
+	int error;
+
+	error = misc_register(&rtc_dev);
+	if (error) {
+		printk(KERN_ERR "rtc: unable to get misc minor\n");
+		return error;
+	}
+
 	return 0;
 }
 
