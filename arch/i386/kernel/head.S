@@ -421,7 +421,7 @@ is6x86:				# Special set up for 6x86
 	getCx86($0xc1)		# CCR1 |= NO_LOCK
 	orb $0x10,%al
 	movb %al,%bl
-	setCx86($0xe8,%bl)
+	setCx86($0xc1,%bl)
 #endif
 
 #ifdef CONFIG_CYRIX_FAST_IO
