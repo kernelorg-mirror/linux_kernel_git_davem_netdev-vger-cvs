@@ -18,52 +18,55 @@
  * all bit-ops return 0 if bit was previously clear and != 0 otherwise.
  */
 
-extern __inline__ int set_bit(int nr, void *addr)
+extern __inline__ unsigned long set_bit(unsigned long nr, void *addr)
 {
-	int		mask, retval, flags;
-	unsigned long	*ADDR = (unsigned long *) addr;
+	int mask, flags;
+	unsigned long *ADDR = (unsigned long *) addr;
+	unsigned long oldbit;
 
 	ADDR += nr >> 5;
 	mask = 1 << (nr & 31);
 	save_flags(flags); cli();
-	retval = (mask & *ADDR) != 0;
+	oldbit = (mask & *ADDR);
 	*ADDR |= mask;
 	restore_flags(flags);
-	return retval;
+	return oldbit != 0;
 }
 
-extern __inline__ int clear_bit(int nr, void *addr)
+extern __inline__ unsigned long clear_bit(unsigned long nr, void *addr)
 {
-	int		mask, retval, flags;
-	unsigned long	*ADDR = (unsigned long *) addr;
+	int mask, flags;
+	unsigned long *ADDR = (unsigned long *) addr;
+	unsigned long oldbit;
 
 	ADDR += nr >> 5;
 	mask = 1 << (nr & 31);
 	save_flags(flags); cli();
-	retval = (mask & *ADDR) != 0;
+	oldbit = (mask & *ADDR);
 	*ADDR &= ~mask;
 	restore_flags(flags);
-	return retval;
+	return oldbit != 0;
 }
 
-extern __inline__ int change_bit(int nr, void *addr)
+extern __inline__ unsigned long change_bit(unsigned long nr, void *addr)
 {
-	int		mask, retval, flags;
-	unsigned long	*ADDR = (unsigned long *) addr;
+	int mask, flags;
+	unsigned long *ADDR = (unsigned long *) addr;
+	unsigned long oldbit;
 
 	ADDR += nr >> 5;
 	mask = 1 << (nr & 31);
 	save_flags(flags); cli();
-	retval = (mask & *ADDR) != 0;
+	oldbit = (mask & *ADDR);
 	*ADDR ^= mask;
 	restore_flags(flags);
-	return retval;
+	return oldbit != 0;
 }
 
 /* The following routine need not be atomic. */
-extern __inline__ int test_bit(int nr, const void *addr)
+extern __inline__ unsigned long test_bit(int nr, const void *addr)
 {
-	return 1UL & (((unsigned long *) addr)[nr >> 5] >> (nr & 31));
+	return 1UL & (((int *) addr)[nr >> 5] >> (nr & 31));
 }
 
 /* The easy/cheese version for now. */
