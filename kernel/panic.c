@@ -28,6 +28,9 @@ NORET_TYPE void panic(const char * fmt, ...)
 		printk(KERN_EMERG "In swapper task - not syncing\n");
 	else
 		sys_sync();
+#ifdef __sparc__
+	halt();
+#endif
 	for(;;);
 }
 
