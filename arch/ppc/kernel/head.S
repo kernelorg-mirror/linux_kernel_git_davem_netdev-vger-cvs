@@ -1830,6 +1830,18 @@ syscall_ret_2:
  *
  * The code which creates the new task context is in 'copy_thread'
  * in arch/ppc/kernel/process.c
+ *
+ * The MPC8xx has something that currently happens "automagically."
+ * Unshared user space address translations are subject to ASID (context)
+ * match.  During each task switch, the ASID is incremented.  We can
+ * guarantee (I hope :-) that no entries currently match this ASID
+ * because every task will cause at least a TLB entry to be loaded for
+ * the first instruction and data access, plus the kernel running will
+ * have displaced several more TLBs.  The MMU contains 32 entries for
+ * each TLB, and there are 16 contexts, so we just need to make sure
+ * two pages get replaced for every context switch, which currently
+ * happens.  There are other TLB management techniques that I will
+ * eventually implement, but this is the easiest for now.  -- Dan
  */	
 _GLOBAL(_switch)
 	stwu	r1,-INT_FRAME_SIZE-STACK_UNDERHEAD(r1)
@@ -1861,6 +1873,7 @@ _GLOBAL(_switch)
 	SYNC
 	lwz	r1,KSP(r4)	/* Load new stack pointer */
 	addi	r2,r4,-TSS	/* Update current */
+#ifndef CONFIG_8xx
 	/* Set up segment registers for new task */
 	rlwinm	r5,r5,4,8,27	/* VSID = context << 4 */
 	addis	r5,r5,0x6000	/* Set Ks, Ku bits */
@@ -1871,6 +1884,17 @@ _GLOBAL(_switch)
 	addi	r5,r5,1		/* next VSID */
 	addis	r3,r3,0x1000	/* address of next segment */
 	bdnz	3b
+#else
+/* On the MPC8xx, we place the physical address of the new task
+ * page directory loaded into the MMU base register, and set the
+ * ASID compare register with the new "context".
+ */
+	mtspr	M_CASID, r5		/* Update context */
+	lwz	r5,MM-TSS(r4)		/* Get virtual address of mm */
+	lwz	r5,PGD(r5)		/* get new->mm->pgd */	
+	tophys(r5, r5, 0)		/* convert to phys addr */
+	mtspr	M_TWB, r5		/* Update MMU base address */
+#endif
 	SYNC
 
 /* FALL THROUGH into int_return */
@@ -2262,7 +2286,19 @@ enter_rtas:
 	mtspr	SRR1,r9
 	rfi			/* return to caller */
 #endif /* CONFIG_8xx */
+
+#ifdef CONFIG_8xx
+/* This is called during an exec when new page tables are created.
+ * It maps to the SET_PAGE_DIR macro.  I guess I should make it an
+ * inline function.
+ */
+_GLOBAL(set_page_dir)
+	addis	r3,r3,-KERNELBASE@h	/* convert to phys addr */
+	mtspr	M_TWB, r3		/* Update MMU base address */
+	blr
+#endif
 	
+		
 #ifdef __SMP__
 /*
  * Secondary processor begins executing here.
@@ -2429,6 +2465,31 @@ secondary_entry:
 /* should never return */
 	.long 0
 #endif /* __SMP__ */
+
+#ifdef CONFIG_MBX
+/* Jump into the system reset for the MBX rom.
+ * We first disable the MMU, and then jump to the ROM reset address.
+ *
+ * This does not work, don't bother trying.  There is no place in
+ * the ROM we can jump to cause a reset.  We will have to program
+ * a watchdog of some type that we don't service to cause a processor
+ * reset.
+ */
+	.globl	MBX_gorom
+MBX_gorom:
+	li	r3,MSR_KERNEL & ~(MSR_IR|MSR_DR)
+	lis	r4,2f@h
+	addis	r4,r4,-KERNELBASE@h
+	ori	r4,r4,2f@l
+	mtspr	SRR0,r4
+	mtspr	SRR1,r3
+	rfi
+2:
+	lis	r4, 0xfe000000@h
+	addi	r4, r4, 0xfe000000@l
+	mtlr	r4
+	blr
+#endif
 	
 /*
  * We put a few things here that have to be page-aligned.
