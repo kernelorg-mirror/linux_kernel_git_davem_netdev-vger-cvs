@@ -1,5 +1,5 @@
 /*
- * $Id: irq.c,v 1.94 1999/01/18 17:57:51 cort Exp $
+ * $Id: irq.c,v 1.95 1999/01/18 20:28:59 cort Exp $
  *
  *  arch/ppc/kernel/irq.c
  *
@@ -118,8 +118,6 @@ atomic_t n_lost_interrupts;
 #ifndef CONFIG_8xx
 #define GATWICK_IRQ_POOL_SIZE	10
 static struct interrupt_info gatwick_int_pool[GATWICK_IRQ_POOL_SIZE];
-#endif
-
 /* pmac */
 struct pmac_irq_hw {
 	unsigned int	flag;
@@ -128,13 +126,14 @@ struct pmac_irq_hw {
 	unsigned int	level;
 };
 
-/* XXX these addresses should be obtained from the device tree */
+/* these addresses are obtained from the device tree now -- Cort */
 volatile struct pmac_irq_hw *pmac_irq_hw[4] __pmac = {
 	(struct pmac_irq_hw *) 0xf3000020,
 	(struct pmac_irq_hw *) 0xf3000010,
 	(struct pmac_irq_hw *) 0xf4000020,
 	(struct pmac_irq_hw *) 0xf4000010,
 };
+#endif /* CONFIG_8xx */
 
 /* nasty hack for shared irq's since we need to do kmalloc calls but
  * can't very early in the boot when we need to do a request irq.
@@ -570,14 +569,13 @@ apus_out:
 	bits = ((immap_t *)IMAP_ADDR)->im_siu_conf.sc_sivec;
 	irq = bits >> 26;
 	bits = 1UL << irq;
-
 #endif /* CONFIG_8xx */
 #if 0
 	/*
 	 * this allows for > 1 interrupt at a time so we can
 	 * clear out any 'double' interrupts on prep and
 	 * finish up the lost interrupts.
-	 * It doesn't currently work for irqs > 31 so leave
+	 * It doesn't currently work for irqs > 31 so I'm leaving
 	 * it commented out for now.
 	 * -- Cort
 	 */
@@ -886,7 +884,7 @@ static void mbx_mask_and_ack(unsigned int irq_nr)
 
 static void mbx_mask_irq(unsigned int irq_nr)
 {
-	if ( irq_nr == 6 ) return;
+	if ( irq_nr == ISA_BRIDGE_INT ) return;
 	cached_irq_mask[0] &= ~(1 << (31-irq_nr));
 	((immap_t *)IMAP_ADDR)->im_siu_conf.sc_simask =	cached_irq_mask[0];
 }
@@ -1040,6 +1038,7 @@ n			if (irqctrler->next)
 	for ( i = 0 ; i < 16 ; i++ )
 		irq_desc[i].ctl = &ppc8xx_pic;
 	unmask_irq(5);
+
 	i8259_pic.irq_offset = 16;
 	for ( i = 16 ; i < 32 ; i++ )
 		irq_desc[i].ctl = &i8259_pic;
