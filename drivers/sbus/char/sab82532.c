@@ -1,4 +1,4 @@
-/* $Id: sab82532.c,v 1.12 1997-12-22 01:06:49 ecd Exp $
+/* $Id: sab82532.c,v 1.13 1997-12-30 09:37:49 ecd Exp $
  * sab82532.c: ASYNC Driver for the SIEMENS SAB82532 DUSCC.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -290,9 +290,6 @@ static inline void receive_chars(struct sab82532 *info,
 		if (info->regs->r.star & SAB82532_STAR_CEC)
 			udelay(1);
 		info->regs->w.cmdr = SAB82532_CMDR_RFRD;
-		if (info->regs->r.star & SAB82532_STAR_CEC)
-			udelay(1);
-		count = info->regs->r.rbcl & (info->recv_fifo_size - 1);
 	}
 
 	if (stat->sreg.isr0 & SAB82532_ISR0_RFO) {
@@ -1994,7 +1991,7 @@ int sab82532_read_proc(char *page, char **start, off_t off, int count,
 	int i, len = 0;
 	off_t	begin = 0;
 
-	len += sprintf(page, "serinfo:1.0 driver:%s\n", "$Revision: 1.12 $");
+	len += sprintf(page, "serinfo:1.0 driver:%s\n", "$Revision: 1.13 $");
 	for (i = 0; i < NR_PORTS && len < 4000; i++) {
 		len += line_info(page + len, sab82532_table[i]);
 		if (len+begin > off+count)
@@ -2085,7 +2082,7 @@ sab82532_kgdb_hook(int line))
 
 __initfunc(static inline void show_serial_version(void))
 {
-	char *revision = "$Revision: 1.12 $";
+	char *revision = "$Revision: 1.13 $";
 	char *version, *p;
 
 	version = strchr(revision, ' ');
