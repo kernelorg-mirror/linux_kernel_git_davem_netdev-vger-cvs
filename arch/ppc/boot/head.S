@@ -34,8 +34,9 @@
 start:
 	bl	start_
 start_:
+	mr	r11,r3		/* Save pointer to residual/board data */
+	
 #ifndef CONFIG_MBX
-	mr	r11,r3		/* Save pointer to residual data */
 	mfmsr	r3		/* Turn off interrupts */
 	li	r4,0
 	ori	r4,r4,MSR_EE
@@ -97,7 +98,6 @@ start_ldr:
         mtspr   IC_CST, r8
         lis     r8, IDC_ENABLE@h        /* Enable I-cache */
         mtspr   IC_CST, r8
-        mr      r21,r3                  /* Save pointer to Board Info */
 #endif /* CONFIG_MBX */
 	
 /* Clear all of BSS */

@@ -13,6 +13,7 @@
 #include <linux/config.h>
 #ifdef CONFIG_MBX
 #include <asm/mbx.h>
+bd_t	hold_board_info;
 #endif
 
 /* this is where the INITRD gets moved to for safe keeping */
@@ -317,21 +318,55 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
 	_put_MSR(_get_MSR() & ~0x0030);
 
 	vga_init(0xC0000000);
-	/*clear_screen();*/
 	/* copy the residual data */
-	memcpy(&hold_residual,residual,sizeof(RESIDUAL));
+	if (residual)
+		memcpy(&hold_residual,residual,sizeof(RESIDUAL));
+#else /* CONFIG_MBX */
+	/* copy board data */
+	if (residual)
+		_bcopy((char *)residual, (char *)&hold_board_info,
+		       sizeof(hold_board_info));
 #endif /* CONFIG_MBX */
 	
 
-	puts("loaded at:    "); puthex(load_addr);
+	puts("loaded at:     "); puthex(load_addr);
 	puts(" "); puthex((unsigned long)(load_addr + (4*num_words))); puts("\n");
-	
-	puts("relocated to: "); puthex((unsigned long)&start);
+	puts("relocated to:  "); puthex((unsigned long)&start);
 	puts(" "); puthex((unsigned long)((unsigned long)&start + (4*num_words))); puts("\n");
-	
+
+
+	puts("board data at: "); puthex((unsigned long)residual);
+	puts(" ");
+#ifdef CONFIG_MBX	
+	puthex((unsigned long)((unsigned long)residual + sizeof(bd_t)));
+#else
+	puthex((unsigned long)((unsigned long)residual + sizeof(RESIDUAL)));
+#endif	
+	puts("\n");
+	puts("relocated to:  ");
+#ifdef CONFIG_MBX
+	puthex((unsigned long)&hold_board_info);
+#else
+	puthex((unsigned long)&hold_residual);
+#endif
+	puts(" ");
+#ifdef CONFIG_MBX
+	puthex((unsigned long)((unsigned long)&hold_board_info + sizeof(bd_t)));
+#else
+	puthex((unsigned long)((unsigned long)&hold_residual + sizeof(RESIDUAL)));
+#endif	
+	puts("\n");
+
+#ifndef CONFIG_MBX	
+	puts("relocated to:  ");
+	puthex((unsigned long)&hold_residual);
+	puts(" ");
+	puthex((unsigned long) ((unsigned long)&hold_residual + sizeof(RESIDUAL)) );
+	puts("\n");
+#endif	
 	zimage_start = (char *)(load_addr - 0x10000 + ZIMAGE_OFFSET);
 	zimage_size = ZIMAGE_SIZE;
-	puts("zimage at:    "); puthex((unsigned long)zimage_start);
+	puts("zimage at:     "); puthex((unsigned long)zimage_start);
 	puts(" "); puthex((unsigned long)(zimage_size+zimage_start)); puts("\n");
 
 	if ( INITRD_OFFSET )
@@ -343,14 +378,14 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
 	/* relocate initrd */
 	if ( initrd_start )
 	{
-		puts("initrd at:    "); puthex(initrd_start);
+		puts("initrd at:     "); puthex(initrd_start);
 		puts(" "); puthex(initrd_end); puts("\n");
 		
 		memcpy ((void *)INITRD_DESTINATION,(void *)initrd_start,
 			INITRD_SIZE );
 		initrd_end = INITRD_DESTINATION + INITRD_SIZE;
 		initrd_start = INITRD_DESTINATION;
-		puts("Moved initrd to: "); puthex(initrd_start);
+		puts("Moved initrd to:  "); puthex(initrd_start);
 		puts(" "); puthex(initrd_end); puts("\n");
 	}
 #ifndef CONFIG_MBX
