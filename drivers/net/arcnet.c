@@ -1,4 +1,4 @@
-/*	$Id: arcnet.c,v 1.35 1998/02/12 07:35:07 davem Exp $
+/*	$Id: arcnet.c,v 1.36 1998/04/24 15:46:18 mj Exp $
 
 	Written 1994-1996 by Avery Pennarun,
 	derived from skeleton.c by Donald Becker.
@@ -174,7 +174,7 @@
 */
 
 static const char *version =
- "arcnet.c: v3.00 97/11/09 Avery Pennarun <apenwarr@bond.net> et al.\n";
+ "arcnet.c: v3.01 98/04/24 Avery Pennarun <apenwarr@bond.net> et al.\n";
 
 #include <linux/module.h>
 #include <linux/config.h>

@@ -1,4 +1,4 @@
-/* $Id: sun4c.c,v 1.163 1998-03-11 04:08:21 tdyas Exp $
+/* $Id: sun4c.c,v 1.164 1998-05-02 12:06:19 davem Exp $
  * sun4c.c: Doing in software what should be done in hardware.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -8,6 +8,7 @@
  * Copyright (C) 1998 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
  */
 
+#include <linux/config.h>
 #include <linux/kernel.h>
 #include <linux/mm.h>
 #include <linux/init.h>

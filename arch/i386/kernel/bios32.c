@@ -1,7 +1,7 @@
 /*
  * bios32.c - Low-Level PCI Access
  *
- * $Id: bios32.c,v 1.30 1998/05/01 10:57:28 mj Exp $
+ * $Id: bios32.c,v 1.31 1998/05/02 08:29:33 mj Exp $
  *
  * Sponsored by
  *	iX Multiuser Multitasking Magazine
@@ -76,6 +76,7 @@
 #include <linux/pci.h>
 #include <linux/init.h>
 #include <linux/ioport.h>
+#include <linux/malloc.h>
 
 #include <asm/page.h>
 #include <asm/segment.h>

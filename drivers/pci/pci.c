@@ -1,5 +1,5 @@
 /*
- *	$Id: pci.c,v 1.81 1998/04/30 22:50:16 mj Exp $
+ *	$Id: pci.c,v 1.82 1998/05/01 11:02:56 mj Exp $
  *
  *	PCI Bus Services
  *
@@ -378,7 +378,7 @@ __initfunc(void pci_init(void))
 	/* give BIOS a chance to apply platform specific fixes: */
 	pcibios_fixup();
 
-#ifdef CONFIG_PCI_OPTIMIZE
+#ifdef CONFIG_PCI_QUIRKS
 	pci_quirks_init();
 #endif
 }
