@@ -1,0 +1,91 @@
+#!/usr/local/bin/perl
+
+# mode can be: 0 html; 1 tex; 2 nroff
+$mode = 1;
+
+if ($ENV{'DOHTML'}){
+    $mode = 0;
+}
+
+$html = $mode == 0;
+$tex  = $mode == 1;
+
+if ($tex){
+    $opt = "";
+    $opt = ",twocolumn";
+    print "\\documentstyle[11pt$opt]{article}\n";
+    print "\\addtolength{\\textwidth}{1.5in}\n";
+    print "\\addtolength{\\oddsidemargin}{-1.7cm}\n";
+    print "\\addtolength{\\topmargin}{-3cm}\n";
+    print "\\addtolength{\\textheight}{4cm}\n";
+    print "\\begin{document}\n";
+    print "\\author{David S. Miller \\ Miguel de Icaza }\n";
+    print "\\title{The Linux/SPARC port}\n";
+    print "\\maketitle\n";
+}
+if ($html){
+    print "<html>\n";
+}
+
+while (<>){
+    if (!$pron){
+	if (/^BEGIN/){
+	    $pron = 1;
+	}
+	next;
+    }
+    break if (/^END/);
+    
+    $pron = 1;
+    if (/^(\*+)\s+(.*)/){
+	$j = length ($1);
+	chop;
+	print STDERR "Found: [$2] $1 $j\n";
+	if ($tex){
+	    $sub = "sub" x ($j-1);
+	    $xsub = "\\$sub" . "section";
+	    print "$xsub {$2}\n";
+	}
+	if ($html){
+	    print "<h$j>$2</h$j>\n";
+	}
+    } elsif (/^\+\+/) {
+	if ($tex){
+	    print "\\begin{itemize}\n";
+	}
+	if ($html){
+	    print "<ul>\n";
+	}
+    } elsif (/^--/){
+	if ($tex){
+	    print "\\end{itemize}\n";
+	}
+	if ($html){
+	    print "</ul>\n";
+	}
+    } elsif (/^\+\s+(.+)/){
+	if ($tex){
+	    print "\\item $1";
+	}
+	if ($html){
+	    print "<li> $1";
+	}
+    } else {
+	if ($html && /^$/){
+	    print "<p>\n";
+	}
+	if ($tex){
+	    s/_/\\_/;
+	    s/%/\\%/;
+	}
+	print;
+    }
+}
+
+if ($tex){
+    print "\\end{document}\n";
+}
+
+if ($html){
+    print "</html>\n";
+}
