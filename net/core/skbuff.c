@@ -4,7 +4,7 @@
  *	Authors:	Alan Cox <iiitac@pyr.swan.ac.uk>
  *			Florian La Roche <rzsfl@rz.uni-sb.de>
  *
- *	Version:	$Id: skbuff.c,v 1.81 2001-01-08 00:24:39 davem Exp $
+ *	Version:	$Id: skbuff.c,v 1.82 2001-01-25 17:40:22 davem Exp $
  *
  *	Fixes:	
  *		Alan Cox	:	Fixed the worst of the load balancer bugs.
@@ -506,48 +506,38 @@ int skb_linearize(struct sk_buff *skb, int gfp_mask)
 	if (expand <= 0)
 		expand = 0;
 
-	/* If skb has enough of room to gather fragments and not cloned,
-	 * avoid reallocation.
-	 * XXX This optimization test does not work, commented out for now.
-	 */
-	if (1 /*skb_cloned(skb) || expand*/) {
-		size = (skb->end - skb->head + expand + 15) & ~15; 
-		data = kmalloc(size + sizeof(struct skb_shared_info), gfp_mask);
-		if (data == NULL)
-			return -ENOMEM;
+	size = (skb->end - skb->head + expand + 15) & ~15; 
+	data = kmalloc(size + sizeof(struct skb_shared_info), gfp_mask);
+	if (data == NULL)
+		return -ENOMEM;
 
-		/* Copy entire thing */
-		if (skb_copy_bits(skb, -headerlen, data, headerlen+skb->len))
-			BUG();
+	/* Copy entire thing */
+	if (skb_copy_bits(skb, -headerlen, data, headerlen+skb->len))
+		BUG();
 
-		/* Offset between the two in bytes */
-		offset = data - skb->head;
+	/* Offset between the two in bytes */
+	offset = data - skb->head;
 
-		/* Free old data. */
-		skb_release_data(skb);
+	/* Free old data. */
+	skb_release_data(skb);
 
-		skb->head = data;
-		skb->end  = data + size;
+	skb->head = data;
+	skb->end  = data + size;
 
-		/* Set up new pointers */
-		skb->h.raw += offset;
-		skb->nh.raw += offset;
-		skb->mac.raw += offset;
-		skb->tail += offset;
-		skb->data += offset;
+	/* Set up new pointers */
+	skb->h.raw += offset;
+	skb->nh.raw += offset;
+	skb->mac.raw += offset;
+	skb->tail += offset;
+	skb->data += offset;
 
-		/* Set up shinfo */
-		atomic_set(&(skb_shinfo(skb)->dataref), 1);
-		skb_shinfo(skb)->nr_frags = 0;
-		skb_shinfo(skb)->frag_list = NULL;
+	/* Set up shinfo */
+	atomic_set(&(skb_shinfo(skb)->dataref), 1);
+	skb_shinfo(skb)->nr_frags = 0;
+	skb_shinfo(skb)->frag_list = NULL;
 
-		/* We are no longer a clone, even if we were. */
-		skb->cloned = 0;
-	} else {
-		/* Copy only fragmented data. */
-		if (skb_copy_bits(skb, skb_headlen(skb), skb->tail, skb->data_len))
-			BUG();
-	}
+	/* We are no longer a clone, even if we were. */
+	skb->cloned = 0;
 
 	skb->tail += skb->data_len;
 	skb->data_len = 0;
