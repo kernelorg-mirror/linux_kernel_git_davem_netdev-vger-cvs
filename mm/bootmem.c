@@ -154,7 +154,10 @@ static void * __init __alloc_bootmem_core (bootmem_data_t *bdata,
 	if (align & (align-1))
 		BUG();
 
-	offset = (bdata->node_boot_start & (align - 1));
+	offset = 0;
+	if (align &&
+	    (bdata->node_boot_start & (align - 1UL)) != 0)
+		offset = (align - (bdata->node_boot_start & (align - 1UL)));
 	offset >>= PAGE_SHIFT;
 
 	/*
