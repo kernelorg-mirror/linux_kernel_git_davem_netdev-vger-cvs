@@ -382,6 +382,7 @@ static void exit_notify(void)
 	 */
 
 	write_lock_irq(&tasklist_lock);
+	current->state = TASK_ZOMBIE;
 	do_notify_parent(current, current->exit_signal);
 	while (current->p_cptr != NULL) {
 		p = current->p_cptr;
@@ -446,13 +447,11 @@ fake_volatile:
 	if (current->leader)
 		disassociate_ctty(1);
 
-	tsk->exit_code = code;
-
 	put_exec_domain(tsk->exec_domain);
 	if (tsk->binfmt && tsk->binfmt->module)
 		__MOD_DEC_USE_COUNT(tsk->binfmt->module);
 
-	tsk->state = TASK_ZOMBIE;
+	tsk->exit_code = code;
 	exit_notify();
 	schedule();
 	BUG();
