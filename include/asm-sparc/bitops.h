@@ -1,4 +1,4 @@
-/* $Id: bitops.h,v 1.42 1997-01-25 02:49:55 davem Exp $
+/* $Id: bitops.h,v 1.43 1997-01-25 04:42:51 davem Exp $
  * bitops.h: Bit string operations on the Sparc.
  *
  * Copyright 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -265,74 +265,38 @@ extern __inline__ int clear_le_bit(int nr, void *addr)
 
 extern __inline__ int set_le_bit(int nr,void * addr)
 {
-	int		mask;
-	unsigned char	*ADDR = (unsigned char *) addr;
+	register int mask asm("g2");
+	register unsigned char *ADDR asm("g1");
 
-	ADDR += nr >> 3;
+	ADDR = ((unsigned char *) addr) + (nr >> 3);
 	mask = 1 << (nr & 0x07);
 	__asm__ __volatile__("
-	rd	%%psr, %%g3
-	andcc	%%g3, %3, %%g0
-	bne	1f
-	 nop
-	wr	%%g3, %3, %%psr
-	nop
-	nop
-	nop
-1:
-	ldub	[%0], %%g4
-	or	%%g4, %2, %%g2
-	andcc	%%g3, %3, %%g0
-	stb	%%g2, [%0]
-	bne	1f
-	 nop
-	wr	%%g3, 0x0, %%psr
-	nop
-	nop
-	nop
-1:
-	and	%%g4, %2, %0
-"	: "=&r" (ADDR)
-	: "0" (ADDR), "r" (mask), "i" (PSR_PIL)
-	: "g2", "g3", "g4");
+	mov	%%o7, %%g4
+	call	___set_le_bit
+	 add	%%o7, 8, %%o7
+"	: "=&r" (mask)
+	: "0" (mask), "r" (ADDR)
+	: "g3", "g4", "g5", "g7");
 
-	return (int) ADDR;
+	return mask;
 }
 
 extern __inline__ int clear_le_bit(int nr, void * addr)
 {
-	int		mask;
-	unsigned char	*ADDR = (unsigned char *) addr;
+	register int mask asm("g2");
+	register unsigned char *ADDR asm("g1");
 
-	ADDR += nr >> 3;
+	ADDR = ((unsigned char *) addr) + (nr >> 3);
 	mask = 1 << (nr & 0x07);
 	__asm__ __volatile__("
-	rd	%%psr, %%g3
-	andcc	%%g3, %3, %%g0
-	bne	1f
-	 nop
-	wr	%%g3, %3, %%psr
-	nop
-	nop
-	nop
-1:
-	ldub	[%0], %%g4
-	andn	%%g4, %2, %%g2
-	andcc	%%g3, %3, %%g0
-	stb	%%g2, [%0]
-	bne	1f
-	 nop
-	wr	%%g3, 0x0, %%psr
-	nop
-	nop
-	nop
-1:
-	and	%%g4, %2, %0
-"	: "=&r" (ADDR)
-	: "0" (ADDR), "r" (mask), "i" (PSR_PIL)
-	: "g2", "g3", "g4");
+	mov	%%o7, %%g4
+	call	___clear_le_bit
+	 add	%%o7, 8, %%o7
+"	: "=&r" (mask)
+	: "0" (mask), "r" (ADDR)
+	: "g3", "g4", "g5", "g7");
 
-	return (int) ADDR;
+	return mask;
 }
 
 #endif /* __KERNEL__ */

@@ -82,3 +82,45 @@ ___change_bit:
 	jmpl	%o7, %g0
 	 mov	%g4, %o7
 
+	/* Now the little endian versions. */
+	.globl	___set_le_bit
+___set_le_bit:
+	rd	%psr, %g3
+	andcc	%g3, PSR_PIL, %g0
+	bne	1f
+	 nop
+	wr	%g3, PSR_PIL, %psr
+	nop; nop; nop
+1:
+	ldub	[%g1], %g7
+	or	%g7, %g2, %g5
+	andcc	%g3, PSR_PIL, %g0
+	and	%g7, %g2, %g2
+	bne	1f
+	 stb	%g5, [%g1]
+	wr	%g3, 0x0, %psr
+	nop; nop; nop
+1:
+	jmpl	%o7, %g0
+	 mov	%g4, %o7
+
+	.globl	___clear_le_bit
+___clear_le_bit:
+	rd	%psr, %g3
+	andcc	%g3, PSR_PIL, %g0
+	bne	1f
+	 nop
+	wr	%g3, PSR_PIL, %psr
+	nop; nop; nop
+1:
+	ldub	[%g1], %g7
+	andn	%g7, %g2, %g5
+	andcc	%g3, PSR_PIL, %g0
+	and	%g7, %g2, %g2
+	bne	1f
+	 stb	%g5, [%g1]
+	wr	%g3, 0x0, %psr
+	nop; nop; nop
+1:
+	jmpl	%o7, %g0
+	 mov	%g4, %o7
