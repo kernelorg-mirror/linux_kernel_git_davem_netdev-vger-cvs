@@ -710,7 +710,9 @@ load_elf_binary(struct linux_binprm * bprm, struct pt_regs * regs)
 	   that have been loaded before the code runs.
 
 	   A value of 0 tells we have no such handler.  */
+#ifndef __sparc__
 	regs->edx = 0;
+#endif
 
 	start_thread(regs, elf_entry, bprm->p);
 	if (current->flags & PF_PTRACED)
