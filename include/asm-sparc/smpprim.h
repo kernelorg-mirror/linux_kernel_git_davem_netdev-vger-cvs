@@ -16,9 +16,9 @@
 
 extern inline volatile char test_and_set(void *addr)
 {
-	char state = 1;
+	char state = 0;
 
-	__asm__ __volatile__("ldstub [%0], %1         ! test_and_set\n\t" :
+	__asm__ __volatile__("ldstub [%0], %1         ! test_and_set\n\t"
 			     "=r" (addr), "=r" (state) :
 			     "0" (addr), "1" (state) : "memory");
 
@@ -37,7 +37,7 @@ extern inline volatile smp_initlock(void *spinlock)
 /* This routine spins until it acquires the lock at ADDR. */
 extern inline volatile smp_lock(void *addr)
 {
-	while(test_and_set(addr) == 1)
+	while(test_and_set(addr) == 0xff)
 		;
 
 	/* We now have the lock */
