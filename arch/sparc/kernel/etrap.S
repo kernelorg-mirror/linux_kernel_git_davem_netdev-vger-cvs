@@ -1,4 +1,4 @@
-/* $Id: etrap.S,v 1.12 1995-12-10 06:24:20 davem Exp $
+/* $Id: etrap.S,v 1.13 1995-12-17 09:00:43 davem Exp $
  * etrap.S: Sparc trap window preparation for entry into the
  *          Linux kernel.
  *
@@ -99,9 +99,8 @@ trap_setup:
 	 * Just do it...
 	 */
 1:
-	mov	%t_kstack, %sp		! jump onto new stack
 	jmpl	%t_retpc + 0x8, %g0	! return to caller
-	 nop
+	 mov	%t_kstack, %sp		! jump onto new stack
 
 trap_setup_kernel_spill:
 	LOAD_CURRENT(curptr)
@@ -129,9 +128,8 @@ tsetup_patch2:	and	%g2, 0xff, %g2		! patched on 7 window Sparcs
 
 	restore	%g0, %g0, %g0
 
-	mov	%t_kstack, %sp		! and onto new kernel stack
 	jmpl	%t_retpc + 0x8, %g0	! return to caller
-	 nop
+	 mov	%t_kstack, %sp		! and onto new kernel stack
 
 trap_setup_from_user:
 	/* We can't use %curptr yet. */
@@ -175,9 +173,8 @@ trap_setup_from_user:
 tsetup_patch3:	and	%g2, 0xff, %g2			! patched on 7win Sparcs
 		st	%g2, [%curptr + THREAD_UMASK]	! store new umask
 
-		mov	%t_kstack, %sp			! and onto kernel stack
 		jmpl	%t_retpc + 0x8, %g0		! return to caller
-		 nop
+		 mov	%t_kstack, %sp			! and onto kernel stack
 
 trap_setup_user_spill:
 		/* A spill occured from either kernel or user mode
@@ -213,9 +210,8 @@ trap_setup_user_stack_is_bolixed:
 	SAVE_BOLIXED_USER_STACK(curptr, g3)
 	restore	%g0, %g0, %g0
 
-	mov	%t_kstack, %sp
 	jmpl	%t_retpc + 0x8, %g0
-	 nop
+	 mov	%t_kstack, %sp
 
 trap_setup_good_ustack:
 	STORE_WINDOW(sp)
@@ -223,9 +219,8 @@ trap_setup_good_ustack:
 trap_setup_finish_up:
 	restore %g0, %g0, %g0
 
-	mov	%t_kstack, %sp
 	jmpl	%t_retpc + 0x8, %g0
-	 nop
+	 mov	%t_kstack, %sp
 
 	/* Architecture specific stack checking routines.  When either
 	 * of these routines are called, the globals are free to use

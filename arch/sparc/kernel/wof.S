@@ -1,4 +1,4 @@
-/* $Id: wof.S,v 1.16 1995-12-10 06:24:54 davem Exp $
+/* $Id: wof.S,v 1.17 1995-12-17 09:01:18 davem Exp $
  * wof.S: Sparc window overflow handler.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -94,7 +94,7 @@ spnwin_patch2:	and	%glob_tmp, 0xff, %glob_tmp
 	 nop
 	
 	/* See if any user windows are active in the set. */
-	ld	[%curptr + THREAD_UMASK], %twin_tmp	! grab currents win mask
+	ld	[%curptr + THREAD_UMASK], %twin_tmp	! grab win mask
 	orcc	%g0, %twin_tmp, %g0			! check for set bits
 	bne	spwin_exist_uwins			! yep, there are some
 	 nop

@@ -682,11 +682,10 @@ static int init(void * unused)
 	(void) dup(0);
 
 	if (!execute_command) {
-#if 0
 		execve("/etc/init",argv_init,envp_init);
 		execve("/bin/init",argv_init,envp_init);
 		execve("/sbin/init",argv_init,envp_init);
-#endif
+
 		/* if this fails, fall through to original stuff */
 
 		pid = kernel_thread(do_rc, "/etc/rc", SIGCHLD);

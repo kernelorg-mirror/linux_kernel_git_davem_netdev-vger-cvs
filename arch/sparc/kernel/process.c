@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.32 1995-12-10 06:24:31 davem Exp $
+/*  $Id: process.c,v 1.33 1995-12-17 09:00:48 davem Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -28,6 +28,8 @@
 #include <asm/pgtable.h>
 #include <asm/processor.h>
 #include <asm/psr.h>
+
+extern void fpsave(unsigned long *, unsigned long *, void *, unsigned long *);
 
 /*
  * the idle loop on a Sparc... ;)
@@ -82,8 +84,14 @@ void show_regs(struct pt_regs * regs)
  */
 void exit_thread(void)
 {
-	if(last_task_used_math == current)
+	flush_user_windows();
+	if(last_task_used_math == current) {
+		/* Keep process from leaving FPU in a bogon state. */
+		put_psr(get_psr() | PSR_EF);
+		fpsave(&current->tss.float_regs[0], &current->tss.fsr,
+		       &current->tss.fpqueue[0], &current->tss.fpqdepth);
 		last_task_used_math = NULL;
+	}
 	mmu_exit_hook(current);
 }
 
@@ -106,10 +114,19 @@ void flush_thread(void)
 	current->tss.sstk_info.cur_status = 0;
 	current->tss.sstk_info.the_stack = 0;
 
+	if(last_task_used_math == current) {
+		put_psr(get_psr() | PSR_EF);
+		fpsave(&current->tss.float_regs[0], &current->tss.fsr,
+		       &current->tss.fpqueue[0], &current->tss.fpqdepth);
+	}
+
 	memset(&current->tss.reg_window[0], 0,
 	       (sizeof(struct reg_window) * NSWINS));
 	memset(&current->tss.rwbuf_stkptrs[0], 0,
 	       (sizeof(unsigned long) * NSWINS));
+	mmu_flush_hook(current);
+	/* Now, this task is no longer a kernel thread. */
+	current->tss.flags &= ~SPARC_FLAG_KTHREAD;
 }
 
 /*
@@ -127,7 +144,6 @@ void flush_thread(void)
 extern void ret_sys_call(void);
 extern void breakpoint(void);
 extern unsigned long nwindows;
-extern void fpsave(unsigned long *, unsigned long *, void *, unsigned long *);
 
 void copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 		 struct task_struct *p, struct pt_regs *regs)
@@ -136,8 +152,8 @@ void copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 	struct reg_window *old_stack, *new_stack;
 	unsigned long stack_offset, kthread_usp = 0;
 
-	mmu_task_cacheflush(current);
-	p->mm->context = -1;
+	if(p->mm->count == 1)
+		p->mm->context = -1;
 
 	if(last_task_used_math == current) {
 		put_psr(get_psr() | PSR_EF);
@@ -157,14 +173,6 @@ void copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 	p->tss.kpsr = current->tss.fork_kpsr;
 	p->tss.kwim = current->tss.fork_kwim;
 
-	/* Sanity check... */
-	if((p->tss.kpsr & PSR_CWP) != (childregs->psr & PSR_CWP)) {
-		printk("AIEEE! Child has mismatched psr cwp!\n");
-		printk("p->tss.kpsr = %08lx\n", p->tss.kpsr);
-		printk("childregs->psr = %08lx\n", childregs->psr);
-		panic("Bogus %%psr CWP during fork\n");
-	}
-
 	/* As a special case, if this is a kernel fork we need
 	 * to give the child a new fresh stack for when it returns
 	 * from the syscall. (ie. the "user" stack)  This happens
@@ -172,11 +180,14 @@ void copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 	 * successfully.
 	 */
 	if(regs->psr & PSR_PS) {
-		 unsigned long n_stack = get_free_page(GFP_KERNEL);
-		 childregs->u_regs[UREG_FP] = (n_stack | (sp & 0xfff));
-		 memcpy((char *)n_stack,(char *)(sp & PAGE_MASK),PAGE_SIZE);
-		 kthread_usp = n_stack;
-	}
+		unsigned long n_stack = get_free_page(GFP_KERNEL);
+
+		childregs->u_regs[UREG_FP] = (n_stack | (sp & 0xfff));
+		memcpy((char *)n_stack,(char *)(sp & PAGE_MASK),PAGE_SIZE);
+		kthread_usp = n_stack;
+		p->tss.flags |= SPARC_FLAG_KTHREAD;
+	} else
+		p->tss.flags &= ~SPARC_FLAG_KTHREAD;
 
 	/* Set the return value for the child. */
 	childregs->u_regs[UREG_I0] = current->pid;
@@ -214,7 +225,6 @@ asmlinkage int sparc_execve(struct pt_regs *regs)
 	char *filename;
 
 	flush_user_windows();
-	mmu_task_cacheflush(current);
 	error = getname((char *) regs->u_regs[UREG_I0], &filename);
 	if(error)
 		return error;

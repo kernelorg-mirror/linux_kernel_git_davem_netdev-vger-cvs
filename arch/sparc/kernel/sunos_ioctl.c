@@ -1,4 +1,4 @@
-/* $Id: sunos_ioctl.c,v 1.10 1995-12-10 06:24:41 davem Exp $
+/* $Id: sunos_ioctl.c,v 1.11 1995-12-17 09:01:02 davem Exp $
  * sunos_ioctl.c: The Linux Operating system: SunOS ioctl compatibility.
  * 
  * Copyright (C) 1995 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -112,10 +112,14 @@ asmlinkage int sunos_ioctl (int fd, unsigned long cmd, unsigned long arg)
 		/* More stupid tty sunos ioctls, just
 		 * say it worked.
 		 */
+#if 0
+		printk("TIOCLSET: fd %d cmd %08lx arg %08lx\n",
+		       fd, cmd, *(unsigned long *) arg);
+#endif
 		return 0;
 	/* Non posix grp */
 	case _IOR('t', 119, int):
-		return -EINVAL;
+		return -EIO;
 	}
 
 	foo = sys_ioctl(fd, cmd, arg);

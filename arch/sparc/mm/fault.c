@@ -1,4 +1,4 @@
-/* $Id: fault.c,v 1.45 1995-12-10 06:25:08 davem Exp $
+/* $Id: fault.c,v 1.46 1995-12-17 09:01:28 davem Exp $
  * fault.c:  Page fault handlers for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -148,11 +148,6 @@ asmlinkage void do_sparc_fault(struct pt_regs *regs, unsigned long tbr)
 		panic("Bad sparc trap, trap_type not data or text fault...");
 	}
 
-#if 0
-	printk("F<%08lx,%c,%08lx,%08lx>",
-	       regs->pc, (from_user ? 'U' : 'K'),
-	       address, error_code);
-#endif
 	/* Now actually handle the fault.  Do kernel faults special,
 	 * because on the sun4c we could have faulted trying to read
 	 * the vma area of the task and without the following code
@@ -223,6 +218,37 @@ bad_area:
 	panic("KERNAL FAULT");
 }
 
+#if 1
+extern unsigned long sunos_sys_table[256];
+
+void check_wins(void)
+{
+	struct thread_struct *tsp = &current->tss;
+	int wincount=0;
+	unsigned long flags;
+
+	save_flags(flags); cli();
+	while(wincount < tsp->w_saved) {
+		if((tsp->reg_window[wincount].locals[7] >=
+		   (unsigned long) &sunos_sys_table[0]) &&
+		   (tsp->reg_window[wincount].locals[7] <
+		    (unsigned long) &sunos_sys_table[255])) {
+			printk("check_wins called from %p\n", __builtin_return_address(0));
+			breakpoint();
+		}
+		wincount++;
+	}
+	restore_flags(flags);
+}
+
+void kwin_fuckup(unsigned long sp)
+{
+	printk("Kernel regs written to user space! sp=%08lx\n", sp);
+	panic("Bad register windows.");
+}
+
+#endif
+
 /* When the user does not have a mapped stack and we either
  * need to read the users register window from that stack or
  * we need to save a window to that stack, control flow
@@ -233,47 +259,54 @@ bad_area:
 
 /* #define DEBUG_WINFAULT */
 extern void show_regwindow(struct reg_window *);
-asmlinkage void do_sparc_winfault(struct pt_regs *regs, int push)
+asmlinkage void do_sparc_winfault(struct pt_regs *regs, int push,
+				  unsigned long umask, unsigned long psr)
 {
 	int wincount = 0;
 	int signal = 0;
 	struct thread_struct *tsp = &current->tss;
 
-	flush_user_windows();
+#if 0
+	printk("BEFORE: UWINMASK %08lx W_SAVED %d\n", tsp->uwinmask, tsp->w_saved);
+#endif
+	if(push)
+		flush_user_windows();
+#if 0
+	printk("AFTER: UWINMASK %08lx W_SAVED %d\n", tsp->uwinmask, tsp->w_saved);
+#endif
 #ifdef DEBUG_WINFAULT
 	{
 		int i;
-		printk("%s[%d]wfault<%d>: WINDOW DUMP --> ", current->comm,
-		       current->pid, push);
-		if(push==1)
-			for(i = 0; i < tsp->w_saved; i++)
-				printk("w[%d]sp<%08lx>, ",
-				       i, tsp->rwbuf_stkptrs[i]);
-		else
-			printk("w[0]sp<%08lx>", regs->u_regs[UREG_FP]);
+		printk("%s [%d]wfault<%d>: caller<%p> ", current->comm,
+		       current->pid, push, __builtin_return_address(0));
+		for(i = 0; i < tsp->w_saved; i++) {
+			printk("w[%d]sp<%08lx>: \n ",
+			       i, tsp->rwbuf_stkptrs[i]);
+			show_regwindow(&tsp->reg_window[i]);
+		}
+		if(push!=1)
+			printk("w[XXX]sp<%08lx>", regs->u_regs[UREG_FP]);
 		if(push!=2)
 			printk("\n");
 	}
 #endif
-	if(push==1) {
-		/* We failed to push a window to users stack. */
-		while(wincount < tsp->w_saved) {
-			if ((tsp->rwbuf_stkptrs[wincount] & 7) ||
-			    (tsp->rwbuf_stkptrs[wincount] > KERNBASE) ||
-			    verify_area(VERIFY_WRITE,
-					(char *) tsp->rwbuf_stkptrs[wincount],
-					sizeof(struct reg_window)) ||
-			    (tsp->rwbuf_stkptrs[wincount] < PAGE_SIZE)) {
-				signal = SIGILL;
-				break;
-			}			
-			/* Do it! */
-			memcpy((char *) tsp->rwbuf_stkptrs[wincount],
-			       (char *)&tsp->reg_window[wincount],
-			       sizeof(struct reg_window));
-			wincount++;
-		}
-	} else {
+	while(wincount < tsp->w_saved) {
+		if ((tsp->rwbuf_stkptrs[wincount] & 7) ||
+		    (tsp->rwbuf_stkptrs[wincount] > KERNBASE) ||
+		    verify_area(VERIFY_WRITE,
+				(char *) tsp->rwbuf_stkptrs[wincount],
+				sizeof(struct reg_window)) ||
+		    (tsp->rwbuf_stkptrs[wincount] < PAGE_SIZE)) {
+			signal = SIGILL;
+			break;
+		}			
+		/* Do it! */
+		memcpy((char *) tsp->rwbuf_stkptrs[wincount],
+		       (char *)&tsp->reg_window[wincount],
+		sizeof(struct reg_window));
+		wincount++;
+	}
+	if(push != 1) {
 		/* We failed to pull a window from users stack.
 		 * For a window underflow from userland we need
 		 * to verify two stacks, for a return from trap
@@ -293,7 +326,7 @@ asmlinkage void do_sparc_winfault(struct pt_regs *regs, int push)
 		if(push==2 && !signal) {
 			unsigned long sp = tsp->reg_window[0].ins[6];
 #ifdef DEBUG_WINFAULT
-			printk(", w[1]sp<%08lx>\n", sp);
+			printk(", w[YYY]sp<%08lx>\n", sp);
 			show_regwindow(&tsp->reg_window[0]);
 #endif
 			if((sp & 7) || (sp > KERNBASE) ||

@@ -1,4 +1,4 @@
-/*  $Id: signal.c,v 1.24 1995-12-10 06:24:40 davem Exp $
+/*  $Id: signal.c,v 1.25 1995-12-17 09:00:57 davem Exp $
  *  linux/arch/sparc/kernel/signal.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -47,13 +47,8 @@ asmlinkage inline int _sigpause_common(unsigned int set, struct pt_regs *regs)
 		current->state = TASK_INTERRUPTIBLE;
 		schedule();
 		if (do_signal(mask, regs)) {
-			/* If we actually post the signal then we
-			 * will get our PCs advanced in entry.S, to
-			 * compensate we throw the PCs back one insn.
-			 */
-			regs->pc -= 4;
-			regs->npc -= 4;
-			return -EINTR;
+			regs->psr |= PSR_C;
+			return EINTR;
 		}
 	}
 }
@@ -75,35 +70,6 @@ asmlinkage int do_sigsuspend(unsigned int *sigmaskp, struct pt_regs *regs)
 
 extern unsigned long nwindows;
 
-asmlinkage void do_sigreturn(struct pt_regs *regs)
-{
-	struct sigcontext_struct *scptr =
-		(struct sigcontext_struct *) regs->u_regs[UREG_I0];
-
-	/* Make the stack consistant. */
-	flush_user_windows();
-
-	/* Check sanity of the user arg. */
-	if(verify_area(VERIFY_READ, scptr, sizeof(struct sigcontext_struct)) ||
-	   ((((unsigned long) scptr)) & 0x3))
-		do_exit(SIGSEGV);
-
-	if((scptr->sigc_pc | scptr->sigc_npc) & 3)
-		return; /* Nice try. */
-
-	current->blocked = scptr->sigc_mask & _BLOCKABLE;
-	current->tss.sstk_info.cur_status = (scptr->sigc_onstack & 1);
-	regs->pc = scptr->sigc_pc;
-	regs->npc = scptr->sigc_npc;
-	regs->u_regs[UREG_FP] = scptr->sigc_sp;
-	regs->u_regs[UREG_I0] = scptr->sigc_o0;
-	regs->u_regs[UREG_G1] = scptr->sigc_g1;
-
-	/* User can only change condition codes in %psr. */
-	regs->psr &= (~PSR_ICC);
-	regs->psr |= (scptr->sigc_psr & PSR_ICC);
-}
-
 /* I love register windows...
  * Basically, this tries to get as many of the current user
  * windows on the stack as possible, even if unaligned.  Failing
@@ -118,7 +84,6 @@ do_magic_sparc_stuff(void)
 	int this_win;
 
 	flush_user_windows();
-#if 0
 	this_win = (current->tss.w_saved - 1);
 	while(this_win >= 0) {
 		sp = current->tss.rwbuf_stkptrs[this_win];
@@ -143,9 +108,39 @@ do_magic_sparc_stuff(void)
 		       (current->tss.w_saved-this_win)));
 		this_win -= 1;
 	}
-#else
-	current->tss.w_saved = 0;
-#endif
+}
+
+asmlinkage void do_sigreturn(struct pt_regs *regs)
+{
+	struct sigcontext_struct *scptr =
+		(struct sigcontext_struct *) regs->u_regs[UREG_I0];
+
+	/* Make the stack consistant. */
+	flush_user_windows();
+	do_magic_sparc_stuff();
+
+	/* Check sanity of the user arg. */
+	if(verify_area(VERIFY_READ, scptr, sizeof(struct sigcontext_struct)) ||
+	   ((((unsigned long) scptr)) & 0x3)) {
+		printk("%s [%d]: do_sigreturn, scptr is invalid at pc<%08lx> scptr<%p>\n",
+		       current->comm, current->pid, regs->pc, scptr);
+		do_exit(SIGSEGV);
+	}
+
+	if((scptr->sigc_pc | scptr->sigc_npc) & 3)
+		return; /* Nice try. */
+
+	current->blocked = scptr->sigc_mask & _BLOCKABLE;
+	current->tss.sstk_info.cur_status = (scptr->sigc_onstack & 1);
+	regs->pc = scptr->sigc_pc;
+	regs->npc = scptr->sigc_npc;
+	regs->u_regs[UREG_FP] = scptr->sigc_sp;
+	regs->u_regs[UREG_I0] = scptr->sigc_o0;
+	regs->u_regs[UREG_G1] = scptr->sigc_g1;
+
+	/* User can only change condition codes in %psr. */
+	regs->psr &= (~PSR_ICC);
+	regs->psr |= (scptr->sigc_psr & PSR_ICC);
 }
 
 /*
@@ -194,9 +189,6 @@ setup_frame(struct sigaction *sa, struct sigcontext_struct **fp,
 		       current->comm, current->pid);
 		printk("Sigstack ptr %p handler at pc<%08lx> for sig<%d>\n",
 		       sframep, pc, signr);
-#if 0 /* Debugging only, clutters the screen. */
-		show_regs(regs);
-#endif
 		/* Don't change signal code and address, so that
 		 * post mortem debuggers can have a look.
 		 */
@@ -211,8 +203,8 @@ setup_frame(struct sigaction *sa, struct sigcontext_struct **fp,
 	sc->sigc_onstack = old_status;
 	sc->sigc_mask = oldmask;
 	sc->sigc_sp = regs->u_regs[UREG_FP];
-	sc->sigc_pc = regs->pc;
-	sc->sigc_npc = regs->npc;
+	sc->sigc_pc = pc;
+	sc->sigc_npc = pc + 4;
 	sc->sigc_psr = regs->psr;
 	sc->sigc_g1 = regs->u_regs[UREG_G1];
 	sc->sigc_o0 = regs->u_regs[UREG_I0];
@@ -328,8 +320,22 @@ asmlinkage int do_signal(unsigned long oldmask, struct pt_regs * regs)
 			}
 		}
 		/* OK, we're invoking a handler. */
+		if(regs->psr & PSR_C) {
+			if(regs->u_regs[UREG_I0] == ERESTARTNOHAND ||
+			   (regs->u_regs[UREG_I0] == ERESTARTSYS && !(sa->sa_flags & SA_RESTART)))
+				regs->u_regs[UREG_I0] = EINTR;
+		}
 		handler_signal |= 1 << (signr - 1);
 		mask &= ~sa->sa_mask;
+	}
+	if((regs->psr & PSR_C) &&
+	   (regs->u_regs[UREG_I0] == ERESTARTNOHAND ||
+	    regs->u_regs[UREG_I0] == ERESTARTSYS ||
+	    regs->u_regs[UREG_I0] == ERESTARTNOINTR)) {
+		/* replay the system call when we are done */
+		regs->u_regs[UREG_I0] = regs->u_regs[UREG_G0];
+		regs->pc -= 4;
+		regs->npc -= 4;
 	}
 	if(!handler_signal)
 		return 0;

@@ -1,4 +1,4 @@
-/* $Id: sys_sunos.c,v 1.23 1995-12-10 06:24:45 davem Exp $
+/* $Id: sys_sunos.c,v 1.24 1995-12-17 09:01:09 davem Exp $
  * sys_sunos.c: SunOS specific syscall compatability support.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -518,8 +518,8 @@ asmlinkage int sunos_nosys(void)
 {
 	struct pt_regs *regs;
 
-	regs = (struct pt_regs *) (((current->tss.ksp) & (PAGE_MASK<<1)) +
-				   ((PAGE_SIZE * 2) - TRACEREG_SZ));
+	regs = (struct pt_regs *) (current->saved_kernel_stack +
+				   sizeof(struct reg_window));
 	current->tss.sig_address = regs->pc;
 	current->tss.sig_desc = regs->u_regs[UREG_G1];
 	send_sig(SIGSYS, current, 1);
@@ -569,18 +569,9 @@ sys_select(int n, fd_set *inp, fd_set *outp, fd_set *exp, struct timeval *tvp);
 
 asmlinkage int sunos_select(int width, fd_set *inp, fd_set *outp, fd_set *exp, struct timeval *tvp)
 {
-	int i;
-
 	/* SunOS binaries expect that select won't change the tvp contents */
 	current->personality |= STICKY_TIMEOUTS;
-	i = sys_select (width, inp, outp, exp, tvp);
-
-	/* They also expect EINTR if a signal comes in during the call,
-	 * not ERESTARTNOHAND as Linux natively returns.
-	 */
-	if(i == -ERESTARTNOHAND)
-		return -EINTR;
-	return i;
+	return sys_select (width, inp, outp, exp, tvp);
 }
 
 asmlinkage void sunos_nop(void)

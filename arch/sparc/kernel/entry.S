@@ -1,10 +1,11 @@
-/* $Id: entry.S,v 1.68 1995-12-10 06:24:16 davem Exp $
+/* $Id: entry.S,v 1.69 1995-12-17 09:00:37 davem Exp $
  * arch/sparc/kernel/entry.S:  Sparc trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  */
 
 #include <linux/config.h>
+#include <linux/errno.h>
 
 #include <asm/head.h>
 #include <asm/asi.h>
@@ -18,7 +19,6 @@
 #include <asm/page.h>
 #include <asm/winmacro.h>
 #include <asm/signal.h>
-#include <asm/errno.h>
 
 #define NR_SYSCALLS 255      /* Each OS is different... */
 
@@ -29,7 +29,16 @@
 #define SAVE_ALL \
 	sethi	%hi(trap_setup), %l4; \
 	jmpl	%l4 + %lo(trap_setup), %l6; \
-	 nop;
+	 nop; \
+	set	KERNBASE, %l6; \
+	cmp	%sp, %l6; \
+	bgu	9f; \
+	 nop; \
+	wr	%l0, PSR_ET, %psr; \
+	WRITE_PAUSE; \
+	call	C_LABEL(kwin_fuckup); \
+	 mov	%sp, %o0; \
+9:		\
 
 /* All traps low-level code here must end with this macro.
  * For SMP configurations the ret_trap_entry routine will
@@ -763,8 +772,8 @@ C_LABEL(sys_sigpause):
 	call	C_LABEL(do_sigpause)
 	 add	%sp, REGWIN_SZ, %o1
 
-	b	scall_store_args
-	 nop
+	st	%o0, [%sp + REGWIN_SZ + PT_I0]
+	RESTORE_ALL
 
 	.align	4
 	.globl	C_LABEL(sys_sigsuspend)
@@ -772,8 +781,8 @@ C_LABEL(sys_sigsuspend):
 	call	C_LABEL(do_sigsuspend)
 	 add	%sp, REGWIN_SZ, %o1
 
-	b	scall_store_args
-	 nop
+	st	%o0, [%sp + REGWIN_SZ + PT_I0]
+	RESTORE_ALL
 
 	.align	4
 	.globl	C_LABEL(sys_sigreturn)
@@ -801,7 +810,6 @@ C_LABEL(sys_fork):
 	rd	%psr, %g4
 	rd	%wim, %g5
 	std	%g4, [%g6 + THREAD_FORK_KPSR]
-	std	%sp, [%g6 + THREAD_KSP]
 
 	mov	SIGCHLD, %o0			! arg0:	clone flags
 	mov	%fp, %o1			! arg1:	usp
@@ -821,7 +829,6 @@ C_LABEL(sys_clone):
 	rd	%psr, %g4
 	rd	%wim, %g5
 	std	%g4, [%g6 + THREAD_FORK_KPSR]
-	std	%sp, [%g6 + THREAD_KSP]
 
 	ldd	[%sp + REGWIN_SZ + PT_I0], %o0	! arg0,1: flags,usp
 	cmp	%o1, 0x0				! Is new_usp NULL?
@@ -833,29 +840,6 @@ C_LABEL(sys_clone):
 
 	b	scall_store_args
 	 nop
-
-#if 0 /* XXX Much later... XXX */
-	/* Whee, vfork... */
-	.globl	C_LABEL(sys_vfork)
-C_LABEL(sys_vfork):
-	/* Save the kernel state as of now. */
-	FLUSH_ALL_KERNEL_WINDOWS;
-	STORE_WINDOW(sp)
-	LOAD_CURRENT(g6)
-	rd	%psr, %g4
-	rd	%wim, %g5
-	std	%g4, [%g6 + THREAD_KPSR]
-	std	%sp, [%g6 + THREAD_KSP]
-
-	set	(0x2100 | SIGCHLD), %o0			! CLONE_VFORK,CLONE_VM,SIGCHLD
-	mov	%fp, %o1				! use current usp
-1:
-	call	C_LABEL(do_fork)
-	 add	%sp, REGWIN_SZ, %o2			! arg2:	pt_regs ptr
-
-	b	scall_store_args
-	 nop
-#endif
 
 	/* All system calls enter here... */
 	.align	4
@@ -872,8 +856,6 @@ linux_sparc_syscall:
 	wr	%l4, 0x0, %psr
 	wr	%l4, PSR_ET, %psr	/* Turn on traps + interrupts */
 	WRITE_PAUSE
-
-1:
 
 #if 0   /* Trace all system calls... */
 	add	%sp, REGWIN_SZ, %o0
@@ -898,10 +880,10 @@ linux_sparc_syscall:
 	/* Pt_regs is your friend... Make the syscall... */
 2:
 	ldd	[%sp + REGWIN_SZ + PT_I0], %o0
+	st	%o0, [%sp + REGWIN_SZ + PT_G0]	! for restarting syscalls
 	ldd	[%sp + REGWIN_SZ + PT_I2], %o2
-	ldd	[%sp + REGWIN_SZ + PT_I4], %o4
 	call	%l6
-	 nop
+	 ldd	[%sp + REGWIN_SZ + PT_I4], %o4
 
 scall_store_args:
 	st	%o0, [%sp + REGWIN_SZ + PT_I0]
@@ -910,7 +892,7 @@ scall_store_args:
 C_LABEL(ret_sys_call):
 	ld	[%sp + REGWIN_SZ + PT_I0], %o0
 	set	PSR_C, %l6
-	cmp	%o0, -ELIBSCN
+	cmp	%o0, -ENOIOCTLCMD
 	bgeu	1f
 	 ld	[%sp + REGWIN_SZ + PT_PSR], %l5
 

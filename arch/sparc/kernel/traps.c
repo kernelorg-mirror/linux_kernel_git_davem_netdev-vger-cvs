@@ -1,4 +1,4 @@
-/* $Id: traps.c,v 1.24 1995-12-10 06:24:51 davem Exp $
+/* $Id: traps.c,v 1.25 1995-12-17 09:01:14 davem Exp $
  * arch/sparc/kernel/traps.c
  *
  * Copyright 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -24,7 +24,9 @@
 void
 syscall_trace_entry(struct pt_regs *regs)
 {
-	if(!strcmp(current->comm, "xterm")) {
+	if(!strcmp(current->comm, "in.telnetd") ||
+	   !strcmp(current->comm, "in.rlogind") ||
+	   !strcmp(current->comm, "in.rshd")) {
 		printk("%s[%d]: sys[%d](%d, %d, %d, %d) ",
 		       current->comm, current->pid,
 		       (int) regs->u_regs[UREG_G1], (int) regs->u_regs[UREG_I0],
@@ -36,11 +38,19 @@ syscall_trace_entry(struct pt_regs *regs)
 void
 syscall_trace_exit(struct pt_regs *regs)
 {
-	if(!strcmp(current->comm, "xterm")) {
+	if(!strcmp(current->comm, "in.telnetd") ||
+	   !strcmp(current->comm, "in.rlogind") ||
+	   !strcmp(current->comm, "in.rshd")) {
 		printk("retvals[%d,%d] at pc<%08lx>\n",
 		       (int) regs->u_regs[UREG_I0], (int) regs->u_regs[UREG_I1],
 		       regs->pc);
 	}
+}
+
+void log_umask(unsigned long mask, struct pt_regs *regs)
+{
+	printk("UMASKLOG: %08lx at pc<%08lx> npc<%08lx>\n",
+	       mask, regs->pc, regs->npc);
 }
 
 void
@@ -112,8 +122,7 @@ do_memaccess_unaligned(struct pt_regs *regs, unsigned long pc, unsigned long npc
 		printk("KERNEL MNA TRAP: pc<%08lx> npc<%08lx> psr<%08lx>\n",
 		       pc, npc, psr);
 		show_regs(regs);
-		prom_halt();
-		/* panic("Kernel does unaligned memory access, yuck!"); */
+		panic("Kernel does unaligned memory access, yuck!");
 	}
 	current->tss.sig_address = pc;
 	current->tss.sig_desc = SUBSIG_PRIVINST;
@@ -198,9 +207,9 @@ do_fpe_trap(struct pt_regs *regs, unsigned long pc, unsigned long npc,
 			panic("Too many FPU exceptions from kernel mode.");
 		return;
 	}
+	send_sig(SIGFPE, last_task_used_math, 1);
 	last_task_used_math = NULL;
 	regs->psr &= ~PSR_EF;
-	send_sig(SIGFPE, last_task_used_math, 1);
 	if(calls > 0)
 		calls=0;
 }

@@ -1,4 +1,4 @@
-/* $Id: sun4c.c,v 1.62 1995-12-10 10:48:47 davem Exp $
+/* $Id: sun4c.c,v 1.63 1995-12-17 09:01:35 davem Exp $
  * sun4c.c:  Sun4C specific mm routines.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -77,7 +77,7 @@ sun4c_flush_all(void)
 }
 
 /* Blow the entire current context out of the virtual cache. */
-void sun4c_flush_context(void)
+/* static */ inline void sun4c_flush_context(void)
 {
 	unsigned long vaddr;
 
@@ -94,7 +94,7 @@ void sun4c_flush_context(void)
 }
 
 /* Scrape the segment starting at ADDR from the virtual cache. */
-void sun4c_flush_segment(unsigned long addr)
+static inline void sun4c_flush_segment(unsigned long addr)
 {
 	unsigned long end;
 
@@ -113,7 +113,7 @@ void sun4c_flush_segment(unsigned long addr)
 }
 
 /* Bolix one page from the virtual cache. */
-void sun4c_flush_page(unsigned long addr)
+static inline void sun4c_flush_page(unsigned long addr)
 {
 	addr &= PAGE_MASK;
 
@@ -130,8 +130,8 @@ void sun4c_flush_page(unsigned long addr)
 	}
 }
 
-unsigned int sun4c_pmd_align(unsigned int addr) { return SUN4C_PMD_ALIGN(addr); }
-unsigned int sun4c_pgdir_align(unsigned int addr) { return SUN4C_PGDIR_ALIGN(addr); }
+static unsigned int sun4c_pmd_align(unsigned int addr) { return SUN4C_PMD_ALIGN(addr); }
+static unsigned int sun4c_pgdir_align(unsigned int addr) { return SUN4C_PGDIR_ALIGN(addr); }
 
 extern int num_segmaps, num_contexts;
 
@@ -146,100 +146,100 @@ extern int num_segmaps, num_contexts;
 #define PGD_DIRTY    0x040
 #define PGD_TABLE    (PGD_PRESENT | PGD_RW | PGD_USER | PGD_ACCESSED | PGD_DIRTY)
 
-unsigned long sun4c_vmalloc_start(void)
+static unsigned long sun4c_vmalloc_start(void)
 {
 	return SUN4C_VMALLOC_START;
 }
 
-int sun4c_pte_none(pte_t pte)		{ return !pte_val(pte); }
-int sun4c_pte_present(pte_t pte)	{ return pte_val(pte) & _SUN4C_PAGE_VALID; }
-int sun4c_pte_inuse(pte_t *ptep)        { return mem_map[MAP_NR(ptep)].reserved || mem_map[MAP_NR(ptep)].count != 1; }
-void sun4c_pte_clear(pte_t *ptep)	{ pte_val(*ptep) = 0; }
-void sun4c_pte_reuse(pte_t *ptep)
+static int sun4c_pte_none(pte_t pte)		{ return !pte_val(pte); }
+static int sun4c_pte_present(pte_t pte)	{ return pte_val(pte) & _SUN4C_PAGE_VALID; }
+static int sun4c_pte_inuse(pte_t *ptep)        { return mem_map[MAP_NR(ptep)].reserved || mem_map[MAP_NR(ptep)].count != 1; }
+static void sun4c_pte_clear(pte_t *ptep)	{ pte_val(*ptep) = 0; }
+static void sun4c_pte_reuse(pte_t *ptep)
 {
 	if(!mem_map[MAP_NR(ptep)].reserved)
 		mem_map[MAP_NR(ptep)].count++;
 }
 
-int sun4c_pmd_none(pmd_t pmd)		{ return !pmd_val(pmd); }
-int sun4c_pmd_bad(pmd_t pmd)
+static int sun4c_pmd_none(pmd_t pmd)		{ return !pmd_val(pmd); }
+static int sun4c_pmd_bad(pmd_t pmd)
 {
 	return (pmd_val(pmd) & ~PAGE_MASK) != PGD_TABLE || pmd_val(pmd) > high_memory;
 }
 
-int sun4c_pmd_present(pmd_t pmd)	{ return pmd_val(pmd) & PGD_PRESENT; }
-int sun4c_pmd_inuse(pmd_t *pmdp)        { return 0; }
-void sun4c_pmd_clear(pmd_t *pmdp)	{ pmd_val(*pmdp) = 0; }
-void sun4c_pmd_reuse(pmd_t * pmdp)      { }
+static int sun4c_pmd_present(pmd_t pmd)	{ return pmd_val(pmd) & PGD_PRESENT; }
+static int sun4c_pmd_inuse(pmd_t *pmdp)        { return 0; }
+static void sun4c_pmd_clear(pmd_t *pmdp)	{ pmd_val(*pmdp) = 0; }
+static void sun4c_pmd_reuse(pmd_t * pmdp)      { }
 
-int sun4c_pgd_none(pgd_t pgd)		{ return 0; }
-int sun4c_pgd_bad(pgd_t pgd)		{ return 0; }
-int sun4c_pgd_present(pgd_t pgd)	{ return 1; }
-int sun4c_pgd_inuse(pgd_t *pgdp)        { return mem_map[MAP_NR(pgdp)].reserved; }
-void sun4c_pgd_clear(pgd_t * pgdp)	{ }
+static int sun4c_pgd_none(pgd_t pgd)		{ return 0; }
+static int sun4c_pgd_bad(pgd_t pgd)		{ return 0; }
+static int sun4c_pgd_present(pgd_t pgd)	{ return 1; }
+static int sun4c_pgd_inuse(pgd_t *pgdp)        { return mem_map[MAP_NR(pgdp)].reserved; }
+static void sun4c_pgd_clear(pgd_t * pgdp)	{ }
 
 /*
  * The following only work if pte_present() is true.
  * Undefined behaviour if not..
  */
-int sun4c_pte_read(pte_t pte)		{ return !(pte_val(pte) & _SUN4C_PAGE_PRIV); }
-int sun4c_pte_write(pte_t pte)		{ return pte_val(pte) & _SUN4C_PAGE_WRITE; }
-int sun4c_pte_exec(pte_t pte)		{ return !(pte_val(pte) & _SUN4C_PAGE_PRIV); }
-int sun4c_pte_dirty(pte_t pte)		{ return pte_val(pte) & _SUN4C_PAGE_DIRTY; }
-int sun4c_pte_young(pte_t pte)		{ return pte_val(pte) & _SUN4C_PAGE_REF; }
-int sun4c_pte_cow(pte_t pte)		{ return pte_val(pte) & _SUN4C_PAGE_COW; }
+static int sun4c_pte_read(pte_t pte)		{ return !(pte_val(pte) & _SUN4C_PAGE_PRIV); }
+static int sun4c_pte_write(pte_t pte)		{ return pte_val(pte) & _SUN4C_PAGE_WRITE; }
+static int sun4c_pte_exec(pte_t pte)		{ return !(pte_val(pte) & _SUN4C_PAGE_PRIV); }
+static int sun4c_pte_dirty(pte_t pte)		{ return pte_val(pte) & _SUN4C_PAGE_DIRTY; }
+static int sun4c_pte_young(pte_t pte)		{ return pte_val(pte) & _SUN4C_PAGE_REF; }
+static int sun4c_pte_cow(pte_t pte)		{ return pte_val(pte) & _SUN4C_PAGE_COW; }
 
-pte_t sun4c_pte_wrprotect(pte_t pte)	{ pte_val(pte) &= ~_SUN4C_PAGE_WRITE; return pte; }
-pte_t sun4c_pte_rdprotect(pte_t pte)	{ pte_val(pte) |= _SUN4C_PAGE_PRIV; return pte; }
-pte_t sun4c_pte_exprotect(pte_t pte)	{ pte_val(pte) |= _SUN4C_PAGE_PRIV; return pte; }
-pte_t sun4c_pte_mkclean(pte_t pte)	{ pte_val(pte) &= ~_SUN4C_PAGE_DIRTY; return pte; }
-pte_t sun4c_pte_mkold(pte_t pte)	{ pte_val(pte) &= ~_SUN4C_PAGE_REF; return pte; }
-pte_t sun4c_pte_uncow(pte_t pte)	{ pte_val(pte) &= ~_SUN4C_PAGE_COW; return pte; }
-pte_t sun4c_pte_mkwrite(pte_t pte)	{ pte_val(pte) |= _SUN4C_PAGE_WRITE; return pte; }
-pte_t sun4c_pte_mkread(pte_t pte)	{ pte_val(pte) &= ~_SUN4C_PAGE_PRIV; return pte; }
-pte_t sun4c_pte_mkexec(pte_t pte)	{ pte_val(pte) &= ~_SUN4C_PAGE_PRIV; return pte; }
-pte_t sun4c_pte_mkdirty(pte_t pte)	{ pte_val(pte) |= _SUN4C_PAGE_DIRTY; return pte; }
-pte_t sun4c_pte_mkyoung(pte_t pte)	{ pte_val(pte) |= _SUN4C_PAGE_REF; return pte; }
-pte_t sun4c_pte_mkcow(pte_t pte)	{ pte_val(pte) |= _SUN4C_PAGE_COW; return pte; }
+static pte_t sun4c_pte_wrprotect(pte_t pte)	{ pte_val(pte) &= ~_SUN4C_PAGE_WRITE; return pte; }
+static pte_t sun4c_pte_rdprotect(pte_t pte)	{ pte_val(pte) |= _SUN4C_PAGE_PRIV; return pte; }
+static pte_t sun4c_pte_exprotect(pte_t pte)	{ pte_val(pte) |= _SUN4C_PAGE_PRIV; return pte; }
+static pte_t sun4c_pte_mkclean(pte_t pte)	{ pte_val(pte) &= ~_SUN4C_PAGE_DIRTY; return pte; }
+static pte_t sun4c_pte_mkold(pte_t pte)	{ pte_val(pte) &= ~_SUN4C_PAGE_REF; return pte; }
+static pte_t sun4c_pte_uncow(pte_t pte)	{ pte_val(pte) &= ~_SUN4C_PAGE_COW; return pte; }
+static pte_t sun4c_pte_mkwrite(pte_t pte)	{ pte_val(pte) |= _SUN4C_PAGE_WRITE; return pte; }
+static pte_t sun4c_pte_mkread(pte_t pte)	{ pte_val(pte) &= ~_SUN4C_PAGE_PRIV; return pte; }
+static pte_t sun4c_pte_mkexec(pte_t pte)	{ pte_val(pte) &= ~_SUN4C_PAGE_PRIV; return pte; }
+static pte_t sun4c_pte_mkdirty(pte_t pte)	{ pte_val(pte) |= _SUN4C_PAGE_DIRTY; return pte; }
+static pte_t sun4c_pte_mkyoung(pte_t pte)	{ pte_val(pte) |= _SUN4C_PAGE_REF; return pte; }
+static pte_t sun4c_pte_mkcow(pte_t pte)	{ pte_val(pte) |= _SUN4C_PAGE_COW; return pte; }
 
 /*
  * Conversion functions: convert a page and protection to a page entry,
  * and a page entry and page directory to the page they refer to.
  */
-pte_t sun4c_mk_pte(unsigned long page, pgprot_t pgprot)
+static pte_t sun4c_mk_pte(unsigned long page, pgprot_t pgprot)
 {
 	return __pte(((page - PAGE_OFFSET) >> PAGE_SHIFT) | pgprot_val(pgprot));
 }
 
-pte_t sun4c_pte_modify(pte_t pte, pgprot_t newprot)
+static pte_t sun4c_pte_modify(pte_t pte, pgprot_t newprot)
 {
 	return __pte((pte_val(pte) & _SUN4C_PAGE_CHG_MASK) | pgprot_val(newprot));
 }
 
-unsigned long sun4c_pte_page(pte_t pte)
+static unsigned long sun4c_pte_page(pte_t pte)
 {
 	return (PAGE_OFFSET + ((pte_val(pte) & 0xffff) << (PAGE_SHIFT)));
 }
 
-unsigned long sun4c_pmd_page(pmd_t pmd)
+static unsigned long sun4c_pmd_page(pmd_t pmd)
 {
 	return (pmd_val(pmd) & PAGE_MASK);
 }
 
 /* to find an entry in a page-table-directory */
-pgd_t *sun4c_pgd_offset(struct mm_struct * mm, unsigned long address)
+static pgd_t *sun4c_pgd_offset(struct mm_struct * mm, unsigned long address)
 {
 	return mm->pgd + (address >> SUN4C_PGDIR_SHIFT);
 }
 
 /* Find an entry in the second-level page table.. */
-pmd_t *sun4c_pmd_offset(pgd_t * dir, unsigned long address)
+static pmd_t *sun4c_pmd_offset(pgd_t * dir, unsigned long address)
 {
 	return (pmd_t *) dir;
 }
 
 /* Find an entry in the third-level page table.. */ 
-pte_t *sun4c_pte_offset(pmd_t * dir, unsigned long address)
+static pte_t *sun4c_pte_offset(pmd_t * dir, unsigned long address)
 {
 	return (pte_t *) sun4c_pmd_page(*dir) +	((address >> PAGE_SHIFT) & (SUN4C_PTRS_PER_PTE - 1));
 }
@@ -318,11 +318,8 @@ static inline void sun4c_distribute_kernel_mapping(unsigned long address,
 	address &= SUN4C_REAL_PGDIR_MASK;
 	save_ctx = get_context();
 	save_flags(flags); cli();
-	sun4c_flush_context();
-	sun4c_flush_segment(address);
 	for(ctx = 0; ctx < num_contexts; ctx++) {
 		set_context(ctx);
-		sun4c_flush_segment(address);
 		put_segmap(address, pseg);
 	}
 	set_context(save_ctx);
@@ -339,11 +336,9 @@ static inline void sun4c_delete_kernel_mapping(unsigned long address)
 	flush_user_windows();
 	/* Flush only needed in one context for kernel mappings. */
 	save_flags(flags); cli();
-	sun4c_flush_context();
 	sun4c_flush_segment(address);
 	for(ctx = 0; ctx < num_contexts; ctx++) {
 		set_context(ctx);
-		sun4c_flush_segment(address);
 		put_segmap(address, invalid_segment);
 	}
 	set_context(save_ctx);
@@ -353,9 +348,6 @@ static inline void sun4c_delete_kernel_mapping(unsigned long address)
 /* NOTE: You can only lock kernel tlb entries, attempts to lock
  *       pages in user vm will bolix the entire system.
  */
-
-void sun4c_update_mmu_cache(struct vm_area_struct *, unsigned long, pte_t);
-
 static inline void sun4c_lock_tlb_entry(unsigned long address)
 {
 	unsigned long flags;
@@ -406,13 +398,13 @@ static inline void sun4c_unload_context_from_tlb(unsigned char ctx)
 {
 	struct pseg_list *psegp, *pnextp;
 
-	sun4c_flush_context();
 	if(pseg_count_per_context[ctx]) {
 		psegp = s4cpseg_per_context[ctx].ctx_next;
 		while(psegp != &s4cpseg_per_context[ctx]) {
 			pnextp = psegp->ctx_next;
 			if(psegp->vaddr >= KERNBASE)
 				panic("Unloading kernel from tlb, not good.");
+			sun4c_flush_segment(psegp->vaddr);
 			put_segmap(psegp->vaddr, invalid_segment);
 			remove_pseg_ctxlist(psegp, ctx);
 			remove_pseg_list(psegp);
@@ -426,7 +418,7 @@ static inline void sun4c_unload_context_from_tlb(unsigned char ctx)
 }
 
 /* TLB invalidation on the sun4c. */
-void sun4c_invalidate_all(void)
+static void sun4c_invalidate_all(void)
 {
 	unsigned long flags;
 	struct pseg_list *psegp, *psnext;
@@ -438,7 +430,9 @@ void sun4c_invalidate_all(void)
 	 * list so we need not check for that case here.
 	 */
 	save_flags(flags); cli();
-	for(psegp = s4cpseg_used.next; psegp != &s4cpseg_used; psegp = psnext) {
+	for(psegp = s4cpseg_used.next;
+	    psegp != &s4cpseg_used;
+	    psegp = psnext) {
 		psnext = psegp->next;
 		if(psegp->vaddr >= KERNBASE) {
 			/* Kick it out */
@@ -450,7 +444,7 @@ void sun4c_invalidate_all(void)
 	restore_flags(flags);
 }
 
-void sun4c_invalidate_mm(void *opaque)
+static void sun4c_invalidate_mm(void *opaque)
 {
 	struct mm_struct *mm = opaque;
 	unsigned long flags;
@@ -459,18 +453,17 @@ void sun4c_invalidate_mm(void *opaque)
 	if(mm->context != -1) {
 		int orig_ctx = get_context();
 
-		if(mm->context != orig_ctx) {
-			flush_user_windows();
-			set_context(mm->context);
-		}
-		sun4c_unload_context_from_tlb(mm->context);
 		if(mm->context != orig_ctx)
-			set_context(orig_ctx);
+			flush_user_windows();
+
+		set_context(mm->context);
+		sun4c_unload_context_from_tlb(mm->context);
+		set_context(orig_ctx);
 	}
 	restore_flags(flags);
 }
 
-void sun4c_invalidate_page(void *opaque, unsigned long page)
+static void sun4c_invalidate_page(void *opaque, unsigned long page)
 {
 	struct mm_struct *mm =  opaque;
 
@@ -478,72 +471,78 @@ void sun4c_invalidate_page(void *opaque, unsigned long page)
 	if(mm->context != -1) {
 		int save_ctx = get_context();
 
-		if(mm->context != save_ctx) {
+		if(mm->context != save_ctx)
 			flush_user_windows();
-			set_context(mm->context);
-		}
+		set_context(mm->context);
 		sun4c_flush_page(page);
 		put_pte(page, 0);
-		if(mm->context != save_ctx)
-			set_context(save_ctx);
+		set_context(save_ctx);
 	}
 }
 
 /* Door prize goes to whoever can guess how many coffees were in me when
  * I wrote this piece of code...
  */
-void sun4c_invalidate_range(void *opaque, unsigned long start, unsigned long end)
+static void sun4c_invalidate_range(void *opaque, unsigned long start, unsigned long end)
 {
 	struct mm_struct *mm = opaque;
 	unsigned long flags;
-	int save_ctx = get_context();
+	int save_ctx;
 
-	start &= PAGE_MASK;
-	if(mm->context == -1 || start >= end)
+	if(mm->context == -1)
 		return;
-	if(mm->context != save_ctx) {
+
+	/* Have context will travel... */
+	start &= PAGE_MASK;
+	save_ctx = get_context();
+	if(mm->context != save_ctx)
 		flush_user_windows();
-		set_context(mm->context);
-	}
 
 	save_flags(flags); cli();
-	sun4c_flush_context();
+	set_context(mm->context);
 	while(start < end) {
 		unsigned char pseg = get_segmap(start);
 
-		/* Can we do a whole segment? */
-		if(((end - start) >= SUN4C_REAL_PGDIR_SIZE) &&
-		   !(start & ~SUN4C_REAL_PGDIR_MASK)) {
-			if(pseg != invalid_segment) {
-				struct pseg_list *psegp;
-
-				psegp = &s4cpseg_pool[pseg];
-				put_segmap(start, invalid_segment);
-				remove_pseg_list(psegp);
-				remove_pseg_ctxlist(psegp, psegp->context);
-				add_to_free_pseg_list(psegp);
-			}
-			start += SUN4C_REAL_PGDIR_SIZE;
-		} else {
-			/* Can only invalidate one page. */
-			if(pseg != invalid_segment)
+		if(pseg == invalid_segment) {
+			start = (start + SUN4C_REAL_PGDIR_SIZE) &
+				SUN4C_REAL_PGDIR_MASK;
+			continue;
+		}
+		if(start & ~SUN4C_REAL_PGDIR_MASK) {
+			if(get_pte(start) & _SUN4C_PAGE_VALID) {
+				sun4c_flush_page(start);
 				put_pte(start, 0);
+			}
 			start += PAGE_SIZE;
+		} else {
+			struct pseg_list *psegp;
+
+			psegp = &s4cpseg_pool[pseg];
+			sun4c_flush_segment(start);
+			put_segmap(start, invalid_segment);
+			if(psegp->context != mm->context)
+				panic("pseg on wrong context linked list");
+			remove_pseg_list(psegp);
+			remove_pseg_ctxlist(psegp, psegp->context);
+			add_to_free_pseg_list(psegp);
+			start += SUN4C_REAL_PGDIR_SIZE;
 		}
 	}
-	if(mm->context != save_ctx)
-		set_context(save_ctx);
+	set_context(save_ctx);
 	restore_flags(flags);
 }
 
 /* Update the root mmu directory. */
-void sun4c_update_rootmmu_dir(struct task_struct *tsk, pgd_t *pgdir)
+static void sun4c_update_rootmmu_dir(struct task_struct *tsk, pgd_t *pgdir)
 {
 }
 
 /* We're only updating software tables on the sun4c. */
-void sun4c_set_pte(pte_t *ptep, pte_t pteval)
+static void sun4c_set_pte(pte_t *ptep, pte_t pteval)
 {
+	sun4c_flush_page(sun4c_pte_page(pteval));
+	if(sun4c_pte_present(*ptep))
+		sun4c_flush_page(sun4c_pte_page(*ptep));
 	*ptep = pteval;
 }
 
@@ -553,13 +552,13 @@ void sun4c_set_pte(pte_t *ptep, pte_t pteval)
  * used to allocate a kernel page table - this turns on ASN bits
  * if any, and marks the page tables reserved.
  */
-void sun4c_pte_free_kernel(pte_t *pte)
+static void sun4c_pte_free_kernel(pte_t *pte)
 {
 	mem_map[MAP_NR(pte)].reserved = 0;
 	free_page((unsigned long) pte);
 }
 
-pte_t *sun4c_pte_alloc_kernel(pmd_t *pmd, unsigned long address)
+static pte_t *sun4c_pte_alloc_kernel(pmd_t *pmd, unsigned long address)
 {
 	address = (address >> PAGE_SHIFT) & (SUN4C_PTRS_PER_PTE - 1);
 	if (sun4c_pmd_none(*pmd)) {
@@ -587,22 +586,22 @@ pte_t *sun4c_pte_alloc_kernel(pmd_t *pmd, unsigned long address)
  * allocating and freeing a pmd is trivial: the 1-entry pmd is
  * inside the pgd, so has no extra memory associated with it.
  */
-void sun4c_pmd_free_kernel(pmd_t *pmd)
+static void sun4c_pmd_free_kernel(pmd_t *pmd)
 {
 	pmd_val(*pmd) = 0;
 }
 
-pmd_t *sun4c_pmd_alloc_kernel(pgd_t *pgd, unsigned long address)
+static pmd_t *sun4c_pmd_alloc_kernel(pgd_t *pgd, unsigned long address)
 {
 	return (pmd_t *) pgd;
 }
 
-void sun4c_pte_free(pte_t *pte)
+static void sun4c_pte_free(pte_t *pte)
 {
 	free_page((unsigned long) pte);
 }
 
-pte_t *sun4c_pte_alloc(pmd_t * pmd, unsigned long address)
+static pte_t *sun4c_pte_alloc(pmd_t * pmd, unsigned long address)
 {
 	address = (address >> PAGE_SHIFT) & (SUN4C_PTRS_PER_PTE - 1);
 	if (sun4c_pmd_none(*pmd)) {
@@ -629,22 +628,22 @@ pte_t *sun4c_pte_alloc(pmd_t * pmd, unsigned long address)
  * allocating and freeing a pmd is trivial: the 1-entry pmd is
  * inside the pgd, so has no extra memory associated with it.
  */
-void sun4c_pmd_free(pmd_t * pmd)
+static void sun4c_pmd_free(pmd_t * pmd)
 {
 	pmd_val(*pmd) = 0;
 }
 
-pmd_t *sun4c_pmd_alloc(pgd_t * pgd, unsigned long address)
+static pmd_t *sun4c_pmd_alloc(pgd_t * pgd, unsigned long address)
 {
 	return (pmd_t *) pgd;
 }
 
-void sun4c_pgd_free(pgd_t *pgd)
+static void sun4c_pgd_free(pgd_t *pgd)
 {
 	free_page((unsigned long) pgd);
 }
 
-pgd_t *sun4c_pgd_alloc(void)
+static pgd_t *sun4c_pgd_alloc(void)
 {
 	return (pgd_t *) get_free_page(GFP_KERNEL);
 }
@@ -685,68 +684,64 @@ inline void sun4c_unlockarea(char *vaddr, unsigned long size)
 	restore_flags(flags);
 }
 
-extern void check_kstacks(void);
+static inline void sun4c_alloc_context(struct mm_struct *mm)
+{
+	struct ctx_list *ctxp;
+	unsigned long flags;
+
+	save_flags(flags); cli();
+	ctxp = ctx_free.next;
+	if(ctxp != &ctx_free) {
+		remove_from_ctx_list(ctxp);
+		add_to_used_ctxlist(ctxp);
+		mm->context = ctxp->ctx_number;
+		ctxp->ctx_mm = mm;
+		set_context(ctxp->ctx_number);
+		restore_flags(flags);
+		return;
+	}
+	ctxp = ctx_used.next;
+	if(ctxp == &ctx_used)
+		panic("out of mmu contexts");
+	remove_from_ctx_list(ctxp);
+	add_to_used_ctxlist(ctxp);
+	ctxp->ctx_mm->context = -1;
+	ctxp->ctx_mm = mm;
+	mm->context = ctxp->ctx_number;
+	set_context(ctxp->ctx_number);
+	sun4c_unload_context_from_tlb(ctxp->ctx_number);
+	restore_flags(flags);
+}
 
 /* Jumping to and from different contexts, the modifying of the pseg lists
  * must be atomic during the switch, or else...  Note we lock down task
  * critical kernel data structures here so at most we'll have
  * num_contexts tasks whose kernel data is locked into the mmu.
  */
-void sun4c_switch_to_context(void *opaque)
+static void sun4c_switch_to_context(void *opaque)
 {
 	struct task_struct *tsk = (struct task_struct *) opaque;
-	struct task_struct *old_tsk;
-	struct ctx_list *ctxp;
-	unsigned long flags;
-	int ctx = tsk->mm->context;
 
-	/* Swapper can execute in any context, or this task
-	 * has already been allocated a piece of the mmu real-
-	 * estate.
+	/* Kernel threads can execute in any context and so can tasks
+	 * sleeping in the middle of exiting. If this task has already
+	 * been allocated a piece of the mmu realestate, just jump to
+	 * it.
 	 */
-	if(tsk == &init_task || ctx != -1)
+	if((tsk->tss.flags & SPARC_FLAG_KTHREAD) ||
+	   (tsk->flags & PF_EXITING))
 		return;
-
-	save_flags(flags); cli();
-	sun4c_lockarea((char *) tsk, sizeof(*tsk));
-	sun4c_lockarea((char *)tsk->kernel_stack_page, (PAGE_SIZE * 2));
-	tsk->tss.mmu_flags |= MMU_TASK_LOCKED;
-	ctxp = ctx_free.next;
-	if(ctxp != &ctx_free) {
-		ctx = ctxp->ctx_number;
-		remove_from_ctx_list(ctxp);
-		add_to_used_ctxlist(ctxp);
-		tsk->mm->context = ctx;
-		ctxp->ctx_task = tsk;
-		restore_flags(flags);
+	if(tsk->mm->context != -1) {
+		set_context(tsk->mm->context);
 		return;
 	}
-	ctxp = ctx_used.next;
-	/* Don't steal from current, thank you. */
-	if(ctxp->ctx_task == current)
-		ctxp = ctxp->next;
-	if(ctxp == &ctx_used)
-		panic("out of mmu contexts");
-	remove_from_ctx_list(ctxp);
-	old_tsk = ctxp->ctx_task;
-	if(old_tsk->mm)
-		old_tsk->mm->context = -1;
-	ctxp->ctx_task = tsk;
-	tsk->mm->context = ctxp->ctx_number;
-	add_to_used_ctxlist(ctxp);
-	set_context(ctxp->ctx_number);
-	sun4c_unload_context_from_tlb(ctxp->ctx_number);
-	sun4c_unlockarea((char *)old_tsk->kernel_stack_page, (PAGE_SIZE * 2));
-	sun4c_unlockarea((char *) old_tsk, sizeof(*old_tsk));
-	old_tsk->tss.mmu_flags &= ~MMU_TASK_LOCKED;
-	restore_flags(flags);
+	sun4c_alloc_context(tsk->mm);
 }
 
 /* Low level IO area allocation on the Sun4c MMU.  This function is called
  * for each page of IO area you need.  Kernel code should not call this
  * routine directly, use sparc_alloc_io() instead.
  */
-void sun4c_mapioaddr(unsigned long physaddr, unsigned long virt_addr,
+/* static */ void sun4c_mapioaddr(unsigned long physaddr, unsigned long virt_addr,
 		     int bus_type, int rdonly)
 {
 	unsigned long page_entry;
@@ -761,7 +756,7 @@ void sun4c_mapioaddr(unsigned long physaddr, unsigned long virt_addr,
 }
 
 /* Getting and Releasing scsi dvma buffers. */
-char *sun4c_get_scsi_buffer(char *bufptr, unsigned long len)
+static char *sun4c_get_scsi_buffer(char *bufptr, unsigned long len)
 {
 	unsigned long first_page = ((unsigned long) bufptr) & PAGE_MASK;
 	unsigned long last_page = (((unsigned long) bufptr) + len) & PAGE_MASK;
@@ -781,7 +776,7 @@ char *sun4c_get_scsi_buffer(char *bufptr, unsigned long len)
 	return bufptr;
 }
 
-void sun4c_release_scsi_buffer(char *bufptr, unsigned long len)
+static void sun4c_release_scsi_buffer(char *bufptr, unsigned long len)
 {
 	unsigned long first_page = ((unsigned long) bufptr) & PAGE_MASK;
 	unsigned long last_page = (((unsigned long) bufptr) + len) & PAGE_MASK;
@@ -799,7 +794,7 @@ void sun4c_release_scsi_buffer(char *bufptr, unsigned long len)
 }
 
 /* Code to fill the sun4c tlb during a fault.  Plus fault helper routine. */
-int sun4c_get_fault_info(unsigned long *address, unsigned long *error_code,
+static int sun4c_get_fault_info(unsigned long *address, unsigned long *error_code,
 			 unsigned long from_user)
 {
 	unsigned long faddr, fstatus, new_code;
@@ -875,7 +870,7 @@ static inline void sun4c_alloc_pseg(unsigned long address)
  * of a new address translation.  A lot of the time, mappings
  * don't change and we are just 'working the tlb cache'.
  */
-void sun4c_update_mmu_cache(struct vm_area_struct * vma,
+static void sun4c_update_mmu_cache(struct vm_area_struct * vma,
 			    unsigned long address, pte_t pte)
 {
 	unsigned long flags, segmap, segaddr, clean;
@@ -887,9 +882,11 @@ void sun4c_update_mmu_cache(struct vm_area_struct * vma,
 	segmap = get_segmap(segaddr);
 	if(segmap == invalid_segment) {
 		sun4c_alloc_pseg(segaddr);
-		for(clean = segaddr; clean < (segaddr + SUN4C_REAL_PGDIR_SIZE);
-		    clean += PAGE_SIZE)
-			put_pte(clean, 0);
+		if(address < TASK_SIZE)
+			for(clean = segaddr;
+			    clean < (segaddr + SUN4C_REAL_PGDIR_SIZE);
+			    clean += PAGE_SIZE)
+				put_pte(clean, 0);
 	}
 
 	/* If this is a user fault, only load the one pte so that
@@ -1133,7 +1130,7 @@ unsigned long sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 
 		clist = (ctx_list_pool + ctx);
 		clist->ctx_number = ctx;
-		clist->ctx_task = 0;
+		clist->ctx_mm = 0;
 	}
 	ctx_free.next = ctx_free.prev = &ctx_free;
 	ctx_used.next = ctx_used.prev = &ctx_used;
@@ -1182,51 +1179,46 @@ static void sun4c_fork_hook(void *vtask, unsigned long kthread_usp)
 	struct task_struct *new_task = vtask;
 	unsigned long flags;
 
-	/* Only kernel threads need their "user" stacks locked
-	 * down into the mmu for the lifespan of the kthread.
-	 */
 	if(kthread_usp) {
 		save_flags(flags); cli();
 		sun4c_lock_tlb_entry(kthread_usp);
 		restore_flags(flags);
 	}
-	new_task->tss.mmu_flags &= ~MMU_TASK_LOCKED;
+	sun4c_lockarea((char *) new_task, sizeof(*new_task));
+	sun4c_lockarea((char *) new_task->kernel_stack_page, (PAGE_SIZE * 2));
 }
 
 static void sun4c_release_hook(void *vtask)
 {
 	struct task_struct *old_task = vtask;
-	struct pt_regs *regs;
 
 	if(old_task == &init_task)
 		panic("AIEEE releasing swapper");
-	regs = (struct pt_regs *) 
-		(((old_task->tss.ksp & ~0x1fff)) + (0x2000 - TRACEREG_SZ));
+	if(old_task->tss.flags & SPARC_FLAG_KTHREAD) {
+		struct pt_regs *regs;
 
-	if(regs->psr & PSR_PS)
+		regs = (struct pt_regs *) (old_task->saved_kernel_stack + REGWIN_SZ);
 		sun4c_unlock_tlb_entry(regs->u_regs[UREG_FP] & PAGE_MASK);
-	if(old_task->tss.mmu_flags & MMU_TASK_LOCKED) {
-		sun4c_unlock_tlb_entry(old_task->kernel_stack_page);
-		sun4c_unlock_tlb_entry((unsigned long) old_task);
-		old_task->tss.mmu_flags &= ~MMU_TASK_LOCKED;
 	}
+	sun4c_unlockarea((char *) old_task->kernel_stack_page, (PAGE_SIZE * 2));
+	sun4c_unlockarea((char *) old_task, sizeof(*old_task));
 }
 
 static void sun4c_flush_hook(void *vtask)
 {
-	struct task_struct *otsk = vtask;
+	struct task_struct *tsk = vtask;
 
-	if(otsk->mm->context != -1) {
-		unsigned long flags;
-		int ctx = get_context();
+	if(tsk->tss.flags & SPARC_FLAG_KTHREAD) {
+		struct pt_regs *regs;
 
-		save_flags(flags);
-		if(otsk->mm->context != ctx)
-			set_context(otsk->mm->context);
-		sun4c_flush_context();
-		if(otsk->mm->context != ctx)
-			set_context(ctx);
-		restore_flags(flags);
+		tsk->tss.flags &= ~SPARC_FLAG_KTHREAD;
+
+		/* Exec'ing out of a kernel thread, needs a context.
+		 * But first release the kernel thread user stack.
+		 */
+		regs = (struct pt_regs *) (tsk->saved_kernel_stack + REGWIN_SZ);
+		sun4c_unlock_tlb_entry(regs->u_regs[UREG_FP] & PAGE_MASK);
+		sun4c_alloc_context(tsk->mm);
 	}
 }
 
@@ -1253,31 +1245,26 @@ static void sun4c_exit_hook(void *vtask)
 {
 	struct task_struct *old_task = vtask;
 	struct ctx_list *ctx_old;
+	struct mm_struct *mm = old_task->mm;
 	unsigned char this_ctx = get_context();
 	unsigned long flags;
 
 	/* Release context, if the task owned one. */
-	flush_user_windows();
 	sun4c_flush_context();
-	if(old_task->mm->context != -1) {
+	if(mm->context != -1 && mm->count == 1) {
 		/* Clear from the mmu, all notions of this dead task. */
-		set_context(old_task->mm->context);
+		set_context(mm->context);
 
 		save_flags(flags); cli();
-		sun4c_unload_context_from_tlb(old_task->mm->context);
+		sun4c_unload_context_from_tlb(mm->context);
 		restore_flags(flags);
 
 		set_context(this_ctx);
 
-		ctx_old = ctx_list_pool + old_task->mm->context;
+		ctx_old = ctx_list_pool + mm->context;
 		remove_from_ctx_list(ctx_old);
 		add_to_free_ctxlist(ctx_old);
-		old_task->mm->context = -1;
-		/* Note the kernel task/stack data is still locked
-		 * in the mmu, we'll crash if we unlock that now
-		 * so release_hook above takes care of this later
-		 * when we are off the cpu forever.
-		 */
+		mm->context = -1;
 	}
 }
 

@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.26 1995-12-10 06:25:41 davem Exp $ */
+/* $Id: pgtable.h,v 1.27 1995-12-17 09:01:54 davem Exp $ */
 #ifndef _SPARC_PGTABLE_H
 #define _SPARC_PGTABLE_H
 
@@ -279,7 +279,7 @@ struct ctx_list {
 	struct ctx_list *next;
 	struct ctx_list *prev;
 	unsigned char ctx_number;
-	struct task_struct *ctx_task; /* Who has it now, if not free */
+	struct mm_struct *ctx_mm;
 };
 
 extern struct ctx_list *ctx_list_pool;  /* Dynamically allocated */

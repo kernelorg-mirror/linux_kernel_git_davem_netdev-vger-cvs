@@ -1,4 +1,4 @@
-/*  $Id: setup.c,v 1.43 1995-12-10 06:24:36 davem Exp $
+/*  $Id: setup.c,v 1.44 1995-12-17 09:00:53 davem Exp $
  *  linux/arch/sparc/kernel/setup.c
  *
  *  Copyright (C) 1995  David S. Miller (davem@caip.rutgers.edu)
@@ -60,6 +60,7 @@ unsigned long bios32_init(unsigned long memory_start, unsigned long memory_end)
 
 extern unsigned long trapbase;
 extern void breakpoint(void);
+asmlinkage void sys_sync(void);	/* it's really int */
 
 /* Pretty sick eh? */
 void prom_sync_me(void)
@@ -75,6 +76,11 @@ void prom_sync_me(void)
 
 	prom_printf("PROM SYNC COMMAND...\n");
 	show_free_areas();
+	if(current != task[0]) {
+		sti();
+		sys_sync();
+		cli();
+	}
 	prom_printf("Returning to prom\n");
 
 	__asm__ __volatile__("wr %0, 0x0, %%tbr\n\t"
@@ -253,7 +259,7 @@ void setup_arch(char **cmdline_p,
 			prom_halt();
 		}
 	}
-#if 0
+#if 1
 	/* XXX ROOT_DEV hack for kgdb - davem XXX */
 	ROOT_DEV = 0x801;
 #endif
