@@ -1,10 +1,12 @@
-/* $Id: pgtsun4c.h,v 1.31 1996-12-08 08:19:09 davem Exp $
+/* $Id: pgtsun4c.h,v 1.32 1996-12-08 08:39:04 davem Exp $
  * pgtsun4c.h:  Sun4c specific pgtable.h defines and code.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  */
 #ifndef _SPARC_PGTSUN4C_H
 #define _SPARC_PGTSUN4C_H
+
+#include <asm/contregs.h>
 
 /* PMD_SHIFT determines the size of the area a second-level page table can map */
 #define SUN4C_PMD_SHIFT       22

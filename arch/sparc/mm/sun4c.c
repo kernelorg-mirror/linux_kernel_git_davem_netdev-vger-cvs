@@ -1,4 +1,4 @@
-/* $Id: sun4c.c,v 1.130 1996-12-08 08:19:07 davem Exp $
+/* $Id: sun4c.c,v 1.131 1996-12-08 08:39:00 davem Exp $
  * sun4c.c: Doing in software what should be done in hardware.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -1986,8 +1986,8 @@ void sun4c_update_mmu_cache(struct vm_area_struct *vma, unsigned long address, p
 
 			if (S4CVAC_BADALIAS(vaddr, address)) {
 				alias_found++;
-				start = vma->vm_start;
-				while(start < vma->vm_end) {
+				start = vmaring->vm_start;
+				while(start < vmaring->vm_end) {
 					pgdp = sun4c_pgd_offset(vmaring->vm_mm, start);
 					if(!pgdp) goto next;
 					ptep = sun4c_pte_offset((pmd_t *) pgdp, start);

@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.114 1996-12-08 08:19:05 davem Exp $
+/* $Id: srmmu.c,v 1.115 1996-12-08 08:38:58 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -10,6 +10,7 @@
 #include <linux/kernel.h>
 #include <linux/mm.h>
 #include <linux/malloc.h>
+#include <linux/vmalloc.h>
 #include <linux/init.h>
 
 #include <asm/page.h>
@@ -1024,7 +1025,7 @@ static void tsunami_flush_page_for_dma(unsigned long page)
 
 /* Tsunami has harvard style split I/D caches which do not snoop each other,
  * so we have to flush on-stack sig insns.  Only the icache need be flushed
- * since the Tsunami has write-back style caches.
+ * since the Tsunami has a write-through data cache.
  */
 static void tsunami_flush_sig_insns(struct mm_struct *mm, unsigned long insn_addr)
 {
@@ -2906,46 +2907,65 @@ static void srmmu_flush_hook(void)
 static void srmmu_vac_update_mmu_cache(struct vm_area_struct * vma,
 				       unsigned long address, pte_t pte)
 {
-#if 0
-	struct inode *inode;
-	struct vm_area_struct *vmaring;
 	unsigned long offset, vaddr;
 	unsigned long start;
 	pgd_t *pgdp;
 	pmd_t *pmdp;
 	pte_t *ptep;
 
-	if (!(vma->vm_flags & VM_WRITE) ||
-	    !(vma->vm_flags & VM_SHARED))
-		return;
+	if((vma->vm_flags & (VM_WRITE|VM_SHARED)) == (VM_WRITE|VM_SHARED)) {
+		struct vm_area_struct *vmaring;
+		struct inode *inode;
+		unsigned long flags;
+		int alias_found = 0;
 
-	inode = vma->vm_inode;
-	if (!inode)
-		return;
+		save_and_cli(flags);
 
-	offset = (address & PAGE_MASK) - vma->vm_start;
-	vmaring = inode->i_mmap; 
-	do {
-		vaddr = vmaring->vm_start + offset;
+		inode = vma->vm_inode;
+		if (!inode)
+			goto done;
+		offset = (address & PAGE_MASK) - vma->vm_start;
+		vmaring = inode->i_mmap; 
+		do {
+			vaddr = vmaring->vm_start + offset;
 
-		if ((vaddr ^ address) & vac_badbits) {
-			start = vma->vm_start;
-			while (start < vma->vm_end) {
-				pgdp = srmmu_pgd_offset(vma->vm_mm, start);
-				pmdp = srmmu_pmd_offset(pgdp, start);
-				ptep = srmmu_pte_offset(pmdp, start);
+			if ((vaddr ^ address) & vac_badbits) {
+				alias_found++;
+				start = vmaring->vm_start;
+				while (start < vmaring->vm_end) {
+					pgdp = srmmu_pgd_offset(vmaring->vm_mm, start);
+					if(!pgdp) goto next;
+					pmdp = srmmu_pmd_offset(pgdp, start);
+					if(!pmdp) goto next;
+					ptep = srmmu_pte_offset(pmdp, start);
+					if(!ptep) goto next;
 
-				flush_cache_page_to_uncache(start);
-				set_pte(ptep, __pte((pte_val(*ptep) &
-					      ~SRMMU_CACHE)));
-				flush_tlb_page_for_cbit(start);
-
-				start += PAGE_SIZE;
-			}
-			return;
-		}
-	} while ((vmaring = vmaring->vm_next_share) != inode->i_mmap);
+					if((pte_val(*ptep) & SRMMU_ET_MASK) == SRMMU_VALID) {
+#if 1
+						printk("Fixing USER/USER alias [%d:%08lx]\n",
+						       vmaring->vm_mm->context, start);
 #endif
+						flush_cache_page(vmaring, start);
+						set_pte(ptep, __pte((pte_val(*ptep) &
+								     ~SRMMU_CACHE)));
+						flush_tlb_page(vmaring, start);
+					}
+				next:
+					start += PAGE_SIZE;
+				}
+			}
+		} while ((vmaring = vmaring->vm_next_share) != inode->i_mmap);
+
+		if(alias_found && !(pte_val(pte) & _SUN4C_PAGE_NOCACHE)) {
+			pgdp = srmmu_pgd_offset(vma->vm_mm, address);
+			ptep = srmmu_pte_offset((pmd_t *) pgdp, address);
+			flush_cache_page(vma, address);
+			pte_val(*ptep) = (pte_val(*ptep) | _SUN4C_PAGE_NOCACHE);
+			flush_tlb_page(vma, address);
+		}
+	done:
+		restore_flags(flags);
+	}
 }
 
 static void hypersparc_exit_hook(void)
