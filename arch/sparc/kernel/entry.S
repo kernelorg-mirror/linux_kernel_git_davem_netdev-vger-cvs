@@ -17,6 +17,34 @@
 #include <asm/vaddrs.h>
 #include <asm/memreg.h>
 
+/* A debugging macro, it just prints a dot on the screen.  For now
+ * it is only used in the context switch code since it is so delicate
+ * I need to use the prom putchar() routines and reload the pointers
+ * every time.  This clobbers %l7 and %o0.
+ */
+#define DO_SPARC_DOT \
+	sethi	%hi(C_LABEL(romvec)), %l7; \
+	ld	[%l7 + %lo(C_LABEL(romvec))], %l7; \
+	ld	[%l7 + 0x54], %l7; \
+	or	%g0, '.', %o0; \
+	call	%l7; \
+	nop; \
+	nop; nop; nop; nop; nop; nop; nop; nop; nop; nop; nop; nop; \
+
+/* Another macro, the name speaks for itself. */
+#define DROP_THE_BOMB \
+	sethi	%hi(C_LABEL(romvec)), %l7;  \
+	ld	[%l7 + %lo(C_LABEL(romvec))], %l7;  \
+	ld	[%l7 + 0x74], %l7;  \
+	call	%l7;  \
+	nop;  \
+
+/* Turn off interrupts while we change contexts. Clobbers %l7 */
+#define TRAPS_OFF \
+	rd	%psr, %l7; \
+	andn	%l7, (PSR_ET), %l7; \
+	wr	%l7, 0x0, %psr; \
+
 /* Here are macros for routines we do often, this allows me to inline this
  * without making the code look real ugly. Well, the macro looks ugly too but
  * makes the trap entry code easier to understand.
@@ -258,7 +286,7 @@ my_trap_handler:
 sparc_timer:
 	sethi	%hi(TIMER_VADDR), %l4
 	or	%l4, %lo(TIMER_VADDR), %l4	! read the limit register
-	ld	[%l4 + 0xc], %l4		! to clear the interrupt
+	ld	[%l4 + 0x4], %l4		! to clear the interrupt
 	rd	%wim, %l4
 	or	%g0, 0x1, %l5
 	sll	%l5, %l0, %l5
@@ -315,12 +343,22 @@ st3:
 	wr	%l4, 0x0, %psr
 	wr	%l4, PSR_ET, %psr
 
-	std	%l0, [%sp + C_STACK + PT_PSR]
-	std	%l2, [%sp + C_STACK + PT_NPC]
-	
-	or	%g0, 14, %o0	
+	/* This is do_sparc_timer() inlined */
+	/* First, update kstat.irq[TIMER] */
+	sethi	%hi(C_LABEL(kstat) + 44), %o2
+	or	%o2, %lo(C_LABEL(kstat) + 44), %o2
+	ld	[%o2 + 0x28], %o1
+	add	%o1, 0x1, %o1
+	st	%o1, [%o2 + 0x28]
+	/* Calculate handler for timer and call it */
+	sethi	%hi(C_LABEL(irq_action)), %o1
+	or	%o1, %lo(C_LABEL(irq_action)), %o1
+	ld	[%o1 + 0xa0], %o2
+
+	/* Call the handler, first arg is irq, second is pt_regs */
+	or	%g0, 0xa, %o0
 	add	%sp, C_STACK, %o1
-	call	C_LABEL(do_sparc_timer)
+	call	%o2, 0
 	nop
 
 	or	%g0, %l7, %g1
@@ -561,7 +599,7 @@ fill_bad_stack:
 	wr	%l4, 0x0, %wim
 	ld	[%l6 + THREAD_KSP], %sp		! set to kernel stack pointer
 	wr	%l0, PSR_ET, %psr		! turn off traps
-	std	%l0, [%sp + C_STACK]		! set up thread_frame on stack
+	std	%l0, [%sp + C_STACK]		! set up thread_frame XXX
 	rd	%y, %l3
 	std	%l2, [%sp + C_STACK + 0x8]
 	or	%g0, 0x6, %o0			! so _sparc_trap knows what to do
@@ -974,22 +1012,58 @@ lss4:
 	add	%l5, %l4, %l5
 lss5:
 	st	%l5, [%l6 + THREAD_UWINDOWS]
-	bz	lss2
+	bz,a	lss2
 	sethi	%hi(C_LABEL(current)), %l6
 	TRAP_WIN_CLEAN
 	sethi	%hi(C_LABEL(current)), %l6
-	ld	[%l6 + %lo(C_LABEL(current))], %l6
-	sethi	%hi(PAGE_SIZE-176), %l5
 lss2:
-	or	%l5, %lo(PAGE_SIZE-176), %l5
+	/* Hop onto the kernel stack and cross fingers if trap from user */
+	ld	[%l6 + %lo(C_LABEL(current))], %l6
+	ld	[%l6 + TASK_KSTACK_PG], %l6
+	add	%l6, (PAGE_SIZE - 96 - 80), %l6
+	/* Align it on 8 byte boundary */
+	andn	%l6, 0x7, %l6
+	/* Wheee! */
+	or	%g0, %l6, %sp
 lss3:
-	/* setup pt_regs stack frame */
-	wr	%l0, PSR_ET, %psr
-	std	%l0, [%sp + C_STACK + PT_PSR]
+
+	/* setup pt_regs stack frame, leave ints off...
+	 * First save all but the current window onto the stack.
+	 * This means nwindows-2 saves and nwindows-2 restores.
+	 */
+	andn	%l0, PSR_PIL, %l5
+	wr	%l5, 0xf20, %psr	! no ints, traps on
+
+	.globl nop7
+	/* Flush windows */
+	save	%sp, -C_STACK, %sp
+	save	%sp, -C_STACK, %sp
+	save	%sp, -C_STACK, %sp
+	save	%sp, -C_STACK, %sp
+	save	%sp, -C_STACK, %sp
+nop7:	save	%sp, -C_STACK, %sp
+	restore
+	restore
+	restore
+	restore
+	restore
+	restore
+
+	rd	%psr, %l6
+	and	%l6, PSR_CWP, %l6		! only care about CWP
+	andn	%l0, PSR_CWP, %l0
+	or	%l0, %l6, %l0			! %l0 is now the new %psr
+	
+	std	%l0, [%sp + C_STACK + PT_PSR]	! save it away
 	rd	%y, %l3
 	std	%l2, [%sp + C_STACK + PT_NPC]
 
-	st	%g0, [%sp + C_STACK + PT_G0]
+	/* Put %wim in %g0 slot, a hack.  This way we ensure that %wim
+	 * sits right behind the current window in %psr, which is what
+	 * we want.
+	 */
+	rd	%wim, %l4
+	st	%l4, [%sp + C_STACK + PT_G0]
 	st	%g1, [%sp + C_STACK + PT_G1]
 	std	%g2, [%sp + C_STACK + PT_G2]
 	std	%g4, [%sp + C_STACK + PT_G4]
@@ -999,10 +1073,16 @@ lss3:
 	std	%i4, [%sp + C_STACK + PT_I4]
 	std	%i6, [%sp + C_STACK + PT_I6]
 
+	wr	%l0, PSR_ET, %psr /* Turn on traps + interrupts */
+	nop
+	nop
+
 	add	%sp, C_STACK, %o0
 	call	C_LABEL(do_sparc_syscall)
 	nop
-
+	
+	.globl C_LABEL(ret_sys_call)  /* exported for copy_process */
+C_LABEL(ret_sys_call):	 /* Child of a fork returns here */
 	/* dump the pt_regs back into their rightful places */
 	ldd	[%sp + C_STACK + PT_PSR], %l0
 	ldd	[%sp + C_STACK + PT_NPC], %l2
@@ -1017,15 +1097,19 @@ lss3:
 	ldd	[%sp + C_STACK + PT_I4], %i4
 	ldd	[%sp + C_STACK + PT_I6], %i6
 
-	/* advance the pc and npc past the trap instruction */
+	/* %i6 is our frame pointer, the restore done by the rett
+	 * instruction will automatically put us back on the users
+	 * stack.
+	 * Advance the pc and npc past the trap instruction, the copy_process()
+	 * code for fork() depends on this being done right before trap return.
+	 */
 	or	%l2, 0x0, %l5
 
 	or	%l5, 0x0, %l1    /* pc = npc */
 	add	%l5, 0x4, %l2    /* npc= npc+4 */
 
-	b	ret_trap_entry
 	wr	%l0, 0x0, %psr
-	
+	WRITE_PAUSE	
 
 /* Return from trap code.  I realized that I was duplicating a lot
  * of logic in the various trap handlers. Traps are off upon entry.
@@ -1144,124 +1228,138 @@ ret_trap_user:
 	jmp	%l1
 	rett	%l2
 
-/* Right before copy_thread() makes a mirror of the pt_regs onto
- * the childs stack we have to save some valuable state of the old
- * process for it to work correctly.  This expects the value of
- * 'current' in %o0 and thus should be the first argument.
- */
-	.globl C_LABEL(sparc_save_state)
-C_LABEL(sparc_save_state):
-	st	%o6, [%o0 + THREAD_USP]
-	sethi	%hi(1f - 8), %o1
-	or	%o1, %lo(1f - 8), %o1
-	st	%o1, [%o0 + THREAD_PC]
-	rd	%psr, %o1
-	st	%o1, [%o0 + THREAD_PSR]
-
-	/* flush windows */
-	save	%sp, -64, %sp
-	save	%sp, -64, %sp
-	save	%sp, -64, %sp
-	save	%sp, -64, %sp
-	save	%sp, -64, %sp
-	save	%sp, -64, %sp
-	save	%sp, -64, %sp
-	restore
-	restore
-	restore
-	restore
-	restore
-	restore
-	ret
-	restore
-
-1:
-	or	%g0, 0x1, %i0
-	ret
-	restore
-
-/* A debugging macro, it just prints a dot on the screen.  For now
- * it is only used in the context switch code since it is so delicate
- * I need to use the prom putchar() routines and reload the pointers
- * every time.  This clobbers %l7 and %o0.
- */
-#define DO_SPARC_DOT \
-	sethi	%hi(C_LABEL(romvec)), %l7; \
-	ld	[%l7 + %lo(C_LABEL(romvec))], %l7; \
-	ld	[%l7 + 0x54], %l7; \
-	or	%g0, '.', %o0; \
-	call	%l7; \
-	nop; \
-
-/* Another macro, the name speaks for itself. */
-#define DROP_THE_BOMB \
-	sethi	%hi(C_LABEL(romvec)), %l7;  \
-	ld	[%l7 + %lo(C_LABEL(romvec))], %l7;  \
-	ld	[%l7 + 0x74], %l7;  \
-	call	%l7;  \
-	nop;  \
-
-/* Turn off interrupts while we change contexts. Clobbers %l7 */
-#define TRAPS_OFF \
-	rd	%psr, %l7; \
-	andn	%l7, PSR_ET, %l7; \
-	wr	%l7, 0x0, %psr; \
-
 /* Context switch code.  I don't feel like playing around with
  * inline gcc-assembly to do this right, so here it is.  The new
  * process's task_struct ptr is passed in %o0.
  *
  * This is still work in progress. (ie. it don't work)
+ * ONLY MAKE PROM CALLS FOR DIAGNOSTICS WHEN TRAPS ARE ON!!!!!
+ *
+ * First successful task switch 05/13/95 21:52:37
+ *
  */
 	.align 4
 	.globl C_LABEL(sparc_switch_to)
 C_LABEL(sparc_switch_to):
-	or	%g0, %g0, %l7         /* debugging counter */
-	DROP_THE_BOMB /* AIEEE */
-	sethi	%hi(C_LABEL(current)), %l5
-	st	%o0, [%l5 + %lo(C_LABEL(current))]
 	or	%g0, %o0, %l5
-	ld	[%l5 + THREAD_PSR], %l0
-	wr	%l0, (0xa00 | PSR_ET), %psr
-	ld	[%l5 + THREAD_WIM], %l1
-	or	%g0, 0x1, %l2
-	sll	%l2, %l1, %l1
-	wr	%l1, 0x0, %wim
-	wr	%l0, PSR_ET, %psr
+	sethi	%hi(C_LABEL(current)), %l6
+	ld	[%l6 + %lo(C_LABEL(current))], %l6
+	rd	%psr, %l0
+
+	or	%g0, %l0, %l4
+	andn	%l0, PSR_PIL, %l0   /* turn off IRQ level bits leave PSR_ET on */
+
+	wr	%l0, 0xf00, %psr    /* NO interrupts */
+	nop
+	nop
+	nop
+
+	/* Save state of old process */
+	.globl rnop7
+	save	%sp, -C_STACK, %sp
+	save	%sp, -C_STACK, %sp
+	save	%sp, -C_STACK, %sp
+	save	%sp, -C_STACK, %sp
+	save	%sp, -C_STACK, %sp
+rnop7:	save	%sp, -C_STACK, %sp
+	restore
+	restore
+	restore
+	restore
+	restore
+	restore
+
+	rd	%psr, %l3
+	and	%l3, PSR_CWP, %l3		! only care about CWP bits now
+	andn	%l0, PSR_CWP, %l0		! integrate with old %psr
+	or	%l3, %l0, %l0
 	
-	/* load up the register window */
-	ld	[%l5 + THREAD_KSP], %sp
-	ld	[%l5 + THREAD_PC], %o7
-	ldd	[%sp + 0x0], %l0
-	ldd	[%sp + 0x8], %l2
-	ldd	[%sp + 0x10], %l4
-	ldd	[%sp + 0x18], %l6
-	ldd	[%sp + 0x20], %i0
-	ldd	[%sp + 0x28], %i2
-	ldd	[%sp + 0x30], %i4
-	ldd	[%sp + 0x38], %i6
-	DO_SPARC_DOT /* 3 */
+	st	%l0, [%sp + C_STACK + PT_PSR]	! save new %psr
+	st	%o7, [%sp + C_STACK + PT_PC]	! save return PC
+	add	%o7, 0x4, %l3
+	st	%l3, [%sp + C_STACK + PT_NPC]   ! and NPC
 
-#if 0 /* later... */
-	sethi	%hi(PSR_EF|PSR_EC), %l4
-	or	%l4, %lo(PSR_EF|PSR_EC), %l4
-	andn	%l0, %l4, %l0
-#endif /* later... */
+	rd	%y, %l3
+	st	%l3, [%sp + C_STACK + PT_Y]	! save %y
 
-	ld	[%l5 + THREAD_Y], %l3
-	wr	%l3, 0x0, %y
+	/* Save the %wim into %g0 slot, ensures that it sits behind CWP */
+	rd	%wim, %l3
+	st	%l3, [%sp + C_STACK + PT_G0]	! save new %wim
+	st	%g1, [%sp + C_STACK + PT_G1]
+	std	%g2, [%sp + C_STACK + PT_G2]
+	std	%g4, [%sp + C_STACK + PT_G4]
+	std	%g6, [%sp + C_STACK + PT_G6]
+	std	%i0, [%sp + C_STACK + PT_I0]
+	std	%i2, [%sp + C_STACK + PT_I2]
+	std	%i4, [%sp + C_STACK + PT_I4]
+	std	%i6, [%sp + C_STACK + PT_I6]
 
-	DO_SPARC_DOT /* 4 */
+	wr	%l0, (0xf20), %psr		! no traps, no intrs
+	nop
+	nop
+	nop
+
+	/* TRAPS ARE OFF, NO PROM CALLS WHATSOEVER FOR DEBUGGING!!! */
+	/* SO what we do is we put an imperical constant in %g2 and
+	 * a 'counter' in %g1 which we increment after every instruction
+	 * so we can figure out where the thing prom panics.  Then at the
+	 * prom prompt we print out the saved registers.  To drop into the
+	 * prom and look at the registers just execute 7 saves since that
+	 * will induce a window trap before the last one and traps are off,
+	 * thus a watchdog reset will occur.
+	 */
+
+	/* Grrr, this is hairy... be careful, again NO PROM CALLS YET! */
+	/* Load up the new 'current' */
+	sethi	%hi(C_LABEL(current)), %g1
+	st	%l5, [%g1 + %lo(C_LABEL(current))]
+	
+	/* Load up new processes stack, we always switch onto the kernel stack */
+	/* Be CAREFUL, use globals for temporaries, because after we change the
+	 * %psr the window could change and you will most likely be accessing
+	 * different outs, ins, and locals than you origionally were.
+	 */
+	or	%g0, %l5, %g6
+	ld	[%l5 + THREAD_KSP], %g3
+
+	/* New procs %psr */
+	ld	[%g3 + C_STACK + PT_PSR], %g4
+	wr	%g4, 0xf00, %psr         /* No ints, no traps */
+	WRITE_PAUSE
+
+	/* We could be in a different window NOW. Assume nothing about the
+	 * current set of in, out and local registers.
+	 */
+
+	/* New procs %wim */
+	ld	[%g3 + C_STACK + PT_G0], %l4 /* %wim is here */
+	st	%l4, [%g6 + THREAD_WIM]      /* Update tss */
+	wr	%l4, 0x0, %wim               /* Use it */
+	WRITE_PAUSE
+
+	/* Finally, load the stack */
+	or	%g0, %g3, %sp
+
+	/* We are now sane, we have a good stack and our state is reflected
+	 * properly in 'current'.  Let it rip.
+	 */
+	wr	%g4, 0xf20, %psr  /* Traps on, no interrupts. */
+	WRITE_PAUSE
+	
+	sethi	%hi(C_LABEL(current)), %o0
+	ld	[%o0 + %lo(C_LABEL(current))], %o0
+	ld	[%o0 + THREAD_PC], %o7 /* Setup return address */
+
 	/* cross fingers */
 	retl
 	nop
 
 /* The following two things point to window management tables. The first
-   one is used to quickly look up how many user windows there are from
-   trap-land. The second is used in a trap handler to determine if a rett
-   instruction will land us smack inside the invalid window that possibly
-   the trap was called to fix-up.
-*/
+ * one is used to quickly look up how many user windows there are from
+ * trap-land. The second is used in a trap handler to determine if a rett
+ * instruction will land us smack inside the invalid window that possibly
+ * the trap was called to fix-up.
+ */
 
 /* For now these are static tables geared for a 7 window sparc. */
 
