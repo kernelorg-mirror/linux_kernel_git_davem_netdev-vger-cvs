@@ -38,6 +38,7 @@
 #include <asm/io.h>
 #include <asm/pgtable.h>
 #include <asm/ide.h>
+#include <asm/cache.h>
 
 #ifdef CONFIG_SOUND
 #include <../drivers/sound/sound_config.h>
@@ -93,7 +94,7 @@ prep_get_cpuinfo(char *buffer)
 	len += sprintf(buffer+len,"\n");
 
 	len += sprintf(buffer+len,"L2\t\t: ");
-	switch(*((UCHAR *)CPUCRBA) & L2CACHE_MASK)
+	switch(*((unsigned char *)CACHECRBA) & L2CACHE_MASK)
 	{
 	case L2CACHE_512KB:
 		len += sprintf(buffer+len,"512kb\n");
