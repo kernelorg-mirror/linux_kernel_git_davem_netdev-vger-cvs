@@ -12,6 +12,7 @@
 
 static inline void switch_mm(struct mm_struct *prev, struct mm_struct *next, struct task_struct *tsk, unsigned cpu)
 {
+
 	if (prev != next) {
 		/*
 		 * Re-load LDT if necessary
