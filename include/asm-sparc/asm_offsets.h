@@ -164,6 +164,8 @@
 #define ASIZ_task_last_processor	0x00000004
 #define AOFF_task_lock_depth	0x00000588
 #define ASIZ_task_lock_depth	0x00000004
+#define AOFF_task_sigmask_lock	0x0000058c
+#define ASIZ_task_sigmask_lock	0x00000001
 #define AOFF_mm_count	0x00000000
 #define ASIZ_mm_count	0x00000004
 #define AOFF_mm_pgd	0x00000004
@@ -204,9 +206,7 @@
 #define ASIZ_mm_def_flags	0x00000004
 #define AOFF_mm_mmap	0x0000004c
 #define ASIZ_mm_mmap	0x00000004
-#define AOFF_mm_mmap_avl	0x00000050
-#define ASIZ_mm_mmap_avl	0x00000004
-#define AOFF_mm_mmap_sem	0x00000054
+#define AOFF_mm_mmap_sem	0x00000050
 #define ASIZ_mm_mmap_sem	0x0000000c
 #define AOFF_thread_uwinmask	0x00000000
 #define ASIZ_thread_uwinmask	0x00000004

@@ -157,8 +157,7 @@ struct mm_struct {
 	unsigned long arg_start, arg_end, env_start, env_end;
 	unsigned long rss, total_vm, locked_vm;
 	unsigned long def_flags;
-	struct vm_area_struct * mmap;
-	struct vm_area_struct * mmap_avl;
+	struct vm_area_struct *mmap, *mmap_cache;
 	struct semaphore mmap_sem;
 };
 
@@ -171,7 +170,7 @@ struct mm_struct {
 		0, 0, 0, 0, \
 		0, 0, 0, \
 		0, \
-		&init_mmap, &init_mmap, MUTEX }
+		&init_mmap, NULL, MUTEX }
 
 struct signal_struct {
 	atomic_t		count;
