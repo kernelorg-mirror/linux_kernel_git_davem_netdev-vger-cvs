@@ -1,4 +1,4 @@
-/* $Id: su.c,v 1.25 1999-08-31 06:58:20 davem Exp $
+/* $Id: su.c,v 1.26 1999-08-31 16:52:53 zaitcev Exp $
  * su.c: Small serial driver for keyboard/mouse interface on sparc32/PCI
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -2214,7 +2214,7 @@ done:
  */
 static __inline__ void __init show_su_version(void)
 {
-	char *revision = "$Revision: 1.25 $";
+	char *revision = "$Revision: 1.26 $";
 	char *version, *p;
 
 	version = strchr(revision, ' ');
@@ -2251,7 +2251,7 @@ autoconfig(struct su_struct *info)
 	for_each_ebus(ebus) {
 		for_each_ebusdev(dev, ebus) {
 			if (dev->prom_node == info->port_node) {
-				info->port = dev->resource[0].start;
+				info->port = dev->base_address[0];
 				info->irq = dev->irqs[0];
 				goto ebus_done;
 			}

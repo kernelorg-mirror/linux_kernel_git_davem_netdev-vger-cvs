@@ -1,4 +1,4 @@
-/* $Id: pcikbd.c,v 1.32 1999-08-31 06:58:11 davem Exp $
+/* $Id: pcikbd.c,v 1.33 1999-08-31 16:52:48 zaitcev Exp $
  * pcikbd.c: Ultra/AX PC keyboard support.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -516,7 +516,7 @@ void __init pcikbd_init_hw(void)
 		return;
 
 found:
-		pcikbd_iobase = child->resource[0].start;
+		pcikbd_iobase = child->base_address[0];
 		pcikbd_irq = child->irqs[0];
 		if (request_irq(pcikbd_irq, &pcikbd_interrupt,
 				SA_SHIRQ, "keyboard", (void *)pcikbd_iobase)) {
@@ -550,7 +550,7 @@ ebus_done:
 	if (!edev)
 		pcibeep_iobase = (pcikbd_iobase & ~(0xffffff)) | 0x722000;
 	else
-		pcibeep_iobase = edev->resource[0].start;
+		pcibeep_iobase = edev->base_address[0];
 
 	kd_mksound = pcikbd_kd_mksound;
 	printk("8042(speaker): iobase[%016lx]%s\n", pcibeep_iobase,
@@ -956,7 +956,7 @@ int __init pcimouse_init(void)
 		return -ENODEV;
 
 found:
-		pcimouse_iobase = child->resource[0].start;
+		pcimouse_iobase = child->base_address[0];
 		pcimouse_irq = child->irqs[0];
 	}
 
