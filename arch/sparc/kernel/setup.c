@@ -135,7 +135,6 @@ boot_flags_init(char *commands)
 extern void register_console(void (*proc)(const char *));
 extern void load_mmu(void);
 extern int prom_probe_memory(void);
-extern int sbus_initted;
 extern void probe_mmu(int node);
 extern void get_idprom(void);
 extern void srmmu_patch_fhandlers(void);
@@ -157,7 +156,6 @@ void setup_arch(char **cmdline_p,
 	int counter, total, i, node;
 	char devtype[64];
 
-	sbus_initted=0;
 	node = 0;
 	sparc_ttable = (struct tt_entry *) &start;
 
