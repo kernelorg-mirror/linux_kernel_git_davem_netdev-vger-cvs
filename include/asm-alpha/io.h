@@ -133,15 +133,11 @@ extern void		_outl (unsigned int l,unsigned long port);
 extern unsigned long	_readb(unsigned long addr);
 extern unsigned long	_readw(unsigned long addr);
 extern unsigned long	_readl(unsigned long addr);
+extern unsigned long	_readq(unsigned long addr);
 extern void		_writeb(unsigned char b, unsigned long addr);
 extern void		_writew(unsigned short b, unsigned long addr);
 extern void		_writel(unsigned int b, unsigned long addr);
-#ifdef __HAVE_PLAT_READQ
-extern unsigned long	_readq(unsigned long addr);
-#endif
-#ifdef __HAVE_PLAT_WRITEQ
 extern void		_writeq(unsigned long b, unsigned long addr);
-#endif
 
 /*
  * The platform header files may define some of these macros to use
@@ -212,7 +208,7 @@ extern inline void iounmap(void *addr)
 #ifndef readl
 # define readl(a)	_readl((unsigned long)(a))
 #endif
-#if defined(__HAVE_PLAT_READQ) && !defined(readq)
+#ifndef readq
 # define readq(a)	_readq((unsigned long)(a))
 #endif
 #ifndef writeb
@@ -224,7 +220,7 @@ extern inline void iounmap(void *addr)
 #ifndef writel
 # define writel(v,a)	_writel((v),(unsigned long)(a))
 #endif
-#if defined(__HAVE_PLAT_WRITEQ) && !defined(writeq)
+#ifndef writeq
 # define writeq(v,a)	_writeq((v),(unsigned long)(a))
 #endif
 
@@ -241,11 +237,11 @@ extern void _memset_c_io(unsigned long, unsigned long, long);
   _memcpy_fromio((to),(unsigned long)(from),(len))
 #define memcpy_toio(to,from,len) \
   _memcpy_toio((unsigned long)(to),(from),(len))
-#define memset_io(addr,c,len)	 \
+#define memset_io(addr,c,len) \
   _memset_c_io((unsigned long)(addr),0x0101010101010101UL*(u8)(c),(len))
 
 #define __HAVE_ARCH_MEMSETW_IO
-#define memsetw_io(addr,c,len)	 \
+#define memsetw_io(addr,c,len) \
   _memset_c_io((unsigned long)(addr),0x0001000100010001UL*(u16)(c),(len))
 
 /*

@@ -20,7 +20,7 @@ extern void * __memcpy(void *, const void *, size_t);
 
 #define __HAVE_ARCH_MEMSET
 extern void * __constant_c_memset(void *, unsigned long, size_t);
-extern void * __memset(void *, unsigned char, size_t);
+extern void * __memset(void *, int, size_t);
 
 #if __GNUC__ > 2 || __GNUC_MINOR__ >= 91
 #define memset(s, c, n)							    \
@@ -51,8 +51,8 @@ extern void * __memset(void *, unsigned char, size_t);
 #define __HAVE_ARCH_MEMSETW
 extern void * __memsetw(void *dest, unsigned short, size_t count);
 
-#define memsetw(s, c, n) \
-(__builtin_constant_p(c)                                                \
+#define memsetw(s, c, n)						 \
+(__builtin_constant_p(c)						 \
  ? __constant_c_memset((s),0x0001000100010001UL*(unsigned short)(c),(n)) \
  : __memsetw((s),(c),(n)))
 

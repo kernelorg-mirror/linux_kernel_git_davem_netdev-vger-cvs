@@ -493,22 +493,19 @@ extern inline unsigned long __readl(unsigned long addr)
 	return *(vuip) (addr + CIA_DENSE_MEM);
 }
 
+extern inline unsigned long __readq(unsigned long addr)
+{
+	return *(vulp) (addr + CIA_DENSE_MEM);
+}
+
 extern inline void __writel(unsigned int b, unsigned long addr)
 {
 	*(vuip) (addr + CIA_DENSE_MEM) = b;
 }
 
-#define __HAVE_PLAT_READQ
-#define __HAVE_PLAT_WRITEQ
-
-extern inline unsigned long __readq(unsigned long addr)
-{
-        return *(vulp) (addr + CIA_DENSE_MEM);
-}
-
 extern inline void __writeq(unsigned long b, unsigned long addr)
 {
-        *(vulp) (addr + CIA_DENSE_MEM) = b;
+	*(vulp) (addr + CIA_DENSE_MEM) = b;
 }
 
 #define inb(port) \
@@ -518,15 +515,15 @@ extern inline void __writeq(unsigned long b, unsigned long addr)
 (__builtin_constant_p((port))?__outb((x),(port)):_outb((x),(port)))
 
 #define readl(a)	__readl((unsigned long)(a))
-#define writel(v,a)	__writel((v),(unsigned long)(a))
-
 #define readq(a)	__readq((unsigned long)(a))
+#define writel(v,a)	__writel((v),(unsigned long)(a))
 #define writeq(v,a)	__writeq((v),(unsigned long)(a))
 
 #undef vuip
 #undef vulp
 
-extern unsigned long cia_init (unsigned long mem_start, unsigned long mem_end);
+extern unsigned long cia_init (unsigned long mem_start,
+				 unsigned long mem_end);
 
 #endif /* __KERNEL__ */
 
