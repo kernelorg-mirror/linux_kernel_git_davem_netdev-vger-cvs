@@ -118,7 +118,7 @@ int probe_opl3sa_wss(struct address_info *hw_config)
 
 	if (check_region(hw_config->io_base, 8))
 	{
-		printk("OPL3-SA: MSS I/O port conflict (%x)\n", hw_config->io_base);
+		printk(KERN_ERR "OPL3-SA: MSS I/O port conflict (%x)\n", hw_config->io_base);
 		return 0;
 	}
 	opl3sa_osp = hw_config->osp;
