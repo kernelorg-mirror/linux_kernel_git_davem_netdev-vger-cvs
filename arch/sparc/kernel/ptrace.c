@@ -132,7 +132,7 @@ repeat:
 		goto repeat;
 	}
 /* this is a hack for non-kernel-mapped video buffers and similar */
-	flush_cache_page(vma, page);
+	flush_cache_page(vma, addr);
 	if (page < high_memory) {
 		*(unsigned long *) (page + (addr & ~PAGE_MASK)) = data;
 		flush_page_to_ram(page);
@@ -140,7 +140,7 @@ repeat:
 /* we're bypassing pagetables, so we have to set the dirty bit ourselves */
 /* this should also re-instate whatever read-only mode there was before */
 	set_pte(pgtable, pte_mkdirty(mk_pte(page, vma->vm_page_prot)));
-	flush_tlb_page(vma, page);
+	flush_tlb_page(vma, addr);
 }
 
 static struct vm_area_struct * find_extend_vma(struct task_struct * tsk,
@@ -460,7 +460,7 @@ failure:
 }
 
 /* #define ALLOW_INIT_TRACING */
-/* #define DEBUG_PTRACE /**/
+/* #define DEBUG_PTRACE */
 
 #ifdef DEBUG_PTRACE
 char *pt_rq [] = {
@@ -800,8 +800,8 @@ asmlinkage void do_ptrace(struct pt_regs *regs)
 				pt_error_return(regs, EINVAL);
 				return;
 			}
-			printk ("Original: %x %x\n", child->tss.kregs->pc, child->tss.kregs->npc);
-			printk ("Continuing with %x %x\n", addr, addr+4);
+			printk ("Original: %lx %xl\n", child->tss.kregs->pc, child->tss.kregs->npc);
+			printk ("Continuing with %lx %lx\n", addr, addr+4);
 			child->tss.kregs->pc = addr;
 			child->tss.kregs->npc = addr + 4;
 		}
