@@ -10,8 +10,6 @@
 #include <linux/net.h>
 #include <linux/fs.h>
 
-#define CONFIG_UNIX		/* always present...	*/
-
 #ifdef	CONFIG_UNIX
 #include <linux/un.h>
 #include <net/af_unix.h>
