@@ -13,8 +13,8 @@
 
 /* this will do for now - Cort */
 char *avail_ram = (char *) 0x00800000; /* start with 8M */
-/* assume 14M max since this is where we copy the initrd to -- Cort */
-char *end_avail = (char *) 0x00d00000; 
+/* assume 15M max since this is where we copy the initrd to -- Cort */
+char *end_avail = (char *) 0x00f00000; 
 
 RESIDUAL hold_residual;
 unsigned long initrd_start = 0, initrd_end = 0;
@@ -255,11 +255,8 @@ unsigned long
 decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, RESIDUAL *residual)
 {
 	int timer;
-	unsigned long start;
+	extern unsigned long start;
 	char *cp, ch;
-	Elf32_Ehdr *eh;
-	Elf32_Shdr *sh, *strtab_shdr;
-	char *strtab;
 	unsigned long i;
 	
 	
@@ -277,11 +274,19 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
 	vga_init(0xC0000000);
 	/*clear_screen();*/
 
+	puts("loaded at:    "); puthex(load_addr);
+	puts(" "); puthex((unsigned long)(load_addr + (4*num_words))); puts("\n");
+	
+	puts("relocated to: "); puthex((unsigned long)&start);
+	puts(" "); puthex((unsigned long)((unsigned long)&start + (4*num_words))); puts("\n");
+	
 	zimage_start = (char *)(load_addr - 0x10000 + ZIMAGE_OFFSET);
 	zimage_size = ZIMAGE_SIZE;
+	puts("zimage at:    "); puthex((unsigned long)zimage_start);
+	puts(" "); puthex((unsigned long)(zimage_size+zimage_start)); puts("\n");
 
 	if ( INITRD_OFFSET )
-		initrd_start = initrd_start - 0x10000 + INITRD_OFFSET;
+		initrd_start = load_addr - 0x10000 + INITRD_OFFSET;
 	else
 		initrd_start = 0;
 	initrd_end = INITRD_SIZE + initrd_start;
@@ -289,14 +294,17 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
 	/* relocate initrd */
 	if ( initrd_start )
 	{
-		memcpy ((void *)0x00D00000,(void *)initrd_start,
-			initrd_end - initrd_start );
-		initrd_end = 0x00D00000 + initrd_end - initrd_start;
-		initrd_start = 0x00D00000;
+		puts("initrd at:    "); puthex(initrd_start);
+		puts(" "); puthex(initrd_end); puts("\n");
+		
+		memcpy ((void *)0x00f00000,(void *)initrd_start,
+			INITRD_SIZE );
+		initrd_end = 0x00f00000 + INITRD_SIZE;
+		initrd_start = 0x00f00000;
 		puts("Moved initrd to: "); puthex(initrd_start);
 		puts(" "); puthex(initrd_end); puts("\n");
 	}
-
+	
 	CRT_tstc();  /* Forces keyboard to be initialized */
 	puts("\nLinux/PPC load: ");
 	timer = 0;
