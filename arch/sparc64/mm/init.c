@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.192 2001-09-25 20:21:48 kanoj Exp $
+/*  $Id: init.c,v 1.193 2001-09-25 22:47:35 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996-1999 David S. Miller (davem@caip.rutgers.edu)
@@ -892,13 +892,13 @@ struct pgtable_cache_struct pgt_quicklists;
  * range will see the newly initialized data rather than the garbage.
  */
 #if (L1DCACHE_SIZE > PAGE_SIZE)			/* is there D$ aliasing problem */
-#define D$ALIAS_SHIFT	1
+#define DC_ALIAS_SHIFT	1
 #else
-#define D$ALIAS_SHIFT	0
+#define DC_ALIAS_SHIFT	0
 #endif
 pte_t *pte_alloc_one(struct mm_struct *mm, unsigned long address)
 {
-	struct page *page = alloc_pages(GFP_KERNEL, D$ALIAS_SHIFT);
+	struct page *page = alloc_pages(GFP_KERNEL, DC_ALIAS_SHIFT);
 	unsigned long color = VPTE_COLOR(address);
 
 	if (page) {
@@ -910,7 +910,7 @@ pte_t *pte_alloc_one(struct mm_struct *mm, unsigned long address)
 		set_page_count((page + 1), 1);
 #endif
 		paddr = (unsigned long) page_address(page);
-		memset((char *)paddr, 0, (PAGE_SIZE << D$ALIAS_SHIFT));
+		memset((char *)paddr, 0, (PAGE_SIZE << DC_ALIAS_SHIFT));
 
 		if (!color) {
 			pte = (pte_t *) paddr;
