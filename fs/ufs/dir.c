@@ -151,12 +151,7 @@ revalidate:
 		offset = 0;
 		brelse (bh);
 	}
-#if 0 /* XXX */
-	if (!IS_RDONLY(inode)) {
-		inode->i_atime = CURRENT_TIME;
-		inode->i_dirt = 1;
-	}
-#endif /* XXX */
+	UPDATE_ATIME(inode);
 	return 0;
 }
 
