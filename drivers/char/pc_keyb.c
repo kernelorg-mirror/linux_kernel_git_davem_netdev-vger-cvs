@@ -168,7 +168,7 @@ __initfunc(static void initialize_kbd(void))
 
 #endif /* INIT_KBD */
 
-unsigned char kbd_read_mask = 0x01;	/* modified by psaux.c */
+unsigned char kbd_read_mask = KBD_STAT_OBF; /* Modified by psaux.c */
 
 /* used only by send_data - set by keyboard_interrupt */
 static volatile unsigned char reply_expected = 0;

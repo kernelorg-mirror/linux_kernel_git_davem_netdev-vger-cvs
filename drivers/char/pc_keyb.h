@@ -16,6 +16,13 @@
 #define KBD_TIMEOUT 0x100000		/* Timeout for sending of commands */
 
 /*
+ *	Internal variables of the driver
+ */
+
+extern unsigned char kbd_read_mask;
+extern unsigned char aux_device_present;
+
+/*
  *	Keyboard Controller Registers
  */
 
@@ -30,8 +37,8 @@
 #define KBD_CCMD_READ_MODE	0x20	/* Read mode bits */
 #define KBD_CCMD_WRITE_MODE	0x60	/* Write mode bits */
 #define KBD_CCMD_GET_VERSION	0xA1	/* Get controller version */
-#define KBD_CCMD_DISABLE_MOUSE	0xA7	/* Disable mouse interface */
-#define KBD_CCMD_ENABLE_MOUSE	0xA8	/* Enable mouse interface */
+#define KBD_CCMD_MOUSE_DISABLE	0xA7	/* Disable mouse interface */
+#define KBD_CCMD_MOUSE_ENABLE	0xA8	/* Enable mouse interface */
 #define KBD_CCMD_TEST_MOUSE	0xA9	/* Mouse interface test */
 #define KBD_CCMD_SELF_TEST	0xAA	/* Controller self test */
 #define KBD_CCMD_KBD_TEST	0xAB	/* Keyboard interface test */
@@ -70,6 +77,8 @@
 #define KBD_STAT_GTO 		0x40	/* General receive/xmit timeout */
 #define KBD_STAT_PERR 		0x80	/* Parity error */
 
+#define AUX_STAT_OBF (KBD_STAT_OBF | KBD_STAT_MOUSE_OBF)
+
 /*
  *	Controller Mode Register Bits
  */
@@ -82,3 +91,17 @@
 #define KBD_MODE_DISABLE_MOUSE	0x20	/* Disable mouse interface */
 #define KBD_MODE_KCC 		0x40	/* Scan code conversion to PC format */
 #define KBD_MODE_RFU		0x80
+
+/*
+ *	Mouse Commands
+ */
+
+#define AUX_SET_RES		0xE8	/* Set resolution */
+#define AUX_SET_SCALE11		0xE6	/* Set 1:1 scaling */
+#define AUX_SET_SCALE21		0xE7	/* Set 2:1 scaling */
+#define AUX_GET_SCALE		0xE9	/* Get scaling factor */
+#define AUX_SET_STREAM		0xEA	/* Set stream mode */
+#define AUX_SET_SAMPLE		0xF3	/* Set sample rate */
+#define AUX_ENABLE_DEV		0xF4	/* Enable aux device */
+#define AUX_DISABLE_DEV		0xF5	/* Disable aux device */
+#define AUX_RESET		0xFF	/* Reset aux device */
