@@ -2457,7 +2457,7 @@ static int ace_close(struct net_device *dev)
  * For now, let it stay here.
  */
 
-#if defined(CONFIG_HIGHMEM) && MAX_SKB_FRAGS
+#if defined(CONFIG_X86) && defined(CONFIG_HIGHMEM) && MAX_SKB_FRAGS
 #ifndef DUMMY_PCI_UNMAP
 #error Sorry, cannot DMA from high memory on this architecture.
 #endif

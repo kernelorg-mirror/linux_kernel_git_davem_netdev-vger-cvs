@@ -589,7 +589,7 @@ struct ace_info {
 	aceaddr	stats2_ptr;
 };
 
-#ifdef __i386__
+#if defined(CONFIG_X86) || defined(CONFIG_PPC)
 /* Intel has null pci_unmap_single, no reasons to remember mapping. */
 #define DUMMY_PCI_UNMAP
 #endif
