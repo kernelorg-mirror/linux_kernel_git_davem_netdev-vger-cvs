@@ -1,4 +1,4 @@
-/* $Id: irq.c,v 1.32 1997-08-11 03:42:56 davem Exp $
+/* $Id: irq.c,v 1.33 1997-08-11 14:35:32 davem Exp $
  * irq.c: UltraSparc IRQ handling/init/registry.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -27,8 +27,10 @@
 #include <asm/smp.h>
 #include <asm/hardirq.h>
 #include <asm/softirq.h>
+
 #ifdef CONFIG_PCI
-#include <asm/psycho.h>
+#include <linux/pci.h>
+#include <asm/pbm.h>
 #endif
 
 /* Internal flag, should not be visible elsewhere at all. */
@@ -237,17 +239,16 @@ unsigned char psycho_ino_to_pil[] = {
 
 /* INO number to IMAP register offset for PSYCHO external IRQ's.
  */
-#define offset(x) ((unsigned long)(&(((struct psycho_regs *)0)->x)))
+#define psycho_offset(x) ((unsigned long)(&(((struct psycho_regs *)0)->x)))
 
-#define psycho_imap_offset(ino)						\
-	((ino & 0x20) ? (offset(imap_scsi) + (((ino) & 0x1f) << 3)) :	\
-			(offset(imap_a_slot0) + (((ino) & 0x3c) << 1)))
+#define psycho_imap_offset(ino)							\
+	((ino & 0x20) ? (psycho_offset(imap_scsi) + (((ino) & 0x1f) << 3)) :	\
+			(psycho_offset(imap_a_slot0) + (((ino) & 0x3c) << 1)))
 
-#define psycho_iclr_offset(ino)						\
-	((ino & 0x20) ? (offset(iclr_scsi) + (((ino) & 0x1f) << 3)) :	\
-			(offset(iclr_a_slot0[0]) + (((ino) & 0x1f) << 3)))
+#define psycho_iclr_offset(ino)							\
+	((ino & 0x20) ? (psycho_offset(iclr_scsi) + (((ino) & 0x1f) << 3)) :	\
+			(psycho_offset(iclr_a_slot0[0]) + (((ino) & 0x1f) << 3)))
 
-#undef offset
 #endif
 
 /* Now these are always passed a true fully specified sun4u INO. */
@@ -335,7 +336,9 @@ static void get_irq_translations(int *cpu_irq,
 #ifdef CONFIG_PCI
 	if(SA_BUS(flags) == SA_PCI) {
 		struct pci_bus *pbusp = busp;
-		struct psycho_regs *pregs = pbusp->iommu->psycho_regs;
+		struct linux_pbm_info *pbm = pbusp->sysdata;
+		struct psycho_regs *pregs = pbm->parent->psycho_regs;
+		unsigned long offset;
 
 		*cpu_irq = psycho_ino_to_pil[irq & 0x3f];
 		if(*cpu_irq == 0) {
@@ -350,7 +353,8 @@ static void get_irq_translations(int *cpu_irq,
 		}
 		offset += ((unsigned long)pregs);
 		*imap = ((unsigned int *)offset) + 1;
-		*iclr = ((unsigned long)pregs) + psycho_imap_offset(irq);
+		*iclr = (unsigned int *)
+			(((unsigned long)pregs) + psycho_imap_offset(irq));
 		return;
 	}
 #endif

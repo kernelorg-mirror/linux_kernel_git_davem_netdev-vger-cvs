@@ -1,16 +1,20 @@
-/* $Id: ranges.c,v 1.4 1997-08-08 04:25:46 davem Exp $
+/* $Id: ranges.c,v 1.5 1997-08-11 14:35:50 davem Exp $
  * ranges.c: Handle ranges in newer proms for obio/sbus.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
  */
 
+#include <linux/config.h>
 #include <linux/init.h>
 #include <asm/openprom.h>
 #include <asm/oplib.h>
 #include <asm/sbus.h>
 #include <asm/fhc.h>
 #include <asm/system.h>
+#ifdef CONFIG_PCI
+#include <asm/pbm.h>
+#endif
 
 struct linux_prom_ranges promlib_obio_ranges[PROMREG_MAX];
 int num_obio_ranges;
@@ -82,6 +86,16 @@ void prom_apply_central_ranges(struct linux_central *central,
 				 central->num_central_ranges);
 }
 
+#ifdef CONFIG_PCI
+void prom_apply_pbm_ranges(struct linux_pbm_info *pbm,
+			   struct linux_prom_registers *regs, int nregs)
+{
+	if(pbm->num_pbm_ranges)
+		prom_adjust_regs(regs, nregs, pbm->pbm_ranges,
+				 pbm->num_pbm_ranges);
+}
+#endif
+
 __initfunc(void prom_ranges_init(void))
 {
 }
@@ -121,6 +135,20 @@ __initfunc(void prom_fhc_ranges_init(int fnode, struct linux_fhc *fhc))
 	if (success != -1)
 		fhc->num_fhc_ranges = (success/sizeof(struct linux_prom_ranges));
 }
+
+#ifdef CONFIG_PCI
+__initfunc(void prom_pbm_ranges_init(int pnode, struct linux_pbm_info *pbm))
+{
+	int success;
+
+	pbm->num_pbm_ranges = 0;
+	success = prom_getproperty(pbm->prom_node, "ranges",
+				   (char *) &pbm->pbm_ranges[0],
+				   sizeof(pbm->pbm_ranges));
+	if(success != -1)
+		pbm->num_pbm_ranges = (success / sizeof(struct linux_prom_ranges));
+}
+#endif
 
 void
 prom_apply_generic_ranges (int node, int parent, struct linux_prom_registers *regs, int nregs)

@@ -1,5 +1,5 @@
 /*
- * $Id: pci.c,v 1.36 1997/08/02 21:54:31 mj Exp $
+ * $Id: pci.c,v 1.37 1997/08/04 10:06:26 davem Exp $
  *
  * PCI services that are built on top of the BIOS32 service.
  *
@@ -163,6 +163,7 @@ struct pci_dev_info dev_info[] = {
 	DEVICE( CONTAQ,		CONTAQ_82C599,	"82C599"),
 	DEVICE( SUN,		SUN_EBUS,	"EBUS"),
 	DEVICE( SUN,		SUN_HAPPYMEAL,	"Happy Meal"),
+	BRIDGE( SUN,		SUN_PBM,	"PCI Bus Module",	0x02),
 	DEVICE( CMD,		CMD_640,	"640 (buggy)"),
 	DEVICE( CMD,		CMD_646,	"646"),
 	DEVICE( VISION,		VISION_QD8500,	"QD-8500"),

@@ -1,4 +1,4 @@
-/* $Id: psycho.h,v 1.1 1997-08-03 07:27:14 ecd Exp $
+/* $Id: psycho.h,v 1.2 1997-08-11 14:35:40 davem Exp $
  * psycho.h: UltraSparc AX specific PCI definitions.
  *
  * Copyright (C) 1997 Eddie C. Dost (ecd@skynet.be)
@@ -138,7 +138,7 @@ struct psycho_regs {
 		/* PCI Bus A/IOMMU Streaming Buffer Registers */
 /*0x2800*/	u64	sbuf_a_control;	/* StrBuffer Control		*/
 /*0x2808*/	u64	sbuf_a_pflush;	/* StrBuffer Page Flush		*/
-/*0x2810*/	u64	sbus_a_fsync;	/* StrBuffer Flush Sync Reg	*/
+/*0x2810*/	u64	sbuf_a_fsync;	/* StrBuffer Flush Sync Reg	*/
 
 		u64	__pad15[0x2fd];
 
@@ -160,7 +160,7 @@ struct psycho_regs {
 		/* PCI Bus B/IOMMU Streaming Buffer Registers */
 /*0x4800*/	u64	sbuf_b_control;	/* StrBuffer Control		*/
 /*0x4808*/	u64	sbuf_b_pflush;	/* StrBuffer Page Flush		*/
-/*0x4810*/	u64	sbus_b_fsync;	/* StrBuffer Flush Sync Reg	*/
+/*0x4810*/	u64	sbuf_b_fsync;	/* StrBuffer Flush Sync Reg	*/
 
 		u64	__pad19[0xafd];
 
