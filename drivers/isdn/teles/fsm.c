@@ -1,3 +1,4 @@
+
 /* $Id: fsm.c,v 1.3 1997/02/16 01:04:12 fritz Exp $
  *
  * $Log: fsm.c,v $

@@ -1,3 +1,4 @@
+
 /* $Id: mod.c,v 1.3 1997/02/14 12:23:31 fritz Exp $
  *
  * $Log: mod.c,v $
