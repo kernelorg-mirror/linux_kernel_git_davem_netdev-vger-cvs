@@ -559,23 +559,10 @@ int dev_alloc_name(struct net_device *dev, const char *name)
 	 * the user.  There must be one "%d" and no other "%"
 	 * characters.
 	 */
-	p = name;
-	while ((c = *p++) != 0) {
-		if (c == '%') {
-			c = *p++;
-			if (c != 'd')
-				return -EINVAL;
+	p = strchr(name, '%');
+	if (!p || p[1] != 'd' || strchr(p+2, '%'))
+		return -EINVAL;
 
-			while ((c = *p++) != 0) {
-				if (c == '%')
-					return -EINVAL;
-			}
-			goto name_ok;
-		}
-	}
-	return -EINVAL;
-
- name_ok:
 	/*
 	 * If you need over 100 please also fix the algorithm...
 	 */
