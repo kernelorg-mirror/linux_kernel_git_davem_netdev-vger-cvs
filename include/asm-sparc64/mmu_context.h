@@ -1,4 +1,4 @@
-/* $Id: mmu_context.h,v 1.21 1998-04-26 00:30:10 davem Exp $ */
+/* $Id: mmu_context.h,v 1.22 1998-04-28 08:23:33 davem Exp $ */
 #ifndef __SPARC64_MMU_CONTEXT_H
 #define __SPARC64_MMU_CONTEXT_H
 
@@ -37,7 +37,7 @@ extern __inline__ void get_mmu_context(struct task_struct *tsk)
 		if((mm->context ^ ctx) & CTX_VERSION_MASK)
 			get_new_mmu_context(mm, &tlb_context_cache);
 		if(!(mm->cpu_vm_mask & (1UL<<smp_processor_id()))) {
-			spitfire_set_secondary_context(mm->context & 0x1fff);
+			spitfire_set_secondary_context(mm->context & 0x3ff);
 			__asm__ __volatile__("flush %g6");
 			spitfire_flush_dtlb_secondary_context();
 			spitfire_flush_itlb_secondary_context();
@@ -46,7 +46,7 @@ extern __inline__ void get_mmu_context(struct task_struct *tsk)
 		/* Don't worry, set_fs() will restore it... */
 		/* Sigh, damned include loops... just poke seg directly.  */
 		tsk->tss.ctx = (tsk->tss.current_ds.seg ?
-				(mm->context & 0x1fff) : 0);
+				(mm->context & 0x3ff) : 0);
 	} else
 		tsk->tss.ctx = 0;
 	spitfire_set_secondary_context(tsk->tss.ctx);
