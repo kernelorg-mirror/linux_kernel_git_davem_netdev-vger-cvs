@@ -69,12 +69,12 @@ void show_mem(void)
 	i = MAP_NR(high_memory);
 	while (i-- > 0) {
 		total++;
-		if (mem_map[i] & MAP_PAGE_RESERVED)
+		if (mem_map[i].reserved)
 			reserved++;
-		else if (!mem_map[i])
+		else if (!mem_map[i].count)
 			free++;
 		else
-			shared += mem_map[i]-1;
+			shared += mem_map[i].count-1;
 	}
 	printk("%d pages of RAM\n",total);
 	printk("%d free pages\n",free);
@@ -155,7 +155,7 @@ void mem_init(unsigned long start_mem, unsigned long end_mem)
 
 	addr = PAGE_OFFSET;
 	while(addr < start_mem) {
-		mem_map[MAP_NR(addr)] = MAP_PAGE_RESERVED;
+		mem_map[MAP_NR(addr)].reserved = 1;
 		addr += PAGE_SIZE;
 	}
 
@@ -167,18 +167,18 @@ void mem_init(unsigned long start_mem, unsigned long end_mem)
 
 			if((phys_addr >= base) && (phys_addr < limit) &&
 			   ((phys_addr + PAGE_SIZE) < limit))
-				mem_map[MAP_NR(addr)] = 0;
+				mem_map[MAP_NR(addr)].reserved = 0;
 		}
 	}
 	for (addr = PAGE_OFFSET; addr < end_mem; addr += PAGE_SIZE) {
-		if(mem_map[MAP_NR(addr)]) {
+		if(mem_map[MAP_NR(addr)].reserved) {
 			if (addr < (unsigned long) &etext)
 				codepages++;
 			else if(addr < start_mem)
 				datapages++;
 			continue;
 		}
-		mem_map[MAP_NR(addr)] = 1;
+		mem_map[MAP_NR(addr)].count = 1;
 		free_page(addr);
 	}
 
@@ -217,12 +217,12 @@ void si_meminfo(struct sysinfo *val)
 	val->freeram = nr_free_pages << PAGE_SHIFT;
 	val->bufferram = buffermem;
 	while (i-- > 0)  {
-		if (mem_map[i] & MAP_PAGE_RESERVED)
+		if (mem_map[i].reserved)
 			continue;
 		val->totalram++;
-		if (!mem_map[i])
+		if (!mem_map[i].count)
 			continue;
-		val->sharedram += mem_map[i]-1;
+		val->sharedram += mem_map[i].count-1;
 	}
 	val->totalram <<= PAGE_SHIFT;
 	val->sharedram <<= PAGE_SHIFT;
