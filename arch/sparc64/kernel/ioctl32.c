@@ -1,4 +1,4 @@
-/* $Id: ioctl32.c,v 1.51 1998-09-25 01:09:34 davem Exp $
+/* $Id: ioctl32.c,v 1.52 1998-09-25 17:09:22 jj Exp $
  * ioctl32.c: Conversion between 32bit and 64bit native ioctls.
  *
  * Copyright (C) 1997  Jakub Jelinek  (jj@sunsite.mff.cuni.cz)
@@ -40,6 +40,7 @@
 #undef __KERNEL__
 #include <scsi/scsi_ioctl.h>
 #define __KERNEL__
+#include <scsi/sg.h>
 
 #include <asm/types.h>
 #include <asm/uaccess.h>
@@ -1789,6 +1790,13 @@ asmlinkage int sys32_ioctl(unsigned int fd, unsigned int cmd, unsigned long arg)
 	case SIOCDRARP:
 	case SIOCADDDLCI:
 	case SIOCDELDLCI:
+	
+	/* SG stuff */
+	case SG_SET_TIMEOUT:
+	case SG_GET_TIMEOUT:
+	case SG_EMULATED_HOST:
+	case SG_SET_TRANSFORM:
+	case SG_GET_TRANSFORM:
 
 	/* PPP stuff */
 	case PPPIOCGFLAGS:
