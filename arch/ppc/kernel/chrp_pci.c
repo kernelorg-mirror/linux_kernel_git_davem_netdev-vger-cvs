@@ -219,8 +219,8 @@ chrp_pcibios_fixup(void)
 	struct pci_dev *dev;
 	
 	/* some of IBM chrps have > 1 bus */
-	if ( !strncmp("F5", get_property(find_path_device("/"),
-					 "ibm,model-class", NULL),2) )
+	if ( !strncmp("IBM", get_property(find_path_device("/"),
+					 "name", NULL),3) )
 	{
 		pci_scan_peer_bridge(1);
 		pci_scan_peer_bridge(2);
@@ -286,7 +286,7 @@ chrp_setup_pci_ptrs(void)
 				pci_dram_offset = 0x80000000;
 				isa_mem_base = 0xa0000000;
 				isa_io_base = 0x88000000;
-			} else if ( !strncmp("IBM,7025-260",
+			} else if ( !strncmp("IBM,7043-260",
 			   get_property(find_path_device("/"), "name", NULL),12) )
 			{
 				pci_dram_offset = 0x80000000;
