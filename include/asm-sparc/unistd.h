@@ -15,10 +15,6 @@
  * Copyright (C) 1995 Adrian M. Rodriguez (adrian@remus.rutgers.edu)
  */
 
-/*
- * This file contains the system call numbers.
- */
-
 #define __NR_setup                0 /* Used only by init, to get system going.     */
 #define __NR_exit                 1 /* Common                                      */
 #define __NR_fork                 2 /* Common                                      */
@@ -256,7 +252,10 @@
 #define __NR_oldfstat           234 /* Linux Specific                              */
 #define __NR_phys               235 /* Linux Specific                              */
 
-/* XXX - _foo needs to be __foo, while __NR_bar could be _NR_bar. */
+/* XXX - _foo needs to be __foo, while __NR_bar could be _NR_bar.
+ * XXX These need to be fixed to check the condition codes to see
+ * XXX the return value is an errorno or success.
+ */
 #define _syscall0(type,name) \
 type name(void) \
 { \
@@ -269,7 +268,7 @@ __asm__ volatile ("or %%g0, %0, %%g1\n\t" \
 		  : "g1"); \
 if (__res >= 0) \
     return (type) __res; \
-errno = -__res; \
+errno = __res; \
 return -1; \
 }
 
@@ -286,7 +285,7 @@ __asm__ volatile ("or %%g0, %0, %%g1\n\t" \
 		  : "g1", "o0"); \
 if (__res >= 0) \
 	return (type) __res; \
-errno = -__res; \
+errno = __res; \
 return -1; \
 }
 
@@ -304,7 +303,7 @@ __asm__ volatile ("or %%g0, %0, %%g1\n\t" \
 		  : "g1", "o0", "o1"); \
 if (__res >= 0) \
 	return (type) __res; \
-errno = -__res; \
+errno = __res; \
 return -1; \
 }
 
@@ -325,7 +324,7 @@ __asm__ volatile ("or %%g0, %0, %%g1\n\t" \
 		  : "g1", "o0", "o1", "o2"); \
 if (__res>=0) \
 	return (type) __res; \
-errno=-__res; \
+errno = __res; \
 return -1; \
 }
 
@@ -347,7 +346,7 @@ __asm__ volatile ("or %%g0, %0, %%g1\n\t" \
 		  : "g1", "o0", "o1", "o2", "o3"); \
 if (__res>=0) \
 	return (type) __res; \
-errno=-__res; \
+errno = __res; \
 return -1; \
 } 
 
@@ -371,7 +370,7 @@ __asm__ volatile ("or %%g0, %0, %%g1\n\t" \
 		  : "g1", "o0", "o1", "o2", "o3", "o4"); \
 if (__res>=0) \
 	return (type) __res; \
-errno=-__res; \
+errno = __res; \
 return -1; \
 }
 
