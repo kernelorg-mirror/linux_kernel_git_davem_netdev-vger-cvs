@@ -1,4 +1,4 @@
-/* $Id: sys_sparc32.c,v 1.7 1997-04-17 20:35:35 jj Exp $
+/* $Id: sys_sparc32.c,v 1.8 1997-04-18 14:34:34 jj Exp $
  * sys_sparc32.c: Conversion between 32bit and 64bit native syscalls.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -1012,7 +1012,6 @@ asmlinkage int sys32_mount(u32 dev_name, u32 dir_name, u32 type, u32 new_flags, 
 			 (unsigned long)new_flags, (void *)A(data));
 }
 
-/* Continue here */
 asmlinkage int sys32_syslog(int type, u32 bug, int count)
 {
 	return sys_syslog(type, (char *)A(bug), count);
@@ -1023,23 +1022,111 @@ asmlinkage int sys32_personality(u32 personality)
 	return sys_personality((unsigned long)personality);
 }
 
-asmlinkage int sys32_wait4(pid_t pid, u32 stat_addr, int options, u32 ru)
+struct rusage32 {
+        struct timeval ru_utime;
+        struct timeval ru_stime;
+        s32    ru_maxrss;
+        s32    ru_ixrss;
+        s32    ru_idrss;
+        s32    ru_isrss;
+        s32    ru_minflt;
+        s32    ru_majflt;
+        s32    ru_nswap;
+        s32    ru_inblock;
+        s32    ru_oublock;
+        s32    ru_msgsnd; 
+        s32    ru_msgrcv; 
+        s32    ru_nsignals;
+        s32    ru_nvcsw;
+        s32    ru_nivcsw;
+};
+
+static int put_rusage (u32 ru, struct rusage *r)
 {
-	return sys_wait4(pid, (unsigned int *)A(stat_addr), options, (struct rusage *)A(ru));
+	if (put_user (r->ru_utime.tv_sec, &(((struct rusage32 *)A(ru))->ru_utime.tv_sec)) ||
+	    __put_user (r->ru_utime.tv_usec, &(((struct rusage32 *)A(ru))->ru_utime.tv_usec)) ||
+	    __put_user (r->ru_stime.tv_sec, &(((struct rusage32 *)A(ru))->ru_stime.tv_sec)) ||
+	    __put_user (r->ru_stime.tv_usec, &(((struct rusage32 *)A(ru))->ru_stime.tv_usec)) ||
+	    __put_user (r->ru_maxrss, &(((struct rusage32 *)A(ru))->ru_maxrss)) ||
+	    __put_user (r->ru_ixrss, &(((struct rusage32 *)A(ru))->ru_ixrss)) ||
+	    __put_user (r->ru_idrss, &(((struct rusage32 *)A(ru))->ru_idrss)) ||
+	    __put_user (r->ru_isrss, &(((struct rusage32 *)A(ru))->ru_isrss)) ||
+	    __put_user (r->ru_minflt, &(((struct rusage32 *)A(ru))->ru_minflt)) ||
+	    __put_user (r->ru_majflt, &(((struct rusage32 *)A(ru))->ru_majflt)) ||
+	    __put_user (r->ru_nswap, &(((struct rusage32 *)A(ru))->ru_nswap)) ||
+	    __put_user (r->ru_inblock, &(((struct rusage32 *)A(ru))->ru_inblock)) ||
+	    __put_user (r->ru_oublock, &(((struct rusage32 *)A(ru))->ru_oublock)) ||
+	    __put_user (r->ru_msgsnd, &(((struct rusage32 *)A(ru))->ru_msgsnd)) ||
+	    __put_user (r->ru_msgrcv, &(((struct rusage32 *)A(ru))->ru_msgrcv)) ||
+	    __put_user (r->ru_nsignals, &(((struct rusage32 *)A(ru))->ru_nsignals)) ||
+	    __put_user (r->ru_nvcsw, &(((struct rusage32 *)A(ru))->ru_nvcsw)) ||
+	    __put_user (r->ru_nivcsw, &(((struct rusage32 *)A(ru))->ru_nivcsw)))
+		return -EFAULT;
+	return 0;
 }
 
-asmlinkage int sys32_waitpid(pid_t pid, u32 stat_addr, int options)
+asmlinkage int sys32_wait4(__kernel_pid_t32 pid, u32 stat_addr, int options, u32 ru)
+{
+	if (!ru)
+		return sys_wait4(pid, (unsigned int *)A(stat_addr), options, NULL);
+	else {
+		struct rusage r;
+		int ret;
+		unsigned long old_fs = get_fs();
+		
+		set_fs (KERNEL_DS);
+		ret = sys_wait4(pid, (unsigned int *)A(stat_addr), options, &r);
+		set_fs (old_fs);
+		if (put_rusage (ru, &r)) return -EFAULT;
+		return ret;
+	}
+}
+
+asmlinkage int sys32_waitpid(__kernel_pid_t32 pid, u32 stat_addr, int options)
 {
 	return sys_waitpid(pid, (unsigned int *)A(stat_addr), options);
 }
 
+struct sysinfo32 {
+        s32 uptime;
+        u32 loads[3];
+        u32 totalram;
+        u32 freeram;
+        u32 sharedram;
+        u32 bufferram;
+        u32 totalswap;
+        u32 freeswap;
+        unsigned short procs;
+        char _f[22];
+};
+
 asmlinkage int sys32_sysinfo(u32 info)
 {
-	return sys_sysinfo((struct sysinfo *)A(info));
+	struct sysinfo s;
+	int ret;
+	unsigned long old_fs = get_fs ();
+	
+	set_fs (KERNEL_DS);
+	ret = sys_sysinfo(&s);
+	set_fs (old_fs);
+	if (put_user (s.uptime, &(((struct sysinfo32 *)A(info))->uptime)) ||
+	    __put_user (s.loads[0], &(((struct sysinfo32 *)A(info))->loads[0])) ||
+	    __put_user (s.loads[1], &(((struct sysinfo32 *)A(info))->loads[1])) ||
+	    __put_user (s.loads[2], &(((struct sysinfo32 *)A(info))->loads[2])) ||
+	    __put_user (s.totalram, &(((struct sysinfo32 *)A(info))->totalram)) ||
+	    __put_user (s.freeram, &(((struct sysinfo32 *)A(info))->freeram)) ||
+	    __put_user (s.sharedram, &(((struct sysinfo32 *)A(info))->sharedram)) ||
+	    __put_user (s.bufferram, &(((struct sysinfo32 *)A(info))->bufferram)) ||
+	    __put_user (s.totalswap, &(((struct sysinfo32 *)A(info))->totalswap)) ||
+	    __put_user (s.freeswap, &(((struct sysinfo32 *)A(info))->freeswap)) ||
+	    __put_user (s.procs, &(((struct sysinfo32 *)A(info))->procs)))
+		return -EFAULT;
+	return ret;
 }
 
 asmlinkage int sys32_getitimer(int which, u32 value)
 {
+	/* itimerval is the same :)) */
 	return sys_getitimer(which, (struct itimerval *)A(value));
 }
 
@@ -1048,39 +1135,86 @@ asmlinkage int sys32_setitimer(int which, u32 value, u32 ovalue)
 	return sys_setitimer(which, (struct itimerval *)A(value), (struct itimerval *)A(ovalue));
 }
 
-asmlinkage int sys32_sched_setscheduler(pid_t pid, int policy, u32 param)
+asmlinkage int sys32_sched_setscheduler(__kernel_pid_t32 pid, int policy, u32 param)
 {
+	/* sched_param is the same :)) */
 	return sys_sched_setscheduler(pid, policy, (struct sched_param *)A(param));
 }
 
-asmlinkage int sys32_sched_setparam(pid_t pid, u32 param)
+asmlinkage int sys32_sched_setparam(__kernel_pid_t32 pid, u32 param)
 {
 	return sys_sched_setparam(pid, (struct sched_param *)A(param));
 }
 
-asmlinkage int sys32_sched_getparam(pid_t pid, u32 param)
+asmlinkage int sys32_sched_getparam(__kernel_pid_t32 pid, u32 param)
 {
 	return sys_sched_getparam(pid, (struct sched_param *)A(param));
 }
 
-asmlinkage int sys32_sched_rr_get_interval(pid_t pid, u32 interval)
+struct timespec32 {
+	s32    tv_sec;
+	s32    tv_nsec;
+};
+                
+asmlinkage int sys32_sched_rr_get_interval(__kernel_pid_t32 pid, u32 interval)
 {
-	return sys_sched_rr_get_interval(pid, (struct timespec *)A(interval));
+	struct timespec t;
+	int ret;
+	unsigned long old_fs = get_fs ();
+	
+	set_fs (KERNEL_DS);
+	ret = sys_sched_rr_get_interval(pid, &t);
+	set_fs (old_fs);
+	if (put_user (t.tv_sec, &(((struct timespec32 *)A(interval))->tv_sec)) ||
+	    __put_user (t.tv_nsec, &(((struct timespec32 *)A(interval))->tv_nsec)))
+		return -EFAULT;
+	return ret;
 }
 
 asmlinkage int sys32_nanosleep(u32 rqtp, u32 rmtp)
 {
-	return sys_nanosleep((struct timespec *)A(rqtp), (struct timespec *)A(rmtp));
+	struct timespec t;
+	int ret;
+	unsigned long old_fs = get_fs ();
+	
+	if (get_user (t.tv_sec, &(((struct timespec32 *)A(rqtp))->tv_sec)) ||
+	    __get_user (t.tv_nsec, &(((struct timespec32 *)A(rqtp))->tv_nsec)))
+		return -EFAULT;
+	set_fs (KERNEL_DS);
+	ret = sys_nanosleep(&t, rmtp ? &t : NULL);
+	set_fs (old_fs);
+	if (rmtp && ret == -EINTR) {
+		if (__put_user (t.tv_sec, &(((struct timespec32 *)A(rmtp))->tv_sec)) ||
+	    	    __put_user (t.tv_nsec, &(((struct timespec32 *)A(rmtp))->tv_nsec)))
+			return -EFAULT;
+	return ret;
 }
 
 asmlinkage int sys32_sigprocmask(int how, u32 set, u32 oset)
 {
-	return sys_sigprocmask(how, (sigset_t *)A(set), (sigset_t *)A(oset));
+	sigset_t s;
+	int ret;
+	unsigned long old_fs = get_fs();
+	
+	if (set && get_user (s, (sigset_t32 *)A(set))) return -EFAULT;
+	set_fs (KERNEL_DS);
+	ret = sys_sigprocmask(how, set ? &s : NULL, oset ? &s : NULL);
+	set_fs (old_fs);
+	if (oset && put_user (s, (sigset_t32 *)A(oset))) return -EFAULT;
+	return ret;
 }
 
 asmlinkage int sys32_sigpending(u32 set)
 {
-	return sys_sigpending((sigset_t *)A(set));
+	sigset_t s;
+	int ret;
+	unsigned long old_fs = get_fs();
+		
+	set_fs (KERNEL_DS);
+	ret = sys_sigpending(&s);
+	set_fs (old_fs);
+	if (put_user (s, (sigset_t32 *)A(set))) return -EFAULT;
+	return ret;
 }
 
 asmlinkage unsigned long sys32_signal(int signum, u32 handler)
@@ -1093,6 +1227,7 @@ asmlinkage int sys32_reboot(int magic1, int magic2, int cmd, u32 arg)
 	return sys_reboot(magic1, magic2, cmd, (void *)A(arg));
 }
 
+/* Continue here */
 asmlinkage int sys32_acct(u32 name)
 {
 	return sys_acct((const char *)A(name));
@@ -1160,7 +1295,15 @@ asmlinkage int sys32_setrlimit(unsigned int resource, u32 rlim)
 
 asmlinkage int sys32_getrusage(int who, u32 ru)
 {
-	return sys_getrusage(who, (struct rusage *)A(ru));
+	struct rusage r;
+	int ret;
+	unsigned long old_fs = get_fs();
+		
+	set_fs (KERNEL_DS);
+	ret = sys_getrusage(who, &r);
+	set_fs (old_fs);
+	if (put_rusage (ru, &r)) return -EFAULT;
+	return ret;
 }
 
 asmlinkage int sys32_time(u32 tloc)
@@ -1360,20 +1503,65 @@ asmlinkage int sys32_nfsservctl(int cmd, u32 argp, u32 resp)
 	return sys_nfsservctl(cmd, (void *)A(argp), (void *)A(resp));
 }
 
-void *do_nfs_super_data_conv(void *raw_data)
-{
-	/* XXX convert raw_data in situ */
-	return raw_data;
-}
+struct ncp_mount_data32 {
+        int version;
+        unsigned int ncp_fd;
+        __kernel_uid_t32 mounted_uid;
+        __kernel_pid_t32 wdog_pid;
+        unsigned char mounted_vol[NCP_VOLNAME_LEN + 1];
+        unsigned int time_out;
+        unsigned int retry_count;
+        unsigned int flags;
+        __kernel_uid_t32 uid;
+        __kernel_gid_t32 gid;
+        __kernel_mode_t32 file_mode;
+        __kernel_mode_t32 dir_mode;
+};
 
 void *do_ncp_super_data_conv(void *raw_data)
 {
-	/* XXX convert raw_data in situ */
+	struct ncp_mount_data *n = (struct ncp_mount_data *)raw_data;
+	struct ncp_mount_data32 *n32 = (struct ncp_mount_data32 *)raw_data;
+
+	n->dir_mode = n32->dir_mode;
+	n->file_mode = n32->file_mode;
+	n->gid = n32->gid;
+	n->uid = n32->uid;
+	memmove (n->mounted_vol, n32->mounted_vol, (sizeof (n32->mounted_vol) + 3 * sizeof (unsigned int)));
+	n->wdog_pid = n32->wdog_pid;
+	n->mounted_uid = n32->mounted_uid;
 	return raw_data;
 }
 
+truct smb_mount_data32 {
+        int version;
+        unsigned int fd;
+        __kernel_uid_t32 mounted_uid;
+        struct sockaddr_in addr;
+        char server_name[17];
+        char client_name[17];
+        char service[64];
+        char root_path[64];
+        char username[64];
+        char password[64];
+        char domain[64];
+        unsigned short max_xmit;
+        __kernel_uid_t32 uid;
+        __kernel_gid_t32 gid;
+        __kernel_mode_t32 file_mode;
+        __kernel_mode_t32 dir_mode;
+};
+
 void *do_smb_super_data_conv(void *raw_data)
 {
-	/* XXX convert raw_data in situ */
+	struct smb_mount_data *s = (struct smb_mount_data *)raw_data;
+	struct smb_mount_data32 *s32 = (struct smb_mount_data32 *)raw_data;
+
+	s->dir_mode = s32->dir_mode;
+	s->file_mode = s32->file_mode;
+	s->gid = s32->gid;
+	s->uid = s32->uid;
+	memmove (&s->addr, &s32->addr, (&s->uid - &s->addr));
+	s->mounted_uid = s32->mounted_uid;
 	return raw_data;
 }
