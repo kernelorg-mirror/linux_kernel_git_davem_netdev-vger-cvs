@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.75 1999-09-01 08:06:08 davem Exp $ */
+/* $Id: system.h,v 1.76 1999-09-11 15:03:35 anton Exp $ */
 #include <linux/config.h>
 
 #ifndef __SPARC_SYSTEM_H
@@ -237,6 +237,10 @@ extern __inline__ unsigned long read_psr_and_cli(void)
 #define __save_flags(flags)	((flags) = getipl())
 #define __save_and_cli(flags)	((flags) = read_psr_and_cli())
 #define __restore_flags(flags)	setipl((flags))
+#define local_irq_disable()		__cli()
+#define local_irq_enable()		__sti()
+#define local_irq_save(flags)		__save_and_cli(flags)
+#define local_irq_restore(flags)	__restore_flags(flags)
 
 #ifdef __SMP__
 
