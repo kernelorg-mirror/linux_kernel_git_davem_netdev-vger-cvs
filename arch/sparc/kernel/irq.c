@@ -306,9 +306,6 @@ request_irq(unsigned int irq, void (*handler)(int, struct pt_regs *),
 	if(irq > 14)
 		return -EINVAL;
 
-	/* sched_init() requesting the timer IRQ */
-	if(irq == 0)
-		irq = 10;
 	action = irq + irq_action;
 	if(action->handler)
 		return -EBUSY;
@@ -325,6 +322,19 @@ request_irq(unsigned int irq, void (*handler)(int, struct pt_regs *),
 		probe_clock();
 	restore_flags(flags);
 	return 0;
+}
+
+/* We really don't need these at all on the Sparc.  We only have
+ * stubs here because they are exported to modules.
+ */
+unsigned long probe_irq_on(void)
+{
+  return 0;
+}
+
+int probe_irq_off(unsigned long mask)
+{
+  return 0;
 }
 
 void
