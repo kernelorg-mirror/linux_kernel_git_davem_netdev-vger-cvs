@@ -63,6 +63,14 @@ struct fb_info_chips {
 #endif
 };
 
+#define write_xr(num,val)	{ out_8(p->io_base + 0x3D6, num); out_8(p->io_base + 0x3D7, val); }
+#define read_xr(num,var)	{ out_8(p->io_base + 0x3D6, num); var = in_8(p->io_base + 0x3D7); }
+#define write_fr(num,val)	{ out_8(p->io_base + 0x3D0, num); out_8(p->io_base + 0x3D1, val); }
+#define read_fr(num,var)	{ out_8(p->io_base + 0x3D0, num); var = in_8(p->io_base + 0x3D1); }
+#define write_cr(num,val)	{ out_8(p->io_base + 0x3D4, num); out_8(p->io_base + 0x3D5, val); }
+#define read_cr(num,var)	{ out_8(p->io_base + 0x3D4, num); var = in_8(p->io_base + 0x3D5); }
+
+
 static struct fb_info_chips *all_chips;
 
 #ifdef CONFIG_PMAC_PBOOK
@@ -112,6 +120,8 @@ static int chipsfb_getcolreg(u_int regno, u_int *red, u_int *green,
 static int chipsfb_setcolreg(u_int regno, u_int red, u_int green, u_int blue,
 			     u_int transp, struct fb_info *info);
 static void do_install_cmap(int con, struct fb_info *info);
+static void chips_set_bitdepth(struct fb_info_chips *p, struct display* disp, int con, int bpp);
+
 
 static int chips_open(struct fb_info *info, int user)
 {
@@ -147,19 +157,18 @@ static int chips_set_var(struct fb_var_screeninfo *var, int con,
 			 struct fb_info *info)
 {
 	struct fb_info_chips *cp = (struct fb_info_chips *) info;
-	struct display *disp;
-
-	disp = (con >= 0)? &fb_display[con]: &cp->disp;
+	struct display *disp = (con >= 0)? &fb_display[con]: &cp->disp;
 
 	if (var->xres > 800 || var->yres > 600
 	    || var->xres_virtual > 800 || var->yres_virtual > 600
-	    || var->bits_per_pixel != 8
+	    || (var->bits_per_pixel != 8 && var->bits_per_pixel != 16)
 	    || var->nonstd
 	    || (var->vmode & FB_VMODE_MASK) != FB_VMODE_NONINTERLACED)
 		return -EINVAL;
 
-	if ((var->activate & FB_ACTIVATE_MASK) == FB_ACTIVATE_NOW) {
-		disp->var = *var;
+	if ((var->activate & FB_ACTIVATE_MASK) == FB_ACTIVATE_NOW &&
+		var->bits_per_pixel != disp->var.bits_per_pixel) {
+		chips_set_bitdepth(cp, disp, con, var->bits_per_pixel);
 	}
 
 	return 0;
@@ -213,11 +222,25 @@ static int chips_ioctl(struct inode *inode, struct file *file, u_int cmd,
 
 static int chipsfb_switch(int con, struct fb_info *info)
 {
+	struct fb_info_chips *p = (struct fb_info_chips *) info;
+	struct display* old_disp = &fb_display[currcon];
+	struct display* new_disp = &fb_display[con];
+	int	bit_depth;
+
 	if (fb_display[currcon].cmap.len)
-		fb_get_cmap(&fb_display[currcon].cmap,
-			    &fb_display[currcon].var, 1, chipsfb_getcolreg,
+		fb_get_cmap(&old_disp->cmap,
+			    &old_disp->var, 1, chipsfb_getcolreg,
 			    info);
-	currcon = con;
+
+	bit_depth = new_disp->var.bits_per_pixel;
+	if (old_disp->var.bits_per_pixel != bit_depth)
+	{
+	  currcon = con;
+	  chips_set_bitdepth(p, new_disp, con, bit_depth);
+	}
+	else
+	  currcon = con;
+	
 	do_install_cmap(con, info);
 	return 0;
 }
@@ -276,7 +299,13 @@ static int chipsfb_setcolreg(u_int regno, u_int red, u_int green, u_int blue,
 	out_8(p->io_base + 0x3c9, red);
 	out_8(p->io_base + 0x3c9, green);
 	out_8(p->io_base + 0x3c9, blue);
-	return 0;
+
+#ifdef CONFIG_FBCON_CFB16
+    if (regno < 16)
+		fbcon_cfb16_cmap[regno] = (red << 10) | (green << 5) | blue;		
+#endif
+
+    return 0;
 }
 
 static void do_install_cmap(int con, struct fb_info *info)
@@ -287,18 +316,80 @@ static void do_install_cmap(int con, struct fb_info *info)
 		fb_set_cmap(&fb_display[con].cmap, &fb_display[con].var, 1,
 			    chipsfb_setcolreg, info);
 	else
-		fb_set_cmap(fb_default_cmap(256), &fb_display[con].var, 1,
+		fb_set_cmap(fb_default_cmap(1<<fb_display[con].var.bits_per_pixel), &fb_display[con].var, 1,
 			    chipsfb_setcolreg, info);
 }
 
 #ifdef CONFIG_FB_COMPAT_XPMAC
+
+/* from drivers/macintosh/pmac-cons.h */
+#define VMODE_800_600_60	10	/* 800x600, 60Hz */
+
 extern struct vc_mode display_info;
 extern struct fb_info *console_fb_info;
 extern int (*console_setmode_ptr)(struct vc_mode *, int);
 extern int (*console_set_cmap_ptr)(struct fb_cmap *, int, int,
 				   struct fb_info *);
-/*static int chips_console_setmode(struct vc_mode *, int);*/
+static int chips_console_setmode(struct vc_mode *, int);
 #endif /* CONFIG_FB_COMPAT_XPMAC */
+
+static void chips_set_bitdepth(struct fb_info_chips *p, struct display* disp, int con, int bpp)
+{
+	int err;
+	struct fb_fix_screeninfo* fix = &p->fix;
+	struct fb_var_screeninfo* var = &p->var;
+	
+	if (bpp == 16) {
+		if (con == currcon) {
+			write_cr(0x13, 200);		// 16 bit display width (decimal)
+			write_xr(0x81, 0x14);		// 15 bit (TrueColor) color mode
+			write_xr(0x82, 0x00);		// disable palettes
+			write_xr(0x20, 0x10);		// 16 bit blitter mode
+		}
+
+		fix->line_length = 800*2;
+		fix->visual = FB_VISUAL_TRUECOLOR;
+
+		var->red.offset = 10;
+		var->green.offset = 5;
+		var->blue.offset = 0;
+		var->red.length = var->green.length = var->blue.length = 5;
+		
+		disp->dispsw = &fbcon_cfb16;
+    } else if (bpp == 8) {
+		if (con == currcon) {
+			write_cr(0x13, 100);		// 8 bit display width (decimal)
+			write_xr(0x81, 0x12);		// 8 bit color mode
+			write_xr(0x82, 0x08);		// Graphics gamma enable
+			write_xr(0x20, 0x00);		// 8 bit blitter mode
+		}
+
+		fix->line_length = 800;
+		fix->visual = FB_VISUAL_PSEUDOCOLOR;		
+
+ 		var->red.offset = var->green.offset = var->blue.offset = 0;
+		var->red.length = var->green.length = var->blue.length = 8;
+		
+		disp->dispsw = &fbcon_cfb8;
+	}
+
+	var->bits_per_pixel = bpp;
+	disp->line_length = p->fix.line_length;
+	disp->visual = fix->visual;
+	disp->var = *var;
+
+#ifdef CONFIG_PMAC_PBOOK
+	display_info.depth = bpp;
+	display_info.pitch = fix->line_length;
+#endif
+	
+	if (p->info.changevar)
+		(*p->info.changevar)(con);
+
+	if ((err = fb_alloc_cmap(&disp->cmap, 0, 0)))
+		return;
+	do_install_cmap(con, (struct fb_info *)p);
+}
 
 __initfunc(static void init_chips(struct fb_info_chips *p))
 {
@@ -372,7 +463,7 @@ __initfunc(static void init_chips(struct fb_info_chips *p))
 		display_info.width = p->var.xres;
 		display_info.depth = 8;
 		display_info.pitch = p->fix.line_length;
-		display_info.mode = 10;
+		display_info.mode = VMODE_800_600_60;
 		strncpy(display_info.name, "chips65550",
 			sizeof(display_info.name));
 		display_info.fb_address = p->chips_base_phys + 0x800000;
@@ -380,6 +471,7 @@ __initfunc(static void init_chips(struct fb_info_chips *p))
 		display_info.cmap_data_address = p->chips_io_phys + 0x3c9;
 		display_info.disp_reg_address = p->chips_base_phys + 0xc00000;
 		console_fb_info = &p->info;
+	    console_setmode_ptr = chips_console_setmode;
 		console_set_cmap_ptr = chips_set_cmap;
 	}
 #endif /* CONFIG_FB_COMPAT_XPMAC */
@@ -472,3 +564,45 @@ chips_sleep_notify(struct notifier_block *this, unsigned long code, void *x)
 	return NOTIFY_DONE;
 }
 #endif /* CONFIG_PMAC_PBOOK */
+
+#ifdef CONFIG_FB_COMPAT_XPMAC
+
+    /*
+     *  Backward compatibility mode for Xpmac
+     *
+     *  This should move to offb.c once this driver supports arbitrary video
+     *  modes
+     */
+
+static int chips_console_setmode(struct vc_mode *mode, int doit)
+{
+ 	struct fb_info_chips *p = all_chips;	/* assuming PowerBook 3400, with only one display */
+    int bit_depth;
+	struct display* disp = (currcon >= 0)? &fb_display[currcon]: &p->disp;
+
+    if (!p)
+    	return -EINVAL;
+
+    if (mode->mode != VMODE_800_600_60)
+	return -EINVAL;
+
+    switch (mode->depth) {
+	case 16:
+	    bit_depth = 16;
+	    break;
+	case 8:
+	case 0:			/* (default) */
+	    bit_depth = 8;
+	    break;
+	default:
+	    return -EINVAL;
+    }
+
+    if (doit && bit_depth != disp->var.bits_per_pixel)
+    	chips_set_bitdepth(p, disp, currcon, bit_depth);
+    
+    return 0;
+}
+
+#endif /* CONFIG_FB_COMPAT_XPMAC */
+
