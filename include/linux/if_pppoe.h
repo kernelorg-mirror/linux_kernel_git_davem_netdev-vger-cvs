@@ -3,7 +3,7 @@
 
 #ifndef ETH_ALEN
 #include <linux/if_ether.h>
-#endif 
+#endif  /* !(ETH_ALEN) */
 
 /***************************************************************************
  * Linux PPP over Ethernet (PPPoE) Socket Implementation (RFC 2516) 
@@ -19,23 +19,20 @@
  *
  */
 
-
 #ifdef  __KERNEL__
 #include <linux/netdevice.h>
 #include <linux/sched.h>
 #include <asm/semaphore.h>
 #include <linux/ppp_channel.h>
-
-#endif
+#endif /* __KERNEL__ */
 
 /* For user-space programs to pick up these definitions
- * which they wouldn't get otherwise without defining __KERNEL__ */
+ * which they wouldn't get otherwise without defining __KERNEL__
+ */
 #ifndef AF_PPPOE
 #define AF_PPPOE	24
 #define PF_PPPOE	AF_PPPOE
-#endif
-
-
+#endif /* !(AF_PPPOE) */
 
 /************************************************************************
  *  RFC 2516 puts no real restrictions on the upper limit of the service
@@ -53,7 +50,7 @@ struct sockaddr_pppoe {
 	char		sa_dev[IFNAMSIZ];     /* device to use */ 
 	char		sa_service[PPPOE_NMSIZ]; /* service name */
 	char		sa_name[CNCTRTSIZE];    /* concentrator name */
-}__attribute__ ((packed));
+} __attribute__ ((packed));
 
 /***********************************************************************
  * sa_dev  --- specify which device to be using , if blank  any device
@@ -64,23 +61,20 @@ struct sockaddr_pppoe {
  *             purposes only, used only when doing a listen/accept
  ***********************************************************************/
 
-
 /*********************************************************************
  * ioctl interface for defining forwarding entries
  ********************************************************************/
-struct pppoe_fwd_arg_t{
+struct pppoe_fwd_arg_t {
 	unsigned char client[ETH_ALEN];	/* Eth address to provide service for*/
 	unsigned char ifname[IFNAMSIZ];	/* Interface to forward over */
 	unsigned int  timeout;          /* Inactivity timeout (seconds) */
 };
 
-#define PPPOEIOCSFWD	_IOW(0xB1 ,0, sizeof(struct pppoe_fwd_arg_t)) 
-#define PPPOEIOCDFWD	_IOW(0xB1 ,1, sizeof(struct pppoe_fwd_arg_t)) 
-#define PPPOEIOCGFWD	_IOWR(0xB1,2, sizeof(struct pppoe_fwd_arg_t)) 
-
+#define PPPOEIOCSFWD	_IOW(0xB1 ,0, sizeof(struct pppoe_fwd_arg_t))
+#define PPPOEIOCDFWD	_IOW(0xB1 ,1, sizeof(struct pppoe_fwd_arg_t))
+#define PPPOEIOCGFWD	_IOWR(0xB1,2, sizeof(struct pppoe_fwd_arg_t))
 
 #ifdef  __KERNEL__
-
 
 /* Codes to identify message types */
 #define PADI_CODE	0x09
@@ -89,13 +83,11 @@ struct pppoe_fwd_arg_t{
 #define PADS_CODE	0x65
 #define PADT_CODE	0xa7
 
-
-struct pppoe_tag
-{
+struct pppoe_tag {
 	__u16 tag_type;
 	__u16 tag_len;
 	char tag_data[0];
-}__attribute ((packed));
+} __attribute ((packed));
 
 /* Tag identifiers */
 #define PTT_EOL		__constant_htons(0x0000)
@@ -109,36 +101,33 @@ struct pppoe_tag
 #define PTT_SYS_ERR  	__constant_htons(0x0202)
 #define PTT_GEN_ERR  	__constant_htons(0x0203)
 
-struct pppoe_hdr{
-	__u8 ver:4;
-	__u8 type:4;
+struct pppoe_hdr {
+	__u8 ver : 4;
+	__u8 type : 4;
 	__u8 code;
 	__u16 sid;
 	__u16 length;
 	struct pppoe_tag tag[0];
-}__attribute__ ((packed));
-
+} __attribute__ ((packed));
 
 /* PPPoE socket states */
 enum {
-    PPPOE_SNONE		=0,  /* Initial state */
-    PPPOE_CONNECTED	=1,  /* Connection established ==TCP_ESTABLISHED */
-    PPPOE_SINIT		=2,  /* Sent discovery initiation */
-    PPPOE_SOFFER	=3,  /* Sent offer message */
-    PPPOE_ACCEPT	=4,  /* Doing an accept operation */
-    PPPOE_UNUSED	=5,  /* This Ssate not in use */
-    PPPOE_LISTENING	=6,  /* Listening for discover initiation msg*/
-    PPPOE_DEAD		=7   
+    PPPOE_SNONE		= 0,  /* Initial state */
+    PPPOE_CONNECTED	= 1,  /* Connection established ==TCP_ESTABLISHED */
+    PPPOE_SINIT		= 2,  /* Sent discovery initiation */
+    PPPOE_SOFFER	= 3,  /* Sent offer message */
+    PPPOE_ACCEPT	= 4,  /* Doing an accept operation */
+    PPPOE_UNUSED	= 5,  /* This Ssate not in use */
+    PPPOE_LISTENING	= 6,  /* Listening for discover initiation msg*/
+    PPPOE_DEAD		= 7   
 };
-
 
 extern struct ppp_channel_ops pppoe_chan_ops;
 
-
-
-
 #ifdef CONFIG_PPPOE
-extern int  pppoe_proto_init(struct net_proto* np);
-#endif
-#endif
-#endif
+extern int  pppoe_proto_init(struct net_proto *np);
+#endif /* CONFIG_PPPOE */
+
+#endif /* __KERNEL__ */
+
+#endif /* !(__LINUX_IF_PPPOE_H) */
