@@ -132,7 +132,7 @@ static void adb_mouse_interrupt(unsigned char *buf, int nb)
                buf[1], buf[2], buf[3], mouse.buttons, mouse.dx, mouse.dy);
  
     mouse.ready = 1;
-    wake_up_interruptible((wait_queue_head_t *)&mouse.wait);
+    wake_up_interruptible(&mouse.wait);
     if (mouse.fasyncptr)
 	kill_fasync(mouse.fasyncptr, SIGIO);
 }
@@ -217,7 +217,7 @@ static ssize_t read_mouse(struct file *file, char *buffer, size_t count,
 
 static unsigned int mouse_poll(struct file *file, poll_table *wait)
 {
-	poll_wait(file, (wait_queue_head_t *)&mouse.wait, wait);
+	poll_wait(file, &mouse.wait, wait);
 	if (mouse.ready)
 		return POLLIN | POLLRDNORM;
 	return 0;
