@@ -376,11 +376,6 @@ fb_mmap(struct file *file, struct vm_area_struct * vma)
 	}
 	if ((vma->vm_end - vma->vm_start + vma->vm_offset) > len)
 		return -EINVAL;
-#ifdef __powerpc__
-	start = iopa(start);
-#else
-	start = __pa(start);
-#endif
 	vma->vm_offset += start;
 	if (vma->vm_offset & ~PAGE_MASK)
 		return -ENXIO;

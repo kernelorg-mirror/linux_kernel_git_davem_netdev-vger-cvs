@@ -524,7 +524,7 @@ __initfunc(void vgafb_init(void))
 		    video_font_height * vga_video_num_lines;
     }
 
-    fb_fix.smem_start = bus_to_virt(vga_video_mem_base);
+    fb_fix.smem_start = vga_video_mem_base;
     fb_fix.smem_len = vga_video_mem_term-vga_video_mem_base;
     fb_fix.type = FB_TYPE_VGA_TEXT;
     fb_fix.type_aux = 0;
@@ -580,7 +580,7 @@ __initfunc(void vgafb_init(void))
     disp.cmap.green = NULL;
     disp.cmap.blue = NULL;
     disp.cmap.transp = NULL;
-    disp.screen_base = fb_fix.smem_start;
+    disp.screen_base = bus_to_virt(vga_video_mem_base);
     disp.visual = fb_fix.visual;
     disp.type = fb_fix.type;
     disp.type_aux = fb_fix.type_aux;
