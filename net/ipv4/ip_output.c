@@ -5,7 +5,7 @@
  *
  *		The Internet Protocol (IP) output module.
  *
- * Version:	$Id: ip_output.c,v 1.39 1997-10-10 22:41:10 davem Exp $
+ * Version:	$Id: ip_output.c,v 1.40 1997-10-12 17:01:48 kuznet Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -252,6 +252,24 @@ int ip_mc_output(struct sk_buff *skb)
 	 */
 
 	if (rt->rt_flags&RTCF_MULTICAST && (!sk || sk->ip_mc_loop)) {
+#ifndef CONFIG_IP_MROUTE
+#if 1
+		/* It should never occur. Delete it eventually. --ANK */
+		if (!(rt->rt_flags&RTCF_LOCAL) || (dev->flags&IFF_LOOPBACK))
+			printk(KERN_DEBUG "ip_mc_output (mc): it should never occur\n");
+		else
+#endif
+#else
+		/* Small optimization: do not loopback not local frames,
+		   which returned after forwarding; they will be  dropped
+		   by ip_mr_input in any case.
+		   Note, that local frames are looped back to be delivered
+		   to local recipients.
+
+		   This check is duplicated in ip_mr_input at the moment.
+		 */
+		if ((rt->rt_flags&RTCF_LOCAL) || !(IPCB(skb)->flags&IPSKB_FORWARDED))
+#endif
 		dev_loopback_xmit(skb);
 
 		/* Multicasts with ttl 0 must not go beyond the host */
@@ -266,7 +284,7 @@ int ip_mc_output(struct sk_buff *skb)
 #if 1
 		/* It should never occur. Delete it eventually. --ANK */
 		if (!(rt->rt_flags&RTCF_LOCAL) || (dev->flags&IFF_LOOPBACK))
-			printk(KERN_DEBUG "Impossible!\n");
+			printk(KERN_DEBUG "ip_mc_output (brd): it should never occur!\n");
 		else
 #endif
 		dev_loopback_xmit(skb);

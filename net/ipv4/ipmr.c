@@ -9,7 +9,7 @@
  *	as published by the Free Software Foundation; either version
  *	2 of the License, or (at your option) any later version.
  *
- *	Version: $Id: ipmr.c,v 1.24 1997-10-10 22:41:16 davem Exp $
+ *	Version: $Id: ipmr.c,v 1.25 1997-10-12 17:01:49 kuznet Exp $
  *
  *	Fixes:
  *	Michael Chastain	:	Incorrect size of copying.
@@ -67,9 +67,14 @@
 static struct vif_device vif_table[MAXVIFS];		/* Devices 		*/
 static unsigned long vifc_map;				/* Active device map	*/
 static int maxvif;
-int mroute_do_pim = 0;					/* Set in PIM assert	*/
+int mroute_do_assert = 0;				/* Set in PIM assert	*/
+int mroute_do_pim = 0;
 static struct mfc_cache *mfc_cache_array[MFC_LINES];	/* Forwarding cache	*/
 int cache_resolve_queue_len = 0;			/* Size of unresolved	*/
+
+static int ip_mr_forward(struct sk_buff *skb, struct mfc_cache *cache, int local);
+extern struct inet_protocol pim_protocol;
+
 
 #ifdef CONFIG_NET_IPIP
 extern int ipip_tunnel_init(struct device *dev);
@@ -291,7 +296,7 @@ static void ipmr_cache_delete(struct mfc_cache *cache)
 	/*
 	 *	Unlink the buffer
 	 */
-	
+
 	while(*cp!=NULL)
 	{
 		if(*cp==cache)
@@ -301,7 +306,7 @@ static void ipmr_cache_delete(struct mfc_cache *cache)
 		}
 		cp=&((*cp)->next);
 	}
-	
+
 	/*
 	 *	Free the buffer. If it is a pending resolution
 	 *	clean up the other resources.
@@ -401,7 +406,7 @@ static void ipmr_cache_resolve(struct mfc_cache *cache)
 	 *	Play the pending entries through our router
 	 */
 	while((skb=skb_dequeue(&cache->mfc_unresolved)))
-		ip_mr_input(skb);
+		ip_mr_forward(skb, cache, 0);
 }
 
 /*
@@ -492,7 +497,7 @@ static void ipmr_cache_unresolved(struct mfc_cache *cache, vifi_t vifi, struct s
 		/*
 		 *	Fill in the new cache entry
 		 */
-		cache->mfc_parent=vifi;
+		cache->mfc_parent=ALL_VIFS;
 		cache->mfc_origin=skb->nh.iph->saddr;
 		cache->mfc_mcastgrp=skb->nh.iph->daddr;
 		cache->mfc_flags=MFC_QUEUED;
@@ -755,12 +760,28 @@ int ip_mroute_setsockopt(struct sock *sk,int optname,char *optval,int optlen)
 			int v;
 			if(get_user(v,(int *)optval))
 				return -EFAULT;
-			mroute_do_pim=(v)?1:0;
+			mroute_do_assert=(v)?1:0;
 			return 0;
 		}
 #ifdef CONFIG_IP_PIMSM
 		case MRT_PIM:
+		{
+			int v;
+			if(get_user(v,(int *)optval))
+				return -EFAULT;
+			v = (v)?1:0;
+			if (v != mroute_do_pim) {
+				mroute_do_pim = v;
+				mroute_do_assert = v;
+#ifdef CONFIG_IP_PIMSM_V2
+				if (mroute_do_pim)
+					inet_add_protocol(&pim_protocol);
+				else
+					inet_del_protocol(&pim_protocol);
+#endif
+			}
 			return 0;
+		}
 #endif
 		/*
 		 *	Spurious command, or MRT_VERSION which you cannot
@@ -799,10 +820,10 @@ int ip_mroute_getsockopt(struct sock *sk,int optname,char *optval,int *optlen)
 		val=0x0305;
 #ifdef CONFIG_IP_PIMSM
 	else if(optname==MRT_PIM)
-		val=1;
+		val=mroute_do_pim;
 #endif
 	else
-		val=mroute_do_pim;
+		val=mroute_do_assert;
 	if(copy_to_user(optval,&val,olr))
 		return -EFAULT;
 	return 0;
@@ -1050,47 +1071,12 @@ int ipmr_find_vif(struct device *dev)
 	return ALL_VIFS;
 }
 
-/*
- *	Multicast packets for forwarding arrive here
- */
+/* "local" means that we should preserve one skb (for local delivery) */
 
-int ip_mr_input(struct sk_buff *skb)
+int ip_mr_forward(struct sk_buff *skb, struct mfc_cache *cache, int local)
 {
-	struct mfc_cache *cache;
 	int psend = -1;
 	int vif, ct;
-	int local = 0;
-
-	if (IPCB(skb)->flags&IPSKB_FORWARDED) {
-		/* Packet is looped back after forward.
-		   It arrived on WRONG interface by defintion,
-		   and it has local receiver by definition too.
-		 */
-		local = 1;
-		goto dont_forward;
-	}
-
-	cache = ipmr_cache_find(skb->nh.iph->saddr, skb->nh.iph->daddr);
-	
-	/*
-	 *	No usable cache entry
-	 */
-
-	if (cache==NULL || (cache->mfc_flags&MFC_QUEUED)) {
-		vif = ipmr_find_vif(skb->dev);
-		if (vif != ALL_VIFS) {
-			ipmr_cache_unresolved(cache, vif, skb);
-			return -EAGAIN;
-		}
-
-		/* Packet arrived on interface with disabled
-		   forwarding.
-		 */
-		local = (IPCB(skb)->opt.router_alert ||
-			 ((struct rtable*)skb->dst)->rt_flags&RTCF_LOCAL ||
-			 skb->nh.iph->protocol == IPPROTO_IGMP);
-		goto dont_forward;
-	}
 
 	vif = cache->mfc_parent;
 	cache->mfc_pkt++;
@@ -1099,51 +1085,43 @@ int ip_mr_input(struct sk_buff *skb)
 	/*
 	 * Wrong interface: drop packet and (maybe) send PIM assert.
 	 */
-	if (vif >= maxvif || !(vifc_map&(1<<vif)) ||
-	     vif_table[vif].dev != skb->dev) {
+	if (vif >= maxvif || !(vifc_map&(1<<vif)) || vif_table[vif].dev != skb->dev) {
+		int true_vifi;
 
 		if (((struct rtable*)skb->dst)->key.iif == 0) {
 			/* It is our own packet, looped back.
 			   Very complicated situation...
-
-			   Neither mrouted nor pimd handle it correcly,
-			   they assume that router cannot send multicasts,
-			   that is just ridiculous.
-			   They should install route with iif==NULL
-			   or loopback, and with oif list, containing iif.
 
 			   The best workaround until routing daemons will be
 			   fixed is not to redistribute packet, if it was
 			   send through wrong interface. It means, that
 			   multicast applications WILL NOT work for
 			   (S,G), which have default multicast route pointing
-			   to wrong oif.
+			   to wrong oif. In any case, it is not a good
+			   idea to use multicasting applications on router.
 			 */
-			local = (IPCB(skb)->opt.router_alert ||
-				 ((struct rtable*)skb->dst)->rt_flags&RTCF_LOCAL ||
-				 skb->nh.iph->protocol == IPPROTO_IGMP);
 			goto dont_forward;
 		}
-		cache->mfc_wrong_if++;
-		if (vif < MAXVIFS && mroute_do_pim &&
-		    jiffies - cache->mfc_last_assert > MFC_ASSERT_THRESH) {
-			int true_vifi = ipmr_find_vif(skb->dev);
-			cache->mfc_last_assert = jiffies;
 
-			if (true_vifi < MAXVIFS)
-				ipmr_cache_report(skb, true_vifi, IGMPMSG_WRONGVIF);
+		cache->mfc_wrong_if++;
+		true_vifi = ipmr_find_vif(skb->dev);
+
+		if (vif < MAXVIFS && true_vifi < MAXVIFS && mroute_do_assert &&
+		    /* pimsm uses asserts, when switching from RPT to SPT,
+		       so that we cannot check that packet arrived on oif.
+		       It is bad, but otherwise we would need to move pretty
+		       large chunk of pimd to kernel. Ough... --ANK
+		     */
+		    (!mroute_do_pim || cache->mfc_ttls[true_vifi]) &&
+		    jiffies - cache->mfc_last_assert > MFC_ASSERT_THRESH) {
+			cache->mfc_last_assert = jiffies;
+			ipmr_cache_report(skb, true_vifi, IGMPMSG_WRONGVIF);
 		}
-		kfree_skb(skb, FREE_WRITE);
-		return -EINVAL;
+		goto dont_forward;
 	}
 
 	vif_table[vif].pkt_in++;
 	vif_table[vif].bytes_in+=skb->len;
-
-	if (IPCB(skb)->opt.router_alert ||
-	    ((struct rtable*)skb->dst)->rt_flags&RTCF_LOCAL ||
-	    skb->nh.iph->protocol == IPPROTO_IGMP)
-		local = 1;
 
 	/*
 	 *	Forward the frame
@@ -1164,11 +1142,86 @@ int ip_mr_input(struct sk_buff *skb)
 		ipmr_queue_xmit(skb, cache, psend, !local);
 
 dont_forward:
+	if (!local)
+		kfree_skb(skb, FREE_WRITE);
+	return 0;
+}
+
+
+/*
+ *	Multicast packets for forwarding arrive here
+ */
+
+int ip_mr_input(struct sk_buff *skb)
+{
+	struct mfc_cache *cache;
+	int local = ((struct rtable*)skb->dst)->rt_flags&RTCF_LOCAL;
+
+	/* Packet is looped back after forward, it should not be
+	   forwarded second time, but still can be delivered locally.
+	 */
+	if (IPCB(skb)->flags&IPSKB_FORWARDED)
+		goto dont_forward;
+
 	if (!local) {
+		    if (IPCB(skb)->opt.router_alert) {
+			    /* Really, it is wrong. I'll add code later,
+			       when tuning RSVP.
+			     */
+			    local = 1;
+			    goto dont_forward;
+		    }
+		    if (skb->nh.iph->protocol == IPPROTO_IGMP) {
+			    /* IGMPv1 (and broken IGMPv2 implementations sort of
+			       Cisco IOS <= 11.2(8)) do not put router alert
+			       option to IGMP packets destined to routable
+			       groups. It is very bad, because it means
+			       that we can forward NO IGMP messages.
+
+			       Not a big problem, though mtrace will not work.
+			     */
+			    local = 1;
+			    goto dont_forward;
+		    }
+	}
+
+	cache = ipmr_cache_find(skb->nh.iph->saddr, skb->nh.iph->daddr);
+
+	/*
+	 *	No usable cache entry
+	 */
+
+	if (cache==NULL || (cache->mfc_flags&MFC_QUEUED)) {
+		int vif;
+
+		if (local) {
+			struct sk_buff *skb2 = skb_clone(skb, GFP_ATOMIC);
+			ip_local_deliver(skb);
+			if (skb2 == NULL)
+				return -ENOBUFS;
+			skb = skb2;
+		}
+
+		vif = ipmr_find_vif(skb->dev);
+		if (vif != ALL_VIFS) {
+			ipmr_cache_unresolved(cache, vif, skb);
+			return -EAGAIN;
+		}
 		kfree_skb(skb, FREE_READ);
 		return 0;
 	}
-	return ip_local_deliver(skb);
+
+	ip_mr_forward(skb, cache, local);
+
+	if (local)
+		return ip_local_deliver(skb);
+	return 0;
+
+dont_forward:
+	if (local)
+		return ip_local_deliver(skb);
+	kfree_skb(skb, FREE_READ);
+	return 0;
 }
 
 #ifdef CONFIG_IP_PIMSM_V1
@@ -1181,7 +1234,8 @@ int pim_rcv_v1(struct sk_buff * skb, unsigned short len)
 	struct igmphdr *pim = (struct igmphdr*)skb->h.raw;
 	struct iphdr   *encap;
 
-        if (len < sizeof(*pim) + sizeof(*encap) ||
+        if (!mroute_do_pim ||
+	    len < sizeof(*pim) + sizeof(*encap) ||
 	    pim->group != PIM_V1_VERSION || pim->code != PIM_V1_REGISTER ||
 	    reg_dev == NULL) {
 		kfree_skb(skb, FREE_READ);
@@ -1327,7 +1381,7 @@ int ipmr_mfc_info(char *buffer, char **start, off_t offset, int length, int dumm
 			size = sprintf(buffer+len, "%08lX %08lX %-3d %8ld %8ld %8ld",
 				(unsigned long)mfc->mfc_mcastgrp,
 				(unsigned long)mfc->mfc_origin,
-				mfc->mfc_parent,
+				mfc->mfc_parent == ALL_VIFS ? -1 : mfc->mfc_parent,
 				mfc->mfc_pkt,
 				mfc->mfc_bytes,
 				mfc->mfc_wrong_if);
@@ -1377,7 +1431,7 @@ static struct proc_dir_entry proc_net_ipmr_mfc = {
 #endif	
 
 #ifdef CONFIG_IP_PIMSM_V2
-static struct inet_protocol pim_protocol = 
+struct inet_protocol pim_protocol = 
 {
 	pim_rcv,		/* PIM handler		*/
 	NULL,			/* PIM error control	*/
@@ -1398,9 +1452,6 @@ __initfunc(void ip_mr_init(void))
 {
 	printk(KERN_INFO "Linux IP multicast router 0.06 plus PIM-SM\n");
 	register_netdevice_notifier(&ip_mr_notifier);
-#ifdef CONFIG_IP_PIMSM_V2
-	inet_add_protocol(&pim_protocol);
-#endif
 #ifdef CONFIG_PROC_FS	
 	proc_net_register(&proc_net_ipmr_vif);
 	proc_net_register(&proc_net_ipmr_mfc);

@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: addrconf.c,v 1.24 1997-09-21 19:51:39 davem Exp $
+ *	$Id: addrconf.c,v 1.25 1997-10-12 17:01:51 kuznet Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -93,22 +93,11 @@ int ipv6_addr_type(struct in6_addr *addr)
 
 	st = addr->s6_addr32[0];
 
-#ifndef CONFIG_IPV6_NO_PB
-	/* 
-	 * UCast Provider Based Address
-	 * 0x4/3
+	/* Consider all addresses with the first three bits different of
+	   000 and 111 as unicasts.
 	 */
-
-	if ((st & __constant_htonl(0xE0000000)) == __constant_htonl(0x40000000))
-		return IPV6_ADDR_UNICAST;
-#endif
-
-	/* 
-	 * TLA
-	 * 0x2/3
-	 */
-
-	if ((st & __constant_htonl(0xE0000000)) == __constant_htonl(0x20000000))
+	if ((st & __constant_htonl(0xE0000000)) != __constant_htonl(0x00000000) &&
+	    (st & __constant_htonl(0xE0000000)) != __constant_htonl(0xE0000000))
 		return IPV6_ADDR_UNICAST;
 
 	if ((st & __constant_htonl(0xFF000000)) == __constant_htonl(0xFF000000)) {
