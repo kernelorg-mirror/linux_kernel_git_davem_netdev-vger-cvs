@@ -1,5 +1,5 @@
 /*
- * $Id: prom.c,v 1.42 1998/10/11 19:15:11 cort Exp $
+ * $Id: prom.c,v 1.43 1998/10/11 20:48:29 paulus Exp $
  *
  * Procedures for interfacing to the Open Firmware PROM on
  * Power Macintosh computers.
@@ -62,6 +62,13 @@ struct isa_reg_property {
 	unsigned size;
 };
 
+struct pci_intr_map {
+	struct pci_address addr;
+	unsigned dunno;
+	phandle int_ctrler;
+	unsigned intr;
+};
+
 typedef unsigned long interpret_func(struct device_node *, unsigned long);
 static interpret_func interpret_pci_props;
 static interpret_func interpret_dbdma_props;
@@ -100,6 +107,7 @@ static unsigned long finish_node(struct device_node *, unsigned long,
 static void relocate_nodes(void);
 static unsigned long check_display(unsigned long);
 static int prom_next_node(phandle *);
+static void *early_get_property(unsigned long, unsigned long, char *);
 
 extern void enter_rtas(void *);
 extern unsigned long reloc_offset(void);
@@ -229,6 +237,10 @@ prom_init(int r3, int r4, prom_entry pp)
 		unsigned int *screen;
 		int nw, ln;
 		unsigned long space;
+		unsigned long ptr, x;
+		char *model;
+
+		RELOC(boot_infos) = PTRUNRELOC(bi);
 
 		/* first clear the screen */
 		for (ln = 0; ln < bi->dispDeviceRect[3]; ++ln) {
@@ -239,11 +251,29 @@ prom_init(int r3, int r4, prom_entry pp)
 				*screen++ = 0;
 		}
 
-		RELOC(boot_infos) = PTRUNRELOC(bi);
+		/*
+		 * XXX If this is an iMac, turn off the USB controller.
+		 */
+		model = (char *) early_get_property
+			(r4 + bi->deviceTreeOffset, 4, RELOC("model"));
+		if (model && strcmp(model, RELOC("iMac,1")) == 0) {
+			out_le32((unsigned *)0x80880008, 1);	/* XXX */
+		}
+
 		space = bi->deviceTreeOffset + bi->deviceTreeSize;
 		if (bi->ramDisk)
 			space = bi->ramDisk + bi->ramDiskSize;
 		RELOC(klimit) = PTRUNRELOC((char *) bi + space);
+
+		/*
+		 * Touch each page to make sure the PTEs for them
+		 * are in the hash table - the aim is to try to avoid
+		 * getting DSI exceptions while copying the kernel image.
+		 */
+		for (ptr = (KERNELBASE + offset) & PAGE_MASK;
+		     ptr < (unsigned long)bi + space; ptr += PAGE_SIZE)
+			x = *(volatile unsigned long *)ptr;
+
 		return;
 	}
 
@@ -531,6 +561,26 @@ finish_device_tree(void)
 	klimit = (char *) mem;
 }
 
+/*
+ * early_get_property is used to access the device tree image prepared
+ * by BootX very early on, before the pointers in it have been relocated.
+ */
+__init void *
+early_get_property(unsigned long base, unsigned long node, char *prop)
+{
+	struct device_node *np = (struct device_node *)(base + node);
+	struct property *pp;
+
+	for (pp = np->properties; pp != 0; pp = pp->next) {
+		pp = (struct property *) (base + (unsigned long)pp);
+		if (strcmp((char *)((unsigned long)pp->name + base),
+			   prop) == 0) {
+			return (void *)((unsigned long)pp->value + base);
+		}
+	}
+	return 0;
+}
+
 __init
 static unsigned long
 finish_node(struct device_node *np, unsigned long mem_start,
@@ -623,7 +673,8 @@ interpret_pci_props(struct device_node *np, unsigned long mem_start)
 {
 	struct address_range *adr;
 	struct pci_reg_property *pci_addrs;
-	int i, l, *ip;
+	int i, l, *ip, ml;
+	struct pci_intr_map *imp;
 
 	pci_addrs = (struct pci_reg_property *)
 		get_property(np, "assigned-addresses", &l);
@@ -640,6 +691,30 @@ interpret_pci_props(struct device_node *np, unsigned long mem_start)
 		np->addrs = adr;
 		np->n_addrs = i;
 		mem_start += i * sizeof(struct address_range);
+	}
+
+	/*
+	 * If the pci host bridge has an interrupt-map property,
+	 * look for our node in it.
+	 */
+	if (np->parent != 0 && pci_addrs != 0
+	    && (imp = (struct pci_intr_map *)
+		get_property(np->parent, "interrupt-map", &ml)) != 0
+	    && (ip = (int *) get_property(np, "interrupts", &l)) != 0) {
+		unsigned int busdevfn = pci_addrs[0].addr.a_hi & 0xffff00;
+		np->n_intrs = 0;
+		np->intrs = (struct interrupt_info *) mem_start;
+		for (i = 0; (ml -= sizeof(struct pci_intr_map)) >= 0; ++i) {
+			if (imp[i].addr.a_hi == busdevfn) {
+				np->intrs[np->n_intrs].line = imp[i].intr;
+				np->intrs[np->n_intrs].sense = 0;
+				++np->n_intrs;
+			}
+		}
+		if (np->n_intrs == 0)
+			np->intrs = 0;
+		mem_start += np->n_intrs * sizeof(struct interrupt_info);
+		return mem_start;
 	}
 
 	ip = (int *) get_property(np, "AAPL,interrupts", &l);
