@@ -1,4 +1,4 @@
-/* $Id: traps.c,v 1.18 1997-06-02 06:33:34 davem Exp $
+/* $Id: traps.c,v 1.19 1997-06-05 06:22:49 davem Exp $
  * arch/sparc/kernel/traps.c
  *
  * Copyright (C) 1995,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -485,8 +485,16 @@ void mem_address_unaligned(struct pt_regs *regs)
 {
 	printk("AIEEE: do_mna at %016lx\n", regs->tpc);
 	show_regs(regs);
-	while(1)
-		barrier();
+	if(regs->tstate & TSTATE_PRIV) {
+		printk("MNA from kernel, spinning\n");
+		sti();
+		while(1)
+			barrier();
+	} else {
+		current->tss.sig_address = regs->tpc;
+		current->tss.sig_desc = SUBSIG_PRIVINST;
+		send_sig(SIGBUS, current, 1);
+	}
 }
 
 void do_privop(struct pt_regs *regs)
