@@ -167,5 +167,7 @@ struct video_key
 #define VID_HARDWARE_BT848	1
 #define VID_HARDWARE_QCAM_BW	2
 #define VID_HARDWARE_PMS	3
+#define VID_HARDWARE_QCAM_COL	4
+
 
 #endif
