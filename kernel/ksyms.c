@@ -266,6 +266,9 @@ EXPORT_SYMBOL(tq_immediate);
 EXPORT_SYMBOL(tq_scheduler);
 EXPORT_SYMBOL(timer_active);
 EXPORT_SYMBOL(timer_table);
+#ifdef __SMP__
+EXPORT_SYMBOL(waitqueue_lock);
+#endif
 
 /* autoirq from  drivers/net/auto_irq.c */
 EXPORT_SYMBOL(autoirq_setup);
