@@ -30,7 +30,7 @@
 #define SAVE_ALL \
 	sethi	%hi(trap_setup), %l4; \
 	jmpl	%l4 + %lo(trap_setup), %l6; \
-	mov	1, %l4;
+	nop; \
 
 /* All traps low-level code here must end with this macro.
  * For SMP configurations the ret_trap_entry routine will
@@ -38,15 +38,14 @@
  * entry lock.
  */
 #define RESTORE_ALL \
-	ld	[%sp + STACKFRAME_SZ + PT_PSR], %l0; \
 	b	ret_trap_entry; \
-	andcc	%l0, PSR_PS, %g0
+	nop;
 
 /* First, KGDB low level things.  This is almost verbatim
  * from the sparc-stub.c asm() statement in the gdb
  * distribution, placed here for convenience.
  */
-	.reserve trapstack, 1000 * 4, "bss", 8
+	.reserve	trapstack, 1000 * 4, "bss", 8
 
 	.data
 	.align	4
@@ -55,14 +54,14 @@ in_trap_handler:
 	.word	0
 
 	.text
-	.align 4
+	.align	4
 
 ! This function is called when any SPARC trap (except window overflow or
 ! underflow) occurs.  It makes sure that the invalid register window is still
 ! available before jumping into C code.  It will also restore the world if you
 ! return from handle_exception.
 
-	.globl C_LABEL(trap_low)
+	.globl	C_LABEL(trap_low)
 C_LABEL(trap_low):
 	rd	%psr, %l0
 	rd	%wim, %l3
@@ -93,19 +92,14 @@ C_LABEL(trap_low):
 
 good_wim:
 	save	%g0, %g0, %g0		! Slip into next window
+
 	wr	%g1, 0x0, %wim		! Install the new wim
+	WRITE_PAUSE
 
-	std	%l0, [%sp + 0 * 4]	! save L & I registers
-	std	%l2, [%sp + 2 * 4]
-	std	%l4, [%sp + 4 * 4]
-	std	%l6, [%sp + 6 * 4]
-
-	std	%i0, [%sp + 8 * 4]
-	std	%i2, [%sp + 10 * 4]
-	std	%i4, [%sp + 12 * 4]
-	std	%i6, [%sp + 14 * 4]
+	STORE_WINDOW(sp)
 
 	restore	%g0, %g0, %g0		! Go back to trap window.
+
 	mov	%l4, %g1		! Restore %g1
 
 window_fine:
@@ -169,7 +163,7 @@ fp_nogood:
 
 					! CPSR and FPSR not impl
 
-	or	%l0, 0xf20, %l4
+	or	%l0, (PSR_PIL | PSR_ET), %l4
 	wr	%l4, 0x0, %psr		! Turn on traps, disable interrupts
 
 	call	C_LABEL(handle_exception)
@@ -206,8 +200,8 @@ fp_nogood:
 	rett	%l3			! Restore old nPC
 
 	/* Low level floppy interrupt handler. */
-	.align 4
-	.globl C_LABEL(floppy_hardint)
+	.align	4
+	.globl	C_LABEL(floppy_hardint)
 C_LABEL(floppy_hardint):
 	/* Can only use regs %l3->%l7:
 	 * %l3 -- base address of fdc registers
@@ -337,7 +331,7 @@ floppy_dosoftint:
 	
 
 	/* Bad trap handler */
-	.globl bad_trap_handler
+	.globl	bad_trap_handler
 bad_trap_handler:
 	SAVE_ALL
 	wr	%l0, PSR_ET, %psr
@@ -349,8 +343,8 @@ bad_trap_handler:
 	mov	%l1, %o2		! pc
 	RESTORE_ALL
 	
-	.align 4
-	.globl sparc_timer
+	.align	4
+	.globl	sparc_timer
 sparc_timer:
 	SAVE_ALL
 
@@ -404,8 +398,8 @@ stimer_checkbh:
  * it will say so on the console.
  */
 
-	.align 4
-	.globl real_irq_entry
+	.align	4
+	.globl	real_irq_entry
 real_irq_entry:
 	SAVE_ALL
 
@@ -467,8 +461,8 @@ rie_checkbh:
  * XXX EVEN BIGGER XXX brain damaged software interrupt mechanism.
  */
 
-	.align 4
-	.globl soft_irq_entry
+	.align	4
+	.globl	soft_irq_entry
 soft_irq_entry:
 	SAVE_ALL
 
@@ -505,8 +499,8 @@ soft_irq_entry:
 	/* This routine handles illegal isntructions and privileged
 	 * instruction attempts from user code.
 	 */
-	.align 4
-	.globl bad_instruction
+	.align	4
+	.globl	bad_instruction
 bad_instruction:
 	SAVE_ALL
 	wr	%l0, PSR_ET, %psr		! re-enable traps
@@ -535,8 +529,8 @@ priv_instruction:
 
 	/* This routine handles unaligned data accesses.
 	 */
-	.align 4
-	.globl mna_handler
+	.align	4
+	.globl	mna_handler
 mna_handler:
 	SAVE_ALL
 	wr	%l0, PSR_ET, %psr		! re-enable traps
@@ -549,10 +543,9 @@ mna_handler:
 	mov	%l0, %o3
 	RESTORE_ALL
 
-	/* This routine handles floating point disabled traps.
-	 */
-	.align 4
-	.globl fpd_trap_handler
+	/* This routine handles floating point disabled traps. */
+	.align	4
+	.globl	fpd_trap_handler
 fpd_trap_handler:
 	SAVE_ALL
 	wr	%l0, PSR_ET, %psr		! re-enable traps
@@ -565,10 +558,9 @@ fpd_trap_handler:
 	mov	%l0, %o3
 	RESTORE_ALL
 
-	/* This routine handles Floating Point Exceptions.
-	 */
-	.align 4
-	.globl fpe_trap_handler
+	/* This routine handles Floating Point Exceptions. */
+	.align	4
+	.globl	fpe_trap_handler
 fpe_trap_handler:
 	SAVE_ALL
 	wr	%l0, PSR_ET, %psr		! re-enable traps
@@ -581,10 +573,9 @@ fpe_trap_handler:
 	mov	%l0, %o3
 	RESTORE_ALL
 
-	/* This routine handles Tag Overflow Exceptions.
-	 */
-	.align 4
-	.globl do_tag_overflow
+	/* This routine handles Tag Overflow Exceptions. */
+	.align	4
+	.globl	do_tag_overflow
 do_tag_overflow:
 	SAVE_ALL
 	wr	%l0, PSR_ET, %psr		! re-enable traps
@@ -597,10 +588,9 @@ do_tag_overflow:
 	mov	%l0, %o3
 	RESTORE_ALL
 
-	/* This routine handles Watchpoint Exceptions.
-	 */
-	.align 4
-	.globl do_watchpoint
+	/* This routine handles Watchpoint Exceptions. */
+	.align	4
+	.globl	do_watchpoint
 do_watchpoint:
 	SAVE_ALL
 	wr	%l0, PSR_ET, %psr		! re-enable traps
@@ -613,10 +603,9 @@ do_watchpoint:
 	mov	%l0, %o3
 	RESTORE_ALL
 
-	/* This routine handles Register Access Exceptions.
-	 */
-	.align 4
-	.globl do_reg_access
+	/* This routine handles Register Access Exceptions. */
+	.align	4
+	.globl	do_reg_access
 do_reg_access:
 	SAVE_ALL
 	wr	%l0, PSR_ET, %psr		! re-enable traps
@@ -629,10 +618,9 @@ do_reg_access:
 	mov	%l0, %o3
 	RESTORE_ALL
 
-	/* This routine handles Co-Processor Disabled Exceptions.
-	 */
-	.align 4
-	.globl do_cp_disabled
+	/* This routine handles Co-Processor Disabled Exceptions. */
+	.align	4
+	.globl	do_cp_disabled
 do_cp_disabled:
 	SAVE_ALL
 	wr	%l0, PSR_ET, %psr		! re-enable traps
@@ -645,10 +633,9 @@ do_cp_disabled:
 	mov	%l0, %o3
 	RESTORE_ALL
 
-	/* This routine handles Unimplemented FLUSH Exceptions.
-	 */
-	.align 4
-	.globl do_bad_flush
+	/* This routine handles Unimplemented FLUSH Exceptions. */
+	.align	4
+	.globl	do_bad_flush
 do_bad_flush:
 	SAVE_ALL
 	wr	%l0, PSR_ET, %psr		! re-enable traps
@@ -661,10 +648,9 @@ do_bad_flush:
 	mov	%l0, %o3
 	RESTORE_ALL
 
-	/* This routine handles Co-Processor Exceptions.
-	 */
-	.align 4
-	.globl do_cp_exception
+	/* This routine handles Co-Processor Exceptions. */
+	.align	4
+	.globl	do_cp_exception
 do_cp_exception:
 	SAVE_ALL
 	wr	%l0, PSR_ET, %psr		! re-enable traps
@@ -677,10 +663,9 @@ do_cp_exception:
 	mov	%l0, %o3
 	RESTORE_ALL
 
-	/* This routine handles Hardware Divide By Zero Exceptions.
-	 */
-	.align 4
-	.globl do_hw_divzero
+	/* This routine handles Hardware Divide By Zero Exceptions. */
+	.align	4
+	.globl	do_hw_divzero
 do_hw_divzero:
 	SAVE_ALL
 	wr	%l0, PSR_ET, %psr		! re-enable traps
@@ -693,12 +678,43 @@ do_hw_divzero:
 	mov	%l0, %o3
 	RESTORE_ALL
 
+	.align	4
+	.globl	do_flush_windows
+do_flush_windows:
+	SAVE_ALL
+
+	wr	%l0, PSR_ET, %psr
+	WRITE_PAUSE
+
+	save	%sp, -STACKFRAME_SZ, %sp
+	save	%sp, -STACKFRAME_SZ, %sp
+	save	%sp, -STACKFRAME_SZ, %sp
+	save	%sp, -STACKFRAME_SZ, %sp
+	save	%sp, -STACKFRAME_SZ, %sp
+	save	%sp, -STACKFRAME_SZ, %sp
+	save	%sp, -STACKFRAME_SZ, %sp
+	restore	%g0, %g0, %g0
+	restore	%g0, %g0, %g0
+	restore	%g0, %g0, %g0
+	restore	%g0, %g0, %g0
+	restore	%g0, %g0, %g0
+	restore	%g0, %g0, %g0
+	restore	%g0, %g0, %g0
+
+	/* Advance over the trap instruction. */
+	ld	[%sp + STACKFRAME_SZ + PT_NPC], %l1
+	add	%l1, 0x4, %l2
+	st	%l1, [%sp + STACKFRAME_SZ + PT_PC]
+	st	%l2, [%sp + STACKFRAME_SZ + PT_NPC]
+
+	RESTORE_ALL
+
 	/* The getcc software trap.  The user wants the condition codes from
 	 * the %psr in register %g1.
 	 */
 
-	.align 4
-	.globl getcc_trap_handler
+	.align	4
+	.globl	getcc_trap_handler
 getcc_trap_handler:
 	/* Shit, one more instruction and I could do this inline. */
 	sll	%l0, 0x8, %g1	! give user
@@ -711,8 +727,8 @@ getcc_trap_handler:
 	 * any unintentional bits!
 	 */
 
-	.align 4
-	.globl setcc_trap_handler
+	.align	4
+	.globl	setcc_trap_handler
 setcc_trap_handler:
 	sll	%g1, 0x14, %l4
 	set	PSR_ICC, %l5
@@ -725,8 +741,8 @@ setcc_trap_handler:
 	jmp	%l2		! advance over trap instruction
 	rett	%l2 + 0x4	! like this...
 
-	.align 4
-	.globl linux_trap_nmi
+	.align	4
+	.globl	linux_trap_nmi
 linux_trap_nmi:
 	SAVE_ALL
 	/* Ugh, we need to clear the IRQ line.  This is now
@@ -757,13 +773,10 @@ linux_trap_nmi:
 	call	C_LABEL(sparc_lvl15_nmi)
 	add	%sp, STACKFRAME_SZ, %o0
 
-	/* Spin forever if we return by accident */
-1:
-	b	1b
-	nop
+	RESTORE_ALL
 
-	.align 4
-	.globl sparc_fault
+	.align	4
+	.globl	sparc_fault
 sparc_fault:
 	SAVE_ALL
 	rd	%tbr, %o1
@@ -785,6 +798,7 @@ sparc_fault:
  * %y    -- %g4
  * %wim  -- %g5
  */
+	.align	4
 	.globl	do_switch_stack
 do_switch_stack:
 	/* Allocate... */
@@ -810,6 +824,7 @@ do_switch_stack:
  * %y    -- %g4
  * %wim  -- %g5
  */
+	.align	4
 	.globl	undo_switch_stack
 undo_switch_stack:
 	/* First unload the ins and locals */
@@ -825,8 +840,8 @@ undo_switch_stack:
 
 /* Here is the execve entry point, it is done simply because I need
  * to set pt_regs as the first argument for things to work properly.
- * I cannot play arg games like on the Alpha.
  */
+	.align	4
 	.globl	C_LABEL(sys_execve)
 C_LABEL(sys_execve):
 	call	C_LABEL(sparc_execve)
@@ -835,6 +850,7 @@ C_LABEL(sys_execve):
 	nop
 
 	/* Easiest to do this here also. */
+	.align	4
 	.globl	C_LABEL(sys_sigreturn)
 C_LABEL(sys_sigreturn):
 	call	C_LABEL(do_sigreturn)
@@ -846,8 +862,8 @@ C_LABEL(sys_sigreturn):
  * called from linux_sparc_syscall we reside in the same window in which
  * the trap was taken, this is why %fp is the user stack ptr.
  */
-	.align 4
-	.globl C_LABEL(sys_fork)
+	.align	4
+	.globl	C_LABEL(sys_fork)
 C_LABEL(sys_fork):
 	/* First, flush all user windows. */
 	save	%sp, -STACKFRAME_SZ, %sp
@@ -881,19 +897,13 @@ C_LABEL(sys_fork):
 	call	C_LABEL(do_fork)
 	mov	%fp, %o1	/* arg2: User Stack Ptr */
 
-	/* Destroy parents fake switch stack... */
-	sethi	%hi(undo_switch_stack), %g6
-	jmpl	%g6 + %lo(undo_switch_stack), %g7
-	nop
-
+	/* Destroy parents fake switch stack and return... */
 	b	C_LABEL(ret_sys_call)
-	nop
+	add	%sp, SWSTACK_SZ, %sp
 
-/* Normal Linux system calls enter here... */
-/* Trying to make this as generic and simple as possible. */
-
-	.align 4
-	.globl linux_sparc_syscall
+	/* All system calls enter here... */
+	.align	4
+	.globl	linux_sparc_syscall
 linux_sparc_syscall:
 	/* Don't dork with %l7, it holds the pointer to the
 	 * system call vector table.  SAVE_ALL does not
@@ -904,16 +914,6 @@ linux_sparc_syscall:
 
 	/* SAVE_ALL may have blown away %g1, reload it. */
 	ld	[%sp + STACKFRAME_SZ + PT_G1], %g1
-
-	/* The system call code may have special flags or'd into
-	 * it to indicate returning from the system call to a
-	 * different address, check for this.
-	 */
-#define  SYSCALL_JMP_G2     0x400
-#define  SYSCALL_JMP_G7     0x800
-	and	%g1, (SYSCALL_JMP_G2 | SYSCALL_JMP_G7), %l4
-	andn	%g1, %l4, %g1		! clear them in the syscall code
-
 	cmp	%g1, NR_SYSCALLS
 	bleu,a	1f
 	sll	%g1, 0x2, %o0
@@ -940,7 +940,7 @@ linux_sparc_syscall:
 scall_store_args:
 	std	%o0, [%sp + STACKFRAME_SZ + PT_I0]
 
-	.globl C_LABEL(ret_sys_call)  /* exported for copy_process() */
+	.globl	C_LABEL(ret_sys_call)  /* exported for copy_process() */
 C_LABEL(ret_sys_call):	 /* Child of a fork returns here */
 
 	ld	[%sp + STACKFRAME_SZ + PT_I0], %o0
@@ -961,7 +961,6 @@ C_LABEL(ret_sys_call):	 /* Child of a fork returns here */
 	sub	%g0, %o0, %o0
 	or	%l5, %l6, %l5
 	st	%o0, [%sp + STACKFRAME_SZ + PT_I0]
-	b	2f
 	st	%l5, [%sp + STACKFRAME_SZ + PT_PSR]
 
 	/* %i6 is our frame pointer, the restore done by the rett
@@ -970,59 +969,10 @@ C_LABEL(ret_sys_call):	 /* Child of a fork returns here */
 	 * Advance the pc and npc past the trap instruction, the copy_process()
 	 * code for fork() depends on this being done right before trap return.
 	 */
-2:
-	orcc	%g0, %l4, %g0
-	be	4f
-	andcc	%l4, SYSCALL_JMP_G2, %g0
-
-	be	3f
-	andcc	%l4, SYSCALL_JMP_G7, %g0
-
-	be	4f
-	ld	[%sp + STACKFRAME_SZ + PT_G7], %l2
-	
-3:
-	bne	5f
-	ld	[%sp + STACKFRAME_SZ + PT_G2], %l2
-
-4:
-	ld	[%sp + STACKFRAME_SZ + PT_NPC], %l2
-
-5:
-	mov	%l2, %l1	/* pc = npc */
-	add	%l2, 0x4, %l2	/* npc= npc+4 */
+	ld	[%sp + STACKFRAME_SZ + PT_NPC], %l1	/* pc  = npc   */
+	add	%l1, 0x4, %l2				/* npc = npc+4 */
 	st	%l1, [%sp + STACKFRAME_SZ + PT_PC]
 	st	%l2, [%sp + STACKFRAME_SZ + PT_NPC]
-	RESTORE_ALL
-
-	.globl	do_flush_windows
-do_flush_windows:
-	SAVE_ALL
-
-	wr	%l0, PSR_ET, %psr
-	WRITE_PAUSE
-
-	save	%sp, -REGWIN_SZ, %sp
-	save	%sp, -REGWIN_SZ, %sp
-	save	%sp, -REGWIN_SZ, %sp
-	save	%sp, -REGWIN_SZ, %sp
-	save	%sp, -REGWIN_SZ, %sp
-	save	%sp, -REGWIN_SZ, %sp
-	save	%sp, -REGWIN_SZ, %sp
-	restore	%g0, %g0, %g0
-	restore	%g0, %g0, %g0
-	restore	%g0, %g0, %g0
-	restore	%g0, %g0, %g0
-	restore	%g0, %g0, %g0
-	restore	%g0, %g0, %g0
-	restore	%g0, %g0, %g0
-
-	/* Advance over the trap instruction. */
-	ld	[%sp + STACKFRAME_SZ + PT_NPC], %l2
-	st	%l2, [%sp + STACKFRAME_SZ + PT_PC]
-	add	%l2, 0x4, %l2
-	st	%l2, [%sp + STACKFRAME_SZ + PT_NPC]
-
 	RESTORE_ALL
 
 /* End of entry.S */
