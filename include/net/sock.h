@@ -382,6 +382,7 @@ struct sock
 				broadcast,
 				nonagle,
 				bsdism;
+	int			bound_dev_if;
 	unsigned long	        lingertime;
 	int			proc;
 

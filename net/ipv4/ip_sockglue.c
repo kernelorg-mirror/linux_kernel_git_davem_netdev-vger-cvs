@@ -362,6 +362,9 @@ int ip_setsockopt(struct sock *sk, int level, int optname, char *optval, int opt
 			 
 			if(dev) 
 			{
+				if (sk->bound_dev_if && dev->ifindex != sk->bound_dev_if)
+					return -EINVAL;
+
 				sk->ip_mc_index = dev->ifindex;
 				sk->ip_mc_addr = 0;
 				return 0;
@@ -390,6 +393,9 @@ int ip_setsockopt(struct sock *sk, int level, int optname, char *optval, int opt
 
 			if (!dev)
 				return -ENODEV;
+
+			if (sk->bound_dev_if && dev->ifindex != sk->bound_dev_if)
+				return -EINVAL;
 
 			sk->ip_mc_index = mreq.imr_ifindex;
 			sk->ip_mc_addr  = mreq.imr_address.s_addr;

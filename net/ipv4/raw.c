@@ -5,7 +5,7 @@
  *
  *		RAW - implementation of IP "raw" sockets.
  *
- * Version:	$Id: raw.c,v 1.28 1997-09-17 18:50:16 freitag Exp $
+ * Version:	$Id: raw.c,v 1.29 1997-10-05 20:31:36 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -126,7 +126,7 @@ static void raw_v4_rehash(struct sock *sk)
 
 /* Grumble... icmp and ip_input want to get at this... */
 struct sock *raw_v4_lookup(struct sock *sk, unsigned short num,
-			   unsigned long raddr, unsigned long laddr)
+			   unsigned long raddr, unsigned long laddr, int dif)
 {
 	struct sock *s = sk;
 
@@ -135,7 +135,8 @@ struct sock *raw_v4_lookup(struct sock *sk, unsigned short num,
 		if((s->num == num) 				&&
 		   !(s->dead && (s->state == TCP_CLOSE))	&&
 		   !(s->daddr && s->daddr != raddr) 		&&
-		   !(s->rcv_saddr && s->rcv_saddr != laddr))
+		   !(s->rcv_saddr && s->rcv_saddr != laddr)	&&
+		   !(s->bound_dev_if && s->bound_dev_if != dif))
 			break; /* gotcha */
 	}
 	SOCKHASH_UNLOCK();
@@ -301,7 +302,7 @@ static int raw_sendmsg(struct sock *sk, struct msghdr *msg, int len)
 
 	ipc.addr = sk->saddr;
 	ipc.opt = NULL;
-	ipc.oif = 0;
+	ipc.oif = sk->bound_dev_if;
 
 	if (msg->msg_controllen) {
 		int tmp = ip_cmsg_send(msg, &ipc);

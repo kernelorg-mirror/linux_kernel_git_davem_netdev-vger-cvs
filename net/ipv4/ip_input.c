@@ -5,7 +5,7 @@
  *
  *		The Internet Protocol (IP) module.
  *
- * Version:	$Id: ip_input.c,v 1.20 1997-09-17 18:50:09 freitag Exp $
+ * Version:	$Id: ip_input.c,v 1.21 1997-10-05 20:31:32 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -268,12 +268,12 @@ int ip_local_deliver(struct sk_buff *skb)
 	if((raw_sk = raw_v4_htable[hash]) != NULL) {
 		struct sock *sknext = NULL;
 		struct sk_buff *skb1;
-		raw_sk = raw_v4_lookup(raw_sk, iph->protocol, iph->saddr, iph->daddr);
+		raw_sk = raw_v4_lookup(raw_sk, iph->protocol, iph->saddr, iph->daddr, skb->dev->ifindex);
 		if(raw_sk) {	/* Any raw sockets */
 			do {
 				/* Find the next */
 				sknext = raw_v4_lookup(raw_sk->next, iph->protocol,
-						       iph->saddr, iph->daddr);
+						       iph->saddr, iph->daddr, skb->dev->ifindex);
 				if (iph->protocol != IPPROTO_ICMP || !icmp_filter(raw_sk, skb)) {
 					if (sknext == NULL)
 						break;

@@ -5,7 +5,7 @@
  *
  *		The User Datagram Protocol (UDP).
  *
- * Version:	$Id: udp.c,v 1.41 1997-09-17 18:50:29 freitag Exp $
+ * Version:	$Id: udp.c,v 1.42 1997-10-05 20:31:41 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -132,6 +132,13 @@ static int udp_v4_verify_bind(struct sock *sk, unsigned short snum)
 		if((sk2->num == snum) && (sk2 != sk)) {
 			unsigned char state = sk2->state;
 			int sk2_reuse = sk2->reuse;
+
+			/* Two sockets can be bound to the same port if they're
+			 * bound to different interfaces.
+			 */
+
+			if(sk2->bound_dev_if != sk->bound_dev_if)
+				continue;
 
 			if(!sk2->rcv_saddr || !sk->rcv_saddr) {
 				if((!sk2_reuse)			||
@@ -288,7 +295,7 @@ static void udp_v4_rehash(struct sock *sk)
 /* UDP is nearly always wildcards out the wazoo, it makes no sense to try
  * harder than this here plus the last hit cache. -DaveM
  */
-struct sock *udp_v4_lookup_longway(u32 saddr, u16 sport, u32 daddr, u16 dport)
+struct sock *udp_v4_lookup_longway(u32 saddr, u16 sport, u32 daddr, u16 dport, int dif)
 {
 	struct sock *sk, *result = NULL;
 	unsigned short hnum = ntohs(dport);
@@ -312,7 +319,12 @@ struct sock *udp_v4_lookup_longway(u32 saddr, u16 sport, u32 daddr, u16 dport)
 					continue;
 				score++;
 			}
-			if(score == 3) {
+			if(sk->bound_dev_if) {
+				if(sk->bound_dev_if != dif)
+					continue;
+				score++;
+			}
+			if(score == 4) {
 				result = sk;
 				break;
 			} else if(score > badness) {
@@ -324,23 +336,25 @@ struct sock *udp_v4_lookup_longway(u32 saddr, u16 sport, u32 daddr, u16 dport)
 	return result;
 }
 
-__inline__ struct sock *udp_v4_lookup(u32 saddr, u16 sport, u32 daddr, u16 dport)
+__inline__ struct sock *udp_v4_lookup(u32 saddr, u16 sport, u32 daddr, u16 dport, int dif)
 {
 	struct sock *sk;
 
-	if(uh_cache_sk			&&
+	if(!dif && uh_cache_sk		&&
 	   uh_cache_saddr == saddr	&&
 	   uh_cache_sport == sport	&&
 	   uh_cache_dport == dport	&&
 	   uh_cache_daddr == daddr)
 		return uh_cache_sk;
 
-	sk = udp_v4_lookup_longway(saddr, sport, daddr, dport);
-	uh_cache_sk	= sk;
-	uh_cache_saddr	= saddr;
-	uh_cache_daddr	= daddr;
-	uh_cache_sport	= sport;
-	uh_cache_dport	= dport;
+	sk = udp_v4_lookup_longway(saddr, sport, daddr, dport, dif);
+	if(!dif) {
+		uh_cache_sk	= sk;
+		uh_cache_saddr	= saddr;
+		uh_cache_daddr	= daddr;
+		uh_cache_sport	= sport;
+		uh_cache_dport	= dport;
+	}
 	return sk;
 }
 
@@ -361,7 +375,8 @@ __inline__ struct sock *udp_v4_lookup(u32 saddr, u16 sport, u32 daddr, u16 dport
 
 struct sock *udp_v4_proxy_lookup(unsigned short num, unsigned long raddr,
 				 unsigned short rnum, unsigned long laddr,
-				 unsigned long paddr, unsigned short pnum)
+				 unsigned long paddr, unsigned short pnum,
+				 int dif)
 {
 	struct sock *s, *result = NULL;
 	int badness = -1;
@@ -393,7 +408,12 @@ struct sock *udp_v4_proxy_lookup(unsigned short num, unsigned long raddr,
 					continue;
 				score++;
 			}
-			if(score == 3 && s->num == hnum) {
+			if(s->bound_dev_if) {
+				if(s->bound_dev_if != dif)
+					continue;
+				score++;
+			}
+			if(score == 4 && s->num == hnum) {
 				result = s;
 				break;
 			} else if(score > badness && (s->num == hpnum || s->rcv_saddr)) {
@@ -458,7 +478,7 @@ void udp_err(struct sk_buff *skb, unsigned char *dp, int len)
 		return;
 	}
 
-	sk = udp_v4_lookup(iph->daddr, uh->dest, iph->saddr, uh->source);
+	sk = udp_v4_lookup(iph->daddr, uh->dest, iph->saddr, uh->source, skb->dev->ifindex);
 	if (sk == NULL) {
 		icmp_statistics.IcmpInErrors++;
     	  	return;	/* No socket for error */
@@ -642,7 +662,7 @@ int udp_sendmsg(struct sock *sk, struct msghdr *msg, int len)
 
 	ipc.addr = sk->saddr;
 	ipc.opt = NULL;
-	ipc.oif = 0;
+	ipc.oif = sk->bound_dev_if;
 	if (msg->msg_controllen) {
 		err = ip_cmsg_send(msg, &ipc);
 		if (err)
@@ -879,7 +899,7 @@ int udp_connect(struct sock *sk, struct sockaddr *uaddr, int addr_len)
 	  	return(-EAFNOSUPPORT);
 
 	err = ip_route_connect(&rt, usin->sin_addr.s_addr, sk->saddr,
-			       sk->ip_tos|sk->localroute);
+			       sk->ip_tos|sk->localroute, sk->bound_dev_if);
 	if (err)
 		return err;
 	if ((rt->rt_flags&RTCF_BROADCAST) && !sk->broadcast) {
@@ -996,7 +1016,7 @@ int udp_chkaddr(struct sk_buff *skb)
 	struct udphdr *uh = (struct udphdr *)(skb->nh.raw + iph->ihl*4);
 	struct sock *sk;
 
-	sk = udp_v4_lookup(iph->saddr, uh->source, iph->daddr, uh->dest);
+	sk = udp_v4_lookup(iph->saddr, uh->source, iph->daddr, uh->dest, skb->dev->ifindex);
 	if (!sk)
 		return 0;
 
@@ -1092,10 +1112,10 @@ int udp_rcv(struct sk_buff *skb, unsigned short len)
 	if (IPCB(skb)->redirport)
 		sk = udp_v4_proxy_lookup(uh->dest, saddr, uh->source,
 					 daddr, skb->dev->pa_addr,
-					 IPCB(skb)->redirport);
+					 IPCB(skb)->redirport, skb->dev->ifindex);
 	else
 #endif
-	sk = udp_v4_lookup(saddr, uh->source, daddr, uh->dest);
+	sk = udp_v4_lookup(saddr, uh->source, daddr, uh->dest, skb->dev->ifindex);
 	
 	if (sk == NULL) {
   		udp_statistics.UdpNoPorts++;

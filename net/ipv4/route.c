@@ -1172,6 +1172,8 @@ int ip_route_output_slow(struct rtable **rp, u32 daddr, u32 saddr, u8 tos, int o
 		dev_out = ip_dev_find(saddr);
 		if (dev_out == NULL)
 			return -EINVAL;
+		if (oif && dev_out->ifindex != oif)
+			return -EINVAL;
 
 		if (oif == 0 && (MULTICAST(daddr) || daddr == 0xFFFFFFFF)) {
 			/* Special hack: user can direct multicasts
@@ -1192,7 +1194,7 @@ int ip_route_output_slow(struct rtable **rp, u32 daddr, u32 saddr, u8 tos, int o
 			key.oif = dev_out->ifindex;
 			goto make_route;
 		}
-		dev_out = NULL;
+		dev_out = dev_get_by_index(oif);
 	}
 	if (oif) {
 		dev_out = dev_get_by_index(oif);
@@ -1225,17 +1227,23 @@ int ip_route_output_slow(struct rtable **rp, u32 daddr, u32 saddr, u8 tos, int o
 
 	if (fib_lookup(&key, &res)) {
 		res.fi = NULL;
+#if 0
 		if (oif) {
 			/* Apparently, routing tables are wrong. Assume,
 			   that the destination is on link.
 
+			   WHY? DW.
+
 			   We could make it even if oif is unknown,
 			   likely IPv6, but we do not.
 			 */
+
+			printk("Dest not on link. Forcing...\n");
 			if (key.src == 0)
 				key.src = inet_select_addr(dev_out, 0, RT_SCOPE_LINK);
 			goto make_route;
 		}
+#endif
 		return -ENETUNREACH;
 	}
 

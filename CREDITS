@@ -1692,6 +1692,7 @@ N: David Woodhouse
 E: dwmw2@cam.ac.uk
 D: Extensive ARCnet rewrite
 D: ARCnet COM20020, COM90xx IO-MAP drivers
+D: SO_BINDTODEVICE in 2.1.x (from Elliot Poger's code in 2.0.31)
 S: Robinson College, Grange Road
 S: Cambridge. CB3 9AN
 S: England
