@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.20 1997-03-26 17:51:34 davem Exp $
+/* $Id: pgtable.h,v 1.21 1997-03-26 18:34:51 jj Exp $
  * pgtable.h: SpitFire page table operations.
  *
  * Copyright 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -447,13 +447,11 @@ extern inline pmd_t *pmd_offset(pgd_t *dir, unsigned long address)
 extern inline pte_t *pte_offset(pmd_t *dir, unsigned long address)
 { return (pte_t *) pmd_page(*dir) + ((address >> PAGE_SHIFT) & (PTRS_PER_PAGE - 1)); }
 
-/* Jakub, we optimize later... */
 extern __inline__ void __init_pmd(pmd_t *pmdp)
 {
-	int i;
-
-	for(i = 0; i < 1024; i++)
-		pmd_val(pmdp[i]) = null_pte_table;
+	extern void __bfill64(void *, unsigned long);
+	
+	__bfill64((void *)pmdp, null_pte_table);
 }
 
 /* Allocate and free page tables. The xxx_kernel() versions are
@@ -569,23 +567,13 @@ extern inline pmd_t * pmd_alloc(pgd_t *pgd, unsigned long address)
 extern inline void pgd_free(pgd_t * pgd)
 { free_page((unsigned long)pgd); }
 
-/* Jakub, we'll make it fast later... */
 extern inline pgd_t * pgd_alloc(void)
 {
+	extern void __bfill64(void *, unsigned long);
 	pgd_t *pgd = (pgd_t *) __get_free_page(GFP_KERNEL);
-	unsigned long val = null_pmd_table;
-	int i;
-
-	for(i = 0; i < 1024; i += 8) {
-		pgd_val(pgd[i + 0]) = val;
-		pgd_val(pgd[i + 1]) = val;
-		pgd_val(pgd[i + 2]) = val;
-		pgd_val(pgd[i + 3]) = val;
-		pgd_val(pgd[i + 4]) = val;
-		pgd_val(pgd[i + 5]) = val;
-		pgd_val(pgd[i + 6]) = val;
-		pgd_val(pgd[i + 7]) = val;
-	}
+	
+	if (pgd)
+		__bfill64((void *)pgd, null_pmd_table);
 }
 
 extern pgd_t swapper_pg_dir[1024];

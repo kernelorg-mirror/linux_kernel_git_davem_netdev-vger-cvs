@@ -1,4 +1,4 @@
-/* $Id: blockops.S,v 1.4 1997-03-24 17:43:43 jj Exp $
+/* $Id: blockops.S,v 1.5 1997-03-26 18:34:28 jj Exp $
  * arch/sparc64/lib/blockops.S: UltraSparc block zero optimized routines.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -89,6 +89,33 @@ bzero_1page:
 
 	retl
 	 mov		%o1, %o0
+
+	.globl		__bfill64
+__bfill64:
+	/* %o0 = buf */
+	stx		%o1, [%sp + 0x7ff + 128]
+	wr		%g0, ASI_BLK_P, %asi
+	mov		0x08, %g2
+	ldd		[%sp + 0x7ff + 128], %f48
+	membar		#Sync|#StoreLoad
+	fmovd		%f48, %f50
+	fmovd		%f48, %f52
+	fmovd		%f48, %f54
+	fmovd		%f48, %f56
+	fmovd		%f48, %f58
+	fmovd		%f48, %f60
+	fmovd		%f48, %f62
+1:
+	BLAST_BLOCK(%o0, 0x000)
+	BLAST_BLOCK(%o0, 0x100)
+	BLAST_BLOCK(%o0, 0x200)
+	BLAST_BLOCK(%o0, 0x300)
+	subcc		%g2, 1, %g2
+	bne,pt		%icc, 1b
+	 add		%o0, 0x400, %o0
+
+	retl
+	 membar		#Sync|#LoadStore|#StoreStore
 
 	.globl		__copy_1page
 __copy_1page:

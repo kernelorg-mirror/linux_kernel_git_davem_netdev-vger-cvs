@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.7 1997-03-26 12:24:17 davem Exp $
+/* $Id: entry.S,v 1.8 1997-03-26 18:34:35 jj Exp $
  * arch/sparc64/kernel/entry.S:  Sparc64 trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -104,7 +104,7 @@ do_ivec:
 	 * yet, so we would just write a zero into the softint register
 	 * which is completely harmless.
 	 */
-	wr	%g2, 0x0, %asr20
+	wr	%g2, 0x0, %set_softint
 
 do_ivec_return:
 	/* Acknowledge the UPA */

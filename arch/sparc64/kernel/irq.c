@@ -1,4 +1,4 @@
-/* $Id: irq.c,v 1.2 1997-03-25 09:47:18 davem Exp $
+/* $Id: irq.c,v 1.3 1997-03-26 18:34:35 jj Exp $
  * irq.c: UltraSparc IRQ handling/init/registry.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -20,6 +20,7 @@
 #include <asm/system.h>
 #include <asm/irq.h>
 #include <asm/oplib.h>
+#include <asm/smp.h>
 
 /* UPA nodes send interrupt packet to UltraSparc with first data reg value
  * low 5 bits holding the IRQ identifier being delivered.  We must translate
@@ -213,7 +214,7 @@ void unexpected_irq(int irq, void *dev_cookie, struct pt_regs *regs)
 	}
 	prom_printf("AIEEE\n");
 	prom_printf("bogus interrupt received\n");
-	prom_cmdline();
+	prom_cmdline ();
 }
 
 void handler_irq(int irq, struct pt_regs *regs)
@@ -291,9 +292,9 @@ static void timer_handler(int irq, void *dev_id, struct pt_regs *regs)
 	clear_softint(1 << 0);
 
 	/* Set up for next timer tick. */
-	__asm__ __volatile__("rd	%%asr23, %0\n\t"
+	__asm__ __volatile__("rd	%%tick_cmpr, %0\n\t"
 			     "add	%0, %1, %0\n\t"
-			     "wr	%0, 0x0, %%asr23"
+			     "wr	%0, 0x0, %%tick_cmpr"
 			     : "=r" (compare)
 			     : "r" (tick_offset));
 }
@@ -304,20 +305,8 @@ void init_timers(void (*cfunc)(int, void *, struct pt_regs *))
 	char nstring[4];
 	int node, err;
 
-	node = prom_getchild(prom_root_node);
-
-	/* XXX Ho hum... devices.c did this already, fixme... -DaveM */
-	while(node) {
-		prom_getstring(node, "device_type", nstring, sizeof(nstring));
-		if(!strcmp(nstring, "cpu"))
-			break;
-		node = prom_getsibling(node);
-	}
-	if(!node) {
-		prom_printf("Serious problem, cannot find cpu node\n");
-		prom_halt();
-	}
-
+	/* XXX FIX this for SMP -JJ */
+	node = linux_cpus [0].prom_node;
 	cpu_cfreq = prom_getint(node, "clock-frequency");
 	tick_offset = cpu_cfreq / HZ;
 	err = request_irq(14, timer_handler, (SA_INTERRUPT|SA_STATIC_ALLOC),
@@ -330,8 +319,7 @@ void init_timers(void (*cfunc)(int, void *, struct pt_regs *))
 
 		save_and_cli(flags);
 
-		/* XXX FIX BINUTILS... -DaveM */
-		__asm__ __volatile__("wr	%0, 0x0, %%asr23\n\t"
+		__asm__ __volatile__("wr	%0, 0x0, %%tick_cmpr\n\t"
 				     "wrpr	%%g0, 0x0, %%tick"
 				     : /* No outputs */
 				     : "r" (tick_offset));
@@ -355,8 +343,7 @@ static void map_prom_timers(void)
 	int tnode, err;
 
 	/* PROM timer node hangs out in the top level of device siblings... */
-	tnode = prom_getchild(prom_root_node);
-	tnode = prom_searchsiblings(tnode, "counter-timer");
+	tnode = prom_finddevice("/counter-timer");
 
 	/* Assume if node is not present, PROM uses different tick mechanism
 	 * which we should not care about.
@@ -404,7 +391,6 @@ static void enable_prom_timer(void)
 __initfunc(void init_IRQ(void))
 {
 	int i;
-
 	map_prom_timers();
 	kill_prom_timer();
 	for(i = 0; i < NUM_IVECS; i++)

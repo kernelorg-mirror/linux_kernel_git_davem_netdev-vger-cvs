@@ -15,6 +15,7 @@
 
 #include <asm/errno.h>
 #include <asm/head.h>
+#include <asm/ptrace.h>
 
 #define CSUM_BIGCHUNK(buf, offset, sum, t0, t1, t2, t3, t4, t5)	\
 	ldd	[buf + offset + 0x00], t0;			\
@@ -557,7 +558,7 @@ __csum_partial_copy_end:
 	call	__bzero
 	 mov	%i3, %o1
 1:
-	ldx	[%sp + 264], %o2		! struct_ptr of parent
+	ldx	[%sp + STACK_BIAS + 264], %o2		! struct_ptr of parent
 	st	%i5, [%o2]
 	ret
 	 restore

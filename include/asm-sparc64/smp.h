@@ -19,14 +19,13 @@ struct prom_cpuinfo {
 };
 
 extern int linux_num_cpus;	/* number of CPUs probed  */
+extern struct prom_cpuinfo linux_cpus[NCPUS];
 
 #endif /* !(__ASSEMBLY__) */
 
 #ifdef __SMP__
 
 #ifndef __ASSEMBLY__
-
-extern struct prom_cpuinfo linux_cpus[NCPUS];
 
 /* Per processor Sparc parameters we need. */
 

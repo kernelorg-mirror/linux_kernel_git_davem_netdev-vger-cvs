@@ -1,4 +1,4 @@
-/* $Id: head.h,v 1.14 1997-03-25 09:47:29 davem Exp $ */
+/* $Id: head.h,v 1.15 1997-03-26 18:34:54 jj Exp $ */
 #ifndef _SPARC64_HEAD_H
 #define _SPARC64_HEAD_H
 
@@ -131,7 +131,7 @@
 	and	%g3, 0x7ff, %g3;		\
 	sllx	%g3, 3, %g3;			\
 	ldx	[%g1 + %g3], %g5;		\
-	wr	%g5, 0x0, %asr20;		\
+	wr	%g5, 0x0, %set_softint;		\
 	stxa	%g0, [%g0] ASI_INTR_RECEIVE;	\
 	membar	#Sync;				\
 	retry;
@@ -170,8 +170,8 @@
 	nop; nop; nop; nop; nop; nop; nop; nop;
 
 /* Normal 64bit spill */
-#define SPILL_1_NORMAL					\
-	wr	%g0, ASI_AIUP, %asi;			\
+#define SPILL_1_GENERIC(xxx)				\
+	wr	%g0, xxx, %asi;				\
 	stxa	%l0, [%sp + STACK_BIAS + 0x00] %asi;	\
 	stxa	%l1, [%sp + STACK_BIAS + 0x08] %asi;	\
 	stxa	%l2, [%sp + STACK_BIAS + 0x10] %asi;	\
@@ -192,8 +192,8 @@
 	nop; nop; nop; nop; nop; nop; nop;
 
 /* Normal 32bit spill */
-#define SPILL_2_NORMAL					\
-	wr	%g0, ASI_AIUP, %asi;			\
+#define SPILL_2_GENERIC(xxx)				\
+	wr	%g0, xxx, %asi;				\
 	srl	%sp, 0, %sp;				\
 	stda	%l0, [%sp + 0x00] %asi;			\
 	stda	%l2, [%sp + 0x10] %asi;			\
@@ -207,6 +207,8 @@
 	nop; nop; nop; nop; nop; nop; nop; nop;		\
 	nop; nop; nop; nop; nop; nop; nop; nop;
 
+#define SPILL_1_NORMAL SPILL_1_GENERIC(ASI_AIUP)
+#define SPILL_2_NORMAL SPILL_2_GENERIC(ASI_AIUP)
 #define SPILL_3_NORMAL SPILL_0_NORMAL
 #define SPILL_4_NORMAL SPILL_0_NORMAL
 #define SPILL_5_NORMAL SPILL_0_NORMAL
@@ -214,8 +216,8 @@
 #define SPILL_7_NORMAL SPILL_0_NORMAL
 
 #define SPILL_0_OTHER SPILL_0_NORMAL
-#define SPILL_1_OTHER SPILL_1_NORMAL
-#define SPILL_2_OTHER SPILL_2_NORMAL
+#define SPILL_1_OTHER SPILL_1_GENERIC(ASI_AIUS)
+#define SPILL_2_OTHER SPILL_2_GENERIC(ASI_AIUS)
 #define SPILL_3_OTHER SPILL_3_NORMAL
 #define SPILL_4_OTHER SPILL_4_NORMAL
 #define SPILL_5_OTHER SPILL_5_NORMAL
@@ -244,8 +246,8 @@
 	nop; nop; nop; nop; nop; nop; nop; nop;
 
 /* Normal 64bit fill */
-#define FILL_1_NORMAL					\
-	wr	%g0, ASI_AIUP, %asi;			\
+#define FILL_1_GENERIC(xxx)				\
+	wr	%g0, xxx, %asi;				\
 	ldxa	[%sp + STACK_BIAS + 0x00] %asi, %l0;	\
 	ldxa	[%sp + STACK_BIAS + 0x08] %asi, %l1;	\
 	ldxa	[%sp + STACK_BIAS + 0x10] %asi, %l2;	\
@@ -266,8 +268,8 @@
 	nop; nop; nop; nop; nop; nop; nop;
 
 /* Normal 32bit fill */
-#define FILL_2_NORMAL					\
-	wr	%g0, ASI_AIUP, %asi;			\
+#define FILL_2_GENERIC(xxx)				\
+	wr	%g0, xxx, %asi;				\
 	srl	%sp, 0, %sp;				\
 	ldda	[%sp + 0x00] %asi, %l0;			\
 	ldda	[%sp + 0x10] %asi, %l2;			\
@@ -281,6 +283,8 @@
 	nop; nop; nop; nop; nop; nop; nop; nop;		\
 	nop; nop; nop; nop; nop; nop; nop; nop;
 
+#define FILL_1_NORMAL FILL_1_GENERIC(ASI_AIUP)
+#define FILL_2_NORMAL FILL_2_GENERIC(ASI_AIUP)
 #define FILL_3_NORMAL FILL_0_NORMAL
 #define FILL_4_NORMAL FILL_0_NORMAL
 #define FILL_5_NORMAL FILL_0_NORMAL
@@ -288,8 +292,8 @@
 #define FILL_7_NORMAL FILL_0_NORMAL
 
 #define FILL_0_OTHER FILL_0_NORMAL
-#define FILL_1_OTHER FILL_1_NORMAL
-#define FILL_2_OTHER FILL_2_NORMAL
+#define FILL_1_OTHER FILL_1_GENERIC(ASI_AIUS)
+#define FILL_2_OTHER FILL_2_GENERIC(ASI_AIUS)
 #define FILL_3_OTHER FILL_3_NORMAL
 #define FILL_4_OTHER FILL_4_NORMAL
 #define FILL_5_OTHER FILL_5_NORMAL

@@ -1,4 +1,4 @@
-/* $Id: irq.h,v 1.2 1997-03-25 03:58:30 davem Exp $
+/* $Id: irq.h,v 1.3 1997-03-26 18:34:57 jj Exp $
  * irq.h: IRQ registers on the 64-bit Sparc.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -29,16 +29,14 @@ extern int request_fast_irq(unsigned int irq, void (*handler)(int, void *, struc
 
 extern __inline__ void set_softint(unsigned long bits)
 {
-	/* XXX FIX BINUTILS... -DaveM */
-	__asm__ __volatile__("wr	%0, 0x0, %%asr20"
+	__asm__ __volatile__("wr	%0, 0x0, %%set_softint"
 			     : /* No outputs */
 			     : "r" (bits));
 }
 
 extern __inline__ void clear_softint(unsigned long bits)
 {
-	/* XXX FIX BINUTILS... -DaveM */
-	__asm__ __volatile__("wr	%0, 0x0, %%asr21"
+	__asm__ __volatile__("wr	%0, 0x0, %%clear_softint"
 			     : /* No outputs */
 			     : "r" (bits));
 }
@@ -47,8 +45,7 @@ extern __inline__ unsigned long get_softint(void)
 {
 	unsigned long retval;
 
-	/* XXX FIX BINUTILS... -DaveM */
-	__asm__ __volatile__("rd	%%asr22,%0"
+	__asm__ __volatile__("rd	%%softint,%0"
 			     : "=r" (retval));
 	return retval;
 }

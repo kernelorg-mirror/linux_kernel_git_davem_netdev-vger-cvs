@@ -242,3 +242,5 @@ sys_vfork:	retl;nop
 syscall_trace:	retl;nop
 	.globl	mmu_map_dma_area
 mmu_map_dma_area:	retl;nop
+	.globl	sys32_ptrace
+sys32_ptrace:	retl;nop
