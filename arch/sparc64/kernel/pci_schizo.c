@@ -1,4 +1,4 @@
-/* $Id: pci_schizo.c,v 1.11 2001-03-14 09:45:07 davem Exp $
+/* $Id: pci_schizo.c,v 1.12 2001-03-15 02:09:07 davem Exp $
  * pci_schizo.c: SCHIZO specific PCI controller support.
  *
  * Copyright (C) 2001 David S. Miller (davem@redhat.com)
@@ -388,7 +388,7 @@ static unsigned int __init schizo_irq_build(struct pci_pbm_info *pbm,
 	iclr = p->controller_regs + pbm_off + iclr_off;
 	iclr += 4;
 
-	if ((ino & 0x30) == 0)
+	if (ino < 0x18)
 		inofixup = ino & 0x03;
 
 	bucket = __bucket(build_irq(pil, inofixup, iclr, imap));
