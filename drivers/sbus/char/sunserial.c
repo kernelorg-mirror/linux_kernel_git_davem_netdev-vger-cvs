@@ -54,7 +54,6 @@ static int zs_cons_chanout = 0;
 static int zs_cons_chanin = 0;
 static struct l1a_kbd_state l1a_state = { 0, 0 };
 struct sun_serial *zs_consinfo = 0;
-static struct termios serial_console_termios;
 
 /* Keyboard defines for L1-A processing... */
 #define SUNKBD_RESET   0xff
@@ -1720,9 +1719,6 @@ int rs_open(struct tty_struct *tty, struct file * filp)
 	tty->driver_data = info;
 	info->tty = tty;
 
-	if (info->is_cons && tty->termios)
-		*tty->termios = serial_console_termios;
-
 	/*
 	 * Start up serial port
 	 */
@@ -1844,16 +1840,22 @@ static inline struct sun_zslayout *get_zs(int chip)
 }
 
 static inline void
-init_serial_console(struct sun_serial *info)
+init_zscons_termios(struct termios *termios)
 {
 	char mode[16];
-	char *prop = "ttya-mode";
+	char *prop = "ttyX-mode";
 	char *s;
 	int baud, bits, cflag;
 	char parity;
 	int topnd, nd;
+	extern int serial_console;
 
-	if (info->line == 1)
+	if (!serial_console)
+		return;
+
+	if (serial_console == 1)
+		prop[3] = 'a';
+	else
 		prop[3] = 'b';
 
 	topnd = prom_getchild(prom_root_node);
@@ -1915,11 +1917,9 @@ no_options:
 
 	switch (parity) {
 		case 'o':
-		case 'O':
 			cflag |= PARODD;
 			break;
 		case 'e':
-		case 'E':
 			cflag |= PARENB;
 			break;
 		default:
@@ -1927,8 +1927,7 @@ no_options:
 			break;
 	}
 
-	serial_console_termios = info->normal_termios;
-	serial_console_termios.c_cflag = cflag;
+	termios->c_cflag = cflag;
 }
 
 extern void register_console(void (*proc)(const char *));
@@ -1968,10 +1967,6 @@ rs_cons_check(struct sun_serial *ss, int channel)
 	}
 	if(o && i)
 		io = 1;
-#if 0
-	if(ss->zs_baud != 9600)
-		panic("Console baud rate weirdness");
-#endif
 
 	/* Set flag variable for this port so that it cannot be
 	 * opened for other uses by accident.
@@ -2026,7 +2021,7 @@ int rs_init(void)
 
 	serial_driver.init_termios.c_cflag =
 		B9600 | CS8 | CREAD | HUPCL | CLOCAL;
-	serial_driver.flags = TTY_DRIVER_REAL_RAW;
+	serial_driver.flags = TTY_DRIVER_REAL_RAW | TTY_DRIVER_RESET_TERMIOS;
 	serial_driver.refcount = &serial_refcount;
 	serial_driver.table = serial_table;
 	serial_driver.termios = serial_termios;
@@ -2046,6 +2041,8 @@ int rs_init(void)
 	serial_driver.stop = rs_stop;
 	serial_driver.start = rs_start;
 	serial_driver.hangup = rs_hangup;
+
+	init_zscons_termios(&serial_driver.init_termios);
 
 	/*
 	 * The callout device is just like normal device except for
@@ -2200,8 +2197,6 @@ int rs_init(void)
 		info->normal_termios = serial_driver.init_termios;
 		info->open_wait = 0;
 		info->close_wait = 0;
-		if (info->is_cons)
-			init_serial_console(info);
 		printk("tty%02d at 0x%04x (irq = %d)", info->line, 
 		       info->port, info->irq);
 		printk(" is a Zilog8530\n");
