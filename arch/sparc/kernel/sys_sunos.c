@@ -1,4 +1,4 @@
-/* $Id: sys_sunos.c,v 1.45 1996-07-12 10:50:21 tridge Exp $
+/* $Id: sys_sunos.c,v 1.46 1996-07-13 05:02:41 tridge Exp $
  * sys_sunos.c: SunOS specific syscall compatibility support.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -1060,12 +1060,13 @@ asmlinkage int sunos_open(const char *filename, int flags, int mode)
 
 #define SUNOS_EWOULDBLOCK 35
 
+/* see the sunos man page read(2v) for an explanation
+   of this garbage. We use O_NDELAY to mark
+   file descriptors that have been set non-blocking 
+   using 4.2BSD style calls. (tridge) */
+
 static inline int check_nonblock(int ret,int fd)
 {
-	/* see the sunos man page read(2v) for an explanation
-	   of this garbage. We use O_NDELAY to mark
-	   file descriptors that have been set non-blocking 
-	   using 4.2BSD style calls. (tridge) */
 	if (ret == -EAGAIN && (current->files->fd[fd]->f_flags & O_NDELAY))
 		return -SUNOS_EWOULDBLOCK;
 	return ret;
@@ -1073,6 +1074,9 @@ static inline int check_nonblock(int ret,int fd)
 
 extern asmlinkage int sys_read(unsigned int fd,char *buf,int count);
 extern asmlinkage int sys_write(unsigned int fd,char *buf,int count);
+extern asmlinkage int sys_recv(int fd, void * ubuf, int size, unsigned flags);
+extern asmlinkage int sys_send(int fd, void * buff, int len, unsigned flags);
+extern asmlinkage int sys_accept(int fd, struct sockaddr *sa, int *addrlen);
 
 asmlinkage int sunos_read(unsigned int fd,char *buf,int count)
 {
@@ -1082,4 +1086,19 @@ asmlinkage int sunos_read(unsigned int fd,char *buf,int count)
 asmlinkage int sunos_write(unsigned int fd,char *buf,int count)
 {
 	return check_nonblock(sys_write(fd,buf,count),fd);
+}
+
+asmlinkage int sunos_recv(int fd, void * ubuf, int size, unsigned flags)
+{
+	return check_nonblock(sys_recv(fd,ubuf,size,flags),fd);
+}
+
+asmlinkage int sunos_send(int fd, void * buff, int len, unsigned flags)
+{
+	return check_nonblock(sys_send(fd,buff,len,flags),fd);
+}
+
+asmlinkage int sunos_accept(int fd, struct sockaddr *sa, int *addrlen)
+{
+	return check_nonblock(sys_accept(fd,sa,addrlen),fd);	
 }
