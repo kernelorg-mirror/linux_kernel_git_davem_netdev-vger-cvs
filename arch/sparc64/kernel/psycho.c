@@ -1,4 +1,4 @@
-/* $Id: psycho.c,v 1.83 1999-04-01 08:47:14 davem Exp $
+/* $Id: psycho.c,v 1.84 1999-04-01 14:11:59 ecd Exp $
  * psycho.c: Ultra/AX U2P PCI controller support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caipfs.rutgers.edu)
@@ -1589,6 +1589,36 @@ unsigned int __init psycho_irq_build(struct linux_pbm_info *pbm,
 		case 0x2b:
 			/* Onboard Serial (only) */
 			imap_off = imap_offset(imap_ser);
+			break;
+
+		case 0x2c:
+			/* Onboard Timer 0 */
+			imap_off = imap_offset(imap_tim0);
+			break;
+
+		case 0x2d:
+			/* Onboard Timer 1 */
+			imap_off = imap_offset(imap_tim1);
+			break;
+
+		case 0x2e:
+			/* Psycho UE Interrupt */
+			imap_off = imap_offset(imap_ue);
+			break;
+
+		case 0x2f:
+			/* Psycho CE Interrupt */
+			imap_off = imap_offset(imap_ce);
+			break;
+
+		case 0x30:
+			/* Psycho PCI A Error Interrupt */
+			imap_off = imap_offset(imap_a_err);
+			break;
+
+		case 0x31:
+			/* Psycho PCI B Error Interrupt */
+			imap_off = imap_offset(imap_b_err);
 			break;
 
 		case 0x32:
