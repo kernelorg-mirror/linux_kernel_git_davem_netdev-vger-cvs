@@ -1,4 +1,4 @@
-/* $Id: ultra.S,v 1.23 1998-05-21 13:12:31 davem Exp $
+/* $Id: ultra.S,v 1.24 1998-05-22 11:02:56 davem Exp $
  * ultra.S: Don't expand these all over the place...
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -121,28 +121,6 @@ __flush_tlb_range_pbp_slow:
 	flush		%g6
 	retl
 	 wrpr		%g1, 0x0, %pstate
-
-	.globl		__flush_icache_page
-__flush_icache_page:	/* %o0 == page */
-	sub		%o0, %g4, %o0			! Virt-->Phys
-	mov		1, %o2				! For IC valid bit
-	srlx		%o0, (13 - 8), %o0		! Tag comparator
-	clr		%o1				! IC address
-	sllx		%o2, 36, %o2			! Shift it in
-	sethi		%hi(1 << 14), %o2		! IC addr limit
-1:	ldda		[%o1] ASI_IC_TAG, %g2		! See USparc manual
-	andn		%g3, %o2, %g3			! Clear valid
-	cmp		%g3, %o0			! Phys tag compare
-	bne,pt		%xcc, 2f			! Not the same
-	 nop						! Dead cycle
-	stxa		%g3, [%o1] ASI_IC_TAG		! Clear valid bit
-	flush		%g6				! Flush prefetch buffers
-2:	add		%o1, (1 << 5), %o1		! Next block
-	cmp		%o1, %o2			! Done?
-	bne,pt		%xcc, 1b			! Nope, keep going
-	 nop						! Dead cycle
-	retl
-	 nop
 
 #ifdef __SMP__
 	/* These are all called by the slaves of a cross call, at
