@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp.c,v 1.187 2001-02-07 07:30:43 davem Exp $
+ * Version:	$Id: tcp.c,v 1.188 2001-02-13 01:17:26 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -256,6 +256,7 @@
 #include <net/tcp.h>
 
 #include <asm/uaccess.h>
+#include <asm/ioctls.h>
 
 int sysctl_tcp_fin_timeout = TCP_FIN_TIMEOUT;
 

@@ -9,7 +9,7 @@
  *      as published by the Free Software Foundation; either version
  *      2 of the License, or (at your option) any later version.
  * 
- *  $Id: syncookies.c,v 1.12 2000-07-26 01:04:19 davem Exp $
+ *  $Id: syncookies.c,v 1.13 2001-02-13 01:17:26 davem Exp $
  *
  *  Missing: IPv6 support. 
  */
@@ -17,7 +17,7 @@
 #include <linux/config.h>
 #if defined(CONFIG_SYN_COOKIES) 
 #include <linux/tcp.h>
-#include <linux/malloc.h>
+#include <linux/slab.h>
 #include <linux/random.h>
 #include <net/tcp.h>
 

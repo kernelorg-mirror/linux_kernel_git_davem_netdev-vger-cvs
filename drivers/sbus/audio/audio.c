@@ -1,4 +1,4 @@
-/* $Id: audio.c,v 1.57 2001-02-02 08:36:55 davem Exp $
+/* $Id: audio.c,v 1.58 2001-02-13 01:16:59 davem Exp $
  * drivers/sbus/audio/audio.c
  *
  * Copyright 1996 Thomas K. Dyas (tdyas@noc.rutgers.edu)
@@ -28,7 +28,7 @@
 #include <linux/mm.h>
 #include <linux/tqueue.h>
 #include <linux/major.h>
-#include <linux/malloc.h>
+#include <linux/slab.h>
 #include <linux/interrupt.h>
 #include <linux/init.h>
 #include <linux/soundcard.h>

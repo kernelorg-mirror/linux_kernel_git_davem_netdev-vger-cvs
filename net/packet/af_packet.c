@@ -5,7 +5,7 @@
  *
  *		PACKET - implements raw packet sockets.
  *
- * Version:	$Id: af_packet.c,v 1.50 2001-01-04 06:32:25 davem Exp $
+ * Version:	$Id: af_packet.c,v 1.51 2001-02-13 01:17:27 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -62,6 +62,7 @@
 #include <linux/timer.h>
 #include <asm/system.h>
 #include <asm/uaccess.h>
+#include <asm/ioctls.h>
 #include <linux/proc_fs.h>
 #include <linux/poll.h>
 #include <linux/module.h>

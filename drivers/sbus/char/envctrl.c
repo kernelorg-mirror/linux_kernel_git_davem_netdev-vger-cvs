@@ -1,4 +1,4 @@
-/* $Id: envctrl.c,v 1.19 2000-11-03 00:37:40 davem Exp $
+/* $Id: envctrl.c,v 1.20 2001-02-13 01:17:00 davem Exp $
  * envctrl.c: Temperature and Fan monitoring on Machines providing it.
  *
  * Copyright (C) 1998  Eddie C. Dost  (ecd@skynet.be)
@@ -25,7 +25,7 @@
 #include <linux/init.h>
 #include <linux/miscdevice.h>
 #include <linux/mm.h>
-#include <linux/malloc.h>
+#include <linux/slab.h>
 
 #include <asm/ebus.h>
 #include <asm/uaccess.h>

@@ -1,11 +1,11 @@
-/* $Id: sbus.c,v 1.92 2001-01-25 17:15:59 davem Exp $
+/* $Id: sbus.c,v 1.93 2001-02-13 01:17:00 davem Exp $
  * sbus.c:  SBus support routines.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  */
 
 #include <linux/kernel.h>
-#include <linux/malloc.h>
+#include <linux/slab.h>
 #include <linux/config.h>
 #include <linux/init.h>
 #include <linux/pci.h>

@@ -1,4 +1,4 @@
-/* $Id: dbri.c,v 1.24 2001-02-02 08:36:55 davem Exp $
+/* $Id: dbri.c,v 1.25 2001-02-13 01:16:59 davem Exp $
  * drivers/sbus/audio/dbri.c
  *
  * Copyright (C) 1997 Rudolf Koenig (rfkoenig@immd4.informatik.uni-erlangen.de)
@@ -47,7 +47,7 @@
 #include <linux/sched.h>
 #include <linux/errno.h>
 #include <linux/interrupt.h>
-#include <linux/malloc.h>
+#include <linux/slab.h>
 #include <linux/version.h>
 #include <linux/delay.h>
 #include <asm/openprom.h>

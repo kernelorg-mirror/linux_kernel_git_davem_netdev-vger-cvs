@@ -7,7 +7,7 @@
  *
  *	Adapted from linux/net/ipv4/raw.c
  *
- *	$Id: raw.c,v 1.43 2000-12-13 18:31:50 davem Exp $
+ *	$Id: raw.c,v 1.44 2001-02-13 01:17:26 davem Exp $
  *
  *	Fixes:
  *	Hideaki YOSHIFUJI	:	sin6_scope_id support
@@ -29,6 +29,7 @@
 #include <linux/if_arp.h>
 #include <linux/icmpv6.h>
 #include <asm/uaccess.h>
+#include <asm/ioctls.h>
 
 #include <net/sock.h>
 #include <net/snmp.h>
