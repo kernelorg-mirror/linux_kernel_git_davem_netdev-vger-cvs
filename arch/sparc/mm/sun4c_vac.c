@@ -74,21 +74,17 @@ flush_vac_segment(register unsigned int segment)
 void
 flush_vac_page(register unsigned int addr)
 {
-  register int entries_left, offset;
+	register int entries_left, offset;
 
-  if(vac_do_hw_vac_flushes)
-    {
-      hw_flush_vac_page_entry((unsigned long *) addr);
-    }
-  else
-    {
-      entries_left = vac_entries_per_page;
-      offset = vac_linesize;
-      while(entries_left-- >=0)
-	{
-	  sw_flush_vac_page_entry((unsigned long *) addr);
-	  addr += offset;
+	if(vac_do_hw_vac_flushes)
+		hw_flush_vac_page_entry((unsigned long *) addr);
+	else {
+		entries_left = vac_entries_per_page;
+		offset = vac_linesize;
+		while(entries_left-- >=0)	{
+			sw_flush_vac_page_entry((unsigned long *) addr);
+			addr += offset;
+		}
 	}
-    }
 }
   
