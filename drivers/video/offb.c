@@ -282,6 +282,9 @@ extern void s3triofb_init_of(struct device_node *dp);
 #ifdef CONFIG_FB_CT65550
 extern void chips_of_init(struct device_node *dp);
 #endif /* CONFIG_FB_CT65550 */
+#ifdef CONFIG_FB_CONTROL
+extern void control_of_init(struct device_node *dp);
+#endif /* CONFIG_FB_CONTROL */
 
     /*
      *  Initialisation
@@ -318,6 +321,12 @@ __initfunc(void offb_init(void))
 		continue;
 	    }
 #endif /* CONFIG_FB_CT65550 */
+#ifdef CONFIG_FB_CONTROL
+		if(!strcmp(dp->name, "control")) {
+			control_of_init(dp);
+			continue;
+		}
+#endif /* CONFIG_FB_CONTROL */
 	}
 
 	info = kmalloc(sizeof(struct fb_info_offb), GFP_ATOMIC);

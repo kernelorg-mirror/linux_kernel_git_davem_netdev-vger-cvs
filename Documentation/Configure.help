@@ -9139,6 +9139,11 @@ ATI Mach64 display support
 CONFIG_FB_ATY
   This driver supports graphics boards with the ATI Mach64 chips.
 
+PowerMac "control" frame buffer device support
+CONFIG_FB_CONTROL
+  This driver supports a frame buffer for the graphics adapter in the
+  Power Macintosh 7300 and others.
+
 MDA dual-headed support
 CONFIG_FB_MDA
   Say Y here if you have an old MDA or monochrome Hercules graphics
