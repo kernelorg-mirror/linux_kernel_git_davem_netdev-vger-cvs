@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.131 2001-08-17 20:09:12 kanoj Exp $
+/* $Id: entry.S,v 1.132 2001-08-18 02:30:58 kanoj Exp $
  * arch/sparc64/kernel/entry.S:  Sparc64 trap low-level entry points.
  *
  * Copyright (C) 1995,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -55,6 +55,16 @@ vpte_noent:
 	done						! Slick trick
 
 kvmap:
+	ldxa		[%g3 + %g6] ASI_N, %g5		! Yep, load k-vpte
+	brgez,pn	%g5, longpath			! Valid, load into TLB
+	 nop
+	stxa		%g5, [%g0] ASI_DTLB_DATA_IN	! Reload TLB
+	retry
+
+/*
+ * The following code needs to be debugged.
+ */
+kvmapXXX:
 	mov		0xf, %g5
 	sllx		%g5, 28, %g5			! Load 0xf0000000
 	cmp		%g4, %g5			! Is addr >= LOW_OBP_ADDRESS?

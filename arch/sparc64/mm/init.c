@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.183 2001-08-17 20:09:12 kanoj Exp $
+/*  $Id: init.c,v 1.184 2001-08-18 02:30:57 kanoj Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996-1999 David S. Miller (davem@caip.rutgers.edu)
@@ -196,25 +196,15 @@ void __init early_pgtable_allocfail(char *type)
 	prom_halt();
 }
 
-/*
- * The translations for the obp are saved in a translation array which is looked
- * at by the dtlbmiss handler in entry.S (obp_addr). Previously, the translations
- * used to be saved in the kernel page/pmd tables, but obp uses a mixture of 8k
- * and 512k pagesizes, which makes this scheme unworkable on kernels with bigger
- * pagesizes. Besides, this also ensures we do not drop in kvpte mappings while
- * servicing tlbmisses incurred by obp (see inherit_locked_prom_mappings rant).
- * Note that the entire translation table is saved, but the obp_addr miss code 
- * only satisfies misses for the 0xf0000000 - 0x100000000 range. Also, obp range
- * misses only use 8k translations.
- */
 static void inherit_prom_mappings(void)
 {
 	struct linux_prom_translation *trans;
 	unsigned long phys_page, tte_vaddr, tte_data;
 	void (*remap_func)(unsigned long, unsigned long, int);
+	pgd_t *pgdp;
+	pmd_t *pmdp;
+	pte_t *ptep;
 	int node, n, i, tsz;
-	extern int num_prom_mappings;
-	extern struct linux_prom_translation *prom_mappings;
 
 	node = prom_finddevice("/virtual-memory");
 	n = prom_getproplen(node, "translations");
@@ -225,26 +215,61 @@ static void inherit_prom_mappings(void)
 	n += 5 * sizeof(struct linux_prom_translation);
 	for (tsz = 1; tsz < n; tsz <<= 1)
 		/* empty */;
-	prom_mappings = __alloc_bootmem(tsz, SMP_CACHE_BYTES, 0UL);
 	trans = __alloc_bootmem(tsz, SMP_CACHE_BYTES, 0UL);
-	if ((trans == NULL) || (prom_mappings == NULL)) {
+	if (trans == NULL) {
 		prom_printf("inherit_prom_mappings: Cannot alloc translations.\n");
 		prom_halt();
 	}
-	memset(prom_mappings, 0, tsz);
 	memset(trans, 0, tsz);
 
-	if ((n = prom_getproperty(node, "translations", (char *)prom_mappings, tsz)) == -1) {
+	if ((n = prom_getproperty(node, "translations", (char *)trans, tsz)) == -1) {
 		prom_printf("Couldn't get translation property\n");
 		prom_halt();
 	}
-	num_prom_mappings = n = n / sizeof(*prom_mappings);
+	n = n / sizeof(*trans);
+
 	for (i = 0; i < n; i++) {
-		prom_mappings[i].data &= ~(0x0003fe0000000000UL | _PAGE_SZ4MB | _PAGE_SZ512K \
-									| _PAGE_SZ64K);
-		prom_mappings[i].data |= _PAGE_MODIFIED;
+		unsigned long vaddr;
+
+		if (trans[i].virt >= 0xf0000000 && trans[i].virt < 0x100000000) {
+			for (vaddr = trans[i].virt;
+			     vaddr < trans[i].virt + trans[i].size;
+			     vaddr += PAGE_SIZE) {
+				unsigned long val;
+
+				pgdp = pgd_offset(&init_mm, vaddr);
+				if (pgd_none(*pgdp)) {
+					pmdp = __alloc_bootmem(PMD_TABLE_SIZE,
+							       PMD_TABLE_SIZE,
+							       0UL);
+					if (pmdp == NULL)
+						early_pgtable_allocfail("pmd");
+					memset(pmdp, 0, PMD_TABLE_SIZE);
+					pgd_set(pgdp, pmdp);
+				}
+				pmdp = pmd_offset(pgdp, vaddr);
+				if (pmd_none(*pmdp)) {
+					ptep = __alloc_bootmem(PTE_TABLE_SIZE,
+							       PTE_TABLE_SIZE,
+							       0UL);
+					if (ptep == NULL)
+						early_pgtable_allocfail("pte");
+					memset(ptep, 0, PTE_TABLE_SIZE);
+					pmd_set(pmdp, ptep);
+				}
+				ptep = pte_offset(pmdp, vaddr);
+
+				val = trans[i].data;
+
+				/* Clear diag TTE bits. */
+				if (tlb_type == spitfire)
+					val &= ~0x0003fe0000000000UL;
+
+				set_pte (ptep, __pte(val | _PAGE_MODIFIED));
+				trans[i].data += PAGE_SIZE;
+			}
+		}
 	}
-	prom_mappings = (struct linux_prom_translation *) __pa(prom_mappings);
 
 	/* Now fixup OBP's idea about where we really are mapped. */
 	prom_printf("Remapping the kernel... ");
@@ -383,7 +408,6 @@ static void inherit_prom_mappings(void)
 		}
 	}
 
-	free_bootmem(__pa(trans), tsz);
 	prom_printf("done.\n");
 
 	register_prom_callbacks();
