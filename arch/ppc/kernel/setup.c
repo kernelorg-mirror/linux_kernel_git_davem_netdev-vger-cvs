@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.55 1998/02/13 05:36:35 paulus Exp $
+ * $Id: setup.c,v 1.56 1998/02/18 15:25:06 mj Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -103,7 +103,12 @@ void machine_restart(char *cmd)
 		printk("RTAS system-reboot returned %d\n", err);
 		for (;;);
 #endif
-
+		{
+    extern unsigned int rtas_entry, rtas_data, rtas_size;
+    unsigned long status, value;
+    printk("rtas_entry: %08x rtas_data: %08x rtas_size: %08x\n",
+	   rtas_entry,rtas_data,rtas_size);
+	}
 	case _MACH_prep:
 		_disable_interrupts();
 		
