@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.72 1998/04/24 01:55:40 cort Exp $
+ * $Id: setup.c,v 1.73 1998/04/24 04:04:15 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -270,6 +270,7 @@ void ide_init_hwif_ports (ide_ioreg_t *p, ide_ioreg_t base, int *irq)
 
 unsigned long cpu_temp(void)
 {
+#if 0	
 	unsigned long i, temp, thrm1, dir;
 	int sanity;
 	
@@ -328,8 +329,9 @@ unsigned long cpu_temp(void)
 	}
 	asm("mtspr 1020, %0\n\t"
 	    "mtspr 1022, %0\n\t" ::"r" (0) );
+#endif
 #endif	
-	return temp;
+	return 0;
 }
 
 int get_cpuinfo(char *buffer)
@@ -400,13 +402,18 @@ int get_cpuinfo(char *buffer)
 		case 10:
 			len += sprintf(len+buffer, "604ev5 (MachV)\n");
 			break;
+		/* dan has 50, but I have 80 -- Cort */
+		case 50:
+		case 80:
+			len += sprintf(len+buffer, "860\n");
+			break;
 		default:
 			len += sprintf(len+buffer, "unknown (%lu)\n",
 				       GET_PVR>>16);
 			break;
 		}
-
-
+		
+#ifndef CONFIG_MBX
 		/*
 		 * Assume here that all clock rates are the same in a
 		 * smp system.  -- Cort
@@ -436,7 +443,21 @@ int get_cpuinfo(char *buffer)
 				       res.VitalProductData.ProcessorHz);
 			else
 				len += sprintf(len+buffer, "???\n");
-		}				
+		}
+#else /* CONFIG_MBX */
+		{
+			bd_t	*bp;
+			extern	RESIDUAL res;
+			
+			bp = (bd_t *)&res;
+			
+			len = sprintf(buffer,"clock\t\t: %d MHz\n"
+				      "bus clock\t: %d MHz\n",
+				      bp->bi_intfreq / 1000000,
+				      bp->bi_busfreq / 1000000
+				);
+		}
+#endif /* CONFIG_MBX */		
 		
 		len += sprintf(len+buffer, "revision\t: %ld.%ld\n",
 			       (GET_PVR & 0xff00) >> 8, GET_PVR & 0xff);
@@ -470,6 +491,7 @@ int get_cpuinfo(char *buffer)
 			            ((zeropage_calls)?zeropage_calls:1));
 	}
 
+#ifndef CONFIG_MBX
 	switch (_machine)
 	{
 	case _MACH_Pmac:
@@ -487,6 +509,7 @@ int get_cpuinfo(char *buffer)
 		break;
 #endif
 	}
+#endif /* ndef CONFIG_MBX */	
 	return len;
 }
 
@@ -498,7 +521,7 @@ __initfunc(unsigned long
 identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 		 unsigned long r6, unsigned long r7))
 {
-	extern setup_pci_ptrs(void);
+	extern void setup_pci_ptrs(void);
 #ifndef CONFIG_MBX
 
 #ifdef CONFIG_APUS
@@ -668,7 +691,6 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 		printk("Unknown machine type in identify_machine!\n");
 	}
 #else /* CONFIG_MBX */
-	extern setup_pci_ptrs(void);
 
 	if ( r3 )
 		memcpy( (void *)&res,(void *)(r3+KERNELBASE), sizeof(bd_t) );
@@ -702,6 +724,7 @@ __initfunc(void setup_arch(char **cmdline_p,
 	extern void chrp_setup_arch(unsigned long *, unsigned long *);
 	extern void prep_setup_arch(unsigned long *, unsigned long *);
 	extern void apus_setup_arch(char **, unsigned long *, unsigned long *);
+	extern void mbx_setup_arch(unsigned long *, unsigned long *);
 	extern int panic_timeout;
 	extern char _etext[], _edata[];
 	extern char *klimit;
@@ -714,7 +737,7 @@ __initfunc(void setup_arch(char **cmdline_p,
 #endif /* CONFIG_XMON */
 
 	/* reboot on panic */	
-	panic_timeout = 180;
+	panic_timeout = 10;
 	
 	init_task.mm->start_code = PAGE_OFFSET;
 	init_task.mm->end_code = (unsigned long) _etext;

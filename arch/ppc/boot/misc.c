@@ -411,7 +411,7 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
 		 * so put the initrd at the TOP of ram, and set end_avail
 		 * to right after that.
 		 *
-		 * We should do something like this for prep, too and keep
+		 * I should do something like this for prep, too and keep
 		 * a variable end_of_DRAM to keep track of what we think the
 		 * max ram is.
 		 * -- Cort
@@ -420,7 +420,7 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
 			INITRD_SIZE );
 		initrd_start = PAGE_ALIGN(-PAGE_SIZE+0x00400000 - INITRD_SIZE);
 		initrd_end = initrd_start + INITRD_SIZE;
-		end_avail = initrd_start;
+		end_avail = (char *)initrd_start;
 #else /* CONFIG_MBX */
 		memcpy ((void *)INITRD_DESTINATION,(void *)initrd_start,
 			INITRD_SIZE );
