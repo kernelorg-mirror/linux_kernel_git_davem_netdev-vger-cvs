@@ -792,3 +792,5 @@ static int init(void * unused)
 	execve("/bin/sh",argv_init,envp_init);
 	panic("No init found.  Try passing init= option to kernel.");
 }
+
+EXPORT_SYMBOL(name_to_kdev_t);
