@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.107 1998-11-23 06:52:38 davem Exp $
+/*  $Id: init.c,v 1.108 1998-11-24 03:48:51 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -215,11 +215,11 @@ __initfunc(void iommu_init(int iommu_node, struct linux_sbus *sbus))
 	printk("IOMMU(SBUS): IMPL[%x] VERS[%x] SYSIO mapped at %016lx\n",
 	       (unsigned int) impl, (unsigned int)vers, (unsigned long) sregs);
 	
-	/* HW BUGS... I've seen enough problems with the streaming
-	 * buffer on Ex000 machines to determine that it simply
-	 * does not work.  So we disable it for all VERS==0 SYSIO
-	 * chipsets.  -DaveM
+	/* Streaming buffer is unreliable on VERS 0 of SYSIO,
+	 * although such parts were never shipped in production
+	 * Sun hardware, I check just to be robust.  --DaveM
 	 */
+	vers = ((sregs->control & SYSIO_CONTROL_VER) >> 56);
 	if (vers == 0)
 		iommu->strbuf_enabled = 0;
 	else
