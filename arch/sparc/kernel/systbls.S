@@ -297,7 +297,7 @@ C_LABEL(sunos_sys_table):
 	.long C_LABEL(sys_mknod)
 	.long C_LABEL(sys_chmod)		/* 15 */
 	.long C_LABEL(sys_chown)
-	.long C_LABEL(sys_brk)
+	.long C_LABEL(sunos_brk)
 	.long C_LABEL(sys_ni_syscall)
 	.long C_LABEL(sys_lseek)
 	.long C_LABEL(sunos_getpid)		/* 20 */
