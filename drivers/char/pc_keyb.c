@@ -81,6 +81,8 @@ static int aux_count = 0;
 #define MAX_RETRIES	60		/* some aux operations take long time*/
 #if defined(__alpha__) && !defined(CONFIG_PCI)
 # define AUX_IRQ	9		/* Jensen is odd indeed */
+#elif defined(CONFIG_MBX)
+# define AUX_IRQ	12+16
 #else
 # define AUX_IRQ	12
 #endif
@@ -894,15 +896,15 @@ static struct miscdevice psaux_mouse = {
 
 static int __init psaux_init(void)
 {
-#if 0
+#if 1
 	/*
 	 * Don't bother with the BIOS flag: even if we don't have
 	 * a mouse connected at bootup we may still want to connect
 	 * one later, and we don't want to just let the BIOS tell
 	 * us that it has no mouse..
 	 */
-	if (aux_device_present != 0xaa)
-		return -EIO;
+  /*if (aux_device_present != 0xaa)
+    return -EIO;*/
 
 	printk(KERN_INFO "PS/2 auxiliary pointing device detected -- driver installed.\n");
 #endif
