@@ -1,6 +1,9 @@
-/* Ugly stub until drivers are fixed */
+/*
+ *	This is only a stub file to make drivers not yet converted to the new
+ *	PCI probing mechanism work. [mj]
+ */
 
-#warning This driver uses the old PCI interface, please fix it.
+#warning This driver uses the old PCI interface, please fix it (see Documentation/pci.txt)
 
 #include <linux/pci.h>
 
