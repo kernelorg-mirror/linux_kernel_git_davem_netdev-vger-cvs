@@ -30,6 +30,7 @@ struct cpuinfo_x86 {
 	char	x86_vendor_id[16];
 	char	x86_model_id[64];
 	int	fdiv_bug;
+	int	f00f_bug;
 	unsigned long loops_per_sec;
 };
 

@@ -279,6 +279,7 @@ CONFIG_RTC=y
 # CONFIG_VIDEO_BT848 is not set
 # CONFIG_NVRAM is not set
 # CONFIG_JOYSTICK is not set
+# CONFIG_MISC_RADIO is not set
 
 #
 # Sound
