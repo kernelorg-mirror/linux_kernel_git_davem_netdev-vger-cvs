@@ -165,15 +165,24 @@ int want_console = -1;
 int kmsg_redirect = 0;
 
 /*
+ * For each existing display, we have a pointer to console currently visible
+ * on that display, allowing consoles other than fg_console to be refreshed
+ * appropriately. Unless the low-level driver supplies its own display_fg
+ * variable, we use this one for the "master display".
+ */
+static struct vc_data *master_display_fg = NULL;
+
+/*
  *	Low-Level Functions
  */
 
 #define IS_FG (currcons == fg_console)
+#define IS_VISIBLE (*display_fg == vc_cons[currcons].d)
 
 #ifdef VT_BUF_VRAM_ONLY
 #define DO_UPDATE 0
 #else
-#define DO_UPDATE IS_FG
+#define DO_UPDATE IS_VISIBLE
 #endif
 
 static inline unsigned short *screenpos(int currcons, int offset, int viewed)
@@ -205,7 +214,7 @@ static void scrup(int currcons, unsigned int t, unsigned int b, int nr)
 		nr = b - t - 1;
 	if (b > video_num_lines || t >= b || nr < 1)
 		return;
-	if (IS_FG && sw->con_scroll(vc_cons[currcons].d, t, b, SM_UP, nr))
+	if (IS_VISIBLE && sw->con_scroll(vc_cons[currcons].d, t, b, SM_UP, nr))
 		return;
 	d = (unsigned short *) (origin+video_size_row*t);
 	s = (unsigned short *) (origin+video_size_row*(t+nr));
@@ -224,7 +233,7 @@ scrdown(int currcons, unsigned int t, unsigned int b, int nr)
 		nr = b - t - 1;
 	if (b > video_num_lines || t >= b || nr < 1)
 		return;
-	if (IS_FG && sw->con_scroll(vc_cons[currcons].d, t, b, SM_DOWN, nr))
+	if (IS_VISIBLE && sw->con_scroll(vc_cons[currcons].d, t, b, SM_DOWN, nr))
 		return;
 	s = (unsigned short *) (origin+video_size_row*(b-nr-1));
 	step = video_num_columns * nr;
@@ -401,7 +410,6 @@ static void delete_char(int currcons, unsigned int nr)
 	}
 }
 
-/* FIXME: Does it make sense to hide cursor on non-fg consoles? */
 static inline void hide_cursor(int currcons)
 {
     sw->con_cursor(vc_cons[currcons].d,CM_ERASE);
@@ -419,7 +427,7 @@ void set_cursor(int currcons)
 
 static void set_origin(int currcons)
 {
-	if (!IS_FG ||
+	if (!IS_VISIBLE ||
 	    !sw->con_set_origin ||
 	    !sw->con_set_origin(vc_cons[currcons].d))
 		origin = (unsigned long) screenbuf;
@@ -442,9 +450,11 @@ static inline void save_screen(void)
 void update_screen(int new_console)
 {
 	int currcons = fg_console;
-	int xx, yy, startx, attrib;
+	int redraw = 1;
+	int xx, yy, startx, attrib, old_console;
 	unsigned short *p, *q;
 	static int lock = 0;
+	struct vc_data **display;
 
 	if (lock)
 		return;
@@ -457,31 +467,42 @@ void update_screen(int new_console)
 
 	clear_selection();
 
-	fg_console = new_console;
-	set_origin(currcons);
-	currcons = new_console;
-	sw->con_cursor (vc_cons[currcons].d, CM_ERASE);
-	set_origin(currcons);
-	if (sw->con_switch (vc_cons[currcons].d)) {
-		/* Update the screen contents */
-		p = (unsigned short *)origin;
-		attrib = scr_readw(p) & 0xff00;
-		for (yy = 0; yy < video_num_lines; yy++) {
-			q = p;
-			for (startx = xx = 0; xx < video_num_columns; xx++) {
-				if (attrib != (scr_readw(p) & 0xff00)) {
-					if (p > q)
-						sw->con_putcs (vc_cons[currcons].d, q,
-							       p - q, yy, startx);
-					startx = xx;
-					q = p;
-					attrib = (scr_readw(p) & 0xff00);
+	hide_cursor(currcons);
+	if (fg_console != new_console) {
+		display = vc_cons[new_console].d->vc_display_fg;
+		old_console = (*display) ? (*display)->vc_num : fg_console;
+		*display = vc_cons[new_console].d;
+		fg_console = new_console;
+		currcons = old_console;
+		if (!IS_VISIBLE)
+			set_origin(currcons);
+		currcons = new_console;
+		if (old_console == new_console)
+			redraw = 0;
+	}
+	if (redraw) {
+		set_origin(currcons);
+		if (sw->con_switch (vc_cons[currcons].d)) {
+			/* Update the screen contents */
+			p = (unsigned short *)origin;
+			attrib = scr_readw(p) & 0xff00;
+			for (yy = 0; yy < video_num_lines; yy++) {
+				q = p;
+				for (startx = xx = 0; xx < video_num_columns; xx++) {
+					if (attrib != (scr_readw(p) & 0xff00)) {
+						if (p > q)
+							sw->con_putcs (vc_cons[currcons].d, q,
+								       p - q, yy, startx);
+						startx = xx;
+						q = p;
+						attrib = (scr_readw(p) & 0xff00);
+					}
+					p++;
 				}
-				p++;
+				if (p > q)
+					sw->con_putcs (vc_cons[currcons].d, q,
+						       p - q, yy, startx);
 			}
-			if (p > q)
-				sw->con_putcs (vc_cons[currcons].d, q,
-					       p - q, yy, startx);
 		}
 	}
 	set_cursor (currcons);
@@ -504,6 +525,7 @@ void visual_init(int currcons)
     /* ++Geert: sw->con_init determines console size */
     sw = conswitchp;
     cons_num = currcons;
+    display_fg = &master_display_fg;
     sw->con_init(vc_cons[currcons].d, 1);
     video_size_row = video_num_columns<<1;
     video_screen_size = video_num_lines*video_size_row;
@@ -2095,12 +2117,9 @@ static void con_start(struct tty_struct *tty)
 
 static void con_flush_chars(struct tty_struct *tty)
 {
-	unsigned int currcons;
 	struct vt_struct *vt = (struct vt_struct *)tty->driver_data;
 
-	currcons = vt->vc_num;
-	if (vcmode != KD_GRAPHICS)
-		set_cursor(currcons);
+	set_cursor(vt->vc_num);
 }
 
 /*
@@ -2216,7 +2235,7 @@ __initfunc(unsigned long con_init(unsigned long kmem_start))
 #ifndef VGER_CONINIT
 	return kmem_start;
 #else
-        return;
+	return;
 #endif
 #endif
 
@@ -2255,6 +2274,8 @@ __initfunc(unsigned long con_init(unsigned long kmem_start))
 	}
 #endif
 	currcons = fg_console = 0;
+	master_display_fg = vc_cons[currcons].d;
+	set_origin(currcons);
 	save_screen();
 	gotoxy(currcons,x,y);
 	csi_J(currcons, 0);
@@ -2325,17 +2346,28 @@ void vesa_powerdown_screen(void)
 
 void do_blank_screen(int nopowersave)
 {
-	int currcons;
+	int currcons = fg_console;
 
 	if (console_blanked)
 		return;
 
+	/* entering graphics mode? */
+	if (nopowersave) {
+		save_screen();
+		hide_cursor(currcons);
+		sw->con_blank(vc_cons[currcons].d, -1);
+		console_blanked = fg_console + 1;
+		set_origin(currcons);
+		return;
+	}
+
 	/* don't blank graphics */
 	if (vt_cons[fg_console]->vc_mode != KD_TEXT) {
 		console_blanked = fg_console + 1;
-		hide_cursor(fg_console);
 		return;
 	}
+
+	hide_cursor(fg_console);
 	if(vesa_off_interval && !nopowersave) {
 		timer_table[BLANK_TIMER].fn = vesa_powerdown_screen;
 		timer_table[BLANK_TIMER].expires = jiffies + vesa_off_interval;
@@ -2345,7 +2377,6 @@ void do_blank_screen(int nopowersave)
 		timer_table[BLANK_TIMER].fn = unblank_screen;
 	}
 
-	currcons = fg_console;
 	save_screen();
 	sw->con_blank(vc_cons[currcons].d, 1);
 	console_blanked = fg_console + 1;
@@ -2416,7 +2447,7 @@ void poke_blanked_console(void)
 void set_palette(void)
 {
     if (vt_cons[fg_console]->vc_mode != KD_GRAPHICS)
-	conswitchp->con_set_palette(vc_cons[fg_console].d, color_table);
+	vc_cons[fg_console].d->vc_sw->con_set_palette(vc_cons[fg_console].d, color_table);
 }
 
 int set_get_cmap(unsigned char *arg, int set)
