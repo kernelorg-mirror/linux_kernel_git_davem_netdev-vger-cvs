@@ -99,20 +99,9 @@ extern inline int swpipl(int __new_ipl)
 #define restore_flags(flags)	setipl(flags)
 #define nop() __asm__ __volatile__ ("nop");
 
-extern inline unsigned long xchg_u32(volatile int *m, unsigned long val)
+extern inline unsigned long xchg_u32(volatile unsigned long *m, unsigned long val)
 {
 	unsigned long flags, retval;
-
-	save_flags(flags); cli();
-	retval = *m;
-	*m = val;
-	restore_flags(flags);
-	return retval;
-}
-
-extern inline unsigned long xchg_u16(volatile short *m, unsigned short val)
-{
-	unsigned short flags, retval;
 
 	save_flags(flags); cli();
 	retval = *m;
@@ -129,8 +118,6 @@ extern void __xchg_called_with_bad_pointer(void);
 static inline unsigned long __xchg(unsigned long x, volatile void * ptr, int size)
 {
 	switch (size) {
-	case 2:
-		return xchg_u16(ptr, x);
 	case 4:
 		return xchg_u32(ptr, x);
 	};

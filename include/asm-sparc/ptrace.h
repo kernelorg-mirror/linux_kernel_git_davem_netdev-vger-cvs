@@ -96,7 +96,7 @@ extern void show_regs(struct pt_regs *);
 #define THREAD_CONTEXT    0x448
 #define THREAD_FLOAT_REGS 0x450
 #define THREAD_FSR        0x550
-#define THREAD_SIGSTK     0x554
+#define THREAD_SIGSTK     0x5d8
 
 /* These are for pt_regs. */
 #define PT_PSR    0x0

@@ -490,40 +490,28 @@ asmlinkage int sys_setpgid(pid_t pid, pid_t pgid)
 {
 	struct task_struct * p;
 
-	printk("sys_setpgid: <%d,%d> returning<", pid, pgid);
 	if (!pid)
 		pid = current->pid;
 	if (!pgid)
 		pgid = pid;
-	if (pgid < 0) {
-		printk("-EINVAL>\n");
+	if (pgid < 0)
 		return -EINVAL;
-	}
 	for_each_task(p) {
 		if (p->pid == pid)
 			goto found_task;
 	}
-	printk("-ESRCH>\n");
 	return -ESRCH;
 
 found_task:
 	if (p->p_pptr == current || p->p_opptr == current) {
-		if (p->session != current->session) {
-			printk("-EPERM>\n");
+		if (p->session != current->session)
 			return -EPERM;
-		}
-		if (p->did_exec) {
-			printk("-EACCES>\n");
+		if (p->did_exec)
 			return -EACCES;
-		}
-	} else if (p != current) {
-		printk("-ESRCH>\n");
+	} else if (p != current)
 		return -ESRCH;
-	}
-	if (p->leader) {
-		printk("-EPERM>\n");
+	if (p->leader)
 		return -EPERM;
-	}
 	if (pgid != pid) {
 		struct task_struct * tmp;
 		for_each_task (tmp) {
@@ -531,13 +519,11 @@ found_task:
 			 tmp->session == current->session)
 				goto ok_pgid;
 		}
-		printk("-EPERM>\n");
 		return -EPERM;
 	}
 
 ok_pgid:
 	p->pgrp = pgid;
-	printk("0>\n");
 	return 0;
 }
 

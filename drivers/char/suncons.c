@@ -140,7 +140,6 @@ hide_cursor(void)
 				*dst = 0;
 		}
 	}
-	cursor_pos = -1;
 
 	restore_flags(flags);
 }
@@ -170,13 +169,11 @@ set_cursor(int currcons)
 		if (con_type == BWTWO) { /* 1-plane */
 			if(oldpos != -1) {
 				/* Restore what was at the old position */
-				for(j=0; j < 16; j++, dst += CHARS_PER_LINE,
-					    opos += CHARS_PER_LINE) {
+				for(j=0; j < 16; j++, opos += CHARS_PER_LINE) {
 					*opos = ~*opos;
 				}
 			}
-			for(j=0; j < 16; j++, dst+=CHARS_PER_LINE,
-				    opos+=CHARS_PER_LINE) {
+			for(j=0; j < 16; j++, dst+=CHARS_PER_LINE) {
 				*dst = ~*dst;
 			}
 		}
@@ -390,6 +387,8 @@ sparc_console_probe(void)
 	con_linebytes = prom_getintdefault(con_node, "linebytes", 1152);
 	con_width = prom_getintdefault(con_node, "width", 1152);
 	if (con_type == BWTWO) {
+		int i;
+
 		con_depth = 1;
 	} else {
 		prom_printf("Color consoles not supported yet...\n");
@@ -411,6 +410,9 @@ sparc_console_probe(void)
 		prom_printf("Tell davem@caip.rutgers.edu, bailing out...\n");
 		prom_halt();
 	}
+	/* Negate the font table so we have white on black */
+	for(i=0; i<(16 * 256); i++)
+		vga_font[i] = ~vga_font[i];
 
 	return 0; /* success */
 }
@@ -424,7 +426,7 @@ sun_clear_screen(void)
 	dst = (unsigned char *) con_fb_base;
 	for (i = 0; i < SCREEN_HEIGHT; i++, dst += CHARS_PER_LINE)
 		for (j = 0; j < CHARS_PER_LINE; j++)
-			*(dst+j) = 0;
+			*(dst+j) = ~(0);
 
 	/* also clear out the "shadow" screen memory */
 	memset((char *)video_mem_base, 0, (video_mem_term - video_mem_base));
@@ -466,12 +468,15 @@ sun_blitc(unsigned int charattr, unsigned long addr)
 	/* Invalidate the cursor position if necessary. */
 	if(idx == cursor_pos)
 		cursor_pos = -1;
-	dst = (unsigned char *)(((unsigned long)con_fb_base) + FBUF_OFFSET(idx));
 	font_row = &vga_font[(charattr & 0xff) << 4];
 
 	if (con_type == BWTWO) {
+		dst = (unsigned char *)(((unsigned long)con_fb_base) + FBUF_OFFSET(idx));
 		for(j = 0; j < 16; j++, font_row++, dst+=CHARS_PER_LINE)
 			*dst = *font_row;
+	} else {
+		idx <<= 8;
+		dst = (unsigned char *)(((unsigned long)con_fb_base) + FBUF_OFFSET(idx));
 	}
 	return (0);
 }

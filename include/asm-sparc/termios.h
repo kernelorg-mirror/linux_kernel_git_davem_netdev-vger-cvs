@@ -10,7 +10,7 @@ struct sgttyb {
 	char	sg_ospeed;
 	char	sg_erase;
 	char	sg_kill;
-	int	sg_flags;
+	short	sg_flags;
 };
 
 struct tchars {
@@ -187,9 +187,8 @@ struct termios {
 #define VDISCARD 13
 #define VWERASE  14
 #define VLNEXT   15
-
-#define VMIN  VEOF
-#define VTIME VEOL
+#define VMIN     VEOF
+#define VTIME    VEOL
 
 #ifdef __KERNEL__
 /*	intr=^C		quit=^|		erase=del	kill=^U
