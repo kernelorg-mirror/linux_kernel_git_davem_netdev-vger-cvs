@@ -1551,7 +1551,7 @@ static int maybe_shrink_lav_buffers(int size)
 	if (n_sizes > 1)
 		 for(nlist = 0; nlist < NR_SIZES; nlist++)
 		  {
-			  if(nlist == isize) continue;
+			  if(nlist != isize) continue;
 			  if(nr_buffers_size[nlist] &&
 			     bdf_prm.b_un.lav_const * buffers_lav[nlist]*total_n_buffers < 
 			     total_lav * (nr_buffers_size[nlist] - nr_buffers_st[nlist][BUF_SHARED]))
