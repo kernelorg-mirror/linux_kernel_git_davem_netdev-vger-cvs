@@ -759,7 +759,7 @@ linux_sparc_syscall:
 	wr	%l0, PSR_ET, %psr	/* Turn on traps + interrupts */
 	WRITE_PAUSE
 
-#if 0 /* Trace all system calls... */
+#if 1 /* Trace all system calls... */
 	add	%sp, STACKFRAME_SZ, %o0
 	call	C_LABEL(syscall_trace_entry)
 	 nop
@@ -794,8 +794,8 @@ scall_store_args:
 C_LABEL(ret_sys_call):
 	ld	[%sp + STACKFRAME_SZ + PT_I0], %o0
 	set	PSR_C, %l6
-	tst	%o0
-	bneg	1f
+	cmp	%o0, -ELIBSCN
+	bgeu	1f
 	 ld	[%sp + STACKFRAME_SZ + PT_PSR], %l5
 
 	/* System call success, clear Carry condition code. */		
@@ -822,7 +822,7 @@ C_LABEL(ret_sys_call):
 	st	%l1, [%sp + STACKFRAME_SZ + PT_PC]
 	st	%l2, [%sp + STACKFRAME_SZ + PT_NPC]
 
-#if 0 /* Trace all system calls... */
+#if 1 /* Trace all system calls... */
 	add	%sp, STACKFRAME_SZ, %o0
 	call	C_LABEL(syscall_trace_exit)
 	 nop
