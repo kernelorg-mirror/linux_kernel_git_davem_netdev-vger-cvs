@@ -32,7 +32,7 @@ enum sparc_cpu {
   sun4m       = 0x02,
   sun4d       = 0x03,
   sun4e       = 0x04,
-  sun4u       = 0x05,
+  sun4u       = 0x05, /* V8 ploos ploos */
   sun_unknown = 0x06,
 };
 
@@ -46,11 +46,9 @@ extern void wrent(void *, unsigned long);
 extern void wrkgp(unsigned long);
 extern struct linux_romvec *romvec;
 
-#define halt() do { \
-			 printk("Entering monitor in file %s at line %d\n", __FILE__, __LINE__); \
-romvec->pv_halt(); } while(1)
+#define halt() romvec->pv_halt()
 
-#define move_to_user_mode() halt()
+#define move_to_user_mode() romvec->pv_halt()
 
 #ifndef stbar  /* store barrier Sparc insn to synchronize stores in PSO */
 #define stbar() __asm__ __volatile__("stbar": : :"memory")
@@ -80,7 +78,10 @@ do { __asm__ __volatile__( \
 
 extern void sparc_switch_to(void *new_task);
 
-#define switch_to(p) sparc_switch_to(p)
+#define switch_to(p) do { \
+		          switch_to_context(p); \
+                          sparc_switch_to(p); \
+                     } while(0)
 
 /* Changing the PIL on the sparc is a bit hairy. I'll figure out some
  * more optimized way of doing this soon. This is bletcherous code.
@@ -90,13 +91,15 @@ extern void sparc_switch_to(void *new_task);
 ({ unsigned long psr, retval; \
 __asm__ __volatile__( \
         "rd %%psr, %0\n\t" : "=&r" (psr)); \
-retval = psr; \
+retval = (psr>>8) & 15; \
 psr = (psr & ~(PSR_PIL)); \
 psr |= ((__new_ipl << 8) & PSR_PIL); \
 __asm__ __volatile__( \
 	"wr  %0, 0x0, %%psr\n\t" \
+	"nop\n\t" \
+        "nop\n\t" \
+        "nop\n\t" \
 	: : "r" (psr)); \
-retval = ((retval>>8)&15); \
 retval; })
 
 #define mb()  __asm__ __volatile__ (""   : : :"memory")
