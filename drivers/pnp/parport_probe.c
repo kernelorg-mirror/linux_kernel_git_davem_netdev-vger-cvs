@@ -267,9 +267,11 @@ void parport_probe_one(struct parport *port)
 int init_module(void)
 {
 	struct parport *p;
+	MOD_INC_USE_COUNT;
 	for (p = parport_enumerate(); p; p = p->next) 
 		parport_probe_one(p);
 	parport_probe_hook = &parport_probe_one;
+	MOD_DEC_USE_COUNT;
 	return 0;
 }
 
