@@ -28,6 +28,10 @@
 /* I undefined it just to keep David's screen clean */
 #undef DEBUG_SUNOS_IOCTL
 
+extern int bsd_ioctl_termios(int, unsigned int, void *);
+extern int ibcs_ioctl_socksys(int, unsigned int, void *);
+extern asmlinkage int sys_ioctl(unsigned int, unsigned int, unsigned long);
+
 asmlinkage int sunos_ioctl (int fd, unsigned long cmd, void *arg)
 {
 	struct file *filp;
@@ -41,7 +45,7 @@ asmlinkage int sunos_ioctl (int fd, unsigned long cmd, void *arg)
 	
 	if (fd >= NR_OPEN || !(filp = current->files->fd [fd]))
 		return -EBADF;
-	
+
 	/* BSD like ioctls.  Handled after the SysV have been handled */
 	/* There are some magic = 'i' with other use codes */
 	switch (magic){
