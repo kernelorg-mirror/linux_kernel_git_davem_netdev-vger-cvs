@@ -1,4 +1,4 @@
-/* $Id: mmu_context.h,v 1.29 1998-09-20 19:24:26 davem Exp $ */
+/* $Id: mmu_context.h,v 1.30 1998-09-22 20:20:01 davem Exp $ */
 #ifndef __SPARC64_MMU_CONTEXT_H
 #define __SPARC64_MMU_CONTEXT_H
 
@@ -92,16 +92,17 @@ extern __inline__ void __get_mmu_context(struct task_struct *tsk)
 	else
 		pgd_cache = 0;
 	__asm__ __volatile__("
-		rdpr		%%pstate, %%o3
-		wrpr		%%o3, %2, %%pstate
+		rdpr		%%pstate, %%o2
+		andn		%%o2, %2, %%o3
+		wrpr		%%o3, %5, %%pstate
 		mov		%4, %%g4
 		mov		%0, %%g7
 		stxa		%1, [%%g4] %3
-		wrpr		%%o3, 0x0, %%pstate
+		wrpr		%%o2, 0x0, %%pstate
 	" : /* no outputs */
-	  : "r" (paddr), "r" (pgd_cache), "i" (PSTATE_MG|PSTATE_IE),
-	    "i" (ASI_DMMU), "i" (TSB_REG)
-	  : "o3");
+	  : "r" (paddr), "r" (pgd_cache), "i" (PSTATE_IE),
+	    "i" (ASI_DMMU), "i" (TSB_REG), "i" (PSTATE_MG)
+	  : "o2", "o3");
 }
 
 /* Now we define this as a do nothing macro, because the only
