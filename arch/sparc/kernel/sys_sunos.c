@@ -771,15 +771,11 @@ extern asmlinkage int sys_setpgid(pid_t, pid_t);
 asmlinkage int sunos_setpgrp(pid_t pid, pid_t pgid)
 {
 	/* So stupid... */
-	printk("%s [%d]: sunos_setpgrp(%d,%d) ", current->comm, current->pid,
-	       pid, pgid);
 	if((!pid || pid == current->pid) &&
 	   !pgid) {
-		printk("Calling sys_setsid()\n");
 		sys_setsid();
 		return 0;
 	} else {
-		printk("Returning sys_setpgid(%d,%d)\n", pid, pgid);
 		return sys_setpgid(pid, pgid);
 	}
 }
