@@ -1,4 +1,4 @@
-/* $Id: traps.c,v 1.9 1997-05-18 04:16:45 davem Exp $
+/* $Id: traps.c,v 1.10 1997-05-18 08:42:16 davem Exp $
  * arch/sparc/kernel/traps.c
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -45,22 +45,6 @@ void syscall_trace_exit(struct pt_regs *regs)
 {
 	printk("Syscall return check, reg dump.\n");
 	show_regs(regs);
-}
-
-void user_report(struct pt_regs *regs)
-{
-	unsigned long wstate;
-
-	printk("Going to user mode, state dump\n");
-	show_regs(regs);
-	__asm__ __volatile__("rdpr	%%wstate, %0" : "=r" (wstate));
-	printk("wstate: %016lx\n", wstate);
-	printk("TSS: fsr[%016lx] ksp[%016lx] kpc[%016lx] wstate[%016lx] cwp[%016lx]\n",
-	       current->tss.fsr, current->tss.ksp, current->tss.kpc,
-	       current->tss.wstate, current->tss.cwp);
-	printk("TSS: w_saved[%016lx] flags[%016lx] current_ds[%d] newsig[%d]\n",
-	       current->tss.w_saved, current->tss.flags,
-	       current->tss.current_ds, current->tss.new_signal);
 }
 
 void sparc64_dtlb_fault_handler (void)

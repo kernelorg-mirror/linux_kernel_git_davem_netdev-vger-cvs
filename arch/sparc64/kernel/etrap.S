@@ -1,4 +1,4 @@
-/* $Id: etrap.S,v 1.15 1997-05-17 11:50:49 davem Exp $
+/* $Id: etrap.S,v 1.16 1997-05-18 08:42:13 davem Exp $
  * etrap.S: Preparing for entry into the kernel on Sparc V9.
  *
  * Copyright (C) 1996, 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -75,7 +75,6 @@ etrap_irq:
 	stx		%g1, [%g2 + REGWIN_SZ + PT_V9_Y]
 
 	wrpr		%g0, 0x0, %tl
-
 	rdpr		%pstate, %g1
 	save		%g2, -STACK_BIAS, %sp
 
@@ -84,13 +83,13 @@ etrap_irq:
 	 * mom. -DaveM
 	 */
 	bne,pn		%xcc, 1f
-	 rdpr		%canrestore, %l0
+	 rdpr		%canrestore, %g3
 	wrpr		%g0, 0, %canrestore
-	wrpr		%l0, 0, %otherwin
+	wrpr		%g3, 0, %otherwin
 
-	rdpr		%wstate, %l7
-	sll		%l7, 3, %l7
-	wrpr		%l7, %wstate
+	rdpr		%wstate, %g6
+	sll		%g6, 3, %g6
+	wrpr		%g6, %wstate
 
 1:
 	mov		%g1, %l1

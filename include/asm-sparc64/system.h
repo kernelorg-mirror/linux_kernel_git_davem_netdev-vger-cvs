@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.17 1997-05-16 00:55:30 davem Exp $ */
+/* $Id: system.h,v 1.18 1997-05-18 08:42:19 davem Exp $ */
 #ifndef __SPARC64_SYSTEM_H
 #define __SPARC64_SYSTEM_H
 
@@ -89,18 +89,22 @@ extern unsigned long empty_zero_page;
 
 #ifndef __ASSEMBLY__
 
+extern void synchronize_user_stack(void);
+
 extern __inline__ void flushw_user(void)
 {
 	__asm__ __volatile__("
 		rdpr		%%otherwin, %%g1
-		brz		%%g1, 2f
+		brz,pt		%%g1, 2f
+		 clr		%%g2
 1:
-		 rdpr		%%otherwin, %%g2
-		brnz,pn		%%g2, 1b
-		 save		%%sp, %0, %%sp
+		save		%%sp, %0, %%sp
+		rdpr		%%otherwin, %%g1
+		brnz,pt		%%g1, 1b
+		 add		%%g2, 1, %%g2
 1:
-		subcc		%%g1, 1, %%g1
-		bne,pn		%%xcc, 1b
+		subcc		%%g2, 1, %%g2
+		bne,pt		%%xcc, 1b
 		 restore	%%g0, %%g0, %%g0
 2:
 	" : : "i" (-REGWIN_SZ)

@@ -1,4 +1,4 @@
-/* $Id: dtlb_prot.S,v 1.10 1997-03-25 09:47:13 davem Exp $
+/* $Id: dtlb_prot.S,v 1.11 1997-05-18 08:42:12 davem Exp $
  * dtlb_prot.S:	Data TLB protection code, this is included directly
  *              into the trap table.
  *
@@ -27,7 +27,7 @@
   /*0x20*/	srlx		%g1, 1, %g1				! PTE offset
   /*0x24*/	ldxa		[%g4 + %g1] ASI_PHYS_USE_EC, %g3	! Load PTE
   /*0x28*/	andcc		%g3, _PAGE_WRITE, %g0			! Writable?
-  /*0x2c*/	be,pt		%xcc, sparc64_dtlb_fault		! Nope...
+  /*0x2c*/	be,pt		%xcc, sparc64_dtlb_refbit_catch		! Nope...
   /*0x30*/	 or		%g3, (MODIFIED_BITS), %g3		! Yes it is
   /*0x34*/	mov		TLB_TAG_ACCESS, %g5			! Get the page
   /*0x38*/	ldxa		[%g5] ASI_DMMU, %g1			! From MMU

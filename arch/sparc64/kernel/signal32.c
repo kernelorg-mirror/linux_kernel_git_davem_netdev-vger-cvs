@@ -1,4 +1,4 @@
-/*  $Id: signal32.c,v 1.7 1997-05-17 09:57:59 jj Exp $
+/*  $Id: signal32.c,v 1.8 1997-05-18 08:42:15 davem Exp $
  *  arch/sparc64/kernel/signal32.c
  *
  *  Copyright (C) 1991, 1992  Linus Torvalds
@@ -29,8 +29,6 @@
 #define _S(nr) (1<<((nr)-1))
 
 #define _BLOCKABLE (~(_S(SIGKILL) | _S(SIGSTOP)))
-
-#define synchronize_user_stack() do { } while (0)
 
 asmlinkage int sys_wait4(pid_t pid, unsigned long *stat_addr,
 			 int options, unsigned long *ru);
