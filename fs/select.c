@@ -141,25 +141,16 @@ get_max:
 #define POLLOUT_SET (POLLWRBAND | POLLWRNORM | POLLOUT | POLLERR)
 #define POLLEX_SET (POLLPRI)
 
-static int do_select(int n, fd_set_buffer *fds)
+static int do_select(int n, fd_set_buffer *fds, poll_table *wait)
 {
 	int retval;
-	poll_table wait_table, *wait;
-	struct poll_table_entry *entry;
 	int i;
 
 	retval = max_select_fd(n, fds);
 	if (retval < 0)
 		goto out;
 	n = retval;
-	retval = -ENOMEM;
-	entry = (struct poll_table_entry *) __get_free_page(GFP_KERNEL);
-	if (!entry)
-		goto out;
 	retval = 0;
-	wait_table.nr = 0;
-	wait_table.entry = entry;
-	wait = &wait_table;
 	for (;;) {
 		struct file ** fd = current->files->fd;
 		current->state = TASK_INTERRUPTIBLE;
@@ -197,8 +188,6 @@ static int do_select(int n, fd_set_buffer *fds)
 			break;
 		schedule();
 	}
-	free_wait(&wait_table);
-	free_page((unsigned long) entry);
 	current->state = TASK_RUNNING;
 out:
 	return retval;
@@ -287,13 +276,29 @@ __zero_fd_set((nr)-1, (unsigned long *) (fdp))
 int do_sys_select(int n, fd_set *inp, fd_set *outp, fd_set *exp,
 		  unsigned long timeout, unsigned long *rtimeout)
 {
-	int error = -EINVAL;
+	int error;
 	fd_set_buffer *fds;
+	poll_table wait_table, *wait;
 
 	lock_kernel();
+
+	error = -ENOMEM;
+	wait = NULL;
+	current->timeout = timeout;
+	if (timeout) {
+		struct poll_table_entry *entry;
+
+		entry = (struct poll_table_entry *) __get_free_page(GFP_KERNEL);
+		if (!entry)
+			goto out_nowait;
+		wait_table.nr = 0;
+		wait_table.entry = entry;
+		wait = &wait_table;
+	}
 	fds = (fd_set_buffer *) __get_free_page(GFP_KERNEL);
 	if (!fds)
-		goto out;
+		goto out_nofds;
+	error = -EINVAL;
 	if (n < 0)
 		goto out;
 	if (n > KFDS_NR)
@@ -306,11 +311,7 @@ int do_sys_select(int n, fd_set *inp, fd_set *outp, fd_set *exp,
 	zero_fd_set(n, &fds->res_in);
 	zero_fd_set(n, &fds->res_out);
 	zero_fd_set(n, &fds->res_ex);
-	current->timeout = timeout;
-
-	error = do_select(n, fds);
-
-	timeout = current->timeout - jiffies - 1;
+	error = do_select(n, fds, wait);
 	current->timeout = 0;
 	if ((long) timeout < 0)
 		timeout = 0;
@@ -329,6 +330,12 @@ int do_sys_select(int n, fd_set *inp, fd_set *outp, fd_set *exp,
 	set_fd_set(n, exp, &fds->res_ex);
 out:
 	free_page((unsigned long) fds);
+out_nofds:
+	if (wait) {
+		free_wait(&wait_table);
+		free_page((unsigned long) wait->entry);
+	}
+out_nowait:
 	unlock_kernel();
 	return error;
 }
@@ -410,42 +417,42 @@ asmlinkage int sys_poll(struct pollfd * ufds, unsigned int nfds, int timeout)
 {
 	int i, count, fdcount, err;
 	struct pollfd * fds, *fds1;
-	poll_table wait_table;
-	struct poll_table_entry *entry;
+	poll_table wait_table, *wait;
 
 	lock_kernel();
+	if (timeout < 0)
+		timeout = 0x7fffffff;
+	else if (timeout)
+		timeout = ((unsigned long)timeout*HZ+999)/1000+jiffies+1;
 	err = -ENOMEM;
-	entry = (struct poll_table_entry *) __get_free_page(GFP_KERNEL);
-	if (!entry)
-		goto out;
+
+	wait = NULL;
+	if (timeout) {
+		struct poll_table_entry *entry;
+		entry = (struct poll_table_entry *) __get_free_page(GFP_KERNEL);
+		if (!entry)
+			goto out;
+		wait_table.nr = 0;
+		wait_table.entry = entry;
+		wait = &wait_table;
+	}
 	fds = (struct pollfd *) kmalloc(nfds*sizeof(struct pollfd), GFP_KERNEL);
 	if (!fds) {
-		free_page((unsigned long) entry);
 		goto out;
 	}
 
 	err = -EFAULT;
 	if (copy_from_user(fds, ufds, nfds*sizeof(struct pollfd))) {
-		free_page((unsigned long)entry);
 		kfree(fds);
 		goto out;
 	}
 
-	if (timeout < 0)
-		timeout = 0x7fffffff;
-	else if (timeout)
-		timeout = ((unsigned long)timeout*HZ+999)/1000+jiffies+1;
 	current->timeout = timeout;
 
 	count = 0;
-	wait_table.nr = 0;
-	wait_table.entry = entry;
 
-	fdcount = do_poll(nfds, fds, timeout ? &wait_table : NULL);
+	fdcount = do_poll(nfds, fds, wait);
 	current->timeout = 0;
-
-	free_wait(&wait_table);
-	free_page((unsigned long) entry);
 
 	/* OK, now copy the revents fields back to user space. */
 	fds1 = fds;
@@ -458,6 +465,10 @@ asmlinkage int sys_poll(struct pollfd * ufds, unsigned int nfds, int timeout)
 	else
 		err = fdcount;
 out:
+	if (wait) {
+		free_wait(&wait_table);
+		free_page((unsigned long) wait->entry);
+	}
 	unlock_kernel();
 	return err;
 }
