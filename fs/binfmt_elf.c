@@ -279,7 +279,7 @@ static unsigned long load_elf_interp(struct elfhdr * interp_elf_ex,
 #ifdef __sparc__
 	    } else {
 		load_addr = get_unmapped_area(0, eppnt->p_filesz +
-					ELF_PAGEOFFSET(eppnt->p_vaddr), 0);
+					ELF_PAGEOFFSET(eppnt->p_vaddr));
 #endif
 	    }
 
@@ -582,7 +582,7 @@ do_load_elf_binary(struct linux_binprm * bprm, struct pt_regs * regs)
 	current->mm->end_data = 0;
 	current->mm->end_code = 0;
 	current->mm->mmap = NULL;
-	current->flags &= ~PF_FORKNOEXEC; /* accounting flags */
+	current->flags &= ~PF_FORKNOEXEC;
 	elf_entry = (unsigned long) elf_ex.e_entry;
 
 	/* Do this immediately, since STACK_TOP as used in setup_arg_pages

@@ -1,4 +1,4 @@
-/* $Id: sys_sunos.c,v 1.89 1998-05-06 11:38:58 jj Exp $
+/* $Id: sys_sunos.c,v 1.90 1998-05-11 08:39:18 davem Exp $
  * sys_sunos.c: SunOS specific syscall compatibility support.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -86,7 +86,7 @@ asmlinkage unsigned long sunos_mmap(unsigned long addr, unsigned long len,
 
 	retval = -ENOMEM;
 	if(!(flags & MAP_FIXED) && !addr) {
-		addr = get_unmapped_area(addr, len, !file ? 0 : off);
+		addr = get_unmapped_area(addr, len);
 		if(!addr)
 			goto out_putf;
 	}

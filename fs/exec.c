@@ -285,18 +285,16 @@ unsigned long copy_strings(int argc,char ** argv,unsigned long *page,
 		p -= len;
 		pos = p;
 		while (len) {
-			char *pag = (char *) page[pos/PAGE_SIZE];
+			char *pag;
 			int offset, bytes_to_copy;
 
 			offset = pos % PAGE_SIZE;
-			if(!pag) {
-				pag = (char *) page[pos/PAGE_SIZE] = get_user_page(pos);
-				if(!pag) {
-					if(from_kmem == 2)
-						set_fs(old_fs);
-					return 0;
-				}
-				clear_page(pag);
+			if (!(pag = (char *) page[pos/PAGE_SIZE]) &&
+			    !(pag = (char *) page[pos/PAGE_SIZE] =
+			      (unsigned long *) get_free_page(GFP_USER))) {
+				if (from_kmem==2)
+					set_fs(old_fs);
+				return 0;
 			}
 			bytes_to_copy = PAGE_SIZE - offset;
 			if (bytes_to_copy > len)

@@ -1,4 +1,4 @@
-/* $Id: page.h,v 1.20 1998-05-11 06:24:00 davem Exp $ */
+/* $Id: page.h,v 1.21 1998-05-11 08:40:15 davem Exp $ */
 
 #ifndef _SPARC64_PAGE_H
 #define _SPARC64_PAGE_H
@@ -18,10 +18,7 @@
 
 #ifndef __ASSEMBLY__
 
-#define get_user_page(vaddr)		__get_free_page(GFP_KERNEL)
-#define free_user_page(page, addr)	free_page(addr)
 #define clear_page(page)		memset((void *)(page), 0, PAGE_SIZE)
-
 extern void copy_page(unsigned long to, unsigned long from);
 
 /* GROSS, defining this makes gcc pass these types as aggregates,
@@ -84,15 +81,9 @@ typedef unsigned long iopgprot_t;
 
 #endif /* (STRICT_MM_TYPECHECKS) */
 
-#define TASK_UNMAPPED_BASE(__off)	(((current->tss.flags & SPARC_FLAG_32BIT) ? \
-				 	 (0x0000000070000000UL) : \
-				 	 (0xfffff80000000000UL)) + \
-					 (__off & PAGE_SIZE))
-
-/* On Ultra this aligns to the size of the L1 cache. */
-#define TASK_UNMAPPED_ALIGN(__addr, __off) \
-	((((__addr)+((PAGE_SIZE<<1UL)-1UL)) & ~((PAGE_SIZE << 1UL)-1UL)) + \
-	 (__off&PAGE_SIZE))
+#define TASK_UNMAPPED_BASE	((current->tss.flags & SPARC_FLAG_32BIT) ? \
+				 (0x0000000070000000UL) : \
+				 (0xfffff80000000000UL))
 
 #endif /* !(__ASSEMBLY__) */
 

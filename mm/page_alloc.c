@@ -379,12 +379,12 @@ __initfunc(unsigned long free_area_init(unsigned long start_mem, unsigned long e
  * was due to a write access.
  */
 void swap_in(struct task_struct * tsk, struct vm_area_struct * vma,
-	unsigned long address, pte_t * page_table, unsigned long entry, int write_access)
+	pte_t * page_table, unsigned long entry, int write_access)
 {
 	unsigned long page;
 	struct page *page_map;
 	
-	page_map = read_swap_cache(entry, address);
+	page_map = read_swap_cache(entry);
 
 	if (pte_val(*page_table) != entry) {
 		if (page_map)

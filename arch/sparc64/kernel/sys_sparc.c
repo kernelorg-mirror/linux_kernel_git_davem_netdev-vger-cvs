@@ -1,4 +1,4 @@
-/* $Id: sys_sparc.c,v 1.15 1998-05-06 11:39:02 jj Exp $
+/* $Id: sys_sparc.c,v 1.16 1998-05-11 08:39:21 davem Exp $
  * linux/arch/sparc64/kernel/sys_sparc.c
  *
  * This file contains various random system calls that
@@ -177,8 +177,8 @@ asmlinkage unsigned long sys_mmap(unsigned long addr, unsigned long len,
 	}
 	retval = -ENOMEM;
 	len = PAGE_ALIGN(len);
-	if(!(flags & MAP_FIXED)) {
-		addr = get_unmapped_area(addr, len, !file ? 0 : off);
+	if(!(flags & MAP_FIXED) && !addr) {
+		addr = get_unmapped_area(addr, len);
 		if(!addr)
 			goto out_putf;
 	}

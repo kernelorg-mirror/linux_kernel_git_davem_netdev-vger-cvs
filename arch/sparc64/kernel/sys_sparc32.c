@@ -1,4 +1,4 @@
-/* $Id: sys_sparc32.c,v 1.84 1998-05-08 21:01:48 davem Exp $
+/* $Id: sys_sparc32.c,v 1.85 1998-05-11 08:39:23 davem Exp $
  * sys_sparc32.c: Conversion between 32bit and 64bit native syscalls.
  *
  * Copyright (C) 1997,1998 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -2551,16 +2551,14 @@ copy_strings32(int argc,u32 * argv,unsigned long *page,
 			return 0;
 		p -= len; pos = p;
 		while (len) {
-			char *pag = (char *) page[pos/PAGE_SIZE];
+			char *pag;
 			int offset, bytes_to_copy;
 
 			offset = pos % PAGE_SIZE;
-			if(!pag) {
-				pag = (char *) page[pos/PAGE_SIZE] = get_user_page(pos);
-				if(!pag)
-					return 0;
-				clear_page(pag);
-			}
+			if (!(pag = (char *) page[pos/PAGE_SIZE]) &&
+			    !(pag = (char *) page[pos/PAGE_SIZE] =
+			      (unsigned long *) get_free_page(GFP_USER)))
+				return 0;
 			bytes_to_copy = PAGE_SIZE - offset;
 			if (bytes_to_copy > len)
 				bytes_to_copy = len;
