@@ -555,17 +555,16 @@ static struct super_block * read_super(kdev_t dev, const char *name, int flags,
 	sb->s_dirt = 0;
 	/* N.B. Should lock superblock now ... */
 	if (!type->read_super(sb, data, silent)) {
-		sb->s_dev = 0;
-		return NULL;
+		goto fail;
 	}
-	s->s_dev = dev; /* N.B. why do this again?? */
+	sb->s_dev = dev; /* N.B. why do this again?? */
 	sb->s_rd_only = 0;
 	sb->s_type = type;
 	return sb;
 
 	/* N.B. s_dev should be cleared in type->read_super */
 fail:
-	s->s_dev = 0;
+	sb->s_dev = 0;
 out_fail:
 	return NULL;
 }
