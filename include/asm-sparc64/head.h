@@ -1,10 +1,11 @@
-/* $Id: head.h,v 1.10 1997-03-23 03:57:02 davem Exp $ */
+/* $Id: head.h,v 1.11 1997-03-24 05:00:42 davem Exp $ */
 #ifndef _SPARC64_HEAD_H
 #define _SPARC64_HEAD_H
 
 #define KERNBASE    0xFFFFFC0000000000
 #define BOOT_KERNEL b sparc64_boot; nop; nop; nop; nop; nop; nop; nop;
 
+/* We need a "cleaned" instruction... */
 #define CLEAN_WINDOW							\
 	clr	%o0;	clr	%o1;	clr	%o2;	clr	%o3;	\
 	clr	%o4;	clr	%o5;	clr	%o6;	clr	%o7;	\
@@ -168,7 +169,7 @@
 	ldx	[%sp + STACK_BIAS + 0x68], %i5;		\
 	ldx	[%sp + STACK_BIAS + 0x70], %i6;		\
 	ldx	[%sp + STACK_BIAS + 0x78], %i7;		\
-	saved; retry; nop; nop; nop; nop; nop; nop;	\
+	restored; retry; nop; nop; nop; nop; nop; nop;	\
 	nop; nop; nop; nop; nop; nop; nop; nop;
 
 /* Normal 64bit fill */
@@ -190,7 +191,7 @@
 	ldxa	[%sp + STACK_BIAS + 0x68] %asi, %i5;	\
 	ldxa	[%sp + STACK_BIAS + 0x70] %asi, %i6;	\
 	ldxa	[%sp + STACK_BIAS + 0x78] %asi, %i7;	\
-	saved; retry; nop; nop; nop; nop; nop; nop;	\
+	restored; retry; nop; nop; nop; nop; nop; nop;	\
 	nop; nop; nop; nop; nop; nop; nop;
 
 /* Normal 32bit fill */
@@ -205,7 +206,7 @@
 	ldda	[%sp + 0x50] %asi, %i2;			\
 	ldda	[%sp + 0x60] %asi, %i4;			\
 	ldda	[%sp + 0x70] %asi, %i6;			\
-	saved; retry; nop; nop; nop; nop;		\
+	restored; retry; nop; nop; nop; nop;		\
 	nop; nop; nop; nop; nop; nop; nop; nop;		\
 	nop; nop; nop; nop; nop; nop; nop; nop;
 
