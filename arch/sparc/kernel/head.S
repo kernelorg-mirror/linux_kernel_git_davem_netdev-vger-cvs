@@ -483,7 +483,9 @@ C_LABEL(empty_zero_page):		.skip 0x1000
  */
 /* Grrr, in order to be Sparc ABI complient, the kernel has to live in
  * an address space above 0xe0000000  ;(  Must remain position independant
- * until we 'remap' ourselves from low to high addresses.
+ * until we 'remap' ourselves from low to high addresses.  We only map the
+ * first 3MB of addresses into upper ram as that is how much the PROM
+ * promises to set up for us.
  */
 gokernel:
 		or	%g0, %o0, %l0		! stash away romvec
