@@ -858,9 +858,8 @@ static int yellowfin_start_xmit(struct sk_buff *skb, struct net_device *dev)
 
 	yp->tx_skbuff[entry] = skb;
 
-	/* Note: only works for paddable protocols e.g. IP. */
-	if (gx_fix) {
-		int cacheline_end = (virt_to_bus(skb->data) + skb->len) % 32;
+	if (gx_fix) {	/* Note: only works for paddable protocols e.g.  IP. */
+		int cacheline_end = ((unsigned long)skb->data + skb->len) % 32;
 		/* Fix GX chipset errata. */
 		if (cacheline_end > 24  || cacheline_end == 0)
 			skb->len += 32 - cacheline_end + 1;
