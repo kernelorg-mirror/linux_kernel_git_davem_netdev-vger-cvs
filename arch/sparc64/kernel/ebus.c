@@ -1,4 +1,4 @@
-/* $Id: ebus.c,v 1.54 2001-02-13 01:16:44 davem Exp $
+/* $Id: ebus.c,v 1.55 2001-02-21 00:09:36 davem Exp $
  * ebus.c: PCI to EBus bridge device.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -317,6 +317,17 @@ void __init ebus_init(void)
 		ebus->prom_node = ebusnd;
 		ebus->self = pdev;
 		ebus->parent = pbm = cookie->pbm;
+
+		/* Ok, some EBUS implementations generate spurious parity
+		 * errors when using the floppy controller.
+		 */
+		{
+			u16 cmd;
+
+			pci_read_config_word(pdev, PCI_COMMAND, &cmd);
+			cmd &= ~PCI_COMMAND_PARITY;
+			pci_write_config_word(pdev, PCI_COMMAND, cmd);
+		}
 
 		ebus_ranges_init(ebus);
 		ebus_intmap_init(ebus);
