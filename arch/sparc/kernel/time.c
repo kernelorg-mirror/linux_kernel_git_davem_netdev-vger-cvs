@@ -1,4 +1,4 @@
-/* $Id: time.c,v 1.54 2000-04-13 08:14:30 anton Exp $
+/* $Id: time.c,v 1.55 2000-05-09 17:40:13 davem Exp $
  * linux/arch/sparc/kernel/time.c
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -113,7 +113,7 @@ void timer_interrupt(int irq, void *dev_id, struct pt_regs * regs)
 	/* last time the cmos clock got updated */
 	static long last_rtc_update=0;
 
-#ifndef __SMP__
+#ifndef CONFIG_SMP
 	if(!user_mode(regs))
 		sparc_do_profile(regs->pc, regs->u_regs[UREG_RETPC]);
 #endif
