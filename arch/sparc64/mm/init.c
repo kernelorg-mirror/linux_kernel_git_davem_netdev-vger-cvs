@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.197 2001-10-20 12:38:51 davem Exp $
+/*  $Id: init.c,v 1.198 2001-10-23 14:29:45 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996-1999 David S. Miller (davem@caip.rutgers.edu)
@@ -155,46 +155,46 @@ static __inline__ void set_dcache_dirty(struct page *page)
 			     : "g5", "g7");
 }
 
-static __inline__ int test_and_clear_dcache_dirty(struct page *page)
+static __inline__ void clear_dcache_dirty_cpu(struct page *page, unsigned long cpu)
 {
 	unsigned long mask = (1UL << PG_dcache_dirty);
-	int dirty_cpu;
 
 	__asm__ __volatile__("! test_and_clear_dcache_dirty\n"
 			     "1:\n\t"
 			     "ldx	[%2], %%g7\n\t"
-			     "andcc	%%g7, %1, %%g0\n\t"
-			     "be,a,pt	%%xcc, 2f\n\t"
-			     " mov	-1, %0\n\t"
-			     "andn	%%g7, %1, %%g5\n\t"
+			     "srlx	%%g7, 24, %%g5\n\t"
+			     "cmp	%%g5, %0\n\t"
+			     "bne,pn	%%icc, 2f\n\t"
+			     " andn	%%g7, %1, %%g5\n\t"
 			     "casx	[%2], %%g7, %%g5\n\t"
 			     "cmp	%%g7, %%g5\n\t"
 			     "bne,pn	%%xcc, 1b\n\t"
-			     " srlx	%%g5, 24, %0\n"
+			     " nop\n"
 			     "2:"
-			     : "=&r" (dirty_cpu)
-			     : "r" (mask), "r" (&page->flags)
+			     : /* no outputs */
+			     : "r" (cpu), "r" (mask), "r" (&page->flags)
 			     : "g5", "g7");
-
-	return dirty_cpu;
 }
 
 void update_mmu_cache(struct vm_area_struct *vma, unsigned long address, pte_t pte)
 {
 	struct page *page = pte_page(pte);
+	unsigned long pg_flags;
 
-	if (VALID_PAGE(page) && page->mapping) {
-		int cpu = test_and_clear_dcache_dirty(page);
+	if (VALID_PAGE(page) &&
+	    page->mapping &&
+	    ((pg_flags = page->flags) & (1UL << PG_dcache_dirty))) {
+		int cpu = (pg_flags >> 24);
 
-		if (cpu >= 0) {
-			/* This is just to optimize away some function calls
-			 * in the SMP case.
-			 */
-			if (cpu == smp_processor_id())
-				flush_dcache_page_impl(page);
-			else
-				smp_flush_dcache_page_impl(page, cpu);
-		}
+		/* This is just to optimize away some function calls
+		 * in the SMP case.
+		 */
+		if (cpu == smp_processor_id())
+			flush_dcache_page_impl(page);
+		else
+			smp_flush_dcache_page_impl(page, cpu);
+
+		clear_dcache_dirty_cpu(page, cpu);
 	}
 	__update_mmu_cache(vma, address, pte);
 }
