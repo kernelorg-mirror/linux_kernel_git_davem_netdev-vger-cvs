@@ -176,6 +176,7 @@ static void sun4m_load_profile_irq(unsigned int limit)
 	sun4m_timers->cpu_timers[0].l14_timer_limit = limit;
 }
 
+#if HANDLE_LVL14_IRQ
 static void sun4m_lvl14_handler(int irq, void *dev_id, struct pt_regs * regs)
 {
 	volatile unsigned int clear;
@@ -192,6 +193,7 @@ static void sun4m_lvl14_handler(int irq, void *dev_id, struct pt_regs * regs)
 	 */
 	sun4m_timers->cpu_timers[0].l14_timer_limit = lvl14_resolution;
 }
+#endif /* HANDLE_LVL14_IRQ */
 
 static void sun4m_init_timers(void (*counter_fn)(int, void *, struct pt_regs *))
 {
@@ -247,12 +249,12 @@ static void sun4m_init_timers(void (*counter_fn)(int, void *, struct pt_regs *))
 	}
     
 	/* Can't cope with multiple CPUS yet so no level14 tick events */
-#if 0
+#if HANDLE_LVL14_IRQ
 	if (linux_num_cpus > 1)
 		claim_ticker14(NULL, PROFILE_IRQ, 0);
 	else
 		claim_ticker14(sun4m_lvl14_handler, PROFILE_IRQ, lvl14_resolution);
-#endif
+#endif /* HANDLE_LVL14_IRQ */
 	if(linux_num_cpus > 1) {
 		for(cpu = 0; cpu < 4; cpu++)
 			sun4m_timers->cpu_timers[cpu].l14_timer_limit = 0;
@@ -317,7 +319,8 @@ void sun4m_init_IRQ(void)
 		printk("Warning:"
 		       "sun4m multiple CPU interrupt code requires work\n");
 #endif
-		irq_rcvreg = &sun4m_interrupts->undirected_target;
+		irq_rcvreg = (unsigned long *)
+				&sun4m_interrupts->undirected_target;
 		sun4m_interrupts->undirected_target = 0;
 	}
 	enable_irq = sun4m_enable_irq;
@@ -327,9 +330,9 @@ void sun4m_init_IRQ(void)
 	load_profile_irq = sun4m_load_profile_irq;
 	init_timers = sun4m_init_timers;
 #ifdef __SMP__
-	set_cpu_int = sun4m_send_ipi;
-	clear_cpu_int = sun4m_clear_ipi;
-	set_irq_udt = sun4m_set_udt;
+	set_cpu_int = (void (*) (int, int))sun4m_send_ipi;
+	clear_cpu_int = (void (*) (int, int))sun4m_clear_ipi;
+	set_irq_udt = (void (*) (int))sun4m_set_udt;
 #endif
 	sti();
 }

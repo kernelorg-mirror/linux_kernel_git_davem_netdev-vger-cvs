@@ -33,6 +33,7 @@
 #define CONTROL_OFFSET	0
 #define RAMDAC_OFFSET	(CONTROL_OFFSET+0x200)
 
+#if 0
 static int
 weitek_mmap(struct inode *inode, struct file *file, struct vm_area_struct *vma, long base, void *xx)
 {
@@ -81,14 +82,17 @@ weitek_mmap(struct inode *inode, struct file *file, struct vm_area_struct *vma, 
 	inode->i_count++;
 	return 0;
 }
+#endif
 
+#if 0
 static void
 weitek_loadcmap (void *fbinfo, int index, int count)
 {
 	printk("weitek_cmap: unimplemented!\n");
 }
+#endif
 
-unsigned long
+void
 weitek_setup(fbinfo_t *fb, int slot, uint addr, int io)
 {
 	extern struct screen_info screen_info;

@@ -260,7 +260,7 @@ void
 cg6_setup (fbinfo_t *fb, int slot, uint cg6, int cg6_io)
 {
 	struct cg6_info *cg6info;
-	fbinfo_t *fb = &fbinfo [slot];
+
 	printk ("cgsix%d at 0x%8.8x\n", slot, (uint) cg6);
 	
 	/* Fill in parameters we left out */

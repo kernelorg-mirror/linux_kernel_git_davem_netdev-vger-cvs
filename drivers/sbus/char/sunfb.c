@@ -39,6 +39,9 @@
 
 #include "fb.h"
 
+extern void set_palette (void);
+extern void sun_clear_screen(void);
+
 static int
 fb_open (struct inode * inode, struct file * file)
 {
@@ -246,7 +249,7 @@ static struct file_operations graphdev_fops =
 };
 
 int
-fb_init ()
+fb_init (void)
 {
 	/* Register the frame buffer device */
 	if (register_chrdev (GRAPHDEV_MAJOR, "graphics", &graphdev_fops)){

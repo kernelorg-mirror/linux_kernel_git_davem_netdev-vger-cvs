@@ -99,6 +99,8 @@ struct {
 	unsigned long (*fbinit)(fbinfo_t *fbinfo, unsigned int addr);
 } fb_entry;
 
+extern int fb_init(void);
+
 extern void (*fb_restore_palette)(fbinfo_t *fbinfo);
 extern void (*fb_hide_cursor)(int cursor_pos);
 extern void (*fb_set_cursor)(int oldpos,  int idx);
