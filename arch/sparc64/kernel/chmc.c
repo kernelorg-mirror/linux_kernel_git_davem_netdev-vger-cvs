@@ -1,4 +1,4 @@
-/* $Id: chmc.c,v 1.2 2001-04-03 12:17:21 davem Exp $
+/* $Id: chmc.c,v 1.3 2001-04-03 12:49:47 davem Exp $
  * memctrlr.c: Driver for UltraSPARC-III memory controller.
  *
  * Copyright (C) 2001 David S. Miller (davem@redhat.com)
@@ -179,6 +179,18 @@ int chmc_getunumber(int syndrome_code,
 			map = &prop->map[0];
 		else
 			map = &prop->map[1];
+
+		/* Covert syndrome code into the way the bits are
+		 * positioned on the bus.
+		 */
+		if (syndrome_code < 144 - 16)
+			syndrome_code += 16;
+		else if (syndrome_code < 144)
+			syndrome_code -= (144 - 7);
+		else if (syndrome_code < (144 + 3))
+			syndrome_code -= (144 + 3 - 4);
+		else
+			syndrome_code -= 144 + 3;
 
 		/* All this magic has to do with how a cache line
 		 * comes over the wire on Safari.  A 64-bit line
