@@ -1,4 +1,4 @@
-/* $Id: aha1542.c,v 1.8 1996/10/27 08:44:36 davem Exp $
+/* $Id: aha1542.c,v 1.9 1996/11/10 21:27:43 davem Exp $
  *  linux/kernel/aha1542.c
  *
  *  Copyright (C) 1992  Tommy Thorn
@@ -13,6 +13,9 @@
  *        controller).
  *  Modified by Matti Aarnio
  *        Accept parameters from LILO cmd-line. -- 1-Oct-94
+ *  Modified by Mike McLagan <mike.mclagan@linux.org>
+ *        Recognise extended mode on AHA1542CP, different bit than 1542CF
+ *        1-Jan-97
  */
 
 #include <linux/module.h>
@@ -56,7 +59,7 @@ struct proc_dir_entry proc_scsi_aha1542 = {
 #define DEB(x)
 #endif
 /*
-static const char RCSid[] = "$Header: /vger/u4/cvs/linux/drivers/scsi/aha1542.c,v 1.8 1996/10/27 08:44:36 davem Exp $";
+static const char RCSid[] = "$Header: /vger/u4/cvs/linux/drivers/scsi/aha1542.c,v 1.9 1996/11/10 21:27:43 davem Exp $";
 */
 
 /* The adaptec can be configured for quite a number of addresses, but
@@ -813,7 +816,9 @@ static int aha1542_mbenable(int base)
      mbenable_cmd[0]=CMD_MBENABLE;
      mbenable_cmd[1]=0;
      mbenable_cmd[2]=mbenable_result[1];
-     if(mbenable_result[1] & 1) retval = BIOS_TRANSLATION_25563;
+
+     if(mbenable_result[1] & 0x03) retval = BIOS_TRANSLATION_25563;
+
      aha1542_out(base,mbenable_cmd,3);
      WAIT(INTRFLAGS(base),INTRMASK,HACC,0);
   };

@@ -42,6 +42,9 @@
 
 /*
  * $Log: AM53C974.c,v $
+ * Revision 1.4  1996/10/27 08:43:40  davem
+ * Merge main trunk to 2.1.5
+ *
  * Revision 1.3  1996/04/16 08:08:03  davem
  * Merge to 1.3.89
  *
@@ -690,6 +693,7 @@ AM53C974_write_8(CNTLREG1, CNTLREG1_DISR | instance->this_id);
 AM53C974_write_8(CMDREG, CMDREG_RBUS);     /* reset SCSI bus */
 udelay(10);
 AM53C974_config_after_reset(instance);
+udelay(500000);
 return(1);
 }
 
