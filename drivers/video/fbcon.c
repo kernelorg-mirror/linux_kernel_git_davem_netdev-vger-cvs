@@ -881,7 +881,8 @@ static int fbcon_scroll(struct vc_data *conp, int t, int b, int dir,
     if (!count)
 	return 0;
 
-    fbcon_cursor(conp, CM_ERASE);
+    if (unit == fg_console && vt_cons[unit]->vc_mode == KD_TEXT)
+	fbcon_cursor(conp, CM_ERASE);
 
     /*
      * ++Geert: Only use ywrap/ypan if the console is in text mode
@@ -1037,10 +1038,11 @@ static void fbcon_bmove(struct vc_data *conp, int sy, int sx, int dy, int dx,
     if (!width || !height)
 	return;
 
-    if (((sy <= p->cursor_y) && (p->cursor_y < sy+height) &&
-	 (sx <= p->cursor_x) && (p->cursor_x < sx+width)) ||
-	((dy <= p->cursor_y) && (p->cursor_y < dy+height) &&
-	 (dx <= p->cursor_x) && (p->cursor_x < dx+width)))
+    if ((((sy <= p->cursor_y) && (p->cursor_y < sy+height) &&
+	  (sx <= p->cursor_x) && (p->cursor_x < sx+width)) ||
+	 ((dy <= p->cursor_y) && (p->cursor_y < dy+height) &&
+	  (dx <= p->cursor_x) && (p->cursor_x < dx+width))) &&
+        (unit == fg_console && vt_cons[unit]->vc_mode == KD_TEXT))
 	fbcon_cursor(conp, CM_ERASE);
 
     /*  Split blits that cross physical y_wrap case.
