@@ -1,4 +1,4 @@
-/* $Id: VISsave.S,v 1.1 1998-06-12 14:53:52 jj Exp $
+/* $Id: VISsave.S,v 1.2 1998-06-19 12:14:25 jj Exp $
  * VISsave.S: Code for saving FPU register state for
  *            VIS routines. One should not call this directly,
  *            but use macros provided in <asm/visasm.h>.
@@ -96,14 +96,13 @@ VISenterhalf:
 
 1:	bne,pn		%icc, 2f
 	 srl		%g1, 1, %g1
-	clr		%o5
 	ba,pt		%xcc, vis1
-	 sub		%g7, 4, %g7
+	 sub		%g7, 8, %g7
 2:	addcc		%g6, %g1, %g3
 	sll		%g1, 3, %g1
 	andn		%o5, FPRS_DU, %g2
-
 	stb		%g2, [%g3 + AOFF_task_tss + AOFF_thread_fpsaved]
+
 	rd		%gsr, %g2
 	stb		%g2, [%g3 + AOFF_task_tss + AOFF_thread_gsr]
 	add		%g6, %g1, %g2
@@ -111,8 +110,8 @@ VISenterhalf:
 	sll		%g1, 5, %g1
 3:	andcc		%o5, FPRS_DL, %g0
 	be,pn		%icc, 4f
-
 	 add		%g6, AOFF_task_fpregs, %g2
+
 	membar		#StoreStore | #LoadStore
 	add		%g6, AOFF_task_fpregs+0x40, %g3
 	stda		%f0, [%g2 + %g1] ASI_BLK_P
@@ -120,5 +119,4 @@ VISenterhalf:
 	membar		#Sync
 4:	and		%o5, FPRS_DU, %o5
 	jmpl		%g7 + %g0, %g0
-
 	 wr		%o5, FPRS_FEF, %fprs

@@ -1,4 +1,4 @@
-/* $Id: visasm.h,v 1.1 1998-06-12 14:54:37 jj Exp $ */
+/* $Id: visasm.h,v 1.2 1998-06-19 12:14:47 jj Exp $ */
 #ifndef _SPARC64_VISASM_H
 #define _SPARC64_VISASM_H
 
@@ -36,8 +36,8 @@
 	 sethi		%hi(298f), %g7;			\
 	ba,pt		%xcc, VISenterhalf;		\
 	 or		%g7, %lo(298f), %g7;		\
-297:	and		%o5, FPRS_DU, %o5;		\
-	wr		%o5, FPRS_FEF, %fprs;		\
+	clr		%o5;				\
+297:	wr		%o5, FPRS_FEF, %fprs;		\
 298:
 
 #define VISExitHalf					\

@@ -1,4 +1,4 @@
-/* $Id: sys_sparc32.c,v 1.85 1998-05-11 08:39:23 davem Exp $
+/* $Id: sys_sparc32.c,v 1.86 1998-06-19 12:14:28 jj Exp $
  * sys_sparc32.c: Conversion between 32bit and 64bit native syscalls.
  *
  * Copyright (C) 1997,1998 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -2657,7 +2657,8 @@ asmlinkage int sparc32_execve(struct pt_regs *regs)
 
 	if(!error) {
 		fprs_write(0);
-		regs->fprs = 0;
+		current->tss.xfsr[0] = 0;
+		current->tss.fpsaved[0] = 0;
 		regs->tstate &= ~TSTATE_PEF;
 	}
 out:
