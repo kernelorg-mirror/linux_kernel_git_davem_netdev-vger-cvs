@@ -39,9 +39,7 @@ CONFIG_BINFMT_AOUT=y
 CONFIG_BINFMT_ELF=y
 CONFIG_BINFMT_MISC=y
 # CONFIG_BINFMT_JAVA is not set
-# CONFIG_VIDEO_SELECT is not set
 # CONFIG_PARPORT is not set
-# CONFIG_ABSTRACT_CONSOLE is not set
 
 #
 # Plug and Play support
@@ -141,7 +139,6 @@ CONFIG_NET_SCH_PRIO=y
 CONFIG_NET_SCH_TBF=y
 # CONFIG_NET_QOS is not set
 # CONFIG_NET_CLS is not set
-# CONFIG_NET_PROFILE is not set
 
 #
 # SCSI support
@@ -240,14 +237,12 @@ CONFIG_AUTOFS_FS=y
 CONFIG_DEVPTS_FS=y
 # CONFIG_MAC_PARTITION is not set
 # CONFIG_NLS is not set
-CONFIG_VGA_CONSOLE=y
 
 #
 # Character devices
 #
 CONFIG_VT=y
 CONFIG_VT_CONSOLE=y
-# CONFIG_SOFTCURSOR is not set
 CONFIG_SERIAL=y
 # CONFIG_SERIAL_CONSOLE is not set
 # CONFIG_SERIAL_EXTENDED is not set
@@ -272,6 +267,13 @@ CONFIG_RTC=y
 # Ftape, the floppy tape device driver
 #
 # CONFIG_FTAPE is not set
+
+#
+# Console drivers
+#
+CONFIG_VGA_CONSOLE=y
+# CONFIG_VIDEO_SELECT is not set
+# CONFIG_FB is not set
 
 #
 # Sound
