@@ -1,4 +1,4 @@
-/* $Id: btfixupprep.c,v 1.1 1998-02-05 14:18:31 jj Exp $
+/* $Id: btfixupprep.c,v 1.2 1998-02-10 10:47:31 jj Exp $
    Simple utility to prepare vmlinux image for sparc.
    Resolves all BTFIXUP uses and settings and creates
    a special .s object to link to the image.
@@ -32,9 +32,13 @@
 static char *relrec = "RELOCATION RECORDS FOR [";
 static int rellen;
 
+struct _btfixup;
+
 typedef struct _btfixuprel {
 	char *sect;
 	unsigned long offset;
+	struct _btfixup *f;
+	int frel;
 	struct _btfixuprel *next;
 } btfixuprel;
 
@@ -50,6 +54,9 @@ typedef struct _btfixup {
 btfixup array[MAXSYMS];
 int last = 0;
 char buffer[1024];
+unsigned long lastfoffset = -1;
+unsigned long lastfrelno;
+btfixup *lastf;
 
 void fatal(void) __attribute__((noreturn));
 void fatal(void)
@@ -82,7 +89,7 @@ int main(int argc,char **argv)
 {
 	char *p, *q;
 	char *sect;
-	int i, j;
+	int i, j, k;
 	unsigned int initval;
 	int shift;
 	btfixup *f;
@@ -247,7 +254,7 @@ main1:
 			fprintf(stderr, "Malformed relocation address in\n%s\n", buffer);
 			exit(1);
 		}
-		for (r = f->rel, rr = &f->rel; r; rr = &r->next, r = r->next)
+		for (k = 0, r = f->rel, rr = &f->rel; r; rr = &r->next, r = r->next, k++)
 			if (r->offset == offset && !strcmp(r->sect, sect)) {
 				fprintf(stderr, "Ugh. One address has two relocation records\n");
 				exit(1);
@@ -255,6 +262,15 @@ main1:
 		*rr = malloc(sizeof(btfixuprel));
 		if (!*rr) fatal();
 		(*rr)->offset = offset;
+		(*rr)->f = NULL;
+		if (buffer[30] == 'f') {
+			lastf = f;
+			lastfoffset = offset;
+			lastfrelno = k;
+		} else if (lastfoffset + 4 == offset) {
+			(*rr)->f = lastf;
+			(*rr)->frel = lastfrelno;
+		}
 		(*rr)->sect = sect;
 		(*rr)->next = NULL;
 	}
@@ -270,18 +286,24 @@ main1:
 			printf("___%cs_%s:\n\t.word 0x%08x,0,", f->type, f->name, f->type << 24);
 		for (j = 0, r = f->rel; r != NULL; j++, r = r->next);
 		if (j)
-			printf("%d\n\t.word\t", j);
+			printf("%d\n\t.word\t", j * 2);
 		else
 			printf("0\n");
 		for (r = f->rel, j--; r != NULL; j--, r = r->next) {
 			if (!strcmp (r->sect, ".text"))
-				printf ("_stext+0x%08x%c", r->offset, !j ? '\n' : ',');
+				printf ("_stext+0x%08x", r->offset);
 			else if (!strcmp (r->sect, ".text.init"))
-				printf ("__init_begin+0x%08x%c", r->offset, !j ? '\n' : ',');
+				printf ("__init_begin+0x%08x", r->offset);
 			else if (!strcmp (r->sect, "__ksymtab"))
-				printf ("__start___ksymtab+0x%08x%c", r->offset, !j ? '\n' : ',');
+				printf ("__start___ksymtab+0x%08x", r->offset);
 			else
 				fatal();
+			if (f->type == 'f' || !r->f)
+				printf (",0");
+			else
+				printf (",___fs_%s+0x%08x", r->f->name, (4 + r->frel*2)*4 + 4);
+			if (j) printf (",");
+			else printf ("\n");
 		}
 		printf("\n");
 	}
