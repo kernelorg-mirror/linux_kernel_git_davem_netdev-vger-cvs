@@ -38,6 +38,4 @@ typedef struct user_i387_struct elf_fpregset_t;
 #define USE_ELF_CORE_DUMP
 #define ELF_EXEC_PAGESIZE	4096
 
-#define elf_check_arch(x) ((x) == EM_386 || (x) == EM_486)
-#define ELF_ARCH EM_386
 #endif
