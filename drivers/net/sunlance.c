@@ -1,4 +1,4 @@
-/* $Id: sunlance.c,v 1.77 1998-05-29 06:00:19 ecd Exp $
+/* $Id: sunlance.c,v 1.78 1998-06-03 11:51:48 jj Exp $
  * lance.c: Linux/Sparc/Lance driver
  *
  *	Written 1995, 1996 by Miguel de Icaza
@@ -1110,7 +1110,7 @@ no_link_test:
 	dev->get_stats = &lance_get_stats;
 	dev->set_multicast_list = &lance_set_multicast;
 
-	dev->irq = (unsigned char) sdev->irqs[0];
+	dev->irq = sdev->irqs[0];
 
 	dev->dma = 0;
 	ether_setup (dev);
