@@ -952,8 +952,12 @@ C_LABEL(ret_sys_call):	 /* Child of a fork returns here */
 	st	%l5, [%sp + STACKFRAME_SZ + PT_PSR]	
 
 1:
-	/* System call failure, set Carry condition code. */
+	/* System call failure, set Carry condition code.
+	 * Also, get abs(errno) to return to the process.
+	 */
+	sub	%g0, %o0, %o0
 	or	%l5, %l6, %l5
+	st	%o0, [%sp + STACKFRAME_SZ + PT_I0]
 	b	2f
 	st	%l5, [%sp + STACKFRAME_SZ + PT_PSR]
 
