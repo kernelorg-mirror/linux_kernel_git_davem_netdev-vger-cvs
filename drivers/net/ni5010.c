@@ -273,7 +273,7 @@ __initfunc(static int ni5010_probe1(struct device *dev, int ioaddr))
 		dev->irq = 9;
 	}
 	{
-		int irqval = request_irq(dev->irq, &ni5010_interrupt, 0, boardname, NULL);
+		int irqval = request_irq(dev->irq, &ni5010_interrupt, 0, boardname, dev);
 		if (irqval) {
 			printk(KERN_WARNING "%s: Unable to get irq %d (irqval=%d).\n",
 				dev->name, dev->irq, irqval);
@@ -370,7 +370,6 @@ static int ni5010_open(struct device *dev)
                 return -EAGAIN;
         }
 #endif	/* jumpered_dma */
-	irq2dev_map[dev->irq] = dev;
 
 	PRINTK3((KERN_DEBUG "%s: passed open() #2\n", dev->name));
 	/* Reset the hardware here.  Don't forget to set the station address. */
@@ -473,7 +472,7 @@ static int ni5010_send_packet(struct sk_buff *skb, struct device *dev)
 static void 
 ni5010_interrupt(int irq, void *dev_id, struct pt_regs *regs)
 {
-	struct device *dev = (struct device *)(irq2dev_map[irq]);
+	struct device *dev = (struct device *)dev_id;
 	struct ni5010_local *lp;
 	int ioaddr, status;
 	int xmit_was_error;
@@ -646,7 +645,6 @@ ni5010_close(struct device *dev)
 	PRINTK2((KERN_DEBUG "%s: entering ni5010_close\n", dev->name));
 #ifdef jumpered_interrupts	
 	free_irq(dev->irq, NULL);
-	irq2dev_map[dev->irq] = NULL;
 #endif
 	/* Put card in held-RESET state */
 	outb(0, IE_MMODE);
