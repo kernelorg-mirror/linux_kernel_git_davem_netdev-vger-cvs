@@ -59,7 +59,7 @@ struct linux_dev_v0_funcs {
  */
 
 struct linux_dev_v2_funcs {
-	int	(*v2_aieee)(int d);	/* figure this out later... */
+	int	(*v2_inst2pkg)(int d);	/* Convert ihandle to phandle */
 
 	/* "dumb" prom memory management routines, probably
 	 *  only safe to use for mapping device address spaces...
@@ -79,7 +79,7 @@ struct linux_dev_v2_funcs {
 	int	(*v2_dev_write)(int d, char*  buf, int nbytes);
 	void	(*v2_dev_seek)(int d, int hi, int lo);
 
-        /* huh? */
+	/* Never issued (multistage load support) */
 	void	(*v2_wheee2)(void);
 	void	(*v2_wheee3)(void);
 };
