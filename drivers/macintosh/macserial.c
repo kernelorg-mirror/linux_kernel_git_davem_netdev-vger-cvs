@@ -64,6 +64,8 @@ struct mac_serial *zs_chain;	/* list of all channels */
 
 struct tty_struct zs_ttys[NUM_CHANNELS];
 
+static int is_powerbook;
+
 #ifdef CONFIG_SERIAL_CONSOLE
 static struct console sercons;
 #endif
@@ -624,6 +626,14 @@ static int setup_scc(struct mac_serial * info)
 	save_flags(flags); cli(); /* Disable interrupts */	
 
 	/*
+	 * Reset the chip.
+	 */
+	write_zsreg(info->zs_channel, 9,
+		    (info->zs_channel == info->zs_chan_a? CHRA: CHRB));
+	udelay(10);
+	write_zsreg(info->zs_channel, 9, 0);
+
+	/*
 	 * Clear the receive FIFO.
 	 */
 	ZS_CLEARFIFO(info->zs_channel);
@@ -724,6 +734,9 @@ static void shutdown(struct mac_serial * info)
 
 static void set_scc_power(struct mac_serial * info, int state)
 {
+	if (feature_test(info->dev_node, FEATURE_Serial_enable) < 0)
+		return;		/* don't have serial power control */
+
 	/* The timings looks strange but that's the ones MacOS seems
 	   to use for the internal modem. I think we can use a lot faster
 	   ones, at least whe not using the modem, this should be tested.
@@ -732,14 +745,16 @@ static void set_scc_power(struct mac_serial * info, int state)
 #ifdef SERIAL_DEBUG_POWER
 		printk(KERN_INFO "ttyS%02d: powering up hardware\n", info->line);
 #endif
-		feature_clear(info->dev_node, FEATURE_Serial_reset);
-		mdelay(5);
-		feature_set(info->dev_node, FEATURE_Serial_enable);
+		if (feature_test(info->dev_node, FEATURE_Serial_enable) == 0) {
+			feature_clear(info->dev_node, FEATURE_Serial_reset);
+			mdelay(5);
+			feature_set(info->dev_node, FEATURE_Serial_enable);
+		}
 		if (info->zs_chan_a == info->zs_channel)
 			feature_set(info->dev_node, FEATURE_Serial_IO_A);
 		else
 			feature_set(info->dev_node, FEATURE_Serial_IO_B);
-		mdelay(10);
+		mdelay(1);
 		
 		if (info->is_cobalt_modem){
 			feature_set(info->dev_node, FEATURE_Modem_Reset);
@@ -795,9 +810,10 @@ static void set_scc_power(struct mac_serial * info, int state)
 #endif
 			feature_clear(info->dev_node, FEATURE_Serial_IO_B);
 		}
-		
-		if (!(feature_test(info->dev_node, FEATURE_Serial_IO_A) ||
-		    feature_test(info->dev_node, FEATURE_Serial_IO_B))) {
+		/* XXX for now, shut down SCC core only on powerbooks */
+		if (is_powerbook
+		    && !(feature_test(info->dev_node, FEATURE_Serial_IO_A) ||
+			 feature_test(info->dev_node, FEATURE_Serial_IO_B))) {
 #ifdef SERIAL_DEBUG_POWER
 			printk(KERN_INFO "ttyS%02d: shutting down SCC core\n", info->line);
 #endif
@@ -1862,6 +1878,9 @@ int macserial_init(void)
 	/* Find out how many Z8530 SCCs we have */
 	if (zs_chain == 0)
 		probe_sccs();
+
+	/* XXX assume it's a powerbook if we have a via-pmu */
+	is_powerbook = find_devices("via-pmu") != 0;
 
 	/* Register the interrupt handler for each one */
 	save_flags(flags); cli();
