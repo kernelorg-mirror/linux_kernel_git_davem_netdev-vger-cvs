@@ -1,4 +1,4 @@
-/* $Id: namei.h,v 1.2 1997-01-26 23:23:05 davem Exp $
+/* $Id: namei.h,v 1.3 1997-01-26 23:36:36 davem Exp $
  * linux/include/asm-sparc/namei.h
  *
  * Routines to handle famous /usr/gnemul/s*.
@@ -11,7 +11,6 @@
 #define SPARC_BSD_EMUL "usr/gnemul/sunos/"
 #define SPARC_SOL_EMUL "usr/gnemul/solaris/"
 
-#if 1
 #define translate_namei(pathname, base, follow_links, res_inode) ({					\
 	if ((current->personality & (PER_BSD|PER_SVR4)) && !base && *pathname == '/') {			\
 		struct inode *emul_ino;									\
@@ -31,9 +30,6 @@
 		base->i_count++;									\
 	}												\
 })
-#else
-#define translate_namei(pathname, base, follow_links, res_inode) do { } while (0)
-#endif
 
 #define translate_open_namei(pathname, flag, mode, res_inode, base) ({					\
 	if ((current->personality & (PER_BSD|PER_SVR4)) && !base && *pathname == '/') {			\
