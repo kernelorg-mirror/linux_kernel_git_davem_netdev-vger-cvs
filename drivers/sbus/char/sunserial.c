@@ -1,4 +1,4 @@
-/* $Id: sunserial.c,v 1.44 1997-07-31 07:37:17 davem Exp $
+/* $Id: sunserial.c,v 1.45 1997-08-08 04:26:01 davem Exp $
  * serial.c: Serial port driver for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -31,6 +31,11 @@
 #include <asm/uaccess.h>
 #include <asm/bitops.h>
 #include <asm/kdebug.h>
+
+#include <asm/sbus.h>
+#ifdef __sparc_v9__
+#include <asm/fhc.h>
+#endif
 
 #include "sunserial.h"
 
@@ -1872,7 +1877,7 @@ int rs_open(struct tty_struct *tty, struct file * filp)
 
 static void show_serial_version(void)
 {
-	char *revision = "$Revision: 1.44 $";
+	char *revision = "$Revision: 1.45 $";
 	char *version, *p;
 
 	version = strchr(revision, ' ');
@@ -1886,8 +1891,85 @@ static void show_serial_version(void)
  *
  * Note: The Sun Voyager shows two addresses and two intr for it's
  *       Zilogs, what the second does, I don't know. It does work
- *       with using only the first number of each property.
+ *       with using only the first number of each property.  Also
+ *       we have a special version for sun4u.
  */
+#ifdef __sparc_v9__
+static struct devid_cookie zs_dcookie;
+static unsigned long zs_irq_flags;
+static struct sun_zslayout *get_zs(int chip)
+{
+	unsigned int vaddr[2] = { 0, 0 };
+	int busnode, seen, zsnode, sun4u_ino;
+	static int irq = 0;
+
+	if(chip < 0 || chip >= NUM_SERIAL)
+		panic("get_zs bogon zs chip number");
+
+	if(central_bus)
+		busnode = central_bus->child->prom_node;
+	else
+		busnode = prom_searchsiblings(prom_getchild(prom_root_node), "sbus");
+	if(busnode == 0 || busnode == -1)
+		panic("get_zs: no zs bus to search");
+
+	zsnode = prom_getchild(busnode);
+	seen = 0;
+	while(zsnode) {
+		int slave;
+
+		zsnode = prom_searchsiblings(zsnode, "zs");
+		slave = prom_getintdefault(zsnode, "slave", -1);
+		if((slave == chip) || (seen == chip)) {
+			int len = prom_getproperty(zsnode, "address",
+						   (void *) vaddr, sizeof(vaddr));
+
+			if(len % sizeof(unsigned int)) {
+				prom_printf("WHOOPS:  proplen for %s "
+					    "was %d, need multiple of "
+					    "%d\n", "address", len,
+					    sizeof(unsigned int));
+				panic("zilog: address property");
+			}
+			zs_nodes[chip] = zsnode;
+			len = prom_getproperty(zsnode, "interrupts",
+					       (char *) &sun4u_ino,
+					       (sizeof(sun4u_ino)));
+			if(!irq) {
+				irq = zilog_irq = sun4u_ino;
+
+				/* Construct dcookie. */
+				if(central_bus) {
+				  zs_dcookie.imap =
+				    &central_bus->child->fhc_regs.uregs->fhc_uart_imap;
+				  zs_dcookie.iclr =
+				    &central_bus->child->fhc_regs.uregs->fhc_uart_iclr;
+				  zs_dcookie.pil = 12;
+				  zs_dcookie.bus_cookie = NULL;
+				  zs_irq_flags =
+				    (SA_DCOOKIE|SA_INTERRUPT|SA_STATIC_ALLOC|SA_FHC);
+				} else {
+				  zs_dcookie.imap = zs_dcookie.iclr = NULL;
+				  zs_dcookie.pil = -1;
+				  zs_dcookie.bus_cookie = SBus_chain;
+				  zs_irq_flags =
+				    (SA_DCOOKIE|SA_INTERRUPT|SA_STATIC_ALLOC|SA_SBUS);
+				}
+			} else if(irq != sun4u_ino) {
+				panic("zilog: bogon irqs");
+			}
+			break;
+		}
+		zsnode = prom_getsibling(zsnode);
+		seen++;
+	}
+	if(!zsnode)
+		panic("get_zs: whee chip not found");
+	if(!vaddr[0])
+		panic("get_zs: whee no serial chip mappable");
+	return (struct sun_zslayout *)(unsigned long) vaddr[0];
+}
+#else /* !(__sparc_v9__) */
 static struct sun_zslayout *get_zs(int chip)
 {
 	struct linux_prom_irqs tmp_irq[2];
@@ -2008,6 +2090,7 @@ static struct sun_zslayout *get_zs(int chip)
 
 	return (struct sun_zslayout *)(unsigned long) vaddr[0];
 }
+#endif
 
 static inline void
 init_zscons_termios(struct termios *termios)
@@ -2581,10 +2664,17 @@ __initfunc(int rs_init(void))
 		printk(" is a Zilog8530\n");
 	}
 
+#ifndef __sparc_v9__
 	if (request_irq(zilog_irq, rs_interrupt,
 			(SA_INTERRUPT | SA_STATIC_ALLOC),
 			"Zilog8530", zs_chain))
 		panic("Unable to attach zs intr\n");
+#else
+	zs_dcookie.real_dev_id = zs_chain;
+	if (request_irq(zilog_irq, rs_interrupt,
+			zs_irq_flags, "Zilog8530", &zs_dcookie))
+		panic("Unable to attach zs intr\n");
+#endif
 	restore_flags(flags);
 
 	keyboard_zsinit();

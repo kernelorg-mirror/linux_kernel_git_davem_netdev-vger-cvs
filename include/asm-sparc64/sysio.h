@@ -1,4 +1,4 @@
-/* $Id: sysio.h,v 1.3 1997-08-08 00:01:03 davem Exp $
+/* $Id: sysio.h,v 1.4 1997-08-08 04:26:35 davem Exp $
  * sysio.h: UltraSparc sun5 specific SBUS definitions.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -49,7 +49,7 @@ struct sysio_regs {
 		 *	slot 5) MACIO
 		 *	slot 6) SLAVIO
 		 *
-		 * On Sunfire/Wildfire enterprise boxen these upper slots
+		 * On Sunfire/Starfire/Wildfire enterprise boxen these upper slots
 		 * are unused.
 		 */
 /*0x2020*/	u64	sbus_s0cfg;	/* SBUS Slot 0 Config			*/
@@ -88,7 +88,7 @@ struct sysio_regs {
 		u64	__pad5[0x7b];
 
 		/* The following are only used on Fusion/Electron/Pulsar
-		 * desktop systems, they mean nothing on Sunfire/Wildfire
+		 * desktop systems, they mean nothing on Sunfire/Starfire/Wildfire
 		 */
 /*0x3000*/	u32	_uis, imap_scsi;	/* SCSI Int Mapping		*/
 /*0x3008*/	u32	_uie, imap_eth;		/* Ethernet Int Mapping		*/

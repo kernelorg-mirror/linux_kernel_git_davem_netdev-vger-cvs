@@ -1,4 +1,4 @@
-/* $Id: irq.c,v 1.27 1997-08-08 00:00:46 davem Exp $
+/* $Id: irq.c,v 1.28 1997-08-08 04:25:23 davem Exp $
  * irq.c: UltraSparc IRQ handling/init/registry.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -897,7 +897,7 @@ void init_timers(void (*cfunc)(int, void *, struct pt_regs *))
 	int node, err;
 
 	node = prom_finddevice("/counter-timer");
-	if(node == 0) {
+	if(node == 0 || node == -1) {
 		prom_printf("init_timers: Cannot find counter-timer PROM node.\n");
 		prom_halt();
 	}
