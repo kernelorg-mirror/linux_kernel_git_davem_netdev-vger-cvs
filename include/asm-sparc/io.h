@@ -15,73 +15,41 @@
 
 extern inline unsigned long inb_local(unsigned long addr)
 {
-  unsigned long a;
-  a = addr;
-
   return 0;
 }
 
 extern inline void outb_local(unsigned char b, unsigned long addr)
 {
-  unsigned long a;
-  unsigned char foo;
-  foo=b;
-  a = addr;
-
   return;
 }
 
 extern inline unsigned long inb(unsigned long addr)
 {
-  unsigned long a;
-  a = addr;
-
   return 0;
 }
 
 extern inline unsigned long inw(unsigned long addr)
 {
-  unsigned long a;
-  a = addr;
-
   return 0;
 }
 
 extern inline unsigned long inl(unsigned long addr)
 {
-  unsigned long a;
-  a = addr;
-
   return 0;
 }
 
 extern inline void outb(unsigned char b, unsigned long addr)
 {
-  unsigned long a;
-  unsigned char foo;
-  foo=b;
-  a = addr;
-
   return;
 }
 
 extern inline void outw(unsigned short b, unsigned long addr)
 {
-  unsigned long a;
-  unsigned short foo;
-  foo=b;
-  a = addr;
-
   return;
 }
 
 extern inline void outl(unsigned int b, unsigned long addr)
 {
-  unsigned long a;
-  unsigned int foo;
-  foo=b;
-  a = addr;
-
   return;
 }
 
@@ -90,74 +58,51 @@ extern inline void outl(unsigned int b, unsigned long addr)
  */
 extern inline unsigned long readb(unsigned long addr)
 {
-  unsigned long a;
-  a = addr;
-
   return 0;
 }
 
 extern inline unsigned long readw(unsigned long addr)
 {
-  unsigned long a;
-  a = addr;
-
   return 0;
 }
 
 extern inline unsigned long readl(unsigned long addr)
 {
-  unsigned long a;
-  a = addr;
-
   return 0;
 }
 
 extern inline void writeb(unsigned short b, unsigned long addr)
 {
-  unsigned long a;
-  unsigned short foo;
-  foo=b;
-  a = addr;
-
   return;
 }
 
 extern inline void writew(unsigned short b, unsigned long addr)
 {
-  unsigned long a;
-  unsigned short foo;
-  foo=b;
-  a = addr;
-
   return;
 }
 
 extern inline void writel(unsigned int b, unsigned long addr)
 {
-  unsigned long a;
-  unsigned int foo;
-  foo=b;
-  a = addr;
-
   return;
 }
 
 #define inb_p inb
 #define outb_p outb
 
-extern void sun4c_mapioaddr(unsigned long, unsigned long, int bus_type);
-extern void srmmu_mapioaddr(unsigned long, unsigned long, int bus_type);
+extern void sun4c_mapioaddr(unsigned long, unsigned long, int bus_type, int rdonly);
+extern void srmmu_mapioaddr(unsigned long, unsigned long, int bus_type, int rdonly);
 
-extern inline void mapioaddr(unsigned long physaddr, unsigned long virt_addr, int bus)
+extern inline void mapioaddr(unsigned long physaddr, unsigned long virt_addr,
+			     int bus, int rdonly)
 {
 	switch(sparc_cpu_model) {
 	case sun4c:
-		sun4c_mapioaddr(physaddr, virt_addr, bus);
+		sun4c_mapioaddr(physaddr, virt_addr, bus, rdonly);
 		break;
 	case sun4m:
 	case sun4d:
 	case sun4e:
-		srmmu_mapioaddr(physaddr, virt_addr, bus);
+		srmmu_mapioaddr(physaddr, virt_addr, bus, rdonly);
 		break;
 	default:
 		printk("mapioaddr: Trying to map IO space for unsupported machine.\n");
@@ -168,7 +113,7 @@ extern inline void mapioaddr(unsigned long physaddr, unsigned long virt_addr, in
 	return;
 }
 
-extern void *sparc_alloc_io (void *, void *, int, char *, int);
+extern void *sparc_alloc_io (void *, void *, int, char *, int, int);
 extern void *sparc_dvma_malloc (int, char *);
 
 #endif /* !(__SPARC_IO_H) */
