@@ -1,4 +1,4 @@
-/* $Id: sun4c.c,v 1.153 1998-01-30 10:58:54 jj Exp $
+/* $Id: sun4c.c,v 1.154 1998-01-30 11:09:09 jj Exp $
  * sun4c.c: Doing in software what should be done in hardware.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -597,7 +597,7 @@ static void patch_kernel_fault_handler(void)
 	}
 }
 
-static void sun4c_probe_mmu(void)
+__initfunc(static void sun4c_probe_mmu(void))
 {
 	if (ARCH_SUN4) {
 		switch(idprom->id_machtype) {
