@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.104 1996-07-24 20:13:26 ecd Exp $
+/* $Id: entry.S,v 1.105 1996-07-26 21:51:33 ecd Exp $
  * arch/sparc/kernel/entry.S:  Sparc trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -1146,7 +1146,7 @@ C_LABEL(num_context_patch2_16):		mov	0x10, %l7
 
 	.align	4
 	.globl	C_LABEL(sun4c_kernel_buckets_patch_32)
-C_LABEL(sun4c_kernel_buckets_patch_32):	andn	%l3, 256, %l6
+C_LABEL(sun4c_kernel_buckets_patch_32):	andn	%l7, 256, %l3
 
 	.globl	C_LABEL(invalid_segment_patch1), C_LABEL(invalid_segment_patch2)
 	.globl	C_LABEL(num_context_patch1), C_LABEL(num_context_patch2)
@@ -1193,11 +1193,9 @@ C_LABEL(invalid_segment_patch1):
 	ld	[%l4 + %lo(C_LABEL(sun4c_kernel_next))], %l6	! entry
 
 	ld	[%l6], %l3		! entry->vaddr
-	cmp	%l3, 0
-	be	4f
+	cmp	%l3, 0			! is this segment available?
+	be	4f			! Yes, use it.
 	 st	%l5, [%l6]		! entry->vaddr = address
-
-	! Not a free entry, free it up
 
 	! use entry->vaddr to unmap the old segment
 	mov	%l3, %l5
@@ -1228,10 +1226,10 @@ C_LABEL(invalid_segment_patch2):
 
 4:
 	! advance sun4c_kernel_next
-	add	%l6, 8, %l3
+	add	%l6, 8, %l7
 C_LABEL(sun4c_kernel_buckets_patch):
-	andn	%l3, 128, %l6
-	st	%l6, [%l4 + %lo(C_LABEL(sun4c_kernel_next))]
+	andn	%l7, 128, %l3
+	st	%l3, [%l4 + %lo(C_LABEL(sun4c_kernel_next))]
 
 C_LABEL(num_context_patch2):
 	mov	0x08, %l7
@@ -1254,7 +1252,7 @@ C_LABEL(num_context_patch2):
 	cmp	%l5, %l4
 
 	bgeu	1f
-	 mov	0x40, %l7	! SUN4C_REAL_PGDIR_SIZE / PAGE_SIZE - 1
+	 mov	0x40, %l7	! SUN4C_REAL_PGDIR_SIZE / PAGE_SIZE
 
 	sethi	%hi(KERNBASE), %l6
 
