@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_input.c,v 1.96 1998-03-22 15:15:17 davem Exp $
+ * Version:	$Id: tcp_input.c,v 1.97 1998-03-22 22:10:26 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -274,7 +274,7 @@ static void tcp_sacktag_write_queue(struct sock *sk, struct tcp_sack_block *sp, 
 			 * tag a sequence space.
 			 */
 			if(!after(start_seq, skb->seq) && !before(end_seq, skb->end_seq))
-				TCP_SKB_CB(skb)->sacked = 1;
+				TCP_SKB_CB(skb)->sacked |= TCPCB_SACKED_ACKED;
 			skb = skb->next;
 		}
 		sp++; /* Move on to the next SACK block. */
@@ -388,9 +388,10 @@ static __inline__ int tcp_fast_parse_options(struct sock *sk, struct tcphdr *th,
 	return 1;
 }
 
-#define FLAG_DATA		0x01
-#define FLAG_WIN_UPDATE		0x02
-#define FLAG_DATA_ACKED		0x04
+#define FLAG_DATA		0x01 /* Incoming frame contained data.		*/
+#define FLAG_WIN_UPDATE		0x02 /* Incoming ACK was a window update.	*/
+#define FLAG_DATA_ACKED		0x04 /* This ACK acknowledged new data.		*/
+#define FLAG_RETRANS_DATA_ACKED	0x08 /* "" "" some of which was retransmitted.	*/
 
 static __inline__ void clear_fast_retransmit(struct sock *sk)
 {
@@ -403,11 +404,9 @@ static __inline__ void clear_fast_retransmit(struct sock *sk)
 	tp->dup_acks = 0;
 }
 
-/*
- * NOTE: This code assumes that tp->dup_acks gets cleared when a
+/* NOTE: This code assumes that tp->dup_acks gets cleared when a
  * retransmit timer fires.
  */
-
 static void tcp_fast_retrans(struct sock *sk, u32 ack, int not_dup)
 {
 	struct tcp_opt *tp=&(sk->tp_pinfo.af_tcp);
@@ -438,7 +437,7 @@ static void tcp_fast_retrans(struct sock *sk, u32 ack, int not_dup)
                                 tp->snd_ssthresh = max(tp->snd_cwnd >> 1, 2);
                                 tp->snd_cwnd = tp->snd_ssthresh + 3;
 				tp->high_seq = tp->snd_nxt;
-                                tcp_do_retransmit(sk, 0);
+                                tcp_retransmit_skb(sk, skb_peek(&sk->write_queue));
                                 tcp_reset_xmit_timer(sk, TIME_RETRANS, tp->rto);
 			}
 		}
@@ -487,7 +486,7 @@ static void tcp_fast_retrans(struct sock *sk, u32 ack, int not_dup)
 				 * from snd_una is if this was a window update.
 				 */
 				if (ack != tp->snd_una && before(ack, tp->high_seq)) {
-                                	tcp_do_retransmit(sk, 0);
+                                	tcp_retransmit_skb(sk, skb_peek(&sk->write_queue));
                                 	tcp_reset_xmit_timer(sk, TIME_RETRANS, tp->rto);
 				}
 			} else {
@@ -643,9 +642,13 @@ static int tcp_clean_rtx_queue(struct sock *sk, __u32 ack,
 		 * connection startup slow start one packet too
 		 * quickly.  This is severely frowned upon behavior.
 		 */
-		if(!(TCP_SKB_CB(skb)->flags & TCPCB_FLAG_SYN))
-			acked = FLAG_DATA_ACKED;
-		
+		if(!(TCP_SKB_CB(skb)->flags & TCPCB_FLAG_SYN)) {
+			acked |= FLAG_DATA_ACKED;
+			if(TCP_SKB_CB(skb)->sacked & TCPCB_SACKED_RETRANS)
+				acked |= FLAG_RETRANS_DATA_ACKED;
+		} else {
+			tp->retrans_head = NULL;
+		}		
 		tp->packets_out--;
 		*seq = skb->seq;
 		*seq_rtt = now - skb->when;
@@ -711,12 +714,13 @@ static void tcp_ack_packets_out(struct sock *sk, struct tcp_opt *tp)
 	struct sk_buff *skb = skb_peek(&sk->write_queue);
 	long when = tp->rto - (jiffies - skb->when);
 
-	/* Some data was ACK'd, if still retransmitting, resend all
-	 * that remains.  The congestion window is handled properly.
+	/* Some data was ACK'd, if still retransmitting (due to a
+	 * timeout), resend more of the retransmit queue.  The
+	 * congestion window is handled properly by that code.
 	 */
 	if (tp->retransmits) {
 		tp->retrans_head = NULL;
-		tcp_do_retransmit(sk, 1);
+		tcp_xmit_retransmit_queue(sk);
 		tcp_reset_xmit_timer(sk, TIME_RETRANS, tp->rto);
 	} else {
 		tcp_reset_xmit_timer(sk, TIME_RETRANS, when);
@@ -808,7 +812,8 @@ static int tcp_ack(struct sock *sk, struct tcphdr *th,
 			 * where the network delay has increased suddenly.
 			 * I.e. Karn's algorithm. (SIGCOMM '87, p5.)
 			 */
-			if (flag & FLAG_DATA_ACKED) {
+			if ((flag & FLAG_DATA_ACKED) &&
+			    !(flag & FLAG_RETRANS_DATA_ACKED)) {
 				tp->backoff = 0;
 				tcp_rtt_estimator(tp, seq_rtt);
 				tcp_set_rto(tp);
@@ -1445,8 +1450,8 @@ static int tcp_data(struct sk_buff *skb, struct sock *sk, unsigned int len)
 
 static void tcp_data_snd_check(struct sock *sk)
 {
+	struct tcp_opt *tp = &(sk->tp_pinfo.af_tcp);
 	struct sk_buff *skb;
-	struct tcp_opt *tp=&(sk->tp_pinfo.af_tcp);
 
 	if ((skb = tp->send_head)) {
 		if (!after(skb->end_seq, tp->snd_una + tp->snd_wnd) &&

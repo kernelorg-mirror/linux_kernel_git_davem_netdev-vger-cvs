@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp.c,v 1.103 1998-03-22 19:14:44 davem Exp $
+ * Version:	$Id: tcp.c,v 1.104 1998-03-22 22:10:30 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -747,7 +747,8 @@ int tcp_do_sendmsg(struct sock *sk, int iovlen, struct iovec *iov, int flags)
 	 * SACKs or IP options.
 	 */
 	if(tp->sack_ok && tp->num_sacks)
-		mss_now -= (4 + (tp->num_sacks * 8));
+		mss_now -= (TCPOLEN_SACK_BASE_ALIGNED +
+			    (tp->num_sacks * TCPOLEN_SACK_PERBLOCK));
 	if(sk->opt && sk->opt->optlen)
 		mss_now -= (sk->opt->optlen);
 

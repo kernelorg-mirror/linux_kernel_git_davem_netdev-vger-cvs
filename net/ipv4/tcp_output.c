@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_output.c,v 1.75 1998-03-22 19:14:45 davem Exp $
+ * Version:	$Id: tcp_output.c,v 1.76 1998-03-22 22:10:24 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -236,7 +236,8 @@ void tcp_write_xmit(struct sock *sk)
 	 * IP options mid-stream.  Silly to do, but cover it.
 	 */
 	if(tp->sack_ok && tp->num_sacks)
-		mss_now -= (4 + (tp->num_sacks * 8));
+		mss_now -= (TCPOLEN_SACK_BASE_ALIGNED +
+			    (tp->num_sacks * TCPOLEN_SACK_PERBLOCK));
 	if(sk->opt && sk->opt->optlen)
 		mss_now -= sk->opt->optlen;
 
@@ -384,7 +385,7 @@ static void tcp_retrans_try_collapse(struct sock *sk, struct sk_buff *skb, int m
 			return;
 	
 		/* Also punt if next skb has been SACK'd. */
-		if(TCP_SKB_CB(next_skb)->sacked)
+		if(TCP_SKB_CB(next_skb)->sacked & TCPCB_SACKED_ACKED)
 			return;
 
 		/* Punt if not enough space exists in the first SKB for
@@ -446,7 +447,7 @@ void tcp_simple_retransmit(struct sock *sk)
 
  	/* FIXME: make the current rtt sample invalid */
  	tp->retrans_head = NULL; 
- 	tcp_do_retransmit(sk, 0); 
+ 	tcp_retransmit_skb(sk, skb_peek(&sk->write_queue)); 
 }
 
 static __inline__ void update_retrans_head(struct sock *sk)
@@ -459,72 +460,94 @@ static __inline__ void update_retrans_head(struct sock *sk)
 		tp->retrans_head = NULL;
 }
 
-/* A socket has timed out on its send queue and wants to do a
- * little retransmitting.  retrans_head can be different from
- * the head of the write_queue if we are doing fast retransmit.
+/* This retransmits one SKB.  Policy decisions and retransmit queue
+ * state updates are done by the caller.  Returns non-zero if an
+ * error occured which prevented the send.
  */
-void tcp_do_retransmit(struct sock *sk, int all)
+int tcp_retransmit_skb(struct sock *sk, struct sk_buff *skb)
 {
-	struct sk_buff *skb;
 	struct tcp_opt *tp = &(sk->tp_pinfo.af_tcp);
-	int mss_now = sk->mss;
-	int ct = 0;
+	int current_mss = sk->mss;
 
 	/* Account for outgoing SACKS and IP options, if any. */
 	if(tp->sack_ok && tp->num_sacks)
-		mss_now -= (4 + (tp->num_sacks * 8));
+		current_mss -= (TCPOLEN_SACK_BASE_ALIGNED +
+				(tp->num_sacks * TCPOLEN_SACK_PERBLOCK));
 	if(sk->opt && sk->opt->optlen)
-		mss_now -= sk->opt->optlen;
+		current_mss -= sk->opt->optlen;
+
+	if(skb->len > current_mss) {
+		if(tcp_fragment(sk, skb, current_mss))
+			return 1; /* We'll try again later. */
+
+		/* New SKB created, account for it. */
+		tp->packets_out++;
+	}
+
+	/* Collapse two adjacent packets if worthwhile and we can. */
+	if(!(TCP_SKB_CB(skb)->flags & TCPCB_FLAG_SYN) &&
+	   (skb->len < (current_mss >> 1)) &&
+	   (skb->next != tp->send_head) &&
+	   (skb->next != (struct sk_buff *)&sk->write_queue))
+		tcp_retrans_try_collapse(sk, skb, current_mss);
+
+	if(tp->af_specific->rebuild_header(sk))
+		return 1; /* Routing failure or similar. */
+
+	/* Ok, we're gonna send it out, update state. */
+	TCP_SKB_CB(skb)->sacked |= TCPCB_SACKED_RETRANS;
+
+	/* Make a copy, if the first transmission SKB clone we made
+	 * is still in somebodies hands, else make a clone.
+	 */
+	skb->when = jiffies;
+	if(skb_cloned(skb))
+		skb = skb_copy(skb, GFP_ATOMIC);
+	else
+		skb = skb_clone(skb, GFP_ATOMIC);
+	tcp_transmit_skb(sk, skb);
+
+	/* Update global TCP statistics and return success. */
+	sk->prot->retransmits++;
+	tcp_statistics.TcpRetransSegs++;
+
+	return 0;
+}
+
+/* This gets called after a retransmit timeout, and the initially
+ * retransmitted data is acknowledged.  It tries to continue
+ * resending the rest of the retransmit queue, until either
+ * we've sent it all or the congestion window limit is reached.
+ */
+void tcp_xmit_retransmit_queue(struct sock *sk)
+{
+	struct tcp_opt *tp = &(sk->tp_pinfo.af_tcp);
+	struct sk_buff *skb;
+	int ct = 0;
 
 	if (tp->retrans_head == NULL)
 		tp->retrans_head = skb_peek(&sk->write_queue);
 	if (tp->retrans_head == tp->send_head)
 		tp->retrans_head = NULL;
+
 	while ((skb = tp->retrans_head) != NULL) {
-		/* If it has been ack'd by a SACK block, skip it. */
-		if(TCP_SKB_CB(skb)->sacked)
-			goto next;
-		if (skb->len > mss_now) {
-			if (tcp_fragment(sk, skb, mss_now))
-				return; /* We'll try again later. */
-			tp->packets_out++;
-		}
-		if (!(TCP_SKB_CB(skb)->flags & TCPCB_FLAG_SYN) &&
-		    skb->len < (sk->mss >> 1) &&
-		    skb->next != tp->send_head &&
-		    skb->next != (struct sk_buff *)&sk->write_queue)
-			tcp_retrans_try_collapse(sk, skb, mss_now);
-
-		if(tp->af_specific->rebuild_header(sk))
-			break;
-
-		/* We must be careful.  Normally we can just clone the
-		 * SKB again, but if whoever we passed it down to is
-		 * still holding on to the first clone we made for
-		 * initial transmission, we must create a new copy.
-		 * The problem is that we can't muck with the headers
-		 * while someone else is still looking at the packet.
+		/* If it has been ack'd by a SACK block, we don't
+		 * retransmit it.
 		 */
-		skb->when = jiffies;
-		if(skb_cloned(skb))
-			skb = skb_copy(skb, GFP_ATOMIC);
-		else
-			skb = skb_clone(skb, GFP_ATOMIC);
-		tcp_transmit_skb(sk, skb);
+		if(!(TCP_SKB_CB(skb)->sacked & TCPCB_SACKED_ACKED)) {
+			/* Send it out, punt if error occurred. */
+			if(tcp_retransmit_skb(sk, skb))
+				break;
 		
-		/* Count retransmissions. */
-		ct++;
-		sk->prot->retransmits++;
-		tcp_statistics.TcpRetransSegs++;
+			/* Count retransmissions locally. */
+			ct++;
 
-		/* Stop retransmitting if:
-		 * a) Caller asked not to retransmit everything or...
-		 * b) SKB allocation failed or...
-		 * c) We've hit the congestion window limit.
-		 */
-		if (!all || (skb == NULL) || ct >= tp->snd_cwnd)
-			break;
-next:
+			/* Stop retransmitting if we've hit the congestion
+			 * window limit.
+			 */
+			if (ct >= tp->snd_cwnd)
+				break;
+		}
 		update_retrans_head(sk);
 	}
 }
@@ -543,7 +566,8 @@ void tcp_send_fin(struct sock *sk)
 	 * and IP options.
 	 */
 	if(tp->sack_ok && tp->num_sacks)
-		mss_now -= (4 + (tp->num_sacks * 8));
+		mss_now -= (TCPOLEN_SACK_BASE_ALIGNED +
+			    (tp->num_sacks * TCPOLEN_SACK_PERBLOCK));
 	if(sk->opt && sk->opt->optlen)
 		mss_now -= sk->opt->optlen;
 	if((tp->send_head != NULL) && (skb->len < mss_now)) {

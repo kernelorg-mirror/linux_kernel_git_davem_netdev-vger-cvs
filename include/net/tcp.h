@@ -548,7 +548,8 @@ extern __u32 cookie_v4_init_sequence(struct sock *sk, struct sk_buff *skb,
 extern void tcp_read_wakeup(struct sock *);
 extern void tcp_write_xmit(struct sock *);
 extern void tcp_time_wait(struct sock *);
-extern void tcp_do_retransmit(struct sock *, int);
+extern int tcp_retransmit_skb(struct sock *, struct sk_buff *);
+extern void tcp_xmit_retransmit_queue(struct sock *);
 extern void tcp_simple_retransmit(struct sock *);
 
 /* tcp_output.c */
@@ -650,20 +651,23 @@ extern __inline__ int tcp_raise_window(struct sock *sk)
  * code.
  */
 struct tcp_skb_cb {
-	__u8	flags;		/* Flags to be set in TCP header.	*/
+	__u8	flags;			/* TCP header flags.		*/
 
 	/* NOTE: These must match up to the flags byte in a
 	 *       real TCP header.
 	 */
-#define TCPCB_FLAG_FIN	0x01
-#define TCPCB_FLAG_SYN	0x02
-#define TCPCB_FLAG_RST	0x04
-#define TCPCB_FLAG_PSH	0x08
-#define TCPCB_FLAG_ACK	0x10
-#define TCPCB_FLAG_URG	0x20
+#define TCPCB_FLAG_FIN		0x01
+#define TCPCB_FLAG_SYN		0x02
+#define TCPCB_FLAG_RST		0x04
+#define TCPCB_FLAG_PSH		0x08
+#define TCPCB_FLAG_ACK		0x10
+#define TCPCB_FLAG_URG		0x20
 
-	__u8	sacked;		/* Tagging for SACKs received.		*/
-	__u16	urg_ptr;	/* Valid when URG flags is set.		*/
+	__u8	sacked;			/* State flags for SACK/FACK.	*/
+#define TCPCB_SACKED_ACKED	0x01	/* SKB ACK'd by a SACK block	*/
+#define TCPCB_SACKED_RETRANS	0x02	/* SKB retransmitted		*/
+
+	__u16	urg_ptr;		/* Valid w/URG flags is set.	*/
 };
 
 #define TCP_SKB_CB(__skb)	((struct tcp_skb_cb *)&((__skb)->cb[0]))
