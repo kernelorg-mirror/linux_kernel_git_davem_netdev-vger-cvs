@@ -1,4 +1,4 @@
-/* $Id: sys_sparc32.c,v 1.94 1998-09-02 04:54:36 jj Exp $
+/* $Id: sys_sparc32.c,v 1.95 1998-09-07 09:20:50 davem Exp $
  * sys_sparc32.c: Conversion between 32bit and 64bit native syscalls.
  *
  * Copyright (C) 1997,1998 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -2464,7 +2464,7 @@ asmlinkage int sys32_sigaction (int sig, struct old_sigaction32 *act, struct old
 
 asmlinkage int
 sys32_rt_sigaction(int sig, struct sigaction32 *act, struct sigaction32 *oact,
-                 void *restorer, __kernel_size_t32 sigsetsize)
+		   void *restorer, __kernel_size_t32 sigsetsize)
 {
         struct k_sigaction new_ka, old_ka;
         int ret;
@@ -2474,7 +2474,13 @@ sys32_rt_sigaction(int sig, struct sigaction32 *act, struct sigaction32 *oact,
         if (sigsetsize != sizeof(sigset_t32))
                 return -EINVAL;
 
+	/* All tasks which use RT signals (effectively) use
+	 * new style signals.
+	 */
+	current->tss.new_signal = 1;
+
         if (act) {
+		new_ka.ka_restorer = restorer;
 		ret = get_user((long)new_ka.sa.sa_handler, &act->sa_handler);
 		ret |= __copy_from_user(&set32, &act->sa_mask, sizeof(sigset_t32));
 		switch (_NSIG_WORDS) {
@@ -2485,7 +2491,6 @@ sys32_rt_sigaction(int sig, struct sigaction32 *act, struct sigaction32 *oact,
 		}
 		ret |= __get_user(new_ka.sa.sa_flags, &act->sa_flags);
 		ret |= __get_user((long)new_ka.sa.sa_restorer, &act->sa_restorer);
-                new_ka.ka_restorer = (void *)(long)restorer;
                 if (ret)
                 	return -EFAULT;
 	}

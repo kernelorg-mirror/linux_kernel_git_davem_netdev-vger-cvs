@@ -1,4 +1,4 @@
-/* $Id: sys_sparc.c,v 1.47 1998-08-31 03:40:49 davem Exp $
+/* $Id: sys_sparc.c,v 1.48 1998-09-07 09:19:34 davem Exp $
  * linux/arch/sparc/kernel/sys_sparc.c
  *
  * This file contains various random system calls that
@@ -298,6 +298,11 @@ sys_rt_sigaction(int sig, const struct sigaction *act, struct sigaction *oact,
 	/* XXX: Don't preclude handling different sized sigset_t's.  */
 	if (sigsetsize != sizeof(sigset_t))
 		return -EINVAL;
+
+	/* All tasks which use RT signals (effectively) use
+	 * new style signals.
+	 */
+	current->tss.new_signal = 1;
 
 	if (act) {
 		new_ka.ka_restorer = restorer;

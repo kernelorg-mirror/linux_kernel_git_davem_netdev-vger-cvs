@@ -1,4 +1,4 @@
-/*  $Id: signal32.c,v 1.41 1998-07-30 11:29:32 davem Exp $
+/*  $Id: signal32.c,v 1.42 1998-09-07 09:20:09 davem Exp $
  *  arch/sparc64/kernel/signal32.c
  *
  *  Copyright (C) 1991, 1992  Linus Torvalds
@@ -1039,7 +1039,7 @@ static inline void setup_rt_frame32(struct k_sigaction *ka, struct pt_regs *regs
 
 		regs->u_regs[UREG_I7] = (unsigned long) (&(sf->insns[0]) - 2);
 	
-		__put_user(0x821020d8, &sf->insns[0]); /* mov __NR_sigreturn, %g1 */
+		__put_user(0x82102065, &sf->insns[0]); /* mov __NR_rt_sigreturn, %g1 */
 		__put_user(0x91d02010, &sf->insns[1]); /* t 0x10 */
 
 		if(pte_present(*ptep)) {
