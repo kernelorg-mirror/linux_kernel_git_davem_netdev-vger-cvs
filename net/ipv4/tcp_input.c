@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_input.c,v 1.91 1998-03-19 08:34:09 davem Exp $
+ * Version:	$Id: tcp_input.c,v 1.92 1998-03-20 01:43:57 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -311,7 +311,7 @@ void tcp_parse_options(struct sock *sk, struct tcphdr *th, struct tcp_opt *tp, i
 	  			continue;
 	  		
 	  		default:
-	  			if(opsize<=2)	/* Avoid silly options looping forever */
+	  			if(opsize<=1)	/* Avoid silly options looping forever */
 	  				return;
 	  			switch(opcode) {
 				case TCPOPT_MSS:
