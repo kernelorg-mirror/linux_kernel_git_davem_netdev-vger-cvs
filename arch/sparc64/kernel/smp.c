@@ -138,19 +138,6 @@ void __init smp_callin(void)
 	int cpuid = hard_smp_processor_id();
 	unsigned long pstate;
 
-	/*
-	 * We come in here with intrs disabled by prom.
-	 * Setup interrupt globals, we are always SMP.
-	 */
-	__asm__ __volatile__("mov	%0, %%o0\n\t"
-			     "rdpr	%%pstate, %%o1\n\t"
-	 		     "wrpr	%%o1, %1, %%pstate\n\t"
-	 		     "mov	%%o0, %%g6\n\t"
-	 		     "wrpr	%%o1, 0, %%pstate\n\t"
-			     :
-			     : "r" (&cpu_data[cpuid].irq_worklists[0]), "i" (PSTATE_IG)
-			     : "o0", "o1");
-
 	inherit_locked_prom_mappings(0);
 
 	__flush_cache_all();
