@@ -1,4 +1,4 @@
-/* $Id: sys_sparc.c,v 1.12 1996-06-09 16:18:33 miguel Exp $
+/* $Id: sys_sparc.c,v 1.13 1996-06-25 23:24:47 miguel Exp $
  * linux/arch/sparc/kernel/sys_sparc.c
  *
  * This file contains various random system calls that
@@ -209,25 +209,27 @@ asmlinkage unsigned long sys_mmap(unsigned long addr, unsigned long len,
 extern int do_open_namei(const char * pathname, int flag, int mode,
                struct inode ** res_inode, struct inode * base);
 
-#define BSD_EMUL "/usr/gnemul/sunos/"
+#define BSD_EMUL "/usr/gnemul/sunos"
+#define SOL_EMUL "/usr/gnemul/solaris"
 
 int
 open_namei(const char * pathname, int flag, int mode,
                struct inode ** res_inode, struct inode * base)
 {
-	if (!base && (current->personality & PER_BSD)){
-		char *nname;
+	if (!base && (current->personality & (PER_BSD|PER_SVR4))){
+		struct inode *emul_ino;
+		char   *p = pathname;
+		int    emul_path = current->personality & PER_BSD ? BSD_EMUL : SOL_EMUL;
 		int v;
 
-		nname = kmalloc (strlen (pathname) + strlen (BSD_EMUL) + 1, GFP_KERNEL);
-		if (!nname)
-			return -ENOMEM;
-		strcpy (nname, BSD_EMUL);
-		strcpy (nname+strlen (BSD_EMUL), pathname);
-		v = do_open_namei (nname, flag, mode, res_inode, base);
-		kfree (nname);
-		if (v >= 0)
-			return v;
+		while (*p == '/')
+			p++;
+		
+		if (do_open_namei (emul_path, flag, mode, &emul_ino, NULL) >= 0 && emul_ino){
+			v = do_open_namei (p, flag, mode, res_inode, emul_ino);
+			if (v >= 0)
+				return v;
+		}
 	}
 	return do_open_namei (pathname, flag, mode, res_inode, base);
 }
