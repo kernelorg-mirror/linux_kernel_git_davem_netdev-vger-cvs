@@ -19,6 +19,8 @@
 
 extern int __ppc_bh_counter;
 
+#define synchronize_bh()	do { } while (0)
+
 #define clear_active_bhs(x)	atomic_clear_mask((x),&bh_active)
 
 extern inline void init_bh(int nr, void (*routine)(void))
