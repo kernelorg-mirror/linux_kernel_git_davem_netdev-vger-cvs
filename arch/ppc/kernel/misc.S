@@ -866,7 +866,7 @@ sys_call_table:
 	.long sys_getresuid	/* 165 */
 	.long sys_query_module
 	.long sys_poll
-#ifdef CONFIG_NFS	
+#ifdef CONFIG_NFSD	
 	.long sys_nfsservctl
 #else
 	.long sys_ni_syscall
