@@ -1,4 +1,4 @@
-/* $Id: trampoline.S,v 1.22 2001-09-07 21:04:40 kanoj Exp $
+/* $Id: trampoline.S,v 1.23 2001-11-16 18:44:08 kanoj Exp $
  * trampoline.S: Jump start slave processors on sparc64.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -258,21 +258,7 @@ startup_continue:
 #undef VPTE_BASE_SPITFIRE
 #undef VPTE_BASE_CHEETAH
 
-	/* Setup interrupt globals, we are always SMP. */
-	wrpr		%o1, PSTATE_IG, %pstate
-
-	/* Get our UPA MID. */
-	lduw		[%o2 + AOFF_task_processor], %g1
-	sethi		%hi(cpu_data), %g5
-	or		%g5, %lo(cpu_data), %g5
-
-	/* In theory this is: &(cpu_data[this_upamid].irq_worklists[0]) */
-	sllx		%g1, 7, %g1
-	add		%g5, %g1, %g1
-	add		%g1, 64, %g6
-
 	wrpr		%g0, 0, %wstate
-	or		%o1, PSTATE_IE, %o1
 	wrpr		%o1, 0, %pstate
 
 	call		prom_set_trap_table
