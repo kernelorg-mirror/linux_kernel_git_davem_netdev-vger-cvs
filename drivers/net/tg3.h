@@ -1,4 +1,4 @@
-/* $Id: tg3.h,v 1.17 2001-06-19 09:10:14 davem Exp $
+/* $Id: tg3.h,v 1.18 2001-06-19 11:03:59 davem Exp $
  * tg3.h: Definitions for Broadcom Tigon3 ethernet driver.
  *
  * Copyright (C) 2001 David S. Miller (davem@redhat.com)
@@ -1265,9 +1265,9 @@ struct tg3 {
 	enum link_state			lstate;
 
 	/* cache h/w values, often passed straight to h/w */
-	unsigned long			rx_mode;
-	unsigned long			tx_mode;
-	unsigned long			mac_mode;
+	u32				rx_mode;
+	u32				tx_mode;
+	u32				mac_mode;
 
 	struct pci_dev			*pdev;
 	struct net_device		*dev;
