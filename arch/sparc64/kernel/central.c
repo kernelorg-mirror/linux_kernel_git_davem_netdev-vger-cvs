@@ -1,4 +1,4 @@
-/* $Id: central.c,v 1.9 1998-12-09 18:52:58 davem Exp $
+/* $Id: central.c,v 1.10 1998-12-12 06:43:42 davem Exp $
  * central.c: Central FHC driver for Sunfire/Starfire/Wildfire.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -120,25 +120,34 @@ static void probe_clock_board(struct linux_central *central,
 			      int cnode, int fnode)
 {
 	struct linux_prom_registers cregs[3];
-	int clknode, nslots, tmp;
+	int clknode, nslots, tmp, nregs;
 
 	clknode = prom_searchsiblings(prom_getchild(fnode), "clock-board");
 	if(clknode == 0 || clknode == -1) {
 		prom_printf("Critical error, central lacks clock-board.\n");
 		prom_halt();
 	}
-	if(prom_getproperty(clknode, "reg", (char *)&cregs[0], sizeof(cregs)) == -1) {
+	nregs = prom_getproperty(clknode, "reg", (char *)&cregs[0], sizeof(cregs));
+	if (nregs == -1) {
 		prom_printf("CENTRAL: Fatal error, cannot map clock-board regs.\n");
 		prom_halt();
 	}
-	prom_apply_fhc_ranges(fhc, &cregs[0], 2);
-	prom_apply_central_ranges(central, &cregs[0], 2);
+	nregs /= sizeof(struct linux_prom_registers);
+	prom_apply_fhc_ranges(fhc, &cregs[0], nregs);
+	prom_apply_central_ranges(central, &cregs[0], nregs);
 	central->cfreg = (volatile u8 *)
 		__va((((unsigned long)cregs[0].which_io) << 32) |
 		     (((unsigned long)cregs[0].phys_addr)+0x02));
 	central->clkregs = (struct clock_board_regs *)
 		__va((((unsigned long)cregs[1].which_io) << 32) |
 		     (((unsigned long)cregs[1].phys_addr)));
+	if(nregs == 2)
+		central->clkver = NULL;
+	else
+		central->clkver = (volatile u8 *)
+			__va((((unsigned long)cregs[2].which_io) << 32) |
+			     (((unsigned long)cregs[2].phys_addr)));
+
 	tmp = central->clkregs->stat1;
 	tmp &= 0xc0;
 	switch(tmp) {
@@ -149,12 +158,22 @@ static void probe_clock_board(struct linux_central *central,
 		nslots = 8;
 		break;
 	case 0x80:
+		if(central->clkver != NULL &&
+		   *(central->clkver) != 0) {
+			if((*(central->clkver) & 0x80) != 0)
+				nslots = 4;
+			else
+				nslots = 5;
+			break;
+		}
 	default:
 		nslots = 4;
 		break;
 	};
-	printk("CENTRAL: Detected %d slot Enterprise system. cfreg[%02x]\n",
-	       nslots, *(central->cfreg));
+	central->slots = nslots;
+	printk("CENTRAL: Detected %d slot Enterprise system. cfreg[%02x] cver[%02x]\n",
+	       central->slots, *(central->cfreg),
+	       (central->clkver ? *(central->clkver) : 0x00));
 }
 
 unsigned long central_probe(unsigned long memory_start)
