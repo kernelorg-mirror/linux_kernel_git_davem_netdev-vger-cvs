@@ -154,7 +154,7 @@ static int openprom_sunos_ioctl(struct inode * inode, struct file * file,
 	switch (cmd) {
 	case OPROMGETOPT:
 	case OPROMGETPROP:
-		save_flags(flags); cli();
+		save_and_cli(flags);
 		len = prom_getproplen(node, opp->oprom_array);
 		restore_flags(flags);
 
@@ -163,7 +163,7 @@ static int openprom_sunos_ioctl(struct inode * inode, struct file * file,
 			break;
 		}
 
-		save_flags(flags); cli();
+		save_and_cli(flags);
 		len = prom_getproperty(node, opp->oprom_array, buffer, bufsize);
 		restore_flags(flags);
 
@@ -176,7 +176,7 @@ static int openprom_sunos_ioctl(struct inode * inode, struct file * file,
 
 	case OPROMNXTOPT:
 	case OPROMNXTPROP:
-		save_flags(flags); cli();
+		save_and_cli(flags);
 		buf = prom_nextprop(node, opp->oprom_array);
 		restore_flags(flags);
 
@@ -201,7 +201,7 @@ static int openprom_sunos_ioctl(struct inode * inode, struct file * file,
 		printk(KERN_DEBUG "OPROMSETOPT%s %s='%s'\n",
 		       (cmd == OPROMSETOPT) ? "" : "2", opp->oprom_array, buf);
 
-		save_flags(flags); cli();
+		save_and_cli(flags);
 		error = prom_setprop(options_node, opp->oprom_array,
 				     buf, len);
 		restore_flags(flags);
@@ -219,7 +219,7 @@ static int openprom_sunos_ioctl(struct inode * inode, struct file * file,
 
 		node = *((int *) opp->oprom_array);
 
-		save_flags(flags); cli();
+		save_and_cli(flags);
 		if (cmd == OPROMNEXT)
 			node = prom_nodeops->no_nextnode(node);
 		else
@@ -234,7 +234,7 @@ static int openprom_sunos_ioctl(struct inode * inode, struct file * file,
 		break;
 
 	case OPROMGETBOOTARGS:
-		save_flags(flags); cli();
+		save_and_cli(flags);
 		buf = prom_getbootargs();
 		restore_flags(flags);
 
@@ -338,7 +338,7 @@ static int openprom_bsd_ioctl(struct inode * inode, struct file * file,
 		if (error)
 			return error;
 
-		save_flags(flags); cli();
+		save_and_cli(flags);
 		len = prom_getproplen(op.op_nodeid,str);
 		restore_flags(flags);
 
@@ -364,7 +364,7 @@ static int openprom_bsd_ioctl(struct inode * inode, struct file * file,
 			return -ENOMEM;
 		}
 
-		save_flags(flags); cli();
+		save_and_cli(flags);
 		prom_getproperty(op.op_nodeid, str, tmp, len);
 		restore_flags(flags);
 
@@ -406,7 +406,7 @@ static int openprom_bsd_ioctl(struct inode * inode, struct file * file,
 		if (error)
 			return error;
 
-		save_flags(flags); cli();
+		save_and_cli(flags);
 		tmp = prom_nextprop(op.op_nodeid,str);
 		restore_flags(flags);
 
@@ -459,7 +459,7 @@ static int openprom_bsd_ioctl(struct inode * inode, struct file * file,
 			return error;
 		}
 
-		save_flags(flags); cli();
+		save_and_cli(flags);
 		len = prom_setprop(op.op_nodeid,str,tmp,op.op_buflen+1);
 		restore_flags(flags);
 
@@ -488,7 +488,7 @@ static int openprom_bsd_ioctl(struct inode * inode, struct file * file,
 
 		memcpy_fromfs(&node, (void *)arg, sizeof(int));
 
-		save_flags(flags); cli();
+		save_and_cli(flags);
 		if (cmd == OPIOCGETNEXT)
 			node = prom_nodeops->no_nextnode(node);
 		else
@@ -627,7 +627,7 @@ int openprom_init(void)
 		return error;
 	}
 
-	save_flags(flags); cli();
+	save_and_cli(flags);
 	options_node = prom_getchild(prom_root_node);
 	options_node = prom_searchsiblings(options_node,"options");
 	restore_flags(flags);

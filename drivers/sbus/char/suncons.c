@@ -102,6 +102,7 @@ extern void console_print(const char *);
 extern void putconsxy(int, char *);
 extern unsigned char vga_font[];
 extern int serial_console;
+char *console_fb_path = NULL; /* Set in setup.c */
 
 /* The following variables describe a Sparc console. */
 
@@ -117,13 +118,13 @@ static int ints_per_line;	/* number of ints per  line */
 static int skip_bytes;		/* number of bytes we skip for the y margin */
 static int x_margin, y_margin;	/* the x and y margins */
 static int bytes_per_row;	/* bytes used by one screen line (of 16 scan lines)  */
+int sun_prom_console_id = 0;
 
 /* Functions used by the SPARC dependent console code
  * to perform the fb_restore_palette function.
  */
 void (*fb_restore_palette)(fbinfo_t *fbinfo);
 void set_palette (void);
-
 
  /* Our screen looks like at 1152 X 900:
  *
@@ -164,9 +165,7 @@ void set_palette (void);
         (((skip_bytes) + (((cindex)>>7) * bytes_per_row)) + \
 	 ((x_margin) + (((cindex)&127) << 3)))
 	 
-#ifdef CONFIG_SUN_FB_GX_ACCEL
-static int gx_accel = 0;
-#endif
+static int do_accel = 0;
 
 void
 __set_origin(unsigned short offset)
@@ -515,8 +514,15 @@ set_get_cmap(unsigned char * arg, int set)
 void
 sun_clear_screen(void)
 {
-	memset (con_fb_base, (con_depth == 1 ? ~(0) : (0)),
-		(con_depth * con_height * con_width) / 8);
+	if (fbinfo[0].fill) {
+		int rects [4];
+		
+		rects [0] = 0; rects [1] = 0;
+		rects [2] = con_width; rects [3] = con_height;
+		(*fbinfo[0].fill)(0, 1, rects);
+	} else if (fbinfo[0].base)
+		memset (con_fb_base, (con_depth == 1 ? ~(0) : (0)),
+			(con_depth * con_height * con_width) / 8);
 	/* also clear out the "shadow" screen memory */
 	memset((char *)video_mem_base, 0, (video_mem_term - video_mem_base));
 	cursor_pos = -1;
@@ -526,9 +532,14 @@ void
 sun_clear_fb(int n)
 {
 	if (!n) sun_clear_screen ();
-	else if (fbinfo[n].base != BASE_FAKE)
-		memset((void *)fbinfo[n].base, (fbinfo[n].type.fb_depth == 1 ? ~(0) : (0)),
-		       (fbinfo[n].type.fb_depth * fbinfo[n].type.fb_height * fbinfo[n].type.fb_width) / 8);
+	else if (fbinfo[n].fill) { 
+		int rects [4];
+		
+		rects [0] = 0; rects [1] = 0; rects [2] = fbinfo[n].type.fb_width; rects [3] = fbinfo[n].type.fb_height;
+		(*fbinfo[n].fill)(0, 1, rects);
+	} else if (fbinfo[n].base && fbinfo[n].base_depth)
+		memset((void *)fbinfo[n].base, (fbinfo[n].base_depth == 1 ? ~(0) : (0)),
+		       (fbinfo[n].base_depth * fbinfo[n].type.fb_height * fbinfo[n].type.fb_width) / 8);
 }
 
 void
@@ -537,18 +548,29 @@ sun_clear_margin(void)
 	int h, he, i;
 	unsigned char *p;
 
-	memset (con_fb_base, 
-		(con_depth == 1) ? ~(0) : (0), skip_bytes - x_margin);
-	memset (con_fb_base + chars_per_line * con_height - skip_bytes + x_margin,
-		(con_depth == 1) ? ~(0) : (0), skip_bytes - x_margin);
-	he = con_height - 2 * y_margin;
-	i = 2 * x_margin;
-	if (con_depth == 1) {
-		for (p = con_fb_base + skip_bytes - x_margin, h = 0; h <= he; p += chars_per_line, h++)
-			memset (p, ~(0), i);			
+	if (fbinfo[0].fill) {
+		int rects [16];
+
+		memset (rects, 0, sizeof (rects));
+		rects [2] = con_width; rects [3] = y_margin;
+		rects [5] = y_margin; rects [6] = x_margin; rects [7] = con_height;
+		rects [8] = con_width - x_margin; rects [9] = y_margin; rects [10] = con_width; rects [11] = con_height;
+		rects [12] = x_margin; rects [13] = con_height - y_margin; rects [14] = con_width - x_margin; rects [15] = con_height;
+		(*fbinfo[0].fill)(0, 4, rects);
 	} else {
-		for (p = con_fb_base + skip_bytes - x_margin, h = 0; h <= he; p += chars_per_line, h++)
-			memset (p, 0, i);
+		memset (con_fb_base, 
+			(con_depth == 1) ? ~(0) : (0), skip_bytes - x_margin);
+		memset (con_fb_base + chars_per_line * con_height - skip_bytes + x_margin,
+			(con_depth == 1) ? ~(0) : (0), skip_bytes - x_margin);
+		he = con_height - 2 * y_margin;
+		i = 2 * x_margin;
+		if (con_depth == 1) {
+			for (p = con_fb_base + skip_bytes - x_margin, h = 0; h <= he; p += chars_per_line, h++)
+				memset (p, ~(0), i);			
+		} else {
+			for (p = con_fb_base + skip_bytes - x_margin, h = 0; h <= he; p += chars_per_line, h++)
+				memset (p, 0, i);
+		}
 	}
 	if (fbinfo [0].switch_from_graph)
 		(*fbinfo [0].switch_from_graph)();
@@ -712,12 +734,13 @@ cg14_present(void)
 
 static void
 sparc_framebuffer_setup(int primary, int con_node, int type, struct linux_sbus_device *sbdp, 
-			uint base, uint con_base)
+			uint base, uint con_base, int prom_fb, int parent_node)
 {
 	static int frame_buffers = 1;
 	int n, i;
 	int linebytes;
 	uint io = 0;
+	char *p;
 	
 	if (primary)
 		n = 0;
@@ -726,6 +749,8 @@ sparc_framebuffer_setup(int primary, int con_node, int type, struct linux_sbus_d
 		n = frame_buffers++;
 	}
 	
+	if (prom_fb) sun_prom_console_id = n;
+		
 	if (sbdp) io = sbdp->reg_addrs [0].which_io;
 	
 	/* Fill in common fb information */
@@ -744,6 +769,12 @@ sparc_framebuffer_setup(int primary, int con_node, int type, struct linux_sbus_d
 	fbinfo [n].base = con_base;
 	fbinfo [n].cursor.hwsize.fbx = 32;
 	fbinfo [n].cursor.hwsize.fby = 32;
+	fbinfo [n].proc_entry.node = parent_node;
+	fbinfo [n].proc_entry.rdev = MKDEV(GRAPHDEV_MAJOR, n);
+	fbinfo [n].proc_entry.mode = S_IFCHR | S_IRUSR | S_IWUSR;
+	prom_getname (con_node, fbinfo [n].proc_entry.name, 32 - 3);
+	p = strchr (fbinfo [n].proc_entry.name, 0);
+        sprintf (p, ":%d", n);
 	
 	/* Should be filled in for supported video cards */
 	fbinfo [n].mmap = 0; 
@@ -753,12 +784,13 @@ sparc_framebuffer_setup(int primary, int con_node, int type, struct linux_sbus_d
 	fbinfo [n].blank = 0;
 	fbinfo [n].unblank = 0;
 	fbinfo [n].setcursor = 0;
+	fbinfo [n].base_depth = fbinfo [n].type.fb_depth;
 	
 	if (!n) {
 		con_type = type;
 		con_height = fbinfo [n].type.fb_height;
 		con_width = fbinfo [n].type.fb_width;
-		con_depth = fbinfo [n].type.fb_depth;
+		con_depth = fbinfo [n].base_depth;
 		for (i = 0; scr_def [i].depth; i++){
 			if (scr_def [i].resx != con_width || scr_def [i].resy != con_height)
 				continue;
@@ -808,9 +840,6 @@ sparc_framebuffer_setup(int primary, int con_node, int type, struct linux_sbus_d
 #endif
 #ifdef SUN_FB_CGSIX
 	case FBTYPE_SUNFAST_COLOR:
-#ifdef CONFIG_SUN_FB_GX_ACCEL
-		if (!n) gx_accel = 1;
-#endif
 		cg6_setup (&fbinfo [n], n, base, io);
 		break;
 #endif
@@ -837,13 +866,14 @@ sparc_framebuffer_setup(int primary, int con_node, int type, struct linux_sbus_d
 static int
 sparc_console_probe(void)
 {
-	int propl, con_node, default_node, i;
+	int propl, con_node, default_node = 0, i;
 	char prop[16];
 	struct linux_sbus_device *sbdp, *sbdprom;
 	int cg14 = 0;
 	char prom_name[40];	
 	int type;
 	uint con_base;
+	u32 prom_console_node = 0;
 
 	for (i = 0; i < FRAME_BUFFERS; i++)
 		fbinfo [i].type.fb_type = FBTYPE_NOTYPE;
@@ -882,27 +912,36 @@ sparc_console_probe(void)
 			} else
 				continue;
 			sparc_framebuffer_setup (sbdprom == sbdp, con_node, type, sbdp, 
-						 (uint)sbdp->reg_addrs [0].phys_addr, sbdp->sbus_vaddrs[0]);
+						 (uint)sbdp->reg_addrs [0].phys_addr, sbdp->sbus_vaddrs[0], 0,
+						 sbdp->my_bus->prom_node);
 		}
 		break;
 	case PROM_V2:
 	case PROM_V3:
 	case PROM_P1275:
-		{
-			unsigned long flags;
+		if (console_fb_path) {
+			char *q, c;
 
-			save_flags(flags); cli();
-			default_node = (*romvec->pv_v2devops.v2_inst2pkg)
-				       (*romvec->pv_v2bootargs.fd_stdout);
-			__asm__ __volatile__("ld [%0], %%g6\n\t" : :
-					     "r" (&current_set[smp_processor_id()]) :
-					     "memory");
-			restore_flags(flags);
+			for (q = console_fb_path; *q && *q != ' '; q++);
+			c = *q;
+			*q = 0;
+			default_node = prom_pathtoinode(console_fb_path);
+			if (default_node) {
+				prom_printf ("Using %s for console\n", console_fb_path);
+				prom_console_node = prom_inst2pkg(*romvec->pv_v2bootargs.fd_stdout);
+				if (prom_console_node == default_node)
+					prom_console_node = 0;
+			}
 		}
+		if (!default_node)
+			default_node = prom_inst2pkg(*romvec->pv_v2bootargs.fd_stdout);
 		propl = prom_getproperty(default_node, "device_type",
 					 prop, sizeof (prop));
-		if (propl < 0 || propl != sizeof("display")
-		    || strncmp("display", prop, sizeof("display"))) {
+		if (propl < 0) {
+			prom_printf ("output-device doesn't have device_type property\n");
+			prom_halt ();
+		} else if (propl != sizeof("display") || strncmp("display", prop, sizeof("display"))) {
+		    	prop [propl] = 0;
 			prom_printf ("console_probe: output-device is %s"
 				     " (not \"display\")\n", prop);
 			prom_halt ();
@@ -956,18 +995,21 @@ sparc_console_probe(void)
 				type = FBTYPE_SUN2BW;
 			} else if(!strcmp(prom_name,"SUNW,tcx")){
 				sparc_framebuffer_setup (sbdprom == sbdp, con_node, FBTYPE_TCXCOLOR, sbdp,
-							 (uint)sbdp->reg_addrs [10].phys_addr, con_base);
+							 (uint)sbdp->reg_addrs [10].phys_addr, con_base, 
+							 prom_console_node == con_node, sbdp->my_bus->prom_node);
 				continue;
 			} else {
 				prom_printf("console: \"%s\" is unsupported\n", prom_name);
 				continue;
 			}
 			sparc_framebuffer_setup (sbdprom == sbdp, con_node, type, sbdp,
-						 (uint)sbdp->reg_addrs [0].phys_addr, con_base);
+						 (uint)sbdp->reg_addrs [0].phys_addr, con_base,
+						 prom_console_node == con_node, sbdp->my_bus->prom_node);
 		}
 		if (cg14) {
 			sparc_framebuffer_setup (!sbdprom, cg14, FBTYPE_MDICOLOR, 
-						 0, 0, 0);
+						 0, 0, 0, prom_console_node == cg14,
+						 prom_searchsiblings (prom_getchild (prom_root_node), "obio"));
 		}
 		break;
 	default:
@@ -979,18 +1021,15 @@ sparc_console_probe(void)
 		prom_halt ();
 	}
 
+	if (fbinfo [0].blitc)
+		do_accel = 1;
+	
 	con_fb_base = (unsigned char *)fbinfo[0].base;
 	if (!con_fb_base){
 		prom_printf ("PROM does not have an 'address' property for this\n"
 			     "frame buffer and the Linux drivers do not know how\n"
 			     "to map the video of this device\n");
 		prom_halt ();
-	}
-	for (i = 1; i < FRAME_BUFFERS; i++) {
-		if (fbinfo [i].type.fb_type != FBTYPE_NOTYPE && !fbinfo [i].base) {
-			printk ("PROM doesn't know how to map fb%d, as it doesn't have an 'address' property\n", i);
-			fbinfo [i].type.fb_type = FBTYPE_NOTYPE;
-		}
 	}
 	return fb_init ();
 }
@@ -1024,6 +1063,11 @@ sun_console_init(unsigned long memory_start)
 			sun_clear_fb(j);
 			set_other_palette(j);
 		}
+#if defined(CONFIG_PROC_FS) && ( defined(CONFIG_SUN_OPENPROMFS) || defined(CONFIG_SUN_OPENPROMFS_MODULE) )
+	for (j = 0; j < i; j++)
+		if (fbinfo[j].type.fb_type != FBTYPE_NOTYPE)
+			proc_openprom_regdev (&fbinfo[j].proc_entry);
+#endif
 	return memory_start;
 }
 
@@ -1069,12 +1113,12 @@ sun_blitc(uint charattr, unsigned long addr)
 	if(idx == cursor_pos)
 		cursor_pos = -1;
 		
-#ifdef CONFIG_SUN_FB_GX_ACCEL
-	if (gx_accel)
-		return gx_blitc(charattr, 
+	if (do_accel) {
+		(*fbinfo[0].blitc)(charattr, 
 			        x_margin + (((addr - video_mem_base) % video_size_row)<<2),
 		 	        y_margin + CHAR_HEIGHT * ((addr - video_mem_base) / video_size_row));
-#endif	
+		return 0;
+	}
 
 	font_row = &vga_font[(charattr & 0xff) << 4];
 
@@ -1143,9 +1187,8 @@ void memsetw(void * s, unsigned short c, unsigned int count)
 				scr_writew(c, addr++);
 			}
 		}
-#ifdef CONFIG_SUN_FB_GX_ACCEL
-#define GX_SETW gx_setw(x_margin + ((xoff - (addr - last)) << 3), y_margin + CHAR_HEIGHT * yoff, c, addr - last);
-	} else if (gx_accel) {
+#define GX_SETW (*fbinfo[0].setw)(x_margin + ((xoff - (addr - last)) << 3), y_margin + CHAR_HEIGHT * yoff, c, addr - last);
+	} else if (do_accel) {
 		int yoff = (addr - (unsigned short *)video_mem_base) / video_num_columns;
 		int xoff = (addr - (unsigned short *)video_mem_base) % video_num_columns;
 		unsigned short * last = addr;
@@ -1176,7 +1219,6 @@ void memsetw(void * s, unsigned short c, unsigned int count)
 		}
 		if (last != addr)
 			GX_SETW
-#endif /* CONFIG_SUN_FB_GX_ACCEL */		
 	} else {
 		while (count) {
 			count--;
@@ -1207,9 +1249,8 @@ void memcpyw(unsigned short *to, unsigned short *from, unsigned int count)
 				scr_writew(scr_readw(from++), to++);
 			}
 		}
-#ifdef CONFIG_SUN_FB_GX_ACCEL
-#define GX_CPYW gx_cpyw(x_margin + ((xoff - (to - last)) << 3), y_margin + CHAR_HEIGHT * yoff, last, to - last);
-	} else if (gx_accel) {
+#define GX_CPYW (*fbinfo[0].cpyw)(x_margin + ((xoff - (to - last)) << 3), y_margin + CHAR_HEIGHT * yoff, last, to - last);
+	} else if (do_accel) {
 		int yoff = (to - (unsigned short *)video_mem_base) / video_num_columns;
 		int xoff = (to - (unsigned short *)video_mem_base) % video_num_columns;
 		unsigned short * last = to;
@@ -1245,7 +1286,6 @@ void memcpyw(unsigned short *to, unsigned short *from, unsigned int count)
 		}
 		if (last != to)
 			GX_CPYW
-#endif /* CONFIG_SUN_FB_GX_ACCEL */		
 	} else {
 		count /= 2;
 		while (count) {

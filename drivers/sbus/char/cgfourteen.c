@@ -1,4 +1,4 @@
-/* $Id: cgfourteen.c,v 1.10 1996-10-03 04:48:22 miguel Exp $
+/* $Id: cgfourteen.c,v 1.11 1996-10-12 12:37:47 davem Exp $
  * cgfourteen.c: Sun SparcStation console support.
  *
  * Copyright (C) 1995 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -440,7 +440,7 @@ cg14_setup (fbinfo_t *fb, int slot, int con_node, uint cg14, int cg14_io)
 	
 	if (!cg14regs){
 		printk ("The PROM does not have mapped the frame buffer or the registers\n"
-			"The Penguin can't use that");
+			"Mr. Penguin can't use that");
 		prom_halt ();
 	}
 	

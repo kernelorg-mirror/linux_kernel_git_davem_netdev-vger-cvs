@@ -1,4 +1,4 @@
-/*  $Id: setup.c,v 1.74 1996-10-11 00:59:52 davem Exp $
+/*  $Id: setup.c,v 1.75 1996-10-12 12:37:27 davem Exp $
  *  linux/arch/sparc/kernel/setup.c
  *
  *  Copyright (C) 1995  David S. Miller (davem@caip.rutgers.edu)
@@ -110,6 +110,9 @@ unsigned int boot_flags;
 #define BOOTME_SINGLE 0x2
 #define BOOTME_KGDB   0x4
 
+extern char *console_fb_path;
+static int console_fb = 0;
+
 void kernel_enter_debugger(void)
 {
 	if (boot_flags & BOOTME_KGDB) {
@@ -196,12 +199,24 @@ static void boot_flags_init(char *commands)
 			}
 			commands += 9;
 		} else {
+			if (!strncmp(commands, "console=", 8)) {
+				commands += 8;
+				if (!strncmp (commands, "ttya", 4)) {
+					console_fb = 2;
+					prom_printf ("Using /dev/ttya as console.\n");
+				} else if (!strncmp (commands, "ttyb", 4)) {
+					console_fb = 3;
+					prom_printf ("Using /dev/ttyb as console.\n");
+				} else {
+					console_fb = 1;
+					console_fb_path = commands;
+				}
+			}
 			while (*commands && *commands != ' ')
 				commands++;
 		}
 	}
 }
-
 
 /* This routine will in the future do all the nasty prom stuff
  * to probe for the mmu type and its parameters, etc. This will
@@ -325,13 +340,17 @@ void setup_arch(char **cmdline_p,
 	prom_setsync(prom_sync_me);
 
 	*memory_end_p = (end_of_phys_memory + KERNBASE);
-	if(end_of_phys_memory >= 0x0e000000) {
-		*memory_end_p = IOBASE_VADDR;
+	if((sparc_cpu_model == sun4c) ||
+	   (sparc_cpu_model == sun4))
+		goto not_relevant;
+	if(end_of_phys_memory >= 0x0d000000) {
+		*memory_end_p = 0xfd000000;
 	} else {
 		if((sparc_cpu_model == sun4m) ||
 		   (sparc_cpu_model == sun4d))
 			*memory_end_p = srmmu_endmem_fixup(*memory_end_p);
 	}
+not_relevant:
 		
 	if (!root_flags)
 		root_mountflags &= ~MS_RDONLY;
@@ -370,17 +389,26 @@ void setup_arch(char **cmdline_p,
 #if !CONFIG_SUN_SERIAL
 		serial_console = 0;
 #else
-		int idev = prom_query_input_device();
-		int odev = prom_query_output_device();
-		if (idev == PROMDEV_IKBD && odev == PROMDEV_OSCREEN) {
-			serial_console = 0;
-		} else if (idev == PROMDEV_ITTYA && odev == PROMDEV_OTTYA) {
-			serial_console = 1;
-		} else if (idev == PROMDEV_ITTYB && odev == PROMDEV_OTTYB) {
-			serial_console = 2;
-		} else {
-			prom_printf("Inconsistent console\n");
-			prom_halt();
+		switch (console_fb) {
+		case 0: /* Let get our io devices from prom */
+			{
+				int idev = prom_query_input_device();
+				int odev = prom_query_output_device();
+				if (idev == PROMDEV_IKBD && odev == PROMDEV_OSCREEN) {
+					serial_console = 0;
+				} else if (idev == PROMDEV_ITTYA && odev == PROMDEV_OTTYA) {
+					serial_console = 1;
+				} else if (idev == PROMDEV_ITTYB && odev == PROMDEV_OTTYB) {
+					serial_console = 2;
+				} else {
+					prom_printf("Inconsistent console\n");
+					prom_halt();
+				}
+			}
+			break;
+		case 1: serial_console = 0; break; /* Force one of the framebuffers as console */
+		case 2: serial_console = 1; break; /* Force ttya as console */
+		case 3: serial_console = 2; break; /* Force ttyb as console */
 		}
 #endif
 	}
@@ -408,7 +436,6 @@ int get_cpuinfo(char *buffer)
             "fpu\t\t: %s\n"
             "promlib\t\t: Version %d Revision %d\n"
             "type\t\t: %s\n"
-            "Elf Support\t: %s\n"   /* I can't remember when I do --ralp */
 	    "ncpus probed\t: %d\n"
 	    "ncpus active\t: %d\n"
 #ifndef __SMP__
@@ -432,11 +459,6 @@ int get_cpuinfo(char *buffer)
             romvec->pv_romvers, prom_rev,
 #endif
             &cputypval,
-#if CONFIG_BINFMT_ELF
-            "yes",
-#else
-            "no",
-#endif
 	    linux_num_cpus, smp_num_cpus,
 #ifndef __SMP__
             loops_per_sec/500000, (loops_per_sec/5000) % 100,

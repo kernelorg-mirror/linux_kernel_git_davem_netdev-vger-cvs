@@ -1,4 +1,4 @@
-/* $Id: string.h,v 1.25 1996-09-30 20:51:47 davem Exp $
+/* $Id: string.h,v 1.26 1996-10-12 12:38:16 davem Exp $
  * string.h: External definitions for optimized assembly string
  *           routines for the Linux Kernel.
  *
@@ -105,95 +105,73 @@ extern inline void *__constant_c_memset(void *s, char c, size_t count)
 })
 
 #define __HAVE_ARCH_MEMCMP
-extern inline int memcmp(const void *dest, const void *src, __kernel_size_t count)
-{
-	extern int __memcmp(const void *, const void *, __kernel_size_t);
-	const char *__dest = (const char *) dest;
-	const char *__src = (const char *) src;
-	int __retval;
-
-	switch(count) {
-	case 0:
-		__retval = 0;
-		break;
-	case 1:
-		__retval = (__src[0] - __dest[0]);
-		break;
-	case 2:
-		__retval = (__src[0] - __dest[0]);
-		if(!(__retval))
-			__retval = (__src[1] - __dest[1]);
-		break;
-	case 3:
-		__retval = (__src[0] - __dest[0]);
-		if(!(__retval)) {
-			__retval = (__src[1] - __dest[1]);
-			if(!(__retval))
-				__retval = (__src[2] - __dest[2]);
-		}
-		break;
-	default:
-		__retval = (__src[0] - __dest[0]);
-		if(!(__retval)) {
-			__retval = (__src[1] - __dest[1]);
-			if(!(__retval)) {
-				__retval = (__src[2] - __dest[2]);
-				if(!(__retval))
-					__retval =
-						__memcmp((__dest+3),
-							 (__src+3),
-							 (count-3));
-			}
-		}
-		break;
-	};
-
-	return __retval;
-}
 
 /* Now the str*() stuff... */
 #define __HAVE_ARCH_STRLEN
 
 #define __HAVE_ARCH_STRNCMP
 
+extern int __strncmp(const char *, const char *, __kernel_size_t);
+
+extern inline int __constant_strncmp(const char *src, const char *dest, __kernel_size_t count)
+{
+	register int retval;
+	switch(count) {
+	case 0: return 0;
+	case 1: return (src[0] - dest[0]);
+	case 2: retval = (src[0] - dest[0]);
+		if(!retval && src[0])
+		  retval = (src[1] - dest[1]);
+		return retval;
+	case 3: retval = (src[0] - dest[0]);
+		if(!retval && src[0]) {
+		  retval = (src[1] - dest[1]);
+		  if(!retval && src[1])
+		    retval = (src[2] - dest[2]);
+		}
+		return retval;
+	case 4: retval = (src[0] - dest[0]);
+		if(!retval && src[0]) {
+		  retval = (src[1] - dest[1]);
+		  if(!retval && src[1]) {
+		    retval = (src[2] - dest[2]);
+		    if (!retval && src[2])
+		      retval = (src[3] - dest[3]);
+		  }
+		}
+		return retval;
+	case 5: retval = (src[0] - dest[0]);
+		if(!retval && src[0]) {
+		  retval = (src[1] - dest[1]);
+		  if(!retval && src[1]) {
+		    retval = (src[2] - dest[2]);
+		    if (!retval && src[2]) {
+		      retval = (src[3] - dest[3]);
+		      if (!retval && src[3])
+		        retval = (src[4] - dest[4]);
+		    }
+		  }
+		}
+		return retval;
+	default:
+		retval = (src[0] - dest[0]);
+		if(!retval && src[0]) {
+		  retval = (src[1] - dest[1]);
+		  if(!retval && src[1]) {
+		    retval = (src[2] - dest[2]);
+		    if(!retval && src[2])
+		      retval = __strncmp(src+3,dest+3,count-3);
+		  }
+		}
+		return retval;
+	}
+}
+
 #undef strncmp
-#define strncmp(__arg0, __arg1, __arg2)						\
-({										\
-	extern int __strncmp(const char *, const char *, __kernel_size_t);	\
-	const char *__src = (__arg0);						\
-	const char *__dest = (__arg1);						\
-	__kernel_size_t __count = (__arg2);					\
-	int __retval;								\
-										\
-	switch(__count) {							\
-	case 0: __retval = 0; break;						\
-	case 1: __retval = (__src[0] - __dest[0]); break;			\
-	case 2: __retval = (__src[0] - __dest[0]);				\
-		if(!(__retval) && __src[0])					\
-		  __retval = (__src[1] - __dest[1]);				\
-		break;								\
-	case 3: __retval = (__src[0] - __dest[0]);				\
-		if(!(__retval) && __src[0]) {					\
-		  __retval = (__src[1] - __dest[1]);				\
-		  if(!(__retval) && __src[1])					\
-		    __retval = (__src[2] - __dest[2]);				\
-		}								\
-		break;								\
-	default:								\
-		__retval = (__src[0] - __dest[0]);				\
-		if(!(__retval) && __src[0]) {					\
-		  __retval = (__src[1] - __dest[1]);				\
-		  if(!(__retval) && __src[1]) {					\
-		    __retval = (__src[2] - __dest[2]);				\
-		    if(!(__retval) && __src[2])					\
-		      __retval = __strncmp((__src+3),(__dest+3),(__count-3));	\
-		  }								\
-		}								\
-		break;								\
-	};									\
-										\
-	__retval;								\
-})
+#define strncmp(__arg0, __arg1, __arg2)	\
+(__builtin_constant_p(__arg2) ?	\
+ __constant_strncmp(__arg0, __arg1, __arg2) : \
+ __strncmp(__arg0, __arg1, __arg2))
 
 #endif /* (__KERNEL__) && !(_KSYMS_INTERNEL) */
 

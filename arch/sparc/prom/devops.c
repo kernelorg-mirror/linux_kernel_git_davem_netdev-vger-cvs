@@ -1,4 +1,4 @@
-/* $Id: devops.c,v 1.5 1996-09-19 20:27:21 davem Exp $
+/* $Id: devops.c,v 1.6 1996-10-12 12:37:38 davem Exp $
  * devops.c:  Device operations using the PROM.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -44,8 +44,8 @@ prom_devopen(char *dstr)
 }
 
 /* Close the device described by device handle 'dhandle'. */
-void
-prom_close(int dhandle)
+int
+prom_devclose(int dhandle)
 {
 	unsigned long flags;
 	save_flags(flags); cli();
@@ -65,7 +65,7 @@ prom_close(int dhandle)
 			     "r" (&current_set[smp_processor_id()]) :
 			     "memory");
 	restore_flags(flags);
-	return;
+	return 0;
 }
 
 /* Seek to specified location described by 'seekhi' and 'seeklo'

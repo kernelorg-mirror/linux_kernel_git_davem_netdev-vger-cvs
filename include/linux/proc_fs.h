@@ -152,7 +152,9 @@ enum scsi_directory_inos {
 #define PROC_NDYNAMIC      4096
 #define PROC_OPENPROM_FIRST (PROC_DYNAMIC_FIRST+PROC_NDYNAMIC)
 #define PROC_OPENPROM	   PROC_OPENPROM_FIRST
-#define PROC_NOPENPROM	   8192
+#define PROC_NOPENPROM	   4096
+#define PROC_OPENPROMD_FIRST (PROC_OPENPROM_FIRST+PROC_NOPENPROM)
+#define PROC_NOPENPROMD	   4096
 
 #define PROC_SUPER_MAGIC 0x9fa0
 
@@ -209,43 +211,43 @@ extern int proc_register_dynamic(struct proc_dir_entry *,
 				 struct proc_dir_entry *);
 extern int proc_unregister(struct proc_dir_entry *, int);
 
-static inline int proc_net_register(struct proc_dir_entry * x)
+static inline int proc_net_register(struct proc_dir_entry * arg)
 {
-	return proc_register(&proc_net, x);
+	return proc_register(&proc_net, arg);
 }
 
-static inline int proc_net_unregister(int x)
+static inline int proc_net_unregister(int arg)
 {
-	return proc_unregister(&proc_net, x);
+	return proc_unregister(&proc_net, arg);
 }
 
 static inline int proc_scsi_register(struct proc_dir_entry *driver, 
-				     struct proc_dir_entry *x)
+				     struct proc_dir_entry *arg)
 {
-    x->ops = &proc_scsi_inode_operations;
-    if(x->low_ino < PROC_SCSI_FILE){
-	return(proc_register(&proc_scsi, x));
+    arg->ops = &proc_scsi_inode_operations;
+    if(arg->low_ino < PROC_SCSI_FILE){
+	return(proc_register(&proc_scsi, arg));
     }else{
-	return(proc_register(driver, x));
+	return(proc_register(driver, arg));
     }
 }
 
-static inline int proc_scsi_unregister(struct proc_dir_entry *driver, int x)
+static inline int proc_scsi_unregister(struct proc_dir_entry *driver, int arg)
 {
     extern void scsi_init_free(char *ptr, unsigned int size);
 
-    if(x <= PROC_SCSI_FILE)
-	return(proc_unregister(&proc_scsi, x));
+    if(arg <= PROC_SCSI_FILE)
+	return(proc_unregister(&proc_scsi, arg));
     else {
 	struct proc_dir_entry **p = &driver->subdir, *dp;
 	int ret;
 
 	while ((dp = *p) != NULL) {
-		if (dp->low_ino == x) 
+		if (dp->low_ino == arg) 
 		    break;
 		p = &dp->next;
 	}
-	ret = proc_unregister(driver, x);
+	ret = proc_unregister(driver, arg);
 	scsi_init_free((char *) dp, sizeof(struct proc_dir_entry) + 4);
 	return(ret);
     }
@@ -269,11 +271,24 @@ extern int proc_match(int, const char *, struct proc_dir_entry *);
 extern int proc_readdir(struct inode *, struct file *, void *, filldir_t);
 extern int proc_lookup(struct inode *, const char *, int, struct inode **);
 
+struct openpromfs_dev {
+ 	struct openpromfs_dev *next;
+ 	u32 node;
+ 	ino_t inode;
+ 	kdev_t rdev;
+ 	mode_t mode;
+ 	char name[32];
+};
 extern struct inode_operations *
 proc_openprom_register(int (*readdir)(struct inode *, struct file *, void *, filldir_t),
-		       int (*lookup)(struct inode *, const char *, int, struct inode **));
+		       int (*lookup)(struct inode *, const char *, int, struct inode **),
+		       void (*use)(struct inode *, int),
+		       struct openpromfs_dev ***);
 extern void proc_openprom_deregister(void);
-
+extern void (*proc_openprom_use)(struct inode *,int);
+extern int proc_openprom_regdev(struct openpromfs_dev *);
+extern int proc_openprom_unregdev(struct openpromfs_dev *);
+  
 extern struct inode_operations proc_dir_inode_operations;
 extern struct inode_operations proc_net_inode_operations;
 extern struct inode_operations proc_netdir_inode_operations;

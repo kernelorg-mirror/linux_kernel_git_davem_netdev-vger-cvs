@@ -1,4 +1,4 @@
-/* $Id: sparc_ksyms.c,v 1.20 1996-10-02 21:31:08 davem Exp $
+/* $Id: sparc_ksyms.c,v 1.21 1996-10-12 12:37:29 davem Exp $
  * arch/sparc/kernel/ksyms.c: Sparc specific ksyms support.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -111,6 +111,7 @@ static struct symbol_table arch_symbol_table = {
 	X(prom_getbootargs),
 	X(prom_apply_obio_ranges),
 	X(prom_getname),
+	X(prom_feval),
 
 	/* sparc library symbols */
 	X(bcopy),

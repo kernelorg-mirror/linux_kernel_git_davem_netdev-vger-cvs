@@ -1,4 +1,4 @@
-/* $Id: fb.h,v 1.15 1996-10-01 18:47:45 miguel Exp $
+/* $Id: fb.h,v 1.16 1996-10-12 12:37:53 davem Exp $
  * fb.h: contains the definitions of the structures that various sun
  *       frame buffer can use to do console driver stuff.
  *
@@ -14,6 +14,7 @@
 #define __SPARC_FB_H_
 
 #include <linux/config.h>
+#include <linux/proc_fs.h>
 
 #define FRAME_BUFFERS    8
 #define CHAR_WIDTH	 8
@@ -68,6 +69,7 @@ struct leo_info {
 	struct leo_lx_krn *lx_krn;
 	u32	*cluts[3];
 	u8	*xlut;
+	unsigned long offset;
 };
 
 struct bwtwo_info {
@@ -116,12 +118,12 @@ typedef struct fbinfo {
 	int    open;		/* is this fb open? */
 	int    mmaped;		/* has this fb been mmapped? */
 	int    vtconsole;	/* virtual console where it is opened */
-#define BASE_FAKE	0x00000004 /* quick hack for leo devel, remove it soon */
 	long   base;		/* frame buffer base    */
 	struct fbtype type;	/* frame buffer type    */
 	int    real_type;	/* real frame buffer FBTYPE* */
 	int    emulations[4];   /* possible emulations (-1 N/A) */
 	int    prom_node;	/* node of the device in prom tree */
+	int    base_depth;	/* depth of fb->base piece */
 	struct cg_cursor cursor;	/* kernel state of hw cursor */
 	int    (*mmap)(struct inode *, struct file *, struct vm_area_struct *,
 		       long fb_base, struct fbinfo *);
@@ -137,7 +139,12 @@ typedef struct fbinfo {
 	void   (*setcursormap)(struct fbinfo *, unsigned char *, 
 			unsigned char *, unsigned char *);
 	unsigned long (*postsetup)(struct fbinfo *, unsigned long);
+	void	(*blitc)(unsigned short, int, int);
+	void	(*setw)(int, int, unsigned short, int);
+	void	(*cpyw)(int, int, unsigned short *, int);
+	void	(*fill)(int, int, int *);
 	unsigned char *color_map;
+	struct openpromfs_dev proc_entry;
 } fbinfo_t;
 
 #define CM(i, j) [3*(i)+(j)]
@@ -177,14 +184,10 @@ extern void sun_hw_hide_cursor(void);
 extern void sun_hw_set_cursor(int, int);
 extern int sun_hw_scursor(struct fbcursor *,fbinfo_t *);
 extern int sun_hw_cursor_shown;
+extern int sun_prom_console_id;
 
 extern unsigned long sun_cg_postsetup(fbinfo_t *, unsigned long);
 
 #define FB_DEV(x) (MINOR(x) / 32)
 
-#ifdef CONFIG_SUN_FB_GX_ACCEL
-extern int gx_blitc(unsigned short charattr, int xoff, int yoff);
-extern void gx_setw(int xoff, int yoff, unsigned short c, int count);
-extern void gx_cpyw(int xoff, int yoff, unsigned short *p, int count);
-#endif
 #endif __SPARC_FB_H_

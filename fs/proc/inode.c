@@ -12,14 +12,20 @@
 #include <linux/stat.h>
 #include <linux/locks.h>
 #include <linux/limits.h>
+#include <linux/config.h>
 
 #include <asm/system.h>
 #include <asm/segment.h>
 
 static void proc_put_inode(struct inode *inode)
 {
-	if (inode->i_nlink)
+	if (inode->i_nlink) {
+#ifdef CONFIG_SUN_OPENPROMFS_MODULE
+		if (inode->i_ino >= PROC_OPENPROM_FIRST && inode->i_ino < PROC_OPENPROM_FIRST + PROC_NOPENPROM && proc_openprom_use)
+			(*proc_openprom_use)(inode, 0);
+#endif	
 		return;
+	}
 	inode->i_size = 0;
 }
 
@@ -74,6 +80,11 @@ static int parse_options(char *options,uid_t *uid,gid_t *gid)
 struct inode * proc_get_inode(struct super_block * s, int ino, struct proc_dir_entry * de)
 {
 	struct inode * inode = iget(s, ino);
+	
+#ifdef CONFIG_SUN_OPENPROMFS_MODULE
+	if (ino >= PROC_OPENPROM_FIRST && ino < PROC_OPENPROM_FIRST + PROC_NOPENPROM && proc_openprom_use)
+		(*proc_openprom_use)(inode, 1);
+#endif	
 	if (inode && inode->i_sb == s) {
 		inode->u.generic_ip = (void *) de;
 		if (de) {

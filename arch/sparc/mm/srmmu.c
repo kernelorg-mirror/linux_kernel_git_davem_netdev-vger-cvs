@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.98 1996-10-12 08:56:18 davem Exp $
+/* $Id: srmmu.c,v 1.99 1996-10-12 12:37:33 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -38,6 +38,8 @@ unsigned int hwbug_bitmask;
 int vac_cache_size;
 int vac_line_size;
 int vac_badbits;
+
+extern unsigned long sparc_iobase_vaddr;
 
 #ifdef __SMP__
 extern void smp_capture(void);
@@ -2383,7 +2385,7 @@ static void map_kernel(void)
 	tally = 0;
 	for(entry = 0; sp_banks[entry].num_bytes; entry++)
 		tally += sp_banks[entry].num_bytes;
-	if(tally >= (IOBASE_VADDR - KERNBASE))
+	if(tally >= (0xfd000000 - KERNBASE))
 		lots_of_ram = 1;
 	else
 		lots_of_ram = 0;
@@ -2401,11 +2403,11 @@ static void map_kernel(void)
 	if(entry == -1 || (sp_banks[entry].base_addr != physpage))
 		memprobe_error("Kernel mapped in non-existant memory.\n");
 	MKTRACE(("map_kernel: map_spbank(vbase=%08x, entry<%d>)[%08lx,%08lx]\n", KERNBASE, entry, sp_banks[entry].base_addr, sp_banks[entry].num_bytes));
-	if(((KERNBASE + (sp_banks[entry].num_bytes)) > IOBASE_VADDR) ||
+	if(((KERNBASE + (sp_banks[entry].num_bytes)) > 0xfd000000) ||
 	   ((KERNBASE + (sp_banks[entry].num_bytes)) < KERNBASE)) {
 		unsigned long orig_base = sp_banks[entry].base_addr;
 		unsigned long orig_len = sp_banks[entry].num_bytes;
-		unsigned long can_map = (IOBASE_VADDR - KERNBASE);
+		unsigned long can_map = (0xfd000000 - KERNBASE);
 		
 		/* Map a partial bank in this case, adjust the base
 		 * and the length, but don't mark it used.
@@ -2434,11 +2436,11 @@ static void map_kernel(void)
 		MKTRACE(("<%d> base=%08lx bs=%08lx ", entry, sp_banks[entry].base_addr, bank_size));
 		if(!bank_size)
 			break;
-		if(((vaddr + bank_size) >= IOBASE_VADDR) ||
+		if(((vaddr + bank_size) >= 0xfd000000) ||
 		   ((vaddr + bank_size) < KERNBASE)) {
 			unsigned long orig_base = sp_banks[entry].base_addr;
 			unsigned long orig_len = sp_banks[entry].num_bytes;
-			unsigned long can_map = (IOBASE_VADDR - vaddr);
+			unsigned long can_map = (0xfd000000 - vaddr);
 
 			/* Map a partial bank in this case, adjust the base
 			 * and the length, but don't mark it used.
@@ -2525,12 +2527,10 @@ unsigned long srmmu_endmem_fixup(unsigned long mem_end_now)
 
 	for(i = 0; sp_banks[i].num_bytes; i++)
 		tally += SRMMU_PGDIR_ALIGN(sp_banks[i].num_bytes);
-	if(tally < (0x0e000000UL)) {
-		large_pte_optimize = 1;
+	if(tally < (0x0d000000UL)) {
 		return KERNBASE + tally;
 	} else {
-		large_pte_optimize = 0;
-		return mem_end_now;
+		return 0xfd000000UL;
 	}
 }
 
@@ -2548,9 +2548,9 @@ unsigned long srmmu_paging_init(unsigned long start_mem, unsigned long end_mem)
 	unsigned long ptables_start;
 	int i, cpunode;
 	char node_str[128];
-	extern unsigned long sparc_iobase_vaddr;
 
-	physmem_mapped_contig = 0; /* for init.c:taint_real_pages() */
+	sparc_iobase_vaddr = 0xfd000000;    /* 16MB of IOSPACE on all sun4m's. */
+	physmem_mapped_contig = 0;	    /* for init.c:taint_real_pages()   */
 
 #if CONFIG_AP1000
         num_contexts = AP_NUM_CONTEXTS;

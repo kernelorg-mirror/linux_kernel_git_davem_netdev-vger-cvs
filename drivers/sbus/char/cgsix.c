@@ -1,4 +1,4 @@
-/* $Id: cgsix.c,v 1.15 1996-10-02 21:31:16 davem Exp $
+/* $Id: cgsix.c,v 1.16 1996-10-12 12:37:50 davem Exp $
  * cgsix.c: cgsix frame buffer driver
  *
  * Copyright (C) 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -148,61 +148,61 @@ struct cg6_thc {
 };
 
 struct cg6_fbc {
-	uint		xxx0[1];
-	volatile uint	mode;
-	volatile uint	clip;
-	uint		xxx1[1];	    
-	volatile uint	s;
-	volatile uint	draw;
-	volatile uint	blit;
-	volatile uint	font;
-	uint		xxx2[24];
-	volatile uint	x0, y0, z0, color0;
-	volatile uint	x1, y1, z1, color1;
-	volatile uint	x2, y2, z2, color2;
-	volatile uint	x3, y3, z3, color3;
-	volatile uint	offx, offy;
-	uint		xxx3[2];
-	volatile uint	incx, incy;
-	uint		xxx4[2];
-	volatile uint	clipminx, clipminy;
-	uint		xxx5[2];
-	volatile uint	clipmaxx, clipmaxy;
-	uint		xxx6[2];
-	volatile uint	fg;
-	volatile uint	bg;
-	volatile uint	alu;
-	volatile uint	pm;
-	volatile uint	pixelm;
-	uint		xxx7[2];
-	volatile uint	patalign;
-	volatile uint	pattern[8];
-	uint		xxx8[432];
-	volatile uint	apointx, apointy, apointz;
-	uint		xxx9[1];
-	volatile uint	rpointx, rpointy, rpointz;
-	uint		xxx10[5];
-	volatile uint	pointr, pointg, pointb, pointa;
-	volatile uint	alinex, aliney, alinez;
-	uint		xxx11[1];
-	volatile uint	rlinex, rliney, rlinez;
-	uint		xxx12[5];
-	volatile uint	liner, lineg, lineb, linea;
-	volatile uint	atrix, atriy, atriz;
-	uint		xxx13[1];
-	volatile uint	rtrix, rtriy, rtriz;
-	uint		xxx14[5];
-	volatile uint	trir, trig, trib, tria;
-	volatile uint	aquadx, aquady, aquadz;
-	uint		xxx15[1];
-	volatile uint	rquadx, rquady, rquadz;
-	uint		xxx16[5];
-	volatile uint	quadr, quadg, quadb, quada;
-	volatile uint	arectx, arecty, arectz;
-	uint		xxx17[1];
-	volatile uint	rrectx, rrecty, rrectz;
-	uint		xxx18[5];
-	volatile uint	rectr, rectg, rectb, recta;
+	u32		xxx0[1];
+	volatile u32	mode;
+	volatile u32	clip;
+	u32		xxx1[1];	    
+	volatile u32	s;
+	volatile u32	draw;
+	volatile u32	blit;
+	volatile u32	font;
+	u32		xxx2[24];
+	volatile u32	x0, y0, z0, color0;
+	volatile u32	x1, y1, z1, color1;
+	volatile u32	x2, y2, z2, color2;
+	volatile u32	x3, y3, z3, color3;
+	volatile u32	offx, offy;
+	u32		xxx3[2];
+	volatile u32	incx, incy;
+	u32		xxx4[2];
+	volatile u32	clipminx, clipminy;
+	u32		xxx5[2];
+	volatile u32	clipmaxx, clipmaxy;
+	u32		xxx6[2];
+	volatile u32	fg;
+	volatile u32	bg;
+	volatile u32	alu;
+	volatile u32	pm;
+	volatile u32	pixelm;
+	u32		xxx7[2];
+	volatile u32	patalign;
+	volatile u32	pattern[8];
+	u32		xxx8[432];
+	volatile u32	apointx, apointy, apointz;
+	u32		xxx9[1];
+	volatile u32	rpointx, rpointy, rpointz;
+	u32		xxx10[5];
+	volatile u32	pointr, pointg, pointb, pointa;
+	volatile u32	alinex, aliney, alinez;
+	u32		xxx11[1];
+	volatile u32	rlinex, rliney, rlinez;
+	u32		xxx12[5];
+	volatile u32	liner, lineg, lineb, linea;
+	volatile u32	atrix, atriy, atriz;
+	u32		xxx13[1];
+	volatile u32	rtrix, rtriy, rtriz;
+	u32		xxx14[5];
+	volatile u32	trir, trig, trib, tria;
+	volatile u32	aquadx, aquady, aquadz;
+	u32		xxx15[1];
+	volatile u32	rquadx, rquady, rquadz;
+	u32		xxx16[5];
+	volatile u32	quadr, quadg, quadb, quada;
+	volatile u32	arectx, arecty, arectz;
+	u32		xxx17[1];
+	volatile u32	rrectx, rrecty, rrectz;
+	u32		xxx18[5];
+	volatile u32	rectr, rectg, rectb, recta;
 };
 
 static void
@@ -216,6 +216,11 @@ cg6_restore_palette (fbinfo_t *fbinfo)
 	bt->color_map = 0xffffffff;
 	bt->color_map = 0xffffffff;
 }
+
+static void cg6_blitc(unsigned short, int, int);
+static void cg6_setw(int, int, unsigned short, int);
+static void cg6_cpyw(int, int, unsigned short *, int);
+static void cg6_fill(int, int, int *);
 
 /* Ugh: X wants to mmap a bunch of cute stuff at the same time :-( */
 /* So, we just mmap the things that are being asked for */
@@ -408,7 +413,6 @@ cg6_reset (fbinfo_t *fb)
 	cg6->fbc->clipminy = 0;
 	cg6->fbc->clipmaxx = fb->type.fb_width - 1;
 	cg6->fbc->clipmaxy = fb->type.fb_height - 1;
-
 	/* Enable cursor in Brooktree DAC. */
 	cg6->bt->addr = 0x06 << 24;
 	cg6->bt->control |= 0x03 << 24;
@@ -433,6 +437,9 @@ cg6_setup (fbinfo_t *fb, int slot, uint cg6, int cg6_io)
 	fb->setcursormap = cg6_setcursormap;
 	fb->setcurshape = cg6_setcurshape;
 	fb->postsetup = sun_cg_postsetup;
+	fb->blitc = cg6_blitc;
+	fb->setw = cg6_setw;
+	fb->cpyw = cg6_cpyw;
 	
 	cg6info = (struct cg6_info *) &fb->info.cg6;
 
@@ -453,7 +460,7 @@ cg6_setup (fbinfo_t *fb, int slot, uint cg6, int cg6_io)
 		fb->base = (uint) sparc_alloc_io ((void *) cg6+CG6_RAM_OFFSET, 0,
                     fb->type.fb_size, "cgsix_ram", cg6_io, 0);
 	}
-	if (!slot)
+	if (slot == sun_prom_console_id)
 		fb_restore_palette = cg6_restore_palette;
 
 	/* Initialize Brooktree DAC */
@@ -485,9 +492,11 @@ cg6_setup (fbinfo_t *fb, int slot, uint cg6, int cg6_io)
 	rev = conf >> CG6_FHC_REV_SHIFT & CG6_FHC_REV_MASK;
 	printk("Rev %x\n", rev);
 
+	if (slot && sun_prom_console_id == slot) return;
+	
 	/* Reset the cg6 */
 	cg6_reset(fb);
-
+	
 	if (!slot)
 	/* Enable Video */
 		cg6_unblank(fb);
@@ -495,7 +504,6 @@ cg6_setup (fbinfo_t *fb, int slot, uint cg6, int cg6_io)
 		cg6_blank(fb);
 }
 
-#ifdef CONFIG_SUN_FB_GX_ACCEL
 extern unsigned char vga_font[];
 
 #define GX_BLITC_START(attr) \
@@ -538,17 +546,16 @@ extern unsigned char vga_font[];
 #define GX_BLITC_END \
 	}
 	
-int gx_blitc(unsigned short charattr, int xoff, int yoff)
+static void cg6_blitc(unsigned short charattr, int xoff, int yoff)
 {
 	unsigned char attrib = charattr >> 8;
 	unsigned char *p = &vga_font[((unsigned char)charattr) << 4];
 	GX_BLITC_START(attrib)
 	GX_BLITC_BODY1(xoff, yoff, gx->font=((*p++) << 24))
 	GX_BLITC_END
-	return 0;
 }
 
-void gx_setw(int xoff, int yoff, unsigned short c, int count)
+static void cg6_setw(int xoff, int yoff, unsigned short c, int count)
 {
 	unsigned char attrib = c >> 8;
 	unsigned char *p = &vga_font[((unsigned char)c) << 4];
@@ -570,7 +577,7 @@ void gx_setw(int xoff, int yoff, unsigned short c, int count)
 	GX_BLITC_END
 }
 
-void gx_cpyw(int xoff, int yoff, unsigned short *p, int count)
+static void cg6_cpyw(int xoff, int yoff, unsigned short *p, int count)
 {
 	unsigned char attrib = *p >> 8;
 	unsigned char *p1, *p2, *p3, *p4;
@@ -590,4 +597,39 @@ void gx_cpyw(int xoff, int yoff, unsigned short *p, int count)
 	}
 	GX_BLITC_END
 }
-#endif /* CONFIG_SUN_FB_GX_ACCEL */
+
+#define GX_FILL_START(attr) \
+	{ \
+		register struct cg6_fbc *gx = fbinfo[0].info.cg6.fbc; \
+		register uint i; \
+		do { \
+			i = gx->s; \
+		} while (i & 0x10000000); \
+		gx->fg = attr & 0xf; \
+		gx->bg = 0; \
+		gx->pixelm = ~(0); \
+		gx->s = 0; \
+		gx->alu = 0xea80ff00; \
+		gx->pm = ~(0); \
+		gx->clip = 0;
+#define GX_FILL_END \
+	}
+	
+static void cg6_fill(int attrib, int count, int *boxes)
+{
+	register int r;
+	
+	attrib = 5;
+	GX_FILL_START(attrib)
+	while (count-- > 0) {
+		gx->arecty = boxes[1];
+		gx->arectx = boxes[0];
+		gx->arecty = boxes[3];
+		gx->arecty = boxes[2];
+		boxes += 4;
+		do {
+			r = gx->draw;
+		} while (r < 0 && (r & 0x20000000) );
+	}
+	GX_FILL_END
+}

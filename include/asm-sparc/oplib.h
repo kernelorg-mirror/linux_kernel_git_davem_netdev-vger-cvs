@@ -1,4 +1,4 @@
-/* $Id: oplib.h,v 1.9 1996-09-25 03:51:10 davem Exp $
+/* $Id: oplib.h,v 1.10 1996-10-12 12:38:14 davem Exp $
  * oplib.h:  Describes the interface and available routines in the
  *           Linux Prom library.
  *
@@ -272,6 +272,9 @@ extern int prom_node_has_property(int node, char *property);
  */
 extern int prom_setprop(int node, char *prop_name, char *prop_value,
 			int value_size);
+			
+extern int prom_pathtoinode(char *path);
+extern int prom_inst2pkg(int);
 
 /* Dorking with Bus ranges... */
 

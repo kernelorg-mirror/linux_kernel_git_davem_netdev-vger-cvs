@@ -1,4 +1,4 @@
-/* $Id: leo.c,v 1.3 1996-10-02 21:31:21 davem Exp $
+/* $Id: leo.c,v 1.4 1996-10-12 12:37:56 davem Exp $
  * leo.c: SUNW,leo 24/8bit frame buffer driver
  *
  * Copyright (C) 1996 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -45,11 +45,11 @@
 #define LEO_CUR_TYPE_CMAP	0x00000050
 
 struct leo_cursor {
-	u8 xxx0[16];
-	volatile u32 cur_type;
-	volatile u32 cur_misc;
-	volatile u32 cur_cursxy;
-	volatile u32 cur_data;
+	u8		xxx0[16];
+	volatile u32	cur_type;
+	volatile u32	cur_misc;
+	volatile u32	cur_cursxy;
+	volatile u32	cur_data;
 };
 
 #define LEO_KRN_TYPE_CLUT0	0x00001000
@@ -65,19 +65,27 @@ struct leo_cursor {
 #define LEO_KRN_CSR_UNK2	0x00000001
 
 struct leo_lx_krn {
-	volatile u32 krn_type;
-	volatile u32 krn_csr;
-	volatile u32 krn_value;
+	volatile u32	krn_type;
+	volatile u32	krn_csr;
+	volatile u32	krn_value;
 };
 
 struct leo_lc_ss0_krn {
-	volatile u32 misc;
-	u8 xxx0[0x800-4];
-	volatile u32 rev;
+	volatile u32 	misc;
+	u8		xxx0[0x800-4];
+	volatile u32	rev;
 };
 
 struct leo_lc_ss0_usr {
-	u8	unknown;
+	volatile u32	csr;
+	volatile u32	attrs;
+	volatile u32 	fontc;
+	volatile u32	fontc2;
+	volatile u32	extent;
+	volatile u32	src;
+	u32		xxx1[1];
+	volatile u32	copy;
+	volatile u32	fill;
 };
 
 struct leo_lc_ss1_krn {
@@ -89,20 +97,35 @@ struct leo_lc_ss1_usr {
 };
 
 struct leo_ld_ss0 {
-	u8	unknown;
+	u8		xxx0[0xe00];
+	u8		xxx1[0x008];
+	volatile u32	unk;
+	u8		xxx2[0x001];
+	volatile u32	unk2;
+	volatile u32	unk3;
+	u8		xxx3[0x002];
+	volatile u32	bg;
+	volatile u32	fg;
+	u8		xxx4[0x060];
+	volatile u32	planemask;
+	volatile u32	rop;
 };
 
 #define LEO_SS1_MISC_ENABLE	0x00000001
 #define LEO_SS1_MISC_STEREO	0x00000002
 struct leo_ld_ss1 {
-	u8	xxx0[0xef4];
-	u32	ss1_misc;
+	u8		xxx0[0xef4];
+	volatile u32	ss1_misc;
 };
 
 struct leo_ld_gbl {
 	u8	unknown;
 };
 
+static void leo_blitc(unsigned short, int, int);
+static void leo_setw(int, int, unsigned short, int);
+static void leo_cpyw(int, int, unsigned short *, int);
+static void leo_fill(int, int, int *);
 
 static void
 leo_restore_palette (fbinfo_t *fb)
@@ -131,7 +154,7 @@ leo_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma,
 		switch (vma->vm_offset+page){
 		case LEO_SS0_MAP:
 			map_size = 0x800000;
-			map_offset = base + LEO_OFF_SS0;
+			map_offset = get_phys ((uint)fb->base);
 			break;
 		case LEO_LC_SS0_USR_MAP:
 			map_size = PAGE_SIZE;
@@ -147,7 +170,7 @@ leo_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma,
 			break;
 		case LEO_SS1_MAP:	
 			map_size = 0x800000;
-			map_offset = base + LEO_OFF_SS1;
+			map_offset = fb->info.leo.offset + LEO_OFF_SS1;
 			break;
 		case LEO_LC_SS1_USR_MAP:
 			map_size = PAGE_SIZE;
@@ -159,7 +182,7 @@ leo_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma,
 			break;
 		case LEO_UNK_MAP:	
 			map_size = PAGE_SIZE;
-			map_offset = base + LEO_OFF_UNK;
+			map_offset = fb->info.leo.offset + LEO_OFF_UNK;
 			break;
 		case LEO_LX_KRN_MAP:
 			map_size = PAGE_SIZE;
@@ -179,7 +202,7 @@ leo_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma,
 			break;
 		case LEO_UNK2_MAP:
 			map_size = 0x100000;
-			map_offset = base + LEO_OFF_UNK2;
+			map_offset = fb->info.leo.offset + LEO_OFF_UNK2;
 			break;
 		}
 		if (!map_size){
@@ -198,11 +221,6 @@ leo_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma,
         vma->vm_inode = inode;
         inode->i_count++;
         return 0;
-}
-
-static void
-leo_loadcmap (fbinfo_t *fb, int index, int count)
-{
 }
 
 static void
@@ -338,12 +356,28 @@ leo_wid_put (fbinfo_t *fb, struct fb_wid_list *wl)
 	return 0;
 }
 
+static int leo_clutstore (fbinfo_t *fb, int clutid)
+{
+	int i;
+	u32 *clut = fb->info.leo.cluts [clutid];
+	struct leo_lx_krn *lx_krn = fb->info.leo.lx_krn;
+	
+	lx_krn->krn_type = LEO_KRN_TYPE_CLUT0 + clutid;
+	i = leo_wait (lx_krn);
+	if (i) return i;
+	lx_krn->krn_type = LEO_KRN_TYPE_CLUTDATA;
+	for (i = 0; i < 256; i++)
+		lx_krn->krn_value = *clut++; /* Throw colors there :)) */
+	lx_krn->krn_type = LEO_KRN_TYPE_CLUT0 + clutid;
+	lx_krn->krn_csr |= (LEO_KRN_CSR_UNK|LEO_KRN_CSR_UNK2);
+	return 0;
+}
+
 static int leo_clutpost (fbinfo_t *fb, struct leo_clut *lc)
 {
 	int xlate = 0, i;
 	u32 *clut;
-	struct leo_lx_krn *lx_krn = fb->info.leo.lx_krn;
-	struct leo_info *li = &(fb->info.leo);
+	u8 *xlut = fb->info.leo.xlut;
 	
 	switch (lc->clutid) {
 	case 0:
@@ -353,21 +387,51 @@ static int leo_clutpost (fbinfo_t *fb, struct leo_clut *lc)
 	case 4: return -EINVAL; /* degamma clut - not yet implemented */
 	default: return -EINVAL;
 	}
-	clut = li->cluts[lc->clutid] + lc->offset;
+	clut = fb->info.leo.cluts [lc->clutid] + lc->offset;
 	for (i = 0; i < lc->count; i++)
 		*clut++ = xlate ? 
-		(li->xlut[lc->red[i]]|(li->xlut[lc->green[i]]<<8)|(li->xlut[lc->blue[i]]<<16)) : 
-		(lc->red[i]|(lc->green[i]<<8)|(lc->blue[i]<<16));
+		((xlut[(u8)(lc->red[i])])|(xlut[(u8)(lc->green[i])]<<8)|(xlut[(u8)(lc->blue[i])]<<16)) : 
+		(((u8)(lc->red[i]))|(((u8)(lc->green[i]))<<8)|(((u8)(lc->blue[i]))<<16));
+	return leo_clutstore (fb, lc->clutid);
+}
+
+static int leo_clutread (fbinfo_t *fb, struct leo_clut *lc)
+{
+	int i;
+	u32 u;
+	struct leo_lx_krn *lx_krn = fb->info.leo.lx_krn;
+
+	if (lc->clutid >= 3) return -EINVAL;	
 	lx_krn->krn_type = LEO_KRN_TYPE_CLUT0 + lc->clutid;
 	i = leo_wait (lx_krn);
 	if (i) return i;
+	lx_krn->krn_csr &= ~LEO_KRN_CSR_UNK2;
+	lx_krn->krn_csr |= LEO_KRN_CSR_UNK;
+	i = leo_wait (lx_krn);
+	if (i) return i;
 	lx_krn->krn_type = LEO_KRN_TYPE_CLUTDATA;
-	clut = li->cluts[lc->clutid];
-	for (i = 0; i < 256; i++)
-		lx_krn->krn_value = *clut++; /* Throw colors there :)) */
-	lx_krn->krn_type = LEO_KRN_TYPE_CLUT0 + lc->clutid;
-	lx_krn->krn_csr |= (LEO_KRN_CSR_UNK|LEO_KRN_CSR_UNK2);
+	for (i = 0; i < lc->offset; i++)
+		u = lx_krn->krn_value;
+	for (i = 0; i < lc->count; i++) {
+		u = lx_krn->krn_value;
+		lc->red [i] = u;
+		lc->green [i] = (u >> 8);
+		lc->blue [i] = (u >> 16);
+	}
 	return 0;
+}
+
+static void
+leo_loadcmap (fbinfo_t *fb, int index, int count)
+{
+	u32 *clut = ((u32 *)fb->info.leo.cluts [0]) + index;
+	int i;
+	
+	for (i = index; count--; i++)
+		*clut++ = ((fb->color_map CM(i,0))) |
+			  ((fb->color_map CM(i,1)) << 8) |
+			  ((fb->color_map CM(i,2)) << 16);
+	leo_clutstore (fb, 0);
 }
 
 /* Handle leo-specific ioctls */
@@ -407,6 +471,18 @@ leo_ioctl (struct inode *inode, struct file *file, unsigned cmd, unsigned long a
 		i = verify_area (VERIFY_READ, ((struct leo_clut *)arg)->blue, ((struct leo_clut *)arg)->count);
 		if (i) return i;
 		return leo_clutpost (fb, (struct leo_clut *)arg);
+	case LEO_CLUTREAD:
+		i = verify_area (VERIFY_READ, (void *)arg, sizeof (struct leo_clut));
+		if (i) return i;
+		i = ((struct leo_clut *)arg)->offset + ((struct leo_clut *)arg)->count;
+		if (i <= 0 || i > 256) return -EINVAL;
+		i = verify_area (VERIFY_WRITE, ((struct leo_clut *)arg)->red, ((struct leo_clut *)arg)->count);
+		if (i) return i;
+		i = verify_area (VERIFY_WRITE, ((struct leo_clut *)arg)->green, ((struct leo_clut *)arg)->count);
+		if (i) return i;
+		i = verify_area (VERIFY_WRITE, ((struct leo_clut *)arg)->blue, ((struct leo_clut *)arg)->count);
+		if (i) return i;
+		return leo_clutread (fb, (struct leo_clut *)arg);
 		
 	default:
 		return -ENOSYS;
@@ -427,7 +503,8 @@ leo_postsetup (fbinfo_t *fb, unsigned long memory_start)
 	fb->info.leo.cluts[1] = (u32 *)(memory_start+256*4);
 	fb->info.leo.cluts[2] = (u32 *)(memory_start+256*4*2);
 	fb->info.leo.xlut = (u8 *)(memory_start+256*4*3);
-	return memory_start + (256*4*3) + 256;
+	fb->color_map = (u8 *)(memory_start+256*4*3+256);
+	return memory_start + (256*4*3) + 256 + 256*3;
 }
 
 void
@@ -435,19 +512,16 @@ leo_setup (fbinfo_t *fb, int slot, uint leo, int leo_io)
 {
 	struct leo_info *leoinfo;
 	int i;
+	struct fb_wid_item wi;
+	struct fb_wid_list wl;
 	
-	if (!slot) {
-		prom_printf ("leo/zx is not yet supported as primary fb\n");
-		return;
-	}
-
 	printk ("leo%d at 0x%8.8x ", slot, (uint) leo);
 	
 	/* Fill in parameters we left out */
 	fb->type.fb_size = 0x800000; /* 8MB */
 	fb->type.fb_cmsize = 256;
 	fb->mmap = leo_mmap;
-	fb->loadcmap = 0;
+	fb->loadcmap = leo_loadcmap;
 	fb->postsetup = leo_postsetup;
 	fb->ioctl = (void *)leo_ioctl;
 	fb->reset = leo_reset;
@@ -456,11 +530,19 @@ leo_setup (fbinfo_t *fb, int slot, uint leo, int leo_io)
 	fb->setcursor = leo_setcursor;
 	fb->setcursormap = leo_setcursormap;
 	fb->setcurshape = leo_setcurshape;
+	fb->blitc = leo_blitc;
+	fb->setw = leo_setw;
+	fb->cpyw = leo_cpyw;
+#if 0	
+	fb->fill = leo_fill;
+#endif	
+	fb->base_depth = 0;
 	
 	leoinfo = (struct leo_info *) &fb->info.leo;
 	
 	memset (leoinfo, 0, sizeof(struct leo_info));
-	
+
+	leoinfo->offset = leo;
 	/* Map the hardware registers */
 	leoinfo->lc_ss0_krn = sparc_alloc_io ((void *) leo + LEO_OFF_LC_SS0_KRN, 0,
 		 PAGE_SIZE,"leo_lc_ss0_krn", fb->space, 0);
@@ -480,15 +562,41 @@ leo_setup (fbinfo_t *fb, int slot, uint leo, int leo_io)
 		 PAGE_SIZE,"leo_lx_krn", fb->space, 0);
 	leoinfo->cursor = sparc_alloc_io ((void *) leo + LEO_OFF_LX_CURSOR, 0,
 		 sizeof(struct leo_cursor),"leo_lx_crsr", fb->space, 0);
-	if (!fb->base)
-		fb->base = BASE_FAKE; /* Fake it until this is finished */
+	fb->base = (long)sparc_alloc_io ((void *) leo + LEO_OFF_SS0, 0,
+		 0x800000,"leo_ss0", fb->space, 0);
 	
-	fb->info.leo.ld_ss1->ss1_misc |= LEO_SS1_MISC_ENABLE;
-	if (!slot)
+	leoinfo->ld_ss0->unk = 0xffff;
+	leoinfo->ld_ss0->unk2 = 0;
+	leoinfo->ld_ss0->unk3 = (fb->type.fb_width - 1)	| ((fb->type.fb_height - 1) << 16);
+	wl.wl_count = 1;
+	wl.wl_list = &wi;
+	wi.wi_type = FB_WID_DBL_8;
+	wi.wi_index = 0;
+	wi.wi_values [0] = 0x2c0;
+	leo_wid_put (fb, &wl);
+	wi.wi_index = 1;
+	wi.wi_values [0] = 0x30;
+	leo_wid_put (fb, &wl);
+	wi.wi_index = 2;
+	wi.wi_values [0] = 0x20;
+	leo_wid_put (fb, &wl);
+	
+	leoinfo->ld_ss1->ss1_misc |= LEO_SS1_MISC_ENABLE;
+	
+	leoinfo->ld_ss0->bg = 0;
+	leoinfo->ld_ss0->fg = 0;
+	leoinfo->ld_ss0->planemask = 0xff000000;
+	leoinfo->ld_ss0->rop = 0x00310040;
+	leoinfo->lc_ss0_usr->extent = ((u16)(fb->type.fb_width-1)) | ((fb->type.fb_height-1) << 16);
+	i = leoinfo->lc_ss0_usr->attrs;
+	leoinfo->lc_ss0_usr->fill = (0) | ((0) << 11) | ((i & 3) << 29) | ((i & 8) ? 0x80000000 : 0);
+	do {
+		i = leoinfo->lc_ss0_usr->csr;
+	} while (i & 0x20000000);
+	
+	if (slot == sun_prom_console_id)
 		fb_restore_palette = leo_restore_palette;
 	
-	i = fb->type.fb_size;
-		
 	printk("Cmd Rev %d\n",
 		(leoinfo->lc_ss0_krn->rev >> 28));
 	
@@ -498,6 +606,95 @@ leo_setup (fbinfo_t *fb, int slot, uint leo, int leo_io)
 	if (!slot)	
 	/* Enable Video */
 		leo_unblank (fb);
-	else
+	else if (slot != sun_prom_console_id)
 		leo_blank (fb);
+}
+
+extern unsigned char vga_font [];
+
+#define GX_BLITC_START(attr,x,y,count) \
+	{ \
+		register struct leo_lc_ss0_usr *us = fbinfo[0].info.leo.lc_ss0_usr; \
+		register struct leo_ld_ss0 *ss = fbinfo[0].info.leo.ld_ss0; \
+		register u32 i; \
+		do { \
+			i = us->csr; \
+		} while (i & 0x20000000); \
+		ss->fg = (attr >> 4)<<24; \
+		ss->bg = (attr >> 4)<<24; \
+		ss->planemask = 0xff000000; \
+		ss->rop = 0x00310040; \
+		us->extent = (count*8-1) | (15<<11); \
+		i = us->attrs; \
+		us->fill = (x) | ((y) << 11) | ((i & 3) << 29) | ((i & 8) ? 0x80000000 : 0); \
+		do { \
+			i = us->csr; \
+		} while (i & 0x20000000); \
+		ss->fg = (attr & 0xf)<<24; \
+		us->fontc2 = ~(0); \
+		us->attrs = 4; \
+		us->fontc = ~(0); \
+		us->extent = ((u16)x) | (y << 16); \
+		us->src = ((u16)(x + (count << 3))) | ((y + 16) << 16);
+#define GX_BLITC_END \
+	}
+	
+static void leo_blitc(unsigned short charattr, int xoff, int yoff)
+{
+	unsigned char attrib = charattr >> 8;
+	unsigned char *p = &vga_font[((unsigned char)charattr) << 4];
+	u32 *u = ((u32 *)fbinfo[0].base) + (yoff << 11) + xoff;
+	GX_BLITC_START(attrib, xoff, yoff, 1)
+	for (i = 0; i < CHAR_HEIGHT; i++, u += 2048)
+		*u = (*p++) << 24;
+	GX_BLITC_END
+}
+
+static void leo_setw(int xoff, int yoff, unsigned short c, int count)
+{
+	unsigned char attrib = c >> 8;
+	unsigned char *p = &vga_font[((unsigned char)c) << 4];
+	register unsigned char *q;
+	u32 *u = ((u32 *)fbinfo[0].base) + (yoff << 11) + xoff;
+	GX_BLITC_START(attrib, xoff, yoff, count)
+	while (count-- > 0) {
+		q = p;
+		for (i = 0; i < CHAR_HEIGHT; i++, u += 2048)
+			*u = (*q++) << 24;
+		u += 8 - (CHAR_HEIGHT * 2048);
+	}
+	GX_BLITC_END
+}
+
+static void leo_cpyw(int xoff, int yoff, unsigned short *p, int count)
+{
+	unsigned char attrib = *p >> 8;
+	register unsigned char *q;
+	u32 *u = ((u32 *)fbinfo[0].base) + (yoff << 11) + xoff;
+	GX_BLITC_START(attrib, xoff, yoff, count)
+	while (count-- > 0) {
+		q = &vga_font[((unsigned char)*p++) << 4];
+		for (i = 0; i < CHAR_HEIGHT; i++, u += 2048)
+			*u = (*q++) << 24;
+		u += 8 - (CHAR_HEIGHT * 2048);
+	}
+	GX_BLITC_END
+}
+
+static void leo_fill(int attrib, int count, int *boxes)
+{
+	register struct leo_lc_ss0_usr *us = fbinfo[0].info.leo.lc_ss0_usr;
+	register struct leo_ld_ss0 *ss = fbinfo[0].info.leo.ld_ss0;
+	register u32 i;
+	do {
+		i = us->csr;
+	} while (i & 0x20000000);
+	ss->bg = (attrib & 0xf)<<24;
+	ss->planemask = 0xff000000;
+	ss->rop = 0x00310040;
+	while (count-- > 0) {
+		us->extent = ((u16)(boxes[2] - boxes[0])) | ((boxes[3] - boxes[1]) << 16);
+		i = us->attrs;
+		us->fill = (boxes[0] & 0x7ff) | ((boxes[1] & 0x7ff) << 11) | ((i & 3) << 29) | ((i & 8) ? 0x80000000 : 0);
+	}
 }

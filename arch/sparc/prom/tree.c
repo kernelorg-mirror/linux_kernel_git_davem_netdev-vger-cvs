@@ -1,4 +1,4 @@
-/* $Id: tree.c,v 1.11 1996-09-25 03:50:19 davem Exp $
+/* $Id: tree.c,v 1.12 1996-10-12 12:37:40 davem Exp $
  * tree.c: Basic device tree traversal/scanning for the Linux
  *         prom library.
  *
@@ -333,4 +333,36 @@ prom_setprop(int node, char *pname, char *value, int size)
 			     "memory");
 	restore_flags(flags);
 	return ret;
+}
+
+int
+prom_inst2pkg(int inst)
+{
+	int node;
+	unsigned long flags;
+	
+	save_flags(flags); cli();
+	node = (*romvec->pv_v2devops.v2_inst2pkg)(inst);
+	__asm__ __volatile__("ld [%0], %%g6\n\t" : :
+		"r" (&current_set[smp_processor_id()]) :
+		"memory");
+	restore_flags(flags);
+	if (node == -1) return 0;
+	return node;
+}
+
+/* Return 'node' assigned to a particular prom 'path'
+ * FIXME: Should work for v0 as well
+ */
+int
+prom_pathtoinode(char *path)
+{
+	int node, inst;
+	
+	inst = prom_devopen (path);
+	if (inst == -1) return 0;
+	node = prom_inst2pkg (inst);
+	prom_devclose (inst);
+	if (node == -1) return 0;
+	return node;
 }
