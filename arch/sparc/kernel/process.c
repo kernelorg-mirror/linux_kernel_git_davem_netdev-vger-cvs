@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.108 1998-02-13 14:20:22 jj Exp $
+/*  $Id: process.c,v 1.109 1998-02-22 10:34:15 ecd Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -229,7 +229,24 @@ void show_backtrace(void)
 {
 	unsigned long fp;
 
-	__asm__ __volatile__("mov %%i6, %0" : "=r" (fp));
+	__asm__ __volatile__(
+		"save %%sp, -64, %%sp\n\t"
+		"save %%sp, -64, %%sp\n\t"
+		"save %%sp, -64, %%sp\n\t"
+		"save %%sp, -64, %%sp\n\t"
+		"save %%sp, -64, %%sp\n\t"
+		"save %%sp, -64, %%sp\n\t"
+		"save %%sp, -64, %%sp\n\t"
+		"save %%sp, -64, %%sp\n\t"
+		"restore\n\t"
+		"restore\n\t"
+		"restore\n\t"
+		"restore\n\t"
+		"restore\n\t"
+		"restore\n\t"
+		"restore\n\t"
+		"restore\n\t"
+		"mov %%i6, %0" : "=r" (fp));
 	__show_backtrace(fp);
 }
 
