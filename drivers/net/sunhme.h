@@ -191,7 +191,7 @@ struct hmeal_bigmacregs {
 	volatile unsigned int rcrce_ctr;        /* Receive CRC error counter          */
 	volatile unsigned int rx_smachine;      /* Receiver state machine             */
 	volatile unsigned int rx_cvalid;        /* Receiver code violation            */
-	volatile unsigned int _unused3[4];      /* Reserved...                        */
+	volatile unsigned int _unused3;         /* Reserved...                        */
 	volatile unsigned int htable3;          /* Hash table 3                       */
 	volatile unsigned int htable2;          /* Hash table 2                       */
 	volatile unsigned int htable1;          /* Hash table 1                       */

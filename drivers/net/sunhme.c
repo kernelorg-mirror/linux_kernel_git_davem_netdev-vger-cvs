@@ -911,7 +911,7 @@ static void happy_meal_init_rings(struct happy_meal *hp, int from_irq)
 		/* Because we reserve afterwards. */
 		skb_put(skb, (ETH_FRAME_LEN + RX_OFFSET));
 
-		hb->happy_meal_rxd[i].rx_addr = (unsigned long) skb->data;
+		hb->happy_meal_rxd[i].rx_addr = (unsigned int) skb->data;
 		skb_reserve(skb, RX_OFFSET);
 		hb->happy_meal_rxd[i].rx_flags =
 			(RXFLAG_OWN | ((RX_BUF_ALLOC_SIZE - RX_OFFSET) << 16));
@@ -1417,8 +1417,6 @@ static inline void happy_meal_tx(struct happy_meal *hp)
 		skb = hp->tx_skbs[elem];
 		hp->tx_skbs[elem] = NULL;
 		dev_kfree_skb(skb, FREE_WRITE);
-		hp->tx_skbs[elem] = 0;
-		this->tx_flags = 0;
 
 		hp->enet_stats.tx_packets++;
 		elem = NEXT_TX(elem);
@@ -1448,7 +1446,7 @@ static inline void happy_meal_rx(struct happy_meal *hp, struct device *dev,
 	this = &rxbase[elem];
 	while(!(this->rx_flags & RXFLAG_OWN)) {
 		struct sk_buff *skb;
-		unsigned long flags = this->rx_flags;
+		unsigned int flags = this->rx_flags;
 		int len = flags >> 16;
 		u16 csum = flags & RXFLAG_CSUM;
 
@@ -1468,7 +1466,7 @@ static inline void happy_meal_rx(struct happy_meal *hp, struct device *dev,
 			/* Return it to the Happy meal. */
 	drop_it:
 			hp->enet_stats.rx_dropped++;
-			this->rx_addr = (unsigned long) hp->rx_skbs[elem]->data;
+			this->rx_addr = (unsigned int) hp->rx_skbs[elem]->data;
 			this->rx_flags =
 				(RXFLAG_OWN | ((RX_BUF_ALLOC_SIZE - RX_OFFSET) << 16));
 			goto next;
@@ -1488,7 +1486,7 @@ static inline void happy_meal_rx(struct happy_meal *hp, struct device *dev,
 			hp->rx_skbs[elem] = new_skb;
 			new_skb->dev = dev;
 			skb_put(new_skb, (ETH_FRAME_LEN + RX_OFFSET));
-			rxbase[elem].rx_addr = (unsigned long) new_skb->data;
+			rxbase[elem].rx_addr = (unsigned int) new_skb->data;
 			skb_reserve(new_skb, RX_OFFSET);
 			rxbase[elem].rx_flags =
 				(RXFLAG_OWN | ((RX_BUF_ALLOC_SIZE - RX_OFFSET) << 16));
@@ -1509,7 +1507,7 @@ static inline void happy_meal_rx(struct happy_meal *hp, struct device *dev,
 			memcpy(copy_skb->data, skb->data, len);
 
 			/* Reuse original ring buffer. */
-			rxbase[elem].rx_addr = (unsigned long) skb->data;
+			rxbase[elem].rx_addr = (unsigned int) skb->data;
 			rxbase[elem].rx_flags =
 				(RXFLAG_OWN | ((RX_BUF_ALLOC_SIZE - RX_OFFSET) << 16));
 
