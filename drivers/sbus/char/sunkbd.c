@@ -1216,7 +1216,7 @@ kbd_read (struct inode *inode, struct file *f, char *buffer, unsigned long count
 	end = buffer+count;
 	p = buffer;
 	for (; p < end && kbd_head != kbd_tail; p += sizeof (Firm_event)){
-		*(Firm_event *)p = kbd_queue [kbd_tail];
+		copy_to_user((Firm_event *)p, &kbd_queue [kbd_tail], sizeof(Firm_event));
 #ifdef KBD_DEBUG
 		printk ("[%s]", kbd_queue [kbd_tail].value == VKEY_UP ? "UP" : "DOWN");
 #endif

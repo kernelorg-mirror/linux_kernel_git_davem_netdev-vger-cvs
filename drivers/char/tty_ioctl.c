@@ -418,11 +418,6 @@ int n_tty_ioctl(struct tty_struct * tty, struct file * file,
 			if (retval)
 				return retval;
 			termios_to_userland ((struct termios *)arg, real_tty->termios);
-#if 0 /* XXX Fix asm-sparc/termios.h to user copy_to_user() */
-			copy_to_user((struct termios *) arg,
-				    real_tty->termios,
-				    sizeof (struct termios));
-#endif
 			return 0;
 		case TCSETSF:
 			opt |= TERMIOS_FLUSH;

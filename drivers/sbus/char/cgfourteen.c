@@ -1,4 +1,4 @@
-/* $Id: cgfourteen.c,v 1.12 1996-10-30 05:51:42 davem Exp $
+/* $Id: cgfourteen.c,v 1.13 1996-10-31 00:59:27 davem Exp $
  * cgfourteen.c: Sun SparcStation console support.
  *
  * Copyright (C) 1995 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -346,7 +346,7 @@ cg14_ioctl (struct inode *inode, struct file *file, unsigned cmd, unsigned long 
 		mdii = (struct mdi_cfginfo *) arg;
 
 #if 0
-		mdii->mdi_ncluts = 2;
+		put_user(2, &mdii->mdi_ncluts);
 		switch (fb->info.cg14.regs->rev & CG14_REV_IMPL_MASK){
 		case 0:
 		case 2:
@@ -354,29 +354,30 @@ cg14_ioctl (struct inode *inode, struct file *file, unsigned cmd, unsigned long 
 		    
 		case 1:
 		case 3:
-		    mdii->mdi_ncluts = 3;
+		    put_user(3, &mdii->mdi_ncluts);
 		    break;
 		default:
 		    printk ("Unknown implementation number\n");
 		}
 #endif
-		mdii->mdi_type   = FBTYPE_MDICOLOR;
-		mdii->mdi_height = fb->type.fb_height;
-		mdii->mdi_width  = fb->type.fb_width;
-		mdii->mdi_mode   = fb->info.cg14.video_mode;
-		mdii->mdi_pixfreq= 72; /* FIXME */
-		mdii->mdi_size   = fb->info.cg14.ramsize;
+		put_user(FBTYPE_MDICOLOR, &mdii->mdi_type);
+		put_user(fb->type.fb_height, &mdii->mdi_height);
+		put_user(fb->type.fb_width, &mdii->mdi_width);
+		put_user(fb->info.cg14.video_mode, &mdii->mdi_mode);
+		put_user(72, &mdii->mdi_pixfreq); /* FIXME */
+		put_user(fb->info.cg14.ramsize, &mdii->mdi_size);
 	}
 	break;
 
 	case MDI_SET_PIXELMODE: {
-		int i;
+		int i, newmode;
 		volatile u8 *control;
 		
 		i = verify_area (VERIFY_READ, (void *) arg, sizeof (int));
 		if (i) return i;
+		get_user(newmode, (int *)arg);
 		control = &(fb->info.cg14.regs->mcr);
-		switch (*(int *) arg){
+		switch (newmode){
 		case MDI_32_PIX:
 			*control = (*control & ~CG14_MCR_PIXMODE_MASK) |
 				(CG14_MCR_PIXMODE_32 << CG14_MCR_PIXMODE_SHIFT);

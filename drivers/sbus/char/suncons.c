@@ -487,21 +487,21 @@ set_get_cmap(unsigned char * arg, int set)
 {
 	int i;
 
+	if(set)
+		i = VERIFY_READ;
+	else
+		i = VERIFY_WRITE;
+	if(verify_area(i, arg, (16 * 3 * sizeof(unsigned char))))
+		return -EFAULT;
 	for (i=0; i<16; i++) {
 		if (set) {
-			if(get_user(default_red[i], arg))
-				return -EFAULT;
-			if(get_user(default_grn[i], (arg+1)))
-				return -EFAULT;
-			if(get_user(default_blu[i], (arg+2)))
-				return -EFAULT;
+			__get_user(default_red[i], (arg+0));
+			__get_user(default_grn[i], (arg+1));
+			__get_user(default_blu[i], (arg+2));
 		} else {
-			if(put_user(default_red[i], arg))
-				return -EFAULT;
-			if(put_user(default_grn[i], (arg+1)))
-				return -EFAULT;
-			if(put_user(default_blu[i], (arg+2)))
-				return -EFAULT;
+			__put_user(default_red[i], (arg+0));
+			__put_user(default_grn[i], (arg+1));
+			__put_user(default_blu[i], (arg+2));
 		}
 		arg += 3;
 	}

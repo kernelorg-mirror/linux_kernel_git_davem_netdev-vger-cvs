@@ -278,7 +278,7 @@ static void
 pt_succ_return_linux(struct pt_regs *regs, unsigned long value, long *addr)
 {
 	if(put_user(value, addr))
-		pt_error_return(regs, EFAULT);
+		return pt_error_return(regs, EFAULT);
 	regs->u_regs[UREG_I0] = 0;
 	regs->psr &= ~PSR_C;
 	regs->pc = regs->npc;
@@ -634,28 +634,15 @@ asmlinkage void do_ptrace(struct pt_regs *regs)
 		struct pt_regs *cregs = child->tss.kregs;
 		int rval;
 
-		if(put_user(cregs->psr, (&pregs->psr))) {
-			pt_error_return(regs, EFAULT);
-			return;
-		}
-		if(put_user(cregs->pc, (&pregs->pc))) {
-			pt_error_return(regs, EFAULT);
-			return;
-		}
-		if(put_user(cregs->npc, (&pregs->npc))) {
-			pt_error_return(regs, EFAULT);
-			return;
-		}
-		if(put_user(cregs->y, (&pregs->y))) {
-			pt_error_return(regs, EFAULT);
-			return;
-		}
-		for(rval = 1; rval < 16; rval++) {
-			if(put_user(cregs->u_regs[rval], (&pregs->u_regs[rval - 1]))) {
-				pt_error_return(regs, EFAULT);
-				return;
-			}
-		}
+		rval = verify_area(VERIFY_WRITE, pregs, sizeof(struct pt_regs));
+		if(rval)
+			return pt_error_return(regs, -rval);
+		__put_user(cregs->psr, (&pregs->psr));
+		__put_user(cregs->pc, (&pregs->pc));
+		__put_user(cregs->npc, (&pregs->npc));
+		__put_user(cregs->y, (&pregs->y));
+		for(rval = 1; rval < 16; rval++)
+			__put_user(cregs->u_regs[rval], (&pregs->u_regs[rval - 1]));
 		pt_succ_return(regs, 0);
 #ifdef DEBUG_PTRACE
 		printk ("PC=%x nPC=%x o7=%x\n", cregs->pc, cregs->npc, cregs->u_regs [15]);
@@ -672,22 +659,13 @@ asmlinkage void do_ptrace(struct pt_regs *regs)
 		/* Must be careful, tracing process can only set certain
 		 * bits in the psr.
 		 */
-		if(get_user(psr, (&pregs->psr))) {
-			pt_error_return(regs, EFAULT);
-			return;
-		}
-		if(get_user(pc, (&pregs->pc))) {
-			pt_error_return(regs, EFAULT);
-			return;
-		}
-		if(get_user(npc, (&pregs->npc))) {
-			pt_error_return(regs, EFAULT);
-			return;
-		}
-		if(get_user(y, (&pregs->y))) {
-			pt_error_return(regs, EFAULT);
-			return;
-		}
+		i = verify_area(VERIFY_READ, pregs, sizeof(struct pt_regs));
+		if(i)
+			return pt_error_return(regs, -i);
+		__get_user(psr, (&pregs->psr));
+		__get_user(pc, (&pregs->pc));
+		__get_user(npc, (&pregs->npc));
+		__get_user(y, (&pregs->y));
 		psr &= PSR_ICC;
 		cregs->psr &= ~PSR_ICC;
 		cregs->psr |= psr;
@@ -696,12 +674,8 @@ asmlinkage void do_ptrace(struct pt_regs *regs)
 			cregs->npc =npc;
 		}
 		cregs->y = y;
-		for(i = 1; i < 16; i++) {
-			if(get_user(cregs->u_regs[i], (&pregs->u_regs[i-1]))) {
-				pt_error_return(regs, EFAULT);
-				return;
-			}
-		}
+		for(i = 1; i < 16; i++)
+			__get_user(cregs->u_regs[i], (&pregs->u_regs[i-1]));
 		pt_succ_return(regs, 0);
 		return;
 	}
@@ -720,30 +694,19 @@ asmlinkage void do_ptrace(struct pt_regs *regs)
 		} *fps = (struct fps *) addr;
 		int i;
 
-		for(i = 0; i < 32; i++) {
-			if(put_user(child->tss.float_regs[i], (&fps->regs[i]))) {
-				pt_error_return(regs, EFAULT);
-				return;
-			}
-		}
-		if(put_user(child->tss.fsr, (&fps->fsr))) {
-			pt_error_return(regs, EFAULT);
-			return;
-		}
-		if(put_user(child->tss.fpqdepth, (&fps->fpqd))) {
-			pt_error_return(regs, EFAULT);
-			return;
-		}
-		if(put_user(0, (&fps->flags)) || put_user(0, (&fps->extra))) {
-			pt_error_return(regs, EFAULT);
-			return;
-		}
+		i = verify_area(VERIFY_WRITE, fps, sizeof(struct fps));
+		if(i)
+			return pt_error_return(regs, -i);
+		for(i = 0; i < 32; i++)
+			__put_user(child->tss.float_regs[i], (&fps->regs[i]));
+		__put_user(child->tss.fsr, (&fps->fsr));
+		__put_user(child->tss.fpqdepth, (&fps->fpqd));
+		__put_user(0, (&fps->flags));
+		__put_user(0, (&fps->extra));
 		for(i = 0; i < 16; i++) {
-			if(put_user(child->tss.fpqueue[i].insn_addr, (&fps->fpq[i].insnaddr)) ||
-			   put_user(child->tss.fpqueue[i].insn, (&fps->fpq[i].insn))) {
-				pt_error_return(regs, EFAULT);
-				return;
-			}
+			__put_user(child->tss.fpqueue[i].insn_addr,
+				   (&fps->fpq[i].insnaddr));
+			__put_user(child->tss.fpqueue[i].insn, (&fps->fpq[i].insn));
 		}
 		pt_succ_return(regs, 0);
 		return;
@@ -763,21 +726,16 @@ asmlinkage void do_ptrace(struct pt_regs *regs)
 		} *fps = (struct fps *) addr;
 		int i;
 
-		if(copy_from_user(&child->tss.float_regs[0], &fps->regs[0], (32 * 4))) {
-			pt_error_return(regs, EFAULT);
-			return;
-		}
-		if(get_user(child->tss.fsr, (&fps->fsr)) ||
-		   get_user(child->tss.fpqdepth, (&fps->fpqd))) {
-			pt_error_return(regs, EFAULT);
-			return;
-		}
+		i = verify_area(VERIFY_READ, fps, sizeof(struct fps));
+		if(i)
+			return pt_error_return(regs, -i);
+		copy_from_user(&child->tss.float_regs[0], &fps->regs[0], (32 * 4));
+		__get_user(child->tss.fsr, (&fps->fsr));
+		__get_user(child->tss.fpqdepth, (&fps->fpqd));
 		for(i = 0; i < 16; i++) {
-			if(get_user(child->tss.fpqueue[i].insn_addr, (&fps->fpq[i].insnaddr)) ||
-			   get_user(child->tss.fpqueue[i].insn, (&fps->fpq[i].insn))) {
-				pt_error_return(regs, EFAULT);
-				return;
-			}
+			__get_user(child->tss.fpqueue[i].insn_addr,
+				   (&fps->fpq[i].insnaddr));
+			__get_user(child->tss.fpqueue[i].insn, (&fps->fpq[i].insn));
 		}
 		pt_succ_return(regs, 0);
 		return;
@@ -790,16 +748,14 @@ asmlinkage void do_ptrace(struct pt_regs *regs)
 		unsigned char tmp;
 		int res, len = data;
 
+		res = verify_area(VERIFY_WRITE, dest, len);
+		if(res)
+			return pt_error_return(regs, -res);
 		while(len) {
 			res = read_byte(child, src, &tmp);
-			if(res < 0) {
-				pt_error_return(regs, -res);
-				return;
-			}
-			if(put_user(tmp, dest)) {
-				pt_error_return(regs, EFAULT);
-				return;
-			}
+			if(res < 0)
+				return pt_error_return(regs, -res);
+			__put_user(tmp, dest);
 			src++; dest++; len--;
 		}
 		pt_succ_return(regs, 0);
@@ -812,18 +768,16 @@ asmlinkage void do_ptrace(struct pt_regs *regs)
 		unsigned long dest = addr;
 		int res, len = data;
 
+		res = verify_area(VERIFY_READ, src, len);
+		if(res)
+			return pt_error_return(regs, -res);
 		while(len) {
 			unsigned long tmp;
 
-			if(get_user(tmp, src)) {
-				pt_error_return(regs, EFAULT);
-				return;
-			}
+			__get_user(tmp, src);
 			res = write_byte(child, dest, tmp);
-			if(res < 0) {
-				pt_error_return(regs, -res);
-				return;
-			}
+			if(res < 0)
+				return pt_error_return(regs, -res);
 			src++; dest++; len--;
 		}
 		pt_succ_return(regs, 0);

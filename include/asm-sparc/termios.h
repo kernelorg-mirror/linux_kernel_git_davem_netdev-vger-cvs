@@ -1,4 +1,4 @@
-/* $Id: termios.h,v 1.19 1996-08-29 09:48:56 davem Exp $ */
+/* $Id: termios.h,v 1.20 1996-10-31 00:59:54 davem Exp $ */
 #ifndef _SPARC_TERMIOS_H
 #define _SPARC_TERMIOS_H
 
@@ -119,25 +119,31 @@ extern __inline__ void trans_to_termio(struct termios * termios,
 	}
 }
 
-extern __inline__ void termios_to_userland(struct termios *dest, struct termios *source)
-{
-	dest->c_iflag = source->c_iflag;
-	dest->c_oflag = source->c_oflag;
-	dest->c_cflag = source->c_cflag;
-	dest->c_lflag = source->c_lflag;
-	dest->c_line  = source->c_line;
-	memcpy(dest->c_cc, source->c_cc, NCCS);
-	if (!(source->c_lflag & ICANON)){
-		dest->c_cc [_VMIN] = source->c_cc [VMIN];
-		dest->c_cc [_VTIME] = source->c_cc [VTIME];
-	} else {
-		dest->c_cc [VEOF]  = source->c_cc [VEOF];
-		dest->c_cc [VEOL]  = source->c_cc [VEOL];
-	}
-}
+/* Note that in this case DEST is a user buffer and thus the checking
+ * and this ugly macro to avoid header file problems.
+ */
+#define termios_to_userland(d, s) \
+do { \
+	struct termios *dest = (d); \
+	struct termios *source = (s); \
+	put_user(source->c_iflag, &dest->c_iflag); \
+	put_user(source->c_oflag, &dest->c_oflag); \
+	put_user(source->c_cflag, &dest->c_cflag); \
+	put_user(source->c_lflag, &dest->c_lflag); \
+	put_user(source->c_line, &dest->c_line); \
+	copy_to_user(dest->c_cc, source->c_cc, NCCS); \
+	if (!(source->c_lflag & ICANON)){ \
+		put_user(source->c_cc[VMIN], &dest->c_cc[_VMIN]); \
+		put_user(source->c_cc[VTIME], &dest->c_cc[_VTIME]); \
+	} else { \
+		put_user(source->c_cc[VEOF], &dest->c_cc[VEOF]); \
+		put_user(source->c_cc[VEOL], &dest->c_cc[VEOL]); \
+	} \
+} while(0)
 
-/*
- * termios to termios handling SunOS overloading of eof,eol/vmin,vtime
+/* termios to termios handling SunOS overloading of eof,eol/vmin,vtime
+ * In this case we are only working with kernel buffers so direct
+ * accesses are ok.
  */
 extern __inline__ void termios_from_userland(struct termios * source,
 					     struct termios * dest)
@@ -147,7 +153,7 @@ extern __inline__ void termios_from_userland(struct termios * source,
 	dest->c_cflag = source->c_cflag;
 	dest->c_lflag = source->c_lflag;
 	dest->c_line  = source->c_line;
-	memcpy (dest->c_cc, source->c_cc, NCCS);
+	memcpy(dest->c_cc, source->c_cc, NCCS);
 	if (dest->c_lflag & ICANON){
 		dest->c_cc [VEOF] = source->c_cc [VEOF];
 		dest->c_cc [VEOL] = source->c_cc [VEOL];

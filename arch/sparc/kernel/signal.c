@@ -1,4 +1,4 @@
-/*  $Id: signal.c,v 1.56 1996-10-30 05:46:46 davem Exp $
+/*  $Id: signal.c,v 1.57 1996-10-31 00:59:01 davem Exp $
  *  linux/arch/sparc/kernel/signal.c
  *
  *  Copyright (C) 1991, 1992  Linus Torvalds
@@ -35,8 +35,7 @@ asmlinkage int do_signal(unsigned long oldmask, struct pt_regs * regs,
 extern void instruction_dump (unsigned long *pc);
 #endif
 
-/*
- * atomically swap in the new signal mask, and wait for a signal.
+/* atomically swap in the new signal mask, and wait for a signal.
  * This is really tricky on the Sparc, watch out...
  */
 asmlinkage inline void _sigpause_common(unsigned int set, struct pt_regs *regs)
@@ -79,52 +78,42 @@ asmlinkage void do_sigsuspend (struct pt_regs *regs)
 
 asmlinkage void do_sigreturn(struct pt_regs *regs)
 {
-	struct sigcontext *u_scptr =
+	struct sigcontext *scptr =
 		(struct sigcontext *) regs->u_regs[UREG_I0];
-	struct sigcontext k_sigctx;
-	struct sigcontext *scptr = &k_sigctx;
+	unsigned long pc, npc, psr;
 
 	synchronize_user_stack();
 
 	/* Check sanity of the user arg. */
-	if(((((unsigned long) u_scptr)) & 0x3) ||
-	   copy_from_user(scptr, u_scptr, sizeof(struct sigcontext))) {
+	if(verify_area(VERIFY_READ, scptr, sizeof(struct sigcontext)) ||
+	   (((unsigned long) scptr) & 3)) {
 		printk("%s [%d]: do_sigreturn, scptr is invalid at "
 		       "pc<%08lx> scptr<%p>\n",
 		       current->comm, current->pid, regs->pc, scptr);
 		do_exit(SIGSEGV);
 	}
-
-	if((scptr->sigc_pc | scptr->sigc_npc) & 3)
+	__get_user(pc, &scptr->sigc_pc);
+	__get_user(npc, &scptr->sigc_npc);
+	if((pc | npc) & 3)
 		do_exit(SIGSEGV); /* Nice try. */
 
-	current->blocked = scptr->sigc_mask & _BLOCKABLE;
-	current->tss.sstk_info.cur_status = (scptr->sigc_onstack & 1);
-	regs->pc = scptr->sigc_pc;
-	regs->npc = scptr->sigc_npc;
-	regs->u_regs[UREG_FP] = scptr->sigc_sp;
-	regs->u_regs[UREG_I0] = scptr->sigc_o0;
-	regs->u_regs[UREG_G1] = scptr->sigc_g1;
+	__get_user(current->blocked, &scptr->sigc_mask);
+	current->blocked &= _BLOCKABLE;
+	__get_user(current->tss.sstk_info.cur_status, &scptr->sigc_onstack);
+	current->tss.sstk_info.cur_status &= 1;
+	regs->pc = pc;
+	regs->npc = npc;
+	__get_user(regs->u_regs[UREG_FP], &scptr->sigc_sp);
+	__get_user(regs->u_regs[UREG_I0], &scptr->sigc_o0);
+	__get_user(regs->u_regs[UREG_G1], &scptr->sigc_g1);
 
 	/* User can only change condition codes in %psr. */
+	__get_user(psr, &scptr->sigc_psr);
 	regs->psr &= ~(PSR_ICC);
-	regs->psr |= (scptr->sigc_psr & PSR_ICC);
+	regs->psr |= (psr & PSR_ICC);
 }
 
-/* Checks if the fp is valid */
-int invalid_frame_pointer (void *fp, int fplen)
-{
-	if ((((unsigned long) fp) & 7) ||
-	   (((unsigned long) fp) >= PAGE_OFFSET) ||
-	   ((sparc_cpu_model == sun4 || sparc_cpu_model == sun4c) &&
-	    ((unsigned long) fp < 0xe0000000 && (unsigned long) fp >= 0x20000000)))
-		return 1;
-	
-	return 0;
-}
-
-/*
- * Set up a signal frame... Make the stack look the way SunOS
+/* Set up a signal frame... Make the stack look the way SunOS
  * expects it to look which is basically:
  *
  * ---------------------------------- <-- %sp at signal time
@@ -147,6 +136,18 @@ struct signal_sframe {
 /* To align the structure properly. */
 #define SF_ALIGNEDSZ  (((sizeof(struct signal_sframe) + 7) & (~7)))
 
+/* Checks if the fp is valid */
+int invalid_frame_pointer (void *fp, int fplen)
+{
+	if ((((unsigned long) fp) & 7) ||
+	    !__access_ok((unsigned long)fp, fplen) ||
+	    ((sparc_cpu_model == sun4 || sparc_cpu_model == sun4c) &&
+	     ((unsigned long) fp < 0xe0000000 && (unsigned long) fp >= 0x20000000)))
+		return 1;
+	
+	return 0;
+}
+
 static inline void
 setup_frame(struct sigaction *sa, unsigned long pc, unsigned long npc,
 	    struct pt_regs *regs, int signr, unsigned long oldmask)
@@ -160,7 +161,7 @@ setup_frame(struct sigaction *sa, unsigned long pc, unsigned long npc,
 	sframep = (struct signal_sframe *) regs->u_regs[UREG_FP];
 	sframep = (struct signal_sframe *) (((unsigned long) sframep)-SF_ALIGNEDSZ);
 	if (invalid_frame_pointer (sframep, sizeof(*sframep))){
-#if 0 /* fills up the console logs... */
+#if 0 /* fills up the console logs during crashme runs, yuck... */
 		printk("%s [%d]: User has trashed signal stack\n",
 		       current->comm, current->pid);
 		printk("Sigstack ptr %p handler at pc<%08lx> for sig<%d>\n",
@@ -175,15 +176,16 @@ setup_frame(struct sigaction *sa, unsigned long pc, unsigned long npc,
 
 	sc = &sframep->sig_context;
 
-	put_user(old_status, &sc->sigc_onstack);
-	put_user(oldmask, &sc->sigc_mask);
-	put_user(regs->u_regs[UREG_FP], &sc->sigc_sp);
-	put_user(pc, &sc->sigc_pc);
-	put_user(npc, &sc->sigc_npc);
-	put_user(regs->psr, &sc->sigc_psr);
-	put_user(regs->u_regs[UREG_G1], &sc->sigc_g1);
-	put_user(regs->u_regs[UREG_I0], &sc->sigc_o0);
-	put_user(current->tss.w_saved, &sc->sigc_oswins);
+	/* We've already made sure frame pointer isn't in kernel space... */
+	__put_user(old_status, &sc->sigc_onstack);
+	__put_user(oldmask, &sc->sigc_mask);
+	__put_user(regs->u_regs[UREG_FP], &sc->sigc_sp);
+	__put_user(pc, &sc->sigc_pc);
+	__put_user(npc, &sc->sigc_npc);
+	__put_user(regs->psr, &sc->sigc_psr);
+	__put_user(regs->u_regs[UREG_G1], &sc->sigc_g1);
+	__put_user(regs->u_regs[UREG_I0], &sc->sigc_o0);
+	__put_user(current->tss.w_saved, &sc->sigc_oswins);
 	if(current->tss.w_saved)
 		for(window = 0; window < current->tss.w_saved; window++) {
 			sc->sigc_spbuf[window] =
@@ -197,19 +199,19 @@ setup_frame(struct sigaction *sa, unsigned long pc, unsigned long npc,
 		       sizeof(struct reg_window));
 
 	current->tss.w_saved = 0; /* So process is allowed to execute. */
-	put_user(signr, &sframep->sig_num);
+	__put_user(signr, &sframep->sig_num);
 	if(signr == SIGSEGV ||
 	   signr == SIGILL ||
 	   signr == SIGFPE ||
 	   signr == SIGBUS ||
 	   signr == SIGEMT) {
-		put_user(current->tss.sig_desc, &sframep->sig_code);
-		put_user(current->tss.sig_address, &sframep->sig_address);
+		__put_user(current->tss.sig_desc, &sframep->sig_code);
+		__put_user(current->tss.sig_address, &sframep->sig_address);
 	} else {
-		put_user(0, &sframep->sig_code);
-		put_user(0, &sframep->sig_address);
+		__put_user(0, &sframep->sig_code);
+		__put_user(0, &sframep->sig_address);
 	}
-	put_user(sc, &sframep->sig_scptr);
+	__put_user(sc, &sframep->sig_scptr);
 	regs->u_regs[UREG_FP] = (unsigned long) sframep;
 	regs->pc = (unsigned long) sa->sa_handler;
 	regs->npc = (regs->pc + 4);
@@ -254,30 +256,30 @@ setup_svr4_frame(struct sigaction *sa, unsigned long pc, unsigned long npc,
 	 * sc->sigc_onstack = old_status;
 	 * anyways, it does not look like it is used for anything at all.
 	 */
-	put_user(oldmask, &uc->sigmask.sigbits [0]);
+	__put_user(oldmask, &uc->sigmask.sigbits [0]);
 
 	/* Store registers */
-	put_user(regs->pc, &((*gr) [SVR4_PC]));
-	put_user(regs->npc, &((*gr) [SVR4_NPC]));
-	put_user(regs->psr, &((*gr) [SVR4_PSR]));
-	put_user(regs->y, &((*gr) [SVR4_Y]));
+	__put_user(regs->pc, &((*gr) [SVR4_PC]));
+	__put_user(regs->npc, &((*gr) [SVR4_NPC]));
+	__put_user(regs->psr, &((*gr) [SVR4_PSR]));
+	__put_user(regs->y, &((*gr) [SVR4_Y]));
 	
 	/* Copy g [1..7] and o [0..7] registers */
 	copy_to_user(&(*gr)[SVR4_G1], &regs->u_regs [UREG_G1], sizeof (uint) * 7);
 	copy_to_user(&(*gr)[SVR4_O0], &regs->u_regs [UREG_I0], sizeof (uint) * 8);
 
 	/* Setup sigaltstack, FIXME */
-	put_user(0xdeadbeef, &uc->stack.sp);
-	put_user(0, &uc->stack.size);
-	put_user(0, &uc->stack.flags);	/* Possible: ONSTACK, DISABLE */
+	__put_user(0xdeadbeef, &uc->stack.sp);
+	__put_user(0, &uc->stack.size);
+	__put_user(0, &uc->stack.flags);	/* Possible: ONSTACK, DISABLE */
 
 	/* Save the currently window file: */
 
 	/* 1. Link sfp->uc->gwins to our windows */
-	put_user(gw, &mc->gwin);
+	__put_user(gw, &mc->gwin);
 	    
 	/* 2. Number of windows to restore at setcontext (): */
-	put_user(current->tss.w_saved, &gw->count);
+	__put_user(current->tss.w_saved, &gw->count);
 
 	/* 3. Save each valid window
 	 *    Currently, it makes a copy of the windows from the kernel copy.
@@ -291,9 +293,9 @@ setup_svr4_frame(struct sigaction *sa, unsigned long pc, unsigned long npc,
 	 *    to flush the user windows.
 	 */
 	for(window = 0; window < current->tss.w_saved; window++) {
-		put_user((int *) &(gw->win [window]), &gw->winptr [window]);
+		__put_user((int *) &(gw->win [window]), &gw->winptr [window]);
 		copy_to_user(&gw->win [window], &current->tss.reg_window [window], sizeof (svr4_rwindow_t));
-		put_user(0, gw->winptr [window]);
+		__put_user(0, gw->winptr [window]);
 	}
 
 	/* 4. We just pay attention to the gw->count field on setcontext */
@@ -304,8 +306,8 @@ setup_svr4_frame(struct sigaction *sa, unsigned long pc, unsigned long npc,
 	 * that much currently, should use those that David already
 	 * is providing with tss.sig_desc
 	 */
-	put_user(signr, &si->siginfo.signo);
-	put_user(SVR4_SINOINFO, &si->siginfo.code);
+	__put_user(signr, &si->siginfo.signo);
+	__put_user(SVR4_SINOINFO, &si->siginfo.code);
 
 	regs->u_regs[UREG_FP] = (unsigned long) sfp;
 	regs->pc = (unsigned long) sa->sa_handler;
@@ -315,10 +317,10 @@ setup_svr4_frame(struct sigaction *sa, unsigned long pc, unsigned long npc,
 	if (regs->u_regs [14]){
 		struct reg_window *rw = (struct reg_window *) regs->u_regs [14];
 
-		put_user(signr, &rw->ins [0]);
-		put_user(si, &rw->ins [1]);
-		put_user(uc, &rw->ins [2]);
-		put_user(sfp, &rw->ins [6]);	/* frame pointer */
+		__put_user(signr, &rw->ins [0]);
+		__put_user(si, &rw->ins [1]);
+		__put_user(uc, &rw->ins [2]);
+		__put_user(sfp, &rw->ins [6]);	/* frame pointer */
 #if 0
 		regs->u_regs[UREG_I0] = signr;
 		regs->u_regs[UREG_I1] = (uint) si;
@@ -346,22 +348,22 @@ svr4_getcontext (svr4_ucontext_t *uc, struct pt_regs *regs)
 	gr = &mc->greg;
 	
 	/* We only have < 32 signals, fill the first slot only */
-	put_user(current->sig->action->sa_mask, &uc->sigmask.sigbits [0]);
+	__put_user(current->sig->action->sa_mask, &uc->sigmask.sigbits [0]);
 
 	/* Store registers */
-	put_user(regs->pc, &uc->mcontext.greg [SVR4_PC]);
-	put_user(regs->npc, &uc->mcontext.greg [SVR4_NPC]);
-	put_user(regs->psr, &uc->mcontext.greg [SVR4_PSR]);
-        put_user(regs->y, &uc->mcontext.greg [SVR4_Y]);
+	__put_user(regs->pc, &uc->mcontext.greg [SVR4_PC]);
+	__put_user(regs->npc, &uc->mcontext.greg [SVR4_NPC]);
+	__put_user(regs->psr, &uc->mcontext.greg [SVR4_PSR]);
+        __put_user(regs->y, &uc->mcontext.greg [SVR4_Y]);
 	
 	/* Copy g [1..7] and o [0..7] registers */
 	copy_to_user(&(*gr)[SVR4_G1], &regs->u_regs [UREG_G1], sizeof (uint) * 7);
 	copy_to_user(&(*gr)[SVR4_O0], &regs->u_regs [UREG_I0], sizeof (uint) * 8);
 
 	/* Setup sigaltstack, FIXME */
-	put_user(0xdeadbeef, &uc->stack.sp);
-	put_user(0, &uc->stack.size);
-	put_user(0, &uc->stack.flags);	/* Possible: ONSTACK, DISABLE */
+	__put_user(0xdeadbeef, &uc->stack.sp);
+	__put_user(0, &uc->stack.size);
+	__put_user(0, &uc->stack.flags);	/* Possible: ONSTACK, DISABLE */
 
 	/* The register file is not saved
 	 * we have already stuffed all of it with sync_user_stack
@@ -391,21 +393,26 @@ asmlinkage int svr4_setcontext (svr4_ucontext_t *c, struct pt_regs *regs)
 		do_exit (SIGSEGV);
 	}
 
+	if(!__access_ok((unsigned long)c, sizeof(*c))) {
+		/* Miguel, add nice debugging msg _here_. ;-) */
+		do_exit(SIGSEGV);
+	}
+
 	/* Check for valid PC and nPC */
 	gr = &c->mcontext.greg;
-	get_user(pc, &((*gr)[SVR4_PC]));
-	get_user(npc, &((*gr)[SVR4_NPC]));
+	__get_user(pc, &((*gr)[SVR4_PC]));
+	__get_user(npc, &((*gr)[SVR4_NPC]));
 	if((pc | npc) & 3) {
 	        printk ("setcontext, PC or nPC were bogus\n");
 		do_exit (SIGSEGV);
 	}
 	/* Retrieve information from passed ucontext */
-	get_user(current->blocked, &c->sigmask.sigbits [0]);
+	__get_user(current->blocked, &c->sigmask.sigbits [0]);
 	current->blocked &= _BLOCKABLE;
-	get_user(regs->pc, &((*gr) [SVR4_PC]));
-	get_user(regs->npc, &((*gr) [SVR4_NPC]));
-	get_user(regs->y, &((*gr) [SVR4_Y]));
-	get_user(psr, &((*gr) [SVR4_PSR]));
+	regs->pc = pc;
+	regs->npc = npc;
+	__get_user(regs->y, &((*gr) [SVR4_Y]));
+	__get_user(psr, &((*gr) [SVR4_PSR]));
 	regs->psr &= ~(PSR_ICC);
 	regs->psr |= (psr & PSR_ICC);
 

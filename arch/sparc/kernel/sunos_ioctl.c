@@ -1,4 +1,4 @@
-/* $Id: sunos_ioctl.c,v 1.25 1996-10-30 05:46:49 davem Exp $
+/* $Id: sunos_ioctl.c,v 1.26 1996-10-31 00:59:06 davem Exp $
  * sunos_ioctl.c: The Linux Operating system: SunOS ioctl compatibility.
  * 
  * Copyright (C) 1995 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -32,7 +32,7 @@ extern asmlinkage int sys_setsid(void);
 asmlinkage int sunos_ioctl (int fd, unsigned long cmd, unsigned long arg)
 {
 	struct file *filp;
-	int foo;
+	int ret;
 
 	if (fd >= NR_OPEN || !(filp = current->files->fd [fd]))
 		return -EBADF;
@@ -40,14 +40,17 @@ asmlinkage int sunos_ioctl (int fd, unsigned long cmd, unsigned long arg)
 	/* First handle an easy compat. case for tty ldisc. */
 	if(cmd == TIOCSETD) {
 		int *p, ntty = N_TTY;
-		int tmp;
+		int tmp, oldfs;
 
 		p = (int *) arg;
 		if(get_user(tmp, p))
 			return -EFAULT;
 		if(tmp == 2) {
-			foo = sys_ioctl(fd, cmd, (int) &ntty);
-			return (foo == -EINVAL ? -EOPNOTSUPP : foo);
+			oldfs = get_fs();
+			set_fs(KERNEL_DS);
+			ret = sys_ioctl(fd, cmd, (int) &ntty);
+			set_fs(oldfs);
+			return (ret == -EINVAL ? -EOPNOTSUPP : ret);
 		}
 	}
 
@@ -144,15 +147,15 @@ asmlinkage int sunos_ioctl (int fd, unsigned long cmd, unsigned long arg)
 		ptr = (int *) arg;
 		if(get_user(oldval, ptr))
 			return -EFAULT;
-		foo = sys_ioctl(fd, cmd, arg);
-		get_user(newval, ptr);
+		ret = sys_ioctl(fd, cmd, arg);
+		__get_user(newval, ptr);
 		if(newval == -1) {
-			put_user(oldval, ptr);
-			foo = -EIO;
+			__put_user(oldval, ptr);
+			ret = -EIO;
 		}
-		if(foo == -ENOTTY)
-			foo = -EIO;
-		return foo;
+		if(ret == -ENOTTY)
+			ret = -EIO;
+		return ret;
 	}
 
 	case _IOR('t', 119, int): {
@@ -160,16 +163,17 @@ asmlinkage int sunos_ioctl (int fd, unsigned long cmd, unsigned long arg)
 
 		cmd = TIOCGPGRP;
 		ptr = (int *) arg;
-		get_user(oldval, ptr);
-		foo = sys_ioctl(fd, cmd, arg);
-		get_user(newval, ptr);
+		if(get_user(oldval, ptr))
+			return -EFAULT;
+		ret = sys_ioctl(fd, cmd, arg);
+		__get_user(newval, ptr);
 		if(newval == -1) {
-			put_user(oldval, ptr);
-			foo = -EIO;
+			__put_user(oldval, ptr);
+			ret = -EIO;
 		}
-		if(foo == -ENOTTY)
-			foo = -EIO;
-		return foo;
+		if(ret == -ENOTTY)
+			ret = -EIO;
+		return ret;
 	}
 	}
 
@@ -179,9 +183,9 @@ asmlinkage int sunos_ioctl (int fd, unsigned long cmd, unsigned long arg)
 	}
 #endif
 
-	foo = sys_ioctl(fd, cmd, arg);
+	ret = sys_ioctl(fd, cmd, arg);
 	/* so stupid... */
-	return (foo == -EINVAL ? -EOPNOTSUPP : foo);
+	return (ret == -EINVAL ? -EOPNOTSUPP : ret);
 }
 
 

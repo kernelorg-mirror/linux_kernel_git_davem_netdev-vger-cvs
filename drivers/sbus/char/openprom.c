@@ -66,7 +66,7 @@ static int copyin(struct openpromio *info, struct openpromio **opp_p)
 	if (!info || !opp_p)
 		return -EFAULT;
 
-	if(copy_from_user(&bufsize, &info->oprom_size, sizeof(int)));
+	if(get_user(bufsize, &info->oprom_size))
 		return -EFAULT;
 
 	if (bufsize == 0 || bufsize > OPROMMAXPARAM)
@@ -105,10 +105,7 @@ static int getstrings(struct openpromio *info, struct openpromio **opp_p)
 			kfree(*opp_p);
 			return -EFAULT;
 		}
-		if(get_user(c, &info->oprom_array[bufsize])) {
-			kfree(*opp_p);
-			return -EFAULT;
-		}
+		__get_user(c, &info->oprom_array[bufsize]);
 		if (c == '\0')
 			n++;
 		(*opp_p)->oprom_array[bufsize++] = c;
@@ -125,13 +122,8 @@ static int getstrings(struct openpromio *info, struct openpromio **opp_p)
  */
 static int copyout(void *info, struct openpromio *opp, int len)
 {
-	int error;
-
-	error = verify_area(VERIFY_WRITE, info, len);
-	if (error)
-		return error;
-
-	copy_to_user(info, (void *)opp, len);
+	if(copy_to_user(info, (void *)opp, len))
+		return -EFAULT;
 	return 0;
 }
 

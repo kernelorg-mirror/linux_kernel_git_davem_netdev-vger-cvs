@@ -1,4 +1,4 @@
-/* $Id: sys_sunos.c,v 1.59 1996-10-30 05:46:53 davem Exp $
+/* $Id: sys_sunos.c,v 1.60 1996-10-31 00:59:11 davem Exp $
  * sys_sunos.c: SunOS specific syscall compatibility support.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -280,10 +280,12 @@ asmlinkage int sunos_mincore(unsigned long addr, unsigned long len, char *array)
 	unsigned long limit;
 	int num_pages, pnum;
 
-	if(addr & (PAGE_SIZE - 1))
+	if(addr & ~(PAGE_MASK))
 		return -EINVAL;
 
 	num_pages = (len / PAGE_SIZE);
+	if(verify_area(VERIFY_WRITE, array, num_pages))
+		return -EFAULT;
 	if((addr >= PAGE_OFFSET) || ((addr + len) > PAGE_OFFSET))
 		return -ENOMEM; /* I'm sure you're curious about kernel mappings.. */
 
@@ -300,8 +302,7 @@ asmlinkage int sunos_mincore(unsigned long addr, unsigned long len, char *array)
 		if(pte_none(*ptep))
 			return -ENOMEM; /* As per SunOS manpage */
 		/* Page in core or Swapped page? */
-		if(put_user((pte_present(*ptep) ? 1 : 0), &array[pnum]))
-			return -EFAULT;
+		__put_user((pte_present(*ptep) ? 1 : 0), &array[pnum]);
 	}
 	return 0; /* Success... I think... */
 }
@@ -525,8 +526,7 @@ asmlinkage int sunos_nosys(void)
 {
 	struct pt_regs *regs;
 
-	regs = (struct pt_regs *) (current->saved_kernel_stack +
-				   sizeof(struct reg_window));
+	regs = current->tss.kregs;
 	current->tss.sig_address = regs->pc;
 	current->tss.sig_desc = regs->u_regs[UREG_G1];
 	send_sig(SIGSYS, current, 1);
@@ -993,7 +993,7 @@ repeat:
 		if (fds->revents) {
 			fdcount++;
 		}
-		put_user(fds->revents, &ufds->revents);
+		__put_user(fds->revents, &ufds->revents);
 	}
 	kfree(fds1);
 	current->timeout = 0;

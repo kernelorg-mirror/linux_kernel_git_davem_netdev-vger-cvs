@@ -1,4 +1,4 @@
-/* $Id: sunfb.c,v 1.14 1996-10-30 05:51:56 davem Exp $
+/* $Id: sunfb.c,v 1.15 1996-10-31 00:59:43 davem Exp $
  * sunfb.c: Sun generic frame buffer support.
  *
  * Copyright (C) 1995, 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -77,22 +77,22 @@ fb_ioctl (struct inode *inode, struct file *file, uint cmd, unsigned long arg)
 	case FBIOGTYPE:		/* return frame buffer type */
 		i = verify_area (VERIFY_WRITE, (void *) arg, sizeof (struct fbtype));
 		if (i) return i;
-		*(struct fbtype *)arg = (fb->type);
+		copy_to_user((struct fbtype *)arg, &fb->type, sizeof(struct fbtype));
 		break;
 	case FBIOGATTR:{
 		struct fbgattr *fba = (struct fbgattr *) arg;
 		
 		i = verify_area (VERIFY_WRITE, (void *) arg, sizeof (struct fbgattr));
 		if (i) return i;
-		fba->real_type = fb->real_type;
-		fba->owner = 0;
-		fba->fbtype = fb->type;
-		fba->sattr.flags = 0;
-		fba->sattr.emu_type = fb->type.fb_type;
-		fba->sattr.dev_specific [0] = -1;
-		fba->emu_types [0] = fb->type.fb_type;
+		__put_user(fb->real_type, &fba->real_type);
+		__put_user(0, &fba->owner);
+		copy_to_user(&fba->fbtype, &fb->type, sizeof(struct fbtype));
+		__put_user(0, &fba->sattr.flags);
+		__put_user(fb->type.fb_type, &fba->sattr.emu_type);
+		__put_user(-1, &fba->sattr.dev_specific[0]);
+		__put_user(fb->type.fb_type, &fba->emu_types[0]);
 		for (i = 1; i < 4; i++)
-			fba->emu_types [i] = fb->emulations [i];
+			put_user(fb->emulations[i], &fba->emu_types[i]);
 		break;
 	}
 	case FBIOSATTR:
@@ -105,7 +105,8 @@ fb_ioctl (struct inode *inode, struct file *file, uint cmd, unsigned long arg)
 		
  		if (fb == fbinfo && vt_cons[fg_console]->vc_mode == KD_TEXT)
  			break;
-		if (*(int *)arg){
+		__get_user(i, (int *)arg);
+		if (i){
 			if (!fb->blanked || !fb->unblank)
 				break;
 			if (!minor || (fb->open && fb->mmaped))
@@ -121,33 +122,35 @@ fb_ioctl (struct inode *inode, struct file *file, uint cmd, unsigned long arg)
 	case FBIOGVIDEO:
 		i = verify_area (VERIFY_WRITE, (void *) arg, sizeof (int));
 		if (i) return i;
-		*(int *) arg = fb->blanked;
+		__put_user(fb->blanked, (int *) arg);
 		break;
 	case FBIOGETCMAP: {
 		char *rp, *gp, *bp;
-		int end, count;
+		int end, count, index;
 
 		if (!fb->loadcmap)
 			return -EINVAL;
 		i = verify_area (VERIFY_READ, (void *) arg, sizeof (struct fbcmap));
 		if (i) return i;
 		cmap = (struct fbcmap *) arg;
-		count = cmap->count;
-		if ((cmap->index < 0) || (cmap->index > 255))
+		__get_user(count, &cmap->count);
+		__get_user(index, &cmap->index);
+		if ((index < 0) || (index > 255))
 			return -EINVAL;
-		if (cmap->index + count > 256)
+		if (index + count > 256)
 			count = 256 - cmap->index;
-		i = verify_area (VERIFY_WRITE, rp = cmap->red, cmap->count);
-		if (i) return i;
-		i = verify_area (VERIFY_WRITE, gp = cmap->green, cmap->count);
-		if (i) return i;
-		i = verify_area (VERIFY_WRITE, bp = cmap->blue, cmap->count);
-		if (i) return i;
-		end = cmap->index + count;
-		for (i = cmap->index; i < end; i++){
-			*rp++ = fb->color_map CM(i,0);
-			*gp++ = fb->color_map CM(i,1);
-			*bp++ = fb->color_map CM(i,2);
+		__get_user(rp, &cmap->red);
+		__get_user(gp, &cmap->green);
+		__get_user(bp, &cmap->blue);
+		if(verify_area (VERIFY_WRITE, rp, count))  return -EFAULT;
+		if(verify_area (VERIFY_WRITE, gp, count))  return -EFAULT;
+		if(verify_area (VERIFY_WRITE, bp, count))  return -EFAULT;
+		end = index + count;
+		for (i = index; i < end; i++){
+			__put_user(fb->color_map CM(i,0), rp);
+			__put_user(fb->color_map CM(i,1), gp);
+			__put_user(fb->color_map CM(i,2), bp);
+			rp++; gp++; bp++;
 		}
 		(*fb->loadcmap)(fb, cmap->index, count);
                 break;			
@@ -155,43 +158,46 @@ fb_ioctl (struct inode *inode, struct file *file, uint cmd, unsigned long arg)
 	}
 	case FBIOPUTCMAP: {	/* load color map entries */
 		char *rp, *gp, *bp;
-		int end, count;
+		int end, count, index;
 		
 		if (!fb->loadcmap)
 			return -EINVAL;
 		i = verify_area (VERIFY_READ, (void *) arg, sizeof (struct fbcmap));
 		if (i) return i;
 		cmap = (struct fbcmap *) arg;
-		count = cmap->count;
-		if ((cmap->index < 0) || (cmap->index > 255))
+		__get_user(count, &cmap->count);
+		__get_user(index, &cmap->index);
+		if ((index < 0) || (index > 255))
 			return -EINVAL;
-		if (cmap->index + count > 256)
+		if (index + count > 256)
 			count = 256 - cmap->index;
-		i = verify_area (VERIFY_READ, rp = cmap->red, cmap->count);
-		if (i) return i;
-		i = verify_area (VERIFY_READ, gp = cmap->green, cmap->count);
-		if (i) return i;
-		i = verify_area (VERIFY_READ, bp = cmap->blue, cmap->count);
-		if (i) return i;
+		__get_user(rp, &cmap->red);
+		__get_user(gp, &cmap->green);
+		__get_user(bp, &cmap->blue);
+		if(verify_area (VERIFY_READ, rp, cmap->count)) return -EFAULT;
+		if(verify_area (VERIFY_READ, gp, cmap->count)) return -EFAULT;
+		if(verify_area (VERIFY_READ, bp, cmap->count)) return -EFAULT;
 
-		end = cmap->index + count;
-		for (i = cmap->index; i < end; i++){
-			fb->color_map CM(i,0) = *rp++;
-			fb->color_map CM(i,1) = *gp++;
-			fb->color_map CM(i,2) = *bp++;
+		end = index + count;
+		for (i = index; i < end; i++){
+			__get_user(fb->color_map CM(i,0), rp);
+			__get_user(fb->color_map CM(i,1), gp);
+			__get_user(fb->color_map CM(i,2), bp);
+			rp++; gp++; bp++;
 		}
 		(*fb->loadcmap)(fb, cmap->index, count);
                 break;			
 	}
 
-	case FBIOGCURMAX:
+	case FBIOGCURMAX: {
+		struct fbcurpos *p = (struct fbcurpos *) arg;
 		if (!fb->setcursor) return -EINVAL;
-		i = verify_area (VERIFY_WRITE, (void *) arg, sizeof (struct fbcurpos));
-		if (i) return i;
-		((struct fbcurpos *) arg)->fbx = fb->cursor.hwsize.fbx;
-		((struct fbcurpos *) arg)->fby = fb->cursor.hwsize.fby;
+		if(verify_area (VERIFY_WRITE, p, sizeof (struct fbcurpos)))
+			return -EFAULT;
+		__put_user(fb->cursor.hwsize.fbx, &p->fbx);
+		__put_user(fb->cursor.hwsize.fby, &p->fby);
 		break;
-
+	}
 	case FBIOSCURSOR:
 		if (!fb->setcursor) return -EINVAL;
  		if (fb == fbinfo) {
