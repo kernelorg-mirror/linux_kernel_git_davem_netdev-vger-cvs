@@ -473,7 +473,7 @@ compute_imstt_regvals_ibm (struct fb_info_imstt *p, int xres, int yres)
 
 	switch (xres) {
 		case 640:
-			hes = 0x0008; heb = 0x0012; veb = 0x002a; htp = 12; vtp = 2;
+			hes = 0x0008; heb = 0x0012; veb = 0x002a; htp = 10; vtp = 2;
 			MHz = 30 /* .25 */ ;
 			break;
 		case 832:
