@@ -1,4 +1,4 @@
-/* $Id: math.c,v 1.6 1999-02-09 12:02:05 davem Exp $
+/* $Id: math.c,v 1.7 1999-02-10 14:16:26 davem Exp $
  * arch/sparc64/math-emu/math.c
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -80,6 +80,19 @@ static int record_exception(struct pt_regs *regs, int eflag)
 	/* Determine if this exception would have generated a trap. */
 	would_trap = (fsr & ((long)eflag << FSR_TEM_SHIFT)) != 0UL;
 
+	/* If trapping, we only want to signal one bit. */
+	if(would_trap != 0) {
+		eflag &= ((fsr & FSR_TEM_MASK) >> FSR_TEM_SHIFT);
+		if((eflag & (eflag - 1)) != 0) {
+			if(eflag & EFLAG_INVALID)
+				eflag = EFLAG_INVALID;
+			else if(eflag & EFLAG_DIVZERO)
+				eflag = EFLAG_DIVZERO;
+			else if(eflag & EFLAG_INEXACT)
+				eflag = EFLAG_INEXACT;
+		}
+	}
+
 	/* Set CEXC, here are the rules:
 	 *
 	 * 1) In general all FPU ops will set one and only one
@@ -88,7 +101,7 @@ static int record_exception(struct pt_regs *regs, int eflag)
 	 *
 	 * 2) As a special case, if an overflow or underflow
 	 *    is being signalled, AND the trap is not enabled
-	 *    in TEM, then CEXC inexact field shall also be set.
+	 *    in TEM, then the inexact field shall also be set.
 	 */
 	fsr &= ~(FSR_CEXC_MASK);
 	if(would_trap ||
@@ -253,6 +266,9 @@ int do_mathemu(struct pt_regs *regs, struct fpustate *f)
 		flags = func(rd, rs2, rs1);
 		if(flags != 0)
 			return record_exception(regs, flags);
+
+		/* Success and no exceptions detected. */
+		current->tss.xfsr[0] &= ~(FSR_CEXC_MASK);
 		regs->tpc = regs->tnpc;
 		regs->tnpc += 4;
 		return 1;
