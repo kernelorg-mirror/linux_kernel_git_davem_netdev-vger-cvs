@@ -25,11 +25,12 @@ extern void enable_irq(unsigned int);
 
 /*
  * This gets called from serial.c, which is now used on
- * powermacs as well as prep boxes.
+ * powermacs as well as prep/chrp boxes.
+ * Prep and chrp both have cascaded 8259 PICs.
  */
 static __inline__ int irq_cannonicalize(int irq)
 {
-	return ((is_prep && irq == 2) ? 9 : irq);
+	return (((is_prep || is_chrp) && irq == 2) ? 9 : irq);
 }
 
 
