@@ -6,12 +6,6 @@
 	.globl ROOT_DEV
 ROOT_DEV:
 	nop
-	.globl ___lock_kernel
-___lock_kernel:
-	nop
-	.globl ___unlock_kernel
-___unlock_kernel:
-	nop
 	.globl __memcpy
 __memcpy:
 	nop
