@@ -271,12 +271,14 @@ sparc_timer:
 	TRAP_WIN_CLEAN
 	sethi	%hi( C_LABEL(eintstack) ), %l7
 	or	%l7, %lo( C_LABEL(eintstack) ), %l7
-st0:	subcc	%fp, %l7, %g0
+st0:
+	subcc	%fp, %l7, %g0
 	bg,a	st3
 	sub	%l7, 0xb0, %sp
 	b	st3
 	sub	%fp, 0xb0, %sp
-st1: 	sethi	%hi( C_LABEL(current) ), %l6
+st1:
+	sethi	%hi( C_LABEL(current) ), %l6
 	ld	[%l6 + %lo( C_LABEL(current) )], %l6
 	ld	[%l6 + THREAD_WIM], %l5
 	and	%l0, 0x1f, %l7
@@ -286,19 +288,22 @@ st1: 	sethi	%hi( C_LABEL(current) ), %l6
 	sub	%l5, %l7, %l7
 	b	st5
 	sub	%l7, 0x1, %l5
-st4:	ld	[%l4 + %lo( C_LABEL(nwindowsm1) )], %l4
+st4:
+	ld	[%l4 + %lo( C_LABEL(nwindowsm1) )], %l4
 	sub	%l4, %l7, %l4
 	add	%l5, %l4, %l5
-st5:	st	%l5, [%l6 + THREAD_UWINDOWS]
+st5:
+	st	%l5, [%l6 + THREAD_UWINDOWS]
 	sethi	%hi( C_LABEL(eintstack) ), %l7
 	bz,a	st2
 	or	%l7, %lo( C_LABEL(eintstack) ), %l7
 	TRAP_WIN_CLEAN
 	sethi	%hi( C_LABEL(eintstack) ), %l7
 	or	%l7, %lo( C_LABEL(eintstack) ), %l7
-st2:	sub	%l7, 0xb0, %sp
-
-st3:	std	%g2, [%sp + C_STACK + PT_G2]
+st2:
+	sub	%l7, 0xb0, %sp
+st3:
+	std	%g2, [%sp + C_STACK + PT_G2]
 	or	%g0, %g1, %l7
 	rd	%y, %l6
 	std	%g4, [%sp + C_STACK + PT_G4]
@@ -345,12 +350,14 @@ stray_irq_entry:
 	TRAP_WIN_CLEAN
 	sethi	%hi( C_LABEL(eintstack) ), %l7
 	or	%l7, %lo( C_LABEL(eintstack) ), %l7
-tt0:	subcc	%fp, %l7, %g0
+tt0:
+	subcc	%fp, %l7, %g0
 	bg,a	tt3
 	sub	%l7, 0xb0, %sp
 	b	tt3
 	sub	%fp, 0xb0, %sp
-tt1: 	sethi	%hi( C_LABEL(current) ), %l6
+tt1:
+	sethi	%hi( C_LABEL(current) ), %l6
 	ld	[%l6 + %lo( C_LABEL(current) )], %l6
 	ld	[%l6 + THREAD_WIM], %l5
 	and	%l0, 0x1f, %l7
@@ -360,19 +367,22 @@ tt1: 	sethi	%hi( C_LABEL(current) ), %l6
 	sub	%l5, %l7, %l7
 	b	tt5
 	sub	%l7, 0x1, %l5
-tt4:	ld	[%l4 + %lo( C_LABEL(nwindowsm1) )], %l4
+tt4:
+	ld	[%l4 + %lo( C_LABEL(nwindowsm1) )], %l4
 	sub	%l4, %l7, %l4
 	add	%l5, %l4, %l5
-tt5:	st	%l5, [%l6 + THREAD_UWINDOWS]
+tt5:
+	st	%l5, [%l6 + THREAD_UWINDOWS]
 	sethi	%hi( C_LABEL(eintstack) ), %l7
 	bz,a	tt2
 	or	%l7, %lo( C_LABEL(eintstack) ), %l7
 	TRAP_WIN_CLEAN
 	sethi	%hi( C_LABEL(eintstack) ), %l7
 	or	%l7, %lo( C_LABEL(eintstack) ), %l7
-tt2:	sub	%l7, 0xb0, %sp
-
-tt3:	std	%g2, [%sp + C_STACK + PT_G2]
+tt2:
+	sub	%l7, 0xb0, %sp
+tt3:
+	std	%g2, [%sp + C_STACK + PT_G2]
 	or	%g0, %g1, %l7
 	rd	%y, %l6
 	std	%g4, [%sp + C_STACK + PT_G4]
@@ -413,7 +423,7 @@ tt3:	std	%g2, [%sp + C_STACK + PT_G2]
 	.align 4
 	.globl spill_window_entry
 spill_window_entry:
-	andcc	%l0, 0x40, %g0		! see if this is a user window fill
+	andcc	%l0, PSR_PS, %g0	! see if this is a user window fill
 	bz,a	spill_from_user
 	nop
 
@@ -438,10 +448,12 @@ spill_from_user:
 	sub	%l5, %l3, %l3
 	b	2f
 	sub	%l3, 0x1, %l5
-1:	ld	[%l4 + %lo( C_LABEL(nwindowsm1) )], %l4
+1:
+	ld	[%l4 + %lo( C_LABEL(nwindowsm1) )], %l4
 	sub	%l4, %l3, %l4
 	add	%l5, %l4, %l5
-2:	st	%l5, [%l6 + THREAD_UWINDOWS]
+2:
+	st	%l5, [%l6 + THREAD_UWINDOWS]
 
 	TRAP_WIN_CLEAN		   /* danger, danger... */
 	sethi	%hi( C_LABEL(current) ), %l6
@@ -510,7 +522,8 @@ fill_from_user:
 	cmp	%l7, -1
 	bne	fill_bad_stack
 	andn	%sp, 0xfff, %l7
-1:	lda	[%l7] ASI_PTE, %l7
+1:
+	lda	[%l7] ASI_PTE, %l7
 	srl	%l7, 0x1d, %l7
 	andn	%l7, 0x2, %l7
 	cmp	%l7, 0x4
@@ -527,7 +540,8 @@ fill_from_user:
 	cmp	%l7, -1
 	bne	fill_bad_stack
 	andn	%sp, 0xfff, %l7
-1:	lda	[%l7] ASI_PTE, %l7
+1:
+	lda	[%l7] ASI_PTE, %l7
 	srl	%l7, 0x1d, %l7
 	andn	%l7, 0x2, %l7
 	cmp	%l7, 0x4
@@ -582,7 +596,8 @@ fill_bad_stack:
 	wr	%g0, 0x0, %wim
 	b,a	leave_trap
 
-1:	or	%g0, %g6, %l3
+1:
+	or	%g0, %g6, %l3
 	or	%g0, %l6, %g6
 	st	%g0, [%g6 + THREAD_W_SAVED]
 	restore	%g0, %g0, %g0
@@ -683,7 +698,8 @@ sparc_text_fault:
 	TRAP_WIN_CLEAN
 	b	stf3
 	sub	%fp, 0xb0, %sp
-stf1:	sethi	%hi( C_LABEL(current) ), %l6
+stf1:
+	sethi	%hi( C_LABEL(current) ), %l6
 	ld	[%l6 + %lo( C_LABEL(current) )], %l6
 	ld	[%l6 + THREAD_WIM], %l5
 	and	%l0, 0x1f, %l4
@@ -693,17 +709,19 @@ stf1:	sethi	%hi( C_LABEL(current) ), %l6
 	sub	%l5, %l3, %l3
 	b	stf5
 	sub	%l3, 0x1, %l5
-stf4:	ld	[%l4 + %lo( C_LABEL(nwindowsm1) )], %l4
+stf4:
+	ld	[%l4 + %lo( C_LABEL(nwindowsm1) )], %l4
 	sub	%l4, %l3, %l4
 	add	%l5, %l4, %l5
-stf5:	st	%l5, [%l6 + THREAD_UWINDOWS]
+stf5:
+	st	%l5, [%l6 + THREAD_UWINDOWS]
 	bz,a	stf2
 	nop
 	TRAP_WIN_CLEAN
 	nop
-stf2:	nop
+stf2:
+	nop
 stf3:
-
 	st	%g1, [%sp + C_STACK + PT_G1]
 	rd	%y, %l4
 	sethi	%hi(AC_SYNC_ERR), %o0
@@ -799,7 +817,8 @@ sparc_data_fault:
 	TRAP_WIN_CLEAN
 	b	sdf3
 	sub	%fp, 0xb0, %sp
-sdf1:	sethi	%hi( C_LABEL(current) ), %l6
+sdf1:
+	sethi	%hi( C_LABEL(current) ), %l6
 	ld	[%l6 + %lo( C_LABEL(current) )], %l6
 	ld	[%l6 + THREAD_WIM], %l5
 	and	%l0, 0x1f, %l4
@@ -809,16 +828,18 @@ sdf1:	sethi	%hi( C_LABEL(current) ), %l6
 	sub	%l5, %l3, %l3
 	b	sdf5
 	sub	%l3, 0x1, %l5
-sdf4:	ld	[%l4 + %lo( C_LABEL(nwindowsm1) )], %l4
+sdf4:
+	ld	[%l4 + %lo( C_LABEL(nwindowsm1) )], %l4
 	sub	%l4, %l3, %l4
 	add	%l5, %l4, %l5
-sdf5:	st	%l5, [%l6 + THREAD_UWINDOWS]
+sdf5:
+	st	%l5, [%l6 + THREAD_UWINDOWS]
 	bz,a	sdf2
 	nop
 	TRAP_WIN_CLEAN
-sdf2:	nop
+sdf2:
+	nop
 sdf3:
-
 	st	%g1, [%sp + C_STACK + PT_G1]
 	rd	%y, %l4
 	sethi	%hi(AC_SYNC_ERR), %o0
@@ -919,7 +940,8 @@ linux_sparc_syscall:
 	TRAP_WIN_CLEAN
 	b	lss3
 	sub	%fp, 0xb0, %sp
-lss1:	sethi	%hi(C_LABEL(current)), %l6
+lss1:
+	sethi	%hi(C_LABEL(current)), %l6
 	ld	[%l6 + %lo(C_LABEL(current))], %l6
 	ld	[%l6 + THREAD_WIM], %l5
 	and	%l0, 0x1f, %l4
@@ -929,17 +951,20 @@ lss1:	sethi	%hi(C_LABEL(current)), %l6
 	sub	%l5, %l3, %l3
 	b	lss5
 	sub	%l3, 0x1, %l5
-lss4:	ld	[%l4 + %lo(C_LABEL(nwindowsm1))], %l4
+lss4:
+	ld	[%l4 + %lo(C_LABEL(nwindowsm1))], %l4
 	sub	%l4, %l3, %l4
 	add	%l5, %l4, %l5
-lss5:	st	%l5, [%l6 + THREAD_UWINDOWS]
+lss5:
+	st	%l5, [%l6 + THREAD_UWINDOWS]
 	bz	lss2
 	sethi	%hi(C_LABEL(current)), %l6
 	TRAP_WIN_CLEAN
 	sethi	%hi(C_LABEL(current)), %l6
 	ld	[%l6 + %lo(C_LABEL(current))], %l6
 	sethi	%hi(PAGE_SIZE-176), %l5
-lss2:	or	%l5, %lo(PAGE_SIZE-176), %l5
+lss2:
+	or	%l5, %lo(PAGE_SIZE-176), %l5
 lss3:
 	/* setup pt_regs stack frame */
 	wr	%l0, PSR_ET, %psr
@@ -1042,7 +1067,8 @@ ret_trap_kernel:
 	jmp	%l1
 	rett	%l2
 
-1:	wr	%g0, 0x0, %wim
+1:
+	wr	%g0, 0x0, %wim
 	WRITE_PAUSE
 	restore
 	restore %g0, 0x1, %l1
@@ -1075,7 +1101,8 @@ ret_trap_user:
 	jmp	%l1
 	rett	%l2
 
-1:	wr	%g0, 0x0, %wim
+1:
+	wr	%g0, 0x0, %wim
 	wr	%l0, 0x0, %psr
 	WRITE_PAUSE
 	restore
@@ -1131,7 +1158,8 @@ C_LABEL(sparc_save_state):
 	ret
 	restore
 
-1:	or	%g0, 0x1, %i0
+1:
+	or	%g0, 0x1, %i0
 	ret
 	restore
 
@@ -1208,7 +1236,8 @@ C_LABEL(sparc_switch_to):
 
 		.data
 		.align 4
-lnx_winmask:	.byte	2, 4, 8, 16, 32, 64, 128, 1  ! lnx_winmask[0..7]
+lnx_winmask:
+		.byte	2, 4, 8, 16, 32, 64, 128, 1  ! lnx_winmask[0..7]
 
 	
 		.align 4
