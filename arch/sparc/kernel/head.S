@@ -54,6 +54,7 @@
 
         .globl  C_LABEL(intstack)
         .globl  C_LABEL(eintstack)
+	.align 4
 C_LABEL(intstack):
         .skip   4 * PAGE_SIZE                ! 16k = 128 128-byte stack frames
 C_LABEL(eintstack):
@@ -156,6 +157,9 @@ pstring4:
 
 	.text
 
+	.globl C_LABEL(auxio_reg_addr)
+C_LABEL(auxio_reg_addr) = (0xf8000000 + (PAGE_SIZE*2))
+
 	.globl C_LABEL(clock_reg_addr)
 C_LABEL(clock_reg_addr) = (0xf8000000 + (PAGE_SIZE*3))
 
@@ -229,7 +233,7 @@ C_LABEL(trapbase):
         TRAP_ENTRY_INTERRUPT(11)            /* IRQ Floppy Intr.           */
         TRAP_ENTRY_INTERRUPT(12)            /* IRQ Zilog serial chip      */
         TRAP_ENTRY_INTERRUPT(13)            /* IRQ Audio Intr.            */
-        TRAP_ENTRY_INTERRUPT(14)            /* IRQ Timer #2               */
+prmclk:	TRAP_ENTRY_INTERRUPT(14)            /* IRQ Timer #2               */
         TRAP_ENTRY_INTERRUPT_NMI(15, linux_trap_nmi) /* Level 15 (nmi) */
 
 	TRAP_ENTRY(0x20, my_trap_handler)   /* General Register Access Error */
@@ -600,6 +604,16 @@ execute_in_high_mem:
 		st	%l4, [%l1 + %lo( C_LABEL(boot_tbr) )]
 		sethi	%hi( C_LABEL(boot_smp_ptr) ), %l1
 		st	%l5, [%l1 + %lo( C_LABEL(boot_smp_ptr) )]
+
+		rd	%tbr, %l3
+		andn	%l3, 0xfff, %g1		! proms trap table base
+		or	%g0, (0x1e<<4), %g2	! offset to lvl14 intr
+		or	%g1, %g2, %g2
+		set	prmclk, %g3
+		ldd	[%g2], %g4
+		std	%g4, [%g3]
+		ldd	[%g2 + 0x8], %g4
+		std	%g4, [%g3 + 0x8]	! Copy proms handler
 
 		ld	[%o0 + 0x4], %o3
 		and	%o3, 0x3, %o5			! store the version
