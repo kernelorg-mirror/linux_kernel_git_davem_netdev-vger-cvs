@@ -1,4 +1,4 @@
-/* $Id: ioctl.c,v 1.9 1998-03-28 16:40:47 ecd Exp $
+/* $Id: ioctl.c,v 1.10 1998-03-29 10:11:00 davem Exp $
  * ioctl.c: Solaris ioctl emulation.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -16,6 +16,7 @@
 #include <linux/smp_lock.h>
 #include <linux/ioctl.h>
 #include <linux/fs.h>
+#include <linux/file.h>
 #include <linux/netdevice.h>
 
 #include <asm/uaccess.h>
@@ -693,10 +694,9 @@ asmlinkage int solaris_ioctl(unsigned int fd, unsigned int cmd, u32 arg)
 	int error = -EBADF;
 
 	lock_kernel();
-	if(fd >= NR_OPEN) goto out;
-
-	filp = current->files->fd[fd];
-	if(!filp) goto out;
+	filp = fcheck(fd);
+	if (!filp)
+		goto out;
 
 	error = -EFAULT;
 	switch ((cmd >> 8) & 0xff) {

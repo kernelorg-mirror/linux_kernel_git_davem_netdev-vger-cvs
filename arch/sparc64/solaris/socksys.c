@@ -1,4 +1,4 @@
-/* $Id: socksys.c,v 1.6 1998-03-28 16:40:51 ecd Exp $
+/* $Id: socksys.c,v 1.7 1998-03-29 10:11:04 davem Exp $
  * socksys.c: /dev/inet/ stuff for Solaris emulation.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -13,6 +13,7 @@
 #include <linux/smp_lock.h>
 #include <linux/ioctl.h>
 #include <linux/fs.h>
+#include <linux/file.h>
 #include <linux/init.h>
 #include <linux/poll.h>
 #include <linux/file.h>
@@ -86,10 +87,17 @@ static int socksys_open(struct inode * inode, struct file * filp)
 		protocol = 0;
 		break;
 	}
+
 	fd = sys_socket(family, type, protocol);
-	if (fd < 0) return fd;
+	if (fd < 0)
+		return fd;
+	/*
+	 * N.B. The following operations are not legal!
+	 * Try instead:
+	 * d_delete(filp->f_dentry), then d_instantiate with sock inode
+	 */
 	dentry = filp->f_dentry;
-	filp->f_dentry = current->files->fd[fd]->f_dentry;
+	filp->f_dentry = dget(fcheck(fd)->f_dentry);
 	filp->f_dentry->d_inode->i_rdev = inode->i_rdev;
 	filp->f_dentry->d_inode->i_flock = inode->i_flock;
 	filp->f_dentry->d_inode->u.socket_i.file = filp;
@@ -105,11 +113,9 @@ static int socksys_open(struct inode * inode, struct file * filp)
         sock->pfirst = sock->plast = NULL;
         filp->private_data = sock;
 	SOLDD(("filp->private_data %016lx\n", filp->private_data));
+
+	sys_close(fd);
 	dput(dentry);
-	FD_CLR(fd, &current->files->close_on_exec);
-	FD_CLR(fd, &current->files->open_fds);
-	put_filp(current->files->fd[fd]);
-	current->files->fd[fd] = NULL;
 	return 0;
 }
 
@@ -171,6 +177,7 @@ __initfunc(int
 init_socksys(void))
 {
 	int ret;
+	struct file * file;
 	int (*sys_socket)(int,int,int) =
 		(int (*)(int,int,int))SUNOS(97);
 	int (*sys_close)(unsigned int) = 
@@ -186,7 +193,9 @@ init_socksys(void))
 		printk ("Couldn't create socket\n");
 		return ret;
 	}
-	socksys_file_ops = *current->files->fd[ret]->f_op;
+	file = fcheck(ret);
+	/* N.B. Is this valid? Suppose the f_ops are in a module ... */
+	socksys_file_ops = *file->f_op;
 	sys_close(ret);
 	sock_poll = socksys_file_ops.poll;
 	socksys_file_ops.poll = socksys_poll;

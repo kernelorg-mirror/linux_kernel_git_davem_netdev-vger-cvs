@@ -1,4 +1,4 @@
-/* $Id: sys_sparc32.c,v 1.76 1998-03-28 16:40:29 ecd Exp $
+/* $Id: sys_sparc32.c,v 1.77 1998-03-29 10:10:50 davem Exp $
  * sys_sparc32.c: Conversion between 32bit and 64bit native syscalls.
  *
  * Copyright (C) 1997,1998 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -10,11 +10,12 @@
 
 #include <linux/config.h>
 #include <linux/kernel.h>
+#include <linux/sched.h>
 #include <linux/fs.h> 
+#include <linux/file.h> 
 #include <linux/signal.h>
 #include <linux/utime.h>
 #include <linux/resource.h>
-#include <linux/sched.h>
 #include <linux/times.h>
 #include <linux/utime.h>
 #include <linux/utsname.h>
@@ -920,14 +921,12 @@ asmlinkage int old32_readdir(unsigned int fd, u32 dirent, unsigned int count)
 {
 	int error = -EBADF;
 	struct file * file;
+	struct inode * inode;
 	struct readdir_callback32 buf;
 
 	lock_kernel();
-	if(fd >= NR_OPEN)
-		goto out;
-
-	file = current->files->fd[fd];
-	if(!file)
+	file = fget(fd);
+	if (!file)
 		goto out;
 
 	buf.count = 0;
@@ -935,12 +934,18 @@ asmlinkage int old32_readdir(unsigned int fd, u32 dirent, unsigned int count)
 
 	error = -ENOTDIR;
 	if (!file->f_op || !file->f_op->readdir)
-		goto out;
-
+		goto out_putf;
+	
+	inode = file->f_dentry->d_inode;
+	down(&inode->i_sem);
 	error = file->f_op->readdir(file, &buf, fillonedir);
+	up(&inode->i_sem);
 	if (error < 0)
-		goto out;
+		goto out_putf;
 	error = buf.count;
+
+out_putf:
+	fput(file);
 out:
 	unlock_kernel();
 	return error;
@@ -987,16 +992,14 @@ static int filldir(void * __buf, const char * name, int namlen, off_t offset, in
 asmlinkage int sys32_getdents(unsigned int fd, u32 dirent, unsigned int count)
 {
 	struct file * file;
+	struct inode * inode;
 	struct linux_dirent32 * lastdirent;
 	struct getdents_callback32 buf;
 	int error = -EBADF;
 
 	lock_kernel();
-	if(fd >= NR_OPEN)
-		goto out;
-
-	file = current->files->fd[fd];
-	if(!file)
+	file = fget(fd);
+	if (!file)
 		goto out;
 
 	buf.current_dir = (struct linux_dirent32 *) A(dirent);
@@ -1006,17 +1009,22 @@ asmlinkage int sys32_getdents(unsigned int fd, u32 dirent, unsigned int count)
 
 	error = -ENOTDIR;
 	if (!file->f_op || !file->f_op->readdir)
-		goto out;
+		goto out_putf;
 
+	inode = file->f_dentry->d_inode;
+	down(&inode->i_sem);
 	error = file->f_op->readdir(file, &buf, filldir);
+	up(&inode->i_sem);
 	if (error < 0)
-		goto out;
+		goto out_putf;
 	lastdirent = buf.previous;
 	error = buf.error;
 	if(lastdirent) {
 		put_user(file->f_pos, &lastdirent->d_off);
 		error = count - buf.count;
 	}
+out_putf:
+	fput(file);
 out:
 	unlock_kernel();
 	return error;
@@ -2224,18 +2232,19 @@ asmlinkage int sys32_sendmsg(int fd, u32 user_msg, unsigned user_flags)
 	char address[MAX_SOCK_ADDR];
 	struct iovec iov[UIO_FASTIOV];
 	unsigned char ctl[sizeof(struct cmsghdr) + 20];
-	struct msghdr kern_msg;
-	int err;
-	int total_len;
 	unsigned char *ctl_buf = ctl;
+	struct msghdr kern_msg;
+	int err, total_len;
 
 	if(msghdr_from_user32_to_kern(&kern_msg, (struct msghdr32 *)A(user_msg)))
 		return -EFAULT;
 	if(kern_msg.msg_iovlen > UIO_MAXIOV)
 		return -EINVAL;
-	total_len = verify_iovec32(&kern_msg, iov, address, VERIFY_READ);
-	if(total_len < 0)
-		return total_len;
+	err = verify_iovec32(&kern_msg, iov, address, VERIFY_READ);
+	if (err < 0)
+		goto out;
+	total_len = err;
+
 	if(kern_msg.msg_controllen) {
 		struct cmsghdr32 *ucmsg = (struct cmsghdr32 *)kern_msg.msg_control;
 		unsigned long *kcmsg;
@@ -2243,41 +2252,40 @@ asmlinkage int sys32_sendmsg(int fd, u32 user_msg, unsigned user_flags)
 
 		if(kern_msg.msg_controllen > sizeof(ctl) &&
 		   kern_msg.msg_controllen <= 256) {
+			err = -ENOBUFS;
 			ctl_buf = kmalloc(kern_msg.msg_controllen, GFP_KERNEL);
-			if(!ctl_buf) {
-				if(kern_msg.msg_iov != iov)
-					kfree(kern_msg.msg_iov);
-				return -ENOBUFS;
-			}
+			if(!ctl_buf)
+				goto out_freeiov;
 		}
 		__get_user(cmlen, &ucmsg->cmsg_len);
 		kcmsg = (unsigned long *) ctl_buf;
 		*kcmsg++ = (unsigned long)cmlen;
+		err = -EFAULT;
 		if(copy_from_user(kcmsg, &ucmsg->cmsg_level,
-				  kern_msg.msg_controllen - sizeof(__kernel_size_t32))) {
-			if(ctl_buf != ctl)
-				kfree_s(ctl_buf, kern_msg.msg_controllen);
-			if(kern_msg.msg_iov != iov)
-				kfree(kern_msg.msg_iov);
-			return -EFAULT;
-		}
+				  kern_msg.msg_controllen - sizeof(__kernel_size_t32)))
+			goto out_freectl;
 		kern_msg.msg_control = ctl_buf;
 	}
 	kern_msg.msg_flags = user_flags;
 
 	lock_kernel();
-	if(current->files->fd[fd]->f_flags & O_NONBLOCK)
-		kern_msg.msg_flags |= MSG_DONTWAIT;
-	if((sock = sockfd_lookup(fd, &err)) != NULL) {
+	sock = sockfd_lookup(fd, &err);
+	if (sock != NULL) {
+		if (sock->file->f_flags & O_NONBLOCK)
+			kern_msg.msg_flags |= MSG_DONTWAIT;
 		err = sock_sendmsg(sock, &kern_msg, total_len);
 		sockfd_put(sock);
 	}
 	unlock_kernel();
 
+out_freectl:
+	/* N.B. Use kfree here, as kern_msg.msg_controllen might change? */
 	if(ctl_buf != ctl)
-		kfree_s(ctl_buf, kern_msg.msg_controllen);
+		kfree(ctl_buf);
+out_freeiov:
 	if(kern_msg.msg_iov != iov)
 		kfree(kern_msg.msg_iov);
+out:
 	return err;
 }
 
@@ -2301,17 +2309,18 @@ asmlinkage int sys32_recvmsg(int fd, u32 user_msg, unsigned int user_flags)
 	uaddr = kern_msg.msg_name;
 	uaddr_len = &((struct msghdr32 *)A(user_msg))->msg_namelen;
 	err = verify_iovec32(&kern_msg, iov, addr, VERIFY_WRITE);
-	if(err < 0)
-		return err;
+	if (err < 0)
+		goto out;
 	total_len = err;
 
 	cmsg_ptr = (unsigned long) kern_msg.msg_control;
 	kern_msg.msg_flags = 0;
 
 	lock_kernel();
-	if(current->files->fd[fd]->f_flags & O_NONBLOCK)
-		user_flags |= MSG_DONTWAIT;
-	if((sock = sockfd_lookup(fd, &err)) != NULL) {
+	sock = sockfd_lookup(fd, &err);
+	if (sock != NULL) {
+		if (sock->file->f_flags & O_NONBLOCK)
+			user_flags |= MSG_DONTWAIT;
 		err = sock_recvmsg(sock, &kern_msg, total_len, user_flags);
 		if(err >= 0)
 			len = err;
@@ -2319,8 +2328,6 @@ asmlinkage int sys32_recvmsg(int fd, u32 user_msg, unsigned int user_flags)
 	}
 	unlock_kernel();
 
-	if(kern_msg.msg_iov != iov)
-		kfree(kern_msg.msg_iov);
 	if(uaddr != NULL && err >= 0)
 		err = move_addr_to_user(addr, kern_msg.msg_namelen, uaddr, uaddr_len);
 	if(err >= 0) {
@@ -2332,6 +2339,10 @@ asmlinkage int sys32_recvmsg(int fd, u32 user_msg, unsigned int user_flags)
 					 &((struct msghdr32 *)A(user_msg))->msg_controllen);
 		}
 	}
+
+	if(kern_msg.msg_iov != iov)
+		kfree(kern_msg.msg_iov);
+out:
 	if(err < 0)
 		return err;
 	return len;
