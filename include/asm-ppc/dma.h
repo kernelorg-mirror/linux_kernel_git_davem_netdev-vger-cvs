@@ -6,6 +6,7 @@
  */
 
 #include <linux/config.h>
+#include <asm/io.h>
 
 /*
  * Note: Adapted for PowerPC by Gary Thomas
@@ -56,8 +57,6 @@
 extern unsigned long DMA_MODE_WRITE, DMA_MODE_READ;
 extern unsigned long ISA_DMA_THRESHOLD;
 #endif
-
-#include <asm/io.h>		/* need byte IO */
 
 
 #ifdef HAVE_REALLY_SLOW_DMA_CONTROLLER

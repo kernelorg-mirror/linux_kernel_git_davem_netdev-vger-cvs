@@ -29,8 +29,8 @@ do { if (depth) \
 	{ __cli(); \
 	  __asm__ __volatile__( \
           "bl __lock_kernel\n\t" \
-	  "stw %2,%0\n\t" \
-	  :: "m" (task->lock_depth), \
+	  "stw %2, 0(%0)\n\t" \
+	  :: "r" (&(task)->lock_depth), \
 	   "r" (cpu), "r" (depth) \
 	  : "memory" ); \
 	  __sti(); \
