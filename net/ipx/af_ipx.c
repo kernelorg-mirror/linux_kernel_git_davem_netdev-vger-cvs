@@ -65,6 +65,7 @@
  *			Arnaldo Carvalho de Melo <acme@conectiva.com.br>,
  *			December, 2000
  *	Revision 044:	Call ipxitf_hold on NETDEV_UP (acme)
+ *	Revision 045:	fix PPROP routing bug
  *
  *	Protect the module by a MOD_INC_USE_COUNT/MOD_DEC_USE_COUNT
  *	pair. Also, now usage count is managed this way
@@ -693,13 +694,13 @@ static int ipxitf_send(ipx_interface *intrfc, struct sk_buff *skb, char *node)
 	ipx->ipx_source.net = IPX_SKB_CB(skb)->ipx_source_net;
 
 	/* see if we need to include the netnum in the route list */
-	if (IPX_SKB_CB(skb)->last_hop_index >= 0) {
+	if (IPX_SKB_CB(skb)->last_hop.index >= 0) {
 		u32 *last_hop = (u32 *)(((u8 *) skb->data) +
 				sizeof(struct ipxhdr) +
-				IPX_SKB_CB(skb)->last_hop_index *
+				IPX_SKB_CB(skb)->last_hop.index *
 				sizeof(u32));
-		*last_hop = intrfc->if_netnum;
-		IPX_SKB_CB(skb)->last_hop_index = -1;
+		*last_hop = IPX_SKB_CB(skb)->last_hop.netnum;
+		IPX_SKB_CB(skb)->last_hop.index = -1;
 	}
 	
 	/* 
@@ -827,7 +828,7 @@ static int ipxitf_rcv(ipx_interface *intrfc, struct sk_buff *skb)
 		}
 	}
 	
-	IPX_SKB_CB(skb)->last_hop_index = -1;
+	IPX_SKB_CB(skb)->last_hop.index = -1;
 
 	if (ipx->ipx_type == IPX_TYPE_PPROP && IPX_SKB_CB(skb)->ipx_tctrl < 8 &&
 	    skb->pkt_type != PACKET_OTHERHOST &&
@@ -847,7 +848,8 @@ static int ipxitf_rcv(ipx_interface *intrfc, struct sk_buff *skb)
 			/* < 8 hops && input itfc not in list */
  			/* save the position where we will insert recvd
 			 * netnum into list, later on, in ipxitf_send */
-			IPX_SKB_CB(skb)->last_hop_index = i;
+			IPX_SKB_CB(skb)->last_hop.index = i;
+			IPX_SKB_CB(skb)->last_hop.netnum = intrfc->if_netnum;
 			IPX_SKB_CB(skb)->ipx_tctrl++;
 			/* xmit on all other interfaces... */
 			spin_lock_bh(&ipx_interfaces_lock);
@@ -858,11 +860,16 @@ static int ipxitf_rcv(ipx_interface *intrfc, struct sk_buff *skb)
 					continue;
 					
 				/* That aren't in the list */
+				if (ifcs == intrfc)
+					continue;
 				l = (__u32 *) c;
-				for (i = 0; i < IPX_SKB_CB(skb)->ipx_tctrl; i++)
+				/* don't consider the last entry in the packet
+				 * list, it is our netnum */
+				for (i = 0;
+				     i < IPX_SKB_CB(skb)->ipx_tctrl - 1; i++)
 					if (ifcs->if_netnum == *l++)
 						break;
-				if (i == IPX_SKB_CB(skb)->ipx_tctrl) {
+				if (i == IPX_SKB_CB(skb)->ipx_tctrl - 1) {
 					struct sk_buff *skb2 =
 						skb_clone(skb, GFP_ATOMIC);
 
@@ -1470,8 +1477,7 @@ static int ipxrtr_route_packet(struct sock *sk, struct sockaddr_ipx *usipx, stru
 	ipx->ipx_type 	= usipx->sipx_type;
 	skb->h.raw 	= (void *)skb->nh.ipxh = ipx;
 
-	IPX_SKB_CB(skb)->last_hop_index = -1;
-
+	IPX_SKB_CB(skb)->last_hop.index = -1;
 #ifdef CONFIG_IPX_INTERN
 	IPX_SKB_CB(skb)->ipx_source_net = sk->protinfo.af_ipx.intrfc->if_netnum;
 	memcpy(ipx->ipx_source.node, sk->protinfo.af_ipx.node, IPX_NODE_LEN);
@@ -2495,7 +2501,7 @@ static int __init ipx_init(void)
 	proc_net_create("ipx_interface", 0, ipx_interface_get_info);
 	proc_net_create("ipx_route", 0, ipx_rt_get_info);
 #endif
-	printk(KERN_INFO "NET4: Linux IPX 0.44 for NET4.0\n");
+	printk(KERN_INFO "NET4: Linux IPX 0.45 for NET4.0\n");
 	printk(KERN_INFO "IPX Portions Copyright (c) 1995 Caldera, Inc.\n");
 	printk(KERN_INFO "IPX Portions Copyright (c) 2000 Conectiva, Inc.\n");
 	return 0;
