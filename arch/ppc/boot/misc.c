@@ -1,7 +1,7 @@
 /*
  * misc.c
  *
- * $Id: misc.c,v 1.53 1998/12/15 17:40:15 cort Exp $
+ * $Id: misc.c,v 1.54 1999/01/25 21:59:22 cort Exp $
  * 
  * Adapted for PowerPC by Gary Thomas
  *
@@ -46,7 +46,7 @@ char *end_avail;
  * save here and pass to the kernel (command line and board info).
  * On the MBX we grab some known memory holes to hold this information.
  */
-char cmd_preset[] = "console=tty0 console=ttyS0,9600n8 hdb=noprobe hdc=noprobe hdd=noprobe hdg=noprobe hdh=noprobe hdf=noprobe ramdisk_size=32768";
+char cmd_preset[] = "console=tty0 console=ttyS0,9600n8";
 char	cmd_buf[256];
 char	*cmd_line = cmd_buf;
 
