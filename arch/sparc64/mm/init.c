@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.72 1998-04-13 07:26:45 davem Exp $
+/*  $Id: init.c,v 1.73 1998-04-15 14:58:46 jj Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -150,9 +150,9 @@ __initfunc(void iommu_init(int iommu_node, struct linux_sbus *sbus))
 	struct linux_prom64_registers rprop;
 	unsigned long impl, vers;
 	unsigned long control, tsbbase;
+	unsigned long tsbbases[32];
 	unsigned long *iopte;
-	u32 rlow, rhigh;
-	int err, i;
+	int err, i, j;
 
 #ifdef E3000_DEBUG
 	prom_printf("\niommu_init: [%x:%p] ",
@@ -164,14 +164,8 @@ __initfunc(void iommu_init(int iommu_node, struct linux_sbus *sbus))
 		prom_printf("iommu_init: Cannot map SYSIO control registers.\n");
 		prom_halt();
 	}
-	rlow  = (rprop.phys_addr & 0xffffffff);
-	rhigh = (rprop.phys_addr >> 32);
-#ifdef E3000_DEBUG
-	prom_printf("rlow[%08x] rhigh[%08x] ", rlow, rhigh);
-#endif
-	sregs = (struct sysio_regs *) sparc_alloc_io(rlow, (void *)0,
-						     sizeof(struct sysio_regs),
-						     "SYSIO Regs", rhigh, 0x0);
+	sregs = (struct sysio_regs *) __va(rprop.phys_addr);
+
 #ifdef E3000_DEBUG
 	prom_printf("sregs[%p]\n");
 #endif
@@ -214,9 +208,35 @@ __initfunc(void iommu_init(int iommu_node, struct linux_sbus *sbus))
 	 * 		| For mappings requested via           |
 	 *              | sparc_alloc_dvma()		       |
 	 * 0xffffffff	----------------------------------------
-	 */
-	/* NOTE: 6 == log2((64 * 1024) * 8)  -DaveM */
-	tsbbase = __get_free_pages(GFP_DMA, 6);
+	 *
+	 * NOTE: 6 == log2((64 * 1024) * 8) - 13  -DaveM 
+	 * NOTE: we need to order 2 contiguous order 5, that's the largest
+	 *       chunk page_alloc will give us.   -JJ */
+	tsbbase = 0;
+	memset (tsbbases, 0, sizeof(tsbbases));
+	for (i = 0; i < 32; i++) {
+		tsbbases[i] = __get_free_pages(GFP_DMA, 5);
+		for (j = 0; j < i; j++)
+			if (tsbbases[j] == tsbbases[i] + 32768*sizeof(iopte_t)) {
+				tsbbase = tsbbases[i];
+				break;
+			} else if (tsbbases[i] == tsbbases[j] + 32768*sizeof(iopte_t)) {
+				tsbbase = tsbbases[j];
+				break;
+			}
+		if (tsbbase) {
+			tsbbases[i] = 0;
+			tsbbases[j] = 0;
+			break;
+		}
+	}
+	for (i = 0; i < 32; i++)
+		if (tsbbases[i])
+			free_pages(tsbbases[i], 5);
+	if (!tsbbase) {
+		prom_printf("Strange. Could not allocate 512K of contiguous RAM.\n");
+		prom_halt();
+	}
 	iommu->page_table = (iopte_t *) tsbbase;
 	iopte = (unsigned long *) tsbbase;
 
@@ -251,9 +271,8 @@ __initfunc(void iommu_init(int iommu_node, struct linux_sbus *sbus))
 #endif
 	printk("IOMMU: Streaming Buffer IMPL[%x] REV[%x] ",
 	       (unsigned int)impl, (unsigned int)vers);
-	printk("FlushFLAG[%p,%016lx] ... ",
-	       (iommu->sbuf_flushflag_va = kmalloc(sizeof(unsigned long), GFP_DMA)),
-	       (iommu->sbuf_flushflag_pa = __pa(iommu->sbuf_flushflag_va)));
+	iommu->sbuf_flushflag_va = kmalloc(sizeof(unsigned long), GFP_DMA);
+	printk("FlushFLAG[%016lx] ... ", (iommu->sbuf_flushflag_pa = __pa(iommu->sbuf_flushflag_va)));
 	*(iommu->sbuf_flushflag_va) = 0;
 
 	sregs->sbuf_control = (control | SYSIO_SBUFCTRL_SB_EN);

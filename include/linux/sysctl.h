@@ -67,7 +67,8 @@ enum
 	KERN_PPC_HTABRECLAIM,	/* turn htab reclaimation on/off on PPC */
 	KERN_PPC_ZEROPAGED,	/* turn idle page zeroing on/off on PPC */
 	KERN_MODPROBE,
-	KERN_KMOD_UNLOAD_DELAY
+	KERN_KMOD_UNLOAD_DELAY,
+	KERN_SG_BIG_BUFF
 };
 
 
