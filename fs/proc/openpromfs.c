@@ -1,4 +1,4 @@
-/* $Id: openpromfs.c,v 1.4 1996-10-27 08:50:36 davem Exp $
+/* $Id: openpromfs.c,v 1.5 1996-10-27 23:19:07 ecd Exp $
  * openpromfs.c: /proc/openprom handling routines
  *
  * Copyright (C) 1996 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -917,6 +917,7 @@ static u16 get_nodes (u16 parent, u32 node)
 void openpromfs_use (struct inode *inode, int inc)
 {
 	static int root_fresh = 1;
+	static int dec_first = 1;
 #ifdef OPENPROM_DEBUGGING
 	static int usec = 0;
 	if (inc) {
@@ -929,7 +930,8 @@ void openpromfs_use (struct inode *inode, int inc)
 	} else {
 		if (inode->i_ino == PROC_OPENPROM_FIRST)
 			root_fresh = 0;
-		usec--;
+		if (!dec_first)
+			usec--;
 	}
 	printk (KERN_DEBUG "openpromfs_use: %d %d %d %d\n", inode->i_ino, inc, usec, inode->i_count);
 #else
@@ -943,9 +945,11 @@ void openpromfs_use (struct inode *inode, int inc)
 	} else {
 		if (inode->i_ino == PROC_OPENPROM_FIRST)
 			root_fresh = 0;
-		MOD_DEC_USE_COUNT;
+		if (!dec_first)
+			MOD_DEC_USE_COUNT;
 	}
 #endif	
+	dec_first = 0;
 }
 
 #else
