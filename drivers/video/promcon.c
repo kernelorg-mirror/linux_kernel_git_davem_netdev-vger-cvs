@@ -1,4 +1,4 @@
-/* $Id: promcon.c,v 1.2 1998/07/05 23:42:48 ecd Exp $
+/* $Id: promcon.c,v 1.1 1998/07/09 17:56:27 jj Exp $
  * Console driver utilizing PROM sun terminal emulation
  *
  * Copyright (C) 1998  Eddie C. Dost  (ecd@skynet.be)
@@ -23,14 +23,69 @@
 static short pw = 80 - 1, ph = 34 - 1;
 static short px, py;
 
-#ifdef __sparc_v9__
-extern void prom_puts(char *, int);
-#else
-extern inline void prom_puts(char *str, int cnt)
+static __inline__ void
+promcon_puts(char *buf, int cnt)
 {
-	while (cnt--) prom_putchar(*str++);
+	prom_printf("%*.*s", cnt, cnt, buf);
 }
-#endif
+
+static int
+promcon_start(struct vc_data *conp, char *b)
+{
+	unsigned short *s = (unsigned short *)
+			(conp->vc_origin + py * conp->vc_size_row + (px << 1));
+
+	if (px == pw) {
+		unsigned short *t = s - 1;
+
+		if ((*s & 0x0800) && (*t & 0x0800))
+			return sprintf(b, "\b\033[7m%c\b\033[@%c\033[m",
+				       *s, *t);
+		else if (*s & 0x0800)
+			return sprintf(b, "\b\033[7m%c\033[m\b\033[@%c",
+				       *s, *t);
+		else if (*t & 0x0800)
+			return sprintf(b, "\b%c\b\033[@\033[7m%c\033[m",
+				       *s, *t);
+		else
+			return sprintf(b, "\b%c\b\033[@%c", *s, *t);
+	}
+
+	if (*s & 0x0800)
+		return sprintf(b, "\033[7m%c\033[m\b", *s);
+	else
+		return sprintf(b, "%c\b", *s);
+}
+
+static int
+promcon_end(struct vc_data *conp, char *b)
+{
+	unsigned short *s = (unsigned short *)
+			(conp->vc_origin + py * conp->vc_size_row + (px << 1));
+	char *p = b;
+
+	b += sprintf(b, "\033[%d;%dH", py + 1, px + 1);
+
+	if (px == pw) {
+		unsigned short *t = s - 1;
+
+		if ((*s & 0x0800) && (*t & 0x0800))
+			b += sprintf(b, "\b%c\b\033[@\033[7m%c\033[m", *s, *t);
+		else if (*s & 0x0800)
+			b += sprintf(b, "\b%c\b\033[@%c", *s, *t);
+		else if (*t & 0x0800)
+			b += sprintf(b, "\b\033[7m%c\b\033[@%c\033[m", *s, *t);
+		else
+			b += sprintf(b, "\b\033[7m%c\033[m\b\033[@%c", *s, *t);
+		return b - p;
+	}
+
+	if (*s & 0x0800)
+		b += sprintf(b, "%c\b", *s);
+	else
+		b += sprintf(b, "\033[7m%c\033[m\b", *s);
+	return b - p;
+}
 
 __initfunc(const char *promcon_startup(void))
 {
@@ -52,283 +107,365 @@ __initfunc(const char *promcon_startup(void))
 			ph = 34;
 		ph--;
 	}
-	prom_puts("\033[H\033[J", 6);
+	promcon_puts("\033[H\033[J", 6);
 	return display_desc;
 }
 
-static void promcon_init(struct vc_data *conp, int init)
+static void
+promcon_init(struct vc_data *conp, int init)
 {
 	conp->vc_can_do_color = 0;
 	conp->vc_cols = pw + 1;
 	conp->vc_rows = ph + 1;
 }
 
-static int promcon_switch(struct vc_data *conp)
+static int
+promcon_switch(struct vc_data *conp)
 {
 	return 1;
 }
 
-static unsigned short *promcon_repaint_line(unsigned short *s, unsigned char *b, unsigned char **bp)
+static unsigned short *
+promcon_repaint_line(unsigned short *s, unsigned char *buf, unsigned char **bp)
 {
 	int cnt = pw + 1;
 	unsigned short attr = 0;
-	unsigned char *buf = *bp;
-	
+	unsigned char *b = *bp;
+
 	while (cnt--) {
 		if (attr != (*s & 0x0800)) {
 			attr = (*s & 0x0800);
 			if (attr) {
-				strcpy (buf, "\033[7m");
-				buf += 4;
+				strcpy (b, "\033[7m");
+				b += 4;
 			} else {
-				strcpy (buf, "\033[m");
-				buf += 3;
+				strcpy (b, "\033[m");
+				b += 3;
 			}
 		}
-		*buf++ = *s++;
-		if (buf - b >= 240) {
-			prom_puts(b, buf - b);
-			buf = b;
+		*b++ = *s++;
+		if (b - buf >= 224) {
+			promcon_puts(buf, b - buf);
+			b = buf;
 		}
 	}
-	*bp = buf;
+	*bp = b;
 	return s;
 }
 
-static void promcon_putcs(struct vc_data *conp, const unsigned short *s, int count, int y, int x)
+static void
+promcon_putcs(struct vc_data *conp, const unsigned short *s,
+	      int count, int y, int x)
 {
-	unsigned char b[256], *buf = b;
+	unsigned char buf[256], *b = buf;
 	unsigned short attr = *s;
+	unsigned char save;
 	int i, last = 0;
 
-	if (attr & 0x0800) {
-		strcpy(buf, "\033[7m");
-		buf += 4;
+	if (count <= 0)
+		return;
+
+	b += promcon_start(conp, b);
+
+	if (x + count >= pw + 1) {
+		if (count == 1) {
+			x -= 1;
+			save = *(unsigned short *)(conp->vc_origin
+						   + y * conp->vc_size_row
+						   + (x << 1));
+
+			if (px != x || py != y) {
+				b += sprintf(b, "\033[%d;%dH", y + 1, x + 1);
+				px = x;
+				py = y;
+			}
+
+			if (attr & 0x0800)
+				b += sprintf(b, "\033[7m%c\033[m", *s++);
+			else
+				b += sprintf(b, "%c", *s++);
+
+			strcpy(b, "\b\033[@");
+			b += 4;
+
+			if (save & 0x0800)
+				b += sprintf(b, "\033[7m%c\033[m", save);
+			else
+				b += sprintf(b, "%c", save);
+
+			px++;
+
+			b += promcon_end(conp, b);
+			promcon_puts(buf, b - buf);
+			return;
+		} else {
+			last = 1;
+			count = pw - x - 1;
+		}
 	}
-	
+
+	if (attr & 0x0800) {
+		strcpy(b, "\033[7m");
+		b += 4;
+	}
+
 	if (px != x || py != y) {
-		buf += sprintf(buf, "\033[%d;%dH", y + 1, x + 1);
+		b += sprintf(b, "\033[%d;%dH", y + 1, x + 1);
 		px = x;
 		py = y;
 	}
-	
-	if (x + count == pw + 1) {
-		if ((s[count - 1] & 0x8ff) == ' ') {
-			unsigned short *t = s + count - 2;
-			last = 2;
-			while (--count > 0)
-				if ((*t-- & 0x8ff) != ' ')
-					break;
-		} else if (y == ph) {
-			count--;
-//			last = 1;
-		}
-	}
 
 	for (i = 0; i < count; i++) {
-		if (buf - b >= 240) {
-			prom_puts(b, buf - b);
-			buf = b;
+		if (b - buf >= 224) {
+			promcon_puts(buf, b - buf);
+			b = buf;
 		}
-		*buf++ = *s++;
+		*b++ = *s++;
 	}
 
 	px += count;
-	if (px == pw + 1) {
-		px = 0;
-		py++;
-	}
-	
-#if 0	
-	if (last == 1) {
-		strcpy(buf, "\033[r");
-		buf += 3;
-		*buf++ = *s++;
-	}
-#endif
-	
-	if (attr & 0x0800) {
-		strcpy(buf, "\033[m");
-		buf += 3;
+
+	if (last) {
+		save = *s++;
+		b += sprintf(b, "%c\b\033[@%c", *s++, save);
+		px++;
 	}
 
-#if 0	
-	if (last == 1) {
-		strcpy(buf, "\033[1r");
-		buf += 4;
-		promcon_repaint_line((unsigned short *)conp->vc_origin, b, &buf);
-		buf += sprintf(buf, "\033[%d;%dH", ph + 1, pw + 1);
+	if (attr & 0x0800) {
+		strcpy(b, "\033[m");
+		b += 3;
 	}
-#endif
-	if (last == 2) {
-		strcpy(buf, "\033[K");
-		buf += 3;
-	}
-	
-	prom_puts(b, buf - b);
+
+	b += promcon_end(conp, b);
+	promcon_puts(buf, b - buf);
 }
 
-static void promcon_putc(struct vc_data *conp, int c, int y, int x)
+static void
+promcon_putc(struct vc_data *conp, int c, int y, int x)
 {
 	unsigned short s = c;
 	promcon_putcs(conp, &s, 1, y, x);
 }
 
-static void promcon_clear(struct vc_data *conp, int sy, int sx, int height, int width)
+static void
+promcon_clear(struct vc_data *conp, int sy, int sx, int height, int width)
 {
+	unsigned char buf[256], *b = buf;
 	int i, j;
-	unsigned char b[256], *buf = b;
 	
+	b += promcon_start(conp, b);
+
 	if (!sx && width == pw + 1) {
-		if (!sy && height == ph + 1)
-			return prom_puts("\033[2J", 4);
-#if 0
-/* Seems like I have found a bug in PROM... and I don't want to die in the depths of PROM -jj */
-		else if (!sy)
-			return prom_printf("\033[%d;%dH\033[1J\033[%d;%dH", height, pw + 1, py + 1, px + 1);
-#endif			
-		else if (sy + height == ph + 1)
-			return prom_printf("\033[%dH\033[J\033[%d;%dH", sy + 1, py + 1, px + 1);
-		buf += sprintf(buf, "\033[%dH", sy + 1);
-		for (i = 1; i < height; i++) {
-			strcpy(buf, "\033[2K\n");
-			buf += 5;
+
+		if (!sy && height == ph + 1) {
+			strcpy(b, "\033[H\033[J");
+			b += 6;
+			b += promcon_end(conp, b);
+			promcon_puts(buf, b - buf);
+			return;
+		} else if (sy + height == ph + 1) {
+			b += sprintf(b, "\033[%dH\033[J", sy + 1);
+			b += promcon_end(conp, b);
+			promcon_puts(buf, b - buf);
+			return;
 		}
-		buf += sprintf(buf, "\033[2K\033[%d;%dH", py + 1, px + 1);
-		return prom_puts(b, buf - b);
-	} else if (!sx) {
-		buf += sprintf(buf, "\033[%d;%dH", sy + 1, width + 1);
+
+		b += sprintf(b, "\033[%dH", sy + 1);
 		for (i = 1; i < height; i++) {
-			strcpy(buf, "\033[1K\n");
-			buf += 5;
+			strcpy(b, "\033[K\n");
+			b += 4;
 		}
-		buf += sprintf(buf, "\033[1K\033[%d;%dH", py + 1, px + 1);
-		return prom_puts(b, buf - b);
+
+		strcpy(b, "\033[K");
+		b += 3;
+
+		b += promcon_end(conp, b);
+		promcon_puts(buf, b - buf);
+		return;
+
 	} else if (sx + width == pw + 1) {
-		buf += sprintf(buf, "\033[%d;%dH", sy + 1, sx + 1);
+
+		b += sprintf(b, "\033[%d;%dH", sy + 1, sx + 1);
 		for (i = 1; i < height; i++) {
-			strcpy(buf, "\033[K\n");
-			buf += 4;
+			strcpy(b, "\033[K\n");
+			b += 4;
 		}
-		buf += sprintf(buf, "\033[K\033[%d;%dH", py + 1, px + 1);
-		return prom_puts(b, buf - b);
+
+		strcpy(b, "\033[K");
+		b += 3;
+
+		b += promcon_end(conp, b);
+		promcon_puts(buf, b - buf);
+		return;
 	}
+
 	for (i = sy + 1; i <= sy + height; i++) {
-		buf += sprintf(buf, "\033[%d;%dH", i, sx + 1);
+		b += sprintf(b, "\033[%d;%dH", i, sx + 1);
 		for (j = 0; j < width; j++)
-			*buf++ = ' ';
-		if (buf - b + width >= 240) {
-			prom_puts(b, buf - b);
-			buf = b;
+			*b++ = ' ';
+		if (b - buf + width >= 224) {
+			promcon_puts(buf, b - buf);
+			b = buf;
 		}
 	}
-	buf += sprintf(buf, "\033[%d;%dH", py + 1, px + 1);
-	prom_puts(b, buf - b);
+
+	b += promcon_end(conp, b);
+	promcon_puts(buf, b - buf);
 }
                         
-static void promcon_bmove(struct vc_data *conp, int sy, int sx, int dy, int dx, int h, int w)
+static void
+promcon_bmove(struct vc_data *conp, int sy, int sx, int dy, int dx,
+	      int height, int width)
 {
-	if (sy == dy && h == 1) {
-		if (dx > sx && dx + w == conp->vc_cols)
-			return prom_printf("\033[%d;%dH\033[%d@\033[%d;%dH", sy + 1, sx + 1, dx - sx, py + 1, px + 1);
-		else if (dx < sx && sx + w == conp->vc_cols)
-			return prom_printf("\033[%d;%dH\033[%dP\033[%d;%dH", dy + 1, dx + 1, sx - dx, py + 1, px + 1);
+	char buf[256], *b = buf;
+
+	b += promcon_start(conp, b);
+	if (sy == dy && height == 1) {
+		if (dx > sx && dx + width == conp->vc_cols)
+			b += sprintf(b, "\033[%d;%dH\033[%d@\033[%d;%dH",
+				     sy + 1, sx + 1, dx - sx, py + 1, px + 1);
+		else if (dx < sx && sx + width == conp->vc_cols)
+			b += sprintf(b, "\033[%d;%dH\033[%dP\033[%d;%dH",
+				     dy + 1, dx + 1, sx - dx, py + 1, px + 1);
+
+		b += promcon_end(conp, b);
+		promcon_puts(buf, b - buf);
+		return;
 	}
-	/* FIXME: What to do here??? Current console.c should not call it like that ever. */
+
+	/*
+	 * FIXME: What to do here???
+	 * Current console.c should not call it like that ever.
+	 */
 	prom_printf("\033[7mFIXME: bmove not handled\033[m\n");
 }
 
-static void promcon_cursor(struct vc_data *conp, int mode)
+static void
+promcon_cursor(struct vc_data *conp, int mode)
 {
+	char buf[32], *b = buf;
+
 	switch (mode) {
 	case CM_ERASE:
 		break;
 
 	case CM_MOVE:
 	case CM_DRAW:
+		b += promcon_start(conp, b);
 		if (px != conp->vc_x || py != conp->vc_y) {
-			px = conp->vc_x; py = conp->vc_y;
-			prom_printf("\033[%d;%dH", py + 1, px + 1);
+			px = conp->vc_x;
+			py = conp->vc_y;
+			b += sprintf(b, "\033[%d;%dH", py + 1, px + 1);
 		}
+		promcon_puts(buf, b - buf);
 		break;
 	}
 }
 
-static int promcon_get_font(struct vc_data *conp, int *w, int *h, char *data)
+static int
+promcon_get_font(struct vc_data *conp, int *w, int *h, char *data)
 {
 	return -ENOSYS;
 }
         
-static int promcon_set_font(struct vc_data *conp, int w, int h, char *data)
+static int
+promcon_set_font(struct vc_data *conp, int w, int h, char *data)
 {
 	return -ENOSYS;
 }
 
-static int promcon_blank(int blank)
+static int
+promcon_blank(int blank)
 {
 	if (blank) {
-		prom_printf("\033[2J");
+		promcon_puts("\033[H\033[J\033[7m \033[m\b", 15);
 		return 0;
-	} else
+	} else {
 		/* Let console.c redraw */
 		return 1;
+	}
 }
 
-static int promcon_scroll(struct vc_data *conp, int t, int b, int dir, int count)
+static int
+promcon_scroll(struct vc_data *conp, int t, int b, int dir, int count)
 {
-	int i;
+	unsigned char buf[256], *p = buf;
 	unsigned short *s;
-	unsigned char buff[256], *buf;
-	
+	int i;
+
+	p += promcon_start(conp, p);
+
 	switch (dir) {
 	case SM_UP:
 		if (b == ph + 1) {
-			prom_printf("\033[%dH\033[%dM", t + 1, count);
-			px = 0; py = t;
+			p += sprintf(p, "\033[%dH\033[%dM", t + 1, count);
+			px = 0;
+			py = t;
+			p += promcon_end(conp, p);
+			promcon_puts(buf, p - buf);
 			break;
 		}
-		s = (unsigned short *)(conp->vc_origin + (t + count)*conp->vc_size_row);
-		buf = buff + sprintf(buff, "\033[%dH", t + 1);
+
+		s = (unsigned short *)(conp->vc_origin
+				       + (t + count) * conp->vc_size_row);
+
+		p += sprintf(p, "\033[%dH", t + 1);
+
 		for (i = t; i < b - count; i++)
-			s = promcon_repaint_line(s, buff, &buf);
+			s = promcon_repaint_line(s, buf, &p);
+
 		for (; i < b - 1; i++) {
-			strcpy(buf, "\033[2K\n");
-			buf += 5;
-			if (buf - buff >= 240) {
-				prom_puts(buff, buf - buff);
-				buf = buff;
+			strcpy(p, "\033[K\n");
+			p += 4;
+			if (p - buf >= 224) {
+				promcon_puts(buf, p - buf);
+				p = buf;
 			}
 		}
-		buf += sprintf(buf, "\033[2K\033[%d;%dH", py + 1, px + 1);
-		prom_puts(buff, buf - buff);
+
+		strcpy(p, "\033[K");
+		p += 3;
+
+		p += promcon_end(conp, p);
+		promcon_puts(buf, p - buf);
 		break;
+
 	case SM_DOWN:
 		if (b == ph + 1) {
-			prom_printf("\033[%dH\033[%dL", t + 1, count);
-			px = 0; py = t;
+			p += sprintf(p, "\033[%dH\033[%dL", t + 1, count);
+			px = 0;
+			py = t;
+			p += promcon_end(conp, p);
+			promcon_puts(buf, p - buf);
 			break;
 		}
-		s = (unsigned short *)(conp->vc_origin + t*conp->vc_size_row);
-		buf = buff + sprintf(buff, "\033[%dH", t + 1);
+
+		s = (unsigned short *)(conp->vc_origin + t * conp->vc_size_row);
+
+		p += sprintf(p, "\033[%dH", t + 1);
+
 		for (i = t; i < t + count; i++) {
-			strcpy(buf, "\033[2K\n");
-			buf += 5;
-			if (buf - buff >= 240) {
-				prom_puts(buff, buf - buff);
-				buf = buff;
+			strcpy(p, "\033[K\n");
+			p += 4;
+			if (p - buf >= 224) {
+				promcon_puts(buf, p - buf);
+				p = buf;
 			}
 		}
+
 		for (; i < b; i++)
-			s = promcon_repaint_line(s, buff, &buf);
-		buf += sprintf(buf, "\033[%d;%dH", py + 1, px + 1);
-		prom_puts(buff, buf - buff);
+			s = promcon_repaint_line(s, buf, &p);
+
+		p += promcon_end(conp, p);
+		promcon_puts(buf, p - buf);
 		break;
 	}
+
 	return 0;
 }
-                
+
 /*
- *  The console witch' structure for the VGA based console
+ *  The console 'switch' structure for the VGA based console
  */
 
 static int promcon_dummy(void)
