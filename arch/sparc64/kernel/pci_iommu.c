@@ -1,4 +1,4 @@
-/* $Id: pci_iommu.c,v 1.4 1999-12-18 21:01:12 davem Exp $
+/* $Id: pci_iommu.c,v 1.5 1999-12-19 09:17:48 davem Exp $
  * pci_iommu.c: UltraSparc PCI controller IOM/STC support.
  *
  * Copyright (C) 1999 David S. Miller (davem@redhat.com)
@@ -228,6 +228,7 @@ u32 pci_map_single(struct pci_dev *pdev, void *ptr, long sz)
 {
 	struct pcidev_cookie *pcp = pdev->sysdata;
 	struct pci_iommu *iommu = &pcp->pbm->parent->iommu;
+	struct pci_strbuf *strbuf = &pcp->pbm->stc;
 	iopte_t *base;
 	unsigned long flags, npages, oaddr;
 	unsigned long i, base_paddr, ctx;
@@ -247,8 +248,13 @@ u32 pci_map_single(struct pci_dev *pdev, void *ptr, long sz)
 	ctx = 0;
 	if (iommu->iommu_ctxflush)
 		ctx = iommu->iommu_cur_ctx++;
-	for (i = 0; i < npages; i++, base++, base_paddr += PAGE_SIZE)
-		iopte_val(*base) = IOPTE_STREAMING(ctx, base_paddr);
+	if (strbuf->strbuf_enabled) {
+		for (i = 0; i < npages; i++, base++, base_paddr += PAGE_SIZE)
+			iopte_val(*base) = IOPTE_STREAMING(ctx, base_paddr);
+	} else {
+		for (i = 0; i < npages; i++, base++, base_paddr += PAGE_SIZE)
+			iopte_val(*base) = IOPTE_CONSISTANT(ctx, base_paddr);
+	}
 
 	/* Flush the IOMMU TLB. */
 	if (iommu->iommu_ctxflush) {
@@ -324,7 +330,7 @@ void pci_unmap_single(struct pci_dev *pdev, u32 bus_addr, long sz)
 /* XXX I am having a devil of a time making this function simple enough
  * XXX such that it becomes a leaf procedure...
  */
-static void fill_sg(iopte_t *iopte, struct scatterlist *sg, int nents, unsigned long ctx)
+static void fill_sg(iopte_t *iopte, struct scatterlist *sg, int nents, unsigned long ctx, int streaming)
 {
 	struct scatterlist *dma_sg = sg;
 
@@ -363,7 +369,10 @@ static void fill_sg(iopte_t *iopte, struct scatterlist *sg, int nents, unsigned 
 				sg++;
 			}
 
-			pteval = IOPTE_STREAMING(ctx, pteval);
+			if (streaming)
+				pteval = IOPTE_STREAMING(ctx, pteval);
+			else
+				pteval = IOPTE_CONSISTANT(ctx, pteval);
 			while (len > 0) {
 				*iopte++ = __iopte(pteval);
 				pteval += PAGE_SIZE;
@@ -400,6 +409,7 @@ void pci_map_sg(struct pci_dev *pdev, struct scatterlist *sglist, int nelems)
 {
 	struct pcidev_cookie *pcp;
 	struct pci_iommu *iommu;
+	struct pci_strbuf *strbuf;
 	unsigned long flags, ctx, i, npages;
 	iopte_t *base;
 	u32 dma_base;
@@ -413,6 +423,7 @@ void pci_map_sg(struct pci_dev *pdev, struct scatterlist *sglist, int nelems)
                                                                         
 	pcp = pdev->sysdata;
 	iommu = &pcp->pbm->parent->iommu;
+	strbuf = &pcp->pbm->stc;
 	
 	/* Step 1: Prepare scatter list. */
 
@@ -443,7 +454,7 @@ void pci_map_sg(struct pci_dev *pdev, struct scatterlist *sglist, int nelems)
 		ctx = iommu->iommu_cur_ctx++;
 
 	/* Step 5: Create the mappings. */
-	fill_sg (base, sglist, nelems, ctx);
+	fill_sg (base, sglist, nelems, ctx, strbuf->strbuf_enabled);
 #ifdef VERIFY_SG
 	verify_sglist(sglist, nelems, base, npages);
 #endif

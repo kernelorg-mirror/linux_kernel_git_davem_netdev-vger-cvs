@@ -1,4 +1,4 @@
-/* $Id: iommu_common.c,v 1.1 1999-12-17 12:31:52 jj Exp $
+/* $Id: iommu_common.c,v 1.2 1999-12-19 09:17:53 davem Exp $
  * iommu_common.c: UltraSparc SBUS/PCI common iommu code.
  *
  * Copyright (C) 1999 David S. Miller (davem@redhat.com)
@@ -10,7 +10,6 @@
  * any time you make changes to the sg code below, run it for a while
  * with filesystems mounted read-only before buying the farm... -DaveM
  */
-#undef VERIFY_SG
 
 #ifdef VERIFY_SG
 int verify_lengths(struct scatterlist *sg, int nents, int npages)
