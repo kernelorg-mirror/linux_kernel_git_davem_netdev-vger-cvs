@@ -170,6 +170,10 @@ struct old_floppy_raw_cmd {
 
 /* Dma Memory related stuff */
 
+/* Fixme: This valuen needs to be approximatel equal to NR_MEM_LISTS  */
+/* which is local to some MM module. --P3                             */
+#define NR_MEM_LISTS_FLOPPY  6
+
 /* Pure 2^n version of get_order */
 static inline int __get_order (int size)
 {
@@ -180,19 +184,17 @@ static inline int __get_order (int size)
 			     : "=r" (order)
 			     : "r" (size / PAGE_SIZE));
 #else
-	for (order = 0; order < NR_MEM_LISTS; ++order)
+	for (order = 0; order < NR_MEM_LISTS_FLOPPY; ++order)
 		if (size <= (PAGE_SIZE << order))
 			return order;
 #endif
-	return NR_MEM_LISTS;
+	return NR_MEM_LISTS_FLOPPY;
 }
 
 static unsigned long dma_mem_alloc(int size)
 {
 	int order = __get_order(size);
 
-	if (order >= NR_MEM_LISTS)
-		return(0);
 	return __get_dma_pages(GFP_KERNEL,order);
 }
 
