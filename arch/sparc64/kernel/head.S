@@ -1,4 +1,4 @@
-/* $Id: head.S,v 1.5 1997-01-02 14:14:38 jj Exp $
+/* $Id: head.S,v 1.6 1997-01-06 20:32:44 jj Exp $
  * head.S: Initial boot code for the Sparc64 port of Linux.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -103,12 +103,10 @@ execute_in_high_mem:
 	/* Not reached... */
 
 	.data
-	.align	4
-	.globl	nwindows, nwindowsm1, romvec, prom_sp
+	.align	8
+	.globl	nwindows, nwindowsm1 
 nwindows:	.xword	0
 nwindowsm1:	.xword	0
-romvec:		.xword	0
-prom_sp:	.xword	0
 
 	.section	".fixup",#alloc,#execinstr
 	.globl	__ret_efault
