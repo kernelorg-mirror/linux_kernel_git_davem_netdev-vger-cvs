@@ -1507,6 +1507,18 @@ _GLOBAL(_switch)
 	SYNC
 
 /* FALL THROUGH into int_return */
+#ifdef __SMP__
+	/* drop scheduler_lock since we weren't called by schedule() */
+	lwz	r30,TSS_SMP_FORK_RET(r4)
+	cmpi	0,r30,0
+	beq+	int_return
+	li	r31,0
+	lis	r30,scheduler_lock@ha
+	stw	r31,TSS_SMP_FORK_RET(r4)
+	stw	r31,scheduler_lock@l+4(r30)	/* owner_pc */
+	stw	r31,scheduler_lock@l+8(r30)	/* owner_cpu */
+	stw	r31,scheduler_lock@l(r30)	/* lock */
+#endif /* __SMP__ */
 
 /*
  * Trap exit.
@@ -1584,7 +1596,7 @@ int_return:
 	SYNC
 	rfi
 
-#ifdef __SMP__
+#if 0/*def __SMP__*/
 	.globl	ret_from_smpfork
 ret_from_smpfork:
 	/* drop scheduler_lock since schedule() called us */
@@ -1592,9 +1604,7 @@ ret_from_smpfork:
 	li	r5,0
 	stw	r5,scheduler_lock@l+4(r4)	/* owner_pc */
 	stw	r5,scheduler_lock@l+8(r4)	/* owner_cpu */
-	stw	r5,scheduler_lock@l(r4)
-	sync
-	isync
+	stw	r5,scheduler_lock@l(r4)		/* lock */
 	b	int_return
 #endif /* __SMP__ */
 	

@@ -156,9 +156,10 @@ switch_to(struct task_struct *prev, struct task_struct *new)
 #endif
 
 #ifdef SHOW_TASK_SWITCHES
-	printk("%s/%d -> %s/%d NIP %08lx cpu %d\n",
+	printk("%s/%d -> %s/%d NIP %08lx cpu %d depth %d/%d\n",
 	       prev->comm,prev->pid,
-	       new->comm,new->pid,new->tss.regs->nip,new->processor);
+	       new->comm,new->pid,new->tss.regs->nip,new->processor,
+	       prev->lock_depth,new->lock_depth);
 #endif
 #ifdef __SMP__
 	/* bad news if last_task_used_math changes processors right now -- Cort */
@@ -183,8 +184,6 @@ switch_to(struct task_struct *prev, struct task_struct *new)
 	 */
 	if ( prev->tss.regs->msr & MSR_FP )
 	{
-		printk("switch_to(): cpu %d giving up fpu %s/%d\n",
-		       smp_processor_id(),prev->comm,prev->pid);
 		last_task_used_math = prev;
 		giveup_fpu();
 	}
@@ -301,27 +300,30 @@ copy_thread(int nr, unsigned long clone_flags, unsigned long usp,
 	childregs->msr &= ~MSR_FP;
 
 #ifdef __SMP__
+	p->tss.smp_fork_ret = 1;
+#endif /* __SMP__ */
+	
+	/*
+	 * I haven't completely debugged this yet so I'm using
+	 * a long in the TSS struct to see if we need to drop the
+	 * scheduler_lock in _switch() -- Cort
+	 */
+#if 0/*def __SMP__*/
 	/*
 	 * On return from fork to user mode in SMP we return to ret_from_smpfork()
 	 * first, which gives up our scheduler_lock and returns normally
 	 * after that. -- Cort
 	 */
-	if ( user_mode(regs) )
+	if ( 0 /*user_mode(regs)*/ )
 	{
 		extern unsigned long ret_from_smpfork[];
-		printk(" reg %x \n ksp %x\n",
-		       p->tss.ksp,p->tss.regs);
 		       
-		p->tss.regs = p->tss.ksp - sizeof(struct pt_regs);
-		p->tss.ksp = p->tss.regs - STACK_FRAME_OVERHEAD;
-
+		p->tss.regs = (ulong)p->tss.ksp - sizeof(struct pt_regs);
+		p->tss.ksp = (ulong)p->tss.regs - STACK_FRAME_OVERHEAD;
 		*p->tss.regs = *childregs;
 		p->tss.regs->nip = (ulong) ret_from_smpfork;
 		p->tss.regs->msr = MSR_KERNEL;
-		
-		printk("to reg %x\n   ksp %x\n",
-		       p->tss.ksp,p->tss.regs);
-		
+		p->tss.regs->gpr[1] = (ulong)childregs - STACK_FRAME_OVERHEAD;
 	}
 #endif /* __SMP__ */
 	return 0;

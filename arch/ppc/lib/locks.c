@@ -1,5 +1,5 @@
 /*
- * $Id: locks.c,v 1.11 1998/02/04 11:47:58 cort Exp $
+ * $Id: locks.c,v 1.12 1998/02/05 22:25:27 cort Exp $
  *
  * Locks for smp ppc 
  * 
@@ -39,6 +39,8 @@ void _spin_lock(spinlock_t *lock)
 				       lock, cpu, __builtin_return_address(0),
 				       lock->owner_cpu,lock->owner_pc);
 				stuck = INIT_STUCK;
+				/* steal the lock */
+				xchg_u32((void *)&lock->lock,0);
 			}
 #endif /* DEBUG_LOCKS */
 			barrier();
@@ -68,8 +70,8 @@ void _read_lock(rwlock_t *rw)
 {
 #ifdef DEBUG_LOCKS
 	unsigned long stuck = INIT_STUCK;
-#endif /* DEBUG_LOCKS */		  
 	int cpu = smp_processor_id();
+#endif /* DEBUG_LOCKS */		  
 
 again:	
 	/* get our read lock in there */
@@ -109,8 +111,8 @@ void _write_lock(rwlock_t *rw)
 {
 #ifdef DEBUG_LOCKS
 	unsigned long stuck = INIT_STUCK;
-#endif /* DEBUG_LOCKS */		  
 	int cpu = smp_processor_id();
+#endif /* DEBUG_LOCKS */		  
 
 again:	
 	if ( test_and_set_bit(31,&(rw)->lock) ) /* someone has a write lock */
