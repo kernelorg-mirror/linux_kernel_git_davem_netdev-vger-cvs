@@ -98,8 +98,21 @@ extern struct kernel_param __setup_start, __setup_end;
 
 /* Not sure what version aliases were introduced in, but certainly in 2.91.66.  */
 #if __GNUC__ > 2 || (__GNUC__ == 2 && __GNUC_MINOR__ >= 91)
-#define module_init(x)	int init_module(void) __attribute__((alias(#x)));
-#define module_exit(x)	void cleanup_module(void) __attribute__((alias(#x)));
+/* These macros create a dummy inline: gcc 2.9x does not count alias
+   as usage, hence the `unused function' warning when __init functions
+   are declared static. We use the dummy __*_module_inline functions
+   both to kill the warning and check the type of the init/cleanup
+   function. */
+typedef int (*__init_module_func_t)(void);
+typedef void (*__cleanup_module_func_t)(void);
+#define module_init(x)							\
+int init_module(void) __attribute__((alias(#x)));			\
+extern inline __init_module_func_t __init_module_inline(void)		\
+{ return x; }
+#define module_exit(x)							\
+void cleanup_module(void) __attribute__((alias(#x)));			\
+extern inline __cleanup_module_func_t __cleanup_module_inline(void)	\
+{ return x; }
 #else
 #define module_init(x)	int init_module(void) { return x(); }
 #define module_exit(x)	void cleanup_module(void) { x(); }

@@ -1,4 +1,4 @@
-/*  $Id: atyfb.c,v 1.142 2000/04/12 01:39:41 davem Exp $
+/*  $Id: atyfb.c,v 1.143 2000/06/19 06:24:32 davem Exp $
  *  linux/drivers/video/atyfb.c -- Frame buffer device for ATI Mach64
  *
  *	Copyright (C) 1997-1998  Geert Uytterhoeven
@@ -612,6 +612,7 @@ static inline void aty_st_8(unsigned int regindex, u8 val,
     writeb (val, info->ati_regbase + regindex);
 }
 
+#ifdef CONFIG_PPC
 static void aty_st_lcd(int index, u32 val, const struct fb_info_aty *info)
 {
     unsigned long temp;
@@ -633,6 +634,7 @@ static u32 aty_ld_lcd(int index, const struct fb_info_aty *info)
     /* read the register value */
     return aty_ld_le32(LCD_DATA, info);
 }
+#endif
 
     /*
      *  Generic Mach64 routines

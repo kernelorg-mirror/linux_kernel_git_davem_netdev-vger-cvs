@@ -210,6 +210,7 @@ int		addr)	/* VPD address */
 	return (Rtv) ;
 }
 
+#if 0
 /*
 	Write the dword 'data' at address 'addr' into the VPD EEPROM, and
 	verify that the data is written.
@@ -264,6 +265,7 @@ SK_U32		data)	/* VPD data to write */
 	}
 	return(0) ;
 }
+#endif
 
 /*
  *	Read one Stream of 'len' bytes of VPD data, starting at 'addr' from

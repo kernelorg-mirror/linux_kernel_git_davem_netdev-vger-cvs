@@ -1,4 +1,4 @@
-/* $Id: sunlance.c,v 1.101 2000-06-19 06:24:46 davem Exp $
+/* $Id: sunlance.c,v 1.102 2000-06-30 10:18:35 davem Exp $
  * lance.c: Linux/Sparc/Lance driver
  *
  *	Written 1995, 1996 by Miguel de Icaza
@@ -1287,10 +1287,8 @@ static void lance_set_multicast(struct net_device *dev)
 static void lance_set_multicast_retry(unsigned long _opaque)
 {
 	struct net_device *dev = (struct net_device *) _opaque;
-	struct lance_private *lp = (struct lance_private *) dev->priv;
 
 	lance_set_multicast(dev);
-	timer_exit(&lp->multicast_timer);
 }
 
 static void lance_free_hwresources(struct lance_private *lp)
