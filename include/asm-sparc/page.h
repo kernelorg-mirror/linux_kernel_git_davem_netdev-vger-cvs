@@ -1,4 +1,4 @@
-/* $Id: page.h,v 1.41 1998-05-01 09:33:47 davem Exp $
+/* $Id: page.h,v 1.42 1998-05-01 13:55:21 mj Exp $
  * page.h:  Various defines and such for MMU operations on the Sparc for
  *          the Linux kernel.
  *
@@ -270,7 +270,7 @@ extern unsigned long sparc_unmapped_base;
 
 BTFIXUPDEF_SETHI(sparc_unmapped_base)
 
-#define TASK_UNMAPPED_BASE	BTFIXUP_SETHI(sparc_unmapped_base)
+#define TASK_UNMAPPED_BASE(off)	BTFIXUP_SETHI(sparc_unmapped_base)
 #define TASK_UNMAPPED_ALIGN(addr, off)	PAGE_ALIGN(addr)
 
 /* to align the pointer to the (next) page boundary */

@@ -234,7 +234,7 @@ void release_thread(struct task_struct *);
 /* This decides where the kernel will search for a free chunk of vm
  * space during mmap's.
  */
-#define TASK_UNMAPPED_BASE     (TASK_SIZE / 8 * 3)
+#define TASK_UNMAPPED_BASE(off)	(TASK_SIZE / 8 * 3)
 #define TASK_UNMAPPED_ALIGN(addr, off)	PAGE_ALIGN(addr)
 
 #define COPY_TASK_STRUCT(dst, src) 	\
