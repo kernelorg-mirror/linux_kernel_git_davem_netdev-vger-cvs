@@ -44,9 +44,11 @@ extern struct svc_program	nlmsvc_program;
 struct nlmsvc_binding *		nlmsvc_ops = NULL;
 static struct semaphore 	nlmsvc_sema = MUTEX;
 static unsigned int		nlmsvc_users = 0;
-static int			nlmsvc_pid = 0;
+static pid_t			nlmsvc_pid = 0;
 unsigned long			nlmsvc_grace_period = 0;
 unsigned long			nlmsvc_timeout = 0;
+
+static struct wait_queue *	lockd_exit = NULL;
 
 /*
  * Currently the following can be set only at insmod time.
@@ -65,14 +67,15 @@ lockd(struct svc_rqst *rqstp)
 	sigset_t	oldsigmask;
 	int		err = 0;
 
-	lock_kernel();
 	/* Lock module and set up kernel thread */
 	MOD_INC_USE_COUNT;
-	/* exit_files(current); */
+	lock_kernel();
+	exit_files(current);
 	exit_mm(current);
 	current->session = 1;
 	current->pgrp = 1;
 	sprintf(current->comm, "lockd");
+	nlmsvc_pid = current->pid;
 
 	/* kick rpciod */
 	rpciod_up();
@@ -95,7 +98,6 @@ lockd(struct svc_rqst *rqstp)
 
 	nlmsvc_grace_period += jiffies;
 	nlmsvc_timeout = nlm_timeout * HZ;
-	nlmsvc_pid = current->pid;
 
 	/*
 	 * The main request loop. We don't terminate until the last
@@ -158,8 +160,17 @@ lockd(struct svc_rqst *rqstp)
 			nlmsvc_ops->exp_unlock();
 	}
 
-	nlm_shutdown_hosts();
-
+	/*
+	 * Check whether there's a new lockd process before
+	 * shutting down the hosts and clearing the slot.
+	 */
+	if (!nlmsvc_pid || current->pid == nlmsvc_pid) {
+		nlm_shutdown_hosts();
+		nlmsvc_pid = 0;
+	} else
+		printk("lockd: new process, skipping host shutdown\n");
+	wake_up(&lockd_exit);
+		
 	/* Exit the RPC thread */
 	svc_exit_thread(rqstp);
 
@@ -202,34 +213,56 @@ lockd_up(void)
 
 	down(&nlmsvc_sema);
 	/*
+	 * Unconditionally increment the user count ... this is
+	 * the number of clients who _want_ a lockd process.
+	 */
+	nlmsvc_users++; 
+	/*
 	 * Check whether we're already up and running.
 	 */
-	if (nlmsvc_pid) {
-		nlmsvc_users++; 
+	if (nlmsvc_pid)
 		goto out;
-	}
+
 	/*
 	 * Sanity check: if there's no pid,
-	 * there shouldn't be any users ...
+	 * we should be the first user ...
 	 */
-	if (nlmsvc_users)
-		printk("lockd_up: no pid, users=%d\n", nlmsvc_users);
+	if (nlmsvc_users > 1)
+		printk("lockd_up: no pid, %d users??\n", nlmsvc_users);
 
-	dprintk("lockd: creating service\n");
 	error = -ENOMEM;
 	serv = svc_create(&nlmsvc_program, 0, NLMSVC_XDRSIZE);
-	if (!serv)
+	if (!serv) {
+		printk("lockd_up: create service failed\n");
 		goto out;
+	}
 
 	if ((error = lockd_makesock(serv, IPPROTO_UDP, 0)) < 0 
-	 || (error = lockd_makesock(serv, IPPROTO_TCP, 0)) < 0)
+	    || (error = lockd_makesock(serv, IPPROTO_TCP, 0)) < 0) {
+		printk("lockd_up: makesock failed, error=%d\n", error);
 		goto destroy_and_out;
+	}
 
 	error = svc_create_thread(lockd, serv);
-	if (!error)
-		nlmsvc_users++; 
+	if (error) {
+		printk("lockd_up: create thread failed, error=%d\n", error);
+		goto destroy_and_out;
+	}
 
-	/* Release server */
+	/*
+	 * Wait briefly to verify that the lockd process has started.
+	 */
+	current->state = TASK_INTERRUPTIBLE;
+	current->timeout = jiffies + 1;
+	schedule();
+	current->timeout = 0;
+	if (!nlmsvc_pid)
+		printk("lockd_up: Hmm, no lockd process yet\n");
+
+	/*
+	 * Note: svc_serv structures have an initial use count of 1,
+	 * so we exit through here on both success and failure.
+	 */
 destroy_and_out:
 	svc_destroy(serv);
 out:
@@ -237,16 +270,18 @@ out:
 	return error;
 }
 
+/*
+ * Decrement the user count and bring down lockd if we're the last.
+ */
 void
 lockd_down(void)
 {
 	down(&nlmsvc_sema);
-	if (!nlmsvc_users) {
-		printk("lockd_down: No users! pid=%d\n", nlmsvc_pid);
-		goto out;
-	}
-	if (--nlmsvc_users)
-		goto out;
+	if (nlmsvc_users) {
+		if (--nlmsvc_users)
+			goto out;
+	} else
+		printk("lockd_down: no users! pid=%d\n", nlmsvc_pid);
 
 	if (!nlmsvc_pid) {
 		printk("lockd_down: nothing to do!\n"); 
@@ -254,16 +289,16 @@ lockd_down(void)
 	}
 
 	kill_proc(nlmsvc_pid, SIGKILL, 1);
-	schedule();
+	/*
+	 * Wait for the lockd process to exit, but since we're holding
+	 * the lockd semaphore, we can't wait around forever ...
+	 */
+	current->timeout = jiffies + 5 * HZ;
+	interruptible_sleep_on(&lockd_exit);
+	current->timeout = 0;
 	if (nlmsvc_pid) {
-		printk("lockd_down: waiting for pid %d to exit\n", nlmsvc_pid);
-		current->timeout = HZ;
-		schedule();
-		current->timeout = 0;
-		if (nlmsvc_pid) {
-			printk("lockd_down: clearing pid\n");
-			nlmsvc_pid = 0;
-		}
+		printk("lockd_down: lockd failed to exit, clearing pid\n");
+		nlmsvc_pid = 0;
 	}
 out:
 	up(&nlmsvc_sema);
@@ -281,6 +316,10 @@ out:
 int
 init_module(void)
 {
+	/* Init the static variables */
+	nlmsvc_sema = MUTEX;
+	nlmsvc_users = 0;
+	nlmsvc_pid = 0;
 	nlmxdr_init();
 	return 0;
 }
