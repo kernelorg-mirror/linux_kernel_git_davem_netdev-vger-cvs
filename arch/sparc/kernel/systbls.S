@@ -392,7 +392,7 @@ C_LABEL(sunos_sys_table):
 	.long C_LABEL(sunos_sigblock)		/* sigblock */
 	.long C_LABEL(sys_ssetmask)		/* sigsetmask -- 110 */
 	.long C_LABEL(sunos_nosys)		/* sigpause */
-	.long C_LABEL(sunos_nosys)		/* sigstack */
+	.long C_LABEL(sys_sigstack)		/* sigstack */
 	.long C_LABEL(sunos_nosys)		/* recvmsg */
 	.long C_LABEL(sunos_nosys)		/* sendmsg */
 	.long C_LABEL(sunos_nosys)		/* vtrace -- 115 */
