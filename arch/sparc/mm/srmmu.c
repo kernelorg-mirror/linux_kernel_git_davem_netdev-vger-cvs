@@ -424,6 +424,25 @@ srmmu_mapioaddr(unsigned long physaddr, unsigned long virt_addr,
   return;
 }
 
+char *srmmu_lockarea(char *vaddr, unsigned long len)
+{
+	return vaddr;
+}
+
+void srmmu_unlockarea(char *vaddr, unsigned long len)
+{
+}
+
+char *srmmu_get_scsi_buffer(char *vaddr, unsigned long len)
+{
+	panic("sun4m: get_scsi_buffer() not implemented yet.");
+}
+
+void srmmu_release_scsi_buffer(char *vaddr, unsigned long len)
+{
+	panic("sun4m: release_scsi_buffer() not implemented yet.");
+}
+
 /* Perfom a some soft of MMU tablewalk.
  * Long contiguous mappings are not supported (yet ?).
  *
@@ -915,6 +934,8 @@ ld_mmu_srmmu(void)
 	mmu_release_hook = srmmu_release_hook;
 	mmu_flush_hook = srmmu_flush_hook;
 	mmu_task_cacheflush = srmmu_task_cacheflush;
-
-	return;
+	mmu_lockarea = srmmu_lockarea;
+	mmu_unlockarea = srmmu_unlockarea;
+	mmu_get_scsi_buffer = srmmu_get_scsi_buffer;
+	mmu_release_scsi_buffer = srmmu_release_scsi_buffer;
 }
