@@ -1,3 +1,8 @@
+/* fault.c:  Page fault handlers for the Sparc.
+ *
+ * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
+ */
+
 #include <linux/string.h>
 #include <linux/types.h>
 #include <linux/ptrace.h>
@@ -227,62 +232,62 @@ probe_memory(void)
 int
 map_the_prom(int curr_num_segs)
 {
-  register unsigned long prom_va_begin;
-  register unsigned long prom_va_end;
-  register int segmap_entry, i;
+	register unsigned long prom_va_begin;
+	register unsigned long prom_va_end;
+	register int segmap_entry, i;
 
-  prom_va_begin = LINUX_OPPROM_BEGVM;
-  prom_va_end   = LINUX_OPPROM_ENDVM;
+	prom_va_begin = LINUX_OPPROM_BEGVM;
+	prom_va_end   = LINUX_OPPROM_ENDVM;
 
 #ifdef DEBUG_MAP_PROM
-  printk("\ncurr_num_segs = %d\n", curr_num_segs);
+	printk("\ncurr_num_segs = %d\n", curr_num_segs);
 #endif
 
-  while( prom_va_begin < prom_va_end)
-    {
-      segmap_entry=get_segmap(prom_va_begin);
-
-      curr_num_segs = ((segmap_entry<curr_num_segs) 
-		       ? segmap_entry : curr_num_segs);
-
-      for(i = num_contexts; --i > 0;)
-	  (*romvec->pv_setctxt)(i, (char *) prom_va_begin,
-				segmap_entry);
-
-      if(segmap_entry == invalid_segment)
+	while( prom_va_begin < prom_va_end)
 	{
+		segmap_entry=get_segmap(prom_va_begin);
+
+		curr_num_segs = ((segmap_entry<curr_num_segs) 
+				 ? segmap_entry : curr_num_segs);
+
+		for(i = num_contexts; --i > 0;)
+			(*romvec->pv_setctxt)(i, (char *) prom_va_begin,
+					      segmap_entry);
+
+		if(segmap_entry == invalid_segment)
+		{
+			/* Prom has no use for it */
+			phys_seg_map[segmap_entry]=PSEG_AVL;
+#ifdef DEBUG_MAP_PROM
+			printk("invalid_segments, virt_addr 0x%x\n", prom_va_begin);
+#endif
+			prom_va_begin += PGDIR_SIZE;
+			continue;
+		} else phys_seg_map[segmap_entry]=PSEG_RSV;
+
+		/* DUH, prom maps itself so that users can access it. This is
+		 * broken.
+		 */
 
 #ifdef DEBUG_MAP_PROM
-	  printk("invalid_segments, virt_addr 0x%x\n", prom_va_begin);
+		printk("making segmap for prom privileged, va = 0x%x\n",
+		       prom_va_begin);
 #endif
 
-	  prom_va_begin += 0x40000;  /* num bytes per segment entry */
-	  continue;
+		for(i = PTRS_PER_PTE; --i >= 0; prom_va_begin+=PAGE_SIZE)
+		{
+			put_pte(prom_va_begin, get_pte(prom_va_begin) | PTE_P);
+		}
+
 	}
 
-      /* DUH, prom maps itself so that users can access it. This is
-       * broken.
-       */
+	printk("Mapped the PROM in all contexts...\n");
 
 #ifdef DEBUG_MAP_PROM
-      printk("making segmap for prom privileged, va = 0x%x\n",
-	     prom_va_begin);
+	printk("curr_num_segs = %d\n", curr_num_segs);
 #endif
 
-      for(i = 0x40; --i >= 0; prom_va_begin+=4096)
-	{
-	  put_pte(prom_va_begin, get_pte(prom_va_begin) | PTE_P);
-	}
-
-    }
-
-  printk("Mapped the PROM in all contexts...\n");
-
-#ifdef DEBUG_MAP_PROM
-  printk("curr_num_segs = %d\n", curr_num_segs);
-#endif
-
-  return curr_num_segs;
+	return curr_num_segs;
 
 }
 
@@ -376,7 +381,9 @@ asmlinkage void sparc_data_access_fault(int type, unsigned long sync_err_reg,
 #endif
   vma = find_vma(current, address);
   if(!vma) {
+#if 0
     printk("NULL VMA\n");
+#endif
     goto bad_area;
   }
   if(vma->vm_start <= address)
@@ -400,18 +407,25 @@ good_area:
 #if 0
   printk("Found good_area\n");
 #endif
-  if(sync_err_reg & SUN4C_SYNC_BADWRITE) {
+  if((sync_err_reg & SUN4C_SYNC_BADWRITE) &&
+     (sync_err_reg & SUN4C_SYNC_NPRESENT)) {
     if(!(vma->vm_flags & VM_WRITE)) {
+#if 0
       printk("oops, vma not writable\n");
+#endif
       goto bad_area;
     }
   } else {
     if(sync_err_reg & SUN4C_SYNC_PROT) {
+#if 0
       printk("PROT violation\n");
+#endif
       goto bad_area;
     }
     if(!(vma->vm_flags & (VM_READ | VM_EXEC))) {
+#if 0
       printk("vma not readable nor executable\n");
+#endif
       goto bad_area;
     }
   }
@@ -434,6 +448,14 @@ good_area:
  * Fix it, but check if it's kernel or user first..
  */
 bad_area:
+  if (wp_works_ok < 0 && address == 0x0) {
+	  wp_works_ok = 1;
+	  pg0[0] = pte_val(mk_pte(0, PAGE_SHARED));
+	  put_pte((unsigned long) 0x0, pg0[0]);
+	  printk("This Sparc honours the WP bit even when in supervisor mode. Good.\n");
+	  return;
+  }
+
   if((unsigned long) address < PAGE_SIZE) {
     printk(KERN_ALERT "Unable to handle kernel NULL pointer dereference");
   } else
