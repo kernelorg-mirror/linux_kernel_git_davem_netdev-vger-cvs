@@ -1,7 +1,8 @@
-/* $Id: sparc_ksyms.c,v 1.6 1996-06-15 12:46:47 ecd Exp $
+/* $Id: sparc_ksyms.c,v 1.7 1996-07-08 11:45:50 ecd Exp $
  * arch/sparc/kernel/ksyms.c: Sparc specific ksyms support.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
+ * Copyright (C) 1996 Eddie C. Dost (ecd@skynet.be)
  */
 
 #include <linux/module.h>
@@ -16,10 +17,15 @@
 #include <asm/io.h>
 #include <asm/irq.h>
 #include <asm/idprom.h>
+#include <asm/svr4.h>
 
 extern int active_ds; /* from process.c */
 
-extern void bcopy (const char *src, char *dst, int len);
+extern int svr4_setcontext (svr4_ucontext_t *, struct pt_regs *);
+extern unsigned long sunos_mmap(unsigned long, unsigned long, unsigned long,
+				unsigned long, unsigned long, unsigned long);
+
+extern void bcopy (const char *, char *, int);
 extern int __ashrdi3(int, int);
 
 /* One thing to note is that the way the symbols of the mul/div
@@ -55,6 +61,10 @@ static struct symbol_table arch_symbol_table = {
 	X(sparc_alloc_io),
 	X(mmu_unlockarea),
 	X(mmu_lockarea),
+
+	/* Solaris/SunOS binary compatibility */
+	X(svr4_setcontext),
+	X(sunos_mmap),
 
 	/* prom symbols */
 	X(idprom),
