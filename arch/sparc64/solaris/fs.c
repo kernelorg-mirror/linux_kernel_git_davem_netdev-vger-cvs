@@ -1,4 +1,4 @@
-/* $Id: fs.c,v 1.19 2000-05-09 04:48:35 davem Exp $
+/* $Id: fs.c,v 1.20 2000-07-06 01:41:30 davem Exp $
  * fs.c: fs related syscall emulation for Solaris
  *
  * Copyright (C) 1997,1998 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -480,14 +480,12 @@ asmlinkage int solaris_statvfs(u32 path, u32 buf)
 	struct nameidata nd;
 	int error;
 
-	lock_kernel();
 	error = user_path_walk((const char *)A(path),&nd);
 	if (!error) {
 		struct inode * inode = nd.dentry->d_inode;
 		error = report_statvfs(inode, buf);
 		path_release(&nd);
 	}
-	unlock_kernel();
 	return error;
 }
 
@@ -499,9 +497,7 @@ asmlinkage int solaris_fstatvfs(unsigned int fd, u32 buf)
 	error = -EBADF;
 	file = fget(fd);
 	if (file) {
-		lock_kernel();
 		error = report_statvfs(file->f_dentry->d_inode, buf);
-		unlock_kernel();
 		fput(file);
 	}
 

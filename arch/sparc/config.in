@@ -1,4 +1,4 @@
-# $Id: config.in,v 1.97 2000-06-30 10:18:35 davem Exp $
+# $Id: config.in,v 1.98 2000-07-06 01:41:29 davem Exp $
 # For a description of the syntax of this configuration file,
 # see Documentation/kbuild/config-language.txt.
 #
@@ -72,6 +72,8 @@ comment 'Console drivers'
 bool 'PROM console' CONFIG_PROM_CONSOLE
 source drivers/video/Config.in
 endmenu
+
+source drivers/mtd/Config.in
 
 if [ "$CONFIG_SUN4" != "y" ]; then
    source drivers/sbus/char/Config.in

@@ -210,7 +210,6 @@ int		addr)	/* VPD address */
 	return (Rtv) ;
 }
 
-#if 0
 /*
 	Write the dword 'data' at address 'addr' into the VPD EEPROM, and
 	verify that the data is written.
@@ -234,6 +233,7 @@ int		addr)	/* VPD address */
 		2:	error,	data verify error
 
  */
+#if 0 /* unused */
 static int	VpdWriteDWord(
 SK_AC		*pAC,	/* pAC pointer */
 SK_IOC		IoC,	/* IO Context */
@@ -265,7 +265,7 @@ SK_U32		data)	/* VPD data to write */
 	}
 	return(0) ;
 }
-#endif
+#endif /* unused */
 
 /*
  *	Read one Stream of 'len' bytes of VPD data, starting at 'addr' from
