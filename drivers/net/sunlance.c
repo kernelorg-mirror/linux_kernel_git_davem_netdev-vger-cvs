@@ -1,4 +1,4 @@
-/* $Id: sunlance.c,v 1.97 2000-02-14 09:02:32 davem Exp $
+/* $Id: sunlance.c,v 1.98 2000-02-15 08:32:21 davem Exp $
  * lance.c: Linux/Sparc/Lance driver
  *
  *	Written 1995, 1996 by Miguel de Icaza
@@ -640,11 +640,11 @@ static void lance_tx_dvma(struct net_device *dev)
 		j = TX_NEXT(j);
 	}
 	lp->tx_old = j;
-
+out:
 	if (test_bit(LINK_STATE_XOFF, &dev->state) &&
 	    TX_BUFFS_AVAIL > 0)
 		netif_wake_queue(dev);
-out:
+
 	spin_unlock(&lp->lock);
 }
 
