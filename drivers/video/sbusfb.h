@@ -1,19 +1,28 @@
-#include <linux/config.h>
-
 #include <asm/sbus.h>
 #include <asm/oplib.h>
 #include <asm/fbio.h>
 
 #include "fbcon.h"
 
-#ifdef CONFIG_FB_CREATOR
+struct bt_regs {
+	volatile unsigned int addr;           /* address register */
+	volatile unsigned int color_map;      /* color map */
+	volatile unsigned int control;        /* control register */
+	volatile unsigned int cursor;         /* cursor map register */
+};
+
 struct fb_info_creator {
 	struct ffb_fbc *fbc;
 	struct ffb_dac *dac;
 	int dac_rev;
 	int xy_margin;
 };
-#endif
+struct fb_info_cgsix {
+	struct bt_regs *bt;
+	struct cg6_fbc *fbc;
+	struct cg6_thc *thc;
+	volatile u32 *fhc;
+};
 
 struct cg_cursor {
 	short	enable;         /* cursor is enabled */
@@ -41,9 +50,8 @@ struct fb_info_sbusfb {
 	struct linux_sbus_device *sbdp;
 	int prom_node, prom_parent;
 	union {
-#ifdef CONFIG_FB_CREATOR
 		struct fb_info_creator ffb;
-#endif
+		struct fb_info_cgsix cg6;
 	} s;
 	unsigned char *color_map;
 	struct cg_cursor cursor;

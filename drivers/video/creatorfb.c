@@ -1,4 +1,4 @@
-/* $Id: creatorfb.c,v 1.3 1998-07-06 00:02:39 geert Exp $
+/* $Id: creatorfb.c,v 1.4 1998-07-06 15:51:10 jj Exp $
  * creatorfb.c: Creator/Creator3D frame buffer driver
  *
  * Copyright (C) 1997,1998 Jakub Jelinek (jj@ultra.linux.cz)
@@ -17,7 +17,6 @@
 #include <linux/interrupt.h>
 #include <linux/fb.h>
 #include <linux/init.h>
-#include <linux/pci.h>
 #include <linux/selection.h>
 
 #include "sbusfb.h"

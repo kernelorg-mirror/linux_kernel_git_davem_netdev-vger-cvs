@@ -1,4 +1,4 @@
-/* $Id: linux_logo.h,v 1.1 1998/05/04 14:21:03 jj Exp $
+/* $Id: linux_logo.h,v 1.2 1998/06/29 19:36:30 geert Exp $
  * include/linux/linux_logo.h: This is a linux logo
  *                             to be displayed on boot.
  *
@@ -1445,7 +1445,7 @@ unsigned char linux_logo16[] __initdata = {
 
 #ifdef INCLUDE_LINUX_LOGO_MDA
 
-unsigned char linux_logo_mda[] = { 
+unsigned char linux_logo_mda[] __initdata = { 
 	38,   19,   0x1f, 0xb0, 0x1f, 0xb0, 0x1f, 0xb0, 0x18, 0xb0,
 	0x18, 0x20, 0x1f, 0xb0, 0x1d, 0xb0, 0x1c, 0x20, 0x1f, 0xb0,
 	0x1b, 0xb0, 0x12, 0x20, 0x12, 0xdc, 0x13, 0x20, 0x12, 0xdc,

@@ -100,6 +100,10 @@
 #  define DPRINTK(fmt, args...)
 #endif
 
+#define LOGO_H			80
+#define LOGO_W			80
+#define LOGO_LINE	(LOGO_W/8)
+
 struct display fb_display[MAX_NR_CONSOLES];
 
 
@@ -173,7 +177,7 @@ static int fbcon_scrolldelta(struct vc_data *conp, int lines);
  *  Internal routines
  */
 
-static void fbcon_setup(int con, int init);
+static void fbcon_setup(int con, int init, int logo);
 static __inline__ int real_y(struct display *p, int ypos);
 #if FLASHING_CURSOR
 static void fbcon_vbl_handler(int irq, void *dummy, struct pt_regs *fp);
@@ -228,8 +232,9 @@ static void cursor_timer_handler(unsigned long dev_addr)
 
 static struct display_switch fbcon_dummy;
 
+/* NOTE: fbcon cannot be __initfunc: it may be called from take_over_console later */
 
-__initfunc(static const char *fbcon_startup(void))
+static const char *fbcon_startup(void)
 {
     const char *display_desc = "frame buffer device";
     int irqres = 1;
@@ -326,7 +331,9 @@ __initfunc(static const char *fbcon_startup(void))
 	add_timer(&cursor_timer);
     }
 
+#if 0
 #warning I want a Penguin logo!
+#endif
 #if 0
     if (!console_show_logo)
 	console_show_logo = fbcon_show_logo;
@@ -353,7 +360,7 @@ static void fbcon_init(struct vc_data *conp, int init)
 	                     fb_display[unit].var.bits_per_pixel);
     fb_display[unit].conp = conp;
     fb_display[unit].fb_info = info;
-    fbcon_setup(unit, init);
+    fbcon_setup(unit, init, !init);
 }
 
 
@@ -370,7 +377,7 @@ static void fbcon_deinit(struct vc_data *conp)
 static int fbcon_changevar(int con)
 {
     if (fb_display[con].conp)
-	    fbcon_setup(con, 0);
+	    fbcon_setup(con, 0, 0);
     return 0;
 }
 
@@ -390,11 +397,16 @@ static __inline__ void updatescrollmode(struct display *p)
 }
 
 
-static void fbcon_setup(int con, int init)
+static void fbcon_setup(int con, int init, int logo)
 {
     struct display *p = &fb_display[con];
     struct vc_data *conp = p->conp;
     int nr_rows, nr_cols;
+    /* Only if not module */
+    extern int initmem_freed;
+    
+    if (con != fg_console || initmem_freed || p->type == FB_TYPE_TEXT)
+    	logo = 0;
 
     p->var.xoffset = p->var.yoffset = p->yscroll = 0;  /* reset wrap/pan */
 
@@ -417,7 +429,34 @@ static void fbcon_setup(int con, int init)
 	}
     }
     updatescrollmode(p);
+    
+    if (logo) {
+    	/* Need to make room for the logo */
+    	int logo_lines = (LOGO_H + p->fontheight - 1) / p->fontheight;
+    	unsigned short *q = (unsigned short *)(conp->vc_origin + 
+    				conp->vc_size_row * conp->vc_rows);
+	unsigned short *r;
+    
+    	for (r = q - logo_lines * conp->vc_cols; r < q; r++)
+    	    if (*r != conp->vc_video_erase_char)
+    	    	break;
+    	if (r == q) {
+    	    /* We can scroll screen down */
+    	    int cnt;
+    	    int step = logo_lines * conp->vc_cols;
 
+	    r = q - step - conp->vc_cols;
+    	    for (cnt = conp->vc_rows - logo_lines; cnt > 0; cnt--) {
+    	    	memcpyw(r + step, r, conp->vc_size_row);
+    	    	r -= conp->vc_cols;
+    	    }
+    	    conp->vc_y += logo_lines;
+    	    conp->vc_pos += logo_lines * conp->vc_size_row;
+    	}
+    	memsetw((unsigned short *)conp->vc_origin, conp->vc_video_erase_char, 
+    		conp->vc_size_row * logo_lines);
+    }
+    
     nr_cols = p->var.xres/p->fontwidth;
     nr_rows = p->var.yres/p->fontheight;
     /*
@@ -444,6 +483,9 @@ static void fbcon_setup(int con, int init)
 
     if (!init)
 	vc_resize_con(nr_rows, nr_cols, con);
+	
+    if (logo)
+    	fbcon_show_logo(); /* This is protected above by initmem_freed */
 }
 
 
@@ -1291,10 +1333,6 @@ static int fbcon_scrolldelta(struct vc_data *conp, int lines)
 }
 
 
-#define LOGO_H			80
-#define LOGO_W			80
-#define LOGO_LINE	(LOGO_W/8)
-
 __initfunc(static int fbcon_show_logo( void ))
 {
     struct display *p = &fb_display[fg_console]; /* draw to vt in foreground */
@@ -1368,9 +1406,9 @@ __initfunc(static int fbcon_show_logo( void ))
 	logo = linux_logo_bw;
 	logo_depth = 1;
     }
-
+    
 #if defined(CONFIG_FBCON_CFB16) || defined(CONFIG_FBCON_CFB24) || \
-    defined(CONFIG_FBCON_CFB32)
+    defined(CONFIG_FBCON_CFB32) || defined(CONFIG_FB_SBUS)
     if (p->visual == FB_VISUAL_TRUECOLOR) {
 	unsigned int val;		/* max. depth 32! */
 	int bdepth;
@@ -1428,7 +1466,7 @@ __initfunc(static int fbcon_show_logo( void ))
     }
 #endif
 #if defined(CONFIG_FBCON_CFB16) || defined(CONFIG_FBCON_CFB24) || \
-    defined(CONFIG_FBCON_CFB32)
+    defined(CONFIG_FBCON_CFB32) || defined(CONFIG_FB_SBUS)
     if ((depth % 8 == 0) && (p->visual == FB_VISUAL_DIRECTCOLOR)) {
 	/* Modes without color mapping, needs special data transformation... */
 	unsigned int val;		/* max. depth 32! */
@@ -1464,7 +1502,7 @@ __initfunc(static int fbcon_show_logo( void ))
 	done = 1;
     }
 #endif
-#if defined(CONFIG_FBCON_CFB8)
+#if defined(CONFIG_FBCON_CFB8) || defined(CONFIG_FB_SBUS)
     if (depth == 8 && p->type == FB_TYPE_PACKED_PIXELS) {
 	/* depth 8 or more, packed, with color registers */
 		
@@ -1589,7 +1627,7 @@ __initfunc(static int fbcon_show_logo( void ))
     /* Modes not yet supported: packed pixels with depth != 8 (does such a
      * thing exist in reality?) */
 
-    return done ? LOGO_H/p->fontheight + 1 : 0 ;
+    return done ? (LOGO_H + p->fontheight - 1) / p->fontheight : 0 ;
 }
 
 
@@ -1600,8 +1638,14 @@ __initfunc(static int fbcon_show_logo( void ))
  *  available
  */
 
+#ifdef __sparc__
+/* Some reasonable defaults, so that we don't loose any text */
+#define DUMMY_COLUMNS	128
+#define DUMMY_ROWS	54
+#else
 #define DUMMY_COLUMNS	80
 #define DUMMY_ROWS	25
+#endif
 
 static void dummycon_init(struct vc_data *conp, int init)
 {

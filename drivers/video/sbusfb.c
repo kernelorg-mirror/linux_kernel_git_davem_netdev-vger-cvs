@@ -834,10 +834,17 @@ __initfunc(static void sbusfb_init_fb(int node, int parent, int fbtype,
 	
 	fb->prom_node = node;
 	fb->prom_parent = parent;
+	fb->sbdp = sbdp;
+	if (sbdp)
+		fb->iospace = sbdp->reg_addrs[0].which_io;
 
 	type->fb_type = fbtype;
 	memset(&fb->emulations, 0xff, sizeof(fb->emulations));
 	fb->emulations[0] = fbtype;
+	
+#ifndef __sparc_v9__
+	disp->screen_base = prom_getintdefault(node, "address", 0);
+#endif
 	
 	type->fb_height = h = prom_getintdefault(node, "height", 900);
 	type->fb_width  = w = prom_getintdefault(node, "width", 1152);

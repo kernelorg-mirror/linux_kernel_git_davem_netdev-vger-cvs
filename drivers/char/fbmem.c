@@ -469,9 +469,10 @@ static struct file_operations fb_fops = {
 	NULL		/* fsync 	*/
 };
 
-static void take_over_console(struct consw *sw)
+static inline void take_over_console(struct consw *sw)
 {
     int i;
+    extern void set_palette(void);
 
     conswitchp = sw;
     conswitchp->con_startup();
@@ -483,6 +484,7 @@ static void take_over_console(struct consw *sw)
 	vc_cons[i].d->vc_sw = conswitchp;
 	vc_cons[i].d->vc_sw->con_init(vc_cons[i].d, 0);
     }
+    set_palette();
 }
 
 int

@@ -141,6 +141,13 @@ L_OBJS += sbusfb.o
     M_OBJS += creatorfb.o
     endif
   endif
+  ifeq ($(CONFIG_FB_CGSIX),y)
+    L_OBJS += cgsixfb.o
+  else
+    ifeq ($(CONFIG_FB_CGSIX),m)
+    M_OBJS += cgsixfb.o
+    endif
+  endif
 else
   ifeq ($(CONFIG_FB_SBUS),m)
   M_OBJS += sbusfb.o
@@ -149,6 +156,13 @@ else
     else
       ifeq ($(CONFIG_FB_CREATOR),m)
       M_OBJS += creatorfb.o
+      endif
+    endif
+    ifeq ($(CONFIG_FB_CGSIX),y)
+      M_OBJS += cgsixfb.o
+    else
+      ifeq ($(CONFIG_FB_CGSIX),m)
+      M_OBJS += cgsixfb.o
       endif
     endif
   endif
