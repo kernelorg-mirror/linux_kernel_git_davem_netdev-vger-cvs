@@ -1,4 +1,4 @@
-/*  $Id: signal.c,v 1.64 1996-12-03 08:44:34 jj Exp $
+/*  $Id: signal.c,v 1.65 1996-12-19 21:51:41 miguel Exp $
  *  linux/arch/sparc/kernel/signal.c
  *
  *  Copyright (C) 1991, 1992  Linus Torvalds
@@ -64,7 +64,6 @@ struct signal_sframe {
 
 struct new_signal_frame {
 	struct      sparc_stackf ss;
-	struct      reg_window sig_window;
 	__siginfo_t info;
 	unsigned    long __pad;
 	unsigned    long insns [2];
@@ -140,11 +139,13 @@ void do_new_sigreturn (struct pt_regs *regs)
 	up_psr = regs->psr;
 	memcpy (regs, &sf->info.si_regs, sizeof (struct pt_regs));
 
-	/* User can only change condition codes in %psr. */
-	regs->psr = (up_psr & ~(PSR_ICC)) | (regs->psr & PSR_ICC);
+	/* User can only change condition codes and PSR status in %psr. */
+	regs->psr = (up_psr & ~(PSR_ICC | PSR_EF)) | (regs->psr & (PSR_ICC|PSR_EF));
 	
-	if (regs->psr & PSR_EF)
+	if (regs->psr & PSR_EF){
+	        put_psr (get_psr () | PSR_EF);
 		fpload (&sf->info.si_float_regs [0], &sf->info.si_fsr);
+	}
 	current->blocked = sf->info.si_mask & _BLOCKABLE;
 }
 
@@ -295,6 +296,7 @@ new_setup_frame(struct sigaction *sa, struct pt_regs *regs, int signo, unsigned 
 	/* 2. Save the state current process state */
 	memcpy (&sf->info.si_regs, regs, sizeof (struct pt_regs));
 	if (regs->psr & PSR_EF){
+	        put_psr (get_psr () | PSR_EF);
 		fpsave (&sf->info.si_float_regs [0], &sf->info.si_fsr,
 			&sf->info.si_fpqueue[0], &sf->info.si_fpqdepth);
 	}
