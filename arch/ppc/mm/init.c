@@ -66,16 +66,20 @@ extern void show_net_buffers(void);
 extern unsigned long *find_end_of_memory(void);
 
 /*
- * this tells the prep system to map all of ram with the segregs
+ * this tells the system to map all of ram with the segregs
  * instead of the bats.  I'd like to get this to apply to the
- * pmac as well then have everything use the bats -- Cort
+ * pmac as well then have everything use the bats.
+ * Note that io areas on the prep/chrp systems are _always_
+ * mapped with bats.
+ * -- Cort
  */
-#undef MAP_RAM_WITH_SEGREGS 1 
+#define MAP_RAM_WITH_SEGREGS 1 
 
 /*
  * these are used to setup the initial page tables
- * They can waste up to an entire page since the
- * I'll fix this shortly -- Cort
+ * They can waste up to an entire page.
+ * I'll fix this someday by putting them in vmlinux.lds
+ * -- Cort
  */
 #define MAX_MMU_PAGES	16
 unsigned int probingmem = 0;
@@ -556,135 +560,135 @@ void si_meminfo(struct sysinfo *val)
 
 BAT BAT0 =
 {
-  {
-    /* gets set by MMU_init() */ 0>>17, 	/* bepi */
-    BL_256M,		/* bl */
-    1,			/* vs -- supervisor mode valid */
-    0,			/* vp -- user mode valid */
-  },
-  {
-    /* gets set by MMU_init() */ 0>>17,		/* brpn */
-    1,			/* write-through */
-    1,			/* cache-inhibited */
-    0,			/* memory coherence */
-    1,			/* guarded */
-    BPP_RW		/* protection */
-  }
+	{
+		0>>17,		/* bepi, set by MMU_init() */
+		BL_256M,	/* bl */
+		1,		/* vs -- supervisor mode valid */
+		0,		/* vp -- user mode valid */
+	},
+	{
+		0>>17,		/* brpn, set by MMU_init() */
+		1,		/* write-through */
+		1,		/* cache-inhibited */
+		0,		/* memory coherence */
+		1,		/* guarded */
+		BPP_RW		/* protection */
+	}
 };
 BAT BAT1 =
 {
-  {
-    /* gets set by MMU_init() */ 0>>17, 	/* bepi */
-    BL_256M,		/* bl */
-    1,			/* vs */
-    0,			/* vp */
-  },
-  {
-    /* gets set by MMU_init() */ 0>>17,		/* brpn */
-    1,			/* w */
-    1,			/* i (cache disabled) */
-    0,			/* m */
-    1,			/* g */
-    BPP_RW			/* pp */
-  }
+	{
+		0>>17,		/* bepi, set by MMU_init() */
+		BL_256M,	/* bl */
+		1,		/* vs */
+		0,		/* vp */
+	},
+	{
+		0>>17,		/* brpn, set by MMU_init() */
+		1,		/* w */
+		1,		/* i (cache disabled) */
+		0,		/* m */
+		1,		/* g */
+		BPP_RW		/* pp */
+	}
 };
 BAT BAT2 =
 {
-  {
-    KERNELBASE >> 17, 	/* bepi */
-    BL_256M, /* this gets set to amount of phys ram */
-    1,			/* vs */
-    0,			/* vp */
-  },
-  {
-    0x00000000>>17,		/* brpn */
-    0,			/* w */
-    0,			/* i */
-#ifdef __SMP__    
-    1,			/* m */
-#else    
-    0,			/* m */
+	{
+		KERNELBASE >> 17, /* bepi, set by mapin_ram() */
+		BL_256M,	/* this gets set to amount of phys ram */
+		1,		/* vs */
+		0,		/* vp */
+	},
+	{
+		0x00000000>>17,	/* brpn */
+		0,		/* w */
+		0,		/* i */
+#ifdef __SMP__
+		1,		/* m */
+#else
+		0,		/* m */
 #endif    
-    0,			/* g */
-    BPP_RW			/* pp */
-  }
+		0,		/* g */
+		BPP_RW		/* pp */
+	}
 };
 BAT BAT3 =
 {
-  {
-    0x00000000>>17, 	/* bepi */
-    BL_256M,		/* bl */
-    0,			/* vs */
-    0,			/* vp */
-  },
-  {
-    0x00000000>>17,		/* brpn */
-    0,			/* w */
-    0,			/* i (cache disabled) */
-    1,			/* m */
-    0,			/* g */
-    BPP_RW			/* pp */
-  }
+	{
+		0x00000000>>17,	/* bepi, set by mapin_ram() */
+		BL_256M,	/* bl */
+		0,		/* vs */
+		0,		/* vp */
+	},
+	{
+		0x00000000>>17,	/* brpn, set by mapin_ram() */
+		0,		/* w */
+		0,		/* i (cache disabled) */
+		1,		/* m */
+		0,		/* g */
+		BPP_RW		/* pp */
+	}
 };
 
 P601_BAT BAT0_601 =
 {
-  {
-    0x80000000>>17, 	/* bepi */
-    1,1,0, /* wim */
-    1, 0, /* vs, vp */
-    BPP_RW, /* pp */
-  },
-  {
-    0x80000000>>17,		/* brpn */
-    1, /* v */
-    BL_8M, /* bl */
-  }
+	{
+		0x80000000>>17,	/* bepi */
+		1,1,0,		/* wim */
+		1, 0,		/* vs, vp */
+		BPP_RW,		/* pp */
+	},			/*  */
+	{
+		0x80000000>>17,	/* brpn */
+		1,		/* v */
+		BL_8M,		/* bl */
+	}
 };
 
 P601_BAT BAT1_601 =
 {
-  {
-    /* gets set by MMU_init() */ 0>>17, 	/* bepi */
-    1,1,0, /* wim */
-    1, 0, /* vs, vp */
-    BPP_RW, /* pp */
-  },
-  {
-    /* gets set by MMU_init() */ 0>>17,		/* brpn */
-    1, /* v */
-    BL_8M, /* bl */
-  }
+	{
+		0>>17,		/* bepi */
+		1,1,0,		/* wim */
+		1, 0,		/* vs, vp */
+		BPP_RW,		/* pp */
+	},
+	{
+		0>>17,		/* brpn */
+		1,		/* v */
+		BL_8M,		/* bl */
+	}
 };
 
 P601_BAT BAT2_601 =
 {
-  {
-    0x90000000>>17, 	/* bepi */
-    0,0,0, /* wim */
-    1, 0, /* vs, vp */
-    BPP_RW, /* pp */
-  },
-  {
-    0x00000000>>17,		/* brpn */
-    1, /* v */
-    BL_8M, /* bl */
-  }
+	{
+		0x90000000>>17,	/* bepi */
+		0,0,0,		/* wim */
+		1, 0,		/* vs, vp */
+		BPP_RW,		/* pp */
+	},
+	{
+		0x00000000>>17,	/* brpn */
+		1,		/* v */
+		BL_8M,		/* bl */
+	}
 };
 
 P601_BAT BAT3_601 =
 {
-  {
-    0x90800000>>17, 	/* bepi */
-    0,0,0, /* wim */
-    1, 0, /* vs, vp */
-    BPP_RW, /* pp */
-  },
-  {
-    0x00800000>>17,		/* brpn */
-    1, /* v */
-    BL_8M, /* bl */
-  }
+	{
+		0x90800000>>17,	/* bepi */
+		0,0,0,		/* wim */
+		1, 0,		/* vs, vp */
+		BPP_RW,		/* pp */
+	},
+	{
+		0x00800000>>17,	/* brpn */
+		1,		/* v */
+		BL_8M,		/* bl */
+	}
 };
 
 /*
@@ -708,48 +712,6 @@ unsigned long *prep_find_end_of_memory(void)
 		printk("Ramsize default to be %ldM\n", res.TotalMemory>>20);
 	}
 
-	/* NOTE: everything below here is moving to mapin_ram() */
-
-	
-	/*
-	 * if this is a 601, we can only map sizes of 8M with the BAT's
-	 * so we have to map what we can't map with the bats with the segregs
-	 * head.S will copy in the appropriate BAT's according to the processor
-	 * since the 601_BAT{2,3} structures are already setup to map
-	 * the first 16M correctly
-	 * -- Cort
-	 */
-#ifndef MAP_RAM_WITH_SEGREGS     /* don't need to do it twice */
-	if ( _get_PVR() == 1 )
-	{
-		/* map in rest of ram with seg regs */
-		if ( res.TotalMemory > 0x01000000 /* 16M */)
-		{
-			for (i = KERNELBASE+0x01000000;
-			     i < KERNELBASE+res.TotalMemory;  i += PAGE_SIZE)
-				map_page(&init_task, i, __pa(i),
-					 _PAGE_PRESENT| _PAGE_RW|_PAGE_DIRTY|_PAGE_ACCESSED);
-		}
-	}
-#endif /* MAP_RAM_WITH_SEGREGS */
-  
-#ifdef MAP_RAM_WITH_SEGREGS
-	/* turn off bat mapping kernel since being done with segregs */
-	memset(&BAT2, sizeof(BAT2), 0);
-	memset(&BAT2_601, sizeof(BAT2), 0); /* in case we're on a 601 */
-	memset(&BAT3_601, sizeof(BAT2), 0);
-	/* map all of ram for kernel with segregs */
-	for (i = KERNELBASE;  i < KERNELBASE+res.TotalMemory;  i += PAGE_SIZE)
-	{
-		if ( i < (unsigned long)etext )
-			map_page(&init_task, i, __pa(i),
-				 _PAGE_PRESENT/*| _PAGE_RW*/|_PAGE_DIRTY|_PAGE_ACCESSED);
-		else
-			map_page(&init_task, i, __pa(i),
-				 _PAGE_PRESENT| _PAGE_RW|_PAGE_DIRTY|_PAGE_ACCESSED);
-	}
-#endif /* MAP_RAM_WITH_SEGREGS */
-	
 	return (__va(res.TotalMemory));
 }
 
@@ -766,6 +728,31 @@ static void mapin_ram()
 {
     int i;
     unsigned long v, p, s, f;
+
+    /* setup the bat2 mapping to cover physical ram */
+    BAT2.batu.bl = 0x1; /* 256k mapping */
+    for ( f = 256*1024 /* 256k */ ;
+	  (f < res.TotalMemory) && (f < 256*1024*1024);
+	  f *= 2 )
+	    BAT2.batu.bl = (BAT2.batu.bl << 1) | BAT2.batu.bl;
+    BAT2.batu.bepi = KERNELBASE>>17;
+    /*
+     * cover the first 16 meg of the kernel with bats 2 and 3 on
+     * the 601 since they can't map over 8M.  We'll map the rest
+     * with the segregs.
+     * -- Cort
+     */
+    BAT2_601.batu.bepi = KERNELBASE>>17;
+    BAT3_601.batu.bepi = (KERNELBASE+0x00800000)>>17;
+    BAT3_601.batl.brpn = 0x00800000>>17;
+    
+#ifdef MAP_RAM_WITH_SEGREGS
+    printk("Mapping ram with segment registers, clearing bats.\n");
+    /* zero out the bats mapping _ram_ (not io areas)*/
+    memset(&BAT2, sizeof(BAT2), 0);
+    memset(&BAT2_601, sizeof(BAT2), 0);
+    memset(&BAT3_601, sizeof(BAT2), 0);
+#endif /* MAP_RAM_WITH_SEGREGS */
 
     if ( _machine == _MACH_Pmac )
     {
@@ -787,13 +774,34 @@ static void mapin_ram()
     }
     else /* prep or chrp */
     {
-	    /* setup the bat2 mapping to cover physical ram */
-	    BAT2.batu.bl = 0x1; /* 256k mapping */
-	    for ( f = 256*1024 /* 256k */ ;
-		  (f < res.TotalMemory) && (f < 256*1024*1024);
-		  f *= 2 )
-		    BAT2.batu.bl = (BAT2.batu.bl << 1) | BAT2.batu.bl;
-
+#ifndef MAP_RAM_WITH_SEGREGS     /* don't need to do it twice */
+	    /* map in ram not covered by bats with seg regs by skipping*/
+	    if ( _get_PVR() == 1 )
+	    {
+		    if ( res.TotalMemory > 0x01000000 /* 16M */)
+		    {
+			    for (i = KERNELBASE+0x01000000;
+				 i < KERNELBASE+res.TotalMemory;  i += PAGE_SIZE)
+				    map_page(&init_task, i, __pa(i),
+					     _PAGE_PRESENT| _PAGE_RW|_PAGE_DIRTY|_PAGE_ACCESSED);
+		    }
+	    }
+#endif /* MAP_RAM_WITH_SEGREGS */
+	    
+#ifdef MAP_RAM_WITH_SEGREGS
+	    /* map all of ram for kernel with segregs */
+	    for (i = KERNELBASE; i < KERNELBASE+res.TotalMemory;  i += PAGE_SIZE)
+	    {
+		    if ( i < (unsigned long)etext )
+			    map_page(&init_task, i, __pa(i),
+				     _PAGE_PRESENT/*| _PAGE_RW*/|_PAGE_DIRTY|_PAGE_ACCESSED);
+		    else
+			    map_page(&init_task, i, __pa(i),
+				     _PAGE_PRESENT| _PAGE_RW|_PAGE_DIRTY|_PAGE_ACCESSED);
+	    }
+#endif /* MAP_RAM_WITH_SEGREGS */
+	    
+	
 	    /*
 	     * let ibm get to the device mem from user mode since
 	     * the X for them needs it right now -- Cort
@@ -934,10 +942,8 @@ MMU_init(void)
 		inherit_prom_translations();
 
 	/*
-	 * Setup the bat mappings we're going to load.
-	 * This just sets up io areas right now since
-	 * the kernel is at the same place on chrp/prep
-	 * and the pmac doesn't use the bats while running yet.
+	 * Setup the bat mappings we're going to load that cover
+	 * the io areas.  RAM was mapped by mapin_ram().
 	 * -- Cort
 	 */
 	switch (_machine)
@@ -956,7 +962,6 @@ MMU_init(void)
 		BAT0_601.batu.bepi = BAT0_601.batl.brpn = BAT0.batu.bepi;
 		BAT1_601.batu.bepi = BAT1_601.batl.brpn = BAT1.batu.bepi;
 		break;
-		
 	}
 }
 
