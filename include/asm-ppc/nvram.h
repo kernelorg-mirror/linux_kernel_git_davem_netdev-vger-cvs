@@ -30,4 +30,13 @@
 #define BIN_TO_BCD(val) ((val)=(((val)/10)<<4) + (val)%10)
 #endif
 
+/*
+ * Accessor functions used on PowerMac.
+ */
+#ifdef __KERNEL__
+extern void pmac_nvram_init(void);
+extern unsigned char nvram_read_byte(int addr);
+extern void nvram_write_byte(unsigned char val, int addr);
+#endif /* __KERNEL__ */
+
 #endif
