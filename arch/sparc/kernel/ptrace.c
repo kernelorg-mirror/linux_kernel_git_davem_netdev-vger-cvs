@@ -460,7 +460,7 @@ failure:
 }
 
 /* #define ALLOW_INIT_TRACING */
-/* #define DEBUG_PTRACE */
+#define DEBUG_PTRACE /**/
 
 #ifdef DEBUG_PTRACE
 char *pt_rq [] = {
@@ -507,9 +507,13 @@ asmlinkage void do_ptrace(struct pt_regs *regs)
 			s = pt_rq [request];
 		else
 			s = "unknown";
-		
-		printk("do_ptrace: rq=%s(%d) pid=%d addr=%08lx data=%08lx addr2=%08lx\n",
-		       s, (int) request, (int) pid, addr, data, addr2);
+
+		if (request == PTRACE_POKEDATA && data == 0x91d02001){
+			printk ("do_ptrace: breakpoint pid=%d, addr=%08lx addr2=%08lx\n",
+				pid, addr, addr2);
+		} else 
+			printk("do_ptrace: rq=%s(%d) pid=%d addr=%08lx data=%08lx addr2=%08lx\n",
+			       s, (int) request, (int) pid, addr, data, addr2);
 	}
 #endif
 	if(request == PTRACE_TRACEME) {
@@ -644,6 +648,9 @@ asmlinkage void do_ptrace(struct pt_regs *regs)
 		for(rval = 1; rval < 16; rval++)
 			pregs->u_regs[rval - 1] = cregs->u_regs[rval];
 		pt_succ_return(regs, 0);
+#ifdef DEBUG_PTRACE
+		printk ("PC=%x nPC=%x o7=%x\n", cregs->pc, cregs->npc, cregs->u_regs [15]);
+#endif
 		return;
 	}
 
@@ -793,6 +800,8 @@ asmlinkage void do_ptrace(struct pt_regs *regs)
 				pt_error_return(regs, EINVAL);
 				return;
 			}
+			printk ("Original: %x %x\n", child->tss.kregs->pc, child->tss.kregs->npc);
+			printk ("Continuing with %x %x\n", addr, addr+4);
 			child->tss.kregs->pc = addr;
 			child->tss.kregs->npc = addr + 4;
 		}
@@ -804,8 +813,11 @@ asmlinkage void do_ptrace(struct pt_regs *regs)
 
 		child->exit_code = data;
 #ifdef DEBUG_PTRACE
-		printk("%s [%d]: set exit_code = %x\n", child->comm,
-			child->pid, child->exit_code);
+		printk("CONT: %s [%d]: set exit_code = %x %x %x\n", child->comm,
+			child->pid, child->exit_code,
+			child->tss.kregs->pc,
+			child->tss.kregs->npc);
+		       
 #endif
 		wake_up_process(child);
 		pt_succ_return(regs, 0);
