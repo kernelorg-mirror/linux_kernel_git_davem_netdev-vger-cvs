@@ -1,4 +1,4 @@
-/* $Id: processor.h,v 1.49 1996-11-21 16:58:03 jj Exp $
+/* $Id: processor.h,v 1.50 1996-11-27 01:46:49 miguel Exp $
  * include/asm-sparc/processor.h
  *
  * Copyright (C) 1994 David S. Miller (davem@caip.rutgers.edu)
@@ -83,6 +83,7 @@ struct thread_struct {
 	struct exception_struct ex __attribute__ ((aligned (8)));
 	int current_ds;
 	struct exec core_exec;     /* just what it says. */
+	int new_signal;
 };
 
 #define SPARC_FLAG_KTHREAD      0x1    /* task is a kernel thread */
@@ -113,6 +114,8 @@ struct thread_struct {
 /* flags,              ex,       current_ds, */ \
    SPARC_FLAG_KTHREAD, { 0, }, USER_DS, \
 /* core_exec */ \
+{ 0, }, \
+/* new_signal */ \
 { 0, }, \
 }
 

@@ -1,4 +1,4 @@
-/* $Id: sys_sparc.c,v 1.25 1996-11-03 20:58:07 davem Exp $
+/* $Id: sys_sparc.c,v 1.26 1996-11-27 01:46:40 miguel Exp $
  * linux/arch/sparc/kernel/sys_sparc.c
  *
  * This file contains various random system calls that
@@ -235,3 +235,16 @@ sparc_breakpoint (struct pt_regs *regs)
 #endif
 }
 
+extern int
+sys_sigaction (int signum, const struct sigaction *action, struct sigaction *oldaction);
+
+asmlinkage int
+sparc_sigaction (int signum, const struct sigaction *action, struct sigaction *oldaction)
+{
+    if (signum >= 0){
+	return sys_sigaction (signum, action, oldaction);
+    } else {
+	current->tss.new_signal = 1;
+	return sys_sigaction (-signum, action, oldaction);
+    }
+}

@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.77 1996-11-03 08:25:43 davem Exp $
+/*  $Id: process.c,v 1.78 1996-11-27 01:46:36 miguel Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -273,6 +273,8 @@ void flush_thread(void)
 	current->tss.sstk_info.cur_status = 0;
 	current->tss.sstk_info.the_stack = 0;
 
+	/* No new signal delivey by default */
+	current->tss.new_signal = 0;
 #ifndef __SMP__
 	if(last_task_used_math == current) {
 #else
