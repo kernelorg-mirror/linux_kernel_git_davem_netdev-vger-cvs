@@ -500,9 +500,11 @@ sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 	}
 
 	/* Mark the segmaps so that our phys_seg allocator doesn't try to
-	 * use them for TLB misses.
+	 * use them for TLB misses.  We take one extra than we need to
+	 * allow for dynamic static kernel data allocation during early
+	 * boot.
 	 */
-	for(addr=kern_begin; addr < kern_end; addr += SUN4C_REAL_PGDIR_SIZE) {
+	for(addr=kern_begin; addr < (kern_end+SUN4C_REAL_PGDIR_SIZE); addr += SUN4C_REAL_PGDIR_SIZE) {
 		if(get_segmap(addr) == invalid_segment) {
 			panic("paging_init() AIEEE, Kernel has invalid mapping, halting...");
 		}
@@ -515,7 +517,12 @@ sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 
 	for(addr=((unsigned long) (&empty_zero_page)) + PAGE_SIZE; 
 	    addr < ((unsigned long) (&etext)); addr += PAGE_SIZE)
+#if 0
 		put_pte(addr, (get_pte(addr) & (~(PTE_W | PTE_NC))));
+#else
+                /* Temporary hack until Linus fixes the fs code */
+	        put_pte(addr, (get_pte(addr) & (~(PTE_NC))));
+#endif
 
 	/* Finally map the prom's address space.  Any segments that
 	 * are not the invalid segment are marked as PSEG_RESV so
@@ -564,6 +571,13 @@ sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 		put_segmap(addr, phys_seg--);
 	}
 	phys_seg_map[IOBASE_SUN4C_SEGMAP] = PSEG_RSV;
+
+	/* Initialize pseg_maps[] */
+	for(i=0; i<PSEG_ENTRIES; i++) {
+		pseg_maps[i].next = 0x0;
+		pseg_maps[i].vaddr = 0;
+		pseg_maps[i].context = -1;
+	}
 
 	start_mem = PAGE_ALIGN(mempool);
 	start_mem = free_area_init(start_mem, end_mem);
