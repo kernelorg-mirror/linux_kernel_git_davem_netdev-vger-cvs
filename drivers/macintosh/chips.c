@@ -18,6 +18,8 @@
 #include <linux/selection.h>
 #include <asm/prom.h>
 #include <asm/io.h>
+#include <asm/adb.h>
+#include <asm/cuda.h>
 #include <asm/pci-bridge.h>
 #include "pmac-cons.h"
 #include "chips.h"
@@ -26,6 +28,10 @@
 static unsigned char *frame_buffer;
 static unsigned char *blitter_regs;
 static unsigned char *io_space;
+
+static int backlight_level = 0x10;
+
+static void chips_set_backlight(int on);
 
 void
 map_chips_display(struct device_node *dp)
@@ -38,14 +44,15 @@ map_chips_display(struct device_node *dp)
     frame_buffer = ioremap(addr + 0x800000, 0x100000);
     blitter_regs = ioremap(addr + 0xC00000, 4096);
     
-    printk("Mapped chips65550 frame buffer at %p, blitter at %p\n", frame_buffer, blitter_regs);
+    printk("Mapped chips65550 frame buffer at %p, blitter at %p\n",
+	   frame_buffer, blitter_regs);
     
     if (pci_device_loc(dp, &bus, &devfn) == 0) {
 	pcibios_read_config_word(bus, devfn, PCI_COMMAND, &cmd);
 	cmd |= 3;	// enable memory and IO space
 	pcibios_write_config_word(bus, devfn, PCI_COMMAND, cmd);
-	io_space = ioremap((unsigned long) pci_io_base(bus), 4096);
-	printk("Mapped chips65550 IO space at %p\n", io_space);
+	io_space = (unsigned char *) pci_io_base(bus);
+	printk("Chips65550 IO space at %p\n", io_space);
     }
 
     video_mode = VMODE_800_600_60;
@@ -65,11 +72,15 @@ chips_init()
     unsigned *p;
     int i, hres;
 
-    if (video_mode != VMODE_800_600_60)
-	panic("chips65550: display mode %d not supported", video_mode);
+    if (video_mode != VMODE_800_600_60) {
+	printk(KERN_ERR "chips65550: display mode %d not supported", video_mode);
+	video_mode = VMODE_800_600_60;
+    }
 
-    if (color_mode != CMODE_8 && color_mode != CMODE_16)
-	panic("chips65550: color mode %d not supported", color_mode);
+    if (color_mode != CMODE_8 && color_mode != CMODE_16) {
+	printk(KERN_ERR "chips65550: color mode %d not supported", color_mode);
+	color_mode = CMODE_8;
+    }
     
     n_scanlines = 600;
     hres        = 800;
@@ -115,6 +126,9 @@ chips_init()
     p = (unsigned *) frame_buffer;
     for (i = n_scanlines * line_pitch / sizeof(unsigned); i != 0; --i)
 	*p++ = 0;
+
+    /* Turn on backlight */
+    chips_set_backlight(1);
 }
 
 int
@@ -164,4 +178,22 @@ chips_set_palette(unsigned char red[], unsigned char green[],
 void
 chips_set_blanking(int blank_mode)
 {
+    chips_set_backlight(blank_mode == VESA_NO_BLANKING);
+}
+
+static void
+chips_set_backlight(int on)
+{
+    struct adb_request req;
+
+#if 0
+    if (on) {
+	cuda_request(&req, NULL, 3, PMU_PACKET, 0x41, backlight_level);
+	while (!req.got_reply)
+	    cuda_poll();
+    }
+    cuda_request(&req, NULL, 3, PMU_PACKET, 0x11, on? 0x81: 1);
+    while (!req.got_reply)
+	cuda_poll();
+#endif
 }

@@ -98,7 +98,7 @@ via_cuda_init()
 	printk(" %x(%x)", vias->addrs[i].address, vias->addrs[i].size);
     printk(", intrs =");
     for (i = 0; i < vias->n_intrs; ++i)
-	printk(" %x", vias->intrs[i]);
+	printk(" %x", vias->intrs[i].line);
     printk("\n"); }
 #endif
 
@@ -117,8 +117,8 @@ via_cuda_init()
 
     cuda_state = idle;
 
-    if (request_irq(vias->intrs[0], via_interrupt, 0, "VIA", (void *)0)) {
-	printk(KERN_ERR "VIA: can't get irq %d\n", vias->intrs[0]);
+    if (request_irq(vias->intrs[0].line, via_interrupt, 0, "VIA", (void *)0)) {
+	printk(KERN_ERR "VIA: can't get irq %d\n", vias->intrs[0].line);
 	return;
     }
 
@@ -238,6 +238,10 @@ cuda_send_request(struct adb_request *req)
 {
     unsigned long flags;
 
+    if (via == NULL) {
+	req->complete = 1;
+	return -ENXIO;
+    }
     req->next = 0;
     req->sent = 0;
     req->complete = 0;

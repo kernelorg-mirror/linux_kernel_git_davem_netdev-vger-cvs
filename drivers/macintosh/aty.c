@@ -388,7 +388,7 @@ map_aty_display(struct device_node *dp)
 	printk(" %x(%x)", dp->addrs[0].address, dp->addrs[0].size);
 	printk(", intrs =");
 	for (i = 0; i < dp->n_intrs; ++i)
-	printk(" %x", dp->intrs[i]);
+	printk(" %x", dp->intrs[i].line);
 	printk("\nregbase: %x pci loc: %x:%x total_vram: %x cregs: %x\n", (int) ati_regbase,
 		bus, devfn, total_vram, (int) aty_cmap_regs);
 #endif

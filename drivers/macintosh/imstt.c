@@ -250,7 +250,7 @@ map_imstt_display(struct device_node *dp)
 		printk(" %x(%x)", dp->addrs[i].address, dp->addrs[i].size);
 	printk(", intrs =");
 	for (i = 0; i < dp->n_intrs; ++i)
-		printk(" %x", dp->intrs[i]);
+		printk(" %x", dp->intrs[i].line);
 	printk("\n");
 #endif
 

@@ -26,6 +26,7 @@
 #include <linux/selection.h>
 #include <linux/console_struct.h>
 #include <linux/vt_kern.h>
+#include "../char/console_macros.h"
 #include "pmac-cons.h"
 #include "control.h"
 #include "platinum.h"
@@ -602,7 +603,7 @@ console_powermode(int mode)
 	if (mode < VESA_NO_BLANKING || mode > VESA_POWERDOWN)
 		return -EINVAL;
 	if (current_display == NULL || current_display->set_blanking == NULL)
-		return -ENXIO;
+		return mode == VESA_NO_BLANKING? 0: -ENXIO;
 	(*current_display->set_blanking)(mode);
 	vesa_blanked = mode;
 	return 0;

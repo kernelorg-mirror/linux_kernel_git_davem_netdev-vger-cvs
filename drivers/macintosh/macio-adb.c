@@ -79,16 +79,16 @@ void macio_adb_init(void)
 		printk(" %x(%x)", adbs->addrs[i].address, adbs->addrs[i].size);
 	printk(", intrs =");
 	for (i = 0; i < adbs->n_intrs; ++i)
-		printk(" %x", adbs->intrs[i]);
+		printk(" %x", adbs->intrs[i].line);
 	printk("\n"); }
 #endif
 	
 	adb = (volatile struct adb_regs *) adbs->addrs->address;
 
-	if (request_irq(openpic_to_irq(adbs->intrs[0]), macio_adb_interrupt,
+	if (request_irq(adbs->intrs[0].line, macio_adb_interrupt,
 			0, "ADB", (void *)0)) {
 		printk(KERN_ERR "ADB: can't get irq %d\n",
-		       openpic_to_irq(adbs->intrs[0]));
+		       adbs->intrs[0].line);
 		return;
 	}
 
