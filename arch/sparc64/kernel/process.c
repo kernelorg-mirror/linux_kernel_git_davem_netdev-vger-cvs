@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.98 1999-08-02 08:39:35 davem Exp $
+/*  $Id: process.c,v 1.99 1999-08-04 03:19:20 davem Exp $
  *  arch/sparc64/kernel/process.c
  *
  *  Copyright (C) 1995, 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -46,7 +46,7 @@
 /*
  * the idle loop on a Sparc... ;)
  */
-int cpu_idle(void *unused)
+int cpu_idle(void)
 {
 	if (current->pid != 0)
 		return -EPERM;
@@ -77,7 +77,7 @@ int cpu_idle(void *unused)
  */
 #define idle_me_harder()	(cpu_data[current->processor].idle_volume += 1)
 #define unidle_me()		(cpu_data[current->processor].idle_volume = 0)
-int cpu_idle(void *unused)
+int cpu_idle(void)
 {
 	current->priority = 0;
 	current->counter = -100;

@@ -1,4 +1,4 @@
-/* $Id: parport.h,v 1.2 1999-07-31 04:48:13 ecd Exp $
+/* $Id: parport.h,v 1.3 1999-08-04 03:20:03 davem Exp $
  * parport.h: sparc64 specific parport initialization and dma.
  *
  * Copyright (C) 1999  Eddie C. Dost  (ecd@skynet.be)
@@ -9,6 +9,14 @@
 
 #include <asm/ebus.h>
 #include <asm/ns87303.h>
+
+#ifdef CONFIG_PARPORT_PC_PCMCIA
+#define __maybe_init
+#define __maybe_initdata
+#else
+#define __maybe_init __init
+#define __maybe_initdata __initdata
+#endif
 
 #undef HAVE_SLOW_DEVICES
 
@@ -108,10 +116,7 @@ get_dma_residue(unsigned int dmanr)
 	return res;
 }
 
-static int __init probe_one_port(unsigned long int base,
-				 unsigned long int base_hi,
-				 int irq, int dma);
-static int __init parport_pc_init_pci(int irq, int dma);
+static int __maybe_init parport_pc_init_pci(int irq, int dma);
 
 static int user_specified __initdata = 0;
 
@@ -161,8 +166,10 @@ parport_pc_init(int *io, int *io_hi, int *irq, int *dma)
 				ns87303_writeb(config, FCR, cfg);
 #endif
 
-				count += probe_one_port(base, base + 0x400,
-						        edev->irqs[0], count);
+				if (parport_pc_probe_port(base, base + 0x400,
+							  edev->irqs[0],
+							  count))
+					count++;
 			}
 		}
 	}
