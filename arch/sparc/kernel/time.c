@@ -1,4 +1,4 @@
-/* $Id: time.c,v 1.37 1998-09-21 05:05:31 jj Exp $
+/* $Id: time.c,v 1.38 1998-09-29 03:21:52 jj Exp $
  * linux/arch/sparc/kernel/time.c
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -336,6 +336,7 @@ __initfunc(void sbus_time_init(void))
 
 	do_get_fast_time = do_gettimeofday;
 	BTFIXUPSET_CALL(bus_do_settimeofday, sbus_do_settimeofday, BTFIXUPCALL_NORM);
+	btfixup();
 
 #if CONFIG_AP1000
 	init_timers(timer_interrupt);

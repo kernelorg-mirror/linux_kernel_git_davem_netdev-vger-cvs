@@ -1,4 +1,4 @@
-/* $Id: pcic.c,v 1.1 1998-09-18 10:43:39 jj Exp $
+/* $Id: pcic.c,v 1.2 1998-09-29 03:21:56 jj Exp $
  * pcic.c: Sparc/PCI controller support
  *
  * Copyright (C) 1998 V. Roganov and G. Raiko
@@ -430,6 +430,7 @@ __initfunc(void pci_time_init(void))
 	((unsigned int *)do_gettimeofday)[1] =
 		0x01000000;
 	BTFIXUPSET_CALL(bus_do_settimeofday, pci_do_settimeofday, BTFIXUPCALL_NORM);
+	btfixup();
 
 	writel (TICK_TIMER_LIMIT, pcic->pcic_regs+PCI_SYS_LIMIT);
 	/* PROM should set appropriate irq */
