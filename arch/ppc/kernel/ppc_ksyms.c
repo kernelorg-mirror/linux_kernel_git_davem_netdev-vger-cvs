@@ -5,6 +5,7 @@
 #include <linux/sched.h>
 #include <linux/string.h>
 #include <linux/bios32.h>
+#include <linux/interrupt.h>
 
 #include <asm/semaphore.h>
 #include <asm/processor.h>
@@ -45,9 +46,11 @@ EXPORT_SYMBOL(SingleStepException);
 EXPORT_SYMBOL(sys_sigreturn);
 EXPORT_SYMBOL(lost_interrupts);
 EXPORT_SYMBOL(do_lost_interrupts);
+EXPORT_SYMBOL(__ppc_bh_counter);
 
 #if !defined(CONFIG_MACH_SPECIFIC)
 EXPORT_SYMBOL(io_base);
+EXPORT_SYMBOL(pci_dram_offset);
 #endif
 
 EXPORT_SYMBOL(atomic_add);

@@ -102,10 +102,14 @@ void i8259_mask_and_ack_irq(int irq_nr)
 
 void pmac_mask_and_ack_irq(int irq_nr)
 {
+	unsigned long bit = 1UL << irq_nr;
+
 	spin_lock(&irq_controller_lock);
-	cached_irq_mask |= 1 << irq_nr;
-	out_le32(IRQ_ENABLE, ld_le32(IRQ_ENABLE) & ~(1 << irq_nr));
-	out_le32(IRQ_ACK, 1U << irq_nr);
+	cached_irq_mask |= bit;
+	lost_interrupts &= ~bit;
+	out_le32(IRQ_ACK, bit);
+	out_le32(IRQ_ENABLE, ~cached_irq_mask);
+	out_le32(IRQ_ACK, bit);
 	spin_unlock(&irq_controller_lock);
 }
 
@@ -129,6 +133,8 @@ void i8259_set_irq_mask(int irq_nr)
 
 void pmac_set_irq_mask(int irq_nr)
 {
+	unsigned long bit = 1UL << irq_nr;
+
 	/* this could be being enabled or disabled - so use cached_irq_mask */
 	out_le32(IRQ_ENABLE, ~cached_irq_mask /* enable all unmasked */ );
 	/*
@@ -136,8 +142,9 @@ void pmac_set_irq_mask(int irq_nr)
 	 * when the device interrupt is already on *doesn't* set
 	 * the bit in the flag register or request another interrupt.
 	 */
-	if ((ld_le32(IRQ_LEVEL) & (1UL<<irq_nr)) && !(ld_le32(IRQ_FLAG) & (1UL<<irq_nr)))
-		lost_interrupts |= (1UL<<irq_nr);
+	if ((bit & ~cached_irq_mask)
+	    && (ld_le32(IRQ_LEVEL) & bit) && !(ld_le32(IRQ_FLAG) & bit))
+		lost_interrupts |= bit;
 }
 
 void chrp_set_irq_mask(int irq_nr)
@@ -397,7 +404,6 @@ asmlinkage void do_IRQ(struct pt_regs *regs)
 	{
 	case _MACH_Pmac:
 		bits = ld_le32(IRQ_FLAG) | lost_interrupts;
-		lost_interrupts = 0;
 		for (irq = NR_IRQS - 1; irq >= 0; --irq)
 			if (bits & (1U << irq))
 				break;
@@ -483,12 +489,11 @@ retry_cascade:
 	status = 0;
 	action = irq_action + irq;
 	kstat.interrupts[irq]++;
-	if ( action && action->handler)
-	{
+	if (action->handler) {
 		if (!(action->flags & SA_INTERRUPT))
 			__sti();
 		status |= action->flags;
-			action->handler(irq, action->dev_id, regs);
+		action->handler(irq, action->dev_id, regs);
 		/*if (status & SA_SAMPLE_RANDOM)
 			add_interrupt_randomness(irq);*/
 		__cli(); /* in case the handler turned them on */
