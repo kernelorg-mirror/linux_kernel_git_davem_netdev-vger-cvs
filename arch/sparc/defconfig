@@ -114,6 +114,7 @@ CONFIG_IPX=m
 CONFIG_ATALK=m
 # CONFIG_AX25 is not set
 CONFIG_X25=m
+# CONFIG_LAPB is not set
 # CONFIG_BRIDGE is not set
 # CONFIG_LLC is not set
 
