@@ -1,11 +1,11 @@
-/* $Id: termios.h,v 1.16 1996-05-24 05:48:05 miguel Exp $ */
+/* $Id: termios.h,v 1.17 1996-05-27 20:55:12 ecd Exp $ */
 #ifndef _SPARC_TERMIOS_H
 #define _SPARC_TERMIOS_H
 
 #include <asm/ioctls.h>
 #include <asm/termbits.h>
 
-#if defined(__KERNEL__) || defined(_DEFINE_BSD_TERMIOS)
+#if defined(__KERNEL__) || defined(__DEFINE_BSD_TERMIOS)
 struct sgttyb {
 	char	sg_ispeed;
 	char	sg_ospeed;
