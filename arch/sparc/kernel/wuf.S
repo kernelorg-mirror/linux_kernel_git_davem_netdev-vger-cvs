@@ -8,8 +8,7 @@
 #include <asm/page.h>
 #include <asm/psr.h>
 #include <asm/asi.h>
-
-#include "winmacro.h"
+#include <asm/winmacro.h>
 
 /* Just like the overflow handler we define macros for registers
  * with fixed meanings in this routine.
