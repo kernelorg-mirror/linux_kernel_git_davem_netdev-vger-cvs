@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.138 1997-05-01 01:41:25 davem Exp $
+/* $Id: srmmu.c,v 1.139 1997-05-01 05:15:35 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -839,12 +839,12 @@ static void srmmu_unlockarea(char *vaddr, unsigned long len)
  */
 struct task_struct *srmmu_alloc_task_struct(void)
 {
-	return (struct task_struct *) __get_free_pages(GFP_KERNEL, 1, 0);
+	return (struct task_struct *) __get_free_pages(GFP_KERNEL, 2, 0);
 }
 
 static void srmmu_free_task_struct(struct task_struct *tsk)
 {
-	free_pages((unsigned long)tsk, 1);
+	free_pages((unsigned long)tsk, 2);
 }
 
 /* Tsunami flushes.  It's page level tlb invalidation is not very

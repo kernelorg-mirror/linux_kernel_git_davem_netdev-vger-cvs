@@ -1,4 +1,4 @@
-/* $Id: trampoline.S,v 1.7 1997-05-01 01:40:43 davem Exp $
+/* $Id: trampoline.S,v 1.8 1997-05-01 05:15:31 davem Exp $
  * trampoline.S: SMP cpu boot-up trampoline code.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -59,8 +59,11 @@ cpu3_startup:
 	srl	%g3, 10, %g4
 	and	%g4, 0xc, %g4
 	ld	[%g5 + %g4], %g6
-	add	%g6, (((PAGE_SIZE << 1) - REGWIN_SZ)>>1), %sp
-	add	%sp, (((PAGE_SIZE << 1) - REGWIN_SZ)>>1), %sp
+
+	mov	1, %sp
+	sll	%sp, (PAGE_SHIFT + 2), %sp
+	sub	%sp, REGWIN_SZ, %sp
+	add	%g6, %sp, %sp
 
 	/* Turn on traps (PSR_ET). */
 	rd	%psr, %g1

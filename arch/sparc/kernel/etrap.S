@@ -1,4 +1,4 @@
-/* $Id: etrap.S,v 1.24 1997-05-01 01:40:37 davem Exp $
+/* $Id: etrap.S,v 1.25 1997-05-01 05:15:30 davem Exp $
  * etrap.S: Sparc trap window preparation for entry into the
  *          Linux kernel.
  *
@@ -129,17 +129,23 @@ tsetup_patch2:
 trap_setup_from_user:
 	/* We can't use %curptr yet. */
 	LOAD_CURRENT(t_kstack, t_twinmask)
+
 	mov	1, %t_twinmask
-	add	%t_kstack, (((PAGE_SIZE << 1) - TRACEREG_SZ - REGWIN_SZ)>>1), %t_kstack
-	add	%t_kstack, (((PAGE_SIZE << 1) - TRACEREG_SZ - REGWIN_SZ)>>1), %t_kstack
+	sll	%t_twinmask, (PAGE_SHIFT + 2), %t_twinmask
+	sub	%t_twinmask, (TRACEREG_SZ + REGWIN_SZ), %t_twinmask
+	add	%t_kstack, %t_twinmask, %t_kstack
+
+	mov	1, %t_twinmask
 	sll	%t_twinmask, %t_psr, %t_twinmask ! t_twinmask = (1 << psr)
 
 	/* Build pt_regs frame. */
 	STORE_PT_ALL(t_kstack, t_psr, t_pc, t_npc, g2)
 
 	/* Clear current->tss.w_saved */
-	sub	%t_kstack, (((PAGE_SIZE << 1) - TRACEREG_SZ - REGWIN_SZ)>>1), %curptr
-	sub	%curptr, (((PAGE_SIZE << 1) - TRACEREG_SZ - REGWIN_SZ)>>1), %curptr
+	mov	1, %curptr
+	sll	%curptr, (PAGE_SHIFT + 2), %curptr
+	sub	%curptr, (TRACEREG_SZ + REGWIN_SZ), %curptr
+	sub	%t_kstack, %curptr, %curptr
 	st	%g0, [%curptr + AOFF_task_tss + AOFF_thread_w_saved]
 
 	/* See if we are in the trap window. */
