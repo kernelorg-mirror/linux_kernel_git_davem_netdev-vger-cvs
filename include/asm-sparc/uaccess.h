@@ -1,4 +1,4 @@
-/* $Id: uaccess.h,v 1.5 1996-11-22 11:57:11 ecd Exp $ */
+/* $Id: uaccess.h,v 1.6 1996-11-22 13:41:50 ecd Exp $ */
 #ifndef _ASM_UACCESS_H
 #define _ASM_UACCESS_H
 
@@ -169,9 +169,6 @@ __asm__ __volatile(							\
        : "=&r" (ret) : "r" (x), "r" (__m(addr)),			\
 	 "i" (-EFAULT))
 
-#define __SYMBOL_NAME(sym) __SYMBOL_STRING(sym)
-#define __SYMBOL_STRING(sym) #sym
-
 #define __put_user_asm_ret(x,size,addr,ret,foo)				\
 if (__builtin_constant_p(ret) && ret == -EFAULT)			\
 __asm__ __volatile(							\
@@ -179,7 +176,7 @@ __asm__ __volatile(							\
 "1:\t"	"st"#size " %1, [%2]\n\n\t"					\
 	".section __ex_table,#alloc\n\t"				\
 	".align	4\n\t"							\
-	".word	1b, " __SYMBOL_NAME(__ret_efault) "\n\n\t"		\
+	".word	1b, __ret_efault\n\n\t"					\
 	".text\n\n\t"							\
        : "=r" (foo) : "r" (x), "r" (__m(addr)));			\
 else									\
@@ -265,7 +262,7 @@ __asm__ __volatile__(							\
 "1:\t"	"ld"#size " [%1], %0\n\n\t"					\
 	".section __ex_table,#alloc\n\t"				\
 	".align	4\n\t"							\
-	".word	1b," __SYMBOL_NAME(__ret_efault) "\n\n\t"		\
+	".word	1b,__ret_efault\n\n\t"					\
 	".text\n\t"							\
        : "=&r" (x) : "r" (__m(addr)));					\
 else									\

@@ -1,4 +1,4 @@
-/* $Id: sparc_ksyms.c,v 1.26 1996-11-22 11:56:59 ecd Exp $
+/* $Id: sparc_ksyms.c,v 1.27 1996-11-22 13:41:48 ecd Exp $
  * arch/sparc/kernel/ksyms.c: Sparc specific ksyms support.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -162,7 +162,11 @@ static struct symbol_table arch_symbol_table = {
 	X(__copy_user),
 	X(__clear_user),
 	X(__strncpy_from_user),
-	X(__ret_efault),
+
+	/* No version information on this, heavily used in inline asm,
+	 * and will always be 'void __ret_efault(void)'.
+	 */
+	XNOVERS(__ret_efault),
 
 	/* No version information on these, as gcc produces such symbols. */
 	XNOVERS(memcmp),
