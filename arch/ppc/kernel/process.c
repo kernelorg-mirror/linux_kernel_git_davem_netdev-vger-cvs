@@ -42,7 +42,7 @@
 int dump_fpu(struct pt_regs *regs, elf_fpregset_t *fpregs);
 void switch_to(struct task_struct *, struct task_struct *);
 void print_backtrace(unsigned long *);
-void show_regs(struct pt_regs * regs);
+void sho_regs(struct pt_regs * regs);
 void inline zero_paged(void);
 extern unsigned long _get_SP(void);
 
@@ -203,7 +203,7 @@ void show_regs(struct pt_regs * regs)
 			printk("GPR%02d: ", i);
 		}
 
-		if ( get_user(r, &(regs->gpr[i])) )
+		if ( __get_user(r, &(regs->gpr[i])) )
 		    goto out;
 		printk("%08lX ", r);
 		if ((i % 8) == 7)
@@ -341,13 +341,13 @@ print_backtrace(unsigned long *sp)
 
 	printk("Call backtrace: ");
 	while (sp) {
-		if (get_user( i, &sp[1] ))
+		if (__get_user( i, &sp[1] ))
 			break;
 		if (cnt++ % 7 == 0)
 			printk("\n");
 		printk("%08lX ", i);
 		if (cnt > 32) break;
-		if (get_user(sp, (unsigned long **)sp))
+		if (__get_user(sp, (unsigned long **)sp))
 			break;
 	}
 	printk("\n");
