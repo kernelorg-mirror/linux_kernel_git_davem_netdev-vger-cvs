@@ -1,4 +1,4 @@
-# $Id: Makefile,v 1.31 1996-05-17 10:38:45 davem Exp $
+# $Id: Makefile,v 1.32 1996-06-09 16:11:18 miguel Exp $
 # Makefile for the linux kernel.
 #
 # Note! Dependencies are done automagically by 'make dep', which also
@@ -35,7 +35,8 @@ O_OBJS   := entry.o wof.o wuf.o etrap.o rtrap.o switch.o traps.o ${IRQ_OBJS} \
 	    process.o signal.o ioport.o setup.o idprom.o \
 	    sys_sparc.o sunos_asm.o sparc-stub.o systbls.o sys_sunos.o  \
 	    sunos_ioctl.o time.o windows.o cpu.o devices.o \
-	    sclow.o solaris.o tadpole.o tick14.o ptrace.o
+	    sclow.o solaris.o tadpole.o tick14.o ptrace.o sys_solaris.o
+
 OX_OBJS  := sparc_ksyms.o
 
 ifdef SMP

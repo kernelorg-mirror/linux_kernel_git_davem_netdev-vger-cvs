@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.98 1996-05-16 06:02:40 davem Exp $
+/* $Id: entry.S,v 1.99 1996-06-09 16:11:25 miguel Exp $
  * arch/sparc/kernel/entry.S:  Sparc trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -1464,15 +1464,18 @@ solaris_syscall:
 	/* Direct access to user regs, must faster. */
 	cmp	%g1, NR_SYSCALLS
 	blu,a	1f
+#ifdef OLD_SOLARIS
 	 sll	%g1, 2, %l4
-
+#else
+	 nop
+#endif
 	sethi	%hi(C_LABEL(sys_ni_syscall)), %l7
 	b	solaris_is_too_hard
 	 or	%l7, %lo(C_LABEL(sys_ni_syscall)), %l7
-
 1:
+#ifdef OLD_SOLARIS
 	ld	[%l7 + %l4], %l7
-
+#endif
 	.globl	solaris_is_too_hard
 solaris_is_too_hard:
 	rd	%wim, %l3
@@ -1489,8 +1492,14 @@ solaris_is_too_hard:
 	st	%i0, [%sp + REGWIN_SZ + PT_G0]	! for restarting syscalls
 	mov	%i3, %o3
 	mov	%i4, %o4
+#ifdef OLD_SOLARIS
 	call	%l7
 	 mov	%i5, %o5
+#else
+	mov	%i5, %o5
+	call	C_LABEL(solaris_syscall)
+	add	%sp,REGWIN_SZ,%o0
+#endif
 
 	st	%o0, [%sp + REGWIN_SZ + PT_I0]
 	set	PSR_C, %l6
