@@ -742,7 +742,7 @@ int vt_ioctl(struct tty_struct *tty, struct file * file,
 		if (arg == 0 || arg > MAX_NR_CONSOLES)
 			return -ENXIO;
 		arg--;
-		i = vc_allocate(arg, 0);
+		i = vc_allocate(arg);
 		if (i)
 			return i;
 		set_console(arg);
@@ -794,7 +794,7 @@ int vt_ioctl(struct tty_struct *tty, struct file * file,
 				 */
 				int newvt = vt_cons[console]->vt_newvt;
 				vt_cons[console]->vt_newvt = -1;
-				i = vc_allocate(newvt, 0);
+				i = vc_allocate(newvt);
 				if (i)
 					return i;
 				/*

@@ -35,8 +35,9 @@ void (*kd_mksound)(unsigned int hz, unsigned int ticks);
 /* console.c */
 
 struct console_font_op;
+struct consw;
 
-int vc_allocate(unsigned int console, int init);
+int vc_allocate(unsigned int console);
 int vc_cons_allocated(unsigned int console);
 int vc_resize(unsigned int lines, unsigned int cols,
 	      unsigned int first, unsigned int last);

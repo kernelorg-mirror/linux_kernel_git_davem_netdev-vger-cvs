@@ -16,8 +16,10 @@
 #include <linux/config.h>
 
 #ifdef CONFIG_VGA_CONSOLE
-#if !defined(CONFIG_FB) && !defined(CONFIG_FB_MODULE)
+#if !defined(CONFIG_FB) && !defined(CONFIG_FB_MODULE) && \
+    !defined(CONFIG_MDA_CONSOLE) && !defined(CONFIG_MDA_CONSOLE_MODULE)
 #define VT_BUF_VRAM_ONLY
+#define VT_SINGLE_DRIVER
 #endif
 #include <asm/vga.h>
 #endif
