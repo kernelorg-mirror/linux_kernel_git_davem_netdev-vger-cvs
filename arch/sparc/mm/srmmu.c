@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.81 1996-07-24 20:25:46 ecd Exp $
+/* $Id: srmmu.c,v 1.82 1996-08-13 13:41:51 zaitcev Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -658,6 +658,7 @@ void srmmu_mapioaddr(unsigned long physaddr, unsigned long virt_addr, int bus_ty
 	flush_tlb_all();
 }
 
+#if 0  /* zaitcev: unused for now, 19960813 */
 /* Low level IO area allocation on the SRMMU. */
 void srmmu_mapioaddr_priv(struct task_struct *tsk,
 			  unsigned long physaddr, unsigned long virt_addr, 
@@ -684,7 +685,7 @@ void srmmu_mapioaddr_priv(struct task_struct *tsk,
 	srmmu_set_entry(ptep, tmp);
 	flush_tlb_all();
 }
-
+#endif
 
 static char *srmmu_lockarea(char *vaddr, unsigned long len)
 {
