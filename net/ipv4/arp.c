@@ -1,6 +1,6 @@
 /* linux/net/inet/arp.c
  *
- * Version:	$Id: arp.c,v 1.51 1997-10-10 22:40:41 davem Exp $
+ * Version:	$Id: arp.c,v 1.52 1997-10-11 02:53:27 davem Exp $
  *
  * Copyright (C) 1994 by Florian  La Roche
  *
@@ -432,8 +432,6 @@ static void arpd_send(int req, u32 addr, struct device * dev, char *ha,
 
 static __inline__ void arpd_update(u32 ip, struct device *dev, char *ha)
 {
-	if (arpd_not_running)
-		return;
 	arpd_send(ARPD_UPDATE, ip, dev, ha, jiffies);
 }
 
@@ -444,8 +442,6 @@ static __inline__ void arpd_update(u32 ip, struct device *dev, char *ha)
 
 static __inline__ void arpd_lookup(u32 addr, struct device * dev)
 {
-	if (arpd_not_running)
-		return;
 	arpd_send(ARPD_LOOKUP, addr, dev, NULL, 0);
 }
 
@@ -455,8 +451,6 @@ static __inline__ void arpd_lookup(u32 addr, struct device * dev)
 
 static __inline__ void arpd_flush(struct device * dev)
 {
-	if (arpd_not_running)
-		return;
 	arpd_send(ARPD_FLUSH, 0, dev, NULL, 0);
 }
 
@@ -1059,7 +1053,6 @@ int arp_find(unsigned char *haddr, struct sk_buff *skb)
 	struct device *dev = skb->dev;
 	u32 paddr;
 	struct arp_table *entry;
-	unsigned long hash;
 
 	if (!skb->dst) {
 		printk(KERN_DEBUG "arp_find called with dst==NULL\n");
@@ -1072,8 +1065,6 @@ int arp_find(unsigned char *haddr, struct sk_buff *skb)
 		skb->arp = 1;
 		return 0;
 	}
-
-	hash = HASH(paddr);
 
 	start_bh_atomic();
 
@@ -1130,7 +1121,6 @@ int arp_find_1(unsigned char *haddr, struct dst_entry *dst,
 	struct device *dev = dst->dev;
 	u32 paddr = rt->rt_gateway;
 	struct arp_table *entry;
-	unsigned long hash;
 
 	if (!neigh)
 	{
@@ -1165,8 +1155,6 @@ int arp_find_1(unsigned char *haddr, struct dst_entry *dst,
 		return 0;
 	}
 
-	hash = HASH(paddr);
-
 	start_bh_atomic();
 
 	entry = (struct arp_table*)neigh;
@@ -1190,7 +1178,6 @@ struct neighbour* arp_find_neighbour(struct dst_entry *dst, int resolve)
 	struct device *dev = rt->u.dst.dev;
 	u32 paddr = rt->rt_gateway;
 	struct arp_table *entry;
-	unsigned long hash;
 
 	if (dst->ops->family != AF_INET)
 		return NULL;
@@ -1198,8 +1185,6 @@ struct neighbour* arp_find_neighbour(struct dst_entry *dst, int resolve)
 	if ((dev->flags & (IFF_LOOPBACK|IFF_NOARP)) ||
 	    (rt->rt_flags & (RTCF_LOCAL|RTCF_BROADCAST|RTCF_MULTICAST)))
 		return NULL;
-
-	hash = HASH(paddr);
 
 	start_bh_atomic();
 
@@ -1360,10 +1345,7 @@ int arp_rcv(struct sk_buff *skb, struct device *dev, struct packet_type *pt)
 		    dev->flags & IFF_NOARP          ||
 		    skb->pkt_type == PACKET_OTHERHOST ||
 		    arp->ar_pln != 4)
-		{
-			kfree_skb(skb, FREE_READ);
-			return 0;
-		}
+			goto out;
 	}
 	else
 	{
