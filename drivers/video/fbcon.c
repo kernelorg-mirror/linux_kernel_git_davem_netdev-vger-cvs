@@ -69,6 +69,7 @@
 #include <linux/fb.h>
 #include <linux/vt_kern.h>
 #include <linux/selection.h>
+#include <linux/smp.h>
 #include <linux/init.h>
 
 #include <asm/irq.h>
@@ -724,7 +725,7 @@ static __inline__ void ypan_down(int unit, struct vc_data *conp,
 
 
 static void fbcon_redraw(struct vc_data *conp, struct display *p, 
-			       int line, int count, int offset)
+			 int line, int count, int offset)
 {
     unsigned short *d = (unsigned short *)
 	(conp->vc_origin + conp->vc_size_row * line);
@@ -735,8 +736,6 @@ static void fbcon_redraw(struct vc_data *conp, struct display *p,
 	    ((unsigned long)s + conp->vc_size_row);
 	unsigned short c;
 	int x = 0;
-	int spaces = 0;
-	int unchanged = 0;
 	unsigned short attr = 1;
 
 	do {
@@ -744,62 +743,35 @@ static void fbcon_redraw(struct vc_data *conp, struct display *p,
 	    if (attr != (c & 0xff00)) {
 		attr = c & 0xff00;
 		if (s > start) {
-		    if (spaces >= 4)
-			p->dispsw->clear(conp, p, line, x, 1, s - start);
-		    else
-			p->dispsw->putcs(conp, p, start, s - start, line, x);
+		    p->dispsw->putcs(conp, p, start, s - start, line, x);
 		    x += s - start;
 		    start = s;
 		}
-		spaces = 0;
-		unchanged = 0;
-	    }
-	    if (c == conp->vc_video_erase_char) {
-	    	spaces++;
-	    	if (spaces == 4 && s > start + 3) {
-	    	    p->dispsw->putcs(conp, p, start, s - start - 3, line, x);
-	    	    x += s - start - 3;
-	    	    start = s - 3;
-	    	    if (unchanged > 3)
-	    	    	unchanged = 3;
-	    	}
-	    } else {
-	    	if (spaces >= 4) {
-	    	    p->dispsw->clear(conp, p, line, x, 1, s - start);
-	    	    x += s - start;
-	    	    start = s;
-	    	    unchanged = 0;
-	    	}
-	    	spaces = 0;
 	    }
 	    if (c == scr_readw(d)) {
-	    	unchanged++;
-	    	if (unchanged == 4 && s > start + 3) {
-	    	    if (spaces >= 4)
-	    	    	p->dispsw->clear(conp, p, line, x, 1, s - start - 3);
-	    	    else
-	    	    	p->dispsw->putcs(conp, p, start, s - start - 3, line, x);
-	    	    spaces = 0;
+	    	if (s > start) {
+	    	    p->dispsw->putcs(conp, p, start, s - start, line, x);
 		    x += s - start + 1;
 		    start = s + 1;
-	    	} else if (unchanged >= 4) {
-	    	    spaces = 0;
+	    	} else {
 	    	    x++;
 	    	    start++;
 	    	}
-	    } else
-	    	unchanged = 0;
+	    }
 	    scr_writew(c, d);
 	    s++;
 	    d++;
 	} while (s < le);
-	if (s > start) {
-	    if (spaces >= 4)
-		p->dispsw->clear(conp, p, line, x, 1, s - start);
-	    else
-		p->dispsw->putcs(conp, p, start, s - start, line, x);
+	if (s > start)
+	    p->dispsw->putcs(conp, p, start, s - start, line, x);
+	if (offset > 0)
+		line++;
+	else {
+		line--;
+		/* NOTE: We subtract two lines from these pointers */
+		s -= conp->vc_size_row;
+		d -= conp->vc_size_row;
 	}
-	line++;
     }
 }
 
@@ -927,7 +899,7 @@ static int fbcon_scroll(struct vc_data *conp, int t, int b, int dir,
 			break;
 			
 		    case SCROLL_YREDRAW:
-			fbcon_redraw(conp, p, t + count, b-t-count, -count*conp->vc_cols);
+			fbcon_redraw(conp, p, b - 1, b-t-count, -count*conp->vc_cols);
 			p->dispsw->clear(conp, p, t, 0, count, conp->vc_cols);
 		    	scr_memsetw((unsigned short *)(conp->vc_origin + 
 		    		    conp->vc_size_row * t), 
@@ -1294,7 +1266,7 @@ __initfunc(static int fbcon_show_logo( void ))
     unsigned char *fb = p->screen_base;
     unsigned char *logo;
     unsigned char *dst, *src;
-    int i, j, n, x1, y1;
+    int i, j, n, x1, y1, x;
     int logo_depth, done = 0;
 
     /* Return if the frame buffer is not mapped */
@@ -1359,29 +1331,92 @@ __initfunc(static int fbcon_show_logo( void ))
 	logo = linux_logo_bw;
 	logo_depth = 1;
     }
-    
+
+    for (x = 0; x < smp_num_cpus * (LOGO_W + 8) &&
+    	 x < p->var.xres - (LOGO_W + 8); x += (LOGO_W + 8)) {
+    	 
 #if defined(CONFIG_FBCON_CFB16) || defined(CONFIG_FBCON_CFB24) || \
     defined(CONFIG_FBCON_CFB32) || defined(CONFIG_FB_SBUS)
-    if (p->visual == FB_VISUAL_TRUECOLOR) {
-	unsigned int val;		/* max. depth 32! */
-	int bdepth;
-	int redshift, greenshift, blueshift;
+        if (p->visual == FB_VISUAL_TRUECOLOR) {
+	    unsigned int val;		/* max. depth 32! */
+	    int bdepth;
+	    int redshift, greenshift, blueshift;
 		
-	/* Bug: Doesn't obey msb_right ... (who needs that?) */
-	redshift   = p->var.red.offset;
-	greenshift = p->var.green.offset;
-	blueshift  = p->var.blue.offset;
+	    /* Bug: Doesn't obey msb_right ... (who needs that?) */
+	    redshift   = p->var.red.offset;
+	    greenshift = p->var.green.offset;
+	    blueshift  = p->var.blue.offset;
 
-	if (depth >= 24 && (depth % 8) == 0) {
-	    /* have at least 8 bits per color */
+	    if (depth >= 24 && (depth % 8) == 0) {
+		/* have at least 8 bits per color */
+		src = logo;
+		bdepth = depth/8;
+		for( y1 = 0; y1 < LOGO_H; y1++ ) {
+		    dst = fb + y1*line + x*bdepth;
+		    for( x1 = 0; x1 < LOGO_W; x1++, src++ ) {
+			val = (*src << redshift) |
+			      (*src << greenshift) |
+			      (*src << blueshift);
+#ifdef __LITTLE_ENDIAN
+			for( i = 0; i < bdepth; ++i )
+#else
+			for( i = bdepth-1; i >= 0; --i )
+#endif
+			    *dst++ = val >> (i*8);
+		    }
+		}
+	    }
+	    else if (depth >= 15 && depth <= 23) {
+	        /* have 5..7 bits per color, using 16 color image */
+		unsigned int pix;
+		src = linux_logo16;
+		bdepth = (depth+7)/8;
+		for( y1 = 0; y1 < LOGO_H; y1++ ) {
+		    dst = fb + y1*line + x*bdepth;
+		    for( x1 = 0; x1 < LOGO_W/2; x1++, src++ ) {
+			pix = (*src >> 4) | 0x10; /* upper nibble */
+			val = (pix << redshift) |
+			      (pix << greenshift) |
+			      (pix << blueshift);
+			for( i = 0; i < bdepth; ++i )
+			    *dst++ = val >> (i*8);
+			pix = (*src & 0x0f) | 0x10; /* lower nibble */
+			val = (pix << redshift) |
+			      (pix << greenshift) |
+			      (pix << blueshift);
+			for( i = bdepth-1; i >= 0; --i )
+			    *dst++ = val >> (i*8);
+		    }
+		}
+	    }
+	    done = 1;
+        }
+#endif
+#if defined(CONFIG_FBCON_CFB16) || defined(CONFIG_FBCON_CFB24) || \
+    defined(CONFIG_FBCON_CFB32) || defined(CONFIG_FB_SBUS)
+	if ((depth % 8 == 0) && (p->visual == FB_VISUAL_DIRECTCOLOR)) {
+	    /* Modes without color mapping, needs special data transformation... */
+	    unsigned int val;		/* max. depth 32! */
+	    int bdepth = depth/8;
+	    unsigned char mask[9] = { 0,0x80,0xc0,0xe0,0xf0,0xf8,0xfc,0xfe,0xff };
+	    unsigned char redmask, greenmask, bluemask;
+	    int redshift, greenshift, blueshift;
+		
+	    /* Bug: Doesn't obey msb_right ... (who needs that?) */
+	    redmask   = mask[p->var.red.length   < 8 ? p->var.red.length   : 8];
+	    greenmask = mask[p->var.green.length < 8 ? p->var.green.length : 8];
+	    bluemask  = mask[p->var.blue.length  < 8 ? p->var.blue.length  : 8];
+	    redshift   = p->var.red.offset   - (8-p->var.red.length);
+	    greenshift = p->var.green.offset - (8-p->var.green.length);
+	    blueshift  = p->var.blue.offset  - (8-p->var.blue.length);
+
 	    src = logo;
-	    bdepth = depth/8;
 	    for( y1 = 0; y1 < LOGO_H; y1++ ) {
-		dst = fb + y1*line;
+		dst = fb + y1*line + x*bdepth;
 		for( x1 = 0; x1 < LOGO_W; x1++, src++ ) {
-		    val = (*src << redshift) |
-			  (*src << greenshift) |
-			  (*src << blueshift);
+		    val = ((linux_logo_red[*src-32]   & redmask)   << redshift) |
+		          ((linux_logo_green[*src-32] & greenmask) << greenshift) |
+		          ((linux_logo_blue[*src-32]  & bluemask)  << blueshift);
 #ifdef __LITTLE_ENDIAN
 		    for( i = 0; i < bdepth; ++i )
 #else
@@ -1390,172 +1425,107 @@ __initfunc(static int fbcon_show_logo( void ))
 			*dst++ = val >> (i*8);
 		}
 	    }
+	    done = 1;
 	}
-	else if (depth >= 15 && depth <= 23) {
-	    /* have 5..7 bits per color, using 16 color image */
-	    unsigned int pix;
-	    src = linux_logo16;
-	    bdepth = (depth+7)/8;
-	    for( y1 = 0; y1 < LOGO_H; y1++ ) {
-		dst = fb + y1*line;
-		for( x1 = 0; x1 < LOGO_W/2; x1++, src++ ) {
-		    pix = (*src >> 4) | 0x10; /* upper nibble */
-		    val = (pix << redshift) |
-			  (pix << greenshift) |
-			  (pix << blueshift);
-		    for( i = 0; i < bdepth; ++i )
-			*dst++ = val >> (i*8);
-		    pix = (*src & 0x0f) | 0x10; /* lower nibble */
-		    val = (pix << redshift) |
-			  (pix << greenshift) |
-			  (pix << blueshift);
-		    for( i = bdepth-1; i >= 0; --i )
-			*dst++ = val >> (i*8);
-		}
-	    }
-	}
-	
-	done = 1;
-    }
-#endif
-#if defined(CONFIG_FBCON_CFB16) || defined(CONFIG_FBCON_CFB24) || \
-    defined(CONFIG_FBCON_CFB32) || defined(CONFIG_FB_SBUS)
-    if ((depth % 8 == 0) && (p->visual == FB_VISUAL_DIRECTCOLOR)) {
-	/* Modes without color mapping, needs special data transformation... */
-	unsigned int val;		/* max. depth 32! */
-	int bdepth = depth/8;
-	unsigned char mask[9] = { 0,0x80,0xc0,0xe0,0xf0,0xf8,0xfc,0xfe,0xff };
-	unsigned char redmask, greenmask, bluemask;
-	int redshift, greenshift, blueshift;
-		
-	/* Bug: Doesn't obey msb_right ... (who needs that?) */
-	redmask   = mask[p->var.red.length   < 8 ? p->var.red.length   : 8];
-	greenmask = mask[p->var.green.length < 8 ? p->var.green.length : 8];
-	bluemask  = mask[p->var.blue.length  < 8 ? p->var.blue.length  : 8];
-	redshift   = p->var.red.offset   - (8-p->var.red.length);
-	greenshift = p->var.green.offset - (8-p->var.green.length);
-	blueshift  = p->var.blue.offset  - (8-p->var.blue.length);
-
-	src = logo;
-	for( y1 = 0; y1 < LOGO_H; y1++ ) {
-	    dst = fb + y1*line;
-	    for( x1 = 0; x1 < LOGO_W; x1++, src++ ) {
-		val = ((linux_logo_red[*src-32]   & redmask)   << redshift) |
-		      ((linux_logo_green[*src-32] & greenmask) << greenshift) |
-		      ((linux_logo_blue[*src-32]  & bluemask)  << blueshift);
-#ifdef __LITTLE_ENDIAN
-		for( i = 0; i < bdepth; ++i )
-#else
-		for( i = bdepth-1; i >= 0; --i )
-#endif
-		    *dst++ = val >> (i*8);
-	    }
-	}
-		
-	done = 1;
-    }
 #endif
 #if defined(CONFIG_FBCON_CFB8) || defined(CONFIG_FB_SBUS)
-    if (depth == 8 && p->type == FB_TYPE_PACKED_PIXELS) {
-	/* depth 8 or more, packed, with color registers */
+	if (depth == 8 && p->type == FB_TYPE_PACKED_PIXELS) {
+	    /* depth 8 or more, packed, with color registers */
 		
-	src = logo;
-	for( y1 = 0; y1 < LOGO_H; y1++ ) {
-	    dst = fb + y1*line;
-	    for( x1 = 0; x1 < LOGO_W; x1++ ) {
-		*dst++ = *src++;
+	    src = logo;
+	    for( y1 = 0; y1 < LOGO_H; y1++ ) {
+		dst = fb + y1*line + x;
+		for( x1 = 0; x1 < LOGO_W; x1++ )
+		    *dst++ = *src++;
 	    }
+	    done = 1;
 	}
-
-	done = 1;
-    }
 #endif
 #if defined(CONFIG_FBCON_AFB) || defined(CONFIG_FBCON_ILBM) || \
     defined(CONFIG_FBCON_IPLAN2P2) || defined(CONFIG_FBCON_IPLAN2P4) || \
     defined(CONFIG_FBCON_IPLAN2P8)
-    if (depth >= 2 && (p->type == FB_TYPE_PLANES ||
-		       p->type == FB_TYPE_INTERLEAVED_PLANES)) {
-	/* planes (normal or interleaved), with color registers */
-	int bit;
-	unsigned char val, mask;
-	int plane = p->next_plane;
+	if (depth >= 2 && (p->type == FB_TYPE_PLANES ||
+			   p->type == FB_TYPE_INTERLEAVED_PLANES)) {
+	    /* planes (normal or interleaved), with color registers */
+	    int bit;
+	    unsigned char val, mask;
+	    int plane = p->next_plane;
 
-	/* for support of Atari interleaved planes */
+	    /* for support of Atari interleaved planes */
 #define MAP_X(x)	(plane > line ? x : (x & ~1)*depth + (x & 1))
-	/* extract a bit from the source image */
+	    /* extract a bit from the source image */
 #define	BIT(p,pix,bit)	(p[pix*logo_depth/8] & \
 			 (1 << ((8-((pix*logo_depth)&7)-logo_depth) + bit)))
 		
-	src = logo;
-	for( y1 = 0; y1 < LOGO_H; y1++ ) {
-	    for( x1 = 0; x1 < LOGO_LINE; x1++, src += logo_depth ) {
-		dst = fb + y1*line + MAP_X(x1);
-		for( bit = 0; bit < logo_depth; bit++ ) {
-		    val = 0;
-		    for( mask = 0x80, i = 0; i < 8; mask >>= 1, i++ ) {
-			if (BIT( src, i, bit ))
-			    val |= mask;
-		    }
-		    *dst = val;
-		    dst += plane;
-		}
-	    }
-	}
-	
-	/* fill remaining planes
-	 * special case for logo_depth == 4: we used color registers 16..31,
-	 * so fill plane 4 with 1 bits instead of 0 */
-	if (depth > logo_depth) {
+	    src = logo;
 	    for( y1 = 0; y1 < LOGO_H; y1++ ) {
-		for( x1 = 0; x1 < LOGO_LINE; x1++ ) {
-		    dst = fb + y1*line + MAP_X(x1) + logo_depth*plane;
-		    for( i = logo_depth; i < depth; i++, dst += plane )
-			*dst = (i == logo_depth && logo_depth == 4)
-			       ? 0xff : 0x00;
+		for( x1 = 0; x1 < LOGO_LINE; x1++, src += logo_depth ) {
+		    dst = fb + y1*line + MAP_X(x1);
+		    for( bit = 0; bit < logo_depth; bit++ ) {
+			val = 0;
+			for( mask = 0x80, i = 0; i < 8; mask >>= 1, i++ ) {
+			    if (BIT( src, i, bit ))
+				val |= mask;
+			}
+			*dst = val;
+			dst += plane;
+		    }
 		}
 	    }
-	}
 	
-	done = 1;
-    }
+	    /* fill remaining planes
+	     * special case for logo_depth == 4: we used color registers 16..31,
+	     * so fill plane 4 with 1 bits instead of 0 */
+	    if (depth > logo_depth) {
+		for( y1 = 0; y1 < LOGO_H; y1++ ) {
+		    for( x1 = 0; x1 < LOGO_LINE; x1++ ) {
+			dst = fb + y1*line + MAP_X(x1) + logo_depth*plane;
+			for( i = logo_depth; i < depth; i++, dst += plane )
+			    *dst = (i == logo_depth && logo_depth == 4)
+				   ? 0xff : 0x00;
+		    }
+		}
+	    }
+	    done = 1;
+	    break;
+	}
 #endif
 #if defined(CONFIG_FBCON_MFB) || defined(CONFIG_FBCON_AFB) || \
     defined(CONFIG_FBCON_ILBM)
 
-    if (depth == 1 && (p->type == FB_TYPE_PACKED_PIXELS ||
-                      p->type == FB_TYPE_PLANES ||
-                      p->type == FB_TYPE_INTERLEAVED_PLANES)) {
+	if (depth == 1 && (p->type == FB_TYPE_PACKED_PIXELS ||
+			   p->type == FB_TYPE_PLANES ||
+			   p->type == FB_TYPE_INTERLEAVED_PLANES)) {
 
-	/* monochrome */
-	unsigned char inverse = p->inverse ? 0x00 : 0xff;
+	    /* monochrome */
+	    unsigned char inverse = p->inverse ? 0x00 : 0xff;
 
-	/* can't use simply memcpy because need to apply inverse */
-	for( y1 = 0; y1 < LOGO_H; y1++ ) {
-	    src = logo + y1*LOGO_LINE;
-	    dst = fb + y1*line;
-	    for( x1 = 0; x1 < LOGO_LINE; ++x1 )
-		*dst++ = *src++ ^ inverse;
+	    /* can't use simply memcpy because need to apply inverse */
+	    for( y1 = 0; y1 < LOGO_H; y1++ ) {
+		src = logo + y1*LOGO_LINE + x/8;
+		dst = fb + y1*line;
+		for( x1 = 0; x1 < LOGO_LINE; ++x1 )
+		    *dst++ = *src++ ^ inverse;
+	    }
+	    done = 1;
 	}
-
-	done = 1;
-    }
 #endif
 #ifdef CONFIG_FBCON_VGA
-    if (p->type == FB_TYPE_TEXT && p->type_aux == FB_AUX_TEXT_MDA) {
+	if (p->type == FB_TYPE_TEXT && p->type_aux == FB_AUX_TEXT_MDA) {
 
-	int x = 0, y = 0, attr = 0x07;
-	int width, height;
+	    int x = 0, y = 0, attr = 0x07;
+	    int width, height;
 
-	unsigned char *cur = linux_logo_mda;
+	    unsigned char *cur = linux_logo_mda;
 
-	width = *cur++; height = *cur++;
+	    width = *cur++; height = *cur++;
 
-	for (; y < height; cur++) {
+	    for (; y < height; cur++) {
 		
 		int count = 1;
 
 		if (*cur == 0x0e) {
-			attr = 0x70; continue;
+		    attr = 0x70; continue;
 		}
 		if (*cur == 0x0f) {
 			attr = 0x07; continue;
@@ -1572,11 +1542,13 @@ __initfunc(static int fbcon_show_logo( void ))
 				x=0; y++; fb += line;
 			}
 		}
-	}
+	    }
 
-        return height;
-    }
+            return height;
+        }
 #endif
+    }
+    
     /* Modes not yet supported: packed pixels with depth != 8 (does such a
      * thing exist in reality?) */
 
