@@ -1,4 +1,4 @@
-/*  $Id: irq.c,v 1.92 1999-04-20 13:22:28 anton Exp $
+/*  $Id: irq.c,v 1.93 1999-04-21 06:15:45 anton Exp $
  *  arch/sparc/kernel/irq.c:  Interrupt request handling routines. On the
  *                            Sparc the IRQ's are basically 'cast in stone'
  *                            and you are supposed to probe the prom's device
@@ -198,9 +198,6 @@ void free_irq(unsigned int irq, void *dev_id)
 unsigned int local_bh_count;
 unsigned int local_irq_count;
 
-#define irq_enter(cpu, irq)     (local_irq_count++)
-#define irq_exit(cpu, irq)      (local_irq_count--)
-
 #else
 /* SMP interrupt locking on Sparc. */
 
@@ -221,12 +218,6 @@ atomic_t global_irq_count = ATOMIC_INIT(0);
 
 /* This protects BH software state (masks, things like that). */
 spinlock_t sparc_bh_lock = SPIN_LOCK_UNLOCKED;
-
-#define irq_enter(cpu, irq)			\
-do {	hardirq_enter(cpu);			\
-	spin_unlock_wait(&global_irq_lock);	\
-} while(0)
-#define irq_exit(cpu, irq)	hardirq_exit(cpu)
 
 void smp_show_backtrace_all_cpus(void);
 void show_backtrace(void);
