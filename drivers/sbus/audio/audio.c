@@ -634,7 +634,7 @@ static int sparcaudio_mixer_ioctl(struct inode * inode, struct file * file,
 					   SPARCAUDIO_DEVICE_SHIFT)];
   unsigned long i = 0, j = 0, k = 0;
 
-  k = &arg;
+  k = (unsigned long) &arg;
 
   switch (cmd) {
   case SOUND_MIXER_WRITE_RECLEV:
@@ -927,6 +927,10 @@ static int sparcaudio_ioctl(struct inode * inode, struct file * file,
 	    copy_to_user(&((char *)arg)[0], (char *)&cinfo, sizeof(cinfo));
 	    break;
 	  case SNDCTL_DSP_SETFRAGMENT:
+            /* XXX Small hack to get ESD/Enlightenment to work.  --DaveM */
+            retval = 0;
+            break;
+
 	  case SNDCTL_DSP_SUBDIVIDE:
 	    /*
 	     * I don't understand what I need to do yet.
@@ -953,6 +957,7 @@ static int sparcaudio_ioctl(struct inode * inode, struct file * file,
 	    }
 	    break;
 	  case SNDCTL_DSP_GETTRIGGER:
+            j = 0;
 	    if (drv->ops->get_input_pause)
 	      if (drv->ops->get_input_pause(drv))
 		j = PCM_ENABLE_INPUT;
