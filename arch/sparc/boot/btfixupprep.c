@@ -1,4 +1,4 @@
-/* $Id: btfixupprep.c,v 1.2 1998-02-10 10:47:31 jj Exp $
+/* $Id: btfixupprep.c,v 1.3 1998-03-09 14:03:10 jj Exp $
    Simple utility to prepare vmlinux image for sparc.
    Resolves all BTFIXUP uses and settings and creates
    a special .s object to link to the image.
@@ -124,6 +124,7 @@ main1:
 			continue;
 		switch (buffer[30]) {
 			case 'f':	/* CALL */
+			case 'b':	/* BLACKBOX */
 			case 's':	/* SIMM13 */
 			case 'a':	/* HALF */
 			case 'h':	/* SETHI */
@@ -188,6 +189,16 @@ main1:
 				   strncmp (buffer + 17, "HI22      ", 10) &&
 				   strncmp (buffer + 17, "LO10      ", 10)) {
 				fprintf(stderr, "BTFIXUP_CALL results in relocation other than R_SPARC_WDISP30, R_SPARC_HI22 or R_SPARC_LO10\n%s\n", buffer);
+				exit(1);
+			}
+			break;
+		case 'b':
+			if (initval) {
+				fprintf(stderr, "Cannot use pre-initialized fixups for blackboxes\n%s\n", buffer);
+				exit(1);
+			}
+			if (strncmp (buffer + 17, "HI22      ", 10)) {
+				fprintf(stderr, "BTFIXUP_BLACKBOX results in relocation other than R_SPARC_HI22\n%s\n", buffer);
 				exit(1);
 			}
 			break;

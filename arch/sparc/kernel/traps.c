@@ -1,4 +1,4 @@
-/* $Id: traps.c,v 1.53 1997-01-25 02:43:05 miguel Exp $
+/* $Id: traps.c,v 1.54 1998-03-09 14:03:46 jj Exp $
  * arch/sparc/kernel/traps.c
  *
  * Copyright 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -57,6 +57,14 @@ void sun4m_nmi(struct pt_regs *regs)
 			     "lda [%%g1] 0x4, %1\n\t" :
 			     "=r" (afsr), "=r" (afar));
 	printk("afsr=%08lx afar=%08lx\n", afsr, afar);
+	printk("you lose buddy boy...\n");
+	show_regs(regs);
+	prom_halt();
+}
+
+void sun4d_nmi(struct pt_regs *regs)
+{
+	printk("Aieee: sun4d NMI received!\n");
 	printk("you lose buddy boy...\n");
 	show_regs(regs);
 	prom_halt();

@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.169 1998-03-08 05:49:31 davem Exp $
+/* $Id: srmmu.c,v 1.170 1998-03-09 14:04:01 jj Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -1973,11 +1973,10 @@ __initfunc(unsigned long srmmu_paging_init(unsigned long start_mem, unsigned lon
 	return PAGE_ALIGN(start_mem);
 }
 
-static char srmmuinfo[512];
-
-static char *srmmu_mmu_info(void)
+static int srmmu_mmu_info(char *buf)
 {
-	sprintf(srmmuinfo, "MMU type\t: %s\n"
+	return sprintf(buf, 
+		"MMU type\t: %s\n"
 		"invall\t\t: %d\n"
 		"invmm\t\t: %d\n"
 		"invrnge\t\t: %d\n"
@@ -1990,7 +1989,6 @@ static char *srmmu_mmu_info(void)
 		module_stats.invpg,
 		num_contexts
 	);
-	return srmmuinfo;
 }
 
 static void srmmu_update_mmu_cache(struct vm_area_struct * vma, unsigned long address, pte_t pte)
@@ -2962,4 +2960,10 @@ __initfunc(void ld_mmu_srmmu(void))
 		ld_mmu_iounit();
 	else
 		ld_mmu_iommu();
+#ifdef __SMP__
+	if (sparc_cpu_model == sun4d)
+		sun4d_init_smp();
+	else
+		sun4m_init_smp();
+#endif
 }

@@ -56,6 +56,8 @@ extern __inline__ int hard_smp_processor_id(void)
 
 #define smp_processor_id() (current->processor)
 
+extern void smp_message_pass(int target, int msg, unsigned long data, int wait);
+
 #endif /* __ASSEMBLY__ */
 
 #else /* !(__SMP__) */

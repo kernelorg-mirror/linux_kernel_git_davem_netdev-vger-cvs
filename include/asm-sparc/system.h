@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.67 1998-02-19 10:25:30 jj Exp $ */
+/* $Id: system.h,v 1.68 1998-03-09 14:04:51 jj Exp $ */
 #ifndef __SPARC_SYSTEM_H
 #define __SPARC_SYSTEM_H
 
@@ -107,6 +107,8 @@ extern void fpsave(unsigned long *fpregs, unsigned long *fsr,
 	"std	%%g4, [%%g6 + %2]\n\t"							\
 	"ldd	[%1 + %2], %%g4\n\t"							\
 	"mov	%1, %%g6\n\t"								\
+	".globl	patchme_store_new_current\n"						\
+"patchme_store_new_current:\n\t"							\
 	"st	%1, [%0]\n\t"								\
 	"wr	%%g4, 0x20, %%psr\n\t"							\
 	"nop\n\t"									\
@@ -246,9 +248,11 @@ extern void __global_restore_flags(unsigned long flags);
 #define restore_flags(flags)	__global_restore_flags(flags)
 #else
 
+#error For combined sun4[md] smp, we need to get rid of the rdtbr.
+
 /* Visit arch/sparc/lib/irqlock.S for all the fun details... */
 #define cli()      __asm__ __volatile__("mov	%%o7, %%g4\n\t"			\
-					"call	___global_cli\n\t"		\
+					"call	___f_global_cli\n\t"		\
 					" rd	%%tbr, %%g7" : :		\
 					: "g1", "g2", "g3", "g4", "g5", "g7",	\
 					  "memory", "cc")
@@ -257,7 +261,7 @@ extern void __global_restore_flags(unsigned long flags);
 do {	register unsigned long bits asm("g7");			\
 	bits = 0;						\
 	__asm__ __volatile__("mov	%%o7, %%g4\n\t"		\
-			     "call	___global_sti\n\t"	\
+			     "call	___f_global_sti\n\t"	\
 			     " rd	%%tbr, %%g2"		\
 			     : /* no outputs */			\
 			     : "r" (bits)			\
@@ -269,7 +273,7 @@ do {	register unsigned long bits asm("g7");			\
 do {	register unsigned long bits asm("g7");				\
 	bits = flags;							\
 	__asm__ __volatile__("mov	%%o7, %%g4\n\t"			\
-			     "call	___global_restore_flags\n\t"	\
+			     "call	___f_global_restore_flags\n\t"	\
 			     " andcc	%%g7, 0x1, %%g0"		\
 			     : "=&r" (bits)				\
 			     : "0" (bits)				\

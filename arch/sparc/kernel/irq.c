@@ -1,4 +1,4 @@
-/*  $Id: irq.c,v 1.84 1998-02-12 07:32:08 davem Exp $
+/*  $Id: irq.c,v 1.85 1998-03-09 14:03:40 jj Exp $
  *  arch/sparc/kernel/irq.c:  Interrupt request handling routines. On the
  *                            Sparc the IRQ's are basically 'cast in stone'
  *                            and you are supposed to probe the prom's device
@@ -433,7 +433,7 @@ void handler_irq(int irq, struct pt_regs * regs)
 	struct irqaction * action;
 	int cpu = smp_processor_id();
 #ifdef __SMP__
-	extern void smp_irq_rotate(int cpu);
+	extern void smp4m_irq_rotate(int cpu);
 #endif
 
 	disable_pil_irq(irq);
@@ -441,7 +441,7 @@ void handler_irq(int irq, struct pt_regs * regs)
 #ifdef __SMP__
 	/* Only rotate on lower priority IRQ's (scsi, ethernet, etc.). */
 	if(irq < 10)
-		smp_irq_rotate(cpu);
+		smp4m_irq_rotate(cpu);
 #endif
 #endif
 	irq_enter(cpu, irq, regs);

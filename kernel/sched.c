@@ -924,7 +924,7 @@ static void second_overflow(void)
 }
 
 /* in the NTP reference this is called "hardclock()" */
-static void update_wall_time_one_tick(void)
+static inline void update_wall_time_one_tick(void)
 {
 	/*
 	 * Advance the phase, once it gets to one microsecond, then
@@ -1041,7 +1041,7 @@ void update_one_process(struct task_struct *p,
 	do_it_prof(p, ticks);
 }	
 
-static void update_process_times(unsigned long ticks, unsigned long system)
+static inline void update_process_times(unsigned long ticks, unsigned long system)
 {
 /*
  * SMP does this on a per-CPU basis elsewhere

@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.146 1998-02-22 10:39:16 ecd Exp $
+/* $Id: entry.S,v 1.147 1998-03-09 14:03:43 jj Exp $
  * arch/sparc/kernel/entry.S:  Sparc trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -29,6 +29,8 @@
 #endif
 #include <asm/winmacro.h>
 #include <asm/signal.h>
+#include <asm/obio.h>
+#include <asm/mxcc.h>
 
 #include <asm/asmmacro.h>
 
@@ -293,10 +295,14 @@ real_irq_entry:
 	SAVE_ALL
 
 #ifdef __SMP__
+	.globl	patchme_maybe_smp_msg
+
 	cmp	%l7, 12
-	bgu	maybe_smp_msg
+patchme_maybe_smp_msg:
+	bgu	maybe_smp4m_msg
 	 nop
 #endif
+
 real_irq_continue:
 	or	%l0, PSR_PIL, %g2
 	wr	%g2, 0x0, %psr
@@ -314,14 +320,14 @@ patch_handler_irq:
 
 #ifdef __SMP__
 	/* SMP per-cpu ticker interrupts are handled specially. */
-smp_ticker:
-	bne	real_irq_continue
+smp4m_ticker:
+	bne	real_irq_continue+4
 	 or	%l0, PSR_PIL, %g2
 	wr	%g2, 0x0, %psr
 	WRITE_PAUSE
 	wr	%g2, PSR_ET, %psr
 	WRITE_PAUSE
-	call	C_LABEL(smp_percpu_timer_interrupt)
+	call	C_LABEL(smp4m_percpu_timer_interrupt)
 	 add	%sp, REGWIN_SZ, %o0
 	wr	%l0, PSR_ET, %psr
 	WRITE_PAUSE
@@ -331,7 +337,7 @@ smp_ticker:
 	 * on some level other than 15 which is the NMI and only used
 	 * for cross calls.  That has a seperate entry point below.
 	 */
-maybe_smp_msg:
+maybe_smp4m_msg:
 	GET_PROCESSOR_MID(o3, o2)
 	set	C_LABEL(sun4m_interrupts), %l5
 	ld	[%l5], %o5
@@ -339,7 +345,7 @@ maybe_smp_msg:
 	sll	%o3, 12, %o3
 	ld	[%o5 + %o3], %o1
 	andcc	%o1, %o4, %g0
-	be,a	smp_ticker
+	be,a	smp4m_ticker
 	 cmp	%l7, 14
 	cmp	%l7, 13
 	add	%o5, %o3, %o5
@@ -388,7 +394,7 @@ linux_trap_ipi15_sun4m:
 	WRITE_PAUSE
 	wr	%l4, PSR_ET, %psr
 	WRITE_PAUSE
-	call	C_LABEL(smp_cross_call_irq)
+	call	C_LABEL(smp4m_cross_call_irq)
 	 nop
 	b	ret_trap_lockless_ipi
 	 clr	%l6
@@ -414,6 +420,83 @@ linux_trap_ipi15_sun4m:
 	ld	[%l5], %g0
 	WRITE_PAUSE
 	RESTORE_ALL
+
+	.globl	smp4d_ticker
+	/* SMP per-cpu ticker interrupts are handled specially. */
+smp4d_ticker:
+	SAVE_ALL
+	set	(BW_LOCAL_BASE|BW_INTR_TABLE), %o0
+	lduha	[%o0] ASI_M_CTL, %o1
+	andcc	%o1, 1, %o1			/* Profile IRQ */
+	be	smp4d_stop_cpu
+	 or	%l0, PSR_PIL, %g2
+	sethi	%hi(CC_ICLR), %o0
+	sethi	%hi(1 << 14), %o1
+	or	%o0, %lo(CC_ICLR), %o0
+	stha	%o1, [%o0] ASI_M_MXCC	/* Clear PIL 14 in MXCC's ICLR */
+	wr	%g2, 0x0, %psr
+	WRITE_PAUSE
+	wr	%g2, PSR_ET, %psr
+	WRITE_PAUSE
+	call	C_LABEL(smp4d_percpu_timer_interrupt)
+	 add	%sp, REGWIN_SZ, %o0
+	wr	%l0, PSR_ET, %psr
+	WRITE_PAUSE
+	RESTORE_ALL
+
+smp4d_stop_cpu:
+	sethi	%hi(CC_ICLR), %o0
+	sethi	%hi(1 << 14), %o1
+	or	%o0, %lo(CC_ICLR), %o0
+	stha	%o1, [%o0] ASI_M_MXCC	/* Clear PIL 14 in MXCC's ICLR */
+	wr	%g2, 0x0, %psr
+	WRITE_PAUSE
+	wr	%g2, PSR_ET, %psr
+	WRITE_PAUSE
+	call	C_LABEL(smp_stop_cpu_irq)
+	 nop
+	wr	%l0, PSR_ET, %psr
+	WRITE_PAUSE
+	RESTORE_ALL
+
+	.align	4
+	.globl	linux_trap_ipi15_sun4d
+linux_trap_ipi15_sun4d:
+	SAVE_ALL
+	sethi	%hi(CC_BASE), %o4
+	sethi	%hi(MXCC_ERR_ME|MXCC_ERR_PEW|MXCC_ERR_ASE|MXCC_ERR_PEE), %o2
+	or	%o4, (CC_EREG - CC_BASE), %o0
+	ldda	[%o0] ASI_M_MXCC, %o0
+	andcc	%o0, %o2, %g0
+	bne	1f
+	 sethi	%hi(BB_STAT2), %o2
+	lduba	[%o2] ASI_M_CTL, %o2
+	andcc	%o2, BB_STAT2_MASK, %g0
+	bne	2f
+	 or	%o4, (CC_ICLR - CC_BASE), %o0
+	sethi	%hi(1 << 15), %o1
+	stha	%o1, [%o0] ASI_M_MXCC	/* Clear PIL 15 in MXCC's ICLR */
+	or	%l0, PSR_PIL, %l4
+	wr	%l4, 0x0, %psr
+	WRITE_PAUSE
+	wr	%l4, PSR_ET, %psr
+	WRITE_PAUSE
+	call	C_LABEL(smp4d_cross_call_irq)
+	 nop
+	b	ret_trap_lockless_ipi
+	 clr	%l6
+
+1:	/* MXCC error */
+2:	/* BB error */
+	/* Disable PIL 15 */
+	set	CC_IMSK, %l4
+	lduha	[%l4] ASI_M_MXCC, %l5
+	sethi	%hi(1 << 15), %l7
+	or	%l5, %l7, %l5
+	stha	%l5, [%l4] ASI_M_MXCC
+	/* FIXME */
+1:	b,a	1b
+
 #endif /* __SMP__ */
 
 	/* This routine handles illegal instructions and privileged
@@ -1789,5 +1872,12 @@ kuw_patch1:
 3:
 	retl					! return
 	 st	%g0, [%g6 + AOFF_task_tss + AOFF_thread_w_saved]	! no windows saved
+
+	.align	4
+	.globl	C_LABEL(restore_current)
+C_LABEL(restore_current):
+	LOAD_CURRENT(g6, o0)
+	retl
+	 nop
 
 /* End of entry.S */

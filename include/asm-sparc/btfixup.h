@@ -1,4 +1,4 @@
-/* $Id: btfixup.h,v 1.3 1998-02-19 10:25:32 jj Exp $
+/* $Id: btfixup.h,v 1.4 1998-03-09 14:04:43 jj Exp $
  *  asm-sparc/btfixup.h:    Macros for boot time linking.
  *
  *  Copyright (C) 1998 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -27,6 +27,15 @@ extern unsigned int ___illegal_use_of_BTFIXUP_INT_in_module(void);
 	extern __type ___f_##__name(__args) __attribute__((const));			\
 	extern unsigned ___fs_##__name[3];
 #define BTFIXUP_CALL(__name) ___f_##__name
+
+#define BTFIXUPDEF_BLACKBOX(__name)							\
+	extern unsigned ___bs_##__name[2];
+#ifdef MODULE
+#define BTFIXUP_BLACKBOX(__name) ___illegal_use_of_BTFIXUP_BLACKBOX_in_module
+#else
+/* This must be written in assembly and present in a sethi */
+#define BTFIXUP_BLACKBOX(__name) ___b_##__name
+#endif
 
 /* Put bottom 13bits into some register variable */
 
@@ -132,6 +141,12 @@ extern unsigned int ___illegal_use_of_BTFIXUP_INT_in_module(void);
 		___fs_##__name[0] |= 1;							\
 		___fs_##__name[1] = (unsigned long)__addr;				\
 		___fs_##__name[2] = __insn;						\
+	} while (0)
+	
+#define BTFIXUPSET_BLACKBOX(__name, __func)						\
+	do {										\
+		___bs_##__name[0] |= 1;							\
+		___bs_##__name[1] = (unsigned long)__func;				\
 	} while (0)
 	
 #define BTFIXUPCOPY_CALL(__name, __from)						\
