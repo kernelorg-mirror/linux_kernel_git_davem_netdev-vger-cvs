@@ -395,6 +395,7 @@ static void fbcon_setup(int con, int init, int logo)
 {
     struct display *p = &fb_display[con];
     struct vc_data *conp = p->conp;
+    int unit = conp->vc_num;
     int nr_rows, nr_cols;
     int old_rows, old_cols;
     unsigned short *save = NULL, *r, *q;
@@ -512,7 +513,7 @@ static void fbcon_setup(int con, int init, int logo)
     	    conp->vc_pos += logo_lines * conp->vc_size_row;
     	    kfree(save);
 	}
-	if (con == fg_console)
+	if (con == fg_console && vt_cons[unit]->vc_mode == KD_TEXT)
 	    update_screen(con); /* So that we set origin correctly */
     }
 	
