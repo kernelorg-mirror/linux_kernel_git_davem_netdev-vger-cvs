@@ -549,8 +549,25 @@ static size_t parport_pc_fifo_write_block_dma (struct parport *port,
 {
 	int ret = 0;
 	unsigned long dmaflag;
-	size_t left  = length;
+	size_t left = length;
 	const struct parport_pc_private *priv = port->physport->private_data;
+	dma_addr_t dma_addr, dma_handle;
+	size_t maxlen = 0x10000; /* max 64k per DMA transfer */
+	unsigned long start = (unsigned long) buf;
+	unsigned long end = (unsigned long) buf + length - 1;
+
+	if (end < MAX_DMA_ADDRESS) {
+		/* If it would cross a 64k boundary, cap it at the end. */
+		if ((start ^ end) & ~0xffffUL)
+			maxlen = (0x10000 - start) & 0xffff;
+
+		dma_addr = dma_handle = pci_map_single(priv->dev, buf, length);
+        } else {
+		/* above 16 MB we use a bounce buffer as ISA-DMA is not possible */
+		maxlen   = PAGE_SIZE;          /* sizeof(priv->dma_buf) */
+		dma_addr = priv->dma_handle;
+		dma_handle = 0;
+	}
 
 	port = port->physport;
 
@@ -566,16 +583,17 @@ static size_t parport_pc_fifo_write_block_dma (struct parport *port,
 
 		size_t count = left;
 
-		if (count > PAGE_SIZE)
-			count = PAGE_SIZE;
+		if (count > maxlen)
+			count = maxlen;
 
-		memcpy(priv->dma_buf, buf, count);
+		if (!dma_handle)   /* bounce buffer ! */
+			memcpy(priv->dma_buf, buf, count);
 
 		dmaflag = claim_dma_lock();
 		disable_dma(port->dma);
 		clear_dma_ff(port->dma);
 		set_dma_mode(port->dma, DMA_MODE_WRITE);
-		set_dma_addr(port->dma, priv->dma_handle);
+		set_dma_addr(port->dma, dma_addr);
 		set_dma_count(port->dma, count);
 
 		/* Set DMA mode */
@@ -590,6 +608,7 @@ static size_t parport_pc_fifo_write_block_dma (struct parport *port,
 		/* assume DMA will be successful */
 		left -= count;
 		buf  += count;
+		if (dma_handle) dma_addr += count;
 
 		/* Wait for interrupt. */
 	false_alarm:
@@ -628,6 +647,7 @@ static size_t parport_pc_fifo_write_block_dma (struct parport *port,
 		/* update for possible DMA residue ! */
 		buf  -= count;
 		left += count;
+		if (dma_handle) dma_addr -= count;
 	}
 
 	/* Maybe got here through break, so adjust for DMA residue! */
@@ -639,6 +659,9 @@ static size_t parport_pc_fifo_write_block_dma (struct parport *port,
 
 	/* Turn off DMA mode */
 	frob_econtrol (port, 1<<3, 0);
+	
+	if (dma_handle)
+		pci_unmap_single(priv->dev, (void *)start, length);
 
 	return length - left;
 }
