@@ -20,53 +20,6 @@ extern unsigned long free_area_init(unsigned long, unsigned long);
 unsigned int srmmu_pmd_align(unsigned int addr) { return SRMMU_PMD_ALIGN(addr); }
 unsigned int srmmu_pgdir_align(unsigned int addr) { return SRMMU_PGDIR_ALIGN(addr); }
 
-/* Idea taken from Hamish McDonald's MC680x0 Linux code, nice job.
- * Many of the page table/directory functions on the SRMMU use this
- * routine.
- *
- * Having a complete physical ram structure walk happen for each
- * invocation is quite costly.  However, this does do some nice
- * sanity checking and we'll see when our maps don't match.  Eventually
- * when I trust my code I will just do a direct mmu probe in mk_pte().
- */
-static inline unsigned long
-srmmu_virt_to_phys(unsigned long vaddr)
-{
-	unsigned int paddr = 0;
-	unsigned int voff = (vaddr - PAGE_OFFSET);
-	int i;
-
-	for(i=0; sp_banks[i].num_bytes != 0; i++) {
-		if(voff < paddr + sp_banks[i].num_bytes) {
-			/* This matches. */
-			return sp_banks[i].base_addr + voff - paddr;
-		} else
-			paddr += sp_banks[i].num_bytes;
-	}
-	/* Shit, gotta consult the MMU, this shouldn't happen... */
-	printk("srmmu_virt_to_phys: SRMMU virt to phys translation failed, halting\n");
-	halt();
-}		
-
-static inline unsigned long
-srmmu_phys_to_virt(unsigned long paddr)
-{
-        int i;
-        unsigned long offset = PAGE_OFFSET;
-
-        for (i=0; sp_banks[i].num_bytes != 0; i++)
-        {
-                if (paddr >= sp_banks[i].base_addr &&
-                    paddr < (sp_banks[i].base_addr
-                             + sp_banks[i].num_bytes)) {
-                        return (paddr - sp_banks[i].base_addr) + offset;
-                } else
-                        offset += sp_banks[i].num_bytes;
-        }
-	printk("srmmu_phys_to_virt: Could not make translation, halting...\n");
-	halt();
-}
-
 unsigned long
 srmmu_vmalloc_start(void)
 {
@@ -79,7 +32,7 @@ srmmu_pmd_page(pmd_t pmd)
 	unsigned long page;
 
 	page = (pmd_val(pmd) & (SRMMU_PTD_PTP_MASK)) << SRMMU_PTD_PTP_PADDR_SHIFT;
-	return srmmu_phys_to_virt(page);
+	return (page + PAGE_OFFSET);
 }
 
 unsigned long
@@ -88,7 +41,7 @@ srmmu_pgd_page(pgd_t pgd)
 	unsigned long page;
 
 	page = (pgd_val(pgd) & (SRMMU_PTD_PTP_MASK)) << SRMMU_PTD_PTP_PADDR_SHIFT;
-	return srmmu_phys_to_virt(page);
+	return (page + PAGE_OFFSET);
 }
 
 unsigned long 
@@ -97,8 +50,7 @@ srmmu_pte_page(pte_t pte)
 	unsigned long page;
 
 	page = (pte_val(pte) & (SRMMU_PTE_PPN_MASK)) << SRMMU_PTE_PPN_PADDR_SHIFT;
-	printk("srmmu_pte_page: page = %08lx\n", page);
-	return srmmu_phys_to_virt(page);
+	return (page + PAGE_OFFSET);
 }
 
 int srmmu_pte_none(pte_t pte)		{ return !pte_val(pte); }
@@ -179,7 +131,7 @@ srmmu_mk_pte(unsigned long page, pgprot_t pgprot)
 	pte_t pte;
 
 	if(page & (~PAGE_MASK)) panic("srmmu_mk_pte() called with unaligned page");
-	page = (srmmu_virt_to_phys(page) >> SRMMU_PTE_PPN_PADDR_SHIFT);
+	page = ((page - PAGE_OFFSET) >> SRMMU_PTE_PPN_PADDR_SHIFT);
 	pte_val(pte) = (page & SRMMU_PTE_PPN_MASK);
 	pte_val(pte) |= pgprot_val(pgprot);
 	return pte;
@@ -190,7 +142,7 @@ srmmu_pgd_set(pgd_t * pgdp, pmd_t * pmdp)
 {
 	unsigned long page = (unsigned long) pmdp;
 
-	page = (srmmu_virt_to_phys(page) >> SRMMU_PTD_PTP_PADDR_SHIFT);
+	page = ((page - PAGE_OFFSET) >> SRMMU_PTD_PTP_PADDR_SHIFT);
 
 	pgd_val(*pgdp) = ((page & SRMMU_PTD_PTP_MASK) | SRMMU_ET_PTD);
 }
@@ -200,7 +152,7 @@ srmmu_pmd_set(pmd_t * pmdp, pte_t * ptep)
 {
 	unsigned long page = (unsigned long) ptep;
 
-	page = (srmmu_virt_to_phys(page) >> SRMMU_PTD_PTP_PADDR_SHIFT);
+	page = ((page - PAGE_OFFSET) >> SRMMU_PTD_PTP_PADDR_SHIFT);
 
 	pmd_val(*pmdp) = ((page & SRMMU_PTD_PTP_MASK) | SRMMU_ET_PTD);
 }
@@ -243,7 +195,7 @@ srmmu_update_rootmmu_dir(struct task_struct *tsk, pgd_t *pgdir)
 	/* See if this process has a context entry already, like after execve() */
 	if(tsk->tss.context != -1) {
 		pgd_t *ctable_ptr = 0;
-		ctable_ptr = (pgd_t *) srmmu_phys_to_virt(srmmu_get_ctable_ptr());
+		ctable_ptr = (pgd_t *) (srmmu_get_ctable_ptr() + PAGE_OFFSET);
 		ctable_ptr += tsk->tss.context;
 		srmmu_pgd_set(ctable_ptr, (pmd_t *) pgdir);
 		/* Should flush caches here too... */
@@ -796,7 +748,7 @@ srmmu_paging_init(unsigned long start_mem, unsigned long end_mem)
 	/* Take the MMU over from the PROM */
 	printk("Taking over MMU from PROM.\n");
 
-	srmmu_set_ctable_ptr(srmmu_virt_to_phys((unsigned)lnx_root));
+	srmmu_set_ctable_ptr(((unsigned)lnx_root) - PAGE_OFFSET);
 
 	srmmu_flush_whole_tlb();
 
@@ -933,9 +885,6 @@ ld_mmu_srmmu(void)
 	pte_mkdirty = srmmu_pte_mkdirty;
 	pte_mkyoung = srmmu_pte_mkyoung;
 	pte_mkcow = srmmu_pte_mkcow;
-
-	sparc_virt_to_phys = srmmu_virt_to_phys;
-	sparc_phys_to_virt = srmmu_phys_to_virt;
 
 	return;
 }
