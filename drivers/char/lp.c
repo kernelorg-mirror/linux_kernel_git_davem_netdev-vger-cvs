@@ -73,6 +73,7 @@
 #include <linux/malloc.h>
 #include <linux/fcntl.h>
 #include <linux/delay.h>
+#include <linux/init.h>
 
 #include <linux/parport.h>
 #include <linux/lp.h>

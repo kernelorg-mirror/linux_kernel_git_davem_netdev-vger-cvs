@@ -1,4 +1,4 @@
-/* $Id: pcikbd.c,v 1.11 1997-12-25 21:13:12 geert Exp $
+/* $Id: pcikbd.c,v 1.12 1997-12-27 16:28:27 jj Exp $
  * pcikbd.c: Ultra/AX PC keyboard support.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -43,6 +43,8 @@ static unsigned int pcikbd_irq;
 static volatile unsigned char reply_expected = 0;
 static volatile unsigned char acknowledge = 0;
 static volatile unsigned char resend = 0;
+
+unsigned char pckbd_read_mask = KBD_STAT_OBF;
 
 extern int pcikbd_init(void);
 extern void pci_compute_shiftstate(void);

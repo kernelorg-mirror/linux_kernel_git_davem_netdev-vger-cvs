@@ -79,7 +79,7 @@ static void pluto_select_queue_depths(struct Scsi_Host *host, Scsi_Device *devli
 	for (device = devlist; device; device = device->next) {
 		if (device->host != host) continue;
 		if (device->tagged_supported)
-			device->queue_depth = /* 254 */ 4;
+			device->queue_depth = /* 254 */ 8;
 		else
 			device->queue_depth = 2;
 	}

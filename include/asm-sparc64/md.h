@@ -1,4 +1,4 @@
-/* $Id: md.h,v 1.1 1997-12-15 15:13:11 jj Exp $
+/* $Id: md.h,v 1.2 1997-12-27 16:28:38 jj Exp $
  * md.h: High speed xor_block operation for RAID4/5 
  *            utilizing the UltraSparc Visual Instruction Set.
  *
@@ -11,7 +11,7 @@
 #include <asm/head.h>
 #include <asm/asi.h>
 
-/* #define HAVE_ARCH_XORBLOCK */
+#define HAVE_ARCH_XORBLOCK
 
 #define MD_XORBLOCK_ALIGNMENT	64
 
@@ -57,7 +57,7 @@ static inline void __xor_block (char *dest, char *src, long len)
 	fxor	%%f42, %%f58, %%f58
 	fxor	%%f44, %%f60, %%f60
 	fxor	%%f46, %%f62, %%f62
-	stda	%%f48, [%1 - 64] %%asi
+	stda	%%f48, [%0 - 64] %%asi
 	bne,pt	%%xcc, 1b
 	 ldda	[%1] %4, %%f16
 	ldda	[%0 + 64] %%asi, %%f32
@@ -80,7 +80,7 @@ static inline void __xor_block (char *dest, char *src, long len)
 	fxor	%%f42, %%f58, %%f58
 	fxor	%%f44, %%f60, %%f60
 	fxor	%%f46, %%f62, %%f62
-	stda	%%f48, [%1 - 64] %%asi
+	stda	%%f48, [%0 + 64] %%asi
 	membar	#Sync|#StoreStore|#StoreLoad
 	wr	%%g0, 0, %%fprs
 	" : :
