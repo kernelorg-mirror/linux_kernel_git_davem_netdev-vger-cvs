@@ -26,6 +26,7 @@
 #include <linux/unistd.h>
 #include <linux/elf.h>
 #include <asm/uaccess.h>
+#include <asm/pgtable.h>
 
 #define _S(nr) (1<<((nr)-1))
 
