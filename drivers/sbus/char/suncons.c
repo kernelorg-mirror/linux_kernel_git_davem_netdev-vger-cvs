@@ -1,4 +1,4 @@
-/* $Id: suncons.c,v 1.37 1996-11-14 02:20:44 davem Exp $
+/* $Id: suncons.c,v 1.38 1996-11-21 11:11:16 ecd Exp $
  *
  * suncons.c: Sun SparcStation console support.
  *
@@ -891,13 +891,30 @@ sparc_framebuffer_setup(int primary, int con_node, int type, struct linux_sbus_d
 			ints_per_line = chars_per_line / 4;
 			ints_per_cursor = 14 * ints_per_line;
 			bytes_per_row = CHAR_HEIGHT * chars_per_line;
-			ORIG_VIDEO_COLS = (con_width - 2 * x_margin) / 8;
+			ORIG_VIDEO_COLS = con_width / 8 -
+						2 * x_margin / con_depth;
 			ORIG_VIDEO_LINES = (con_height - 2 * y_margin) / 16;
 			switch (chars_per_line) {
-			case 1152: if (ORIG_VIDEO_COLS == 128) color_fbuf_offset = color_fbuf_offset_1152_128; break;
-			case 1280: if (ORIG_VIDEO_COLS == 144) color_fbuf_offset = color_fbuf_offset_1280_144; break;
-			case 1024: if (ORIG_VIDEO_COLS == 128) color_fbuf_offset = color_fbuf_offset_1024_128; break;
-			case 640:  if (ORIG_VIDEO_COLS == 80)  color_fbuf_offset = color_fbuf_offset_640_80; break;
+			case 1152:
+				if (ORIG_VIDEO_COLS == 128)
+					color_fbuf_offset =
+						color_fbuf_offset_1152_128;
+				break;
+			case 1280:
+				if (ORIG_VIDEO_COLS == 144)
+					color_fbuf_offset =
+						color_fbuf_offset_1280_144;
+				break;
+			case 1024:
+				if (ORIG_VIDEO_COLS == 128)
+					color_fbuf_offset =
+						color_fbuf_offset_1024_128;
+				break;
+			case 640:
+				if (ORIG_VIDEO_COLS == 80)
+					color_fbuf_offset =
+						color_fbuf_offset_640_80;
+				break;
 			}
 			break;
 		}
