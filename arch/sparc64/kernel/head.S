@@ -1,4 +1,4 @@
-/* $Id: head.S,v 1.35 1997-06-26 12:47:22 jj Exp $
+/* $Id: head.S,v 1.36 1997-06-27 01:47:12 davem Exp $
  * head.S: Initial boot code for the Sparc64 port of Linux.
  *
  * Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -9,12 +9,17 @@
 
 #include <linux/config.h>
 #include <linux/version.h>
+#include <linux/errno.h>
+#include <asm/asm_offsets.h>
+#include <asm/asi.h>
 #include <asm/pstate.h>
 #include <asm/ptrace.h>
 #include <asm/spitfire.h>
 #include <asm/page.h>
 #include <asm/pgtable.h>
 #include <asm/errno.h>
+#include <asm/signal.h>
+#include <asm/processor.h>
 #include <asm/lsu.h>
 #include <asm/head.h>
 	
@@ -373,6 +378,10 @@ bootup_kernel_stack:
 ! 0x0000000000008000
 
 #include "ttable.S"
+#include "etrap.S"
+#include "rtrap.S"
+#include "winfixup.S"
+#include "entry.S"
 
 	/* This is just anal retentiveness on my part... */
 	.align	16384

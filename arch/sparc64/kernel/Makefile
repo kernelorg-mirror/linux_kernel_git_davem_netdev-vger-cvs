@@ -1,4 +1,4 @@
-# $Id: Makefile,v 1.23 1997-06-06 10:56:20 jj Exp $
+# $Id: Makefile,v 1.24 1997-06-27 01:47:11 davem Exp $
 # Makefile for the linux kernel.
 #
 # Note! Dependencies are done automagically by 'make dep', which also
@@ -16,9 +16,9 @@
 all: kernel.o head.o init_task.o
 
 O_TARGET := kernel.o
-O_OBJS   := etrap.o rtrap.o hack.o process.o setup.o cpu.o idprom.o \
-	    systbls.o traps.o entry.o devices.o auxio.o ioport.o \
-	    irq.o ptrace.o time.o sys_sparc.o signal.o winfixup.o \
+O_OBJS   := hack.o process.o setup.o cpu.o idprom.o \
+	    systbls.o traps.o devices.o auxio.o ioport.o \
+	    irq.o ptrace.o time.o sys_sparc.o signal.o \
 	    unaligned.o
 OX_OBJS  := sparc64_ksyms.o
 
@@ -30,7 +30,8 @@ ifdef CONFIG_BINFMT_ELF32
   O_OBJS += binfmt_elf32.o
 endif
 
-head.o: head.S ttable.S itlb_miss.S dtlb_miss.S dtlb_prot.S
+head.o: head.S ttable.S itlb_miss.S dtlb_miss.S dtlb_prot.S etrap.S rtrap.S \
+	winfixup.S entry.S
 	$(CC) -D__ASSEMBLY__ -ansi -c $*.S -o $*.o
 
 #
