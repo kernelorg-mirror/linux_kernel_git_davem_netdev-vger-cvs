@@ -6,10 +6,6 @@
  * header files exported to user space   <-- Linus sez this
  */
 
-/* NOTE: I will have to change these when the V9 sparcs come into play,
- *       however this won't be for a while.
- */
-
 #ifndef _SIZE_T
 #define _SIZE_T
 #ifdef __svr4__
@@ -26,7 +22,7 @@ typedef int ssize_t;
 
 #ifndef _PTRDIFF_T
 #define _PTRDIFF_T
-typedef int ptrdiff_t;
+typedef long int ptrdiff_t;
 #endif
 
 #ifndef _TIME_T
@@ -42,12 +38,12 @@ typedef long clock_t;
 typedef int pid_t;
 typedef unsigned short uid_t;
 typedef unsigned short gid_t;
-typedef unsigned short dev_t;
+typedef short dev_t;
 typedef unsigned long ino_t;
 typedef unsigned short mode_t;
 typedef unsigned short umode_t;
-typedef unsigned short nlink_t;
-typedef int daddr_t;
+typedef short nlink_t;
+typedef long daddr_t;
 typedef long off_t;
 
 typedef signed char __s8;
@@ -58,8 +54,6 @@ typedef unsigned short __u16;
 
 typedef signed int __s32;
 typedef unsigned int __u32;
-
-/* Only 32-bit sparcs for now so.... */
 
 typedef signed long long __s64;
 typedef unsigned long long __u64;
@@ -75,14 +69,11 @@ typedef unsigned short u16;
 typedef signed int s32;
 typedef unsigned int u32;
 
-/* Again, only have to worry about 32-bits */
-
 typedef signed long long s64;
 typedef unsigned long long u64;
 
 #endif /* __KERNEL__ */
 
-/* XXX Look into this on the Sparc XXX */
 #undef __FD_SET
 static inline void __FD_SET(unsigned long fd, fd_set *fdsetp)
 {
