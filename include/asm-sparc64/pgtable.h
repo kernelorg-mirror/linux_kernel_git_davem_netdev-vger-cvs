@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.72 1998-05-14 13:35:58 jj Exp $
+/* $Id: pgtable.h,v 1.73 1998-05-21 13:12:37 davem Exp $
  * pgtable.h: SpitFire page table operations.
  *
  * Copyright 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -577,6 +577,12 @@ extern void mmu_release_scsi_sgl(struct mmu_sglist *sg, int sz, struct linux_sbu
 #define mmu_unlockarea(vaddr, len)		do { } while(0)
 
 #define update_mmu_cache(__vma, __address, __pte) \
+do { \
+extern void __flush_icache_page(unsigned long page); \
+int __is_code = (((__vma)->vm_flags&(VM_READ|VM_WRITE|VM_EXEC))== \
+	(VM_READ|VM_EXEC)); \
+if(__is_code) \
+	__flush_icache_page(pte_page(__pte)); \
 __asm__ __volatile__( \
 	"rdpr	%%pstate, %%g1\n\t" \
 	"wrpr	%%g1, %0, %%pstate\n\t" \
@@ -589,13 +595,13 @@ __asm__ __volatile__( \
 "	stxa	%4, [%%g0] %8\n\t" \
 "2:	wrpr	%%g1, 0x0, %%pstate\n" \
 	: /* no outputs */ \
-	: "i" (PSTATE_IE), \
-          "r" (((__vma)->vm_flags&(VM_READ|VM_WRITE|VM_EXEC))==(VM_READ|VM_EXEC)), \
+	: "i" (PSTATE_IE), "r" (__is_code), \
 	  "i" (TLB_TAG_ACCESS), \
 	  "r" ((__address) | ((__vma)->vm_mm->context & 0x3ff)), \
 	  "r" (pte_val(__pte)), "i" (ASI_IMMU), "i" (ASI_ITLB_DATA_IN), \
 	  "i" (ASI_DMMU), "i" (ASI_DTLB_DATA_IN) \
-	: "g1", "g2")
+	: "g1", "g2"); \
+} while(0)
 
 /* Make a non-present pseudo-TTE. */
 extern inline pte_t mk_swap_pte(unsigned long type, unsigned long offset)

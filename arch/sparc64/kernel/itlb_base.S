@@ -1,4 +1,4 @@
-/* $Id: itlb_base.S,v 1.1 1998-05-11 06:23:20 davem Exp $
+/* $Id: itlb_base.S,v 1.2 1998-05-21 13:12:24 davem Exp $
  * itlb_base.S:	Front end to ITLB miss replacement strategy.
  *              This is included directly into the trap table.
  *
@@ -24,7 +24,7 @@
 	andcc		%g4, TAG_CONTEXT_BITS, %g0	! From Nucleus?
 	be,pn		%xcc, kernel_vmap_imiss		! Yep, special processing
 	 srax		%g4, VPTE_SHIFT, %g6		! Create VPTE offset
-	ldxa		[%g3 + %g6] ASI_P, %g5		! Load VPTE
+	ldxa		[%g3 + %g6] ASI_S, %g5		! Load VPTE
 1:	brgez,pn	%g5, 3f				! Not valid, branch out
 2:	 stxa		%g5, [%g0] ASI_ITLB_DATA_IN	! Load PTE into TLB
 	retry						! Trap return
