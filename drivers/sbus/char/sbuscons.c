@@ -1,4 +1,4 @@
-/* $Id: sbuscons.c,v 1.13 1998-01-30 10:59:28 jj Exp $
+/* $Id: sbuscons.c,v 1.14 1998-02-01 07:31:22 ecd Exp $
  * sbuscons.c: Routines specific to SBUS frame buffer consoles.
  *
  * Copyright (C) 1995 Peter Zaitcev (zaitcev@lab.ipmce.su)
@@ -72,7 +72,9 @@
 #include <asm/fbio.h>
 #include <asm/io.h>
 #include <asm/smp.h>
+#ifndef __sparc_v9__
 #include <asm/sun4paddr.h>
+#endif
 
 #include <linux/kbd_kern.h>
 #include <linux/vt_kern.h>

@@ -1,4 +1,4 @@
-/* $Id: sunlance.c,v 1.71 1998-01-30 14:21:18 jj Exp $
+/* $Id: sunlance.c,v 1.72 1998-02-01 07:31:27 ecd Exp $
  * lance.c: Linux/Sparc/Lance driver
  *
  *	Written 1995, 1996 by Miguel de Icaza
@@ -103,7 +103,9 @@ static char *lancedma = "LANCE DMA";
 #include <linux/etherdevice.h>
 #include <linux/skbuff.h>
 
+#ifndef __sparc_v9__
 #include <asm/sun4paddr.h>
+#endif
 #include <asm/idprom.h>
 #include <asm/machines.h>
 
@@ -1162,6 +1164,7 @@ __initfunc(int sparc_lance_probe (struct device *dev))
 		return ENODEV;
 	called++;
 
+#ifndef __sparc_v9__
 	if (ARCH_SUN4) {
 		if (idprom->id_machtype == (SM_SUN4|SM_4_330)) {
 			struct linux_sbus_device *sdev;
@@ -1175,6 +1178,7 @@ __initfunc(int sparc_lance_probe (struct device *dev))
 		}
 		return ENODEV;
 	}
+#endif
 
 	for_each_sbus (bus) {
 		for_each_sbusdev (sdev, bus) {
