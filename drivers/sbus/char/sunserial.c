@@ -1,4 +1,4 @@
-/* $Id: sunserial.c,v 1.79 2001-04-18 21:06:17 davem Exp $
+/* $Id: sunserial.c,v 1.80 2001-12-18 20:41:06 davem Exp $
  * serial.c: Serial port driver infrastructure for the Sparc.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -54,7 +54,7 @@ struct sunserial_operations rs_ops = {
 	nop_rs_read_proc
 };
 
-void rs_init(void)
+static int __init rs_init(void)
 {
 	static int invoked = 0;
 
@@ -69,6 +69,7 @@ void rs_init(void)
 			init = init->next;
 		}
 	}
+	return 0;
 }
 
 void __init rs_kgdb_hook(int channel)
@@ -455,3 +456,5 @@ void __init sun_serial_setup(void)
 	prom_printf("No serial devices found, bailing out.\n");
 	prom_halt();
 }
+
+module_init(rs_init);
