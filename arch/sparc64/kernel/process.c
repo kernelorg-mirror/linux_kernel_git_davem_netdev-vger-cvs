@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.1 1996-12-28 18:39:39 davem Exp $
+/*  $Id: process.c,v 1.2 1997-01-31 23:26:18 tdyas Exp $
  *  arch/sparc64/kernel/process.c
  *
  *  Copyright (C) 1995, 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -23,6 +23,7 @@
 #include <linux/user.h>
 #include <linux/a.out.h>
 #include <linux/config.h>
+#include <linux/reboot.h>
 
 #include <asm/oplib.h>
 #include <asm/uaccess.h>
@@ -105,7 +106,7 @@ extern void console_restore_palette (void);
 extern int serial_console;
 #endif
 
-void halt_now(void)
+void machine_halt(void)
 {
 	sti();
 	udelay(8000);
@@ -118,7 +119,7 @@ void halt_now(void)
 	panic("Halt failed!");
 }
 
-void hard_reset_now(void)
+void machine_restart(char * cmd)
 {
 	char *p;
 	
@@ -132,10 +133,17 @@ void hard_reset_now(void)
 	if (!serial_console)
 		console_restore_palette ();
 #endif
+	if (cmd)
+		prom_reboot(cmd);
 	if (*reboot_command)
-		prom_reboot (reboot_command);
+		prom_reboot(reboot_command);
 	prom_feval ("reset");
 	panic("Reboot failed!");
+}
+
+void machine_power_off(void)
+{
+	machine_halt();
 }
 
 void show_regwindow(struct reg_window *rw)
