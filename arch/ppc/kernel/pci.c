@@ -1,5 +1,5 @@
 /*
- * $Id: pci.c,v 1.26 1998/04/13 20:07:01 cort Exp $
+ * $Id: pci.c,v 1.27 1998/04/24 02:46:47 cort Exp $
  * Common pmac/prep/chrp pci routines. -- Cort
  */
 
@@ -185,7 +185,7 @@ __initfunc(void
 
 __initfunc(void pcibios_fixup(void))
 {
-	extern route_pci_interrupts(void);
+	extern unsigned long route_pci_interrupts(void);
 	struct pci_dev *dev;
 	extern struct bridge_data **bridges;
 	extern unsigned char *Motherboard_map;
