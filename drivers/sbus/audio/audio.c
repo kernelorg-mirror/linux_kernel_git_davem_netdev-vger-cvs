@@ -510,7 +510,6 @@ static int sparcaudio_ioctl(struct inode * inode, struct file * file,
 		} else
 			retval = -EINVAL;
 
-		printk(KERN_INFO "sparcaudio_ioctl: AUDIO_GETDEV\n");
 		break;
 
 	case AUDIO_GETDEV_SUNOS:
@@ -521,7 +520,6 @@ static int sparcaudio_ioctl(struct inode * inode, struct file * file,
 		} else
 			retval = -EINVAL;
 
-		printk(KERN_INFO "sparcaudio_ioctl: AUDIO_GETDEV_SUNOS\n");
 		break;
 
 	case AUDIO_GETINFO:
@@ -583,7 +581,8 @@ static int sparcaudio_ioctl(struct inode * inode, struct file * file,
 		if (driver->ops->get_output_ports)
 		  ainfo.play.avail_ports =
 		    driver->ops->get_output_ports(driver);
-		ainfo.play.buffer_size = PAGE_SIZE;
+                /* This is not defined in the play context in Solaris */
+		ainfo.play.buffer_size = 0;
 		ainfo.play.samples = 0;
 		ainfo.play.eof = 0;
 		ainfo.play.pause = 0;
@@ -591,7 +590,7 @@ static int sparcaudio_ioctl(struct inode * inode, struct file * file,
 		ainfo.play.waiting = waitqueue_active(&driver->open_wait);
 		if (driver->ops->get_output_balance)
 		  ainfo.play.balance =
-		    driver->ops->get_output_balance(driver);
+                      (unsigned char)driver->ops->get_output_balance(driver);
 		ainfo.play.minordev = 4;
 		ainfo.play.open = 1;
 		ainfo.play.active = driver->output_active;
@@ -603,8 +602,6 @@ static int sparcaudio_ioctl(struct inode * inode, struct file * file,
 		if (driver->ops->get_output_muted)
 		  ainfo.output_muted =
 		    driver->ops->get_output_muted(driver);
-
-		printk("sparcaudio_ioctl: AUDIO_GETINFO\n");
 
 		copy_to_user_ret((struct audio_info *)arg, &ainfo,
 				 sizeof(ainfo), -EFAULT);
@@ -861,7 +858,6 @@ static int sparcaudio_ioctl(struct inode * inode, struct file * file,
 #undef IF_SET_DO
 #undef IF_SETC_DO
 
-	    printk("sparcaudio_ioctl: AUDIO_SETINFO\n");
 	    break;
 	  }
 
@@ -870,8 +866,6 @@ static int sparcaudio_ioctl(struct inode * inode, struct file * file,
 			retval = driver->ops->ioctl(inode,file,cmd,arg,driver);
 		else {
 			retval = -EINVAL;
-
-			printk("sparcaudio_ioctl: 0x%x\n", cmd);
 		}
 	}
 
