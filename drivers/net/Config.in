@@ -17,11 +17,7 @@ if [ ! "$CONFIG_SBUS" = "n" ]; then
 
 else
 
-if [ "$CONFIG_AX25" = "y" ]; then
-  bool 'Z8530 SCC kiss emulation driver for AX.25' CONFIG_SCC
-else
-  bool 'Z8530 SCC kiss emulation driver for AX.25' CONFIG_SCC
-fi
+bool 'Z8530 SCC kiss emulation driver for AX.25' CONFIG_SCC
 tristate 'PLIP (parallel port) support' CONFIG_PLIP
 tristate 'EQL (serial line load balancing) support' CONFIG_EQUALIZER
 bool 'Do you want to be offered ALPHA test drivers' CONFIG_NET_ALPHA

@@ -1,4 +1,4 @@
-/* $Id: ioctl.h,v 1.1.1.1 1995/10/27 00:45:02 davem Exp $
+/* $Id: ioctl.h,v 1.2 1995/11/13 13:56:09 davem Exp $
  *
  * linux/ioctl.h for Linux by H.H. Bergman.
  */
@@ -43,8 +43,8 @@
  * Direction bits.
  */
 #define _IOC_NONE	0U
-#define _IOC_READ	1U
-#define _IOC_WRITE	2U
+#define _IOC_WRITE	1U
+#define _IOC_READ	2U
 
 #define _IOC(dir,type,nr,size) \
 	(((dir)  << _IOC_DIRSHIFT) | \
