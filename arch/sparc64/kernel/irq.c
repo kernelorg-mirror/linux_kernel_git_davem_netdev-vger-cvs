@@ -1,4 +1,4 @@
-/* $Id: irq.c,v 1.61 1998-08-02 14:51:38 ecd Exp $
+/* $Id: irq.c,v 1.62 1998-10-10 20:29:46 davem Exp $
  * irq.c: UltraSparc IRQ handling/init/registry.
  *
  * Copyright (C) 1997  David S. Miller  (davem@caip.rutgers.edu)
@@ -15,6 +15,7 @@
 #include <linux/malloc.h>
 #include <linux/random.h> /* XXX ADD add_foo_randomness() calls... -DaveM */
 #include <linux/init.h>
+#include <linux/delay.h>
 
 #include <asm/ptrace.h>
 #include <asm/processor.h>
@@ -573,22 +574,18 @@ out:
 	restore_flags(flags);
 }
 
-/* Only uniprocessor needs this IRQ locking depth, on SMP it lives in the per-cpu
- * structure for cache reasons.
+/* Only uniprocessor needs this IRQ/BH locking depth, on SMP it
+ * lives in the per-cpu structure for cache reasons.
  */
 #ifndef __SMP__
 unsigned int local_irq_count;
-#endif
-
-#ifndef __SMP__
-int __sparc64_bh_counter = 0;
+unsigned int local_bh_count;
 
 #define irq_enter(cpu, irq)	(local_irq_count++)
 #define irq_exit(cpu, irq)	(local_irq_count--)
-
 #else
-
-atomic_t __sparc64_bh_counter = ATOMIC_INIT(0);
+atomic_t global_bh_lock = ATOMIC_INIT(0);
+spinlock_t global_bh_count = SPIN_LOCK_UNLOCKED;
 
 /* Who has global_irq_lock. */
 unsigned char global_irq_holder = NO_PROC_ID;
@@ -596,136 +593,138 @@ unsigned char global_irq_holder = NO_PROC_ID;
 /* This protects IRQ's. */
 spinlock_t global_irq_lock = SPIN_LOCK_UNLOCKED;
 
-/* This protects BH software state (masks, things like that). */
-spinlock_t global_bh_lock = SPIN_LOCK_UNLOCKED;
-
 /* Global IRQ locking depth. */
 atomic_t global_irq_count = ATOMIC_INIT(0);
 
-static unsigned long previous_irqholder;
+#define irq_enter(cpu, irq)			\
+do {	hardirq_enter(cpu);			\
+	spin_unlock_wait(&global_irq_lock);	\
+} while(0)
+#define irq_exit(cpu, irq)	hardirq_exit(cpu)
 
-#undef INIT_STUCK
-#define INIT_STUCK 100000000
-
-#undef STUCK
-#define STUCK \
-if (!--stuck) {printk("wait_on_irq CPU#%d stuck at %08lx, waiting for %08lx (local=%d, global=%d)\n", cpu, where, previous_irqholder, local_count, atomic_read(&global_irq_count)); stuck = INIT_STUCK; }
-
-static inline void wait_on_irq(int cpu, unsigned long where)
+static inline void wait_on_bh(void)
 {
-	int stuck = INIT_STUCK;
-	int local_count = local_irq_count;
+	do {
+		membar("#LoadLoad");
+	} while(global_bh_count != 0);
+}
 
-	while(local_count != atomic_read(&global_irq_count)) {
-		atomic_sub(local_count, &global_irq_count);
-		spin_unlock(&global_irq_lock);
+#define SYNC_OTHER_ULTRAS(x)	udelay(x+1)
+
+static inline void wait_on_irq(int cpu)
+{
+	for(;;) {
+		membar("#LoadLoad");
+		if (!atomic_read (&global_irq_count)) {
+			if (local_bh_count || global_bh_count == 0)
+				break;
+		}
+		spin_unlock (&global_irq_lock);
+		membar("#StoreLoad | #StoreStore");
 		for(;;) {
-			STUCK;
-			membar("#StoreLoad | #LoadLoad");
+			__sti();
+			SYNC_OTHER_ULTRAS(cpu);
+			__cli();
 			if (atomic_read(&global_irq_count))
 				continue;
-			if (*((volatile unsigned char *)&global_irq_lock))
+			if (global_irq_lock != 0)
 				continue;
-			membar("#LoadLoad | #LoadStore");
+			if (!local_bh_count && global_bh_count != 0)
+				continue;
 			if (spin_trylock(&global_irq_lock))
 				break;
 		}
-		atomic_add(local_count, &global_irq_count);
 	}
 }
 
-#undef INIT_STUCK
-#define INIT_STUCK 10000000
-
-#undef STUCK
-#define STUCK \
-if (!--stuck) {printk("get_irqlock stuck at %08lx, waiting for %08lx\n", where, previous_irqholder); stuck = INIT_STUCK;}
-
-static inline void get_irqlock(int cpu, unsigned long where)
+void synchronize_bh(void)
 {
-	int stuck = INIT_STUCK;
-
-	if (!spin_trylock(&global_irq_lock)) {
-		membar("#StoreLoad | #LoadLoad");
-		if ((unsigned char) cpu == global_irq_holder)
-			return;
-		do {
-			do {
-				STUCK;
-				membar("#LoadLoad");
-			} while(*((volatile unsigned char *)&global_irq_lock));
-		} while (!spin_trylock(&global_irq_lock));
-	}
-	wait_on_irq(cpu, where);
-	global_irq_holder = cpu;
-	previous_irqholder = where;
-}
-
-void __global_cli(void)
-{
-	int cpu = smp_processor_id();
-	unsigned long where;
-
-	__asm__ __volatile__("mov %%i7, %0" : "=r" (where));
-	__cli();
-	get_irqlock(cpu, where);
-}
-
-void __global_sti(void)
-{
-	release_irqlock(smp_processor_id());
-	__sti();
-}
-
-void __global_restore_flags(unsigned long flags)
-{
-	if (flags & 1) {
-		__global_cli();
-	} else {
-		if (global_irq_holder == (unsigned char) smp_processor_id()) {
-			global_irq_holder = NO_PROC_ID;
-			spin_unlock(&global_irq_lock);
-		}
-		if (!(flags & 2))
-			__sti();
-	}
-}
-
-#undef INIT_STUCK
-#define INIT_STUCK 200000000
-
-#undef STUCK
-#define STUCK \
-if (!--stuck) {printk("irq_enter stuck (irq=%d, cpu=%d, global=%d)\n",irq,cpu,global_irq_holder); stuck = INIT_STUCK;}
-
-void irq_enter(int cpu, int irq)
-{
-	int stuck = INIT_STUCK;
-
-	hardirq_enter(cpu);
-	while (*((volatile unsigned char *)&global_irq_lock)) {
-		if ((unsigned char) cpu == global_irq_holder)
-			printk("irq_enter: Frosted Lucky Charms, "
-			       "they're magically delicious!\n");
-		STUCK;
-		membar("#LoadLoad");
-	}
-}
-
-void irq_exit(int cpu, int irq)
-{
-	hardirq_exit(cpu);
-	release_irqlock(cpu);
+	if (global_bh_count != 0 && !in_interrupt())
+		wait_on_bh();
 }
 
 void synchronize_irq(void)
 {
-	int local_count = local_irq_count;
+	if (atomic_read(&global_irq_count)) {
+		cli();
+		sti();
+	}
+}
+
+static inline void get_irqlock(int cpu)
+{
+	if (! spin_trylock(&global_irq_lock)) {
+		if ((unsigned char) cpu == global_irq_holder)
+			return;
+		do {
+			while (global_irq_lock != 0)
+				membar("#LoadLoad");
+		} while(! spin_trylock(&global_irq_lock));
+	}
+	wait_on_irq(cpu);
+	global_irq_holder = cpu;
+}
+
+void __global_cli(void)
+{
 	unsigned long flags;
 
-	if (local_count != atomic_read(&global_irq_count)) {
-		save_and_cli(flags);
-		restore_flags(flags);
+	__save_flags(flags);
+	if(flags == 0) {
+		int cpu = smp_processor_id();
+		__cli();
+		if (! local_irq_count)
+			get_irqlock(cpu);
+	}
+}
+
+void __global_sti(void)
+{
+	int cpu = smp_processor_id();
+
+	if (! local_irq_count)
+		release_irqlock(cpu);
+	__sti();
+}
+
+unsigned long __global_save_flags(void)
+{
+	unsigned long flags, local_enabled, retval;
+
+	__save_flags(flags);
+	local_enabled = ((flags == 0) ? 1 : 0);
+	retval = 2 + local_enabled;
+	if (! local_irq_count) {
+		if (local_enabled)
+			retval = 1;
+		if (global_irq_holder == (unsigned char) smp_processor_id())
+			retval = 0;
+	}
+	return retval;
+}
+
+void __global_restore_flags(unsigned long flags)
+{
+	switch (flags) {
+	case 0:
+		__global_cli();
+		break;
+	case 1:
+		__global_sti();
+		break;
+	case 2:
+		__cli();
+		break;
+	case 3:
+		__sti();
+		break;
+	default:
+	{
+		unsigned long pc;
+		__asm__ __volatile__("mov %%i7, %0" : "=r" (pc));
+		printk("global_restore_flags: Bogon flags(%016lx) caller %016lx\n",
+		       flags, pc);
+	}
 	}
 }
 

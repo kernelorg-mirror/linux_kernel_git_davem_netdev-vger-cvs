@@ -82,19 +82,23 @@ int smp_bogo(char *buf)
 
 __initfunc(void smp_store_cpu_info(int id))
 {
-	cpu_data[id].udelay_val			= loops_per_sec;
 	cpu_data[id].irq_count			= 0;
+	cpu_data[id].bh_count			= 0;
+	/* multiplier and counter set by
+	   smp_setup_percpu_timer()  */
+	cpu_data[id].udelay_val			= loops_per_sec;
+
 	cpu_data[id].pgcache_size		= 0;
+	cpu_data[id].pte_cache			= NULL;
 	cpu_data[id].pgdcache_size		= 0;
 	cpu_data[id].pgd_cache			= NULL;
-	cpu_data[id].pte_cache			= NULL;
 }
 
 extern void distribute_irqs(void);
 
 __initfunc(void smp_commence(void))
 {
-	distribute_irqs();
+	/*distribute_irqs();*/
 }
 
 static void smp_setup_percpu_timer(void);
@@ -136,6 +140,11 @@ __initfunc(void smp_callin(void))
 	callin_flag = 1;
 	__asm__ __volatile__("membar #Sync\n\t"
 			     "flush  %%g6" : : : "memory");
+
+	/* Clear this or we will die instantly when we
+	 * schedule back to this idler...
+	 */
+	current->tss.flags &= ~(SPARC_FLAG_NEWCHILD);
 
 	while(!smp_processors_ready)
 		membar("#LoadLoad");
@@ -539,8 +548,12 @@ void smp_percpu_timer_interrupt(struct pt_regs *regs)
 		if(!--prof_counter(cpu))
 		{
 			if (cpu == boot_cpu_id) {
-				extern void irq_enter(int, int);
-				extern void irq_exit(int, int);
+/* XXX Keep this in sync with irq.c --DaveM */
+#define irq_enter(cpu, irq)			\
+do {	hardirq_enter(cpu);			\
+	spin_unlock_wait(&global_irq_lock);	\
+} while(0)
+#define irq_exit(cpu, irq)	hardirq_exit(cpu)
 
 				irq_enter(cpu, 0);
 				kstat.irqs[cpu][0]++;
@@ -548,6 +561,9 @@ void smp_percpu_timer_interrupt(struct pt_regs *regs)
 				timer_tick_interrupt(regs);
 
 				irq_exit(cpu, 0);
+
+#undef irq_enter
+#undef irq_exit
 			}
 
 			if(current->pid) {

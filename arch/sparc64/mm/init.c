@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.100 1998-10-10 03:24:03 davem Exp $
+/*  $Id: init.c,v 1.101 1998-10-10 20:30:33 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -45,7 +45,9 @@ extern char __init_begin, __init_end, etext, __bss_start;
 
 int do_check_pgt_cache(int low, int high)
 {
+#ifndef __SMP__
         struct page *page, *page2;
+#endif
         int freed = 0;
 
 	if(pgtable_cache_size > high) {
