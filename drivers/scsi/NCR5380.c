@@ -31,6 +31,9 @@
 
 /*
  * $Log: NCR5380.c,v $
+ * Revision 1.9  1996/10/30  05:52:25  davem
+ * Merge main trunk to 2.1.6
+ *
  * Revision 1.8  1996/10/27 08:43:54  davem
  * Merge main trunk to 2.1.5
  *
@@ -605,7 +608,7 @@ void NCR5380_timer_fn(void) {
 }
 #endif /* def USLEEP */
 
-static void NCR5380_all_init (void) {
+static inline void NCR5380_all_init (void) {
     static int done = 0;
     if (!done) {
 #if (NDEBUG & NDEBUG_INIT)
@@ -634,12 +637,12 @@ static void NCR5380_all_init (void) {
  */
 
 
-static int probe_irq;
-static void probe_intr (int irq, void *dev_id, struct pt_regs * regs) {
+static int probe_irq __initdata;
+__initfunc(static void probe_intr (int irq, void *dev_id, struct pt_regs * regs)) {
     probe_irq = irq;
 };
 
-static int NCR5380_probe_irq (struct Scsi_Host *instance, int possible) {
+__initfunc(static int NCR5380_probe_irq (struct Scsi_Host *instance, int possible)) {
     NCR5380_local_declare();
     struct NCR5380_hostdata *hostdata = (struct NCR5380_hostdata *)
 	 instance->hostdata;
@@ -694,7 +697,7 @@ static int NCR5380_probe_irq (struct Scsi_Host *instance, int possible) {
  * Inputs : instance, pointer to this instance.  Unused.
  */
 
-static void NCR5380_print_options (struct Scsi_Host *instance) {
+__initfunc(static void NCR5380_print_options (struct Scsi_Host *instance)) {
     printk(" generic options"
 #ifdef AUTOPROBE_IRQ
     " AUTOPROBE_IRQ"
@@ -909,7 +912,7 @@ char *lprint_opcode(int opcode, char *pos, char *buffer, int length) {
  * 
  */
 
-static void NCR5380_init (struct Scsi_Host *instance, int flags) {
+__initfunc(static void NCR5380_init (struct Scsi_Host *instance, int flags)) {
     NCR5380_local_declare();
     int i, pass;
     unsigned long timeout;

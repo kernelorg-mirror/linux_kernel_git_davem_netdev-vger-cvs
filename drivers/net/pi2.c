@@ -1192,8 +1192,7 @@ __initfunc(int pi_init(void))
     int *port;
     int ioaddr = 0;
     int card_type = 0;
-    int ports[] __initdata =
-    {0x380, 0x300, 0x320, 0x340, 0x360, 0x3a0, 0};
+    int ports[] = {0x380, 0x300, 0x320, 0x340, 0x360, 0x3a0, 0};
 
     printk(KERN_INFO "PI: V0.8 ALPHA April 23 1995 David Perry (dp@hydra.carleton.ca)\n");
 

@@ -30,6 +30,7 @@
 #include <linux/string.h>
 #include <linux/mm.h>
 #include <linux/proc_fs.h>
+#include <linux/init.h>
 
 #include "scsi.h"
 
@@ -183,7 +184,7 @@
 
 
 /*
-static const char RCSid[] = "$Header: /vger/u4/cvs/linux/drivers/scsi/hosts.c,v 1.20 1996/12/12 19:18:32 davem Exp $";
+static const char RCSid[] = "$Header: /vger/u4/cvs/linux/drivers/scsi/hosts.c,v 1.21 1996/12/23 05:54:18 davem Exp $";
 */
 
 /*
@@ -433,7 +434,7 @@ scsi_register_device(struct Scsi_Device_Template * sdpnt)
     return 0;
 }
 
-unsigned int scsi_init()
+__initfunc(unsigned int scsi_init())
 {
     static int called = 0;
     int i, pcount;

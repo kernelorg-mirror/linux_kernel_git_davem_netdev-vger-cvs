@@ -486,7 +486,7 @@ __initfunc(int pt_init(void))
     int *port;
     int ioaddr = 0;
     int card_type = 0;
-    int ports[] __initdata =
+    int ports[] =
     { 0x230, 0x240, 0x250, 0x260, 0x270, 0x280, 0x290, 0x2a0,
       0x2b0, 0x300, 0x330, 0x3f0,  0};
 
