@@ -1,4 +1,4 @@
-# $Id: config.in,v 1.92 2000-02-08 04:37:03 jj Exp $
+# $Id: config.in,v 1.93 2000-02-08 05:36:45 jj Exp $
 # For a description of the syntax of this configuration file,
 # see the Configure script.
 #
@@ -221,11 +221,13 @@ if [ "$CONFIG_NET" = "y" ]; then
       mainmenu_option next_comment
       comment 'Ethernet (1000 Mbit)'
 
-      tristate 'Alteon AceNIC/3Com 3C985/NetGear GA620 Gigabit support' CONFIG_ACENIC
-      if [ "$CONFIG_ACENIC" != "n" ]; then
-         bool '  Omit support for old Tigon I based AceNICs' CONFIG_ACENIC_OMIT_TIGON_I
+      if [ "$CONFIG_PCI" = "y" ]; then
+	  tristate 'Alteon AceNIC/3Com 3C985/NetGear GA620 Gigabit support' CONFIG_ACENIC
+	  if [ "$CONFIG_ACENIC" != "n" ]; then
+	    bool '  Omit support for old Tigon I based AceNICs' CONFIG_ACENIC_OMIT_TIGON_I
+	  fi
+	  tristate 'SysKonnect SK-98xx support' CONFIG_SK98LIN
       fi
-      tristate 'SysKonnect SK-98xx support' CONFIG_SK98LIN
       tristate 'MyriCOM Gigabit Ethernet support' CONFIG_MYRI_SBUS
       endmenu
 
