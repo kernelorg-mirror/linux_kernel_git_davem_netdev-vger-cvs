@@ -1260,21 +1260,9 @@ static void __init smp_tune_scheduling(void)
 	}
 report:
 	/* Convert cpu ticks to jiffie ticks. */
-#if 1
-	printk("timer_ticks_per_usec_quotient %lx\n", timer_ticks_per_usec_quotient);
-#endif
 	cache_decay_ticks = ((long)cacheflush_time * timer_ticks_per_usec_quotient);
-#if 1
-	printk("cache_decay_ticks step 1: %lx\n", cache_decay_ticks);
-#endif
 	cache_decay_ticks >>= 32UL;
-#if 1
-	printk("cache_decay_ticks step 2: %lx\n", cache_decay_ticks);
-#endif
 	cache_decay_ticks = (cache_decay_ticks * HZ) / 1000;
-#if 1
-	printk("cache_decay_ticks step 3: %lx\n", cache_decay_ticks);
-#endif
 
 	printk("Using heuristic of %ld cycles, %ld ticks.\n",
 	       cacheflush_time, cache_decay_ticks);
