@@ -63,7 +63,8 @@ static int deconstruct_file_free(void *ptr, int size, unsigned long flags)
 
 void file_table_init(void)
 {
-	filp_cachep = kmem_cache_create("filp", sizeof(struct file), 0, 0,
+	filp_cachep = kmem_cache_create("filp", sizeof(struct file),
+					0, SLAB_DWORD_ALIGN,
 				        construct_file_free, deconstruct_file_free);
 }
 

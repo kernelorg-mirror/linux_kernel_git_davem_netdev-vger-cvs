@@ -364,7 +364,8 @@ void sk_free(struct sock *sk)
 
 void sk_init(void)
 {
-	sk_slab_cache = kmem_cache_create("sock", sizeof(struct sock), 0, 0,
+	sk_slab_cache = kmem_cache_create("sock", sizeof(struct sock),
+					  0, SLAB_DWORD_ALIGN,
 					  sk_ctor, NULL);
 }
 
