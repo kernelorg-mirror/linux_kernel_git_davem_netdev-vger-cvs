@@ -629,6 +629,7 @@ ssize_t sock_writepage(struct file *file, struct page *page,
 		ssize_t res;
 		struct msghdr msg;
 		struct iovec iov;
+		mm_segment_t old_fs;
 
 		kaddr = kmap(page);
 	
@@ -639,10 +640,14 @@ ssize_t sock_writepage(struct file *file, struct page *page,
 		msg.msg_control=NULL;
 		msg.msg_controllen=0;
 		msg.msg_flags=flags;
-		iov.iov_base=(void *)(kaddr+offset);
+		iov.iov_base=kaddr+offset;
 		iov.iov_len=size;
 	
+		old_fs = get_fs();
+		set_fs(KERNEL_DS);
 		res = sock_sendmsg(sock, &msg, size);
+		set_fs(old_fs);
+
 		kunmap(page);
 		return res;
 	}
