@@ -1,4 +1,4 @@
-/* $Id: sys_sparc32.c,v 1.91 1998-08-15 19:36:00 davem Exp $
+/* $Id: sys_sparc32.c,v 1.92 1998-08-15 20:42:41 davem Exp $
  * sys_sparc32.c: Conversion between 32bit and 64bit native syscalls.
  *
  * Copyright (C) 1997,1998 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -50,14 +50,15 @@
 #include <asm/fpumacro.h>
 #include <asm/semaphore.h>
 
-/* As gcc will warn about casting u32 to some ptr, we have to cast it to
- * unsigned long first, and that's what is A() for.
- * You just do (void *)A(x), instead of having to
- * type (void *)((unsigned long)x) or instead of just (void *)x, which will
- * produce warnings.
- */
-#define A(x) ((unsigned long)x)
- 
+/* Use this to get at 32-bit user passed pointers. */
+#define A(__x)				\
+({	unsigned long __ret;		\
+	__asm__ ("srl	%0, 0, %0"	\
+		 : "=r" (__ret)		\
+		 : "0" (__x));		\
+	__ret;				\
+})
+
 static inline char * get_page(void)
 {
 	char * res;
@@ -430,6 +431,8 @@ static int do_sys32_shmctl (int first, int second, void *uptr)
 		set_fs (KERNEL_DS);
 		err = sys_shmctl (first, second, &s);
 		set_fs (old_fs);
+		if (err < 0)
+			goto out;
 
 		/* Mask it even in this case so it becomes a CSE. */
 		if (IPCOP_MASK(second) & IPCOP_MASK(SHM_INFO)) {
