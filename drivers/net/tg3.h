@@ -1,4 +1,4 @@
-/* $Id: tg3.h,v 1.7 2001-06-15 02:36:57 jgarzik Exp $
+/* $Id: tg3.h,v 1.8 2001-06-15 05:30:51 jgarzik Exp $
  * tg3.h: Definitions for Broadcom Tigon3 ethernet driver.
  *
  * Copyright (C) 2001 David S. Miller (davem@redhat.com)
@@ -772,40 +772,165 @@
 
 #define RX_COPY_THRESHOLD  256
 
-struct tg3_tx_desc {
-	u32 addr_hi;
-	u32 addr_lo;
+struct tg3_tx_buffer_desc {
+	u32				addr_hi;
+	u32				addr_lo;
 
 	union {
 		struct {
-			u16 flags;
-			u16 len;
+			u16		flags;
+			u16		len;
 		} s1;
-		u32 len_flags;
+		u32			len_flags;
 	} u1;
 
 	union {
 		struct {
-			u16 vlan_tag;
-			u16 reserved;
+			u16		vlan_tag;
+			u16		reserved;
 		} s2;
-		u32 vlan_tag;
+		u32			vlan_tag;
 	} u2;
 };
 
-struct tg3_rx_desc {
-	u32 addr_hi;
-	u32 addr_lo;
-	u16 len;
-	u16 idx;
-	u16 flags;
-	u16 type;
-	u16 tcp_udp_csum;
-	u16 ip_csum;
-	u16 vlan_tag;
-	u16 err_flag;
-	u32 reserved;
-	u32 opaque;
+struct tg3_rx_buffer_desc {
+	u32				addr_hi;
+	u32				addr_lo;
+	u16				len;
+	u16				idx;
+	u16				flags;
+	u16				type;
+	u16				tcp_udp_csum;
+	u16				ip_csum;
+	u16				vlan_tag;
+	u16				err_flag;
+	u32				reserved;
+	u32				opaque;
+};
+
+struct tg3_jumbo_rx_buffer_desc {
+	struct {
+		u32			addr_hi;
+		u32			addr_lo;
+	}				addrlist[3];
+	u16				len2;
+	u16				len1;
+	u16				reserved1;
+	u16				len3;
+	struct tg3_rx_buffer_desc	std;
+};
+
+struct tg3_status {
+	u32				status;
+	u32				reserved1;
+	u16				rx_jumbo_consumer;
+	u16				rx_consumer;
+	u16				rx_mini_consumer;
+	u16				reserved2;
+	struct {
+		u16			rx_producer;
+		u16			tx_consumer;
+	}				idx[16];
+};
+
+/* XXX clean me XXX */
+struct tg3_hw_stats {
+	u8				Reserved0[0x400-0x300];
+
+	/* Statistics maintained by Receive MAC. */
+	u64				ifHCInOctets;
+	u64				Reserved1;
+	u64				etherStatsFragments;
+	u64				ifHCInUcastPkts;
+	u64				ifHCInMulticastPkts;
+	u64				ifHCInBroadcastPkts;
+	u64				dot3StatsFCSErrors;
+	u64				dot3StatsAlignmentErrors;
+	u64				xonPauseFramesReceived;
+	u64				xoffPauseFramesReceived;
+	u64				macControlFramesReceived;
+	u64				xoffStateEntered;
+	u64				dot3StatsFramesTooLong;
+	u64				etherStatsJabbers;
+	u64				etherStatsUndersizePkts;
+	u64				inRangeLengthError;
+	u64				outRangeLengthError;
+	u64				etherStatsPkts64Octets;
+	u64				etherStatsPkts65Octetsto127Octets;
+	u64				etherStatsPkts128Octetsto255Octets;
+	u64				etherStatsPkts256Octetsto511Octets;
+	u64				etherStatsPkts512Octetsto1023Octets;
+	u64				etherStatsPkts1024Octetsto1522Octets;
+	u64				etherStatsPkts1523Octetsto2047Octets;
+	u64				etherStatsPkts2048Octetsto4095Octets;
+	u64				etherStatsPkts4096Octetsto8191Octets;
+	u64				etherStatsPkts8192Octetsto9022Octets;
+
+	u64				Unused1[37];
+
+	/* Statistics maintained by Transmit MAC. */
+	u64				ifHCOutOctets;
+	u64				Reserved2;
+	u64				etherStatsCollisions;
+	u64				outXonSent;
+	u64				outXoffSent;
+	u64				flowControlDone;
+	u64				dot3StatsInternalMacTransmitErrors;
+	u64				dot3StatsSingleCollisionFrames;
+	u64				dot3StatsMultipleCollisionFrames;
+	u64				dot3StatsDeferredTransmissions;
+	u64				Reserved3;
+	u64				dot3StatsExcessiveCollisions;
+	u64				dot3StatsLateCollisions;
+	u64				dot3Collided2Times;
+	u64				dot3Collided3Times;
+	u64				dot3Collided4Times;
+	u64				dot3Collided5Times;
+	u64				dot3Collided6Times;
+	u64				dot3Collided7Times;
+	u64				dot3Collided8Times;
+	u64				dot3Collided9Times;
+	u64				dot3Collided10Times;
+	u64				dot3Collided11Times;
+	u64				dot3Collided12Times;
+	u64				dot3Collided13Times;
+	u64				dot3Collided14Times;
+	u64				dot3Collided15Times;
+	u64				ifHCOutUcastPkts;
+	u64				ifHCOutMulticastPkts;
+	u64				ifHCOutBroadcastPkts;
+	u64				dot3StatsCarrierSenseErrors;
+	u64				ifOutDiscards;
+	u64				ifOutErrors;
+
+	u64				Unused2[31];
+
+	/* Statistics maintained by Receive List Placement. */
+	u64				COSIfHCInPkts[16];
+	u64				COSFramesDroppedDueToFilters;
+	u64				nicDmaWriteQueueFull;
+	u64				nicDmaWriteHighPriQueueFull;
+	u64				nicNoMoreRxBDs;
+	u64				ifInDiscards;
+	u64				ifInErrors;
+	u64				nicRecvThresholdHit;
+
+	u64				Unused3[9];
+
+	/* Statistics maintained by Send Data Initiator. */
+	u64				COSIfHCOutPkts[16];
+	u64				nicDmaReadQueueFull;
+	u64				nicDmaReadHighPriQueueFull;
+	u64				nicSendDataCompQueueFull;
+
+	/* Statistics maintained by Host Coalescing. */
+	u64				nicRingSetSendProdIndex;
+	u64				nicRingStatusUpdate;
+	u64				nicInterrupts;
+	u64				nicAvoidedInterrupts;
+	u64				nicSendThresholdHit;
+
+	u8				Reserved4[0xb00-0x9c0];
 };
 
 enum link_state {
