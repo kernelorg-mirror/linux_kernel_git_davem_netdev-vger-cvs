@@ -1,4 +1,4 @@
-/* $Id: head.S,v 1.10 1997-03-05 20:58:52 jj Exp $
+/* $Id: head.S,v 1.11 1997-03-06 09:20:22 jj Exp $
  * head.S: Initial boot code for the Sparc64 port of Linux.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -71,7 +71,7 @@ current_pc:
 	or	%g3, %lo(current_pc), %g3
 	add	%g4, %g3, %g3
 	cmp	%g3, %g2
-	be	go_to_highmem
+	be,pn	%xcc, go_to_highmem
 	 nop
 
 	/* Remap ourselves into high addresses. */
@@ -83,18 +83,17 @@ current_pc:
 	stxa	%g0, [%g4] ASI_IMMU_DEMAP
 	stxa	%g0, [%g4] ASI_DMMU_DEMAP
 	membar	#Sync
-	flush	%g4
-
 	mov	TLB_TAG_ACCESS, %g6
 	stxa	%g4, [%g6] ASI_IMMU
-	stxa	%g5, [%g6] ASI_ITLB_DATA_IN
+	stxa	%g5, [%g0] ASI_ITLB_DATA_IN
 	membar	#Sync
-	flush	%g4
-
 	stxa	%g4, [%g6] ASI_DMMU
-	stxa	%g5, [%g6] ASI_DTLB_DATA_IN
+	stxa	%g5, [%g0] ASI_DTLB_DATA_IN
 	membar	#Sync
-	flush	%g4
+	nop
+	nop
+	nop
+	nop
 
 /* FIXME: Should clean here the page @ phys. 0 and map one page @ */
 
@@ -115,12 +114,13 @@ execute_in_high_mem:
 	sllx	%g5, 32, %g5
 	mov	TLB_TAG_ACCESS, %g6
 	or	%g5, %g7, %g5
+	stxa	%g0, [%g3] ASI_IMMU_DEMAP
+	stxa	%g0, [%g3] ASI_DMMU_DEMAP
 	stxa	%g3, [%g6] ASI_IMMU
-	stxa	%g5, [%g6] ASI_ITLB_DATA_IN
+	stxa	%g5, [%g0] ASI_ITLB_DATA_IN
 	membar	#Sync
-	flush	%g3
 	stxa	%g3, [%g6] ASI_DMMU
-	stxa	%g5, [%g6] ASI_DTLB_DATA_IN
+	stxa	%g5, [%g0] ASI_DTLB_DATA_IN
 	membar	#Sync
 	flush	%g3
 
