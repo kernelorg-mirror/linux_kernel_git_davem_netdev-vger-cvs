@@ -1,4 +1,4 @@
-/* $Id: amd7930.c,v 1.1 1998/01/08 04:17:12 baccala Exp $
+/* $Id: amd7930.c,v 1.2 1998/02/12 23:07:10 keil Exp $
  *
  * HiSax ISDN driver - chip specific routines for AMD 7930
  *
@@ -7,6 +7,12 @@
  *
  *
  * $Log: amd7930.c,v $
+ * Revision 1.2  1998/02/12 23:07:10  keil
+ * change for 2.1.86 (removing FREE_READ/FREE_WRITE from [dev]_kfree_skb()
+ *
+ * Revision 1.1  1998/02/03 23:20:51  keil
+ * New files for SPARC isdn support
+ *
  * Revision 1.1  1998/01/08 04:17:12  baccala
  * ISDN comes to the Sparc.  Key points:
  *
@@ -99,7 +105,7 @@
 #include "rawhdlc.h"
 #include <linux/interrupt.h>
 
-static const char *amd7930_revision = "$Revision: 1.1 $";
+static const char *amd7930_revision = "$Revision: 1.2 $";
 
 #define RCV_BUFSIZE	1024	/* Size of raw receive buffer in bytes */
 #define RCV_BUFBLKS	4	/* Number of blocks to divide buffer into
@@ -113,7 +119,7 @@ Bchan_xmt_bh(struct BCState *bcs)
 	struct sk_buff *skb;
 
 	if (bcs->hw.amd7930.tx_skb != NULL) {
-		dev_kfree_skb(bcs->hw.amd7930.tx_skb, FREE_WRITE);
+		dev_kfree_skb(bcs->hw.amd7930.tx_skb);
 		bcs->hw.amd7930.tx_skb = NULL;
 	}
 
@@ -173,7 +179,7 @@ Bchan_fill_fifo(struct BCState *bcs, struct sk_buff *skb)
 				      bcs->hw.amd7930.tx_buff, len,
 				      (void *) &Bchan_xmit_callback,
 				      (void *) bcs);
-		dev_kfree_skb(skb, FREE_WRITE);
+		dev_kfree_skb(skb);
 	} else if (bcs->mode == L1_MODE_TRANS) {
 		amd7930_bxmit(0, bcs->channel,
 			      bcs->hw.amd7930.tx_buff, skb->len,
@@ -181,7 +187,7 @@ Bchan_fill_fifo(struct BCState *bcs, struct sk_buff *skb)
 			      (void *) bcs);
 		bcs->hw.amd7930.tx_skb = skb;
 	} else {
-		dev_kfree_skb(skb, FREE_WRITE);
+		dev_kfree_skb(skb);
 	}
 }
 
@@ -368,10 +374,10 @@ Bchan_close(struct BCState *bcs)
 
 	if (test_bit(BC_FLG_INIT, &bcs->Flag)) {
 		while ((skb = skb_dequeue(&bcs->rqueue))) {
-			dev_kfree_skb(skb, FREE_READ);
+			dev_kfree_skb(skb);
 		}
 		while ((skb = skb_dequeue(&bcs->squeue))) {
-			dev_kfree_skb(skb, FREE_WRITE);
+			dev_kfree_skb(skb);
 		}
 	}
 	test_and_clear_bit(BC_FLG_INIT, &bcs->Flag);
@@ -715,7 +721,7 @@ static void init_amd7930(struct IsdnCardState *cs)
 }
 
 void
-release_io_amd7930(struct IsdnCardState *cs)
+release_amd7930(struct IsdnCardState *cs)
 {
 }
 

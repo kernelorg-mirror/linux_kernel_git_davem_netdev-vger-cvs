@@ -72,6 +72,8 @@ EXPORT_SYMBOL_NOVERS(active_kernel_processor);
 EXPORT_SYMBOL(smp_invalidate_needed);
 EXPORT_SYMBOL_NOVERS(__lock_kernel);
 EXPORT_SYMBOL(lk_lockmsg);
+EXPORT_SYMBOL(smp_num_cpus);
+EXPORT_SYMBOL(__cpu_logical_map);
 
 /* Global SMP irq stuff */
 EXPORT_SYMBOL(synchronize_irq);
