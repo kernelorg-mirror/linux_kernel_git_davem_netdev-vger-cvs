@@ -1,11 +1,13 @@
-/* $Id: signal.h,v 1.26 1996-07-07 09:16:35 tridge Exp $ */
+/* $Id: signal.h,v 1.27 1996-07-24 20:06:31 ecd Exp $ */
 #ifndef _ASMSPARC_SIGNAL_H
 #define _ASMSPARC_SIGNAL_H
 
 #include <asm/sigcontext.h>
 
+#ifdef __KERNEL__
 #ifndef __ASSEMBLY__
 #include <linux/personality.h>
+#endif
 #endif
 
 /* On the Sparc the signal handlers get passed a 'sub-signal' code
@@ -161,12 +163,15 @@ struct sigaction {
 	void (*sa_restorer) (void);     /* not used by Linux/SPARC yet */
 };
 
+#ifdef __KERNEL__
 
 /* use the following macro to get the size of a sigaction struct
    when copying to/from userland */
 #define SIGACTION_SIZE(personality) (((personality) & PER_BSD)?\
 				     sizeof(struct sigaction)-sizeof(void *):\
 				     sizeof(struct sigaction))
+
+#endif /* __KERNEL__ */
 
 
 #endif /* !(__ASSEMBLY__) */
