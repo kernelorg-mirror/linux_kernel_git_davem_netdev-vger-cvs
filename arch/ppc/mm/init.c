@@ -1200,7 +1200,13 @@ unsigned long iopa(unsigned long addr)
 	/* Check the BATs */
 	for (b = 0; b < 4; ++b)
 		if (addr >= bat_addrs[b].start && addr <= bat_addrs[b].limit)
+#ifndef CONFIG_APUS
 			return bat_addrs[b].phys | idx;
+#else
+			/* Do a more precise remapping of virtual address */
+			/* --Carsten */
+			return (bat_addrs[b].phys - bat_addrs[b].start + addr) | idx;
+#endif /* CONFIG_APUS */
 #endif /* CONFIG_8xx */
 	/* Do we have a page table? */
 	if (init_task.mm->pgd == NULL)
