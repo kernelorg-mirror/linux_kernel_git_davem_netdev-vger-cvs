@@ -16,13 +16,11 @@
 #define t_pc         l1 /* Set by caller */
 #define t_npc        l2 /* Set by caller */
 #define t_wim        l3 /* Set by caller */
+#define t_twinmask   l4 /* Set at beginning of this entry routine. */
 #define t_kstack     l5 /* Set right before pt_regs frame is built */
 #define t_retpc      l6 /* If you change this, change winmacro.h header file */
 #define t_systable   l7 /* Never touch this, could be the syscall table ptr. */
 #define curptr       g4 /* Set after pt_regs frame is built */
-
-/* Registers that are available. */
-#define twin_tmp     l4 /* If you change this, change SAVE_ALL entry.S macro */
 
 	.text
 	.align 4
@@ -60,9 +58,9 @@ tsetup_7win_patch4:
 	 * mov		1, %l4
 	 */
 
-	/* 2 3 4    <-- window number
+	/* 2 3 4  window number
 	 * -----
-	 * O T S
+	 * O T S  mnemonic
 	 *
 	 * O == Current window before trap
 	 * T == Window entered when trap occurred
@@ -71,22 +69,21 @@ tsetup_7win_patch4:
 	 * Before execution gets here, it must be guarenteed that
 	 * %l0 contains trap time %psr, %l1 and %l2 contain the
 	 * trap pc and npc, %l3 contains the trap time %wim, and
-	 * %l4 (%twin_tmp) contains the value '1'.
+	 * %l4 (%t_twinmask) contains the value '1'.
 	 */
 
 	.globl	trap_setup, tsetup_patch1, tsetup_patch2
 	.globl	tsetup_patch3, tsetup_patch4
 trap_setup:
-
-	/* Caller has executed 'mov 1, %twin_tmp' */
+	/* Caller has executed 'mov 1, %t_twinmask' */
 
 	/* Calculate mask of trap window.  See if from user
 	 * or kernel and branch conditionally.
 	 */
-	sll	%twin_tmp, %l0, %twin_tmp
-	andcc	%l0, PSR_PS, %g0
-	be	trap_setup_from_user
-	andcc	%twin_tmp, %t_wim, %g0
+	sll	%t_twinmask, %t_psr, %t_twinmask	! t_twinmask = (1 << psr)
+	andcc	%t_psr, PSR_PS, %g0			! fromsupv_p = (psr & PSR_PS)
+	be	trap_setup_from_user			! nope, from user mode
+	andcc	%t_twinmask, %t_wim, %g0		! twin_p = (t_twinmask & t_wim)
 
 	/* From kernel:
 	 * 1) Allocate more kernel stack
@@ -107,20 +104,23 @@ trap_setup:
 	std	%i2, [%t_kstack + STACKFRAME_SZ + PT_I2]
 	std	%i4, [%t_kstack + STACKFRAME_SZ + PT_I4]
 	std	%i6, [%t_kstack + STACKFRAME_SZ + PT_I6]
+
+	/* Branch if not in trap window.  Finish building pt_regs
+	 * frame in delay slot no matter what.
+	 */
 	be	1f
 	st	%g2, [%t_kstack + STACKFRAME_SZ + PT_Y]
 
-	b,a	trap_setup_kernel_spill
+	b,a	trap_setup_kernel_spill		! in trap window, clean up
 
 	/* Trap from kernel with a window available.
 	 * Just do it...
 	 */
 1:
-	jmpl	%t_retpc, %g0		! return to caller
+	jmpl	%t_retpc + 0x8, %g0	! return to caller
 	mov	%t_kstack, %sp		! jump onto new stack in delay slot
 
 trap_setup_kernel_spill:
-
 	/* From kernel trapped into invalid window:
 	 * 1) See if any user windows are alive
 	 * 2) Branch if so
@@ -131,11 +131,12 @@ trap_setup_kernel_spill:
 	 * 7) Restore
 	 * 8) Return to caller
 	 */
-	set	C_LABEL(current), %curptr
+	sethi	%hi(C_LABEL(current)), %curptr
+	ld	[%curptr + %lo(C_LABEL(current))], %curptr
 	ld	[%curptr + THREAD_UMASK], %g2
 	orcc	%g0, %g2, %g0
-	bne	trap_setup_user_spill
-	srl	%t_wim, 0x1, %g2
+	bne	trap_setup_user_spill	! there are some user windows, yuck
+	srl	%t_wim, 0x1, %g2	! begin computation of new %wim
 
 	/* Spill from kernel, but only kernel windows, adjust %wim
 	 * and go.
@@ -143,13 +144,19 @@ trap_setup_kernel_spill:
 tsetup_patch1:
 	sll	%t_wim, 0x7, %t_wim	! patched on 7 window Sparcs
 	or	%t_wim, %g2, %t_wim
-	save	%g0, %g0, %g0
-	wr	%t_wim, 0x0, %wim
 
-	/* It is only a kernel window to store, just do it. */
+	save	%g0, %g0, %g0
+
+	/* Set new %wim value */
+	wr	%t_wim, 0x0, %wim
+	WRITE_PAUSE
+
+	/* Save the kernel window onto the corresponding stack */
 	STORE_WINDOW(sp)
+
 	restore	%g0, %g0, %g0
-	jmpl	%t_retpc, %g0		! return to caller
+
+	jmpl	%t_retpc + 0x8, %g0	! return to caller
 	mov	%t_kstack, %sp		! and onto new kernel stack
 
 trap_setup_from_user:
@@ -161,7 +168,7 @@ trap_setup_from_user:
 	 *    trap window
 	 */
 
-	/* Caller has executed: andcc %twin_tmp, %t_wim, %g0 */
+	/* Caller has executed: andcc %t_twinmask, %t_wim, %g0 */
 
 	/* We can't use %curptr yet. */
 	sethi	%hi(C_LABEL(current)), %t_kstack
@@ -185,6 +192,7 @@ trap_setup_from_user:
 	std	%i6, [%t_kstack + STACKFRAME_SZ + PT_I6]
 	st	%g2, [%t_kstack + STACKFRAME_SZ + PT_Y]
 
+	/* Load up 'curptr'. */
 	sethi	%hi(C_LABEL(current)), %curptr
 	ld	[%curptr + %lo(C_LABEL(current))], %curptr
 
@@ -193,17 +201,34 @@ trap_setup_from_user:
 	st	%g0, [%curptr + THREAD_W_SAVED]	! delay slot
 
 	/* Trap from user, but not into the invalid window.
-	 * Calculate new umask.
+	 * Calculate new umask.  The way this works is,
+	 * any window from the %wim at trap time until
+	 * the window right before the one we are in now,
+	 * is a user window.  A diagram:
+	 *
+	 *      7 6 5 4 3 2 1 0    window number
+	 *      ---------------
+	 *        I     L T        mnemonic
+	 *
+	 * Window 'I' is the invalid window in our example,
+	 * window 'L' is the window the user was in when
+	 * the trap occurred, window T is the trap window
+	 * we are in now.  So therefore, windows 5, 4 and
+	 * 3 are user windows.  The following sequence
+	 * computes the user winmask to represent this.
+	 * Note how the %t_twinmask value has been preserved
+	 * up to this point, this is critical!
 	 */
-	subcc	%t_wim, %twin_tmp, %g2
+	subcc	%t_wim, %t_twinmask, %g2
 	bneg,a	1f
 	sub	%g2, 0x1, %g2
 1:
-	andn	%g2, %twin_tmp, %g2
+	andn	%g2, %t_twinmask, %g2
 tsetup_patch2:
 	and	%g2, 0xff, %g2			! patched on 7win Sparcs
 	st	%g2, [%curptr + THREAD_UMASK]	! store new umask
-	jmpl	%t_retpc, %g0			! return to caller
+
+	jmpl	%t_retpc + 0x8, %g0		! return to caller
 	mov	%t_kstack, %sp			! and onto kernel stack
 
 trap_setup_user_spill:
@@ -213,20 +238,38 @@ trap_setup_user_spill:
 	 * 3) Set new %wim
 	 * 4) Check user stack with mmu-specific routine
 	 */
-	xnor	%twin_tmp, %g0, %g1
 
+	/* We want to set up a user winmask with all bits
+	 * set except the trap window and one after it.
+	 * A diagram:
+	 *
+	 *    7 6 5 4 3 2 1 0   window number
+	 *    ---------------
+	 *    U U T I U U U U   mnemonic status
+	 *
+	 * 'T' is the trap window we are in now and is
+	 * currently invalid, 'I' is the window we are
+	 * going to make the invalid one.  All other
+	 * windows are invalid, thus the umask we would
+	 * end up computing in this example would be
+	 * 11001111 base2 == 0xcf hex.  Note again how
+	 * the value in %t_twinmask must be preserved
+	 * up until now, this is critical!
+	 */
+	xnor	%t_twinmask, %g0, %g1	! negate trap win mask into %g1
 tsetup_patch3:
-	and	%g1, 0xff, %g1		! patched on 7win Sparcs
-	srl	%t_wim, 0x1, %g2
+	and	%g1, 0xff, %g1		! patched on 7win Sparcs, mask
+	srl	%t_wim, 0x1, %g2	! compute new %wim
 
 tsetup_patch4:
 	sll	%t_wim, 0x7, %t_wim	! patched on 7win Sparcs
-	or	%t_wim, %g2, %g2
-	andn	%g1, %g2, %g1
-	st	%g1, [%curptr + THREAD_UMASK]
+	or	%t_wim, %g2, %g2	! %g2 is new %wim
+	andn	%g1, %g2, %g1		! clear this bit in %g1
+	st	%g1, [%curptr + THREAD_UMASK]	! store new uwinmask
 
 	save	%g0, %g0, %g0
 
+	/* Set new %wim */
 	wr	%g2, 0x0, %wim
 	WRITE_PAUSE
 
@@ -246,13 +289,19 @@ trap_setup_user_stack_is_bolixed:
 	 * 4) Return to caller
 	 */
 	ld	[%curptr + THREAD_W_SAVED], %g3
+
+	/* First store the bum stack pointer. */
 	sll	%g3, 0x2, %g3
 	add	%curptr, %g3, %g3
 	st	%sp, [%g3 + THREAD_STACK_PTRS]
+
+	/* Now store the corresponding window. */
 	sub	%g3, %curptr, %g3
 	sll	%g3, 0x4, %g3
 	add	%curptr, %g3, %g3
 	STORE_WINDOW(g3 + THREAD_REG_WINDOW)
+
+	/* Now computer the new tss.w_saved value. */
 	sub	%g3, %curptr, %g3
 	srl	%g3, 0x6, %g3
 	add	%g3, 0x1, %g3
@@ -260,7 +309,7 @@ trap_setup_user_stack_is_bolixed:
 
 	restore	%g0, %g0, %g0
 
-	jmpl	%t_retpc, %g0
+	jmpl	%t_retpc + 0x8, %g0
 	mov	%t_kstack, %sp
 
 trap_setup_good_ustack:
@@ -272,17 +321,24 @@ trap_setup_good_ustack:
 	std	%i2, [%sp + RW_I2]
 	std	%i4, [%sp + RW_I4]
 	std	%i6, [%sp + RW_I6]
+
 	restore %g0, %g0, %g0
 
 trap_setup_finish_up:
-	jmpl	%t_retpc, %g0
+	jmpl	%t_retpc + 0x8, %g0
 	mov	%t_kstack, %sp
 
-	/* Architecture specific stack checking routines */
+	/* Architecture specific stack checking routines.  When either
+	 * of these routines are called, the globals are free to use
+	 * as they have been safely stashed on the new kernel stack
+	 * pointer.  Thus the definition below for simplicity.
+	 */
+#define glob_tmp     g1
+
 	.globl	C_LABEL(tsetup_sun4c_stackchk)
 	.globl	C_LABEL(tsetup_srmmu_stackchk)
-
 C_LABEL(tsetup_sun4c_stackchk):
+	/* Done by caller: andcc %sp, 0x7, %g0 */
 	be	1f
 	sra	%sp, 29, %g1
 
