@@ -58,8 +58,10 @@ ifndef CONFIG_SUN_KEYBOARD
 ifdef CONFIG_VT
 L_OBJS += keyboard.o
 endif
-ifneq ($(ARCH),m68k)
+ ifneq ($(ARCH),m68k)
+  ifndef CONFIG_MBX
 L_OBJS += pc_keyb.o defkeymap.o
+  endif
  endif
 else
 ifdef CONFIG_PCI
