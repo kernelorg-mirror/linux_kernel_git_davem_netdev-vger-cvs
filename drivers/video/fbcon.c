@@ -50,7 +50,6 @@
 
 #undef FBCONDEBUG
 
-#define SUPPORT_SCROLLBACK	0
 #define FLASHING_CURSOR		1
 
 #include <linux/config.h>
@@ -131,7 +130,7 @@ static __inline__ int CURSOR_UNDRAWN(void)
     vbl_cursor_cnt = 0;
     cursor_was_drawn = cursor_drawn;
     cursor_drawn = 0;
-    return(cursor_was_drawn);
+    return cursor_was_drawn;
 }
 #endif
 
@@ -182,15 +181,10 @@ static __inline__ int real_y(struct display *p, int ypos);
 static void fbcon_vbl_handler(int irq, void *dummy, struct pt_regs *fp);
 #endif
 static __inline__ void updatescrollmode(struct display *p);
-#if SUPPORT_SCROLLBACK
 static __inline__ void ywrap_up(int unit, struct vc_data *conp,
 				struct display *p, int count);
 static __inline__ void ywrap_down(int unit, struct vc_data *conp,
 				  struct display *p, int count);
-#else
-static __inline__ void ywrap_up(int unit, struct display *p, int count);
-static __inline__ void ywrap_down(int unit, struct display *p, int count);
-#endif
 static __inline__ void ypan_up(int unit, struct vc_data *conp,
 			       struct display *p, int count);
 static __inline__ void ypan_down(int unit, struct vc_data *conp,
@@ -353,7 +347,7 @@ static int fbcon_changevar(int con)
 {
     if (fb_display[con].conp)
 	    fbcon_setup(con, 1, 0);
-    return(0);
+    return 0;
 }
 
 
@@ -459,7 +453,7 @@ static __inline__ int real_y(struct display *p, int ypos)
     int rows = p->vrows;
 
     ypos += p->yscroll;
-    return(ypos < rows ? ypos : ypos-rows);
+    return ypos < rows ? ypos : ypos-rows;
 }
 
 
@@ -580,17 +574,12 @@ static void fbcon_vbl_handler(int irq, void *dummy, struct pt_regs *fp)
 }
 #endif
 
-#if SUPPORT_SCROLLBACK
+static int scrollback_phys_max = 0;
 static int scrollback_max = 0;
 static int scrollback_current = 0;
-#endif
 
-#if SUPPORT_SCROLLBACK
 static __inline__ void ywrap_up(int unit, struct vc_data *conp,
 				struct display *p, int count)
-#else
-static __inline__ void ywrap_up(int unit, struct display *p, int count)
-#endif
 {
     p->yscroll += count;
     if (p->yscroll >= p->vrows)	/* Deal with wrap */
@@ -599,21 +588,15 @@ static __inline__ void ywrap_up(int unit, struct display *p, int count)
     p->var.yoffset = p->yscroll*p->fontheight;
     p->var.vmode |= FB_VMODE_YWRAP;
     p->fb_info->updatevar(unit, p->fb_info);
-#if SUPPORT_SCROLLBACK
     scrollback_max += count;
-    if (scrollback_max > p->vrows-conp->vc_rows)
-	scrollback_max = p->vrows-conp->vc_rows;
+    if (scrollback_max > scrollback_phys_max)
+	scrollback_max = scrollback_phys_max;
     scrollback_current = 0;
-#endif
 }
 
 
-#if SUPPORT_SCROLLBACK
 static __inline__ void ywrap_down(int unit, struct vc_data *conp,
 				  struct display *p, int count)
-#else
-static __inline__ void ywrap_down(int unit, struct display *p, int count)
-#endif
 {
     p->yscroll -= count;
     if (p->yscroll < 0)		/* Deal with wrap */
@@ -622,12 +605,10 @@ static __inline__ void ywrap_down(int unit, struct display *p, int count)
     p->var.yoffset = p->yscroll*p->fontheight;
     p->var.vmode |= FB_VMODE_YWRAP;
     p->fb_info->updatevar(unit, p->fb_info);
-#if SUPPORT_SCROLLBACK
     scrollback_max -= count;
     if (scrollback_max < 0)
 	scrollback_max = 0;
     scrollback_current = 0;
-#endif
 }
 
 
@@ -635,15 +616,19 @@ static __inline__ void ypan_up(int unit, struct vc_data *conp,
 			       struct display *p, int count)
 {
     p->yscroll += count;
-    if (p->yscroll+conp->vc_rows > p->vrows) {
-	p->dispsw->bmove(p, p->yscroll, 0, 0, 0, conp->vc_rows-count,
-			 conp->vc_cols);
-	p->yscroll = 0;
+    if (p->yscroll > p->vrows-conp->vc_rows) {
+	p->dispsw->bmove(p, p->vrows-conp->vc_rows, 0, 0, 0,
+			 conp->vc_rows, conp->vc_cols);
+	p->yscroll -= p->vrows-conp->vc_rows;
     }
     p->var.xoffset = 0;
     p->var.yoffset = p->yscroll*p->fontheight;
     p->var.vmode &= ~FB_VMODE_YWRAP;
     p->fb_info->updatevar(unit, p->fb_info);
+    scrollback_max += count;
+    if (scrollback_max > scrollback_phys_max)
+	scrollback_max = scrollback_phys_max;
+    scrollback_current = 0;
 }
 
 
@@ -652,15 +637,18 @@ static __inline__ void ypan_down(int unit, struct vc_data *conp,
 {
     p->yscroll -= count;
     if (p->yscroll < 0) {
-	p->dispsw->bmove(p, p->yscroll + count, 0,
-			 p->vrows - conp->vc_rows + count, 0,
-			 conp->vc_rows - count, conp->vc_cols);
-	p->yscroll = p->vrows - conp->vc_rows;
+	p->dispsw->bmove(p, 0, 0, p->vrows-conp->vc_rows, 0,
+			 conp->vc_rows, conp->vc_cols);
+	p->yscroll += p->vrows-conp->vc_rows;
     }
     p->var.xoffset = 0;
     p->var.yoffset = p->yscroll*p->fontheight;
     p->var.vmode &= ~FB_VMODE_YWRAP;
     p->fb_info->updatevar(unit, p->fb_info);
+    scrollback_max -= count;
+    if (scrollback_max < 0)
+	scrollback_max = 0;
+    scrollback_current = 0;
 }
 
 
@@ -693,11 +681,7 @@ static void fbcon_scroll(struct vc_data *conp, int t, int b, int dir,
 			    if (t > 0)
 				fbcon_bmove(conp, 0, 0, count, 0, t,
 					    conp->vc_cols);
-#if SUPPORT_SCROLLBACK
 			    ywrap_up(unit, conp, p, count);
-#else
-			    ywrap_up(unit, p, count);
-#endif
 			    if (conp->vc_rows-b > 0)
 				fbcon_bmove(conp, b-count, 0, b, 0,
 					    conp->vc_rows-b, conp->vc_cols);
@@ -745,11 +729,7 @@ static void fbcon_scroll(struct vc_data *conp, int t, int b, int dir,
 			    if (conp->vc_rows-b > 0)
 				fbcon_bmove(conp, b, 0, b-count, 0,
 					    conp->vc_rows-b, conp->vc_cols);
-#if SUPPORT_SCROLLBACK
 			    ywrap_down(unit, conp, p, count);
-#else
-			    ywrap_down(unit, p, count);
-#endif
 			    if (t > 0)
 				fbcon_bmove(conp, count, 0, 0, 0, t,
 					    conp->vc_cols);
@@ -872,13 +852,26 @@ static int fbcon_switch(struct vc_data *conp)
     struct display *p = &fb_display[unit];
     struct fb_info *info = p->fb_info;
 
-    if (info && info->switch_con)
-	(*info->switch_con)(conp->vc_num, info);
-#if SUPPORT_SCROLLBACK
+    p->var.yoffset = p->yscroll*p->fontheight;
+    switch (p->scrollmode) {
+	case SCROLL_YWRAP:
+	    scrollback_phys_max = p->vrows-conp->vc_rows;
+	    break;
+	case SCROLL_YPAN:
+	    scrollback_phys_max = p->vrows-2*conp->vc_rows;
+	    if (scrollback_phys_max < 0)
+		scrollback_phys_max = 0;
+	    break;
+	default:
+	    scrollback_phys_max = 0;
+	    break;
+    }
     scrollback_max = 0;
     scrollback_current = 0;
-#endif
-    return(0);
+
+    if (info && info->switch_con)
+	(*info->switch_con)(conp->vc_num, info);
+    return 0;
 }
 
 
@@ -906,14 +899,14 @@ static int fbcon_blank(int blank)
 		 mymemclear(p->screen_base,
 			    p->var.xres_virtual*p->var.yres_virtual*
 			    p->var.bits_per_pixel>>3);
-	    return(0);
+	    return 0;
 	} else {
 	    /* Tell console.c that it has to restore the screen itself */
-	    return(1);
+	    return 1;
 	}
     }
     (*info->blank)(blank, info);
-    return(0);
+    return 0;
 }
 
 
@@ -930,12 +923,12 @@ static int fbcon_get_font(struct vc_data *conp, int *w, int *h, char *data)
 
     if (alloc < size)
 	/* allocation length not sufficient */
-	return( -ENAMETOOLONG );
+	return -ENAMETOOLONG;
 
     for (i = 0; i < 256; i++)
 	for (j = 0; j < p->fontheight; j++)
 	    data[i*32+j] = p->fontdata[i*p->fontheight+j];
-    return( 0 );
+    return 0;
 }
 
 
@@ -963,19 +956,19 @@ static int fbcon_set_font(struct vc_data *conp, int w, int h, char *data)
 	name[sizeof(name)-1] = 0;
 
 	if (!findsoftfont( name, &w, &h, (u8 **)&data ))
-	    return( -ENOENT );
+	    return -ENOENT;
 	userspace = 0;
     } else if (w == 1) {
 	/* copy font from some other console in 'h'*/
 	struct display *op;
 
 	if (h < 0 || !vc_cons_allocated( h ))
-	    return( -ENOTTY );
+	    return -ENOTTY;
 	if (h == unit)
-	    return( 0 ); /* nothing to do */
+	    return 0; /* nothing to do */
 	op = &fb_display[h];
 	if (op->fontdata == p->fontdata)
-	    return( 0 ); /* already the same font... */
+	    return 0; /* already the same font... */
 
 	resize = (op->fontwidth != p->fontwidth) ||
 		 (op->fontheight != p->fontheight);
@@ -991,7 +984,7 @@ static int fbcon_set_font(struct vc_data *conp, int w, int h, char *data)
 
     if (w != 8)
 	/* Currently only fontwidth == 8 supported */
-	return( -ENXIO );
+	return -ENXIO;
 
     resize = (w != p->fontwidth) || (h != p->fontheight);
     size = (w+7)/8 * h * 256;
@@ -1001,7 +994,7 @@ static int fbcon_set_font(struct vc_data *conp, int w, int h, char *data)
 
     if (userspace) {
 	if (!(new_data = kmalloc( sizeof(int)+size, GFP_USER )))
-	    return( -ENOMEM );
+	    return -ENOMEM;
 	new_data += sizeof(int);
 	REFCOUNT(new_data) = 1; /* usage counter */
 
@@ -1033,7 +1026,7 @@ activate:
     if (old_data && (--REFCOUNT(old_data) == 0))
 	kfree( old_data - sizeof(int) );
 
-    return( 0 );
+    return 0;
 }
 
 static u16 palette_red[16];
@@ -1052,7 +1045,7 @@ static int fbcon_set_palette(struct vc_data *conp, unsigned char *table)
     u8 val;
 
     if (!conp->vc_can_do_color || (!p->can_soft_blank && console_blanked))
-	return(-EINVAL);
+	return -EINVAL;
     for (i = j = 0; i < 16; i++) {
 	k = table[i];
 	val = conp->vc_palette[j++];
@@ -1071,36 +1064,47 @@ static int fbcon_set_palette(struct vc_data *conp, unsigned char *table)
 
 static int fbcon_scrolldelta(struct vc_data *conp, int lines)
 {
-#if SUPPORT_SCROLLBACK
-    int unit = fg_console; /* xxx */
-    struct display *p = &fb_display[unit];
-    int offset;
+    int unit, offset, limit, scrollback_old;
+    struct display *p;
 
-    if (!p->can_soft_blank && console_blanked ||
-	vt_cons[unit]->vc_mode != KD_TEXT || !lines ||
-	p->scrollmode != SCROLL_YWRAP)
-	return 0;
+    if (!scrollback_phys_max)
+	return -ENOSYS;
 
-    fbcon_cursor(conp, CM_ERASE);
-
+    scrollback_old = scrollback_current;
     scrollback_current -= lines;
     if (scrollback_current < 0)
 	scrollback_current = 0;
     else if (scrollback_current > scrollback_max)
 	scrollback_current = scrollback_max;
+    if (scrollback_current == scrollback_old)
+	return 0;
+
+    unit = fg_console;
+    p = &fb_display[unit];
+    if (!p->can_soft_blank &&
+	(console_blanked || vt_cons[unit]->vc_mode != KD_TEXT || !lines))
+	return 0;
+    fbcon_cursor(conp, CM_ERASE);
 
     offset = p->yscroll-scrollback_current;
+    limit = p->vrows;
+    switch (p->scrollmode) {
+	case SCROLL_YWRAP:
+	    p->var.vmode |= FB_VMODE_YWRAP;
+	    break;
+	case SCROLL_YPAN:
+	    limit -= conp->vc_rows;
+	    p->var.vmode &= ~FB_VMODE_YWRAP;
+	    break;
+    }
     if (offset < 0)
-	offset += p->vrows;
-    else if (offset > p->vrows)
-	offset -= p->vrows;
-    p->var.vmode |= FB_VMODE_YWRAP;
+	offset += limit;
+    else if (offset >= limit)
+	offset -= limit;
     p->var.xoffset = 0;
     p->var.yoffset = offset*p->fontheight;
     p->fb_info->updatevar(unit, p->fb_info);
-#else
-    return -ENOSYS;
-#endif
+    return 0;
 }
 
 
@@ -1357,16 +1361,38 @@ __initfunc(static int fbcon_show_logo( void ))
     }
 #endif
 #ifdef CONFIG_FBCON_VGA
-    if (depth == 1 && p->type == FB_TYPE_VGA_TEXT) {
+    if ((depth == 1) && p->type == FB_TYPE_VGA_TEXT) {
 
-        int height = 0;
-        char *p;
-    
-        printk(linux_mda_image);
+	int x = 0, y = 0, attr = 0x07;
+	int width, height;
 
-        for (p = linux_mda_image; *p; p++)
-            if (*p == '\n')
-                height++;
+	unsigned char *cur = linux_logo_mda;
+
+	width = *cur++; height = *cur++;
+
+	for (; y < height; cur++) {
+		
+		int count = 1;
+
+		if (*cur == 0x0e) {
+			attr = 0x70; continue;
+		}
+		if (*cur == 0x0f) {
+			attr = 0x07; continue;
+		}
+		if ((0x10 <= *cur) && (*cur <= 0x1f)) {
+			count = (*cur++) & 0x0f;
+		}
+
+		for(; count > 0; count--) {
+
+			((__u16 *) fb)[x] = (attr << 8) | *cur;
+
+			x++; if (x >= width) {
+				x=0; y++; fb += line;
+			}
+		}
+	}
 
         return height;
     }
@@ -1374,7 +1400,7 @@ __initfunc(static int fbcon_show_logo( void ))
     /* Modes not yet supported: packed pixels with depth != 8 (does such a
      * thing exist in reality?) */
 
-    return( done ? LOGO_H/p->fontheight + 1 : 0 );
+    return done ? LOGO_H/p->fontheight + 1 : 0 ;
 }
 
 

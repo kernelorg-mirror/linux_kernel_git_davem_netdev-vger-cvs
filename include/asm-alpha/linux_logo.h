@@ -1,4 +1,4 @@
-/* $Id: linux_logo.h,v 1.1 1997/12/28 22:07:06 geert Exp $
+/* $Id: linux_logo.h,v 1.2 1998/05/04 14:20:47 jj Exp $
  * include/asm-alpha/linux_logo.h: This is a linux logo
  *                                 to be displayed on boot.
  *
@@ -28,6 +28,8 @@
 #ifdef INCLUDE_LINUX_LOGO_DATA
 
 #define INCLUDE_LINUX_LOGO16
+#define INCLUDE_LINUX_LOGO_MDA
+
 #include <linux/linux_logo.h>
 
 /* Painted by Johnny Stenback <jst@uwasa.fi> */
@@ -62,6 +64,7 @@ extern unsigned char linux_logo16_red[];
 extern unsigned char linux_logo16_green[];
 extern unsigned char linux_logo16_blue[];
 extern unsigned char linux_logo16[];
+extern unsigned char linux_logo_mda[];
 extern unsigned char *linux_serial_image;
 
 extern int (*console_show_logo)(void);
