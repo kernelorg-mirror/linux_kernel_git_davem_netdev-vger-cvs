@@ -64,6 +64,10 @@ ifeq ($(CONFIG_FB_MAC),y)
 L_OBJS += macfb.o
 endif
 
+ifeq ($(CONFIG_FB_HP300),y)
+L_OBJS += hpfb.o
+endif
+
 ifeq ($(CONFIG_FB_OF),y)
 L_OBJS += offb.o
 endif
