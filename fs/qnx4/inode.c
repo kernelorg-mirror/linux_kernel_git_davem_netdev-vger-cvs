@@ -131,12 +131,15 @@ static struct super_operations qnx4_sops =
 	qnx4_read_inode,
 #ifdef CONFIG_QNX4FS_RW
 	qnx4_write_inode,
+#else
+	NULL,
+#endif
+#ifdef CONFIG_QNX4FS_RW
 	qnx4_put_inode,
 	qnx4_delete_inode,
 	NULL,			/* notify_change */
 #else
-	NULL,
-	NULL,
+	NULL,			/* put_inode */
 	NULL,			/* delete_inode */
 	NULL,			/* notify_change */
 #endif

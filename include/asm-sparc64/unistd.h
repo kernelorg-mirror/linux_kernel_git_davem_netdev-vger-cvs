@@ -1,4 +1,4 @@
-/* $Id: unistd.h,v 1.21 1998-09-11 10:40:05 jj Exp $ */
+/* $Id: unistd.h,v 1.22 1998-09-13 04:33:14 davem Exp $ */
 #ifndef _SPARC64_UNISTD_H
 #define _SPARC64_UNISTD_H
 
@@ -16,7 +16,6 @@
  * Copyright (C) 1995 Adrian M. Rodriguez (adrian@remus.rutgers.edu)
  */
 
-#define __NR_setup                0 /* Used only by init, to get system going.     */
 #define __NR_exit                 1 /* Common                                      */
 #define __NR_fork                 2 /* Common                                      */
 #define __NR_read                 3 /* Common                                      */
@@ -414,7 +413,6 @@ return -1; \
 #define __NR__exit __NR_exit
 static __inline__ _syscall0(int,idle)
 static __inline__ _syscall0(int,pause)
-static __inline__ _syscall1(int,setup,int,magic)
 static __inline__ _syscall0(int,sync)
 static __inline__ _syscall0(pid_t,setsid)
 static __inline__ _syscall3(int,write,int,fd,__const__ char *,buf,off_t,count)

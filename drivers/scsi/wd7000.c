@@ -1,4 +1,4 @@
-/* $Id: wd7000.c,v 1.15 1998/05/21 07:36:19 davem Exp $
+/* $Id: wd7000.c,v 1.16 1998/08/04 20:50:03 davem Exp $
  *  linux/drivers/scsi/wd7000.c
  *
  *  Copyright (C) 1992  Thomas Wuensche
@@ -148,7 +148,6 @@
 
 #include <stdarg.h>
 #include <linux/kernel.h>
-#include <linux/head.h>
 #include <linux/types.h>
 #include <linux/string.h>
 #include <linux/sched.h>

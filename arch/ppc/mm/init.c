@@ -1,5 +1,5 @@
 /*
- *  $Id: init.c,v 1.119 1998/08/30 18:36:03 cort Exp $
+ *  $Id: init.c,v 1.120 1998/09/02 17:32:02 geert Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -22,7 +22,6 @@
 #include <linux/config.h>
 #include <linux/signal.h>
 #include <linux/sched.h>
-#include <linux/head.h>
 #include <linux/kernel.h>
 #include <linux/errno.h>
 #include <linux/string.h>

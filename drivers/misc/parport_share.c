@@ -1,11 +1,11 @@
-/* $Id: parport_share.c,v 1.25 1998/07/26 03:03:36 davem Exp $
+/* $Id: parport_share.c,v 1.26 1998/08/03 20:03:41 davem Exp $
  * Parallel-port resource manager code.
  * 
  * Authors: David Campbell <campbell@tirian.che.curtin.edu.au>
  *          Tim Waugh <tim@cyberelk.demon.co.uk>
  *          Jose Renau <renau@acm.org>
  *          Philip Blundell <philb@gnu.org>
- *	    Andrea Arcangeli <arcangeli@mbox.queen.it>
+ *	    Andrea Arcangeli
  *
  * based on work by Grant Guenther <grant@torque.net>
  *          and Philip Blundell

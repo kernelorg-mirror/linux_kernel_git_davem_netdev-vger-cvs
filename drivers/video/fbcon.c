@@ -411,7 +411,7 @@ static void fbcon_setup(int con, int init, int logo)
     int i, charcnt = 256;
     struct fbcon_font_desc *font;
     /* Only if not module */
-    extern int initmem_freed;
+    int initmem_freed = 1;
     
     if (con != fg_console || initmem_freed || p->type == FB_TYPE_TEXT)
     	logo = 0;

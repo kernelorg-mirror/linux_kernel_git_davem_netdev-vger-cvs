@@ -23,6 +23,11 @@
  * Tested with Linux 1.2.13, ..., 2.1.61                                *
  *                                                                      *
  * $Log: gdth.c,v $
+ * Revision 1.7  1998/06/10 07:27:09  davem
+ * Merge to 2.1.105, it builds but I have not
+ * done a test boot yet as my Ultras are really busy
+ * building SRPMS...
+ *
  * Revision 1.6  1998/05/15 13:06:34  davem
  * Merge to 2.1.102
  *
@@ -97,7 +102,7 @@
  * Initial revision
  *
  *
- * $Id: gdth.c,v 1.6 1998/05/15 13:06:34 davem Exp $ 
+ * $Id: gdth.c,v 1.7 1998/06/10 07:27:09 davem Exp $ 
  ************************************************************************/
 
 #ifdef MODULE
@@ -106,7 +111,6 @@
 
 #include <linux/version.h>
 #include <linux/kernel.h>
-#include <linux/head.h>
 #include <linux/types.h>
 #include <linux/pci.h>
 #include <linux/string.h>

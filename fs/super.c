@@ -1222,8 +1222,6 @@ void __init mount_root(void)
 
 #ifdef CONFIG_BLK_DEV_INITRD
 
-extern int initmem_freed;
-
 static int __init do_change_root(kdev_t new_root_dev,const char *put_old)
 {
 	kdev_t old_root_dev;
@@ -1291,7 +1289,7 @@ static int __init do_change_root(kdev_t new_root_dev,const char *put_old)
 
 int change_root(kdev_t new_root_dev,const char *put_old)
 {
-	if (initmem_freed) {
+	if (0 /*initmem_freed*/) {
 		printk (KERN_CRIT "Initmem has been already freed. Staying in initrd\n");
 		return -EBUSY;
 	}

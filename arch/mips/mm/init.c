@@ -5,13 +5,12 @@
  *
  * Copyright (C) 1994, 1995, 1996 by Ralf Baechle
  *
- * $Id: init.c,v 1.14 1998/05/01 01:34:53 ralf Exp $
+ * $Id: init.c,v 1.15 1998/08/04 20:48:30 davem Exp $
  */
 #include <linux/config.h>
 #include <linux/init.h>
 #include <linux/signal.h>
 #include <linux/sched.h>
-#include <linux/head.h>
 #include <linux/kernel.h>
 #include <linux/errno.h>
 #include <linux/string.h>
