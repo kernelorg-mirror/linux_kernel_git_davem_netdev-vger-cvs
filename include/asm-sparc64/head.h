@@ -1,4 +1,4 @@
-/* $Id: head.h,v 1.8 1997-03-19 17:29:21 jj Exp $ */
+/* $Id: head.h,v 1.9 1997-03-20 15:33:30 jj Exp $ */
 #ifndef _SPARC64_HEAD_H
 #define _SPARC64_HEAD_H
 
@@ -12,7 +12,7 @@
 	clr	%l4;	clr	%l5;	clr	%l6;	clr	%l7;	\
 	rdpr %cleanwin, %g1; 		add %g1, 1, %g1;		\
 	wrpr %g1, 0x0, %cleanwin;	retry;				\
-	nop;		nop;		nop;		nop;
+	nop;nop;nop;nop;nop;nop;nop;nop;nop;nop;nop;nop;
 
 #define TRAP(routine)					\
 	ba,pt	%xcc, etrap;				\
@@ -131,7 +131,7 @@
 	stda	%i2, [%sp + 0x50] %asi;			\
 	stda	%i4, [%sp + 0x60] %asi;			\
 	stda	%i6, [%sp + 0x70] %asi;			\
-	saved; retry; nop; nop; nop; nop; nop;		\
+	saved; retry; nop; nop; nop; nop;		\
 	nop; nop; nop; nop; nop; nop; nop; nop;		\
 	nop; nop; nop; nop; nop; nop; nop; nop;
 
@@ -205,7 +205,7 @@
 	ldda	[%sp + 0x50] %asi, %i2;			\
 	ldda	[%sp + 0x60] %asi, %i4;			\
 	ldda	[%sp + 0x70] %asi, %i6;			\
-	saved; retry; nop; nop; nop; nop; nop;		\
+	saved; retry; nop; nop; nop; nop;		\
 	nop; nop; nop; nop; nop; nop; nop; nop;		\
 	nop; nop; nop; nop; nop; nop; nop; nop;
 

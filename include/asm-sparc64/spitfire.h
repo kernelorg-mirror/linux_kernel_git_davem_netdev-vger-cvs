@@ -1,4 +1,4 @@
-/* $Id: spitfire.h,v 1.2 1996-12-28 18:39:55 davem Exp $
+/* $Id: spitfire.h,v 1.3 1997-03-20 15:33:33 jj Exp $
  * spitfire.h: SpitFire/BlackBird/Cheetah inline MMU operations.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -92,6 +92,16 @@ extern __inline__ unsigned long spitfire_get_dtlb_data(int entry)
 	return data;
 }
 
+extern __inline__ unsigned long spitfire_get_dtlb_tag(int entry)
+{
+	unsigned long tag;
+
+	__asm__ __volatile__("ldxa	[%1] %2, %0"
+			     : "=r" (tag)
+			     : "r" (entry << 3), "i" (ASI_DTLB_TAG_READ));
+	return tag;
+}
+
 extern __inline__ unsigned long spitfire_put_dtlb_data(int entry, unsigned long data)
 {
 	__asm__ __volatile__("stxa	%0, [%1] %2"
@@ -107,6 +117,16 @@ extern __inline__ unsigned long spitfire_get_itlb_data(int entry)
 			     : "=r" (data)
 			     : "r" (entry << 3), "i" (ASI_ITLB_DATA_ACCESS));
 	return data;
+}
+
+extern __inline__ unsigned long spitfire_get_itlb_tag(int entry)
+{
+	unsigned long tag;
+
+	__asm__ __volatile__("ldxa	[%1] %2, %0"
+			     : "=r" (tag)
+			     : "r" (entry << 3), "i" (ASI_ITLB_TAG_READ));
+	return tag;
 }
 
 extern __inline__ unsigned long spitfire_put_itlb_data(int entry, unsigned long data)
