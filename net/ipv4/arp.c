@@ -1821,9 +1821,8 @@ int arp_rcv(struct sk_buff *skb, struct device *dev, struct packet_type *pt)
 	{
 		kfree_skb(skb, FREE_READ);
 		return 0;
-		/* Should this be an error/printk?  Seems like something */
-		/* you'd want to know about. Unless it's just !IFF_NOARP. -- MS */
 	}
+#endif
 
 /*
  *	Another test.
