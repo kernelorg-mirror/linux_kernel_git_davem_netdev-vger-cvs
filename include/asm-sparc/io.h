@@ -1,5 +1,5 @@
 /*
- * $Id: io.h,v 1.22 1999-10-18 01:47:09 zaitcev Exp $
+ * $Id: io.h,v 1.23 1999-11-17 07:35:12 zaitcev Exp $
  */
 #ifndef __SPARC_IO_H
 #define __SPARC_IO_H
@@ -69,13 +69,13 @@ extern __inline__ void writel(unsigned int b, unsigned long addr) {
 #define inb_local(addr)		readb(addr)
 #define inb(addr)		readb(addr)
 #define inw(addr)		readw(addr)
-/* #define inl(addr)		readl(addr) */
+#define inl(addr)		readl(addr)
 #define inb_p(addr)		readb(addr)
 
 #define outb_local(b, addr)	writeb(b, addr)
 #define outb(b, addr)		writeb(b, addr)
 #define outw(b, addr)		writew(b, addr)
-/* #define outl(b, addr)	writel(b, addr) */
+#define outl(b, addr)		writel(b, addr)
 #define outb_p(b, addr)		writeb(b, addr)
 
 /*
