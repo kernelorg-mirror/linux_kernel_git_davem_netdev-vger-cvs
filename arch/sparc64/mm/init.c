@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.105 1998-11-22 04:45:12 davem Exp $
+/*  $Id: init.c,v 1.106 1998-11-22 08:07:56 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -215,6 +215,16 @@ __initfunc(void iommu_init(int iommu_node, struct linux_sbus *sbus))
 	printk("IOMMU(SBUS): IMPL[%x] VERS[%x] SYSIO mapped at %016lx\n",
 	       (unsigned int) impl, (unsigned int)vers, (unsigned long) sregs);
 	
+	/* HW BUGS... I've seen enough problems with the streaming
+	 * buffer on Ex000 machines to determine that it simply
+	 * does not work.  So we disable it for all IMPL==0 SYSIO
+	 * chipsets.  -DaveM
+	 */
+	if (impl == 0)
+		iommu->strbuf_enabled = 0;
+	else
+		iommu->strbuf_enabled = 1;
+
 	control &= ~(IOMMU_CTRL_TSBSZ);
 	control |= ((IOMMU_TSBSZ_2K * dvmaiosz) | IOMMU_CTRL_TBWSZ | IOMMU_CTRL_ENAB);
 
@@ -264,9 +274,14 @@ __initfunc(void iommu_init(int iommu_node, struct linux_sbus *sbus))
 
 	/* Setup aliased mappings... */
 	for(i = 0; i < (dvmaiobase >> 16); i++) {
-		*iopte  = (IOPTE_VALID | IOPTE_64K | IOPTE_STBUF |
-			   IOPTE_CACHE | IOPTE_WRITE);
-		*iopte |= (i << 16);
+		unsigned long val = (((unsigned long)i) << 16UL);
+
+		val |= IOPTE_VALID | IOPTE_64K | IOPTE_WRITE;
+		if (iommu->strbuf_enabled)
+			val |= IOPTE_STBUF;
+		else
+			val |= IOPTE_CACHE;
+		*iopte = val;
 		iopte++;
 	}
 
@@ -284,9 +299,14 @@ __initfunc(void iommu_init(int iommu_node, struct linux_sbus *sbus))
 	printk("IOMMU: Streaming Buffer IMPL[%x] REV[%x] ... ",
 	       (unsigned int)impl, (unsigned int)vers);
 	iommu->flushflag = 0;
-	sregs->sbuf_control = (control | SYSIO_SBUFCTRL_SB_EN);
 
-	printk("ENABLED\n");
+	if (iommu->strbuf_enabled != 0) {
+		sregs->sbuf_control = (control | SYSIO_SBUFCTRL_SB_EN);
+		printk("ENABLED\n");
+	} else {
+		sregs->sbuf_control = (control & ~(SYSIO_SBUFCTRL_SB_EN));
+		printk("DISABLED\n");
+	}
 
 	/* Finally enable DVMA arbitration for all devices, just in case. */
 	sregs->sbus_control |= SYSIO_SBCNTRL_AEN;
@@ -378,17 +398,19 @@ __u32 mmu_get_scsi_one(char *vaddr, unsigned long len, struct linux_sbus *sbus)
 		panic("DMA address too large, tell DaveM");
 	}
 
-	spin_lock_irqsave(&iommu->iommu_lock, flags);
-	iommu->flushflag = 0;
-	while(start < end) {
-		sregs->sbuf_pflush = start;
-		start += PAGE_SIZE;
+	if (iommu->strbuf_enabled) {
+		spin_lock_irqsave(&iommu->iommu_lock, flags);
+		iommu->flushflag = 0;
+		while(start < end) {
+			sregs->sbuf_pflush = start;
+			start += PAGE_SIZE;
+		}
+		sregs->sbuf_fsync = __pa(&(iommu->flushflag));
+		tmp = *sbctrl;
+		while(iommu->flushflag == 0)
+			membar("#LoadLoad");
+		spin_unlock_irqrestore(&iommu->iommu_lock, flags);
 	}
-	sregs->sbuf_fsync = __pa(&(iommu->flushflag));
-	tmp = *sbctrl;
-	while(iommu->flushflag == 0)
-		membar("#LoadLoad");
-	spin_unlock_irqrestore(&iommu->iommu_lock, flags);
 
 	return (__u32) __pa(vaddr);
 }
@@ -404,32 +426,34 @@ void mmu_release_scsi_one(u32 vaddr, unsigned long len, struct linux_sbus *sbus)
 
 	start &= PAGE_MASK;
 
-	spin_lock_irqsave(&iommu->iommu_lock, flags);
+	if (iommu->strbuf_enabled) {
+		spin_lock_irqsave(&iommu->iommu_lock, flags);
 
-	/* 1) Clear the flush flag word */
-	iommu->flushflag = 0;
+		/* 1) Clear the flush flag word */
+		iommu->flushflag = 0;
 
-	/* 2) Tell the streaming buffer which entries
-	 *    we want flushed.
-	 */
-	while(start < end) {
-		sregs->sbuf_pflush = start;
-		start += PAGE_SIZE;
+		/* 2) Tell the streaming buffer which entries
+		 *    we want flushed.
+		 */
+		while(start < end) {
+			sregs->sbuf_pflush = start;
+			start += PAGE_SIZE;
+		}
+
+		/* 3) Initiate flush sequence. */
+		sregs->sbuf_fsync = __pa(&(iommu->flushflag));
+
+		/* 4) Guarentee completion of all previous writes
+		 *    by reading SYSIO's SBUS control register.
+		 */
+		tmp = *sbctrl;
+
+		/* 5) Wait for flush flag to get set. */
+		while(iommu->flushflag == 0)
+			membar("#LoadLoad");
+
+		spin_unlock_irqrestore(&iommu->iommu_lock, flags);
 	}
-
-	/* 3) Initiate flush sequence. */
-	sregs->sbuf_fsync = __pa(&(iommu->flushflag));
-
-	/* 4) Guarentee completion of all previous writes
-	 *    by reading SYSIO's SBUS control register.
-	 */
-	tmp = *sbctrl;
-
-	/* 5) Wait for flush flag to get set. */
-	while(iommu->flushflag == 0)
-		membar("#LoadLoad");
-
-	spin_unlock_irqrestore(&iommu->iommu_lock, flags);
 }
 
 void mmu_get_scsi_sgl(struct mmu_sglist *sg, int sz, struct linux_sbus *sbus)
@@ -439,32 +463,48 @@ void mmu_get_scsi_sgl(struct mmu_sglist *sg, int sz, struct linux_sbus *sbus)
 	unsigned long flags, tmp;
 	volatile u64 *sbctrl = (volatile u64 *) &sregs->sbus_control;
 
-	spin_lock_irqsave(&iommu->iommu_lock, flags);
-	iommu->flushflag = 0;
+	if (iommu->strbuf_enabled) {
+		spin_lock_irqsave(&iommu->iommu_lock, flags);
+		iommu->flushflag = 0;
 
-	while(sz >= 0) {
-		unsigned long start = (unsigned long)sg[sz].addr;
-		unsigned long end = PAGE_ALIGN(start + sg[sz].len);
+		while(sz >= 0) {
+			unsigned long start = (unsigned long)sg[sz].addr;
+			unsigned long end = PAGE_ALIGN(start + sg[sz].len);
 
-		if (end > MAX_DMA_ADDRESS) {
-			printk("mmu_get_scsi_sgl: Bogus DMA buffer address "
-			       "[%016lx:%d]\n", start, (int) sg[sz].len);
-			panic("DMA address too large, tell DaveM");
+			if (end > MAX_DMA_ADDRESS) {
+				printk("mmu_get_scsi_sgl: Bogus DMA buffer address "
+				       "[%016lx:%d]\n", start, (int) sg[sz].len);
+				panic("DMA address too large, tell DaveM");
+			}
+
+			sg[sz--].dvma_addr = __pa(start);
+			start &= PAGE_MASK;
+			while(start < end) {
+				sregs->sbuf_pflush = start;
+				start += PAGE_SIZE;
+			}
 		}
 
-		sg[sz--].dvma_addr = __pa(start);
-		start &= PAGE_MASK;
-		while(start < end) {
-			sregs->sbuf_pflush = start;
-			start += PAGE_SIZE;
+		sregs->sbuf_fsync = __pa(&(iommu->flushflag));
+		tmp = *sbctrl;
+		while(iommu->flushflag == 0)
+			membar("#LoadLoad");
+		spin_unlock_irqrestore(&iommu->iommu_lock, flags);
+	} else {
+		/* Just verify the addresses and fill in the
+		 * dvma_addr fields in this case.
+		 */
+		while(sz >= 0) {
+			unsigned long start = (unsigned long)sg[sz].addr;
+			unsigned long end = PAGE_ALIGN(start + sg[sz].len);
+			if (end > MAX_DMA_ADDRESS) {
+				printk("mmu_get_scsi_sgl: Bogus DMA buffer address "
+				       "[%016lx:%d]\n", start, (int) sg[sz].len);
+				panic("DMA address too large, tell DaveM");
+			}
+			sg[sz--].dvma_addr = __pa(start);
 		}
 	}
-
-	sregs->sbuf_fsync = __pa(&(iommu->flushflag));
-	tmp = *sbctrl;
-	while(iommu->flushflag == 0)
-		membar("#LoadLoad");
-	spin_unlock_irqrestore(&iommu->iommu_lock, flags);
 }
 
 void mmu_release_scsi_sgl(struct mmu_sglist *sg, int sz, struct linux_sbus *sbus)
@@ -474,39 +514,41 @@ void mmu_release_scsi_sgl(struct mmu_sglist *sg, int sz, struct linux_sbus *sbus
 	volatile u64 *sbctrl = (volatile u64 *) &sregs->sbus_control;
 	unsigned long flags, tmp;
 
-	spin_lock_irqsave(&iommu->iommu_lock, flags);
+	if (iommu->strbuf_enabled) {
+		spin_lock_irqsave(&iommu->iommu_lock, flags);
 
-	/* 1) Clear the flush flag word */
-	iommu->flushflag = 0;
+		/* 1) Clear the flush flag word */
+		iommu->flushflag = 0;
 
-	/* 2) Tell the streaming buffer which entries
-	 *    we want flushed.
-	 */
-	while(sz >= 0) {
-		unsigned long start = sg[sz].dvma_addr;
-		unsigned long end = PAGE_ALIGN(start + sg[sz].len);
+		/* 2) Tell the streaming buffer which entries
+		 *    we want flushed.
+		 */
+		while(sz >= 0) {
+			unsigned long start = sg[sz].dvma_addr;
+			unsigned long end = PAGE_ALIGN(start + sg[sz].len);
 
-		start &= PAGE_MASK;
-		while(start < end) {
-			sregs->sbuf_pflush = start;
-			start += PAGE_SIZE;
+			start &= PAGE_MASK;
+			while(start < end) {
+				sregs->sbuf_pflush = start;
+				start += PAGE_SIZE;
+			}
+			sz--;
 		}
-		sz--;
+
+		/* 3) Initiate flush sequence. */
+		sregs->sbuf_fsync = __pa(&(iommu->flushflag));
+
+		/* 4) Guarentee completion of previous writes
+		 *    by reading SYSIO's SBUS control register.
+		 */
+		tmp = *sbctrl;
+
+		/* 5) Wait for flush flag to get set. */
+		while(iommu->flushflag == 0)
+			membar("#LoadLoad");
+
+		spin_unlock_irqrestore(&iommu->iommu_lock, flags);
 	}
-
-	/* 3) Initiate flush sequence. */
-	sregs->sbuf_fsync = __pa(&(iommu->flushflag));
-
-	/* 4) Guarentee completion of previous writes
-	 *    by reading SYSIO's SBUS control register.
-	 */
-	tmp = *sbctrl;
-
-	/* 5) Wait for flush flag to get set. */
-	while(iommu->flushflag == 0)
-		membar("#LoadLoad");
-
-	spin_unlock_irqrestore(&iommu->iommu_lock, flags);
 }
 
 int mmu_info(char *buf)

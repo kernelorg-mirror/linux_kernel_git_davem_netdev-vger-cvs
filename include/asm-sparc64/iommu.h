@@ -47,6 +47,7 @@ struct iommu_struct {
 	struct sysio_regs	*sysio_regs;
 	iopte_t			*page_table;
 	volatile unsigned int	flushflag;
+	unsigned int		strbuf_enabled;
 	spinlock_t		iommu_lock;
 };
 
