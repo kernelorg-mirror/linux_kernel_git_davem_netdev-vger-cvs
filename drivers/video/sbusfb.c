@@ -420,13 +420,13 @@ static int sbus_hw_scursor (struct fbcursor *cursor, struct fb_info_sbusfb *fb)
 		    copy_from_user (fb->cursor.bits [1], f.image, bytes))
 			return -EFAULT;
 		if (f.size.fbx <= 32) {
-			u = ~(0xffffffff >> f.size.fbx);
+			u = 0xffffffff << (32 - f.size.fbx);
 			for (i = fb->cursor.size.fby - 1; i >= 0; i--) {
 				fb->cursor.bits [0][i] &= u;
 				fb->cursor.bits [1][i] &= fb->cursor.bits [0][i];
 			}
 		} else {
-			u = ~(0xffffffff >> (f.size.fbx - 32));
+			u = 0xffffffff << (64 - f.size.fbx);
 			for (i = fb->cursor.size.fby - 1; i >= 0; i--) {
 				fb->cursor.bits [0][2*i+1] &= u;
 				fb->cursor.bits [1][2*i] &= fb->cursor.bits [0][2*i];
