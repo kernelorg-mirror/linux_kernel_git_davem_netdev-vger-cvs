@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.134 1999/06/03 02:52:50 paulus Exp $
+ * $Id: setup.c,v 1.135 1999/06/08 19:55:35 geert Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -80,6 +80,9 @@ int _machine = 0;
 int have_of = 0;
 int is_prep = 0;
 int is_chrp = 0;
+#ifdef CONFIG_MAGIC_SYSRQ
+unsigned long SYSRQ_KEY;
+#endif /* CONFIG_MAGIC_SYSRQ */
 /* For MTX/MVME boards.. with Raven/Falcon Chipset
       Real close to CHRP, but boot like PReP (via PPCbug)
       There's probably a nicer way to do this.. --Troy */
