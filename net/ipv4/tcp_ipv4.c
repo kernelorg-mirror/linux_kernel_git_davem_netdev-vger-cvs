@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.48 1997-06-09 04:41:16 davem Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.49 1997-06-09 13:27:35 freitag Exp $
  *
  *		IPv4 specific functions
  *
@@ -52,7 +52,6 @@ extern int sysctl_tcp_tsack;
 extern int sysctl_tcp_timestamps;
 extern int sysctl_tcp_window_scaling;
 extern int sysctl_tcp_syncookies;
-extern int sysctl_tcp_always_syncookie; 
 
 static void tcp_v4_send_reset(struct sk_buff *skb);
 
@@ -912,21 +911,22 @@ int tcp_v4_conn_request(struct sock *sk, struct sk_buff *skb, void *ptr,
 	struct tcphdr *th = skb->h.th;
 	__u32 saddr = skb->nh.iph->saddr;
 	__u32 daddr = skb->nh.iph->daddr;
-	int want_cookie = sysctl_tcp_always_syncookie;
+#ifdef CONFIG_SYN_COOKIES
+	int want_cookie = 0;
+#else
+#define want_cookie 0 /* Argh, why doesn't gcc optimize this :( */
+#endif
 
 	/* If the socket is dead, don't accept the connection.	*/
-	if (sk->dead) {
-		SOCK_DEBUG(sk, "Reset on %p: Connect on dead socket.\n",sk);
-		tcp_statistics.TcpAttemptFails++;
-		return -ENOTCONN;
-	}
+	if (sk->dead) 
+		goto dead; 
 
-	if (sk->ack_backlog >= sk->max_ack_backlog || want_cookie) {
+	if (sk->ack_backlog >= sk->max_ack_backlog) {
 #ifdef CONFIG_SYN_COOKIES
 		if (sysctl_tcp_syncookies) {
 			static unsigned long warntime;
 
-			if (!want_cookie && (jiffies - warntime > HZ*60)) {
+			if (jiffies - warntime > HZ*60) {
 				warntime = jiffies;
 				printk(KERN_INFO 
 				       "possible SYN flooding on port %d. Sending cookies.\n", ntohs(skb->h.th->dest));
@@ -935,14 +935,12 @@ int tcp_v4_conn_request(struct sock *sk, struct sk_buff *skb, void *ptr,
 		} else 
 #endif
 		{
-			if (want_cookie) { want_cookie=0; goto ok; } 
 			SOCK_DEBUG(sk, "dropping syn ack:%d max:%d\n", sk->ack_backlog,
 				   sk->max_ack_backlog);
 			tcp_statistics.TcpAttemptFails++;
 			goto exit;
 		}
 	} else { 
-	ok:
 		if (isn == 0)
 			isn = tcp_v4_init_sequence(sk, skb);
 		sk->ack_backlog++;
@@ -971,13 +969,11 @@ int tcp_v4_conn_request(struct sock *sk, struct sk_buff *skb, void *ptr,
 	req->af.v4_req.loc_addr = daddr;
 	req->af.v4_req.rmt_addr = saddr;
 
-#ifdef CONFIG_SYN_COOKIES
 	/* Note that we ignore the isn passed from the TIME_WAIT
 	 * state here. That's the price we pay for cookies.
 	 */
 	if (want_cookie)
 		isn = cookie_v4_init_sequence(sk, skb, &req->mss);
-#endif
 
 	req->snt_isn = isn;
 
@@ -1002,7 +998,7 @@ int tcp_v4_conn_request(struct sock *sk, struct sk_buff *skb, void *ptr,
 	tcp_v4_send_synack(sk, req);
 
 	if (want_cookie) {
-       	   	if (req->af.v4_req.opt) 
+		if (req->af.v4_req.opt) 
 			kfree(req->af.v4_req.opt); 
 	   	tcp_openreq_free(req); 
 	} else 	{
@@ -1016,6 +1012,11 @@ int tcp_v4_conn_request(struct sock *sk, struct sk_buff *skb, void *ptr,
 exit:
 	kfree_skb(skb, FREE_READ);
 	return 0;
+
+dead:
+	SOCK_DEBUG(sk, "Reset on %p: Connect on dead socket.\n",sk);
+	tcp_statistics.TcpAttemptFails++;
+	return -ENOTCONN;
 }
 
 struct sock * tcp_v4_syn_recv_sock(struct sock *sk, struct sk_buff *skb,
