@@ -7,7 +7,7 @@
  *
  * Copyright (C) 1995, 1996, 1997 by Ralf Baechle
  *
- * $Id: syscalls.h,v 1.7 1997/09/12 01:30:25 ralf Exp $
+ * $Id: syscalls.h,v 1.8 1997/09/18 07:31:01 ralf Exp $
  */
 
 /*
@@ -212,3 +212,4 @@ SYS(sys_setresgid, 3)				/* 4190 */
 SYS(sys_getresgid, 3)
 SYS(sys_setresgid, 3)				/* 4190 */
 SYS(sys_getresgid, 3)
+SYS(sys_prctl, 5)

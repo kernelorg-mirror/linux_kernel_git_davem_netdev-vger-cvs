@@ -548,5 +548,6 @@ sys_call_table:
 	.long sys_nfsservctl
 	.long sys_setresgid	
 	.long sys_getresgid	/* 170 */
-	.space (NR_syscalls-170)*4
+	.long sys_prctl
+	.space (NR_syscalls-171)*4
 
