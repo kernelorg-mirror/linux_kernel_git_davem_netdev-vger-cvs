@@ -1400,10 +1400,7 @@ static int grow_buffers(int pri, int size)
 
 static inline int buffer_waiting(struct buffer_head * bh)
 {
-	struct wait_queue *wait = bh->b_wait;
-	struct wait_queue *head = WAIT_QUEUE_HEAD(&bh->b_wait);
-
-	return wait && wait != head;
+	return waitqueue_active(&bh->b_wait);
 }
 
 /*
