@@ -1,4 +1,4 @@
-/*  $Id: setup.c,v 1.64 1996-06-26 21:56:35 ecd Exp $
+/*  $Id: setup.c,v 1.65 1996-08-04 10:50:24 ecd Exp $
  *  linux/arch/sparc/kernel/setup.c
  *
  *  Copyright (C) 1995  David S. Miller (davem@caip.rutgers.edu)
@@ -35,6 +35,7 @@
 #include <asm/vaddrs.h>
 #include <asm/kdebug.h>
 #include <asm/mbus.h>
+#include <asm/idprom.h>
 
 struct screen_info screen_info = {
 	0, 0,			/* orig-x, orig-y */
@@ -197,7 +198,6 @@ boot_flags_init(char *commands)
 extern void load_mmu(void);
 extern int prom_probe_memory(void);
 extern void sun4c_probe_vac(void);
-extern void get_idprom(void);
 extern char cputypval;
 extern unsigned long start, end;
 extern void panic_setup(char *, int *);
@@ -293,7 +293,7 @@ void setup_arch(char **cmdline_p,
 		breakpoint();
 	}
 
-	get_idprom();
+	idprom_init();
 	load_mmu();
 	total = prom_probe_memory();
 	*memory_start_p = (((unsigned long) &end));
