@@ -1,4 +1,4 @@
-/*  $Id: setup.c,v 1.12 1997-08-28 02:23:19 ecd Exp $
+/*  $Id: setup.c,v 1.13 1997-10-10 20:58:02 davem Exp $
  *  linux/arch/sparc64/kernel/setup.c
  *
  *  Copyright (C) 1995,1996  David S. Miller (davem@caip.rutgers.edu)
@@ -236,8 +236,10 @@ extern int root_mountflags;
 char saved_command_line[256];
 char reboot_command[256];
 
+#if 0 /* XXX Need to fix this */
 #ifdef CONFIG_ROOT_NFS
 extern char nfs_root_addrs[];
+#endif
 #endif
 
 unsigned long phys_base;
@@ -330,6 +332,7 @@ __initfunc(void setup_arch(char **cmdline_p,
 	init_task.mm->context = (unsigned long) NO_CONTEXT;
 	init_task.tss.kregs = &fake_swapper_regs;
 
+#if 0 /* XXX Need to fix this */
 #ifdef CONFIG_ROOT_NFS	
 	if (!*nfs_root_addrs) {
 		int chosen = prom_finddevice ("/chosen");
@@ -353,6 +356,7 @@ __initfunc(void setup_arch(char **cmdline_p,
 			strcpy (p, "::::none");
 		}
 	}
+#endif
 #endif
 
 #ifdef CONFIG_SUN_SERIAL
