@@ -1,4 +1,4 @@
-BUILDCODE=o
+BUILDCODE=s
 # Makefile for the Linux sound card driver
 #
 # Note 2! The CFLAGS definitions are now inherited from the
