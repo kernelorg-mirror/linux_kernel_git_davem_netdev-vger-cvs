@@ -1,4 +1,4 @@
-/* $Id: bwtwo.c,v 1.4 1996-09-25 07:08:18 davem Exp $
+/* $Id: bwtwo.c,v 1.5 1996-10-04 11:05:28 davem Exp $
  * bwtwo.c: bwtwo console driver
  *
  * Copyright (C) 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -78,6 +78,10 @@ bwtwo_setup (fbinfo_t *fb, int slot, uint bwtwo, int bw2_io)
 	fb->unblank = bwtwo_unblank;
 	fb->info.bwtwo.regs = sparc_alloc_io ((void *) bwtwo+BWTWO_REGISTER_OFFSET,
 		0, sizeof (struct bwtwo_regs), "bwtwo_regs", bw2_io, 0);
+	if(!fb->base)
+		fb->base = (unsigned long) sparc_alloc_io((void *)bwtwo, 0,
+		  ((fb->type.fb_depth * fb->type.fb_height * fb->type.fb_width)/8),
+		  "bwtwo_fbase", bw2_io, 0);
 	if (slot)
 		bwtwo_blank (fb);
 }
