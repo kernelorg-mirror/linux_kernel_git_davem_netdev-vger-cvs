@@ -1,5 +1,5 @@
 /*
- * $Id: ppc_htab.c,v 1.2 1997/08/01 17:45:15 cort Exp $
+ * $Id: ppc_htab.c,v 1.3 1997/08/02 20:57:43 cort Exp $
  * PowerPC hash table management proc entry.  Will show information
  * about the current hash table and will allow changes to it.
  *
@@ -50,7 +50,7 @@ static struct file_operations ppc_htab_operations = {
 /*
  * proc files can do almost nothing..
  */
-struct inode_operations ppc_htab_inode_operations = {
+struct inode_operations proc_ppc_htab_inode_operations = {
     &ppc_htab_operations,  /* default proc file-ops */
     NULL,	    /* create	   */
     NULL,	    /* lookup	   */
@@ -70,13 +70,18 @@ struct inode_operations ppc_htab_inode_operations = {
     NULL	    /* permission  */
 };
 
+
+/*
+ * print some useful info about the hash table.  This function
+ * is _REALLY_ slow (see the nested for loops below) but nothing
+ * in here should be really timing critical. -- Cort
+ */
 static long ppc_htab_read(struct inode * inode, struct file * file,
 			   char * buf, unsigned long nbytes)
 {
 	int n = 0, valid;
 	unsigned int kptes = 0, overflow = 0, uptes = 0;
 	PTE *ptr;
-	char temp[256];
 	struct task_struct *p;
 	
 	if (nbytes < 0)
@@ -89,7 +94,7 @@ static long ppc_htab_read(struct inode * inode, struct file * file,
 	 * due to the way tlb invalidation is handled on the ppc
 	 * -- Cort
 	 */
-	for ( ptr = Hash ; ptr < (PTE *)(Hash+Hash_size) ; ptr++)
+	for ( ptr = Hash ; ptr < (PTE *)(Hash+Hash_size) ; ptr+=sizeof(PTE))
 	{
 		if (ptr->v)
 		{
@@ -112,27 +117,29 @@ static long ppc_htab_read(struct inode * inode, struct file * file,
 			if (ptr->h == 1)
 				overflow++;
 		}
-	}	
-	
-	n += sprintf( temp + n,
+	}
+	n += sprintf( buf,
 		      "Size\t\t: %luKb\n"
-		      "Buckets\t: %lu\n"
-		      "Address\t: %08x\n",
+		      "Buckets\t\t: %lu\n"
+ 		      "Address\t\t: %08lx\n"
+		      "Entries\t\t: %lu\n"
 		      "User ptes\t: %u\n"
 		      "Kernel ptes\t: %u\n"
-		      "Overflows\t\t: %u\n"
+		      "Overflows\t: %u\n"
 		      "Percent full\t: %%%lu\n",
-                      (unsigned long)Hash_size>>10,
-		      (Hash_size/(sizeof(PTE)*8)) >> 10,
+                      (unsigned long)(Hash_size>>10),
+		      (Hash_size/(sizeof(PTE)*8)),
 		      (unsigned long)Hash,
+		      Hash_size/sizeof(PTE),
                       uptes,
 		      kptes,
 		      overflow,
 		      ((kptes+uptes)*100) / (Hash_size/sizeof(PTE))
 		);
-	n = copy_to_user(buf, temp, n+1);	
-	if (n == 0)
-		return -EFAULT;
+	/* if we're trying to read part of the file that isn't there */
+	if ( file->f_pos > n )
+		return -ENOMEM;
+	file->f_pos += n;
 	return n;
 }
 
@@ -143,11 +150,16 @@ static long
 ppc_htab_write(struct inode * inode, struct file * file,
 		const char * buffer, unsigned long count)
 {
+	if ( current->uid != 0 )
+		return -EACCES;
+	else
+		return -ENOSYS;
 	return 0;
 }
 
 
-static long long ppc_htab_lseek(struct inode * inode, struct file * file, 
+static long long
+ppc_htab_lseek(struct inode * inode, struct file * file, 
 				 long long offset, int orig)
 {
     switch (orig) {
@@ -172,7 +184,7 @@ static long long ppc_htab_lseek(struct inode * inode, struct file * file,
 static struct proc_dir_entry proc_root_ppc_htab = {
 	PROC_PPC_HTAB, 8, "ppc_htab",
 	S_IFREG | S_IRUGO, 1, 0, 0,
-	0, &ppc_htab_inode_operations
+	0, &proc_ppc_htab_inode_operations
 };
 #ifdef __powerpc__
 	proc_register(&proc_root, &proc_root_ppc_htab);
