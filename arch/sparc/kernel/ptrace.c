@@ -4,6 +4,9 @@
  *
  * Based upon code written by Ross Biro, Linus Torvalds, Bob Manson,
  * and David Mosberger.
+ *
+ * Added Linux support -miguel (wierd, eh?, the orignal code was meant
+ * to emulate SunOS).
  */
 
 #include <linux/kernel.h>
@@ -250,7 +253,8 @@ static int write_byte(struct task_struct * tsk, unsigned long addr,
  * is a valid errno will mean setting the condition codes to indicate
  * an error return.  This doesn't work, so we have this hook.
  */
-static inline void pt_error_return(struct pt_regs *regs, unsigned long error)
+static inline void
+pt_error_return(struct pt_regs *regs, unsigned long error)
 {
 	regs->u_regs[UREG_I0] = error;
 	regs->psr |= PSR_C;
@@ -258,7 +262,8 @@ static inline void pt_error_return(struct pt_regs *regs, unsigned long error)
 	regs->npc += 4;
 }
 
-static inline void pt_succ_return(struct pt_regs *regs, unsigned long value)
+static inline void
+pt_succ_return(struct pt_regs *regs, unsigned long value)
 {
 	regs->u_regs[UREG_I0] = value;
 	regs->psr &= ~PSR_C;
@@ -266,13 +271,37 @@ static inline void pt_succ_return(struct pt_regs *regs, unsigned long value)
 	regs->npc += 4;
 }
 
+static void
+pt_succ_return_linux(struct pt_regs *regs, unsigned long value, long *addr)
+{
+	int v;
+
+	if ((v = verify_area (VERIFY_WRITE, addr, sizeof (long))))
+		pt_error_return (regs, v);
+	*addr = value;
+	regs->u_regs[UREG_I0] = 0;
+	regs->psr &= ~PSR_C;
+	regs->pc = regs->npc;
+	regs->npc += 4;
+}
+
+static void
+pt_os_succ_return (struct pt_regs *regs, unsigned long val, long *addr)
+{
+	if (current->personality & PER_BSD)
+		pt_succ_return (regs, val);
+	else
+		pt_succ_return_linux (regs, val, addr);
+}
+
 /* Fuck me gently with a chainsaw... */
 static inline void read_sunos_user(struct pt_regs *regs, unsigned long offset,
-				   struct task_struct *tsk)
+				   struct task_struct *tsk, long *addr)
 {
 	struct pt_regs *cregs = tsk->tss.kregs;
 	struct thread_struct *t = &tsk->tss;
-
+	int v;
+	
 	if(offset >= 1024)
 		offset -= 1024; /* whee... */
 	if(offset & ((sizeof(unsigned long) - 1))) {
@@ -281,70 +310,70 @@ static inline void read_sunos_user(struct pt_regs *regs, unsigned long offset,
 	}
 	if(offset >= 16 && offset < 784) {
 		offset -= 16; offset >>= 2;
-		pt_succ_return(regs, *(((unsigned long *)(&t->reg_window[0]))+offset));	
+		pt_os_succ_return(regs, *(((unsigned long *)(&t->reg_window[0]))+offset), addr);
 		return;
 	}
 	if(offset >= 784 && offset < 832) {
 		offset -= 784; offset >>= 2;
-		pt_succ_return(regs, *(((unsigned long *)(&t->rwbuf_stkptrs[0]))+offset));
+		pt_os_succ_return(regs, *(((unsigned long *)(&t->rwbuf_stkptrs[0]))+offset), addr);
 		return;
 	}
 	switch(offset) {
 	case 0:
-		regs->u_regs[UREG_I0] = t->ksp;
+		v = t->ksp;
 		break;
 	case 4:
-		regs->u_regs[UREG_I0] = t->kpc;
+		v = t->kpc;
 		break;
 	case 8:
-		regs->u_regs[UREG_I0] = t->kpsr;
+		v = t->kpsr;
 		break;
 	case 12:
-		regs->u_regs[UREG_I0] = t->uwinmask;
+		v = t->uwinmask;
 		break;
 	case 832:
-		regs->u_regs[UREG_I0] = t->w_saved;
+		v = t->w_saved;
 		break;
 	case 896:
-		regs->u_regs[UREG_I0] = cregs->u_regs[UREG_I0];
+		v = cregs->u_regs[UREG_I0];
 		break;
 	case 900:
-		regs->u_regs[UREG_I0] = cregs->u_regs[UREG_I1];
+		v = cregs->u_regs[UREG_I1];
 		break;
 	case 904:
-		regs->u_regs[UREG_I0] = cregs->u_regs[UREG_I2];
+		v = cregs->u_regs[UREG_I2];
 		break;
 	case 908:
-		regs->u_regs[UREG_I0] = cregs->u_regs[UREG_I3];
+		v = cregs->u_regs[UREG_I3];
 		break;
 	case 912:
-		regs->u_regs[UREG_I0] = cregs->u_regs[UREG_I4];
+		v = cregs->u_regs[UREG_I4];
 		break;
 	case 916:
-		regs->u_regs[UREG_I0] = cregs->u_regs[UREG_I5];
+		v = cregs->u_regs[UREG_I5];
 		break;
 	case 920:
-		regs->u_regs[UREG_I0] = cregs->u_regs[UREG_I6];
+		v = cregs->u_regs[UREG_I6];
 		break;
 	case 924:
 		if(tsk->tss.flags & 0x80000000)
-			regs->u_regs[UREG_I0] = cregs->u_regs[UREG_G1];
+			v = cregs->u_regs[UREG_G1];
 		else
-			regs->u_regs[UREG_I0] = 0;
+			v = 0;
 		break;
 	case 940:
-		regs->u_regs[UREG_I0] = cregs->u_regs[UREG_I0];
+		v = cregs->u_regs[UREG_I0];
 		break;
 	case 944:
-		regs->u_regs[UREG_I0] = cregs->u_regs[UREG_I1];
+		v = cregs->u_regs[UREG_I1];
 		break;
 
 	case 948:
 		/* Isn't binary compatibility _fun_??? */
 		if(cregs->psr & PSR_C)
-			regs->u_regs[UREG_I0] = cregs->u_regs[UREG_I0] << 24;
+			v = cregs->u_regs[UREG_I0] << 24;
 		else
-			regs->u_regs[UREG_I0] = 0;
+			v = 0;
 		break;
 
 		/* Rest of them are completely unsupported. */
@@ -354,9 +383,10 @@ static inline void read_sunos_user(struct pt_regs *regs, unsigned long offset,
 		pt_error_return(regs, EIO);
 		return;
 	}
-	regs->psr &= ~PSR_C;
-	regs->pc = regs->npc;
-	regs->npc += 4;
+	if (current->personality & PER_BSD)
+		pt_succ_return (regs, v);
+	else
+		pt_succ_return_linux (regs, v, addr);
 	return;
 }
 
@@ -430,6 +460,34 @@ failure:
 /* #define ALLOW_INIT_TRACING */
 /* #define DEBUG_PTRACE */
 
+#ifdef DEBUG_PTRACE
+char *pt_rq [] = {
+"TRACEME",
+"PEEKTEXT",
+"PEEKDATA",
+"PEEKUSR",
+"POKETEXT",
+"POKEDATA",
+"POKEUSR",
+"CONT",
+"KILL",
+"SINGLESTEP",
+"SUNATTACH",
+"SUNDETACH",
+"GETREGS",
+"SETREGS",
+"GETFPREGS",
+"SETFPREGS",
+"READDATA",
+"WRITEDATA",
+"READTEXT",
+"WRITETEXT",
+"GETFPAREGS",
+"SETFPAREGS",
+""
+};
+#endif
+
 asmlinkage void do_ptrace(struct pt_regs *regs)
 {
 	unsigned long request = regs->u_regs[UREG_I0];
@@ -440,8 +498,17 @@ asmlinkage void do_ptrace(struct pt_regs *regs)
 	struct task_struct *child;
 
 #ifdef DEBUG_PTRACE
-	printk("do_ptrace: rq=%d pid=%d addr=%08lx data=%08lx addr2=%08lx\n",
-	       (int) request, (int) pid, addr, data, addr2);
+	{
+		char *s;
+
+		if ((request > 0) && (request < 21))
+			s = pt_rq [request];
+		else
+			s = "unknown";
+		
+		printk("do_ptrace: rq=%s(%d) pid=%d addr=%08lx data=%08lx addr2=%08lx\n",
+		       s, (int) request, (int) pid, addr, data, addr2);
+	}
 #endif
 	if(request == PTRACE_TRACEME) {
 		/* are we already being traced? */
@@ -527,12 +594,12 @@ asmlinkage void do_ptrace(struct pt_regs *regs)
 			pt_error_return(regs, -res);
 			return;
 		}
-		pt_succ_return(regs, tmp);
+		pt_os_succ_return(regs, tmp, (long *) data);
 		return;
 	}
 
 	case PTRACE_PEEKUSR:
-		read_sunos_user(regs, addr, child);
+		read_sunos_user(regs, addr, child, (long *) data);
 		return;
 
 	case PTRACE_POKEUSR:
@@ -550,10 +617,6 @@ asmlinkage void do_ptrace(struct pt_regs *regs)
 			return;
 		}
 		vma = find_extend_vma(child, addr);
-		if(vma && request == PTRACE_POKEDATA && (vma->vm_flags & VM_EXEC)) {
-			pt_error_return(regs, EIO);
-			return;
-		}
 		res = write_long(child, addr, data);
 		if(res < 0)
 			pt_error_return(regs, -res);
