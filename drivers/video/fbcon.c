@@ -1634,6 +1634,7 @@ static inline int fbcon_set_font(int unit, struct console_font_op *op)
 	}
     } else if (w <= 24) {
 	for (i = 0; i < op->charcount; i++) {
+	    int j;
 	    for (j = 0; j < h; j++) {
 	        memcpy(p, data, 3);
 		p[3] = 0;
