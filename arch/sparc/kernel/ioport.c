@@ -51,25 +51,26 @@ void *sparc_alloc_io (void *address, void *virtual, int len, char *name,
 {
 	unsigned long vaddr, base_address;
 	unsigned long addr = (unsigned long) address;
-
+	unsigned long offset = (addr & (~PAGE_MASK));
 
 	if (virtual){
 		vaddr = (unsigned long) virtual;
 	} else {
 		vaddr = next_free_region;
 	}
-	
+		
+	len += offset;
 	if (((unsigned long) virtual + len) > (IOBASE_VADDR + IOBASE_LEN)){
 		printk ("alloc_io: Mapping ouside IOBASE area\n");
 		prom_halt ();
 	}
-	if (check_region (vaddr, len)){
+	if (check_region ((vaddr | offset), len)){
 		printk ("alloc_io: 0x%lx is already in use\n", vaddr);
 		prom_halt ();
 	}
 
 	/* Tell Linux resource manager about the mapping */
-	request_region (vaddr, len, name);
+	request_region ((vaddr | offset), len, name);
 
 	base_address = vaddr;
 	/* Do the actual mapping */
@@ -80,7 +81,7 @@ void *sparc_alloc_io (void *address, void *virtual, int len, char *name,
 		if (!virtual)
 			next_free_region += PAGE_SIZE;
 	}
-	return (void *) base_address;
+	return (void *) (base_address | offset);
 }
 
 /* Does DVMA allocations with PAGE_SIZE granulatity.  How this basically
