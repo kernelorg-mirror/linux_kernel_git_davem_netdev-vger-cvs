@@ -192,6 +192,25 @@ __set_origin(unsigned short offset)
  * Hide the cursor from view, during blanking, usually...
  */
 static int cursor_pos = -1;
+
+/* The idea is the following:
+ * we only use the colors in the range 0..15, and we only
+ * setup the palette on that range, so we better keep the
+ * pixel inversion using those colors, that's why we have
+ * those constants below.
+ */
+inline static void
+cursor_reverse (long *dst, int height, const int ints_on_line)
+{
+    int j;
+
+    for (j = 0; j < height; j++){
+	*dst     = ~(*dst)     & 0x0f0f0f0f;
+	*(dst+1) = ~(*(dst+1)) & 0x0f0f0f0f;
+	dst += ints_on_line;
+    }
+}
+
 void
 hide_cursor(void)
 {
@@ -218,44 +237,25 @@ hide_cursor(void)
 		unsigned char *dst;
 		dst = (unsigned char *)((unsigned long)con_fb_base +
 					FBUF_OFFSET(cursor_pos));
-		for(j = 0; j < CHAR_HEIGHT; j++, dst += CHARS_PER_LINE)
-			*dst = ~(0);
+		for(j=0; j < CHAR_HEIGHT; j++, dst+=CHARS_PER_LINE)
+			*dst = ~*dst;
 		break;
 	}
 	case 8: {
 		unsigned long *dst;
-		const    int ipl = ints_per_line;
 		
-		dst = (unsigned long *)((unsigned long)con_fb_base + COLOR_FBUF_OFFSET(cursor_pos));
-		for(j = 0; j < CHAR_HEIGHT; j++, dst += ipl) {
-			*dst = ~(0UL);
-			*(dst + 1) = ~(0UL);
-		}
+		dst = (unsigned long *)((unsigned long)con_fb_base +
+		    COLOR_FBUF_OFFSET(cursor_pos));
+		cursor_reverse (dst, CHAR_HEIGHT, ints_per_line);
 		break;
 	}
 	default:
 		break;
 	}
+	cursor_pos = -1;
 	restore_flags(flags);
 }
 
-/* The idea is the following:
- * we only use the colors in the range 0..15, and we only
- * setup the palette on that range, so we better keep the
- * pixel inversion using those colors, that's why we have
- * those constants below.
- */
-inline static void
-cursor_reverse (long *dst, int height, const int ints_on_line)
-{
-    int j;
-
-    for (j = 0; j < height; j++){
-	*dst     = ~(*dst)     & 0x0f0f0f0f;
-	*(dst+1) = ~(*(dst+1)) & 0x0f0f0f0f;
-	dst += ints_on_line;
-    }
-}
 
 void
 set_cursor(int currcons)
@@ -284,12 +284,12 @@ set_cursor(int currcons)
 
 	idx = (pos - video_mem_base) >> 1;
 	oldpos = cursor_pos;
-	cursor_pos = idx;
 	if (!deccm) {
 		hide_cursor ();
 		restore_flags (flags);
 		return;
 	}
+	cursor_pos = idx;
 	switch (con_depth){
 	case 1: {
 		unsigned char *dst, *opos;
@@ -516,6 +516,7 @@ sun_clear_screen(void)
 		(con_depth * con_height * con_width) / 8);
 	/* also clear out the "shadow" screen memory */
 	memset((char *)video_mem_base, 0, (video_mem_term - video_mem_base));
+	cursor_pos = -1;
 }
 
 void
