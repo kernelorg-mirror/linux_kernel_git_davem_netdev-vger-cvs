@@ -54,6 +54,8 @@ extern __inline__ int hard_smp_processor_id(void)
 	return cpuid;
 }
 
+#define MSG_GIVEUP_FPU 0x0010
+
 #define smp_processor_id() (current->processor)
 
 extern void smp_message_pass(int target, int msg, unsigned long data, int wait);
