@@ -15,7 +15,6 @@
 #ifdef CONFIG_BLK_DEV_INITRD
 #include <linux/blk.h>
 #endif
-#include <linux/pagemap.h>
 
 #include <asm/hwrpb.h>
 #include <asm/pgalloc.h>
@@ -360,13 +359,8 @@ void __init mem_init(void)
 	extern char _text, _etext, _data, _edata;
 	extern char __init_begin, __init_end;
 	extern unsigned long totalram_pages;
-	unsigned long nid, i, num_free_bootmem_pages;
+	unsigned long nid, i;
 	mem_map_t * lmem_map;
-
-	num_free_bootmem_pages = 0;
-	for (nid = 0; nid < numnodes; nid++)
-		num_free_bootmem_pages += count_free_bootmem_node(NODE_DATA(nid));
-	page_cache_init(num_free_bootmem_pages);
 
 	high_memory = (void *) __va(max_mapnr <<PAGE_SHIFT);
 

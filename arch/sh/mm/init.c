@@ -26,7 +26,6 @@
 #endif
 #include <linux/highmem.h>
 #include <linux/bootmem.h>
-#include <linux/pagemap.h>
 
 #include <asm/processor.h>
 #include <asm/system.h>
@@ -140,7 +139,6 @@ void __init paging_init(void)
 void __init mem_init(void)
 {
 	extern unsigned long empty_zero_page[1024];
-	unsigned long num_free_bootmem_pages;
 	int codesize, reservedpages, datasize, initsize;
 	int tmp;
 
@@ -150,12 +148,6 @@ void __init mem_init(void)
 	/* clear the zero-page */
 	memset(empty_zero_page, 0, PAGE_SIZE);
 	__flush_wback_region(empty_zero_page, PAGE_SIZE);
-
-	num_free_bootmem_pages = count_free_bootmem_node(NODE_DATA(0));
-#ifdef CONFIG_DISCONTIGMEM
-	num_free_bootmem_pages += count_free_bootmem_node(NODE_DATA(1));
-#endif
-	page_cache_init(num_free_bootmem_pages);
 
 	/* this will put all low memory onto the freelists */
 	totalram_pages += free_all_bootmem_node(NODE_DATA(0));

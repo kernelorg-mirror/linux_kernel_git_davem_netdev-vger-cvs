@@ -13,7 +13,6 @@
 #include <linux/reboot.h>
 #include <linux/slab.h>
 #include <linux/swap.h>
-#include <linux/pagemap.h>
 
 #include <asm/bitops.h>
 #include <asm/dma.h>
@@ -407,8 +406,6 @@ mem_init (void)
 
 	max_mapnr = max_low_pfn;
 	high_memory = __va(max_low_pfn * PAGE_SIZE);
-
-	page_cache_init(count_free_bootmem());
 
 	totalram_pages += free_all_bootmem();
 

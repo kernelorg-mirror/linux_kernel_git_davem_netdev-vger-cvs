@@ -23,7 +23,6 @@
 #include <linux/init.h>
 #include <linux/bootmem.h>
 #include <linux/blk.h>
-#include <linux/pagemap.h>
 
 #include <asm/segment.h>
 #include <asm/mach-types.h>
@@ -595,7 +594,6 @@ static inline void free_area(unsigned long addr, unsigned long end, char *s)
 void __init mem_init(void)
 {
 	unsigned int codepages, datapages, initpages;
-	unsigned long num_free_bootmem_pages;
 	int i, node;
 
 	codepages = &_etext - &_text;
@@ -610,11 +608,6 @@ void __init mem_init(void)
 	 */
 	if (meminfo.nr_banks != 1)
 		create_memmap_holes(&meminfo);
-
-	num_free_bootmem_pages = 0;
-	for (node = 0; node < numnodes; node++)
-		num_free_bootmem_pages += count_free_bootmem_node(NODE_DATA(node));
-	page_cache_init(num_free_bootmem_pages);
 
 	/* this will put all unused low memory onto the freelists */
 	for (node = 0; node < numnodes; node++) {

@@ -466,8 +466,6 @@ void __init mem_init(void)
 #endif
 	high_memory = (void *) __va(max_low_pfn * PAGE_SIZE);
 
-	page_cache_init(count_free_bootmem());
-
 	/* clear the zero-page */
 	memset(empty_zero_page, 0, PAGE_SIZE);
 

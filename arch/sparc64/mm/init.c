@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.204 2001-11-18 00:12:56 davem Exp $
+/*  $Id: init.c,v 1.205 2001-11-19 19:03:08 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996-1999 David S. Miller (davem@caip.rutgers.edu)
@@ -1583,8 +1583,6 @@ void __init mem_init(void)
 
 	max_mapnr = last_valid_pfn - (phys_base >> PAGE_SHIFT);
 	high_memory = __va(last_valid_pfn << PAGE_SHIFT);
-
-	page_cache_init(count_free_bootmem());
 
 	num_physpages = free_all_bootmem() - 1;
 
