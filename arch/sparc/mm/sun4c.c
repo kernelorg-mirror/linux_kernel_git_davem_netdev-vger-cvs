@@ -1,4 +1,4 @@
-/* $Id: sun4c.c,v 1.128 1996-12-05 17:10:09 ecd Exp $
+/* $Id: sun4c.c,v 1.129 1996-12-06 04:10:03 davem Exp $
  * sun4c.c: Doing in software what should be done in hardware.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -699,6 +699,7 @@ static inline struct sun4c_mmu_entry *sun4c_kernel_strategy(void)
 
 	/* Else free one up. */
 	this_entry = sun4c_kernel_ring.ringhd.prev;
+	sun4c_flush_segment(this_entry->vaddr);
 	sun4c_kernel_unmap(this_entry);
 	free_kernel_entry(this_entry, &sun4c_kernel_ring);
 	return sun4c_kfree_ring.ringhd.next;
@@ -1374,6 +1375,7 @@ static void sun4c_flush_tlb_all(void)
 	savectx = sun4c_get_context();
 	while (sun4c_kernel_ring.num_entries) {
 		next_entry = this_entry->next;
+		sun4c_flush_segment(this_entry->vaddr);
 		for(ctx = 0; ctx < num_contexts; ctx++) {
 			sun4c_set_context(ctx);
 			sun4c_put_segmap(this_entry->vaddr, invalid_segment);

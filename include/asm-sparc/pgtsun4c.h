@@ -1,4 +1,4 @@
-/* $Id: pgtsun4c.h,v 1.29 1996-11-30 12:51:42 ecd Exp $
+/* $Id: pgtsun4c.h,v 1.30 1996-12-06 04:10:10 davem Exp $
  * pgtsun4c.h:  Sun4c specific pgtable.h defines and code.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -70,9 +70,8 @@
 					 _SUN4C_PAGE_WRITE)
 #define SUN4C_PAGE_COPY		__pgprot(_SUN4C_PAGE_PRESENT|_SUN4C_READABLE)
 #define SUN4C_PAGE_READONLY	__pgprot(_SUN4C_PAGE_PRESENT|_SUN4C_READABLE)
-#define SUN4C_PAGE_KERNEL	__pgprot(_SUN4C_READABLE|_SUN4C_PAGE_NOCACHE|\
-					 _SUN4C_WRITEABLE|_SUN4C_PAGE_DIRTY|\
-					 _SUN4C_PAGE_PRIV)
+#define SUN4C_PAGE_KERNEL	__pgprot(_SUN4C_READABLE|_SUN4C_WRITEABLE|\
+					 _SUN4C_PAGE_DIRTY|_SUN4C_PAGE_PRIV)
 
 #ifndef __ASSEMBLY__
 

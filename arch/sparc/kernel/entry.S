@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.123 1996-12-06 01:02:57 ecd Exp $
+/* $Id: entry.S,v 1.124 1996-12-06 04:09:47 davem Exp $
  * arch/sparc/kernel/entry.S:  Sparc trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -947,6 +947,14 @@ C_LABEL(invalid_segment_patch1):
 	ld	[%l4 + 0x04], %l6	! entry = head->prev
 
 	ld	[%l6 + 0x08], %l3	! tmp = entry->vaddr
+
+	! Flush segment from the cache.
+	sethi	%hi((1 << SUN4C_REAL_PGDIR_SHIFT)), %l7
+1:
+	subcc	%l7, 32, %l7
+	bne	1b
+	 sta	%g0, [%l3 + %l7] ASI_FLUSHSEG
+
 	st	%l5, [%l6 + 0x08]	! entry->vaddr = address
 
 	ld	[%l6 + 0x00], %l5	! next = entry->next
