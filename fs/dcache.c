@@ -17,6 +17,7 @@
 #include <linux/mm.h>
 #include <linux/fs.h>
 #include <linux/malloc.h>
+#include <linux/init.h>
 
 /*
  * This is the single most critical data structure when it comes
@@ -331,7 +332,7 @@ int d_path(struct dentry * entry, struct dentry * chroot, char * buf)
 	}
 }
 
-void dcache_init(void)
+__initfunc(void dcache_init(void))
 {
 	int i;
 	struct list_head *d = dentry_hashtable;
