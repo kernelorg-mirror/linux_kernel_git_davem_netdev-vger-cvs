@@ -1061,13 +1061,13 @@ static void cs4231_release(struct inode * inode, struct file * file, struct spar
     /* stop capture here or midlevel? */
     cs4231_chip->perchip_info.record.open = 0;
     if (cs4231_chip->input_dma_handle) {
-      mmu_release_scsi_one((u32)cs4231_chip->input_dma_handle,
+      mmu_release_scsi_one((u32)((unsigned long)cs4231_chip->input_dma_handle),
                            cs4231_chip->input_dma_size, drv->dev->my_bus);
       cs4231_chip->input_dma_handle = 0;
       cs4231_chip->input_dma_size = 0;
     }
     if (cs4231_chip->input_next_dma_handle) {
-      mmu_release_scsi_one((u32)cs4231_chip->input_next_dma_handle,
+      mmu_release_scsi_one((u32) ((unsigned long)cs4231_chip->input_next_dma_handle),
                            cs4231_chip->input_next_dma_size, drv->dev->my_bus);
       cs4231_chip->input_next_dma_handle = 0;
       cs4231_chip->input_next_dma_size = 0;
@@ -1078,13 +1078,13 @@ static void cs4231_release(struct inode * inode, struct file * file, struct spar
     cs4231_chip->perchip_info.play.active =
       cs4231_chip->perchip_info.play.open = 0;
     if (cs4231_chip->output_dma_handle) {
-      mmu_release_scsi_one((u32)cs4231_chip->output_dma_handle,
+      mmu_release_scsi_one((u32) ((unsigned long)cs4231_chip->output_dma_handle),
                            cs4231_chip->output_dma_size, drv->dev->my_bus);
       cs4231_chip->output_dma_handle = 0;
       cs4231_chip->output_dma_size = 0;
     }
     if (cs4231_chip->output_next_dma_handle) {
-      mmu_release_scsi_one((u32)cs4231_chip->output_next_dma_handle,
+      mmu_release_scsi_one((u32) ((unsigned long)cs4231_chip->output_next_dma_handle),
                            cs4231_chip->output_next_dma_size, 
                            drv->dev->my_bus);
       cs4231_chip->output_next_dma_handle = 0;
@@ -1111,7 +1111,7 @@ static void cs4231_playintr(struct sparcaudio_driver *drv)
     cs4231_chip->playlen = cs4231_chip->output_size;
 
   if (cs4231_chip->output_dma_handle) {
-    mmu_release_scsi_one((u32)cs4231_chip->output_dma_handle, 
+    mmu_release_scsi_one((u32) ((unsigned long)cs4231_chip->output_dma_handle), 
                          cs4231_chip->output_dma_size, drv->dev->my_bus);
     cs4231_chip->output_dma_handle = 0;
     cs4231_chip->output_dma_size = 0;
@@ -1175,7 +1175,7 @@ static int cs4231_recintr(struct sparcaudio_driver *drv)
   } 
 
   if (cs4231_chip->input_dma_handle) {
-    mmu_release_scsi_one((u32)cs4231_chip->input_dma_handle, 
+    mmu_release_scsi_one((u32) ((unsigned long)cs4231_chip->input_dma_handle),
                          cs4231_chip->input_dma_size, drv->dev->my_bus);
     cs4231_chip->input_dma_handle = 0;
     cs4231_chip->input_dma_size = 0;
@@ -1192,7 +1192,7 @@ static int cs4231_recintr(struct sparcaudio_driver *drv)
   if ((cs4231_chip->input_ptr && cs4231_chip->input_size > 0) && 
       !(cs4231_chip->perchip_info.record.pause)) {
     cs4231_recclear(cs4231_chip->perchip_info.record.encoding, 
-                    cs4231_chip->input_ptr, cs4231_chip->input_size);
+                    (char *)cs4231_chip->input_ptr, cs4231_chip->input_size);
     cs4231_chip->input_next_dma_handle = (u32*) (unsigned long)
       mmu_get_scsi_one((char *) cs4231_chip->input_ptr, 
                        cs4231_chip->input_size, drv->dev->my_bus);
@@ -1255,13 +1255,13 @@ static void cs4231_stop_output(struct sparcaudio_driver *drv)
   cs4231_chip->output_ptr = NULL;
   cs4231_chip->output_size = 0;
   if (cs4231_chip->output_dma_handle) {
-    mmu_release_scsi_one((u32)cs4231_chip->output_dma_handle,
+    mmu_release_scsi_one((u32) ((unsigned long)cs4231_chip->output_dma_handle),
                          cs4231_chip->output_dma_size, drv->dev->my_bus);
     cs4231_chip->output_dma_handle = 0;
     cs4231_chip->output_dma_size = 0;
   }
   if (cs4231_chip->output_next_dma_handle) {
-    mmu_release_scsi_one((u32)cs4231_chip->output_next_dma_handle,
+    mmu_release_scsi_one((u32) ((unsigned long)cs4231_chip->output_next_dma_handle),
                          cs4231_chip->output_next_dma_size, drv->dev->my_bus);
     cs4231_chip->output_next_dma_handle = 0;
     cs4231_chip->output_next_dma_size = 0;
@@ -1321,13 +1321,13 @@ static void cs4231_stop_input(struct sparcaudio_driver *drv)
   cs4231_chip->input_ptr = NULL;
   cs4231_chip->input_size = 0;
   if (cs4231_chip->input_dma_handle) {
-    mmu_release_scsi_one((u32)cs4231_chip->input_dma_handle,
+    mmu_release_scsi_one((u32) ((unsigned long)cs4231_chip->input_dma_handle),
                          cs4231_chip->input_dma_size, drv->dev->my_bus);
     cs4231_chip->input_dma_handle = 0;
     cs4231_chip->input_dma_size = 0;
   }
   if (cs4231_chip->input_next_dma_handle) {
-    mmu_release_scsi_one((u32)cs4231_chip->input_next_dma_handle,
+    mmu_release_scsi_one((u32) ((unsigned long)cs4231_chip->input_next_dma_handle),
                          cs4231_chip->input_next_dma_size, drv->dev->my_bus);
     cs4231_chip->input_next_dma_handle = 0;
     cs4231_chip->input_next_dma_size = 0;
