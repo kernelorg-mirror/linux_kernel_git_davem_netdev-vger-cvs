@@ -1,5 +1,5 @@
 /*
- *  $Id: init.c,v 1.191 1999/10/02 19:35:04 cort Exp $
+ *  $Id: init.c,v 1.192 1999/10/08 01:56:48 paulus Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -681,6 +681,7 @@ static void __init print_mem_pieces(struct mem_pieces *mp)
 	printk("\n");
 }
 
+#if defined(CONFIG_PREP) || defined(CONFIG_APUS) || defined(CONFIG_PPC_ALL)
 /*
  * Add some memory to an array of pieces
  */
@@ -695,6 +696,7 @@ append_mem_piece(struct mem_pieces *mp, unsigned start, unsigned size)
 	rp->address = start;
 	rp->size = size;
 }
+#endif
 
 #ifndef CONFIG_8xx
 static void hash_init(void);
