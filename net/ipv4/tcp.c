@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp.c,v 1.159 2000-01-23 03:59:09 davem Exp $
+ * Version:	$Id: tcp.c,v 1.160 2000-01-24 18:40:32 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -1027,7 +1027,6 @@ out:
 	TCP_CHECK_TIMER(sk);
 out_unlock:
 	release_sock(sk);
-	tcp_push_pending_frames(sk, tp);
 	return err;
 }
 
