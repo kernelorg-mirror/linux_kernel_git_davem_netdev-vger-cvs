@@ -122,7 +122,7 @@ C_LABEL(trap_low):
 	RESTORE_ALL
 
 
-#ifdef CONFIG_BLK_DEV_SUNFD
+#ifdef CONFIG_BLK_DEV_FD
 	.align	4
 	.globl	C_LABEL(floppy_hardint)
 C_LABEL(floppy_hardint):
@@ -161,7 +161,7 @@ next_byte:
 	 sub	%l6, 0x1, %l6
 
 	/* Ok, actually read this byte */
-	ldub	[%l3 + 0x1], %l7
+	ldub	[%l3 + 1], %l7
 	orcc	%g0, %l6, %g0
 	stb	%l7, [%l4]
 	bne	next_byte
@@ -174,7 +174,7 @@ floppy_write:
 	/* Ok, actually write this byte */
 	ldub	[%l4], %l7
 	orcc	%g0, %l6, %g0
-	stb	%l7, [%l3 + 0x1]
+	stb	%l7, [%l3 + 1]
 	bne	next_byte
 	 add	%l4, 0x1, %l4
 
@@ -236,9 +236,8 @@ floppy_dosoftint:
 	rd	%wim, %l3
 	SAVE_ALL
 
-	/* Set a reasonable PIL. */
-	andn	%l0, PSR_PIL, %l4
-	or	%l4, (11 << 8), %l4
+	/* Set all IRQs off. */
+	or	%l0, PSR_PIL, %l4
 	wr	%l4, 0x0, %psr
 	wr	%l4, PSR_ET, %psr
 	WRITE_PAUSE
@@ -249,7 +248,7 @@ floppy_dosoftint:
 
 	RESTORE_ALL
 	
-#endif /* (CONFIG_BLK_DEV_SUNFD) */
+#endif /* (CONFIG_BLK_DEV_FD) */
 
 	/* Bad trap handler */
 	.globl	bad_trap_handler
@@ -724,6 +723,7 @@ C_LABEL(sys_fork):
 	 nop
 	
 	/* Whee, kernel threads! */
+	.globl	C_LABEL(sys_clone)
 C_LABEL(sys_clone):
 	/* Save the kernel state as of now. */
 	FLUSH_ALL_KERNEL_WINDOWS;
