@@ -30,25 +30,28 @@ static long next_free_region = IOBASE_VADDR;
  * Returns:
  *  The virtual address where the mapping actually took place.
  */
-
+#define DEBUG_SPARC_ALLOC_IO
 void *sparc_alloc_io (void *address, void *virtual, int len, char *name)
 {
-	long vaddr, base_address;
-	long addr = (long) address;
+	unsigned long vaddr, base_address;
+	unsigned long addr = (unsigned long) address;
+
+	printk("sparc_alloc_io: address %p virtual %p len %d name %s\n",
+	       address, virtual, len, name);
 
 	if (virtual){
 #ifdef DEBUG_SPARC_ALLOC_IO
 		printk ("HARD CODED: ");
 #endif
-		vaddr = (long) virtual;
+		vaddr = (unsigned long) virtual;
 	} else {
 		vaddr = next_free_region;
 	}
 #ifdef DEBUG_SPARC_ALLOC_IO
-	printk ("Mapping obio 0x%x at virtual 0x%lx\n", address, vaddr);
+	printk ("Mapping obio %p at virtual %p\n", address, vaddr);
 #endif
 	
-	if (((long) virtual + len) > (IOBASE_VADDR + IOBASE_LEN)){
+	if (((unsigned long) virtual + len) > (IOBASE_VADDR + IOBASE_LEN)){
 		printk ("alloc_io: warning mapping ouside IOBASE area\n");
 		prom_halt ();
 	}
