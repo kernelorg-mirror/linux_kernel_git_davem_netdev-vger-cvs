@@ -137,9 +137,10 @@ start_ldr:
 	andc	r1,r1,r2
 /* Run loader */
 #ifdef CONFIG_MBX
+	mr	r3, r11
         mr      r21, r11
-        bl      serial_init             /* Init MBX serial port */
-        mr      r11, r21
+	bl      serial_init		/* Init MBX serial port */
+	mr      r11, r21
 	lis	r8,start@h
 	ori	r8,r8,start@l
 	li	r9,end@h
