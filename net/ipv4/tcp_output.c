@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_output.c,v 1.54 1998-03-09 03:00:42 davem Exp $
+ * Version:	$Id: tcp_output.c,v 1.55 1998-03-09 06:49:32 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -45,7 +45,6 @@ static __inline__ void clear_delayed_acks(struct sock * sk)
 	struct tcp_opt *tp = &(sk->tp_pinfo.af_tcp);
 
 	tp->delayed_acks = 0;
-	sk->ack_backlog = 0;
 	tcp_clear_xmit_timer(sk, TIME_DACK);
 }
 
@@ -444,6 +443,7 @@ unsigned short tcp_select_window(struct sock *sk)
 	int free_space = sock_rspace(sk) / 2;
 	int window, cur_win;
 
+	free_space = (sk->rcvbuf - atomic_read(&sk->rmem_alloc)) / 2;
 	if (tp->window_clamp) {
 		free_space = min(tp->window_clamp, free_space);
 		mss = min(tp->window_clamp, mss);
@@ -456,10 +456,7 @@ unsigned short tcp_select_window(struct sock *sk)
 		printk("tcp_select_window: sk->mss fell to 0.\n");
 	}
 	
-	/* compute the actual window i.e.
-	 * old_window - received_bytes_on_that_win
-	 */
-	cur_win = tp->rcv_wnd - (tp->rcv_nxt - tp->rcv_wup);
+	cur_win = tcp_receive_window(tp);
 	window  = tp->rcv_wnd;
 
 	if (cur_win < 0) {
@@ -829,11 +826,15 @@ void tcp_send_delayed_ack(struct sock * sk, int max_timeout)
 	now = jiffies;
 	timeout = tp->ato;
 
-	if (timeout > max_timeout ||
-	    ((tp->rcv_nxt - tp->rcv_wup) > (sk->mss << 2)))
+	if ((tp->rcv_nxt - tp->rcv_wup) > (sk->mss << 1)) {
+		/* At least 2 full frames were sent, ack it now. */
 		timeout = now;
-	else
+	} else {
+		/* Stay within the limit we were given */
+		if (timeout > max_timeout)
+			timeout = max_timeout;
 		timeout += now;
+	}
 
 	/* Use new timeout only if there wasn't a older one earlier. */
 	if (!del_timer(&tp->delack_timer) || timeout < tp->delack_timer.expires)

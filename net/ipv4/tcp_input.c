@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_input.c,v 1.72 1998-03-08 05:56:37 davem Exp $
+ * Version:	$Id: tcp_input.c,v 1.73 1998-03-09 06:49:30 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -91,33 +91,30 @@ static void tcp_delack_estimator(struct tcp_opt *tp)
 	int m;
 
 	/* Delayed ACK time estimator. */
-	
 	m = jiffies - tp->lrcvtime;
-
 	tp->lrcvtime = jiffies;
 
-	if (m < 0)
-		return;
-
-	/* if the mesured value is bigger than
-	 * twice the round trip time ignore it.
-	 */
-	if ((m << 2) <= tp->srtt) {
+	/* Do we have a measurement yet? */
+	if (tp->ato != 0) {
 		m -= (tp->iat >> 3);
 		tp->iat += m;
-
-		if (m <0)
+		if (m < 0)
 			m = -m;
-
 		m -= (tp->iat_mdev >> 2);
 		tp->iat_mdev += m;
+	} else {
+		tp->iat = (m << 3);
+		tp->iat_mdev = (m << 2);
+	}
+	tp->ato = (tp->iat >> 3) + (tp->iat_mdev >> 2);
 
-		tp->ato = (tp->iat >> 3) + (tp->iat_mdev >> 2);
+	/* Never delay an ACK quicker than 1/50th of a second. */
+	if (tp->ato < HZ/50)
+		tp->ato = HZ/50;
 
-		if (tp->ato < HZ/50)
-			tp->ato = HZ/50;
-	} else
-		tp->ato = 0;
+	/* Never delay an ACK longer than the current retransmit timeout. */
+	if (tp->ato > tp->rto)
+		tp->ato = tp->rto;
 }
 
 /* Called to compute a smoothed rtt estimate. The data fed to this
@@ -1369,15 +1366,8 @@ int tcp_rcv_established(struct sock *sk, struct sk_buff *skb,
 			sk->data_ready(sk, 0);
 			tcp_delack_estimator(tp);
 
-#if 1
 			tp->delayed_acks++;
 			__tcp_ack_snd_check(sk);
-#else
-			if (tp->delayed_acks++ == 0)
-				tcp_send_delayed_ack(sk, HZ/2);
-			else
-				tcp_send_ack(sk);
-#endif
 			return 0;
 		}
 	}

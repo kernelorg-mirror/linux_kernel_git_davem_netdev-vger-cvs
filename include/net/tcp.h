@@ -552,32 +552,39 @@ struct tcp_sl_timer {
 
 extern struct tcp_sl_timer tcp_slt_array[TCP_SLT_MAX];
  
-/*
- * FIXME: this method of choosing when to send a window update
- * does not seem correct to me. -- erics
+/* Compute the actual receive window we are currently advertising. */
+static __inline__ int tcp_receive_window(struct tcp_opt *tp)
+{
+	return tp->rcv_wup - (tp->rcv_nxt - tp->rcv_wnd);
+}
+
+/* See if we can advertise non-zero, and if so how much we
+ * can increase our advertisement.  If it becomes more than
+ * twice what we are talking about right now, return true.
  */
 static __inline__ unsigned short tcp_raise_window(struct sock *sk)
 {
 	struct tcp_opt *tp = &sk->tp_pinfo.af_tcp;
-	long cur_win;
+	int space_avail;
+	int mss = sk->mss;
 	int res = 0;
 	
-	/* 
-         * compute the actual window i.e. 
-         * old_window - received_bytes_on_that_win
-	 */
+	space_avail = (sk->rcvbuf - atomic_read(&sk->rmem_alloc)) / 2;
+	if(tp->window_clamp) {
+		space_avail = min(tp->window_clamp, space_avail);
+		mss = min(tp->window_clamp, mss);
+	}
+	if(mss < 1)
+		mss = 1;
+	if(!((space_avail < (sk->rcvbuf>>2)) && (space_avail < mss << 1))) {
+		int goal_window = (tcp_receive_window(tp) << 1);
+		int new_window = tp->rcv_wnd;
 
-	cur_win = tp->rcv_wup - (tp->rcv_nxt - tp->rcv_wnd);
+		if((new_window <= space_avail - mss) &&
+		   ((space_avail/mss)*mss) >= goal_window)
+			res = 1;
+	}
 
-
-	/*
-	 *	We need to send an ack right away if
-	 *	our rcv window is blocking the sender and 
-	 *	we have more free space to offer.
-	 */
-
-	if (cur_win < (sk->mss << 1))
-		res = 1;
 	return res;
 }
 
@@ -899,13 +906,13 @@ static inline int tcp_timer_is_set(struct sock *sk, int what)
 
 	switch (what) {
 	case TIME_RETRANS:
-		return tp->retransmit_timer.next != NULL;
+		return tp->retransmit_timer.prev != NULL;
 		break;
 	case TIME_DACK:
-		return tp->delack_timer.next != NULL;
+		return tp->delack_timer.prev != NULL;
 		break;
 	case TIME_PROBE0:
-		return tp->probe_timer.next != NULL;
+		return tp->probe_timer.prev != NULL;
 		break;	
 	default:
 		printk(timer_bug_msg);
