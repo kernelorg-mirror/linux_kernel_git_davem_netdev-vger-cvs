@@ -412,9 +412,6 @@ lance_rx (struct device *dev)
 	rd->rmd1_bits = LE_R1_OWN;
 	lp->rx_new = (lp->rx_new + 1) & RX_RING_MOD_MASK;
     }
-#if 0
-    printk ("[%d]", i);
-#endif
 #endif
     return 0;
 }
@@ -508,29 +505,6 @@ lance_interrupt (int irq, struct pt_regs *regs)
     dev->interrupt = 0;
 }
 
-#ifdef test_lance_send
-char  my_first_arp [] = {
-    0xff, 0xff, 0xff, 0xff, 0xff, 0xff, /* destination address */
-    0x08, 0x00, 0x20, 0x11, 0x47, 0xae, /* platypus address */
-    0x08, 0x06, 0x00, 0x01, 0x08, 0x00,  /* ARP id, hard type = ethernet, prot_type = IP */
-    0x06, 0x04,                         /* hard size, prot size */
-    0x00, 0x01,                         /* ARP request */
-    0x08, 0x00, 0x20, 0x11, 0x47, 0xae, /* Sender ethernet address = platypus */
-    0x84, 0xf8, 0x1d, 0xc9,             /* Sender IP address = platypus */
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x84, 0xf8, 0x1d, 0x02,             /* ask for 132.248.29.2 */
-    0xff, 0xff, 0xff, 0xff, 0xff, 0xff, /* destination address */
-    0x08, 0x00, 0x20, 0x11, 0x47, 0xae, /* platypus address */
-    0x08, 0x06, 0x00, 0x01, 0x08, 0x00, /* ARP id, hard type = ethernet, prot_type = IP */
-    0x06, 0x04,                         /* hard size, prot size */
-    0x00, 0x01,                         /* ARP request */
-    0x08, 0x00, 0x20, 0x11, 0x47, 0xae, /* Sender ethernet address = platypus */
-    0x84, 0xf8, 0x1d, 0xc9,             /* Sender IP address = platypus */
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x84, 0xf8, 0x1d, 0x02              /* ask for 132.248.29.2 */
-};
-#endif
-
 struct device *last_dev = 0;
 
 static int
@@ -560,16 +534,6 @@ lance_open (struct device *dev)
     dev->start = 1;
 
     status = init_restart_lance (lp);
-
-#if test_lance_send
-    printk ("Sizeof ARP packet = %d\n", sizeof (my_first_arp));
-    ib->btx_ring [0].length = (-sizeof (my_first_arp)) | 0xf000;
-    ib->btx_ring [0].misc = 0;
-    memcpy ((char *) &(ib->tx_buf [0][0]), my_first_arp, sizeof (my_first_arp));
-    ib->btx_ring [0].tmd1_bits = LE_T1_OWN | LE_T1_SOP | LE_T1_EOP;
-    ll->rap = LE_CSR0;
-    printk ("CSR0=%4.4x\n", ll->rdp);
-#endif
 
     /* To emulate SunOS, we add a route to the local network */
     ip_rt_add (RTF_UP,
@@ -607,7 +571,9 @@ inline static int lance_reset (struct device *dev)
     /* Stop the lance */
     ll->rdp = LE_CSR0;
     ll->rap = LE_C0_STOP;
+#ifdef DEBUG_DRIVER
     printk ("Lance stopped: csr0=%4.4x\n", ll->rdp);
+#endif
     lance_init_ring (dev);
     load_csrs (lp);
     dev->trans_start = jiffies;
@@ -615,7 +581,9 @@ inline static int lance_reset (struct device *dev)
     dev->start = 1;
     dev->tbusy = 0;
     status = init_restart_lance (lp);
+#ifdef DEBUG_DRIVER
     printk ("Lance restart=%d\n", status);
+#endif
 }
 
 static int lance_start_xmit (struct sk_buff *skb, struct device *dev)
@@ -652,20 +620,21 @@ static int lance_start_xmit (struct sk_buff *skb, struct device *dev)
 	return 0;
     }
     /* Block a timer-based transmit from overlapping. */
+#ifdef OLD_METHOD
     dev->tbusy = 1;
-    /*
+#else
     if (set_bit (0, (void *) &dev->tbusy) != 0){
 	printk ("Transmitter access conflict.\n");
 	return -1;
     }
-  */
+#endif
     skblen = skb->len;
 
     if (!TX_BUFFS_AVAIL){
 	return -1;
     }
 
-#if packet_dump
+#ifdef DEBUG_DRIVER
     /* dump the packet */
     for (i = 0; i < 64; i++){
 	if ((i % 16) == 0) printk ("\n");
@@ -676,9 +645,6 @@ static int lance_start_xmit (struct sk_buff *skb, struct device *dev)
     entry = lp->tx_new & TX_RING_MOD_MASK;
     ib->btx_ring [entry].length = (-len) | 0xf000;
     ib->btx_ring [entry].misc = 0;
-#if test_lance_send
-    memcpy ((char *) &(ib->tx_buf [entry][0]), my_first_arp, sizeof (my_first_arp));
-#endif
     
     memcpy ((char *)&ib->tx_buf [entry][0], skb->data, skblen);
 
@@ -735,32 +701,6 @@ lance_set_multicast (struct device *dev, int num_addrs, void *addrs)
 #endif
 }
 
-#if 0
-void
-lance_bootup_spurious_irq(void)
-{
-    static int spurious_count = 0;
-    struct linux_sbus *bus;
-    struct linux_sbus_device *sdev = 0;
-    static int found = 0;
-    
-    if (spurious_count++ == 1){
-	printk ("Could not stop spurious bootup interrupts from lance chip.\n"
-		"halting...");
-	prom_halt ();
-    }
-
-    /* Search the Lance node on the PROM */
-    lance_node = ..... sbus_node = prom_getchild (prom_node_root);
-    
-    if (!found){
-	printk ("Lance: Got spurious interrupt from an unknown source\n");
-	prom_halt ();
-    }
-    prom_getintdefault (lance_node, 
-}
-#endif
-    
 int sparc_lance_probe (struct device *dev)
 {
     static unsigned version_printed = 0;
@@ -771,7 +711,7 @@ int sparc_lance_probe (struct device *dev)
     struct lance_private *lp;
     volatile struct lance_regs *ll;
 
-#ifdef testit
+#ifdef DEBUG_DRIVER
     printk ("Lance probe...0x%p\n", SBus_chain);
 #endif
     for_each_sbus (bus){
@@ -834,35 +774,6 @@ int sparc_lance_probe (struct device *dev)
     dev->irq = (unsigned char) sdev->irqs [0].pri;
     dev->dma = 0;
     ether_setup (dev);
-
-
-#ifdef FAKE_INFORMATION
-    /* We don't have ifconfig nor route, so fake some information */
-
-#define HOST_IP         0x84f81dc9
-#define HOST_DEF_ROUTE  0x84f81dfe
-#define HOST_NETMASK    0xffffff00
-#define THE_NET         (HOST_IP & HOST_NETMASK)
-    
-    /* The ifconfig thingy */
-    dev->family = AF_INET;
-    dev->pa_addr = HOST_IP;
-    dev->pa_mask = ip_get_mask (dev->pa_addr);
-    dev->pa_brdaddr = dev->pa_addr | ~dev->pa_mask;
-    lance_open (dev);
-
-    /* The 1 below is IFF_UP */
-    dev->flags = dev->flags | 1;
-    
-    /* a local route, so that icmp will be able to reply */
-    ip_rt_add (RTF_UP,                /* flags */
-	       THE_NET, HOST_NETMASK,             /* dest/mask */
-	       0, dev, dev->mtu, 0, 0);
-
-    ip_rt_add (RTF_UP,
-	       0x0, 0, /* dest/mask */
-	       HOST_DEF_ROUTE, dev, 1500, 0, 1);
-#endif
     
     return 0;
 }
