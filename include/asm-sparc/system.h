@@ -76,10 +76,8 @@ do { __asm__ __volatile__( \
 extern void sparc_switch_to(void *new_task);
 
 #define switch_to(p) do { \
-			    flush_user_windows(); \
-			    printk("setting current to p\n"); \
-			    sparc_switch_to(p); \
-			} while (0)
+				  sparc_switch_to(p); \
+		  } while (0)
 
 
 /* Changing the PIL on the sparc is a bit hairy. I'll figure out some
