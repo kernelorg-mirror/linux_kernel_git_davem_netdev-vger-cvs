@@ -6,6 +6,8 @@
  *	Pedro Roque		<roque@di.fc.ul.pt>
  *	Ian P. Morris		<I.P.Morris@soton.ac.uk>
  *
+ *	$Id: ip6_input.c,v 1.3 1997-03-17 08:16:49 davem Exp $
+ *
  *	Based in linux/net/ipv4/ip_input.c
  *
  *	This program is free software; you can redistribute it and/or

@@ -5,6 +5,8 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>
  *
+ *	$Id: icmp.c,v 1.7 1997-03-17 08:16:45 davem Exp $
+ *
  *	Based on net/ipv4/icmp.c
  *
  *	RFC 1885
