@@ -1,4 +1,4 @@
-/*  $Id: signal.c,v 1.69 1997-01-17 14:52:54 davem Exp $
+/*  $Id: signal.c,v 1.70 1997-01-19 16:51:59 ecd Exp $
  *  linux/arch/sparc/kernel/signal.c
  *
  *  Copyright (C) 1991, 1992  Linus Torvalds
@@ -125,6 +125,34 @@ asmlinkage void do_sigsuspend (struct pt_regs *regs)
 	unlock_kernel();
 }
 
+
+static inline void
+restore_fpu_state(struct pt_regs *regs, struct new_signal_frame *sf)
+{
+#ifdef __SMP__
+	if (current->flags & PF_USEDFPU)
+		regs->psr &= ~PSR_EF;
+#else
+	if (current == last_task_used_math) {
+		last_task_used_math = 0;
+		regs->psr &= ~PSR_EF;
+	}
+#endif
+	current->used_math = 1;
+	current->flags &= ~PF_USEDFPU;
+
+	copy_from_user(&current->tss.float_regs[0], &sf->info.si_float_regs[0],
+		       (sizeof(unsigned long) * 64));
+	__get_user(current->tss.fsr, &sf->info.si_fsr);
+	__get_user(current->tss.fpqdepth, &sf->info.si_fpqdepth);
+	current->tss.fpqdepth &= ~0x80000000;
+	if (current->tss.fpqdepth != 0)
+		copy_from_user(&current->tss.fpqueue[0],
+			       &sf->info.si_fpqueue[0],
+			       ((sizeof(unsigned long) +
+			       (sizeof(unsigned long *)))*16));
+}
+
 void do_new_sigreturn (struct pt_regs *regs)
 {
 	struct new_signal_frame *sf;
@@ -132,6 +160,7 @@ void do_new_sigreturn (struct pt_regs *regs)
 	
 	lock_kernel();
 	sf = (struct new_signal_frame *) regs->u_regs [UREG_FP];
+
 	/* 1. Make sure we are not getting garbage from the user */
 	if (verify_area (VERIFY_READ, sf, sizeof (*sf))){
 		do_exit (SIGSEGV);
@@ -154,27 +183,13 @@ void do_new_sigreturn (struct pt_regs *regs)
 	up_psr = regs->psr;
 	copy_from_user(regs, &sf->info.si_regs, sizeof (struct pt_regs));
 
-	/* User can only change condition codes and FPU enabling in the %psr. */
-	regs->psr = (up_psr & ~(PSR_ICC | PSR_EF)) | (regs->psr & (PSR_ICC | PSR_EF));
+	/* User can only change condition codes and FPU enabling in %psr. */
+	regs->psr = (up_psr & ~(PSR_ICC | PSR_EF))
+		  | (regs->psr & (PSR_ICC | PSR_EF));
 	
-	if (regs->psr & PSR_EF) {
-		regs->psr &= ~(PSR_EF);
-#ifndef __SMP__
-		if(current == last_task_used_math)
-			last_task_used_math = 0;
-#endif
-		current->used_math = 1;
-		current->flags &= ~(PF_USEDFPU);
+	if (sf->info.si_fpqdepth & 0x80000000)
+		restore_fpu_state(regs, sf);
 
-		/* Copy signal FPU state into thread struct FPU state. */
-		copy_from_user(&current->tss.float_regs[0], &sf->info.si_float_regs[0],
-			       (sizeof(unsigned long) * 64));
-		__get_user(current->tss.fsr, &sf->info.si_fsr);
-		__get_user(current->tss.fpqdepth, &sf->info.si_fpqdepth);
-		if(current->tss.fpqdepth != 0)
-		  copy_from_user(&current->tss.fpqueue[0], &sf->info.si_fpqueue[0],
-				 ((sizeof(unsigned long)+(sizeof(unsigned long *)))*16));
-	}
 	__get_user(mask, &sf->info.si_mask);
 	current->blocked = (mask & _BLOCKABLE);
 out:
@@ -305,7 +320,38 @@ setup_frame(struct sigaction *sa, unsigned long pc, unsigned long npc,
 	regs->npc = (regs->pc + 4);
 }
 
-/* To align the structure properly. */
+
+static inline void
+save_fpu_state(struct pt_regs *regs, struct new_signal_frame *sf)
+{
+#ifdef __SMP__
+	if (current->flags & PF_USEDFPU) {
+		put_psr(get_psr() | PSR_EF);
+		fpsave(&current->tss.float_regs[0], &current->tss.fsr,
+		       &current->tss.fpqueue[0], &current->tss.fpqdepth);
+		regs->psr &= ~(PSR_EF);
+		current->flags &= ~(PF_USEDFPU);
+	}
+#else
+	if (current == last_task_used_math) {
+		put_psr(get_psr() | PSR_EF);
+		fpsave(&current->tss.float_regs[0], &current->tss.fsr,
+		       &current->tss.fpqueue[0], &current->tss.fpqdepth);
+		last_task_used_math = 0;
+		regs->psr &= ~(PSR_EF);
+	}
+#endif
+	copy_to_user(&sf->info.si_float_regs[0], &current->tss.float_regs[0],
+		     (sizeof(unsigned long) * 64));
+	__put_user(current->tss.fsr, &sf->info.si_fsr);
+	__put_user(current->tss.fpqdepth | 0x80000000, &sf->info.si_fpqdepth);
+	if (current->tss.fpqdepth != 0)
+		copy_to_user(&sf->info.si_fpqueue[0], &current->tss.fpqueue[0],
+			     ((sizeof(unsigned long) +
+			     (sizeof(unsigned long *)))*16));
+	current->used_math = 0;
+}
+
 
 static inline void
 new_setup_frame(struct sigaction *sa, struct pt_regs *regs, int signo, unsigned long oldmask)
@@ -323,57 +369,21 @@ new_setup_frame(struct sigaction *sa, struct pt_regs *regs, int signo, unsigned 
 	}
 
 	if (current->tss.w_saved != 0){
-		printk ("%s[%d]: Invalid user stack frame for signal delivery.\n",
-			current->comm, current->pid);
+		printk ("%s [%d]: Invalid user stack frame for "
+			"signal delivery.\n", current->comm, current->pid);
 		do_exit (SIGILL);
 		return;
 	}
 
 	/* 2. Save the current process state */
 	copy_to_user(&sf->info.si_regs, regs, sizeof (struct pt_regs));
-#ifdef __SMP__
-	if(current->flags & PF_USEDFPU) {
-		put_psr(get_psr() | PSR_EF);
-		fpsave(&current->tss.float_regs[0], &current->tss.fsr,
-		       &current->tss.fpqueue[0], &current->tss.fpqdepth);
 
-		/* Save a copy into signal frame as well. */
-		copy_to_user(&sf->info.si_float_regs[0], &current->tss.float_regs[0],
-			     (sizeof(unsigned long) * 64));
-		__put_user(current->tss.fsr, &sf->info.si_fsr);
-		__put_user(current->tss.fpqdepth, &sf->info.si_fpqdepth);
-		if(current->tss.fpqdepth != 0)
-		    copy_to_user(&sf->info.si_fpqueue[0], &current->tss.fpqueue[0],
-				 ((sizeof(unsigned long)+(sizeof(unsigned long *)))*16));
-
-		regs->psr &= ~(PSR_EF);
-		current->flags &= ~(PF_USEDFPU);
-	}
-#else
-	if(current == last_task_used_math) {
-		put_psr(get_psr() | PSR_EF);
-		fpsave(&current->tss.float_regs[0], &current->tss.fsr,
-		       &current->tss.fpqueue[0], &current->tss.fpqdepth);
-
-		/* Save a copy into signal frame as well. */
-		copy_to_user(&sf->info.si_float_regs[0], &current->tss.float_regs[0],
-			     (sizeof(unsigned long) * 64));
-		__put_user(current->tss.fsr, &sf->info.si_fsr);
-		__put_user(current->tss.fpqdepth, &sf->info.si_fpqdepth);
-		if(current->tss.fpqdepth != 0)
-		    copy_to_user(&sf->info.si_fpqueue[0], &current->tss.fpqueue[0],
-				 ((sizeof(unsigned long)+(sizeof(unsigned long *)))*16));
-
-		last_task_used_math = NULL;
-		regs->psr &= ~(PSR_EF);
-	}
-#endif
-
-	/* This new thread of control has not used the FPU. */
-	current->used_math = 0;
+	if (current->used_math)
+		save_fpu_state(regs, sf);
 
 	__put_user(oldmask, &sf->info.si_mask);
-	copy_to_user(sf, (char *) regs->u_regs [UREG_FP], sizeof (struct reg_window));
+	copy_to_user(sf, (char *) regs->u_regs [UREG_FP],
+		     sizeof (struct reg_window));
 	
 	/* 3. return to kernel instructions */
 	__put_user(0x821020d8, &sf->insns [0]); /* mov __NR_sigreturn,%g1 */
@@ -392,6 +402,7 @@ new_setup_frame(struct sigaction *sa, struct pt_regs *regs, int signo, unsigned 
 	/* Flush instruction space. */
 	flush_sig_insns(current->mm, (unsigned long) &(sf->insns[0]));
 }
+
 
 /* Setup a Solaris stack frame */
 static inline void
