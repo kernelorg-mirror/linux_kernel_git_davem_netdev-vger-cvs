@@ -72,7 +72,6 @@ zvmlinux.initrd: zvmlinux
 
 zImage: zvmlinux
 	ln -sf zvmlinux zImage
-	bintosrec zImage > /tftpboot/zics.rpx
 
 zImage.initrd: zvmlinux.initrd
 	ln -sf zvmlinux.initrd zImage.initrd
