@@ -35,6 +35,7 @@ extern void (*_flush_page_to_ram)(struct page * page);
 
 #define flush_cache_all()		do { } while(0)
 #define flush_dcache_page(page)		do { } while (0)
+#define flush_argenv_page(page)		do { } while (0)
 
 #ifndef CONFIG_CPU_R10000
 #define flush_cache_mm(mm)		_flush_cache_mm(mm)

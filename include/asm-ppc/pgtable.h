@@ -89,6 +89,7 @@ extern void __flush_page_to_ram(unsigned long page_va);
 extern void flush_page_to_ram(struct page *page);
 
 #define flush_dcache_page(page)			do { } while (0)
+#define flush_argenv_page(page)			do { } while (0)
 
 extern unsigned long va_to_phys(unsigned long address);
 extern pte_t *va_to_pte(unsigned long address);

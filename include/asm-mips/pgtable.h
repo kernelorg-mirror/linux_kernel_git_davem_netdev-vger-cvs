@@ -40,6 +40,7 @@ extern void (*_flush_icache_page)(struct vm_area_struct *vma,
                                   struct page *page);
 
 #define flush_dcache_page(page)			do { } while (0)
+#define flush_argenv_page(page)			do { } while (0)
 
 #define flush_cache_all()		_flush_cache_all()
 #define __flush_cache_all()		___flush_cache_all()

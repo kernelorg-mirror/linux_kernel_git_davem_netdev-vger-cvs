@@ -234,6 +234,8 @@ flush_dcache_page (struct page *page)
 	clear_bit(PG_arch_1, &page->flags);
 }
 
+#define flush_argenv_page(page)                 flush_dcache_page(page)
+
 static inline void
 clear_user_page (void *addr, unsigned long vaddr, struct page *page)
 {

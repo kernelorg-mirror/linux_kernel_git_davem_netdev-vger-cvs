@@ -1,4 +1,4 @@
-/* $Id: pgalloc.h,v 1.13 2001-07-17 16:17:33 anton Exp $ */
+/* $Id: pgalloc.h,v 1.14 2001-10-17 22:33:36 davem Exp $ */
 #ifndef _SPARC_PGALLOC_H
 #define _SPARC_PGALLOC_H
 
@@ -88,6 +88,7 @@ BTFIXUPDEF_CALL(void, flush_sig_insns, struct mm_struct *, unsigned long)
 extern void flush_page_to_ram(struct page *page);
 
 #define flush_dcache_page(page)			do { } while (0)
+#define flush_argenv_page(page)			do { } while (0)
 
 extern struct pgtable_cache_struct {
 	unsigned long *pgd_cache;

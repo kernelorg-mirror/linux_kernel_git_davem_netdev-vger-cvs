@@ -19,6 +19,7 @@
 #define clean_dcache_range(start,end)		do { } while (0)
 #define flush_dcache_range(start,end)		do { } while (0)
 #define flush_dcache_page(page)			do { } while (0)
+#define flush_argenv_page(page)			do { } while (0)
 #define clean_dcache_entry(_s)      do { } while (0)
 #define clean_cache_entry(_start)		do { } while (0)
 

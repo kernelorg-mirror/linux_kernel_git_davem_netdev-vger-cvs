@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.135 2001-10-13 23:04:09 kanoj Exp $
+/* $Id: entry.S,v 1.136 2001-10-17 22:33:35 davem Exp $
  * arch/sparc64/kernel/entry.S:  Sparc64 trap low-level entry points.
  *
  * Copyright (C) 1995,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -113,9 +113,29 @@ obp_daddr_patch:
  * such accesses can be made by prom, as well as by kernel using prom_getproperty
  * on "address"), and if so, do not use vpte access ... rather, use information
  * saved during inherit_prom_mappings() using 8k pagesize.
+ *
+ * But first, __SPECIAL__ __FEATURE__!  If bit 42 is set, this maps to a PAGE_OFFSET
+ * mapping with a different D-cache color.  It works for any page other than zero,
+ * because basically the PA determination is "(vaddr & ~bit42) - PAGE_SIZE".  We use
+ * this during exec so we do not need to flush_dcache_page the env/arg stack pages.
+ * NOTE: Can't use 4MB mappings for these things.
  */
 kvmap:
-	mov		0xf, %g5
+	sllx		%g4, (63 - 42), %g5
+	brgez,pn	%g5, 1f				! Is bit 42 set?
+	 sllx		%g5, 1, %g5
+
+	srlx		%g5, (64 - 42), %g4
+	sethi		%hi(PAGE_SIZE), %g5
+	sub		%g4, %g5, %g4			! (vaddr & ~bit42) - PAGE_SIZE
+	sethi		%uhi(_PAGE_VALID | _PAGE_SZ8K), %g5
+	sllx		%g5, 32, %g5
+	or		%g4, %g5, %g4
+	or		%g4, (_PAGE_CP | _PAGE_CV | _PAGE_P | _PAGE_W), %g4
+	stxa		%g4, [%g0] ASI_DTLB_DATA_IN
+	retry
+
+1:	mov		0xf, %g5
 	sllx		%g5, 28, %g5			! Load 0xf0000000
 	cmp		%g4, %g5			! Is addr >= LOW_OBP_ADDRESS?
 	blu,pn		%xcc, vmalloc_addr

@@ -332,6 +332,24 @@ Here is the new interface:
 			dirty.  Again, see sparc64 for examples of how
 			to deal with this.
 
+  void flush_argenv_page(struct page *page)
+
+	As the initial exec() argument and environemt stack pages are
+	being mapped into the user address space, this interface is
+	invoked for each such page.  The kernel has just executed
+	stores into the kernel view of these physical pages.
+
+	Most platforms will just define this to flush_dcache_page.
+
+	However, it is sometimes possible to avoid these flushes
+	altogether.  To help in this, a platform is allowed to
+	implement it's own version of fs/exec.c:copy_strings()
+
+	Just place your implementation into your arch/${ARCH}/
+	code, and define HAVE_ARCH_COPY_STRINGS in
+	include/asm/pgtable.h or similar. See sparc64 for an example
+	of this.
+
   void flush_icache_range(unsigned long start, unsigned long end)
   	When the kernel stores into addresses that it will execute
 	out of (eg when loading modules), this function is called.
