@@ -20,6 +20,7 @@ EXPORT_SYMBOL(fcp_release);
 EXPORT_SYMBOL(fcp_queue_empty);
 EXPORT_SYMBOL(fcp_receive_solicited);
 EXPORT_SYMBOL(fc_channels);
+EXPORT_SYMBOL(fcp_state_change);
 
 /* SCSI stuff */
 EXPORT_SYMBOL(fcp_scsi_queuecommand);

@@ -63,7 +63,6 @@ typedef struct _fc_channel {
 	int			did;
 	char			name[16];
 	void			(*fcp_register)(struct _fc_channel *, u8, int);
-	void			(*fcp_state_change)(struct _fc_channel *, int);
 	void			(*reset)(struct _fc_channel *);
 	int			(*hw_enque)(struct _fc_channel *, fcp_cmnd *);
 	fc_wwn			wwn_node;
@@ -130,6 +129,7 @@ void fcp_queue_empty(fc_channel *);
 int fcp_init(fc_channel *);
 void fcp_release(fc_channel *fc_chain, int count);
 void fcp_receive_solicited(fc_channel *, int, int, int, fc_hdr *);
+void fcp_state_change(fc_channel *, int);
 
 #define for_each_fc_channel(fc)				\
 	for (fc = fc_channels; fc; fc = fc->next)

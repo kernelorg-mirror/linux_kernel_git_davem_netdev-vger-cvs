@@ -51,9 +51,9 @@ static inline dma_handle fc_sync_dma_entry(void *buf, int len, fc_channel *fc)
 	return mmu_get_scsi_one (buf, len, fc->dev->my_bus);
 }
 
-static inline void fc_sync_dma_exit(void *buf, long size, fc_channel *fc)
+static inline void fc_sync_dma_exit(dma_handle dmh, long size, fc_channel *fc)
 {
-	mmu_release_scsi_one ((u32)(long)buf, size, fc->dev->my_bus);
+	mmu_release_scsi_one (dmh, size, fc->dev->my_bus);
 }
 
 static inline void fc_sync_dma_entry_sg(struct scatterlist *list, int count, fc_channel *fc)
@@ -151,7 +151,7 @@ static void fcp_login_done(fc_channel *fc, int i, int status)
 			fc->state = FC_STATE_FPORT_OK;
 			fcmd = l->fcmds + i;
 			plogi = l->logi + 3 * i;
-			fc_sync_dma_exit (plogi, 3 * sizeof(logi), fc);
+			fc_sync_dma_exit (fcmd->cmd, 3 * sizeof(logi), fc);
 			plogi->code = LS_PLOGI;
 			memcpy (&plogi->nport_wwn, &fc->wwn_nport, sizeof(fc_wwn));
 			memcpy (&plogi->node_wwn, &fc->wwn_node, sizeof(fc_wwn));
@@ -159,7 +159,6 @@ static void fcp_login_done(fc_channel *fc, int i, int status)
 			memcpy (&plogi->class1, fc->class_svcs, 3*sizeof(svc_parm));
 			fch = &fcmd->fch;
 			fcmd->token += l->count;
-			fcmd->rsp += sizeof(logi);
 			FILL_FCHDR_RCTL_DID(fch, R_CTL_ELS_REQ, fc->did);
 			FILL_FCHDR_SID(fch, fc->sid);
 #ifdef FCDEBUG
@@ -172,7 +171,8 @@ static void fcp_login_done(fc_channel *fc, int i, int status)
 				printk ("\n");
 			}
 #endif			
-			fc_sync_dma_entry (plogi, 3 * sizeof(logi), fc);
+			fcmd->cmd = fc_sync_dma_entry (plogi, 3 * sizeof(logi), fc);
+			fcmd->rsp = fcmd->cmd + 2 * sizeof(logi);
 			if (fc->hw_enque (fc, fcmd))
 				printk ("FC: Cannot enque PLOGI packet on %s\n", fc->name);
 			break;
@@ -194,7 +194,7 @@ static void fcp_login_done(fc_channel *fc, int i, int status)
 		switch (status) {
 		case FC_STATUS_OK:
 			plogi = l->logi + 3 * i;
-			fc_sync_dma_exit (plogi, 3 * sizeof(logi), fc);
+			fc_sync_dma_exit (l->fcmds[i].cmd, 3 * sizeof(logi), fc);
 			if (!fc->wwn_dest.lo && !fc->wwn_dest.hi) {
 				memcpy (&fc->wwn_dest, &plogi[1].node_wwn, sizeof(fc_wwn)); 
 				FCD(("Dest WWN %08x%08x\n", *(u32 *)&fc->wwn_dest, fc->wwn_dest.lo))
@@ -212,7 +212,7 @@ static void fcp_login_done(fc_channel *fc, int i, int status)
 			break;
 		case FC_STATUS_ERR_OFFLINE:
 			fc->state = FC_STATE_OFFLINE;
-			fc_sync_dma_exit (l->logi + 3 * i, 3 * sizeof(logi), fc);
+			fc_sync_dma_exit (l->fcmds[i].cmd, 3 * sizeof(logi), fc);
 			printk ("%s: FC is offline\n", fc->name);
 			if (atomic_dec_and_test (&l->todo))
 				up(&l->sem);
@@ -230,7 +230,7 @@ void fcp_register(fc_channel *fc, u8 type, int unregister)
 	int size, i;
 	int slots = (fc->can_queue * 3) >> 1;
 
-	FCND(("Gonna unregister\n"));
+	FCND(("Going to %sregister\n", unregister ? "un" : ""))
 
 	if (type == TYPE_SCSI_FCP) {
 		if (!unregister) {
@@ -288,6 +288,7 @@ static inline void fcp_scsi_receive(fc_channel *fc, int token, int status, fc_hd
 		return;
 
 	rsp_status = rsp->fcp_status;
+	FCD(("rsp_status %08x status %08x\n", rsp_status, status))
 	switch (status) {
 	case FC_STATUS_OK:
 		host_status=DID_OK;
@@ -320,7 +321,7 @@ static inline void fcp_scsi_receive(fc_channel *fc, int token, int status, fc_hd
 			if (SCpnt->use_sg)
 				fc_sync_dma_exit_sg((struct scatterlist *)SCpnt->buffer, SCpnt->use_sg, fc);
 			else
-				fc_sync_dma_exit(SCpnt->request_buffer, SCpnt->request_bufflen, fc);
+				fc_sync_dma_exit(fcmd->data, SCpnt->request_bufflen, fc);
 		}
 		break;
 	default:
@@ -334,17 +335,21 @@ static inline void fcp_scsi_receive(fc_channel *fc, int token, int status, fc_hd
 	}	
 	
 	SCpnt->result = (host_status << 16) | (rsp_status & 0xff);
+#ifdef FCDEBUG	
 	if (host_status || SCpnt->result || rsp_status) printk("FC: host_status %d, packet status %d\n",
 			host_status, SCpnt->result);
+#endif
 	SCpnt->done = fcmd->done;
 	fcmd->done=NULL;
 	clear_bit(token, fc->scsi_bitmap);
 	fc->scsi_free++;
+	FCD(("Calling scsi_done with %08lx\n", SCpnt->result))
 	SCpnt->scsi_done(SCpnt);
 }
 
 void fcp_receive_solicited(fc_channel *fc, int proto, int token, int status, fc_hdr *fch)
 {
+	FCD(("receive_solicited %d %d %d\n", proto, token, status))
 	switch (proto) {
 	case TYPE_SCSI_FCP:
 		fcp_scsi_receive(fc, token, status, fch); break;
@@ -465,7 +470,7 @@ int fcp_initialize(fc_channel *fcchain, int count)
 				} else {
 					fc->state = FC_STATE_OFFLINE;
 					enable_irq(fc->irq);
-					fc_sync_dma_exit (l->logi + 3 * i, 3 * sizeof(logi), fc);
+					fc_sync_dma_exit (l->fcmds[i].cmd, 3 * sizeof(logi), fc);
 					if (atomic_dec_and_test (&l->todo))
 						goto all_done;
 				}
@@ -489,7 +494,7 @@ all_done:
 		switch (fc->state) {
 		case FC_STATE_ONLINE: break;
 		case FC_STATE_OFFLINE: break;
-		default: fc_sync_dma_exit (l->logi + i, 3 * sizeof(logi), fc);
+		default: fc_sync_dma_exit (l->fcmds[i].cmd, 3 * sizeof(logi), fc);
 			break;
 		}
 		fc->ls = NULL;
@@ -552,22 +557,24 @@ int fcp_init(fc_channel *fcchain)
 {
 	fc_channel *fc;
 	int count=0;
+	int ret;
 	
 	for (fc = fcchain; fc; fc = fc->next) {
 		fc->fcp_register = fcp_register;
-		fc->fcp_state_change = fcp_state_change;
 		count++;
 	}
 
-	fcp_initialize (fcchain, count);
-	
-	if (!fc_channels)
-		fc_channels = fcchain;
-	else {
-		for (fc = fc_channels; fc->next; fc = fc->next);
-		fc->next = fcchain;
+	ret = fcp_initialize (fcchain, count);
+
+	if (!ret) {	
+		if (!fc_channels)
+			fc_channels = fcchain;
+		else {
+			for (fc = fc_channels; fc->next; fc = fc->next);
+			fc->next = fcchain;
+		}
 	}
-	return 0;
+	return ret;
 }
 
 void fcp_release(fc_channel *fcchain, int count)  /* count must > 0 */

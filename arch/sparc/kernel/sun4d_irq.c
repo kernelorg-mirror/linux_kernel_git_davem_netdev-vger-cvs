@@ -1,4 +1,4 @@
-/*  $Id: sun4d_irq.c,v 1.7 1998-02-09 13:26:17 jj Exp $
+/*  $Id: sun4d_irq.c,v 1.8 1998-02-27 13:38:43 jj Exp $
  *  arch/sparc/kernel/sun4d_irq.c: 
  *			SS1000/SC2000 interrupt handling.
  *
@@ -47,13 +47,15 @@ extern struct irqaction *irq_action[];
 
 struct sbus_action {
 	struct irqaction *action;
-	unsigned char	lock;
-	unsigned char	active;
-	unsigned char	disabled;
+	/* For SMP this needs to be extended */
 } *sbus_actions;
 
 static int pil_to_sbus[] = {
 	0, 0, 1, 2, 0, 3, 0, 4, 0, 5, 0, 6, 0, 7, 0, 0,
+};
+
+static int sbus_to_pil[] = {
+	0, 2, 3, 5, 7, 9, 11, 13,
 };
 
 static int nsbi;
@@ -212,19 +214,13 @@ void sun4d_handler_irq(int irq, struct pt_regs * regs)
 					if (mask & slot) {
 						mask &= ~slot;
 						action = actionp->action;
-						__asm__ __volatile__ ("ldstub	[%1 + 4], %0"
-						: "=r" (lock) : "r" (actionp));
 						
-						if (!lock) {
-							if (!action)
-								unexpected_irq(irq, 0, regs);
-							do {
-								action->handler(irq, action->dev_id, regs);
-								action = action->next;
-							} while (action);
-							actionp->lock = 0;
-						} else
-							actionp->active = 1;
+						if (!action)
+							unexpected_irq(irq, 0, regs);
+						do {
+							action->handler(irq, action->dev_id, regs);
+							action = action->next;
+						} while (action);
 						release_sbi(SBI2DEVID(sbino), slot);
 					}
 			}
@@ -315,18 +311,6 @@ int sun4d_request_irq(unsigned int irq,
 	else
 		*actionp = action;
 		
-	if (ret) irq = *ret;
-
-	if (irq > NR_IRQS) {
-		struct sbus_action *s = sbus_actions + irq - (1 << 5);
-	
-		if (s->disabled) {
-			s->disabled = 0;
-			s->active = 0;
-			s->lock = 0;
-		}
-	}
-	
 	restore_flags(flags);
 	return 0;
 }
@@ -340,15 +324,7 @@ static void sun4d_disable_irq(unsigned int irq)
 		printk ("Unable to disable IRQ %d\n", irq);
 		return;
 	}
-	s = sbus_actions + irq - (1 << 5);
-	
-	if (s->disabled) return;
-	s->disabled = 1;
-	__asm__ __volatile__ ("
-1:		ldstub	[%0 + 4], %%g1
-		orcc	%%g1, 0, %%g0
-		bne	1b"
-		: : "r" (s) : "g1", "cc");
+	cc_set_imsk(cc_get_imsk() | sbus_to_pil[(irq >> 2) & 7]);
 }
 
 static void sun4d_enable_irq(unsigned int irq)
@@ -359,20 +335,7 @@ static void sun4d_enable_irq(unsigned int irq)
 	if (irq < NR_IRQS)
 		/* FIXME */
 		return;
-	s = sbus_actions + irq - (1 << 5);
-	
-	if (!s->disabled) return;
-	action = s->action;
-	s->disabled = 0;
-	while (s->active) {
-		s->active = 0;
-		while (action) {
-			/* FIXME: Hope no sbus intr handler uses regs */
-			action->handler(irq, action->dev_id, NULL);
-			action = action->next;
-		}
-	}
-	s->lock = 0;
+	cc_set_imsk(cc_get_imsk() & ~sbus_to_pil[(irq >> 2) & 7]);
 }
 
 #ifdef __SMP__
@@ -459,10 +422,6 @@ __initfunc(unsigned long sun4d_init_sbi_irq(unsigned long memory_start))
 	sbus_actions = (struct sbus_action *)memory_start;
 	memory_start += (nsbi * 8 * 4 * sizeof(struct sbus_action));
 	memset (sbus_actions, 0, (nsbi * 8 * 4 * sizeof(struct sbus_action)));
-	for (i = 0, s = sbus_actions; i < nsbi * 8 * 4; i++, s++) {
-		s->lock = 0xff;
-		s->disabled = 1;
-	}
 	for_each_sbus(sbus) {
 		/* Get rid of pending irqs from PROM */
 		mask = acquire_sbi(sbus->devid, 0xffffffff);
