@@ -18,7 +18,7 @@
 .S.o:
 	$(CC) -D__ASSEMBLY__ -ansi -c $< -o $*.o
 
-OBJS  = sbus.o dvma.o
+OBJS  = sbus.o dvma.o mbus.o
 
 all: bus.o
 
