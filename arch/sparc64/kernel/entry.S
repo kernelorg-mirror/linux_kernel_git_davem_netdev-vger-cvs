@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.78 1998-05-01 20:36:24 davem Exp $
+/* $Id: entry.S,v 1.79 1998-05-11 06:23:32 davem Exp $
  * arch/sparc64/kernel/entry.S:  Sparc64 trap low-level entry points.
  *
  * Copyright (C) 1995,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -26,93 +26,62 @@
 #define NR_SYSCALLS 256      /* Each OS is different... */
 
 	.text
-	.globl	sparc64_dtlb_prot_catch, sparc64_dtlb_refbit_catch
-	.globl	sparc64_itlb_refbit_catch
-
-	/* Note, DMMU SFAR not updated for fast tlb data access miss
-	 * traps, so we must use tag access to find the right page.
-	 * However for DMMU fast protection traps it is updated so
-	 * we use, but we must also clear it _before_ we enable interrupts
-	 * and save state because there is a race where we can push a user
-	 * window right now in etrap, a protection fault happens (for example
-	 * to update the dirty bit) and since we left crap in the sfsr
-	 * it will not get updated properly.
+	.align		32
+	.globl		kernel_vmap_dmiss, kernel_vmap_imiss
+kernel_vmap_dmiss:
+	/* Thank you OBP for using the most convenient part of the
+	 * 64-bit address space for kernel VPTE's... Cholera!
 	 */
-	.align		32
-sparc64_dtlb_prot_catch:
-	wr		%g0, ASI_DMMU, %asi
-	rdpr		%pstate, %g1
-	wrpr		%g1, PSTATE_AG|PSTATE_MG, %pstate
-	rdpr		%tl, %g3
-	ldxa		[%g0 + TLB_TAG_ACCESS] %asi, %g5
-	stxa		%g0, [%g0 + TLB_SFSR] %asi
-	membar		#Sync
-	cmp		%g3, 1
+	srlx		%g4, (13 + 10 - 1), %g4
+	sethi		%hi(swapper_pg_dir), %g5
+	lduw		[%g5 + %lo(swapper_pg_dir)], %g5
+	and		%g4, 0xffe, %g4
+	srlx		%g6, 1, %g6
+	sllx		%g4, 1, %g4
+	and		%g6, 0xffc, %g6
+	lduwa		[%g5 + %g4] ASI_PHYS_USE_EC, %g5
 
-	bgu,a,pn	%icc, winfix_trampoline
-	 rdpr		%tpc, %g3
-	sethi		%hi(109f), %g7
-	ba,pt		%xcc, etrap
-109:	 or		%g7, %lo(109b), %g7
-	b,pt		%xcc, 1f
-	 mov		1, %o2
-	.align		32
-sparc64_dtlb_refbit_catch:
-	and		%g5, ((_PAGE_PRESENT | _PAGE_READ) >> 9), %g4
-	cmp		%g4, ((_PAGE_PRESENT | _PAGE_READ) >> 9)
-	be,a,pt		%xcc, 2f
-	 mov		1, %g4
-	wr		%g0, ASI_DMMU, %asi
-	rdpr		%pstate, %g1
-	wrpr		%g1, PSTATE_AG|PSTATE_MG, %pstate
+	brz,pn		%g5, kernel_vmap_dcholera
+	 sllx		%g6, 1, %g6
+	ldxa		[%g5 + %g6] ASI_PHYS_USE_EC, %g5
+	brgez,pn	%g5, kernel_vmap_dcholera
+	 stxa		%g5, [%g0] ASI_DTLB_DATA_IN
+	retry
+	nop
+	nop
+kernel_vmap_imiss:
+	/* Thank you OBP for using the most convenient part of the
+	 * 64-bit address space for kernel VPTE's... Cholera!
+	 */
+	srlx		%g4, (13 + 10 - 1), %g4
+	sethi		%hi(swapper_pg_dir), %g5
+	lduw		[%g5 + %lo(swapper_pg_dir)], %g5
+	and		%g4, 0xffe, %g4
+	srlx		%g6, 1, %g6
+	sllx		%g4, 1, %g4
+	and		%g6, 0xffc, %g6
+	lduwa		[%g5 + %g4] ASI_PHYS_USE_EC, %g5
 
-	rdpr		%tl, %g3
-	ldxa		[%g0 + TLB_TAG_ACCESS] %asi, %g5
-	cmp		%g3, 1
-	bgu,pn		%icc, winfix_trampoline
-	 rdpr		%tpc, %g3
-	sethi		%hi(109f), %g7
-	b,pt		%xcc, etrap
-109:	 or		%g7, %lo(109b), %g7
-
-	clr		%o2
-1:	srlx		%l5, PAGE_SHIFT, %o1
-	add		%sp, STACK_BIAS + REGWIN_SZ, %o0
-	call		do_sparc64_fault
-	 sllx		%o1, PAGE_SHIFT, %o1
-	b,pt		%xcc, rtrap
-	 clr		%l6
-	.align		32
-sparc64_itlb_refbit_catch:
-	and		%g5, ((_PAGE_PRESENT | _PAGE_READ) >> 9), %g4
-	cmp		%g4, ((_PAGE_PRESENT | _PAGE_READ) >> 9)
-	be,a,pt		%xcc, 3f
-	 mov		1, %g4
-	rdpr		%pstate, %g1
-	wrpr		%g1, PSTATE_AG|PSTATE_MG, %pstate
-	rdpr		%tpc, %g5
-
-	sethi		%hi(109f), %g7
-	b,pt		%xcc, etrap
-109:	 or		%g7, %lo(109b), %g7
-	b,pt		%xcc, 1b
-	 clr		%o2
-
-	.align		32
-2:	sllx		%g4, 63, %g4				! _PAGE_VALID
-	or		%g5, _PAGE_ACCESSED, %g5
-	or		%g5, %g4, %g5
-	stxa		%g5, [%g3 + %g1] ASI_PHYS_USE_EC	! store new PTE
-	stxa		%g5, [%g0] ASI_DTLB_DATA_IN		! TLB load
+	brz,pn		%g5, kernel_vmap_icholera
+	 sllx		%g6, 1, %g6
+	ldxa		[%g5 + %g6] ASI_PHYS_USE_EC, %g5
+	brgez,pn	%g5, kernel_vmap_icholera
+	 stxa		%g5, [%g0] ASI_ITLB_DATA_IN
 	retry
 
-	.align		32
-3:	sllx		%g4, 63, %g4				! _PAGE_VALID
-	or		%g5, _PAGE_ACCESSED, %g5
-	or		%g5, %g4, %g5
-	stxa		%g5, [%g3 + %g1] ASI_PHYS_USE_EC	! store new PTE
-	stxa		%g5, [%g0] ASI_ITLB_DATA_IN		! TLB load
-	retry
+kernel_vmap_dcholera:
+	rdpr		%pstate, %g5
+	wrpr		%g5, PSTATE_AG|PSTATE_MG, %pstate
+	mov		TLB_TAG_ACCESS, %g4
+	ba,pt		%xcc, sparc64_realfault_common
+	 ldxa		[%g4] ASI_DMMU, %g5
+kernel_vmap_icholera:
+	rdpr		%pstate, %g5
+	wrpr		%g5, PSTATE_AG|PSTATE_MG, %pstate
+	ba,pt		%xcc, sparc64_realfault_common
+	 rdpr		%tpc, %g5
+	nop
+
 
 #define FPDIS_OFF (((PAGE_SIZE<<1)-((64*4)+(2*8))) & ~(64 - 1))
 	/* This is trivial with the new code... */

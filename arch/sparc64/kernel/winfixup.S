@@ -1,4 +1,4 @@
-/* $Id: winfixup.S,v 1.22 1997-10-24 11:57:48 jj Exp $
+/* $Id: winfixup.S,v 1.23 1998-05-11 06:23:43 davem Exp $
  *
  * winfixup.S: Handle cases where user stack pointer is found to be bogus.
  *
@@ -166,12 +166,6 @@ window_scheisse_from_user_common:
 	 add		%sp, STACK_BIAS + REGWIN_SZ, %o0
 	ba,pt		%xcc, rtrap
 	 clr		%l6
-winfix_trampoline:
-	andn		%g3, 0x7f, %g3
-	add		%g3, 0x7c, %g3
-
-	wrpr		%g3, %tnpc
-	done
 
 	.globl		winfix_mna, fill_fixup_mna, spill_fixup_mna
 winfix_mna:

@@ -1,4 +1,4 @@
-/* $Id: page.h,v 1.19 1998-05-09 06:51:07 davem Exp $ */
+/* $Id: page.h,v 1.20 1998-05-11 06:24:00 davem Exp $ */
 
 #ifndef _SPARC64_PAGE_H
 #define _SPARC64_PAGE_H
@@ -18,58 +18,9 @@
 
 #ifndef __ASSEMBLY__
 
-#define PAGE_ALIAS_BITS		(PAGE_SIZE)	/* 16K Dcache, 8K pages */
-#ifdef __SMP__
-#define ULOCK_DECLARE extern spinlock_t user_page_lock;
-#else
-#define ULOCK_DECLARE
-#endif
-struct upcache {
-	struct page *list;
-	unsigned long count;
-};
-extern struct upcache user_page_cache[2];
-#define USER_PAGE_WATER		16
-
-extern unsigned long get_user_page_slow(int which);
-#define get_user_page(__vaddr) \
-({ \
-	ULOCK_DECLARE \
-	int which = ((__vaddr) & PAGE_ALIAS_BITS) ? 1 : 0; \
-	struct upcache *up = &user_page_cache[which]; \
-	struct page *p; \
-	unsigned long ret; \
-	spin_lock(&user_page_lock); \
-	if((p = up->list) != NULL) { \
-		up->list = p->next; \
-		up->count--; \
-	} \
-	spin_unlock(&user_page_lock); \
-	if(p != NULL) \
-		ret = PAGE_OFFSET+PAGE_SIZE*p->map_nr; \
-	else \
-		ret = get_user_page_slow(which); \
-	ret; \
-})
-
-#define free_user_page(__page, __addr) \
-do { \
-	ULOCK_DECLARE \
-	int which = ((__addr) & PAGE_ALIAS_BITS) ? 1 : 0; \
-	struct upcache *up = &user_page_cache[which]; \
-	if(atomic_read(&(__page)->count) == 1 && \
-           up->count < USER_PAGE_WATER) { \
-		spin_lock(&user_page_lock); \
-		(__page)->age = PAGE_INITIAL_AGE; \
-		(__page)->next = up->list; \
-		up->list = (__page); \
-		up->count++; \
-		spin_unlock(&user_page_lock); \
-	} else \
-		free_page(__addr); \
-} while(0)
-
-#define clear_page(page) memset((void *)(page), 0, PAGE_SIZE)
+#define get_user_page(vaddr)		__get_free_page(GFP_KERNEL)
+#define free_user_page(page, addr)	free_page(addr)
+#define clear_page(page)		memset((void *)(page), 0, PAGE_SIZE)
 
 extern void copy_page(unsigned long to, unsigned long from);
 
