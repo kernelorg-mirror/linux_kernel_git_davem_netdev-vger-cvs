@@ -1,5 +1,5 @@
 /*
- * $Id: smp.c,v 1.67 1999/09/14 19:07:45 cort Exp $
+ * $Id: smp.c,v 1.68 1999/09/17 19:38:05 cort Exp $
  *
  * Smp support for ppc.
  *
@@ -39,6 +39,7 @@
 #include <asm/gemini.h>
 
 #include "time.h"
+#include "open_pic.h"
 int smp_threads_ready = 0;
 volatile int smp_commenced = 0;
 int smp_num_cpus = 1;
@@ -159,9 +160,16 @@ void smp_message_recv(void)
 
 void smp_send_reschedule(int cpu)
 {
-	/* This is only used if `cpu' is running an idle task,
-	   so it will reschedule itself anyway... */
-	/*smp_message_pass(cpu, MSG_RESCHEDULE, 0, 0);*/
+  	/*
+	 * This is only used if `cpu' is running an idle task,
+	 * so it will reschedule itself anyway...
+	 *
+  	 * This isn't the case anymore since the other CPU could be
+  	 * sleeping and won't reschedule until the next interrupt (such
+  	 * as the timer).
+  	 *  -- Cort
+  	 */
+	smp_message_pass(cpu, MSG_RESCHEDULE, 0, 0);
 }
 
 void smp_send_stop(void)
