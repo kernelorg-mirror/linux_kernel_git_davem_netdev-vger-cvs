@@ -1,4 +1,4 @@
-/* $Id: p1275.c,v 1.19 1999-11-19 05:53:05 davem Exp $
+/* $Id: p1275.c,v 1.20 1999-11-23 23:47:56 davem Exp $
  * p1275.c: Sun IEEE 1275 PROM low level interface routines
  *
  * Copyright (C) 1996,1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -252,9 +252,7 @@ void prom_cif_callback(void)
  * the counter is needed.  -DaveM
  */
 static int prom_entry_depth = 0;
-#ifdef __SMP__
 spinlock_t prom_entry_lock = SPIN_LOCK_UNLOCKED;
-#endif
 
 static __inline__ unsigned long prom_get_lock(void)
 {
