@@ -1340,7 +1340,7 @@ static int dev_ifsioc(struct ifreq *ifr, unsigned int cmd)
 #ifdef CONFIG_NET_RADIO
 			if(cmd >= SIOCIWFIRST && cmd <= SIOCIWLAST) {
 				if (dev->do_ioctl)
-					return dev->do_ioctl(dev, &ifr, cmd);
+					return dev->do_ioctl(dev, ifr, cmd);
 				return -EOPNOTSUPP;
 			}
 #endif	/* CONFIG_NET_RADIO */
@@ -1475,7 +1475,7 @@ int dev_ioctl(unsigned int cmd, void *arg)
 				}
 				ret = dev_ifsioc(&ifr, cmd);
 				if (IW_IS_SET(cmd))
-					rtnl_unlock_all();
+					rtnl_unlock();
 				if (!ret && IW_IS_GET(cmd) &&
 				    copy_to_user(arg, &ifr, sizeof(struct ifreq)))
 					return -EFAULT;
