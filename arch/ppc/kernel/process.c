@@ -377,7 +377,6 @@ print_backtrace(unsigned long *sp)
 	printk("\n");
 }
 
-#if 1
 /*
  * Low level print for debugging - Cort
  */
@@ -403,7 +402,23 @@ void ll_puts(const char *s)
 	char *vidmem = (char *)0xC00B8000;
 	char c;
 
-	/* *vidmem not yet setup for pmac/chrp -- Cort */
+	if ( mem_init_done ) /* assume this means we can printk */
+	{
+		printk(s);
+		return;
+	}
+	
+	if ( have_of() )
+	{
+		prom_print(s);
+		return;
+	}
+	
+	/*
+	 * can't ll_puts on chrp without openfirmware yet.
+	 * vidmem just needs to be setup for it.
+	 * -- Cort
+	 */
 	if ( ! is_prep )
 		return;
 	x = orig_x;
@@ -433,4 +448,3 @@ void ll_puts(const char *s)
 	orig_x = x;
 	orig_y = y;
 }
-#endif
