@@ -1,5 +1,5 @@
 /*
- *  $Id: nfsroot.c,v 1.40 1997/09/18 10:40:22 rth Exp $
+ *  $Id: nfsroot.c,v 1.41 1997/10/09 22:10:33 mj Exp $
  *
  *  Copyright (C) 1995, 1996  Gero Kuhlmann <gero@gkminix.han.de>
  *
@@ -60,7 +60,6 @@
  *				address anyway).
  */
 
-#include <linux/config.h>
 #include <linux/types.h>
 #include <linux/string.h>
 #include <linux/kernel.h>

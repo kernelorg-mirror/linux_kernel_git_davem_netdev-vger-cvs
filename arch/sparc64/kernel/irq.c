@@ -1,4 +1,4 @@
-/* $Id: irq.c,v 1.44 1997-10-10 20:57:59 davem Exp $
+/* $Id: irq.c,v 1.45 1997-10-10 22:17:18 davem Exp $
  * irq.c: UltraSparc IRQ handling/init/registry.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -608,6 +608,8 @@ int request_irq(unsigned int irq, void (*handler)(int, void *, struct pt_regs *)
 
 	pending = ((ivector_to_mask[ivindex] & 0x80000000) != 0);
 	ivector_to_mask[ivindex] = (1 << cpu_irq);
+	if(pending)
+		ivector_to_mask[ivindex] |= 0x80000000;
 
 	if(dcookie) {
 		dcookie->ret_ino = ivindex;
