@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.51 1997-07-24 12:15:04 davem Exp $
+/* $Id: entry.S,v 1.52 1997-07-26 18:38:54 davem Exp $
  * arch/sparc64/kernel/entry.S:  Sparc64 trap low-level entry points.
  *
  * Copyright (C) 1995,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -208,8 +208,8 @@ fpdis_exit:
 	.align	32
 	.globl	do_ivec, do_ivec_return
 do_ivec:
-	ldxa		[%g0] ASI_INTR_RECEIVE, %g1
-	andcc		%g1, 0x20, %g0
+	ldxa		[%g0] ASI_INTR_RECEIVE, %g5
+	andcc		%g5, 0x20, %g0
 	be,pn		%xcc, do_ivec_return
 	 mov		0x40, %g2
 
@@ -247,8 +247,8 @@ do_ivec_xcall:
 do_ivec_spurious:
 	stxa		%g0, [%g0] ASI_INTR_RECEIVE
 	membar		#Sync
-	rdpr		%pstate, %g1
-	wrpr		%g1, PSTATE_IG | PSTATE_AG, %pstate
+	rdpr		%pstate, %g5
+	wrpr		%g5, PSTATE_IG | PSTATE_AG, %pstate
 	ba,pt		%xcc, etrap
 	 rd		%pc, %g7
 	call		report_spurious_ivec

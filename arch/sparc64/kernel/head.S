@@ -1,4 +1,4 @@
-/* $Id: head.S,v 1.43 1997-07-07 03:05:25 davem Exp $
+/* $Id: head.S,v 1.44 1997-07-26 18:38:55 davem Exp $
  * head.S: Initial boot code for the Sparc64 port of Linux.
  *
  * Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -340,7 +340,7 @@ setup_tba:
 	mov	0x40, %g2			/* INTR data 0 register */
 
 	/* Ok, we're done setting up all the state our trap mechanims needs,
-	 * now get back into normal globals and let the PROM know what it up.
+	 * now get back into normal globals and let the PROM know what is up.
 	 */
 	wrpr	%g0, %g0, %wstate
 	wrpr	%o1, PSTATE_IE, %pstate

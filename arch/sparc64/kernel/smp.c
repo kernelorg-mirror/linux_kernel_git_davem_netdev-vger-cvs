@@ -130,6 +130,8 @@ void cpu_panic(void)
 	panic("SMP bolixed\n");
 }
 
+static void smp_tickoffset_init(void);
+
 extern struct prom_cpuinfo linux_cpus[NR_CPUS];
 extern unsigned long sparc64_cpu_startup;
 
@@ -138,10 +140,11 @@ void smp_boot_cpus(void)
 	int cpucount = 0, i;
 
 	printk("Entering UltraSMPenguin Mode...\n");
+	smp_tickoffset_init();
 	__sti();
 	cpu_present_map = 0;
 	for(i = 0; i < linux_num_cpus; i++)
-		cpu_present_map |= (1 << i);
+		cpu_present_map |= (1UL << i);
 	for(i = 0; i < NR_CPUS; i++) {
 		cpu_number_map[i] = -1;
 		cpu_logical_map[i] = -1;
@@ -160,7 +163,7 @@ void smp_boot_cpus(void)
 		if(i == boot_cpu_id)
 			continue;
 
-		if(cpu_present_map & (1 << i)) {
+		if(cpu_present_map & (1UL << i)) {
 			struct task_struct *p;
 			int timeout;
 
@@ -185,18 +188,18 @@ void smp_boot_cpus(void)
 			}
 		}
 		if(!(cpu_callin_map[i])) {
-			cpu_present_map &= ~(1 << i);
+			cpu_present_map &= ~(1UL << i);
 			cpu_number_map[i] = -1;
 		}
 	}
 	if(cpucount == 0) {
 		printk("Error: only one processor found.\n");
-		cpu_present_map = (1 << smp_processor_id());
+		cpu_present_map = (1UL << smp_processor_id());
 	} else {
 		unsigned long bogosum = 0;
 
 		for(i = 0; i < NR_CPUS; i++) {
-			if(cpu_present_map & (1 << i))
+			if(cpu_present_map & (1UL << i))
 				bogosum += cpu_data[i].udelay_val;
 		}
 		printk("Total of %d processors activated (%lu.%02lu BogoMIPS).\n",
@@ -249,13 +252,13 @@ static inline void xcall_deliver(u64 data0, u64 data1, u64 data2, u64 pstate, in
 void smp_cross_call(unsigned long *func, u32 ctx, u64 data1, u64 data2)
 {
 	if(smp_processors_ready) {
-		unsigned long mask = (cpu_present_map & ~(1<<smp_processor_id()));
+		unsigned long mask = (cpu_present_map & ~(1UL<<smp_processor_id()));
 		u64 pstate, data0 = (((u64)ctx)<<32 | (((u64)func) & 0xffffffff));
 		int i, ncpus = smp_num_cpus;
 
 		__asm__ __volatile__("rdpr %%pstate, %0" : "=r" (pstate));
 		for(i = 0; i < ncpus; i++) {
-			if(mask & (1 << i))
+			if(mask & (1UL << i))
 				xcall_deliver(data0, data1, data2, pstate, i);
 		}
 		/* NOTE: Caller runs local copy on master. */
@@ -326,6 +329,8 @@ static inline void sparc64_do_profile(unsigned long pc)
 	}
 }
 
+static unsigned long real_tick_offset, current_tick_offset;
+
 unsigned int prof_multiplier[NR_CPUS];
 unsigned int prof_counter[NR_CPUS];
 
@@ -334,42 +339,75 @@ extern void update_one_process(struct task_struct *p, unsigned long ticks,
 
 void smp_percpu_timer_interrupt(struct pt_regs *regs)
 {
+	unsigned long compare, tick;
 	int cpu = smp_processor_id();
 	int user = user_mode(regs);
 
-	/* XXX clear_profile_irq(cpu); */
-	if(!user)
-		sparc64_do_profile(regs->tpc);
-	if(!--prof_counter[cpu]) {
-		if(current->pid) {
-			update_one_process(current, 1, user, !user);
-			if(--current->counter < 0) {
-				current->counter = 0;
-				need_resched = 1;
+	clear_softint((1UL << 0));
+	do {
+		if(!user)
+			sparc64_do_profile(regs->tpc);
+		if(!--prof_counter[cpu]) {
+			if(current->pid) {
+				update_one_process(current, 1, user, !user);
+				if(--current->counter < 0) {
+					current->counter = 0;
+					need_resched = 1;
+				}
+				spin_lock(&ticker_lock);
+				if(user) {
+					if(current->priority < DEF_PRIORITY)
+						kstat.cpu_nice++;
+					else
+						kstat.cpu_user++;
+				} else {
+					kstat.cpu_system++;
+				}
+				spin_unlock(&ticker_lock);
 			}
-
-			spin_lock(&ticker_lock);
-			if(user) {
-				if(current->priority < DEF_PRIORITY)
-					kstat.cpu_nice++;
-				else
-					kstat.cpu_user++;
-			} else {
-				kstat.cpu_system++;
-			}
-			spin_unlock(&ticker_lock);
+			prof_counter[cpu] = prof_multiplier[cpu];
 		}
-		prof_counter[cpu] = prof_multiplier[cpu];
-	}
+		__asm__ __volatile__("rd	%%tick_cmpr, %0\n\t"
+				     "add	%0, %2, %0\n\t"
+				     "wr	%0, 0x0, %%tick_cmpr\n\t"
+				     "rd	%%tick, %1"
+				     : "=&r" (compare), "=r" (tick)
+				     : "r" (current_tick_offset));
+	} while (tick >= compare);
 }
 
 static void smp_setup_percpu_timer(void)
 {
-	/* XXX implement me */
+	int cpu = smp_processor_id();
+
+	prof_counter[cpu] = prof_multiplier[cpu] = 1;
+}
+
+static void smp_tickoffset_init(void)
+{
+	int node;
+
+	node = linux_cpus[0].prom_node;
+	real_tick_offset = prom_getint(node, "clock-frequency");
+	real_tick_offset = real_tick_offset / HZ;
+	current_tick_offset = real_tick_offset;
 }
 
 int setup_profiling_timer(unsigned int multiplier)
 {
-	/* XXX implement me */
+	unsigned long flags;
+	int i;
+
+	if((!multiplier) || (real_tick_offset / multiplier) < 1000)
+		return -EINVAL;
+
+	save_and_cli(flags);
+	for(i = 0; i < NR_CPUS; i++) {
+		if(cpu_present_map & (1UL << i))
+			prof_multiplier[i] = multiplier;
+	}
+	current_tick_offset = (real_tick_offset / multiplier);
+	restore_flags(flags);
+
 	return 0;
 }

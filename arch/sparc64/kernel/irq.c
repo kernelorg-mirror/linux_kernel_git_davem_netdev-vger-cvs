@@ -1,4 +1,4 @@
-/* $Id: irq.c,v 1.19 1997-07-24 12:15:04 davem Exp $
+/* $Id: irq.c,v 1.20 1997-07-26 18:38:55 davem Exp $
  * irq.c: UltraSparc IRQ handling/init/registry.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -451,11 +451,6 @@ void __global_sti(void)
 {
 	release_irqlock(smp_processor_id());
 	__sti();
-}
-
-unsigned long __global_save_flags(void)
-{
-	return global_irq_holder == (unsigned char) smp_processor_id();
 }
 
 void __global_restore_flags(unsigned long flags)

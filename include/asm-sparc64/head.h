@@ -1,4 +1,4 @@
-/* $Id: head.h,v 1.27 1997-07-13 17:30:43 davem Exp $ */
+/* $Id: head.h,v 1.28 1997-07-26 18:39:03 davem Exp $ */
 #ifndef _SPARC64_HEAD_H
 #define _SPARC64_HEAD_H
 
@@ -105,12 +105,26 @@
 #define TRAP_IRQ(routine, level)			\
 	rdpr	%pil, %g2;				\
 	wrpr	%g0, 15, %pil;				\
-	ba,pt	%xcc, etrap_irq;			\
+	b,pt	%xcc, etrap_irq;			\
 	 rd	%pc, %g7;				\
 	mov	level, %o0;				\
 	call	routine;				\
 	 add	%sp, STACK_BIAS + REGWIN_SZ, %o1;	\
 	ba,a,pt	%xcc, rtrap_clr_l6;
+
+#ifdef __SMP__
+#define TRAP_TICK					\
+	rdpr	%pil, %g2;				\
+	wrpr	%g0, 15, %pil;				\
+	b,pt	%xcc, etrap_irq;			\
+	 rd	%pc, %g7;				\
+	call	smp_percpu_timer_interrupt;		\
+	 add	%sp, STACK_BIAS + REGWIN_SZ, %o1;	\
+	b,pt	%xcc, rtrap;				\
+	 clr	%l6;
+#else
+#define TRAP_TICK	TRAP_IRQ(handler_irq, 14)
+#endif
 
 /* On UP this is ok, and worth the effort, for SMP we need
  * a different mechanism and thus cannot do it all in trap table. -DaveM
