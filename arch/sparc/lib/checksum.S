@@ -14,429 +14,571 @@
 
 #include <asm-sparc/cprefix.h>
 
+	/* This new code is somewhat better than the original code,
+	 * I'm sure I'll be able to find an even better way some day.
+	 */
+
+#define CSUM_BIGCHUNK_FIRST(ptr, sum, offset, tmp0, tmp1)		\
+	ld	[ptr + offset + 0x18], tmp1; addcc	tmp0, sum, sum;	\
+	ld	[ptr + offset + 0x14], tmp0; addxcc	tmp1, sum, sum;	\
+	ld	[ptr + offset + 0x10], tmp1; addxcc	tmp0, sum, sum;	\
+	ld	[ptr + offset + 0x0c], tmp0; addxcc	tmp1, sum, sum;	\
+	ld	[ptr + offset + 0x08], tmp1; addxcc	tmp0, sum, sum;	\
+	ld	[ptr + offset + 0x04], tmp0; addxcc	tmp1, sum, sum;	\
+	ld	[ptr + offset + 0x00], tmp1; addxcc	tmp0, sum, sum;	\
+	ld	[ptr + offset + 0x3c], tmp0; addxcc	tmp1, sum, sum;	\
+	ld	[ptr + offset + 0x38], tmp1; addxcc	tmp0, sum, sum;	\
+	ld	[ptr + offset + 0x34], tmp0; addxcc	tmp1, sum, sum;	\
+	ld	[ptr + offset + 0x30], tmp1; addxcc	tmp0, sum, sum;	\
+	ld	[ptr + offset + 0x2c], tmp0; addxcc	tmp1, sum, sum;	\
+	ld	[ptr + offset + 0x28], tmp1; addxcc	tmp0, sum, sum;	\
+	ld	[ptr + offset + 0x24], tmp0; addxcc	tmp1, sum, sum;	\
+	ld	[ptr + offset + 0x20], tmp1; addxcc	tmp0, sum, sum;	\
+	addxcc	tmp1, sum, sum;
+
+#define CSUM_BIGCHUNK(ptr, accum, offset, tmp0, tmp1)					\
+	ld	[ptr + offset + 0x1c], tmp0;	ld	[ptr + offset + 0x18], tmp1;	\
+	addxcc	tmp0, accum, accum;		ld	[ptr + offset + 0x14], tmp0;	\
+	addxcc	tmp1, accum, accum;		ld	[ptr + offset + 0x10], tmp1;	\
+	addxcc	tmp0, accum, accum;		ld	[ptr + offset + 0x0c], tmp0;	\
+	addxcc	tmp1, accum, accum;		ld	[ptr + offset + 0x08], tmp1;	\
+	addxcc	tmp0, accum, accum;		ld	[ptr + offset + 0x04], tmp0;	\
+	addxcc	tmp1, accum, accum;		ld	[ptr + offset + 0x00], tmp1;	\
+	addxcc	tmp0, accum, accum;		addxcc	tmp1, accum, accum;
+
+	/* Can anyone do better than this? */
+#define CSUM_WORD_ALIGN(ptr, csum, len, tmp0, tmp1)	\
+	lduh	[ptr + 0x00], tmp0;			\
+	sub	len, 2, len;				\
+	sll	tmp0, 16, tmp0;				\
+	add	ptr, 2, ptr;				\
+	addcc	tmp0, csum, csum;			\
+	srl	csum, 16, tmp1;				\
+	addx	%g0, tmp1, tmp0;			\
+	sll	csum, 16, csum;				\
+	sll	tmp0, 16, tmp1;				\
+	srl	csum, 16, csum;				\
+	or	tmp1, csum, csum;
+
+#define CSUM_DO_END_WORDS(ptr, csum, nwords, tmp)	\
+	ld	[ptr + 0x00], tmp;			\
+csum_end_word_loop:					\
+	add	ptr, 4, ptr;				\
+	addcc	tmp, csum, csum;			\
+	addx	%g0, csum, csum;			\
+	subcc	nwords, 1, nwords;			\
+	bne,a	csum_end_word_loop;			\
+	 ld	[ptr + 0x00], tmp;
+
 	.text
-	.align 4
-
-	/* Every effort has been made to avoid allocating a new
-	 * window as that would defeat the entire purpose of
-	 * writing this junk in assembler.
-	 *
-	 * For the purposes of optimization heuristics we assume
-	 * an average cache line size of 32 bytes.
-	 */
-
-	/* Rules for csum_partial*():
-	 * 1) Arrange all branches assuming the cpu predicts
-	 *    them to be taken.
-	 * 2) Absolutely _NO_ loads/stores in delay slots,
-	 *    with no exceptions!  If you don't understand
-	 *    why you need to abide by this then you shouldn't
-	 *    be touching this code, QED.
-	 */
-
-	/* The scheme of things is, we assume a cache miss on the
-	 * first load and the second load can not pair with the
-	 * first one anyways.  Regardless of what happens to
-	 * the first load the second one will indeed pair every
-	 * time with the add, and the same goes for each ld/addxcc
-	 * duo as well.  We eat one dead cycle at the end to catch
-	 * up with the missed addxcc at the top.  Note how we work
-	 * the cache backwards, this is the only way to guarentee
-	 * a real hit in all subsequent loads for all Sparc cache
-	 * types.
-	 */
-#define CSUM_BIGCHUNK_FIRST(ptr, accum, offset, tmp1, tmp2) \
-	ld	[%ptr + offset + 0x1c], %tmp1;        \
-	ld	[%ptr + offset + 0x18], %tmp2;        \
-	addcc	%tmp1, %accum, %accum;                \
-	ld	[%ptr + offset + 0x14], %tmp1;        \
-	addxcc	%tmp2, %accum, %accum;                \
-	ld	[%ptr + offset + 0x10], %tmp2;        \
-	addxcc	%tmp1, %accum, %accum;                \
-	ld	[%ptr + offset + 0x0c], %tmp1;        \
-	addxcc	%tmp2, %accum, %accum;                \
-	ld	[%ptr + offset + 0x08], %tmp2;        \
-	addxcc	%tmp1, %accum, %accum;                \
-	ld	[%ptr + offset + 0x04], %tmp1;        \
-	addxcc	%tmp2, %accum, %accum;                \
-	ld	[%ptr + offset + 0x00], %tmp2;        \
-	addxcc	%tmp1, %accum, %accum;                \
-	addxcc	%tmp2, %accum, %accum;
-	
-#define CSUM_BIGCHUNK(ptr, accum, offset, tmp1, tmp2) \
-	ld	[%ptr + offset + 0x1c], %tmp1;        \
-	ld	[%ptr + offset + 0x18], %tmp2;        \
-	addxcc	%tmp1, %accum, %accum;                \
-	ld	[%ptr + offset + 0x14], %tmp1;        \
-	addxcc	%tmp2, %accum, %accum;                \
-	ld	[%ptr + offset + 0x10], %tmp2;        \
-	addxcc	%tmp1, %accum, %accum;                \
-	ld	[%ptr + offset + 0x0c], %tmp1;        \
-	addxcc	%tmp2, %accum, %accum;                \
-	ld	[%ptr + offset + 0x08], %tmp2;        \
-	addxcc	%tmp1, %accum, %accum;                \
-	ld	[%ptr + offset + 0x04], %tmp1;        \
-	addxcc	%tmp2, %accum, %accum;                \
-	ld	[%ptr + offset + 0x00], %tmp2;        \
-	addxcc	%tmp1, %accum, %accum;                \
-	addxcc	%tmp2, %accum, %accum;
-	
-	/* We keep track of _minimal_ state.  Note the trick
-	 * where we only modify the len parameter to become aligned
-	 * at the beginning and that is it!  For the rest, simple
-	 * srl into %g7 for the big unrolled 128byte loop and
-	 * low order bit tests on the len value for the remaining
-	 * expansions work just fine and minimize starvation on the
-	 * register ports of the chip.
-	 *
-	 * Experiments were done with unrolling the loops to >128 byte
-	 * chunks with no noticable performance gain.
-	 */
-
-	.align 4
+	.align	4
 	.globl	C_LABEL(csum_partial)
-C_LABEL(csum_partial):		/* %o0=buff %o1=len %o2=sum */
-	/* Align on 4-byte boundry if we need to. */
-	andcc	%o0, 2, %g0
-	be	2f
-	 cmp	%o1, 32
+C_LABEL(csum_partial):				! %o0 = buf, %o1 = len, %o2 = sum
+	andcc	%o0, 0x2, %g0			! check for word alignment
+	be,a	0f				! yep, it is aligned already
+	 cmp	%o1, 0x20			! optimization possible?
+	CSUM_WORD_ALIGN(%o0, %o2, %o1, %o4, %o5)
+	cmp	%o1, 0x20			! optimization possible?
+0:	bge	1f				! yep, go for it
+	 subcc	%o1, 0x80, %o1			! see if full 128 is possible
+	b	3f				! no optimization, small buffer
+	 andcc	%o1, 0x1c, %g1			! compute remaining words
+1:	bge,a	csum_partial_do_it_all		! more than 128 bytes to go
+	 ld	[%o0 + 0x00 + 0x1c], %o4	! yada yada
+	addcc	%o1, 0x40, %o1			! can we do 64 bytes?
+	bcc	2f				! branch if sign did not change
+	 subcc	%o0, 0x60, %o0			! detract buf ptr, force clear carry
+	b	csum_partial_do_half		! at least 64 bytes to go
+	 add	%o0, 0x20, %o0			! indeed, carry is clear
+2:	b	csum_partial_do_quarter		! at least 32 bytes to go
+	 add	%o1, 0x20, %o1			! indeed, carry is clear
+csum_partial_do_it_all:	CSUM_BIGCHUNK_FIRST(%o0, %o2, 0x00, %o4, %o5)
+csum_partial_do_half:	CSUM_BIGCHUNK(%o0, %o2, 0x40, %o4, %o5)
+csum_partial_do_quarter:CSUM_BIGCHUNK(%o0, %o2, 0x60, %o4, %o5)
+	addx	%g0, %o2, %o2			! get remaining carry bit
+	subcc	%o1, 0x80, %o1			! try to do another 128
+	add	%o0, 0x80, %o0			! advance buf ptr
+	bge,a	csum_partial_do_it_all		! all right
+	 ld	[%o0 + 0x00 + 0x1c], %o4	! get ahead of ourselves
+	addcc	%o1, 0x40, %o1			! can we do 64 more bytes?
+	bcs,a	csum_partial_do_half		! yes, if the sign changed
+	 subcc	%o0, 0x40, %o0			! indeed, clears carry flag
+	addcc	%o1, 0x20, %o1			! can we do 32 more bytes?
+	bcs,a	csum_partial_do_quarter		! yes, if the sign changed
+	 subcc	%o0, 0x60, %o0			! indeed, clears carry flag
+	andcc	%o1, 0x1c, %g1			! mask nword bits in len
+3:	be	5f				! less than 4 bytes remaining
+	 srl	%g1, 2, %g1			! compute nwords into %g1
+	CSUM_DO_END_WORDS(%o0, %o2, %g1, %o4)
+5:	andcc	%o1, 3, %o1			! anything left? (clears carry bit)
+	be	7f				! nope, get outta here
+	 addcc	%o1, -1, %g0			! only 1 byte left? (clears carry bit)
+	bne	2f				! nope, at least 1 halfword remains
+	 subcc	%o1, 2, %o1			! figure out if only halfword remains
+	b	4f				! just one byte left
+	 or	%g0, %g0, %o4			! fake out zero halfword
+2:	lduh	[%o0 + 0x00], %o4		! get halfword
+	be	6f				! branch if no further byte remains
+	 add	%o0, 2, %o0			! advance buf ptr either way
+	sll	%o4, 16, %o4			! position halfword for below
+4:	ldub	[%o0 + 0x00], %o5		! get last byte in buffer
+	sll	%o5, 8, %o5			! position for big endian
+	or	%o5, %o4, %o4			! or with %o4 virtual halfword
+6:	addcc	%o4, %o2, %o2			! perform final addition to csum
+7:	retl					! return from procedure
+	 addx	%g0, %o2, %o0			! yes, this is valid in all cases
 
-	subcc	%o1, 2, %o1
-	lduh	[%o0], %o4
-	bge,a	1f
-	 add	%o0, 2, %o0
+#define CSUMCOPY_BIGCHUNK_FIRST(src, dest, sum, offset, t0, t1, t2, t3, t4, t5)		\
+	ldd	[src + offset + 0x10], t2;  ldd		[src + offset + 0x08], t4;	\
+	st	t0, [dest + offset + 0x18]; addcc	t0, sum, sum;			\
+	st	t1, [dest + offset + 0x1c]; addxcc	t1, sum, sum;			\
+	st	t2, [dest + offset + 0x10]; addxcc	t2, sum, sum;			\
+	ldd	[src + offset + 0x00], t0;						\
+	st	t3, [dest + offset + 0x14]; addxcc	t3, sum, sum;			\
+	st	t4, [dest + offset + 0x08]; addxcc	t4, sum, sum;			\
+	st	t5, [dest + offset + 0x0c]; addxcc	t5, sum, sum;			\
+	ldd	[src + offset + 0x38], t2;						\
+	st	t0, [dest + offset + 0x00]; addxcc	t0, sum, sum;			\
+	st	t1, [dest + offset + 0x04]; addxcc	t1, sum, sum;			\
+	ldd	[src + offset + 0x30], t4;						\
+	st	t2, [dest + offset + 0x38]; addxcc	t2, sum, sum;			\
+	st	t3, [dest + offset + 0x3c]; addxcc	t3, sum, sum;			\
+	ldd	[src + offset + 0x28], t0;						\
+	st	t4, [dest + offset + 0x30]; addxcc	t4, sum, sum;			\
+	st	t5, [dest + offset + 0x34]; addxcc	t5, sum, sum;			\
+	ldd	[src + offset + 0x20], t2;						\
+	st	t0, [dest + offset + 0x28]; addxcc	t0, sum, sum;			\
+	st	t1, [dest + offset + 0x2c]; addxcc	t1, sum, sum;			\
+	st	t2, [dest + offset + 0x20]; addxcc	t2, sum, sum;			\
+	st	t3, [dest + offset + 0x24]; addxcc	t3, sum, sum;
 
-	b	4f
-	add	%o1, 2, %o1
-1:
-	sll	%o4, 16, %o4
-	addcc	%o4, %o2, %o2
-	srl	%o2, 16, %o5
-	addx	%g0, %o5, %o5
-	sll	%o2, 16, %o2
-	sll	%o5, 16, %o5
-	srl	%o2, 16, %o2
-	or	%o5, %o2, %o2
-	/* Now that we are longword aligned we go for 32-byte
-	 * alignment to make the cache trickles in the unrolled
-	 * loops stall only twice per macro expansion.  But first see
-	 * if at least 32 bytes are left in buff.  These instructions
-	 * to get ourselves aligned are _petty_ cycles compared to the
-	 * kind of cycles we eat below in the unrolled loops if
-	 * we are not cache line aligned.
-	 *
-	 * XXX expand this alignment loop into one sequence which looks
-	 * XXX like
-	 * XXX
-	 * XXX      set forward_label, %reg
-	 * XXX      sll longs_to_go, 3, %offset
-	 * XXX      jmpl %reg + %offset, %g0
-	 * XXX       addcc %g0, %g0, %g0	! clear %psr.Carry
-	 * XXX forward_label:
-	 * XXX      bunch 'o' loads/n/stores/addxcc's
-	 * XXX      addx %g0, %g0, %g0
-	 * XXX big_128byte_loop:
-	 */
-	cmp	%o1, 32
-2:
-	bg	7f
-	 andcc	%o0, 0x1c, %g7
+#define CSUMCOPY_BIGCHUNK(src, dest, sum, offset, t0, t1, t2, t3, t4, t5)		\
+	ldd	[src + offset + 0x18], t0;  ldd		[src + offset + 0x10], t2;	\
+	ldd	[src + offset + 0x08], t4;						\
+	st	t0, [dest + offset + 0x18]; addxcc	t0, sum, sum;			\
+	st	t1, [dest + offset + 0x1c]; addxcc	t1, sum, sum;			\
+	st	t2, [dest + offset + 0x10]; addxcc	t2, sum, sum;			\
+	ldd	[src + offset + 0x00], t0;						\
+	st	t3, [dest + offset + 0x14]; addxcc	t3, sum, sum;			\
+	st	t4, [dest + offset + 0x08]; addxcc	t4, sum, sum;			\
+	st	t5, [dest + offset + 0x0c]; addxcc	t5, sum, sum;			\
+	st	t0, [dest + offset + 0x00]; addxcc	t0, sum, sum;			\
+	st	t1, [dest + offset + 0x04]; addxcc	t1, sum, sum;
 
-	b	8f
-	 andcc	%o1, 0x20, %g0
+#define CSUMCOPY_WORD_ALIGN(src, dest, csum, len, tmp0, tmp1)		\
+	lduh	[src + 0x00], tmp0;					\
+	sub	len, 2, len;						\
+	sth	tmp0, [dest + 0x00];					\
+	add	src, 2, src;						\
+	sll	tmp0, 16, tmp0;						\
+	addcc	tmp0, csum, csum;					\
+	add	dest, 2, dest;						\
+	srl	csum, 16, tmp1;						\
+	addx	%g0, tmp1, tmp0;					\
+	sll	csum, 16, csum;						\
+	srl	csum, 16, csum;						\
+	sll	tmp0, 16, tmp1;						\
+	or	tmp1, csum, csum;
 
-7:
-	bne	1f
-	 srl	%g7, 2, %g7
+#define CSUMCOPY_DWORD_ALIGN(src, dest, csum, len, tmp0)		\
+	ld	[src + 0x00], tmp0;					\
+	sub	len, 4, len;						\
+	st	tmp0, [dest + 0x00];					\
+	add	src, 4, src;						\
+	addcc	tmp0, csum, csum;					\
+	add	dest, 4, dest;						\
+	addx	%g0, csum, csum;
 
-	b	9f
-	 srl	%o1, 7, %g7
+#define CSUMCOPY_DO_END_WORDS(src, dest, csum, nwords, tmp)	\
+	ld	[src + 0x00], tmp;				\
+ccopy_end_word_loop:						\
+	add	src, 4, src;					\
+	addcc	tmp, csum, csum;				\
+	st	tmp, [dest + 0x00];				\
+	addx	%g0, csum, csum;				\
+	subcc	nwords, 1, nwords;				\
+	add	dest, 4, dest;					\
+	bne,a	ccopy_end_word_loop;				\
+	 ld	[src + 0x00], tmp;
 
-1:
-	ld	[%o0 + 0x00], %o4
-	addcc	%o4, %o2, %o2
-	sub	%o1, 0x4, %o1
-	addx	%g0, %o2, %o2
-	subcc	%g7, 1, %g7
-	bne	1b
-	 add	%o0, 4, %o0
-
-0:
-	srl	%o1, 7, %g7
-9:
-	orcc	%g0, %g7, %g0
-	be	2f
-	 andcc	%o1, 0x40, %g0
-
-	/* CSUM 128 bytes at a time */
-1:
-	CSUM_BIGCHUNK_FIRST(o0, o2, 0x00, o4, o5)
-	CSUM_BIGCHUNK(o0, o2, 0x20, o4, o5)
-	CSUM_BIGCHUNK(o0, o2, 0x40, o4, o5)
-	CSUM_BIGCHUNK(o0, o2, 0x60, o4, o5)
-	addx	%g0, %o2, %o2
-	subcc	%g7, 1, %g7
-	bnz	1b
-	 add	%o0, 128, %o0
-
-	andcc	%o1, 0x40, %g0
-2:
-	be	8f
-	 andcc	%o1, 0x20, %g0
-
-	/* CSUM 64 byte end cruft. */
-1:
-	CSUM_BIGCHUNK_FIRST(o0, o2, 0x00, o4, o5)
-	CSUM_BIGCHUNK(o0, o2, 0x20, o4, o5)
-	add	%o0, 64, %o0
-	addx	%g0, %o2, %o2
-
-	andcc	%o1, 0x20, %g0
-8:
-	be	2f
-	 andcc	%o1, 0x1c, %g7
-
-	/* CSUM 32 byte end cruft.  It makes no sense to unroll smaller
-	 * powers of two.
-	 */
-1:
-	CSUM_BIGCHUNK_FIRST(o0, o2, 0x00, o4, o5)
-	add	%o0, 32, %o0
-	addx	%g0, %o2, %o2
-
-	andcc	%o1, 0x1c, %g7
-2:
-	be	4f
-	 srl	%g7, 2, %g7
-
-3:
-	ld	[%o0 + 0x00], %o4
-	addcc	%o4, %o2, %o2
-	addx	%g0, %o2, %o2
-	subcc	%g7, 1, %g7
-	bne	3b
-	 add	%o0, 4, %o0
-
-4:
-	andcc	%o1, 3, %o1
-	be	7f
-	 cmp	%o1, 1
-
-	bne,a	2f
-	 subcc	%o1, 2, %o1
-
-	b	5f
-	 clr	%o4
-
-2:
-	lduh	[%o0 + 0x00], %o4
-	add	%o0, 2, %o0
-	be,a	6f
-	 addcc	%o4, %o2, %o2
-
-	sll	%o4, 16, %o4
-5:
-	ldub	[%o0 + 0x00], %o5
-	sll	%o5, 8, %o5
-	or	%o5, %o4, %o4
-	addcc	%o4, %o2, %o2
-6:
-	addx	%g0, %o2, %o2
-7:
-	retl
-	 mov	%o2, %o0
-
-	/* The time between the third ldd and the following ldd must be
-	 * as short as possible.  We want to take no risk that any of the
-	 * stores in between (or an IRQ) blow the cache line we worked so
-	 * hard to bring in.
-	 *
-	 * Experimentation with doing a ld[%dest], %g0 at the top before
-	 * the first store showed it to be a dead cycle and actually hurt
-	 * performance.
-	 */
-#define CSUMCOPY_BIGCHUNK_FIRST(src, dest, accum, offset, t0, t1, t2, t3, t4, t5) \
-	ldd	[%src + offset + 0x18], %t0; \
-	ldd	[%src + offset + 0x10], %t2; \
-	ldd	[%src + offset + 0x08], %t4; \
-	st	%t0, [%dest + offset + 0x18]; \
-	addcc	%t0, %accum, %accum; \
-	st	%t1, [%dest + offset + 0x1c]; \
-	addxcc	%t1, %accum, %accum; \
-	st	%t2, [%dest + offset + 0x10]; \
-	addxcc	%t2, %accum, %accum; \
-	st	%t3, [%dest + offset + 0x14]; \
-	addxcc	%t3, %accum, %accum; \
-	ldd	[%src + offset + 0x00], %t0; \
-	st	%t4, [%dest + offset + 0x08]; \
-	addxcc	%t4, %accum, %accum; \
-	st	%t5, [%dest + offset + 0x0c]; \
-	addxcc	%t5, %accum, %accum; \
-	st	%t0, [%dest + offset + 0x00]; \
-	addxcc	%t0, %accum, %accum; \
-	st	%t1, [%dest + offset + 0x04]; \
-	addxcc	%t1, %accum, %accum; \
-
-#define CSUMCOPY_BIGCHUNK(src, dest, accum, offset, t0, t1, t2, t3, t4, t5) \
-	ldd	[%src + offset + 0x18], %t0; \
-	ldd	[%src + offset + 0x10], %t2; \
-	ldd	[%src + offset + 0x08], %t4; \
-	st	%t0, [%dest + offset + 0x18]; \
-	addxcc	%t0, %accum, %accum; \
-	st	%t1, [%dest + offset + 0x1c]; \
-	addxcc	%t1, %accum, %accum; \
-	st	%t2, [%dest + offset + 0x10]; \
-	addxcc	%t2, %accum, %accum; \
-	st	%t3, [%dest + offset + 0x14]; \
-	addxcc	%t3, %accum, %accum; \
-	ldd	[%src + offset + 0x00], %t0; \
-	st	%t4, [%dest + offset + 0x08]; \
-	addxcc	%t4, %accum, %accum; \
-	st	%t5, [%dest + offset + 0x0c]; \
-	addxcc	%t5, %accum, %accum; \
-	st	%t0, [%dest + offset + 0x00]; \
-	addxcc	%t0, %accum, %accum; \
-	st	%t1, [%dest + offset + 0x04]; \
-	addxcc	%t1, %accum, %accum; \
-
-	.align 4
+	.align	4
 	.globl	C_LABEL(csum_partial_copy)
-C_LABEL(csum_partial_copy):	/* %o0=src %o1=dst %o2=len %o3=sum */
-	/* Align source on 4-byte boundry if we need to. */
-	andcc	%o0, 2, %g0
-	be	2f
-	 srl	%o2, 7, %g7
+C_LABEL(csum_partial_copy):			! %o0=src, %o1=dest, %o2=len, %o3=sum
+	cmp	%o2, 4				! very small buffer?
+	bl	5f				! yes, avoid upcoming nonsense
+	 andcc	%o0, 2, %g0			! at least word src aligned?
+	be	0f				! yep
+	 andcc	%o1, 3, %g0			! can we optimize given this alignment?
+	CSUMCOPY_WORD_ALIGN(%o0, %o1, %o3, %o2, %o4, %o5)
+	andcc	%o1, 3, %g0			! can we optimize given this alignment?
+0:	be	0f				! yes, we can work with this alignment
+	 cmp	%o2, 0x24			! optimization possible?
+	b,a	csum_partial_copy_unaligned	! deep poo...
+0:	bge	0f				! optimization possible
+	 andcc	%o0, 0x4, %g0			! at least word src aligned?
+	b	ccmerge				! no optimization, small buffer
+	 andcc	%o2, 0x3c, %g1			! get nwords in %g1
+0:	be,a	1f				! is dword aligned
+	 subcc	%o2, 0x80, %o2			! see if full 128 is possible
+	CSUMCOPY_DWORD_ALIGN(%o0, %o1, %o3, %o2, %o4)
+	subcc	%o2, 0x80, %o2			! see if full 128 is possible
+1:	bge,a	ccopy_all			! more than 128 bytes to go
+	 ldd	[%o0 + 0x00 + 0x18], %o4	! yada yada
+	addcc	%o2, 0x40, %o2			! can we do 64 bytes?
+	bcc	2f				! branch if sign did not change
+	 subcc	%o0, 0x60, %o0			! detract src ptr, force clear carry
+	sub	%o1, 0x40, %o1			! detract dest ptr
+	b	ccopy_half			! at least 64 bytes to go
+	 add	%o0, 0x20, %o0			! indeed, carry is clear
+2:	sub	%o1, 0x60, %o1			! detract dest ptr
+	b	ccopy_quarter			! at least 32 bytes to go
+	 add	%o2, 0x20, %o2			! indeed, carry is clear
+ccopy_all:    CSUMCOPY_BIGCHUNK_FIRST(%o0, %o1, %o3, 0x00, %o4, %o5, %g2, %g3, %g4, %g5)
+ccopy_half:   CSUMCOPY_BIGCHUNK(%o0, %o1, %o3, 0x40, %o4, %o5, %g2, %g3, %g4, %g5)
+ccopy_quarter:CSUMCOPY_BIGCHUNK(%o0, %o1, %o3, 0x60, %o4, %o5, %g2, %g3, %g4, %g5)
+	addx	%g0, %o3, %o3			! get remaining carry bit
+	add	%o1, 0x80, %o1			! advance dest ptr
+	subcc	%o2, 0x80, %o2			! try to do another 128
+	add	%o0, 0x80, %o0			! advance src ptr
+	bge,a	ccopy_all			! all right
+	 ldd	[%o0 + 0x00 + 0x18], %o4	! get ahead of ourselves
+	addcc	%o2, 0x40, %o2			! can we do 64 more bytes?
+	sub	%o1, 0x40, %o1			! get dest ptr ready
+	bcs,a	ccopy_half			! yes, if the sign changed
+	 subcc	%o0, 0x40, %o0			! indeed, clears carry flag
+	addcc	%o2, 0x20, %o2			! can we do 32 more bytes?
+	sub	%o1, 0x20, %o1			! get dest ptr ready
+	bcs,a	ccopy_quarter			! yes, if the sign changed
+	 subcc	%o0, 0x60, %o0			! indeed, clears carry flag
+	andcc	%o2, 0x1c, %g1			! mask nword bits in len
+	add	%o1, 0x60, %o1			! undo what we just did
+ccmerge:be	5f				! less than 4 bytes remaining
+	 srl	%g1, 2, %g1			! compute nwords into %g1
+	CSUMCOPY_DO_END_WORDS(%o0, %o1, %o3, %g1, %o4)
+5:	andcc	%o2, 3, %o2			! anything left? (clears carry bit)
+	be	7f				! nope, get outta here
+	 addcc	%o2, -1, %g0			! only 1 byte left? (clears carry bit)
+	bne	2f				! nope, at least 1 halfword remains
+	 subcc	%o2, 2, %o2			! figure out if only halfword remains
+	b	0f				! just one byte left
+	 or	%g0, %g0, %o4			! fake out zero halfword
+2:	lduh	[%o0 + 0x00], %o4		! get halfword
+	add	%o0, 2, %o0			! advance src ptr
+	sth	%o4, [%o1 + 0x00]		! copy halfword
+	be	6f				! branch if no further byte remains
+	 add	%o1, 2, %o1			! advance dest ptr either way
+	sll	%o4, 16, %o4			! position halfword for below
+0:	ldub	[%o0 + 0x00], %o5		! get last byte in buffer
+	stb	%o5, [%o1 + 0x00]		! XXX bad stall
+	sll	%o5, 8, %o5			! position for big endian
+	or	%o5, %o4, %o4			! or with %o4 virtual halfword
+6:	addcc	%o4, %o3, %o3			! perform final addition to csum
+7:	retl					! return from procedure
+	 addx	%g0, %o3, %o0			! yes, this is valid in all cases
 
-	subcc	%o2, 2, %o2
-	lduh	[%o0], %o4
-	srl	%o2, 7, %g7
+	/* This are the un-fun parts. */
+csum_partial_copy_unaligned:
+	andcc	%o1, 1, %g0
+	be	ccopy_dest_hword_aligned
+	 cmp	%o2, 0x20
+	b,a	ccopy_dest_byte_aligned
+
+#undef CSUMCOPY_BIGCHUNK_FIRST
+#undef CSUMCOPY_BIGCHUNK
+#undef CSUMCOPY_DO_END_WORDS
+
+#define CSUMCOPY_BIGCHUNK_FIRST(src, dest, sum, offset, t0, t1, t2, t3, t4, t5)		\
+	ld	[src + offset + 0x18], t1;	addcc	t0, sum, sum;			\
+	ld	[src + offset + 0x14], t2;	addxcc	t1, sum, sum;			\
+	ld	[src + offset + 0x10], t3;	addxcc	t2, sum, sum;			\
+	sth	t0, [dest + offset + 0x1e];	sth	t1, [dest + offset + 0x1a];	\
+	sth	t2, [dest + offset + 0x16];	sth	t3, [dest + offset + 0x12];	\
+	addxcc	t3, sum, sum;			srl	t0, 16, t0;			\
+	ld	[src + offset + 0x0c], t4;	srl	t1, 16, t1;			\
+	ld	[src + offset + 0x08], t5;	srl	t2, 16, t2;			\
+	sth	t0, [dest + offset + 0x1c];	sth	t1, [dest + offset + 0x18];	\
+	sth	t2, [dest + offset + 0x14];	srl	t3, 16, t3;			\
+	addxcc	t4, sum, sum;			sth	t4, [dest + offset + 0x0e];	\
+	sth	t3, [dest + offset + 0x10];	srl	t4, 16, t4;			\
+	addxcc	t5, sum, sum;			ld	[src + offset + 0x04], t0;	\
+	ld	[src + offset + 0x00], t1;	sth	t4, [dest + offset + 0x0c];	\
+	addxcc	t0, sum, sum;			addxcc	t1, sum, sum;			\
+	sth	t5, [dest + offset + 0x0a];	sth	t0, [dest + offset + 0x06];	\
+	srl	t0, 16, t0;			sth	t1, [dest + offset + 0x02];	\
+	srl	t1, 16, t1;			sth	t0, [dest + offset + 0x04];	\
+	sth	t1, [dest + offset + 0x00];	srl	t5, 16, t5;			\
+	sth	t5, [dest + offset + 0x08];	ld	[src + offset + 0x3c], t0;	\
+	ld	[src + offset + 0x38], t1;	addxcc	t0, sum, sum;			\
+	ld	[src + offset + 0x34], t2;	addxcc	t1, sum, sum;			\
+	ld	[src + offset + 0x30], t3;	addxcc	t2, sum, sum;			\
+	sth	t0, [dest + offset + 0x3e];	sth	t1, [dest + offset + 0x3a];	\
+	sth	t2, [dest + offset + 0x36];	sth	t3, [dest + offset + 0x32];	\
+	addxcc	t3, sum, sum;			srl	t0, 16, t0;			\
+	ld	[src + offset + 0x2c], t4;	srl	t1, 16, t1;			\
+	ld	[src + offset + 0x28], t5;	srl	t2, 16, t2;			\
+	sth	t0, [dest + offset + 0x3c];	sth	t1, [dest + offset + 0x38];	\
+	sth	t2, [dest + offset + 0x34];	srl	t3, 16, t3;			\
+	addxcc	t4, sum, sum;			sth	t4, [dest + offset + 0x2e];	\
+	sth	t3, [dest + offset + 0x30];	srl	t4, 16, t4;			\
+	addxcc	t5, sum, sum;			ld	[src + offset + 0x24], t0;	\
+	ld	[src + offset + 0x20], t1;	sth	t4, [dest + offset + 0x2c];	\
+	addxcc	t0, sum, sum;			addxcc	t1, sum, sum;			\
+	sth	t5, [dest + offset + 0x2a];	sth	t0, [dest + offset + 0x26];	\
+	srl	t0, 16, t0;			sth	t1, [dest + offset + 0x22];	\
+	srl	t1, 16, t1;			sth	t0, [dest + offset + 0x24];	\
+	sth	t1, [dest + offset + 0x20];	srl	t5, 16, t5;			\
+	sth	t5, [dest + offset + 0x28];
+
+#define CSUMCOPY_BIGCHUNK(src, dest, sum, offset, t0, t1, t2, t3, t4, t5)		\
+	ld	[src + offset + 0x1c], t0;	ld	[src + offset + 0x18], t1;	\
+	addxcc	t0, sum, sum;			ld	[src + offset + 0x14], t2;	\
+	addxcc	t1, sum, sum;			ld	[src + offset + 0x10], t3;	\
+	addxcc	t2, sum, sum;			sth	t0, [dest + offset + 0x1e];	\
+	sth	t1, [dest + offset + 0x1a];	sth	t2, [dest + offset + 0x16];	\
+	sth	t3, [dest + offset + 0x12];	addxcc	t3, sum, sum;			\
+	srl	t0, 16, t0;			ld	[src + offset + 0x0c], t4;	\
+	srl	t1, 16, t1;			ld	[src + offset + 0x08], t5;	\
+	srl	t2, 16, t2;			sth	t0, [dest + offset + 0x1c];	\
+	sth	t1, [dest + offset + 0x18];	sth	t2, [dest + offset + 0x14];	\
+	srl	t3, 16, t3;			addxcc	t4, sum, sum;			\
+	sth	t4, [dest + offset + 0x0e];	sth	t3, [dest + offset + 0x10];	\
+	srl	t4, 16, t4;			addxcc	t5, sum, sum;			\
+	ld	[src + offset + 0x04], t0;	ld	[src + offset + 0x00], t1;	\
+	sth	t4, [dest + offset + 0x0c];	addxcc	t0, sum, sum;			\
+	addxcc	t1, sum, sum;			sth	t5, [dest + offset + 0x0a];	\
+	sth	t0, [dest + offset + 0x06];	srl	t0, 16, t0;			\
+	sth	t1, [dest + offset + 0x02];	srl	t1, 16, t1;			\
+	sth	t0, [dest + offset + 0x04];	sth	t1, [dest + offset + 0x00];	\
+	srl	t5, 16, t5;			sth	t5, [dest + offset + 0x08];
+
+#define CSUMCOPY_DO_END_WORDS(src, dest, csum, nwords, tmp)	\
+	ld	[src + 0x00], tmp;				\
+chalf_end_word_loop:						\
+	add	src, 4, src;					\
+	sth	tmp, [dest + 0x02];				\
+	addcc	tmp, csum, csum;				\
+	add	dest, 4, dest;					\
+	srl	tmp, 16, tmp;					\
+	sth	tmp, [dest - 0x04];				\
+	addx	%g0, csum, csum;				\
+	subcc	nwords, 1, nwords;				\
+	bne,a	chalf_end_word_loop;				\
+	 ld	[src + 0x00], tmp;
+
+ccopy_dest_hword_aligned:
 	bge,a	1f
-	 add	%o0, 2, %o0
-
-	b	4f
-	add	%o2, 2, %o2
-1:
-	sth	%o4, [%o1]
-	add	%o1, 2, %o1
-	sll	%o4, 16, %o4
-	addcc	%o4, %o3, %o3
-	srl	%o3, 16, %o5
-	addx	%g0, %o5, %o5
-	sll	%o3, 16, %o3
-	sll	%o5, 16, %o5
-	srl	%o3, 16, %o3
-	or	%o5, %o3, %o3
-2:
-	/* Align source on 32 byte boundry if we need to and can. */
-	cmp	%o2, 32
-	ble	8f
-	 andcc	%o2, 0x20, %g0
-
-	andcc	%o0, 0x1c, %g7
-	be	0f
-	 srl	%g7, 2, %g7
-
-1:
-	ld	[%o0], %o4
-	add	%o0, 4, %o0
-	addcc	%o4, %o3, %o3
-	st	%o4, [%o1]
+	 subcc	%o2, 0x80, %o2
+	b	chmerge
+	 andcc	%o2, 0x1c, %g1
+1:	bge,a	ccopyhw_all
+	 ld	[%o0 + 0x00 + 0x1c], %o4
+	addcc	%o2, 0x40, %o2
+	bcc	2f
+	 subcc	%o0, 0x60, %o0
+	sub	%o1, 0x40, %o1
+	b	ccopyhw_half
+	 add	%o0, 0x20, %o0
+2:	sub	%o1, 0x60, %o1
+	b	ccopyhw_quarter
+	 add	%o2, 0x20, %o2
+ccopyhw_all:   CSUMCOPY_BIGCHUNK_FIRST(%o0, %o1, %o3, 0x00, %o4, %o5, %g2, %g3, %g4, %g5)
+ccopyhw_half:   CSUMCOPY_BIGCHUNK(%o0, %o1, %o3, 0x40, %o4, %o5, %g2, %g3, %g4, %g5)
+ccopyhw_quarter:CSUMCOPY_BIGCHUNK(%o0, %o1, %o3, 0x60, %o4, %o5, %g2, %g3, %g4, %g5)
 	addx	%g0, %o3, %o3
-	sub	%o2, 4, %o2
-	subcc	%g7, 1, %g7
-	bne	1b
-	 add	%o1, 4, %o1
+	add	%o1, 0x80, %o1
+	subcc	%o2, 0x80, %o2
+	add	%o0, 0x80, %o0
+	bge,a	ccopyhw_all
+	 ld	[%o0 + 0x00 + 0x1c], %o4
+	addcc	%o2, 0x40, %o2
+	sub	%o1, 0x40, %o1
+	bcs,a	ccopyhw_half
+	 subcc	%o0, 0x40, %o0
+	addcc	%o2, 0x20, %o2
+	sub	%o1, 0x20, %o1
+	bcs,a	ccopyhw_quarter
+	 subcc	%o0, 0x60, %o0
+	andcc	%o2, 0x1c, %g1
+	add	%o1, 0x60, %o1
+chmerge:be	5b
+	 srl	%g1, 2, %g1
+	CSUMCOPY_DO_END_WORDS(%o0, %o1, %o3, %g1, %o4)
+	b,a	5b
 
-0:
-	srl	%o2, 7, %g7
-9:
-	orcc	%g0, %g7, %g0
-2:
-	be	2f
-	 andcc	%o2, 0x40, %g0
-
-	/* CSUM 128 bytes at a time */
-1:
-	CSUMCOPY_BIGCHUNK_FIRST(o0, o1, o3, 0x00, o4, o5, g2, g3, g4, g5)
-	CSUMCOPY_BIGCHUNK(o0, o1, o3, 0x20, o4, o5, g2, g3, g4, g5)
-	CSUMCOPY_BIGCHUNK(o0, o1, o3, 0x40, o4, o5, g2, g3, g4, g5)
-	CSUMCOPY_BIGCHUNK(o0, o1, o3, 0x60, o4, o5, g2, g3, g4, g5)
-	addx	%g0, %o3, %o3
-	add	%o0, 128, %o0
-	subcc	%g7, 1, %g7
-	bnz	1b
-	 add	%o1, 128, %o1
-
-	andcc	%o2, 0x40, %g0
-2:
-	be	8f
-	 andcc	%o2, 0x20, %g0
-
-	/* CSUM 64 byte end cruft. */
-1:
-	CSUMCOPY_BIGCHUNK_FIRST(o0, o1, o3, 0x00, o4, o5, g2, g3, g4, g5)
-	CSUMCOPY_BIGCHUNK(o0, o1, o3, 0x20, o4, o5, g2, g3, g4, g5)
-	add	%o0, 64, %o0
-	addx	%g0, %o3, %o3
-	add	%o1, 64, %o1
-
-	andcc	%o2, 0x20, %g0
-8:
-	be	2f
-	 andcc	%o2, 0x1c, %g7
-
-	/* CSUM 32 byte end cruft.  It makes no sense to unroll smaller
-	 * powers of two.
+	/* Please, for your own mental safety, do not look at the rest of
+	 * this code.
 	 */
-1:
-	CSUMCOPY_BIGCHUNK_FIRST(o0, o1, o3, 0x00, o4, o5, g2, g3, g4, g5)
-	add	%o0, 32, %o0
+
+#undef CSUMCOPY_BIGCHUNK_FIRST
+#undef CSUMCOPY_BIGCHUNK
+#undef CSUMCOPY_DO_END_WORDS
+
+#define CSUMCOPY_BIGCHUNK_FIRST(src, dest, sum, offset, t0, t1, t2, t3, t4, t5)		\
+	ld	[src + offset + 0x18], t1;	addcc	t0, sum, sum;			\
+	ld	[src + offset + 0x14], t2;	addxcc	t1, sum, sum;			\
+	ld	[src + offset + 0x10], t3;	addxcc	t2, sum, sum;			\
+	addxcc	t3, sum, sum;								\
+	stb	t0, [dest + offset + 0x1f];	stb	t1, [dest + offset + 0x1b];	\
+	stb	t2, [dest + offset + 0x17];	stb	t3, [dest + offset + 0x13];	\
+	srl	t0, 8, t0;			srl	t0, 8, t4;			\
+	srl	t0, 16, t5;			stb	t0, [dest + offset + 0x1e];	\
+	stb	t4, [dest + offset + 0x1d];	stb	t5, [dest + offset + 0x1c];	\
+	srl	t1, 8, t1;			srl	t1, 8, t4;			\
+	srl	t1, 16, t5;			stb	t1, [dest + offset + 0x1a];	\
+	stb	t4, [dest + offset + 0x19];	stb	t5, [dest + offset + 0x18];	\
+	srl	t2, 8, t2;			srl	t2, 8, t4;			\
+	srl	t2, 16, t5;			stb	t2, [dest + offset + 0x16];	\
+	stb	t4, [dest + offset + 0x15];	stb	t5, [dest + offset + 0x14];	\
+	srl	t3, 8, t3;			srl	t3, 8, t4;			\
+	srl	t3, 16, t5;			stb	t3, [dest + offset + 0x12];	\
+	stb	t4, [dest + offset + 0x11];	stb	t5, [dest + offset + 0x10];	\
+	ld	[src + offset + 0x0c], t0;	ld	[src + offset + 0x08], t1;	\
+	addxcc	t0, sum, sum;			ld	[src + offset + 0x04], t2;	\
+	addxcc	t1, sum, sum;			ld	[src + offset + 0x00], t3;	\
+	addxcc	t2, sum, sum;			addxcc	t3, sum, sum;			\
+	stb	t0, [dest + offset + 0x0f];	stb	t1, [dest + offset + 0x0b];	\
+	stb	t2, [dest + offset + 0x07];	stb	t3, [dest + offset + 0x03];	\
+	srl	t0, 8, t0;			srl	t0, 8, t4;			\
+	srl	t0, 16, t5;			stb	t0, [dest + offset + 0x0e];	\
+	stb	t4, [dest + offset + 0x0d];	stb	t5, [dest + offset + 0x0c];	\
+	srl	t1, 8, t1;			srl	t1, 8, t4;			\
+	srl	t1, 16, t5;			stb	t1, [dest + offset + 0x0a];	\
+	stb	t4, [dest + offset + 0x09];	stb	t5, [dest + offset + 0x08];	\
+	srl	t2, 8, t2;			srl	t2, 8, t4;			\
+	srl	t2, 16, t5;			stb	t2, [dest + offset + 0x06];	\
+	stb	t4, [dest + offset + 0x05];	stb	t5, [dest + offset + 0x04];	\
+	srl	t3, 8, t3;			srl	t3, 8, t4;			\
+	srl	t3, 16, t5;			stb	t3, [dest + offset + 0x02];	\
+	stb	t4, [dest + offset + 0x01];	stb	t5, [dest + offset + 0x00];	\
+	ld	[src + offset + 0x3c], t0;	ld	[src + offset + 0x38], t1;	\
+	addxcc	t0, sum, sum;			ld	[src + offset + 0x34], t2;	\
+	addxcc	t1, sum, sum;			ld	[src + offset + 0x30], t3;	\
+	addxcc	t2, sum, sum;			addxcc	t3, sum, sum;			\
+	stb	t0, [dest + offset + 0x3f];	stb	t1, [dest + offset + 0x3b];	\
+	stb	t2, [dest + offset + 0x37];	stb	t3, [dest + offset + 0x33];	\
+	srl	t0, 8, t0;			srl	t0, 8, t4;			\
+	srl	t0, 16, t5;			stb	t0, [dest + offset + 0x3e];	\
+	stb	t4, [dest + offset + 0x3d];	stb	t5, [dest + offset + 0x3c];	\
+	srl	t1, 8, t1;			srl	t1, 8, t4;			\
+	srl	t1, 16, t5;			stb	t1, [dest + offset + 0x3a];	\
+	stb	t4, [dest + offset + 0x39];	stb	t5, [dest + offset + 0x38];	\
+	srl	t2, 8, t2;			srl	t2, 8, t4;			\
+	srl	t2, 16, t5;			stb	t2, [dest + offset + 0x36];	\
+	stb	t4, [dest + offset + 0x35];	stb	t5, [dest + offset + 0x34];	\
+	srl	t3, 8, t3;			srl	t3, 8, t4;			\
+	srl	t3, 16, t5;			stb	t3, [dest + offset + 0x32];	\
+	stb	t4, [dest + offset + 0x31];	stb	t5, [dest + offset + 0x30];	\
+	ld	[src + offset + 0x2c], t0;	ld	[src + offset + 0x28], t1;	\
+	addxcc	t0, sum, sum;			ld	[src + offset + 0x24], t2;	\
+	addxcc	t1, sum, sum;			ld	[src + offset + 0x20], t3;	\
+	addxcc	t2, sum, sum;			addxcc	t3, sum, sum;			\
+	stb	t0, [dest + offset + 0x2f];	stb	t1, [dest + offset + 0x2b];	\
+	stb	t2, [dest + offset + 0x27];	stb	t3, [dest + offset + 0x23];	\
+	srl	t0, 8, t0;			srl	t0, 8, t4;			\
+	srl	t0, 16, t5;			stb	t0, [dest + offset + 0x2e];	\
+	stb	t4, [dest + offset + 0x2d];	stb	t5, [dest + offset + 0x2c];	\
+	srl	t1, 8, t1;			srl	t1, 8, t4;			\
+	srl	t1, 16, t5;			stb	t1, [dest + offset + 0x2a];	\
+	stb	t4, [dest + offset + 0x29];	stb	t5, [dest + offset + 0x28];	\
+	srl	t2, 8, t2;			srl	t2, 8, t4;			\
+	srl	t2, 16, t5;			stb	t2, [dest + offset + 0x26];	\
+	stb	t4, [dest + offset + 0x25];	stb	t5, [dest + offset + 0x24];	\
+	srl	t3, 8, t3;			srl	t3, 8, t4;			\
+	srl	t3, 16, t5;			stb	t3, [dest + offset + 0x22];	\
+	stb	t4, [dest + offset + 0x21];	stb	t5, [dest + offset + 0x20];
+
+#define CSUMCOPY_BIGCHUNK(src, dest, sum, offset, t0, t1, t2, t3, t4, t5)		\
+	ld	[src + offset + 0x1c], t0;	ld	[src + offset + 0x18], t1;	\
+	addxcc	t0, sum, sum;			ld	[src + offset + 0x14], t2;	\
+	addxcc	t1, sum, sum;			ld	[src + offset + 0x10], t3;	\
+	addxcc	t2, sum, sum;			addxcc	t3, sum, sum;			\
+	stb	t0, [dest + offset + 0x1f];	stb	t1, [dest + offset + 0x1b];	\
+	stb	t2, [dest + offset + 0x17];	stb	t3, [dest + offset + 0x13];	\
+	srl	t0, 8, t0;			srl	t0, 8, t4;			\
+	srl	t0, 16, t5;			stb	t0, [dest + offset + 0x1e];	\
+	stb	t4, [dest + offset + 0x1d];	stb	t5, [dest + offset + 0x1c];	\
+	srl	t1, 8, t1;			srl	t1, 8, t4;			\
+	srl	t1, 16, t5;			stb	t1, [dest + offset + 0x1a];	\
+	stb	t4, [dest + offset + 0x19];	stb	t5, [dest + offset + 0x18];	\
+	srl	t2, 8, t2;			srl	t2, 8, t4;			\
+	srl	t2, 16, t5;			stb	t2, [dest + offset + 0x16];	\
+	stb	t4, [dest + offset + 0x15];	stb	t5, [dest + offset + 0x14];	\
+	srl	t3, 8, t3;			srl	t3, 8, t4;			\
+	srl	t3, 16, t5;			stb	t3, [dest + offset + 0x12];	\
+	stb	t4, [dest + offset + 0x11];	stb	t5, [dest + offset + 0x10];	\
+	ld	[src + offset + 0x0c], t0;	ld	[src + offset + 0x08], t1;	\
+	addxcc	t0, sum, sum;			ld	[src + offset + 0x04], t2;	\
+	addxcc	t1, sum, sum;			ld	[src + offset + 0x00], t3;	\
+	addxcc	t2, sum, sum;			addxcc	t3, sum, sum;			\
+	stb	t0, [dest + offset + 0x0f];	stb	t1, [dest + offset + 0x0b];	\
+	stb	t2, [dest + offset + 0x07];	stb	t3, [dest + offset + 0x03];	\
+	srl	t0, 8, t0;			srl	t0, 8, t4;			\
+	srl	t0, 16, t5;			stb	t0, [dest + offset + 0x0e];	\
+	stb	t4, [dest + offset + 0x0d];	stb	t5, [dest + offset + 0x0c];	\
+	srl	t1, 8, t1;			srl	t1, 8, t4;			\
+	srl	t1, 16, t5;			stb	t1, [dest + offset + 0x0a];	\
+	stb	t4, [dest + offset + 0x09];	stb	t5, [dest + offset + 0x08];	\
+	srl	t2, 8, t2;			srl	t2, 8, t4;			\
+	srl	t2, 16, t5;			stb	t2, [dest + offset + 0x06];	\
+	stb	t4, [dest + offset + 0x05];	stb	t5, [dest + offset + 0x04];	\
+	srl	t3, 8, t3;			srl	t3, 8, t4;			\
+	srl	t3, 16, t5;			stb	t3, [dest + offset + 0x02];	\
+	stb	t4, [dest + offset + 0x01];	stb	t5, [dest + offset + 0x00];	\
+
+#define CSUMCOPY_DO_END_WORDS(src, dest, csum, nwords, tmp)	\
+	ld	[src + 0x00], tmp;				\
+cbyte_end_word_loop:						\
+	add	src, 4, src;					\
+	stb	tmp, [dest + 0x3];				\
+	addcc	tmp, csum, csum;				\
+	add	dest, 4, dest;					\
+	srl	tmp, 8, tmp;					\
+	addx	%g0, csum, csum;				\
+	stb	tmp, [dest - 0x2];				\
+	srl	tmp, 8, tmp;					\
+	subcc	nwords, 1, nwords;				\
+	stb	tmp, [dest - 0x3];				\
+	srl	tmp, 8, tmp;					\
+	stb	tmp, [dest - 0x4];				\
+	bne,a	cbyte_end_word_loop;				\
+	 ld	[src + 0x00], tmp;
+
+ccopy_dest_byte_aligned:
+	bge,a	1f
+	 subcc	%o2, 0x80, %o2
+	b	cbmerge
+	 andcc	%o2, 0x1c, %g1
+1:	bge,a	ccopyb_all
+	 ld	[%o0 + 0x00 + 0x1c], %o4
+	addcc	%o2, 0x40, %o2
+	bcc	2f
+	 subcc	%o0, 0x60, %o0
+	sub	%o1, 0x40, %o1
+	b	ccopyb_half
+	 add	%o0, 0x20, %o0
+2:	sub	%o1, 0x60, %o1
+	b	ccopyb_quarter
+	 add	%o2, 0x20, %o2
+ccopyb_all:   CSUMCOPY_BIGCHUNK_FIRST(%o0, %o1, %o3, 0x00, %o4, %o5, %g2, %g3, %g4, %g5)
+ccopyb_half:   CSUMCOPY_BIGCHUNK(%o0, %o1, %o3, 0x00, %o4, %o5, %g2, %g3, %g4, %g5)
+ccopyb_quarter:CSUMCOPY_BIGCHUNK(%o0, %o1, %o3, 0x00, %o4, %o5, %g2, %g3, %g4, %g5)
 	addx	%g0, %o3, %o3
-	add	%o1, 32, %o1
-
-	andcc	%o2, 0x1c, %g7
-2:
-	be	4f
-	 srl	%g7, 2, %g7
-
-3:
-	ld	[%o0 + 0x00], %o4
-	addcc	%o4, %o3, %o3
-	st	%o4, [%o1 + 0x00]
-	addx	%g0, %o3, %o3
-	subcc	%g7, 1, %g7
-	add	%o1, 4, %o1
-	bne	3b
-	 add	%o0, 4, %o0
-
-4:
-	andcc	%o2, 3, %o2
-	be	7f
-	 cmp	%o2, 1
-
-	bne,a	2f
-	 subcc	%o2, 2, %o2
-
-	b	5f
-	 clr	%o4
-
-2:
-	lduh	[%o0 + 0x00], %o4
-	sth	%o4, [%o1 + 0x00]
-	add	%o0, 2, %o0
-	add	%o1, 2, %o1
-	be,a	6f
-	 addcc	%o4, %o3, %o3
-
-	sll	%o4, 16, %o4
-5:
-	ldub	[%o0 + 0x00], %o5
-	stb	%o5, [%o1 + 0x00]	! XXX this is a _really_ bad stall
-	sll	%o5, 8, %o5
-	or	%o5, %o4, %o4
-	addcc	%o4, %o3, %o3
-6:
-	addx	%g0, %o3, %o3
-7:
-	retl
-	 mov	%o3, %o0
+	add	%o1, 0x80, %o1
+	subcc	%o2, 0x80, %o2
+	add	%o0, 0x80, %o0
+	bge,a	ccopyb_all
+	 ld	[%o0 + 0x00 + 0x1c], %o4
+	addcc	%o2, 0x40, %o2
+	sub	%o1, 0x40, %o1
+	bcs,a	ccopyb_half
+	 subcc	%o0, 0x40, %o0
+	addcc	%o2, 0x20, %o2
+	sub	%o1, 0x20, %o1
+	bcs,a	ccopyb_quarter
+	 subcc	%o0, 0x60, %o0
+	andcc	%o2, 0x1c, %g1
+	add	%o1, 0x60, %o1
+cbmerge:be	5b
+	 srl	%g1, 2, %g1
+	CSUMCOPY_DO_END_WORDS(%o0, %o1, %o3, %g1, %o4)
+	b,a	5b

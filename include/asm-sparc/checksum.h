@@ -1,4 +1,4 @@
-/* $Id: checksum.h,v 1.19 1996-08-29 09:48:07 davem Exp $ */
+/* $Id: checksum.h,v 1.20 1996-09-19 01:17:34 davem Exp $ */
 #ifndef __SPARC_CHECKSUM_H
 #define __SPARC_CHECKSUM_H
 
@@ -41,114 +41,47 @@ extern unsigned int csum_partial_copy(char *src, char *dst, int len, int sum);
 #define csum_partial_copy_fromuser(s, d, l, w)  \
                        csum_partial_copy((char *) (s), (d), (l), (w))
 
-/* ihl is always 5 or greater, almost always is 5, and iph is not always
- * word aligned, although that case is seldom.
+/* ihl is always 5 or greater, almost always is 5, and iph is word aligned
+ * the majority of the time.
  */
 extern __inline__ unsigned short ip_fast_csum(__const__ unsigned char *iph,
 					      unsigned int ihl)
 {
-	unsigned long tmp1, tmp2, tmp3, tmp4;
 	unsigned short sum;
 
+	/* Note: We must read %2 before we touch %0 for the first time,
+	 *       because GCC can legitimately use the same register for
+	 *       both operands.
+	 */
 	__asm__ __volatile__("
-		andcc	%1, 3, %%g0
-		be,a	7f		! 4 byte aligned
-		 sub	%2, 4, %2
-
-		sll	%2, 2, %5	! number of bytes
-		andcc	%1, 1, %%g0
-		be,a	2f		! 2 byte aligned
-		 mov	%%g0, %0
-
-		ldub	[%1], %0
-		dec	%5
-		inc	%1
-
+		sub	%2, 4, %%g4
+ 		ld	[%1 + 0x00], %0
+ 		ld	[%1 + 0x04], %%g2
+		ld	[%1 + 0x08], %%g3
+ 		addcc	%%g2, %0, %0
+ 		addxcc	%%g3, %0, %0
+ 		ld	[%1 + 0x0c], %%g2
+		ld	[%1 + 0x10], %%g3
+ 		addxcc	%%g2, %0, %0
+ 		addx	%0, %%g0, %0
+	1:
+ 		addcc	%%g3, %0, %0
+ 		add	%1, 4, %1
+ 		addxcc	%0, %%g0, %0
+ 		subcc	%%g4, 1, %%g4
+		be,a	2f
+ 		 sll	%0, 16, %%g2
+ 
+		b	1b
+ 		 ld	[%1 + 0x10], %%g3
 	2:
-		andcc	%1, 2, %%g0
-		be	3f		! 4 byte aligned
-		 srl	%5, 1, %6	! number of half words
-
-		lduh	[%1], %3
-		add	%3, %0, %0	! no carry, add two half words
-		add	%1, 2, %1
-		sub	%5, 2, %5
-		dec	%6
-
-	3:
-		srl	%6, 1, %6	! number of words
-		ld	[%1], %4
-
-	4:
-		addcc	%4, %0, %0	! sum up words
-		add	%1, 4, %1
-		addx	%0, %%g0, %0
-		subcc	%6, 1, %6
-		be,a	5f
-		 andcc	%5, 2, %%g0
-
-		b	4b
-		 ld	[%1], %4
-
-	5:
-		be,a	6f		! no half words left
-		 andcc	%5, 1, %%g0
-
-		lduh	[%1], %3
-		addcc	%3, %0, %0
-		add	%1, 2, %1
-		addx	%0, %%g0, %0
-		andcc	%5, 1, %%g0
-
-	6:
-		be,a	9f		! no bytes left
-		 sll	%0, 16, %3
-
-		ldub	[%1], %3	! single byte left
-		sll	%3, 8, %3
-		addcc	%3, %0, %0
-		addx	%0, %%g0, %0
-		sll	%0, 16, %3
-
-		addcc	%0, %3, %3	! merge to half word
-		srl	%3, 16, %0
-		addx	%0, %%g0, %0
-
-		srl	%0, 8, %3	! must have been odd if we get here
-		and	%3, 0xff, %3
-		sll	%0, 8, %0
-		b	10f
-		 add	%3, %0, %0
-
-	7:
-		ld	[%1 + 0x00], %0
-		ld	[%1 + 0x04], %3
-		addcc	%3, %0, %0
-		ld	[%1 + 0x08], %4
-		addxcc	%4, %0, %0
-		ld	[%1 + 0x0c], %3
-		addxcc	%3, %0, %0
-		ld	[%1 + 0x10], %4
-		addx	%0, %%g0, %0
-	8:
-		addcc	%4, %0, %0
-		add	%1, 4, %1
-		addxcc	%0, %%g0, %0
-		subcc	%2, 1, %2
-		be,a	9f
-		 sll	%0, 16, %3
-
-		b	8b
-		 ld	[%1 + 0x10], %4
-	9:
-		addcc	%0, %3, %3
-		srl	%3, 16, %0
-		addx	%0, %%g0, %0
-	10:
-		xnor	%%g0, %0, %0
-	" : "=r" (sum), "=&r" (iph), "=&r" (ihl),
-	    "=r" (tmp1), "=r" (tmp2), "=r" (tmp3), "=r" (tmp4)
-	  : "1" (iph), "2" (ihl));
+ 		addcc	%0, %%g2, %%g2
+ 		srl	%%g2, 16, %0
+ 		addx	%0, %%g0, %0
+ 		xnor	%%g0, %0, %0
+	" : "=r" (sum), "=&r" (iph)
+	  : "r" (ihl), "1" (iph)
+	  : "g2", "g3", "g4");
 
 	return sum;
 }
