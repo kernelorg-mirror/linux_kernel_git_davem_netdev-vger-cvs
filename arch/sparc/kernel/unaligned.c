@@ -1,4 +1,4 @@
-/* $Id: unaligned.c,v 1.6 1996-09-30 02:22:19 davem Exp $
+/* $Id: unaligned.c,v 1.7 1996-10-05 23:40:45 davem Exp $
  * unaligned.c: Unaligned load/store trap handling with special
  *              cases for the kernel to do them more quickly.
  *
@@ -298,15 +298,12 @@ static inline int ok_for_user(struct pt_regs *regs, unsigned int insn,
 	int retval, check = (dir == load) ? VERIFY_READ : VERIFY_WRITE;
 	int size = ((insn >> 19) & 3) == 3 ? 8 : 4;
 
-	retval = !(current->tss.flags & SPARC_FLAG_UNALIGNED);
-	if(retval)
-		return 0;
-
 	if((regs->pc | regs->npc) & 3)
 		return 0;
 
 	/* Must verify_area() in all the necessary places. */
 #define WINREG_ADDR(regnum) ((void *)(((unsigned long *)regs->u_regs[UREG_FP])+(regnum)))
+	retval = 0;
 	reg = (insn >> 25) & 0x1f;
 	if(reg >= 16) {
 		retval = verify_area(check, WINREG_ADDR(reg - 16), size);
@@ -333,12 +330,16 @@ static inline int ok_for_user(struct pt_regs *regs, unsigned int insn,
 
 asmlinkage void user_unaligned_trap(struct pt_regs *regs, unsigned int insn)
 {
-	enum direction dir = decode_direction(insn);
-	int size = decode_access_size(insn);
+	enum direction dir;
 
+	if(!(current->tss.flags & SPARC_FLAG_UNALIGNED) ||
+	   (((insn >> 30) & 3) != 3))
+		goto kill_user;
+	dir = decode_direction(insn);
 	if(!ok_for_user(regs, insn, dir)) {
 		goto kill_user;
 	} else {
+		int size = decode_access_size(insn);
 		unsigned long addr;
 
 		if(floating_point_load_or_store_p(insn)) {
