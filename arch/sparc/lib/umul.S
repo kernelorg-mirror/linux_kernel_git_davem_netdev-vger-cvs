@@ -1,4 +1,4 @@
-/* $Id: umul.S,v 1.3 1996-09-07 23:18:18 davem Exp $
+/* $Id: umul.S,v 1.4 1996-09-30 02:22:39 davem Exp $
  * umul.S:      This routine was taken from glibc-1.09 and is covered
  *              by the GNU Library General Public License Version 2.
  */
@@ -160,3 +160,10 @@ Lmul_shortway:
 	or	%o5, %o0, %o0
 	retl
 	 addcc	%g0, %g0, %o1	! %o1 = zero, and set Z
+
+	.globl	.umul_patch
+.umul_patch:
+	umul	%o0, %o1, %o0
+	retl
+	 rd	%y, %o1
+	nop

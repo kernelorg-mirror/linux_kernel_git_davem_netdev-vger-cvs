@@ -1,4 +1,4 @@
-/* $Id: mul.S,v 1.3 1996-09-07 23:18:11 davem Exp $
+/* $Id: mul.S,v 1.4 1996-09-30 02:22:32 davem Exp $
  * mul.S:       This routine was taken from glibc-1.09 and is covered
  *              by the GNU Library General Public License Version 2.
  */
@@ -126,3 +126,10 @@ Lmul_shortway:
 	or	%o5, %o0, %o0	! construct low part of result
 	retl
 	 sra	%o4, 20, %o1	! ... and extract high part of result
+
+	.globl	.mul_patch
+.mul_patch:
+	smul	%o0, %o1, %o0
+	retl
+	 rd	%y, %o1
+	nop

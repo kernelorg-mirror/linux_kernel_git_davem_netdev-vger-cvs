@@ -1,4 +1,4 @@
-/* $Id: unaligned.c,v 1.5 1996-09-21 02:36:13 davem Exp $
+/* $Id: unaligned.c,v 1.6 1996-09-30 02:22:19 davem Exp $
  * unaligned.c: Unaligned load/store trap handling with special
  *              cases for the kernel to do them more quickly.
  *
@@ -227,8 +227,7 @@ static inline void do_atomic(unsigned long *srcdest_reg, unsigned long *mem)
 #ifdef __SMP__
 	/* XXX Need to capture/release other cpu's around this. */
 #endif
-	save_flags(flags);
-	cli();
+	save_and_cli(flags);
 	tmp = *srcdest_reg;
 	do_integer_load(srcdest_reg, 4, mem, 0);
 	do_integer_store(&tmp, 4, mem);

@@ -1,4 +1,4 @@
-/* $Id: sys_sunos.c,v 1.49 1996-09-14 03:54:50 davem Exp $
+/* $Id: sys_sunos.c,v 1.50 1996-09-30 02:22:03 davem Exp $
  * sys_sunos.c: SunOS specific syscall compatibility support.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -322,7 +322,7 @@ asmlinkage unsigned long sunos_sigblock(unsigned long blk_mask)
 	unsigned long flags;
 	unsigned long old;
 
-	save_flags(flags); cli();
+	save_and_cli(flags);
 	old = current->blocked;
 	current->blocked |= (blk_mask & _BLOCKABLE);
 	restore_flags(flags);
@@ -334,7 +334,7 @@ asmlinkage unsigned long sunos_sigsetmask(unsigned long newmask)
 	unsigned long flags;
 	unsigned long retval;
 
-	save_flags(flags); cli();
+	save_and_cli(flags);
 	retval = current->blocked;
 	current->blocked = newmask & _BLOCKABLE;
 	restore_flags(flags);

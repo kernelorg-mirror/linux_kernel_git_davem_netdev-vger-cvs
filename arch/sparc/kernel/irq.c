@@ -1,4 +1,4 @@
-/*  $Id: irq.c,v 1.51 1996-08-28 00:40:47 ecd Exp $
+/*  $Id: irq.c,v 1.52 1996-09-30 02:21:29 davem Exp $
  *  arch/sparc/kernel/irq.c:  Interrupt request handling routines. On the
  *                            Sparc the IRQ's are basically 'cast in stone'
  *                            and you are supposed to probe the prom's device
@@ -160,7 +160,7 @@ void free_irq(unsigned int irq, void *dev_id)
 	    return;
 	}
 	
-        save_flags(flags); cli();
+        save_and_cli(flags);
 	if (action && tmp)
 		tmp->next = action->next;
 	else
@@ -246,7 +246,7 @@ int request_fast_irq(unsigned int irq,
 		return -EBUSY;
 	}
 
-	save_flags(flags); cli();
+	save_and_cli(flags);
 
 	/* If this is flagged as statically allocated then we use our
 	 * private struct which is never freed.
@@ -330,7 +330,7 @@ int request_irq(unsigned int irq,
 		}   
 	}
 
-	save_flags(flags); cli();
+	save_and_cli(flags);
 
 	/* If this is flagged as statically allocated then we use our
 	 * private struct which is never freed.

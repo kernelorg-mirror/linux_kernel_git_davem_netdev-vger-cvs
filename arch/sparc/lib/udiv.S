@@ -1,4 +1,4 @@
-/* $Id: udiv.S,v 1.3 1996-09-07 23:18:16 davem Exp $
+/* $Id: udiv.S,v 1.4 1996-09-30 02:22:38 davem Exp $
  * udiv.S:      This routine was taken from glibc-1.09 and is covered
  *              by the GNU Library General Public License Version 2.
  */
@@ -344,3 +344,12 @@ Lgot_result:
 
 	retl
 	 mov %o2, %o0
+
+	.globl	.udiv_patch
+.udiv_patch:
+	wr	%g0, 0x0, %y
+	nop
+	nop
+	retl
+	 udiv	%o0, %o1, %o0
+	nop

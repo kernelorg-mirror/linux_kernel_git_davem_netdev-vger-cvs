@@ -1,4 +1,4 @@
-/* $Id: sun4c.c,v 1.114 1996-09-25 07:08:08 davem Exp $
+/* $Id: sun4c.c,v 1.115 1996-09-30 02:23:01 davem Exp $
  * sun4c.c: Doing in software what should be done in hardware.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -739,7 +739,7 @@ void sun4c_update_mmu_cache(struct vm_area_struct *vma, unsigned long address, p
 	pte_t *ptep;
 #endif
 
-	save_flags(flags); cli();
+	save_and_cli(flags);
 	address &= PAGE_MASK;
 	if(sun4c_get_segmap(address) == invalid_segment)
 		alloc_user_segment(address, sun4c_get_context());
@@ -828,7 +828,7 @@ static inline void get_locked_segment(unsigned long addr)
 	struct sun4c_mmu_entry *stolen;
 	unsigned long flags;
 
-	save_flags(flags); cli();
+	save_and_cli(flags);
 	addr &= SUN4C_REAL_PGDIR_MASK;
 	stolen = sun4c_user_strategy();
 	remove_ring(&sun4c_ufree_ring, stolen);
@@ -844,7 +844,7 @@ static inline void free_locked_segment(unsigned long addr)
 	unsigned long flags;
 	unsigned char pseg;
 
-	save_flags(flags); cli();
+	save_and_cli(flags);
 	addr &= SUN4C_REAL_PGDIR_MASK;
 	pseg = sun4c_get_segmap(addr);
 	entry = &mmu_entry_pool[pseg];
@@ -1293,7 +1293,7 @@ static void sun4c_flush_tlb_all(void)
 	unsigned long flags;
 	int savectx, ctx, entry;
 
-	save_flags(flags); cli();
+	save_and_cli(flags);
 	savectx = sun4c_get_context();
 	for (entry = 0; entry < SUN4C_KERNEL_BUCKETS; entry++) {
 		if (sun4c_kernel_next->vaddr) {

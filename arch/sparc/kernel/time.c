@@ -1,4 +1,4 @@
-/* $Id: time.c,v 1.15 1996-08-21 23:08:30 ecd Exp $
+/* $Id: time.c,v 1.16 1996-09-30 02:22:14 davem Exp $
  * linux/arch/sparc/kernel/time.c
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -264,8 +264,7 @@ void do_gettimeofday(struct timeval *tv)
 {
 	unsigned long flags;
 
-	save_flags(flags);
-	cli();
+	save_and_cli(flags);
 #if CONFIG_AP1000
 	ap_gettimeofday(&xtime);
 #endif

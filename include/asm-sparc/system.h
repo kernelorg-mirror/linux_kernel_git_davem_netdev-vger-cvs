@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.41 1996-09-29 22:57:24 davem Exp $ */
+/* $Id: system.h,v 1.42 1996-09-30 02:23:21 davem Exp $ */
 #ifndef __SPARC_SYSTEM_H
 #define __SPARC_SYSTEM_H
 
@@ -121,7 +121,7 @@ here: SWITCH_EXIT } while(0)
 extern __inline__ void setipl(unsigned long __orig_psr)
 {
 	__asm__ __volatile__("wr\t%0, 0x0, %%psr\n\t"
-			     "nop; nop; nop;\n\t" : : "r" (__orig_psr) : "memory");
+			     "nop; nop; nop;" : : "r" (__orig_psr) : "memory");
 }
 
 extern __inline__ void cli(void)

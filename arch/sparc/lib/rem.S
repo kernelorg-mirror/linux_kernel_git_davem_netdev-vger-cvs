@@ -1,4 +1,4 @@
-/* $Id: rem.S,v 1.6 1996-09-14 07:38:18 davem Exp $
+/* $Id: rem.S,v 1.7 1996-09-30 02:22:34 davem Exp $
  * rem.S:       This routine was taken from glibc-1.09 and is covered
  *              by the GNU Library General Public License Version 2.
  */
@@ -365,3 +365,18 @@ Lgot_result:
 1:
 	retl
 	 mov %o3, %o0
+
+	.globl	.rem_patch
+.rem_patch:
+	sra	%o0, 0x1f, %o4
+	wr	%o4, 0x0, %y
+	nop
+	nop
+	nop
+	sdivcc	%o0, %o1, %o2
+	bvs,a	1f
+	 xnor	%o2, %g0, %o2
+1:	smul	%o2, %o1, %o2
+	retl
+	 sub	%o0, %o2, %o0
+	nop

@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.89 1996-09-23 03:11:14 davem Exp $
+/* $Id: srmmu.c,v 1.90 1996-09-30 02:22:52 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -302,7 +302,7 @@ static inline unsigned long *get_small_chunk(void)
 	unsigned long *rval;
 	unsigned long flags;
 
-	save_flags(flags); cli();
+	save_and_cli(flags);
 	if(lcwater) {
 		lcwater--;
 		rval = lcnks;
@@ -347,7 +347,7 @@ static inline void free_small_chunk(unsigned long *it)
 {
 	unsigned long flags;
 
-	save_flags(flags); cli();
+	save_and_cli(flags);
 	*it = (unsigned long) lcnks;
 	lcnks = it;
 	lcwater++;
@@ -359,7 +359,7 @@ static inline unsigned long *get_big_chunk(void)
 	unsigned long *rval;
 	unsigned long flags;
 
-	save_flags(flags); cli();
+	save_and_cli(flags);
 	if(bcwater) {
 		bcwater--;
 		rval = bcnks;
@@ -392,7 +392,7 @@ static inline void free_big_chunk(unsigned long *it)
 {
 	unsigned long flags;
 
-	save_flags(flags); cli();
+	save_and_cli(flags);
 	*it = (unsigned long) bcnks;
 	bcnks = it;
 	bcwater++;
@@ -826,7 +826,7 @@ static void tsunami_flush_tlb_page(struct vm_area_struct *vma, unsigned long pag
 #endif
 		unsigned long flags;
 
-		save_flags(flags); cli();
+		save_and_cli(flags);
 		octx = srmmu_get_context();
 
 		srmmu_set_context(mm->context);
@@ -1190,7 +1190,7 @@ static void cypress_flush_cache_mm(struct mm_struct *mm)
 #endif
 		register unsigned long a, b, c, d, e, f, g;
 		flush_user_windows();
-		save_flags(flags); cli();
+		save_and_cli(flags);
 		octx = srmmu_get_context();
 		srmmu_set_context(mm->context);
 		a = 0x20; b = 0x40; c = 0x60; d = 0x80; e = 0xa0; f = 0xc0; g = 0xe0;
@@ -1228,7 +1228,7 @@ static void cypress_flush_cache_range(struct mm_struct *mm, unsigned long start,
 #endif
 		register unsigned long a, b, c, d, e, f, g;
 		flush_user_windows();
-		save_flags(flags); cli();
+		save_and_cli(flags);
 		octx = srmmu_get_context();
 		srmmu_set_context(mm->context);
 		a = 0x20; b = 0x40; c = 0x60; d = 0x80; e = 0xa0; f = 0xc0; g = 0xe0;
@@ -1272,7 +1272,7 @@ static void cypress_flush_cache_page(struct vm_area_struct *vma, unsigned long p
 #endif
 		register unsigned long a, b, c, d, e, f, g;
 		flush_user_windows();
-		save_flags(flags); cli();
+		save_and_cli(flags);
 		octx = srmmu_get_context();
 		srmmu_set_context(mm->context);
 		a = 0x20; b = 0x40; c = 0x60; d = 0x80; e = 0xa0; f = 0xc0; g = 0xe0;

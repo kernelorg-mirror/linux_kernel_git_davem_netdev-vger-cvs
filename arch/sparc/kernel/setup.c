@@ -1,4 +1,4 @@
-/*  $Id: setup.c,v 1.71 1996-09-25 07:07:58 davem Exp $
+/*  $Id: setup.c,v 1.72 1996-09-30 02:21:37 davem Exp $
  *  linux/arch/sparc/kernel/setup.c
  *
  *  Copyright (C) 1995  David S. Miller (davem@caip.rutgers.edu)
@@ -75,7 +75,7 @@ void prom_sync_me(void)
 {
 	unsigned long prom_tbr, flags;
 
-	save_flags(flags); cli();
+	save_and_cli(flags);
 	__asm__ __volatile__("rd %%tbr, %0\n\t" : "=r" (prom_tbr));
 	__asm__ __volatile__("wr %0, 0x0, %%tbr\n\t"
 			     "nop\n\t"

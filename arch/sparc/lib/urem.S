@@ -1,4 +1,4 @@
-/* $Id: urem.S,v 1.3 1996-09-07 23:18:20 davem Exp $
+/* $Id: urem.S,v 1.4 1996-09-30 02:22:42 davem Exp $
  * urem.S:      This routine was taken from glibc-1.09 and is covered
  *              by the GNU Library General Public License Version 2.
  */
@@ -342,3 +342,14 @@ Lgot_result:
 
 	retl
 	 mov %o3, %o0
+
+	.globl	.urem_patch
+.urem_patch:
+	wr	%g0, 0x0, %y
+	nop
+	nop
+	nop
+	udiv	%o0, %o1, %o2
+	umul	%o2, %o1, %o2
+	retl
+	 sub	%o0, %o2, %o0

@@ -1,4 +1,4 @@
-/* $Id: sdiv.S,v 1.4 1996-09-14 07:38:21 davem Exp $
+/* $Id: sdiv.S,v 1.5 1996-09-30 02:22:36 davem Exp $
  * sdiv.S:      This routine was taken from glibc-1.09 and is covered
  *              by the GNU Library General Public License Version 2.
  */
@@ -364,3 +364,16 @@ Lgot_result:
 1:
 	retl
 	 mov %o2, %o0
+
+	.globl	.div_patch
+.div_patch:
+	sra	%o0, 0x1f, %o2
+	wr	%o2, %y
+	nop
+	nop
+	nop
+	sdivcc	%o0, %o1, %o0
+	bvs,a	1f
+	 xnor	%o0, %g0, %o0
+1:	retl
+	 nop

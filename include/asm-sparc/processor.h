@@ -1,4 +1,4 @@
-/* $Id: processor.h,v 1.45 1996-09-12 06:00:57 davem Exp $
+/* $Id: processor.h,v 1.46 1996-09-30 02:23:16 davem Exp $
  * include/asm-sparc/processor.h
  *
  * Copyright (C) 1994 David S. Miller (davem@caip.rutgers.edu)
@@ -107,25 +107,34 @@ struct thread_struct {
 /* Return saved PC of a blocked thread. */
 extern __inline__ unsigned long thread_saved_pc(struct thread_struct *t)
 {
-	return t->kregs->pc;
+	return t->kpc;
 }
 
-/*
- * Do necessary setup to start up a newly executed thread.
- */
+/* Do necessary setup to start up a newly executed thread. */
 extern __inline__ void start_thread(struct pt_regs * regs, unsigned long pc,
 				    unsigned long sp)
 {
-	unsigned long saved_psr = (regs->psr & (PSR_CWP)) | PSR_S;
-	int i;
+	register unsigned long zero asm("g1");
 
-	for(i = 0; i < 16; i++) regs->u_regs[i] = 0;
-	regs->y = 0;
+	regs->psr = (regs->psr & (PSR_CWP)) | PSR_S;
 	regs->pc = ((pc & (~3)) - 4);
 	regs->npc = regs->pc + 4;
-	regs->psr = saved_psr;
-	regs->u_regs[UREG_FP] = (sp - REGWIN_SZ);
+	regs->y = 0;
+	zero = 0;
+	__asm__ __volatile__("std\t%%g0, [%0 + %3 + 0x00]\n\t"
+			     "std\t%%g0, [%0 + %3 + 0x08]\n\t"
+			     "std\t%%g0, [%0 + %3 + 0x10]\n\t"
+			     "std\t%%g0, [%0 + %3 + 0x18]\n\t"
+			     "std\t%%g0, [%0 + %3 + 0x20]\n\t"
+			     "std\t%%g0, [%0 + %3 + 0x28]\n\t"
+			     "std\t%%g0, [%0 + %3 + 0x30]\n\t"
+			     "st\t%1, [%0 + %3 + 0x38]\n\t"
+			     "st\t%%g0, [%0 + %3 + 0x3c]"
+			     : : "r" (regs), "r" (sp - REGWIN_SZ), "r" (zero),
+			     "i" ((const unsigned long)(&((struct pt_regs *)0)->u_regs[0])));
 }
+
+#define release_thread(tsk)		do { } while(0)
 
 #ifdef __KERNEL__
 extern unsigned long (*alloc_kernel_stack)(struct task_struct *tsk);
