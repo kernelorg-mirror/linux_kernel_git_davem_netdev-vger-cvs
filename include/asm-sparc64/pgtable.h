@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.144 2001-08-29 19:34:23 kanoj Exp $
+/* $Id: pgtable.h,v 1.145 2001-08-30 03:22:00 kanoj Exp $
  * pgtable.h: SpitFire page table operations.
  *
  * Copyright 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -175,7 +175,8 @@
 
 extern unsigned long phys_base;
 
-#define ZERO_PAGE(vaddr)	(mem_map)
+extern struct page *mem_map_zero;
+#define ZERO_PAGE(vaddr)	(mem_map_zero)
 
 /* Warning: These take pointers to page structs now... */
 #define mk_pte(page, pgprot)		\
