@@ -1,4 +1,4 @@
-/* $Id: creatorfb.c,v 1.28 1999-08-09 11:06:49 jj Exp $
+/* $Id: creatorfb.c,v 1.29 1999-08-10 15:56:07 davem Exp $
  * creatorfb.c: Creator/Creator3D frame buffer driver
  *
  * Copyright (C) 1997,1998,1999 Jakub Jelinek (jj@ultra.linux.cz)
@@ -643,7 +643,7 @@ static int __init ffb_rasterimg (struct fb_info *info, int start)
 
 static char idstring[60] __initdata = { 0 };
 
-__initfunc(char *creatorfb_init(struct fb_info_sbusfb *fb))
+char __init *creatorfb_init(struct fb_info_sbusfb *fb)
 {
 	struct fb_fix_screeninfo *fix = &fb->fix;
 	struct fb_var_screeninfo *var = &fb->var;

@@ -1,4 +1,4 @@
-/* $Id: cgsixfb.c,v 1.18 1999-08-09 11:06:46 jj Exp $
+/* $Id: cgsixfb.c,v 1.19 1999-08-10 15:56:03 davem Exp $
  * cgsixfb.c: CGsix (GX,GXplus) frame buffer driver
  *
  * Copyright (C) 1996,1998 Jakub Jelinek (jj@ultra.linux.cz)
@@ -602,7 +602,7 @@ static int __init cg6_rasterimg (struct fb_info *info, int start)
 
 static char idstring[70] __initdata = { 0 };
 
-__initfunc(char *cgsixfb_init(struct fb_info_sbusfb *fb))
+char __init *cgsixfb_init(struct fb_info_sbusfb *fb)
 {
 	struct fb_fix_screeninfo *fix = &fb->fix;
 	struct fb_var_screeninfo *var = &fb->var;
