@@ -102,6 +102,7 @@ void sparc_console_print_v3 (const char *p)
 void prom_sync_me(void)
 {
 	printk("PROM SYNC COMMAND...\n");
+	show_free_areas();
 	printk("Returning to prom\n");
 	return;
 }
@@ -114,7 +115,7 @@ void prom_sync_me(void)
 
 extern void register_console(void (*proc)(const char *));
 extern void load_mmu(void);
-extern unsigned int prom_iface_vers, end_of_phys_memory;
+extern unsigned int prom_iface_vers, end_of_phys_memory, phys_bytes_of_ram;
 extern char cputypval;
 char sparc_command_line[256];  /* Should be enough */
 enum sparc_cpu sparc_cpu_model;
@@ -212,10 +213,10 @@ void setup_arch(char **cmdline_p,
 	get_idprom();     /* probe_devices expects this to be done */
 	*memory_start_p = probe_devices(*memory_start_p);  /* cpu/fpu, mmu probes */
 
-	init_task.mm->start_code = TASK_SIZE;
-	init_task.mm->end_code = TASK_SIZE + (unsigned long) &etext;
-	init_task.mm->end_data = TASK_SIZE + (unsigned long) &edata;
-	init_task.mm->brk = TASK_SIZE + (unsigned long) &end;
+	init_task.mm->start_code = PAGE_OFFSET;
+	init_task.mm->end_code = PAGE_OFFSET + (unsigned long) &etext;
+	init_task.mm->end_data = PAGE_OFFSET + (unsigned long) &edata;
+	init_task.mm->brk = PAGE_OFFSET + (unsigned long) &end;
 	init_task.mm->mmap->vm_page_prot = PAGE_SHARED;
 
 	/* Set prom sync hook pointer */
@@ -234,7 +235,7 @@ void setup_arch(char **cmdline_p,
 		task[counter] = NULL;
 	}
 
-	*memory_end_p = (((unsigned long) end_of_phys_memory));
+	*memory_end_p = (((unsigned long) (phys_bytes_of_ram) + PAGE_OFFSET));
 }
 
 asmlinkage int sys_ioperm(unsigned long from, unsigned long num, int on)
