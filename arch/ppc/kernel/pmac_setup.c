@@ -234,6 +234,7 @@ void note_bootable_part(kdev_t dev, int part)
 	}
 }
 
+#ifdef CONFIG_BLK_DEV_IDE
 int pmac_ide_ports_known;
 ide_ioreg_t pmac_ide_regbase[MAX_HWIFS];
 int pmac_ide_irq[MAX_HWIFS];
@@ -318,6 +319,7 @@ void pmac_ide_probe(void)
 
 	pmac_ide_ports_known = 1;
 }
+#endif /* CONFIG_BLK_DEV_IDE */
 
 int
 pmac_get_cpuinfo(char *buffer)
