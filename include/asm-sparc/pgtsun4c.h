@@ -9,7 +9,7 @@
 
 /* NOTE:  Now we put the free page pool and the page structures
  *        up in high memory above the kernel image which itself
- *        starts at 0xf8000000.  Also note PAGE_OFFSET in page.h
+ *        starts at KERNBASE.  Also note PAGE_OFFSET in page.h
  *        This is just like what Linus does on the ALPHA.
  */
 
