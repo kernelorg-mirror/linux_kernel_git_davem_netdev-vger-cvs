@@ -302,6 +302,7 @@ EXPORT_SYMBOL(tr_reformat);
                   
 /* Used by at least ipip.c.  */
 EXPORT_SYMBOL(ipv4_config);
+EXPORT_SYMBOL(dev_open);
 
 #endif  /* CONFIG_INET */
 
