@@ -5,7 +5,7 @@
  * written by Ralf Baechle
  * Modified further for R[236]000 compatibility by Paul M. Antoine
  *
- * $Id: processor.h,v 1.21 1998/05/07 00:40:06 ralf Exp $
+ * $Id: processor.h,v 1.22 1998/05/11 08:40:07 davem Exp $
  */
 #ifndef __ASM_MIPS_PROCESSOR_H
 #define __ASM_MIPS_PROCESSOR_H
@@ -22,6 +22,9 @@
 extern char wait_available;		/* only available on R4[26]00 */
 extern char cyclecounter_available;	/* only available from R4000 upwards. */
 extern char dedicated_iv_available;	/* some embedded MIPS like Nevada */
+extern char vce_available;		/* Supports VCED / VCEI exceptions */
+
+extern unsigned int vced_count, vcei_count;
 
 /*
  * Bus types (default is ISA, but people can check others with these..)
