@@ -683,59 +683,7 @@ pmu_handle_data(unsigned char *data, int len, struct pt_regs *regs)
 			}
 			pmu_done(req);
 		} else {
-			/*
-			 * Things are a bit different on the wallstreet I have.
-			 * Is this the case with all passive screens?  This is
-			 * a hack to get it in right now, I should stick in
-			 * an adb handler for these events.
-			 *
-			 * XXX: Where is the contrast control for the passive?
-			 *  -- Cort
-			 */
-			if ( (data[0]==0x16) && (data[1] == 0x7c) )
-			{
-				switch ( data[2]&0xf )
-				{
-				/* mute */
-				case 0x8:
-					/* down event */
-					if ( data[2] == (data[2]&0xf) )
-					{
-					}
-					break;
-				/* contrast decrease */
-				case 0x7:
-					/* down event */
-					if ( data[2] == (data[2]&0xf) )
-					{
-					}
-					break;
-				/* contrast increase */
-				case 0x6:
-					/* down event */
-					if ( data[2] == (data[2]&0xf) )
-					{
-					}
-					break;
-				/* brightness decrease */
-				case 0xa:
-					/* down event */
-					if ( data[2] == (data[2]&0xf) )
-					{
-					}
-					break;
-				/* brightness increase */
-				case 0x9:
-					/* down event */
-					if ( data[2] == (data[2]&0xf) )
-					{
-					}
-					break;
-				}
-			} else
-			{
-				adb_input(data+1, len-1, regs, 1);
-			}
+			adb_input(data+1, len-1, regs, 1);
 		}
 	} else {
 		if (data[0] == 0x08 && len == 3) {
