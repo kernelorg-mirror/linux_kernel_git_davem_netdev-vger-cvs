@@ -153,7 +153,7 @@ sbus_init(unsigned long memory_start, unsigned long memory_end)
 	/* Ok, we've found the first one, allocate first SBus struct
 	 * and place in chain.
 	 */
-	sbus = SBus_chain = memory_start;
+	sbus = SBus_chain = (struct linux_sbus *) memory_start;
 	memory_start += sizeof(struct linux_sbus);
 	sbus->next = 0;
 	this_sbus=nd;
@@ -174,7 +174,7 @@ sbus_init(unsigned long memory_start, unsigned long memory_end)
 
 		sbus_devs = prom_getchild(this_sbus);
 
-		sbus->devices = memory_start;
+		sbus->devices = (linux_sbus_device *) memory_start;
 		memory_start += sizeof(struct linux_sbus_device);
 
 		this_dev = sbus->devices;
@@ -187,7 +187,7 @@ sbus_init(unsigned long memory_start, unsigned long memory_end)
 		if(strcmp(this_dev->prom_name, "espdma")==0 ||
 		   strcmp(this_dev->prom_name, "ledma")==0) {
 			/* Allocate device node */
-			this_dev->child = memory_start;
+			this_dev->child = (struct linux_sbus_device *) memory_start;
 			memory_start += sizeof(struct linux_sbus_device);
 			/* Fill it */
 			fill_sbus_device(prom_getchild(sbus_devs), this_dev->child);
@@ -196,8 +196,8 @@ sbus_init(unsigned long memory_start, unsigned long memory_end)
 
 		while((sbus_devs = prom_getsibling(sbus_devs)) != 0) {
 			/* Allocate device node */
-			this_dev->next = memory_start;
-			memory_start += sizeof(struct linux_sbus_device)
+			this_dev->next = (struct linux_sbus_device *) memory_start;
+			memory_start += sizeof(struct linux_sbus_device);
 			this_dev=this_dev->next;
 			this_dev->next=0;
 
@@ -209,7 +209,8 @@ sbus_init(unsigned long memory_start, unsigned long memory_end)
 			if(strcmp(this_dev->prom_name, "espdma")==0 ||
 			   strcmp(this_dev->prom_name, "ledma")==0) {
 				/* Get new device struct */
-				this_dev->child = memory_start;
+				this_dev->child =
+					(struct linux_sbus_device *) memory_start;
 				memory_start += sizeof(struct linux_sbus_device);
 
 				/* Fill it */
@@ -226,7 +227,7 @@ sbus_init(unsigned long memory_start, unsigned long memory_end)
 		if(!this_sbus) break;
 		this_sbus = prom_searchsiblings(this_sbus, "sbus");
 		if(this_sbus) {
-			sbus->next = memory_start;
+			sbus->next = (struct linux_sbus *) memory_start;
 			memory_start += sizeof(struct linux_sbus);
 			sbus = sbus->next;
 			sbus->next = 0;
