@@ -1,4 +1,4 @@
-/* $Id: irq.c,v 1.41 1997-09-07 02:56:34 davem Exp $
+/* $Id: irq.c,v 1.42 1997-09-07 15:30:05 ecd Exp $
  * irq.c: UltraSparc IRQ handling/init/registry.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -229,10 +229,10 @@ unsigned char psycho_ino_to_pil[] = {
 	13, /* Audio Record */
 	14, /* Audio Playback */
 	15, /* PowerFail */
-	12, /* Keyboard/Mouse/Serial */
+	9,  /* Keyboard/Mouse/Serial */
 	11, /* Floppy */
 	2,  /* Spare Hardware */
-	12, /* Keyboard */
+	9,  /* Keyboard */
 	4,  /* Mouse */
 	12, /* Serial */
 	10, /* Timer 0 */
@@ -899,7 +899,9 @@ void unexpected_irq(int irq, void *dev_cookie, struct pt_regs *regs)
 
 void handler_irq(int irq, struct pt_regs *regs)
 {
+	struct ino_bucket *bucket = NULL;
 	struct irqaction *action;
+	unsigned int ino = 0;
 	int cpu = smp_processor_id();
 
 	clear_softint(1 << irq);
@@ -911,9 +913,6 @@ void handler_irq(int irq, struct pt_regs *regs)
 		unexpected_irq(irq, 0, regs);
 	} else {
 		do {
-			struct ino_bucket *bucket = NULL;
-			unsigned int ino = 0;
-
 			if(action->flags & SA_IMAP_MASKED) {
 				bucket = (struct ino_bucket *)action->mask;
 
@@ -923,11 +922,12 @@ void handler_irq(int irq, struct pt_regs *regs)
 			}
 
 			action->handler(irq, action->dev_id, regs);
-			if(bucket) {
-				ivector_to_mask[ino] &= ~(0x80000000);
+			if(bucket)
 				*(bucket->iclr) = SYSIO_ICLR_IDLE;
-			}
 		} while((action = action->next) != NULL);
+
+		if(bucket)
+			ivector_to_mask[ino] &= ~(0x80000000);
 	}
 	irq_exit(cpu, irq);
 }
