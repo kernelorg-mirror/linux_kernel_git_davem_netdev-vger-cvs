@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.122 1999-01-14 05:02:09 davem Exp $
+/*  $Id: init.c,v 1.123 1999-01-21 13:32:47 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996-1999 David S. Miller (davem@caip.rutgers.edu)
@@ -72,7 +72,7 @@ int do_check_pgt_cache(int low, int high)
                                 page->next_hash = NULL;
                                 page->pprev_hash = NULL;
                                 pgd_cache_size -= 2;
-                                free_page(PAGE_OFFSET + (page->map_nr << PAGE_SHIFT));
+                                __free_page(page);
                                 freed++;
                                 if (page2)
                                         page = page2->next_hash;

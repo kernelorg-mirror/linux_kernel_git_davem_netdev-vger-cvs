@@ -1137,6 +1137,7 @@ osf_select(int n, fd_set *inp, fd_set *outp, fd_set *exp,
 {
 	fd_set_bits fds;
 	char *bits;
+	size_t size;
 	unsigned long timeout;
 	int ret;
 
@@ -1326,7 +1327,6 @@ asmlinkage int osf_usleep_thread(struct timeval32 *sleep, struct timeval32 *rema
 {
 	struct timeval tmp;
 	unsigned long ticks;
-	unsigned long tmp_timeout;
 
 	if (get_tv32(&tmp, sleep))
 		goto fault;
