@@ -27,7 +27,7 @@
 #include <asm/openprom.h>   /* for console registration + cheese */
 
 extern void get_idprom(void);
-extern void probe_devices(void);
+extern unsigned long probe_devices(unsigned long);
 
 /*
  * Gcc is hard to keep happy ;-)
@@ -108,14 +108,14 @@ void setup_arch(char **cmdline_p,
 	};
 
 	printk("Sparc PROM-Console registered...\n");
+	*memory_start_p = (((unsigned long) &end));
 	get_idprom();     /* probe_devices expects this to be done */
-	probe_devices();  /* cpu/fpu, mmu probes */
+	*memory_start_p = probe_devices(*memory_start_p);  /* cpu/fpu, mmu probes */
 
 	printk("Testing reg-window handlers...");
 	flush_user_windows();
 	printk("done\n");
 
-	*memory_start_p = (((unsigned long) &end));
 	*memory_end_p = (((unsigned long) end_of_phys_memory));
 }
 
