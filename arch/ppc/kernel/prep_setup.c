@@ -93,7 +93,7 @@ prep_get_cpuinfo(char *buffer)
 	
 	if ( res.ResidualLength == 0 )
 		return len;
-
+#if 0
 	/* print info about SIMMs */
 	len += sprintf(buffer+len,"simms\t\t: ");
 	for ( i = 0 ; (res.ActualNumMemories) && (i < MAX_MEMS) ; i++ )
@@ -105,7 +105,7 @@ prep_get_cpuinfo(char *buffer)
 				       res.Memories[i].SIMMSize);
 	}
 	len += sprintf(buffer+len,"\n");
-
+#endif
 	/* TLB */
 	len += sprintf(buffer+len,"tlb\t\t:");
 	switch(res.VitalProductData.TLBAttrib)

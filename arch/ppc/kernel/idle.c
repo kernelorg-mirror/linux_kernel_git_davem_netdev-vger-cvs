@@ -1,5 +1,5 @@
 /*
- * $Id: idle.c,v 1.19 1998/02/06 10:17:45 cort Exp $
+ * $Id: idle.c,v 1.20 1998/02/10 05:35:29 paulus Exp $
  *
  * Idle daemon for PowerPC.  Idle daemon will handle any action
  * that needs to be taken when the system becomes idle.
@@ -53,18 +53,22 @@ int idled(void *unused)
 		current->counter = -100;
 		
 		check_pgt_cache();
-		
 		if (tq_scheduler) {
 			lock_kernel();
 			run_task_queue(&tq_scheduler);
 			unlock_kernel();
 		}
-
+		
 		/* if ( !need_resched ) zero_paged(); */
 		/* if ( !need_resched ) htab_reclaim(); */
-		/* if ( !need_resched ) power_save(); */
+		/*
+		 * Only processor 1 may sleep now since processor 2 would
+		 * never wake up.  Need to add timer code for processor 2
+		 * then it can sleep. -- Cort
+		 */
+		if ( !need_resched && !smp_processor_id() ) power_save();
 		if ( !smp_processor_id() )
-		schedule();
+			schedule();
 	}
 	ret = 0;
 	return ret;
@@ -209,13 +213,10 @@ unsigned long get_prezerod_page(void)
  */
 void zero_paged(void)
 {
-	extern pte_t *get_pte( struct mm_struct *mm, unsigned long address );
 	unsigned long pageptr = 0;	/* current page being zero'd */
-	pgd_t *dir;
-	pmd_t *pmd;
 	pte_t *pte;
-
-	while ( zerocount >= PAGE_THRESHOLD )
+	
+	while ( zerocount <= PAGE_THRESHOLD )
 	{
 		/*
 		 * Mark a page as reserved so we can mess with it
@@ -232,20 +233,15 @@ void zero_paged(void)
 		/*
 		 * Make the page no cache so we don't blow our cache with 0's
 		 */
-		dir = pgd_offset( init_task.mm, pageptr );
-		if (dir)
+		pte = find_pte(init_task.mm, pageptr);
+		if ( !pte )
 		{
-			pmd = pmd_offset(dir, pageptr & PAGE_MASK);
-			if (pmd && pmd_present(*pmd))
-			{
-				pte = pte_offset(pmd, pageptr & PAGE_MASK);
-				if (pte && pte_present(*pte))
-				{			
-					pte_uncache(*pte);
-					flush_tlb_page(find_vma(init_task.mm,pageptr),pageptr);
-				}
-			}
+			printk("pte NULL in zero_paged()\n");
+			return;
 		}
+		
+		pte_uncache(*pte);
+		flush_tlb_page(find_vma(init_task.mm,pageptr),pageptr);
 	
 		/*
 		 * Important here to not take time away from real processes.
