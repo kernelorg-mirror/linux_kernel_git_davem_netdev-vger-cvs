@@ -164,7 +164,9 @@ void setup_arch(char **cmdline_p,
 	char *cp, *s;
 
 	/* Initialize PROM console and command line. */
+#ifdef DEBUG_CMDLINE
 	printk("romvec->pv_romvers %d\n", romvec->pv_romvers);
+#endif
 	switch(romvec->pv_romvers) {
 	case 0:
 		register_console(sparc_console_print);
@@ -183,9 +185,12 @@ void setup_arch(char **cmdline_p,
 	case 2:
 		register_console(sparc_console_print);
 		*cmdline_p = cp = sparc_command_line;
-		for(counter=0; counter < 8; counter++) {
-			strcpy(cp, romvec->pv_v2bootargs.bootargs[counter]);
-			cp += strlen(cp); *cp++=' ';
+		for(s = *romvec->pv_v2bootargs.bootpath; *s != 0; s++) {
+			*cp++ = *s;
+		}
+		*cp++=' ';
+		for(s = *romvec->pv_v2bootargs.bootargs; *s != 0; s++) {
+			*cp++ = *s;
 		}
 		*cp=0;
 #ifdef DEBUG_CMDLINE
@@ -241,28 +246,42 @@ void setup_arch(char **cmdline_p,
 	switch(sparc_cpu_model)
 	  {
 	  case sun4c:
-	    printk(" SUN4C\n");
-	    break;
+		  /* For a sun4c we may have to map extra pages past
+		   * _end if the bootloader did not do this for us.
+		   * This hassle is mainly due to the Sun elf bootloader.
+		   */
+		  for(vaddr = (unsigned long) &end;
+		      vaddr < (((unsigned long) &end) + (512*1024));
+		      vaddr += PAGE_SIZE) {
+			  segmap = get_segmap(vaddr);
+			  if(segmap == 127 || segmap == 255)
+				  put_segmap(vaddr, get_segmap(vaddr - PAGE_SIZE) + 1);
+			  pte = (vaddr-PAGE_OFFSET);
+			  pte >>= PAGE_SHIFT;
+			  pte |= (PTE_V | PTE_W | PTE_P);
+			  put_pte(vaddr, pte);
+		  }
+
+		  put_segmap(IOBASE_VADDR, IOBASE_SUN4C_SEGMAP);
+		  phys_seg_map[IOBASE_SUN4C_SEGMAP] = PSEG_RSV;
+
+		  printk(" SUN4C\n");
+		  break;
           case sun4m:
-	    printk(" SUN4M\n");
-	    break;
+		  printk(" SUN4M\n");
+		  break;
 	  case sun4d:
-	    printk(" SUN4D\n");
-	    break;
+		  printk(" SUN4D\n");
+		  break;
 	  case sun4e:
-	    printk(" SUN4E\n");
-	    break;
+		  printk(" SUN4E\n");
+		  break;
 	  default:
-	    printk("n UNKNOWN!\n");
-	    break;
+		  printk("n UNKNOWN!\n");
+		  break;
 	  };
 
 	memset(phys_seg_map, 0x0, sizeof(phys_seg_map[PSEG_ENTRIES]));
-
-	if(sparc_cpu_model == sun4c) {
-		put_segmap(IOBASE_VADDR, IOBASE_SUN4C_SEGMAP);
-		phys_seg_map[IOBASE_SUN4C_SEGMAP] = PSEG_RSV;
-	}
 
 	*memory_start_p = (((unsigned long) &end));
 
