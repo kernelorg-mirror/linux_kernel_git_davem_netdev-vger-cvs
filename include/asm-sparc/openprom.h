@@ -14,11 +14,14 @@
  * I have checked on have the prom mapped here all the time though.
  */
 
+#define KADB_DEBUGGER_BEGVM     0xffc00000    /* Where kern debugger is in virt-mem */
+
 #define	LINUX_OPPROM_BEGVM	0xffd00000
 #define	LINUX_OPPROM_ENDVM	0xfff00000
 
 #define	LINUX_OPPROM_MAGIC      0x10010407
 
+#ifndef __ASSEMBLY__
 /* The device functions structure for the v0 prom. Nice and neat, open,
  * close, read & write divvied up between net + block + char devices. We
  * also have a seek routine only usable for block devices. The divide
@@ -383,5 +386,6 @@ extern __inline__ void prom_halt (void)
     (*(romvec->pv_halt))();
 }
 
+#endif /* !(__ASSEMBLY__) */
 
 #endif /* !(__SPARC_OPENPROM_H) */
