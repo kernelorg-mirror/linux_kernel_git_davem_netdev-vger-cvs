@@ -1,5 +1,5 @@
 /*
- *	$Id: pci.c,v 1.65 1998/02/16 10:35:54 mj Exp $
+ *	$Id: pci.c,v 1.66 1998/02/18 15:14:16 mj Exp $
  *
  *	PCI Bus Services
  *
@@ -105,7 +105,7 @@ pci_find_class(unsigned int class, struct pci_dev *from)
 }
 
 
-unsigned int pci_scan_bus(struct pci_bus *bus, unsigned long *mem_startp)
+__initfunc(unsigned int pci_scan_bus(struct pci_bus *bus, unsigned long *mem_startp))
 {
 	unsigned int devfn, l, max, class;
 	unsigned char cmd, irq, tmp, hdr_type = 0;
