@@ -11,34 +11,6 @@
 #include <asm/system.h>
 #include <asm/prom.h>
 
-/* cmd is ignored for now... */
-void machine_restart(char *cmd)
-{
-	struct cuda_request req;
-
-	cuda_request(&req, NULL, 2, CUDA_PACKET, CUDA_RESET_SYSTEM);
-	for (;;)
-		cuda_poll();
-}
-
-void machine_halt(void)
-{
-#if 0
-	prom_exit();		/* doesn't work because prom is trashed */
-#else
-	machine_power_off();	/* for now */
-#endif
-}
-
-void machine_power_off(void)
-{
-	struct cuda_request req;
-
-	cuda_request(&req, NULL, 2, CUDA_PACKET, CUDA_POWERDOWN);
-	for (;;)
-		cuda_poll();
-}
-
 /*
  * Read and write the non-volatile RAM on PowerMacs.
  */

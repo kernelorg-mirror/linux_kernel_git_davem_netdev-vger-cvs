@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.8 1997/08/11 05:23:07 cort Exp $
+ * $Id: setup.c,v 1.9 1997/08/11 07:33:20 cort Exp $
  * Common prep/pmac boot and setup code.
  */
 
@@ -8,7 +8,11 @@
 #include <linux/sched.h>
 #include <linux/init.h>
 
+#include <asm/cuda.h>
 #include <asm/residual.h>
+
+char saved_command_line[256];
+unsigned char aux_device_present;
 
 /* copy of the residual data */
 RESIDUAL res;
@@ -52,11 +56,102 @@ unsigned long identify_machine(unsigned long r3, unsigned long r4, unsigned long
 	cmd_line[0] = 0;
 #endif	
 	return r3;
-} 
+}
+
+/* cmd is ignored for now... */
+void machine_restart(char *cmd)
+{
+	struct cuda_request req;
+	unsigned long flags;
+	unsigned long i = 10000;
+
+	if ( _machine == _MACH_Pmac )
+	{
+		cuda_request(&req, NULL, 2, CUDA_PACKET, CUDA_RESET_SYSTEM);
+		for (;;)
+			cuda_poll();
+	}
+	else /* prep */
+	{
+		_disable_interrupts();
+		
+		/* set exception prefix high - to the prom */
+		save_flags( flags );
+		restore_flags( flags|MSR_IP );
+		
+		/* make sure bit 0 (reset) is a 0 */
+		outb( inb(0x92) & ~1L , 0x92 );
+		/* signal a reset to system control port A - soft reset */
+		outb( inb(0x92) | 1 , 0x92 );
+		
+		while ( i != 0 ) i++;
+		panic("restart failed\n");
+	}
+
+}
+
+void machine_halt(void)
+{
+	if ( _machine == _MACH_Pmac )
+	{
+#if 0
+		prom_exit();		/* doesn't work because prom is trashed */
+#else
+		machine_power_off();	/* for now */
+#endif
+	}
+	else /* prep */
+		machine_restart(NULL);
+
+}
+
+void machine_power_off(void)
+{
+	struct cuda_request req;
+
+	if ( _machine == _MACH_Pmac )
+	{
+		cuda_request(&req, NULL, 2, CUDA_PACKET, CUDA_POWERDOWN);
+		for (;;)
+			cuda_poll();
+	}
+	else /* prep */
+	{
+		machine_restart(NULL);
+	}
+}
+
 
 __initfunc(unsigned long
 bios32_init(unsigned long memory_start, unsigned long memory_end))
 {
 	return memory_start;
 }
+
+
+/*
+ * Will merge more into here later  -- Cort
+ */
+__initfunc(
+int get_cpuinfo(char *buffer))
+{
+	if ( _machine == _MACH_Pmac )
+		return pmac_get_cpuinfo(buffer);
+#ifdef CONFIG_PREP
+	else /* prep */
+		return prep_get_cpuinfo(buffer);
+#endif /* CONFIG_PREP */
+}
+
+void setup_arch(char **cmdline_p,
+	unsigned long * memory_start_p, unsigned long * memory_end_p)
+{
+	if ( _machine == _MACH_Pmac )
+		pmac_setup_arch(cmdline_p,memory_start_p,memory_end_p);
+#ifdef CONFIG_PREP
+	else /* prep */
+		prep_setup_arch(cmdline_p,memory_start_p,memory_end_p);
+#endif /* CONFIG_PREP */
+}
+
 

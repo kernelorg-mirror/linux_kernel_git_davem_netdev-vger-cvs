@@ -43,7 +43,7 @@ extern int probingmem;
 extern unsigned long loops_per_sec;
 
 unsigned long empty_zero_page[1024];
-unsigned char aux_device_present;
+extern unsigned char aux_device_present;
 
 #ifdef CONFIG_BLK_DEV_RAM
 extern int rd_doload;		/* 1 = load ramdisk, 0 = don't load */
@@ -52,8 +52,7 @@ extern int rd_image_start;	/* starting block # of image */
 #endif
 
 
-#define COMMAND_LINE_SIZE 256
-char saved_command_line[COMMAND_LINE_SIZE];
+extern char saved_command_line[256];
 
 struct screen_info screen_info = {
 	0, 25,			/* orig-x, orig-y */
@@ -67,42 +66,31 @@ struct screen_info screen_info = {
 	16			/* orig-video-points */
 };
 
+
+/*
+ * these are here to get by until the pmac/prep merge is done
+ */
 int pmac_display_supported(char *name)
 {
 	return 0;
 }
 
-void machine_halt(void)
+int sd_find_target(void *a, int b)
 {
-	machine_restart(NULL);
+	return 0;
 }
 
-void machine_power_off(void)
+void pmac_find_display(void)
 {
-	machine_restart(NULL);
 }
 
-void machine_restart(char *cmd)
+unsigned long pmac_find_bridges(unsigned long mem_start, unsigned long mem_end)
 {
-	unsigned long flags;
-	unsigned long i = 10000;
-	
-	_disable_interrupts();
-
-	/* set exception prefix high - to the prom */
-	save_flags( flags );
-	restore_flags( flags|MSR_IP );
-
-	/* make sure bit 0 (reset) is a 0 */
-	outb( inb(0x92) & ~1L , 0x92 );
-	/* signal a reset to system control port A - soft reset */
-	outb( inb(0x92) | 1 , 0x92 );
-
-	while ( i != 0 ) i++;
-	panic("restart failed\n");
+	return 0;
 }
 
-get_cpuinfo(char *buffer)
+int
+prep_get_cpuinfo(char *buffer)
 {
 	extern char *Motherboard_map_name;
 	extern RESIDUAL res;
@@ -251,7 +239,7 @@ get_cpuinfo(char *buffer)
 }
 
 __initfunc(void
-setup_arch(char **cmdline_p, unsigned long * memory_start_p,
+prep_setup_arch(char **cmdline_p, unsigned long * memory_start_p,
 	   unsigned long * memory_end_p))
 {
 	extern char cmd_line[];

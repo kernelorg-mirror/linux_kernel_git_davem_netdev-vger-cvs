@@ -31,9 +31,7 @@
 #include <linux/mm.h>
 #include <linux/swap.h>
 #include <linux/stddef.h>
-#ifdef CONFIG_PMAC
 #include <asm/prom.h>
-#endif
 #include <asm/io.h>
 #include <asm/mmu_context.h>
 #include <asm/pgtable.h>
@@ -60,11 +58,10 @@ extern unsigned long *find_end_of_memory(void);
 #undef MAP_RAM_WITH_SEGREGS 1
 
 extern RESIDUAL res;
-#ifdef CONFIG_PMAC
+
 void *find_mem_piece(unsigned, unsigned);
 static void mapin_ram(void);
 static void inherit_prom_translations(void);
-#endif
 
 static void hash_init(void);
 static void *MMU_get_page(void);
@@ -120,7 +117,6 @@ pte_t __bad_page(void)
 	return pte_mkdirty(mk_pte(empty_bad_page, PAGE_SHARED));
 }
 
-#ifdef CONFIG_PMAC
 #define MAX_MEM_REGIONS	32
 phandle memory_pkg;
 
@@ -128,10 +124,10 @@ struct mem_pieces {
 	int n_regions;
 	struct reg_property regions[MAX_MEM_REGIONS];
 };
-
 struct mem_pieces phys_mem;
 struct mem_pieces phys_avail;
 struct mem_pieces prom_mem;
+
 
 static void get_mem_prop(char *, struct mem_pieces *);
 static void remove_mem_piece(struct mem_pieces *, unsigned, unsigned, int);
@@ -265,6 +261,7 @@ find_mem_piece(unsigned size, unsigned align)
 	return NULL;
 }
 
+#ifdef CONFIG_PMAC
 /*
  * Collect information about RAM and which pieces are already in use.
  * At this point, we have the first 8MB mapped with a BAT.
@@ -342,6 +339,7 @@ unsigned long *find_end_of_memory(void)
 
 	return __va(total);
 }
+#endif /* CONFIG_PMAC */
 
 /*
  * Find some memory for setup_arch to return.
@@ -354,6 +352,9 @@ unsigned long find_available_memory(void)
 	int i;
 	unsigned long a, free;
 	unsigned long start, end;
+	
+	if ( _machine != _MACH_Pmac )
+		return 0;
 
 	free = 0;
 	for (i = 0; i < phys_avail.n_regions - 1; ++i) {
@@ -367,7 +368,6 @@ unsigned long find_available_memory(void)
 	avail_start = (unsigned long) __va(a);
 	return avail_start;
 }
-#endif /* CONFIG_PMAC */
 
 void show_mem(void)
 {
@@ -980,7 +980,6 @@ MMU_get_page()
 	return p;
 }
 
-#ifdef CONFIG_PMAC
 void *
 ioremap(unsigned long addr, unsigned long size)
 {
@@ -990,7 +989,6 @@ ioremap(unsigned long addr, unsigned long size)
 		map_page(&init_task, p, p, pgprot_val(PAGE_KERNEL_CI) | _PAGE_GUARDED);
 	return (void *) addr;
 }
-#endif
 
 void
 map_page(struct task_struct *tsk, unsigned long va,

@@ -13,7 +13,7 @@
 O_TARGET := kernel.o
 O_OBJS := misc.o traps.o process.o signal.o syscalls.o \
 	  align.o ptrace.o irq.o bitops.o ppc_htab.o idle.o \
-	  time.o prom.o setup.o pmac_time.o
+	  time.o prom.o setup.o pmac_time.o pmac_setup.o pmac_support.o
 OX_OBJS := ppc_ksyms.o
 
 all: head.o kernel.o
@@ -25,7 +25,7 @@ O_OBJS += prep_setup.o prep_time.o port_io.o pci.o
 endif
 
 ifeq ($(CONFIG_PMAC),y)
-O_OBJS += pmac_setup.o pmac_support.o pci-bridge.o
+O_OBJS += pci-bridge.o
 endif
 
 ppc_defs.h: mk_defs.c ppc_defs.head \
