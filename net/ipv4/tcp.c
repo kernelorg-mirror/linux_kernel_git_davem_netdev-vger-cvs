@@ -524,16 +524,13 @@ static int tcp_readable(struct sock *sk)
 	int sum;
 	unsigned long flags;
 
-	if(sk && sk->debug)
-	  	printk("tcp_readable: %p - ",sk);
-
+	SOCK_DEBUG(sk, "tcp_readable: %p - ",sk);
 	save_flags(flags);
 	cli();
 	if (sk == NULL || (skb = skb_peek(&sk->receive_queue)) == NULL)
 	{
 		restore_flags(flags);
-	  	if(sk && sk->debug)
-	  		printk("empty\n");
+		SOCK_DEBUG(sk, "empty\n");
 	  	return(0);
 	}
 
@@ -592,8 +589,7 @@ static int tcp_readable(struct sock *sk)
 	while(skb != (struct sk_buff *)&sk->receive_queue);
 
 	restore_flags(flags);
-	if(sk->debug)
-	  	printk("got %lu bytes.\n",amount);
+	SOCK_DEBUG(sk, "got %lu bytes.\n",amount);
 	return(amount);
 }
 
@@ -1185,8 +1181,7 @@ static void cleanup_rbuf(struct sock *sk)
 		tcp_eat_skb(sk, skb);
 	}
        
-	if(sk->debug)
-		printk("sk->rspace = %lu\n", sock_rspace(sk));
+	SOCK_DEBUG(sk, "sk->rspace = %lu\n", sock_rspace(sk));
 	
 	/*
 	 *  We send a ACK if the sender is blocked

@@ -549,12 +549,7 @@ static int tcp_clean_rtx_queue(struct sock *sk, __u32 ack, __u32 *seq,
 		if (after(skb->end_seq, ack))
 			break;
 		
-		if (sk->debug)
-		{
-			printk(KERN_DEBUG "removing seg %x-%x from "
-			       "retransmit queue\n", skb->seq, skb->end_seq);
-		}
-		
+		SOCK_DEBUG(sk, "removing seg %x-%x from retransmit queue\n", skb->seq, skb->end_seq);
 		acked = FLAG_DATA_ACKED;
 		
 		atomic_dec(&sk->packets_out);
@@ -792,10 +787,7 @@ static int tcp_ack(struct sock *sk, struct tcphdr *th,
 uninteresting_ack:
 
 	tcp_fast_retrans(sk, ack, 0);
-
-	if(sk->debug)
-		printk("Ack ignored %u %u\n",ack,tp->snd_nxt);
-			
+	SOCK_DEBUG(sk, "Ack ignored %u %u\n",ack,tp->snd_nxt);
 	return 0;
 }
 
@@ -914,25 +906,17 @@ static void  tcp_ofo_queue(struct sock *sk)
 			break;
 
 		if (!after(skb->end_seq, tp->rcv_nxt)) {
-
-			if (sk->debug)
-				printk("ofo packet was allready received \n");
-
+			SOCK_DEBUG(sk, "ofo packet was allready received \n");
 			skb_unlink(skb);
 			kfree_skb(skb, FREE_READ);
 			
 			continue;
 		}
+		SOCK_DEBUG(sk, "ofo requeuing : rcv_next %X seq %X - %X\n", tp->rcv_nxt, skb->seq, skb->end_seq);
 
-		if (sk->debug) 
-			printk("ofo requeuing : rcv_next %X seq %X - %X\n", 
-			       tp->rcv_nxt, skb->seq, skb->end_seq);
-		
 		skb_unlink(skb);
-
 		 
 		skb_queue_tail(&sk->receive_queue, skb);
-
 
 		tp->rcv_nxt = skb->end_seq;
 	}
@@ -982,10 +966,7 @@ static void tcp_data_queue(struct sock *sk, struct sk_buff *skb)
 		 * 2nd most common case.
 		 * force an imediate ack
 		 */
-
-		if (sk->debug) 
-			printk("retransmit received: seq %X\n", skb->seq);
-
+		SOCK_DEBUG(sk, "retransmit received: seq %X\n", skb->seq);
 		sk->delayed_acks = MAX_DELAY_ACK;
 		kfree_skb(skb, FREE_READ);
 
@@ -999,13 +980,8 @@ static void tcp_data_queue(struct sock *sk, struct sk_buff *skb)
 		 * Partial packet
 		 * seq < rcv_next < end_seq
 		 */
-
-		if (sk->debug) 
-			printk("partial packet: rcv_next %X seq %X - %X\n", 
-			       tp->rcv_nxt, skb->seq, skb->end_seq);
-		
+		SOCK_DEBUG(sk, "partial packet: rcv_next %X seq %X - %X\n", tp->rcv_nxt, skb->seq, skb->end_seq);
 		skb_queue_tail(&sk->receive_queue, skb);
-
 
 		tp->rcv_nxt = skb->end_seq;
 
@@ -1031,9 +1007,7 @@ static void tcp_data_queue(struct sock *sk, struct sk_buff *skb)
 
 	tp->pred_flags = 0;
 
-	if (sk->debug) 
-		printk("out of order segment: rcv_next %X seq %X - %X\n", 
-		       tp->rcv_nxt, skb->seq, skb->end_seq);
+	SOCK_DEBUG(sk, "out of order segment: rcv_next %X seq %X - %X\n", tp->rcv_nxt, skb->seq, skb->end_seq);
 
 	if (skb_peek(&sk->out_of_order_queue) == NULL) {
 		skb_queue_head(&sk->out_of_order_queue,skb);
@@ -1120,8 +1094,7 @@ static int tcp_data(struct sk_buff *skb, struct sock *sk, unsigned int len)
 	 
 	if (!sk->dead) 
 	{
-        	if(sk->debug)
-        		printk("Data wakeup.\n");
+		SOCK_DEBUG(sk, "Data wakeup.\n");
 		sk->data_ready(sk,0);
 	} 
 	return(1);

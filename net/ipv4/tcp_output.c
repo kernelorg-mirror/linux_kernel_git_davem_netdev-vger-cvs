@@ -693,9 +693,7 @@ void tcp_do_retransmit(struct sock *sk, int all)
 			break;
 		}
 
-		if (sk->debug)
-			printk("retransmit sending\n");
-
+		SOCK_DEBUG(sk, "retransmit sending\n");
 		/*
 		 *	update ack and window
 		 */
@@ -1035,12 +1033,8 @@ void tcp_send_ack(struct sock *sk)
 
 	tp->af_specific->send_check(sk, th, sizeof(struct tcphdr), buff);
 
-  	if (sk->debug)
-  		 printk("\rtcp_send_ack: seq %x ack %x\n", 
-			tp->snd_nxt, tp->rcv_nxt);
-
+	SOCK_DEBUG(sk, "\rtcp_send_ack: seq %x ack %x\n", tp->snd_nxt, tp->rcv_nxt);
 	tp->af_specific->queue_xmit(buff);
-
   	tcp_statistics.TcpOutSegs++;
 }
 

@@ -156,6 +156,7 @@ int sock_setsockopt(struct socket *sock, int level, int optname,
   	
   	switch(optname) 
   	{
+#ifdef SOCK_DEBUGGING
 		case SO_DEBUG:	
 			if(val && !suser())
 			{
@@ -164,6 +165,7 @@ int sock_setsockopt(struct socket *sock, int level, int optname,
 			else
 				sk->debug=valbool;
 			break;
+#endif
 		case SO_REUSEADDR:
 			sk->reuse = valbool;
 			break;
@@ -270,9 +272,11 @@ int sock_getsockopt(struct socket *sock, int level, int optname,
 
   	switch(optname) 
   	{
+#ifdef SOCK_DEBUGGING
 		case SO_DEBUG:		
 			val = sk->debug;
 			break;
+#endif
 		
 		case SO_DONTROUTE:
 			val = sk->localroute;
