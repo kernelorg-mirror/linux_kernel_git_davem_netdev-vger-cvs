@@ -1,5 +1,5 @@
 /*
- * $Id: prom.c,v 1.38 1998/09/16 23:26:34 paulus Exp $
+ * $Id: prom.c,v 1.39 1998/09/18 09:14:52 paulus Exp $
  *
  * Procedures for interfacing to the Open Firmware PROM on
  * Power Macintosh computers.
@@ -217,10 +217,6 @@ prom_init(int r3, int r4, prom_entry pp)
 	unsigned long offset = reloc_offset();
 	int l;
 	char *p, *d;
-#ifdef __SMP__
-	if ( RELOC(first_cpu_booted) )
-		return;
-#endif /* __SMP__ */
 	
 	/* check if we're apus, return if we are */
 	if ( r3 == 0x61707573 )

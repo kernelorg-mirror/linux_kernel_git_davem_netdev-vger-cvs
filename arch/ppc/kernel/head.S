@@ -1,7 +1,7 @@
 /*
  *  arch/ppc/kernel/head.S
  *
- *  $Id: head.S,v 1.106 1998/09/25 04:32:26 cort Exp $
+ *  $Id: head.S,v 1.107 1998/09/25 19:48:52 paulus Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -210,7 +210,8 @@ __start:
 	mr	r27,r7
 #ifndef CONFIG_8xx
 	bl	prom_init
-
+	.globl	__secondary_start
+__secondary_start:
 /*
  * Use the first pair of BAT registers to map the 1st 16MB
  * of RAM to KERNELBASE.  From this point on we can't safely
@@ -1628,6 +1629,27 @@ start_here:
 5:	mtspr	HID0,r11		/* superscalar exec & br history tbl */
 4:
 #endif /* CONFIG_8xx */
+#ifdef __SMP__
+	/* if we're the second cpu stack and r2 are different
+	* and we want to not clear the bss -- Cort */
+	lis	r5,first_cpu_booted@h
+	ori	r5,r5,first_cpu_booted@l
+	lwz	r5,0(r5)
+	cmpi	0,r5,0
+	beq	99f
+
+	/* get current */
+	lis	r2,current_set@h
+	ori	r2,r2,current_set@l
+	addi	r2,r2,4
+	lwz	r2,0(r2)
+	/* stack */
+	addi	r1,r2,TASK_UNION_SIZE
+	li	r0,0
+	stwu	r0,-STACK_FRAME_OVERHEAD(r1)
+	b	10f
+99:	
+#endif /* __SMP__ */
 	/* ptr to current */
 	lis	r2,init_task_union@h
 	ori	r2,r2,init_task_union@l
@@ -1635,7 +1657,6 @@ start_here:
 	addi	r1,r2,TASK_UNION_SIZE
 	li	r0,0
 	stwu	r0,-STACK_FRAME_OVERHEAD(r1)
-
 	/* Clear out the BSS */
 	lis	r11,_end@ha
 	addi	r11,r11,_end@l
@@ -1651,6 +1672,10 @@ start_here:
 3:	stwu	r0,4(r8)
 	bdnz	3b
 2:
+#ifdef __SMP__	
+10:
+#endif /* __SMP__ */	
+	
 /*
  * Decide what sort of machine this is and initialize the MMU.
  */
