@@ -31,8 +31,19 @@
 #define AC_M_CXR      0x0200        /* 5  Context Register */
 #define AC_M_SFSR     0x0300        /* 5  Synchronous Fault Status Register */
 #define AC_M_SFAR     0x0400        /* 5  Synchronous Fault Address Register */
-#define AC_M_TRCR     0x1000        /* 5  TLB Replacement Control Register */
-#define AC_M_SFSR_CLR 0x1300        /* 5  SFSR with clear on read */
-#define AC_M_SFAR_CLR 0x1400        /* 5  SFAR with clear on read */
+#define AC_M_AFSR     0x0500        /* 5  Asynchronous Fault Status Register */
+#define AC_M_AFAR     0x0600        /* 5  Asynchronous Fault Address Register */
+#define AC_M_RESET    0x0700        /* 5  Reset Register  Aieee! */
+#define AC_M_RPR      0x1000        /* 5  Root Pointer Register */
+#define AC_M_TSUTRCR  0x1000        /* 5  TLB Replacement Control Reg on Tsunami */
+#define AC_M_IAPTP    0x1100        /* 5  Instruction Access PTP */
+#define AC_M_DAPTP    0x1200        /* 5  Data Access PTP */
+#define AC_M_ITR      0x1300        /* 5  Index Tag Register */
+#define AC_M_TRCR     0x1400        /* 5  TLB Replacement Control Register */
+
+/* The following are Ross HyperSparc only. */
+#define AC_M_RPR1     0x1500        /* 5  Root Pointer Register (entry 2) */
+#define AC_M_IAPTP1   0x1600        /* 5  Instruction Access PTP (entry 2) */
+#define AC_M_DAPTP1   0x1700        /* 5  Data Access PTP (entry 2) */
 
 #endif /* _SPARC_CONTREGS_H */
