@@ -1,4 +1,4 @@
-/* $Id: memory.c,v 1.11 1997-05-26 20:10:18 davem Exp $
+/* $Id: memory.c,v 1.12 1997-05-27 06:45:57 davem Exp $
  * memory.c: Prom routine for acquiring various bits of information
  *           about RAM on the machine, both virtual and physical.
  *
@@ -193,6 +193,7 @@ __initfunc(void prom_meminit(void))
 		prom_sortmemlist(prom_prom_taken);
 		prom_sortmemlist(prom_phys_avail);
 #endif
+	default:
 		break;
 	};
 
