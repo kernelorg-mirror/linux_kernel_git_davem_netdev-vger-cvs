@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.121 1998/12/29 18:55:14 cort Exp $
+ * $Id: setup.c,v 1.122 1998/12/31 20:51:19 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -27,6 +27,7 @@
 #include <asm/smp.h>
 #ifdef CONFIG_MBX
 #include <asm/mbx.h>
+#include <asm/8xx_immap.h>
 #endif
 #include <asm/bootx.h>
 
@@ -182,8 +183,16 @@ void machine_restart(char *cmd)
 		break;
 	}
 #else /* CONFIG_MBX */
-	extern void MBX_gorom(void);
-	MBX_gorom();
+        extern void __clear_msr_me(void);
+        __volatile__ unsigned char dummy;
+	
+        cli();
+        ((immap_t *)IMAP_ADDR)->im_clkrst.car_plprcr |= 0x00000080;
+        __clear_msr_me();
+        dummy = ((immap_t *)IMAP_ADDR)->im_clkrst.res[0];
+ 
+	printk("Restart failed\n");
+	while(1);
 #endif /* CONFIG_MBX */
 }
 
