@@ -1,4 +1,4 @@
-/* $Id: sungem.c,v 1.38 2001-11-29 04:41:17 davem Exp $
+/* $Id: sungem.c,v 1.39 2001-11-29 06:38:57 davem Exp $
  * sungem.c: Sun GEM ethernet driver.
  *
  * Copyright (C) 2000, 2001 David S. Miller (davem@redhat.com)
@@ -1526,6 +1526,11 @@ static void gem_init_phy(struct gem *gp)
 			gp->phy_mod = phymod_generic;
 			break;
 
+		case 0x437420:
+			printk("Enable Semiconductor\n");
+			gp->phy_mod = phymod_generic;
+			break;
+
 		default:
 			printk("Unknown\n");
 			gp->phy_mod = phymod_generic;
@@ -2397,8 +2402,12 @@ static int gem_ethtool_ioctl(struct net_device *dev, void *ep_user)
 		ecmd.supported =
 			(SUPPORTED_10baseT_Half | SUPPORTED_10baseT_Full |
 			 SUPPORTED_100baseT_Half | SUPPORTED_100baseT_Full |
-			 SUPPORTED_1000baseT_Half | SUPPORTED_1000baseT_Full |
 			 SUPPORTED_Autoneg | SUPPORTED_TP | SUPPORTED_MII);
+
+		if (gp->gigabit_capable)
+			ecmd.supported |=
+				(SUPPORTED_1000baseT_Half |
+				 SUPPORTED_1000baseT_Full);
 
 		/* XXX hardcoded stuff for now */
 		ecmd.port = PORT_MII;
