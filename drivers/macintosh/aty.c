@@ -711,7 +711,8 @@ aty_init()
 	pmac_init_palette();	/* Initialize colormap */
 
 	/* clear screen */
-	fb_start = frame_buffer + (((n_scanlines % 16) * line_pitch) >> 1);
+	fb_start = frame_buffer + ((chip_type == MACH64_GX_ID) ?
+				   init->offset[color_mode] : 0);
 	memsetw((unsigned short *) fb_start, 0, total_vram);
 
 	display_info.height = n_scanlines;
