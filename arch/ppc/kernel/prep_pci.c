@@ -193,7 +193,7 @@ prep_pcibios_read_config_dword (unsigned char bus,
 #ifdef PCI_DEBUG	
 	printk("PCI Read config dword[%d.%d.%x] = ", bus, dev, offset);
 #endif	
-	if ((bus != 0) || (dev < 11) || (dev > 16))
+	if ((bus != 0) || (dev < 11) || (dev > 22))
 	{
 		*val = 0xFFFFFFFF;
 		return PCIBIOS_DEVICE_NOT_FOUND;
@@ -222,7 +222,7 @@ prep_pcibios_read_config_word (unsigned char bus,
 #ifdef PCI_DEBUG
 	printk("PCI Read config word[%d.%d.%x] = ", bus, dev, offset);
 #endif	
-	if ((bus != 0) || (dev < 11) || (dev > 16))
+	if ((bus != 0) || (dev < 11) || (dev > 22))
 	{
 		*val = (unsigned short)0xFFFFFFFF;
 		return PCIBIOS_DEVICE_NOT_FOUND;
@@ -263,7 +263,7 @@ prep_pcibios_read_config_byte (unsigned char bus,
 #ifdef PCI_DEBUG	
 	printk("PCI Read config byte[%d.%d.%x] = ", bus, dev, offset);
 #endif		
-	if ((bus != 0) || (dev < 11) || (dev > 16))
+	if ((bus != 0) || (dev < 11) || (dev > 22))
 	{
 		*val = (unsigned long) 0xFFFFFFFF;
 		return PCIBIOS_DEVICE_NOT_FOUND;
@@ -293,7 +293,7 @@ prep_pcibios_write_config_dword (unsigned char bus,
 #ifdef PCI_DEBUG	
 	printk("PCI Write config dword[%d.%d.%x] = %x\n", bus, dev, offset, _val);
 #endif		
-	if ((bus != 0) || (dev < 11) || (dev > 16))
+	if ((bus != 0) || (dev < 11) || (dev > 22))
 	{
 		return PCIBIOS_DEVICE_NOT_FOUND;
 	} else
@@ -315,7 +315,7 @@ prep_pcibios_write_config_word (unsigned char bus,
 #ifdef PCI_DEBUG	
 	printk("PCI Write config word[%d.%d.%x] = %x\n", bus, dev, offset, _val);
 #endif		
-	if ((bus != 0) || (dev < 11) || (dev > 16))
+	if ((bus != 0) || (dev < 11) || (dev > 22))
 	{
 		return PCIBIOS_DEVICE_NOT_FOUND;
 	} else
@@ -337,7 +337,7 @@ prep_pcibios_write_config_byte (unsigned char bus,
 #ifdef PCI_DEBUG	
 	printk("PCI Write config byte[%d.%d.%x] = %x\n", bus, dev, offset, _val);
 #endif		
-	if ((bus != 0) || (dev < 11) || (dev > 16))
+	if ((bus != 0) || (dev < 11) || (dev > 22))
 	{
 		return PCIBIOS_DEVICE_NOT_FOUND;
 	} else
@@ -358,10 +358,11 @@ prep_pcibios_find_device (unsigned short vendor, unsigned short device_id,
 	int devnr;
 
 	if (vendor == 0xffff) {
+		printk("pcibios_find_device(): bad vendor id\n");
 		return PCIBIOS_BAD_VENDOR_ID;
 	}
 
-	for (devnr = 11;  devnr < 16;  devnr++)
+	for (devnr = 11;  devnr <= 22;  devnr++)
 	{
 		pcibios_read_config_dword(0, devnr<<3, PCI_VENDOR_ID, &w);
 		if (w == desired) {
@@ -385,7 +386,7 @@ prep_pcibios_find_class (unsigned int class_code, unsigned short index,
 #ifdef PCI_DEBUG	
 	printk("pcibios_find_class - class: %x, index: %x", class_code, index);
 #endif	
-	for (dev_nr = 11;  dev_nr < 16;  dev_nr++)
+	for (dev_nr = 11;  dev_nr <= 22;  dev_nr++)
 	{
 		pcibios_read_config_dword(0, dev_nr<<3, PCI_CLASS_REVISION, &class);
 		if ((class>>8) == class_code)
