@@ -1,4 +1,4 @@
-/* $Id: page.h,v 1.12 1997-06-24 17:29:17 jj Exp $ */
+/* $Id: page.h,v 1.13 1997-06-24 23:19:54 davem Exp $ */
 
 #ifndef _SPARC64_PAGE_H
 #define _SPARC64_PAGE_H
@@ -90,40 +90,16 @@ typedef unsigned long iopgprot_t;
 #define PAGE_ALIGN(addr)	(((addr)+PAGE_SIZE-1)&PAGE_MASK)
 
 #ifndef __ASSEMBLY__
-#define PAGE_OFFSET		0xFFFFF80000000000UL
+/* Do prdele, look what happens to be in %g4... */
+register unsigned long page_offset asm("g4");
+#define PAGE_OFFSET		page_offset
 #else
 #define PAGE_OFFSET		0xFFFFF80000000000
 #endif
 
-/* Do prdele, look what happens to be in %g4... */
-#define __pa(__x)					\
-({	unsigned long __addr;				\
-	__asm__ __volatile__(	"sub %1, %%g4, %0"	\
-				: "=r" (__addr)		\
-				: "r" (__x));		\
-	__addr;						\
-})
-
-#define __va(__x)					\
-({	void *__addr;					\
-	__asm__ __volatile__(	"add %1, %%g4, %0"	\
-				: "=r" (__addr)		\
-				: "r" (__x));		\
-	__addr;						\
-})
-
-/* Unfortunately this can not pair because of the register
- * dependancies, even if I had used subcc... 8-(
- */
-#define MAP_NR(__addr)					\
-({	unsigned long __pa;				\
-	__asm__ __volatile__(				\
-	"sub %1, %%g4, %0\n\t"				\
-	"srlx %0, %2, %0"				\
-	: "=r" (__pa)					\
-	: "r" (__addr), "i" (PAGE_SHIFT));		\
-	__pa;						\
-})
+#define __pa(x)			((unsigned long)(x) - PAGE_OFFSET)
+#define __va(x)			((void *)((unsigned long) (x) + PAGE_OFFSET))
+#define MAP_NR(addr)		(__pa(addr) >> PAGE_SHIFT)
 
 #ifndef __ASSEMBLY__
 

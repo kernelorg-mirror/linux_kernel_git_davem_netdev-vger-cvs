@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.20 1997-06-20 11:54:22 davem Exp $
+/*  $Id: process.c,v 1.21 1997-06-24 23:19:52 davem Exp $
  *  arch/sparc64/kernel/process.c
  *
  *  Copyright (C) 1995, 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -423,16 +423,19 @@ void synchronize_user_stack(void)
 	flush_user_windows();
 	if((window = tp->w_saved) != 0) {
 		int winsize = REGWIN_SZ;
+		int bias = 0;
 
 #ifdef DEBUG_WINFIXUPS
 		printk("sus(%d", (int)window);
 #endif
 		if(tp->flags & SPARC_FLAG_32BIT)
 			winsize = REGWIN32_SZ;
+		else
+			bias = STACK_BIAS;
 
 		window -= 1;
 		do {
-			unsigned long sp = tp->rwbuf_stkptrs[window];
+			unsigned long sp = (tp->rwbuf_stkptrs[window] + bias);
 			struct reg_window *rwin = &tp->reg_window[window];
 
 			if(!copy_to_user((char *)sp, rwin, winsize)) {
@@ -451,9 +454,12 @@ void fault_in_user_windows(struct pt_regs *regs)
 	struct thread_struct *tp = &current->tss;
 	unsigned long window;
 	int winsize = REGWIN_SZ;
+	int bias = 0;
 
 	if(tp->flags & SPARC_FLAG_32BIT)
 		winsize = REGWIN32_SZ;
+	else
+		bias = STACK_BIAS;
 	flush_user_windows();
 	window = tp->w_saved;
 #ifdef DEBUG_WINFIXUPS
@@ -462,7 +468,7 @@ void fault_in_user_windows(struct pt_regs *regs)
 	if(window != 0) {
 		window -= 1;
 		do {
-			unsigned long sp = tp->rwbuf_stkptrs[window];
+			unsigned long sp = (tp->rwbuf_stkptrs[window] + bias);
 			struct reg_window *rwin = &tp->reg_window[window];
 
 			if(copy_to_user((char *)sp, rwin, winsize))
