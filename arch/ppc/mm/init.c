@@ -1056,6 +1056,7 @@ __initfunc(void set_mbx_memory(void))
 {
 	unsigned long kstart, ksize;
 	bd_t	*binfo;
+	unsigned long dimm_bank_size;
 #ifdef DIMM_8xx
 	volatile memctl8xx_t	*mcp;
 #endif
@@ -1076,29 +1077,41 @@ __initfunc(void set_mbx_memory(void))
 	 */
 	phys_mem.n_regions = 1;
 	phys_mem.regions[0].address = 0;
-	phys_mem.regions[0].size = binfo->bi_memsize;
-	end_of_DRAM = __va(binfo->bi_memsize);
-
-#ifdef DIMM_8xx
-	/* This is a big hack.  It assumes my 32 Mbyte DIMM in a 40 MHz
-	 * MPC860.  Don't do this (or change this) if you are running
-	 * something else.
+	/*
+	 * bi_memsize will give us TOTAL ram which is not what we want here, but
+	 * it will be useful to autosize the DIMM.
+	 * -- Cort
 	 */
-	mcp = (memctl8xx_t *)(&(((immap_t *)MBX_IMAP_ADDR)->im_memctl));
+	/*phys_mem.regions[0].size = binfo->bi_memsize;*/
+	/*
+	 * the mbx comes with 4M and 8M.  assume 4M here even though
+	 * we could be clever with the total size and figure things out
+	 * -- Cort
+	 */
+	phys_mem.regions[0].size = 0x00400000;
+	end_of_DRAM = __va(phys_mem.regions[0].size);
 
-	mcp->memc_or2 = (~(DIMM_SIZE-1) | 0x00000400);
-	mcp->memc_br2 = DIMM_SIZE | 0x00000081;
-	mcp->memc_or3 = (~((2*DIMM_SIZE)-1) | 0x00000400);
-	mcp->memc_br3 = 2*DIMM_SIZE | 0x00000081;
+	dimm_bank_size = (binfo->bi_memsize - 0x00400000)/2;
 
+	if ( dimm_bank_size )
+	{
+		printk("DIMM detected: %dk\n", (dimm_bank_size*2)>>10);
+#ifdef DIMM_8xx
+		mcp = (memctl8xx_t *)(&(((immap_t *)MBX_IMAP_ADDR)->im_memctl));
 
-	phys_mem.regions[phys_mem.n_regions].address = DIMM_SIZE;
-	phys_mem.regions[phys_mem.n_regions++].size = DIMM_SIZE;
-	phys_mem.regions[phys_mem.n_regions].address = 2 * DIMM_SIZE;
-	phys_mem.regions[phys_mem.n_regions++].size = DIMM_SIZE;
+		mcp->memc_or2 = (~(dimm_bank_size-1) | 0x00000400);
+		mcp->memc_br2 = dimm_bank_size | 0x00000081;
+		mcp->memc_or3 = (~((2*dimm_bank_size)-1) | 0x00000400);
+		mcp->memc_br3 = 2*dimm_bank_size | 0x00000081;
+		
+		phys_mem.regions[phys_mem.n_regions].address = dimm_bank_size;
+		phys_mem.regions[phys_mem.n_regions++].size = dimm_bank_size;
+		phys_mem.regions[phys_mem.n_regions].address = 2 * dimm_bank_size;
+		phys_mem.regions[phys_mem.n_regions++].size = dimm_bank_size;
 
-	end_of_DRAM = __va(3 * DIMM_SIZE);
-#endif
+		end_of_DRAM = __va(3 * dimm_bank_size);
+#endif		
+	}
 
 	phys_avail = phys_mem;
 
@@ -1106,7 +1119,7 @@ __initfunc(void set_mbx_memory(void))
 	ksize = PAGE_ALIGN(_end - _stext);
 	remove_mem_piece(&phys_avail, kstart, ksize, 0);
 }
-#endif
+#endif /* CONFIG_MBX */
 
 
 /*
@@ -1176,12 +1189,12 @@ __initfunc(void mem_init(unsigned long start_mem, unsigned long end_mem))
 	end_mem &= PAGE_MASK;
 	high_memory = (void *) end_mem;
 	max_mapnr = MAP_NR(high_memory);
-	num_physpages = max_mapnr;	/* RAM is assumed contiguous */
 
 	/* mark usable pages in the mem_map[] */
 	start_mem = PAGE_ALIGN(start_mem);
 
 #ifndef CONFIG_8xx
+	num_physpages = max_mapnr;	/* RAM is assumed contiguous */
 	remove_mem_piece(&phys_avail, __pa(avail_start),
 			 start_mem - avail_start, 1);
 
@@ -1215,7 +1228,11 @@ __initfunc(void mem_init(unsigned long start_mem, unsigned long end_mem))
          * All of the memory allocated by the kernel up to this point
          * had to come from region 0.
          */
-
+	
+	/* ram may not be contiguous, so count pages  -- Cort*/
+	num_physpages = 0;
+        for (i = 0; i < phys_avail.n_regions; ++i)
+		num_physpages += phys_avail.regions[i].size/PAGE_SIZE;
         /* First, unreserve all memory from the page following start_mem
          * to the end of region 0.
          */
@@ -1244,12 +1261,6 @@ __initfunc(void mem_init(unsigned long start_mem, unsigned long end_mem))
                 a += phys_mem.regions[i].size;
                 lim += phys_mem.regions[i+1].address - a;
         }
-
-        /* It appears that num_physpages is only used for quota checking,
-         * when pages are locked down.  We subtract the size of the holes
-         * from it now.
-         */
-        num_physpages -= lim/PAGE_SIZE;
 #endif /* CONFIG_8xx */
 	
 	for (addr = PAGE_OFFSET; addr < end_mem; addr += PAGE_SIZE) {
