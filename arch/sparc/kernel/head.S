@@ -464,14 +464,13 @@ C_LABEL(trapbase):
 /* This was the only reasonable way I could think of to properly align
  * these page-table data structures.
  */
-
 	.globl C_LABEL(pg0)
 	.globl C_LABEL(empty_bad_page)
 	.globl C_LABEL(empty_bad_page_table)
 	.globl C_LABEL(empty_zero_page)
 	.globl C_LABEL(swapper_pg_dir)
 C_LABEL(swapper_pg_dir):		.skip 0x4000
-C_LABEL(pg0):				.skip 0x1000
+C_LABEL(pg0):				.skip 0x4000
 C_LABEL(empty_bad_page):		.skip 0x1000
 C_LABEL(empty_bad_page_table):		.skip 0x1000
 C_LABEL(empty_zero_page):		.skip 0x1000
@@ -934,7 +933,7 @@ halt_me:
  */
 
 			.globl C_LABEL(prom_vector_p)
-
+			.globl prom_printf
 C_LABEL(prom_vector_p):	.skip 4
 prom_magic:  		.skip 4			! magic mushroom, beware...
 prom_printf:		.skip 4			! minimal printf()
