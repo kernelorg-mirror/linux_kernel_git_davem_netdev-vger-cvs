@@ -64,6 +64,34 @@ prom_getproperty(int node, char *prop, char *buffer, int bufsize)
 	return prom_nodeops->no_getprop(node, name, buffer);
 }
 
+/* Acquire an integer property and return it's value.  Returns -1
+ * on failure.
+ */
+int
+prom_getint(int node, char *prop)
+{
+	static int intprop;
+
+	if(prom_get_property(node, prop, &intprop, sizeof(int)) != -1)
+		return intprop;
+
+	return -1;
+}
+
+/* Acquire an integer property, upon error return the passed default
+ * integer.
+ */
+int
+prom_getintdefault(int node, char *prop, int default)
+{
+	int retval;
+
+	retval = prom_getint(node, prop);
+	if(retval == -1) return default;
+
+	return retval;
+}
+
 /* Does the device at node 'node' have name 'name'?
  * YES = 1   NO = 0
  */
