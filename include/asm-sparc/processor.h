@@ -129,5 +129,13 @@ extern inline void end_bh_atomic(void)
 			     : "0" (0), "r" (psr=0));
 }
 
+/*
+ * Do necessary setup to start up a newly executed thread.
+ */
+void start_thread(struct pt_regs * regs, unsigned long sp, unsigned long fp)
+{
+	halt();
+}
+
 #endif /* __ASM_SPARC_PROCESSOR_H */
 
