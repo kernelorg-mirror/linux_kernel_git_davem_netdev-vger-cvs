@@ -1161,7 +1161,7 @@ osf_select(int n, fd_set *inp, fd_set *outp, fd_set *exp,
 		goto out;
 	if (!ret) {
 		ret = -ERESTARTNOHAND;
-		if (current->signal & ~current->blocked)
+		if (signal_pending(current))
 			goto out;
 		ret = 0;
 	}
