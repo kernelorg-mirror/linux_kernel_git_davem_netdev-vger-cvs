@@ -1,4 +1,4 @@
-/* $Id: auxio.h,v 1.8 1995-11-25 02:31:13 davem Exp $
+/* $Id: auxio.h,v 1.9 1995-12-20 20:24:17 davem Exp $
  * auxio.h:  Definitons and code for the Auxiliary I/O register.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -44,8 +44,9 @@
 extern inline void set_auxio(unsigned char bits_on, unsigned char bits_off)
 {
 	unsigned char regval;
+	unsigned long flags;
 
-	cli();
+	save_flags(flags); cli();
 
 	switch(sparc_cpu_model) {
 	case sun4c:
@@ -60,9 +61,7 @@ extern inline void set_auxio(unsigned char bits_on, unsigned char bits_off)
 		panic("Can't set AUXIO register on this machine.");
 	};
 
-	sti();
-
-	return;
+	restore_flags(flags);
 }
 #endif /* !(__ASSEMBLY__) */
 
