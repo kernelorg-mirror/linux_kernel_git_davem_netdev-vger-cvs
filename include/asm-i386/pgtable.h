@@ -396,6 +396,13 @@ extern __inline__ pgd_t *get_pgd_fast(void)
 
 extern __inline__ void free_pgd_fast(pgd_t *pgd)
 {
+	/* If we are going to use the same page table cache for both
+	 * pgd's and pte's we must do the following. -DaveM
+	 */
+#define USER_PGD_ENTRIES	(TASK_SIZE / PGDIR_SIZE)
+	memset(pgd + USER_PGD_ENTRIES, 0,
+	       (PTRS_PER_PGD - USER_PGD_ENTRIES) * sizeof (pgd_t));
+#undef USER_PGD_ENTRIES
 	*(unsigned long *)pgd = (unsigned long) pte_quicklist;
 	pte_quicklist = (unsigned long *) pgd;
 	pgtable_cache_size++;
