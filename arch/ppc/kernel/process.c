@@ -455,6 +455,19 @@ __initfunc(int ll_printk(const char *fmt, ...))
 int lines = 24, cols = 80;
 int orig_x = 0, orig_y = 0;
 
+void puthex(unsigned long val)
+{
+	unsigned char buf[10];
+	int i;
+	for (i = 7;  i >= 0;  i--)
+	{
+		buf[i] = "0123456789ABCDEF"[val & 0x0F];
+		val >>= 4;
+	}
+	buf[8] = '\0';
+	prom_print(buf);
+}
+
 __initfunc(void ll_puts(const char *s))
 {
 	int x,y;
