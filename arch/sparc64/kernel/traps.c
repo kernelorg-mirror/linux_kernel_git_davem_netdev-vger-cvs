@@ -1,14 +1,15 @@
-/* $Id: traps.c,v 1.25 1997-06-23 05:20:20 davem Exp $
- * arch/sparc/kernel/traps.c
+/* $Id: traps.c,v 1.26 1997-06-25 10:12:13 jj Exp $
+ * arch/sparc64/kernel/traps.c
  *
  * Copyright (C) 1995,1997 David S. Miller (davem@caip.rutgers.edu)
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
  */
 
 /*
- * I hate traps on the sparc, grrr...
+ * I like traps on v9, :))))
  */
 
+#include <linux/config.h>
 #include <linux/sched.h>  /* for jiffies */
 #include <linux/kernel.h>
 #include <linux/signal.h>
@@ -324,8 +325,10 @@ void do_illegal_instruction(struct pt_regs *regs)
 
 void mem_address_unaligned(struct pt_regs *regs)
 {
+#if 0
 	printk("AIEEE: do_mna at %016lx\n", regs->tpc);
 	show_regs(regs);
+#endif
 	if(regs->tstate & TSTATE_PRIV) {
 		extern void kernel_unaligned_trap(struct pt_regs *regs,
 						  unsigned int insn);
@@ -399,6 +402,34 @@ void handle_hw_divzero(struct pt_regs *regs, unsigned long pc, unsigned long npc
 	send_sig(SIGILL, current, 1);
 	unlock_kernel();
 }
+
+#ifdef CONFIG_EC_FLUSH_TRAP
+void cache_flush_trap(struct pt_regs *regs)
+{
+	unsigned node = linux_cpus[get_cpuid()].prom_node;
+	int size = prom_getintdefault(node, "ecache-size", 512*1024);
+	int i, j;
+	unsigned long addr, page_nr;
+
+	regs->tpc = regs->tnpc;
+	regs->tnpc = regs->tnpc + 4;
+	if (!suser()) return;
+	size >>= PAGE_SHIFT;
+	addr = PAGE_OFFSET - PAGE_SIZE;
+	for (i = 0; i < size; i++) {
+		do {
+			addr += PAGE_SIZE;
+			page_nr = MAP_NR(addr);
+			if (page_nr >= max_mapnr) {
+				return;
+			}
+		} while (!PageReserved (mem_map + page_nr));
+		/* E-Cache line size is 64B. Let us pollute it :)) */
+		for (j = 0; j < PAGE_SIZE; j += 64)
+			__asm__ __volatile__ ("ldx [%0 + %1], %%g1" : : "r" (j), "r" (addr) : "g1");
+	}
+}
+#endif
 
 void trap_init(void)
 {

@@ -171,3 +171,4 @@ CONFIG_SMD_DISKLABEL=y
 # Kernel hacking
 #
 # CONFIG_PROFILE is not set
+# CONFIG_EC_FLUSH_TRAP is not set

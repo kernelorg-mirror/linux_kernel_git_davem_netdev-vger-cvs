@@ -1,4 +1,4 @@
-/* $Id: unaligned.c,v 1.2 1997-06-18 16:57:16 davem Exp $
+/* $Id: unaligned.c,v 1.3 1997-06-25 10:12:15 jj Exp $
  * unaligned.c: Unaligned load/store trap handling with special
  *              cases for the kernel to do them more quickly.
  *
@@ -18,7 +18,7 @@
 #include <linux/smp.h>
 #include <linux/smp_lock.h>
 
-#define DEBUG_MNA
+/* #define DEBUG_MNA */
 
 enum direction {
 	load,    /* ld, ldd, ldh, ldsh */

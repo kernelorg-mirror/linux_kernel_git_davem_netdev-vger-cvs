@@ -1,4 +1,4 @@
-/* $Id: VISbzero.S,v 1.1 1997-06-24 17:29:08 jj Exp $
+/* $Id: VISbzero.S,v 1.2 1997-06-25 10:12:17 jj Exp $
  * VISbzero.S: High speed clear operations utilizing the UltraSparc
  *        Visual Instruction Set.
  *
@@ -67,7 +67,13 @@
 	STX	source, [base - offset - 0x08] ASINORMAL;	\
 	STX	source, [base - offset - 0x00] ASINORMAL;
 
-	/* Well, bzero is a lot easier than to get right than bcopy... */
+#ifdef __KERNEL__
+#define RETL	clr %o0
+#else
+#define RETL	mov %g3, %o0
+#endif
+
+	/* Well, bzero is a lot easier to get right than bcopy... */
 #ifdef __KERNEL__
 	.section	__ex_table,#alloc
 	.section	.fixup,#alloc,#execinstr
@@ -82,9 +88,7 @@ __bzero_noasi:
 #else
 	.globl		bzero
 bzero:
-#endif
-#ifndef REGS_64BIT
-	srl		%o1, 0, %o1
+	mov		%o0, %g3
 #endif
 	cmp		%o1, 7
 	bleu,pn		%xcc, 17f
@@ -200,7 +204,7 @@ bzero:
 1:	bne,a,pn	%xcc, 8f
 	 EX(STB		%g0, [%o0] ASINORMAL, add %g0, 1)
 8:	retl
-	 clr		%o0
+	 RETL
 17:	be,pn		%xcc, 13b
 	 orcc		%o1, 0, %g0
 	be,pn		%xcc, 0f
@@ -209,7 +213,7 @@ bzero:
 	bne,pt		%xcc, 8b
 	 EX(STB		%g0, [%o0 - 1] ASINORMAL, add %o1, 1)
 0:	retl
-	 clr		%o0
+	 RETL
 
 #ifdef __KERNEL__
 	.section	.fixup

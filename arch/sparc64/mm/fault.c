@@ -1,4 +1,4 @@
-/* $Id: fault.c,v 1.12 1997-06-13 14:02:52 davem Exp $
+/* $Id: fault.c,v 1.13 1997-06-25 10:12:20 jj Exp $
  * arch/sparc64/mm/fault.c: Page fault handlers for the 64-bit Sparc.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -224,7 +224,10 @@ bad_area:
 	/* Is this in ex_table? */
 	
 	g2 = regs->u_regs[UREG_G2];
-	if (!from_user && (fixup = search_exception_table (regs->tpc, &g2))) {
+	if (!from_user && 
+	    /* Look in asi.h: All _S asis have LS bit set */
+	    (sfsr & 0x10000) &&
+	    (fixup = search_exception_table (regs->tpc, &g2))) {
 		printk("Exception: PC<%016lx> faddr<%016lx>\n", regs->tpc, address);
 		printk("EX_TABLE: insn<%016lx> fixup<%016lx> g2<%016lx>\n",
 			regs->tpc, fixup, g2);
