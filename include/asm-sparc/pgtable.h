@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.103 2000-10-16 14:32:49 anton Exp $ */
+/* $Id: pgtable.h,v 1.104 2000-10-19 00:50:16 davem Exp $ */
 #ifndef _SPARC_PGTABLE_H
 #define _SPARC_PGTABLE_H
 
@@ -456,6 +456,8 @@ extern unsigned long *sparc_valid_addr_bitmap;
 
 extern int io_remap_page_range(unsigned long from, unsigned long to,
 			       unsigned long size, pgprot_t prot, int space);
+
+#include <asm-generic/pgtable.h>
 
 #endif /* !(__ASSEMBLY__) */
 
