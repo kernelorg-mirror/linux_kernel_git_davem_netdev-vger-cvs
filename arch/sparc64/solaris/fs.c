@@ -1,4 +1,4 @@
-/* $Id: fs.c,v 1.3 1997-09-04 14:57:30 jj Exp $
+/* $Id: fs.c,v 1.4 1997-09-04 15:46:26 jj Exp $
  * fs.c: fs related syscall emulation for Solaris
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -699,4 +699,13 @@ asmlinkage long solaris_llseek(struct pt_regs *regs, u32 off_hi, u32 off_lo, int
 	if (ret < 0) return ret;
 	regs->u_regs[UREG_I1] = (u32)retval;
 	return (retval >> 32);
+}
+
+/* Have to mask out all but lower 3 bits */
+asmlinkage int solaris_access(u32 filename, long mode)
+{
+	int (*sys_access)(const char *, int) = 
+		(int (*)(const char *, int))SYS(access);
+		
+	return sys_access((const char *)A(filename), mode & 7);
 }

@@ -1,4 +1,4 @@
-/* $Id: systbl.S,v 1.4 1997-09-04 14:57:32 jj Exp $
+/* $Id: systbl.S,v 1.5 1997-09-04 15:46:24 jj Exp $
  * systbl.S: System call entry point table for Solaris compatibility.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -63,7 +63,7 @@ solaris_sys_table:
 	.word CHAIN(utime)		/* utime	xx	30	*/
 	.word solaris_unimplemented	/* stty			31	*/
 	.word solaris_unimplemented	/* gtty			32	*/
-	.word CHAIN(access)		/* access	so	33	*/
+	.word solaris_access		/* access	so	33	*/
 	.word CHAIN(nice)		/* nice		d	34	*/
 	.word solaris_statfs		/* statfs	spdd	35	*/
 	.word CHAIN(sync)		/* sync			36	*/
