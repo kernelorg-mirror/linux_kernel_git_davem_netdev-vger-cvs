@@ -1,5 +1,5 @@
 /*
- * $Id: smp.c,v 1.51 1999/05/20 22:35:11 cort Exp $
+ * $Id: smp.c,v 1.52 1999/05/23 22:43:51 cort Exp $
  *
  * Smp support for ppc.
  *
@@ -265,6 +265,8 @@ void __init smp_boot_cpus(void)
 		prof_counter[i] = 1;
 		prof_multiplier[i] = 1;
 	}
+
+	init_idle();
 
 	/*
 	 * XXX very rough, assumes 20 bus cycles to read a cache line,
