@@ -1,4 +1,4 @@
-/* $Id: sungem.c,v 1.40 2001-11-29 07:21:28 davem Exp $
+/* $Id: sungem.c,v 1.41 2001-11-29 21:17:21 davem Exp $
  * sungem.c: Sun GEM ethernet driver.
  *
  * Copyright (C) 2000, 2001 David S. Miller (davem@redhat.com)
@@ -1449,7 +1449,7 @@ static void gem_init_phy(struct gem *gp)
 		pmac_call_feature(PMAC_FTR_GMAC_PHY_RESET, gp->of_node, 0, 0);
 		for (i = 0; i < 32; i++) {
 			gp->mii_phy_addr = i;
-			if (phy_read(gp, MII_CTRL) != 0xffff)
+			if (phy_read(gp, MII_BMCR) != 0xffff)
 				break;
 		}
 		if (i == 32) {
