@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.15 1997/08/27 05:05:34 cort Exp $
+ * $Id: setup.c,v 1.16 1997/08/27 22:06:54 cort Exp $
  * Common prep/pmac boot and setup code.
  */
 
@@ -260,8 +260,9 @@ __initfunc(void setup_arch(char **cmdline_p,
 	case _MACH_chrp:
 		return chrp_setup_arch(cmdline_p,memory_start_p,memory_end_p);
 		break;
+	default:
+		printk("Unknown machine %d in setup_arch()\n",_machine);
 	}
-	printk("Unknown machine %d in setup_arch()\n",_machine);
 }
 
 
