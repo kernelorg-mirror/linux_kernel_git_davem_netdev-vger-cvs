@@ -2,31 +2,76 @@
 #define __SPARC_CHECKSUM_H
 /*  checksum.h:  IP/UDP/TCP checksum routines on the Sparc.
  *
- *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
+ *  Copyright(C) 1995 Linus Torvalds
+ *  Copyright(C) 1995 Miguel de Icaza
  */
 
-/*
- *	This is a version of ip_compute_csum() optimized for IP headers,
- *	which always checksum on 4 octet boundaries.
- */
-extern inline unsigned short ip_fast_csum(unsigned char * iph, unsigned int ihl)
+
+/* 32 bits version of the checksum routines written for the Alpha by Linus */
+extern inline unsigned short from32to16(unsigned long x)
 {
-	/* nope */
-	return 0;
+	/* add up 16-bit and 17-bit words for 17+c bits */
+	x = (x & 0xffff) + (x >> 16);
+	/* add up 16-bit and 2-bit for 16+c bit */
+	x = (x & 0xffff) + (x >> 16);
+	/* add up carry.. */
+	x = (x & 0xffff) + (x >> 16);
+	return x;
 }
 
-/*
- * computes the checksum of the TCP/UDP pseudo-header
- * returns a 16-bit checksum, already complemented
- */
-extern inline unsigned short int csum_tcpudp_magic(unsigned long saddr,
-					   unsigned long daddr,
-					   unsigned short len,
-					   unsigned short proto,
-					   unsigned int sum)
+extern inline unsigned long do_csum(unsigned char * buff, int len)
 {
-	/* no */
-	return 0;
+	int odd, count;
+	unsigned long result = 0;
+
+	if (len <= 0)
+		goto out;
+	odd = 1 & (unsigned long) buff;
+	if (odd) {
+		result = *buff << 8;
+		len--;
+		buff++;
+	}
+	count = len >> 1;		/* nr of 16-bit words.. */
+	if (count) {
+		if (2 & (unsigned long) buff) {
+			result += *(unsigned short *) buff;
+			count--;
+			len -= 2;
+			buff += 2;
+		}
+		count >>= 1;		/* nr of 32-bit words.. */
+		if (count) {
+		        unsigned long carry = 0;
+			do {
+				unsigned long w = *(unsigned long *) buff;
+				count--;
+				buff += 4;
+				len -= 4;
+				result += carry;
+				result += w;
+				carry = (w > result);
+			} while (count);
+			result += carry;
+			result = (result & 0xffff) + (result >> 16);
+		}
+		if (len & 2) {
+			result += *(unsigned int *) buff;
+			buff += 2;
+		}
+	}
+	if (len & 1)
+		result += *buff;
+	result = from32to16(result);
+	if (odd)
+		result = ((result >> 8) & 0xff) | ((result & 0xff) << 8);
+out:
+	return result;
+}
+
+extern inline unsigned short ip_fast_csum(unsigned char * iph, unsigned int ihl)
+{
+	return ~do_csum(iph,ihl*4);
 }
 
 /*
@@ -43,8 +88,13 @@ extern inline unsigned short int csum_tcpudp_magic(unsigned long saddr,
  */
 extern inline unsigned int csum_partial(unsigned char * buff, int len, unsigned int sum)
 {
-	/* nope... */
-	return 0;
+	unsigned long result = do_csum(buff, len);
+
+	/* add in old sum, and carry.. */
+	result += sum;
+	/* 32+c bits -> 32 bits */
+	result = (result & 0xffff) + (result >> 16);
+	return result;
 }
 
 /*
@@ -54,22 +104,55 @@ extern inline unsigned int csum_partial(unsigned char * buff, int len, unsigned 
  * here even more important to align src and dst on a 32-bit (or even
  * better 64-bit) boundary
  */
-
-extern inline unsigned int csum_partial_copyffs( char *src, char *dst, int len, int sum)
+extern inline unsigned int csum_partial_copy(char *src, char *dst, int len, int sum)
 {
-	/* getting there... */
-	return 0;
+	/*
+	 * The whole idea is to do the copy and the checksum at
+	 * the same time, but we do it the easy way now.
+	 *
+	 * At least csum on the source, not destination, for cache
+	 * reasons..
+	 */
+	sum = csum_partial(src, len, sum);
+	memcpy(dst, src, len);
+	return sum;
 }
-
 
 /*
  * this routine is used for miscellaneous IP-like checksums, mainly
  * in icmp.c
  */
-
 extern inline unsigned short ip_compute_csum(unsigned char * buff, int len)
 {
-	/* not yet */
+	return ~from32to16(do_csum(buff,len));
+}
+
+extern inline int csum_partial_copy_fromuser ()
+{
+    printk ("no csum-from-user-yet\n");
+    return 0;
+}
+
+/*
+ * computes the checksum of the TCP/UDP pseudo-header
+ * returns a 16-bit checksum, already complemented
+ */
+extern inline unsigned short int csum_tcpudp_magic(unsigned long saddr,
+					   unsigned long daddr,
+					   unsigned short len,
+					   unsigned short proto,
+					   unsigned int sum)
+{
+	return ~from32to16 (((saddr >> 16) + (saddr & 0xffff) + (daddr >> 16)
+			     + (daddr & 0xffff) + (sum >> 16) + (sum & 0xffff) +
+			     proto + len));
+}
+
+
+extern inline unsigned int csum_partial_copyffs( char *src, char *dst, int len, int sum)
+{
+	/* getting there... */
+        printk ("No CSUM_PARTIAL_COPYFFS yet\n");
 	return 0;
 }
 
