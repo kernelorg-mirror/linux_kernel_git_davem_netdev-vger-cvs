@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.139 1999-08-14 03:51:14 anton Exp $
+/*  $Id: process.c,v 1.140 1999-09-11 11:30:30 anton Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -188,9 +188,7 @@ void show_regwindow(struct reg_window *rw)
 	       rw->ins[4], rw->ins[5], rw->ins[6], rw->ins[7]);
 }
 
-#ifdef __SMP__
 static spinlock_t sparc_backtrace_lock = SPIN_LOCK_UNLOCKED;
-#endif
 
 void __show_backtrace(unsigned long fp)
 {
