@@ -186,6 +186,7 @@
 #define ASIZ_task_sas_ss_sp	0x00000008
 #define AOFF_task_sas_ss_size	0x00000808
 #define ASIZ_task_sas_ss_size	0x00000008
+#define ASIZ_task	0x00000810
 #define AOFF_mm_mmap	0x00000000
 #define ASIZ_mm_mmap	0x00000008
 #define AOFF_mm_mmap_cache	0x00000008
@@ -234,6 +235,7 @@
 #define ASIZ_mm_cpu_vm_mask	0x00000008
 #define AOFF_mm_segments	0x000000b8
 #define ASIZ_mm_segments	0x00000008
+#define ASIZ_mm	0x000000c0
 #define AOFF_thread_ksp	0x00000000
 #define ASIZ_thread_ksp	0x00000008
 #define AOFF_thread_wstate	0x00000008
@@ -272,6 +274,7 @@
 #define ASIZ_thread_gsr	0x00000007
 #define AOFF_thread_xfsr	0x00000408
 #define ASIZ_thread_xfsr	0x00000038
+#define ASIZ_thread	0x00000440
 
 #else /* __SMP__ */
 
@@ -457,6 +460,7 @@
 #define ASIZ_task_sas_ss_sp	0x00000008
 #define AOFF_task_sas_ss_size	0x00000a00
 #define ASIZ_task_sas_ss_size	0x00000008
+#define ASIZ_task	0x00000a10
 #define AOFF_mm_mmap	0x00000000
 #define ASIZ_mm_mmap	0x00000008
 #define AOFF_mm_mmap_cache	0x00000008
@@ -505,6 +509,7 @@
 #define ASIZ_mm_cpu_vm_mask	0x00000008
 #define AOFF_mm_segments	0x000000b8
 #define ASIZ_mm_segments	0x00000008
+#define ASIZ_mm	0x000000c0
 #define AOFF_thread_ksp	0x00000000
 #define ASIZ_thread_ksp	0x00000008
 #define AOFF_thread_wstate	0x00000008
@@ -543,6 +548,7 @@
 #define ASIZ_thread_gsr	0x00000007
 #define AOFF_thread_xfsr	0x00000408
 #define ASIZ_thread_xfsr	0x00000038
+#define ASIZ_thread	0x00000440
 
 #endif /* __SMP__ */
 
