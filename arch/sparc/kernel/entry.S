@@ -507,7 +507,7 @@ sparc_timer:
 	std	%i6, [%sp + STACKFRAME_SZ + PT_I6]
 	
 	/* Enable traps to call c-code */
-	andn	%l0, PST_PIL, %l4
+	andn	%l0, PSR_PIL, %l4
 	wr	%l4, PSR_ET, %psr
 	nop
 
