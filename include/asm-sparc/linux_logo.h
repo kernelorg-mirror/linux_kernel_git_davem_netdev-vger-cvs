@@ -1,4 +1,9 @@
-/* This is a linux logo to be displayed on boot.
+/* $Id: linux_logo.h,v 1.1 1997-04-16 17:51:24 jj Exp $
+ * include/asm-sparc/linux_logo.h: This is a linux logo
+ *                                 to be displayed on boot.
+ *
+ * Copyright (C) 1996 Larry Ewing (lewing@isc.tamu.edu)
+ * Copyright (C) 1996 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
  *
  * You can put anything here, but:
  * LINUX_LOGO_COLORS has to be less than 224
@@ -14,6 +19,9 @@
  */
  
 #include <linux/init.h>
+#include <linux/version.h>
+
+#define linux_logo_banner "Linux/SPARC version " UTS_RELEASE
 
 #define LINUX_LOGO_COLORS 221
 

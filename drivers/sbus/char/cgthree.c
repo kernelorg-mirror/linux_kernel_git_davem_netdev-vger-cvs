@@ -1,4 +1,4 @@
-/* $Id: cgthree.c,v 1.17 1997-04-14 17:04:56 jj Exp $
+/* $Id: cgthree.c,v 1.18 1997-04-16 17:51:09 jj Exp $
  * cgtree.c: cg3 frame buffer driver
  *
  * Copyright (C) 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -258,8 +258,8 @@ __initfunc(void cg3_setup (fbinfo_t *fb, int slot, u32 cg3, int cg3_io,
 	}
 
 	if (!fb->base){
-		fb->base=(uint) sparc_alloc_io (cg3+CG3_RAM, 0,
-				    fb->type.fb_size, "cg3_ram", cg3_io, 0);
+		fb->base=(unsigned long) sparc_alloc_io (cg3+CG3_RAM, 0,
+				         fb->type.fb_size, "cg3_ram", cg3_io, 0);
 	}
 }
 

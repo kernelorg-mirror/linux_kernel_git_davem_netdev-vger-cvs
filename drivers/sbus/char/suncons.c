@@ -1,4 +1,4 @@
-/* $Id: suncons.c,v 1.59 1997-04-14 17:04:58 jj Exp $
+/* $Id: suncons.c,v 1.60 1997-04-16 17:51:03 jj Exp $
  *
  * suncons.c: Sun SparcStation console support.
  *
@@ -87,7 +87,7 @@
 #define cmapsz 8192
 
 #include "suncons_font.h"
-#include "linux_logo.h"
+#include <asm/linux_logo.h>
 
 fbinfo_t *fbinfo;
 int fbinfos;
@@ -434,11 +434,7 @@ __initfunc(void con_type_init_finish(void))
 	putconsxy(0, q);
 	ush = (unsigned short *) video_mem_base + video_num_columns * 2 + 20 + 11 * (linux_num_cpus - 1);
 
-#ifdef __sparc_v9__
-	p = "Linux/UltraSPARC version " UTS_RELEASE;
-#else
-	p = "Linux/SPARC version " UTS_RELEASE;
-#endif
+	p = linux_logo_banner;
 	for (; *p; p++, ush++) {
 		*ush = (attr << 8) + *p;
 		sun_blitc (*ush, (unsigned long) ush);
