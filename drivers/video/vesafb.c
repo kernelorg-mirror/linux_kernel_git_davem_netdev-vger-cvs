@@ -77,7 +77,7 @@ static struct fb_var_screeninfo vesafb_defined = {
 
 static struct display disp;
 static struct fb_info fb_info;
-static struct { u_char red, green, blue, pad; } palette[256];
+static struct { u_short blue, green, red, pad; } palette[256];
 static union {
 #ifdef FBCON_HAS_CFB16
     u16 cfb16[16];
@@ -90,7 +90,9 @@ static union {
 static int             inverse   = 0;
 static int             currcon   = 0;
 
-static int             ypan,ywrap = 0;
+static int             pmi_setpal = 1;	/* pmi for palette changes ??? */
+static int             ypan       = 1;
+static int             ywrap      = 0;
 static unsigned short  *pmi_base  = 0;
 static void            (*pmi_start)(void);
 static void            (*pmi_pal)(void);
@@ -130,7 +132,6 @@ static int vesafb_pan_display(struct fb_var_screeninfo *var, int con,
 	if (ywrap && var->yoffset > var->yres_virtual)
 		return -EINVAL;
 
-	/* printk("vesafb: pan: x,y=%d,%d\n",var->xoffset,var->yoffset); */
 	offset = (var->yoffset * video_linelength + var->xoffset) / 4;
 
         __asm__ __volatile__(
@@ -164,8 +165,8 @@ static int vesafb_get_fix(struct fb_fix_screeninfo *fix, int con,
 	fix->type = video_type;
 	fix->visual = video_visual;
 	fix->xpanstep  = 0;
-	fix->ypanstep  = ypan  ? 1 : 0;
-	fix->ywrapstep = ywrap ? 1 : 0;
+	fix->ypanstep  = (ywrap || ypan)  ? 1 : 0;
+	fix->ywrapstep =  ywrap           ? 1 : 0;
 	fix->line_length=video_linelength;
 	return 0;
 }
@@ -252,19 +253,41 @@ static int vesa_getcolreg(unsigned regno, unsigned *red, unsigned *green,
 	 *  Return != 0 for invalid regno.
 	 */
 
-	int t;
-
 	if (regno >= video_cmap_len)
 		return 1;
 
-	t = palette[regno].red;
-	*red = (t<<10) | (t<<4) | (t>>2);
-	t = palette[regno].green;
-	*green = (t<<10) | (t<<4) | (t>>2);
-	t = palette[regno].blue;
-	*blue = (t<<10) | (t<<4) | (t>>2);
+	*red   = palette[regno].red;
+	*green = palette[regno].green;
+	*blue  = palette[regno].blue;
 	*transp = 0;
 	return 0;
+}
+
+static void vesa_setpalette(int regno, unsigned red, unsigned green, unsigned blue)
+{
+	struct { u_char blue, green, red, pad; } entry;
+
+	if (pmi_setpal) {
+		entry.red   = red   >> 10;
+		entry.green = green >> 10;
+		entry.blue  = blue  >> 10;
+		entry.pad   = 0;
+	        __asm__ __volatile__(
+                "call *(%%esi)"
+                : /* no return value */
+                : "a" (0x4f09),         /* EAX */
+                  "b" (0),              /* EBX */
+                  "c" (1),              /* ECX */
+                  "d" (regno),          /* EDX */
+                  "D" (&entry),         /* EDI */
+                  "S" (&pmi_pal));      /* ESI */
+	} else {
+		/* without protected mode interface, try VGA registers... */
+		outb_p(regno,       dac_reg);
+		outb_p(red   >> 10, dac_val);
+		outb_p(green >> 10, dac_val);
+		outb_p(blue  >> 10, dac_val);
+	}
 }
 
 static int vesa_setcolreg(unsigned regno, unsigned red, unsigned green,
@@ -281,10 +304,6 @@ static int vesa_setcolreg(unsigned regno, unsigned red, unsigned green,
 	if (regno >= video_cmap_len)
 		return 1;
 
-	red >>= 10;
-        green >>= 10;
-        blue >>= 10;
-
 	palette[regno].red   = red;
 	palette[regno].green = green;
 	palette[regno].blue  = blue;
@@ -292,18 +311,25 @@ static int vesa_setcolreg(unsigned regno, unsigned red, unsigned green,
 	switch (video_bpp) {
 #ifdef FBCON_HAS_CFB8
 	case 8:
-		/* Hmm, can we do it _always_ this way ??? */
-		outb_p(regno, dac_reg);
-		outb_p(red, dac_val);
-		outb_p(green, dac_val);
-		outb_p(blue, dac_val);
+		vesa_setpalette(regno,red,green,blue);
 		break;
 #endif
 #ifdef FBCON_HAS_CFB16
 	case 15:
 	case 16:
-		fbcon_cmap.cfb16[regno] =
-			(red << vesafb_defined.red.offset) | (green << 5) | blue;
+		if (vesafb_defined.red.offset == 10) {
+			/* 1:5:5:5 */
+			fbcon_cmap.cfb16[regno] =
+				((red   & 0xf800) >>  1) |
+				((green & 0xf800) >>  6) |
+				((blue  & 0xf800) >> 11);
+		} else {
+			/* 0:5:6:5 */
+			fbcon_cmap.cfb16[regno] =
+				((red   & 0xf800)      ) |
+				((green & 0xfc00) >>  5) |
+				((blue  & 0xf800) >> 11);
+		}
 		break;
 #endif
 #ifdef FBCON_HAS_CFB24
@@ -313,6 +339,9 @@ static int vesa_setcolreg(unsigned regno, unsigned red, unsigned green,
 #endif
 #ifdef FBCON_HAS_CFB32
 	case 32:
+		red   >>= 8;
+		green >>= 8;
+		blue  >>= 8;
 		fbcon_cmap.cfb32[regno] =
 			(red   << vesafb_defined.red.offset)   |
 			(green << vesafb_defined.green.offset) |
@@ -395,8 +424,6 @@ void vesafb_setup(char *options, int *ints)
 	for(this_opt=strtok(options,","); this_opt; this_opt=strtok(NULL,",")) {
 		if (!*this_opt) continue;
 		
-		printk("vesafb_setup: option %s\n", this_opt);
-		
 		if (! strcmp(this_opt, "inverse"))
 			inverse=1;
 		else if (! strcmp(this_opt, "redraw"))
@@ -405,6 +432,8 @@ void vesafb_setup(char *options, int *ints)
 			ywrap=0,ypan=1;
 		else if (! strcmp(this_opt, "ywrap"))
 			ywrap=1,ypan=0;
+		else if (! strcmp(this_opt, "nopal"))
+			pmi_setpal=0;
 		else if (!strncmp(this_opt, "font:", 5))
 			strcpy(fb_info.fontname, this_opt+5);
 	}
@@ -421,7 +450,7 @@ static int vesafb_switch(int con, struct fb_info *info)
 	/* Install new colormap */
 	do_install_cmap(con, info);
 	vesafb_update_var(con,info);
-	return 0;
+	return 1;
 }
 
 /* 0 unblank, 1 blank, 2 no vsync, 3 no hsync, 4 off */
@@ -457,45 +486,46 @@ __initfunc(void vesafb_init(void))
 		printk("vesafb: protected mode interface info at %04x:%04x\n",
 		       screen_info.vesapm_seg,screen_info.vesapm_off);
 	}
-	if (screen_info.vesapm_seg < 0xc000)
-		ywrap = ypan = 0; /* not available or some DOS TSR ... */
-	if (screen_info.pages < 2)
-		ywrap = ypan = 0; /* need at least two screen pages */
 
-	if (ypan || ywrap) {
+	if (screen_info.vesapm_seg < 0xc000)
+		ywrap = ypan = pmi_setpal = 0; /* not available or some DOS TSR ... */
+
+	if (ypan || ywrap || pmi_setpal) {
 		pmi_base  = (unsigned short*)(__PAGE_OFFSET+((unsigned long)screen_info.vesapm_seg << 4) + screen_info.vesapm_off);
 		pmi_start = (void*)((char*)pmi_base + pmi_base[1]);
 		pmi_pal   = (void*)((char*)pmi_base + pmi_base[2]);
 		printk("vesafb: pmi: set display start = %p, set palette = %p\n",pmi_start,pmi_pal);
-		printk("vesafb: pmi: ports = ");
-			for (i = pmi_base[3]/2; pmi_base[i] != 0xffff; i++)
-				printk("%x ",pmi_base[i]);
-		printk(", memory = ");
-			for (i++; pmi_base[i] != 0xffff; i+=3)
-				printk("%lx+%x ",
-				       ((unsigned long)pmi_base[i]<<16)
-					   + pmi_base[i+1], pmi_base[i+3]);
-		printk("\n");
+		if (pmi_base[3]) {
+			printk("vesafb: pmi: ports = ");
+				for (i = pmi_base[3]/2; pmi_base[i] != 0xffff; i++)
+					printk("%x ",pmi_base[i]);
+			printk("\n");
+			if (pmi_base[i] != 0xffff) {
+				/*
+				 * memory areas not supported (yet?)
+				 *
+				 * Rules are: we have to set up a descriptor for the requested
+				 * memory area and pass it in the ES register to the BIOS function.
+				 */
+				printk("vesafb: can't handle memory requests, pmi disabled\n");
+				ywrap = ypan = pmi_setpal = 0;
+			}
+		}
 	}
 
 	vesafb_defined.xres=video_width;
 	vesafb_defined.yres=video_height;
 	vesafb_defined.xres_virtual=video_width;
-	vesafb_defined.yres_virtual=video_height;
+	vesafb_defined.yres_virtual=video_size / video_linelength;
 	vesafb_defined.bits_per_pixel=video_bpp;
 
-	if (ypan) {
-		printk("vesafb: scrolling: ypan using protected mode interface\n");
-		vesafb_defined.yres_virtual = video_height * screen_info.pages;
-	} else if (ywrap) {
-		printk("vesafb: scrolling: ywrap using protected mode interface\n");
-#if 0
-		vesafb_defined.yres_virtual = video_height * screen_info.pages; /* available pages */
-#else
-		vesafb_defined.yres_virtual = video_size / video_linelength; /* whole video memory */
-#endif
+	if ((ypan || ywrap) && vesafb_defined.yres_virtual > video_height) {
+		printk("vesafb: scrolling: %s using protected mode interface, yres_virtual=%d\n",
+		       ywrap ? "ywrap" : "ypan",vesafb_defined.yres_virtual);
 	} else {
 		printk("vesafb: scrolling: redraw\n");
+		vesafb_defined.yres_virtual = video_height;
+		ypan = ywrap = 0;
 	}
 
 	if (video_bpp > 8) {
