@@ -1,7 +1,8 @@
-/* $Id: openpromfs.c,v 1.28 1998-07-24 22:57:46 ecd Exp $
+/* $Id: openpromfs.c,v 1.29 1998-07-25 17:27:18 ecd Exp $
  * openpromfs.c: /proc/openprom handling routines
  *
- * Copyright (C) 1996,1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
+ * Copyright (C) 1996-1998 Jakub Jelinek  (jj@sunsite.mff.cuni.cz)
+ * Copyright (C) 1998      Eddie C. Dost  (ecd@skynet.be)
  */
 
 #include <linux/module.h>
@@ -29,6 +30,7 @@ typedef struct {
 #define OPP_STRING	0x10
 #define OPP_STRINGLIST	0x20
 #define OPP_BINARY	0x40
+#define OPP_HEXSTRING	0x80
 #define OPP_DIRTY	0x01
 #define OPP_QUOTED	0x02
 #define OPP_NOTQUOTED	0x04
@@ -131,7 +133,7 @@ static ssize_t property_read(struct file *filp, char *buf,
 		op->value [k] = 0;
 		if (k) {
 			for (s = 0, p = op->value; p < op->value + k; p++) {
-				if (*p >= ' ' && *p <= '~') {
+				if ((*p >= ' ' && *p <= '~') || *p == '\n') {
 					op->flag |= OPP_STRING;
 					s = p;
 					continue;
@@ -148,12 +150,10 @@ static ssize_t property_read(struct file *filp, char *buf,
 					break;
 				}
 				op->flag &= ~(OPP_STRING|OPP_STRINGLIST);
-				op->flag |= OPP_BINARY;
-				if (k & 3) {
-					printk("/proc/openprom: Strange binary"
-					       " property size %d\n", k);
-					return -EIO;
-				}
+				if (k & 3)
+					op->flag |= OPP_HEXSTRING;
+				else
+					op->flag |= OPP_BINARY;
 				break;
 			}
 			if (op->flag & OPP_STRINGLIST)
@@ -163,16 +163,20 @@ static ssize_t property_read(struct file *filp, char *buf,
 		}
 	} else
 		op = (openprom_property *)filp->private_data;
-	if (!count || !op->len) return 0;
+	if (!count || !(op->len || (op->flag & OPP_ASCIIZ)))
+		return 0;
 	if (op->flag & OPP_STRINGLIST) {
 		for (k = 0, p = op->value; p < op->value + op->len; p++)
 			if (!*p)
 				k++;
 		i = op->len + 4 * k + 3;
-	} else if (op->flag & OPP_STRING)
+	} else if (op->flag & OPP_STRING) {
 		i = op->len + 3;
-	else
+	} else if (op->flag & OPP_BINARY) {
 		i = (op->len * 9) >> 2;
+	} else {
+		i = (op->len << 1) + 1;
+	}
 	k = filp->f_pos;
 	if (k >= i) return 0;
 	if (count > i - k) count = i - k;
@@ -182,16 +186,19 @@ static ssize_t property_read(struct file *filp, char *buf,
 			k++;
 			count--;
 		}
+
 		if (k + count >= i - 2)
 			j = i - 2 - k;
 		else
 			j = count;
+
 		if (j >= 0) {
 			copy_to_user(buf + k - filp->f_pos,
 				     op->value + k - 1, j);
 			count -= j;
 			k += j;
 		}
+
 		if (count)
 			__put_user('\'', &buf [k++ - filp->f_pos]);
 		if (count > 1)
@@ -252,9 +259,35 @@ static ssize_t property_read(struct file *filp, char *buf,
 				}
 			}
 		}
+
 		if (last == (u32 *)(op->value + op->len - 4) && last_cnt == 9)
 			__put_user('\n', (buf - 1));
+
 		k += count;
+
+	} else if (op->flag & OPP_HEXSTRING) {
+		char buffer[2];
+
+		if (k & 1) {
+			sprintf (buffer, "%02x", *(op->value + (k >> 1)));
+			__put_user(buffer[1], &buf[k++ - filp->f_pos]);
+			count--;
+		}
+
+		for (; k < i - 1; k += 2) {
+			sprintf (buffer, "%02x", *(op->value + (k >> 1)));
+			copy_to_user (buf + k - filp->f_pos, buffer, 2);
+			count -= 2;
+		}
+
+		if (count) {
+			sprintf (buffer, "%02x", *(op->value + (k >> 1)));
+			__put_user(buffer[1], &buf[k++ - filp->f_pos]);
+			count--;
+		}
+
+		if (count)
+			__put_user('\n', &buf [k++ - filp->f_pos]);
 	}
 	count = k - filp->f_pos;
 	filp->f_pos = k;
