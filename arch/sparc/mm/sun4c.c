@@ -587,9 +587,11 @@ char *sun4c_get_scsi_buffer(char *bufptr, unsigned long len)
 	/* First lock down the area. */
 	bufptr = sun4c_lockarea(bufptr, len);
 
-	/* Uncache all the pages. */
-	for(; first_page <= last_page; first_page += PAGE_SIZE)
+	/* Uncache and flush all the pages. */
+	for(; first_page <= last_page; first_page += PAGE_SIZE) {
+		sun4c_flush_page(first_page);
 		put_pte(first_page, get_pte(first_page) | PTE_NC);
+	}
 	return bufptr;
 }
 
