@@ -57,6 +57,7 @@ struct cpu_fp_info linux_sparc_fpu[] = {
   { 2, 5, "reserved"},
   { 2, 6, "reserved"},
   { 2, 7, "No FPU"},
+  { 4, 4, "TI SparcClassic FPU (badname)"},
   { 5, 0, "Matsushita MN10501"},
   { 5, 1, "reserved"},
   { 5, 2, "reserved"},
@@ -287,10 +288,14 @@ probe_clock(int fchild)
     }
 
   printk("Mostek %s\n", node_str);
+#ifndef CONFIG_SRMMU  /* not yet */
   sparc_alloc_io (TIMER_PHYSADDR, TIMER_VADDR,
 		  sizeof (*TIMER_STRUCT), "timer");
+#endif /* (CONFIG_SRMMU) */
 
-  TIMER_STRUCT->timer_limit14=(((1000000/HZ) << 10) | 0x80000000);
+  /* Have both the level 10 and level 14 clocks tick at 100HZ */
+/*  TIMER_STRUCT->timer_limit14 = ((((1000000/HZ) + 1) << 10) | 0x80000000); */
+  TIMER_STRUCT->timer_limit10 = ((((1000000/HZ) + 1) << 10) & 0x7ffffc00);
 
   return;
 }
@@ -375,15 +380,16 @@ probe_devices(unsigned long mem_start)
     char *name = prom_getstr (nd, "name");
     unsigned int obio_addr;
 
+#if 0
     printk("Node: 0x%x Name: %s ", nd, name);
     obio_addr = prom_getint_default(nd, "address", 0xdeadbeef);
     if(obio_addr != 0xdeadbeef)
       printk("Address: 0x%x", obio_addr);
-	     
+#endif	     
     if (strcmp(name, "eeprom") == 0) {
       eeprom_node=nd;
     }
-    printk("\n");
+/*    printk("\n"); */
   };
 
   printk("\nProbing SBUS:\n");
