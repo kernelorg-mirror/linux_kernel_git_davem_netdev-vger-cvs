@@ -37,6 +37,7 @@
 #include <asm/timer.h>
 #include <asm/openprom.h>
 #include <asm/oplib.h>
+#include <asm/traps.h>
 #include <asm/irq.h>
 #include <asm/io.h>
 
@@ -265,6 +266,44 @@ do_fast_IRQ(int irq)
 extern void probe_clock(void);
 		
 int
+request_fast_irq(unsigned int irq, void (*handler)(int, struct pt_regs *),
+		 unsigned long irqflags, const char *devname)
+{
+	struct irqaction *action;
+	unsigned long flags;
+
+	if(irq > 14)
+		return -EINVAL;
+
+	action = irq + irq_action;
+	if(action->handler)
+		return -EBUSY;
+
+	if(!handler)
+		return -EINVAL;
+
+	save_flags(flags);
+	cli();
+
+	/* Dork with trap table if we get this far */
+	sparc_ttable[SP_TRAP_IRQ1+(irq-1)].inst_one =
+		SPARC_BRANCH((unsigned long) handler,
+			     (unsigned long) &sparc_ttable[SP_TRAP_IRQ1+(irq-1)].inst_one);
+	sparc_ttable[SP_TRAP_IRQ1+(irq-1)].inst_two = SPARC_NOP;
+	sparc_ttable[SP_TRAP_IRQ1+(irq-1)].inst_three = SPARC_NOP;
+	sparc_ttable[SP_TRAP_IRQ1+(irq-1)].inst_four = SPARC_NOP;
+
+	action->handler = handler;
+	action->flags = irqflags;
+	action->mask = 0;
+	action->name = devname;
+
+	enable_irq(irq);
+	restore_flags(flags);
+	return 0;
+}
+
+int
 request_irq(unsigned int irq, void (*handler)(int, struct pt_regs *),
 	    unsigned long irqflags, const char * devname)
 {
@@ -291,7 +330,6 @@ request_irq(unsigned int irq, void (*handler)(int, struct pt_regs *),
 		return -EINVAL;
 
 	save_flags(flags);
-
 	cli();
 
 	action->handler = handler;
