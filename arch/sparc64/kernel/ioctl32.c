@@ -1,4 +1,4 @@
-/* $Id: ioctl32.c,v 1.31 1998-03-29 17:57:29 ecd Exp $
+/* $Id: ioctl32.c,v 1.32 1998-03-29 18:54:19 ecd Exp $
  * ioctl32.c: Conversion between 32bit and 64bit native ioctls.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -950,6 +950,90 @@ static int mt_ioctl_trans(unsigned int fd, unsigned int cmd, u32 arg)
 	return 0;
 }
 
+struct cdrom_read32 {
+	int			cdread_lba;
+	__kernel_caddr_t32	cdread_bufaddr;
+	int			cdread_buflen;
+};
+
+struct cdrom_read_audio32 {
+	union cdrom_addr	addr;
+	u_char			addr_format;
+	int			nframes;
+	__kernel_caddr_t32	buf;
+};
+
+static int cdrom_ioctl_trans(unsigned int fd, unsigned int cmd, u32 arg)
+{
+	mm_segment_t old_fs = get_fs();
+	struct cdrom_read cdread;
+	struct cdrom_read_audio cdreadaudio;
+	__kernel_caddr_t32 addr;
+	char *data = 0;
+	void *karg;
+	int err = 0;
+
+	switch(cmd) {
+	case CDROMREADMODE2:
+	case CDROMREADMODE1:
+	case CDROMREADRAW:
+	case CDROMREADCOOKED:
+		karg = &cdread;
+		if (__get_user(cdread.cdread_lba, &((struct cdrom_read32 *)A(arg))->cdread_lba) ||
+		    __get_user(addr, &((struct cdrom_read32 *)A(arg))->cdread_bufaddr) ||
+		    __get_user(cdread.cdread_buflen, &((struct cdrom_read32 *)A(arg))->cdread_buflen))
+			return -EFAULT;
+		data = kmalloc(cdread.cdread_buflen, GFP_KERNEL);
+		if (!data)
+			return -ENOMEM;
+		cdread.cdread_bufaddr = data;
+		break;
+	case CDROMREADAUDIO:
+		karg = &cdreadaudio;
+		if (copy_from_user(&cdreadaudio.addr, &((struct cdrom_read_audio32 *)A(arg))->addr, sizeof(cdreadaudio.addr)) ||
+		    __get_user(cdreadaudio.addr_format, &((struct cdrom_read_audio32 *)A(arg))->addr_format) ||
+		    __get_user(cdreadaudio.nframes, &((struct cdrom_read_audio32 *)A(arg))->nframes) || 
+		    __get_user(addr, &((struct cdrom_read_audio32 *)A(arg))->buf))
+			return -EFAULT;
+		data = kmalloc(cdreadaudio.nframes * 2352, GFP_KERNEL);
+		if (!data)
+			return -ENOMEM;
+		cdreadaudio.buf = data;
+		break;
+	default:
+		printk("cdrom_ioctl: Unknown cmd fd(%d) cmd(%08x) arg(%08x)\n",
+		       (int)fd, (unsigned int)cmd, (unsigned int)arg);
+		return -EINVAL;
+	}
+	set_fs (KERNEL_DS);
+	err = sys_ioctl (fd, cmd, (unsigned long)karg);
+	set_fs (old_fs);
+	if (err) {
+		if (data) kfree(data);
+		return err;
+	}
+	switch (cmd) {
+	case CDROMREADMODE2:
+	case CDROMREADMODE1:
+	case CDROMREADRAW:
+	case CDROMREADCOOKED:
+		if (copy_to_user((char *)A(addr), data, cdread.cdread_buflen)) {
+			kfree(data);
+			return -EFAULT;
+		}
+		break;
+	case CDROMREADAUDIO:
+		if (copy_to_user((char *)A(addr), data, cdreadaudio.nframes * 2352)) {
+			kfree(data);
+			return -EFAULT;
+		}
+		break;
+	default:
+		break;
+	}
+	if (data) kfree(data);
+	return 0;
+}
 
 asmlinkage int sys32_ioctl(unsigned int fd, unsigned int cmd, u32 arg)
 {
@@ -1066,10 +1150,12 @@ asmlinkage int sys32_ioctl(unsigned int fd, unsigned int cmd, u32 arg)
 
 	case CDROMREADMODE2:
 	case CDROMREADMODE1:
-		printk("sys32_ioctl: CDROM cmd fd(%d) cmd(%08x) arg(%08x)\n",
-		       (int)fd, (unsigned int)cmd, (unsigned int)arg);
-		error = -EINVAL;
-		break;
+	case CDROMREADRAW:
+	case CDROMREADCOOKED:
+	case CDROMREADAUDIO:
+	case CDROMREADALL:
+		error = cdrom_ioctl_trans(fd, cmd, arg);
+		goto out;
 
 	/* List here exlicitly which ioctl's are known to have
 	 * compatable types passed or none at all...
@@ -1324,17 +1410,13 @@ asmlinkage int sys32_ioctl(unsigned int fd, unsigned int cmd, u32 arg)
 	case CDROMEJECT:
 	case CDROMVOLCTRL:
 	case CDROMSUBCHNL:
-	case CDROMREADAUDIO:
 	case CDROMEJECT_SW:
 	case CDROMMULTISESSION:
 	case CDROM_GET_MCN:
 	case CDROMRESET:
 	case CDROMVOLREAD:
-	case CDROMREADRAW:
-	case CDROMREADCOOKED:
 	case CDROMSEEK:
 	case CDROMPLAYBLK:
-	case CDROMREADALL:
 	case CDROMCLOSETRAY:
 	case CDROM_SET_OPTIONS:
 	case CDROM_CLEAR_OPTIONS:
