@@ -1,4 +1,4 @@
-/*  $Id: sun4d_irq.c,v 1.10 1998-03-11 04:08:08 tdyas Exp $
+/*  $Id: sun4d_irq.c,v 1.11 1998-03-11 09:34:47 jj Exp $
  *  arch/sparc/kernel/sun4d_irq.c:
  *			SS1000/SC2000 interrupt handling.
  *
@@ -45,11 +45,6 @@ struct sun4d_timer_regs *sun4d_timers;
 #define MAX_STATIC_ALLOC	4
 extern struct irqaction static_irqaction[MAX_STATIC_ALLOC];
 extern int static_irq_count;
-#ifdef __SMP__
-extern unsigned char boot_cpu_id;
-#else
-unsigned char boot_cpu_id = 0;
-#endif
 unsigned char cpu_leds[32];
 #ifdef __SMP__
 unsigned char sbus_tid[32];
@@ -533,8 +528,6 @@ __initfunc(void sun4d_init_IRQ(void))
 {
 	__cli();
 
-	cpu_leds[boot_cpu_id] = 6;
-	show_leds(boot_cpu_id);
 	BTFIXUPSET_CALL(enable_irq, sun4d_enable_irq, BTFIXUPCALL_NORM);
 	BTFIXUPSET_CALL(disable_irq, sun4d_disable_irq, BTFIXUPCALL_NORM);
 	BTFIXUPSET_CALL(clear_clock_irq, sun4d_clear_clock_irq, BTFIXUPCALL_NORM);
