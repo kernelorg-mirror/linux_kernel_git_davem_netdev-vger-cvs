@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.109 1998/10/11 17:36:00 cort Exp $
+ * $Id: setup.c,v 1.110 1998/10/11 22:49:02 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -533,7 +533,7 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 	} else {
 		have_of = 1;
 		/* ask the OF info if we're a chrp or pmac */
-		model = get_property(find_path_device("/"), "type", NULL);
+		model = get_property(find_path_device("/"), "device_type", NULL);
 		if ( model && !strncmp("chrp",model,4) )
 			_machine = _MACH_chrp;
 		else 

@@ -224,6 +224,8 @@ chrp_setup_arch(unsigned long * memory_start_p, unsigned long * memory_end_p))
 #ifdef CONFIG_DUMMY_CONSOLE
 	conswitchp = &dummy_con;
 #endif
+	/* I need this for my starmax 6k -- Cort */
+	*memory_start_p = pmac_find_bridges(*memory_start_p, *memory_end_p);
 }
 
 #if defined(CONFIG_BLK_DEV_IDE) || defined(CONFIG_BLK_DEV_IDE_MODULE)
