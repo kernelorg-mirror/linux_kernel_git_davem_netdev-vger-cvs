@@ -391,7 +391,7 @@ int psched_ioctl(void *arg)
 		return -EFAULT;
 
 	if (ctl.arglen > 0) {
-		pctl = kmalloc(sizeof(ctl), GFP_KERNEL);
+		pctl = kmalloc(sizeof(ctl) + ctl.arglen, GFP_KERNEL);
 		if (pctl == NULL)
 			return -ENOBUFS;
 		memcpy(pctl, &ctl, sizeof(ctl));
