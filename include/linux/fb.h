@@ -49,7 +49,9 @@ struct fb_fix_screeninfo {
 	__u16 ypanstep;			/* zero if no hardware panning  */
 	__u16 ywrapstep;		/* zero if no hardware ywrap    */
 	__u32 line_length;		/* length of a line in bytes    */
-	__u16 reserved[9];		/* Reserved for future compatibility */
+	unsigned char *mmio_start;	/* Start of Memory Mapped I/O   */
+	__u32 mmio_len;			/* Length of Memory Mapped I/O  */
+	__u16 reserved[5];		/* Reserved for future compatibility */
 };
 
 struct fb_bitfield {

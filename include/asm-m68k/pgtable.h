@@ -26,7 +26,7 @@ do {							\
 		asm __volatile__ ("nop\n\t"		\
 				  ".chip 68040\n\t"	\
 				  "cinva %%ic\n\t"	\
-				  ".chip 68k");		\
+				  ".chip 68k" : );	\
 	else {						\
 		unsigned long _tmp;			\
 		asm __volatile__ ("movec %%cacr,%0\n\t"	\
@@ -136,9 +136,12 @@ extern inline void flush_page_to_ram (unsigned long address)
 }
 
 /* Push n pages at kernel virtual address and clear the icache */
-extern inline void flush_pages_to_ram (unsigned long address, int n)
+extern inline void flush_icache_range (unsigned long address,
+				       unsigned long endaddr)
 {
     if (CPU_IS_040_OR_060) {
+	short n = (endaddr - address + PAGE_SIZE - 1) / PAGE_SIZE;
+
 	while (n--) {
 	    __asm__ __volatile__ ("nop\n\t"
 				  ".chip 68040\n\t"
@@ -158,6 +161,7 @@ extern inline void flush_pages_to_ram (unsigned long address, int n)
 			: "di" (FLUSH_I));
     }
 }
+
 
 /*
  * flush all user-space atc entries.
@@ -221,7 +225,7 @@ static inline void flush_tlb_range(struct mm_struct *mm,
 extern inline void flush_tlb_kernel_page(unsigned long addr)
 {
 	if (CPU_IS_040_OR_060) {
-		mm_segment_t old_fs = get_fs();
+		unsigned long old_fs = get_fs();
 		set_fs(KERNEL_DS);
 		__asm__ __volatile__(".chip 68040\n\t"
 				     "pflush (%0)\n\t"
@@ -726,11 +730,14 @@ extern inline pgd_t * pgd_alloc(void)
 int mm_end_of_chunk (unsigned long addr, int len);
 
 /*
- * Map some physical address range into the kernel address space. The
- * code is copied and adapted from map_chunk().
+ * Map some physical address range into the kernel address space.
  */
 extern unsigned long kernel_map(unsigned long paddr, unsigned long size,
 				int nocacheflag, unsigned long *memavailp );
+/*
+ * Unmap a region alloced by kernel_map().
+ */
+extern void kernel_unmap( unsigned long addr );
 /*
  * Change the cache mode of some kernel address range.
  */

@@ -89,24 +89,15 @@ static struct console amiga_console_driver = {
 };
 
 #ifdef CONFIG_MAGIC_SYSRQ
-static int amiga_sysrq_keys[] = {
-	0x13, /* R */
-	0x20, /* A */
-	0x35, /* B */
-	0x25, /* H */
-	0x18, /* O */
-	0x21, /* S */
-	0x16, /* U */
-	0x19, /* P */
-	0x14, /* T */
-	0x37, /* M */
-	0x01, /* 1 */
-	0x0A, /* 0 */
-	0x12, /* E */
-	0x27, /* K */
-	0x28, /* L */
-	-1
-};
+static char amiga_sysrq_xlate[128] =
+	"\0001234567890-=\\\000\000"					/* 0x00 - 0x0f */
+	"qwertyuiop[]\000123"							/* 0x10 - 0x1f */
+	"asdfghjkl;'\000\000456"						/* 0x20 - 0x2f */
+	"\000zxcvbnm,./\000+789"						/* 0x30 - 0x3f */
+	" \177\t\r\r\000\177\000\000\000-\000\000\000\000\000"	/* 0x40 - 0x4f */
+	"\000\201\202\203\204\205\206\207\210\211()/*+\000"	/* 0x50 - 0x5f */
+	"\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000"	/* 0x60 - 0x6f */
+	"\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000";	/* 0x70 - 0x7f */
 #endif
 
 extern void (*kd_mksound)(unsigned int, unsigned int);
@@ -365,8 +356,10 @@ __initfunc(void config_amiga(void))
   conswitchp           = &fb_con;
   kd_mksound           = amiga_mksound;
 #ifdef CONFIG_MAGIC_SYSRQ
-  mach_sysrq_key = 0x5f;	/* HELP */
-  mach_sysrq_keys = amiga_sysrq_keys;
+  mach_sysrq_key = 0x5f;	     /* HELP */
+  mach_sysrq_shift_state = 0x03; /* SHIFT+ALTGR */
+  mach_sysrq_shift_mask = 0xff;  /* all modifiers except CapsLock */
+  mach_sysrq_xlate = amiga_sysrq_xlate;
 #endif
 
   /* Fill in the clock values (based on the 700 kHz E-Clock) */

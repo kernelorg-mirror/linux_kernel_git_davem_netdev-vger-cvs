@@ -25,7 +25,9 @@
  *                "R<x>;<y>;<depth>". (Makes sense only on Falcon)
  *                Video mode switch on Falcon now done at next VBL interrupt
  *                to avoid the annoying right shift of the screen.
- *
+ *   - 23 Sep 97: Juergen: added xres_virtual for cards like ProMST
+ *                The external-part is legacy, therefore hardware-specific functions
+ *                like panning/hardwarescrolling/blanking isn't supported.
  *
  * To do:
  *   - For the Falcon it is not possible to set random video modes on
@@ -161,7 +163,12 @@ static struct display disp;
 /* external video handling */
 
 static unsigned			external_xres;
+static unsigned			external_xres_virtual;
 static unsigned			external_yres;
+/* not needed - atafb will never support panning/hardwarescroll with external
+ * static unsigned		external_yres_virtual;	
+*/
+
 static unsigned			external_depth;
 static int				external_pmode;
 static unsigned long	external_addr = 0;
@@ -1680,7 +1687,9 @@ static int falcon_setcolreg( unsigned regno, unsigned red,
 			(((red & 0xe) >> 1) | ((red & 1) << 3) << 8) |
 			(((green & 0xe) >> 1) | ((green & 1) << 3) << 4) |
 			((blue & 0xe) >> 1) | ((blue & 1) << 3);
+#ifdef CONFIG_FBCON_CFB16
 		packed16_cmap[regno] = (red << 11) | (green << 5) | blue;
+#endif
 	}
 	return 0;
 }
@@ -2117,26 +2126,27 @@ static int ext_encode_fix( struct fb_fix_screeninfo *fix,
 					FB_VISUAL_MONO01;
 	}
 	else {
+		/* Use STATIC if we don't know how to access color registers */
+		int visual = external_vgaiobase ?
+					 FB_VISUAL_PSEUDOCOLOR :
+					 FB_VISUAL_STATIC_PSEUDOCOLOR;
 		switch (external_pmode) {
-			/* All visuals are STATIC, because we don't know how to change
-			 * colors :-(
-			 */
 		    case -1:              /* truecolor */
 			fix->type=FB_TYPE_PACKED_PIXELS;
 			fix->visual=FB_VISUAL_TRUECOLOR;
 			break;
 		    case FB_TYPE_PACKED_PIXELS:
 			fix->type=FB_TYPE_PACKED_PIXELS;
-			fix->visual=FB_VISUAL_STATIC_PSEUDOCOLOR;
+			fix->visual=visual;
 			break;
 		    case FB_TYPE_PLANES:
 			fix->type=FB_TYPE_PLANES;
-			fix->visual=FB_VISUAL_STATIC_PSEUDOCOLOR;
+			fix->visual=visual;
 			break;
 		    case FB_TYPE_INTERLEAVED_PLANES:
 			fix->type=FB_TYPE_INTERLEAVED_PLANES;
 			fix->type_aux=2;
-			fix->visual=FB_VISUAL_STATIC_PSEUDOCOLOR;
+			fix->visual=visual;
 			break;
 		}
 	}
@@ -2157,6 +2167,7 @@ static int ext_decode_var( struct fb_var_screeninfo *var,
 	
 	if (var->bits_per_pixel > myvar->bits_per_pixel ||
 		var->xres > myvar->xres ||
+		var->xres_virtual > myvar->xres_virtual ||
 		var->yres > myvar->yres ||
 		var->xoffset > 0 ||
 		var->yoffset > 0)
@@ -2191,13 +2202,13 @@ static int ext_encode_var( struct fb_var_screeninfo *var,
 
 	var->xres = external_xres;
 	var->yres = external_yres;
+	var->xres_virtual = external_xres_virtual;
 	var->bits_per_pixel = external_depth;
 	
 	var->blue=var->green=var->red;
 	var->transp.offset=0;
 	var->transp.length=0;
 	var->transp.msb_right=0;
-	var->xres_virtual=var->xres;
 	var->yres_virtual=var->yres;
 	var->xoffset=0;
 	var->yoffset=0;
@@ -2305,6 +2316,7 @@ static int ext_detect( void )
 	struct atari_fb_par dummy_par;
 
 	myvar->xres = external_xres;
+	myvar->xres_virtual = external_xres_virtual;
 	myvar->yres = external_yres;
 	myvar->bits_per_pixel = external_depth;
 	ext_encode_var(myvar, &dummy_par);
@@ -2788,7 +2800,7 @@ __initfunc(unsigned long atari_fb_init(unsigned long mem_start))
 		mem_req = default_mem_req + ovsc_offset +
 			ovsc_addlen;
 		mem_req = ((mem_req + PAGE_SIZE - 1) & PAGE_MASK) + PAGE_SIZE;
-		screen_base = (unsigned long) atari_stram_alloc(mem_req, (unsigned long *)mem_start);
+		screen_base = (unsigned long) atari_stram_alloc(mem_req, &mem_start);
 		memset((char *) screen_base, 0, mem_req);
 		pad = ((screen_base + PAGE_SIZE-1) & PAGE_MASK) - screen_base;
 		screen_base+=pad;
@@ -2844,6 +2856,10 @@ __initfunc(unsigned long atari_fb_init(unsigned long mem_start))
 	atari_fb_set_disp(-1);
 	printk("Determined %dx%d, depth %d\n",
 	       disp.var.xres, disp.var.yres, disp.var.bits_per_pixel);
+	if ((disp.var.xres != disp.var.xres_virtual) ||
+	    (disp.var.yres != disp.var.yres_virtual))
+	   printk("   virtual %dx%d\n",
+			  disp.var.xres_virtual, disp.var.yres_virtual);
 	do_install_cmap(0);
 	printk("%s frame buffer device, using %dK of video memory\n",
 	       fb_info.modename, screen_len>>10);
@@ -2986,16 +3002,22 @@ __initfunc(void atari_video_setup( char *options, int *ints ))
 
 #ifdef ATAFB_EXT
     if (*ext_str) {
-	int		xres, yres, depth, planes;
+	int		xres, xres_virtual, yres, depth, planes;
 	unsigned long addr, len;
 	char *p;
 
 	/* Format is: <xres>;<yres>;<depth>;<plane organ.>;
 	 *            <screen mem addr>
-	 *	      [;<screen mem length>[;<vgaiobase>[;<colorreg-type>]]]
+	 *	      [;<screen mem length>[;<vgaiobase>[;<bits-per-col>[;<colorreg-type>
+	 *	      [;<xres-virtual>]]]]]
+	 *
+	 * 09/23/97	Juergen
+	 * <xres_virtual>:	hardware's x-resolution (f.e. ProMST)
+	 *
+	 * Even xres_virtual is available, we neither support panning nor hw-scrolling!
 	 */
 	if (!(p = strtoke(ext_str, ";")) ||!*p) goto ext_invalid;
-	xres = simple_strtoul(p, NULL, 10);
+	xres_virtual = xres = simple_strtoul(p, NULL, 10);
 	if (xres <= 0) goto ext_invalid;
 
 	if (!(p = strtoke(NULL, ";")) ||!*p) goto ext_invalid;
@@ -3028,8 +3050,9 @@ __initfunc(void atari_video_setup( char *options, int *ints ))
 	else
 		len = simple_strtoul(p, NULL, 0);
 
-	if ((p = strtoke(NULL, ";")) && *p)
+	if ((p = strtoke(NULL, ";")) && *p) {
 		external_vgaiobase=simple_strtoul(p, NULL, 0);
+	}
 
 	if ((p = strtoke(NULL, ";")) && *p) {
 		external_bitspercol = simple_strtoul(p, NULL, 0);
@@ -3040,13 +3063,22 @@ __initfunc(void atari_video_setup( char *options, int *ints ))
 	}
 	
 	if ((p = strtoke(NULL, ";")) && *p) {
-		if (!strcmp(this_opt, "vga"))
+		if (!strcmp(p, "vga"))
 			external_card_type = IS_VGA;
-		if (!strcmp(this_opt, "mv300"))
+		if (!strcmp(p, "mv300"))
 			external_card_type = IS_MV300;
 	}
 
+	if ((p = strtoke(NULL, ";")) && *p) {
+		xres_virtual = simple_strtoul(p, NULL, 10);
+		if (xres_virtual < xres)
+			xres_virtual = xres;
+		if (xres_virtual*yres*depth/8 > len)
+			len=xres_virtual*yres*depth/8;
+	}
+
 	external_xres  = xres;
+	external_xres_virtual  = xres_virtual;
 	external_yres  = yres;
 	external_depth = depth;
 	external_pmode = planes;

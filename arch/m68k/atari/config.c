@@ -92,24 +92,15 @@ static struct console atari_console_driver;
 int atari_SCC_reset_done = 0;
 
 #ifdef CONFIG_MAGIC_SYSRQ
-static int atari_sysrq_keys[] = {
-	19, /* R */
-	30, /* A */
-	48, /* B */
-	35, /* H */
-	24, /* O */
-	31, /* S */
-	22, /* U */
-	25, /* P */
-	20, /* T */
-	50, /* M */
-	2,  /* 1 */
-	11, /* 0 */
-	18, /* E */
-	37, /* K */
-	38, /* L */
-	-1
-};
+static char atari_sysrq_xlate[128] =
+	"\000\0331234567890-=\177\t"					/* 0x00 - 0x0f */
+	"qwertyuiop[]\r\000as"							/* 0x10 - 0x1f */
+	"dfghjkl;'`\000\\zxcv"							/* 0x20 - 0x2f */
+	"bnm,./\000\000\000 \000\201\202\203\204\205"	/* 0x30 - 0x3f */
+	"\206\207\210\211\212\000\000\000\000\000-\000\000\000+\000"/* 0x40 - 0x4f */
+	"\000\000\000\177\000\000\000\000\000\000\000\000\000\000\000\000" /* 0x50 - 0x5f */
+	"\000\000\000()/*789456123"						/* 0x60 - 0x6f */
+	"0.\r\000\000\000\000\000\000\000\000\000\000\000\000\000";	/* 0x70 - 0x7f */
 #endif
 
 extern void (*kd_mksound)(unsigned int, unsigned int);
@@ -290,8 +281,10 @@ __initfunc(void config_atari(void))
     mach_max_dma_address = 0xffffff;
     kd_mksound		 = atari_mksound;
 #ifdef CONFIG_MAGIC_SYSRQ
-	mach_sysrq_key = 98; /* HELP */
-	mach_sysrq_keys = atari_sysrq_keys;
+	mach_sysrq_key = 98;          /* HELP */
+	mach_sysrq_shift_state = 8;   /* Alt */
+	mach_sysrq_shift_mask = 0xff; /* all modifiers except CapsLock */
+	mach_sysrq_xlate = atari_sysrq_xlate;
 #endif
 
     /* ++bjoern: 
@@ -998,8 +991,8 @@ __initfunc(static void atari_debug_init(void))
 {
 #ifdef CONFIG_KGDB
 	/* if the m68k_debug_device is used by the GDB stub, do nothing here */
-	if (kgdb_initialized)
-		return(NULL);
+    if (kgdb_initialized)
+	return;
 #endif
 
     if (!strcmp( m68k_debug_device, "ser" )) {

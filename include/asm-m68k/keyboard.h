@@ -50,11 +50,11 @@ static __inline__ void kbd_leds(unsigned char leds)
 }
 
 #ifdef CONFIG_MAGIC_SYSRQ
-static __inline__ int kbd_is_sysrq(unsigned char keycode)
-{
-    return( keycode == mach_sysrq_key );
-}
-#define kbd_sysrq_keys	mach_sysrq_keys
+#define kbd_is_sysrq(keycode)	((keycode) == mach_sysrq_key && \
+								 (up_flag || \
+								  (shift_state & mach_sysrq_shift_mask) == \
+								  mach_sysrq_shift_state))
+#define kbd_sysrq_xlate			mach_sysrq_xlate
 #endif
 
 #define kbd_init_hw	mach_keyb_init

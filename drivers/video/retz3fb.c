@@ -295,7 +295,7 @@ static struct fb_var_screeninfo retz3_fb_predefined[] = {
 
 
 #define NUM_TOTAL_MODES    arraysize(retz3_fb_predefined)
-#define NUM_PREDEF_MODES   (5)
+#define NUM_PREDEF_MODES   5
 
 
 static int z3fb_inverse = 0;
@@ -875,6 +875,8 @@ static int retz3_encode_fix(struct fb_fix_screeninfo *fix,
 	strcpy(fix->id, retz3_fb_name);
 	fix->smem_start = (char *)z3_fbmem;
 	fix->smem_len = z3_size;
+	fix->mmio_start = (unsigned char *)z3_regs;
+	fix->mmio_len = 0x00c00000;
 
 	fix->type = FB_TYPE_PACKED_PIXELS;
 	fix->type_aux = 0;
@@ -1523,7 +1525,7 @@ __initfunc(unsigned long retz3_fb_init(unsigned long mem_start))
 	struct retz3_fb_par par;
 
 	if (!(key = zorro_find(ZORRO_PROD_MACROSYSTEMS_RETINA_Z3, 0, 0)))
-		return -ENODEV;
+		return mem_start;
 
 	cd = zorro_get_board (key);
 	zorro_config_board (key, 0);

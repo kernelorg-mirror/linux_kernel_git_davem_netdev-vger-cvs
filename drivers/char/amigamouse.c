@@ -219,8 +219,8 @@ static int open_mouse(struct inode * inode, struct file * file)
  * writes are disallowed
  */
 
-static long write_mouse(struct inode * inode, struct file * file,
-			const char * buffer, unsigned long count)
+static ssize_t write_mouse(struct file * file, const char * buffer,
+			   size_t count, loff_t *ppos)
 {
 	return -EINVAL;
 }
@@ -229,18 +229,15 @@ static long write_mouse(struct inode * inode, struct file * file,
  * read mouse data.  Currently never blocks.
  */
 
-static long read_mouse(struct inode * inode, struct file * file,
-		       char * buffer, unsigned long count)
+static ssize_t read_mouse(struct file * file, char * buffer,
+			  size_t count, loff_t *ppos)
 {
-	int r;
 	int dx;
 	int dy;
 	unsigned char buttons; 
 
 	if (count < 3)
 		return -EINVAL;
-	if ((r = verify_area(VERIFY_WRITE, buffer, count)))
-		return r;
 	if (!mouse.ready)
 		return -EAGAIN;
 
@@ -270,12 +267,15 @@ static long read_mouse(struct inode * inode, struct file * file,
 	mouse.ready = 0;
 	MSE_INT_ON();
 
-	put_user(buttons | 0x80, buffer);
-	put_user((char)dx, buffer + 1);
-	put_user((char)dy, buffer + 2);
-	for (r = 3; r < count; r++)
-	    put_user(0x00, buffer + r);
-	return r;
+	if ((put_user(buttons | 0x80, buffer)) ||
+	    put_user((char)dx, buffer + 1) ||
+	    put_user((char)dy, buffer + 2))
+		return -EINVAL;
+
+	if (count > 3)
+		if (clear_user(buffer, count - 3))
+			return -EFAULT;
+	return count;
 }
 
 /*

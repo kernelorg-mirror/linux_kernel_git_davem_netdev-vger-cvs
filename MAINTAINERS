@@ -268,7 +268,7 @@ M68K:
 P:	Jes Sorensen
 M:	Jes.Sorensen@cern.ch
 W:	http://www.clark.net/pub/lawrencc/linux/index.html
-L:	linux-m68k@phil.uni-sb.de
+L:	linux-m68k@lists.linux-m68k.org
 S:	Maintained
 
 MODULE SUPPORT [GENERAL], KERNELD

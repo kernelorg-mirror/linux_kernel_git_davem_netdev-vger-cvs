@@ -91,7 +91,7 @@ static int virtual_fb_ioctl(struct inode *inode, struct file *file, u_int cmd,
      *  Interface to the low level console driver
      */
 
-int virtual_fb_init(u_long *mem_start);
+unsigned long virtual_fb_init(unsigned long mem_start);
 static int vfbcon_switch(int con);
 static int vfbcon_updatevar(int con);
 static void vfbcon_blank(int blank);
@@ -369,18 +369,18 @@ __initfunc(void vfb_video_setup(char *options, int *ints))
      *  Initialisation
      */
 
-__initfunc(int virtual_fb_init(u_long *mem_start))
+__initfunc(unsigned long virtual_fb_init(unsigned long mem_start))
 {
     int err;
 
     if (mem_start) {
-	videomemory = *mem_start;
-	*mem_start += videomemorysize;
+	videomemory = mem_start;
+	mem_start += videomemorysize;
     } else
 	videomemory = (u_long)vmalloc(videomemorysize);
 
     if (!videomemory)
-	return -ENOMEM;
+	return mem_start;
 
     strcpy(fb_info.modename, virtual_fb_name);
     fb_info.changevar = NULL;
@@ -396,13 +396,13 @@ __initfunc(int virtual_fb_init(u_long *mem_start))
 
     err = register_framebuffer(&fb_info);
     if (err < 0)
-	return(err);
+	return mem_start;
 
     virtual_fb_set_var(&virtual_fb_predefined[0], -1);
 
     printk("Virtual frame buffer device, using %ldK of video memory\n",
 	   videomemorysize>>10);
-    return 0;
+    return mem_start;
 }
 
 

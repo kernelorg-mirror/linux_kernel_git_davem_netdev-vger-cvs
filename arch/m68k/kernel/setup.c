@@ -36,14 +36,12 @@
 #include <asm/pgtable.h>
 #endif
 
-u_long m68k_machtype;
-u_long m68k_cputype;
-u_long m68k_fputype;
-u_long m68k_mmutype;
+unsigned long m68k_machtype;
+unsigned long m68k_cputype;
+unsigned long m68k_fputype;
+unsigned long m68k_mmutype;
 
 int m68k_is040or060 = 0;
-
-char m68k_debug_device[6] = "";
 
 extern int end;
 extern unsigned long availmem;
@@ -55,6 +53,8 @@ static struct mem_info m68k_ramdisk = { 0, 0 };
 
 static char m68k_command_line[CL_SIZE];
 char saved_command_line[CL_SIZE];
+
+char m68k_debug_device[6] = "";
 
 void (*mach_sched_init) (void (*handler)(int, void *, struct pt_regs *)) __initdata;
 /* machine dependent keyboard functions */
@@ -84,7 +84,9 @@ extern void base_trap_init(void);
 
 #ifdef CONFIG_MAGIC_SYSRQ
 int mach_sysrq_key = -1;
-int *mach_sysrq_keys = NULL;
+int mach_sysrq_shift_state = 0;
+int mach_sysrq_shift_mask = 0;
+char *mach_sysrq_xlate = NULL;
 #endif
 
 extern int amiga_parse_bootinfo(const struct bi_record *);
@@ -176,7 +178,7 @@ __initfunc(void setup_arch(char **cmdline_p, unsigned long * memory_start_p,
 	for (i = 0; i < m68k_num_memory; i++)
 		memory_end += m68k_memory[i].size & MASK_256K;
 
-	init_task.mm->start_code = 0;
+	init_task.mm->start_code = PAGE_OFFSET;
 	init_task.mm->end_code = (unsigned long) &_etext;
 	init_task.mm->end_data = (unsigned long) &_edata;
 	init_task.mm->brk = (unsigned long) &_end;

@@ -1266,6 +1266,22 @@ static struct fb_ops amiga_fb_ops = {
 	amiga_fb_pan_display, amiga_fb_ioctl
 };
 
+struct useropts {
+	long xres;
+	long yres;
+	long xres_virtual;
+	long yres_virtual;
+	long bits_per_pixel;
+	long left_margin;
+	long right_margin;
+	long upper_margin;
+	long lower_margin;
+	long hsync_len;
+	long vsync_len;
+} useropts __initdata = {
+    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1
+};
+
 __initfunc(void amiga_video_setup(char *options, int *ints))
 {
 	char *this_opt;
@@ -1292,63 +1308,51 @@ __initfunc(void amiga_video_setup(char *options, int *ints))
 		else if (!strncmp(this_opt, "fstart:", 7))
 			min_fstrt = simple_strtoul(this_opt+7, NULL, 0);
 		else if (!strncmp(this_opt, "depth:", 6))
-			amiga_fb_predefined[0].bits_per_pixel =
-				simple_strtoul(this_opt+6, NULL, 0);
+			useropts.bits_per_pixel = simple_strtoul(this_opt+6, NULL, 0);
 		else if (!strncmp(this_opt, "size:", 5)) {
 			p = this_opt + 5;
 			if (*p != ';')
-				amiga_fb_predefined[0].xres =
-					simple_strtoul(p, NULL, 0);
+				useropts.xres = simple_strtoul(p, NULL, 0);
 			if (!(p = strchr(p, ';')))
 				continue;
 			if (*++p != ';')
-				amiga_fb_predefined[0].yres =
-					simple_strtoul(p, NULL, 0);
+				useropts.yres = simple_strtoul(p, NULL, 0);
 			if (!(p = strchr(p, ';')))
 				continue;
 			if (*++p != ';')
-				amiga_fb_predefined[0].xres_virtual =
-					simple_strtoul(p, NULL, 0);
+				useropts.xres_virtual = simple_strtoul(p, NULL, 0);
 			if (!(p = strchr(p, ';')))
 				continue;
 			if (*++p != ';')
-				amiga_fb_predefined[0].yres_virtual =
-					simple_strtoul(p, NULL, 0);
+				useropts.yres_virtual = simple_strtoul(p, NULL, 0);
 			if (!(p = strchr(p, ';')))
 				continue;
 			if (*++p)
-				amiga_fb_predefined[0].bits_per_pixel =
-					simple_strtoul(p, NULL, 0);
+				useropts.bits_per_pixel = simple_strtoul(p, NULL, 0);
 		} else if (!strncmp(this_opt, "timing:", 7)) {
 			p = this_opt + 7;
 			if (*p != ';')
-				amiga_fb_predefined[0].left_margin =
-					simple_strtoul(p, NULL, 0);
+				useropts.left_margin = simple_strtoul(p, NULL, 0);
 			if (!(p = strchr(p, ';')))
 				continue;
 			if (*++p != ';')
-				amiga_fb_predefined[0].right_margin =
-					simple_strtoul(p, NULL, 0);
+				useropts.right_margin = simple_strtoul(p, NULL, 0);
 			if (!(p = strchr(p, ';')))
 				continue;
 			if (*++p != ';')
-				amiga_fb_predefined[0].upper_margin =
-					simple_strtoul(p, NULL, 0);
+				useropts.upper_margin = simple_strtoul(p, NULL, 0);
 			if (!(p = strchr(p, ';')))
 				continue;
 			if (*++p)
-				amiga_fb_predefined[0].lower_margin =
-					simple_strtoul(p, NULL, 0);
+				useropts.lower_margin = simple_strtoul(p, NULL, 0);
 		} else if (!strncmp(this_opt, "sync:", 5)) {
 			p = this_opt + 5;
 			if (*p != ';')
-				amiga_fb_predefined[0].hsync_len =
-					simple_strtoul(p, NULL, 0);
+				useropts.hsync_len = simple_strtoul(p, NULL, 0);
 			if (!(p = strchr(p, ';')))
 				continue;
 			if (*++p)
-				amiga_fb_predefined[0].vsync_len =
-					simple_strtoul(p, NULL, 0);
+				useropts.vsync_len = simple_strtoul(p, NULL, 0);
 		} else
 			get_video_mode(this_opt);
 	}
@@ -2097,13 +2101,37 @@ static void amifb_interrupt(int irq, void *dev_id, struct pt_regs *fp)
 	 * Get a Video Mode
 	 */
 
-static void get_video_mode(const char *name)
+__initfunc(static void get_video_mode(const char *name))
 {
 	int i;
 
 	for (i = 1; i < NUM_PREDEF_MODES; i++) {
 		if (!strcmp(name, amiga_fb_modenames[i])) {
 			amiga_fb_predefined[0] = amiga_fb_predefined[i];
+
+			if (useropts.xres != -1)
+				amiga_fb_predefined[0].xres = useropts.xres;
+			if (useropts.yres != -1)
+				amiga_fb_predefined[0].yres = useropts.yres;
+			if (useropts.xres_virtual != -1)
+				amiga_fb_predefined[0].xres_virtual = useropts.xres_virtual;
+			if (useropts.yres_virtual != -1)
+				amiga_fb_predefined[0].yres_virtual = useropts.yres_virtual;
+			if (useropts.bits_per_pixel != -1)
+				amiga_fb_predefined[0].bits_per_pixel = useropts.bits_per_pixel;
+			if (useropts.left_margin != -1)
+				amiga_fb_predefined[0].left_margin = useropts.left_margin;
+			if (useropts.right_margin != -1)
+				amiga_fb_predefined[0].right_margin = useropts.right_margin;
+			if (useropts.upper_margin != -1)
+				amiga_fb_predefined[0].upper_margin = useropts.upper_margin;
+			if (useropts.lower_margin != -1)
+				amiga_fb_predefined[0].lower_margin = useropts.lower_margin;
+			if (useropts.hsync_len != -1)
+				amiga_fb_predefined[0].hsync_len = useropts.hsync_len;
+			if (useropts.vsync_len != -1)
+				amiga_fb_predefined[0].vsync_len = useropts.vsync_len;
+
 			amifb_usermode = i;
 			return;
 		}
@@ -2114,7 +2142,7 @@ static void get_video_mode(const char *name)
 	 * Probe the  Video Modes
 	 */
 
-static void check_default_mode(void)
+__initfunc(static void check_default_mode(void))
 {
 	struct amiga_fb_par par;
 	int mode;
@@ -2135,7 +2163,7 @@ static void check_default_mode(void)
 	 * Allocate, Clear and Align a Block of Chip Memory
 	 */
 
-static u_long chipalloc(u_long size)
+__initfunc(static u_long chipalloc(u_long size))
 {
 	u_long ptr;
 
@@ -2152,7 +2180,7 @@ static u_long chipalloc(u_long size)
 	 * A strtok which returns empty strings, too
 	 */
 
-static char *strtoke(char *s,const char *ct)
+__initfunc(static char *strtoke(char *s,const char *ct))
 {
 	char *sbegin, *send;
 	static char *ssave = NULL;
@@ -2243,13 +2271,13 @@ static int ami_decode_var(struct fb_var_screeninfo *var,
 	 */
 
 	if ((par->xres = var->xres) < 64)
-		return -EINVAL;
+		par->xres = 64;
 	if ((par->yres = var->yres) < 64)
-		return -EINVAL;
-	if ((par->vxres = var->xres_virtual) < 64)
-		return -EINVAL;
-	if ((par->vyres = var->yres_virtual) < 64)
-		return -EINVAL;
+		par->yres = 64;
+	if ((par->vxres = var->xres_virtual) < par->xres)
+		par->vxres = par->xres;
+	if ((par->vyres = var->yres_virtual) < par->yres)
+		par->vyres = par->yres;
 
 	par->bpp = var->bits_per_pixel;
 	if (!var->nonstd) {
@@ -3222,7 +3250,7 @@ static void ami_set_sprite(void)
 	 * Initialise the Copper Initialisation List
 	 */
 
-static void ami_init_copper(void)
+__initfunc(static void ami_init_copper(void))
 {
 	copins *cop = copdisplay.init;
 	u_long p;

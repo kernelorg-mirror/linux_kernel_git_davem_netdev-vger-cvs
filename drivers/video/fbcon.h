@@ -311,27 +311,27 @@ static __inline__ void fast_memmove(char *dst, const char *src, size_t size)
 
 static __inline__ void *mymemclear_small(void *s, size_t count)
 {
-    return(memset(s, 0, count);
+    return(memset(s, 0, count));
 }
 
 static __inline__ void *mymemclear(void *s, size_t count)
 {
-    return(memset(s, 0, count);
+    return(memset(s, 0, count));
 }
 
 static __inline__ void *mymemset(void *s, size_t count)
 {
-    return(memset(s, 255, count);
+    return(memset(s, 255, count));
 }
 
 static __inline__ void *mymemmove(void *d, const void *s, size_t count)
 {
-    return(memmove(d, s, count);
+    return(memmove(d, s, count));
 }
 
 static __inline__ void fast_memmove(char *dst, const char *src, size_t size)
 {
-    return(memmove(dst, src, size);
+    memmove(dst, src, size);
 }
 
 #endif /* !m68k */

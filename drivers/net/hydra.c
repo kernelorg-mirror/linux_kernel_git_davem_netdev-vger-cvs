@@ -206,7 +206,7 @@ __initfunc(int hydra_probe(struct device *dev))
 			return(0);
 		}
 	}
-	return(ENODEV);
+	return(-ENODEV);
 }
 
 

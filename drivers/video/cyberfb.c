@@ -337,8 +337,6 @@ static int Cyber_init(void)
 
 	memset ((char*)CyberMem, 0, CYBER8_WIDTH * CYBER8_HEIGHT);
 
-	CyberRegs = (char*) (CyberMem + 0x00c00000);
-
 	/* Disable hardware cursor */
 	*(CyberRegs + S3_CRTC_ADR)  = S3_REG_LOCK2;
 	*(CyberRegs + S3_CRTC_DATA) = 0xa0;
@@ -393,11 +391,9 @@ static int Cyber_encode_fix(struct fb_fix_screeninfo *fix,
 
 	strcpy(fix->id, Cyber_fb_name);
 	fix->smem_start = (caddr_t)CyberMem;
-#if 0
 	fix->smem_len = CyberSize;
-#else
-	fix->smem_len = 0x01000000;
-#endif
+	fix->mmio_start = (unsigned char *)CyberRegs;
+	fix->mmio_len = 0x10000;
 
 	fix->type = FB_TYPE_PACKED_PIXELS;
 	fix->type_aux = 0;
@@ -1005,6 +1001,7 @@ __initfunc(unsigned long Cyber_fb_init(unsigned long mem_start))
 	/* This includes the video memory as well as the S3 register set */
 	CyberMem = kernel_map (board_addr + 0x01400000, 0x01000000,
 			       KERNELMAP_NOCACHE_SER, &mem_start);
+	CyberRegs = (char*) (CyberMem + 0x00c00000);
 
 	fbhw = &Cyber_switch;
 

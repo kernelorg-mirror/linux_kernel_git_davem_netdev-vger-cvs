@@ -803,7 +803,7 @@ __initfunc(int a2065_probe(struct device *dev))
 			return(0);
 		}
 	}
-	return(ENODEV);
+	return(-ENODEV);
 }
 
 

@@ -10,6 +10,7 @@
 
 #include <linux/config.h>
 #include <linux/module.h>
+
 #include <linux/types.h>
 #include <linux/errno.h>
 #include <linux/sched.h>
@@ -133,14 +134,15 @@ static int fbmem_read_proc(char *buf, char **start, off_t offset,
 }
 #endif
 
-static long 
-fb_read(struct inode *inode, struct file *file, char *buf, unsigned long count)
+static ssize_t
+fb_read(struct file *file, char *buf, size_t count, loff_t *ppos)
 {
-	unsigned long p = file->f_pos;
+	unsigned long p = *ppos;
+	struct inode *inode = file->f_dentry->d_inode;
 	struct fb_ops *fb = registered_fb[GET_FB_IDX(inode->i_rdev)]->fbops;
 	struct fb_fix_screeninfo fix;
 	char *base_addr;
-	int copy_size;
+	ssize_t copy_size;
 
 	if (! fb)
 		return -ENODEV;
@@ -149,19 +151,19 @@ fb_read(struct inode *inode, struct file *file, char *buf, unsigned long count)
 	base_addr=(char *) fix.smem_start;
 	copy_size=(count + p <= fix.smem_len ? count : fix.smem_len - p);
 	copy_to_user(buf, base_addr+p, copy_size);
-	file->f_pos += copy_size;
+	*ppos += copy_size;
 	return copy_size;
 }
 
-static long
-fb_write(struct inode *inode, struct file *file, const char *buf,
-	 unsigned long count)
+static ssize_t
+fb_write(struct file *file, const char *buf, size_t count, loff_t *ppos)
 {
-	unsigned long p = file->f_pos;
+	unsigned long p = *ppos;
+	struct inode *inode = file->f_dentry->d_inode;
 	struct fb_ops *fb = registered_fb[GET_FB_IDX(inode->i_rdev)]->fbops;
 	struct fb_fix_screeninfo fix;
 	char *base_addr;
-	int copy_size;
+	ssize_t copy_size;
 
 	if (! fb)
 		return -ENODEV;
@@ -224,103 +226,63 @@ fb_ioctl(struct inode *inode, struct file *file, unsigned int cmd,
 		return -ENODEV;
 	switch (cmd) {
 	case FBIOGET_VSCREENINFO:
-		i = verify_area(VERIFY_WRITE, (void *) arg, 
-				sizeof(struct fb_var_screeninfo));
-		if (i) return i;
 		fbidx=GET_FB_IDX(inode->i_rdev);
 		vidx=GET_FB_VAR_IDX(inode->i_rdev);
 		if (! vidx) /* ask device driver for current */
-			i=fb->fb_get_var(&var, PROC_CONSOLE());
+			if ((i = fb->fb_get_var(&var, PROC_CONSOLE())))
+				return i;
 		else
 			var=registered_fb[fbidx]->fbvar[vidx-1];
-		copy_to_user((void *) arg, &var, sizeof(var));
-		return i;
+		return copy_to_user((void *) arg, &var,
+				    sizeof(var)) ? -EFAULT : 0;
 	case FBIOPUT_VSCREENINFO:
-		i = verify_area(VERIFY_WRITE, (void *) arg, 
-				sizeof(struct fb_var_screeninfo));
-		if (i) return i;
-		copy_from_user(&var, (void *) arg, sizeof(var));
-		i=fb->fb_set_var(&var, PROC_CONSOLE());
-		copy_to_user((void *) arg, &var, sizeof(var));
+		if (copy_from_user(&var, (void *) arg, sizeof(var)))
+			return -EFAULT;
+		if ((i = fb->fb_set_var(&var, PROC_CONSOLE())))
+			return i;
+		if (copy_to_user((void *) arg, &var, sizeof(var)))
+			return -EFAULT;
 		fbidx=GET_FB_IDX(inode->i_rdev);
 		vidx=GET_FB_VAR_IDX(inode->i_rdev);
-		if (! i && vidx)
+		if (vidx)
 			registered_fb[fbidx]->fbvar[vidx-1]=var;
-		return i;
+		return 0;
 	case FBIOGET_FSCREENINFO:
-		i = verify_area(VERIFY_WRITE, (void *) arg, 
-				sizeof(struct fb_fix_screeninfo));
-		if (i)	return i;
-		i=fb->fb_get_fix(&fix, PROC_CONSOLE());
-		copy_to_user((void *) arg, &fix, sizeof(fix));
-		return i;
+		if ((i = fb->fb_get_fix(&fix, PROC_CONSOLE())))
+			return i;
+		return copy_to_user((void *) arg, &fix, sizeof(fix)) ?
+			-EFAULT : 0;
 	case FBIOPUTCMAP:
-		i = verify_area(VERIFY_READ, (void *) arg,
-				sizeof(struct fb_cmap));
-		if (i) return i;
-		copy_from_user(&cmap, (void *) arg, sizeof(cmap));
-		i = verify_area(VERIFY_READ, (void *) cmap.red, 
-				cmap.len * sizeof(unsigned short));
-		if (i) return i;
-		i = verify_area(VERIFY_READ, (void *) cmap.green, 
-				cmap.len * sizeof(unsigned short));
-		if (i) return i;
-		i = verify_area(VERIFY_READ, (void *) cmap.blue, 
-				cmap.len * sizeof(unsigned short));
-		if (i) return i;
-		if (cmap.transp) {
-			i = verify_area(VERIFY_READ, (void *) cmap.transp, 
-					cmap.len * sizeof(unsigned short));
-			if (i) return i;
-		}
+		if (copy_from_user(&cmap, (void *) arg, sizeof(cmap)))
+			return -EFAULT;
 		return (fb->fb_set_cmap(&cmap, 0, PROC_CONSOLE()));
 	case FBIOGETCMAP:
-		i = verify_area(VERIFY_READ, (void *) arg,
-				sizeof(struct fb_cmap));
-		if (i)	return i;
-		copy_from_user(&cmap, (void *) arg, sizeof(cmap));
-		i = verify_area(VERIFY_WRITE, (void *) cmap.red, 
-				cmap.len * sizeof(unsigned short));
-		if (i) return i;
-		i = verify_area(VERIFY_WRITE, (void *) cmap.green, 
-				cmap.len * sizeof(unsigned short));
-		if (i) return i;
-		i = verify_area(VERIFY_WRITE, (void *) cmap.blue, 
-				cmap.len * sizeof(unsigned short));
-		if (i) return i;
-		if (cmap.transp) {
-			i = verify_area(VERIFY_WRITE, (void *) cmap.transp, 
-					cmap.len * sizeof(unsigned short));
-			if (i) return i;
-		}
+		if (copy_from_user(&cmap, (void *) arg, sizeof(cmap)))
+			return -EFAULT;
 		return (fb->fb_get_cmap(&cmap, 0, PROC_CONSOLE()));
 	case FBIOPAN_DISPLAY:
-		i = verify_area(VERIFY_WRITE, (void *) arg, 
-				sizeof(struct fb_var_screeninfo));
-		if (i) return i;
-		copy_from_user(&var, (void *) arg, sizeof(var));
-		i=fb->fb_pan_display(&var, PROC_CONSOLE());
-		copy_to_user((void *) arg, &var, sizeof(var));
+		if (copy_from_user(&var, (void *) arg, sizeof(var)))
+			return -EFAULT;
+		if ((i=fb->fb_pan_display(&var, PROC_CONSOLE())))
+			return i;
+		if (copy_to_user((void *) arg, &var, sizeof(var)))
+			return -EFAULT;
 		fbidx=GET_FB_IDX(inode->i_rdev);
 		vidx=GET_FB_VAR_IDX(inode->i_rdev);
 		if (! i && vidx)
 			registered_fb[fbidx]->fbvar[vidx-1]=var;
 		return i;
 	case FBIOGET_CON2FBMAP:
-		i = verify_area(VERIFY_WRITE, (void *)arg,
-				sizeof(struct fb_con2fbmap));
-		if (i) return i;
-		copy_from_user(&con2fb, (void *)arg, sizeof(con2fb));
+		if (copy_from_user(&con2fb, (void *)arg, sizeof(con2fb)))
+			return -EFAULT;
 		if (con2fb.console < 1 || con2fb.console > MAX_NR_CONSOLES)
 		    return -EINVAL;
 		con2fb.framebuffer = con2fb_map[con2fb.console-1];
-		copy_to_user((void *)arg, &con2fb, sizeof(con2fb));
-		return 0;
+		return copy_to_user((void *)arg, &con2fb,
+				    sizeof(con2fb)) ? -EFAULT : 0;
 	case FBIOPUT_CON2FBMAP:
-		i = verify_area(VERIFY_READ, (void *)arg,
-				sizeof(struct fb_con2fbmap));
-		if (i) return i;
-		copy_from_user(&con2fb, (void *)arg, sizeof(con2fb));
+		if (copy_from_user(&con2fb, (void *)arg, sizeof(con2fb)))
+			return - EFAULT;
 		if (con2fb.console < 0 || con2fb.console > MAX_NR_CONSOLES)
 		    return -EINVAL;
 		if (con2fb.framebuffer < 0 || con2fb.framebuffer >= FB_MAX)
@@ -343,25 +305,43 @@ fb_ioctl(struct inode *inode, struct file *file, unsigned int cmd,
 	}
 }
 
-static int fb_mmap(struct file *file, struct vm_area_struct * vma)
+static int 
+fb_mmap(struct file *file, struct vm_area_struct * vma)
 {
-	struct fb_ops *fb;
+	struct fb_ops *fb = registered_fb[GET_FB_IDX(file->f_dentry->d_inode->i_rdev)]->fbops;
 	struct fb_fix_screeninfo fix;
+	unsigned char *start;
+	unsigned long len;
 
-	fb = registered_fb[GET_FB_IDX(file->f_dentry->d_inode->i_rdev)]->fbops;
 	if (! fb)
 		return -ENODEV;
 	fb->fb_get_fix(&fix, PROC_CONSOLE());
-	if ((vma->vm_end - vma->vm_start + vma->vm_offset) > fix.smem_len)
+	if (vma->vm_offset < fix.smem_len) {
+		/* frame buffer memory */
+		start = fix.smem_start;
+		len = fix.smem_len;
+	} else {
+		/* memory mapped io */
+		start = fix.mmio_start;
+		len = fix.mmio_len;
+		vma->vm_offset -= fix.smem_len;
+	}
+	if ((vma->vm_end - vma->vm_start + vma->vm_offset) > len)
 		return -EINVAL;
-	vma->vm_offset += __pa(fix.smem_start);
+	vma->vm_offset += __pa(start);
 	if (vma->vm_offset & ~PAGE_MASK)
 		return -ENXIO;
+#ifdef __mc68000__
+	if (CPU_IS_020_OR_030)
+		pgprot_val(vma->vm_page_prot) |= _PAGE_NOCACHE030;
 	if (CPU_IS_040_OR_060) {
 		pgprot_val(vma->vm_page_prot) &= _CACHEMASK040;
-		/* Use write-through cache mode */
+		/* Use no-cache mode, serialized */
 		pgprot_val(vma->vm_page_prot) |= _PAGE_NOCACHE_S;
 	}
+#else
+#warning What do we have to do here??
+#endif
 	if (remap_page_range(vma->vm_start, vma->vm_offset,
 			     vma->vm_end - vma->vm_start, vma->vm_page_prot))
 		return -EAGAIN;
@@ -540,13 +520,17 @@ __initfunc(void video_setup(char *options, int *ints))
 	    j = strlen(fb_drivers[i].name);
 	    if (!strncmp(options, fb_drivers[i].name, j) &&
 		options[j] == ':') {
-		    if (fb_drivers[i].init) {
-			    pref_init_funcs[num_pref_init_funcs++] =
-				    fb_drivers[i].init;
+		    if (!strcmp(options+j+1, "off"))
 			    fb_drivers[i].init = NULL;
+		    else {
+			    if (fb_drivers[i].init) {
+				    pref_init_funcs[num_pref_init_funcs++] =
+					    fb_drivers[i].init;
+				    fb_drivers[i].init = NULL;
+			    }
+			    if (fb_drivers[i].setup)
+				    fb_drivers[i].setup(options+j+1, ints);
 		    }
-		    if (fb_drivers[i].setup)
-			    fb_drivers[i].setup(options+j+1, ints);
 		    return;
 	    }
     }

@@ -233,7 +233,11 @@ static void keyboard_interrupt(int irq, void *dummy, struct pt_regs *fp)
     mark_bh(KEYBOARD_BH);
 
     /* rotate scan code to get up/down bit in proper position */
+#ifdef __mc68000__
     __asm__ __volatile__ ("rorb #1,%0" : "=g" (scancode) : "0" (scancode));
+#else
+    scancode = (((scancode >> 1) & 0x7f ) | ((scancode & 1) ? 0x80 : 0));
+#endif
 
     /*
      * Check make/break first
