@@ -536,28 +536,13 @@ srmmu_init_alloc(unsigned long *kbrk, unsigned size)
 	return (void*) ret;
 }
 
-extern unsigned long srmmu_data_fault, srmmu_text_fault;
-
-/* Patch in the SRMMU fault handlers for the trap table. */
-void
-srmmu_patch_fhandlers(void)
+/* Get fault information on an SRMMU. */
+int
+srmmu_get_fault_info(unsigned long *address, unsigned long *error_code,
+		     unsigned long from_user)
 {
-	/* Say the following ten times fast... */
-	sparc_ttable[SP_TRAP_TFLT].inst_one = SPARC_MOV_CONST_L3(0x1);
-	sparc_ttable[SP_TRAP_TFLT].inst_two =
-		SPARC_BRANCH((unsigned long) &srmmu_text_fault, 
-			     (unsigned long) &sparc_ttable[SP_TRAP_TFLT].inst_two);
-	sparc_ttable[SP_TRAP_TFLT].inst_three = SPARC_RD_PSR_L0;
-	sparc_ttable[SP_TRAP_TFLT].inst_four = SPARC_NOP;
-
-	sparc_ttable[SP_TRAP_DFLT].inst_one = SPARC_MOV_CONST_L3(0x9);
-	sparc_ttable[SP_TRAP_DFLT].inst_two =
-		SPARC_BRANCH((unsigned long) &srmmu_data_fault,
-			     (unsigned long) &sparc_ttable[SP_TRAP_DFLT].inst_two);
-	sparc_ttable[SP_TRAP_DFLT].inst_three = SPARC_RD_PSR_L0;
-	sparc_ttable[SP_TRAP_DFLT].inst_four = SPARC_NOP;
-
-	return;
+	/* XXX Foo, write this... XXX */
+	return 0;
 }
 
 /* Paging initialization on the Sparc Reference MMU. */
@@ -893,8 +878,8 @@ ld_mmu_srmmu(void)
 	pte_mkdirty = srmmu_pte_mkdirty;
 	pte_mkyoung = srmmu_pte_mkyoung;
 	pte_mkcow = srmmu_pte_mkcow;
+	get_fault_info = srmmu_get_fault_info;
 	update_mmu_cache = srmmu_update_mmu_cache;
 
 	return;
 }
-
