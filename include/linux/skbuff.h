@@ -1059,18 +1059,11 @@ skb_cow(struct sk_buff *skb, unsigned int headroom)
 /**
  *	skb_linearize - convert paged skb to linear one
  *	@skb: buffer to linarize
- *	@gfp: allocation mode
+ *	@gfp_mask: allocation mode
  *
- *	If there is no free memory %NULL is returned. The old buffer
- *	is always released. Not recommended.
- */
-
-static inline struct sk_buff *skb_linearize(struct sk_buff *skb, int gfp)
-{
-	struct sk_buff *nskb = skb_copy(skb, gfp);
-	kfree_skb(skb);
-	return nskb;
-}
+ *	If there is no free memory -ENOMEM is returned, otherwise zero
+ *	is returned and the old skb data released.  */
+int skb_linearize(struct sk_buff *skb, int gfp);
 
 static inline void *kmap_skb_frag(const skb_frag_t *frag)
 {

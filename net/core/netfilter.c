@@ -455,12 +455,9 @@ int nf_hook_slow(int pf, unsigned int hook, struct sk_buff *skb,
 	br_read_lock(BR_NETPROTO_LOCK);
 
 	/* This stopgap cannot be removed until all the hooks are audited. */
-	if (skb_is_nonlinear(skb)) {
-		struct sk_buff *n = skb_copy(skb, GFP_ATOMIC);
+	if (skb_is_nonlinear(skb) && skb_linearize(skb, GFP_ATOMIC) != 0) {
 		kfree_skb(skb);
-		if (n == NULL)
-			return -ENOMEM;
-		skb = n;
+		return -ENOMEM;
 	}
 
 #ifdef CONFIG_NETFILTER_DEBUG

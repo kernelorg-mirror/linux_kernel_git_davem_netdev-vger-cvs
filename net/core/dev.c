@@ -956,19 +956,23 @@ int dev_queue_xmit(struct sk_buff *skb)
 
 	if (skb_shinfo(skb)->frag_list &&
 	    !(dev->features&NETIF_F_FRAGLIST) &&
-	    (skb = skb_linearize(skb, GFP_ATOMIC)) == NULL)
+	    skb_linearize(skb, GFP_ATOMIC) != 0) {
+		kfree_skb(skb);
 		return -ENOMEM;
+	}
 
-	/* Fragmented skb is lineraized if device does not support SG,
+	/* Fragmented skb is linearized if device does not support SG,
 	 * or if at least one of fragments is in highmem and device
 	 * does not support DMA from it.
 	 */
 	if (skb_shinfo(skb)->nr_frags &&
 	    (!(dev->features&NETIF_F_SG) || illegal_highdma(dev, skb)) &&
-	    (skb = skb_linearize(skb, GFP_ATOMIC)) == NULL)
+	    skb_linearize(skb, GFP_ATOMIC) != 0) {
+		kfree_skb(skb);
 		return -ENOMEM;
+	}
 
-	/* If packet is not chesummed and device does not support
+	/* If packet is not checksummed and device does not support
 	 * checksumming for this protocol, complete checksumming here.
 	 */
 	if (skb->ip_summed == CHECKSUM_HW &&
@@ -1257,9 +1261,10 @@ static int deliver_to_old_ones(struct packet_type *pt, struct sk_buff *skb, int 
 		if (skb == NULL)
 			return ret;
 	}
-	if (skb_is_nonlinear(skb) &&
-	    (skb = skb_linearize(skb, GFP_ATOMIC)) == NULL)
+	if (skb_is_nonlinear(skb) && skb_linearize(skb, GFP_ATOMIC) != 0) {
+		kfree_skb(skb);
 		return ret;
+	}
 
 	/* The assumption (correct one) is that old protocols
 	   did not depened on BHs different of NET_BH and TIMER_BH.

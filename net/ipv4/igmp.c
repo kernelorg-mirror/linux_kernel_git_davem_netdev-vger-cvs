@@ -8,7 +8,7 @@
  *	the older version didn't come out right using gcc 2.5.8, the newer one
  *	seems to fall out with gcc 2.6.2.
  *
- *	Version: $Id: igmp.c,v 1.42 2000-12-13 18:31:48 davem Exp $
+ *	Version: $Id: igmp.c,v 1.43 2000-12-21 23:58:01 davem Exp $
  *
  *	Authors:
  *		Alan Cox <Alan.Cox@linux.org>
@@ -354,8 +354,10 @@ int igmp_rcv(struct sk_buff *skb)
 	}
 
 	if (skb_is_nonlinear(skb)) {
-		if ((skb = skb_linearize(skb, GFP_ATOMIC)) == NULL)
+		if (skb_linearize(skb, GFP_ATOMIC) != 0) {
+			kfree_skb(skb);
 			return -ENOMEM;
+		}
 		ih = skb->h.igmph;
 	}
 

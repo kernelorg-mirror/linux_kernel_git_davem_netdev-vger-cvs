@@ -1,6 +1,6 @@
 /* linux/net/inet/arp.c
  *
- * Version:	$Id: arp.c,v 1.92 2000-12-13 18:31:48 davem Exp $
+ * Version:	$Id: arp.c,v 1.93 2000-12-21 23:58:01 davem Exp $
  *
  * Copyright (C) 1994 by Florian  La Roche
  *
@@ -590,8 +590,8 @@ int arp_rcv(struct sk_buff *skb, struct net_device *dev, struct packet_type *pt)
 		goto out_of_mem;
 
 	if (skb_is_nonlinear(skb)) {
-		if ((skb = skb_linearize(skb, GFP_ATOMIC)) == NULL)
-			goto out_of_mem;
+		if (skb_linearize(skb, GFP_ATOMIC) != 0)
+			goto freeskb;
 		arp = skb->nh.arph;
 		arp_ptr= (unsigned char *)(arp+1);
 	}
@@ -782,9 +782,10 @@ int arp_rcv(struct sk_buff *skb, struct net_device *dev, struct packet_type *pt)
 	}
 
 out:
-	kfree_skb(skb);
 	if (in_dev)
 		in_dev_put(in_dev);
+freeskb:
+	kfree_skb(skb);
 out_of_mem:
 	return 0;
 }

@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>
  *
- *	$Id: icmp.c,v 1.29 2000-12-13 18:31:50 davem Exp $
+ *	$Id: icmp.c,v 1.30 2000-12-21 23:58:01 davem Exp $
  *
  *	Based on net/ipv4/icmp.c
  *
@@ -586,8 +586,10 @@ int icmpv6_rcv(struct sk_buff *skb)
 	case NDISC_NEIGHBOUR_ADVERTISEMENT:
 	case NDISC_REDIRECT:
 		if (skb_is_nonlinear(skb) &&
-		    (skb = skb_linearize(skb, GFP_ATOMIC)) == NULL)
+		    skb_linearize(skb, GFP_ATOMIC) != 0) {
+			kfree_skb(skb);
 			return 0;
+		}
 
 		ndisc_rcv(skb);
 		break;

@@ -9,7 +9,7 @@
  *	as published by the Free Software Foundation; either version
  *	2 of the License, or (at your option) any later version.
  *
- *	Version: $Id: ipmr.c,v 1.56 2000-12-13 18:31:48 davem Exp $
+ *	Version: $Id: ipmr.c,v 1.57 2000-12-21 23:58:01 davem Exp $
  *
  *	Fixes:
  *	Michael Chastain	:	Incorrect size of copying.
@@ -1390,8 +1390,10 @@ int pim_rcv_v1(struct sk_buff * skb)
 	struct net_device  *reg_dev = NULL;
 
 	if (skb_is_nonlinear(skb)) {
-		if ((skb = skb_linearize(skb, GFP_ATOMIC)) == NULL)
+		if (skb_linearize(skb, GFP_ATOMIC) != 0) {
+			kfree_skb(skb);
 			return -ENOMEM;
+		}
 		pim = (struct igmphdr*)skb->h.raw;
 	}
 
@@ -1458,8 +1460,10 @@ int pim_rcv(struct sk_buff * skb)
 	struct net_device  *reg_dev = NULL;
 
 	if (skb_is_nonlinear(skb)) {
-		if ((skb = skb_linearize(skb, GFP_ATOMIC)) == NULL)
+		if (skb_linearize(skb, GFP_ATOMIC) != 0) {
+			kfree_skb(skb);
 			return -ENOMEM;
+		}
 		pim = (struct pimreghdr*)skb->h.raw;
 	}
 

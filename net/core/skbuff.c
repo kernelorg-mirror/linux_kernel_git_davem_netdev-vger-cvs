@@ -4,7 +4,7 @@
  *	Authors:	Alan Cox <iiitac@pyr.swan.ac.uk>
  *			Florian La Roche <rzsfl@rz.uni-sb.de>
  *
- *	Version:	$Id: skbuff.c,v 1.76 2000-12-13 18:31:48 davem Exp $
+ *	Version:	$Id: skbuff.c,v 1.77 2000-12-21 23:58:01 davem Exp $
  *
  *	Fixes:	
  *		Alan Cox	:	Fixed the worst of the load balancer bugs.
@@ -485,6 +485,64 @@ struct sk_buff *skb_copy(const struct sk_buff *skb, int gfp_mask)
 	return n;
 }
 
+/* Keep head the same: replace data */
+int skb_linearize(struct sk_buff *skb, int gfp_mask)
+{
+	unsigned int size;
+	u8 *data;
+	long offset;
+	int headerlen = skb->data - skb->head;
+	int expand = (skb->tail+skb->data_len) - skb->end;
+
+	if (skb_shared(skb))
+		BUG();
+
+	if (expand <= 0)
+		expand = 0;
+
+	/* If skb has enough of room to gather fragments and not cloned,
+	 * avoid reallocation. */
+	if (skb_cloned(skb) || expand) {
+		size = (skb->end - skb->head + expand + 15) & ~15; 
+		data = kmalloc(size + sizeof(struct skb_shared_info), gfp_mask);
+		if (data == NULL)
+			return -ENOMEM;
+
+		/* Copy entire thing */
+		if (skb_copy_bits(skb, -headerlen, data, headerlen+skb->len))
+			BUG();
+
+		/* Offset between the two in bytes */
+		offset = data - skb->head;
+
+		/* Free old data. */
+		skb_release_data(skb);
+
+		skb->head = data;
+		skb->end  = data + size;
+
+		/* Set up new pointers */
+		skb->h.raw += offset;
+		skb->nh.raw += offset;
+		skb->mac.raw += offset;
+		skb->tail += offset;
+		skb->data += offset;
+
+		/* Set up shinfo */
+		atomic_set(&(skb_shinfo(skb)->dataref), 1);
+		skb_shinfo(skb)->nr_frags = 0;
+		skb_shinfo(skb)->frag_list = NULL;
+
+		/* We are no longer a clone, even if we were. */
+		skb->cloned = 0;
+	}
+
+	skb->tail += skb->data_len;
+	skb->data_len = 0;
+	return 0;
+}
+
+
 /* Copy paged skb. All the page are read-only by _definition_
  * (design decision), so that only head is really copied.
  */
@@ -549,7 +607,9 @@ int pskb_expand_head(struct sk_buff *skb, int nhead, int ntail, int gfp_mask)
 	if (data == NULL)
 		goto nodata;
 
-	memcpy(data+nhead, skb->head, skb->end-skb->head);
+	/* Copy only real data... and, alas, header. This should be
+	 * optimized for the cases when header is void. */
+	memcpy(data+nhead, skb->head, skb->tail-skb->head);
 	memcpy(data+size, skb->end, sizeof(struct skb_shared_info));
 
 	for (i=0; i<skb_shinfo(skb)->nr_frags; i++)
@@ -564,9 +624,9 @@ int pskb_expand_head(struct sk_buff *skb, int nhead, int ntail, int gfp_mask)
 
 	skb->head = data;
 	skb->end  = data+size;
-	skb->data = data+nhead;
-	skb->tail = skb->data+skb_headlen(skb);
 
+	skb->data += off;
+	skb->tail += off;
 	skb->mac.raw += off;
 	skb->h.raw += off;
 	skb->nh.raw += off;
@@ -711,8 +771,8 @@ unsigned char * __pskb_pull_tail(struct sk_buff *skb, int delta)
 	/* If skb has not enough free space at tail, get new one
 	 * plus 128 bytes for future expansions.
 	 */
-	if ((int)(skb->end-skb->tail) < delta &&
-	    !pskb_expand_head(skb, 0, delta+128, GFP_ATOMIC))
+	eat = (skb->tail+delta) - skb->end;
+	if (eat > 0 && !pskb_expand_head(skb, 0, eat+128, GFP_ATOMIC))
 		return NULL;
 
 	if (skb_copy_bits(skb, skb_headlen(skb), skb->tail, delta))
