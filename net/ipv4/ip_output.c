@@ -5,7 +5,7 @@
  *
  *		The Internet Protocol (IP) output module.
  *
- * Version:	$Id: ip_output.c,v 1.71 1999-09-07 02:25:59 davem Exp $
+ * Version:	$Id: ip_output.c,v 1.72 1999-09-07 02:31:15 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -386,7 +386,7 @@ int ip_queue_xmit(struct sk_buff *skb)
 	struct iphdr *iph;
 
 	/* Make sure we can route this packet. */
-	rt = (struct rtable *)sk_dst_check(sk, 0);
+	rt = (struct rtable *)__sk_dst_check(sk, 0);
 	if (rt == NULL) {
 		u32 daddr;
 
@@ -403,10 +403,9 @@ int ip_queue_xmit(struct sk_buff *skb)
 				    RT_TOS(sk->protinfo.af_inet.tos) | RTO_CONN | sk->localroute,
 				    sk->bound_dev_if))
 			goto no_route;
-		dst_clone(&rt->u.dst);
-		sk_dst_set(sk, &rt->u.dst);
+		__sk_dst_set(sk, &rt->u.dst);
 	}
-	skb->dst = &rt->u.dst;
+	skb->dst = dst_clone(&rt->u.dst);
 
 	if (opt && opt->is_strictroute && rt->rt_dst != rt->rt_gateway)
 		goto no_route;
