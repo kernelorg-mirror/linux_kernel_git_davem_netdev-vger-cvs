@@ -13,13 +13,14 @@
 #include <linux/delay.h>
 #include <linux/errno.h>
 #include <linux/fs.h>
+#include <linux/init.h>
 #include <linux/kernel.h>
 #include <linux/malloc.h>
 #include <linux/mm.h>
-#include <linux/sched.h>
-#include <linux/videodev.h>
-#include <linux/version.h>
 #include <linux/parport.h>
+#include <linux/sched.h>
+#include <linux/version.h>
+#include <linux/videodev.h>
 #include <asm/uaccess.h>
 
 #include "c-qcam.h"
@@ -34,6 +35,7 @@ static __inline__ void qcam_set_ack(struct qcam_device *qcam, unsigned int i)
 static __inline__ unsigned int qcam_ready1(struct qcam_device *qcam)
 {
 	return (parport_read_status(qcam->pport) & 0x8)?1:0;
+
 }
 
 static __inline__ unsigned int qcam_ready2(struct qcam_device *qcam)
@@ -177,7 +179,6 @@ static void qc_setup(struct qcam_device *q)
 {
 	qc_reset(q);
 
-	printk("qcam: bright %d\n", q->brightness);
 	/* Set the brightness.  */
        	qcam_set(q, 11, q->brightness);
 
@@ -356,6 +357,8 @@ static long qc_capture(struct qcam_device *q, char *buf, unsigned long len)
 		wantlen -= t;
 		if (t < s) 
 			break;
+		if (need_resched)
+			schedule();
 	}
 
 	len = outptr;
@@ -375,6 +378,8 @@ static long qc_capture(struct qcam_device *q, char *buf, unsigned long len)
 		int l;
 		do {
 			l = qcam_read_bytes(q, tmpbuf, 3);
+			if (need_resched)
+				schedule();
 		} while (l && (tmpbuf[0] == 0x7e || tmpbuf[1] == 0x7e || tmpbuf[2] == 0x7e));
 		if (tmpbuf[0] != 0xe || tmpbuf[1] != 0x0 || tmpbuf[2] != 0xf)
 			printk("qcam: bad EOF\n");
@@ -403,6 +408,8 @@ static long qc_capture(struct qcam_device *q, char *buf, unsigned long len)
 		int l;
 		do {
 			l = qcam_read_bytes(q, tmpbuf, 1);
+			if (need_resched)
+				schedule();
 		} while (l && tmpbuf[0] == 0x7e);
 		l = qcam_read_bytes(q, tmpbuf+1, 2);
 		if (tmpbuf[0] != 0xe || tmpbuf[1] != 0x0 || tmpbuf[2] != 0xf)
@@ -758,5 +765,11 @@ void cleanup_module(void)
 		close_cqcam(qcams[i]);
 }
 #else
-#error Non-module operation not supported
+__initfunc(int init_cqcams(struct video_init *unused))
+{
+	struct parport *port;
+
+	for (port = parport_enumerate(); port; port=port->next)
+		init_cqcam(port);
+}
 #endif
