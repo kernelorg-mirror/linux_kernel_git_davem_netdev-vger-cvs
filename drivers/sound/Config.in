@@ -180,8 +180,8 @@ fi
 
 mainmenu_option next_comment
 comment 'Additional low level sound drivers'
-bool 'Additional low level sound drivers' CONFIG_LOWLEVEL_SOUND
-if [ "$CONFIG_LOWLEVEL_SOUND" = "y" ]; then
+dep_tristate 'Additional low level sound drivers' CONFIG_LOWLEVEL_SOUND $CONFIG_SOUND
+if [ "$CONFIG_LOWLEVEL_SOUND" != "n" ]; then
     source drivers/sound/lowlevel/Config.in
 fi
 endmenu
