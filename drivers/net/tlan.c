@@ -923,13 +923,16 @@ static int TLan_ioctl(struct net_device *dev, struct ifreq *rq, int cmd)
 
 	switch(cmd) {
 		case SIOCGMIIPHY:
+		case SIOCDEVPRIVATE:	/* binary compat, remove in 2.5 */
 			data->phy_id = phy;
 
 		case SIOCGMIIREG: /* Read MII register */
+		case SIOCDEVPRIVATE+1:	/* binary compat, remove in 2.5 */
 			TLan_MiiReadReg(dev, data->phy_id, data->reg_num, &data->val_out);
 			return 0;
 		
 		case SIOCSMIIREG: /* Write MII register */
+		case SIOCDEVPRIVATE+2:	/* binary compat, remove in 2.5 */
 			if (!capable(CAP_NET_ADMIN))
 				return -EPERM;
 			TLan_MiiWriteReg(dev, data->phy_id, data->reg_num, data->val_in);

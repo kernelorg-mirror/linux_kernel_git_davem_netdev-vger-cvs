@@ -1710,12 +1710,17 @@ static int mii_ioctl(struct net_device *net_dev, struct ifreq *rq, int cmd)
 
 	switch(cmd) {
 	case SIOCGMIIPHY:            	/* Get the address of the PHY in use. */
+	case SIOCDEVPRIVATE:		/* binary compat, remove in 2.5 */
 		data->phy_id = sis_priv->mii->phy_addr;
 		/* Fall Through */
+
 	case SIOCGMIIREG:          	/* Read the specified MII register. */
+	case SIOCDEVPRIVATE+1:		/* binary compat, remove in 2.5 */
 		data->val_out = mdio_read(net_dev, data->phy_id, data->reg_num);
 		return 0;
+
 	case SIOCSMIIREG:          	/* Write the specified MII register */
+	case SIOCDEVPRIVATE+2:		/* binary compat, remove in 2.5 */
 		if (!capable(CAP_NET_ADMIN))
 			return -EPERM;
 		mdio_write(net_dev, data->phy_id, data->reg_num, data->val_in);
