@@ -2003,9 +2003,12 @@ extern int dmascc_init(void);
 extern int lapbeth_init(void);
 extern void arcnet_init(void);
 extern void ip_auto_config(void);
-#ifdef CONFIG_8xx
+#ifdef CONFIG_FEC_ENET
+extern int fec_enet_init(void);
+#endif
+#ifdef CONFIG_SCC_ENET
 extern int cpm_enet_init(void);
-#endif /* CONFIG_8xx */
+#endif
 
 #ifdef CONFIG_PROC_FS
 static struct proc_dir_entry proc_net_dev = {
@@ -2079,8 +2082,13 @@ int __init net_dev_init(void)
 #if defined(CONFIG_ARCNET)
 	arcnet_init();
 #endif
-#if defined(CONFIG_8xx)
+#ifdef CONFIG_8xx
+#ifdef CONFIG_FEC_ENET
+        fec_enet_init();
+#endif
+#ifdef CONFIG_SCC_ENET
         cpm_enet_init();
+#endif
 #endif
 	/*
 	 *	SLHC if present needs attaching so other people see it
