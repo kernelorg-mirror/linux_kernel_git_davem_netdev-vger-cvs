@@ -1,4 +1,4 @@
-/* $Id: sab82532.c,v 1.7 1997-09-20 22:59:12 rth Exp $
+/* $Id: sab82532.c,v 1.8 1997-12-14 23:47:03 ecd Exp $
  * sab82532.c: ASYNC Driver for the SIEMENS SAB82532 DUSCC.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -1638,7 +1638,7 @@ static void sab82532_wait_until_sent(struct tty_struct *tty, int timeout)
 		current->counter = 0;
 		current->timeout = jiffies + char_time;
 		schedule();
-		if (current->signal & ~current->blocked)
+		if (signal_pending(current))
 			break;
 		if (timeout && (orig_jiffies + timeout) < jiffies)
 			break;
@@ -1942,7 +1942,7 @@ int sab82532_read_proc(char *page, char **start, off_t off, int count,
 	int i, len = 0;
 	off_t	begin = 0;
 
-	len += sprintf(page, "serinfo:1.0 driver:%s\n", "$Revision: 1.7 $");
+	len += sprintf(page, "serinfo:1.0 driver:%s\n", "$Revision: 1.8 $");
 	for (i = 0; i < NR_PORTS && len < 4000; i++) {
 		len += line_info(page + len, sab82532_table[i]);
 		if (len+begin > off+count)
@@ -2242,7 +2242,7 @@ sab82532_kgdb_hook(int line)
 
 __initfunc(static inline void show_serial_version(void))
 {
-	char *revision = "$Revision: 1.7 $";
+	char *revision = "$Revision: 1.8 $";
 	char *version, *p;
 
 	version = strchr(revision, ' ');
