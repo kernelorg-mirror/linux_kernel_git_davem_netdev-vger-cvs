@@ -1,4 +1,4 @@
-/* $Id: card.c,v 1.1 1996/04/13 10:22:42 fritz Exp $
+/* $Id: card.c,v 1.3 1996/04/21 16:43:17 davem Exp $
  *
  * card.c     low level stuff for the Teles S0 isdn card
  * 
@@ -7,6 +7,9 @@
  * Beat Doebeli         log all D channel traffic
  * 
  * $Log: card.c,v $
+ * Revision 1.3  1996/04/21 16:43:17  davem
+ * No sleep for me, its 1.3.93
+ *
  * Revision 1.1  1996/04/13 10:22:42  fritz
  * Initial revision
  *
@@ -652,6 +655,7 @@ isac_new_ph(struct IsdnCardState *sp)
 		  break;
 	  case (12):
 	  case (13):
+	  	  ph_command(sp, 8);
 		  sp->ph_active = 5;
 		  isac_sched_event(sp, ISAC_PHCHANGE);
 		  if (!sp->xmtibh)

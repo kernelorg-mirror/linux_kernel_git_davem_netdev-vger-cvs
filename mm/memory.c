@@ -890,8 +890,10 @@ static inline void do_swap_page(struct task_struct * tsk,
 		page = pte_wrprotect(page);
 	++vma->vm_mm->rss;
 	++tsk->maj_flt;
-	flush_page_to_ram(pte_page(page));
+	flush_cache_page(vma, address);
 	set_pte(page_table, page);
+	flush_tlb_page(vma, address);
+	flush_page_to_ram(pte_page(page));
 	return;
 }
 
@@ -922,6 +924,7 @@ void do_no_page(struct task_struct * tsk, struct vm_area_struct * vma,
 	if (!vma->vm_ops || !vma->vm_ops->nopage) {
 		flush_cache_page(vma, address);
 		get_empty_page(tsk, vma, page_table, write_access);
+		flush_tlb_page(vma, address);
 		return;
 	}
 	++tsk->maj_flt;

@@ -1,4 +1,4 @@
-/* $Id: fault.c,v 1.63 1996-04-28 02:06:27 davem Exp $
+/* $Id: fault.c,v 1.64 1996-04-30 00:40:11 davem Exp $
  * fault.c:  Page fault handlers for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -133,14 +133,13 @@ asmlinkage void do_sparc_fault(struct pt_regs *regs, int text_fault, int write,
 	struct vm_area_struct *vma;
 	int from_user = !(regs->psr & PSR_PS);
 
+	if(text_fault)
+		address = regs->pc;
+
 #if 0
 	printk(KERN_DEBUG "f<pid=%d,tf=%d,wr=%d,addr=%08lx,pc=%08lx>\n",
 	       current->pid, text_fault, write, address, regs->pc);
 #endif
-
-	if(text_fault)
-		address = regs->pc;
-
 	/* Now actually handle the fault.  Do kernel faults special,
 	 * because on the sun4c we could have faulted trying to read
 	 * the vma area of the task and without the following code
@@ -188,8 +187,8 @@ good_area:
 	 */
 bad_area:
 	if(from_user) {
-#if 0
-		printk(KERN_DEBUG "%s [%d]: segfaults at %08lx pc=%08lx\n",
+#if 1
+		printk(KERN_DEBUG "Fault whee %s [%d]: segfaults at %08lx pc=%08lx\n",
 		       current->comm, current->pid, address, regs->pc);
 		show_regs(regs);
 #endif
@@ -238,6 +237,10 @@ good_area:
 	handle_mm_fault(vma, address, write);
 	return;
 bad_area:
+#if 1
+	printk(KERN_DEBUG "Window whee %s [%d]: segfaults at %08lx\n",
+	       current->comm, current->pid, address);
+#endif
 	current->tss.sig_address = address;
 	current->tss.sig_desc = SUBSIG_NOMAPPING;
 	send_sig(SIGSEGV, current, 1);

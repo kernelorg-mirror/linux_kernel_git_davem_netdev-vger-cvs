@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.65 1996-04-28 02:06:31 davem Exp $
+/* $Id: srmmu.c,v 1.66 1996-04-30 00:40:14 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -239,8 +239,11 @@ static pte_t *srmmu_pte_offset(pmd_t * dir, unsigned long address)
 /* This must update the context table entry for this process. */
 static void srmmu_update_rootmmu_dir(struct task_struct *tsk, pgd_t *pgdp) 
 {
-	if(tsk->mm->context != NO_CONTEXT)
+	if(tsk->mm->context != NO_CONTEXT) {
+		flush_cache_mm(current->mm);
 		ctxd_set(&srmmu_context_table[tsk->mm->context], pgdp);
+		flush_tlb_mm(current->mm);
+	}
 }
 
 static inline void srmmu_uncache_page(unsigned long addr)
@@ -587,7 +590,9 @@ static void srmmu_switch_to_context(struct task_struct *tsk)
 		return;
 	if(tsk->mm->context == NO_CONTEXT) {
 		alloc_context(tsk->mm);
+		flush_cache_mm(current->mm);
 		ctxd_set(&srmmu_context_table[tsk->mm->context], tsk->mm->pgd);
+		flush_tlb_mm(current->mm);
 	}
 	srmmu_set_context(tsk->mm->context);
 }
@@ -646,10 +651,10 @@ unsigned long srmmu_alloc_kernel_stack(struct task_struct *tsk)
 {
 	unsigned long pages;
 
-	pages = __get_free_pages(GFP_KERNEL, 2, 0);
+	pages = __get_free_pages(GFP_KERNEL, 1, 0);
 	if(!pages)
 		return 0;
-	memset((void *) pages, 0, (PAGE_SIZE << 2));
+	memset((void *) pages, 0, (PAGE_SIZE << 1));
 	return pages;
 }
 
@@ -660,7 +665,7 @@ static void srmmu_free_task_struct(struct task_struct *tsk)
 
 static void srmmu_free_kernel_stack(unsigned long stack)
 {
-	free_pages(stack, 2);
+	free_pages(stack, 1);
 }
 
 /* Tsunami flushes.  It's page level tlb invalidation is not very
@@ -785,12 +790,16 @@ static void tsunami_flush_tlb_page(struct vm_area_struct *vma, unsigned long pag
 #ifndef __SMP__
 	if(mm->context != NO_CONTEXT) {
 #endif
+		unsigned long flags;
+
+		save_flags(flags); cli();
 		octx = srmmu_get_context();
 
 		srmmu_set_context(mm->context);
 		srmmu_flush_tlb_page(page);
 		TSUNAMI_SUCKS;
 		srmmu_set_context(octx);
+		restore_flags(flags);
 #ifndef __SMP__
 	}
 #endif
@@ -1358,8 +1367,9 @@ static void hypersparc_ctxd_set(ctxd_t *ctxp, pgd_t *pgdp)
 static void hypersparc_update_rootmmu_dir(struct task_struct *tsk, pgd_t *pgdp) 
 {
 	if(tsk->mm->context != NO_CONTEXT) {
-		hyper_flush_whole_icache();
+		flush_cache_mm(current->mm);
 		ctxd_set(&srmmu_context_table[tsk->mm->context], pgdp);
+		flush_tlb_mm(current->mm);
 	}
 }
 
@@ -1390,7 +1400,9 @@ static void hypersparc_switch_to_context(struct task_struct *tsk)
 		return;
 	if(tsk->mm->context == NO_CONTEXT) {
 		alloc_context(tsk->mm);
+		flush_cache_mm(current->mm);
 		ctxd_set(&srmmu_context_table[tsk->mm->context], tsk->mm->pgd);
+		flush_tlb_mm(current->mm);
 	}
 	srmmu_set_context(tsk->mm->context);
 }
@@ -2073,7 +2085,9 @@ static void srmmu_flush_hook(void)
 {
 	if(current->tss.flags & SPARC_FLAG_KTHREAD) {
 		alloc_context(current->mm);
+		flush_cache_mm(current->mm);
 		ctxd_set(&srmmu_context_table[current->mm->context], current->mm->pgd);
+		flush_tlb_mm(current->mm);
 		srmmu_set_context(current->mm->context);
 	}
 }
@@ -2105,6 +2119,7 @@ static void hypersparc_flush_hook(void)
 		alloc_context(current->mm);
 		flush_cache_mm(current->mm);
 		ctxd_set(&srmmu_context_table[current->mm->context], current->mm->pgd);
+		flush_tlb_mm(current->mm);
 		srmmu_set_context(current->mm->context);
 	}
 }

@@ -23,6 +23,9 @@
 
 /*
  * $Log: NCR5380.h,v $
+ * Revision 1.6  1996/04/28 02:07:48  davem
+ * Merge to 1.3.96
+ *
  * Revision 1.5  1996/04/16 08:08:36  davem
  * Merge to 1.3.89
  *
@@ -307,7 +310,7 @@ int NCR5380_abort (Scsi_Cmnd *cmd);
 #ifndef NCR5380_reset
 static
 #endif
-int NCR5380_reset (Scsi_Cmnd *cmd, unsigned int);
+int NCR5380_reset (Scsi_Cmnd *cmd, unsigned int reset_flags);
 #ifndef NCR5380_queue_command
 static 
 #endif

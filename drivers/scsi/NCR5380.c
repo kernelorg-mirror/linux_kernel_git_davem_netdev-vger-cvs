@@ -31,6 +31,9 @@
 
 /*
  * $Log: NCR5380.c,v $
+ * Revision 1.6  1996/04/16 08:08:30  davem
+ * Merge to 1.3.89
+ *
  * Revision 1.7  1996/3/2	Ray Van Tassle (rayvt@comm.mot.com)
  * added proc_info
  * added support needed for DTC 3180/3280
@@ -3224,7 +3227,7 @@ int NCR5380_abort (Scsi_Cmnd *cmd) {
 
 
 /* 
- * Function : int NCR5380_reset (Scsi_Cmnd *cmd)
+ * Function : int NCR5380_reset (Scsi_Cmnd *cmd, unsigned int reset_flags)
  * 
  * Purpose : reset the SCSI bus.
  *
@@ -3235,7 +3238,7 @@ int NCR5380_abort (Scsi_Cmnd *cmd) {
 #ifndef NCR5380_reset
 static
 #endif
-int NCR5380_reset (Scsi_Cmnd *cmd) {
+int NCR5380_reset (Scsi_Cmnd *cmd, unsigned int dummy) {
     NCR5380_local_declare();
     NCR5380_setup(cmd->host);
 

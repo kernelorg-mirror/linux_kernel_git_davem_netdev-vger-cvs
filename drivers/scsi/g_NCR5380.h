@@ -27,6 +27,9 @@
 
 /*
  * $Log: g_NCR5380.h,v $
+ * Revision 1.5  1996/04/16 08:09:35  davem
+ * Merge to 1.3.89
+ *
  * Revision 1.4  1996/03/24 18:49:29  davem
  * Merge to 1.3.77
  *
@@ -58,7 +61,7 @@ int generic_NCR5380_abort(Scsi_Cmnd *);
 int generic_NCR5380_detect(Scsi_Host_Template *);
 int generic_NCR5380_release_resources(struct Scsi_Host *);
 int generic_NCR5380_queue_command(Scsi_Cmnd *, void (*done)(Scsi_Cmnd *));
-int generic_NCR5380_reset(Scsi_Cmnd *);
+int generic_NCR5380_reset(Scsi_Cmnd *, unsigned int);
 int notyet_generic_proc_info (char *buffer ,char **start, off_t offset,
                      int length, int hostno, int inout);
 const char* generic_NCR5380_info(struct Scsi_Host *);

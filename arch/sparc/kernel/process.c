@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.52 1996-04-28 02:06:20 davem Exp $
+/*  $Id: process.c,v 1.53 1996-04-30 00:40:07 davem Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -113,10 +113,12 @@ void hard_reset_now(void)
 
 void show_regwindow(struct reg_window *rw)
 {
-	printk("l0:%08lx l1:%08lx l2:%08lx l3:%08lx l4:%08lx l5:%08lx l6:%08lx l7:%08lx\n",
+	printk("l0:%08lx l1:%08lx l2:%08lx l3:%08lx\n"
+	       "l4:%08lx l5:%08lx l6:%08lx l7:%08lx\n",
 	       rw->locals[0], rw->locals[1], rw->locals[2], rw->locals[3],
 	       rw->locals[4], rw->locals[5], rw->locals[6], rw->locals[7]);
-	printk("i0:%08lx i1:%08lx i2:%08lx i3:%08lx i4:%08lx i5:%08lx i6:%08lx i7:%08lx\n",
+	printk("i0:%08lx i1:%08lx i2:%08lx i3:%08lx\n"
+	       "i4:%08lx i5:%08lx i6:%08lx i7:%08lx\n",
 	       rw->ins[0], rw->ins[1], rw->ins[2], rw->ins[3],
 	       rw->ins[4], rw->ins[5], rw->ins[6], rw->ins[7]);
 }
@@ -246,7 +248,7 @@ void copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 	if(sparc_cpu_model == sun4c)
 		stack_offset = ((PAGE_SIZE*3) - TRACEREG_SZ);
 	else
-		stack_offset = ((PAGE_SIZE<<2) - TRACEREG_SZ);
+		stack_offset = ((PAGE_SIZE<<1) - TRACEREG_SZ);
 
 	if(regs->psr & PSR_PS)
 		stack_offset -= REGWIN_SZ;
