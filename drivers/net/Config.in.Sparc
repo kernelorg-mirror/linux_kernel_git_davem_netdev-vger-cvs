@@ -1,0 +1,14 @@
+#
+# Sparc Network device configuration
+#
+tristate 'Dummy net driver support' CONFIG_DUMMY
+tristate 'SLIP (serial line) support' CONFIG_SLIP
+if [ "$CONFIG_SLIP" != "n" ]; then
+  bool ' CSLIP compressed headers' CONFIG_SLIP_COMPRESSED
+fi
+tristate 'PPP (point-to-point) support' CONFIG_PPP
+tristate 'EQL (serial line load balancing) support' CONFIG_EQUALIZER
+
+if [ "$CONFIG_SBUS" != "n" ]; then
+	bool 'Sun LANCE support' CONFIG_SUNLANCE
+fi
