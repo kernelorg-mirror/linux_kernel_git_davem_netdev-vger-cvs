@@ -11815,6 +11815,11 @@ CONFIG_SUN_MOSTEK_RTC
 
   Say Y here unless you are building a special purpose kernel.
 
+JavaStation OS Flash SIMM (EXPERIMENTAL)
+CONFIG_SUN_JSFLASH
+  This option enables a driver for JavaStation OS Flash driver.
+  Say N unless you want to boot from your Flash SIMM.
+
 #Siemens SAB82532 serial support
 #CONFIG_SAB82532
 ###
