@@ -1,7 +1,7 @@
 /*
  * misc.c
  *
- * $Id: misc.c,v 1.52 1998/09/19 01:21:24 cort Exp $
+ * $Id: misc.c,v 1.53 1998/12/15 17:40:15 cort Exp $
  * 
  * Adapted for PowerPC by Gary Thomas
  *
@@ -46,7 +46,7 @@ char *end_avail;
  * save here and pass to the kernel (command line and board info).
  * On the MBX we grab some known memory holes to hold this information.
  */
-char cmd_preset[] = "console=tty0 console=ttyS0,9600n8";
+char cmd_preset[] = "console=tty0 console=ttyS0,9600n8 hdb=noprobe hdc=noprobe hdd=noprobe hdg=noprobe hdh=noprobe hdf=noprobe ramdisk_size=32768";
 char	cmd_buf[256];
 char	*cmd_line = cmd_buf;
 
@@ -114,7 +114,7 @@ static void scroll()
 tstc(void)
 {
 #if defined(CONFIG_SERIAL_CONSOLE) && !defined(CONFIG_MBX)
-	return (CRT_tstc() || NS16550_tstc(com_port));
+	return (NS16550_tstc(com_port));
 #else
 	return (CRT_tstc() );
 #endif /* CONFIG_SERIAL_CONSOLE */
@@ -359,7 +359,8 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
 	int timer;
 	extern unsigned long start;
 	char *cp, ch;
-	unsigned long i;
+	unsigned long i, motorola_id = 0;
+	char is_motorola = 0;
 	BATU *u;
 	BATL *l;
 #if defined(CONFIG_MBX) || defined(CONFIG_KB)
@@ -481,7 +482,14 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
 	 * insufficient memory.  In this case we don't have initrd either,
 	 * so use that as an indicator.  -- Dan
 	 */
-	if (( (unsigned long)zimage_start <= 0x01000000 ) && initrd_start)
+	
+	/* Determine if we have a Motorola board */
+	motorola_id = *(unsigned long *)0xfef80400 >> 24;
+	if ((motorola_id > 0xfa) || (motorola_id < 0xff))
+		is_motorola = 1;
+
+	if ( (( (unsigned long)zimage_start <= 0x01000000 ) && initrd_start)
+		|| is_motorola)
 	{
 		memcpy ((void *)PAGE_ALIGN(-PAGE_SIZE+(unsigned long)end_avail-zimage_size),
 			(void *)zimage_start, zimage_size );	
@@ -508,16 +516,19 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
 		 * max ram is.
 		 * -- Cort
 		 */
-#if 0		
-		memcpy ((void *)PAGE_ALIGN(-PAGE_SIZE+(unsigned long)end_avail-INITRD_SIZE),
-			(void *)initrd_start,
-			INITRD_SIZE );
-		initrd_start = PAGE_ALIGN(-PAGE_SIZE+(unsigned long)end_avail-INITRD_SIZE);
-		initrd_end = initrd_start + INITRD_SIZE;
-		end_avail = (char *)initrd_start;
-		puts("relocated to:  "); puthex(initrd_start);
-		puts(" "); puthex(initrd_end); puts("\n");
-#endif		
+		if (is_motorola)
+		{
+			memcpy ((void *)PAGE_ALIGN(-PAGE_SIZE+
+				(unsigned long)end_avail-INITRD_SIZE),
+				(void *)initrd_start,
+				INITRD_SIZE );
+			initrd_start = PAGE_ALIGN(-PAGE_SIZE+
+				(unsigned long)end_avail-INITRD_SIZE);
+			initrd_end = initrd_start + INITRD_SIZE;
+			end_avail = (char *)initrd_start;
+			puts("relocated to:  "); puthex(initrd_start);
+			puts(" "); puthex(initrd_end); puts("\n");
+		}
 	}
 
 #ifndef CONFIG_MBX
@@ -532,8 +543,7 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
 	puts("avail ram:     "); puthex((unsigned long)avail_ram); puts(" ");
 	puthex((unsigned long)end_avail); puts("\n");
 
-	
-#if !defined(CONFIG_MBX) && !defined(CONFIG_FADS)
+#if !defined(CONFIG_SERIAL_CONSOLE) && !defined(CONFIG_MBX) && !defined(CONFIG_FADS)
 	CRT_tstc();  /* Forces keyboard to be initialized */
 #endif
 
