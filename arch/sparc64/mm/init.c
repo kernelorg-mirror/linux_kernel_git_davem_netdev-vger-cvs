@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.56 1997-10-19 00:15:45 davem Exp $
+/*  $Id: init.c,v 1.57 1997-11-07 15:01:36 jj Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -116,9 +116,10 @@ void show_mem(void)
 /* IOMMU support, the ideas are right, the code should be cleaned a bit still... */
 
 /* This keeps track of pages used in sparc_alloc_dvma() invocations. */
-static unsigned long dvma_map_pages[0x10000000 >> 16] = { 0, };
-static unsigned long dvma_pages_current_offset = 0;
-static int dvma_pages_current_index = 0;
+/* NOTE: All of these are inited to 0 in bss, don't need to make data segment bigger */
+static unsigned long dvma_map_pages[0x10000000 >> 16];
+static unsigned long dvma_pages_current_offset;
+static int dvma_pages_current_index;
 
 /* #define E3000_DEBUG */
 

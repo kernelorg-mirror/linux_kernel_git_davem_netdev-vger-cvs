@@ -181,7 +181,8 @@ no_regs:
 extern unsigned long sun_console_init(unsigned long);
 extern unsigned long iommu_init(int iommu_node, unsigned long memstart,
 				unsigned long memend, struct linux_sbus *sbus);
-extern void iommu_sun4d_init(int sbi_node, struct linux_sbus *sbus);
+extern unsigned long iounit_init(int iounit_node, unsigned long memstart,
+				unsigned long memend, struct linux_sbus *sbus);
 #ifdef CONFIG_SUN_OPENPROMIO
 extern int openprom_init(void);
 #endif
@@ -290,19 +291,10 @@ sbus_init(unsigned long memory_start, unsigned long memory_end))
 	sbus->next = 0;
 	this_sbus=nd;
 
-	if(sparc_cpu_model != sun4u)
-		/* Have IOMMU will travel.
-		 *
-		 * XXX This should be per sbus on sun4d...
-		 */
-		if(iommund) {
-			if (sparc_cpu_model == sun4d)
-				iommu_sun4d_init(this_sbus, sbus);
-			else
-				memory_start = iommu_init(iommund,
-							  memory_start, memory_end,
-							  sbus);
-	}
+	if(iommund && sparc_cpu_model != sun4u && sparc_cpu_model != sun4d)
+		memory_start = iommu_init(iommund,
+					  memory_start, memory_end,
+					  sbus);
 
 	/* Loop until we find no more SBUS's */
 	while(this_sbus) {
@@ -314,7 +306,12 @@ sbus_init(unsigned long memory_start, unsigned long memory_end))
 			memory_start = iommu_init(this_sbus,
 						  memory_start, memory_end,
 						  sbus);
-
+#ifndef __sparc_v9__						  
+		else if (sparc_cpu_model == sun4d)
+			memory_start = iounit_init(this_sbus, 
+						   memory_start, memory_end,
+						   sbus);
+#endif						   
 #ifdef E3000_DEBUG
 		prom_printf("1");
 #endif
