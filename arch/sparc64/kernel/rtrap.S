@@ -1,4 +1,4 @@
-/* $Id: rtrap.S,v 1.27 1997-06-30 01:31:29 davem Exp $
+/* $Id: rtrap.S,v 1.28 1997-06-30 10:31:39 jj Exp $
  * rtrap.S: Preparing for return from trap on Sparc V9.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -43,12 +43,13 @@ rt_continue:	ld			[%sp + PTREGS_OFF + PT_V9_FPRS], %l2
 		brnz,pn			%l2, rt_fpu_restore
 		 ldx			[%sp + PTREGS_OFF + PT_V9_G2], %g2
 rt_after_fpu:	ldx			[%sp + PTREGS_OFF + PT_V9_G3], %g3
+		mov			%g6, %l6
 		ldx			[%sp + PTREGS_OFF + PT_V9_G4], %g4
 		ldx			[%sp + PTREGS_OFF + PT_V9_G5], %g5
 		ldx			[%sp + PTREGS_OFF + PT_V9_G6], %g6
 		ldx			[%sp + PTREGS_OFF + PT_V9_G7], %g7
-		wrpr			%l7, PSTATE_AG, %pstate
 
+		wrpr			%l7, PSTATE_AG, %pstate
 		ldx			[%sp + PTREGS_OFF + PT_V9_I0], %i0
 		ldx			[%sp + PTREGS_OFF + PT_V9_I1], %i1
 		ldx			[%sp + PTREGS_OFF + PT_V9_I2], %i2
@@ -56,8 +57,8 @@ rt_after_fpu:	ldx			[%sp + PTREGS_OFF + PT_V9_G3], %g3
 		ldx			[%sp + PTREGS_OFF + PT_V9_I4], %i4
 		ldx			[%sp + PTREGS_OFF + PT_V9_I5], %i5
 		ldx			[%sp + PTREGS_OFF + PT_V9_I6], %i6
-		ldx			[%sp + PTREGS_OFF + PT_V9_I7], %i7
 
+		ldx			[%sp + PTREGS_OFF + PT_V9_I7], %i7
 		ld			[%sp + PTREGS_OFF + PT_V9_Y], %o3
 		ldx			[%sp + PTREGS_OFF + PT_V9_TPC], %l2
 		ldx			[%sp + PTREGS_OFF + PT_V9_TNPC], %o2
@@ -65,16 +66,16 @@ rt_after_fpu:	ldx			[%sp + PTREGS_OFF + PT_V9_G3], %g3
 		srl			%l4, 20, %l4
 		wrpr			%l4, 0x0, %pil
 		wrpr			%g0, 0x1, %tl
-		wrpr			%l1, %g0, %tstate
 
+		wrpr			%l1, %g0, %tstate
 		wrpr			%l2, %g0, %tpc
 		mov			PRIMARY_CONTEXT, %l7
 		brnz,pn			%l3, kern_rtt
 		 wrpr			%o2, %g0, %tnpc
 		stxa			%l0, [%l7] ASI_DMMU
-		flush			%g0
-
+		flush			%l6
 		rdpr			%wstate, %l1
+
 		rdpr			%otherwin, %l2
 		srl			%l1, 3, %l1
 		wrpr			%l2, %g0, %canrestore
@@ -82,26 +83,26 @@ rt_after_fpu:	ldx			[%sp + PTREGS_OFF + PT_V9_G3], %g3
 		wrpr			%g0, %g0, %otherwin
 		restore
 		rdpr			%canrestore, %g1
-
 		wrpr			%g1, 0x0, %cleanwin
+
 		retry
 kern_rtt:	restore
 		retry
 to_user:	sethi			%hi(need_resched), %l0
 		ld			[%l0 + %lo(need_resched)], %l0
 		wrpr			%l7, PSTATE_IE, %pstate
-
 		brz,pt			%l0, check_signal
 		 ldx			[%g6 + AOFF_task_signal], %l0
+
 		call			schedule
 		 nop
 		ldx			[%g6 + AOFF_task_signal], %l0
 		nop
 check_signal:	ldx			[%g6 + AOFF_task_blocked], %o0
 		andncc			%l0, %o0, %g0
-
 		be,pt			%xcc, check_user_wins
 		 ldx			[%g6 + AOFF_task_tss + AOFF_thread_w_saved], %o2
+
 		mov			%l5, %o2  
 		mov			%l6, %o3
 		call			do_signal
@@ -111,6 +112,7 @@ check_signal:	ldx			[%g6 + AOFF_task_blocked], %o0
 check_user_wins:
 		brz,pt			%o2, rt_continue
 		 nop
+
 		call			fault_in_user_windows
 		 add			%sp, STACK_BIAS + REGWIN_SZ, %o0
 		ba,a,pt			%xcc, rt_continue

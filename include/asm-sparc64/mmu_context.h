@@ -1,4 +1,4 @@
-/* $Id: mmu_context.h,v 1.14 1997-06-30 01:31:47 davem Exp $ */
+/* $Id: mmu_context.h,v 1.15 1997-06-30 10:31:47 jj Exp $ */
 #ifndef __SPARC64_MMU_CONTEXT_H
 #define __SPARC64_MMU_CONTEXT_H
 
@@ -42,7 +42,7 @@ extern __inline__ void get_new_mmu_context(struct mm_struct *mm,
 			spitfire_put_itlb_data(entry, 0x0UL);
 		}
 		membar("#Sync");
-		__asm__ __volatile__("flush %g0");
+		__asm__ __volatile__("flush %g6");
 		restore_flags(flags);
 
 		ctx = (ctx & CTX_VERSION_MASK) + CTX_FIRST_VERSION;
@@ -71,7 +71,7 @@ extern __inline__ void get_mmu_context(struct task_struct *tsk)
 	} else
 		tsk->tss.ctx = 0;
 	spitfire_set_secondary_context(tsk->tss.ctx);
-	__asm__ __volatile__("flush %g0");
+	__asm__ __volatile__("flush %g6");
 	paddr = __pa(mm->pgd);
 	__asm__ __volatile__("
 		rdpr		%%pstate, %%o4
