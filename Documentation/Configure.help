@@ -1011,6 +1011,12 @@ CONFIG_PARPORT_PC
   parallel ports.  This driver is also available as a module which
   will be called parport_pc.o.
 
+Foreign parallel hardware
+CONFIG_PARPORT_OTHER
+  Say Y here if you want to be able to load driver modules to support
+  other types of parallel port.  This causes a performance loss, so most
+  people say N.
+
 Compile the kernel into the ELF object format 
 CONFIG_ELF_KERNEL
   ELF (Executable and Linkable Format) is a format for libraries and
