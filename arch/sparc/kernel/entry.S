@@ -565,6 +565,9 @@ real_irq_entry:
 	add	%l5, 0x1, %l5
 	st	%l5, [%l4 + %lo(C_LABEL(intr_count))]
 
+	/* %l3 the irq level, is the first arg to handler_irq */
+	or	%g0, %l3, %o0
+
 	std	%g0, [%sp + STACKFRAME_SZ + PT_G0]
 	std	%g2, [%sp + STACKFRAME_SZ + PT_G2]
 	std	%g4, [%sp + STACKFRAME_SZ + PT_G4]
@@ -583,7 +586,6 @@ real_irq_entry:
 	wr	%l4, PSR_ET, %psr
 	nop
 
-	or	%g0, %l3, %o0	
 	add	%sp, STACKFRAME_SZ, %o1
 	call	C_LABEL(handler_irq)
 	nop
