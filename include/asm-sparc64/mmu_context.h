@@ -1,4 +1,4 @@
-/* $Id: mmu_context.h,v 1.28 1998-09-20 18:31:38 davem Exp $ */
+/* $Id: mmu_context.h,v 1.29 1998-09-20 19:24:26 davem Exp $ */
 #ifndef __SPARC64_MMU_CONTEXT_H
 #define __SPARC64_MMU_CONTEXT_H
 
@@ -36,20 +36,20 @@ extern void get_new_mmu_context(struct mm_struct *mm);
  * the final reference to the address space.
  */
 #define destroy_context(__mm)	do { 						\
-	if ((__mm)->context != NO_CONTEXT) { 					\
+	if ((__mm)->context != NO_CONTEXT &&					\
+	    atomic_read(&(__mm)->count) == 1) { 				\
 		spin_lock(&scheduler_lock); 					\
-		if (atomic_read(&(__mm)->count) == 1 &&				\
-		    !(((__mm)->context ^ tlb_context_cache) & CTX_VERSION_MASK))\
+		if (!(((__mm)->context ^ tlb_context_cache) & CTX_VERSION_MASK))\
 			clear_bit((__mm)->context & ~(CTX_VERSION_MASK),	\
 				  mmu_context_bmap);				\
 		spin_unlock(&scheduler_lock); 					\
 		(__mm)->context = NO_CONTEXT; 					\
+		if(current->mm == (__mm)) {					\
+			current->tss.ctx = 0;					\
+			spitfire_set_secondary_context(0);			\
+			__asm__ __volatile__("flush %g6");			\
+		}								\
 	} 									\
-	if(current->mm == (__mm)) {						\
-		current->tss.ctx = 0;						\
-		spitfire_set_secondary_context(0);				\
-		__asm__ __volatile__("flush %g6");				\
-	}									\
 } while (0)
 
 /* This routine must called with interrupts off,
