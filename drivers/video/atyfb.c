@@ -28,6 +28,22 @@
 
     - support arbitrary video modes
 
+  (ecd):
+
+    - fix initialization and allocation of resources for cursor (and disp?).
+
+    - fix initialization of cursor timer.
+
+    - add code to detect ramdac type on initialization.
+
+    - add code to support cursor on all cards and all ramdacs.
+
+    - make cursor parameters controllable via ioctl()s.
+
+    - handle arbitrary fonts.
+
+						(Anyone to help with all this?)
+
 ******************************************************************************/
 
 #include <linux/config.h>
@@ -253,17 +269,21 @@ struct pci_mmap_map {
     unsigned long prot_mask;
 };
 
+#define DEFAULT_CURSOR_BLINK_RATE	(20)
+
 struct aty_cursor {
-	int		  enable;
-    	int		  cursor_shown;
-	u32		  offset;
+	int		   enable;
+    	int		   on;
+	int		   vbl_cnt;
+	int		   blink_rate;
+	u32		   offset;
 	struct {
 	    u16 x, y;
-	}		  pos, hot, size;
-	u32		  color[2];
-	u8		  bits[8][64];
-	u8		  mask[8][64];
-	struct timer_list timer;
+	}		   pos, hot, size;
+	u32		   color[2];
+	u8		   bits[8][64];
+	u8		   mask[8][64];
+	struct timer_list *timer;
 };
 
 struct fb_info_aty {
@@ -902,7 +922,7 @@ aty_set_cursor(struct fb_info_aty *fb)
 	if (!c)
 		return;
 
-	if (c->enable) {
+	if (c->on) {
 		x = c->pos.x - c->hot.x;
 		if (x < 0) {
 			xoff = -x;
@@ -924,18 +944,13 @@ aty_set_cursor(struct fb_info_aty *fb)
 		aty_st_le32(CUR_HORZ_VERT_OFF,
 			    ((u32)(64 - c->size.y + yoff) << 16) | xoff, fb);
 		aty_st_le32(CUR_HORZ_VERT_POSN, ((u32)y << 16) | x, fb);
-		if (!c->cursor_shown) {
-			aty_st_le32(GEN_TEST_CNTL,
-				    aty_ld_le32(GEN_TEST_CNTL, fb)
-						| HWCURSOR_ENABLE, fb);
-			c->cursor_shown = 1;
-		}
-	} else if (c->cursor_shown) {
+		aty_st_le32(GEN_TEST_CNTL, aty_ld_le32(GEN_TEST_CNTL, fb)
+						       | HWCURSOR_ENABLE, fb);
+	} else {
 		wait_for_fifo(4, fb);
 		aty_st_le32(GEN_TEST_CNTL,
 			    aty_ld_le32(GEN_TEST_CNTL, fb) & ~HWCURSOR_ENABLE,
 			    fb);
-		c->cursor_shown = 0;
 	}
 	wait_for_idle(fb);
 }
@@ -944,55 +959,69 @@ static void
 aty_cursor_timer_handler(unsigned long dev_addr)
 {
 	struct fb_info_aty *fb = (struct fb_info_aty *)dev_addr;
-	unsigned long flags;
 
 	if (!fb->cursor)
 		return;
 
-	fb->cursor->enable = 1 - fb->cursor->enable;
-	aty_set_cursor(fb);
+	if (!fb->cursor->enable)
+		goto out;
 
-	save_flags(flags); cli();
-	del_timer(&fb->cursor->timer);
-	fb->cursor->timer.expires = jiffies + (20 * HZ / 50);
-	add_timer(&fb->cursor->timer);
-	restore_flags(flags);
+	if (fb->cursor->vbl_cnt && --fb->cursor->vbl_cnt == 0) {
+		fb->cursor->on ^= 1;
+		aty_set_cursor(fb);
+		fb->cursor->vbl_cnt = fb->cursor->blink_rate;
+	}
+
+out:
+	fb->cursor->timer->expires = jiffies + (HZ / 50);
+	add_timer(fb->cursor->timer);
 }
 
 static void
 atyfb_cursor(struct display *d, int mode, int x, int y)
 {
 	struct fb_info_aty *fb = (struct fb_info_aty *)d->fb_info;
-	unsigned long flags;
+	struct aty_cursor *c = fb->cursor;
 
-	if (!fb->cursor)
+	if (!c)
 		return;
 
-	save_flags(flags); cli();
-	del_timer(&fb->cursor->timer);
-	restore_flags(flags);
+	x *= d->fontwidth;
+	y *= d->fontheight;
+	if (c->pos.x == x && c->pos.y == y && (mode == CM_ERASE) == !c->on)
+		return;
+
+	c->enable = 0;
+	c->pos.x = x;
+	c->pos.y = y;
 
 	switch (mode) {
 	case CM_ERASE:
-		fb->cursor->enable = 0;
+		c->on = 0;
 		aty_set_cursor(fb);
 		break;
 
 	case CM_DRAW:
 	case CM_MOVE:
-
-		fb->cursor->pos.x = x * d->fontwidth;
-		fb->cursor->pos.y = y * d->fontheight;
-		fb->cursor->enable = 1;
+		c->on = 1;
 		aty_set_cursor(fb);
 
-		save_flags(flags); cli();
-		init_timer(&fb->cursor->timer);
-		fb->cursor->timer.data = (unsigned long)fb;
-		fb->cursor->timer.function = aty_cursor_timer_handler;
-		fb->cursor->timer.expires = jiffies + (20 * HZ / 50);
-		add_timer(&fb->cursor->timer);
-		restore_flags(flags);
+		if (!c->timer) {
+			c->timer = kmalloc(sizeof(*c->timer), GFP_KERNEL);
+			if (!c->timer)
+				return;
+
+			c->blink_rate = DEFAULT_CURSOR_BLINK_RATE;
+
+			init_timer(c->timer);
+			c->timer->expires = jiffies + (HZ / 50);
+			c->timer->data = (unsigned long)fb;
+			c->timer->function = aty_cursor_timer_handler;
+			add_timer(c->timer);
+		}
+
+		c->vbl_cnt = c->blink_rate;
+		c->enable = 1;
 		break;
 	}
 }
