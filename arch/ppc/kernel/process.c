@@ -48,7 +48,7 @@ void switch_to(struct task_struct *, struct task_struct *);
 extern unsigned long _get_SP(void);
 extern spinlock_t scheduler_lock;
 
-#define SHOW_TASK_SWITCHES 1
+#undef SHOW_TASK_SWITCHES 1
 #undef CHECK_STACK 1
 
 unsigned long
