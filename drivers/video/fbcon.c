@@ -329,6 +329,8 @@ static void fbcon_init(struct vc_data *conp, int init)
 
     info->changevar = &fbcon_changevar;
     conp->vc_display_fg = &info->display_fg;
+    if (!info->display_fg)
+        info->display_fg = conp;
     fb_display[unit] = *(info->disp);	/* copy from default */
     DPRINTK("mode:   %s\n",info->modename);
     DPRINTK("visual: %d\n",fb_display[unit].visual);
