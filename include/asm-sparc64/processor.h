@@ -1,4 +1,4 @@
-/* $Id: processor.h,v 1.35 1997-10-14 16:21:30 jj Exp $
+/* $Id: processor.h,v 1.36 1997-10-16 23:33:16 davem Exp $
  * include/asm-sparc64/processor.h
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -108,7 +108,7 @@ do { \
 		if (*(current->tss.utraps) < 2) \
 			kfree (current->tss.utraps); \
 		else \
-			*(current->tss.utraps)--; \
+			(*(current->tss.utraps))--; \
 		current->tss.utraps = NULL; \
 	} \
 	__asm__ __volatile__( \
@@ -151,7 +151,7 @@ do { \
 		if (*(current->tss.utraps) < 2) \
 			kfree (current->tss.utraps); \
 		else \
-			*(current->tss.utraps)--; \
+			(*(current->tss.utraps))--; \
 		current->tss.utraps = NULL; \
 	} \
 	zero = 0; \
