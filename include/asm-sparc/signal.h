@@ -1,4 +1,4 @@
-/* $Id: signal.h,v 1.27 1996-07-24 20:06:31 ecd Exp $ */
+/* $Id: signal.h,v 1.28 1996-08-29 05:18:22 davem Exp $ */
 #ifndef _ASMSPARC_SIGNAL_H
 #define _ASMSPARC_SIGNAL_H
 
@@ -55,9 +55,7 @@
 #define    SUBSIG_PROTECTION    4
 #define    SUBSIG_SEGERROR      5
 
-#ifdef __KERNEL__	/* Only used for SunOS compatability. */
 #define SIGSYS		12
-#endif
 
 #define SIGPIPE		13
 #define SIGALRM		14
