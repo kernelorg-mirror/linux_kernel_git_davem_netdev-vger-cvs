@@ -6,7 +6,7 @@
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *	Alexey Kuznetsov	<kuznet@ms2.inr.ac.ru>
  *
- *	$Id: sit.c,v 1.19 1997-10-29 20:27:41 kuznet Exp $
+ *	$Id: sit.c,v 1.20 1997-11-01 14:33:04 freitag Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -15,6 +15,7 @@
  */
 
 #include <linux/config.h>
+#define __NO_VERSION__
 #include <linux/module.h>
 #include <linux/errno.h>
 #include <linux/types.h>
@@ -685,7 +686,7 @@ __initfunc(int ipip6_fb_tunnel_init(struct device *dev))
 	ipip6_tunnel_init_gen(dev);
 #ifdef MODULE
 	dev->open		= ipip6_fb_tunnel_open;
-	dev->close		= ipip6_fb_tunnel_close;
+	dev->stop		= ipip6_fb_tunnel_close;
 #endif
 
 	iph = &ipip6_fb_tunnel.parms.iph;
