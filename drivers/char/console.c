@@ -429,18 +429,45 @@ static void delete_char(int currcons, unsigned int nr)
 	}
 }
 
-static inline void hide_cursor(int currcons)
+static int softcursor_original;
+
+static void add_softcursor(int currcons)
 {
-    sw->con_cursor(vc_cons[currcons].d,CM_ERASE);
+	int i = scr_readw((u16 *) pos);
+	u32 type = cursor_type;
+
+	if (softcursor_original != -1) return;
+	softcursor_original = i;
+	if (! (type & 0x10)) return;
+	i |= ((type >> 8) & 0xff00 );
+	i ^= ((type) & 0xff00 );
+	if ((type & 0x20) && ((softcursor_original & 0x7000) == (i & 0x7000))) i ^= 0x7000;
+	if ((type & 0x40) && ((i & 0x700) == ((i & 0x7000) >> 4))) i ^= 0x0700;
+	scr_writew(i, (u16 *) pos);
+	if (DO_UPDATE)
+		sw->con_putc(vc_cons[currcons].d, i, y, x);
+}
+
+static void hide_cursor(int currcons)
+{
+	if (softcursor_original != -1) {
+		scr_writew(softcursor_original,(u16 *) pos);
+		if (DO_UPDATE)
+			sw->con_putc(vc_cons[currcons].d, softcursor_original, y, x);
+		softcursor_original = -1;
+	}
+	sw->con_cursor(vc_cons[currcons].d,CM_ERASE);
 }
 
 void set_cursor(int currcons)
 {
     if (!IS_FG || console_blanked || vcmode == KD_GRAPHICS)
 	return;
-    if (deccm)
-	sw->con_cursor(vc_cons[currcons].d,CM_DRAW);
-    else
+    if (deccm) {
+	add_softcursor(currcons);
+	if ((cursor_type & 0x0f) != 1)
+	    sw->con_cursor(vc_cons[currcons].d,CM_DRAW);
+    } else
 	hide_cursor(currcons);
 }
 
@@ -500,11 +527,11 @@ void update_screen(int new_console)
 	}
 	if (redraw) {
 		set_origin(currcons);
-		if (sw->con_switch (vc_cons[currcons].d))
+		if (sw->con_switch(vc_cons[currcons].d))
 			/* Update the screen contents */
 			do_update_region(currcons, origin, screenbuf_size/2);
 	}
-	set_cursor (currcons);
+	set_cursor(currcons);
 	set_leds();
 	compute_shiftstate();
 	lock = 0;
@@ -1111,7 +1138,6 @@ static void set_mode(int currcons, int on_off)
 				break;
 			case 25:		/* Cursor on/off */
 				deccm = on_off;
-				set_cursor(currcons);
 				break;
 			case 1000:
 				report_mouse = on_off ? 2 : 0;
@@ -1497,7 +1523,6 @@ static void do_con_trol(struct tty_struct *tty, unsigned int currcons, int c)
 					cursor_type = par[0] | (par[1]<<8) | (par[2]<<16);
 				else
 					cursor_type = CUR_DEFAULT;
-				set_cursor(currcons);
 				return;
 			}
 			break;
@@ -1727,7 +1752,7 @@ static int do_con_write(struct tty_struct * tty, int from_user,
 	charmask = himask ? 0x1ff : 0xff;
 
 	/* undraw cursor first */
-	if (DO_UPDATE)
+	if (IS_FG)
 		hide_cursor(currcons);
 
 	/* clear the selection */
@@ -1866,6 +1891,7 @@ static void console_bh(void)
 	if (want_console >= 0) {
 		if (want_console != fg_console) {
 			clear_selection();
+			hide_cursor(fg_console);
 			save_screen();
 			change_console(want_console);
 			/* we only changed when the console had already
@@ -2560,8 +2586,8 @@ void reset_palette (int currcons)
  *  structure so we wont have to convert the fontdata all the time.
  *  /Jes
  */
- 
-#define max_font_size 8192
+
+#define max_font_size 32768
 
 int con_font_op(int currcons, struct console_font_op *op)
 {
