@@ -347,7 +347,10 @@ static int qlogicpti_load_firmware(struct qlogicpti *qpti)
 	struct qlogicpti_regs *qregs = qpti->qregs;
 	unsigned short csum = 0;
 	unsigned short param[6];
-	unsigned long flags, dvma_addr;
+	unsigned long flags;
+#ifndef MODULE
+	unsigned long dvma_addr;
+#endif
 	int i, timeout;
 
 	save_flags(flags); cli();
@@ -413,6 +416,7 @@ static int qlogicpti_load_firmware(struct qlogicpti *qpti)
 	}		
 
 	/* Load the firmware. */
+#ifndef MODULE
 	dvma_addr = (unsigned long) mmu_lockarea((char *)&risc_code01[0],
 						 (sizeof(u_short) * risc_code_length01));
 	param[0] = MBOX_LOAD_RAM;
@@ -428,6 +432,20 @@ static int qlogicpti_load_firmware(struct qlogicpti *qpti)
 		return 1;
 	}
 	mmu_unlockarea((char *)dvma_addr, (sizeof(u_short) * risc_code_length01));
+#else
+	for(i = 0; i < risc_code_length01; i++) {
+		param[0] = MBOX_WRITE_RAM_WORD;
+		param[1] = risc_code_addr01 + i;
+		param[2] = risc_code01[i];
+		if(qlogicpti_mbox_command(qpti, param, 1) ||
+		   param[0] != MBOX_COMMAND_COMPLETE) {
+			printk("qlogicpti%d: Firmware dload failed, I'm bolixed!\n",
+			       qpti->qpti_id);
+			restore_flags(flags);
+			return 1;
+		}
+	}
+#endif
 
 	/* Reset the ISP again. */
 	qregs->hcctrl = HCCTRL_RESET;
