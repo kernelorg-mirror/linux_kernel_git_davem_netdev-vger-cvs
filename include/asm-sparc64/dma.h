@@ -1,4 +1,4 @@
-/* $Id: dma.h,v 1.11 1998-11-29 15:49:49 davem Exp $
+/* $Id: dma.h,v 1.12 1998-12-11 12:08:07 davem Exp $
  * include/asm-sparc64/dma.h
  *
  * Copyright 1996 (C) David S. Miller (davem@caip.rutgers.edu)
@@ -30,7 +30,7 @@ extern spinlock_t  dma_spin_lock;
  * things can compile.
  */
 #define MAX_DMA_CHANNELS 8
-#define MAX_DMA_ADDRESS  ((0xf0000000) + PAGE_OFFSET)
+#define MAX_DMA_ADDRESS  ((0xfe000000UL) + PAGE_OFFSET)
 #define DMA_MODE_READ    1
 #define DMA_MODE_WRITE   2
 

@@ -226,21 +226,21 @@ struct bmac_tcvr {
 #define BIGMAC_PHY_INTERNAL   1 /* Internal transceiver */
 
 /* PHY registers */
-#define BIGMAC_PHYREG_CTRL    0 /* PHY Control */
-#define BIGMAC_PHYREG_STAT    1 /* PHY Status */
+#define BIGMAC_BMCR           0x00 /* Basic mode control register	*/
+#define BIGMAC_BMSR           0x01 /* Basic mode status register	*/
 
-/* PHY control register */
-#define PHY_CTRL_RESET        0x00008000 /* Reset the PHY                  */
-#define PHY_CTRL_LBACK        0x00004000 /* Enable loopback                */
-#define PHY_CTRL_100          0x00002000 /* Enable 100Mb/s, else 10Mb/s    */
-#define PHY_CTRL_AUTO         0x00001000 /* Enable auto speed selection    */
-#define PHY_CTRL_PDOWN        0x00000800 /* Power down the PHY             */
-#define PHY_CTRL_ISOLATE      0x00000400 /* Isolate the PHY from the link  */
+/* BMCR bits */
+#define BMCR_ISOLATE            0x0400  /* Disconnect DP83840 from MII */
+#define BMCR_PDOWN              0x0800  /* Powerdown the DP83840       */
+#define BMCR_ANENABLE           0x1000  /* Enable auto negotiation     */
+#define BMCR_SPEED100           0x2000  /* Select 100Mbps              */
+#define BMCR_LOOPBACK           0x4000  /* TXD loopback bits           */
+#define BMCR_RESET              0x8000  /* Reset the DP83840           */
 
-/* PHY status register */
-#define PHY_STAT_LINK         0x00000004 /* Link is up                     */
-#define PHY_STAT_JABBER       0x00000002 /* Jabber detected                */
-#define PHY_STAT_XCAP         0x00000001 /* PHY has external capabilities  */
+/* BMSR bits */
+#define BMSR_ERCAP              0x0001  /* Ext-reg capability          */
+#define BMSR_JCD                0x0002  /* Jabber detected             */
+#define BMSR_LSTATUS            0x0004  /* Link status                 */
 
 /* Ring descriptors and such, same as Quad Ethernet. */
 struct be_rxd {
@@ -322,10 +322,8 @@ enum bigmac_transceiver {
 
 /* Timer state engine. */
 enum bigmac_timer_state {
-	arbwait  = 0,  /* Waiting for auto negotiation to complete.          */
-	lupwait  = 1,  /* Auto-neg complete, awaiting link-up status.        */
-	ltrywait = 2,  /* Forcing try of all modes, from fastest to slowest. */
-	asleep   = 3,  /* Timer inactive.                                    */
+	ltrywait = 1,  /* Forcing try of all modes, from fastest to slowest. */
+	asleep   = 2,  /* Timer inactive.                                    */
 };
 
 struct bigmac {
@@ -349,8 +347,8 @@ struct bigmac {
 	enum bigmac_transceiver	tcvr_type;
 	unsigned int		bigmac_bursts;
 	unsigned int		paddr;
-	unsigned short		sw_pctrl;        /* SW copy of PHY control            */
-	unsigned short		sw_pstat;        /* SW copy of PHY status             */
+	unsigned short		sw_bmsr;         /* SW copy of PHY BMSR               */
+	unsigned short		sw_bmcr;         /* SW copy of PHY BMCR               */
 	struct timer_list	bigmac_timer;
 	enum bigmac_timer_state	timer_state;
 	unsigned int		timer_ticks;

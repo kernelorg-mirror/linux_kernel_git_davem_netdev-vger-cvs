@@ -103,15 +103,11 @@ static void qec_init(struct bigmac *bp)
 		regval = GLOB_CTRL_B32;
 	else
 		regval = GLOB_CTRL_B16;
-
 	gregs->ctrl = regval | GLOB_CTRL_BMODE;
 
-	/* XXX Packetsize, how is it used on the bmac as opposed to
-	 * XXX the quad-ethers?
-	 */
 	gregs->psize = GLOB_PSIZE_2048;
 
-	/* I assume all of memsize is given to bigmac. */
+	/* All of memsize is given to bigmac. */
 	gregs->msize = qec_sdev->reg_addrs[1].reg_size;
 
 	/* Half to the transmitter, half to the receiver. */
@@ -471,55 +467,168 @@ static void bigmac_tcvr_init(struct bigmac *bp)
 	struct bmac_tcvr *tregs = bp->tregs;
 
 	idle_transceiver(tregs);
-	if(bp->board_rev == 1) {
-		tregs->mgmt_pal = (MGMT_PAL_INT_MDIO |
-				   MGMT_PAL_EXT_MDIO |
-				   MGMT_PAL_DCLOCK);
-		garbage = tregs->mgmt_pal;
+	tregs->mgmt_pal = (MGMT_PAL_INT_MDIO |
+			   MGMT_PAL_EXT_MDIO |
+			   MGMT_PAL_DCLOCK);
+	garbage = tregs->mgmt_pal;
 
-		/* Only the bit for the present transceiver (internal or
-		 * external) will stick, set them both and see what stays.
-		 */
-		tregs->mgmt_pal = (MGMT_PAL_INT_MDIO |
-				   MGMT_PAL_EXT_MDIO);
-		garbage = tregs->mgmt_pal;
-		udelay(20);
+	/* Only the bit for the present transceiver (internal or
+	 * external) will stick, set them both and see what stays.
+	 */
+	tregs->mgmt_pal = (MGMT_PAL_INT_MDIO |
+			   MGMT_PAL_EXT_MDIO);
+	garbage = tregs->mgmt_pal;
+	udelay(20);
 
-		if(tregs->mgmt_pal & MGMT_PAL_EXT_MDIO) {
-			bp->tcvr_type = external;
-			tregs->tcvr_pal = ~(TCVR_PAL_EXTLBACK |
-					    TCVR_PAL_MSENSE |
-					    TCVR_PAL_LTENABLE);
-			garbage = tregs->tcvr_pal;
-		} else if(tregs->mgmt_pal & MGMT_PAL_INT_MDIO) {
-			bp->tcvr_type = internal;
-			tregs->tcvr_pal = ~(TCVR_PAL_SERIAL |
-					    TCVR_PAL_EXTLBACK |
-					    TCVR_PAL_MSENSE |
-					    TCVR_PAL_LTENABLE);
-			garbage = tregs->tcvr_pal;
-		} else {
-			printk("BIGMAC: AIEEE, neither internal nor "
-			       "external MDIO available!\n");
-			printk("BIGMAC: mgmt_pal[%08x] tcvr_pal[%08x]\n",
-			       tregs->mgmt_pal, tregs->tcvr_pal);
-		}
+	if(tregs->mgmt_pal & MGMT_PAL_EXT_MDIO) {
+		bp->tcvr_type = external;
+		tregs->tcvr_pal = ~(TCVR_PAL_EXTLBACK |
+				    TCVR_PAL_MSENSE |
+				    TCVR_PAL_LTENABLE);
+		garbage = tregs->tcvr_pal;
+	} else if(tregs->mgmt_pal & MGMT_PAL_INT_MDIO) {
+		bp->tcvr_type = internal;
+		tregs->tcvr_pal = ~(TCVR_PAL_SERIAL |
+				    TCVR_PAL_EXTLBACK |
+				    TCVR_PAL_MSENSE |
+				    TCVR_PAL_LTENABLE);
+		garbage = tregs->tcvr_pal;
 	} else {
-		/* XXX */
-		printk("BigMAC: Revision %d PAL board not supported.\n",
-		       bp->board_rev);
+		printk("BIGMAC: AIEEE, neither internal nor "
+		       "external MDIO available!\n");
+		printk("BIGMAC: mgmt_pal[%08x] tcvr_pal[%08x]\n",
+		       tregs->mgmt_pal, tregs->tcvr_pal);
 	}
 }
 
-static void bigmac_tcvr_setspeed(struct bigmac *bp)
+static int bigmac_init(struct bigmac *, int);
+
+static int try_next_permutation(struct bigmac *bp, struct bmac_tcvr *tregs)
 {
-	/* Set 10mb/s speed. */
-	bigmac_tcvr_write(bp, bp->tregs, BIGMAC_PHYREG_CTRL, 0);
-	bp->sw_pstat = bigmac_tcvr_read(bp, bp->tregs, BIGMAC_PHYREG_STAT);
-	bp->sw_pctrl = bigmac_tcvr_read(bp, bp->tregs, BIGMAC_PHYREG_CTRL);
-	if(!(bp->sw_pstat & PHY_STAT_LINK))
-		printk("bigmac_tcvr_setspeed: Link won't come up [%04x]\n",
-		       bp->sw_pstat);
+	if(bp->sw_bmcr & BMCR_SPEED100) {
+		int timeout;
+
+		/* Reset the PHY. */
+		bp->sw_bmcr	= (BMCR_ISOLATE | BMCR_PDOWN | BMCR_LOOPBACK);
+		bigmac_tcvr_write(bp, tregs, BIGMAC_BMCR, bp->sw_bmcr);
+		bp->sw_bmcr	= (BMCR_RESET);
+		bigmac_tcvr_write(bp, tregs, BIGMAC_BMCR, bp->sw_bmcr);
+
+		timeout = 64;
+		while(--timeout) {
+			bp->sw_bmcr = bigmac_tcvr_read(bp, tregs, BIGMAC_BMCR);
+			if((bp->sw_bmcr & BMCR_RESET) == 0)
+				break;
+			udelay(20);
+		}
+		if(timeout == 0)
+			printk("%s: PHY reset failed.\n", bp->dev->name);
+
+		bp->sw_bmcr = bigmac_tcvr_read(bp, tregs, BIGMAC_BMCR);
+
+		/* Now we try 10baseT. */
+		bp->sw_bmcr &= ~(BMCR_SPEED100);
+		bigmac_tcvr_write(bp, tregs, BIGMAC_BMCR, bp->sw_bmcr);
+		return 0;
+	}
+
+	/* We've tried them all. */
+	return -1;
+}
+
+static void bigmac_timer(unsigned long data)
+{
+	struct bigmac *bp = (struct bigmac *) data;
+	struct bmac_tcvr *tregs = bp->tregs;
+	int restart_timer = 0;
+
+	bp->timer_ticks++;
+	if(bp->timer_state == ltrywait) {
+		bp->sw_bmsr = bigmac_tcvr_read(bp, tregs, BIGMAC_BMSR);
+		bp->sw_bmcr = bigmac_tcvr_read(bp, tregs, BIGMAC_BMCR);
+		if(bp->sw_bmsr & BMSR_LSTATUS) {
+			printk("%s: Link is now up at %s.\n",
+			       bp->dev->name,
+			       (bp->sw_bmcr & BMCR_SPEED100) ?
+			       "100baseT" : "10baseT");
+			bp->timer_state = asleep;
+			restart_timer = 0;
+		} else {
+			if(bp->timer_ticks >= 4) {
+				int ret;
+
+				ret = try_next_permutation(bp, tregs);
+				if(ret == -1) {
+					printk("%s: Link down, cable problem?\n",
+					       bp->dev->name);
+					ret = bigmac_init(bp, 0);
+					if(ret) {
+						printk("%s: Error, cannot re-init the "
+						       "BigMAC.\n", bp->dev->name);
+					}
+					return;
+				}
+				bp->timer_ticks = 0;
+				restart_timer = 1;
+			} else {
+				restart_timer = 1;
+			}
+		}
+	} else {
+		/* Can't happens.... */
+		printk("%s: Aieee, link timer is asleep but we got one anyways!\n",
+		       bp->dev->name);
+		restart_timer = 0;
+		bp->timer_ticks = 0;
+		bp->timer_state = asleep; /* foo on you */
+	}
+
+	if(restart_timer != 0) {
+		bp->bigmac_timer.expires = jiffies + ((12 * HZ)/10); /* 1.2 sec. */
+		add_timer(&bp->bigmac_timer);
+	}
+}
+
+/* Well, really we just force the chip into 100baseT then
+ * 10baseT, each time checking for a link status.
+ */
+static void bigmac_begin_auto_negotiation(struct bigmac *bp)
+{
+	struct bmac_tcvr *tregs = bp->tregs;
+	int timeout;
+
+	/* Grab new software copies of PHY registers. */
+	bp->sw_bmsr	= bigmac_tcvr_read(bp, tregs, BIGMAC_BMSR);
+	bp->sw_bmcr	= bigmac_tcvr_read(bp, tregs, BIGMAC_BMCR);
+
+	/* Reset the PHY. */
+	bp->sw_bmcr	= (BMCR_ISOLATE | BMCR_PDOWN | BMCR_LOOPBACK);
+	bigmac_tcvr_write(bp, tregs, BIGMAC_BMCR, bp->sw_bmcr);
+	bp->sw_bmcr	= (BMCR_RESET);
+	bigmac_tcvr_write(bp, tregs, BIGMAC_BMCR, bp->sw_bmcr);
+
+	timeout = 64;
+	while(--timeout) {
+		bp->sw_bmcr = bigmac_tcvr_read(bp, tregs, BIGMAC_BMCR);
+		if((bp->sw_bmcr & BMCR_RESET) == 0)
+			break;
+		udelay(20);
+	}
+	if(timeout == 0)
+		printk("%s: PHY reset failed.\n", bp->dev->name);
+
+	bp->sw_bmcr = bigmac_tcvr_read(bp, tregs, BIGMAC_BMCR);
+
+	/* First we try 100baseT. */
+	bp->sw_bmcr |= BMCR_SPEED100;
+	bigmac_tcvr_write(bp, tregs, BIGMAC_BMCR, bp->sw_bmcr);
+
+	bp->timer_state = ltrywait;
+	bp->timer_ticks = 0;
+	bp->bigmac_timer.expires = jiffies + (12 * HZ) / 10;
+	bp->bigmac_timer.data = (unsigned long) bp;
+	bp->bigmac_timer.function = &bigmac_timer;
+	add_timer(&bp->bigmac_timer);
 }
 
 static int bigmac_init(struct bigmac *bp, int from_irq)
@@ -546,9 +655,8 @@ static int bigmac_init(struct bigmac *bp, int from_irq)
 #endif
 		bigmac_init_rings(bp, from_irq);
 
-	/* Initialize the PHY and set initial trial speed. */
+	/* Initialize the PHY. */
 	bigmac_tcvr_init(bp);
-	bigmac_tcvr_setspeed(bp);
 
 	/* Stop transmitter and receiver. */
 	bigmac_stop(bp);
@@ -604,6 +712,9 @@ static int bigmac_init(struct bigmac *bp, int from_irq)
 	/* Enable transmitter and receiver. */
 	bregs->tx_cfg |= BIGMAC_TXCFG_ENABLE;
 	bregs->rx_cfg |= BIGMAC_RXCFG_ENABLE;
+
+	/* Ok, start detecting link speed/duplex. */
+	bigmac_begin_auto_negotiation(bp);
 
 	/* Success. */
 	return 0;
@@ -852,10 +963,8 @@ static void bigmac_interrupt(int irq, void *dev_id, struct pt_regs *regs)
 
 	DIRQ(("bigmac_interrupt: "));
 
-	/* Latch status now. */
+	/* Latch status registers now. */
 	bmac_status = bp->creg->stat;
-
-	/* XXX This one really shouldn't be necessary... */
 	qec_status = bp->gregs->stat;
 
 	bp->dev->interrupt = 1;
@@ -885,10 +994,8 @@ static void sun4c_bigmac_interrupt(int irq, void *dev_id, struct pt_regs *regs)
 	struct bigmac *bp = (struct bigmac *) dev_id;
 	unsigned int qec_status, bmac_status;
 
-	/* Latch status now. */
+	/* Latch status registers now. */
 	bmac_status = bp->creg->stat;
-
-	/* XXX This one really shouldn't be necessary... */
 	qec_status = bp->gregs->stat;
 
 	bp->dev->interrupt = 1;
@@ -942,6 +1049,10 @@ static int bigmac_open(struct device *dev)
 static int bigmac_close(struct device *dev)
 {
 	struct bigmac *bp = (struct bigmac *) dev->priv;
+
+	del_timer(&bp->bigmac_timer);
+	bp->timer_state = asleep;
+	bp->timer_ticks = 0;
 
 	bigmac_stop(bp);
 	bigmac_clean_rings(bp);
@@ -1096,12 +1207,12 @@ static void bigmac_set_multicast(struct device *dev)
 	int i, j, bit, byte;
 	u32 crc, poly = CRC_POLYNOMIAL_LE;
 
-	/* Let the transmits drain. */
-	while(dev->tbusy)
-		schedule();
-
-	/* Lock out others. */
-	set_bit(0, (void *) &dev->tbusy);
+	/* Disable the receiver.  The bit self-clears when
+	 * the operation is complete.
+	 */
+	bregs->rx_cfg &= ~(BIGMAC_RXCFG_ENABLE);
+	while((bregs->rx_cfg & BIGMAC_RXCFG_ENABLE) != 0)
+		udelay(20);
 
 	if((dev->flags & IFF_ALLMULTI) || (dev->mc_count > 64)) {
 		bregs->htable0 = 0xffff;
@@ -1143,14 +1254,8 @@ static void bigmac_set_multicast(struct device *dev)
 		bregs->htable3 = hash_table[3];
 	}
 
-	/* XXX Is the BigMAC as stupid as the MACE and shuts down
-	 * XXX the receiver when we dork with the hash table or
-	 * XXX enable promisc mode?  Must check this out.
-	 */
+	/* Re-enable the receiver. */
 	bregs->rx_cfg |= BIGMAC_RXCFG_ENABLE;
-
-	/* Let us get going again. */
-	dev->tbusy = 0;
 }
 
 __initfunc(static int bigmac_ether_init(struct device *dev, struct linux_sbus_device *qec_sdev))
@@ -1335,6 +1440,7 @@ __initfunc(static int bigmac_ether_init(struct device *dev, struct linux_sbus_de
 		bp->sun4c_buffers = 0;
 
 	/* Init auto-negotiation timer state. */
+	init_timer(&bp->bigmac_timer);
 	bp->timer_state = asleep;
 	bp->timer_ticks = 0;
 

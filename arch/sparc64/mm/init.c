@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.112 1998-12-09 18:53:17 davem Exp $
+/*  $Id: init.c,v 1.113 1998-12-11 12:07:47 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -163,7 +163,7 @@ static unsigned long dvmaiosz __initdata = 0;
 
 __initfunc(void dvmaio_init(void))
 {
-	int i;
+	long i;
 	
 	if (!dvmaiobase) {
 		for (i = 0; sp_banks[i].num_bytes != 0; i++)
