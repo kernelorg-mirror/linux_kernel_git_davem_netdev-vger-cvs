@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_input.c,v 1.111 1998-04-19 14:12:46 freitag Exp $
+ * Version:	$Id: tcp_input.c,v 1.112 1998-04-19 16:42:18 freitag Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -1646,11 +1646,6 @@ static int prune_queue(struct sock *sk)
 			SOCK_DEBUG(sk, "prune_queue: hit acked data c=%x,%x,%x\n",
 				   tp->copied_seq, TCP_SKB_CB(skb)->end_seq,
 				   tp->last_ack_sent);
-			/* This is a fatal error, so make sure the user knows
-			 * about it.
-			 */
-			sk->err = ENOMEM; 
-			sk->error_report(sk);
 			return -1;
 		}
 		__skb_unlink(skb, skb->list);
