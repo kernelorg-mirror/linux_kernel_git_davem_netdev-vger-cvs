@@ -1,7 +1,7 @@
 /*
  * misc.c
  *
- * $Id: misc.c,v 1.54 1999/01/25 21:59:22 cort Exp $
+ * $Id: misc.c,v 1.55 1999/01/26 19:55:23 cort Exp $
  * 
  * Adapted for PowerPC by Gary Thomas
  *
@@ -46,7 +46,11 @@ char *end_avail;
  * save here and pass to the kernel (command line and board info).
  * On the MBX we grab some known memory holes to hold this information.
  */
-char cmd_preset[] = "console=tty0 console=ttyS0,9600n8";
+#if defined(CONFIG_SERIAL_CONSOLE)
+char cmd_preset[] = "console=ttyS0,9600n8";
+#else
+char cmd_preset[] = "";
+#endif
 char	cmd_buf[256];
 char	*cmd_line = cmd_buf;
 
@@ -360,7 +364,7 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
 	extern unsigned long start;
 	char *cp, ch;
 	unsigned long i, motorola_id = 0;
-	char is_motorola = 0;
+	char needs_reloc = 0;
 	BATU *u;
 	BATL *l;
 #if defined(CONFIG_MBX) || defined(CONFIG_KB)
@@ -484,12 +488,15 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
 	 */
 	
 	/* Determine if we have a Motorola board */
+#ifndef CONFIG_MBX
 	motorola_id = *(unsigned long *)0xfef80400 >> 24;
 	if ((motorola_id > 0xfa) || (motorola_id < 0xff))
-		is_motorola = 1;
-
+		needs_reloc = 1;
+#else
+	needs_reloc = 0;
+#endif	
 	if ( (( (unsigned long)zimage_start <= 0x01000000 ) && initrd_start)
-		|| is_motorola)
+		|| needs_reloc)
 	{
 		memcpy ((void *)PAGE_ALIGN(-PAGE_SIZE+(unsigned long)end_avail-zimage_size),
 			(void *)zimage_start, zimage_size );	
@@ -516,7 +523,7 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
 		 * max ram is.
 		 * -- Cort
 		 */
-		if (is_motorola)
+		if (needs_reloc)
 		{
 			memcpy ((void *)PAGE_ALIGN(-PAGE_SIZE+
 				(unsigned long)end_avail-INITRD_SIZE),
