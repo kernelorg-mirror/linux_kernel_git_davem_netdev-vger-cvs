@@ -57,10 +57,8 @@ struct fb_info_cgfourteen {
 	int mode;
 };
 struct fb_info_p9100 {
-	struct p9100_ctrl_system *ctrl_system;
-	struct p9100_ctrl_video *ctrl_video;
-	struct p9100_ctrl_vram *ctrl_vram;
-	struct p9100_ctrl_ramdac *ctrl_ramdac;
+	struct p9100_ctrl *ctrl;
+	volatile u32 *fbmem;
 };
 
 struct cg_cursor {
@@ -141,6 +139,7 @@ extern char *tcxfb_init(struct fb_info_sbusfb *);
 extern char *leofb_init(struct fb_info_sbusfb *);
 extern char *bwtwofb_init(struct fb_info_sbusfb *);
 extern char *cgfourteenfb_init(struct fb_info_sbusfb *);
+extern char *p9100fb_init(struct fb_info_sbusfb *);
 
 #define sbusfbinfod(disp) ((struct fb_info_sbusfb *)(disp->fb_info))
 #define sbusfbinfo(info) ((struct fb_info_sbusfb *)(info))
