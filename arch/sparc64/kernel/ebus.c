@@ -1,4 +1,4 @@
-/* $Id: ebus.c,v 1.19 1998-01-23 08:51:33 jj Exp $
+/* $Id: ebus.c,v 1.20 1998-02-07 08:25:42 ecd Exp $
  * ebus.c: PCI to EBus bridge device.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -202,11 +202,7 @@ __initfunc(unsigned long ebus_init(unsigned long memory_start,
 	if (!pcibios_present())
 		return memory_start;
 
-	for (pdev = pci_devices; pdev; pdev = pdev->next) {
-		if ((pdev->vendor == PCI_VENDOR_ID_SUN) &&
-		    (pdev->device == PCI_DEVICE_ID_SUN_EBUS))
-			break;
-	}
+	pdev = pci_find_device(PCI_VENDOR_ID_SUN, PCI_DEVICE_ID_SUN_EBUS, 0);
 	if (!pdev) {
 		printk("ebus: No EBus's found.\n");
 #ifdef PROM_DEBUG
@@ -312,11 +308,8 @@ __initfunc(unsigned long ebus_init(unsigned long memory_start,
 		}
 
 	next_ebus:
-		for (pdev = pdev->next; pdev; pdev = pdev->next) {
-			if ((pdev->vendor == PCI_VENDOR_ID_SUN) &&
-			    (pdev->device == PCI_DEVICE_ID_SUN_EBUS))
-				break;
-		}
+		pdev = pci_find_device(PCI_VENDOR_ID_SUN,
+				       PCI_DEVICE_ID_SUN_EBUS, pdev);
 		if (!pdev)
 			break;
 

@@ -1,4 +1,4 @@
-/* $Id: psycho.c,v 1.32 1998-02-06 19:51:23 mj Exp $
+/* $Id: psycho.c,v 1.33 1998-02-07 08:25:44 ecd Exp $
  * psycho.c: Ultra/AX U2P PCI controller support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caipfs.rutgers.edu)
@@ -8,6 +8,7 @@
 #include <linux/config.h>
 #include <linux/kernel.h>
 #include <linux/types.h>
+#include <linux/init.h>
 
 #include <asm/ebus.h>
 #include <asm/sbus.h> /* for sanity check... */

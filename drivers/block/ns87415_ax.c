@@ -1,4 +1,4 @@
-/* $Id: ns87415_ax.c,v 1.1 1998-01-10 19:05:20 ecd Exp $
+/* $Id: ns87415_ax.c,v 1.2 1998-02-07 08:25:50 ecd Exp $
  * ns87415_ax.c: National Semiconductor 87415 PCI EIDE controller support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -12,7 +12,6 @@
 #include <linux/blkdev.h>
 #include <linux/hdreg.h>
 #include <linux/pci.h>
-#include <linux/bios32.h>
 
 #include <asm/io.h>
 #include <asm/dma.h>
@@ -454,24 +453,15 @@ void sparc64_ide_probe(void)
 }
 
 static void
-ide_init_ns87415_ax(byte bus, byte fn)
+ide_init_ns87415_ax(struct pci_dev *pdev)
 {
 	static unsigned long dma_table = 0;
-	struct pci_dev *pdev;
 	unsigned int ide_control;
 	unsigned short pci_command;
 	unsigned char pfsz;
 
-	for(pdev = pci_devices; pdev; pdev = pdev->next) {
-		if(pdev->devfn == fn && pdev->bus->number == bus)
-			break;
-	}
-	if(!pdev) {
-		printk("ide_init_ns87415_ax: Aieee, cannot find pdev for ns87415_ax.\n");
-		prom_halt();
-	}
-	sparc64_ide_pcibus = bus;
-	sparc64_ide_pcidevfn = fn;
+	sparc64_ide_pcibus = pdev->bus->number;
+	sparc64_ide_pcidevfn = pdev->devfn;
 
 	pcibios_read_config_dword(sparc64_ide_pcibus,
 				  sparc64_ide_pcidevfn,
@@ -544,8 +534,12 @@ ide_init_ns87415_ax(byte bus, byte fn)
 void
 ide_probe_for_ns87415_ax(void)
 {
-	byte index, bus, fn;
+	struct pci_dev *pdev;
 
-	for (index = 0; !pcibios_find_device(PCI_VENDOR_ID_NS, PCI_DEVICE_ID_NS_87415, index, &bus, &fn); ++index)
-		ide_init_ns87415_ax(bus, fn);
+	pdev = pci_find_device(PCI_VENDOR_ID_NS, PCI_DEVICE_ID_NS_87415, 0);
+	while (pdev) {
+		ide_init_ns87415_ax(pdev);
+		pdev = pci_find_device(PCI_VENDOR_ID_NS,
+				       PCI_DEVICE_ID_NS_87415, pdev);
+	}
 }
