@@ -227,7 +227,7 @@ void setup_arch(char **cmdline_p,
 	prom_setsync(prom_sync_me);
 
 	/* Due to stack alignment restrictions and assumptions... */
-	init_task.mm[0].mmap->vm_page_prot = PAGE_SHARED;
+	init_task.mm->mmap->vm_page_prot = PAGE_SHARED;
 
 	*memory_end_p = (end_of_phys_memory + PAGE_OFFSET);
 }
