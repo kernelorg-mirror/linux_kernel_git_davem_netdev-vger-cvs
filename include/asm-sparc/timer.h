@@ -49,5 +49,5 @@ struct sparc_clock_info {
 #define TIMER_PHYSADDR   0xf3000000
 
 /* YUCK YUCK YUCK, grrr... */
-#define  TIMER_STRUCT  ((struct sparc_timer_info *)((struct sparc_clock_info *) TIMER_VADDR))
+#define  TIMER_STRUCT  ((volatile struct sparc_timer_info *)((struct sparc_clock_info *) TIMER_VADDR))
 
