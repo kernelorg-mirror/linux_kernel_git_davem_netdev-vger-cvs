@@ -1,7 +1,7 @@
 /*
  *  arch/ppc/kernel/head.S
  *
- *  $Id: head.S,v 1.122 1999/03/18 04:15:38 cort Exp $
+ *  $Id: head.S,v 1.123 1999/03/21 04:10:01 cort Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -414,11 +414,8 @@ turn_on_mmu:
  * pointer, although the SysV ABI says it shouldn't.  To cope with
  * this, we leave this much untouched space on the stack on exception
  * entry.
- *
- * I changes this to 224 as suggested for coping with SheepShaver
- * needing this for the macos 'red area' under the stack. -- Cort
  */
-#define STACK_UNDERHEAD	224
+#define STACK_UNDERHEAD	0
 	
 /*
  * Exception entry code.  This code runs with address translation
