@@ -1,4 +1,4 @@
-/* $Id: irq.c,v 1.64 1998-10-13 09:07:47 davem Exp $
+/* $Id: irq.c,v 1.65 1998-10-13 14:03:43 davem Exp $
  * irq.c: UltraSparc IRQ handling/init/registry.
  *
  * Copyright (C) 1997  David S. Miller  (davem@caip.rutgers.edu)
@@ -1028,12 +1028,15 @@ void init_timers(void (*cfunc)(int, void *, struct pt_regs *),
 /* Called from smp_commence, when we know how many cpus are in the system
  * and can have device IRQ's directed at them.
  */
+/* #define SMP_IRQ_VERBOSE */
 void distribute_irqs(void)
 {
 	unsigned long flags;
 	int cpu, level;
 
+#ifdef SMP_IRQ_VERBOSE
 	printk("SMP: redistributing interrupts...\n");
+#endif
 	save_and_cli(flags);
 	cpu = 0;
 	for(level = 0; level < NR_IRQS; level++) {
@@ -1049,11 +1052,13 @@ void distribute_irqs(void)
 				val = *imap;
 				*imap = SYSIO_IMAP_VALID | (tid & SYSIO_IMAP_TID);
 
+#ifdef SMP_IRQ_VERBOSE
 				printk("SMP: Redirecting IGN[%x] INO[%x] "
 				       "to cpu %d [%s]\n",
 				       (val & SYSIO_IMAP_IGN) >> 6,
 				       (val & SYSIO_IMAP_INO), cpu,
 				       p->name);
+#endif
 
 				cpu++;
 				if (cpu >= NR_CPUS || __cpu_logical_map[cpu] == -1)

@@ -1,4 +1,4 @@
-/* $Id: sparc64_ksyms.c,v 1.46 1998-10-11 06:58:16 davem Exp $
+/* $Id: sparc64_ksyms.c,v 1.47 1998-10-13 14:03:39 davem Exp $
  * arch/sparc64/kernel/sparc64_ksyms.c: Sparc64 specific ksyms support.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -90,6 +90,8 @@ extern void dump_thread(struct pt_regs *, struct user *);
 
 #ifdef __SMP__
 extern spinlock_t scheduler_lock;
+extern spinlock_t kernel_flag;
+extern int smp_num_cpus;
 #ifdef SPIN_LOCK_DEBUG
 extern void _do_spin_lock (spinlock_t *lock, char *str);
 extern void _do_spin_unlock (spinlock_t *lock);
@@ -116,6 +118,7 @@ __attribute__((section("__ksymtab"))) =				\
 #ifdef __SMP__
 /* Kernel wide locking */
 EXPORT_SYMBOL(scheduler_lock);
+EXPORT_SYMBOL(kernel_flag);
 
 /* Software-IRQ BH locking */
 EXPORT_SYMBOL(global_bh_lock);
@@ -134,6 +137,9 @@ EXPORT_SYMBOL_PRIVATE(global_restore_flags);
 
 /* Per-CPU information table */
 EXPORT_SYMBOL(cpu_data);
+
+/* Misc SMP information */
+EXPORT_SYMBOL(smp_num_cpus);
 
 /* Spinlock debugging library, optional. */
 #ifdef SPIN_LOCK_DEBUG

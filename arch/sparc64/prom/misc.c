@@ -1,4 +1,4 @@
-/* $Id: misc.c,v 1.12 1998-10-10 08:27:42 ecd Exp $
+/* $Id: misc.c,v 1.13 1998-10-13 14:03:49 davem Exp $
  * misc.c:  Miscellaneous prom functions that don't belong
  *          anywhere else.
  *
@@ -49,9 +49,9 @@ prom_cmdline(void)
 	if(!serial_console && prom_palette)
 		prom_palette (1);
 #endif
-	save_flags(flags); cli();
+	__save_and_cli(flags);
 	p1275_cmd ("enter", P1275_INOUT(0,0));
-	restore_flags(flags);
+	__restore_flags(flags);
 #ifdef CONFIG_SUN_CONSOLE
 	if(!serial_console && prom_palette)
 		prom_palette (0);

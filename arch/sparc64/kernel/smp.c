@@ -448,7 +448,7 @@ local_flush_and_out:
 }
 
 /* CPU capture. */
-#define CAPTURE_DEBUG
+/* #define CAPTURE_DEBUG */
 extern unsigned long xcall_capture;
 
 static atomic_t smp_capture_depth = ATOMIC_INIT(0);
@@ -457,37 +457,42 @@ static unsigned long penguins_are_doing_time = 0;
 
 void smp_capture(void)
 {
-	int result = atomic_add_return(1, &smp_capture_depth);
+	if (smp_processors_ready) {
+		int result = atomic_add_return(1, &smp_capture_depth);
 
-	membar("#StoreStore | #LoadStore");
-	if(result == 1) {
-		int ncpus = smp_num_cpus;
-
-#ifdef CAPTURE_DEBUG
-		printk("CPU[%d]: Sending penguins to jail...", smp_processor_id());
-#endif
-		penguins_are_doing_time = 1;
 		membar("#StoreStore | #LoadStore");
-		atomic_inc(&smp_capture_registry);
-		smp_cross_call(&xcall_capture, 0, 0, 0);
-		while(atomic_read(&smp_capture_registry) != ncpus)
-			membar("#LoadLoad");
+		if(result == 1) {
+			int ncpus = smp_num_cpus;
+
 #ifdef CAPTURE_DEBUG
-		printk("done\n");
+			printk("CPU[%d]: Sending penguins to jail...",
+			       smp_processor_id());
 #endif
+			penguins_are_doing_time = 1;
+			membar("#StoreStore | #LoadStore");
+			atomic_inc(&smp_capture_registry);
+			smp_cross_call(&xcall_capture, 0, 0, 0);
+			while(atomic_read(&smp_capture_registry) != ncpus)
+				membar("#LoadLoad");
+#ifdef CAPTURE_DEBUG
+			printk("done\n");
+#endif
+		}
 	}
 }
 
 void smp_release(void)
 {
-	if(atomic_dec_and_test(&smp_capture_depth)) {
+	if(smp_processors_ready) {
+		if(atomic_dec_and_test(&smp_capture_depth)) {
 #ifdef CAPTURE_DEBUG
-		printk("CPU[%d]: Giving pardon to imprisoned penguins\n",
-		       smp_processor_id());
+			printk("CPU[%d]: Giving pardon to imprisoned penguins\n",
+			       smp_processor_id());
 #endif
-		penguins_are_doing_time = 0;
-		membar("#StoreStore | #StoreLoad");
-		atomic_dec(&smp_capture_registry);
+			penguins_are_doing_time = 0;
+			membar("#StoreStore | #StoreLoad");
+			atomic_dec(&smp_capture_registry);
+		}
 	}
 }
 

@@ -1,4 +1,4 @@
-/* $Id: p1275.c,v 1.14 1998-10-06 20:55:55 ecd Exp $
+/* $Id: p1275.c,v 1.15 1998-10-13 14:03:47 davem Exp $
  * p1275.c: Sun IEEE 1275 PROM low level interface routines
  *
  * Copyright (C) 1996,1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -15,6 +15,7 @@
 #include <asm/system.h>
 #include <asm/spitfire.h>
 #include <asm/pstate.h>
+#include <asm/spinlock.h>
 
 struct {
 	long prom_callback;			/* 0x00 */
@@ -246,6 +247,49 @@ void prom_cif_callback(void)
 	" : : "r" (&p1275buf), "i" (PSTATE_PRIV));
 }
 
+/* We need some SMP protection here.  But be careful as
+ * prom callback code can call into here too, this is why
+ * the counter is needed.  -DaveM
+ */
+static int prom_entry_depth = 0;
+#ifdef __SMP__
+static spinlock_t prom_entry_lock = SPIN_LOCK_UNLOCKED;
+extern void smp_capture(void);
+extern void smp_release(void);
+#endif
+
+static __inline__ unsigned long prom_get_lock(void)
+{
+	unsigned long flags;
+
+	__save_and_cli(flags);
+	if (prom_entry_depth == 0) {
+		spin_lock(&prom_entry_lock);
+
+#if 1 /* DEBUGGING */
+		if (prom_entry_depth != 0)
+			panic("prom_get_lock");
+#endif
+#ifdef __SMP__
+		smp_capture();
+#endif
+	}
+	prom_entry_depth++;
+
+	return flags;
+}
+
+static __inline__ void prom_release_lock(unsigned long flags)
+{
+	if (--prom_entry_depth == 0) {
+#ifdef __SMP__
+		smp_release();
+#endif
+		spin_unlock(&prom_entry_lock);
+	}
+	__restore_flags(flags);
+}
+
 long p1275_cmd (char *service, long fmt, ...)
 {
 	char *p, *q;
@@ -256,12 +300,14 @@ long p1275_cmd (char *service, long fmt, ...)
 	long ctx = 0;
 	
 	p = p1275buf.prom_buffer;
-	__save_and_cli(flags);
 	ctx = spitfire_get_primary_context ();
 	if (ctx) {
 		flushw_user ();
 		spitfire_set_primary_context (0);
 	}
+
+	flags = prom_get_lock();
+
 	p1275buf.prom_args[0] = (unsigned long)p;		/* service */
 	strcpy (p, service);
 	p = (char *)(((long)(strchr (p, 0) + 8)) & ~7);
@@ -348,10 +394,11 @@ long p1275_cmd (char *service, long fmt, ...)
 	va_end(list);
 	x = p1275buf.prom_args [nargs + 3];
 
+	prom_release_lock(flags);
+
 	if (ctx)
 		spitfire_set_primary_context (ctx);
 
-	__restore_flags(flags);
 	return x;
 }
 

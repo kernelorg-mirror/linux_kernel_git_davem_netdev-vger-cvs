@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.78 1998-10-13 09:07:45 davem Exp $
+/*  $Id: process.c,v 1.79 1998-10-13 14:03:42 davem Exp $
  *  arch/sparc64/kernel/process.c
  *
  *  Copyright (C) 1995, 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -414,18 +414,14 @@ void flush_thread(void)
 	/* Now, this task is no longer a kernel thread. */
 	current->tss.current_ds = USER_DS;
 	if(current->tss.flags & SPARC_FLAG_KTHREAD) {
-		extern spinlock_t scheduler_lock;
-
 		current->tss.flags &= ~SPARC_FLAG_KTHREAD;
 
 		/* exec_mmap() set context to NO_CONTEXT, here is
 		 * where we grab a new one.
 		 */
-		spin_lock(&scheduler_lock);
 		current->mm->cpu_vm_mask = 0;
 		activate_context(current);
 		current->mm->cpu_vm_mask = (1UL<<smp_processor_id());
-		spin_unlock(&scheduler_lock);
 	}
 	if (current->tss.flags & SPARC_FLAG_32BIT)
 		__asm__ __volatile__("stxa %%g0, [%0] %1"
