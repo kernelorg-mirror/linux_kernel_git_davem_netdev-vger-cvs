@@ -449,9 +449,6 @@ static void (DEVICE_REQUEST)(void);
 
 #endif /* !defined(IDE_DRIVER) */
 
-int end_that_request_first( struct request *req, int uptodate, char *name );
-void end_that_request_last( struct request *req );
-
 #ifdef IDE_DRIVER
 void ide_end_request(byte uptodate, ide_hwgroup_t *hwgroup);
 #endif
