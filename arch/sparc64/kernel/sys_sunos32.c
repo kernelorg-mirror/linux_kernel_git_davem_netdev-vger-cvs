@@ -1,4 +1,4 @@
-/* $Id: sys_sunos32.c,v 1.14 1998-05-11 08:39:25 davem Exp $
+/* $Id: sys_sunos32.c,v 1.15 1998-05-24 02:53:50 davem Exp $
  * sys_sunos32.c: SunOS binary compatability layer on sparc64.
  *
  * Copyright (C) 1995, 1996, 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -257,12 +257,12 @@ asmlinkage void sunos_madvise(u32 address, u32 len, u32 strategy)
  * *or* the passed base address is not aligned on a page boundary you
  * get an error.
  */
-asmlinkage int sunos_mincore(u32 addr, u32 len, u32 u_array)
+asmlinkage int sunos_mincore(u32 __addr, u32 len, u32 u_array)
 {
 	pgd_t *pgdp;
 	pmd_t *pmdp;
 	pte_t *ptep;
-	unsigned long limit;
+	unsigned long limit, addr = (unsigned long)__addr;
 	int num_pages, pnum, retval = -EINVAL;
 	char *array = (char *)A(u_array);
 

@@ -1,4 +1,4 @@
-/* $Id: string.h,v 1.8 1997-11-19 07:57:50 jj Exp $
+/* $Id: string.h,v 1.9 1998-05-24 02:54:04 davem Exp $
  * string.h: External definitions for optimized assembly string
  *           routines for the Linux Kernel.
  *
@@ -67,13 +67,19 @@ extern inline void *__nonconstant_memcpy(void *to, const void *from, __kernel_si
 
 extern inline void *__constant_c_and_count_memset(void *s, char c, __kernel_size_t count)
 {
-	extern void *__bzero_1page(void *);
 	extern __kernel_size_t __bzero(void *, __kernel_size_t);
 
 	if(!c) {
-		if (count == 8192)
-			__bzero_1page(s);
-		else
+		if (count == 8192) {
+			register unsigned long buf asm("g2");
+			buf = (unsigned long) s;
+			__asm__ __volatile__("mov	%%o7, %%g7\n\t"
+					     "call	__bzero_1page\n\t"
+					     " nop"
+					     : /* no outputs */
+					     : "r" (buf)
+					     : "g1", "g2", "g7");
+		} else
 			__bzero(s, count);
 	} else {
 		__memset(s, c, count);

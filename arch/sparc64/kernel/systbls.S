@@ -1,4 +1,4 @@
-/* $Id: systbls.S,v 1.44 1998-05-15 17:00:28 davem Exp $
+/* $Id: systbls.S,v 1.45 1998-05-24 02:53:52 davem Exp $
  * systbls.S: System call entry point tables for OS compatibility.
  *            The native Linux system call table lives here also.
  *
@@ -17,7 +17,7 @@
 
 	.globl sys_call_table32
 sys_call_table32:
-/*0*/	.word sys_setup, sys_exit, sys_fork, sys_read, sys_write
+/*0*/	.word sys_setup, sparc_exit, sys_fork, sys_read, sys_write
 /*5*/	.word sys_open, sys_close, sys32_wait4, sys_creat, sys_link
 /*10*/  .word sys_unlink, sunos_execv, sys_chdir, sys32_xstat, sys32_mknod
 /*15*/	.word sys32_chmod, sys32_lchown, sparc_brk, sys_xmknod, sys32_lseek
@@ -76,7 +76,7 @@ sys_call_table32:
 	.globl sys_call_table64, sys_call_table
 sys_call_table64:
 sys_call_table:
-/*0*/	.word sys_setup, sys_exit, sys_fork, sys_read, sys_write
+/*0*/	.word sys_setup, sparc_exit, sys_fork, sys_read, sys_write
 /*5*/	.word sys_open, sys_close, sys_wait4, sys_creat, sys_link
 /*10*/  .word sys_unlink, sunos_execv, sys_chdir, sys_xstat, sys_mknod
 /*15*/	.word sys_chmod, sys_lchown, sparc_brk, sys_xmknod, sys_lseek
@@ -134,7 +134,7 @@ sys_call_table:
 	.align 1024
 	.globl sunos_sys_table
 sunos_sys_table:
-/*0*/	.word sunos_indir, sys_exit, sys_fork
+/*0*/	.word sunos_indir, sparc_exit, sys_fork
 	.word sunos_read, sunos_write, sunos_open
 	.word sys_close, sunos_wait4, sys_creat
 	.word sys_link, sys_unlink, sunos_execv

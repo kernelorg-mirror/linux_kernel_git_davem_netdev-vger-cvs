@@ -1,4 +1,4 @@
-/* $Id: VIScopy.S,v 1.16 1998-05-13 15:51:11 jj Exp $
+/* $Id: VIScopy.S,v 1.17 1998-05-24 02:53:55 davem Exp $
  * VIScopy.S: High speed copy operations utilizing the UltraSparc
  *            Visual Instruction Set.
  *
@@ -298,10 +298,6 @@
 
 		.globl			__memcpy_entry
 		.type			__memcpy_entry,@function
-
-		.globl			copy_page
-		.type			copy_page,@function
-
 memcpy_private:
 __memcpy:
 memcpy:		mov		ASI_BLK_P, asi_src		! IEU0	Group
@@ -309,12 +305,6 @@ memcpy:		mov		ASI_BLK_P, asi_src		! IEU0	Group
 		 mov		ASI_BLK_P, asi_dest		! IEU1
 		retl
 		 clr		%o0
-
-copy_page:	wr		%g0, FPRS_FEF, %fprs		! FPU	Group
-		sethi		%hi(8192), %o2			! IEU0	Group
-		mov		ASI_BLK_P, asi_src		! IEU1
-		b,pt		%xcc, dest_is_64byte_aligned	! CTI
-		 mov		ASI_BLK_P, asi_dest		! IEU0	Group
 
 		.align			32
 		.globl			__copy_from_user

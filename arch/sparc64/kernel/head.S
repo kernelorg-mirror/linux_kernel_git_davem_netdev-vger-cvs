@@ -1,4 +1,4 @@
-/* $Id: head.S,v 1.50 1998-05-11 06:23:34 davem Exp $
+/* $Id: head.S,v 1.51 1998-05-24 02:53:48 davem Exp $
  * head.S: Initial boot code for the Sparc64 port of Linux.
  *
  * Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -357,6 +357,9 @@ setup_tba:
 #else /* Spitfire/Blackbird */
 #define VPTE_BASE		0xfffffffe00000000
 #endif
+	mov	TSB_REG, %g1
+	stxa	%g0, [%g1] ASI_DMMU
+	membar	#Sync
 	mov	TLB_SFSR, %g1
 	sethi	%uhi(KERN_HIGHBITS), %g2
 	or	%g2, %ulo(KERN_HIGHBITS), %g2

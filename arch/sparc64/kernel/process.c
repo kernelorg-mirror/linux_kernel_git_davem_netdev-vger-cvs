@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.55 1998-05-16 22:54:21 davem Exp $
+/*  $Id: process.c,v 1.56 1998-05-24 02:53:49 davem Exp $
  *  arch/sparc64/kernel/process.c
  *
  *  Copyright (C) 1995, 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -600,8 +600,9 @@ int copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 	stack_offset = (((PAGE_SIZE << 1) -
 			((sizeof(unsigned int)*64) + (2*sizeof(unsigned long)))) &
 		~(64 - 1)) - (TRACEREG_SZ+REGWIN_SZ);
-	tframe_size = (TRACEREG_SZ + REGWIN_SZ) +
-		(sizeof(unsigned int) * 64) + (2 * sizeof(unsigned long));
+	tframe_size = (TRACEREG_SZ + REGWIN_SZ);
+	if(current->tss.flags & SPARC_FLAG_USEDFPU)
+		tframe_size += (sizeof(unsigned int) * 64) + (2 * sizeof(unsigned long));
 	child_trap_frame = ((char *)p) + stack_offset;
 	memcpy(child_trap_frame, (((struct reg_window *)regs)-1), tframe_size);
 	p->tss.ksp = ((unsigned long) child_trap_frame) - STACK_BIAS;
