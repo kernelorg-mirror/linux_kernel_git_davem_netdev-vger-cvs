@@ -493,12 +493,15 @@ dirty_page_rescan:
 			page_cache_release(page);
 
 			/* And re-start the thing.. */
-			spin_lock(&pagemap_lru_lock);
-			if (result != 1)
+			if (result != 1) {
+				spin_lock(&pagemap_lru_lock);
 				continue;
-			/* writepage refused to do anything */
-			set_page_dirty(page);
-			goto page_active;
+			} else {
+				/* writepage refused to do anything */
+				set_page_dirty(page);
+				spin_lock(&pagemap_lru_lock);
+				goto page_active;
+			}
 		}
 
 		/*
