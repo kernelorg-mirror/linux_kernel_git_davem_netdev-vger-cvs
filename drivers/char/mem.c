@@ -35,6 +35,9 @@ void isdn_init(void);
 #ifdef CONFIG_PCWATCHDOG
 void pcwatchdog_init(void);
 #endif
+#ifdef CONFIG_FB
+extern void fbmem_init(void);
+#endif
 #ifdef CONFIG_PMAC
 extern void adbdev_init(void);
 #endif
@@ -550,6 +553,9 @@ __initfunc(int chr_dev_init(void))
 #endif
 #ifdef CONFIG_FTAPE
 	ftape_init();
+#endif
+#ifdef CONFIG_FB
+	fbmem_init();
 #endif
 #ifdef CONFIG_PMAC
 	adbdev_init();
