@@ -399,6 +399,11 @@ __initfunc(void offb_init(void))
 		continue;
 	    }
 	    address = (u_long)dp->addrs[i].address;
+
+		/* kludge for valkyrie */
+	    if (strcmp(dp->name, "valkyrie") == 0) 
+			address += 0x1000;
+
 	}
 	fix->smem_start = (char *)address;
 	fix->type = FB_TYPE_PACKED_PIXELS;

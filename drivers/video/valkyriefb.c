@@ -65,6 +65,7 @@
 
 #include "valkyriefb.h"
 
+
 static int default_vmode = VMODE_NVRAM;
 static int default_cmode = CMODE_NVRAM;
 
@@ -87,7 +88,7 @@ struct fb_info_valkyrie {
 	struct display			disp;
 	struct fb_par_valkyrie		par;
 	struct {
-		__u8 red, green, blue;
+	    __u8 red, green, blue;
 	}			palette[256];
 	
 	struct cmap_regs	*cmap_regs;
@@ -111,6 +112,7 @@ struct fb_info_valkyrie {
  */
 void valkyriefb_init(void);
 void valkyrie_of_init(struct device_node *dp);
+void valkyriefb_setup(char *options, int *ints);
 
 static int valkyrie_open(struct fb_info *info, int user);
 static int valkyrie_release(struct fb_info *info, int user);
@@ -133,8 +135,7 @@ static int read_valkyrie_sense(struct fb_info_valkyrie *p);
 static inline int valkyrie_vram_reqd(int video_mode, int color_mode);
 static void set_valkyrie_clock(unsigned char *params);
 static void valkyrie_set_par(const struct fb_par_valkyrie *p, struct fb_info_valkyrie *info);
-static void valkyrie_par_to_all(struct fb_info_valkyrie *p, int init);
-static inline void valkyrie_par_to_var(struct fb_par_valkyrie *par, struct fb_var_screeninfo *var);
+static inline int valkyrie_par_to_var(struct fb_par_valkyrie *par, struct fb_var_screeninfo *var);
 static int valkyrie_var_to_par(struct fb_var_screeninfo *var,
 	struct fb_par_valkyrie *par, const struct fb_info *fb_info);
 
@@ -379,9 +380,10 @@ static int valkyriefb_getcolreg(u_int regno, u_int *red, u_int *green,
 
 	if (regno > 255)
 		return 1;
-	*red = (p->palette[regno].red<<8) || p->palette[regno].red;
-	*green = (p->palette[regno].green<<8) || p->palette[regno].green;
-	*blue = (p->palette[regno].blue<<8) || p->palette[regno].blue;
+	*red = (p->palette[regno].red<<8) | p->palette[regno].red;
+	*green = (p->palette[regno].green<<8) | p->palette[regno].green;
+	*blue = (p->palette[regno].blue<<8) | p->palette[regno].blue;
+
 	return 0;
 }
 
@@ -389,6 +391,8 @@ static int valkyriefb_setcolreg(u_int regno, u_int red, u_int green, u_int blue,
 			     u_int transp, struct fb_info *info)
 {
 	struct fb_info_valkyrie *p = (struct fb_info_valkyrie *) info;
+	volatile struct cmap_regs *cmap_regs = p->cmap_regs;
+
 
 	if (regno > 255)
 		return 1;
@@ -403,13 +407,13 @@ static int valkyriefb_setcolreg(u_int regno, u_int red, u_int green, u_int blue,
 	out_8(&p->cmap_regs->addr, regno);
 	udelay(1);
 	/* send one color channel at a time */
-	out_8(&p->cmap_regs->lut, red);
-	out_8(&p->cmap_regs->lut, green);
-	out_8(&p->cmap_regs->lut, blue);
+	out_8(&cmap_regs->lut, red);
+	out_8(&cmap_regs->lut, green);
+	out_8(&cmap_regs->lut, blue);
 
 	if (regno < 16) {
 #ifdef FBCON_HAS_CFB16
-#if 1
+#if 0
 		red >>= 3;
 		green >>= 3;
 		blue >>= 3;
@@ -468,65 +472,74 @@ static void set_valkyrie_clock(unsigned char *params)
 __initfunc(static void init_valkyrie(struct fb_info_valkyrie *p))
 {
 	struct fb_par_valkyrie *par = &p->par;
+	struct fb_var_screeninfo var;
+	int j, k;
 
 	p->sense = read_valkyrie_sense(p);
 	printk("Monitor sense value = 0x%x, ", p->sense);
 
 	/* Try to pick a video mode out of NVRAM if we have one. */
 	if (default_vmode == VMODE_NVRAM) {
-		par->vmode = nvram_read_byte(NV_VMODE);
-		if (par->vmode <= 0
-		 || par->vmode > VMODE_MAX
-		 || !valkyrie_reg_init[par->vmode - 1])
-			par->vmode = VMODE_CHOOSE;
+		default_vmode = nvram_read_byte(NV_VMODE);
+		if (default_vmode <= 0
+		 || default_vmode > VMODE_MAX
+		 || !valkyrie_reg_init[default_vmode - 1])
+			default_vmode = VMODE_CHOOSE;
 	}
-	else {
-		par->vmode = default_vmode;
-	}
-	if (par->vmode == VMODE_CHOOSE)
-		par->vmode = mac_map_monitor_sense(p->sense);
-	if (!valkyrie_reg_init[par->vmode - 1])
-		par->vmode = VMODE_640_480_67;
-
+	if (default_vmode == VMODE_CHOOSE)
+		default_vmode = mac_map_monitor_sense(p->sense);
+	if (!valkyrie_reg_init[default_vmode - 1])
+		default_vmode = VMODE_640_480_67;
 	if (default_cmode == CMODE_NVRAM)
-		par->cmode = nvram_read_byte(NV_CMODE);
-	else
-		par->cmode = default_cmode;
+		default_cmode = nvram_read_byte(NV_CMODE);
 
 	/*
 	 * Reduce the pixel size if we don't have enough VRAM or bandwitdh.
 	 */
-	if (par->cmode < CMODE_8
-	 || par->cmode > CMODE_16
-	 || valkyrie_reg_init[par->vmode-1]->pitch[par->cmode] == 0
-	 || valkyrie_vram_reqd(par->vmode, par->cmode) > p->total_vram)
-		par->cmode = CMODE_8;
+	if (default_cmode < CMODE_8
+	 || default_cmode > CMODE_16
+	 || valkyrie_reg_init[default_vmode-1]->pitch[default_cmode] == 0
+	 || valkyrie_vram_reqd(default_vmode, default_cmode) > p->total_vram)
+		default_cmode = CMODE_8;
 	
-	printk("using video mode %d and color mode %d.\n", par->vmode, par->cmode);
+	printk("using video mode %d and color mode %d.\n", default_vmode, default_cmode);
+
+	mac_vmode_to_var(default_vmode, default_cmode, &var);
+	if (valkyrie_var_to_par(&var, par, &p->info)) {
+	    printk(KERN_ERR "valkyriefb: can't set default video mode\n");
+	    return ;
+	}
 	
-	par->vxres = par->xres = valkyrie_reg_init[par->vmode - 1]->hres;
-	par->vyres = par->yres = valkyrie_reg_init[par->vmode - 1]->vres;
-	par->xoffset = par->yoffset = 0;
+	valkyrie_init_fix(&p->fix, p);
+	valkyrie_par_to_fix(&p->par, &p->fix, p);
+	valkyrie_par_to_var(&p->par, &p->var);
+	valkyrie_init_display(&p->disp);
+	valkyrie_par_to_display(&p->par, &p->disp, &p->fix, p);
+	valkyrie_init_info(&p->info, p);
+
+	/* Initialize colormap */
+	for (j = 0; j < 16; j++) {
+		k = color_table[j];
+		p->palette[j].red = default_red[k];
+		p->palette[j].green = default_grn[k];
+		p->palette[j].blue = default_blu[k];
+	}
 	
-	valkyrie_par_to_all(p, 1);
-	
+	valkyrie_set_var (&var, -1, &p->info);
+
 	if (register_framebuffer(&p->info) < 0) {
 		kfree(p);
 		return;
 	}
-	valkyrie_set_par(par, p);
 	
-	printk("fb%d: valkyrie display adapter\n", GET_FB_IDX(p->info.node));	
+	printk("fb%d: valkyrie frame buffer device\n", GET_FB_IDX(p->info.node));	
 }
 
-/* Now how about actually saying, Make it so! */
-/* Some things in here probably don't need to be done each time. */
 static void valkyrie_set_par(const struct fb_par_valkyrie *par,
 								  struct fb_info_valkyrie *p)
 {
 	struct valkyrie_regvals	*init;
 	volatile struct valkyrie_regs *valkyrie_regs = p->valkyrie_regs;
-	int i;
 	int vmode, cmode;
 	
 	vmode = par->vmode;
@@ -546,15 +559,6 @@ static void valkyrie_set_par(const struct fb_par_valkyrie *par,
 	out_8(&valkyrie_regs->depth.r, cmode + 3);
 	set_valkyrie_clock(init->clock_params);
 	udelay(100);
-
-	/* Initialize colormap */
-	for (i = 0; i < 16; ++i) {
-		valkyriefb_setcolreg(color_table[i],
-				     default_red[i],
-				     default_grn[i],
-				     default_blu[i], 0, (struct fb_info *)p);
-	}
-	/* Does the above need to be here each time? -- danj */
 
 	/* Turn on display */
 	out_8(&valkyrie_regs->mode.r, init->mode);
@@ -594,11 +598,6 @@ __initfunc(void valkyrie_of_init(struct device_node *dp))
 	struct fb_info_valkyrie	*p;
 	unsigned long addr, size;
 	
-	if (dp->next != 0) {
-		printk("Warning: only using first valkyrie display device.\n");
-		/* danj: I have a feeling this no longer applies - if we somehow *
-		 * had two of them, they'd be two framebuffers, right?           */
-	}
 	if(dp->n_addrs != 1)
 		panic("expecting 1 address for valkyrie (got %d)", dp->n_addrs);
 
@@ -713,9 +712,6 @@ static int valkyrie_var_to_par(struct fb_var_screeninfo *var,
 	xres = valkyrie_reg_init[par->vmode-1]->hres;
 	yres = valkyrie_reg_init[par->vmode-1]->vres;
 
-	/* I'm too chicken to think about virtual	*/
-	/* resolutions just yet. Bok bok.			*/
-	/* And I'm too chicken to even figure out what they are.  Awk awk. [danj] */
 	if (var->xres_virtual > xres || var->yres_virtual > yres
 		|| var->xoffset != 0 || var->yoffset != 0) {
 		return -EINVAL;
@@ -747,80 +743,9 @@ static int valkyrie_var_to_par(struct fb_var_screeninfo *var,
 	return 0;
 }
 
-static void valkyrie_par_to_var(struct fb_par_valkyrie *par, struct fb_var_screeninfo *var)
+static int valkyrie_par_to_var(struct fb_par_valkyrie *par, struct fb_var_screeninfo *var)
 {
-	memset(var, 0, sizeof(*var));
-	var->xres = valkyrie_reg_init[par->vmode - 1]->hres;
-	var->yres = valkyrie_reg_init[par->vmode - 1]->vres;
-	var->xres_virtual = var->xres;
-	var->yres_virtual = var->yres;	/* For now. */
-	var->xoffset = par->xoffset;
-	var->yoffset = par->yoffset;
-	var->grayscale = 0;
-	
-	if (par->cmode != CMODE_8 && par->cmode != CMODE_16) {
-		printk(KERN_ERR "Bad color mode in valkyrie_par_to_var()!\n");
-		par->cmode = CMODE_8;
-	}
-	switch(par->cmode) {
-	case CMODE_8:
-		var->bits_per_pixel = 8;
-		var->red.offset = 0;
-		var->red.length = 8;
-		var->green.offset = 0;
-		var->green.length = 8;
-		var->blue.offset = 0;
-		var->blue.length = 8;
-		var->transp.offset = 0;
-		var->transp.length = 0;
-		break;
-	case CMODE_16:	/* RGB 555 */
-		var->bits_per_pixel = 16;
-		var->red.offset = 10;
-		var->red.length = 5;
-		var->green.offset = 5;
-		var->green.length = 5;
-		var->blue.offset = 0;
-		var->blue.length = 5;
-		var->transp.offset = 0;
-		var->transp.length = 0;
-		break;
-	}
-	var->red.msb_right = 0;
-	var->green.msb_right = 0;
-	var->blue.msb_right = 0;
-	var->transp.msb_right = 0;
-	var->nonstd = 0;
-	var->activate = 0;
-	var->height = -1;
-	var->width = -1;
-	var->vmode = FB_VMODE_NONINTERLACED;
-
-	/* these are total guesses, copied right out of atyfb.c */
-	var->left_margin = var->right_margin = 64;
-	var->upper_margin = var->lower_margin = 32;
-	var->hsync_len = /*64*/8;
-	var->vsync_len = /*2*/8;
-	var->sync = 0;
-
-#if 0
-/* jonh's pixclocks...*/
-	/* no long long support in the kernel :-( */
-	/* this splittig trick will work if xres > 232 */
-	var->pixclock = 1000000000/
-	(var->left_margin+var->xres+var->right_margin+var->hsync_len);
-	var->pixclock *= 1000;
-	var->pixclock /= vmode_attrs[par->vmode-1].vfreq*
-	 (var->upper_margin+var->yres+var->lower_margin+var->vsync_len);
-#else
-/* danj's */
-	/* 10^12 * clock_params[0] / (3906400 * clock_params[1] * 2^clock_params[2]) */
-	/* (10^12 * clock_params[0] / (3906400 * clock_params[1])) >> clock_params[2] */
-	/* (255990.17 * clock_params[0] / clock_params[1]) >> clock_params[2] */
-	var->pixclock = 255990 * valkyrie_reg_init[par->vmode-1]->clock_params[0];
-	var->pixclock /= valkyrie_reg_init[par->vmode-1]->clock_params[1];
-	var->pixclock >>= valkyrie_reg_init[par->vmode-1]->clock_params[2];
-#endif
+	return mac_vmode_to_var(par->vmode, par->cmode, var);
 }
 
 static void valkyrie_init_fix(struct fb_fix_screeninfo *fix, struct fb_info_valkyrie *p)
@@ -831,12 +756,11 @@ static void valkyrie_init_fix(struct fb_fix_screeninfo *fix, struct fb_info_valk
 	fix->mmio_len = sizeof(struct valkyrie_regs);
 	fix->type = FB_TYPE_PACKED_PIXELS;
 	
-	/*
-		fix->type_aux = 0;
-		fix->ywrapstep = 0;
-		fix->ypanstep = 0;
-		fix->xpanstep = 0;
-	*/
+	fix->type_aux = 0;
+	fix->ywrapstep = 0;
+	fix->ypanstep = 0;
+	fix->xpanstep = 0;
+	
 }
 
 /* Fix must already be inited above */
@@ -862,14 +786,6 @@ static void valkyrie_init_display(struct display *disp)
 	disp->type = /* fix->type */ FB_TYPE_PACKED_PIXELS;
 	disp->can_soft_blank = 0;	/* FIX: it can, but I don't know how */
 	disp->scrollmode = SCROLL_YREDRAW;
-#if 0
-		disp->type_aux = fix->type_aux;
-		disp->cmap.red = NULL;	/* ??? danj */
-		disp->cmap.green = NULL;
-		disp->cmap.blue = NULL;
-		disp->cmap.transp = NULL;
-			/* Yeah, I realize I just set 0 = 0. */
-#endif
 }
 
 static void valkyrie_par_to_display(struct fb_par_valkyrie *par,
@@ -915,25 +831,6 @@ static void valkyrie_init_info(struct fb_info *info, struct fb_info_valkyrie *p)
 	info->blank = &valkyriefb_blank;
 }
 
-/* danj: Oh, I HOPE I didn't miss anything major in here... */
-static void valkyrie_par_to_all(struct fb_info_valkyrie *p, int init)
-{
-	if(init) {
-		valkyrie_init_fix(&p->fix, p);
-	}
-	valkyrie_par_to_fix(&p->par, &p->fix, p);
-
-	valkyrie_par_to_var(&p->par, &p->var);
-
-	if(init) {
-		valkyrie_init_display(&p->disp);
-	}
-	valkyrie_par_to_display(&p->par, &p->disp, &p->fix, p);
-	
-	if(init) {
-		valkyrie_init_info(&p->info, p);
-	}
-}
 
 /*
  * Parse user speficied options (`video=valkyriefb:')
