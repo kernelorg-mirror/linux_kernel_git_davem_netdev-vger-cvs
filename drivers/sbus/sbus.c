@@ -1,4 +1,4 @@
-/* $Id: sbus.c,v 1.90 2000-11-08 05:02:07 davem Exp $
+/* $Id: sbus.c,v 1.91 2000-11-08 05:04:06 davem Exp $
  * sbus.c:  SBus support routines.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -167,9 +167,6 @@ extern void iounit_init(int sbi_node, int iounit_node, struct sbus_bus *sbus);
 void sun4_init(void);
 #ifdef CONFIG_SUN_AUXIO
 extern void auxio_probe(void);
-#endif
-#ifdef CONFIG_TADPOLE_TS102_UCTRL
-extern int ts102_uctrl_init(void);
 #endif
 
 static void __init sbus_do_child_siblings(int start_node,
@@ -514,9 +511,6 @@ void __init sbus_init(void)
 #ifdef CONFIG_SUN_AUXIO
 	if (sparc_cpu_model == sun4u)
 		auxio_probe ();
-#endif
-#ifdef CONFIG_TADPOLE_TS102_UCTRL
-	ts102_uctrl_init();
 #endif
 #ifdef __sparc_v9__
 	if (sparc_cpu_model == sun4u) {
