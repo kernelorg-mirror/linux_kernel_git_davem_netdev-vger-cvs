@@ -1,4 +1,4 @@
-/* $Id: sbus.c,v 1.15 2001-08-24 17:57:51 kanoj Exp $
+/* $Id: sbus.c,v 1.16 2001-08-24 19:36:58 kanoj Exp $
  * sbus.c: UltraSparc SBUS controller support.
  *
  * Copyright (C) 1999 David S. Miller (davem@redhat.com)
@@ -1056,7 +1056,6 @@ static void __init sysio_register_error_handlers(struct sbus_bus *sbus)
 /* Boot time initialization. */
 void __init sbus_iommu_init(int prom_node, struct sbus_bus *sbus)
 {
-#define IO_TSB_ENTRIES	(128*1024)
 	struct linux_prom64_registers rprop;
 	struct sbus_iommu *iommu;
 	unsigned long regs, tsb_base;
@@ -1124,14 +1123,14 @@ void __init sbus_iommu_init(int prom_node, struct sbus_bus *sbus)
 	 * table (128K ioptes * 8 bytes per iopte).  This is
 	 * page order 7 on UltraSparc.
 	 */
-	tsb_base = __get_free_pages(GFP_ATOMIC, get_order(IO_TSB_ENTRIES * 8));
+	tsb_base = __get_free_pages(GFP_ATOMIC, get_order(IO_TSB_SIZE));
 	if (tsb_base == 0UL) {
 		prom_printf("sbus_iommu_init: Fatal error, cannot alloc TSB table.\n");
 		prom_halt();
 	}
 
 	iommu->page_table = (iopte_t *) tsb_base;
-	memset(iommu->page_table, 0, (IO_TSB_ENTRIES * 8));
+	memset(iommu->page_table, 0, IO_TSB_SIZE);
 
 	upa_writeq(control, iommu->iommu_regs + IOMMU_CONTROL);
 
