@@ -23,6 +23,13 @@
  * Tested with Linux 1.2.13, ..., 2.1.61                                *
  *                                                                      *
  * $Log: gdth.c,v $
+ * Revision 1.3  1998/02/25 23:52:32  ecd
+ * Final round of PCI device driver patches by Martin Mares.
+ *
+ * I could not verify each and every change to the drivers locally,
+ * please consult linux/Documentation/pci.txt to understand changes
+ * made in case patching should be necessary.
+ *
  * Revision 1.2  1997/11/12 23:58:51  davem
  * Merge to 2.1.63 to get the Ingo P5 bugfix.
  * I did not touch the sound changes at all, Alan
@@ -66,7 +73,7 @@
  * Initial revision
  *
  *
- * $Id: gdth.c,v 1.2 1997/11/12 23:58:51 davem Exp $ 
+ * $Id: gdth.c,v 1.3 1998/02/25 23:52:32 ecd Exp $ 
  ************************************************************************/
 
 #ifdef MODULE
@@ -464,8 +471,7 @@ static int gdth_search_pci(ushort device_id,ushort index,gdth_pci_str *pcistr)
 	if ((error = pcibios_read_config_dword(pcistr->bus,pcistr->device_fn,
                                            PCI_ROM_ADDRESS,
                                            (int *) &pcistr->bios))) {
-		printk("GDT-PCI: error %s reading configuration space",
-		       pcibios_strerror(error));
+		printk("GDT-PCI: error %d reading configuration space", error);
 		return -1;
 		}
 	pcistr->irq = pdev->irq;
@@ -490,8 +496,7 @@ static int gdth_search_pci(ushort device_id,ushort index,gdth_pci_str *pcistr)
                                            GDTH_BASEP&pcistr->bios)) ||
         (error = pcibios_read_config_byte(pcistr->bus,pcistr->device_fn,
                                           PCI_INTERRUPT_LINE,&pcistr->irq))) {
-        printk("GDT-PCI: error %s reading configuration space",
-               pcibios_strerror(error));
+        printk("GDT-PCI: error %d reading configuration space", error);
         return -1;
     }
 #endif

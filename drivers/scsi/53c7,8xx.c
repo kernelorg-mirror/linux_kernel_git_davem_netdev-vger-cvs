@@ -1439,9 +1439,8 @@ ncr_pci_init (Scsi_Host_Template *tpnt, int board, int chip,
 	    &command)) ||
 	(error = pcibios_read_config_byte (bus, device_fn, PCI_CLASS_REVISION,
 	    &revision))) {
-	printk ("scsi-ncr53c7,8xx : error %s not initializing due to error reading configuration space\n"
-		"	 perhaps you specified an incorrect PCI bus, device, or function.\n"
-		, pcibios_strerror(error));
+	printk ("scsi-ncr53c7,8xx : error %d not initializing due to error reading configuration space\n"
+		"	 perhaps you specified an incorrect PCI bus, device, or function.\n", error);
 	return -1;
     }
     io_port = pdev->base_address[0];
@@ -5125,8 +5124,8 @@ intr_bf (struct Scsi_Host *host, struct NCR53c7x0_cmd *cmd) {
 		pci_status &= ~PCI_STATUS_PARITY;
 	    }
 	} else {
-	    printk ("scsi%d : couldn't read status register : %s\n",
-		host->host_no, pcibios_strerror (tmp));
+	    printk ("scsi%d : couldn't read status register : error %d\n",
+		host->host_no, tmp);
 	    retry = NEVER;
 	}
     }

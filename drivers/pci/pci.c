@@ -1,5 +1,5 @@
 /*
- *	$Id: pci.c,v 1.73 1998/04/12 06:23:00 davem Exp $
+ *	$Id: pci.c,v 1.74 1998/04/15 09:22:48 davem Exp $
  *
  *	PCI Bus Services
  *
@@ -23,37 +23,6 @@ static struct pci_dev **pci_last_dev_p = &pci_devices;
 static int pci_reverse __initdata = 0;
 
 #undef DEBUG
-
-const char *pcibios_strerror(int error)
-{
-	static char buf[32];
-
-	switch (error) {
-		case PCIBIOS_SUCCESSFUL:
-		case PCIBIOS_BAD_VENDOR_ID:
-			return "SUCCESSFUL";
-
-		case PCIBIOS_FUNC_NOT_SUPPORTED:
-			return "FUNC_NOT_SUPPORTED";
-
-		case PCIBIOS_DEVICE_NOT_FOUND:
-			return "DEVICE_NOT_FOUND";
-
-		case PCIBIOS_BAD_REGISTER_NUMBER:
-			return "BAD_REGISTER_NUMBER";
-
-                case PCIBIOS_SET_FAILED:          
-			return "SET_FAILED";
-
-                case PCIBIOS_BUFFER_TOO_SMALL:    
-			return "BUFFER_TOO_SMALL";
-
-		default:
-			sprintf (buf, "PCI ERROR 0x%x", error);
-			return buf;
-	}
-}
-
 
 struct pci_dev *
 pci_find_slot(unsigned int bus, unsigned int devfn)
@@ -90,6 +59,28 @@ pci_find_class(unsigned int class, struct pci_dev *from)
 	while (from && from->class != class)
 		from = from->next;
 	return from;
+}
+
+
+void
+pci_setup_master(struct pci_dev *dev)
+{
+	unsigned short cmd;
+	unsigned char lat;
+
+	pci_read_config_word(dev, PCI_COMMAND, &cmd);
+	if (! (cmd & PCI_COMMAND_MASTER)) {
+		printk("PCI: Enabling bus mastering for device %02x:%02x\n",
+			dev->bus->number, dev->devfn);
+		cmd |= PCI_COMMAND_MASTER;
+		pci_write_config_word(dev, PCI_COMMAND, cmd);
+	}
+	pci_read_config_byte(dev, PCI_LATENCY_TIMER, &lat);
+	if (lat < 16) {
+		printk("PCI: Increasing latency timer of device %02x:%02x to 64\n",
+			dev->bus->number, dev->devfn);
+		pci_write_config_byte(dev, PCI_LATENCY_TIMER, 64);
+	}
 }
 
 
@@ -171,6 +162,8 @@ __initfunc(unsigned int pci_scan_bus(struct pci_bus *bus))
 				pcibios_read_config_dword(bus->number, devfn, PCI_BASE_ADDRESS_0 + (reg << 2), &l);
 				dev->base_address[reg] = (l == 0xffffffff) ? 0 : l;
 			}
+			pcibios_read_config_dword(bus->number, devfn, PCI_ROM_ADDRESS1, &l);
+			dev->rom_address = (l == 0xffffffff) ? 0 : l;
 			break;
 		case PCI_HEADER_TYPE_CARDBUS:		    /* CardBus bridge header */
 			if (class >> 16 != PCI_BASE_CLASS_BRIDGE)
@@ -211,14 +204,11 @@ __initfunc(unsigned int pci_scan_bus(struct pci_bus *bus))
 		dev->sibling = bus->devices;
 		bus->devices = dev;
 
+#if 0
 		/*
-		 * In case the latency timer value is less than 32,
-		 * which makes everything very sllooowww, set it to
-		 * 32. Pciutils should be used to fine-tune it later.
-		 * Note that we don't check if the device is a bus-master:
-		 * if it isn't, write to the latency timer should be ignored.
+		 * Setting of latency timer in case it was less than 32 was
+		 * a great idea, but it confused several broken devices. Grrr.
 		 */
-#ifndef __sparc_v9__
 		pcibios_read_config_byte(bus->number, dev->devfn, PCI_LATENCY_TIMER, &tmp);
 		if (tmp < 32)
 			pcibios_write_config_byte(bus->number, dev->devfn, PCI_LATENCY_TIMER, 32);
