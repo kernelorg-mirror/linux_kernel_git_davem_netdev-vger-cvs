@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.48 1997-12-01 03:36:36 davem Exp $
+/*  $Id: process.c,v 1.49 1998-01-05 17:00:15 jj Exp $
  *  arch/sparc64/kernel/process.c
  *
  *  Copyright (C) 1995, 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -311,14 +311,45 @@ void __show_regs(struct pt_regs * regs)
 #endif
 }
 
+#ifdef NOTUSED
+static void idump_from_user (unsigned int *pc)
+{
+        int i;
+        int code;
+        
+        if((((unsigned long) pc) & 3))
+        	return;
+        
+        pc -= 3;
+        for(i = -3; i < 6; i++) {
+        	get_user(code, pc);
+                printk("%c%08x%c",i?' ':'<',code,i?' ':'>');
+                pc++;
+        }
+        printk("\n");
+}
+#endif
+                                                                		
 void show_regs(struct pt_regs *regs)
 {
+	extern long etrap, etraptl1;
 	__show_regs(regs);
 #ifdef __SMP__
 	{
 		extern void smp_report_regs(void);
 
 		smp_report_regs();
+	}
+#endif
+
+#ifdef NOTUSED	
+	if (regs->tpc >= &etrap && regs->tpc < &etraptl1 &&
+	    regs->u_regs[14] >= (long)current - PAGE_SIZE &&
+	    regs->u_regs[14] < (long)current + 6 * PAGE_SIZE) {
+		printk ("*********parent**********\n");
+		__show_regs((struct pt_regs *)(regs->u_regs[14] + STACK_BIAS + REGWIN_SZ));
+		idump_from_user(((struct pt_regs *)(regs->u_regs[14] + STACK_BIAS + REGWIN_SZ))->tpc);
+		printk ("*********endpar**********\n");
 	}
 #endif
 }
