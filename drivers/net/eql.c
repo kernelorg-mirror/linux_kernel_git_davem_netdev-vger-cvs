@@ -17,7 +17,7 @@
  */
 
 static const char *version = 
-	"Equalizer1996: $Revision: 1.12 $ $Date: 1996/12/12 19:18:10 $ Simon Janes (simon@ncm.com)\n";
+	"Equalizer1996: $Revision: 1.13 $ $Date: 1996/12/19 08:07:08 $ Simon Janes (simon@ncm.com)\n";
 
 /*
  * Sources:
@@ -31,6 +31,9 @@ static const char *version =
 
 /*
  * $Log: eql.c,v $
+ * Revision 1.13  1996/12/19 08:07:08  davem
+ * Merge to 2.1.16
+ *
  * Revision 1.12  1996/12/12 19:18:10  davem
  * Merge to 2.1.15
  *
@@ -258,13 +261,11 @@ int eql_init(struct device *dev)
   
   	/*
   	 *	Fill in the fields of the device structure with 
-	 *	eql-generic values. This should be in a common 
-	 *	file instead of per-driver.  
+	 *	eql-generic values. 
 	 */
 
-	for (i = 0; i < DEV_NUMBUFFS; i++)
-		skb_queue_head_init(&dev->buffs[i]);
-
+	dev_init_buffers(dev);
+	
 	/*
 	 *	Now we undo some of the things that eth_setup does
 	 * 	that we don't like 

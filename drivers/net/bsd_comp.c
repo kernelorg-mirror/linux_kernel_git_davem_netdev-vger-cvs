@@ -49,7 +49,7 @@
  *     install a new bsd_comp.c file. Don't change the format of that
  *     line otherwise, so the installation script can recognize it.
  *
- * $Id: bsd_comp.c,v 1.8 1996/10/27 08:41:16 davem Exp $
+ * $Id: bsd_comp.c,v 1.9 1996/10/30 05:50:50 davem Exp $
  */
 
 #ifndef MODULE
@@ -90,7 +90,7 @@
 #include <linux/ppp_defs.h>
 
 #ifdef NEW_SKBUFF
-#include <linux/netprotocol.h>
+# /*nodep*/ include <linux/netprotocol.h>
 #endif
 
 #include <linux/ip.h>

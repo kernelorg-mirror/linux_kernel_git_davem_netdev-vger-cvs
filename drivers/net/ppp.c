@@ -51,7 +51,7 @@
 #define PPP_MAX_DEV	256
 #endif
 
-/* $Id: ppp.c,v 1.22 1996/12/29 20:47:23 davem Exp $
+/* $Id: ppp.c,v 1.23 1996/12/31 22:34:51 davem Exp $
  * Added dynamic allocation of channels to eliminate
  *   compiled-in limits on the number of channels.
  *
@@ -402,9 +402,8 @@ ppp_init_dev (struct device *dev)
 	dev->tx_queue_len     = 10;
 	dev->type	      = ARPHRD_PPP;
 
-	for (indx = 0; indx < DEV_NUMBUFFS; indx++)
-		skb_queue_head_init (&dev->buffs[indx]);
-
+	dev_init_buffers(dev);
+	
 	/* New-style flags */
 	dev->flags	= IFF_POINTOPOINT;
 	dev->family	= AF_INET;
