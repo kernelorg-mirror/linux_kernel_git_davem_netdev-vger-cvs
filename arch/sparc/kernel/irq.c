@@ -1,4 +1,4 @@
-/*  $Id: irq.c,v 1.71 1997-04-19 03:20:40 davem Exp $
+/*  $Id: irq.c,v 1.72 1997-04-20 11:41:26 ecd Exp $
  *  arch/sparc/kernel/irq.c:  Interrupt request handling routines. On the
  *                            Sparc the IRQ's are basically 'cast in stone'
  *                            and you are supposed to probe the prom's device
@@ -395,7 +395,7 @@ void sparc_floppy_irq(int irq, void *dev_id, struct pt_regs *regs)
 	irq_enter(cpu, irq);
 	floppy_interrupt(irq, dev_id, regs);
 	irq_exit(cpu, irq);
-	disable_pil_irq(irq);
+	enable_pil_irq(irq);
 }
 #endif
 
