@@ -1,5 +1,5 @@
 /*
- * $Id: process.c,v 1.86 1999/06/17 21:53:46 cort Exp $
+ * $Id: process.c,v 1.87 1999/07/03 08:57:07 davem Exp $
  *
  *  linux/arch/ppc/kernel/process.c
  *
@@ -160,7 +160,10 @@ _switch_to(struct task_struct *prev, struct task_struct *new,
 	  struct task_struct **last)
 {
 	struct thread_struct *new_tss, *old_tss;
-	int s = _disable_interrupts();
+	int s;
+	
+	__save_flags(s);
+	__cli();
 #if CHECK_STACK
 	check_stack(prev);
 	check_stack(new);
@@ -191,7 +194,7 @@ _switch_to(struct task_struct *prev, struct task_struct *new,
 	new_tss = &new->tss;
 	old_tss = &current->tss;
 	*last = _switch(old_tss, new_tss, new->mm->context);
-	_enable_interrupts(s);
+	__restore_flags(s);
 }
 
 void show_regs(struct pt_regs * regs)
