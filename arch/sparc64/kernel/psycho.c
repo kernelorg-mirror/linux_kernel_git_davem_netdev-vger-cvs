@@ -1,4 +1,4 @@
-/* $Id: psycho.c,v 1.45 1998-04-05 13:18:46 ecd Exp $
+/* $Id: psycho.c,v 1.46 1998-04-05 19:46:13 ecd Exp $
  * psycho.c: Ultra/AX U2P PCI controller support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caipfs.rutgers.edu)
@@ -903,7 +903,12 @@ __initfunc(static void assignment_process(struct linux_pbm_info *pbm, int node))
 	int err, iter, numa;
 
 	err = prom_getproperty(node, "name", (char *)&pname[0], sizeof(pname));
-	if(strncmp(pname, "ebus", 4) == 0) {
+	if (err > 0)
+		pname[err] = 0;
+#ifdef FIXUP_VMA_DEBUG
+	dprintf("%s: %s\n", __FUNCTION__, err > 0 ? pname : "???");
+#endif
+	if(strcmp(pname, "ebus") == 0) {
 		numa = gimme_ebus_assignments(node, &aregs[0]);
 	} else {
 		err = prom_getproperty(node, "assigned-addresses",
@@ -913,7 +918,7 @@ __initfunc(static void assignment_process(struct linux_pbm_info *pbm, int node))
 		if(err == 0 || err == -1)
 			return;
 
-		numa = (err / sizeof(struct linux_prom_pci_ranges));
+		numa = (err / sizeof(struct linux_prom_pci_registers));
 	}
 
 	for(iter = 0; iter < numa; iter++) {
@@ -941,6 +946,12 @@ __initfunc(static void assignment_process(struct linux_pbm_info *pbm, int node))
 		vp->base_reg = breg;
 
 		pci_add_vma(pbm, vp, io);
+
+#ifdef FIXUP_VMA_DEBUG
+		dprintf("%s: BaseReg %02x", pname, breg);
+		dprintf(" %s vma [%08x,%08x]\n",
+			io ? "I/O" : "MEM", vp->start, vp->end);
+#endif
 	}
 }
 
