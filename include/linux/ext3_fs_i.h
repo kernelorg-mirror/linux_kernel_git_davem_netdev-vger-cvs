@@ -34,7 +34,7 @@ struct ext3_inode_info {
 	__u32	i_dir_acl;
 	__u32	i_dtime;
 	__u32	i_block_group;
-	unsigned long	i_state;		/* Dynamic state flags for ext3 */
+	__u32	i_state;		/* Dynamic state flags for ext3 */
 	__u32	i_next_alloc_block;
 	__u32	i_next_alloc_goal;
 #ifdef EXT3_PREALLOCATE
