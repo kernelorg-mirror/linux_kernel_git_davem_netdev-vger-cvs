@@ -774,7 +774,7 @@ static int fdomain_pci_bios_detect( int *irq, int *iobase )
 	   PCI_DEVICE_ID_FD_36C70 );
 #endif 
 
-   if ((pdev = pci_find_device(PCI_VENDOR_ID, PCI_DEVICE_ID, pdev)) == NULL)
+   if ((pdev = pci_find_device(PCI_VENDOR_ID_FD, PCI_DEVICE_ID_FD_36C70, pdev)) == NULL)
      return 0;
        
 #if DEBUG_DETECT
