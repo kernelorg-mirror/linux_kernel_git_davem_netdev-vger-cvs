@@ -3555,9 +3555,9 @@ static int esp_do_cmdbegin(struct Sparc_ESP *esp, struct Sparc_ESP_regs *eregs,
 	} else {
 		unsigned char tmp;
 		esp_cmd(esp, eregs, ESP_CMD_FLUSH);
-		tmp = eregs->esp_fdata;
-		eregs->esp_fdata = *esp->esp_scmdp++;
+		tmp = *esp->esp_scmdp++;
 		esp->esp_scmdleft--;
+		eregs->esp_fdata = tmp;
 		esp_cmd(esp, eregs, ESP_CMD_TI);
 	}
 	return do_intr_end;
