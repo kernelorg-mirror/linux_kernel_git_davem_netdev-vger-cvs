@@ -1,4 +1,4 @@
-/* $Id: io.h,v 1.44 2001-12-11 07:08:08 davem Exp $ */
+/* $Id: io.h,v 1.45 2001-12-12 00:13:56 davem Exp $ */
 #ifndef __SPARC64_IO_H
 #define __SPARC64_IO_H
 
@@ -421,7 +421,7 @@ out:
  */
 #define ioremap(__offset, __size)	((void *)(__offset))
 #define ioremap_nocache(X,Y)		ioremap((X),(Y))
-#define iounmap(__addr)			do { } while(0)
+#define iounmap(__addr)			do { (void)(__addr); } while(0)
 
 /* Similarly for SBUS. */
 #define sbus_ioremap(__res, __offset, __size, __name) \
