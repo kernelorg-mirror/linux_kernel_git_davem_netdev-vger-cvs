@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.20 1997-05-18 08:42:12 davem Exp $
+/* $Id: entry.S,v 1.21 1997-05-18 10:04:44 davem Exp $
  * arch/sparc64/kernel/entry.S:  Sparc64 trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -24,12 +24,33 @@
 
 	.text
         .align  4
-	.globl	sparc64_dtlb_refbit_catch, sparc64_itlb_refbit_catch
+	.globl	sparc64_dtlb_prot_catch, sparc64_dtlb_refbit_catch
+	.globl	sparc64_itlb_refbit_catch
 
 	/* Note, DMMU SFAR not updated for fast tlb data access miss
 	 * traps, so we must use tag access to find the right page.
-	 * Also this gets call for dtlb protection traps as well.
+	 * However for DMMU fast protection traps it is updated so
+	 * we use, but we must also clear it _before_ we enable interrupts
+	 * and save state because there is a race where we can push a user
+	 * window right now in etrap, a protection fault happens (for example
+	 * to update the dirty bit) and since we left crap in the sfsr
+	 * it will not get updated properly.
 	 */
+sparc64_dtlb_prot_catch:
+	wr	%g0, ASI_DMMU, %asi
+	rdpr	%pstate, %g1
+	wrpr	%g1, PSTATE_AG|PSTATE_MG, %pstate
+	rdpr	%tl, %g2
+	ldxa	[%g0 + TLB_TAG_ACCESS] %asi, %g5
+	ldxa	[%g0 + TLB_SFSR] %asi, %g4
+	cmp	%g2, 1
+	stxa	%g0, [%g0 + TLB_SFSR] %asi
+	bgu,a	%icc, winfix_trampoline
+	 rdpr	%tpc, %g5
+	ba,pt	%xcc, etrap
+	 rd	%pc, %g7
+	b,a,pt	%xcc, 1f
+
 sparc64_dtlb_refbit_catch:
 	wr	%g0, ASI_DMMU, %asi
 	rdpr	%pstate, %g1
@@ -37,12 +58,12 @@ sparc64_dtlb_refbit_catch:
 	rdpr	%tl, %g2
 	ldxa	[%g0 + TLB_TAG_ACCESS] %asi, %g5
 	cmp	%g2, 1
-	ldxa	[%g0 + TLB_SFSR] %asi, %g4
+	clr	%g4				! sfsr not updated for tlb misses
 	bgu,a	%icc, winfix_trampoline
 	 rdpr	%tpc, %g5
 	ba,pt	%xcc, etrap
 	 rd	%pc, %g7
-
+1:
 	mov	%l5, %o4				! raw tag access
 	mov	%l4, %o5				! raw sfsr
 	srlx	%l5, PAGE_SHIFT, %o3
