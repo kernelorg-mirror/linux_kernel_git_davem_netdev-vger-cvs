@@ -1,4 +1,4 @@
-# $Id: config.in,v 1.110 2000-05-05 21:58:16 davem Exp $
+# $Id: config.in,v 1.111 2000-05-06 10:38:42 davem Exp $
 # For a description of the syntax of this configuration file,
 # see the Configure script.
 #
@@ -210,6 +210,9 @@ if [ "$CONFIG_NET" = "y" ]; then
          dep_tristate '  PPP support for sync tty ports' CONFIG_PPP_SYNC_TTY $CONFIG_PPP
          dep_tristate '  PPP Deflate compression' CONFIG_PPP_DEFLATE $CONFIG_PPP
          dep_tristate '  PPP BSD-Compress compression' CONFIG_PPP_BSDCOMP m
+         if [ "$CONFIG_EXPERIMENTAL" = "y" ]; then
+            dep_tristate '  PPP over Ethernet (EXPERIMENTAL)' CONFIG_PPPOE $CONFIG_PPP
+         fi
       fi
       tristate '  SLIP (serial line) support' CONFIG_SLIP
       if [ "$CONFIG_SLIP" != "n" ]; then
