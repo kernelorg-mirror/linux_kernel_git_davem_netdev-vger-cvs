@@ -495,18 +495,6 @@ void dev_loopback_xmit(struct sk_buff *skb)
 	netif_rx(newskb);
 }
 
-/* OBSOLETE. Now it is called by device drivers, when start_xmit is called
- * with NULL argument. We never call start_xmit with NULL argument,
- * but this function is necessary for linker to be happy.
- *
- * DELETE IT AFTER FIXING DRIVERS!
- */
-
-void dev_tint(struct device *dev)
-{
-	printk("Obsolete dev_tint from %s\n", dev->name);
-}
-
 int dev_queue_xmit(struct sk_buff *skb)
 {
 	struct device *dev = skb->dev;
