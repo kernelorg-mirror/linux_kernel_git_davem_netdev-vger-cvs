@@ -1,4 +1,4 @@
-/* $Id: psycho.c,v 1.39 1998-04-03 22:37:48 ecd Exp $
+/* $Id: psycho.c,v 1.40 1998-04-04 16:38:54 ecd Exp $
  * psycho.c: Ultra/AX U2P PCI controller support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caipfs.rutgers.edu)
@@ -1342,7 +1342,7 @@ __initfunc(static int pbm_intmap_match(struct linux_pbm_info *pbm,
 
 		node = pcp->prom_node;
 
-		i = prom_getproperty(node, "reg", &ppreg, sizeof(ppreg));
+		i = prom_getproperty(node, "reg", (char*)&ppreg, sizeof(ppreg));
 		if(i == 0 || i == -1)
 			goto out;
 
@@ -1677,13 +1677,26 @@ out_of_range(struct linux_pbm_info *pbm, unsigned char bus, unsigned char devfn)
 		(pci_probe_enable == 0));
 }
 
+static inline int
+sabre_out_of_range(unsigned char devfn)
+{
+	return ((PCI_SLOT(devfn) == 0) && (PCI_FUNC(devfn) > 0)) ||
+	       ((PCI_SLOT(devfn) == 1) && (PCI_FUNC(devfn) > 1)) ||
+	       (PCI_SLOT(devfn) > 1);
+}
+
 static int
 sabre_read_config_byte(struct linux_pbm_info *pbm,
 		       unsigned char bus, unsigned char devfn,
 		       unsigned char where, unsigned char *value)
 {
-	if (bus || devfn)
+	if (bus)
 		return pbm_read_config_byte(pbm, bus, devfn, where, value);
+
+	if (sabre_out_of_range(devfn)) {
+		*value = 0xff;
+		return PCIBIOS_SUCCESSFUL;
+	}
 
 	if (where < 8) {
 		unsigned short tmp;
@@ -1703,8 +1716,13 @@ sabre_read_config_word(struct linux_pbm_info *pbm,
 		       unsigned char bus, unsigned char devfn,
 		       unsigned char where, unsigned short *value)
 {
-	if (bus || devfn)
+	if (bus)
 		return pbm_read_config_word(pbm, bus, devfn, where, value);
+
+	if (sabre_out_of_range(devfn)) {
+		*value = 0xffff;
+		return PCIBIOS_SUCCESSFUL;
+	}
 
 	if (where < 8)
 		return pbm_read_config_word(pbm, bus, devfn, where, value);
@@ -1726,8 +1744,13 @@ sabre_read_config_dword(struct linux_pbm_info *pbm,
 {
 	unsigned short tmp;
 
-	if (bus || devfn)
+	if (bus)
 		return pbm_read_config_dword(pbm, bus, devfn, where, value);
+
+	if (sabre_out_of_range(devfn)) {
+		*value = 0xffffffff;
+		return PCIBIOS_SUCCESSFUL;
+	}
 
 	sabre_read_config_word(pbm, bus, devfn, where, &tmp);
 	*value = tmp;
@@ -1741,8 +1764,11 @@ sabre_write_config_byte(struct linux_pbm_info *pbm,
 			unsigned char bus, unsigned char devfn,
 			unsigned char where, unsigned char value)
 {
-	if (bus || devfn)
+	if (bus)
 		return pbm_write_config_byte(pbm, bus, devfn, where, value);
+
+	if (sabre_out_of_range(devfn))
+		return PCIBIOS_SUCCESSFUL;
 
 	if (where < 8) {
 		unsigned short tmp;
@@ -1765,8 +1791,11 @@ sabre_write_config_word(struct linux_pbm_info *pbm,
 			unsigned char bus, unsigned char devfn,
 			unsigned char where, unsigned short value)
 {
-	if (bus || devfn)
+	if (bus)
 		return pbm_write_config_word(pbm, bus, devfn, where, value);
+
+	if (sabre_out_of_range(devfn))
+		return PCIBIOS_SUCCESSFUL;
 
 	if (where < 8)
 		return pbm_write_config_word(pbm, bus, devfn, where, value);
@@ -1782,8 +1811,11 @@ sabre_write_config_dword(struct linux_pbm_info *pbm,
 			 unsigned char bus, unsigned char devfn,
 			 unsigned char where, unsigned int value)
 {
-	if (bus || devfn)
+	if (bus)
 		return pbm_write_config_dword(pbm, bus, devfn, where, value);
+
+	if (sabre_out_of_range(devfn))
+		return PCIBIOS_SUCCESSFUL;
 
 	sabre_write_config_word(pbm, bus, devfn, where, value & 0xffff);
 	sabre_write_config_word(pbm, bus, devfn, where + 2, value >> 16);
