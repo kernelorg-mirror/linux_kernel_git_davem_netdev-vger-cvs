@@ -2632,10 +2632,6 @@ static void happy_meal_set_multicast(struct device *dev)
 	int i, j, bit, byte;
 	u32 crc, poly = CRC_POLYNOMIAL_LE;
 
-	/* Let the transmits drain. */
-	while(dev->tbusy)
-		schedule();
-
 	/* Lock out others. */
 	set_bit(0, (void *) &dev->tbusy);
 
