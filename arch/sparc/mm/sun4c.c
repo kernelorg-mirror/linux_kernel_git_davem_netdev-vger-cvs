@@ -525,7 +525,6 @@ extern unsigned long eintstack, intstack;
  */
 extern unsigned long start, end;
 extern void probe_mmu(void);
-extern void probe_vac(void);
 
 static unsigned long mempool;  /* This allows us to work with elf bootloaders */
 
@@ -537,7 +536,6 @@ sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 	int phys_seg, i, min_prom_segmap;
 
 	probe_mmu();
-	probe_vac();
 	mempool = PAGE_ALIGN(start_mem);
 
 	/* 127 on most sun4c's, 255 on SS2 and IPX. */
