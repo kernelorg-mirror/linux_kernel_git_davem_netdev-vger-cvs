@@ -250,7 +250,7 @@ __initfunc(int misc_init(void))
 #ifdef CONFIG_H8
 	h8_init();
 #endif
-#ifdef CONFIG_RTC
+#if defined(CONFIG_RTC) || defined(CONFIG_SUN_MOSTEK_RTC)
 	rtc_init();
 #endif
 #ifdef CONFIG_ATARI_DSP56K

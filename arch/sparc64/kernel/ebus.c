@@ -1,4 +1,4 @@
-/* $Id: ebus.c,v 1.18 1998-01-19 19:39:07 jj Exp $
+/* $Id: ebus.c,v 1.19 1998-01-23 08:51:33 jj Exp $
  * ebus.c: PCI to EBus bridge device.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -33,9 +33,6 @@ extern unsigned long pci_console_init(unsigned long memory_start);
 
 #ifdef CONFIG_SUN_OPENPROMIO
 extern int openprom_init(void);
-#endif
-#ifdef CONFIG_SUN_MOSTEK_RTC
-extern int rtc_init(void);
 #endif
 #ifdef CONFIG_SPARCAUDIO
 extern int sparcaudio_init(void);
@@ -337,9 +334,6 @@ __initfunc(unsigned long ebus_init(unsigned long memory_start,
 
 #ifdef CONFIG_SUN_OPENPROMIO
 	openprom_init();
-#endif
-#ifdef CONFIG_SUN_MOSTEK_RTC
-	rtc_init();
 #endif
 #ifdef CONFIG_SPARCAUDIO
 	sparcaudio_init();

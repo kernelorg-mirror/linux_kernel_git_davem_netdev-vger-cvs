@@ -89,12 +89,9 @@ static void sd_detach(Scsi_Device *);
 
 static void sd_devname(unsigned int disknum, char * buffer)
 {
-    if( disknum <= (26 << 4) )
-    {
+    if( disknum < (26 << 4) ) {
         sprintf(buffer, "sd%c", 'a' + (disknum >> 4));
-    }
-    else
-    {
+    } else {
         unsigned int min1;
         unsigned int min2;
         /*
@@ -103,7 +100,7 @@ static void sd_devname(unsigned int disknum, char * buffer)
          */
         min1 = (disknum >> 4) / 26;
         min2 = (disknum >> 4) % 26;
-        sprintf(buffer, "sd%c%c", 'a' + min1, 'a' + min2);
+        sprintf(buffer, "sd%c%c", 'a' + min1 - 1, 'a' + min2);
     }
 }
 
@@ -129,9 +126,7 @@ static int sd_open(struct inode * inode, struct file * filp)
      * If the device is offline, then disallow any access to it.
      */
     if( !scsi_block_when_processing_errors(rscsi_disks[target].device) )
-      {
         return -ENXIO;
-      }
 
     /*
      * Make sure that only one process can do a check_change_disk at one time.
@@ -165,9 +160,7 @@ static int sd_open(struct inode * inode, struct file * filp)
      * the open actually succeeded.
      */
     if( !rscsi_disks[target].device->online )
-    {
         return -ENXIO;
-    }
 
     /*
      * See if we are requesting a non-existent partition.  Do this
