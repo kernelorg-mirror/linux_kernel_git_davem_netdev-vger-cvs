@@ -1,4 +1,4 @@
-/* $Id: uaccess.h,v 1.4 1996-11-21 16:58:04 jj Exp $ */
+/* $Id: uaccess.h,v 1.5 1996-11-22 11:57:11 ecd Exp $ */
 #ifndef _ASM_UACCESS_H
 #define _ASM_UACCESS_H
 
@@ -151,47 +151,50 @@ case 4: __put_user_asm_ret(x,,addr,retval,__foo); break; \
 default: if (__put_user_bad()) return retval; break; \
 } })
 
-#define __put_user_asm(x,size,addr,ret)						\
-__asm__ __volatile(								\
-	"/* Put user asm, inline. */\n"						\
-"1:\t"	"st"#size " %1, [%2]\n\t"						\
-	"clr	%0\n"								\
-"2:\n\n\t"									\
-	".section .fixup,#alloc,#execinstr\n\t"					\
-	".align	4\n"								\
-"3:\n\t"									\
-	"b	2b\n\t"								\
-	" mov	%3, %0\n\n\t"							\
-	".section __ex_table,#alloc\n\t"					\
-	".align	4\n\t"								\
-	".word	1b, 3b\n\t"							\
-	".text\n\n\t"								\
-       : "=&r" (ret) : "r" (x), "r" (__m(addr)),				\
+#define __put_user_asm(x,size,addr,ret)					\
+__asm__ __volatile(							\
+	"/* Put user asm, inline. */\n"					\
+"1:\t"	"st"#size " %1, [%2]\n\t"					\
+	"clr	%0\n"							\
+"2:\n\n\t"								\
+	".section .fixup,#alloc,#execinstr\n\t"				\
+	".align	4\n"							\
+"3:\n\t"								\
+	"b	2b\n\t"							\
+	" mov	%3, %0\n\n\t"						\
+	".section __ex_table,#alloc\n\t"				\
+	".align	4\n\t"							\
+	".word	1b, 3b\n\t"						\
+	".text\n\n\t"							\
+       : "=&r" (ret) : "r" (x), "r" (__m(addr)),			\
 	 "i" (-EFAULT))
 
-#define __put_user_asm_ret(x,size,addr,ret,foo)					\
-if (__builtin_constant_p(ret) && ret == -EFAULT)				\
-__asm__ __volatile(								\
-	"/* Put user asm ret, inline. */\n"					\
-"1:\t"	"st"#size " %1, [%2]\n\n\t"						\
-	".section __ex_table,#alloc\n\t"					\
-	".align	4\n\t"								\
-	".word	1b, __ret_efault\n\n\t"						\
-	".text\n\n\t"								\
-       : "=r" (foo) : "r" (x), "r" (__m(addr)));				\
-else										\
-__asm__ __volatile(								\
-	"/* Put user asm ret, inline. */\n"					\
-"1:\t"	"st"#size " %1, [%2]\n\n\t"						\
-	".section .fixup,#alloc,#execinstr\n\t"					\
-	".align	4\n"								\
-"3:\n\t"									\
-	"ret\n\t"								\
-	" restore %%g0, %3, %%o0\n\n\t"						\
-	".section __ex_table,#alloc\n\t"					\
-	".align	4\n\t"								\
-	".word	1b, 3b\n\n\t"							\
-	".text\n\n\t"								\
+#define __SYMBOL_NAME(sym) __SYMBOL_STRING(sym)
+#define __SYMBOL_STRING(sym) #sym
+
+#define __put_user_asm_ret(x,size,addr,ret,foo)				\
+if (__builtin_constant_p(ret) && ret == -EFAULT)			\
+__asm__ __volatile(							\
+	"/* Put user asm ret, inline. */\n"				\
+"1:\t"	"st"#size " %1, [%2]\n\n\t"					\
+	".section __ex_table,#alloc\n\t"				\
+	".align	4\n\t"							\
+	".word	1b, " __SYMBOL_NAME(__ret_efault) "\n\n\t"		\
+	".text\n\n\t"							\
+       : "=r" (foo) : "r" (x), "r" (__m(addr)));			\
+else									\
+__asm__ __volatile(							\
+	"/* Put user asm ret, inline. */\n"				\
+"1:\t"	"st"#size " %1, [%2]\n\n\t"					\
+	".section .fixup,#alloc,#execinstr\n\t"				\
+	".align	4\n"							\
+"3:\n\t"								\
+	"ret\n\t"							\
+	" restore %%g0, %3, %%o0\n\n\t"					\
+	".section __ex_table,#alloc\n\t"				\
+	".align	4\n\t"							\
+	".word	1b, 3b\n\n\t"						\
+	".text\n\n\t"							\
        : "=r" (foo) : "r" (x), "r" (__m(addr)), "i" (ret))
 
 extern int __put_user_bad(void);
@@ -236,48 +239,48 @@ case 4: __get_user_asm_ret(__gu_val,,addr,retval); break; \
 default: if (__get_user_bad()) return retval; \
 } x = (type) __gu_val; })
 
-#define __get_user_asm(x,size,addr,ret)						\
-__asm__ __volatile__(								\
-	"/* Get user asm, inline. */\n"						\
-"1:\t"	"ld"#size " [%2], %1\n\t"						\
-	"clr	%0\n"								\
-"2:\n\n\t"									\
-	".section .fixup,#alloc,#execinstr\n\t"					\
-	".align	4\n"								\
-"3:\n\t"									\
-	"clr	%1\n\t"								\
-	"b	2b\n\t"								\
-	" mov	%3, %0\n\n\t"							\
-	".section __ex_table,#alloc\n\t"					\
-	".align	4\n\t"								\
-	".word	1b, 3b\n\n\t"							\
-	".text\n\t"								\
-       : "=&r" (ret), "=&r" (x) : "r" (__m(addr)),				\
+#define __get_user_asm(x,size,addr,ret)					\
+__asm__ __volatile__(							\
+	"/* Get user asm, inline. */\n"					\
+"1:\t"	"ld"#size " [%2], %1\n\t"					\
+	"clr	%0\n"							\
+"2:\n\n\t"								\
+	".section .fixup,#alloc,#execinstr\n\t"				\
+	".align	4\n"							\
+"3:\n\t"								\
+	"clr	%1\n\t"							\
+	"b	2b\n\t"							\
+	" mov	%3, %0\n\n\t"						\
+	".section __ex_table,#alloc\n\t"				\
+	".align	4\n\t"							\
+	".word	1b, 3b\n\n\t"						\
+	".text\n\t"							\
+       : "=&r" (ret), "=&r" (x) : "r" (__m(addr)),			\
 	 "i" (-EFAULT))
 
-#define __get_user_asm_ret(x,size,addr,retval)					\
-if (__builtin_constant_p(retval) && retval == -EFAULT)				\
-__asm__ __volatile__(								\
-	"/* Get user asm ret, inline. */\n"					\
-"1:\t"	"ld"#size " [%1], %0\n\n\t"						\
-	".section __ex_table,#alloc\n\t"					\
-	".align	4\n\t"								\
-	".word	1b, __ret_efault\n\n\t"						\
-	".text\n\t"								\
-       : "=&r" (x) : "r" (__m(addr)));						\
-else										\
-__asm__ __volatile__(								\
-	"/* Get user asm ret, inline. */\n"					\
-"1:\t"	"ld"#size " [%1], %0\n\n\t"						\
-	".section .fixup,#alloc,#execinstr\n\t"					\
-	".align	4\n"								\
-"3:\n\t"									\
-	"ret\n\t"								\
-	" restore %%g0, %2, %%o0\n\n\t"						\
-	".section __ex_table,#alloc\n\t"					\
-	".align	4\n\t"								\
-	".word	1b, 3b\n\n\t"							\
-	".text\n\t"								\
+#define __get_user_asm_ret(x,size,addr,retval)				\
+if (__builtin_constant_p(retval) && retval == -EFAULT)			\
+__asm__ __volatile__(							\
+	"/* Get user asm ret, inline. */\n"				\
+"1:\t"	"ld"#size " [%1], %0\n\n\t"					\
+	".section __ex_table,#alloc\n\t"				\
+	".align	4\n\t"							\
+	".word	1b," __SYMBOL_NAME(__ret_efault) "\n\n\t"		\
+	".text\n\t"							\
+       : "=&r" (x) : "r" (__m(addr)));					\
+else									\
+__asm__ __volatile__(							\
+	"/* Get user asm ret, inline. */\n"				\
+"1:\t"	"ld"#size " [%1], %0\n\n\t"					\
+	".section .fixup,#alloc,#execinstr\n\t"				\
+	".align	4\n"							\
+"3:\n\t"								\
+	"ret\n\t"							\
+	" restore %%g0, %2, %%o0\n\n\t"					\
+	".section __ex_table,#alloc\n\t"				\
+	".align	4\n\t"							\
+	".word	1b, 3b\n\n\t"						\
+	".text\n\t"							\
        : "=&r" (x) : "r" (__m(addr)), "i" (retval))
 
 extern int __get_user_bad(void);
@@ -298,7 +301,9 @@ if (copy_to_user(to,from,n)) \
 	return retval; \
 })
 
-#define __copy_to_user(to,from,n) __copy_user(to,from,n)
+#define __copy_to_user(to,from,n)		\
+	__copy_user((unsigned long)(to),	\
+		    (unsigned long)(from), n)
 
 #define __copy_to_user_ret(to,from,n,retval) ({ \
 if (__copy_to_user(to,from,n)) \
@@ -319,7 +324,9 @@ if (copy_from_user(to,from,n)) \
 	return retval; \
 })
 
-#define __copy_from_user(to,from,n) __copy_user(to,from,n)
+#define __copy_from_user(to,from,n)		\
+	__copy_user((unsigned long)(to),	\
+		    (unsigned long)(from), n)
 
 #define __copy_from_user_ret(to,from,n,retval) ({ \
 if (__copy_from_user(to,from,n)) \

@@ -1,4 +1,4 @@
-/* $Id: fault.c,v 1.78 1996-11-21 16:57:43 jj Exp $
+/* $Id: fault.c,v 1.79 1996-11-22 11:57:04 ecd Exp $
  * fault.c:  Page fault handlers for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -211,8 +211,8 @@ bad_area:
 	g2 = regs->u_regs[UREG_G2];
 	if (!from_user && (fixup = search_exception_table (regs->pc, &g2))) {
 		printk("Exception: PC<%08lx> faddr<%08lx>\n", regs->pc, address);
-		printk("EX_TABLE: insn<%08lx> fixup<%08lx> g2<%08lx>\n",
-			(int) regs->pc, fixup, g2);
+		printk("EX_TABLE: insn<%08lx> fixup<%08x> g2<%08lx>\n",
+			regs->pc, fixup, g2);
 		regs->pc = fixup;
 		regs->npc = regs->pc + 4;
 		regs->u_regs[UREG_G2] = g2;

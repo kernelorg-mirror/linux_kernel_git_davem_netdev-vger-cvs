@@ -1,4 +1,4 @@
-/* $Id: sparc_ksyms.c,v 1.25 1996-11-21 16:57:36 jj Exp $
+/* $Id: sparc_ksyms.c,v 1.26 1996-11-22 11:56:59 ecd Exp $
  * arch/sparc/kernel/ksyms.c: Sparc specific ksyms support.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -24,6 +24,7 @@
 #include <asm/mostek.h>
 #include <asm/ptrace.h>
 #include <asm/user.h>
+#include <asm/uaccess.h>
 #ifdef CONFIG_SBUS
 #include <asm/sbus.h>
 #endif
@@ -85,6 +86,7 @@ static struct symbol_table arch_symbol_table = {
 	X(syscall_count),
 #endif
 	X(page_offset),
+	X(task_size),
 
 	X(udelay),
 	X(mstk48t02_regs),
@@ -160,6 +162,7 @@ static struct symbol_table arch_symbol_table = {
 	X(__copy_user),
 	X(__clear_user),
 	X(__strncpy_from_user),
+	X(__ret_efault),
 
 	/* No version information on these, as gcc produces such symbols. */
 	XNOVERS(memcmp),

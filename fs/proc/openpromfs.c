@@ -1,4 +1,4 @@
-/* $Id: openpromfs.c,v 1.6 1996-10-30 05:59:51 davem Exp $
+/* $Id: openpromfs.c,v 1.7 1996-11-22 11:57:09 ecd Exp $
  * openpromfs.c: /proc/openprom handling routines
  *
  * Copyright (C) 1996 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -820,7 +820,6 @@ static int openpromfs_unlink (struct inode *dir, const char *name, int len)
 {
 	char *p;
 	int i;
-	struct inode *inode;
 	
 	if (!dir)
 		return -ENOENT;

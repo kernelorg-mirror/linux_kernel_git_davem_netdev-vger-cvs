@@ -1,4 +1,4 @@
-/* $Id: cgfourteen.c,v 1.15 1996-11-21 16:57:49 jj Exp $
+/* $Id: cgfourteen.c,v 1.16 1996-11-22 11:57:06 ecd Exp $
  * cgfourteen.c: Sun SparcStation console support.
  *
  * Copyright (C) 1995 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -338,13 +338,15 @@ cg14_ioctl (struct inode *inode, struct file *file, unsigned cmd, unsigned long 
 	break;
 
 	case MDI_GET_CFGINFO: {
-		int i;
+		int error;
 		struct mdi_cfginfo *mdii;
 		
-		i = verify_area (VERIFY_WRITE, (void *) arg, sizeof (struct mdi_cfginfo));
-		if (i) return i;
-		mdii = (struct mdi_cfginfo *) arg;
+		error = verify_area (VERIFY_WRITE, (void *) arg,
+				     sizeof (struct mdi_cfginfo));
+		if (error)
+			return error;
 
+		mdii = (struct mdi_cfginfo *) arg;
 #if 0
 		__put_user_ret(2, &mdii->mdi_ncluts, -EFAULT);
 		switch (fb->info.cg14.regs->rev & CG14_REV_IMPL_MASK){
@@ -370,7 +372,7 @@ cg14_ioctl (struct inode *inode, struct file *file, unsigned cmd, unsigned long 
 	break;
 
 	case MDI_SET_PIXELMODE: {
-		int i, newmode;
+		int newmode;
 		volatile u8 *control;
 		
 		get_user_ret(newmode, (int *)arg, -EFAULT);
@@ -390,7 +392,7 @@ cg14_ioctl (struct inode *inode, struct file *file, unsigned cmd, unsigned long 
 		default:
 			return -ENOSYS;
 		}
-		fb->info.cg14.video_mode = i;
+		fb->info.cg14.video_mode = newmode;
 	}
 	break;
 	

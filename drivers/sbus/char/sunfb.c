@@ -1,4 +1,4 @@
-/* $Id: sunfb.c,v 1.17 1996-11-21 16:57:52 jj Exp $
+/* $Id: sunfb.c,v 1.18 1996-11-22 11:57:07 ecd Exp $
  * sunfb.c: Sun generic frame buffer support.
  *
  * Copyright (C) 1995, 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -84,7 +84,8 @@ fb_ioctl (struct inode *inode, struct file *file, uint cmd, unsigned long arg)
 		if (i) return i;
 		__put_user_ret(fb->real_type, &fba->real_type, -EFAULT);
 		__put_user_ret(0, &fba->owner, -EFAULT);
-		__copy_to_user_ret(&fba->fbtype, &fb->type, sizeof(struct fbtype), -EFAULT);
+		__copy_to_user_ret(&fba->fbtype, &fb->type,
+				   sizeof(struct fbtype), -EFAULT);
 		__put_user_ret(0, &fba->sattr.flags, -EFAULT);
 		__put_user_ret(fb->type.fb_type, &fba->sattr.emu_type, -EFAULT);
 		__put_user_ret(-1, &fba->sattr.dev_specific[0], -EFAULT);
