@@ -60,9 +60,6 @@ extern unsigned long _TotalMemory;
 #define COMMAND_LINE_SIZE 256
 static char command_line[COMMAND_LINE_SIZE] = { 0, };
 char saved_command_line[COMMAND_LINE_SIZE];
-#ifdef HASHSTATS
-unsigned long evicts;
-#endif
 
 struct screen_info screen_info = {
 	0, 25,			/* orig-x, orig-y */
@@ -115,10 +112,6 @@ get_cpuinfo(char *buffer)
 	int pvr = _get_PVR();
 	int len;
 	char *model;
-	PTE *ptr;
-	unsigned long kptes = 0, uptes = 0, overflow = 0;
-	unsigned int ti;
-  
   
 	switch (pvr>>16)
 	{
@@ -246,45 +239,16 @@ get_cpuinfo(char *buffer)
 	 * Ooh's and aah's info about zero'd pages in idle task
 	 */ 
 	{
-		extern unsigned int zerocount, zerototal, zeropage_hits;
+		extern unsigned int zerocount, zerototal, zeropage_hits,zeropage_calls;
 		len += sprintf(buffer+len,"zero pages\t: total %u (%uKb) "
-			       "current: %u (%uKb) hits: %u\n",
+			       "current: %u (%uKb) hits: %u/%u (%u%%)\n",
 			       zerototal, (zerototal*PAGE_SIZE)>>10,
 			       zerocount, (zerocount*PAGE_SIZE)>>10,
-			       zeropage_hits);
+			       zeropage_hits,zeropage_calls,
+			       /* : 1 below is so we don't div by zero */
+			       (zeropage_hits*100) /
+			            ((zeropage_calls)?zeropage_calls:1));
 	}
-
-
-	/* ram/hash table info */
-	len += sprintf(buffer+len,"hash table\t: %dkB (%dk buckets)\n",
-		       Hash_size>>10,(Hash_size/(sizeof(PTE)*8)) >> 10);
-
-	/* if booted print info about hash table use (overflows, etc) */
-#ifdef HASHSTATS
-	for ( ptr = Hash ; ptr < (PTE *)(Hash+Hash_size) ; ptr++)
-	{
-		if (ptr->v)
-		{
-			/* user not allowed read or write */
-			if (ptr->pp == PP_RWXX)
-				kptes++;
-			else
-				uptes++;
-			if (ptr->h == 1)
-				overflow++;
-		}
-	}
-	/*len+=sprintf(buffer+len,"Hash %x Hash+Hash_size %x MemEnd %x\n",
-	  Hash,Hash+Hash_size,KERNELBASE+_TotalMemory);*/
-	/*len += sprintf(buffer+len,"PTEs: (user/kernel/max) %d (%d%%)/%d "
-	  "(%d%%)/%d (%d%% full)\n",
-	  uptes,(uptes*100)/(Hash_size/sizeof(PTE)),
-	  kptes,(kptes*100)/(Hash_size/sizeof(PTE)),
-	  Hash_size/sizeof(PTE),
-	  ((uptes+kptes)*100)/(Hash_size/sizeof(PTE)));
-	  len += sprintf(buffer+len,"Current Ovflw PTE's: %d Total Evicts: %u\n",
-	  overflow,evicts);*/
-#endif /* HASHSTATS */
 	return len;
 }
 

@@ -1,7 +1,16 @@
 /*
- *  PowerPC hash table management proc entry
- *   -- Cort (cort@cs.nmt.edu)
+ * $Id$
+ * PowerPC hash table management proc entry.  Will show information
+ * about the current hash table and will allow changes to it.
+ *
+ * Written by Cort Dougan (cort@cs.nmt.edu)
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version
+ * 2 of the License, or (at your option) any later version.
  */
+
 #include <linux/errno.h>
 #include <linux/sched.h>
 #include <linux/proc_fs.h>
@@ -94,16 +103,20 @@ static long ppc_htab_read(struct inode * inode, struct file * file,
 	}	
 	
 	n += sprintf( temp + n,
-		      "Size\t\t: %u Kb\n"
+		      "Size\t\t: %luKb\n"
+		      "Buckets\t: %lu\n"
+		      "Address\t: %08x\n",
 		      "User ptes\t: %u\n"
 		      "Kernel ptes\t: %u\n"
 		      "Overflows\t\t: %u\n"
-		      "Percent full\t: %%%u\n",
-                      Hash_size>>10,
+		      "Percent full\t: %%%lu\n",
+                      (unsigned long)Hash_size>>10,
+		      (Hash_size/(sizeof(PTE)*8)) >> 10,
+		      (unsigned long)Hash,
                       uptes,
 		      kptes,
 		      overflow,
-		      (((kptes+uptes)*100) / (Hash_size/sizeof(PTE))) / 100
+		      ((kptes+uptes)*100) / (Hash_size/sizeof(PTE))
 		);
 	n = copy_to_user(buf, temp, n+1);	
 	if (n == 0)
@@ -111,10 +124,14 @@ static long ppc_htab_read(struct inode * inode, struct file * file,
 	return n;
 }
 
+/*
+ * Can't _yet_ adjust the hash table size while running. -- Cort
+ */
 static long
 ppc_htab_write(struct inode * inode, struct file * file,
 		const char * buffer, unsigned long count)
 {
+	return 0;
 }
 
 
