@@ -104,6 +104,7 @@
 #define _MACH_bseip   128 /* Bright Star Engineering ip-Engine */
 #define _MACH_yk      256 /* Motorola Yellowknife */
 #define _MACH_gemini  512 /* Synergy Microsystems gemini board */
+#define _MACH_classic 1024  /* RPCG RPX-Classic 8xx board */
 
 /* see residual.h for these */
 #define _PREP_Motorola 0x01  /* motorola prep */
