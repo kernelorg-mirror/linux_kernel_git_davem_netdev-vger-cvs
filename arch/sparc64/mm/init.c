@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.50 1997-08-09 18:08:59 jj Exp $
+/*  $Id: init.c,v 1.51 1997-08-10 02:41:02 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -178,7 +178,8 @@ __initfunc(unsigned long iommu_init(int iommu_node, unsigned long memory_start,
 
 	/* Setup aliased mappings... */
 	for(i = 0; i < (65536 - 4096); i++) {
-		*iopte  = (IOPTE_VALID | IOPTE_64K | IOPTE_CACHE | IOPTE_WRITE);
+		*iopte  = (IOPTE_VALID | IOPTE_64K | IOPTE_STBUF |
+			   IOPTE_CACHE | IOPTE_WRITE);
 		*iopte |= (i << 16);
 		iopte++;
 	}
