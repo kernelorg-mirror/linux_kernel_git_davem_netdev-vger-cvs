@@ -250,14 +250,11 @@ asmlinkage void do_IRQ(int irq, struct pt_regs * regs)
  * the do_timer() call we have a special version of do_IRQ for the
  * level 10 interrupt which does these things.
  */
+unsigned long tick_sp;
 
 asmlinkage void do_sparc_timer(int irq, struct pt_regs * regs)
 {
 	struct irqaction *action = irq + irq_action;
-	register volatile unsigned int clear;
-
-	/* Clear the interrupt. */
-	clear = TIMER_STRUCT->timer_limit10;
 
 	kstat.interrupts[irq]++;
 
@@ -351,7 +348,9 @@ void init_IRQ(void)
 		interrupt_enable = (char *) prom_getint (ie_node, "address");
 
 		/* Default value, accept interrupts, but no one is actually active */
-		*interrupt_enable = SPARC_INTERRUPT_ENABLE;
+		/* We also turn on level14 interrupts so PROM can run the console. */
+		*interrupt_enable = (SPARC_INTERRUPT_ENABLE | 0x80);
+		sti();
 	} else {
 		if((ie_node = find_node (first_descent, "obio")) == 0 ||
 		   (ie_node = prom_nextchild (ie_node)) == 0 ||
