@@ -150,14 +150,12 @@ ifeq ($(CONFIG_PPP),y)
   ifeq ($(CONFIG_PPP_BSDCOMP),m)
     obj-m += bsd_comp.o
   endif
-  obj-$(CONFIG_PPPOE) += pppoe.o
 else
   ifeq ($(CONFIG_PPP),m)
     obj-m += ppp_generic.o slhc.o
     obj-$(CONFIG_PPP_ASYNC) += ppp_async.o
     obj-$(CONFIG_PPP_SYNC_TTY) += ppp_synctty.o
     obj-$(CONFIG_PPP_DEFLATE) += ppp_deflate.o
-    obj-$(CONFIG_PPPOE) += pppoe.o
     ifeq ($(CONFIG_PPP_BSDCOMP),m)
       obj-m += bsd_comp.o
     endif

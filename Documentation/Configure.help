@@ -5895,15 +5895,6 @@ CONFIG_ETHERTAP
 
   If you don't know what to use this for, you don't need it.
 
-PPP over Ethernet
-CONFIG_PPPOE
-  If you have PPP enabled this option will provide support for PPP over
-  Ethernet as specified by RFC 2516.  PPP over Ethernet (PPPoE) is used
-  for authentication and IP address assignment for broadband internet
-  access systems such as *DSL and cable modems.  You will need to apply 
-  a patch to ppp-2.3.11 to use this (for details see 
-  http://www.math.uwaterloo.ca/~mostrows/)
-
 Sealevel Systems 4021 support
 CONFIG_SEALEVEL_4021
   This is a driver for the Sealevel Systems ACB 56 serial I/O adapter.

@@ -177,6 +177,5 @@ Code	Seq#	Include File		Comments
 					<mailto:rusty@rustcorp.com.au>	
 0xB0	all	RATIO devices		in development:
 					<mailto:vgo@ratio.de>
-0xB1	00-1F   PPP over Ethernet	
 0xCB	00-1F	CBM serial IEC bus	in development:
 					<mailto:michael.klein@puffin.lb.shuttle.de>

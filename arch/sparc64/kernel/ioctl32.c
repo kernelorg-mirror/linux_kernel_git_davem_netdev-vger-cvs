@@ -1,4 +1,4 @@
-/* $Id: ioctl32.c,v 1.75 2000-01-31 04:54:18 davem Exp $
+/* $Id: ioctl32.c,v 1.76 2000-01-31 21:10:15 davem Exp $
  * ioctl32.c: Conversion between 32bit and 64bit native ioctls.
  *
  * Copyright (C) 1997  Jakub Jelinek  (jj@sunsite.mff.cuni.cz)
@@ -28,7 +28,6 @@
 #include <linux/fd.h>
 #include <linux/ppp_defs.h>
 #include <linux/if_ppp.h>
-#include <linux/if_pppoe.h>
 #include <linux/mtio.h>
 #include <linux/cdrom.h>
 #include <linux/loop.h>
@@ -2250,11 +2249,6 @@ asmlinkage int sys32_ioctl(unsigned int fd, unsigned int cmd, unsigned long arg)
 	case PPPIOCNEWUNIT:
 	case PPPIOCATTACH:
 	case PPPIOCDETACH:
-
-	/* PPP over Ethernet support */
-	case PPPOEIOCSFWD:
-	case PPPOEIOCDFWD:
-	case PPPOEIOCGFWD:
 
 	/* CDROM stuff */
 	case CDROMPAUSE:
