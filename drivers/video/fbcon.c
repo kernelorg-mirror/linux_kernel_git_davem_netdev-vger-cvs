@@ -373,16 +373,20 @@ static int fbcon_changevar(int con)
 
 static __inline__ void updatescrollmode(struct display *p)
 {
-    if (p->scrollmode == SCROLL_YREDRAW)
+    int m;
+    if (p->scrollmode & __SCROLL_YFIXED)
     	return;
     if (divides(p->ywrapstep, fontheight(p)) &&
 	divides(fontheight(p), p->var.yres_virtual))
-	p->scrollmode = SCROLL_YWRAP;
+	m = __SCROLL_YWRAP;
     else if (divides(p->ypanstep, fontheight(p)) &&
 	     p->var.yres_virtual >= p->var.yres+fontheight(p))
-	p->scrollmode = SCROLL_YPAN;
+	m = __SCROLL_YPAN;
+    else if (p->scrollmode & __SCROLL_YNOMOVE)
+    	m = __SCROLL_YREDRAW;
     else
-	p->scrollmode = SCROLL_YMOVE;
+	m = __SCROLL_YMOVE;
+    p->scrollmode = (p->scrollmode & ~__SCROLL_YMASK) | m;
 }
 
 static void fbcon_font_widths(struct display *p)
@@ -652,6 +656,9 @@ static void fbcon_putc(struct vc_data *conp, int c, int ypos, int xpos)
 
     if (!p->can_soft_blank && console_blanked)
 	    return;
+	    
+    if (vt_cons[unit]->vc_mode != KD_TEXT)
+    	    return;
 
     if ((p->cursor_x == xpos) && (p->cursor_y == ypos)) {
 	    CURSOR_UNDRAWN();
@@ -674,6 +681,9 @@ static void fbcon_putcs(struct vc_data *conp, const unsigned short *s, int count
 
     if (!p->can_soft_blank && console_blanked)
 	    return;
+
+    if (vt_cons[unit]->vc_mode != KD_TEXT)
+    	    return;
 
     if ((p->cursor_y == ypos) && (xpos <= p->cursor_x) &&
 	(p->cursor_x < (xpos + count))) {
@@ -931,7 +941,7 @@ static int fbcon_scroll(struct vc_data *conp, int t, int b, int dir,
     if (!p->can_soft_blank && console_blanked)
 	return 0;
 
-    if (!count)
+    if (!count || vt_cons[unit]->vc_mode != KD_TEXT)
 	return 0;
 
     fbcon_cursor(conp, CM_ERASE);
@@ -946,136 +956,117 @@ static int fbcon_scroll(struct vc_data *conp, int t, int b, int dir,
 	case SM_UP:
 	    if (count > conp->vc_rows)	/* Maximum realistic size */
 		count = conp->vc_rows;
-	    if (vt_cons[unit]->vc_mode == KD_TEXT)
-		switch (p->scrollmode) {
-		    case SCROLL_YWRAP:
-			if (b-t-count > 3*conp->vc_rows>>2) {
-			    if (t > 0)
-				fbcon_bmove(conp, 0, 0, count, 0, t,
-					    conp->vc_cols);
-			    ywrap_up(unit, conp, p, count);
-			    if (conp->vc_rows-b > 0)
-				fbcon_bmove(conp, b-count, 0, b, 0,
-					    conp->vc_rows-b, conp->vc_cols);
-			} else
-			    fbcon_bmove(conp, t+count, 0, t, 0, b-t-count,
-					conp->vc_cols);
-			fbcon_clear(conp, b-count, 0, count, conp->vc_cols);
-			break;
+	    switch (p->scrollmode & __SCROLL_YMASK) {
+	    case __SCROLL_YMOVE:
+		p->dispsw->bmove(p, t+count, 0, t, 0, b-t-count,
+				 conp->vc_cols);
+		p->dispsw->clear(conp, p, b-count, 0, count,
+				 conp->vc_cols);
+		break;
 
-		    case SCROLL_YPAN:
-			if (( is_txt && (b-t == conp->vc_rows)) ||
-			    (!is_txt && (b-t-count > 3*conp->vc_rows>>2))) {
-			    if (t > 0)
-				fbcon_bmove(conp, 0, 0, count, 0, t,
-					    conp->vc_cols);
-			    ypan_up(unit, conp, p, count);
-			    if (conp->vc_rows-b > 0)
-				fbcon_bmove(conp, b-count, 0, b, 0,
-					    conp->vc_rows-b, conp->vc_cols);
-			} else
-			    fbcon_bmove(conp, t+count, 0, t, 0, b-t-count,
-					conp->vc_cols);
-			fbcon_clear(conp, b-count, 0, count, conp->vc_cols);
-			break;
-
-		    case SCROLL_YMOVE:
-#if 0
-			/* Point me to some card where this is actually faster
-			   than YREDRAW. -jj */		    
-			p->dispsw->bmove(p, t+count, 0, t, 0, b-t-count,
-					 conp->vc_cols);
-			p->dispsw->clear(conp, p, b-count, 0, count,
-					 conp->vc_cols);
-			break;
-#endif			
-		    case SCROLL_YREDRAW:
-		    	fbcon_redraw(conp, p, t, b-t-count, count*conp->vc_cols);
-		    	p->dispsw->clear(conp, p, b-count, 0, count,
-		    			 conp->vc_cols);
-		    	scr_memsetw((unsigned short *)(conp->vc_origin + 
-		    		    conp->vc_size_row * (b-count)), 
-		    		    conp->vc_video_erase_char,
-		    		    conp->vc_size_row * count);
-		    	return 1;
-		}
-#if 0		
-	    else {
-		if (p->scrollmode != SCROLL_YREDRAW)
-			fbcon_bmove(conp, t+count, 0, t, 0, b-t-count, conp->vc_cols);
+	    case __SCROLL_YWRAP:
+		if (b-t-count > 3*conp->vc_rows>>2) {
+		    if (t > 0)
+			fbcon_bmove(conp, 0, 0, count, 0, t,
+				    conp->vc_cols);
+			ywrap_up(unit, conp, p, count);
+		    if (conp->vc_rows-b > 0)
+			fbcon_bmove(conp, b-count, 0, b, 0,
+				    conp->vc_rows-b, conp->vc_cols);
+		} else if (p->scrollmode & __SCROLL_YPANREDRAW)
+		    goto redraw_up;
+		else
+		    fbcon_bmove(conp, t+count, 0, t, 0, b-t-count,
+				conp->vc_cols);
 		fbcon_clear(conp, b-count, 0, count, conp->vc_cols);
+		break;
+
+	    case __SCROLL_YPAN:
+		if (( is_txt && (b-t == conp->vc_rows)) ||
+		    (!is_txt && (b-t-count > 3*conp->vc_rows>>2))) {
+		    if (t > 0)
+			fbcon_bmove(conp, 0, 0, count, 0, t,
+				    conp->vc_cols);
+		    ypan_up(unit, conp, p, count);
+		    if (conp->vc_rows-b > 0)
+			fbcon_bmove(conp, b-count, 0, b, 0,
+				    conp->vc_rows-b, conp->vc_cols);
+		} else if (p->scrollmode & __SCROLL_YPANREDRAW)
+		    goto redraw_up;
+		else
+		    fbcon_bmove(conp, t+count, 0, t, 0, b-t-count,
+				conp->vc_cols);
+		fbcon_clear(conp, b-count, 0, count, conp->vc_cols);
+		break;
+
+	    case __SCROLL_YREDRAW:
+	    redraw_up:
+		fbcon_redraw(conp, p, t, b-t-count, count*conp->vc_cols);
+		p->dispsw->clear(conp, p, b-count, 0, count,
+		    		 conp->vc_cols);
+		scr_memsetw((unsigned short *)(conp->vc_origin + 
+		    	    conp->vc_size_row * (b-count)), 
+		    	    conp->vc_video_erase_char,
+		    	    conp->vc_size_row * count);
+		return 1;
 	    }
-#endif
 	    break;
 
 	case SM_DOWN:
 	    if (count > conp->vc_rows)	/* Maximum realistic size */
 		count = conp->vc_rows;
-	    if (vt_cons[unit]->vc_mode == KD_TEXT)
-		switch (p->scrollmode) {
-		    case SCROLL_YWRAP:
-			if (b-t-count > 3*conp->vc_rows>>2) {
-			    if (conp->vc_rows-b > 0)
-				fbcon_bmove(conp, b, 0, b-count, 0,
-					    conp->vc_rows-b, conp->vc_cols);
-			    ywrap_down(unit, conp, p, count);
-			    if (t > 0)
-				fbcon_bmove(conp, count, 0, 0, 0, t,
-					    conp->vc_cols);
-			} else
-			    fbcon_bmove(conp, t, 0, t+count, 0, b-t-count,
-					conp->vc_cols);
-			fbcon_clear(conp, t, 0, count, conp->vc_cols);
-			break;
+	    switch (p->scrollmode & __SCROLL_YMASK) {
+	    case __SCROLL_YMOVE:
+		p->dispsw->bmove(p, t, 0, t+count, 0, b-t-count,
+				 conp->vc_cols);
+		p->dispsw->clear(conp, p, t, 0, count, conp->vc_cols);
+		break;
 
-		    case SCROLL_YPAN:
-			if (( is_txt && (b-t == conp->vc_rows)) ||
-			    (!is_txt && (b-t-count > 3*conp->vc_rows>>2))) {
-			    if (conp->vc_rows-b > 0)
-				fbcon_bmove(conp, b, 0, b-count, 0,
-					    conp->vc_rows-b, conp->vc_cols);
-			    ypan_down(unit, conp, p, count);
-			    if (t > 0)
-				fbcon_bmove(conp, count, 0, 0, 0, t,
-					    conp->vc_cols);
-			} else
-			    fbcon_bmove(conp, t, 0, t+count, 0, b-t-count,
-					conp->vc_cols);
-			fbcon_clear(conp, t, 0, count, conp->vc_cols);
-			break;
-
-		    case SCROLL_YMOVE:
-#if 0
-			/* Point me to some card where this is actually faster
-			   than YREDRAW. -jj */		    
-			p->dispsw->bmove(p, t, 0, t+count, 0, b-t-count,
-					 conp->vc_cols);
-			p->dispsw->clear(conp, p, t, 0, count, conp->vc_cols);
-			break;
-#endif
-		    case SCROLL_YREDRAW:
-			fbcon_redraw(conp, p, b - 1, b-t-count, -count*conp->vc_cols);
-			p->dispsw->clear(conp, p, t, 0, count, conp->vc_cols);
-		    	scr_memsetw((unsigned short *)(conp->vc_origin + 
-		    		    conp->vc_size_row * t), 
-		    		    conp->vc_video_erase_char,
-		    		    conp->vc_size_row * count);
-		    	return 1;
-		}
-#if 0		
-	    else {
-		/*
-		 *  Fixed bmove() should end Arno's frustration with copying?
-		 *  Confucius says:
-		 *	Man who copies in wrong direction, end up with trashed
-		 *	data
-		 */
-		if (p->scrollmode != SCROLL_YREDRAW)
-			fbcon_bmove(conp, t, 0, t+count, 0, b-t-count, conp->vc_cols);
+	    case __SCROLL_YWRAP:
+		if (b-t-count > 3*conp->vc_rows>>2) {
+		    if (conp->vc_rows-b > 0)
+			fbcon_bmove(conp, b, 0, b-count, 0,
+				    conp->vc_rows-b, conp->vc_cols);
+		    ywrap_down(unit, conp, p, count);
+		    if (t > 0)
+			fbcon_bmove(conp, count, 0, 0, 0, t,
+				    conp->vc_cols);
+		} else if (p->scrollmode & __SCROLL_YPANREDRAW)
+		    goto redraw_down;
+		else
+		    fbcon_bmove(conp, t, 0, t+count, 0, b-t-count,
+				conp->vc_cols);
 		fbcon_clear(conp, t, 0, count, conp->vc_cols);
+		break;
+
+	    case __SCROLL_YPAN:
+		if (( is_txt && (b-t == conp->vc_rows)) ||
+		    (!is_txt && (b-t-count > 3*conp->vc_rows>>2))) {
+		    if (conp->vc_rows-b > 0)
+			fbcon_bmove(conp, b, 0, b-count, 0,
+				    conp->vc_rows-b, conp->vc_cols);
+		    ypan_down(unit, conp, p, count);
+		    if (t > 0)
+			fbcon_bmove(conp, count, 0, 0, 0, t,
+				    conp->vc_cols);
+		} else if (p->scrollmode & __SCROLL_YPANREDRAW)
+		    goto redraw_down;
+		else
+		    fbcon_bmove(conp, t, 0, t+count, 0, b-t-count,
+				conp->vc_cols);
+		fbcon_clear(conp, t, 0, count, conp->vc_cols);
+		break;
+
+	    case __SCROLL_YREDRAW:
+	    redraw_down:
+		fbcon_redraw(conp, p, b - 1, b-t-count, -count*conp->vc_cols);
+		p->dispsw->clear(conp, p, t, 0, count, conp->vc_cols);
+	    	scr_memsetw((unsigned short *)(conp->vc_origin + 
+	    		    conp->vc_size_row * t), 
+	    		    conp->vc_video_erase_char,
+	    		    conp->vc_size_row * count);
+	    	return 1;
 	    }
-#endif
-	    break;
     }
     return 0;
 }
@@ -1155,11 +1146,11 @@ static int fbcon_switch(struct vc_data *conp)
     	logo_shown = -1;
     }
     p->var.yoffset = p->yscroll*fontheight(p);
-    switch (p->scrollmode) {
-	case SCROLL_YWRAP:
+    switch (p->scrollmode & __SCROLL_YMASK) {
+	case __SCROLL_YWRAP:
 	    scrollback_phys_max = p->vrows-conp->vc_rows;
 	    break;
-	case SCROLL_YPAN:
+	case __SCROLL_YPAN:
 	    scrollback_phys_max = p->vrows-2*conp->vc_rows;
 	    if (scrollback_phys_max < 0)
 		scrollback_phys_max = 0;
@@ -1558,11 +1549,11 @@ static int fbcon_scrolldelta(struct vc_data *conp, int lines)
 
     offset = p->yscroll-scrollback_current;
     limit = p->vrows;
-    switch (p->scrollmode) {
-	case SCROLL_YWRAP:
+    switch (p->scrollmode && __SCROLL_YMASK) {
+	case __SCROLL_YWRAP:
 	    p->var.vmode |= FB_VMODE_YWRAP;
 	    break;
-	case SCROLL_YPAN:
+	case __SCROLL_YPAN:
 	    limit -= conp->vc_rows;
 	    p->var.vmode &= ~FB_VMODE_YWRAP;
 	    break;

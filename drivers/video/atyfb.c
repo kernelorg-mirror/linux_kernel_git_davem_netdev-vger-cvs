@@ -2033,7 +2033,10 @@ static int atyfb_set_var(struct fb_var_screeninfo *var, int con,
 		    display->dispsw = NULL;
 		    break;
 	    }
-	    display->scrollmode = accel ? 0 : SCROLL_YREDRAW;
+	    if (accel)
+	    	display->scrollmode = (info->bus_type == PCI) ? SCROLL_YNOMOVE : 0;
+	    else
+	    	display->scrollmode = SCROLL_YREDRAW;
 	    if (info->fb_info.changevar)
 		(*info->fb_info.changevar)(con);
 	}
@@ -2423,7 +2426,7 @@ __initfunc(static int aty_init(struct fb_info_aty *info, const char *name))
 		info->total_vram = 0x80000;
 	}
 
-    printk("%d%c %d MHz PLL, %d Mhz MCLK", 
+    printk("%d%c %d MHz PLL, %d Mhz MCLK\n", 
     	   info->total_vram == 0x80000 ? 512 : (info->total_vram >> 20), 
     	   info->total_vram == 0x80000 ? 'K' : 'M', pll, mclk);
     
@@ -2534,11 +2537,6 @@ __initfunc(static int aty_init(struct fb_info_aty *info, const char *name))
 	}
     }
     
-    if (info->cursor)
-    	printk(" hw cursor\n");
-    else 
-    	printk("\n");
-
     atyfb_set_var(&var, -1, &info->fb_info);
 
     if (register_framebuffer(&info->fb_info) < 0)
@@ -2615,6 +2613,7 @@ __initfunc(void atyfb_init(void))
 	    if (!info->mmap_map) {
 		printk("atyfb_init: can't alloc mmap_map\n");
 		kfree(info);
+		return;
 	    }
 	    memset(info->mmap_map, 0, j * sizeof(*info->mmap_map));
 
