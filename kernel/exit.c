@@ -577,12 +577,9 @@ fake_volatile:
 	sem_exit();
 	kerneld_exit();
 	exit_thread();
-#if CONFIG_AP1000
-	exit_msc(current);
-#endif
 	__exit_mm(current);
 #if CONFIG_AP1000
-	exit_ringbuf(current);
+	exit_msc(current);
 #endif
 	__exit_files(current);
 	__exit_fs(current);

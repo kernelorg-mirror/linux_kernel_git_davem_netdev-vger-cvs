@@ -14,6 +14,7 @@
  */
 
 #include <linux/signal.h>
+#include <linux/config.h>
 #include <linux/sched.h>
 #include <linux/timer.h>
 #include <linux/kernel.h>
@@ -36,6 +37,9 @@
 #include <asm/mmu_context.h>
 
 #include <linux/timex.h>
+#ifdef __MPP__
+#include <asm/ap1000/apreg.h>
+#endif
 
 /*
  * kernel variables
@@ -269,6 +273,10 @@ static inline int goodness(struct task_struct * p, struct task_struct * prev, in
 			weight += PROC_CHANGE_PENALTY;
 #endif
 
+#ifdef __MPP__
+	if (MPP_IS_PAR_TASK(p->taskid))
+	  weight += mpp_weight(p);
+#endif
 		/* .. and a slight advantage to the current process */
 		if (p == prev)
 			weight += 1;
@@ -379,6 +387,11 @@ asmlinkage void schedule(void)
 		set_bit(this_cpu,&smp_idle_map);
 	else
 		clear_bit(this_cpu,&smp_idle_map);
+#endif
+#ifdef __MPP__
+	/* hook for mpp scheduling support */
+	if (MPP_IS_PAR_TASK(next->taskid)) 
+	  mpp_notify_schedule(next);
 #endif
 	if (prev != next) {
 		struct timer_list timer;

@@ -30,7 +30,7 @@ int nr_running=1;
 unsigned long int total_forks=0;	/* Handle normal Linux uptimes. */
 int last_pid=0;
 
-static inline int find_empty_process(void)
+static inline int find_empty_process(int desired_task)
 {
 	int i;
 
@@ -51,28 +51,48 @@ static inline int find_empty_process(void)
 			}
 		}
 	}
+
+	if (desired_task && 
+	    desired_task < NR_TASKS &&
+	    !task[desired_task]) return(desired_task);
+
+#ifdef __MPP__
+	for (i = 0 ; i < MPP_TASK_BASE ; i++) {
+#else
 	for (i = 0 ; i < NR_TASKS ; i++) {
+#endif
 		if (!task[i])
 			return i;
 	}
 	return -EAGAIN;
 }
 
-static int get_pid(unsigned long flags)
+static inline int pid_used(int pid)
 {
 	struct task_struct *p;
 
+	for_each_task (p) {
+		if (p->pid == pid ||
+		    p->pgrp == pid ||
+		    p->session == pid)
+			return 1;
+	}  
+	return 0;
+}
+
+static int get_pid(unsigned long flags)
+{
 	if (flags & CLONE_PID)
 		return current->pid;
 repeat:
-	if ((++last_pid) & 0xffff8000)
+#ifdef __MPP__
+	if ((++last_pid) == MPP_PID_BASE)
+#else
+	if ((++last_pid) == PID_MAX)
+#endif
 		last_pid=1;
-	for_each_task (p) {
-		if (p->pid == last_pid ||
-		    p->pgrp == last_pid ||
-		    p->session == last_pid)
-			goto repeat;
-	}
+	if (pid_used(last_pid))
+		goto repeat;
 	return last_pid;
 }
 
@@ -210,12 +230,21 @@ static inline int copy_sighand(unsigned long clone_flags, struct task_struct * t
  * information (task[nr]) and sets up the necessary registers. It
  * also copies the data segment in its entirety.
  */
-int do_fork(unsigned long clone_flags, unsigned long usp, struct pt_regs *regs)
+int do_fork(unsigned long clone_flags, unsigned long usp, struct pt_regs *regs,
+	    struct clone_options *clone_options)
 {
 	int nr;
 	int error = -ENOMEM;
 	unsigned long new_stack;
 	struct task_struct *p;
+
+	if (clone_flags & CLONE_OPT) {
+		int verror = verify_area(VERIFY_READ,(char *)clone_options,
+					 sizeof(*clone_options));
+		if (verror) return verror;
+	} else {
+		clone_options = NULL;
+	}
 
 	p = alloc_task_struct();
 	if (!p)
@@ -224,11 +253,20 @@ int do_fork(unsigned long clone_flags, unsigned long usp, struct pt_regs *regs)
 	if (!new_stack)
 		goto bad_fork_free_p;
 	error = -EAGAIN;
-	nr = find_empty_process();
+	if (clone_flags & CLONE_OPT)
+		nr = find_empty_process(clone_options->task);
+	else
+		nr = find_empty_process(0);
 	if (nr < 0)
 		goto bad_fork_free_stack;
 
 	*p = *current;
+#ifdef __MPP__
+	/* the taskid is used to quickly find tasks from other cpus */
+	p->taskid = nr;
+	p->aplib = NULL;
+	p->ringbuf = NULL;
+#endif
 
 	if (p->exec_domain && p->exec_domain->use_count)
 		(*p->exec_domain->use_count)++;
@@ -242,7 +280,11 @@ int do_fork(unsigned long clone_flags, unsigned long usp, struct pt_regs *regs)
 	p->state = TASK_UNINTERRUPTIBLE;
 	p->flags &= ~(PF_PTRACED|PF_TRACESYS|PF_SUPERPRIV);
 	p->flags |= PF_FORKNOEXEC;
-	p->pid = get_pid(clone_flags);
+	if ((clone_flags & CLONE_OPT) && 
+	    clone_options->pid && !pid_used(clone_options->pid))
+		p->pid = clone_options->pid;
+	else
+		p->pid = get_pid(clone_flags);
 	p->next_run = NULL;
 	p->prev_run = NULL;
 	p->p_pptr = p->p_opptr = current;
