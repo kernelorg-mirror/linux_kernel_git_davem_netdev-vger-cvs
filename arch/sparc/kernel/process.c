@@ -90,7 +90,6 @@ void flush_thread(void)
 	current->tss.uwinmask = 0;
 	current->tss.sig_address = 0;
 	current->tss.sig_desc = 0;
-	current->tss.testing_windows = 0;
 	current->tss.tss_flags = 0;
 	memset(&current->tss.reg_window[0], 0,
 	       (sizeof(struct reg_window) * NUM_SPARCWINS));
