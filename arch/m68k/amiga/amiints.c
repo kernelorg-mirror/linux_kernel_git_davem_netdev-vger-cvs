@@ -32,6 +32,12 @@
 #include <asm/traps.h>
 #include <asm/amigahw.h>
 #include <asm/amigaints.h>
+#ifdef CONFIG_APUS
+#include <asm/amigappc.h>
+/* Rename a few functions. */
+#define amiga_request_irq request_irq
+#define amiga_free_irq free_irq
+#endif
 
 extern int cia_request_irq(struct ciabase *base,int irq,
                            void (*handler)(int, void *, struct pt_regs *),
@@ -89,9 +95,16 @@ __initfunc(void amiga_init_IRQ(void))
 	for (i = 0; i < AMI_IRQS; i++)
 		ami_ablecount[i] = 0;
 
-	/* turn off all interrupts and enable the master interrupt bit */
+	/* turn off all interrupts... */
 	custom.intena = 0x7fff;
 	custom.intreq = 0x7fff;
+
+#ifdef CONFIG_APUS
+	APUS_WRITE(APUS_REG_INT, REGINT_INTMASTER | REGINT_ENABLEIPL);
+	APUS_WRITE(APUS_IPL_EMU, IPLEMU_DISABLEINT);
+	APUS_WRITE(APUS_IPL_EMU, IPLEMU_SETRESET | IPLEMU_IPLMASK);
+#endif
+	/* ... and enable the master interrupt bit */
 	custom.intena = IF_SETCLR | IF_INTEN;
 
 	cia_init_IRQ(&ciaa_base);
@@ -353,8 +366,16 @@ void amiga_do_irq_list(int irq, struct pt_regs *fp, struct irq_server *server)
 		server->count--;
 		return;
 	}
+#ifdef CONFIG_APUS
+	APUS_WRITE(APUS_IPL_EMU, IPLEMU_SETRESET | IPLEMU_DISABLEINT);
+	APUS_WRITE(APUS_IPL_EMU, IPLEMU_IPLMASK);
+	APUS_WRITE(APUS_IPL_EMU, (IPLEMU_SETRESET
+				  | (~(fp->mq) & IPLEMU_IPLMASK)));
+	APUS_WRITE(APUS_IPL_EMU, IPLEMU_DISABLEINT);
+#else
 	save_flags(flags);
 	restore_flags((flags & ~0x0700) | (fp->sr & 0x0700));
+#endif
 	/* if slow handlers exists, serve them now */
 	slow_nodes = node;
 	for (;;) {

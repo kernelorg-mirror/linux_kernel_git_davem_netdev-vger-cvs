@@ -37,8 +37,20 @@
 #include <asm/page.h>
 #include <asm/machdep.h>
 
+#ifdef CONFIG_APUS
+/* Rename a few functions to avoid conflicts. */
+#define request_irq nop_request_irq
+#define free_irq nop_free_irq
+#define enable_irq nop_enable_irq
+#define disable_irq nop_disable_irq
+#define probe_irq_on nop_probe_irq_on
+#define probe_irq_off nop_probe_irq_off
+#define init_IRQ apus_init_IRQ
+#endif
+
 /* table for system interrupt handlers */
-static irq_handler_t irq_list[SYS_IRQS];
+/* Cannot be static. Also accessed by ppc code. -jskov */
+irq_handler_t irq_list[SYS_IRQS];
 
 static const char *default_names[SYS_IRQS] = {
 	"spurious int", "int1 handler", "int2 handler", "int3 handler",

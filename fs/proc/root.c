@@ -687,7 +687,7 @@ void proc_root_init(void)
 #endif
 	proc_register(&proc_root, &proc_openprom);
 #endif
-#if defined (CONFIG_AMIGA) || defined (CONFIG_ATARI)
+#if defined (CONFIG_PROC_HARDWARE)
 	proc_register(&proc_root, &proc_root_hardware);
 #endif
 	proc_register(&proc_root, &proc_root_slab);

@@ -30,6 +30,13 @@
 #ifdef CONFIG_ATARI
 #include <asm/atarihw.h>
 #endif
+#ifdef CONFIG_APUS
+#include <asm/mmu.h>
+/* Rename a few functions. */
+#define setup_arch apus_setup_arch
+#define get_cpuinfo apus_get_cpuinfo
+#define check_bugs nop_check_bugs
+#endif
 
 #ifdef CONFIG_BLK_DEV_INITRD
 #include <linux/blk.h>
@@ -49,7 +56,7 @@ extern unsigned long availmem;
 int m68k_num_memory = 0;
 struct mem_info m68k_memory[NUM_MEMINFO];
 
-static struct mem_info m68k_ramdisk = { 0, 0 };
+struct mem_info m68k_ramdisk = { 0, 0 };
 
 static char m68k_command_line[CL_SIZE];
 char saved_command_line[CL_SIZE];
@@ -163,6 +170,7 @@ __initfunc(void setup_arch(char **cmdline_p, unsigned long * memory_start_p,
 	int i;
 	char *p, *q;
 
+#ifdef __mc68000__
 	/* The bootinfo is located right after the kernel bss */
 	m68k_parse_bootinfo((const struct bi_record *)&_end);
 
@@ -178,11 +186,14 @@ __initfunc(void setup_arch(char **cmdline_p, unsigned long * memory_start_p,
 		volatile int zero = 0;
 		asm __volatile__ ("frestore %0" : : "m" (zero));
 	}
+#endif
 
+#ifndef CONFIG_APUS
 	init_task.mm->start_code = PAGE_OFFSET;
 	init_task.mm->end_code = (unsigned long) &_etext;
 	init_task.mm->end_data = (unsigned long) &_edata;
 	init_task.mm->brk = (unsigned long) &_end;
+#endif
 
 	*cmdline_p = m68k_command_line;
 	memcpy(saved_command_line, *cmdline_p, CL_SIZE);
@@ -267,10 +278,12 @@ __initfunc(void setup_arch(char **cmdline_p, unsigned long * memory_start_p,
 	}
 #endif
 
+#ifndef CONFIG_APUS
 	*memory_start_p = availmem;
 	*memory_end_p = 0;
 	for (i = 0; i < m68k_num_memory; i++)
 		*memory_end_p += m68k_memory[i].size & MASK_256K;
+#endif
 }
 
 int get_cpuinfo(char * buffer)

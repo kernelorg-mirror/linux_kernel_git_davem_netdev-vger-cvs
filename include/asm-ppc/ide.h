@@ -15,6 +15,7 @@
 #ifdef CONFIG_APUS
 #include <linux/hdreg.h>
 #include <asm-m68k/ide.h>
+void ide_init_hwif_ports(ide_ioreg_t *p, ide_ioreg_t base, int *irq);
 void ide_insw(ide_ioreg_t port, void *buf, int ns);
 void ide_outsw(ide_ioreg_t port, void *buf, int ns);
 #undef insw

@@ -52,6 +52,7 @@ static __inline int ide_default_irq (ide_ioreg_t base)
 	return 0;
 }
 
+#ifndef CONFIG_APUS
 /*
  *  Can we do this in a generic manner??
  */
@@ -59,6 +60,7 @@ static __inline__ void ide_init_hwif_ports (ide_ioreg_t *p, ide_ioreg_t base, in
 {
     printk("ide_init_hwif_ports: must not be called\n");
 }
+#endif
 
 typedef union {
 	unsigned all			: 8;	/* all of the bits together */
@@ -114,6 +116,7 @@ static __inline__ void ide_release_region (ide_ioreg_t from, unsigned int extent
 #undef HD_DATA
 #define HD_DATA NULL
 
+#ifndef CONFIG_APUS
 #define insl(data_reg, buffer, wcount) insw(data_reg, buffer, (wcount)<<1)
 #define outsl(data_reg, buffer, wcount) outsw(data_reg, buffer, (wcount)<<1)
 
@@ -186,6 +189,7 @@ static __inline__ void ide_release_region (ide_ioreg_t from, unsigned int extent
 		: "a" (_port), "0" (_buf),		\
 		  "d" ((_nr >> 4) - 1));		\
 })
+#endif /* !CONFIG_APUS */
 
 #ifdef CONFIG_ATARI
 #define insl_swapw(data_reg, buffer, wcount) \
