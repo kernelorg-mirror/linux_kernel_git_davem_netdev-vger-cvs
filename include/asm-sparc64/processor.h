@@ -1,4 +1,4 @@
-/* $Id: processor.h,v 1.14 1997-03-25 09:47:33 davem Exp $
+/* $Id: processor.h,v 1.15 1997-04-01 09:34:40 davem Exp $
  * include/asm-sparc64/processor.h
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -24,11 +24,8 @@
 #define wp_works_ok 1
 #define wp_works_ok__is_a_macro /* for versions in ksyms.c */
 
-/* Whee, this is STACK_TOP + PAGE_SIZE and the lowest kernel address too... 
- * That one page is used to protect kernel from intruders, so that
- * we can make our access_ok test faster
- */
-#define TASK_SIZE	(0xFFFFF80000000000UL)
+/* User lives in his very own context, and cannot reference us. */
+#define TASK_SIZE	((1UL << (PAGE_SHIFT - 3)) * PGDIR_SIZE)
 
 #ifndef __ASSEMBLY__
 
@@ -53,7 +50,7 @@ struct thread_struct {
 	
 	/* Context switch saved kernel state. */
 	unsigned long user_globals[8];		/* performance hack */
-	unsigned long ksp, kpc;
+	unsigned long ksp, kpc, wstate;
 
 	/* Storage for windows when user stack is bogus. */
 	struct reg_window reg_window[NSWINS] __attribute__ ((aligned (16)));
@@ -94,8 +91,8 @@ struct thread_struct {
    0,          0,          { { 0, 0, }, }, 				\
 /* user_globals */ 							\
    { 0, 0, 0, 0, 0, 0, 0, 0 }, 						\
-/* ksp, kpc */ 								\
-   0,   0, 								\
+/* ksp, kpc, wstate */ 							\
+   0,   0,   0,								\
 /* reg_window */							\
 { { { 0, }, { 0, } }, }, 						\
 /* rwbuf_stkptrs */							\

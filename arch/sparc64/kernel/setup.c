@@ -1,4 +1,4 @@
-/*  $Id: setup.c,v 1.3 1997-03-24 17:43:49 jj Exp $
+/*  $Id: setup.c,v 1.4 1997-04-01 09:34:30 davem Exp $
  *  linux/arch/sparc64/kernel/setup.c
  *
  *  Copyright (C) 1995,1996  David S. Miller (davem@caip.rutgers.edu)
@@ -96,7 +96,7 @@ void prom_sync_me(long *args)
 
 extern void rs_kgdb_hook(int tty_num); /* sparc/serial.c */
 
-unsigned int boot_flags;
+unsigned int boot_flags = 0;
 #define BOOTME_DEBUG  0x1
 #define BOOTME_SINGLE 0x2
 #define BOOTME_KGDB   0x4
@@ -109,10 +109,12 @@ static unsigned long memory_size = 0;
 
 void kernel_enter_debugger(void)
 {
+#if 0
 	if (boot_flags & BOOTME_KGDB) {
 		printk("KGDB: Entered\n");
 		breakpoint();
 	}
+#endif
 }
 
 int obp_system_intr(void)
@@ -247,6 +249,8 @@ char reboot_command[256];
 
 unsigned long phys_base;
 
+static struct pt_regs fake_swapper_regs = { { 0, }, 0, 0, 0, 0 };
+
 __initfunc(void setup_arch(char **cmdline_p,
 	unsigned long * memory_start_p, unsigned long * memory_end_p))
 {
@@ -338,6 +342,7 @@ __initfunc(void setup_arch(char **cmdline_p,
 	init_task.mm->mmap->vm_start = KERNBASE;
 	init_task.mm->mmap->vm_end = *memory_end_p;
 	init_task.mm->context = (unsigned long) NO_CONTEXT;
+	init_task.tss.kregs = &fake_swapper_regs;
 
 #ifdef CONFIG_SUN_SERIAL
 	*memory_start_p = sun_serial_setup(*memory_start_p); /* set this up ASAP */

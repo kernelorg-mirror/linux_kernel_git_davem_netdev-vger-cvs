@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.11 1997-04-01 03:43:11 davem Exp $ */
+/* $Id: system.h,v 1.12 1997-04-01 09:34:42 davem Exp $ */
 #ifndef __SPARC64_SYSTEM_H
 #define __SPARC64_SYSTEM_H
 
@@ -108,43 +108,51 @@ extern __inline__ void flushw_user(void)
 #define flush_user_windows flushw_user
 
 #ifdef __SMP__
-#define SWITCH_ENTER
-#define SWITCH_EXIT
-#define SWITCH_DO_LAZY_FPU
+#error SMP not supported on sparc64
 #else
-#define SWITCH_ENTER
-#define SWITCH_EXIT
-#define SWITCH_DO_LAZY_FPU if(last_task_used_math != next) next->tss.kregs->tstate&=~TSTATE_PEF;
+#define SWITCH_DO_LAZY_FPU(next)			\
+	if(last_task_used_math != (next))		\
+		(next)->tss.kregs->tstate&=~TSTATE_PEF;
 #endif
 
-	/* Much care has gone into this code, do not touch it. */
-/* XXX Put more care into this. Should save e.g. wstate. What about pstate, pil, etc.???
-   This is just so that we have some macro... It needs to be written correctly really badly */
-#define switch_to(prev, next) do {							\
-	__label__ here;									\
+	/* See what happens when you design the chip correctly? */
+#define switch_to(prev, next)								\
+do {											\
+	__label__ switch_continue;							\
 	register unsigned long task_pc asm("o7");					\
-	SWITCH_ENTER									\
-	SWITCH_DO_LAZY_FPU								\
-	flushw_user();									\
-	if(!(next->tss.flags & SPARC_FLAG_KTHREAD) &&					\
-	   !(next->flags & PF_EXITING))							\
-		switch_to_context(next);						\
-	task_pc = ((unsigned long) &&here) - 0x8;					\
+	SWITCH_DO_LAZY_FPU(next)							\
+	task_pc = ((unsigned long) &&switch_continue) - 0x8;				\
 	__asm__ __volatile__(								\
-	"rdpr	%%wstate, %%g1\n\t"							\
-	"stx	%%sp, [%%g6 + %2]\n\t"							\
-	"stx	%%o7, [%%g6 + %3]\n\t"							\
-	"membar	#Sync\n\t"								\
-	"ldx	[%%g6 + %2], %%sp\n\t"							\
-	"ldx	[%%g6 + %3], %%o7\n\t"							\
+	"flushw\n\t"									\
+	"rdpr	%%wstate, %%o5\n\t"							\
+	"stx	%%o6, [%%g6 + %3]\n\t"							\
+	"mov	%6, %%o4\n\t"								\
+	"stx	%%o7, [%%g6 + %4]\n\t"							\
+	"stx	%%o5, [%%g6 + %2]\n\t"							\
+	"st	%%o4, [%%g6 + %7]\n\t"							\
+	"mov	%1, %%g6\n\t"								\
+	"stx	%1, [%0]\n\t"								\
+	"ldx	[%1 + %2], %%o5\n\t"							\
+	"ldx	[%1 + %3], %%o6\n\t"							\
+	"ldx	[%1 + %4], %%o7\n\t"							\
+	"wrpr	%%o5, 0x0, %%wstate\n\t"						\
+	"ldx	[%%sp + 2047 + 0x00], %%l0\n\t"						\
+	"ldx	[%%sp + 2047 + 0x08], %%l1\n\t"						\
+	"ldx	[%%sp + 2047 + 0x70], %%i6\n\t"						\
 	"jmpl	%%o7 + 0x8, %%g0\n\t"							\
-	" nop\n\t" : : "r" (&(current_set[smp_processor_id()])), "r" (next),		\
-	"i" (AOFF_task_tss + AOFF_thread_ksp),						\
-	"i" (AOFF_task_tss + AOFF_thread_kpc),						\
-	"r" (task_pc) : "g1", "g2", "g3", "g5", "g7", "l2", "l3",			\
-	"l4", "l5", "l6", "l7", "i0", "i1", "i2", "i3", "i4", "i5", "o0", "o1", "o2",	\
-	"o3");										\
-here: SWITCH_EXIT } while(0)
+	" ldx	[%%sp + 2047 + 0x78], %%i7\n\t"						\
+	: /* No outputs */								\
+	: "r" (&(current_set[smp_processor_id()])), "r" (next),				\
+	  "i" ((const unsigned long)(&((struct task_struct *)0)->tss.wstate)),		\
+	  "i" ((const unsigned long)(&((struct task_struct *)0)->tss.ksp)),		\
+	  "i" ((const unsigned long)(&((struct task_struct *)0)->tss.kpc)),		\
+	  "r" (task_pc), "i" (255),							\
+	  "i" ((const unsigned long)(&((struct task_struct *)0)->processor))		\
+	: "g1", "g2", "g3", "g4", "g5", "g7",						\
+	  "l2", "l3", "l4", "l5", "l6", "l7",						\
+	  "i0", "i1", "i2", "i3", "i4", "i5",						\
+	  "o0", "o1", "o2", "o3", "o4", "o5");						\
+switch_continue: } while(0)
 
 /* Unlike the hybrid v7/v8 kernel, we can assume swap exists under V9. */
 extern __inline__ unsigned long xchg_u32(__volatile__ unsigned int *m, unsigned int val)

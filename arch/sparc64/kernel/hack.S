@@ -10,8 +10,6 @@ __copy_user:	retl;nop
 _sigpause_common:	retl;nop
 	.globl	breakpoint
 breakpoint:	retl;nop
-	.globl	destroy_context
-destroy_context:	retl;nop
 	.globl	do_cee
 do_cee:	retl;nop
 	.globl	do_cee_tl1
@@ -102,8 +100,6 @@ netbsd_syscall:	retl;nop
 setcc:	retl;nop
 	.globl	solaris_syscall
 solaris_syscall:	retl;nop
-	.globl	spitfire_get_new_context
-spitfire_get_new_context:	retl;nop
 	.globl	sunos_mmap
 sunos_mmap:	retl;nop
 	.globl	sunos_syscall
@@ -210,12 +206,8 @@ sunos_write:	retl;nop
 sunos_writev:	retl;nop
 	.globl	sys_aplib
 sys_aplib:	retl;nop
-	.globl	sys_clone
-sys_clone:	retl;nop
 	.globl	sys_execve
 sys_execve:	retl;nop
-	.globl	sys_fork
-sys_fork:	retl;nop
 	.globl	sys_getpagesize
 sys_getpagesize:	retl;nop
 	.globl	sys_ipc
@@ -236,8 +228,6 @@ sys_sigreturn:	retl;nop
 sys_sigstack:	retl;nop
 	.globl	sys_sigsuspend
 sys_sigsuspend:	retl;nop
-	.globl	sys_vfork
-sys_vfork:	retl;nop
 	.globl	syscall_trace
 syscall_trace:	retl;nop
 	.globl	mmu_map_dma_area

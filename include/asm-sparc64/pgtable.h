@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.21 1997-03-26 18:34:51 jj Exp $
+/* $Id: pgtable.h,v 1.22 1997-04-01 09:34:39 davem Exp $
  * pgtable.h: SpitFire page table operations.
  *
  * Copyright 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -574,6 +574,7 @@ extern inline pgd_t * pgd_alloc(void)
 	
 	if (pgd)
 		__bfill64((void *)pgd, null_pmd_table);
+	return pgd;
 }
 
 extern pgd_t swapper_pg_dir[1024];

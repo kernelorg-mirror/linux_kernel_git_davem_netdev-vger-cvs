@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.9 1997-03-29 08:40:44 davem Exp $
+/* $Id: entry.S,v 1.10 1997-04-01 09:34:25 davem Exp $
  * arch/sparc64/kernel/entry.S:  Sparc64 trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -106,6 +106,24 @@ breakpoint_trap:
 	 nop
 	ba,a,pt	%xcc, rtrap
 
+	/* This is how fork() was meant to be done, 11 instruction entry. -DaveM */
+	.globl	sys_fork, sys_vfork, sys_clone
+sys_fork:
+sys_vfork:
+	mov	SIGCHLD, %o0
+	clr	%o1
+sys_clone:
+	mov	%o7, %l5
+	flushw
+	rdpr	%wstate, %o4
+	add	%sp, STACK_BIAS + REGWIN_SZ, %o2
+	brz,a	%o1, 1f
+	 mov	%fp, %o1
+1:
+	stx	%o4, [%g6 + AOFF_task_tss + AOFF_thread_wstate]
+	call	do_fork
+	 add	%l5, 8, %o7
+
 linux_sparc_ni_syscall:
 	sethi	%hi(sys_ni_syscall), %l7
 	or	%l7, %lo(sys_ni_syscall), %l7
@@ -139,10 +157,6 @@ ret_from_syscall:
 	.align	4
 	.globl	linux_sparc_syscall
 linux_sparc_syscall:
-#if 1
-	call	prom_cmdline
-	 nop
-#endif
 	/* Direct access to user regs, must faster. */
 	cmp	%g1, NR_SYSCALLS
 	add	%l7, %g4, %l7
