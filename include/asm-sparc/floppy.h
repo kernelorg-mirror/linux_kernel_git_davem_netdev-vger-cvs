@@ -8,11 +8,14 @@
 
 #include <linux/config.h>
 
+#include <asm/page.h>
+#include <asm/pgtable.h>
 #include <asm/system.h>
 #include <asm/idprom.h>
 #include <asm/machines.h>
 #include <asm/oplib.h>
 #include <asm/auxio.h>
+#include <asm/irq.h>
 
 #ifndef FD_MODULE
 
@@ -34,16 +37,20 @@ struct sun_flpy_controller {
 	volatile unsigned char status_82072;  /* Main Status reg. */
 #define dcr_82072              status_82072   /* Digital Control reg. */
 #define status1_82077          status_82072   /* Auxiliary Status reg. 1 */
+
 	volatile unsigned char data_82072;    /* Data fifo. */
 #define status2_82077          data_82072     /* Auxiliary Status reg. 2 */
+
 	volatile unsigned char dor_82077;     /* Digital Output reg. */
 	volatile unsigned char tapectl_82077; /* What the? Tape control reg? */
+
 	volatile unsigned char status_82077;  /* Main Status Register. */
-#define dcr_82077              status_82077   /* Digital Control reg. */
+#define drs_82077              status_82077   /* Digital Rate Select reg. */
+
 	volatile unsigned char data_82077;    /* Data fifo. */
 	volatile unsigned char ___unused;
-	volatile unsigned char dcr_82077;     /* Digital Control reg. */
-#define dir_82077              dcr_82077      /* Digital Input reg. */
+	volatile unsigned char dir_82077;     /* Digital Input reg. */
+#define dcr_82077              dir_82077      /* Config Control reg. */
 };
 
 /* You'll only ever find one controller on a SparcStation anyways. */
@@ -60,7 +67,7 @@ static struct sun_floppy_ops sun_fdops;
 #define fd_outb(value,port)       sun_fdops.fd_outb(value,port)
 #define fd_enable_dma()           sun_fd_enable_dma()
 #define fd_disable_dma()          sun_fd_disable_dma()
-#define fd_request_dma()          sun_fd_request_dma()
+#define fd_request_dma()          (0) /* nothing... */
 #define fd_free_dma()             /* nothing... */
 #define fd_clear_dma_ff()         /* nothing... */
 #define fd_set_dma_mode(mode)     sun_fd_set_dma_mode(mode)
@@ -71,7 +78,10 @@ static struct sun_floppy_ops sun_fdops;
 #define fd_cacheflush(addr, size) /* nothing... */
 #define fd_request_irq()          sun_fd_request_irq()
 #define fd_free_irq()             /* nothing... */
-#define virtual_dma_init()        sun_fd_virtual_dma_init()
+
+/* It's all the same... */
+#define virt_to_bus(x)            (x)
+#define bus_to_virt(x)            (x)
 
 /* XXX This isn't really correct. XXX */
 #define get_dma_residue(x)        (0)
@@ -99,15 +109,15 @@ static int FDC2=-1;
 /* Routines unique to each controller type on a Sun. */
 static unsigned char sun_82072_fd_inb(int port)
 {
-	switch(port) {
+	switch(port & 7) {
 	default:
 		printk("floppy: Asked to read unknown port %d\n", port);
 		panic("floppy: Port bolixed.");
-	case FD_STATUS:
+	case 4: /* FD_STATUS */
 		return sun_fdc->status_82072;
-	case FD_DATA:
+	case 5: /* FD_DATA */
 		return sun_fdc->data_82072;
-	case FD_DIR:
+	case 7: /* FD_DIR */
 		/* Always return 0, the disk never changes
 		 * without the kernel explicitly doing so.
 		 */
@@ -116,12 +126,13 @@ static unsigned char sun_82072_fd_inb(int port)
 	panic("sun_82072_fd_inb: How did I get here?");
 }
 
-static unsigned char sun_82072_fd_outb(unsigned char value, int port)
+static void sun_82072_fd_outb(unsigned char value, int port)
 {
-	switch(port) {
-		default("floppy: Asked to write to unknown port %d\n", port);
+	switch(port & 7) {
+	default:
+		printk("floppy: Asked to write to unknown port %d\n", port);
 		panic("floppy: Port bolixed.");
-	case FD_DOR:
+	case 2: /* FD_DOR */
 		/* Oh geese, 82072 on the Sun has no DOR register,
 		 * the functionality is implemented via the AUXIO
 		 * I/O register.  So we must emulate the behavior.
@@ -135,13 +146,13 @@ static unsigned char sun_82072_fd_outb(unsigned char value, int port)
 		else
 			set_auxio(0, AUXIO_FLPY_DSEL);
 		break;
-	case FD_DATA:
+	case 5: /* FD_DATA */
 		sun_fdc->data_82072 = value;
 		break;
-	case FD_DCR:
+	case 7: /* FD_DCR */
 		sun_fdc->dcr_82072 = value;
 		break;
-	case FD_STATUS:
+	case 4: /* FD_STATUS */
 		sun_fdc->status_82072 = value;
 		break;
 	};
@@ -150,15 +161,15 @@ static unsigned char sun_82072_fd_outb(unsigned char value, int port)
 
 static unsigned char sun_82077_fd_inb(int port)
 {
-	switch(port) {
+	switch(port & 7) {
 	default:
 		printk("floppy: Asked to read unknown port %d\n", port);
 		panic("floppy: Port bolixed.");
-	case FD_STATUS:
+	case 4: /* FD_STATUS */
 		return sun_fdc->status_82077;
-	case FD_DATA:
+	case 5: /* FD_DATA */
 		return sun_fdc->data_82077;
-	case FD_DIR:
+	case 7: /* FD_DIR */
 		/* Always return 0, the disk never changes
 		 * without the kernel explicitly ejecting it.
 		 */
@@ -167,22 +178,23 @@ static unsigned char sun_82077_fd_inb(int port)
 	panic("sun_82072_fd_inb: How did I get here?");
 }
 
-static unsigned char sun_82077_fd_outb(unsigned char value, int port)
+static void sun_82077_fd_outb(unsigned char value, int port)
 {
-	switch(port) {
-		default("floppy: Asked to write to unknown port %d\n", port);
+	switch(port & 7) {
+	default:
+		printk("floppy: Asked to write to unknown port %d\n", port);
 		panic("floppy: Port bolixed.");
-	case FD_DOR:
+	case 2: /* FD_DOR */
 		/* Happily, the 82077 has a real DOR register. */
 		sun_fdc->dor_82077 = value;
 		break;
-	case FD_DATA:
+	case 5: /* FD_DATA */
 		sun_fdc->data_82077 = value;
 		break;
-	case FD_DCR:
+	case 7: /* FD_DCR */
 		sun_fdc->dcr_82077 = value;
 		break;
-	case FD_STATUS:
+	case 4: /* FD_STATUS */
 		sun_fdc->status_82077 = value;
 		break;
 	};
@@ -205,9 +217,9 @@ unsigned long pdma_size;
 int doing_pdma = 0;
 
 /* Common routines to all controller types on the Sparc. */
-static inline void sun_fd_enable_dma(void)
+static inline void virtual_dma_init(void)
 {
-	doing_pdma = 1;
+	/* nothing... */
 }
 
 static inline void sun_fd_disable_dma(void)
@@ -295,7 +307,7 @@ static int sun_floppy_init(void)
 	}
 	num_regs = prom_getproperty(fd_node, "reg", (char *) fd_regs, sizeof(fd_regs));
 	num_regs = (num_regs / sizeof(fd_regs[0]));
-	prom_applu_obio_ranges(fd_regs, num_regs);
+	prom_apply_obio_ranges(fd_regs, num_regs);
 	sun_fdc = (struct sun_flpy_controller *) sparc_alloc_io(fd_regs[0].phys_addr,
 								0x0,
 								fd_regs[0].reg_size,
@@ -319,9 +331,9 @@ static int sun_floppy_init(void)
 	 * Sun floppy driver, origionally Chris Torek of BSDI came
 	 * up with this.  It seems to work pretty well.
 	 */
-	if(sun_82077_fd_inb(FD_DOR) == 0x80) {
-		sun_82077_fd_outb(2, FD_DOR);
-		if(sun_82077_fd_inb(FD_DOR) == 0x80) {
+	if(sun_82077_fd_inb(2 /* FD_DOR */ ) == 0x80) {
+		sun_82077_fd_outb(2 /* FD_DOR */ , 2);
+		if(sun_82077_fd_inb(2 /* FD_DIR */ ) == 0x80) {
 			/* Ok, it's really an 82077. */
 			sun_fdops.fd_inb = sun_82072_fd_inb;
 			sun_fdops.fd_outb = sun_82072_fd_outb;
@@ -330,11 +342,8 @@ static int sun_floppy_init(void)
 
 	/* Ok, eject the drive before returning. */
 	set_auxio(AUXIO_FLPY_EJCT, 0);
-	delay(5);
 	set_auxio(0, AUXIO_FLPY_EJCT);
-	delay(5);
 	set_auxio(0, AUXIO_FLPY_EJCT);
-	delay(5);
 
 	/* Success... */
 	return (int) sun_fdc;
