@@ -493,7 +493,18 @@ void ext2_read_inode (struct inode * inode)
 	inode->u.ext2_i.i_frag_size = raw_inode->i_fsize;
 	inode->u.ext2_i.i_osync = 0;
 	inode->u.ext2_i.i_file_acl = le32_to_cpu(raw_inode->i_file_acl);
-	inode->u.ext2_i.i_dir_acl = le32_to_cpu(raw_inode->i_dir_acl);
+	if (S_ISDIR(inode->i_mode))
+		inode->u.ext2_i.i_dir_acl = le32_to_cpu(raw_inode->un1.i_dir_acl);
+	else {
+		inode->u.ext2_i.i_dir_acl = 0;
+		if (sizeof(inode->i_size) > 4)
+			inode->i_size |= ((off_t)le32_to_cpu(raw_inode->un1.i_size_high)) << 32;
+		else {
+			if (raw_inode->un1.i_size_high)
+				ext2_error(inode->i_sb, "ext2_read_inode",
+					   "Inode has non-zero i_size_high on 32bit machine!");
+		}
+	}
 	inode->u.ext2_i.i_version = le32_to_cpu(raw_inode->i_version);
 	inode->u.ext2_i.i_block_group = block_group;
 	inode->u.ext2_i.i_next_alloc_block = 0;
@@ -603,7 +614,12 @@ static int ext2_update_inode(struct inode * inode, int do_sync)
 	raw_inode->i_frag = inode->u.ext2_i.i_frag_no;
 	raw_inode->i_fsize = inode->u.ext2_i.i_frag_size;
 	raw_inode->i_file_acl = cpu_to_le32(inode->u.ext2_i.i_file_acl);
-	raw_inode->i_dir_acl = cpu_to_le32(inode->u.ext2_i.i_dir_acl);
+	if (S_ISDIR(inode->i_mode))
+		raw_inode->un1.i_dir_acl = cpu_to_le32(inode->u.ext2_i.i_dir_acl);
+	else if (sizeof(inode->i_size) > 4)
+		raw_inode->un1.i_size_high = cpu_to_le32(inode->i_size >> 32);
+	else
+		raw_inode->un1.i_size_high = 0;
 	raw_inode->i_version = cpu_to_le32(inode->u.ext2_i.i_version);
 	if (S_ISCHR(inode->i_mode) || S_ISBLK(inode->i_mode))
 		raw_inode->i_block[0] = cpu_to_le32(kdev_t_to_1022nr(inode->i_rdev));
