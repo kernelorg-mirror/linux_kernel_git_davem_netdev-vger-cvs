@@ -772,18 +772,16 @@ static int vgacon_set_font(struct vc_data *c, int w, int h, char *data)
 
 static int vgacon_scrolldelta(struct vc_data *c, int lines)
 {
-	/* FIXME: Better scrollback strategy, maybe move it to generic code
-	 *	  and leave only vga_set_mem_top here.
-	 */
 	if (!lines)			/* Turn scrollback off */
 		c->vc_visible_origin = c->vc_origin;
 	else {
 		int p = c->vc_visible_origin - vga_vram_base;
+		int margin = c->vc_rows/4 * c->vc_size_row;
 		p += lines * c->vc_size_row;
-		if (p < 0)
+		if (lines < 0 && p < margin)
 			p = 0;
 		c->vc_visible_origin = p + vga_vram_base;
-		if (c->vc_visible_origin > c->vc_origin)
+		if (lines > 0 && c->vc_visible_origin > c->vc_origin - margin)
 			c->vc_visible_origin = c->vc_origin;
 	}
 	vga_set_mem_top(c);
@@ -818,6 +816,7 @@ static void vgacon_save_screen(struct vc_data *c)
 static int vgacon_scroll(struct vc_data *c, int t, int b, int dir, int lines)
 {
 	unsigned long oldo;
+	unsigned int delta;
 	
 	if (t || b != c->vc_rows || vga_is_gfx)
 		return 0;
@@ -826,20 +825,33 @@ static int vgacon_scroll(struct vc_data *c, int t, int b, int dir, int lines)
 		vgacon_scrolldelta(c, 0);
 
 	/* FIXME: Handle scrolling down or by more lines? */
-	if (!vga_hardscroll_enabled || dir != SM_UP || lines != 1)
+	if (!vga_hardscroll_enabled || lines >= c->vc_rows/2)
 		return 0;
 
 	oldo = c->vc_origin;
-	if (c->vc_scr_end + c->vc_size_row >= vga_vram_end) {
-		scr_memcpyw((u16 *)vga_vram_base,
-			    (u16 *)(oldo + c->vc_size_row),
-			    c->vc_screenbuf_size - c->vc_size_row);
-		c->vc_origin = vga_vram_base;
-	} else
-		c->vc_origin += c->vc_size_row;
-	c->vc_visible_origin = c->vc_origin;
+	delta = lines * c->vc_size_row;
+	if (dir == SM_UP) {
+		if (c->vc_scr_end + delta >= vga_vram_end) {
+			scr_memcpyw((u16 *)vga_vram_base,
+				    (u16 *)(oldo + delta),
+				    c->vc_screenbuf_size - delta);
+			c->vc_origin = vga_vram_base;
+		} else
+			c->vc_origin += delta;
+		scr_memsetw((u16 *)(c->vc_origin + c->vc_screenbuf_size - delta), c->vc_video_erase_char, delta);
+	} else {
+		if (oldo - delta < vga_vram_base) {
+			scr_memmovew((u16 *)(vga_vram_end - c->vc_screenbuf_size + delta),
+				     (u16 *)oldo,
+				     c->vc_screenbuf_size - delta);
+			c->vc_origin = vga_vram_end - c->vc_screenbuf_size;
+		} else
+			c->vc_origin -= delta;
+		c->vc_scr_end = c->vc_origin + c->vc_screenbuf_size;
+		scr_memsetw((u16 *)(c->vc_origin), c->vc_video_erase_char, delta);
+	}
 	c->vc_scr_end = c->vc_origin + c->vc_screenbuf_size;
-	scr_memsetw((u16 *)(c->vc_scr_end - c->vc_size_row), c->vc_video_erase_char, c->vc_size_row);
+	c->vc_visible_origin = c->vc_origin;
 	vga_set_mem_top(c);
 	c->vc_pos = (c->vc_pos - oldo) + c->vc_origin;
 	return 1;
