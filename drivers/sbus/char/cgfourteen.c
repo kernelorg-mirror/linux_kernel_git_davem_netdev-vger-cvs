@@ -1,9 +1,21 @@
-/* $Id: cgfourteen.c,v 1.6 1996-09-25 07:08:20 davem Exp $
+/* $Id: cgfourteen.c,v 1.7 1996-09-30 17:55:24 miguel Exp $
  * cgfourteen.c: Sun SparcStation console support.
  *
  * Copyright (C) 1995 Miguel de Icaza (miguel@nuclecu.unam.mx)
  * Copyright (C) 1996 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
- */
+ *
+ * TODO:
+ *
+ * Fix the sizes for the mappings
+ * Get the memory on the chip (cg14->regs.vca has this info)
+ * Compute the size of the maps
+ * Add the rest of the mapings.
+ * Compute the number of cluts available
+ * Add the ioctls for CLUT manipulation.
+ * Map only the amount requested, not a constant amount.
+ * XBGR mapping.
+ * Add the interrupt handler.
+*/
 
 #include <linux/kd.h>
 #include <linux/tty.h>
@@ -152,12 +164,14 @@ struct cg14_clut {
 };
 
 static int
-cg14_emul_mmap (struct inode *inode, struct file *file,
-		struct vm_area_struct *vma, long base, fbinfo_t *fb)
+cg14_mmap (struct inode *inode, struct file *file,
+	   struct vm_area_struct *vma, long base, fbinfo_t *fb)
 {
 	uint size, page, r, map_size;
 	uint map_offset = 0;
-	
+	uint ram_size = fb->info.cg14.ramsize;
+
+	printk ("RAMSIZE=%d\n", ram_size);
 	size = vma->vm_end - vma->vm_start;
         if (vma->vm_offset & ~PAGE_MASK)
                 return -ENXIO;
@@ -169,6 +183,7 @@ cg14_emul_mmap (struct inode *inode, struct file *file,
 	for (page = 0; page < size; ){
 		switch (vma->vm_offset+page){
 		case CG3_MMAP_OFFSET-0x7000:
+		        printk ("Wee!  They are mapping the register, report this to miguel@gnu.ai.mit.edu\n");
 			printk ("Mapping fb->info.regs!\n");
 			map_size = 0x7000;
 			map_offset = get_phys ((uint) fb->info.cg14.regs);
@@ -178,6 +193,65 @@ cg14_emul_mmap (struct inode *inode, struct file *file,
 			map_size = size-page;
 			map_offset = get_phys ((uint) fb->base);
 			break;
+
+		case MDI_PLANAR_X16_MAP:
+			map_size = ram_size/2;
+			map_offset = get_phys ((uint) fb->base) | 0x2000000;
+			break;
+			
+		case MDI_PLANAR_C16_MAP:
+			map_size = ram_size/2;
+			map_offset = get_phys ((uint) fb->base) | 0x2800000;
+			break;
+			
+		case MDI_CHUNKY_XBGR_MAP:
+			map_size = 0;
+			printk ("Woo Woo: XBGR not there yet\n");
+			break;
+			
+		case MDI_CHUNKY_BGR_MAP:
+			map_size = ram_size;
+			map_offset = get_phys ((uint) fb->base) | 0x1000000;
+			break;
+			
+		case MDI_PLANAR_X32_MAP:
+			map_size = ram_size/4;
+			map_offset = get_phys ((uint) fb->base) | 0x3000000;
+			break;
+		case MDI_PLANAR_B32_MAP:
+			map_size = ram_size/4;
+			map_offset = get_phys ((uint) fb->base) | 0x3400000;
+			break;
+		case MDI_PLANAR_G32_MAP:
+			map_size = ram_size/4;
+			map_offset = get_phys ((uint) fb->base) | 0x3800000;
+			break;
+		case MDI_PLANAR_R32_MAP:
+			map_size = ram_size/4;
+			map_offset = get_phys ((uint) fb->base) | 0x3c00000;
+			break;
+
+		case CG14_REGS:
+		        printk ("Wee!  They are mapping the register, report this to miguel@gnu.ai.mit.edu\n");
+			map_size = PAGE_SIZE;
+			map_offset = get_phys ((uint) fb->info.cg14.regs);
+			break;
+			
+		case CG14_XLUT:
+			map_size = PAGE_SIZE;
+			map_offset = get_phys ((uint) fb->info.cg14.regs+0x3000);
+			break;
+			
+		case CG14_CLUT1:
+			map_size = PAGE_SIZE;
+			map_offset = get_phys ((uint) fb->info.cg14.regs+0x4000);
+			break;
+			
+		case CG14_CLUT2:
+			map_size = PAGE_SIZE;
+			map_offset = get_phys ((uint) fb->info.cg14.regs+0x5000);
+			break;
+			
 		default:
 			map_size = 0;
 			break;
@@ -249,15 +323,14 @@ cg14_setcurshape (fbinfo_t *fb)
         }
 }
 
-#ifdef hires_cg14
 /* These ones are for putting the video card on 16/32 bpp */
 static int
 cg14_ioctl (struct inode *inode, struct file *file, unsigned cmd, unsigned long arg, fbinfo_t *fb)
 {
 	switch (cmd){
 	case MDI_RESET: {
-		volatile unsigned char *control;
-		*control = (*control & ~0x30);
+		volatile unsigned char *control = &(fb->info.cg14.regs->mcr);
+		*control = (*control & ~CG14_MCR_PIXMODE_MASK);
 	}
 	break;
 
@@ -265,68 +338,65 @@ cg14_ioctl (struct inode *inode, struct file *file, unsigned cmd, unsigned long 
 		int i;
 		struct mdi_cfginfo *mdii;
 		
-		i = verify_area (VERIFY_WRITE (void *) arg, sizeof (struct mdi_cfginfo));
+		i = verify_area (VERIFY_WRITE, (void *) arg, sizeof (struct mdi_cfginfo));
 		if (i) return i;
-		mdii->mdi_ncluts = 2;
+		mdii = (struct mdi_cfginfo *) arg;
+		
+		mdii->mdi_ncluts = 2; /* FIXME: Compute this */
 		mdii->mdi_type   = FBTYPE_MDICOLOR;
 		mdii->mdi_height = fb->type.fb_height;
 		mdii->mdi_width  = fb->type.fb_width;
 		mdii->mdi_mode   = fb->info.cg14.video_mode;
 		mdii->mdi_pixfreq= 72; /* FIXME */
-		/* Should determine available RAM in the thing */
+		/* FIXME: Should determine available RAM in the thing */
 		mdii->mdi_size   = (fb->type.fb_width * fb->type.fb_height) * (fb->info.cg14.video_mode);
 	}
 	break;
-	
-	case FBIORES: {
+
+	case MDI_SET_PIXELMODE: {
 		int i;
-		volatile unsigned char *control;
+		volatile u8 *control;
 		
 		i = verify_area (VERIFY_READ, (void *) arg, sizeof (int));
 		if (i) return i;
-		control = fb->info.cg14.regs;
-		switch (i){
-		case MDI_32BPP:
-			*control = (*control & ~0x30) | 0x30;
-			video_mode = 4;
+		control = &(fb->info.cg14.regs->mcr);
+		switch (*(int *) arg){
+		case MDI_32_PIX:
+			*control = (*control & ~CG14_MCR_PIXMODE_MASK) |
+				(CG14_MCR_PIXMODE_32 << CG14_MCR_PIXMODE_SHIFT);
 			break;
-		case MDI_16BPP:
-			*control = (*control & ~0x30) | 0x20;
-			video_mode = 2;
+		case MDI_16_PIX:
+			*control = (*control & ~CG14_MCR_PIXMODE_MASK) | 0x20;
 			break;
-		case MDI_8BPP:
-			*control = (*control & ~0x30);
-			video_mode = 1;
+		case MDI_8_PIX:
+			*control = (*control & ~CG14_MCR_PIXMODE_MASK);
 			break;
 
 		default:
 			return -ENOSYS;
 		}
+		fb->info.cg14.video_mode = i;
 	}
 	break;
 	
 	} /* switch */
+	return 0;
 }
 
-static int
-cg14_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma,
-	   long base, fbinfo_t *fb)
+static void
+cg14_switch_from_graph (void)
 {
-	uint size, page, r, map_size;
-	uint map_offset = 0;
-	
-	size = vma->vm_end - vma->vm_start;
-        if (vma->vm_offset & ~PAGE_MASK)
-                return -ENXIO;
+	fbinfo_t *fb = &(fbinfo [0]);
+	struct cg14_info *cg14info = (struct cg14_info *) &fb->info.cg14;
 
-	/* To stop the swapper from even considering these pages */
-	vma->vm_flags |= FB_MMAP_VM_FLAGS;
-	
-	/* Each page, see which map applies */
-	for (page = 0; page < size; ){
+	/* Set the 8-bpp mode */
+	if (fb->open && fb->mmaped){
+		volatile char *mcr = (char *)(&cg14info->regs->mcr);
+
+		fb->info.cg14.video_mode = 8;
+		*mcr = (*mcr & ~(CG14_MCR_PIXMODE_MASK));
 	}
 }
-#endif
 
 void
 cg14_setup (fbinfo_t *fb, int slot, int con_node, uint cg14, int cg14_io)
@@ -340,30 +410,37 @@ cg14_setup (fbinfo_t *fb, int slot, int con_node, uint cg14, int cg14_io)
 		cg14 = bases[1];
 		cg14regs = bases[0];
 		fb->base = cg14;
-	}	
-	printk ("cgfourteen%d at 0x%8.8x\n", slot, cg14);
+	}
+	
 	fb->type.fb_cmsize = 256;
-	fb->mmap =  cg14_emul_mmap;
+	fb->mmap =  cg14_mmap;
 	fb->loadcmap = cg14_cmap;
 	fb->setcursor = cg14_setcursor;
 	fb->setcursormap = cg14_setcursormap;
 	fb->setcurshape = cg14_setcurshape;
-#ifdef hires_cg14
 	fb->ioctl = cg14_ioctl;
-#else
-	fb->ioctl = 0;
-#endif
+	fb->switch_from_graph = cg14_switch_from_graph;
 	fb->reset = 0;
 	fb->blank = 0;
 	fb->unblank = 0;
-	fb->info.cg14.video_mode = 0;
+	fb->info.cg14.video_mode = 8;
+	fb->emulations [1] = FBTYPE_SUN3COLOR;
+	fb->type.fb_depth = 24;
 	cg14info = (struct cg14_info *) &fb->info.cg14;
-	/* Until I know how to map the beast manually, we use PROM mapping */
+
 	if (cg14regs){
-		cg14info->regs = (void *) cg14regs;
+		struct cg14_regs *regs = (void *) cg14regs;
+		
+		cg14info->regs = regs;
 		cg14info->clut = (void *) (cg14regs + CG14_CLUT1);
 		cg14info->cursor_regs = (void *) (cg14regs + CG14_CURSORREGS);
+
+		/* If the bit is turned on, the card has 8 mb of ram, otherwise just 4 */
+		cg14info->ramsize = (regs->vca & CG14_VCA_8MB_MASK ? 8 : 4) * 1024 * 1024;
+	} else {
+		printk ("The PROM does not have mapped the frame buffer or the registers\n"
+			"The Penguin can't use that");
+		prom_halt ();
 	}
-	/* Lie about it */
-	fb->type.fb_type = FBTYPE_SUN3COLOR;
+	printk ("cgfourteen%d at 0x%8.8x with %d megs of ram\n", slot, cg14, cg14info->ramsize/1024*1024);
 }
