@@ -1,4 +1,4 @@
-/* $Id: sunqe.c,v 1.41 2000-01-28 13:42:30 jj Exp $
+/* $Id: sunqe.c,v 1.42 2000-02-09 11:15:42 davem Exp $
  * sunqe.c: Sparc QuadEthernet 10baseT SBUS card driver.
  *          Once again I am out to prove that every ethernet
  *          controller out there can be most efficiently programmed
@@ -470,10 +470,7 @@ static void qec_interrupt(int irq, void *dev_id, struct pt_regs *regs)
 	while (channel < 4) {
 		if (qec_status & 0xf) {
 			struct sunqe *qep = qecp->qes[channel];
-			struct net_device *dev = qep->dev;
 			u32 qe_status;
-
-			dev->interrupt = 1;
 
 			qe_status = sbus_readl(qep->qcregs + CREG_STAT);
 			if (qe_status & CREG_STAT_ERRORS) {
@@ -483,7 +480,6 @@ static void qec_interrupt(int irq, void *dev_id, struct pt_regs *regs)
 			if (qe_status & CREG_STAT_RXIRQ)
 				qe_rx(qep);
 	next:
-			dev->interrupt = 0;
 		}
 		qec_status >>= 4;
 		channel++;
@@ -518,7 +514,6 @@ static int qe_close(struct net_device *dev)
 static void qe_tx_reclaim(struct sunqe *qep)
 {
 	struct qe_txd *txbase = &qep->qe_block->qe_txd[0];
-	struct net_device *dev = qep->dev;
 	int elem = qep->tx_old;
 
 	while (elem != qep->tx_new) {
@@ -529,11 +524,24 @@ static void qe_tx_reclaim(struct sunqe *qep)
 		elem = NEXT_TX(elem);
 	}
 	qep->tx_old = elem;
+}
 
-	if (dev->tbusy && (TX_BUFFS_AVAIL(qep) > 0)) {
-		dev->tbusy = 0;
-		mark_bh(NET_BH);
-	}
+static void qe_tx_timeout(struct net_device *dev)
+{
+	struct sunqe *qep = (struct sunqe *) dev->priv;
+
+	/* Try to reclaim, if that frees up some tx
+	 * entries, we're fine.
+	 */
+	qe_tx_reclaim(qep);
+	if (TX_BUFFS_AVAIL(qep) > 0)
+		goto out;
+
+	printk(KERN_ERR "%s: transmit timed out, resetting\n", dev->name);
+	qe_init(qep, 1);
+
+out:
+	netif_wake_queue(dev);
 }
 
 /* Get a packet queued to go onto the wire. */
@@ -546,18 +554,6 @@ static int qe_start_xmit(struct sk_buff *skb, struct net_device *dev)
 	int len, entry;
 
 	qe_tx_reclaim(qep);
-
-	if (test_and_set_bit(0, (void *) &dev->tbusy) != 0) {
-		long tickssofar = jiffies - dev->trans_start;
-
-		if (tickssofar >= 40) {
-			printk(KERN_ERR "%s: transmit timed out, resetting\n", dev->name);
-			qe_init(qep, 1);
-			dev->tbusy = 0;
-			dev->trans_start = jiffies;
-		}
-		return 1;
-	}
 
 	len = skb->len;
 	entry = qep->tx_new;
@@ -585,8 +581,14 @@ static int qe_start_xmit(struct sk_buff *skb, struct net_device *dev)
 
 	dev_kfree_skb(skb);
 
-	if (TX_BUFFS_AVAIL(qep))
-		dev->tbusy = 0;
+	/* XXX This desperately needs to be fixed.  What we should
+	 * XXX do here is reprogram the xmitter to interrupt us
+	 * XXX on any tx completion event, then once such an
+	 * XXX event gets the queue going again we can disable
+	 * XXX that interrupt and go back to the lazy reclaim scheme. -DaveM
+	 */
+	if (TX_BUFFS_AVAIL(qep) <= 0)
+		netif_stop_queue(dev);
 
 	return 0;
 }
@@ -611,7 +613,7 @@ static void qe_set_multicast(struct net_device *dev)
 	u32 crc, poly = CRC_POLYNOMIAL_LE;
 
 	/* Lock out others. */
-	set_bit(0, (void *) &dev->tbusy);
+	netif_stop_queue(dev);
 
 	if ((dev->flags & IFF_ALLMULTI) || (dev->mc_count > 64)) {
 		sbus_writeb(MREGS_IACONFIG_ACHNGE | MREGS_IACONFIG_LARESET,
@@ -673,7 +675,7 @@ static void qe_set_multicast(struct net_device *dev)
 	sbus_writeb(qep->mconfig, qep->mregs + MREGS_MCONFIG);
 
 	/* Let us get going again. */
-	dev->tbusy = 0;
+	netif_wake_queue(dev);
 }
 
 /* This is only called once at boot time for each card probed. */
@@ -857,6 +859,8 @@ static int __init qec_ether_init(struct net_device *dev, struct sbus_dev *sdev)
 		qe_devs[i]->hard_start_xmit = qe_start_xmit;
 		qe_devs[i]->get_stats = qe_get_stats;
 		qe_devs[i]->set_multicast_list = qe_set_multicast;
+		qe_devs[i]->tx_timeout = qe_tx_timeout;
+		qe_devs[i]->watchdog_timeo = 5*HZ;
 		qe_devs[i]->irq = sdev->irqs[0];
 		qe_devs[i]->dma = 0;
 		ether_setup(qe_devs[i]);

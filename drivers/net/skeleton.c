@@ -53,6 +53,7 @@ static const char *version =
 #include <linux/string.h>
 #include <asm/system.h>
 #include <asm/bitops.h>
+#include <linux/spinlock.h>
 #include <asm/io.h>
 #include <asm/dma.h>
 #include <linux/errno.h>
@@ -83,10 +84,15 @@ static unsigned int net_debug = NET_DEBUG;
 /* The number of low I/O ports used by the ethercard. */
 #define NETCARD_IO_EXTENT	32
 
+#define MY_TX_TIMEOUT  ((400*HZ)/1000)
+
 /* Information that need to be kept for each board. */
 struct net_local {
 	struct net_device_stats stats;
 	long open_time;			/* Useless example local info. */
+	spinlock_t lock;            /* Tx control lock. */
+
+
 };
 
 /* The station (ethernet) address prefix, used for IDing the board. */
@@ -106,6 +112,8 @@ static void	net_rx(struct net_device *dev);
 static int	net_close(struct net_device *dev);
 static struct	net_device_stats *net_get_stats(struct net_device *dev);
 static void	set_multicast_list(struct net_device *dev);
+static void     net_tx_timeout(struct net_device *dev);
+
 
 /* Example routines you must write ;->. */
 #define tx_done(dev) 1
@@ -291,10 +299,39 @@ static int __init netcard_probe1(struct net_device *dev, int ioaddr)
 	dev->get_stats		= net_get_stats;
 	dev->set_multicast_list = &set_multicast_list;
 
+        dev->tx_timeout = &net_tx_timeout;
+        dev->watchdog_timeo = MY_TX_TIMEOUT; 
+
 	/* Fill in the fields of the device structure with ethernet values. */
 	ether_setup(dev);
 
 	return 0;
+}
+
+static void vortex_tx_timeout(struct net_device *dev){
+
+	struct net_local *lp = (struct net_local *)dev->priv;
+
+	printk(KERN_WARNING "%s: transmit timed out, %s?\n", dev->name,
+		   tx_done(dev) ? "IRQ conflict" : "network cable problem");
+	/* Try to restart the adaptor. */
+	chipset_init(dev, 1);
+
+	/* hoping at this point that the action from the chipset_init()
+	will later result in an interupt and we'll invoke netif_wake_queue(dev)
+	there; if you know that your device is not capable of such an
+	interupt then it is advisable that you invoke explicitly
+	netif_wake_queue() right here -jhs 
+	*/
+
+	dev->trans_start = jiffies;
+	lp->stats.tx_errors++;
+
+#if 0
+	/* if using tx rings check if you have space available, if you
+do then invoke netif_wake_queue(dev);  -- jhs */
+#endif
+
 }
 
 /*
@@ -331,61 +368,70 @@ net_open(struct net_device *dev)
 	outb(0x00, ioaddr);
 	lp->open_time = jiffies;
 
-	dev->tbusy = 0;
-	dev->interrupt = 0;
-	dev->start = 1;
+	lp->lock = (spinlock_t) SPIN_LOCK_UNLOCKED;
+
+	netif_start_queue(dev);
 
 	MOD_INC_USE_COUNT;
 
 	return 0;
 }
 
+/* 
+this will only be invoked if your driver is _not_ in XOFF state
+*/
 static int net_send_packet(struct sk_buff *skb, struct net_device *dev)
 {
 	struct net_local *lp = (struct net_local *)dev->priv;
 	int ioaddr = dev->base_addr;
 
-	if (dev->tbusy) {
-		/*
-		 * If we get here, some higher level has decided we are broken.
-		 * There should really be a "kick me" function call instead.
-		 */
-		int tickssofar = jiffies - dev->trans_start;
-		if (tickssofar < 5)
-			return 1;
-		printk(KERN_WARNING "%s: transmit timed out, %s?\n", dev->name,
-			   tx_done(dev) ? "IRQ conflict" : "network cable problem");
-		/* Try to restart the adaptor. */
-		chipset_init(dev, 1);
-		dev->tbusy=0;
-		dev->trans_start = jiffies;
+	short length = ETH_ZLEN < skb->len ? skb->len : ETH_ZLEN;
+	unsigned char *buf = skb->data;
+
+#if RING_BUFFER_AVAIL
+	/* i just added lp->tx_queue_full here to show how drivers 
+	that maintain DMA-able tx rings should behave when their rings/queues 
+	are full ...
+	In this context lp->tx_queue_full being non-zero indicates that the 
+	ring is used up i.e there is no more space to load this packet in the
+	ring; you should invoke netif_stop_queue() and return 1;
+	The upper layers will requeue this packet for you for later retry
+	This driver will be woken up on receipt of a TX_INTR (look at
+	net_interrupt()) 
+	Also note the judicious use of the lock which protects you against 
+	corruption from an interupt context (since an interupt handler can 
+	invoke netif_wake_queue()) 
+	-jhs
+*/
+
+	{
+	unsigned long flags;
+	spin_lock_irqsave(&lp->lock, flags);
+
+	if (lp->tx_queue_full) {
+		netif_stop_queue(dev);
+		spin_unlock_irqrestore(&lp->lock, flags);
+		return 1;
+	}
 	}
 
-	/*
-	 * Block a timer-based transmit from overlapping. This could better be
-	 * done with atomic_swap(1, dev->tbusy), but set_bit() works as well.
-	 */
-	if (test_and_set_bit(0, (void*)&dev->tbusy) != 0)
-		printk(KERN_WARNING "%s: Transmitter access conflict.\n", dev->name);
-	else {
-		short length = ETH_ZLEN < skb->len ? skb->len : ETH_ZLEN;
-		unsigned char *buf = skb->data;
-		lp->stats.tx_bytes+=skb->len;
-		hardware_send_packet(ioaddr, buf, length);
-		dev->trans_start = jiffies;
-	}
-	dev_kfree_skb (skb);
+#endif /*RING_BUFFER_AVAIL*/
 
+	lp->stats.tx_bytes+=skb->len;
+	hardware_send_packet(ioaddr, buf, length);
+	dev->trans_start = jiffies;
 	/* You might need to clean up and record Tx statistics here. */
 	if (inw(ioaddr) == /*RU*/81)
 		lp->stats.tx_aborted_errors++;
+
+	dev_kfree_skb (skb);
 
 	return 0;
 }
 
 /*
  * The typical workload of the driver:
- *   Handle the network interface interrupts.
+ * Handle the network interface interrupts.
  */
 static void net_interrupt(int irq, void *dev_id, struct pt_regs * regs)
 {
@@ -397,7 +443,8 @@ static void net_interrupt(int irq, void *dev_id, struct pt_regs * regs)
 		printk(KERN_WARNING "%s: irq %d for unknown device.\n", cardname, irq);
 		return;
 	}
-	dev->interrupt = 1;
+	
+        set_bit(LINK_STATE_RXSEM, &dev->state);
 
 	ioaddr = dev->base_addr;
 	lp = (struct net_local *)dev->priv;
@@ -410,8 +457,7 @@ static void net_interrupt(int irq, void *dev_id, struct pt_regs * regs)
 		}
 		if (status /*& TX_INTR*/) {
 			lp->stats.tx_packets++;
-			dev->tbusy = 0;
-			mark_bh(NET_BH);	/* Inform upper layers. */
+                        netif_wake_queue(dev);
 		}
 		if (status /*& COUNTERS_INTR*/) {
 			/* Increment the appropriate 'localstats' field. */
@@ -419,7 +465,8 @@ static void net_interrupt(int irq, void *dev_id, struct pt_regs * regs)
 		}
 	} while (++boguscount < 20) ;
 
-	dev->interrupt = 0;
+        clear_bit(LINK_STATE_RXSEM, &dev->state);
+
 	return;
 }
 
@@ -470,11 +517,6 @@ net_rx(struct net_device *dev)
 		}
 	} while (--boguscount);
 
-	/*
-	 * If any worth-while packets have been received, dev_rint()
-	 * has done a mark_bh(NET_BH) for us and will work on them
-	 * when we get to the bottom-half routine.
-	 */
 	return;
 }
 
@@ -487,8 +529,8 @@ net_close(struct net_device *dev)
 
 	lp->open_time = 0;
 
-	dev->tbusy = 1;
-	dev->start = 0;
+	netif_stop_queue(dev);
+
 
 	/* Flush the Tx and disable Rx here. */
 
