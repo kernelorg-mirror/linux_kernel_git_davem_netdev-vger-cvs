@@ -1122,7 +1122,7 @@ asmlinkage int osf_utimes(const char *filename, struct timeval32 *tvs)
 
 	old_fs = get_fs();
 	set_fs(KERNEL_DS);
-	ret = sys_utimes(kfilename, ktvs);
+	ret = sys_utimes(kfilename, tvs ? ktvs : 0);
 	set_fs(old_fs);
 
 	putname(kfilename);
