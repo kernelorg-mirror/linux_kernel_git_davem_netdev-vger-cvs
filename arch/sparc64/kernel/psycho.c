@@ -1,4 +1,4 @@
-/* $Id: psycho.c,v 1.21 1997-08-31 03:12:24 davem Exp $
+/* $Id: psycho.c,v 1.22 1997-08-31 03:51:40 davem Exp $
  * psycho.c: Ultra/AX U2P PCI controller support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caipfs.rutgers.edu)
@@ -1022,8 +1022,28 @@ static void fixup_pci_dev(struct pci_dev *pdev,
 	struct pcidev_cookie *pcp = pdev->sysdata;
 	int node, nregs, err;
 
-	/* Ignore if this is one of the PBM's, EBUS, or a sub-bridge
-	 * underneath the PBM.  We only need to fixup true devices.
+	/* If this is a PCI bridge, we must program it. */
+	if(pdev->class >> 8 == PCI_CLASS_BRIDGE_PCI) {
+		unsigned short cmd;
+
+		/* First, enable bus mastering. */
+		pcibios_read_config_word(pdev->bus->number,
+					 pdev->devfn,
+					 PCI_COMMAND, &cmd);
+		cmd |= PCI_COMMAND_MASTER;
+		pcibios_write_config_word(pdev->bus->number,
+					  pdev->devfn,
+					  PCI_COMMAND, cmd);
+
+		/* Now, set cache line size to 64-bytes. */
+		pcibios_write_config_byte(pdev->bus->number,
+					  pdev->devfn,
+					  PCI_CACHE_LINE_SIZE, 64);
+	}
+
+	/* Ignore if this is one of the PBM's, EBUS, or a
+	 * sub-bridge underneath the PBM.  We only need to fixup
+	 * true devices.
 	 */
 	if((pdev->class >> 8 == PCI_CLASS_BRIDGE_PCI) ||
 	   (pdev->class >> 8 == PCI_CLASS_BRIDGE_HOST) ||
