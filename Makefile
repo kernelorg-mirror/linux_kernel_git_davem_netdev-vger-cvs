@@ -1,6 +1,6 @@
 VERSION = 2
 PATCHLEVEL = 1
-SUBLEVEL = 34
+SUBLEVEL = 35
 
 ARCH := $(shell uname -m | sed s/i.86/i386/)
 
@@ -11,7 +11,7 @@ ARCH := $(shell uname -m | sed s/i.86/i386/)
 #
 # NOTE! SMP is experimental. See the file Documentation/SMP.txt
 #
-# SMP = 1
+SMP = 1
 #
 # SMP profiling options
 # SMP_PROF = 1
