@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.86 1996-09-21 04:07:42 davem Exp $
+/* $Id: srmmu.c,v 1.87 1996-09-22 06:43:16 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -1441,15 +1441,7 @@ static void hypersparc_set_pte(pte_t *ptep, pte_t pteval)
 
 static void hypersparc_switch_to_context(struct task_struct *tsk)
 {
-	/* Kernel threads can execute in any context and so can tasks
-	 * sleeping in the middle of exiting. If this task has already
-	 * been allocated a piece of the mmu realestate, just jump to
-	 * it.
-	 */
 	hyper_flush_whole_icache();
-	if((tsk->tss.flags & SPARC_FLAG_KTHREAD) ||
-	   (tsk->flags & PF_EXITING))
-		return;
 	if(tsk->mm->context == NO_CONTEXT) {
 		alloc_context(tsk);
 		flush_cache_mm(current->mm);

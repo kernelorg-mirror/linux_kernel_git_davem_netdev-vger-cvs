@@ -1,4 +1,4 @@
-/* $Id: trampoline.S,v 1.4 1996-09-19 20:27:09 davem Exp $
+/* $Id: trampoline.S,v 1.5 1996-09-22 06:43:10 davem Exp $
  * mp.S:  Multiprocessor low-level routines on the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -67,6 +67,9 @@ cpu3_startup:
 	add	%g2, %g5, %g2		! end of stack
 	sub	%g2, REGWIN_SZ, %sp
 	mov	0, %fp
+
+	/* Set up curptr. */
+	set	C_LABEL(init_task), %g6
 
 	/* Turn on traps (PSR_ET). */
 	rd	%psr, %g1
