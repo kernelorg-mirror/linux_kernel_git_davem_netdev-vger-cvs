@@ -1,5 +1,5 @@
 #define AZT_VERSION "2.50"
-/*      $Id: aztcd.c,v 1.13 1996/10/27 08:37:50 davem Exp $
+/*      $Id: aztcd.c,v 1.14 1996/10/30 05:47:43 davem Exp $
 	linux/drivers/block/aztcd.c - Aztech CD268 CDROM driver
 
 	Copyright (C) 1994,95,96 Werner Zimmermann(zimmerma@rz.fht-esslingen.de)
@@ -268,6 +268,7 @@ static int azt_mode = -1;
 static volatile int azt_read_count = 1;
 
 static int azt_port = AZT_BASE_ADDR;
+MODULE_PARM(azt_port, "i");
 
 static char  azt_cont = 0;
 static char  azt_init_end = 0;

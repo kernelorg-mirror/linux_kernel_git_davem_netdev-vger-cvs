@@ -1,4 +1,4 @@
-/* $Id: wd7000.c,v 1.3 1996/09/01 07:45:05 davem Exp $
+/* $Id: wd7000.c,v 1.4 1996/09/21 09:11:24 davem Exp $
  *  linux/drivers/scsi/wd7000.c
  *
  *  Copyright (C) 1992  Thomas Wuensche
@@ -1462,7 +1462,7 @@ int wd7000_abort(Scsi_Cmnd * SCpnt)
 /*
  *  I also have no idea how to do a reset...
  */
-int wd7000_reset(Scsi_Cmnd * SCpnt)
+int wd7000_reset(Scsi_Cmnd * SCpnt, unsigned int ignored)
 {
     return SCSI_RESET_PUNT;
 }

@@ -1,4 +1,4 @@
-/*  $Id: aha1740.c,v 1.3 1996/03/08 01:25:49 davem Exp $
+/*  $Id: aha1740.c,v 1.4 1996/11/05 23:21:56 davem Exp $
  *  1993/03/31
  *  linux/kernel/aha1740.c
  *
@@ -56,7 +56,7 @@ struct proc_dir_entry proc_scsi_aha1740 = {
 #endif
 
 /*
-static const char RCSid[] = "$Header: /vger/u4/cvs/linux/drivers/scsi/aha1740.c,v 1.3 1996/03/08 01:25:49 davem Exp $";
+static const char RCSid[] = "$Header: /vger/u4/cvs/linux/drivers/scsi/aha1740.c,v 1.4 1996/11/05 23:21:56 davem Exp $";
 */
 
 static unsigned int slot, base;
@@ -499,7 +499,7 @@ int aha1740_abort(Scsi_Cmnd * SCpnt)
    that it will get some kind of response for the command in SCpnt.  We must
    oblige, or the command will hang the scsi system */
 
-int aha1740_reset(Scsi_Cmnd * SCpnt)
+int aha1740_reset(Scsi_Cmnd * SCpnt, unsigned int ignored)
 {
     DEB(printk("aha1740_reset called\n"));
     return SCSI_RESET_PUNT;
