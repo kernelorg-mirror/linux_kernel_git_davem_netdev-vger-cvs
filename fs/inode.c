@@ -312,26 +312,29 @@ void sync_inodes_sb(struct super_block *sb)
 	spin_unlock(&inode_lock);
 }
 
-/*
- * Note:
- * We don't need to grab a reference to superblock here. If it has non-empty
- * ->s_dirty it's hadn't been killed yet and kill_super() won't proceed
- * past sync_inodes_sb() until both ->s_dirty and ->s_locked_inodes are
- * empty. Since __sync_one() regains inode_lock before it finally moves
- * inode from superblock lists we are OK.
- */
-
 void sync_unlocked_inodes(void)
 {
 	struct super_block * sb;
+
+restart:
 	spin_lock(&inode_lock);
 	spin_lock(&sb_lock);
 	sb = sb_entry(super_blocks.next);
 	for (; sb != sb_entry(&super_blocks); sb = sb_entry(sb->s_list.next)) {
 		if (!list_empty(&sb->s_dirty)) {
+			sb->s_count++;
+
 			spin_unlock(&sb_lock);
+			spin_unlock(&inode_lock);
+
+			down_read(&sb->s_umount);
+
+			spin_lock(&inode_lock);
 			sync_list(&sb->s_dirty);
-			spin_lock(&sb_lock);
+			spin_unlock(&inode_lock);
+
+			drop_super(sb);
+			goto restart;
 		}
 	}
 	spin_unlock(&sb_lock);
@@ -395,20 +398,41 @@ void sync_inodes(kdev_t dev)
 	}
 }
 
+/* XXX If non-dirty unused inodes exist, we scan all superblocks
+ * XXX all the time.
+ */
 static void try_to_sync_unused_inodes(void * arg)
 {
 	struct super_block * sb;
-	int nr_inodes = inodes_stat.nr_unused;
+	int nr_inodes;
 
+restart:
 	spin_lock(&inode_lock);
+	nr_inodes = inodes_stat.nr_unused;
+	if (nr_inodes == 0)
+		goto nothing_to_sync;
+
 	spin_lock(&sb_lock);
 	sb = sb_entry(super_blocks.next);
-	for (; nr_inodes && sb != sb_entry(&super_blocks); sb = sb_entry(sb->s_list.next)) {
-		spin_unlock(&sb_lock);
-		nr_inodes = try_to_sync_unused_list(&sb->s_dirty, nr_inodes);
-		spin_lock(&sb_lock);
+	for (; sb != sb_entry(&super_blocks); sb = sb_entry(sb->s_list.next)) {
+		if (!list_empty(&sb->s_dirty)) {
+			sb->s_count++;
+			spin_unlock(&sb_lock);
+			spin_unlock(&inode_lock);
+
+			down_read(&sb->s_umount);
+
+			spin_lock(&inode_lock);
+			try_to_sync_unused_list(&sb->s_dirty, nr_inodes);
+			spin_unlock(&inode_lock);
+
+			drop_super(sb);
+			goto restart;
+		}
 	}
 	spin_unlock(&sb_lock);
+
+nothing_to_sync:
 	spin_unlock(&inode_lock);
 }
 
