@@ -1,7 +1,7 @@
 /*
  *  arch/ppc/kernel/entry.S
  *
- *  $Id: head.S,v 1.140 1999/08/12 19:51:27 cort Exp $
+ *  $Id: entry.S,v 1.1 1999/08/22 12:30:53 paulus Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -222,12 +222,12 @@ _GLOBAL(_switch)
 	stw	r0,TRAP(r1)
 	stw	r1,KSP(r3)	/* Set old stack pointer */
 	sync
-	tophys(r0,r4,r3)
+	tophys(r0,r4)
 	mtspr	SPRG3,r0	/* Update current THREAD phys addr */
 #ifdef CONFIG_8xx
 	/* XXX it would be nice to find a SPRGx for this on 6xx,7xx too */
 	lwz	r9,PGDIR(r4)	/* cache the page table root */
-        tophys(r9,r9,r9)	/* convert to phys addr */
+        tophys(r9,r9)		/* convert to phys addr */
         mtspr   M_TWB,r9	/* Update MMU base address */
 #endif /* CONFIG_8xx */
 	lwz	r1,KSP(r4)	/* Load new stack pointer */
@@ -239,7 +239,7 @@ _GLOBAL(_switch)
 	beq+	10f		/* if not, don't adjust kernel stack */
 8:	addi	r4,r1,INT_FRAME_SIZE	/* size of frame */
 	stw	r4,THREAD+KSP(r2)	/* save kernel stack pointer */
-	tophys(r9,r1,r9)
+	tophys(r9,r1)
 	mtspr	SPRG2,r9	/* phys exception stack pointer */
 10:	lwz	r2,_CTR(r1)
 	lwz	r0,_LINK(r1)
@@ -340,7 +340,7 @@ do_signal_ret:
 	b	0b
 8:	addi	r4,r1,INT_FRAME_SIZE	/* size of frame */
 	stw	r4,THREAD+KSP(r2)	/* save kernel stack pointer */
-	tophys(r3,r1,r3)
+	tophys(r3,r1)
 	mtspr	SPRG2,r3	/* phys exception stack pointer */
 10:	lwz	r2,_CTR(r1)
 	lwz	r0,_LINK(r1)

@@ -1,7 +1,7 @@
 /*
  *  arch/ppc/kernel/hashtable.S
  *
- *  $Id: head.S,v 1.140 1999/08/12 19:51:27 cort Exp $
+ *  $Id: hashtable.S,v 1.1 1999/08/22 12:30:54 paulus Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -56,7 +56,7 @@ hash_page:
 	eieio
 	lis	r2,hash_table_lock@h
 	ori	r2,r2,hash_table_lock@l
- 	tophys(r2,r2,r6)
+ 	tophys(r2,r2)
 	lis	r6,100000000@h
 	mtctr	r6
 	lwz	r0,PROCESSOR-THREAD(r5)
@@ -74,7 +74,7 @@ hash_page:
 	/* Get PTE (linux-style) and check access */
 	mfspr	r2,SPRG3		/* current task's THREAD (phys) */
 	lwz	r5,PGDIR(r2)		/* virt page-table root */
-	tophys(r5,r5,r2)		/* convert to phys addr */
+	tophys(r5,r5)			/* convert to phys addr */
 	rlwimi	r5,r3,12,20,29		/* insert top 10 bits of address */
 	lwz	r5,0(r5)		/* get pmd entry */
 	rlwinm.	r5,r5,0,0,19		/* extract address of pte page */
@@ -87,7 +87,7 @@ hash_page:
 	   to the address following the rfi. */
 	beqlr-
 #endif
-	tophys(r2,r5,r2)
+	tophys(r2,r5)
 	rlwimi	r2,r3,22,20,29		/* insert next 10 bits of address */
 	lwz	r6,0(r2)		/* get linux-style pte */
 	ori	r4,r4,1			/* set _PAGE_PRESENT bit in access */
@@ -218,7 +218,7 @@ hash_page_patch_C:
 	/* update counter of evicted pages */
 	lis	r2,htab_evicts@h
 	ori	r2,r2,htab_evicts@l
-	tophys(r2,r2,r4)
+	tophys(r2,r2)
 	lwz	r4,0(r2)
 	addi	r4,r4,1
 	stw	r4,0(r2)
@@ -273,14 +273,14 @@ found_slot:
  */
 	lis	r2,htab_reloads@h
 	ori	r2,r2,htab_reloads@l
-	tophys(r2,r2,r3)
+	tophys(r2,r2)
 	lwz	r3,0(r2)
 	addi	r3,r3,1
 	stw	r3,0(r2)
 
 #ifdef __SMP__
 	lis	r2,hash_table_lock@ha
-	tophys(r2,r2,r6)
+	tophys(r2,r2)
 	li	r0,0
 	stw	r0,hash_table_lock@l(r2)
 	eieio
@@ -312,7 +312,7 @@ found_slot:
 #ifdef __SMP__
 hash_page_out:
 	lis	r2,hash_table_lock@ha
-	tophys(r2,r2,r6)
+	tophys(r2,r2)
 	li	r0,0
 	stw	r0,hash_table_lock@l(r2)
 	eieio
