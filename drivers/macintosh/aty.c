@@ -107,7 +107,8 @@ static struct aty_regvals *aty_gt_reg_init[20] = {
 	&aty_gt_reg_init_12,
 	&aty_gt_reg_init_13,
 	&aty_gt_reg_init_14,
-	NULL, NULL,
+	&aty_gt_reg_init_15,
+	NULL,
 	&aty_gt_reg_init_17,
 	&aty_gt_reg_init_18,
 	NULL,
@@ -271,6 +272,41 @@ static aty_regvals
 	}
 }
 
+static int
+read_aty_sense(void)
+{
+	int sense, i;
+
+	aty_st_le32(MON_SENSE, 0x31003100);	/* drive outputs high */
+	__delay(200);
+	aty_st_le32(MON_SENSE, 0);		/* turn off outputs */
+	__delay(2000);
+	i = aty_ld_le32(MON_SENSE);		/* get primary sense value */
+	sense = ((i & 0x3000) >> 3) | (i & 0x100);
+
+	/* drive each sense line low in turn and collect the other 2 */
+	aty_st_le32(MON_SENSE, 0x20000000);	/* drive A low */
+	__delay(2000);
+	i = aty_ld_le32(MON_SENSE);
+	sense |= ((i & 0x1000) >> 7) | ((i & 0x100) >> 4);
+	aty_st_le32(MON_SENSE, 0x20002000);	/* drive A high again */
+	__delay(200);
+
+	aty_st_le32(MON_SENSE, 0x10000000);	/* drive B low */
+	__delay(2000);
+	i = aty_ld_le32(MON_SENSE);
+	sense |= ((i & 0x2000) >> 10) | ((i & 0x100) >> 6);
+	aty_st_le32(MON_SENSE, 0x10001000);	/* drive B high again */
+	__delay(200);
+
+	aty_st_le32(MON_SENSE, 0x01000000);	/* drive C low */
+	__delay(2000);
+	sense |= (aty_ld_le32(MON_SENSE) & 0x3000) >> 12;
+	aty_st_le32(MON_SENSE, 0);		/* turn off outputs */
+
+	return sense;
+}
+
 void
 map_aty_display(struct device_node *dp)
 {
@@ -298,9 +334,9 @@ map_aty_display(struct device_node *dp)
 	}
 	chip_type = (aty_ld_le32(CONFIG_CHIP_ID) & CFG_CHIP_TYPE);
 
-	i = aty_ld_le32(MEM_CNTL) & 0xF; // 0xF used instead of MEM_SIZE_ALIAS;
+	i = aty_ld_le32(MEM_CNTL);
 	if (chip_type != MACH64_GT_ID)
-		switch (i) {
+		switch (i & MEM_SIZE_ALIAS) {
 		case MEM_SIZE_512K:
 			total_vram = 0x80000;
 			break;
@@ -321,7 +357,9 @@ map_aty_display(struct device_node *dp)
 			break;
 		default:
 			total_vram = 0x80000;
-		} else switch (i) {
+		}
+	else
+		switch (i & 0xF) { /* 0xF used instead of MEM_SIZE_ALIAS */
 		case MEM_SIZE_512K:
 			total_vram = 0x80000;
 			break;
@@ -360,8 +398,8 @@ map_aty_display(struct device_node *dp)
 	addr += 0x800000;
 	frame_buffer = ioremap(addr, 0x800000);
 
-	/* sense = read_aty_sense(); XXX not yet, just give it mine */
-	sense = 0x62b;
+	sense = read_aty_sense();
+	printk("monitor sense = %x\n", sense);
 	if (video_mode == VMODE_NVRAM) {
 		video_mode = nvram_read_byte(NV_VMODE);
 		init = get_aty_struct();
@@ -444,7 +482,7 @@ aty_init()
 	struct aty_regvals *init = get_aty_struct();
 	int vram_type = aty_ld_le32(CONFIG_STAT0) & 7;
 
-	if (init == 0) // paranoia, shouldn't get here
+	if (init == 0) /* paranoia, shouldn't get here */
 		panic("aty: display mode %d not supported", video_mode);
 
 	n_scanlines = vmode_attrs[video_mode - 1].vres;
@@ -492,29 +530,38 @@ aty_init()
 		aty_st_pll(PLL_TEST_COUNT, 0x0);
 		break;
 	case MACH64_GT_ID:
-		aty_st_pll(PLL_MACRO_CNTL, 0xd5);
-		aty_st_pll(PLL_REF_DIV, 0x21);
-		aty_st_pll(PLL_GEN_CNTL, 0xc4); 
-		aty_st_pll(MCLK_FB_DIV, 0xda);
-		aty_st_pll(PLL_VCLK_CNTL, 0x03);
-		// offset actually holds clock values
-		aty_st_pll(VCLK_POST_DIV, init->offset[0]);
-		aty_st_pll(VCLK0_FB_DIV, init->offset[1]);
-		aty_st_pll(VCLK1_FB_DIV, 0x8e);
-		aty_st_pll(VCLK2_FB_DIV, 0x9e);
-		aty_st_pll(VCLK3_FB_DIV, 0xc6);
-		aty_st_pll(PLL_TEST_CTRL, 0x0);
-		aty_st_pll(PLL_XCLK_CNTL, init->offset[2]);
-		aty_st_pll(12, 0xa0);
-		aty_st_pll(13, 0x1b);
-
-		if ( vram_type == 5 ) {
+		if (vram_type == 5) {
+			aty_st_pll(0, 0xcd);
+			aty_st_pll(PLL_MACRO_CNTL, 
+				  video_mode >= VMODE_1024_768_60? 0xd3: 0xd5);
+			aty_st_pll(PLL_REF_DIV, 0x21);
 			aty_st_pll(PLL_GEN_CNTL, 0x44);
 			aty_st_pll(MCLK_FB_DIV, 0xe8);
-			aty_st_pll(VCLK3_FB_DIV, 0xb6);
+			aty_st_pll(PLL_VCLK_CNTL, 0x03);
+			aty_st_pll(VCLK_POST_DIV, init->offset[0]);
+			aty_st_pll(VCLK0_FB_DIV, init->offset[1]);
+			aty_st_pll(VCLK1_FB_DIV, 0x8e);
+			aty_st_pll(VCLK2_FB_DIV, 0x9e);
+			aty_st_pll(VCLK3_FB_DIV, 0xc6);
+			aty_st_pll(PLL_XCLK_CNTL, init->offset[2]);
 			aty_st_pll(12, 0xa6);
-			aty_st_pll(VCLK0_FB_DIV, init->clock_val[0]);
-			aty_st_pll(PLL_XCLK_CNTL, init->clock_val[1]);
+			aty_st_pll(13, 0x1b);
+		} else {
+			aty_st_pll(PLL_MACRO_CNTL, 0xd5);
+			aty_st_pll(PLL_REF_DIV, 0x21);
+			aty_st_pll(PLL_GEN_CNTL, 0xc4); 
+			aty_st_pll(MCLK_FB_DIV, 0xda);
+			aty_st_pll(PLL_VCLK_CNTL, 0x03);
+			/* offset actually holds clock values */
+			aty_st_pll(VCLK_POST_DIV, init->offset[0]);
+			aty_st_pll(VCLK0_FB_DIV, init->offset[1]);
+			aty_st_pll(VCLK1_FB_DIV, 0x8e);
+			aty_st_pll(VCLK2_FB_DIV, 0x9e);
+			aty_st_pll(VCLK3_FB_DIV, 0xc6);
+			aty_st_pll(PLL_TEST_CTRL, 0x0);
+			aty_st_pll(PLL_XCLK_CNTL, init->offset[2]);
+			aty_st_pll(12, 0xa0);
+			aty_st_pll(13, 0x1b);
 		}
 		break;
 	default:
@@ -542,7 +589,7 @@ aty_init()
 	aty_st_8(CLOCK_CNTL, 0);
 	aty_st_8(CLOCK_CNTL, CLOCK_STROBE);
 
-	aty_st_le32(CRTC_VLINE_CRNT_VLINE, 0x14e01d0);
+	aty_st_le32(CRTC_VLINE_CRNT_VLINE, 0);
 
 	if (chip_type == MACH64_GT_ID) {
 		aty_st_le32(BUS_CNTL, 0x7b23a040);
@@ -571,7 +618,7 @@ aty_init()
 		}
 
 		aty_st_le32(MEM_CNTL, i);
-		aty_st_le32(EXT_MEM_CNTL, 0x15000201);
+		aty_st_le32(EXT_MEM_CNTL, 0x5000001);
 
 		/* if (total_vram > 0x400000)	
 			i |= 0x538; this not been verified on > 4Megs!! */
@@ -617,7 +664,7 @@ aty_init()
  */
 	switch (chip_type) {
 	case MACH64_GT_ID:
-		i = 0x86010182;
+		i = 0x86010102;
 		break;
 	case MACH64_VT_ID:
 		i = 0x87010184;
