@@ -1,4 +1,4 @@
-/* $Id: sysio.h,v 1.1 1997-03-24 04:42:17 davem Exp $
+/* $Id: sysio.h,v 1.2 1997-04-03 12:26:45 davem Exp $
  * sysio.h: UltraSparc sun5 specific SBUS definitions.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -6,6 +6,8 @@
 
 #ifndef __SPARC64_SYSIO_H
 #define __SPARC64_SYSIO_H
+
+#include <linux/types.h>
 
 /* SUN5 SYSIO Register Set, one per controller probed. */
 struct sysio_regs {
@@ -24,9 +26,13 @@ struct sysio_regs {
 /*0x0040*/	u64	ce_afsr;	/* CE Async Fault Status		*/
 /*0x0048*/	u64	ce_afar;	/* CE Async Fault Address		*/
 
+		u64	__pad0[0x16];
+
 		/* Performance Monitoring Registers */
 /*0x0100*/	u64	pmon_control;
 /*0x0108*/	u64	pmon_counter;
+
+		u64	__pad1[0x3de];
 
 		/* SBUS Module Registers */
 /*0x2000*/	u64	sbus_control;	/* SBUS Control Register		*/
@@ -54,15 +60,21 @@ struct sysio_regs {
 /*0x2048*/	u64	sbus_s5cfg;	/* SBUS Slot 5 Config			*/
 /*0x2050*/	u64	sbus_s6cfg;	/* SBUS Slot 6 Config			*/
 
+		u64	__pad2[0x75];
+
 		/* SBUS IOMMU lives here */
 /*0x2400*/	u64	iommu_control;	/* IOMMU Control			*/
 /*0x2408*/	u64	iommu_tsbbase;	/* IOMMU TSB Base			*/
 /*0x2410*/	u64	iommu_flush;	/* IOMMU Flush Register			*/
 
+		u64	__pad3[0x7d];
+
 		/* SBUS/IOMMU Streaming Buffer Registers */
 /*0x2800*/	u64	sbuf_control;	/* StrBuffer Control			*/
 /*0x2808*/	u64	sbuf_pflush;	/* StrBuffer Page Flush			*/
 /*0x2810*/	u64	sbus_fsync;	/* StrBuffer Flush Synchronization Reg	*/
+
+		u64	__pad4[0x7d];
 
 		/* Interrupt mapping/control registers */
 /*0x2c00*/	u32	imap_slot0, _uim0;	/* SBUS Slot 0 Int Mapping	*/
@@ -72,6 +84,8 @@ struct sysio_regs {
 
 		/* Interrupt Retry Timer. */
 /*0x2c20*/	u32	irq_retry,  _irpad;
+
+		u64	__pad5[0x7b];
 
 		/* The following are only used on Fusion/Electron/Pulsar
 		 * desktop systems, they mean nothing on Sunfire/Wildfire
@@ -97,16 +111,18 @@ struct sysio_regs {
 /*0x3090*/	u32	imap_gfx,   _uigfx;	/* OB Graphics Int Mapping	*/
 /*0x3098*/	u32	imap_eupa,  _uieupa;	/* UPA Expansion Int Mapping	*/
 
+		u64	__pad6[0x6c];
+
 		/* Interrupt Clear Registers */
 /*0x3400*/	u64	iclr_unused0;
 /*0x3408*/	u32	iclr_slot0, _ucs0;
-
+		u64	__pad7[0x7];
 /*0x3448*/	u32	iclr_slot1, _ucs1;
-
+		u64	__pad8[0x7];
 /*0x3488*/	u32	iclr_slot2, _ucs2;
-
+		u64	__pad9[0x7];
 /*0x34c8*/	u32	iclr_slot3, _ucs3;
-
+		u64	__pad10[0x66];
 /*0x3800*/	u32	iclr_scsi,  _ucscsi;
 /*0x3808*/	u32	iclr_eth,   _uceth;
 /*0x3810*/	u32	iclr_bpp,   _ucbpp;
@@ -126,19 +142,27 @@ struct sysio_regs {
 /*0x3880*/	u32	iclr_serr,  _ucserr;
 /*0x3888*/	u32	iclr_pmgmt, _ucpmgmt;
 
+		u64	__pad11[0x6e];
+
 		/* Counters/Timers */
 /*0x3c00*/	u32	tim0_cnt, _tim0_u0;
 /*0x3c08*/	u32	tim0_lim, _tim0_u1;
 /*0x3c10*/	u32	tim1_cnt, _tim1_u0;
 /*0x3c18*/	u32	tim1_lim, _tim1_u1;
 
+		u64	__pad12[0x7c];
+
 		/* DMA Scoreboard Diagnostic Registers */
 /*0x4000*/	u64	dscore_reg0;	/* DMA Scoreboard Diag Reg 0		*/
 /*0x4008*/	u64	dscore_reg1;	/* DMA Scoreboard Diag Reg 1		*/
 
+		u64	__pad13[0x7e];
+
 		/* SBUS IOMMU Diagnostic Registers */
 /*0x4400*/	u64	sbus_vdiag;	/* SBUS VADDR Diagnostic Register	*/
 /*0x4408*/	u64	sbus_tcompare;	/* SBUS IOMMU TLB Tag Compare		*/
+
+		u64	__pad14[0x1e];
 
 		/* More IOMMU diagnostic things */
 /*0x4500*/	u64	iommu_lru[16];	/* IOMMU LRU Queue Diagnostic Access	*/
@@ -148,6 +172,8 @@ struct sysio_regs {
 		/* Interrupt State Diagnostics */
 /*0x4800*/	u64	sbus_istate;
 /*0x4808*/	u64	obio_istate;
+
+		u64	__pad15[0xfe];
 
 		/* Streaming Buffer Diagnostic Area */
 /*0x5000*/	u64	sbuf_data[128];	/* StrBuffer Data Ram Diagnostic	*/
@@ -280,5 +306,32 @@ struct sysio_regs {
 /* Streaming Buffer Flush Synchronization Register */
 #define SYSIO_SBUFSYNC_ADDR	0x000001fffffffffc /* Physical address to update   */
 #define SYSIO_SBUFSYNC_RESV	0x0000000000000003 /* Ignored bits                 */
+
+/* SYSIO Interrupt mapping register(s). */
+#define SYSIO_IMAP_VALID	0x80000000	/* This enables delivery.	   */
+#define SYSIO_IMAP_TID		0x7c000000	/* Target ID (MID to send it to)   */
+#define SYSIO_IMAP_RESV		0x03fff800	/* Reserved.			   */
+#define SYSIO_IMAP_IGN		0x000007c0	/* Interrupt Group Number.	   */
+#define SYSIO_IMAP_INO		0x0000003f	/* Interrupt Number Offset.	   */
+#define SYSIO_IMAP_INR		0x000007ff	/* Interrupt # (Gfx/UPA_slave only)*/
+
+/* SYSIO Interrupt clear pseudo register(s). */
+#define SYSIO_ICLR_IDLE		0x00000000	/* Transition to idle state.	   */
+#define SYSIO_ICLR_TRANSMIT	0x00000001	/* Transition to transmit state.   */
+#define SYSIO_ICLR_RESV		0x00000002	/* Reserved.			   */
+#define SYSIO_ICLR_PENDING	0x00000003	/* Transition to pending state.	   */
+
+/* SYSIO Interrupt Retry Timer register. */
+#define SYSIO_IRETRY_LIMIT	0x000000ff	/* The retry interval.		   */
+
+/* SYSIO Interrupt State registers. XXX fields to be documented later */
+
+/* SYSIO Counter register. XXX fields to be documented later */
+
+/* SYSIO Limit register. XXX fields to be documented later */
+
+/* SYSIO Performance Monitor Control register. XXX fields to be documented later */
+
+/* SYSIO Performance Monitor Counter register. XXX fields to be documented later */
 
 #endif /* !(__SPARC64_SYSIO_H) */

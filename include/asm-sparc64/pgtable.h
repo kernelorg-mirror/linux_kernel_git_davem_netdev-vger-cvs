@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.23 1997-04-03 09:29:26 davem Exp $
+/* $Id: pgtable.h,v 1.24 1997-04-03 12:26:49 davem Exp $
  * pgtable.h: SpitFire page table operations.
  *
  * Copyright 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -582,11 +582,15 @@ struct mmu_sglist {
 	unsigned int len;
 	char *dvma_addr;
 };
+
 extern char *mmu_get_scsi_one(char *, unsigned long, struct linux_sbus *sbus);
 extern void  mmu_get_scsi_sgl(struct mmu_sglist *, int, struct linux_sbus *sbus);
-extern void  mmu_release_scsi_one(char *, unsigned long, struct linux_sbus *sbus);
-extern void  mmu_release_scsi_sgl(struct mmu_sglist *, int, struct linux_sbus *sbus);
 
+/* These do nothing with the way I have things setup. */
+#define mmu_release_scsi_one(vaddr, len, sbus)	do { } while(0)
+#define mmu_release_scsi_sgl(sg, sz, sbus)	do { } while(0)
+#define mmu_lockarea(vaddr, len)		(vaddr)
+#define mmu_unlockarea(vaddr, len)		do { } while(0)
 
 extern inline void update_mmu_cache(struct vm_area_struct * vma,
 	unsigned long address, pte_t pte)

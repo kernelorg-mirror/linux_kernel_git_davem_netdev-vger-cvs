@@ -230,7 +230,5 @@ sys_sigstack:	retl;nop
 sys_sigsuspend:	retl;nop
 	.globl	syscall_trace
 syscall_trace:	retl;nop
-	.globl	mmu_map_dma_area
-mmu_map_dma_area:	retl;nop
 	.globl	sys32_ptrace
 sys32_ptrace:	retl;nop

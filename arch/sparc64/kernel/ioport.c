@@ -1,4 +1,4 @@
-/* $Id: ioport.c,v 1.4 1997-03-24 06:41:56 davem Exp $
+/* $Id: ioport.c,v 1.5 1997-04-03 12:26:38 davem Exp $
  * ioport.c:  Simple io mapping allocator.
  *
  * Copyright (C) 1995,1996 David S. Miller (davem@caip.rutgers.edu)
@@ -21,6 +21,8 @@
 /* This points to the next to use virtual memory for io mappings */
 static unsigned long dvma_next_free   = DVMA_VADDR;
 unsigned long sparc_iobase_vaddr = IOBASE_VADDR;
+
+extern void mmu_map_dma_area(unsigned long addr, int len, char **dvma_addr);
 
 /*
  * sparc_alloc_io:
@@ -126,14 +128,12 @@ void *sparc_dvma_malloc (int len, char *name, char **dvma_addr)
 	 * pages are now mapped dynamically to save space.
 	 */
 	base_address = vaddr;
-	mmu_map_dma_area(base_address, len);
+	mmu_map_dma_area(base_address, len, dvma_addr);
+
 	/* Assign the memory area. */
 	dvma_next_free = PAGE_ALIGN(dvma_next_free+len);
 
 	request_region(base_address, len, name);
-
-	/* XXX do this right... -DaveM */
-	*dvma_addr = (char *)base_address;
 
 	return (void *) base_address;
 }
