@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_output.c,v 1.85 1998-04-24 19:38:13 freitag Exp $
+ * Version:	$Id: tcp_output.c,v 1.86 1998-04-25 11:23:20 freitag Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -585,17 +585,16 @@ void tcp_fack_retransmit(struct sock *sk)
 	      (skb != (struct sk_buff *)&sk->write_queue)) {
 		__u8 sacked = TCP_SKB_CB(skb)->sacked;
 
-		if(!(sacked & (TCPCB_SACKED_ACKED | TCPCB_SACKED_RETRANS))) {
-			/* Ok, retransmit it. */
-			if(tcp_retransmit_skb(sk, skb))
-				break;
+		if(sacked & (TCPCB_SACKED_ACKED | TCPCB_SACKED_RETRANS))
+			goto next_packet;
 
-			if(tcp_packets_in_flight(tp) >= 
-			   (tp->snd_cwnd >> TCP_CWND_SHIFT))
-				break;
-		}
+		/* Ok, retransmit it. */
+		if(tcp_retransmit_skb(sk, skb))
+			break;
 
-		/* Next packet */
+		if(tcp_packets_in_flight(tp) >= (tp->snd_cwnd >> TCP_CWND_SHIFT))
+			break;
+next_packet:
 		packet_cnt++;
 		if(packet_cnt >= tp->fackets_out)
 			break;
