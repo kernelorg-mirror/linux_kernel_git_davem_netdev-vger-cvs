@@ -79,10 +79,12 @@ disable_irq(unsigned int irq_nr)
 		new_mask = ((current_mask) & (~(SUN4C_INT_E14)));
 		break;
 	default:
+#if 0 /* Actually this is safe, as the floppy driver needs this */
 		printk("AIEEE, Illegal interrupt disable requested irq=%d\n", 
 		       (int) irq_nr);
 		prom_halt();
-		return;
+#endif
+		break;
 	};
   
 	restore_flags(flags);
@@ -123,7 +125,11 @@ enable_irq(unsigned int irq_nr)
 		new_mask = ((current_mask) | SUN4C_INT_E14);
 		break;
 	default:
+#if 0  /* Floppy driver does this on sun4c's anyhow */
 		printk ("Interrupt does not need to enable IE\n");
+		return;
+#endif
+		restore_flags(flags);
 		return;
 	};
 
@@ -306,14 +312,22 @@ request_irq(unsigned int irq, void (*handler)(int, struct pt_regs *),
 void
 sun4c_init_IRQ(void)
 {
+	struct linux_prom_registers int_regs[2];
 	int ie_node;
 
-	ie_node = prom_searchsiblings (prom_getchild(prom_root_node), "interrupt-enable");
+	ie_node = prom_searchsiblings (prom_getchild(prom_root_node),
+				       "interrupt-enable");
 	if(ie_node == 0) {
 		printk("Cannot find /interrupt-enable node\n");
 		prom_halt();
 	}
-	interrupt_enable = (char *) prom_getint (ie_node, "address");
+	/* Depending on the "address" property is bad news... */
+	prom_getproperty(ie_node, "reg", (char *) int_regs, sizeof(int_regs));
+	sparc_alloc_io(int_regs[0].phys_addr, (void *) INTREG_VADDR,
+		       int_regs[0].reg_size, "sun4c_interrupts",
+		       int_regs[0].which_io, 0x0);
+
+	interrupt_enable = (char *) INTREG_VADDR;
 
 	/* Default value, accept interrupts, but no one is actually active */
 	/* We also turn on level14 interrupts so PROM can run the console. */
@@ -322,14 +336,15 @@ sun4c_init_IRQ(void)
 	return;
 }
 
-/* SUN4M:  I have to learn how this crap works ;-( */
 void
 sun4m_init_IRQ(void)
 {
-	int ie_node;
+	int ie_node, i;
 
 	struct linux_prom_registers int_regs[PROMREG_MAX];
 	int num_regs;
+
+	cli();
 
 	if((ie_node = prom_searchsiblings(prom_getchild(prom_root_node), "obio")) == 0 ||
 	   (ie_node = prom_getchild (ie_node)) == 0 ||
@@ -347,17 +362,35 @@ sun4m_init_IRQ(void)
 
 	/* Map the interrupt registers for all possible cpus. */
 	sparc_alloc_io(int_regs[0].phys_addr, (void *) INTREG_VADDR,
-		       PAGE_SIZE*NCPUS, "interrupts_percpu", int_regs[0].which_io);
+		       PAGE_SIZE*NCPUS, "interrupts_percpu",
+		       int_regs[0].which_io, 0x0);
 
 	/* Map the system interrupt control registers. */
 	sparc_alloc_io(int_regs[num_regs-1].phys_addr,
 		       (void *) INTREG_VADDR+(NCPUS*PAGE_SIZE),
-		       int_regs[num_regs-1].reg_size,
-		       "interrupts_system", int_regs[num_regs-1].which_io);
+		       int_regs[num_regs-1].reg_size, "interrupts_system",
+		       int_regs[num_regs-1].which_io, 0x0);
 
 	sun4m_interrupts = (struct sun4m_intregs *) INTREG_VADDR;
 
-	sti();  /* L1-A works as of NOW! GO LINUX GO! */
+#if 0
+	printk("Interrupt register dump...\n");
+
+	for(i=0; i<NCPUS; i++)
+		printk("cpu%d: tbt %08x\n", i,
+		       sun4m_interrupts->cpu_intregs[i].tbt);
+
+	printk("Master tbt %08x\n", sun4m_interrupts->tbt);
+	printk("Master irqs %08x\n", sun4m_interrupts->irqs);
+	printk("Master set %08x\n", sun4m_interrupts->set);
+	printk("Master clear %08x\n", sun4m_interrupts->clear);
+	printk("Undirected ints taken by: %08x\n",
+	       sun4m_interrupts->undirected_target);
+
+	prom_halt();
+#endif
+
+	sti();
 
 	return;
 }
