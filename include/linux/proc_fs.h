@@ -50,6 +50,7 @@ enum root_directory_inos {
 	PROC_ZORRO,
 	PROC_HARDWARE,
 	PROC_SLABINFO,
+	PROC_SIMPINFO,
 	PROC_PARPORT,
 	PROC_OMIRR, /* whether enabled or not */
 	PROC_PPC_HTAB,

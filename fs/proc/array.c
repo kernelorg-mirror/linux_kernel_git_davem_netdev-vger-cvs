@@ -47,6 +47,7 @@
 #include <linux/pagemap.h>
 #include <linux/swap.h>
 #include <linux/slab.h>
+#include <linux/simp.h>
 #include <linux/smp.h>
 
 #include <asm/uaccess.h>
@@ -1120,6 +1121,9 @@ static long get_root_array(char * page, int type, char **start,
 
 		case PROC_STAT:
 			return get_kstat(page);
+
+		case PROC_SIMPINFO:
+			return get_simpinfo(page);
 
 		case PROC_SLABINFO:
 			return get_slabinfo(page);

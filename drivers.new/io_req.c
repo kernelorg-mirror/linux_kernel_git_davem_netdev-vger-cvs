@@ -109,32 +109,6 @@ static inline int hashfn(unsigned long pos)
 DEF_FUZZY(extern inline,1,1,req,MAX_IO_HASH,struct io_request,
 	  _i.ptrs,loff_t,STDCMP,hashfn,INIT_MIN,INIT_MAX,4)
 
-#if 0
-void hash_test(struct req_table * base, char * txt)
-{
-	struct req_ptrs * ptr = &base->sort_list;
-	int c = 0;
-	for(;;) {
-		struct req_ptrs * next = req_sort_base(ptr->sortlink.next);
-		if(next->key <= ptr->key) {
-			printk("Bsmm!!\n");
-			printk("%s: %ld %ld\n", txt, (long)ptr->key, (long)next->key);
-			for(;;);
-		}
-		if(next == &base->max_elem) {
-			if(next->key != MAX_BLIND)
-				printk("Mist!\n");
-			break;
-		}
-
-		if(++c > 100000) {
-			printk("MAX_fehlt %s: %ld %ld %ld\n", txt, (long)ptr->key, (long)next->key, (long)req_sort_base(next->sortlink.next)->key);
-			for(;;);
-		}
-		ptr = next;
-	}
-}
-#endif
 /*************************************************************************/
 
 int register_io_device(struct io_device * new_dev)
@@ -184,7 +158,7 @@ long make_blocks(void * adr, long totalsize, loff_t offset,
 
 inline void req_put(struct io_request * elem)
 {
-	if(elem->_i.auto_dealloc && !atomic_dec_and_test(&elem->front_count)) {
+	if(elem->_i.auto_dealloc && atomic_dec_and_test(&elem->front_count)) {
 		__io_request_free_irq(elem);
 	}
 }
@@ -204,6 +178,15 @@ void add_sortlist(struct io_target * targ, struct io_request * elem)
 	struct io_anchors * base;
 	io_prio_t prio;
 
+#ifdef DEBUG
+	if(elem->prio > MAX_IO_PRIO-1 || elem->prio < 0) {
+		printk("add_sortlist: bad prio %d\n", elem->prio);
+	}
+	if(!elem->iodev)
+		printk("add: iodev is NULL\n");
+	if(!elem->iodev->target)
+		printk("add: target is NULL\n");
+#endif
 	prio = elem->prio;
 	if(prio > targ->_i.maxprio)
 		targ->_i.maxprio = prio;

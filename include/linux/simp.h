@@ -107,6 +107,7 @@ extern void NAME##_free_irq(TYPE * objp);                                     \
 extern inline TYPE * __##NAME##_alloc(struct NAME##_simp * _simp)             \
 {                                                                             \
 	extern void ** bunch_alloc(struct simp * simp, void ** buffer);       \
+	extern void test_dead_beef(struct simp * simp, void * objp);          \
                                                                               \
         struct simp * simp = (struct simp*)_simp;                             \
 	struct per_cpu * priv = (struct per_cpu*)simp;                        \
@@ -126,6 +127,7 @@ extern inline TYPE * __##NAME##_alloc(struct NAME##_simp * _simp)             \
 	priv->buffer_pos = buffer_pos;                                        \
 	_DEAD_BEEF(                                                           \
 	{                                                                     \
+                test_dead_beef(simp, res);                                    \
 		if((unsigned long)(FIRST_CTOR))                               \
 			(FIRST_CTOR)(res);                                    \
 	}                                                                     \
@@ -145,7 +147,7 @@ extern inline void __##NAME##_free(TYPE * objp)                               \
 	extern void ** bunch_free(struct simp * simp, void ** buffer);        \
 	extern void make_dead_beef(struct simp_header * hdr, void * objp);    \
                                                                               \
-	hdr = CHUNK_BASE(objp,ORDER);                                         \
+	hdr = CHUNK_BASE(objp,CHUNK_SIZE(ORDER));                             \
 	_SIMP_DEBUG(                                                          \
 	if(check_header(hdr, objp))                                           \
 		return;                                                       \
@@ -212,5 +214,7 @@ void NAME##_free_irq(TYPE * objp)                                             \
 
 
 extern long simp_garbage(void);
+
+extern int get_simpinfo(char * buf);
 
 #endif

@@ -103,18 +103,17 @@ __##NAME##_table(struct NAME##_table * tbl, struct NAME##_ptrs * ptr,         \
 }                                                                             \
                                                                               \
 extern inline struct NAME##_ptrs *                                            \
-__##NAME##_find(struct NAME##_ptrs * ptr, KEYTYPE pos)                        \
+__##NAME##_find(struct NAME##_ptrs * next, KEYTYPE pos)                       \
 {                                                                             \
-	struct NAME##_ptrs * next;                                            \
+	register struct NAME##_ptrs * ptr;                                    \
 	for(;;) {                                                             \
-		next = NAME##_hash_base(ptr->hashlink.next);                  \
+		ptr = next;                                                   \
+		next = NAME##_hash_base(next->hashlink.next);                 \
 		if(KEYCMP(next->key, pos)) {                                  \
-			ptr = next;                                           \
 			continue;                                             \
 		}                                                             \
 		next = NAME##_sort_base(ptr->sortlink.next);                  \
 		if(KEYCMP(next->key, pos)) {                                  \
-			ptr = next;                                           \
 			continue;                                             \
 		}                                                             \
 		return ptr;                                                   \

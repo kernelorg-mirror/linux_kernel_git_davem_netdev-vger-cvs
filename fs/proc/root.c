@@ -569,6 +569,11 @@ static struct proc_dir_entry proc_root_slab = {
 	S_IFREG | S_IRUGO, 1, 0, 0,
 	0, &proc_array_inode_operations
 };
+static struct proc_dir_entry proc_root_simp = {
+	PROC_SIMPINFO, 8, "simpinfo",
+	S_IFREG | S_IRUGO, 1, 0, 0,
+	0, &proc_array_inode_operations
+};
 #ifdef CONFIG_OMIRR
 static struct proc_dir_entry proc_root_omirr = {
 	PROC_OMIRR, 5, "omirr",
@@ -650,6 +655,7 @@ void proc_root_init(void)
 	proc_register(&proc_root, &proc_root_hardware);
 #endif
 	proc_register(&proc_root, &proc_root_slab);
+	proc_register(&proc_root, &proc_root_simp);
 	proc_register(&proc_root, &proc_root_colour);
 
 #ifdef CONFIG_PROFILE

@@ -6,19 +6,20 @@
  * (C) 1997 Thomas Schoebel-Theuer
  */
 
-#define POSTBUFFER_SIZE 63
 #define SIMP_NUM_ORDER ((SIMP_MAX_ORDER)-(SIMP_MIN_ORDER)+1)
 #define CHUNK_SIZE(ORDER) (PAGE_SIZE*(1<<(ORDER)))
-#define CHUNK_BASE(ptr,ORDER) (struct simp_header*)(((unsigned long)(ptr)) & ~(CHUNK_SIZE(ORDER)-1))
-
-#define GLOBAL_SIZE PAGE_SIZE
+#define CHUNK_BASE(ptr,size) (struct simp_header*)(((unsigned long)(ptr)) & ~((size)-1))
 
 #ifdef __SMP__
 #define NR_PROCESSORS  NR_CPUS
 #define _SMP(x) x
+#define GLOBAL_ORDER 4
+#define POSTBUFFER_SIZE 31
 #else
 #define NR_PROCESSORS  1
 #define _SMP(x) /*nothing*/
+#define GLOBAL_ORDER 1
+#define POSTBUFFER_SIZE 127
 #endif
 
 #ifdef SIMP_DEBUG
@@ -32,7 +33,6 @@
 #else
 #define _DEAD_BEEF(x) /*nothing*/
 #endif
-
 
 struct per_cpu {
 	void ** buffer_pos;
@@ -64,15 +64,16 @@ struct simp {
 	long real_size;
 	long max_elems;
 	long order;
+	long chunksize;
 	structor first_ctor;
 	structor dtor;
-	long fill2;
 	/* next cache line */
 	long create_offset;
 	long color;
 	long max_color;
 	long size;
+	long nr_header;
 	char * name;
-	long fill3[3];
+	long fill3[2];
 };
 
