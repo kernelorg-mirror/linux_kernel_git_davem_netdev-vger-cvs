@@ -1,4 +1,4 @@
-/* $Id: sunlance.c,v 1.66 1997-08-08 08:31:32 davem Exp $
+/* $Id: sunlance.c,v 1.67 1997-08-10 06:15:22 davem Exp $
  * lance.c: Linux/Sparc/Lance driver
  *
  *	Written 1995, 1996 by Miguel de Icaza
@@ -496,10 +496,6 @@ static int lance_rx (struct device *dev)
 			skb->dev = dev;
 			skb_reserve (skb, 2);		/* 16 byte align */
 			skb_put (skb, len);		/* make room */
-#ifdef NEED_DMA_SYNCHRONIZATION
-			if(lp->init_block_dvma)
-		        mmu_sync_dma((lp->init_block_dvma+libbuff_offset(rx_buf,lp->rx_new)), len, lp->sbus);
-#endif
 			eth_copy_and_sum(skb,
 					 (unsigned char *)&(ib->rx_buf [lp->rx_new][0]),
 					 len, 0);
@@ -533,11 +529,6 @@ static int lance_tx (struct device *dev)
 		if (td->tmd1_bits & LE_T1_OWN)
 			break;
 		
-#ifdef NEED_DMA_SYNCHRONIZATION
-		if(lp->init_block_dvma)
-			mmu_sync_dma((lp->init_block_dvma+libbuff_offset(tx_buf,i)),
-				     PKT_BUF_SZ, lp->sbus);
-#endif
 		if (td->tmd1_bits & LE_T1_ERR) {
 			status = td->misc;
 	    
