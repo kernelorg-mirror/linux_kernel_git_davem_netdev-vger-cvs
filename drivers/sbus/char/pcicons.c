@@ -1,4 +1,4 @@
-/* $Id: pcicons.c,v 1.14 1998-04-13 07:26:58 davem Exp $
+/* $Id: pcicons.c,v 1.15 1998-04-25 07:50:30 ecd Exp $
  * pcicons.c: PCI specific probing and console operations layer.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -350,7 +350,7 @@ static int pci_set_get_font(char *arg, int set, int ch512)
 	for (i = 0; i < 256; i++) {
 		for (line = 0; line < CHAR_HEIGHT; line++) {
 			unsigned char value;
-			__get_user_ret(value, (arg + (i + 32 + line)), -EFAULT);
+			__get_user_ret(value, (arg + (i * 32 + line)), -EFAULT);
 			vga_font[i * CHAR_HEIGHT + line] = value;
 		}
 	}
