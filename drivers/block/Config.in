@@ -32,9 +32,6 @@ else
   fi
 fi
 
-tristate 'RAM disk support' CONFIG_BLK_DEV_RAM
-tristate 'Loopback device support' CONFIG_BLK_DEV_LOOP
-
 if [ "$CONFIG_BLK_DEV_HD_IDE" = "y" -o "$CONFIG_BLK_DEV_HD_ONLY" = "y" ]; then
   define_bool CONFIG_BLK_DEV_HD y
 fi
@@ -48,3 +45,6 @@ fi
 endmenu
 
 fi
+tristate 'RAM disk support' CONFIG_BLK_DEV_RAM
+tristate 'Loopback device support' CONFIG_BLK_DEV_LOOP
+
