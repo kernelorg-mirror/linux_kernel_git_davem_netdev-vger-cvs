@@ -2709,6 +2709,22 @@ void putconsxy(int currcons, char *p)
 	set_cursor(currcons);
 }
 
+u16 vcs_scr_readw(int currcons, u16 *org)
+{
+	if (org == pos && softcursor_original != -1)
+		return softcursor_original;
+	return scr_readw(org);
+}
+
+void vcs_scr_writew(int currcons, u16 val, u16 *org)
+{
+	scr_writew(val, org);
+	if (org == pos) {
+		softcursor_original = -1;
+		add_softcursor(currcons);
+	}
+}
+
 
 /*
  *	Visible symbols for modules
