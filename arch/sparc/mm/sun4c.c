@@ -26,8 +26,6 @@
 #include <asm/memreg.h>
 #include <asm/kdebug.h>
 
-/* #define SUN4C_PSEG_TRACE */
-
 /* Pseg allocation structures. */
 static struct pseg_list s4cpseg_pool[256];
 
@@ -514,8 +512,6 @@ sun4c_invalidate(void)
 	return;
 }
 
-#define DEBUG_CTX_SWITCH
-
 /* Jumping to and fro different contexts, flushing the cache, and
  * modifying the pseg lists must be atomic during the switch, or
  * else...
@@ -553,10 +549,6 @@ sun4c_switch_to_context(void *new_task)
 		flush_user_windows();
 		sun4c_flush_context();
 		set_context(ctx);
-#ifdef DEBUG_CTX_SWITCH
-		printk("%s[%d]: SWITCH, Task gets free context %d\n",
-		       tsk->comm, tsk->pid, ctx);
-#endif
 		restore_flags(flags);
 		return;
 	}
@@ -565,11 +557,6 @@ sun4c_switch_to_context(void *new_task)
 	remove_from_ctx_list(ctxp);
 	old_tsk = ctxp->ctx_task;
 	old_tsk->tss.context = -1;
-#ifdef DEBUG_CTX_SWITCH
-		printk("%s[%d]: SWITCH, stealing ctx %d from task %s[%d]\n",
-		       tsk->comm, tsk->pid, ctxp->ctx_number,
-		       old_tsk->comm, old_tsk->pid);
-#endif
 	ctxp->ctx_task = tsk;
 	tsk->tss.context = ctxp->ctx_number;
 	add_to_used_ctxlist(ctxp);
