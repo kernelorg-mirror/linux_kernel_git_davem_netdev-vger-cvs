@@ -328,7 +328,6 @@ static void __init smp_init(void)
 
 static void rest_init(void)
 {
-	init_idle();	/* This will also wait for all other CPUs */
 	kernel_thread(init, NULL, CLONE_FS | CLONE_FILES | CLONE_SIGNAL);
 	unlock_kernel();
  	cpu_idle();
@@ -418,6 +417,16 @@ asmlinkage void __init start_kernel(void)
 	 *	make syscalls (and thus be locked).
 	 */
 	smp_init();
+
+	/*
+	 * Finally, we wait for all other CPU's, and initialize this
+	 * thread that will become the idle thread for the boot CPU.
+	 * After this, the scheduler is fully initialized, and we can
+	 * start creating and running new threads.
+	 */
+	init_idle();
+
+	/* Do the rest non-__init'ed, we're now alive */
 	rest_init();
 }
 
@@ -429,21 +438,12 @@ static void __init do_initcalls(void)
 
 	call = &__initcall_start;
 	do {
-#if 0
-		printk("INITCALL: Invoking %p\n", *call);
-#endif
 		(*call)();
 		call++;
 	} while (call < &__initcall_end);
 
 	/* Make sure there is no pending stuff from the initcall sequence */
-#if 0
-	printk("INITCALL: Flushing scheduled tasks...");
-#endif
 	flush_scheduled_tasks();
-#if 0
-	printk("done.\n");
-#endif
 }
 
 /*
