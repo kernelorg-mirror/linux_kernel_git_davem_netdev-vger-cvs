@@ -7,6 +7,8 @@
 #ifndef _SUNHME_H
 #define _SUNHME_H
 
+#include <linux/config.h>
+
 /* Happy Meal global registers. */
 struct hmeal_gregs {
 	volatile unsigned int sw_reset;      /* Software Reset  */

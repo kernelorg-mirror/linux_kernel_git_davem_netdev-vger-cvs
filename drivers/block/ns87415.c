@@ -1,4 +1,4 @@
-/* $Id: ns87415.c,v 1.3 1997-08-27 07:53:05 davem Exp $
+/* $Id: ns87415.c,v 1.4 1997-08-28 09:29:53 davem Exp $
  * ns87415.c: National Semiconductor 87415 PCI EIDE controller support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -231,11 +231,13 @@ static int dmaproc(ide_dma_action_t func, ide_drive_t *drive)
 
 static int config_drive_for_dma(ide_drive_t *drive, ide_ioreg_t dma_base)
 {
+#if 0
 	int bit = (1 << (5 + drive->select.b.unit));
 
 	if(inb(dma_base + 2) & bit)
 		return dmaproc(ide_dma_on, drive);
 	else
+#endif
 		return dmaproc(ide_dma_off, drive);
 }
 

@@ -1,4 +1,4 @@
-/* $Id: sbuscons.c,v 1.6 1997-08-27 12:26:40 jj Exp $
+/* $Id: sbuscons.c,v 1.7 1997-08-28 09:30:07 davem Exp $
  * sbuscons.c: Routines specific to SBUS frame buffer consoles.
  *
  * Copyright (C) 1995 Peter Zaitcev (zaitcev@lab.ipmce.su)
@@ -46,7 +46,6 @@
  *
  */
 
-#include <linux/config.h>
 #include <linux/sched.h>
 #include <linux/timer.h>
 #include <linux/interrupt.h>

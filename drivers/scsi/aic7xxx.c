@@ -744,11 +744,11 @@ struct aic7xxx_scb {
         struct aic7xxx_scb    *q_next;        /* next scb in queue */
 	scb_flag_type          flags;         /* current state of scb */
 	struct hw_scatterlist *sg_list;       /* SG list in adapter format */
-        unsigned char          sg_count;
 	unsigned char          sense_cmd[6];  /*
                                                * Allocate 6 characters for
                                                * sense command.
                                                */
+        unsigned char          sg_count;
 };
 
 /*
@@ -795,8 +795,8 @@ struct aic7xxx_host {
   int                      scsi_id;          /* host adapter SCSI ID */
   int                      scsi_id_b;        /*   channel B for twin adapters */
   int                      irq;              /* IRQ for this adapter */
-  int                      base;             /* card base address */
-  unsigned int             mbase;            /* I/O memory address */
+  unsigned long            base;             /* card base address */
+  unsigned long            mbase;            /* I/O memory address */
   volatile unsigned char  *maddr;            /* memory mapped address */
 #define A_SCANNED               0x0001
 #define B_SCANNED               0x0002
@@ -921,15 +921,15 @@ debug_scb(struct aic7xxx_scb *scb)
     hscb->control,
     hscb->target_channel_lun,
     hscb->SCSI_cmd_length,
-    hscb->SCSI_cmd_pointer );
+    le32_to_cpu(hscb->SCSI_cmd_pointer) );
   printk("        datlen:%d data:0x%lx segs:0x%x segp:0x%lx\n",
-    hscb->data_count,
-    hscb->data_pointer,
+    le32_to_cpu(hscb->data_count),
+    le32_to_cpu(hscb->data_pointer),
     hscb->SG_segment_count,
-    hscb->SG_list_pointer);
+    le32_to_cpu(hscb->SG_list_pointer));
   printk("        sg_addr:%lx sg_len:%ld\n",
-    hscb->sg_list[0].address,
-    hscb->sg_list[0].length);
+    le32_to_cpu(hscb->sg_list[0].address),
+    le32_to_cpu(hscb->sg_list[0].length));
 }
 #endif
 
@@ -992,6 +992,7 @@ aic_outsb(struct aic7xxx_host *p, long port, unsigned char *valp, size_t size)
 {
   if (p->maddr != NULL)
   {
+#ifdef __i386__
     __asm __volatile("
       cld;
     1:  lodsb;
@@ -1001,6 +1002,7 @@ aic_outsb(struct aic7xxx_host *p, long port, unsigned char *valp, size_t size)
       "r" ((p)->maddr + (port)),
       "S" ((valp)), "c" ((size))  :
       "%esi", "%ecx", "%eax");
+#endif
   }
   else
   {
@@ -2263,7 +2265,7 @@ aic7xxx_reset_device(struct aic7xxx_host *p, int target, char channel,
 
   	busy_scb = p->scb_data->scb_array[busy_scbid];
   
-  	next_scbid = busy_scb->hscb->data_count >> 24;
+  	next_scbid = le32_to_cpu(busy_scb->hscb->data_count) >> 24;
 
   	if (next_scbid == SCB_LIST_NULL)
         {
@@ -2455,7 +2457,11 @@ aic7xxx_clear_intstat(struct aic7xxx_host *p)
 static void
 aic7xxx_reset_current_bus(struct aic7xxx_host *p)
 {
+  unsigned long processor_flags;
   unsigned char scsiseq;
+
+  save_flags(processor_flags);
+  cli();
 
   /* Disable reset interrupts. */
   outb(inb(p->base + SIMODE1) & ~ENSCSIRST, p->base + SIMODE1);
@@ -2475,6 +2481,8 @@ aic7xxx_reset_current_bus(struct aic7xxx_host *p)
   outb(inb(p->base + SIMODE1) | ENSCSIRST, p->base + SIMODE1);
 
   udelay(1000);
+
+  restore_flags(processor_flags);
 }
 
 /*+F*************************************************************************
@@ -3207,8 +3215,8 @@ aic7xxx_handle_seqint(struct aic7xxx_host *p, unsigned char intstat)
 	if (!(scb->flags & SCB_ACTIVE) || (scb->cmd == NULL))
 	{
           printk(KERN_WARNING "scsi%d: Referenced SCB not valid during "
-        	 "SEQINT 0x%x, scb %d, flags 0x%x, cmd 0x%x.\n", p->host_no,
-        	 intstat, scb_index, scb->flags, (unsigned int) scb->cmd);
+        	 "SEQINT 0x%x, scb %d, flags 0x%x, cmd 0x%lx.\n", p->host_no,
+        	 intstat, scb_index, scb->flags, (unsigned long) scb->cmd);
 	}
 	else
 	{
@@ -3244,8 +3252,8 @@ aic7xxx_handle_seqint(struct aic7xxx_host *p, unsigned char intstat)
         	scb->sense_cmd[1] = (cmd->lun << 5);
         	scb->sense_cmd[4] = sizeof(cmd->sense_buffer);
 
-        	scb->sg_list[0].address = VIRT_TO_BUS(&cmd->sense_buffer);
-        	scb->sg_list[0].length = sizeof(cmd->sense_buffer);
+        	scb->sg_list[0].address = cpu_to_le32(VIRT_TO_BUS(&cmd->sense_buffer));
+        	scb->sg_list[0].length = cpu_to_le32(sizeof(cmd->sense_buffer));
         	cmd->cmd_len = COMMAND_SIZE(cmd->cmnd[0]);
 
                 /*
@@ -3258,18 +3266,15 @@ aic7xxx_handle_seqint(struct aic7xxx_host *p, unsigned char intstat)
         	hscb->SG_segment_count = 1;
 
         	addr = VIRT_TO_BUS(&scb->sg_list[0]);
-        	memcpy(&hscb->SG_list_pointer, &addr,
-        	       sizeof(hscb->SG_list_pointer));
+                hscb->SG_list_pointer = cpu_to_le32(addr);
+                hscb->data_pointer = scb->sg_list[0].address;
 
-        	memcpy(&hscb->data_pointer, &(scb->sg_list[0].address),
-        	       sizeof(hscb->data_pointer));
         	/* Maintain SCB_LINKED_NEXT */
-        	hscb->data_count &= 0xFF000000;
+        	hscb->data_count &= cpu_to_le32(0xFF000000);
   		hscb->data_count |= scb->sg_list[0].length;
 
         	addr = VIRT_TO_BUS(scb->sense_cmd);
-        	memcpy(&hscb->SCSI_cmd_pointer, &addr,
-        	       sizeof(hscb->SCSI_cmd_pointer));
+                hscb->SCSI_cmd_pointer = cpu_to_le32(addr);
         	hscb->SCSI_cmd_length = COMMAND_SIZE(scb->sense_cmd[0]);
 
                 scb->sg_count = hscb->SG_segment_count;
@@ -3446,7 +3451,9 @@ aic7xxx_handle_seqint(struct aic7xxx_host *p, unsigned char intstat)
         for (i = 0; i < scb->sg_count; i++)
         {
           printk(KERN_INFO "     sg[%d] - Addr 0x%x : Length %d\n",
-                 i, scb->sg_list[i].address, scb->sg_list[i].length);
+                 i,
+                 le32_to_cpu(scb->sg_list[i].address),
+                 le32_to_cpu(scb->sg_list[i].length));
         }
 	/*
 	 * XXX - What do we really want to do on an overrun?  The
@@ -3796,6 +3803,11 @@ aic7xxx_isr(int irq, void *dev_id, struct pt_regs *regs)
   unsigned char intstat;
   unsigned long flags;
 
+#ifdef __sparc_v9__
+  p = (struct aic7xxx_host *) dev_id;
+  if(!(inb(p->base + INTSTAT) & INT_PEND))
+    return;
+#else
   p = (struct aic7xxx_host *) aic7xxx_boards[irq]->hostdata;
 
   /*
@@ -3816,7 +3828,7 @@ aic7xxx_isr(int irq, void *dev_id, struct pt_regs *regs)
 
   if (p == NULL)
     return;
-
+#endif
   /*
    * Handle all the interrupt sources - especially for SCSI
    * interrupts, we won't get a second chance at them.
@@ -4131,6 +4143,7 @@ aic7xxx_select_queue_depth(struct Scsi_Host *host,
   }
 }
 
+#ifndef __sparc_v9__
 /*+F*************************************************************************
  * Function:
  *   aic7xxx_probe
@@ -4208,6 +4221,7 @@ aic7xxx_probe(int slot, int base, aha_status_type *bios)
 
   return (AIC_NONE);
 }
+#endif /* __sparc_v9__ */
 
 /*+F*************************************************************************
  * Function:
@@ -5029,6 +5043,16 @@ aic7xxx_register(Scsi_Host_Template *template, struct aic7xxx_host *p)
     p->device_status[i].active_cmds = 0;
     p->device_status[i].last_reset = 0;
   }
+#ifdef __sparc_v9__
+  if(request_irq(p->irq, aic7xxx_isr, SA_SHIRQ, "aic7xxx", p)) {
+    printk(KERN_WARNING "aic7xxx: Couldn't register IRQ %d, ignoring.\n",
+           p->irq);
+    return (0);
+  } else {
+    p->next = aic7xxx_boards[0];
+    aic7xxx_boards[0] = host;
+  }
+#else
   if (aic7xxx_boards[p->irq] == NULL)
   {
     int result;
@@ -5077,6 +5101,7 @@ aic7xxx_register(Scsi_Host_Template *template, struct aic7xxx_host *p)
     p->next = aic7xxx_boards[p->irq];
     aic7xxx_boards[p->irq] = host;
   }
+#endif
 
   /*
    * Set the SCSI Id, SXFRCTL0, SXFRCTL1, and SIMODE1, for both channels
@@ -5281,11 +5306,16 @@ aic7xxx_register(Scsi_Host_Template *template, struct aic7xxx_host *p)
        * added to the beginning of the list, so we can grab the next
        * pointer and place it back in the board array.
        */
+#ifdef __sparc_v9__
+      free_irq(p->irq, p);
+      aic7xxx_boards[0] = p->next;
+#else
       if (p->next == NULL)
       {
-        free_irq(p->irq, aic7xxx_isr);
+        free_irq(p->irq, aic7xxx_isr); /* XXX dev_id == IRQ handler func ptr??? -DaveM */
       }
       aic7xxx_boards[p->irq] = p->next;
+#endif
       return(0);
     }
     /* At least the control byte of each SCB needs to be 0. */
@@ -5394,7 +5424,7 @@ aic7xxx_chip_reset(struct aic7xxx_host *p)
  *   and a pointer to a aic7xxx_host struct upon success.
  *-F*************************************************************************/
 static struct aic7xxx_host *
-aic7xxx_alloc(Scsi_Host_Template *sht, unsigned int base, unsigned int mbase,
+aic7xxx_alloc(Scsi_Host_Template *sht, unsigned long base, unsigned long mbase,
     aha_chip_type chip_type, int flags, scb_data_type *scb_data)
 {
   struct aic7xxx_host *p = NULL;
@@ -5705,12 +5735,15 @@ int
 aic7xxx_detect(Scsi_Host_Template *template)
 {
   int found = 0;
+#ifndef __sparc_v9__
   aha_status_type adapter_bios;
+  unsigned char hcntrl, hostconf, irq = 0;
+  int slot, base;
+#endif
   aha_chip_class_type chip_class;
   aha_chip_type chip_type;
-  int slot, base;
   int chan_num = 0;
-  unsigned char hcntrl, sxfrctl1, sblkctl, hostconf, irq = 0;
+  unsigned char sxfrctl1, sblkctl;
   int i;
   struct aic7xxx_host *p;
 
@@ -5735,6 +5768,7 @@ aic7xxx_detect(Scsi_Host_Template *template)
    */
   aic7xxx_spurious_count = 0;
 
+#ifndef __sparc_v9__
   /*
    * EISA/VL-bus card signature probe.
    */
@@ -5860,7 +5894,7 @@ aic7xxx_detect(Scsi_Host_Template *template)
           default:  /* Won't get here. */
             break;
         }
-        printk(KERN_INFO "aic7xxx: BIOS %sabled, IO Port 0x%x, IRQ %d (%s), ",
+        printk(KERN_INFO "aic7xxx: BIOS %sabled, IO Port 0x%lx, IRQ %d (%s), ",
                (p->flags & USE_DEFAULTS) ? "dis" : "en", p->base, p->irq,
                (p->pause & IRQMS) ? "level sensitive" : "edge triggered");
         /*
@@ -5925,6 +5959,7 @@ aic7xxx_detect(Scsi_Host_Template *template)
       aic7xxx_spurious_count = 0;
     }
   }
+#endif /* __sparc_v9__ */
 
 #ifdef CONFIG_PCI
   /*
@@ -5957,13 +5992,19 @@ aic7xxx_detect(Scsi_Host_Template *template)
 
     int error, flags;
     int done = 0;
-    unsigned int iobase, mbase;
     unsigned short index = 0;
     unsigned char pci_bus, pci_device_fn;
     unsigned char ultra_enb = 0;
     unsigned int  devconfig, class_revid;
     scb_data_type *shared_scb_data = NULL;
     char rev_id[] = {'B', 'C', 'D'};
+#ifdef __sparc_v9__
+    struct pci_dev *pdev;
+    unsigned long iobase64, mbase64;
+    unsigned int irq32;
+#else
+    unsigned int iobase, mbase;
+#endif
 
     for (i = 0; i < NUMBER(aic7xxx_pci_devices); i++)
     {
@@ -5979,6 +6020,15 @@ aic7xxx_detect(Scsi_Host_Template *template)
         }
         else  /* Found an Adaptec PCI device. */
         {
+#ifdef __sparc_v9__
+          for(pdev = pci_devices; pdev; pdev = pdev->next)
+            if(pdev->bus->number == pci_bus &&
+               pdev->devfn == pci_device_fn)
+              break;
+
+          if(!pdev)
+            panic("aic7xxx: PCI device found, but no matching pdev?!?!");
+#endif
           chip_class = aic7xxx_pci_devices[i].chip_class;
           chip_type = aic7xxx_pci_devices[i].chip_type;
           chan_num = 0;
@@ -6016,17 +6066,23 @@ aic7xxx_detect(Scsi_Host_Template *template)
           /*
            * Read sundry information from PCI BIOS.
            */
+#ifdef __sparc_v9__
+          error = 0;
+          iobase64 = pdev->base_address[0];
+          irq32 = pdev->irq;
+          mbase64 = pdev->base_address[1];
+#else
           error = pcibios_read_config_dword(pci_bus, pci_device_fn,
                                             PCI_BASE_ADDRESS_0, &iobase);
           error += pcibios_read_config_byte(pci_bus, pci_device_fn,
                                             PCI_INTERRUPT_LINE, &irq);
           error += pcibios_read_config_dword(pci_bus, pci_device_fn,
                                             PCI_BASE_ADDRESS_1, &mbase);
+#endif
           error += pcibios_read_config_dword(pci_bus, pci_device_fn,
                                              DEVCONFIG, &devconfig);
           error += pcibios_read_config_dword(pci_bus, pci_device_fn,
                                              CLASS_PROGIF_REVID, &class_revid);
-
           printk("aic7xxx: <%s> at PCI %d\n",
                  board_names[chip_type], PCI_SLOT(pci_device_fn));
 
@@ -6034,10 +6090,25 @@ aic7xxx_detect(Scsi_Host_Template *template)
            * The first bit (LSB) of PCI_BASE_ADDRESS_0 is always set, so
            * we mask it off.
            */
-          iobase &= PCI_BASE_ADDRESS_IO_MASK;
+#ifdef __sparc_v9__
+          iobase64 &= PCI_BASE_ADDRESS_IO_MASK;
+          p = aic7xxx_alloc(template, iobase64, mbase64, chip_type, flags,
+                            shared_scb_data);
+          if(p) {
+            unsigned short pci_command;
 
+            /* Enable bus mastering since this thing must do DMA. */
+            pcibios_read_config_word(pci_bus, pci_device_fn,
+                                     PCI_COMMAND, &pci_command);
+            pci_command |= PCI_COMMAND_MASTER;
+            pcibios_write_config_word(pci_bus, pci_device_fn,
+                                      PCI_COMMAND, pci_command);
+          }
+#else
+          iobase &= PCI_BASE_ADDRESS_IO_MASK;
           p = aic7xxx_alloc(template, iobase, mbase, chip_type, flags,
                             shared_scb_data);
+#endif
 
           if (p == NULL)
           {
@@ -6047,7 +6118,11 @@ aic7xxx_detect(Scsi_Host_Template *template)
 
           /* Remember to set the channel number, irq, and chip class. */
           p->chan_num = chan_num;
+#ifdef __sparc_v9__
+          p->irq = irq32;
+#else
           p->irq = irq;
+#endif
           p->chip_class = chip_class;
 #ifdef AIC7XXX_PAGE_ENABLE
           p->flags |= PAGE_ENABLED;
@@ -6172,8 +6247,8 @@ aic7xxx_detect(Scsi_Host_Template *template)
           /*
            * Print some additional information about the adapter.
            */
-          printk(KERN_INFO "aic7xxx: BIOS %sabled, IO Port 0x%x, "
-                 "IO Mem 0x%x, IRQ %d",
+          printk(KERN_INFO "aic7xxx: BIOS %sabled, IO Port 0x%lx, "
+                 "IO Mem 0x%lx, IRQ %x",
                  (p->flags & USE_DEFAULTS) ? "dis" : "en",
                  p->base, p->mbase, p->irq);
           if ((class_revid & DEVREVID) < 3)
@@ -6327,9 +6402,11 @@ aic7xxx_buildscb(struct aic7xxx_host *p, Scsi_Cmnd *cmd,
   /*
    * XXX - this relies on the host data being stored in a
    *       little-endian format.
+   *
+   * No longer is that an issue, I've "big-endian'ified" this driver. -DaveM
    */
   hscb->SCSI_cmd_length = cmd->cmd_len;
-  hscb->SCSI_cmd_pointer = VIRT_TO_BUS(cmd->cmnd);
+  hscb->SCSI_cmd_pointer = cpu_to_le32(VIRT_TO_BUS(cmd->cmnd));
 
   if (cmd->use_sg)
   {
@@ -6346,19 +6423,19 @@ aic7xxx_buildscb(struct aic7xxx_host *p, Scsi_Cmnd *cmd,
     sg = (struct scatterlist *)cmd->request_buffer;
     for (i = 0; i < cmd->use_sg; i++)
     {
-      scb->sg_list[i].address = VIRT_TO_BUS(sg[i].address);
-      scb->sg_list[i].length = (unsigned int) sg[i].length;
+      scb->sg_list[i].address = cpu_to_le32(VIRT_TO_BUS(sg[i].address));
+      scb->sg_list[i].length = cpu_to_le32((unsigned int) sg[i].length);
     }
-    hscb->SG_list_pointer = VIRT_TO_BUS(scb->sg_list);
+    hscb->SG_list_pointer = cpu_to_le32(VIRT_TO_BUS(scb->sg_list));
     hscb->SG_segment_count = cmd->use_sg;
     scb->sg_count = hscb->SG_segment_count;
 
     /* Copy the first SG into the data pointer area. */
     hscb->data_pointer = scb->sg_list[0].address;
-    hscb->data_count = scb->sg_list[0].length | (SCB_LIST_NULL << 24);
+    hscb->data_count = scb->sg_list[0].length | cpu_to_le32(SCB_LIST_NULL << 24);
 #if 0
     printk("aic7xxx: (build_scb) SG segs(%d), length(%u), sg[0].length(%d).\n",
-           cmd->use_sg, aic7xxx_length(cmd, 0), hscb->data_count);
+           cmd->use_sg, aic7xxx_length(cmd, 0), le32_to_cpu(hscb->data_count));
 #endif
   }
   else
@@ -6371,11 +6448,11 @@ aic7xxx_buildscb(struct aic7xxx_host *p, Scsi_Cmnd *cmd,
     {
       hscb->SG_segment_count = 1;
       scb->sg_count = 1;
-      scb->sg_list[0].address = VIRT_TO_BUS(cmd->request_buffer);
-      scb->sg_list[0].length = cmd->request_bufflen;
-      hscb->SG_list_pointer = VIRT_TO_BUS(&scb->sg_list[0]);
-      hscb->data_count = scb->sg_list[0].length | (SCB_LIST_NULL << 24);
-      hscb->data_pointer = VIRT_TO_BUS(cmd->request_buffer);
+      scb->sg_list[0].address = cpu_to_le32(VIRT_TO_BUS(cmd->request_buffer));
+      scb->sg_list[0].length = cpu_to_le32(cmd->request_bufflen);
+      hscb->SG_list_pointer = cpu_to_le32(VIRT_TO_BUS(&scb->sg_list[0]));
+      hscb->data_count = scb->sg_list[0].length | cpu_to_le32(SCB_LIST_NULL << 24);
+      hscb->data_pointer = cpu_to_le32(VIRT_TO_BUS(cmd->request_buffer));
     }
     else
     {
@@ -6383,7 +6460,7 @@ aic7xxx_buildscb(struct aic7xxx_host *p, Scsi_Cmnd *cmd,
       scb->sg_count = 0;
       hscb->SG_list_pointer = 0;
       hscb->data_pointer = 0;
-      hscb->data_count = SCB_LIST_NULL << 24;
+      hscb->data_count = cpu_to_le32(SCB_LIST_NULL << 24);
     }
   }
 }
@@ -6530,7 +6607,11 @@ aic7xxx_bus_device_reset(struct aic7xxx_host *p, Scsi_Cmnd *cmd)
   pause_sequencer(p);
   while (inb(p->base + INTSTAT) & INT_PEND);
   {
+#ifdef __sparc_v9__
+    aic7xxx_isr(p->irq, (void *) p, (void *) NULL);
+#else
     aic7xxx_isr(p->irq, (void *) NULL, (void *) NULL);
+#endif
     pause_sequencer(p);
   } 
   if ((cmd != scb->cmd) || ((scb->flags & SCB_ACTIVE) == 0))
@@ -6685,7 +6766,7 @@ aic7xxx_bus_device_reset(struct aic7xxx_host *p, Scsi_Cmnd *cmd)
       if (hscb_index == SCB_LIST_NULL)
       {
         disconnected = TRUE;
-        linked_next = (scb->hscb->data_count >> 24) & 0xFF;
+        linked_next = (le32_to_cpu(scb->hscb->data_count) >> 24) & 0xFF;
       }
       else
       {
@@ -6703,8 +6784,8 @@ aic7xxx_bus_device_reset(struct aic7xxx_host *p, Scsi_Cmnd *cmd)
          * linked next pointer.
          */
         scb->hscb->control |= ABORT_SCB | MK_MESSAGE;
-        scb->hscb->data_count &= ~0xFF000000;
-        scb->hscb->data_count |= linked_next << 24;
+        scb->hscb->data_count &= cpu_to_le32(~0xFF000000);
+        scb->hscb->data_count |= cpu_to_le32(linked_next << 24);
         if ((p->flags & PAGE_ENABLED) == 0)
         {
           scb->hscb->control &= ~DISCONNECTED;
@@ -6878,7 +6959,8 @@ aic7xxx_reset(Scsi_Cmnd *cmd, unsigned int flags)
 {
   struct aic7xxx_scb *scb = NULL;
   struct aic7xxx_host *p;
-  int    base, found, tindex, min_target, max_target;
+  unsigned long base;
+  int    found, tindex, min_target, max_target;
   int    result = -1;
   char   channel = 'A';
   unsigned long processor_flags;
@@ -6889,7 +6971,7 @@ aic7xxx_reset(Scsi_Cmnd *cmd, unsigned int flags)
   channel = cmd->channel ? 'B': 'A';
   tindex = (cmd->channel << 4) | cmd->target;
 
-#ifdef 0   /* AIC7XXX_DEBUG_ABORT */
+#if 0   /* AIC7XXX_DEBUG_ABORT */
   if (scb != NULL)
   {
     printk("(scsi%d:%d:%d) Reset called, scb %d, flags 0x%x\n",

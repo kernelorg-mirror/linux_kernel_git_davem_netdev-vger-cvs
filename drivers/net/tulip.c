@@ -1260,7 +1260,11 @@ tulip_hwinit(struct device *dev, unsigned long ioaddr,
 	}
 	/* Make certain the data structures are quadword aligned. */
 
+#ifdef __sparc_v9__
+	mesgp += sprintf(mesgp, ") at %016lx, ", ioaddr);
+#else
 	mesgp += sprintf(mesgp, ") at %#3x, ", ioaddr);
+#endif
 
 	/* On the Zynx 315 etherarray boards only the first Tulip has an EEPROM.
 	   The addresses of the subsequent ports are derived from the first. */
@@ -1328,9 +1332,12 @@ __initfunc(int tulip_probe(struct device *dev))
 	static struct device *tulip_head=NULL;
 #ifdef __sparc_v9__
 	struct pci_dev *pdev;
+#else
+	u_char btmp;
+	u_int itmp;
 #endif
-	u_char pci_bus, pci_device_fn, pci_latency, btmp;
-	u_int pci_irq, itmp;
+	u_char pci_bus, pci_device_fn, pci_latency;
+	u_int pci_irq;
 	unsigned long pci_ioaddr;
 	u_short pci_command, vendor_id, device_id;
 	u_int pci_chips[] = {

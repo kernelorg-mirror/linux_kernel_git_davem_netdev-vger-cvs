@@ -1,4 +1,4 @@
-/* $Id: su.c,v 1.1 1997-08-28 02:23:31 ecd Exp $
+/* $Id: su.c,v 1.2 1997-08-28 09:30:08 davem Exp $
  * su.c: Small serial driver for keyboard/mouse interface on Ultra/AX
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -7,7 +7,6 @@
  * credits go to authors mentioned therein.
  */
 
-#include <linux/config.h>
 #include <linux/errno.h>
 #include <linux/signal.h>
 #include <linux/interrupt.h>
