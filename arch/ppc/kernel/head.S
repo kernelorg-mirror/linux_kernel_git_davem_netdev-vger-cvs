@@ -1,7 +1,7 @@
 /*
  *  arch/ppc/kernel/head.S
  *
- *  $Id: head.S,v 1.151 1999/10/08 00:59:00 cort Exp $
+ *  $Id: head.S,v 1.152 1999/10/08 01:56:19 paulus Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -198,7 +198,7 @@ __start:
 	clrldi	r16,r16,63
 	mtsdr1	r16
 #else /* CONFIG_PPC64 */
-	bl	clear_bats	
+	bl	clear_bats
 #endif /* CONFIG_PPC64 */
 	mtspr	DBAT0L,r8		/* N.B. 6xx (not 601) have valid */
 	mtspr	DBAT0U,r11		/* bit in upper BAT register */
@@ -1245,18 +1245,26 @@ cmd_line:
  *  -- Cort 
  */
 clear_bats:
+	mfmsr	r20
+	andi.	r19,r20,MSR_DR
+	beqlr
+	
 	li	r20,0
 	
 	mtspr	DBAT0U,r20
 	mtspr	DBAT0L,r20
 	mtspr	IBAT0U,r20
 	mtspr	IBAT0L,r20
+	sync
+	isync
 	
 	mtspr	DBAT1U,r20
 	mtspr	DBAT1L,r20
 	mtspr	IBAT1U,r20
 	mtspr	IBAT1L,r20
-	
+	sync
+	isync	
+
 	mtspr	DBAT2U,r20
 	mtspr	DBAT2L,r20
 	mtspr	IBAT2U,r20
@@ -1266,5 +1274,5 @@ clear_bats:
 	mtspr	DBAT3L,r20
 	mtspr	IBAT3U,r20
 	mtspr	IBAT3L,r20
-
+	
 	blr
