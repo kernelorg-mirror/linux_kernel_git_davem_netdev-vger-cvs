@@ -30,6 +30,7 @@
 #include "control.h"
 #include "platinum.h"
 #include "valkyrie.h"
+#include "chips.h"
 #ifdef CONFIG_ATY_VIDEO
 #include "aty.h"
 #endif
@@ -149,12 +150,22 @@ struct display_interface {
 			    unsigned char blue[], int index, int ncolors);
 	void (*set_blanking)(int blank_mode);
 } displays[] = {
+#ifdef CONFIG_CONTROL_VIDEO
 	{ "control", map_control_display, control_init,
 	  control_setmode, control_set_palette, control_set_blanking },
+#endif
+#ifdef CONFIG_PLATINUM_VIDEO
 	{ "platinum", map_platinum, platinum_init,
 	  platinum_setmode, platinum_set_palette, platinum_set_blanking },
+#endif
+#ifdef CONFIG_VALKYRIE_VIDEO
 	{ "valkyrie", map_valkyrie_display, valkyrie_init,
 	  valkyrie_setmode, valkyrie_set_palette, valkyrie_set_blanking },
+#endif
+#ifdef CONFIG_CHIPS_VIDEO
+	{ "chips65550", map_chips_display, chips_init,
+	  chips_setmode, chips_set_palette, chips_set_blanking },
+#endif
 #ifdef CONFIG_ATY_VIDEO
 	{ "ATY,mach64", map_aty_display, aty_init,
 	  aty_setmode, aty_set_palette, aty_set_blanking },
@@ -164,12 +175,16 @@ struct display_interface {
 	  aty_setmode, aty_set_palette, aty_set_blanking },
 	{ "ATY,mach64ii", map_aty_display, aty_init,
 	  aty_setmode, aty_set_palette, aty_set_blanking },
-#if 0	/* not right for 3D mach64 yet */
 	{ "ATY,264GT-B", map_aty_display, aty_init,
 	  aty_setmode, aty_set_palette, aty_set_blanking },
 	{ "ATY,mach64_3D_pcc", map_aty_display, aty_init,
-	  aty_setmode, aty_set_palette },
-#endif
+	  aty_setmode, aty_set_palette, aty_set_blanking },
+ 	{ "ATY,XCLAIM3D", map_aty_display, aty_init,
+	  aty_setmode, aty_set_palette, aty_set_blanking },
+ 	{ "ATY,XCLAIMVR", map_aty_display, aty_init,
+	  aty_setmode, aty_set_palette, aty_set_blanking },
+ 	{ "ATY,RAGEII_M", map_aty_display, aty_init, // untested!!
+	  aty_setmode, aty_set_palette, aty_set_blanking },
 #endif
 #ifdef CONFIG_IMSTT_VIDEO
 	{ "IMS,tt128mb", map_imstt_display, imstt_init, 

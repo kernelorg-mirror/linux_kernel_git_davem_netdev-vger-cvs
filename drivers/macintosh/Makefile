@@ -30,7 +30,19 @@ endif
 
 ifdef CONFIG_VT
   ifdef CONFIG_PMAC_CONSOLE
-    L_OBJS += pmac-cons.o control.o platinum.o valkyrie.o
+    L_OBJS += pmac-cons.o
+    ifdef CONFIG_CONTROL_VIDEO
+      L_OBJS += control.o
+    endif
+    ifdef CONFIG_PLATINUM_VIDEO
+      L_OBJS += platinum.o
+    endif
+    ifdef CONFIG_VALKYRIE_VIDEO
+      L_OBJS += valkyrie.o
+    endif
+    ifdef CONFIG_CHIPS_VIDEO
+      L_OBJS += chips.o
+    endif
     ifdef CONFIG_ATY_VIDEO
       L_OBJS += aty.o
     endif
