@@ -1,9 +1,9 @@
 /*
- *	$Id: pci.c,v 1.56 1998/01/04 12:49:26 philip Exp $
+ *	$Id: pci.c,v 1.57 1998/02/02 13:06:36 mj Exp $
  *
  *	PCI services that are built on top of the BIOS32 service.
  *
- *	Copyright 1993, 1994, 1995, 1997 Drew Eckhardt, Frederic Potter,
+ *	Copyright 1993 -- 1998 Drew Eckhardt, Frederic Potter,
  *	David Mosberger-Tang, Martin Mares
  */
 
@@ -18,7 +18,7 @@
 #include <asm/page.h>
 
 struct pci_bus pci_root;
-struct pci_dev *pci_devices = 0;
+struct pci_dev *pci_devices = NULL;
 
 #undef DEBUG
 
@@ -112,9 +112,10 @@ unsigned int pci_scan_bus(struct pci_bus *bus, unsigned long *mem_startp)
 		pcibios_read_config_dword(bus->number, devfn, PCI_CLASS_REVISION, &class);
 		class >>= 8;				    /* upper 3 bytes */
 		dev->class = class;
+		dev->hdr_type = hdr_type;
 
 		switch (hdr_type & 0x7f) {		    /* header type */
-		case 0:					    /* standard header */
+		case PCI_HEADER_TYPE_NORMAL:		    /* standard header */
 			if (class >> 8 == PCI_CLASS_BRIDGE_PCI)
 				goto bad;
 			/* read irq level (may be changed during pcibios_fixup()): */
@@ -129,12 +130,20 @@ unsigned int pci_scan_bus(struct pci_bus *bus, unsigned long *mem_startp)
 				dev->base_address[reg] = (l == 0xffffffff) ? 0 : l;
 			}
 			break;
-		case 1:					    /* bridge header */
+		case PCI_HEADER_TYPE_BRIDGE:		    /* bridge header */
 			if (class >> 8 != PCI_CLASS_BRIDGE_PCI)
 				goto bad;
 			for (reg = 0; reg < 2; reg++) {
 				pcibios_read_config_dword(bus->number, devfn, PCI_BASE_ADDRESS_0 + (reg << 2), &l);
 				dev->base_address[reg] = (l == 0xffffffff) ? 0 : l;
+			}
+			break;
+		case PCI_HEADER_TYPE_CARDBUS:		    /* CardBus bridge header */
+			if (class >> 16 != PCI_BASE_CLASS_BRIDGE)
+				goto bad;
+			for (reg = 0; reg < 2; reg++) {
+				pcibios_read_config_dword(bus->number, devfn, PCI_CB_MEMORY_BASE_0 + (reg << 3), &l);
+				dev->base_address[reg] = (l = 0xffffffff) ? 0 : l;
 			}
 			break;
 		default:				    /* unknown header */
