@@ -190,7 +190,7 @@ void fbcon_cfb24_putcs(struct vc_data *conp, struct display *p,
 	    cdat = p->fontdata + c * p->fontheight;
 	  
 	else
-	    cdat = p->fontdata + c * p->fontheight << 1);
+	    cdat = p->fontdata + (c * p->fontheight << 1);
 #endif
 	for (rows = p->fontheight, dest = dest0; rows--; dest += bytes) {
 	    bits = *cdat++;
