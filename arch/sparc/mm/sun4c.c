@@ -432,11 +432,9 @@ sun4c_mapioaddr(unsigned long physaddr, unsigned long virt_addr)
 {
   unsigned long page_entry;
 
-  printk("sun4c_mapioaddr: physaddr %08lx virt_addr %08lx ",
-	 physaddr, virt_addr);
-  page_entry = physaddr >> PAGE_SHIFT;
+  page_entry = ((physaddr >> PAGE_SHIFT) & _SUN4C_PFN_MASK);
   page_entry |= (PTE_V | PTE_ACC | PTE_NC | PTE_IO);  /* kernel io addr */
-  printk("page_entry %08lx\n", page_entry);
+  page_entry &= (~PTE_RESV);
 
   put_pte(virt_addr, page_entry);
   return;
@@ -445,6 +443,7 @@ sun4c_mapioaddr(unsigned long physaddr, unsigned long virt_addr)
 /* Paging initialization on the Sun4c. */
 extern unsigned long free_area_init(unsigned long, unsigned long);
 extern struct sparc_phys_banks sp_banks[SPARC_PHYS_BANKS];
+extern unsigned long eintstack, intstack;
 
 /* This code was soooo krufty, I have to rewrite this now! XXX */
 
@@ -592,10 +591,12 @@ sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 		pte_val(*pg_table++) = get_pte(addr);
 		if(((unsigned long) pg_table) == start_mem)
 			start_mem += SUN4C_PAGE_TABLE_SIZE;
+#if 0
 		/* Make text pages not writable */
 		if((addr > (unsigned long) (&empty_zero_page)) &&
 		   (addr < (unsigned long) (&etext)))
 			put_pte(addr, (get_pte(addr) & (~PTE_W)));
+#endif
 	}
 
 	/* Finally map the prom's address space.  Any segments that
@@ -644,7 +645,7 @@ sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 	/* Hard pin down the IO area segmaps */
 	printk("Allocating IO space segmaps\n");
 	phys_seg = (min_prom_segmap - 1);
-	for(addr = IOBASE_VADDR; addr < (IOBASE_VADDR + IOBASE_LEN);
+	for(addr = (IOBASE_VADDR + SUN4C_PGDIR_SIZE); addr < (IOBASE_VADDR + IOBASE_LEN);
 	    addr += SUN4C_PGDIR_SIZE) {
 		if(addr & (~SUN4C_PGDIR_MASK)) {
 			printk("paging_init: IO segment not aligned, halting...\n");
@@ -653,6 +654,16 @@ sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 		phys_seg_map[phys_seg] = PSEG_RSV; /* Don't touch */
 		put_segmap(addr, phys_seg--);
 	}
+	phys_seg_map[IOBASE_SUN4C_SEGMAP] = PSEG_RSV;
+
+#if 0
+	printk("Interrupt stack pte dump:\n");
+	for(addr = ((unsigned long) &intstack); addr < ((unsigned long) &eintstack);
+	    addr += PAGE_SIZE) {
+		printk("addr<%08lx> pte<%08lx>\n", addr, get_pte(addr));
+	}
+	halt();
+#endif
 
 	/* That should be it. */
 	return start_mem;
