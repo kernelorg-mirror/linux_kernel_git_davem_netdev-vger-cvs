@@ -18,6 +18,7 @@
 #include <asm/mostek.h>
 #include <asm/auxio.h>
 #include <asm/system.h>
+#include <asm/mp.h>
 #include <asm/mbus.h>
 
 /* #define DEBUG_PROBING */
@@ -61,10 +62,10 @@ struct cpu_fp_info linux_sparc_fpu[] = {
   { 0, 5, "reserved"},
   { 0, 6, "reserved"},
   { 0, 7, "No FPU"},
-  { 1, 0, "Lsi Logic L64812 or Texas Instruments ACT8847"},
+  { 1, 0, "ROSS HyperSparc combined IU/FPU"},
   { 1, 1, "Lsi Logic L64814"},
   { 1, 2, "Texas Instruments TMS390-C602A"},
-  { 1, 3, "Weitek WTL3171 or LSI Logic L64831 combined IU/FPU"},
+  { 1, 3, "Cypress CY7C602 FPU"},
   { 1, 4, "reserved"},
   { 1, 5, "reserved"},
   { 1, 6, "reserved"},
@@ -73,10 +74,12 @@ struct cpu_fp_info linux_sparc_fpu[] = {
   { 2, 1, "reserved"},
   { 2, 2, "reserved"},
   { 2, 3, "reserved"},
-  { 2, 4,  "reserved"},
+  { 2, 4, "reserved"},
   { 2, 5, "reserved"},
   { 2, 6, "reserved"},
   { 2, 7, "No FPU"},
+  /* SuperSparc 50 module */
+  { 4, 0, "SuperSparc on-chip FPU"},
   /* SparcClassic */
   { 4, 4, "TI MicroSparc on chip FPU"},
   { 5, 0, "Matsushita MN10501"},
@@ -97,21 +100,24 @@ struct cpu_iu_info linux_sparc_chips[] = {
   /* borned STP1012PGA */
   { 0, 4, "Fujitsu  MB86904"},
   /* SparcStation2, SparcServer 490 & 690 */
-  { 1, 0, "Cypress/ROSS CY7C601"},
+  { 1, 0, "LSI Logic Corporation - L64811"},
   /* SparcStation2 */
-  { 1, 1, "LSI Logic Corporation - L64811"},
+  { 1, 1, "Cypress/ROSS CY7C601"},
   /* Embedded controller */
   { 1, 3, "Cypress/ROSS CY7C611"},
+  /* Ross Technologies HyperSparc */
+  { 1, 0xf, "ROSS HyperSparc RT620"},
+  { 1, 0xe, "ROSS HyperSparc RT625"},
   /* ECL Implementation, CRAY S-MP Supercomputer... AIEEE! */
   /* Someone please write the code to support this beast! ;) */
   { 2, 0, "Bipolar Integrated Technology - B5010"},
   { 3, 0, "LSI Logic Corporation - unknown-type"},
-  { 4, 0, "Texas Instruments, Inc. - unknown"},
+  { 4, 0, "Texas Instruments, Inc. - SuperSparc 50"},
   /* SparcClassic  --  borned STP1010TAB-50*/
   { 4, 1, "Texas Instruments, Inc. - MicroSparc"},
-  { 4, 2, "Texas Instruments, Inc. - unknown"},
-  { 4, 3, "Texas Instruments, Inc. - unknown"},
-  { 4, 4, "Texas Instruments, Inc. - unknown"},
+  { 4, 2, "Texas Instruments, Inc. - MicroSparc II"},
+  { 4, 3, "Texas Instruments, Inc. - SuperSparc 51"},
+  { 4, 4, "Texas Instruments, Inc. - SuperSparc 61"},
   { 4, 5, "Texas Instruments, Inc. - unknown"},
   { 5, 0, "Matsushita - MN10501"},
   { 6, 0, "Philips Corporation - unknown"},
@@ -234,6 +240,7 @@ probe_vac(void)
 	 * just in case there is garbage in there. Then we enable it.
 	 */
 
+	/* flush flush flush */
 	for(x=AC_CACHETAGS; x<(AC_CACHETAGS+vac_size); x+=vac_linesize)
 		__asm__("sta %%g0, [%0] %1" : : "r" (x), "i" (0x2));
 	x=enable_vac();
@@ -266,7 +273,11 @@ probe_mmu(int prom_node_cpu)
 		/* Any Reference MMU derivate should be handled here, hopefuly. */
 		num_segmaps = 0;
 		num_contexts = find_mmu_num_contexts(prom_node_cpu);
+		vac_linesize = prom_getint(prom_node_cpu, "cache-line-size");
+		vac_size = (prom_getint(prom_node_cpu, "cache-nlines")*vac_linesize);
 		printk("cpu%d MMU contexts: %d\n", cpuid, num_contexts);
+		printk("cpu%d CACHE linesize %d total size %d\n", cpuid, vac_linesize,
+		       vac_size);
 		break;
 	default:
 		printk("cpu%d probe_mmu: sparc_cpu_model botch\n", cpuid);
@@ -278,19 +289,17 @@ probe_mmu(int prom_node_cpu)
 
 /* Clock probing, we probe the timers here also. */
 /* #define DEBUG_PROBE_CLOCK */
+volatile unsigned int foo_limit;
 
 void
 probe_clock(int fchild)
 {
   register int node, type;
-  register unsigned int virt_addr;
   struct linux_prom_registers clk_reg[2];
 
   /* This will basically traverse the node-tree of the prom to see
    * which timer chip is on this machine.
    */
-
-  /* XXX GOAL: Make it work on all Sun4 machines. */
 
   node = 0;
   if(sparc_cpu_model == sun4) {
@@ -311,20 +320,12 @@ probe_clock(int fchild)
 			  printk("probe_clock: FAILED!\n");
 			  halt();
 		  }
+		  prom_apply_obio_ranges(clk_reg, 1);
+		  /* Map the clock register io area read-only */
 		  mstk48t02_regs = (struct mostek48t02 *) 
 			  sparc_alloc_io((void *) clk_reg[0].phys_addr,
 					 (void *) 0, sizeof(*mstk48t02_regs),
-					 "clock", 0x0);
-		  /* Make pages read-only for now. */
-		  /* XXX Ugly and sun4c specific. XXX */
-		  if(sparc_cpu_model == sun4c) {
-			  for(virt_addr = (unsigned long) mstk48t02_regs;
-			      virt_addr < ((unsigned long) mstk48t02_regs + 
-					   sizeof(*mstk48t02_regs));
-			      virt_addr += PAGE_SIZE)
-				  put_pte(virt_addr, (get_pte(virt_addr)&(~PTE_W)));
-		  }
-
+					 "clock", 0x0, 0x1);
 		  mstk48t08_regs = 0;  /* To catch weirdness */
 		  break;
 	  }
@@ -336,19 +337,12 @@ probe_clock(int fchild)
 			  printk("probe_clock: FAILED!\n");
 			  halt();
 		  }
+		  prom_apply_obio_ranges(clk_reg, 1);
+		  /* Map the clock register io area read-only */
 		  mstk48t08_regs = (struct mostek48t08 *)
 			  sparc_alloc_io((void *) clk_reg[0].phys_addr,
 					 (void *) 0, sizeof(*mstk48t08_regs),
-					 "clock", 0x0);
-		  /* Make pages read-only for now. */
-		  /* XXX Ugly and sun4c specific. XXX */
-		  if(sparc_cpu_model == sun4c) {
-			  for(virt_addr = (unsigned long) mstk48t08_regs;
-			      virt_addr < ((unsigned long) mstk48t08_regs + 
-					   sizeof(*mstk48t08_regs));
-			      virt_addr += PAGE_SIZE)
-				  put_pte(virt_addr, (get_pte(virt_addr)&(~PTE_W)));
-		  }
+					 "clock", 0x0, 0x1);
 
 		  mstk48t02_regs = &mstk48t08_regs->regs;
 		  break;
@@ -367,7 +361,7 @@ probe_clock(int fchild)
    * the cache chip on the sun4c.
    */
   sparc_alloc_io ((void *) SUN4C_TIMER_PHYSADDR, (void *) TIMER_VADDR,
-		  sizeof (*SUN4C_TIMER_STRUCT), "timer", 0x0);
+		  sizeof (*SUN4C_TIMER_STRUCT), "timer", 0x0, 0x0);
 
   /* Have the level 10 timer tick at 100HZ.  We don't touch the
    * level 14 timer limit since we are letting the prom handle
@@ -377,74 +371,94 @@ probe_clock(int fchild)
   master_l10_limit = &(SUN4C_TIMER_STRUCT->timer_limit10);
 
   } else {
-	  /* Aurora has two counters at levels 0x0F and 0x0E. Which is which?   */
-	  /* Galaxy and Campus-2 follows the same scheme, probably all sun4m's  */
-	  /* are the same here. --P3                                            */
-
-	  /* Once again, I have no idea how this works completely.  Will enable
-           * when and if I get a clue.
-	   */
-#if 0 /* XXX */
-	  int reg_count, range_count;
-	  struct linux_prom_registers bufa[NCPUS + 1];
-	  struct linux_prom_ranges bufr[NCPUS + 1];
+	  int reg_count;
+	  struct linux_prom_registers cnt_regs[PROMREG_MAX];
 	  int obio_node, cnt_node;
 
 	  cnt_node = 0;
-	  if((obio_node = find_node (first_descent, "obio")) == 0 ||
-	     (node = prom_nextchild (obio_node)) == 0 ||
-	     (cnt_node = find_node (node, "counter")) == 0) {
+	  if((obio_node =
+	      prom_searchsiblings (prom_getchild(prom_root_node), "obio")) == 0 ||
+	     (obio_node = prom_getchild (obio_node)) == 0 ||
+	     (cnt_node = prom_searchsiblings (obio_node, "counter")) == 0) {
 		  printk ("Cannot find /obio/counter node\n");
 		  prom_halt ();
 	  }
-	  range_count = prom_getprop(obio_node, "ranges", bufr, sizeof(bufr));
-	  reg_count = prom_getprop(cnt_node, "reg", bufa, sizeof(bufa));
+	  reg_count = prom_getproperty(cnt_node, "reg",
+				       (void *) cnt_regs, sizeof(cnt_regs));
 
-	  range_count = (range_count/sizeof(struct linux_prom_ranges));
 	  reg_count = (reg_count/sizeof(struct linux_prom_registers));
 
-	  /* I ignore space here. This is valid for Aurora but will fail   */
-	  /* on Campus-2 and other true MBus systems with 36 bit address.  */
-	  /* Probably sparc_alloc_io() needs other interface?  --P3        */
+	  /* Apply the obio ranges to the timer registers. */
+	  prom_apply_obio_ranges(cnt_regs, reg_count);
 
-	  adjust_regs(bufa, reg_count, bufr, range_count);
+	  /* Map the per-cpu Counter registers. */
+	  sparc_alloc_io(cnt_regs[0].phys_addr, (void *) TIMER_VADDR,
+			 PAGE_SIZE*NCPUS, "counters_percpu", cnt_regs[0].which_io, 0x0);
 
-	  for(cnt_node = 0; cnt_node < (NCPUS+1); cnt_node++)
-		  printk("reg %d io %d phys_addr %p reg_size %d\n",
-			 cnt_node, bufa[cnt_node].which_io,
-			 bufa[cnt_node].phys_addr,
-			 bufa[cnt_node].reg_size);
+	  /* Map the system Counter register. */
+	  sparc_alloc_io(cnt_regs[reg_count-1].phys_addr,
+			 (void *) TIMER_VADDR+(NCPUS*PAGE_SIZE),
+			 cnt_regs[reg_count-1].reg_size,
+			 "counters_system", cnt_regs[reg_count-1].which_io, 0x0);
 
-          printk("Mapping counter phys=%p virt=%08lx\n",
-		 bufa[0].phys_addr, (unsigned long) TIMER_VADDR);
-
-          sparc_alloc_io ((void*)bufa[0].phys_addr, (void*)TIMER_VADDR,
-			  (PAGE_SIZE*5), "timer0", bufa[0].which_io);
 
 	  sun4m_timers = (struct sun4m_timer_regs *) TIMER_VADDR;
-	  printk("Counters before changing...\n");
-	  for(cnt_node = 0; cnt_node < (NCPUS+1); cnt_node++)
-		  printk("cpu%d: l14_timer_limit %08lx l14_cur_count %08lx l14_limit_noclear %08lx cntrl %08lx\n", cnt_node, sun4m_timers->cpu_timers[cnt_node].l14_timer_limit,
-			 sun4m_timers->cpu_timers[cnt_node].l14_cur_count,
-			 sun4m_timers->cpu_timers[cnt_node].l14_limit_noclear,
-			 sun4m_timers->cpu_timers[cnt_node].cntrl);
-	  printk("System: l10_timer_limit %08lx l10_cur_count %08lx l10_limit_noclear %08lx foobar %08lx cfg %08lx\n",
-		 sun4m_timers->l10_timer_limit, sun4m_timers->l10_cur_count,
-		 sun4m_timers->l10_limit_noclear, sun4m_timers->foobar,
-		 sun4m_timers->cfg);
 
-          printk("Counter mapped, setting\n");
-          ((struct sun4m_timer_regs *)TIMER_VADDR)->l10_timer_limit =
-		  ((1000000/HZ << 10) & SUN4M_PRM_CNT_LVALUE);   /* 0x9c4000 */
+	  foo_limit = (volatile) sun4m_timers->l10_timer_limit;
+
+/*	  printk("Timer register dump:\n"); */
+#if 0
+	  printk("cpu0: l14limit %08x l14curcount %08x\n",
+		 sun4m_timers->cpu_timers[0].l14_timer_limit,
+		 sun4m_timers->cpu_timers[0].l14_cur_count);
+#endif
+#if 0
+	  printk("sys: l10limit %08x l10curcount %08x\n",
+		 sun4m_timers->l10_timer_limit,
+		 sun4m_timers->l10_cur_count);
+#endif
+
+	  /* Must set the master pointer first or we will lose badly. */
 	  master_l10_limit =
 		  &(((struct sun4m_timer_regs *)TIMER_VADDR)->l10_timer_limit);
-          printk("Counter set\n");
-#endif /* XXX */
+
+          ((struct sun4m_timer_regs *)TIMER_VADDR)->l10_timer_limit =
+		  (((1000000/HZ) + 1) << 10);   /* 0x9c4000 */
+
+	  /* We should be getting level 10 interrupts now. */
   }
 
   return;
 }
 
+/* Probe and map in the Auxiliaary I/O register */
+void
+probe_auxio(void)
+{
+	int node, auxio_nd;
+	struct linux_prom_registers auxregs[1];
+
+	node = prom_getchild(prom_root_node);
+	auxio_nd = prom_searchsiblings(node, "auxiliary-io");
+	if(!auxio_nd) {
+		node = prom_searchsiblings(node, "obio");
+		node = prom_getchild(node);
+		auxio_nd = prom_searchsiblings(node, "auxio");
+		if(!auxio_nd) {
+			printk("Cannot find auxio node, cannot continue...\n");
+			prom_halt();
+		}
+	}
+	prom_getproperty(auxio_nd, "reg", (char *) auxregs, sizeof(auxregs));
+	prom_apply_obio_ranges(auxregs, 0x1);
+	/* Map the register both read and write */
+	sparc_alloc_io(auxregs[0].phys_addr, (void *) AUXIO_VADDR,
+		       auxregs[0].reg_size, "auxilliaryIO", auxregs[0].which_io, 0x0);
+	printk("Mapped AUXIO at paddr %08lx vaddr %08lx\n",
+	       (unsigned long) auxregs[0].phys_addr,
+	       (unsigned long) AUXIO_VADDR);
+	return;
+}
 
 extern unsigned long probe_memory(void);
 extern struct sparc_phys_banks sp_banks[SPARC_PHYS_BANKS];
@@ -453,25 +467,33 @@ extern unsigned long probe_sbus(int, unsigned long);
 extern void probe_mbus(void);
 
 /* #define DEBUG_PROBE_DEVICES */
+struct prom_cpuinfo linux_cpus[NCPUS];
+int linux_num_cpus;
 
 unsigned long
 probe_devices(unsigned long mem_start)
 {
-  int nd, i, prom_node_cpu;
+  int nd, i, prom_node_cpu, thismid;
   int cpu_nds[NCPUS];  /* One node for each cpu */
   int cpu_ctr = 0;
 
   prom_getstring(prom_root_node, "device_type", node_str, sizeof(node_str));
   if(strcmp(node_str, "cpu") == 0) {
     cpu_nds[0] = prom_root_node;
+    cpu_ctr++;
   } else {
     int scan;
     scan = prom_getchild(prom_root_node);
     nd = 0;
     while((scan = prom_getsibling(scan)) != 0) {
       prom_getstring(scan, "device_type", node_str, sizeof(node_str));
-      if(strcmp(node_str, "cpu") == 0)
-	      cpu_nds[cpu_ctr++] = scan;
+      if(strcmp(node_str, "cpu") == 0) {
+	      cpu_nds[cpu_ctr] = scan;
+	      linux_cpus[cpu_ctr].prom_node = scan;
+	      prom_getproperty(scan, "mid", (char *) &thismid, sizeof(thismid));
+	      linux_cpus[cpu_ctr].mid = thismid;
+	      cpu_ctr++;
+      }
     };
     if(cpu_ctr == 0) {
       printk("No CPU nodes found, cannot continue.\n");
@@ -482,6 +504,7 @@ probe_devices(unsigned long mem_start)
   };
   prom_node_cpu = cpu_nds[0];
 
+  linux_num_cpus = cpu_ctr;
   for(i=0; i<cpu_ctr; i++) {
 	  prom_getstring(cpu_nds[i], "name", node_str, sizeof(node_str));
 	  printk("cpu%d: %s \n", i, node_str);
@@ -493,23 +516,9 @@ probe_devices(unsigned long mem_start)
  */
 
   probe_cpu();
+  probe_auxio();
   if(sparc_cpu_model == sun4c) probe_vac();
   if(sparc_cpu_model != sun4c) probe_mbus(); /* Are MBUS's relevant on sun4c's? */
-  probe_mmu(prom_node_cpu);
-  phys_bytes_of_ram = probe_memory();
-
-  printk("Physical Memory: %d bytes (in hex %08lx)\n", (int) phys_bytes_of_ram,
-	 (unsigned long) phys_bytes_of_ram);
-
-/* #define DEBUG_SPARC_PHYSMEM */
-  for(i=0; sp_banks[i].num_bytes != 0; i++) {
-#ifdef DEBUG_SPARC_PHYSMEM
-    printk("Bank %d:  base 0x%x  bytes %d\n", i,
-	   (unsigned int) sp_banks[i].base_addr, 
-	   (int) sp_banks[i].num_bytes);
-#endif
-    end_of_phys_memory = sp_banks[i].base_addr + sp_banks[i].num_bytes;
-  }
 
   mem_start = probe_sbus(prom_getchild(prom_root_node), mem_start);
 
