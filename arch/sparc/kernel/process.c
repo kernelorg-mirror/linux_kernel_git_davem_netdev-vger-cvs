@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.110 1998-04-08 16:15:51 jj Exp $
+/*  $Id: process.c,v 1.111 1998-05-16 22:54:18 davem Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -539,7 +539,7 @@ int copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 			 * This is a clone() call with supplied user stack.
 			 * Set some valid stack frames to give to the child.
 			 */
-			childstack = (struct sparc_stackf *) sp;
+			childstack = (struct sparc_stackf *) (sp & ~0x7UL);
 			parentstack = (struct sparc_stackf *) regs->u_regs[UREG_FP];
 
 #if 0
