@@ -1,4 +1,4 @@
-/*  $Id: signal.c,v 1.76 1997-12-14 23:24:25 ecd Exp $
+/*  $Id: signal.c,v 1.77 1997-12-22 03:06:32 ecd Exp $
  *  linux/arch/sparc/kernel/signal.c
  *
  *  Copyright (C) 1991, 1992  Linus Torvalds
@@ -148,7 +148,6 @@ asmlinkage void do_rt_sigsuspend(sigset_t *uset, size_t sigsetsize,
 	}
 
 	sigdelsetmask(&set, ~_BLOCKABLE);
-
 	spin_lock_irq(&current->sigmask_lock);
 	oldset = current->blocked;
 	current->blocked = set;
@@ -243,7 +242,7 @@ static inline void do_new_sigreturn (struct pt_regs *regs)
 			   (_NSIG_WORDS-1) * sizeof(unsigned int)))
 		goto segv_and_exit;
 
-	sigdelset(&set, ~_BLOCKABLE);
+	sigdelsetmask(&set, ~_BLOCKABLE);
 	spin_lock_irq(&current->sigmask_lock);
 	current->blocked = set;
 	recalc_sigpending(current);
@@ -289,7 +288,7 @@ asmlinkage void do_sigreturn(struct pt_regs *regs)
 			   (_NSIG_WORDS - 1) * sizeof(unsigned int)))
 		goto segv_and_exit;
 
-	sigdelset(&set, ~_BLOCKABLE);
+	sigdelsetmask(&set, ~_BLOCKABLE);
 	spin_lock_irq(&current->sigmask_lock);
 	current->blocked = set;
 	recalc_sigpending(current);
@@ -741,7 +740,7 @@ asmlinkage int svr4_setcontext (svr4_ucontext_t *c, struct pt_regs *regs)
 		set.sig[2] = setv.sigbits[2];
 		set.sig[3] = setv.sigbits[3];
 	}
-	sigdelset(&set, ~_BLOCKABLE);
+	sigdelsetmask(&set, ~_BLOCKABLE);
 	spin_lock_irq(&current->sigmask_lock);
 	current->blocked = set;
 	recalc_sigpending(current);
