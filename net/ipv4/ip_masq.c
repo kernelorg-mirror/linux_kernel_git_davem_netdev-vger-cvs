@@ -274,7 +274,6 @@ atomic_t __ip_masq_lock = ATOMIC_INIT(0);
  *	Implement IP packet masquerading
  */
 
-#ifdef CONFIG_IP_MASQUERADE_ICMP
 /*
  * Converts an ICMP reply code into the equivalent request code
  */
@@ -300,7 +299,6 @@ static __inline__ const __u8 icmp_type_request(__u8 type)
 #define icmp_hv_req(icmph)	((__u16)(icmph->code+(__u16)(icmph->type<<8)))
 /* (port) hash value using in ICMP lookups for replies */
 #define icmp_hv_rep(icmph)	((__u16)(icmph->code+(__u16)(icmp_type_request(icmph->type)<<8)))
-#endif
 
 /*
  *	Last masq_port number in use.
