@@ -1,4 +1,4 @@
-/* $Id: sparc_ksyms.c,v 1.22 1996-10-12 23:27:38 ecd Exp $
+/* $Id: sparc_ksyms.c,v 1.23 1996-10-15 03:45:10 miguel Exp $
  * arch/sparc/kernel/ksyms.c: Sparc specific ksyms support.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -28,12 +28,18 @@
 #include <asm/sbus.h>
 #endif
 
+struct poll {
+	int fd;
+	short events;
+	short revents;
+};
+
 extern int svr4_getcontext (svr4_ucontext_t *, struct pt_regs *);
 extern int svr4_setcontext (svr4_ucontext_t *, struct pt_regs *);
+extern int sunos_poll(struct poll * ufds, size_t nfds, int timeout);
 extern unsigned long sunos_mmap(unsigned long, unsigned long, unsigned long,
 				unsigned long, unsigned long, unsigned long);
-void do_sigsuspend (struct pt_regs *);
-
+void _sigpause_common (unsigned int set, struct pt_regs *);
 extern void __copy_1page(void *, const void *);
 extern void *__memcpy(void *, const void *, __kernel_size_t);
 extern void *__memset(void *, int, __kernel_size_t);
@@ -91,8 +97,9 @@ static struct symbol_table arch_symbol_table = {
 	/* Solaris/SunOS binary compatibility */
 	X(svr4_setcontext),
 	X(svr4_getcontext),
-	X(do_sigsuspend),
+	X(_sigpause_common),
 	X(sunos_mmap),
+	X(sunos_poll),
 
 	/* Should really be in linux/kernel/ksyms.c */
 	X(dump_thread),
