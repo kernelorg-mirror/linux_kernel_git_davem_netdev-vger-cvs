@@ -24,6 +24,7 @@
 #include <asm/segment.h>
 #include <asm/system.h>
 #include <asm/processor.h>
+#include <asm/psr.h>
 
 /*
  * The idle loop on a sparc... ;)
@@ -68,6 +69,10 @@ void show_regs(struct pt_regs * regs)
  */
 void exit_thread(void)
 {
+	extern sun4c_exit_hook(struct task_struct *);
+
+	if(sparc_cpu_model == sun4c)
+		sun4c_exit_hook(current);
 }
 
 void flush_thread(void)
@@ -79,12 +84,13 @@ extern void ret_sys_call(void);
 /*
  * Copy a Sparc thread.
  *
- * XXX Ugh, this is so out of date...
  */
 
 void copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 		 struct task_struct *p, struct pt_regs *regs)
 {
+	extern void sun4c_fork_hook(struct task_struct *);
+
 	struct pt_regs *childregs;
 	struct sparc_stackf *old_stack;
 	struct sparc_stackf *new_stack;
@@ -103,7 +109,6 @@ void copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 
 	*childregs = *regs;
 
-	p->tss.usp = sp;    /* both processes have the same user stack */
 	/* See entry.S */
 
 	/* Allocate new processes kernel stack right under pt_regs.
@@ -125,11 +130,11 @@ void copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 	 * the first time, it jumps the child to ret_sys_call in entry.S
 	 * so that the child returns from the sys_call just like parent.
 	 */
-	new_swstack->pc = (((unsigned long) ret_sys_call) - 8);
+	new_swstack->pc = (((unsigned long) ret_sys_call) - 0x8);
 
 	/* Set the return values for both the parent and the child */
-	regs->u_regs[8] = p->pid;
-	childregs->u_regs[8] = 0;
+	regs->u_regs[UREG_I0] = p->pid;
+	childregs->u_regs[UREG_I0] = 0;
 
 	/* As a special case, if this is a kernel fork we need
 	 * to give the child a new fresh stack for when it returns
@@ -137,13 +142,15 @@ void copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 	 * only once and we count on the page acquisition happening
 	 * successfully.
 	 */
-	if(regs->psr&0x40) {
+	if(regs->psr & PSR_PS) {
 		 unsigned long n_stack = __get_free_page(GFP_KERNEL);
-		 childregs->u_regs[14] = n_stack + (sp&(~PAGE_MASK));
+		 childregs->u_regs[UREG_FP] = n_stack + (sp & (~PAGE_MASK));
 		 /* Copy it over */
-		 memcpy((char *) childregs->u_regs[14], (char *) sp,
-			(PAGE_SIZE - (sp&(~PAGE_MASK))));
+		 memcpy((char *) childregs->u_regs[UREG_FP], (char *) sp,
+			(PAGE_SIZE - (sp & (~PAGE_MASK))));
 	}
+	if(sparc_cpu_model == sun4c)
+		sun4c_fork_hook(p);
 
 	return;
 }
@@ -164,12 +171,18 @@ asmlinkage int sparc_execve(struct pt_regs *regs)
 	int error;
 	char *filename;
 
-	error = getname((char *) regs->u_regs[8], &filename);
+	error = getname((char *) regs->u_regs[UREG_I0], &filename);
 	if(error)
 		return error;
-	error = do_execve(filename, (char **) regs->u_regs[9],
-			  (char **) regs->u_regs[10], regs);
+	error = do_execve(filename, (char **) regs->u_regs[UREG_I1],
+			  (char **) regs->u_regs[UREG_I2], regs);
 	putname(filename);
+	/* If successful then there are no live user windows
+	 * in the set, thus update current.
+	 */
+	if(!error)
+		current->tss.uwinmask = 0;
+
 	return error;
 }
 
