@@ -1,4 +1,4 @@
-/* $Id: head.S,v 1.9 1997-02-26 11:09:25 jj Exp $
+/* $Id: head.S,v 1.10 1997-03-05 20:58:52 jj Exp $
  * head.S: Initial boot code for the Sparc64 port of Linux.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -12,6 +12,7 @@
 #include <asm/page.h>
 #include <asm/pgtable.h>
 #include <asm/errno.h>
+#include <asm/lsu.h>
 
 /* This section from from _start to sparc64_boot_end should fit into
    0xfffff80000004000 to 0xfffff80000008000 and will be sharing space
@@ -57,6 +58,9 @@ sparc64_boot:
 	flushw					/* Flush register file.      */
 	wrpr	%g0, 0xf, %pil			/* Interrupts off.           */
 
+	mov	(LSU_CONTROL_IC|LSU_CONTROL_DC|LSU_CONTROL_IM|LSU_CONTROL_DM), %g1
+	stxa	%g1, [%g0] ASI_LSU_CONTROL
+
 	/* Remap ourselves to upper 64-bit addresses if necessary.
 	 */
 	sethi	%uhi(PAGE_OFFSET), %g4
@@ -83,12 +87,12 @@ current_pc:
 
 	mov	TLB_TAG_ACCESS, %g6
 	stxa	%g4, [%g6] ASI_IMMU
-	stxa	%g5, [%g0] ASI_ITLB_DATA_IN
+	stxa	%g5, [%g6] ASI_ITLB_DATA_IN
 	membar	#Sync
 	flush	%g4
 
 	stxa	%g4, [%g6] ASI_DMMU
-	stxa	%g5, [%g0] ASI_DTLB_DATA_IN
+	stxa	%g5, [%g6] ASI_DTLB_DATA_IN
 	membar	#Sync
 	flush	%g4
 
@@ -112,11 +116,11 @@ execute_in_high_mem:
 	mov	TLB_TAG_ACCESS, %g6
 	or	%g5, %g7, %g5
 	stxa	%g3, [%g6] ASI_IMMU
-	stxa	%g5, [%g0] ASI_ITLB_DATA_IN
+	stxa	%g5, [%g6] ASI_ITLB_DATA_IN
 	membar	#Sync
 	flush	%g3
 	stxa	%g3, [%g6] ASI_DMMU
-	stxa	%g5, [%g0] ASI_DTLB_DATA_IN
+	stxa	%g5, [%g6] ASI_DTLB_DATA_IN
 	membar	#Sync
 	flush	%g3
 
