@@ -1,5 +1,5 @@
 /*
- * $Id: irq.c,v 1.99 1999/01/20 06:09:39 cort Exp $
+ * $Id: irq.c,v 1.100 1999/01/28 05:31:19 cort Exp $
  *
  *  arch/ppc/kernel/irq.c
  *
@@ -91,6 +91,10 @@ static void pmac_mask_and_ack_irq(unsigned int irq_nr);
 static void chrp_mask_and_ack_irq(unsigned int irq_nr);
 static void chrp_unmask_irq(unsigned int irq_nr);
 static void chrp_mask_irq(unsigned int irq_nr);
+#ifdef __SMP__	
+static void openpic_ipi_action(int cpl, void *dev_id, struct pt_regs *regs);
+extern void smp_message_recv(void);
+#endif /* __SMP__ */
 #endif /* CONFIG_8xx */
 
 #ifdef CONFIG_APUS
@@ -407,7 +411,6 @@ asmlinkage void do_IRQ(struct pt_regs *regs, int isfake)
 	{
 		if (!isfake)
 		{
-			extern void smp_message_recv(void);
 #ifdef CONFIG_XMON
 			static int xmon_2nd;
 			if (xmon_2nd)
@@ -471,21 +474,14 @@ asmlinkage void do_IRQ(struct pt_regs *regs, int isfake)
 			openpic_eoi(0);
 			openpic_eoi_done = 1;
 		}
-		else if (irq >= OPENPIC_VEC_TIMER)
+		if (irq == OPENPIC_VEC_SPURIOUS)
 		{
-			/*
-			 *  OpenPIC interrupts >64 will be used for other purposes
-			 *  like interprocessor interrupts and hardware errors
-			 */
-			if (irq == OPENPIC_VEC_SPURIOUS) {
 				/*
 				 * Spurious interrupts should never be
 				 * acknowledged
 				 */
-				spurious_interrupts++;
-				openpic_eoi_done = 1;
-			}
-			goto out;
+			spurious_interrupts++;
+			openpic_eoi_done = 1;
 		}
 		bits = 1UL << irq;
 		break;
@@ -846,6 +842,14 @@ static void __init pmac_fix_gatwick_interrupts(struct device_node *gw, int irq_b
 	}
 }
 
+#ifdef __SMP__
+static void openpic_ipi_action(int cpl, void *dev_id, struct pt_regs *regs);
+{
+	smp_message_recv();
+}
+#endif /* __SMP__ */
+
+
 #else /* CONFIG_8xx */
 
 static void mbx_i8259_action(int cpl, void *dev_id, struct pt_regs *regs)
@@ -1028,6 +1032,10 @@ void __init init_IRQ(void)
 		request_irq(openpic_to_irq(HYDRA_INT_ADB_NMI),
 			    xmon_irq, 0, "NMI", 0);
 #endif	/* CONFIG_XMON */
+#ifdef __SMP__
+		request_irq(openpic_to_irq(OPENPIC_VEC_SPURIOUS),
+			    openpic_ipi_action, 0, "IPI0", 0);
+#endif	/* __SMP__ */
 		break;
 	case _MACH_prep:
 		for ( i = 0 ; i < 16  ; i++ )
@@ -1046,7 +1054,6 @@ void __init init_IRQ(void)
 		irq_desc[i].ctl = &ppc8xx_pic;
 	unmask_irq(CPM_INTERRUPT);
 
-	/*i8259_pic.irq_offset = 16;*/
 	for ( i = 0 ; i < 16 ; i++ )
 		irq_desc[i].ctl = &i8259_pic;
 	i8259_init();
