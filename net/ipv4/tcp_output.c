@@ -905,7 +905,7 @@ int tcp_send_synack(struct sock *sk)
 	skb->when = jiffies;
 	buff = skb_clone(skb, GFP_ATOMIC);
 
-	skb_set_owner_w(skb, sk);
+	skb_set_owner_w(buff, sk);
 
 	tp->af_specific->queue_xmit(buff);
 
