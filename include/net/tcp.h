@@ -88,10 +88,11 @@ static __inline__ void tcp_sk_bindify(struct sock *sk)
 	    (tb->port & 0xffff) != snum; tb = tb->next)
 		;
 	tb->port &= 0xffff;
-	if((sk->bind_next = tb->owners) != NULL)
-		tb->owners->bind_pprev = &sk->bind_next;
+	if((sk->tp_pinfo.af_tcp.bind_next = tb->owners) != NULL)
+		tb->owners->tp_pinfo.af_tcp.bind_pprev =
+			&sk->tp_pinfo.af_tcp.bind_next;
 	tb->owners = sk;
-	sk->bind_pprev = &tb->owners;
+	sk->tp_pinfo.af_tcp.bind_pprev = &tb->owners;
 	sk->prev = (struct sock *) tb;
 }
 
@@ -430,6 +431,10 @@ extern void		       	tcp_v4_send_check(struct sock *sk,
 extern int			tcp_v4_conn_request(struct sock *sk,
 						    struct sk_buff *skb,
 						    void *ptr, __u32 isn);
+
+extern struct sock *		tcp_create_openreq_child(struct sock *sk,
+							 struct open_request *req,
+							 struct sk_buff *skb);
 
 extern struct sock *		tcp_v4_syn_recv_sock(struct sock *sk,
 						     struct sk_buff *skb,
@@ -809,9 +814,10 @@ extern __inline__ void tcp_dec_slow_timer(int timer)
 static __inline__ void tcp_sk_unbindify(struct sock *sk)
 {
 	struct tcp_bind_bucket *tb = (struct tcp_bind_bucket *) sk->prev;
-	if(sk->bind_next)
-		sk->bind_next->bind_pprev = sk->bind_pprev;
-	*(sk->bind_pprev) = sk->bind_next;
+	if(sk->tp_pinfo.af_tcp.bind_next)
+		sk->tp_pinfo.af_tcp.bind_next->tp_pinfo.af_tcp.bind_pprev =
+			sk->tp_pinfo.af_tcp.bind_pprev;
+	*(sk->tp_pinfo.af_tcp.bind_pprev) = sk->tp_pinfo.af_tcp.bind_next;
 	if(tb->owners == NULL)
 		tcp_inc_slow_timer(TCP_SLT_BUCKETGC);
 }
