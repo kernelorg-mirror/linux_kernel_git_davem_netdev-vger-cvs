@@ -1,7 +1,7 @@
 /*
  * misc.c
  *
- * $Id: misc.c,v 1.48 1998/07/21 02:43:51 cort Exp $
+ * $Id: misc.c,v 1.49 1998/07/26 21:29:15 geert Exp $
  * 
  * Adapted for PowerPC by Gary Thomas
  *
@@ -439,6 +439,7 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
 		 * max ram is.
 		 * -- Cort
 		 */
+#if 0		
 		memcpy ((void *)PAGE_ALIGN(-PAGE_SIZE+(unsigned long)end_avail-INITRD_SIZE),
 			(void *)initrd_start,
 			INITRD_SIZE );
@@ -447,6 +448,7 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
 		end_avail = (char *)initrd_start;
 		puts("relocated to:  "); puthex(initrd_start);
 		puts(" "); puthex(initrd_end); puts("\n");
+#endif		
 	}
 
 	/* this is safe, just use it */
