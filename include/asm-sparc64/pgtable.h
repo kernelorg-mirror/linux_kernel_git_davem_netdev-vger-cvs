@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.121 2000-03-02 20:37:41 davem Exp $
+/* $Id: pgtable.h,v 1.122 2000-03-24 09:22:13 davem Exp $
  * pgtable.h: SpitFire page table operations.
  *
  * Copyright 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -285,7 +285,7 @@ extern void __flush_icache_page(unsigned long phys_page);
 #define update_mmu_cache(__vma, __address, _pte) \
 do { \
 	unsigned short __flags = ((__vma)->vm_flags); \
-	if ((__flags & VM_EXEC) != 0 && \
+	if ((__flags & VM_EXEC) != 0 && ((__vma)->vm_file != NULL) && \
 	    ((pte_val(_pte) & (_PAGE_PRESENT | _PAGE_WRITE | _PAGE_MODIFIED)) == \
 	     (_PAGE_PRESENT | _PAGE_WRITE | _PAGE_MODIFIED))) { \
 		__flush_icache_page(pte_pagenr(_pte) << PAGE_SHIFT); \
