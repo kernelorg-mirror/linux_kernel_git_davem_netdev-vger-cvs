@@ -199,7 +199,7 @@ static void exceptionHandler(int tnum, trapfunc_t trap_entry)
 	sparc_ttable[tnum].inst_one =
 		SPARC_BRANCH((unsigned long) te_addr,
 			     (unsigned long) &sparc_ttable[tnum].inst_one);
-	sparc_ttable[tnum].inst_two = SPARC_NOP;
+	sparc_ttable[tnum].inst_two = SPARC_RD_PSR_L0;
 	sparc_ttable[tnum].inst_three = SPARC_NOP;
 	sparc_ttable[tnum].inst_four = SPARC_NOP;
 
@@ -316,17 +316,12 @@ mem2hex(char *mem, char *buf, int count)
 	unsigned char ch;
 
 	while (count-- > 0) {
-		/* Verify the area before trying to read it. */
-		if(verify_area(VERIFY_READ, mem, count))
-			return 0;
-
 		ch = *mem++;
 		*buf++ = hexchars[ch >> 4];
 		*buf++ = hexchars[ch & 0xf];
 	}
 
 	*buf = 0;
-
 	return buf;
 }
 
@@ -340,9 +335,6 @@ hex2mem(char *buf, char *mem, int count)
 	unsigned char ch;
 
 	for (i=0; i<count; i++) {
-		/* Verify the area before trying to write to it. */
-		if(verify_area(VERIFY_WRITE, mem, count))
-			return 0;
 
 		ch = hex(*buf++) << 4;
 		ch |= hex(*buf++);
@@ -360,36 +352,7 @@ static struct hard_trap_info
   unsigned char tt;		/* Trap type code for SPARC */
   unsigned char signo;		/* Signal that we map this trap into */
 } hard_trap_info[] = {
-  {SP_TRAP_TFLT, SIGSEGV},      /* instruction access error */
-  {SP_TRAP_II, SIGILL},         /* illegal instruction */
-  {SP_TRAP_PI, SIGILL},         /* privileged instruction */
-  {SP_TRAP_FPD, SIGEMT},        /* fp disabled */
-  {SP_TRAP_CPDIS, SIGEMT},      /* cp disabled */
-  {SP_TRAP_MNA, SIGBUS},        /* mem address not aligned */
-  {SP_TRAP_DFLT, SIGSEGV},      /* data access exception */
-  {SP_TRAP_TOF, SIGEMT},        /* tag overflow */
   {SP_TRAP_SBPT, SIGTRAP},      /* ta 1 - Linux/KGDB software breakpoint */
-  {SP_TRAP_WDOG, SIGTRAP},      /* Watchpoint detection trap */
-  /* Now all the hardware BAD_TRAPS */
-  {0xc, SIGTRAP}, {0xd, SIGTRAP}, {0xe, SIGTRAP}, {0xf, SIGTRAP}, {0x10, SIGTRAP},
-  {0x22, SIGTRAP}, {0x23, SIGTRAP}, {0x26, SIGTRAP}, {0x27, SIGTRAP}, {0x2d, SIGTRAP},
-  {0x2e, SIGTRAP}, {0x2f, SIGTRAP}, {0x30, SIGTRAP}, {0x31, SIGTRAP}, {0x32, SIGTRAP},
-  {0x33, SIGTRAP}, {0x34, SIGTRAP}, {0x35, SIGTRAP}, {0x36, SIGTRAP}, {0x37, SIGTRAP},
-  {0x38, SIGTRAP}, {0x39, SIGTRAP}, {0x3a, SIGTRAP}, {0x3b, SIGTRAP}, {0x3d, SIGTRAP},
-  {0x3e, SIGTRAP}, {0x3f, SIGTRAP}, {0x40, SIGTRAP}, {0x41, SIGTRAP}, {0x42, SIGTRAP},
-  {0x43, SIGTRAP}, {0x44, SIGTRAP}, {0x45, SIGTRAP}, {0x46, SIGTRAP}, {0x47, SIGTRAP},
-  {0x48, SIGTRAP}, {0x49, SIGTRAP}, {0x4a, SIGTRAP}, {0x4b, SIGTRAP}, {0x4c, SIGTRAP},
-  {0x4d, SIGTRAP}, {0x4e, SIGTRAP}, {0x4f, SIGTRAP}, {0x50, SIGTRAP}, {0x51, SIGTRAP},
-  {0x52, SIGTRAP}, {0x53, SIGTRAP}, {0x54, SIGTRAP}, {0x55, SIGTRAP}, {0x56, SIGTRAP},
-  {0x57, SIGTRAP}, {0x58, SIGTRAP}, {0x59, SIGTRAP}, {0x5a, SIGTRAP}, {0x5b, SIGTRAP},
-  {0x5c, SIGTRAP}, {0x5d, SIGTRAP}, {0x5e, SIGTRAP}, {0x5f, SIGTRAP}, {0x60, SIGTRAP},
-  {0x61, SIGTRAP}, {0x62, SIGTRAP}, {0x63, SIGTRAP}, {0x64, SIGTRAP}, {0x65, SIGTRAP},
-  {0x66, SIGTRAP}, {0x67, SIGTRAP}, {0x68, SIGTRAP}, {0x69, SIGTRAP}, {0x6a, SIGTRAP},
-  {0x6b, SIGTRAP}, {0x6c, SIGTRAP}, {0x6d, SIGTRAP}, {0x6e, SIGTRAP}, {0x6f, SIGTRAP},
-  {0x70, SIGTRAP}, {0x71, SIGTRAP}, {0x72, SIGTRAP}, {0x73, SIGTRAP}, {0x74, SIGTRAP},
-  {0x75, SIGTRAP}, {0x76, SIGTRAP}, {0x77, SIGTRAP}, {0x78, SIGTRAP}, {0x79, SIGTRAP},
-  {0x7a, SIGTRAP}, {0x7b, SIGTRAP}, {0x7c, SIGTRAP}, {0x7d, SIGTRAP}, {0x7e, SIGTRAP},
-  {0x7f, SIGTRAP},
   {0, 0}			/* Must be last */
 };
 
@@ -485,14 +448,14 @@ handle_exception (unsigned long *registers)
 
 	/* First, we must force all of the windows to be spilled out */
 
-	asm("save %sp, -64, %sp\n\t"  /* whoa! */
-	    "save %sp, -64, %sp\n\t"  /* ouch! */
-	    "save %sp, -64, %sp\n\t"  /* not again! */
-	    "save %sp, -64, %sp\n\t"  /* aieee! */
-	    "save %sp, -64, %sp\n\t"  /* whee! */
-	    "save %sp, -64, %sp\n\t"  /* stop that! */
-	    "save %sp, -64, %sp\n\t"  /* YOW! */
-	    "save %sp, -64, %sp\n\t"  /* Am I spilling my windows yet! */
+	asm("save %sp, -64, %sp\n\t"
+	    "save %sp, -64, %sp\n\t"
+	    "save %sp, -64, %sp\n\t"
+	    "save %sp, -64, %sp\n\t"
+	    "save %sp, -64, %sp\n\t"
+	    "save %sp, -64, %sp\n\t"
+	    "save %sp, -64, %sp\n\t"
+	    "save %sp, -64, %sp\n\t"
 	    "restore\n\t"
 	    "restore\n\t"
 	    "restore\n\t"
