@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.70 1996-10-20 14:13:20 ecd Exp $
+/*  $Id: process.c,v 1.71 1996-10-22 00:28:46 ecd Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -463,10 +463,10 @@ int copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 			parentstack = (struct sparc_stackf *)
 					current->tss.kregs->u_regs[UREG_FP];
 
-			childstack = clone_stackframe(childstack,
-						      parentstack->fp);
-			if (!childstack)
-				return -EINVAL;
+#if 0
+			printk("clone: parent stack:\n");
+			show_stackframe(parentstack);
+#endif
 
 			childstack = clone_stackframe(childstack, parentstack);
 			if (!childstack)
