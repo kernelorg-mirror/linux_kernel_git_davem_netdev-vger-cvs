@@ -59,6 +59,9 @@ NORET_TYPE void panic(const char * fmt, ...)
 			udelay(1000);
 		hard_reset_now();
 	}
+#ifdef __sparc__
+	printk("Press L1-A to return to the boot prom\n");
+#endif
 	sti();
 	for(;;);
 }
