@@ -1,4 +1,4 @@
-/* $Id: ioctl32.c,v 1.77 2000-02-08 00:42:36 davem Exp $
+/* $Id: ioctl32.c,v 1.78 2000-02-08 05:11:29 jj Exp $
  * ioctl32.c: Conversion between 32bit and 64bit native ioctls.
  *
  * Copyright (C) 1997  Jakub Jelinek  (jj@sunsite.mff.cuni.cz)
@@ -62,7 +62,6 @@
 #include <linux/soundcard.h>
 
 #include <linux/atm.h>
-#include <linux/atm_tcp.h>
 #include <linux/atmarp.h>
 #include <linux/atmclip.h>
 #include <linux/atmdev.h>
@@ -70,6 +69,7 @@
 #include <linux/atmlec.h>
 #include <linux/atmmpc.h>
 #include <linux/atmsvc.h>
+#include <linux/atm_tcp.h>
 #include <linux/sonet.h>
 #include <linux/atm_suni.h>
 
