@@ -443,6 +443,9 @@ srmmu_get_context(void)
  * I think we can get away with just using a regular page translation,
  * just making sure the cacheable bit is off.  I would like to avoid
  * having to mess with the IOMMU if at all possible at first.
+ *
+ * Aparently IOMMU is only necessary for SBus devices, maybe VME too.
+ * We'll see...
  */
 void
 srmmu_mapioaddr(unsigned long physaddr, unsigned long virt_addr, int bus_type)
@@ -458,9 +461,6 @@ srmmu_mapioaddr(unsigned long physaddr, unsigned long virt_addr, int bus_type)
   pte_val(*ptep) |= (SRMMU_ACC_S_RDWREXEC | SRMMU_ET_PTE);
   pte_val(*ptep) |= (bus_type << 28);
   pte_val(*ptep) &= ~(SRMMU_PTE_C_MASK); /* Make sure cacheable bit is off. */
-
-  printk("Mapping IO phys_addr %08lx virt_addr %08lx pte %08lx\n",
-	 physaddr, virt_addr, pte_val(*ptep));
 
   return;
 }
