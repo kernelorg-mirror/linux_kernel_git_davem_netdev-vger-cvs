@@ -1180,8 +1180,8 @@ load_up_fpu:
 #else
 /*
  * All the saving of last_task_used_math is handled
- * by switch_to() in SMP so last_task_used_math is only
- * used by giveup_fpu() -- Cort
+ * by a switch_to() call to smp_giveup_fpu() in SMP so 
+ * last_task_used_math is not used. -- Cort
  */
 	b	1f
 #endif	
@@ -1202,9 +1202,11 @@ load_up_fpu:
 	lfd	fr0,TSS_FPSCR-4(r5)
 	mtfsf	0xff,fr0
 	REST_32FPRS(0, r5)
+#ifndef __SMP__	
 	subi	r4,r5,TSS
 	sub	r4,r4,r6
 	stw	r4,last_task_used_math@l(r3)
+#endif /* __SMP__ */	
 	/* restore registers and return */
 	lwz	r3,_CCR(r21)
 	lwz	r4,_LINK(r21)
@@ -1659,10 +1661,19 @@ KernelFP:
  * and save its floating-point registers in its thread_struct.
  * Enables the FPU for use in the kernel on return.
  */
+/* smp_giveup_fpu() takes an arg to tell it where to save the fpu
+ * regs since last_task_used_math can't be trusted (many many race
+ * conditions). -- Cort
+ */
+	.globl	smp_givup_fpu
+smp_givup_fpu:	
 	.globl	giveup_fpu
+	mr	r4,r3
+	b	12f
 giveup_fpu:
 	lis	r3,last_task_used_math@ha
 	lwz	r4,last_task_used_math@l(r3)
+12:		
 	mfmsr	r5
 	ori	r5,r5,MSR_FP
 	SYNC
@@ -1672,7 +1683,9 @@ giveup_fpu:
 	beqlr-				/* if no previous owner, done */
 	addi	r4,r4,TSS	        /* want TSS of last_task_used_math */
 	li	r5,0
+#ifndef __SMP__
 	stw	r5,last_task_used_math@l(r3)
+#endif /* __SMP__ */	
 	SAVE_32FPRS(0, r4)
 	mffs	fr0
 	stfd	fr0,TSS_FPSCR-4(r4)

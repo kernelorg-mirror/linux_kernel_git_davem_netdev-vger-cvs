@@ -1,5 +1,5 @@
 /*
- * $Id: smp.c,v 1.17 1998/03/12 08:00:14 cort Exp $
+ * $Id: smp.c,v 1.18 1998/03/20 21:20:35 cort Exp $
  *
  * Smp support for ppc.
  *
@@ -192,9 +192,6 @@ void smp_message_recv(void)
 	case MSG_STOP_CPU:
 		__cli();
 		while (1) ;
-		break;
-	case MSG_SAVE_FPU:
-		giveup_fpu();
 		break;
 	default:
 		printk("SMP %d: smp_message_recv(): unknown msg %d\n",
