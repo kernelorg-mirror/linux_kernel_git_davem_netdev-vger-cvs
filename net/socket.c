@@ -440,6 +440,7 @@ struct socket *sock_alloc(void)
 	struct socket * sock;
 
 	inode = get_empty_inode();
+	inode->i_sb = sock_mnt->mnt_sb;
 	if (!inode)
 		return NULL;
 
@@ -1712,6 +1713,13 @@ void __init sock_init(void)
 	proto_init();
 
 	/*
+	 *	Register sockfs before anyone below
+	 *	tries to create dummy sockets etc.
+	 */
+	register_filesystem(&sock_fs_type);
+	sock_mnt = kern_mount(&sock_fs_type);
+
+	/*
 	 *	The netlink device handler may be needed early.
 	 */
 
@@ -1724,8 +1732,6 @@ void __init sock_init(void)
 #ifdef CONFIG_NETFILTER
 	netfilter_init();
 #endif
-	register_filesystem(&sock_fs_type);
-	sock_mnt = kern_mount(&sock_fs_type);
 }
 
 int socket_get_info(char *buffer, char **start, off_t offset, int length)
