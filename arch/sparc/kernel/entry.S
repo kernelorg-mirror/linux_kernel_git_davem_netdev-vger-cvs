@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.102 1996-07-08 23:37:00 miguel Exp $
+/* $Id: entry.S,v 1.103 1996-07-22 21:06:57 ralp Exp $
  * arch/sparc/kernel/entry.S:  Sparc trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -1195,6 +1195,7 @@ C_LABEL(srmmu_fault):
 	 */
 	.globl	C_LABEL(sunos_indir)
 C_LABEL(sunos_indir):
+        mov     %o7, %l4
 	cmp	%o0, NR_SYSCALLS
 	blu,a	1f
 	 sll	%o0, 0x2, %o0
@@ -1211,12 +1212,11 @@ C_LABEL(sunos_indir):
 	mov	%o1, %o0
 	mov	%o2, %o1
 	mov	%o3, %o2
-	mov	%o7, %l5
 	mov	%o4, %o3
 	call	%l6
 	 mov	%o5, %o4
 
-	jmp	%l5 + 0x8		/* so stupid... */
+	jmp	%l4 + 0x8		/* so stupid... */
 	 nop
 
 	.align 4
