@@ -310,3 +310,4 @@ EXPORT_SYMBOL(fbcon_cfb16_clear);
 EXPORT_SYMBOL(fbcon_cfb16_putc);
 EXPORT_SYMBOL(fbcon_cfb16_putcs);
 EXPORT_SYMBOL(fbcon_cfb16_revc);
+EXPORT_SYMBOL(fbcon_cfb16_clear_margins);

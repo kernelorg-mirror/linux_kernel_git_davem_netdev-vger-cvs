@@ -286,3 +286,4 @@ EXPORT_SYMBOL(fbcon_cfb32_clear);
 EXPORT_SYMBOL(fbcon_cfb32_putc);
 EXPORT_SYMBOL(fbcon_cfb32_putcs);
 EXPORT_SYMBOL(fbcon_cfb32_revc);
+EXPORT_SYMBOL(fbcon_cfb32_clear_margins);
