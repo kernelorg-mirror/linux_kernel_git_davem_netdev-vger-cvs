@@ -117,7 +117,7 @@ static long write_mem(struct inode * inode, struct file * file,
 		return 0;
 	if (count > end_mem - p)
 		count = end_mem - p;
-	return do_write_mem(file,__va(p),p,buf,count);
+	return do_write_mem(file,(void *)__va(p),p,buf,count);
 }
 
 static int mmap_mem(struct inode * inode, struct file * file, struct vm_area_struct * vma)
