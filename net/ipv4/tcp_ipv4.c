@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.100 1998-03-11 02:20:32 davem Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.101 1998-03-11 07:12:54 davem Exp $
  *
  *		IPv4 specific functions
  *
@@ -612,12 +612,10 @@ int tcp_v4_connect(struct sock *sk, struct sockaddr *uaddr, int addr_len)
 	tp->write_seq = secure_tcp_sequence_number(sk->saddr, sk->daddr,
 						   sk->dummy_th.source,
 						   usin->sin_port);
-
 	tp->snd_wnd = 0;
 	tp->snd_wl1 = 0;
 	tp->snd_wl2 = tp->write_seq;
 	tp->snd_una = tp->write_seq;
-
 	tp->rcv_nxt = 0;
 
 	sk->err = 0;

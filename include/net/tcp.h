@@ -630,6 +630,12 @@ static __inline__ int tcp_snd_test(struct sock *sk, struct sk_buff *skb)
 		tp->retransmits == 0);
 }
 
+/* This tells the input processing path that an ACK should go out
+ * right now.
+ */
+#define tcp_enter_quickack_mode(__tp)	((__tp)->ato = (HZ/100))
+#define tcp_in_quickack_mode(__tp)	((__tp)->ato == (HZ/100))
+
 /*
  * List all states of a TCP socket that can be viewed as a "connected"
  * state.  This now includes TCP_SYN_RECV, although I am not yet fully
@@ -732,17 +738,6 @@ static inline void tcp_build_header_data(struct tcphdr *th, struct sock *sk, int
 	if (!push)
 		th->psh = 1;
 	tcp_build_options((__u32*)(th+1), tp);
-}
-
-static inline void tcp_build_header(struct tcphdr *th, struct sock *sk)
-{
-     	struct tcp_opt *tp = &(sk->tp_pinfo.af_tcp);
-
-	memcpy(th,(void *) &(sk->dummy_th), sizeof(*th));
-	th->seq = htonl(tp->write_seq);
-	th->ack_seq = htonl(tp->last_ack_sent = tp->rcv_nxt);
-	th->window = htons(tcp_select_window(sk));
-	tcp_build_options((__u32 *)(th+1), tp);
 }
 
 /*
