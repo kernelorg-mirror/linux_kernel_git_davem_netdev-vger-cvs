@@ -25,8 +25,7 @@
 #define SRMMU_PGDIR_ALIGN(addr) (((addr)+SRMMU_PGDIR_SIZE-1)&SRMMU_PGDIR_MASK)
 
 /*
- * Just following the i386 lead, because it works on the Sparc sun4c
- * machines.  Two-level, therefore there is no real PMD.
+ * Three-level on SRMMU.
  */
 
 #define SRMMU_PTRS_PER_PTE    64
@@ -86,6 +85,8 @@
 #define SRMMU_CTX_REG            0x00000200
 #define SRMMU_FAULT_STATUS       0x00000300
 #define SRMMU_FAULT_ADDR         0x00000400
+#define SRMMU_AFAULT_STATUS      0x00000500
+#define SRMMU_AFAULT_ADDR        0x00000600
 
 /* The SRMMU control register fields:
  * -------------------------------------------------------------------
@@ -141,7 +142,9 @@ extern inline unsigned int srmmu_get_mmureg(void)
 extern inline void srmmu_set_mmureg(unsigned long regval)
 {
 	__asm__ __volatile__("sta %0, [%%g0] %1\n\t" : :
-			     "r" (regval), "i" (ASI_M_MMUREGS));
+			     "r" (regval), "i" (ASI_M_MMUREGS) : "memory");
+
+	return;
 }
 
 /* The SRMMU Context Table Pointer Register:
@@ -205,7 +208,7 @@ extern inline void srmmu_set_context(int context)
 {
 	__asm__ __volatile__("sta %0, [%1] %2\n\t" : :
 			     "r" (context), "r" (SRMMU_CTX_REG),
-			     "i" (ASI_M_MMUREGS));
+			     "i" (ASI_M_MMUREGS) : "memory");
 	return;
 }
 
@@ -237,9 +240,9 @@ extern inline int srmmu_get_context(void)
 
 /* SRMMU Fault Status Register:
  * -----------------------------------------------------------
- * |    Reserved      |  EBE  |  L  |  AT  |  FT  | FAV | OW |
+ * | Reserved          | EBE  |  L  |  AT  |  FT  | FAV | OW |
  * -----------------------------------------------------------
- *  31              18 17   11 10  9 8    5  4   2   1     0
+ *  31               18 17  10  9  8 7    5  4   2   1     0
  *
  * WARNING!!! On certain VERY BROKEN Viking Sun4d modules this register
  * is complete TOAST!  During a fault you cannot trust the values
@@ -290,15 +293,47 @@ extern inline int srmmu_get_context(void)
  * virtual address which caused the fault.  It's validity is determined
  * by the following equation:
  * if(module==VIKING || FSR.FAV==0) forget_it();
+ * It's ok for the FAV to be invalid for a text fault because we can
+ * use the trapped program counter, however for a data fault we are SOL.
+ * I'll probably have to write a workaround for this situation too ;-(
  */
 
-#define SRMMU_FSR_RESV_MASK      0xfffc0000
-#define SRMMU_FSR_EBE_MASK       0x0003f800
-#define SRMMU_FSR_L_MASK         0x00000600
-#define SRMMU_FSR_AT_MASK        0x000001e0
-#define SRMMU_FSR_FT_MASK        0x0000001c
-#define SRMMU_FSR_FAV_MASK       0x00000002
-#define SRMMU_FSR_OW_MASK        0x00000001
+#define SRMMU_FSR_RESV_MASK      0xfffc0000  /* Reserved bits */
+#define SRMMU_FSR_EBE_MASK       0x0003fc00  /* External Bus Error bits */
+#define SRMMU_FSR_EBE_BERR       0x00000400  /* Bus Error */
+#define SRMMU_FSR_EBE_BTIMEO     0x00000800  /* Bus Time Out */
+#define SRMMU_FSR_EBE_UNCOR      0x00001000  /* Uncorrectable Error */
+#define SRMMU_FSR_EBE_UNDEF      0x00002000  /* Undefined Error */
+#define SRMMU_FSR_EBE_PARITY     0x00004000  /* Parity error */
+#define SRMMU_FSR_EBE_TPARITY    0x00006000  /* Tsunami parity error */
+#define SRMMU_FSR_EBE_SBUF       0x00008000  /* Store Buffer error */
+#define SRMMU_FSR_EBE_CSA        0x00010000  /* Control space access error (bad ASI) */
+#define SRMMU_FSR_EBE_EMRT       0x00020000  /* Viking Emergency Response Team */
+#define SRMMU_FSR_L_MASK         0x00000300  /* Fault level bits */
+#define SRMMU_FSR_L_CTABLE       0x00000000  /* Context table level flt/err */
+#define SRMMU_FSR_L_ONE          0x00000100  /* Level1 ptable flt/err */
+#define SRMMU_FSR_L_TWO          0x00000200  /* Level2 ptable flt/err */
+#define SRMMU_FSR_L_THREE        0x00000300  /* Level3 ptable flt/err */
+#define SRMMU_FSR_AT_MASK        0x000000e0  /* Access Type bits */
+#define SRMMU_FSR_AT_LUD         0x00000000  /* Load from User Data space */
+#define SRMMU_FSR_AT_LSD         0x00000020  /* What I'll need after writing this code */
+#define SRMMU_FSR_AT_RXUI        0x00000040  /* Read/Execute from user text */
+#define SRMMU_FSR_AT_RXSI        0x00000060  /* Read/Execute from supv text */
+#define SRMMU_FSR_AT_SUD         0x00000080  /* Store to user data space */
+#define SRMMU_FSR_AT_SSD         0x000000a0  /* Store to supv data space */
+#define SRMMU_FSR_AT_SUI         0x000000c0  /* Store to user text */
+#define SRMMU_FSR_AT_SSI         0x000000e0  /* Store to supv text */
+#define SRMMU_FSR_FT_MASK        0x0000001c  /* Fault Type bits */
+#define SRMMU_FSR_FT_NONE        0x00000000  /* No fault occurred */
+#define SRMMU_FSR_FT_IADDR       0x00000002  /* Invalid address */
+#define SRMMU_FSR_FT_PROT        0x00000004  /* Protection violation */
+#define SRMMU_FSR_FT_PRIV        0x00000008  /* Privilege violation */
+#define SRMMU_FSR_FT_TRANS       0x0000000a  /* Translation error */
+#define SRMMU_FSR_FT_BACC        0x0000000c  /* Bus Access error */
+#define SRMMU_FSR_FT_IACC        0x0000000e  /* Internal error */
+#define SRMMU_FSR_FT_RESV        0x00000010  /* Reserved, should not get this */
+#define SRMMU_FSR_FAV_MASK       0x00000002  /* Fault Address Valid bits */
+#define SRMMU_FSR_OW_MASK        0x00000001  /* SFSR OverWritten bits */
 
 /* Read the Fault Status Register on the SRMMU */
 extern inline unsigned int srmmu_get_fstatus(void)
@@ -319,6 +354,70 @@ extern inline unsigned int srmmu_get_faddr(void)
 	__asm__ __volatile__("lda [%1] %2, %0\n\t" :
 			     "=r" (retval) :
 			     "r" (SRMMU_FAULT_ADDR), "i" (ASI_M_MMUREGS));
+	return retval;
+}
+
+/* SRMMU Asynchronous Fault Status Register:
+ * -----------------------------------------
+ * |  RESERVED |UCE|BTO|BERR|RSV|HFADDR|AFO|
+ * -----------------------------------------
+ *  31       13  12  11  10  9-8  7-4     0
+ *
+ * UCE: UnCorrectable Error
+ * BTO: Bus TimeOut
+ * BERR: Genreic Bus Error
+ * HFADDR: High 4 bits of the faulting address
+ * AFO: Asynchronous Fault Occurred
+ */
+#define SRMMU_AFSR_RESVMASK  0xffffe000
+#define SRMMU_AFSR_UCE       0x00001000
+#define SRMMU_AFSR_BTO       0x00000800
+#define SRMMU_AFSR_BERR      0x00000400
+#define SRMMU_AFSR_HFADDR    0x000000f0
+#define SRMMU_AFSR_AFO       0x00000001
+
+/* Read the asynchronous fault register */
+extern inline unsigned int srmmu_get_afstatus(void)
+{
+	register unsigned int retval;
+
+	__asm__ __volatile__("lda [%1] %2, %0\n\t" :
+			     "=r" (retval) :
+			     "r" (SRMMU_AFAULT_STATUS), "i" (ASI_M_MMUREGS));
+	return retval;
+}
+
+/* Read the Asynchronous Fault Address Register on the SRMMU */
+extern inline unsigned int srmmu_get_afaddr(void)
+{
+	register unsigned int retval;
+
+	__asm__ __volatile__("lda [%1] %2, %0\n\t" :
+			     "=r" (retval) :
+			     "r" (SRMMU_AFAULT_ADDR), "i" (ASI_M_MMUREGS));
+	return retval;
+}
+
+
+/* Flush the entire TLB cache on the SRMMU. */
+extern inline void srmmu_flush_whole_tlb(void)
+{
+	__asm__ __volatile__("sta %%g0, [%0] %1\n\t": :
+			     "r" (0x400),        /* Flush entire TLB!! */
+			     "i" (ASI_M_FLUSH_PROBE) : "memory");
+
+	return;
+}
+
+/* Probe for an entry in the page-tables of the SRMMU. */
+extern inline unsigned long srmmu_hwprobe(unsigned long vaddr)
+{
+	unsigned long retval;
+
+	__asm__ __volatile__("lda [%1] %2, %0\n\t" :
+			     "=r" (retval) :
+			     "r" (vaddr | 0x400), "i" (ASI_M_FLUSH_PROBE));
+
 	return retval;
 }
 
