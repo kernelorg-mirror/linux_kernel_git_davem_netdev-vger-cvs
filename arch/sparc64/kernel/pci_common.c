@@ -1,4 +1,4 @@
-/* $Id: pci_common.c,v 1.18 2001-05-18 23:06:35 davem Exp $
+/* $Id: pci_common.c,v 1.19 2001-06-08 06:24:32 davem Exp $
  * pci_common.c: PCI controller common support.
  *
  * Copyright (C) 1999 David S. Miller (davem@redhat.com)
@@ -378,8 +378,10 @@ static void __init pdev_record_assignments(struct pci_pbm_info *pbm,
 			 * an error.
 			 */
 			printk(KERN_ERR "PCI: Address space collision on region %ld "
-			       "of device %s\n",
-			       (res - &pdev->resource[0]), pdev->name);
+			       "[%016lx:%016lx] of device %s\n",
+			       (res - &pdev->resource[0]),
+			       res->start, res->end,
+			       pdev->name);
 		}
 	}
 }
