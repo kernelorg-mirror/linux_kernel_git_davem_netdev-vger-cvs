@@ -1,4 +1,4 @@
-/* $Id: traps.c,v 1.21 1995-11-27 04:27:47 davem Exp $
+/* $Id: traps.c,v 1.22 1995-11-29 12:06:00 davem Exp $
  * arch/sparc/kernel/traps.c
  *
  * Copyright 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -65,8 +65,6 @@ void
 do_illegal_instruction(struct pt_regs *regs, unsigned long pc, unsigned long npc,
 		       unsigned long psr)
 {
-	printk("Illegal instruction at PC %08lx NPC %08lx PSR %08lx\n",
-	       pc, npc, psr);
 	if(psr & PSR_PS)
 		panic("Kernel illegal instruction, how are ya!");
 	current->tss.sig_address = pc;
@@ -78,8 +76,6 @@ void
 do_priv_instruction(struct pt_regs *regs, unsigned long pc, unsigned long npc,
 		       unsigned long psr)
 {
-	printk("Privileged instruction at PC %08lx NPC %08lx PSR %08lx\n",
-	       pc, npc, psr);
 	current->tss.sig_address = pc;
 	current->tss.sig_desc = SUBSIG_PRIVINST;
 	send_sig(SIGILL, current, 1);
@@ -91,8 +87,6 @@ void
 do_memaccess_unaligned(struct pt_regs *regs, unsigned long pc, unsigned long npc,
 		       unsigned long psr)
 {
-	printk("Unaligned memory access at PC %08lx NPC %08lx PSR %08lx\n",
-	       pc, npc, psr);
 	if(regs->psr & PSR_PS)
 		panic("Kernel does unaligned memory access, yuck!");
 	current->tss.sig_address = pc;
@@ -123,6 +117,7 @@ do_fpd_trap(struct pt_regs *regs, unsigned long pc, unsigned long npc,
 		if(current->tss.fsr & 0x2000)
 			__asm__ __volatile__("mov 0x0, %%g2\n\t"
 					     "1: std %%fq, [%2 + %%g2]\n\t"
+					     "st %%fsr, [%0]\n\t"
 					     "st %%fsr, [%0]\n\t"
 					     "ld [%0], %%g3\n\t"
 					     "andcc %%g3, %1, %%g0\n\t"
@@ -159,7 +154,9 @@ do_fpd_trap(struct pt_regs *regs, unsigned long pc, unsigned long npc,
 	last_task_used_math = current;
 	if(current->used_math) {
 		/* Restore the old state. */
-		__asm__ __volatile__("ldd [%0 + 0x00], %%f0\n\t"
+		__asm__ __volatile__("ld  [%1], %%fsr\n\t"
+				     "ld  [%1], %%fsr\n\t"
+				     "ldd [%0 + 0x00], %%f0\n\t"
 				     "ldd [%0 + 0x08], %%f2\n\t"
 				     "ldd [%0 + 0x10], %%f4\n\t"
 				     "ldd [%0 + 0x18], %%f6\n\t"
@@ -186,7 +183,9 @@ do_fpd_trap(struct pt_regs *regs, unsigned long pc, unsigned long npc,
 		  ~0UL, ~0UL, ~0UL, ~0UL, ~0UL, ~0UL, ~0UL, ~0UL,
 		  ~0UL, ~0UL, ~0UL, ~0UL, ~0UL, ~0UL, ~0UL, ~0UL,
 		  ~0UL, ~0UL, ~0UL, ~0UL, ~0UL, ~0UL, ~0UL, ~0UL };
-		__asm__ __volatile__("ldd [%0 + 0x00], %%f0\n\t"
+		__asm__ __volatile__("ld  [%1], %%fsr\n\t"
+				     "ld  [%1], %%fsr\n\t"
+				     "ldd [%0 + 0x00], %%f0\n\t"
 				     "ldd [%0 + 0x08], %%f2\n\t"
 				     "ldd [%0 + 0x10], %%f4\n\t"
 				     "ldd [%0 + 0x18], %%f6\n\t"
@@ -213,9 +212,26 @@ void
 do_fpe_trap(struct pt_regs *regs, unsigned long pc, unsigned long npc,
 		       unsigned long psr)
 {
-	if(psr & PSR_PS)
-		panic("FPE exception trap from kernel, die die die...");
-	/* XXX Do something real... XXX */
+	auto unsigned long sane_fsr = 0x0UL;
+	unsigned long psr_save, flags;
+
+	if(psr & PSR_PS) {
+		/* The first fsr store/load we tried trapped,
+		 * the second one will not (we hope).
+		 */
+		regs->pc += 4;
+		regs->npc += 4;
+		return;
+	}
+	/* We aren't very robust, but stable.  Clear the fsr
+	 * else we trap forever in kernel space.
+	 */
+	save_flags(flags); cli(); psr_save = get_psr();
+	put_psr(psr_save | PSR_EF);
+	__asm__ __volatile__("ld [%0], %%fsr\n\t"
+			     "ld [%0], %%fsr\n\t" : :
+			     "r" (&sane_fsr) : "memory");
+	put_psr(psr_save); restore_flags(flags);
 	regs->psr &= ~PSR_EF;
 	last_task_used_math = (struct task_struct *) 0;
 	current->tss.sig_address = pc;
@@ -227,8 +243,6 @@ void
 handle_tag_overflow(struct pt_regs *regs, unsigned long pc, unsigned long npc,
 		       unsigned long psr)
 {
-	printk("Tag overflow trap at PC %08lx NPC %08lx PSR %08lx\n",
-	       pc, npc, psr);
 	if(psr & PSR_PS)
 		panic("KERNEL tag overflow trap, wowza!");
 	current->tss.sig_address = pc;
@@ -260,8 +274,6 @@ void
 handle_cp_disabled(struct pt_regs *regs, unsigned long pc, unsigned long npc,
 		       unsigned long psr)
 {
-	printk("Co-Processor disabled trap at PC %08lx NPC %08lx PSR %08lx\n",
-	       pc, npc, psr);
 	send_sig(SIGILL, current, 1);
 }
 

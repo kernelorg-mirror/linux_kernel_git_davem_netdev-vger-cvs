@@ -1,4 +1,4 @@
-/*  $Id: signal.c,v 1.21 1995-11-27 02:43:09 davem Exp $
+/*  $Id: signal.c,v 1.22 1995-11-29 12:05:57 davem Exp $
  *  linux/arch/sparc/kernel/signal.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -132,15 +132,20 @@ do_magic_sparc_stuff(void)
 	while(this_win >= 0) {
 		sp = current->tss.rwbuf_stkptrs[this_win];
 		if(!(sp & 7) && !verify_area(VERIFY_WRITE, (char *)sp,
-		                             sizeof(struct reg_window))) {
-			memcpy((char *)sp,
-			       (char *)&current->tss.reg_window[this_win],
-			       sizeof(struct reg_window));
-			current->tss.w_saved--;
-			memcpy((char *)&current->tss.reg_window[this_win],
-			       (char *)&current->tss.reg_window[this_win+1],
-			       (sizeof(struct reg_window) *
-			       (current->tss.w_saved-this_win)));
+		                             sizeof(struct reg_window)) &&
+		    (sp > PAGE_SIZE)) {
+			/* Check if in vma hole on older suns. */
+			if(!(sparc_cpu_model == sun4 || sparc_cpu_model == sun4c) ||
+			   !(sp < 0xe0000000 && sp >=0x20000000)) {
+				memcpy((char *)sp,
+				       (char *)&current->tss.reg_window[this_win],
+				sizeof(struct reg_window));
+				current->tss.w_saved--;
+				memcpy((char *)&current->tss.reg_window[this_win],
+				       (char *)&current->tss.reg_window[this_win+1],
+				(sizeof(struct reg_window) *
+				 (current->tss.w_saved-this_win)));
+			}
 		}
 		this_win -= 1;
 	}
@@ -185,7 +190,9 @@ setup_frame(struct sigaction *sa, struct sigcontext_struct **fp,
 	sc = &sframep->sig_context;
 	if(verify_area(VERIFY_WRITE, sframep, sizeof(*sframep)) ||
 	   (((unsigned long) sframep) & 7) ||
-	   (((unsigned long) sframep) >= KERNBASE)) {
+	   (((unsigned long) sframep) >= KERNBASE) ||
+	   ((sparc_cpu_model == sun4 || sparc_cpu_model == sun4c) &&
+	    ((unsigned long) sframep < 0xe0000000 && (unsigned long) sframep >= 0x20000000))) {
 		printk("%s [%d]: User has trashed signal stack\n",
 		       current->comm, current->pid);
 		printk("Sigstack ptr %p handler at pc<%08lx> for sig<%d>\n",

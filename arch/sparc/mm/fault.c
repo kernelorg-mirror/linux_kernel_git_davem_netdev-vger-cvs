@@ -1,4 +1,4 @@
-/* $Id: fault.c,v 1.42 1995-11-25 00:59:20 davem Exp $
+/* $Id: fault.c,v 1.43 1995-11-29 12:06:04 davem Exp $
  * fault.c:  Page fault handlers for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -251,7 +251,8 @@ asmlinkage void do_sparc_winfault(struct pt_regs *regs, int push)
 			    (tsp->rwbuf_stkptrs[wincount] > KERNBASE) ||
 			    verify_area(VERIFY_WRITE,
 					(char *) tsp->rwbuf_stkptrs[wincount],
-					sizeof(struct reg_window))) {
+					sizeof(struct reg_window)) ||
+			    (tsp->rwbuf_stkptrs[wincount] < PAGE_SIZE)) {
 				signal = SIGILL;
 				break;
 			}			
@@ -271,7 +272,8 @@ asmlinkage void do_sparc_winfault(struct pt_regs *regs, int push)
 		   (regs->u_regs[UREG_FP] > KERNBASE) ||
 		   verify_area(VERIFY_READ,
 			       (char *) regs->u_regs[UREG_FP],
-			       sizeof(struct reg_window)))
+			       sizeof(struct reg_window)) ||
+		   (regs->u_regs[UREG_FP] < PAGE_SIZE))
 			signal = SIGILL;
 		else
 			memcpy((char *)&tsp->reg_window[0],
@@ -285,7 +287,8 @@ asmlinkage void do_sparc_winfault(struct pt_regs *regs, int push)
 #endif
 			if((sp & 7) || (sp > KERNBASE) ||
 			   verify_area(VERIFY_READ, (char *) sp,
-				       sizeof(struct reg_window)))
+				       sizeof(struct reg_window)) ||
+			   (sp < PAGE_SIZE))
 				signal = SIGILL;
 			else
 				memcpy((char *)&tsp->reg_window[1],
@@ -293,8 +296,10 @@ asmlinkage void do_sparc_winfault(struct pt_regs *regs, int push)
 		}
 	}
 	if(signal) {
+#if 0 /* Debugging only, clutters the screen during crashme */
 		printk("%s[%d]: User has trashed stack pointer pc<%08lx>sp<%08lx>\n",
 		       current->comm, current->pid, regs->pc, regs->u_regs[UREG_FP]);
+#endif
 		tsp->sig_address = regs->pc;
 		tsp->sig_desc = SUBSIG_STACK;
 		send_sig(signal, current, 1);
