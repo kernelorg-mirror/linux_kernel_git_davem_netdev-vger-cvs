@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.26 1997-07-01 21:15:07 jj Exp $
+/*  $Id: process.c,v 1.27 1997-07-13 18:23:29 davem Exp $
  *  arch/sparc64/kernel/process.c
  *
  *  Copyright (C) 1995, 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -263,9 +263,6 @@ void show_stackframe32(struct sparc_stackf32 *sf)
 
 void show_regs(struct pt_regs * regs)
 {
-#if __MPP__
-	printk("CID: %d\n",mpp_cid());
-#endif
         printk("TSTATE: %016lx TPC: %016lx TNPC: %016lx Y: %08x\n", regs->tstate,
 	       regs->tpc, regs->tnpc, regs->y);
 	printk("g0: %016lx g1: %016lx g2: %016lx g3: %016lx\n",
@@ -285,9 +282,6 @@ void show_regs(struct pt_regs * regs)
 
 void show_regs32(struct pt_regs32 *regs)
 {
-#if __MPP__
-	printk("CID: %d\n",mpp_cid());
-#endif
         printk("PSR: %08x PC: %08x NPC: %08x Y: %08x\n", regs->psr,
 	       regs->pc, regs->npc, regs->y);
 	printk("g0: %08x g1: %08x g2: %08x g3: %08x\n",
@@ -383,8 +377,6 @@ clone_stackframe(struct sparc_stackf *dst, struct sparc_stackf *src)
 	return sp;
 }
 
-/* #define DEBUG_WINFIXUPS */
-
 /* Standard stuff. */
 static inline void shift_window_buffer(int first_win, int last_win,
 				       struct thread_struct *tp)
@@ -408,9 +400,6 @@ void synchronize_user_stack(void)
 		int winsize = REGWIN_SZ;
 		int bias = 0;
 
-#ifdef DEBUG_WINFIXUPS
-		printk("sus(%d", (int)window);
-#endif
 		if(tp->flags & SPARC_FLAG_32BIT)
 			winsize = REGWIN32_SZ;
 		else
@@ -426,9 +415,6 @@ void synchronize_user_stack(void)
 				tp->w_saved--;
 			}
 		} while(window--);
-#ifdef DEBUG_WINFIXUPS
-		printk(")");
-#endif
 	}
 }
 
@@ -445,9 +431,6 @@ void fault_in_user_windows(struct pt_regs *regs)
 		bias = STACK_BIAS;
 	flush_user_windows();
 	window = tp->w_saved;
-#ifdef DEBUG_WINFIXUPS
-	printk("fiuw(%d", (int)window);
-#endif
 	if(window != 0) {
 		window -= 1;
 		do {
@@ -459,9 +442,6 @@ void fault_in_user_windows(struct pt_regs *regs)
 		} while(window--);
 	}
 	current->tss.w_saved = 0;
-#ifdef DEBUG_WINFIXUPS
-	printk(")");
-#endif
 }
 
 /* Copy a Sparc thread.  The fork() return value conventions
@@ -485,10 +465,6 @@ int copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 	char *child_trap_frame;
 	int tframe_size;
 
-#if 0	/* Now all syscall entries flip off the fpu. */
-	if(regs->tstate & TSTATE_PRIV)
-		regs->fprs = 0;
-#endif
 	/* Calculate offset to stack_frame & pt_regs */
 	stack_offset = (((PAGE_SIZE << 1) -
 			((sizeof(unsigned int)*64) + (2*sizeof(unsigned long)))) &

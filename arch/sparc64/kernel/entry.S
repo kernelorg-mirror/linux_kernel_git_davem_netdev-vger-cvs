@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.46 1997-07-11 03:03:01 davem Exp $
+/* $Id: entry.S,v 1.47 1997-07-13 18:23:27 davem Exp $
  * arch/sparc64/kernel/entry.S:  Sparc64 trap low-level entry points.
  *
  * Copyright (C) 1995,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -192,6 +192,7 @@ fpdis_exit:
 	wrpr		%g3, %tstate
 	retry
 
+#ifdef __SMP__
 	/* Note check out head.h, this code isn't even used for UP,
 	 * for SMP things will be different.  In particular the data
 	 * registers for cross calls will be:
@@ -244,6 +245,7 @@ do_ivec_spurious:
 	 add		%sp, STACK_BIAS + REGWIN_SZ, %o0
 	ba,pt		%xcc, rtrap
 	 clr		%l6
+#endif
 
 	.globl		getcc, setcc
 getcc:
