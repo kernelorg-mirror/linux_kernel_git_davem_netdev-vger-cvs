@@ -2,7 +2,7 @@
  *  linux/arch/S390/kernel/semaphore.c
  *
  *  S390 version
- *    Copyright (C) 1998 IBM Corporation
+ *    Copyright (C) 1998-2000 IBM Corporation
  *    Author(s): Martin Schwidefsky
  *
  *  Derived from "linux/arch/i386/kernel/semaphore.c

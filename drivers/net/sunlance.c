@@ -1,4 +1,4 @@
-/* $Id: sunlance.c,v 1.106 2001-02-09 21:23:05 davem Exp $
+/* $Id: sunlance.c,v 1.107 2001-02-18 08:10:21 davem Exp $
  * lance.c: Linux/Sparc/Lance driver
  *
  *	Written 1995, 1996 by Miguel de Icaza
@@ -82,7 +82,7 @@ static char *lancestr = "LANCE";
 #include <linux/ptrace.h>
 #include <linux/ioport.h>
 #include <linux/in.h>
-#include <linux/malloc.h>
+#include <linux/slab.h>
 #include <linux/string.h>
 #include <linux/delay.h>
 #include <linux/init.h>

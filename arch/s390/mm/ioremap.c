@@ -33,8 +33,8 @@ static inline void remap_area_pte(pte_t * pte, unsigned long address, unsigned l
                         printk("remap_area_pte: page already exists\n");
 			BUG();
 		}
-                set_pte(pte, mk_pte_phys(phys_addr, __pgprot(_PAGE_PRESENT |
-                                        _PAGE_DIRTY | _PAGE_ACCESSED | flags)));
+                set_pte(pte, mk_pte_phys(phys_addr,
+                                         __pgprot(_PAGE_PRESENT | flags)));
                 address += PAGE_SIZE;
                 phys_addr += PAGE_SIZE;
                 pte++;

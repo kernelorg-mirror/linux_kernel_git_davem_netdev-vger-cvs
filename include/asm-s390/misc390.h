@@ -12,3 +12,4 @@
 
 #define	allocaligned(type,name,number)  allocaligned2(type,name,number,__alignof__(type))
 
+extern void s390_daemonize(char *name,unsigned long mask,int use_init_fs);

@@ -100,7 +100,7 @@ typedef struct
 
       __u16	count;
 
-      void	*ccw_data_address;
+      __u32     ccw_data_address;
 } ccw1_bits_t __attribute__((packed,aligned(8)));
 
 typedef struct
