@@ -65,7 +65,7 @@ extern int	affs_unlink(struct inode *dir, struct dentry *dentry);
 extern int	affs_create(struct inode *dir, struct dentry *dentry, int mode);
 extern int	affs_mkdir(struct inode *dir, struct dentry *dentry, int mode);
 extern int	affs_rmdir(struct inode *dir, struct dentry *dentry);
-extern int	affs_link(struct dentry *olddentry, struct inode *dir,
+extern int	affs_link(struct dentry *old_dentry, struct inode *dir,
 			  struct dentry *dentry);
 extern int	affs_symlink(struct inode *dir, struct dentry *dentry,
 			     const char *symname);
@@ -79,8 +79,11 @@ extern void			 affs_brelse(struct buffer_head *buf);
 extern unsigned long		 affs_parent_ino(struct inode *dir);
 extern struct inode		*affs_new_inode(const struct inode *dir);
 extern int			 affs_notify_change(struct dentry *dentry, struct iattr *attr);
-extern int			 affs_add_entry(struct inode *dir, struct inode *link,
-					  struct inode *inode, struct dentry *dentry, s32 type);
+extern int			 affs_add_entry(struct inode *dir,
+						struct inode *link,
+						struct inode *inode,
+						struct dentry *dentry,
+						s32 type);
 extern void			 affs_put_inode(struct inode *inode);
 extern void			 affs_delete_inode(struct inode *inode);
 extern void			 affs_read_inode(struct inode *inode);
@@ -89,15 +92,17 @@ extern void			 affs_write_inode(struct inode *inode);
 /* super.c */
 
 extern int			 affs_fs(void);
-extern int			 init_affs_fs(void);
 
 /* file.c */
 
-extern void   affs_truncate(struct inode *);
+void		affs_free_prealloc(struct inode *inode);
+extern void	affs_truncate(struct inode *);
 
 /* dir.c */
 
 extern void   affs_dir_truncate(struct inode *);
+
+extern int init_affs_fs(void);
 
 /* jump tables */
 

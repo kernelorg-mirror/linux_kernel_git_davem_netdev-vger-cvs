@@ -19,7 +19,7 @@
 
 #define MIN(a,b) (((a) < (b)) ? (a) : (b))
 
-static int		 affs_readlink(struct dentry *, char *, int);
+static int		affs_readlink(struct dentry *dentry, char *buffer, int buflen);
 static struct dentry	*affs_follow_link(struct dentry *dentry, struct dentry *base);
 
 struct inode_operations affs_symlink_inode_operations = {
