@@ -1,11 +1,13 @@
 /* sun_framebuffer.h
+ *
+ * contains the definitions of the structures that various sun
+ * frame buffer can use to do console driver stuff.
+ *
  * (C) 1996 Dave Redman     (djhr@tadpole.co.uk)
  * (C) 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)
  * (C) 1996 David Miller    (davem@rutgers.edu)
  * (C) 1996 Peter Zaitcev   (zaitcev@lab.ipmce.su)
- *
- * contains the definitions of the structures that various sun
- * frame buffer can use to do console driver stuff.
+ * (C) 1996 Eddie C. Dost   (ecd@skynet.be)
  */
 #ifndef __SPARC_FB_H_
 #define __SPARC_FB_H_
@@ -30,7 +32,7 @@ struct cg6_cursor {
 struct cg6_info {
 	struct bt_regs *bt;	/* color control */
 	struct cg6_fbc *fbc;
-	struct cg6_fhc *fhc;
+	unsigned int   *fhc;
 	struct cg6_tec *tec;
 	struct cg6_thc *thc;
 	struct cg6_cursor cursor; /* cursor control */

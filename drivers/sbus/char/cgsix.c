@@ -1,5 +1,8 @@
-/* cgsix.c: cgsix frame buffer driver */
-/* (C) 1996 Miguel de Icaza */
+/* cgsix.c: cgsix frame buffer driver
+ *
+ * Copyright (C) 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)
+ * Copyright (C) 1996 Eddie C. Dost (ecd@skynet.be)
+ */
 #include <linux/kd.h>
 #include <linux/tty.h>
 #include <linux/malloc.h>
@@ -22,7 +25,7 @@ static int cg6_cursor_shown = 0;
  * Brooktree is the video dac and is funny to program on the cg6.
  * (it's even funnier on the cg3)
  * The FBC could be the the frame buffer control
- * The FHC could be the frame buffer hardware control.
+ * The FHC could is the frame buffer hardware control.
  */
 #define CG6_ROM_OFFSET       0x0
 #define CG6_BROOKTREE_OFFSET 0x200000
@@ -33,6 +36,27 @@ static int cg6_cursor_shown = 0;
 #define CG6_FBC_OFFSET       0x700000
 #define CG6_TEC_OFFSET       0x701000
 #define CG6_RAM_OFFSET       0x800000
+
+/* FHC definitions */
+#define CG6_FHC_FBID_SHIFT           24
+#define CG6_FHC_FBID_MASK            255
+#define CG6_FHC_REV_SHIFT            20
+#define CG6_FHC_REV_MASK             15
+#define CG6_FHC_FROP_DISABLE         (1 << 19)
+#define CG6_FHC_ROW_DISABLE          (1 << 18)
+#define CG6_FHC_SRC_DISABLE          (1 << 17)
+#define CG6_FHC_DST_DISABLE          (1 << 16)
+#define CG6_FHC_RESET                (1 << 15)
+#define CG6_FHC_LITTLE_ENDIAN        (1 << 13)
+#define CG6_FHC_RES_MASK             (3 << 11)
+#define CG6_FHC_1024                 (0 << 11)
+#define CG6_FHC_1152                 (1 << 11)
+#define CG6_FHC_1280                 (2 << 11)
+#define CG6_FHC_1600                 (3 << 11)
+#define CG6_FHC_CPU_MASK             (3 << 9)
+#define CG6_FHC_CPU_SPARC            (0 << 9)
+#define CG6_FHC_CPU_68020            (1 << 9)
+#define CG6_FHC_CPU_386              (2 << 9)
 
 /* The contents are unknown */
 struct cg6_tec {
@@ -295,7 +319,7 @@ cg6_scursor (struct fbcursor *cursor, fbinfo_t *fb)
 		uint u;
 		
 		cursor_info->size = cursor->size;
-		memset ((void *)&cursor_info->bits, 0, sizeof (cursor_info->size));
+		memset ((void *)&cursor_info->bits, 0, sizeof (cursor_info->bits));
 		memcpy (cursor_info->bits [0], cursor->mask, bytes);
 		memcpy (cursor_info->bits [1], cursor->image, bytes);
 		u = ~0;
@@ -394,8 +418,9 @@ void
 cg6_setup (fbinfo_t *fb, int slot, uint cg6, int cg6_io)
 {
 	struct cg6_info *cg6info;
+	unsigned int rev, res, cpu, conf;
 
-	printk ("cgsix%d at 0x%8.8x\n", slot, (uint) cg6);
+	printk ("cgsix%d at 0x%8.8x ", slot, (uint) cg6);
 	
 	/* Fill in parameters we left out */
 	fb->type.fb_cmsize = 256;
@@ -431,6 +456,38 @@ cg6_setup (fbinfo_t *fb, int slot, uint cg6, int cg6_io)
 		hw_set_cursor_func = cg6_set_cursor;
 #endif
 	}
+
+	/* Initialize Brooktree DAC */
+	cg6info->bt->addr = 0x04 << 24;		/* color planes */
+	cg6info->bt->control = 0xff << 24;
+	cg6info->bt->addr = 0x06 << 24;		/* overlay plane */
+	cg6info->bt->control = 0x73 << 24;
+
+	/* Initialize FHC */
+	conf = *(cg6info->fhc);
+
+	res = conf & CG6_FHC_RES_MASK;
+	cpu = conf & CG6_FHC_CPU_MASK;
+	printk("CPU ");
+	if (cpu == CG6_FHC_CPU_SPARC)
+		printk("sparc ");
+	else if (cpu == CG6_FHC_CPU_68020)
+		printk("68020 ");
+	else
+		printk("386 ");
+
+	rev = conf >> CG6_FHC_REV_SHIFT & CG6_FHC_REV_MASK;
+	printk("Rev %x", rev);
+
+	conf = cpu | res;
+	if (rev <= 1) {
+		printk(", disabling destination cache");
+		conf |= CG6_FHC_DST_DISABLE;
+	}
+
+	*(cg6info->fhc) = conf;
+
+	printk("\n");
 }
 
 #ifdef CONFIG_SUN_FB_GX_ACCEL
