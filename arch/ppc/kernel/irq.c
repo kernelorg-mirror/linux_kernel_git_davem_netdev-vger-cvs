@@ -596,7 +596,7 @@ asmlinkage void do_IRQ(struct pt_regs *regs)
 		bits = ld_le32(IRQ_FLAG) | lost_interrupts;
 		if (max_irqs > 32)
 			bits2 = ld_le32(IRQ_FLAG2) | lost_interrupts2;
-		for (irq = NR_IRQS - 1; irq >= 0; --irq)
+		for (irq = max_irqs - 1; irq >= 0; --irq)
 			if ((irq < 32 ? bits : bits2) & (1U << (irq & 0x1f)))
 				break;
 		break;
