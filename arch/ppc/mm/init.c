@@ -518,7 +518,7 @@ void mem_init(unsigned long start_mem, unsigned long end_mem)
 		atomic_set(&mem_map[MAP_NR(addr)].count, 1);
 #ifdef CONFIG_BLK_DEV_INITRD
 		if (!initrd_start ||
-		    (addr < initrd_start || addr >= initrd_end))
+		    (addr < PAGE_ALIGN(initrd_start) || addr >= PAGE_ALIGN(initrd_end)))
 #endif /* CONFIG_BLK_DEV_INITRD */
 			free_page(addr);
 	}
