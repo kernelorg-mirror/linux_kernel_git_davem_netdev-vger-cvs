@@ -250,6 +250,7 @@ unsigned long paging_init(unsigned long start_mem, unsigned long end_mem)
 	  address += PAGE_SIZE;
 	}	  
 
+
 	/* Unmap first page to catch NULL pointer dereferences */
 	put_pte((unsigned long) 0x0, 0x0);
 
