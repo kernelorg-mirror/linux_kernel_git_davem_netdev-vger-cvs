@@ -80,7 +80,6 @@ prep_get_cpuinfo(char *buffer)
 {
 	extern char *Motherboard_map_name;
 	extern RESIDUAL res;
-	int i;
 	int len;
   
 #ifdef __SMP__
@@ -255,10 +254,6 @@ prep_setup_arch(unsigned long * memory_start_p, unsigned long * memory_end_p))
 #ifdef CONFIG_ABSTRACT_CONSOLE
 #ifdef CONFIG_VGA_CONSOLE
         conswitchp = &vga_con;
-#endif
-#ifdef CONFIG_FB
-	/* Frame buffer device based console */
-	conswitchp = &fb_con;
 #endif
 #endif
 }

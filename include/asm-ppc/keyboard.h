@@ -13,6 +13,8 @@
 #ifndef __ASMPPC_KEYBOARD_H
 #define __ASMPPC_KEYBOARD_H
 
+#define KEYBOARD_IRQ			1
+
 #ifdef __KERNEL__
 
 #include <linux/config.h>
@@ -38,7 +40,6 @@ extern void mackbd_init_hw(void);
 
 #else /* CONFIG_MAC_KEYBOARD */
 
-#define KEYBOARD_IRQ			1
 #define DISABLE_KBD_DURING_INTERRUPTS	0
 
 extern int pckbd_setkeycode(unsigned int scancode, unsigned int keycode);

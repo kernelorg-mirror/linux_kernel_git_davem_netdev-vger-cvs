@@ -157,7 +157,14 @@ start_ldr:
 	lis	r2,initrd_end@h
 	ori	r2,r2,initrd_end@l
 	lwz	r5,0(r2)
-		
+	
+	/* tell kernel we're prep */
+#ifndef CONFIG_MBX
+	li	r9,0
+	lis	r10,0xdeadc0de@h
+	ori	r10,r10,0xdeadc0de@l
+	stw	r10,0(r9)
+#endif			
 	li	r9,0x00c		/* Kernel code starts here */
 	mtlr	r9
 	blr	

@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.56 1998/02/18 15:25:06 mj Exp $
+ * $Id: setup.c,v 1.57 1998/03/01 00:09:10 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -102,13 +102,13 @@ void machine_restart(char *cmd)
 		err = call_rtas("system-reboot", 0, 1, NULL);
 		printk("RTAS system-reboot returned %d\n", err);
 		for (;;);
-#endif
 		{
     extern unsigned int rtas_entry, rtas_data, rtas_size;
     unsigned long status, value;
     printk("rtas_entry: %08x rtas_data: %08x rtas_size: %08x\n",
 	   rtas_entry,rtas_data,rtas_size);
 	}
+#endif
 	case _MACH_prep:
 		_disable_interrupts();
 		
@@ -349,58 +349,66 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 {
 	extern setup_pci_ptrs(void);
 
-#ifdef CONFIG_PREP
-	/* we know for certain we're prep if no OF */
-	have_of = 0;
-	/* make a copy of residual data */
-	if ( r3 )
-		memcpy((void *)&res,(void *)(r3+KERNELBASE),
-		       sizeof(RESIDUAL));
-#else /* CONFIG_PREP */
-	/*
-	 * init prom here, then ask the openfirmware
-	 * what machine we are (prep/chrp/pmac).  We don't use
-	 * OF on prep just yet.  -- Cort
-	 */
-	have_of = 1;
-	/* prom_init has already been called from __start */
-	finish_device_tree();
+#ifdef CONFIG_MACH_SPECIFIC
 	
-	/*
-	 * If we were booted via quik, r3 points to the physical
-	 * address of the command-line parameters.
-	 * If we were booted from an xcoff image (i.e. netbooted or
-	 * booted from floppy), we get the command line from the
-	 * bootargs property of the /chosen node.
-	 * If an initial ramdisk is present, r3 and r4
-	 * are used for initrd_start and initrd_size,
-	 * otherwise they contain 0xdeadbeef.  
-	 */
-	cmd_line[0] = 0;
-	if (r3 >= 0x4000 && r3 < 0x800000 && r4 == 0) {
-		strncpy(cmd_line, (char *)r3 + KERNELBASE,
-			sizeof(cmd_line));
-	} else {
-		struct device_node *chosen;
-		char *p;
-	  
-#ifdef CONFIG_BLK_DEV_INITRD
-		if (r3 - KERNELBASE < 0x800000
-		    && r4 != 0 && r4 != 0xdeadbeef) {
-			initrd_start = r3;
-			initrd_end = r3 + r4;
-			ROOT_DEV = MKDEV(RAMDISK_MAJOR, 0);
-		}
-#endif
-		chosen = find_devices("chosen");
-		if (chosen != NULL) {
-			p = get_property(chosen, "bootargs", NULL);
-			if (p != NULL)
-				strncpy(cmd_line, p, sizeof(cmd_line));
-		}
-	}
-	cmd_line[sizeof(cmd_line) - 1] = 0;
+#ifdef CONFIG_PREP
+	have_of = 0;
+#else /* CONFIG_PREP */
+	have_of = 1;
 #endif /* CONFIG_PREP */
+
+#else /* CONFIG_MACH_SPECIFIC */
+	/* prep boot loader tells us if we're prep or not */
+	if ( *(unsigned long *)(KERNELBASE) == (0xdeadc0de) )
+	{
+		_machine = _MACH_prep;
+		have_of = 0;
+	} else
+	{
+		have_of = 1;
+		/* need to ask OF if we're chrp or pmac */
+	}
+#endif /* CONFIG_MACH_SPECIFIC */
+
+	if ( have_of )
+	{
+		/* prom_init has already been called from __start */
+		finish_device_tree();
+		/*
+		 * If we were booted via quik, r3 points to the physical
+		 * address of the command-line parameters.
+		 * If we were booted from an xcoff image (i.e. netbooted or
+		 * booted from floppy), we get the command line from the
+		 * bootargs property of the /chosen node.
+		 * If an initial ramdisk is present, r3 and r4
+		 * are used for initrd_start and initrd_size,
+		 * otherwise they contain 0xdeadbeef.  
+		 */
+		cmd_line[0] = 0;
+		if (r3 >= 0x4000 && r3 < 0x800000 && r4 == 0) {
+			strncpy(cmd_line, (char *)r3 + KERNELBASE,
+				sizeof(cmd_line));
+		} else {
+			struct device_node *chosen;
+			char *p;
+			
+#ifdef CONFIG_BLK_DEV_INITRD
+			if (r3 - KERNELBASE < 0x800000
+			    && r4 != 0 && r4 != 0xdeadbeef) {
+				initrd_start = r3;
+				initrd_end = r3 + r4;
+				ROOT_DEV = MKDEV(RAMDISK_MAJOR, 0);
+			}
+#endif
+			chosen = find_devices("chosen");
+			if (chosen != NULL) {
+				p = get_property(chosen, "bootargs", NULL);
+				if (p != NULL)
+					strncpy(cmd_line, p, sizeof(cmd_line));
+			}
+		}
+		cmd_line[sizeof(cmd_line) - 1] = 0;
+	}
 
 	/* so that pmac/chrp can use pci to find its console -- Cort */
 	setup_pci_ptrs();
@@ -418,6 +426,10 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 #endif /* ! CONFIG_MACH_SPECIFIC */
 		break;
 	case _MACH_prep:
+		/* make a copy of residual data */
+		if ( r3 )
+			memcpy((void *)&res,(void *)(r3+KERNELBASE),
+			       sizeof(RESIDUAL));
 #if !defined(CONFIG_MACH_SPECIFIC)
 		isa_io_base = PREP_ISA_IO_BASE;
 		isa_mem_base = PREP_ISA_MEM_BASE;
@@ -514,8 +526,6 @@ __initfunc(void setup_arch(char **cmdline_p,
 		printk("Unknown machine %d in setup_arch()\n", _machine);
 	}
 }
-
-
 
 #if 0
 	ihandle prom_root;
