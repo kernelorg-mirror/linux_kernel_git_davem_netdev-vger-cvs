@@ -1,4 +1,4 @@
-/* $Id: tg3.c,v 1.8 2001-06-19 03:13:37 davem Exp $
+/* $Id: tg3.c,v 1.9 2001-06-19 08:14:09 davem Exp $
  * tg3.c: Broadcom Tigon3 ethernet driver.
  *
  * Copyright (C) 2001 David S. Miller (davem@redhat.com)
@@ -54,8 +54,6 @@
 #define RCV_BD_FLAG_END		0x0004
 #define SND_BD_FLAG_END		0x0004
 #define RCV_BD_ERR_ODD_NIBBLED_RCVD_MII             0x0010
-
-#define GRC_REG_OFS		0x6800
 
 #define PKT_BUF_SZ		1536    /* Size of each temporary Rx buffer. */
 
@@ -428,7 +426,7 @@ static void tg3_init_hw(struct tg3 *tp)
 	cacheline_sz = tr8(TG3PCI_CACHELINESZ);
 
 	/* "global reset" (core clock reset, grc register block) */
-	tw32(GRC_REG_OFS + 4, 1);
+	tw32(GRC_MISC_CFG, GRC_MISC_CFG_CORECLK_RESET);
 	mdelay((10*100)/1000);
 
 	tw16(TG3PCI_COMMAND, pci_cmd);
@@ -451,7 +449,8 @@ static void tg3_init_hw(struct tg3 *tp)
 
 	/* Setup the timer prescalar register. */
 	/* Clock is alwasy 66Mhz. */
-	tw32(GRC_REG_OFS + 4, 65 << 1);
+	tw32(GRC_MISC_CFG,
+	     (65 << GRC_MISC_CFG_PRESCALAR_SHIFT));
 }
 
 static void tg3_zero_rings(struct tg3 *tp)
