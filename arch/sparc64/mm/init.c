@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.115 1998-12-16 04:33:36 davem Exp $
+/*  $Id: init.c,v 1.116 1998-12-17 11:11:13 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -692,15 +692,8 @@ static inline void inherit_prom_mappings(void)
  */
 static void __flush_nucleus_vptes(void)
 {
-	unsigned long pstate;
 	unsigned long prom_reserved_base = 0xfffffffc00000000UL;
 	int i;
-
-	__asm__ __volatile__("flushw\n\t"
-			     "rdpr	%%pstate, %0\n\t"
-			     "wrpr	%0, %1, %%pstate"
-			     : "=r" (pstate)
-			     : "i" (PSTATE_IE));
 
 	/* Only DTLB must be checked for VPTE entries. */
 	for(i = 0; i < 63; i++) {
@@ -716,8 +709,6 @@ static void __flush_nucleus_vptes(void)
 			membar("#Sync");
 		}
 	}
-	__asm__ __volatile__("wrpr	%0, 0, %%pstate"
-			     : : "r" (pstate));
 }
 
 static int prom_ditlb_set = 0;
@@ -730,10 +721,19 @@ struct prom_tlb_entry prom_itlb[8], prom_dtlb[8];
 
 void prom_world(int enter)
 {
+	unsigned long pstate;
 	int i;
 
 	if (!prom_ditlb_set)
 		return;
+
+	/* Make sure the following runs atomically. */
+	__asm__ __volatile__("flushw\n\t"
+			     "rdpr	%%pstate, %0\n\t"
+			     "wrpr	%0, %1, %%pstate"
+			     : "=r" (pstate)
+			     : "i" (PSTATE_IE));
+
 	if (enter) {
 		/* Kick out nucleus VPTEs. */
 		__flush_nucleus_vptes();
@@ -778,6 +778,8 @@ void prom_world(int enter)
 			}
 		}
 	}
+	__asm__ __volatile__("wrpr	%0, 0, %%pstate"
+			     : : "r" (pstate));
 }
 
 void inherit_locked_prom_mappings(int save_p)
@@ -810,7 +812,7 @@ void inherit_locked_prom_mappings(int save_p)
 		unsigned long data;
 
 		data = spitfire_get_dtlb_data(i);
-		if(data & _PAGE_L) {
+		if((data & (_PAGE_L|_PAGE_VALID)) == (_PAGE_L|_PAGE_VALID)) {
 			unsigned long tag = spitfire_get_dtlb_tag(i);
 
 			if(save_p) {
@@ -833,7 +835,7 @@ void inherit_locked_prom_mappings(int save_p)
 		unsigned long data;
 
 		data = spitfire_get_itlb_data(i);
-		if(data & _PAGE_L) {
+		if((data & (_PAGE_L|_PAGE_VALID)) == (_PAGE_L|_PAGE_VALID)) {
 			unsigned long tag = spitfire_get_itlb_tag(i);
 
 			if(save_p) {
@@ -1193,7 +1195,6 @@ paging_init(unsigned long start_mem, unsigned long end_mem))
 	allocate_ptable_skeleton(DVMA_VADDR, DVMA_VADDR + 0x4000000);
 	inherit_prom_mappings();
 	
-
 	/* Ok, we can use our TLB miss and window trap handlers safely. */
 	setup_tba();
 

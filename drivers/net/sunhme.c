@@ -3314,7 +3314,7 @@ __initfunc(int happy_meal_probe(struct device *dev))
 					       PCI_DEVICE_ID_SUN_HAPPYMEAL,
 					       pdev);
 		}
-#if 0
+
 		/* XXX Grotty and kludgy way to find PCI Quattro cards.
 		 * XXX Fix me when I find out what the device IDs are.  --DaveM
 		 */
@@ -3326,6 +3326,8 @@ __initfunc(int happy_meal_probe(struct device *dev))
 			if(info == NULL)
 				continue;
 			node = info->prom_node;
+			if(node == -1 || node == 0)
+				continue;
 			prom_getstring(node, "name", buf, sizeof(buf));
 			if(!strcmp(buf, "qfe") ||
 			   !strcmp(buf, "SUNW,qfe")) {
@@ -3336,7 +3338,6 @@ __initfunc(int happy_meal_probe(struct device *dev))
 					return v;
 			}
 		}
-#endif
 	}
 #endif
 	if(!cards)
