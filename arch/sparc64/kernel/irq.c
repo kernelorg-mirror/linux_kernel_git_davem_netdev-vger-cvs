@@ -1,4 +1,4 @@
-/* $Id: irq.c,v 1.60 1998-08-02 05:55:40 ecd Exp $
+/* $Id: irq.c,v 1.61 1998-08-02 14:51:38 ecd Exp $
  * irq.c: UltraSparc IRQ handling/init/registry.
  *
  * Copyright (C) 1997  David S. Miller  (davem@caip.rutgers.edu)
@@ -544,23 +544,32 @@ void free_irq(unsigned int irq, void *dev_id)
 		*(bucket->pil + irq_action) = action->next;
 
 	if(action->flags & SA_IMAP_MASKED) {
-		ivector_to_mask[bucket->ino] = 0;
-	}
-
-	kfree(action);
-
-	if(action->flags & SA_IMAP_MASKED) {
 		unsigned int *imap = __imap(bucket);
-		
+
+		/*
+		 * Only free when no other shared irq uses this bucket.
+		 */
+		tmp = *(bucket->pil + irq_action);
+		for( ; tmp; tmp = tmp->next)
+			if ((struct ino_bucket *)tmp->mask == bucket)
+				goto out;
+
+		ivector_to_mask[bucket->ino] = 0;
+
 		bucket->flags &= ~IBF_ACTIVE;
 		for (bp = bucket_base; bp < endbuckets; bp++)
 			if (__imap(bp) == imap && (bp->flags & IBF_ACTIVE))
 				break;
-		/* Only disable when no other sub-irq levels of the same imap are active */
+		/*
+		 * Only disable when no other sub-irq levels of
+		 * the same imap are active.
+		 */
 		if (bp == endbuckets)
 			disable_irq(irq);
 	}
 
+out:
+	kfree(action);
 	restore_flags(flags);
 }
 
