@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_input.c,v 1.39 1997-03-17 04:49:35 davem Exp $
+ * Version:	$Id: tcp_input.c,v 1.40 1997-04-06 01:58:34 schenk Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -37,6 +37,8 @@
  *		Eric Schenk	:	Delayed ACK bug fixes.
  *		Eric Schenk	:	Floyd style fast retrans war avoidance.
  *		David S. Miller	:	Don't allow zero congestion window.
+ *		Eric Schenk	:	Fix retransmitter so that it sends
+ *					next packet on ack of previous packet.
  */
 
 #include <linux/config.h>
@@ -153,7 +155,13 @@ extern __inline__ void tcp_rtt_estimator(struct tcp_opt *tp, __u32 mrtt)
 	if (tp->rto > 120*HZ)
 		tp->rto = 120*HZ;
 
-	/* Was 1*HZ - keep .2 as minimum cos of the BSD delayed acks */
+	/* Was 1*HZ - keep .2 as minimum cos of the BSD delayed acks 
+	 * FIXME: It's not entirely clear this lower bound is the best
+	 * way to avoid the problem. Is it possible to drop the lower
+	 * bound and still avoid trouble with BSD stacks? Perhaps
+	 * some modification to the RTO calculation that takes delayed
+	 * ack bais into account? This needs serious thought. -- erics
+	 */
 	if (tp->rto < HZ/5)
 		tp->rto = HZ/5;
 
@@ -483,6 +491,17 @@ static void tcp_cong_avoid_vanj(struct sock *sk, u32 seq, u32 ack, u32 seq_rtt)
          * integral mss's, we can't do cwnd += 1 / cwnd.  
          * Instead, maintain a counter and increment it once every 
          * cwnd times.  
+	 * FIXME: Check to be sure the mathematics works out right
+	 * on this trick when we have to reduce the congestion window.
+	 * The cong_count has to be reset properly when reduction events
+	 * happen.
+	 * FIXME: What happens when the congestion window gets larger
+	 * than the maximum receiver window by some large factor
+	 * Suppose the pipeline never looses packets for a long
+	 * period of time, then traffic increases causing packet loss.
+	 * The congestion window should be reduced, but what it should
+	 * be reduced to is not clear, since 1/2 the old window may
+	 * still be larger than the maximum sending rate we ever achieved.
          */
 
         if (sk->cong_window <= sk->ssthresh)  
@@ -551,6 +570,10 @@ static int tcp_clean_rtx_queue(struct sock *sk, __u32 ack, __u32 *seq,
 
 		acked = FLAG_DATA_ACKED;
 		
+		/* FIXME: packet counting may break if we have to
+		 * do packet "repackaging" for stacks that don't
+		 * like overlapping packets.
+		 */
 		atomic_dec(&sk->packets_out);
 
 		*seq = skb->seq;
@@ -736,10 +759,23 @@ static int tcp_ack(struct sock *sk, struct tcphdr *th,
 			long when;
 
 			skb = skb_peek(&sk->write_queue);
-
 			when = tp->rto - (jiffies - skb->when);
 
-			if (when <= 0)
+			/*
+			 * FIXME: This assumes that when we are retransmitting
+			 * we should only ever respond with one packet.
+			 * This means congestion windows should not grow
+			 * during recovery. In 2.0.X we allow the congestion
+			 * window to grow. It is not clear to me which
+			 * decision is correct. The RFCs should be double
+			 * checked as should the behavior of other stacks.
+			 * Also note that if we do want to allow the
+			 * congestion window to grow during retransmits
+			 * we have to fix the call to congestion window
+			 * updates so that it works during retransmission.
+			 */
+
+			if (sk->retransmits)
 			{
 				tp->retrans_head = NULL;
 				/* 
