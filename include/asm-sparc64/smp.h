@@ -76,12 +76,19 @@ extern __inline__ int cpu_logical_map(int cpu)
 
 extern __inline__ int hard_smp_processor_id(void)
 {
-	unsigned long upaconfig;
+	extern int this_is_starfire;
 
-	__asm__ __volatile__("ldxa	[%%g0] %1, %0"
-			     : "=r" (upaconfig)
-			     : "i" (ASI_UPA_CONFIG));
-	return ((upaconfig >> 17) & 0x1f);
+	if(this_is_starfire != 0) {
+		extern int starfire_hard_smp_processor_id(void);
+
+		return starfire_hard_smp_processor_id();
+	} else {
+		unsigned long upaconfig;
+		__asm__ __volatile__("ldxa	[%%g0] %1, %0"
+				     : "=r" (upaconfig)
+				     : "i" (ASI_UPA_CONFIG));
+		return ((upaconfig >> 17) & 0x1f);
+	}
 }
 
 #define smp_processor_id() (current->processor)

@@ -1,4 +1,4 @@
-/* $Id: pbm.h,v 1.14 1998-05-29 06:00:40 ecd Exp $
+/* $Id: pbm.h,v 1.15 1998-12-09 18:53:59 davem Exp $
  * pbm.h: U2P PCI bus module pseudo driver software state.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -63,6 +63,8 @@ struct linux_psycho {
 	unsigned int			pci_first_busno;
 	unsigned int			pci_last_busno;
 	struct pci_bus			*pci_bus;
+
+	void				*starfire_cookie;
 };
 
 /* PCI devices which are not bridges have this placed in their pci_dev

@@ -1,4 +1,4 @@
-/* $Id: central.c,v 1.8 1998-12-02 10:16:44 davem Exp $
+/* $Id: central.c,v 1.9 1998-12-09 18:52:58 davem Exp $
  * central.c: Central FHC driver for Sunfire/Starfire/Wildfire.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -165,8 +165,12 @@ unsigned long central_probe(unsigned long memory_start)
 	int cnode, fnode, err;
 
 	cnode = prom_finddevice("/central");
-	if(cnode == 0 || cnode == -1)
+	if(cnode == 0 || cnode == -1) {
+		extern void starfire_check(void);
+
+		starfire_check();
 		return memory_start;
+	}
 
 	/* Ok we got one, grab some memory for software state. */
 	memory_start = long_align(memory_start);

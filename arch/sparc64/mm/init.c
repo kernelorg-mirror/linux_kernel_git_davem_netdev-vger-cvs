@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.111 1998-12-06 03:05:14 davem Exp $
+/*  $Id: init.c,v 1.112 1998-12-09 18:53:17 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -180,6 +180,8 @@ __initfunc(void dvmaio_init(void))
 
 __initfunc(void iommu_init(int iommu_node, struct linux_sbus *sbus))
 {
+	extern int this_is_starfire;
+	extern void *starfire_hookup(int);
 	struct iommu_struct *iommu;
 	struct sysio_regs *sregs;
 	struct linux_prom64_registers rprop;
@@ -310,6 +312,13 @@ __initfunc(void iommu_init(int iommu_node, struct linux_sbus *sbus))
 
 	/* Finally enable DVMA arbitration for all devices, just in case. */
 	sregs->sbus_control |= SYSIO_SBCNTRL_AEN;
+
+	/* If necessary, hook us up for starfire IRQ translations. */
+	sbus->upaid = prom_getintdefault(sbus->prom_node, "upa-portid", -1);
+	if(this_is_starfire)
+		sbus->starfire_cookie = starfire_hookup(sbus->upaid);
+	else
+		sbus->starfire_cookie = NULL;
 }
 
 void mmu_map_dma_area(unsigned long addr, int len, __u32 *dvma_addr,

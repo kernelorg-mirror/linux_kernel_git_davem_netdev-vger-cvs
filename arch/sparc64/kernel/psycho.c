@@ -1,4 +1,4 @@
-/* $Id: psycho.c,v 1.69 1998-11-22 13:18:07 ecd Exp $
+/* $Id: psycho.c,v 1.70 1998-12-09 18:53:06 davem Exp $
  * psycho.c: Ultra/AX U2P PCI controller support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caipfs.rutgers.edu)
@@ -114,6 +114,8 @@ static __inline__ void set_dvma_hash(unsigned long paddr, unsigned long daddr)
 
 __initfunc(static void psycho_iommu_init(struct linux_psycho *psycho, int tsbsize))
 {
+	extern int this_is_starfire;
+	extern void *starfire_hookup(int);
 	struct linux_mlist_p1275 *mlist;
 	unsigned long tsbbase;
 	unsigned long control, i, n;
@@ -193,6 +195,12 @@ out:
 		break;
 	}
 	psycho->psycho_regs->iommu_control = control;
+
+	/* If necessary, hook us up for starfire IRQ translations. */
+	if(this_is_starfire)
+		psycho->starfire_cookie = starfire_hookup(psycho->upa_portid);
+	else
+		psycho->starfire_cookie = NULL;
 }
 
 extern void prom_pbm_ranges_init(int node, struct linux_pbm_info *pbm);

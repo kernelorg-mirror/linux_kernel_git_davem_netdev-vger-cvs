@@ -1,4 +1,4 @@
-/* $Id: sbus.h,v 1.8 1998-11-29 15:49:52 davem Exp $
+/* $Id: sbus.h,v 1.9 1998-12-09 18:54:02 davem Exp $
  * sbus.h:  Defines for the Sun SBus.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -74,6 +74,8 @@ struct linux_sbus {
 	int clock_freq;
 	struct linux_prom_ranges sbus_ranges[PROMREG_MAX];
 	int num_sbus_ranges;
+	int upaid;
+	void *starfire_cookie;
 };
 
 extern struct linux_sbus *SBus_chain;

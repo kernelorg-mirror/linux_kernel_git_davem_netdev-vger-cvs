@@ -1,4 +1,4 @@
-/* $Id: irq.c,v 1.70 1998-12-06 03:04:27 davem Exp $
+/* $Id: irq.c,v 1.71 1998-12-09 18:53:01 davem Exp $
  * irq.c: UltraSparc IRQ handling/init/registry.
  *
  * Copyright (C) 1997  David S. Miller  (davem@caip.rutgers.edu)
@@ -241,6 +241,7 @@ unsigned char psycho_ino_to_pil[] = {
 /* Now these are always passed a true fully specified sun4u INO. */
 void enable_irq(unsigned int irq)
 {
+	extern int this_is_starfire;
 	struct ino_bucket *bucket = __bucket(irq);
 	unsigned int *imap;
 	unsigned long tid;
@@ -249,11 +250,18 @@ void enable_irq(unsigned int irq)
 	if (!imap)
 		return;
 
-	/* We set it to our UPA MID. */
-	__asm__ __volatile__("ldxa [%%g0] %1, %0"
-			     : "=r" (tid)
-			     : "i" (ASI_UPA_CONFIG));
-	tid = ((tid & UPA_CONFIG_MID) << 9);
+	if(this_is_starfire == 0) {
+		/* We set it to our UPA MID. */
+		__asm__ __volatile__("ldxa [%%g0] %1, %0"
+				     : "=r" (tid)
+				     : "i" (ASI_UPA_CONFIG));
+		tid = ((tid & UPA_CONFIG_MID) << 9);
+	} else {
+		extern unsigned int starfire_translate(unsigned int *imap,
+						       unsigned int upaid);
+
+		tid = (starfire_translate(imap, current->processor) << 26);
+	}
 	bucket->ticks = 0;
 
 	/* NOTE NOTE NOTE, IGN and INO are read-only, IGN is a product
@@ -1045,8 +1053,12 @@ void handler_irq(int irq, struct pt_regs *regs)
 			/* Only the dummy bucket lacks IMAP/ICLR. */
 			if(bp->pil != 0) {
 #ifdef __SMP__
+				extern int this_is_starfire;
+
 				/* XXX This needs some better heuristics. -DaveM */
-				if (bp->pil < 10 && ++bp->ticks > 8) {
+				if (this_is_starfire == 0 &&
+				    bp->pil < 10 &&
+				    ++bp->ticks > 8) {
 					/* Push it to our buddy. */
 					bp->ticks = 0;
 					*(bp->imap) = (buddy | SYSIO_IMAP_VALID);
@@ -1257,6 +1269,7 @@ void init_timers(void (*cfunc)(int, void *, struct pt_regs *),
 #ifdef __SMP__
 static int retarget_one_irq(struct irqaction *p, int goal_cpu)
 {
+	extern int this_is_starfire;
 	struct ino_bucket *bucket = __bucket(p->mask);
 	unsigned int *imap = bucket->imap;
 	unsigned long tid;
@@ -1265,7 +1278,14 @@ static int retarget_one_irq(struct irqaction *p, int goal_cpu)
 	if (bucket->pil == 12)
 		return goal_cpu;
 
-	tid = __cpu_logical_map[goal_cpu] << 26;
+	if(this_is_starfire == 0) {
+		tid = __cpu_logical_map[goal_cpu] << 26;
+	} else {
+		extern unsigned int starfire_translate(unsigned int *imap,
+						       unsigned int upaid);
+
+		tid = (starfire_translate(imap, __cpu_logical_map[goal_cpu]) << 26);
+	}
 	bucket->ticks = 0;
 	*imap = SYSIO_IMAP_VALID | (tid & SYSIO_IMAP_TID);
 
