@@ -185,6 +185,8 @@ struct display_interface {
 	  aty_setmode, aty_set_palette, aty_set_blanking },
  	{ "ATY,RAGEII_M", map_aty_display, aty_init, // untested!!
 	  aty_setmode, aty_set_palette, aty_set_blanking },
+ 	{ "ATY,mach64_3DU", map_aty_display, aty_init,
+	  aty_setmode, aty_set_palette, aty_set_blanking },
 #endif
 #ifdef CONFIG_IMSTT_VIDEO
 	{ "IMS,tt128mb", map_imstt_display, imstt_init, 
