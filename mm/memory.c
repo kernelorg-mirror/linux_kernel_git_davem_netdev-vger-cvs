@@ -68,10 +68,6 @@ static inline void copy_cow_page(unsigned long from, unsigned long to)
 	copy_page(to, from);
 }
 
-#ifndef USER_PTRS_PER_PGD
-#define USER_PTRS_PER_PGD (TASK_SIZE / PGDIR_SIZE)
-#endif
-
 mem_map_t * mem_map = NULL;
 
 /*
@@ -165,13 +161,10 @@ void free_page_tables(struct mm_struct * mm)
 
 int new_page_tables(struct task_struct * tsk)
 {
-	pgd_t * page_dir, * new_pg;
+	pgd_t * new_pg;
 
 	if (!(new_pg = pgd_alloc()))
 		return -ENOMEM;
-	page_dir = pgd_offset(&init_mm, 0);
-	memcpy(new_pg + USER_PTRS_PER_PGD, page_dir + USER_PTRS_PER_PGD,
-	       (PTRS_PER_PGD - USER_PTRS_PER_PGD) * sizeof (pgd_t));
 	SET_PAGE_DIR(tsk, new_pg);
 	tsk->mm->pgd = new_pg;
 	return 0;

@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.63 1998-01-21 16:12:02 jj Exp $
+/* $Id: pgtable.h,v 1.64 1998-02-16 14:06:44 jj Exp $
  * pgtable.h: SpitFire page table operations.
  *
  * Copyright 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -478,6 +478,11 @@ extern inline pmd_t * pmd_alloc(pgd_t *pgd, unsigned long address)
 
 #define pte_alloc_kernel(pmd, addr)	pte_alloc(pmd, addr)
 #define pmd_alloc_kernel(pgd, addr)	pmd_alloc(pgd, addr)
+
+extern inline void set_pgdir(unsigned long address, pgd_t entry)
+{
+	/* Nothing to do on sparc64 :) */
+}
 
 extern pgd_t swapper_pg_dir[1024];
 

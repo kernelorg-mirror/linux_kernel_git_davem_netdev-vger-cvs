@@ -5,6 +5,8 @@
 
 #ifndef __ASSEMBLY__
 
+#include <asm/processor.h>	/* For TASK_SIZE */
+
 /*
  * This file contains the functions and defines necessary to modify and use
  * the m68k page table tree.
@@ -263,6 +265,7 @@ extern inline void flush_tlb_kernel_page(unsigned long addr)
 #define PTRS_PER_PTE	1024
 #define PTRS_PER_PMD	8
 #define PTRS_PER_PGD	128
+#define USER_PTRS_PER_PGD	(TASK_SIZE / PGDIR_SIZE)
 
 /* the no. of pointers that fit on a page: this will go away */
 #define PTRS_PER_PAGE	(PAGE_SIZE/sizeof(void*))
@@ -741,7 +744,21 @@ extern inline void pgd_free(pgd_t * pgd)
 
 extern inline pgd_t * pgd_alloc(void)
 {
-	return (pgd_t *)get_pointer_table ();
+	pgd_t *ret = (pgd_t *)get_pointer_table ();
+	
+	if (ret) {
+		pgd_t * init;
+
+		init = pgd_offset(&init_mm, 0);
+		memcpy(ret + USER_PTRS_PER_PGD, init + USER_PTRS_PER_PGD,
+			(PTRS_PER_PGD - USER_PTRS_PER_PGD) * sizeof (pgd_t));
+	}
+	return ret;
+}
+
+extern inline void set_pgdir(unsigned long address, pgd_t entry)
+{
+	/* Nothing to do on m68k */
 }
 
 /*

@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.71 1998-02-12 15:49:18 jj Exp $ */
+/* $Id: pgtable.h,v 1.72 1998-02-16 14:06:32 jj Exp $ */
 #ifndef _SPARC_PGTABLE_H
 #define _SPARC_PGTABLE_H
 
@@ -116,6 +116,10 @@ BTFIXUPDEF_INT(page_kernel)
 #define PAGE_COPY      __pgprot(BTFIXUP_INT(page_copy))
 #define PAGE_READONLY  __pgprot(BTFIXUP_INT(page_readonly))
 #define PAGE_KERNEL    __pgprot(BTFIXUP_INT(page_kernel))
+
+BTFIXUPDEF_CALL(void, set_pgdir, unsigned long, pgd_t)
+
+#define set_pgdir(address,entry) BTFIXUP_CALL(set_pgdir)(address,entry)
 
 /* Top-level page directory */
 extern pgd_t swapper_pg_dir[1024];
@@ -334,6 +338,7 @@ extern struct pgtable_cache_struct {
 	unsigned long *pgd_cache;
 	unsigned long *pte_cache;
 	unsigned long pgtable_cache_sz;
+	unsigned long pgd_cache_sz;
 	spinlock_t pgd_spinlock;
 	spinlock_t pte_spinlock;
 } pgt_quicklists;
@@ -343,6 +348,7 @@ extern struct pgtable_cache_struct {
 #define pgd_spinlock		(pgt_quicklists.pgd_spinlock)
 #define pte_spinlock		(pgt_quicklists.pte_spinlock)
 #define pgtable_cache_size      (pgt_quicklists.pgtable_cache_sz)
+#define pgd_cache_size		(pgt_quicklists.pgd_cache_sz)
 
 BTFIXUPDEF_CALL(pte_t *, get_pte_fast, void)
 BTFIXUPDEF_CALL(pgd_t *, get_pgd_fast, void)

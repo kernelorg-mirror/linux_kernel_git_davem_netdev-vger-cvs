@@ -44,11 +44,15 @@ void __bad_pte(pmd_t *pmd)
 
 pgd_t *get_pgd_slow(void)
 {
-	pgd_t *pgd;
-
+	pgd_t *pgd, *init;
+	
 	pgd = (pgd_t *) __get_free_page(GFP_KERNEL);
-	if(pgd)
-		pgd_init((unsigned long)pgd);
+	if(pgd) {
+		pgd_init((unsigned long)pgd, USER_PTRS_PER_PGD);
+		init = pgd_offset(&init_mm, 0);
+		memcpy (pgd + USER_PTRS_PER_PGD, init + USER_PTRS_PER_PGD,
+			(PTRS_PER_PGD - USER_PTRS_PER_PGD) * sizeof(pgd_t));
+	}
 	return pgd;
 }
 
@@ -242,7 +246,7 @@ extern unsigned long free_area_init(unsigned long, unsigned long);
 
 unsigned long paging_init(unsigned long start_mem, unsigned long end_mem)
 {
-	pgd_init((unsigned long)swapper_pg_dir);
+	pgd_init((unsigned long)swapper_pg_dir, PTRS_PER_PGD);
 	return free_area_init(start_mem, end_mem);
 }
 

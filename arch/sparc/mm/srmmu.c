@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.162 1998-02-12 15:49:02 jj Exp $
+/* $Id: srmmu.c,v 1.163 1998-02-16 14:05:46 jj Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -337,7 +337,7 @@ static inline pte_t srmmu_pte_modify(pte_t pte, pgprot_t newprot)
 /* to find an entry in a top-level page table... */
 static inline pgd_t *srmmu_pgd_offset(struct mm_struct * mm, unsigned long address)
 {
-	return mm->pgd + ((address >> SRMMU_PGDIR_SHIFT) & (SRMMU_PTRS_PER_PGD - 1));
+	return mm->pgd + (address >> SRMMU_PGDIR_SHIFT);
 }
 
 /* Find an entry in the second-level page table.. */
@@ -429,7 +429,7 @@ static inline pgd_t *srmmu_get_pgd_fast(void)
 		if (!(mask & ~tmp))
 			pgd_quicklist = (unsigned long *)ret->next_hash;
 		ret = (struct page *)(PAGE_OFFSET + (ret->map_nr << PAGE_SHIFT) + off);
-		pgtable_cache_size--;
+		pgd_cache_size--;
 	}
 	spin_unlock(&pgd_spinlock);
 	return (pte_t *)ret;
@@ -440,15 +440,29 @@ static inline pgd_t *srmmu_get_pgd_slow(void)
 	pgd_t *ret;
 	struct page *page;
 	
-	ret = (pgd_t *)get_free_page(GFP_KERNEL);
+	ret = (pgd_t *)__get_free_page(GFP_KERNEL);
 	if (ret) {
+		pgd_t *init = pgd_offset(&init_mm, 0);
+		memset(ret + (0 * PTRS_PER_PGD), 0, USER_PTRS_PER_PGD * sizeof(pgd_t));
+		memcpy(ret + (0 * PTRS_PER_PGD) + USER_PTRS_PER_PGD, init + USER_PTRS_PER_PGD,
+						(PTRS_PER_PGD - USER_PTRS_PER_PGD) * sizeof(pgd_t));
+		memset(ret + (1 * PTRS_PER_PGD), 0, USER_PTRS_PER_PGD * sizeof(pgd_t));
+		memcpy(ret + (1 * PTRS_PER_PGD) + USER_PTRS_PER_PGD, init + USER_PTRS_PER_PGD,
+						(PTRS_PER_PGD - USER_PTRS_PER_PGD) * sizeof(pgd_t));
+		memset(ret + (2 * PTRS_PER_PGD), 0, USER_PTRS_PER_PGD * sizeof(pgd_t));
+		memcpy(ret + (2 * PTRS_PER_PGD) + USER_PTRS_PER_PGD, init + USER_PTRS_PER_PGD,
+						(PTRS_PER_PGD - USER_PTRS_PER_PGD) * sizeof(pgd_t));
+		memset(ret + (3 * PTRS_PER_PGD), 0, USER_PTRS_PER_PGD * sizeof(pgd_t));
+		memcpy(ret + (3 * PTRS_PER_PGD) + USER_PTRS_PER_PGD, init + USER_PTRS_PER_PGD,
+						(PTRS_PER_PGD - USER_PTRS_PER_PGD) * sizeof(pgd_t));
 		page = mem_map + MAP_NR(ret);
 		flush_chunk((unsigned long)ret);
 		(unsigned int)page->pprev_hash = 0xe;
 		spin_lock(&pgd_spinlock);
 		(unsigned long *)page->next_hash = pgd_quicklist;
 		pgd_quicklist = (unsigned long *)page;
-		pgtable_cache_size += 3;
+		pgd_cache_size += 3;
+		spin_unlock(&pgd_spinlock);
 	}
 	return ret;
 }
@@ -559,7 +573,7 @@ static void srmmu_pgd_free(pgd_t *pgd)
 		pgd_quicklist = (unsigned long *)page;
 	}
 	(unsigned int)page->pprev_hash |= (1 << ((((unsigned long)pgd) >> 10) & 3));
-	pgtable_cache_size++;
+	pgd_cache_size++;
 	spin_unlock(&pgd_spinlock);
 }
 
@@ -570,6 +584,39 @@ static pgd_t *srmmu_pgd_alloc(void)
 	ret = srmmu_get_pgd_fast();
 	if (ret) return ret;
 	return srmmu_get_pgd_slow();
+}
+
+
+static void srmmu_set_pgdir(unsigned long address, pgd_t entry)
+{
+	struct task_struct * p;
+	struct page *page;
+
+	read_lock(&tasklist_lock);
+	for_each_task(p) {
+		if (!p->mm)
+			continue;
+		*pgd_offset(p->mm,address) = entry;
+	}
+	read_unlock(&tasklist_lock);
+	spin_lock(&pgd_spinlock);
+	address >>= SRMMU_PGDIR_SHIFT;
+	for (page = (struct page *)pgd_quicklist; page; page = page->next_hash) {
+		pgd_t *pgd = (pgd_t *)(PAGE_OFFSET + (page->map_nr << PAGE_SHIFT));
+		unsigned int mask = (unsigned int)page->pprev_hash;
+		
+		if (mask & 1)
+			pgd[address + 0 * SRMMU_PTRS_PER_PGD] = entry;
+		if (mask & 2)
+			pgd[address + 1 * SRMMU_PTRS_PER_PGD] = entry;
+		if (mask & 4)
+			pgd[address + 2 * SRMMU_PTRS_PER_PGD] = entry;
+		if (mask & 8)
+			pgd[address + 3 * SRMMU_PTRS_PER_PGD] = entry;
+		if (mask)
+			flush_chunk((unsigned long)pgd);
+	}
+	spin_unlock(&pgd_spinlock);
 }
 
 static void srmmu_set_pte_cacheable(pte_t *ptep, pte_t pteval)
@@ -2667,9 +2714,9 @@ extern int pgt_cache_water[2];
 
 void srmmu_check_pgt_cache(void)
 {
-	if(pgtable_cache_size > pgt_cache_water[0]) {
-		struct page *page, *page2;
+	struct page *page, *page2;
 
+	if (pgtable_cache_size > pgt_cache_water[0]) {
 		spin_lock(&pte_spinlock);
 		for (page2 = NULL, page = (struct page *)pte_quicklist; page;) {
 			if ((unsigned int)page->pprev_hash == 0xffff) {
@@ -2693,7 +2740,8 @@ void srmmu_check_pgt_cache(void)
 			page = page->next_hash;
 		}
 		spin_unlock(&pte_spinlock);
-		
+	}
+	if (pgd_cache_size > pgt_cache_water[0] / 4) {
 		spin_lock(&pgd_spinlock);
 		for (page2 = NULL, page = (struct page *)pgd_quicklist; page;) {
 			if ((unsigned int)page->pprev_hash == 0xf) {
@@ -2703,20 +2751,20 @@ void srmmu_check_pgt_cache(void)
 					(struct page *)pgd_quicklist = page->next_hash;
 				page->next_hash = NULL;
 				page->pprev_hash = NULL;
-				pgtable_cache_size -= 4;
+				pgd_cache_size -= 4;
 				free_page(PAGE_OFFSET + (page->map_nr << PAGE_SHIFT));
 				if (page2)
 					page = page2->next_hash;
 				else
 					page = (struct page *)pgd_quicklist;
-				if (pgtable_cache_size <= pgt_cache_water[1])
+				if (pgd_cache_size <= pgt_cache_water[1] / 4)
 					break;
 				continue;
 			}
 			page2 = page;
 			page = page->next_hash;
 		}
-		spin_unlock(&pte_spinlock);
+		spin_unlock(&pgd_spinlock);
 	}
 }
 
@@ -2786,6 +2834,8 @@ __initfunc(void ld_mmu_srmmu(void))
 	BTFIXUPSET_CALL(get_pgd_fast, srmmu_get_pgd_fast, BTFIXUPCALL_RETINT(0));
 	BTFIXUPSET_CALL(free_pte_slow, srmmu_free_pte_slow, BTFIXUPCALL_NOP);
 	BTFIXUPSET_CALL(free_pgd_slow, srmmu_free_pgd_slow, BTFIXUPCALL_NOP);
+	
+	BTFIXUPSET_CALL(set_pgdir, srmmu_set_pgdir, BTFIXUPCALL_NORM);
 	    
 	BTFIXUPSET_CALL(set_pte, srmmu_set_pte_cacheable, BTFIXUPCALL_SWAPO0O1);
 	BTFIXUPSET_CALL(init_new_context, srmmu_init_new_context, BTFIXUPCALL_NORM);

@@ -3,7 +3,7 @@
  *
  * Copyright (C) 1996 David S. Miller (dm@engr.sgi.com)
  *
- * $Id: r4xx0.c,v 1.7 1997/12/15 05:23:17 ralf Exp $
+ * $Id: r4xx0.c,v 1.8 1997/12/16 03:30:47 ralf Exp $
  *
  * To do:
  *
@@ -2213,12 +2213,12 @@ static void r4k_load_pgd(unsigned long pg_dir)
 {
 }
 
-static void r4k_pgd_init(unsigned long page)
+static void r4k_pgd_init(unsigned long page, unsigned long size)
 {
 	unsigned long *p = (unsigned long *) page;
 	int i;
 
-	for(i = 0; i < 1024; i+=8) {
+	for(i = 0; i < size; i+=8) {
 		p[i + 0] = (unsigned long) invalid_pte_table;
 		p[i + 1] = (unsigned long) invalid_pte_table;
 		p[i + 2] = (unsigned long) invalid_pte_table;

@@ -1,4 +1,4 @@
-/* $Id: tfp.c,v 1.2 1997/07/29 22:54:53 tsbogend Exp $
+/* $Id: tfp.c,v 1.2 1997/08/08 18:13:13 miguel Exp $
  * tfp.c: MMU and cache routines specific to the r8000 (TFP).
  *
  * Copyright (C) 1996 David S. Miller (dm@engr.sgi.com)
@@ -75,7 +75,7 @@ static void tfp_load_pgd(unsigned long pg_dir)
 {
 }
 
-static void tfp_pgd_init(unsigned long page)
+static void tfp_pgd_init(unsigned long page, unsigned long size)
 {
 }
 

@@ -3,7 +3,7 @@
  *
  * Copyright (C) 1996 David S. Miller (dm@engr.sgi.com)
  *
- * $Id: loadmmu.c,v 1.3 1997/09/18 07:31:35 ralf Exp $
+ * $Id: loadmmu.c,v 1.4 1997/12/15 05:23:11 ralf Exp $
  */
 
 #include <linux/kernel.h>
@@ -42,7 +42,7 @@ void (*flush_tlb_page)(struct vm_area_struct *vma, unsigned long page);
 
 /* Miscellaneous. */
 void (*load_pgd)(unsigned long pg_dir);
-void (*pgd_init)(unsigned long page);
+void (*pgd_init)(unsigned long page, unsigned long len);
 void (*update_mmu_cache)(struct vm_area_struct * vma,
 			 unsigned long address, pte_t pte);
 

@@ -45,8 +45,14 @@ pgd_t *get_pgd_slow(void)
 	 * need to get a 16k page for level 1
 	 */
 	pgd_t *pgd = (pgd_t *) __get_free_pages(GFP_KERNEL,2);
-	if (pgd)
-		memzero ((void *)pgd, PTRS_PER_PGD * BYTES_PER_PTR);
+	pgd_t *init;
+	
+	if (pgd) {
+		init = pgd_offset(&init_mm, 0);
+		memzero ((void *)pgd, USER_PTRS_PER_PGD * BYTES_PER_PTR);
+		memcpy (pgd + USER_PTRS_PER_PGD, init + USER_PTRS_PER_PGD,
+			(PTRS_PER_PGD - USER_PTRS_PER_PGD) * BYTES_PER_PTR);
+	}
 	return pgd;
 }
 

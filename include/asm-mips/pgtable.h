@@ -8,6 +8,7 @@
 
 #include <linux/linkage.h>
 #include <asm/cachectl.h>
+#include <asm/processor.h>
 
 /* Cache flushing:
  *
@@ -77,6 +78,7 @@ extern void (*add_wired_entry)(unsigned long entrylo0, unsigned long entrylo1,
 #define PTRS_PER_PTE	1024
 #define PTRS_PER_PMD	1
 #define PTRS_PER_PGD	1024
+#define USER_PTRS_PER_PGD	(TASK_SIZE / PGDIR_SIZE)
 
 #define VMALLOC_START     KSEG2
 #define VMALLOC_VMADDR(x) ((unsigned long)(x))
@@ -404,7 +406,7 @@ extern struct pgtable_cache_struct {
 #endif
 
 extern pgd_t *get_pgd_slow(void);
-extern void (*pgd_init)(unsigned long page);
+extern void (*pgd_init)(unsigned long page, unsigned long size);
 
 extern __inline__ pgd_t *get_pgd_fast(void)
 {
@@ -512,6 +514,22 @@ extern inline pmd_t *pmd_alloc(pgd_t *pgd, unsigned long address)
 #define pmd_free_kernel		pmd_free
 #define pmd_alloc_kernel	pmd_alloc
 #define pte_alloc_kernel	pte_alloc
+
+extern inline void set_pgdir(unsigned long address, pgd_t entry)
+{
+	struct task_struct * p;
+	pgd_t *pgd;
+        
+	read_lock(&tasklist_lock);
+	for_each_task(p) {
+		if (!p->mm)
+			continue;
+		*pgd_offset(p->mm,address) = entry;
+	}
+	read_unlock(&tasklist_lock);
+	for (pgd = (pgd_t *)pgd_quicklist; pgd; pgd = (pgd_t *)*(unsigned long *)pgd)
+		pgd[address >> PGDIR_SHIFT] = entry;
+}
 
 extern pgd_t swapper_pg_dir[1024];
 

@@ -1,4 +1,4 @@
-/* $Id: r6000.c,v 1.2 1997/07/29 22:54:52 tsbogend Exp $
+/* $Id: r6000.c,v 1.2 1997/08/08 18:13:11 miguel Exp $
  * r6000.c: MMU and cache routines for the R6000 processors.
  *
  * Copyright (C) 1996 David S. Miller (dm@engr.sgi.com)
@@ -76,7 +76,7 @@ static void r6000_load_pgd(unsigned long pg_dir)
 {
 }
 
-static void r6000_pgd_init(unsigned long page)
+static void r6000_pgd_init(unsigned long page, unsigned long size)
 {
 	unsigned long dummy1, dummy2;
 
@@ -109,7 +109,7 @@ static void r6000_pgd_init(unsigned long page)
 		 "=r" (dummy2)
 		:"r" ((unsigned long) invalid_pte_table),
 		 "0" (page),
-		 "1" (PAGE_SIZE/(sizeof(pmd_t)*8)),
+		 "1" (size / 8),
 		 "i" (Create_Dirty_Excl_D));
 }
 

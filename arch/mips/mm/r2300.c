@@ -3,7 +3,7 @@
  *
  * Copyright (C) 1996 David S. Miller (dm@engr.sgi.com)
  *
- * $Id: r2300.c,v 1.3 1997/07/29 22:54:51 tsbogend Exp $
+ * $Id: r2300.c,v 1.3 1997/08/08 18:13:06 miguel Exp $
  */
 
 #include <linux/kernel.h>
@@ -173,7 +173,7 @@ static void r2300_load_pgd(unsigned long pg_dir)
 /*
  * Initialize new page directory with pointers to invalid ptes
  */
-static void r2300_pgd_init(unsigned long page)
+static void r2300_pgd_init(unsigned long page, unsigned long size)
 {
 	unsigned long dummy1, dummy2;
 
@@ -199,7 +199,7 @@ static void r2300_pgd_init(unsigned long page)
 		 "=r" (dummy2)
 		:"r" ((unsigned long) invalid_pte_table),
 		 "0" (page),
-		 "1" (PAGE_SIZE/(sizeof(pmd_t)*8)));
+		 "1" (size/8));
 }
 
 static void r2300_update_mmu_cache(struct vm_area_struct * vma,

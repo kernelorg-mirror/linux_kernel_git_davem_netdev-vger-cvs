@@ -3,6 +3,7 @@
 
 #include <linux/config.h>
 #include <asm/processor.h>
+#include <linux/tasks.h>
 
 /*
  * The Linux memory management assumes a three-level page table setup. On
@@ -181,6 +182,7 @@ static inline void flush_tlb_range(struct mm_struct *mm,
 #define PTRS_PER_PTE	1024
 #define PTRS_PER_PMD	1
 #define PTRS_PER_PGD	1024
+#define USER_PTRS_PER_PGD	(TASK_SIZE/PGDIR_SIZE)
 
 /* Just any arbitrary offset to the start of the vmalloc VM area: the
  * current 8MB value just means that there will be a 8MB "hole" after the
@@ -374,19 +376,30 @@ extern inline pmd_t * pmd_offset(pgd_t * dir, unsigned long address)
  * if any.
  */
 
-#define pgd_quicklist ((unsigned long *)0)
+#define pgd_quicklist (current_cpu_data.pgd_quick)
 #define pmd_quicklist ((unsigned long *)0)
 #define pte_quicklist (current_cpu_data.pte_quick)
 #define pgtable_cache_size (current_cpu_data.pgtable_cache_sz)
 
-#define get_pgd_slow() (pgd_t *)get_free_page(GFP_KERNEL)
+extern __inline__ pgd_t *get_pgd_slow(void)
+{
+	pgd_t *ret = __get_free_page(GFP_KERNEL), *init;
+
+	if (ret) {
+		init = pgd_offset(&init_mm, 0);
+		memset (ret, 0, USER_PTRS_PER_PGD * sizeof(pgd_t));
+		memcpy (ret + USER_PTRS_PER_PGD, init + USER_PTRS_PER_PGD,
+			(PTRS_PER_PGD - USER_PTRS_PER_PGD) * sizeof(pgd_t));
+	}
+	return ret;
+}
 
 extern __inline__ pgd_t *get_pgd_fast(void)
 {
 	unsigned long *ret;
 
-	if((ret = pte_quicklist) != NULL) {
-		pte_quicklist = (unsigned long *)(*ret);
+	if((ret = pgd_quicklist) != NULL) {
+		pgd_quicklist = (unsigned long *)(*ret);
 		ret[0] = ret[1];
 		pgtable_cache_size--;
 	} else
@@ -396,20 +409,14 @@ extern __inline__ pgd_t *get_pgd_fast(void)
 
 extern __inline__ void free_pgd_fast(pgd_t *pgd)
 {
-	/* If we are going to use the same page table cache for both
-	 * pgd's and pte's we must do the following. -DaveM
-	 */
-#define USER_PGD_ENTRIES	(TASK_SIZE / PGDIR_SIZE)
-	memset(pgd + USER_PGD_ENTRIES, 0,
-	       (PTRS_PER_PGD - USER_PGD_ENTRIES) * sizeof (pgd_t));
-#undef USER_PGD_ENTRIES
-	*(unsigned long *)pgd = (unsigned long) pte_quicklist;
-	pte_quicklist = (unsigned long *) pgd;
+	*(unsigned long *)pgd = (unsigned long) pgd_quicklist;
+	pgd_quicklist = (unsigned long *) pgd;
 	pgtable_cache_size++;
 }
 
 extern __inline__ void free_pgd_slow(pgd_t *pgd)
 {
+	free_page((unsigned long)pgd);
 }
 
 extern pte_t *get_pte_slow(pmd_t *pmd, unsigned long address_preadjusted);
@@ -517,6 +524,33 @@ extern inline pmd_t * pmd_alloc(pgd_t * pgd, unsigned long address)
 
 #define pmd_free_kernel		pmd_free
 #define pmd_alloc_kernel	pmd_alloc
+
+extern inline void set_pgdir(unsigned long address, pgd_t entry)
+{
+	struct task_struct * p;
+	pgd_t *pgd;
+#ifdef __SMP__
+	int i;
+#endif	
+        
+	read_lock(&tasklist_lock);
+	for_each_task(p) {
+		if (!p->mm)
+			continue;
+		*pgd_offset(p->mm,address) = entry;
+	}
+	read_unlock(&tasklist_lock);
+#ifndef __SMP__
+	for (pgd = (pgd_t *)pgd_quicklist; pgd; pgd = (pgd_t *)*(unsigned long *)pgd)
+		pgd[address >> PGDIR_SHIFT] = entry;
+#else
+	/* To pgd_alloc/pgd_free, one holds master kernel lock and so does our callee, so we can
+	   modify pgd caches of other CPUs as well. -jj */
+	for (i = 0; i < NR_CPUS; i++)
+		for (pgd = (pgd_t *)cpu_data[i].pgd_quick; pgd; pgd = (pgd_t *)*(unsigned long *)pgd)
+			pgd[address >> PGDIR_SHIFT] = entry;
+#endif
+}
 
 extern pgd_t swapper_pg_dir[1024];
 

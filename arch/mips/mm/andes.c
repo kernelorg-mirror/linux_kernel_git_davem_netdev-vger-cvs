@@ -1,4 +1,4 @@
-/* $Id: andes.c,v 1.2 1997/07/29 22:54:53 tsbogend Exp $
+/* $Id: andes.c,v 1.2 1997/08/08 18:13:01 miguel Exp $
  * andes.c: MMU and cache operations for the R10000 (ANDES).
  *
  * Copyright (C) 1996 David S. Miller (dm@engr.sgi.com)
@@ -75,7 +75,7 @@ static void andes_load_pgd(unsigned long pg_dir)
 {
 }
 
-static void andes_pgd_init(unsigned long page)
+static void andes_pgd_init(unsigned long page, unsigned long len)
 {
 }
 
