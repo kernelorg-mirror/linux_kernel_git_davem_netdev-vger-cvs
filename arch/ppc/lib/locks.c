@@ -1,5 +1,5 @@
 /*
- * $Id: locks.c,v 1.12 1998/02/05 22:25:27 cort Exp $
+ * $Id: locks.c,v 1.13 1998/02/06 10:18:08 cort Exp $
  *
  * Locks for smp ppc 
  * 
@@ -40,7 +40,7 @@ void _spin_lock(spinlock_t *lock)
 				       lock->owner_cpu,lock->owner_pc);
 				stuck = INIT_STUCK;
 				/* steal the lock */
-				xchg_u32((void *)&lock->lock,0);
+				/*xchg_u32((void *)&lock->lock,0);*/
 			}
 #endif /* DEBUG_LOCKS */
 			barrier();
