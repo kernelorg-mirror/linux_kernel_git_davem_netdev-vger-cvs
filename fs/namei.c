@@ -285,7 +285,7 @@ static struct dentry * do_follow_link(struct dentry *base, struct dentry *dentry
 
 	if ((follow & LOOKUP_FOLLOW)
 	    && inode && inode->i_op && inode->i_op->follow_link) {
-		if (current->link_count < 32) {
+		if (current->link_count < 16) {
 			struct dentry * result;
 
 			current->link_count++;
