@@ -1,4 +1,4 @@
-/* $Id: keyboard.h,v 1.4 2001-08-17 23:09:49 davem Exp $
+/* $Id: keyboard.h,v 1.5 2001-08-17 23:26:40 davem Exp $
  * linux/include/asm-sparc/keyboard.h
  *
  * sparc64 Created Aug 29 1997 by Eddie C. Dost (ecd@skynet.be)
@@ -15,6 +15,7 @@
 
 #include <linux/config.h>
 #include <linux/ioport.h>
+#include <linux/kd.h>
 #include <asm/io.h>
 
 #define KEYBOARD_IRQ			13
