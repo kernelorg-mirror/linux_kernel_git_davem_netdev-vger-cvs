@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.75 2000-01-21 05:38:09 anton Exp $
+/*  $Id: init.c,v 1.76 2000-01-21 18:16:55 anton Exp $
  *  linux/arch/sparc/mm/init.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -366,7 +366,9 @@ void __init mem_init(void)
 	int datapages = 0;
 	int initpages = 0; 
 	int i;
+#ifdef CONFIG_BLK_DEV_INITRD
 	unsigned long addr, last;
+#endif
 
 	/* Saves us work later. */
 	memset((void *)&empty_zero_page, 0, PAGE_SIZE);
@@ -451,7 +453,7 @@ void free_initmem (void)
 
 		ClearPageReserved(p);
 		set_page_count(p, 1);
-		free_page(p);
+		__free_page(p);
 		totalram_pages++;
 		num_physpages++;
 	}
