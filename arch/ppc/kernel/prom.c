@@ -1,5 +1,5 @@
 /*
- * $Id: prom.c,v 1.71 1999/09/01 19:04:33 cort Exp $
+ * $Id: prom.c,v 1.72 1999/09/04 21:02:22 cort Exp $
  *
  * Procedures for interfacing to the Open Firmware PROM on
  * Power Macintosh computers.
@@ -16,6 +16,7 @@
 #include <linux/string.h>
 #include <linux/init.h>
 #include <linux/version.h>
+#include <linux/threads.h>
 
 #include <asm/init.h>
 #include <asm/spinlock.h>

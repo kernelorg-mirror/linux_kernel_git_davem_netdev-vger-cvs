@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.146 1999/08/31 06:54:08 davem Exp $
+ * $Id: setup.c,v 1.147 1999/09/01 05:39:44 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -345,7 +345,6 @@ unsigned long __init
 identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 		 unsigned long r6, unsigned long r7)
 {
-	
 #ifdef __SMP__
 	if ( first_cpu_booted ) return 0;
 #endif /* __SMP__ */
