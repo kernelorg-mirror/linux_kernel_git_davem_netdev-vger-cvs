@@ -23,6 +23,10 @@ extern void enable_irq(unsigned int);
  */
 struct sun4m_intreg_percpu {
 	unsigned int tbt;        /* Interrupts still pending for this cpu. */
+
+	/* These next two registers are WRITE-ONLY and are only
+	 * "on bit" sensitive, "off bits" written have NO affect.
+	 */
 	unsigned int clear;  /* Clear this cpus irqs here. */
 	unsigned int set;    /* Set this cpus irqs here. */
 	unsigned char space[PAGE_SIZE - 12];
@@ -32,8 +36,12 @@ struct sun4m_intregs {
 	struct sun4m_intreg_percpu cpu_intregs[NCPUS];
 	unsigned int tbt;                /* IRQ's that are still pending. */
 	unsigned int irqs;               /* Master IRQ bits. */
+
+	/* Again, like the above, two these registers are WRITE-ONLY. */
 	unsigned int clear;              /* Clear master IRQ's by setting bits here. */
 	unsigned int set;                /* Set master IRQ's by setting bits here. */
+
+	/* This register is both READ and WRITE. */
 	unsigned int undirected_target;  /* Which cpu gets undirected irqs. */
 };
 
