@@ -355,7 +355,6 @@ static kmem_cache_t cache_cache = {
 	spinlock:	SPIN_LOCK_UNLOCKED,
 	colour_off:	L1_CACHE_BYTES,
 	name:		"kmem_cache",
-	next:		LIST_HEAD_INIT(cache_cache.next)
 };
 
 /* Guard access to the cache-chain. */
@@ -412,6 +411,7 @@ void __init kmem_cache_init(void)
 	size_t left_over;
 
 	init_MUTEX(&cache_chain_sem);
+	INIT_LIST_HEAD(&cache_chain);
 
 	kmem_cache_estimate(0, cache_cache.objsize, 0,
 			&left_over, &cache_cache.num);
