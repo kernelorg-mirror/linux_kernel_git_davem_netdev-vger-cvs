@@ -11,13 +11,14 @@
 #include "asm/residual.h"
 #include <elf.h>
 #include <linux/config.h>
+#include <asm/page.h>
 #ifdef CONFIG_MBX
 #include <asm/mbx.h>
 bd_t	hold_board_info;
 #endif
 
 /*
- * MBX: loads at:      	0x00210000
+ * MBX: loads at:      	0x00200000
  *      board data at: 	0xfa202c10
  * PREP:
  *  powerstack 1:
@@ -415,9 +416,9 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
 		 * max ram is.
 		 * -- Cort
 		 */
-		memcpy ((void *)0x00400000-INITRD_SIZE,(void *)initrd_start,
+		memcpy ((void *)PAGE_ALIGN(-PAGE_SIZE+0x00400000-INITRD_SIZE),(void *)initrd_start,
 			INITRD_SIZE );
-		initrd_start = 0x00400000 - INITRD_SIZE;
+		initrd_start = PAGE_ALIGN(-PAGE_SIZE+0x00400000 - INITRD_SIZE);
 		initrd_end = initrd_start + INITRD_SIZE;
 		end_avail = initrd_start;
 #else /* CONFIG_MBX */
