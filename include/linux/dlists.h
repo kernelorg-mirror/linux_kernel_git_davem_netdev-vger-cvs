@@ -180,22 +180,50 @@ static inline TYPE * blind_##NAME(struct NAME##_anchor * anchor)\
 static inline void init_##NAME##_anchor(struct NAME##_anchor * anchor)\
 {\
 	anchor->first = anchor->last = blind_##NAME(anchor);\
-}
-
-#define DEF_BLIND_INSERT(NAME,TYPE,NEXT,PREV) \
+}\
+\
+static inline int NAME##_isempty(struct NAME##_anchor * anchor)\
+{\
+	return anchor->first == anchor->last;\
+}\
 \
 static inline void insert_##NAME(struct NAME##_anchor * anchor, TYPE * elem)\
 {\
-	TYPE * first = anchor->first;\
-	TYPE * next = first->NEXT;\
-	TYPE * prev = first->PREV;\
+	TYPE * next = anchor->first;\
+	TYPE * prev = next->PREV;\
 	elem->NEXT = next;\
 	elem->PREV = prev;\
 	next->PREV = elem;\
 	prev->NEXT = elem;\
-}
-
-#define DEF_BLIND_REMOVE(NAME,TYPE,NEXT,PREV) \
+}\
+\
+static inline void insert_at_##NAME(TYPE * next, TYPE * elem)\
+{\
+	TYPE * prev = next->PREV;\
+	elem->NEXT = next;\
+	elem->PREV = prev;\
+	next->PREV = elem;\
+	prev->NEXT = elem;\
+}\
+\
+static inline void insert_after_##NAME(TYPE * prev, TYPE * elem)\
+{\
+	TYPE * next = prev->NEXT;\
+	elem->NEXT = next;\
+	elem->PREV = prev;\
+	next->PREV = elem;\
+	prev->NEXT = elem;\
+}\
+\
+static inline void append_##NAME(struct NAME##_anchor * anchor, TYPE * elem)\
+{\
+	TYPE * prev = anchor->last;\
+	TYPE * next = prev->NEXT;\
+	elem->NEXT = next;\
+	elem->PREV = prev;\
+	next->PREV = elem;\
+	prev->NEXT = elem;\
+}\
 \
 static inline void remove_##NAME(TYPE * elem)\
 {\

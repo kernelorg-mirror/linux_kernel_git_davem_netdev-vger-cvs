@@ -41,23 +41,25 @@
 
 #define MAX_SIMPS ((GLOBAL_SIZE / sizeof(struct simp)) - 1)
 
+DEF_BLIND_STRUCTS(elem,struct elem)
+
 struct elem { /* for administration of each object */
-	struct elem * next;
-	struct elem * prev;
+	struct elem_ptrs ptrs;
 	structor ctor;
 	void * fill;
 };
 
+DEF_BLIND_STRUCTS(header,struct header)
+
 struct header { /* this is at the beginning of each memory region */
 	/* 1st cache line */
-	struct elem * mylist;
 	long free;
+	struct elem * mylist;
 	long elem_offset;
 	structor again_ctor;
-	struct elem ** anchor;
+	struct elem_anchor * anchor;
 	struct simp * father;
-	struct header * next;
-	struct header * prev;
+	struct header_ptrs ptrs;
 #ifdef DEBUG
 	/* 2nd cache line */
 	char magic[32];
@@ -66,10 +68,10 @@ struct header { /* this is at the beginning of each memory region */
 
 struct anchor {
 	/* don't change the order of this */
-	struct elem * anchor;
-	struct elem * wronglist;
+	struct elem_anchor anchor;
+	struct elem_anchor wronglist;
 	spinlock_t lock;
-	char fill[6*sizeof(void*)-sizeof(spinlock_t)];
+	char fill[4*sizeof(void*)-sizeof(spinlock_t)];
 	/* fill up to cache line boundary */
 	/* so each processor gets it's own cache line, to avoid trashing */
 };
@@ -94,20 +96,17 @@ struct simp {
 	char name[32];
 };
 
-DEF_APPEND(header,struct header,next,prev)
-DEF_REMOVE(header,struct header,next,prev)
+DEF_BLIND(header,struct header,ptrs.next,ptrs.prev)
 
-DEF_INSERT(elem,struct elem,next,prev)
-DEF_APPEND(elem,struct elem,next,prev)
-DEF_REMFIRST(elem,struct elem,next,prev)
+DEF_BLIND(elem,struct elem,ptrs.next,ptrs.prev)
 
 struct global_data {
 	/* 1st cache line */
-	struct header * global_headers;
+	struct header_anchor global_headers;
 	long changed_flag;
 	long nr_simps;
 	spinlock_t lock;
-	char fill[(5+8)*sizeof(void*)-sizeof(spinlock_t)];
+	char fill[(4+8)*sizeof(void*)-sizeof(spinlock_t)];
 	/* rest */
 	struct simp simps[MAX_SIMPS];
 };
@@ -126,16 +125,12 @@ static void alloc_header(struct simp * simp, struct anchor * anchor)
 	long rest;
 
 #ifdef __SMP__
-	if(anchor->wronglist) {
-		struct elem * new;
-		struct elem * old;
+	if(!elem_isempty(anchor->wronglist)) {
+		struct elem * tmp;
 		spin_lock(&anchor->lock);
-		new = anchor->wronglist;
-		anchor->wronglist = NULL;
+		memcpy(&anchor->anchor, &anchor->wronglist, sizeof(struct elem_anchor));
+		init_elem_anchor(&anchor->wronglist);
 		spin_unlock(&anchor->lock);
-		old = anchor->anchor;
-		anchor->anchor = new;
-		append_elem(&anchor->anchor, old);
 		return;
 	}
 #endif
@@ -198,6 +193,7 @@ struct simp * simp_create(char * name, long size, long clearable_offset,
 #else
 		global = (struct global_data*)get_free_page(GFP_KERNEL);
 #endif
+		init_header_anchor(&global->global_headers);
 		spin_lock_init(&global->lock);
 	}
 	spin_lock(&global->lock);
@@ -229,11 +225,10 @@ struct simp * simp_create(char * name, long size, long clearable_offset,
 	simp->dtor = dtor;
 	simp->limitfree = (SIMP_SIZE - HEADER_SIZE) / simp->real_size;
 	simp->max_color = (SIMP_SIZE - HEADER_SIZE) % simp->real_size;
-	for(cpu = 0; cpu < smp_num_cpus; cpu++) {
-		alloc_header(simp, &simp->anchor[cpu]);
-		if(!simp->anchor[cpu].anchor) {
-			panic("SIMP: no space for initial simp creation");
-		}
+	for(cpu = 0; cpu < NR_PROCESSORS; cpu++) {
+		struct anchor * anchor = &simp->anchor[cpu];
+		init_elem_anchor(&anchor->anchor);
+		init_elem_anchor(&anchor->wronglist);
 	}
 	return simp;
 }
@@ -248,28 +243,25 @@ void * simp_alloc(struct simp * simp)
 	struct anchor * anchor;
 	struct elem * elem;
 	struct elem * next;
-	struct elem * prev;
 	struct header * hdr;
 	char * res;
 
 	anchor = &simp->anchor[cpu];
-	elem = anchor->anchor;
-
-	hdr = SIMP_BASE(elem);
-	hdr->free--;
-
-	next = elem->next;
-	if(next == elem) {
+	elem = anchor->anchor.first;
+	if(elem_isempty(&anchor->anchor)) {
 		alloc_header(simp, anchor);
-		next = elem->next;
-		if(next == elem) {
+		elem = anchor->anchor.first;
+		if(elem_isempty(&anchor->anchor)) {
 			return NULL;
 		}
 	}
-	prev = elem->prev;
-	hdr->mylist = anchor->anchor = next;
-	next->prev = prev;
-	prev->next = next;
+	next = elem->ptrs.next;
+
+	remove_elem(elem);
+	
+	hdr = SIMP_BASE(elem);
+	hdr->mylist = /*anchor->anchor.first*/next;
+	hdr->free--;
 
 	res = ((char*)elem) - hdr->elem_offset;
 	if(elem->ctor)
@@ -311,10 +303,9 @@ long check_header(struct header * hdr, void * ptr)
 void simp_free(void * objp)
 {
 	struct header * hdr;
-	struct elem ** anchor;
+	struct elem_anchor * anchor;
 	struct elem * elem;
-	struct elem * prev;
-	struct elem * myoldelem;
+	struct elem * oldelem;
 	structor tmp;
 	long free;
 
@@ -343,21 +334,14 @@ void simp_free(void * objp)
 	}
 #endif
 	free = hdr->free;
-	if(!free)
-		goto use_anchor;
-	free++;
-	myoldelem = hdr->mylist;
-	hdr->free = free;
-	if(*anchor == myoldelem) {
-		*anchor = elem;
+	oldelem = hdr->mylist;
+	if(!free) {
+		oldelem = anchor->first;
 	}
- resume:
+	free++;
 	hdr->mylist = elem;
-	prev = myoldelem->prev;
-	elem->next = myoldelem;
-	myoldelem->prev = elem;
-	elem->prev = prev;
-	prev->next = elem;
+	hdr->free = free;
+	insert_at_elem(oldelem, elem);
 #ifdef DEAD_BEEF
 	{
 		unsigned int * ptr = (unsigned int*)objp;
@@ -366,12 +350,6 @@ void simp_free(void * objp)
 			*ptr++ = 0xdeadbeef;
 	}
 #endif
-	return;
-
- use_anchor:
-	hdr->free = 1;
-	myoldelem = *anchor;
-	goto resume;
 }
 
 long simp_garbage(void)
@@ -381,29 +359,24 @@ long simp_garbage(void)
 	if(!global->changed_flag)
 		return 0; /* shortcut */
 	spin_lock(&global->lock);
-	delinquish = global->global_headers;
-	if(delinquish) do {
+	delinquish = global->global_headers.first;
+	while(delinquish != global->global_headers.last) {
 		struct simp * simp = delinquish->father;
 		if(delinquish->free == simp->limitfree) {
 			struct elem * ptr;
 			struct elem * first;
 			struct elem * last;
-			remove_header(&global->global_headers, delinquish);
+			remove_header(delinquish);
 			last = ptr = delinquish->mylist;
-			first = last->prev;
+			first = last->ptrs.prev;
 			while(SIMP_BASE(ptr) == delinquish) {
 				last = ptr;
-				ptr = ptr->next;
+				ptr = ptr->ptrs.next;
 				if(simp->dtor)
 					simp->dtor(((char*)last) - simp->elem_offset);
-				if(ptr == delinquish->mylist) {
-					global->global_headers = NULL;
-					goto done;
-				}
 			}
-			first->next = ptr;
-			ptr->prev = first;
-		done:
+			first->ptrs.next = ptr;
+			ptr->ptrs.prev = first;
 			spin_unlock(&global->lock);
 #ifdef DEBUG
 			memset(delinquish, 0, SIMP_SIZE);
@@ -411,8 +384,8 @@ long simp_garbage(void)
 			free_pages((unsigned long)delinquish, ORDER);
 			return 1;
 		}
-		delinquish = delinquish->next;
-	} while(delinquish != global->global_headers);
+		delinquish = delinquish->ptrs.next;
+	}
 	global->changed_flag = 0;
 	spin_unlock(&global->lock);
 	return 0;
