@@ -2854,24 +2854,13 @@ __initfunc(void atyfb_setup(char *options, int *ints))
 	}
 #if defined(CONFIG_PMAC) || defined(CONFIG_CHRP)
 	if (!strncmp(this_opt, "vmode:", 6)) {
-	    int vmode = simple_strtoul(this_opt+6, NULL, 0);
+	    unsigned int vmode = simple_strtoul(this_opt+6, NULL, 0);
 	    if (vmode > 0 && vmode <= VMODE_MAX)
 		default_vmode = vmode;
 	} else if (!strncmp(this_opt, "cmode:", 6)) {
-	    int depth = simple_strtoul(this_opt+6, NULL, 0);
-	    switch (depth) {
-		case 8:
-		    default_cmode = 0;
-		    break;
-		case 15:
-		case 16:
-		    default_cmode = 1;
-		    break;
-		case 24:
-		case 32:
-		    default_cmode = 2;
-		    break;
-	    }
+	    unsigned int cmode = simple_strtoul(this_opt+6, NULL, 0);
+	    if (cmode <= CMODE_32)
+		default_cmode = cmode;
 	}
 #endif
 #ifdef CONFIG_ATARI
