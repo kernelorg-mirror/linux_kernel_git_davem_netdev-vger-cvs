@@ -73,18 +73,6 @@
  */
 #define RX_BUFFS 64
 
-/*
- * Private ioctls that de facto are well known and used for examply
- * by mii-tool.
- */
-#define SIOCGMIIPHY (SIOCDEVPRIVATE)	/* Read from current PHY */
-#define SIOCGMIIREG (SIOCDEVPRIVATE+1)	/* Read any PHY register */
-#define SIOCSMIIREG (SIOCDEVPRIVATE+2)	/* Write any PHY register */
-
-/* These exist in other drivers; we don't use them at this time.  */
-#define SIOCGPARAMS (SIOCDEVPRIVATE+3)	/* Read operational parameters */
-#define SIOCSPARAMS (SIOCDEVPRIVATE+4)	/* Set operational parameters */
-
 /* Private per NIC data of the driver.  */
 struct ioc3_private {
 	struct ioc3 *regs;

@@ -1789,17 +1789,17 @@ static int netdrv_ioctl (struct net_device *dev, struct ifreq *rq, int cmd)
 	DPRINTK ("ENTER\n");
 
 	switch (cmd) {
-	case SIOCDEVPRIVATE:	/* Get the address of the PHY in use. */
+	case SIOCGMIIPHY:	/* Get the address of the PHY in use. */
 		data[0] = tp->phys[0] & 0x3f;
 		/* Fall Through */
 
-	case SIOCDEVPRIVATE + 1:	/* Read the specified MII register. */
+	case SIOCGMIIREG:	/* Read the specified MII register. */
 		spin_lock_irqsave (&tp->lock, flags);
 		data[3] = mdio_read (dev, data[0] & 0x1f, data[1] & 0x1f);
 		spin_unlock_irqrestore (&tp->lock, flags);
 		break;
 
-	case SIOCDEVPRIVATE + 2:	/* Write the specified MII register */
+	case SIOCSMIIREG:	/* Write the specified MII register */
 		if (!capable (CAP_NET_ADMIN)) {
 			rc = -EPERM;
 			break;
