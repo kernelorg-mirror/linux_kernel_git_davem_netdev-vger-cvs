@@ -989,7 +989,10 @@ static u_char de4x5_irq[] = EISA_ALLOWED_IRQ_LIST;
 #endif
 static int num_de4x5s = 0;
 static int cfrv = 0, useSROM = 0;
-static int lastEISA = 0, lastPCI = -1;
+#ifndef __sparc_v9__
+static int lastEISA = 0;
+#endif
+static int lastPCI = -1;
 static struct device *lastModule = NULL;
 
 /*
@@ -2219,15 +2222,14 @@ srom_search(int index))
     for (; 
 	 (pcibios_find_class(class, index, &pb, &dev_fn)!= PCIBIOS_DEVICE_NOT_FOUND);
 	 index++) {
-
-	if (lp->bus_num != pb) return;
-	dev_num = PCI_SLOT(dev_fn);
 #ifdef __sparc_v9__
 	struct pci_dev *pdev;
 	for (pdev = pci_devices; pdev; pdev = pdev->next) {
 	    if ((pdev->bus->number == pb) && (pdev->devfn == dev_fn)) break;
 	}
 #endif
+	if (lp->bus_num != pb) return;
+	dev_num = PCI_SLOT(dev_fn);
 	device = 0;
 	pcibios_read_config_word(pb, PCI_DEVICE, PCI_VENDOR_ID, &vendor);
 	pcibios_read_config_word(pb, PCI_DEVICE, PCI_DEVICE_ID, &dev_id);
@@ -3644,7 +3646,7 @@ static void de4x5_save_skbs(struct device *dev)
 	return;
 }
 
-static void de4x5_restore_skbs(struct device *dev)
+static void de4x5_rst_desc_ring(struct device *dev)
 {
 	struct de4x5_private *lp = (struct de4x5_private *) dev->priv;
 	u_long iobase = dev->base_addr;
