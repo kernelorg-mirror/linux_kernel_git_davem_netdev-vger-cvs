@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.94 1998-12-16 04:33:31 davem Exp $
+/* $Id: entry.S,v 1.95 1998-12-19 11:05:06 davem Exp $
  * arch/sparc64/kernel/entry.S:  Sparc64 trap low-level entry points.
  *
  * Copyright (C) 1995,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -181,58 +181,44 @@ fpdis_exit2:
 	.align		32
 	.globl		do_ivec
 do_ivec:
-	ldxa		[%g0] ASI_INTR_RECEIVE, %g5
-	andcc		%g5, 0x20, %g0
-	be,pn		%xcc, do_ivec_return
-	 mov		0x40, %g2
-	ldxa		[%g2] ASI_UDB_INTR_R, %g3
+	wr		%g0, ASI_UDB_INTR_R, %asi
+	ldxa		[%g0 + 0x40] %asi, %g3
 	sethi		%hi(KERNBASE), %g4
-	nop
 	cmp		%g3, %g4
-
 	bgeu,pn		%xcc, do_ivec_xcall
-	 nop
+	 srlx		%g3, 32, %g5
+	stxa		%g0, [%g0] ASI_INTR_RECEIVE
+	membar		#Sync
+
 	sethi		%hi(ivector_table), %g2
 	sllx		%g3, 5, %g3
 	or		%g2, %lo(ivector_table), %g2
 	add		%g2, %g3, %g3
 	ldx		[%g3 + 0x08], %g2	/* irq_info */
 	ldub		[%g3 + 0x04], %g4	/* pil */
-
 	brz,pn		%g2, do_ivec_spurious
 	 mov		1, %g2
+
 	sllx		%g2, %g4, %g2
 	sllx		%g4, 2, %g4
 	lduw		[%g1 + %g4], %g5	/* g5 = irq_work(cpu, pil) */
 	stw		%g5, [%g3 + 0x00]	/* bucket->irq_chain = g5 */
 	stw		%g3, [%g1 + %g4]	/* irq_work(cpu, pil) = bucket */
 	wr		%g2, 0x0, %set_softint
-
-do_ivec_return:
-	stxa		%g0, [%g0] ASI_INTR_RECEIVE
-	membar		#Sync
 	retry
-	nop
 do_ivec_xcall:
-	srlx		%g3, 32, %g5
-	add		%g2, 0x10, %g2
-	srl		%g3, 0, %g3
-	ldxa		[%g2] ASI_UDB_INTR_R, %g6
+	ldxa		[%g0 + 0x50] %asi, %g6
 
-	add		%g2, 0x10, %g2
-	ldxa		[%g2] ASI_UDB_INTR_R, %g7
+	srl		%g3, 0, %g3
+	ldxa		[%g0 + 0x60] %asi, %g7
 	stxa		%g0, [%g0] ASI_INTR_RECEIVE
 	membar		#Sync
 	jmpl		%g3, %g0
 	 nop
-	nop
-	nop
-
 do_ivec_spurious:
 	stw		%g3, [%g1 + 0x00]	/* irq_work(cpu, 0) = bucket */
-	stxa		%g0, [%g0] ASI_INTR_RECEIVE
-	membar		#Sync
 	rdpr		%pstate, %g5
+
 	wrpr		%g5, PSTATE_IG | PSTATE_AG, %pstate
 	sethi		%hi(109f), %g7
 	ba,pt		%xcc, etrap

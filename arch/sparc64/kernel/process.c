@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.83 1998-12-03 08:13:22 davem Exp $
+/*  $Id: process.c,v 1.84 1998-12-19 11:05:25 davem Exp $
  *  arch/sparc64/kernel/process.c
  *
  *  Copyright (C) 1995, 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -67,6 +67,8 @@ asmlinkage int sys_idle(void)
 /*
  * the idle loop on a UltraMultiPenguin...
  */
+#define idle_me_harder()	(cpu_data[current->processor].idle_volume += 1)
+#define unidle_me()		(cpu_data[current->processor].idle_volume = 0)
 asmlinkage int cpu_idle(void)
 {
 	current->priority = 0;
@@ -79,8 +81,12 @@ asmlinkage int cpu_idle(void)
 		if (current->need_resched != 0 ||
 		    ((p = init_task.next_run) != NULL &&
 		     (p->processor == smp_processor_id() ||
-		      (p->tss.flags & SPARC_FLAG_NEWCHILD) != 0)))
+		      (p->tss.flags & SPARC_FLAG_NEWCHILD) != 0))) {
+			unidle_me();
 			schedule();
+		}
+		idle_me_harder();
+		membar("#StoreStore | #StoreLoad");
 	}
 }
 

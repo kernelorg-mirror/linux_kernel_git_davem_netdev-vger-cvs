@@ -1,4 +1,4 @@
-/* $Id: irq.c,v 1.71 1998-12-09 18:53:01 davem Exp $
+/* $Id: irq.c,v 1.72 1998-12-19 11:05:10 davem Exp $
  * irq.c: UltraSparc IRQ handling/init/registry.
  *
  * Copyright (C) 1997  David S. Miller  (davem@caip.rutgers.edu)
@@ -262,7 +262,6 @@ void enable_irq(unsigned int irq)
 
 		tid = (starfire_translate(imap, current->processor) << 26);
 	}
-	bucket->ticks = 0;
 
 	/* NOTE NOTE NOTE, IGN and INO are read-only, IGN is a product
 	 * of this SYSIO's preconfigured IGN in the SYSIO Control
@@ -301,7 +300,7 @@ static struct ino_bucket pil0_dummy_bucket = {
 	0,	/* pil */
 	0,	/* pending */
 	0,	/* flags */
-	0,	/* ticks */
+	0,	/* __unused */
 	NULL,	/* irq_info */
 	NULL,	/* iclr */
 	NULL,	/* imap */
@@ -354,7 +353,6 @@ unsigned int build_irq(int pil, int inofixup, unsigned int *iclr, unsigned int *
 	bucket->iclr  = iclr;
 	bucket->pil   = pil;
 	bucket->flags = 0;
-	bucket->ticks = 0;
 
 	bucket->irq_info = NULL;
 
@@ -996,21 +994,35 @@ void catch_disabled_ivec(struct pt_regs *regs)
 	bucket->pending = 1;
 }
 
+/* Tune this... */
+#define FORWARD_VOLUME		12
+
 void handler_irq(int irq, struct pt_regs *regs)
 {
 	struct ino_bucket *bp, *nbp;
 	int cpu = smp_processor_id();
 #ifdef __SMP__
-	unsigned int buddy;
+	extern int this_is_starfire;
+	int should_forward = (this_is_starfire == 0	&&
+			      irq < 10			&&
+			      current->pid != 0);
+	unsigned int buddy = 0;
 
 	/* 'cpu' is the MID (ie. UPAID), calculate the MID
 	 * of our buddy.
 	 */
-	buddy = cpu_number_map[cpu] + 1;
-	if (buddy > NR_CPUS ||
-	    (buddy = cpu_logical_map(buddy)) == -1)
-		buddy = cpu_logical_map(0);
-	buddy <<= 26;
+	if(should_forward != 0) {
+		buddy = cpu_number_map[cpu] + 1;
+		if (buddy > NR_CPUS ||
+		    cpu_logical_map(buddy) == -1)
+			buddy = 0;
+
+		/* Voo-doo programming. */
+		if(cpu_data[buddy].idle_volume < FORWARD_VOLUME)
+			should_forward = 0;
+		else
+			buddy = (cpu_logical_map(buddy) << 26);
+	}
 #endif
 
 #ifndef __SMP__
@@ -1053,14 +1065,18 @@ void handler_irq(int irq, struct pt_regs *regs)
 			/* Only the dummy bucket lacks IMAP/ICLR. */
 			if(bp->pil != 0) {
 #ifdef __SMP__
-				extern int this_is_starfire;
-
-				/* XXX This needs some better heuristics. -DaveM */
-				if (this_is_starfire == 0 &&
-				    bp->pil < 10 &&
-				    ++bp->ticks > 8) {
+				/* Ok, here is what is going on here:
+				 * 1) Retargeting IRQs on Starfire is very
+				 *    expensive so just forget about it on them.
+				 * 2) Moving around very high priority interrupts
+				 *    is a losing game.
+				 * 3) If the current cpu is idle, interrupts are
+				 *    useful work, so keep them here.  But do not
+				 *    pass to our neighbour if he is not very idle.
+				 */
+				if (should_forward != 0) {
 					/* Push it to our buddy. */
-					bp->ticks = 0;
+					should_forward = 0;
 					*(bp->imap) = (buddy | SYSIO_IMAP_VALID);
 				}
 #endif
@@ -1286,7 +1302,6 @@ static int retarget_one_irq(struct irqaction *p, int goal_cpu)
 
 		tid = (starfire_translate(imap, __cpu_logical_map[goal_cpu]) << 26);
 	}
-	bucket->ticks = 0;
 	*imap = SYSIO_IMAP_VALID | (tid & SYSIO_IMAP_TID);
 
 	goal_cpu++;

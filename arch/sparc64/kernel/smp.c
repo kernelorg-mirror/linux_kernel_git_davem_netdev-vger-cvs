@@ -95,6 +95,7 @@ __initfunc(void smp_store_cpu_info(int id))
 	cpu_data[id].pte_cache			= NULL;
 	cpu_data[id].pgdcache_size		= 0;
 	cpu_data[id].pgd_cache			= NULL;
+	cpu_data[id].idle_volume		= 0;
 
 	for(i = 0; i < 16; i++)
 		cpu_data[id].irq_worklists[i] = 0;

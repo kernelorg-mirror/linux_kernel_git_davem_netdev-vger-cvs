@@ -1,4 +1,4 @@
-/* $Id: irq.h,v 1.13 1998-12-06 03:05:34 davem Exp $
+/* $Id: irq.h,v 1.14 1998-12-19 11:05:41 davem Exp $
  * irq.h: IRQ registers on the 64-bit Sparc.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -41,8 +41,10 @@ struct ino_bucket {
 	/* Miscellaneous flags. */
 /*0x06*/unsigned char flags;
 
-	/* SMP IRQ forwarding heursitic. */
-/*0x07*/unsigned char ticks;
+	/* Unused right now, but we will use it for proper
+	 * enable_irq()/disable_irq() nesting.
+	 */
+/*0x07*/unsigned char __unused;
 
 	/* Reference to handler for this IRQ.  If this is
 	 * non-NULL this means it is active and should be
