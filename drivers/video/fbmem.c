@@ -1,5 +1,5 @@
 /*
- *  linux/drivers/char/fbmem.c
+ *  linux/drivers/video/fbmem.c
  *
  *  Copyright (C) 1994 Martin Schaller
  *
