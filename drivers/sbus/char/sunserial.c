@@ -1,4 +1,4 @@
-/* $Id: sunserial.c,v 1.64 1998-09-18 17:59:12 davem Exp $
+/* $Id: sunserial.c,v 1.65 1998-09-21 05:07:02 jj Exp $
  * serial.c: Serial port driver infrastructure for the Sparc.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -169,7 +169,6 @@ int getkeycode (unsigned int scancode)
 {
 	return kbd_ops.getkeycode(scancode);
 }
-
 
 void
 sunserial_setinitfunc(unsigned long *memory_start, int (*init) (void))
@@ -344,28 +343,40 @@ sunkbd_install_keymaps(unsigned long *memory_start,
 }
 #endif
 
+extern int su_probe(unsigned long *);
 extern int zs_probe(unsigned long *);
 #ifdef CONFIG_SAB82532
 extern int sab82532_probe(unsigned long *);
 #endif
 #ifdef CONFIG_PCI
 extern int ps2kbd_probe(unsigned long *);
-extern int su_probe(unsigned long *);
 #endif
 
 __initfunc(unsigned long
 sun_serial_setup(unsigned long memory_start))
 {
-	int ret = -ENODEV;
 
-	/* Probe for controllers. */
-	ret = zs_probe(&memory_start);
-	if (!ret)
+#ifndef __sparc_v9__
+#if defined(CONFIG_PCI)
+	/*
+	 * Probing sequence on sparc differs from sparc64.
+	 * Keyboard is probed ahead of su because we want su function
+	 * when keyboard is active. su is probed ahead of zs in order to
+	 * get console on MrCoffee with fine but disconnected zs.
+	 */
+	if (!serial_console)
+		ps2kbd_probe(&memory_start);
+	if (su_probe(&memory_start) == 0)
 		return memory_start;
-
-#ifdef CONFIG_SAB82532
-	ret = sab82532_probe(&memory_start);
 #endif
+#endif
+	if (zs_probe(&memory_start) == 0)
+		return memory_start;
+#ifdef CONFIG_SAB82532
+	if (sab82532_probe(&memory_start) == 0)
+		return memory_start;
+#endif
+#ifdef __sparc_v9__
 #ifdef CONFIG_PCI
 	/*
 	 * Keyboard serial devices.
@@ -381,12 +392,11 @@ sun_serial_setup(unsigned long memory_start))
 	if (!serial_console) {
 		if (ps2kbd_probe(&memory_start) == 0)
 			return memory_start;
+	}
 		if (su_probe(&memory_start) == 0)
 			return memory_start;
-	}
 #endif
-	if (!ret)
-		return memory_start;
+#endif
 
 	prom_printf("No serial devices found, bailing out.\n");
 	prom_halt();
