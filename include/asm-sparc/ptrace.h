@@ -128,24 +128,23 @@ extern void show_regs(struct pt_regs *);
 
 /* First generic task_struct offsets */
 #define TASK_STATE        0x000
-#define TASK_COUNTER      0x008
-#define TASK_PRIORITY	  0x010
+#define TASK_PRIORITY	  0x008
 #define TASK_SIGNAL	  0x018
 #define TASK_BLOCKED	  0x020
 #define TASK_FLAGS	  0x028
 #define TASK_KSTACK_PG    0x258
 
 /* Members of the tss part of task_struct */
-#define THREAD_UWINDOWS   0x3c0
-#define THREAD_WIM        0x3c4
-#define THREAD_W_SAVED    0x3c8
-#define THREAD_KSP        0x3cc
-#define THREAD_USP        0x3d0
-#define THREAD_PSR        0x3d4
-#define THREAD_PC         0x3d8
-#define THREAD_NPC        0x3dc
-#define THREAD_Y          0x3e0
-#define THREAD_REG_WINDOW 0x3e8
+#define THREAD_UWINDOWS   0x3d4
+#define THREAD_WIM        0x3d8
+#define THREAD_W_SAVED    0x3dc
+#define THREAD_KSP        0x3e0
+#define THREAD_USP        0x3e4
+#define THREAD_PSR        0x3e8
+#define THREAD_PC         0x3ec
+#define THREAD_NPC        0x3f0
+#define THREAD_Y          0x3f4
+#define THREAD_REG_WINDOW 0x3fc
 
 /* More fun offset macros. These are for pt_regs. */
 #define PT_PSR    0x0
