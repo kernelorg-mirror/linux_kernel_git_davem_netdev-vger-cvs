@@ -1229,6 +1229,9 @@ media_picked:
 #ifdef CONFIG_NET_HW_FLOWCONTROL
 	tp->fc_bit = netdev_register_fc(dev, tulip_xon);
 #endif
+#ifdef CONFIG_NET_FASTROUTE
+	dev->tx_semaphore = 1;
+#endif
 	return 0;
 }
 
@@ -1748,12 +1751,21 @@ tulip_start_xmit(struct sk_buff *skb, struct device *dev)
 #endif
 #endif
 
+#ifdef CONFIG_NET_FASTROUTE
+	cli();
+	dev->tx_semaphore = 0;
+#endif
 	/* Block a timer-based transmit from overlapping.  This could better be
 	   done with atomic_swap(1, dev->tbusy), but set_bit() works as well. */
 	if (test_and_set_bit(0, (void*)&dev->tbusy) != 0) {
-		if (jiffies - dev->trans_start < TX_TIMEOUT)
-			return 1;
-		tulip_tx_timeout(dev);
+#ifdef CONFIG_NET_FASTROUTE
+		sti();
+#endif
+		if (jiffies - dev->trans_start >= TX_TIMEOUT)
+				tulip_tx_timeout(dev);
+#ifdef CONFIG_NET_FASTROUTE
+		dev->tx_semaphore = 0;
+#endif
 		return 1;
 	}
 
@@ -1790,6 +1802,10 @@ tulip_start_xmit(struct sk_buff *skb, struct device *dev)
 	outl(0, dev->base_addr + CSR1);
 
 	dev->trans_start = jiffies;
+#ifdef CONFIG_NET_FASTROUTE
+	dev->tx_semaphore = 0;
+	sti();
+#endif
 
 	return 0;
 }
@@ -2044,7 +2060,8 @@ static int tulip_fast_forward(struct device *dev, int entry, int len)
 			atomic_inc(&skb->users);
 #endif
 
-			if (odev->tbusy == 0 &&
+			if (odev->tx_semaphore &&
+				odev->tbusy == 0 &&
 				odev->interrupt == 0 &&
 				odev->hard_start_xmit(skb, odev) == 0) {
 #ifdef FAST_SKB_RECYCLE
@@ -2239,6 +2256,9 @@ tulip_close(struct device *dev)
 	struct tulip_private *tp = (struct tulip_private *)dev->priv;
 	int i;
 
+#ifdef CONFIG_NET_FASTROUTE
+	dev->tx_semaphore = 0;
+#endif
 	dev->start = 0;
 	dev->tbusy = 1;
 

@@ -132,6 +132,7 @@ struct net_fastroute_stats
 	int		hits;
 	int		succeed;
 	int		deferred;
+	int		latency_reduction;
 };
 #endif
 
@@ -291,6 +292,10 @@ struct device
 	int			(*accept_fastpath)(struct device *, struct dst_entry*);
 
 #ifdef CONFIG_NET_FASTROUTE
+	/* Really, this semaphore may be necessary and for not fastroute code;
+	   f.e. SMP??
+	 */
+	int			tx_semaphore;
 #define NETDEV_FASTROUTE_HMASK 0xF
 	/* Semi-private data. Keep it at the end of device struct. */
 	struct dst_entry	*fastpath[NETDEV_FASTROUTE_HMASK+1];

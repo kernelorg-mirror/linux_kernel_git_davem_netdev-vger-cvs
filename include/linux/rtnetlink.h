@@ -353,6 +353,20 @@ struct ifinfomsg
 	int		ifi_qdisc;		/* Packet scheduler handle */
 };
 
+enum
+{
+	IFLA_UNSPEC,
+	IFLA_ADDRESS,
+	IFLA_BROADCAST,
+	IFLA_IFNAME,
+	IFLA_QDISC,
+	IFLA_STATS
+};
+
+#define IFLA_MAX IFLA_STATS
+
+#define IFLA_RTA(r)  ((struct rtattr*)(((char*)(r)) + NLMSG_ALIGN(sizeof(struct ifinfomsg))))
+
 /* ifi_flags.
 
    IFF_* flags.

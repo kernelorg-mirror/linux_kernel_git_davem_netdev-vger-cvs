@@ -5,7 +5,7 @@
  *
  *		The Internet Protocol (IP) output module.
  *
- * Version:	$Id: ip_output.c,v 1.43 1997-12-18 17:01:12 kuznet Exp $
+ * Version:	$Id: ip_output.c,v 1.44 1997-12-27 20:41:14 kuznet Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -464,7 +464,6 @@ fragment:
  *	the source IP address (may depend on the routing table), the 
  *	destination address (char *), the offset to copy from, and the
  *	length to be copied.
- * 
  */
 
 int ip_build_xmit(struct sock *sk,
@@ -473,7 +472,7 @@ int ip_build_xmit(struct sock *sk,
 			       unsigned int,	
 			       unsigned int),
 		  const void *frag,
-		  unsigned short length,
+		  unsigned length,
 		  struct ipcm_cookie *ipc,
 		  struct rtable *rt,
 		  int flags)
@@ -575,9 +574,7 @@ int ip_build_xmit(struct sock *sk,
 		fragheaderlen = sizeof(struct iphdr) + opt->optlen;
 		maxfraglen = ((rt->u.dst.pmtu-sizeof(struct iphdr)-opt->optlen) & ~7) + fragheaderlen;
 	} else {
-		fragheaderlen = 0;
-		if(!sk->ip_hdrincl)
-			fragheaderlen += sizeof(struct iphdr);
+		fragheaderlen = sk->ip_hdrincl ? 0 : sizeof(struct iphdr);
 		
 		/*
 		 *	Fragheaderlen is the size of 'overhead' on each buffer. Now work
@@ -586,6 +583,9 @@ int ip_build_xmit(struct sock *sk,
 	 
 		maxfraglen = ((rt->u.dst.pmtu-sizeof(struct iphdr)) & ~7) + fragheaderlen;
         }
+
+	if (length + fragheaderlen > 0xFFFF)
+		return -EMSGSIZE;
 
 	/*
 	 *	Start at the end of the frame by handling the remainder.

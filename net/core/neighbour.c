@@ -801,18 +801,14 @@ static void neigh_proxy_process(unsigned long arg)
 			if (tbl->proxy_redo)
 				tbl->proxy_redo(back);
 			else
-				kfree_skb(skb, FREE_WRITE);
+				kfree_skb(back, FREE_WRITE);
 		} else {
-			if (back->stamp.tv_usec - now > sched_next)
+			if (!sched_next || back->stamp.tv_usec - now < sched_next)
 				sched_next = back->stamp.tv_usec - now;
 		}
 	}
+	del_timer(&tbl->proxy_timer);
 	if (sched_next) {
-		long event = sched_next;
-		if (del_timer(&tbl->proxy_timer))
-			event = tbl->proxy_timer.expires - now;
-		if (event < sched_next)
-			sched_next = event;
 		tbl->proxy_timer.expires = jiffies + sched_next;
 		add_timer(&tbl->proxy_timer);
 	}
@@ -1017,7 +1013,7 @@ int neigh_add(struct sk_buff *skb, struct nlmsghdr *nlh, void *arg)
 				err = -ENOBUFS;
 		}
 		if (err == 0) {
-			err = neigh_update(n, RTA_DATA(nda[NDA_LLADDR-1]),
+			err = neigh_update(n, nda[NDA_LLADDR-1] ? RTA_DATA(nda[NDA_LLADDR-1]) : NULL,
 					   ndm->ndm_state,
 					   nlh->nlmsg_flags&NLM_F_REPLACE, 0);
 		}

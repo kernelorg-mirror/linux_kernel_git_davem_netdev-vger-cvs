@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: addrconf.c,v 1.31 1997-12-13 21:53:07 kuznet Exp $
+ *	$Id: addrconf.c,v 1.32 1997-12-27 20:41:18 kuznet Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -1391,7 +1391,7 @@ void addrconf_verify(unsigned long foo)
 					ipv6_del_addr(bp);
 				else if (age > bp->prefered_lft) {
 					bp->flags |= ADDR_DEPRECATED;
-					ipv6_ifa_notify(0, ifp);
+					ipv6_ifa_notify(0, bp);
 				}
 
 				continue;
@@ -1468,10 +1468,11 @@ static int inet6_fill_ifaddr(struct sk_buff *skb, struct inet6_ifaddr *ifa,
 	if (!(ifa->flags&IFA_F_PERMANENT)) {
 		ci.ifa_prefered = ifa->prefered_lft;
 		ci.ifa_valid = ifa->valid_lft;
-		if (ci.ifa_valid != 0xFFFFFFFF) {
+		if (ci.ifa_prefered != 0xFFFFFFFF) {
 			long tval = (jiffies - ifa->tstamp)/HZ;
 			ci.ifa_prefered -= tval;
-			ci.ifa_valid -= tval;
+			if (ci.ifa_valid != 0xFFFFFFFF)
+				ci.ifa_valid -= tval;
 		}
 		RTA_PUT(skb, IFA_CACHEINFO, sizeof(ci), &ci);
 	}
@@ -1528,7 +1529,7 @@ static void inet6_ifa_notify(int event, struct inet6_ifaddr *ifa)
 		netlink_set_err(rtnl, 0, RTMGRP_IPV6_IFADDR, ENOBUFS);
 		return;
 	}
-	if (inet6_fill_ifaddr(skb, ifa, event, 0, 0) < 0) {
+	if (inet6_fill_ifaddr(skb, ifa, 0, 0, event) < 0) {
 		kfree_skb(skb, 0);
 		netlink_set_err(rtnl, 0, RTMGRP_IPV6_IFADDR, EINVAL);
 		return;

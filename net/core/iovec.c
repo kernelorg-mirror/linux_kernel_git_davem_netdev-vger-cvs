@@ -241,13 +241,20 @@ int csum_partial_copy_fromiovecend(unsigned char *kdata,
 		u8 *base = iov->iov_base;
 		unsigned int copy = min(len, iov->iov_len);
 
+#if 0
 		/* FIXME: more sanity checking is needed here, because
                  * the iovs are copied from the user.
+		 *
+		 * No checks are necessary. copy_from_user makes all this work
+		 * in any case. Moreover, base==NULL is absolutely VALID,
+		 * if corresponding iov_len == 0. 
+		 * So, what is the problem? --ANK
 		 */
 		if (base == NULL) {
 			printk(KERN_DEBUG "%s: iov too short\n",current->comm);
 			return -EINVAL;
 		}
+#endif
 		
 		/* There is a remnant from previous iov. */
 		if (partial_cnt)
