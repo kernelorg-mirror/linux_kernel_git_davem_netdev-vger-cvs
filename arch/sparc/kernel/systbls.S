@@ -291,7 +291,7 @@ C_LABEL(sunos_sys_table):
 	.long C_LABEL(sys_creat)
 	.long C_LABEL(sys_link)
 	.long C_LABEL(sys_unlink)		/* 10 */
-	.long C_LABEL(sunos_execv)		/* execve() minus envp arg */
+	.long C_LABEL(sunos_execv)
 	.long C_LABEL(sys_chdir)
 	.long C_LABEL(sunos_nosys)		/* Obsolete sys_time(), unused */
 	.long C_LABEL(sys_mknod)
@@ -303,13 +303,13 @@ C_LABEL(sunos_sys_table):
 	.long C_LABEL(sunos_getpid)		/* 20 */
 	.long C_LABEL(sunos_nosys)
 	.long C_LABEL(sunos_nosys)
-	.long C_LABEL(sunos_nosys)		/* SunOS uses setreuid() */
+	.long C_LABEL(sunos_nosys)
 	.long C_LABEL(sunos_getuid)
 	.long C_LABEL(sunos_nosys)		/* 25 */
 	.long C_LABEL(sunos_nosys)		/* this will be sys_ptrace() */
 	.long C_LABEL(sunos_nosys)
 	.long C_LABEL(sunos_nosys)		/* Old SunOS fstat, unsupported */
-	.long C_LABEL(sunos_nosys)		/* Done via sigblock & sigpause */
+	.long C_LABEL(sunos_nosys)
 	.long C_LABEL(sunos_nosys)		/* 30 */
 	.long C_LABEL(sunos_nosys)
 	.long C_LABEL(sunos_nosys)
@@ -371,10 +371,10 @@ C_LABEL(sunos_sys_table):
 	.long C_LABEL(sys_sethostname)
 	.long C_LABEL(sunos_getdtablesize)
 	.long C_LABEL(sys_dup2)			/* 90 */
-	.long C_LABEL(sunos_nosys)		/* getdopt() does nothing */
+	.long C_LABEL(sunos_nop)		/* getdopt() does nothing */
 	.long C_LABEL(sys_fcntl)
 	.long C_LABEL(sys_select)
-	.long C_LABEL(sunos_nosys)		/* setdopt() also does nothing */
+	.long C_LABEL(sunos_nop)		/* setdopt() also does nothing */
 	.long C_LABEL(sys_fsync)		/* 95 */
 	.long C_LABEL(sys_setpriority)
 	.long C_LABEL(sys_socket)
@@ -391,7 +391,7 @@ C_LABEL(sunos_sys_table):
 	.long C_LABEL(sys_sigaction)		/* sigvec */
 	.long C_LABEL(sunos_sigblock)		/* sigblock */
 	.long C_LABEL(sys_ssetmask)		/* sigsetmask -- 110 */
-	.long C_LABEL(sunos_nosys)		/* sigpause */
+	.long C_LABEL(sys_sigpause)		/* sigpause */
 	.long C_LABEL(sys_sigstack)		/* sigstack */
 	.long C_LABEL(sunos_nosys)		/* recvmsg */
 	.long C_LABEL(sunos_nosys)		/* sendmsg */
