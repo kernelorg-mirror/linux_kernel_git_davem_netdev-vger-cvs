@@ -554,6 +554,7 @@ int vc_allocate(unsigned int currcons, int init)	/* return 0 on success */
 		return -ENOMEM;
 	    }
 	    screenbuf = (unsigned short *) q;
+	    kmalloced = 1;
 	    screenbuf_size = video_screen_size;
 	    vc_init(currcons, video_num_lines, video_num_columns, !init);
 	}
@@ -631,8 +632,10 @@ int vc_resize(unsigned int lines, unsigned int cols,
 			nl += sr;
 		}
 
-		kfree_s(screenbuf, oss);
+		if (kmalloced)
+			kfree_s(screenbuf, oss);
 		screenbuf = newscreens[currcons];
+		kmalloced = 1;
 		screenbuf_size = ss;
 		set_origin(currcons);
 
@@ -668,8 +671,10 @@ void vc_disallocate(unsigned int currcons)
 {
 	if (vc_cons_allocated(currcons)) {
 	    sw->con_deinit(vc_cons[currcons].d);
-	    kfree_s(screenbuf, screenbuf_size);
-	    kfree_s(vc_cons[currcons].d, structsize);
+	    if (kmalloced)
+		kfree_s(screenbuf, screenbuf_size);
+	    if (currcons >= MIN_NR_CONSOLES)
+		kfree_s(vc_cons[currcons].d, structsize);
 	    vc_cons[currcons].d = NULL;
 	}
 }
@@ -2220,7 +2225,30 @@ __initfunc(void con_init(void))
 		timer_active |= 1<<BLANK_TIMER;
 	}
 
+#if 1	/* Unfortunately, kmalloc is not running yet */
 	vc_allocate(0, 1);
+#else
+	/* Due to kmalloc roundup allocating statically is more efficient -
+	   so provide MIN_NR_CONSOLES for people with very little memory */
+	for (currcons = 0; currcons < MIN_NR_CONSOLES; currcons++) {
+		int j, k ;
+
+		vc_cons[currcons].d = (struct vc_data *) kmem_start;
+		kmem_start += sizeof(struct vc_data);
+		vt_cons[currcons] = (struct vt_struct *) kmem_start;
+		kmem_start += sizeof(struct vt_struct);
+		screenbuf = (unsigned short *) kmem_start;
+		kmem_start += video_screen_size;
+		kmalloced = 0;
+		screenbuf_size = video_screen_size;
+		vc_init(currcons, video_num_lines, video_num_columns, currcons);
+		for (j=k=0; j<16; j++) {
+			vc_cons[currcons].d->vc_palette[k++] = default_red[j] ;
+			vc_cons[currcons].d->vc_palette[k++] = default_grn[j] ;
+			vc_cons[currcons].d->vc_palette[k++] = default_blu[j] ;
+		}
+	}
+#endif
 	currcons = fg_console = 0;
 	save_screen();
 	gotoxy(currcons,x,y);
