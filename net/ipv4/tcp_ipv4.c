@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.83 1998-02-12 07:43:31 davem Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.84 1998-02-22 22:49:10 davem Exp $
  *
  *		IPv4 specific functions
  *
@@ -98,6 +98,25 @@ struct sock *tcp_listening_hash[TCP_LHTABLE_SIZE];
  */
 struct sock *tcp_bound_hash[TCP_BHTABLE_SIZE];
 
+/* Optimization for ipv4. */
+#define TCPV4_NUM_REGS		32
+struct sock *tcp4_regs[TCPV4_NUM_REGS];
+
+#define TCP4_RHASH_FN(__fport) \
+	((((__fport) >> 7) ^ (__fport)) & (TCPV4_NUM_REGS - 1))
+#define TCP4_RHASH(__fport)	tcp4_regs[TCP4_RHASH_FN((__fport))]
+#define TCP4_SK_RHASH_FN(__sock)  TCP4_RHASH_FN((__sock)->dummy_th.dest)
+#define TCP4_SK_RHASH(__sock)	tcp4_regs[TCP4_SK_RHASH_FN((__sock))]
+
+static __inline__ void tcp4_reg_zap(struct sock *sk)
+{
+	struct sock **rpp;
+
+	rpp = &(TCP4_SK_RHASH(sk));
+	if(*rpp == sk)
+		*rpp = NULL;
+}
+
 /*
  * This array holds the first and last local port number.
  * For high-usage systems, use sysctl to change this to
@@ -185,10 +204,10 @@ static __inline__ int tcp_lport_inuse(int num)
  */
 unsigned short tcp_good_socknum(void)
 {
-	static int start = 0;
-	static int binding_contour = 0;
+	static unsigned int start = 0;
+	static unsigned int binding_contour = 0;
+	unsigned int size = ~0; /* a big num. */
 	int best = 0;
-	int size = 32767; /* a big num. */
 	int retval = 0, i, end, bc;
 
 	SOCKHASH_LOCK();
@@ -251,25 +270,18 @@ done:
 
 static void tcp_v4_hash(struct sock *sk)
 {
-	unsigned char state;
-
-	SOCKHASH_LOCK();
-	state = sk->state;
-	if(state != TCP_CLOSE || !sk->dead) {
+	if (sk->state != TCP_CLOSE) {
 		struct sock **skp;
 
-		if(state == TCP_LISTEN)
-			skp = &tcp_listening_hash[tcp_sk_listen_hashfn(sk)];
-		else
-			skp = &tcp_established_hash[tcp_sk_hashfn(sk)];
-
+		SOCKHASH_LOCK();
+		skp = &tcp_established_hash[tcp_sk_hashfn(sk)];
 		if((sk->next = *skp) != NULL)
 			(*skp)->pprev = &sk->next;
 		*skp = sk;
 		sk->pprev = skp;
 		tcp_sk_bindify(sk);
+		SOCKHASH_UNLOCK();
 	}
-	SOCKHASH_UNLOCK();
 }
 
 static void tcp_v4_unhash(struct sock *sk)
@@ -280,6 +292,7 @@ static void tcp_v4_unhash(struct sock *sk)
 			sk->next->pprev = sk->pprev;
 		*sk->pprev = sk->next;
 		sk->pprev = NULL;
+		tcp4_reg_zap(sk);
 		tcp_sk_unbindify(sk);
 	}
 	SOCKHASH_UNLOCK();
@@ -296,9 +309,10 @@ static void tcp_v4_rehash(struct sock *sk)
 			sk->next->pprev = sk->pprev;
 		*sk->pprev = sk->next;
 		sk->pprev = NULL;
+		tcp4_reg_zap(sk);
 		tcp_sk_unbindify(sk);
 	}
-	if(state != TCP_CLOSE || !sk->dead) {
+	if(state != TCP_CLOSE) {
 		struct sock **skp;
 
 		if(state == TCP_LISTEN) {
@@ -358,6 +372,9 @@ static struct sock *tcp_v4_lookup_listener(u32 daddr, unsigned short hnum, int d
 	return result;
 }
 
+/* This still needs more verification before it is enabled for good. -DaveM */
+/* #define USE_QUICKSYNS */
+
 /* Sockets in TCP_CLOSE state are _always_ taken out of the hash, so
  * we need not check it for TCP lookups anymore, thanks Alexey. -DaveM
  */
@@ -366,29 +383,52 @@ static inline struct sock *__tcp_v4_lookup(struct tcphdr *th,
 {
 	unsigned short hnum = ntohs(dport);
 	struct sock *sk;
-	int hash = tcp_hashfn(daddr, hnum, saddr, sport);
+	int hash;
+
+#ifdef USE_QUICKSYNS
+	/* Incomming connection short-cut. */
+	if (th && th->syn == 1 && th->ack == 0)
+		goto listener_shortcut;
+#endif
+
+	/* Check TCP register quick cache first. */
+	sk = TCP4_RHASH(sport);
+	if(sk						&&
+	   sk->daddr		== saddr		&& /* remote address */
+	   sk->dummy_th.dest	== sport		&& /* remote port    */
+	   sk->num		== hnum			&& /* local port     */
+	   sk->rcv_saddr	== daddr		&& /* local address  */
+	   (!sk->bound_dev_if || sk->bound_dev_if == dif))
+		goto hit;
 
 	/* Optimize here for direct hit, only listening connections can
 	 * have wildcards anyways.  It is assumed that this code only
 	 * gets called from within NET_BH.
 	 */
-	for(sk = tcp_established_hash[hash]; sk; sk = sk->next)
+	hash = tcp_hashfn(daddr, hnum, saddr, sport);
+	for(sk = tcp_established_hash[hash]; sk; sk = sk->next) {
 		if(sk->daddr		== saddr		&& /* remote address */
 		   sk->dummy_th.dest	== sport		&& /* remote port    */
 		   sk->num		== hnum			&& /* local port     */
 		   sk->rcv_saddr	== daddr		&& /* local address  */
-		   (!sk->bound_dev_if || sk->bound_dev_if == dif))
+		   (!sk->bound_dev_if || sk->bound_dev_if == dif)) {
+			if (sk->state == TCP_ESTABLISHED)
+				TCP4_RHASH(sport) = sk;
 			goto hit; /* You sunk my battleship! */
-
+		}
+	}
 	/* Must check for a TIME_WAIT'er before going to listener hash. */
-	for(sk = tcp_established_hash[hash+(TCP_HTABLE_SIZE/2)]; sk; sk = sk->next)
+	for(sk = tcp_established_hash[hash+(TCP_HTABLE_SIZE/2)]; sk; sk = sk->next) {
 		if(sk->daddr		== saddr		&& /* remote address */
 		   sk->dummy_th.dest	== sport		&& /* remote port    */
 		   sk->num		== hnum			&& /* local port     */
 		   sk->rcv_saddr	== daddr		&& /* local address  */
 		   (!sk->bound_dev_if || sk->bound_dev_if == dif))
 			goto hit;
-
+	}
+#ifdef USE_QUICKSYNS
+listener_shortcut:
+#endif
 	sk = tcp_v4_lookup_listener(daddr, hnum, dif);
 hit:
 	return sk;
