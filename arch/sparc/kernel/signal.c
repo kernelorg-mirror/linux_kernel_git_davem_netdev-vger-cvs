@@ -1,4 +1,4 @@
-/*  $Id: signal.c,v 1.85 1998-09-25 01:08:47 davem Exp $
+/*  $Id: signal.c,v 1.86 1998-09-29 09:46:04 davem Exp $
  *  linux/arch/sparc/kernel/signal.c
  *
  *  Copyright (C) 1991, 1992  Linus Torvalds
@@ -499,7 +499,7 @@ sigsegv:
 }
 
 
-static inline ing
+static inline int
 save_fpu_state(struct pt_regs *regs, __siginfo_fpu_t *fpu)
 {
 	int err = 0;
@@ -872,6 +872,10 @@ asmlinkage int svr4_getcontext (svr4_ucontext_t *uc, struct pt_regs *regs)
 	 * we have already stuffed all of it with sync_user_stack
 	 */
 	return (err ? -EFAULT : 0);
+
+sigsegv_and_return:
+	lock_kernel();
+	do_exit(SIGSEGV);
 }
 
 /* Set the context for a svr4 application, this is Solaris way to sigreturn */

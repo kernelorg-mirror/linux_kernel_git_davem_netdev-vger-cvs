@@ -1,4 +1,4 @@
-/* $Id: debuglocks.c,v 1.2 1998-09-24 03:45:52 davem Exp $
+/* $Id: debuglocks.c,v 1.3 1998-09-29 09:46:22 davem Exp $
  * debuglocks.c: Debugging versions of SMP locking primitives.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -33,7 +33,15 @@ static inline void show(char *str, spinlock_t *lock, unsigned long caller)
 		lock, cpu, caller, lock->owner_pc & ~3, lock->owner_pc & 3);
 }
 
-static inline void show_rwlock(char *str, rwlock_t *lock, unsigned long caller)
+static inline void show_read(char *str, rwlock_t *lock, unsigned long caller)
+{
+	int cpu = smp_processor_id();
+
+	printk("%s(%p) CPU#%d stuck at %08lx, owner PC(%08lx):CPU(%lx)\n",str,
+		lock, cpu, caller, lock->owner_pc & ~3, lock->owner_pc & 3);
+}
+
+static inline void show_write(char *str, rwlock_t *lock, unsigned long caller)
 {
 	int cpu = smp_processor_id();
 
@@ -124,7 +132,7 @@ clock_again:
 	if(val) {
 		while(rw->lock & 0xff00) {
 			if (!--stuck) {
-				show(str, (spinlock_t *)rw, caller);
+				show_read(str, rw, caller);
 				stuck = INIT_STUCK;
 			}
 			barrier();
@@ -132,9 +140,9 @@ clock_again:
 		goto clock_again;
 	}
 	(*((unsigned short *)&rw->lock))++;
+	rw->reader_pc[cpu] = caller;
 	barrier();
 	(*(((unsigned short *)&rw->lock)+1)) = 0;
-	rw->reader_pc[cpu] = caller;
 }
 
 #undef INIT_STUCK
@@ -154,7 +162,7 @@ clock_again:
 	if(val) {
 		while(rw->lock & 0xff00) {
 			if (!--stuck) {
-				show(str, (spinlock_t *)rw, caller);
+				show_read(str, rw, caller);
 				stuck = INIT_STUCK;
 			}
 			barrier();
@@ -162,9 +170,9 @@ clock_again:
 		goto clock_again;
 	}
 	(*((unsigned short *)&rw->lock))--;
+	rw->reader_pc[cpu] = 0;
 	barrier();
 	(*(((unsigned char *)&rw->lock)+2))=0;
-	rw->reader_pc[cpu] = 0;
 }
 
 #undef INIT_STUCK
@@ -184,7 +192,7 @@ wlock_again:
 	if(val) {
 		while(rw->lock & 0xff) {
 			if (!--stuck) {
-				show_rwlock(str, rw, caller);
+				show_write(str, rw, caller);
 				stuck = INIT_STUCK;
 			}
 			barrier();
@@ -194,7 +202,7 @@ wlock_again:
 	rw->owner_pc = (cpu & 3) | (caller & ~3);
 	while(rw->lock & ~0xff) {
 		if (!--stuck) {
-			show_rwlock(str, rw, caller);
+			show_write(str, rw, caller);
 			stuck = INIT_STUCK;
 		}
 		barrier();
