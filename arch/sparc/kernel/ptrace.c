@@ -19,6 +19,8 @@
 #include <asm/pgtable.h>
 #include <asm/system.h>
 
+#define MAGIC_CONSTANT 0x80000000
+
 /* change a pid into a task struct. */
 static inline struct task_struct * get_task(int pid)
 {
@@ -356,7 +358,7 @@ static inline void read_sunos_user(struct pt_regs *regs, unsigned long offset,
 		v = cregs->u_regs[UREG_I6];
 		break;
 	case 924:
-		if(tsk->tss.flags & 0x80000000)
+		if(tsk->tss.flags & MAGIC_CONSTANT)
 			v = cregs->u_regs[UREG_G1];
 		else
 			v = 0;
@@ -859,7 +861,7 @@ asmlinkage void syscall_trace(void)
 		return;
 	current->exit_code = SIGTRAP;
 	current->state = TASK_STOPPED;
-	current->tss.flags ^= 0x80000000;
+	current->tss.flags ^= MAGIC_CONSTANT;
 	notify_parent(current);
 	schedule();
 	/*
