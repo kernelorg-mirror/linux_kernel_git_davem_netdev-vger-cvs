@@ -1,4 +1,4 @@
-/* $Id: sun4c.c,v 1.104 1996-07-27 17:56:37 ecd Exp $
+/* $Id: sun4c.c,v 1.105 1996-08-07 20:35:17 ecd Exp $
  * sun4c.c: Doing in software what should be done in hardware.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -16,6 +16,7 @@
 #include <asm/machines.h>
 #include <asm/memreg.h>
 #include <asm/processor.h>
+#include <asm/auxio.h>
 
 extern int num_segmaps, num_contexts;
 
@@ -229,9 +230,8 @@ static inline void sun4c_flush_page(unsigned long addr)
 /* The sun4c's do have an on chip store buffer.  And the way you
  * clear them out isn't so obvious.  The only way I can think of
  * to accomplish this is to read the current context register,
- * store the same value there, then do a bunch of nops for the
- * pipeline to clear itself completely.  This is only used for
- * dealing with memory errors, so it is not that critical.
+ * store the same value there, then read an external hardware
+ * register.
  */
 void sun4c_complete_all_stores(void)
 {
@@ -239,9 +239,7 @@ void sun4c_complete_all_stores(void)
 
 	_unused = sun4c_get_context();
 	sun4c_set_context(_unused);
-	nop(); nop(); nop(); nop();
-	nop(); nop(); nop(); nop();
-	/* Is that enough? */
+	_unused = *AUXREG;
 }
 
 /* Bootup utility functions. */
