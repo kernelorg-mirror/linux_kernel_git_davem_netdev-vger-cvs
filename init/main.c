@@ -97,7 +97,6 @@ extern void signals_init(void);
 extern void bdev_init(void);
 extern int init_pcmcia_ds(void);
 extern int usb_init(void);
-extern void filelock_init(void);
 
 extern void free_initmem(void);
 extern void filesystem_setup(void);
@@ -551,7 +550,6 @@ asmlinkage void __init start_kernel(void)
 	bdev_init();
 	inode_init(mempages);
 	file_table_init();
-	filelock_init();
 #if defined(CONFIG_SYSVIPC)
 	ipc_init();
 #endif

@@ -1,4 +1,4 @@
-#ident "$Id: cpuid.c,v 1.1 2000/05/27 00:49:34 davem Exp $"
+#ident "$Id$"
 /* ----------------------------------------------------------------------- *
  *   
  *   Copyright 2000 H. Peter Anvin - All Rights Reserved
