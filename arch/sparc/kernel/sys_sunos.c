@@ -1,4 +1,4 @@
-/* $Id: sys_sunos.c,v 1.60 1996-10-31 00:59:11 davem Exp $
+/* $Id: sys_sunos.c,v 1.61 1996-11-03 20:58:11 davem Exp $
  * sys_sunos.c: SunOS specific syscall compatibility support.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -129,6 +129,11 @@ asmlinkage int sunos_brk(unsigned long brk)
 	int freepages;
 	unsigned long rlim;
 	unsigned long newbrk, oldbrk;
+
+	if(sparc_cpu_model == sun4c) {
+		if(brk >= 0x20000000 && brk < 0xe0000000)
+			return current->mm->brk;
+	}
 
 	if (brk < current->mm->end_code)
 		return -ENOMEM;

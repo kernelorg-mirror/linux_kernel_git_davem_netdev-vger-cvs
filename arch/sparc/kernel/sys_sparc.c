@@ -1,4 +1,4 @@
-/* $Id: sys_sparc.c,v 1.24 1996-10-30 05:46:51 davem Exp $
+/* $Id: sys_sparc.c,v 1.25 1996-11-03 20:58:07 davem Exp $
  * linux/arch/sparc/kernel/sys_sparc.c
  *
  * This file contains various random system calls that
@@ -25,6 +25,17 @@
 asmlinkage unsigned long sys_getpagesize(void)
 {
 	return PAGE_SIZE; /* Possibly older binaries want 8192 on sun4's? */
+}
+
+extern asmlinkage unsigned long sys_brk(unsigned long brk);
+
+asmlinkage unsigned long sparc_brk(unsigned long brk)
+{
+	if(sparc_cpu_model == sun4c) {
+		if(brk >= 0x20000000 && brk < 0xe0000000)
+			return current->mm->brk;
+	}
+	return sys_brk(brk);
 }
 
 /*
