@@ -2009,9 +2009,8 @@ unsigned long con_init(unsigned long kmem_start)
 	if (serial_console) {
 		fg_console = 0;
 
-		/* Channel A is hardwired. */
-		rs_cons_hook(0, 0, 0);
-		rs_cons_hook(0, 1, 0);
+		rs_cons_hook(0, 0, serial_console);
+		rs_cons_hook(0, 1, serial_console);
 
 		return kmem_start;
 	}

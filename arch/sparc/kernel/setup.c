@@ -1,4 +1,4 @@
-/*  $Id: setup.c,v 1.62 1996-04-25 09:11:33 davem Exp $
+/*  $Id: setup.c,v 1.63 1996-05-10 14:11:37 davem Exp $
  *  linux/arch/sparc/kernel/setup.c
  *
  *  Copyright (C) 1995  David S. Miller (davem@caip.rutgers.edu)
@@ -314,8 +314,7 @@ void setup_arch(char **cmdline_p,
 		} else if (idev == PROMDEV_ITTYA && odev == PROMDEV_OTTYA) {
 			serial_console = 1;
 		} else if (idev == PROMDEV_ITTYB && odev == PROMDEV_OTTYB) {
-			prom_printf("Console on ttyb is not supported\n");
-			prom_halt();
+			serial_console = 2;
 		} else {
 			prom_printf("Inconsistent console\n");
 			prom_halt();

@@ -2143,10 +2143,15 @@ void unregister_serial(int line)
  * are addressed backwards, channel B is first, then channel A.
  */
 void
-rs_cons_hook(int chip, int out, int channel)
+rs_cons_hook(int chip, int out, int line)
 {
+	int channel;
+
 	if(chip)
 		panic("rs_cons_hook called with chip not zero");
+	if(line != 1 && line != 2)
+		panic("rs_cons_hook called with line not ttya or ttyb");
+	channel = line - 1;
 	if(!zs_chips[chip]) {
 		zs_chips[chip] = get_zs(chip);
 		/* Two channels per chip */
