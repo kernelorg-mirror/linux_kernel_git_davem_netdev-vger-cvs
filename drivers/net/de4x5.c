@@ -2046,7 +2046,12 @@ pci_probe(struct device *dev, u_long ioaddr))
 #ifdef __sparc_v9__
 	    iobase = pdev->base_address[0];
 #else
-	    pcibios_read_config_dword(pb, PCI_DEVICE, PCI_BASE_ADDRESS_0, &iobase);
+	    {
+		    unsigned int tmp;
+		    pcibios_read_config_dword(pb, PCI_DEVICE,
+					      PCI_BASE_ADDRESS_0, &tmp);
+		    iobase = tmp;
+	    }
 #endif
 	    iobase &= CBIO_MASK;
 
@@ -2054,7 +2059,12 @@ pci_probe(struct device *dev, u_long ioaddr))
 #ifdef __sparc_v9__
 	    irq = pdev->irq;
 #else
-	    pcibios_read_config_byte(pb, PCI_DEVICE, PCI_INTERRUPT_LINE, &irq);
+	    {
+		    unsigned char tmp;
+		    pcibios_read_config_byte(pb, PCI_DEVICE,
+					     PCI_INTERRUPT_LINE, &tmp);
+		    irq = tmp;
+	    }
 	    if ((irq == 0) || (irq == (u_char) 0xff))
 		    continue;
 #endif
