@@ -1,20 +1,36 @@
 #ifndef _ASMsparc_SIGCONTEXT_H
 #define _ASMsparc_SIGCONTEXT_H
 
-/* This is what SunOS does, so shall I. */
+#include <asm/ptrace.h>
 
+/* SunOS system call sigsyack() uses this arg. */
+struct sunos_sigstack {
+	unsigned long sig_sp;
+	int onstack_flag;
+};
+
+/* This is what SunOS does, so shall I. */
+#define SUNOS_MAXWIN   31
 struct sigcontext_struct {
-	unsigned long sigc_onstack;      /* state to restore */
-	unsigned long sigc_mask;         /* sigmask to restore */
-	unsigned long sigc_sp;           /* stack pointer */
-	unsigned long sigc_pc;           /* program counter */
-	unsigned long sigc_npc;          /* next program counter */
-	unsigned long sigc_psr;          /* for condition codes etc */
-	unsigned long sigc_g1;           /* XXX must guarentee this? XXX */
-	unsigned long sigc_o0;           /* XXX this too? XXX */
-	unsigned long sigc_oswins;       /* outstanding windows */
-	char *sigc_spbuf[8];             /* stack ptrs for each regwin buf */
-	unsigned long sigc_wbuf[8];      /* Windows to restore after signal */
+	int sigc_onstack;      /* state to restore */
+	int sigc_mask;         /* sigmask to restore */
+	int sigc_sp;           /* stack pointer */
+	int sigc_pc;           /* program counter */
+	int sigc_npc;          /* next program counter */
+	int sigc_psr;          /* for condition codes etc */
+	int sigc_g1;           /* XXX must guarentee this? XXX */
+	int sigc_o0;           /* XXX this too? XXX */
+
+	/* Now comes information regarding the users window set
+	 * at the time of the signal.
+	 */
+	int sigc_oswins;       /* outstanding windows */
+
+	/* stack ptrs for each regwin buf */
+	char *sigc_spbuf[SUNOS_MAXWIN];
+
+	/* Windows to restore after signal */
+	struct reg_window sigc_wbuf[SUNOS_MAXWIN];
 };
 
 #endif
