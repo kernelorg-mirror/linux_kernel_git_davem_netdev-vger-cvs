@@ -168,8 +168,7 @@ static unsigned int reject(struct sk_buff **pskb,
     		icmp_send(*pskb, ICMP_DEST_UNREACH, ICMP_HOST_ANO, 0);
     		break;
     	case IPT_ICMP_ECHOREPLY:
-		if (net_ratelimit())
-			printk("REJECT: ECHOREPLY no longer supported.\n");
+		printk("REJECT: ECHOREPLY no longer supported.\n");
 		break;
 	case IPT_TCP_RESET:
 		send_reset(*pskb, hooknum == NF_IP_LOCAL_IN);
