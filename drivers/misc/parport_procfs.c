@@ -110,9 +110,6 @@ static int devices_read_proc(char *page, char **start, off_t off,
 
 		len += sprintf(page+len, "%s", pd1->name);
 
-		if (pd1 == pp->lurker)
-			len += sprintf(page+len, " [LURK]");
-		
 		page[len++] = '\n';
 	}
 		

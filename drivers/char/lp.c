@@ -19,8 +19,7 @@
 /* This driver should, in theory, work with any parallel port that has an
  * appropriate low-level driver; all I/O is done through the parport
  * abstraction layer.  There is a performance penalty for this, but parallel
- * ports are comparitively low-speed devices anyway.  It should be possible
- * to eliminate or reduce this overhead in the common case, as well.
+ * ports are comparitively low-speed devices anyway.
  *
  * If this driver is built into the kernel, you can configure it using the
  * kernel command-line.  For example:
@@ -74,7 +73,6 @@
 #include <linux/malloc.h>
 #include <linux/fcntl.h>
 #include <linux/delay.h>
-#include <linux/init.h>
 
 #include <linux/parport.h>
 #include <linux/lp.h>
@@ -89,7 +87,7 @@
 struct lp_struct lp_table[LP_NO] =
 {
 	[0 ... LP_NO-1] = {NULL, 0, LP_INIT_CHAR, LP_INIT_TIME, LP_INIT_WAIT,
-			   NULL, NULL, 0, 0, 0, 0, {0}}
+			   NULL, 0, 0, 0, {0}}
 };
 
 /* Test if printer is ready (and optionally has no error conditions) */
@@ -110,16 +108,15 @@ static int lp_preempt(void *handle)
 {
        struct lp_struct *lps = (struct lp_struct *)handle;
 
-       /* Just remember that someone wants the port */
-       lps->should_relinquish = 1;
-
-       if (waitqueue_active (&lps->lp_wait_q))
-               wake_up_interruptible(&lps->lp_wait_q);
+       if (waitqueue_active (&lps->dev->wait_q))
+               wake_up_interruptible(&lps->dev->wait_q);
 
        /* Don't actually release the port now */
        return 1;
 }
 
+#define lp_parport_release(x)	do { parport_release(lp_table[(x)].dev); } while (0);
+#define lp_parport_claim(x)	do { parport_claim_or_block(lp_table[(x)].dev); } while (0);
 
 /* --- low-level port access ----------------------------------- */
 
@@ -127,13 +124,23 @@ static int lp_preempt(void *handle)
 #define r_str(x)	(parport_read_status(lp_table[(x)].dev->port))
 #define w_ctr(x,y)	do { parport_write_control(lp_table[(x)].dev->port, (y)); } while (0)
 #define w_dtr(x,y)	do { parport_write_data(lp_table[(x)].dev->port, (y)); } while (0)
-#define lp_parport_release(x)	do { parport_release(lp_table[(x)].dev); } while (0);
-#define lp_parport_claim(x)	do { parport_claim_or_block(lp_table[(x)].dev); } while (0);
 
-static __inline__ void lp_schedule (int minor)
+static __inline__ void lp_yield (int minor)
 {
 	if (parport_yield (lp_table[minor].dev, 1) == 1 && need_resched)
 		schedule ();
+}
+
+static __inline__ void lp_schedule(int minor)
+{
+	struct pardevice *dev = lp_table[minor].dev;
+	register unsigned long int timeslip = (jiffies - dev->time);
+	if ((timeslip > dev->timeslice) && (dev->port->waithead != NULL)) {
+		lp_parport_release(minor);
+		schedule ();
+		lp_parport_claim(minor);
+	} else
+		schedule();
 }
 
 static int lp_reset(int minor)
@@ -148,12 +155,6 @@ static int lp_reset(int minor)
 	return retval;
 }
 
-static inline int must_use_polling(int minor)
-{
-	return lp_table[minor].dev->port->irq == PARPORT_IRQ_NONE ||
-                      lp_table[minor].dev->port->devices->next;
-}
-
 static inline int lp_char(char lpchar, int minor)
 {
 	int status;
@@ -164,7 +165,7 @@ static inline int lp_char(char lpchar, int minor)
 	do {
 		status = r_str (minor);
 		count++;
-		lp_schedule (minor);
+		lp_yield(minor);
 	} while (!LP_READY(minor, status) && count < LP_CHAR(minor));
 
 	if (count == LP_CHAR(minor))
@@ -211,18 +212,18 @@ static void lp_interrupt(int irq, void *dev_id, struct pt_regs *regs)
 {
 	struct lp_struct *lp_dev = (struct lp_struct *) dev_id;
 
-	if (waitqueue_active (&lp_dev->lp_wait_q))
-		wake_up_interruptible(&lp_dev->lp_wait_q);
+	if (waitqueue_active (&lp_dev->dev->wait_q))
+		wake_up_interruptible(&lp_dev->dev->wait_q);
 }
-
-#define LP_POLLING(minor) lp_table[minor].dev->port->irq == PARPORT_IRQ_NONE
 
 static void lp_error(int minor)
 {
-	if (LP_POLLING(minor)) {
+	if (LP_POLLING(minor) || LP_PREEMPTED(minor)) {
 		current->state = TASK_INTERRUPTIBLE;
 		current->timeout = jiffies + LP_TIMEOUT_POLLED;
-		lp_schedule (minor);
+		lp_parport_release(minor);
+		schedule();
+		lp_parport_claim(minor);
 	}
 }
 
@@ -288,7 +289,7 @@ static inline int lp_write_buf(unsigned int minor, const char *buf, int count)
 					lp_schedule (minor);
 				} else {
 					cli();
-					if (lp_table[minor].should_relinquish) {
+					if (LP_PREEMPTED(minor)) {
 						sti();
 						goto lp_polling;
 					}
@@ -302,7 +303,7 @@ static inline int lp_write_buf(unsigned int minor, const char *buf, int count)
 						continue;
 					}
 					current->timeout = jiffies + LP_TIMEOUT_INTERRUPT;
-					interruptible_sleep_on(&lp->lp_wait_q);
+					interruptible_sleep_on(&lp->dev->wait_q);
 					w_ctr(minor, LP_PSELECP | LP_PINITP);
 					sti();
 					if (lp_check_status(minor))
@@ -516,7 +517,6 @@ static int lp_release(struct inode * inode, struct file * file)
 	return 0;
 }
 
-
 static int lp_ioctl(struct inode *inode, struct file *file,
 		    unsigned int cmd, unsigned long arg)
 {
@@ -681,7 +681,6 @@ int lp_register(int nr, struct parport *port)
 	if (lp_table[nr].dev == NULL)
 		return 1;
 	lp_table[nr].flags |= LP_EXIST;
-	init_waitqueue (&lp_table[nr].lp_wait_q);
 
 	if (reset)
 		lp_reset(nr);

@@ -109,12 +109,10 @@ struct lp_struct {
 	unsigned int chars;
 	unsigned int time;
 	unsigned int wait;
-	struct wait_queue *lp_wait_q;
 	char *lp_buffer;
 	unsigned int lastcall;
 	unsigned int runchars;
 	unsigned int waittime;
-	unsigned int should_relinquish;
 	struct lp_stats stats;
 };
 
@@ -160,6 +158,9 @@ struct lp_struct {
  * It is used only in the lp_init() and lp_reset() routine.
  */
 #define LP_DELAY 	50
+
+#define LP_POLLING(minor) (lp_table[(minor)].dev->port->irq == PARPORT_IRQ_NONE)
+#define LP_PREEMPTED(minor) (lp_table[(minor)].dev->port->waithead != NULL)
 
 /*
  * function prototypes
