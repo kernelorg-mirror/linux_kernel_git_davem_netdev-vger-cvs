@@ -53,12 +53,6 @@ message similar to:
 
 	parport0: Printer, BJC-210 (Canon)
 
-Additionally, if you use kerneld, you can add to /etc/conf.modules the
-following lines, to have the probe happen automatically:
-
-	post-install parport modprobe parport_probe
-	pre-remove parport modprobe -r parport_probe
-
 Parport, but not as modules
 ===========================
 
