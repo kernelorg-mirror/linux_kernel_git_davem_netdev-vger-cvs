@@ -19,6 +19,7 @@
  * Code split, Dave Redman, May/96
  * Be more VT change friendly, May/96, miguel.
  * Support for hw cursor and graphics acceleration, Jun/96, jj.
+ * Added TurboGX+ detection (cgthree+), Aug/96, Iain Lea (iain@sbs.de)
  * 
  * This file contains the frame buffer device drivers.
  * Each driver is kept together in case we would like to
@@ -620,7 +621,7 @@ get_phys (uint addr)
 
 
 static char *known_cards [] = {
-	"cgsix", "cgthree", "bwtwo", "SUNW,tcx", "cgfourteen", 0
+	"cgsix", "cgthree", "cgthree+", "bwtwo", "SUNW,tcx", "cgfourteen", 0
 };
 
 static int
@@ -696,6 +697,11 @@ sparc_console_probe(void)
 					fbbase = (uint) sbdp->reg_addrs [0].phys_addr;
 					fbiospace = sbdp->reg_addrs[0].which_io;
 					break;
+				} else if(!strncmp(sbdp->prom_name, "cgthree+", 8)) {
+					con_type = FBTYPE_SUNFAST_COLOR;
+					fbbase = (uint) sbdp->reg_addrs [0].phys_addr;
+					fbiospace = sbdp->reg_addrs[0].which_io;
+					break;
 				} else if(!strncmp(sbdp->prom_name, "cgthree", 7)) {
 					con_type = FBTYPE_SUN3COLOR;
 					fbbase = (uint) sbdp->reg_addrs [0].phys_addr;
@@ -755,6 +761,8 @@ sparc_console_probe(void)
 				}
 			}
 			if(!strncmp(con_name, "cgsix", sizeof (con_name))) {
+				con_type = FBTYPE_SUNFAST_COLOR;
+			} else if(!strncmp(con_name, "cgthree+", sizeof (con_name))) {
 				con_type = FBTYPE_SUNFAST_COLOR;
 			} else if(!strncmp(con_name, "cgthree", sizeof (con_name))) {
 				con_type = FBTYPE_SUN3COLOR;
