@@ -39,7 +39,7 @@ static inline int devhash(kdev_t x)
 }
 
 DEF_HASH(static inline,dev,MAX_DEV_HASH,struct io_device,_i.ptrs,
-	 kdev_t,dev,STDCMP,STDEQ,devhash)
+	 kdev_t,dev,STDEQ,devhash)
 
 static struct dev_table dev_table;
 
@@ -382,9 +382,9 @@ void end_requests(struct io_request * list[], int nr)
 void io_init(void)
 {
 	io_source_simp = simp_create("io_source", sizeof(struct io_source),
-				     0, NULL, NULL, NULL);
+				     NULL, NULL, NULL);
 	io_queue_simp = simp_create("io_queue", sizeof(struct io_queue),
-				     0, NULL, NULL, NULL);
+				     NULL, NULL, NULL);
 }
 
 /*************************************************************************/

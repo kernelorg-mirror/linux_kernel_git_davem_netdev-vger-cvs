@@ -153,6 +153,11 @@ LINKAGE TYPE * find_##NAME##_hash_fuzzy(struct NAME##_table * tbl, KEYTYPE pos)\
 	return NULL;\
 }
 
+/*************************************************************************/
+
+/* This version is without fuzzy retrieval and is therefore generally
+ * faster
+ */
 #define DEF_HASH_STRUCTS(NAME,HASHSIZE,TYPE) \
 \
 struct NAME##_table {\
@@ -165,54 +170,101 @@ struct NAME##_ptrs {\
 	TYPE * prev_hash;\
 };
 
-#define DEF_HASH(LINKAGE,NAME,HASHSIZE,TYPE,PTRS,KEYTYPE,KEY,KEYCMP,KEYEQ,HASHFN)\
+#define DEF_HASH(LINKAGE,NAME,HASHSIZE,TYPE,PTRS,KEYTYPE,KEY,KEYEQ,HASHFN)\
+\
+DEF_INSERT(NAME,TYPE,PTRS.next_hash,PTRS.prev_hash)\
 \
 LINKAGE void insert_##NAME##_hash(struct NAME##_table * tbl, TYPE * elem)\
 {\
 	int ix = HASHFN(elem->KEY);\
 	TYPE ** base = &tbl->hashtable[ix];\
-	TYPE * ptr = *base;\
-	TYPE * prev = NULL;\
 \
 	tbl->nr_entries++;\
-	while(ptr && KEYCMP(ptr->KEY, elem->KEY)) {\
-		base = &ptr->PTRS.next_hash;\
-		prev = ptr;\
-		ptr = *base;\
-	}\
-	elem->PTRS.next_hash = ptr;\
-	elem->PTRS.prev_hash = prev;\
-	if(ptr) {\
-		ptr->PTRS.prev_hash = elem;\
-	}\
-	*base = elem;\
+        insert_##NAME(base, elem);\
 }\
+\
+DEF_REMOVE(NAME,TYPE,PTRS.next_hash,PTRS.prev_hash)\
 \
 LINKAGE void remove_##NAME##_hash(struct NAME##_table * tbl, TYPE * elem)\
 {\
-	TYPE * next = elem->PTRS.next_hash;\
-	TYPE * prev = elem->PTRS.prev_hash;\
+	int ix = HASHFN(elem->KEY);\
+	TYPE ** base = &tbl->hashtable[ix];\
 \
 	tbl->nr_entries--;\
-	if(next)\
-		next->PTRS.prev_hash = prev;\
-	if(prev)\
-		prev->PTRS.next_hash = next;\
-	else {\
-		int ix = HASHFN(elem->KEY);\
-		tbl->hashtable[ix] = next;\
-	}\
+        remove_##NAME(base, elem);\
 }\
 \
 LINKAGE TYPE * find_##NAME##_hash(struct NAME##_table * tbl, KEYTYPE pos)\
 {\
 	int ix = hashfn(pos);\
 	TYPE * ptr = tbl->hashtable[ix];\
-	while(ptr && KEYCMP(ptr->KEY, pos))\
+        if(ptr) {\
+		TYPE * stop = ptr;\
+		do {\
+			if(KEYEQ(ptr->KEY, pos))\
+				return ptr;\
+			ptr = ptr->PTRS.next_hash;\
+		} while(ptr != stop);\
+	}\
+	return NULL;\
+}
+
+/*************************************************************************/
+
+/* This version should be even faster, but uses doubled space in the
+ * hashtable due to blind elements. For large hashtables with low
+ * collisions, the former version may be faster due to lower cache
+ * pollution, otherwise this version should be faster. 
+ * Try it out ;-)
+ */
+#define DEF_BLIND_HASH_STRUCTS(NAME,HASHSIZE,TYPE) \
+\
+DEF_BLIND_STRUCTS(NAME,TYPE)\
+\
+struct NAME##_table {\
+	NAME##_anchor hashtable[HASHSIZE];\
+	int nr_entries;\
+};
+
+#define DEF_BLIND_HASH(LINKAGE,NAME,HASHSIZE,TYPE,PTRS,KEYTYPE,KEY,KEYEQ,HASHFN)\
+\
+DEF_BLIND(NAME,TYPE,PTRS)\
+\
+LINKAGE void init_##NAME##_hash(struct NAME##_table * tbl)\
+{\
+	int i;\
+	for(i = 0; i < HASHSIZE; i++) {\
+		init_##NAME##_anchor(&tbl->hashtable[i]);\
+	}\
+}\
+\
+LINKAGE void insert_##NAME##_hash(struct NAME##_table * tbl, TYPE * elem)\
+{\
+	int ix = HASHFN(elem->KEY);\
+	TYPE ** base = &tbl->hashtable[ix];\
+\
+	tbl->nr_entries++;\
+        insert_##NAME(base, elem);\
+}\
+\
+LINKAGE void remove_##NAME##_hash(TYPE * elem)\
+{\
+	tbl->nr_entries--;\
+        remove_##NAME(elem);\
+}\
+\
+LINKAGE TYPE * find_##NAME##_hash(struct NAME##_table * tbl, KEYTYPE pos)\
+{\
+	int ix = hashfn(pos);\
+	struct NAME##_anchor * base = &tbl->hashtable[ix];\
+	TYPE * ptr = base->first;\
+	TYPE * stop = blind_##NAME(base);\
+	while(ptr != stop) {\
+		if(KEYCMP(ptr->KEY, pos))\
+			return ptr;\
 		ptr = ptr->PTRS.next_hash;\
-	if(ptr && !KEYEQ(ptr->KEY, pos))\
-		ptr = NULL;\
-	return ptr;\
+	}\
+	return NULL;\
 }
 
 #endif

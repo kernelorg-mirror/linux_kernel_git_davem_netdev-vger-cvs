@@ -207,7 +207,6 @@ static void alloc_header(struct simp * simp)
 	simp->usable_list = hdr;
 }
 
-
 /* current x86 memcpy() is horribly moving around registers for nothing,
  * is doing unnecessary work if the size is dividable by a power-of-two,
  * and it clobbers way too many registers.
