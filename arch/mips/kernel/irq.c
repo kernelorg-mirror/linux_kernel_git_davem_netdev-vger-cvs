@@ -1,4 +1,4 @@
-/* $Id: irq.c,v 1.14 1998/10/26 19:58:22 davem Exp $
+/* $Id: irq.c,v 1.13 1998/05/28 03:17:55 ralf Exp $
  *
  * This file is subject to the terms and conditions of the GNU General Public
  * License.  See the file "COPYING" in the main directory of this archive

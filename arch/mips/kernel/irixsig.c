@@ -3,7 +3,7 @@
  *
  * Copyright (C) 1996 David S. Miller (dm@engr.sgi.com)
  *
- * $Id: irixsig.c,v 1.9 1998/10/26 19:58:21 davem Exp $
+ * $Id: irixsig.c,v 1.11 1998/03/26 07:39:09 ralf Exp $
  */
 
 #include <linux/kernel.h>

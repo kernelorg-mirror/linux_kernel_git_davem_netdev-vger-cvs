@@ -1,4 +1,4 @@
-/* $Id: setup.c,v 1.7 1998/10/26 19:58:49 davem Exp $
+/* $Id: setup.c,v 1.13 1998/09/16 22:50:46 ralf Exp $
  *
  * setup.c: SGI specific setup, including init of the feature struct.
  *

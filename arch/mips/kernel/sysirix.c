@@ -1,4 +1,4 @@
-/* $Id: sysirix.c,v 1.11 1998/10/26 19:58:32 davem Exp $
+/* $Id: sysirix.c,v 1.12 1998/08/17 10:16:27 ralf Exp $
  *
  * sysirix.c: IRIX system call emulation.
  *
