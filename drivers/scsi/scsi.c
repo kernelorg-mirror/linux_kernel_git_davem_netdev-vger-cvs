@@ -1976,6 +1976,7 @@ static void scsi_unregister_host(Scsi_Host_Template * tpnt)
 	struct Scsi_Host *sh1;
 	struct Scsi_Host *shpnt;
 	char name[10];	/* host_no>=10^9? I don't think so. */
+        int orig_present;
 
 	/*
 	 * First verify that this host adapter is completely free with no pending
@@ -2109,6 +2110,7 @@ static void scsi_unregister_host(Scsi_Host_Template * tpnt)
 	 * that were detected */
 
 	pcount0 = next_scsi_host;
+        orig_present = tpnt->present;
 	for (shpnt = scsi_hostlist; shpnt; shpnt = sh1) {
 		sh1 = shpnt->next;
 		if (shpnt->hostt != tpnt)
@@ -2155,8 +2157,11 @@ static void scsi_unregister_host(Scsi_Host_Template * tpnt)
 	       (scsi_memory_upper_value - scsi_init_memory_start) / 1024);
 #endif
 
-	/* Remove it from the linked list and /proc */
-	if (tpnt->present) {
+	/* Remove it from the linked list and /proc, but only if
+         * any hosts were registered to begin with _and_ we were
+         * able to remove all of them above.
+         */
+	if (orig_present && !tpnt->present) {
 		Scsi_Host_Template **SHTp = &scsi_hosts;
 		Scsi_Host_Template *SHT;
 
