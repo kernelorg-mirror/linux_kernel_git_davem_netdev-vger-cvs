@@ -56,6 +56,8 @@
 #include <linux/init.h>
 #include <linux/pci.h>
 #include <linux/nvram.h>
+#include <linux/kd.h>
+#include <linux/vt_kern.h>
 
 #ifdef CONFIG_FB_COMPAT_XPMAC
 #include <asm/vc_ioctl.h>
@@ -206,6 +208,12 @@ struct fb_info_aty {
     u8 dac_type;
     u8 clk_type;
     u8 mem_refresh_rate;
+#ifdef __sparc__
+    u8 open;
+    u8 mmaped;
+    int vtconsole;
+    int consolecnt;
+#endif
 };
 
 
@@ -728,6 +736,11 @@ aty_set_cursor_color(struct fb_info_aty *fb, u8 *pixel,
 	if (!c)
 		return;
 
+#ifdef __sparc__
+	if (fb->mmaped && currcon == fb->vtconsole)
+		return;
+#endif
+
 	for (i = 0; i < 2; i++) {
 		c->color[i] =  (u32)red[i] << 24;
 		c->color[i] |= (u32)green[i] << 16;
@@ -738,7 +751,6 @@ aty_set_cursor_color(struct fb_info_aty *fb, u8 *pixel,
 	wait_for_fifo(2, fb);
 	aty_st_le32(CUR_CLR0, c->color[0], fb);
 	aty_st_le32(CUR_CLR1, c->color[1], fb);
-	wait_for_idle(fb);
 }
 
 static void
@@ -750,6 +762,11 @@ aty_set_cursor_shape(struct fb_info_aty *fb)
 
 	if (!c)
 		return;
+
+#ifdef __sparc__
+	if (fb->mmaped && currcon == fb->vtconsole)
+		return;
+#endif
 
 	ram = (u8 *)(fb->frame_buffer + c->offset);
 
@@ -779,6 +796,11 @@ aty_set_cursor(struct fb_info_aty *fb)
 
 	if (!c)
 		return;
+
+#ifdef __sparc__
+	if (fb->mmaped && currcon == fb->vtconsole)
+		return;
+#endif
 
 	if (c->on) {
 		x = c->pos.x - c->hot.x;
@@ -810,7 +832,6 @@ aty_set_cursor(struct fb_info_aty *fb)
 			    aty_ld_le32(GEN_TEST_CNTL, fb) & ~HWCURSOR_ENABLE,
 			    fb);
 	}
-	wait_for_idle(fb);
 }
 
 static void
@@ -843,6 +864,11 @@ atyfb_cursor(struct display *d, int mode, int x, int y)
 
 	if (!c)
 		return;
+
+#ifdef __sparc__
+	if (fb->mmaped && currcon == fb->vtconsole)
+		return;
+#endif
 
 	x *= d->fontwidth;
 	y *= d->fontheight;
@@ -1767,15 +1793,38 @@ static void set_off_pitch(struct atyfb_par *par,
 static int atyfb_open(struct fb_info *info, int user)
 
 {
-    /*
-     *  Nothing, only a usage count for the moment
-     */
+#ifdef __sparc__
+    struct fb_info_aty *fb = (struct fb_info_aty *)info;
+
+    if (user) {
+	if (fb->open)
+	    return -EBUSY;
+	fb->mmaped = 0;
+	fb->open = 1;
+	fb->vtconsole = -1;
+    } else {
+	fb->consolecnt++;
+    }
+#endif
     MOD_INC_USE_COUNT;
     return(0);
 }
 
 static int atyfb_release(struct fb_info *info, int user)
 {
+#ifdef __sparc__
+    struct fb_info_aty *fb = (struct fb_info_aty *)info;
+
+    if (user) {
+	if (fb->vtconsole != -1)
+	    vt_cons[fb->vtconsole]->vc_mode = KD_TEXT;
+	fb->open = 0;
+	fb->mmaped = 0;
+	fb->vtconsole = -1;
+    } else {
+	fb->consolecnt--;
+    }
+#endif
     MOD_DEC_USE_COUNT;
     return(0);
 }
@@ -2174,6 +2223,18 @@ static int atyfb_mmap(struct fb_info *info, struct file *file,
 	vma->vm_file = file;
 	file->f_count++;
 	vma->vm_flags |= VM_IO;
+
+	if (!fb->mmaped) {
+		int lastconsole = 0;
+
+		if (info->display_fg)
+			lastconsole = info->display_fg->vc_num;
+		fb->mmaped = 1;
+		if (fb->consolecnt && fb_display[lastconsole].fb_info == info) {
+			fb->vtconsole = lastconsole;
+			vt_cons[lastconsole]->vc_mode = KD_GRAPHICS;
+		}
+	}
 	return 0;
 }
 #endif /* __sparc__ */
@@ -2855,11 +2916,20 @@ static int atyfbcon_switch(int con, struct fb_info *fb)
     if (fb_display[currcon].cmap.len)
 	fb_get_cmap(&fb_display[currcon].cmap, &fb_display[currcon].var, 1,
 		    atyfb_getcolreg, fb);
+
+    /* Erase HW Cursor */
+    if (info->cursor)
+	atyfb_cursor(&fb_display[currcon], CM_ERASE,
+		     info->cursor->pos.x, info->cursor->pos.y);
+
     currcon = con;
+
     atyfb_decode_var(&fb_display[con].var, &par, info);
     atyfb_set_par(&par, info);
+
     /* Install new colormap */
     do_install_cmap(con, fb);
+
     /* Install hw cursor */
     if (info->cursor) {
 	aty_set_cursor_color(info, cursor_pixel_map, cursor_color_map,
@@ -3087,6 +3157,13 @@ static inline void aty_rectfill(int dstx, int dsty, u_int width, u_int height,
 static void fbcon_aty_bmove(struct display *p, int sy, int sx, int dy, int dx,
 			    int height, int width)
 {
+#ifdef __sparc__
+    struct fb_info_aty *fb = (struct fb_info_aty *)(p->fb_info);
+
+    if (fb->mmaped && currcon == fb->vtconsole)
+	return;
+#endif
+
     sx *= p->fontwidth;
     sy *= p->fontheight;
     dx *= p->fontwidth;
@@ -3101,7 +3178,15 @@ static void fbcon_aty_bmove(struct display *p, int sy, int sx, int dy, int dx,
 static void fbcon_aty_clear(struct vc_data *conp, struct display *p, int sy,
 			    int sx, int height, int width)
 {
-    u32 bgx = attr_bgcol_ec(p, conp);
+    u32 bgx;
+#ifdef __sparc__
+    struct fb_info_aty *fb = (struct fb_info_aty *)(p->fb_info);
+
+    if (fb->mmaped && currcon == fb->vtconsole)
+	return;
+#endif
+
+    bgx = attr_bgcol_ec(p, conp);
     bgx |= (bgx << 8);
     bgx |= (bgx << 16);
 
@@ -3118,6 +3203,13 @@ static void fbcon_aty_clear(struct vc_data *conp, struct display *p, int sy,
 static void fbcon_aty8_putc(struct vc_data *conp, struct display *p, int c,
 			    int yy, int xx)
 {
+#ifdef __sparc__
+    struct fb_info_aty *fb = (struct fb_info_aty *)(p->fb_info);
+
+    if (fb->mmaped && currcon == fb->vtconsole)
+	return;
+#endif
+
     wait_for_idle((struct fb_info_aty *)p->fb_info);
     fbcon_cfb8_putc(conp, p, c, yy, xx);
 }
@@ -3126,6 +3218,13 @@ static void fbcon_aty8_putcs(struct vc_data *conp, struct display *p,
 			     const unsigned short *s, int count, int yy,
 			     int xx)
 {
+#ifdef __sparc__
+    struct fb_info_aty *fb = (struct fb_info_aty *)(p->fb_info);
+
+    if (fb->mmaped && currcon == fb->vtconsole)
+	return;
+#endif
+
     wait_for_idle((struct fb_info_aty *)p->fb_info);
     fbcon_cfb8_putcs(conp, p, s, count, yy, xx);
 }
@@ -3141,6 +3240,13 @@ static struct display_switch fbcon_aty8 = {
 static void fbcon_aty16_putc(struct vc_data *conp, struct display *p, int c,
 			     int yy, int xx)
 {
+#ifdef __sparc__
+    struct fb_info_aty *fb = (struct fb_info_aty *)(p->fb_info);
+
+    if (fb->mmaped && currcon == fb->vtconsole)
+	return;
+#endif
+
     wait_for_idle((struct fb_info_aty *)p->fb_info);
     fbcon_cfb16_putc(conp, p, c, yy, xx);
 }
@@ -3149,6 +3255,13 @@ static void fbcon_aty16_putcs(struct vc_data *conp, struct display *p,
 			      const unsigned short *s, int count, int yy,
 			      int xx)
 {
+#ifdef __sparc__
+    struct fb_info_aty *fb = (struct fb_info_aty *)(p->fb_info);
+
+    if (fb->mmaped && currcon == fb->vtconsole)
+	return;
+#endif
+
     wait_for_idle((struct fb_info_aty *)p->fb_info);
     fbcon_cfb16_putcs(conp, p, s, count, yy, xx);
 }
@@ -3164,6 +3277,13 @@ static struct display_switch fbcon_aty16 = {
 static void fbcon_aty24_putc(struct vc_data *conp, struct display *p, int c,
 			     int yy, int xx)
 {
+#ifdef __sparc__
+    struct fb_info_aty *fb = (struct fb_info_aty *)(p->fb_info);
+
+    if (fb->mmaped && currcon == fb->vtconsole)
+	return;
+#endif
+
     wait_for_idle((struct fb_info_aty *)p->fb_info);
     fbcon_cfb24_putc(conp, p, c, yy, xx);
 }
@@ -3172,6 +3292,13 @@ static void fbcon_aty24_putcs(struct vc_data *conp, struct display *p,
 			      const unsigned short *s, int count, int yy,
 			      int xx)
 {
+#ifdef __sparc__
+    struct fb_info_aty *fb = (struct fb_info_aty *)(p->fb_info);
+
+    if (fb->mmaped && currcon == fb->vtconsole)
+	return;
+#endif
+
     wait_for_idle((struct fb_info_aty *)p->fb_info);
     fbcon_cfb24_putcs(conp, p, s, count, yy, xx);
 }
@@ -3187,6 +3314,13 @@ static struct display_switch fbcon_aty24 = {
 static void fbcon_aty32_putc(struct vc_data *conp, struct display *p, int c,
 			     int yy, int xx)
 {
+#ifdef __sparc__
+    struct fb_info_aty *fb = (struct fb_info_aty *)(p->fb_info);
+
+    if (fb->mmaped && currcon == fb->vtconsole)
+	return;
+#endif
+
     wait_for_idle((struct fb_info_aty *)p->fb_info);
     fbcon_cfb32_putc(conp, p, c, yy, xx);
 }
@@ -3195,6 +3329,13 @@ static void fbcon_aty32_putcs(struct vc_data *conp, struct display *p,
 			      const unsigned short *s, int count, int yy,
 			      int xx)
 {
+#ifdef __sparc__
+    struct fb_info_aty *fb = (struct fb_info_aty *)(p->fb_info);
+
+    if (fb->mmaped && currcon == fb->vtconsole)
+	return;
+#endif
+
     wait_for_idle((struct fb_info_aty *)p->fb_info);
     fbcon_cfb32_putcs(conp, p, s, count, yy, xx);
 }
