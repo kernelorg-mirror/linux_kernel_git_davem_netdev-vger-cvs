@@ -1,7 +1,7 @@
 /*
  *  arch/ppc/kernel/head.S
  *
- *  $Id: head.S,v 1.117 1999/01/22 02:56:32 cort Exp $
+ *  $Id: head.S,v 1.118 1999/02/02 04:48:34 paulus Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -1361,12 +1361,6 @@ found_empty:
 found_slot:
 	stw	r6,4(r3)
 	SYNC
-/*
- * These nop's seem to be necessary to avoid getting a machine
- * check on the rfi on 601 processors.
- */
-	nop
-	nop
 
 #else /* __SMP__ */
 /*
@@ -1440,6 +1434,11 @@ found_slot:
 	REST_2GPRS(22, r21)
 	lwz	r21,GPR21(r21)
 	SYNC
+/*
+ * On the 601 processor, it seems that the bottom 4 bits of the address
+ * of this rfi instruction need to be 0 or 4, not 8 or 0xc, otherwise
+ * we get a machine check.  (Don't ask me why :-)  - paulus.
+ */
 	rfi
 	
 hash_page_out:
