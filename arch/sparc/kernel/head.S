@@ -114,6 +114,10 @@ sun4e_notsup:
         .asciz  "Sparc-Linux sun4e support does not exist\n\n"
 	.align 4
 
+sun4u_notsup:
+        .asciz  "Sparc-Linux sun4u support does not exist\n\n"
+	.align 4
+
 /* Ok, things start to get interesting. We get linked such that 'start'
  * is the entry symbol. However, it is real low in kernel address space
  * and as such a nifty place to place the trap table. We achieve this goal
@@ -160,12 +164,12 @@ t_bins:	TRAP_ENTRY(0x2, bad_instruction)     /* Illegal Instruction           */
 t_pins:	TRAP_ENTRY(0x3, bad_instruction)     /* Privileged Instruction        */
 t_fpd:	TRAP_ENTRY(0x4, fpd_trap_handler)    /* Floating Point Disabled       */
 t_wovf:	TRAP_ENTRY(0x5, spill_window_entry)  /* Window Overflow               */
-t_tunf:	TRAP_ENTRY(0x6, fill_window_entry)   /* Window Underflow              */
+t_wunf:	TRAP_ENTRY(0x6, fill_window_entry)   /* Window Underflow              */
 t_mna:	TRAP_ENTRY(0x7, mna_handler)         /* Memory Address Not Aligned    */
 t_fpe:	TRAP_ENTRY(0x8, fpe_trap_handler)    /* Floating Point Exception      */
 t_dflt:	TRAP_ENTRY(0x9, sparc_data_fault)    /* Data Miss Exception           */
 t_tio:	TRAP_ENTRY(0xa, do_tag_overflow)     /* Tagged Instruction Ovrflw     */
-t_wdog:	TRAP_ENTRY(0xb, do_watchpoint)       /* Watchpoint Detected           */
+t_wpt:	TRAP_ENTRY(0xb, do_watchpoint)       /* Watchpoint Detected           */
 t_badc:	TRAP_ENTRY(0xc, bad_trap_handler)    /* Undefined...                  */
 t_badd:	TRAP_ENTRY(0xd, bad_trap_handler)    /* Undefined...                  */
 t_bade:	TRAP_ENTRY(0xe, bad_trap_handler)    /* Undefined...                  */
@@ -186,19 +190,19 @@ t_irq12:TRAP_ENTRY_INTERRUPT(12)             /* IRQ Zilog serial chip         */
 t_irq13:TRAP_ENTRY_INTERRUPT(13)             /* IRQ Audio Intr.               */
 t_irq14:TRAP_ENTRY_INTERRUPT(14)             /* IRQ Timer #2                  */
 t_nmi:	NMI_TRAP                             /* Level 15 (NMI)                */
-t_bad20:TRAP_ENTRY(0x20, do_reg_access)      /* General Register Access Error */
-t_bad21:TRAP_ENTRY(0x21, do_iacc_error)      /* Instruction Access Error      */
+t_racc:	TRAP_ENTRY(0x20, do_reg_access)      /* General Register Access Error */
+t_iacce:TRAP_ENTRY(0x21, do_iacc_error)      /* Instruction Access Error      */
 t_bad22:TRAP_ENTRY(0x22, bad_trap_handler)   /* Undefined...                  */
 t_bad23:TRAP_ENTRY(0x23, bad_trap_handler)   /* Undefined...                  */
-t_bad24:TRAP_ENTRY(0x24, do_cp_disabled)     /* Co-Processor Disabled         */
-t_bad25:TRAP_ENTRY(0x25, do_bad_flush)       /* Unimplemented FLUSH inst.     */
+t_cpdis:TRAP_ENTRY(0x24, do_cp_disabled)     /* Co-Processor Disabled         */
+t_uflsh:TRAP_ENTRY(0x25, do_bad_flush)       /* Unimplemented FLUSH inst.     */
 t_bad26:TRAP_ENTRY(0x26, bad_trap_handler)   /* Undefined...                  */
 t_bad27:TRAP_ENTRY(0x27, bad_trap_handler)   /* Undefined...                  */
-t_bad28:TRAP_ENTRY(0x28, do_cp_exception)    /* Co-Processor Exception        */
-t_bad29:TRAP_ENTRY(0x29, do_dacc_error)      /* Data Access Error             */
-t_bad2a:TRAP_ENTRY(0x2a, do_hw_divzero)      /* Division by zero, you lose... */
-t_bad2b:TRAP_ENTRY(0x2b, do_dstore_err)      /* Data Store Error              */
-t_bad2c:TRAP_ENTRY(0x2c, do_dacc_mmu_miss)   /* Data Access MMU-Miss          */
+t_cpexc:TRAP_ENTRY(0x28, do_cp_exception)    /* Co-Processor Exception        */
+t_dacce:TRAP_ENTRY(0x29, do_dacc_error)      /* Data Access Error             */
+t_hwdz:	TRAP_ENTRY(0x2a, do_hw_divzero)      /* Division by zero, you lose... */
+t_dserr:TRAP_ENTRY(0x2b, do_dstore_err)      /* Data Store Error              */
+t_daccm:TRAP_ENTRY(0x2c, do_dacc_mmu_miss)   /* Data Access MMU-Miss          */
 t_bad2d:TRAP_ENTRY(0x2d, bad_trap_handler)   /* Undefined...                  */
 t_bad2e:TRAP_ENTRY(0x2e, bad_trap_handler)   /* Undefined...                  */
 t_bad2f:TRAP_ENTRY(0x2f, bad_trap_handler)   /* Undefined...                  */
@@ -214,7 +218,7 @@ t_bad38:TRAP_ENTRY(0x38, bad_trap_handler)   /* Undefined...                  */
 t_bad39:TRAP_ENTRY(0x39, bad_trap_handler)   /* Undefined...                  */
 t_bad3a:TRAP_ENTRY(0x3a, bad_trap_handler)   /* Undefined...                  */
 t_bad3b:TRAP_ENTRY(0x3b, bad_trap_handler)   /* Undefined...                  */
-t_bad3c:TRAP_ENTRY(0x3c, do_iacc_mmu_miss)   /* Instruction Access MMU-Miss   */
+t_iaccm:TRAP_ENTRY(0x3c, do_iacc_mmu_miss)   /* Instruction Access MMU-Miss   */
 t_bad3d:TRAP_ENTRY(0x3d, bad_trap_handler)   /* Undefined...                  */
 t_bad3e:TRAP_ENTRY(0x3e, bad_trap_handler)   /* Undefined...                  */
 t_bad3f:TRAP_ENTRY(0x3f, bad_trap_handler)   /* Undefined...                  */
@@ -283,22 +287,22 @@ t_bad7d:TRAP_ENTRY(0x7d, bad_trap_handler)   /* Impl-Dep Exception            */
 t_bad7e:TRAP_ENTRY(0x7e, bad_trap_handler)   /* Impl-Dep Exception            */
 t_bad7f:TRAP_ENTRY(0x7f, bad_trap_handler)   /* Impl-Dep Exception            */
 t_sunos:SUNOS_SYSCALL_TRAP                   /* SunOS System Call             */
-t_bad81:TRAP_ENTRY(0x81, bad_trap_handler)   /* Software Breakpoint           */
-t_bad82:TRAP_ENTRY(0x82, bad_trap_handler)   /* Divide by zero trap           */
-t_bad83:TRAP_ENTRY(0x83, bad_trap_handler)   /* Flush Windows Trap            */
-t_bad84:TRAP_ENTRY(0x84, bad_trap_handler)   /* Clean Windows Trap            */
-t_bad85:TRAP_ENTRY(0x85, bad_trap_handler)   /* Range Check                   */
-t_bad86:TRAP_ENTRY(0x86, bad_trap_handler)   /* Fix Unaligned Access Trap     */
-t_bad87:TRAP_ENTRY(0x87, bad_trap_handler)   /* Integer Overflow Trap         */
-t_bad88:SOLARIS_SYSCALL_TRAP                 /* Slowaris System Call          */
-t_bad89:NETBSD_SYSCALL_TRAP                  /* NetBSD System Call            */
+t_sbkpt:TRAP_ENTRY(0x81, bad_trap_handler)   /* Software Breakpoint           */
+t_divz:	TRAP_ENTRY(0x82, bad_trap_handler)   /* Divide by zero trap           */
+t_flwin:TRAP_ENTRY(0x83, bad_trap_handler)   /* Flush Windows Trap            */
+t_clwin:TRAP_ENTRY(0x84, bad_trap_handler)   /* Clean Windows Trap            */
+t_rchk:	TRAP_ENTRY(0x85, bad_trap_handler)   /* Range Check                   */
+t_funal:TRAP_ENTRY(0x86, bad_trap_handler)   /* Fix Unaligned Access Trap     */
+t_iovf:	TRAP_ENTRY(0x87, bad_trap_handler)   /* Integer Overflow Trap         */
+t_slowl:SOLARIS_SYSCALL_TRAP                 /* Slowaris System Call          */
+t_netbs:NETBSD_SYSCALL_TRAP                  /* Net-B.S. System Call          */
 t_bad8a:TRAP_ENTRY(0x8a, bad_trap_handler)   /* Software Trap                 */
 t_bad8b:TRAP_ENTRY(0x8b, bad_trap_handler)   /* Software Trap                 */
 t_bad8c:TRAP_ENTRY(0x8c, bad_trap_handler)   /* Software Trap                 */
 t_bad8d:TRAP_ENTRY(0x8d, bad_trap_handler)   /* Software Trap                 */
 t_bad8e:TRAP_ENTRY(0x8e, bad_trap_handler)   /* Software Trap                 */
 t_bad8f:TRAP_ENTRY(0x8f, bad_trap_handler)   /* Software Trap                 */
-t_lsys:	LINUX_SYSCALL_TRAP                   /* Linux System Call             */
+t_linux:LINUX_SYSCALL_TRAP                   /* Linux System Call             */
 t_bad91:TRAP_ENTRY(0x91, bad_trap_handler)   /* Software Trap                 */
 t_bad92:TRAP_ENTRY(0x92, bad_trap_handler)   /* Software Trap                 */
 t_bad93:TRAP_ENTRY(0x93, bad_trap_handler)   /* Software Trap                 */
@@ -411,6 +415,9 @@ t_badfd:TRAP_ENTRY(0xfd, bad_trap_handler)   /* Software Trap                 */
 dbtrap:	TRAP_ENTRY(0xfe, bad_trap_handler)   /* Debugger/PROM breakpoint #1   */
 dbtrap2:TRAP_ENTRY(0xff, bad_trap_handler)   /* Debugger/PROM breakpoint #2   */	
 
+	.globl	C_LABEL(end_traptable)
+C_LABEL(end_traptable):
+
 	.skip 4096
 
 /* This was the only reasonable way I could think of to properly align
@@ -467,6 +474,8 @@ gokernel:
 		 * in %o7, so we do a pc-relative call to a local
 		 * label, then see what %o7 has.
 		 */
+
+		/* XXX Sparc V9 detection goes here XXX */
 
 		or	%g0, %o7, %g4		! Save %o7
 
@@ -568,6 +577,8 @@ set_sane_psr:
 		 * next write.  On certain buggy Sparc chips if you
 		 * set both at the same time you can get a Watchdog
 		 * Reset under certain conditions.  This is no fun.
+		 * Basically the PIL bits get there before the
+		 * EnableTrap bit does or something like that.
 		 */
 
 		/* Insane asylum... */
@@ -576,6 +587,8 @@ set_sane_psr:
 /* Must determine whether we are on a sun4c MMU, SRMMU, or SUN4/400 MUTANT
  * MMU so we can remap ourselves properly.  DONT TOUCH %l0 thru %l5 in these
  * remapping routines, we need their values afterwards!
+ *
+ * XXX UGH, need to write some sun4u SpitFire remapping V9 code RSN... XXX
  */
 		/* Now check whether we are already mapped, if we
 		 * are we can skip all this garbage coming up.
@@ -622,7 +635,7 @@ srmmu_remap:
 		lda	[%g0] ASI_M_MMUREGS, %g3	! peek in the control reg
 		and	%g2, %g3, %g3
 		subcc	%g3, 0x0, %g0
-		bnz	srmmu_nviking			! not in mbus mode
+		bnz	srmmu_nviking			! is in mbus mode
 		nop
 		
 		rd	%psr, %g3			! DONT TOUCH %g3
@@ -691,7 +704,7 @@ srmmu_remap:
 		b	go_to_highmem
 		nop
 
-		/* This works on viking's not in Mbus mode and all
+		/* This works on viking's in Mbus mode and all
 		 * other MBUS modules.  It is virtually the same as
 		 * the above madness sans turning traps off and flipping
 		 * the AC bit.
@@ -869,8 +882,13 @@ got_prop:
 		be	no_sun4d_here		! God bless the person who
 		nop				! tried to run this on sun4d.
 	
-		b	no_sun4e_here		! Must be a sun4e.
+		subcc	%l1, 'e', %g0
+		be	no_sun4e_here		! Could be a sun4e.
 		nop
+
+		b	no_sun4u_here		! AIEEE, a V9 sun4u...
+		nop
+
 
 1:
 		or	%g0, PAGE_SHIFT, %g5
@@ -895,7 +913,30 @@ sun4m_init:
  * will not serve on sun4m. Also I do not want to smash the current MMU
  * setup until we call paging_init().
  */
+
+/* Ok, the PROM could have done funny things and apple cider could still
+ * be sitting in the fault status/address registers.  Read them all to
+ * clear them so we don't get magic faults later on.
+ */
+/* This sucks, aparently this makes Vikings call prom panic, will fix later */
+
+		set	(0x40000000), %o1
+		rd	%psr, %o0
+		andcc	%o0, %o1, %g0
+		bne	sun4c_continue_boot	! quick hack
 		nop
+
+clr_srmmu_fregs:
+		set	AC_M_SFSR, %o0
+		lda	[%o0] ASI_M_MMUREGS, %g0
+		set	AC_M_SFAR, %o0
+		lda	[%o0] ASI_M_MMUREGS, %g0
+		set	AC_M_AFSR, %o0
+		lda	[%o0] ASI_M_MMUREGS, %g0
+		set	AC_M_AFAR, %o0
+		lda	[%o0] ASI_M_MMUREGS, %g0
+		nop
+
 
 sun4c_continue_boot:
 
@@ -945,6 +986,10 @@ sun4c_continue_boot:
 		set	C_LABEL(edata) , %o0	! First address of BSS
 		set	C_LABEL(end) , %o1	! Last address of BSS
 
+		/* Argh, ELF gets me again... */
+		andn	%o0, 0x3, %o0
+		andn	%o1, 0x3, %o1
+
 /* Friggin' bzero() kludge. */
 
 1:	
@@ -979,7 +1024,7 @@ sun4c_continue_boot:
 
 
 		/* Nop out one save and one restore in the save state code
-		 * if this is a seven window Sparc.
+		 * and system call entry if this is a seven window Sparc.
 		 */
 		sethi	%hi(nop7), %g5
 		or	%g5, %lo(nop7), %g5
@@ -1063,6 +1108,14 @@ no_sun4d_here:
 no_sun4e_here:
 		ld	[%g7 + 0x68], %o1
 		set	sun4e_notsup, %o0
+		call	%o1
+		nop
+		b	halt_me
+		nop
+
+no_sun4u_here:
+		ld	[%g7 + 0x68], %o1
+		set	sun4u_notsup, %o0
 		call	%o1
 		nop
 		b	halt_me
