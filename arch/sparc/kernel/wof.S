@@ -28,19 +28,28 @@
 #define t_wim       l3
 #define saved_g5    l5
 #define saved_g6    l6
-#define nwinm1      l7
+#define curptr      g6
 /* DO NOT TOUCH THE ABOVE REGISTERS OR ELSE YOU WILL GET BOLIXED! */
 
 /* Now we give macro definitions to registers which can be modified
  * within this handler at all times until we finish up.
  */
 #define twin_tmp    l4
-#define glob_tmp1   g5
-#define glob_tmp2   g6
+#define glob_tmp    g5
 
 	.text
 	.align	4
 	.globl	spill_window_entry 
+	.globl	spnwin_patch1, spnwin_patch2
+
+	/* On 7-window Sparc the boot code patches spnwin_*
+	 * instructions with the following ones.
+	 */
+	.globl	spnwin_patch1_7win, spnwin_patch2_7win
+spnwin_patch1_7win:
+	sll	%t_wim, 6, %glob_tmp
+spnwin_patch2_7win:
+	and	%twin_tmp, 0x7f, %twin_tmp
 
 	/* The trap entry point has done the following:
 	 *
@@ -55,22 +64,26 @@
 	 * window, the bit (1 << n) will be set in the mask.  All other
 	 * bits in the mask will be clear.
 	 */
-
 spill_window_entry:
-	sethi	%hi(C_LABEL(nwindowsm1)), %twin_tmp
-	ld	[%twin_tmp + %lo(C_LABEL(nwindowsm1))], %nwinm1
-	mov	%g5, %saved_g5
-	mov	%g6, %saved_g6
+	mov	%g5, %saved_g5		! save away global temp registers
+	mov	%g6, %saved_g6		! this one too
 
 	/* Compute what the new %wim will be if we save the
 	 * window properly in this trap handler.
 	 *
 	 * XXX This bit shifting trick to calculate the new %wim is cute,
-	 * XXX but me thinks there is an even better solution hiding out
+	 * XXX but I think there is an even better solution hiding out
 	 * XXX somewhere... think dave think...
+	 *
+	 * Basically... newwim = ((%wim>>1) | (%wim<<nwindows_minus_1));
 	 */
 	srl	%t_wim, 0x1, %twin_tmp
-	sll	%t_wim, %nwinm1, %glob_tmp1
+spnwin_patch1:
+	sll	%t_wim, 7, %glob_tmp	! patched on 7 window Sparcs
+
+	/* Get this out of the way. */
+	sethi	%hi(C_LABEL(current)), %curptr
+	ld	[%curptr + %lo(C_LABEL(current))], %curptr
 
 	/* The trap entry point has set the condition codes
 	 * up for us to see if this is from user or kernel.
@@ -78,71 +91,65 @@ spill_window_entry:
 	 * scoop.  We finish the calculation of what the
 	 * new %wim will be in the delay slot.
 	 */
-	be	spwin_fromuser
-	or	%glob_tmp1, %twin_tmp, %glob_tmp1
+	be	spwin_fromuser			! all user wins, branch
+	or	%glob_tmp, %twin_tmp, %glob_tmp	! new %wim in %glob_tmp
 	
-	sethi	%hi(C_LABEL(current)), %glob_tmp2
-	ld	[%glob_tmp2 + %lo(C_LABEL(current))], %glob_tmp2
-	ld	[%glob_tmp2 + THREAD_UMASK], %twin_tmp
-	cmp	%twin_tmp, 0x0
-	bne	spwin_exist_uwins
-	andn	%twin_tmp, %glob_tmp1, %twin_tmp
+	/* See if any user windows are active. */
+	ld	[%curptr + THREAD_UMASK], %twin_tmp	! grab currents win mask
+	orcc	%g0, %twin_tmp, %g0			! check for set bits
+	bne	spwin_exist_uwins			! yep, there are some
+	andn	%twin_tmp, %glob_tmp, %twin_tmp		! compute new umask
 
 	/* Save into the window which must be saved and do it.
 	 * Basically if we are here, this means that we trapped
 	 * from kernel mode with only kernel windows in the register
 	 * file.
 	 */
-	save	%g0, %g0, %g0
-	wr	%glob_tmp1, 0x0, %wim
-	WRITE_PAUSE			/* SUN4M's suck... */
+	save	%g0, %g0, %g0		! save into one past invalid window
+	wr	%glob_tmp, 0x0, %wim	! set new %wim, this is safe now
+	WRITE_PAUSE			! burn cpu cycles due to bad engineering
 
 spwin_no_userwins_from_kernel:
-	/* Hold your breath... */
-	STORE_WINDOW(sp)
-	restore	%g0, %g0, %g0
-	wr	%t_psr, 0x0, %psr
-	WRITE_PAUSE			! Take *no* chances...
-	mov	%saved_g5, %g5
-	mov	%saved_g6, %g6
-	jmp	%t_pc
-	rett	%t_npc
-	/* We are done... */
-
-spwin_exist_uwins:
-	/* To get to here, we trapped from kernel mode but there
-	 * exist some live user windows in the register file, thus
-	 * they must be dealt with.  The code that branched to us
-	 * has left the 'current' task_struct ptr in %glob_tmp2
-	 * so we take advantage of this fact, stash away the calculated
-	 * new user 'live' window mask.
-	 */
-	st	%twin_tmp, [%glob_tmp2 + THREAD_UMASK]	
+	STORE_WINDOW(sp)		! stash the window
+	restore	%g0, %g0, %g0		! go back into trap window
+	wr	%t_psr, 0x0, %psr	! restore condition codes in %psr
+	WRITE_PAUSE			! waste some time
+	mov	%saved_g5, %g5		! restore %glob_tmp
+	mov	%saved_g6, %g6		! restore %curptr
+	jmpl	%t_pc, %g0		! Return from trap
+	rett	%t_npc			! we are done
 
 spwin_fromuser:
+	ld	[%curptr + THREAD_UMASK], %twin_tmp	! grab currents win mask
+	andn	%twin_tmp, %glob_tmp, %twin_tmp		! compute new umask
+
+spwin_exist_uwins:
 	/* Wow, user windows have to be dealt with, this is dirty
 	 * and messy as all hell.  And difficult to follow if you
 	 * are approaching the infamous register window trap handling
 	 * problem for the first time. DONT LOOK!
 	 *
 	 * Note that how the execution path works out, the new %wim
-	 * will be left for us in the first global temporary
-	 * %glob_tmp1.  We cannot set the new %wim first because we
+	 * will be left for us in the global temporary register,
+	 * %glob_tmp.  We cannot set the new %wim first because we
 	 * need to save into the appropriate window without inducing
 	 * a trap (traps are off, we'd get a watchdog wheee)...
+	 * But first, store the new user window mask calculated
+	 * above.
 	 */
+	st	%twin_tmp, [%curptr + THREAD_UMASK]
 	save	%g0, %g0, %g0		! Go to where the saving will occur
-	wr	%glob_tmp1, 0x0, %wim	! Now is safe to set new %wim
-	WRITE_PAUSE
+	wr	%glob_tmp, 0x0, %wim	! Now it is safe to set new %wim
+	WRITE_PAUSE			! burn baby burn
 
-	.globl	C_LABEL(spwin_patchme)
-C_LABEL(spwin_patchme):
+	.globl	C_LABEL(spwin_mmu_patchme)
+C_LABEL(spwin_mmu_patchme):
 	/* This instruction branches to a routine which will check
 	 * to validity of the users stack pointer by whatever means
 	 * are necessary.  This means that this is architecture
 	 * specific and thus this branch instruction will need to
 	 * be patched at boot time once the machine type is known.
-	 * This routine _shall not_ touch %glob_tmp2 under any
+	 * This routine _shall not_ touch %curptr under any
 	 * circumstances whatsoever!  It will branch back to the
 	 * label 'spwin_good_ustack' if the stack is ok but still
 	 * needs to be dumped (SRMMU for instance will not need to
@@ -152,7 +159,7 @@ C_LABEL(spwin_patchme):
 	 * the label 'spwin_user_stack_is_bolixed' which will take
 	 * care of things at that point.
 	 */
-	b	C_LABEL(spwin_sun4c_stackchk)
+	b	C_LABEL(spwin_sun4c_stackchk)	! call MMU specific routine
 	andcc	%sp, 0x7, %g0			! first stack sanity check...
 
 spwin_good_ustack:
@@ -177,14 +184,14 @@ spwin_finish_up:
 	 * 'save' succeeds) we have to check whether the process
 	 * wants it's windows cleaned for it. This is done here.
 	 */
-	ld	[%glob_tmp2 + THREAD_TSS_FLAGS], %twin_tmp
+	ld	[%curptr + THREAD_TSS_FLAGS], %twin_tmp
 
 	/* Restore saved globals */
 	mov	%saved_g5, %g5
 	mov	%saved_g6, %g6
 	andcc	%twin_tmp, TSS_FLAGS_CLEANWINS, %g0
 	be	spwin_noclean
-	wr	%t_psr, 0x0, %psr	/* single-step instruction, sigh... */
+	wr	%t_psr, 0x0, %psr
 	WRITE_PAUSE
 	mov	%t_pc, %o6
 	mov	%t_npc, %o7
@@ -196,17 +203,18 @@ spwin_finish_up:
 	or      %g0, %g0, %l4
 	or      %g0, %g0, %l5
 	or      %g0, %g0, %l6
+	or      %g0, %g0, %l7
 	or      %g0, %g0, %o0	/* then the outs... */
 	or      %g0, %g0, %o1
 	or      %g0, %g0, %o2
 	or      %g0, %g0, %o3
 	or      %g0, %g0, %o4
 	or      %g0, %g0, %o5
-	jmp	%o6		/* then we jump onto our stack which the */
+	jmpl	%o6, %g0	/* then we jump onto our stack which the */
 	rett	%o7		/* Solaris kernel does all the time...   */
 spwin_noclean:
 	WRITE_PAUSE
-	jmp	%t_pc
+	jmpl	%t_pc, %g0
 	rett	%t_npc
 	/* We are done... */
 
@@ -219,48 +227,49 @@ spwin_user_stack_is_bolixed:
 	 * If we came from user land we build a full stack frame and call
 	 * c-code to gun down the process.
 	 */
-	rd	%psr, %glob_tmp1
+	rd	%psr, %glob_tmp
 spwin_user_stack_is_bolixed_entry2:	/* For delay slot concerns */
-	andcc	%glob_tmp1, PSR_PS, %g0
+	andcc	%glob_tmp, PSR_PS, %g0
 	bne	spwin_bad_ustack_from_kernel
-	ld	[%glob_tmp2 + THREAD_W_SAVED], %glob_tmp1
+	ld	[%curptr + THREAD_W_SAVED], %glob_tmp
 
 	/* Oh well, throw this one window into the per-task window
 	 * buffer, the first one.
 	 */
-	st	%sp, [%glob_tmp2 + THREAD_STACK_PTRS]
-	STORE_WINDOW(glob_tmp2 + THREAD_REG_WINDOW)
+	st	%sp, [%curptr + THREAD_STACK_PTRS]
+	STORE_WINDOW(curptr + THREAD_REG_WINDOW)
 	restore	%g0, %g0, %g0
 
-	/* Back in the trap window. */
-	mov	1, %glob_tmp1
-	st	%glob_tmp1, [%glob_tmp2 + THREAD_W_SAVED]
+	/* Back in the trap window, update winbuffer save count. */
+	mov	1, %glob_tmp
+	st	%glob_tmp, [%curptr + THREAD_W_SAVED]
 
-	/* Compute new user window mask. */
+	/* Compute new user window mask.  What we are basically
+	 * doing is taking two windows, the invalid one at trap
+	 * time and the one we attempted to throw onto the users
+	 * stack, and saying that everything else is an ok user
+	 * window.  umask = ((~(%t_wim | %wim)) & valid_wim_bits)
+	 */
 	rd	%wim, %twin_tmp
 	or	%twin_tmp, %t_wim, %twin_tmp
-	xnor	%twin_tmp, 0x0, %twin_tmp
-	mov	-0x2, %glob_tmp1
-	sll	%glob_tmp1, %nwinm1, %glob_tmp1
-	andn	%twin_tmp, %glob_tmp1, %twin_tmp
-	st	%twin_tmp, [%glob_tmp2 + THREAD_UMASK]
+	not	%twin_tmp
+spnwin_patch2:
+	and	%twin_tmp, 0xff, %twin_tmp	! patched on 7win Sparcs
+	st	%twin_tmp, [%curptr + THREAD_UMASK]
 
 	/* Jump onto kernel stack for this process... */
-	ld	[%glob_tmp2 + TASK_KSTACK_PG], %sp
+	ld	[%curptr + TASK_KSTACK_PG], %sp
 	add	%sp, (PAGE_SIZE - TRACEREG_SZ - STACKFRAME_SZ), %sp
-	/* XXX FIX FIX FIX XXX */
 	andn	%sp, 0x7, %sp		/* XXX We will fix this soon XXX */
-	/* XXX SHOULD NOT BE NECESSARY FOR EFFICIENCY AND SANITY XXX */
 
 	/* Restore the saved globals and build a pt_regs frame. */
 	mov	%saved_g5, %g5
 	mov	%saved_g6, %g6
 
-	std	%t_psr, [%sp + STACKFRAME_SZ + PT_PSR]
-	rd	%y, %twin_tmp
-	st	%t_npc, [%sp + STACKFRAME_SZ + PT_NPC]
-	st	%twin_tmp, [%sp + STACKFRAME_SZ + PT_Y]
 	rd	%wim, %twin_tmp
+	std	%t_psr, [%sp + STACKFRAME_SZ + PT_PSR]
+	rd	%y, %l3
+	std	%t_npc, [%sp + STACKFRAME_SZ + PT_NPC]
 	st	%twin_tmp, [%sp + STACKFRAME_SZ + PT_G0]
 	st	%g1, [%sp + STACKFRAME_SZ + PT_G1]
 	std	%g2, [%sp + STACKFRAME_SZ + PT_G2]
@@ -292,10 +301,10 @@ spwin_bad_ustack_from_kernel:
 	 * a per-process window buffer until we can properly handle
 	 * this later on.
 	 *
-	 * Because of the way the execution path works, %glob_tmp2
+	 * Because of the way the execution path works, %curptr
 	 * still contains the 'current' task_struct ptr.
 	 */
-	/* ld	[%glob_tmp2 + THREAD_W_SAVED], %glob_tmp1 */
+	/* ld	[%curptr + THREAD_W_SAVED], %glob_tmp */
 	/* Done for us by caller in delay slot... */
 
 	/* Figure out where to store this based upon how many
@@ -305,10 +314,10 @@ spwin_bad_ustack_from_kernel:
 	 * windows will be left.  Only window spills from kernel
 	 * mode ever execute this code.
 	 */
-	sll	%glob_tmp1, 0x2, %glob_tmp1
-	add	%glob_tmp1, %glob_tmp2, %glob_tmp1
-	st	%sp, [%glob_tmp1 + THREAD_STACK_PTRS]
-	sub	%glob_tmp1, %glob_tmp2, %glob_tmp1
+	sll	%glob_tmp, 0x2, %glob_tmp
+	add	%glob_tmp, %curptr, %glob_tmp
+	st	%sp, [%glob_tmp + THREAD_STACK_PTRS]
+	sub	%glob_tmp, %curptr, %glob_tmp
 
 	/* Find where to store the window itself now that the
 	 * %sp for this window is in place for later analysis.
@@ -316,22 +325,22 @@ spwin_bad_ustack_from_kernel:
 	 * is equal to 'n * sizeof(reg_window)' and it is already
 	 * shifted left twice for us above.
 	 */
-	sll	%glob_tmp1, 0x4, %glob_tmp1
-	add	%glob_tmp1, %glob_tmp2, %glob_tmp1
-	STORE_WINDOW(glob_tmp1 + THREAD_REG_WINDOW)
+	sll	%glob_tmp, 0x4, %glob_tmp
+	add	%glob_tmp, %curptr, %glob_tmp
+	STORE_WINDOW(glob_tmp + THREAD_REG_WINDOW)
 
 	/* Now increment THREAD_W_SAVED, we just stored one more
 	 * than was origionally there.  Don't look...
 	 */
-	sub	%glob_tmp1, %glob_tmp2, %glob_tmp1
-	srl	%glob_tmp1, 0x6, %glob_tmp1
-	add	%glob_tmp1, 0x1, %glob_tmp1
+	sub	%glob_tmp, %curptr, %glob_tmp
+	srl	%glob_tmp, 0x6, %glob_tmp
+	add	%glob_tmp, 0x1, %glob_tmp
 	
-	/* %glob_tmp2 if you have been paying attention kiddies still
+	/* %curptr if you have been paying attention kiddies still
 	 * contains the 'current' task_struct ptr.  It has not been
 	 * modified yet.  Update tss.w_saved
 	 */	
-	st	%glob_tmp1, [%glob_tmp2 + THREAD_W_SAVED]
+	st	%glob_tmp, [%curptr + THREAD_W_SAVED]
 	restore	%g0, %g0, %g0
 
 	/* Restore globals, condition codes in the %psr and
@@ -341,26 +350,25 @@ spwin_bad_ustack_from_kernel:
 	mov	%saved_g6, %g6
 	wr	%t_psr, 0x0, %psr
 	WRITE_PAUSE
-	jmp	%t_pc
+	jmpl	%t_pc, %g0
 	rett	%t_npc
 	/* We are done... */
 
 /* Undefine the register macros which would only cause trouble
  * if used below.  This helps find 'stupid' coding errors that
  * produce 'odd' behavior.  The routines below are allowed to
- * make usage of glob_tmp1 and t_psr so we leave them defined.
+ * make usage of glob_tmp and t_psr so we leave them defined.
  */
 #undef twin_tmp
-#undef glob_tmp2
+#undef curptr
 #undef t_pc
 #undef t_npc
 #undef t_wim
 #undef saved_g5
 #undef saved_g6
-#undef nwinm1
 
 /* Now come the per-architecture window overflow stack checking routines.
- * As noted above %glob_tmp2 cannot be touched by this routine at all.
+ * As noted above %curptr cannot be touched by this routine at all.
  */
 
 	.globl	C_LABEL(spwin_sun4c_stackchk)
@@ -369,38 +377,38 @@ C_LABEL(spwin_sun4c_stackchk):
 	 * check results of callers andcc %sp, 0x7, %g0
 	 */
 	bne	spwin_user_stack_is_bolixed
-	sra	%sp, 29, %glob_tmp1
-	add	%glob_tmp1, 0x1, %glob_tmp1
-	andncc	%glob_tmp1, 0x1, %g0
+	sra	%sp, 29, %glob_tmp
+	add	%glob_tmp, 0x1, %glob_tmp
+	andncc	%glob_tmp, 0x1, %g0
 	bne	spwin_user_stack_is_bolixed
 
 	/* See if our dump area will be on more than one
 	 * page.
 	 */
-	and	%sp, 0xfff, %glob_tmp1		! delay slot of above...
-	add	%glob_tmp1, 0x38, %glob_tmp1
-	andncc	%glob_tmp1, 0xff8, %g0
+	and	%sp, 0xfff, %glob_tmp		! delay slot of above...
+	add	%glob_tmp, 0x38, %glob_tmp
+	andncc	%glob_tmp, 0xff8, %g0
 	be	spwin_sun4c_secondpage		! only one page to check
-	lda	[%sp] ASI_PTE, %glob_tmp1	! have to check first page anyways
+	lda	[%sp] ASI_PTE, %glob_tmp	! have to check first page anyways
 
 spwin_sun4c_twopages:
 	/* Is first page ok permission wise? */
-	srl	%glob_tmp1, 29, %glob_tmp1
-	cmp	%glob_tmp1, 0x6
+	srl	%glob_tmp, 29, %glob_tmp
+	cmp	%glob_tmp, 0x6
 	bne	spwin_user_stack_is_bolixed
-	add	%sp, REGWIN_SZ, %glob_tmp1	/* Is second page in the address */
-	sra	%glob_tmp1, 29, %glob_tmp1	/* space hole? */
-	add	%glob_tmp1, 0x1, %glob_tmp1
-	andncc	%glob_tmp1, 0x1, %g0
+	add	%sp, REGWIN_SZ, %glob_tmp	/* Is second page in the address */
+	sra	%glob_tmp, 29, %glob_tmp	/* space hole? */
+	add	%glob_tmp, 0x1, %glob_tmp
+	andncc	%glob_tmp, 0x1, %g0
 	bne	spwin_user_stack_is_bolixed
-	add	%sp, REGWIN_SZ, %glob_tmp1
-	lda	[%glob_tmp1] ASI_PTE, %glob_tmp1
+	add	%sp, REGWIN_SZ, %glob_tmp
+	lda	[%glob_tmp] ASI_PTE, %glob_tmp
 
 spwin_sun4c_secondpage:
-	srl	%glob_tmp1, 29, %glob_tmp1
-	cmp	%glob_tmp1, 0x6				! can user write to it?
+	srl	%glob_tmp, 29, %glob_tmp
+	cmp	%glob_tmp, 0x6				! can user write to it?
 	bne	spwin_user_stack_is_bolixed_entry2	! see above...
-	rd	%psr, %glob_tmp1
+	rd	%psr, %glob_tmp
 
 	b	spwin_good_ustack_entry2		! success
 	std	%l0, [%sp + RW_L0]			! fill them slots...
@@ -424,30 +432,30 @@ C_LABEL(spwin_srmmu_stackchk):
 	 */
 	/* Check results of callers andcc %sp, 0x7, %g0 */
 	bne	spwin_user_stack_is_bolixed
-	sethi	%hi(KERNBASE), %glob_tmp1
-	cmp	%glob_tmp1, %sp
+	sethi	%hi(KERNBASE), %glob_tmp
+	cmp	%glob_tmp, %sp
 	bleu	spwin_user_stack_is_bolixed
 
 	/* Clear the fault status and turn on the no_fault bit. */
-	mov	AC_M_SFSR, %glob_tmp1			! delay from above...
-	lda	[%glob_tmp1] ASI_M_MMUREGS, %g0		! eat SFSR
-	lda	[%g0] ASI_M_MMUREGS, %glob_tmp1		! read MMU control
-	or	%glob_tmp1, 0x2, %glob_tmp1		! or in no_fault bit
-	sta	%glob_tmp1, [%g0] ASI_M_MMUREGS		! set it
+	mov	AC_M_SFSR, %glob_tmp			! delay from above...
+	lda	[%glob_tmp] ASI_M_MMUREGS, %g0		! eat SFSR
+	lda	[%g0] ASI_M_MMUREGS, %glob_tmp		! read MMU control
+	or	%glob_tmp, 0x2, %glob_tmp		! or in no_fault bit
+	sta	%glob_tmp, [%g0] ASI_M_MMUREGS		! set it
 
 	/* Dump the registers and cross fingers. */
 	STORE_WINDOW(sp)
 
 	/* Clear the no_fault bit and check the status. */
-	andn	%glob_tmp1, 0x2, %glob_tmp1
-	sta	%glob_tmp1, [%g0] ASI_M_MMUREGS
-	mov	AC_M_SFAR, %glob_tmp1
-	lda	[%glob_tmp1] ASI_M_MMUREGS, %g0
-	mov	AC_M_SFSR, %glob_tmp1
-	lda	[%glob_tmp1] ASI_M_MMUREGS, %glob_tmp1
-	andcc	%glob_tmp1, 0x2, %g0			! did we fault?
+	andn	%glob_tmp, 0x2, %glob_tmp
+	sta	%glob_tmp, [%g0] ASI_M_MMUREGS
+	mov	AC_M_SFAR, %glob_tmp
+	lda	[%glob_tmp] ASI_M_MMUREGS, %g0
+	mov	AC_M_SFSR, %glob_tmp
+	lda	[%glob_tmp] ASI_M_MMUREGS, %glob_tmp
+	andcc	%glob_tmp, 0x2, %g0			! did we fault?
 	bne	spwin_user_stack_is_bolixed_entry2	! yes we did, ugh
-	rd	%psr, %glob_tmp1			! fill the slot...
+	rd	%psr, %glob_tmp				! fill the slot...
 
 	/* Success... */
 	b	spwin_finish_up				! cool beans, success
