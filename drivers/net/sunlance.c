@@ -1,4 +1,4 @@
-/* $Id: sunlance.c,v 1.78 1998-06-03 11:51:48 jj Exp $
+/* $Id: sunlance.c,v 1.79 1998-06-04 09:54:58 jj Exp $
  * lance.c: Linux/Sparc/Lance driver
  *
  *	Written 1995, 1996 by Miguel de Icaza
@@ -672,20 +672,6 @@ static int lance_open (struct device *dev)
 
 	last_dev = dev;
 
-#ifndef __sparc_v9__
-	if (sparc_cpu_model == sun4d) {
-		struct devid_cookie dcookie;
-
-		dcookie.real_dev_id = dev;
-		dcookie.bus_cookie = (void *)dev->base_addr;
-		if(request_irq(dev->irq, &lance_interrupt,
-			       (SA_SHIRQ | SA_DCOOKIE),
-			       lancestr, &dcookie)) {
-			printk ("Lance: Can't get irq %d\n", dev->irq);
-			return -EAGAIN;
-		}
-	} else
-#endif 
 	if (request_irq (dev->irq, &lance_interrupt, SA_SHIRQ,
 			 lancestr, (void *) dev)) {
 		printk ("Lance: Can't get irq %s\n", __irq_itoa(dev->irq));

@@ -1,4 +1,4 @@
-/* $Id: sbus.c,v 1.64 1998-05-29 06:00:21 ecd Exp $
+/* $Id: sbus.c,v 1.65 1998-06-04 09:55:00 jj Exp $
  * sbus.c:  SBus support routines.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -142,9 +142,15 @@ no_regs:
 	sbus_dev->num_irqs=(len/8);
 	if(sbus_dev->num_irqs == 0)
 		sbus_dev->irqs[0]=0;
-	else
+	else if (sparc_cpu_model != sun4d)
 		for (len = 0; len < sbus_dev->num_irqs; len++)
 			sbus_dev->irqs[len] = irqs[len].pri;
+	else {
+		extern unsigned int sun4d_build_irq(struct linux_sbus_device *sdev, int irq);
+		
+		for (len = 0; len < sbus_dev->num_irqs; len++)
+			sbus_dev->irqs[len] = sun4d_build_irq(sbus_dev, irqs[len].pri);
+	}
 #endif
 
 #ifdef DEBUG_FILL

@@ -1,4 +1,4 @@
-/* $Id: irq.c,v 1.58 1998-05-29 06:00:12 ecd Exp $
+/* $Id: irq.c,v 1.59 1998-06-04 09:54:53 jj Exp $
  * irq.c: UltraSparc IRQ handling/init/registry.
  *
  * Copyright (C) 1997  David S. Miller  (davem@caip.rutgers.edu)
@@ -257,7 +257,7 @@ void enable_irq(unsigned int irq)
 	 * However for Graphics and UPA Slave devices the full
 	 * SYSIO_IMAP_INR field can be set by the programmer here.
 	 *
-	 * Things like FFB can now be handled via the dcookie mechanism.
+	 * Things like FFB can now be handled via the new IRQ mechanism.
 	 */
 	*imap = SYSIO_IMAP_VALID | (tid & SYSIO_IMAP_TID);
 }

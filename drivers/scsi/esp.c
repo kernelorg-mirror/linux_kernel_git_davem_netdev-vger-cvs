@@ -647,9 +647,6 @@ __initfunc(int detect_one_esp
 (Scsi_Host_Template *tpnt, struct linux_sbus_device *esp_dev, struct linux_sbus_device *espdma,
  struct linux_sbus *sbus, int id, int hme))
 {
-#ifndef __sparc_v9__
-	struct devid_cookie dcookie;
-#endif
 	struct Sparc_ESP *esp, *elink;
 	struct Scsi_Host *esp_host;
 	struct Sparc_ESP_regs *eregs;
@@ -775,14 +772,10 @@ __initfunc(int detect_one_esp
 esp_irq_acquired:
 		printk("esp%d: IRQ %d ", esp->esp_id, esp->ehost->irq);
 	} else {
-		dcookie.real_dev_id = esp;
-		dcookie.bus_cookie = esp_dev;
 		if (request_irq(esp->ehost->irq, esp_intr_4d,
-			(SA_SHIRQ | SA_DCOOKIE),
-			"Sparc ESP SCSI", &dcookie))
+			SA_SHIRQ, "Sparc ESP SCSI", esp))
 			panic("Cannot acquire ESP irq line");
-		printk("esp%d: INO[%x] IRQ %d ", esp->esp_id, dcookie.ret_ino, esp->ehost->irq);
-		esp->ehost->irq = esp->irq = dcookie.ret_ino;
+		printk("esp%d: IRQ %s ", esp->esp_id, __irq_itoa(esp->ehost->irq));
 	}
 #else
 	/* On Ultra we must always call request_irq for each

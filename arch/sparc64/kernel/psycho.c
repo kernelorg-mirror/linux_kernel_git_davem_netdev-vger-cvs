@@ -1,4 +1,4 @@
-/* $Id: psycho.c,v 1.58 1998-05-22 14:33:11 jj Exp $
+/* $Id: psycho.c,v 1.59 1998-06-04 09:54:52 jj Exp $
  * psycho.c: Ultra/AX U2P PCI controller support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caipfs.rutgers.edu)
@@ -1512,10 +1512,7 @@ __initfunc(unsigned int psycho_irq_build(struct linux_pbm_info *pbm,
 			break;
 
 		default:
-			/* We don't expect anything else.  The other possible
-			 * values are not found in PCI device nodes, and are
-			 * so hardware specific that they should use DCOOKIE's
-			 * anyways.
+			/* We don't expect anything else.
 			 */
 			prom_printf("psycho_irq_build: Wacky INO [%x]\n", ino);
 			prom_halt();
