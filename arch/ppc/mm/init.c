@@ -1,5 +1,5 @@
 /*
- *  $Id: init.c,v 1.102 1998/05/19 13:05:07 alan Exp $
+ *  $Id: init.c,v 1.103 1998/05/20 12:21:54 geert Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -47,11 +47,10 @@
 #include <asm/uaccess.h>
 #include <asm/8xx_immap.h>
 #include <asm/mbx.h>
-#ifdef CONFIG_APUS /* ifdef APUS specific stuff until the merge is completed. -jskov */
+/* APUS includes */
 #include <asm/setup.h>
 #include <asm/amigahw.h>
-unsigned long *apus_find_end_of_memory(void);
-#endif
+/* END APUS includes */
 
 int prom_trashed;
 int next_mmu_context;
@@ -73,11 +72,15 @@ unsigned long avail_start;
 #ifndef __SMP__
 struct pgtable_cache_struct quicklists;
 #endif
+#ifndef CONFIG_APUS
+struct mem_info m68k_memory[NUM_MEMINFO];
+#endif
 
 void MMU_init(void);
 static void *MMU_get_page(void);
 unsigned long *prep_find_end_of_memory(void);
 unsigned long *pmac_find_end_of_memory(void);
+unsigned long *apus_find_end_of_memory(void);
 extern unsigned long *find_end_of_memory(void);
 #ifdef CONFIG_MBX
 unsigned long *mbx_find_end_of_memory(void);
@@ -913,10 +916,8 @@ __initfunc(void MMU_init(void))
 #ifndef CONFIG_8xx
 	if (have_of)
 		end_of_DRAM = pmac_find_end_of_memory();
-#ifdef CONFIG_APUS
 	else if (_machine == _MACH_apus )
 		end_of_DRAM = apus_find_end_of_memory();
-#endif
 	else /* prep */
 		end_of_DRAM = prep_find_end_of_memory();
 
@@ -944,7 +945,6 @@ __initfunc(void MMU_init(void))
 		setbat(0, 0xf3000000, 0xf3000000, 0x100000, IO_PAGE);
 		ioremap_base = 0xf0000000;
 		break;
-#ifdef CONFIG_APUS
 	case _MACH_apus:
 		/* FIXME:APUS: Map PPC exception vectors. */
 		/*setbat(0, 0xfff00000, 0xfff00000, 0x00010000, RAM_PAGE);*/
@@ -956,7 +956,6 @@ __initfunc(void MMU_init(void))
 		   (kernel_map) remaps individual IO regions to
 		   0x90000000. */
 		break;
-#endif
 	}
 	ioremap_bot = ioremap_base;
 #else /* CONFIG_8xx */
@@ -1259,7 +1258,6 @@ __initfunc(unsigned long *prep_find_end_of_memory(void))
 	return (__va(total));
 }
 
-#ifdef CONFIG_APUS
 #define HARDWARE_MAPPED_SIZE (512*1024)
 __initfunc(unsigned long *apus_find_end_of_memory(void))
 {
@@ -1295,7 +1293,6 @@ __initfunc(unsigned long *apus_find_end_of_memory(void))
 	 */
 	return __va(m68k_memory[0].addr + m68k_memory[0].size);
 }
-#endif
 
 /*
  * Initialize the hash table and patch the instructions in head.S.
@@ -1306,8 +1303,10 @@ __initfunc(static void hash_init(void))
 	unsigned long h, ramsize;
 
 	extern unsigned int hash_page_patch_A[], hash_page_patch_B[],
-		hash_page_patch_C[], hash_page_patch_D[];
-
+		hash_page_patch_C[];
+#if 0
+	extern unsigned int hash_page_patch_D[];
+#endif
 	/*
 	 * Allow 64k of hash table for every 16MB of memory,
 	 * up to a maximum of 2MB.

@@ -198,9 +198,7 @@ __start:
 	mr	r28,r6
 	mr	r27,r7
 #ifndef CONFIG_8xx
-#ifndef CONFIG_APUS
 	bl	prom_init
-#endif
 
 /*
  * Use the first pair of BAT registers to map the 1st 16MB
@@ -489,6 +487,11 @@ InstructionAccess:
 HardwareInterrupt:
 	EXCEPTION_PROLOG;
 #ifdef CONFIG_APUS
+	/* This is horrible, but there's no way around it. Enable the
+	data cache so the IRQ hardware register can be accessed
+	without cache intervention. Then disable interrupts and get
+	the current emulated m68k IPL value. */
+	
 	mfmsr	20
 	xori	r20,r20,MSR_DR
 	sync

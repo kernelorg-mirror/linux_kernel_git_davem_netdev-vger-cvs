@@ -54,8 +54,6 @@
 #include <asm/mbx.h>
 #endif
 
-/* ifdef APUS specific stuff until the merge is completed. -jskov */
-#ifdef CONFIG_APUS
 #include <asm/amigaints.h>
 #include <asm/amigahw.h>
 #include <asm/amigappc.h>
@@ -64,7 +62,8 @@ extern void process_int(unsigned long vec, struct pt_regs *fp);
 extern void apus_init_IRQ(void);
 extern void amiga_disable_irq(unsigned int irq);
 extern void amiga_enable_irq(unsigned int irq);
-/* Rename a few functions. */
+#ifdef CONFIG_APUS
+/* Rename a few functions. Requires the CONFIG_APUS protection. */
 #define request_irq nop_ppc_request_irq
 #define free_irq nop_ppc_free_irq
 #define get_irq_list nop_get_irq_list
@@ -620,7 +619,6 @@ retry_cascade:
 		}
 		bits = 1UL << irq;
 		break;
-#ifdef CONFIG_APUS
 	case _MACH_apus:
 	{
 		int old_level, new_level;
@@ -648,10 +646,8 @@ retry_cascade:
 apus_out:
 		hardirq_exit(cpu);
 		APUS_WRITE(APUS_IPL_EMU, IPLEMU_DISABLEINT);
-		return;
+		goto out2;
 	}
-		break;
-#endif /* CONFIG_APUS */
 	}
 	
 	if (irq < 0) {
@@ -704,7 +700,8 @@ out:
 		openpic_eoi(0);
 #endif /* CONFIG_8xx */
 	hardirq_exit(cpu);
-	
+
+out2:
 	/* restore the HID0 in case dcache was off - see idle.c
 	 * this hack should leave for a better solution -- Cort */
 	lock_dcache(dcache_locked);
@@ -885,13 +882,11 @@ __initfunc(void init_IRQ(void))
 
 		}
 		break;
-#ifdef CONFIG_APUS
 	case _MACH_apus:
 		mask_irq = amiga_disable_irq;
 		unmask_irq = amiga_enable_irq;
 		apus_init_IRQ();
 		break;
-#endif
 	}	
 #endif /* CONFIG_8xx */
 }

@@ -58,17 +58,17 @@
 #define PCI_DRAM_OFFSET 0x80000000
 #endif /* CONFIG_MBX8xx */
 
-#else /* CONFIG_MACH_SPECIFIC */
-#define _IO_BASE	isa_io_base
-#define _ISA_MEM_BASE	isa_mem_base
-#define PCI_DRAM_OFFSET	pci_dram_offset
-#endif /* CONFIG_MACH_SPECIFIC */
-
 #ifdef CONFIG_APUS
 #define _IO_BASE	APUS_ISA_IO_BASE
 #define _ISA_MEM_BASE	APUS_ISA_MEM_BASE
 #define PCI_DRAM_OFFSET APUS_PCI_DRAM_OFFSET
 #endif /* CONFIG_APUS */
+
+#else /* CONFIG_MACH_SPECIFIC */
+#define _IO_BASE	isa_io_base
+#define _ISA_MEM_BASE	isa_mem_base
+#define PCI_DRAM_OFFSET	pci_dram_offset
+#endif /* CONFIG_MACH_SPECIFIC */
 
 extern unsigned long isa_io_base;
 extern unsigned long isa_mem_base;

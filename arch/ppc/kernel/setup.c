@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.78 1998/05/17 23:07:28 paulus Exp $
+ * $Id: setup.c,v 1.79 1998/05/20 12:21:47 geert Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -19,19 +19,21 @@
 #include <asm/ide.h>
 #include <asm/prom.h>
 #include <asm/processor.h>
-#ifdef CONFIG_MBX
-#include <asm/mbx.h>
-#endif
-/* ifdef APUS specific stuff until the merge is completed. -jskov */
-#ifdef CONFIG_APUS
+/* APUS includes */
 #include <asm/bootinfo.h>
 #include <asm/setup.h>
 #include <asm/amigappc.h>
+/* END APUS includes */
+#ifdef CONFIG_MBX
+#include <asm/mbx.h>
+#endif
+
+/* APUS defs */
 extern unsigned long m68k_machtype;
 extern struct mem_info m68k_ramdisk;
 extern int m68k_parse_bootinfo(const struct bi_record *);
 extern char _end[];
-#endif
+/* END APUS defs */
 
 extern char cmd_line[512];
 char saved_command_line[256];
@@ -219,12 +221,10 @@ void machine_power_off(void)
 
 	case _MACH_prep:
 		machine_restart(NULL);
-#ifdef CONFIG_APUS
 	case _MACH_apus:
 #if defined(CONFIG_APM) && defined(CONFIG_APM_POWER_OFF)
 		apm_set_power_state(APM_STATE_OFF);
 		for (;;);
-#endif
 #endif
 	}
 	for (;;);
@@ -501,11 +501,10 @@ int get_cpuinfo(char *buffer)
 	case _MACH_chrp:
 		len += chrp_get_cpuinfo(buffer+len);
 		break;
-#ifdef CONFIG_APUS
 	case _MACH_apus:
+		len += sprintf (buffer+len, "\nSecondary CPU:\n");
 		len += apus_get_cpuinfo(buffer+len);
 		break;
-#endif
 	}
 #endif /* ndef CONFIG_MBX */	
 	return len;
@@ -521,35 +520,17 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 {
 	extern void setup_pci_ptrs(void);
 #ifndef CONFIG_MBX
-
-#ifdef CONFIG_APUS
-	if ( r3 == 0x61707573 )
-	{
-		/* Parse bootinfo. The bootinfo is located right after
-                   the kernel bss */
-		m68k_parse_bootinfo((const struct bi_record *)&_end);
-
-#ifdef CONFIG_BLK_DEV_INITRD
-		/* Take care of initrd if we have one. Use data from
-		   bootinfo to avoid the need to initialize PPC
-		   registers when kernel is booted via a PPC reset. */
-		if ( m68k_ramdisk.addr ) {
-			initrd_start = (unsigned long) __va(m68k_ramdisk.addr);
-			initrd_end = (unsigned long) 
-				__va(m68k_ramdisk.size + m68k_ramdisk.addr);
-		}
-#endif /* CONFIG_BLK_DEV_INITRD */
-
-		return 0;
-	}
-#endif /* CONFIG_APUS */
-
 #ifndef CONFIG_MACH_SPECIFIC
 	/* prep boot loader tells us if we're prep or not */
 	if ( *(unsigned long *)(KERNELBASE) == (0xdeadc0de) )
 	{
 		_machine = _MACH_prep;
 		have_of = 0;
+	} else if ( r3 == 0x61707573 )
+	{
+		_machine = _MACH_apus;
+		have_of = 0;
+		r3 = 0;
 	} else
 	{
 		/* need to ask OF if we're chrp or pmac */
@@ -683,6 +664,26 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 		DMA_MODE_WRITE = 0x48;
 #endif /* ! CONFIG_MACH_SPECIFIC */
 		break;
+	case _MACH_apus:
+		/* Parse bootinfo. The bootinfo is located right after
+                   the kernel bss */
+		m68k_parse_bootinfo((const struct bi_record *)&_end);
+#ifdef CONFIG_BLK_DEV_INITRD
+		/* Take care of initrd if we have one. Use data from
+		   bootinfo to avoid the need to initialize PPC
+		   registers when kernel is booted via a PPC reset. */
+		if ( m68k_ramdisk.addr ) {
+			initrd_start = (unsigned long) __va(m68k_ramdisk.addr);
+			initrd_end = (unsigned long) 
+				__va(m68k_ramdisk.size + m68k_ramdisk.addr);
+		}
+		/* Make sure code below is not executed. */
+		r4 = 0;
+		r6 = 0;
+#endif /* CONFIG_BLK_DEV_INITRD */
+#if !defined(CONFIG_MACH_SPECIFIC)
+		ISA_DMA_THRESHOLD = 0x00ffffff;
+#endif /* ! CONFIG_MACH_SPECIFIC */
 	default:
 		printk("Unknown machine type in identify_machine!\n");
 	}
@@ -691,7 +692,9 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 	if ( r3 )
 		memcpy( (void *)&res,(void *)(r3+KERNELBASE), sizeof(bd_t) );
 
+#ifdef CONFIG_PCI
 	setup_pci_ptrs();
+#endif
 
 #ifdef CONFIG_BLK_DEV_INITRD
 	/* take care of initrd if we have one */
@@ -759,12 +762,10 @@ __initfunc(void setup_arch(char **cmdline_p,
 	case _MACH_chrp:
 		chrp_setup_arch(memory_start_p, memory_end_p);
 		break;
-#ifdef CONFIG_APUS
 	case _MACH_apus:
 		m68k_machtype = MACH_AMIGA;
 		apus_setup_arch(cmdline_p,memory_start_p,memory_end_p);
 		break;
-#endif
 	default:
 		printk("Unknown machine %d in setup_arch()\n", _machine);
 	}
