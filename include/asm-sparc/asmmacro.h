@@ -6,12 +6,17 @@
 #ifndef _SPARC_ASMMACRO_H
 #define _SPARC_ASMMACRO_H
 
-#define GET_PROCESSOR_ID(reg) ld [%g6 + AOFF_task_processor], %reg;
+#define GET_PROCESSOR_ID(reg) \
+	rd	%tbr, %reg; \
+	srl	%reg, 12, %reg; \
+	and	%reg, 3, %reg;
 
 #define GET_PROCESSOR_MID(reg, tmp) \
+	rd	%tbr, %reg; \
 	sethi	C_LABEL(mid_xlate), %tmp; \
-	ld	[%g6 + AOFF_task_processor], %reg; \
+	srl	%reg, 12, %reg; \
 	or	%tmp, %lo(C_LABEL(mid_xlate)), %tmp; \
+	and	%reg, 3, %reg; \
 	ldub	[%tmp + %reg], %reg;
 
 #define GET_PROCESSOR_OFFSET(reg) \

@@ -234,6 +234,7 @@ void smp_boot_cpus(void)
 	cpu_number_map[boot_cpu_id] = 0;
 	cpu_logical_map[0] = boot_cpu_id;
 	klock_info.akp = boot_cpu_id;
+	current->processor = boot_cpu_id;
 	smp_store_cpu_info(boot_cpu_id);
 	set_irq_udt(mid_xlate[boot_cpu_id]);
 	smp_setup_percpu_timer();
@@ -247,22 +248,13 @@ void smp_boot_cpus(void)
 		if(cpu_present_map & (1 << i)) {
 			extern unsigned long sparc_cpu_startup;
 			unsigned long *entry = &sparc_cpu_startup;
-			struct task_struct *p, *next, *prev;
+			struct task_struct *p;
 			int timeout;
 
 			/* Cook up an idler for this guy. */
 			kernel_thread(start_secondary, NULL, CLONE_PID);
 
 			p = task[++cpucount];
-
-			write_lock_irq(&tasklist_lock);
-			next = p->next_run;
-			prev = p->prev_run;
-			nr_running--;
-			next->prev_run = prev;
-			prev->next_run = next;
-			p->next_run = p->prev_run = p;
-			write_unlock_irq(&tasklist_lock);
 
 			p->processor = i;
 			current_set[i] = p;

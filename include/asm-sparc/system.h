@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.59 1997-05-01 01:42:04 davem Exp $ */
+/* $Id: system.h,v 1.60 1997-05-01 02:26:56 davem Exp $ */
 #ifndef __SPARC_SYSTEM_H
 #define __SPARC_SYSTEM_H
 
@@ -233,7 +233,7 @@ do {	register unsigned long bits asm("g7");			\
 extern unsigned char global_irq_holder;
 
 #define save_flags(x) \
-do {	((x) = ((global_irq_holder == (unsigned char) current->processor) ? 1 : \
+do {	((x) = ((global_irq_holder == (unsigned char) smp_processor_id()) ? 1 : \
 		((getipl() & PSR_PIL) ? 2 : 0))); } while(0)
 
 #define restore_flags(flags)						\
