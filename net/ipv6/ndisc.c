@@ -801,15 +801,19 @@ static void ndisc_timer_handler(unsigned long arg)
 					ntimer = min(ntimer, time);
 			}
 			ndn = (struct nd_neigh *) ndn->neigh.next;
-
 		} while (ndn != head);
 	}
 
 	if (ntimer != (~0UL)) {
-		ndisc_timer.expires = now + ntimer;
+		unsigned long tval = jiffies + ntimer;
+		if (del_timer(&ndisc_timer)) {
+			if (ndisc_timer.expires - tval < 0)
+				tval = ndisc_timer.expires;
+		}
+		ndisc_timer.expires = tval;
 		add_timer(&ndisc_timer);
 	}
-	
+
 	neigh_table_unlock(&nd_tbl);
 }
 
