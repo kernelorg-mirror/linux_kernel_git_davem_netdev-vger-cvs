@@ -234,7 +234,7 @@ C_LABEL(sys_call_table):
 	.long C_LABEL(sys_sysinfo)
 	.long C_LABEL(sys_ipc)			/* 215 */
 	.long C_LABEL(sys_sigreturn)
-	.long C_LABEL(sys_ni_syscall)		/* sys_clone, not yet */
+	.long C_LABEL(sys_clone)
 	.long C_LABEL(sys_ni_syscall)
 	.long C_LABEL(sys_adjtimex)
 	.long C_LABEL(sys_sigprocmask)		/* 220 */

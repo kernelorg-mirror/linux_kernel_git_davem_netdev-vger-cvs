@@ -16,6 +16,7 @@
 #include <asm/memreg.h>
 #include <asm/page.h>
 #include <asm/winmacro.h>
+#include <asm/signal.h>
 #include <asm/errno.h>
 
 #define NR_SYSCALLS 255      /* Each OS is different... */
@@ -697,6 +698,9 @@ C_LABEL(sys_sigreturn):
 
 	/* For now vfork() just a normal fork(), I may work out the
 	 * proper semantics when I find the time...
+	 * Now that we have a real sys_clone, sys_fork() is
+	 * implemented in terms of it.  Our _real_ implementation
+	 * of SunOS vfork() will use sys_clone() instead.
 	 */
 	.align	4
 	.globl	C_LABEL(sys_fork), C_LABEL(sunos_vfork)
@@ -711,7 +715,7 @@ C_LABEL(sys_fork):
 	std	%g4, [%g6 + THREAD_KPSR]
 	std	%sp, [%g6 + THREAD_KSP]
 
-	mov	0x114, %o0			! arg0:	clone flags
+	mov	SIGCHLD, %o0			! arg0:	clone flags
 	mov	%fp, %o1			! arg1:	usp
 	call	C_LABEL(do_fork)
 	 add	%sp, STACKFRAME_SZ, %o2		! arg2:	pt_regs ptr
@@ -719,6 +723,27 @@ C_LABEL(sys_fork):
 	b	scall_store_args
 	 nop
 	
+	/* Whee, kernel threads! */
+C_LABEL(sys_clone):
+	/* Save the kernel state as of now. */
+	FLUSH_ALL_KERNEL_WINDOWS;
+	STORE_WINDOW(sp)
+	LOAD_CURRENT(g6)
+	rd	%psr, %g4
+	rd	%wim, %g5
+	std	%g4, [%g6 + THREAD_KPSR]
+	std	%sp, [%g6 + THREAD_KSP]
+
+	ldd	[%sp + STACKFRAME_SZ + PT_I0], %o0	! arg0,1: flags,usp
+	cmp	%o1, 0x0				! Is new_usp NULL?
+	be,a	1f
+	 mov	%fp, %o1				! yes, use current usp
+1:
+	call	C_LABEL(do_fork)
+	 add	%sp, STACKFRAME_SZ, %o2			! arg2:	pt_regs ptr
+
+	b	scall_store_args
+	 nop
 
 	/* All system calls enter here... */
 	.align	4
