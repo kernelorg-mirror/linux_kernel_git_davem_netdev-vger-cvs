@@ -23,10 +23,10 @@
  */
 
 struct sun4c_timer_info {
-  unsigned int cur_count10;
-  unsigned int timer_limit10;
-  unsigned int cur_count14;
-  unsigned int timer_limit14;
+  volatile unsigned int cur_count10;
+  volatile unsigned int timer_limit10;
+  volatile unsigned int cur_count14;
+  volatile unsigned int timer_limit14;
 };
 
 #define SUN4C_TIMER_PHYSADDR   0xf3000000
@@ -49,20 +49,32 @@ struct sun4c_timer_info {
 #define SUN4M_PRM_CNT_LVALUE  0x7FFFFC00
 
 struct sun4m_timer_percpu_info {
-  unsigned int l14_timer_limit;    /* Initial value is 0x009c4000 */
-  unsigned int l14_cur_count;
-  unsigned int l14_limit_noclear;  /* Data access error is here */
-  unsigned int cntrl;            /* =1 after POST on Aurora */
-  unsigned char space[PAGE_SIZE - 16];
+  volatile unsigned int l14_timer_limit;    /* Initial value is 0x009c4000 */
+  volatile unsigned int l14_cur_count;
+
+  /* This register appears to be write only and/or inaccessible
+   * on Uni-Processor sun4m machines.
+   */
+  volatile unsigned int l14_limit_noclear;  /* Data access error is here */
+
+  volatile unsigned int cntrl;            /* =1 after POST on Aurora */
+  volatile unsigned char space[PAGE_SIZE - 16];
 };
 
 struct sun4m_timer_regs {
 	struct sun4m_timer_percpu_info cpu_timers[NCPUS];
-	unsigned int l10_timer_limit;
-	unsigned int l10_cur_count;
-	unsigned int l10_limit_noclear;
-	unsigned int foobar;
-	unsigned int cfg;
+	volatile unsigned int l10_timer_limit;
+	volatile unsigned int l10_cur_count;
+
+	/* Again, this appears to be write only and/or inaccessible
+	 * on uni-processor sun4m machines.
+	 */
+	volatile unsigned int l10_limit_noclear;
+
+	/* This register too, it must be magic. */
+	volatile unsigned int foobar;
+
+	volatile unsigned int cfg;     /* equals zero at boot time... */
 };
 
 extern struct sun4m_timer_regs *sun4m_timers;
