@@ -32,6 +32,7 @@
 #include <linux/locks.h>
 
 #include <asm/bitops.h>
+#include <asm/byteorder.h>
 
 #define in_range(b, first, len)		((b) >= (first) && (b) <= (first) + (len) - 1)
 
@@ -334,7 +335,11 @@ repeat:
 		 */
 		p = ((char *) bh->b_data) + (j >> 3);
 		r = memscan(p, 0, (EXT2_BLOCKS_PER_GROUP(sb) - j + 7) >> 3);
+#ifdef __LITTLE_ENDIAN
 		k = (r - ((char *) bh->b_data)) << 3;
+#else
+		k = ((r - ((char *) bh->b_data)) << 3) ^ 24;
+#endif
 		if (k < EXT2_BLOCKS_PER_GROUP(sb)) {
 			j = k;
 			goto search_back;
@@ -369,7 +374,11 @@ repeat:
 	bitmap_nr = load_block_bitmap (sb, i);
 	bh = sb->u.ext2_sb.s_block_bitmap[bitmap_nr];
 	r = memscan(bh->b_data, 0, EXT2_BLOCKS_PER_GROUP(sb) >> 3);
+#ifdef __LITTLE_ENDIAN
 	j = (r - bh->b_data) << 3;
+#else
+	j = ((r - bh->b_data) << 3) ^ 24;
+#endif
 	if (j < EXT2_BLOCKS_PER_GROUP(sb))
 		goto search_back;
 	else
