@@ -38,7 +38,7 @@ typedef long clock_t;
 typedef int pid_t;
 typedef unsigned short uid_t;
 typedef unsigned short gid_t;
-typedef short dev_t;
+typedef unsigned short dev_t;
 typedef unsigned long ino_t;
 typedef unsigned short mode_t;
 typedef unsigned short umode_t;
