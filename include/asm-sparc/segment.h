@@ -1,10 +1,9 @@
 #ifndef _ASM_SEGMENT_H
 #define _ASM_SEGMENT_H
 
-/* No segments on the Sparc, so these are foo place holders. */
-#define KERNEL_DS   0x0
-
-#define USER_DS     0x1
+/* Sparc is not segmented, these are just place holders. */
+#define KERNEL_DS   0
+#define USER_DS     1
 
 #include <linux/string.h>
 #include <asm/vac-ops.h>

@@ -1,3 +1,8 @@
+/* resource.h: Resource definitions.
+ *
+ * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
+ */
+
 #ifndef _SPARC_RESOURCE_H
 #define _SPARC_RESOURCE_H
 
@@ -12,13 +17,9 @@
 #define RLIMIT_CORE	4		/* max core file size */
 #define RLIMIT_RSS	5		/* max resident set size */
 #define RLIMIT_NOFILE	6		/* max number of open files */
+
 /* This final one is Linux specific, no SunOS equivalent */
 #define RLIMIT_NPROC	7		/* max number of processes */
-
-#ifdef notdef
-#define RLIMIT_MEMLOCK	8		/* max locked-in-memory address space*/
-#endif
-
 #define RLIM_NLIMITS	8
 
-#endif
+#endif /* !(_SPARC_RESOURCE_H) */

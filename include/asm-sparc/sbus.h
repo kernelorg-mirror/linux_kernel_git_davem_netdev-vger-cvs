@@ -6,7 +6,7 @@
 #ifndef _SPARC_SBUS_H
 #define _SPARC_SBUS_H
 
-#include <asm/oplib.h>  /* For linux_prom_registers and linux_prom_irqs */
+#include <asm/oplib.h>
 
 /* We scan which devices are on the SBus using the PROM node device
  * tree.  SBus devices are described in two different ways.  You can
@@ -48,11 +48,9 @@ struct linux_sbus_device {
   char prom_name[64];                  /* PROM device name */
   char linux_name[64];                 /* Name used internally by Linux */
 
-  /* device register addresses */
   struct linux_prom_registers reg_addrs[PROMREG_MAX];
   int num_registers;
 
-  /* List of IRQ's this device uses. */
   struct linux_prom_irqs irqs[PROMINTR_MAX];
   int num_irqs;
 
@@ -60,7 +58,7 @@ struct linux_sbus_device {
   unsigned long sbus_vaddrs[PROMVADDR_MAX];
   unsigned long num_vaddrs;
   unsigned long offset;                /* Offset given by PROM */
-  int slot;                            /* Device slot number */
+  int slot;
 };
 
 /* This struct describes the SBus(s) found on this machine. */
@@ -69,7 +67,7 @@ struct linux_sbus {
   struct linux_sbus_device *devices;   /* Link to devices on this SBus */
   int prom_node;                       /* PROM device tree node for this SBus */
   char prom_name[64];                  /* Usually "sbus" */
-  int clock_freq;                      /* Speed of this SBus */
+  int clock_freq;
 };
 
 extern struct linux_sbus *SBus_chain;

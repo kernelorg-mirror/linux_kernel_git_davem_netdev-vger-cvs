@@ -33,4 +33,4 @@ struct sigcontext_struct {
 	struct reg_window sigc_wbuf[SUNOS_MAXWIN];
 };
 
-#endif
+#endif /* !(_ASMsparc_SIGCONTEXT_H) */

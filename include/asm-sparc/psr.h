@@ -20,15 +20,6 @@
  *  | impl  | vers  | icc   | resv  | EC | EF | PIL  | S | PS | ET |  CWP  |
  *  | 31-28 | 27-24 | 23-20 | 19-14 | 13 | 12 | 11-8 | 7 | 6  | 5  |  4-0  |
  *  ------------------------------------------------------------------------
- *
- * The PSR can only be directly be written/read by the privileged instructions
- * 'rd' and 'wr'. Certain fields are changed as a side effect due to the 'Ticc',
- * 'save', 'restore', and 'rett' instructions. Also the integer condition codes
- * 'icc' are modified by various arithmetic instructions.
- *
- * For example:  wr  %o2, or'd_bit_pattern, %psr
- *               rd  %psr, %o3
- *
  */
 
 #define PSR_CWP     0x0000001f         /* current window pointer     */

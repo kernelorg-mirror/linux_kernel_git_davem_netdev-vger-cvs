@@ -9,8 +9,8 @@
 #include <linux/string.h>
 
 #include <asm/psr.h>
-#include <asm/ptrace.h>   /* For pt_regs declaration */
-#include <asm/head.h>     /* For KERNBASE */
+#include <asm/ptrace.h>
+#include <asm/head.h>
 
 /*
  * Bus types
@@ -29,38 +29,32 @@ extern char wp_works_ok;
 /* Whee, this is STACK_TOP and the lowest kernel address too... */
 #define TASK_SIZE	(KERNBASE)
 
-/*
- * Size of io_bitmap in longwords: 32 is ports 0-0x3ff.
- */
-#define IO_BITMAP_SIZE	32
-
 /* The Sparc processor specific thread struct. */
-
 struct thread_struct {
-	unsigned long uwinmask;       /* Mask of which windows belong to this task */
-	unsigned long w_saved;        /* how many windows saved in reg_window[] */
-	unsigned long ksp;            /* kernel stack pointer */
+	unsigned long uwinmask;
+	unsigned long w_saved;
+	unsigned long ksp;
 
 	unsigned long testing_windows;
 
 	/* For signal handling */
-	unsigned long sig_address;    /* Where it happened */
-	unsigned long sig_desc;       /* Precisely what happened */
+	unsigned long sig_address;
+	unsigned long sig_desc;
 
-	unsigned long tss_flags;      /* Sparc specific per-task flags.. */
+	unsigned long tss_flags;
 
-	/* Find me a Sparc in production with > 8 windows and I'll change
-	 * the following to something more appropriate.
+	/* Find me a Sparc in production with > 8 windows and
+	 * I'll change the following to something more appropriate.
 	 */
 #define NUM_SPARCWINS 8
 	struct reg_window reg_window[NUM_SPARCWINS];
 	unsigned long rwbuf_stkptrs[NUM_SPARCWINS];
 	unsigned long pgd_ptr;
-	int context;                  /* The context allocated to this thread */
+	int context;
 
 	/* Floating point regs */
-	unsigned long float_regs[64]; /* V8 and below have 32, V9 has 64 */
-	unsigned long fsr;            /* FPU status register */
+	unsigned long float_regs[64];
+	unsigned long fsr;
 	int window_test_success;
 };
 
@@ -84,16 +78,11 @@ struct thread_struct {
    0, 0, \
 }
 
-/*
- * Return saved PC of a blocked thread.
- * Proprietary code coming up...
- */
-#define SUN 0xfff
-#define MICRO 0x1000
-#define SYSTEMS TRACEREG_SZ
+/* Return saved PC of a blocked thread. */
 extern inline unsigned long thread_saved_pc(struct thread_struct *t)
 {
-	return ((struct pt_regs *) ((t->ksp&(~SUN))+(MICRO-SYSTEMS)))->pc;
+	return ((struct pt_regs *)
+		((t->ksp&(~0xfff))+(0x1000-TRACEREG_SZ)))->pc;
 }
 
 /*
