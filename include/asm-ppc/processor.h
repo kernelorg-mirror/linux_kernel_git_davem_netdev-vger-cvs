@@ -56,6 +56,7 @@
  * PowerPC machine specifics
  */
 void start_thread(struct pt_regs *regs, unsigned long nip, unsigned long sp);
+struct task_struct;
 void release_thread(struct task_struct *);
 
 /*
@@ -116,12 +117,6 @@ static inline unsigned long thread_saved_pc(struct thread_struct *t)
 	return (t->regs) ? t->regs->nip : 0;
 }
 
-extern int _machine;
-#define _MACH_Motorola 0
-#define _MACH_IBM      1
-#define _MACH_Be       2
-#define _MACH_Pmac     3
-
 /*
  * NOTE! The task struct and the stack go together
  */
@@ -133,7 +128,15 @@ extern int _machine;
 int ll_printk(const char *, ...);
 void ll_puts(const char *);
 
+extern int _machine;
 #endif /* ndef ASSEMBLY*/
+
+#define _MACH_Motorola 1 /* motorola prep */
+#define _MACH_IBM      2 /* ibm prep */
+#define _MACH_Pmac     4 /* pmac or pmac clone */
+#define _MACH_chrp     8 /* chrp machine */
+
+#define is_prep ((_machine == _MACH_Motorola)||(_machine == _MACH_IBM))
 
 #define init_task	(init_task_union.task)
 #define init_stack	(init_task_union.stack)
