@@ -1,4 +1,4 @@
-/* $Id: rtrap.S,v 1.42 1998-10-21 03:21:17 davem Exp $
+/* $Id: rtrap.S,v 1.43 1998-10-21 10:36:42 jj Exp $
  * rtrap.S: Preparing for return from trap on Sparc V9.
  *
  * Copyright (C) 1997,1998 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -46,13 +46,15 @@ rtrap:		sethi			%hi(bh_active), %l2
 		ldub			[%l6 + %o0], %l2
 		sub			%l5, 2, %l5
 		add			%g6, AOFF_task_tss + AOFF_thread_gsr, %o1
-		andcc			%l2, FPRS_FEF, %g0
+		andcc			%l2, (FPRS_FEF|FPRS_DU), %g0
 		be,pt			%icc, 2f
 		 and			%l2, FPRS_DL, %l6
+		andcc			%l2, FPRS_FEF, %g0
+		be,pn			%icc, 5f
+		 sll			%o0, 3, %o5
 		rd			%fprs, %g5
 		wr			%g5, FPRS_FEF, %fprs
 		ldub			[%o1 + %o0], %g5
-		sll			%o0, 3, %o5
 		add			%g6, AOFF_task_tss + AOFF_thread_xfsr, %o1
 		membar			#StoreLoad | #LoadLoad
 		sll			%o0, 8, %o2
@@ -178,5 +180,17 @@ check_user_wins:
 		 andn			%l1, %l6, %l1
 		ba,pt			%xcc, rt_continue+4
 		 lduh			[%g6 + AOFF_task_tss + AOFF_thread_ctx], %l0
+
+5:		wr			%g0, FPRS_FEF, %fprs
+		membar			#StoreLoad | #LoadLoad
+		sll			%o0, 8, %o2
+		add			%g6, AOFF_task_fpregs+0x80, %o3
+		add			%g6, AOFF_task_fpregs+0xc0, %o4
+		ldda			[%o3 + %o2] ASI_BLK_P, %f32
+		ldda			[%o4 + %o2] ASI_BLK_P, %f48
+1:		membar			#Sync
+		wr			%g0, FPRS_DU, %fprs
+		ba,pt			%xcc, rt_continue
+		 stb			%l5, [%g6 + AOFF_task_tss + AOFF_thread_fpdepth]
 
 #undef PTREGS_OFF
