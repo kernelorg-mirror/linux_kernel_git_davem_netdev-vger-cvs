@@ -1,4 +1,4 @@
-/* $Id: sys_sparc32.c,v 1.10 1997-05-05 15:13:00 jj Exp $
+/* $Id: sys_sparc32.c,v 1.11 1997-05-12 23:52:15 davem Exp $
  * sys_sparc32.c: Conversion between 32bit and 64bit native syscalls.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -1746,6 +1746,8 @@ asmlinkage int sys32_sendmsg(int fd, u32 msg, unsigned flags)
 			goto out;
 		}
 	}
+
+#if 0 /* Fix this... */
 	for (i = 0; i < count; i++) {
 		if (__get_user ((unsigned long)(v[i].iov_base), &((((struct iovec32 *)A(vector))+i)->iov_base)) ||
 		    __get_user (v[i].iov_len, &((((struct iovec32 *)A(vector))+i)->iov_len))) {
@@ -1753,6 +1755,8 @@ asmlinkage int sys32_sendmsg(int fd, u32 msg, unsigned flags)
 		    	goto out;
 		}
 	}
+#endif
+
 	if (m.msg_controllen) {
 		/* XXX Handle msg_control stuff... Or should that go into ip_sockglue.c etc.? */
 	}
@@ -1799,6 +1803,8 @@ asmlinkage int sys32_recvmsg(int fd, u32 msg, unsigned int flags)
 			goto out;
 		}
 	}
+
+#if 0 /* Fix this... */
 	for (i = 0; i < count; i++) {
 		if (__get_user ((unsigned long)(v[i].iov_base), &((((struct iovec32 *)A(vector))+i)->iov_base)) ||
 		    __get_user (v[i].iov_len, &((((struct iovec32 *)A(vector))+i)->iov_len))) {
@@ -1806,6 +1812,8 @@ asmlinkage int sys32_recvmsg(int fd, u32 msg, unsigned int flags)
 		    	goto out;
 		}
 	}
+#endif
+
 	if (m.msg_controllen) {
 		/* XXX Handle msg_control stuff... Or should that go into ip_sockglue.c etc.? */
 	}
