@@ -24,6 +24,9 @@
 #include <asm/pci-bridge.h>
 #include <asm/irq.h>
 
+#define __KERNEL_SYSCALLS__
+#include <asm/unistd.h>
+
 extern void transfer_to_handler(void);
 extern void int_return(void);
 extern void syscall_trace(void);
@@ -36,6 +39,8 @@ extern int sys_sigreturn(struct pt_regs *regs);
 extern atomic_t n_lost_interrupts;
 extern void do_lost_interrupts(unsigned long);
 extern int do_signal(sigset_t *, struct pt_regs *);
+
+asmlinkage long long __ashrdi3 (long long, int);
 
 EXPORT_SYMBOL(do_signal);
 EXPORT_SYMBOL(syscall_trace);
@@ -133,6 +138,7 @@ EXPORT_SYMBOL(__ioremap);
 EXPORT_SYMBOL(iounmap);
 
 EXPORT_SYMBOL(start_thread);
+EXPORT_SYMBOL(__kernel_thread);
 
 EXPORT_SYMBOL(__down_interruptible);
 
@@ -172,3 +178,9 @@ EXPORT_SYMBOL(kd_mksound);
 EXPORT_SYMBOL(nvram_read_byte);
 EXPORT_SYMBOL(nvram_write_byte);
 #endif /* CONFIG_PMAC */
+
+/* The following are special because they're not called
+   explicitly (the C compiler generates them).  Fortunately,
+   their interface isn't gonna change any time soon now, so
+   it's OK to leave it out of version control.  */
+EXPORT_SYMBOL_NOVERS(__ashrdi3);
