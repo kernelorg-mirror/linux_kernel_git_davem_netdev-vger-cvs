@@ -1,4 +1,4 @@
-/* $Id: suncons.c,v 1.48 1997-02-06 10:03:27 ecd Exp $
+/* $Id: suncons.c,v 1.49 1997-02-12 08:43:18 ecd Exp $
  *
  * suncons.c: Sun SparcStation console support.
  *
@@ -345,10 +345,10 @@ set_cursor(int currcons)
 		under_cursor[1] = dst[1];
 		under_cursor[2] = dst[ints_per_line];
 		under_cursor[3] = dst[ints_per_line+1];
-		dst[0] = 0x0f0f0f0f;
-		dst[1] = 0x0f0f0f0f;
-		dst[ints_per_line] = 0x0f0f0f0f;
-		dst[ints_per_line+1] = 0x0f0f0f0f;
+		dst[0] = 0x00000000;
+		dst[1] = 0x00000000;
+		dst[ints_per_line] = 0x00000000;
+		dst[ints_per_line+1] = 0x00000000;
 		break;
 	}
 	default:
