@@ -12,7 +12,7 @@
 #define INT_ENABLE_REG_PHYSADR      0xf5000000
 #define INTS_ENAB   0x01
 
-#define BOOT_MSG_LEN    61
+#define BOOT_MSG_LEN    80
 #define BOOT_MSG2_LEN   50
 
 #define  SUN4_PROM_VECTOR   0xFFE81000
