@@ -17,7 +17,7 @@
  */
 
 static const char *version = 
-	"Equalizer: $Revision: 3.12 $ $Date: 1995/01/19 $ Simon Janes (simon@ncm.com)\n";
+	"Equalizer: $Revision: 1.1.1.1 $ $Date: 1995/10/27 00:46:03 $ Simon Janes (simon@ncm.com)\n";
 
 /*
  * Sources:
@@ -31,6 +31,9 @@ static const char *version =
 
 /*
  * $Log: eql.c,v $
+ * Revision 1.1.1.1  1995/10/27 00:46:03  davem
+ * Linux 1.3.36 src without Sparc files
+ *
  * Revision 3.12  1995/03/22  21:07:51  anarchy
  * Added suser() checks on configuration.
  * Moved header file.
@@ -102,12 +105,8 @@ static const char *version =
  *
  */
 
-#ifdef MODULE
 #include <linux/module.h>
-#include <linux/version.h>
-#endif
 
-#include <linux/config.h>
 #include <linux/kernel.h>
 #include <linux/sched.h>
 #include <linux/types.h>
@@ -1192,7 +1191,6 @@ eql_timer(unsigned long param)
 }
 
 #ifdef MODULE
-char kernel_version[] = UTS_RELEASE;
 static struct device dev_eql = {
 	"eql", 0, 0, 0, 0, 0, 0, 0, 0, 0, NULL, eql_init };
 

@@ -16,13 +16,7 @@
  * Support for loadable modules. 8-Sep-95 Philip Blundell <pjb27@cam.ac.uk>
  */
 
-#ifdef MODULE
 #include <linux/module.h>
-#include <linux/version.h>
-#else
-#define MOD_INC_USE_COUNT
-#define MOD_DEC_USE_COUNT
-#endif
 
 #include <linux/fs.h>
 #include <linux/errno.h>
@@ -42,8 +36,6 @@ extern int bus_mouse_init(void);
 extern int psaux_init(void);
 extern int ms_bus_mouse_init(void);
 extern int atixl_busmouse_init(void);
-#endif
-#ifdef __sparc__
 extern int sun_mouse_init(void);
 #endif
 
@@ -103,8 +95,14 @@ int mouse_deregister(struct mouse * mouse)
 }
 
 #ifdef MODULE
-char kernel_version[] = UTS_RELEASE;
+
 #define mouse_init init_module
+
+void cleanup_module(void)
+{
+	unregister_chrdev(MOUSE_MAJOR, "mouse");
+}
+
 #endif
 
 int mouse_init(void)
@@ -122,8 +120,8 @@ int mouse_init(void)
 #ifdef CONFIG_ATIXL_BUSMOUSE
  	atixl_busmouse_init();
 #endif
-#ifdef __sparc__
- 	sun_mouse_init();
+#ifdef CONFIG_SUN_MOUSE
+	sun_mouse_init();
 #endif
 #endif /* !MODULE */
 	if (register_chrdev(MOUSE_MAJOR,"mouse",&mouse_fops)) {
@@ -133,14 +131,3 @@ int mouse_init(void)
 	}
 	return 0;
 }
-
-#ifdef MODULE
-void cleanup_module(void)
-{
-	if (MOD_IN_USE) {
-		printk("mouse: in use, remove delayed\n");
-		return;
-	}
-	unregister_chrdev(MOUSE_MAJOR, "mouse");
-}
-#endif

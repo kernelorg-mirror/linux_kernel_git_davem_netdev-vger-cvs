@@ -110,6 +110,17 @@ extern inline unsigned long xchg_u32(volatile int *m, unsigned long val)
 	return retval;
 }
 
+extern inline unsigned long xchg_u16(volatile short *m, unsigned short val)
+{
+	unsigned short flags, retval;
+
+	save_flags(flags); cli();
+	retval = *m;
+	*m = val;
+	restore_flags(flags);
+	return retval;
+}
+
 #define xchg(ptr,x) ((__typeof__(*(ptr)))__xchg((unsigned long)(x),(ptr),sizeof(*(ptr))))
 #define tas(ptr) (xchg((ptr),1))
 
@@ -118,6 +129,8 @@ extern void __xchg_called_with_bad_pointer(void);
 static inline unsigned long __xchg(unsigned long x, volatile void * ptr, int size)
 {
 	switch (size) {
+	case 2:
+		return xchg_u16(ptr, x);
 	case 4:
 		return xchg_u32(ptr, x);
 	};

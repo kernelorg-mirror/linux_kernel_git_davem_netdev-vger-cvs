@@ -59,7 +59,7 @@
 #define PPP_MAX_DEV	256
 #endif
 
-/* $Id: ppp.c,v 1.1.1.1 1995/10/27 00:45:51 davem Exp $
+/* $Id: ppp.c,v 1.2 1995/10/28 20:44:12 davem Exp $
  * Added dynamic allocation of channels to eliminate
  *   compiled-in limits on the number of channels.
  *
@@ -69,7 +69,6 @@
 
 #include <linux/module.h>
 #ifdef MODULE
-#include <linux/version.h>
 #define  STATIC
 #else
 #define  STATIC static

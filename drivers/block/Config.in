@@ -5,6 +5,9 @@ mainmenu_option next_comment
 comment 'block devices'
 
 tristate 'Normal floppy disk support' CONFIG_BLK_DEV_FD
+
+if [ "$CONFIG_SBUS" = "n" ]; then
+
 bool 'Normal (MFM/RLL) disk and IDE disk/cdrom support' CONFIG_ST506
 if [ "$CONFIG_ST506" = "y" ]; then
   comment 'Please see drivers/block/README.ide for help/info on IDE drives'
@@ -15,9 +18,13 @@ if [ "$CONFIG_ST506" = "y" ]; then
     bool '   Use new IDE driver for primary/secondary i/f' CONFIG_BLK_DEV_IDE
   fi
   if [ "$CONFIG_BLK_DEV_IDE" = "y" ]; then
-    bool '   PCI Triton IDE Bus Master DMA support' CONFIG_BLK_DEV_TRITON
     bool '   Include support for IDE/ATAPI CDROMs' CONFIG_BLK_DEV_IDECD
+    if [ "$CONFIG_PCI" = "y" ]; then
+      bool '   PCI Triton IDE Bus Master DMA support' CONFIG_BLK_DEV_TRITON
+    fi
   fi
 fi
 
 bool 'XT harddisk support' CONFIG_BLK_DEV_XD
+
+fi

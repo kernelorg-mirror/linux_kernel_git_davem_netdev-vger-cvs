@@ -41,7 +41,7 @@
  *
  *    -- Daniel M. Eischen, deischen@iworks.InterWorks.org, 04/03/95
  *
- *  $Id: aic7xxx.c,v 2.5 1995/09/20 05:18:18 deang Exp $
+ *  $Id: aic7xxx.c,v 1.1.1.1 1995/10/27 00:46:37 davem Exp $
  *-M*************************************************************************/
 
 #ifdef MODULE
@@ -64,14 +64,16 @@
 #include "scsi.h"
 #include "hosts.h"
 #include "aic7xxx.h"
-#include<linux/stat.h>
+#include <linux/stat.h>
+
+#include <linux/config.h>	/* for CONFIG_PCI */
 
 struct proc_dir_entry proc_scsi_aic7xxx = {
     PROC_SCSI_AIC7XXX, 7, "aic7xxx",
     S_IFDIR | S_IRUGO | S_IXUGO, 2
 };
 
-#define AIC7XXX_C_VERSION  "$Revision: 2.5 $"
+#define AIC7XXX_C_VERSION  "$Revision: 1.1.1.1 $"
 
 #define NUMBER(arr)     (sizeof(arr) / sizeof(arr[0]))
 #define MIN(a,b)        ((a < b) ? a : b)
@@ -3976,10 +3978,10 @@ aic7xxx_detect(Scsi_Host_Template *template)
     while (!done)
     {
       if ((!pcibios_find_device(PCI_VENDOR_ID_ADAPTEC,
-				PCI_DEVICE_ID_ADAPTEC_294x,
+				PCI_DEVICE_ID_ADAPTEC_7870,
 				index, &pci_bus, &pci_device_fn)) ||
 	   (!pcibios_find_device(PCI_VENDOR_ID_ADAPTEC,
-				PCI_DEVICE_ID_ADAPTEC_2940,
+				PCI_DEVICE_ID_ADAPTEC_7871,
 				index, &pci_bus, &pci_device_fn)))
       {
 	type = AIC_7870;

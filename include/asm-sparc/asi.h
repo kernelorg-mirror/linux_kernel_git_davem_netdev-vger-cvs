@@ -11,8 +11,6 @@
 
 /* The first batch are for the sun4c. */
 
-#include <linux/config.h>
-
 #define ASI_NULL1           0x00
 #define ASI_NULL2           0x01
 

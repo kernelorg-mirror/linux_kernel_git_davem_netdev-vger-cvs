@@ -20,10 +20,13 @@
  * General Public License for more details.
  
  *
- * $Id: aha152x.c,v 1.9 1995/03/18 09:20:24 root Exp root $
+ * $Id: aha152x.c,v 1.1.1.1 1995/10/27 00:46:32 davem Exp $
  *
 
  * $Log: aha152x.c,v $
+ * Revision 1.1.1.1  1995/10/27 00:46:32  davem
+ * Linux 1.3.36 src without Sparc files
+ *
  * Revision 1.9  1995/03/18  09:20:24  root
  * - patches for PCMCIA and modules
  *
@@ -204,10 +207,7 @@
 #define MODULE
 #endif
 
-#ifdef MODULE
-#include <linux/config.h>
 #include <linux/module.h>
-#endif
 
 #ifdef PCMCIA
 #undef MODULE

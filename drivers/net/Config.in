@@ -10,6 +10,13 @@ tristate 'PPP (point-to-point) support' CONFIG_PPP
 if [ ! "$CONFIG_PPP" = "n" ]; then
   comment 'CCP compressors for PPP are only built as modules.'
 fi
+
+if [ ! "$CONFIG_SBUS" = "n" ]; then
+
+	bool 'Sun LANCE support' CONFIG_SUNLANCE
+
+else
+
 if [ "$CONFIG_AX25" = "y" ]; then
   bool 'Z8530 SCC kiss emulation driver for AX.25' CONFIG_SCC
 else
@@ -83,3 +90,5 @@ if [ "$CONFIG_TR" = "y" ]; then
   tristate 'IBM Tropic chipset based adaptor support' CONFIG_IBMTR
 fi
 tristate 'Arcnet support' CONFIG_ARCNET
+
+fi

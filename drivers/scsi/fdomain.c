@@ -4,7 +4,7 @@
  * Author: Rickard E. Faith, faith@cs.unc.edu
  * Copyright 1992, 1993, 1994, 1995 Rickard E. Faith
  *
- * $Id: fdomain.c,v 5.39 1995/10/12 20:31:47 root Exp $
+ * $Id: fdomain.c,v 1.1.1.1 1995/10/27 00:46:25 davem Exp $
 
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by the
@@ -211,12 +211,14 @@
 #include <linux/pci.h>
 #include <linux/stat.h>
 
+#include <linux/config.h>	/* for CONFIG_PCI */
+
 struct proc_dir_entry proc_scsi_fdomain = {
     PROC_SCSI_FDOMAIN, 7, "fdomain",
     S_IFDIR | S_IRUGO | S_IXUGO, 2
 };
   
-#define VERSION          "$Revision: 5.39 $"
+#define VERSION          "$Revision: 1.1.1.1 $"
 
 /* START OF USER DEFINABLE OPTIONS */
 

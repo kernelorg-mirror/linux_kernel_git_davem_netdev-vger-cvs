@@ -16,11 +16,9 @@ FONTMAPFILE = cp437.uni
 
 L_TARGET := char.a
 M_OBJS   :=
-L_OBJS   := tty_io.o n_tty.o \
+L_OBJS   := tty_io.o n_tty.o console.o $(ARCH)/keyboard.o $(ARCH)/serial.o \
 	tty_ioctl.o pty.o vt.o mem.o vc_screen.o random.o \
-	defkeymap.o consolemap.o vesa_blank.o selection.o
-
-include $(TOPDIR)/drivers/char/Makefile.$(ARCH)
+	$(ARCH)/defkeymap.o consolemap.o selection.o
 
 ifdef CONFIG_CYCLADES
 L_OBJS += cyclades.o
@@ -90,6 +88,11 @@ else
   endif
 endif
 
+ifeq ($(CONFIG_SUN_MOUSE),y)
+M = y
+L_OBJS += sunmouse.o
+endif
+
 ifdef CONFIG_QIC02_TAPE
 L_OBJS += tpqic02.o 
 endif
@@ -104,6 +107,16 @@ endif
   
 ifdef CONFIG_SCC
 L_OBJS += scc.o
+endif
+
+ifdef CONFIG_TGA_CONSOLE
+L_OBJS += tga.o
+else
+	ifdef CONFIG_SUN_CONSOLE
+	L_OBJS += suncons.o
+	else
+	L_OBJS += vga.o vesa_blank.o
+	endif
 endif
 
 include $(TOPDIR)/Rules.make

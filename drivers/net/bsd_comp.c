@@ -49,7 +49,7 @@
  *     install a new bsd_comp.c file. Don't change the format of that
  *     line otherwise, so the installation script can recognize it.
  *
- * $Id: bsd_comp.c,v 1.1 1994/12/08 01:59:58 paulus Exp $
+ * $Id: bsd_comp.c,v 1.1.1.1 1995/10/27 00:46:04 davem Exp $
  */
 
 #ifndef MODULE
@@ -57,7 +57,6 @@
 #endif
 
 #include <linux/module.h>
-#include <linux/version.h>
 
 #include <endian.h>
 #include <linux/kernel.h>
@@ -1185,8 +1184,6 @@ static struct compressor ppp_bsd_compress = {
 /*************************************************************
  * Module support routines
  *************************************************************/
-
-char kernel_version[] = UTS_RELEASE;
 
 int
 init_module(void)

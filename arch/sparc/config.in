@@ -7,12 +7,18 @@ mainmenu_name "Kernel configuration of Linux for SparcStations"
 mainmenu_option next_comment
 comment 'General setup'
 
-bool 'Support for SBUS based devices' CONFIG_SBUS
+# Global things across all Sparc machines.
+define_bool CONFIG_SBUS y
+define_bool CONFIG_SUN_MOUSE y
+define_bool CONFIG_SUN_SERIAL y
+define_bool CONFIG_SUN_KEYBOARD y
+define_bool CONFIG_SUN_CONSOLE y
+
 bool 'Networking support' CONFIG_NET
 bool 'System V IPC' CONFIG_SYSVIPC
 tristate 'Kernel support for ELF binaries' CONFIG_BINFMT_ELF
 
-source drivers/block/Config.in.Sparc
+source drivers/block/Config.in
 
 if [ "$CONFIG_NET" = "y" ]; then
 	source net/Config.in
@@ -24,7 +30,7 @@ comment 'SCSI support'
 tristate 'SCSI support' CONFIG_SCSI
 
 if [ "$CONFIG_SCSI" != "n" ]; then
-	source drivers/scsi/Config.in.Sparc
+	source drivers/scsi/Config.in
 fi
 
 if [ "$CONFIG_NET" = "y" ]; then
@@ -33,7 +39,7 @@ if [ "$CONFIG_NET" = "y" ]; then
 
 	bool 'Network device support' CONFIG_NETDEVICES
 	if [ "$CONFIG_NETDEVICES" = "y" ]; then
-		source drivers/net/Config.in.Sparc
+		source drivers/net/Config.in
 	fi
 fi
 

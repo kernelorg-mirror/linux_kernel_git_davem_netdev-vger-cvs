@@ -30,7 +30,6 @@ static char lbuf[128];
  */
 
 /* #define DEBUG_FILL */
-
 void
 fill_sbus_device(int nd, struct linux_sbus_device *sbus_dev)
 {
@@ -127,6 +126,9 @@ fill_sbus_device(int nd, struct linux_sbus_device *sbus_dev)
  * found on the bus and builds trees of SBUS structs and attached
  * devices.
  */
+
+extern void sun_console_init(void);
+
 unsigned long
 sbus_init(unsigned long memory_start, unsigned long memory_end)
 {
@@ -235,5 +237,6 @@ sbus_init(unsigned long memory_start, unsigned long memory_end)
 			break;
 		}
 	} /* while(this_sbus) */
+	sun_console_init(); /* whee... */
 	return memory_start;
 }
