@@ -136,7 +136,7 @@ void fbcon_vga_putcs(struct vc_data *conp, struct display *p, const char *s,
     u16 *dst = (u16 *)(p->screen_base+y*p->next_line+x*2);
     u16 sattr = conp->vc_attr << 8;
     while (count--)
-	vga_writew(sattr | *s++, dst++);
+	vga_writew(sattr | ((int) (*s++) & 0xff), dst++);
 }
 
 void fbcon_vga_revc(struct display *p, int x, int y)
