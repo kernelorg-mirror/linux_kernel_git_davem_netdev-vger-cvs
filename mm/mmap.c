@@ -257,7 +257,7 @@ unsigned long do_mmap(struct file * file, unsigned long addr, unsigned long len,
 	/* Check against address space limit. */
 	if ((mm->total_vm << PAGE_SHIFT) + len
 	    > current->rlim[RLIMIT_AS].rlim_cur) {
-		kfree(vma);
+		kmem_cache_free(vma_cachep, vma);
 		return -ENOMEM;
 	}
 
