@@ -1,4 +1,4 @@
-/* $Id: ebus.c,v 1.62 2001-06-08 02:22:31 davem Exp $
+/* $Id: ebus.c,v 1.63 2001-06-08 02:27:16 davem Exp $
  * ebus.c: PCI to EBus bridge device.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -268,8 +268,6 @@ probe_interrupts:
 	printk("]");
 }
 
-extern void clock_probe(void);
-extern void power_init(void);
 
 void __init ebus_init(void)
 {
@@ -397,6 +395,4 @@ void __init ebus_init(void)
 #ifdef CONFIG_SUN_AUXIO
 	auxio_probe();
 #endif
-	clock_probe();
-	power_init();
 }
