@@ -1673,8 +1673,6 @@ __initfunc(int net_dev_init(void))
 	dp = &dev_base;
 	while ((dev = *dp) != NULL)
 	{
-		printk(KERN_INFO "Initialization of device %s\n", dev->name);
-
 		dev->iflink = -1;
 		if (dev->init && dev->init(dev)) 
 		{
