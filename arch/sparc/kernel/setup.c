@@ -1,4 +1,4 @@
-/*  $Id: setup.c,v 1.121 2000-12-29 08:00:40 anton Exp $
+/*  $Id: setup.c,v 1.122 2001-01-01 01:46:15 davem Exp $
  *  linux/arch/sparc/kernel/setup.c
  *
  *  Copyright (C) 1995  David S. Miller (davem@caip.rutgers.edu)
@@ -486,7 +486,7 @@ int get_cpuinfo(char *buffer)
             &cputypval,
 	    linux_num_cpus, smp_num_cpus
 #ifndef CONFIG_SMP
-	    , loops_per_sec/500000, (loops_per_sec/5000) % 100
+	    , loops_per_jiffy/(500000/HZ), (loops_per_jiffy/(5000/HZ)) % 100
 #endif
 	    );
 #ifdef CONFIG_SMP

@@ -429,9 +429,11 @@ EXPORT_SYMBOL(jiffies);
 EXPORT_SYMBOL(xtime);
 EXPORT_SYMBOL(do_gettimeofday);
 EXPORT_SYMBOL(do_settimeofday);
-#ifndef __ia64__
-EXPORT_SYMBOL(loops_per_sec);
+
+#if !defined(__ia64__)
+EXPORT_SYMBOL(loops_per_jiffy);
 #endif
+
 EXPORT_SYMBOL(kstat);
 EXPORT_SYMBOL(nr_running);
 
