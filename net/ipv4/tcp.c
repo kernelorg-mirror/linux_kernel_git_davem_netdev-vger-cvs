@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp.c,v 1.182 2000-12-13 18:31:48 davem Exp $
+ * Version:	$Id: tcp.c,v 1.183 2000-12-13 19:59:05 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -1125,14 +1125,14 @@ do_interrupted:
 	goto out_err;
 }
 
-ssize_t tcp_sendpages(struct socket *sock, struct page **pages, int offset, size_t size, int flags)
+ssize_t tcp_sendpage(struct socket *sock, struct page *page, int offset, size_t size, int flags)
 {
 	ssize_t res;
 	struct sock *sk = sock->sk;
 
 	lock_sock(sk);
 	TCP_CHECK_TIMER(sk);
-	res = do_tcp_sendpages(sk, pages, offset, size, flags);
+	res = do_tcp_sendpages(sk, &page, offset, size, flags);
 	TCP_CHECK_TIMER(sk);
 	release_sock(sk);
 	return res;
@@ -1242,8 +1242,12 @@ int tcp_sendmsg(struct sock *sk, struct msghdr *msg, int size)
 						BUG();
 					pgoff = 0;
 					do {
-						err = tcp_sendpages(sk->socket, &page_list[pgoff],
-								    first_off, pending, flags);
+						lock_sock(sk);
+						TCP_CHECK_TIMER(sk);
+						err = do_tcp_sendpages(sk, &page_list[pgoff],
+								       first_off, pending, flags);
+						TCP_CHECK_TIMER(sk);
+						release_sock(sk);
 						if (err < 0) {
 							copied -= pending;
 							goto out_err;
@@ -1293,9 +1297,13 @@ int tcp_sendmsg(struct sock *sk, struct msghdr *msg, int size)
 
 		pgoff = 0;
 		do {
-			err = tcp_sendpages(sk->socket, &page_list[pgoff],
-					    first_off, pending,
-					    msg->msg_flags);
+			lock_sock(sk);
+			TCP_CHECK_TIMER(sk);
+			err = do_tcp_sendpages(sk, &page_list[pgoff],
+					       first_off, pending,
+					       msg->msg_flags);
+			TCP_CHECK_TIMER(sk);
+			release_sock(sk);
 			if (err < 0) {
 				copied -= pending;
 				if (!free_last)

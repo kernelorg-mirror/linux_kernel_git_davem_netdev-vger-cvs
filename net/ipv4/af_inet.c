@@ -5,7 +5,7 @@
  *
  *		PF_INET protocol family socket handler.
  *
- * Version:	$Id: af_inet.c,v 1.125 2000-12-13 18:31:48 davem Exp $
+ * Version:	$Id: af_inet.c,v 1.126 2000-12-13 19:59:05 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -941,7 +941,7 @@ struct proto_ops inet_stream_ops = {
 	sendmsg:	inet_sendmsg,
 	recvmsg:	inet_recvmsg,
 	mmap:		sock_no_mmap,
-	sendpages:	tcp_sendpages
+	sendpage:	tcp_sendpage
 };
 
 struct proto_ops inet_dgram_ops = {

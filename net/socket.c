@@ -105,7 +105,7 @@ static ssize_t sock_readv(struct file *file, const struct iovec *vector,
 			  unsigned long count, loff_t *ppos);
 static ssize_t sock_writev(struct file *file, const struct iovec *vector,
 			  unsigned long count, loff_t *ppos);
-static ssize_t sock_writepages(struct file *file, struct page **pages,
+static ssize_t sock_writepage(struct file *file, struct page *page,
 			  int offset, size_t size, loff_t *ppos, int more);
 
 
@@ -126,7 +126,7 @@ static struct file_operations socket_file_ops = {
 	fasync:		sock_fasync,
 	readv:		sock_readv,
 	writev:		sock_writev,
-	writepages:	sock_writepages
+	writepage:	sock_writepage
 };
 
 /*
@@ -606,8 +606,8 @@ static ssize_t sock_write(struct file *file, const char *ubuf,
 	return sock_sendmsg(sock, &msg, size);
 }
 
-ssize_t sock_writepages(struct file *file, struct page **pages,
-			       int offset, size_t size, loff_t *ppos, int more)
+ssize_t sock_writepage(struct file *file, struct page *page,
+		       int offset, size_t size, loff_t *ppos, int more)
 {
 	struct socket *sock;
 	char *kaddr;
@@ -622,19 +622,15 @@ ssize_t sock_writepages(struct file *file, struct page **pages,
 	if (more)
 		flags |= MSG_MORE;
 
-	if (sock->ops->sendpages &&
+	if (sock->ops->sendpage &&
 	    (sock->sk->route_caps&NETIF_F_SG)) {
-		return sock->ops->sendpages(sock, pages, offset, size, flags);
+		return sock->ops->sendpage(sock, page, offset, size, flags);
 	} else {
 		ssize_t res;
 		struct msghdr msg;
 		struct iovec iov;
 
-		/* For simplicity, easy to change but still not used in any case. */
-		if (offset+size > PAGE_SIZE)
-			return -EFAULT;
-
-		kaddr = kmap(*pages);
+		kaddr = kmap(page);
 	
 		msg.msg_name=NULL;
 		msg.msg_namelen=0;
@@ -647,7 +643,7 @@ ssize_t sock_writepages(struct file *file, struct page **pages,
 		iov.iov_len=size;
 	
 		res = sock_sendmsg(sock, &msg, size);
-		kunmap(*pages);
+		kunmap(page);
 		return res;
 	}
 }

@@ -1153,9 +1153,9 @@ static int file_send_actor(read_descriptor_t * desc, struct page *page, unsigned
 	if (size > count)
 		size = count;
 
- 	if (file->f_op->writepages) {
- 		written = file->f_op->writepages(file, &page, offset,
-						 size, &file->f_pos, size<count);
+ 	if (file->f_op->writepage) {
+ 		written = file->f_op->writepage(file, page, offset,
+						size, &file->f_pos, size<count);
 	} else {
 		char *kaddr;
 		mm_segment_t old_fs;
