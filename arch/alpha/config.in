@@ -202,12 +202,6 @@ if [ "$CONFIG_PARPORT" != "n" ]; then
 fi
 endmenu
 
-bool 'Support for frame buffer devices' CONFIG_FB
-if [ "$CONFIG_FB" = "y" ]; then
-  define_bool CONFIG_PCI_CONSOLE y
-fi
-source drivers/video/Config.in
-
 source drivers/pnp/Config.in
 
 source drivers/block/Config.in
@@ -263,6 +257,15 @@ source fs/nls/Config.in
 
 source drivers/char/Config.in
 
+if [ "$CONFIG_VT" = "y" ]; then
+  bool 'VGA text console' CONFIG_VGA_CONSOLE
+  bool 'Support for frame buffer devices' CONFIG_FB
+  if [ "$CONFIG_FB" = "y" ]; then
+    define_bool CONFIG_PCI_CONSOLE y
+  fi
+  source drivers/video/Config.in
+fi
+
 mainmenu_option next_comment
 comment 'Sound'
 
@@ -288,7 +291,3 @@ fi
 
 bool 'Magic SysRq key' CONFIG_MAGIC_SYSRQ
 endmenu
-
-if [ "$CONFIG_TGA_CONSOLE" = "n" ]; then
-  define_bool CONFIG_VGA_CONSOLE y
-fi

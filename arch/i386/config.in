@@ -125,11 +125,12 @@ source fs/Config.in
 
 source fs/nls/Config.in
 
-define_bool CONFIG_VGA_CONSOLE y
-
-source drivers/video/Config.in
-
 source drivers/char/Config.in
+
+if [ "$CONFIG_VT" = "y" ]; then
+  bool 'VGA text console' CONFIG_VGA_CONSOLE
+  source drivers/video/Config.in
+fi
 
 mainmenu_option next_comment
 comment 'Sound'

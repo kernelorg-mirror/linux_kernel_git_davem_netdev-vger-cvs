@@ -217,10 +217,10 @@ __initfunc(void setup_arch(char **cmdline_p,
 	request_region(0xf0,0x10,"fpu");
 
 #ifdef CONFIG_VT
-#ifdef CONFIG_FB
-	conswitchp = &fb_con;
-#else
+#if defined(CONFIG_VGA_CONSOLE)
 	conswitchp = &vga_con;
+#elif defined(CONFIG_FB)
+	conswitchp = &fb_con;
 #endif
 #endif
 }

@@ -223,12 +223,13 @@ void setup_arch(char **cmdline_p,
 	setup_smp();
 #endif
 
-#ifdef CONFIG_VGA_CONSOLE
+#ifdef CONFIG_VT
+#if defined(CONFIG_VGA_CONSOLE)
 	conswitchp = &vga_con;
-#endif
-#ifdef CONFIG_FB
+#elif defined(CONFIG_FB)
 	/* Frame buffer device based console */
 	conswitchp = &fb_con;
+#endif
 #endif
 }
 
