@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.166 1998-02-20 18:07:36 jj Exp $
+/* $Id: srmmu.c,v 1.167 1998-02-23 11:18:42 jj Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -1582,7 +1582,7 @@ __initfunc(void srmmu_end_memory(unsigned long memory_size, unsigned long *end_m
 			}
 		}
 		total += SRMMU_PGDIR_ALIGN(cur);
-		last = (sp_banks[i].num_bytes + sp_banks[i].num_bytes - 1) & SRMMU_PGDIR_MASK;
+		last = (sp_banks[i].base_addr + sp_banks[i].num_bytes - 1) & SRMMU_PGDIR_MASK;
 	}
 	if (total <= 0x0d000000)
 		*end_mem_p = KERNBASE + total;
