@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.101 1996-10-28 06:57:37 davem Exp $
+/* $Id: srmmu.c,v 1.102 1996-10-31 04:22:33 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -2310,7 +2310,7 @@ static inline int find_free_spbank_limited(char *taken_vector, unsigned long lim
 
 /* Map sp_bank entry SP_ENTRY, starting at virtual address VBASE.
  * This routine is expected to update the srmmu_map and try as
- * hard as possible to use 4MB level-one SRMMU pte's when at all
+ * hard as possible to use 16MB level-one SRMMU pte's when at all
  * possible to get short termination and faster translations.
  */
 static inline unsigned long map_spbank(unsigned long vbase, int sp_entry)
@@ -2320,9 +2320,20 @@ static inline unsigned long map_spbank(unsigned long vbase, int sp_entry)
 	unsigned long vend = vbase + sp_banks[sp_entry].num_bytes;
 	static int srmmu_bank = 0;
 
+	/* If physically not aligned on 16MB boundry, just shortcut
+	 * right here by mapping them with 4k normal pages, and bumping
+	 * the next virtual address to the next 16MB boundry.  You can
+	 * get this with various RAM configurations due to the way in
+	 * which the PROM carves out it's own chunks of memory.
+	 */
+	if(pstart & ~SRMMU_PGDIR_MASK) {
+		do_small_mapping(vstart, vend, pstart);
+		vstart = SRMMU_PGDIR_ALIGN(vend);
+		goto finish_up;
+	}
 	while(vstart < vend) {
 		unsigned long coverage, next_aligned;
-		if((vstart & ~SRMMU_PMD_MASK) || (pstart & ~SRMMU_PMD_MASK)) {
+		if(vstart & ~SRMMU_PMD_MASK) {
 			next_aligned = SRMMU_PMD_ALIGN(vstart);
 			if(next_aligned <= vend) {
 				coverage = (next_aligned - vstart);
@@ -2331,7 +2342,7 @@ static inline unsigned long map_spbank(unsigned long vbase, int sp_entry)
 				coverage = (vend - vstart);
 				do_small_mapping(vstart, vend, pstart);
 			}
-		} else if((vstart & ~SRMMU_PGDIR_MASK) || (pstart & ~SRMMU_PGDIR_MASK)) {
+		} else if(vstart & ~SRMMU_PGDIR_MASK) {
 			next_aligned = SRMMU_PGDIR_ALIGN(vstart);
 			if(next_aligned <= vend) {
 				coverage = (next_aligned - vstart);
@@ -2351,6 +2362,7 @@ static inline unsigned long map_spbank(unsigned long vbase, int sp_entry)
 		}
 		vstart += coverage; pstart += coverage;
 	}
+finish_up:
 	srmmu_map[srmmu_bank].vbase = vbase;
 	srmmu_map[srmmu_bank].pbase = sp_banks[sp_entry].base_addr;
 	srmmu_map[srmmu_bank].size = sp_banks[sp_entry].num_bytes;
