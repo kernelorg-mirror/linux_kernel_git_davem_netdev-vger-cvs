@@ -7,7 +7,7 @@
  *		handler for protocols to use and generic option handler.
  *
  *
- * Version:	$Id: sock.c,v 1.113 2001-11-05 17:53:00 davem Exp $
+ * Version:	$Id: sock.c,v 1.114 2001-11-05 17:57:13 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -759,66 +759,6 @@ static long sock_wait_for_wmem(struct sock * sk, long timeo)
  *	Generic send/receive buffer handlers
  */
 
-struct sk_buff *sock_alloc_send_skb(struct sock *sk, unsigned long size, 
-			int noblock, int *errcode)
-{
-	int err;
-	struct sk_buff *skb;
-	long timeo;
-
-	timeo = sock_sndtimeo(sk, noblock);
-
-	while (1) {
-		err = sock_error(sk);
-		if (err != 0)
-			goto failure;
-
-		/*
-		 *	We should send SIGPIPE in these cases according to
-		 *	1003.1g draft 6.4. If we (the user) did a shutdown()
-		 *	call however we should not. 
-		 *
-		 *	Note: This routine isnt just used for datagrams and
-		 *	anyway some datagram protocols have a notion of
-		 *	close down.
-		 */
-
-		err = -EPIPE;
-		if (sk->shutdown&SEND_SHUTDOWN)
-			goto failure;
-
-		if (atomic_read(&sk->wmem_alloc) < sk->sndbuf) {
-			skb = alloc_skb(size, sk->allocation);
-			if (skb)
-				break;
-			err = -ENOBUFS;
-			goto failure;
-		}
-
-		/*
-		 *	This means we have too many buffers for this socket already.
-		 */
-
-		set_bit(SOCK_ASYNC_NOSPACE, &sk->socket->flags);
-		set_bit(SOCK_NOSPACE, &sk->socket->flags);
-		err = -EAGAIN;
-		if (!timeo)
-			goto failure;
-		if (signal_pending(current))
-			goto interrupted;
-		timeo = sock_wait_for_wmem(sk, timeo);
-	}
-
-	skb_set_owner_w(skb, sk);
-	return skb;
-
-interrupted:
-	err = sock_intr_errno(timeo);
-failure:
-	*errcode = err;
-	return NULL;
-}
-
 struct sk_buff *sock_alloc_send_pskb(struct sock *sk, unsigned long header_len,
 				     unsigned long data_len, int noblock, int *errcode)
 {
@@ -839,15 +779,21 @@ struct sk_buff *sock_alloc_send_pskb(struct sock *sk, unsigned long header_len,
 		if (atomic_read(&sk->wmem_alloc) < sk->sndbuf) {
 			skb = alloc_skb(header_len, sk->allocation);
 			if (skb) {
-				int npages = (data_len + (PAGE_SIZE - 1)) >> PAGE_SHIFT;
+				int npages;
 				int i;
 
+				/* No pages, we're done... */
+				if (!data_len)
+					break;
+
+				npages = (data_len + (PAGE_SIZE - 1)) >> PAGE_SHIFT;
 				skb->truesize += data_len;
 				skb_shinfo(skb)->nr_frags = npages;
 				for (i = 0; i < npages; i++) {
-					struct page *page = alloc_pages(sk->allocation, 0);
+					struct page *page;
 					skb_frag_t *frag;
 
+					page = alloc_pages(sk->allocation, 0);
 					if (!page) {
 						err = -ENOBUFS;
 						kfree_skb(skb);
@@ -887,6 +833,12 @@ interrupted:
 failure:
 	*errcode = err;
 	return NULL;
+}
+
+struct sk_buff *sock_alloc_send_skb(struct sock *sk, unsigned long size, 
+				    int noblock, int *errcode)
+{
+	return sock_alloc_send_pskb(sk, size, 0, noblock, errcode);
 }
 
 void __lock_sock(struct sock *sk)
