@@ -1145,7 +1145,7 @@ static int fbcon_blank(struct vc_data *conp, int blank)
 }
 
 
-static int fbcon_get_font(int unit, struct console_font_op *op)
+static inline int fbcon_get_font(int unit, struct console_font_op *op)
 {
     struct display *p = &fb_display[unit];
     char *data = op->data;
@@ -1210,7 +1210,7 @@ static int fbcon_do_set_font(int unit, struct console_font_op *op, u8 *data, int
     return 0;
 }
 
-static int fbcon_copy_font(int unit, struct console_font_op *op)
+static inline int fbcon_copy_font(int unit, struct console_font_op *op)
 {
     struct display *od, *p = &fb_display[unit];
     int h = op->height;
@@ -1225,7 +1225,7 @@ static int fbcon_copy_font(int unit, struct console_font_op *op)
     return fbcon_do_set_font(unit, op, od->fontdata, od->userfont);
 }
 
-static int fbcon_set_font(int unit, struct console_font_op *op)
+static inline int fbcon_set_font(int unit, struct console_font_op *op)
 {
     int w = op->width;
     int h = op->height;
@@ -1247,7 +1247,7 @@ static int fbcon_set_font(int unit, struct console_font_op *op)
     return fbcon_do_set_font(unit, op, new_data, 1);
 }
 
-static int fbcon_set_def_font(int unit, struct console_font_op *op)
+static inline int fbcon_set_def_font(int unit, struct console_font_op *op)
 {
     char name[MAX_FONT_NAME];
     struct fbcon_font_desc *f;

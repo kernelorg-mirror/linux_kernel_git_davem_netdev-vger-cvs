@@ -2551,16 +2551,16 @@ void reset_palette (int currcons)
 /*
  *  Font switching
  *
- *  Currently we only support 8 pixels wide fonts, at a maximum height
- *  of 32 pixels. Userspace fontdata is stored with 32 bytes reserved
- *  for each character which is kinda wasty, but this is done in order
- *  to maintain compatibility with the EGA/VGA fonts. It is upto the
- *  actual low-level console-driver convert data into its favorite
+ *  Currently we only support fonts up to 32 pixels wide, at a maximum height
+ *  of 32 pixels. Userspace fontdata is stored with 32 bytes (shorts/ints, 
+ *  depending on width) reserved for each character which is kinda wasty, but 
+ *  this is done in order to maintain compatibility with the EGA/VGA fonts. It 
+ *  is upto the actual low-level console-driver convert data into its favorite
  *  format (maybe we should add a `fontoffset' field to the `display'
  *  structure so we wont have to convert the fontdata all the time.
  *  /Jes
  */
-
+ 
 #define max_font_size 8192
 
 int con_font_op(int currcons, struct console_font_op *op)
@@ -2574,15 +2574,23 @@ int con_font_op(int currcons, struct console_font_op *op)
 		goto quit;
 	memcpy(&old_op, &op, sizeof(op));
 	if (op->op == KD_FONT_OP_SET) {
+		if (op->charcount > 512)
+			goto quit;
 		if (!op->height) {		/* Need to guess font height [compat] */
 			int h, i;
-			u8 *charmap = op->data;
+			u8 *charmap = op->data, tmp;
+			rc = -EFAULT;
 			for (h = 32; h > 0; h--)
-				for (i = 0; i < op->charcount; i++)
-					if (charmap[32*i+h-1])
+				for (i = 0; i < op->charcount; i++) {
+					if (get_user(tmp, &charmap[32*i+h-1]))
+						goto quit;
+					if (tmp)
 						goto nonzero;
+				}
+			rc = -EINVAL;
 			goto quit;
 		nonzero:
+			rc = -EINVAL;
 			op->height = h;
 		}
 		if (op->width > 32 || op->height > 32)
