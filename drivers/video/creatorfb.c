@@ -1,4 +1,4 @@
-/* $Id: creatorfb.c,v 1.14 1998-08-23 14:20:51 mj Exp $
+/* $Id: creatorfb.c,v 1.15 1998-09-04 15:43:40 jj Exp $
  * creatorfb.c: Creator/Creator3D frame buffer driver
  *
  * Copyright (C) 1997,1998 Jakub Jelinek (jj@ultra.linux.cz)
@@ -300,8 +300,6 @@ static struct sbus_mmap_map ffb_mmap_map[] = {
 	{ 0,			0,			0	  }
 };
 
-static u32 ffb_cmap[16];
-
 static void ffb_setup(struct display *p)
 {
 	p->next_line = 8192;
@@ -315,7 +313,7 @@ static void ffb_clear(struct vc_data *conp, struct display *p, int sy, int sx,
 	register struct ffb_fbc *fbc = fb->s.ffb.fbc;
 	int x, y, w, h;
 	
-	fbc->fg = ffb_cmap[attr_bgcol_ec(p,conp)];
+	fbc->fg = ((u32 *)p->dispsw_data)[attr_bgcol_ec(p,conp)];
 	fbc->drawop = FFB_DRAWOP_RECTANGLE;
 
 	if (fontheightlog(p)) {
@@ -339,7 +337,7 @@ static void ffb_fill(struct fb_info_sbusfb *fb, struct display *p, int s,
 {
 	register struct ffb_fbc *fbc = fb->s.ffb.fbc;
 
-	fbc->fg = ffb_cmap[attr_bgcol(p,s)];
+	fbc->fg = ((u32 *)p->dispsw_data)[attr_bgcol(p,s)];
 	fbc->drawop = FFB_DRAWOP_RECTANGLE;
 	while (count-- > 0) {
 		fbc->by = boxes[1];
@@ -372,8 +370,8 @@ static void ffb_putc(struct vc_data *conp, struct display *p, int c, int yy, int
 		xy += (xx << fontwidthlog(p)) + fb->s.ffb.xy_margin;
 	else
 		xy += (xx * fontwidth(p)) + fb->s.ffb.xy_margin;
-	fbc->fg = ffb_cmap[attr_fgcol(p,c)];
-	fbc->bg = ffb_cmap[attr_bgcol(p,c)];
+	fbc->fg = ((u32 *)p->dispsw_data)[attr_fgcol(p,c)];
+	fbc->bg = ((u32 *)p->dispsw_data)[attr_bgcol(p,c)];
 	fbc->fontw = fontwidth(p);
 	fbc->fontinc = 0x10000;
 	fbc->fontxy = xy;
@@ -396,8 +394,8 @@ static void ffb_putcs(struct vc_data *conp, struct display *p, const unsigned sh
 	int i, xy;
 	u8 *fd1, *fd2, *fd3, *fd4;
 
-	fbc->fg = ffb_cmap[attr_fgcol(p,*s)];
-	fbc->bg = ffb_cmap[attr_bgcol(p,*s)];
+	fbc->fg = ((u32 *)p->dispsw_data)[attr_fgcol(p,*s)];
+	fbc->bg = ((u32 *)p->dispsw_data)[attr_bgcol(p,*s)];
 	xy = fb->s.ffb.xy_margin;
 	if (fontwidthlog(p))
 		xy += (xx << fontwidthlog(p));
@@ -485,7 +483,7 @@ static void ffb_revc(struct display *p, int xx, int yy)
 	/* Not used if hw cursor */
 }
 
-static void ffb_loadcmap (struct fb_info_sbusfb *fb, int index, int count)
+static void ffb_loadcmap (struct fb_info_sbusfb *fb, struct display *p, int index, int count)
 {
 	struct ffb_dac *dac = fb->s.ffb.dac;
 	int i, j = count;
@@ -496,10 +494,12 @@ static void ffb_loadcmap (struct fb_info_sbusfb *fb, int index, int count)
 		dac->value = ((fb->color_map CM(i,0))) |
 			     ((fb->color_map CM(i,1)) << 8) |
 			     ((fb->color_map CM(i,2)) << 16);
+	if (!p)
+		return;
 	for (i = index, j = count; i < 16 && j--; i++)
-		ffb_cmap[i] = ((fb->color_map CM(i,0))) |
-			      ((fb->color_map CM(i,1)) << 8) |
-			      ((fb->color_map CM(i,2)) << 16);
+		((u32 *)p->dispsw_data)[i] = ((fb->color_map CM(i,0))) |
+			      		     ((fb->color_map CM(i,1)) << 8) |
+					     ((fb->color_map CM(i,2)) << 16);
 }
 
 static struct display_switch ffb_dispsw __initdata = {
@@ -592,6 +592,11 @@ __initfunc(char *creatorfb_init(struct fb_info_sbusfb *fb))
 
 	if (prom_getproperty(fb->prom_node, "reg", (void *) regs, sizeof(regs)) <= 0)
 		return NULL;
+		
+	disp->dispsw_data = (void *)kmalloc(16 * sizeof(u32), GFP_KERNEL);
+	if (!disp->dispsw_data)
+		return NULL;
+	memset(disp->dispsw_data, 0, 16 * sizeof(u32));
 		
 	strcpy(fb->info.modename, "Creator");
 		

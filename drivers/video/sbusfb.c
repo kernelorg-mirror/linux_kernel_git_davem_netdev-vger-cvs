@@ -542,7 +542,7 @@ static int sbusfb_set_cmap(struct fb_cmap *cmap, int kspc, int con,
 			struct fb_info_sbusfb *fb = sbusfbinfo(info);
 			
 			if (fb->loadcmap)
-				(*fb->loadcmap)(fb, cmap->start, cmap->len);
+				(*fb->loadcmap)(fb, &fb_display[con], cmap->start, cmap->len);
 		}
 		return err;
 	} else
@@ -633,7 +633,7 @@ static int sbusfb_ioctl(struct inode *inode, struct file *file, u_int cmd,
 			__put_user_ret(fb->color_map CM(i,2), bp, -EFAULT);
 			rp++; gp++; bp++;
 		}
-		(*fb->loadcmap)(fb, index, count);
+		(*fb->loadcmap)(fb, NULL, index, count);
 		break;			
 	}
 	case FBIOPUTCMAP_SPARC: {	/* load color map entries */
@@ -666,7 +666,7 @@ static int sbusfb_ioctl(struct inode *inode, struct file *file, u_int cmd,
 			__get_user_ret(fb->color_map CM(i,2), bp, -EFAULT);
 			rp++; gp++; bp++;
 		}
-		(*fb->loadcmap)(fb, index, count);
+		(*fb->loadcmap)(fb, NULL, index, count);
 		break;			
 	}
 	case FBIOGCURMAX: {
@@ -756,11 +756,13 @@ static int sbusfbcon_switch(int con, struct fb_info *info)
 	if (fb_display[currcon].cmap.len)
 		fb_get_cmap(&fb_display[currcon].cmap, 1, sbusfb_getcolreg, info);
 
-	lastconsole = info->display_fg->vc_num;
-	if (lastconsole != con && 
-	    (fontwidth(&fb_display[lastconsole]) != fontwidth(&fb_display[con]) ||
-	     fontheight(&fb_display[lastconsole]) != fontheight(&fb_display[con])))
-		fb->cursor.mode = 1;
+	if (info->display_fg) {
+		lastconsole = info->display_fg->vc_num;
+		if (lastconsole != con && 
+		    (fontwidth(&fb_display[lastconsole]) != fontwidth(&fb_display[con]) ||
+		     fontheight(&fb_display[lastconsole]) != fontheight(&fb_display[con])))
+			fb->cursor.mode = 1;
+	}
 	x_margin = (fb_display[con].var.xres_virtual - fb_display[con].var.xres) / 2;
 	y_margin = (fb_display[con].var.yres_virtual - fb_display[con].var.yres) / 2;
 	if (fb->margins)
@@ -854,7 +856,7 @@ static void do_install_cmap(int con, struct fb_info *info)
 		fb_set_cmap(fb_default_cmap(1<<fb_display[con].var.bits_per_pixel),
 			    1, sbusfb_setcolreg, info);
 	if (fb->loadcmap)
-		(*fb->loadcmap)(fb, 0, 256);
+		(*fb->loadcmap)(fb, &fb_display[con], 0, 256);
 }
 
 static int sbusfb_set_font(struct display *p, int width, int height)

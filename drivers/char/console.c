@@ -597,8 +597,6 @@ static void visual_init(int currcons, int init)
     s_complement_mask = complement_mask;
     video_size_row = video_num_columns<<1;
     screenbuf_size = video_num_lines*video_size_row;
-    if (!*vc_cons[currcons].d->vc_uni_pagedir_loc)
-	con_set_default_unimap(currcons);
 }
 
 int vc_allocate(unsigned int currcons)	/* return 0 on success */
@@ -624,6 +622,8 @@ int vc_allocate(unsigned int currcons)	/* return 0 on success */
 	    vc_cons[currcons].d = (struct vc_data *)p;
 	    vt_cons[currcons] = (struct vt_struct *)(p+sizeof(struct vc_data));
 	    visual_init(currcons, 1);
+	    if (!*vc_cons[currcons].d->vc_uni_pagedir_loc)
+		con_set_default_unimap(currcons);
 	    q = (long)kmalloc(screenbuf_size, GFP_KERNEL);
 	    if (!q) {
 		kfree_s((char *) p, structsize);

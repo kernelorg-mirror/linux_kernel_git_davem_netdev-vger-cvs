@@ -1,4 +1,4 @@
-/* $Id: cgfourteenfb.c,v 1.2 1998-08-23 14:20:42 mj Exp $
+/* $Id: cgfourteenfb.c,v 1.3 1998-09-04 15:43:41 jj Exp $
  * cgfourteenfb.c: CGfourteen frame buffer driver
  *
  * Copyright (C) 1996,1998 Jakub Jelinek (jj@ultra.linux.cz)
@@ -179,7 +179,7 @@ static struct sbus_mmap_map cg14_mmap_map[] __initdata = {
 	{ 0,			0,			0		    }
 };
 
-static void cg14_loadcmap (struct fb_info_sbusfb *fb, int index, int count)
+static void cg14_loadcmap (struct fb_info_sbusfb *fb, struct display *p, int index, int count)
 {
 	struct cg14_clut *clut = fb->s.cg14.clut;
 	        

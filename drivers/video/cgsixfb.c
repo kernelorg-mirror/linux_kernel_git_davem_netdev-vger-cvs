@@ -1,4 +1,4 @@
-/* $Id: cgsixfb.c,v 1.10 1998-08-23 14:20:44 mj Exp $
+/* $Id: cgsixfb.c,v 1.11 1998-09-04 15:43:42 jj Exp $
  * cgsixfb.c: CGsix (GX,GXplus) frame buffer driver
  *
  * Copyright (C) 1996,1998 Jakub Jelinek (jj@ultra.linux.cz)
@@ -450,7 +450,7 @@ static void cg6_revc(struct display *p, int xx, int yy)
 	/* Not used if hw cursor */
 }
 
-static void cg6_loadcmap (struct fb_info_sbusfb *fb, int index, int count)
+static void cg6_loadcmap (struct fb_info_sbusfb *fb, struct display *p, int index, int count)
 {
 	struct bt_regs *bt = fb->s.cg6.bt;
 	int i;

@@ -112,7 +112,7 @@ struct fb_info_sbusfb {
 	void (*setcursor)(struct fb_info_sbusfb *);
 	void (*setcurshape)(struct fb_info_sbusfb *);
 	void (*setcursormap)(struct fb_info_sbusfb *, unsigned char *, unsigned char *, unsigned char *);
-	void (*loadcmap)(struct fb_info_sbusfb *, int, int);
+	void (*loadcmap)(struct fb_info_sbusfb *, struct display *, int, int);
 	void (*blank)(struct fb_info_sbusfb *);
 	void (*unblank)(struct fb_info_sbusfb *);
 	void (*margins)(struct fb_info_sbusfb *, struct display *, int, int);

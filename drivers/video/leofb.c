@@ -1,4 +1,4 @@
-/* $Id: leofb.c,v 1.3 1998-08-23 14:21:47 mj Exp $
+/* $Id: leofb.c,v 1.4 1998-09-04 15:43:45 jj Exp $
  * leofb.c: Leo (ZX) 24/8bit frame buffer driver
  *
  * Copyright (C) 1996,1997,1998 Jakub Jelinek (jj@ultra.linux.cz)
@@ -366,7 +366,7 @@ static int leo_wait (struct leo_lx_krn *lx_krn)
 	return 0;
 }
 
-static void leo_loadcmap (struct fb_info_sbusfb *fb, int index, int count)
+static void leo_loadcmap (struct fb_info_sbusfb *fb, struct display *p, int index, int count)
 {
         struct leo_lx_krn *lx_krn = fb->s.leo.lx_krn;
 	int i;

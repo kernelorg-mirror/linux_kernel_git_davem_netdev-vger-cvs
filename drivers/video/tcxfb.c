@@ -1,4 +1,4 @@
-/* $Id: tcxfb.c,v 1.5 1998-08-23 14:22:05 mj Exp $
+/* $Id: tcxfb.c,v 1.6 1998-09-04 15:43:46 jj Exp $
  * tcxfb.c: TCX 24/8bit frame buffer driver
  *
  * Copyright (C) 1996,1998 Jakub Jelinek (jj@ultra.linux.cz)
@@ -102,7 +102,7 @@ static void tcx_switch_from_graph (struct fb_info_sbusfb *fb)
 		tcx_set_control_plane (fb);
 }
 
-static void tcx_loadcmap (struct fb_info_sbusfb *fb, int index, int count)
+static void tcx_loadcmap (struct fb_info_sbusfb *fb, struct display *p, int index, int count)
 {
 	struct bt_regs *bt = fb->s.tcx.bt;
 	int i;
