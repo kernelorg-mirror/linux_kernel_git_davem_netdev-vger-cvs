@@ -1,4 +1,4 @@
-/* $Id: sbus.c,v 1.88 2000-11-08 04:54:38 davem Exp $
+/* $Id: sbus.c,v 1.89 2000-11-08 04:57:49 davem Exp $
  * sbus.c:  SBus support routines.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -167,9 +167,6 @@ extern void iounit_init(int sbi_node, int iounit_node, struct sbus_bus *sbus);
 void sun4_init(void);
 #ifdef CONFIG_SUN_AUXIO
 extern void auxio_probe(void);
-#endif
-#ifdef CONFIG_OBP_FLASH
-extern int flash_init(void);
 #endif
 #ifdef CONFIG_SUN_AURORA
 extern int aurora_init(void);
@@ -520,9 +517,6 @@ void __init sbus_init(void)
 #ifdef CONFIG_SUN_AUXIO
 	if (sparc_cpu_model == sun4u)
 		auxio_probe ();
-#endif
-#ifdef CONFIG_OBP_FLASH
-	flash_init();
 #endif
 #ifdef CONFIG_SUN_AURORA
 	aurora_init();
