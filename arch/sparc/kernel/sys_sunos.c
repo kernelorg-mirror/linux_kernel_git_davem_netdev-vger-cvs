@@ -20,6 +20,7 @@
 #include <linux/uio.h>
 #include <linux/utsname.h>
 #include <linux/fs.h>
+#include <linux/major.h>
 
 #include <asm/page.h>
 #include <asm/pgtable.h>
@@ -35,20 +36,66 @@
 #include <linux/time.h>
 #include <linux/personality.h>
 
+static unsigned long get_sparc_unmapped_area(unsigned long len)
+{
+	unsigned long addr;
+	struct vm_area_struct * vmm;
+
+	if (len > TASK_SIZE)
+		return 0;
+	addr = 0xE8000000UL;    /* To make it work on a sun4c. */
+	for (vmm = current->mm->mmap; ; vmm = vmm->vm_next) {
+		if (TASK_SIZE - len < addr)
+			return 0;
+		if (!vmm)
+			return addr;
+		if (addr > vmm->vm_end)
+			continue;
+		if (addr + len > vmm->vm_start) {
+			addr = vmm->vm_end;
+			continue;
+		}
+		return addr;
+	}
+}
+
 /* We use the SunOS mmap() semantics. */
 asmlinkage unsigned long sunos_mmap(unsigned long addr, unsigned long len,
 				    unsigned long prot, unsigned long flags,
 				    unsigned long fd, unsigned long off)
 {
 	struct file * file = NULL;
+	unsigned long retval, ret_type;
 
-	if(flags & MAP_NORESERVE)
+	if(flags & MAP_NORESERVE) {
 		printk("%s: unimplemented SunOS MAP_NORESERVE mmap() flag\n",
 		       current->comm);
+		flags &= ~MAP_NORESERVE;
+	}
 	if(!(flags & MAP_ANONYMOUS))
 		if (fd >= NR_OPEN || !(file = current->files->fd[fd]))
 			return -EBADF;
-	return do_mmap(file, addr, len, prot, flags, off);
+	if(!(flags & MAP_FIXED) && !addr) {
+		addr = get_sparc_unmapped_area(len);
+		if(!addr)
+			return -ENOMEM;
+	}
+	/* If this is ld.so or a shared library doing an mmap
+	 * of /dev/zero, transform it into an anonymous mapping.
+	 * SunOS is so stupid some times... hmph!
+	 */
+	if(MAJOR(file->f_inode->i_rdev) == MEM_MAJOR &&
+	   MINOR(file->f_inode->i_rdev) == 5) {
+		flags |= MAP_ANONYMOUS;
+		file = 0;
+	}
+	ret_type = flags & _MAP_NEW;
+	flags &= ~_MAP_NEW;
+	retval = do_mmap(file, addr, len, prot, flags, off);
+	if(ret_type)
+		return retval;
+	else
+		return ((retval < KERNBASE) ? 0 : retval);
 }
 
 /* Weird SunOS mm control function.. */
@@ -381,16 +428,19 @@ asmlinkage int sunos_uname(struct sunos_utsname *name)
 	error = verify_area(VERIFY_WRITE, name, sizeof *name);
 	if(error)
 		return error;
-	memcpy_tofs(&name->sname, &system_utsname.sysname,
-		    sizeof(system_utsname.sysname));
-	memcpy_tofs(&name->nname, &system_utsname.nodename,
-		    sizeof(system_utsname.nodename));
-	memcpy_tofs(&name->rel, &system_utsname.release,
-		    sizeof(system_utsname.release));
-	memcpy_tofs(&name->ver, &system_utsname.version,
-		    sizeof(system_utsname.version));
-	memcpy_tofs(&name->mach, &system_utsname.machine,
-		    sizeof(system_utsname.machine));
+	memcpy_tofs(&name->sname[0], &system_utsname.sysname[0],
+		    sizeof(name->sname));
+	memcpy_tofs(&name->nname[0], &system_utsname.nodename[0],
+		    sizeof(name->nname));
+	name->nname[8] = '\0';
+	memcpy_tofs(&name->nnext[0], &system_utsname.nodename[9],
+		    sizeof(name->nnext));
+	memcpy_tofs(&name->rel[0], &system_utsname.release[0],
+		    sizeof(name->rel));
+	memcpy_tofs(&name->ver[0], &system_utsname.version[0],
+		    sizeof(name->ver));
+	memcpy_tofs(&name->mach[0], &system_utsname.machine[0],
+		    sizeof(name->mach));
 	return 0;
 }
 
@@ -404,7 +454,7 @@ asmlinkage int sunos_nosys(void)
 	current->tss.sig_desc = regs->u_regs[UREG_G1];
 	send_sig(SIGSYS, current, 1);
 	printk("Process makes ni_syscall number %d, register dump:\n",
-	       regs->u_regs[UREG_G1]);
+	       (int) regs->u_regs[UREG_G1]);
 	show_regs(regs);
 	return -ENOSYS;
 }
@@ -713,4 +763,23 @@ sunos_mount(char *type, char *dir, int flags, void *data)
 	printk("sys_mount(type<%s>, device<%s>) returns %d\n",
 	       type, dev_fname, error);
 	return error;
+}
+
+extern asmlinkage int sys_setsid(void);
+extern asmlinkage int sys_setpgid(pid_t, pid_t);
+
+asmlinkage int sunos_setpgrp(pid_t pid, pid_t pgid)
+{
+	/* So stupid... */
+	printk("%s [%d]: sunos_setpgrp(%d,%d) ", current->comm, current->pid,
+	       pid, pgid);
+	if((!pid || pid == current->pid) &&
+	   !pgid) {
+		printk("Calling sys_setsid()\n");
+		sys_setsid();
+		return 0;
+	} else {
+		printk("Returning sys_setpgid(%d,%d)\n", pid, pgid);
+		return sys_setpgid(pid, pgid);
+	}
 }
