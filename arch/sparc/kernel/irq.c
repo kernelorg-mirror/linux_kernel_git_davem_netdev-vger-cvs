@@ -64,12 +64,6 @@ disable_irq(unsigned int irq_nr)
 	case 1:
 		new_mask = ((current_mask) & (~(SUN4C_INT_E1)));
 		break;
-	case 4:
-		new_mask = ((current_mask) & (~(SUN4C_INT_E4)));
-		break;
-	case 6:
-		new_mask = ((current_mask) & (~(SUN4C_INT_E6)));
-		break;
 	case 8:
 		new_mask = ((current_mask) & (~(SUN4C_INT_E8)));
 		break;
@@ -110,12 +104,6 @@ enable_irq(unsigned int irq_nr)
 	case 1:
 		new_mask = ((current_mask) | SUN4C_INT_E1);
 		break;
-	case 4:
-		new_mask = ((current_mask) | SUN4C_INT_E4);
-		break;
-	case 6:
-		new_mask = ((current_mask) | SUN4C_INT_E6);
-		break;
 	case 8:
 		new_mask = ((current_mask) | SUN4C_INT_E8);
 		break;
@@ -126,10 +114,6 @@ enable_irq(unsigned int irq_nr)
 		new_mask = ((current_mask) | SUN4C_INT_E14);
 		break;
 	default:
-#if 0  /* Floppy driver does this on sun4c's anyhow */
-		printk ("Interrupt does not need to enable IE\n");
-		return;
-#endif
 		restore_flags(flags);
 		return;
 	};
@@ -226,6 +210,8 @@ handler_irq(int irq, struct pt_regs * regs)
 {
 	struct irqaction * action = irq_action + irq;
 
+	if(irq==4) printk("Soft IRQ level 4 taken, handler=%p\n",
+			  action->handler);
 	if (!action->handler) {
 		unexpected_irq(irq, regs);
 		return;
@@ -285,11 +271,11 @@ request_fast_irq(unsigned int irq, void (*handler)(int, struct pt_regs *),
 	save_flags(flags);
 	cli();
 
-	/* Dork with trap table if we get this far */
+	/* Dork with trap table if we get this far. */
 	sparc_ttable[SP_TRAP_IRQ1+(irq-1)].inst_one =
 		SPARC_BRANCH((unsigned long) handler,
 			     (unsigned long) &sparc_ttable[SP_TRAP_IRQ1+(irq-1)].inst_one);
-	sparc_ttable[SP_TRAP_IRQ1+(irq-1)].inst_two = SPARC_NOP;
+	sparc_ttable[SP_TRAP_IRQ1+(irq-1)].inst_two = SPARC_RD_PSR_L0;
 	sparc_ttable[SP_TRAP_IRQ1+(irq-1)].inst_three = SPARC_NOP;
 	sparc_ttable[SP_TRAP_IRQ1+(irq-1)].inst_four = SPARC_NOP;
 
@@ -298,7 +284,6 @@ request_fast_irq(unsigned int irq, void (*handler)(int, struct pt_regs *),
 	action->mask = 0;
 	action->name = devname;
 
-	enable_irq(irq);
 	restore_flags(flags);
 	return 0;
 }
@@ -377,7 +362,7 @@ sun4c_init_IRQ(void)
 void
 sun4m_init_IRQ(void)
 {
-	int ie_node, i;
+	int ie_node;
 
 	struct linux_prom_registers int_regs[PROMREG_MAX];
 	int num_regs;
