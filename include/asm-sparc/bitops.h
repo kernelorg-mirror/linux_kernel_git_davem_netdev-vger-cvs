@@ -66,22 +66,16 @@ extern __inline__ int test_bit(int nr, const void *addr)
 	return 1UL & (((unsigned long *) addr)[nr >> 5] >> (nr & 31));
 }
 
+/* The easy/cheese version for now. */
 extern __inline__ unsigned long ffz(unsigned long word)
 {
-	register unsigned long bnum;
+	unsigned long result = 0;
 
-	__asm__ __volatile__("andcc %1, 0x1, %%g0\n\t"
-			     "be 2f\n\t"
-			     "clr %0\n\t"
-			     "1: srl %1, 0x1, %1\n\t"
-			     "andcc %1, 0x1, %%g0\n\t"
-			     "bne 1b\n\t"
-			     "add %0, 0x1, %0\n\t"
-			     "2: \n\t" :
-			     "=r" (bnum), "=r" (word) :
-			     "1" (word));
-
-	return bnum;
+	while(word & 1) {
+		result++;
+		word >>= 1;
+	}
+	return result;
 }
 
 /* find_next_zero_bit() finds the first zero bit in a bit string of length
@@ -110,7 +104,7 @@ extern __inline__ int find_next_zero_bit(void *addr, int size, int offset)
 		size -= 32;
 		result += 32;
 	}
-	while (size & ~32UL) 
+	while (size & ~31UL) 
 	{
 		if (~(tmp = *(p++)))
 			goto found_middle;
