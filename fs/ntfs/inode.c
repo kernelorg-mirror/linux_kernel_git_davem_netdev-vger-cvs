@@ -20,6 +20,7 @@
 #include "dir.h"
 #include "support.h"
 #include "util.h"
+#include <linux/kernel.h>
 #include <linux/smp_lock.h>
 
 typedef struct {

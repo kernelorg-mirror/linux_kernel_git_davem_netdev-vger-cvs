@@ -13,6 +13,7 @@
 #include "attr.h"
 
 #include <linux/errno.h>
+#include <linux/kernel.h>
 #include "macros.h"
 #include "support.h"
 #include "util.h"
