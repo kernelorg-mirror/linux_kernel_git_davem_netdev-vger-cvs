@@ -33,6 +33,7 @@
 
 #include <asm/adb_mouse.h>
 #include <asm/segment.h>
+#include <asm/processor.h>
 
 static struct mouse_status mouse;
 static int adb_mouse_x_threshold = 2, adb_mouse_y_threshold = 2;
@@ -251,6 +252,8 @@ __initfunc(int adb_mouse_init(void))
     mouse.ready = 0;
     mouse.wait = NULL;
 
+    if ( (_machine != _MACH_chrp) && (_machine != _MACH_Pmac) )
+	    return;		
     printk(KERN_INFO "Macintosh ADB mouse installed.\n");
     misc_register(&adb_mouse);
     return 0;

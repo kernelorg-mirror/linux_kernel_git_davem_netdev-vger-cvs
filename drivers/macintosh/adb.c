@@ -35,6 +35,8 @@ void adb_init(void)
 	adb_hardware = ADB_NONE;
 	adb_send_request = (void *) adb_nodev;
 	adb_autopoll = (void *) adb_nodev;
+	if ( (_machine != _MACH_chrp) && (_machine != _MACH_Pmac) )
+		return;		
 	via_cuda_init();
 	via_pmu_init();
 	macio_adb_init();
@@ -270,6 +272,8 @@ static struct file_operations adb_fops = {
 
 void adbdev_init()
 {
+	if ( (_machine != _MACH_chrp) && (_machine != _MACH_Pmac) )
+		return;		
 	if (register_chrdev(ADB_MAJOR, "adb", &adb_fops))
 		printk(KERN_ERR "adb: unable to get major %d\n", ADB_MAJOR);
 }

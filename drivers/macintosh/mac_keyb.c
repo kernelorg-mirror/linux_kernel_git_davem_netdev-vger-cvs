@@ -396,6 +396,8 @@ void mackbd_init_hw(void)
 {
 	struct adb_request req;
 
+	if ( (_machine != _MACH_chrp) && (_machine != _MACH_Pmac) )
+		return;		
 	/* initialize mouse interrupt hook */
 	adb_mouse_interrupt_hook = NULL;
 	/* assume broken mouse :-) - should be adjusted based on 
