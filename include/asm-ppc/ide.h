@@ -149,7 +149,7 @@ static __inline__ void ide_release_region (ide_ioreg_t from, unsigned int extent
    (Despite what it says in drivers/block/ide.h, they come up as little endian...)
    Changes to linux/hdreg.h may require changes here. */
 static __inline__ void ide_fix_driveid (struct hd_driveid *id) {
-	if (( _machine == _MACH_Pmac ) || (_machine == _MACH_chrp)|| (_machine == _MACH_mbx) ) {
+  if ( _machine & (_MACH_chrp|_MACH_mbx|_MACH_Pmac) ) { 	\
 		int i;
 		unsigned short *stringcast;
 		id->config         = __le16_to_cpu(id->config);
@@ -256,26 +256,19 @@ static __inline__ void ide_fix_driveid (struct hd_driveid *id) {
 }
 
 #undef insw
-#define insw(port, buf, ns) 	do {			\
-	if ( _machine == _MACH_chrp)  {\
-		 ide_insw((port)+_IO_BASE, (buf), (ns));  \
-	}\
-	else if ( (_machine == _MACH_Pmac) || (_machine == _MACH_mbx) )	\
-		ide_insw((port)+((_machine==_MACH_mbx)? 0x80000000: 0), \
-			 (buf), (ns));		\
-	else						\
+#define insw(port, buf, ns) 	do {				\
+	if ( _machine & (_MACH_chrp|_MACH_mbx|_MACH_Pmac) ) 	\
+		 ide_insw((port)+_IO_BASE, (buf), (ns));  	\
+	else							\
 		/* this must be the same as insw in io.h!! */	\
 		_insw((unsigned short *)((port)+_IO_BASE), (buf), (ns)); \
 } while (0)
+     
 #undef outsw
-/*	printk("port: %x buf: %p ns: %d\n",port,buf,ns); \ */
-#define outsw(port, buf, ns) 	do {			\
-	if ( (_machine == _MACH_chrp) || (_machine == _MACH_mbx) ) {\
-		ide_outsw((port)+_IO_BASE, (buf), (ns)); \
-	}\
-	else if ( _machine == _MACH_Pmac)	 \
-		ide_outsw((port), (buf), (ns));		\
-	else						\
+#define outsw(port, buf, ns) 	do {				\
+	if ( _machine & (_MACH_chrp|_MACH_mbx|_MACH_Pmac) ) 	\
+		ide_outsw((port)+_IO_BASE, (buf), (ns)); 	\
+	else							\
 		/* this must be the same as outsw in io.h!! */	\
 		_outsw((unsigned short *)((port)+_IO_BASE), (buf), (ns)); \
 } while (0)
