@@ -1,4 +1,4 @@
-/*  $Id: signal.c,v 1.36 1996-06-29 18:13:17 miguel Exp $
+/*  $Id: signal.c,v 1.37 1996-07-08 11:44:05 ecd Exp $
  *  linux/arch/sparc/kernel/signal.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -312,7 +312,7 @@ asmlinkage int svr4_setcontext (svr4_ucontext_t *c, struct pt_regs *regs)
 	flush_user_windows ();
 	
 	if (tp->w_saved){
-		printk ("Uh oh, w_saved is: %d\n", tp->w_saved);
+		printk ("Uh oh, w_saved is: 0x%lx\n", tp->w_saved);
 		do_exit(SIGSEGV);
 	}
 	if (verify_area (VERIFY_READ, c, sizeof (svr4_ucontext_t))){
@@ -417,8 +417,8 @@ asmlinkage int do_signal(unsigned long oldmask, struct pt_regs * regs)
 					if(current->binfmt->core_dump(signr, regs))
 						signr |= 0x80;
 				}
-				show_regs (regs);
-/*				instruction_dump ((unsigned long *) regs->pc); */
+				/* show_regs (regs); */
+				/* instruction_dump ((unsigned long *) regs->pc); */
 				/* fall through */
 			default:
 				current->signal |= _S(signr & 0x7f);
