@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_input.c,v 1.123 1998-08-04 23:58:34 davem Exp $
+ * Version:	$Id: tcp_input.c,v 1.124 1998-08-15 01:08:18 freitag Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -1474,16 +1474,17 @@ static void tcp_data_snd_check(struct sock *sk)
 static __inline__ void tcp_measure_rcv_mss(struct sock *sk, struct sk_buff *skb)
 {
 	struct tcp_opt *tp = &(sk->tp_pinfo.af_tcp);
-	unsigned int len = skb->len; 
+	unsigned int len = skb->len, lss; 
 
-	if (len > tp->rcv_mss)
+	if (len > tp->rcv_mss) 
 		tp->rcv_mss = len; 
-	if (len == tp->last_seg_size)
-		tp->rcv_mss = len; 
-
+	lss = tp->last_seg_size; 
 	tp->last_seg_size = 0; 
-	if (len >= 536)
+	if (len >= 536) {
+		if (len == lss) 
+			tp->rcv_mss = len; 
 		tp->last_seg_size = len; 
+	}
 }
 
 /*
