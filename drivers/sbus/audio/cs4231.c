@@ -1058,7 +1058,7 @@ static void cs4231_start_output(struct sparcaudio_driver *drv, __u8 * buffer, un
   cs4231_playintr(drv);
   cs4231_enable_play(drv);
   cs4231_chip->regs->dmacsr |= CS_PLAY_SETUP;
-  cs4231_output_muted(drv, 0);
+
   cs4231_ready(drv);
 }
 
@@ -1207,7 +1207,6 @@ void cs4231_interrupt(int irq, void *dev_id, struct pt_regs *regs)
   if ((dummy & CS_XINT_EMPT) && (cs4231_chip->perchip_info.play.active == 0)) {
     cs4231_chip->regs->dmacsr |= (CS_PPAUSE);
     cs4231_disable_play(drv);
-    cs4231_output_muted(drv, 1);
     
     cs4231_getsamplecount(drv, cs4231_chip->playlen, 0);
   }

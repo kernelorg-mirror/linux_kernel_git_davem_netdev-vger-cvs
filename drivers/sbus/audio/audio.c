@@ -601,7 +601,7 @@ static int sparcaudio_ioctl(struct inode * inode, struct file * file,
 
 		if (driver->ops->get_output_muted)
 		  ainfo.output_muted =
-		    driver->ops->get_output_muted(driver);
+                      (unsigned char)driver->ops->get_output_muted(driver);
 
 		copy_to_user_ret((struct audio_info *)arg, &ainfo,
 				 sizeof(ainfo), -EFAULT);
@@ -844,7 +844,7 @@ static int sparcaudio_ioctl(struct inode * inode, struct file * file,
             IF_SET_DO(driver->ops->set_input_port, ainfo.record.port);
             IF_SET_DO(driver->ops->set_output_port, ainfo.play.port);
             IF_SET_DO(driver->ops->set_monitor_volume, ainfo.monitor_gain);
-            IF_SET_DO(driver->ops->set_output_muted, ainfo.output_muted);
+            IF_SETC_DO(driver->ops->set_output_muted, (int)ainfo.output_muted);
 #undef IF_SET_DO
 #undef IF_SETC_DO
 
