@@ -295,10 +295,14 @@ render_screen(void)
 unsigned long
 con_type_init(unsigned long kmem_start, const char **display_desc)
 {
+	extern int serial_console;
+
         can_do_color = (con_type != BWTWO);
 
-	/* If we fall back to PROM than our output have to remain readable. */
-	prom_putchar('\033');  prom_putchar('[');  prom_putchar('H');
+	if (!serial_console) {
+		/* If we fall back to PROM than our output have to remain readable. */
+		prom_putchar('\033');  prom_putchar('[');  prom_putchar('H');
+	}
 
         /*
 	 * fake the screen memory with some CPU memory
