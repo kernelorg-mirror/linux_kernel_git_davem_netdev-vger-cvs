@@ -1,5 +1,5 @@
 /*
- * framebuffer driver for VBE 2.0 compilant graphic boards
+ * framebuffer driver for VBE 2.0 compliant graphic boards
  *
  * switching to graphics mode happens at boot time (while
  * running in real mode, see arch/i386/video.S).
