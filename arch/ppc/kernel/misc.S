@@ -53,14 +53,34 @@ _GLOBAL(__no_use_save_flags)
 
 /* void __no_use_restore_flags(unsigned long flags) */	
 _GLOBAL(__no_use_restore_flags)
-	andi.	r4,r3,MSR_EE
-	bne	10f
-	lis	r4,ppc_n_lost_interrupts@ha
-	lwz	r4,ppc_n_lost_interrupts@l(r4)
-	cmpi	0,r4,0		/* lost interrupts to process first? */
+/*
+ * Just set/clear the MSR_EE bit through restore/flags but do not
+ * change anything else.  This is needed by the RT system and makes
+ * sense anyway.
+ *
+ * The logic here is a mess, it should be redone cleanly.
+ *
+ *    -- Cort
+ */
+	mfmsr 	r4
+	 /* We should check if things are setup the way we want _already_. */
+	lis	r7,ppc_n_lost_interrupts@ha
+	lwz	r7,ppc_n_lost_interrupts@l(r7)
+	cmpi	0,r7,0		/* lost interrupts to process first? */
 	bne-	do_lost_interrupts
 10:	sync
-	mtmsr	r3
+	
+	/* r6 <- flags & MSR_EE */
+	li	r7,0 /* doing a "li r7,MSR_EE@l" causes sign problems -- Cort */
+	ori	r7,r7,0x8000@l
+	and	r6,r3,r7
+	
+	/* r5 <- msr & ~MSR_EE */
+	andc	r5,r4,r7
+	
+	/* r6 - r6|r5 */
+	or	r6,r6,r5
+	mtmsr	r6
 	isync
 	blr
 	
