@@ -433,7 +433,6 @@ void vc_resize_con(unsigned long lines, unsigned long cols,
 	unsigned long occ, oll, oss, osr;
 	unsigned short *newscreen;
 	long ol, nl, rlth, rrem;
-	struct winsize ws, *cws;
 
 	if (!cols || !lines || currcons >= MAX_NR_CONSOLES)
 	    return;
@@ -496,13 +495,15 @@ void vc_resize_con(unsigned long lines, unsigned long cols,
 	    gotoxy(currcons, x, y);
 	    save_cur(currcons);
 
-	    cws = &console_table[currcons]->winsize;
-	    ws.ws_row = video_num_lines;
-	    ws.ws_col = video_num_columns;
-	    if ((ws.ws_row != cws->ws_row || ws.ws_col != cws->ws_col) &&
-		console_table[currcons]->pgrp > 0)
-		kill_pg(console_table[currcons]->pgrp, SIGWINCH, 1);
-	    *cws = ws;
+	    if (console_table[currcons]) {
+		struct winsize ws, *cws = &console_table[currcons]->winsize;
+		ws.ws_row = video_num_lines;
+		ws.ws_col = video_num_columns;
+		if ((ws.ws_row != cws->ws_row || ws.ws_col != cws->ws_col) &&
+		    console_table[currcons]->pgrp > 0)
+		    kill_pg(console_table[currcons]->pgrp, SIGWINCH, 1);
+		*cws = ws;
+	    }
 	}
 
 	/* don't update in graphics mode */
