@@ -5,7 +5,7 @@
  *
  *		The IP to API glue.
  *		
- * Version:	$Id: ip_sockglue.c,v 1.48 2000-07-07 23:47:45 davem Exp $
+ * Version:	$Id: ip_sockglue.c,v 1.49 2000-07-08 00:20:43 davem Exp $
  *
  * Authors:	see ip.c
  *
@@ -326,6 +326,8 @@ int ip_recv_error(struct sock *sk, struct msghdr *msg, int len)
 	err = memcpy_toiovec(msg->msg_iov, skb->data, copied);
 	if (err)
 		goto out_free_skb;
+
+	sock_recv_timestamp(msg, sk, skb);
 
 	serr = SKB_EXT_ERR(skb);
 

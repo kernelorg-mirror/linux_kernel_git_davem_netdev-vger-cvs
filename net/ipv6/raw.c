@@ -7,7 +7,7 @@
  *
  *	Adapted from linux/net/ipv4/raw.c
  *
- *	$Id: raw.c,v 1.38 2000-07-07 22:38:10 davem Exp $
+ *	$Id: raw.c,v 1.39 2000-07-08 00:20:43 davem Exp $
  *
  *	Fixes:
  *	Hideaki YOSHIFUJI	:	sin6_scope_id support
@@ -331,7 +331,6 @@ int rawv6_recvmsg(struct sock *sk, struct msghdr *msg, int len,
   	}
 
 	err = skb_copy_datagram_iovec(skb, 0, msg->msg_iov, copied);
-	sk->stamp=skb->stamp;
 	if (err)
 		goto out_free;
 
@@ -347,6 +346,8 @@ int rawv6_recvmsg(struct sock *sk, struct msghdr *msg, int len,
 			sin6->sin6_scope_id = opt->iif;
 		}
 	}
+
+	sock_recv_timestamp(msg, sk, skb);
 
 	if (sk->net_pinfo.af_inet6.rxopt.all)
 		datagram_recv_ctl(sk, msg, skb);
