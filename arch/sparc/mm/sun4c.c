@@ -26,6 +26,8 @@
 unsigned int sun4c_pmd_align(unsigned int addr) { return SUN4C_PMD_ALIGN(addr); }
 unsigned int sun4c_pgdir_align(unsigned int addr) { return SUN4C_PGDIR_ALIGN(addr); }
 
+extern int num_segmaps, num_contexts;
+
 /* Idea taken from Hamish McDonald's MC680x0 Linux code, nice job.
  * The only function that actually uses this is sun4c_mk_pte() and
  * to have a complete physical ram structure walk happen for each
@@ -388,13 +390,16 @@ sun4c_get_context(void)
  * routine directly, use sparc_alloc_io() instead.
  */
 void
-sun4c_mapioaddr(unsigned long physaddr, unsigned long virt_addr)
+sun4c_mapioaddr(unsigned long physaddr, unsigned long virt_addr, int bus_type)
 {
   unsigned long page_entry;
 
   page_entry = ((physaddr >> PAGE_SHIFT) & _SUN4C_PFN_MASK);
   page_entry |= (PTE_V | PTE_ACC | PTE_NC | PTE_IO);  /* kernel io addr */
   page_entry &= (~PTE_RESV);
+
+  /* Maybe have to do something with the bus_type on sun4c's? */
+
 
   put_pte(virt_addr, page_entry);
   return;
