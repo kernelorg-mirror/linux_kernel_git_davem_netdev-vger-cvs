@@ -415,10 +415,6 @@ static void init_hwif_data (unsigned int index)
 		drive->name[0]			= 'h';
 		drive->name[1]			= 'd';
 		drive->name[2]			= 'a' + (index * MAX_DRIVES) + unit;
-#ifdef __sparc_v9__
-		/* Don't ask... -DaveM */
-		drive->bswap			= 1;
-#endif
 	}
 }
 

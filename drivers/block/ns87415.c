@@ -1,4 +1,4 @@
-/* $Id: ns87415.c,v 1.6 1997-08-29 20:08:45 davem Exp $
+/* $Id: ns87415.c,v 1.7 1997-08-30 16:29:26 davem Exp $
  * ns87415.c: National Semiconductor 87415 PCI EIDE controller support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -150,6 +150,11 @@ static int dmaproc(ide_dma_action_t func, ide_drive_t *drive)
 		/* fallthrough */
 	case ide_dma_on:
 		drive->using_dma = (func == ide_dma_on);
+
+		if(drive->using_dma)
+			printk("%s: NS87415 DMA Enabled.\n", drive->name);
+		else
+			printk("%s: NS87415 DMA Disabled.\n", drive->name);
 
 		/* If enabling DMA, we need to switch from IORDY to
 		 * DMARQ/ACK handshakes, and vice versa.
@@ -323,6 +328,22 @@ static void set_ide_modes(ide_drive_t *drive, unsigned int index,
 	ns87415_program_modes(drive, index);
 }
 
+static void enable_channel_irq_line(ide_drive_t *drive)
+{
+	unsigned int ide_control;
+	int bit;
+
+	bit = (1 << (8 + (HWIF(drive) == ns_hwif1)));
+
+	pcibios_read_config_dword(sparc64_ide_pcibus,
+				  sparc64_ide_pcidevfn,
+				  0x40, &ide_control);
+	ide_control &= ~(bit);
+	pcibios_write_config_dword(sparc64_ide_pcibus,
+				   sparc64_ide_pcidevfn,
+				   0x40, ide_control);
+}
+
 /* Configure for best PIO mode. */
 static void tune_drive(ide_drive_t *drive, byte mode_wanted)
 {
@@ -338,6 +359,9 @@ static void tune_drive(ide_drive_t *drive, byte mode_wanted)
 		       drive->name);
 		return;
 	}
+
+	if(mode_wanted == 255)
+		enable_channel_irq_line(drive);
 
 	switch(mode_wanted) {
 	case 6:
@@ -456,8 +480,18 @@ void ide_init_ns87415(byte bus, byte fn)
 
 	printk(version);
 
-	ide_control &= ~((1 << 6) | (1 << 8) | (1 << 9));
-	ide_control |= ((1 << 4) | (1 << 5) /* | (1 << 16) | (1 << 17) */);
+	/* We enable INTA, but disable the per-channel IRQ's.
+	 * Later as drives are actually found, our tuneproc is
+	 * called, if this is the first time we've seen a real
+	 * probed drive for that channel, we enable his interrupt
+	 * then.
+	 *
+	 * This works around a problem in the NS87415 part, where
+	 * if no drives are connected to a channel, this will flood
+	 * the cpu with unexpected interrupts.
+	 */
+	ide_control &= ~(1 << 6);
+	ide_control |= ((1 << 8) | (1 << 9));
 
 	pcibios_write_config_dword(sparc64_ide_pcibus,
 				   sparc64_ide_pcidevfn,
