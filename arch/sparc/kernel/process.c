@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.58 1996-06-07 02:55:38 ecd Exp $
+/*  $Id: process.c,v 1.59 1996-06-09 14:37:35 ecd Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -267,8 +267,11 @@ void copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 		stack_offset += TRACEREG_SZ;
 		childregs->u_regs[UREG_FP] = p->kernel_stack_page + stack_offset;
 		p->tss.flags |= SPARC_FLAG_KTHREAD;
-	} else
+		p->tss.current_ds = KERNEL_DS;
+	} else {
 		p->tss.flags &= ~SPARC_FLAG_KTHREAD;
+		p->tss.current_ds = USER_DS;
+	}
 
 	/* Set the return value for the child. */
 	childregs->u_regs[UREG_I0] = current->pid;

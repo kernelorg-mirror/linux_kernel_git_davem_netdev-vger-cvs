@@ -1,4 +1,4 @@
-/*  $Id: signal.c,v 1.34 1996-05-31 02:47:48 ecd Exp $
+/*  $Id: signal.c,v 1.35 1996-06-09 14:37:39 ecd Exp $
  *  linux/arch/sparc/kernel/signal.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -135,7 +135,6 @@ setup_frame(struct sigaction *sa, struct sigcontext_struct **fp,
 	synchronize_user_stack();
 	sframep = (struct signal_sframe *) *fp;
 	sframep = (struct signal_sframe *) (((unsigned long) sframep)-SF_ALIGNEDSZ);
-	sc = &sframep->sig_context;
 	if(verify_area(VERIFY_WRITE, sframep, sizeof(*sframep)) ||
 	   (((unsigned long) sframep) & 7) ||
 	   (((unsigned long) sframep) >= KERNBASE) ||
@@ -153,6 +152,9 @@ setup_frame(struct sigaction *sa, struct sigcontext_struct **fp,
 		do_exit(SIGILL);
 		return;
 	}
+
+	sc = &sframep->sig_context;
+
 	*fp = (struct sigcontext_struct *) sframep;
 
 	sc->sigc_onstack = old_status;
