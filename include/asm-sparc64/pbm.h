@@ -1,4 +1,4 @@
-/* $Id: pbm.h,v 1.5 1997-08-18 21:49:28 davem Exp $
+/* $Id: pbm.h,v 1.6 1997-08-23 23:27:56 davem Exp $
  * pbm.h: U2P PCI bus module pseudo driver software state.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -55,6 +55,15 @@ struct linux_psycho {
 	u32				upa_portid;
 	struct linux_pbm_info		pbm_A;
 	struct linux_pbm_info		pbm_B;
+};
+
+/* PCI devices which are not bridges have this placed in their pci_dev
+ * sysdata member.  This makes OBP aware PCI device drivers easier to
+ * code.
+ */
+struct pcidev_cookie {
+	struct linux_pbm_info		*pbm;
+	int				prom_node;
 };
 
 extern struct linux_psycho *psycho_root;

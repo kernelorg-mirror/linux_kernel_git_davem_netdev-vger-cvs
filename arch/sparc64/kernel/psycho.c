@@ -1,4 +1,4 @@
-/* $Id: psycho.c,v 1.13 1997-08-21 08:03:06 davem Exp $
+/* $Id: psycho.c,v 1.14 1997-08-23 23:27:52 davem Exp $
  * psycho.c: Ultra/AX U2P PCI controller support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caipfs.rutgers.edu)
@@ -289,28 +289,38 @@ static inline void pci_add_vma(struct linux_pbm_info *pbm, struct pci_vma *new, 
 
 static unsigned long *pci_alloc_arena = NULL;
 
-static inline void pci_vma_alloc_init(unsigned long *mstart)
+static inline void pci_init_alloc_init(unsigned long *mstart)
 {
 	pci_alloc_arena = mstart;
 }
 
-static inline void pci_vma_alloc_fini(void)
+static inline void pci_init_alloc_fini(void)
 {
 	pci_alloc_arena = NULL;
 }
 
-static struct pci_vma *pci_vma_alloc(void)
+static void *pci_init_alloc(int size)
 {
 	unsigned long start = long_align(*pci_alloc_arena);
-	struct pci_vma *vp = (struct pci_vma *)start;
+	void *mp = (void *)start;
 
 	if(!pci_alloc_arena) {
-		prom_printf("pci_vma_alloc: pci_vma arena not init'd\n");
+		prom_printf("pci_init_alloc: pci_vma arena not init'd\n");
 		prom_halt();
 	}
-	start += sizeof(struct pci_vma);
+	start += size;
 	*pci_alloc_arena = start;
-	return vp;
+	return mp;
+}
+
+static inline struct pci_vma *pci_vma_alloc(void)
+{
+	return pci_init_alloc(sizeof(struct pci_vma));
+}
+
+static inline struct pcidev_cookie *pci_devcookie_alloc(void)
+{
+	return pci_init_alloc(sizeof(struct pcidev_cookie));
 }
 
 static void pbm_probe(struct linux_pbm_info *pbm, unsigned long *mstart)
@@ -327,6 +337,51 @@ static void pbm_probe(struct linux_pbm_info *pbm, unsigned long *mstart)
 	pbus->subordinate = pci_scan_bus(pbus, mstart);
 }
 
+static int pdev_to_pnode_sibtraverse(struct linux_pbm_info *pbm,
+				     struct pci_dev *pdev,
+				     int node)
+{
+	struct linux_prom_pci_registers pregs[PROMREG_MAX];
+	int err;
+
+	while(node) {
+		int child;
+
+		child = prom_getchild(node);
+		if(child != 0 && child != -1) {
+			int res;
+
+			res = pdev_to_pnode_sibtraverse(pbm, pdev, child);
+			if(res != 0 && res != -1)
+				return res;
+		}
+		err = prom_getproperty(node, "reg", (char *)&pregs[0], sizeof(pregs));
+		if(err != 0 && err != -1) {
+			u32 devfn = (pregs[0].phys_hi >> 8) & 0xff;
+
+			if(devfn == pdev->devfn)
+				return node; /* Match */
+		}
+
+		node = prom_getsibling(node);
+	}
+	return 0;
+}
+
+static void pdev_cookie_fillin(struct linux_pbm_info *pbm, struct pci_dev *pdev)
+{
+	struct pcidev_cookie *pcp;
+	int node = prom_getchild(pbm->prom_node);
+
+	node = pdev_to_pnode_sibtraverse(pbm, pdev, node);
+	if(node == 0)
+		node = -1;
+	pcp = pci_devcookie_alloc();
+	pcp->pbm = pbm;
+	pcp->prom_node = node;
+	pdev->sysdata = pcp;
+}
+
 static void fill_in_pbm_cookies(struct linux_pbm_info *pbm)
 {
 	struct pci_bus *pbtmp, *pbus = &pbm->pci_bus;
@@ -337,7 +392,7 @@ static void fill_in_pbm_cookies(struct linux_pbm_info *pbm)
 
 	for( ; pbus; pbus = pbus->children)
 		for(pdev = pbus->devices; pdev; pdev = pdev->sibling)
-			pdev->sysdata = pbm;
+			pdev_cookie_fillin(pbm, pdev);
 }
 
 /* #define RECORD_ASSIGNMENTS_DEBUG */
@@ -783,95 +838,34 @@ static void fixup_doit(struct pci_dev *pdev,
 	fixup_irq(pdev, pbm, node);
 }
 
-/* #define FIXUP_COMPARE_DEBUG */
-
-static int fixup_compare(struct pci_dev *pdev,
-			 struct linux_pbm_info *pbm,
-			 int node)
-{
-	struct linux_prom_pci_registers pregs[PROMREG_MAX];
-	u32 devfn;
-	int err, nregs;
-
-	err = prom_getproperty(node, "reg", (char *)&pregs[0], sizeof(pregs));
-	if(err == 0 || err == -1)
-		return 0;
-
-	nregs = (err / sizeof(struct linux_prom_pci_registers));
-
-	devfn = (pregs[0].phys_hi >> 8) & 0xff;
-	if(devfn == pdev->devfn) {
-#ifdef FIXUP_COMPARE_DEBUG
-		prom_printf("fixup_pci_dev: MATCH pci_dev[%s:%s] pnode[%x] "
-			    "devfn[%x]\n",
-			    pci_strvendor(pdev->vendor),
-			    pci_strdev(pdev->vendor, pdev->device),
-			    node, devfn);
-#endif
-		fixup_doit(pdev, pbm, &pregs[0], nregs, node);
-		return 1;
-	}
-
-	return 0;
-}
-
-static int fixup_scan_children(struct pci_dev *pdev,
-			       struct linux_pbm_info *pbm,
-			       int cnode)
-{
-	while(cnode) {
-		int chld = prom_getchild(cnode);
-
-		if(chld) {
-			int found = fixup_scan_children(pdev, pbm, chld);
-
-			if(found)
-				return 1;
-		}
-		if(fixup_compare(pdev, pbm, cnode))
-			return 1;
-
-		cnode = prom_getsibling(cnode);
-	}
-	return 0;
-}
-
 static void fixup_pci_dev(struct pci_dev *pdev,
 			  struct pci_bus *pbus,
 			  struct linux_pbm_info *pbm)
 {
-	int node;
+	struct linux_prom_pci_registers pregs[PROMREG_MAX];
+	struct pcidev_cookie *pcp = pdev->sysdata;
+	int node, nregs, err;
 
 	/* Ignore if this is one of the PBM's, EBUS, or a sub-bridge
 	 * underneath the PBM.  We only need to fixup true devices.
 	 */
 	if((pdev->class >> 8 == PCI_CLASS_BRIDGE_PCI) ||
 	   (pdev->class >> 8 == PCI_CLASS_BRIDGE_HOST) ||
-	   (pdev->class >> 8 == PCI_CLASS_BRIDGE_OTHER))
+	   (pdev->class >> 8 == PCI_CLASS_BRIDGE_OTHER) ||
+	   (pcp == NULL))
 		return;
 
-	node = prom_getchild(pbm->prom_node);
-	while(node) {
-		int chld = prom_getchild(node);
+	node = pcp->prom_node;
 
-		if(chld) {
-			int found = fixup_scan_children(pdev, pbm, chld);
-
-			if(found)
-				return;
-		}
-		if(fixup_compare(pdev, pbm, node))
-			return;
-
-		node = prom_getsibling(node);
+	err = prom_getproperty(node, "reg", (char *)&pregs[0], sizeof(pregs));
+	if(err == 0 || err == -1) {
+		prom_printf("Cannot find REG for pci_dev\n");
+		prom_halt();
 	}
 
-	prom_printf("fixup_pci_dev: Cannot find prom node for PCI device devfn[%x] "
-		    "[%s:%s]\n",
-		    pdev->devfn,
-		    pci_strvendor(pdev->vendor),
-		    pci_strdev(pdev->vendor, pdev->device));
-	prom_halt();
+	nregs = (err / sizeof(pregs[0]));
+
+	fixup_doit(pdev, pbm, &pregs[0], nregs, node);
 }
 
 static void fixup_pci_bus(struct pci_bus *pbus, struct linux_pbm_info *pbm)
@@ -900,13 +894,6 @@ static void fixup_addr_irq(struct linux_pbm_info *pbm)
  */
 static void psycho_final_fixup(struct linux_psycho *psycho)
 {
-	/* First, walk all PCI devices found.  For each device, and
-	 * PCI bridge which is not one of the PSYCHO PBM's, fill in the
-	 * sysdata with a pointer to the PBM.
-	 */
-	fill_in_pbm_cookies(&psycho->pbm_A);
-	fill_in_pbm_cookies(&psycho->pbm_B);
-
 	/* Second, fixup base address registers and IRQ lines... */
 	fixup_addr_irq(&psycho->pbm_A);
 	fixup_addr_irq(&psycho->pbm_B);
@@ -931,22 +918,40 @@ unsigned long pcibios_fixup(unsigned long memory_start, unsigned long memory_end
 	 */
 
 	/* Probe busses under PBM A. */
+	prom_printf("pcibios_fixup(): pbm_probeA ");
 	pbm_probe(&psycho->pbm_A, &memory_start);
 
 	/* Probe busses under PBM B. */
+	prom_printf("pbm_probeB ");
 	pbm_probe(&psycho->pbm_B, &memory_start);
 
-	pci_vma_alloc_init(&memory_start);
+	prom_printf("pbm_init_alloc_init() ");
+	pci_init_alloc_init(&memory_start);
+
+	/* Walk all PCI devices found.  For each device, and
+	 * PCI bridge which is not one of the PSYCHO PBM's, fill in the
+	 * sysdata with a pointer to the PBM (for pci_bus's) or
+	 * a pci_dev cookie (PBM+PROM_NODE, for pci_dev's).
+	 */
+	prom_printf("fill_in_pbmA ");
+	fill_in_pbm_cookies(&psycho->pbm_A);
+	prom_printf("fill_in_pbmB ");
+	fill_in_pbm_cookies(&psycho->pbm_B);
 
 	/* See what OBP has taken care of already. */
+	prom_printf("record_assignments_pbmA ");
 	record_assignments(&psycho->pbm_A);
+	prom_printf("record_assignments_pbmB ");
 	record_assignments(&psycho->pbm_B);
 
 	/* Now, fix it all up. */
+	prom_printf("psycho_final_fixup() ");
 	psycho_final_fixup(psycho);
 
-	pci_vma_alloc_fini();
+	prom_printf("pci_init_alloc_fini ");
+	pci_init_alloc_fini();
 
+	prom_printf("ebus_init()\n");
 	return ebus_init(memory_start, memory_end);
 }
 
