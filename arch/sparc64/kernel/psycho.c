@@ -1,4 +1,4 @@
-/* $Id: psycho.c,v 1.28 1997-12-15 20:11:43 ecd Exp $
+/* $Id: psycho.c,v 1.29 1997-12-22 17:22:15 mj Exp $
  * psycho.c: Ultra/AX U2P PCI controller support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caipfs.rutgers.edu)
@@ -782,7 +782,7 @@ static void fixup_regs(struct pci_dev *pdev,
 	}
 
 #ifdef FIXUP_REGS_DEBUG
-	dprintf("REG_FIXUP[%s]: ", pci_strdev(pdev->vendor, pdev->device));
+	dprintf("REG_FIXUP[%04x,%04x]: ", pdev->vendor, pdev->device);
 	for(preg = 0; preg < 6; preg++) {
 		if(pdev->base_address[preg] != 0)
 			prom_printf("%d[%016lx] ", preg, pdev->base_address[preg]);
@@ -937,15 +937,12 @@ static void fixup_irq(struct pci_dev *pdev,
 	int err;
 
 #ifdef FIXUP_IRQ_DEBUG
-	dprintf("fixup_irq[%s:%s]: ",
-	        pci_strvendor(pdev->vendor),
-	        pci_strdev(pdev->vendor, pdev->device));
+	dprintf("fixup_irq[%04x:%04x]: ", pdev->vendor, pdev->device);
 #endif
 	err = prom_getproperty(node, "interrupts", (void *)&prom_irq, sizeof(prom_irq));
 	if(err == 0 || err == -1) {
-		prom_printf("fixup_irq: No interrupts property for dev[%s:%s]\n",
-			    pci_strvendor(pdev->vendor),
-			    pci_strdev(pdev->vendor, pdev->device));
+		prom_printf("fixup_irq: No interrupts property for dev[%04x:%04x]\n",
+			    pdev->vendor, pdev->device);
 		prom_halt();
 	}
 

@@ -1,4 +1,4 @@
-# $Id: config.in,v 1.33 1997-12-18 02:42:45 ecd Exp $
+# $Id: config.in,v 1.34 1997-12-22 17:22:09 mj Exp $
 # For a description of the syntax of this configuration file,
 # see the Configure script.
 #
@@ -49,6 +49,7 @@ else
 fi
 
 tristate 'Openprom tree appears in /proc/openprom (EXPERIMENTAL)' CONFIG_SUN_OPENPROMFS
+bool 'Backward-compatible /proc/pci' CONFIG_PCI_OLD_PROC
 bool 'Networking support' CONFIG_NET
 bool 'System V IPC' CONFIG_SYSVIPC
 bool 'BSD Process Accounting' CONFIG_BSD_PROCESS_ACCT

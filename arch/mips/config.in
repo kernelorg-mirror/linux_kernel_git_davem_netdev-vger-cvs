@@ -42,6 +42,9 @@ fi
 if [ "$CONFIG_SNI_RM200_PCI" = "y" ]; then
 	define_bool CONFIG_PCI y
 fi
+if [ "$CONFIG_PCI" = "y" ]; then
+  bool 'Backward-compatible /proc/pci' CONFIG_PCI_OLD_PROC
+fi
 endmenu
 
 mainmenu_option next_comment
