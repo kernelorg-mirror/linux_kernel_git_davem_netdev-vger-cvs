@@ -59,19 +59,6 @@ void show_regs(struct pt_regs * regs)
 }
 
 /*
- * Do necessary setup to start up a newly executed thread.
- */
-void start_thread(struct pt_regs * regs, unsigned long sp, unsigned long fp)
-{
-#if 0  /* testing */
-	regs->sp = sp;
-	regs->fp = fp;
-#else
-	halt();
-#endif
-}
-
-/*
  * Free current thread data structures etc..
  */
 void exit_thread(void)
