@@ -1,4 +1,4 @@
-/*  $Id: setup.c,v 1.34 1998-10-10 05:50:16 ecd Exp $
+/*  $Id: setup.c,v 1.35 1998-10-11 03:14:49 ecd Exp $
  *  linux/arch/sparc64/kernel/setup.c
  *
  *  Copyright (C) 1995,1996  David S. Miller (davem@caip.rutgers.edu)
@@ -87,6 +87,9 @@ static struct console prom_console = {
 	NULL
 };
 
+#define PROM_TRUE	-1
+#define PROM_FALSE	0
+
 /* Pretty sick eh? */
 int prom_callback(long *args)
 {
@@ -123,7 +126,7 @@ int prom_callback(long *args)
 	} else if (!strcmp(cmd, "va>tte-data")) {
 		unsigned long ctx, va;
 		unsigned long tte = 0;
-		long res = 0;	/* PROM 'false' */
+		long res = PROM_FALSE;
 
 		ctx = args[3];
 		va = args[4];
@@ -152,7 +155,7 @@ int prom_callback(long *args)
 			if (!pte_present(*ptep))
 				goto done;
 			tte = pte_val(*ptep);
-			res = -1;	/* PROM 'true' */
+			res = PROM_TRUE;
 			goto done;
 		}
 
@@ -161,7 +164,7 @@ int prom_callback(long *args)
 			 * Locked down tlb entry 63.
 			 */
 			tte = spitfire_get_dtlb_data(63);
-			res = -1;	/* PROM 'true' */
+			res = PROM_TRUE;
 			goto done;
 		}
 
@@ -183,7 +186,7 @@ int prom_callback(long *args)
 			if (!pte_present(*ptep))
 				goto done;
 			tte = pte_val(*ptep);
-			res = -1;	/* PROM 'true' */
+			res = PROM_TRUE;
 			goto done;
 		}
 
@@ -202,7 +205,7 @@ int prom_callback(long *args)
 			tte = (__pa(va) & _PAGE_PADDR) |
 			      _PAGE_VALID | _PAGE_SZ4MB |
 			      _PAGE_E | _PAGE_P | _PAGE_W;
-			res = -1;	/* PROM 'true' */
+			res = PROM_TRUE;
 			goto done;
 		}
 
@@ -212,13 +215,19 @@ int prom_callback(long *args)
 		tte = (__pa(va) & _PAGE_PADDR) |
 		      _PAGE_VALID | _PAGE_SZ4MB |
 		      _PAGE_CP | _PAGE_CV | _PAGE_P | _PAGE_W;
-		res = -1;	/* PROM 'true' */
+		res = PROM_TRUE;
 
 	done:
-		args[2] = 3;
-		args[args[1] + 3] = 0;
-		args[args[1] + 4] = res;
-		args[args[1] + 5] = tte;
+		if (res == PROM_TRUE) {
+			args[2] = 3;
+			args[args[1] + 3] = 0;
+			args[args[1] + 4] = res;
+			args[args[1] + 5] = tte;
+		} else {
+			args[2] = 2;
+			args[args[1] + 3] = 0;
+			args[args[1] + 4] = res;
+		}
 	}
 	unregister_console(&prom_console);
 	while (saved_console) {
