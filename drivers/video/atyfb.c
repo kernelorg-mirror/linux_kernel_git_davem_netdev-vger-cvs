@@ -809,6 +809,7 @@ aty_set_cursor_shape(struct fb_info_aty *fb)
 static void
 aty_set_cursor(struct fb_info_aty *fb)
 {
+	struct atyfb_par *par = &fb->current_par;
 	struct aty_cursor *c = fb->cursor;
 	u16 xoff, yoff;
 	int x, y;
@@ -822,7 +823,7 @@ aty_set_cursor(struct fb_info_aty *fb)
 #endif
 
 	if (c->on) {
-		x = c->pos.x - c->hot.x;
+		x = c->pos.x - c->hot.x - par->crtc.xoffset;
 		if (x < 0) {
 			xoff = -x;
 			x = 0;
@@ -830,7 +831,7 @@ aty_set_cursor(struct fb_info_aty *fb)
 			xoff = 0;
 		}
 
-		y = c->pos.y - c->hot.y;
+		y = c->pos.y - c->hot.y - par->crtc.yoffset;
 		if (y < 0) {
 			yoff = -y;
 			y = 0;
@@ -934,7 +935,8 @@ aty_init_cursor(struct fb_info_aty *fb))
 	memset(cursor->timer, 0, sizeof(*cursor->timer));
 
 	cursor->blink_rate = DEFAULT_CURSOR_BLINK_RATE;
-	cursor->offset = fb->total_vram - 0x1000;
+	fb->total_vram -= PAGE_SIZE;
+	cursor->offset = fb->total_vram;
 
 #ifdef __sparc__
 	addr = fb->frame_buffer - 0x800000 + cursor->offset;
