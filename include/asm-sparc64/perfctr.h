@@ -60,8 +60,8 @@ enum perfctr_opcode {
 #ifndef __KERNEL__
 
 #define  PRIV 0x00000001
-#define  USR  0x00000002
-#define  SYS  0x00000004
+#define  SYS  0x00000002
+#define  USR  0x00000004
 
 /* Pic.S0 Selection Bit Field Encoding, Ultra-I/II  */
 #define  CYCLE_CNT            0x00000000
