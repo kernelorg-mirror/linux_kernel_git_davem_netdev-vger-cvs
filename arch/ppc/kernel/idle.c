@@ -1,5 +1,5 @@
 /*
- * $Id: idle.c,v 1.44 1998/06/16 23:33:59 cort Exp $
+ * $Id: idle.c,v 1.45 1998/07/13 10:37:29 paulus Exp $
  *
  * Idle daemon for PowerPC.  Idle daemon will handle any action
  * that needs to be taken when the system becomes idle.
@@ -59,8 +59,8 @@ int idled(void *unused)
 
 		check_pgt_cache();
 
-		if ( !need_resched && zero_paged_on ) zero_paged();
-		if ( !need_resched && htab_reclaim_on ) htab_reclaim();
+		if ( !current->need_resched && zero_paged_on ) zero_paged();
+		if ( !current->need_resched && htab_reclaim_on ) htab_reclaim();
 
 		/*
 		 * Only processor 1 may sleep now since processor 2 would
@@ -68,7 +68,7 @@ int idled(void *unused)
 		 * then it can sleep. -- Cort
 		 */
 #ifndef __SMP__
-		if ( !need_resched ) power_save();
+		if ( !current->need_resched ) power_save();
 #endif /* __SMP__ */
 		schedule();
 	}
@@ -136,12 +136,12 @@ void inline htab_reclaim(void)
 	/* go a different direction each time */
 	dir *= -1;
         for ( ptr = start;
-	      !need_resched && (ptr != Hash_end) && (ptr != Hash);
+	      !current->need_resched && (ptr != Hash_end) && (ptr != Hash);
 	      ptr += dir)
 	{
 #else
 	if ( !reclaim_ptr ) reclaim_ptr = Hash;
-	while ( !need_resched )
+	while ( !current->need_resched )
 	{
 		reclaim_ptr++;
 		if ( reclaim_ptr == Hash_end ) reclaim_ptr = Hash;
@@ -151,7 +151,7 @@ void inline htab_reclaim(void)
 		valid = 0;
 		for_each_task(p)
 		{
-			if ( need_resched )
+			if ( current->need_resched )
 				goto out;
 			/* if this vsid/context is in use */
 			if ( (reclaim_ptr->vsid >> 4) == p->mm->context )
@@ -166,7 +166,7 @@ void inline htab_reclaim(void)
 		reclaim_ptr->v = 0;
 	}
 out:
-	if ( need_resched ) printk("need_resched: %x\n", need_resched);
+	if ( current->need_resched ) printk("need_resched: %x\n", current->need_resched);
 	unlock_dcache();
 #endif /* CONFIG_8xx */
 }
@@ -226,7 +226,7 @@ void zero_paged(void)
 
 	if ( zero_cache_sz >= zero_cache_water[0] )
 		return;
-	while ( (zero_cache_sz < zero_cache_water[1]) && (!need_resched) )
+	while ( (zero_cache_sz < zero_cache_water[1]) && (!current->need_resched) )
 	{
 		/*
 		 * Mark a page as reserved so we can mess with it
@@ -237,7 +237,7 @@ void zero_paged(void)
 		if ( !pageptr )
 			return;
 		
-		if ( need_resched )
+		if ( current->need_resched )
 			schedule();
 		
 		/*
@@ -258,7 +258,7 @@ void zero_paged(void)
 		 */
 		for ( bytecount = 0; bytecount < PAGE_SIZE ; bytecount += 4 )
 		{
-			if ( need_resched )
+			if ( current->need_resched )
 				schedule();
 			*(unsigned long *)(bytecount + pageptr) = 0;
 		}
@@ -316,7 +316,7 @@ void power_save(void)
 	case 8:			/* 750 */
 		save_flags(msr);
 		cli();
-		if (!need_resched) {
+		if (!current->need_resched) {
 			asm("mfspr %0,1008" : "=r" (hid0) :);
 			hid0 &= ~(HID0_NAP | HID0_SLEEP | HID0_DOZE);
 			hid0 |= (powersave_nap? HID0_NAP: HID0_DOZE) | HID0_DPM;

@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.115 1998-07-21 10:36:15 jj Exp $
+/*  $Id: process.c,v 1.116 1998-07-26 03:02:36 davem Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -126,7 +126,7 @@ int cpu_idle(void *unused)
 		}
 		/* endless idle loop with no priority at all */
 		current->counter = -100;
-		if(!smp_commenced || need_resched)
+		if(!smp_commenced || current->need_resched)
 			schedule();
 	}
 }

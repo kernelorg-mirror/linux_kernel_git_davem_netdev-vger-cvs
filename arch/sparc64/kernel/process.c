@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.59 1998-07-21 10:36:33 jj Exp $
+/*  $Id: process.c,v 1.60 1998-07-26 03:02:48 davem Exp $
  *  arch/sparc64/kernel/process.c
  *
  *  Copyright (C) 1995, 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -118,7 +118,7 @@ asmlinkage int cpu_idle(void)
 		}
 		barrier();
 		current->counter = -100;
-		if(need_resched)
+		if(current->need_resched)
 			schedule();
 		barrier();
 	}

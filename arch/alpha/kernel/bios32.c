@@ -30,6 +30,7 @@
 #include <linux/smp_lock.h>
 #include <linux/init.h>
 #include <linux/errno.h>
+#include <linux/pci.h>
 #include <asm/dma.h>
 
 #if 0
@@ -40,24 +41,11 @@
 
 #ifndef CONFIG_PCI
 
-int pcibios_present(void)
-{
-	return 0;
-}
-
-asmlinkage int sys_pciconfig_read()
-{
-	return -ENOSYS;
-}
-
-asmlinkage int sys_pciconfig_write()
-{
-	return -ENOSYS;
-}
+asmlinkage int sys_pciconfig_read() { return -ENOSYS; }
+asmlinkage int sys_pciconfig_write() { return -ENOSYS; }
 
 #else /* CONFIG_PCI */
 
-#include <linux/pci.h>
 #include <linux/malloc.h>
 #include <linux/mm.h>
 
@@ -1949,8 +1937,8 @@ static inline void sio_fixup(void)
 }
 
 
-void __init
-pcibios_fixup(void)
+__initfunc(void
+pcibios_fixup(void))
 {
 	  struct pci_bus *cur;
 

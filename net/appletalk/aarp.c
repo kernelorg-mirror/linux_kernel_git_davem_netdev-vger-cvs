@@ -21,6 +21,9 @@
  *
  *	References:
  *		Inside AppleTalk (2nd Ed).
+ *	Fixes:
+ *		Jaume Grau	-	flush caches on AARP_PROBE
+ *
  */
 
 #include <linux/config.h>

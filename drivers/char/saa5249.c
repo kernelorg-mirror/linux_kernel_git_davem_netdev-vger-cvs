@@ -12,7 +12,7 @@
  *
  *	Copyright (c) 1998 Richard Guenther <richard.guenther@student.uni-tuebingen.de>
  *
- * $Id: saa5249.c,v 1.1 1998/03/30 22:23:23 alan Exp $
+ * $Id: saa5249.c,v 1.2 1998/06/10 07:24:19 davem Exp $
  *
  *	Derived From
  *
@@ -48,13 +48,11 @@
 #include <linux/errno.h>
 #include <linux/delay.h>
 #include <linux/ioport.h>
-#include <linux/pci.h>
-#include <linux/bios32.h>
 #include <linux/malloc.h>
 #include <asm/io.h>
 #include <asm/uaccess.h>
 #include <stdarg.h>
-#include "i2c.h"
+#include <linux/i2c.h>
 #include <linux/videotext.h>
 #include <linux/videodev.h>
 
@@ -130,7 +128,7 @@ struct saa5249_device
 
 #define RESCHED \
         do { \
-          if (need_resched) \
+          if (current->need_resched) \
             schedule(); \
         } while (0)
 
@@ -721,7 +719,7 @@ void cleanup_module(void)
  *
  *	Copyright (c) 1998 Richard Guenther <richard.guenther@student.uni-tuebingen.de>
  *
- * $Id: saa5249.c,v 1.1 1998/03/30 22:23:23 alan Exp $
+ * $Id: saa5249.c,v 1.2 1998/06/10 07:24:19 davem Exp $
  *
  *	Derived From
  *

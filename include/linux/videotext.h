@@ -1,7 +1,7 @@
 #ifndef _VTX_H
 #define _VTX_H
 
-/* $Id: vtx.h,v 1.1.1.1 1998/03/28 12:11:30 root Exp $
+/* $Id: videotext.h,v 1.1 1998/03/30 22:26:39 alan Exp $
  *
  * Copyright (c) 1994-97 Martin Buck  <martin-2.buck@student.uni-ulm.de>
  * Read COPYING for more information
@@ -99,7 +99,7 @@ typedef struct
 	unsigned serial : 1;		/* serial mode (C11) */
 	unsigned notfound : 1;		/* /FOUND */
 	unsigned pblf : 1;		/* PBLF */
-	unsigned hamming : 1;		/* hamming-error occured */
+	unsigned hamming : 1;		/* hamming-error occurred */
 }
 vtx_pageinfo_t;
 

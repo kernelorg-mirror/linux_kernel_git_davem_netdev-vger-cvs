@@ -19,7 +19,10 @@
  */
 
 /*
- * $Log: ecoscsi_NCR5380.h,v $
+ * $Log: ecoscsi.h,v $
+ * Revision 1.1  1998/02/23 02:45:24  davem
+ * Merge to 2.1.88
+ *
  */
 
 #ifndef ECOSCSI_NCR5380_H
@@ -78,7 +81,7 @@ use_clustering:	DISABLE_CLUSTERING				\
 #define NCR5380_read(reg) ecoscsi_read(_instance, reg)
 #define NCR5380_write(reg, value) ecoscsi_write(_instance, reg, value)
 
-#define NCR5380_intr ecoscsi_intr
+#define do_NCR5380_intr do_ecoscsi_intr
 #define NCR5380_queue_command ecoscsi_queue_command
 #define NCR5380_abort ecoscsi_abort
 #define NCR5380_reset ecoscsi_reset

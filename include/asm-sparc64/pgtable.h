@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.78 1998-06-18 01:07:22 davem Exp $
+/* $Id: pgtable.h,v 1.79 1998-07-26 03:05:54 davem Exp $
  * pgtable.h: SpitFire page table operations.
  *
  * Copyright 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -59,6 +59,7 @@
 /* NOTE: TLB miss handlers depend heavily upon where this is. */
 #define VMALLOC_START		0x0000000140000000UL
 #define VMALLOC_VMADDR(x)	((unsigned long)(x))
+#define VMALLOC_END		0x0000000200000000UL
 
 #endif /* !(__ASSEMBLY__) */
 

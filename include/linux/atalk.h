@@ -54,7 +54,7 @@ struct atalk_iface
 {
 	struct device *dev;
 	struct at_addr address;		/* Our address */
-	int status;			/* What are we doing ?? */
+	int status;			/* What are we doing? */
 #define ATIF_PROBE	1		/* Probing for an address */
 #define ATIF_PROBE_FAIL	2		/* Probe collided */
 	struct netrange nets;		/* Associated direct netrange */
@@ -93,8 +93,8 @@ struct ddpehdr
 };
 
 /*
- *	Don't drop the struct into the struct above, you'll get some
- *	suprise padding ....
+ *	Don't drop the struct into the struct above.  You'll get some
+ *	surprise padding.
  */
  
 struct ddpebits

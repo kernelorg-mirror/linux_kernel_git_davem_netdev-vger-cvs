@@ -1,4 +1,4 @@
-/* $Id: parport_ax.c,v 1.11 1998-06-16 04:37:20 davem Exp $
+/* $Id: parport_ax.c,v 1.12 1998-07-26 03:03:31 davem Exp $
  * Parallel-port routines for Sun Ultra/AX architecture
  * 
  * Author: Eddie C. Dost <ecd@skynet.be>
@@ -303,6 +303,16 @@ parport_ax_dec_use_count(void)
 #endif
 }
 
+static void parport_ax_fill_inode(struct inode *inode, int fill)
+{
+#ifdef MODULE
+	if (fill)
+		MOD_INC_USE_COUNT;
+	else
+		MOD_DEC_USE_COUNT;
+#endif
+}
+
 static struct parport_operations parport_ax_ops = 
 {
 	parport_ax_write_data,
@@ -348,7 +358,8 @@ static struct parport_operations parport_ax_ops =
 	parport_ax_examine_irq,
 
 	parport_ax_inc_use_count,
-	parport_ax_dec_use_count
+	parport_ax_dec_use_count,
+	parport_ax_fill_inode
 };
 
 

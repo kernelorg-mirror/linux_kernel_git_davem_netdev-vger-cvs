@@ -1,5 +1,5 @@
 /*
- * $Id: smp.c,v 1.23 1998/04/23 06:08:22 cort Exp $
+ * $Id: smp.c,v 1.24 1998/04/27 09:02:37 cort Exp $
  *
  * Smp support for ppc.
  *
@@ -81,7 +81,7 @@ void smp_local_timer_interrupt(struct pt_regs * regs)
 			p->counter -= 1;
 			if (p->counter < 0) {
 				p->counter = 0;
-				need_resched = 1;
+				current->need_resched = 1;
 			}
 			if (p->priority < DEF_PRIORITY) {
 				kstat.cpu_nice += user;

@@ -1,7 +1,7 @@
 /*
  *  arch/ppc/kernel/head.S
  *
- *  $Id: head.S,v 1.95 1998/06/08 08:03:09 geert Exp $
+ *  $Id: head.S,v 1.96 1998/07/08 19:02:47 cort Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -1968,6 +1968,7 @@ int_return:
 2:	lwz	r3,_MSR(r1)	/* Returning to user mode? */
 	andi.	r3,r3,MSR_PR
 	beq+	10f		/* if so, check need_resched and signals */
+#error change this to current->need_resched, I don't know how on PPC --DaveM
 	lis	r3,need_resched@ha
 	lwz	r3,need_resched@l(r3)
 	cmpi	0,r3,0		/* check need_resched flag */

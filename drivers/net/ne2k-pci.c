@@ -45,7 +45,7 @@ static const char *version =
 #include "8390.h"
 
 /* Set statically or when loading the driver module. */
-static debug = 1;
+static int debug = 1;
 
 /* Some defines that people can play with if so inclined. */
 
@@ -435,7 +435,7 @@ ne2k_pci_get_8390_hdr(struct device *dev, struct e8390_pkt_hdr *hdr, int ring_pa
 	/* This *shouldn't* happen. If it does, it's the last thing you'll see */
 	if (ei_status.dmaing) {
 		printk("%s: DMAing conflict in ne2k_pci_get_8390_hdr "
-			   "[DMAstat:%d][irqlock:%d][intr:%d].\n",
+			   "[DMAstat:%d][irqlock:%d][intr:%ld].\n",
 			   dev->name, ei_status.dmaing, ei_status.irqlock,
 			   dev->interrupt);
 		return;
@@ -473,7 +473,7 @@ ne2k_pci_block_input(struct device *dev, int count, struct sk_buff *skb, int rin
 	/* This *shouldn't* happen. If it does, it's the last thing you'll see */
 	if (ei_status.dmaing) {
 		printk("%s: DMAing conflict in ne2k_pci_block_input "
-			   "[DMAstat:%d][irqlock:%d][intr:%d].\n",
+			   "[DMAstat:%d][irqlock:%d][intr:%ld].\n",
 			   dev->name, ei_status.dmaing, ei_status.irqlock,
 			   dev->interrupt);
 		return;
@@ -521,7 +521,7 @@ ne2k_pci_block_output(struct device *dev, int count,
 	/* This *shouldn't* happen. If it does, it's the last thing you'll see */
 	if (ei_status.dmaing) {
 		printk("%s: DMAing conflict in ne2k_pci_block_output."
-			   "[DMAstat:%d][irqlock:%d][intr:%d]\n",
+			   "[DMAstat:%d][irqlock:%d][intr:%ld]\n",
 			   dev->name, ei_status.dmaing, ei_status.irqlock,
 			   dev->interrupt);
 		return;

@@ -104,6 +104,7 @@ extern pte_t *va_to_pte(struct task_struct *tsk, unsigned long address);
 #define VMALLOC_OFFSET	(0x4000000) /* 64M */
 #define VMALLOC_START ((((long)high_memory + VMALLOC_OFFSET) & ~(VMALLOC_OFFSET-1)))
 #define VMALLOC_VMADDR(x) ((unsigned long)(x))
+#error You need to define VMALLOC_END --DaveM
 
 /*
  * Bits in a linux-style PTE.  These match the bits in the
