@@ -999,14 +999,14 @@ esp_irq_acquired:
 __initfunc(int esp_detect(Scsi_Host_Template *tpnt))
 {
 	static struct linux_sbus_device esp_dev;
-	int nesps = 0, esps_in_use = 0;
+	int esps_in_use = 0;
 
 	espchain = 0;
-	
+
 	memset (&esp_dev, 0, sizeof(esp_dev));
 	esp_dev.reg_addrs[0].phys_addr = SUN4_300_ESP_PHYSADDR;
 	esp_dev.irqs[0].pri = 4;
-	
+
 	if (!detect_one_esp(tpnt, &esp_dev, NULL, NULL, 0, 0))
 		esps_in_use++;
 	printk("ESP: Total of 1 ESP hosts found, %d actually in use.\n", esps_in_use);
