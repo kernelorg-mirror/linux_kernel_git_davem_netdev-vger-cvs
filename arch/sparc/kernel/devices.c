@@ -9,7 +9,6 @@
 
 #include <asm/page.h>
 #include <asm/oplib.h>
-#include <asm/mp.h>
 #include <asm/system.h>
 
 struct prom_cpuinfo linux_cpus[NCPUS];

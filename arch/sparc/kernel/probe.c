@@ -1,4 +1,4 @@
-/* $Id: probe.c,v 1.42 1995-12-26 01:38:08 davem Exp $
+/* $Id: probe.c,v 1.43 1996-04-21 11:15:34 davem Exp $
  * probe.c: Preliminary device tree probing routines...
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -20,7 +20,6 @@
 #include <asm/mostek.h>
 #include <asm/auxio.h>
 #include <asm/system.h>
-#include <asm/mp.h>
 #include <asm/mbus.h>
 
 /* #define DEBUG_PROBING */
@@ -408,7 +407,6 @@ probe_auxio(void)
 extern unsigned long probe_memory(void);
 extern struct sparc_phys_banks sp_banks[SPARC_PHYS_BANKS];
 unsigned int phys_bytes_of_ram, end_of_phys_memory;
-extern void probe_mbus(void);
 
 /* #define DEBUG_PROBE_DEVICES */
 struct prom_cpuinfo linux_cpus[NCPUS];
@@ -458,7 +456,6 @@ probe_devices(unsigned long mem_start)
 
 	probe_cpu();
 	probe_auxio();
-	if(sparc_cpu_model != sun4c) probe_mbus();
 
 	return mem_start;
 }
