@@ -966,10 +966,12 @@ static int init(void * unused)
 	}
 #endif
 
-        if (serial_console) {
-                (void) open("/dev/cua0",O_RDWR,0);
+        if (serial_console == 1) {
+                (void) open("/dev/ttyS0", O_RDWR, 0);
+        } else if (serial_console == 2) {
+                (void) open("/dev/ttyS1", O_RDWR, 0);
         } else {
-                (void) open("/dev/tty1",O_RDWR,0);
+                (void) open("/dev/tty1", O_RDWR, 0);
         }
 	(void) dup(0);
 	(void) dup(0);
