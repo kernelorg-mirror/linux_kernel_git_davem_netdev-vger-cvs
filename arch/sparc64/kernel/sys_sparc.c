@@ -1,4 +1,4 @@
-/* $Id: sys_sparc.c,v 1.38 2000-04-13 07:30:34 jj Exp $
+/* $Id: sys_sparc.c,v 1.39 2000-04-27 02:49:03 davem Exp $
  * linux/arch/sparc64/kernel/sys_sparc.c
  *
  * This file contains various random system calls that
@@ -260,7 +260,7 @@ asmlinkage long sys64_munmap(unsigned long addr, size_t len)
 	    (addr < PAGE_OFFSET && addr + len > -PAGE_OFFSET))
 		return -EINVAL;
 	down(&current->mm->mmap_sem);
-	ret = do_munmap(addr, len);
+	ret = do_munmap(current->mm, addr, len);
 	up(&current->mm->mmap_sem);
 	return ret;
 }
