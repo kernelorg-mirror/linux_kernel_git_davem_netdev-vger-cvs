@@ -939,7 +939,7 @@ struct dentry *proc_pid_lookup(struct inode *dir, struct dentry * dentry)
 
 	inode = proc_pid_make_inode(dir->i_sb, task, PROC_PID_INO);
 
-	put_task_struct(task);
+	free_task_struct(task);
 
 	if (!inode)
 		goto out;
@@ -959,7 +959,7 @@ void proc_pid_delete_inode(struct inode *inode)
 {
 	if (inode->u.proc_i.file)
 		fput(inode->u.proc_i.file);
-	put_task_struct(inode->u.proc_i.task);
+	free_task_struct(inode->u.proc_i.task);
 }
 
 #define PROC_NUMBUF 10
