@@ -278,7 +278,7 @@ static inline void wait_on_irq(int cpu, unsigned long where)
 
 #undef STUCK
 #define STUCK \
-if (!--stuck) {printk("get_irqlock stuck at %08lx, waiting for %08lx\n", where, previous_irqholder); stuck = INIT_STUCK;}
+if (!--stuck) {ll_printk("get_irqlock stuck at %08lx, waiting for %08lx\n", where, previous_irqholder); stuck = INIT_STUCK;}
 
 #define irq_active(cpu) \
 	(global_irq_count != local_irq_count[cpu])
@@ -327,8 +327,9 @@ static inline void get_irqlock(int cpu, unsigned long where)
 	 * we need to make sure that nobody else is running
 	 * in an interrupt context. 
 	 */
+ll_printk("get_irqlock() calling wait_on_irq\n");	
 	wait_on_irq(cpu, where);
-
+ll_printk("get_irqlock() wait_on_irq done\n");	
 	/*
 	 * Finally.
 	 */

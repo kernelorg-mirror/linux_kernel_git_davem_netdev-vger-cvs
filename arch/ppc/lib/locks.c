@@ -1,5 +1,5 @@
 /*
- * $Id$
+ * $Id: locks.c,v 1.1 1997/09/10 20:23:52 cort Exp $
  *
  * Locks for smp ppc 
  * 
@@ -60,16 +60,14 @@ int _spin_trylock(spinlock_t *lock)
 	if(!val) {
 		/* We got it, record our identity for debugging. */
 		lock->owner_pc = (cpu & 3) | (caller & ~3);
-ll_printk("spin_trylock won\n");		
 	}
-
         return val == 0;
 }
 
 void _spin_unlock(spinlock_t *lock)
 {
 	lock->owner_pc = 0;
-	__asm__ __volatile__("stb %1,%0":: "m" (&(lock->lock)), "r" (0) : "memory");
+	__asm__ __volatile__("stw %1,%0":: "m" (&(lock->lock)), "r" (0) : "memory");
 }
 
 void _spin_lock_irq(spinlock_t *lock)
@@ -99,7 +97,7 @@ again:
 void _spin_unlock_irq(spinlock_t *lock)
 {
 	lock->owner_pc = 0;
-	__asm__ __volatile__("stb %1,%0":: "m" (&(lock->lock)), "r" (0) : "memory");
+	__asm__ __volatile__("stw %1,%0":: "m" (&(lock->lock)), "r" (0) : "memory");
 	__sti();
 }
 
@@ -130,7 +128,7 @@ again:
 void _spin_unlock_irqrestore(spinlock_t *lock)
 {
 	lock->owner_pc = 0;
-	__asm__ __volatile__("stb %1,%0":: "m" (&(lock->lock)), "r" (0) : "memory");
+	__asm__ __volatile__("stw %1,%0":: "m" (&(lock->lock)), "r" (0) : "memory");
 }
 
 #undef INIT_STUCK
@@ -153,6 +151,7 @@ if(!--stuck) { ll_printk("read_unlock(%p) CPU#%d stuck at %08lx, owner PC(%08lx)
 
 void _read_unlock(rwlock_t *rw)
 {
+	rw->lock = 0;
 }
 
 void _write_lock(rwlock_t *rw)
@@ -161,6 +160,7 @@ void _write_lock(rwlock_t *rw)
 
 void _write_unlock(rwlock_t *rw)
 {
+	rw->lock = 0;
 }
 
 void _read_lock_irq(rwlock_t *rw)
@@ -169,6 +169,7 @@ void _read_lock_irq(rwlock_t *rw)
 
 void _read_unlock_irq(rwlock_t *rw)
 {
+	rw->lock = 0;
 }
 
 void _write_lock_irq(rwlock_t *rw)
@@ -177,6 +178,7 @@ void _write_lock_irq(rwlock_t *rw)
 
 void _write_unlock_irq(rwlock_t *rw)
 {
+	rw->lock = 0;
 }
 
 /* Caller does __save_and_cli(flags) for us. */
@@ -186,6 +188,7 @@ void _read_lock_irqsave(rwlock_t *rw)
 
 void _read_unlock_irqrestore(rwlock_t *rw)
 {
+	rw->lock = 0;
 }
 
 /* Caller does __save_and_cli(flags) for us. */
@@ -195,12 +198,15 @@ void _write_lock_irqsave(rwlock_t *rw)
 
 void _write_unlock_irqrestore(rwlock_t *rw)
 {
+	rw->lock = 0;
 }
 
 void __lock_kernel(void)
 {
+	ll_printk("__lock_kernel()\n");
 }
 
 void __unlock_kernel(void)
 {
+	ll_printk("__unlock_kernel()\n");
 }

@@ -1,14 +1,14 @@
 /*
  *  linux/arch/ppc/kernel/process.c
  *
- *  PowerPC version 
- *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
- *
  *  Derived from "arch/i386/kernel/process.c"
  *    Copyright (C) 1995  Linus Torvalds
  *
  *  Updated and modified by Cort Dougan (cort@cs.nmt.edu) and
  *  Paul Mackerras (paulus@cs.anu.edu.au)
+ *
+ *  PowerPC version 
+ *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
  *
  *  This program is free software; you can redistribute it and/or
  *  modify it under the terms of the GNU General Public License
@@ -377,7 +377,7 @@ print_backtrace(unsigned long *sp)
 	printk("\n");
 }
 
-#if 0
+#if 1
 /*
  * Low level print for debugging - Cort
  */
@@ -403,6 +403,10 @@ void ll_puts(const char *s)
 	int x,y;
 	char c;
 
+	/* *vidmem not yet setup for pmac/chrp -- Cort */
+	if ( ! is_prep )
+		return;
+	
 	x = orig_x;
 	y = orig_y;
 
