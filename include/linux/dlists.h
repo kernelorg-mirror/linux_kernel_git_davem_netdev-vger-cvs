@@ -160,7 +160,7 @@ static inline void remove_##NAME(TYPE ** anchor, TYPE * elem)\
  */
 #define DEF_DLIST_LINK(NAME)                                                  \
                                                                               \
-typedef struct NAME##_link {                                                          \
+typedef struct NAME##_link {                                                  \
 	struct NAME##_link * next; /* or first */                             \
 	struct NAME##_link * prev; /* or last */                              \
 } NAME##_link;                                                                \
@@ -202,6 +202,14 @@ extern inline void NAME##_insert(NAME##_anchor * anchor, TYPE * elem)         \
 	elem->LINK.prev = anchor;                                             \
 }                                                                             \
                                                                               \
+extern inline void NAME##_insert2(NAME##_anchor * anchor, NAME##_link * elem) \
+{                                                                             \
+	NAME##_link * next = anchor->next;                                    \
+	next->prev = anchor->next = elem;                                     \
+	elem->next = next;                                                    \
+	elem->prev = anchor;                                                  \
+}                                                                             \
+                                                                              \
 /* *_append() is in reality a *prepend* before the anchor */                  \
 extern inline void NAME##_append(NAME##_anchor * anchor, TYPE * elem)         \
 {                                                                             \
@@ -209,6 +217,14 @@ extern inline void NAME##_append(NAME##_anchor * anchor, TYPE * elem)         \
 	prev->next = anchor->prev = &elem->LINK;                              \
 	elem->LINK.prev = prev;                                               \
 	elem->LINK.next = anchor;                                             \
+}                                                                             \
+                                                                              \
+extern inline void NAME##_append2(NAME##_anchor * anchor, NAME##_link * elem) \
+{                                                                             \
+	NAME##_link * prev = anchor->prev;                                    \
+	prev->next = anchor->prev = elem;                                     \
+	elem->prev = prev;                                                    \
+	elem->next = anchor;                                                  \
 }                                                                             \
                                                                               \
 /* this need not be type safe */                                              \
@@ -224,6 +240,35 @@ extern inline void NAME##_remove(NAME##_link * elem)                          \
 		elem->prev = elem->next = elem;                               \
 }                                                                             \
                                                                               \
+extern inline void NAME##_split(NAME##_link * first, NAME##_link * last)      \
+{                                                                             \
+	NAME##_link * next = last->next;                                      \
+	NAME##_link * prev = first->prev;                                     \
+	next->prev = prev;                                                    \
+	prev->next = next;                                                    \
+        last->next = first;                                                   \
+	first->prev = last;                                                   \
+}                                                                             \
+                                                                              \
+extern inline void NAME##_merge(NAME##_anchor * result,                       \
+				NAME##_link * first, NAME##_link * last)      \
+{                                                                             \
+	NAME##_link * next = result->next;                                    \
+	next->prev = last;                                                    \
+	result->next = first;                                                 \
+	last->next = next;                                                    \
+	first->prev = result;                                                 \
+}                                                                             \
+                                                                              \
+extern inline void NAME##_merge2(NAME##_link * first1, NAME##_link * last1,   \
+				 NAME##_link * first2, NAME##_link * last2)   \
+{                                                                             \
+	last1->next = first2;                                                 \
+	first2->prev = last1;                                                 \
+	last2->next = first1;                                                 \
+	first1->prev = last2;                                                 \
+}                                                                             \
+                                                                              \
 extern inline int NAME##_empty(NAME##_anchor * anchor)                        \
 {                                                                             \
         if(MODE == DEL_DEBUG)                                                 \
@@ -232,7 +277,7 @@ extern inline int NAME##_empty(NAME##_anchor * anchor)                        \
 	        return anchor->next == anchor;                                \
 }                                                                             \
                                                                               \
-extern inline void NAME##_merge(NAME##_anchor * result, NAME##_anchor * del)  \
+extern inline void NAME##_merge3(NAME##_anchor * result, NAME##_anchor * del) \
 {                                                                             \
 	NAME##_link * next = del->next;                                       \
 	NAME##_link * prev = del->prev;                                       \

@@ -7,9 +7,11 @@
 /* Please read this general explanation first.
  *
  * An io_request is something that *can* be logically embedded in another
- * structure, such as buffer heads.
- * Think of it as of an "order" to do IO. It is _normally_ allocated by
- * the instance that submits a request; this instance is called "requestor".
+ * structure, such as buffer heads. [Not vice versa as with old requests,
+ * where multiple buffer_heads may be embedded in a request].
+ * Think of an io_request as of an "order" to do IO. It is _normally_
+ * allocated by the instance that submits it; this instance is called
+ * "requestor".
  *
  * As a second layer, allocation and deallocation routines for
  * requests are also supplied, but they need not be used in general.
@@ -22,7 +24,7 @@
  * Now the goal is not only to handle block devices, but also character
  * devices with the io_request interface.
  *
- * Character devices as well as *some* block devices have the property
+ * Character devices as well as _some_ block devices have the property
  * to do IO with individually different block sizes. Even pure block
  * devices may use non-power-of-two sector sizes, such as some
  * special-purpose IBM disks. As a consequence, everything here is
@@ -42,7 +44,8 @@
  * 1) Basic functionality of the frontend interface:
  *
  * Submitting requests via add_requests() does *never* block. This
- * enables completely asynchronous IO. You just hand over a set of orders,
+ * enables completely asynchronous IO, as well as generating sub-requests
+ * out of an interrupt routine. You just hand over a set of orders,
  * to be completed independently.
  *
  * The *synchronization* (waiting) is solely performed on a *set*
@@ -50,7 +53,7 @@
  * until all of the requests named in the argument are done.
  *
  * It is important to notice that *anyone* who knows of the existance of
- * a request can wait on it; it can be another process than the one
+ * a request may wait on it; it can be another process than the one
  * that originally submitted the request. Also, you need not neccessarily
  * wait on a request at all, and there can be many processes waiting
  * on it.
@@ -80,11 +83,11 @@
  * ide ports on the mainboard. To permit instantiation of such repetitive
  * hardware, the struct io_group is used.
  *
- * An io_group may consist of multiple io_targets, for example bunch
+ * An io_group may consist of multiple io_targets, for example a bunch
  * of SCSI disks connceted to a controller.
  *
  * Next in the instance hierarchy, a target may have multiple io_devices
- * assigned to, for example for different partitions on a disk.
+ * assigned to, for example different partitions on a disk.
  *
  * An io_group may be in the state "working" (i.e. performing IO)
  * or "idle". If a controller is idle in the moment of an add_requests()
@@ -106,7 +109,7 @@
  * Well, a driver must somehow remember which requests are currently
  * in progress between different interrupts, so there must be some
  * side-effect way of remembering this information. In contrast to
- * the old model, you *can* now remember such information in the
+ * the old model, you *may* now remember such information in the
  * io_target instances if you like, just by not using the predefined
  * _CURRENT() macro, and using the local pointer therein to point
  * to your local instances of your state information as you like.
@@ -122,20 +125,32 @@
  * individually change for each query_requests(), in order to allow for
  * dynamic scheduling policies.
  *
+ * An io_query may result in a _cluster_, that is a chain of requests having
+ * consecutive disk addresses, linked by the cluster_next pointer.
+ *
  * The device request function then initiates the IO and terminates.
  * When the io_request is completed, the device interrupt performs
- * io_done() and end_requests() and starts the request function again
+ * io_done() and end_requests() [or head_done() as a predefined combination
+ * of both] and starts the request function again
  * which in turn does the next query_requests() for the next IO.
  *
- * Before end_requests() is called with a set of requests, the work that
- * has actually been done must be indicated to each request by calling
- * io_done(). If io_request->req_len decrements to 0, the request is
- * called *completed*. You can call end_requests() on non-completed
+ * Before end_requests() is called with the head request of the cluster list,
+ * the work that has actually been done must be indicated to each request
+ * by calling io_done(). If io_request->region.len decrements to 0, the
+ * request is called *completed*. You can call end_requests() on non-completed
  * requests, either to indicate an error or to automatically re-enter
- * the request into the pool so it will be processed again later.
+ * the request(s) into the pool so it will be processed again later.
  * The latter is called givegack-mechanism, in particular useful
  * if some hardware limit (such as track full, or dma buffer limit, etc)
- * is preventing the whole request to be completed in a single sweep.
+ * is preventing the whole cluster (or even parts of a single request) to
+ * be completed in a single sweep.
+ *
+ * Instead of processing the giveback mechanism if no further request
+ * can be served, you may alternatively split the cluster into pieces
+ * with process_request(), and immediately give back any rest that
+ * is not processable. This way, a SCSI driver may give back everything
+ * it cannot process as soon as SCB's are not available, even directly
+ * after a query_requests().
  *
  * end_requests() will automatically wake up any frontend process waiting
  * on _completed_ requests, as well as performing callbacks if they are
@@ -200,7 +215,7 @@
  * after a sequence_point() ar guaranteed to complete after any request
  * that has been submitted before. Note that *within* all requests that
  * have been submitted *either* before or after the sequence_point(), the
- * elevator strategy may freely chnage the order to improve IO performance
+ * elevator strategy may freely change the order to improve IO performance
  * and latency. However, between the *groups* of requests that have been
  * submitted before and after sequence_point(), the order will be
  * automatically observed by query_requests().
@@ -230,7 +245,7 @@
  * priority. Background requests have the property that they normally
  * cannot be served as long as foreground actions have to be done,
  * and as long as the device/controller has been *idle* for some
- * some time t.
+ * time t.
  *
  * Background requests should never fill all the tagged command slots (e.g.
  * only one slot), in order to quickly change over to forground IO
@@ -297,8 +312,6 @@ typedef enum {
 	prio_realtime
 } io_prio_t;
 
-/* intermediate values are for starvation resolvement */
-
 #include <linux/io_req_i.h>
 
 /* Well, we have no blocksize here any more.
@@ -344,6 +357,17 @@ DEF_DLIST_LINK(targlist)
  * Long-term goal is to use struct io_device* everywhere in the kernel
  * where an *open* device exists, instead of kdev_t. Note that
  * io_devices are meant to be allocated _dynamically_ at the open.
+ *
+ * This causes some problems with some parts of the kernel, where
+ * a close on a device is done without waiting until all active
+ * requests have completed. More worse, some filesystems may even
+ * generate requests after a close.
+ *
+ * By accident, I once have created a large directory on ext2 occupying
+ * 500MB space. An ls on this dir takes a few minutes, and to shorten
+ * this I just wanted to reboot. The effect was that after umount and
+ * after the message "System halted" the IO was going on, with no way
+ * to stop it!!!
  */
 struct io_group {
 	/* public */
@@ -361,7 +385,8 @@ struct io_group {
 	int * blk_size; 
 	/* blksize_size / blk_size_bits must be abolished, because it is
 	   sticked to power-of-two sizes. Use division and modulo operations
-	   instead of shifts; that silly small performace impact is not
+	   instead of shifts if your driver wants to support arbitrary
+	   block sizes; that silly small performace impact is not
 	   worth to scramble the model. */
 
 	int timeout_value;              /* dynamic replacement for
@@ -423,7 +448,7 @@ struct io_target {
 	   processable; note that the backend should not rely on the
 	   frontends observing this always, it is meant as performance
 	   improvement, not as a restriction */
-	/* Well, does anyone need it rewally? I'd like to remove it, the
+	/* Well, does anyone need this really? I'd like to remove it, the
 	 * giveback mechanism is more effective as I have seen */
 
 	/* private */
@@ -488,8 +513,8 @@ extern void unregister_io_device(struct io_device * old_dev);
 
 extern long make_blocks(void * adr, long totalsize, loff_t offset,
 			struct io_device * iodev, struct io_request * result);
-/* uses iodev->default_blocksize, iodev->max_blocksize and
-   iodev->transferable() to find a valid blocking; return the size of the
+/* uses iodev->max_blocksize and iodev->transferable() to find a
+   valid blocking; return the size of the
    memory region that could be successfully mapped, so the caller may
    continue generating requests in a loop */
 
@@ -515,16 +540,9 @@ extern void free_io_source(struct io_source * source);
 
 struct return_status {
 	int errors;
-	int err_no;
 	/* callback */
-#if 1
 	void (*callback)(void*);
 	void * data;
-#else /* this is more general, but has overhead for allocation of tq_structs.
-       * Hopefully a single callback instead of a list is sufficient for
-       * all applications */
-	task_queue todo_at_completion; /* directly called by end_requests() */
-#endif
 };
 
 /* this indicates the normal progress of handling */
@@ -532,12 +550,24 @@ typedef enum {
 	iost_unused,
 	iost_submitted, /* add_request() to a non-active sequence point */
 	iost_entered,   /* fully hashed and available for retrieval */
-	iost_delivered,
+	iost_delivered, /* each member of delivered clusterlist */
 	iost_done,
 } io_state;
 
+DEF_DLIST_LINK(clusterlist)
+
 struct io_request {
-	/*public */
+	/* for use by the backend solely */
+	struct io_request * cluster_next;
+	/* local data of each driver; using a union here would blow up the
+	   #include chains and move virtually everything from implementation
+	   files to a global level */
+	void * local;
+
+	/* private */
+	struct io_request_i _i;
+
+	/* public */
 	/* ref-counting, to be done by front- and backends if they need */
 	atomic_t front_count;      /* use this if a request may be shared
 				      by multiple frontends */
@@ -546,11 +576,10 @@ struct io_request {
 
 	/* public read-write for frontend, read-only for backend */
 	struct mem_region region;
-	long req_len;              /* for use by the backends; may be
-				      lower than region.len */
 	long cluster_len;          /* Length of cluster as set on query;
 				      only present at the first request */
-	loff_t offset;             /* on device, in *bytes* */
+	/*loff_t req_offset;*/     /* on device, in *bytes* */
+#       define req_offset _i.ptrs.key
 	int operation;
 	struct io_source * source;
 	struct io_device * iodev;
@@ -561,26 +590,16 @@ struct io_request {
 
 	/* public read-only */
 	io_state state;
-	struct io_request * cluster_next; /* next request within
-					     same cluster */
+	long time_entered;
 
-	/* for use by the backend solely */
-	void * local;
-	/* local data of each driver; using a union here would blow up the
-	   #include chains and move virtually everything from implementation
-	   files to a global level */
-
-	/* private */
-	struct io_request_i _i;
 };
 
 /* to be called by frontend */
 
 extern void add_requests(struct io_source * source, struct io_request * list[], int nr);
-/* afterwards state is set to iost_entered */
 
 extern void raise_prio(struct io_request * list[], int nr, io_prio_t new_min_prio);
-/* can be called by anyone */
+/* may be called by anyone */
 
 extern void retract_requests(struct io_request * list[], int nr);
 /* afterwards state is guaranteed to be iost_done; waits for completion
@@ -601,35 +620,29 @@ extern void wait_completion(struct io_request * list[], int nr);
    _sufficiently enough_ adapter cards :@) */
 
 typedef enum {
+	query_sawtooth,          /* The well-known elevator strategy :-) */
+	query_shortest_distance, /* now implemented */
 	query_as_entered,        /* for chardevs; retrieval is in same order
 				    than submission */
-	query_sawtooth,          /* The well-known elevator strategy :-) */
-	query_shortest_distance, /* not yet implemented */
 } io_strategy_t;
 
+/* specify what to deliver */
 struct io_constraint {
-	long max_len[MAX_TARGETS_PER_CONTROLLER]; /* measured in *bytes* */
-	int max_cluster_chainlen[MAX_TARGETS_PER_CONTROLLER];
-	/* max len of the cluster_next chain => corresponds to sg-limit */
+	long max_clusterlen;  /* in bytes */
+	int max_chainlen;     /* max number of requests */
+	io_strategy_t strategy;
+	int (*can_merge)(struct io_request * first, struct io_request * snd);
+	loff_t position_hint; /* position reached by last query_requests() */
+	long   starv_jiffies; /* starvation resolvment */
+	int    starv_retry;
+	struct io_constraint_i _i;
 };
 
 struct io_query {
-	int nr_targets;
 	struct io_target * targets[MAX_TARGETS_PER_CONTROLLER];
-	loff_t position_hint[MAX_TARGETS_PER_CONTROLLER];
-	struct io_constraint max;
-	io_strategy_t strategy;
+	struct io_constraint max[MAX_TARGETS_PER_CONTROLLER];
+	int nr_targets;
 	io_prio_t min_prio; /* only deliver requests with prio >= min_prio */
-	int (*can_merge)(struct io_request * a, struct io_request * b);
-	/* Normally this pointer should be NULL; use it only for DMA limits
-	   etc if the giveback mechanism is un{suff,eff}icient and you
-	   already have the foresight what can be filtered out; please do
-	   not compromize modularity etc for getting the neccessary foresight
-	   in all cases at arbitrary costs */
-	long (*merge_len)(struct io_request * first);
-
-	/* ... */
-	/* ... if you need other query conditions, contact me */
 
 	/* private */
 	struct io_query_i _i;
@@ -638,35 +651,39 @@ struct io_query {
 /* to be called by backend */
 
 extern struct io_request * query_requests(struct io_query * query);
-/* result is linked with cluster_next;
-   state is set to iost_delivered */
+/* result is a cluster linked with clusterlink */
 
 /* Mark a prefix of the request as completed, return whether complete */
 extern inline int io_done(struct io_request * req, long len)
 {
 	req->status.errors = 0;
-	req->offset += len;
+	req->req_offset += len;
 	req->region.adr += len;
-	req->region.len -= len;
 	req->cluster_len -= len;
-	req->req_len -= len;
-	return req->req_len <= 0;
+	req->region.len -= len;
+	return req->region.len <= 0;
 }
 
-extern void end_requests(struct io_request * list[], int nr); 
-/* signal completion and set state to iost_done of those requests where
-   region.len is 0 or status indicates an error;
-   otherwise reenter the requests into the internal queues, so they are
-   deliverable by query_requests() again */
+/* tell that the request is in work by removing the head of the clusterlist */
+extern inline struct io_request * process_request(struct io_request * first)
+{
+	struct io_request * tail = first->cluster_next;
+	if(tail) {
+		tail->cluster_len = first->cluster_len - first->region.len;
+		first->cluster_len = first->region.len;
+	}
+	return tail;
+}
 
-extern void end_requests_all(struct io_request * first, int done);
-/* signal completion of *all* requests as got by query_requests,
+extern void end_requests(struct io_request * first, int done);
+/* signal completion of *all* requests belonging to the clusterlist,
    unconditionally. If done is set, all requests are regarded completed,
    so you need not call io_done() before in this case. */
 
-extern struct io_request * cluster_done(struct io_request * first, long len);
-/* automatic combination of io_done() with sequential end_requests() of
- * the cluster_next chain */
+extern struct io_request * head_done(struct io_request * first, long len);
+/* automatic combination of io_done() with sequential end_requests() on
+ * the head of the clusterlist.
+   The uncompleted rest is returned. */
 
 
 /* initialize the module */

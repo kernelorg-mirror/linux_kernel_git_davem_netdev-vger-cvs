@@ -14,6 +14,9 @@
 
 #define DEBUG
 
+#define MIN_BLIND ((loff_t)-999)
+#define MAX_BLIND ((loff_t)(((unsigned long long)-1)>>1))
+
 static struct simp * io_req_simp = NULL;
 static struct simp * io_source_simp = NULL;
 static struct simp * io_queue_simp = NULL;
@@ -21,21 +24,48 @@ static struct simp * io_device_simp = NULL;
 
 /******************************************************************/
 
-DEF_DLIST(enterlist,struct io_request,_i.enterlink,DEL_FAST)
 DEF_DLIST(queuelist,struct io_queue,queuelink,DEL_FAST)
-DEF_DLIST(priolist,struct io_request,_i.priolink,DEL_FAST)
+DEF_DLIST(priolist,struct io_request,_i.priolink,DEL_SAFE_REMOVE)
 
-static /*inline*/ int hashfn(unsigned long pos)
+#define STDCMP(x,y)         ((x) < (y))
+#define STDEQ(x,y)          ((x) == (y))
+#define INIT_MIN(x)         (x) = MIN_BLIND
+#define INIT_MAX(x)         (x) = MAX_BLIND
+
+static inline int hashfn(unsigned long pos)
 {
-	return (pos >> 2) & (MAX_IO_HASH-1);
+	return (pos >> 10) & (MAX_IO_HASH-1);
 }
 
-#define STDCMP(x,y) ((x) < (y))
-#define STDEQ(x,y) ((x) == (y))
+DEF_FUZZY(extern inline,1,1,req,MAX_IO_HASH,struct io_request,
+	  _i.ptrs,loff_t,STDCMP,hashfn,INIT_MIN,INIT_MAX,4)
 
-DEF_HASH_FUZZY(extern /*inline*/, 1, req, MAX_IO_HASH, struct io_request, _i.ptrs,
-	       loff_t, offset, STDCMP, STDEQ, hashfn)
+#if 0
+void hash_test(struct req_table * base, char * txt)
+{
+	struct req_ptrs * ptr = &base->sort_list;
+	int c = 0;
+	for(;;) {
+		struct req_ptrs * next = req_sort_base(ptr->sortlink.next);
+		if(next->key <= ptr->key) {
+			printk("Bsmm!!\n");
+			printk("%s: %ld %ld\n", txt, (long)ptr->key, (long)next->key);
+			for(;;);
+		}
+		if(next == &base->max_elem) {
+			if(next->key != MAX_BLIND)
+				printk("Mist!\n");
+			break;
+		}
 
+		if(++c > 100000) {
+			printk("MAX_fehlt %s: %ld %ld %ld\n", txt, (long)ptr->key, (long)next->key, (long)req_sort_base(next->sortlink.next)->key);
+			for(;;);
+		}
+		ptr = next;
+	}
+}
+#endif
 /*************************************************************************/
 
 extern inline int devhash(kdev_t x)
@@ -76,10 +106,10 @@ long make_blocks(void * adr, long totalsize, loff_t offset,
 		printk("make_blocks: offset %ld + size %ld is exceeding length of partition %ld\n", (long)offset, totalsize, (long)iodev->hd->max_size);
 		return 0;
 	}
-#endif	
-	result->offset = offset;
 	if(offset % iodev->hd->default_blocksize != 0)
 		return 0;
+#endif	
+	result->req_offset = offset;
 	reg->adr = adr;
 	reg->len = blocks * iodev->hd->default_blocksize;
 	target = iodev->target;
@@ -93,72 +123,60 @@ long make_blocks(void * adr, long totalsize, loff_t offset,
 
 /*************************************************************************/
 
-static /*inline*/
-void add_to_hash(struct io_target * targ, struct io_request * elem)
+inline void req_put(struct io_request * elem)
 {
-	struct io_hash_table * base = &targ->_i.priotable[elem->prio];
-	insert_req_hash(&base->table, elem);
-#if 0
-	if((base->table.nr_entries % 20) == 0)
-		printk("[%d]", base->table.nr_entries);
-#endif
-	priolist_insert(&targ->_i.prioanchor[elem->prio], elem);
-	elem->state = iost_entered;
-	if(elem->prio > targ->_i.maxprio)
-		targ->_i.maxprio = elem->prio;
-}
-
-static
-void add_request(struct io_source * source, struct io_target * targ, struct io_request * elem)
-{
-	struct io_queue * q;
-	q = queuelist_base(source->_i.queueanchor.next);
-#ifdef DEBUG
-	if(elem->prio > MAX_IO_PRIO-1 || elem->prio < 0) {
-		printk("add_request: attempt to supply wrong prio %d\n", elem->prio);
-		elem->prio = MAX_IO_PRIO-1;
+	if(elem->_i.auto_dealloc && !atomic_dec_and_test(&elem->front_count)) {
+		__simp_free_irq(elem);
 	}
-#endif
-	elem->_i.father = q;
-	enterlist_append(&q->enteranchor, elem);
-	if(q->queuelink.next == &source->_i.queueanchor)
-		add_to_hash(targ, elem);
-	else
-		elem->state = iost_submitted;
 }
 
-static void unsequence_point(struct io_queue * q);
+/*************************************************************************/
+
+static inline
+int adjacent(struct io_request * req1, struct io_request * req2)
+{
+	return req1->req_offset + req1->region.len == req2->req_offset &&
+		req1->operation == req2->operation;
+}
+
+static /*inline*/
+void add_sortlist(struct io_target * targ, struct io_request * elem)
+{
+	struct io_anchors * base;
+	io_prio_t prio;
+
+	prio = elem->prio;
+	if(prio > targ->_i.maxprio)
+		targ->_i.maxprio = prio;
+
+	elem->state = iost_entered;
+	base = &targ->_i.anchor[prio];
+	priolist_insert(&base->prioanchor, elem);
+	insert_req_hash(&base->hashtable, elem);
+}
 
 static /*inline*/
 void remove_completely(struct io_request * elem)
 {
-	if(elem->state == iost_entered) {
-		struct io_hash_table * base;
+	struct io_target * targ;
+	struct io_anchors * base;
 #ifdef DEBUG
-		if(elem->prio > MAX_IO_PRIO-1 || elem->prio < 0) {
-			printk("remove_completely: bad prio %d\n", elem->prio);
-			panic("no repair possible");
-		}
-		if(!elem->iodev)
-			printk("iodev is NULL\n");
-		if(!elem->iodev->target)
-			printk("target is NULL\n");
-#endif
-		base = &elem->iodev->target->_i.priotable[elem->prio];
-		remove_req_hash(&base->table, elem);
-		priolist_remove(&elem->_i.priolink);
+	if(elem->prio > MAX_IO_PRIO-1 || elem->prio < 0) {
+		printk("remove_completely: bad prio %d\n", elem->prio);
 	}
-	if(elem->state == iost_entered || elem->state == iost_submitted) {
-		enterlist_remove(&elem->_i.enterlink);
-		if(enterlist_empty(&elem->_i.father->enteranchor)) {
-			unsequence_point(elem->_i.father);
-		}
-	} else {
-#ifdef DEBUG
+	if(!elem->iodev)
+		printk("iodev is NULL\n");
+	if(!elem->iodev->target)
+		printk("target is NULL\n");
+	if(elem->state != iost_entered) {
 		printk("remove_completely() with bad state %d\n", elem->state);
-#endif
 	}
+#endif
 	elem->state = iost_delivered;
+	priolist_remove(&elem->_i.priolink);
+	targ = elem->iodev->target;
+	base = &targ->_i.anchor[elem->prio];
+	remove_req_hash(&base->hashtable, elem);
 }
 
 /*************************************************************************/
@@ -170,38 +188,48 @@ struct io_source * new_io_source(struct io_device * connected)
 	source = __simp_alloc(io_source_simp);
 	source->device = connected;
 	source->target = connected->target;
-	sequence_point(source);
 	return source;
 }
 
 void sequence_point(struct io_source * source)
 {
 	struct io_queue * queue = __simp_alloc(io_queue_simp);
-	queue->father = source;
 	queuelist_append(&source->_i.queueanchor, queue);
 }
 
-static void unsequence_point(struct io_queue * q)
+static void unsequence_point(struct io_source * s)
 {
-	struct io_queue * next = queuelist_base(q->queuelink.next);
-	if(q != queuelist_base(&q->father->_i.queueanchor)
-	   && !enterlist_empty(&q->enteranchor)) {
-		struct io_source * source = q->father;
-		struct io_target * target = source->target;
-		struct enterlist_link * ptr;
-		queuelist_remove(&q->queuelink);
-		simp_free(q);
-		ptr = next->enteranchor.next;
-		while(ptr != &next->enteranchor) {
-			struct io_request * elem = enterlist_base(ptr);
+	struct io_queue * q;
+	struct io_target * target;
+	if(queuelist_empty(&s->_i.queueanchor))
+		return;
+	q = queuelist_base(s->_i.queueanchor.next);
+	queuelist_remove(&q->queuelink);
+	target = s->target;
+	while(!priolist_empty(&q->enteranchor)) {
+		struct io_request * elem = priolist_base(q->enteranchor.next);
 #ifdef DEBUG
-			if(elem->state != iost_submitted) {
-				printk("io_req: bad state\n");
-			}
+		if(elem->state != iost_submitted) {
+			printk("unsequence_point: bad state\n");
+		}
 #endif
-			add_to_hash(target, elem);
+		priolist_remove(&elem->_i.priolink);
+		add_sortlist(target, elem);
+	}
+	simp_free(q);
+}
 
-			ptr = ptr->next;
+static void wait_done(struct io_target * target)
+{
+	int prio;
+ again:
+	for(prio = 0; prio < MAX_IO_PRIO; prio++) {
+		struct io_anchors * base = &target->_i.anchor[prio];
+		if(!priolist_empty(&base->prioanchor)) {
+			struct io_request * req;
+			req = priolist_base(base->prioanchor.prev);
+			wait_completion(&req, 1);
+			goto again;
 		}
 	}
 }
@@ -209,52 +237,24 @@ static void unsequence_point(struct io_queue * q)
 void free_io_source(struct io_source * source)
 {
 	struct io_target * targ = source->target;
-	struct io_queue * left;
-	int count = 0;
 	int flags;
 
 	save_flags(flags);
 	cli();
 	spin_lock(targ->_i.lock);
-	(void)targ; /* inhibit compiler warning if macro is defined empty.
-		     * better would be to define the macro as voiding the
-		     * argument */
-	for(;;) {
-		left = queuelist_base(source->_i.queueanchor.next);
-		if(left->queuelink.next == &source->_i.queueanchor)
-			break;
-		if(++count == 100) {
-			printk("io_req: free_io_source() with busy sequence points\n");
-		}
-		unsequence_point(left);
-		spin_unlock(targ->_i.lock);
-		restore_flags(flags);
-		schedule(); /* or what else can I do??? */
-		cli();
-		spin_lock(targ->_i.lock);
-	}
-	count = 0;
-	while(!enterlist_empty(&left->enteranchor)) {
-		struct io_request * elem;
-		elem = enterlist_base(left->enteranchor.next);
-		if(!count++) {
-			printk("io_req: free_io_source with busy requests\n");
-		}
-		spin_unlock(targ->_i.lock);
-		restore_flags(flags);
-		wait_completion(&elem, 1);
-		cli();
-		spin_lock(targ->_i.lock);
+	wait_done(targ);
+	while(!queuelist_empty(&source->_i.queueanchor)) {
+		unsequence_point(source);
+		wait_done(targ);
 	}
 	spin_unlock(targ->_i.lock);
 	restore_flags(flags);
-	simp_free(left);
 	simp_free(source);
 }
 
 /*************************************************************************/
 
-static /*inline*/ void trigger(struct io_group * group)
+static inline void trigger(struct io_group * group)
 {
 	if(group->request_fn)
 		group->request_fn();
@@ -265,30 +265,41 @@ static /*inline*/ void trigger(struct io_group * group)
 void add_requests(struct io_source * source, struct io_request * list[], int nr) {
 	int i;
 	int flags;
+	long time_entered = jiffies;
 	struct io_device * iodev = source->device;
-	struct io_target * targ = source->target;
+	struct io_target * targ;
 
 #ifdef DEBUG
-	if(!targ) printk("add_requests() targ==NULL\n");
+	if(!source->target) printk("add_requests() targ==NULL\n");
 	if(!iodev) printk("add_requests() iodev==NULL\n");
-	if(!iodev->hd) printk("add_requests() iodev->hd==NULL\n");
 #endif
-	save_flags(flags);
-	cli();
-	spin_lock(targ->_i.lock);
-	for(i = 0; i< nr; i++) {
+	for(i = 0; i < nr; i++) {
 		struct io_request * elem = list[i];
+#ifdef DEBUG
+		if(elem->prio > MAX_IO_PRIO-1 || elem->prio < 0) {
+			printk("add_request: attempt to supply wrong prio %d\n", elem->prio);
+			elem->prio = MAX_IO_PRIO-1;
+		}
 		if(elem->state != iost_unused)
 			printk("trying to add request with state %d\n", elem->state);
+#endif
+		elem->time_entered = time_entered;
 		elem->source = source;
 		elem->iodev = iodev;
 		if(iodev->hd)
-			elem->offset += iodev->hd->start_offset;
-		add_request(source, targ, elem);
+			elem->req_offset += iodev->hd->start_offset;
+	}
+	targ = source->target;
+	save_flags(flags);
+	cli();
+	spin_lock(targ->_i.lock);
+	iodev->_i.nr_submitted += nr;
+	for(i = 0; i < nr; i++) {
+		add_sortlist(targ, list[i]);
 	}
 	spin_unlock(targ->_i.lock);
-	trigger(targ->group);
 	restore_flags(flags);
+	trigger(targ->group);
 }
 
 void raise_prio(struct io_request * list[], int nr, io_prio_t new_min_prio)
@@ -296,13 +307,14 @@ void raise_prio(struct io_request * list[], int nr, io_prio_t new_min_prio)
 	int i;
 	int flags = 0;
 	struct io_target * oldtarget = NULL;
-	for(i = 0; i< nr; i++) {
+
+	for(i = 0; i < nr; i++) {
 		struct io_request * elem = list[i];
 		io_prio_t oldprio = elem->prio;
 		if(oldprio >= new_min_prio)
 			continue;
-		if(elem->state == iost_entered || 
-		   elem->state == iost_submitted) {
+		elem->prio = new_min_prio;
+		if(elem->state == iost_entered) { 
 			struct io_target * target = elem->iodev->target;
 			if(target != oldtarget) {
 				if(oldtarget) {
@@ -318,8 +330,7 @@ void raise_prio(struct io_request * list[], int nr, io_prio_t new_min_prio)
 					target->_i.maxprio = new_min_prio;
 			}
 			remove_completely(elem);
-			elem->prio = new_min_prio;
-			add_to_hash(target, elem);
+			add_sortlist(target, elem);
 		}
 	}
 	if(oldtarget) {
@@ -332,33 +343,17 @@ void raise_prio(struct io_request * list[], int nr, io_prio_t new_min_prio)
 void retract_requests(struct io_request * list[], int nr)
 {
 	int i;
-	int flags = 0;
-	struct io_target * oldtarget = NULL;
+	int flags;
+	save_flags(flags);
+	cli();
 	for(i = 0; i < nr; i++) {
 		struct io_request * elem = list[i];
-		if(elem->state == iost_submitted || elem->state == iost_entered) {
-			struct io_target * target = elem->iodev->target;
-			if(target != oldtarget) {
-				if(oldtarget) {
-					spin_unlock(oldtarget->_i.lock);
-					restore_flags(flags);
-				}
-				oldtarget = target;
-				save_flags(flags);
-				cli();
-				spin_lock(target->_i.lock);
-			}
-			enterlist_remove(&elem->_i.enterlink);
-		}
-		if(elem->state == iost_entered) {
-			remove_completely(elem);
-		}
+		if(elem->state >= iost_delivered)
+			continue;
+		remove_completely(elem);
 		elem->state = iost_done;
 	}
-	if(oldtarget) {
-		spin_unlock(oldtarget->_i.lock);
-		restore_flags(flags);
-	}
+	restore_flags(flags);
 	wait_completion(list, nr);
 }
 
@@ -375,138 +370,124 @@ void wait_completion(struct io_request * list[], int nr)
 
 /*************************************************************************/
 
-static inline
-int adjacent(struct io_request * req1, struct io_request * req2)
-{
-	return req1->offset + req1->region.len == req2->offset;
-}
-
-static /*inline*/
-struct io_request * strategy(struct io_query * query, int dev,
-				    io_prio_t prio, struct io_target * target)
+static struct io_request * strategy(struct io_constraint * max,
+				    struct io_anchors * base)
 {
 	struct io_request * req;
-	struct io_hash_table * base = NULL;
 
-	switch(query->strategy) {
-	case query_as_entered:
-		return priolist_base(target->_i.prioanchor[prio].prev);
-
-	case query_sawtooth:
-	default:
-		base = &target->_i.priotable[prio];
-		req = find_req_hash_fuzzy(&base->table,
-					  query->position_hint[dev]);
-#if 1
-		if(req)
-			req = req->_i.ptrs.next_sorted;
-#endif
+	if(max->strategy == query_sawtooth) {
+		req = find_req_fuzzy(&base->hashtable, max->position_hint, 1);
+		if(!req)
+			req = find_req_fuzzy(&base->hashtable, 0, 1);
+	} else if (max->strategy == query_shortest_distance) {
+		struct io_request * next;
+		loff_t query_pos = max->position_hint;
+		req = find_req_fuzzy(&base->hashtable, query_pos, 0);
 		if(!req) {
-				/* start over sawtooth... */
-			req = base->table.sorted_list;
+			req = find_req_fuzzy(&base->hashtable, query_pos, 1);
+			if(!req)
+				return NULL;
+		}
+		next = __req_base(req_sort_base(req->_i.ptrs.sortlink.next));
+		if(next->req_offset != MAX_BLIND) {
+			long diff1 = next->req_offset - query_pos;
+			long diff2 = query_pos - req->req_offset;
+			if(diff1 <= diff2)
+				req = next;
+		}
+	} else {
+		if(priolist_empty(&base->prioanchor))
+			return NULL;
+		req = priolist_base(base->prioanchor.prev);
+		return req;
+	}
+#if 0
+	if(max->starv_jiffies &&
+	   ++max->_i.starv_counter > max->starv_retry) {
+		struct io_request * hungry;
+		max->_i.starv_counter = 0;
+		hungry = priolist_base(base->prioanchor.prev);
+		if(req->time_entered - hungry->time_entered > max->starv_jiffies) {
+			req = hungry;
 		}
 	}
-
+#endif
 	if(!req)
 		return NULL;
-
-#if 1
-	while(req->_i.ptrs.prev_sorted &&
-	      adjacent(req->_i.ptrs.prev_sorted, req)) {
-		req = req->_i.ptrs.prev_sorted;
-	}
-#endif
-
+	max->position_hint = req->req_offset;
 	return req;
-
 }
 
-static struct io_request * retrieve(struct io_query * query, int dev,
-				    io_prio_t prio,
-				    struct io_target * target,
-				    struct io_constraint * qstate)
+static
+struct io_request * retrieve(struct io_constraint * max,
+			     struct io_anchors * base, int prio)
 {
-	struct io_request * req;
 	struct io_request * result;
-	int max_cluster_chainlen;
-	int max_cluster_len;
+	struct io_request * req;
 
-	req = strategy(query, dev, prio, target);
-	if(!req)
+	req = result = strategy(max, base);
+	if(!result)
 		return NULL;
 
-	result = req;
-	req->cluster_next = NULL;
-	req->cluster_len = 0;
-
-	max_cluster_chainlen = qstate->max_cluster_chainlen[dev];
-	max_cluster_len = 1024 * 1024;
-	if(query->merge_len)
-		max_cluster_len = query->merge_len(req);
-	/* Generate clusters ... */
+	result->cluster_len = 0;
 	for(;;) {
 		long len, maxlen;
 		struct io_request * next;
-
-		maxlen = qstate->max_len[dev];
+		
+		maxlen = max->max_clusterlen;
 		len = req->region.len;
 		if(len > maxlen) {
 			len = maxlen;
 		}
-		req->req_len = len;
 		result->cluster_len += len;
-		max_cluster_len -= len;
-		qstate->max_len[dev] -= len;
+		max->max_clusterlen -= len;
+		max->max_chainlen--;
 
-		if(max_cluster_len <= 0)
+		next = __req_base(req_sort_base(req->_i.ptrs.sortlink.next));
+		remove_completely(req);
+
+		if(max->max_clusterlen <= 0 || max->max_chainlen <= 0)
 			break;
 
-		if(qstate->max_len[dev] <= 0)
+		if(!adjacent(req, next)) {
+#if 1
+			/* try to make as long clusters as possible, even
+			 * with requests having lower priority */
+			int i;
+			for(i = 0; i < prio; i++) {
+				next = find_req_fuzzy(&(base-prio+i)->hashtable,
+						      req->req_offset, 1);
+				if(next && adjacent(req, next))
+					goto found;
+			}
+#endif
 			break;
-
-		if(--max_cluster_chainlen <= 0)
-			break;
-
-		if(len <= 0)
-			break;
-
-		next = req->_i.ptrs.next_sorted;
-		if(!next)
-			break;
-
-		if(req->operation != next->operation)
-			break;
-		
-		if(!adjacent(req, next))
-			break;
-
-		if(query->can_merge &&
-		   !query->can_merge(req, next))
+		}
+	found:
+		if(max->can_merge && !max->can_merge(req, next))
 			break;
 		
 		req->cluster_next = next;
-		next->cluster_next = NULL;
-		remove_completely(req);
 		req = next;
 	}
-	remove_completely(req);
-	query->position_hint[dev] = result->offset;
+	req->cluster_next = NULL;
 	return result;
 }
 
-static /*inline*/
-struct io_request * simple_query(struct io_query * query,
-				 struct io_constraint * qstate)
+static inline
+struct io_request * simple_query(struct io_query * query)
 {
 	struct io_target * targ = query->targets[0];
 	int prio;
-	qstate->max_len[0] = query->max.max_len[0];
-	qstate->max_cluster_chainlen[0] = query->max.max_cluster_chainlen[0];
+
 	for(prio = targ->_i.maxprio; prio >= (int)query->min_prio; prio--) {
-		if(!priolist_empty(&targ->_i.prioanchor[prio])) {
+		struct io_anchors * base = &targ->_i.anchor[prio];
+		if(!priolist_empty(&base->prioanchor)) {
+			struct io_constraint tmp;
 			struct io_request * res;
+			memcpy(&tmp, query->max, sizeof(struct io_constraint));
 			spin_lock(targ->_i.lock);
-			res = retrieve(query, 0, prio, targ, qstate);
+			res = retrieve(&tmp, base, prio);
 			spin_unlock(targ->_i.lock);
 			return res;
 		}
@@ -514,7 +495,7 @@ struct io_request * simple_query(struct io_query * query,
 	return NULL;
 }
 
-static /*inline*/
+static inline
 int next_target(struct io_query * query)
 {
 	if(++query->_i.lasttarget >= query->nr_targets)
@@ -527,21 +508,23 @@ struct io_request * query_requests(struct io_query * query)
 {
 	int targno;
 	int prio;
-	struct io_constraint qstate;
 
 	if(query->nr_targets == 1) { /* streamlined default case */
-		return simple_query(query, &qstate);
+		return simple_query(query);
 	}
-	memcpy(&qstate, &query->max, sizeof(qstate));
 	targno = next_target(query);
 	for(prio = MAX_IO_PRIO-1; prio >= (int)query->min_prio; prio--) {
 		int firsttry = targno;
 		do {
 			struct io_target * targ = query->targets[targno];
-			if(!priolist_empty(&targ->_i.prioanchor[prio])) {
+			struct io_anchors * base = &targ->_i.anchor[prio];
+			if(!priolist_empty(&base->prioanchor)) {
+				struct io_constraint tmp;
 				struct io_request * res;
+				memcpy(&tmp, query->max + targno,
+				       sizeof(struct io_constraint));
 				spin_lock(targ->_i.lock);
-				res = retrieve(query, targno, prio, targ, &qstate);
+				res = retrieve(&tmp, base, prio);
 				spin_unlock(targ->_i.lock);
 				return res;
 			}
@@ -552,67 +535,55 @@ struct io_request * query_requests(struct io_query * query)
 	return NULL;
 }
 
-static /*inline*/
-void end_request(struct io_request * elem)
-{
-	if(elem->state == iost_done)
-		return;
-	if(elem->state != iost_delivered) {
-		printk("io_req: end_requests() with bad state %d\n", elem->state);
-	}
-	if(elem->region.len > 0 && elem->status.errors < 10) {
-		/* request is only partially completed */
-		int flags;
-                save_flags(flags); 
-		cli();
-		add_request(elem->source /*??*/, elem->iodev->target, elem);
-		/* race against sequence_point() not yet removed */
-                restore_flags(flags); 
-		return;
-	}
-	
-	/* signal completion... */
-	elem->state = iost_done;
-#if 1
-	if(elem->status.callback)
-		elem->status.callback(elem->status.data);
-#else
-	run_task_queue(&elem->status.todo_at_completion);
-#endif
-	wake_up(&elem->_i.delay);
-	req_put(elem);
-}
-
-
-void end_requests(struct io_request * list[], int nr)
-{
-	int i;
-	for(i = 0; i < nr; i++) {
-		struct io_request * elem = list[i];
-		end_request(elem);
-	}
-}
-
-void end_requests_all(struct io_request * first, int done)
-{
-	while(first) {
-		struct io_request * cluster_next = first->cluster_next;
-		if(done)
-			first->region.len = 0;
-		end_request(first);
-		first = cluster_next;
-	}
-}
-
-struct io_request * cluster_done(struct io_request * first, long len)
+void end_requests(struct io_request * first, int done)
 {
 	struct io_request * next;
+	for(; first; first = next) {
+		next = first->cluster_next;
+#ifdef DEBUG
+		if(first->state != iost_delivered) {
+			printk("io_req: end_requests() with bad state %d\n", first->state);
+		}
+#endif
+		if(done)
+			first->region.len = 0;
+		else if(first->region.len > 0 && first->status.errors < 10) {
+			/* request is not or only partially completed */
+			int flags;
+			save_flags(flags); 
+			cli();
+			add_sortlist(first->iodev->target, first);
+			restore_flags(flags); 
+			continue;
+		}
+		
+		/* signal completion... */
+		first->state = iost_done;
+		if(first->status.callback)
+			first->status.callback(first->status.data);
+		wake_up(&first->_i.delay);
+		if(!--first->iodev->_i.nr_submitted)
+			wake_up(&first->iodev->_i.delay);
+		req_put(first);
+	}
+}
+
+struct io_request * head_done(struct io_request * first, long len)
+{
+	struct io_request * next;
+#ifdef DEBUG
+	if(first->state != iost_delivered)
+		printk("head_done: bad state %d\n", first->state);
+#endif
 	if(!io_done(first, len))
 		return first;
+
 	next = first->cluster_next;
-	if(next)
+	first->cluster_next = NULL;
+	if(next) {
 		next->cluster_len = first->cluster_len;
-	end_request(first);
+	}
+	end_requests(first, 0);
 	return next;
 }
 
@@ -634,7 +605,9 @@ void io_target_init(struct io_target * ini, struct io_group * grp)
 	sema_init(&ini->busy_mutex, 1);
 	spin_lock_init(&ini->_i.lock);
 	for(i = 0; i< MAX_IO_PRIO; i++) {
-		priolist_init(&ini->_i.prioanchor[i]);
+		struct io_anchors * base = &ini->_i.anchor[i];
+		priolist_init(&base->prioanchor);
+		init_req_hash(&base->hashtable);
 	}
 }
 
@@ -665,14 +638,6 @@ struct io_request * req_alloc(void)
 			printk("req_alloc: dangerous memory shortage in io_request allocation\n");
 	}
 	return res;
-}
-
-void req_put(struct io_request * elem)
-{
-	if(elem->_i.auto_dealloc && 
-	   !atomic_dec_and_test(&elem->front_count)) {
-		__simp_free_irq(elem);
-	}
 }
 
 void dev_ctor(void * arg)
@@ -722,19 +687,8 @@ void put_io_device(struct io_device * dev)
 	if(!dev->access_count) {
 		printk("put_io_device badly paired\n");
 	} else if(!--dev->access_count) {
-		int i;
-		int count = 0;
-	wait:
-		for(i = 0; i < MAX_IO_PRIO; i++) {
-			/* this should never happen, but some other parts
-			   in the kernel seem to not wait until all
-			   (asynchronous) requests are completed... */
-			if(dev->target->_i.priotable[i].table.nr_entries) {
-				if(!count++)
-					printk("put_io_device: wait for requests being completed\n");
-				schedule();
-				goto wait;
-			}
+		while(dev->_i.nr_submitted) {
+			sleep_on(&dev->_i.delay);
 		}
 		unregister_io_device(dev);
 		devlist_remove(&dev->devlink);
@@ -751,6 +705,7 @@ static void req_first_ctor(void * arg)
 	memset(req, 0, sizeof(struct io_request));
 	atomic_set(&req->front_count, 1);
 	req->_i.auto_dealloc = 1;
+	priolist_init(&req->_i.priolink);
 }
 
 static void req_again_ctor(void * arg)
@@ -759,9 +714,7 @@ static void req_again_ctor(void * arg)
 	atomic_set(&req->front_count, 1);
 	req->state = iost_unused;
 	req->status.errors = 0;
-#if 1
 	req->status.callback = NULL;
-#endif
 }
 
 static void source_ctor(void * arg)
@@ -775,7 +728,7 @@ static void queue_ctor(void * arg)
 {
 	struct io_queue * q = arg;
 	memset(q, 0, sizeof(struct io_queue));
-	enterlist_init(&q->enteranchor);
+	priolist_init(&q->enteranchor);
 }
 
 __initfunc(void io_init(void))

@@ -9,47 +9,47 @@
 #include <linux/ghash.h>
 #include <asm/spinlock.h>
 
-DEF_HASH_FUZZY_STRUCTS(req,MAX_IO_HASH,struct io_request)
-
+DEF_FUZZY_STRUCTS(req,MAX_IO_HASH,struct io_request,loff_t)
 DEF_HASH_STRUCTS(dev,MAX_DEV_HASH,struct io_device)
 
-DEF_DLIST_LINK(enterlist)
 DEF_DLIST_LINK(queuelist)
 DEF_DLIST_LINK(priolist)
 
 struct io_request_i {
-	struct req_ptrs ptrs;
-	enterlist_link    enterlink;
 	priolist_link     priolink;
-	struct io_queue * father;
+	struct req_ptrs   ptrs;
 	struct wait_queue * delay;
 	int auto_dealloc;
 };
 
 struct io_queue {
-	enterlist_anchor enteranchor;
+	priolist_anchor enteranchor;
 	queuelist_link   queuelink;
-	struct io_source * father;
 };
 
 struct io_source_i {
 	queuelist_anchor queueanchor;
 };
 
-struct io_hash_table {
-	struct req_table table;
+struct io_anchors {
+	priolist_anchor  prioanchor;
+	struct req_table hashtable;
 };
 
-/* Don't care of space too much, this is not used very often */
 struct io_target_i {
-	struct io_hash_table priotable[MAX_IO_PRIO];
-	priolist_anchor prioanchor[MAX_IO_PRIO];
+	struct io_anchors anchor[MAX_IO_PRIO];
 	spinlock_t lock;
 	io_prio_t maxprio;
 };
 
 struct io_device_i {
 	struct dev_ptrs ptrs;
+	int nr_submitted;
+	struct wait_queue * delay;
+};
+
+struct io_constraint_i {
+	int starv_counter;
 };
 
 struct io_query_i {
