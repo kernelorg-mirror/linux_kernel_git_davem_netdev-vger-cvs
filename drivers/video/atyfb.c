@@ -1817,6 +1817,7 @@ __initfunc(void atyfb_of_init(struct device_node *dp))
     u8 bus, devfn;
     u16 cmd;
     struct fb_info_aty *info;
+    int i;
 
     for (; dp; dp = dp->next) {
 	switch (dp->n_addrs) {
@@ -1828,8 +1829,12 @@ __initfunc(void atyfb_of_init(struct device_node *dp))
 		addr = dp->addrs[1].address;
 		break;
 	    default:
-		printk("Warning: expecting 1, 3 or 4 addresses for ATY (got "
-		       "%d)", dp->n_addrs);
+		printk("Warning: got %d adresses for ATY:\n", dp->n_addrs);
+		for (i = 0; i < dp->n_addrs; i++)
+		    printk(" %08x-%08x", dp->addrs[i].address,
+			   dp->addrs[i].address+dp->addrs[i].size-1);
+		if (dp->n_addrs)
+		    printk("\n");
 		continue;
 	}
 
