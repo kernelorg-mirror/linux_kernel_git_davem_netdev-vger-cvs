@@ -44,6 +44,15 @@ void ide_outsw(ide_ioreg_t port, void *buf, int ns);
 
 #include <linux/ioport.h>
 #include <asm/io.h>		/* so we can redefine insw/outsw */
+#ifdef CONFIG_8xx
+#include <asm/8xx_immap.h>
+#endif
+#ifdef CONFIG_MBX
+#include <asm/mbx.h>
+#endif
+#ifdef CONFIG_FADS
+#include <asm/fads.h>
+#endif
 
 #ifndef MAX_HWIFS
 #define MAX_HWIFS	4
@@ -60,7 +69,7 @@ void ide_outsw(ide_ioreg_t port, void *buf, int ns);
 typedef unsigned int ide_ioreg_t;
 void ide_init_hwif_ports(ide_ioreg_t *p, ide_ioreg_t base, int *irq);
 void prep_ide_init_hwif_ports(ide_ioreg_t *p, ide_ioreg_t base, int *irq);
-void mbx_ide_init_hwif_ports(ide_ioreg_t *p, ide_ioreg_t base, int *irq);
+void m8xx_ide_init_hwif_ports(ide_ioreg_t *p, ide_ioreg_t base, int *irq);
 void pmac_ide_init_hwif_ports(ide_ioreg_t *p, ide_ioreg_t base, int *irq);
 void chrp_ide_init_hwif_ports(ide_ioreg_t *p, ide_ioreg_t base, int *irq);
 void ide_insw(ide_ioreg_t port, void *buf, int ns);
@@ -79,7 +88,8 @@ extern void chrp_ide_probe(void);
 
 static __inline__ int ide_default_irq(ide_ioreg_t base)
 {
-	if ( (_machine == _MACH_Pmac) || (_machine == _MACH_mbx) )
+	if ( (_machine == _MACH_Pmac) || (_machine == _MACH_mbx) ||
+						(_machine == _MACH_fads) )
 		return 0;
         else if ( _machine == _MACH_chrp) {
                 if (chrp_ide_ports_known == 0) 
@@ -99,9 +109,11 @@ static __inline__ int ide_default_irq(ide_ioreg_t base)
 static __inline__ ide_ioreg_t ide_default_io_base(int index)
 {
         if (_machine == _MACH_Pmac) {
+		if (!pmac_ide_ports_known)
+			pmac_ide_probe();
 		return pmac_ide_regbase[index];
 	}
-	if (_machine == _MACH_mbx) return index;
+	if ((_machine == _MACH_mbx) || (_machine == _MACH_fads)) return index;
         if ( _machine == _MACH_chrp ) {
                 if (chrp_ide_ports_known == 0)
                         chrp_ide_probe();
@@ -119,21 +131,24 @@ static __inline__ ide_ioreg_t ide_default_io_base(int index)
 
 static __inline__ int ide_check_region (ide_ioreg_t from, unsigned int extent)
 {
-	if ( (_machine == _MACH_Pmac) || (_machine == _MACH_mbx))
+	if ( (_machine == _MACH_Pmac) || (_machine == _MACH_mbx) ||
+						(_machine == _MACH_fads))
 		return 0;
 	return check_region(from, extent);
 }
 
 static __inline__ void ide_request_region (ide_ioreg_t from, unsigned int extent, const char *name)
 {
-	if ( (_machine == _MACH_Pmac) || (_machine == _MACH_mbx) )
+	if ( (_machine == _MACH_Pmac) || (_machine == _MACH_mbx) ||
+						(_machine == _MACH_fads) )
 		return;
 	request_region(from, extent, name);
 }
 
 static __inline__ void ide_release_region (ide_ioreg_t from, unsigned int extent)
 {
-	if ( (_machine == _MACH_Pmac) || (_machine == _MACH_mbx) )
+	if ( (_machine == _MACH_Pmac) || (_machine == _MACH_mbx) ||
+						(_machine == _MACH_fads) )
 		return;
 	release_region(from, extent);
 }
@@ -141,7 +156,7 @@ static __inline__ void ide_release_region (ide_ioreg_t from, unsigned int extent
 #define ide_fix_driveid(id)	do {			\
 	int nh;						\
 	unsigned short *p = (unsigned short *) id;	\
-	if (( _machine == _MACH_Pmac ) || (_machine == _MACH_chrp)|| (_machine == _MACH_mbx) )	\
+	if (( _machine == _MACH_Pmac ) || (_machine == _MACH_chrp)|| (_machine == _MACH_mbx) || (_machine == _MACH_fads) )	\
 		for (nh = SECTOR_WORDS * 2; nh != 0; --nh, ++p)	\
 			*p = (*p << 8) + (*p >> 8);	\
 } while (0)
@@ -152,7 +167,7 @@ static __inline__ void ide_release_region (ide_ioreg_t from, unsigned int extent
 	if ( _machine == _MACH_chrp)  {\
 		 ide_insw((port)+_IO_BASE, (buf), (ns));  \
 	}\
-	else if ( (_machine == _MACH_Pmac) || (_machine == _MACH_mbx) )			\
+	else if ( (_machine == _MACH_Pmac) || (_machine == _MACH_mbx) || (_machine == _MACH_fads) ) \
 		ide_insw((port), (buf), (ns));		\
 	else						\
 		/* this must be the same as insw in io.h!! */	\
@@ -164,7 +179,7 @@ static __inline__ void ide_release_region (ide_ioreg_t from, unsigned int extent
 	if ( _machine == _MACH_chrp) {\
 		ide_outsw((port)+_IO_BASE, (buf), (ns)); \
 	}\
-	else if ( (_machine == _MACH_Pmac) || (_machine == _MACH_mbx) )			\
+	else if ( (_machine == _MACH_Pmac) || (_machine == _MACH_mbx) || (_machine == _MACH_fads) ) \
 		ide_outsw((port), (buf), (ns));		\
 	else						\
 		/* this must be the same as outsw in io.h!! */	\
@@ -207,8 +222,16 @@ static __inline__ void ide_free_irq(unsigned int irq, void *dev_id)
 
 /*
  * The following are not needed for the non-m68k ports
+ * Well, the 8xx hack is so I can run IDE (Flash) disks on the PCMCIA port.
  */
+#ifndef CONFIG_8xx
 #define ide_ack_intr(base, irq)		(1)
+#else
+static __inline__ void ide_ack_intr(unsigned int base, unsigned int irq)
+{
+	((immap_t *)IMAP_ADDR)->im_pcmcia.pcmc_pscr = ~0;
+}
+#endif
 #define ide_release_lock(lock)		do {} while (0)
 #define ide_get_lock(lock, hdlr, data)	do {} while (0)
 
