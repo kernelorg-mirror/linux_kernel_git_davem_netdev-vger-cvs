@@ -65,7 +65,6 @@ void pmac_ide_init_hwif_ports (	hw_regs_t *hw,
 				ide_ioreg_t ctrl_port,
 				int *irq)
 {
-	ide_ioreg_t reg = (ide_ioreg_t) data_port;
 	int i, r;
 
 	if (data_port == 0)
