@@ -10,7 +10,7 @@ struct sgttyb {
 	char	sg_ospeed;
 	char	sg_erase;
 	char	sg_kill;
-	short	sg_flags;
+	int	sg_flags;
 };
 
 struct tchars {
@@ -166,7 +166,7 @@ struct termios {
 	tcflag_t c_oflag;		/* output mode flags */
 	tcflag_t c_cflag;		/* control mode flags */
 	tcflag_t c_lflag;		/* local mode flags */
-	char c_line;			/* line discipline */
+	cc_t c_line;			/* line discipline */
 	cc_t c_cc[NCCS];		/* control characters */
 };
 
