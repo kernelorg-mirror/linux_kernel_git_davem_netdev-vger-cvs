@@ -58,9 +58,10 @@ typedef u16 nodeid_t;
 
 #ifdef __BIG_ENDIAN
 
-static __inline__ void *memcpy_le32(u32 *dest, const u32 *src, size_t count)
+static __inline__ void *memcpy_le32(u32 *dest, const u32 *__src, size_t count)
 {
         void *tmp = dest;
+	u32 *src = (u32 *)__src;
 
         count /= 4;
 

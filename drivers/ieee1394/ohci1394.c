@@ -326,7 +326,7 @@ static int set_phy_reg(struct ti_ohci *ohci, int addr, unsigned char data) {
 inline static int handle_selfid(struct ti_ohci *ohci, struct hpsb_host *host,
 				int phyid, int isroot)
 {
-	quadlet_t *q = ohci->selfid_buf_cpu;
+	quadlet_t val, *q = ohci->selfid_buf_cpu;
 	quadlet_t self_id_count=reg_read(ohci, OHCI1394_SelfIDCount);
 	size_t size;
 	quadlet_t lsid;
@@ -337,12 +337,13 @@ inline static int handle_selfid(struct ti_ohci *ohci, struct hpsb_host *host,
 	   stage */
 
 	/* Check status of self-id reception */
+	val = le32_to_cpu(q[0]);
 	if ((self_id_count&0x80000000) || 
-	    ((self_id_count&0x00FF0000) != (q[0]&0x00FF0000))) {
+	    ((self_id_count&0x00FF0000) != (val&0x00FF0000))) {
 		PRINT(KERN_ERR, ohci->id, 
 		      "Error in reception of self-id packets"
 		      "Self-id count: %08x q[0]: %08x",
-		      self_id_count, q[0]);
+		      self_id_count, val);
 
 		/*
 		 * Tip by James Goodwin <jamesg@Filanet.com>:
@@ -366,18 +367,22 @@ inline static int handle_selfid(struct ti_ohci *ohci, struct hpsb_host *host,
 	q++;
 
 	while (size > 0) {
-		if (q[0] == ~q[1]) {
+		quadlet_t q0, q1;
+
+		q0 = le32_to_cpu(q[0]);
+		q1 = le32_to_cpu(q[1]);
+		if (q0 == ~q1) {
 			PRINT(KERN_INFO, ohci->id, "selfid packet 0x%x rcvd", 
-			      q[0]);
-			hpsb_selfid_received(host, cpu_to_be32(q[0]));
-			if (((q[0]&0x3f000000)>>24)==phyid) {
-				lsid=q[0];
+			      q0);
+			hpsb_selfid_received(host, cpu_to_be32(q0));
+			if (((q0&0x3f000000)>>24)==phyid) {
+				lsid=q0;
 				PRINT(KERN_INFO, ohci->id, 
 				      "This node self-id is 0x%08x", lsid);
 			}
 		} else {
 			PRINT(KERN_ERR, ohci->id,
-			      "inconsistent selfid 0x%x/0x%x", q[0], q[1]);
+			      "inconsistent selfid 0x%x/0x%x", q0, q1);
 		}
 		q += 2;
 		size -= 2;
@@ -463,17 +468,19 @@ static void initialize_dma_rcv_ctx(struct dma_rcv_ctx *d)
 		
 		/* end of descriptor list? */
 		if ((i+1) < d->num_desc) {
-			d->prg_cpu[i]->control = (0x283C << 16) | d->buf_size;
+			d->prg_cpu[i]->control =
+				cpu_to_le32((0x283C << 16) | d->buf_size);
 			d->prg_cpu[i]->branchAddress =
-				(d->prg_bus[i+1] & 0xfffffff0) | 0x1;
+				cpu_to_le32((d->prg_bus[i+1] & 0xfffffff0) | 0x1);
 		} else {
-			d->prg_cpu[i]->control = (0x283C << 16) | d->buf_size;
+			d->prg_cpu[i]->control =
+				cpu_to_le32((0x283C << 16) | d->buf_size);
 			d->prg_cpu[i]->branchAddress =
-				d->prg_bus[0] & 0xfffffff0;
+				cpu_to_le32(d->prg_bus[0] & 0xfffffff0);
 		}
 
-		d->prg_cpu[i]->address = d->buf_bus[i];
-		d->prg_cpu[i]->status = d->buf_size;
+		d->prg_cpu[i]->address = cpu_to_le32(d->buf_bus[i]);
+		d->prg_cpu[i]->status = cpu_to_le32(d->buf_size);
 	}
 
         d->buf_ind = 0;
@@ -732,14 +739,16 @@ static void insert_packet(struct ti_ohci *ohci,
 	d->prg_cpu[idx]->begin.address = 0;
 	d->prg_cpu[idx]->begin.branchAddress = 0;
 	if (d->ctx==1) {
+		u32 status;
+
 		/* 
 		 * For response packets, we need to put a timeout value in
 		 * the 16 lower bits of the status... let's try 1 sec timeout 
 		 */ 
 		cycleTimer = reg_read(ohci, OHCI1394_IsochronousCycleTimer);
-		d->prg_cpu[idx]->begin.status = 
-			(((((cycleTimer>>25)&0x7)+1)&0x7)<<13) | 
+		status = (((((cycleTimer>>25)&0x7)+1)&0x7)<<13) | 
 			((cycleTimer&0x01fff000)>>12);
+		d->prg_cpu[idx]->begin.status = cpu_to_le32(status);
 
 		DBGMSG(ohci->id, "cycleTimer: %08x timeStamp: %08x",
 		       cycleTimer, d->prg_cpu[idx]->begin.status);
@@ -748,22 +757,24 @@ static void insert_packet(struct ti_ohci *ohci,
 		d->prg_cpu[idx]->begin.status = 0;
 
         if (packet->type == raw) {
-		d->prg_cpu[idx]->data[0] = OHCI1394_TCODE_PHY<<4;
-		d->prg_cpu[idx]->data[1] = packet->header[0];
-		d->prg_cpu[idx]->data[2] = packet->header[1];
+		d->prg_cpu[idx]->data[0] = cpu_to_le32(OHCI1394_TCODE_PHY<<4);
+		d->prg_cpu[idx]->data[1] = cpu_to_le32(packet->header[0]);
+		d->prg_cpu[idx]->data[2] = cpu_to_le32(packet->header[1]);
         }
         else {
-		d->prg_cpu[idx]->data[0] = packet->speed_code<<16 |
-			(packet->header[0] & 0xFFFF);
-		d->prg_cpu[idx]->data[1] = (packet->header[1] & 0xFFFF) | 
-			(packet->header[0] & 0xFFFF0000);
-		d->prg_cpu[idx]->data[2] = packet->header[2];
-		d->prg_cpu[idx]->data[3] = packet->header[3];
+		d->prg_cpu[idx]->data[0] = cpu_to_le32(packet->speed_code<<16 |
+			(packet->header[0] & 0xFFFF));
+		d->prg_cpu[idx]->data[1] = cpu_to_le32((packet->header[1] & 0xFFFF) | 
+			(packet->header[0] & 0xFFFF0000));
+		d->prg_cpu[idx]->data[2] = cpu_to_le32(packet->header[2]);
+		d->prg_cpu[idx]->data[3] = cpu_to_le32(packet->header[3]);
         }
 
 	if (packet->data_size) { /* block transmit */
-		d->prg_cpu[idx]->begin.control = OUTPUT_MORE_IMMEDIATE | 0x10;
-		d->prg_cpu[idx]->end.control = OUTPUT_LAST | packet->data_size;
+		u32 dma_map;
+
+		d->prg_cpu[idx]->begin.control = cpu_to_le32(OUTPUT_MORE_IMMEDIATE | 0x10);
+		d->prg_cpu[idx]->end.control = cpu_to_le32(OUTPUT_LAST | packet->data_size);
 		/* 
 		 * FIXME: check that the packet data buffer
 		 * do not cross a page boundary 
@@ -772,30 +783,30 @@ static void insert_packet(struct ti_ohci *ohci,
 				packet->data_size)>0) {
 			/* FIXME: do something about it */
 			PRINT(KERN_ERR, ohci->id, __FUNCTION__
-			      ": packet data addr: %p size %d bytes "
+			      ": packet data addr: %p size %Zd bytes "
 			      "cross page boundary", 
 			      packet->data, packet->data_size);
 		}
 
-		d->prg_cpu[idx]->end.address =
-			pci_map_single(ohci->dev, packet->data,
-				       packet->data_size, PCI_DMA_TODEVICE);
+		dma_map = pci_map_single(ohci->dev, packet->data,
+					 packet->data_size, PCI_DMA_TODEVICE);
+		d->prg_cpu[idx]->end.address = cpu_to_le32(dma_map);
 		d->prg_cpu[idx]->end.branchAddress = 0;
 		d->prg_cpu[idx]->end.status = 0;
 		if (d->branchAddrPtr) 
-			*(d->branchAddrPtr) = d->prg_bus[idx] | 0x3;
+			*(d->branchAddrPtr) = cpu_to_le32(d->prg_bus[idx] | 0x3);
 		d->branchAddrPtr = &(d->prg_cpu[idx]->end.branchAddress);
 	}
 	else { /* quadlet transmit */
                 if (packet->type == raw)
                         d->prg_cpu[idx]->begin.control =
-				OUTPUT_LAST_IMMEDIATE|(packet->header_size+4);
+				cpu_to_le32(OUTPUT_LAST_IMMEDIATE|(packet->header_size+4));
                 else
                         d->prg_cpu[idx]->begin.control =
-                                OUTPUT_LAST_IMMEDIATE|packet->header_size;
+                                cpu_to_le32(OUTPUT_LAST_IMMEDIATE|packet->header_size);
 
 		if (d->branchAddrPtr) 
-			*(d->branchAddrPtr) = d->prg_bus[idx] | 0x2;
+			*(d->branchAddrPtr) = cpu_to_le32(d->prg_bus[idx] | 0x2);
 		d->branchAddrPtr = &(d->prg_cpu[idx]->begin.branchAddress);
 	}
 	d->free_prgs--;
@@ -866,7 +877,7 @@ static int ohci_transmit(struct hpsb_host *host, struct hpsb_packet *packet)
 
 	if (packet->data_size > ohci->max_packet_size) {
 		PRINT(KERN_ERR, ohci->id, 
-		      "transmit packet size = %d too big",
+		      "transmit packet size = %Zd too big",
 		      packet->data_size);
 		return 0;
 	}
@@ -1300,10 +1311,10 @@ static void insert_dma_buffer(struct dma_rcv_ctx *d, int idx)
 	struct ti_ohci *ohci = (struct ti_ohci*)(d->ohci);
 	DBGMSG(ohci->id, "Inserting dma buf ctx=%d idx=%d", d->ctx, idx);
 
-	d->prg_cpu[idx]->status = d->buf_size;
-	d->prg_cpu[idx]->branchAddress &= 0xfffffff0;
+	d->prg_cpu[idx]->status = cpu_to_le32(d->buf_size);
+	d->prg_cpu[idx]->branchAddress &= cpu_to_le32(0xfffffff0);
 	idx = (idx + d->num_desc - 1 ) % d->num_desc;
-	d->prg_cpu[idx]->branchAddress |= 0x1;
+	d->prg_cpu[idx]->branchAddress |= cpu_to_le32(0x1);
 
 	/* wake up the dma context if necessary */
 	if (!(reg_read(ohci, d->ctrlSet) & 0x400)) {
@@ -1377,7 +1388,7 @@ static void dma_rcv_bh(void *data)
 	offset = d->buf_offset;
 	buf_ptr = d->buf_cpu[idx] + offset/4;
 
-	rescount = d->prg_cpu[idx]->status&0xffff;
+	rescount = le32_to_cpu(d->prg_cpu[idx]->status)&0xffff;
 	bytes_left = d->buf_size - rescount - offset;
 
 	while (bytes_left>0) {
@@ -1401,7 +1412,7 @@ static void dma_rcv_bh(void *data)
 				spin_unlock(&d->lock);
 				return;
 			}
-			if (d->prg_cpu[(idx+1)%d->num_desc]->status
+			if (le32_to_cpu(d->prg_cpu[(idx+1)%d->num_desc]->status)
 			    ==d->buf_size) {
 				/* other part of packet not written yet */
 				/* this should never happen I think */
@@ -1495,7 +1506,7 @@ static void dma_rcv_bh(void *data)
 				offset=0;
 			}
 		}
-		rescount = d->prg_cpu[idx]->status & 0xffff;
+		rescount = le32_to_cpu(d->prg_cpu[idx]->status) & 0xffff;
 		bytes_left = d->buf_size - rescount - offset;
 
 	}
@@ -1531,9 +1542,9 @@ static void dma_trm_bh(void *data)
 		packet = d->fifo_first;
                 datasize = d->fifo_first->data_size;
 		if (datasize)
-			ack = d->prg_cpu[d->sent_ind]->end.status>>16;
+			ack = le32_to_cpu(d->prg_cpu[d->sent_ind]->end.status)>>16;
 		else 
-			ack = d->prg_cpu[d->sent_ind]->begin.status>>16;
+			ack = le32_to_cpu(d->prg_cpu[d->sent_ind]->begin.status)>>16;
 
 		if (ack==0) 
 			/* this packet hasn't been sent yet*/
@@ -1544,21 +1555,21 @@ static void dma_trm_bh(void *data)
 			DBGMSG(ohci->id,
 			       "Packet sent to node %d tcode=0x%X tLabel="
 			       "0x%02X ack=0x%X spd=%d dataLength=%d ctx=%d", 
-			       (d->prg_cpu[d->sent_ind]->data[1]>>16)&0x3f,
-			       (d->prg_cpu[d->sent_ind]->data[0]>>4)&0xf,
-			       (d->prg_cpu[d->sent_ind]->data[0]>>10)&0x3f,
+			       (le32_to_cpu(d->prg_cpu[d->sent_ind]->data[1])>>16)&0x3f,
+			       (le32_to_cpu(d->prg_cpu[d->sent_ind]->data[0])>>4)&0xf,
+			       (le32_to_cpu(d->prg_cpu[d->sent_ind]->data[0])>>10)&0x3f,
 			       ack&0x1f, (ack>>5)&0x3, 
-			       d->prg_cpu[d->sent_ind]->data[3]>>16,
+			       le32_to_cpu(d->prg_cpu[d->sent_ind]->data[3])>>16,
 			       d->ctx);
 		else 
 			DBGMSG(ohci->id,
 			       "Packet sent to node %d tcode=0x%X tLabel="
 			       "0x%02X ack=0x%X spd=%d data=0x%08X ctx=%d", 
-			       (d->prg_cpu[d->sent_ind]->data[1]>>16)&0x3f,
-			       (d->prg_cpu[d->sent_ind]->data[0]>>4)&0xf,
-			       (d->prg_cpu[d->sent_ind]->data[0]>>10)&0x3f,
+			       (le32_to_cpu(d->prg_cpu[d->sent_ind]->data[1])>>16)&0x3f,
+			       (le32_to_cpu(d->prg_cpu[d->sent_ind]->data[0])>>4)&0xf,
+			       (le32_to_cpu(d->prg_cpu[d->sent_ind]->data[0])>>10)&0x3f,
 			       ack&0x1f, (ack>>5)&0x3, 
-			       d->prg_cpu[d->sent_ind]->data[3],
+			       le32_to_cpu(d->prg_cpu[d->sent_ind]->data[3]),
 			       d->ctx);
 #endif		
 
@@ -1567,7 +1578,7 @@ static void dma_trm_bh(void *data)
 
 		if (datasize)
 			pci_unmap_single(ohci->dev, 
-					 d->prg_cpu[d->sent_ind]->end.address,
+					 le32_to_cpu(d->prg_cpu[d->sent_ind]->end.address),
 					 datasize, PCI_DMA_TODEVICE);
 
 		d->sent_ind = (d->sent_ind+1)%d->num_desc;
@@ -1604,11 +1615,10 @@ static int free_dma_rcv_ctx(struct dma_rcv_ctx **d)
 		kfree((*d)->buf_bus);
 	}
 	if ((*d)->prg_cpu) {
-		for (i=0; i<(*d)->num_desc; i++) 
-			if ((*d)->prg_cpu[i] && (*d)->prg_bus[i])
-				pci_free_consistent(
-					ohci->dev, sizeof(struct dma_cmd), 
-					(*d)->prg_cpu[i], (*d)->prg_bus[i]);
+		if ((*d)->prg_cpu[0])
+			pci_free_consistent(ohci->dev,
+					    (*d)->num_desc * sizeof(struct dma_cmd),
+					    (*d)->prg_cpu[0], (*d)->prg_bus[0]);
 		kfree((*d)->prg_cpu);
 		kfree((*d)->prg_bus);
 	}
@@ -1626,6 +1636,8 @@ alloc_dma_rcv_ctx(struct ti_ohci *ohci, int ctx, int num_desc,
 		  int ctrlSet, int ctrlClear, int cmdPtr)
 {
 	struct dma_rcv_ctx *d=NULL;
+	struct dma_cmd *prg_cpu_base;
+	dma_addr_t prg_bus_base;
 	int i;
 
 	d = (struct dma_rcv_ctx *)kmalloc(sizeof(struct dma_rcv_ctx), 
@@ -1683,6 +1695,15 @@ alloc_dma_rcv_ctx(struct ti_ohci *ohci, int ctx, int num_desc,
 		return NULL;
 	}
 
+	prg_cpu_base = pci_alloc_consistent(ohci->dev,
+					    d->num_desc * sizeof(struct dma_cmd),
+					    &prg_bus_base);
+	if (prg_cpu_base == NULL) {
+		PRINT(KERN_ERR, ohci->id,
+		      "failed to allocate dma prg");
+		free_dma_rcv_ctx(&d);
+		return NULL;
+	}
 	for (i=0; i<d->num_desc; i++) {
                 d->buf_cpu[i] = pci_alloc_consistent(ohci->dev, 
 						     d->buf_size,
@@ -1698,18 +1719,12 @@ alloc_dma_rcv_ctx(struct ti_ohci *ohci, int ctx, int num_desc,
 		}
 
 		
-                d->prg_cpu[i] = pci_alloc_consistent(ohci->dev, 
-						     sizeof(struct dma_cmd),
-						     d->prg_bus+i);
+		d->prg_cpu[i] = prg_cpu_base;
+		d->prg_bus[i] = prg_bus_base;
+		memset(d->prg_cpu[i], 0, sizeof(struct dma_cmd));
 
-                if (d->prg_cpu[i] != NULL) {
-                        memset(d->prg_cpu[i], 0, sizeof(struct dma_cmd));
-		} else {
-			PRINT(KERN_ERR, ohci->id, 
-			      "failed to allocate dma prg");
-			free_dma_rcv_ctx(&d);
-			return NULL;
-		}
+		prg_cpu_base++;
+		prg_bus_base += sizeof(struct dma_cmd);
 	}
 
         spin_lock_init(&d->lock);
@@ -1726,7 +1741,6 @@ alloc_dma_rcv_ctx(struct ti_ohci *ohci, int ctx, int num_desc,
 static int free_dma_trm_ctx(struct dma_trm_ctx **d)
 {
 	struct ti_ohci *ohci;
-	int i;
 
 	if (*d==NULL) return -1;
 
@@ -1737,11 +1751,11 @@ static int free_dma_trm_ctx(struct dma_trm_ctx **d)
 	ohci1394_stop_context(ohci, (*d)->ctrlClear, NULL);
 
 	if ((*d)->prg_cpu) {
-		for (i=0; i<(*d)->num_desc; i++) 
-			if ((*d)->prg_cpu[i] && (*d)->prg_bus[i])
-				pci_free_consistent(
-					ohci->dev, sizeof(struct at_dma_prg), 
-					(*d)->prg_cpu[i], (*d)->prg_bus[i]);
+		if ((*d)->prg_cpu[0])
+			pci_free_consistent(ohci->dev,
+					    (*d)->num_desc * sizeof(struct at_dma_prg),
+					    (*d)->prg_cpu[0], (*d)->prg_bus[0]);
+
 		kfree((*d)->prg_cpu);
 		kfree((*d)->prg_bus);
 	}
@@ -1756,6 +1770,8 @@ alloc_dma_trm_ctx(struct ti_ohci *ohci, int ctx, int num_desc,
 		  int ctrlSet, int ctrlClear, int cmdPtr)
 {
 	struct dma_trm_ctx *d=NULL;
+	struct at_dma_prg *prg_cpu_base;
+	dma_addr_t prg_bus_base;
 	int i;
 
 	d = (struct dma_trm_ctx *)kmalloc(sizeof(struct dma_trm_ctx), 
@@ -1787,19 +1803,22 @@ alloc_dma_trm_ctx(struct ti_ohci *ohci, int ctx, int num_desc,
 	memset(d->prg_cpu, 0, d->num_desc * sizeof(struct at_dma_prg*));
 	memset(d->prg_bus, 0, d->num_desc * sizeof(dma_addr_t));
 
+	prg_cpu_base = pci_alloc_consistent(ohci->dev,
+					    d->num_desc * sizeof(struct at_dma_prg),
+					    &prg_bus_base);
+	if (prg_cpu_base == NULL) {
+		PRINT(KERN_ERR, ohci->id, 
+		      "failed to allocate at dma prg");
+		free_dma_trm_ctx(&d);
+		return NULL;
+	}
 	for (i=0; i<d->num_desc; i++) {
-                d->prg_cpu[i] = pci_alloc_consistent(ohci->dev, 
-						     sizeof(struct at_dma_prg),
-						     d->prg_bus+i);
+		d->prg_cpu[i] = prg_cpu_base;
+		d->prg_bus[i] = prg_bus_base;
+		memset(d->prg_cpu[i], 0, sizeof(struct at_dma_prg));
 
-                if (d->prg_cpu[i] != NULL) {
-                        memset(d->prg_cpu[i], 0, sizeof(struct at_dma_prg));
-		} else {
-			PRINT(KERN_ERR, ohci->id, 
-			      "failed to allocate at dma prg");
-			free_dma_trm_ctx(&d);
-			return NULL;
-		}
+		prg_cpu_base++;
+		prg_bus_base += sizeof(struct at_dma_prg);
 	}
 
         spin_lock_init(&d->lock);
@@ -2239,7 +2258,7 @@ static void remove_card(struct ti_ohci *ohci)
 
 	/* Free self-id buffer */
 	if (ohci->selfid_buf_cpu)
-		pci_free_consistent(ohci->dev, 2048, 
+		pci_free_consistent(ohci->dev, 8192,
 				    ohci->selfid_buf_cpu,
 				    ohci->selfid_buf_bus);
 	

@@ -370,6 +370,10 @@ struct ti_pcl {
 
 #ifdef CONFIG_IEEE1394_PCILYNX_LOCALRAM
 
+/* Note that writel/readl byte swap to "BUS endian" (in this
+ * case PCI and thus little-endian, for us.
+ */
+
 inline static void put_pcl(const struct ti_lynx *lynx, pcl_t pclid,
                            const struct ti_pcl *pcl)
 {
@@ -378,7 +382,7 @@ inline static void put_pcl(const struct ti_lynx *lynx, pcl_t pclid,
         u32 *out = (u32 *)(lynx->local_ram + pclid * sizeof(struct ti_pcl));
 
         for (i = 0; i < 32; i++, out++, in++) {
-                writel(cpu_to_le32(*in), out);
+                writel(*in, out);
         }
 }
 
@@ -390,7 +394,7 @@ inline static void get_pcl(const struct ti_lynx *lynx, pcl_t pclid,
         u32 *in = (u32 *)(lynx->local_ram + pclid * sizeof(struct ti_pcl));
 
         for (i = 0; i < 32; i++, out++, in++) {
-                *out = le32_to_cpu(readl(in));
+                *out = readl(in);
         }
 }
 
