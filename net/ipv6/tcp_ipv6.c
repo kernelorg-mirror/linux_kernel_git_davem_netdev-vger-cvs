@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: tcp_ipv6.c,v 1.66 1998-03-21 07:28:05 davem Exp $
+ *	$Id: tcp_ipv6.c,v 1.67 1998-03-22 14:22:19 davem Exp $
  *
  *	Based on: 
  *	linux/net/ipv4/tcp.c
@@ -41,8 +41,6 @@
 #include <net/ip6_route.h>
 
 #include <asm/uaccess.h>
-
-#define ICMP_PARANOIA
 
 extern int sysctl_tcp_timestamps;
 extern int sysctl_tcp_window_scaling;
@@ -571,9 +569,7 @@ void tcp_v6_err(struct sk_buff *skb, int type, int code, unsigned char *header, 
 	int err;
 	int opening;
 	struct tcp_opt *tp; 
-#ifdef ICMP_PARANOIA
 	__u32 seq; 
-#endif
 
 	/* XXX: length check for tcphdr missing here */
 
@@ -585,7 +581,6 @@ void tcp_v6_err(struct sk_buff *skb, int type, int code, unsigned char *header, 
 	}
 
 	tp = &sk->tp_pinfo.af_tcp;
-#ifdef ICMP_PARANOIA
 	seq = ntohl(th->seq); 
 	if (sk->state != TCP_LISTEN && !between(seq, tp->snd_una, tp->snd_nxt)) {
 		if (net_ratelimit()) 
@@ -594,8 +589,6 @@ void tcp_v6_err(struct sk_buff *skb, int type, int code, unsigned char *header, 
 			       (int)sk->state, seq, tp->snd_una, tp->snd_nxt); 
 		return; 
 	}
-#endif
-
 
 	np = &sk->net_pinfo.af_inet6;
 	if (type == ICMPV6_PKT_TOOBIG && sk->state != TCP_LISTEN) {
@@ -651,7 +644,6 @@ void tcp_v6_err(struct sk_buff *skb, int type, int code, unsigned char *header, 
 		req = tcp_v6_search_req(tp, &hd,th, &prev);
 		if (!req)
 			return;
-#ifdef ICMP_PARANOIA
 		if (seq != req->snt_isn) {
 			if (net_ratelimit())
 				printk(KERN_DEBUG "icmp packet for openreq "
@@ -659,7 +651,6 @@ void tcp_v6_err(struct sk_buff *skb, int type, int code, unsigned char *header, 
 				       seq, req->snt_isn);
 			return;
 		}
-#endif		
 		if (req->sk) {
 			sk = req->sk; /* report error in accept */
 		} else {
