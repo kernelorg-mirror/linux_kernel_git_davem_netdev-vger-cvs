@@ -1,4 +1,4 @@
-/* $Id: sys_sparc.c,v 1.9 1996-04-19 16:52:42 miguel Exp $
+/* $Id: sys_sparc.c,v 1.10 1996-04-20 08:33:55 davem Exp $
  * linux/arch/sparc/kernel/sys_sparc.c
  *
  * This file contains various random system calls that
@@ -166,7 +166,7 @@ asmlinkage int sys_ipc (uint call, int first, int second, int third, void *ptr, 
 	return -EINVAL;
 }
 
-unsigned long get_sparc_unmapped_area(unsigned long len);
+unsigned long get_sparc_unmapped_area(unsigned long len)
 {
 	unsigned long addr = 0xE8000000UL;
 	struct vm_area_struct * vmm;
