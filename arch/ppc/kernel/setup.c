@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.67 1998/04/01 07:45:59 geert Exp $
+ * $Id: setup.c,v 1.68 1998/04/07 08:20:33 geert Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -489,7 +489,7 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 		 unsigned long r6, unsigned long r7))
 {
 	extern setup_pci_ptrs(void);
-#ifndef CONFIG_MBX8xx
+#ifndef CONFIG_MBX
 
 #ifdef CONFIG_APUS
 	if ( r3 == 0x61707573 )
@@ -513,7 +513,7 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 
 		return 0;
 	}
-#endif
+#endif /* CONFIG_APUS */
 
 #ifndef CONFIG_MACH_SPECIFIC
 	/* prep boot loader tells us if we're prep or not */
@@ -657,7 +657,7 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 	default:
 		printk("Unknown machine type in identify_machine!\n");
 	}
-#else /* CONFIG_MBX8xx */
+#else /* CONFIG_MBX */
 	extern setup_pci_ptrs(void);
 
 	if ( r3 )
@@ -682,7 +682,6 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 	}
 
 #endif /* CONFIG_MBX */
-	
 	return 0;
 }
 

@@ -42,7 +42,8 @@ start_:
 	ori	r4,r4,MSR_EE
 	andc	r3,r3,r4
 	mtmsr	r3
-
+/* check if we need to relocate ourselves to the link addr or were we
+   loaded there to begin with -- Cort */
 	lis	r4,start@h
 	ori	r4,r4,start@l
 	mflr	r3
@@ -63,7 +64,6 @@ start_:
 	mr	r7,r5
 	b	start_ldr
 1010:
-
 /* Copy relocation code down to location 0x0100 (where we hope it's safe!) */
 	mflr	r3
 	addi	r5,r3,start_ldr-start_
@@ -136,7 +136,9 @@ start_ldr:
 	andc	r1,r1,r2
 /* Run loader */
 #ifdef CONFIG_MBX
+        mr      r21, r11
         bl      serial_init             /* Init MBX serial port */
+        mr      r11, r21
 #define ILAP_ADDRESS    0xfa000020
         lis     r8, ILAP_ADDRESS@h
         lwz     r8, ILAP_ADDRESS@l(r8)
