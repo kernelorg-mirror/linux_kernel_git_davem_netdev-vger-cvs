@@ -89,7 +89,7 @@ prep_get_cpuinfo(char *buffer)
 			len += sprintf(buffer+len,"not present\n");
 			goto no_l2;
 		}
-		len += sprintf(buffer+len,"%dKb,",
+		len += sprintf(buffer+len,"%sKb,",
 			       (((*(unsigned char *)0x8000080d)>>2)&1)?"512":"256");
 		len += sprintf(buffer+len,"%sync\n",
 			       ((*(unsigned char *)0x8000080d)>>7) ? "":"a");
