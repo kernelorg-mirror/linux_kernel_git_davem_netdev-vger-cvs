@@ -88,6 +88,8 @@ static struct symbol_table net_syms = {
 	X(sk_free),
 	X(sock_wake_async),
 	X(sock_alloc_send_skb),
+	X(sock_rfree),
+	X(sock_wfree),
 	X(sock_sendmsg),
 	X(sock_recvmsg),
 	X(skb_recv_datagram),
@@ -122,6 +124,8 @@ static struct symbol_table net_syms = {
 	X(arp_send),
 	X(ip_id_count),
 	X(ip_send_check),
+	X(ip_fragment),
+	X(ip_dev_find_tunnel),
 	X(inet_family_ops),
 	X(ip_fragment),
 
@@ -167,8 +171,6 @@ static struct symbol_table net_syms = {
 	X(__release_sock),
 	X(net_timer),
 	X(inet_put_sock),
-	X(sock_wfree),
-	X(sock_rfree),
 	/* UDP/TCP exported functions for TCPv6 */
 	X(udp_ioctl),
 	X(udp_connect),
