@@ -18,11 +18,32 @@ bd_t	hold_board_info;
 
 /* this is where the INITRD gets moved to for safe keeping */
 #define INITRD_DESTINATION /*0x00f00000*/ 0x01800000
+/*
+ * MBX: loads at:      	0x00210000
+ *      board data at: 	0xfa202c10
+ * PREP:
+ *  powerstack 1:
+ *      network load at:   configurable - should set to link addr-0x400
+ *                         exec. addr being link addr
+ *            such as load: 0x005ffc00 exec 0x00600000
+ *      network board info: none
+ *	hd/floppy load at: top of ram-board info
+ *      hd/floppy board info: top of ram
+ *  powerstack 2:
+ *      loads at:       OF decides - don't know where
+ *  IBM 830 (carolina):
+ *      loads at:	???
+ *
+ * Please send me load/board info and such data for hardware not
+ * listed here so I can keep track since things are getting tricky
+ * with the different load addrs with different firmware.  This will
+ * help to avoid breaking the load/boot process.
+ * -- Cort
+ */
 #ifdef CONFIG_8xx
 char *avail_ram = (char *) 0x00200000;
 char *end_avail = (char *) 0x00400000;
 #else /* CONFIG_8xx */
-/* this will do for now - Cort */
 char *avail_ram = (char *) 0x00800000; /* start with 8M */
 /* assume 15M max since this is where we copy the initrd to -- Cort */
 char *end_avail = (char *) INITRD_DESTINATION; 
@@ -329,8 +350,13 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
 
 	puts("loaded at:     "); puthex(load_addr);
 	puts(" "); puthex((unsigned long)(load_addr + (4*num_words))); puts("\n");
-	puts("relocated to:  "); puthex((unsigned long)&start);
-	puts(" "); puthex((unsigned long)((unsigned long)&start + (4*num_words))); puts("\n");
+	if ( load_addr != &start )
+	{
+		puts("relocated to:  "); puthex((unsigned long)&start);
+		puts(" ");
+		puthex((unsigned long)((unsigned long)&start + (4*num_words)));
+		puts("\n");
+	}
 
 	if ( residual )
 	{
