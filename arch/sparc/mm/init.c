@@ -169,6 +169,7 @@ void mem_init(unsigned long start_mem, unsigned long end_mem)
 	int reservedpages = 0;
 	int datapages = 0;
 	unsigned long tmp2, addr;
+	int flags;
 	extern char etext;
 
 	end_mem &= PAGE_MASK;
@@ -221,6 +222,7 @@ void mem_init(unsigned long start_mem, unsigned long end_mem)
 /* Heh, test write protection just like the i386, this is bogus but it is
  * fun to do ;)
  */
+	save_flags(flags); cli();
 	switch(sparc_cpu_model) {
 	case sun4c:
 		sun4c_test_wp();
@@ -236,6 +238,7 @@ void mem_init(unsigned long start_mem, unsigned long end_mem)
 		printk("mem_init: Halting...\n");
 		halt();
 	};
+	restore_flags(flags);
 
 #ifdef DEBUG_MEMINIT
 	printk("Breaker breaker...Roger roger.... Over and out...\n");
