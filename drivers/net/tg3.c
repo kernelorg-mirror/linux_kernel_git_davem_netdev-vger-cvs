@@ -1,4 +1,4 @@
-/* $Id: tg3.c,v 1.2 2001-06-14 23:41:04 jgarzik Exp $
+/* $Id: tg3.c,v 1.3 2001-06-15 04:58:04 jgarzik Exp $
  * tg3.c: Broadcom Tigon3 ethernet driver.
  *
  * Copyright (C) 2001 David S. Miller (davem@redhat.com)
@@ -29,6 +29,17 @@
 #define DRV_MODULE_VERSION	"0.01"
 #define DRV_MODULE_RELDATE	"June 14, 2001"
 
+#define tw32(reg,val)		writel((val), tp->regs + (reg))
+#define tw16(reg,val)		writew((val), tp->regs + (reg))
+#define tw8(reg,val)		writeb((val), tp->regs + (reg))
+#define tr32(reg)		readl(tp->regs + (reg))
+#define tr16(reg)		readw(tp->regs + (reg))
+#define tr8(reg)		readb(tp->regs + (reg))
+
+/* MAGIC number. */
+//#define T3_MAGIC_NUM                        'KevT'
+#define T3_MAGIC_NUM                       0x4B657654 
+
 static char version[] __devinitdata =
 	DRV_MODULE_NAME ".c:v" DRV_MODULE_VERSION " (" DRV_MODULE_RELDATE ")\n";
 
@@ -37,9 +48,9 @@ MODULE_DESCRIPTION("Broadcom Tigon3 ethernet driver");
 MODULE_PARM(tg3_debug, "i");
 
 #ifdef TG3_DEBUG
-int tg3_debug = TG3_DEBUG;
+static int tg3_debug = TG3_DEBUG;
 #else
-int tg3_debug = 0;
+static int tg3_debug = 0;
 #endif
 
 static struct pci_device_id tg3_pci_tbl[] __devinitdata = {
@@ -128,9 +139,100 @@ static int tg3_change_mtu(struct net_device *dev, int new_mtu)
 	spin_unlock_irq(&tp->lock);
 }
 
+static u32 common_block_list[] = {
+	SNDDATAI_MODE,
+	SNDDATAC_MODE,
+	SNDBDS_MODE,
+	SNDBDI_MODE,
+	SNDBDC_MODE,
+	RCVLPC_MODE,
+	RCVDBDI_MODE,
+	RCVDCC_MODE,
+	RCVBDI_MODE,
+	RCVCC_MODE,
+	RCVLSC_MODE,
+	MBFREE_MODE,
+	HOSTCC_MODE,
+	0x4000,
+	0x4400,
+	0x4800,
+	0x4c00,
+};
+
+static const unsigned int max_wait_cnt = 10000;
+
+static void tg3_poll_bit(struct tg3 *tp, unsigned long ofs,
+			 unsigned int bit, unsigned set_bit)
+{
+	unsigned int i;
+	unsigned long addr = tp->regs + ofs;
+	u32 val;
+	
+	val = readl(addr);
+	if (set_bit) {
+		if (val & (1<<bit))
+			return;
+		val |= (1<<bit);
+	} else {
+		if ((val & (1<<bit)) == 0)
+			return;
+		val &= ~(1<<bit);
+	}
+	writel(val, addr);
+	
+	/* wait for bit to clear */
+	for (i = 0; i < max_wait_cnt; i++) {
+		if ((readl(addr) & (1<<bit)) == 0)
+			return;
+		udelay(100); /* delay len copied from tigon3.c */
+	}
+
+	printk(KERN_ERR PFX "tg3_poll_bit timed out, ofs=%lx\n", ofs);
+}
+
+static void tg3_stop_block(struct tg3 *tp, unsigned long ofs)
+{
+	tg3_poll_bit(tp, ofs, 1, 0);
+}
+
+static void tg3_reset_block(struct tg3 *tp, unsigned long ofs)
+{
+	tg3_poll_bit(tp, ofs, 0, 1);
+}
+
+static void tg3_stop_intr (struct tg3 *tp)
+{
+	/* mask PCI interrupt */
+	tw32(TG3PCI_MISC_HOST_CTRL, 1);
+
+	/* mask mailbox interrupts */
+	tw32(MAILBOX_INTERRUPT_0, 1);
+	tw32(MAILBOX_INTERRUPT_1, 1);
+	tw32(MAILBOX_INTERRUPT_2, 1);
+	tw32(MAILBOX_INTERRUPT_3, 1);
+}
+
 static void tg3_stop(struct tg3 *tp, unsigned long regs)
 {
-	/* XXX Implement me XXX */
+	unsigned int i;
+	u32 tmp;
+	
+	tg3_stop_intr(tp);
+	
+	/* remove enable bits, if present, from common blocks */
+	for (i = 0; i < ARRAY_SIZE(common_block_list); i++)
+		tg3_stop_block(tp, common_block_list[i]);
+
+	/* clear the RDE/TDE bits, whatever that is */
+	tmp = tr32(MAC_MODE);
+	if (tmp & ( (1<<21) | (1<<22) )) {
+		tmp &= ~( (1<<21) | (1<<22) );
+		tw32(MAC_MODE, tmp);
+	}
+
+	/* reset flow-through queues */
+	tw32(0x5c00, 0xffffffff);
+	tw32(0x5c00, 0);
 }
 
 static void tg3_link_timer(unsigned long data)
@@ -156,9 +258,42 @@ static void tg3_init_rings(struct tg3 *tp, int from_irq)
 	/* XXX Implement me XXX */
 }
 
+/* XXX Finish implementing me XXX */
 static void tg3_init_hw(struct tg3 *tp)
 {
-	/* XXX Implement me XXX */
+	unsigned int i;
+	u32 tmp;
+	u16 pci_cmd;
+	u8 cacheline_sz;
+
+	pci_cmd = tr16(TG3PCI_COMMAND);
+	cacheline_sz = tr8(TG3PCI_CACHELINESZ);
+
+	/* "global reset" (core clock reset, grc register block) */
+	tw32(0x6800 + 4, 1);
+	mdelay((10*100)/1000);
+
+	pci_write_config_word(tp->pdev, PCI_COMMAND, pci_cmd);
+	
+	tmp = tr32(TG3PCI_X_CAPS);
+	if (tmp & (1<<17)) { /* relaxed ordering enabled, disable it */
+		tmp &= (1<<17);
+		tw32(TG3PCI_X_CAPS, tmp);
+	}
+	
+	/* probably want other stuff here */
+	tw32(TG3PCI_MISC_HOST_CTRL, 0);
+
+	/* handle reset bits for each register block */
+	for (i = 0; i < ARRAY_SIZE(common_block_list); i++)
+		tg3_reset_block(tp, common_block_list[i]);
+	
+	tw32(MAC_MODE, 0);
+	tw8(TG3PCI_CACHELINESZ, cacheline_sz);
+
+	/* Setup the timer prescalar register. */
+	/* Clock is alwasy 66Mhz. */
+	tw32(0x6800 + 4, 65 << 1);
 }
 
 static int tg3_open(struct net_device *dev)
@@ -166,15 +301,13 @@ static int tg3_open(struct net_device *dev)
 	struct tg3 *tp = dev->priv;
 	unsigned long regs = tp->regs;
 
-	del_timer(&tp->link_timer);
-
 	if (request_irq(tp->pdev->irq, tg3_interrupt,
 			SA_SHIRQ, dev->name, (void *) dev))
 		return -EAGAIN;
 
-	/* XXX STOP the chip XXX */
+	tg3_stop(tp, tp->regs);
 	/* XXX init rx/tx rings XXX */
-	/* XXX init hw XXX */
+	tg3_init_hw(tp);
 
 	return 0;
 }
@@ -183,8 +316,9 @@ static int tg3_close(struct net_device *dev)
 {
 	struct tg3 *tp = dev->priv;
 
-	del_timer(&tp->link_timer);
-	/* XXX STOP the chip, clean tx/rx rings, etc. XXX */
+	del_timer_sync(&tp->link_timer);
+	tg3_stop(tp, tp->regs);
+	/* XXX clean tx/rx rings, etc. XXX */
 	free_irq(tp->pdev->irq, (void *) dev);
 
 	return 0;
@@ -227,8 +361,8 @@ static void __devinit tg3_get_device_address(struct tg3 *tp)
 	struct net_device *dev = tp->dev;
 	u32 hi, lo;
 
-	hi = readl(tp->regs + MAC_ADDR_0_HIGH);
-	lo = readl(tp->regs + MAC_ADDR_0_LOW);
+	hi = tr32(MAC_ADDR_0_HIGH);
+	lo = tr32(MAC_ADDR_0_LOW);
 
 	dev->dev_addr[5] = lo & 0xff;
 	dev->dev_addr[4] = (lo >> 8) & 0xff;
@@ -296,7 +430,7 @@ static int __devinit tg3_init_one(struct pci_dev *pdev,
 	tp->link_timer.data = (unsigned long) tp;
 
 	dev->open = tg3_open;
-	dev->stop = tg3_stop;
+	dev->stop = tg3_close;
 	dev->hard_start_xmit = tg3_start_xmit;
 	dev->get_stats = tg3_get_stats;
 	dev->set_multicast_list = tg3_set_multicast;
