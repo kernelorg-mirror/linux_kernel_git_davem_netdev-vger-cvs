@@ -466,8 +466,9 @@ static inline void remap_pte_range(pte_t * pte, unsigned long address, unsigned 
 	do {
 		pte_t oldpage = *pte;
 		pte_clear(pte);
-		if (offset >= high_memory || mem_map[MAP_NR(offset)].reserved)
+		if (offset >= high_memory || mem_map[MAP_NR(offset)].reserved || 1){
 			set_pte(pte, mk_pte(offset, prot));
+		}
 		forget_pte(oldpage);
 		address += PAGE_SIZE;
 		offset += PAGE_SIZE;
