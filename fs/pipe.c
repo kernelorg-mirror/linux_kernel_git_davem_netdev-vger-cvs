@@ -392,7 +392,7 @@ static struct inode * get_pipe_inode(void)
 	struct inode *inode = get_empty_inode();
 
 	if (inode) {
-		unsigned long page = get_coloured_page(&anonpage_colour_counter);
+		unsigned long page = __get_free_page(GFP_USER);
 
 		if (!page) {
 			iput(inode);

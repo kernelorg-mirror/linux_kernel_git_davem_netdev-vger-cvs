@@ -431,43 +431,8 @@ extern unsigned long volatile jiffies;
 extern unsigned long itimer_ticks;
 extern unsigned long itimer_next;
 extern struct timeval xtime;
+extern int need_resched;
 extern void do_timer(struct pt_regs *);
-
-extern unsigned long need_resched;
-
-#ifdef __SMP__
-/* This is a heuristic, thus the fact that it is not strictly SMP safe
- * is quite alright.
- */
-extern inline void resched_notify(struct task_struct *woken_task)
-{
-	if (woken_task->policy != SCHED_OTHER ||
-	    woken_task->counter > current->counter + 3) {
-		if(woken_task->processor != NO_PROC_ID)
-			set_bit(woken_task->processor, &need_resched);
-		else
-			need_resched = (~(1UL << smp_processor_id()) & cpu_present_map);
-	}
-}
-
-#define resched_force()	 set_bit(smp_processor_id(), &need_resched)
-#define resched_clear()	 clear_bit(smp_processor_id(), &need_resched)
-#define resched_needed() test_bit(smp_processor_id(), &need_resched)
-
-#else
-extern inline void resched_notify(struct task_struct *woken_task)
-{
-	if (woken_task->policy != SCHED_OTHER ||
-	    woken_task->counter > current->counter + 3)
-		need_resched = 1;
-}
-
-#define resched_force()		(need_resched = 1)
-#define resched_clear()		(need_resched = 0)
-#define resched_needed()	(need_resched != 0)
-
-#endif
-
 
 extern unsigned int * prof_buffer;
 extern unsigned long prof_len;
@@ -501,6 +466,21 @@ extern int request_irq(unsigned int irq,
 extern void free_irq(unsigned int irq, void *dev_id);
 
 /*
+ * This has now become a routine instead of a macro, it sets a flag if
+ * it returns true (to do BSD-style accounting where the process is flagged
+ * if it uses root privs). The implication of this is that you should do
+ * normal permissions checks first, and check suser() last.
+ */
+extern inline int suser(void)
+{
+	if (current->euid == 0) {
+		current->flags |= PF_SUPERPRIV;
+		return 1;
+	}
+	return 0;
+}
+
+/*
  * Routines for handling mm_structs
  */
 extern struct mm_struct * mm_alloc(void);
@@ -522,7 +502,6 @@ extern void exit_sighand(struct task_struct *);
 extern int do_execve(char *, char **, char **, struct pt_regs *);
 extern int do_fork(unsigned long, unsigned long, struct pt_regs *);
 
-
 /* See if we have a valid user level fd.
  * If it makes sense, return the file structure it references.
  * Otherwise return NULL.
@@ -536,21 +515,6 @@ extern inline struct file *file_from_fd(const unsigned int fd)
 	return current->files->fd[fd];
 }
 	
-/*
- * This has now become a routine instead of a macro, it sets a flag if
- * it returns true (to do BSD-style accounting where the process is flagged
- * if it uses root privs). The implication of this is that you should do
- * normal permissions checks first, and check suser() last.
- */
-extern inline int suser(void)
-{
-	if (current->euid == 0) {
-		current->flags |= PF_SUPERPRIV;
-		return 1;
-	}
-	return 0;
-}
-
 /*
  * The wait-queues are circular lists, and you have to be *very* sure
  * to keep them correct. Use only these two functions to add/remove

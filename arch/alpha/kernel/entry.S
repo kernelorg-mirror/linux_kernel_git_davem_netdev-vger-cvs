@@ -540,7 +540,7 @@ ret_from_handle_bh:
 	beq	$0,restore_all
 ret_from_reschedule:
 	lda	$0,need_resched
-	ldq	$2,0($0)
+	ldl	$2,0($0)
 	lda	$4,init_task_union
 	bne	$2,reschedule
 	xor	$4,$8,$4

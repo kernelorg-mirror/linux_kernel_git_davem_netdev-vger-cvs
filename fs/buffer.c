@@ -1548,8 +1548,7 @@ static int grow_buffers(int pri, int size)
 	}
 	tmp->b_this_page = bh;
 	free_list[isize] = bh;
-	PageSetBuffer(&mem_map[MAP_NR(page)]);
-	mem_map[MAP_NR(page)].pg_buffers = bh;
+	mem_map[MAP_NR(page)].buffers = bh;
 	buffermem += PAGE_SIZE;
 	return 1;
 }
@@ -1571,7 +1570,6 @@ int try_to_free_buffer(struct buffer_head * bh, struct buffer_head ** bhp,
 {
 	unsigned long page;
 	struct buffer_head * tmp, * p;
-	struct page *pg;
 
 	*bhp = bh;
 	page = (unsigned long) bh->b_data;
@@ -1602,9 +1600,8 @@ int try_to_free_buffer(struct buffer_head * bh, struct buffer_head ** bhp,
 		put_unused_buffer_head(p);
 	} while (tmp != bh);
 	buffermem -= PAGE_SIZE;
-	pg = &mem_map[MAP_NR(page)];
-	PageClearBuffer(pg);
-	__free_page(pg);
+	mem_map[MAP_NR(page)].buffers = NULL;
+	free_page(page);
 	return 1;
 }
 
@@ -1659,7 +1656,7 @@ void buffer_init(void)
 	hash_table = (struct buffer_head **)
 		__get_free_pages(GFP_ATOMIC, HASH_PAGES_ORDER, 0);
 	if (!hash_table)
-		panic("Failed to allocate buffer hash table.");
+		panic("Failed to allocate buffer hash table.\n");
 	memset(hash_table,0,NR_HASH*sizeof(struct buffer_head *));
 
 	bh_cachep = kmem_cache_create("buffer_head",
@@ -1667,7 +1664,7 @@ void buffer_init(void)
 				      0,
 				      SLAB_HWCACHE_ALIGN, NULL, NULL);
 	if(!bh_cachep)
-		panic("Cannot create buffer head SLAB cache.");
+		panic("Cannot create buffer head SLAB cache.\n");
 	/*
 	 * Allocate the reserved buffer heads.
 	 */

@@ -1,4 +1,4 @@
-/* $Id$
+/* $Id: parport_ieee1284.c,v 1.4 1997/10/19 21:37:21 philip Exp $
  * IEEE-1284 implementation for parport.
  *
  * Authors: Phil Blundell <Philip.Blundell@pobox.com>
@@ -30,7 +30,7 @@ int parport_wait_peripheral(struct parport *port, unsigned char mask,
 		if ((status & mask) == result)
 			return 0;
 		udelay(25);
-		if (resched_needed())
+		if (need_resched)
 			schedule();
 	}
 	current->state = TASK_INTERRUPTIBLE;

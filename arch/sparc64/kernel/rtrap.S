@@ -1,4 +1,4 @@
-/* $Id: rtrap.S,v 1.35 1997-10-20 00:14:18 davem Exp $
+/* $Id: rtrap.S,v 1.36 1997-12-01 03:36:38 davem Exp $
  * rtrap.S: Preparing for return from trap on Sparc V9.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -106,13 +106,10 @@ rt_continue:	lduh			[%g6 + AOFF_task_tss + AOFF_thread_ctx], %l0
 		retry
 kern_rtt:	restore
 		retry
-to_user:	lduw			[%g6 + AOFF_task_processor], %o0
-		mov			1, %o1
-		sethi			%hi(need_resched), %l0
+to_user:	sethi			%hi(need_resched), %l0
 		ldx			[%l0 + %lo(need_resched)], %l0
-		sllx			%o1, %o0, %o1
 		wrpr			%l7, PSTATE_IE, %pstate
-		andcc			%o1, %l0, %g0
+		orcc			%g0, %l0, %g0
 		be,pt			%xcc, check_signal
 		 ldx			[%g6 + AOFF_task_signal], %l0
 

@@ -470,9 +470,9 @@ __rpc_schedule(void)
 
 		if (++count >= 200) {
 			count = 0;
-			resched_force(); /* XXX Is this right? */
+			need_resched = 1;
 		}
-		if (resched_needed())
+		if (need_resched)
 			schedule();
 	}
 	restore_flags(oldflags);
@@ -802,7 +802,7 @@ rpciod_killall(void)
 		rpc_killall_tasks(NULL);
 		__rpc_schedule();
 		current->timeout = jiffies + HZ / 100;
-		resched_force();
+		need_resched = 1;
 		schedule();
 		current->signal = oldsig;
 	}

@@ -413,11 +413,6 @@ static struct proc_dir_entry proc_root_loadavg = {
 	S_IFREG | S_IRUGO, 1, 0, 0,
 	0, &proc_array_inode_operations
 };
-static struct proc_dir_entry proc_root_colour = {
-	PROC_COLOURINFO, 12, "cache-colour",
-	S_IFREG | S_IRUGO, 1, 0, 0,
-	0, &proc_array_inode_operations
-};
 static struct proc_dir_entry proc_root_uptime = {
 	PROC_UPTIME, 6, "uptime",
 	S_IFREG | S_IRUGO, 1, 0, 0,
@@ -656,7 +651,6 @@ void proc_root_init(void)
 #endif
 	proc_register(&proc_root, &proc_root_slab);
 	proc_register(&proc_root, &proc_root_simp);
-	proc_register(&proc_root, &proc_root_colour);
 
 #ifdef CONFIG_PROFILE
 	if (prof_shift) {

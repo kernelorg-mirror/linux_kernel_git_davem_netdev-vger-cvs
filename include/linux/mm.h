@@ -14,7 +14,6 @@ extern unsigned long num_physpages;
 extern void * high_memory;
 
 #include <asm/page.h>
-#include <asm/cache.h>
 #include <asm/atomic.h>
 
 /*
@@ -115,25 +114,18 @@ typedef struct page {
 	/* these must be first (free area handling) */
 	struct page *next;
 	struct page *prev;
-	unsigned long map_nr;	/* page->map_nr == page - mem_map */
-	struct page **pprev_hash;
-	struct page *next_hash;
-	union {
-		struct inode *pg_u1_inode;
-		struct buffer_head *pg_u1_buffers;
-		unsigned long pg_u1_swap_entry;
-	} u1;
+	struct inode *inode;
 	unsigned long offset;
-	unsigned long flags;	/* atomic flags, some possibly updated asynchronously */
+	struct page *next_hash;
 	atomic_t count;
 	unsigned int age;
+	unsigned long flags;	/* atomic flags, some possibly updated asynchronously */
 	struct wait_queue *wait;
+	struct page **pprev_hash;
+	struct buffer_head * buffers;
+	unsigned long pg_swap_entry;
+	unsigned long map_nr;	/* page->map_nr == page - mem_map */
 } mem_map_t;
-
-/* Easier access to the embedded multi-purpose union. */
-#define	pg_inode	u1.pg_u1_inode
-#define	pg_swap_entry	u1.pg_u1_swap_entry
-#define	pg_buffers	u1.pg_u1_buffers
 
 /* Page flag bit values */
 #define PG_locked		 0
@@ -146,8 +138,6 @@ typedef struct page {
 #define PG_DMA			 7
 #define PG_Slab			 8
 #define PG_swap_cache		 9
-#define PG_named		10
-#define PG_buffer		11
 #define PG_reserved		31
 
 /* Make it prettier to test the above... */
@@ -174,14 +164,6 @@ typedef struct page {
 
 #define PageTestandClearSwapCache(page)	\
 			(test_and_clear_bit(PG_swap_cache, &(page)->flags))
-
-#define PageNamed(page)		(test_bit(PG_named, &(page)->flags))
-#define PageSetNamed(page)	(set_bit(PG_named, &(page)->flags))
-#define PageClearNamed(page)	(clear_bit(PG_named, &(page)->flags))
-
-#define PageBuffer(page)	(test_bit(PG_buffer, &(page)->flags))
-#define PageSetBuffer(page)	(set_bit(PG_buffer, &(page)->flags))
-#define PageClearBuffer(page)	(clear_bit(PG_buffer, &(page)->flags))
 
 /*
  * page->reserved denotes a page which must never be accessed (which
@@ -211,7 +193,7 @@ typedef struct page {
  * The following discussion applies only to them.
  *
  * A page may belong to an inode's memory mapping. In this case,
- * page->pg_inode is the inode, and page->offset is the file offset
+ * page->inode is the inode, and page->offset is the file offset
  * of the page (not necessarily a multiple of PAGE_SIZE).
  *
  * A page may have buffers allocated to it. In this case,
@@ -270,14 +252,6 @@ extern inline unsigned long get_free_page(int priority)
 		clear_page(page);
 	return page;
 }
-
-extern int get_colourinfo(char *);
-#if	defined(L2_CACHE_COLOURING)
-extern unsigned int anonpage_colour_counter;
-extern unsigned long get_coloured_page(unsigned int *);
-#else
-#define	get_coloured_page(colour)	__get_free_page(GFP_KERNEL)
-#endif	/* L2_CACHE_COLOURING */
 
 /* memory.c & swap.c*/
 

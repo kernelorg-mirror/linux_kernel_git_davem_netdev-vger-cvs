@@ -9,8 +9,8 @@
  *	keep them right out of namespace
  */
 
-
 #ifdef __KERNEL__
+
 /* bytes per L1 cache line */
 #if    CPU==586 || CPU==686
 #define        L1_CACHE_BYTES  32
@@ -20,34 +20,6 @@
 
 #define        L1_CACHE_ALIGN(x)       (((x)+(L1_CACHE_BYTES-1))&~(L1_CACHE_BYTES-1))
 
-/*             L2 Cache colouring. */
-/*             =================== */
+#endif /* __KERNEL__ */
 
-#if	CPU==386
-/* Assume 386s do _not_ have an external cache. */
-#undef	L2_CACHE_COLOURING
-#elif	CPU==486
-/* Assume a small colour for 486's.
- * Some have 2 or 4-way caches, reducing the colour.
- */
-#define	L2_CACHE_COLOURING
-#define	L2_COLOUR_NUM		16
-
-/* Pages in L1 cache (the data cache on Harvard type setups). */
-#define L1_CACHE_PAGES		4
-
-#elif	CPU==586 || CPU==686
-/* Assume a 256K, direct-mapped, cache.
- * ((256*1024)/PAGE_SIZE = 64).
- * For 512K systems increase to 128. */
-#define	L2_CACHE_COLOURING
-#define	L2_COLOUR_NUM		64
-
-/* Pages in L1 cache (the data cache on Harvard type setups). */
-#define L1_CACHE_PAGES		8
-
-#else
-#error	Add L2 cache definition for your processor.
-#endif
-#endif
 #endif

@@ -1,5 +1,5 @@
 /*
- * $Id: idle.c,v 1.9 1997/09/21 23:31:07 cort Exp $
+ * $Id: idle.c,v 1.10 1997/11/17 18:25:03 cort Exp $
  *
  * Idle daemon for PowerPC.  Idle daemon will handle any action
  * that needs to be taken when the system becomes idle.
@@ -161,7 +161,7 @@ unsigned long get_prezerod_page(void)
 		atomic_inc((atomic_t *)&zeropage_hits);
 		atomic_dec((atomic_t *)&zerocount);
 		wake_up(&page_zerod_wait);
-		resched_force();
+		need_resched = 1;
 		
 		/* zero out the pointer to next in the page */
 		*(unsigned long *)page = 0;
@@ -211,7 +211,7 @@ int zero_paged(void *unused)
 		if ( !pageptr )
 			goto retry;
 		
-		if ( resched_needed() )
+		if ( need_resched )
 			schedule();
 		
 		/*
@@ -237,7 +237,7 @@ int zero_paged(void *unused)
 		 */
 		for ( bytecount = 0; bytecount < PAGE_SIZE ; bytecount += 4 )
 		{
-			if ( resched_needed() )
+			if ( need_resched )
 				schedule();
 			*(unsigned long *)(bytecount + pageptr) = 0;
 		}

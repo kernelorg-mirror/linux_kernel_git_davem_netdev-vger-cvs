@@ -183,18 +183,18 @@ static inline int unuse_pte(struct vm_area_struct * vma, unsigned long address,
 	if (pte_present(pte)) {
 		struct page *pg;
 		unsigned long page_nr = MAP_NR(pte_page(pte));
-		unsigned long swap_entry;
+		unsigned long pg_swap_entry;
 
 		if (page_nr >= max_mapnr)
 			return 0;
 		pg = mem_map + page_nr;
-		if (!(swap_entry = in_swap_cache(pg)))
+		if (!(pg_swap_entry = in_swap_cache(pg)))
 			return 0;
-		if (SWP_TYPE(swap_entry) != SWP_TYPE(entry))
+		if (SWP_TYPE(pg_swap_entry) != SWP_TYPE(entry))
 			return 0;
 		delete_from_swap_cache(pg);
 		set_pte(dir, pte_mkdirty(pte));
-		if (swap_entry != entry)
+		if (pg_swap_entry != entry)
 			return 0;
 		free_page(page);
 		return 1;

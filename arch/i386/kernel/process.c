@@ -70,23 +70,23 @@ void enable_hlt(void)
 
 static void hard_idle(void)
 {
-	while (!resched_needed()) {
+	while (!need_resched) {
 		if (boot_cpu_data.hlt_works_ok && !hlt_counter) {
 #ifdef CONFIG_APM
 				/* If the APM BIOS is not enabled, or there
 				 is an error calling the idle routine, we
 				 should hlt if possible.  We need to check
-				 resched_needed() again because an interrupt
+				 need_resched again because an interrupt
 				 may have occurred in apm_do_idle(). */
 			start_bh_atomic();
-			if (!apm_do_idle() && !resched_needed())
+			if (!apm_do_idle() && !need_resched)
 				__asm__("hlt");
 			end_bh_atomic();
 #else
 			__asm__("hlt");
 #endif
 	        }
- 		if (resched_needed()) 
+ 		if (need_resched) 
  			break;
 		schedule();
 	}
@@ -121,11 +121,11 @@ asmlinkage int sys_idle(void)
 		if (jiffies - start_idle > HARD_IDLE_TIMEOUT) 
 			hard_idle();
 		else  {
-			if (boot_cpu_data.hlt_works_ok && !hlt_counter && !resched_needed())
+			if (boot_cpu_data.hlt_works_ok && !hlt_counter && !need_resched)
 		        	__asm__("hlt");
 		}
 		run_task_queue(&tq_scheduler);
-		if (resched_needed()) 
+		if (need_resched) 
 			start_idle = 0;
 		schedule();
 	}
@@ -147,7 +147,7 @@ int cpu_idle(void *unused)
 	while(1)
 	{
 		if(current_cpu_data.hlt_works_ok &&
-		 		!hlt_counter && !resched_needed())
+		 		!hlt_counter && !need_resched)
 			__asm("hlt");
 		/*
 		 * tq_scheduler currently assumes we're running in a process

@@ -323,9 +323,6 @@ struct inode {
 	unsigned short		i_count;
 	umode_t			i_mode;
 	nlink_t			i_nlink;
-#if	defined(L2_CACHE_COLOURING)
-	unsigned int		i_colour_counter;
-#endif	/* L2_CACHE_COLOURING */
 	uid_t			i_uid;
 	gid_t			i_gid;
 	kdev_t			i_rdev;

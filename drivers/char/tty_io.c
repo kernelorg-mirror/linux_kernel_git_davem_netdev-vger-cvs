@@ -625,7 +625,7 @@ static inline ssize_t do_tty_write(
 		ret = -ERESTARTSYS;
 		if (signal_pending(current))
 			break;
-		if (resched_needed())
+		if (need_resched)
 			schedule();
 	}
 	if (written) {

@@ -24,7 +24,7 @@
 static inline struct inode * 
 get_cache_inode(struct cache_head *cachep)
 {
-	return (mem_map + MAP_NR((unsigned long) cachep))->pg_inode;
+	return (mem_map + MAP_NR((unsigned long) cachep))->inode;
 }
 
 /*

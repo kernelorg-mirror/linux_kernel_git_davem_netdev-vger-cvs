@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.58 1997-11-13 07:42:17 jj Exp $
+/*  $Id: init.c,v 1.59 1997-12-01 03:36:42 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -642,7 +642,7 @@ pgd_t *get_pgd_slow(void)
 {
 	pgd_t *pgd;
 
-	pgd = (pgd_t *) get_coloured_page(&anonpage_colour_counter);
+	pgd = (pgd_t *) __get_free_page(GFP_KERNEL);
 	if(pgd)
 		__init_pgd(pgd);
 	return pgd;
@@ -652,7 +652,7 @@ pmd_t *get_pmd_slow(pgd_t *pgd, unsigned long offset)
 {
 	pmd_t *pmd;
 
-	pmd = (pmd_t *) get_coloured_page(&anonpage_colour_counter);
+	pmd = (pmd_t *) __get_free_page(GFP_KERNEL);
 	if(pmd) {
 		__init_pmd(pmd);
 		pgd_set(pgd, pmd);
@@ -665,7 +665,7 @@ pte_t *get_pte_slow(pmd_t *pmd, unsigned long offset)
 {
 	pte_t *pte;
 
-	pte = (pte_t *) get_coloured_page(&anonpage_colour_counter);
+	pte = (pte_t *) __get_free_page(GFP_KERNEL);
 	if(pte) {
 		clear_page((unsigned long)pte);
 		pmd_set(pmd, pte);

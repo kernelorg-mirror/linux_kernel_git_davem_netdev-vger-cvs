@@ -618,7 +618,7 @@ nfs_flush_request(struct nfs_wreq *req)
 	struct page	*page = req->wb_page;
 
 	dprintk("NFS:      nfs_flush_request(%x/%ld, @%ld)\n",
-				page->pg_inode->i_dev, page->pg_inode->i_ino,
+				page->inode->i_dev, page->inode->i_ino,
 				page->offset);
 
 	req->wb_flags |= NFS_WRITE_WANTLOCK;

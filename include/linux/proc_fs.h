@@ -53,8 +53,7 @@ enum root_directory_inos {
 	PROC_SIMPINFO,
 	PROC_PARPORT,
 	PROC_OMIRR, /* whether enabled or not */
-	PROC_PPC_HTAB,
-	PROC_COLOURINFO
+	PROC_PPC_HTAB
 };
 
 enum pid_directory_inos {
