@@ -1,4 +1,4 @@
-/* $Id: pci_schizo.c,v 1.8 2001-03-01 08:05:32 davem Exp $
+/* $Id: pci_schizo.c,v 1.9 2001-03-14 04:21:26 davem Exp $
  * pci_schizo.c: SCHIZO specific PCI controller support.
  *
  * Copyright (C) 2001 David S. Miller (davem@redhat.com)
@@ -1406,6 +1406,11 @@ static void __init pbm_register_toplevel_resources(struct pci_controller_info *p
 	request_resource(&iomem_resource, &pbm->mem_space);
 }
 
+/* Something still broken in generic PCI iommu support wrt. ctx flushing.
+ * Remove this crap when fixed... -DaveM
+ */
+#undef USE_CTX_FLUSHES
+
 #define SCHIZO_STRBUF_CONTROL_A		(SCHIZO_PBM_A_REGS_OFF + 0x02800UL)
 #define SCHIZO_STRBUF_FLUSH_A		(SCHIZO_PBM_A_REGS_OFF + 0x02808UL)
 #define SCHIZO_STRBUF_FSYNC_A		(SCHIZO_PBM_A_REGS_OFF + 0x02810UL)
@@ -1439,6 +1444,10 @@ static void schizo_pbm_strbuf_init(struct pci_controller_info *p,
 		pbm->stc.strbuf_ctxflush	= base + SCHIZO_STRBUF_CTXFLUSH_B;
 		pbm->stc.strbuf_ctxmatch_base	= base + SCHIZO_STRBUF_CTXMATCH_B;
 	}
+#ifndef USE_CTX_FLUSHES
+	pbm->stc.strbuf_ctxflush      = 0;
+	pbm->stc.strbuf_ctxmatch_base = 0;
+#endif
 
 	pbm->stc.strbuf_flushflag = (volatile unsigned long *)
 		((((unsigned long)&pbm->stc.__flushflag_buf[0])
@@ -1491,12 +1500,20 @@ static void schizo_pbm_iommu_init(struct pci_controller_info *p,
 		iommu->iommu_control  = p->controller_regs + SCHIZO_IOMMU_CONTROL_A;
 		iommu->iommu_tsbbase  = p->controller_regs + SCHIZO_IOMMU_TSBBASE_A;
 		iommu->iommu_flush    = p->controller_regs + SCHIZO_IOMMU_FLUSH_A;
+#ifndef USE_CTX_FLUSHES
+		iommu->iommu_ctxflush = 0;
+#else
 		iommu->iommu_ctxflush = p->controller_regs + SCHIZO_IOMMU_CTXFLUSH_A;
+#endif
 	} else {
 		iommu->iommu_control  = p->controller_regs + SCHIZO_IOMMU_CONTROL_B;
 		iommu->iommu_tsbbase  = p->controller_regs + SCHIZO_IOMMU_TSBBASE_B;
 		iommu->iommu_flush    = p->controller_regs + SCHIZO_IOMMU_FLUSH_B;
+#ifndef USE_CTX_FLUSHES
+		iommu->iommu_ctxflush = 0;
+#else
 		iommu->iommu_ctxflush = p->controller_regs + SCHIZO_IOMMU_CTXFLUSH_B;
+#endif
 	}
 
 	/* We use the main control/status register of SCHIZO as the write
@@ -1701,7 +1718,7 @@ void __init schizo_init(int node)
 	/* Three OBP regs:
 	 * 1) PBM controller regs
 	 * 2) Schizo front-end controller regs (same for both PBMs)
-	 * 3) Unknown... (0x7ffec000000 and 0x7ffee000000 on Excalibur)
+	 * 3) PBM PCI config space
 	 */
 	err = prom_getproperty(node, "reg",
 			       (char *)&pr_regs[0],
