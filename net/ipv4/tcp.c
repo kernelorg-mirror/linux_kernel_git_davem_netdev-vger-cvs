@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp.c,v 1.143 1999-05-27 00:37:33 davem Exp $
+ * Version:	$Id: tcp.c,v 1.144 1999-05-27 01:03:37 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -434,9 +434,6 @@ kmem_cache_t *tcp_timewait_cachep;
 /*
  *	Find someone to 'accept'. Must be called with
  *	the listening socket locked.
- *
- *	If we find a suitable socket, we return it locked.
- *	The enforced locking order is "listener --> openreq".
  */
 
 static struct open_request *tcp_find_established(struct tcp_opt *tp, 
@@ -1652,7 +1649,6 @@ struct sock *tcp_accept(struct sock *sk, int flags)
 			goto out;
 	}
 
-	/* We now have a suitable new connection which is locked. */
 	tcp_synq_unlink(tp, req, prev);
 	newsk = req->sk;
 	req->class->destructor(req);
