@@ -5,7 +5,7 @@
  *
  *		The User Datagram Protocol (UDP).
  *
- * Version:	$Id: udp.c,v 1.43 1997-10-07 22:09:42 davem Exp $
+ * Version:	$Id: udp.c,v 1.44 1997-10-15 19:56:35 freitag Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -81,8 +81,7 @@
        when application doesn't choose (NOT YET - doesn't seem to be in the BSD API)
        [Does opening a SOCK_PACKET and snooping your output count 8)]
    4.1.3.6 (Invalid Addresses)
-     MUST discard invalid source addresses (NOT YET -- will be implemented
-       in IP, so UDP will eventually be OK.  Right now it's a violation.)
+     MUST discard invalid source addresses (OK -- done in the new routing code)
      MUST only send datagrams with one of our addresses (NOT YET - ought to be OK )
    950728 -- MS
 */
