@@ -26,6 +26,7 @@ static int nvram_mult;
 #define NVRAM_SIZE	0x2000	/* 8kB of non-volatile RAM */
 
 
+#ifdef CONFIG_NVRAM  
 __init
 void pmac_nvram_init(void)
 {
@@ -54,6 +55,7 @@ void pmac_nvram_init(void)
 		       nvram_naddrs);
 	}
 }
+#endif
 
 #ifdef CONFIG_NVRAM
 unsigned char nvram_read_byte(int addr)

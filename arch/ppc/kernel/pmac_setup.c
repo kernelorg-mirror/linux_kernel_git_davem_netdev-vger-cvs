@@ -374,7 +374,9 @@ kdev_t boot_dev;
 void __init
 pmac_init2(void)
 {
+#ifdef CONFIG_NVRAM  
 	pmac_nvram_init();
+#endif	
 #ifdef CONFIG_PMAC_PBOOK	
 	media_bay_init();
 #endif	
