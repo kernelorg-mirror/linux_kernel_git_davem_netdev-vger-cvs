@@ -324,14 +324,26 @@ extern __inline__ pte_t * pte_offset(pmd_t *dir, unsigned long address)
 
 #ifndef __SMP__
 extern struct pgtable_cache_struct {
+#if PTRS_PER_PGD != PTRS_PER_PTE
 	unsigned long *pgd_cache;
+#endif
 	unsigned long *pte_cache;
 	unsigned long pgtable_cache_sz;
 } quicklists;
-#define pgd_quicklist (quicklists.pgd_cache)
+
 #define pmd_quicklist ((unsigned long *)0)
 #define pte_quicklist (quicklists.pte_cache)
+
+#if PTRS_PER_PGD == PTRS_PER_PTE
+#define pgd_quicklist ((unsigned long *)0)
+#define pgd2_quicklist pte_quicklist
+#else
+#define pgd_quicklist (quicklists.pgd_cache)
+#define pgd2_quicklist pgd_quicklist
+#endif
+
 #define pgtable_cache_size (quicklists.pgtable_cache_sz)
+
 #else
 #error Pgtable caches have to be per-CPU, so that no locking is needed.
 #endif
@@ -343,8 +355,8 @@ extern __inline__ pgd_t *get_pgd_fast(void)
 {
 	unsigned long *ret;
 
-	if((ret = pgd_quicklist) != NULL) {
-		pgd_quicklist = (unsigned long *)(*ret);
+	if((ret = pgd2_quicklist) != NULL) {
+		pgd2_quicklist = (unsigned long *)(*ret);
 		ret[0] = ret[1];
 		pgtable_cache_size--;
 	} else
@@ -354,14 +366,16 @@ extern __inline__ pgd_t *get_pgd_fast(void)
 
 extern __inline__ void free_pgd_fast(pgd_t *pgd)
 {
-	*(unsigned long *)pgd = (unsigned long) pgd_quicklist;
-	pgd_quicklist = (unsigned long *) pgd;
+	*(unsigned long *)pgd = (unsigned long) pgd2_quicklist;
+	pgd2_quicklist = (unsigned long *) pgd;
 	pgtable_cache_size++;
 }
 
 extern __inline__ void free_pgd_slow(pgd_t *pgd)
 {
+#if PTRS_PER_PGD != PTRS_PER_PTE
 	kfree(pgd);
+#endif
 }
 
 extern pte_t *get_pte_slow(pmd_t *pmd, unsigned long address_preadjusted);

@@ -37,9 +37,6 @@ void __bad_pte(pmd_t *pmd)
 
 pgd_t *get_pgd_slow(void)
 {
-	/*
-	 * need to get a 16k page for level 1
-	 */
 	pgd_t *pgd = (pgd_t *) kmalloc(PTRS_PER_PGD * BYTES_PER_PTR, GFP_KERNEL);
 	if (pgd)
 		memzero (pgd, PTRS_PER_PGD * BYTES_PER_PTR);

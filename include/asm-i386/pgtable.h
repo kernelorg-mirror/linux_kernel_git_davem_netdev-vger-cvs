@@ -374,7 +374,7 @@ extern inline pmd_t * pmd_offset(pgd_t * dir, unsigned long address)
  * if any.
  */
 
-#define pgd_quicklist (current_cpu_data.pgd_quick)
+#define pgd_quicklist ((unsigned long *)0)
 #define pmd_quicklist ((unsigned long *)0)
 #define pte_quicklist (current_cpu_data.pte_quick)
 #define pgtable_cache_size (current_cpu_data.pgtable_cache_sz)
@@ -383,27 +383,26 @@ extern inline pmd_t * pmd_offset(pgd_t * dir, unsigned long address)
 
 extern __inline__ pgd_t *get_pgd_fast(void)
 {
-        unsigned long *ret;
+	unsigned long *ret;
 
-        if((ret = pgd_quicklist) != NULL) {
-                pgd_quicklist = (unsigned long *)(*ret);
-                ret[0] = ret[1];
-                pgtable_cache_size--;
-        } else
-                ret = (unsigned long *)get_pgd_slow();
-        return (pgd_t *)ret;
+	if((ret = pte_quicklist) != NULL) {
+		pte_quicklist = (unsigned long *)(*ret);
+		ret[0] = ret[1];
+		pgtable_cache_size--;
+	} else
+		ret = (unsigned long *)get_pgd_slow();
+	return (pgd_t *)ret;
 }
 
 extern __inline__ void free_pgd_fast(pgd_t *pgd)
 {
-        *(unsigned long *)pgd = (unsigned long) pgd_quicklist;
-        pgd_quicklist = (unsigned long *) pgd;
-        pgtable_cache_size++;
+	*(unsigned long *)pgd = (unsigned long) pte_quicklist;
+	pte_quicklist = (unsigned long *) pgd;
+	pgtable_cache_size++;
 }
 
 extern __inline__ void free_pgd_slow(pgd_t *pgd)
 {
-	free_page((unsigned long)pgd);
 }
 
 extern pte_t *get_pte_slow(pmd_t *pmd, unsigned long address_preadjusted);
@@ -411,21 +410,21 @@ extern pte_t *get_pte_kernel_slow(pmd_t *pmd, unsigned long address_preadjusted)
 
 extern __inline__ pte_t *get_pte_fast(void)
 {
-        unsigned long *ret;
+	unsigned long *ret;
 
-        if((ret = (unsigned long *)pte_quicklist) != NULL) {
-                pte_quicklist = (unsigned long *)(*ret);
-                ret[0] = ret[1];
-                pgtable_cache_size--;
-        }
-        return (pte_t *)ret;
+	if((ret = (unsigned long *)pte_quicklist) != NULL) {
+		pte_quicklist = (unsigned long *)(*ret);
+		ret[0] = ret[1];
+		pgtable_cache_size--;
+	}
+	return (pte_t *)ret;
 }
 
 extern __inline__ void free_pte_fast(pte_t *pte)
 {
-        *(unsigned long *)pte = (unsigned long) pte_quicklist;
-        pte_quicklist = (unsigned long *) pte;
-        pgtable_cache_size++;
+	*(unsigned long *)pte = (unsigned long) pte_quicklist;
+	pte_quicklist = (unsigned long *) pte;
+	pgtable_cache_size++;
 }
 
 extern __inline__ void free_pte_slow(pte_t *pte)

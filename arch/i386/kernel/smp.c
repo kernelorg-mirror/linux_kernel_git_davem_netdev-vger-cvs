@@ -586,7 +586,6 @@ __initfunc(void smp_store_cpu_info(int id))
 	struct cpuinfo_x86 *c=&cpu_data[id];
 
 	*c = boot_cpu_data;
-	c->pgd_quick = 0;
 	c->pte_quick = 0;
 	c->pgtable_cache_sz = 0;
 	identify_cpu(c);
