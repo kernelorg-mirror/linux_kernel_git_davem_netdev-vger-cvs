@@ -136,7 +136,7 @@ static inline unsigned long thread_saved_pc(struct thread_struct *t)
 int _Processor;
 
 /* Allocation and freeing of basic task resources. */
-#define alloc_task_struct()	kmalloc(sizeof(struct task_struct))
+#define alloc_task_struct()	kmalloc(sizeof(struct task_struct), GFP_KERNEL)
 #define free_task_struct(p)	kfree(p)
 
 #ifdef KERNEL_STACK_BUFFER
