@@ -1064,7 +1064,8 @@ static int sr_packet(struct cdrom_device_info *cdi, struct cdrom_generic_command
 	SCpnt->cmd_len = 0;
 	SCpnt->request.sem = &sem;
 	spin_lock_irqsave(&io_request_lock, flags);
-	scsi_do_cmd (SCpnt, (void *)cgc->cmd, (void *)cgc->buffer, cgc->buflen,
+	scsi_do_cmd (SCpnt, (void *)cgc->cmd, (void *)cgc->buffer,
+                     ((int)cgc->buflen < 0 ? -((int)cgc->buflen) : cgc->buflen),
 		     sr_init_done, SR_TIMEOUT, MAX_RETRIES);
 	spin_unlock_irqrestore(&io_request_lock, flags);
 	down(&sem);
