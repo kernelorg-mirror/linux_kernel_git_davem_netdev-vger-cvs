@@ -1,4 +1,4 @@
-# $Id: config.in,v 1.27 1997/10/18 07:17:16 cort Exp $
+# $Id: config.in,v 1.28 1997/10/28 00:59:06 davem Exp $
 # For a description of the syntax of this configuration file,
 # see the Configure script.
 #
@@ -7,7 +7,6 @@ mainmenu_name "Linux/PowerPC Kernel Configuration"
 mainmenu_option next_comment
 comment 'Platform support'
 define_bool CONFIG_PPC y
-
 if [ "`uname`" != "Linux" -o "`uname -m`" != "ppc" ]; then
   define_bool CONFIG_CROSSCOMPILE y
 else
@@ -75,20 +74,26 @@ endmenu
 
 source drivers/pnp/Config.in
 source drivers/block/Config.in
+source drivers.new/Config.in
+
+if [ "$CONFIG_NET" = "y" ]; then
+  source net/Config.in
+fi
 
 mainmenu_option next_comment
 comment 'SCSI support'
+
 tristate 'SCSI support' CONFIG_SCSI
+
 if [ "$CONFIG_SCSI" != "n" ]; then
   source drivers/scsi/Config.in
 fi
 endmenu
 
-
 if [ "$CONFIG_NET" = "y" ]; then
   mainmenu_option next_comment
   comment 'Network device support'
-  source net/Config.in
+
   bool 'Network device support' CONFIG_NETDEVICES
   if [ "$CONFIG_NETDEVICES" = "y" ]; then
     source drivers/net/Config.in
@@ -96,9 +101,9 @@ if [ "$CONFIG_NET" = "y" ]; then
   endmenu
 fi
 
-
 mainmenu_option next_comment
 comment 'ISDN subsystem'
+
 tristate 'ISDN support' CONFIG_ISDN
 if [ "$CONFIG_ISDN" != "n" ]; then
   source drivers/isdn/Config.in
@@ -107,6 +112,7 @@ endmenu
 
 mainmenu_option next_comment
 comment 'CD-ROM drivers (not for SCSI or IDE/ATAPI drives)'
+
 bool 'Support non-SCSI/IDE/ATAPI CDROM drives' CONFIG_CD_NO_IDESCSI
 if [ "$CONFIG_CD_NO_IDESCSI" != "n" ]; then
   source drivers/cdrom/Config.in
@@ -115,24 +121,15 @@ endmenu
 
 source fs/Config.in
 
-source fs/nls/Config.in
+#source fs/nls/Config.in
 
 source drivers/char/Config.in
 
 mainmenu_option next_comment
 comment 'Sound'
+
 tristate 'Sound card support' CONFIG_SOUND
 if [ "$CONFIG_SOUND" != "n" ]; then
   source drivers/sound/Config.in
 fi
 endmenu
-
-#mainmenu_option next_comment
-#comment 'Kernel hacking'
-#bool 'Debug kmalloc/kfree' CONFIG_DEBUG_MALLOC
-#bool 'Kernel profiling support' CONFIG_PROFILE
-#if [ "$CONFIG_PROFILE" = "y" ]; then
-#  int ' Profile shift count' CONFIG_PROFILE_SHIFT 2
-#fi
-#endmenu
-
