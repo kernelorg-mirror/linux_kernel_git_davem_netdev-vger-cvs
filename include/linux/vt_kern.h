@@ -31,6 +31,8 @@ void (*kd_mksound)(unsigned int hz, unsigned int ticks);
 
 /* console.c */
 
+struct console_font_op;
+
 int vc_allocate(unsigned int console, int init);
 int vc_cons_allocated(unsigned int console);
 int vc_resize(unsigned int lines, unsigned int cols,
@@ -45,8 +47,7 @@ void vesa_powerdown(void);
 void reset_palette(int currcons);
 void set_palette(void);
 void do_blank_screen(int nopowersave);
-int con_set_font(char * fontmap, int w, int h, int chars);
-int con_get_font(char * fontmap, int *w, int *h, int *chars);
+int con_font_op(int currcons, struct console_font_op *op);
 int con_set_cmap(unsigned char *cmap);
 int con_get_cmap(unsigned char *cmap);
 void scrollback(int);
@@ -72,7 +73,6 @@ void con_set_default_unimap(void);
 
 /* vt.c */
 
-extern unsigned int video_mode_512ch;
 extern unsigned int video_font_height;
 extern unsigned int default_font_height;
 extern unsigned int video_scan_lines;

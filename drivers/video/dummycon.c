@@ -15,7 +15,6 @@
 
 /*
  *  Dummy console driver
- *
  */
 
 #ifdef __sparc__
@@ -64,8 +63,7 @@ struct consw dummy_con = {
     (void *)dummycon_dummy,	/* con_bmove */
     (void *)dummycon_dummy,	/* con_switch */
     (void *)dummycon_dummy,	/* con_blank */
-    (void *)dummycon_dummy,	/* con_get_font */
-    (void *)dummycon_dummy,	/* con_set_font */
+    (void *)dummycon_dummy,	/* con_font_op */
     (void *)dummycon_dummy,	/* con_set_palette */
     (void *)dummycon_dummy,	/* con_scrolldelta */
     NULL,			/* con_set_origin */

@@ -61,7 +61,6 @@ struct vt_struct *vt_cons[MAX_NR_CONSOLES];
 asmlinkage int sys_ioperm(unsigned long from, unsigned long num, int on);
 #endif
 
-unsigned int video_mode_512ch;
 unsigned int video_font_height;
 unsigned int default_font_height;
 unsigned int video_scan_lines;
@@ -377,26 +376,37 @@ static inline int
 do_fontx_ioctl(int cmd, struct consolefontdesc *user_cfd, int perm)
 {
 	struct consolefontdesc cfdarg;
+	struct console_font_op op;
 	int i;
 
 	if (copy_from_user(&cfdarg, user_cfd, sizeof(struct consolefontdesc))) 
 		return -EFAULT;
-	if (vt_cons[fg_console]->vc_mode != KD_TEXT)
-		return -EINVAL;
  	
 	switch (cmd) {
 	case PIO_FONTX:
 		if (!perm)
 			return -EPERM;
-		return con_set_font(cfdarg.chardata, 8, cfdarg.charheight, cfdarg.charcount);
+		op.op = KD_FONT_OP_SET;
+		op.flags = 0;
+		op.width = 8;
+		op.height = cfdarg.charheight;
+		op.charcount = cfdarg.charcount;
+		op.data = cfdarg.chardata;
+		return con_font_op(fg_console, &op);
 	case GIO_FONTX: {
-		int w, h;
-		int c= cfdarg.charcount;
 		if (!cfdarg.chardata)
 			return 0;
-		i = con_get_font(cfdarg.chardata, &w, &h, &c);
+		op.op = KD_FONT_OP_GET;
+		op.flags = 0;
+		op.width = 8;
+		op.height = cfdarg.charheight;
+		op.charcount = cfdarg.charcount;
+		op.data = cfdarg.chardata;
+		i = con_font_op(fg_console, &op);
 		if (i)
 			return i;
+		cfdarg.charheight = op.height;
+		cfdarg.charcount = op.charcount;
 		if (copy_to_user(user_cfd, &cfdarg, sizeof(struct consolefontdesc)))
 			return -EFAULT;
 		return 0;
@@ -936,14 +946,28 @@ int vt_ioctl(struct tty_struct *tty, struct file * file,
 		return 0;
   	}
 
-	case PIO_FONT:
+	case PIO_FONT: {
+		struct console_font_op op;
 		if (!perm)
 			return -EPERM;
-		return con_set_font((char *)arg, 8, 0, 256);
+		op.op = KD_FONT_OP_SET;
+		op.flags = KD_FONT_FLAG_DONT_RECALC;	/* Compatibility */
+		op.width = 8;
+		op.height = 0;
+		op.charcount = 256;
+		op.data = (char *) arg;
+		return con_font_op(fg_console, &op);
+	}
 
 	case GIO_FONT: {
-		int w, h, s=256;
-		return con_get_font((char *)arg, &w, &h, &s);
+		struct console_font_op op;
+		op.op = KD_FONT_OP_GET;
+		op.flags = 0;
+		op.width = 8;
+		op.height = 32;
+		op.charcount = 256;
+		op.data = (char *) arg;
+		return con_font_op(fg_console, &op);
 	}
 
 	case PIO_CMAP:
@@ -968,12 +992,29 @@ int vt_ioctl(struct tty_struct *tty, struct file * file,
 		   font is not saved. */
 		return -ENOSYS;
 #else
-
-		i = con_set_font(NULL, 0, 0, 0);	/* Set font to default */
+		{
+		struct console_font_op op;
+		op.op = KD_FONT_SET_DEFAULT;
+		op.data = NULL;
+		i = con_font_op(fg_console, &op);
 		if (i) return i;
 		con_set_default_unimap();
 		return 0;
+		}
 #endif
+	}
+
+	case KDFONTOP: {
+		struct console_font_op op;
+		if (copy_from_user(&op, (void *) arg, sizeof(op)))
+			return -EFAULT;
+		if (!perm && op.op != KD_FONT_OP_GET)
+			return -EPERM;
+		i = con_font_op(console, &op);
+		if (i) return i;
+		if (copy_to_user((void *) arg, &op, sizeof(op)))
+			return -EFAULT;
+		return 0;
 	}
 
 	case PIO_SCRNMAP:

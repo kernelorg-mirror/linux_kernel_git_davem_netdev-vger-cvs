@@ -167,8 +167,7 @@ static void fbcon_bmove(struct vc_data *conp, int sy, int sx, int dy, int dx,
 			int height, int width);
 static int fbcon_switch(struct vc_data *conp);
 static int fbcon_blank(struct vc_data *conp, int blank);
-static int fbcon_get_font(struct vc_data *conp, int *w, int *h, char *data);
-static int fbcon_set_font(struct vc_data *conp, int w, int h, char *data);
+static int fbcon_font_op(struct vc_data *conp, struct console_font_op *op);
 static int fbcon_set_palette(struct vc_data *conp, unsigned char *table);
 static int fbcon_scrolldelta(struct vc_data *conp, int lines);
 
@@ -1145,21 +1144,17 @@ static int fbcon_blank(struct vc_data *conp, int blank)
 }
 
 
-static int fbcon_get_font(struct vc_data *conp, int *w, int *h, char *data)
+static int fbcon_get_font(int unit, struct console_font_op *op)
 {
-    int unit = conp->vc_num;
     struct display *p = &fb_display[unit];
-    int i, j, size, alloc;
+    char *data = op->data;
+    int i, j;
 
-    size = (p->fontwidth+7)/8 * p->fontheight * 256;
-    alloc = (*w+7)/8 * *h * 256;
-    *w = p->fontwidth;
-    *h = p->fontheight;
-
-    if (alloc < size)
-	/* allocation length not sufficient */
-	return -ENAMETOOLONG;
-
+    if (p->fontwidth != 8)		/* FIXME: Implement for wide fonts */
+        return -EINVAL;
+    op->width = p->fontwidth;
+    op->height = p->fontheight;
+    op->charcount = 256;
     for (i = 0; i < 256; i++)
 	for (j = 0; j < p->fontheight; j++)
 	    data[i*32+j] = p->fontdata[i*p->fontheight+j];
@@ -1170,85 +1165,30 @@ static int fbcon_get_font(struct vc_data *conp, int *w, int *h, char *data)
 #define REFCOUNT(fd)	(((int *)(fd))[-1])
 #define FNTSIZE(fd)	(((int *)(fd))[-2])
 
-static int fbcon_set_font(struct vc_data *conp, int w, int h, char *data)
+static int fbcon_do_set_font(int unit, struct console_font_op *op, u8 *data, int userfont)
 {
-    int unit = conp->vc_num;
     struct display *p = &fb_display[unit];
-    int i, j, size, userspace = 1, resize;
-    char *old_data = NULL, *new_data;
+    int resize;
+    int w = op->width;
+    int h = op->height;
+    char *old_data = NULL;
 
-    if (w < 0)
-	w = p->fontwidth;
-    if (h < 0)
-	h = p->fontheight;
-
-    if (w == 0) {
-	/* engage predefined font, name in 'data' */
-	unsigned short width, height;
-	data[MAX_FONT_NAME] = 0;
-
-	if (!findsoftfont( data, &width, &height, (u8 **)&data ))
-	    return -ENOENT;
-	w = width; h = height;
-	userspace = 0;
-    } else if (w == 1) {
-	/* copy font from some other console in 'h'*/
-	struct display *op;
-
-	if (h < 0 || !vc_cons_allocated( h ))
-	    return -ENOTTY;
-	if (h == unit)
-	    return 0; /* nothing to do */
-	op = &fb_display[h];
-	if (op->fontdata == p->fontdata)
-	    return 0; /* already the same font... */
-
-	resize = (op->fontwidth != p->fontwidth) ||
-		 (op->fontheight != p->fontheight);
-	if (p->userfont)
-	    old_data = p->fontdata;
-	p->fontdata = op->fontdata;
-	w = p->fontwidth = op->fontwidth;
-	h = p->fontheight = op->fontheight;
-	p->fontwidthlog = op->fontwidthlog;
-	p->fontheightlog = op->fontheightlog;
-	if ((p->userfont = op->userfont))
-	    REFCOUNT(p->fontdata)++;	/* increment usage counter */
-	goto activate;
-    }
-
-    if (!fontwidthvalid(p,w))
-	/* Currently only fontwidth == 8 supported */
+    if (!fontwidthvalid(p,w)) {
+        if (userfont)
+	    kfree(data);
 	return -ENXIO;
+    }
 
     resize = (w != p->fontwidth) || (h != p->fontheight);
-    size = (w+7)/8 * h * 256;
-
     if (p->userfont)
-	old_data = p->fontdata;
-
-    if (userspace) {
-	if (!(new_data = kmalloc( 2*sizeof(int)+size, GFP_USER )))
-	    return -ENOMEM;
-	new_data += 2*sizeof(int);
-	FNTSIZE(new_data) = size;
-	REFCOUNT(new_data) = 1; /* usage counter */
-
-	for (i = 0; i < 256; i++)
-	    for (j = 0; j < h; j++)
-		new_data[i*h+j] = data[i*32+j];
-
-	p->fontdata = new_data;
-	p->userfont = 1;
-    } else {
-	p->fontdata = data;
-	p->userfont = 0;
-    }
+        old_data = p->fontdata;
+    p->fontdata = data;
+    if ((p->userfont = userfont))
+        REFCOUNT(data)++;
     p->fontwidth = w;
     p->fontheight = h;
     fbcon_font_widths(p);
 
-activate:
     if (resize) {
 	/* reset wrap/pan */
 	p->var.xoffset = p->var.yoffset = p->yscroll = 0;
@@ -1267,6 +1207,80 @@ activate:
 	kfree( old_data - 2*sizeof(int) );
 
     return 0;
+}
+
+static int fbcon_copy_font(int unit, struct console_font_op *op)
+{
+    struct display *od, *p = &fb_display[unit];
+    int h = op->height;
+
+    if (h < 0 || !vc_cons_allocated( h ))
+        return -ENOTTY;
+    if (h == unit)
+        return 0; /* nothing to do */
+    od = &fb_display[h];
+    if (od->fontdata == p->fontdata)
+        return 0; /* already the same font... */
+    return fbcon_do_set_font(unit, op, od->fontdata, od->userfont);
+}
+
+static int fbcon_set_font(int unit, struct console_font_op *op)
+{
+    int w = op->width;
+    int h = op->height;
+    int size = (w+7)/8 * h * 256;
+    int i, j;
+    u8 *new_data, *data = op->data;
+
+    if (w != 8 || op->charcount != 256)
+        return -EINVAL;
+       
+    if (!(new_data = kmalloc( 2*sizeof(int)+size, GFP_USER )))
+        return -ENOMEM;
+    new_data += 2*sizeof(int);
+    FNTSIZE(new_data) = size;
+    REFCOUNT(new_data) = 0; /* usage counter */
+    for (i = 0; i < 256; i++)
+	for (j = 0; j < h; j++)
+	    new_data[i*h+j] = data[i*32+j];
+    return fbcon_do_set_font(unit, op, new_data, 1);
+}
+
+static int fbcon_set_def_font(int unit, struct console_font_op *op)
+{
+    char name[MAX_FONT_NAME];
+    u8 *data;
+    unsigned short w, h;
+
+    if (!op->data)
+	return -ENOENT;
+    else if (strncpy_from_user(name, op->data, MAX_FONT_NAME-1) < 0)
+	return -EFAULT;
+    name[MAX_FONT_NAME-1] = 0;
+    if (!findsoftfont(data, &w, &h, &data))
+	return -ENOENT;
+    op->width = w;
+    op->height = h;
+    op->charcount = 256;
+    return fbcon_do_set_font(unit, op, data, 0);
+}
+
+static int fbcon_font_op(struct vc_data *conp, struct console_font_op *op)
+{
+    int unit = conp->vc_num;
+
+    switch (op->op) {
+	case KD_FONT_OP_SET:
+	    return fbcon_set_font(unit, op);
+	case KD_FONT_OP_GET:
+	    return fbcon_get_font(unit, op);
+	case KD_FONT_OP_SET_DEFAULT:
+	    return fbcon_set_def_font(unit, op);
+	case KD_FONT_OP_COPY:
+	    return fbcon_copy_font(unit, op);
+	default:
+	    return -ENOSYS;
+    }
 }
 
 static u16 palette_red[16];
@@ -1626,8 +1640,7 @@ struct consw fb_con = {
     con_bmove: 		fbcon_bmove,
     con_switch: 	fbcon_switch,
     con_blank: 		fbcon_blank,
-    con_get_font: 	fbcon_get_font,
-    con_set_font: 	fbcon_set_font,
+    con_font_op:	fbcon_font_op,
     con_set_palette: 	fbcon_set_palette,
     con_scrolldelta: 	fbcon_scrolldelta,
     con_set_origin: 	NULL,

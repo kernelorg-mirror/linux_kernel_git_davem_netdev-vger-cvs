@@ -144,8 +144,6 @@ static void con_flush_chars(struct tty_struct *tty);
 
 static int printable = 0;		/* Is console ready for printing? */
 
-static unsigned short console_charmask = 0x0ff;
-
 int do_poke_blanked_console = 0;
 int console_blanked = 0;
 
@@ -384,14 +382,6 @@ void complement_pos(int currcons, int offset)
 			sw->con_putc(vc_cons[currcons].d, new, oldy, oldx);
 		}
 	}
-}
-
-/* used by selection - convert a screen word to a glyph number */
-int scrw2glyph(unsigned short scr_word)
-{
-	return ( video_mode_512ch )
-		? ((scr_word & 0x0800) >> 3) + (scr_word & 0x00ff)
-		: scr_word & 0x00ff;
 }
 
 static void insert_char(int currcons, unsigned int nr)
@@ -1714,6 +1704,7 @@ static int do_con_write(struct tty_struct * tty, int from_user,
 	unsigned int currcons;
 	unsigned long draw_from = 0, draw_to = 0;
 	struct vt_struct *vt = (struct vt_struct *)tty->driver_data;
+	u16 himask, charmask;
 
 #if CONFIG_AP1000
         ap_write(1,buf,count);
@@ -1736,6 +1727,9 @@ static int do_con_write(struct tty_struct * tty, int from_user,
 		if (verify_area(VERIFY_READ, buf, count))
 			return 0; /* ?? are error codes legal here ?? */
 	}
+
+	himask = hi_font_mask;
+	charmask = himask ? 0x1ff : 0xff;
 
 	/* undraw cursor first */
 	if (DO_UPDATE)
@@ -1826,7 +1820,7 @@ static int do_con_write(struct tty_struct * tty, int from_user,
                                 /* Bad hash table -- hope for the best */
                                 tc = c;
                         }
-			if (tc & ~console_charmask)
+			if (tc & ~charmask)
                                 continue; /* Conversion failed */
 
 			if (need_wrap || decim)
@@ -1837,11 +1831,10 @@ static int do_con_write(struct tty_struct * tty, int from_user,
 			}
 			if (decim)
 				insert_char(currcons, 1);
-			scr_writew(c = video_mode_512ch ?
-			   ((attr & 0xf7) << 8) + ((tc & 0x100) << 3) +
-			   (tc & 0x0ff) : (attr << 8) + tc,
-			   (unsigned short *) pos);
-
+			scr_writew(himask ?
+				     ((attr & ~himask) << 8) + ((tc & 0x100) ? himask : 0) + (tc & 0xff) :
+				     (attr << 8) + tc,
+				   (u16 *) pos);
 			if (DO_UPDATE && draw_x < 0) {
 				draw_x = x;
 				draw_from = pos;
@@ -2569,75 +2562,62 @@ void reset_palette (int currcons)
  *  /Jes
  */
 
-#define cmapsz 8192
+#define max_font_size 8192
 
-int con_set_font (char *arg, int w, int h, int chars)
+int con_font_op(int currcons, struct console_font_op *op)
 {
-	int ch512;
-	int i = -EINVAL;
-	int s = cmapsz;
-	char *charmap;
+	int rc = -EINVAL;
+	int size, set;
+	u8 *temp;
+	struct console_font_op old_op;
 
-	if (vt_cons[fg_console]->vc_mode != KD_TEXT)
+	if (vt_cons[currcons]->vc_mode != KD_TEXT)
 		goto quit;
-	if (w != 8 || h < 0 || h >= 32)
-		goto quit;
-	if (chars == 256)
-		ch512 = 0;
-	else if (chars == 512) {
-		ch512 = 1;
-		s += s;
+	memcpy(&old_op, &op, sizeof(op));
+	if (op->op == KD_FONT_OP_SET) {
+		if (!op->height) {		/* Need to guess font height [compat] */
+			int h, i;
+			u8 *charmap = op->data;
+			for (h = 32; h > 0; h--)
+				for (i = 0; i < op->charcount; i++)
+					if (charmap[32*i+h-1])
+						goto nonzero;
+			goto quit;
+		nonzero:
+			op->height = h;
+		}
+		if (op->width > 32 || op->height > 32)
+			goto quit;
+		size = (op->width+7)/8 * 32 * op->charcount;
+		if (size > max_font_size)
+			return -ENOSPC;
+		set = 1;
+	} else if (op->op == KD_FONT_OP_GET) {
+		size = max_font_size;
+		set = 0;
 	} else
-		goto quit;
-	s = ch512 ? 2*cmapsz : cmapsz;
-	charmap = kmalloc(s, GFP_USER);
-	if (!charmap)
+		return sw->con_font_op(vc_cons[currcons].d, op);
+	temp = kmalloc(size, GFP_KERNEL);
+	if (!temp)
 		return -ENOMEM;
-	i = -EFAULT;
-	if (copy_from_user(charmap, arg, s))
-		goto done;
-	if (!h) {			/* No height given, try guessing */
-		for (h = 32; h > 0; h--)
-			for (i = 0; i < chars; i++)
-				if (charmap[32*i+h-1])
-					goto nonzero;
-		return -EINVAL;		/* Empty fonts not allowed */
+	if (set && copy_from_user(temp, op->data, size)) {
+		rc = -EFAULT;
+		goto quit2;
 	}
-	nonzero:
-	i = conswitchp->con_set_font(vc_cons[fg_console].d, w, h, charmap);
-	if ( !i ) {
-		hashtable_contents_valid = 0;
-		video_mode_512ch = ch512;
-		console_charmask = ch512 ? 0x1ff : 0x0ff;
+	op->data = temp;
+	rc = sw->con_font_op(vc_cons[currcons].d, op);
+	op->data = old_op.data;
+	if (!rc && !set) {
+		int c = (op->width+7)/8 * 32 * op->charcount;
+		if (op->width > old_op.width ||
+		    op->height > old_op.height ||
+		    op->charcount > old_op.charcount)
+			rc = -ENOSPC;
+		else if (copy_to_user(old_op.data, op->data, c))
+			rc = -EFAULT;
 	}
-done:
-	kfree(charmap);
-quit:
-	return i;
-}
-
-int con_get_font (char *arg, int *w, int *h, int *chars)
-{
-	int num = video_mode_512ch ? 512 : 256;
-	char *charmap;
-	int s = video_mode_512ch ? 2*cmapsz : cmapsz;
-	int i;
-
-	if (num < *chars)
-		return -ENOSPC;
-	if (vt_cons[fg_console]->vc_mode != KD_TEXT)
-		return -EINVAL;
-	*chars = num;
-	*w = 8;
-	charmap = kmalloc(s, GFP_USER);
-	if (!charmap)
-		return -ENOMEM;
-	memset(charmap, 0, s);
-	i = conswitchp->con_get_font(vc_cons[fg_console].d, w, h, charmap);
-	if (!i && copy_to_user(arg, charmap, s))
-		i = -EINVAL;
-	kfree(charmap);
-	return i;
+quit2:	kfree_s(temp, size);
+quit:	return rc;
 }
 
 /*
@@ -2645,9 +2625,14 @@ int con_get_font (char *arg, int *w, int *h, int *chars)
  */
 
 /* used by selection */
-unsigned short screen_word(int currcons, int offset, int viewed)
+u16 screen_glyph(int currcons, int offset)
 {
-	return scr_readw(screenpos(currcons, offset, viewed));
+	u16 w = scr_readw(screenpos(currcons, offset, 1));
+	u16 c = w & 0xff;
+
+	if (w & hi_font_mask)
+		c |= 0x100;
+	return c;
 }
 
 /* used by vcs - note the word offset */

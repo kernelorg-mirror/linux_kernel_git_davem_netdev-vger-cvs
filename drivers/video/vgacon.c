@@ -33,12 +33,6 @@
  *  more details.
  */
 
-/* KNOWN PROBLEMS/TO DO ========================================FIXME======== *
- *
- *	- Cursor shape fixes
- *
- * KNOWN PROBLEMS/TO DO ==================================================== */
-
 
 #include <linux/types.h>
 #include <linux/sched.h>
@@ -85,8 +79,7 @@ static void vgacon_deinit(struct vc_data *c);
 static void vgacon_cursor(struct vc_data *c, int mode);
 static int vgacon_switch(struct vc_data *c);
 static int vgacon_blank(struct vc_data *c, int blank);
-static int vgacon_get_font(struct vc_data *c, int *w, int *h, char *data);
-static int vgacon_set_font(struct vc_data *c, int w, int h, char *data);
+static int vgacon_font_op(struct vc_data *c, struct console_font_op *op);
 static int vgacon_set_palette(struct vc_data *c, unsigned char *table);
 static int vgacon_scrolldelta(struct vc_data *c, int lines);
 static int vgacon_set_origin(struct vc_data *c);
@@ -112,6 +105,8 @@ static unsigned char   vga_font_is_default = 1;
 static int	       vga_vesa_blanked;
 static int	       vga_palette_blanked;
 static int	       vga_is_gfx;
+static int	       vga_512_chars;
+static int	       vga_video_font_height;
 
 
 void no_scroll(char *str, int *ints)
@@ -281,7 +276,7 @@ __initfunc(static const char *vgacon_startup(void))
 	    || vga_video_type == VIDEO_TYPE_EGAM) {
 		vga_hardscroll_enabled = vga_hardscroll_user_enable;
 		vga_default_font_height = ORIG_VIDEO_POINTS;
-		video_font_height = ORIG_VIDEO_POINTS;
+		vga_video_font_height = video_font_height = ORIG_VIDEO_POINTS;
 		/* This may be suboptimal but is a safe bet - go with it */
 		video_scan_lines =
 			video_font_height * vga_video_num_lines;
@@ -583,6 +578,8 @@ static int vgacon_blank(struct vc_data *c, int blank)
  * (sizif@botik.yaroslavl.su).
  */
 
+#ifdef CAN_LOAD_EGA_FONTS
+
 #define colourmap 0xa0000
 /* Pauline Middelink <middelin@polyware.iaf.nl> reports that we
    should use 0xA0000 for the bwmap as well.. */
@@ -590,11 +587,8 @@ static int vgacon_blank(struct vc_data *c, int blank)
 #define cmapsz 8192
 
 static int
-vgacon_font_op(char *arg, int set)
+vgacon_do_font_op(char *arg, int set, int ch512)
 {
-#ifdef CAN_LOAD_EGA_FONTS
-	int ch512 = video_mode_512ch;
-	static int ch512enabled = 0;
 	int i;
 	char *charmap;
 	int beg;
@@ -611,8 +605,7 @@ vgacon_font_op(char *arg, int set)
 	} else if (vga_video_type == VIDEO_TYPE_EGAM) {
 		charmap = (char *)VGA_MAP_MEM(blackwmap);
 		beg = 0x0a;
-	} else
-		return -EINVAL;
+	}
 	
 #ifdef BROKEN_GRAPHICS_PROGRAMS
 	/*
@@ -706,8 +699,14 @@ vgacon_font_op(char *arg, int set)
 	outb_p( beg, gr_port_val );     /* map starts at b800:0 or b000:0 */
 
 	/* if 512 char mode is already enabled don't re-enable it. */
-	if ((set)&&(ch512!=ch512enabled)) {	/* attribute controller */
-		ch512enabled=ch512;
+	if ((set)&&(ch512!=vga_512_chars)) {	/* attribute controller */
+		int i;
+		for(i=0; i<MAX_NR_CONSOLES; i++) {
+			struct vc_data *c = vc_cons[i].d;
+			if (c && c->vc_sw == &vga_con)
+				c->vc_hi_font_mask = ch512 ? 0x0800 : 0;
+		}
+		vga_512_chars=ch512;
 		/* 256-char: enable intensity bit
 		   512-char: disable intensity bit */
 		inb_p( video_port_status );	/* clear address flip-flop */
@@ -721,9 +720,6 @@ vgacon_font_op(char *arg, int set)
 	sti();
 
 	return 0;
-#else
-	return -EINVAL;
-#endif
 }
 
 /*
@@ -735,14 +731,10 @@ vgacon_adjust_height(unsigned fontheight)
 	int rows, maxscan;
 	unsigned char ovr, vde, fsr, curs, cure;
 
-	if (fontheight > 32 || (vga_video_type != VIDEO_TYPE_VGAC &&
-	    vga_video_type != VIDEO_TYPE_EGAC && vga_video_type != VIDEO_TYPE_EGAM))
-		return -EINVAL;
-
-	if (fontheight == video_font_height)
+	if (fontheight == vga_video_font_height)
 		return 0;
 
-	video_font_height = fontheight;
+	vga_video_font_height = video_font_height = fontheight;
 
 	rows = video_scan_lines/fontheight;	/* Number of video rows we end up with */
 	maxscan = rows*fontheight - 1;		/* Scan lines to actually display-1 */
@@ -793,23 +785,37 @@ vgacon_adjust_height(unsigned fontheight)
 	return 0;
 }
 
-static int vgacon_get_font(struct vc_data *c, int *w, int *h, char *data)
-{
-	*w = 8;
-	*h = video_font_height;
-	return vgacon_font_op(data, 0);
-}
-
-static int vgacon_set_font(struct vc_data *c, int w, int h, char *data)
+static int vgacon_font_op(struct vc_data *c, struct console_font_op *op)
 {
 	int rc;
-	if (w != 8 || h > 32)
+
+	if (vga_video_type < VIDEO_TYPE_EGAM)
 		return -EINVAL;
-	rc = vgacon_font_op(data, 1);
-	if (!rc)
-		rc = vgacon_adjust_height(h);
+
+	if (op->op == KD_FONT_OP_SET) {
+		if (op->width != 8 || (op->charcount != 256 && op->charcount != 512))
+			return -EINVAL;
+		rc = vgacon_do_font_op(op->data, 1, op->charcount == 512);
+		if (!rc && !(op->flags & KD_FONT_FLAG_DONT_RECALC))
+			rc = vgacon_adjust_height(op->height);
+	} else if (op->op == KD_FONT_OP_GET) {
+		op->width = 8;
+		op->height = vga_video_font_height;
+		op->charcount = vga_512_chars ? 512 : 256;
+		rc = vgacon_do_font_op(op->data, 0, 0);
+	} else
+		rc = -ENOSYS;
 	return rc;
 }
+
+#else
+
+static int vgacon_font_op(struct vc_data *c, struct console_font_op *op)
+{
+	return -ENOSYS;
+}
+
+#endif
 
 static int vgacon_scrolldelta(struct vc_data *c, int lines)
 {
@@ -865,7 +871,6 @@ static int vgacon_scroll(struct vc_data *c, int t, int b, int dir, int lines)
 	if (c->vc_origin != c->vc_visible_origin)
 		vgacon_scrolldelta(c, 0);
 
-	/* FIXME: Handle scrolling down or by more lines? */
 	if (!vga_hardscroll_enabled || lines >= c->vc_rows/2)
 		return 0;
 
@@ -922,8 +927,7 @@ struct consw vga_con = {
 	DUMMY,				/* con_bmove */
 	vgacon_switch,
 	vgacon_blank,
-	vgacon_get_font,
-	vgacon_set_font,
+	vgacon_font_op,
 	vgacon_set_palette,
 	vgacon_scrolldelta,
 	vgacon_set_origin,

@@ -1,4 +1,4 @@
-/* $Id: promcon.c,v 1.4 1998/07/17 04:41:42 ecd Exp $
+/* $Id: promcon.c,v 1.5 1998/07/19 09:59:15 ecd Exp $
  * Console driver utilizing PROM sun terminal emulation
  *
  * Copyright (C) 1998  Eddie C. Dost  (ecd@skynet.be)
@@ -385,17 +385,11 @@ promcon_cursor(struct vc_data *conp, int mode)
 }
 
 static int
-promcon_get_font(struct vc_data *conp, int *w, int *h, char *data)
+promcon_font_op(struct vc_data *conp, struct console_font_op *op)
 {
 	return -ENOSYS;
 }
         
-static int
-promcon_set_font(struct vc_data *conp, int w, int h, char *data)
-{
-	return -ENOSYS;
-}
-
 static int
 promcon_blank(struct vc_data *conp, int blank)
 {
@@ -512,8 +506,7 @@ struct consw prom_con = {
 	con_bmove:		promcon_bmove,
 	con_switch:		promcon_switch,
 	con_blank:		promcon_blank,
-	con_get_font:		promcon_get_font,
-	con_set_font:		promcon_set_font,
+	con_font_op:		promcon_font_op,
 	con_set_palette:	DUMMY,
 	con_scrolldelta:	DUMMY,
 	con_set_origin:		NULL,
