@@ -36,10 +36,10 @@ L_OBJS += sk_g16.o
 endif
 
 ifeq ($(CONFIG_NET_IPIP),y)
-L_OBJS += tunnel.o
+L_OBJS += new_tunnel.o
 else
   ifeq ($(CONFIG_NET_IPIP),m)
-  M_OBJS += tunnel.o
+  M_OBJS += new_tunnel.o
   endif
 endif
 
@@ -230,6 +230,14 @@ else
   endif
 endif
 
+ifeq ($(CONFIG_VORTEX),y)
+L_OBJS += 3c59x.o
+else
+  ifeq ($(CONFIG_VORTEX),m)
+  M_OBJS += 3c59x.o
+  endif
+endif
+
 ifeq ($(CONFIG_EEXPRESS),y)
 L_OBJS += eexpress.o
 else
@@ -356,10 +364,10 @@ endif
 # If anything built-in uses slhc, then build it into the kernel also.
 # If not, but a module uses it, build as a module.
 ifdef CONFIG_SLHC_BUILTIN
-L_OBJS += slhc.o
+LX_OBJS += slhc.o
 else
   ifdef CONFIG_SLHC_MODULE
-  M_OBJS += slhc.o
+  MX_OBJS += slhc.o
   endif
 endif
 

@@ -33,7 +33,7 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- * Version: $Id: quota.h,v 1.8 1995/03/11 11:43:07 mvw Exp mvw $
+ * Version: $Id: quota.h,v 1.1 1996/01/03 03:09:03 davem Exp $
  */
 
 #ifndef _LINUX_QUOTA_
@@ -69,6 +69,8 @@
 #define MAXQUOTAS 2
 #define USRQUOTA  0		/* element used for user quotas */
 #define GRPQUOTA  1		/* element used for group quotas */
+
+#include <linux/mount.h>
 
 /*
  * Definitions for the default names of the quotas files.
@@ -192,8 +194,6 @@ struct dquot {
 /*
  * declaration of quota_function calls in kernel.
  */
-int quota_off (kdev_t dev, short type);
-int sync_dquots (kdev_t dev, short type);
 
 extern void dquot_initialize(struct inode *inode, short type);
 extern void dquot_drop(struct inode *inode);

@@ -73,16 +73,9 @@ extern unsigned long video_mem_term;
  * TGA is *not* a character/attribute cell device; font bitmaps must be rendered
  * to the screen pixels.
  *
- * The "unsigned short * addr" is *ALWAYS* a kernel virtual address, either
- * of the VC's backing store, or the "shadow screen" memory where the screen
- * contents are kept, as the TGA frame buffer is *not* char/attr cells.
- *
- * The "(unsigned long) addr < video_mem_term" tests for an Alpha kernel
- *  virtual address less than the end of the "shadow scrren" memory. This
- *  indicates we really want to write to the screen, so, we do... :-)
- *
- * NOTE: we must guarantee that video_mem_term is less than *any* VC's backing
- * store; to do that, we must allocate it earlier than any VC's are done.
+ * We must test for an Alpha kernel virtual address that falls within
+ *  the "shadow screen" memory. This condition indicates we really want 
+ *  to write to the screen, so, we do... :-)
  *
  * NOTE also: there's only *TWO* operations: to put/get a character/attribute.
  *  All the others needed by VGA support go away, as Not Applicable for TGA.
@@ -90,11 +83,12 @@ extern unsigned long video_mem_term;
 static inline void scr_writew(unsigned short val, unsigned short * addr)
 {
         /*
-        * always deposit the char/attr, then see if it was to "screen" mem.
+         * always deposit the char/attr, then see if it was to "screen" mem.
 	 * if so, then render the char/attr onto the real screen.
-        */
+         */
         *addr = val;
-        if ((unsigned long)addr < video_mem_term) {
+        if ((unsigned long)addr < video_mem_term &&
+	    (unsigned long)addr >= video_mem_base) {
                 tga_blitc(val, (unsigned long) addr);
         }
 }
@@ -114,12 +108,13 @@ static inline void scr_writew(unsigned short val, unsigned short * addr)
 {
         int different; 
         /*
-        * always deposit the char/attr, then see if it was to "screen" mem.
+         * always deposit the char/attr, then see if it was to "screen" mem.
 	 * if so, then render the char/attr onto the real screen.
-        */
+         */
 	different = (*addr != val);
         *addr = val;
-        if ((unsigned long)addr < video_mem_term) {
+        if ((unsigned long)addr < video_mem_term &&
+	    (unsigned long)addr >= video_mem_base) {
 	        if (different)
 	                sun_blitc(val, (unsigned long) addr);
         }

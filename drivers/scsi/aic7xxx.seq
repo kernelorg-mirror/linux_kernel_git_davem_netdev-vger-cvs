@@ -25,7 +25,7 @@
 # optimizations provided by Justin T. Gibbs (gibbs@FreeBSD.org)
 ##-M#########################################################################
 
-VERSION AIC7XXX_SEQ_VER "$Id: aic7xxx.seq,v 2.3 1995/11/10 10:51:22 deang Exp $"
+VERSION AIC7XXX_SEQ_VER "$Id: aic7xxx.seq,v 1.2 1995/11/13 13:55:37 davem Exp $"
 
 SCBMASK		= 0xff
 
@@ -136,9 +136,9 @@ CMDCMPLT	= 0x02				# Command Complete
 SEND_REJECT	= 0x11				# sending a message reject
 NO_IDENT	= 0x21				# no IDENTIFY after reconnect
 NO_MATCH	= 0x31				# no cmd match for reconnect
-MSG_SDTR	= 0x41				# SDTR message recieved
-MSG_WDTR	= 0x51				# WDTR message recieved
-MSG_REJECT	= 0x61				# Reject message recieved
+MSG_SDTR	= 0x41				# SDTR message received
+MSG_WDTR	= 0x51				# WDTR message received
+MSG_REJECT	= 0x61				# Reject message received
 BAD_STATUS	= 0x71				# Bad status from target
 RESIDUAL	= 0x81				# Residual byte count != 0
 ABORT_TAG	= 0x91				# Sent an ABORT_TAG message
@@ -913,166 +913,134 @@ bcopy_3:
 	mov	DINDIR,SINDIR
 	mov	DINDIR,SINDIR
 	mov	DINDIR,SINDIR	ret
+#endif
 	
-bcopy_7_dfdat:
-	mov	DINDIR,DFDAT
-	mov	DINDIR,DFDAT
-bcopy_5_dfdat:
-	mov	DINDIR,DFDAT
-bcopy_4_dfdat:
-	mov	DINDIR,DFDAT
-bcopy_3_dfdat:
-	mov	DINDIR,DFDAT
-	mov	DINDIR,DFDAT
-	mov	DINDIR,DFDAT	ret
-
-#  Locking the driver out, build a one-byte message passed in SINDEX
-#  if there is no active message already.  SINDEX is returned intact.
-#
+/*
+ * Locking the driver out, build a one-byte message passed in SINDEX
+ * if there is no active message already.  SINDEX is returned intact.
+ */
 mk_mesg:
-	mvi	SEQCTL,0x50			# PAUSEDIS|FASTMODE
-	test	FLAGS,ACTIVE_MSG jnz mk_mesg1	# active message?
-
-	or	FLAGS,ACTIVE_MSG		# if not, there is now
-	mvi	MSG_LEN,1			# length = 1
-	mov	MSG_START+0,SINDEX		# 1-byte message
+	mvi	SEQCTL,0x50			/* PAUSEDIS|FASTMODE */
+	test	MSG_LEN,0xff	jz mk_mesg1	/* Should always succeed */
+	
+	/*
+	 * Hmmm.  For some reason the mesg buffer is in use.
+	 * Tell the driver.  It should look at SINDEX to find
+	 * out what we wanted to use the buffer for and resolve
+	 * the conflict.
+	 */
+	mvi	SEQCTL,0x10			/* !PAUSEDIS|FASTMODE */
+	mvi	INTSTAT,MSG_BUFFER_BUSY
 
 mk_mesg1:
-	mvi	SEQCTL,0x10	ret		# !PAUSEDIS|FASTMODE
+	mvi	MSG_LEN,1		/* length = 1 */
+	mov	MSG0,SINDEX		/* 1-byte message */
+	mvi	SEQCTL,0x10	ret	/* !PAUSEDIS|FASTMODE */
 
-#  Carefully read data in Automatic PIO mode.  I first tried this using
-#  Manual PIO mode, but it gave me continual underrun errors, probably
-#  indicating that I did something wrong, but I feel more secure leaving
-#  Automatic PIO on all the time.
-#
-#  According to Adaptec's documentation, an ACK is not sent on input from
-#  the target until SCSIDATL is read from.  So we wait until SCSIDATL is
-#  latched (the usual way), then read the data byte directly off the bus
-#  using SCSIBUSL.  When we have pulled the ATN line, or we just want to
-#  acknowledge the byte, then we do a dummy read from SCISDATL.  The SCSI
-#  spec guarantees that the target will hold the data byte on the bus until
-#  we send our ACK.
-#
-#  The assumption here is that these are called in a particular sequence,
-#  and that REQ is already set when inb_first is called.  inb_{first,next}
-#  use the same calling convention as inb.
-#
-inb_first:
-	clr	STCNT+2
-	clr	STCNT+1
-	mov	DINDEX,SINDEX
-	mov	DINDIR,SCSIBUSL	ret		# read byte directly from bus
+/*
+ * Functions to read data in Automatic PIO mode.
+ *
+ * According to Adaptec's documentation, an ACK is not sent on input from
+ * the target until SCSIDATL is read from.  So we wait until SCSIDATL is
+ * latched (the usual way), then read the data byte directly off the bus
+ * using SCSIBUSL.  When we have pulled the ATN line, or we just want to
+ * acknowledge the byte, then we do a dummy read from SCISDATL.  The SCSI
+ * spec guarantees that the target will hold the data byte on the bus until
+ * we send our ACK.
+ *
+ * The assumption here is that these are called in a particular sequence,
+ * and that REQ is already set when inb_first is called.  inb_{first,next}
+ * use the same calling convention as inb.
+ */
 
 inb_next:
-	mov	DINDEX,SINDEX			# save SINDEX
-
-        mvi     STCNT+0,1			# xfer one byte
-	mov	NONE,SCSIDATL			# dummy read from latch to ACK
-inb_next1:
-	test	SSTAT0,0x4	jz inb_next1	# SDONE
-inb_next2:
-	test	SSTAT0,0x2	jz inb_next2	# SPIORDY - wait for next byte
-	mov	DINDIR,SCSIBUSL	ret		# read byte directly from bus
-
+	or	CLRSINT0, CLRSPIORDY
+	mov	NONE,SCSIDATL			/*dummy read from latch to ACK*/
+inb_next_wait:
+	test	SSTAT1,PHASEMIS	jnz mesgin_phasemis
+	test	SSTAT0,SPIORDY	jz inb_next_wait /* wait for next byte */
+inb_first:
+	mov	DINDEX,SINDEX
+	mov	DINDIR,SCSIBUSL	ret		/*read byte directly from bus*/
 inb_last:
-	mvi	STCNT+0,1			# ACK with dummy read
-	mov	NONE,SCSIDATL
-inb_last1:
-	test	SSTAT0,0x4	jz inb_last1	# wait for completion
-	ret
+	mov	NONE,SCSIDATL ret		/*dummy read from latch to ACK*/
 
-#  DMA data transfer.  HADDR and HCNT must be loaded first, and
-#  SINDEX should contain the value to load DFCNTRL with - 0x3d for
-#  host->scsi, or 0x39 for scsi->host.  The SCSI channel is cleared
-#  during initialization.
-#
+mesgin_phasemis:
+/*
+ * We expected to receive another byte, but the target changed phase
+ */
+	mvi	INTSTAT, MSGIN_PHASEMIS
+	jmp	ITloop
+
+/*
+ * DMA data transfer.  HADDR and HCNT must be loaded first, and
+ * SINDEX should contain the value to load DFCNTRL with - 0x3d for
+ * host->scsi, or 0x39 for scsi->host.  The SCSI channel is cleared
+ * during initialization.
+ */
 dma:
 	mov	DFCNTRL,SINDEX
 dma1:
-	test	SSTAT0,0x1	jnz dma3	# DMADONE
-	test	SSTAT1,0x10	jz dma1		# PHASEMIS, ie. underrun
+	test	SSTAT0,DMADONE	jnz dma3
+	test	SSTAT1,PHASEMIS	jz dma1		/* ie. underrun */
 
-#  We will be "done" DMAing when the transfer count goes to zero, or
-#  the target changes the phase (in light of this, it makes sense that
-#  the DMA circuitry doesn't ACK when PHASEMIS is active).  If we are
-#  doing a SCSI->Host transfer, the data FIFO should be flushed auto-
-#  magically on STCNT=0 or a phase change, so just wait for FIFO empty
-#  status.
-#
+/*
+ * We will be "done" DMAing when the transfer count goes to zero, or
+ * the target changes the phase (in light of this, it makes sense that
+ * the DMA circuitry doesn't ACK when PHASEMIS is active).  If we are
+ * doing a SCSI->Host transfer, the data FIFO should be flushed auto-
+ * magically on STCNT=0 or a phase change, so just wait for FIFO empty
+ * status.
+ */
 dma3:
-	test	SINDEX,0x4	jnz dma5	# DIRECTION
+	test	SINDEX,DIRECTION	jnz dma5
 dma4:
-	test	DFSTATUS,0x1	jz dma4		# !FIFOEMP
+	test	DFSTATUS,FIFOEMP	jz dma4
 
-#  Now shut the DMA enables off and make sure that the DMA enables are 
-#  actually off first lest we get an ILLSADDR.
-#
+/*
+ * Now shut the DMA enables off and make sure that the DMA enables are 
+ * actually off first lest we get an ILLSADDR.
+ */
 dma5:
-	and	DFCNTRL, 0x40, SINDEX		# disable DMA, but maintain
-						# WIDEODD
+	/* disable DMA, but maintain WIDEODD */
+	and	DFCNTRL,WIDEODD
 dma6:
-	test	DFCNTRL,0x38	jnz dma6	# SCSIENACK|SDMAENACK|HDMAENACK
+	test	DFCNTRL,0x38	jnz dma6  /* SCSIENACK|SDMAENACK|HDMAENACK */
 
 	ret
 
-dma_finish:
-	test	DFSTATUS,0x8	jz dma_finish	# HDONE
-
-	clr	DFCNTRL				# disable DMA
-dma_finish2:
-	test	DFCNTRL,0x8	jnz dma_finish2	# HDMAENACK
-	ret
-
-#  Common SCSI initialization for selection and reselection.  Expects
-#  the target SCSI ID to be in the upper four bits of SINDEX, and A's
-#  contents are stomped on return.
-#
+/*
+ * Common SCSI initialization for selection and reselection.  Expects
+ * the target SCSI ID to be in the upper four bits of SINDEX, and A's
+ * contents are stomped on return.
+ */
 initialize_scsiid:
-	and	SINDEX,0xf0		# Get target ID
+	and	SINDEX,0xf0		/* Get target ID */
 	and	A,0x0f,SCSIID
 	or	SINDEX,A
 	mov	SCSIID,SINDEX ret
 
-initialize_for_target:
-#  Turn on Automatic PIO mode now, before we expect to see a REQ
-#  from the target.  It shouldn't hurt anything to leave it on.  Set
-#  CLRCHN here before the target has entered a data transfer mode -
-#  with synchronous SCSI, if you do it later, you blow away some
-#  data in the SCSI FIFO that the target has already sent to you.
-#
-	clr	SIGSTATE 
-
-	or	SXFRCTL0,0x8a			# DFON|SPIOEN|CLRCHN
-
-#  Make sure that the system knows we have not been through a DATA
-#  phase.
-	and	FLAGS, 0xfb			# !DPHASE
-
-#  Initialize SCSIRATE with the appropriate value for this target.
-#
-	call	ndx_dtr
-	mov	SCSIRATE,SINDIR	ret
-
-#  Assert that if we've been reselected, then we've seen an IDENTIFY
-#  message.
-#
+/*
+ * Assert that if we've been reselected, then we've seen an IDENTIFY
+ * message.
+ */
 assert:
-	test	FLAGS,RESELECTED	jz return	# reselected?
-	test	FLAGS,IDENTIFY_SEEN	jnz return	# seen IDENTIFY?
+	test	FLAGS,RESELECTED	jz return	/* reselected? */
+	test	FLAGS,IDENTIFY_SEEN	jnz return	/* seen IDENTIFY? */
 
-	mvi	INTSTAT,NO_IDENT 	ret	# no - cause a kernel panic
+	mvi	INTSTAT,NO_IDENT 	ret	/* no - cause a kernel panic */
 
-#  Locate the SCB matching the target ID/channel/lun in SAVED_TCL and switch 
-#  the SCB to it.  Have the kernel print a warning message if it can't be 
-#  found, and generate an ABORT message to the target.  SINDEX should be
-#  cleared on call.
-#
+/*
+ * Locate the SCB matching the target ID/channel/lun in SAVED_TCL and switch 
+ * the SCB to it.  Have the kernel print a warning message if it can't be 
+ * found, and generate an ABORT message to the target.  SINDEX should be
+ * cleared on call.
+ */
 findSCB:
 	mov	A,SAVED_TCL
-	mov	SCBPTR,SINDEX			# switch to new SCB
-	cmp	SCBARRAY+1,A	jne findSCB1	# target ID/channel/lun match?
-	test	SCBARRAY+0,DISCONNECTED	jz findSCB1 # should be disconnected
-	test	SCBARRAY+0,TAG_ENB jnz get_tag
+	mov	SCBPTR,SINDEX			/* switch to new SCB */
+	cmp	SCB_TCL,A	jne findSCB1 /* target ID/channel/lun match? */
+	test	SCB_CONTROL,DISCONNECTED jz findSCB1 /*should be disconnected*/
 	ret
 
 findSCB1:
@@ -1080,130 +1048,135 @@ findSCB1:
 	mov	A,SCBCOUNT
 	cmp	SINDEX,A	jne findSCB
 
-	mvi	INTSTAT,NO_MATCH		# not found - signal kernel
-	mvi	0x6		call mk_mesg	# ABORT message
+	mvi	INTSTAT,NO_MATCH		/* not found - signal kernel */
+	mvi	MSG_ABORT	call mk_mesg	/* ABORT message */
 
-	or	SINDEX,0x10,SIGSTATE		# assert ATNO
-	call	scsisig
-	ret
+	or	SCSISIGO,ATNO	ret		/* assert ATNO */
 
-#  Make a working copy of the scatter-gather parameters from the SCB.
-#
+/*
+ * Make a working copy of the scatter-gather parameters from the SCB.
+ */
 sg_scb2ram:
-	mvi	DINDEX,HADDR
-	mvi	SCBARRAY+19	call bcopy_7
+	mov	HADDR0, SCB_DATAPTR0
+	mov	HADDR1, SCB_DATAPTR1
+	mov	HADDR2, SCB_DATAPTR2
+	mov	HADDR3, SCB_DATAPTR3
+	mov	HCNT0, SCB_DATACNT0
+	mov	HCNT1, SCB_DATACNT1
+	mov	HCNT2, SCB_DATACNT2
 
-	mvi	DINDEX,STCNT
-	mvi	SCBARRAY+23	call bcopy_3
+	mov	STCNT0, HCNT0
+	mov	STCNT1, HCNT1
+	mov	STCNT2, HCNT2
 
-	mov	SG_COUNT,SCBARRAY+2
+	mov	SG_COUNT,SCB_SGCOUNT
 
-	mvi	DINDEX,SG_NEXT
-	mvi	SCBARRAY+3	call bcopy_4
-	ret
+	mov	SG_NEXT0, SCB_SGPTR0
+	mov	SG_NEXT1, SCB_SGPTR1
+	mov	SG_NEXT2, SCB_SGPTR2
+	mov	SG_NEXT3, SCB_SGPTR3 ret
 
-#  Copying RAM values back to SCB, for Save Data Pointers message, but
-#  only if we've actually been into a data phase to change them.  This
-#  protects against bogus data in scratch ram and the residual counts
-#  since they are only initialized when we go into data_in or data_out.
-#
+/*
+ * Copying RAM values back to SCB, for Save Data Pointers message, but
+ * only if we've actually been into a data phase to change them.  This
+ * protects against bogus data in scratch ram and the residual counts
+ * since they are only initialized when we go into data_in or data_out.
+ */
 sg_ram2scb:
 	test	FLAGS, DPHASE	jz return
-	mov	SCBARRAY+2,SG_COUNT
+	mov	SCB_SGCOUNT,SG_COUNT
 
-	mvi	DINDEX,SCBARRAY+3
-	mvi	SG_NEXT		call bcopy_4
+	mov	SCB_SGPTR0,SG_NEXT0
+	mov	SCB_SGPTR1,SG_NEXT1
+	mov	SCB_SGPTR2,SG_NEXT2
+	mov	SCB_SGPTR3,SG_NEXT3
 	
-	mvi	DINDEX,SCBARRAY+19
-	mvi	SHADDR	call bcopy_4
+	mov	SCB_DATAPTR0,SHADDR0
+	mov	SCB_DATAPTR1,SHADDR1
+	mov	SCB_DATAPTR2,SHADDR2
+	mov	SCB_DATAPTR3,SHADDR3
 
-# Use the residual number since STCNT is corrupted by any message transfer
-	mvi	SCBARRAY+15	call bcopy_3
-	ret
+/*
+ * Use the residual number since STCNT is corrupted by any message transfer
+ */
+	mov	SCB_DATACNT0,SCB_RESID_DCNT0
+	mov	SCB_DATACNT1,SCB_RESID_DCNT1
+	mov	SCB_DATACNT2,SCB_RESID_DCNT2 ret
 
-#  Add the array base SYNCNEG to the target offset (the target address
-#  is in SCSIID), and return the result in SINDEX.  The accumulator
-#  contains the 3->8 decoding of the target ID on return.
-#
+/*
+ * Add the array base TARG_SCRATCH to the target offset (the target address
+ * is in SCSIID), and return the result in SINDEX.  The accumulator
+ * contains the 3->8 decoding of the target ID on return.
+ */
 ndx_dtr:
 	shr	A,SCSIID,4
-	test	SBLKCTL,0x08	jz ndx_dtr_2
-	or	A,0x08		# Channel B entries add 8
+	test	SBLKCTL,SELBUSB	jz ndx_dtr_2
+	or	A,0x08		/* Channel B entries add 8 */
 ndx_dtr_2:
-	add	SINDEX,SYNCNEG,A
+	add	SINDEX,TARG_SCRATCH,A ret
 
-	and	FUNCTION1,0x70,SCSIID		# 3-bit target address decode
-	mov	A,FUNCTION1	ret
-
-#  If we need to negotiate transfer parameters, build the WDTR or SDTR message
-#  starting at the address passed in SINDEX.  DINDEX is modified on return.
-#  The SCSI-II spec requires that Wide negotiation occur first and you can
-#  only negotiat one or the other at a time otherwise in the event of a message
-#  reject, you wouldn't be able to tell which message was the culpret.
-#
+/*
+ * If we need to negotiate transfer parameters, build the WDTR or SDTR message
+ * starting at the address passed in SINDEX.  DINDEX is modified on return.
+ * The SCSI-II spec requires that Wide negotiation occur first and you can
+ * only negotiat one or the other at a time otherwise in the event of a message
+ * reject, you wouldn't be able to tell which message was the culpret.
+ */
 mk_dtr:
-	test	SCBARRAY+0,0x90 jz return	# NEEDWDTR|NEEDSDTR
-	test	SCBARRAY+0,NEEDWDTR jnz  mk_wdtr_16bit
-	or	FLAGS, MAX_OFFSET	# Force an offset of 15 or 8 if WIDE
+	test	SCB_CONTROL,NEEDWDTR jnz  mk_wdtr_16bit
+	or	FLAGS, MAXOFFSET	/* Force an offset of 15 or 8 if WIDE */
 
 mk_sdtr:
-	mvi	DINDIR,1			# extended message
-	mvi	DINDIR,3			# extended message length = 3
-	mvi	DINDIR,1			# SDTR code
+	mvi	DINDIR,1		/* extended message */
+	mvi	DINDIR,3		/* extended message length = 3 */
+	mvi	DINDIR,1		/* SDTR code */
 	call	sdtr_to_rate
-	mov	DINDIR,RETURN_1			# REQ/ACK transfer period
-	test	FLAGS, MAX_OFFSET jnz mk_sdtr_max_offset
-	and	DINDIR,0x0f,SINDIR		# Sync Offset
+	mov	DINDIR,RETURN_1		/* REQ/ACK transfer period */
+	test	FLAGS, MAXOFFSET jnz mk_sdtr_max_offset
+	and	DINDIR,0x0f,SINDIR	/* Sync Offset */
 
 mk_sdtr_done:
-	add	MSG_LEN,-MSG_START+0,DINDEX ret	# update message length
+	add	MSG_LEN,COMP_MSG0,DINDEX ret	/* update message length */
 
 mk_sdtr_max_offset:
-# We're initiating sync negotiation, so request the max offset we can (15 or 8)
-	xor	FLAGS, MAX_OFFSET
-	test	SCSIRATE, 0x80	jnz wmax_offset	# Talking to a WIDE device?
+/*
+ * We're initiating sync negotiation, so request the max offset we can (15 or 8)
+ */
+	xor	FLAGS, MAXOFFSET
+
+	/* Talking to a WIDE device? */
+	test	SCSIRATE, WIDEXFER	jnz wmax_offset	
 	mvi	DINDIR, MAX_OFFSET_8BIT
 	jmp	mk_sdtr_done
 
 wmax_offset:
-	mvi	DINDIR, MAX_OFFSET_WIDE
+	mvi	DINDIR, MAX_OFFSET_16BIT
 	jmp	mk_sdtr_done
 
 mk_wdtr_16bit:
 	mvi	ARG_1,BUS_16_BIT
 mk_wdtr:
-	mvi	DINDIR,1			# extended message
-	mvi	DINDIR,2			# extended message length = 2
-	mvi	DINDIR,3			# WDTR code
-	mov	DINDIR,ARG_1			# bus width
+	mvi	DINDIR,1		/* extended message */
+	mvi	DINDIR,2		/* extended message length = 2 */
+	mvi	DINDIR,3		/* WDTR code */
+	mov	DINDIR,ARG_1		/* bus width */
 
-	add	MSG_LEN,-MSG_START+0,DINDEX ret	# update message length
+	add	MSG_LEN,COMP_MSG0,DINDEX ret	/* update message length */
 	
-#  Set SCSI bus control signal state.  This also saves the last-written
-#  value into a location where the higher-level driver can read it - if
-#  it has to send an ABORT or RESET message, then it needs to know this
-#  so it can assert ATN without upsetting SCSISIGO.  The new value is
-#  expected in SINDEX.  Change the actual state last to avoid contention
-#  from the driver.
-#
-scsisig:
-	mov	SIGSTATE,SINDEX
-	mov	SCSISIGO,SINDEX	ret
-
 sdtr_to_rate:
-	call	ndx_dtr				# index scratch space for target
+	call	ndx_dtr			/* index scratch space for target */
 	shr	A,SINDIR,0x4
-	dec	SINDEX				#Preserve SINDEX
+	dec	SINDEX			/* Preserve SINDEX */
 	and	A,0x7
 	clr	RETURN_1
 sdtr_to_rate_loop:
 	test	A,0x0f	jz sdtr_to_rate_done
-	add	RETURN_1,0x18
+	add	RETURN_1,0x19
 	dec	A	
 	jmp	sdtr_to_rate_loop
 sdtr_to_rate_done:
 	shr	RETURN_1,0x2
-	add	RETURN_1,0x18
+	add	RETURN_1,0x19
 	test	SXFRCTL0,ULTRAEN jz return
 	shr	RETURN_1,0x1
 return:

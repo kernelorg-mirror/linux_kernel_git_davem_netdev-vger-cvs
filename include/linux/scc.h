@@ -1,4 +1,4 @@
-/* $Id: scc.h,v 1.15 1995/11/16 20:19:26 jreuter Exp jreuter $ */
+/* $Id: scc.h,v 1.2 1996/01/03 03:54:29 davem Exp $ */
 
 #ifndef	_SCC_H
 #define	_SCC_H
@@ -185,7 +185,7 @@ struct scc_stat {
 };
 
 
-struct scc_modem{
+struct scc_modem {
 	long speed;		/* Line speed, bps */
 	char clocksrc;		/* 0 = DPLL, 1 = external, 2 = divider */
 	char nrz;		/* NRZ instead of NRZI */	

@@ -41,6 +41,10 @@
 
 #include "hosts.h"
 
+#ifdef CONFIG_SCSI_ADVANSYS
+#include "advansys.h"
+#endif
+
 #ifdef CONFIG_SCSI_AHA152X
 #include "aha152x.h"
 #endif
@@ -121,6 +125,10 @@
 #include "NCR53c406a.h"
 #endif
 
+#ifdef CONFIG_SCSI_AM53C974
+#include "AM53C974.h"
+#endif
+
 #ifdef CONFIG_SCSI_SUNESP
 #include "esp.h"
 #endif
@@ -130,7 +138,7 @@
 #endif
 
 /*
-static const char RCSid[] = "$Header: /usr/src/linux/kernel/blk_drv/scsi/RCS/hosts.c,v 1.3 1993/09/24 12:21:00 drew Exp drew $";
+static const char RCSid[] = "$Header: /vger/u4/cvs/linux/drivers/scsi/hosts.c,v 1.7 1996/01/14 07:01:23 davem Exp $";
 */
 
 /*
@@ -162,6 +170,9 @@ Scsi_Host_Template * scsi_hosts = NULL;
 
 static Scsi_Host_Template builtin_scsi_hosts[] =
 {
+#ifdef CONFIG_SCSI_ADVANSYS
+	ADVANSYS,
+#endif
 /* BusLogic must come before aha1542.c */
 #ifdef CONFIG_SCSI_BUSLOGIC
     BUSLOGIC,
@@ -222,6 +233,9 @@ static Scsi_Host_Template builtin_scsi_hosts[] =
 #endif
 #ifdef CONFIG_SCSI_EATA
     EATA,
+#endif
+#ifdef CONFIG_SCSI_AM53C974
+    AM53C974,
 #endif
 #ifdef CONFIG_SCSI_SUNESP
     SCSI_SPARC_ESP,

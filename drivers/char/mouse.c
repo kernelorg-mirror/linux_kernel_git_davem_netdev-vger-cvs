@@ -14,6 +14,9 @@
  * of the mouse drivers, as they are now completely independent. Linus.
  *
  * Support for loadable modules. 8-Sep-95 Philip Blundell <pjb27@cam.ac.uk>
+ *
+ * Fixed a failing symbol register to free the device registration
+ *		Alan Cox <alan@lxorguk.ukuu.org.uk> 21-Jan-96
  */
 
 #include <linux/module.h>
@@ -105,6 +108,14 @@ void cleanup_module(void)
 
 #endif
 
+static struct symbol_table mouse_syms = {
+/* Should this be surrounded with "#ifdef CONFIG_MODULES" ? */
+#include <linux/symtab_begin.h>
+	X(mouse_register),
+	X(mouse_deregister),
+#include <linux/symtab_end.h>
+};
+
 int mouse_init(void)
 {
 #ifndef MODULE
@@ -130,6 +141,12 @@ int mouse_init(void)
 	if (register_chrdev(MOUSE_MAJOR,"mouse",&mouse_fops)) {
 	  printk("unable to get major %d for mouse devices\n",
 		 MOUSE_MAJOR);
+		return -EIO;
+	}
+
+	if(register_symtab(&mouse_syms)!=0)
+	{
+		unregister_chrdev(MOUSE_MAJOR, "mouse");
 		return -EIO;
 	}
 	return 0;

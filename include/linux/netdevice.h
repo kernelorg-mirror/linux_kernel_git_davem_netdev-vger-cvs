@@ -34,13 +34,17 @@
 #define MAX_ADDR_LEN	7
 #ifndef CONFIG_AX25
 #ifndef CONFIG_TR
+#ifndef CONFIG_NET_IPIP
 #define MAX_HEADER	32		/* We really need about 18 worst case .. so 32 is aligned */
 #else
+#define MAX_HEADER	48		/* We need to allow for having tunnel headers */
+#endif  /* IPIP */
+#else
 #define MAX_HEADER	48		/* Token Ring header needs 40 bytes ... 48 is aligned */ 
-#endif
+#endif /* TR */
 #else
 #define MAX_HEADER	96		/* AX.25 + NetROM */
-#endif
+#endif /* AX25 */
 
 #define IS_MYADDR	1		/* address is (one of) our own	*/
 #define IS_LOOPBACK	2		/* address is for LOOPBACK	*/
@@ -49,7 +53,7 @@
 #define IS_MULTICAST	5		/* Multicast IP address */
 
 /*
- *	We tag these structures with multicasts.
+ *	We tag multicasts with these structures.
  */
  
 struct dev_mc_list
@@ -63,11 +67,11 @@ struct dev_mc_list
 struct hh_cache
 {
 	struct hh_cache *hh_next;
-	unsigned long	hh_refcnt;	/* number of users */
 	void		*hh_arp;	/* Opaque pointer, used by
 					 * any address resolution module,
 					 * not only ARP.
 					 */
+	unsigned int	hh_refcnt;	/* number of users */
 	unsigned short  hh_type;	/* protocol identifier, f.e ETH_P_IP */
 	char		hh_uptodate;	/* hh_data is valid */
 	char		hh_data[16];    /* cached hardware header */
@@ -147,6 +151,7 @@ struct device
   int			 mc_count;	/* Number of installed mcasts	*/
   
   struct ip_mc_list	 *ip_mc_list;	/* IP multicast filter chain    */
+  __u32			tx_queue_len;	/* Max frames per queue allowed */
     
   /* For load balancing driver pair support */
   
@@ -155,7 +160,6 @@ struct device
   struct net_alias_info		*alias_info;	/* main dev alias info */
   struct net_alias		*my_alias;	/* alias devs */
   
-
   /* Pointer to the interface buffers. */
   struct sk_buff_head	  buffs[DEV_NUMBUFFS];
 
@@ -227,9 +231,6 @@ extern void		dev_queue_xmit(struct sk_buff *skb, struct device *dev,
 				       int pri);
 #define HAVE_NETIF_RX 1
 extern void		netif_rx(struct sk_buff *skb);
-/* The old interface to netif_rx(). */
-extern int		dev_rint(unsigned char *buff, long len, int flags,
-				 struct device * dev);
 extern void		dev_transmit(void);
 extern int		in_net_bh(void);
 extern void		net_bh(void *tmp);

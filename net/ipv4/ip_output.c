@@ -715,7 +715,7 @@ int ip_build_xmit(struct sock *sk,
 		}
 #endif
 #ifdef CONFIG_IP_ACCT
-		ip_fw_chk((void *)skb->data,dev,ip_acct_chain, IP_FW_F_ACCEPT,1);
+		ip_fw_chk(iph,dev,ip_acct_chain, IP_FW_F_ACCEPT,1);
 #endif		
 		if(dev->flags&IFF_UP)
 			dev_queue_xmit(skb,dev,sk->priority);
@@ -1040,6 +1040,7 @@ void ip_netlink_msg(unsigned long msg, __u32 daddr, __u32 gw, __u32 mask, short 
 	struct sockaddr_in *s;
 	if(skb==NULL)
 		return;
+	skb->free=1;
 	nrt=(struct netlink_rtinfo *)skb_put(skb, sizeof(struct netlink_rtinfo));
 	nrt->rtmsg_type=msg;
 	s=(struct sockaddr_in *)&nrt->rtmsg_dst;

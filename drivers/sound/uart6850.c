@@ -1,10 +1,8 @@
 /*
  * sound/uart6850.c
- *
- * Copyright by Hannu Savolainen 1993
- *
- * Mon Nov 22 22:38:35 MET 1993 marco@driq.home.usn.nl:
- *      added 6850 support, used with COVOX SoundMaster II and custom cards.
+ */
+/*
+ * Copyright by Hannu Savolainen 1993-1996
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -25,42 +23,53 @@
  * LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
- *
+ */
+#include <linux/config.h>
+
+/* Mon Nov 22 22:38:35 MET 1993 marco@driq.home.usn.nl:
+ *      added 6850 support, used with COVOX SoundMaster II and custom cards.
  */
 
 #include "sound_config.h"
 
-#ifdef CONFIGURE_SOUNDCARD
+#if defined(CONFIG_UART6850) && defined(CONFIG_MIDI)
 
-#if !defined(EXCLUDE_UART6850) && !defined(EXCLUDE_MIDI)
+static int      uart6850_base = 0x330;
 
-#define	DATAPORT   (uart6850_base)	/*
-					   * * * Midi6850 Data I/O Port on IBM
-					   *  */
-#define	COMDPORT   (uart6850_base+1)	/*
-					   * * * Midi6850 Command Port on IBM   */
-#define	STATPORT   (uart6850_base+1)	/*
-					   * * * Midi6850 Status Port on IBM   */
+#define	DATAPORT   (uart6850_base)
+#define	COMDPORT   (uart6850_base+1)
+#define	STATPORT   (uart6850_base+1)
 
-#define uart6850_status()		inb( STATPORT)
+static int 
+uart6850_status (void)
+{
+  return inb (STATPORT);
+}
 #define input_avail()		(uart6850_status()&INPUT_AVAIL)
 #define output_ready()		(uart6850_status()&OUTPUT_READY)
-#define uart6850_cmd(cmd)	outb( cmd,  COMDPORT)
-#define uart6850_read()		inb( DATAPORT)
-#define uart6850_write(byte)	outb( byte,  DATAPORT)
+static void 
+uart6850_cmd (unsigned char cmd)
+{
+  outb (cmd, COMDPORT);
+}
+static int 
+uart6850_read (void)
+{
+  return inb (DATAPORT);
+}
+static void 
+uart6850_write (unsigned char byte)
+{
+  outb (byte, DATAPORT);
+}
 
-#define	OUTPUT_READY	0x02	/*
-				   * * * Mask for Data Read Ready Bit   */
-#define	INPUT_AVAIL	0x01	/*
-				   * * * Mask for Data Send Ready Bit   */
+#define	OUTPUT_READY	0x02	/* Mask for data ready Bit */
+#define	INPUT_AVAIL	0x01	/* Mask for Data Send Ready Bit */
 
-#define	UART_RESET	0x95	/*
-				   * * * 6850 Total Reset Command   */
-#define	UART_MODE_ON	0x03	/*
-				   * * * 6850 Send/Receive UART Mode   */
+#define	UART_RESET	0x95
+#define	UART_MODE_ON	0x03
 
 static int      uart6850_opened = 0;
-static int      uart6850_base = 0x330;
 static int      uart6850_irq;
 static int      uart6850_detected = 0;
 static int      my_dev;
@@ -69,7 +78,7 @@ static int      reset_uart6850 (void);
 static void     (*midi_input_intr) (int dev, unsigned char data);
 static void     poll_uart6850 (unsigned long dummy);
 
-static sound_os_info *uart6850_osp;
+static int     *uart6850_osp;
 
 
 static struct timer_list uart6850_timer =
@@ -117,9 +126,7 @@ poll_uart6850 (unsigned long dummy)
   unsigned long   flags;
 
   if (!(uart6850_opened & OPEN_READ))
-    return;			/*
-				 * No longer required
-				 */
+    return;			/* Device has been closed */
 
   save_flags (flags);
   cli ();
@@ -150,6 +157,7 @@ uart6850_open (int dev, int mode,
       return -EBUSY;
     }
 
+  ;
   uart6850_cmd (UART_RESET);
 
   uart6850_input_loop ();
@@ -228,7 +236,7 @@ uart6850_end_read (int dev)
 }
 
 static int
-uart6850_ioctl (int dev, unsigned cmd, ioctl_arg arg)
+uart6850_ioctl (int dev, unsigned cmd, caddr_t arg)
 {
   return -EINVAL;
 }
@@ -298,7 +306,7 @@ attach_uart6850 (long mem_start, struct address_info *hw_config)
 
   restore_flags (flags);
 
-  printk (" <6850 Midi Interface>");
+  conf_printf ("6850 Midi Interface", hw_config);
 
   std_midi_synth.midi_dev = my_dev = num_midis;
   midi_devs[num_midis++] = &uart6850_operations;
@@ -338,7 +346,5 @@ unload_uart6850 (struct address_info *hw_config)
 {
   snd_release_irq (hw_config->irq);
 }
-
-#endif
 
 #endif

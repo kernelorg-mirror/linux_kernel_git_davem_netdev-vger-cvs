@@ -104,6 +104,9 @@
  
 /*
  * $Log: t128.c,v $
+ * Revision 1.2  1996/01/03 03:44:31  davem
+ * merge to 1.3.53
+ *
  * Revision 1.1.1.1  1995/10/27 00:46:33  davem
  * Linux 1.3.36 src without Sparc files
  *
@@ -112,6 +115,7 @@
 #include <asm/system.h>
 #include <linux/signal.h>
 #include <linux/sched.h>
+#include <asm/io.h>
 #include <linux/blk.h>
 #include "scsi.h"
 #include "hosts.h"

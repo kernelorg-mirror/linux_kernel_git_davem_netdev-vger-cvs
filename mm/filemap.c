@@ -41,16 +41,55 @@ struct page * page_hash_table[PAGE_HASH_SIZE];
  * Simple routines for both non-shared and shared mappings.
  */
 
-void invalidate_inode_pages(struct inode * inode, unsigned long start)
+/*
+ * Invalidate the pages of an inode, removing all pages that aren't
+ * locked down (those are sure to be up-to-date anyway, so we shouldn't
+ * invalidate them).
+ */
+void invalidate_inode_pages(struct inode * inode)
 {
-	struct page ** p = &inode->i_pages;
+	struct page ** p;
 	struct page * page;
 
+	p = &inode->i_pages;
+	while ((page = *p) != NULL) {
+		if (page->locked) {
+			p = &page->next;
+			continue;
+		}
+		inode->i_nrpages--;
+		if ((*p = page->next) != NULL)
+			(*p)->prev = page->prev;
+		page->dirty = 0;
+		page->next = NULL;
+		page->prev = NULL;
+		remove_page_from_hash_queue(page);
+		page->inode = NULL;
+		free_page(page_address(page));
+		continue;
+	}
+}
+
+/*
+ * Truncate the page cache at a set offset, removing the pages
+ * that are beyond that offset (and zeroing out partial pages).
+ */
+void truncate_inode_pages(struct inode * inode, unsigned long start)
+{
+	struct page ** p;
+	struct page * page;
+
+repeat:
+	p = &inode->i_pages;
 	while ((page = *p) != NULL) {
 		unsigned long offset = page->offset;
 
 		/* page wholly truncated - free it */
 		if (offset >= start) {
+			if (page->locked) {
+				wait_on_page(page);
+				goto repeat;
+			}
 			inode->i_nrpages--;
 			if ((*p = page->next) != NULL)
 				(*p)->prev = page->prev;
@@ -84,6 +123,8 @@ int shrink_mmap(int priority, unsigned long limit)
 	priority = (limit<<2) >> priority;
 	page = mem_map + clock;
 	while (priority-- > 0) {
+		if (page->locked)
+		    goto next;
 		/* First of all, regenerate the page's referenced bit
                    from any buffers in the page */
 		bh = buffer_pages[MAP_NR(page_address(page))];
@@ -119,6 +160,7 @@ int shrink_mmap(int priority, unsigned long limit)
 			if (bh && try_to_free_buffer(bh, &bh, 6))
 				return 1;
 		}
+next:
 		page++;
 		clock++;
 		if (clock >= limit) {
@@ -130,7 +172,7 @@ int shrink_mmap(int priority, unsigned long limit)
 }
 
 /*
- * This is called from try_to_swap_out() when we try to egt rid of some
+ * This is called from try_to_swap_out() when we try to get rid of some
  * pages..  If we're unmapping the last occurrence of this page, we also
  * free it from the page hash-queues etc, as we don't want to keep it
  * in-core unnecessarily.
@@ -156,18 +198,31 @@ unsigned long page_unuse(unsigned long page)
  */
 void update_vm_cache(struct inode * inode, unsigned long pos, const char * buf, int count)
 {
-	struct page * page;
+	unsigned long offset, len;
 
-	page = find_page(inode, pos & PAGE_MASK);
-	if (page) {
-		unsigned long addr;
+	offset = (pos & ~PAGE_MASK);
+	pos = pos & PAGE_MASK;
+	len = PAGE_SIZE - offset;
+	do {
+		struct page * page;
 
-		if (!page->uptodate)
-			sleep_on(&page->wait);
-		addr = page_address(page);
-		memcpy((void *) ((pos & ~PAGE_MASK) + addr), buf, count);
-		free_page(addr);
-	}
+		if (len > count)
+			len = count;
+		page = find_page(inode, pos);
+		if (page) {
+			unsigned long addr;
+
+			wait_on_page(page);
+			addr = page_address(page);
+			memcpy((void *) (offset + addr), buf, len);
+			free_page(addr);
+		}
+		count -= len;
+		buf += len;
+		len = PAGE_SIZE;
+		offset = 0;
+		pos += PAGE_SIZE;
+	} while (count);
 }
 
 /*
@@ -179,13 +234,15 @@ static unsigned long try_to_read_ahead(struct inode * inode, unsigned long offse
 {
 	struct page * page;
 
+	offset &= PAGE_MASK;
 	if (!page_cache) {
 		page_cache = __get_free_page(GFP_KERNEL);
 		if (!page_cache)
 			return 0;
 	}
-#ifdef readahead_makes_sense_due_to_asynchronous_reads
-	offset = (offset + PAGE_SIZE) & PAGE_MASK;
+	if (offset >= inode->i_size)
+		return page_cache;
+#if 1
 	page = find_page(inode, offset);
 	if (page) {
 		page->count--;
@@ -202,11 +259,8 @@ static unsigned long try_to_read_ahead(struct inode * inode, unsigned long offse
 	add_page_to_inode_queue(inode, page);
 	add_page_to_hash_queue(inode, page);
 
-	/* 
-	 * And start IO on it..
-	 * (this should be asynchronous, but currently isn't)
-	 */
 	inode->i_op->readpage(inode, page);
+
 	free_page(page_cache);
 	return 0;
 #else
@@ -214,17 +268,39 @@ static unsigned long try_to_read_ahead(struct inode * inode, unsigned long offse
 #endif
 }
 
+/* 
+ * Wait for IO to complete on a locked page.
+ */
+void __wait_on_page(struct page *page)
+{
+	struct wait_queue wait = { current, NULL };
+
+	page->count++;
+	add_wait_queue(&page->wait, &wait);
+repeat:
+	current->state = TASK_UNINTERRUPTIBLE;
+	if (page->locked) {
+		schedule();
+		goto repeat;
+	}
+	remove_wait_queue(&page->wait, &wait);
+	page->count--;
+	current->state = TASK_RUNNING;
+}
+
+
 /*
  * This is a generic file read routine, and uses the
  * inode->i_op->readpage() function for the actual low-level
  * stuff.
  */
+#define MAX_READAHEAD (PAGE_SIZE*4)
 int generic_file_read(struct inode * inode, struct file * filp, char * buf, int count)
 {
 	int read = 0;
 	unsigned long pos;
 	unsigned long page_cache = 0;
-
+	
 	if (count <= 0)
 		return 0;
 
@@ -278,20 +354,29 @@ int generic_file_read(struct inode * inode, struct file * filp, char * buf, int 
 		add_page_to_inode_queue(inode, page);
 		add_page_to_hash_queue(inode, page);
 
-		/* 
-		 * And start IO on it..
-		 * (this should be asynchronous, but currently isn't)
-		 */
 		inode->i_op->readpage(inode, page);
 
 found_page:
 		addr = page_address(page);
 		if (nr > count)
 			nr = count;
-		if (!page->uptodate) {
-			page_cache = try_to_read_ahead(inode, offset, page_cache);
-			if (!page->uptodate)
-				sleep_on(&page->wait);
+
+		/*
+		 * We may want to do read-ahead.. Do this only
+		 * if we're waiting for the current page to be
+		 * filled in, and if
+		 *  - we're going to read more than this page
+		 *  - if "f_reada" is set
+		 */
+		if (page->locked) {
+			if (nr < count || filp->f_reada) {
+				unsigned long ahead = 0;
+				do {
+					ahead += PAGE_SIZE;
+					page_cache = try_to_read_ahead(inode, pos + ahead, page_cache);
+				} while (ahead < MAX_READAHEAD);
+			}
+			__wait_on_page(page);
 		}
 		if (nr > inode->i_size - pos)
 			nr = inode->i_size - pos;
@@ -304,6 +389,7 @@ found_page:
 	} while (count);
 
 	filp->f_pos = pos;
+	filp->f_reada = 1;
 	if (page_cache)
 		free_page(page_cache);
 	if (!IS_RDONLY(inode)) {
@@ -315,7 +401,7 @@ found_page:
 
 /*
  * Find a cached page and wait for it to become up-to-date, return
- * the page address.
+ * the page address.  Increments the page count.
  */
 static inline unsigned long fill_page(struct inode * inode, unsigned long offset)
 {
@@ -344,8 +430,7 @@ static inline unsigned long fill_page(struct inode * inode, unsigned long offset
 	add_page_to_hash_queue(inode, page);
 	inode->i_op->readpage(inode, page);
 found_page:
-	if (!page->uptodate)
-		sleep_on(&page->wait);
+	wait_on_page(page);
 	return page_address(page);
 }
 
@@ -634,7 +719,7 @@ static struct vm_operations_struct file_private_mmap = {
 };
 
 /* This is used for a general mmap of a disk file */
-int generic_mmap(struct inode * inode, struct file * file, struct vm_area_struct * vma)
+int generic_file_mmap(struct inode * inode, struct file * file, struct vm_area_struct * vma)
 {
 	struct vm_operations_struct * ops;
 

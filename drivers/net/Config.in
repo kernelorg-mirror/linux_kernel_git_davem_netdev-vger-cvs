@@ -5,6 +5,7 @@ tristate 'Dummy net driver support' CONFIG_DUMMY
 tristate 'SLIP (serial line) support' CONFIG_SLIP
 if [ "$CONFIG_SLIP" != "n" ]; then
   bool ' CSLIP compressed headers' CONFIG_SLIP_COMPRESSED
+  bool ' Keepalive and linefill' CONFIG_SLIP_SMART
 fi
 tristate 'PPP (point-to-point) support' CONFIG_PPP
 if [ ! "$CONFIG_PPP" = "n" ]; then
@@ -17,7 +18,7 @@ if [ ! "$CONFIG_SBUS" = "n" ]; then
 
 else
 
-bool 'Z8530 SCC kiss emulation driver for AX.25' CONFIG_SCC
+tristate 'Z8530 SCC kiss emulation driver for AX.25' CONFIG_SCC
 tristate 'PLIP (parallel port) support' CONFIG_PLIP
 tristate 'EQL (serial line load balancing) support' CONFIG_EQUALIZER
 bool 'Do you want to be offered ALPHA test drivers' CONFIG_NET_ALPHA
@@ -36,6 +37,7 @@ if [ "$CONFIG_NET_VENDOR_3COM" = "y" ]; then
     tristate '3c507 support' CONFIG_EL16
   fi
   tristate '3c509/3c579 support' CONFIG_EL3
+  tristate '3c590 series (592/595/597) "Vortex" support' CONFIG_VORTEX
 fi
 bool 'Other ISA cards' CONFIG_NET_ISA
 if [ "$CONFIG_NET_ISA" = "y" ]; then

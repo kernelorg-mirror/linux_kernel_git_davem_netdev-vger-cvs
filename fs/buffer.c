@@ -36,9 +36,10 @@
 #include <asm/io.h>
 #include <asm/bitops.h>
 
-#define NR_SIZES 4
-static char buffersize_index[9] = {-1,  0,  1, -1,  2, -1, -1, -1, 3};
-static short int bufferindex_size[NR_SIZES] = {512, 1024, 2048, 4096};
+#define NR_SIZES 5
+static char buffersize_index[17] =
+{-1,  0,  1, -1,  2, -1, -1, -1, 3, -1, -1, -1, -1, -1, -1, -1, 4};
+static short int bufferindex_size[NR_SIZES] = {512, 1024, 2048, 4096, 8192};
 
 #define BUFSIZE_INDEX(X) ((int) buffersize_index[(X)>>9])
 #define MAX_BUF_PER_PAGE (PAGE_SIZE / 512)
@@ -56,7 +57,9 @@ static struct buffer_head * lru_list[NR_LIST] = {NULL, };
    buffers to discard when more memory is needed */
 static struct buffer_head * next_to_age[NR_LIST] = {NULL, };
 static struct buffer_head * free_list[NR_SIZES] = {NULL, };
+
 static struct buffer_head * unused_list = NULL;
+struct buffer_head * reuse_list = NULL;
 static struct wait_queue * buffer_wait = NULL;
 
 int nr_buffers = 0;
@@ -460,7 +463,7 @@ static inline struct buffer_head * find_buffer(kdev_t dev, int block, int size)
 	struct buffer_head * tmp;
 
 	for (tmp = hash(dev,block) ; tmp != NULL ; tmp = tmp->b_next)
-		if (tmp->b_dev == dev && tmp->b_blocknr == block)
+		if (tmp->b_blocknr == block && tmp->b_dev == dev)
 			if (tmp->b_size == size)
 				return tmp;
 			else {
@@ -502,9 +505,12 @@ void set_blocksize(kdev_t dev, int size)
 	if (!blksize_size[MAJOR(dev)])
 		return;
 
+	if (size > PAGE_SIZE)
+		size = 0;
+
 	switch(size) {
 		default: panic("Invalid blocksize passed to set_blocksize");
-		case 512: case 1024: case 2048: case 4096:;
+	        case 512: case 1024: case 2048: case 4096: case 8192: ;
 	}
 
 	if (blksize_size[MAJOR(dev)][MINOR(dev)] == 0 && size == BLOCK_SIZE) {
@@ -842,8 +848,7 @@ void __brelse(struct buffer_head * buf)
 	refile_buffer(buf);
 
 	if (buf->b_count) {
-		if (!--buf->b_count)
-			wake_up(&buffer_wait);
+		buf->b_count--;
 		return;
 	}
 	printk("VFS: brelse: Trying to free free buffer\n");
@@ -863,7 +868,6 @@ void __bforget(struct buffer_head * buf)
 	remove_from_hash_queue(buf);
 	buf->b_dev = NODEV;
 	refile_buffer(buf);
-	wake_up(&buffer_wait);
 }
 
 /*
@@ -962,6 +966,7 @@ static void put_unused_buffer_head(struct buffer_head * bh)
 	((volatile struct buffer_head *) bh)->b_wait = wait;
 	bh->b_next_free = unused_list;
 	unused_list = bh;
+	wake_up(&buffer_wait);
 }
 
 static void get_more_buffer_heads(void)
@@ -969,11 +974,26 @@ static void get_more_buffer_heads(void)
 	int i;
 	struct buffer_head * bh;
 
-	if (unused_list)
-		return;
+	for (;;) {
+		if (unused_list)
+			return;
 
-	if (!(bh = (struct buffer_head*) get_free_page(GFP_KERNEL)))
-		return;
+		/*
+		 * This is critical.  We can't swap out pages to get
+		 * more buffer heads, because the swap-out may need
+		 * more buffer-heads itself.  Thus GFP_ATOMIC.
+		 */
+		bh = (struct buffer_head *) get_free_page(GFP_ATOMIC);
+		if (bh)
+			break;
+
+		/*
+		 * Uhhuh. We're _really_ low on memory. Now we just
+		 * wait for old buffer heads to become free due to
+		 * finishing IO..
+		 */
+		sleep_on(&buffer_wait);
+	}
 
 	for (nr_buffer_heads+=i=PAGE_SIZE/sizeof*bh ; i>0; i--) {
 		bh->b_next_free = unused_list;	/* only make link */
@@ -981,10 +1001,37 @@ static void get_more_buffer_heads(void)
 	}
 }
 
+/* 
+ * We can't put completed temporary IO buffer_heads directly onto the
+ * unused_list when they become unlocked, since the device driver
+ * end_request routines still expect access to the buffer_head's
+ * fields after the final unlock.  So, the device driver puts them on
+ * the reuse_list instead once IO completes, and we recover these to
+ * the unused_list here.
+ *
+ * The reuse_list receives buffers from interrupt routines, so we need
+ * to be IRQ-safe here.
+ */
+static inline void recover_reusable_buffer_heads(void)
+{
+	struct buffer_head *bh;
+	unsigned long flags;
+	
+	save_flags(flags);
+	while (reuse_list) {
+		cli();
+		bh = reuse_list;
+		reuse_list = bh->b_next_free;
+		restore_flags(flags);
+		put_unused_buffer_head(bh);
+	}
+}
+
 static struct buffer_head * get_unused_buffer_head(void)
 {
 	struct buffer_head * bh;
 
+	recover_reusable_buffer_heads();
 	get_more_buffer_heads();
 	if (!unused_list)
 		return NULL;
@@ -1034,22 +1081,14 @@ no_grow:
 	return NULL;
 }
 
-static void read_buffers(struct buffer_head * bh[], int nrbuf)
+int brw_page(int rw, unsigned long address, kdev_t dev, int b[], int size, int bmap)
 {
-	ll_rw_block(READ, nrbuf, bh);
-	bh += nrbuf;
-	do {
-		nrbuf--;
-		bh--;
-		wait_on_buffer(*bh);
-	} while (nrbuf > 0);
-}
-
-static int bread_page(unsigned long address, kdev_t dev, int b[], int size)
-{
-	struct buffer_head *bh, *next, *arr[MAX_BUF_PER_PAGE];
+	struct buffer_head *bh, *prev, *next, *arr[MAX_BUF_PER_PAGE];
 	int block, nr;
+	struct page *page;
 
+	page = mem_map + MAP_NR(address);
+	page->uptodate = 0;
 	bh = create_buffers(address, size);
 	if (!bh)
 		return -ENOMEM;
@@ -1058,52 +1097,166 @@ static int bread_page(unsigned long address, kdev_t dev, int b[], int size)
 	do {
 		struct buffer_head * tmp;
 		block = *(b++);
-		if (!block) {
+
+		set_bit(BH_FreeOnIO, &next->b_state);
+		next->b_list = BUF_CLEAN;
+		next->b_dev = dev;
+		next->b_blocknr = block;
+		next->b_count = 1;
+		next->b_flushtime = 0;
+		set_bit(BH_Uptodate, &next->b_state);
+
+		/* When we use bmap, we define block zero to represent
+                   a hole.  ll_rw_page, however, may legitimately
+                   access block zero, and we need to distinguish the
+                   two cases. 
+		   */
+		if (bmap && !block) {
 			memset(next->b_data, 0, size);
+			next->b_count--;
 			continue;
 		}
 		tmp = get_hash_table(dev, block, size);
 		if (tmp) {
 			if (!buffer_uptodate(tmp)) {
-				ll_rw_block(READ, 1, &tmp);
+				if (rw == READ)
+					ll_rw_block(READ, 1, &tmp);
 				wait_on_buffer(tmp);
 			}
-			memcpy(next->b_data, tmp->b_data, size);
+			if (rw == READ) 
+				memcpy(next->b_data, tmp->b_data, size);
+			else {
+				memcpy(tmp->b_data, next->b_data, size);
+				mark_buffer_dirty(tmp, 0);
+			}
 			brelse(tmp);
+			next->b_count--;
 			continue;
 		}
+		if (rw == READ)
+			clear_bit(BH_Uptodate, &next->b_state);
+		else
+			set_bit(BH_Dirty, &next->b_state);
 		arr[nr++] = next;
-		next->b_dev = dev;
-		next->b_blocknr = block;
-		next->b_count = 1;
-		next->b_flushtime = 0;
-		clear_bit(BH_Dirty, &next->b_state);
-		clear_bit(BH_Uptodate, &next->b_state);
-		clear_bit(BH_Req, &next->b_state);
-		next->b_list = BUF_CLEAN;
-	} while ((next = next->b_this_page) != NULL);
+	} while (prev = next, (next = next->b_this_page) != NULL);
+	prev->b_this_page = bh;
 
 	if (nr)
-		read_buffers(arr,nr);
-	++current->maj_flt;
-
-	while ((next = bh) != NULL) {
-		bh = bh->b_this_page;
-		put_unused_buffer_head(next);
+		ll_rw_block(rw, nr, arr);
+	else {
+		page->locked = 0;
+		page->uptodate = 1;
+		wake_up(&page->wait);
+		next = bh;
+		do {
+			next->b_next_free = reuse_list;
+			reuse_list = next;
+			next = next->b_this_page;
+		} while (next != bh);
 	}
+	++current->maj_flt;
 	return 0;
 }
 
+void mark_buffer_uptodate(struct buffer_head * bh, int on)
+{
+	if (on) {
+		struct buffer_head *tmp = bh;
+		int page_uptodate = 1;
+		set_bit(BH_Uptodate, &bh->b_state);
+		do {
+			if (!test_bit(BH_Uptodate, &tmp->b_state)) {
+				page_uptodate = 0;
+				break;
+			}
+			tmp=tmp->b_this_page;
+		} while (tmp && tmp != bh);
+		if (page_uptodate)
+			mem_map[MAP_NR(bh->b_data)].uptodate = 1;
+	} else
+		clear_bit(BH_Uptodate, &bh->b_state);
+}
+
+void unlock_buffer(struct buffer_head * bh)
+{
+	struct buffer_head *tmp;
+	unsigned long flags;
+	struct page *page;
+
+	clear_bit(BH_Lock, &bh->b_state);
+	wake_up(&bh->b_wait);
+
+	if (!test_bit(BH_FreeOnIO, &bh->b_state))
+		return;
+	page = mem_map + MAP_NR(bh->b_data);
+	if (!page->locked) {
+		printk ("Whoops: unlock_buffer: "
+			"async io complete on unlocked page\n");
+		return;
+	}
+	if (bh->b_count != 1) {
+		printk ("Whoops: unlock_buffer: b_count != 1 on async io.\n");
+		return;
+	}
+	/* Async buffer_heads are here only as labels for IO, and get
+           thrown away once the IO for this page is complete.  IO is
+           deemed complete once all buffers have been visited
+           (b_count==0) and are now unlocked. */
+	bh->b_count--;
+	for (tmp = bh; tmp=tmp->b_this_page, tmp!=bh; ) {
+		if (test_bit(BH_Lock, &tmp->b_state) || tmp->b_count)
+			return;
+	}
+
+	/* OK, go ahead and complete the async IO on this page. */
+	save_flags(flags);
+	page->locked = 0;
+	wake_up(&page->wait);
+	cli();
+	tmp = bh;
+	do {
+		if (!test_bit(BH_FreeOnIO, &tmp->b_state)) {
+			printk ("Whoops: unlock_buffer: "
+				"async IO mismatch on page.\n");
+			restore_flags(flags);
+			return;
+		}
+		tmp->b_next_free = reuse_list;
+		reuse_list = tmp;
+		clear_bit(BH_FreeOnIO, &tmp->b_state);
+		tmp = tmp->b_this_page;
+	} while (tmp != bh);
+	restore_flags(flags);
+	if (page->free_after) {
+		extern int nr_async_pages;
+		nr_async_pages--;
+		page->free_after = 0;
+		free_page(page_address(page));
+	}
+	wake_up(&buffer_wait);
+}
+
 /*
- * Generic "readpage" function for block devices that have the
- * normal bmap functionality. This is most of the block device
- * filesystems.
+ * Generic "readpage" function for block devices that have the normal
+ * bmap functionality. This is most of the block device filesystems.
+ * Reads the page asynchronously --- the unlock_buffer() and
+ * mark_buffer_uptodate() functions propogate buffer state into the
+ * page struct once IO has completed.
  */
 int generic_readpage(struct inode * inode, struct page * page)
 {
 	unsigned long block, address;
 	int *p, nr[PAGE_SIZE/512];
 	int i;
+
+	address = page_address(page);
+	page->count++;
+	wait_on_page(page);
+	if (page->uptodate) {
+		free_page(address);
+		return 0;
+	}
+	page->locked = 1;
 
 	i = PAGE_SIZE >> inode->i_sb->s_blocksize_bits;
 	block = page->offset >> inode->i_sb->s_blocksize_bits;
@@ -1115,49 +1268,11 @@ int generic_readpage(struct inode * inode, struct page * page)
 		p++;
 	} while (i > 0);
 
-	/*
-	 * We should make this asynchronous, but this is good enough for now..
-	 */
-
 	/* IO start */
-	page->count++;
-	address = page_address(page);
-	bread_page(address, inode->i_dev, nr, inode->i_sb->s_blocksize);
-
-	/* IO ready (this part should be in the "page ready callback" function) */
-	page->uptodate = 1;
-	wake_up(&page->wait);
+	brw_page(READ, address, inode->i_dev, nr, inode->i_sb->s_blocksize, 1);
 	free_page(address);
-
 	return 0;
 }
-
-#if 0
-/*
- * bwrite_page writes a page out to the buffer cache and/or the physical device.
- * It's used for mmap writes (the same way bread_page() is used for mmap reads).
- */
-void bwrite_page(unsigned long address, kdev_t dev, int b[], int size)
-{
-	struct buffer_head * bh[MAX_BUF_PER_PAGE];
-	int i, j;
-
- 	for (i=0, j=0; j<PAGE_SIZE ; i++, j+= size) {
-		bh[i] = NULL;
-		if (b[i])
-			bh[i] = getblk(dev, b[i], size);
-	}
- 	for (i=0, j=0; j<PAGE_SIZE ; i++, j += size, address += size) {
-		if (bh[i]) {
-			memcpy(bh[i]->b_data, (void *) address, size);
-			mark_buffer_uptodate(bh[i], 1);
-			mark_buffer_dirty(bh[i], 0);
-			brelse(bh[i]);
-		} else
-			memset((void *) address, 0, size); /* ???!?!! */
-	}	
-}
-#endif
 
 /*
  * Try to increase the number of buffers available: the size argument
@@ -1209,7 +1324,6 @@ static int grow_buffers(int pri, int size)
 	free_list[isize] = bh;
 	buffer_pages[MAP_NR(page)] = bh;
 	tmp->b_this_page = bh;
-	wake_up(&buffer_wait);
 	buffermem += PAGE_SIZE;
 	return 1;
 }

@@ -148,8 +148,7 @@ int raw_rcv(struct sock *sk, struct sk_buff *skb, struct device *dev, __u32 sadd
 	}
 
 	ip_statistics.IpInDelivers++;
-	release_sock(sk);
-	return(0);
+	return 0;
 }
 
 /*
@@ -278,7 +277,7 @@ static int raw_sendmsg(struct sock *sk, struct msghdr *msg, int len, int noblock
 			return -ENOBUFS;
 		memcpy_fromiovec(buf, msg->msg_iov, len);
 		fs=get_fs();
-		set_fs(get_fs());
+		set_fs(get_ds());
 		err=raw_sendto(sk,buf,len, noblock, flags, msg->msg_name, msg->msg_namelen);
 		set_fs(fs);
 		kfree_s(buf,len);
@@ -286,7 +285,7 @@ static int raw_sendmsg(struct sock *sk, struct msghdr *msg, int len, int noblock
 	}
 }
 
-static void raw_close(struct sock *sk, int timeout)
+static void raw_close(struct sock *sk, unsigned long timeout)
 {
 	sk->state = TCP_CLOSE;
 #ifdef CONFIG_IP_MROUTE	
@@ -296,6 +295,7 @@ static void raw_close(struct sock *sk, int timeout)
 		mroute_socket=NULL;
 	}
 #endif	
+	destroy_sock(sk);
 }
 
 
@@ -342,8 +342,7 @@ int raw_recvmsg(struct sock *sk, struct msghdr *msg, int len,
 		sin->sin_family = AF_INET;
 		sin->sin_addr.s_addr = skb->daddr;
 	}
-	skb_free_datagram(skb);
-	release_sock(sk);
+	skb_free_datagram(sk, skb);
 	return (copied);
 }
 

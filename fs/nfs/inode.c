@@ -32,10 +32,11 @@ extern int close_fp(struct file *filp);
 static int nfs_notify_change(struct inode *, struct iattr *);
 static void nfs_put_inode(struct inode *);
 static void nfs_put_super(struct super_block *);
+static void nfs_read_inode(struct inode *);
 static void nfs_statfs(struct super_block *, struct statfs *, int bufsiz);
 
 static struct super_operations nfs_sops = { 
-	NULL,			/* read inode */
+	nfs_read_inode,		/* read inode */
 	nfs_notify_change,	/* notify change */
 	NULL,			/* write inode */
 	nfs_put_inode,		/* put inode */
@@ -45,9 +46,22 @@ static struct super_operations nfs_sops = {
 	NULL
 };
 
+/*
+ * The "read_inode" function doesn't actually do anything:
+ * the real data is filled in later in nfs_fhget. Here we
+ * just mark the cache times invalid.
+ */
+static void nfs_read_inode(struct inode * inode)
+{
+	NFS_READTIME(inode) = jiffies - 1000000;
+	NFS_OLDMTIME(inode) = 0;
+}
+
 static void nfs_put_inode(struct inode * inode)
 {
+#if 0
 	clear_inode(inode);
+#endif
 }
 
 void nfs_put_super(struct super_block *sb)
@@ -248,37 +262,34 @@ int nfs_notify_change(struct inode *inode, struct iattr *attr)
 	struct nfs_fattr fattr;
 	int error;
 
+	sattr.mode = (unsigned) -1;
 	if (attr->ia_valid & ATTR_MODE) 
 		sattr.mode = attr->ia_mode;
-	else
-		sattr.mode = (unsigned) -1;
 
+	sattr.uid = (unsigned) -1;
 	if (attr->ia_valid & ATTR_UID)
 		sattr.uid = attr->ia_uid;
-	else
-		sattr.uid = (unsigned) -1;
 
+	sattr.gid = (unsigned) -1;
 	if (attr->ia_valid & ATTR_GID)
 		sattr.gid = attr->ia_gid;
-	else
-		sattr.gid = (unsigned) -1;
 
+
+	sattr.size = (unsigned) -1;
 	if (attr->ia_valid & ATTR_SIZE)
 		sattr.size = S_ISREG(inode->i_mode) ? attr->ia_size : -1;
-	else
-		sattr.size = (unsigned) -1;
 
-	if (attr->ia_valid & ATTR_MTIME_SET) {
+	sattr.mtime.seconds = sattr.mtime.useconds = (unsigned) -1;
+	if (attr->ia_valid & ATTR_MTIME) {
 		sattr.mtime.seconds = attr->ia_mtime;
 		sattr.mtime.useconds = 0;
-	} else 
-		sattr.mtime.seconds = sattr.mtime.useconds = (unsigned) -1;
+	}
 
-	if (attr->ia_valid & ATTR_ATIME_SET) {
+	sattr.atime.seconds = sattr.atime.useconds = (unsigned) -1;
+	if (attr->ia_valid & ATTR_ATIME) {
 		sattr.atime.seconds = attr->ia_atime;
 		sattr.atime.useconds = 0;
-	} else
-		sattr.atime.seconds = sattr.atime.useconds = (unsigned) -1;
+	}
 
 	error = nfs_proc_setattr(NFS_SERVER(inode), NFS_FH(inode),
 		&sattr, &fattr);
@@ -288,17 +299,25 @@ int nfs_notify_change(struct inode *inode, struct iattr *attr)
 	return error;
 }
 
-#ifdef MODULE
-
 /* Every kernel module contains stuff like this. */
 
 static struct file_system_type nfs_fs_type = {
 	nfs_read_super, "nfs", 0, NULL
 };
 
+int init_nfs_fs(void)
+{
+        return register_filesystem(&nfs_fs_type);
+}
+
+#ifdef MODULE
 int init_module(void)
 {
-	return register_filesystem(&nfs_fs_type);
+	int status;
+
+	if ((status = init_nfs_fs()) == 0)
+		register_symtab(0);
+	return status;
 }
 
 void cleanup_module(void)

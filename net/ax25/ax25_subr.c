@@ -1,10 +1,10 @@
 /*
- *	AX.25 release 030
+ *	AX.25 release 031
  *
  *	This is ALPHA test software. This code may break your machine, randomly fail to work with new 
  *	releases, misbehave and/or generally screw up. It might even work. 
  *
- *	This code REQUIRES 1.2.1 or higher/ NET3.029
+ *	This code REQUIRES 1.3.61 or higher/ NET3.029
  *
  *	This module:
  *		This module is free software; you can redistribute it and/or
@@ -25,6 +25,10 @@
  *					Added fragmentation support.
  *			Darryl(G7LED)	Added function ax25_requeue_frames() to split
  *					it up from ax25_frames_acked().
+ *	AX.25 031	Joerg(DL1BKE)	DAMA needs KISS Fullduplex ON/OFF.
+ *					Thus we have ax25_kiss_cmd() now... ;-)
+ *			Dave Brown(N2RJT)
+ *					Killed a silly bug in the DAMA code.
  */
 
 #include <linux/config.h>
@@ -94,6 +98,8 @@ void ax25_frames_acked(ax25_cb *ax25, unsigned short nr)
 			skb->free = 1;
 			kfree_skb(skb, FREE_WRITE);
 			ax25->va = (ax25->va + 1) % ax25->modulus;
+			if (ax25->dama_slave)		/* dl1bke 960120 */
+				ax25->n2count = 0;
 		}
 	}
 }
@@ -324,7 +330,7 @@ void ax25_calculate_rtt(ax25_cb *ax25)
  *	Given an AX.25 address pull of to, from, digi list, command/response and the start of data
  *
  */
-unsigned char *ax25_parse_addr(unsigned char *buf, int len, ax25_address *src, ax25_address *dest, ax25_digi *digi, int *flags)
+unsigned char *ax25_parse_addr(unsigned char *buf, int len, ax25_address *src, ax25_address *dest, ax25_digi *digi, int *flags, int *dama)
 {
 	int d = 0;
 	
@@ -341,16 +347,20 @@ unsigned char *ax25_parse_addr(unsigned char *buf, int len, ax25_address *src, a
 		}
 	}
 		
+	if (dama != NULL) 
+		*dama = !(buf[13] & DAMA_FLAG);
+		
 	/* Copy to, from */
-	if (dest != NULL) memcpy(dest, buf + 0, AX25_ADDR_LEN);
-	if (src != NULL)  memcpy(src,  buf + 7, AX25_ADDR_LEN);
+	if (dest != NULL) 
+		memcpy(dest, buf + 0, AX25_ADDR_LEN);
+	if (src != NULL)  
+		memcpy(src,  buf + 7, AX25_ADDR_LEN);
 	buf += 2 * AX25_ADDR_LEN;
 	len -= 2 * AX25_ADDR_LEN;
 	digi->lastrepeat = -1;
 	digi->ndigi      = 0;
 	
-	while (!(buf[-1] & LAPB_E))
-	{
+	while (!(buf[-1] & LAPB_E)) {
 		if (d >= AX25_MAX_DIGIS)  return NULL;	/* Max of 6 digis */
 		if (len < 7) return NULL;	/* Short packet */
 
@@ -460,6 +470,66 @@ void ax25_digi_invert(ax25_digi *in, ax25_digi *out)
 
 	/* Finish off */
 	out->lastrepeat = 0;
+}
+
+/*
+ *	:::FIXME:::
+ *	This is ****NOT**** the right approach. Not all drivers do kiss. We
+ *	need a driver level request to switch duplex mode, that does either
+ *	SCC changing, PI config or KISS as required.
+ *
+ *	Not to mention this request isnt currently reliable.
+ */
+ 
+void ax25_kiss_cmd(ax25_cb *ax25, unsigned char cmd, unsigned char param)
+{
+	struct sk_buff *skb;
+	unsigned char *p;
+	
+	if (ax25->device == NULL)
+		return;
+
+	if ((skb = alloc_skb(2, GFP_ATOMIC)) == NULL)
+		return;
+		
+	skb->free = 1;
+	skb->arp = 1;
+	
+	if (ax25->sk != NULL) {
+		skb->sk = ax25->sk;
+		ax25->sk->wmem_alloc += skb->truesize;
+	}
+	
+	skb->protocol = htons(ETH_P_AX25);
+	
+	p = skb_put(skb, 2);
+	
+	*p++=cmd;
+	*p  =param;
+	
+	dev_queue_xmit(skb, ax25->device, SOPRI_NORMAL);	
+}
+
+void ax25_dama_on(ax25_cb *ax25)
+{
+	int count = ax25_dev_is_dama_slave(ax25->device);
+
+	if (count == 0) {
+		if (ax25->sk != NULL && ax25->sk->debug)
+			printk("ax25_dama_on: DAMA on\n");
+		ax25_kiss_cmd(ax25, 5, 1);
+	}
+}
+
+void ax25_dama_off(ax25_cb *ax25)
+{
+	int count = ax25_dev_is_dama_slave(ax25->device);
+	
+	if (count == 0) {
+		if (ax25->sk != NULL && ax25->sk->debug)
+			printk("ax25_dama_off: DAMA off\n");
+		ax25_kiss_cmd(ax25, 5, 0);
+	}
 }
 
 #endif

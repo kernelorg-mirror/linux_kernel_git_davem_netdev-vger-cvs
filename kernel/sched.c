@@ -38,6 +38,9 @@
 /*
  * kernel variables
  */
+
+int securelevel = 0;			/* system security level */
+
 long tick = 1000000 / HZ;               /* timer interrupt period */
 volatile struct timeval xtime;		/* The current time */
 int tickadj = 500/HZ;			/* microsecs */
@@ -69,7 +72,7 @@ int need_resched = 0;
 unsigned long event = 0;
 
 extern int _setitimer(int, struct itimerval *, struct itimerval *);
-unsigned long * prof_buffer = NULL;
+unsigned int * prof_buffer = NULL;
 unsigned long prof_len = 0;
 unsigned long prof_shift = 0;
 
@@ -258,6 +261,11 @@ asmlinkage void schedule(void)
 		printk("Aiee: scheduling in interrupt\n");
 		return;
 	}
+	if (bh_active & bh_mask) {
+		intr_count = 1;
+		do_bottom_half();
+		intr_count = 0;
+	}
 	run_task_queue(&tq_scheduler);
 
 	need_resched = 0;
@@ -328,6 +336,13 @@ asmlinkage void schedule(void)
 	 next->last_processor = this_cpu;
 	 
 #endif	 
+#ifdef __SMP_PROF__ 
+	/* mark processor running an idle thread */
+	if (0==next->pid)
+		set_bit(this_cpu,&smp_idle_map);
+	else
+		clear_bit(this_cpu,&smp_idle_map);
+#endif
 	if (current != next) {
 		struct timer_list timer;
 
@@ -346,12 +361,20 @@ asmlinkage void schedule(void)
 	}
 }
 
+#ifndef __alpha__
+
+/*
+ * For backwards compatibility?  This can be done in libc so Alpha
+ * and all newer ports shouldn't need it.
+ */
 asmlinkage int sys_pause(void)
 {
 	current->state = TASK_INTERRUPTIBLE;
 	schedule();
 	return -ERESTARTNOHAND;
 }
+
+#endif
 
 /*
  * wake_up doesn't wake up stopped processes - they have to be awakened
@@ -456,7 +479,7 @@ void sleep_on(struct wait_queue **p)
  * and the sorting routine counts on this..
  */
 static struct timer_list timer_head = { &timer_head, &timer_head, ~0, 0, NULL };
-#define SLOW_BUT_DEBUGGING_TIMERS 1
+#define SLOW_BUT_DEBUGGING_TIMERS 0
 
 void add_timer(struct timer_list * timer)
 {
@@ -506,18 +529,18 @@ int del_timer(struct timer_list * timer)
 			__builtin_return_address(0));
 	restore_flags(flags);
 	return 0;
-#else	
+#else
+	struct timer_list * next;
+	int ret = 0;
 	save_flags(flags);
 	cli();
-	if (timer->next) {
-		timer->next->prev = timer->prev;
-		timer->prev->next = timer->next;
+	if ((next = timer->next) != NULL) {
+		(next->prev = timer->prev)->next = next;
 		timer->next = timer->prev = NULL;
-		restore_flags(flags);
-		return 1;
+		ret = 1;
 	}
 	restore_flags(flags);
-	return 0;
+	return ret;
 #endif
 }
 
@@ -739,6 +762,9 @@ void do_timer(struct pt_regs * regs)
 	unsigned long mask;
 	struct timer_struct *tp;
 	long ltemp, psecs;
+#ifdef  __SMP_PROF__
+	int cpu,i;
+#endif
 
 	/* Advance the phase, once it gets to one microsecond, then
 	 * advance the tick more.
@@ -787,6 +813,12 @@ void do_timer(struct pt_regs * regs)
 
 	jiffies++;
 	calc_load();
+#ifdef  __SMP_PROF__
+	smp_idle_count[NR_CPUS]++;    /* count timer ticks */
+	cpu = smp_processor_id();
+	for (i=0;i<(0==smp_num_cpus?1:smp_num_cpus);i++) 
+		if (test_bit(i,&smp_idle_map)) smp_idle_count[i]++;
+#endif
 	if (user_mode(regs)) {
 		current->utime++;
 		if (current->pid) {
@@ -827,7 +859,7 @@ void do_timer(struct pt_regs * regs)
 			send_sig(SIGXCPU, current, 1);
 		/* and every five seconds thereafter. */
 		else if ((psecs > current->rlim[RLIMIT_CPU].rlim_cur) &&
-		        ((psecs - current->rlim[RLIMIT_CPU].rlim_cur) % 5) == 0)
+			((psecs - current->rlim[RLIMIT_CPU].rlim_cur) % 5) == 0)
 			send_sig(SIGXCPU, current, 1);
 	}
 
@@ -857,6 +889,12 @@ void do_timer(struct pt_regs * regs)
 	sti();
 }
 
+#ifndef __alpha__
+
+/*
+ * For backwards compatibility?  This can be done in libc so Alpha
+ * and all newer ports shouldn't need it.
+ */
 asmlinkage unsigned int sys_alarm(unsigned int seconds)
 {
 	struct itimerval it_new, it_old;
@@ -874,6 +912,10 @@ asmlinkage unsigned int sys_alarm(unsigned int seconds)
 	return oldalarm;
 }
 
+/*
+ * The Alpha uses getxpid, getxuid, and getxgid instead.  Maybe this
+ * should be moved into arch/i386 instead?
+ */
 asmlinkage int sys_getpid(void)
 {
 	return current->pid;
@@ -904,6 +946,11 @@ asmlinkage int sys_getegid(void)
 	return current->egid;
 }
 
+/*
+ * This has been replaced by sys_setpriority.  Maybe it should be
+ * moved into the arch depedent tree for those ports that require
+ * it for backward compatibility?
+ */
 asmlinkage int sys_nice(int increment)
 {
 	unsigned long newprio;
@@ -938,6 +985,8 @@ asmlinkage int sys_nice(int increment)
 	return 0;
 }
 
+#endif
+
 static struct task_struct *find_process_by_pid(pid_t pid) {
 	struct task_struct *p, *q;
 
@@ -967,8 +1016,8 @@ static int setscheduler(pid_t pid, int policy,
 
 	error = verify_area(VERIFY_READ, param, sizeof(struct sched_param));
 	if (error)
-		return -EINVAL;
-        memcpy_fromfs(&lp, param, sizeof(struct sched_param));
+		return error;
+	memcpy_fromfs(&lp, param, sizeof(struct sched_param));
 
 	p = find_process_by_pid(pid);
 	if (!p)
@@ -982,7 +1031,7 @@ static int setscheduler(pid_t pid, int policy,
 	
 	/*
 	 * Valid priorities for SCHED_FIFO and SCHED_RR are 1..99, valid
-         * priority for SCHED_OTHER is 0.
+	 * priority for SCHED_OTHER is 0.
 	 */
 	if (lp.sched_priority < 0 || lp.sched_priority > 99)
 		return -EINVAL;
@@ -997,6 +1046,8 @@ static int setscheduler(pid_t pid, int policy,
 
 	p->policy = policy;
 	p->rt_priority = lp.sched_priority;
+	if (p->next_run)
+		move_last_runqueue(p);
 	schedule();
 
 	return 0;
@@ -1038,7 +1089,7 @@ asmlinkage int sys_sched_getparam(pid_t pid, struct sched_param *param)
 
 	error = verify_area(VERIFY_WRITE, param, sizeof(struct sched_param));
 	if (error)
-		return -EINVAL;
+		return error;
 
 	p = find_process_by_pid(pid);
 	if (!p)
@@ -1052,8 +1103,9 @@ asmlinkage int sys_sched_getparam(pid_t pid, struct sched_param *param)
 
 asmlinkage int sys_sched_yield(void)
 {
-	/* ... not yet implemented ... */
-	return -ENOSYS;
+	move_last_runqueue(current);
+
+	return 0;
 }
 
 asmlinkage int sys_sched_get_priority_max(int policy)
@@ -1089,12 +1141,82 @@ asmlinkage int sys_sched_rr_get_interval(pid_t pid, struct timespec *interval)
 
 	error = verify_area(VERIFY_WRITE, interval, sizeof(struct timespec));
 	if (error)
-		return -EINVAL;
+		return error;
 	
 	t.tv_sec = 0;
 	t.tv_nsec = 0;   /* <-- Linus, please fill correct value in here */
 	return -ENOSYS;  /* and then delete this line. Thanks!           */
 	memcpy_tofs(interval, &t, sizeof(struct timespec));
+
+	return 0;
+}
+
+/*
+ * change timeval to jiffies, trying to avoid the 
+ * most obvious overflows..
+ */
+static unsigned long timespectojiffies(struct timespec *value)
+{
+	unsigned long sec = (unsigned) value->tv_sec;
+	long nsec = value->tv_nsec;
+
+	if (sec > (LONG_MAX / HZ))
+		return LONG_MAX;
+	nsec += 1000000000L / HZ - 1;
+	nsec /= 1000000000L / HZ;
+	return HZ * sec + nsec;
+}
+
+static void jiffiestotimespec(unsigned long jiffies, struct timespec *value)
+{
+	value->tv_nsec = (jiffies % HZ) * (1000000000L / HZ);
+	value->tv_sec = jiffies / HZ;
+	return;
+}
+
+asmlinkage int sys_nanosleep(struct timespec *rqtp, struct timespec *rmtp)
+{
+	int error;
+	struct timespec t;
+	unsigned long expire;
+
+	error = verify_area(VERIFY_READ, rqtp, sizeof(struct timespec));
+	if (error)
+		return error;
+	memcpy_fromfs(&t, rqtp, sizeof(struct timespec));
+	if (rmtp) {
+		error = verify_area(VERIFY_WRITE, rmtp,
+				    sizeof(struct timespec));
+		if (error)
+			return error;
+	}
+
+	if (t.tv_nsec >= 1000000000L || t.tv_nsec < 0 || t.tv_sec < 0)
+		return -EINVAL;
+
+	if (t.tv_sec == 0 && t.tv_nsec <= 2000000L &&
+	    current->policy != SCHED_OTHER) {
+		/*
+		 * Short delay requests up to 2 ms will be handled with
+		 * high precision by a busy wait for all real-time processes.
+		 */
+		udelay((t.tv_nsec + 999) / 1000);
+		return 0;
+	}
+
+	expire = timespectojiffies(&t) + (t.tv_sec || t.tv_nsec) + jiffies;
+	current->timeout = expire;
+	current->state = TASK_INTERRUPTIBLE;
+	schedule();
+
+	if (expire > jiffies) {
+		if (rmtp) {
+			jiffiestotimespec(expire - jiffies -
+					  (expire > jiffies + 1), &t);
+			memcpy_tofs(rmtp, &t, sizeof(struct timespec));
+		}
+		return -EINTR;
+	}
 
 	return 0;
 }

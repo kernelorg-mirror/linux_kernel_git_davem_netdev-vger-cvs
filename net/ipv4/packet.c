@@ -104,7 +104,6 @@ int packet_rcv(struct sk_buff *skb, struct device *dev,  struct packet_type *pt)
 	{
 		skb->sk = NULL;
 		kfree_skb(skb, FREE_READ);
-		release_sock(sk);		
 		return 0;
 	}
 	/*
@@ -205,13 +204,13 @@ static int packet_sendmsg(struct sock *sk, struct msghdr *msg, int len,
  *	file side of the object.
  */
 
-static void packet_close(struct sock *sk, int timeout)
+static void packet_close(struct sock *sk, unsigned long timeout)
 {
 	/*
 	 *	Stop more data and kill the socket off.
 	 */
 
-	sk->inuse = 1;
+	lock_sock(sk);
 	sk->state = TCP_CLOSE;
 
 	/*
@@ -237,6 +236,7 @@ static void packet_close(struct sock *sk, int timeout)
 	}
 	
 	release_sock(sk);
+	destroy_sock(sk);
 }
 
 /*
@@ -436,7 +436,7 @@ int packet_recvmsg(struct sock *sk, struct msghdr *msg, int len,
 	if (saddr) 
 	{
 		saddr->sa_family = skb->dev->type;
-		memcpy(saddr->sa_data,skb->dev->name, 14);
+		strncpy(saddr->sa_data,skb->dev->name, 15);
 	}
 	
 	/*
@@ -444,13 +444,8 @@ int packet_recvmsg(struct sock *sk, struct msghdr *msg, int len,
 	 *	races and re-entrancy issues from us.
 	 */
 
-	skb_free_datagram(skb);
+	skb_free_datagram(sk, skb);
 
-	/*
-	 *	We are done.
-	 */
-	 
-	release_sock(sk);
 	return(copied);
 }
 

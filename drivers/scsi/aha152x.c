@@ -20,10 +20,13 @@
  * General Public License for more details.
  
  *
- * $Id: aha152x.c,v 1.3 1996/01/03 03:42:50 davem Exp $
+ * $Id: aha152x.c,v 1.4 1996/01/14 07:01:18 davem Exp $
  *
 
  * $Log: aha152x.c,v $
+ * Revision 1.4  1996/01/14 07:01:18  davem
+ * Merge to 1.3.57
+ *
  * Revision 1.3  1996/01/03 03:42:50  davem
  * merge to 1.3.53
  *
@@ -1396,8 +1399,6 @@ void aha152x_intr(int irqno, struct pt_regs * regs)
           aha152x_panic(shpnt, "unknown lun");
 	}
 
-      make_acklow(shpnt);
-      getphase(shpnt);
 
 #if defined(DEBUG_QUEUES)
       if(HOSTDATA(shpnt)->debug & debug_queues)
@@ -1424,6 +1425,8 @@ void aha152x_intr(int irqno, struct pt_regs * regs)
       CURRENT_SC->SCp.phase &= ~disconnected;
       restore_flags(flags);
 
+      make_acklow(shpnt);
+      if(getphase(shpnt)!=P_MSGI) {
       SETPORT(SIMODE0, 0);
       SETPORT(SIMODE1, ENPHASEMIS|ENBUSFREE);
 #if defined(DEBUG_RACE)
@@ -1431,6 +1434,7 @@ void aha152x_intr(int irqno, struct pt_regs * regs)
 #endif
       SETBITS(DMACNTRL0, INTEN);
       return;
+    }
     }
   
   /* Check, if we aren't busy with a command */
@@ -1940,6 +1944,7 @@ void aha152x_intr(int irqno, struct pt_regs * regs)
 	    printk("d+, ");
 #endif
             append_SC(&DISCONNECTED_SC, CURRENT_SC);
+            CURRENT_SC->SCp.phase |= 1<<16;
             CURRENT_SC = NULL;
 	  restore_flags(flags);
 
@@ -2947,8 +2952,13 @@ int aha152x_proc_info(
     scd = scd->next;
   }
   
-  *start=buffer;
-  return (pos-buffer < length ? pos-buffer : length);     
+  *start=buffer+offset;
+  if (pos - buffer < offset)
+    return 0;
+  else if (pos - buffer - offset < length)
+    return pos - buffer - offset;
+  else
+    return length;
 }
 
 #ifdef MODULE

@@ -1,4 +1,4 @@
-/*  $Id: setup.c,v 1.53 1996-02-20 07:45:14 davem Exp $
+/*  $Id: setup.c,v 1.54 1996-02-25 06:49:18 davem Exp $
  *  linux/arch/sparc/kernel/setup.c
  *
  *  Copyright (C) 1995  David S. Miller (davem@caip.rutgers.edu)
@@ -165,6 +165,7 @@ extern void sun4c_probe_vac(void);
 extern void get_idprom(void);
 extern char cputypval;
 extern unsigned long start, end;
+extern void panic_setup(char *, int *);
 
 char saved_command_line[256];
 enum sparc_cpu sparc_cpu_model;
@@ -176,7 +177,14 @@ static struct pt_regs fake_swapper_regs = { 0, 0, 0, 0, { 0, } };
 void setup_arch(char **cmdline_p,
 	unsigned long * memory_start_p, unsigned long * memory_end_p)
 {
-	int total, i;
+	int total, i, panic_stuff[2];
+
+	/* Always reboot on panic, but give 5 seconds to hit L1-A
+	 * and look at debugging info if desired.
+	 */
+	panic_stuff[0] = 1;
+	panic_stuff[1] = 5;
+	panic_setup(0, panic_stuff);
 
 	sparc_ttable = (struct tt_entry *) &start;
 

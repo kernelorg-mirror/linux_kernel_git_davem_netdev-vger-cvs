@@ -297,11 +297,7 @@ void proc_root_init(void)
 		64, &proc_self_inode_operations,
 	});
 	proc_register(&proc_root, &proc_net);
-
-#ifdef CONFIG_SCSI
 	proc_register(&proc_root, &proc_scsi);
-#endif
-
 	proc_register(&proc_root, &proc_sys_root);
 
 #ifdef CONFIG_DEBUG_MALLOC
@@ -337,6 +333,12 @@ void proc_root_init(void)
 		PROC_INTERRUPTS, 10,"interrupts",
 		S_IFREG | S_IRUGO, 1, 0, 0,
 	});
+#ifdef __SMP_PROF__
+	proc_register(&proc_root, &(struct proc_dir_entry) {
+		PROC_SMP_PROF, 3,"smp",
+		S_IFREG | S_IRUGO, 1, 0, 0,
+	});
+#endif 
 	proc_register(&proc_root, &(struct proc_dir_entry) {
 		PROC_FILESYSTEMS, 11,"filesystems",
 		S_IFREG | S_IRUGO, 1, 0, 0,
@@ -359,6 +361,9 @@ void proc_root_init(void)
 		PROC_CMDLINE, 7, "cmdline",
 		S_IFREG | S_IRUGO, 1, 0, 0,
 	});
+
+	proc_register( &proc_root, &(struct proc_dir_entry)
+	   { PROC_MTAB, 6, "mounts", S_IFREG | S_IRUGO, 1, 0, 0, } );
 		   
 	if (prof_shift) {
 		proc_register(&proc_root, &(struct proc_dir_entry) {

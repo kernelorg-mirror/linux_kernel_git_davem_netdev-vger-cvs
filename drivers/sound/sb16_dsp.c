@@ -2,10 +2,9 @@
  * sound/sb16_dsp.c
  *
  * The low level driver for the SoundBlaster DSP chip.
- *
- * (C) 1993 J. Schubert (jsb@sth.ruhr-uni-bochum.de)
- *
- * based on SB-driver by (C) Hannu Savolainen
+ */
+/*
+ * Copyright by Hannu Savolainen 1993-1996
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -26,8 +25,9 @@
  * LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
- *
  */
+#include <linux/config.h>
+
 
 #define DEB(x)
 #define DEB1(x)
@@ -38,10 +38,10 @@
 #include "sb.h"
 #include "sb_mixer.h"
 
-#if defined(CONFIGURE_SOUNDCARD) && !defined(EXCLUDE_SB16) && !defined(EXCLUDE_SB) && !defined(EXCLUDE_AUDIO) && !defined(EXCLUDE_SBPRO)
+#if defined(CONFIG_SB) && defined(CONFIG_AUDIO)
 
 extern int      sbc_base;
-extern sound_os_info *sb_osp;
+extern int     *sb_osp;
 
 static int      sb16_dsp_ok = 0;
 static int      dsp_16bit = 0;
@@ -61,7 +61,7 @@ static int      sb16_dsp_open (int dev, int mode);
 static void     sb16_dsp_close (int dev);
 static void     sb16_dsp_output_block (int dev, unsigned long buf, int count, int intrflag, int dma_restart);
 static void     sb16_dsp_start_input (int dev, unsigned long buf, int count, int intrflag, int dma_restart);
-static int      sb16_dsp_ioctl (int dev, unsigned int cmd, ioctl_arg arg, int local);
+static int      sb16_dsp_ioctl (int dev, unsigned int cmd, caddr_t arg, int local);
 static int      sb16_dsp_prepare_for_input (int dev, int bsize, int bcount);
 static int      sb16_dsp_prepare_for_output (int dev, int bsize, int bcount);
 static void     sb16_dsp_reset (int dev);
@@ -151,13 +151,13 @@ dsp_set_bits (int arg)
 }
 
 static int
-sb16_dsp_ioctl (int dev, unsigned int cmd, ioctl_arg arg, int local)
+sb16_dsp_ioctl (int dev, unsigned int cmd, caddr_t arg, int local)
 {
   switch (cmd)
     {
     case SOUND_PCM_WRITE_RATE:
       if (local)
-	return dsp_set_speed ((long) arg);
+	return dsp_set_speed ((int) arg);
       return snd_ioctl_return ((int *) arg, dsp_set_speed (get_fs_long ((long *) arg)));
 
     case SOUND_PCM_READ_RATE:
@@ -167,12 +167,12 @@ sb16_dsp_ioctl (int dev, unsigned int cmd, ioctl_arg arg, int local)
 
     case SNDCTL_DSP_STEREO:
       if (local)
-	return dsp_set_stereo ((long) arg);
+	return dsp_set_stereo ((int) arg);
       return snd_ioctl_return ((int *) arg, dsp_set_stereo (get_fs_long ((long *) arg)));
 
     case SOUND_PCM_WRITE_CHANNELS:
       if (local)
-	return dsp_set_stereo ((long) arg - 1) + 1;
+	return dsp_set_stereo ((int) arg - 1) + 1;
       return snd_ioctl_return ((int *) arg, dsp_set_stereo (get_fs_long ((long *) arg) - 1) + 1);
 
     case SOUND_PCM_READ_CHANNELS:
@@ -182,7 +182,7 @@ sb16_dsp_ioctl (int dev, unsigned int cmd, ioctl_arg arg, int local)
 
     case SNDCTL_DSP_SETFMT:
       if (local)
-	return dsp_set_bits ((long) arg);
+	return dsp_set_bits ((int) arg);
       return snd_ioctl_return ((int *) arg, dsp_set_bits (get_fs_long ((long *) arg)));
 
     case SOUND_PCM_READ_BITS:
@@ -250,7 +250,7 @@ sb16_dsp_close (int dev)
   save_flags (flags);
   cli ();
 
-  audio_devs[dev]->dmachan1 = dma8;
+  audio_devs[dev]->dmachan1 = audio_devs[dev]->dmachan2 = dma8;
 
   if (dma16 != dma8)
     sound_close_dma (dma16);
@@ -260,8 +260,23 @@ sb16_dsp_close (int dev)
   restore_flags (flags);
 }
 
+static unsigned long trg_buf;
+static int      trg_bytes;
+static int      trg_intrflag;
+static int      trg_restart;
+
 static void
 sb16_dsp_output_block (int dev, unsigned long buf, int count, int intrflag, int dma_restart)
+{
+  trg_buf = buf;
+  trg_bytes = count;
+  trg_intrflag = intrflag;
+  trg_restart = dma_restart;
+  irq_mode = IMODE_OUTPUT;
+}
+
+static void
+actually_output_block (int dev, unsigned long buf, int count, int intrflag, int dma_restart)
 {
   unsigned long   flags, cnt;
 
@@ -270,22 +285,6 @@ sb16_dsp_output_block (int dev, unsigned long buf, int count, int intrflag, int 
     cnt >>= 1;
   cnt--;
 
-#ifdef DEB_DMARES
-  printk ("output_block: %x %d %d\n", buf, count, intrflag);
-  if (intrflag)
-    {
-      int             pos, chan = audio_devs[dev]->dmachan;
-
-      save_flags (flags);
-      cli ();
-      clear_dma_ff (chan);
-      disable_dma (chan);
-      pos = get_dma_residue (chan);
-      enable_dma (chan);
-      restore_flags (flags);
-      printk ("dmapos=%d %x\n", pos, pos);
-    }
-#endif
   if (audio_devs[dev]->flags & DMA_AUTOMODE &&
       intrflag &&
       cnt == dsp_count)
@@ -322,6 +321,16 @@ sb16_dsp_output_block (int dev, unsigned long buf, int count, int intrflag, int 
 static void
 sb16_dsp_start_input (int dev, unsigned long buf, int count, int intrflag, int dma_restart)
 {
+  trg_buf = buf;
+  trg_bytes = count;
+  trg_intrflag = intrflag;
+  trg_restart = dma_restart;
+  irq_mode = IMODE_INPUT;
+}
+
+static void
+actually_start_input (int dev, unsigned long buf, int count, int intrflag, int dma_restart)
+{
   unsigned long   flags, cnt;
 
   cnt = count;
@@ -329,22 +338,6 @@ sb16_dsp_start_input (int dev, unsigned long buf, int count, int intrflag, int d
     cnt >>= 1;
   cnt--;
 
-#ifdef DEB_DMARES
-  printk ("start_input: %x %d %d\n", buf, count, intrflag);
-  if (intrflag)
-    {
-      int             pos, chan = audio_devs[dev]->dmachan;
-
-      save_flags (flags);
-      cli ();
-      clear_dma_ff (chan);
-      disable_dma (chan);
-      pos = get_dma_residue (chan);
-      enable_dma (chan);
-      restore_flags (flags);
-      printk ("dmapos=%d %x\n", pos, pos);
-    }
-#endif
   if (audio_devs[dev]->flags & DMA_AUTOMODE &&
       intrflag &&
       cnt == dsp_count)
@@ -360,13 +353,14 @@ sb16_dsp_start_input (int dev, unsigned long buf, int count, int intrflag, int d
 
   if (dma_restart)
     {
-      sb_reset_dsp ();
+      sb16_dsp_halt (dev);
       DMAbuf_start_dma (dev, buf, count, DMA_MODE_READ);
     }
 
   sb_dsp_command (0x42);
   sb_dsp_command ((unsigned char) ((dsp_current_speed >> 8) & 0xff));
   sb_dsp_command ((unsigned char) (dsp_current_speed & 0xff));
+
   sb_dsp_command ((unsigned char) (dsp_16bit ? 0xbe : 0xce));
   dsp_count = cnt;
   sb_dsp_command ((unsigned char) ((dsp_stereo ? 0x20 : 0) +
@@ -382,10 +376,11 @@ sb16_dsp_start_input (int dev, unsigned long buf, int count, int intrflag, int d
 static int
 sb16_dsp_prepare_for_input (int dev, int bsize, int bcount)
 {
-  audio_devs[my_dev]->dmachan1 = dsp_16bit ? dma16 : dma8;
+  audio_devs[my_dev]->dmachan1 =
+    audio_devs[my_dev]->dmachan2 =
+    dsp_16bit ? dma16 : dma8;
   dsp_count = 0;
   dsp_cleanup ();
-  sb_dsp_command (0xd0);	/* Halt DMA until trigger() is called */
   trigger_bits = 0;
   return 0;
 }
@@ -393,10 +388,11 @@ sb16_dsp_prepare_for_input (int dev, int bsize, int bcount)
 static int
 sb16_dsp_prepare_for_output (int dev, int bsize, int bcount)
 {
-  audio_devs[my_dev]->dmachan1 = dsp_16bit ? dma16 : dma8;
+  audio_devs[my_dev]->dmachan1 =
+    audio_devs[my_dev]->dmachan2 =
+    dsp_16bit ? dma16 : dma8;
   dsp_count = 0;
   dsp_cleanup ();
-  sb_dsp_command (0xd0);	/* Halt DMA until trigger() is called */
   trigger_bits = 0;
   return 0;
 }
@@ -404,18 +400,27 @@ sb16_dsp_prepare_for_output (int dev, int bsize, int bcount)
 static void
 sb16_dsp_trigger (int dev, int bits)
 {
-  if (bits != 0)
-    bits = 1;
-
-  if (bits == trigger_bits)	/* No change */
-    return;
-
   trigger_bits = bits;
 
   if (!bits)
-    sb_dsp_command (0xd0);	/* Halt DMA */
+    {
+      sb_dsp_command (0xd0);	/* Halt DMA */
+    }
   else if (bits & irq_mode)
-    sb_dsp_command (0xd4);	/* Continue DMA */
+    switch (irq_mode)
+      {
+      case IMODE_INPUT:
+	actually_start_input (my_dev, trg_buf, trg_bytes,
+			      trg_intrflag, trg_restart);
+
+	break;
+
+      case IMODE_OUTPUT:
+	actually_output_block (my_dev, trg_buf, trg_bytes,
+			       trg_intrflag, trg_restart);
+	break;
+
+      }
 }
 
 static void
@@ -491,12 +496,12 @@ sb16_dsp_init (long mem_start, struct address_info *hw_config)
 
   sprintf (sb16_dsp_operations.name, "SoundBlaster 16 %d.%d", sbc_major, sbc_minor);
 
-  printk (" <%s>", sb16_dsp_operations.name);
+  conf_printf (sb16_dsp_operations.name, hw_config);
 
   if (num_audiodevs < MAX_AUDIO_DEV)
     {
       audio_devs[my_dev = num_audiodevs++] = &sb16_dsp_operations;
-      audio_devs[my_dev]->dmachan1 = dma8;
+      audio_devs[my_dev]->dmachan1 = audio_devs[my_dev]->dmachan2 = dma8;
       audio_devs[my_dev]->buffsize = DSP_BUFFSIZE;
 
       if (sound_alloc_dma (dma8, "SB16 (8bit)"))
@@ -520,10 +525,19 @@ int
 sb16_dsp_detect (struct address_info *hw_config)
 {
   struct address_info *sb_config;
-  extern int      sbc_major;
+  extern int      sbc_major, Jazz16_detected;
+
+  extern void     Jazz16_set_dma16 (int dma);
 
   if (sb16_dsp_ok)
     return 1;			/* Can't drive two cards */
+
+  if (Jazz16_detected)
+    {
+      Jazz16_set_dma16 (hw_config->dma);
+      sb16_dsp_ok = 1;
+      return 0;
+    }
 
   if (!(sb_config = sound_getconf (SNDCARD_SB)))
     {

@@ -29,13 +29,14 @@
  * Include the main voxware header file. It include all the os/voxware/etc
  * headers needed by this source.
  */
+#include <linux/config.h>
 #include "sound_config.h"
 
 #ifndef AEDSP16_BASE
-#define EXCLUDE_AEDSP16
+#undef CONFIG_AEDSP16
 #endif
 
-#if defined(CONFIGURE_SOUNDCARD) && !defined(EXCLUDE_AEDSP16)
+#if defined(CONFIG_AEDSP16)
 /*
 
    READ THIS
@@ -865,4 +866,4 @@ ResetAEDSP16 (void)
 
 #endif /* 0 */
 
-#endif /* !EXCLUDE_AEDSP16 */
+#endif /* CONFIG_AEDSP16 */

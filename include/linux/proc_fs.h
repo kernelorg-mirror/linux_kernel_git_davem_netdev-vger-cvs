@@ -35,13 +35,18 @@ enum root_directory_inos {
 	PROC_DMA,	
 	PROC_IOPORTS,
 	PROC_APM,
+#ifdef __SMP_PROF__
+	PROC_SMP_PROF,
+#endif
 	PROC_PROFILE, /* whether enabled or not */
 	PROC_CMDLINE,
-	PROC_SYS
+	PROC_SYS,
+	PROC_MTAB
 };
 
 enum pid_directory_inos {
 	PROC_PID_INO = 2,
+	PROC_PID_STATUS,
 	PROC_PID_MEM,
 	PROC_PID_CWD,
 	PROC_PID_ROOT,
@@ -72,7 +77,8 @@ enum net_directory_inos {
 	PROC_NET_IPMR_VIF,
 	PROC_NET_IPMR_MFC,
 	PROC_NET_IPFWFWD,
-	PROC_NET_IPFWBLK,
+	PROC_NET_IPFWIN,
+	PROC_NET_IPFWOUT,
 	PROC_NET_IPACCT,
 	PROC_NET_IPMSQHST,
 	PROC_NET_WAVELAN,
@@ -98,6 +104,7 @@ enum net_directory_inos {
 
 enum scsi_directory_inos {
 	PROC_SCSI_SCSI = 256,
+	PROC_SCSI_ADVANSYS,
 	PROC_SCSI_EATA,
 	PROC_SCSI_EATA_PIO,
 	PROC_SCSI_AHA152X,
@@ -117,7 +124,9 @@ enum scsi_directory_inos {
 	PROC_SCSI_ULTRASTOR,
 	PROC_SCSI_7000FASST,
 	PROC_SCSI_EATA2X,
+	PROC_SCSI_AM53C974,
 	PROC_SCSI_SSC,
+	PROC_SCSI_NCR53C406A,
 	PROC_SCSI_ESP,
 	PROC_SCSI_SCSI_DEBUG,	
 	PROC_SCSI_NOT_PRESENT,
@@ -162,6 +171,9 @@ struct proc_dir_entry {
 	struct proc_dir_entry *next, *parent, *subdir;
 	void *data;
 };
+
+extern int (* dispatch_scsi_info_ptr) (int ino, char *buffer, char **start,
+				off_t offset, int length, int inout);
 
 extern struct proc_dir_entry proc_root;
 extern struct proc_dir_entry proc_net;
@@ -224,6 +236,7 @@ static inline int proc_scsi_unregister(struct proc_dir_entry *driver, int x)
 }
 
 extern struct super_block *proc_read_super(struct super_block *,void *,int);
+extern int init_proc_fs(void);
 extern struct inode * proc_get_inode(struct super_block *, int, struct proc_dir_entry *);
 extern void proc_statfs(struct super_block *, struct statfs *, int);
 extern void proc_read_inode(struct inode *);

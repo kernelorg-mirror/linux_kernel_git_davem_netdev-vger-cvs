@@ -39,7 +39,7 @@
  *					routing caches and better behaviour.
  *		
  *		Olaf Erb	:	irtt wasnt being copied right.
- *		Bjorn Ekwall	:	Added KERNELD hack for autodialling
+ *		Bjorn Ekwall	:	Kerneld route support.
  *
  *		This program is free software; you can redistribute it and/or
  *		modify it under the terms of the GNU General Public License
@@ -62,6 +62,7 @@
 #include <linux/in.h>
 #include <linux/inet.h>
 #include <linux/netdevice.h>
+#include <linux/if_arp.h>
 #include <net/ip.h>
 #include <net/protocol.h>
 #include <net/route.h>
@@ -557,9 +558,10 @@ static __inline__ void fib_add_1(short flags, __u32 dst, __u32 mask,
 	{
 		/*
 		 *	Don't try to add a gateway we can't reach.. 
+		 *	Tunnel devices are exempt from this rule.
 		 */
 		 
-		if (dev != get_gw_dev(gw))
+		if ((dev != get_gw_dev(gw)) && dev->type!=ARPHRD_TUNNEL)
 			return;
 			
 		flags |= RTF_GATEWAY;
@@ -924,7 +926,7 @@ int rt_cache_get_info(char *buffer, char **start, off_t offset, int length, int 
 				continue;
 			}
 					
-			sprintf(temp, "%s\t%08lX\t%08lX\t%02X\t%ld\t%lu\t%d\t%08lX\t%d\t%lu\t%u\t%ld\t%1d",
+			sprintf(temp, "%s\t%08lX\t%08lX\t%02X\t%d\t%u\t%d\t%08lX\t%d\t%lu\t%u\t%d\t%1d",
 				r->rt_dev->name, (unsigned long)r->rt_dst, (unsigned long)r->rt_gateway,
 				r->rt_flags, r->rt_refcnt, r->rt_use, 0,
 				(unsigned long)r->rt_src, (int)r->rt_mtu, r->rt_window, (int)r->rt_irtt, r->rt_hh ? r->rt_hh->hh_refcnt : -1, r->rt_hh ? r->rt_hh->hh_uptodate : 0);
@@ -1498,11 +1500,21 @@ struct rtable * ip_rt_slow_route (__u32 daddr, int local)
 
 	if (!f || (fi->fib_flags & RTF_REJECT))
 	{
+#ifdef CONFIG_KERNELD	
+		char wanted_route[20];
+#endif		
 #if RT_CACHE_DEBUG >= 2
 		printk("rt_route failed @%08x\n", daddr);
 #endif
 		ip_rt_unlock();
 		kfree_s(rth, sizeof(struct rtable));
+#ifdef CONFIG_KERNELD		
+		daddr=ntohl(daddr);
+		sprintf(wanted_route, "%d.%d.%d.%d",
+			(int)(daddr >> 24) & 0xff, (int)(daddr >> 16) & 0xff,
+			(int)(daddr >> 8) & 0xff, (int)daddr & 0xff);
+		kerneld_route(wanted_route); 	/* Dynamic route request */
+#endif		
 		return NULL;
 	}
 
@@ -1517,7 +1529,7 @@ struct rtable * ip_rt_slow_route (__u32 daddr, int local)
 			fi = f->fib_info;
 		}
 	}
-
+	
 	if (!f)
 	{
 		ip_rt_unlock();
@@ -1565,12 +1577,7 @@ void ip_rt_put(struct rtable * rt)
 		ATOMIC_DECR(&rt->rt_refcnt);
 }
 
-#ifdef CONFIG_KERNELD
-static struct rtable * real_ip_rt_route
-#else
-struct rtable * ip_rt_route
-#endif
-	(__u32 daddr, int local)
+struct rtable * ip_rt_route(__u32 daddr, int local)
 {
 	struct rtable * rth;
 
@@ -1589,28 +1596,6 @@ struct rtable * ip_rt_route
 	}
 	return ip_rt_slow_route (daddr, local);
 }
-
-#ifdef CONFIG_KERNELD
-struct rtable * ip_rt_route(__u32 daddr, int local)
-{
-	struct rtable *rt;
-	char wanted_route[20];
-	long ipaddr = ntohl(daddr);
-
-	if ((rt = real_ip_rt_route(daddr, local)) == NULL) {
-		sprintf(wanted_route, "%d.%d.%d.%d",
-			(int)(ipaddr >> 24) & 0xff, (int)(ipaddr >> 16) & 0xff,
-			(int)(ipaddr >> 8) & 0xff, (int)ipaddr & 0xff);
-		/* Not good while forwarding a packet... see ipc/msg.c */
-		kerneld_route(wanted_route); /* perhaps a ppp-connection? */
-		/* Try again */
-		rt = real_ip_rt_route(daddr, local);
-	}
-
-	return rt;
-}
-#endif
-
 
 /*
  *	Process a route add request from the user, or from a kernel

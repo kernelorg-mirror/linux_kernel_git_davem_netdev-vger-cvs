@@ -20,6 +20,9 @@ SCSI_SRCS = $(wildcard $(L_OBJS:%.o=%.c))
 
 AHA152X	= -DDEBUG_AHA152X -DAUTOCONF
 
+.SUFFIXES:
+.SUFFIXES: .c .o .h .a
+
 ifeq (${CFLAGS},)
 CFLAGS = -D__KERNEL__=1 \
 	-DMODULE -Wall -Wstrict-prototypes -I. -I../../include \
@@ -32,7 +35,7 @@ TOPDIR = ../..
 endif
 
 ifeq ($(CONFIG_SCSI),y)
-L_OBJS += hosts.o scsi.o scsi_ioctl.o constants.o scsicam.o scsi_proc.o
+LX_OBJS += hosts.o scsi.o scsi_ioctl.o constants.o scsicam.o scsi_proc.o
 else
   ifeq ($(CONFIG_SCSI),m)
     MX_OBJS += scsi_syms.o
@@ -69,6 +72,14 @@ L_OBJS += sg.o
 else
   ifeq ($(CONFIG_CHR_DEV_SG),m)
   M_OBJS += sg.o
+  endif
+endif
+
+ifeq ($(CONFIG_SCSI_ADVANSYS),y)
+L_OBJS += advansys.o
+else
+  ifeq ($(CONFIG_SCSI_ADVANSYS),m)
+  M_OBJS += advansys.o
   endif
 endif
 
@@ -110,6 +121,10 @@ else
   ifeq ($(CONFIG_SCSI_AIC7XXX),m)
   M_OBJS += aic7xxx.o
   endif
+endif
+
+ifeq ($(CONFIG_SCSI_AM53C974),y)
+L_OBJS += AM53C974.o
 endif
 
 ifeq ($(CONFIG_SCSI_BUSLOGIC),y)
@@ -178,9 +193,11 @@ endif
 
 ifeq ($(CONFIG_SCSI_GENERIC_NCR5380),y)
 L_OBJS += g_NCR5380.o
+EXTRA_CFLAGS = -DGENERIC_NCR5380_OVERRIDE="{{(NCR5380_map_type)0x350,5,0, BOARD_NCR53C400}};"
 else
   ifeq ($(CONFIG_SCSI_GENERIC_NCR5380),m)
   M_OBJS += g_NCR5380.o
+  EXTRA_CFLAGS = -DGENERIC_NCR5380_OVERRIDE="{{(NCR5380_map_type)0x350,5,0, BOARD_NCR53C400}};"
   endif
 endif
 

@@ -7,18 +7,13 @@
 #
 # Note 2! The CFLAGS definitions are now in the main makefile...
 
-AS86    =as86 -0 -a
-AS386	=as86 -3
-LD86    =ld86 -0
-
-
 #.S.s:
 #	$(CPP) -D__ASSEMBLY__ -traditional $< -o $*.s
 
 ifdef SMP
 
 .S.o:
-	$(CC) -D__ASSEMBLY__ -D__SMP__ -traditional -c $< -o $*.o
+	$(CC) -D__ASSEMBLY__ $(AFLAGS) -traditional -c $< -o $*.o
 else
 .S.o:
 	$(CC) -D__ASSEMBLY__ -traditional -c $< -o $*.o
@@ -28,7 +23,7 @@ all: kernel.o head.o
 
 O_TARGET := kernel.o
 O_OBJS   := process.o signal.o entry.o traps.o irq.o vm86.o bios32.o \
-            ptrace.o ioport.o ldt.o setup.o time.o sys_i386.o
+            ptrace.o ioport.o ldt.o setup.o time.o sys_i386.o ksyms.o
 
 ifdef SMP
 

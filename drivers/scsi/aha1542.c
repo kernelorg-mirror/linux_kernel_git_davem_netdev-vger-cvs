@@ -1,4 +1,4 @@
-/* $Id: aha1542.c,v 1.1 1992/07/24 06:27:38 root Exp root $
+/* $Id: aha1542.c,v 1.1.1.1 1995/10/27 00:46:24 davem Exp $
  *  linux/kernel/aha1542.c
  *
  *  Copyright (C) 1992  Tommy Thorn
@@ -15,10 +15,7 @@
  *        Accept parameters from LILO cmd-line. -- 1-Oct-94
  */
 
-#ifdef MODULE
-#include <linux/autoconf.h>
 #include <linux/module.h>
-#endif
 
 #include <linux/kernel.h>
 #include <linux/head.h>
@@ -51,7 +48,7 @@ struct proc_dir_entry proc_scsi_aha1542 = {
 #define DEB(x)
 #endif
 /*
-static const char RCSid[] = "$Header: /usr/src/linux/kernel/blk_drv/scsi/RCS/aha1542.c,v 1.1 1992/07/24 06:27:38 root Exp root $";
+static const char RCSid[] = "$Header: /vger/u4/cvs/linux/drivers/scsi/aha1542.c,v 1.1.1.1 1995/10/27 00:46:24 davem Exp $";
 */
 
 /* The adaptec can be configured for quite a number of addresses, but

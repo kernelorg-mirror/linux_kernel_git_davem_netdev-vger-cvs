@@ -20,6 +20,7 @@
  *		Alan Cox	:	Limit size of allocated blocks.
  *		Alan Cox	:	Fixed the stupid socketpair bug.
  *		Alan Cox	:	BSD compatibility fine tuning.
+ *		Alan Cox	:	Fixed a bug in connect when interrupted.
  *
  *
  * Known differences from reference BSD that was tested:
@@ -38,6 +39,7 @@
  *	socketpair(...SOCK_RAW..) doesnt panic the kernel.
  */
 
+#include <linux/config.h>
 #include <linux/kernel.h>
 #include <linux/major.h>
 #include <linux/signal.h>
@@ -68,8 +70,9 @@ static unix_socket *unix_socket_list=NULL;
 #define min(a,b)	(((a)<(b))?(a):(b))
 
 /*
- * Make sure the unix name is null-terminated.
+ *	Make sure the unix name is null-terminated.
  */
+ 
 static inline void unix_mkname(struct sockaddr_un * sunaddr, unsigned long len)
 {
 	if (len >= sizeof(*sunaddr))
@@ -312,7 +315,7 @@ static int unix_create(struct socket *sock, int protocol)
 	sk->rcvbuf=SK_RMEM_MAX;
 	sk->sndbuf=SK_WMEM_MAX;
 	sk->allocation=GFP_KERNEL;
-	sk->inuse=0;
+	sk->users=0;
 	sk->bsdism=0;
 	sk->debug=0;
 	sk->prot=NULL;
@@ -467,9 +470,13 @@ static int unix_connect(struct socket *sock, struct sockaddr *uaddr, int addr_le
 			sock->state=SS_UNCONNECTED;
 			return -ECONNREFUSED;
 		}
-		if(sock->state==SS_CONNECTING)
+		if(sock->state!=SS_CONNECTING)
+			return -EISCONN;
+		if(flags&O_NONBLOCK)
 			return -EALREADY;
-		return -EISCONN;
+		/*
+		 *	Drop through the connect up logic to the wait.
+		 */
 	}
 	
 	if(addr_len < sizeof(sunaddr->sun_family)+1 || sunaddr->sun_family!=AF_UNIX)
@@ -477,15 +484,14 @@ static int unix_connect(struct socket *sock, struct sockaddr *uaddr, int addr_le
 		
 	unix_mkname(sunaddr, addr_len);
 		
-	if(sk->type==SOCK_DGRAM && sk->protinfo.af_unix.other)
+	if(sk->type==SOCK_DGRAM)
 	{
-		sk->protinfo.af_unix.other->protinfo.af_unix.locks--;
-		sk->protinfo.af_unix.other=NULL;
-		sock->state=SS_UNCONNECTED;
-	}
-
-	if(sock->type==SOCK_DGRAM)
-	{
+		if(sk->protinfo.af_unix.other)
+		{
+			sk->protinfo.af_unix.other->protinfo.af_unix.locks--;
+			sk->protinfo.af_unix.other=NULL;
+			sock->state=SS_UNCONNECTED;
+		}
 		other=unix_find_other(sunaddr->sun_path, &err);
 		if(other==NULL)
 			return err;
@@ -676,6 +682,9 @@ static int unix_getname(struct socket *sock, struct sockaddr *uaddr, int *uaddr_
 	return 0;
 }
 
+/* if msg->accrights != NULL, we have fds to pass.
+ * Current implementation passes at most one fd.
+ */
 static int unix_sendmsg(struct socket *sock, struct msghdr *msg, int len, int nonblock, int flags)
 {
 	unix_socket *sk=sock->data;
@@ -685,6 +694,8 @@ static int unix_sendmsg(struct socket *sock, struct msghdr *msg, int len, int no
 	struct sk_buff *skb;
 	int limit=0;
 	int sent=0;
+	/* for passing  fd, NULL indicates no fd */
+	struct file *filp;
 
 	if(sk->err)
 		return sock_error(sk);
@@ -692,7 +703,7 @@ static int unix_sendmsg(struct socket *sock, struct msghdr *msg, int len, int no
 	if(flags&MSG_OOB)
 		return -EOPNOTSUPP;
 			
-	if(flags || msg->msg_accrights)	/* For now */
+	if(flags)	/* For now */
 		return -EINVAL;
 		
 	if(sunaddr!=NULL)
@@ -705,6 +716,7 @@ static int unix_sendmsg(struct socket *sock, struct msghdr *msg, int len, int no
 				return -EOPNOTSUPP;
 		}
 	}
+
 	if(sunaddr==NULL)
 	{
 		if(sk->protinfo.af_unix.other==NULL)
@@ -712,6 +724,26 @@ static int unix_sendmsg(struct socket *sock, struct msghdr *msg, int len, int no
 	}
 
 
+	/* see if we want to access rights (fd) -- at the moment, 
+	 * we can pass none or 1 fd
+         */
+	filp = NULL;
+	if(msg->msg_accrights) {
+		/* then accrightslen is meaningful */
+		if(msg->msg_accrightslen == sizeof(int)) {
+			int fd;
+
+			fd = get_user((int *) msg->msg_accrights);
+			filp = file_from_fd(fd);
+			if(!filp)
+				return -EBADF;
+		} else if(msg->msg_accrightslen != 0) {
+			/* if we have accrights, we fail here */
+			return -EINVAL;
+		}
+	}
+
+	/* invariant -- flip points to a file to pass or NULL */
 	while(sent < len)
 	{
 		/*
@@ -770,6 +802,7 @@ static int unix_sendmsg(struct socket *sock, struct msghdr *msg, int len, int no
 				sk->protinfo.af_unix.other=NULL;
 				sock->state=SS_UNCONNECTED;
 				sti();
+				kfree_skb(skb, FREE_WRITE);
 				if(!sent)
 					return -ECONNRESET;
 				else
@@ -782,16 +815,24 @@ static int unix_sendmsg(struct socket *sock, struct msghdr *msg, int len, int no
 			other=unix_find_other(sunaddr->sun_path, &err);
 			if(other==NULL)
 			{
-				kfree_skb(skb, FREE_WRITE);
 				sti();
+				kfree_skb(skb, FREE_WRITE);
 				if(sent)
 					return sent;
 				else
 					return err;
 			}
 		}
+		/* at this point, we want to add an fd if we have one  */
+		skb->h.filp = filp;
+		if (filp) {
+			filp->f_count++;
+		}
+		
 		skb_queue_tail(&other->receive_queue, skb);
 		sti();
+		/* if we sent an fd, only do it once */
+		filp = NULL;	
 		other->data_ready(other,size);
 		sent+=size;
 	}
@@ -813,6 +854,36 @@ static void unix_data_wait(unix_socket * sk)
 	sti();
 }
 		
+
+/*
+ * return 0 if we can stick the fd, negative errno if we can't
+ */
+static int stick_fd(struct file *filp, int *uaddr, int size)
+{
+	int slot;
+	int upper_bound;
+
+	if (!uaddr || size < sizeof(int))
+		return -EINVAL;
+
+	upper_bound = current->rlim[RLIMIT_NOFILE].rlim_cur;
+
+	if (upper_bound > NR_OPEN)
+		upper_bound = NR_OPEN;
+
+	for (slot = 0; slot < upper_bound;  slot++) {
+		if (current->files->fd[slot])
+			continue;
+		/* have an fd */
+		current->files->fd[slot] = filp;
+		FD_CLR(slot, &current->files->close_on_exec);
+		/* need verify area here? */
+		put_user(slot, uaddr);
+		return 0;
+	} 
+	return -EMFILE;
+}
+
 static int unix_recvmsg(struct socket *sock, struct msghdr *msg, int size, int noblock, int flags, int *addr_len)
 {
 	unix_socket *sk=sock->data;
@@ -824,7 +895,8 @@ static int unix_recvmsg(struct socket *sock, struct msghdr *msg, int size, int n
 	int num;
 	struct iovec *iov=msg->msg_iov;
 	int ct=msg->msg_iovlen;
-	
+	struct file *filp;
+
 	if(flags&MSG_OOB)
 		return -EOPNOTSUPP;
 		
@@ -877,8 +949,16 @@ static int unix_recvmsg(struct socket *sock, struct msghdr *msg, int size, int n
 					if(addr_len)
 						*addr_len=sizeof(short);
 			}
+
 			num=min(skb->len,size-copied);
 			memcpy_tofs(sp, skb->data, num);
+
+			if ((filp = skb->h.filp) != NULL) {
+				skb->h.filp = NULL;
+				if (stick_fd(filp, msg->msg_accrights, msg->msg_accrightslen) < 0)
+					close_fp(filp);
+			}
+
 			copied+=num;
 			done+=num;
 			sp+=num;
@@ -971,6 +1051,7 @@ static int unix_ioctl(struct socket *sock, unsigned int cmd, unsigned long arg)
 	return(0);
 }
 
+#ifdef CONFIG_PROC_FS
 static int unix_get_info(char *buffer, char **start, off_t offset, int length, int dummy)
 {
 	off_t pos=0;
@@ -1010,6 +1091,7 @@ static int unix_get_info(char *buffer, char **start, off_t offset, int length, i
 		len=length;
 	return len;
 }
+#endif
 
 static struct proto_ops unix_proto_ops = {
 	AF_UNIX,
@@ -1038,12 +1120,14 @@ void unix_proto_init(struct net_proto *pro)
 {
 	printk("NET3: Unix domain sockets 0.10 BETA for Linux NET3.033.\n");
 	sock_register(unix_proto_ops.family, &unix_proto_ops);
+#ifdef CONFIG_PROC_FS
 	proc_net_register(&(struct proc_dir_entry) {
 		PROC_NET_UNIX,  4, "unix",
 		S_IFREG | S_IRUGO, 1, 0, 0,
 		0, &proc_net_inode_operations,
 		unix_get_info
 	});
+#endif
 }
 /*
  * Local variables:

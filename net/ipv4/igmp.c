@@ -46,6 +46,16 @@
  *		Tsu-Sheng Tsao		if the specified time expired.
  *		Alan Cox	:	Stop IGMP from 0.0.0.0 being accepted.
  *		Alan Cox	:	Use GFP_ATOMIC in the right places.
+ *		Christian Daudt :	igmp timer wasn't set for local group
+ *					memberships but was being deleted, 
+ *					which caused a "del_timer() called 
+ *					from %p with timer not initialized\n"
+ *					message (960131).
+ *		Christian Daudt :	removed del_timer from 
+ *					igmp_timer_expire function (960205).
+ *             Christian Daudt :       igmp_heard_report now only calls
+ *                                     igmp_timer_expire if tm->running is
+ *                                     true (960216).
  */
 
 
@@ -188,8 +198,13 @@ static	struct	ip_router_info	*igmp_set_mrouter_info(struct device *dev,int type,
 
 static void igmp_stop_timer(struct ip_mc_list *im)
 {
-	del_timer(&im->timer);
-	im->tm_running=0;
+  if (im->tm_running) {
+    del_timer(&im->timer);
+    im->tm_running=0;
+  }
+  else {
+    printk("igmp_stop_timer() called with timer not running by %p\n",__builtin_return_address(0));
+  }
 }
 
 extern __inline__ int random(void)
@@ -249,7 +264,8 @@ static void igmp_timer_expire(unsigned long data)
 {
 	struct ip_mc_list *im=(struct ip_mc_list *)data;
 	struct ip_router_info *r;
-	igmp_stop_timer(im);
+
+	im->tm_running=0;
 	r=igmp_get_mrouter_info(im->interface);
 	if(r==NULL)
 		return;
@@ -271,9 +287,15 @@ static void igmp_init_timer(struct ip_mc_list *im)
 static void igmp_heard_report(struct device *dev, unsigned long address)
 {
 	struct ip_mc_list *im;
-	for(im=dev->ip_mc_list;im!=NULL;im=im->next)
-		if(im->multiaddr==address)
-			igmp_stop_timer(im);
+
+	if ((address & IGMP_LOCAL_GROUP_MASK) != IGMP_LOCAL_GROUP) {
+	  /* Timers are only set for non-local groups */
+	  for(im=dev->ip_mc_list;im!=NULL;im=im->next) {
+	    if(im->multiaddr==address && im->tm_running) {
+	      igmp_stop_timer(im);
+	    }
+	  }
+	}
 }
 
 static void igmp_heard_query(struct device *dev,unsigned char max_resp_time)

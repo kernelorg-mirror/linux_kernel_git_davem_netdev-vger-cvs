@@ -2,8 +2,9 @@
  * sound/sscape.c
  *
  * Low level driver for Ensoniq Soundscape
- *
- * Copyright by Hannu Savolainen 1994
+ */
+/*
+ * Copyright by Hannu Savolainen 1993-1996
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -24,12 +25,13 @@
  * LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
- *
  */
+#include <linux/config.h>
+
 
 #include "sound_config.h"
 
-#if defined(CONFIGURE_SOUNDCARD) && !defined(EXCLUDE_SSCAPE)
+#if defined(CONFIG_SSCAPE)
 
 #include "coproc.h"
 
@@ -94,7 +96,7 @@ typedef struct sscape_info
     int             dma_allocated;
     int             my_audiodev;
     int             opened;
-    sound_os_info  *osp;
+    int            *osp;
   }
 
 sscape_info;
@@ -102,7 +104,7 @@ static struct sscape_info dev_info =
 {0};
 static struct sscape_info *devc = &dev_info;
 
-static struct wait_queue *sscape_sleeper = NULL;
+static wait_handle *sscape_sleeper = NULL;
 static volatile struct snd_wait sscape_sleep_flag =
 {0};
 
@@ -309,7 +311,7 @@ sscapeintr (int irq, struct pt_regs *dummy)
     {
       {
 	sscape_sleep_flag.mode = WK_WAKEUP;
-	wake_up (&sscape_sleeper);
+	module_wake_up (&sscape_sleeper);
       };
     }
 
@@ -318,7 +320,7 @@ sscapeintr (int irq, struct pt_regs *dummy)
       printk ("SSCAPE: Host interrupt, data=%02x\n", host_read (devc));
     }
 
-#if (!defined(EXCLUDE_MPU401) || !defined(EXCLUDE_MPU_EMU)) && !defined(EXCLUDE_MIDI)
+#if (defined(CONFIG_MPU401) || defined(CONFIG_MPU_EMU)) && defined(CONFIG_MIDI)
   if (bits & 0x01)
     {
       mpuintr (irq, NULL);
@@ -338,35 +340,6 @@ sscapeintr (int irq, struct pt_regs *dummy)
 
 }
 
-static void
-sscape_enable_intr (struct sscape_info *devc, unsigned intr_bits)
-{
-  unsigned char   temp, orig;
-
-  temp = orig = sscape_read (devc, GA_INTENA_REG);
-  temp |= intr_bits;
-  temp |= 0x80;			/* Master IRQ enable */
-
-  if (temp == orig)
-    return;			/* No change */
-
-  sscape_write (devc, GA_INTENA_REG, temp);
-}
-
-static void
-sscape_disable_intr (struct sscape_info *devc, unsigned intr_bits)
-{
-  unsigned char   temp, orig;
-
-  temp = orig = sscape_read (devc, GA_INTENA_REG);
-  temp &= ~intr_bits;
-  if ((temp & ~0x80) == 0x00)
-    temp = 0x00;		/* Master IRQ disable */
-  if (temp == orig)
-    return;			/* No change */
-
-  sscape_write (devc, GA_INTENA_REG, temp);
-}
 
 static void
 do_dma (struct sscape_info *devc, int dma_chan, unsigned long buf, int blk_size, int mode)
@@ -431,6 +404,7 @@ sscape_coproc_open (void *dev_info, int sub_device)
 	return -EIO;
     }
 
+  sscape_sleep_flag.mode = WK_NONE;
   return 0;
 }
 
@@ -445,7 +419,7 @@ sscape_coproc_close (void *dev_info, int sub_device)
   if (devc->dma_allocated)
     {
       sscape_write (devc, GA_DMAA_REG, 0x20);	/* DMA channel disabled */
-#ifndef EXCLUDE_NATIVE_PCM
+#ifdef CONFIG_NATIVE_PCM
 #endif
       devc->dma_allocated = 0;
     }
@@ -466,6 +440,7 @@ sscape_download_boot (struct sscape_info *devc, unsigned char *block, int size, 
   unsigned long   flags;
   unsigned char   temp;
   int             done, timeout_val;
+  static int      already_done = 0;
 
   if (flag & CPF_FIRST)
     {
@@ -474,11 +449,18 @@ sscape_download_boot (struct sscape_info *devc, unsigned char *block, int size, 
          * before continuing.
        */
 
+      if (already_done)
+	{
+	  printk ("Can't run 'ssinit' twice\n");
+	  return 0;
+	}
+      already_done = 1;
+
       save_flags (flags);
       cli ();
       if (devc->dma_allocated == 0)
 	{
-#ifndef EXCLUDE_NATIVE_PCM
+#ifdef CONFIG_NATIVE_PCM
 #endif
 
 	  devc->dma_allocated = 1;
@@ -523,11 +505,11 @@ sscape_download_boot (struct sscape_info *devc, unsigned char *block, int size, 
 	unsigned long   tl;
 
 	if (1)
-	  current->timeout = tl = jiffies + (1);
+	  current_set_timeout (tl = jiffies + (1));
 	else
-	  tl = 0xffffffff;
+	  tl = (unsigned long) -1;
 	sscape_sleep_flag.mode = WK_SLEEP;
-	interruptible_sleep_on (&sscape_sleeper);
+	module_interruptible_sleep_on (&sscape_sleeper);
 	if (!(sscape_sleep_flag.mode & WK_WAKEUP))
 	  {
 	    if (jiffies >= tl)
@@ -571,11 +553,11 @@ sscape_download_boot (struct sscape_info *devc, unsigned char *block, int size, 
 	    unsigned long   tl;
 
 	    if (1)
-	      current->timeout = tl = jiffies + (1);
+	      current_set_timeout (tl = jiffies + (1));
 	    else
-	      tl = 0xffffffff;
+	      tl = (unsigned long) -1;
 	    sscape_sleep_flag.mode = WK_SLEEP;
-	    interruptible_sleep_on (&sscape_sleeper);
+	    module_interruptible_sleep_on (&sscape_sleeper);
 	    if (!(sscape_sleep_flag.mode & WK_WAKEUP))
 	      {
 		if (jiffies >= tl)
@@ -604,11 +586,11 @@ sscape_download_boot (struct sscape_info *devc, unsigned char *block, int size, 
 	    unsigned long   tl;
 
 	    if (1)
-	      current->timeout = tl = jiffies + (1);
+	      current_set_timeout (tl = jiffies + (1));
 	    else
-	      tl = 0xffffffff;
+	      tl = (unsigned long) -1;
 	    sscape_sleep_flag.mode = WK_SLEEP;
-	    interruptible_sleep_on (&sscape_sleeper);
+	    module_interruptible_sleep_on (&sscape_sleeper);
 	    if (!(sscape_sleep_flag.mode & WK_WAKEUP))
 	      {
 		if (jiffies >= tl)
@@ -666,7 +648,7 @@ download_boot_block (void *dev_info, copr_buffer * buf)
 }
 
 static int
-sscape_coproc_ioctl (void *dev_info, unsigned int cmd, ioctl_arg arg, int local)
+sscape_coproc_ioctl (void *dev_info, unsigned int cmd, caddr_t arg, int local)
 {
 
   switch (cmd)
@@ -773,7 +755,7 @@ set_format (sscape_info * devc, int arg)
 }
 
 static int
-sscape_audio_ioctl (int dev, unsigned int cmd, ioctl_arg arg, int local)
+sscape_audio_ioctl (int dev, unsigned int cmd, caddr_t arg, int local)
 {
   sscape_info    *devc = (sscape_info *) audio_devs[dev]->devc;
 
@@ -917,10 +899,10 @@ attach_sscape (long mem_start, struct address_info *hw_config)
   if (old_hardware)
     {
       valid_interrupts = valid_interrupts_old;
-      printk (" <Ensoniq Soundscape (old)>");
+      conf_printf ("Ensoniq Soundscape (old)", hw_config);
     }
   else
-    printk (" <Ensoniq Soundscape>");
+    conf_printf ("Ensoniq Soundscape", hw_config);
 
   for (i = 0; i < sizeof (valid_interrupts); i++)
     if (hw_config->irq == valid_interrupts[i])
@@ -964,7 +946,7 @@ attach_sscape (long mem_start, struct address_info *hw_config)
 
       case 9:			/* Master control reg. Don't modify CR-ROM bits. Disable SB emul */
 	sscape_write (devc, i,
-		      (sscape_read (devc, i) & 0xf0) | 0x00);
+		      (sscape_read (devc, i) & 0xf0) | 0x08);
 	break;
 
       default:
@@ -986,7 +968,7 @@ attach_sscape (long mem_start, struct address_info *hw_config)
   }
 #endif
 
-#if !defined(EXCLUDE_MIDI) && !defined(EXCLUDE_MPU_EMU)
+#if defined(CONFIG_MIDI) && defined(CONFIG_MPU_EMU)
   if (probe_mpu401 (hw_config))
     hw_config->always_detect = 1;
   {
@@ -1003,7 +985,7 @@ attach_sscape (long mem_start, struct address_info *hw_config)
 #ifndef EXCLUDE_NATIVE_PCM
   /* Not supported yet */
 
-#ifndef EXCLUDE_AUDIO
+#ifdef CONFIG_AUDIO
   if (num_audiodevs < MAX_AUDIO_DEV)
     {
       audio_devs[my_dev = num_audiodevs++] = &sscape_audio_operations;
@@ -1088,7 +1070,6 @@ probe_sscape (struct address_info *hw_config)
 
   if (old_hardware)		/* Check that it's really an old Spea/Reveal card. */
     {
-      int             status = 0;
       unsigned char   tmp;
       int             cc;
 
@@ -1153,7 +1134,7 @@ attach_ss_ms_sound (long mem_start, struct address_info *hw_config)
 
   int             i, irq_bits = 0xff;
 
-#ifdef EXCLUDE_NATIVE_PCM
+#ifndef CONFIG_NATIVE_PCM
   int             prev_devs = num_audiodevs;
 
 #endif
@@ -1192,7 +1173,7 @@ attach_ss_ms_sound (long mem_start, struct address_info *hw_config)
 	       0,
 	       devc->osp);
 
-#ifdef EXCLUDE_NATIVE_PCM
+#ifndef CONFIG_NATIVE_PCM
   if (num_audiodevs == (prev_devs + 1))		/* The AD1848 driver installed itself */
     audio_devs[prev_devs]->coproc = &sscape_coproc_operations;
 #endif
