@@ -1,5 +1,5 @@
 /*
- * $Id: prep_pci.c,v 1.9 1997/10/17 07:38:20 cort Exp $
+ * $Id: prep_pci.c,v 1.10 1997/10/17 10:59:23 cort Exp $
  * PReP pci functions.
  * Originally by Gary Thomas
  * rewritten and updated by Cort Dougan (cort@cs.nmt.edu)
@@ -50,7 +50,7 @@ static char Utah_pci_IRQ_map[23] =
         0,   /* Slot 11 - unused */
         4,   /* Slot 12 - SCSI - NCR825A */
         0,   /* Slot 13 - unused */
-        0,   /* Slot 14 - unused */
+        2,   /* Slot 14 - enet */
         0,   /* Slot 15 - unused */
         0,
         0,
