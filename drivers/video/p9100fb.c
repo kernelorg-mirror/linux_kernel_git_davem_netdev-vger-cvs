@@ -99,7 +99,7 @@ __initfunc(char *p9100fb_init(struct fb_info_sbusfb *fb))
 
 	if (!fb->s.p9100.ctrl_system) {
 	  fb->s.p9100.ctrl_system = (struct p9100_ctrl_system *)
-	    sparc_alloc_io(fb->sbdp->reg_addrs[1].phys_addr, 0, fb->sbdp->reg_addrs[1].reg_size, "p9100_ctrl", fb->iospace, 0);
+	    sparc_alloc_io(fb->sbdp->reg_addrs[0].phys_addr, 0, fb->sbdp->reg_addrs[1].reg_size, "p9100_ctrl", fb->iospace, 0);
 	  fb->s.p9100.ctrl_video = (struct p9100_ctrl_video *) 
 	    fb->s.p9100.ctrl_system + P9100_VIDEOCTL_OFF;
 	  fb->s.p9100.ctrl_vram = (struct p9100_ctrl_vram *)
