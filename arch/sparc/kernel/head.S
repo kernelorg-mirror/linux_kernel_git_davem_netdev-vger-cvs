@@ -224,11 +224,11 @@ C_LABEL(trapbase):
         TRAP_ENTRY_INTERRUPT(7)             /* IRQ Video/SBUS Level 5     */
         TRAP_ENTRY_INTERRUPT(8)             /* IRQ SBUS Level 6           */
         TRAP_ENTRY_INTERRUPT(9)             /* IRQ SBUS Level 7           */
-        TRAP_ENTRY_INTERRUPT(10)            /* IRQ Timer #1               */
+        TRAP_ENTRY_TIMER                    /* IRQ Timer #1 (one we use)  */
         TRAP_ENTRY_INTERRUPT(11)            /* IRQ Floppy Intr.           */
         TRAP_ENTRY_INTERRUPT(12)            /* IRQ Zilog serial chip      */
         TRAP_ENTRY_INTERRUPT(13)            /* IRQ Audio Intr.            */
-        TRAP_ENTRY_TIMER                    /* IRQ Timer #2 (one we use)  */
+        TRAP_ENTRY_INTERRUPT(14)            /* IRQ Timer #2               */
         TRAP_ENTRY_INTERRUPT_NMI(15, linux_trap_nmi) /* Level 15 (nmi) */
 
 	TRAP_ENTRY(0x20, my_trap_handler)   /* General Register Access Error */
@@ -778,7 +778,7 @@ sun4c_continue_boot:
 /* I want a kernel stack NOW! */
 /* Grrr, gotta be real careful about alignment here */
 
-		set	( C_LABEL(init_user_stack) + 4092 - 96 - 96 - 80), %g1
+		set	( C_LABEL(init_user_stack) + PAGE_SIZE - 96 - 96 - 80), %g1
 		andn	%g1, 0x7, %g1
 		or	%g1, 0x0, %fp
 		add	%fp, (96+80), %sp
@@ -847,8 +847,27 @@ sun4c_continue_boot:
 		subcc	%g1, 0x0, %g0			! bit set
 		bne	1b
 		add	%g3, 0x1, %g3
+
+		cmp	%g3, 0x7
+		bne,a	2f
 		sethi	%hi( C_LABEL(nwindows) ), %g4
-		st	%g3, [%g4 + %lo( C_LABEL(nwindows) )]	! store final value
+
+		/* Nop out one save and one restore in the save state code */
+		sethi	%hi(nop7), %g5
+		or	%g5, %lo(nop7), %g5
+		sethi	%hi(NOP_INSN), %g6
+		or	%g6, %lo(NOP_INSN), %g6
+		/* patch 1 */
+		st	%g6, [%g5]
+		st	%g6, [%g5 + 0x4]
+		sethi	%hi(rnop7), %g5
+		or	%g5, %lo(rnop7), %g5
+		/* patch 2 */
+		st	%g6, [%g5]
+		st	%g6, [%g5 + 0x4]
+
+		sethi	%hi( C_LABEL(nwindows) ), %g4
+2:		st	%g3, [%g4 + %lo( C_LABEL(nwindows) )]	! store final value
 		sub	%g3, 0x1, %g3
 		sethi	%hi( C_LABEL(nwindowsm1) ), %g4
 		st	%g3, [%g4 + %lo( C_LABEL(nwindowsm1) )]
