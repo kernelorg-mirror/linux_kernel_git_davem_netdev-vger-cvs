@@ -424,9 +424,6 @@ struct sock
 	__u32			rcv_saddr;	/* Bound address */
 
 	struct dst_entry	*dst_cache;
-
-	unsigned short		max_unacked;
-
 /*
  *	mss is min(mtu, max_window) 
  */
