@@ -1,4 +1,4 @@
-/* $Id: sun4c.c,v 1.126 1996-11-30 12:52:46 ecd Exp $
+/* $Id: sun4c.c,v 1.127 1996-12-04 07:28:03 davem Exp $
  * sun4c.c: Doing in software what should be done in hardware.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -1295,11 +1295,12 @@ static void sun4c_flush_cache_page(struct vm_area_struct *vma, unsigned long pag
 #endif
 }
 
-/* Sun4c cache is write-through, so no need to validate main memory
- * during a page copy in kernel space.
+/* Even though sun4c is write through, a virtual cache alias inconsistancy
+ * can still occur with COW page handling so we must flush anyways.
  */
 static void sun4c_flush_page_to_ram(unsigned long page)
 {
+	sun4c_flush_page(page);
 }
 
 /* Sun4c cache is unified, both instructions and data live there, so
