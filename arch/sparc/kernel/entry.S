@@ -17,6 +17,8 @@
 #include <asm/vaddrs.h>
 #include <asm/memreg.h>
 
+#define NR_SYSCALLS 140
+
 /* A debugging macro, it just prints a dot on the screen.  For now
  * it is only used in the context switch code since it is so delicate
  * I need to use the prom putchar() routines and reload the pointers
@@ -691,6 +693,135 @@ trap_entry:
 	jmp	%l1
 	rett	%l2
 
+	/* This routine handles illegal isntructions and privileged
+	 * instruction attempts from user code.
+	 */
+	.align 4
+	.globl bad_instruction
+bad_instruction:
+	rd	%wim, %l4
+	or	%g0, 0x1, %l5
+	sll	%l5, %l0, %l5
+	andcc	%l0, 0x40, %g0
+	bz	bi1
+	andcc	%l4, %l5, %g0
+	bz,a	bi3
+	sub	%fp, 0xb0, %sp
+	TRAP_WIN_CLEAN
+	b	bi3
+	sub	%fp, 0xb0, %sp
+bi1:
+	sethi	%hi( C_LABEL(current) ), %l6
+	ld	[%l6 + %lo( C_LABEL(current) )], %l6
+	ld	[%l6 + THREAD_WIM], %l5
+	and	%l0, 0x1f, %l4
+	cmp	%l5, %l3
+	ble,a	bi4
+	sethi	%hi( C_LABEL(nwindowsm1) ), %l4
+	sub	%l5, %l3, %l3
+	b	bi5
+	sub	%l3, 0x1, %l5
+bi4:
+	ld	[%l4 + %lo( C_LABEL(nwindowsm1) )], %l4
+	sub	%l4, %l3, %l4
+	add	%l5, %l4, %l5
+bi5:
+	st	%l5, [%l6 + THREAD_UWINDOWS]
+	bz,a	bi2
+	nop
+	TRAP_WIN_CLEAN
+	nop
+bi2:
+	nop
+bi3:
+	st	%g1, [%sp + C_STACK + PT_G1]
+	rd	%y, %l4
+	std	%g2, [%sp + C_STACK + PT_G2]
+	std	%g4, [%sp + C_STACK + PT_G4]
+	std	%g6, [%sp + C_STACK + PT_G6]
+	wr	%l0, PSR_ET, %psr		! re-enable traps
+	add	%sp, C_STACK, %o0
+	mov	%l1, %o1
+	mov	%l2, %o2
+	cmp	%l3, 0x2
+	bne	1f
+	call	C_LABEL(do_illegal_instruction)
+	mov	%l0, %o3
+	b	2f
+	ld	[%sp + C_STACK + PT_G1], %g1
+
+1:
+	call	C_LABEL(do_priv_instruction)
+	mov	%l0, %o3
+	ld	[%sp + C_STACK + PT_G1], %g1
+2:
+	wr	%l0, 0x0, %psr
+	ldd	[%sp + C_STACK + PT_G2], %g2
+	ldd	[%sp + C_STACK + PT_G4], %g4
+	ldd	[%sp + C_STACK + PT_G6], %g6
+	b	ret_trap_entry
+	wr	%l4, 0, %y
+
+	/* This routine handles unaligned data accesses.
+	 */
+	.align 4
+	.globl mna_handler
+mna_handler:
+	rd	%wim, %l4
+	or	%g0, 0x1, %l5
+	sll	%l5, %l0, %l5
+	andcc	%l0, 0x40, %g0
+	bz	mna1
+	andcc	%l4, %l5, %g0
+	bz,a	mna3
+	sub	%fp, 0xb0, %sp
+	TRAP_WIN_CLEAN
+	b	mna3
+	sub	%fp, 0xb0, %sp
+mna1:
+	sethi	%hi( C_LABEL(current) ), %l6
+	ld	[%l6 + %lo( C_LABEL(current) )], %l6
+	ld	[%l6 + THREAD_WIM], %l5
+	and	%l0, 0x1f, %l4
+	cmp	%l5, %l3
+	ble,a	mna4
+	sethi	%hi( C_LABEL(nwindowsm1) ), %l4
+	sub	%l5, %l3, %l3
+	b	mna5
+	sub	%l3, 0x1, %l5
+mna4:
+	ld	[%l4 + %lo( C_LABEL(nwindowsm1) )], %l4
+	sub	%l4, %l3, %l4
+	add	%l5, %l4, %l5
+mna5:
+	st	%l5, [%l6 + THREAD_UWINDOWS]
+	bz,a	mna2
+	nop
+	TRAP_WIN_CLEAN
+	nop
+mna2:
+	nop
+mna3:
+	st	%g1, [%sp + C_STACK + PT_G1]
+	rd	%y, %l4
+	std	%g2, [%sp + C_STACK + PT_G2]
+	std	%g4, [%sp + C_STACK + PT_G4]
+	std	%g6, [%sp + C_STACK + PT_G6]
+	wr	%l0, PSR_ET, %psr		! re-enable traps
+	add	%sp, C_STACK, %o0
+	mov	%l1, %o1
+	mov	%l2, %o2
+	call	C_LABEL(do_memaccess_unaligned)
+	mov	%l0, %o3
+
+	ld	[%sp + C_STACK + PT_G1], %g1
+	wr	%l0, 0x0, %psr
+	ldd	[%sp + C_STACK + PT_G2], %g2
+	ldd	[%sp + C_STACK + PT_G4], %g4
+	ldd	[%sp + C_STACK + PT_G6], %g6
+	b	ret_trap_entry
+	wr	%l4, 0, %y
+
 	.align 4
 NMI_STRING:	.asciz	"NMI received, dazed and confused, halting...\n"
 
@@ -1064,10 +1195,30 @@ nop7:	save	%sp, -C_STACK, %sp
 	nop
 	nop
 
-	add	%sp, C_STACK, %o0
-	call	C_LABEL(do_sparc_syscall)
+	cmp	%i0, NR_SYSCALLS
+	bgu,a	C_LABEL(ret_sys_call)
+	or	%g0, -1, %i0
+
+	cmp	%i0, 0x2		! fork?
+	bne	not_fork
 	nop
-	
+	call	C_LABEL(sys_fork)	! yep, load pt_regs into first arg
+	add	%sp, C_STACK, %o0
+	b	C_LABEL(ret_sys_call)
+	nop
+not_fork:
+	set	C_LABEL(sys_call_table), %o5
+	sll	%i0, 0x2, %o0
+	add	%o5, %o0, %o5
+	ld	[%o5], %o5		! load up ptr to syscall handler
+
+	mov	%i1, %o0		! load up arguments
+	mov	%i2, %o1
+	mov	%i3, %o2
+	mov	%i4, %o3
+	jmpl	%o5, %o7		! Make syscall
+	mov	%i5, %o4
+
 	.globl C_LABEL(ret_sys_call)  /* exported for copy_process */
 C_LABEL(ret_sys_call):	 /* Child of a fork returns here */
 	/* dump the pt_regs back into their rightful places */
@@ -1262,6 +1413,8 @@ rnop7:	save	%sp, -C_STACK, %sp
 	or	%l3, %l0, %l0
 	
 	st	%l0, [%sp + C_STACK + PT_PSR]	! save new %psr
+	/* ??? We backtrack the PC two instructions due to retl's semantics ??? */
+	/*sub	%o7, 0x8, %o7 */
 	st	%o7, [%sp + C_STACK + PT_PC]	! save return PC
 	add	%o7, 0x4, %l3
 	st	%l3, [%sp + C_STACK + PT_NPC]   ! and NPC
