@@ -4,7 +4,7 @@
  *	Authors:	Alan Cox <iiitac@pyr.swan.ac.uk>
  *			Florian La Roche <rzsfl@rz.uni-sb.de>
  *
- *	Version:	$Id: skbuff.c,v 1.80 2000-12-27 22:20:20 davem Exp $
+ *	Version:	$Id: skbuff.c,v 1.81 2001-01-08 00:24:39 davem Exp $
  *
  *	Fixes:	
  *		Alan Cox	:	Fixed the worst of the load balancer bugs.
@@ -507,8 +507,10 @@ int skb_linearize(struct sk_buff *skb, int gfp_mask)
 		expand = 0;
 
 	/* If skb has enough of room to gather fragments and not cloned,
-	 * avoid reallocation. */
-	if (skb_cloned(skb) || expand) {
+	 * avoid reallocation.
+	 * XXX This optimization test does not work, commented out for now.
+	 */
+	if (1 /*skb_cloned(skb) || expand*/) {
 		size = (skb->end - skb->head + expand + 15) & ~15; 
 		data = kmalloc(size + sizeof(struct skb_shared_info), gfp_mask);
 		if (data == NULL)
