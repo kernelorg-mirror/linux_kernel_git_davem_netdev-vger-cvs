@@ -334,6 +334,11 @@ static void amd7930_sunaudio_getdev(struct sparcaudio_driver *drv,
 	strncpy(audinfo->config, "audio", sizeof(audinfo->config) - 1);
 }
 
+static int amd7930_sunaudio_getdev_sunos(struct sparcaudio_driver *drv)
+{
+	return AUDIO_DEV_AMD;
+}
+
 static int amd7930_set_output_volume(struct sparcaudio_driver *drv, int vol)
 {
 	struct amd7930_info *info = (struct amd7930_info *)drv->private;
@@ -375,6 +380,71 @@ static int amd7930_set_monitor_volume(struct sparcaudio_driver *drv, int vol)
 	return 0;
 }
 
+/* Cheats. The amd has the minimum capabilities we support */
+static int amd7930_get_output_balance(struct sparcaudio_driver *drv)
+{
+	return AUDIO_MID_BALANCE;
+}
+
+static int amd7930_get_input_balance(struct sparcaudio_driver *drv)
+{
+	return AUDIO_MID_BALANCE;
+}
+
+static int amd7930_get_output_channels(struct sparcaudio_driver *drv)
+{
+	return AUDIO_MIN_PLAY_CHANNELS;
+}
+
+static int amd7930_get_input_channels(struct sparcaudio_driver *drv)
+{
+	return AUDIO_MIN_REC_CHANNELS;
+}
+
+static int amd7930_get_output_precision(struct sparcaudio_driver *drv)
+{
+	return AUDIO_MIN_PLAY_PRECISION;
+}
+
+static int amd7930_get_input_precision(struct sparcaudio_driver *drv)
+{
+	return AUDIO_MIN_REC_PRECISION;
+}
+
+/* This should eventually be made to DTRT, whatever that ends up */
+static int amd7930_get_output_port(struct sparcaudio_driver *drv)
+{
+	return AUDIO_SPEAKER; /* some of these have only HEADPHONE */
+}
+
+/* Only a microphone here, so no troubles */
+static int amd7930_get_input_port(struct sparcaudio_driver *drv)
+{
+	return AUDIO_MICROPHONE;
+}
+
+/* This chip also supports AUDIO_ENCODING_ALAW, add support later */
+static int amd7930_get_output_encoding(struct sparcaudio_driver *drv)
+{
+	return AUDIO_ENCODING_ULAW;
+}
+
+static int amd7930_get_input_encoding(struct sparcaudio_driver *drv)
+{
+	return AUDIO_ENCODING_ULAW;
+}
+
+/* This is what you get. Take it or leave it */
+static int amd7930_get_output_rate(struct sparcaudio_driver *drv)
+{
+	return AMD7930_RATE;
+}
+
+static int amd7930_get_input_rate(struct sparcaudio_driver *drv)
+{
+	return AMD7930_RATE;
+}
+
 static int amd7930_get_monitor_volume(struct sparcaudio_driver *drv)
 {
 	struct amd7930_info *info = (struct amd7930_info *)drv->private;
@@ -405,7 +475,32 @@ static struct sparcaudio_operations amd7930_ops = {
 	amd7930_set_input_volume,
 	amd7930_get_input_volume,
 	amd7930_set_monitor_volume,
-	amd7930_get_monitor_volume
+	amd7930_get_monitor_volume,
+	NULL,			/* amd7930_set_output_balance */
+	amd7930_get_output_balance,
+	NULL,			/* amd7930_set_input_balance */
+	amd7930_get_input_balance,
+	NULL,			/* amd7930_set_output_channels */
+	amd7930_get_output_channels,
+	NULL,			/* amd7930_set_input_channels */
+	amd7930_get_input_channels,
+	NULL,			/* amd7930_set_output_precision */
+	amd7930_get_output_precision,
+	NULL,			/* amd7930_set_input_precision */
+	amd7930_get_input_precision,
+	NULL,			/* amd7930_set_output_port */
+	amd7930_get_output_port,
+	NULL,			/* amd7930_set_input_port */
+	amd7930_get_input_port,
+	NULL,			/* amd7930_set_output_encoding */
+	amd7930_get_output_encoding,
+	NULL,			/* amd7930_set_input_encoding */
+	amd7930_get_input_encoding,
+	NULL,			/* amd7930_set_output_rate */
+	amd7930_get_output_rate,
+	NULL,			/* amd7930_set_input_rate */
+	amd7930_get_input_rate,
+	amd7930_sunaudio_getdev_sunos,
 };
 
 /* Attach to an amd7930 chip given its PROM node. */

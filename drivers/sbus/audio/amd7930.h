@@ -160,4 +160,6 @@ struct amd7930_map {
 #define	AMR_PP_PPCR2			0xC8
 #define	AMR_PP_PPCR3			0xC9
 
+/* Give this chip a "default" sample rate */
+#define AMD7930_RATE                    (8000)
 #endif
