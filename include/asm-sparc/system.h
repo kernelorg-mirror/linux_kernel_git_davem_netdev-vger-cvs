@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.78 1999-10-18 01:47:13 zaitcev Exp $ */
+/* $Id: system.h,v 1.79 1999-10-19 02:38:45 zaitcev Exp $ */
 #include <linux/config.h>
 
 #ifndef __SPARC_SYSTEM_H
@@ -158,18 +158,12 @@ here:  } while(0)
  */
 extern __inline__ void setipl(unsigned long __orig_psr)
 {
-	/* P3: added masking of CWP */
 	__asm__ __volatile__("
-		rd	%%psr, %%g1
-		nop; nop;
-		andn	%0, %1, %0
-		and	%%g1, %1, %%g1
-		or	%%g1, %0, %0
 		wr	%0, 0x0, %%psr
 		nop; nop; nop
 "		: /* no outputs */
-		: "r" (__orig_psr), "i" (PSR_CWP)
-		: "g1", "memory", "cc");
+		: "r" (__orig_psr)
+		: "memory", "cc");
 }
 
 extern __inline__ void __cli(void)
