@@ -1,7 +1,8 @@
-/*  $Id: process.c,v 1.69 1996-10-12 13:12:52 davem Exp $
+/*  $Id: process.c,v 1.70 1996-10-20 14:13:20 ecd Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
+ *  Copyright (C) 1996 Eddie C. Dost   (ecd@skynet.be)
  */
 
 /*
@@ -153,6 +154,34 @@ void show_regwindow(struct reg_window *rw)
 	       rw->ins[4], rw->ins[5], rw->ins[6], rw->ins[7]);
 }
 
+void show_stackframe(struct sparc_stackf *sf)
+{
+	unsigned long size;
+	unsigned long *stk;
+	int i;
+
+	printk("l0: %08lx l1: %08lx l2: %08lx l3: %08lx\n"
+	       "l4: %08lx l5: %08lx l6: %08lx l7: %08lx\n",
+	       sf->locals[0], sf->locals[1], sf->locals[2], sf->locals[3],
+	       sf->locals[4], sf->locals[5], sf->locals[6], sf->locals[7]);
+	printk("i0: %08lx i1: %08lx i2: %08lx i3: %08lx\n"
+	       "i4: %08lx i5: %08lx fp: %08lx ret_pc: %08lx\n",
+	       sf->ins[0], sf->ins[1], sf->ins[2], sf->ins[3],
+	       sf->ins[4], sf->ins[5], (unsigned long)sf->fp, sf->callers_pc);
+	printk("sp: %08lx x0: %08lx x1: %08lx x2: %08lx\n"
+	       "x3: %08lx x4: %08lx x5: %08lx xx: %08lx\n",
+	       (unsigned long)sf->structptr, sf->xargs[0], sf->xargs[1],
+	       sf->xargs[2], sf->xargs[3], sf->xargs[4], sf->xargs[5],
+	       sf->xxargs[0]);
+	size = ((unsigned long)sf->fp) - ((unsigned long)sf);
+	size -= STACKFRAME_SZ;
+	stk = (unsigned long *)((unsigned long)sf + STACKFRAME_SZ);
+	i = 0;
+	do {
+		printk("s%d: %08lx\n", i++, *stk++);
+	} while ((size -= sizeof(unsigned long)));
+}
+
 void show_regs(struct pt_regs * regs)
 {
         printk("PSR: %08lx PC: %08lx NPC: %08lx Y: %08lx\n", regs->psr,
@@ -287,11 +316,12 @@ static __inline__ void copy_regs(struct pt_regs *dst, struct pt_regs *src)
 			     "std\t%%g4, [%0 + 0x38]\n\t"
 			     "ldd\t[%1 + 0x48], %%g2\n\t"
 			     "std\t%%o4, [%0 + 0x40]\n\t"
-			     "std\t%%g2, [%0 + 0x48]\n\t" : : "r" (dst), "r" (src) :
+			     "std\t%%g2, [%0 + 0x48]\n\t" : :
+			     "r" (dst), "r" (src) :
 			     "g2", "g3", "g4", "g5", "o4", "o5");
 }
 
-static __inline__ void copy_sframe(struct reg_window *dst, struct reg_window *src)
+static __inline__ void copy_regwin(struct reg_window *dst, struct reg_window *src)
 {
 	__asm__ __volatile__("ldd\t[%1 + 0x00], %%g2\n\t"
 			     "ldd\t[%1 + 0x08], %%g4\n\t"
@@ -308,9 +338,59 @@ static __inline__ void copy_sframe(struct reg_window *dst, struct reg_window *sr
 			     "ldd\t[%1 + 0x30], %%g2\n\t"
 			     "ldd\t[%1 + 0x38], %%g4\n\t"
 			     "std\t%%g2, [%0 + 0x30]\n\t"
-			     "std\t%%g4, [%0 + 0x38]\n\t" : : "r" (dst), "r" (src) :
+			     "std\t%%g4, [%0 + 0x38]\n\t" : :
+			     "r" (dst), "r" (src) :
 			     "g2", "g3", "g4", "g5", "o4", "o5");
 }
+
+static __inline__ struct sparc_stackf *
+clone_stackframe(struct sparc_stackf *dst, struct sparc_stackf *src)
+{
+	unsigned long size;
+	struct sparc_stackf *sp;
+
+	size = ((unsigned long)src->fp) - ((unsigned long)src);
+	sp = (struct sparc_stackf *)(((unsigned long)dst) - size); 
+
+	if (verify_area(VERIFY_WRITE, sp, size))
+		return 0;
+
+	__asm__ __volatile__("ldd\t[%1 + 0x00], %%g2\n\t"
+			     "ldd\t[%1 + 0x08], %%g4\n\t"
+			     "ldd\t[%1 + 0x10], %%o4\n\t"
+			     "std\t%%g2, [%0 + 0x00]\n\t"
+			     "std\t%%g4, [%0 + 0x08]\n\t"
+			     "std\t%%o4, [%0 + 0x10]\n\t"
+			     "ldd\t[%1 + 0x18], %%g2\n\t"
+			     "ldd\t[%1 + 0x20], %%g4\n\t"
+			     "ldd\t[%1 + 0x28], %%o4\n\t"
+			     "std\t%%g2, [%0 + 0x18]\n\t"
+			     "std\t%%g4, [%0 + 0x20]\n\t"
+			     "std\t%%o4, [%0 + 0x28]\n\t"
+			     "ldd\t[%1 + 0x30], %%g2\n\t"
+			     "ldd\t[%1 + 0x38], %%g4\n\t"
+			     "ldd\t[%1 + 0x40], %%o4\n\t"
+			     "std\t%%g2, [%0 + 0x30]\n\t"
+			     "std\t%%g4, [%0 + 0x38]\n\t"
+			     "std\t%%o4, [%0 + 0x40]\n\t"
+			     "ldd\t[%1 + 0x48], %%g2\n\t"
+			     "ldd\t[%1 + 0x50], %%g4\n\t"
+			     "ldd\t[%1 + 0x58], %%o4\n\t"
+			     "std\t%%g2, [%0 + 0x48]\n\t"
+			     "std\t%%g4, [%0 + 0x50]\n\t"
+			     "std\t%%o4, [%0 + 0x58]\n\t" : :
+			     "r" (sp), "r" (src) :
+			     "g2", "g3", "g4", "g5", "o4", "o5");
+	sp->fp = dst;
+
+	if (size > STACKFRAME_SZ)
+		memcpy((void *)(((unsigned long)sp) + STACKFRAME_SZ),
+		       (void *)(((unsigned long)src) + STACKFRAME_SZ),
+		       size - STACKFRAME_SZ);
+
+	return sp;
+}
+
 
 /* Copy a Sparc thread.  The fork() return value conventions
  * under SunOS are nothing short of bletcherous:
@@ -326,8 +406,8 @@ static __inline__ void copy_sframe(struct reg_window *dst, struct reg_window *sr
  */
 extern void ret_sys_call(void);
 
-void copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
-		 struct task_struct *p, struct pt_regs *regs)
+int copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
+		struct task_struct *p, struct pt_regs *regs)
 {
 	struct pt_regs *childregs;
 	struct reg_window *new_stack;
@@ -354,13 +434,12 @@ void copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 	childregs = ((struct pt_regs *) (p->kernel_stack_page + stack_offset));
 	copy_regs(childregs, regs);
 	new_stack = (((struct reg_window *) childregs) - 1);
-	copy_sframe(new_stack, (((struct reg_window *) regs) - 1));
+	copy_regwin(new_stack, (((struct reg_window *) regs) - 1));
 	p->tss.ksp = p->saved_kernel_stack = (unsigned long) new_stack;
 	p->tss.kpc = (((unsigned long) ret_sys_call) - 0x8);
 	p->tss.kpsr = current->tss.fork_kpsr;
 	p->tss.kwim = current->tss.fork_kwim;
 	p->tss.kregs = childregs;
-	childregs->u_regs[UREG_FP] = sp;
 
 	if(regs->psr & PSR_PS) {
 		childregs->u_regs[UREG_FP] = p->tss.ksp;
@@ -368,8 +447,33 @@ void copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 		p->tss.current_ds = KERNEL_DS;
 		childregs->u_regs[UREG_G6] = (unsigned long) p;
 	} else {
+		childregs->u_regs[UREG_FP] = sp;
 		p->tss.flags &= ~SPARC_FLAG_KTHREAD;
 		p->tss.current_ds = USER_DS;
+
+		if (sp != current->tss.kregs->u_regs[UREG_FP]) {
+			struct sparc_stackf *childstack;
+			struct sparc_stackf *parentstack;
+
+			/*
+			 * This is a clone() call with supplied user stack.
+			 * Set some valid stack frames to give to the child.
+			 */
+			childstack = (struct sparc_stackf *)sp;
+			parentstack = (struct sparc_stackf *)
+					current->tss.kregs->u_regs[UREG_FP];
+
+			childstack = clone_stackframe(childstack,
+						      parentstack->fp);
+			if (!childstack)
+				return -EINVAL;
+
+			childstack = clone_stackframe(childstack, parentstack);
+			if (!childstack)
+				return -EINVAL;
+
+			childregs->u_regs[UREG_FP] = (unsigned long)childstack;
+		}
 	}
 
 	/* Set the return value for the child. */
@@ -378,6 +482,8 @@ void copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 
 	/* Set the return value for the parent. */
 	regs->u_regs[UREG_I1] = 0;
+
+	return 0;
 }
 
 /*

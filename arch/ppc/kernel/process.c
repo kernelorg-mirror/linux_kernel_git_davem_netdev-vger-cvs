@@ -96,7 +96,7 @@ release_thread(struct task_struct *t)
 /*
  * Copy a thread..
  */
-void copy_thread(int nr, unsigned long clone_flags, unsigned long usp,
+int copy_thread(int nr, unsigned long clone_flags, unsigned long usp,
 	struct task_struct * p, struct pt_regs * regs)
 {
 	int i;
@@ -143,6 +143,8 @@ printk("Setting MM[%x] Context = %x Task = %x Current = %x/%x\n", p->mm, p->mm->
 	{ /* Provided stack is in user space */
 		childregs->gpr[1] = usp;
 	}
+
+	return 0;
 }
 
 /*
