@@ -38,7 +38,6 @@ int main(void)
 	/* virt-size */
 	PL(0xffffffff);
 	/* load-base */
-	/*PL(0x4000);*/
-	PL(0x6000);
+	PL(0x4000);
 	return 0;
 }
