@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.131 1998-04-03 10:52:04 davem Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.132 1998-04-03 16:13:14 freitag Exp $
  *
  *		IPv4 specific functions
  *
@@ -1068,9 +1068,8 @@ int tcp_v4_conn_request(struct sock *sk, struct sk_buff *skb, void *ptr,
 	} else { 
 		if (isn == 0)
 			isn = tcp_v4_init_sequence(sk, skb);
+		BACKLOG(sk)++;
 	}
-
-	BACKLOG(sk)++;
 
 	req = tcp_openreq_alloc();
 	if (req == NULL) {
