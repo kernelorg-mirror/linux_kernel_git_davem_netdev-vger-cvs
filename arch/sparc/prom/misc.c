@@ -1,4 +1,4 @@
-/* $Id: misc.c,v 1.5 1996-02-02 03:37:44 davem Exp $
+/* $Id: misc.c,v 1.6 1996-03-24 20:21:01 davem Exp $
  * misc.c:  Miscellaneous prom functions that don't belong
  *          anywhere else.
  *
@@ -39,8 +39,15 @@ extern void set_palette(void);
 void
 prom_halt(void)
 {
-        console_restore_palette ();
+	extern void kernel_enter_debugger(void);
+	extern void install_obp_ticker(void);
+	extern void install_linux_ticker(void);
+    
+	kernel_enter_debugger();
+	console_restore_palette ();
+	install_obp_ticker();
 	(*(romvec->pv_abort))();
+	install_linux_ticker();
 	set_palette ();
 	return;
 }

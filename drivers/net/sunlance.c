@@ -442,11 +442,17 @@ lance_tx (struct device *dev)
 static void
 lance_interrupt (int irq, void *dev_id, struct pt_regs *regs)
 {
-    struct device *dev = (struct device *) (irq2dev_map [irq]);
+    struct device *dev;
     struct lance_private *lp;
     volatile struct lance_regs *ll;
     int csr0;
     
+#ifdef OLD_STYLE_IRQ
+    dev = (struct device *) (irq2dev_map [irq]);
+#else
+    dev = (struct device *) dev_id;
+#endif
+
     lp = (struct lance_private *) dev->priv;
     ll = lp->ll;
 
@@ -500,15 +506,18 @@ lance_open (struct device *dev)
 
     last_dev = dev;
 
-    if (request_irq (dev->irq, &lance_interrupt, 0, lancestr, NULL)){
+    if (request_irq (dev->irq, &lance_interrupt, 0, lancestr, (void *) dev)) {
 	printk ("Lance: Can't get irq %d\n", dev->irq);
 	return -EAGAIN;
     }
+
     /* Stop the Lance */
     ll->rap = LE_CSR0;
     ll->rdp = LE_C0_STOP;
 
+#ifdef OLD_STYLE_IRQ
     irq2dev_map [dev->irq] = dev;
+#endif
 
     /* On the 4m, setup the ledma to provide the upper bits for buffers */
     if (lp->ledma)
@@ -548,7 +557,9 @@ lance_close (struct device *dev)
     ll->rdp = LE_C0_STOP;
 
     free_irq (dev->irq, NULL);
+#ifdef OLD_STYLE_IRQ
     irq2dev_map [dev->irq] = NULL;
+#endif
     
     return 0;
 }

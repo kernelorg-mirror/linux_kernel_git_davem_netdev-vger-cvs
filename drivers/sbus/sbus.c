@@ -98,10 +98,12 @@ fill_sbus_device(int nd, struct linux_sbus_device *sbus_dev)
 		len=0;
 	}
 	sbus_dev->num_irqs=(len/8);
+#if OLD_STYLE_IRQ
 	/* Grrr, V3 prom tries to be efficient */
 	for(len=0; len<sbus_dev->num_irqs; len++) {
 		sbus_dev->irqs[len].pri &= 0xf;
 	}
+#endif
 	if(sbus_dev->num_irqs == 0) sbus_dev->irqs[0].pri=0;
 
 #ifdef DEBUG_FILL

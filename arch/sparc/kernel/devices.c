@@ -60,6 +60,7 @@ device_scan(unsigned long mem_start)
 
 	cpu_probe();
 	auxio_probe();
+	clock_stop_probe();
 
 	return mem_start;
 }
