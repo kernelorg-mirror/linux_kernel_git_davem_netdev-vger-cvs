@@ -144,7 +144,7 @@ struct fb_var_screeninfo default_var_1280x1024 __initdata = {
  * On sparc we happen to access I/O with memory mapped functions too.
  */ 
 #define pci_inb(info, reg)        readb(info->io_base+(reg))
-#define pci_outb(info, val, reg)  writeb(info->io_base+(reg), val)
+#define pci_outb(info, val, reg)  writeb(val, info->io_base+(reg))
 
 static inline unsigned int iga_inb(struct fb_info_iga *info,
 				   unsigned int reg, unsigned int idx )
