@@ -314,12 +314,13 @@ extern int esp_command(Scsi_Cmnd *);
 extern int esp_abort(Scsi_Cmnd *);
 extern int esp_reset(Scsi_Cmnd *);
 
+extern struct proc_dir_entry proc_scsi_esp;
+
 #define SCSI_SPARC_ESP {                                                               \
 /* struct SHT *next */                                         NULL,                   \
 /* int *usage_count */                                         NULL,                   \
-/* int proc_info(char *, char **, off_t, int, int, int) */     NULL,                   \
-/* char *procname */                                           "esp",                  \
-/* unsigned short low_ino */                                   PROC_SCSI_SPARC_ESP,    \
+/* struct proc_dir_entry *proc_dir */                          &proc_scsi_esp,         \
+/* int (*proc_info)(char *, char **, off_t, int, int, int) */  NULL,                   \
 /* char *name */                                               "Sun ESP 100/100a/200", \
 /* int detect(struct SHT *) */                                 esp_detect,             \
 /* int release(struct Scsi_Host *) */                          NULL,                   \
