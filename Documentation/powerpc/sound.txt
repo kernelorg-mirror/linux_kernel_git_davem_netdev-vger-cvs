@@ -22,3 +22,9 @@ contain information on the PowerMac's.
 
   This will allow simultaneous record and playback, as 2 different dma
   channels are used.
+
+  Midi is not supported since the cs4232 driver doesn't support midi yet.
+
+2. IBM machines
+
+  Sound support is close, but I haven't finished it yet.

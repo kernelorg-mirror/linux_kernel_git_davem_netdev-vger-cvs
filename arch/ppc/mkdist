@@ -10,13 +10,22 @@ echo System.map-$V.$P.$S-$date
 
 cp arch/ppc/boot/zImage ~/ppc/dist/kernel-images/zImage-$V.$P.$S-$date
 cp System.map ~/ppc/dist/kernel-images/System.map-$V.$P.$S-$date
+
 cd ~/ppc/dist/kernel-images/
 rm zImage
 ln -s zImage-$V.$P.$S-$date zImage
 rm System.map
 ln -s System.map-$V.$P.$S-$date System.map
 
+cd ~/ppc/dist/kernel-images/
 rsh infohost.nmt.edu rm /u/ftp/pub/linuxppc/kernel-images/zImage
 rsh infohost.nmt.edu rm /u/ftp/pub/linuxppc/kernel-images/System.map
+rsh infohost.nmt.edu rm /u/ftp/pub/linuxppc/install/installer.prep
 
 tar cf - . | rsh infohost.nmt.edu tar -C /u/ftp/pub/linuxppc/kernel-images/ -xvf -
+
+#cp arch/ppc/boot/zImage.initrd ~/ppc/dist/install/installer.prep-$date
+#cd ~/ppc/dist/install/
+#rm installer.prep
+#ln -s installer.prep-$date installer.prep
+#tar cf - . | rsh infohost.nmt.edu tar -C /u/ftp/pub/linuxppc/install/ -xvf -

@@ -254,7 +254,7 @@ CONFIG_PSMOUSE=y
 #
 # Sound
 #
-CONFIG_SOUND=m
+CONFIG_SOUND=y
 # CONFIG_PAS is not set
 # CONFIG_SB is not set
 # CONFIG_ADLIB is not set

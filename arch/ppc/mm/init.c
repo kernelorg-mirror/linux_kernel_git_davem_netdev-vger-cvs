@@ -560,7 +560,7 @@ BAT BAT0 =
     /* gets set by MMU_init() */ 0>>17, 	/* bepi */
     BL_256M,		/* bl */
     1,			/* vs -- supervisor mode valid */
-    1,			/* vp -- user mode valid */
+    0,			/* vp -- user mode valid */
   },
   {
     /* gets set by MMU_init() */ 0>>17,		/* brpn */
@@ -577,7 +577,7 @@ BAT BAT1 =
     /* gets set by MMU_init() */ 0>>17, 	/* bepi */
     BL_256M,		/* bl */
     1,			/* vs */
-    1,			/* vp */
+    0,			/* vp */
   },
   {
     /* gets set by MMU_init() */ 0>>17,		/* brpn */
