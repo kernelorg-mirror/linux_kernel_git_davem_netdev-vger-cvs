@@ -1,4 +1,4 @@
-#/*
+/*
  * PnP driver for Linux
  * Copyright (c) 1996-1997, Tom Lees.
  *
@@ -16,7 +16,7 @@
  *   along with this program; if not, write to the Free Software
  *   Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
  *
- * $Id: registry.c,v 1.1 1997-11-17 12:03:39 alan Exp $
+ * $Id: registry.c,v 1.2 1997-11-19 20:10:26 alan Exp $
  */
 
 #include <linux/config.h>
