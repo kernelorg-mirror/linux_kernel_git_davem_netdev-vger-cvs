@@ -36,14 +36,16 @@
 #include <asm/setup.h>
 #include <asm/io.h>
 
-#define CVPPCFB_MASTER_DEBUG
+#define ISDIGIT(a) ((a)>='0' && (a)<='9')
+
+#undef CVPPCFB_MASTER_DEBUG
 #ifdef CVPPCFB_MASTER_DEBUG
-#define FBEGIN	if (usr_startup.debug>1) \
-			printk(KERN_DEBUG __FUNCTION__ " {\n")
-#define FEND	if (usr_startup.debug>1) \
-			printk(KERN_DEBUG "} /* " __FUNCTION__ " */\n")
-#define DPRINTK(a,b...)	if (usr_startup.debug) \
-			printk(KERN_DEBUG "%s: " a, __FUNCTION__ , ## b)
+#define FBEGIN	if (usr_startup.debug>1)\
+			printk(__FUNCTION__ " {\n")
+#define FEND	if (usr_startup.debug>1)\
+			printk("} /* " __FUNCTION__ " */\n")
+#define DPRINTK(a,b...)	if (usr_startup.debug)\
+			printk("%s: " a, __FUNCTION__ , ## b)
 #else
 #define FBEGIN
 #define FEND
@@ -61,14 +63,14 @@ struct cvppcfb_startup {		/* startup options */
 	unsigned long YANW;			/* You Are Not Welcome */
 	struct fb_monspecs monitor;
 };
-static struct cvppcfb_startup usr_startup={
-	"\0", 640, 480, 16, 0, 0, { 31, 32, 58, 62, 0 } };
+static struct cvppcfb_startup usr_startup = {
+	"\0", 640, 480, 16, 0, 1, { 31, 32, 58, 62, 0 } };
 
 #define CVPPC_BASE	0xe0000000
 #define CVPPC_SIZE	0x00800000
-static char* video_base;		/* virtual address of board video memory */
-static unsigned long video_phys;	/* physical address of board video memory */
-static u32 video_size;			/* size of board video memory */
+static char* video_base;	/* virtual address of board video memory */
+static unsigned long video_phys;/* physical address of board video memory */
+static u32 video_size;		/* size of board video memory */
 
 struct cvppcfb_par {		/* board parameters (sort of) */
 	u32 xres;
@@ -161,17 +163,13 @@ static struct fb_ops cvppcfb_ops={
 static void cvppcfb_set_modename(struct cvppcfb_info* info,
 						struct cvppcfb_startup* s) {
 
-	FBEGIN;
-	sprintf(info->gen.info.modename, "%s(%lux%lux%lu)",
-				cvppcfb_name, s->xres, s->yres, s->bpp);
-	FEND;
+	strcpy(info->gen.info.modename, cvppcfb_name);
 }
 
 static void cvppcfb_decode_opt(struct cvppcfb_startup* s, void* par,
 						struct cvppcfb_info* info) {
 	struct cvppcfb_par* p=(struct cvppcfb_par* )par;
 
-	FBEGIN;
 	memset(p, 0, sizeof(struct cvppcfb_par));
 	p->xres=p->vxres=(s->xres+7)&~7;
 	p->yres=p->vyres=s->yres;
@@ -182,14 +180,12 @@ static void cvppcfb_decode_opt(struct cvppcfb_startup* s, void* par,
 		p->clock=6666;
 	else
 		p->clock=10000;
-	FEND;
 }
 
 static void cvppcfb_encode_mcap(char* options, struct fb_monspecs* mcap) {
 	char* next;
 	int i=0;
 
-	FBEGIN;
 	while (i<4 && options) {
 		if ((next=strchr(options, ';')))
 			*(next++)='\0';
@@ -213,14 +209,12 @@ static void cvppcfb_encode_mcap(char* options, struct fb_monspecs* mcap) {
 		}
 		options=next;
 	}
-	FEND;
 }
 
 static void cvppcfb_encode_mode(char* options, struct cvppcfb_startup* s) {
 	char* next;
 	int i=0;
 
-	FBEGIN;
 	while (i<3 && options) {
 		if ((next=strchr(options, ';')))
 			*(next++)='\0';
@@ -240,7 +234,6 @@ static void cvppcfb_encode_mode(char* options, struct cvppcfb_startup* s) {
 		}
 		options=next;
 	}
-	FEND;
 }
 
 /*
@@ -396,14 +389,12 @@ static int cvppcfb_getcolreg(unsigned regno,
 				unsigned* transp, struct fb_info* info) {
 	struct cvppcfb_info* i=(struct cvppcfb_info* )info;
 
-	FBEGIN;
 	if (regno<256) {
 		*red=i->palette[regno].red<<8|i->palette[regno].red;
 		*green=i->palette[regno].green<<8|i->palette[regno].green;
 		*blue=i->palette[regno].blue<<8|i->palette[regno].blue;
 		*transp=i->palette[regno].transp<<8|i->palette[regno].transp;
 	}
-	FEND;
 	return regno>255;
 }
 
@@ -412,7 +403,6 @@ static int cvppcfb_setcolreg(unsigned regno,
 				unsigned transp, struct fb_info* info) {
 	struct cvppcfb_info* i=(struct cvppcfb_info* )info;
 
-	FBEGIN;
 	if (regno<16) {
 		switch (i->current_par.bpp) {
 #ifdef FBCON_HAS_CFB8
@@ -445,7 +435,6 @@ static int cvppcfb_setcolreg(unsigned regno,
 		i->palette[regno].blue=blue >> 8;
 		i->palette[regno].transp=transp >> 8;
 	}
-	FEND;
 	return regno>255;
 }
 
@@ -485,17 +474,13 @@ static void cvppcfb_dispsw(const void* par, struct display* disp,
 
 static int cvppcfb_open(struct fb_info* info, int user) {
 
-	FBEGIN;
 	MOD_INC_USE_COUNT;
-	FEND;
 	return 0;
 }
 
 static int cvppcfb_release(struct fb_info* info, int user) {
 
-	FBEGIN;
 	MOD_DEC_USE_COUNT;
-	FEND;
 	return 0;
 }
 
@@ -505,32 +490,36 @@ static int cvppcfb_release(struct fb_info* info, int user) {
 
 void cvppcfb_cleanup(struct fb_info* info) {
 
-	FBEGIN;
 	unregister_framebuffer(info);
-	FEND;
 }
 
 __initfunc(void cvppcfb_init(void)) {
 
 	FBEGIN;
-	if (usr_startup.YANW) {
-		printk("cvppcfb: disabled by user request\n");
+#ifdef CVPPCFB_MASTER_DEBUG
+	printk("cvppcfb_init():\n");
+	printk("    resolution %ldx%ldx%ld\n", usr_startup.xres,
+					usr_startup.yres, usr_startup.bpp);
+	printk("    debug: %ld, YANW: %ld\n", usr_startup.debug,
+						usr_startup.YANW);
+	printk("    monitorcap: %ld,%ld,%ld,%ld\n",
+			usr_startup.monitor.vfmin, usr_startup.monitor.vfmax,
+			usr_startup.monitor.hfmin, usr_startup.monitor.hfmax);
+#endif
+	if (usr_startup.YANW)			/* cannot probe yet */
 		return;
-	}
 	memset(&fb_info, 0, sizeof(struct cvppcfb_info));
 	video_size=CVPPC_SIZE;
 	video_phys=CVPPC_BASE;
 #ifdef CONFIG_APUS
-	/*
-	 * Jesper's magic for the ioremap() function
-	 */
-	{
-		extern void* vmalloc(unsigned long);
-		extern void vfree(void*);
-		vfree(vmalloc(video_size));
-	}
-#endif /* CONFIG_APUS */
+	video_base=(char* )
+		kernel_map(video_phys, video_size, KERNELMAP_NOCACHE_SER, NULL);
+#else
 	video_base=ioremap(video_phys, video_size);
+#endif
+	DPRINTK("video_phys=%08lx, video_base=%08lx\n", video_phys, video_base);
+	DPRINTK("phys_to_virt(video_phys)=%08lx\n", phys_to_virt(video_phys));
+	DPRINTK("virt_to_phys(video_base)=%08lx\n", virt_to_phys(video_base));
 	fb_info.disp.scrollmode=SCROLL_YREDRAW;
 	fb_info.gen.parsize=sizeof(struct cvppcfb_par);
 	fb_info.gen.fbhw=&cvppcfb_hwswitch;
@@ -557,7 +546,7 @@ __initfunc(void cvppcfb_init(void)) {
 	}
 	printk("fb%d: %s frame buffer device, using %ldK of video memory\n",
 		GET_FB_IDX(fb_info.gen.info.node), fb_info.gen.info.modename,
-							video_size>>10);
+					(unsigned long )(video_size>>10));
 	MOD_INC_USE_COUNT;
 	FEND;
 }
@@ -565,25 +554,37 @@ __initfunc(void cvppcfb_init(void)) {
 __initfunc(void cvppcfb_setup(char* options, int* ints)) {
 	char* next;
 
-	FBEGIN;
+	usr_startup.YANW=0;
+	DPRINTK("options: '%s'\n", options);
 	while (options) {
 		if ((next=strchr(options, ',')))
 			*(next++)='\0';
 		if (!strncmp(options, "monitorcap:", 11))
 			cvppcfb_encode_mcap(options+11, &usr_startup.monitor);
-		else if (!strncmp(options, "debug:", 6))
-			usr_startup.debug=simple_strtoul(options+6, NULL, 0);
+		else if (!strncmp(options, "debug:", 6)) {
+			if (ISDIGIT(options[6]))
+				usr_startup.debug=options[6]-'0';
+			else
+				usr_startup.debug=1;
+		}
 		else if (!strncmp(options, "mode:", 5))
 			cvppcfb_encode_mode(options+5, &usr_startup);
 		else if (!strncmp(options, "font:", 5))
 			strcpy(usr_startup.font, options+5);
-		else if (!strcmp(options, "off"))
-			usr_startup.YANW=1;
 		else
 			DPRINTK("unrecognized option '%s'\n", options);
 		options=next;
 	}
-	FEND;
+#ifdef CVPPCFB_MASTER_DEBUG
+	printk("cvppcfb_setup():\n");
+	printk("    resolution %ldx%ldx%ld\n", usr_startup.xres,
+					usr_startup.yres, usr_startup.bpp);
+	printk("    debug: %ld, YANW: %ld\n", usr_startup.debug,
+						usr_startup.YANW);
+	printk("    monitorcap: %ld,%ld,%ld,%ld\n",
+			usr_startup.monitor.vfmin, usr_startup.monitor.vfmax,
+			usr_startup.monitor.hfmin, usr_startup.monitor.hfmax);
+#endif
 }
 
 /*
