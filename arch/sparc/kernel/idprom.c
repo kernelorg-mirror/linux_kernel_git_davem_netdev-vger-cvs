@@ -14,6 +14,7 @@
 #include <asm/idprom.h>
 #include <asm/asi.h>       /* ldb_sun4m_bypass() */
 #include <asm/machines.h>  /* Fun with Sun released architectures. */
+#include <asm/system.h>    /* For halt() macro */
 
 struct idp_struct *idprom;
 static struct idp_struct idprom_buff;
@@ -175,11 +176,6 @@ find_vac_hwflushes(void)
   if(len != 4) tmp1=0;
   len = prom_getprop(node_root, "vac-hwflush", (char *) &tmp2, sizeof(int));
   if(len != 4) tmp2=0;
-
-  if((tmp1==0) && (tmp2==0)) {
-	  printk("find_vac_hwflushes: Cannot probe for value...\n");
-	  halt();
-  }
 
   return (tmp1|tmp2);
 }
