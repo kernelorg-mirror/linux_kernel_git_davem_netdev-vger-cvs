@@ -47,7 +47,7 @@ tsetup_7win_patch6:	and	%g2, 0x7f, %g2
 	 *
 	 * Then 'some_handler' if it needs a trap frame (ie. it has
 	 * to call c-code and the trap cannot be handled in-window)
-	 * then it does the SAVE_ALL macro in entry.S which does:
+	 * then it does the SAVE_ALL macro in entry.S which does
 	 *
 	 * sethi	%hi(trap_setup), %l4
 	 * jmpl		%l4 + %lo(trap_setup), %l6
@@ -99,24 +99,14 @@ trap_setup:
 	 * Just do it...
 	 */
 1:
-	mov	%t_kstack, %sp		! jump onto new stack in delay slot
+	mov	%t_kstack, %sp		! jump onto new stack
 	jmpl	%t_retpc + 0x8, %g0	! return to caller
 	nop
 
 trap_setup_kernel_spill:
-	/* From kernel trapped into invalid window:
-	 * 1) See if any user windows are alive
-	 * 2) Branch if so
-	 * 3) Calculate new %wim if only kernel windows
-	 * 4) Save
-	 * 5) Set new %wim
-	 * 6) STORE_WINDOW(sp)
-	 * 7) Restore
-	 * 8) Return to caller
-	 */
 	LOAD_CURRENT(curptr)
-	ld	[%curptr + THREAD_UMASK], %g2
-	orcc	%g0, %g2, %g0
+	ld	[%curptr + THREAD_UMASK], %g1
+	orcc	%g0, %g1, %g0
 	bne	trap_setup_user_spill	! there are some user windows, yuck
 	nop
 
@@ -128,30 +118,22 @@ tsetup_patch1:	sll	%t_wim, 0x7, %t_wim	! patched on 7 window Sparcs
 		or	%t_wim, %g2, %g2
 tsetup_patch2:	and	%g2, 0xff, %g2		! patched on 7 window Sparcs
 
-		save	%g0, %g0, %g0
+	save	%g0, %g0, %g0
 
-		/* Set new %wim value */
-		wr	%g2, 0x0, %wim
-		WRITE_PAUSE
+	/* Set new %wim value */
+	wr	%g2, 0x0, %wim
+	WRITE_PAUSE
 
-		/* Save the kernel window onto the corresponding stack. */
-		STORE_WINDOW(sp)
+	/* Save the kernel window onto the corresponding stack. */
+	STORE_WINDOW(sp)
 
-		restore	%g0, %g0, %g0
+	restore	%g0, %g0, %g0
 
-		mov	%t_kstack, %sp		! and onto new kernel stack
-		jmpl	%t_retpc + 0x8, %g0	! return to caller
-		nop
+	mov	%t_kstack, %sp		! and onto new kernel stack
+	jmpl	%t_retpc + 0x8, %g0	! return to caller
+	nop
 
 trap_setup_from_user:
-	/* From user:
-	 * 1) Grab kernel stack, don't jump onto it yet
-	 * 2) Build pt_regs trap frame
-	 * 3) Calculate new uwinmask
-	 * 4) Branch based upon whether we are in invalid
-	 *    trap window
-	 */
-
 	/* We can't use %curptr yet. */
 	LOAD_CURRENT(t_kstack)
 	ld	[%t_kstack + TASK_KSTACK_PG], %t_kstack
@@ -167,7 +149,7 @@ trap_setup_from_user:
 	/* See if we are in the trap window. */
 	andcc	%t_twinmask, %t_wim, %g0
 	bne	trap_setup_user_spill		! yep we are
-	nop
+	orn	%g0, %t_twinmask, %g1		! negate trap win mask into %g1
 
 		/* Trap from user, but not into the invalid window.
 		 * Calculate new umask.  The way this works is,
@@ -185,8 +167,6 @@ trap_setup_from_user:
 		 * we are in now.  So therefore, windows 5, 4 and
 		 * 3 are user windows.  The following sequence
 		 * computes the user winmask to represent this.
-		 * Note how the %t_twinmask value has been preserved
-		 * up to this point, this is critical!
 		 */
 		subcc	%t_wim, %t_twinmask, %g2
 		bneg,a	1f
@@ -201,31 +181,12 @@ tsetup_patch3:	and	%g2, 0xff, %g2			! patched on 7win Sparcs
 		nop
 
 trap_setup_user_spill:
-		/* From user trapped into invalid window:
-		 * 1) Store new uwinmask
-		 * 2) Save
-		 * 3) Set new %wim
-		 * 4) Check user stack with mmu-specific routine
+		/* A spill occured from either kenel or user mode
+		 * and there exist some user windows to deal with.
+		 * A mask of the currently valid user windows
+		 * is in %g1 upon entry to here.
 		 */
 
-		/* We want to set up a user winmask with all bits
-		 * set except the trap window and one after it.
-		 * A diagram:
-		 *
-		 *    7 6 5 4 3 2 1 0   window number
-		 *    ---------------
-		 *    U U T I U U U U   mnemonic status
-		 *
-		 * 'T' is the trap window we are in now and is
-		 * currently invalid, 'I' is the window we are
-		 * going to make the invalid one.  All other
-		 * windows are invalid, thus the umask we would
-		 * end up computing in this example would be
-		 * 11001111 base2 == 0xcf hex.  Note again how
-		 * the value in %t_twinmask must be preserved
-		 * up until now, this is critical!
-		 */
-		xnor	%t_twinmask, %g0, %g1	! negate trap win mask into %g1
 tsetup_patch4:	and	%g1, 0xff, %g1		! patched on 7win Sparcs, mask
 		srl	%t_wim, 0x1, %g2	! compute new %wim
 tsetup_patch5:	sll	%t_wim, 0x7, %t_wim	! patched on 7win Sparcs
@@ -234,10 +195,10 @@ tsetup_patch6:	and	%g2, 0xff, %g2		! patched on 7win Sparcs
 		andn	%g1, %g2, %g1		! clear this bit in %g1
 		st	%g1, [%curptr + THREAD_UMASK]
 
-		save	%g0, %g0, %g0
+	save	%g0, %g0, %g0
 
-		wr	%g2, 0x0, %wim
-		WRITE_PAUSE
+	wr	%g2, 0x0, %wim
+	WRITE_PAUSE
 
 	/* Call MMU-architecture dependant stack checking
 	 * routine.
