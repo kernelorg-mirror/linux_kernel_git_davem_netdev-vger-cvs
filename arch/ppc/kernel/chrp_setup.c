@@ -285,69 +285,31 @@ __initfunc(void
 	if ( !strncmp("MOT", get_property(find_path_device("/"),
 					  "model", NULL),3) )
 		*memory_start_p = pmac_find_bridges(*memory_start_p, *memory_end_p);
-	/*
-	 * The f50 has a lot of IO space - we need to map some in that
-	 * isn't covered by the BAT mappings in MMU_init() -- Cort
-	 */
-	if ( !strncmp("F5", get_property(find_path_device("/"),
-					 "ibm,model-class", NULL),2) )
-	{
-		/*
-		 * This ugly hack allows us to force ioremap() to
-		 * create a 1-to-1 mapping for us, even though
-		 * the address is < ioremap_base.  This is necessary
-		 * since we want our PCI IO space to have contiguous
-		 * virtual addresses and I think it's worse to have
-		 * calls to map_page() here.
-		 * -- Cort
-		 */
-		unsigned long hold = ioremap_base;
-		ioremap_base = 0;
-		__ioremap(0x90000000, 0x10000000, _PAGE_NO_CACHE);
-		ioremap_base = hold;
-	}
 }
 
 void
 chrp_restart(char *cmd)
 {
-	/* RTAS doesn't seem to work on Longtrail.
-	   For now, do it the same way as the PReP. */
-#if 0
+#if 1
 	extern unsigned int rtas_entry, rtas_data, rtas_size;
-	unsigned long status, value;
-	/*err = call_rtas("system-reboot", 0, 1, NULL);
-	printk("RTAS system-reboot returned %d\n", err);
-	for (;;);*/
-		
+	ulong err;
 	printk("rtas_entry: %08x rtas_data: %08x rtas_size: %08x\n",
 	       rtas_entry,rtas_data,rtas_size);
+	err = call_rtas("system-reboot", 0, 1, NULL);
+	printk("RTAS system-reboot returned %d\n", err);
+	while ( 1 ) ;
+		
 #else
-	unsigned long i = 10000;
-
-
 	_disable_interrupts();
-
-	/* set exception prefix high - to the prom */
-	_nmask_and_or_msr(0, MSR_IP);
-		
-	/* make sure bit 0 (reset) is a 0 */
-	outb( inb(0x92) & ~1L , 0x92 );
-	/* signal a reset to system control port A - soft reset */
-	outb( inb(0x92) | 1 , 0x92 );
-		
-	while ( i != 0 ) i++;
-	panic("restart failed\n");
+	while ( 1 ) ;
 #endif
 }
 
 void
 chrp_power_off(void)
 {
-	/* RTAS doesn't seem to work on Longtrail.
-	   For now, do it the same way as the PReP. */
-#if 0
-	int err;
+#if 1
+	ulong err;
 	err = call_rtas("power-off", 2, 1, NULL, 0, 0);
 	printk("RTAS system-reboot returned %d\n", err);
 	for (;;);
