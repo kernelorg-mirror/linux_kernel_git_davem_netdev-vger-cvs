@@ -89,18 +89,21 @@ static void sd_detach(Scsi_Device *);
 
 static void sd_devname(unsigned int disknum, char * buffer)
 {
-    if( disknum < (26 << 4) ) {
-        sprintf(buffer, "sd%c", 'a' + (disknum >> 4));
-    } else {
+    if( disknum <= 26 )
+    {
+        sprintf(buffer, "sd%c", 'a' + disknum);
+    }
+    else
+    {
         unsigned int min1;
         unsigned int min2;
         /*
          * For larger numbers of disks, we need to go to a new
          * naming scheme.
          */
-        min1 = (disknum >> 4) / 26;
-        min2 = (disknum >> 4) % 26;
-        sprintf(buffer, "sd%c%c", 'a' + min1 - 1, 'a' + min2);
+        min1 = disknum / 26;
+        min2 = disknum % 26;
+        sprintf(buffer, "sd%c%c", 'a' + min1, 'a' + min2);
     }
 }
 
@@ -126,7 +129,9 @@ static int sd_open(struct inode * inode, struct file * filp)
      * If the device is offline, then disallow any access to it.
      */
     if( !scsi_block_when_processing_errors(rscsi_disks[target].device) )
+      {
         return -ENXIO;
+      }
 
     /*
      * Make sure that only one process can do a check_change_disk at one time.
@@ -160,7 +165,9 @@ static int sd_open(struct inode * inode, struct file * filp)
      * the open actually succeeded.
      */
     if( !rscsi_disks[target].device->online )
+    {
         return -ENXIO;
+    }
 
     /*
      * See if we are requesting a non-existent partition.  Do this
@@ -261,7 +268,7 @@ static void rw_intr (Scsi_Cmnd *SCpnt)
     int good_sectors = (result == 0 ? this_count : 0);
     int block_sectors = 1;
 
-    sd_devname(MINOR(SCpnt->request.rq_dev), nbuff);
+    sd_devname(MINOR(SCpnt->request.rq_dev) >> 4, nbuff);
 
     SCSI_LOG_HLCOMPLETE(1,printk("%s : rw_intr(%d, %x [%x %x])\n", nbuff,
 	   SCpnt->host->host_no, 
@@ -1107,7 +1114,7 @@ static int sd_init_onedisk(int i)
     /*
      * Get the name of the disk, in case we need to log it somewhere.
      */
-    sd_devname(i << 4, nbuff);
+    sd_devname(i, nbuff);
 
     /*
      * If the device is offline, don't try and read capacity or any of the other
@@ -1534,7 +1541,7 @@ static int sd_detect(Scsi_Device * SDp){
     char nbuff[6];
     if(SDp->type != TYPE_DISK && SDp->type != TYPE_MOD) return 0;
 
-    sd_devname(sd_template.dev_noticed++ << 4, nbuff);
+    sd_devname(sd_template.dev_noticed++, nbuff);
     printk("Detected scsi %sdisk %s at scsi%d, channel %d, id %d, lun %d\n",
            SDp->removable ? "removable " : "",
 	   nbuff,
