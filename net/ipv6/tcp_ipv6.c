@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: tcp_ipv6.c,v 1.105 1999-05-27 00:38:11 davem Exp $
+ *	$Id: tcp_ipv6.c,v 1.106 1999-05-27 01:12:44 davem Exp $
  *
  *	Based on: 
  *	linux/net/ipv4/tcp.c
@@ -559,7 +559,7 @@ static int tcp_v6_connect(struct sock *sk, struct sockaddr *uaddr,
 
 failure:
 	dst_release(xchg(&sk->dst_cache, NULL));
-	memcpy(&np->daddr, 0, sizeof(struct in6_addr));
+	memset(&np->daddr, 0, sizeof(struct in6_addr));
 	sk->daddr = 0;
 	return err;
 }
