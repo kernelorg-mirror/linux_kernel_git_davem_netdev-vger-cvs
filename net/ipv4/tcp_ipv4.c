@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.68 1997-09-17 18:50:19 freitag Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.69 1997-09-19 02:08:30 davem Exp $
  *
  *		IPv4 specific functions
  *
@@ -493,7 +493,6 @@ out:
 int tcp_v4_connect(struct sock *sk, struct sockaddr *uaddr, int addr_len)
 {
 	struct sk_buff *buff;
-	struct sk_buff *skb1;
 	int tmp;
 	struct tcphdr *th;
 	struct rtable *rt;
@@ -540,6 +539,15 @@ int tcp_v4_connect(struct sock *sk, struct sockaddr *uaddr, int addr_len)
 	}
 
 	lock_sock(sk);
+
+	/* Do this early, so there is less state to unwind on failure. */
+	buff = sock_wmalloc(sk, MAX_SYN_SIZE, 0, GFP_KERNEL);
+	if (buff == NULL) {
+		release_sock(sk);
+		ip_rt_put(rt);
+		return(-ENOBUFS);
+	}
+
 	sk->dst_cache = &rt->u.dst;
 	sk->daddr = rt->rt_dst;
 	if (!sk->saddr)
@@ -564,19 +572,22 @@ int tcp_v4_connect(struct sock *sk, struct sockaddr *uaddr, int addr_len)
 
 	sk->err = 0;
 	
-	buff = sock_wmalloc(sk, MAX_SYN_SIZE, 0, GFP_KERNEL);
-	if (buff == NULL) {
-		release_sock(sk);
-		return(-ENOBUFS);
-	}
-
 	/* Put in the IP header and routing stuff. */
 	tmp = ip_build_header(buff, sk);
 	if (tmp < 0) {
+		/* Caller has done ip_rt_put(rt) and set sk->dst_cache
+		 * to NULL.  We must unwind the half built TCP socket
+		 * state so that this failure does not create a "stillborn"
+		 * sock (ie. future re-tries of connect() would fail).
+		 */
+		sk->daddr = 0;
+		sk->saddr = sk->rcv_saddr = 0;
 		kfree_skb(buff, FREE_WRITE);
 		release_sock(sk);
 		return(-ENETUNREACH);
 	}
+
+	/* No failure conditions can result past this point. */
 
 	th = (struct tcphdr *) skb_put(buff,sizeof(struct tcphdr));
 	buff->h.th = th;
@@ -588,7 +599,6 @@ int tcp_v4_connect(struct sock *sk, struct sockaddr *uaddr, int addr_len)
 	buff->end_seq = sk->write_seq;
 	th->ack = 0;
 	th->syn = 1;
-
 
 	sk->mtu = rt->u.dst.pmtu;
 	if ((sk->ip_pmtudisc == IP_PMTUDISC_DONT ||
@@ -646,8 +656,7 @@ int tcp_v4_connect(struct sock *sk, struct sockaddr *uaddr, int addr_len)
 	tp->packets_out++;
 	buff->when = jiffies;
 
-	skb1 = skb_clone(buff, GFP_KERNEL);
-	ip_queue_xmit(skb1);
+	ip_queue_xmit(skb_clone(buff, GFP_KERNEL));
 
 	/* Timer for repeating the SYN until an answer. */
 	tcp_reset_xmit_timer(sk, TIME_RETRANS, tp->rto);

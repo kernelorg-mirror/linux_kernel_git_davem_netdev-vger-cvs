@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_input.c,v 1.58 1997-09-15 15:02:00 freitag Exp $
+ * Version:	$Id: tcp_input.c,v 1.59 1997-09-19 02:08:25 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -1336,8 +1336,6 @@ int tcp_rcv_established(struct sock *sk, struct sk_buff *skb,
 	 *	extra cost of the net_bh soft interrupt processing...
 	 *	We do checksum and copy also but from device to kernel.
 	 */
-
-	tp = &(sk->tp_pinfo.af_tcp); 
 
 	/*
 	 * RFC1323: H1. Apply PAWS check first.

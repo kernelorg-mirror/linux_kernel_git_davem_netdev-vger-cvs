@@ -5,7 +5,7 @@
  *
  *		The Internet Protocol (IP) output module.
  *
- * Version:	$Id: ip_output.c,v 1.35 1997-09-17 18:50:11 freitag Exp $
+ * Version:	$Id: ip_output.c,v 1.36 1997-09-19 02:08:20 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -169,6 +169,7 @@ int ip_build_header(struct sk_buff *skb, struct sock *sk)
 	rt = (struct rtable*)sk->dst_cache;
 
 	if (!rt || rt->u.dst.obsolete) {
+		sk->dst_cache = NULL;
 		ip_rt_put(rt);
 		err = ip_route_output(&rt, daddr, sk->saddr, RT_TOS(sk->ip_tos) |
 				      (sk->localroute||0), 0);
