@@ -291,10 +291,6 @@ extern void dquot_init_hash(void);
 extern void md_setup(char *str,int *ints) __init;
 #endif
 
-#ifdef CONFIG_PNP_ISA
-extern void pnp_init(void);
-#endif
-
 /*
  * Boot command-line arguments
  */
@@ -468,7 +464,6 @@ struct kernel_param {
 };
 
 static struct kernel_param cooked_params[] __initdata = {
-/* FIXME: make PNP just become reserve_setup */
 	{ "reserve=", reserve_setup },
 #ifdef CONFIG_PROFILE
 	{ "profile=", profile_setup },
@@ -1074,9 +1069,6 @@ __initfunc(asmlinkage void start_kernel(void))
 	check_bugs();
 
 	printk("POSIX conformance testing by UNIFIX\n");
-#ifdef CONFIG_PNP_ISA
-	pnp_init();
-#endif
 #ifdef __SMP__
 	smp_init();
 #endif
