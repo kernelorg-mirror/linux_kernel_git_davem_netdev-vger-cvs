@@ -304,11 +304,13 @@ int get_irq_list(char *buf)
 			break;
 		case _MACH_Pmac:
 			len += sprintf(buf+len, " PMAC-PIC ");
+			break;
 		case _MACH_chrp:
 			if ( is_8259_irq(i) )
 				len += sprintf(buf+len, "    82c59 ");
 			else
 				len += sprintf(buf+len, "  OpenPIC ");
+			break;
 		}
 
 		len += sprintf(buf+len, "   %s",action->name);
