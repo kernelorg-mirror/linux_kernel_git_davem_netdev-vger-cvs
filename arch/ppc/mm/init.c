@@ -1,5 +1,5 @@
  /*
- *  $Id: init.c,v 1.150 1999/03/10 08:16:33 cort Exp $
+ *  $Id: init.c,v 1.151 1999/03/25 09:02:39 cort Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -347,6 +347,16 @@ __ioremap(unsigned long addr, unsigned long size, unsigned long flags)
 	 */
 	p = addr & PAGE_MASK;
 	size = PAGE_ALIGN(addr + size) - p;
+
+	/*
+	 * Don't allow anybody to remap normal RAM that we're using..
+	 */
+	if (p < virt_to_phys(high_memory))
+	{
+		printk("__ioremap(): phys addr %0lx is RAM\n", p);
+		return NULL;
+	}
+	
 	if (size == 0)
 		return NULL;
 
@@ -361,6 +371,11 @@ __ioremap(unsigned long addr, unsigned long size, unsigned long flags)
 			v = p;
 		else
 			v = (ioremap_bot -= size);
+		if ( v <= (unsigned long)high_memory )
+		{
+			printk("__ioremap(): phys %0lx trying to use virt under high_memory\n",p);
+			return NULL;
+		}
 	}
 
 	if ((flags & _PAGE_PRESENT) == 0)
@@ -999,7 +1014,9 @@ __initfunc(void MMU_init(void))
 	switch (_machine) {
 	case _MACH_prep:
 		setbat(0, 0x80000000, 0x80000000, 0x10000000, IO_PAGE);
-		setbat(1, 0xd0000000, 0xc0000000, 0x10000000, IO_PAGE);
+		/* this is so vgacon still works -- Cort */
+		setbat(1, 0xf0000000, 0xc0000000, 0x00100000, IO_PAGE);
+		ioremap_base = 0xf0000000;
 		break;
 	case _MACH_chrp:
 		setbat(0, 0xf8000000, 0xf8000000, 0x08000000, IO_PAGE);
