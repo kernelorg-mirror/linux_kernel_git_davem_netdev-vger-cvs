@@ -1,5 +1,5 @@
 /*
- * $Id: time.h,v 1.6 1997/10/14 02:28:15 paulus Exp $
+ * $Id: time.h,v 1.7 1997/12/28 22:47:24 paulus Exp $
  * Common time prototypes and such for all ppc machines.
  *
  * Written by Cort Dougan (cort@cs.nmt.edu) to merge
@@ -30,6 +30,7 @@ int chrp_set_rtc_time(unsigned long nowtime);
 void pmac_read_rtc_time(void);
 void chrp_calibrate_decr(void);
 void chrp_time_init(void);
+int via_calibrate_decr(void);
 
 /* Accessor functions for the decrementer register. */
 static __inline__ unsigned int get_dec(void)

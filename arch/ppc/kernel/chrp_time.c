@@ -155,6 +155,9 @@ void chrp_calibrate_decr(void)
 	struct device_node *cpu;
 	int freq, *fp, divisor;
 
+	if (via_calibrate_decr())
+		return;
+
 	/*
 	 * The cpu node should have a timebase-frequency property
 	 * to tell us the rate at which the decrementer counts.
