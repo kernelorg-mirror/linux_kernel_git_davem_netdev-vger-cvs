@@ -1,4 +1,4 @@
-/* $Id: irq.c,v 1.45 1997-10-10 22:17:18 davem Exp $
+/* $Id: irq.c,v 1.46 1997-12-11 15:15:37 jj Exp $
  * irq.c: UltraSparc IRQ handling/init/registry.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -939,7 +939,6 @@ void handler_irq(int irq, struct pt_regs *regs)
 {
 	struct ino_bucket *bucket = NULL;
 	struct irqaction *action;
-	unsigned int ino = 0;
 	int cpu = smp_processor_id();
 
 	clear_softint(1 << irq);
