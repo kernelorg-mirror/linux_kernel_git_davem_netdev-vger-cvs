@@ -1,4 +1,4 @@
-/* $Id: rwsem.S,v 1.3 2000-02-13 06:26:50 anton Exp $
+/* $Id: rwsem.S,v 1.4 2000-02-13 07:59:39 anton Exp $
  * Assembly part of rw semaphores.
  *
  * Copyright (C) 1999 Jakub Jelinek (jakub@redhat.com)
@@ -35,10 +35,10 @@ ___down_read:
 	st		%g7, [%g1]
 #endif
 	wr		%g3, 0, %psr
+	add		%g7, 1, %g7
 	nop
 	nop
-	nop
-	cmp		%g7, 0
+	subcc		%g7, 1, %g7
 	bneg		3f
 	 nop
 2:	jmpl		%o7, %g0
@@ -86,10 +86,10 @@ ___down_write:
 	st		%g7, [%g1]
 #endif
 	wr		%g3, 0, %psr
+	add		%g7, %g2, %g7
 	nop
 	nop
-	nop
-	cmp		%g7, 0
+	subcc		%g7, %g2, %g7
 	bne		3f
 	 nop
 2:	jmpl		%o7, %g0
@@ -182,10 +182,10 @@ ___up_write:
 	st		%g7, [%g1]
 #endif
 	wr		%g3, 0, %psr
+	sub		%g7, %g2, %g7
 	nop
 	nop
-	nop
-	cmp		%g7, 0
+	addcc		%g7, %g2, %g7
 	bcs		3f
 	 nop
 2:	jmpl		%o7, %g0
