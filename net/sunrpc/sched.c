@@ -738,7 +738,11 @@ rpciod(void *ptr)
 
 	MOD_INC_USE_COUNT;
 	lock_kernel();
+	/*
+	 * Let our maker know we're running ...
+	 */
 	rpciod_pid = current->pid;
+	wake_up(&rpciod_idle);
 
 	exit_files(current);
 	exit_mm(current);
@@ -760,13 +764,16 @@ rpciod(void *ptr)
 		}
 		__rpc_schedule();
 
-		if (++rounds >= 64)	/* safeguard */
+		if (++rounds >= 64) {	/* safeguard */
 			schedule();
+			rounds = 0;
+		}
 		save_flags(oldflags); cli();
 		if (!schedq.task) {
 			dprintk("RPC: rpciod back to sleep\n");
 			interruptible_sleep_on(&rpciod_idle);
 			dprintk("RPC: switch to rpciod\n");
+			rounds = 0;
 		}
 		restore_flags(oldflags);
 	}
@@ -801,25 +808,47 @@ rpciod_killall(void)
 	}
 }
 
-void
+/*
+ * Start up the rpciod process if it's not already running.
+ */
+int
 rpciod_up(void)
 {
+	int error = 0;
+
+	MOD_INC_USE_COUNT;
 	down(&rpciod_sema);
 	dprintk("rpciod_up: pid %d, users %d\n", rpciod_pid, rpciod_users);
 	rpciod_users++;
 	if (rpciod_pid)
 		goto out;
+	/*
+	 * If there's no pid, we should be the first user.
+	 */
 	if (rpciod_users > 1)
 		printk("rpciod_up: no pid, %d users??\n", rpciod_users);
-
-	kernel_thread(rpciod, &rpciod_killer, 0);
+	/*
+	 * Create the rpciod thread and wait for it to start.
+	 */
+	error = kernel_thread(rpciod, &rpciod_killer, 0);
+	if (error < 0) {
+		printk("rpciod_up: create thread failed, error=%d\n", error);
+		goto out;
+	}
+	sleep_on(&rpciod_idle);
+	error = 0;
 out:
 	up(&rpciod_sema);
+	MOD_DEC_USE_COUNT;
+	return error;
 }
 
 void
 rpciod_down(void)
 {
+	unsigned long oldflags;
+
+	MOD_INC_USE_COUNT;
 	down(&rpciod_sema);
 	dprintk("rpciod_down pid %d sema %d\n", rpciod_pid, rpciod_users);
 	if (rpciod_users) {
@@ -834,13 +863,29 @@ rpciod_down(void)
 	}
 
 	kill_proc(rpciod_pid, SIGKILL, 1);
+	/*
+	 * Usually rpciod will exit very quickly, so we
+	 * wait briefly before checking the process id.
+	 */
+	oldflags = current->signal;
+	current->signal = 0;
+	current->state = TASK_INTERRUPTIBLE;
+	current->timeout = jiffies + 1;
+	schedule();
+	current->timeout = 0;
+	/*
+	 * Display a message if we're going to wait longer.
+	 */
 	while (rpciod_pid) {
+		printk("rpciod_down: waiting for pid %d to exit\n", rpciod_pid);
 		if (signalled()) {
-			printk("rpciod_down: signalled, pid=%d\n", rpciod_pid);
+			printk("rpciod_down: caught signal\n");
 			break;
 		}
 		interruptible_sleep_on(&rpciod_killer);
 	}
+	current->signal = oldflags;
 out:
 	up(&rpciod_sema);
+	MOD_DEC_USE_COUNT;
 }

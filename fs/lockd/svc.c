@@ -48,6 +48,7 @@ static pid_t			nlmsvc_pid = 0;
 unsigned long			nlmsvc_grace_period = 0;
 unsigned long			nlmsvc_timeout = 0;
 
+static struct wait_queue *	lockd_start = NULL;
 static struct wait_queue *	lockd_exit = NULL;
 
 /*
@@ -70,7 +71,13 @@ lockd(struct svc_rqst *rqstp)
 	/* Lock module and set up kernel thread */
 	MOD_INC_USE_COUNT;
 	lock_kernel();
-	exit_files(current);
+
+	/*
+	 * Let our maker know we're running.
+	 */
+	nlmsvc_pid = current->pid;
+	wake_up(&lockd_start);
+
 	exit_mm(current);
 	current->session = 1;
 	current->pgrp = 1;
@@ -79,6 +86,12 @@ lockd(struct svc_rqst *rqstp)
 
 	/* kick rpciod */
 	rpciod_up();
+
+	/*
+	 * N.B. current do_fork() doesn't like NULL task->files,
+	 * so we defer closing files until forking rpciod.
+	 */
+	exit_files(current);
 
 	dprintk("NFS locking service started (ver " LOCKD_VERSION ").\n");
 
@@ -243,21 +256,15 @@ lockd_up(void)
 		goto destroy_and_out;
 	}
 
+	/*
+	 * Create the kernel thread and wait for it to start.
+	 */
 	error = svc_create_thread(lockd, serv);
 	if (error) {
 		printk("lockd_up: create thread failed, error=%d\n", error);
 		goto destroy_and_out;
 	}
-
-	/*
-	 * Wait briefly to verify that the lockd process has started.
-	 */
-	current->state = TASK_INTERRUPTIBLE;
-	current->timeout = jiffies + 1;
-	schedule();
-	current->timeout = 0;
-	if (!nlmsvc_pid)
-		printk("lockd_up: Hmm, no lockd process yet\n");
+	sleep_on(&lockd_start);
 
 	/*
 	 * Note: svc_serv structures have an initial use count of 1,
@@ -320,6 +327,7 @@ init_module(void)
 	nlmsvc_sema = MUTEX;
 	nlmsvc_users = 0;
 	nlmsvc_pid = 0;
+	lockd_exit = NULL;
 	nlmxdr_init();
 	return 0;
 }
