@@ -685,7 +685,7 @@ __initfunc(int blk_dev_init(void))
 #if defined(CONFIG_BLK_DEV_IDE) || defined(CONFIG_NEW_BLK_DEV_IDE)
 	ide_init();		/* this MUST precede hd_init */
 #endif
-#ifdef CONFIG_BLK_DEV_HD
+#if defined(CONFIG_BLK_DEV_HD) || defined(CONFIG_NEW_BLK_DEV_HD)
 	hd_init();
 #endif
 #ifdef CONFIG_BLK_DEV_PS2
