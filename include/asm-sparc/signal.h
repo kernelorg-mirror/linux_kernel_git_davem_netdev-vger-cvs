@@ -1,4 +1,4 @@
-/* $Id: signal.h,v 1.15 1995-11-27 03:08:58 davem Exp $ */
+/* $Id: signal.h,v 1.16 1995-11-27 03:21:42 davem Exp $ */
 #ifndef _ASMSPARC_SIGNAL_H
 #define _ASMSPARC_SIGNAL_H
 
@@ -15,7 +15,7 @@
 #define    SUBSIG_STACK       0
 #define    SUBSIG_ILLINST     2
 #define    SUBSIG_PRIVINST    3
-#define    SUBSIG_BADTRAP(t)  (0x80 + (n))
+#define    SUBSIG_BADTRAP(t)  (0x80 + (t))
 
 #define SIGTRAP		 5
 #define SIGABRT		 6
