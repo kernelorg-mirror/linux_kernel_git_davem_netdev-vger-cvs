@@ -124,8 +124,6 @@ static struct symbol_table net_syms = {
 	X(arp_send),
 	X(ip_id_count),
 	X(ip_send_check),
-	X(ip_fragment),
-	X(ip_dev_find_tunnel),
 	X(inet_family_ops),
 	X(ip_fragment),
 
