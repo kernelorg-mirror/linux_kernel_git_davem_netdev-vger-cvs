@@ -1044,7 +1044,7 @@ __initfunc(static void do_mount_root(void))
 				printk (KERN_NOTICE "VFS: Mounted root (nfs filesystem).\n");
 				vfsmnt = add_vfsmnt(ROOT_DEV, "/dev/root", "/");
 				if (!vfsmnt)
-					panic("VFS: add_vfsmnt failed for NFS root.\n");
+					panic("VFS: add_vfsmnt failed for NFS root.");
 				vfsmnt->mnt_sb = sb;
 				vfsmnt->mnt_flags = sb->s_flags;
 				return;
