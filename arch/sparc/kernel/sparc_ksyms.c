@@ -1,10 +1,11 @@
-/* $Id: sparc_ksyms.c,v 1.7 1996-07-08 11:45:50 ecd Exp $
+/* $Id: sparc_ksyms.c,v 1.8 1996-07-12 05:04:45 tridge Exp $
  * arch/sparc/kernel/ksyms.c: Sparc specific ksyms support.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
  * Copyright (C) 1996 Eddie C. Dost (ecd@skynet.be)
  */
 
+#include <linux/config.h>
 #include <linux/module.h>
 #include <linux/types.h>
 #include <linux/string.h>
@@ -56,7 +57,9 @@ static struct symbol_table arch_symbol_table = {
 #endif
 
 	X(udelay),
+#if CONFIG_SUN_AUXIO
 	X(auxio_register),
+#endif
 	X(request_fast_irq),
 	X(sparc_alloc_io),
 	X(mmu_unlockarea),
@@ -117,4 +120,7 @@ static struct symbol_table arch_symbol_table = {
 void arch_syms_export(void)
 {
 	register_symtab(&arch_symbol_table);
+#if CONFIG_AP1000
+	ap_register_ksyms();
+#endif
 }

@@ -1,4 +1,4 @@
-/* $Id: time.c,v 1.12 1996-04-04 16:30:30 tridge Exp $
+/* $Id: time.c,v 1.13 1996-07-12 05:04:47 tridge Exp $
  * linux/arch/sparc/kernel/time.c
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -21,6 +21,10 @@
 #include <asm/system.h>
 #include <asm/irq.h>
 #include <asm/io.h>
+
+#if CONFIG_AP1000
+#include <asm/ap1000/apservice.h>
+#endif
 
 enum sparc_clock_type sp_clock_typ;
 struct mostek48t02 *mstk48t02_regs = 0;
@@ -164,6 +168,11 @@ void time_init(void)
 
 #if CONFIG_AP1000
 	init_timers(timer_interrupt);
+	{
+	  extern struct cap_init cap_init;
+	  xtime.tv_sec = cap_init.init_time;
+	  xtime.tv_usec = 0;
+	}
         return;
 #endif
 

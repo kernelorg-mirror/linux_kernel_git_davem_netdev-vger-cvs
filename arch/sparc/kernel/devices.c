@@ -30,7 +30,7 @@ device_scan(unsigned long mem_start)
 #if CONFIG_AP1000
         printk("Not scanning device list for CPUs\n");
 	linux_num_cpus = 1;
-	return;
+	return mem_start;
 #endif
 
 	prom_getstring(prom_root_node, "device_type", node_str, sizeof(node_str));
