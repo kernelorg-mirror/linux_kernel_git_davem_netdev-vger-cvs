@@ -138,7 +138,30 @@ static inline unsigned short scr_readw(unsigned short * addr)
 	return *addr;
 }
 
-#else /* CONFIG_TGA_CONSOLE  || CONFIG_SUN_CONSOLE */
+#elif defined(CONFIG_PMAC_CONSOLE)
+extern void pmac_blitc(unsigned, unsigned long);
+extern void memsetw(unsigned short *p, unsigned short c, unsigned count);
+extern void memcpyw(unsigned short *to, unsigned short *from, unsigned count);
+
+/* like the TGA stuff */
+static inline void scr_writew(unsigned short val, unsigned short * addr)
+{
+        if ((unsigned long)addr < video_mem_term &&
+	    (unsigned long)addr >= video_mem_base) {
+		if (*addr != val) {
+			*addr = val;
+			pmac_blitc(val, (unsigned long) addr);
+		}
+        } else
+		*addr = val;
+}
+
+static inline unsigned short scr_readw(unsigned short * addr)
+{
+	return *addr;
+}
+
+#else /* CONFIG_TGA_CONSOLE  || CONFIG_SUN_CONSOLE || CONFIG_PMAC_CONSOLE */
 
 /*
  * normal VGA console access
@@ -192,7 +215,7 @@ static inline unsigned short scr_readw(unsigned short * addr)
 
 #endif /* CONFIG_TGA_CONSOLE */
 
-#ifndef CONFIG_SUN_CONSOLE
+#if !(defined(CONFIG_SUN_CONSOLE) || defined(CONFIG_PMAC_CONSOLE))
 static inline void memsetw(void * s, unsigned short c, unsigned int count)
 {
 	unsigned short * addr = (unsigned short *) s;

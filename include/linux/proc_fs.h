@@ -181,6 +181,8 @@ enum scsi_directory_inos {
 	PROC_SCSI_GVP11,
 	PROC_SCSI_ATARI,
 	PROC_SCSI_IDESCSI,
+	PROC_SCSI_MESH,
+	PROC_SCSI_53C94,
 	PROC_SCSI_SCSI_DEBUG,	
 	PROC_SCSI_NOT_PRESENT,
 	PROC_SCSI_FILE,                        /* I'm assuming here that we */
@@ -378,3 +380,8 @@ void remove_proc_entry(const char *name, struct proc_dir_entry *parent);
 extern void proc_tty_init(void);
 extern void proc_tty_register_driver(struct tty_driver *driver);
 extern void proc_tty_unregister_driver(struct tty_driver *driver);
+
+/*
+ * proc_devtree.c
+ */
+extern void proc_device_tree_init(void);
