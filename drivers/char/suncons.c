@@ -1254,7 +1254,7 @@ static struct {
 };
 
 static int
-cg14_present ()
+cg14_present(void)
 {
 	int root, n;
 
@@ -1276,7 +1276,8 @@ sparc_console_probe(void)
 	int propl, con_node, i;
 	struct linux_sbus_device *sbdp;
 	unsigned int fbbase = 0xb001b001;
-	int fbiospace = 0, cg14;
+	int fbiospace = 0;
+	int cg14 = 0;
 
 	/* XXX The detection code needs to support multiple video cards in one system */
 	con_node = 0;
@@ -1325,7 +1326,7 @@ sparc_console_probe(void)
 		}
 		if (!sbdp){
 			if (!(cg14 = cg14_present ())){
-				prom_printf ("Could not find a know video card on this machine\n");
+				prom_printf ("Could not find a known video card on this machine\n");
 				prom_halt ();
 			} 
 		}
@@ -1370,9 +1371,10 @@ sparc_console_probe(void)
 
 			con_node = cg14;
 			prom_printf ("Found a cg14\n");
-			propl = prom_getproperty (cg14, "address", &bases, 8);
+			propl = prom_getproperty (cg14, "address",
+						  (char *) &bases[0], 8);
 			prom_printf ("Size=%d, %x\n", propl, bases [1]);
-			con_fb_base = bases [1];
+			con_fb_base = (unsigned char *) bases [1];
 			con_type = FBTYPE_MDICOLOR;
 		}
 		break;
