@@ -1,4 +1,4 @@
-/* $Id: cmd646.c,v 1.3 1998-04-22 06:03:19 davem Exp $
+/* $Id: cmd646.c,v 1.4 1998-04-23 09:54:50 davem Exp $
  * cmd646.c: Enable interrupts at initialization time on Ultra/PCI machines.
  *           Note, this driver is not used at all on other systems because
  *           there the "BIOS" has done all of the following already.
@@ -171,22 +171,30 @@ static int cmd646_dma_onoff(ide_drive_t *drive, int enable)
 	if(enable) {
 		ide_hwif_t *hwif = HWIF(drive);
 		unsigned long dma_base = hwif->dma_base;
-#ifdef UDMA_ENABLE
 		struct hd_driveid *id = drive->id;
+#ifdef UDMA_ENABLE
 		unsigned int class_rev;
 
 		pci_read_config_dword(hwif->pci_dev, PCI_CLASS_REVISION, &class_rev);
 		class_rev &= 0xff;
 		/* UltraDMA only supported on PCI646U and PCI646U2,
 		 * which correspond to revisions 0x03 and 0x05 respectively.
+		 * Actually, although the CMD tech support people won't
+		 * tell me the details, the 0x03 revision is so full
+		 * of hardware bugs wrt. UDMA that it cannot be used.
+		 * So we only do this on revision 0x05.
 		 */
-		if((class_rev == 0x03 || class_rev == 0x05) &&
+		if((class_rev == 0x05) &&
 		   (id->field_valid & 0x0004) &&
 		   (id->dma_ultra & 0x0007))
 			cmd646_udma_enable(drive, dma_base);
 		else
 #endif
-			cmd646_dma2_enable(drive, dma_base);
+			/* Many drives do not like to be put into
+			 * MDMA2 mode when they are already in it.
+			 */
+			if((id->dma_mword & 0x0404) == 0x0004)
+				cmd646_dma2_enable(drive, dma_base);
 	}
 	drive->using_dma = enable;
 	return 0;
