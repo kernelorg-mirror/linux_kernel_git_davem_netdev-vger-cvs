@@ -1,5 +1,5 @@
 /*
- * $Id: totalmp.c,v 1.1 1998-08-18 01:46:39 cort Exp $
+ * $Id: totalmp.c,v 1.2 1998-08-18 01:59:27 cort Exp $
  *
  * Support for Total Impact's TotalMP PowerPC acceleartor board.
  *
@@ -17,6 +17,9 @@
 #include <linux/errno.h>
 #include <linux/kernel.h>
 #include <linux/delay.h>
+#include <linux/mm.h>
+
+#include <asm/io.h>
 
 extern int totalmp_probe(void);
 
@@ -26,7 +29,7 @@ __initfunc(int totalmp_probe(void))
 {
 	struct pci_dev *dev;
 	u32 val;
-	unsigned long *ctl_area, *ctl_area_phys;
+	unsigned long ctl_area, ctl_area_phys;
 	
 	/* it's pci card */
 	if ( !pci_present() ) return -ENODEV;
@@ -54,9 +57,9 @@ __initfunc(int totalmp_probe(void))
 	openpic_writefield(&OpenPIC->Global._IPI_Vector_Priority[0].Reg, 0, 0x000f0000);
 
 	/* allocate and remap the control area to be no-cache */
-	ctl_area = get_free_pages(GFP_ATOMIC, 1);
-	ctl_area_phys = tophys(ctl_area);
-	ctl_area = (unsigned long *)ioremap(ctl_area, 0x2000);
+	ctl_area = __get_free_pages(GFP_ATOMIC, 1);
+	ctl_area_phys = (unsigned long) virt_to_phys((void *)ctl_area);
+	ctl_area = (unsigned long)ioremap(ctl_area, 0x2000);
 	
 	/* soft reset cpu 0 */
 	openpic_writefield(&OpenPIC->Global._Processor_Initialization.Reg, 0, 0x1);
@@ -88,7 +91,7 @@ __initfunc(int totalmp_probe(void))
 	pci_write_config_dword(dev, PCI_BASE_ADDRESS_0,
 			       ((ulong)ctl_area & 0x000000ff)<<4);
 	wait_for();
-
+#undef wait_for
 	/* wait for cpu0 to "sign-on" */
 	
 	return 1;
