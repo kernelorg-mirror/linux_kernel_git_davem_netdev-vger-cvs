@@ -31,7 +31,6 @@
 
 #include <asm/system.h>
 #include <asm/uaccess.h>
-#include <asm/fs_mount.h>
 
 #define NFSDBG_FACILITY		NFSDBG_VFS
 
@@ -135,9 +134,7 @@ nfs_block_size(unsigned int bsize, unsigned char *nrbitsp)
 struct super_block *
 nfs_read_super(struct super_block *sb, void *raw_data, int silent)
 {
-	struct nfs_mount_data	*data = 
-		(struct nfs_mount_data *)
-		nfs_super_data_conv(raw_data);
+	struct nfs_mount_data	*data = (struct nfs_mount_data *) raw_data;
 	struct sockaddr_in	srvaddr;
 	struct nfs_server	*server;
 	struct rpc_timeout	timeparms;

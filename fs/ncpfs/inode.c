@@ -30,8 +30,6 @@
 #endif
 #include "ncplib_kernel.h"
 
-#include <asm/fs_mount.h>
-
 extern int close_fp(struct file *filp);
 
 static void ncp_put_inode(struct inode *);
@@ -147,8 +145,7 @@ static void ncp_put_inode(struct inode *inode)
 struct super_block *
  ncp_read_super(struct super_block *sb, void *raw_data, int silent)
 {
-	struct ncp_mount_data *data = (struct ncp_mount_data *) 
-		ncp_super_data_conv(raw_data);
+	struct ncp_mount_data *data = (struct ncp_mount_data *) raw_data;
 	struct ncp_server *server;
 	struct file *ncp_filp;
 	kdev_t dev = sb->s_dev;

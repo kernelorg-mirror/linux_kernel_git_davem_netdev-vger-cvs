@@ -24,7 +24,6 @@
 
 #include <asm/system.h>
 #include <asm/uaccess.h>
-#include <asm/fs_mount.h>
 
 extern int close_fp(struct file *filp);
 
@@ -216,7 +215,7 @@ smb_read_super(struct super_block *sb, void *raw_data, int silent)
 	kdev_t dev = sb->s_dev;
 	int error;
 
-	if (smb_get_mount_data(&data, smb_super_data_conv(raw_data)) != 0)
+	if (smb_get_mount_data(&data, raw_data) != 0)
 	{
 		printk("smb_read_super: wrong data argument\n");
 		sb->s_dev = 0;
