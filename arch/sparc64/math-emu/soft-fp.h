@@ -3,9 +3,10 @@
 
 #include "sfp-machine.h"
 
-#define _FP_WORKBITS		2
-#define _FP_WORK_LSB		((_FP_W_TYPE)1 << 2)
-#define _FP_WORK_ROUND		((_FP_W_TYPE)1 << 1)
+#define _FP_WORKBITS		3
+#define _FP_WORK_LSB		((_FP_W_TYPE)1 << 3)
+#define _FP_WORK_ROUND		((_FP_W_TYPE)1 << 2)
+#define _FP_WORK_GUARD		((_FP_W_TYPE)1 << 1)
 #define _FP_WORK_STICKY		((_FP_W_TYPE)1 << 0)
 
 #ifndef FP_RND_NEAREST
@@ -18,7 +19,7 @@
 
 #define _FP_ROUND_NEAREST(wc, X)			\
   do { 							\
-    if ((_FP_FRAC_LOW_##wc(X) & 7) != _FP_WORK_ROUND)	\
+    if ((_FP_FRAC_LOW_##wc(X) & 15) != _FP_WORK_ROUND)	\
       _FP_FRAC_ADDI_##wc(X, _FP_WORK_ROUND);		\
   } while(0)
 
@@ -26,13 +27,13 @@
 
 #define _FP_ROUND_PINF(wc, X)				\
   do {							\
-    if (!X##_s && (_FP_FRAC_LOW_##wc(X) & 3))		\
+    if (!X##_s && (_FP_FRAC_LOW_##wc(X) & 7))		\
       _FP_FRAC_ADDI_##wc(X, _FP_WORK_LSB);		\
   } while (0)
 
 #define _FP_ROUND_MINF(wc, X)				\
   do {							\
-    if (X##_s && (_FP_FRAC_LOW_##wc(X) & 3))		\
+    if (X##_s && (_FP_FRAC_LOW_##wc(X) & 7))		\
       _FP_FRAC_ADDI_##wc(X, _FP_WORK_LSB);		\
   } while (0)
 
