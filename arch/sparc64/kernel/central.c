@@ -1,4 +1,4 @@
-/* $Id: central.c,v 1.10 1998-12-12 06:43:42 davem Exp $
+/* $Id: central.c,v 1.11 1998-12-14 12:18:16 davem Exp $
  * central.c: Central FHC driver for Sunfire/Starfire/Wildfire.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -16,6 +16,8 @@
 
 struct linux_central *central_bus = NULL;
 struct linux_fhc *fhc_list = NULL;
+
+#define IS_CENTRAL_FHC(__fhc)	((__fhc) == central_bus->child)
 
 static inline unsigned long long_align(unsigned long addr)
 {
@@ -274,42 +276,56 @@ unsigned long central_probe(unsigned long memory_start)
 	return probe_other_fhcs(memory_start);
 }
 
-static void fhc_timer(unsigned long cookie)
+static __inline__ void fhc_ledblink(struct linux_fhc *fhc, int on)
 {
-	struct linux_fhc *fhc = (struct linux_fhc *)cookie;
 	volatile u32 *ctrl = (volatile u32 *)
 		&fhc->fhc_regs.pregs->fhc_control;
 	u32 tmp;
 
 	tmp = *ctrl;
-	if ((tmp & FHC_CONTROL_RLED) != 0)
+
+	/* NOTE: reverse logic on this bit */
+	if (on)
 		tmp &= ~(FHC_CONTROL_RLED);
 	else
 		tmp |= FHC_CONTROL_RLED;
 	tmp &= ~(FHC_CONTROL_AOFF | FHC_CONTROL_BOFF | FHC_CONTROL_SLINE);
+
 	*ctrl = tmp;
 	tmp = *ctrl;
-
-	fhc->timer.expires = jiffies + (HZ >> 1);
-	add_timer(&fhc->timer);
 }
 
-static void central_timer(unsigned long cookie)
+static __inline__ void central_ledblink(struct linux_central *central, int on)
 {
-	struct linux_central *central = (struct linux_central *)cookie;
 	volatile u8 *ctrl = (volatile u8 *) &central->clkregs->control;
 	int tmp;
 
 	tmp = *ctrl;
-	if((tmp & CLOCK_CTRL_RLED) == 0)
-		tmp |= CLOCK_CTRL_RLED;
-	else
+
+	/* NOTE: reverse logic on this bit */
+	if(on)
 		tmp &= ~(CLOCK_CTRL_RLED);
+	else
+		tmp |= CLOCK_CTRL_RLED;
+
 	*ctrl = tmp;
 	tmp = *ctrl;
+}
 
-	central->timer.expires = jiffies + (HZ >> 1);
-	add_timer(&central->timer);
+static struct timer_list sftimer;
+static int led_state;
+
+static void sunfire_timer(unsigned long __ignored)
+{
+	struct linux_fhc *fhc;
+
+	central_ledblink(central_bus, led_state);
+	for(fhc = fhc_list; fhc != NULL; fhc = fhc->next)
+		if(! IS_CENTRAL_FHC(fhc))
+			fhc_ledblink(fhc, led_state);
+	led_state = ! led_state;
+	sftimer.expires = jiffies + (HZ >> 1);
+	add_timer(&sftimer);
 }
 
 /* After PCI/SBUS busses have been probed, this is called to perform
@@ -325,7 +341,6 @@ void firetruck_init(void)
 		return;
 
 	for(fhc = fhc_list; fhc != NULL; fhc = fhc->next) {
-		int is_central = (central->child == fhc);
 		volatile u32 *ctrl = (volatile u32 *)
 			&fhc->fhc_regs.pregs->fhc_control;
 		u32 tmp;
@@ -357,7 +372,7 @@ do {	volatile u32 *__iclr = (volatile u32 *)(&(REG1)); \
 		tmp = *ctrl;
 
 		/* All non-central boards have this bit set. */
-		if(! is_central)
+		if(! IS_CENTRAL_FHC(fhc))
 			tmp |= FHC_CONTROL_IXIST;
 
 		/* For all FHCs, clear the firmware synchronization
@@ -366,15 +381,6 @@ do {	volatile u32 *__iclr = (volatile u32 *)(&(REG1)); \
 		tmp &= ~(FHC_CONTROL_AOFF | FHC_CONTROL_BOFF | FHC_CONTROL_SLINE);
 		*ctrl = tmp;
 		tmp = *ctrl; /* Ensure completion */
-
-		/* Yippie... */
-		if (!is_central) {
-			init_timer(&fhc->timer);
-			fhc->timer.data = (unsigned long) fhc;
-			fhc->timer.function = &fhc_timer;
-			fhc->timer.expires = jiffies + (HZ >> 1);
-			add_timer(&fhc->timer);
-		}
 	}
 
 	/* OBP leaves it on, turn it off so clock board timer LED
@@ -382,9 +388,10 @@ do {	volatile u32 *__iclr = (volatile u32 *)(&(REG1)); \
 	 */
 	central->clkregs->control &= ~(CLOCK_CTRL_RLED);
 
-	init_timer(&central->timer);
-	central->timer.data = (unsigned long) central;
-	central->timer.function = &central_timer;
-	central->timer.expires = jiffies + (HZ >> 1);
-	add_timer(&central->timer);
+	led_state = 0;
+	init_timer(&sftimer);
+	sftimer.data = 0;
+	sftimer.function = &sunfire_timer;
+	sftimer.expires = jiffies + (HZ >> 1);
+	add_timer(&sftimer);
 }

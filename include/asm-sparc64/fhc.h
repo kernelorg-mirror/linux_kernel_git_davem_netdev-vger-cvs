@@ -1,4 +1,4 @@
-/* $Id: fhc.h,v 1.3 1998-12-12 06:43:51 davem Exp $
+/* $Id: fhc.h,v 1.4 1998-12-14 12:18:20 davem Exp $
  * fhc.h: Structures for central/fhc pseudo driver on Sunfire/Starfire/Wildfire.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -43,7 +43,6 @@ struct linux_central {
 	struct clock_board_regs		*clkregs;
 	volatile u8			*clkver;
 	int				slots;
-	struct timer_list		timer;
 	int				prom_node;
 	char				prom_name[64];
 
@@ -55,7 +54,6 @@ struct linux_fhc {
 	struct linux_fhc		*next;
 	struct linux_central		*parent;	/* NULL if not central FHC */
 	struct fhc_regs			fhc_regs;
-	struct timer_list		timer;
 	int				board;
 	int				jtag_master;
 	int				prom_node;
