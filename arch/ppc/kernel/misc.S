@@ -324,6 +324,14 @@ _GLOBAL(_get_SP)
 	mr	r3,r1		/* Close enough */
 	blr
 
+_GLOBAL(_get_THRM1)
+	mfspr	r3,THRM1
+	blr
+
+_GLOBAL(_set_THRM1)
+	mtspr	THRM1,r3
+	blr
+	
 _GLOBAL(_get_L2CR)
 	mfspr	r3,L2CR
 	blr
