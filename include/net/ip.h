@@ -196,7 +196,7 @@ static inline void ip_select_ident(struct iphdr *iph, struct dst_entry *dst, str
 		 * does not change, they drop every other packet in
 		 * a TCP stream using header compression.
 		 */
-		iph->id = (sk ? sk->protinfo.af_inet.id++ : 0);
+		iph->id = ((sk && sk->daddr) ? sk->protinfo.af_inet.id++ : 0);
 	} else
 		__ip_select_ident(iph, dst);
 }
