@@ -30,7 +30,7 @@
 #include <asm/uaccess.h>
 #include <asm/unaligned.h>
 #include <asm/semaphore.h>
-#include <asm/namei.h>		/* XXX Thomas, we must get this working again. -DaveM */
+#include <asm/namei.h>
 
 /* This can be removed after the beta phase. */
 #define CACHE_SUPERVISE	/* debug the correctness of dcache entries */
@@ -535,6 +535,10 @@ again:
 	if (this.name[0] == '/') {
 		if(base)
 			iput(base);
+		if (__prefix_namei(retrieve_mode, this.name, base, buf,
+				   res_dir, res_inode,
+				   last_name, last_entry, last_error) == 0)
+			return 0;
 		base = current->fs->root;
 		atomic_inc(&base->i_count);
 		this.name++;
@@ -691,7 +695,6 @@ int open_namei(const char * pathname, int flag, int mode,
 	struct inode * dir, * inode;
 	int namei_mode;
 
-	translate_open_namei(pathname, flag, mode, res_inode, base);
 	mode &= S_IALLUGO & ~current->fs->umask;
 	mode |= S_IFREG;
 
