@@ -116,7 +116,7 @@ static inline int route_me_harder(struct sk_buff **pskb)
 #ifdef CONFIG_IP_ROUTE_FWMARK
 			(*pskb)->nfmark,
 #else
-			0,
+			0UL,
 #endif
 			err);
 		goto out;
