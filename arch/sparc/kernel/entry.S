@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.125 1996-12-08 08:18:57 davem Exp $
+/* $Id: entry.S,v 1.126 1996-12-10 06:06:12 davem Exp $
  * arch/sparc/kernel/entry.S:  Sparc trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -83,6 +83,7 @@ C_LABEL(trap_low):
 	/* We are increasing PIL, so two writes. */
 	or	%l0, PSR_PIL, %l0
 	wr	%l0, 0, %psr
+	WRITE_PAUSE
 	wr	%l0, PSR_ET, %psr
 	WRITE_PAUSE
 
@@ -250,6 +251,7 @@ floppy_dosoftint:
 	/* Set all IRQs off. */
 	or	%l0, PSR_PIL, %l4
 	wr	%l4, 0x0, %psr
+	WRITE_PAUSE
 	wr	%l4, PSR_ET, %psr
 	WRITE_PAUSE
 
@@ -339,12 +341,15 @@ real_irq_entry:
 	or	%l0, PSR_PIL, %g2
 	add	%l5, 0x1, %l4
 	wr	%g2, 0x0, %psr
+	WRITE_PAUSE
 	st	%l4, [%l6 + %lo(C_LABEL(intr_count))]
 	wr	%g2, PSR_ET, %psr
+	WRITE_PAUSE
 	mov	%l7, %o0		! irq level
 	call	C_LABEL(handler_irq)
 	 add	%sp, REGWIN_SZ, %o1	! pt_regs ptr
 	wr	%l0, PSR_ET, %psr
+	WRITE_PAUSE
 	st	%l5, [%l6 + %lo(C_LABEL(intr_count))]
 	LEAVE_IRQ
 	RESTORE_ALL
@@ -870,9 +875,15 @@ C_LABEL(num_context_patch2_16):		mov	0x10, %l7
 	.globl	C_LABEL(vac_linesize_patch_32)
 C_LABEL(vac_linesize_patch_32):		subcc	%l7, 32, %l7
 
+	.align	4
+	.globl	C_LABEL(vac_hwflush_patch1_on), C_LABEL(vac_hwflush_patch2_on)
+C_LABEL(vac_hwflush_patch1_on):		subcc	%l7, (PAGE_SIZE - 4), %l7
+C_LABEL(vac_hwflush_patch2_on):		sta	%g0, [%l3 + %l7] ASI_HWFLUSHSEG
+
 	.globl	C_LABEL(invalid_segment_patch1), C_LABEL(invalid_segment_patch2)
 	.globl	C_LABEL(num_context_patch1), C_LABEL(num_context_patch2)
-	.globl	C_LABEL(vac_linesize_patch)
+	.globl	C_LABEL(vac_linesize_patch), C_LABEL(vac_hwflush_patch1)
+	.globl	C_LABEL(vac_hwflush_patch2)
 
 	.align	4
 	.globl	sun4c_fault
@@ -880,31 +891,41 @@ sun4c_fault:
 	sethi	%hi(AC_SYNC_ERR), %l4
 	add	%l4, 0x4, %l6			! AC_SYNC_VA in %l6
 	lda	[%l6] ASI_CONTROL, %l5		! Address
-	lda	[%l4] ASI_CONTROL, %l6
+	lda	[%l4] ASI_CONTROL, %l6		! Error, retained for a bit
 
 	andn	%l5, 0xfff, %l5			! Encode all info into l7
-	srl	%l6, 14, %l6
+	srl	%l6, 14, %l4
 
-	and	%l6, 2, %l6
-	or	%l5, %l6, %l6
+	and	%l4, 2, %l4
+	or	%l5, %l4, %l4
 
-	or	%l6, %l7, %l7			! l7 = [addr,write,txtfault]
+	or	%l4, %l7, %l7			! l7 = [addr,write,txtfault]
 
 	andcc	%l0, PSR_PS, %g0
 	be	sun4c_fault_fromuser
 	 andcc	%l7, 1, %g0			! Text fault?
 
 	be	1f
-	 sethi	%hi(KERNBASE), %l6
+	 sethi	%hi(KERNBASE), %l4
 
 	mov	%l1, %l5			! PC
 
 1:
-	cmp	%l5, %l6
+	cmp	%l5, %l4
 	blu	sun4c_fault_fromuser
 	 sethi	%hi(~((1 << SUN4C_REAL_PGDIR_SHIFT) - 1)), %l4
 
-	and	%l5, %l4, %l5
+	/* If the kernel references a bum kernel pointer, or a pte which
+	 * points to a non existant page in ram, we will run this code
+	 * _forever_ and lock up the machine!!!!! So we must check for
+	 * this condition, the AC_SYNC_ERR bits are what we must examine.
+	 * Also a parity error would make this happen as well.  So we just
+	 * check that we are in fact servicing a tlb miss and not some
+	 * other type of fault for the kernel.
+	 */
+	andcc	%l6, 0x80, %g0
+	be	sun4c_fault_fromuser
+	 and	%l5, %l4, %l5
 
 	lduba	[%l5] ASI_SEGMAP, %l4
 C_LABEL(invalid_segment_patch1):
@@ -956,9 +977,11 @@ C_LABEL(invalid_segment_patch1):
 	! Flush segment from the cache.
 	sethi	%hi((64 * 1024)), %l7
 1:
+C_LABEL(vac_hwflush_patch1):
 C_LABEL(vac_linesize_patch):
 	subcc	%l7, 16, %l7
-	bne	1b
+	bg	1b
+C_LABEL(vac_hwflush_patch2):
 	 sta	%g0, [%l3 + %l7] ASI_FLUSHSEG
 
 	st	%l5, [%l6 + 0x08]	! entry->vaddr = address
@@ -1271,8 +1294,10 @@ C_LABEL(sys_fork):
 flush_patch_two:
 	FLUSH_ALL_KERNEL_WINDOWS;
 	rd	%psr, %g4
+	WRITE_PAUSE
 	mov	SIGCHLD, %o0			! arg0:	clone flags
 	rd	%wim, %g5
+	WRITE_PAUSE
 	mov	%fp, %o1			! arg1:	usp
 	std	%g4, [%curptr + THREAD_FORK_KPSR]
 	add	%sp, REGWIN_SZ, %o2		! arg2:	pt_regs ptr
@@ -1286,10 +1311,12 @@ C_LABEL(sys_clone):
 flush_patch_three:
 	FLUSH_ALL_KERNEL_WINDOWS;
 	rd	%psr, %g4
+	WRITE_PAUSE
 
 	/* arg0,1: flags,usp  -- loaded already */
 	cmp	%o1, 0x0			! Is new_usp NULL?
 	rd	%wim, %g5
+	WRITE_PAUSE
 	be,a	1f
 	 mov	%fp, %o1			! yes, use callers usp
 	andn	%o1, 7, %o1			! no, align to 8 bytes

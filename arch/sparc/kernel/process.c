@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.81 1996-12-06 01:03:03 ecd Exp $
+/*  $Id: process.c,v 1.82 1996-12-10 06:06:17 davem Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -65,6 +65,7 @@ asmlinkage int sys_idle(void)
 			extern unsigned long sun4c_kernel_faults;
 			extern void sun4c_grow_kernel_ring(void);
 
+			save_and_cli(flags);
 			now = jiffies;
 			count -= (now - last_jiffies);
 			last_jiffies = now;
@@ -77,11 +78,10 @@ asmlinkage int sys_idle(void)
 				printk("kernel faults / second = %d\n", fps);
 #endif
 				if (fps >= SUN4C_FAULT_HIGH) {
-					save_and_cli(flags);
 					sun4c_grow_kernel_ring();
-					restore_flags(flags);
 				}
 			}
+			restore_flags(flags);
 		}
 		schedule();
 	}

@@ -1,4 +1,4 @@
-/* $Id: fault.c,v 1.83 1996-12-08 08:19:02 davem Exp $
+/* $Id: fault.c,v 1.84 1996-12-10 06:06:23 davem Exp $
  * fault.c:  Page fault handlers for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -167,15 +167,12 @@ asmlinkage void do_sparc_fault(struct pt_regs *regs, int text_fault, int write,
 #endif
 	}
 #endif
-	/* Now actually handle the fault.  Do kernel faults special,
-	 * because on the sun4c we could have faulted trying to read
-	 * the vma area of the task and without the following code
-	 * we'd fault recursively until all our stack is gone. ;-(
+
+	/* The kernel referencing a bad kernel pointer can lock up
+	 * a sun4c machine completely, so we must attempt recovery.
 	 */
-	if(!from_user && address >= PAGE_OFFSET) {
-		quick_kernel_fault(address);
-		return;
-	}
+	if(!from_user && address >= PAGE_OFFSET)
+		goto bad_area;
 
 	vma = find_vma(mm, address);
 	if(!vma)
