@@ -230,3 +230,4 @@ CONFIG_SMD_DISKLABEL=y
 # Kernel hacking
 #
 # CONFIG_PROFILE is not set
+# CONFIG_MAGIC_SYSRQ is not set

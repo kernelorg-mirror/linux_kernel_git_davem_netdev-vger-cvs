@@ -1,4 +1,4 @@
-# $Id: config.in,v 1.43 1997-10-28 00:59:08 davem Exp $
+# $Id: config.in,v 1.44 1997-11-06 15:56:43 mj Exp $
 # For a description of the syntax of this configuration file,
 # see the Configure script.
 #
@@ -160,4 +160,5 @@ bool 'Kernel profiling support' CONFIG_PROFILE
 if [ "$CONFIG_PROFILE" = "y" ]; then
 	int ' Profile shift count' CONFIG_PROFILE_SHIFT 2
 fi
+bool 'Magic SysRq key' CONFIG_MAGIC_SYSRQ
 endmenu

@@ -1,6 +1,6 @@
 /* -*- linux-c -*-
  *
- *	$Id: sysrq.c,v 1.5 1997/10/14 22:53:07 davem Exp $
+ *	$Id: sysrq.c,v 1.6 1997/10/16 11:30:59 freitag Exp $
  *
  *	Linux Magic System Request Key Hacks
  *
@@ -32,10 +32,6 @@ extern void reset_vc(unsigned int);
 extern int console_loglevel;
 extern struct vfsmount *vfsmntlist;
 
-#ifdef __sparc__
-extern void halt_now(void);
-#endif
-
 /* Send a signal to all user processes */
 
 static void send_sig_all(int sig, int even_init)
@@ -61,6 +57,9 @@ void handle_sysrq(int key, struct pt_regs *pt_regs,
 {
 	int orig_log_level = console_loglevel;
 
+	if (!key)
+		return;
+
 	console_loglevel = 7;
 	printk(KERN_INFO "SysRq: ");
 	switch (key) {
@@ -70,7 +69,7 @@ void handle_sysrq(int key, struct pt_regs *pt_regs,
 			printk("Keyboard mode set to XLATE\n");
 		}
 		break;
-	case 'a':					    /* A -- SAK */
+	case 'k':					    /* K -- SAK */
 		printk("SAK\n");
 		if (tty)
 			do_SAK(tty);
@@ -80,12 +79,6 @@ void handle_sysrq(int key, struct pt_regs *pt_regs,
 		printk("Resetting\n");
 		machine_restart(NULL);
 		break;
-#ifdef __sparc__
-	case 'h':					    /* H -- halt immediately */
-		printk("Halting\n");
-		halt_now();
-		break;
-#endif
 #ifdef CONFIG_APM
 	case 'o':					    /* O -- power off */
 		printk("Power off\n");
@@ -124,7 +117,7 @@ void handle_sysrq(int key, struct pt_regs *pt_regs,
 		send_sig_all(SIGTERM, 0);
 		orig_log_level = 8;			    /* We probably have killed syslogd */
 		break;
-	case 'k':					    /* K -- kill all user processes */
+	case 'i':					    /* I -- kill all user processes */
 		printk("Kill All Tasks\n");
 		send_sig_all(SIGKILL, 0);
 		orig_log_level = 8;
@@ -135,14 +128,16 @@ void handle_sysrq(int key, struct pt_regs *pt_regs,
 		orig_log_level = 8;
 		break;
 	default:					    /* Unknown: help */
-		printk("unRaw sAk Boot "
-#ifdef __sparc__
-		       "Halt "
-#endif
+		if (kbd)
+			printk("unRaw ");
+		if (tty)
+			printk("saK ");
+		printk("Boot "
 #ifdef CONFIG_APM
 		       "Off "
 #endif
-		       "Sync Unmount showPc showTasks showMem loglevel0-8 tErm Kill killalL\n");
+		       "Sync Unmount showPc showTasks showMem loglevel0-8 tErm kIll killalL\n");
+		/* Don't use 'A' as it's handled specially on the Sparc */
 	}
 
 	console_loglevel = orig_log_level;

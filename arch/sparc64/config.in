@@ -1,4 +1,4 @@
-# $Id: config.in,v 1.26 1997-11-01 10:28:25 ecd Exp $
+# $Id: config.in,v 1.27 1997-11-06 15:56:56 mj Exp $
 # For a description of the syntax of this configuration file,
 # see the Configure script.
 #
@@ -220,5 +220,6 @@ bool 'Kernel profiling support' CONFIG_PROFILE
 if [ "$CONFIG_PROFILE" = "y" ]; then
 	int ' Profile shift count' CONFIG_PROFILE_SHIFT 2
 fi
+bool 'Magic SysRq key' CONFIG_MAGIC_SYSRQ
 bool 'ECache flush trap support at ta 0x72' CONFIG_EC_FLUSH_TRAP
 endmenu

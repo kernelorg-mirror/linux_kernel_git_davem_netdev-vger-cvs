@@ -48,13 +48,14 @@ ifneq ($(ARCH),m68k)
 L_OBJS += pc_keyb.o defkeymap.o
  endif
 endif
-ifdef CONFIG_MAGIC_SYSRQ
-L_OBJS += sysrq.o
-endif
 else
 ifdef CONFIG_PCI
 L_OBJS += defkeymap.o keyboard.o
 endif
+endif
+
+ifdef CONFIG_MAGIC_SYSRQ
+L_OBJS += sysrq.o
 endif
 
 ifeq ($(CONFIG_ATARI_DSP56K),y)
