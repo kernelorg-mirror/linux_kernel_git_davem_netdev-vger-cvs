@@ -27,7 +27,6 @@ struct file_operations sysv_dir_operations = {
 
 static inline void dir_put_page(struct page *page)
 {
-	UnlockPage(page);
 	kunmap(page);
 	page_cache_release(page);
 }
@@ -53,7 +52,7 @@ static struct page * dir_get_page(struct inode *dir, unsigned long n)
 	struct page *page = read_cache_page(mapping, n,
 				(filler_t*)mapping->a_ops->readpage, NULL);
 	if (!IS_ERR(page)) {
-		lock_page(page);
+		wait_on_page(page);
 		kmap(page);
 		if (!Page_Uptodate(page))
 			goto fail;
@@ -165,7 +164,6 @@ struct sysv_dir_entry *sysv_find_entry(struct dentry *dentry, struct page **res_
 	return NULL;
 
 found:
-	UnlockPage(page);
 	*res_page = page;
 	return de;
 }
@@ -208,15 +206,18 @@ int sysv_add_link(struct dentry *dentry, struct inode *inode)
 got_it:
 	from = (char*)de - (char*)page_address(page);
 	to = from + SYSV_DIRSIZE;
+	lock_page(page);
 	err = page->mapping->a_ops->prepare_write(NULL, page, from, to);
 	if (err)
-		goto out_page;
+		goto out_unlock;
 	memcpy (de->name, name, namelen);
 	memset (de->name + namelen, 0, SYSV_DIRSIZE - namelen);
 	de->inode = cpu_to_fs16(inode->i_sb, inode->i_ino);
 	err = dir_commit_chunk(page, from, to);
 	dir->i_mtime = dir->i_ctime = CURRENT_TIME;
 	mark_inode_dirty(dir);
+out_unlock:
+	UnlockPage(page);
 out_page:
 	dir_put_page(page);
 out:
@@ -238,6 +239,7 @@ int sysv_delete_entry(struct sysv_dir_entry *de, struct page *page)
 		BUG();
 	de->inode = 0;
 	err = dir_commit_chunk(page, from, to);
+	UnlockPage(page);
 	dir_put_page(page);
 	inode->i_ctime = inode->i_mtime = CURRENT_TIME;
 	mark_inode_dirty(inode);
@@ -334,6 +336,7 @@ void sysv_set_link(struct sysv_dir_entry *de, struct page *page,
 		BUG();
 	de->inode = cpu_to_fs16(inode->i_sb, inode->i_ino);
 	err = dir_commit_chunk(page, from, to);
+	UnlockPage(page);
 	dir_put_page(page);
 	dir->i_mtime = dir->i_ctime = CURRENT_TIME;
 	mark_inode_dirty(dir);
@@ -347,7 +350,6 @@ struct sysv_dir_entry * sysv_dotdot (struct inode *dir, struct page **p)
 	if (!IS_ERR(page)) {
 		de = (struct sysv_dir_entry*) page_address(page) + 1;
 		*p = page;
-		UnlockPage(page);
 	}
 	return de;
 }
@@ -360,8 +362,7 @@ ino_t sysv_inode_by_name(struct dentry *dentry)
 	
 	if (de) {
 		res = fs16_to_cpu(dentry->d_sb, de->inode);
-		kunmap(page);
-		page_cache_release(page);
+		dir_put_page(page);
 	}
 	return res;
 }
