@@ -421,6 +421,9 @@ asmlinkage int sunos_nosys(void)
 	current->tss.sig_address = regs->pc;
 	current->tss.sig_desc = regs->u_regs[UREG_G1];
 	send_sig(SIGSYS, current, 1);
+	printk("Process makes ni_syscall number %d, register dump:\n",
+	       regs->u_regs[UREG_G1]);
+	show_regs(regs);
 	return -ENOSYS;
 }
 
