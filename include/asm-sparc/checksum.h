@@ -1,4 +1,4 @@
-/* $Id: checksum.h,v 1.23 1997-02-03 00:33:47 davem Exp $ */
+/* $Id: checksum.h,v 1.24 1997-02-08 03:52:07 davem Exp $ */
 #ifndef __SPARC_CHECKSUM_H
 #define __SPARC_CHECKSUM_H
 
@@ -40,8 +40,8 @@ extern unsigned int csum_partial_copy(char *src, char *dst, int len, int sum);
                        csum_partial_copy((char *) (s), (d), (l), (w))
 
 /* XXX FIX ME XXX */
-extern __inline__ unsigned int csum_partial_copy_from_user( int * err, const char *src, 
-							    char *dst, int len, int sum)
+extern __inline__ unsigned int csum_partial_copy_from_user(const char *src, char *dst,
+							   int len, int sum, int * err)
 {
 	*err = 0;
 	return csum_partial_copy((char *)src, dst, len, sum);

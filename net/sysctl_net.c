@@ -5,6 +5,10 @@
  * Added /proc/sys/net directories for each protocol family. [MS]
  *
  * $Log: sysctl_net.c,v $
+ * Revision 1.5  1996/11/13 02:32:18  davem
+ * Merge to 2.1.9, something has become funny
+ * with ipv6 route adding and I am investigating this.
+ *
  * Revision 1.4  1996/11/10 21:30:12  davem
  * Merge to 2.1.8, IPV6 is here.  Also fix
  * a stupid bug in the kernel unaligned trap handler
@@ -50,6 +54,10 @@ extern ctl_table bridge_table[];
 extern ctl_table ipv6_table[];
 #endif
 
+#ifdef CONFIG_TR
+extern ctl_table tr_table[];
+#endif
+
 ctl_table net_table[] = {
 	{NET_CORE,   "core",      NULL, 0, 0555, core_table},      
         {NET_UNIX,   "unix",      NULL, 0, 0555, unix_table},
@@ -71,6 +79,9 @@ ctl_table net_table[] = {
 #endif
 #ifdef CONFIG_IPV6
 	{NET_IPV6, "ipv6", NULL, 0, 0555, ipv6_table},
+#endif
+#ifdef CONFIG_TR
+	{NET_TR, "token-ring", NULL, 0, 0555, tr_table},
 #endif
 	{0}
 };

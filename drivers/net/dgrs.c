@@ -73,7 +73,7 @@
  *
  */
 
-static char *version = "$Id: dgrs.c,v 1.7 1996/12/31 22:34:19 davem Exp $";
+static char *version = "$Id: dgrs.c,v 1.8 1997/02/03 00:32:04 davem Exp $";
 
 #include <linux/version.h>
 #include <linux/module.h>
@@ -509,7 +509,7 @@ again:
 	/*
 	 *	There are three modes here for doing the packet copy.
 	 *	If we have DMA, and the packet is "long", we use the
-	 *	chaining mode of DMA.  If its shorter, we use single
+	 *	chaining mode of DMA.  If it's shorter, we use single
 	 *	DMA's.  Otherwise, we use memcpy().
 	 */
 	if (priv0->use_dma && priv0->dmadesc_h && len > 64)
