@@ -19,7 +19,6 @@
  */
 
 #include <linux/config.h>
-#if defined(CONFIG_X25) || defined(CONFIG_X25_MODULE)
 #include <linux/errno.h>
 #include <linux/types.h>
 #include <linux/socket.h>
@@ -192,4 +191,3 @@ static void x25_timer_expiry(unsigned long param)
 	}
 	bh_unlock_sock(sk);
 }
-#endif
