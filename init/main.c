@@ -27,6 +27,7 @@
 #include <linux/ioport.h>
 #include <linux/hdreg.h>
 #include <linux/mm.h>
+#include <linux/slab.h>
 #include <linux/major.h>
 #include <linux/blk.h>
 #ifdef CONFIG_ROOT_NFS
@@ -883,6 +884,7 @@ asmlinkage void start_kernel(void)
 	memory_start = mca_init(memory_start,memory_end);
 #endif
 	memory_start = kmalloc_init(memory_start,memory_end);
+	memory_start = kmem_cache_init(memory_start, memory_end);
 	sti();
 	calibrate_delay();
 	memory_start = inode_init(memory_start,memory_end);
@@ -896,6 +898,8 @@ asmlinkage void start_kernel(void)
 	}
 #endif
 	mem_init(memory_start,memory_end);
+	kmem_cache_sizes_init();
+	vma_init();
 	buffer_init();
 	sock_init();
 #if defined(CONFIG_SYSVIPC) || defined(CONFIG_KERNELD)

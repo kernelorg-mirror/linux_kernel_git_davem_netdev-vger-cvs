@@ -7,11 +7,11 @@
 #include <linux/sched.h>
 #include <linux/kernel.h>
 #include <linux/mm.h>
+#include <linux/slab.h>
 #include <linux/shm.h>
 #include <linux/errno.h>
 #include <linux/mman.h>
 #include <linux/string.h>
-#include <linux/malloc.h>
 #include <linux/pagemap.h>
 #include <linux/swap.h>
 
@@ -40,6 +40,9 @@ pgprot_t protection_map[16] = {
 	__P000, __P001, __P010, __P011, __P100, __P101, __P110, __P111,
 	__S000, __S001, __S010, __S011, __S100, __S101, __S110, __S111
 };
+
+/* SLAB cache for vm_area_struct's. */
+kmem_cache_t *vm_area_cachep;
 
 /*
  * Check that a process has enough memory to allocate a
@@ -215,8 +218,7 @@ unsigned long do_mmap(struct file * file, unsigned long addr, unsigned long len,
 	if (file && (!file->f_op || !file->f_op->mmap))
 		return -ENODEV;
 
-	vma = (struct vm_area_struct *)kmalloc(sizeof(struct vm_area_struct),
-		GFP_KERNEL);
+	vma = kmem_cache_alloc(vm_area_cachep, SLAB_KERNEL);
 	if (!vma)
 		return -ENOMEM;
 
@@ -256,7 +258,7 @@ unsigned long do_mmap(struct file * file, unsigned long addr, unsigned long len,
 	/* Check against address space limit. */
 	if ((mm->total_vm << PAGE_SHIFT) + len
 	    > current->rlim[RLIMIT_AS].rlim_cur) {
-		kfree(vma);
+		kmem_cache_free(vm_area_cachep, vma);
 		return -ENOMEM;
 	}
 
@@ -264,7 +266,7 @@ unsigned long do_mmap(struct file * file, unsigned long addr, unsigned long len,
 	if ((vma->vm_flags & (VM_SHARED | VM_WRITE)) == VM_WRITE) {
 		if (!(flags & MAP_NORESERVE) &&
 		    !vm_enough_memory(len >> PAGE_SHIFT)) {
-			kfree(vma);
+			kmem_cache_free(vm_area_cachep, vma);
 			return -ENOMEM;
 		}
 	}
@@ -273,7 +275,7 @@ unsigned long do_mmap(struct file * file, unsigned long addr, unsigned long len,
 		int error = file->f_op->mmap(file->f_inode, file, vma);
 	
 		if (error) {
-			kfree(vma);
+			kmem_cache_free(vm_area_cachep, vma);
 			return error;
 		}
 	}
@@ -751,7 +753,7 @@ static void unmap_fixup(struct vm_area_struct *area,
 	else {
 	/* Unmapping a hole: area->vm_start < addr <= end < area->vm_end */
 		/* Add end mapping -- leave beginning for below */
-		mpnt = (struct vm_area_struct *)kmalloc(sizeof(*mpnt), GFP_KERNEL);
+		mpnt = kmem_cache_alloc(vm_area_cachep, SLAB_KERNEL);
 
 		if (!mpnt)
 			return;
@@ -767,7 +769,7 @@ static void unmap_fixup(struct vm_area_struct *area,
 	}
 
 	/* construct whatever mapping is needed */
-	mpnt = (struct vm_area_struct *)kmalloc(sizeof(*mpnt), GFP_KERNEL);
+	mpnt = kmem_cache_alloc(vm_area_cachep, SLAB_KERNEL);
 	if (!mpnt)
 		return;
 	*mpnt = *area;
@@ -848,7 +850,7 @@ int do_munmap(unsigned long addr, size_t len)
 			mpnt->vm_ops->unmap(mpnt, st, end-st);
 		zap_page_range(current->mm, st, end-st);
 		unmap_fixup(mpnt, st, end-st);
-		kfree(mpnt);
+		kmem_cache_free(vm_area_cachep, mpnt);
 	} while (free);
 
 	/* we could zap the page tables here too.. */
@@ -889,7 +891,7 @@ void exit_mmap(struct mm_struct * mm)
 		zap_page_range(mm, mpnt->vm_start, mpnt->vm_end-mpnt->vm_start);
 		if (mpnt->vm_inode)
 			iput(mpnt->vm_inode);
-		kfree(mpnt);
+		kmem_cache_free(vm_area_cachep, mpnt);
 		mpnt = next;
 	}
 }
@@ -1038,9 +1040,19 @@ void merge_segments (struct mm_struct * mm, unsigned long start_addr, unsigned l
 		remove_shared_vm_struct(mpnt);
 		if (mpnt->vm_inode)
 			mpnt->vm_inode->i_count--;
-		kfree_s(mpnt, sizeof(*mpnt));
+		kmem_cache_free(vm_area_cachep, mpnt);
 		mpnt = prev;
 	}
 no_vma:
 	up(&mm->mmap_sem);
+}
+
+void vma_init(void)
+{
+	vm_area_cachep = kmem_cache_create("vm_area_struct",
+					   sizeof(struct vm_area_struct),
+					   sizeof(long)*8, SLAB_HWCACHE_ALIGN,
+					   NULL, NULL);
+	if(!vm_area_cachep)
+		panic("vma_init: Cannot alloc vm_area_struct cache.");
 }

@@ -543,7 +543,8 @@ kmem_cache_create(const char *name, unsigned long size, unsigned long align,
 	i = kmem_bufctl_short_size;
 	if (size < (PAGE_SIZE>>3)) {
 		/* Size is small(ish).  Use format where bufctl size per
-		 * obj is low, and slab mngmnt is on-slab */
+		 * obj is low, and slab mngmnt is on-slab
+		 */
 		if (!ctor && !dtor && !(flags & SLAB_RED_ZONE)) {
 			/* the objs in this cache have no state - can store
 			 * store freelist ptr within obj. (redzoning is a state)
@@ -602,6 +603,7 @@ kmem_cache_create(const char *name, unsigned long size, unsigned long align,
 	/* alignment might not be a factor of the boundary alignment - fix-up */
 	align += words;
 	align = align & ~words;
+
 
 	/* Cal size (in pages) of slabs, and the num of objs per slab.
 	 * This could be made much more intelligent. */
@@ -892,7 +894,7 @@ kmem_cache_slabmgmt(kmem_cache_t *cachep, void *objp, unsigned long local_flags,
 
 static inline int
 kmem_cache_init_objs(kmem_cache_t *cachep, kmem_slab_t *slabp, void *objp,
-				unsigned long local_flags, unsigned long ctor_flags)
+		     unsigned long local_flags, unsigned long ctor_flags)
 {
 	kmem_bufctl_t	**bufpp = &slabp->s_freep;
 	unsigned long	num = cachep->c_num;
@@ -933,16 +935,17 @@ kmem_cache_init_objs(kmem_cache_t *cachep, kmem_slab_t *slabp, void *objp,
  * inactive objs left in a cache
  */
 static void
-kmem_cache_grow(kmem_cache_t *cachep, unsigned long flags, unsigned long save_flags)
+kmem_cache_grow(kmem_cache_t *cachep, unsigned long flags)
 {
 	kmem_slab_t	*slabp;
 	void		*objp;
 	unsigned int	offset, dma;
-	unsigned long	ctor_flags, local_flags;
+	unsigned long	ctor_flags, local_flags, save_flags;
 
 	if (flags & SLAB_NO_GROW)
 		return; /* caller doesn't want us to grow */
 
+	save_flags(save_flags);
 	/* The test for missing atomic flag is performed here, rather than
 	 * the more obvious place, simply to reduce the critical path length
 	 * in kmem_cache_alloc().  If a caller is slightly mis-behaving,
@@ -1168,7 +1171,7 @@ alloc_new_slab:
 		flags &= (SLAB_DMA|SLAB_LEVEL_MASK|SLAB_NO_GROW);
 	}
 
-	kmem_cache_grow(cachep, flags, save_flags);
+	kmem_cache_grow(cachep, flags);
 	cli();
 	if ((slabp=cachep->c_freep) != kmem_slab_end(cachep))
 		goto try_again;

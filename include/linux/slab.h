@@ -52,6 +52,9 @@ extern void kmem_free(void *, unsigned long);
 extern int kmem_cache_reap(int, int, int);
 extern int get_slabinfo(char *);
 
+/* System wide slabs. */
+extern kmem_cache_t *vm_area_cachep;
+
 #endif	/* __KERNEL__ */
 
 #endif	/* _LINUX_SLAB_H */
