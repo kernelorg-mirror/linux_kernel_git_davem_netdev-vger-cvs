@@ -30,6 +30,7 @@
 #include <linux/user.h>
 #include <linux/a.out.h>
 #include <linux/config.h>
+#include <linux/mc146818rtc.h>
 
 #include <asm/pgtable.h>
 #include <asm/uaccess.h>
@@ -149,8 +150,14 @@ switch_to(struct task_struct *prev, struct task_struct *new)
 	check_stack(prev);
 	check_stack(new);
 #endif
-        /* turn off fpu for task last to run */
-	/*prev->tss.regs->msr &= ~MSR_FP;*/
+        /*
+	 * turn on fpu if new is last_task_to_run to avoid
+	 * the trap to reload the fpu
+	 */
+	/*if ( last_task_to_run == new )
+		prev->tss.regs->msr &= MSR_FP;*/
+	if ( last_task_used_math != new )
+		prev->tss.regs->msr &= ~MSR_FP;
 	
 #ifdef SHOW_TASK_SWITCHES
 	printk("%s/%d (%x) -> %s/%d (%x) ctx %x\n",
@@ -164,27 +171,13 @@ switch_to(struct task_struct *prev, struct task_struct *new)
 	_enable_interrupts(s);
 }
 	
-#include <linux/mc146818rtc.h>
 asmlinkage int sys_debug(long a, long b, long c, long d, long e, long f,struct pt_regs *regs)
 {
 #if 1
-	struct task_struct *p;
-	printk("sys_debug(): r3 %x r4 %x r5 %x r6 %x\n", a,b,c,d);
-	printk("last %x\n", last_task_used_math);
-	printk("cur %x regs %x/%x tss %x/%x\n",
-	       current, current->tss.regs,regs,&current->tss,current->tss);
-	for_each_task(p)
-	{
-		if ((long)p < KERNELBASE)
-		{
-			printk("nip %x lr %x r3 %x\n", regs->nip,regs->link,a);
-			print_mm_info();
-			__cli();
-			while(1);
-		}
-	}
-	return regs->gpr[3];
-#endif
+	printk("last %x r3 %x r4 %x r5 %x r6 %x\n",(ulong)last_task_used_math,
+	       a,b,c,d);
+	return a;
+#endif	
 #if 0
 	/* set the time in the cmos clock */
 	unsigned long hwtime, nowtime;
@@ -409,9 +402,8 @@ asmlinkage int sys_idle(void)
 	 */
 	kernel_thread(zero_paged, NULL, 0);
 #endif /* IDLE_ZERO */
-
 #ifdef CONFIG_POWERSAVING
-	/* no powersaving modes on 601 - one per processor */
+	/* no powersaving modes on 601 */
 	if(  (_get_PVR()>>16) != 1 )
 		kernel_thread(powerd, NULL, 0);
 #endif /* CONFIG_POWERSAVING */
@@ -541,7 +533,7 @@ asmlinkage int sys_execve(unsigned long a0, unsigned long a1, unsigned long a2,
 {
 	int error;
 	char * filename;
-	filename = (int) getname((char *) a0);
+	filename = getname((char *) a0);
 	error = PTR_ERR(filename);
 	if(IS_ERR(filename))
 		goto out;
@@ -595,6 +587,8 @@ inline void start_thread(struct pt_regs * regs,
 {
 	set_fs(USER_DS);
 	regs->nip = eip;
+	if ( esp & 15UL ) printk("esp not aligned %s/%d %x\n",
+				 current->comm,current->pid,esp);
 	regs->gpr[1] = esp;
 	regs->msr = MSR_USER;
 }
