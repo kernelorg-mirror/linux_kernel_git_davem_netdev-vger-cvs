@@ -1,5 +1,5 @@
 /*
-  $Id: $
+  $Id: fore200e_mkfirm.c,v 1.1 2000/02/21 16:04:32 davem Exp $
 
   mkfirm.c: generates a C readable file from a binary firmware image
 
@@ -10,8 +10,9 @@
 */
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <sys/types.h>
-#include <sys/time.h>
+#include <time.h>
 
 char* default_basename = "pca200e"; /* was initially written for the PCA-200E firmware */
 char* default_infname  = "<stdin>";
