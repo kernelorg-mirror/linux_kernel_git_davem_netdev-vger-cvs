@@ -63,6 +63,7 @@
 #include <linux/major.h>
 #include <linux/mm.h>
 #include <linux/types.h>
+#include <linux/version.h>
 
 #include <asm/system.h>
 #include <asm/segment.h>
@@ -83,6 +84,8 @@
 
 #include "fb.h"
 
+#include "linux_logo.h"
+
 extern cg3_setup (fbinfo_t *, int, uint, int);
 extern cg6_setup (fbinfo_t *, int, uint, int);
 extern cg14_setup (fbinfo_t *, int, uint, int, int);
@@ -100,6 +103,7 @@ union fb_cmap color_map;
 
 extern void register_console(void (*proc)(const char *));
 extern void console_print(const char *);
+extern void putconsxy(int, char *);
 extern unsigned char vga_font[];
 extern int serial_console;
 
@@ -334,6 +338,38 @@ render_screen(void)
     
     for (;count--; contents++)
 	sun_blitc (*contents, (unsigned long) contents);
+}
+
+void
+con_type_init_finish(void)
+{
+	if (con_depth == 8 && fbinfo[0].loadcmap) {
+		int i;
+		char *p = con_fb_base + skip_bytes + x_margin;
+		char q[2] = {0,5};
+		int currcons = 0;
+		unsigned short *ush;
+
+		for (i = 0; i < LINUX_LOGO_COLORS; i++) {
+			color_map.map [i+32][0] = linux_logo_red [i];
+			color_map.map [i+32][1] = linux_logo_green [i];
+			color_map.map [i+32][2] = linux_logo_blue [i];
+		}
+		(*fbinfo [0].loadcmap)(&fbinfo [0], 0, LINUX_LOGO_COLORS + 32);
+		for (i = 0; i < 80; i++, p += chars_per_line)
+			memcpy (p, linux_logo + 80 * i, 80);
+		putconsxy(0, q);
+		ush = (unsigned short *) video_mem_base + video_num_columns * 2 + 20;
+
+		for (p = "Linux/SPARC version " UTS_RELEASE; *p; p++, ush++) {
+			*ush = (attr << 8) + *p;
+			sun_blitc (*ush, (unsigned long) ush);
+		}
+		for (i = 0; i < 5; i++) {
+			ush = (unsigned short *) video_mem_base + i * video_num_columns;
+			memset (ush, 0, 20);
+		}
+	}
 }
 
 unsigned long
@@ -726,7 +762,8 @@ sparc_console_probe(void)
 						  (char *) &bases[0], 8);
 			prom_printf ("Size=%d, %x\n", propl, bases [1]);
 			cg14regs = bases [0];
-			fbbase = con_fb_base = (unsigned char *) bases [1];
+			fbbase = bases [1];
+			con_fb_base = (unsigned char *) fbbase;
 			con_type = FBTYPE_MDICOLOR;
 		}
 		break;
