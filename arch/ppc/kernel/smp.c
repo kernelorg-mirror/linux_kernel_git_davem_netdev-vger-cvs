@@ -1,5 +1,5 @@
 /*
- * $Id: smp.c,v 1.31 1998/08/30 18:42:21 cort Exp $
+ * $Id: smp.c,v 1.32 1998/08/30 19:05:24 cort Exp $
  *
  * Smp support for ppc.
  *
@@ -179,7 +179,6 @@ void smp_message_pass(int target, int msg, unsigned long data, int wait)
 
 __initfunc(void smp_boot_cpus(void))
 {
-	extern unsigned long secondary_entry[];
 	extern struct task_struct *current_set[NR_CPUS];
 	int i;
 	struct task_struct *p;
@@ -227,8 +226,9 @@ __initfunc(void smp_boot_cpus(void))
 	dcbf((void *)&current_set[1]);
 	
 	/* setup entry point of secondary processor */
-	*(volatile unsigned long *)(0xf2800000)
-		= (unsigned long)secondary_entry-KERNELBASE;
+	/*	*(volatile unsigned long *)(0xf2800000)
+		= (unsigned long)secondary_entry-KERNELBASE;*/
+	*(volatile unsigned long *)(0xf2800000) = 0x100;
 	eieio();
 	/* interrupt secondary to begin executing code */
 	*(volatile unsigned long *)(0xf80000c0) = 0L;
