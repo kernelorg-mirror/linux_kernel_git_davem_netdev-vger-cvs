@@ -2458,7 +2458,7 @@ __initfunc(static void probe_for_hwifs (void))
 	if (pcibios_present())
 	{
 #ifdef CONFIG_BLK_DEV_IDEPCI
-		ide_scan_bus();
+		ide_scan_pcibus();
 #else
 #ifdef CONFIG_BLK_DEV_RZ1000
 		{
