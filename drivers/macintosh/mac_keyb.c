@@ -173,9 +173,14 @@ static void input_keycode(int, int);
 static void leds_done(struct adb_request *);
 static void mac_put_queue(int);
 
+#ifdef CONFIG_ADBMOUSE
 /* XXX: Hook for mouse driver */
 void (*adb_mouse_interrupt_hook)(unsigned char *, int);
-static int adb_emulate_buttons = 0;
+int adb_emulate_buttons = 0;
+int adb_button2_keycode = 0x7d;	/* right control key */
+int adb_button3_keycode = 0x7c; /* right option key */
+#endif
+
 extern int console_loglevel;
 
 extern struct kbd_struct kbd_table[];
@@ -266,6 +271,7 @@ input_keycode(int keycode, int repeat)
 	if (!repeat)
 		del_timer(&repeat_timer);
 
+#ifdef CONFIG_ADBMOUSE
 	/*
 	 * XXX: Add mouse button 2+3 fake codes here if mouse open.
 	 *	Keep track of 'button' states here as we only send 
@@ -276,34 +282,26 @@ input_keycode(int keycode, int repeat)
 	 *	-> hide this as function in arch/m68k/mac ?
 	 */
 	if (adb_emulate_buttons
+	    && (keycode == adb_button2_keycode
+		|| keycode == adb_button3_keycode)
 	    && (adb_mouse_interrupt_hook || console_loglevel == 10)) {
 		int button;
 		/* faked ADB packet */
 		static unsigned char data[4] = { 0, 0x80, 0x80, 0x80 };
 
-		button = 0;
-		switch (keycode) {	/* which 'button' ? */
-		case 0x7c:	/* R-option */
-			button = 3;
-			break; 
-		case 0x7d:	/* R-control */
-			button = 2;
-			break; 
+		button = keycode == adb_button2_keycode? 2: 3;
+		if (data[button] != up_flag) {
+			/* send a fake mouse packet */
+			data[button] = up_flag;
+			if (console_loglevel >= 8)
+				printk("fake mouse event: %x %x %x\n",
+				       data[1], data[2], data[3]);
+			if (adb_mouse_interrupt_hook)
+				adb_mouse_interrupt_hook(data, 4);
 		}
-
-		if (button) {
-			if (data[button] != up_flag) {
-				/* send a fake mouse packet */
-				data[button] = up_flag;
-				if (console_loglevel >= 8)
-					printk("fake mouse event: %x %x %x\n",
-					       data[1], data[2], data[3]);
-				if (adb_mouse_interrupt_hook)
-					adb_mouse_interrupt_hook(data, 4);
-			}
-			return;
-		}
+		return;
 	}
+#endif /* CONFIG_ADBMOUSE */
 
 	if (kbd->kbdmode != VC_RAW) {
 		if (!up_flag && !dont_repeat[keycode]) {
@@ -603,10 +601,4 @@ __initfunc(void mackbd_init_hw(void))
 		ADB_WRITEREG(mouse_ids.id[i],1), 03,0x38);
 	    }
 	}
-}
-
-void adb_setup_mouse( char *s, int *ints )
-{
-       if (ints[0] >= 1)
-	       adb_emulate_buttons = ints[1];
 }

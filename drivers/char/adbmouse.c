@@ -43,10 +43,12 @@
 #endif
 
 static struct mouse_status mouse;
-static int adb_mouse_x_threshold = 2, adb_mouse_y_threshold = 2;
 static unsigned char adb_mouse_buttons[16];
 
 extern void (*adb_mouse_interrupt_hook)(unsigned char *, int);
+extern int adb_emulate_buttons;
+extern int adb_button2_keycode;
+extern int adb_button3_keycode;
 
 extern int console_loglevel;
 
@@ -256,38 +258,27 @@ __initfunc(int adb_mouse_init(void))
     if (!MACH_IS_MAC)
 	return -ENODEV;
 #endif
-    printk(KERN_INFO "Macintosh ADB mouse installed.\n");
+    printk(KERN_INFO "Macintosh ADB mouse driver installed.\n");
     misc_register(&adb_mouse);
     return 0;
 }
 
 
-#define	MIN_THRESHOLD 1
-#define	MAX_THRESHOLD 20	/* more seems not reasonable... */
-
+/*
+ * XXX this function is misnamed.
+ * It is called if the kernel is booted with the adb_buttons=xxx
+ * option, which is about using ADB keyboard buttons to emulate
+ * mouse buttons. -- paulus
+ */
 __initfunc(void adb_mouse_setup(char *str, int *ints))
 {
-    if (ints[0] < 1) {
-	printk( "adb_mouse_setup: no arguments!\n" );
-	return;
-    }
-    else if (ints[0] > 2) {
-	printk( "adb_mouse_setup: too many arguments\n" );
-    }
-
-    if (ints[1] < MIN_THRESHOLD || ints[1] > MAX_THRESHOLD)
-	printk( "adb_mouse_setup: bad threshold value (ignored)\n" );
-    else {
-	adb_mouse_x_threshold = ints[1];
-	adb_mouse_y_threshold = ints[1];
-	if (ints[0] > 1) {
-	    if (ints[2] < MIN_THRESHOLD || ints[2] > MAX_THRESHOLD)
-		printk("adb_mouse_setup: bad threshold value (ignored)\n" );
-	    else
-		adb_mouse_y_threshold = ints[2];
+	if (ints[0] >= 1) {
+		adb_emulate_buttons = ints[1] > 0;
+		if (ints[1] > 1)
+			adb_button2_keycode = ints[1];
+		if (ints[0] >= 2)
+			adb_button3_keycode = ints[2];
 	}
-    }
-	
 }
 
 #ifdef MODULE
