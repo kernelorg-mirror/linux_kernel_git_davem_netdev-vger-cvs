@@ -20,7 +20,7 @@
  * ==FILEVERSION 990806==
  */
 
-/* $Id$ */
+/* $Id: ppp_async.c,v 1.1 1999/08/08 01:35:32 davem Exp $ */
 
 #include <linux/module.h>
 #include <linux/kernel.h>
@@ -313,7 +313,7 @@ ppp_async_ioctl(struct tty_struct *tty, struct file *file,
 	switch (cmd) {
 	case PPPIOCGFLAGS:
 		val = ap->flags | ap->rbits;
-		if (put_user(ap->flags, (int *) arg))
+		if (put_user(val, (int *) arg))
 			break;
 		err = 0;
 		break;

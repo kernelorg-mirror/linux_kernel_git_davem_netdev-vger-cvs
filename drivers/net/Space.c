@@ -111,6 +111,7 @@ extern int etherh_probe (struct net_device *dev);
 extern int am79c961_probe(struct net_device *dev);
 extern int epic100_probe(struct net_device *dev);
 extern int rtl8139_probe(struct net_device *dev);
+extern int sis900_probe(struct net_device *dev);
 extern int hplance_probe(struct net_device *dev);
 extern int bagetlance_probe(struct net_device *);
 extern int dec_lance_probe(struct net_device *);
@@ -136,6 +137,9 @@ extern int apfddi_init(struct net_device *dev);
 
 /* HIPPI boards */
 extern int rr_hippi_probe(struct net_device *);
+
+/* Fibre Channel adapters */
+extern int iph5526_probe(struct net_device *dev);
 
 struct devprobe
 {
@@ -206,6 +210,9 @@ struct devprobe pci_probes[] __initdata = {
 #endif
 #ifdef CONFIG_RTL8139
 	{rtl8139_probe, 0},
+#endif
+#ifdef CONFIG_SIS900
+	{sis900_probe, 0},
 #endif
 #ifdef CONFIG_YELLOWFIN
 	{yellowfin_probe, 0},
@@ -585,6 +592,25 @@ static int hippi_probe(struct net_device *dev)
 #define __PAD3 __PAD4 "\0"
 #define __PAD2 __PAD3 "\0"
 
+
+#ifdef CONFIG_NET_FC
+static int fcif_probe(struct net_device *dev)
+{
+	if (dev->base_addr == -1)
+		return 1;
+
+	if (1
+#ifdef CONFIG_IPHASE5526
+	    && iph5526_probe(dev)
+#endif
+	    && 1 ) {
+		return 1; /* -ENODEV or -EAGAIN would be more accurate. */
+	}
+	return 0;
+}
+#endif  /* CONFIG_NET_FC */
+
+
 #ifdef CONFIG_ETHERTAP
     static struct net_device tap0_dev = { "tap0" __PAD4, 0, 0, 0, 0, NETLINK_TAPBASE, 0, 0, 0, 0, NEXT_DEV, ethertap_probe, };
 #   undef NEXT_DEV
@@ -831,6 +857,25 @@ static struct net_device tr0_dev = {
         "bif" __PAD3, 0x0, 0x0, 0x0, 0x0, 0, 0, 0, 0, 0, NEXT_DEV, bif_init };
 #   undef       NEXT_DEV
 #   define      NEXT_DEV        (&bif_dev)
+#endif
+
+
+#ifdef CONFIG_NET_FC
+    static struct net_device fc1_dev = {
+        "fc1", 0, 0, 0, 0, 0, 0, 0, 0, 0, NEXT_DEV, fcif_probe};
+	static struct net_device fc0_dev = {
+		"fc0", 0, 0, 0, 0, 0, 0, 0, 0, 0, &fc1_dev, fcif_probe};
+#   undef       NEXT_DEV
+#   define      NEXT_DEV        (&fc0_dev)
+#endif
+	
+	
+#ifdef CONFIG_NET_SB1000
+    extern int sb1000_probe(struct net_device *dev);
+    static struct net_device sb1000_dev = {
+        "cm0", 0x0, 0x0, 0x0, 0x0, 0, 0, 0, 0, 0, NEXT_DEV, sb1000_probe };
+#   undef       NEXT_DEV
+#   define      NEXT_DEV        (&sb1000_dev)
 #endif
 	
 extern int loopback_init(struct net_device *dev);
