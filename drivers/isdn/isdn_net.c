@@ -1,4 +1,4 @@
-/* $Id: isdn_net.c,v 1.17 1996/06/25 18:37:37 fritz Exp $
+/* $Id: isdn_net.c,v 1.18 1996/07/03 13:48:51 hipp Exp $
  *
  * Linux ISDN subsystem, network interfaces and related functions (linklevel).
  *
@@ -21,13 +21,19 @@
  * Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA. 
  *
  * $Log: isdn_net.c,v $
+ * Revision 1.7  1996/07/18 07:27:42  ecd
+ * merge to 2.0.7
+ *
  * Revision 1.6  1996/06/09 14:12:39  ecd
  * merge to 2.0
  *
  * Revision 1.5  1996/05/20 05:56:34  davem
  * Merge to pre206
- * Revision 1.17  1996/06/25 18:37:37  fritz
  *
+ * Revision 1.18  1996/07/03 13:48:51  hipp
+ * bugfix: Call dev_purge_queues() only for master device
+ *
+ * Revision 1.17  1996/06/25 18:37:37  fritz
  * Fixed return count for empty return string in isdn_net_getphones().
  *
  * Revision 1.16  1996/06/24 17:48:08  fritz
@@ -127,7 +133,7 @@ static int isdn_net_xmit(struct device *, isdn_net_local *, struct sk_buff *);
  
 extern void dev_purge_queues(struct device *dev);	/* move this to net/core/dev.c */
 
-char *isdn_net_revision = "$Revision: 1.6 $";
+char *isdn_net_revision = "$Revision: 1.7 $";
 
  /*
   * Code for raw-networking over ISDN
@@ -208,7 +214,8 @@ isdn_net_unbind_channel(isdn_net_local * lp)
                 dev_kfree_skb(lp->sav_skb,FREE_WRITE);
 		lp->sav_skb = NULL;
 	}
-	dev_purge_queues(&lp->netdev->dev);
+	if(!lp->master) /* purge only for master device */
+		dev_purge_queues(&lp->netdev->dev);
 	lp->dialstate = 0;
 	dev->rx_netdev[isdn_dc2minor(lp->isdn_device,lp->isdn_channel)] = NULL;
 	dev->st_netdev[isdn_dc2minor(lp->isdn_device,lp->isdn_channel)] = NULL;

@@ -44,6 +44,7 @@
 #include <linux/skbuff.h>
 #include <linux/genhd.h>
 #include <linux/swap.h>
+#include <linux/ctype.h>
 
 #ifdef CONFIG_PCI
 #include <linux/bios32.h>
@@ -294,6 +295,7 @@ struct symbol_table symbol_table = {
 	X(system_utsname),
 	X(sys_call_table),
 	X(hard_reset_now),
+	X(_ctype),
 
 	/* Signal interfaces */
 	X(send_sig),
