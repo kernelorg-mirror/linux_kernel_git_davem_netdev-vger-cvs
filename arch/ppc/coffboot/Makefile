@@ -1,4 +1,4 @@
-	# Makefile for making XCOFF bootable images for booting on PowerMacs
+# Makefile for making XCOFF bootable images for booting on PowerMacs
 # using Open Firmware.
 #
 # Paul Mackerras	January 1997
@@ -29,8 +29,8 @@ znetboot: vmlinux.coff
 znetboot.initrd: vmlinux.coff.initrd
 	cp vmlinux.coff /tftpboot/vmlinux.coff
 
+# Should probably mount the floppy and copy the image to it
 floppy: vmlinux.coff
-	# Should probably mount the floppy and copy the image to it
 
 vmlinux.coff: coffboot hack-coff zImage
 	$(OBJCOPY) $(OBJCOPY_ARGS) coffboot $@
