@@ -8,6 +8,7 @@
  * Added render_screen and faster scrolling Nov/27, miguel
  * Added console palette code for cg6 Dec/13, miguel
  * Added generic frame buffer support Dec/14, miguel
+ * Need to write ioremap_page_range, in the meantime nothing here works
  */
 
 /* Much of this driver is derived from the DEC TGA driver by
@@ -20,8 +21,18 @@
  * since not all Sparcs have the hardware to do it.
  */
 
+/* Define this one if you are making a new frame buffer driver */
+/* it will not block the keyboard */
+/* #define CODING_NEW_DRIVER */
+
+/* Define thie one if you are debugging something in X, it will not disable the console output */
+/* #define DEBUGGING_X */
+
 /* Temptative, should register it properly, but the scrdrv project uses this */
 #define GRAPHDEV_MAJOR 8
+
+/* KBD device number Temporal */
+#define KBD_MAJOR      11
 #define FRAME_BUFFERS 1
 
 #include <linux/sched.h>
@@ -83,7 +94,6 @@ static int con_linebytes;
 
 /* Base address of first line. */
 static unsigned char *con_fb_base;
-static long con_phys;
 
 /* Do we have a frame buffer installed? */
 static have_fb_support;
@@ -160,6 +170,7 @@ static void (*restore_palette)(void);
 #define BIGCOLOR_FBUF_OFFSET(cindex) \
         (((BIGCOLOR_FBUF_TOP_SKIP) + (((cindex)>>7) * BIGCOLOR_ONE_ROW)) + \
 	 ((BIGCOLOR_NICE_X_MARGIN) + (((cindex)&127) << 3)))
+extern int graphics_on;
 
 
 /* Call the frame buffer routine for setting the palette */
@@ -411,7 +422,7 @@ set_get_font(char * arg, int set, int ch512)
 		return 0;
 	}
 
-	/* set the font */
+/* set the font */
 	for (i = 0; i < 256; i++)
 		for (line = 0; line < CHAR_HEIGHT; line++){
 			vga_font [i*CHAR_HEIGHT + line] = (get_user (arg + (i * 32 + line)));
@@ -490,13 +501,43 @@ void vesa_powerdown(void)
 {
 }
 
+#undef color
+/* cg6 cursor status, kernel tracked copy */
+struct cg6_cursor {
+        short   enable;	        /* cursor is enabled */
+        struct  fbcurpos cpos;	/* position */
+        struct  fbcurpos chot;	/* hot-spot */
+        struct  fbcurpos size;	/* size of mask & image fields */
+        int     bits[2][32];	/* space for mask & image bits */
+	char    color [6];	/* cursor colors */
+};
+
+struct cg6_info {
+	struct bt_regs *bt;
+	void *fbc;
+	struct cg6_fhc *fhc;
+	struct cg6_tec *tec;
+	struct cg6_thc *thc;
+	struct cg6_cursor cursor;
+	void *dhc;
+};
+
+struct bwtwo_info {
+        struct bwtwo_regs *regs;
+};
+
 /* Array holding the information for the frame buffers */
 typedef struct {
-	void   *fbcolor;	/* per frame color data */
+	union {
+		struct cg6_info cg6;
+		struct bwtwo_info bwtwo;
+	} info;		        /* per frame information */
+	int    vtconsole;	/* virtual console where it is opened */
 	long   base;		/* frame buffer base    */
 	struct fbtype type;	/* frame buffer type    */
-	long   (*mmap)(struct inode *, struct file *, struct vm_area_struct *, long fb_base, void *);
+	int    (*mmap)(struct inode *, struct file *, struct vm_area_struct *, long fb_base, void *);
 	void   (*loadcmap)(void *this, int index, int count);
+	int    (*ioctl)(struct inode *, struct file *, unsigned int, unsigned long, void *);
 } fbinfo_t;
 
 static int fb_opened [FRAME_BUFFERS];
@@ -530,6 +571,7 @@ fb_close (struct inode * inode, struct file *filp)
 		return;
 	if (fb_opened [minor])
 		fb_opened [minor] = 0;
+	vt_cons [fbinfo [minor].vtconsole]->vc_mode = KD_TEXT;
 	return;
 }
 
@@ -551,10 +593,30 @@ fb_ioctl (struct inode *inode, struct file *file, unsigned int cmd, unsigned lon
 		if (i) return i;
 		*(struct fbtype *)arg = (fb->type);
 		break;
-
+	case FBIOGATTR:{
+		struct fbgattr *fba = (struct fbgattr *) arg;
+		
+		i = verify_area (VERIFY_WRITE, (void *) arg, sizeof (struct fbgattr));
+		if (i) return i;
+		fba->real_type = fb->type.fb_type;
+		fba->owner = 0;
+		fba->fbtype = fb->type;
+		fba->sattr.flags = 0;
+		fba->sattr.emu_type = fb->type.fb_type;
+		fba->sattr.dev_specific [0] = -1;
+		fba->emu_types [0] = fb->type.fb_type;
+		fba->emu_types [1] = -1;
+		break;
+	}
+	case FBIOGVIDEO:
+		i = verify_area (VERIFY_WRITE, (void *) arg, sizeof (int));
+		if (i) return i;
+		*(int *) arg = console_blanked;
+		break;
 	case FBIOPUTCMAP: {	/* load color map entries */
 		char *rp, *gp, *bp;
-
+		int end;
+		
 		if (!fb->loadcmap)
 			return -EINVAL;
 		i = verify_area (VERIFY_READ, (void *) arg, sizeof (struct fbcmap));
@@ -567,7 +629,8 @@ fb_ioctl (struct inode *inode, struct file *file, unsigned int cmd, unsigned lon
 		i = verify_area (VERIFY_READ, bp = cmap->blue, cmap->count);
 		if (i) return i;
 
-		for (i = 0; i < cmap->count; i++){
+		end = cmap->index + cmap->count;
+		for (i = cmap->index; i < end; i++){
 			color_map.map [i][0] = *rp++;
 			color_map.map [i][1] = *gp++;
 			color_map.map [i][2] = *bp++;
@@ -577,8 +640,10 @@ fb_ioctl (struct inode *inode, struct file *file, unsigned int cmd, unsigned lon
 	}
 
 	default:
-		printk ("[[FBIO: %8.8x]]\n", cmd);
-		return -1;
+		i = fb->ioctl (inode, file, cmd, arg, fb);
+		if (i == -EINVAL)
+			printk ("[[FBIO: %8.8x]]\n", cmd);
+		return i;
 	}
 	return 0;
 }
@@ -591,11 +656,23 @@ fb_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma)
 
 	if (minor >= FRAME_BUFFERS)
 		return -ENXIO;
+	/* FIXME: the fg_console below should actually be the
+	 * console on which the invoking process is running
+	 */
+	if (vt_cons [fg_console]->vc_mode == KD_GRAPHICS)
+		return -ENXIO;
+	fbinfo [minor].vtconsole = fg_console;
 	fb = &fbinfo [minor];
 
-	if (fb->mmap)
-		return (*fb->mmap)(inode, file, vma, fb->base, fb);
-	else
+	if (fb->mmap){
+		int v;
+		
+		v = (*fb->mmap)(inode, file, vma, fb->base, fb);
+		if (v) return v;
+		vt_cons [fg_console]->vc_mode = KD_GRAPHICS;
+		graphics_on = 1;
+		return 0;
+	} else
 		return -ENXIO;
 }
 
@@ -615,7 +692,20 @@ static struct file_operations graphdev_fops =
 /* CG6 support code */
 
 /* Offset of interesting structures in the OBIO space */
+/*
+ * Brooktree is the video dac and is funny to program on the cg6.
+ * (it's even funnier on the cg3)
+ * The FBC could be the the frame buffer control
+ * The FHC could be the frame buffer hardware control.
+ */
+#define CG6_ROM_OFFSET       0x0
 #define CG6_BROOKTREE_OFFSET 0x200000
+#define CG6_DHC_OFFSET       0x240000
+#define CG6_ALT_OFFSET       0x280000
+#define CG6_FHC_OFFSET       0x300000
+#define CG6_THC_OFFSET       0x301000
+#define CG6_FBC_OFFSET       0x700000
+#define CG6_TEC_OFFSET       0x701000
 
 struct bt_regs {
 	unsigned int  addr;	/* address register */
@@ -624,17 +714,41 @@ struct bt_regs {
 	unsigned int  cursor;	/* cursor map register */
 };
 
+/* The contents are unknown */
+struct cg6_tec {
+	int tec_matrix;
+	int tec_clip;
+	int tec_vdc;
+};
+
+struct cg6_thc {
+        unsigned int thc_xxx0[512];  /* ??? */
+        unsigned int thc_hsync1;     /* hsync timing */
+        unsigned int thc_hsync2;
+        unsigned int thc_hsync3;
+        unsigned int thc_vsync1;     /* vsync timing */
+        unsigned int thc_vsync2;
+        unsigned int thc_refresh;
+        unsigned int thc_misc;
+        unsigned int thc_xxx1[56];
+        unsigned int thc_cursxy;             /* cursor x,y position (16 bits each) */
+        unsigned int thc_cursmask[32];       /* cursor mask bits */
+        unsigned int thc_cursbits[32];       /* what to show where mask enabled */
+};
+
 static void
 cg6_restore_palette (void)
 {
 	volatile struct bt_regs *bt;
 
-	bt = (struct bt_regs *) fbinfo [0].fbcolor;
+	bt = fbinfo [0].info.cg6.bt;
 	bt->addr = 0;
 	bt->color_map = 0xffffffff;
 	bt->color_map = 0xffffffff;
 	bt->color_map = 0xffffffff;
 }
+
+void cg6_loadcmap (void *fbinfo, int index, int count);
 
 static void
 cg6_set_palette (void)
@@ -643,8 +757,8 @@ cg6_set_palette (void)
 	int *k;
 	volatile struct bt_regs *bt;
 
-	bt = (struct bt_regs *) fbinfo [0].fbcolor;
-
+	bt = fbinfo [0].info.cg6.bt;
+	
 	/* First keep color_map with the palette colors */
 	for (i = 0; i < 16; i++){
 		j = color_table [i];
@@ -652,6 +766,8 @@ cg6_set_palette (void)
 		color_map.map [i][1] = default_grn [j];
 		color_map.map [i][2] = default_blu [j];
 	}
+	cg6_loadcmap (&fbinfo [0], 0, 16);
+	return;
 	/* Now, load the palette into the cg6 */
 	k = (int *) &color_map.raw [0];
 
@@ -668,81 +784,195 @@ cg6_set_palette (void)
 
 /* Ugh: X wants to mmap a bunch of cute stuff at the same time :-( */
 /* So, we just mmap the things that are being asked for */
-
-static long
+static int
 cg6_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma, long base, void *xx)
 {
-	unsigned int size, page, r, map_size, inc;
+	unsigned int size, page, r, map_size;
+	int map_offset = 0;
 	fbinfo_t *fb = (fbinfo_t *) xx;
-	pgprot_t old;
 	
 	size = vma->vm_end - vma->vm_start;
-	printk ("MMAP: cg6, [%8.8x, %8.8x] -> %d\n", vma->vm_start,
-		vma->vm_offset, size);
-
         if (vma->vm_offset & ~PAGE_MASK)
                 return -ENXIO;
-	
-	printk ("BASE=0x%8.8x\n", (long ) base);
 
-	old = vma->vm_page_prot;
-
+	/* To stop the swapper from even considering these pages */
+	vma->vm_flags |= VM_SHM;
 	pgprot_val(vma->vm_page_prot) = (_SUN4C_PAGE_NOCACHE | _SUN4C_PAGE_IO
-					  | _SUN4C_PAGE_VALID | _SUN4C_PAGE_WRITE) | VM_SHM;
-	
+					  | _SUN4C_PAGE_VALID | _SUN4C_PAGE_WRITE);
 	/* Each page, see which map applies */
 	for (page = 0; page < size; ){
 		switch (vma->vm_offset+page){
 		case CG6_TEC:
+			map_size = PAGE_SIZE;
+			map_offset = get_pte ((long)fb->info.cg6.tec) << 12;
+			break;
 		case CG6_FBC:
+			map_size = PAGE_SIZE;
+			map_offset = get_pte ((long)fb->info.cg6.fbc)<< 12;
+			break;
 		case CG6_FHC:
+			map_size = PAGE_SIZE;
+			map_offset = get_pte ((long)fb->info.cg6.fhc)<< 12;
+			break;
 		case CG6_THC:
-		case CG6_ROM:
+			map_size = PAGE_SIZE;
+			map_offset = get_pte ((long)fb->info.cg6.thc)<< 12;
+			break;
 		case CG6_BTREGS:
+			map_size = PAGE_SIZE;
+			map_offset = get_pte ((long)fb->info.cg6.bt)<< 12;
+			break;
+			
 		case CG6_DHC:
-			page += PAGE_SIZE;
+			map_size = PAGE_SIZE * 40;
+			map_offset = get_pte ((long)fb->info.cg6.dhc)<< 12;
+			break;
+			
+		case CG6_ROM:
+			map_size = 0;
 			break;
 
 		case CG6_RAM:
 			map_size = size-page;
-			inc = ((long)con_fb_base) - CG6_RAM;
-			if (map_size > fb->type.fb_size){
+			map_offset = get_pte ((int) con_fb_base) << 12;
+			if (map_size > fb->type.fb_size)
 				map_size = fb->type.fb_size;
-				printk ("CG6_RAM: Had to shrink the mmap\n");
-			}
-			r = remap_page_range (vma->vm_start+page,
-					      vma->vm_offset+page-CG6_RAM+(long) 0xc800000,
-					      map_size, vma->vm_page_prot);
-			if (r) return -EAGAIN;
-			r = sys_mlock (vma->vm_start+page, map_size);
-			printk ("MLOCK->%d\n", r);
-			printk ("         CG6_RAM: %8.8x, inc=%d\n", con_fb_base, inc);
-			printk ("         CG6_RAM: Mapping OBIO:%8.8x->%8.8x for %d\n",
-				vma->vm_start+page, vma->vm_offset+page+inc, map_size);
-			printk ("         CG6_RAM: Mapped %d bytes, page = %d\n", map_size, page);
-			page += map_size;
 			break;
 		default:
-			page += PAGE_SIZE;
+			map_size = 0;
+			break;
 		}
+		if (!map_size){
+			page += PAGE_SIZE;
+			continue;
+		}
+		r = remap_page_range (vma->vm_start+page,
+				      map_offset,
+				      map_size, vma->vm_page_prot);
+		if (r) return -EAGAIN;
+		page += map_size;
 	}
         vma->vm_inode = inode;
         inode->i_count++;
         return 0;
 }
 
-void cg6_loadcmap (void *fbinfo, int index, int count)
+#define BT_D4M3(x) ((((x) >> 2) << 1) + ((x) >> 2))     /* (x / 4) * 3 */
+#define BT_D4M4(x) ((x) & ~3)                           /* (x / 4) * 4 */
+
+void
+cg6_loadcmap (void *fbinfo, int index, int count)
 {
 	fbinfo_t *fb = (fbinfo_t *) fbinfo;
-	struct bt_regs *bt = (struct bt_regs *) fb->fbcolor;
+	struct bt_regs *bt = fb->info.cg6.bt;
 	int i;
 	
 	bt->addr = index << 24;
-	for (i = 0; i < count; i++){
-		bt->color_map = color_map.map [i+index][0] << 24;
-		bt->color_map = color_map.map [i+index][1] << 24;
-		bt->color_map = color_map.map [i+index][2] << 24;
+	for (i = index; count--; i++){
+		bt->color_map = color_map.map [i][0] << 24;
+		bt->color_map = color_map.map [i][1] << 24;
+		bt->color_map = color_map.map [i][2] << 24;
 	}
+}
+
+/* Load cursor information */
+static void
+cg6_setcursor (struct cg6_info *info)
+{
+	unsigned int v;
+	struct cg6_cursor *c = &info->cursor;
+	
+	if (c->enable){
+		v = ((c->cpos.fbx - c->chot.fbx) << 16)
+		   |((c->cpos.fby - c->chot.fby) & 0xffff);
+	} else {
+		/* Magic constant to turn off the cursor */
+		v = ((65536-32) << 16) | (65536-32);
+	}
+	info->thc->thc_cursxy = v;
+}
+
+#undef pos
+static int
+cg6_scursor (struct fbcursor *cursor, fbinfo_t *fb)
+{
+	int op = cursor->set;
+	volatile struct cg6_thc *thc = fb->info.cg6.thc;
+	struct cg6_cursor *cursor_info = &fb->info.cg6.cursor;
+	int i, bytes = 0;
+	
+	if (op & FB_CUR_SETSHAPE){
+		if ((unsigned int) cursor->size.fbx > 32)
+			return -EINVAL;
+		if ((unsigned int) cursor->size.fby > 32)
+			return -EINVAL;
+		bytes = (cursor->size.fby * 32)/8;
+		i = verify_area (VERIFY_READ, cursor->image, bytes);
+		if (i) return i;
+		i = verify_area (VERIFY_READ, cursor->mask, bytes);
+		if (i) return i;
+	}
+	if (op & (FB_CUR_SETCUR | FB_CUR_SETPOS | FB_CUR_SETHOT)){
+		if (op & FB_CUR_SETCUR)
+			cursor_info->enable = cursor->enable;
+		if (op & FB_CUR_SETPOS)
+			cursor_info->cpos = cursor->pos;
+		if (op & FB_CUR_SETHOT)
+			cursor_info->chot = cursor->hot;
+		cg6_setcursor (&fb->info.cg6);
+	}
+	if (op & FB_CUR_SETSHAPE){
+		unsigned int u;
+		
+		cursor_info->size = cursor->size;
+		memset ((void *)&cursor_info->bits, 0, sizeof (cursor_info->size));
+		memcpy (cursor_info->bits [0], cursor->mask, bytes);
+		memcpy (cursor_info->bits [1], cursor->image, bytes);
+		u = ~0;
+		if (cursor_info->size.fbx < 32)
+			u = ~(u  >> cursor_info->size.fbx);
+		for (i = 0; i < 32; i++){
+			int m = cursor_info->bits [0][i] & u;
+			thc->thc_cursmask [i] = m;
+			thc->thc_cursbits [i] = m & cursor_info->bits [1][i];
+		}
+	}
+	return 0;
+}
+
+/* Handle cg6-specific ioctls */
+static int
+cg6_ioctl (struct inode *inode, struct file *file, unsigned cmd, unsigned long arg, fbinfo_t *fb)
+{
+	int i;
+
+	switch (cmd){
+	case FBIOGCURMAX:
+		i = verify_area (VERIFY_WRITE, (void *) arg, sizeof (struct fbcurpos));
+		if (i) return i;
+		((struct fbcurpos *) arg)->fbx = 32;
+		((struct fbcurpos *) arg)->fby = 32;
+		break;
+
+	case FBIOSVIDEO:
+		/* vesa_blank and vesa_unblank could do the job on fb [0] */
+		break;
+
+	case FBIOSCURSOR:
+		return cg6_scursor ((struct fbcursor *) arg, fb);
+
+	case FBIOSCURPOS:
+		/*
+		i= verify_area (VERIFY_READ, (void *) arg, sizeof (struct fbcurpos));
+		if (i) return i;
+		*/
+		fb->info.cg6.cursor.cpos = *(struct fbcurpos *)arg;
+		cg6_setcursor (&fb->info.cg6);
+		break;
+	default:
+		return -EINVAL;
+	}
+	return 0;
 }
 
 static void
@@ -750,9 +980,10 @@ cg6_setup (int slot)
 {
 	struct linux_sbus *bus;
 	struct linux_sbus_device *sdev = 0;
+	struct cg6_info *cg6info;
 	long cg6;
 
-	/* Should be moved to the probe routine for multiple adapters */
+	/* FIXME: Should be moved to the probe routine for multiple adapters */
 	for_each_sbus (bus){
 		for_each_sbusdev (sdev, bus){
 			if (!strcmp (sdev->prom_name, "cgsix"))
@@ -761,20 +992,303 @@ cg6_setup (int slot)
 	}
 	cg6 = (long) sdev->reg_addrs [0].phys_addr;
 
+	printk ("cg6 at %8.8lx\n", cg6);
 	/* Fill in parameters we left out */
 	fbinfo [slot].type.fb_cmsize = 256;
 	fbinfo [slot].mmap = cg6_mmap;
 	fbinfo [slot].loadcmap = cg6_loadcmap;
+	fbinfo [slot].ioctl = (void *) cg6_ioctl;
 	
-	/* Map the Brooktree registers */
-	fbinfo [slot].fbcolor = sparc_alloc_io ((void *) cg6+CG6_BROOKTREE_OFFSET, 0,
-	    sizeof (struct bt_regs),"cgsix_dac", 0, 0);
+	cg6info = (struct cg6_info *) &fbinfo [slot].info.cg6;
+
+	/* Map the hardware registers */
+	cg6info->bt = sparc_alloc_io ((void *) cg6+CG6_BROOKTREE_OFFSET, 0,
+		 sizeof (struct bt_regs),"cgsix_dac", 0, 0);
+	cg6info->fhc = sparc_alloc_io ((void *) cg6+CG6_FHC_OFFSET, 0,
+		 sizeof (int), "cgsix_fhc", 0, 0);
+	cg6info->thc = sparc_alloc_io ((void *) cg6+CG6_THC_OFFSET, 0,
+		 sizeof (struct cg6_thc), "cgsix_thc", 0, 0);
+	cg6info->tec = sparc_alloc_io ((void *) cg6+CG6_TEC_OFFSET, 0,
+		 sizeof (struct cg6_tec), "cgsix_tec", 0, 0);
+	cg6info->dhc = sparc_alloc_io ((void *) cg6+CG6_DHC_OFFSET, 0,
+		 0x40000, "cgsix_dhc", 0, 0);
+	cg6info->fbc = sparc_alloc_io ((void *) cg6+CG6_FBC_OFFSET, 0,
+		 0x1000, "cgsix_fbc", 0, 0);
 
 	if (!slot){
 		set_palette_fn  = cg6_set_palette;
 		restore_palette = cg6_restore_palette;
 	}
 }
+
+/* OBio addresses for the bwtwo registers */
+#define BWTWO_REGISTER_OFFSET 0x400000
+
+struct bwtwo_regs {
+	char          unknown [16];
+#define BWTWO_ENABLE_VIDEO 0x40
+	unsigned char control;
+	char          unknown2 [15];
+};
+
+static int
+bwtwo_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma, long base, void *xx)
+{
+	unsigned int size, page, map_offset, r;
+	int map_size;
+	
+	map_size = size = vma->vm_end - vma->vm_start;
+	
+	if (vma->vm_offset & ~PAGE_MASK)
+		return -ENXIO;
+
+	/* To stop the swapper from even considering these pages */
+	vma->vm_flags |= VM_SHM;
+	pgprot_val(vma->vm_page_prot) = (_SUN4C_PAGE_NOCACHE | _SUN4C_PAGE_IO
+					  | _SUN4C_PAGE_VALID | _SUN4C_PAGE_WRITE);
+	printk ("base=%8.8xl start=%8.8xl size=%x offset=%8.8x\n",
+		base, vma->vm_start, size, vma->vm_offset);
+
+	/* This routine should also map the register if asked for, but we don't do that yet */
+	map_offset = get_pte ((int) con_fb_base) << 12;
+	r = remap_page_range (vma->vm_start, map_offset, map_size, vma->vm_page_prot);
+	printk ("Veamos: %8.8x, %8.8x\n", get_pte (vma->vm_start), get_pte (con_fb_base));
+	if (r) return -EAGAIN;
+	vma->vm_inode = inode;
+	inode->i_count++;
+	return 0;
+}
+
+static int
+bwtwo_ioctl  (struct inode *inode, struct file *file, unsigned cmd, unsigned long arg, fbinfo_t *fb)
+{
+	
+	switch (cmd){
+	case FBIOSVIDEO: {
+		int enable = (*(int *)arg);
+
+		if (*(int *) arg)
+			fb->info.bwtwo.regs->control |= BWTWO_ENABLE_VIDEO;
+		else
+			fb->info.bwtwo.regs->control &= ~BWTWO_ENABLE_VIDEO;
+		return 0;
+	}
+	return -EINVAL;
+}
+
+static void
+bwtwo_setup (int slot)
+{
+	struct linux_sbus *bus;
+	struct linux_sbus_device *sdev = 0;
+	int found = 0;
+	long bwtwo;
+	
+	/* FIXME: Should be moved to the probe routine for multiple adapters */
+	for_each_sbus (bus){
+		for_each_sbusdev (sdev, bus){
+			if (!strcmp (sdev->prom_name, "bwtwo")){
+				found = 1;
+				break;
+			}
+		}
+	}
+	if (!found){
+		printk ("Could not find the bwtwo!\n");
+		return;
+	}
+	bwtwo = (long) sdev->reg_addrs [0].phys_addr;
+	printk ("bwtwo at %8.8lx\n", bwtwo);
+	fbinfo [slot].type.fb_cmsize = 2;
+	fbinfo [slot].mmap = bwtwo_mmap;
+	fbinfo [slot].loadcmap = 0;
+	fbinfo [slot].ioctl = (void *) bwtwo_ioctl;
+	fbinfo [slot].info.bwtwo.regs = sparc_alloc_io ((void *) bwtwo+BWTWO_REGISTER_OFFSET,
+		0, sizeof (struct bwtwo_regs), "bwtwo_regs", 0, 0);
+}
+
+/* ------------------------------ kbd intrerface ---------------------- */
+/* The /dev/kbd interface is only used to provide Sun X11 compatibility */
+/* It only provides the vuid interface */
+
+#include <linux/fcntl.h>
+#include <asm/kbio.h>
+#include <asm/vuid_event.h>
+#include "kbd_kern.h"
+#define KBD_QSIZE 32
+int kbd_redirected = 0;
+static Firm_event kbd_queue [KBD_QSIZE];
+static int kbd_head, kbd_tail;
+char kbd_opened;
+static struct wait_queue *kbd_wait;
+static struct fasync_struct *kb_fasync;
+extern char sunkbd_type;
+extern char sunkbd_layout;
+
+void
+push_kbd (int scan)
+{
+	int next = (kbd_head + 1) % KBD_QSIZE;
+
+	if (scan == KBD_IDLE)
+		return;
+	if (next != kbd_tail){
+		kbd_queue [kbd_head].id = scan & KBD_KEYMASK;
+		kbd_queue [kbd_head].value=scan & KBD_UP ? VKEY_UP : VKEY_DOWN;
+		kbd_queue [kbd_head].time = xtime;
+		kbd_head = next;
+	}
+	if (kb_fasync)
+		kill_fasync (kb_fasync, SIGIO);
+	wake_up_interruptible (&kbd_wait);
+}
+
+static int
+kbd_read (struct inode *inode, struct file *f, char *buffer, int count)
+{
+	struct wait_queue wait = { current, NULL };
+	char *end, *p;
+
+	/* Return EWOULDBLOCK, because this is what the X server expects */
+	if (kbd_head == kbd_tail){
+		if (f->f_flags & O_NONBLOCK)
+			return -EWOULDBLOCK;
+		add_wait_queue (&kbd_wait, &wait);
+		while (kbd_head == kbd_tail && !(current->signal & ~current->blocked)){
+			current->state = TASK_INTERRUPTIBLE;
+			schedule ();
+		}
+		current->state = TASK_RUNNING;
+		remove_wait_queue (&kbd_wait, &wait);
+	}
+	/* There is data in the keyboard, fill the user buffer */
+	end = buffer+count;
+	p = buffer;
+	for (; p < end && kbd_head != kbd_tail; p += sizeof (Firm_event)){
+		*(Firm_event *)p = kbd_queue [kbd_tail];
+#ifdef KBD_DEBUG
+		printk ("[%s]", kbd_queue [kbd_tail].value == VKEY_UP ? "UP" : "DOWN");
+#endif
+		kbd_tail++;
+		kbd_tail %= KBD_QSIZE;
+	}
+	return p-buffer;
+}
+
+/* Needed by X */
+static int
+kbd_fasync (struct inode *inode, struct file *filp, int on)
+{
+	int retval;
+
+	retval = fasync_helper (inode, filp, on, &kb_fasync);
+	if (retval < 0)
+		return retval;
+	return 0;
+}
+
+static int
+kbd_select (struct inode *i, struct file *f, int sel_type, select_table *wait)
+{
+	if (sel_type != SEL_IN)
+		return 0;
+	if (kbd_head != kbd_tail)
+		return 1;
+	select_wait (&kbd_wait, wait);
+	return 0;
+}
+
+static int
+kbd_ioctl (struct inode *i, struct file *f, unsigned int cmd, unsigned long arg)
+{
+	switch (cmd){
+	case KIOCTYPE:	          /* return keyboard type */
+		if (verify_area (VERIFY_WRITE, (void *)arg, sizeof (int)))
+			return -EFAULT;
+	        *(int *) arg = sunkbd_type;
+		break;
+	case KIOCGTRANS:
+		if (verify_area (VERIFY_WRITE, (void *) arg, sizeof (int)))
+			return -EFAULT;
+	        *(int *) arg = TR_UNTRANS_EVENT;
+		break;
+	case KIOCTRANS:
+		if (verify_area (VERIFY_READ, (void *) arg, sizeof (int)))
+			return -EFAULT;
+	        if (*(int *) arg != TR_UNTRANS_EVENT)
+			return -EINVAL;
+		break;
+	case KIOCLAYOUT:
+		if (verify_area (VERIFY_WRITE, (void *) arg, sizeof (int)))
+			return -EFAULT;
+	        *(int *) arg = sunkbd_layout;
+		break;
+	case KIOCSDIRECT:
+		if (verify_area (VERIFY_WRITE, (void *) arg, sizeof (int)))
+			return -EFAULT;
+#ifndef CODING_NEW_DRIVER
+		if (*(int *) arg)
+			kbd_redirected = fg_console + 1;
+		else
+			kbd_redirected = 0;
+		kbd_table [fg_console].kbdmode = kbd_redirected ? VC_RAW : VC_XLATE;
+#endif
+		break;
+	case KIOCCMD:
+		/* Need to support beep on/off, keyclick on/off */
+		return 0;
+	case FIONREAD:		/* return number of bytes in kbd queue */
+	{
+		int count;
+		
+		if (verify_area (VERIFY_WRITE, (void *) arg, sizeof (int)))
+			return -EFAULT;
+		count = kbd_head - kbd_tail;
+		* (int *)arg = (count < 0) ? KBD_QSIZE - count : count;
+		return 0;
+	}
+	default:
+		printk ("Unknown Keyboard ioctl: %8.8x\n", cmd);
+		return -EINVAL;
+	}
+	return 0;
+}
+
+static int
+kbd_open (struct inode *i, struct file *f)
+{
+	if (kbd_opened)
+		return 0;
+	kbd_opened = fg_console + 1;
+	kbd_head = kbd_tail = 0;
+	return 0;
+}
+
+static void
+kbd_close (struct inode *i, struct file *f)
+{
+	kbd_redirected = 0;
+	kbd_opened = 0;
+	kbd_fasync (i, f, 0);
+}
+
+static struct
+file_operations kbd_fops =
+{
+	NULL,			/* seek */
+	kbd_read,		/* read */
+	NULL,			/* write */
+	NULL,			/* readdir */
+	kbd_select,		/* select */
+	kbd_ioctl,		/* ioctl */
+	NULL,			/* mmap */
+	kbd_open,		/* open */
+	kbd_close,		/* close */
+	NULL,			/* fsync */
+	kbd_fasync,		/* fasync */
+	NULL,			/* check_media_change */
+	NULL,			/* revalidate */
+};
 
 static int
 sparc_console_probe(void)
@@ -811,17 +1325,15 @@ sparc_console_probe(void)
 		}
 		if(con_type == FBTYPE_NOTYPE) return -1;
 		con_fb_base = (unsigned char *) sbdp->sbus_vaddrs[0];
-		printk ("console physically at: %8.8ux\n", sbdp->reg_addrs [0].phys_addr);
 		strncpy(con_name, sbdp->prom_name, sizeof (con_name));
 		break;
 	case PROM_V2:
 	case PROM_V3:
 	case PROM_P1275:
 		for_each_sbusdev(sbdp, SBus_chain) {
+			
 			if (!sbdp->num_vaddrs)
 				continue;
-			printk ("Got: %s\n", sbdp->prom_name);
-			printk ("V2: console physically at: %8.8x\n", con_phys = sbdp->reg_addrs [0].phys_addr);
 			break;
 		}
 		con_node = (*romvec->pv_v2devops.v2_inst2pkg)
@@ -853,7 +1365,6 @@ sparc_console_probe(void)
 
 		propl = prom_getproperty(con_node, "address",
 					 (char *) &con_fb_base, 4);
-		printk ("Virtually at: %8.8x\n", con_fb_base);
 		if (propl != 4) {
 			prom_printf("console: \"address\" is missing\n");
 			return -1;
@@ -862,7 +1373,6 @@ sparc_console_probe(void)
 	default:
 		return -1;
 	};
-
 	con_linebytes = prom_getintdefault(con_node, "linebytes", 1152);
 	con_width = prom_getintdefault(con_node, "width", 1152);
 	if (con_type == FBTYPE_SUN2BW) {
@@ -894,18 +1404,22 @@ sparc_console_probe(void)
 
 	have_fb_support = 1;
 
+	printk ("Frame buffer at %8.8x, pte=%8.8x\n", con_fb_base, get_pte (con_fb_base));
 	/* Fill in common fb information */
-	fbinfo [0].type.fb_type   = FBTYPE_SUNFAST_COLOR;
-	fbinfo [0].type.fb_height = con_height - 100;
-	fbinfo [0].type.fb_width  = con_width - 100;
+	fbinfo [0].type.fb_type   = con_type;
+	fbinfo [0].type.fb_height = con_height;
+	fbinfo [0].type.fb_width  = con_width;
 	fbinfo [0].type.fb_depth  = con_depth;
-	fbinfo [0].type.fb_size   = (con_linebytes  - 100) * (con_height - 100);
+	fbinfo [0].type.fb_size   = (con_linebytes) * (con_height);
 	fbinfo [0].base = (long) con_fb_base;
 
 	/* Per card setup */
 	switch (con_type){
 	case FBTYPE_SUNFAST_COLOR:
 		cg6_setup (0);
+		break;
+	case FBTYPE_SUN2BW:
+		bwtwo_setup (0);
 		break;
 	default:
 		have_fb_support = 0;
@@ -915,6 +1429,11 @@ sparc_console_probe(void)
 	/* Register the frame buffer device */
 	if (register_chrdev (GRAPHDEV_MAJOR, "graphics", &graphdev_fops)){
 		printk ("Could not register graphics device\n");
+		return -EIO;
+	}
+	/* Register the /dev/kbd device */
+	if (register_chrdev (KBD_MAJOR, "kbd", &kbd_fops)){
+		printk ("Could not register kbd device\n");
 		return -EIO;
 	}
 	return 0; /* success */
@@ -996,6 +1515,10 @@ sun_blitc(unsigned int charattr, unsigned long addr)
 	int j, idx;
 	unsigned char *font_row;
 
+#ifndef DEBUGGING_X
+	if (graphics_on)
+		return 0;
+#endif
 	idx = (addr - video_mem_base) >> 1;
 
 	/* Invalidate the cursor position if necessary. */
