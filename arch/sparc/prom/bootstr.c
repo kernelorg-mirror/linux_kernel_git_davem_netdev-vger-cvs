@@ -1,4 +1,4 @@
-/* $Id: bootstr.c,v 1.9 1996-07-19 13:19:09 zaitcev Exp $
+/* $Id: bootstr.c,v 1.10 1996-07-27 04:41:52 zaitcev Exp $
  * bootstr.c:  Boot string/argument acquisition from the PROM.
  *
  * Copyright(C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -47,16 +47,7 @@ prom_getbootargs(void)
 		 * V3 PROM cannot supply as with more than 128 bytes
 		 * of an argument. But a smart bootstrap loader can.
 		 */
-		/* We have no strncpy in kernel. zaitcev 19960718. */
-		cp = barg_buf;
-		arg = *romvec->pv_v2bootargs.bootargs;
-		while(*arg != 0) {
-			if(cp >= barg_buf + BARG_LEN-1) {
-				break;
-			}
-			*cp++ = *arg++;
-		}
-		*cp = 0;
+		strncpy(barg_buf, *romvec->pv_v2bootargs.bootargs, BARG_LEN-1);
 		break;
         case PROM_AP1000:
 	  /*
