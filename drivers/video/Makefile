@@ -176,7 +176,9 @@ endif
 
 ifdef CONFIG_ABSTRACT_CONSOLE
 ifdef CONFIG_VGA_CONSOLE
+ifndef CONFIG_FB_VGA
 L_OBJS := $(L_OBJS) vgacon.o
+endif
 endif
 endif
 
