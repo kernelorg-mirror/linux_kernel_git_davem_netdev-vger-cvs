@@ -1,4 +1,4 @@
-/* $Id: cmd646.c,v 1.7 1998-05-03 16:45:15 davem Exp $
+/* $Id: cmd646.c,v 1.8 1998-05-15 17:53:26 davem Exp $
  * cmd646.c: Enable interrupts at initialization time on Ultra/PCI machines.
  *           Note, this driver is not used at all on other systems because
  *           there the "BIOS" has done all of the following already.
@@ -116,8 +116,15 @@ static void cmd646_dma2_enable(ide_drive_t *drive, unsigned long dma_base)
 	byte bits = (drive->id->dma_mword | drive->id->dma_1word) & 0x07;
 
 	printk("CMD646: MDMA enable [");
-	if((drive->id->dma_mword & 0x0007) << 8 !=
-	   (drive->id->dma_mword & 0x0700))
+	/* Special case, many many many CDROMs do not
+	 * like being put into mdma2 mode etc. so we
+	 * live with the DMA mode they booted up in.
+	 * Now I understand better why even PC BIOSs
+	 * don't put any CDROMs into mdma2 mode.
+	 */
+	if((((drive->id->dma_mword & 0x0007) << 8) !=
+	    (drive->id->dma_mword & 0x0700)) &&
+	   (drive->media == ide_disk))
 		cmd646_do_setfeature(drive, dma2_bits_to_command(bits));
 	printk("DMA_CAP ");
 	outb(inb(dma_base+2)|(1<<(5+unit)), dma_base+2);
@@ -131,7 +138,7 @@ static void cmd646_udma_enable(ide_drive_t *drive, unsigned long dma_base)
 	byte udma_timing_bits;
 
 	printk("CMD646: UDMA enable [");
-	if((drive->id->dma_ultra & 0x0007) << 8 !=
+	if(((drive->id->dma_ultra & 0x0007) << 8) !=
 	   (drive->id->dma_ultra & 0x0700))
 		cmd646_do_setfeature(drive, udma2_bits_to_command(bits));
 
