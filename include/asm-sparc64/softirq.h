@@ -20,7 +20,7 @@
 
 extern int __sparc64_bh_counter;
 
-#define softirq_trylock()	(sparc64_bh_counter ? 0 : (__sparc64_bh_counter=1))
+#define softirq_trylock()	(__sparc64_bh_counter ? 0 : (__sparc64_bh_counter=1))
 #define softirq_endlock()	(__sparc64_bh_counter = 0)
 #define clear_active_bhs(x)	(bh_active &= ~(x))
 
