@@ -1,5 +1,5 @@
 /*
- * $Id: ppc_htab.c,v 1.19 1998/05/07 05:23:52 cort Exp $
+ * $Id: ppc_htab.c,v 1.20 1998/05/07 16:59:21 cort Exp $
  *
  * PowerPC hash table management proc entry.  Will show information
  * about the current hash table and will allow changes to it.
@@ -89,7 +89,6 @@ struct inode_operations proc_ppc_htab_inode_operations = {
 #define PMC1 953
 #define PMC2 954
 
-#ifndef CONFIG_8xx
 char *pmc1_lookup(unsigned long mmcr0)
 {
 	switch ( mmcr0 & (0x7f<<7) )
@@ -125,7 +124,6 @@ char *pmc2_lookup(unsigned long mmcr0)
 		return "unknown";
 	}
 }	
-#endif /* CONFIG_8xx */
 
 /*
  * print some useful info about the hash table.  This function

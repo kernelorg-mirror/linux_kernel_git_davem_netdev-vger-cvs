@@ -623,7 +623,7 @@ static struct proc_dir_entry proc_root_slab = {
 	S_IFREG | S_IRUGO, 1, 0, 0,
 	0, &proc_array_inode_operations
 };
-#if defined(__powerpc__) && !defined(CONFIG_8xx)
+#if defined(__powerpc__)
 static struct proc_dir_entry proc_root_ppc_htab = {
 	PROC_PPC_HTAB, 8, "ppc_htab",
 	S_IFREG | S_IRUSR|S_IWUSR|S_IRGRP|S_IROTH, 1, 0, 0,
@@ -700,7 +700,7 @@ void proc_root_init(void)
 #endif
 
 	proc_tty_init();
-#if defined(__powerpc__) && !defined(CONFIG_8xx)
+#if defined(__powerpc__)
 	proc_register(&proc_root, &proc_root_ppc_htab);
 #endif
 #ifdef CONFIG_PROC_DEVICETREE

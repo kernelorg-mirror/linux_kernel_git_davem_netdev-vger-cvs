@@ -1,5 +1,5 @@
 /*
- *  $Id: init.c,v 1.99 1998/05/12 01:16:40 cort Exp $
+ *  $Id: init.c,v 1.100 1998/05/13 04:37:55 paulus Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -89,10 +89,10 @@ extern void show_net_buffers(void);
 
 extern struct task_struct *current_set[NR_CPUS];
 
-#ifndef CONFIG_8xx
-unsigned long _SDR1;
 PTE *Hash, *Hash_end;
 unsigned long Hash_size, Hash_mask;
+#ifndef CONFIG_8xx
+unsigned long _SDR1;
 static void hash_init(void);
 union ubat {			/* BAT register values to be loaded */
 	BAT	bat;
