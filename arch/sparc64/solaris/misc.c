@@ -1,4 +1,4 @@
-/* $Id: misc.c,v 1.8 1998-03-26 08:46:03 jj Exp $
+/* $Id: misc.c,v 1.9 1998-04-01 03:49:09 davem Exp $
  * misc.c: Miscelaneous syscall emulation for Solaris
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -410,6 +410,8 @@ struct exec_domain solaris_exec_domain = {
 	NULL
 };
 
+extern int init_socksys(void);
+
 #ifdef MODULE
 
 MODULE_AUTHOR("Jakub Jelinek (jj@ultra.linux.cz), Patrik Rak (prak3264@ss1000.ms.mff.cuni.cz)");
@@ -426,7 +428,6 @@ extern u32 tl0_solaris[8];
 
 extern u32 solaris_sparc_syscall[];
 extern u32 solaris_syscall[];
-extern int init_socksys(void);
 extern void cleanup_socksys(void);
 
 int init_module(void)
