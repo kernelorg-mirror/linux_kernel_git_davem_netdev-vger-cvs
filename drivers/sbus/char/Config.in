@@ -1,6 +1,7 @@
-comment 'SBUS Frame Buffer support'
+if [ "$CONFIG_DUMMY_CONSOLE" != "n" ]; then
 
-if [ "$CONFIG_FB" != "y" ]; then
+	comment 'SBUS Frame Buffer support'
+
 	bool 'Sun FB drivers appear in PROCFS' SUN_FBS_IN_PROCFS
 	bool 'Load All Supported Drivers' CONFIG_SUN_FB_DISPLAY
 

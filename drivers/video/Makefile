@@ -29,6 +29,10 @@ ifeq ($(CONFIG_DUMMY_CONSOLE),y)
   L_OBJS += dummycon.o
 endif
 
+ifeq ($(CONFIG_PROM_CONSOLE),y)
+  L_OBJS += promcon.o
+endif
+
 ifeq ($(CONFIG_FB),y)
   L_OBJS += fonts.o font_8x8.o font_8x16.o pearl_8x8.o font_6x11.o font_sun8x16.o
   OX_OBJS += fbcon.o fbcmap.o fbgen.o
@@ -129,14 +133,6 @@ L_OBJS += virgefb.o
 else
   ifeq ($(CONFIG_FB_VIRGE),m)
   M_OBJS += virgefb.o
-  endif
-endif
-
-ifeq ($(CONFIG_FB_PROM),y)
-L_OBJS += promfb.o
-else
-  ifeq ($(CONFIG_FB_PROM),m)
-  M_OBJS += promfb.o
   endif
 endif
 
