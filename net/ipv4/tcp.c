@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp.c,v 1.133 1998-11-30 15:13:06 davem Exp $
+ * Version:	$Id: tcp.c,v 1.134 1999-01-09 08:50:09 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -812,7 +812,7 @@ int tcp_do_sendmsg(struct sock *sk, int iovlen, struct iovec *iov, int flags)
 					 * FIXME: the *_user functions should
 					 *	  return how much data was
 					 *	  copied before the fault
-					 *	  occured and then a partial
+					 *	  occurred and then a partial
 					 *	  packet with this data should
 					 *	  be sent.  Unfortunately
 					 *	  csum_and_copy_from_user doesn't

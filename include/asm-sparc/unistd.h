@@ -1,4 +1,4 @@
-/* $Id: unistd.h,v 1.50 1998-11-26 05:47:59 anton Exp $ */
+/* $Id: unistd.h,v 1.51 1999-01-09 08:49:09 davem Exp $ */
 #ifndef _SPARC_UNISTD_H
 #define _SPARC_UNISTD_H
 
@@ -81,7 +81,7 @@
 /* #define __NR_ni_syscall       63    ENOSYS under SunOS                          */
 #define __NR_getpagesize         64 /* Common                                      */
 #define __NR_msync               65 /* Common in newer 1.3.x revs...               */
-/* #define __NR_ni_syscall       66    ENOSYS under SunOS                          */
+#define __NR_vfork               66 /* Common                                      */
 #define __NR_pread               67 /* Linux Specific                              */
 #define __NR_pwrite              68 /* Linux Specific                              */
 #define __NR_sbrk                69 /* SunOS Specific                              */
