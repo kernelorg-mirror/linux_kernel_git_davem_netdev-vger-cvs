@@ -1,4 +1,4 @@
-/* $Id: sbuscons.c,v 1.14 1998-02-01 07:31:22 ecd Exp $
+/* $Id: sbuscons.c,v 1.15 1998-03-31 01:49:50 davem Exp $
  * sbuscons.c: Routines specific to SBUS frame buffer consoles.
  *
  * Copyright (C) 1995 Peter Zaitcev (zaitcev@lab.ipmce.su)
@@ -99,7 +99,6 @@ static int sbus_blitc(uint, unsigned long);
 
 static void sbus_install_consops(void);
 
-extern void register_console(void (*proc)(const char *));
 extern void console_print(const char *);
 extern void putconsxy(int, char *);
 extern unsigned char vga_font[];
