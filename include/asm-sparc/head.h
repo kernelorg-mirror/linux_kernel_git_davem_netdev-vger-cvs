@@ -9,6 +9,7 @@
 #define C_STACK         96
 #define SUN4C_SEGSZ     (1 << 18)
 #define USRSTACK        0x0         /* no joke, this is temporary, trust me */
+#define SRMMU_L1_KBASE_OFFSET 0x3e0 /* The kernel remapping routines use this. */
 #define INT_ENABLE_REG_PHYSADR      0xf5000000
 #define INTS_ENAB   0x01
 
