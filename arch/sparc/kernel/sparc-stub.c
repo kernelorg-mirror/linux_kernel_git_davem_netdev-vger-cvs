@@ -1,3 +1,12 @@
+/* sparc-stub.c:  KGDB support for the Linux kernel.
+ *
+ * Modifications to run under Linux
+ * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
+ *
+ * This file origionally came from the gdb sources, and the
+ * copyright notices have been retained below.
+ */
+
 /****************************************************************************
 
 		THIS SOFTWARE IS NOT COPYRIGHTED
@@ -84,25 +93,33 @@
  *
  ****************************************************************************/
 
-#include <string.h>
-#include <signal.h>
+#include <linux/kernel.h>
+#include <linux/string.h>
 
-/************************************************************************
+#include <asm/system.h>
+#include <asm/signal.h>
+#include <asm/oplib.h>
+#include <asm/head.h>
+#include <asm/traps.h>
+#include <asm/system.h>
+#include <asm/vac-ops.h>
+#include <asm/kgdb.h>
+
+/*
  *
  * external low-level support routines
  */
 
-extern putDebugChar();   /* write a single character      */
-extern getDebugChar();   /* read and return a single char */
+extern void putDebugChar(char);   /* write a single character      */
+extern char getDebugChar(void);   /* read and return a single char */
 
-/************************************************************************/
-/* BUFMAX defines the maximum number of characters in inbound/outbound buffers*/
-/* at least NUMREGBYTES*2 are needed for register packets */
+/*
+ * BUFMAX defines the maximum number of characters in inbound/outbound buffers
+ * at least NUMREGBYTES*2 are needed for register packets
+ */
 #define BUFMAX 2048
 
 static int initialized = 0;	/* !0 means we've been initialized */
-
-static void set_mem_fault_trap();
 
 static const char hexchars[]="0123456789abcdef";
 
@@ -121,338 +138,229 @@ enum regnames {G0, G1, G2, G3, G4, G5, G6, G7,
 		 F24, F25, F26, F27, F28, F29, F30, F31,
 		 Y, PSR, WIM, TBR, PC, NPC, FPSR, CPSR };
 
-/***************************  ASSEMBLY CODE MACROS *************************/
-/* 									   */
 
-extern void trap_low();
+extern void trap_low(void);  /* In arch/sparc/kernel/entry.S */
 
-asm("
-	.reserve trapstack, 1000 * 4, \"bss\", 8
+/* Place where we save old trap entries for restoration */
+struct tt_entry kgdb_savettable[256];
+typedef void (*trapfunc_t)(void);
 
-	.data
-	.align	4
+/* Helper routine for manipulation of kgdb_savettable */
+static inline void copy_ttentry(struct tt_entry *src, struct tt_entry *dest)
+{
+	dest->inst_one = src->inst_one;
+	dest->inst_two = src->inst_two;
+	dest->inst_three = src->inst_three;
+	dest->inst_four = src->inst_four;
 
-in_trap_handler:
-	.word	0
+	return;
+}
 
-	.text
-	.align 4
+/* Initialize the kgdb_savettable so that debugging can commence */
+static void eh_init(void)
+{
+	int i, flags;
 
-! This function is called when any SPARC trap (except window overflow or
-! underflow) occurs.  It makes sure that the invalid register window is still
-! available before jumping into C code.  It will also restore the world if you
-! return from handle_exception.
+	save_flags(flags); cli();
 
-	.globl _trap_low
-_trap_low:
-	mov	%psr, %l0
-	mov	%wim, %l3
+	for(i=0; i < 256; i++)
+		copy_ttentry(&sparc_ttable[i], &kgdb_savettable[i]);
 
-	srl	%l3, %l0, %l4		! wim >> cwp
-	cmp	%l4, 1
-	bne	window_fine		! Branch if not in the invalid window
-	nop
+	restore_flags(flags);
+	return;
+}
 
-! Handle window overflow
+/* Install an exception handler for kgdb */
+static void exceptionHandler(int tnum, trapfunc_t trap_entry)
+{
+	unsigned long te_addr = (unsigned long) trap_entry;
+	int flags;
 
-	mov	%g1, %l4		! Save g1, we use it to hold the wim
-	srl	%l3, 1, %g1		! Rotate wim right
-	tst	%g1
-	bg	good_wim		! Branch if new wim is non-zero
-	nop
+	/* We are dorking with a live trap table, all irqs off */
+	save_flags(flags); cli();
 
-! At this point, we need to bring a 1 into the high order bit of the wim.
-! Since we don't want to make any assumptions about the number of register
-! windows, we figure it out dynamically so as to setup the wim correctly.
+	/* Make new vector */
+	sparc_ttable[tnum].inst_one =
+		SPARC_BRANCH((unsigned long) te_addr,
+			     (unsigned long) &sparc_ttable[tnum].inst_one);
+	sparc_ttable[tnum].inst_two = SPARC_NOP;
+	sparc_ttable[tnum].inst_three = SPARC_NOP;
+	sparc_ttable[tnum].inst_four = SPARC_NOP;
 
-	not	%g1			! Fill g1 with ones
-	mov	%g1, %wim		! Fill the wim with ones
-	nop
-	nop
-	nop
-	mov	%wim, %g1		! Read back the wim
-	inc	%g1			! Now g1 has 1 just to left of wim
-	srl	%g1, 1, %g1		! Now put 1 at top of wim
-	mov	%g0, %wim		! Clear wim so that subsequent save
-	nop				!  won't trap
-	nop
-	nop
+	/* we be done */
+	restore_flags(flags);
+	return;
+}
 
-good_wim:
-	save	%g0, %g0, %g0		! Slip into next window
-	mov	%g1, %wim		! Install the new wim
+#if 0
+/* Restore handler we have saved. */
+static void restoreHandler(int tnum)
+{
+	int flags;
 
-	std	%l0, [%sp + 0 * 4]	! save L & I registers
-	std	%l2, [%sp + 2 * 4]
-	std	%l4, [%sp + 4 * 4]
-	std	%l6, [%sp + 6 * 4]
+	save_flags(flags); cli();
 
-	std	%i0, [%sp + 8 * 4]
-	std	%i2, [%sp + 10 * 4]
-	std	%i4, [%sp + 12 * 4]
-	std	%i6, [%sp + 14 * 4]
+	copy_ttentry(&kgdb_savettable[tnum], &sparc_ttable[tnum]);
 
-	restore				! Go back to trap window.
-	mov	%l4, %g1		! Restore %g1
-
-window_fine:
-	sethi	%hi(in_trap_handler), %l4
-	ld	[%lo(in_trap_handler) + %l4], %l5
-	tst	%l5
-	bg	recursive_trap
-	inc	%l5
-
-	set	trapstack+1000*4, %sp	! Switch to trap stack
-
-recursive_trap:
-	st	%l5, [%lo(in_trap_handler) + %l4]
-	sub	%sp,(16+1+6+1+72)*4,%sp	! Make room for input & locals
- 					! + hidden arg + arg spill
-					! + doubleword alignment
-					! + registers[72] local var
-
-	std	%g0, [%sp + (24 + 0) * 4] ! registers[Gx]
-	std	%g2, [%sp + (24 + 2) * 4]
-	std	%g4, [%sp + (24 + 4) * 4]
-	std	%g6, [%sp + (24 + 6) * 4]
-
-	std	%i0, [%sp + (24 + 8) * 4] ! registers[Ox]
-	std	%i2, [%sp + (24 + 10) * 4]
-	std	%i4, [%sp + (24 + 12) * 4]
-	std	%i6, [%sp + (24 + 14) * 4]
-					! F0->F31 not implemented
-	mov	%y, %l4
-	mov	%tbr, %l5
-	st	%l4, [%sp + (24 + 64) * 4] ! Y
-	st	%l0, [%sp + (24 + 65) * 4] ! PSR
-	st	%l3, [%sp + (24 + 66) * 4] ! WIM
-	st	%l5, [%sp + (24 + 67) * 4] ! TBR
-	st	%l1, [%sp + (24 + 68) * 4] ! PC
-	st	%l2, [%sp + (24 + 69) * 4] ! NPC
-
-					! CPSR and FPSR not impl
-
-	or	%l0, 0xf20, %l4
-	mov	%l4, %psr		! Turn on traps, disable interrupts
-
-	call	_handle_exception
-	add	%sp, 24 * 4, %o0	! Pass address of registers
-
-! Reload all of the registers that aren't on the stack
-
-	ld	[%sp + (24 + 1) * 4], %g1 ! registers[Gx]
-	ldd	[%sp + (24 + 2) * 4], %g2
-	ldd	[%sp + (24 + 4) * 4], %g4
-	ldd	[%sp + (24 + 6) * 4], %g6
-
-	ldd	[%sp + (24 + 8) * 4], %i0 ! registers[Ox]
-	ldd	[%sp + (24 + 10) * 4], %i2
-	ldd	[%sp + (24 + 12) * 4], %i4
-	ldd	[%sp + (24 + 14) * 4], %i6
-
-	ldd	[%sp + (24 + 64) * 4], %l0 ! Y & PSR
-	ldd	[%sp + (24 + 68) * 4], %l2 ! PC & NPC
-
-	restore				! Ensure that previous window is valid
-	save	%g0, %g0, %g0		!  by causing a window_underflow trap
-
-	mov	%l0, %y
-	mov	%l1, %psr		! Make sure that traps are disabled
-					! for rett
-
-	sethi	%hi(in_trap_handler), %l4
-	ld	[%lo(in_trap_handler) + %l4], %l5
-	dec	%l5
-	st	%l5, [%lo(in_trap_handler) + %l4]
-
-	jmpl	%l2, %g0		! Restore old PC
-	rett	%l3			! Restore old nPC
-");
+	restore_flags(flags);
+	return;
+}
+#endif
 
 /* Convert ch from a hex digit to an int */
 
 static int
-hex(ch)
-     unsigned char ch;
+hex(unsigned char ch)
 {
-  if (ch >= 'a' && ch <= 'f')
-    return ch-'a'+10;
-  if (ch >= '0' && ch <= '9')
-    return ch-'0';
-  if (ch >= 'A' && ch <= 'F')
-    return ch-'A'+10;
-  return -1;
+	if (ch >= 'a' && ch <= 'f')
+		return ch-'a'+10;
+	if (ch >= '0' && ch <= '9')
+		return ch-'0';
+	if (ch >= 'A' && ch <= 'F')
+		return ch-'A'+10;
+	return -1;
 }
 
 /* scan for the sequence $<data>#<checksum>     */
 
 static void
-getpacket(buffer)
-     char *buffer;
+getpacket(char *buffer)
 {
-  unsigned char checksum;
-  unsigned char xmitcsum;
-  int i;
-  int count;
-  unsigned char ch;
+	unsigned char checksum;
+	unsigned char xmitcsum;
+	int i;
+	int count;
+	unsigned char ch;
 
-  do
-    {
-      /* wait around for the start character, ignore all other characters */
-      while ((ch = (getDebugChar() & 0x7f)) != '$') ;
+	do {
+		/* wait around for the start character, ignore all other characters */
+		while ((ch = (getDebugChar() & 0x7f)) != '$') ;
 
-      checksum = 0;
-      xmitcsum = -1;
+		checksum = 0;
+		xmitcsum = -1;
 
-      count = 0;
+		count = 0;
 
-      /* now, read until a # or end of buffer is found */
-      while (count < BUFMAX)
-	{
-	  ch = getDebugChar() & 0x7f;
-	  if (ch == '#')
-	    break;
-	  checksum = checksum + ch;
-	  buffer[count] = ch;
-	  count = count + 1;
-	}
-
-      if (count >= BUFMAX)
-	continue;
-
-      buffer[count] = 0;
-
-      if (ch == '#')
-	{
-	  xmitcsum = hex(getDebugChar() & 0x7f) << 4;
-	  xmitcsum |= hex(getDebugChar() & 0x7f);
-#if 0
-	  /* Humans shouldn't have to figure out checksums to type to it. */
-	  putDebugChar ('+');
-	  return;
-#endif
-	  if (checksum != xmitcsum)
-	    putDebugChar('-');	/* failed checksum */
-	  else
-	    {
-	      putDebugChar('+'); /* successful transfer */
-	      /* if a sequence char is present, reply the sequence ID */
-	      if (buffer[2] == ':')
-		{
-		  putDebugChar(buffer[0]);
-		  putDebugChar(buffer[1]);
-		  /* remove sequence chars from buffer */
-		  count = strlen(buffer);
-		  for (i=3; i <= count; i++)
-		    buffer[i-3] = buffer[i];
+		/* now, read until a # or end of buffer is found */
+		while (count < BUFMAX) {
+			ch = getDebugChar() & 0x7f;
+			if (ch == '#')
+				break;
+			checksum = checksum + ch;
+			buffer[count] = ch;
+			count = count + 1;
 		}
-	    }
-	}
-    }
-  while (checksum != xmitcsum);
+
+		if (count >= BUFMAX)
+			continue;
+
+		buffer[count] = 0;
+
+		if (ch == '#') {
+			xmitcsum = hex(getDebugChar() & 0x7f) << 4;
+			xmitcsum |= hex(getDebugChar() & 0x7f);
+			if (checksum != xmitcsum)
+				putDebugChar('-');	/* failed checksum */
+			else {
+				putDebugChar('+'); /* successful transfer */
+				/* if a sequence char is present, reply the ID */
+				if (buffer[2] == ':') {
+					putDebugChar(buffer[0]);
+					putDebugChar(buffer[1]);
+					/* remove sequence chars from buffer */
+					count = strlen(buffer);
+					for (i=3; i <= count; i++)
+						buffer[i-3] = buffer[i];
+				}
+			}
+		}
+	} while (checksum != xmitcsum);
 }
 
 /* send the packet in buffer.  */
 
 static void
-putpacket(buffer)
-     unsigned char *buffer;
+putpacket(unsigned char *buffer)
 {
-  unsigned char checksum;
-  int count;
-  unsigned char ch;
+	unsigned char checksum;
+	int count;
+	unsigned char ch, recv;
 
-  /*  $<packet info>#<checksum>. */
-  do
-    {
-      putDebugChar('$');
-      checksum = 0;
-      count = 0;
+	/*  $<packet info>#<checksum>. */
+	do {
+		putDebugChar('$');
+		checksum = 0;
+		count = 0;
 
-      while (ch = buffer[count])
-	{
-	  if (! putDebugChar(ch))
-	    return;
-	  checksum += ch;
-	  count += 1;
-	}
+		while ((ch = buffer[count])) {
+			putDebugChar(ch);
+			checksum += ch;
+			count += 1;
+		}
 
-      putDebugChar('#');
-      putDebugChar(hexchars[checksum >> 4]);
-      putDebugChar(hexchars[checksum & 0xf]);
-
-    }
-  while ((getDebugChar() & 0x7f) != '+');
+		putDebugChar('#');
+		putDebugChar(hexchars[checksum >> 4]);
+		putDebugChar(hexchars[checksum & 0xf]);
+		recv = getDebugChar();
+	} while ((recv & 0x7f) != '+');
 }
 
 static char remcomInBuffer[BUFMAX];
 static char remcomOutBuffer[BUFMAX];
 
-/* Indicate to caller of mem2hex or hex2mem that there has been an
-   error.  */
-static volatile int mem_err = 0;
-
 /* Convert the memory pointed to by mem into hex, placing result in buf.
  * Return a pointer to the last char put in buf (null), in case of mem fault,
  * return 0.
- * If MAY_FAULT is non-zero, then we will handle memory faults by returning
- * a 0, else treat a fault like any other fault in the stub.
  */
 
 static unsigned char *
-mem2hex(mem, buf, count, may_fault)
-     unsigned char *mem;
-     unsigned char *buf;
-     int count;
-     int may_fault;
+mem2hex(char *mem, char *buf, int count)
 {
-  unsigned char ch;
+	unsigned char ch;
 
-  set_mem_fault_trap(may_fault);
+	while (count-- > 0) {
+		/* We make a futile attempt to catch writes into PROM/KADB
+		 * address space and below KERNBASE.
+		 */
+		if((((unsigned long) mem) >= KADB_DEBUGGER_BEGVM &&
+		   ((unsigned long) mem) <= LINUX_OPPROM_ENDVM) ||
+		   (((unsigned long) mem) < KERNBASE))
+			return 0;
 
-  while (count-- > 0)
-    {
-      ch = *mem++;
-      if (mem_err)
-	return 0;
-      *buf++ = hexchars[ch >> 4];
-      *buf++ = hexchars[ch & 0xf];
-    }
+		ch = *mem++;
+		*buf++ = hexchars[ch >> 4];
+		*buf++ = hexchars[ch & 0xf];
+	}
 
-  *buf = 0;
+	*buf = 0;
 
-  set_mem_fault_trap(0);
-
-  return buf;
+	return buf;
 }
 
 /* convert the hex array pointed to by buf into binary to be placed in mem
- * return a pointer to the character AFTER the last byte written */
-
+ * return a pointer to the character AFTER the last byte written.
+*/
 static char *
-hex2mem(buf, mem, count, may_fault)
-     unsigned char *buf;
-     unsigned char *mem;
-     int count;
-     int may_fault;
+hex2mem(char *buf, char *mem, int count)
 {
-  int i;
-  unsigned char ch;
+	int i;
+	unsigned char ch;
 
-  set_mem_fault_trap(may_fault);
+	for (i=0; i<count; i++) {
+		/* We make a futile attempt to catch writes into PROM/KADB
+		 * address space and below KERNBASE.
+		 */
+		if((((unsigned long) mem) >= KADB_DEBUGGER_BEGVM &&
+		   ((unsigned long) mem) <= LINUX_OPPROM_ENDVM) ||
+		   (((unsigned long) mem) < KERNBASE))
+			return 0;
 
-  for (i=0; i<count; i++)
-    {
-      ch = hex(*buf++) << 4;
-      ch |= hex(*buf++);
-      *mem++ = ch;
-      if (mem_err)
-	return 0;
-    }
+		ch = hex(*buf++) << 4;
+		ch |= hex(*buf++);
+		*mem++ = ch;
+	}
 
-  set_mem_fault_trap(0);
-
-  return mem;
+	return mem;
 }
 
 /* This table contains the mapping between SPARC hardware trap types, and
@@ -461,81 +369,85 @@ hex2mem(buf, mem, count, may_fault)
 
 static struct hard_trap_info
 {
-  unsigned char tt;		/* Trap type code for SPARClite */
+  unsigned char tt;		/* Trap type code for SPARC */
   unsigned char signo;		/* Signal that we map this trap into */
 } hard_trap_info[] = {
-  {1, SIGSEGV},			/* instruction access error */
-  {2, SIGILL},			/* privileged instruction */
-  {3, SIGILL},			/* illegal instruction */
-  {4, SIGEMT},			/* fp disabled */
-  {36, SIGEMT},			/* cp disabled */
-  {7, SIGBUS},			/* mem address not aligned */
-  {9, SIGSEGV},			/* data access exception */
-  {10, SIGEMT},			/* tag overflow */
-  {128+1, SIGTRAP},		/* ta 1 - normal breakpoint instruction */
+  {SP_TRAP_TFLT, SIGSEGV},      /* instruction access error */
+  {SP_TRAP_II, SIGILL},         /* illegal instruction */
+  {SP_TRAP_PI, SIGILL},         /* privileged instruction */
+  {SP_TRAP_FPD, SIGEMT},        /* fp disabled */
+  {SP_TRAP_CPDIS, SIGEMT},      /* cp disabled */
+  {SP_TRAP_MNA, SIGBUS},        /* mem address not aligned */
+  {SP_TRAP_DFLT, SIGSEGV},      /* data access exception */
+  {SP_TRAP_TOF, SIGEMT},        /* tag overflow */
+  {SP_TRAP_SBPT, SIGTRAP},      /* ta 1 - Linux/KGDB software breakpoint */
+  {SP_TRAP_WDOG, SIGTRAP},      /* Watchpoint detection trap */
+  /* Now all the hardware BAD_TRAPS */
+  {0xc, SIGTRAP}, {0xd, SIGTRAP}, {0xe, SIGTRAP}, {0xf, SIGTRAP}, {0x10, SIGTRAP},
+  {0x22, SIGTRAP}, {0x23, SIGTRAP}, {0x26, SIGTRAP}, {0x27, SIGTRAP}, {0x2d, SIGTRAP},
+  {0x2e, SIGTRAP}, {0x2f, SIGTRAP}, {0x30, SIGTRAP}, {0x31, SIGTRAP}, {0x32, SIGTRAP},
+  {0x33, SIGTRAP}, {0x34, SIGTRAP}, {0x35, SIGTRAP}, {0x36, SIGTRAP}, {0x37, SIGTRAP},
+  {0x38, SIGTRAP}, {0x39, SIGTRAP}, {0x3a, SIGTRAP}, {0x3b, SIGTRAP}, {0x3d, SIGTRAP},
+  {0x3e, SIGTRAP}, {0x3f, SIGTRAP}, {0x40, SIGTRAP}, {0x41, SIGTRAP}, {0x42, SIGTRAP},
+  {0x43, SIGTRAP}, {0x44, SIGTRAP}, {0x45, SIGTRAP}, {0x46, SIGTRAP}, {0x47, SIGTRAP},
+  {0x48, SIGTRAP}, {0x49, SIGTRAP}, {0x4a, SIGTRAP}, {0x4b, SIGTRAP}, {0x4c, SIGTRAP},
+  {0x4d, SIGTRAP}, {0x4e, SIGTRAP}, {0x4f, SIGTRAP}, {0x50, SIGTRAP}, {0x51, SIGTRAP},
+  {0x52, SIGTRAP}, {0x53, SIGTRAP}, {0x54, SIGTRAP}, {0x55, SIGTRAP}, {0x56, SIGTRAP},
+  {0x57, SIGTRAP}, {0x58, SIGTRAP}, {0x59, SIGTRAP}, {0x5a, SIGTRAP}, {0x5b, SIGTRAP},
+  {0x5c, SIGTRAP}, {0x5d, SIGTRAP}, {0x5e, SIGTRAP}, {0x5f, SIGTRAP}, {0x60, SIGTRAP},
+  {0x61, SIGTRAP}, {0x62, SIGTRAP}, {0x63, SIGTRAP}, {0x64, SIGTRAP}, {0x65, SIGTRAP},
+  {0x66, SIGTRAP}, {0x67, SIGTRAP}, {0x68, SIGTRAP}, {0x69, SIGTRAP}, {0x6a, SIGTRAP},
+  {0x6b, SIGTRAP}, {0x6c, SIGTRAP}, {0x6d, SIGTRAP}, {0x6e, SIGTRAP}, {0x6f, SIGTRAP},
+  {0x70, SIGTRAP}, {0x71, SIGTRAP}, {0x72, SIGTRAP}, {0x73, SIGTRAP}, {0x74, SIGTRAP},
+  {0x75, SIGTRAP}, {0x76, SIGTRAP}, {0x77, SIGTRAP}, {0x78, SIGTRAP}, {0x79, SIGTRAP},
+  {0x7a, SIGTRAP}, {0x7b, SIGTRAP}, {0x7c, SIGTRAP}, {0x7d, SIGTRAP}, {0x7e, SIGTRAP},
+  {0x7f, SIGTRAP},
   {0, 0}			/* Must be last */
 };
 
 /* Set up exception handlers for tracing and breakpoints */
 
 void
-set_debug_traps()
+set_debug_traps(void)
 {
-  struct hard_trap_info *ht;
+	struct hard_trap_info *ht;
+	unsigned char c;
 
-  for (ht = hard_trap_info; ht->tt && ht->signo; ht++)
-    exceptionHandler(ht->tt, trap_low);
+	/* Initialize our copy of the Linux Sparc trap table */
+	eh_init();
 
-  /* In case GDB is started before us, ack any packets (presumably
-     "$?#xx") sitting there.  */
+	for (ht = hard_trap_info; ht->tt && ht->signo; ht++) {
+		/* Only if it doesn't destroy our fault handlers */
+		if((ht->tt != SP_TRAP_TFLT) && 
+		   (ht->tt != SP_TRAP_DFLT))
+			exceptionHandler(ht->tt, trap_low);
+	}
 
-  putDebugChar ('+');
+	/* In case GDB is started before us, ack any packets (presumably
+	 * "$?#xx") sitting there.
+	 */
 
-  initialized = 1;
-}
+	while((c = getDebugChar()) != '$');
+	while((c = getDebugChar()) != '#');
+	c = getDebugChar(); /* eat first csum byte */
+	c = getDebugChar(); /* eat second csum byte */
+	putDebugChar('+'); /* ack it */
 
-asm ("
-! Trap handler for memory errors.  This just sets mem_err to be non-zero.  It
-! assumes that %l1 is non-zero.  This should be safe, as it is doubtful that
-! 0 would ever contain code that could mem fault.  This routine will skip
-! past the faulting instruction after setting mem_err.
-
-	.text
-	.align 4
-
-_fltr_set_mem_err:
-	sethi %hi(_mem_err), %l0
-	st %l1, [%l0 + %lo(_mem_err)]
-	jmpl %l2, %g0
-	rett %l2+4
-");
-
-static void
-set_mem_fault_trap(enable)
-     int enable;
-{
-  extern void fltr_set_mem_err();
-  mem_err = 0;
-
-  if (enable)
-    exceptionHandler(9, fltr_set_mem_err);
-  else
-    exceptionHandler(9, trap_low);
+	initialized = 1; /* connect! */
 }
 
 /* Convert the SPARC hardware trap type code to a unix signal number. */
 
 static int
-computeSignal(tt)
-     int tt;
+computeSignal(int tt)
 {
-  struct hard_trap_info *ht;
+	struct hard_trap_info *ht;
 
-  for (ht = hard_trap_info; ht->tt && ht->signo; ht++)
-    if (ht->tt == tt)
-      return ht->signo;
+	for (ht = hard_trap_info; ht->tt && ht->signo; ht++)
+		if (ht->tt == tt)
+			return ht->signo;
 
-  return SIGHUP;		/* default for things we don't know about */
+	return SIGHUP;         /* default for things we don't know about */
 }
 
 /*
@@ -546,24 +458,23 @@ computeSignal(tt)
 static int
 hexToInt(char **ptr, int *intValue)
 {
-  int numChars = 0;
-  int hexValue;
+	int numChars = 0;
+	int hexValue;
 
-  *intValue = 0;
+	*intValue = 0;
 
-  while (**ptr)
-    {
-      hexValue = hex(**ptr);
-      if (hexValue < 0)
-	break;
+	while (**ptr) {
+		hexValue = hex(**ptr);
+		if (hexValue < 0)
+			break;
 
-      *intValue = (*intValue << 4) | hexValue;
-      numChars ++;
+		*intValue = (*intValue << 4) | hexValue;
+		numChars ++;
 
-      (*ptr)++;
-    }
+		(*ptr)++;
+	}
 
-  return (numChars);
+	return (numChars);
 }
 
 /*
@@ -572,261 +483,234 @@ hexToInt(char **ptr, int *intValue)
  * otherwise.
  */
 
-extern void breakinst();
+extern void breakinst(void);
 
-static void
-handle_exception (registers)
-     unsigned long *registers;
+void
+handle_exception (unsigned long *registers)
 {
-  int tt;			/* Trap type */
-  int sigval;
-  int addr;
-  int length;
-  char *ptr;
-  unsigned long *sp;
+	int tt;       /* Trap type */
+	int sigval;
+	int addr;
+	int length;
+	char *ptr;
+	unsigned long *sp;
 
-/* First, we must force all of the windows to be spilled out */
+	/* First, we must force all of the windows to be spilled out */
 
-  asm("	save %sp, -64, %sp
-	save %sp, -64, %sp
-	save %sp, -64, %sp
-	save %sp, -64, %sp
-	save %sp, -64, %sp
-	save %sp, -64, %sp
-	save %sp, -64, %sp
-	save %sp, -64, %sp
-	restore
-	restore
-	restore
-	restore
-	restore
-	restore
-	restore
-	restore
-");
+	asm("save %sp, -64, %sp\n\t"  /* whoa! */
+	    "save %sp, -64, %sp\n\t"  /* ouch! */
+	    "save %sp, -64, %sp\n\t"  /* not again! */
+	    "save %sp, -64, %sp\n\t"  /* aieee! */
+	    "save %sp, -64, %sp\n\t"  /* whee! */
+	    "save %sp, -64, %sp\n\t"  /* stop that! */
+	    "save %sp, -64, %sp\n\t"  /* YOW! */
+	    "save %sp, -64, %sp\n\t"  /* Am I spilling my windows yet! */
+	    "restore\n\t"
+	    "restore\n\t"
+	    "restore\n\t"
+	    "restore\n\t"
+	    "restore\n\t"
+	    "restore\n\t"
+	    "restore\n\t"
+	    "restore\n\t");
 
-  if (registers[PC] == (unsigned long)breakinst)
-    {
-      registers[PC] = registers[NPC];
-      registers[NPC] += 4;
-    }
+	if (registers[PC] == (unsigned long)breakinst) {
+		/* Skip over breakpoint trap insn */
+		registers[PC] = registers[NPC];
+		registers[NPC] += 4;
+	}
 
-  sp = (unsigned long *)registers[SP];
+	sp = (unsigned long *)registers[SP];
 
-  tt = (registers[TBR] >> 4) & 0xff;
+	tt = (registers[TBR] >> 4) & 0xff;
 
-  /* reply to host that an exception has occurred */
-  sigval = computeSignal(tt);
-  ptr = remcomOutBuffer;
+	/* reply to host that an exception has occurred */
+	sigval = computeSignal(tt);
+	ptr = remcomOutBuffer;
 
-  *ptr++ = 'T';
-  *ptr++ = hexchars[sigval >> 4];
-  *ptr++ = hexchars[sigval & 0xf];
+	*ptr++ = 'T';
+	*ptr++ = hexchars[sigval >> 4];
+	*ptr++ = hexchars[sigval & 0xf];
 
-  *ptr++ = hexchars[PC >> 4];
-  *ptr++ = hexchars[PC & 0xf];
-  *ptr++ = ':';
-  ptr = mem2hex((char *)&registers[PC], ptr, 4, 0);
-  *ptr++ = ';';
+	*ptr++ = hexchars[PC >> 4];
+	*ptr++ = hexchars[PC & 0xf];
+	*ptr++ = ':';
+	ptr = mem2hex((char *)&registers[PC], ptr, 4);
+	*ptr++ = ';';
 
-  *ptr++ = hexchars[FP >> 4];
-  *ptr++ = hexchars[FP & 0xf];
-  *ptr++ = ':';
-  ptr = mem2hex(sp + 8 + 6, ptr, 4, 0); /* FP */
-  *ptr++ = ';';
+	*ptr++ = hexchars[FP >> 4];
+	*ptr++ = hexchars[FP & 0xf];
+	*ptr++ = ':';
+	ptr = mem2hex((char *) (sp + 8 + 6), ptr, 4); /* FP */
+	*ptr++ = ';';
 
-  *ptr++ = hexchars[SP >> 4];
-  *ptr++ = hexchars[SP & 0xf];
-  *ptr++ = ':';
-  ptr = mem2hex((char *)&sp, ptr, 4, 0);
-  *ptr++ = ';';
+	*ptr++ = hexchars[SP >> 4];
+	*ptr++ = hexchars[SP & 0xf];
+	*ptr++ = ':';
+	ptr = mem2hex((char *)&sp, ptr, 4);
+	*ptr++ = ';';
 
-  *ptr++ = hexchars[NPC >> 4];
-  *ptr++ = hexchars[NPC & 0xf];
-  *ptr++ = ':';
-  ptr = mem2hex((char *)&registers[NPC], ptr, 4, 0);
-  *ptr++ = ';';
+	*ptr++ = hexchars[NPC >> 4];
+	*ptr++ = hexchars[NPC & 0xf];
+	*ptr++ = ':';
+	ptr = mem2hex((char *)&registers[NPC], ptr, 4);
+	*ptr++ = ';';
 
-  *ptr++ = hexchars[O7 >> 4];
-  *ptr++ = hexchars[O7 & 0xf];
-  *ptr++ = ':';
-  ptr = mem2hex((char *)&registers[O7], ptr, 4, 0);
-  *ptr++ = ';';
+	*ptr++ = hexchars[O7 >> 4];
+	*ptr++ = hexchars[O7 & 0xf];
+	*ptr++ = ':';
+	ptr = mem2hex((char *)&registers[O7], ptr, 4);
+	*ptr++ = ';';
 
-  *ptr++ = 0;
+	*ptr++ = 0;
 
-  putpacket(remcomOutBuffer);
+	putpacket(remcomOutBuffer);
 
-  while (1)
-    {
-      remcomOutBuffer[0] = 0;
+	/* XXX We may want to add some features dealing with poking the
+	 * XXX page tables, the real ones on the srmmu, and what is currently
+	 * XXX loaded in the sun4/sun4c tlb at this point in time.  But this
+	 * XXX also required hacking to the gdb sources directly...
+	 */
 
-      getpacket(remcomInBuffer);
-      switch (remcomInBuffer[0])
-	{
-	case '?':
-	  remcomOutBuffer[0] = 'S';
-	  remcomOutBuffer[1] = hexchars[sigval >> 4];
-	  remcomOutBuffer[2] = hexchars[sigval & 0xf];
-	  remcomOutBuffer[3] = 0;
-	  break;
+	while (1) {
+		remcomOutBuffer[0] = 0;
 
-	case 'd':
-				/* toggle debug flag */
-	  break;
+		getpacket(remcomInBuffer);
+		switch (remcomInBuffer[0]) {
+		case '?':
+			remcomOutBuffer[0] = 'S';
+			remcomOutBuffer[1] = hexchars[sigval >> 4];
+			remcomOutBuffer[2] = hexchars[sigval & 0xf];
+			remcomOutBuffer[3] = 0;
+			break;
 
-	case 'g':		/* return the value of the CPU registers */
-	  {
-	    ptr = remcomOutBuffer;
-	    ptr = mem2hex((char *)registers, ptr, 16 * 4, 0); /* G & O regs */
-	    ptr = mem2hex(sp + 0, ptr, 16 * 4, 0); /* L & I regs */
-	    memset(ptr, '0', 32 * 8); /* Floating point */
-	    mem2hex((char *)&registers[Y],
-		    ptr + 32 * 4 * 2,
-		    8 * 4,
-		    0);		/* Y, PSR, WIM, TBR, PC, NPC, FPSR, CPSR */
-	  }
-	  break;
+		case 'd':
+			/* toggle debug flag */
+			break;
 
-	case 'G':	   /* set the value of the CPU registers - return OK */
-	  {
-	    unsigned long *newsp, psr;
+		case 'g':		/* return the value of the CPU registers */
+		{
+			ptr = remcomOutBuffer;
+			/* G & O regs */
+			ptr = mem2hex((char *)registers, ptr, 16 * 4);
+			/* L & I regs */
+			ptr = mem2hex((char *) (sp + 0), ptr, 16 * 4);
+			/* Floating point */
+			memset(ptr, '0', 32 * 8);
+			/* Y, PSR, WIM, TBR, PC, NPC, FPSR, CPSR */
+			mem2hex((char *)&registers[Y], (ptr + 32 * 4 * 2), (8 * 4));
+		}
+			break;
 
-	    psr = registers[PSR];
+		case 'G':	   /* set the value of the CPU registers - return OK */
+		{
+			unsigned long *newsp, psr;
 
-	    ptr = &remcomInBuffer[1];
-	    hex2mem(ptr, (char *)registers, 16 * 4, 0); /* G & O regs */
-	    hex2mem(ptr + 16 * 4 * 2, sp + 0, 16 * 4, 0); /* L & I regs */
-	    hex2mem(ptr + 64 * 4 * 2, (char *)&registers[Y],
-		    8 * 4, 0);	/* Y, PSR, WIM, TBR, PC, NPC, FPSR, CPSR */
+			psr = registers[PSR];
 
-	    /* See if the stack pointer has moved.  If so, then copy the saved
-	       locals and ins to the new location.  This keeps the window
-	       overflow and underflow routines happy.  */
+			ptr = &remcomInBuffer[1];
+			/* G & O regs */
+			hex2mem(ptr, (char *)registers, 16 * 4);
+			/* L & I regs */
+			hex2mem(ptr + 16 * 4 * 2, (char *) (sp + 0), 16 * 4);
+			/* Y, PSR, WIM, TBR, PC, NPC, FPSR, CPSR */
+			hex2mem(ptr + 64 * 4 * 2, (char *)&registers[Y], 8 * 4);
 
-	    newsp = (unsigned long *)registers[SP];
-	    if (sp != newsp)
-	      sp = memcpy(newsp, sp, 16 * 4);
+			/* See if the stack pointer has moved.  If so,
+			 * then copy the saved locals and ins to the
+			 * new location.  This keeps the window
+			 * overflow and underflow routines happy.
+			 */
 
-	    /* Don't allow CWP to be modified. */
+			newsp = (unsigned long *)registers[SP];
+			if (sp != newsp)
+				sp = memcpy(newsp, sp, 16 * 4);
 
-	    if (psr != registers[PSR])
-	      registers[PSR] = (psr & 0x1f) | (registers[PSR] & ~0x1f);
+			/* Don't allow CWP to be modified. */
 
-	    strcpy(remcomOutBuffer,"OK");
-	  }
-	  break;
+			if (psr != registers[PSR])
+				registers[PSR] = (psr & 0x1f) | (registers[PSR] & ~0x1f);
 
-	case 'm':	  /* mAA..AA,LLLL  Read LLLL bytes at address AA..AA */
-	  /* Try to read %x,%x.  */
+			strcpy(remcomOutBuffer,"OK");
+		}
+			break;
 
-	  ptr = &remcomInBuffer[1];
+		case 'm':	  /* mAA..AA,LLLL  Read LLLL bytes at address AA..AA */
+			/* Try to read %x,%x.  */
 
-	  if (hexToInt(&ptr, &addr)
-	      && *ptr++ == ','
-	      && hexToInt(&ptr, &length))
-	    {
-	      if (mem2hex((char *)addr, remcomOutBuffer, length, 1))
-		break;
+			ptr = &remcomInBuffer[1];
 
-	      strcpy (remcomOutBuffer, "E03");
-	    }
-	  else
-	    strcpy(remcomOutBuffer,"E01");
-	  break;
+			if (hexToInt(&ptr, &addr)
+			    && *ptr++ == ','
+			    && hexToInt(&ptr, &length))	{
+				if (mem2hex((char *)addr, remcomOutBuffer, length))
+					break;
 
-	case 'M': /* MAA..AA,LLLL: Write LLLL bytes at address AA.AA return OK */
-	  /* Try to read '%x,%x:'.  */
+				strcpy (remcomOutBuffer, "E03");
+			} else {
+				strcpy(remcomOutBuffer,"E01");
+			}
+			break;
 
-	  ptr = &remcomInBuffer[1];
+		case 'M': /* MAA..AA,LLLL: Write LLLL bytes at address AA.AA return OK */
+			/* Try to read '%x,%x:'.  */
 
-	  if (hexToInt(&ptr, &addr)
-	      && *ptr++ == ','
-	      && hexToInt(&ptr, &length)
-	      && *ptr++ == ':')
-	    {
-	      if (hex2mem(ptr, (char *)addr, length, 1))
-		strcpy(remcomOutBuffer, "OK");
-	      else
-		strcpy(remcomOutBuffer, "E03");
-	    }
-	  else
-	    strcpy(remcomOutBuffer, "E02");
-	  break;
+			ptr = &remcomInBuffer[1];
 
-	case 'c':    /* cAA..AA    Continue at address AA..AA(optional) */
-	  /* try to read optional parameter, pc unchanged if no parm */
+			if (hexToInt(&ptr, &addr)
+			    && *ptr++ == ','
+			    && hexToInt(&ptr, &length)
+			    && *ptr++ == ':') {
+				if (hex2mem(ptr, (char *)addr, length)) {
+					strcpy(remcomOutBuffer, "OK");
+				} else {
+					strcpy(remcomOutBuffer, "E03");
+				}
+			} else {
+				strcpy(remcomOutBuffer, "E02");
+			}
+			break;
 
-	  ptr = &remcomInBuffer[1];
-	  if (hexToInt(&ptr, &addr))
-	    {
-	      registers[PC] = addr;
-	      registers[NPC] = addr + 4;
-	    }
+		case 'c':    /* cAA..AA    Continue at address AA..AA(optional) */
+			/* try to read optional parameter, pc unchanged if no parm */
+
+			ptr = &remcomInBuffer[1];
+			if (hexToInt(&ptr, &addr)) {
+				registers[PC] = addr;
+				registers[NPC] = addr + 4;
+			}
 
 /* Need to flush the instruction cache here, as we may have deposited a
-   breakpoint, and the icache probably has no way of knowing that a data ref to
-   some location may have changed something that is in the instruction cache.
+ * breakpoint, and the icache probably has no way of knowing that a data ref to
+ * some location may have changed something that is in the instruction cache.
  */
 
-	  flush_i_cache();
-	  return;
+			/* Only instruction cache flushing on the sun4c/sun4
+			 * for now.  We assume control flow during the kgdb
+			 * transaction has not left the context in which it
+			 * was entered.
+			 */
+			if((sparc_cpu_model==sun4 || sparc_cpu_model==sun4c) &&
+			   (sun4c_vacinfo.num_bytes && sun4c_vacinfo.on))
+				sun4c_flush_context();
+			/* XXX SRMMU and on-chip v8 instruction cache
+			 * XXX flushing goes here!
+			 */
 
-	  /* kill the program */
-	case 'k' :		/* do nothing */
-	  break;
-#if 0
-	case 't':		/* Test feature */
-	  asm (" std %f30,[%sp]");
-	  break;
-#endif
-	case 'r':		/* Reset */
-	  asm ("call 0
-		nop ");
-	  break;
+			return;
 
-#if 0
-Disabled until we can unscrew this properly
+			/* kill the program */
+		case 'k' :		/* do nothing */
+			break;
+		case 'r':		/* Reset */
+			asm ("call 0\n\t"
+			     "nop\n\t");
+			break;
+		}			/* switch */
 
-	case 'b':	  /* bBB...  Set baud rate to BB... */
-	  {
-	    int baudrate;
-	    extern void set_timer_3();
-
-	    ptr = &remcomInBuffer[1];
-	    if (!hexToInt(&ptr, &baudrate))
-	      {
-		strcpy(remcomOutBuffer,"B01");
-		break;
-	      }
-
-	    /* Convert baud rate to uart clock divider */
-	    switch (baudrate)
-	      {
-	      case 38400:
-		baudrate = 16;
-		break;
-	      case 19200:
-		baudrate = 33;
-		break;
-	      case 9600:
-		baudrate = 65;
-		break;
-	      default:
-		strcpy(remcomOutBuffer,"B02");
-		goto x1;
-	      }
-
-	    putpacket("OK");	/* Ack before changing speed */
-	    set_timer_3(baudrate); /* Set it */
-	  }
-x1:	  break;
-#endif
-	}			/* switch */
-
-      /* reply to the request */
-      putpacket(remcomOutBuffer);
-    }
+		/* reply to the request */
+		putpacket(remcomOutBuffer);
+	} /* while(1) */
 }
 
 /* This function will generate a breakpoint exception.  It is used at the
@@ -835,13 +719,21 @@ x1:	  break;
    the debugger. */
 
 void
-breakpoint()
+breakpoint(void)
 {
-  if (!initialized)
-    return;
+	if (!initialized)
+		return;
 
-  asm("	.globl _breakinst
+	/* Again, watch those c-prefixes for solaris/elf kernels */
+#ifndef __svr4__
+	asm("	.globl _breakinst
 
-	_breakinst: ta 1
-      ");
+	     _breakinst: ta 1
+            ");
+#else
+	asm("	.globl breakinst
+
+	     breakinst: ta 1
+            ");
+#endif
 }
