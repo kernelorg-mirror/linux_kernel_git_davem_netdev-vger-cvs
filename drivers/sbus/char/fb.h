@@ -123,6 +123,5 @@ union fb_cmap
 };
     
 extern union fb_cmap color_map;
-extern int graphics_on;
 
 #endif __SPARC_FB_H_

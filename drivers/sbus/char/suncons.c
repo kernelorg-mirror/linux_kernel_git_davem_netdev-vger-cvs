@@ -12,13 +12,12 @@
  * Added cgsix and bwtwo drivers Jan/96, miguel
  * Added 4m, and cg3 driver Feb/96, miguel
  * Fixed the cursor on color displays Feb/96, miguel.
- * Code split, Dave Redman, May/96
- *
  * Cleaned up the detection code, generic 8bit depth display 
  * code, Mar/96 miguel
- *
  * Hacked support for cg14 video cards -- Apr/96, miguel.
  * Color support for cg14 video cards -- May/96, miguel.
+ * Code split, Dave Redman, May/96
+ * Be more VT change friendly, May/96, miguel.
  * 
  * This file contains the frame buffer device drivers.
  * Each driver is kept together in case we would like to
@@ -98,7 +97,6 @@ union fb_cmap color_map;
 extern void register_console(void (*proc)(const char *));
 extern void console_print(const char *);
 extern unsigned char vga_font[];
-extern int graphics_on;
 extern int serial_console;
 
 /* The following variables describe a Sparc console. */
@@ -836,10 +834,6 @@ sun_blitc(uint charattr, unsigned long addr)
 	int j, idx;
 	unsigned char *font_row;
 
-#ifndef DEBUGGING_X
-	if (graphics_on)
-		return 0;
-#endif
 	idx = (addr - video_mem_base) >> 1;
 
 	/* Invalidate the cursor position if necessary. */

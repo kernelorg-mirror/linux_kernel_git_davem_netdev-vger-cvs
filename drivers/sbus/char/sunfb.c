@@ -3,7 +3,8 @@
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  *
  * Sun generic frame buffer support.
- *
+ * 
+ * Added getcmap ioctl, may, 96
  */
 #include <linux/sched.h>
 #include <linux/timer.h>
@@ -106,6 +107,36 @@ fb_ioctl (struct inode *inode, struct file *file, uint cmd, unsigned long arg)
 		if (i) return i;
 		*(int *) arg = fb->blanked;
 		break;
+	case FBIOGETCMAP: {
+		char *rp, *gp, *bp;
+		int end, count;;
+
+		if (!fb->loadcmap)
+			return -EINVAL;
+		i = verify_area (VERIFY_READ, (void *) arg, sizeof (struct fbcmap));
+		if (i) return i;
+		cmap = (struct fbcmap *) arg;
+		count = cmap->count;
+		if ((cmap->index < 0) || (cmap->index > 255))
+			return -EINVAL;
+		if (cmap->index + count > 256)
+			count = 256 - cmap->index;
+		i = verify_area (VERIFY_READ, rp = cmap->red, cmap->count);
+		if (i) return i;
+		i = verify_area (VERIFY_READ, gp = cmap->green, cmap->count);
+		if (i) return i;
+		i = verify_area (VERIFY_READ, bp = cmap->blue, cmap->count);
+		if (i) return i;
+		end = cmap->index + count;
+		for (i = cmap->index; i < end; i++){
+			*rp++ = color_map.map [i][0];
+			*gp++ = color_map.map [i][1];
+			*bp++ = color_map.map [i][2];
+		}
+		(*fb->loadcmap)(fb, cmap->index, count);
+                break;			
+
+	}
 	case FBIOPUTCMAP: {	/* load color map entries */
 		char *rp, *gp, *bp;
 		int end, count;;
@@ -163,7 +194,6 @@ fb_close (struct inode * inode, struct file *filp)
 	vt_cons [fbinfo [minor].vtconsole]->vc_mode = KD_TEXT;
 
 	/* Leaving graphics mode, turn off the cursor */
-	graphics_on = 0;
 	if (fbinfo [minor].mmaped)
 		sun_clear_screen ();
 	cursor.set    = FB_CUR_SETCUR;
@@ -197,7 +227,6 @@ fb_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma)
 		if (v) return v;
 		fbinfo [minor].mmaped = 1;
 		vt_cons [fg_console]->vc_mode = KD_GRAPHICS;
-		graphics_on = 1;
 		return 0;
 	} else
 		return -ENXIO;

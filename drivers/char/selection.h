@@ -99,7 +99,8 @@ static inline unsigned short scr_readw(unsigned short * addr)
 }
 
 #elif defined(CONFIG_SUN_CONSOLE)
-
+#include "vt_kern.h"
+#include <linux/kd.h>
 extern int sun_blitc(unsigned int, unsigned long);
 extern unsigned long video_mem_term;
 
@@ -115,7 +116,7 @@ static inline void scr_writew(unsigned short val, unsigned short * addr)
         *addr = val;
         if ((unsigned long)addr < video_mem_term &&
 	    (unsigned long)addr >= video_mem_base) {
-	        if (different)
+	        if (different && vt_cons [fg_console]->vc_mode == KD_TEXT)
 	                sun_blitc(val, (unsigned long) addr);
         }
 }
