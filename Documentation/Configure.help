@@ -1307,7 +1307,7 @@ CONFIG_PNP_DRV
   This enables support for the new Plug-and-Play (or PnP) Linux
   subsystems. This support is required for PnP ISA support, and for PnP
   Legacy support. User-mode utilities for this support may be found at
-  http://www.lpsg.demon.co.uk/pnp-linux.html.
+  http://www-jcr.lmh.ox.ac.uk/~pnp/
 
 PnP resource management
 CONFIG_KERNEL_PNP_RESOURCE
@@ -1358,7 +1358,7 @@ CONFIG_PNP_SYSCTL
   and you want to save a couple of kilobytes of kernel space. Answer Y
   unless you know what you are doing. User-mode utilities and a
   library for accessing this interface may be found at
-  http://www.lpsg.demon.co.uk/pnp-linux.html.
+  http://www-jcr.lmh.ox.ac.uk/~pnp/
 
 PnP auto-configures all devices on startup
 CONFIG_PNP_BOOTINIT
