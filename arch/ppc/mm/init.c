@@ -664,7 +664,8 @@ unsigned long *prep_find_end_of_memory(void)
 		 * data doesn't contain it. -- Cort
 		 */
 		printk("Ramsize from residual data was 0 -- Probing for value\n");
-		res.TotalMemory = 0x03000000;
+		/*res.TotalMemory = 0x03000000;*/
+		res.TotalMemory = 0x02000000;
 		printk("Ramsize default to be %ldM\n", res.TotalMemory>>20);
 	}
 	append_mem_piece(&phys_mem, 0, res.TotalMemory);
