@@ -1,4 +1,4 @@
-/*  $Id: signal.c,v 1.16 1997-06-28 08:01:29 davem Exp $
+/*  $Id: signal.c,v 1.17 1997-07-05 09:52:31 davem Exp $
  *  arch/sparc64/kernel/signal.c
  *
  *  Copyright (C) 1991, 1992  Linus Torvalds
@@ -8,6 +8,7 @@
  *  Copyright (C) 1997 Jakub Jelinek   (jj@sunsite.mff.cuni.cz)
  */
 
+#include <linux/config.h>
 #include <linux/sched.h>
 #include <linux/kernel.h>
 #include <linux/signal.h>

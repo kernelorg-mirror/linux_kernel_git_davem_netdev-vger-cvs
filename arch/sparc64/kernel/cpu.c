@@ -54,7 +54,12 @@ __initfunc(void cpu_probe(void))
 	long ver, fpu_vers;
 	long fprs;
 	
-	cpuid = get_cpuid();
+#ifndef __SMP__
+	cpuid = 0;
+#else
+#error SMP not supported on sparc64 yet
+	/* cpuid = get_cpuid(); */
+#endif
 
 	fprs = fprs_read ();
 	fprs_write (FPRS_FEF);

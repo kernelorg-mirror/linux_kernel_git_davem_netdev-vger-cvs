@@ -1,4 +1,4 @@
-/* $Id: head.S,v 1.40 1997-06-30 01:31:24 davem Exp $
+/* $Id: head.S,v 1.41 1997-07-05 09:52:28 davem Exp $
  * head.S: Initial boot code for the Sparc64 port of Linux.
  *
  * Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -7,7 +7,6 @@
  * Copyright (C) 1997 Miguel de Icaza (miguel@nuclecu.unam.mx)
  */
 
-#include <linux/config.h>
 #include <linux/version.h>
 #include <linux/errno.h>
 #include <asm/asm_offsets.h>

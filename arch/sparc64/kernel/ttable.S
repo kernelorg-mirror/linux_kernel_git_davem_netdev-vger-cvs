@@ -1,8 +1,10 @@
-/* $Id: ttable.S,v 1.17 1997-06-25 20:45:20 davem Exp $
+/* $Id: ttable.S,v 1.18 1997-07-05 09:52:41 davem Exp $
  * ttable.S: Sparc V9 Trap Table(s) with SpitFire extensions.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
  */
+
+#include <linux/config.h>
 
 	.globl	sparc64_ttable_tl0, sparc64_ttable_tl1
 
