@@ -1,4 +1,4 @@
-/* $Id: tg3.h,v 1.20 2001-06-19 12:07:17 davem Exp $
+/* $Id: tg3.h,v 1.21 2001-06-19 12:31:42 davem Exp $
  * tg3.h: Definitions for Broadcom Tigon3 ethernet driver.
  *
  * Copyright (C) 2001 David S. Miller (davem@redhat.com)
@@ -1287,6 +1287,13 @@ struct tg3 {
 	u8				pci_lat_timer;
 	u8				pci_hdr_type;
 	u8				pci_bist;
+
+	/* PHY info */
+	u32				phy_id;
+#define PHY_ID_MASK			0xfffffff0
+#define PHY_ID_REV_MASK			0x0000000f
+#define PHY_ID_BCM5400			0x60008040
+#define PHY_ID_BCM5401			0x60008050
 
 	struct pci_dev			*pdev;
 	struct net_device		*dev;

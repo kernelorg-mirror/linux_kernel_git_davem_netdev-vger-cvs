@@ -1,4 +1,4 @@
-/* $Id: tg3.c,v 1.18 2001-06-19 12:15:34 davem Exp $
+/* $Id: tg3.c,v 1.19 2001-06-19 12:31:42 davem Exp $
  * tg3.c: Broadcom Tigon3 ethernet driver.
  *
  * Copyright (C) 2001 David S. Miller (davem@redhat.com)
@@ -18,6 +18,7 @@
 #include <linux/etherdevice.h>
 #include <linux/skbuff.h>
 #include <linux/ethtool.h>
+#include <linux/mii.h>
 
 #include <asm/system.h>
 #include <asm/io.h>
@@ -780,11 +781,13 @@ static int tg3_ioctl(struct net_device *dev, struct ifreq *ifr, int cmd)
 	return -EOPNOTSUPP;
 }
 
-static void __devinit tg3_get_invariants(struct tg3 *tp)
+static int __devinit tg3_get_invariants(struct tg3 *tp)
 {
 	u32 misc_ctrl_reg;
 	u32 subsys_vend_id_reg, cacheline_sz_reg;
 	u32 pci_state_reg;
+	u32 phy_id_1, phy_id_2;
+	int err;
 
 	pci_read_config_dword(tp->pdev, TG3PCI_MISC_HOST_CTRL,
 			      &misc_ctrl_reg);
@@ -815,6 +818,26 @@ static void __devinit tg3_get_invariants(struct tg3 *tp)
 		tp->tg3_flags |= TG3_FLAG_PCI_66MHZ;
 	if ((pci_state_reg & PCISTATE_BUS_32BIT) != 0)
 		tp->tg3_flags |= TG3_FLAG_PCI_32BIT;
+
+	err  = tg3_readphy(tp, MII_PHYSID1, &phy_id_1);
+	err |= tg3_readphy(tp, MII_PHYSID2, &phy_id_2);
+	if (!err) {
+		u32 phy_id_masked;
+
+		tp->phy_id  = (phy_id_1 & 0xffff) << 10;
+		tp->phy_id |= (phy_id_2 & 0x00fc) << 16;
+		tp->phy_id |= (phy_id_2 & 0x03ff) <<  0;
+
+		phy_id_masked = tp->phy_id & PHY_ID_MASK;
+		if (phy_id_masked != PHY_ID_BCM5400 &&
+		    phy_id_masked != PHY_ID_BCM5401) {
+			/* Ugly workaround from bcm5700 driver. */
+			tp->phy_id = (PHY_ID_BCM5401 |
+				      (tp->phy_id & PHY_ID_REV_MASK));
+		}
+	}
+
+	return err;
 }
 
 static void tg3_free_consistent(struct tg3 *tp)
@@ -952,8 +975,6 @@ static int __devinit tg3_init_one(struct pci_dev *pdev,
 	tp->tx_mode = TG3_DEF_TX_MODE;
 	spin_lock_init(&tp->lock);
 
-	tg3_get_invariants(tp);
-
 	err = tg3_alloc_consistent(tp);
 	if (err) {
 		printk(KERN_ERR PFX "Descriptor alloc failed, aborting.\n");
@@ -990,6 +1011,13 @@ static int __devinit tg3_init_one(struct pci_dev *pdev,
 
 	tg3_get_device_address(tp);
 
+	err = tg3_get_invariants(tp);
+	if (err) {
+		printk(KERN_ERR PFX "Problem fetching invariants of chip, "
+		       "aborting.\n");
+		goto err_out_iounmap;
+	}
+
 	err = register_netdev(dev);
 	if (err) {
 		printk(KERN_ERR PFX "Cannot register net device, "
@@ -999,9 +1027,10 @@ static int __devinit tg3_init_one(struct pci_dev *pdev,
 
 	pci_set_drvdata(pdev, dev);
 
-	printk(KERN_INFO "%s: Broadcom Tigon3 [rev %04x] (PCI%s:%s:%s) 10/100/1000BaseT Ethernet ",
+	printk(KERN_INFO "%s: Broadcom Tigon3 [rev %04x PHY(%s)] (PCI%s:%s:%s) 10/100/1000BaseT Ethernet ",
 	       dev->name,
 	       tp->pci_chip_rev_id,
+	       ((tp->phy_id & PHY_ID_MASK) == PHY_ID_BCM5400) ? "5400" : "5401",
 	       ((tp->tg3_flags & TG3_FLAG_PCIX_MODE) ? "X" : ""),
 	       ((tp->tg3_flags & TG3_FLAG_PCI_66MHZ) ? "66MHz" : "33MHz"),
 	       ((tp->tg3_flags & TG3_FLAG_PCI_32BIT) ? "32-bit" : "64-bit"));
