@@ -57,7 +57,6 @@ int prom_v3_probe_memory (void)
     unsigned base;             /* Bytes */
     unsigned size;             /* Bytes */
   };
-  static char prop_buf[33];
   static struct mem_reg vmem[SPARC_PHYS_BANKS];       /* Number of SIMMs supported */
   int mem, nd, i;
   char *str;
@@ -90,13 +89,14 @@ int prom_v3_probe_memory (void)
     printk("v3 memory probe interface botch.\n");
     halt();
   }
-  if(pr_len > sizeof(vmem)) {
+  if(pr_len >= sizeof(vmem)) {
     printk("too many SIMMs.\n");
     halt();
   }
   romvec->pv_nodeops->no_getprop(mem, "reg", (char *) vmem);
 
   /* Move SPARC-dependent data to the Linux-dependent data. */
+  tally=0;
   for(i = 0; i < pr_len/sizeof(struct mem_reg); i++) {
     sp_banks[i].base_addr = vmem[i].base;
     bytes = vmem[i].size;
@@ -108,7 +108,6 @@ int prom_v3_probe_memory (void)
     }
     sp_banks[i].num_bytes = bytes;
     tally += bytes;
-    printk("Bank 0x%lx[0x%lx]\n", sp_banks[i].base_addr, bytes);
   }
 
   sp_banks[i].base_addr = 0xdeadbeef;
@@ -202,13 +201,7 @@ unsigned long
 probe_memory(void)
 {
   register struct linux_romvec *lprom;
-  register struct linux_mlist_v0 *mlist;
-  register unsigned long bytes, base_paddr, tally;
-  register int i;
 
-  bytes = tally = 0;
-  base_paddr = 0;
-  i=0;
   lprom = romvec;
   switch(lprom->pv_romvers)
     {
@@ -226,7 +219,7 @@ probe_memory(void)
       (*(lprom->pv_halt))();
     }
 
-  return;
+  return 0;
 }
 
 /* Sparc routine to reserve the mapping of the open boot prom */
