@@ -1,4 +1,4 @@
-/* $Id: openpromfs.c,v 1.27 1998-07-24 22:19:14 ecd Exp $
+/* $Id: openpromfs.c,v 1.28 1998-07-24 22:57:46 ecd Exp $
  * openpromfs.c: /proc/openprom handling routines
  *
  * Copyright (C) 1996,1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -142,6 +142,10 @@ static ssize_t property_read(struct file *filp, char *buf,
 					else
 						op->flag |= OPP_ASCIIZ;
 					continue;
+				}
+				if (k == 1 && !*p) {
+					op->flag |= (OPP_STRING|OPP_ASCIIZ);
+					break;
 				}
 				op->flag &= ~(OPP_STRING|OPP_STRINGLIST);
 				op->flag |= OPP_BINARY;
