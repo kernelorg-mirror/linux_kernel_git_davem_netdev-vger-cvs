@@ -1,4 +1,4 @@
-/* $Id: pci_sabre.c,v 1.21 2001-01-11 16:26:45 davem Exp $
+/* $Id: pci_sabre.c,v 1.22 2001-01-16 13:03:48 anton Exp $
  * pci_sabre.c: Sabre specific PCI controller support.
  *
  * Copyright (C) 1997, 1998, 1999 David S. Miller (davem@caipfs.rutgers.edu)
@@ -1383,6 +1383,8 @@ void __init sabre_init(int pnode)
 		prom_printf("SABRE: Error, kmalloc(pci_controller_info) failed.\n");
 		prom_halt();
 	}
+	memset(p, 0, sizeof(*p));
+
 	iommu = kmalloc(sizeof(*iommu), GFP_ATOMIC);
 	if (!iommu) {
 		prom_printf("SABRE: Error, kmalloc(pci_iommu) failed.\n");
@@ -1392,8 +1394,6 @@ void __init sabre_init(int pnode)
 	p->pbm_A.iommu = p->pbm_B.iommu = iommu;
 
 	upa_portid = prom_getintdefault(pnode, "upa-portid", 0xff);
-
-	memset(p, 0, sizeof(*p));
 
 	spin_lock_irqsave(&pci_controller_lock, flags);
 	p->next = pci_controller_root;
