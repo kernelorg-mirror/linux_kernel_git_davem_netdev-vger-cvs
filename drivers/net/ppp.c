@@ -8,7 +8,7 @@
  *  Dynamic PPP devices by Jim Freeman <jfree@caldera.com>.
  *  ppp_tty_receive ``noisy-raise-bug'' fixed by Ove Ewerlid <ewerlid@syscon.uu.se>
  *
- *  ==FILEVERSION 980501==
+ *  ==FILEVERSION 980511==
  *
  *  NOTE TO MAINTAINERS:
  *     If you modify this file at all, please set the number above to the
@@ -1896,13 +1896,11 @@ ppp_dev_xmit_lower (struct ppp *ppp, struct ppp_buffer *buf,
  */
 	buf->count = 0;
 
-	if (non_ip || flag_time == 0)
+	if (non_ip || flag_time == 0
+	    || jiffies - ppp->last_xmit >= flag_time)
 		ins_char (buf, PPP_FLAG);
-	else {
-		if (jiffies - ppp->last_xmit >= flag_time)
-			ins_char (buf, PPP_FLAG);
-	}
-	ppp->last_xmit = jiffies;
+	if (!non_ip)
+		ppp->last_xmit = jiffies;
 	buf->fcs       = PPP_INITFCS;
 /*
  * Emit the address/control information if needed
