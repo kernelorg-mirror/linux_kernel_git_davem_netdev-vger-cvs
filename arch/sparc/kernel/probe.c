@@ -302,8 +302,7 @@ probe_clock(int fchild)
 extern unsigned long probe_memory(void);
 extern struct sparc_phys_banks sp_banks[SPARC_PHYS_BANKS];
 unsigned int phys_bytes_of_ram, end_of_phys_memory;
-extern void probe_esp(int enode);
-extern unsigned long probe_sbus(int cchile_nd, unsigned long mem_start);
+extern unsigned long probe_sbus(int, unsigned long);
 
 unsigned long
 probe_devices(unsigned long mem_start)
