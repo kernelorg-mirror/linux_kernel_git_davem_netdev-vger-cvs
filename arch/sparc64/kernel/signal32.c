@@ -1,4 +1,4 @@
-/*  $Id: signal32.c,v 1.35 1998-04-01 07:00:43 davem Exp $
+/*  $Id: signal32.c,v 1.36 1998-05-15 17:10:06 jj Exp $
  *  arch/sparc64/kernel/signal32.c
  *
  *  Copyright (C) 1991, 1992  Linus Torvalds
@@ -1144,7 +1144,7 @@ asmlinkage int do_signal32(sigset_t *oldset, struct pt_regs * regs,
 				}
 #ifdef DEBUG_SIGNALS
 				/* Very useful to debug dynamic linker problems */
-				printk ("Sig ILL going...\n");
+				printk ("Sig %d going for %s[%d]...\n", signr, current->comm, current->pid);
 				show_regs (regs);
 #endif
 				/* fall through */
