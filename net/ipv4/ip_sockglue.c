@@ -5,7 +5,7 @@
  *
  *		The IP to API glue.
  *		
- * Version:	$Id: ip_sockglue.c,v 1.33 1998-05-08 01:54:50 davem Exp $
+ * Version:	$Id: ip_sockglue.c,v 1.34 1998-05-08 18:04:04 davem Exp $
  *
  * Authors:	see ip.c
  *
@@ -388,7 +388,7 @@ int ip_setsockopt(struct sock *sk, int level, int optname, char *optval, int opt
 			}
 
 			if (!mreq.imr_ifindex) {
-				if (!mreq.imr_address.s_addr == INADDR_ANY) {
+				if (mreq.imr_address.s_addr == INADDR_ANY) {
 					sk->ip_mc_index = 0;
 					sk->ip_mc_addr  = 0;
 					return 0;
