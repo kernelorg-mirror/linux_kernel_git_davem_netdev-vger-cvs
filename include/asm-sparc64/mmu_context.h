@@ -1,4 +1,4 @@
-/* $Id: mmu_context.h,v 1.25 1998-05-24 02:54:00 davem Exp $ */
+/* $Id: mmu_context.h,v 1.26 1998-07-31 10:42:38 jj Exp $ */
 #ifndef __SPARC64_MMU_CONTEXT_H
 #define __SPARC64_MMU_CONTEXT_H
 
@@ -72,9 +72,9 @@ extern __inline__ void get_mmu_context(struct task_struct *tsk)
 	__asm__ __volatile__("
 		rdpr		%%pstate, %%o3
 		wrpr		%%o3, %2, %%pstate
-		wr		%%g0, %3, %%asi
+		mov		%4, %%g4
 		mov		%0, %%g7
-		stxa		%1, [%%g0 + %4] %%asi
+		stxa		%1, [%%g4] %3
 		wrpr		%%o3, 0x0, %%pstate
 	" : /* no outputs */
 	  : "r" (paddr), "r" (pgd_cache), "i" (PSTATE_MG|PSTATE_IE),

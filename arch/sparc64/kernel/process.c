@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.65 1998-07-31 09:27:23 davem Exp $
+/*  $Id: process.c,v 1.66 1998-07-31 10:42:35 jj Exp $
  *  arch/sparc64/kernel/process.c
  *
  *  Copyright (C) 1995, 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -414,31 +414,11 @@ void flush_thread(void)
 		get_mmu_context(current);
 		spin_unlock(&scheduler_lock);
 	}
+	if (current->tss.flags & SPARC_FLAG_32BIT)
+		__asm__ __volatile__("stxa %%g0, [%0] %1" : : "r"(TSB_REG), "i"(ASI_DMMU));
 	current->tss.ctx = current->mm->context & 0x3ff;
 	spitfire_set_secondary_context (current->tss.ctx);
 	__asm__ __volatile__("flush %g6");
-
-	/* Exec is a special case for 32-bit tasks and our
-	 * pgd caching technique in the TLB miss handlers.
-	 * It is the one case where clear_page_tables will
-	 * happen and the MM of current will persist, thus
-	 * leaving a potentially corrupt pgd cache entry.
-	 * But don't let this degrade performance.
-	 */
-	if (current->tss.flags & SPARC_FLAG_32BIT) {
-		pgd_t *pgd = pgd_offset(current->mm, 0);
-		if (pgd_none(*pgd)) {
-			unsigned long tmp = TSB_REG;
-			unsigned long pgd_cache;
-
-			pmd_alloc(pgd, 0);
-			pgd_cache = pgd_val(*pgd);
-			__asm__ __volatile__("stxa	%0, [%1] %2"
-					     : /* no outputs */
-					     : "r" (pgd_cache), "r" (tmp),
-					       "i" (ASI_DMMU));
-		}
-	}
 }
 
 /* It's a bit more tricky when 64-bit tasks are involved... */

@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.82 1998-07-31 09:27:29 davem Exp $
+/* $Id: pgtable.h,v 1.83 1998-07-31 10:42:37 jj Exp $
  * pgtable.h: SpitFire page table operations.
  *
  * Copyright 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -462,24 +462,16 @@ extern inline void SET_PAGE_DIR(struct task_struct *tsk, pgd_t *pgdir)
 {
 	if(pgdir != swapper_pg_dir && tsk == current) {
 		register unsigned long paddr asm("o5");
-		register unsigned long pgd_cache asm("o4");
 
 		paddr = __pa(pgdir);
-		if (tsk->tss.flags & SPARC_FLAG_32BIT)
-			pgd_cache = (unsigned long) pgdir[0];
-		else
-			pgd_cache = 0;
 		__asm__ __volatile__ ("
-			rdpr		%%pstate, %%o3
-			wrpr		%%o3, %1, %%pstate
-			wr		%%g0, %3, %%asi
+			rdpr		%%pstate, %%o4
+			wrpr		%%o4, %1, %%pstate
 			mov		%0, %%g7
-			stxa		%2, [%%g0 + %4] %%asi
-			wrpr		%%o3, 0x0, %%pstate
+			wrpr		%%o4, 0x0, %%pstate
 		" : /* No outputs */
-		  : "r" (paddr), "i" (PSTATE_MG|PSTATE_IE),
-                    "r" (pgd_cache), "i" (ASI_DMMU), "i" (TSB_REG)
-		  : "o3");
+		  : "r" (paddr), "i" (PSTATE_MG|PSTATE_IE)
+		  : "o4");
 	}
 }
 
