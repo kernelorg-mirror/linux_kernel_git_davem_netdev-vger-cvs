@@ -1,7 +1,7 @@
 /*
  *  arch/ppc/kernel/head.S
  *
- *  $Id: head.S,v 1.99 1998/08/11 18:50:57 cort Exp $
+ *  $Id: head.S,v 1.100 1998/08/16 21:50:16 geert Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -216,28 +216,31 @@ __start:
 	lis	r11,KERNELBASE@h
 	bne	4f
 	ori	r11,r11,4		/* set up BAT registers for 601 */
-	li	r8,0x7f
+	li	r8,0x7f			/* valid, block length = 8MB */
 	oris	r9,r11,0x800000@h	/* set up BAT reg for 2nd 8M */
 	oris	r10,r8,0x800000@h	/* set up BAT reg for 2nd 8M */
+	mtspr	IBAT0U,r11		/* N.B. 601 has valid bit in */
+	mtspr	IBAT0L,r8		/* lower BAT register */
 	mtspr	IBAT1U,r9
 	mtspr	IBAT1L,r10
 	b	5f
 4:
 #ifndef CONFIG_APUS
-	ori	r11,r11,0x1ff		/* set up BAT registers for 604 */
-	li	r8,2
+	ori	r11,r11,0x1fe		/* set up BAT registers for 604 */
+	li	r8,2			/* R/W access */
 #else
-	ori	r11,r11,0xff		/* set up an 8MB mapping */
+	ori	r11,r11,0xfe		/* set up an 8MB mapping */
 	lis	r8,CYBERBASEp@h
 	lwz	r8,0(r8)
 	addis	r8,r8,KERNELBASE@h
 	addi	r8,r8,2
 #endif
-	mtspr	DBAT0U,r11
-	mtspr	DBAT0L,r8
-5:	mtspr	IBAT0U,r11
+	mtspr	DBAT0L,r8		/* N.B. 6xx (not 601) have valid */
+	mtspr	DBAT0U,r11		/* bit in upper BAT register */
 	mtspr	IBAT0L,r8
-	isync
+	mtspr	IBAT0U,r11
+5:	isync
+
 
 #ifdef CONFIG_APUS
 	/* Unfortunately the APUS specific instructions bloat the
@@ -2245,14 +2248,18 @@ secondary_entry:
 	oris	r10,r8,0x800000@h	/* set up BAT reg for 2nd 8M */
 	mtspr	IBAT1U,r9
 	mtspr	IBAT1L,r10
+	mtspr	IBAT0U,r11
+	mtspr	IBAT0L,r8
+	isync
 	b	5f
 4:	ori	r11,r11,0x1ff		/* set up BAT registers for 604 */
 	li	r8,2
-	mtspr	DBAT0U,r11
 	mtspr	DBAT0L,r8
-5:	mtspr	IBAT0U,r11
+	mtspr	DBAT0U,r11
 	mtspr	IBAT0L,r8
+	mtspr	IBAT0U,r11
 	isync
+5:	
 /*
  * we now have the 1st 16M of ram mapped with the bats.
  * prep needs the mmu to be turned on here, but pmac already has it on.

@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.98 1998/08/20 06:04:10 cort Exp $
+ * $Id: setup.c,v 1.99 1998/08/20 17:09:20 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -716,6 +716,8 @@ __initfunc(void setup_arch(char **cmdline_p,
 #ifdef CONFIG_XMON
 	extern void xmon_map_scc(void);
 	xmon_map_scc();
+	if (strstr(cmd_line, "xmon"))
+		xmon(0);
 #endif /* CONFIG_XMON */
 
 	/* reboot on panic */	
