@@ -1,4 +1,4 @@
-/* $Id: bbc_envctrl.c,v 1.1 2001-04-02 09:59:08 davem Exp $
+/* $Id: bbc_envctrl.c,v 1.2 2001-04-02 10:10:24 davem Exp $
  * bbc_envctrl.c: UltraSPARC-III environment control driver.
  *
  * Copyright (C) 2001 David S. Miller (davem@redhat.com)
@@ -446,7 +446,7 @@ static int kenvctrld(void *__unused)
 	strcpy(current->comm, "kenvctrld");
 	kenvctrld_task = current;
 
-	printk("bbc_envctrl: kenvctrld starting...\n");
+	printk(KERN_INFO "bbc_envctrl: kenvctrld starting...\n");
 	last_warning_jiffies = jiffies - WARN_INTERVAL;
 	for (;;) {
 		struct bbc_cpu_temperature *tp;
@@ -465,7 +465,7 @@ static int kenvctrld(void *__unused)
 		for (fp = all_bbc_fans; fp; fp = fp->next)
 			maybe_new_fan_speeds(fp);
 	}
-	printk("bbc_envctrl: kenvctrld exiting...\n");
+	printk(KERN_INFO "bbc_envctrl: kenvctrld exiting...\n");
 
 	return 0;
 }
