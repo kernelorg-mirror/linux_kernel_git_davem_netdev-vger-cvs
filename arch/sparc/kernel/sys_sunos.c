@@ -1,4 +1,4 @@
-/* $Id: sys_sunos.c,v 1.40 1996-04-25 09:11:36 davem Exp $
+/* $Id: sys_sunos.c,v 1.41 1996-05-27 17:23:38 ecd Exp $
  * sys_sunos.c: SunOS specific syscall compatibility support.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -963,6 +963,7 @@ repeat:
 
 		if ((fdpnt->events & LINUX_POLLIN)
 		&& check(SEL_IN, wait, current->files->fd[i])) {
+			retflag = 0;
 			if (fdpnt->events & POLLIN)
 				retflag = POLLIN;
 			if (fdpnt->events & POLLRDNORM)
