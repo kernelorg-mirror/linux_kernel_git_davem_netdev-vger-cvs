@@ -1,5 +1,5 @@
-/* $Id: quad.c,v 1.3 1997-09-24 20:18:54 jj Exp $
- * arch/sparc64/math-emu/quad.c
+/* $Id: math.c,v 1.1 1997-10-02 16:03:20 jj Exp $
+ * arch/sparc64/math-emu/math.c
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
  *
@@ -16,7 +16,7 @@
 #include <asm/uaccess.h>
 
 #ifndef MODULE
-#define handle_quad do_quad
+#define handle_mathemu do_mathemu
 #endif
 
 #define FLOATFUNC(x) extern int x(void *,void *,void *);
@@ -41,55 +41,96 @@ FLOATFUNC(FQTOI)
 FLOATFUNC(FCMPQ)
 FLOATFUNC(FCMPEQ)
 
-int do_quad(struct pt_regs *regs)
+FLOATFUNC(FSQRTS)
+FLOATFUNC(FSQRTD)
+FLOATFUNC(FADDS)
+FLOATFUNC(FADDD)
+FLOATFUNC(FSUBS)
+FLOATFUNC(FSUBD)
+FLOATFUNC(FMULS)
+FLOATFUNC(FMULD)
+FLOATFUNC(FDIVS)
+FLOATFUNC(FDIVD)
+FLOATFUNC(FSMULD)
+FLOATFUNC(FSTOX)
+FLOATFUNC(FDTOX)
+FLOATFUNC(FDTOS)
+FLOATFUNC(FSTOD)
+FLOATFUNC(FSTOI)
+FLOATFUNC(FDTOI)
+
+int do_mathemu(struct pt_regs *regs, struct fpustate *f)
 {
-	struct fpustate *f = FPUSTATE;
 	unsigned long pc = regs->tpc;
 	unsigned long tstate = regs->tstate;
 	u32 insn = 0;
 	int type = 0; /* 01 is single, 10 is double, 11 is quad, 
-			 000011 is rs1, 001100 is rs2, 110000 is rd (00 in rd is fcc) */
+			 000011 is rs1, 001100 is rs2, 110000 is rd (00 in rd is fcc)
+			 111100000000 tells which ftt may that happen in */
 	int freg;
 	static u64 zero[2] = { 0L, 0L };
 	int flags;
 	int (*func)(void *,void *,void *) = NULL;
 
-	MOD_INC_USE_COUNT;
 	if(tstate & TSTATE_PRIV)
 		die_if_kernel("FPQuad from kernel", regs);
+	MOD_INC_USE_COUNT;
 	if(current->tss.flags & SPARC_FLAG_32BIT)
 		pc = (u32)pc;
 	if (get_user(insn, (u32 *)pc) != -EFAULT) {
 		if ((insn & 0xc1f80000) == 0x81a00000) /* FPOP1 */ {
 			switch ((insn >> 5) & 0x1ff) {
-			case 0x003: type = 0x3c; func = FMOVQ; break;
-			case 0x007: type = 0x3c; func = FNEGQ; break;
-			case 0x00b: type = 0x3c; func = FABSQ; break;
-			case 0x02b: type = 0x3c; func = FSQRTQ; break;
-			case 0x043: type = 0x3f; func = FADDQ; break;
-			case 0x047: type = 0x3f; func = FSUBQ; break;
-			case 0x04b: type = 0x3f; func = FMULQ; break;
-			case 0x04f: type = 0x3f; func = FDIVQ; break;
-			case 0x06e: type = 0x3a; func = FDMULQ; break;
-			case 0x083: type = 0x2c; func = FQTOX; break;
-			case 0x08c: type = 0x38; func = FXTOQ; break;
-			case 0x0c7: type = 0x1c; func = FQTOS; break;
-			case 0x0cb: type = 0x2c; func = FQTOD; break;
-			case 0x0cc: type = 0x34; func = FITOQ; break;
-			case 0x0cd: type = 0x34; func = FSTOQ; break;
-			case 0x0ce: type = 0x38; func = FDTOQ; break;
-			case 0x0d3: type = 0x1c; func = FQTOI; break;
+			/* QUAD - ftt == 3 */
+			case 0x003: type = 0x33c; func = FMOVQ; break;
+			case 0x007: type = 0x33c; func = FNEGQ; break;
+			case 0x00b: type = 0x33c; func = FABSQ; break;
+			case 0x02b: type = 0x33c; func = FSQRTQ; break;
+			case 0x043: type = 0x33f; func = FADDQ; break;
+			case 0x047: type = 0x33f; func = FSUBQ; break;
+			case 0x04b: type = 0x33f; func = FMULQ; break;
+			case 0x04f: type = 0x33f; func = FDIVQ; break;
+			case 0x06e: type = 0x33a; func = FDMULQ; break;
+			case 0x083: type = 0x32c; func = FQTOX; break;
+			case 0x08c: type = 0x338; func = FXTOQ; break;
+			case 0x0c7: type = 0x31c; func = FQTOS; break;
+			case 0x0cb: type = 0x32c; func = FQTOD; break;
+			case 0x0cc: type = 0x334; func = FITOQ; break;
+			case 0x0cd: type = 0x334; func = FSTOQ; break;
+			case 0x0ce: type = 0x338; func = FDTOQ; break;
+			case 0x0d3: type = 0x31c; func = FQTOI; break;
+			/* SUBNORMAL - ftt == 2 */
+			case 0x029: type = 0x214; func = FSQRTS; break;
+			case 0x02a: type = 0x228; func = FSQRTD; break;
+			case 0x041: type = 0x215; func = FADDS; break;
+			case 0x042: type = 0x22a; func = FADDD; break;
+			case 0x045: type = 0x215; func = FSUBS; break;
+			case 0x046: type = 0x22a; func = FSUBD; break;
+			case 0x049: type = 0x215; func = FMULS; break;
+			case 0x04a: type = 0x22a; func = FMULD; break;
+			case 0x04d: type = 0x215; func = FDIVS; break;
+			case 0x04e: type = 0x22a; func = FDIVD; break;
+			case 0x069: type = 0x225; func = FSMULD; break;
+			case 0x081: type = 0x224; func = FSTOX; break;
+			case 0x082: type = 0x228; func = FDTOX; break;
+			case 0x0c6: type = 0x218; func = FDTOS; break;
+			case 0x0c9: type = 0x224; func = FSTOD; break;
+			case 0x0d1: type = 0x214; func = FSTOI; break;
+			case 0x0d2: type = 0x218; func = FDTOI; break;
 			}
 		}
 		else if ((insn & 0xc1f80000) == 0x81a80000) /* FPOP2 */ {
 			switch ((insn >> 5) & 0x1ff) {
-			case 0x053: type = 0x0f; func = FCMPQ; break;
-			case 0x057: type = 0x0f; func = FCMPEQ; break;
+			case 0x053: type = 0x30f; func = FCMPQ; break;
+			case 0x057: type = 0x30f; func = FCMPEQ; break;
 			}
 		}
 	}
 	if (type) {
 		void *rs1 = NULL, *rs2 = NULL, *rd = NULL;
+		
+		freg = (f->fsr >> 14) & 0xf;
+		if (freg != (type >> 8))
+			goto err;
 		f->fsr &= ~0x1c000;
 		freg = ((insn >> 14) & 0x1f);
 		switch (type & 0x3) {
@@ -155,18 +196,18 @@ err:	MOD_DEC_USE_COUNT;
 #ifdef MODULE
 
 MODULE_AUTHOR("Jakub Jelinek (jj@sunsite.mff.cuni.cz), Richard Henderson (rth@cygnus.com)");
-MODULE_DESCRIPTION("Quad FPU instruction emulation module");
+MODULE_DESCRIPTION("FPU emulation module");
 
-extern int (*handle_quad)(struct pt_regs *);
+extern int (*handle_mathemu)(struct pt_regs *, struct fpustate *);
 
 int init_module(void)
 {
-	handle_quad = do_quad;
+	handle_mathemu = do_mathemu;
 	return 0;
 }
 
 void cleanup_module(void)
 {
-	handle_quad = NULL;
+	handle_mathemu = NULL;
 }
 #endif

@@ -8,12 +8,15 @@
 # Note 2! The CFLAGS definition is now in the main makefile...
 
 O_TARGET := math-emu.o
-O_OBJS   := quad.o fabsq.o faddq.o fdivq.o fdmulq.o fitoq.o 		\
+O_OBJS   := math.o fabsq.o faddq.o fdivq.o fdmulq.o fitoq.o 		\
 		fmovq.o fmulq.o fnegq.o fqtoi.o fqtox.o fsubq.o		\
 		fxtoq.o fdtoq.o fstoq.o fqtos.o fqtod.o fsqrtq.o	\
-		fcmpq.o fcmpeq.o udivmodti4.o
+		fcmpq.o fcmpeq.o udivmodti4.o				\
+		fsqrts.o fsqrtd.o fadds.o faddd.o fsubs.o fsubd.o	\
+		fmuls.o fmuld.o fdivs.o fdivd.o fsmuld.o		\
+		fstoi.o fdtoi.o fstox.o fdtox.o fstod.o fdtos.o
 
-ifeq ($(CONFIG_FPUQUAD),m)
+ifeq ($(CONFIG_MATHEMU),m)
 M_OBJS   := $(O_TARGET)
 endif
 
@@ -23,7 +26,7 @@ endif
 .S.o:
 	$(CC) -D__ASSEMBLY__ -ansi -c $< -o $*.o
 
-ifneq ($(CONFIG_FPUQUAD),y)
+ifneq ($(CONFIG_MATHEMU),y)
 do_it_all:
 endif
 

@@ -1,4 +1,4 @@
-/* $Id: traps.c,v 1.38 1997-09-25 01:06:00 davem Exp $
+/* $Id: traps.c,v 1.39 1997-10-02 16:03:14 jj Exp $
  * arch/sparc64/kernel/traps.c
  *
  * Copyright (C) 1995,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -26,6 +26,9 @@
 #include <asm/uaccess.h>
 #include <asm/fpumacro.h>
 #include <asm/lsu.h>
+#ifdef CONFIG_KERNELD
+#include <linux/kerneld.h>
+#endif
 
 /* #define SYSCALL_TRACING */
 /* #define VERBOSE_SYSCALL_TRACING */
@@ -280,29 +283,35 @@ void do_fpieee(struct pt_regs *regs)
 	do_fpe_common(regs);
 }
 
-#ifdef CONFIG_FPUQUAD_MODULE
-int (*handle_quad)(struct pt_regs *regs) = NULL;
+#ifdef CONFIG_MATHEMU_MODULE
+volatile int (*handle_mathemu)(struct pt_regs *, struct fpustate *) = NULL;
 #else
-extern int handle_quad(struct pt_regs *regs);
+extern int handle_mathemu(struct pt_regs *, struct fpustate *);
 #endif
 
 void do_fpother(struct pt_regs *regs)
 {
 	struct fpustate *f = FPUSTATE;
-	int ret;
+	int ret = 0;
 
-	if ((f->fsr & 0x1c000) == (3 << 14)) {
-		ret = 0;
-#ifdef CONFIG_FPUQUAD_MODULE
-		if (handle_quad)
-			ret = handle_quad(regs);
+	switch ((f->fsr & 0x1c000)) {
+	case (2 << 14): /* unfinished_FPop */
+	case (3 << 14): /* unimplemented_FPop */
+#ifdef CONFIG_MATHEMU_MODULE
+#ifdef CONFIG_KERNELD
+		if (!handle_mathemu)
+			request_module("math-emu");
+#endif
+		if (handle_mathemu)
+			ret = handle_mathemu(regs, f);
 #else
-#ifdef CONFIG_FPUQUAD
-		ret = handle_quad(regs);
+#ifdef CONFIG_MATHEMU
+		ret = handle_mathemu(regs, f);
 #endif
 #endif
-		if (ret) return;
+		break;
 	}
+	if (ret) return;
 #ifdef DEBUG_FPU	
 	printk("fpother %016lx\n", f->fsr);
 #endif

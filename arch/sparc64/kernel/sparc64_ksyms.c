@@ -1,4 +1,4 @@
-/* $Id: sparc64_ksyms.c,v 1.24 1997-09-19 21:05:56 davem Exp $
+/* $Id: sparc64_ksyms.c,v 1.25 1997-10-02 16:03:12 jj Exp $
  * arch/sparc64/kernel/sparc64_ksyms.c: Sparc64 specific ksyms support.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -30,6 +30,7 @@
 #include <asm/user.h>
 #include <asm/uaccess.h>
 #include <asm/checksum.h>
+#include <asm/fpumacro.h>
 #ifdef CONFIG_SBUS
 #include <asm/sbus.h>
 #include <asm/dma.h>
@@ -72,7 +73,7 @@ extern int svr4_getcontext(svr4_ucontext_t *uc, struct pt_regs *regs);
 extern int svr4_setcontext(svr4_ucontext_t *uc, struct pt_regs *regs);
 extern int sys_ioctl(unsigned int fd, unsigned int cmd, unsigned long arg);
 extern int sys32_ioctl(unsigned int fd, unsigned int cmd, u32 arg);
-extern int (*handle_quad)(struct pt_regs *);
+extern int (*handle_mathemu)(struct pt_regs *, struct fpustate *);
                 
 extern void bcopy (const char *, char *, int);
 extern int __ashrdi3(int, int);
@@ -201,8 +202,8 @@ EXPORT_SYMBOL(sys_ioctl);
 EXPORT_SYMBOL(sys32_ioctl);
 #endif
 
-#ifdef CONFIG_FPUQUAD_MODULE
-EXPORT_SYMBOL(handle_quad);
+#ifdef CONFIG_MATHEMU_MODULE
+EXPORT_SYMBOL(handle_mathemu);
 #endif
 
 /* Special internal versions of library functions. */
