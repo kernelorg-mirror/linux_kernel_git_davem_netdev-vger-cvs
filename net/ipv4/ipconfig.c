@@ -1,5 +1,5 @@
 /*
- *  $Id: ipconfig.c,v 1.26 2000-01-29 07:42:08 davem Exp $
+ *  $Id: ipconfig.c,v 1.27 2000-02-21 15:51:41 davem Exp $
  *
  *  Automatic Configuration of IP -- use BOOTP or RARP or user-supplied
  *  information to configure own IP address and routes.
@@ -821,7 +821,7 @@ static int __init ic_dynamic(void)
  *	IP Autoconfig dispatcher.
  */
 
-int __init ip_auto_config(void)
+static int __init ip_auto_config(void)
 {
 	if (!ic_enable)
 		return 0;
@@ -878,6 +878,9 @@ int __init ip_auto_config(void)
 	    system_utsname.domainname, root_server_path));
 	return 0;
 }
+
+module_init(ip_auto_config);
+
 
 /*
  *  Decode any IP configuration options in the "ip=" or "nfsaddrs=" kernel
