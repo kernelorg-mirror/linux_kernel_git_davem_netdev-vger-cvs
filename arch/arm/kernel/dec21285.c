@@ -138,6 +138,10 @@ __initfunc(void pcibios_init(void))
 	printk("DEC21285 PCI revision %02X\n", rev);
 }
 
+__initfunc(void pcibios_fixup_bus(struct pci_bus *bus))
+{
+}
+
 __initfunc(char *pcibios_setup(char *str))
 {
 	return str;

@@ -1,5 +1,5 @@
 /*
- * $Id: pci.c,v 1.33 1998/06/29 20:07:41 cort Exp $
+ * $Id: pci.c,v 1.34 1998/07/08 21:02:34 geert Exp $
  * Common pmac/prep/chrp pci routines. -- Cort
  */
 
@@ -281,6 +281,10 @@ __initfunc(void pcibios_fixup(void))
 		}
 		break;
 	}
+}
+
+__initfunc(void pcibios_fixup_bus(struct pci_bus *bus))
+{
 }
 
 __initfunc(char *pcibios_setup(char *str))
