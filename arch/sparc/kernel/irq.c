@@ -191,15 +191,15 @@ unexpected_irq(int irq, struct pt_regs * regs)
 {
         int i;
 
-        printk("IO device interrupt, irq = %d\n", irq);
-        printk("PC = %08lx NPC = %08lx FP=%08lx\n", regs->pc, 
-	       regs->npc, regs->u_regs[14]);
-        printk("Expecting: ");
+        prom_printf("IO device interrupt, irq = %d\n", irq);
+        prom_printf("PC = %08lx NPC = %08lx FP=%08lx\n", regs->pc, 
+		    regs->npc, regs->u_regs[14]);
+        prom_printf("Expecting: ");
         for (i = 0; i < 16; i++)
                 if (irq_action[i].handler)
-                        printk("[%s:%d:0x%x] ", irq_action[i].name, (int) i,
+                        prom_printf("[%s:%d:0x%x] ", irq_action[i].name, (int) i,
 			       (unsigned int) irq_action[i].handler);
-        printk("AIEEE\n");
+        prom_printf("AIEEE\n");
 	prom_halt();
 }
 
@@ -336,7 +336,7 @@ sun4c_init_IRQ(void)
 	ie_node = prom_searchsiblings (prom_getchild(prom_root_node),
 				       "interrupt-enable");
 	if(ie_node == 0) {
-		printk("Cannot find /interrupt-enable node\n");
+		prom_printf("Cannot find /interrupt-enable node\n");
 		prom_halt();
 	}
 	/* Depending on the "address" property is bad news... */
@@ -367,7 +367,7 @@ sun4m_init_IRQ(void)
 	   (ie_node = prom_getchild (ie_node)) == 0 ||
 	   (ie_node = prom_searchsiblings (ie_node, "interrupt")) == 0)
 	{
-		printk("Cannot find /obio/interrupt node\n");
+		prom_printf("Cannot find /obio/interrupt node\n");
 		prom_halt();
 	}
 	num_regs = prom_getproperty(ie_node, "reg", (char *) int_regs,
@@ -391,17 +391,17 @@ sun4m_init_IRQ(void)
 	sun4m_interrupts = (struct sun4m_intregs *) INTREG_VADDR;
 
 #if 0
-	printk("Interrupt register dump...\n");
+	prom_printf("Interrupt register dump...\n");
 
 	for(i=0; i<NCPUS; i++)
-		printk("cpu%d: tbt %08x\n", i,
+		prom_printf("cpu%d: tbt %08x\n", i,
 		       sun4m_interrupts->cpu_intregs[i].tbt);
 
-	printk("Master tbt %08x\n", sun4m_interrupts->tbt);
-	printk("Master irqs %08x\n", sun4m_interrupts->irqs);
-	printk("Master set %08x\n", sun4m_interrupts->set);
-	printk("Master clear %08x\n", sun4m_interrupts->clear);
-	printk("Undirected ints taken by: %08x\n",
+	prom_printf("Master tbt %08x\n", sun4m_interrupts->tbt);
+	prom_printf("Master irqs %08x\n", sun4m_interrupts->irqs);
+	prom_printf("Master set %08x\n", sun4m_interrupts->set);
+	prom_printf("Master clear %08x\n", sun4m_interrupts->clear);
+	prom_printf("Undirected ints taken by: %08x\n",
 	       sun4m_interrupts->undirected_target);
 
 	prom_halt();
@@ -423,7 +423,7 @@ init_IRQ(void)
 		sun4m_init_IRQ();
 		break;
 	default:
-		printk("Cannot initialize IRQ's on this Sun machine...\n");
+		prom_printf("Cannot initialize IRQ's on this Sun machine...\n");
 		halt();
 		break;
 	};
