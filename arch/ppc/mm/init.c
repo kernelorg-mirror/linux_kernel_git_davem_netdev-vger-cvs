@@ -1,5 +1,5 @@
 /*
- *  $Id: init.c,v 1.139 1998/12/29 19:53:49 cort Exp $
+ *  $Id: init.c,v 1.140 1999/01/09 18:08:23 cort Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -1029,6 +1029,7 @@ __initfunc(void MMU_init(void))
         ioremap(PCI_CSR_ADDR, PCI_CSR_SIZE);
 	/* ide needs to be able to get at PCI space -- Cort */
         ioremap(0x80000000, 0x4000);
+        ioremap(0x81000000, 0x4000);
 #endif /* CONFIG_8xx */
 }
 
