@@ -1,5 +1,5 @@
 /*
- * $Id: irq.c,v 1.97 1999/01/19 22:15:14 geert Exp $
+ * $Id: irq.c,v 1.98 1999/01/19 23:04:52 cort Exp $
  *
  *  arch/ppc/kernel/irq.c
  *
@@ -218,8 +218,9 @@ static struct hw_interrupt_type gatwick_pic = {
 	NULL,
 	NULL,
 	NULL,
-	NULL,
-	NULL,
+	pmac_unmask_irq,
+	pmac_mask_irq,
+	pmac_mask_and_ack_irq,
 	0
 };
 
@@ -661,7 +662,6 @@ static void gatwick_action(int cpl, void *dev_id, struct pt_regs *regs)
 {
 	int irq, bits;
 	
-	printk("Gatwick action\n");
 	for (irq = max_irqs - 1; irq > max_real_irqs; irq -= 32) {
 		int i = irq >> 5;
 		bits = ld_le32(&pmac_irq_hw[i]->flag)
@@ -988,13 +988,12 @@ void __init init_IRQ(void)
 			second_irq = irqctrler->intrs[0].line;
 			printk(KERN_INFO "irq: secondary controller on irq %d\n",
 				(int)second_irq);
-			request_irq( second_irq, gatwick_action, 0,
-				     "gatwick cascade", 0 );
 			if (device_is_compatible(irqctrler, "gatwick"))
 				pmac_fix_gatwick_interrupts(irqctrler, max_real_irqs);
 			for ( i = max_real_irqs ; i < max_irqs ; i++ )
 				irq_desc[i].ctl = &gatwick_pic;
-			enable_irq(second_irq);
+			request_irq( second_irq, gatwick_action, SA_INTERRUPT,
+				     "gatwick cascade", 0 );
 		}
 		printk("System has %d possible interrupts\n", max_irqs);
 		if (max_irqs != max_real_irqs)

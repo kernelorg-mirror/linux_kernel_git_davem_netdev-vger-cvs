@@ -41,7 +41,6 @@ static u32 feature_bits_pbook[] = {
 	OH_BAY_FLOPPY_ENABLE,	/* FEATURE_Mediabay_floppy_enable */
 	0,			/* FEATURE_BMac_reset */
 	0,			/* FEATURE_BMac_IO_enable */
-	0,			/* FEATURE_Modem_PowerOn -> guess...*/
 	0			/* FEATURE_Modem_Reset -> guess...*/
 };
 
@@ -50,8 +49,8 @@ static u32 feature_bits_heathrow[] = {
 	0,			/* FEATURE_null */
 	OH_SCC_RESET,		/* FEATURE_Serial_reset */
 	OH_SCC_ENABLE,		/* FEATURE_Serial_enable */
-	OH_SCCA_IO,		/* FEATURE_Serial_IO_A */
-	OH_SCCB_IO,		/* FEATURE_Serial_IO_B */
+	0x00004000,		/* FEATURE_Serial_IO_A */
+	0x00008000,		/* FEATURE_Serial_IO_B */
 	OH_FLOPPY_ENABLE,	/* FEATURE_SWIM3_enable */
 	OH_MESH_ENABLE,		/* FEATURE_MESH_enable */
 	OH_IDE_ENABLE,		/* FEATURE_IDE_enable */
@@ -64,8 +63,7 @@ static u32 feature_bits_heathrow[] = {
 	OH_BAY_FLOPPY_ENABLE,	/* FEATURE_Mediabay_floppy_enable */
 	0x80000000,		/* FEATURE_BMac_reset */
 	0x60000000,		/* FEATURE_BMac_IO_enable */
-	0x02000000,		/* FEATURE_Modem_PowerOn -> guess...*/
-	0x07000000		/* FEATURE_Modem_Reset -> guess...*/
+	0x02000000		/* FEATURE_Modem_Reset -> guess...*/
 };
 
 /* definition of a feature controller object */
