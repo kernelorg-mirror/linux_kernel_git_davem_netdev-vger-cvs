@@ -1,11 +1,8 @@
-/* $Id: sunbmac.c,v 1.22 2001-01-18 04:52:18 davem Exp $
+/* $Id: sunbmac.c,v 1.23 2001-01-20 03:36:40 davem Exp $
  * sunbmac.c: Driver for Sparc BigMAC 100baseT ethernet adapters.
  *
  * Copyright (C) 1997, 1998, 1999 David S. Miller (davem@redhat.com)
  */
-
-static char version[] __initdata =
-        "sunbmac.c:v1.9 11/Sep/99 David S. Miller (davem@redhat.com)\n";
 
 #include <linux/module.h>
 
@@ -40,6 +37,9 @@ static char version[] __initdata =
 #include <linux/skbuff.h>
 
 #include "sunbmac.h"
+
+static char version[] __initdata =
+        "sunbmac.c:v1.9 11/Sep/99 David S. Miller (davem@redhat.com)\n";
 
 #undef DEBUG_PROBE
 #undef DEBUG_TX
