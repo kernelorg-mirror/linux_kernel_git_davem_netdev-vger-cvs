@@ -460,7 +460,7 @@ __initfunc(int smp_scan_config(unsigned long base, unsigned long length))
 					cpu_present_map=3;
 					num_processors=2;
 					printk("I/O APIC at 0xFEC00000.\n");
-					printk("Bus#0 is ");
+					printk("Bus #0 is ");
 				}
 				switch(mpf->mpf_feature1)
 				{
