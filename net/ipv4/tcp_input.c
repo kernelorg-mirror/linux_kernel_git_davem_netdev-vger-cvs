@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_input.c,v 1.84 1998-03-15 03:23:20 davem Exp $
+ * Version:	$Id: tcp_input.c,v 1.85 1998-03-18 06:01:03 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -72,9 +72,9 @@ extern int sysctl_tcp_fin_timeout;
  */
 int sysctl_tcp_timestamps = 1;
 int sysctl_tcp_window_scaling = 1;
+int sysctl_tcp_hoe_retransmits = 1;
 
 int sysctl_tcp_cong_avoidance;
-int sysctl_tcp_hoe_retransmits;
 int sysctl_tcp_syncookies = SYNC_INIT; 
 int sysctl_tcp_stdurg;
 int sysctl_tcp_rfc1337;
@@ -425,7 +425,7 @@ static void tcp_fast_retrans(struct sock *sk, u32 ack, int not_dup)
 		 * block on duplicate fast retransmits, and if requested
 		 * we do Hoe style secondary fast retransmits.
 		 */
-		if (!before(ack,tp->high_seq) || (not_dup&FLAG_DATA) != 0) {
+		if (!before(ack, tp->high_seq) || (not_dup & FLAG_DATA) != 0) {
 			/* Once we have acked all the packets up to high_seq
 			 * we are done this fast retransmit phase.
 			 * Alternatively data arrived. In this case we
@@ -438,7 +438,7 @@ static void tcp_fast_retrans(struct sock *sk, u32 ack, int not_dup)
 			/* After we have cleared up to high_seq we can
 			 * clear the Floyd style block.
 			 */
-			if (after(ack,tp->high_seq))
+			if (after(ack, tp->high_seq))
 				tp->high_seq = 0;
 		} else if (tp->dup_acks >= 3) {
 			if (sysctl_tcp_hoe_retransmits) {
@@ -455,10 +455,9 @@ static void tcp_fast_retrans(struct sock *sk, u32 ack, int not_dup)
 				 * the only way to get here without advancing
 				 * from snd_una is if this was a window update.
 				 */
-				if (ack != tp->snd_una && before(ack,tp->high_seq)) {
+				if (ack != tp->snd_una && before(ack, tp->high_seq)) {
                                 	tcp_do_retransmit(sk, 0);
-                                	tcp_reset_xmit_timer(sk, TIME_RETRANS,
-						tp->rto);
+                                	tcp_reset_xmit_timer(sk, TIME_RETRANS, tp->rto);
 				}
 			} else {
 				/* Reno style. We didn't ack the whole
@@ -605,7 +604,6 @@ static int tcp_clean_rtx_queue(struct sock *sk, __u32 ack, __u32 *seq,
 		 */
 		if (after(skb->end_seq, ack))
 			break;
-
 		/* Initial outgoing SYN's get put onto the write_queue
 		 * just like anything else we transmit.  It is not
 		 * true data, and if we misinform our callers that
@@ -613,26 +611,18 @@ static int tcp_clean_rtx_queue(struct sock *sk, __u32 ack, __u32 *seq,
 		 * connection startup slow start one packet too
 		 * quickly.  This is severely frowned upon behavior.
 		 */
-		if(!skb->h.th->syn)
+		if(!(TCP_SKB_CB(skb)->flags & TCPCB_FLAG_SYN))
 			acked = FLAG_DATA_ACKED;
 		
-		/* FIXME: packet counting may break if we have to
-		 * do packet "repackaging" for stacks that don't
-		 * like overlapping packets.
-		 */
 		tp->packets_out--;
-
 		*seq = skb->seq;
 		*seq_rtt = now - skb->when;
-
 		skb_unlink(skb);
-		
 		kfree_skb(skb);
 	}
 
 	if (acked)
 		tp->retrans_head = NULL;
-
 	return acked;
 }
 
@@ -692,25 +682,12 @@ static void tcp_ack_packets_out(struct sock *sk, struct tcp_opt *tp)
 	skb = skb_peek(&sk->write_queue);
 	when = tp->rto - (jiffies - skb->when);
 
-	/* FIXME: This assumes that when we are retransmitting
-	 * we should only ever respond with one packet.
-	 * This means congestion windows should not grow
-	 * during recovery. In 2.0.X we allow the congestion
-	 * window to grow. It is not clear to me which
-	 * decision is correct. The RFCs should be double
-	 * checked as should the behavior of other stacks.
-	 * Also note that if we do want to allow the
-	 * congestion window to grow during retransmits
-	 * we have to fix the call to congestion window
-	 * updates so that it works during retransmission.
+	/* Some data was ACK'd, if still retransmitting, resend all
+	 * that remains.  The congestion window is handled properly.
 	 */
 	if (tp->retransmits) {
 		tp->retrans_head = NULL;
-
-		/* This is tricky. We are retransmiting a 
-		 * segment of a window when congestion occured.
-		 */
-		tcp_do_retransmit(sk, 0);
+		tcp_do_retransmit(sk, 1);
 		tcp_reset_xmit_timer(sk, TIME_RETRANS, tp->rto);
 	} else {
 		tcp_reset_xmit_timer(sk, TIME_RETRANS, when);
@@ -1148,7 +1125,9 @@ static void tcp_data_queue(struct sock *sk, struct sk_buff *skb)
 			tp->delayed_acks++;
 		tcp_ofo_queue(sk);
 		if (skb_queue_len(&tp->out_of_order_queue) == 0)
-			tp->pred_flags = htonl((0x5010 << 16) | tp->snd_wnd);
+			tp->pred_flags = htonl(((tp->tcp_header_len >> 2) << 28) |
+					       (0x10 << 16) |
+					       tp->snd_wnd);
 		return;
 	}
 	
@@ -1460,10 +1439,10 @@ int tcp_rcv_established(struct sock *sk, struct sk_buff *skb,
 
 	flg = *(((u32 *)th) + 3);
 		
-	/*
-	 *	pred_flags is 0x5?10 << 16 + snd_wnd
+	/*	pred_flags is 0xS?10 << 16 + snd_wnd
 	 *	if header_predition is to be made
-	 *	? will be 0 else it will be !0
+	 *	'S' will always be tp->tcp_header_len >> 2
+	 *	'?' will be 0 else it will be !0
 	 *	(when there are holes in the receive 
 	 *	 space for instance)
 	 */

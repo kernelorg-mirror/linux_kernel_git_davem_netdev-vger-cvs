@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: tcp_ipv6.c,v 1.60 1998-03-15 02:59:32 davem Exp $
+ *	$Id: tcp_ipv6.c,v 1.61 1998-03-18 06:01:07 davem Exp $
  *
  *	Based on: 
  *	linux/net/ipv4/tcp.c
@@ -813,8 +813,9 @@ static void tcp_v6_send_synack(struct sock *sk, struct open_request *req)
 
 	/* Actually we should not attach dst to socket in state LISTEN,
 	   it results in stale destination per listen socket and
-	   overflow of routing cache.
-	   (IPv4 has the same flaw with more unpleasant consequences.)
+	   overflow of routing cache. -ANK
+	   (IPv4 used to have the same flaw, but it is fixed in new
+	    TCP send engine. -DaveM)
 	 */
 	ip6_dst_store(sk, dst);
 	ip6_xmit(sk, skb, &fl, req->af.v6_req.opt);
