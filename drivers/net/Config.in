@@ -114,6 +114,10 @@ bool 'Token Ring driver support' CONFIG_TR
 if [ "$CONFIG_TR" = "y" ]; then
   tristate 'IBM Tropic chipset based adaptor support' CONFIG_IBMTR
 fi
+#bool 'FDDI driver support' CONFIG_FDDI
+#if [ "$CONFIG_FDDI" = "y" ]; then
+#  bool 'Digital DEFEA and DEFPA adapter support' CONFIG_DEFXX
+#fi
 tristate 'ARCnet support' CONFIG_ARCNET
 if [ "$CONFIG_ARCNET" != "n" ]; then
   bool '  Enable arc0e (ARCnet "Ether-Encap" packet format)' CONFIG_ARCNET_ETH
