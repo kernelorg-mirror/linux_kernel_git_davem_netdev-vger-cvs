@@ -1,4 +1,4 @@
-/* $Id: tg3.c,v 1.31 2001-07-31 03:26:55 davem Exp $
+/* $Id: tg3.c,v 1.32 2001-07-31 05:27:24 davem Exp $
  * tg3.c: Broadcom Tigon3 ethernet driver.
  *
  * Copyright (C) 2001 David S. Miller (davem@redhat.com)
@@ -39,10 +39,6 @@
 #define TG3_RING_SIZE		512
 #define TG3_RX_RING_BYTES	(sizeof(struct tg3_rx_buffer_desc) * TG3_RING_SIZE)
 #define TG3_TX_RING_BYTES	(sizeof(struct tg3_tx_buffer_desc) * TG3_RING_SIZE)
-
-/* MAGIC number. */
-//#define T3_MAGIC_NUM		'KevT'
-#define T3_MAGIC_NUM		0x4B657654
 
 /* XXX stuff that should be in tg3.h XXX */
 #define RCV_BD_FLAG_END		0x0004
@@ -182,6 +178,49 @@ static int tg3_writephy(struct tg3 *tp, int reg, u32 val)
 	}
 
 	return ret;
+}
+
+/* This will reset the tigon3 PHY if there is no valid
+ * link unless the FORCE argument is non-zero.
+ */
+static int tg3_phy_reset(struct tg3 *tp, int force)
+{
+	u32 phy_status, phy_control;
+	int err, limit;
+
+	err  = tg3_readphy(tp, MII_BMSR, &phy_status);
+	err |= tg3_readphy(tp, MII_BMSR, &phy_status);
+	if (err != 0)
+		return -EBUSY;
+
+	/* If we have link, and not forcing a reset, then nothing
+	 * to do.
+	 */
+	if ((phy_status & BMSR_LSTATUS) != 0 && (force == 0))
+		return 0;
+
+	/* OK, reset it, and poll the BMCR_RESET bit until it
+	 * clears or we time out.
+	 */
+	phy_control = BMCR_RESET;
+	err = tg3_writephy(tp, MII_BMCR, phy_control);
+	if (err != 0)
+		return -EBUSY;
+
+	limit = 5000;
+	while (limit--) {
+		err = tg3_readphy(tp, MII_BMCR, &phy_control);
+		if (err != 0)
+			return -EBUSY;
+
+		if ((phy_control & BMCR_RESET) == 0) {
+			udelay(40);
+			return 0;
+		}
+		udelay(10);
+	}
+
+	return -EBUSY;
 }
 
 static void tg3_stop_hw(struct tg3 *);
@@ -820,12 +859,185 @@ static int tg3_ioctl(struct net_device *dev, struct ifreq *ifr, int cmd)
 	return -EOPNOTSUPP;
 }
 
+struct subsys_tbl_ent {
+	u16 subsys_vendor, subsys_devid;
+	u32 phy_id;
+};
+
+static struct subsys_tbl_ent subsys_id_to_phy_id[] = {
+	/* Broadcom boards. */
+	{ 0x14e4, 0x1644, PHY_ID_BCM5401 }, { 0x14e4, 0x0001, PHY_ID_BCM5701 },
+	{ 0x14e4, 0x0002, PHY_ID_BCM8002 }, { 0x14e4, 0x0003, PHY_ID_SERDES  },
+	{ 0x14e4, 0x0005, PHY_ID_BCM5701 }, { 0x14e4, 0x0006, PHY_ID_BCM5701 },
+	{ 0x14e4, 0x0007, PHY_ID_SERDES  }, { 0x14e4, 0x0008, PHY_ID_BCM5701 },
+	{ 0x14e4, 0x8008, PHY_ID_BCM5701 }, { 0x14e4, 0x0009, PHY_ID_BCM5701 },
+	{ 0x14e4, 0x8009, PHY_ID_BCM5701 },
+
+	/* 3com boards. */
+	{ 0x10b7, 0x1000, PHY_ID_BCM5401 }, { 0x10b7, 0x1006, PHY_ID_BCM5701 },
+	{ 0x10b7, 0x1004, PHY_ID_SERDES  }, { 0x10b7, 0x1007, PHY_ID_BCM5701 },
+	{ 0x10b7, 0x1008, PHY_ID_BCM5701 },
+
+	/* DELL boards. */
+	{ 0x1028, 0x00d1, PHY_ID_BCM5401 }, { 0x1028, 0x0106, PHY_ID_BCM5401 },
+	{ 0x1028, 0x0109, PHY_ID_BCM5411 }, { 0x1028, 0x010a, PHY_ID_BCM5411 },
+
+	/* Compaq boards. */
+	{ 0x0e11, 0x007c, PHY_ID_BCM5701 }, { 0x0e11, 0x007d, PHY_ID_SERDES  },
+	{ 0x0e11, 0x0085, PHY_ID_BCM5701 }
+};
+#define SUBSYS_TBL_NENTS \
+	(sizeof(subsys_id_to_phy_id) / sizeof(struct subsys_tbl_ent))
+
+static int __devinit tg3_phy_probe(struct tg3 *tp)
+{
+	u32 eeprom_phy_id, hw_phy_id_1, hw_phy_id_2;
+	enum phy_led_mode eeprom_led_mode;
+	int i, eeprom_signature_found, err;
+
+	tp->phy_id = PHY_ID_INVALID;
+	for (i = 0; i < SUBSYS_TBL_NENTS; i++) {
+		if ((subsys_id_to_phy_id[i].subsys_vendor ==
+		     tp->pci_subsys_ven_id) &&
+		    (subsys_id_to_phy_id[i].subsys_devid ==
+		     tp->pci_subsys_id)) {
+			tp->phy_id = subsys_id_to_phy_id[i].phy_id;
+			break;
+		}
+	}
+
+	eeprom_phy_id = PHY_ID_INVALID;
+	eeprom_led_mode = led_mode_auto;
+	eeprom_signature_found = 0;
+	if (tr32(NIC_DATA_SIG) == NIC_DATA_SIG_MAGIC) {
+		u32 nic_cfg = tr32(NIC_DATA_CFG);
+
+		eeprom_signature_found = 1;
+
+		if ((nic_cfg & NIC_DATA_CFG_PHY_TYPE_MASK) ==
+		    NIC_DATA_CFG_PHY_TYPE_FIBER) {
+			eeprom_phy_id = PHY_ID_SERDES;
+		} else {
+			u32 nic_phy_id = tr32(NIC_DATA_PHY_ID);
+
+			if (nic_phy_id != 0) {
+				u32 id1 = nic_phy_id & NIC_DATA_PHY_ID1_MASK;
+				u32 id2 = nic_phy_id & NIC_DATA_PHY_ID2_MASK;
+
+				eeprom_phy_id  = (id1 >> 16) << 10;
+				eeprom_phy_id |= (id2 & 0xfc00) << 16;
+				eeprom_phy_id |= (id2 & 0x03ff) <<  0;
+			}
+		}
+
+		switch (nic_cfg & NIC_DATA_CFG_LED_MODE_MASK) {
+		case NIC_DATA_CFG_LED_TRIPLE_SPD:
+			eeprom_led_mode = led_mode_three_link;
+			break;
+
+		case NIC_DATA_CFG_LED_LINK_SPD:
+			eeprom_led_mode = led_mode_link10;
+			break;
+
+		default:
+			eeprom_led_mode = led_mode_auto;
+			break;
+		};
+	}
+
+	err = tg3_phy_reset(tp, 0);
+	if (err)
+		return err;
+
+	/* Now read the physical PHY_ID from the chip and verify
+	 * that it is sane.  If it doesn't look good, we fall back
+	 * to either the hard-coded table based PHY_ID and failing
+	 * that the value found in the eeprom area.
+	 */
+	err  = tg3_readphy(tp, MII_PHYSID1, &hw_phy_id_1);
+	err |= tg3_readphy(tp, MII_PHYSID2, &hw_phy_id_2);
+
+	if (!err) {
+		u32 hw_phy_id, hw_phy_id_masked;
+
+		hw_phy_id  = (hw_phy_id_1 & 0xffff) << 10;
+		hw_phy_id |= (hw_phy_id_2 & 0xfc00) << 16;
+		hw_phy_id |= (hw_phy_id_2 & 0x03ff) <<  0;
+
+		hw_phy_id_masked = hw_phy_id & PHY_ID_MASK;
+		if (!KNOWN_PHY_ID(hw_phy_id_masked)) {
+			if (tp->phy_id != PHY_ID_INVALID) {
+				/* If the subsys ven/id table lookup found
+				 * an entry, we will just use that.
+				 */
+				hw_phy_id = tp->phy_id;
+			} else if (eeprom_signature_found != 0) {
+				hw_phy_id = eeprom_phy_id;
+			}
+
+			hw_phy_id_masked = hw_phy_id & PHY_ID_MASK;
+			if (!KNOWN_PHY_ID(hw_phy_id_masked))
+				return -ENODEV;
+
+			tp->phy_id = hw_phy_id;
+		}
+	}
+
+	if (tp->pci_chip_rev_id == CHIPREV_ID_5701_A0 ||
+	    tp->pci_chip_rev_id == CHIPREV_ID_5701_B0)
+		tp->tg3_flags |= TG3_FLAG_PHY_RESET_ON_INIT;
+
+	if (tp->tg3_flags & TG3_FLAG_PHY_RESET_ON_INIT) {
+		err = tg3_phy_reset(tp, 1);
+		if (err)
+			return err;
+
+		/* These chips, when reset, only advertise 10Mb capabilities.
+		 * Fix that.
+		 */
+		err  = tg3_writephy(tp, MII_ADVERTISE,
+				    (ADVERTISE_CSMA |
+				     ADVERTISE_10HALF | ADVERTISE_10FULL |
+				     ADVERTISE_100HALF | ADVERTISE_100FULL));
+		err |= tg3_writephy(tp, MII_TG3_CTRL,
+				    (MII_TG3_CTRL_ADV_1000_HALF |
+				     MII_TG3_CTRL_ADV_1000_FULL |
+				     MII_TG3_CTRL_AS_MASTER |
+				     MII_TG3_CTRL_ENABLE_AS_MASTER));
+		err |= tg3_writephy(tp, MII_BMCR,
+				    (BMCR_ANRESTART | BMCR_ANENABLE));
+	}
+
+	if (!err && ((tp->phy_id & PHY_ID_MASK) == PHY_ID_BCM5401)) {
+		/* Turn off tap power management. */
+		err  = tg3_writephy(tp, MII_TG3_AUX_CTRL, 0x0c20);
+
+		err |= tg3_writephy(tp, MII_TG3_DSP_ADDRESS, 0x0012);
+		err |= tg3_writephy(tp, MII_TG3_DSP_RW_PORT, 0x1804);
+
+		err |= tg3_writephy(tp, MII_TG3_DSP_ADDRESS, 0x0013);
+		err |= tg3_writephy(tp, MII_TG3_DSP_RW_PORT, 0x1204);
+
+		err |= tg3_writephy(tp, MII_TG3_DSP_ADDRESS, 0x8006);
+		err |= tg3_writephy(tp, MII_TG3_DSP_RW_PORT, 0x0132);
+
+		err |= tg3_writephy(tp, MII_TG3_DSP_ADDRESS, 0x8006);
+		err |= tg3_writephy(tp, MII_TG3_DSP_RW_PORT, 0x0232);
+
+		err |= tg3_writephy(tp, MII_TG3_DSP_ADDRESS, 0x201f);
+		err |= tg3_writephy(tp, MII_TG3_DSP_RW_PORT, 0x0a20);
+
+		udelay(40);
+	}
+
+	return err;
+}
+
 static int __devinit tg3_get_invariants(struct tg3 *tp)
 {
 	u32 misc_ctrl_reg;
 	u32 subsys_vend_id_reg, cacheline_sz_reg;
 	u32 pci_state_reg;
-	u32 phy_id_1, phy_id_2;
 	int err;
 
 	pci_read_config_dword(tp->pdev, TG3PCI_MISC_HOST_CTRL,
@@ -906,23 +1118,7 @@ static int __devinit tg3_get_invariants(struct tg3 *tp)
 	/* Initialize data/descriptor byte/word swapping. */
 	tw32(GRC_MODE, tp->grc_mode);
 
-	err  = tg3_readphy(tp, MII_PHYSID1, &phy_id_1);
-	err |= tg3_readphy(tp, MII_PHYSID2, &phy_id_2);
-
-	if (!err) {
-		u32 phy_id_masked;
-
-		tp->phy_id  = (phy_id_1 & 0xffff) << 10;
-		tp->phy_id |= (phy_id_2 & 0xfc00) << 16;
-		tp->phy_id |= (phy_id_2 & 0x03ff) <<  0;
-
-		phy_id_masked = tp->phy_id & PHY_ID_MASK;
-		if (!KNOWN_PHY_ID(phy_id_masked)) {
-			/* Ugly workaround from bcm5700 driver. */
-			tp->phy_id = (PHY_ID_BCM5401 |
-				      (tp->phy_id & PHY_ID_REV_MASK));
-		}
-	}
+	err = tg3_phy_probe(tp);
 
 	return err;
 }

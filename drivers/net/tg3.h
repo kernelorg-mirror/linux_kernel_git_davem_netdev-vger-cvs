@@ -1,4 +1,4 @@
-/* $Id: tg3.h,v 1.28 2001-07-31 03:03:28 davem Exp $
+/* $Id: tg3.h,v 1.29 2001-07-31 05:27:24 davem Exp $
  * tg3.h: Definitions for Broadcom Tigon3 ethernet driver.
  *
  * Copyright (C) 2001 David S. Miller (davem@redhat.com)
@@ -389,6 +389,26 @@
 /* 0x868 --> 0x880 unused */
 #define MAC_TX_STATS_BASE		0x00000880 /* 28 32-bit words */
 /* 0x8f0 --> 0xc00 unused */
+
+/* Exception, eeprom info area.  The following registers only
+ * contain valid contents if NIC_DATA_SIG == NIC_DATA_SIG_MAGIC.
+ */
+#define NIC_DATA_SIG			0x00000b54
+#define NIC_DATA_SIG_MAGIC		0x4b657654 /* ascii for 'KevT' */
+
+#define NIC_DATA_CFG			0x00000b58
+#define  NIC_DATA_CFG_PHY_TYPE_MASK	0x0000000c
+#define  NIC_DATA_CFG_PHY_TYPE_UNKNOWN	0x00000000
+#define  NIC_DATA_CFG_PHY_TYPE_COPPER	0x00000004
+#define  NIC_DATA_CFG_PHY_TYPE_FIBER	0x00000008
+#define  NIC_DATA_CFG_LED_MODE_MASK	0x00000030
+#define  NIC_DATA_CFG_LED_MODE_UNKNOWN	0x00000000
+#define  NIC_DATA_CFG_LED_TRIPLE_SPD	0x00000010
+#define  NIC_DATA_CFG_LED_LINK_SPD	0x00000020
+
+#define NIC_DATA_PHY_ID			0x00000b5c
+#define  NIC_DATA_PHY_ID1_MASK		0xffff0000
+#define  NIC_DATA_PHY_ID2_MASK		0x0000ffff
 
 /* Send data initiator control registers */
 #define SNDDATAI_MODE			0x00000c00
@@ -1089,6 +1109,29 @@
 /* Currently this is fixed. */
 #define PHY_ADDR		0x01
 
+/* Tigon3 specific PHY MII registers. */
+#define MII_TG3_CTRL			0x09 /* 1000-baseT control register */
+#define  MII_TG3_CTRL_ADV_1000_HALF	0x0100
+#define  MII_TG3_CTRL_ADV_1000_FULL	0x0200
+#define  MII_TG3_CTRL_AS_MASTER		0x0800
+#define  MII_TG3_CTRL_ENABLE_AS_MASTER	0x1000
+
+#define MII_TG3_EXT_CTRL		0x10 /* Extended control register */
+#define  MII_TG3_EXT_CTRL_LNK3_LED_MODE	0x0002
+#define  MII_TG3_EXT_CTRL_TBI		0x8000
+
+#define MII_TG3_DSP_RW_PORT		0x15 /* DSP coefficient read/write port */
+
+#define MII_TG3_DSP_ADDRESS		0x17 /* DSP address register */
+
+#define MII_TG3_AUX_CTRL		0x18 /* auxilliary control register */
+
+#define MII_TG3_AUX_STAT		0x19 /* auxilliary status register */
+
+#define MII_TG3_ISTAT			0x1a /* IRQ status register */
+
+#define MII_TG3_IMASK			0x1b /* IRQ mask register */
+
 #define RX_COPY_THRESHOLD  256
 
 #define RX_OFFSET 2
@@ -1258,6 +1301,12 @@ enum link_state {
 	force_wait,
 };
 
+enum phy_led_mode {
+	led_mode_auto,
+	led_mode_three_link,
+	led_mode_link10
+};
+
 struct ring_info {
 	struct sk_buff			*skb;
 	dma_addr_t			mapping;
@@ -1316,10 +1365,14 @@ struct tg3 {
 #define PHY_ID_BCM5411			0x60008070
 #define PHY_ID_BCM5701			0x60008110
 #define PHY_ID_BCM8002			0x60010140
+#define PHY_ID_SERDES			0xfeedbee0
+#define PHY_ID_INVALID			0xffffffff
 #define PHY_ID_REV_MASK			0x0000000f
 #define PHY_REV_BCM5401_B0		0x1
 #define PHY_REV_BCM5401_B2		0x3
 #define PHY_REV_BCM5401_C0		0x6
+
+	enum phy_led_mode		led_mode;
 
 	/* This macro assumes the passed PHY ID is already masked
 	 * with PHY_ID_MASK.
@@ -1327,7 +1380,7 @@ struct tg3 {
 #define KNOWN_PHY_ID(X)		\
 	((X) == PHY_ID_BCM5400 || (X) == PHY_ID_BCM5401 || \
 	 (X) == PHY_ID_BCM5411 || (X) == PHY_ID_BCM5701 || \
-	 (X) == PHY_ID_BCM8002)
+	 (X) == PHY_ID_BCM8002 || (X) == PHY_ID_SERDES)
 
 	struct pci_dev			*pdev;
 	struct net_device		*dev;
