@@ -388,7 +388,7 @@ static int ksoftirqd(void * __bind_cpu)
 
 		while (softirq_pending(cpu)) {
 			do_softirq();
-			if (softirq_pending() && current->need_resched)
+			if (softirq_pending(cpu) && current->need_resched)
 				schedule();
 		}
 
