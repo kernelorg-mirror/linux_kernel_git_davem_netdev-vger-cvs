@@ -1,4 +1,4 @@
-/* $Id: leo.c,v 1.2 1996-10-02 17:37:24 davem Exp $
+/* $Id: leo.c,v 1.3 1996-10-02 21:31:21 davem Exp $
  * leo.c: SUNW,leo 24/8bit frame buffer driver
  *
  * Copyright (C) 1996 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -186,6 +186,8 @@ leo_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma,
 			page += PAGE_SIZE;
 			continue;
 		}
+		if (page + map_size > size)
+			map_size = size - page;
 		r = io_remap_page_range (vma->vm_start+page,
 					 map_offset,
 					 map_size, vma->vm_page_prot,

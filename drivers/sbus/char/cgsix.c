@@ -1,4 +1,4 @@
-/* $Id: cgsix.c,v 1.14 1996-10-02 17:37:20 davem Exp $
+/* $Id: cgsix.c,v 1.15 1996-10-02 21:31:16 davem Exp $
  * cgsix.c: cgsix frame buffer driver
  *
  * Copyright (C) 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -280,6 +280,8 @@ cg6_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma,
 			page += PAGE_SIZE;
 			continue;
 		}
+		if (page + map_size > size)
+			map_size = size - page;
 		r = io_remap_page_range (vma->vm_start+page,
 					 map_offset,
 					 map_size, vma->vm_page_prot,

@@ -1,4 +1,4 @@
-/* $Id: cgthree.c,v 1.7 1996-10-02 17:37:22 davem Exp $
+/* $Id: cgthree.c,v 1.8 1996-10-02 21:31:19 davem Exp $
  * cgtree.c: cg3 frame buffer driver
  *
  * Copyright (C) 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -68,6 +68,8 @@ cg3_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma,
 			page += PAGE_SIZE;
 			continue;
 		}
+		if (page + map_size > size)
+			map_size = size - page;
 		r = io_remap_page_range (vma->vm_start+page,
 					 map_offset,
 					 map_size, vma->vm_page_prot,

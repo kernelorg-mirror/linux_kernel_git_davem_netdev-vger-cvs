@@ -1,4 +1,4 @@
-/* $Id: weitek.c,v 1.4 1996-08-04 11:36:54 ecd Exp $
+/* $Id: weitek.c,v 1.5 1996-10-02 21:31:25 davem Exp $
  * weitek.c: Tadpole P9100/P9000 console driver
  *
  * Copyright (C) 1996 David Redman (djhr@tadpole.co.uk)
@@ -71,6 +71,8 @@ weitek_mmap(struct inode *inode, struct file *file, struct vm_area_struct *vma,
 			page += PAGE_SIZE;
 			continue;
 		}
+		if (page + map_size > size)
+			map_size = size - page;
 		r = io_remap_page_range (vma->vm_start+page,
 					 map_offset,
 					 map_size, vma->vm_page_prot,

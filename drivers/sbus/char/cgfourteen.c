@@ -1,4 +1,4 @@
-/* $Id: cgfourteen.c,v 1.8 1996-10-02 17:37:18 davem Exp $
+/* $Id: cgfourteen.c,v 1.9 1996-10-02 21:31:12 davem Exp $
  * cgfourteen.c: Sun SparcStation console support.
  *
  * Copyright (C) 1995 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -260,6 +260,8 @@ cg14_mmap (struct inode *inode, struct file *file,
 			page += PAGE_SIZE;
 			continue;
 		}
+		if (page + map_size > size)
+			map_size = size - page;
 		r = io_remap_page_range (vma->vm_start+page,
 					 map_offset,
 					 map_size, vma->vm_page_prot,
