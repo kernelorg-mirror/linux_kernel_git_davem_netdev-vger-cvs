@@ -2993,31 +2993,14 @@ found:
 }
 
 #ifdef CONFIG_PCI
-static struct quattro * __init quattro_pci_find(int node)
+static struct quattro * __init quattro_pci_find(struct pci_dev *pdev)
 {
-	struct pci_dev *pdev = NULL;
+	struct pci_dev *bdev = pdev->bus->self;
 	struct quattro *qp;
 
-	while ((pdev = pci_find_class (PCI_CLASS_BRIDGE_PCI << 8, pdev))) {
-		struct pcidev_cookie *pcp = pdev->sysdata;
-		int tmpnode;
-		
-		if (pcp == NULL) continue;
-		tmpnode = pcp->prom_node;
-		if (!tmpnode || tmpnode == -1) continue;
-		tmpnode = prom_getchild(tmpnode);
-		while (tmpnode && tmpnode != node)
-			tmpnode = prom_getsibling(tmpnode);
-		if (tmpnode == node)
-			break;
-	}
-	if(pdev == NULL) {
-		printk("Could not find Quattro PCI HME bridge\n");
-		return NULL;
-	}
-
+	if (!bdev) return NULL;
 	for(qp = qfe_pci_list; qp != NULL; qp = qp->next) {
-		if(qp->quattro_pci_dev == pdev)
+		if(qp->quattro_pci_dev == bdev)
 			return qp;
 	}
 	qp = kmalloc(sizeof(struct quattro), GFP_KERNEL);
@@ -3030,7 +3013,7 @@ static struct quattro * __init quattro_pci_find(int node)
 		}
 		qp->handler = NULL;
 		qp->quattro_sbus_dev = NULL;
-		qp->quattro_pci_dev = pdev;
+		qp->quattro_pci_dev = bdev;
 		qp->next = qfe_pci_list;
 		qfe_pci_list = qp;
 
@@ -3288,7 +3271,7 @@ static int __init happy_meal_pci_init(struct device *dev, struct pci_dev *pdev)
 	
 	prom_getstring(node, "name", prom_name, sizeof(prom_name));
 	if (!strcmp(prom_name, "SUNW,qfe") || !strcmp(prom_name, "qfe")) {
-		qp = quattro_pci_find(node);
+		qp = quattro_pci_find(pdev);
 		if(qp == NULL)
 			return ENODEV;
 		for(qfe_slot = 0; qfe_slot < 4; qfe_slot++)
