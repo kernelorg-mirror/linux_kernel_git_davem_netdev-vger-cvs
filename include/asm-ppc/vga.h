@@ -24,6 +24,6 @@ extern inline u16 scr_readw(u16 *addr)
 #define VGA_MAP_MEM(x) (x + _ISA_MEM_BASE)
 
 #define vga_readb(x) (*(x))
-#define vga_writeb(x,y) (*(y) = *(x))
+#define vga_writeb(x,y) (*(y) = (x))
 
 #endif
