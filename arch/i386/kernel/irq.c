@@ -587,19 +587,40 @@ int setup_x86_irq(int irq, struct irqaction * new)
 	return 0;
 }
 
-int request_irq(unsigned int irq, 
+/*
+ *	Set and free IRQ handlers. This is either called by the PnP
+ *	resource manager or by the stub routines for non PnP setups
+ */
+ 
+int set_irq_handler(unsigned int irq, 
 		void (*handler)(int, void *, struct pt_regs *),
 		unsigned long irqflags, 
 		const char * devname,
 		void *dev_id)
 {
 	int retval;
-	struct irqaction * action;
+	struct irqaction * action, **p;
+	unsigned long flags;
 
 	if (irq > 15)
 		return -EINVAL;
 	if (!handler)
-		return -EINVAL;
+	{
+		/* Free */
+		for (p = irq + irq_action; (action = *p) != NULL; p = &action->next) {
+			if (action->dev_id != dev_id)
+				continue;
+
+			/* Found it - now free it */
+			save_flags(flags);
+			cli();
+			*p = action->next;
+			restore_flags(flags);
+			kfree(action);
+			return 0;
+		}
+		return -ENOENT;
+	}
 
 	action = (struct irqaction *)kmalloc(sizeof(struct irqaction), GFP_KERNEL);
 	if (!action)
@@ -618,30 +639,41 @@ int request_irq(unsigned int irq,
 		kfree(action);
 	return retval;
 }
-		
+
+#ifndef CONFIG_KERNEL_PNP_RESOURCE
+
+/*
+ *	Non PnP stub handlers. Don't inline these even tho its tempting -
+ *	they are exported to drivers.
+ */
+
+int request_irq(unsigned int irq, 
+		void (*handler)(int, void *, struct pt_regs *),
+		unsigned long irqflags, 
+		const char * devname,
+		void *dev_id)
+{
+	if (!handler)
+		return -EINVAL;
+	return set_irq_handler(irq,handler,irqflags,devname,dev_id);
+}
+
 void free_irq(unsigned int irq, void *dev_id)
 {
-	struct irqaction * action, **p;
-	unsigned long flags;
-
-	if (irq > 15) {
-		printk("Trying to free IRQ%d\n",irq);
-		return;
-	}
-	for (p = irq + irq_action; (action = *p) != NULL; p = &action->next) {
-		if (action->dev_id != dev_id)
-			continue;
-
-		/* Found it - now free it */
-		save_flags(flags);
-		cli();
-		*p = action->next;
-		restore_flags(flags);
-		kfree(action);
-		return;
-	}
-	printk("Trying to free free IRQ%d\n",irq);
+	set_irq_handler(irq, NULL, 0, NULL, dev_id);
 }
+
+int check_irq(unsigned int irq)
+{
+	struct irqaction **p;
+
+	p = irq_action + irq;
+	if (*p == NULL)
+		return 0;
+	return -EBUSY;
+}
+
+#endif
 
 unsigned long probe_irq_on (void)
 {
