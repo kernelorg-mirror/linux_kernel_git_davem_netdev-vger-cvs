@@ -539,7 +539,7 @@ static inline void io_remap_pte_range(pte_t * pte, unsigned long address, unsign
 	do {
 		pte_t oldpage = *pte;
 		pte_clear(pte);
-		set_pte(pte, mk_pte(offset, prot));
+		set_pte(pte, mk_pte_io(offset, prot));
 		forget_pte(oldpage);
 		address += PAGE_SIZE;
 		offset += PAGE_SIZE;
