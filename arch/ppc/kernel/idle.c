@@ -1,5 +1,5 @@
 /*
- * $Id: idle.c,v 1.37 1998/04/26 06:59:12 cort Exp $
+ * $Id: idle.c,v 1.38 1998/06/10 04:41:30 cort Exp $
  *
  * Idle daemon for PowerPC.  Idle daemon will handle any action
  * that needs to be taken when the system becomes idle.
@@ -56,10 +56,7 @@ int idled(void *unused)
 		current->priority = -100;
 		current->counter = -100;
 
-		/* we do this ourselves with zerod, although check_pgt_cache()
-		   should be fixed so it's more generic and works on PPC -- Cort
-		   */
-		/* check_pgt_cache(); */
+		check_pgt_cache();
 
 		if ( !need_resched && zero_paged_on ) zero_paged();
 		if ( !need_resched && htab_reclaim_on ) htab_reclaim();
