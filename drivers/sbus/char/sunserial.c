@@ -1,4 +1,4 @@
-/* $Id: sunserial.c,v 1.9 1996-07-29 07:02:12 ecd Exp $
+/* $Id: sunserial.c,v 1.10 1996-07-29 10:56:52 zaitcev Exp $
  * serial.c: Serial port driver for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -844,7 +844,7 @@ static void change_speed(struct sun_serial *info)
 	if (!(port = info->port))
 		return;
 	i = cflag & CBAUD;
-	if (i & CBAUDEX) {
+	if (cflag & CBAUDEX) {
 		/* XXX CBAUDEX is not obeyed.
 		 * It is impossible at a 32bits SPARC.
 		 * But we have to report this to user ... someday.
@@ -869,38 +869,38 @@ static void change_speed(struct sun_serial *info)
 	/* byte size and parity */
 	switch (cflag & CSIZE) {
 	case CS5:
-		info->curregs[3] &= ~(0xc0);
+		info->curregs[3] &= ~(RxN_MASK);
 		info->curregs[3] |= Rx5;
 		info->pendregs[3] = info->curregs[3];
-		info->curregs[5] &= ~(0x60);
+		info->curregs[5] &= ~(TxN_MASK);
 		info->curregs[5] |= Tx5;
 		info->pendregs[5] = info->curregs[5];
 		info->parity_mask = 0x1f;
 		break;
 	case CS6:
-		info->curregs[3] &= ~(0xc0);
+		info->curregs[3] &= ~(RxN_MASK);
 		info->curregs[3] |= Rx6;
 		info->pendregs[3] = info->curregs[3];
-		info->curregs[5] &= ~(0x60);
+		info->curregs[5] &= ~(TxN_MASK);
 		info->curregs[5] |= Tx6;
 		info->pendregs[5] = info->curregs[5];
 		info->parity_mask = 0x3f;
 		break;
 	case CS7:
-		info->curregs[3] &= ~(0xc0);
+		info->curregs[3] &= ~(RxN_MASK);
 		info->curregs[3] |= Rx7;
 		info->pendregs[3] = info->curregs[3];
-		info->curregs[5] &= ~(0x60);
+		info->curregs[5] &= ~(TxN_MASK);
 		info->curregs[5] |= Tx7;
 		info->pendregs[5] = info->curregs[5];
 		info->parity_mask = 0x7f;
 		break;
 	case CS8:
 	default: /* defaults to 8 bits */
-		info->curregs[3] &= ~(0xc0);
+		info->curregs[3] &= ~(RxN_MASK);
 		info->curregs[3] |= Rx8;
 		info->pendregs[3] = info->curregs[3];
-		info->curregs[5] &= ~(0x60);
+		info->curregs[5] &= ~(TxN_MASK);
 		info->curregs[5] |= Tx8;
 		info->pendregs[5] = info->curregs[5];
 		info->parity_mask = 0xff;
@@ -1777,7 +1777,7 @@ int rs_open(struct tty_struct *tty, struct file * filp)
 
 static void show_serial_version(void)
 {
-	printk("Sparc Zilog8530 serial driver $Revision: 1.9 $\n");
+	printk("Sparc Zilog8530 serial driver $Revision: 1.10 $\n");
 }
 
 /* Probe the PROM for the request zs chip number. */
