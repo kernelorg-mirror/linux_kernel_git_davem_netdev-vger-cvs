@@ -7,7 +7,7 @@
  */
 
 static char *version =
-        "sunqe.c:v1.0 8/Nov/96 David S. Miller (davem@caipfs.rutgers.edu)\n";
+        "sunqe.c:v1.1 8/Nov/96 David S. Miller (davem@caipfs.rutgers.edu)\n";
 
 #include <linux/module.h>
 
@@ -159,6 +159,29 @@ static void qe_init_rings(struct sunqe *qep, int from_irq)
 		qb->qe_txd[i].tx_flags = qb->qe_txd[i].tx_addr = 0;
 }
 
+static void sun4c_qe_init_rings(struct sunqe *qep)
+{
+	struct qe_init_block *qb = qep->qe_block;
+	struct sunqe_buffers *qbufs = qep->sun4c_buffers;
+	int i;
+
+	qep->rx_new = qep->rx_old = qep->tx_new = qep->tx_old = 0;
+
+	memset(qbufs, 0, sizeof(struct sunqe_buffers));
+
+	for(i = 0; i < RX_RING_SIZE; i++)
+		qb->qe_rxd[i].rx_flags = qb->qe_rxd[i].rx_addr = 0;
+
+	for(i = 0; i < SUN4C_RX_RING_SIZE; i++) {
+		qb->qe_rxd[i].rx_addr = (unsigned int) &qbufs->rx_buf[i][0];
+		qb->qe_rxd[i].rx_flags =
+			(RXD_OWN | ((SUN4C_RX_BUFF_SIZE) & RXD_LENGTH));
+	}
+
+	for(i = 0; i < TX_RING_SIZE; i++)
+		qb->qe_txd[i].tx_flags = qb->qe_txd[i].tx_addr = 0;
+}
+
 static int qe_init(struct sunqe *qep, int from_irq)
 {
 	struct sunqec *qecp = qep->parent;
@@ -226,7 +249,10 @@ static int qe_init(struct sunqe *qep, int from_irq)
 	/* Address changes are now complete. */
 	mregs->iaconfig = 0;
 
-	qe_init_rings(qep, from_irq);
+	if(sparc_cpu_model == sun4c)
+		sun4c_qe_init_rings(qep);
+	else
+		qe_init_rings(qep, from_irq);
 
 	/* Wait a little bit for the link to come up... */
 	if(!(mregs->phyconfig & MREGS_PHYCONFIG_LTESTDIS)) {
@@ -421,6 +447,22 @@ static inline void qe_tx(struct sunqe *qep)
 	qep->tx_old = elem;
 }
 
+static inline void sun4c_qe_tx(struct sunqe *qep)
+{
+	struct qe_txd *txbase = &qep->qe_block->qe_txd[0];
+	struct qe_txd *this;
+	int elem = qep->tx_old;
+
+	while(elem != qep->tx_new) {
+		this = &txbase[elem];
+		if(this->tx_flags & TXD_OWN)
+			break;
+		qep->enet_stats.tx_packets++;
+		elem = NEXT_TX(elem);
+	}
+	qep->tx_old = elem;
+}
+
 /* Per-QE receive interrupt service routine.  Just like on the happy meal
  * we receive directly into skb's with a small packet copy water mark.
  */
@@ -504,6 +546,55 @@ static inline void qe_rx(struct sunqe *qep)
 		printk("%s: Memory squeeze, deferring packet.\n", qep->dev->name);
 }
 
+static inline void sun4c_qe_rx(struct sunqe *qep)
+{
+	struct qe_rxd *rxbase = &qep->qe_block->qe_rxd[0];
+	struct qe_rxd *this;
+	struct sunqe_buffers *qbufs = qep->sun4c_buffers;
+	int elem = qep->rx_new, drops = 0;
+
+	this = &rxbase[elem];
+	while(!(this->rx_flags & RXD_OWN)) {
+		struct sk_buff *skb;
+		unsigned char *this_qbuf =
+			qbufs->rx_buf[elem & (SUN4C_RX_RING_SIZE - 1)];
+		struct qe_rxd *end_rxd =
+			&rxbase[(elem+SUN4C_RX_RING_SIZE)&(RX_RING_SIZE-1)];
+		unsigned int flags = this->rx_flags;
+		int len = (flags & RXD_LENGTH) - 4;  /* QE adds ether FCS size to len */
+
+		/* Check for errors. */
+		if(len < ETH_ZLEN) {
+			qep->enet_stats.rx_errors++;
+			qep->enet_stats.rx_length_errors++;
+			qep->enet_stats.rx_dropped++;
+		} else {
+			skb = dev_alloc_skb(len + 2);
+			if(skb == 0) {
+				drops++;
+				qep->enet_stats.rx_dropped++;
+			} else {
+				skb->dev = qep->dev;
+				skb_reserve(skb, 2);
+				skb_put(skb, len);
+				eth_copy_and_sum(skb, (unsigned char *)this_qbuf,
+						 len, 0);
+				skb->protocol = eth_type_trans(skb, qep->dev);
+				netif_rx(skb);
+				qep->enet_stats.rx_packets++;
+			}
+		}
+		end_rxd->rx_addr = (unsigned int) this_qbuf;
+		end_rxd->rx_flags = (RXD_OWN | (SUN4C_RX_BUFF_SIZE & RXD_LENGTH));
+		
+		elem = NEXT_RX(elem);
+		this = &rxbase[elem];
+	}
+	qep->rx_new = elem;
+	if(drops)
+		printk("%s: Memory squeeze, deferring packet.\n", qep->dev->name);
+}
+
 /* Interrupts for all QE's get filtered out via the QEC master controller,
  * so we just run through each qe and check to see who is signaling
  * and thus needs to be serviced.
@@ -536,6 +627,46 @@ static void qec_interrupt(int irq, void *dev_id, struct pt_regs *regs)
 				qe_tx(qep);
 
 			if(dev->tbusy && (TX_BUFFS_AVAIL(qep) >= 0)) {
+				dev->tbusy = 0;
+				mark_bh(NET_BH);
+			}
+
+	next:
+			dev->interrupt = 0;
+		}
+		qec_status >>= 4;
+		channel++;
+	}
+}
+
+static void sun4c_qec_interrupt(int irq, void *dev_id, struct pt_regs *regs)
+{
+	struct sunqec *qecp = (struct sunqec *) dev_id;
+	unsigned int qec_status;
+	int channel = 0;
+
+	/* Latch the status now. */
+	qec_status = qecp->gregs->stat;
+	while(channel < 4) {
+		if(qec_status & 0xf) {
+			struct sunqe *qep = qecp->qes[channel];
+			struct device *dev = qep->dev;
+			unsigned int qe_status;
+
+			dev->interrupt = 1;
+
+			qe_status = qep->qcregs->stat;
+			if(qe_status & CREG_STAT_ERRORS)
+				if(qe_is_bolixed(qep, qe_status))
+					goto next;
+
+			if(qe_status & CREG_STAT_RXIRQ)
+				sun4c_qe_rx(qep);
+
+			if(qe_status & CREG_STAT_TXIRQ)
+				sun4c_qe_tx(qep);
+
+			if(dev->tbusy && (SUN4C_TX_BUFFS_AVAIL(qep) >= 0)) {
 				dev->tbusy = 0;
 				mark_bh(NET_BH);
 			}
@@ -610,6 +741,56 @@ static int qe_start_xmit(struct sk_buff *skb, struct device *dev)
 	qep->qcregs->ctrl = CREG_CTRL_TWAKEUP;
 
 	if(TX_BUFFS_AVAIL(qep))
+		dev->tbusy = 0;
+
+	return 0;
+}
+
+static int sun4c_qe_start_xmit(struct sk_buff *skb, struct device *dev)
+{
+	struct sunqe *qep = (struct sunqe *) dev->priv;
+	struct sunqe_buffers *qbufs = qep->sun4c_buffers;
+	unsigned char *txbuf;
+	int len, entry;
+
+	if(dev->tbusy)
+		return 1;
+
+	if(skb == NULL || skb->len <= 0) {
+		printk("%s: skb is NULL\n", dev->name);
+		dev_tint(dev);
+		return 0;
+	}
+
+	if(set_bit(0, (void *) &dev->tbusy) != 0) {
+		printk("%s: Transmitter access conflict.\n", dev->name);
+		return 1;
+	}
+
+	if(!SUN4C_TX_BUFFS_AVAIL(qep))
+		return 1;
+
+	len = skb->len;
+	entry = qep->tx_new;
+
+	txbuf = &qbufs->tx_buf[entry & (SUN4C_TX_RING_SIZE - 1)][0];
+
+	/* Avoid a race... */
+	qep->qe_block->qe_txd[entry].tx_flags = TXD_UPDATE;
+
+	memcpy(txbuf, skb->data, len);
+
+	qep->qe_block->qe_txd[entry].tx_addr = (unsigned int) txbuf;
+	qep->qe_block->qe_txd[entry].tx_flags =
+		(TXD_OWN | TXD_SOP | TXD_EOP | (len & TXD_LENGTH));
+	qep->tx_new = NEXT_TX(entry);
+
+	/* Get it going. */
+	qep->qcregs->ctrl = CREG_CTRL_TWAKEUP;
+
+	dev_kfree_skb(skb, FREE_WRITE);
+
+	if(SUN4C_TX_BUFFS_AVAIL(qep))
 		dev->tbusy = 0;
 
 	return 0;
@@ -882,6 +1063,13 @@ static int qec_ether_init(struct device *dev, struct linux_sbus_device *sdev)
 		qeps[i]->qe_block = (struct qe_init_block *)
 			sparc_dvma_malloc(PAGE_SIZE, "QE Init Block");
 
+		if(sparc_cpu_model == sun4c)
+			qeps[i]->sun4c_buffers = (struct sunqe_buffers *)
+				sparc_dvma_malloc(sizeof(struct sunqe_buffers),
+						  "QE RX/TX Buffers");
+		else
+			qeps[i]->sun4c_buffers = 0;
+
 		/* Stop this QE. */
 		qe_stop(qeps[i]);
 	}
@@ -889,7 +1077,10 @@ static int qec_ether_init(struct device *dev, struct linux_sbus_device *sdev)
 	for(i = 0; i < 4; i++) {
 		qe_devs[i]->open = qe_open;
 		qe_devs[i]->stop = qe_close;
-		qe_devs[i]->hard_start_xmit = qe_start_xmit;
+		if(sparc_cpu_model == sun4c)
+			qe_devs[i]->hard_start_xmit = sun4c_qe_start_xmit;
+		else
+			qe_devs[i]->hard_start_xmit = qe_start_xmit;
 		qe_devs[i]->get_stats = qe_get_stats;
 		qe_devs[i]->set_multicast_list = qe_set_multicast;
 		qe_devs[i]->irq = (unsigned char) sdev->irqs[0].pri;
@@ -902,11 +1093,20 @@ static int qec_ether_init(struct device *dev, struct linux_sbus_device *sdev)
 	 * interrupt for all QE channels we register the IRQ handler
 	 * for it now.
 	 */
-	if(request_irq(sdev->irqs[0].pri, &qec_interrupt,
-		       SA_SHIRQ, "QuadEther", (void *) qecp)) {
-		printk("QuadEther: Can't register QEC master irq handler.\n");
-		res = EAGAIN;
-		goto qec_free_devs;
+	if(sparc_cpu_model == sun4c) {
+		if(request_irq(sdev->irqs[0].pri, &sun4c_qec_interrupt,
+			       SA_SHIRQ, "QuadEther", (void *) qecp)) {
+			printk("QuadEther: Can't register QEC master irq handler.\n");
+			res = EAGAIN;
+			goto qec_free_devs;
+		}
+	} else {
+		if(request_irq(sdev->irqs[0].pri, &qec_interrupt,
+			       SA_SHIRQ, "QuadEther", (void *) qecp)) {
+			printk("QuadEther: Can't register QEC master irq handler.\n");
+			res = EAGAIN;
+			goto qec_free_devs;
+		}
 	}
 
 	/* Report the QE channels. */
@@ -966,11 +1166,6 @@ int qec_probe(struct device *dev)
 			   !strcmp(sdev->child->next->next->prom_name, "qe") &&
 			   sdev->child->next->next->next &&
 			   !strcmp(sdev->child->next->next->next->prom_name, "qe")) {
-				if(sparc_cpu_model == sun4c) {
-					printk("%s: QuadEthernet not supported on "
-					       "sun4c yet.", dev->name);
-					return ENODEV;
-				}
 				cards++;
 				if((v = qec_ether_init(dev, sdev)))
 					return v;

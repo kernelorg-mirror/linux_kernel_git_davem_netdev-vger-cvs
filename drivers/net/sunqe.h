@@ -303,6 +303,12 @@ struct qe_txd {
 			    (qp)->tx_old - (qp)->tx_new - 1)
 
 
+#define SUN4C_TX_BUFFS_AVAIL(qp)                                    \
+        (((qp)->tx_old <= (qp)->tx_new) ?                           \
+	  (qp)->tx_old + (SUN4C_TX_RING_SIZE - 1) - (qp)->tx_new :  \
+	  (qp)->tx_old - (qp)->tx_new - (TX_RING_SIZE - SUN4C_TX_RING_SIZE))
+
+
 #define RX_COPY_THRESHOLD  128
 #define RX_BUF_ALLOC_SIZE  (ETH_FRAME_LEN + (64 * 3))
 
@@ -322,6 +328,24 @@ struct sunqec {
 	struct sunqec             *next_module;
 };
 
+#define SUN4C_PKT_BUF_SZ	1544
+#define SUN4C_RX_BUFF_SIZE	SUN4C_PKT_BUF_SZ
+#define SUN4C_TX_BUFF_SIZE	SUN4C_PKT_BUF_SZ
+
+#define SUN4C_RX_RING_SIZE	16
+#define SUN4C_TX_RING_SIZE	16
+
+struct sunqe_buffers {
+	char	tx_buf[SUN4C_TX_RING_SIZE][SUN4C_TX_BUFF_SIZE];
+	char	pad[2];		/* Align rx_buf for copy_and_sum(). */
+	char	rx_buf[SUN4C_RX_RING_SIZE][SUN4C_RX_BUFF_SIZE];
+};
+
+#define SUN4C_NEXT_RX(num)	(((num) + 1) & (SUN4C_RX_RING_SIZE - 1))
+#define SUN4C_NEXT_TX(num)	(((num) + 1) & (SUN4C_TX_RING_SIZE - 1))
+#define SUN4C_PREV_RX(num)	(((num) - 1) & (SUN4C_RX_RING_SIZE - 1))
+#define SUN4C_PREV_TX(num)	(((num) - 1) & (SUN4C_TX_RING_SIZE - 1))
+
 struct sunqe {
 	struct qe_creg            *qcregs;           /* QEC per-channel Registers      */
 	struct qe_mregs           *mregs;            /* Per-channel MACE Registers     */
@@ -331,6 +355,8 @@ struct sunqe {
 	struct sk_buff            *tx_skbs[TX_RING_SIZE];
 
 	int                        rx_new, tx_new, rx_old, tx_old;
+
+	struct sunqe_buffers      *sun4c_buffers;
 
 	struct sunqec             *parent;
 

@@ -475,6 +475,15 @@ struct hmeal_init_block {
 	struct happy_meal_txd happy_meal_txd[TX_RING_MAXSIZE];
 };
 
+#define SUN4C_PKT_BUF_SZ	1546
+#define SUN4C_RX_BUFF_SIZE	SUN4C_PKT_BUF_SZ
+#define SUN4C_TX_BUFF_SIZE	SUN4C_PKT_BUF_SZ
+
+struct hmeal_buffers {
+	char	tx_buf[TX_RING_SIZE][SUN4C_TX_BUFF_SIZE];
+	char	rx_buf[RX_RING_SIZE][SUN4C_RX_BUFF_SIZE];
+};
+
 /* Now software state stuff. */
 enum happy_transceiver {
 	external = 0,
@@ -504,6 +513,8 @@ struct happy_meal {
 	struct sk_buff           *tx_skbs[TX_RING_SIZE];
 
 	int rx_new, tx_new, rx_old, tx_old;
+
+	struct hmeal_buffers     *sun4c_buffers;
 
 	unsigned int              happy_flags;    /* Driver state flags                */
 	enum happy_transceiver    tcvr_type;      /* Kind of transceiver in use        */

@@ -6,7 +6,7 @@
  */
 
 static char *version =
-        "sunhme.c:v1.0 10/Oct/96 David S. Miller (davem@caipfs.rutgers.edu)\n";
+        "sunhme.c:v1.1 10/Oct/96 David S. Miller (davem@caipfs.rutgers.edu)\n";
 
 #include <linux/module.h>
 
@@ -928,6 +928,30 @@ static void happy_meal_init_rings(struct happy_meal *hp, int from_irq)
 	HMD(("done\n"));
 }
 
+static void sun4c_happy_meal_init_rings(struct happy_meal *hp)
+{
+	struct hmeal_init_block *hb = hp->happy_block;
+	struct hmeal_buffers *hbufs = hp->sun4c_buffers;
+	int i;
+
+	HMD(("happy_meal_init_rings: counters to zero, "));
+	hp->rx_new = hp->rx_old = hp->tx_new = hp->tx_old = 0;
+
+	HMD(("init rxring, "));
+	for(i = 0; i < RX_RING_SIZE; i++) {
+		unsigned char *this_buf = &hbufs->rx_buf[i][0];
+
+		hb->happy_meal_rxd[i].rx_addr = (unsigned int) this_buf;
+		hb->happy_meal_rxd[i].rx_flags =
+			(RXFLAG_OWN | ((SUN4C_RX_BUFF_SIZE - RX_OFFSET) << 16));
+	}
+
+	HMD(("init txring, "));
+	for(i = 0; i < TX_RING_SIZE; i++)
+		hb->happy_meal_txd[i].tx_flags = 0;
+	HMD(("done\n"));
+}
+
 static void happy_meal_begin_auto_negotiation(struct happy_meal *hp,
 					      struct hmeal_tcvregs *tregs)
 {
@@ -1051,7 +1075,10 @@ static int happy_meal_init(struct happy_meal *hp, int from_irq)
 
 	/* Alloc and reset the tx/rx descriptor chains. */
 	HMD(("happy_meal_init: to happy_meal_init_rings\n"));
-	happy_meal_init_rings(hp, from_irq);
+	if(sparc_cpu_model == sun4c)
+		sun4c_happy_meal_init_rings(hp);
+	else
+		happy_meal_init_rings(hp, from_irq);
 
 	/* Shut up the MIF. */
 	HMD(("happy_meal_init: Disable all MIF irqs, "));
@@ -1430,6 +1457,28 @@ static inline void happy_meal_tx(struct happy_meal *hp)
 	TXD((">"));
 }
 
+static inline void sun4c_happy_meal_tx(struct happy_meal *hp)
+{
+	struct happy_meal_txd *txbase = &hp->happy_block->happy_meal_txd[0];
+	struct happy_meal_txd *this;
+	int elem = hp->tx_old;
+
+	TXD(("TX<"));
+	while(elem != hp->tx_new) {
+		TXD(("[%d]", elem));
+
+		this = &txbase[elem];
+
+		if(this->tx_flags & TXFLAG_OWN)
+			break;
+
+		hp->enet_stats.tx_packets++;
+		elem = NEXT_TX(elem);
+	}
+	hp->tx_old = elem;
+	TXD((">"));
+}
+
 /* #define RXD(x) printk x */
 #define RXD(x)
 
@@ -1539,6 +1588,66 @@ static inline void happy_meal_rx(struct happy_meal *hp, struct device *dev,
 	RXD((">"));
 }
 
+static inline void sun4c_happy_meal_rx(struct happy_meal *hp, struct device *dev,
+				       struct hmeal_gregs *gregs)
+{
+	struct happy_meal_rxd *rxbase = &hp->happy_block->happy_meal_rxd[0];
+	struct happy_meal_rxd *this;
+	struct hmeal_buffers *hbufs = hp->sun4c_buffers;
+	int elem = hp->rx_new, drops = 0;
+
+	RXD(("RX<"));
+	this = &rxbase[elem];
+	while(!(this->rx_flags & RXFLAG_OWN)) {
+		struct sk_buff *skb;
+		unsigned int flags = this->rx_flags;
+		unsigned char *thisbuf = &hbufs->rx_buf[elem][0];
+		int len = flags >> 16;
+
+		RXD(("[%d ", elem));
+
+		/* Check for errors. */
+		if((len < ETH_ZLEN) || (flags & RXFLAG_OVERFLOW)) {
+			RXD(("ERR(%08lx)]", flags));
+			hp->enet_stats.rx_errors++;
+			if(len < ETH_ZLEN)
+				hp->enet_stats.rx_length_errors++;
+			if(len & (RXFLAG_OVERFLOW >> 16)) {
+				hp->enet_stats.rx_over_errors++;
+				hp->enet_stats.rx_fifo_errors++;
+			}
+
+			hp->enet_stats.rx_dropped++;
+		} else {
+			skb = dev_alloc_skb(len + 2);
+			if(skb == 0) {
+				drops++;
+				hp->enet_stats.rx_dropped++;
+			} else {
+				RXD(("len=%d]", len));
+				skb->dev = hp->dev;
+				skb_reserve(skb, 2);
+				skb_put(skb, len);
+				eth_copy_and_sum(skb, (thisbuf+2), len, 0);
+				skb->protocol = eth_type_trans(skb, dev);
+				netif_rx(skb);
+				hp->enet_stats.rx_packets++;
+			}
+		}
+		/* Return the buffer to the Happy Meal. */
+		this->rx_addr = (unsigned int) thisbuf;
+		this->rx_flags =
+			(RXFLAG_OWN | ((SUN4C_RX_BUFF_SIZE - RX_OFFSET) << 16));
+
+		elem = NEXT_RX(elem);
+		this = &rxbase[elem];
+	}
+	hp->rx_new = elem;
+	if(drops)
+		printk("%s: Memory squeeze, deferring packet.\n", hp->dev->name);
+	RXD((">"));
+}
+
 static void happy_meal_interrupt(int irq, void *dev_id, struct pt_regs *regs)
 {
 	struct device *dev            = (struct device *) dev_id;
@@ -1583,16 +1692,70 @@ static void happy_meal_interrupt(int irq, void *dev_id, struct pt_regs *regs)
 	HMD(("done\n"));
 }
 
+static void sun4c_happy_meal_interrupt(int irq, void *dev_id, struct pt_regs *regs)
+{
+	struct device *dev            = (struct device *) dev_id;
+	struct happy_meal *hp         = (struct happy_meal *) dev->priv;
+	struct hmeal_gregs *gregs     = hp->gregs;
+	struct hmeal_tcvregs *tregs   = hp->tcvregs;
+	unsigned long happy_status    = gregs->stat;
+
+	HMD(("happy_meal_interrupt: status=%08lx ", happy_status));
+
+	dev->interrupt = 1;
+
+	if(happy_status & GREG_STAT_ERRORS) {
+		HMD(("ERRORS "));
+		if(happy_meal_is_not_so_happy(hp, gregs, /* un- */ happy_status)) {
+			dev->interrupt = 0;
+			return;
+		}
+	}
+
+	if(happy_status & GREG_STAT_MIFIRQ) {
+		HMD(("MIFIRQ "));
+		happy_meal_mif_interrupt(hp, gregs, tregs);
+	}
+
+	if(happy_status & GREG_STAT_TXALL) {
+		HMD(("TXALL "));
+		sun4c_happy_meal_tx(hp);
+	}
+
+	if(happy_status & GREG_STAT_RXTOHOST) {
+		HMD(("RXTOHOST "));
+		sun4c_happy_meal_rx(hp, dev, gregs);
+	}
+
+	if(dev->tbusy && (TX_BUFFS_AVAIL(hp) >= 0)) {
+		hp->dev->tbusy = 0;
+		mark_bh(NET_BH);
+	}
+
+	dev->interrupt = 0;
+	HMD(("done\n"));
+}
+
 static int happy_meal_open(struct device *dev)
 {
 	struct happy_meal *hp = (struct happy_meal *) dev->priv;
 	int res;
 
 	HMD(("happy_meal_open: "));
-	if(request_irq(dev->irq, &happy_meal_interrupt, SA_SHIRQ, "HAPPY MEAL", (void *) dev)) {
-		HMD(("EAGAIN\n"));
-		printk("happy meal: Can't order irq %d to go.\n", dev->irq);
-		return -EAGAIN;
+	if(sparc_cpu_model == sun4c) {
+		if(request_irq(dev->irq, &sun4c_happy_meal_interrupt,
+			       SA_SHIRQ, "HAPPY MEAL", (void *) dev)) {
+			HMD(("EAGAIN\n"));
+			printk("happy meal: Can't order irq %d to go.\n", dev->irq);
+			return -EAGAIN;
+		}
+	} else {
+		if(request_irq(dev->irq, &happy_meal_interrupt,
+			       SA_SHIRQ, "HAPPY MEAL", (void *) dev)) {
+			HMD(("EAGAIN\n"));
+			printk("happy meal: Can't order irq %d to go.\n", dev->irq);
+			return -EAGAIN;
+		}
 	}
 	HMD(("Init happy timer\n"));
 	init_timer(&hp->happy_timer);
@@ -1657,7 +1820,7 @@ static int happy_meal_start_xmit(struct sk_buff *skb, struct device *dev)
 
 	SXD(("SX<l[%d]e[%d]>", len, entry));
 	hp->tx_skbs[entry] = skb;
-	hp->happy_block->happy_meal_txd[entry].tx_addr = (unsigned long) skb->data;
+	hp->happy_block->happy_meal_txd[entry].tx_addr = (unsigned int) skb->data;
 	hp->happy_block->happy_meal_txd[entry].tx_flags =
 		(TXFLAG_OWN | TXFLAG_SOP | TXFLAG_EOP | (len & TXFLAG_SIZE));
 	hp->tx_new = NEXT_TX(entry);
@@ -1665,6 +1828,66 @@ static int happy_meal_start_xmit(struct sk_buff *skb, struct device *dev)
 	/* Get it going. */
 	dev->trans_start = jiffies;
 	hp->etxregs->tx_pnding = ETX_TP_DMAWAKEUP;
+
+	if(TX_BUFFS_AVAIL(hp))
+		dev->tbusy = 0;
+
+	return 0;
+}
+
+static int sun4c_happy_meal_start_xmit(struct sk_buff *skb, struct device *dev)
+{
+	struct happy_meal *hp = (struct happy_meal *) dev->priv;
+	struct hmeal_buffers *hbufs = hp->sun4c_buffers;
+	unsigned char *txbuf;
+	int len, entry;
+
+	if(dev->tbusy) {
+		int tickssofar = jiffies - dev->trans_start;
+	    
+		if (tickssofar < 40) {
+			return 1;
+		} else {
+			printk ("%s: transmit timed out, resetting\n", dev->name);
+			hp->enet_stats.tx_errors++;
+			happy_meal_init(hp, 0);
+			dev->tbusy = 0;
+			dev->trans_start = jiffies;
+			return 0;
+		}
+	}
+
+	if(skb == NULL || skb->len <= 0) {
+		printk("%s: skb is NULL\n", dev->name);
+		dev_tint(dev);
+		return 0;
+	}
+
+	if(set_bit(0, (void *) &dev->tbusy) != 0) {
+		printk("happy meal: Transmitter access conflict.\n");
+		return 1;
+	}
+
+	if(!TX_BUFFS_AVAIL(hp))
+		return 1;
+
+	len = skb->len;
+	entry = hp->tx_new;
+
+	txbuf = &hbufs->tx_buf[entry][0];
+	memcpy(txbuf, skb->data, len);
+
+	SXD(("SX<l[%d]e[%d]>", len, entry));
+	hp->happy_block->happy_meal_txd[entry].tx_addr = (unsigned int) txbuf;
+	hp->happy_block->happy_meal_txd[entry].tx_flags =
+		(TXFLAG_OWN | TXFLAG_SOP | TXFLAG_EOP | (len & TXFLAG_SIZE));
+	hp->tx_new = NEXT_TX(entry);
+
+	/* Get it going. */
+	dev->trans_start = jiffies;
+	hp->etxregs->tx_pnding = ETX_TP_DMAWAKEUP;
+
+	dev_kfree_skb(skb, FREE_WRITE);
 
 	if(TX_BUFFS_AVAIL(hp))
 		dev->tbusy = 0;
@@ -1841,6 +2064,12 @@ static int happy_meal_ether_init(struct device *dev, struct linux_sbus_device *s
 	hp->happy_block = (struct hmeal_init_block *)
 		sparc_dvma_malloc(PAGE_SIZE, "Happy Meal Init Block");
 
+	if(sparc_cpu_model == sun4c)
+		hp->sun4c_buffers = (struct hmeal_buffers *)
+		    sparc_dvma_malloc(sizeof(struct hmeal_buffers), "Happy Meal Bufs");
+	else
+		hp->sun4c_buffers = 0;
+
 	/* Force check of the link first time we are brought up. */
 	hp->linkcheck = 0;
 
@@ -1851,7 +2080,10 @@ static int happy_meal_ether_init(struct device *dev, struct linux_sbus_device *s
 	hp->dev = dev;
 	dev->open = &happy_meal_open;
 	dev->stop = &happy_meal_close;
-	dev->hard_start_xmit = &happy_meal_start_xmit;
+	if(sparc_cpu_model == sun4c)
+		dev->hard_start_xmit = &sun4c_happy_meal_start_xmit;
+	else
+		dev->hard_start_xmit = &happy_meal_start_xmit;
 	dev->get_stats = &happy_meal_get_stats;
 	dev->set_multicast_list = &happy_meal_set_multicast;
 
@@ -1883,11 +2115,6 @@ int happy_meal_probe(struct device *dev)
 		for_each_sbusdev(sdev, bus) {
 			if(cards) dev = NULL;
 			if(!strcmp(sdev->prom_name, "SUNW,hme")) {
-				if(sparc_cpu_model == sun4c) {
-					printk("%s: Happy Meal not supported on "
-					       "sun4c yet.", dev->name);
-					return ENODEV;
-				}
 				cards++;
 				if((v = happy_meal_ether_init(dev, sdev)))
 					return v;
