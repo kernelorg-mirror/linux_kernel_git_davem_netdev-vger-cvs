@@ -24,6 +24,7 @@
 #include <asm/segment.h>
 #include <asm/system.h>
 #include <asm/io.h>
+#include <asm/processor.h>
 #include <asm/openprom.h>   /* for console registration + cheese */
 
 extern void get_idprom(void);
@@ -97,6 +98,7 @@ void sparc_console_print_v3 (const char *p)
 
 extern void register_console(void (*proc)(const char *));
 extern unsigned int prom_iface_vers, end_of_phys_memory;
+extern char cputypval;
 
 void setup_arch(char **cmdline_p,
 	unsigned long * memory_start_p, unsigned long * memory_end_p)
@@ -108,6 +110,30 @@ void setup_arch(char **cmdline_p,
 	};
 
 	printk("Sparc PROM-Console registered...\n");
+
+	/* Set sparc_cpu_model */
+	sparc_cpu_model = sun_unknown;
+	if(!strcmp(&cputypval,"sun4c")) { sparc_cpu_model=sun4c; }
+	if(!strcmp(&cputypval,"sun4m")) { sparc_cpu_model=sun4m; }
+	if(!strcmp(&cputypval,"sun4d")) { sparc_cpu_model=sun4d; }
+	if(!strcmp(&cputypval,"sun4e")) { sparc_cpu_model=sun4e; }
+	printk("This machine was probed as a");
+	switch(sparc_cpu_model)
+	  {
+	  case sun4c:
+	    printk(" SUN4C\n");
+	    break;
+	  case sun4d:
+	    printk(" SUN4D\n");
+	    break;
+	  case sun4e:
+	    printk(" SUN4E\n");
+	    break;
+	  default:
+	    printk("n UNKNOWN!\n");
+	    break;
+	  };
+
 	*memory_start_p = (((unsigned long) &end));
 	get_idprom();     /* probe_devices expects this to be done */
 	*memory_start_p = probe_devices(*memory_start_p);  /* cpu/fpu, mmu probes */
