@@ -100,6 +100,7 @@ static void pmu_start(void);
 static void via_pmu_interrupt(int irq, void *arg, struct pt_regs *regs);
 static int pmu_adb_send_request(struct adb_request *req, int sync);
 static int pmu_adb_autopoll(int on);
+static int pmu_reset_bus(void);
 static void send_byte(int x);
 static void recv_byte(void);
 static void pmu_sr_intr(struct pt_regs *regs);
@@ -215,6 +216,7 @@ via_pmu_init(void)
 	/* Set function pointers */
 	adb_send_request = pmu_adb_send_request;
 	adb_autopoll = pmu_adb_autopoll;
+	adb_reset_bus = pmu_reset_bus;
 }
 
 static int
@@ -293,6 +295,20 @@ pmu_adb_autopoll(int on)
 		pmu_request(&req, NULL, 1, PMU_ADB_POLL_OFF);
 		pmu_adb_flags = 0;
 	}
+	while (!req.complete)
+		pmu_poll();
+	return 0;
+}
+
+/* Reset the ADB bus */
+static int
+pmu_reset_bus(void)
+{
+	struct adb_request req;
+
+	/* anyone got a better idea?? */
+	pmu_request(&req, NULL, 1, PMU_ADB_POLL_OFF);
+	pmu_adb_flags = 0;
 	while (!req.complete)
 		pmu_poll();
 	return 0;
@@ -860,6 +876,8 @@ int powerbook_sleep(void)
 	/* Turn on the screen backlight, if it was on before */
 	if (save_backlight)
 		pmu_enable_backlight(1);
+
+	/* Wait for the hard disk to spin up */
 
 	return 0;
 }
