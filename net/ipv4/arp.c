@@ -1,6 +1,6 @@
 /* linux/net/inet/arp.c
  *
- * Version:	$Id: arp.c,v 1.54 1997-11-05 20:20:35 kuznet Exp $
+ * Version:	$Id: arp.c,v 1.55 1997-11-06 19:24:16 kuznet Exp $
  *
  * Copyright (C) 1994 by Florian  La Roche
  *
@@ -1311,6 +1311,20 @@ void arp_send(int type, int ptype, u32 dest_ip,
 	dev_queue_xmit(skb);
 }
 
+static __inline__ int arp_check_published(u32 tip, struct device *dev)
+{
+	struct arp_table *entry;
+
+	for (entry = arp_proxy_list; entry; entry = entry->u.next) {
+		if (!((entry->ip^tip)&entry->mask) &&
+		    ((!entry->u.neigh.dev &&
+		      (!(entry->flags & ATF_COM) || entry->hatype == dev->type))
+		     || entry->u.neigh.dev == dev) )
+			break;
+	}
+
+	return entry && !(entry->flags & ATF_DONTPUB);
+}
 
 /*
  *	Receive an arp request by the device layer.
@@ -1437,49 +1451,18 @@ int arp_rcv(struct sk_buff *skb, struct device *dev, struct packet_type *pt)
  */
 	if (arp->ar_op == htons(ARPOP_REQUEST)) {
 		int addr_type;
-#ifdef is_it_obsolete__not_sure
-		struct arp_table *entry;
+		struct in_device *in_dev = dev->ip_ptr;
 
-		for (entry = arp_proxy_list; entry; entry = entry->u.next) {
-			if (!((entry->ip^tip)&entry->mask) &&
-			    ((!entry->u.neigh.dev &&
-			      (!(entry->flags & ATF_COM) || entry->hatype == dev->type))
-			     || entry->u.neigh.dev == dev) )
-				break;
-		}
-
-		if (entry && !(entry->flags & ATF_DONTPUB)) {
-			char *ha = (entry->flags & ATF_COM) ? entry->u.neigh.ha : dev->dev_addr;
-
-			if (ip_route_input(skb, tip, sip, 0, dev))
-				goto out;
-			rt = (struct rtable*)skb->dst;
-			addr_type = rt->rt_type;
-
-			if (addr_type == RTN_BROADCAST)
-				goto out;
-
-			if (addr_type == RTN_LOCAL || addr_type == RTN_NAT ||
-			    (!(rt->rt_flags&RTCF_DOREDIRECT) &&
-			    rt->u.dst.dev != dev))
-				arp_send(ARPOP_REPLY,ETH_P_ARP,sip,dev,tip,sha,ha,sha);
-		}
-#else
 		if (ip_route_input(skb, tip, sip, 0, dev))
 			goto out;
 		rt = (struct rtable*)skb->dst;
 		addr_type = rt->rt_type;
 
-		if (addr_type == RTN_BROADCAST)
-			goto out;
-
 		if (addr_type == RTN_LOCAL || (rt->rt_flags&RTCF_DNAT) ||
-		    (addr_type == RTN_UNICAST && dev->ip_ptr &&
-		     (rt->u.dst.dev != dev || !(rt->rt_flags&RTCF_DOREDIRECT)) &&
-		     IN_DEV_FORWARD((struct in_device*)dev->ip_ptr) &&
-		     IN_DEV_PROXY_ARP((struct in_device*)dev->ip_ptr)))
+		    (addr_type == RTN_UNICAST && rt->u.dst.dev != dev &&
+		     ((in_dev && IN_DEV_PROXY_ARP(in_dev) && IN_DEV_FORWARD(in_dev)) ||
+		      arp_check_published(tip, dev))))
 			arp_send(ARPOP_REPLY,ETH_P_ARP,sip,dev,tip,sha,dev->dev_addr,sha);
-#endif
 	} else {
 		if (arp->ar_op != htons(ARPOP_REPLY) ||
 		    inet_addr_type(sip) != RTN_UNICAST)
@@ -1674,13 +1657,6 @@ int arp_req_set(struct arpreq *r, struct device * dev)
 
 	neigh_release(&entry->u.neigh);
 	end_bh_atomic();
-#if 1
-	if ((r->arp_flags&ATF_PUBL) && dev && IS_ROUTER) {
-		struct in_device *in_dev = dev->ip_ptr;
-		if (in_dev)
-			in_dev->flags |= IFF_IP_PROXYARP;
-	}
-#endif
 	return 0;
 }
 

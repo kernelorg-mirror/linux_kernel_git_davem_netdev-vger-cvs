@@ -1,7 +1,7 @@
 /*
  *	Linux NET3:	IP/IP protocol decoder. 
  *
- *	Version: $Id: ipip.c,v 1.17 1997-11-05 20:20:36 kuznet Exp $
+ *	Version: $Id: ipip.c,v 1.18 1997-11-06 19:24:25 kuznet Exp $
  *
  *	Authors:
  *		Sam Lantinga (slouken@cs.ucdavis.edu)  02/01/95
@@ -695,7 +695,7 @@ static void ipip_tunnel_init_gen(struct device *dev)
 	dev_init_buffers(dev);
 
 	dev->type		= ARPHRD_TUNNEL;
-	dev->hard_header_len 	= MAX_HEADER + sizeof(struct iphdr);
+	dev->hard_header_len 	= LL_MAX_HEADER + sizeof(struct iphdr);
 	dev->mtu		= 1500 - sizeof(struct iphdr);
 	dev->flags		= IFF_NOARP;
 	dev->iflink		= 0;

@@ -6,7 +6,7 @@
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *	Alexey Kuznetsov	<kuznet@ms2.inr.ac.ru>
  *
- *	$Id: sit.c,v 1.21 1997-11-05 20:20:45 kuznet Exp $
+ *	$Id: sit.c,v 1.22 1997-11-06 19:24:31 kuznet Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -623,7 +623,7 @@ static void ipip6_tunnel_init_gen(struct device *dev)
 	dev_init_buffers(dev);
 
 	dev->type		= ARPHRD_SIT;
-	dev->hard_header_len 	= MAX_HEADER + sizeof(struct iphdr);
+	dev->hard_header_len 	= LL_MAX_HEADER + sizeof(struct iphdr);
 	dev->mtu		= 1500 - sizeof(struct iphdr);
 	dev->flags		= IFF_NOARP;
 	dev->iflink		= 0;

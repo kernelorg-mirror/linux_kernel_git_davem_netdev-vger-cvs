@@ -1031,7 +1031,7 @@ static void ipgre_tunnel_init_gen(struct device *dev)
 	dev_init_buffers(dev);
 
 	dev->type		= ARPHRD_IPGRE;
-	dev->hard_header_len 	= MAX_HEADER + sizeof(struct iphdr) + 4;
+	dev->hard_header_len 	= LL_MAX_HEADER + sizeof(struct iphdr) + 4;
 	dev->mtu		= 1500 - sizeof(struct iphdr) - 4;
 	dev->flags		= IFF_NOARP;
 	dev->iflink		= 0;
@@ -1045,7 +1045,7 @@ static int ipgre_tunnel_init(struct device *dev)
 	struct device *tdev = NULL;
 	struct ip_tunnel *tunnel;
 	struct iphdr *iph;
-	int hlen = MAX_HEADER;
+	int hlen = LL_MAX_HEADER;
 	int mtu = 1500;
 	int addend = sizeof(struct iphdr) + 4;
 
