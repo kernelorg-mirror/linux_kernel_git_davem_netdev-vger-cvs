@@ -1,4 +1,4 @@
-/* $Id: ide.h,v 1.13 1999-05-14 07:23:15 davem Exp $
+/* $Id: ide.h,v 1.14 1999-05-15 05:02:35 davem Exp $
  * ide.h: Ultra/PCI specific IDE glue.
  *
  * Copyright (C) 1997  David S. Miller (davem@caip.rutgers.edu)
@@ -12,6 +12,7 @@
 
 #include <asm/pgtable.h>
 #include <asm/io.h>
+#include <asm/hdreg.h>
 
 #undef  MAX_HWIFS
 #define MAX_HWIFS	2
