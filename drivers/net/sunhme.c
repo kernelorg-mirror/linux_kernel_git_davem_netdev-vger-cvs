@@ -1,4 +1,4 @@
-/* $Id: sunhme.c,v 1.80 1999-09-21 14:36:29 davem Exp $
+/* $Id: sunhme.c,v 1.81 1999-10-15 22:38:39 zaitcev Exp $
  * sunhme.c: Sparc HME/BigMac 10/100baseT half/full duplex auto switching,
  *           auto carrier detecting ethernet driver.  Also known as the
  *           "Happy Meal Ethernet" found on SunSwift SBUS cards.
@@ -2761,6 +2761,8 @@ static int __init happy_meal_pci_init(struct net_device *dev, struct pci_dev *pd
 		printk("happymeal(PCI): Cannot find proper PCI device base address.\n");
 		return ENODEV;
 	}
+	hpreg_base &= PCI_BASE_ADDRESS_MEM_MASK;
+	hpreg_base = (unsigned long) ioremap(hpreg_base, 0x8000);
 
 	if (qfe_slot != -1 && prom_getproplen(node, "local-mac-address") == 6)
 		prom_getproperty(node, "local-mac-address", dev->dev_addr, 6);
@@ -2805,9 +2807,10 @@ static int __init happy_meal_pci_init(struct net_device *dev, struct pci_dev *pd
 
 	hp->hblock_dvma = (u32) virt_to_bus(hp->happy_block);
 #ifndef __sparc_v9__
-	/* This case we currently need to use 'sparc_alloc_io' */
-	hp->happy_block = sparc_alloc_io (hp->hblock_dvma, NULL, 
-					  PAGE_SIZE, "sunhme", 0, 0);
+	/*
+	 * P3: Dirty trick to get uncacheable memory as we have no dma_sync.
+	 */
+	hp->happy_block = ioremap(virt_to_phys(hp->happy_block), PAGE_SIZE);
 #endif
 
 	hp->linkcheck = 0;
