@@ -20,7 +20,8 @@ extern inline unsigned short from32to16(unsigned long x)
 	return x;
 }
 
-extern inline unsigned long do_csum(unsigned char * buff, int len)
+extern inline unsigned long
+do_csum(unsigned char * buff, int len)
 {
 	int odd, count;
 	unsigned long result = 0;
@@ -57,12 +58,12 @@ extern inline unsigned long do_csum(unsigned char * buff, int len)
 			result = (result & 0xffff) + (result >> 16);
 		}
 		if (len & 2) {
-			result += *(unsigned int *) buff;
+			result += *(unsigned short *) buff;
 			buff += 2;
 		}
 	}
 	if (len & 1)
-		result += *buff;
+		result += (*buff) << 8;
 	result = from32to16(result);
 	if (odd)
 		result = ((result >> 8) & 0xff) | ((result & 0xff) << 8);
