@@ -70,7 +70,7 @@ static ssize_t do_write_mem(struct file * file, void *p, unsigned long realp,
 		written+=sz;
 	}
 #endif
-	if (copy_from_user(p, buf, count) < 0) 
+	if (copy_from_user(p, buf, count)) 
 		return -EFAULT;
 	written += count;
 	*ppos += written;
@@ -111,7 +111,7 @@ static ssize_t read_mem(struct file * file, char * buf,
 		}
 	}
 #endif
-	if (copy_to_user(buf, __va(p), count) < 0)
+	if (copy_to_user(buf, __va(p), count))
 		return -EFAULT;
 	read += count;
 	*ppos += read;
@@ -159,6 +159,38 @@ static int mmap_mem(struct file * file, struct vm_area_struct * vma)
 	file->f_count++;
 	return 0;
 }
+
+/*
+ * On certain architectures a non-cached memmap is very useful.
+ */
+#if defined(__mc68000__) || defined(__powerpc__)
+static int mmap_memnc(struct file * file, struct vm_area_struct * vma)
+{
+	unsigned long offset = vma->vm_offset;
+
+	if (offset & ~PAGE_MASK)
+		return -ENXIO;
+#if defined(__mc68000__)
+	if (CPU_IS_020_OR_030)
+		pgprot_val(vma->vm_page_prot) |= _PAGE_NOCACHE030;
+	if (CPU_IS_040_OR_060) {
+		pgprot_val(vma->vm_page_prot) &= _CACHEMASK040;
+		/* Use no-cache mode, serialized */
+		pgprot_val(vma->vm_page_prot) |= _PAGE_NOCACHE_S;
+	}
+#elif defined(__powerpc__)
+	pgprot_val(vma->vm_page_prot) |= _PAGE_NO_CACHE|_PAGE_GUARDED;
+#else
+	/* What do we have to do here?? */
+#endif
+	if (remap_page_range(vma->vm_start, offset, vma->vm_end-vma->vm_start,
+			     vma->vm_page_prot))
+		return -EAGAIN;
+	vma->vm_file = file;
+	file->f_count++;
+	return 0;
+}
+#endif
 
 /*
  * This function reads the *virtual* memory as seen by the kernel.
@@ -416,6 +448,21 @@ static struct file_operations mem_fops = {
 	NULL		/* fsync */
 };
 
+#if defined(__mc68000__) || defined(__powerpc__)
+static struct file_operations memnc_fops = {
+	NULL,
+	NULL,
+	NULL,
+	NULL,		/* mem_readdir */
+	NULL,		/* mem_poll */
+	NULL,		/* mem_ioctl */
+	mmap_memnc,
+	NULL,		/* no special open code */
+	NULL,		/* no special release code */
+	NULL		/* fsync */
+};
+#endif
+
 static struct file_operations kmem_fops = {
 	memory_lseek,
 	read_kmem,
@@ -508,6 +555,11 @@ static int memory_open(struct inode * inode, struct file * filp)
 		case 9:
 			filp->f_op = &urandom_fops;
 			break;
+#if defined(__mc68000__) || defined(__powerpc__)
+		case 10:
+			filp->f_op = &memnc_fops;
+			break;
+#endif
 		default:
 			return -ENXIO;
 	}
@@ -538,6 +590,9 @@ __initfunc(int chr_dev_init(void))
 	fbmem_init();
 #endif
 	tty_init();
+#if defined (CONFIG_MAC)
+	nubus_init();
+#endif
 #ifdef CONFIG_PRINTER
 	lp_init();
 #endif

@@ -193,6 +193,10 @@ __initfunc(int lp_internal_init(void))
       tab.type = LP_ATARI;
     }
 #endif
+#ifdef CONFIG_MAC
+    if (MACH_IS_MAC)
+    	return -ENODEV;
+#endif
 
   if ((minor = register_parallel(&tab, minor)) < 0) {
     printk("builtin lp init: cant get a minor\n");

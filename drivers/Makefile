@@ -9,7 +9,7 @@
 
 SUB_DIRS     := block char net misc sound #streams
 MOD_SUB_DIRS := $(SUB_DIRS) sbus
-ALL_SUB_DIRS := $(SUB_DIRS) pci scsi sbus cdrom isdn pnp macintosh video fc4
+ALL_SUB_DIRS := $(SUB_DIRS) pci scsi sbus sound cdrom isdn pnp macintosh video fc4
 
 ifdef CONFIG_PCI
 SUB_DIRS += pci
@@ -17,6 +17,10 @@ endif
 
 ifdef CONFIG_SBUS
 SUB_DIRS += sbus
+endif
+
+ifdef CONFIG_NUBUS
+SUB_DIRS += nubus
 endif
 
 ifdef CONFIG_VT

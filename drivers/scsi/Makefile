@@ -115,6 +115,14 @@ else
     endif
 endif
 
+ifeq ($(CONFIG_MVME16x_SCSI),y)
+L_OBJS += mvme16x.o 53c7xx.o
+else
+  ifeq ($(CONFIG_MVME16x_SCSI),m)
+  M_OBJS += mvme16x.o 53c7xx.o
+  endif
+endif
+
 ifeq ($(CONFIG_A4000T_SCSI),y)
 L_OBJS += amiga7xx.o 53c7xx.o
 else

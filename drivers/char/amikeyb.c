@@ -341,3 +341,8 @@ int amiga_kbdrate( struct kbd_repeat *k )
     
     return( 0 );
 }
+
+/* for "kbd-reset" cmdline param */
+__initfunc(void kbd_reset_setup(char *str, int *ints))
+{
+}
