@@ -16,10 +16,6 @@
  * should be easier.
  */
 
-/*
- * IRQ's are in fact implemented a bit like signal handlers for the kernel.
- * Naturally it's not a 1:1 relation, but there are similarities.
- */
 
 #include <linux/ptrace.h>
 #include <linux/errno.h>
@@ -31,6 +27,7 @@
 #include <linux/timex.h>
 #include <linux/config.h>
 #include <linux/init.h>
+#include <linux/malloc.h>
 
 #include <asm/system.h>
 #include <asm/io.h>
@@ -76,11 +73,14 @@ void prep_mask_and_ack_irq(int irq_nr)
 		inb(0xA1);	/* DUMMY */
 		outb(cached_A1,0xA1);
 		outb(0x62,0x20);	/* Specific EOI to cascade */
-		outb(0x20,0xA0);
+		/*outb(0x20,0xA0);*/
+		outb(0x60|(irq_nr-8), 0xA0); /* specific eoi */
 	} else {
 		inb(0x21);	/* DUMMY */
 		outb(cached_21,0x21);
-		outb(0x20,0x20);
+		/*outb(0x20,0x20);*/
+		outb(0x60|irq_nr,0x20); /* specific eoi */
+		  
 	}
 	spin_unlock(&irq_controller_lock);
 }
@@ -180,68 +180,53 @@ asmlinkage void do_IRQ(struct pt_regs *regs)
 	unsigned long bits;
 	struct irqaction *action;
 	int cpu = smp_processor_id();
+	int status;
 
 	hardirq_enter(cpu);
 
-#ifdef CONFIG_PMAC
-	bits = ld_le32(IRQ_FLAG) | lost_interrupts;
-	lost_interrupts = 0;
-
-	for (irq = NR_IRQS - 1; irq >= 0; --irq)
-		if (bits & (1U << irq))
-			break;
-#else /* CONFIG_PMAC */
+	if ( _machine == _MACH_Pmac )
+	{
+		bits = ld_le32(IRQ_FLAG) | lost_interrupts;
+		lost_interrupts = 0;
+	}
+	else /* prep */
+	{
 #if 1
-	if ( lost_interrupts )
-	{
-		irq = ffz(~lost_interrupts);
-		lost_interrupts &= ~irq;
-		goto retry;
-	}
-	outb(0x0C, 0x20);
-	irq = inb(0x20) & 7;
-	if (irq == 2)
-	{
+		outb(0x0C, 0x20);
+		irq = inb(0x20) & 7;
+		if (irq == 2)
+		{
 retry_cascade:
-		outb(0x0C, 0xA0);
-		irq = inb(0xA0);
-		/* if no intr left */
-		if ( !(irq & 128 ) )
-			goto out;
-		irq = (irq&7) + 8;
-	}
-	bits = 1UL << irq;
-retry:
+			outb(0x0C, 0xA0);
+			irq = inb(0xA0);
+			/* if no intr left */
+			if ( !(irq & 128 ) )
+				goto out;
+			irq = (irq&7) + 8;
+		}
+		bits = 1UL << irq;
 #else
-	/* get the irr from the intr controller */
-	outb(0x0A, 0x20);
-	bits = inb(0x20);
-	/* handle cascade */
-	if ( bits  )
-	{
-		bits &= 4;
-		outb(0x0A, 0xA0);
-		bits = inb(0xA0)<<8;
+		/*
+		 * get the isr from the intr controller since
+		 * the bit in the irr has been cleared
+		 */
+		outb(0x0a, 0x20);
+		bits = inb(0x20)&0xff;
+		/* handle cascade */
+		if ( bits & 4 )
+		{
+			bits &= ~4UL;
+			outb(0x0a, 0xA0);
+			bits |= inb(0xA0)<<8;
+		}
+		/* ignore masked irqs */
+		bits &= ~cached_irq_mask;
+#endif
 	}
-	/* get lost interrupts */
-	bits |= lost_interrupts;
-	/* save intrs that are masked out */
-	lost_interrupts = bits & cached_irq_mask;
-	/* get rid of intrs being masked */
-	bits &= ~cached_irq_mask;
-        /* non-specifc eoi */
-	outb(0x20,0x20);
-	if ( bits & 0xff00 )
-		outb(0x20,0xA0);
-
-	printk("bits %04X lost %04X mask %04x\n",
-	       bits, lost_interrupts,cached_irq_mask);
-
+	
 	for (irq = NR_IRQS - 1; irq >= 0; --irq)
 		if (bits & (1U << irq))
 			break;
-#endif
-#endif	/* CONFIG_PMAC */
 
 	if (irq < 0) {
 		printk("Bogus interrupt from PC = %lx\n", regs->nip);
@@ -250,12 +235,17 @@ retry:
 
 	mask_and_ack_irq(irq);
 
-	action = irq + irq_action;
+	status = 0;
+	action = irq_action + irq;
 	kstat.interrupts[irq]++;
-	if (action->handler) {
+	if ( action )
+	{
 		if (!(action->flags & SA_INTERRUPT))
 			__sti();
+		status |= action->flags;
 		action->handler(irq, action->dev_id, regs);
+		/*if (status & SA_SAMPLE_RANDOM)
+			add_interrupt_randomness(irq);*/
 		__cli(); /* in case the handler turned them on */
 		spin_lock(&irq_controller_lock);
 		unmask_irq(irq);
@@ -263,7 +253,7 @@ retry:
 	} else {
 		disable_irq( irq );
 	}
-
+	
 	/* make sure we don't miss any cascade intrs due to eoi-ing irq 2 */
 	if ( (_machine != _MACH_Pmac)/*prep*/ && (irq > 7) )
 		goto retry_cascade;
@@ -301,7 +291,6 @@ int request_irq(unsigned int irq, void (*handler)(int, void *, struct pt_regs *)
 	restore_flags(flags);
 	return 0;
 }
-
 void free_irq(unsigned int irq, void *dev_id)
 {
 	struct irqaction * action = irq + irq_action;
@@ -358,7 +347,7 @@ __initfunc(void init_IRQ(void))
 	{
 		mask_and_ack_irq = prep_mask_and_ack_irq;
 		set_irq_mask = prep_set_irq_mask;
-
+		
 		/* init master interrupt controller */
 		outb(0x11, 0x20); /* Start init sequence */
 		outb(0x40, 0x21); /* Vector base */
@@ -407,8 +396,8 @@ __initfunc(void init_IRQ(void))
 		}
 		outb(cached_A1, 0xA1);
 		outb(cached_21, 0x21);
-		if (request_irq(2, no_action, SA_INTERRUPT, "cascade", NULL))
-			printk("Unable to get IRQ2 for cascade\n");
+		if (request_irq(2, no_action, SA_INTERRUPT, "cascade", NULL) != 0)
+			panic("Could not allocate cascade IRQ!");
 		enable_irq(2);  /* Enable cascade interrupt */
 
 		route_pci_interrupts();

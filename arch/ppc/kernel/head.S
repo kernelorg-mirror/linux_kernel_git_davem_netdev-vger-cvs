@@ -812,14 +812,12 @@ start_here:
 	bne	3f			/* don't invalidate the D-cache */
 	ori	r8,r8,HID0_DCI		/* unless it wasn't enabled */
 3:
-#if 0
 	/* I haven't tested this yet so it's off now - Cort */
 	/* turn on dpm for 603 */
 	cmpi	0,r9,3
 	bne	10f
-	ori	r7,r7,HID0_DPM
+	oris	r7,r7,HID0_DPM@l
 10:	
-#endif
 	sync
 	mtspr	HID0,r8			/* enable and invalidate caches */
 	sync

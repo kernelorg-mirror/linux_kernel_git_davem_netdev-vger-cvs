@@ -632,7 +632,11 @@ BAT BAT2 =
     0x00000000>>17,		/* brpn */
     0,			/* w */
     0,			/* i */
+#ifdef __SMP__    
     1,			/* m */
+#else    
+    0,			/* m */
+#endif    
     0,			/* g */
     BPP_RW			/* pp */
   }
