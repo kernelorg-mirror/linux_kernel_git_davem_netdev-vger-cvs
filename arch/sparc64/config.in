@@ -1,4 +1,4 @@
-# $Id: config.in,v 1.125 2000-10-10 01:05:53 davem Exp $
+# $Id: config.in,v 1.126 2000-10-18 18:03:23 davem Exp $
 # For a description of the syntax of this configuration file,
 # see the Configure script.
 #
@@ -276,6 +276,7 @@ if [ "$CONFIG_NET" = "y" ]; then
 	    bool '  Omit support for old Tigon I based AceNICs' CONFIG_ACENIC_OMIT_TIGON_I
 	  fi
 	  tristate 'SysKonnect SK-98xx support' CONFIG_SK98LIN
+	  tristate 'Sun GEM support' CONFIG_SUNGEM
       fi
       tristate 'MyriCOM Gigabit Ethernet support' CONFIG_MYRI_SBUS
       endmenu
