@@ -1,5 +1,5 @@
 /*
- *  $Id: ipconfig.c,v 1.27 2000-02-21 15:51:41 davem Exp $
+ *  $Id: ipconfig.c,v 1.28 2000-04-13 00:55:54 davem Exp $
  *
  *  Automatic Configuration of IP -- use BOOTP or RARP or user-supplied
  *  information to configure own IP address and routes.
@@ -986,7 +986,7 @@ static int __init ip_auto_config_setup(char *addrs)
 		num++;
 	}
 
-	return 0;
+	return 1;
 }
 
 static int __init nfsaddrs_config_setup(char *addrs)
