@@ -1,4 +1,4 @@
-/* $Id: sbus.c,v 1.74 1998-11-29 15:49:26 davem Exp $
+/* $Id: sbus.c,v 1.75 1998-12-02 02:47:13 davem Exp $
  * sbus.c:  SBus support routines.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -261,6 +261,11 @@ __initfunc(void sbus_init(void))
 			if (!pcibios_present()) {	
 				prom_printf("Neither SBUS nor PCI found.\n");
 				prom_halt();
+			} else {
+#ifdef __sparc_v9__
+				extern void firetruck_init(void);
+				firetruck_init();
+#endif
 			}
 			return;
 #else
@@ -415,6 +420,13 @@ __initfunc(void sbus_init(void))
 		sun4d_init_sbi_irq();
 	}
 	
+#ifdef __sparc_v9__
+	if (sparc_cpu_model == sun4u) {
+		extern void firetruck_init(void);
+
+		firetruck_init();
+	}
+#endif
 #ifdef CONFIG_SUN_OPENPROMIO
 	openprom_init();
 #endif

@@ -1,4 +1,4 @@
-/* $Id: irq.c,v 1.68 1998-11-23 09:25:44 davem Exp $
+/* $Id: irq.c,v 1.69 1998-12-02 02:46:10 davem Exp $
  * irq.c: UltraSparc IRQ handling/init/registry.
  *
  * Copyright (C) 1997  David S. Miller  (davem@caip.rutgers.edu)
@@ -821,9 +821,6 @@ void handler_irq(int irq, struct pt_regs *regs)
 	struct ino_bucket *bucket = NULL;
 	struct irqaction *action, *act;
 	int cpu = smp_processor_id();
-#ifdef __SMP__
-	int mid = __cpu_logical_map[cpu];
-#endif
 
 #ifndef __SMP__
 	/*
@@ -844,10 +841,6 @@ void handler_irq(int irq, struct pt_regs *regs)
 		do {
 			if(act->flags & SA_IMAP_MASKED) {
 				bucket = (struct ino_bucket *)act->mask;
-#ifdef __SMP__
-				if(bucket->cpu != mid)
-					continue;
-#endif
 				if(!(ivector_to_mask[bucket->ino] & 0x80000000))
 					continue;
 			}
@@ -857,10 +850,6 @@ void handler_irq(int irq, struct pt_regs *regs)
 		do {
 			if(act->flags & SA_IMAP_MASKED) {
 				bucket = (struct ino_bucket *)act->mask;
-#ifdef __SMP__
-				if(bucket->cpu != mid)
-					continue;
-#endif
 				if(!(ivector_to_mask[bucket->ino] & 0x80000000))
 					continue;
 				ivector_to_mask[bucket->ino] &= ~(0x80000000);
