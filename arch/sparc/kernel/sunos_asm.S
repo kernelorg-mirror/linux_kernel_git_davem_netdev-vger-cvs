@@ -19,30 +19,45 @@
 C_LABEL(sunos_getpid):
 	call	C_LABEL(sys_getppid)
 	nop	
+
+	mov	%o0, %l7
+
 	call	C_LABEL(sys_getpid)
-	mov	%o0, %l0
+	nop
+
+	mov	%l7, %o1
 	b	scall_store_args
-	mov	%l0, %o1
+	nop
 
 	/* SunOS getuid() returns uid in %o0 and euid in %o1 */
 	.globl	C_LABEL(sunos_getuid)
 C_LABEL(sunos_getuid):
 	call	C_LABEL(sys_geteuid)
 	nop
+
+	mov	%o0, %l7
+
 	call	C_LABEL(sys_getuid)
-	mov	%o0, %l0
+	nop
+
+	mov	%l7, %o1
 	b	scall_store_args
-	mov	%l0, %o1
+	nop
 
 	/* SunOS getgid() returns gid in %o0 and egid in %o1 */
 	.globl	C_LABEL(sunos_getgid)
 C_LABEL(sunos_getgid):
 	call	C_LABEL(sys_getegid)
 	nop
+
+	mov	%o0, %l7
+
 	call	C_LABEL(sys_getgid)
-	mov	%o0, %l0
+	nop
+
+	mov	%l7, %o1
 	b	scall_store_args
-	mov	%l0, %o1
+	nop
 
 	/* SunOS's execv() call only specifies the argv argument, the
 	 * environment settings are the same as the calling processes.

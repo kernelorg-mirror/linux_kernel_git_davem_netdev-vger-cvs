@@ -11,6 +11,7 @@
 
 #include <asm/head.h>
 #include <asm/asi.h>
+#include <asm/kgdb.h>
 #include <asm/contregs.h>
 #include <asm/ptrace.h>
 #include <asm/psr.h>
@@ -30,7 +31,7 @@
 #define SAVE_ALL \
 	sethi	%hi(trap_setup), %l4; \
 	jmpl	%l4 + %lo(trap_setup), %l6; \
-	nop; \
+	nop;
 
 /* All traps low-level code here must end with this macro.
  * For SMP configurations the ret_trap_entry routine will
@@ -41,9 +42,10 @@
 	b	ret_trap_entry; \
 	nop;
 
-/* First, KGDB low level things.  This is almost verbatim
- * from the sparc-stub.c asm() statement in the gdb
- * distribution, placed here for convenience.
+/* First, KGDB low level things.  This is a rewrite
+ * of the routines found in the sparc-stub.c asm() statement
+ * from the gdb distribution.  This is also dual-purpose
+ * as a software trap for userlevel programs.
  */
 	.reserve	trapstack, 1000 * 4, "bss", 8
 
@@ -55,6 +57,12 @@ in_trap_handler:
 
 	.text
 	.align	4
+
+	.globl	C_LABEL(software_trap)
+C_LABEL(software_trap):
+	SAVE_ALL
+
+
 
 ! This function is called when any SPARC trap (except window overflow or
 ! underflow) occurs.  It makes sure that the invalid register window is still
@@ -84,22 +92,18 @@ C_LABEL(trap_low):
 ! work with certain V7 Sparc chips.
 
 	sethi	%hi(C_LABEL(nwindowsm1)), %g1
-	mov	0x1, %l4
 	ld	[%g1 + %lo(C_LABEL(nwindowsm1))], %g1
+	mov	0x1, %l4
 	sll	%l4, %g1, %g1		! %g1 is now most significant %wim bit
-	wr	%g0, 0x0, %wim		! Clear wim so that subsequent save
+	wr	%g0, 0x0, %wim		! Clear wim for the subsequent save
 	WRITE_PAUSE
 
 good_wim:
 	save	%g0, %g0, %g0		! Slip into next window
-
 	wr	%g1, 0x0, %wim		! Install the new wim
 	WRITE_PAUSE
-
 	STORE_WINDOW(sp)
-
 	restore	%g0, %g0, %g0		! Go back to trap window.
-
 	mov	%l4, %g1		! Restore %g1
 
 window_fine:
@@ -117,79 +121,39 @@ recursive_trap:
  					! + hidden arg + arg spill
 					! + doubleword alignment
 					! + registers[72] local var
-
-	std	%g0, [%sp + (24 + 0) * 4] ! registers[Gx]
-	std	%g2, [%sp + (24 + 2) * 4]
-	std	%g4, [%sp + (24 + 4) * 4]
-	std	%g6, [%sp + (24 + 6) * 4]
-
-	std	%i0, [%sp + (24 + 8) * 4] ! registers[Ox]
-	std	%i2, [%sp + (24 + 10) * 4]
-	std	%i4, [%sp + (24 + 12) * 4]
-	std	%i6, [%sp + (24 + 14) * 4]
+	SAVE_KGDB_GLOBALS(sp)
+	SAVE_KGDB_INS(sp)
 
 #if 0 /* Not yet... have to write the support code in sparc-stub.c first */
 	andcc	%l0, PSR_EF, %g0
 	be	fp_nogood
 	nop
 
-	std	%f0, [%sp + (24 + 16) * 4] ! registers[fx]
-	std	%f2, [%sp + (24 + 18) * 4]
-	std	%f4, [%sp + (24 + 20) * 4]
-	std	%f6, [%sp + (24 + 22) * 4]
-	std	%f8, [%sp + (24 + 24) * 4]
-	std	%f10, [%sp + (24 + 26) * 4]
-	std	%f12, [%sp + (24 + 28) * 4]
-	std	%f14, [%sp + (24 + 30) * 4]
-	std	%f16, [%sp + (24 + 32) * 4]
-	std	%f18, [%sp + (24 + 34) * 4]
-	std	%f20, [%sp + (24 + 36) * 4]
-	std	%f22, [%sp + (24 + 38) * 4]
-	std	%f24, [%sp + (24 + 40) * 4]
-	std	%f26, [%sp + (24 + 42) * 4]
-	std	%f28, [%sp + (24 + 44) * 4]
-	std	%f30, [%sp + (24 + 46) * 4]
+	SAVE_KGDB_FPREGS(sp)
 fp_nogood:
 #endif
 
 	rd	%y, %l4
 	rd	%tbr, %l5
-	st	%l4, [%sp + (24 + 64) * 4] ! Y
-	st	%l0, [%sp + (24 + 65) * 4] ! PSR
-	st	%l3, [%sp + (24 + 66) * 4] ! WIM
-	st	%l5, [%sp + (24 + 67) * 4] ! TBR
-	st	%l1, [%sp + (24 + 68) * 4] ! PC
-	st	%l2, [%sp + (24 + 69) * 4] ! NPC
-
-					! CPSR and FPSR not impl
-
+	SAVE_KGDB_SREGS(sp, l4, l0, l3, l5, l1, l2)
+	/* CPSR and FPSR not impl. */
 	or	%l0, (PSR_PIL | PSR_ET), %l4
 	wr	%l4, 0x0, %psr		! Turn on traps, disable interrupts
+	WRITE_PAUSE
 
 	call	C_LABEL(handle_exception)
-	add	%sp, 24 * 4, %o0	! Pass address of registers
+	add	%sp, STACKFRAME_SZ, %o0	! Pass address of registers
 
 ! Reload all of the registers that arent on the stack
 
-	ld	[%sp + (24 + 1) * 4], %g1 ! registers[Gx]
-	ldd	[%sp + (24 + 2) * 4], %g2
-	ldd	[%sp + (24 + 4) * 4], %g4
-	ldd	[%sp + (24 + 6) * 4], %g6
-
-	ldd	[%sp + (24 + 8) * 4], %i0 ! registers[Ox]
-	ldd	[%sp + (24 + 10) * 4], %i2
-	ldd	[%sp + (24 + 12) * 4], %i4
-	ldd	[%sp + (24 + 14) * 4], %i6
-
-	ldd	[%sp + (24 + 64) * 4], %l0 ! Y & PSR
-	ldd	[%sp + (24 + 68) * 4], %l2 ! PC & NPC
-
+	LOAD_KGDB_GLOBALS(sp)
+	LOAD_KGDB_INS(sp)
+	LOAD_KGDB_SREGS(sp, l0, l2)
 	restore	%g0, %g0, %g0		! Ensure that previous window is valid
 	save	%g0, %g0, %g0		!  by causing a window_underflow trap
-
 	wr	%l0, 0x0, %y
 	wr	%l1, 0x0, %psr		! Make sure that traps are disabled
-					! for rett
+	WRITE_PAUSE			! for rett
 
 	sethi	%hi(in_trap_handler), %l4
 	ld	[%lo(in_trap_handler) + %l4], %l5
@@ -844,18 +808,22 @@ undo_switch_stack:
 	.align	4
 	.globl	C_LABEL(sys_execve)
 C_LABEL(sys_execve):
-	call	C_LABEL(sparc_execve)
 	add	%sp, STACKFRAME_SZ, %o0		! pt_regs *regs arg
-	b	C_LABEL(ret_sys_call)
+	call	C_LABEL(sparc_execve)
+	nop
+
+	b	scall_store_args
 	nop
 
 	/* Easiest to do this here also. */
 	.align	4
 	.globl	C_LABEL(sys_sigreturn)
 C_LABEL(sys_sigreturn):
-	call	C_LABEL(do_sigreturn)
 	add	%sp, STACKFRAME_SZ, %o0
-	b	C_LABEL(ret_sys_call)
+	call	C_LABEL(do_sigreturn)
+	nop
+
+	b	scall_store_args
 	nop
 
 /* Better to do sys_fork here for simplicity.  Take note that when we are
@@ -882,7 +850,6 @@ C_LABEL(sys_fork):
 	restore
 
 	/* Load up pt_regs arg to do_fork before we change %sp */
-	add	%sp, STACKFRAME_SZ, %o2	/* arg3: pt_regs ptr */
 
 	/* Build up fake switch stack... */
 	or	%g0, %g0, %g3	/* Catch nasty bugs... */
@@ -892,14 +859,17 @@ C_LABEL(sys_fork):
 	jmpl	%g6 + %lo(do_switch_stack), %g7
 	rd	%wim, %g5
 	
-	/* Ugh, magic numbers go away ;-( */
-	mov	0x114, %o0	/* arg1: (COPYVM | SIGCHLD) */
+	/* Ugh, magic numbers go away... */
+	mov	0x114, %o0				/* arg1: (COPYVM | SIGCHLD) */
+	mov	%fp, %o1				/* arg2: User Stack Ptr     */
+	add	%sp, (STACKFRAME_SZ + SWSTACK_SZ), %o2	/* arg3: pt_regs ptr        */
 	call	C_LABEL(do_fork)
-	mov	%fp, %o1	/* arg2: User Stack Ptr */
+	nop
 
 	/* Destroy parents fake switch stack and return... */
-	b	C_LABEL(ret_sys_call)
 	add	%sp, SWSTACK_SZ, %sp
+	b	C_LABEL(ret_sys_call)
+	nop
 
 	/* All system calls enter here... */
 	.align	4
@@ -912,28 +882,29 @@ linux_sparc_syscall:
 	rd	%wim, %l3
 	SAVE_ALL
 
+	wr	%l0, PSR_ET, %psr	/* Turn on traps + interrupts */
+	WRITE_PAUSE
+
 	/* SAVE_ALL may have blown away %g1, reload it. */
 	ld	[%sp + STACKFRAME_SZ + PT_G1], %g1
 	cmp	%g1, NR_SYSCALLS
 	bleu,a	1f
-	sll	%g1, 0x2, %o0
+	sll	%g1, 0x2, %g1
 
-	set	-ENOSYS, %g1		/* ENOSYS */
+	set	-ENOSYS, %g1
 	b	C_LABEL(ret_sys_call)
 	st	%g1, [%sp + STACKFRAME_SZ + PT_I0]
 
 1:
 	/* Syscall table ptr is in %l7. */
-	ld	[%l7 + %o0], %l6	! load up ptr to syscall handler
-
-	wr	%l0, PSR_ET, %psr	/* Turn on traps + interrupts */
-	WRITE_PAUSE
+	ld	[%l7 + %g1], %l6	! load up ptr to syscall handler
 
 	/* Pt_regs is your friend... Make the syscall... */
 	ldd	[%sp + STACKFRAME_SZ + PT_I0], %o0
 	ldd	[%sp + STACKFRAME_SZ + PT_I2], %o2
-	call	%l6
 	ldd	[%sp + STACKFRAME_SZ + PT_I4], %o4
+	call	%l6
+	nop
 
 	/* Store return value(s). */
 	.globl	scall_store_args
@@ -942,9 +913,8 @@ scall_store_args:
 
 	.globl	C_LABEL(ret_sys_call)  /* exported for copy_process() */
 C_LABEL(ret_sys_call):	 /* Child of a fork returns here */
-
 	ld	[%sp + STACKFRAME_SZ + PT_I0], %o0
-	sethi	%hi(PSR_C), %l6
+	set	PSR_C, %l6
 	tst	%o0
 	bneg	1f
 	ld	[%sp + STACKFRAME_SZ + PT_PSR], %l5
@@ -969,10 +939,35 @@ C_LABEL(ret_sys_call):	 /* Child of a fork returns here */
 	 * Advance the pc and npc past the trap instruction, the copy_process()
 	 * code for fork() depends on this being done right before trap return.
 	 */
+2:
 	ld	[%sp + STACKFRAME_SZ + PT_NPC], %l1	/* pc  = npc   */
 	add	%l1, 0x4, %l2				/* npc = npc+4 */
 	st	%l1, [%sp + STACKFRAME_SZ + PT_PC]
 	st	%l2, [%sp + STACKFRAME_SZ + PT_NPC]
 	RESTORE_ALL
+
+	.globl	C_LABEL(flush_user_windows)
+C_LABEL(flush_user_windows):
+	sethi	%hi(C_LABEL(current)), %g1
+	ld	[%g1 + %lo(C_LABEL(current))], %g2
+	ld	[%g2 + THREAD_UMASK], %g1
+	orcc	%g0, %g1, %g0
+	be	3f
+	mov	0, %g3
+1:
+	save	%sp, -REGWIN_SZ, %sp
+	sethi	%hi(C_LABEL(current)), %g1
+	ld	[%g1 + %lo(C_LABEL(current))], %g2
+	ld	[%g2 + THREAD_UMASK], %g1
+	orcc	%g0, %g1, %g0
+	bne	1b
+	add	%g3, 1, %g3
+2:
+	subcc	%g3, 1, %g3
+	bne	2b
+	restore
+3:
+	jmp	%o7 + 0x8
+	nop
 
 /* End of entry.S */

@@ -53,9 +53,7 @@ struct thread_struct {
 	 * the following to something more appropriate.
 	 */
 #define NUM_SPARCWINS 8
-	/* When user %sp is bogus, win goes here */
 	struct reg_window reg_window[NUM_SPARCWINS];
-	/* one %sp for each rw buf entry */
 	unsigned long rwbuf_stkptrs[NUM_SPARCWINS];
 	unsigned long pgd_ptr;
 	int context;                  /* The context allocated to this thread */
@@ -66,7 +64,7 @@ struct thread_struct {
 	int window_test_success;
 };
 
-#define INIT_MMAP { &init_task, (PAGE_OFFSET), (0xff000000UL), \
+#define INIT_MMAP { &init_task, (0xf0000000UL), (0xffffffffUL), \
 		    __pgprot(0x0) , VM_READ | VM_WRITE | VM_EXEC }
 
 #define INIT_TSS  { \

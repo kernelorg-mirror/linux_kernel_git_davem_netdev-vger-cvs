@@ -160,12 +160,12 @@ sbus_init(unsigned long memory_start, unsigned long memory_end)
 
 	/* Loop until we find no more SBUS's */
 	while(this_sbus) {
-		prom_printf("sbus%d: ", num_sbus);
+		printk("sbus%d: ", num_sbus);
 		sbus_clock = prom_getint(this_sbus, "clock-frequency");
 		if(sbus_clock==-1) sbus_clock = (25*1000*1000);
-		prom_printf("Clock %d.%d MHz\n", (int) ((sbus_clock/1000)/1000),
-			    (int) (((sbus_clock/1000)%1000 != 0) ? 
-				   (((sbus_clock/1000)%1000) + 1000) : 0));
+		printk("Clock %d.%d MHz\n", (int) ((sbus_clock/1000)/1000),
+		       (int) (((sbus_clock/1000)%1000 != 0) ? 
+			      (((sbus_clock/1000)%1000) + 1000) : 0));
 
 		prom_getstring(this_sbus, "name", lbuf, sizeof(lbuf));
 		sbus->prom_node = this_sbus;

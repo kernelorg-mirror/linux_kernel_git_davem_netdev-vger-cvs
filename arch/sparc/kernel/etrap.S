@@ -1,5 +1,5 @@
-/* twclean.S: Sparc trap window preparation for entry into the
- *            Linux kernel.
+/* etrap.S: Sparc trap window preparation for entry into the
+ *          Linux kernel.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  */
@@ -114,8 +114,7 @@ trap_setup_kernel_spill:
 	 * 7) Restore
 	 * 8) Return to caller
 	 */
-	sethi	%hi(C_LABEL(current)), %curptr
-	ld	[%curptr + %lo(C_LABEL(current))], %curptr
+	LOAD_CURRENT(curptr)
 	ld	[%curptr + THREAD_UMASK], %g2
 	orcc	%g0, %g2, %g0
 	bne	trap_setup_user_spill	! there are some user windows, yuck
@@ -244,18 +243,15 @@ tsetup_patch6:	and	%g2, 0xff, %g2		! patched on 7win Sparcs
 	 * routine.
 	 */
 	.globl	C_LABEL(tsetup_mmu_patchme)
-C_LABEL(tsetup_mmu_patchme):
-	b	C_LABEL(tsetup_sun4c_stackchk)
-	andcc	%sp, 0x7, %g0		! first test
+C_LABEL(tsetup_mmu_patchme):	b	C_LABEL(tsetup_sun4c_stackchk)
+				andcc	%sp, 0x7, %g0
 
 trap_setup_user_stack_is_bolixed:
 	/* From user/kernel into invalid window w/bad user
 	 * stack. Save bad user stack, and return to caller.
 	 */
 	SAVE_BOLIXED_USER_STACK(curptr, g3)
-
 	restore	%g0, %g0, %g0
-
 	mov	%t_kstack, %sp
 	jmpl	%t_retpc + 0x8, %g0
 	nop
@@ -265,7 +261,6 @@ trap_setup_good_ustack:
 
 trap_setup_finish_up:
 	restore %g0, %g0, %g0
-
 	mov	%t_kstack, %sp
 	jmpl	%t_retpc + 0x8, %g0
 	nop
@@ -320,7 +315,7 @@ tsetup_sun4c_twopages:
 	add	%glob_tmp, 0x1, %glob_tmp
 	andncc	%glob_tmp, 0x1, %g0
 	be	1f
-	add	%sp, REGWIN_SZ, %glob_tmp
+	add	%sp, 38, %glob_tmp
 
 	b	trap_setup_user_stack_is_bolixed
 	nop

@@ -144,11 +144,12 @@ asmlinkage void do_sparc_fault(struct pt_regs *regs, unsigned long tbr)
 	/* Now actually handle the fault.  Do kernel faults special,
 	 * because on the sun4c we could have faulted trying to read
 	 * the vma area of the task and without the following code
-	 * we'd fault recursively until all out stack is gone. ;-(
+	 * we'd fault recursively until all our stack is gone. ;-(
 	 */
-	if(!from_user && address > KERNBASE)
-		vma = find_vma(&init_task, address);
-	else
+	if(!from_user && address > KERNBASE) {
+		update_mmu_cache(0, address, __pte(0));
+		return;
+	} else
 		vma = find_vma(current, address);
 	if(!vma)
 		goto bad_area;

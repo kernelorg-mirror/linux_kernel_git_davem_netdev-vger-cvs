@@ -850,10 +850,6 @@ sun4c_continue_boot:
 		PATCH_INSN(rtrap_7win_patch4, rtrap_patch4)
 		PATCH_INSN(rtrap_7win_patch5, rtrap_patch5)
 
-		/* Patch for context switches... */
-		PATCH_INSN(switch_7win_patch1, switch_patch1)
-		PATCH_INSN(switch_7win_patch2, switch_patch2)
-
 2:		
 		sethi	%hi( C_LABEL(nwindows) ), %g4
 		st	%g3, [%g4 + %lo( C_LABEL(nwindows) )]	! store final value

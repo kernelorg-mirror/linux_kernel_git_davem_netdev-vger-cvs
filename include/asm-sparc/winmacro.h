@@ -33,6 +33,7 @@
 	ldd	[%reg + RW_I4], %i4; \
 	ldd	[%reg + RW_I6], %i6;
 
+/* Loading and storing struct pt_reg trap frames. */
 #define LOAD_PT_INS(base_reg) \
         ldd     [%base_reg + STACKFRAME_SZ + PT_I0], %i0; \
         ldd     [%base_reg + STACKFRAME_SZ + PT_I2], %i2; \
@@ -52,7 +53,7 @@
 #define LOAD_PT_PRIV(base_reg, pt_psr, pt_pc, pt_npc) \
         ld      [%base_reg + STACKFRAME_SZ + PT_PSR], %pt_psr; \
         ld      [%base_reg + STACKFRAME_SZ + PT_PC], %pt_pc; \
-        ld      [%base_reg + STACKFRAME_SZ + PT_NPC], %pt_npc; \
+        ld      [%base_reg + STACKFRAME_SZ + PT_NPC], %pt_npc;
 
 #define LOAD_PT_ALL(base_reg, pt_psr, pt_pc, pt_npc, scratch) \
         LOAD_PT_YREG(base_reg, scratch) \
@@ -74,13 +75,13 @@
 
 #define STORE_PT_YREG(base_reg, scratch) \
         rd      %y, %scratch; \
-        st      %scratch, [%base_reg + STACKFRAME_SZ + PT_Y]
+        st      %scratch, [%base_reg + STACKFRAME_SZ + PT_Y];
 
 #define STORE_PT_PRIV(base_reg, pt_psr, pt_pc, pt_npc, pt_wim) \
         st      %pt_psr, [%base_reg + STACKFRAME_SZ + PT_PSR]; \
         st      %pt_pc, [%base_reg + STACKFRAME_SZ + PT_PC]; \
         st      %pt_npc, [%base_reg + STACKFRAME_SZ + PT_NPC]; \
-        st      %pt_wim, [%base_reg + STACKFRAME_SZ + PT_WIM]; \
+        st      %pt_wim, [%base_reg + STACKFRAME_SZ + PT_WIM];
 
 #define STORE_PT_ALL(base_reg, reg_psr, reg_pc, reg_npc, reg_wim, g_scratch) \
         STORE_PT_PRIV(base_reg, reg_psr, reg_pc, reg_npc, reg_wim) \
@@ -104,20 +105,21 @@
 
 #define LOAD_CURRENT(dest_reg) \
         sethi    %hi(C_LABEL(current)), %dest_reg; \
-        ld       [%dest_reg + %lo(C_LABEL(current))], %dest_reg
+        ld       [%dest_reg + %lo(C_LABEL(current))], %dest_reg;
 
 /* XXX Window CWP trap debugging macro. XXX */
-#define ASSERT_CWP(new_psr, scratch1, scratch2)	\
+#define ASSERT_CWP(new_psr, scratch1, scratch2, failure_routine) \
 	rd	%psr, %scratch1;		\
 	and	%scratch1, PSR_CWP, %scratch1;	\
 	and	%new_psr, PSR_CWP, %scratch2;	\
 	cmp	%scratch1, %scratch2;		\
 	be	1f;				\
         rd      %psr, %scratch1;                \
-        or      %scratch1, PSR_ET, %scratch1;   \
-        wr      %scratch1, 0x0, %psr;           \
+        wr      %scratch1, PSR_ET, %psr;        \
         nop; nop; nop;                          \
-	t	1;				\
+        mov     %scratch1, %o1;                 \
+	call    failure_routine;                \
+        add     %sp, STACKFRAME_SZ, %o0;        \
 1:						\
 
 #endif /* !(_SPARC_WINMACRO_H) */

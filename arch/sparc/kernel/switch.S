@@ -4,9 +4,12 @@
  */
 
 #include <asm/head.h>
+#include <asm/asi.h>
+#include <asm/contregs.h>
 #include <asm/cprefix.h>
 #include <asm/psr.h>
 #include <asm/ptrace.h>
+#include <asm/winmacro.h>
 
 /* Context switch code.  I don't feel like playing around with
  * inline gcc-assembly to do this right (this may change some day),
@@ -19,27 +22,17 @@
  * First successful task switch 05/13/95 21:52:37
  *
  */
-	/* 7 WINDOW SPARC PATCH INSTRUCTIONS */
 	.align 4
-	.globl	switch_7win_patch1, switch_7win_patch2
-switch_7win_patch1:	srl	%g3, 0x7, %g5
-switch_7win_patch2:	and	%g3, 0x7f, %g3
-	/* END OF PATCH INSTRUCTIONS */
-
-	.align 4
-	.globl	C_LABEL(sparc_switch_to), switch_patch1, switch_patch2
+	.globl	C_LABEL(sparc_switch_to)
 C_LABEL(sparc_switch_to):
 	/* Globals are volatile across function calls, use them only
 	 * until we save the locals etc.
 	 */
 	mov	%o0, %g1		/* Save away new proc, used below */
-	rd	%psr, %g2
 
-	or	%g2, PSR_PIL, %g2
-	wr	%g2, 0x0, %psr		/* NO interrupts please... */
-	WRITE_PAUSE
-
-	/* Make sure all user windows are on the stack. */
+	/* Make sure all user/kernel windows are on the stack and
+	 * %wim is one window 'behind' us.
+	 */
 	.globl rnop7
 	save	%sp, -STACKFRAME_SZ, %sp
 	save	%sp, -STACKFRAME_SZ, %sp
@@ -58,15 +51,8 @@ rnop7:
 	restore	%g0, %g0, %g0
 	restore	%g0, %g0, %g0
 
-	/* Build switch stack.  But first turn off both traps
-	 * and interrupts so we can catch weird traps happening
-	 * in this fragile code.
-	 */
+	/* Build switch stack. */
 	rd	%psr, %g2
-	andn	%g2, (PSR_PIL | PSR_ET), %g3
-	wr	%g3, 0x0, %psr
-	WRITE_PAUSE
-
 	mov	%o7, %g3			! switch saved %pc
 	rd	%y, %g4				! switch saved %y
 	sethi	%hi(do_switch_stack), %g6
@@ -78,6 +64,9 @@ rnop7:
 	ld	[%g3 + %lo(C_LABEL(current))], %g3
 	st	%sp, [%g3 + THREAD_KSP]		! save the ksp
 
+	/* Disable traps, current %psr has PSR_ET set. */
+	wr	%g2, PSR_ET, %psr
+
 	/* Now it is safe to load up the new 'current'. */
 	sethi	%hi(C_LABEL(current)), %g6
 	st	%g1, [%g6 + %lo(C_LABEL(current))]
@@ -86,48 +75,56 @@ rnop7:
 	 * properly in 'current'.  Let it rip. Do the rest of the switch
 	 * stack stuff.
 	 */
-	ld	[%g1 + THREAD_KSP], %g4
-	mov	0x2, %g3
-	ld	[%g4 + STACKFRAME_SZ + SS_PSR], %g2
+	ld	[%g1 + THREAD_KSP], %g6
+	ldd	[%g6 + STACKFRAME_SZ + SS_PSR], %g2
+	ldd	[%g6 + STACKFRAME_SZ + SS_Y], %g4
 
-		/* Calculate new %wim such that the first restore
-		 * causes a window underflow to occur.  This
-		 * guarentees that the kernel sees a consistent set
-		 * of registers and that return to user mode happens
-		 * in the proper window.
-		 */
-		sll	%g3, %g2, %g3
-switch_patch1:	srl	%g3, 0x8, %g5
-		or	%g3, %g5, %g3
-switch_patch2:	and	%g3, 0xff, %g3
-
-		/* New kernel %wim */
-		wr	%g3, 0x0, %wim
-		WRITE_PAUSE
-
-	/* Just to put us in the right window for
-	 * reloading the switch stack.
-	 */
-	rd	%psr, %g3
-	and	%g2, PSR_CWP, %g2
-	andn	%g3, PSR_CWP, %g3
-	or	%g3, %g2, %g3
-	wr	%g3, 0x0, %psr
-	WRITE_PAUSE
-
-	sethi	%hi(undo_switch_stack), %g6
-	jmpl	%g6 + %lo(undo_switch_stack), %g7
-	mov	%g4, %sp
-
-	/* Load in the final kernel %psr with traps
+	/* Load in the new kernel %wim then the %psr with traps
 	 * enabled.
 	 */
-	wr	%g2, 0x0, %psr
+	wr	%g5, 0x0, %wim
 	WRITE_PAUSE
+
+	wr	%g2, PSR_ET, %psr	! into new cwp, traps off
+	WRITE_PAUSE
+
+	LOAD_WINDOW(g6)			! reload origional reg set
+	add	%g6, SWSTACK_SZ, %sp	! toss away switch stack
+	wr	%g4, 0x0, %y		! restore saved %y reg
+
+	/* New strategy, set new mmu context here, thus we
+	 * will need different switches for different mmu
+	 * types, oh well...  Here on the sun4c, we flush
+	 * the current context before switching to a new
+	 * one.
+	 */
+	ld	[%g1 + THREAD_CONTEXT], %g7
+	tst	%g7
+	bneg	1f			! swapper has 'any' context
+	nop
+
+	/* Move locals aside for a second, to flush the cache. */
+	mov	%l4, %g4
+	mov	%l6, %g5
+	mov	%l7, %g6
+	sethi	%hi(C_LABEL(sun4c_ctxflush)), %l6
+	ld	[%l6 + %lo(C_LABEL(sun4c_ctxflush))], %l6
+	jmpl	%l6, %l4
+	nop
+
+	/* Restore locals and change ctx register. */
+	mov	%g4, %l4
+	mov	%g5, %l6
+	mov	%g6, %l7
+	sethi	%hi(AC_CONTEXT), %g4
+	stba	%g7, [%g4] ASI_CONTROL
 
 	/* cross fingers, return %pc is in %g3 from
 	 * the switch stack unload.
 	 */
-	jmpl	%g3 + 0x8, %g0		! return %pc
-	wr	%g4, 0x0, %y		! restore saved %y reg
+1:
+	wr	%g2, 0x0, %psr		! traps on
+	WRITE_PAUSE
 
+	jmpl	%g3 + 0x8, %g0		! return %pc
+	nop

@@ -140,8 +140,7 @@ fwin_user_stack_is_bolixed:
 	/* Place a pt_regs frame on the kernel stack, save back
 	 * to the trap window and call c-code to deal with this.
 	 */
-	sethi	%hi(C_LABEL(current)), %l4
-	ld	[%l4 + %lo(C_LABEL(current))], %l4
+	LOAD_CURRENT(l4)
 	ld	[%l4 + TASK_KSTACK_PG], %l5
 	add	%l5, (PAGE_SIZE - TRACEREG_SZ - STACKFRAME_SZ), %l5
 
@@ -178,6 +177,7 @@ fwin_user_stack_is_bolixed:
 	st	%g5, [%twin_tmp1 + THREAD_UMASK]	! one live user window still
 	st	%g0, [%twin_tmp1 + THREAD_W_SAVED]	! no windows in the buffer
 
+	wr	%t_psr, 0x0, %psr
 	wr	%t_psr, PSR_ET, %psr			! enable traps
 	WRITE_PAUSE
 

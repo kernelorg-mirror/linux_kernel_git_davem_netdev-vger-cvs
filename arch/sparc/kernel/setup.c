@@ -153,7 +153,7 @@ extern void probe_vac(void);
 extern void get_idprom(void);
 extern unsigned int end_of_phys_memory;
 extern char cputypval;
-extern unsigned long start, end, bootup stack, bootup_kstack;
+extern unsigned long start, end, bootup_stack, bootup_kstack;
 
 
 char sparc_command_line[256];  /* Should be enough */
@@ -250,6 +250,9 @@ void setup_arch(char **cmdline_p,
 	init_task.kernel_stack_page = (unsigned long) &bootup_kstack;
 	bootup_kstack = STACK_MAGIC;
 	bootup_stack = STACK_MAGIC;
+
+	/* Since not all paging information is known at boot time. */
+	init_task.mm[0].mmap->vm_page_prot = PAGE_SHARED;
 
 	*memory_end_p = (end_of_phys_memory + PAGE_OFFSET);
 

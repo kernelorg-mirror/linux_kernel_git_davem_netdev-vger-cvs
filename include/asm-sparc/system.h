@@ -56,73 +56,76 @@ extern struct linux_romvec *romvec;
 
 /* When a context switch happens we must flush all user windows so that
  * the windows of the current process are flushed onto it's stack. This
- * way the windows are all clean for the next process.
+ * way the windows are all clean for the next process and the stack
+ * frames are up to date.
  */
-
-#define flush_user_windows() \
-do { __asm__ __volatile__( \
-			  "save %sp, -64, %sp\n\t" \
-			  "save %sp, -64, %sp\n\t" \
-			  "save %sp, -64, %sp\n\t" \
-			  "save %sp, -64, %sp\n\t" \
-			  "save %sp, -64, %sp\n\t" \
-			  "save %sp, -64, %sp\n\t" \
-			  "save %sp, -64, %sp\n\t" \
-			  "restore\n\t" \
-			  "restore\n\t" \
-			  "restore\n\t" \
-			  "restore\n\t" \
-			  "restore\n\t" \
-			  "restore\n\t" \
-			  "restore\n\t"); } while(0)
-
+extern void flush_user_windows(void);
 extern void sparc_switch_to(void *new_task);
-
 #define switch_to(p) do { \
 		          switch_to_context(p); \
                           sparc_switch_to(p); \
                      } while(0)
 
-/* Changing the PIL on the sparc is a bit hairy. I'll figure out some
- * more optimized way of doing this soon. This is bletcherous code.
- */
+/* Changing the IRQ level on the Sparc. */
+extern inline void setipl(int __new_ipl)
+{
+	__asm__ __volatile__("rd %%psr, %%g1\n\t"
+			     "andn %%g1, %1, %%g1\n\t"
+			     "sll %0, 8, %%g2\n\t"
+			     "and %%g2, %1, %%g2\n\t"
+			     "or %%g1, %%g2, %%g1\n\t"
+			     "wr %%g1, 0x0, %%psr\n\t"
+			     "nop; nop; nop\n\t" : :
+			     "r" (__new_ipl), "i" (PSR_PIL) :
+			     "g1", "g2");
+}
 
-#define swpipl(__new_ipl) \
-({ unsigned long psr, retval; \
-__asm__ __volatile__( \
-        "rd %%psr, %0\n\t" : "=&r" (psr)); \
-retval = (psr>>8) & 15; \
-psr = (psr & ~(PSR_PIL)); \
-psr |= ((__new_ipl << 8) & PSR_PIL); \
-__asm__ __volatile__( \
-	"wr  %0, 0x0, %%psr\n\t" \
-	"nop\n\t" \
-        "nop\n\t" \
-        "nop\n\t" \
-	: : "r" (psr)); \
-retval; })
+extern inline int getipl(void)
+{
+	int retval;
 
+	__asm__ __volatile__("rd %%psr, %0\n\t"
+			     "and %0, %1, %0\n\t"
+			     "srl %0, 8, %0\n\t" :
+			     "=r" (retval) :
+			     "i" (PSR_PIL));
+	return retval;
+}
+
+extern inline int swpipl(int __new_ipl)
+{
+	int retval;
+
+	__asm__ __volatile__("rd %%psr, %%g1\n\t"
+			     "srl %%g1, 8, %0\n\t"
+			     "and %0, 15, %0\n\t"
+			     "andn %%g1, %2, %%g1\n\t"
+			     "and %1, 15, %%g2\n\t"
+			     "sll %%g2, 8, %%g2\n\t"
+			     "or %%g1, %%g2, %%g1\n\t"
+			     "wr %%g1, 0x0, %%psr\n\t"
+			     "nop; nop; nop\n\t" :
+			     "=r" (retval) :
+			     "r" (__new_ipl), "i" (PSR_PIL) :
+			     "g1", "g2");
+	return retval;
+}
+
+#define cli()			setipl(15)  /* 15 = no int's except nmi's */
+#define sti()			setipl(0)   /* I'm scared */
+#define save_flags(flags)	do { flags = getipl(); } while (0)
+#define restore_flags(flags)	setipl(flags)
 #define mb()  __asm__ __volatile__ (""   : : :"memory")
-#define cli()			swpipl(15)  /* 15 = no int's except nmi's */
-#define sti()			swpipl(0)   /* I'm scared */
-#define save_flags(flags)	do { flags = swpipl(15); } while (0)
-#define restore_flags(flags)	swpipl(flags)
-
-#define iret() __asm__ __volatile__ ("jmp %%l1\n\t" \
-				     "rett %%l2\n\t": : :"memory")
-
 #define nop() __asm__ __volatile__ ("nop");
 
 extern inline unsigned long xchg_u32(volatile int *m, unsigned long val)
 {
 	unsigned long flags, retval;
 
-	save_flags(flags);
-	cli();
+	save_flags(flags); cli();
 	retval = *m;
 	*m = val;
 	restore_flags(flags);
-
 	return retval;
 }
 

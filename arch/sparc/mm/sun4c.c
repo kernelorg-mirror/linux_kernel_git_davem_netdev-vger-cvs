@@ -238,40 +238,53 @@ static inline void sun4c_init_pseg_lists(void)
 	s4cpseg_pool[invalid_segment].ref_cnt = 69;
 }
 
+static inline void sun4c_distribute_kernel_mapping(unsigned long address,
+						   unsigned char pseg)
+{
+	int ctx, save_ctx;
+
+	save_ctx = get_context();
+	flush_user_windows();
+	for(ctx = 0; ctx < num_contexts; ctx++) {
+		set_context(ctx);
+		put_segmap(address, pseg);
+	}
+	set_context(save_ctx);
+}
+
+static inline void sun4c_delete_kernel_mapping(unsigned long address)
+{
+	int ctx, save_ctx;
+
+	save_ctx = get_context();
+	flush_user_windows();
+	sun4c_flush_segment(address); /* Only needed in one context */
+	for(ctx = 0; ctx < num_contexts; ctx++) {
+		set_context(ctx);
+		put_segmap(address, invalid_segment);
+	}
+	set_context(save_ctx);
+}
+
 /* NOTE: You can only lock kernel tlb entries, attempts to lock
  *       pages in user vm will bolix the entire system.
  */
 static void sun4c_lock_tlb_entry(unsigned long address)
 {
 	unsigned long flags;
-	unsigned char pseg, tmp_pseg;
-	int ctx, save_ctx;
+	unsigned char pseg;
 
 	save_flags(flags); cli();
 	/* Fault it in. */
 	__asm__ __volatile__("ldub [%0], %%g0\n\t" : : "r" (address));
 	address &= SUN4C_REAL_PGDIR_MASK;
 	pseg = get_segmap(address);
+	if(pseg == invalid_segment)
+		panic("cannot lock kernel tlb entry...");
 	if(!s4cpseg_pool[pseg].ref_cnt++) {
-		struct pseg_list *psegp = &s4cpseg_pool[pseg];
-
 		/* Move from used to locked list. */
-		remove_pseg_list(psegp);
-		add_to_locked_pseg_list(psegp);
-		flush_user_windows();
-		save_ctx = get_context();
-		for(ctx = 0; ctx < num_contexts; ctx++) {
-			set_context(ctx);
-			/* If somebody is already there, evict them. */
-			if(((tmp_pseg = get_segmap(address)) != invalid_segment) &&
-			   (tmp_pseg != pseg)) {
-				sun4c_flush_segment(address);
-				remove_pseg_list(&s4cpseg_pool[tmp_pseg]);
-				add_to_free_pseg_list(&s4cpseg_pool[tmp_pseg]);
-			}
-			put_segmap(address, pseg);
-		}
-		set_context(save_ctx);
+		remove_pseg_list(&s4cpseg_pool[pseg]);
+		add_to_locked_pseg_list(&s4cpseg_pool[pseg]);
 	}
 	restore_flags(flags);
 }
@@ -281,22 +294,16 @@ static void sun4c_unlock_tlb_entry(unsigned long address)
 	unsigned long flags;
 	struct pseg_list *psegp;
 	unsigned char pseg;
-	int ctx, save_ctx;
 
 	save_flags(flags); cli();
 	address &= SUN4C_REAL_PGDIR_MASK;
 	pseg = get_segmap(address);
+	if(pseg == invalid_segment)
+		panic("unlocking non-locked kernel tlb entry...");
 	psegp = &s4cpseg_pool[pseg];
 	if(!--psegp->ref_cnt) {
-		flush_user_windows();
-		save_ctx = get_context();
-		for(ctx = 0; ctx < num_contexts; ctx++) {
-			set_context(ctx);
-			sun4c_flush_segment(address);
-			put_segmap(address, invalid_segment);
-		}
-		set_context(save_ctx);
-		/* Off locked list to free list. */
+		sun4c_delete_kernel_mapping(address);
+		/* Move from locked list to free list. */
 		remove_pseg_list(psegp);
 		add_to_free_pseg_list(psegp);
 	}
@@ -387,6 +394,7 @@ pte_t *sun4c_pte_alloc_kernel(pmd_t *pmd, unsigned long address)
 		if (sun4c_pmd_none(*pmd)) {
 			if (page) {
 				sun4c_pmd_set(pmd, page);
+				sun4c_lock_tlb_entry((unsigned long) page);
 				mem_map[MAP_NR(page)] = MAP_PAGE_RESERVED;
 				return page + address;
 			}
@@ -430,6 +438,7 @@ pte_t *sun4c_pte_alloc(pmd_t * pmd, unsigned long address)
 		if (sun4c_pmd_none(*pmd)) {
 			if (page) {
 				sun4c_pmd_set(pmd, page);
+				sun4c_lock_tlb_entry((unsigned long) page);
 				return page + address;
 			}
 			sun4c_pmd_set(pmd, (pte_t *) BAD_PAGETABLE);
@@ -529,7 +538,7 @@ void sun4c_mapioaddr(unsigned long physaddr, unsigned long virt_addr,
 	page_entry = ((physaddr >> PAGE_SHIFT) & _SUN4C_PFN_MASK);
 	page_entry |= (PTE_V | PTE_ACC | PTE_NC | PTE_IO);
 	if(rdonly)
-		page_entry &= PTE_W;
+		page_entry &= (~PTE_W);
 	sun4c_flush_page(virt_addr);
 	put_pte(virt_addr, page_entry);
 }
@@ -547,7 +556,7 @@ char *sun4c_lockarea(char *vaddr, unsigned long size)
 	unsigned long first_page = (orig_addr & PAGE_MASK);
 	unsigned long last_page = ((orig_addr + size) & PAGE_MASK);
 	int num_pages = ((last_page - first_page) >> PAGE_SHIFT) + 1;
-	int p, ctx, save_ctx;
+	int p;
 
 	/* Fault the pages in, just in case. */
 	save_flags(flags); cli();
@@ -565,17 +574,10 @@ try_lock_again:
 			goto try_lock_again;
 	/* Whee, load it up, but first flush cache at orig mapping */
 	retval = addr | (orig_addr & ~PAGE_MASK);
-	flush_user_windows();
-	save_ctx = get_context();
-	for(ctx = 0; ctx < num_contexts; ctx++) {
-		set_context(ctx);
-		saddr = first_page;
-		while(saddr <= last_page) {
-			sun4c_flush_page(saddr);
-			saddr += PAGE_SIZE;
-		}
+	while(saddr <= last_page) {
+		sun4c_flush_page(saddr);
+		saddr += PAGE_SIZE;
 	}
-	set_context(save_ctx);
 	/* Make new mappings */
 	saddr = first_page;
 	for(; addr <= (retval + size); addr += PAGE_SIZE, saddr += PAGE_SIZE)
@@ -613,15 +615,11 @@ int sun4c_get_fault_info(unsigned long *address, unsigned long *error_code,
 			 unsigned long from_user)
 {
 	unsigned long faddr, fstatus, new_code;
-	int retval = 0;
 
 	faddr = sun4c_get_synchronous_address();
 	*address = faddr;
-	if(faddr >= 0x20000000 && faddr < 0xe0000000) {
-		/* This is 'diagnostic' ;-) */
-		printk("Fault in sun4c vma hole!\n");
-		retval = 1;
-	}
+	if(faddr >= 0x20000000 && faddr < 0xe0000000)
+		panic("SUN4C: Fault in vm hole!\n");
 	fstatus = sun4c_get_synchronous_error();
 	if(fstatus & SUN4C_SYNC_BOLIXED)
 		panic("SUN4C: Unrecoverable fault type.");
@@ -631,7 +629,7 @@ int sun4c_get_fault_info(unsigned long *address, unsigned long *error_code,
 	if(fstatus & SUN4C_SYNC_BADWRITE)
 		new_code |= FAULT_CODE_WRITE;
 	*error_code = (new_code | from_user);
-	return retval;
+	return 0;
 }
 
 static inline void sun4c_alloc_pseg(unsigned long address)
@@ -651,24 +649,34 @@ static inline void sun4c_alloc_pseg(unsigned long address)
 			add_pseg_ctxlist(psegp, cur_ctx);
 		psegp->vaddr = address;
 		psegp->context = cur_ctx;
-		put_segmap(address, psegp->pseg);
+		if(kernel_address)
+			sun4c_distribute_kernel_mapping(address, psegp->pseg);
+		else
+			put_segmap(address, psegp->pseg);
 		restore_flags(flags);
 		return;
 	}
 	psegp = s4cpseg_used.prev; /* Take last used list entry. */
 	if(psegp == &s4cpseg_used)
 		panic("Sun4c psegs? Which way did they go George?");
-	flush_user_windows();
-	set_context(psegp->context);
-	sun4c_flush_segment(psegp->vaddr);
-	put_segmap(psegp->vaddr, invalid_segment);
-	set_context(cur_ctx);
+	if(psegp->vaddr >= KERNBASE) {
+		sun4c_delete_kernel_mapping(psegp->vaddr);
+	} else {
+		flush_user_windows();
+		set_context(psegp->context);
+		sun4c_flush_segment(psegp->vaddr);
+		put_segmap(psegp->vaddr, invalid_segment);
+		set_context(cur_ctx);
+	}
 	remove_pseg_list(psegp);
 	if(psegp->vaddr < KERNBASE)
 		remove_pseg_ctxlist(psegp, psegp->context);
 	psegp->vaddr = address;
 	psegp->context = cur_ctx;
-	put_segmap(address, psegp->pseg);
+	if(kernel_address)
+		sun4c_distribute_kernel_mapping(address, psegp->pseg);
+	else
+		put_segmap(address, psegp->pseg);
 	add_to_used_pseg_list(psegp);
 	if(user_address)
 		add_pseg_ctxlist(psegp, cur_ctx);

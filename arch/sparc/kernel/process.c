@@ -20,6 +20,7 @@
 #include <linux/user.h>
 #include <linux/a.out.h>
 
+#include <asm/auxio.h>
 #include <asm/oplib.h>
 #include <asm/segment.h>
 #include <asm/system.h>
@@ -29,7 +30,7 @@
 #include <asm/psr.h>
 
 /*
- * The idle loop on a sparc... ;)
+ * The idle loop on a Sparc... ;)
  */
 asmlinkage int sys_idle(void)
 {
@@ -39,7 +40,9 @@ asmlinkage int sys_idle(void)
 	/* endless idle loop with no priority at all */
 	current->counter = -100;
 	for (;;) {
+		TURN_ON_LED;
 		schedule();
+		TURN_OFF_LED;
 	}
 }
 
@@ -85,12 +88,17 @@ void release_thread(struct task_struct *dead_task)
 void flush_thread(void)
 {
 	/* Initialize thread state for this new task. */
+	flush_user_windows();
 	current->tss.w_saved = 0;
 	current->tss.uwinmask = 0;
 	current->tss.sig_address = 0;
 	current->tss.sig_desc = 0;
+	current->tss.testing_windows = 0;
 	current->tss.tss_flags = 0;
-	return;
+	memset(&current->tss.reg_window[0], 0,
+	       (sizeof(struct reg_window) * NUM_SPARCWINS));
+	memset(&current->tss.rwbuf_stkptrs[0], 0,
+	       (sizeof(unsigned long) * NUM_SPARCWINS));
 }
 
 /*
@@ -113,18 +121,13 @@ void copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 	 * by the fork system call low level entry point, so
 	 * only a flush is necessary at this point.
 	 */
-	mmu_task_cacheflush(current); /* OR ELSE! */
-	mmu_fork_hook(p);
-	p->tss.context = -1;  /* This process has no context yet. */
+	mmu_task_cacheflush(current);
+	p->tss.context = -1;
 
 	/* Calculate offset to stack_frame & pt_regs */
 	stack_offset = (PAGE_SIZE - TRACEREG_SZ);
 	childregs = ((struct pt_regs *) (p->kernel_stack_page + stack_offset));
 	*childregs = *regs;
-
-	/* Allocate new processes kernel stack right under pt_regs.
-	 * Hopefully this should align things the right way.
-	 */
 	new_stack = (((struct sparc_stackf *) childregs) - 1);
 	old_stack = (((struct sparc_stackf *) regs) - 1);
 	*new_stack = *old_stack;
@@ -146,18 +149,17 @@ void copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 	 * successfully.
 	 */
 	if(regs->psr & PSR_PS) {
-		 unsigned long n_stack = __get_free_page(GFP_KERNEL);
+		 unsigned long n_stack = get_free_page(GFP_KERNEL);
+		 *(unsigned long *) n_stack = STACK_MAGIC;
 		 childregs->u_regs[UREG_FP] = n_stack + (sp & (~PAGE_MASK));
 		 /* Copy it over */
 		 memcpy((char *) childregs->u_regs[UREG_FP], (char *) sp,
 			(PAGE_SIZE - (sp & (~PAGE_MASK))));
 	}
-
 	/* Set the return values for both the parent and the child. */
 	regs->u_regs[UREG_I0] = p->pid;
 	childregs->u_regs[UREG_I0] = 0;
-
-	return;
+	mmu_fork_hook(p);
 }
 
 /*
@@ -177,15 +179,13 @@ asmlinkage int sparc_execve(struct pt_regs *regs)
 	char *filename;
 
 	flush_user_windows();
-	mmu_flush_hook(current);
-
+	mmu_task_cacheflush(current);
 	error = getname((char *) regs->u_regs[UREG_I0], &filename);
 	if(error)
 		return error;
 	error = do_execve(filename, (char **) regs->u_regs[UREG_I1],
 			  (char **) regs->u_regs[UREG_I2], regs);
 	putname(filename);
-
 	return error;
 }
 
@@ -193,21 +193,10 @@ void start_thread(struct pt_regs * regs, unsigned long pc, unsigned long sp)
 {
 	unsigned long saved_psr = (regs->psr & (PSR_CWP)) | PSR_S;
 
-	/* Zero out the regs */
 	memset(regs, 0x0, sizeof(struct pt_regs));
-
-	/* Set both program counters but recall that the return from
-	 * system call will advance the pc one instruction, account
-	 * for this here.
-	 */
 	regs->pc = ((pc & (~3)) - 4); /* whee borken a.out header fields... */
 	regs->npc = regs->pc + 4;
 	regs->psr = saved_psr;
-
-	/* Wheee.  Some binaries want the nPC value in %g2 and
-	 * %g7.  Also, they want a pointer to the arg and environment
-	 * data in %g1 in a certain format.
-	 */
 	regs->u_regs[UREG_G1] = sp; /* Base of arg/env stack area */
 
 	/* XXX More mysterious netbsd garbage... XXX */
@@ -222,8 +211,5 @@ void start_thread(struct pt_regs * regs, unsigned long pc, unsigned long sp)
 	 */
 	sp -= REGWIN_SZ;
 	regs->u_regs[UREG_FP] = sp;
-
 	/* XXX Someday we will need to deal with the FPU state XXX */
-
-	return;
 }

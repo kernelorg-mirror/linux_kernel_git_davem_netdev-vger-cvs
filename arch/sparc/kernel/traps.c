@@ -21,6 +21,15 @@
 #include <asm/kdebug.h>
 
 void
+do_cwp_assertion_failure(struct pt_regs *regs, unsigned long psr)
+{
+	printk("CWP return from trap assertion fails:\n");
+	printk("Current psr %08lx, new psr %08lx\n", psr, regs->psr);
+	show_regs(regs);
+	panic("bogus CWP");
+}
+
+void
 do_hw_interrupt(unsigned long type, unsigned long psr, unsigned long pc)
 {
 

@@ -24,7 +24,7 @@ struct Linux_SBus_DMA *dma_chain;
 void
 dump_dma_regs(struct sparc_dma_registers *dregs)
 {
-	prom_printf("DMA CONTROL<%08lx>  ADDR<%08lx> CNT<%08lx> TEST<%08lx>\n",
+	printk("DMA CONTROL<%08lx>  ADDR<%08lx> CNT<%08lx> TEST<%08lx>\n",
 	       dregs->cond_reg,
 	       (unsigned long) dregs->st_addr,
 	       (unsigned long) dregs->cnt,
@@ -65,7 +65,7 @@ dvma_init(struct linux_sbus *sbus, unsigned long memory_start)
 		}
 		dma->next = 0;
 
-		prom_printf("dma%d: ", num_dma);
+		printk("dma%d: ", num_dma);
 		num_dma++;
 
 		/* The constant PAGE_SIZE that is passed to sparc_alloc_io makes the
@@ -82,29 +82,29 @@ dvma_init(struct linux_sbus *sbus, unsigned long memory_start)
 		switch((dma->regs->cond_reg)&DMA_DEVICE_ID) {
 		case DMA_VERS0:
 			dma->revision=dvmarev0;
-			prom_printf("Revision 0 ");
+			printk("Revision 0 ");
 			break;
 		case DMA_ESCV1:
 			dma->revision=dvmaesc1;
-			prom_printf("ESC Revision 1 ");
+			printk("ESC Revision 1 ");
 			break;
 		case DMA_VERS1:
 			dma->revision=dvmarev1;
-			prom_printf("Revision 1 ");
+			printk("Revision 1 ");
 			break;
 		case DMA_VERS2:
 			dma->revision=dvmarev2;
-			prom_printf("Revision 2 ");
+			printk("Revision 2 ");
 			break;
 		case DMA_VERSPLUS:
 			dma->revision=dvmarevplus;
-			prom_printf("Revision 1 PLUS ");
+			printk("Revision 1 PLUS ");
 			break;
 		default:
 			panic("dma version");
 			break;
 		}
-		prom_printf("\n");
+		printk("\n");
 #if 0 /* Clutters up the screen */
 		dump_dma_regs(dma->regs);
 #endif

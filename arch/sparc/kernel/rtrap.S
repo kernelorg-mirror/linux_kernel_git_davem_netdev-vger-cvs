@@ -44,6 +44,11 @@ rtrap_7win_patch5:	and	%g1, 0x7f, %g1
 	.globl	ret_trap_entry, rtrap_patch1, rtrap_patch2
 	.globl	rtrap_patch3, rtrap_patch4, rtrap_patch5
 ret_trap_entry:
+	ld	[%sp + STACKFRAME_SZ + PT_PSR], %t_psr
+	andcc	%t_psr, PSR_PS, %g0
+	bne	ret_trap_kernel
+	nop
+
 	sethi	%hi(C_LABEL(need_resched)), %twin_tmp1
 	ld	[%twin_tmp1 + %lo(C_LABEL(need_resched))], %twin_tmp2
 	LOAD_CURRENT(twin_tmp1)
@@ -83,12 +88,9 @@ signal_p:
 
 	/* Fall through... */
 ret_trap_continue:
-	ld	[%sp + STACKFRAME_SZ + PT_PSR], %t_psr
-	andcc	%t_psr, PSR_PS, %g0
-	bne	ret_trap_kernel
-	nop
+	wr	%t_psr, 0x0, %psr
+	WRITE_PAUSE
 
-ret_trap_user:
 	LOAD_CURRENT(twin_tmp2)
 	ld	[%twin_tmp2 + THREAD_W_SAVED], %twin_tmp1
 	orcc	%g0, %twin_tmp1, %g0
@@ -106,18 +108,18 @@ ret_trap_user:
 	nop
 
 ret_trap_nobufwins:
-		/* Load up the user's out registers so we can pull
-		 * a window from the stack, if necessary.
-		 */
-		LOAD_PT_INS(sp)
+	/* Load up the user's out registers so we can pull
+	 * a window from the stack, if necessary.
+	 */
+	LOAD_PT_INS(sp)
 
-		/* If there are already live user windows in the
-		 * set we can return from trap safely.
-		 */
-		ld	[%twin_tmp2 + THREAD_UMASK], %twin_tmp1
-		orcc	%g0, %twin_tmp1, %g0
-		bne	ret_trap_userwins_ok
-		nop
+	/* If there are already live user windows in the
+	 * set we can return from trap safely.
+	 */
+	ld	[%twin_tmp2 + THREAD_UMASK], %twin_tmp1
+	orcc	%g0, %twin_tmp1, %g0
+	bne	ret_trap_userwins_ok
+	nop
 	
 		/* Calculate new %wim, we have to pull a register
 		 * window from the users stack.
@@ -140,10 +142,7 @@ C_LABEL(rtrap_mmu_patchme):	b	C_LABEL(sun4c_rett_stackchk)
 				andcc	%fp, 0x7, %g0	
 
 ret_trap_userwins_ok:
-	LOAD_CURRENT(twin_tmp1)
-	ld	[%twin_tmp1 + THREAD_TSS_FLAGS], %twin_tmp2
-	ld	[%sp + STACKFRAME_SZ + PT_PC], %t_pc
-	ld	[%sp + STACKFRAME_SZ + PT_NPC], %t_npc
+	LOAD_PT_PRIV(sp, t_psr, t_pc, t_npc)
 	or	%t_pc, %t_npc, %g2
 	andcc	%g2, 0x3, %g0
 	bne	ret_trap_unaligned_pc
@@ -175,8 +174,8 @@ ret_trap_unaligned_pc:
 	nop
 
 ret_trap_kernel:
-		wr	%t_psr, 0x0, %psr
-		WRITE_PAUSE
+	wr	%t_psr, 0x0, %psr
+	WRITE_PAUSE
 
 		/* Will the rett land us in the invalid window? */
 		mov	2, %g1
@@ -194,26 +193,24 @@ rtrap_patch4:	srl	%g2, 7,  %g2
 		or	%g1, %g2, %g1
 rtrap_patch5:	and	%g1, 0xff, %g1
 
-		wr	%g1, 0x0, %wim
-		WRITE_PAUSE
+	wr	%g1, 0x0, %wim
+	WRITE_PAUSE
 
-		restore	%g0, %g0, %g0
+	restore	%g0, %g0, %g0
+	LOAD_WINDOW(sp)
+	save	%g0, %g0, %g0
 
-		LOAD_WINDOW(sp)
-
-		save	%g0, %g0, %g0
-
-		/* Reload the entire frame in case this is from a
-		 * kernel system call or whatever...
-		 */
+	/* Reload the entire frame in case this is from a
+	 * kernel system call or whatever...
+	 */
 1:
-		LOAD_PT_ALL(sp, t_psr, t_pc, t_npc, g1)
+	LOAD_PT_ALL(sp, t_psr, t_pc, t_npc, g1)
 
-		wr	%t_psr, 0x0, %psr
-		WRITE_PAUSE
+	wr	%t_psr, 0x0, %psr
+	WRITE_PAUSE
 
-		jmp	%t_pc
-		rett	%t_npc
+	jmp	%t_pc
+	rett	%t_npc
 
 ret_trap_user_stack_is_bolixed:
 	wr	%t_wim, 0x0, %wim
