@@ -252,14 +252,14 @@ extern __inline__ unsigned long get_segmap(unsigned long addr)
 		       "=r" (entry) :
 		       "r" (addr), "i" (ASI_SEGMAP));
 
-  return (entry&0xff);
+  return entry;
 }
 
 extern __inline__ void put_segmap(unsigned long addr, unsigned long entry)
 {
 
   __asm__ __volatile__("\n\tstba %1, [%0] %2\n\t" : :
-		       "r" (addr), "r" (entry&0xff),
+		       "r" (addr), "r" (entry),
 		       "i" (ASI_SEGMAP));
 
   return;
