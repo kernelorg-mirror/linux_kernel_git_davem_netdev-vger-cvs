@@ -1,4 +1,6 @@
 /*
+ * $Id$
+ *
  * Procedures for interfacing to the Open Firmware PROM on
  * Power Macintosh computers.
  *
