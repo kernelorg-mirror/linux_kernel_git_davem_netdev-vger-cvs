@@ -2738,7 +2738,7 @@ static int
 aic7xxx_allocate_scb(struct aic7xxx_host *p)
 {
   struct aic7xxx_scb   *scbp = NULL;
-  int scb_size = sizeof (struct hw_scatterlist) * AIC7XXX_MAX_SG;
+  int scb_size = (sizeof (struct hw_scatterlist) * AIC7XXX_MAX_SG) + 12 + 6;
   int i;
   int step = PAGE_SIZE / 1024;
   unsigned long scb_count = 0;
@@ -2759,6 +2759,11 @@ aic7xxx_allocate_scb(struct aic7xxx_host *p)
      * efficiency since scb_size * (i -1) is growing slightly faster
      * than the right hand side.  If the number of SG array elements
      * is changed, this function may not be near so efficient any more.
+     *
+     * Since the DMA'able buffers are now allocated in a seperate
+     * chunk this algorithm has been modified to match.  The '12'
+     * and '6' factors in scb_size are for the DMA'able command byte
+     * and sensebuffers respectively.  -DaveM
      */
     for ( i=step;; i *= 2 )
     {
@@ -2775,7 +2780,7 @@ aic7xxx_allocate_scb(struct aic7xxx_host *p)
       return(0);
     scb_dma = (struct aic7xxx_scb_dma *)&scb_ap[scb_count];
     hsgp = (struct hw_scatterlist *)
-      pci_alloc_consistent(p->pdev, (scb_size + 12 + 6) * scb_count,
+      pci_alloc_consistent(p->pdev, scb_size * scb_count,
 			   &scb_dma->dma_address);
     if (hsgp == NULL)
     {
@@ -2797,7 +2802,7 @@ aic7xxx_allocate_scb(struct aic7xxx_host *p)
     memset(scb_ap, 0, sizeof (struct aic7xxx_scb) * scb_count);
     scb_dma->dma_offset = (unsigned long)scb_dma->dma_address
 			  - (unsigned long)hsgp;
-    scb_dma->dma_len = (scb_size + 12 + 6) * scb_count;
+    scb_dma->dma_len = scb_size * scb_count;
     for (i=0; i < scb_count; i++)
     {
       scbp = &scb_ap[i];
