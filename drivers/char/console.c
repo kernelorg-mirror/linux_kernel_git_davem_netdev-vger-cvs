@@ -121,7 +121,7 @@
 #define MIN(a,b)	((a) < (b) ? (a) : (b))
 #endif
 
-#ifdef __sparc__
+#if defined(__sparc__) || defined(CONFIG_PMAC)
 int serial_console;
 #endif
 
@@ -1991,11 +1991,11 @@ __initfunc(unsigned long con_init(unsigned long kmem_start))
 	int orig_x = ORIG_X;
 	int orig_y = ORIG_Y;
 
-#ifdef __sparc__
+#if defined(__sparc__) || defined(CONFIG_PMAC)
 	if (serial_console) {
 		fg_console = 0;
 
-#if CONFIG_SUN_SERIAL
+#if CONFIG_SUN_SERIAL || (CONFIG_PMAC && CONFIG_SERIAL)
 		rs_cons_hook(0, 0, serial_console);
 		rs_cons_hook(0, 1, serial_console);
 #endif

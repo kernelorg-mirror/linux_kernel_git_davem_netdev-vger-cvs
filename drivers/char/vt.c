@@ -22,6 +22,7 @@
 #include <linux/malloc.h>
 #include <linux/major.h>
 #include <linux/fs.h>
+#include <linux/config.h>
 
 #include <asm/io.h>
 #include <asm/uaccess.h>
@@ -30,6 +31,11 @@
 #include <linux/vt_kern.h>
 #include <linux/kbd_diacr.h>
 #include <linux/selection.h>
+
+#if CONFIG_PMAC
+#include <linux/vc_ioctl.h>
+
+#endif /* CONFIG_PMAC */
 
 char vt_dont_switch = 0;
 extern struct tty_driver console_driver;
@@ -84,6 +90,11 @@ extern int con_get_cmap(unsigned char *cmap);
 extern void reset_palette(int currcons);
 extern void set_palette(void) ;
 extern int con_adjust_height(unsigned long fontheight);
+#ifdef CONFIG_PMAC
+extern int console_getmode(struct vc_mode *);
+extern int console_setmode(struct vc_mode *, int);
+extern int console_powermode(int);
+#endif
 
 extern int video_mode_512ch;
 extern unsigned long video_font_height;
@@ -152,6 +163,7 @@ kd_size_changed(int row, int col)
  * We also return immediately, which is what was implied within the X
  * comments - KDMKTONE doesn't put the process to sleep.
  */
+#ifndef CONFIG_PMAC
 static void
 kd_nosound(unsigned long ignored)
 {
@@ -159,10 +171,19 @@ kd_nosound(unsigned long ignored)
 	outb(inb_p(0x61)&0xFC, 0x61);
 	return;
 }
+#endif
 
 void
 _kd_mksound(unsigned int hz, unsigned int ticks)
 {
+#if CONFIG_PMAC
+
+#if CONFIG_AWACS && CONFIG_AUDIO
+	extern void awacs_beep(void);
+	awacs_beep();
+#endif /* CONFIG_AWACS && CONFIG_AUDIO */
+
+#else /* CONFIG_PMAC */
 	static struct timer_list sound_timer = { NULL, NULL, 0, 0,
 						 kd_nosound };
 
@@ -189,6 +210,7 @@ _kd_mksound(unsigned int hz, unsigned int ticks)
 	} else
 		kd_nosound(0);
 	sti();
+#endif	/* CONFIG_PMAC */
 	return;
 }
 
@@ -1058,6 +1080,39 @@ int vt_ioctl(struct tty_struct *tty, struct file * file,
 		   return -EPERM;
 		vt_dont_switch = 0;
 		return 0;
+#if CONFIG_PMAC
+	case VC_GETMODE:
+		{
+			struct vc_mode mode;
+
+			i = verify_area(VERIFY_WRITE, (void *) arg,
+					sizeof(struct vc_mode));
+			if (i == 0)
+				i = console_getmode(&mode);
+			if (i)
+				return i;
+			copy_to_user((void *) arg, &mode, sizeof(mode));
+			return 0;
+		}
+	case VC_SETMODE:
+	case VC_INQMODE:
+		{
+			struct vc_mode mode;
+
+			if (!suser())
+				return -EPERM;
+			i = verify_area(VERIFY_READ, (void *) arg,
+					sizeof(struct vc_mode));
+			if (i)
+				return i;
+			copy_from_user(&mode, (void *) arg, sizeof(mode));
+			return console_setmode(&mode, cmd == VC_SETMODE);
+		}
+	case VC_POWERMODE:
+		if (!perm)
+			return -EPERM;
+		return console_powermode((int) arg);
+#endif
 	default:
 		return -ENOIOCTLCMD;
 	}

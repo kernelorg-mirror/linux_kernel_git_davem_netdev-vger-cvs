@@ -701,6 +701,10 @@ else
   endif
 endif
 
+ifeq ($(CONFIG_MACE),y)
+L_OBJS += mace.o
+endif
+
 # If anything built-in uses the hdlcdrv, then build it into the kernel also.
 # If not, but a module uses it, build as a module.
 ifdef CONFIG_HDLCDRV_BUILTIN

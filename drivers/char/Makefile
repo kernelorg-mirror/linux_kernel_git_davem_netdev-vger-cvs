@@ -28,12 +28,14 @@ LX_OBJS += selection.o
 endif
 
 ifeq ($(CONFIG_SERIAL),y)
-  ifndef CONFIG_SUN_SERIAL
+  ifeq ($(CONFIG_SUN_SERIAL)$(CONFIG_PMAC),)
   LX_OBJS += serial.o
   endif
 else
   ifeq ($(CONFIG_SERIAL),m)
-  MX_OBJS += serial.o
+    ifeq ($(CONFIG_SUN_SERIAL)$(CONFIG_PMAC),)
+    MX_OBJS += serial.o
+    endif
   endif
 endif
 
@@ -42,7 +44,9 @@ ifdef CONFIG_VT
 L_OBJS += keyboard.o
 endif
 ifneq ($(ARCH),m68k)
+ ifndef CONFIG_MAC_KEYBOARD
 L_OBJS += pc_keyb.o defkeymap.o
+ endif
 endif
 ifdef CONFIG_MAGIC_SYSRQ
 L_OBJS += sysrq.o
@@ -305,9 +309,11 @@ ifdef CONFIG_VT
   ifdef CONFIG_TGA_CONSOLE
   L_OBJS += tga.o
   else
+  ifndef CONFIG_PMAC_CONSOLE
    ifndef CONFIG_SUN_CONSOLE
    L_OBJS += vga.o vesa_blank.o
    endif
+  endif
   endif
 endif
 

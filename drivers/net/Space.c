@@ -90,6 +90,7 @@ extern int a2065_probe(struct device *);
 extern int ariadne_probe(struct device *);
 extern int hydra_probe(struct device *);
 extern int tlan_probe(struct device *);
+extern int mace_probe(struct device *);
 extern int cs89x0_probe(struct device *dev);
 
 /* Detachable devices ("pocket adaptors") */
@@ -254,6 +255,9 @@ __initfunc(static int ethif_probe(struct device *dev))
 #endif
 #ifdef CONFIG_MYRI_SBUS
 	&& myri_sbus_probe(dev)
+#endif
+#ifdef CONFIG_MACE
+	&& mace_probe(dev)
 #endif
 #ifdef CONFIG_SGISEEQ
 	&& sgiseeq_probe(dev)
