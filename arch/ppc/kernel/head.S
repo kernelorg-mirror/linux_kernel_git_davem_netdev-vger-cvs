@@ -466,10 +466,8 @@ DataLoadTLBMiss:
 	rlwinm	r3,r3,32-13,30,30	/* MSR_PR -> _PAGE_USER */
 	ori	r3,r3,1			/* set _PAGE_PRESENT bit in access */
 	/* save r2 and use it as scratch for the andc. */	
-	mtspr	SPRG2,r2
-	andc.	r2,r3,r1		/* check access & ~permission */
+	andc.	r3,r3,r1		/* check access & ~permission */
 	bne-	DataAddressInvalid	/* return if access not permitted */
-	mfspr	r2,SPRG2
 	ori	r1,r1,0x100		/* set _PAGE_ACCESSED in pte */
 	stw	r1,0(r2)		/* update PTE (accessed bit) */
 	/* Convert linux-style PTE to low word of PPC-style PTE */
@@ -564,10 +562,8 @@ DataStoreTLBMiss:
 	rlwinm	r3,r3,32-13,30,30	/* MSR_PR -> _PAGE_USER */
 	ori	r3,r3,0x5		/* _PAGE_PRESENT|_PAGE_RW */
 	/* save r2 and use it as scratch for the andc. */	
-	mtspr	SPRG2,r2
-	andc.	r2,r3,r1		/* check access & ~permission */
+	andc.	r3,r3,r1		/* check access & ~permission */
 	bne-	DataAddressInvalid	/* return if access not permitted */
-	mfspr	r2,SPRG2
 	ori	r1,r1,0x384		/* set _PAGE_ACCESSED|_PAGE_DIRTY|_PAGE_RW|_PAGE_HWWRITE in pte */
 	stw	r1,0(r2)		/* update PTE (accessed bit) */
 	/* Convert linux-style PTE to low word of PPC-style PTE */
@@ -608,6 +604,7 @@ DataStoreTLBMiss:
 	ori	r3,r3,0x40	/* Set secondary hash */
 	b	00b			/* Try lookup again */
 #endif /* NO_RELOAD_HTAB */
+	
 
 /* Instruction address breakpoint exception (on 603/604) */
 	STD_EXCEPTION(0x1300, Trap_13, InstructionBreakpoint)
