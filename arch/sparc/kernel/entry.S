@@ -327,16 +327,6 @@ st3:
 	sethi	%hi(TIMER_VADDR), %l4
 	or	%l4, %lo(TIMER_VADDR), %l4	! read the limit register
 	ld	[%l4 + 0x4], %l5		! to clear the interrupt
-	st	%g0, [%l4]
-
-#if 0 /* This eats up cpu. */
-	/* Flip the front panel light */
-	set	AUXIO_VADDR, %l4
-	ldub	[%l4], %l5
-	xor	%l5, 0x1, %l5			! flip the LED bit
-	or	%l5, 0xf0, %l5			! these must be set
-	stb	%l5, [%l4]			! store it back
-#endif
 
 	std	%g2, [%sp + C_STACK + PT_G2]
 	or	%g0, %g1, %l7
@@ -347,12 +337,15 @@ st3:
 	std	%g6, [%sp + C_STACK + PT_G6]
 	or	%l5, %l4, %l4
 
+	/* Magic, we can't increase PIL and set ET at the same
+	 * time or the chip calls prom_panic().
+	 */
 	wr	%l4, 0x0, %psr
 	wr	%l4, PSR_ET, %psr
 
 	or	%g0, 10, %o0
 	add	%sp, C_STACK, %o1
-	call	C_LABEL(do_sparc_timer)
+	call	C_LABEL(do_IRQ)
 	nop
 
 	or	%g0, %l7, %g1
@@ -364,14 +357,13 @@ st3:
 	b	ret_trap_entry
 	wr	%l0, 0x0, %psr
 
-/* For now all IRQ's not registered get sent here so I can see
- * what is poking the chip.
+/* For now all IRQ's not registered get sent here. handler_irq() will
+ * see if a routine is registered to handle this interrupt and if not
+ * it will say so on the console.
  */
 
 	.align 4
 	.globl real_irq_entry
-	.globl stray_irq_entry
-stray_irq_entry:
 real_irq_entry:
 	rd	%wim, %l4
 	or	%g0, 0x1, %l5
