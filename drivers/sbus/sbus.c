@@ -10,6 +10,7 @@
 #include <asm/dma.h>
 
 struct linux_sbus Linux_SBus;   /* Support one SBus for now. */
+extern unsinged long probe_esp(int, unsigned long);
 
 /* We call this for each SBus device, and fill the structure based
  * upon the prom device tree.  We return the start of memory after
@@ -171,7 +172,7 @@ probe_sbus(int cpu_child_node, unsigned long mem_start)
   };
   mem_start = probe_dma(mem_start);
 
-  probe_esp(espnd);
+  mem_start = probe_esp(espnd, mem_start);
   printk("\n");
 
   return STRUCT_ALIGN(mem_start);  /* I take no chances ;) */
