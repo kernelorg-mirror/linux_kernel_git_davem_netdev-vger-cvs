@@ -1,4 +1,4 @@
-/* $Id: ultra.S,v 1.17 1997-08-07 02:53:37 davem Exp $
+/* $Id: ultra.S,v 1.18 1997-08-08 08:34:23 jj Exp $
  * ultra.S: Don't expand these all over the place...
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -160,8 +160,9 @@ xcall_report_regs:
 	wrpr		%g2, PSTATE_IG | PSTATE_AG, %pstate
 	rdpr		%pil, %g2
 	wrpr		%g0, 15, %pil
+	sethi		%hi(109f), %g7
 	b,pt		%xcc, etrap_irq
-	 rd		%pc, %g7
+109:	 or		%g7, %lo(109b), %g7
 	call		__show_regs
 	 add		%sp, STACK_BIAS + REGWIN_SZ, %o0
 	b,pt		%xcc, rtrap
@@ -173,8 +174,9 @@ xcall_capture:
 	wrpr		%g2, PSTATE_IG | PSTATE_AG, %pstate
 	rdpr		%pil, %g2
 	wrpr		%g0, 15, %pil
+	sethi		%hi(109f), %g7
 	b,pt		%xcc, etrap_irq
-	 rd		%pc, %g7
+109:	 or		%g7, %lo(109b), %g7
 	call		smp_penguin_jailcell
 	 nop
 	b,pt		%xcc, rtrap

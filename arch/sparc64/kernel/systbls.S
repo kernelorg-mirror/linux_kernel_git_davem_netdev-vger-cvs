@@ -1,4 +1,4 @@
-/* $Id: systbls.S,v 1.21 1997-07-05 07:09:17 davem Exp $
+/* $Id: systbls.S,v 1.22 1997-08-08 08:33:46 jj Exp $
  * systbls.S: System call entry point tables for OS compatibility.
  *            The native Linux system call table lives here also.
  *
@@ -10,8 +10,8 @@
  * Copyright (C) 1995 Adrian M. Rodriguez (adrian@remus.rutgers.edu)
  */
 
-	.data
-	.align	8
+	.text
+	.align	2048
 
 	/* First, the 32-bit Linux native syscall table. */
 
@@ -68,10 +68,11 @@ sys_call_table32:
 /*240*/	.xword sys_munlockall, sys32_sched_setparam, sys32_sched_getparam, sys_nis_syscall, sys_nis_syscall
 	.xword sys_nis_syscall, sys_sched_get_priority_max, sys_sched_get_priority_min, sys32_sched_rr_get_interval, sys32_nanosleep
 /*250*/	.xword sys32_mremap, sys_sysctl, sys_getsid, sys_fdatasync, sys32_nfsservctl
-	.xword sys_aplib, sys_nis_syscall
+	.xword sys_aplib
 
 	/* Now the 64-bit native Linux syscall table. */
 
+	.align	2048
 	.globl sys_call_table64, sys_call_table
 sys_call_table64:
 sys_call_table:
@@ -126,11 +127,11 @@ sys_call_table:
 /*240*/	.xword sys_munlockall, sys_sched_setparam, sys_sched_getparam, sys_nis_syscall, sys_nis_syscall
 	.xword sys_nis_syscall, sys_sched_get_priority_max, sys_sched_get_priority_min, sys_sched_rr_get_interval, sys_nanosleep
 /*250*/	.xword sys_mremap, sys_sysctl, sys_getsid, sys_fdatasync, sys_nfsservctl
-	.xword sys_aplib, sys_nis_syscall
+	.xword sys_aplib
 
 	/* Now the 32-bit SunOS syscall table. */
 
-	.align 8
+	.align 2048
 	.globl sunos_sys_table
 sunos_sys_table:
 /*0*/	.xword sunos_indir, sys_exit, sys_fork

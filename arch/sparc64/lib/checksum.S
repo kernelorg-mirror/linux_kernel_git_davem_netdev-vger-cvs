@@ -365,10 +365,10 @@ cc_dword_aligned:
 ccmerge:be,pn		%icc, ccte		! CTI
 	 andcc		%g1, 0xf, %o3		! IEU1	Group
 	sll		%o2, 2, %o4		! IEU0
-13:	rd		%pc, %o5		! LSU	Group + 4 clocks
-	add		%o0, %o2, %o0		! IEU0	Group
-	sub		%o5, %o4, %o5		! IEU1	Group
-	jmpl		%o5 + (12f - 13b), %g0	! CTI	Group brk forced
+13:	sethi		%hi(12f), %o5		! IEU0	Group
+	add		%o0, %o2, %o0		! IEU1	
+	sub		%o5, %o4, %o5		! IEU0	Group
+	jmpl		%o5 + %lo(12f), %g0	! CTI	Group brk forced
 	 add		%o1, %o2, %o1		! IEU0	Group
 cctbl:	CSUMCOPY_LASTCHUNK(%o0,%o1,%g7,0xe8,%g2,%g3)
 	CSUMCOPY_LASTCHUNK(%o0,%o1,%g7,0xd8,%g2,%g3)
