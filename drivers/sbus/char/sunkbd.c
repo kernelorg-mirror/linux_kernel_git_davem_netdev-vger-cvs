@@ -1305,9 +1305,8 @@ kbd_ioctl (struct inode *i, struct file *f, unsigned int cmd, unsigned long arg)
 				return -EINVAL;
 		}
 	case KIOCSLED:
-		if(get_user(value, (int *) arg))
+		if(get_user(c, (unsigned char *) arg))
 			return -EFAULT;
-		c = (unsigned char) value;
 			
 		if (c & LED_SCRLCK) leds |= (1 << VC_SCROLLOCK);
 		if (c & LED_NLOCK) leds |= (1 << VC_NUMLOCK);
