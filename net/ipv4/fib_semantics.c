@@ -307,8 +307,10 @@ static int fib_check_nh(const struct rtmsg *r, struct fib_info *fi, struct fib_n
 				return -EINVAL;
 			if ((dev = dev_get_by_index(nh->nh_oif)) == NULL)
 				return -ENODEV;
+#if 0 /* pppd wants to set the route, before the interface is up */
 			if (!(dev->flags&IFF_UP))
 				return -ENETDOWN;
+#endif
 			nh->nh_dev = dev;
 			nh->nh_scope = RT_SCOPE_LINK;
 			return 0;
@@ -336,8 +338,10 @@ static int fib_check_nh(const struct rtmsg *r, struct fib_info *fi, struct fib_n
 		in_dev = inetdev_by_index(nh->nh_oif);
 		if (in_dev == NULL)
 			return -ENODEV;
+#if 0 /* pppd wants to set the route before the interface is up */
 		if (!(in_dev->dev->flags&IFF_UP))
 			return -ENETDOWN;
+#endif
 		nh->nh_dev = in_dev->dev;
 		nh->nh_scope = RT_SCOPE_HOST;
 	}
