@@ -14,7 +14,7 @@
 #define CLOCK_INIT_DONE		1
 
 static int clk_state;
-static volatile unsigned char *clk_ctrl;
+static volatile unsigned char *clk_ctrl asm("_clk_ctrl");
 void (*cpu_pwr_save)(void);
 
 static inline unsigned int ldphys(unsigned int addr)
