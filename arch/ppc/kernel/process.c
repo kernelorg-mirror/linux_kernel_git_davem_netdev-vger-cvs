@@ -1,5 +1,5 @@
 /*
- * $Id: process.c,v 1.83 1999/05/10 04:43:43 cort Exp $
+ * $Id: process.c,v 1.84 1999/05/14 17:09:03 cort Exp $
  *
  *  linux/arch/ppc/kernel/process.c
  *
@@ -233,24 +233,6 @@ void show_regs(struct pt_regs * regs)
 		}
 	}
 out:
-}
-
-void instruction_dump (unsigned long *pc)
-{
-	int i;
-
-	if((((unsigned long) pc) & 3))
-                return;
-
-	printk("Instruction DUMP:");
-	for(i = -3; i < 6; i++)
-	{
-		unsigned long p;
-		if (__get_user( p, &pc[i] ))
-			break;
-		printk("%c%08lx%c",i?' ':'<',p,i?' ':'>');
-	}
-	printk("\n");
 }
 
 void exit_thread(void)
