@@ -4,7 +4,7 @@
  *
  * 	Copyright (c) 1994 Pauline Middelink
  *
- *	$Id: ip_masq.c,v 1.24 1998-08-29 23:51:06 davem Exp $
+ *	$Id: ip_masq.c,v 1.25 1998-09-16 13:31:04 jj Exp $
  *
  *
  *	See ip_fw.c for original log
@@ -273,7 +273,7 @@ extern int sysctl_ip_dynaddr;
 /*
  *	Lookup lock
  */
-spinlock_t __ip_masq_lock = SPIN_LOCK_UNLOCKED;
+rwlock_t __ip_masq_lock = RW_LOCK_UNLOCKED;
 
 /*
  *	Implement IP packet masquerading
@@ -763,14 +763,14 @@ static __u16 get_next_mport(void)
 {
 	__u16 mport;
 	
-	write_lock_irq(&masq_port_lock);
+	spin_lock_irq(&masq_port_lock);
 	/*
 	 *	Try the next available port number
 	 */
 	mport = htons(masq_port++);
 	if (masq_port==PORT_MASQ_END) masq_port = PORT_MASQ_BEGIN;
 
-	write_unlock_irq(&masq_port_lock);
+	spin_unlock_irq(&masq_port_lock);
 	return mport;
 }
 

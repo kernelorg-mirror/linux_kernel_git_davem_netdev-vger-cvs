@@ -226,7 +226,7 @@ static __inline__ struct ip_masq * ip_masq_out_get_iph(const struct iphdr *iph)
 extern void ip_masq_put(struct ip_masq *ms);
 
 
-extern spinlock_t __ip_masq_lock;
+extern rwlock_t __ip_masq_lock;
 
 #ifdef __SMP__
 #define read_lock_bh(lock)     start_bh_atomic()
