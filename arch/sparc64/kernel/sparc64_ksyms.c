@@ -1,4 +1,4 @@
-/* $Id: sparc64_ksyms.c,v 1.23 1997-09-19 07:30:47 jj Exp $
+/* $Id: sparc64_ksyms.c,v 1.24 1997-09-19 21:05:56 davem Exp $
  * arch/sparc64/kernel/sparc64_ksyms.c: Sparc64 specific ksyms support.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -46,6 +46,7 @@ struct poll {
 	short revents;
 };
 
+extern void die_if_kernel(char *str, struct pt_regs *regs);
 extern unsigned long sunos_mmap(unsigned long, unsigned long, unsigned long,
 				unsigned long, unsigned long, unsigned long);
 void _sigpause_common (unsigned int set, struct pt_regs *);
@@ -137,6 +138,9 @@ EXPORT_SYMBOL(sunos_mmap);
 
 /* Should really be in linux/kernel/ksyms.c */
 EXPORT_SYMBOL(dump_thread);
+
+/* math-emu wants this */
+EXPORT_SYMBOL(die_if_kernel);
 
 /* prom symbols */
 EXPORT_SYMBOL(idprom);
