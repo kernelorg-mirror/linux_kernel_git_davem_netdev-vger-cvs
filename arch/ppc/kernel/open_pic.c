@@ -351,6 +351,13 @@ void openpic_cause_IPI(u_int cpu, u_int ipi, u_int cpumask)
 	openpic_write(&OpenPIC->THIS_CPU.IPI_Dispatch(ipi), cpumask);
 }
 
+void openpic_enable_IPI(u_int ipi)
+{
+	check_arg_ipi(ipi);
+	openpic_clearfield(&OpenPIC->Global.IPI_Vector_Priority(ipi),
+			   OPENPIC_MASK);
+}
+
 /*
  *  Initialize a timer interrupt (and disable it)
  *
