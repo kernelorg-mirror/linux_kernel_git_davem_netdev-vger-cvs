@@ -49,8 +49,8 @@ static u32 feature_bits_heathrow[] = {
 	0,			/* FEATURE_null */
 	OH_SCC_RESET,		/* FEATURE_Serial_reset */
 	OH_SCC_ENABLE,		/* FEATURE_Serial_enable */
-	0x00004000,		/* FEATURE_Serial_IO_A */
-	0x00008000,		/* FEATURE_Serial_IO_B */
+	OH_SCCA_IO,		/* FEATURE_Serial_IO_A */
+	OH_SCCB_IO,		/* FEATURE_Serial_IO_B */
 	OH_FLOPPY_ENABLE,	/* FEATURE_SWIM3_enable */
 	OH_MESH_ENABLE,		/* FEATURE_MESH_enable */
 	OH_IDE_ENABLE,		/* FEATURE_IDE_enable */
