@@ -14,13 +14,21 @@
  * a pointer and then the value in the assembly code
  */
 
-#define  AUXIO_VADDR  (KERNBASE+0x2000) /* Auxiliary IO register */
-#define  TIMER_VADDR  (KERNBASE+0x3000) /* Next page after where the interrupt enable
-					 * register gets mapped at boot.
-					 */
+#define  AUXIO_VADDR  (KERNBASE+0x6000)    /* Auxiliary IO register */
+#define  TIMER_VADDR  (AUXIO_VADDR+0x1000) /* One page after AUXIO, length is
+					    * 5 pages which is needed on sun4m.
+					    */
+#define  INTREG_VADDR (TIMER_VADDR+0x5000)
 
 #define  IOBASE_VADDR   0xfe000000  /* Base for mapping pages */
 #define  IOBASE_LEN     0x00400000  /* Length of the IO area */
 #define  IOBASE_SUN4C_SEGMAP 100
+#define  DVMA_VADDR     0xfff00000  /* Base area of the DVMA on the 4c */
+#define  DVMA_LEN       0x000c0000  /* Size of the DVMA address space */
+
+/* On sun4m machines we need per-cpu virtual areas */
+#define  PERCPU_VADDR   0xfef00000  /* Base for per-cpu virtual mappings */
+#define  PERCPU_ENTSIZE 0x00010000
+#define  PERCPU_LEN     (PERCPU_VADDR + (PERCPU_ENTSIZE*4))
 
 #endif /* !(_SPARC_VADDRS_H) */
