@@ -1,6 +1,6 @@
-#ifndef __SPARC_IPSUM_H
-#define __SPARC_IPSUM_H
-/*  ipsum.h:  IP/UDP/TCP checksum routines on the Sparc.
+#ifndef __SPARC_CHECKSUM_H
+#define __SPARC_CHECKSUM_H
+/*  checksum.h:  IP/UDP/TCP checksum routines on the Sparc.
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  */
