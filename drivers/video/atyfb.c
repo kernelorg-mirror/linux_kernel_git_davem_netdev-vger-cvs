@@ -1,5 +1,5 @@
 /*
- *  linux/drivers/video/atyfb.c -- Frame buffer device for ATI/Open Firmware
+ *  linux/drivers/video/atyfb.c -- Frame buffer device for ATI Mach64
  *
  *	Copyright (C) 1997 Geert Uytterhoeven
  *	Copyright (C) 1998 Bernd Harries
@@ -20,6 +20,22 @@
  *  License. See the file COPYING in the main directory of this archive for
  *  more details.
  */
+
+
+/******************************************************************************
+
+  TODO:
+
+    - support arbitrary video modes
+
+    - use the alternative MMIO area, so we can access the full 8 MB of video
+      RAM on 8 MB boards
+
+    - fix acceleration on PPC
+
+    - merge with Bernd Harries' ISA Mach64 driver on Atari
+
+******************************************************************************/
 
 #include <linux/config.h>
 #include <linux/module.h>
@@ -207,42 +223,42 @@ static int map_monitor_sense(int sense)
 }
 
 struct aty_cmap_regs {
-    unsigned char windex;
-    unsigned char lut;
-    unsigned char mask;
-    unsigned char rindex;
-    unsigned char cntl;
+    u8 windex;
+    u8 lut;
+    u8 mask;
+    u8 rindex;
+    u8 cntl;
 };
 
 typedef struct aty_regvals {
-    int offset[3];		/* first pixel address */
+    u32 offset[3];		/* first pixel address */
 
-    int crtc_h_sync_strt_wid[3];	/* depth dependant */
-    int crtc_gen_cntl[3];
-    int mem_cntl[3];
+    u32 crtc_h_sync_strt_wid[3];	/* depth dependant */
+    u32 crtc_gen_cntl[3];
+    u32 mem_cntl[3];
 
-    int crtc_h_tot_disp;	/* mode dependant */
-    int crtc_v_tot_disp;
-    int crtc_v_sync_strt_wid;
-    int crtc_off_pitch;
+    u32 crtc_h_tot_disp;	/* mode dependant */
+    u32 crtc_v_tot_disp;
+    u32 crtc_v_sync_strt_wid;
+    u32 crtc_off_pitch;
 
-    unsigned char clock_val[2];	/* vals for 20 and 21 */
+    u8 clock_val[2];	/* vals for 20 and 21 */
 } aty_regvals;
 
 struct rage_regvals {
-    int h_total, h_sync_start, h_sync_width;
-    int v_total, v_sync_start, v_sync_width;
-    int h_sync_neg, v_sync_neg;
+    u32 h_total, h_sync_start, h_sync_width;
+    u32 v_total, v_sync_start, v_sync_width;
+    u32 h_sync_neg, v_sync_neg;
 };
 
 struct fb_info_aty {
     struct fb_info fb_info;
-    int chip_type;
-    int total_vram;
+    u32 chip_type;
+    u32 total_vram;
     unsigned long frame_buffer;
     unsigned long ati_regbase;
     struct aty_cmap_regs *aty_cmap_regs;
-    struct { u_char red, green, blue, pad; } palette[256];
+    struct { u8 red, green, blue, pad; } palette[256];
 #ifdef __mc68000__
     unsigned long phys_vmembase;
     unsigned long phys_size;
@@ -254,15 +270,15 @@ struct fb_info_aty {
     unsigned long virt_vgaiobase;
     unsigned long virt_guiregbase;
 
-    unsigned int mach64_xres;
-    unsigned int mach64_yres;
-    unsigned int mach64_depth;
+    u32 mach64_xres;
+    u32 mach64_yres;
+    u32 mach64_depth;
 
-    unsigned int mach64_bitspercol;
+    u32 mach64_bitspercol;
 
-    s16 mach64_pmode;
-    s16 mach64_mode;	/* 0..31 */
-    s16 mach64_use_accel;
+    u16 mach64_pmode;
+    u16 mach64_mode;	/* 0..31 */
+    u16 mach64_use_accel;
 #endif
 };
 
@@ -408,7 +424,7 @@ static inline int aty_vram_reqd(const struct atyfb_par *par)
     return (par->vxres*par->vyres) << par->hw.gx.cmode;
 }
 
-static inline u32 aty_ld_le32(volatile unsigned long regindex,
+static inline u32 aty_ld_le32(volatile unsigned int regindex,
 			      struct fb_info_aty *info)
 {
     unsigned long temp;
@@ -426,7 +442,7 @@ static inline u32 aty_ld_le32(volatile unsigned long regindex,
     return val;
 }
 
-static inline void aty_st_le32(volatile unsigned long regindex, u32 val,
+static inline void aty_st_le32(volatile unsigned int regindex, u32 val,
 			       struct fb_info_aty *info)
 {
     unsigned long temp;
@@ -442,13 +458,13 @@ static inline void aty_st_le32(volatile unsigned long regindex, u32 val,
 #endif
 }
 
-static inline u8 aty_ld_8(volatile unsigned long regindex,
+static inline u8 aty_ld_8(volatile unsigned int regindex,
 			  struct fb_info_aty *info)
 {
     return *(volatile u8 *)(info->ati_regbase+regindex);
 }
 
-static inline void aty_st_8(volatile unsigned long regindex, u8 val,
+static inline void aty_st_8(volatile unsigned int regindex, u8 val,
 			    struct fb_info_aty *info)
 {
     *(volatile u8 *)(info->ati_regbase+regindex) = val;
@@ -542,11 +558,11 @@ static int read_aty_sense(struct fb_info_aty *info)
 static void RGB514_Program(int cmode, struct fb_info_aty *info)
 {
     typedef struct {
-	char pixel_dly;
-	char misc2_cntl;
-	char pixel_rep;
-	char pixel_cntl_index;
-	char pixel_cntl_v1;
+	u8 pixel_dly;
+	u8 misc2_cntl;
+	u8 pixel_rep;
+	u8 pixel_cntl_index;
+	u8 pixel_cntl_v1;
     } RGB514_DAC_Table;
 
     static RGB514_DAC_Table RGB514DAC_Tab[8] = {
@@ -646,7 +662,7 @@ static void atyfb_set_par(struct atyfb_par *par, struct fb_info_aty *info)
 
     switch (info->chip_type) {
 	case MACH64_VT_ID:
-	    aty_st_pll(PLL_MACRO_CNTL, 0xb5, info);
+	    aty_st_pll(VPLL_CNTL, 0xb5, info);
 	    aty_st_pll(PLL_REF_DIV, 0x2d, info);
 	    aty_st_pll(PLL_GEN_CNTL, 0x14, info);
 	    aty_st_pll(MCLK_FB_DIV, 0xbd, info);
@@ -656,14 +672,14 @@ static void atyfb_set_par(struct atyfb_par *par, struct fb_info_aty *info)
 	    aty_st_pll(VCLK1_FB_DIV, 0xd6, info);
 	    aty_st_pll(VCLK2_FB_DIV, 0xee, info);
 	    aty_st_pll(VCLK3_FB_DIV, 0xf8, info);
-	    aty_st_pll(PLL_XCLK_CNTL, 0x0, info);
+	    aty_st_pll(PLL_EXT_CNTL, 0x0, info);
 	    aty_st_pll(PLL_TEST_CTRL, 0x0, info);
 	    aty_st_pll(PLL_TEST_COUNT, 0x0, info);
 	    break;
 	case MACH64_GT_ID:
 	    if (vram_type == 5) {
-		aty_st_pll(0, 0xcd, info);
-		aty_st_pll(PLL_MACRO_CNTL,
+		aty_st_pll(MPLL_CNTL, 0xcd, info);
+		aty_st_pll(VPLL_CNTL,
 			   par->hw.gx.vmode >= VMODE_1024_768_60 ? 0xd3
 								 : 0xd5,
 			   info);
@@ -676,11 +692,11 @@ static void atyfb_set_par(struct atyfb_par *par, struct fb_info_aty *info)
 		aty_st_pll(VCLK1_FB_DIV, 0x8e, info);
 		aty_st_pll(VCLK2_FB_DIV, 0x9e, info);
 		aty_st_pll(VCLK3_FB_DIV, 0xc6, info);
-		aty_st_pll(PLL_XCLK_CNTL, init->offset[2], info);
-		aty_st_pll(12, 0xa6, info);
-		aty_st_pll(13, 0x1b, info);
+		aty_st_pll(PLL_EXT_CNTL, init->offset[2], info);
+		aty_st_pll(DLL_CNTL, 0xa6, info);
+		aty_st_pll(VFC_CNTL, 0x1b, info);
 	    } else {
-		aty_st_pll(PLL_MACRO_CNTL, 0xd5, info);
+		aty_st_pll(VPLL_CNTL, 0xd5, info);
 		aty_st_pll(PLL_REF_DIV, 0x21, info);
 		aty_st_pll(PLL_GEN_CNTL, 0xc4, info);
 		aty_st_pll(MCLK_FB_DIV, 0xda, info);
@@ -692,9 +708,9 @@ static void atyfb_set_par(struct atyfb_par *par, struct fb_info_aty *info)
 		aty_st_pll(VCLK2_FB_DIV, 0x9e, info);
 		aty_st_pll(VCLK3_FB_DIV, 0xc6, info);
 		aty_st_pll(PLL_TEST_CTRL, 0x0, info);
-		aty_st_pll(PLL_XCLK_CNTL, init->offset[2], info);
-		aty_st_pll(12, 0xa0, info);
-		aty_st_pll(13, 0x1b, info);
+		aty_st_pll(PLL_EXT_CNTL, init->offset[2], info);
+		aty_st_pll(DLL_CNTL, 0xa0, info);
+		aty_st_pll(VFC_CNTL, 0x1b, info);
 	    }
 	    break;
 	default:
@@ -1158,7 +1174,7 @@ static int atyfb_set_var(struct fb_var_screeninfo *var, int con,
 	    struct fb_fix_screeninfo fix;
 
 	    encode_fix(&fix, &par, info2);
-	    display->screen_base = (u_char *)fix.smem_start;
+	    display->screen_base = fix.smem_start;
 	    display->visual = fix.visual;
 	    display->type = fix.type;
 	    display->type_aux = fix.type_aux;
@@ -1299,8 +1315,8 @@ __initfunc(unsigned long atyfb_of_init(unsigned long mem_start,
     struct fb_var_screeninfo var;
     struct aty_regvals *init;
     unsigned long addr;
-    unsigned char bus, devfn;
-    unsigned short cmd;
+    u8 bus, devfn;
+    u16 cmd;
     struct fb_info_aty *info;
 
     for (; dp; dp = dp->next) {
@@ -1580,7 +1596,7 @@ static int atyfbcon_updatevar(int con, struct fb_info *info)
 static void atyfbcon_blank(int blank, struct fb_info *info)
 {
     struct fb_info_aty *info2 = (struct fb_info_aty *)info;
-    char gen_cntl;
+    u8 gen_cntl;
 
     gen_cntl = aty_ld_8(CRTC_GEN_CNTL, info2);
     if (blank & VESA_VSYNC_SUSPEND)

@@ -76,8 +76,6 @@ static struct fb_var_screeninfo fb_var = { 0, };
      *  Interface used by the world
      */
 
-void of_video_setup(char *options, int *ints);
-
 static int s3trio_open(struct fb_info *info);
 static int s3trio_release(struct fb_info *info);
 static int s3trio_get_fix(struct fb_fix_screeninfo *fix, int con,
@@ -780,7 +778,7 @@ static int s3trio_console_setmode(struct vc_mode *mode, int doit)
 
 #endif /* CONFIG_FB_COMPAT_XPMAC */
 
-void s3trio_video_setup(char *options, int *ints) {
+void s3triofb_setup(char *options, int *ints) {
 
         return;
 

@@ -88,6 +88,10 @@ ifeq ($(CONFIG_FB_TGA),y)
 L_OBJS += tgafb.o
 endif
 
+ifeq ($(CONFIG_FB_VGA),y)
+L_OBJS += vgafb.o
+endif
+
 ifeq ($(CONFIG_FB_VIRGE),y)
 L_OBJS += virgefb.o
 else
@@ -156,6 +160,10 @@ endif
 
 ifdef CONFIG_FBCON_MFB
 LX_OBJS += fbcon-mfb.o
+endif
+
+ifdef CONFIG_FBCON_VGA
+LX_OBJS += fbcon-vga.o
 endif
 
 # GSP Console
