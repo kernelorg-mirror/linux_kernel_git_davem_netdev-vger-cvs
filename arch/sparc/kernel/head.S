@@ -1,43 +1,7 @@
 /* head.S: The initial boot code for the Sparc port of Linux.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
- *
- *         This file has to serve three purposes.
- *
- *	   1) determine the prom-version and cpu/architecture
- *	   2) print enough useful info before we start to execute
- *	      c-code that I can possibly begin to debug things
- *	   3) Hold the vector of trap entry points
- *
- *  The Sparc offers many challenges to kernel design. Here I will
- * document those I have come across thus far. Upon bootup the boot
- * prom loads your a.out image into memory. This memory the prom has
- * already mapped for you in two places, however as far as I can tell
- * the virtual address cache is not turned on although the MMU is
- * translating things. You get loaded at 0x4000 exactly and you are
- * aliased to 0xf8004000 with the appropriate mmu entries. So, when
- * you link a boot-loadable object you want to do something like
- *
- *      ld -e start -Ttext 4000 -o mykernel myobj1.o myobj2.o ....
- *
- * to produce a proper image.
- *
- * At boot time you are given (as far as I can tell at this time)
- * one key to figure out what machine you are one and what devices
- * are available. The prom when it loads you leaves a pointer to
- * the 'rom vector' in register %o0 right before it jumps to your
- * starting address. This is a pointer to a struct that is full of
- * pointer to functions (ie. printf, halt, reboot), pointers to
- * linked lists (ie. memory mappings), and pointer to empirical
- * constants (ie. stdin and stdout magic cookies + rom version).
- * Starting with this piece of information you can figure out 
- * just about anything you want about the machine you are on.
- *
- * Although I don't use it now, if you are on a Multiprocessor and
- * therefore a v3 or above prom, register %o2 at boot contains a
- * function pointer you must call before you proceed to invoke the
- * other cpu's on the machine. I have no idea what kind of magic this
- * is, give me time.
+ * Copyright (C) 1995 Peter Zaitcev   (Zaitcev@ipmce.su)
  */
 
 #include <linux/version.h>
@@ -52,18 +16,6 @@
 #include <asm/kdebug.h>
 
 	.data
-
-/* First thing to go in the data segment is the interrupt stack. */
-
-        .globl  C_LABEL(intstack)
-        .globl  C_LABEL(eintstack)
-	.align 4
-C_LABEL(intstack):
-        .skip   4 * PAGE_SIZE                ! 16k = 128 128-byte stack frames
-C_LABEL(eintstack):
-
-
-
 /* 
  * The following are used with the prom_vector node-ops to figure out
  * the cpu-type 
@@ -100,10 +52,7 @@ C_LABEL(cputypvar):
 C_LABEL(cputypvar_sun4m):
 	.asciz "compatible"
 
-/* WARNING: evil messages follow */
-
 	.align 4
-
 sun4_notsup:
 	.asciz  "Sparc-Linux sun4 support not implemented yet\n\n"
 	.align 4
@@ -120,37 +69,8 @@ sun4u_notsup:
         .asciz  "Sparc-Linux sun4u support does not exist\n\n"
 	.align 4
 
-/* Ok, things start to get interesting. We get linked such that 'start'
- * is the entry symbol. However, it is real low in kernel address space
- * and as such a nifty place to place the trap table. We achieve this goal
- * by just jumping to 'gokernel' for the first trap's entry as the sparc
- * never receives the zero trap as it is real special (hw reset).
- *
- * Each trap entry point is the size of 4 sparc instructions (or 4 bytes
- * * 4 insns = 16 bytes). There are 128 hardware traps (some undefined
- * or unimplemented) and 128 software traps (sys-calls, etc.).
- *
- * One of the instructions must be a branch. More often than not this
- * will be to a trap handler entry point because it is completely
- * impossible to handle any trap in 4 insns. I welcome anyone to 
- * challenge this theory. :-)
- *
- * On entry into this table the hardware has loaded the program counter
- * at which the trap occurred into register %l1 and the next program
- * counter into %l2, this way we can return from the trap with a simple
- *
- *         jmp %l1; rett %l2  ! poof...
- *
- * after properly servicing the trap. It wouldn't be a bad idea to load
- * some more information into the local regs since we have technically
- * 2 or 3 instructions to play with besides the jmp to the 'real' trap
- * handler (one can even go in the delay slot). For now I am going to put
- * the %psr (processor status register) and the trap-type value in %l0
- * and %l3 respectively. Also, for IRQ's I'll put the level in %l4.
- */
-
+	/* The Sparc trap table, bootloader gives us control at _start. */
 	.text
-
 	.globl	start
 	.globl 	_start  /* warning, solaris hack */
 	.globl  C_LABEL(trapbase)
@@ -291,19 +211,7 @@ C_LABEL(empty_zero_page):		.skip 0x1000
 
 /* Cool, here we go. Pick up the romvec pointer in %o0 and stash it in
  * %g7 and at prom_vector_p. And also quickly check whether we are on
- * a v0, v2, or v3 prom.  We also get a debug structure of some sort from
- * the boot loader (or is it the prom?) in %o1.  Finally a call back vector
- * is passed in %o2.  I think this is how you register yourself with a
- * debugger.  I do know that it wants my %o7 (return PC - 8) as it's
- * first argument.  I will poke around and figure out what the debug
- * vector is, it could contain useful stuff.
- */
-
-/* Grrr, in order to be Sparc ABI complient, the kernel has to live in
- * an address space above 0xe0000000  ;(  Must remain position independant
- * until we 'remap' ourselves from low to high addresses.  We only map the
- * first 3MB of addresses into upper ram as that is how much the PROM
- * promises to set up for us.
+ * a v0, v2, or v3 prom.
  */
 gokernel:
 		/* Ok, it's nice to know, as early as possible, if we
@@ -617,19 +525,7 @@ execute_in_high_mem:
 
 found_version:
 
-/* Get the machine type via the mysterious romvec node operations.
- * Here we can find out whether we are on a sun4, sun4c, sun4m, 
- * sun4d, or a sun4e. The "nodes" are set up as a bunch of n-ary trees 
- * which you can traverse to get information about devices and such.
- * The information acquisition happens via the node-ops which are
- * defined in the openprom.h header file. Of particular interest
- * is the 'nextnode(int node)' function as it does the smart thing when
- * presented with a value of '0', it gives you the root node in the
- * tree. These node integers probably offset into some internal prom
- * pointer table the openboot has. It's completely undocumented, so
- * I'm not about to go sifting through the prom address space, but may
- * do so if I get suspicious enough. :-)
- */
+/* Get the machine type via the mysterious romvec node operations. */
 
 		or	%g0, %g7, %l1
 		add	%l1, 0x1c, %l1		
@@ -756,24 +652,13 @@ sun4c_continue_boot:
 		WRITE_PAUSE
 
 		/* I want a kernel stack NOW! */
-		/* Grrr, gotta be real careful about alignment here */
-
 		set	(C_LABEL(bootup_stack)), %g1
 		add	%g1, (PAGE_SIZE - STACKFRAME_SZ - TRACEREG_SZ), %sp
+		mov	0, %fp			/* And for good luck */
 
-		/* And for good luck */
-		mov	0, %fp
-
-/*
- * Maybe the prom zeroes out our BSS section, maybe it doesn't. I certainly 
- * don't know, do you?
- */
-
+		/* Zero out our BSS section. */
 		set	C_LABEL(edata) , %o0	! First address of BSS
 		set	C_LABEL(end) , %o1	! Last address of BSS
-
-
-		/* Friggin' bzero() kludge. */
 		add	%o0, 0x1, %o0
 1:	
 		stb	%g0, [%o0]
