@@ -1,5 +1,5 @@
 /*
- *	$Id: pci.c,v 1.69 1998/03/20 07:18:58 mj Exp $
+ *	$Id: pci.c,v 1.70 1998/03/24 06:04:41 ecd Exp $
  *
  *	PCI Bus Services
  *
@@ -18,6 +18,7 @@
 
 struct pci_bus pci_root;
 struct pci_dev *pci_devices = NULL;
+static struct pci_dev **pci_last_dev_p = &pci_devices;
 
 #undef DEBUG
 
@@ -205,8 +206,8 @@ __initfunc(unsigned int pci_scan_bus(struct pci_bus *bus, unsigned long *mem_sta
 		 * Put it into the global PCI device chain. It's used to
 		 * find devices once everything is set up.
 		 */
-		dev->next = pci_devices;
-		pci_devices = dev;
+		*pci_last_dev_p = dev;
+		pci_last_dev_p = &dev->next;
 
 		/*
 		 * Now insert it into the list of devices held
