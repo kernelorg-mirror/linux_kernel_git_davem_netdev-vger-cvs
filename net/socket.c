@@ -1724,9 +1724,7 @@ void __init sock_init(void)
 	 * The netlink device handler may be needed early.
 	 */
 
-#ifdef  CONFIG_RTNETLINK
 	rtnetlink_init();
-#endif
 #ifdef CONFIG_NETLINK_DEV
 	init_netlink();
 #endif
