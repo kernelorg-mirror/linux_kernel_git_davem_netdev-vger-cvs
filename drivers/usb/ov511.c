@@ -2751,7 +2751,7 @@ restart:
 	return count;
 }
 
-static int ov511_mmap(struct video_device *dev, const char *adr,
+static int ov511_mmap(struct vm_area_struct *vma, struct video_device *dev, const char *adr,
 	unsigned long size)
 {
 	struct usb_ov511 *ov511 = (struct usb_ov511 *)dev;
@@ -2769,7 +2769,7 @@ static int ov511_mmap(struct video_device *dev, const char *adr,
 	pos = (unsigned long)ov511->fbuf;
 	while (size > 0) {
 		page = kvirt_to_pa(pos);
-		if (remap_page_range(start, page, PAGE_SIZE, PAGE_SHARED))
+		if (remap_page_range(vma, start, page, PAGE_SIZE, PAGE_SHARED))
 			return -EAGAIN;
 		start += PAGE_SIZE;
 		pos += PAGE_SIZE;
