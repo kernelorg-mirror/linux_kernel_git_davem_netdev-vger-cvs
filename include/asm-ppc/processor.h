@@ -220,6 +220,7 @@ extern int is_chrp;
 extern int is_powerplus;
 #endif /* CONFIG_MACH_SPECIFIC */
 
+#if defined(CONFIG_PREP) || defined(CONFIG_ALL_PPC)
 /* what kind of prep workstation we are */
 extern int _prep_type;
 /*
@@ -229,6 +230,7 @@ extern int _prep_type;
 extern unsigned char ucSystemType;
 extern unsigned char ucBoardRev;
 extern unsigned char ucBoardRevMaj, ucBoardRevMin;
+#endif
 
 struct task_struct;
 void start_thread(struct pt_regs *regs, unsigned long nip, unsigned long sp);
