@@ -28,7 +28,7 @@
  * Author: Rickard E. Faith, faith@cs.unc.edu
  * Copyright 1992, 1993, 1994, 1995, 1996 Rickard E. Faith
  *
- * $Id: fdomain.c,v 5.45 1996/10/02 15:13:06 root Exp $
+ * $Id: fd_mcs.c,v 1.1 1998/11/13 07:08:53 davem Exp $
 
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by the
@@ -88,7 +88,6 @@
 #include <linux/ioport.h>
 #include <linux/proc_fs.h>
 #include <linux/delay.h>
-#include <linux/config.h>
 #include <linux/mca.h>
 #include <asm/io.h>
 #include <asm/system.h>
