@@ -79,11 +79,12 @@ chrp_config:
 
 common_config:
 	rm -f .config arch/ppc/common_defconfig
-	ln -s prep_defconfig arch/ppc/common_defconfig
+	ln -s common_defconfig arch/ppc/defconfig
 
 mbx_config:
-	rm -f .config arch/ppc/mbx_defconfig
-	ln -s prep_defconfig arch/ppc/mbx_defconfig
+	rm -f .config arch/ppc/defconfig
+	ln -s mbx_defconfig arch/ppc/defconfig
+
 
 tags:
 	etags */*.c include/{asm,linux}/*.h arch/ppc/kernel/*.{c,h}
