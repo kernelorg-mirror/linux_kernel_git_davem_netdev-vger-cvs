@@ -773,12 +773,14 @@ static void set_multicast_list(struct device *dev)
 	} else
 		memset(ei_local->mcfilter, 0xFF, 8);	/* mcast set to accept-all */
 
+#if 0
 	/* MSch debug */
 	printk("Multicast list: %x %x %x %x %x %x %x %x \n", 
 		ei_local->mcfilter[0], ei_local->mcfilter[1], 
 		ei_local->mcfilter[2], ei_local->mcfilter[3], 
 		ei_local->mcfilter[4], ei_local->mcfilter[5], 
 		ei_local->mcfilter[6], ei_local->mcfilter[7] );
+#endif
 	/* 
 	 * DP8390 manuals don't specify any magic sequence for altering
 	 * the multicast regs on an already running card. To be safe, we
