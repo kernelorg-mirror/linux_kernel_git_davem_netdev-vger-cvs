@@ -1,4 +1,4 @@
-/* $Id: sparc_ksyms.c,v 1.17 1996-09-21 09:10:28 davem Exp $
+/* $Id: sparc_ksyms.c,v 1.18 1996-09-24 05:42:44 davem Exp $
  * arch/sparc/kernel/ksyms.c: Sparc specific ksyms support.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -38,7 +38,7 @@ extern void __copy_1page(void *, const void *);
 extern void *__memcpy(void *, const void *, __kernel_size_t);
 extern void *__memset(void *, int, __kernel_size_t);
 extern void *bzero_1page(void *);
-extern void *kernel_bzero(void *, size_t);
+extern void *__bzero(void *, size_t);
 extern void *__memscan_zero(void *, size_t);
 extern void *__memscan_generic(void *, int, size_t);
 extern int __memcmp(const void *, const void *, __kernel_size_t);
@@ -134,7 +134,7 @@ static struct symbol_table arch_symbol_table = {
 	X(__memcpy),
 	X(__memset),
 	X(bzero_1page),
-	X(kernel_bzero),
+	X(__bzero),
 	X(__memscan_zero),
 	X(__memscan_generic),
 	X(__memcmp),

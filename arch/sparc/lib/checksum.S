@@ -100,13 +100,7 @@ csum_partial_do_quarter:CSUM_BIGCHUNK(%o0, %o2, 0x60, %o4, %o5)
 	add	%o0, 0x80, %o0			! advance buf ptr
 	bge,a	csum_partial_do_it_all		! all right
 	 ld	[%o0 + 0x00 + 0x1c], %o4	! get ahead of ourselves
-	addcc	%o1, 0x40, %o1			! can we do 64 more bytes?
-	bcs,a	csum_partial_do_half		! yes, if the sign changed
-	 subcc	%o0, 0x40, %o0			! indeed, clears carry flag
-	addcc	%o1, 0x20, %o1			! can we do 32 more bytes?
-	bcs,a	csum_partial_do_quarter		! yes, if the sign changed
-	 subcc	%o0, 0x60, %o0			! indeed, clears carry flag
-	andcc	%o1, 0x1c, %g1			! mask nword bits in len
+	andcc	%o1, 0x7c, %g1			! mask nword bits in len
 3:	be	5f				! less than 4 bytes remaining
 	 srl	%g1, 2, %g1			! compute nwords into %g1
 	CSUM_DO_END_WORDS(%o0, %o2, %g1, %o4)
@@ -242,16 +236,7 @@ ccopy_quarter:CSUMCOPY_BIGCHUNK(%o0, %o1, %o3, 0x60, %o4, %o5, %g2, %g3, %g4, %g
 	add	%o0, 0x80, %o0			! advance src ptr
 	bge,a	ccopy_all			! all right
 	 ldd	[%o0 + 0x00 + 0x18], %o4	! get ahead of ourselves
-	addcc	%o2, 0x40, %o2			! can we do 64 more bytes?
-	sub	%o1, 0x40, %o1			! get dest ptr ready
-	bcs,a	ccopy_half			! yes, if the sign changed
-	 subcc	%o0, 0x40, %o0			! indeed, clears carry flag
-	addcc	%o2, 0x20, %o2			! can we do 32 more bytes?
-	sub	%o1, 0x20, %o1			! get dest ptr ready
-	bcs,a	ccopy_quarter			! yes, if the sign changed
-	 subcc	%o0, 0x60, %o0			! indeed, clears carry flag
-	andcc	%o2, 0x1c, %g1			! mask nword bits in len
-	add	%o1, 0x60, %o1			! undo what we just did
+	andcc	%o2, 0x7c, %g1			! mask nword bits in len
 ccmerge:be	5f				! less than 4 bytes remaining
 	 srl	%g1, 2, %g1			! compute nwords into %g1
 	CSUMCOPY_DO_END_WORDS(%o0, %o1, %o3, %g1, %o4)
@@ -390,16 +375,7 @@ ccopyhw_quarter:CSUMCOPY_BIGCHUNK(%o0, %o1, %o3, 0x60, %o4, %o5, %g2, %g3, %g4, 
 	add	%o0, 0x80, %o0
 	bge,a	ccopyhw_all
 	 ld	[%o0 + 0x00 + 0x1c], %o4
-	addcc	%o2, 0x40, %o2
-	sub	%o1, 0x40, %o1
-	bcs,a	ccopyhw_half
-	 subcc	%o0, 0x40, %o0
-	addcc	%o2, 0x20, %o2
-	sub	%o1, 0x20, %o1
-	bcs,a	ccopyhw_quarter
-	 subcc	%o0, 0x60, %o0
-	andcc	%o2, 0x1c, %g1
-	add	%o1, 0x60, %o1
+	andcc	%o2, 0x7c, %g1
 chmerge:be	5b
 	 srl	%g1, 2, %g1
 	CSUMCOPY_DO_END_WORDS(%o0, %o1, %o3, %g1, %o4)
@@ -568,16 +544,7 @@ ccopyb_quarter:CSUMCOPY_BIGCHUNK(%o0, %o1, %o3, 0x00, %o4, %o5, %g2, %g3, %g4, %
 	add	%o0, 0x80, %o0
 	bge,a	ccopyb_all
 	 ld	[%o0 + 0x00 + 0x1c], %o4
-	addcc	%o2, 0x40, %o2
-	sub	%o1, 0x40, %o1
-	bcs,a	ccopyb_half
-	 subcc	%o0, 0x40, %o0
-	addcc	%o2, 0x20, %o2
-	sub	%o1, 0x20, %o1
-	bcs,a	ccopyb_quarter
-	 subcc	%o0, 0x60, %o0
-	andcc	%o2, 0x1c, %g1
-	add	%o1, 0x60, %o1
+	andcc	%o2, 0x7c, %g1
 cbmerge:be	5b
 	 srl	%g1, 2, %g1
 	CSUMCOPY_DO_END_WORDS(%o0, %o1, %o3, %g1, %o4)

@@ -1,4 +1,4 @@
-/* $Id: string.h,v 1.23 1996-09-14 07:06:40 davem Exp $
+/* $Id: string.h,v 1.24 1996-09-24 05:42:54 davem Exp $
  * string.h: External definitions for optimized assembly string
  *           routines for the Linux Kernel.
  *
@@ -49,13 +49,13 @@ extern void *__memset(void *,int,__kernel_size_t);
 extern inline void *__constant_c_and_count_memset(void *s, char c, size_t count)
 {
 	extern void *bzero_1page(void *);
-	extern void *kernel_bzero(void *, size_t);
+	extern void *__bzero(void *, int, size_t);
 
 	if(!c) {
 		if(count == 4096)
 			bzero_1page(s);
 		else
-			kernel_bzero(s, count);
+			__bzero(s, 0, count);
 	} else {
 		__memset(s, c, count);
 	}
@@ -64,10 +64,10 @@ extern inline void *__constant_c_and_count_memset(void *s, char c, size_t count)
 
 extern inline void *__constant_c_memset(void *s, char c, size_t count)
 {
-	extern void *kernel_bzero(void *, size_t);
+	extern void *__bzero(void *, int, size_t);
 
 	if(!c)
-		kernel_bzero(s, count);
+		__bzero(s, 0, count);
 	else
 		__memset(s, c, count);
 	return s;
