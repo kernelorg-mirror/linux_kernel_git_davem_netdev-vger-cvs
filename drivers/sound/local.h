@@ -76,6 +76,6 @@
 #	define CONFIG_MIDI
 #endif
 
-#define SOUND_CONFIG_DATE "Sat Oct 4 15:15:56 EEST 1997"
-#define SOUND_CONFIG_BY "root"
-#define SOUND_UNAME_A "Linux connecting.netppl.fi 2.1.56 #1 Fri Oct 3 21:44:44 EEST 1997 i586 unknown"
+#define SOUND_CONFIG_DATE "Wed Oct 8 07:23:50 MDT 1997"
+#define SOUND_CONFIG_BY "cort"
+#define SOUND_UNAME_A "Linux cerebus.cs.nmt.edu 2.1.57 #9 Wed Oct 8 03:55:01 MDT 1997 ppc unknown"

@@ -12,11 +12,7 @@
 # Rewritten by Cort Dougan and Paul Mackerras
 #
 
-ifeq ($(CONFIG_PMAC),y)
-KERNELBASE	=0xc0000000
-else
-KERNELBASE	=0x90000000
-endif
+KERNELBASE	=0xc0000000 
 
 # PowerPC (cross) tools
 ifneq ($(shell uname -m),ppc)

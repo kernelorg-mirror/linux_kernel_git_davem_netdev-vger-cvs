@@ -981,17 +981,23 @@ MMU_init(void)
 	{
 	case _MACH_prep:
 		BAT0.batu.bepi = BAT0.batl.brpn = 0x80000000>>17;
-		BAT1.batu.bepi = BAT1.batl.brpn = 0xc0000000>>17;
+		BAT1.batu.bepi = 0xd0000000>>17;
+		BAT1.batl.brpn = 0xc0000000>>17;
 		/* 601 bat regs */
-		BAT1_601.batu.bepi = BAT1_601.batl.brpn = BAT0.batu.bepi;
-		BAT0_601.batu.bepi = BAT0_601.batl.brpn = BAT1.batu.bepi;
+		BAT1_601.batu.bepi = BAT1.batu.bepi;;
+		BAT1_601.batl.brpn = BAT1.batl.brpn;
+		BAT0_601.batu.bepi = BAT0.batu.bepi;;
+		BAT0_601.batl.brpn = BAT0.batl.brpn;
 		break;
 	case _MACH_chrp:
 		BAT0.batu.bepi = BAT0.batl.brpn = 0xf0000000>>17;
-		BAT1.batu.bepi = BAT1.batl.brpn = 0xc0000000>>17;
+		BAT1.batu.bepi = 0xd0000000>>17;
+		BAT1.batl.brpn = 0xc0000000>>17;
 		/* 601 bat regs */
-		BAT0_601.batu.bepi = BAT0_601.batl.brpn = BAT0.batu.bepi;
-		BAT1_601.batu.bepi = BAT1_601.batl.brpn = BAT1.batu.bepi;
+		BAT1_601.batu.bepi = BAT1.batu.bepi;;
+		BAT1_601.batl.brpn = BAT1.batl.brpn;
+		BAT0_601.batu.bepi = BAT0.batu.bepi;;
+		BAT0_601.batl.brpn = BAT0.batl.brpn;
 		break;
 	case _MACH_Pmac:
 		/* pmac doesn't use these for io areas yet */

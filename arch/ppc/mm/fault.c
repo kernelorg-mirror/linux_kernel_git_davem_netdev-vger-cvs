@@ -118,6 +118,7 @@ good_area:
 	return;
 
 bad_area:
+	printk("error code %x\n",error_code);
 	up(&mm->mmap_sem);
 	bad_page_fault(regs, address);
 }
@@ -126,7 +127,32 @@ void
 bad_page_fault(struct pt_regs *regs, unsigned long address)
 {
 	unsigned long fixup;
-
+	extern unsigned long video_mem_base;
+	extern unsigned long video_mem_term;
+	
+	/*
+	 * Remap video IO areas for buggy X servers.
+	 * The S3 server wants direct access to video memory
+	 * at 0x8000 0000 and 0xc000 0000 on prep systems, but
+	 * we don't allow that AND we remap the io areas so it's not
+	 * even there!
+	 * So, for this task only give a virtual=physical mapping of the
+	 * video mem.
+	 * -- Cort
+	 */
+#if 0	
+	if ( is_prep && user_mode(regs) )
+	{
+			printk("%s/%d: fault on %x\n",
+			       current->comm,current->pid,address);
+			printk("mapping: %x -> %x\n",
+			       address&PAGE_MASK, address&PAGE_MASK);
+			map_page(current,address&PAGE_MASK,address&PAGE_MASK,
+				 _PAGE_PRESENT | _PAGE_ACCESSED | _PAGE_RW | _PAGE_DIRTY | _PAGE_HWWRITE|_PAGE_NO_CACHE|_PAGE_WRITETHRU);
+			return;
+	}
+#endif	
+	
 	if (user_mode(regs)) {
 		force_sig(SIGSEGV, current);
 		return;
