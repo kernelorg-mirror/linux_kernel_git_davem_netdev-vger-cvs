@@ -3505,8 +3505,7 @@ static int mixer_ioctl(struct inode *inode, struct file *file, u_int cmd,
 			if (data & SOUND_MASK_CD)
 				awacs_reg[0] |= MASK_MUX_CD;
 			awacs_write(awacs_reg[0] | MASK_ADDR0);
-			IOCTL_OUT(arg, data);
-			break;
+			return IOCTL_OUT(arg, data);
 		case SOUND_MIXER_READ_STEREODEVS:
 			data = SOUND_MASK_VOLUME | SOUND_MASK_SPEAKER
 				| SOUND_MASK_RECLEV;
@@ -3531,7 +3530,7 @@ static int mixer_ioctl(struct inode *inode, struct file *file, u_int cmd,
 		case SOUND_MIXER_WRITE_LINE:
 			IOCTL_IN(arg, data);
 			awacs_reg[0] &= ~MASK_MUX_AUDIN;
-			if (data >= 50)
+			if ((data & 0xff) >= 50)
 				awacs_reg[0] |= MASK_MUX_AUDIN;
 			awacs_write(MASK_ADDR0 | awacs_reg[0]);
 			/* fall through */
@@ -3540,7 +3539,8 @@ static int mixer_ioctl(struct inode *inode, struct file *file, u_int cmd,
 			return IOCTL_OUT(arg, data);
 		case SOUND_MIXER_WRITE_MIC:
 			IOCTL_IN(arg, data);
-			awacs_reg[0] &= ~(MASK_MUX_AUDIN | MASK_GAINLINE);
+			data &= 0xff;
+			awacs_reg[0] &= ~(MASK_MUX_MIC | MASK_GAINLINE);
 			if (data >= 25) {
 				awacs_reg[0] |= MASK_MUX_MIC;
 				if (data < 75)
@@ -3554,20 +3554,19 @@ static int mixer_ioctl(struct inode *inode, struct file *file, u_int cmd,
 			return IOCTL_OUT(arg, data);
 		case SOUND_MIXER_WRITE_CD:
 			IOCTL_IN(arg, data);
-			if (data >= 50)
+			awacs_reg[0] &= ~MASK_MUX_CD;
+			if ((data & 0xff) >= 50)
 				awacs_reg[0] |= MASK_MUX_CD;
-			else
-				awacs_reg[0] &= ~MASK_MUX_CD;
 			awacs_write(MASK_ADDR0 | awacs_reg[0]);
 			/* fall through */
 		case SOUND_MIXER_READ_CD:
 			data = (awacs_reg[0] & MASK_MUX_CD)? 100: 0;
 			return IOCTL_OUT(arg, data);
-		case SOUND_MIXER_READ_RECLEV:
+		case SOUND_MIXER_WRITE_RECLEV:
 			IOCTL_IN(arg, data);
 			data = awacs_volume_setter(data, 0, 0, 4);
 			return IOCTL_OUT(arg, data);
-		case SOUND_MIXER_WRITE_RECLEV:
+		case SOUND_MIXER_READ_RECLEV:
 			data = awacs_get_volume(awacs_reg[0], 4);
 			return IOCTL_OUT(arg, data);
 		}
@@ -4266,9 +4265,8 @@ void soundcard_init(void)
 			goto out_of_memory;
 		awacs_tx_cmds = (volatile struct dbdma_cmd *)
 			DBDMA_ALIGN(awacs_tx_cmd_space);
-		awacs_reg[0] = 0;
-		awacs_reg[1] = MASK_LOOPTHRU | MASK_PAROUT
-			| (ld_le32(&awacs->codec_stat) & 8? 0: MASK_SPKMUTE);
+		awacs_reg[0] = MASK_MUX_CD;
+		awacs_reg[1] = MASK_LOOPTHRU | MASK_PAROUT;
 		awacs_reg[2] = 6 + (6 << 6);
 		awacs_reg[4] = 6 + (6 << 6);
 	}
