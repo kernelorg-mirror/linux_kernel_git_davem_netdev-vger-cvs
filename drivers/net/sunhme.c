@@ -3244,18 +3244,18 @@ __initfunc(static int happy_meal_pci_init(struct device *dev, struct pci_dev *pd
 	ether_setup(dev);
 
 	/* If we don't do this, nothing works. */
-	pcibios_read_config_word(pdev->bus->number,
-				 pdev->devfn,
-				 PCI_COMMAND, &pci_command);
+	pci_read_config_word(pdev, PCI_COMMAND, &pci_command);
 	pci_command |= PCI_COMMAND_MASTER;
-	pcibios_write_config_word(pdev->bus->number,
-				  pdev->devfn,
-				  PCI_COMMAND, pci_command);
+	pci_write_config_word(pdev, PCI_COMMAND, pci_command);
 
-	/* Set the latency timer as well, PROM leaves it at zero. */
-	pcibios_write_config_byte(pdev->bus->number,
-				  pdev->devfn,
-				  PCI_LATENCY_TIMER, 240);
+	/* Set the latency timer and cache line size as well,
+	 * PROM leaves it at zero.
+	 */
+	pci_write_config_byte(pdev, PCI_LATENCY_TIMER, 128);
+#ifdef __sparc_v9__
+	/* NOTE: Cache line size is in 32-bit word units. */
+	pci_write_config_byte(pdev, PCI_CACHE_LINE_SIZE, 0x10);
+#endif
 
 #ifdef MODULE
 	/* We are home free at this point, link us in to the happy
@@ -3314,7 +3314,7 @@ __initfunc(int happy_meal_probe(struct device *dev))
 					       PCI_DEVICE_ID_SUN_HAPPYMEAL,
 					       pdev);
 		}
-
+#if 0
 		/* XXX Grotty and kludgy way to find PCI Quattro cards.
 		 * XXX Fix me when I find out what the device IDs are.  --DaveM
 		 */
@@ -3336,6 +3336,7 @@ __initfunc(int happy_meal_probe(struct device *dev))
 					return v;
 			}
 		}
+#endif
 	}
 #endif
 	if(!cards)

@@ -1,4 +1,4 @@
-/* $Id: psycho.c,v 1.70 1998-12-09 18:53:06 davem Exp $
+/* $Id: psycho.c,v 1.71 1998-12-13 08:36:28 davem Exp $
  * psycho.c: Ultra/AX U2P PCI controller support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caipfs.rutgers.edu)
@@ -700,8 +700,7 @@ __initfunc(static void apb_init(struct linux_psycho *sabre))
 	for(pdev = pci_devices; pdev; pdev = pdev->next) {
 		if(pdev->vendor == PCI_VENDOR_ID_SUN &&
 		   pdev->device == PCI_DEVICE_ID_SUN_SABRE) {
-			/* Increase latency timer on top level bridge. */
-			pci_write_config_byte(pdev, PCI_LATENCY_TIMER, 0xf8);
+			pci_write_config_byte(pdev, PCI_LATENCY_TIMER, 128);
 			break;
 		}
 	}
@@ -744,8 +743,8 @@ __initfunc(static void apb_init(struct linux_psycho *sabre))
 			pci_write_config_byte(pdev, APB_DMA_TARGET_RETRY_LIMIT, 0x80);
 			pci_write_config_byte(pdev, APB_DMA_TARGET_LATENCY_TIMER, 0);
 
-			/* Increase primary latency timer. */
-			pci_write_config_byte(pdev, PCI_LATENCY_TIMER, 0xf8);
+			/* Set primary latency timer. */
+			pci_write_config_byte(pdev, PCI_LATENCY_TIMER, 128);
 		}
 	}
 }
@@ -1788,7 +1787,9 @@ __initfunc(static void fixup_pci_dev(struct pci_dev *pdev,
 		cmd |= PCI_COMMAND_MASTER;
 		pci_write_config_word(pdev, PCI_COMMAND, cmd);
 
-		/* Now, set cache line size to 64-bytes. */
+		/* Now, set cache line size to 64-bytes.
+		 * NOTE: Cache line size is in 32-bit word units.
+		 */
 		pci_write_config_byte(pdev, PCI_CACHE_LINE_SIZE, 64);
 	}
 
