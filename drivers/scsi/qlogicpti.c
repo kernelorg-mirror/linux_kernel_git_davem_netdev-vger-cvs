@@ -245,10 +245,7 @@ static int qlogicpti_reset_hardware(struct Scsi_Host *host)
 	int loop_count, i;
 	unsigned long flags;
 
-	if (qpti->is_pti != 0)
-		risc_code_addr = pti_risc_code_addr01;
-	else
-		risc_code_addr = sbus_risc_code_addr01;
+	risc_code_addr = 0x1000;	/* all load addresses are at 0x1000 */
 
 	save_flags(flags); cli();
 
@@ -362,10 +359,19 @@ static int qlogicpti_reset_hardware(struct Scsi_Host *host)
 		param[0] = MBOX_SET_TARGET_PARAMS;
 		param[1] = (i << 8);
 		param[2] = (qpti->dev_param[i].device_flags << 8);
-		param[3] = (qpti->dev_param[i].synchronous_offset << 8) |
-			qpti->dev_param[i].synchronous_period;
+		if (qpti->is_pti == 0)	/* really, is it 1.31 f/w or later? */
+			param[2] |= 0xc0;
+		param[3] = 0;	/* no sync mode at first */
 		qlogicpti_mbox_command(qpti, param, 0);
 	}
+
+	/*
+	 * Always (sigh) do an initial bus reset (kicks f/w).
+	 */
+	param[0] = MBOX_BUS_RESET;
+	param[1] = qpti->host_param.bus_reset_delay;
+	qlogicpti_mbox_command(qpti, param, 0);
+	qpti->send_marker = 1;
 
 	restore_flags(flags);
 	return 0;
@@ -381,15 +387,9 @@ static int __init qlogicpti_load_firmware(struct qlogicpti *qpti)
 	unsigned long flags;
 	int i, timeout;
 
-	if (qpti->is_pti != 0) {
-		risc_code = &pti_risc_code01[0];
-		risc_code_addr = pti_risc_code_addr01;
-		risc_code_length = pti_risc_code_length01;
-	} else {
-		risc_code = &sbus_risc_code01[0];
-		risc_code_addr = sbus_risc_code_addr01;
-		risc_code_length = sbus_risc_code_length01;
-	}
+	risc_code = &sbus_risc_code01[0];
+	risc_code_addr = 0x1000;	/* all f/w modules load at 0x1000 */
+	risc_code_length = sbus_risc_code_length01;
 
 	save_flags(flags); cli();
 
@@ -500,6 +500,7 @@ static int __init qlogicpti_load_firmware(struct qlogicpti *qpti)
 	/* Snag the major and minor revisions from the result. */
 	qpti->fware_majrev = param[1];
 	qpti->fware_minrev = param[2];
+	qpti->fware_micrev = param[3];
 
 	if (qpti->is_pti != 0) {
 		/* Load scsi initiator ID and interrupt level into sbus static ram. */
@@ -567,12 +568,19 @@ static inline void qlogicpti_set_hostdev_defaults(struct qlogicpti *qpti)
 	qpti->host_param.max_queue_depth = 256;
 
 	for (i = 0; i < MAX_TARGETS; i++) {
-		qpti->dev_param[i].device_flags = 0xf9;
+		/* disconnect, parity, arq, reneg on reset */
+		qpti->dev_param[i].device_flags = 0xc5;
 		qpti->dev_param[i].execution_throttle = 16;
-		qpti->dev_param[i].synchronous_period = 16;
-		qpti->dev_param[i].synchronous_offset = 12;
+		if (qpti->ultra) {
+			qpti->dev_param[i].synchronous_period = 12;
+			qpti->dev_param[i].synchronous_offset = 8;
+		} else {
+			qpti->dev_param[i].synchronous_period = 16;
+			qpti->dev_param[i].synchronous_offset = 12;
+		}
 		qpti->dev_param[i].device_enable = 1;
 	}
+	qpti->sbits = 1 << qpti->host_param.initiator_scsi_id;
 }
 
 static void qpti_intr(int irq, void *dev_id, struct pt_regs *regs);
@@ -773,6 +781,15 @@ int __init qlogicpti_detect(Scsi_Host_Template *tpnt)
 			prom_getstring(qpti->prom_node, "name",
 				       qpti->prom_name,
 				       sizeof(qpti->prom_name));
+
+			/* This is not correct, actually. There's a switch
+			 * on the PTI cards that put them into "emulation"
+			 * mode- i.e., report themselves as QLGC,isp
+			 * instead of PTI,ptisp. The only real substantive
+			 * difference between non-pti and pti cards is
+			 * the tmon register. Which is possibly even
+			 * there for Qlogic cards, but non-functional.
+			 */
 			qpti->is_pti = (strcmp (qpti->prom_name, "QLGC,isp") != 0);
 
 			qpti_chain_add(qpti);
@@ -794,10 +811,7 @@ int __init qlogicpti_detect(Scsi_Host_Template *tpnt)
 			/* Set adapter and per-device default values. */
 			qlogicpti_set_hostdev_defaults(qpti);
 			
-			/* XXX Find out where is it possible to download
-			 * XXX our sbus_risc_code on non-PTI ISP1000.
-			 */
-			if (qpti->is_pti && qlogicpti_load_firmware(qpti))
+			if (qlogicpti_load_firmware(qpti))
 				goto fail_unmap_queues;
 			if (qpti->is_pti) {
 				/* Check the PTI status reg. */
@@ -809,10 +823,9 @@ int __init qlogicpti_detect(Scsi_Host_Template *tpnt)
 			if (qlogicpti_reset_hardware(qpti_host))
 				goto fail_unmap_queues;
 
-			if (qpti->is_pti) {
-				printk("(Firmware v%d.%d)",
-				       qpti->fware_majrev, qpti->fware_minrev);
-			} else {
+			printk("(Firmware v%d.%d.%d)", qpti->fware_majrev,
+			    qpti->fware_minrev, qpti->fware_micrev);
+			{
 				char buffer[60];
 				
 				prom_getstring (qpti->prom_node,
@@ -1024,6 +1037,90 @@ static inline void update_can_queue(struct Scsi_Host *host, u_int in_ptr, u_int 
 	int num_free = QLOGICPTI_REQ_QUEUE_LEN - REQ_QUEUE_DEPTH(in_ptr, out_ptr) - 64;
 	host->can_queue = host->host_busy + num_free;
 	host->sg_tablesize = QLOGICPTI_MAX_SG(num_free);
+}
+
+/*
+ * Until we scan the entire bus with inquiries, go throught this fella...
+ */
+static void ourdone(Scsi_Cmnd *Cmnd)
+{
+	struct qlogicpti *qpti = (struct qlogicpti *) Cmnd->host->hostdata;
+	int tgt = Cmnd->target;
+	void (*done) (Scsi_Cmnd *);
+
+	/* This grot added by DaveM, blame him for ugliness.
+	 * The issue is that in the 2.3.x driver we use the
+	 * host_scribble portion of the scsi command as a
+	 * completion linked list at interrupt service time,
+	 * so we have to store the done function pointer elsewhere.
+	 */
+	done = (void (*)(Scsi_Cmnd *))
+		(((unsigned long) Cmnd->SCp.Message)
+#ifdef __sparc_v9__
+		 | ((unsigned long) Cmnd->SCp.Status << 32UL)
+#endif
+		 );
+
+	if ((qpti->sbits & (1 << tgt)) == 0) {
+		if (Cmnd->cmnd[0] == 0x12 && host_byte(Cmnd->result) == DID_OK) {
+			unsigned char *iqd;
+			if (Cmnd->use_sg == 0) {
+				iqd = ((unsigned char *)Cmnd->buffer);
+			} else {
+				iqd = ((struct scatterlist *) Cmnd->request_buffer)->address;
+			}
+			/* Tags? */
+			if (iqd[7] & 0x2) {
+				qpti->dev_param[tgt].device_flags |= 0x8;
+			}
+			/* Sync Mode? */
+			if (iqd[7] & 0x10) {
+				qpti->dev_param[tgt].device_flags |= 0x10;
+			} else {
+				qpti->dev_param[tgt].synchronous_offset = 0;
+				qpti->dev_param[tgt].synchronous_period = 0;
+			}
+			/* Wide Capable? */
+			if (iqd[7] & 0x20) {
+				qpti->dev_param[tgt].device_flags |= 0x20;
+			}
+			qpti->sbits |= (1 << tgt);
+		} else if (host_byte(Cmnd->result) != DID_OK) {
+			qpti->sbits |= (1 << tgt);
+		}
+	}
+	done(Cmnd);
+}
+
+static int qlogicpti_queuecommand_slow(Scsi_Cmnd *Cmnd, void (*done)(Scsi_Cmnd *))
+{
+	struct qlogicpti *qpti = (struct qlogicpti *) Cmnd->host->hostdata;
+	/* check to see if we're done scanning */
+	if (qpti->sbits == 0xffff) {
+		int i;
+		unsigned long flags;
+		save_flags(flags); cli();
+		for(i = 0; i < MAX_TARGETS; i++) {
+			u_short param[6];
+			param[0] = MBOX_SET_TARGET_PARAMS;
+			param[1] = (i << 8);
+			param[2] = (qpti->dev_param[i].device_flags << 8);
+			param[3] = (qpti->dev_param[i].synchronous_offset << 8)|
+				qpti->dev_param[i].synchronous_period;
+			qlogicpti_mbox_command(qpti, param, 0);
+		}
+		restore_flags(flags);
+		Cmnd->host->hostt->queuecommand = qlogicpti_queuecommand;
+		return qlogicpti_queuecommand(Cmnd, done);
+	} else {
+		/* See above about in ourdone this ugliness... */
+
+		Cmnd->SCp.Message = ((unsigned long)done) & 0xffffffff;
+#ifdef __sparc_v9__
+		Cmnd->SCp.Status = ((unsigned long)done >> 32UL) & 0xffffffff;
+#endif
+		return qlogicpti_queuecommand(Cmnd, ourdone);
+	}
 }
 
 /*

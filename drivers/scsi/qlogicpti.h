@@ -370,7 +370,7 @@ struct qlogicpti {
 	struct qlogicpti         *next;
 	__u32                     res_dvma;             /* Ptr to RESPONSE bufs (DVMA)*/
 	__u32                     req_dvma;             /* Ptr to REQUEST bufs (DVMA) */
-	u_char	                  fware_majrev, fware_minrev;
+	u_char	                  fware_majrev, fware_minrev, fware_micrev;
 	struct Scsi_Host         *qhost;
 	int                       qpti_id;
 	int                       scsi_id;
@@ -391,6 +391,7 @@ struct qlogicpti {
 #define SREG_SPMASK               0x03   /* Mask for switch pack       */
 	unsigned char             swsreg;
 	unsigned char             is_pti; /* Non-zero if this is a PTI board. */
+	unsigned short            sbits;
 };
 
 /* How to twiddle them bits... */
@@ -514,7 +515,7 @@ struct qlogicpti {
 	detect:		qlogicpti_detect,			   \
 	release:	qlogicpti_release,			   \
 	info:		qlogicpti_info,				   \
-	queuecommand:	qlogicpti_queuecommand,			   \
+	queuecommand:	qlogicpti_queuecommand_slow,		   \
 	abort:		qlogicpti_abort,			   \
 	reset:		qlogicpti_reset,			   \
 	can_queue:	QLOGICPTI_REQ_QUEUE_LEN,		   \
