@@ -62,7 +62,7 @@ extern pgprot_t page_invalid;
 #define PAGE_INVALID   (page_invalid)
 
 /* Top-level page directory */
-extern pgd_t swapper_pg_dir[1024];
+extern pgd_t swapper_pg_dir[16384];
 
 /* Page table for 0-4MB for everybody, on the Sparc this
  * actually holds 16 page tables as there are 64 entries
