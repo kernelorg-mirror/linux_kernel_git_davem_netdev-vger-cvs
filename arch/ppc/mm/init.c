@@ -1,5 +1,5 @@
 /*
- *  $Id: smp.c,v 1.23 1998/04/23 06:08:22 cort Exp $
+ *  $Id: init.c,v 1.90 1998/04/27 07:51:33 cort Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -66,6 +66,7 @@ extern char etext[], _stext[];
 extern char __init_begin, __init_end;
 extern char __prep_begin, __prep_end;
 extern char __pmac_begin, __pmac_end;
+extern char __openfirmware_begin, __openfirmware_end;
 extern RESIDUAL res;
 char *klimit = _end;
 struct device_node *memory_node;
@@ -881,23 +882,42 @@ __initfunc(void free_initmem(void))
 		num_freed_pages++;
 	}
 
-	if ( _machine == _MACH_Pmac )
+	switch (_machine)
 	{
+	case _MACH_Pmac:
+	case _MACH_chrp:
 		a = (unsigned long)(&__prep_begin);	  
 		for (; a < (unsigned long)(&__prep_end); a += PAGE_SIZE) {
 			clear_bit(PG_reserved, &mem_map[MAP_NR(a)].flags);
 			atomic_set(&mem_map[MAP_NR(a)].count, 1);
 			free_page(a);
-			num_freed_pages++;
+			num_prep_pages++;
 		}
+		break;
+	case _MACH_prep:
+		a = (unsigned long)(&__pmac_begin);	  
+		for (; a < (unsigned long)(&__pmac_end); a += PAGE_SIZE) {
+			clear_bit(PG_reserved, &mem_map[MAP_NR(a)].flags);
+			atomic_set(&mem_map[MAP_NR(a)].count, 1);
+			free_page(a);
+			num_pmac_pages++;
+		}
+		a = (unsigned long)(&__openfirmware_begin);	  
+		for (; a < (unsigned long)(&__openfirmware_end); a += PAGE_SIZE) {
+			clear_bit(PG_reserved, &mem_map[MAP_NR(a)].flags);
+			atomic_set(&mem_map[MAP_NR(a)].count, 1);
+			free_page(a);
+			num_pmac_pages++;
+		}
+		break;
 	}
 	
 	printk ("Freeing unused kernel memory: %ldk init",
 		(num_freed_pages * PAGE_SIZE) >> 10);
 	if ( num_prep_pages )
-		printk("%ldk prep ",(num_prep_pages*PAGE_SIZE)>>10);
+		printk(" %ldk prep",(num_prep_pages*PAGE_SIZE)>>10);
 	if ( num_pmac_pages )
-		printk("%ldk pmac",(num_pmac_pages*PAGE_SIZE)>>10);
+		printk(" %ldk pmac",(num_pmac_pages*PAGE_SIZE)>>10);
 	printk("\n");
 }
 
