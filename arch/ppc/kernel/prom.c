@@ -78,6 +78,7 @@ char *bootdevice = 0;
 unsigned int rtas_data = 0;
 unsigned int rtas_entry = 0;
 unsigned int rtas_size = 0;
+char chunk[PAGE_SIZE*64];
 
 static struct device_node *allnodes = 0;
 
@@ -256,10 +257,33 @@ prom_init(int r3, int r4, prom_entry pp)
 			RELOC(rtas_data) = mem - KERNELBASE;
 			mem += RELOC(rtas_size);
 		}
-		RELOC(rtas_entry) = (unsigned int)
+		prom_rtas = call_prom(RELOC("open"), 1, 1, RELOC("/rtas"));
+		RELOC(rtas_data) = ((ulong)chunk+4095)&-4096;
+		/*RELOC(rtas_data) = 0x00180000;*/
+		/*RELOC(rtas_entry) = make_rtas(prom_rtas, rtas_data);*/
+		{
+			int i, nargs;
+			struct prom_args prom_args;
+			nargs = 3;
+			prom_args.service = RELOC("call-method");
+			prom_args.nargs = nargs;
+			prom_args.nret = 2;
+			prom_args.args[0] = RELOC("instantiate-rtas");
+			prom_args.args[1] = prom_rtas;
+			prom_args.args[2] = (void *)RELOC(rtas_data);
+			RELOC(prom)(&prom_args);
+			if (prom_args.args[nargs] != 0)
+				i = 0;
+			else
+				i = (int)prom_args.args[nargs+1];
+			RELOC(rtas_entry) = i;
+		}
+		
+		/*
+	        RELOC(rtas_entry) = (unsigned int)
 			call_prom(RELOC("instantiate-rtas"), 1, 1,
-				  RELOC(rtas_data));
-		if (RELOC(rtas_entry) == -1)
+				  RELOC(rtas_data));*/
+		if ((RELOC(rtas_entry) == -1) || (RELOC(rtas_entry) == 0))
 			prom_print(RELOC(" failed\n"));
 		else
 			prom_print(RELOC(" done\n"));
