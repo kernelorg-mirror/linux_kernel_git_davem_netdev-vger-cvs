@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp.c,v 1.92 1998-03-13 08:02:13 davem Exp $
+ * Version:	$Id: tcp.c,v 1.93 1998-03-13 08:35:17 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -1044,8 +1044,7 @@ static void cleanup_rbuf(struct sock *sk, int copied)
   	/* We send an ACK if we can now advertise a non-zero window
 	 * which has been raised "significantly".
   	 */
-	if(tcp_timer_is_set(sk, TIME_DACK) ||
-	   (copied >= tcp_receive_window(&sk->tp_pinfo.af_tcp)))
+	if(copied >= tcp_receive_window(&sk->tp_pinfo.af_tcp))
 		tcp_read_wakeup(sk);
 }
 
