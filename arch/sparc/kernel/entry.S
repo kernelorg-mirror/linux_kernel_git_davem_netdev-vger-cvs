@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.88 1996-04-16 09:46:36 zaitcev Exp $
+/* $Id: entry.S,v 1.89 1996-04-17 04:10:53 davem Exp $
  * arch/sparc/kernel/entry.S:  Sparc trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -1023,9 +1023,8 @@ C_LABEL(sys_sigpause):
 	.align	4
 	.globl	C_LABEL(sys_sigsuspend)
 C_LABEL(sys_sigsuspend):
-	ld	[%sp + REGWIN_SZ + PT_I0], %o0
 	call	C_LABEL(do_sigsuspend)
-	 add	%sp, REGWIN_SZ, %o1
+	 add	%sp, REGWIN_SZ, %o0
 
 	/* We are returning to a signal handler. */
 	RESTORE_ALL
