@@ -1,5 +1,5 @@
 /*
- *  $Id: init.c,v 1.109 1998/06/12 12:58:42 geert Exp $
+ *  $Id: init.c,v 1.110 1998/06/16 20:49:36 cort Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -944,8 +944,7 @@ __initfunc(void MMU_init(void))
 		setbat(1, 0xd0000000, 0xc0000000, 0x10000000, IO_PAGE);
 		break;
 	case _MACH_chrp:
-		setbat(0, 0xf8000000, 0xf8000000, 0x20000, IO_PAGE);
-		setbat(1, 0xfec00000, 0xfec00000, 0x300000, IO_PAGE);
+		setbat(0, 0xf8000000, 0xf8000000, 0x08000000, IO_PAGE);
 		break;
 	case _MACH_Pmac:
 		setbat(0, 0xf3000000, 0xf3000000, 0x100000, IO_PAGE);
