@@ -1,7 +1,7 @@
 /*
  *  arch/ppc/kernel/head.S
  *
- *  $Id: head.S,v 1.94 1998/06/07 21:41:54 geert Exp $
+ *  $Id: head.S,v 1.95 1998/06/08 08:03:09 geert Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -1517,8 +1517,11 @@ giveup_fpu:
 	li	r4,MSR_FP
 	andc	r3,r3,r4		/* disable FP for previous task */
 	stw	r3,_MSR-STACK_FRAME_OVERHEAD(r5)
-	blr
+#else  /* CONFIG_8xx */
+	.globl	giveup_fpu
+giveup_fpu:
 #endif /* CONFIG_8xx */
+	blr
 	
 /*
  * Copy routine used to copy the kernel to start at physical address 0
