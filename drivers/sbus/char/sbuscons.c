@@ -1,4 +1,4 @@
-/* $Id: sbuscons.c,v 1.5 1997-08-25 07:50:30 jj Exp $
+/* $Id: sbuscons.c,v 1.6 1997-08-27 12:26:40 jj Exp $
  * sbuscons.c: Routines specific to SBUS frame buffer consoles.
  *
  * Copyright (C) 1995 Peter Zaitcev (zaitcev@lab.ipmce.su)
@@ -723,9 +723,9 @@ __initfunc(static int cg14_present(void))
 
 __initfunc(static int creator_present (void))
 {
+#ifdef __sparc_v9__
 	int root, n;
 
-#ifdef __sparc_v9__
 	root = prom_getchild (prom_root_node);
 	if ((n = prom_searchsiblings (root, "SUNW,ffb")) == 0)
 		return 0;

@@ -1,4 +1,4 @@
-/* $Id: ioctl32.c,v 1.14 1997-07-17 06:21:12 davem Exp $
+/* $Id: ioctl32.c,v 1.15 1997-08-27 12:26:26 jj Exp $
  * ioctl32.c: Conversion between 32bit and 64bit native ioctls.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -729,6 +729,12 @@ asmlinkage int sys32_ioctl(unsigned int fd, unsigned int cmd, u32 arg)
 	case SIOCSARP:
 	case SIOCGARP:
 	case SIOCDARP:
+	case OLD_SIOCSARP:
+	case OLD_SIOCGARP:
+	case OLD_SIOCDARP:
+	case SIOCSRARP:
+	case SIOCGRARP:
+	case SIOCDRARP:
 	case SIOCADDDLCI:
 	case SIOCDELDLCI:
 		error = sys_ioctl (fd, cmd, (unsigned long)arg);
