@@ -229,7 +229,7 @@ _ret:
 static char *copyarg(char **dp, const char **sp, int *count,
 		     char del, int special, int *err)
 {
-	char c, *res = *dp;
+	char c = 0, *res = *dp;
 
 	while (!*err && ((c = *((*sp)++)), (*count)--) && (c != del)) {
 		switch (c) {
