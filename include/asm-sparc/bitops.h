@@ -1,4 +1,4 @@
-/* $Id: bitops.h,v 1.26 1996-05-24 00:53:20 miguel Exp $
+/* $Id: bitops.h,v 1.27 1996-05-26 11:42:32 zaitcev Exp $
  * bitops.h: Bit string operations on the Sparc.
  *
  * Copyright 1995, David S. Miller (davem@caip.rutgers.edu).
@@ -73,7 +73,7 @@ extern __inline__ unsigned long clear_bit(unsigned long nr, SMPVOL void *addr)
 	__asm__ __volatile__("
 	rd	%%psr, %%g6
 	or	%%g6, %3, %%g5
-	wr	%%g5, %3, %%psr
+	wr	%%g5, 0x0, %%psr
 	ld	[%0], %%g7
 	andn	%%g7, %2, %%g5
 	st	%%g5, [%0]
@@ -196,7 +196,7 @@ extern __inline__ int ext2_set_bit(int nr,void * addr)
 	__asm__ __volatile__("
 	rd	%%psr, %%g6
 	or	%%g6, %3, %%g5
-	wr	%%g5, %3, %%psr
+	wr	%%g5, 0x0, %%psr
 	ldub	[%0], %%g7
 	or	%%g7, %2, %%g5
 	stb	%%g5, [%0]
