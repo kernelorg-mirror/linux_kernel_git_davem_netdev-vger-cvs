@@ -1,5 +1,5 @@
 /*
- * $Id$
+ * $Id: time.h,v 1.1 1997/08/03 06:14:49 cort Exp $
  * Common time prototypes and such for all ppc machines.
  *
  * Written by Cort Dougan (cort@cs.nmt.edu) to merge
@@ -20,5 +20,6 @@ extern unsigned count_period_den;
 unsigned long prep_get_rtc_time(void);
 unsigned long pmac_get_rtc_time(void);
 int prep_set_rtc_time(unsigned long nowtime);
+int pmac_set_rtc_time(unsigned long nowtime);
 
 

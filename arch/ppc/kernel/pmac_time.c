@@ -21,43 +21,9 @@
 
 #include "time.h"
 
-unsigned long pmac_get_rtc_time(void);
 
 /* Apparently the RTC stores seconds since 1 Jan 1904 */
 #define RTC_OFFSET	2082844800
-
-/*
- * This version of gettimeofday has microsecond resolution.
- */
-void do_gettimeofday(struct timeval *tv)
-{
-	unsigned long flags;
-
-	save_flags(flags);
-	cli();
-	*tv = xtime;
-	tv->tv_usec += (decrementer_count - get_dec())
-	    * count_period_num / count_period_den;
-	if (tv->tv_usec >= 1000000) {
-		tv->tv_usec -= 1000000;
-		tv->tv_sec++;
-	}
-	restore_flags(flags);
-}
-
-void do_settimeofday(struct timeval *tv)
-{
-	unsigned long flags;
-	int frac_tick;
-
-	frac_tick = tv->tv_usec % (1000000 / HZ);
-	save_flags(flags);
-	cli();
-	xtime.tv_sec = tv->tv_sec;
-	xtime.tv_usec = tv->tv_usec - frac_tick;
-	set_dec(frac_tick * count_period_den / count_period_num);
-	restore_flags(flags);
-}
 
 /*
  * Query the OF and get the decr frequency.
@@ -88,12 +54,16 @@ void pmac_calibrate_decr(int irq, void *dev, struct pt_regs * regs)
 	count_period_den = freq / 1000000;
 }
 
+void pmac_set_rtc_time(unsigned long nowtime)
+{
+}
+
 /*
  * We can't do this in time_init, because via_cuda_init hasn't
  * been called at that stage.
  */
 void
-read_rtc_time(void)
+pmac_read_rtc_time(void)
 {
 	xtime.tv_sec = pmac_get_rtc_time();
 	xtime.tv_usec = 0;

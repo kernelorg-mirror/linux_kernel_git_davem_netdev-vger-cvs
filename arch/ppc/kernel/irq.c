@@ -58,13 +58,13 @@ static unsigned int cached_irq_mask = 0xffff;
 
 #define cached_21	(((char *)(&cached_irq_mask))[0])
 #define cached_A1	(((char *)(&cached_irq_mask))[1])
+#ifdef CONFIG_PREP
 #define IRQ_MASK	(((unsigned int)cached_A1)<<8) | (unsigned int)cached_21
+#else
+#define IRQ_MASK	(~ld_le32(IRQ_ENABLE))
+#endif /* CONFIG_PREP */
 
 extern unsigned long route_pci_interrupts(void);
-
-#ifdef CONFIG_PMAC
-#define IRQ_MASK	(~ld_le32(IRQ_ENABLE))
-#endif /* CONFIG_PMAC */
 
 int __ppc_bh_counter;
 
@@ -455,14 +455,6 @@ __initfunc(void init_IRQ(void))
 		printk("Unable to get IRQ2 for cascade\n");
 	enable_irq(2);  /* Enable cascade interrupt */
 	
-#define TIMER0_COUNT 0x40
-#define TIMER_CONTROL 0x43
-	/* set timer to periodic mode */
-	outb_p(0x34,TIMER_CONTROL);		/* binary, mode 2, LSB/MSB, ch 0 */
-	/* set the clock to ~100 Hz */
-	outb_p(LATCH & 0xff , TIMER0_COUNT);	/* LSB */
-	outb(LATCH >> 8 , TIMER0_COUNT);	/* MSB */
-
 	route_pci_interrupts();
 #endif	/* CONFIG_PMAC */
 }

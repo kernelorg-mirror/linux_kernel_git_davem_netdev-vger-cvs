@@ -27,7 +27,6 @@
 
 #include "time.h"
 
-long last_rtc_update = 0;
 inline unsigned long mktime(unsigned int, unsigned int,unsigned int,
 				   unsigned int, unsigned int, unsigned int);
 
@@ -89,8 +88,6 @@ int prep_cmos_clock_write(unsigned long val, int addr)
 	return -1;
 }
 
-#define TIMER_IRQ 0
-
 #define TICK_SIZE tick
 #define FEBRUARY	2
 #define	STARTOFTIME	1970
@@ -125,6 +122,7 @@ static unsigned long do_slow_gettimeoffset(void)
 	return offset + count;
 }
 
+#if 0
 static unsigned long (*do_gettimeoffset)(void) = do_slow_gettimeoffset;
 
 /*
@@ -160,6 +158,8 @@ void do_settimeofday(struct timeval *tv)
 	time_esterror = 0x70000000;
 	sti();
 }
+
+#endif
 
 void to_tm(int tim, struct rtc_time * tm)
 {

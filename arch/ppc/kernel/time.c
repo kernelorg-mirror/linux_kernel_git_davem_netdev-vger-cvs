@@ -1,5 +1,5 @@
 /*
- * $Id$
+ * $Id: time.c,v 1.4 1997/08/03 06:14:48 cort Exp $
  * Common time routines among all ppc machines.
  *
  * Written by Cort Dougan (cort@cs.nmt.edu) to merge
@@ -26,21 +26,8 @@
 
 #include "time.h"
 
-/* Accessor functions for the decrementer register. */
-inline unsigned long
-get_dec(void)
-{
-    int ret;
-
-    asm volatile("mfspr %0,22" : "=r" (ret) :);
-    return ret;
-}
-
-inline void
-set_dec(int val)
-{
-    asm volatile("mtspr 22,%0" : : "r" (val));
-}
+/* this is set to the appropriate pmac/prep func in init_IRQ() */
+int (*set_rtc_time)(unsigned long);
 
 /* The decrementer counts down by 128 every 128ns on a 601. */
 #define DECREMENTER_COUNT_601	(1000000000 / HZ)
@@ -50,6 +37,22 @@ set_dec(int val)
 unsigned decrementer_count;	/* count value for 1e6/HZ microseconds */
 unsigned count_period_num;	/* 1 decrementer count equals */
 unsigned count_period_den;	/* count_period_num / count_period_den us */
+
+/* Accessor functions for the decrementer register. */
+inline unsigned long
+get_dec(void)
+{
+	int ret;
+
+	asm volatile("mfspr %0,22" : "=r" (ret) :);
+	return ret;
+}
+
+inline void
+set_dec(int val)
+{
+	asm volatile("mtspr 22,%0" : : "r" (val));
+}
 
 /*
  * timer_interrupt - gets called when the decrementer overflows,
@@ -68,13 +71,46 @@ void timer_interrupt(struct pt_regs * regs)
 		while ((d = get_dec()) == dval)
 			;
 		set_dec(d + decrementer_count);
-		do_timer(regs);
 		/*
-		 * we should update the cmos clock on prep here
-		 * if it's out of sync -- Cort
+		 * Should update the rtc here -- Cort
 		 */
+		do_timer(regs);
 	}
 }
+
+/*
+ * This version of gettimeofday has microsecond resolution.
+ */
+void do_gettimeofday(struct timeval *tv)
+{
+	unsigned long flags;
+
+	save_flags(flags);
+	cli();
+	*tv = xtime;
+	tv->tv_usec += (decrementer_count - get_dec())
+	    * count_period_num / count_period_den;
+	if (tv->tv_usec >= 1000000) {
+		tv->tv_usec -= 1000000;
+		tv->tv_sec++;
+	}
+	restore_flags(flags);
+}
+
+void do_settimeofday(struct timeval *tv)
+{
+	unsigned long flags;
+	int frac_tick;
+	
+	frac_tick = tv->tv_usec % (1000000 / HZ);
+	save_flags(flags);
+	cli();
+	xtime.tv_sec = tv->tv_sec;
+	xtime.tv_usec = tv->tv_usec - frac_tick;
+	set_dec(frac_tick * count_period_den / count_period_num);
+	restore_flags(flags);
+}
+
 
 void
 time_init(void)
@@ -85,7 +121,6 @@ time_init(void)
 		xtime.tv_sec = prep_get_rtc_time();
 		xtime.tv_usec = 0;
 	}
-		
 		
 	if ((_get_PVR() >> 16) == 1) {
 		/* 601 processor: dec counts down by 128 every 128ns */
@@ -101,6 +136,12 @@ time_init(void)
 		else*/ /* PReP */
 			prep_calibrate_decr();
 	}
+
+	/*if ( _machine = _MACH_Pmac )
+		set_rtc_time = pmac_set_rtc_time;
+	else *//* prep */
+		set_rtc_time = prep_set_rtc_time;
+		
 	set_dec(decrementer_count);
 }
 
@@ -117,6 +158,15 @@ void prep_calibrate_decr(void)
 	unsigned long cnt = 0xf8000000;
 	
 	save_flags(flags);
+	
+#define TIMER0_COUNT 0x40
+#define TIMER_CONTROL 0x43
+	/* set timer to periodic mode */
+	outb_p(0x34,TIMER_CONTROL);/* binary, mode 2, LSB/MSB, ch 0 */
+	/* set the clock to ~100 Hz */
+	outb_p(LATCH & 0xff , TIMER0_COUNT);	/* LSB */
+	outb(LATCH >> 8 , TIMER0_COUNT);	/* MSB */
+	
 	if (request_irq(0, prep_calibrate_decr_handler, 0, "timer", NULL) != 0)
 		panic("Could not allocate timer IRQ!");
 	__sti();
