@@ -1,5 +1,5 @@
-/* $Id: init_me.c,v 1.2 1995-11-25 00:57:44 davem Exp $
- * init_me.c:  Initialize imperical constants and gather some info from
+/* $Id: init_me.c,v 1.3 1996-04-21 10:30:09 davem Exp $
+ * init_me.c:  Initialize empirical constants and gather some info from
  *             the boot prom.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -9,7 +9,7 @@
 #include <asm/oplib.h>
 #include <asm/vac-ops.h>
 
-#include "imperical.h"   /* Don't ask... */
+#include "empirical.h"   /* Don't ask... */
 
 #define DEBUG_INIT_ME    /* Tell me whats goin on */
 
