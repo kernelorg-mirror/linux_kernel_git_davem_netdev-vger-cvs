@@ -460,7 +460,7 @@ mouse_input(unsigned char *data, int nb, struct pt_regs *regs, int autopoll)
 
 	/* Only send mouse codes when keyboard is in raw mode. */
 	if (kbd->kbdmode == VC_RAW) {
-		static unsigned char uch_ButtonStateSecond = 0;
+		static unsigned char uch_ButtonStateSecond = 0x80;
 		unsigned char uchButtonSecond;
 
 		/* Send first button, second button and movement. */
@@ -481,7 +481,7 @@ mouse_input(unsigned char *data, int nb, struct pt_regs *regs, int autopoll)
 
 		/* Macintosh 3-button mouse (handler 4). */
 		if ((nb == 6) && autopoll /*?*/) {
-			static unsigned char uch_ButtonStateThird = 0;
+			static unsigned char uch_ButtonStateThird = 0x80;
 			unsigned char uchButtonThird;
 
 			/* Store the button state for speed. */
