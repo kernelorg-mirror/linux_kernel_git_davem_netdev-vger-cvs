@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.45 1997-10-19 06:12:22 davem Exp $
+/*  $Id: process.c,v 1.46 1997-10-20 00:14:17 davem Exp $
  *  arch/sparc64/kernel/process.c
  *
  *  Copyright (C) 1995, 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -352,7 +352,7 @@ void show_thread(struct thread_struct *tss)
 	printk("sig_address:       0x%016lx\n", tss->sig_address);
 	printk("sig_desc:          0x%016lx\n", tss->sig_desc);
 	printk("ksp:               0x%016lx\n", tss->ksp);
-	printk("kpc:               0x%016lx\n", tss->kpc);
+	printk("kpc:               0x%08x\n", tss->kpc);
 
 	for (i = 0; i < NSWINS; i++) {
 		if (!tss->rwbuf_stkptrs[i])
@@ -360,7 +360,7 @@ void show_thread(struct thread_struct *tss)
 		printk("reg_window[%d]:\n", i);
 		printk("stack ptr:         0x%016lx\n", tss->rwbuf_stkptrs[i]);
 	}
-	printk("w_saved:           0x%08lx\n", tss->w_saved);
+	printk("w_saved:           0x%04x\n", tss->w_saved);
 
 	printk("sstk_info.stack:   0x%016lx\n",
 	        (unsigned long)tss->sstk_info.the_stack);
@@ -544,9 +544,9 @@ int copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 	memcpy(child_trap_frame, (((struct reg_window *)regs)-1), tframe_size);
 	p->tss.ksp = ((unsigned long) child_trap_frame) - STACK_BIAS;
 #ifdef __SMP__
-	p->tss.kpc = ((unsigned long) ret_from_smpfork) - 0x8;
+	p->tss.kpc = ((unsigned int) ((unsigned long) ret_from_smpfork)) - 0x8;
 #else
-	p->tss.kpc = ((unsigned long) ret_from_syscall) - 0x8;
+	p->tss.kpc = ((unsigned int) ((unsigned long) ret_from_syscall)) - 0x8;
 #endif
 	p->tss.kregs = (struct pt_regs *)(child_trap_frame+sizeof(struct reg_window));
 	p->tss.cwp = (regs->tstate + 1) & TSTATE_CWP;
