@@ -254,4 +254,26 @@ CONFIG_PSMOUSE=y
 #
 # Sound
 #
-# CONFIG_SOUND is not set
+CONFIG_SOUND=m
+# CONFIG_PAS is not set
+# CONFIG_SB is not set
+# CONFIG_ADLIB is not set
+# CONFIG_GUS is not set
+# CONFIG_MPU401 is not set
+# CONFIG_PSS is not set
+# CONFIG_GUS16 is not set
+# CONFIG_GUSMAX is not set
+# CONFIG_MSS is not set
+# CONFIG_SSCAPE is not set
+# CONFIG_TRIX is not set
+# CONFIG_MAD16 is not set
+CONFIG_CS4232=y
+# CONFIG_MAUI is not set
+# CONFIG_YM3812 is not set
+CS4232_BASE=830
+CS4232_IRQ=10
+CS4232_DMA=6
+CS4232_DMA2=7
+CS4232_MPU_BASE=330
+CS4232_MPU_IRQ=9
+# CONFIG_LOWLEVEL_SOUND is not set

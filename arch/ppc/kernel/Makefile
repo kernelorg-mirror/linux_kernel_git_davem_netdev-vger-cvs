@@ -16,7 +16,7 @@ O_OBJS := misc.o traps.o process.o signal.o syscalls.o \
 	  time.o prep_time.o pmac_time.o chrp_time.o \
 	  setup.o prep_setup.o pmac_setup.o pmac_support.o chrp_setup.o \
 	  pci.o prep_pci.o pmac_pci.o chrp_pci.o \
-	  residual.o prom.o #config.o
+	  residual.o prom.o
 OX_OBJS := ppc_ksyms.o
 
 ifdef SMP
