@@ -1,4 +1,4 @@
-/* $Id: dtlb_base.S,v 1.15 2001-10-09 02:59:54 davem Exp $
+/* $Id: dtlb_base.S,v 1.16 2001-10-09 04:02:11 davem Exp $
  * dtlb_base.S:	Front end to DTLB miss replacement strategy.
  *              This is included directly into the trap table.
  *
@@ -65,8 +65,8 @@
 /* DTLB ** ICACHE line 1: Quick user TLB misses		*/
 	ldxa		[%g1 + %g1] ASI_DMMU, %g4	! Get TAG_ACCESS
 	andcc		%g4, TAG_CONTEXT_BITS, %g0	! From Nucleus?
+	mov		1, %g5				! For TL==3 test
 from_tl1_trap:
-	rdpr		%tl, %g5			! Check for tl == red_state - 1
 	CREATE_VPTE_OFFSET1(%g4, %g6)			! Create VPTE offset
 	be,pn		%xcc, 3f			! Yep, special processing
 	 CREATE_VPTE_OFFSET2(%g4, %g6)			! Create VPTE offset
