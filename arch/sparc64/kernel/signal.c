@@ -1,4 +1,4 @@
-/*  $Id: signal.c,v 1.24 1997-09-02 20:53:03 davem Exp $
+/*  $Id: signal.c,v 1.25 1997-10-16 07:07:47 jj Exp $
  *  arch/sparc64/kernel/signal.c
  *
  *  Copyright (C) 1991, 1992  Linus Torvalds
@@ -406,7 +406,7 @@ new_setup_frame(struct sigaction *sa, struct pt_regs *regs,
 	
 	/* 3. return to kernel instructions */
 	__put_user(0x821020d8, &sf->insns[0]); /* mov __NR_sigreturn, %g1 */
-	__put_user(0x91d02011, &sf->insns[1]); /* t 0x11 */
+	__put_user(0x91d0206d, &sf->insns[1]); /* t 0x6d */
 
 	/* 4. signal handler back-trampoline and parameters */
 	regs->u_regs[UREG_FP] = ((unsigned long) sf) - STACK_BIAS;

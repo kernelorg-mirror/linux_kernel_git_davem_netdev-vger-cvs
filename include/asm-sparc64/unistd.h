@@ -1,4 +1,4 @@
-/* $Id: unistd.h,v 1.10 1997-10-14 16:21:33 jj Exp $ */
+/* $Id: unistd.h,v 1.11 1997-10-16 07:07:49 jj Exp $ */
 #ifndef _SPARC64_UNISTD_H
 #define _SPARC64_UNISTD_H
 
@@ -278,7 +278,7 @@ type name(void) \
 { \
 long __res; \
 __asm__ __volatile__ ("mov %0, %%g1\n\t" \
-		      "t 0x11\n\t" \
+		      "t 0x6d\n\t" \
 		      "sub %%g0, %%o0, %0\n\t" \
 		      "movcc %%xcc, %%o0, %0\n\t" \
 		      : "=r" (__res)\
@@ -296,7 +296,7 @@ type name(type1 arg1) \
 long __res; \
 __asm__ __volatile__ ("mov %0, %%g1\n\t" \
 		      "mov %1, %%o0\n\t" \
-		      "t 0x11\n\t" \
+		      "t 0x6d\n\t" \
 		      "sub %%g0, %%o0, %0\n\t" \
 		      "movcc %%xcc, %%o0, %0\n\t" \
 		      : "=r" (__res), "=r" ((long)(arg1)) \
@@ -315,7 +315,7 @@ long __res; \
 __asm__ __volatile__ ("mov %0, %%g1\n\t" \
 		      "mov %1, %%o0\n\t" \
 		      "mov %2, %%o1\n\t" \
-		      "t 0x11\n\t" \
+		      "t 0x6d\n\t" \
 		      "sub %%g0, %%o0, %0\n\t" \
 		      "movcc %%xcc, %%o0, %0\n\t" \
 		      : "=r" (__res), "=r" ((long)(arg1)), "=r" ((long)(arg2)) \
@@ -335,7 +335,7 @@ __asm__ __volatile__ ("mov %0, %%g1\n\t" \
 		      "mov %1, %%o0\n\t" \
 		      "mov %2, %%o1\n\t" \
 		      "mov %3, %%o2\n\t" \
-		      "t 0x11\n\t" \
+		      "t 0x6d\n\t" \
 		      "sub %%g0, %%o0, %0\n\t" \
 		      "movcc %%xcc, %%o0, %0\n\t" \
 		      : "=r" (__res), "=r" ((long)(arg1)), "=r" ((long)(arg2)), \
@@ -358,7 +358,7 @@ __asm__ __volatile__ ("mov %0, %%g1\n\t" \
 		      "mov %2, %%o1\n\t" \
 		      "mov %3, %%o2\n\t" \
 		      "mov %4, %%o3\n\t" \
-		      "t 0x11\n\t" \
+		      "t 0x6d\n\t" \
 		      "sub %%g0,%%o0, %0\n\t" \
 		      "movcc %%xcc, %%o0, %0\n\t" \
 		      : "=r" (__res), "=r" ((long)(arg1)), "=r" ((long)(arg2)), \
@@ -384,7 +384,7 @@ __asm__ __volatile__ ("mov %1, %%o0\n\t" \
 		      "mov %4, %%o3\n\t" \
 		      "mov %5, %%o4\n\t" \
 		      "mov %6, %%g1\n\t" \
-		      "t 0x11\n\t" \
+		      "t 0x6d\n\t" \
 		      "sub %%g0, %%o0, %0\n\t" \
 		      "movcc %%xcc, %%o0, %0\n\t" \
 		      : "=r" (__res) \
@@ -449,13 +449,13 @@ static __inline__ pid_t kernel_thread(int (*fn)(void *), void * arg, unsigned lo
 			   "mov %1, %%g1\n\t"
 			   "mov %2, %%o0\n\t"    /* Clone flags. */
 			   "mov 0, %%o1\n\t"     /* usp arg == 0 */
-			   "t 0x11\n\t"          /* Linux/Sparc clone(). */
+			   "t 0x6d\n\t"          /* Linux/Sparc clone(). */
 			   "brz,a,pn %%o1, 1f\n\t"           /* The parent, just return. */
 			   " mov %%o0, %0\n\t"
 			   "jmpl %%g2, %%o7\n\t" /* Call the function. */
 			   " mov %%g3, %%o0\n\t" /* Get back the arg in delay. */
 			   "mov %3, %%g1\n\t"
-			   "t 0x11\n\t"          /* Linux/Sparc exit(). */
+			   "t 0x6d\n\t"          /* Linux/Sparc exit(). */
 			   /* Notreached by child. */
 			   "1:" :
 			   "=r" (retval) :
