@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.144 1998-02-09 13:26:12 jj Exp $
+/* $Id: entry.S,v 1.145 1998-02-17 12:55:21 jj Exp $
  * arch/sparc/kernel/entry.S:  Sparc trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -892,14 +892,14 @@ sun4c_fault:
 	blu,a   C_LABEL(invalid_segment_patch1)
 	 lduXa	[%l5] ASI_SEGMAP, %l4
 
-	srl     %l5, SUN4C_PGDIR_SHIFT, %l6
 	sethi   %hi(C_LABEL(swapper_pg_dir)), %l4
+	srl     %l5, SUN4C_PGDIR_SHIFT, %l6
 	or      %l4, %lo(C_LABEL(swapper_pg_dir)), %l4
 	sll     %l6, 2, %l6
 	ld      [%l4 + %l6], %l4
 #ifdef CONFIG_SUN4
-	sethi	(~PAGE_MASK), %l6
-	andncc	%l4, %l6, %g0
+	sethi	PAGE_MASK, %l6
+	andcc	%l4, %l6, %g0
 #else
 	andcc   %l4, PAGE_MASK, %g0
 #endif
@@ -1059,7 +1059,7 @@ C_LABEL(num_context_patch2):
 #ifndef CONFIG_SUN4
 	and	%l4, PAGE_MASK, %l4
 #else
-	set	PAGE_MASK, %l6
+	sethi	PAGE_MASK, %l6
 	and	%l4, %l6, %l4
 #endif
 
