@@ -136,7 +136,7 @@
 #endif
 
 /*
-static const char RCSid[] = "$Header: /vger/u4/cvs/linux/drivers/scsi/hosts.c,v 1.1.1.1 1995/10/27 00:46:25 davem Exp $";
+static const char RCSid[] = "$Header: /vger/u4/cvs/linux/drivers/scsi/hosts.c,v 1.2 1995/10/29 00:53:11 davem Exp $";
 */
 
 /*
@@ -228,6 +228,9 @@ static Scsi_Host_Template builtin_scsi_hosts[] =
 #endif
 #ifdef CONFIG_SCSI_EATA
     EATA,
+#endif
+#ifdef CONFIG_SCSI_SUNESP
+    SCSI_SPARC_ESP,
 #endif
 #ifdef CONFIG_SCSI_DEBUG
     SCSI_DEBUG,
