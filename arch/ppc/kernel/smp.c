@@ -1,5 +1,5 @@
 /*
- * $Id: smp.c,v 1.4 1997/09/25 05:26:09 cort Exp $
+ * $Id: smp.c,v 1.5 1997/12/13 08:57:29 cort Exp $
  *
  * Smp support for ppc.
  *
@@ -27,35 +27,83 @@
 #include <asm/hardirq.h>
 #include <asm/softirq.h>
 #include <asm/init.h>
+#include <asm/io.h>
 
 int smp_threads_ready = 0;
 volatile int smp_commenced = 0;
 int smp_num_cpus = 1;
 unsigned long cpu_present_map = 0;
 volatile int cpu_number_map[NR_CPUS];
+volatile unsigned long cpu_callin_map[NR_CPUS] = {0,};
 static unsigned char boot_cpu_id = 0;
 struct cpuinfo_PPC cpu_data[NR_CPUS];
 struct klock_info klock_info = { KLOCK_CLEAR, 0 };
 volatile unsigned char active_kernel_processor = NO_PROC_ID;	/* Processor holding kernel spinlock		*/
+
+int start_secondary(void *);
 
 extern void init_IRQ(void);
 extern int cpu_idle(void *unused);
 
 void smp_boot_cpus(void)
 {
+	extern unsigned long secondary_entry[];
+	extern struct task_struct *current_set[NR_CPUS];
+	int i, timeout;
+	struct task_struct *p;
+	
         printk("Entering SMP Mode...\n");
+	cpu_present_map = 0;
+	for(i=0; i < NR_CPUS; i++)
+		cpu_number_map[i] = -1;
 
-        /* setup boot cpu info */
         smp_store_cpu_info(boot_cpu_id);
-        
-        cpu_present_map |= (1 << hard_smp_processor_id());
+        active_kernel_processor = boot_cpu_id;
+	current->processor = boot_cpu_id;
+	
+        cpu_present_map |= 1;
+        /* assume a 2nd processor for now */	
+        cpu_present_map |= (1 << 1); 
+	smp_num_cpus = 2;
         cpu_number_map[boot_cpu_id] = 0;
-        active_kernel_processor=boot_cpu_id;
+	
+	/* setup entry point of secondary processor */
+	*(volatile unsigned long *)(0xf2800000)
+		= (unsigned long)secondary_entry-KERNELBASE;
+	eieio();
+	__delay(100);
+	
+	/* create a process for second processor */
+	kernel_thread(start_secondary, NULL, CLONE_PID);
+	p = task[1];		
+	p->processor = 1;
+	current_set[1] = p;
+
+	/* interrupt secondary to begin executing code */
+	*(volatile unsigned long *)(0xf80000c0) = 0;
+
+	printk("start delays\n");
+	/* wait to see if the secondary made a callin (is actually up) */
+	for(timeout = 0; timeout < 50; timeout++) {
+		if(cpu_callin_map[i])
+			break;
+		udelay(100);
+	}
+	printk("done delays\n");
+	
+	if(cpu_callin_map[1]) {
+		cpu_number_map[1] = 1;
+	} else {
+		smp_num_cpus--;
+		printk("Processor %d is stuck.\n", i);
+	}
+	printk("callin checks done\n");
+	
 }
 
 void smp_commence(void)
 {
-	printk("smp_commence()\n");
+	printk("SMP: smp_commence()\n");
 	/*
 	 *	Lets the callin's below out of their loop.
 	 */
@@ -64,36 +112,39 @@ void smp_commence(void)
 	local_flush_tlb_all();
 }
 
+/* intel needs this */
 void initialize_secondary(void)
 {
-	printk("initialize_secondary()\n");
 }
 
 /* Activate a secondary processor. */
 int start_secondary(void *unused)
 {
-	printk("start_secondary()\n");
-	trap_init();
-	init_IRQ();
+	printk("SMP: start_secondary()\n");
 	smp_callin();
 	return cpu_idle(NULL);
 }
 
 void smp_setup(char *str, int *ints)
 {
-	printk("smp_setup()\n");
+	printk("SMP: smp_setup()\n");
 }
 
 void smp_callin(void)
 {
 	void calibrate_delay(void);
-	/*int cpuid = hard_smp_processor_id();*/
 	
-	printk("smp_callin()\n");
+	printk("SMP: smp_callin()\n");
+
 	calibrate_delay();
+        smp_store_cpu_info(1);
+	
 	current->mm->mmap->vm_page_prot = PAGE_SHARED;
 	current->mm->mmap->vm_start = PAGE_OFFSET;
 	current->mm->mmap->vm_end = init_task.mm->mmap->vm_end;
+
+	/* assume we're just the secondary processor for now */
+	cpu_callin_map[1] = 1;
 	
 	while(!smp_commenced)
 		barrier();
@@ -102,7 +153,7 @@ void smp_callin(void)
 
 void smp_message_pass(int target, int msg, unsigned long data, int wait)
 {
-	printk("sending smp message\n");
+	printk("SMP: sending smp message\n");
 }
 
 int setup_profiling_timer(unsigned int multiplier)
@@ -114,7 +165,7 @@ int setup_profiling_timer(unsigned int multiplier)
 __initfunc(void smp_store_cpu_info(int id))
 {
         struct cpuinfo_PPC *c = &cpu_data[id];
-        
+
         c->loops_per_sec = loops_per_sec;
         c->pvr = _get_PVR();
 }

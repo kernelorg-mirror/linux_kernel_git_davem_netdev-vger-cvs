@@ -71,6 +71,9 @@ static struct signal_struct init_signals = INIT_SIGNALS;
 struct mm_struct init_mm = INIT_MM;
 union task_union init_task_union = { INIT_TASK };
 
+/* only used to get secondary processor up */
+struct task_struct *current_set[NR_CPUS] = {&init_task, };
+
 int
 dump_fpu(struct pt_regs *regs, elf_fpregset_t *fpregs)
 {

@@ -46,7 +46,7 @@ extern __inline__ int hard_smp_processor_id(void)
 	return cpuid;
 }
 
-#define smp_processor_id hard_smp_processor_id
+#define smp_processor_id() (current->processor)
 
 #endif /* __ASSEMBLY__ */
 
