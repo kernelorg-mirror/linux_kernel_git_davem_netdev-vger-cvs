@@ -140,7 +140,7 @@ vcs_read(struct inode *inode, struct file *file, char *buf, unsigned long count)
 			    { count--; put_user(func_scr_readw(org++) >> 8, buf++); }
 		}
 		while (count > 1) {
-			put_user(scr_readw(org++), (unsigned short *) buf);
+			put_user(func_scr_readw(org++), (unsigned short *) buf);
 			buf += 2;
 			count -= 2;
 		}
