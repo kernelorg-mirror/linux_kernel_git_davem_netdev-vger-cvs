@@ -1,5 +1,5 @@
 /*
- * $Id: locks.c,v 1.7 1998/01/06 06:44:59 cort Exp $
+ * $Id: locks.c,v 1.8 1998/01/31 19:44:58 cort Exp $
  *
  * Locks for smp ppc 
  * 
@@ -23,7 +23,9 @@ void _spin_lock(spinlock_t *lock)
 {
 	unsigned long val;
 	int cpu = smp_processor_id();
+#ifdef DEBUG_LOCKS
 	int stuck = INIT_STUCK;
+#endif /* DEBUG_LOCKS */
 	
 again:	
 	/* try expensive atomic load/store to get lock */
@@ -38,16 +40,14 @@ again:
 	if(val) {
 		/* try cheap load until it's free */
 		while(lock->lock) {
-#ifdef DEBUG_LOCKS		  
+#ifdef DEBUG_LOCKS
 			if(!--stuck)
 			{
 				printk("_spin_lock(%p) CPU#%d NIP %p"
 				       " lock cpu %ld pc %08lX\n",
 				       lock, cpu, __builtin_return_address(0),
 				       lock->owner_cpu,lock->owner_pc);
-				while(1);
 				stuck = INIT_STUCK;
-				eieio();
 			}
 #endif /* DEBUG_LOCKS */
 			barrier();
@@ -60,17 +60,15 @@ again:
 
 void _spin_unlock(spinlock_t *lp)
 {
+#ifdef DEBUG_LOCKS
 	if ( !lp->lock )
 		printk("_spin_unlock(%p): no lock\n",lp);
+#endif /* DEBUG_LOCKS */
 	lp->owner_pc = lp->owner_cpu = 0;
 	lp->lock = 0;
 	eieio();
 }
 		
-#undef STUCK
-#define STUCK \
-if(!--stuck) { printk("_read_lock(%p) CPU#%d\n", rw, cpu); stuck = INIT_STUCK; }
-
 /*
  * Just like x86, implement read-write locks as a 32-bit counter
  * with the high bit (sign) being the "write" bit.
@@ -78,7 +76,9 @@ if(!--stuck) { printk("_read_lock(%p) CPU#%d\n", rw, cpu); stuck = INIT_STUCK; }
  */
 void _read_lock(rwlock_t *rw)
 {
+#ifdef DEBUG_LOCKS
 	unsigned long stuck = INIT_STUCK;
+#endif /* DEBUG_LOCKS */		  
 	int cpu = smp_processor_id();
 
 again:	
@@ -91,7 +91,13 @@ again:
 		/* wait for the write lock to go away */
 		while ((signed long)((rw)->lock) < 0)
 		{
-			STUCK;
+#ifdef DEBUG_LOCKS
+			if(!--stuck)
+			{
+				printk("_read_lock(%p) CPU#%d\n", rw, cpu);
+				stuck = INIT_STUCK;
+			}
+#endif /* DEBUG_LOCKS */
 		}
 		/* try to get the read lock again */
 		goto again;
@@ -102,25 +108,18 @@ void _read_unlock(rwlock_t *rw)
 {
 #ifdef DEBUG_LOCKS
 	if ( rw->lock == 0 )
-	{
-		if ( current)
 		printk("_read_unlock(): %s/%d (nip %08lX) lock %lx",
-		      current->comm,current->pid,current->tss.regs->nip,
+		       current->comm,current->pid,current->tss.regs->nip,
 		      rw->lock);
-		else
-		  printk("no current\n");
-	}
 #endif /* DEBUG_LOCKS */
 	atomic_dec((atomic_t *) &(rw)->lock);
 }
 
-#undef STUCK
-#define STUCK \
-if(!--stuck) { printk("write_lock(%p) CPU#%d lock %lx)\n", rw, cpu,rw->lock); stuck = INIT_STUCK; }
-
 void _write_lock(rwlock_t *rw)
 {
+#ifdef DEBUG_LOCKS
 	unsigned long stuck = INIT_STUCK;
+#endif /* DEBUG_LOCKS */		  
 	int cpu = smp_processor_id();
 
 again:	
@@ -128,7 +127,15 @@ again:
 	{
 		while ( (rw)->lock & (1<<31) ) /* wait for write lock */
 		{
-			STUCK;
+#ifdef DEBUG_LOCKS
+			if(!--stuck)
+			{
+				printk("write_lock(%p) CPU#%d lock %lx)\n",
+				       rw, cpu,rw->lock);
+				stuck = INIT_STUCK;
+			}
+#endif /* DEBUG_LOCKS */		  
+			barrier();
 		}
 		goto again;
 	}
@@ -139,7 +146,15 @@ again:
 		clear_bit(31,&(rw)->lock);
 		while ( (rw)->lock & ~(1<<31) )
 		{
-			STUCK;
+#ifdef DEBUG_LOCKS
+			if(!--stuck)
+			{
+				printk("write_lock(%p) 2 CPU#%d lock %lx)\n",
+				       rw, cpu,rw->lock);
+				stuck = INIT_STUCK;
+			}
+#endif /* DEBUG_LOCKS */
+			barrier();
 		}
 		goto again;
 	}
@@ -149,14 +164,9 @@ void _write_unlock(rwlock_t *rw)
 {
 #ifdef DEBUG_LOCKS
 	if ( !(rw->lock & (1<<31)) )
-	{
-		if ( current)
 		printk("_write_lock(): %s/%d (nip %08lX) lock %lx",
 		      current->comm,current->pid,current->tss.regs->nip,
 		      rw->lock);
-		else
-		  printk("no current\n");
-	}
 #endif /* DEBUG_LOCKS */
 	clear_bit(31,&(rw)->lock);
 }
@@ -207,4 +217,3 @@ void reacquire_kernel_lock(struct task_struct *task, int cpu,int depth)
 		__sti();
        }
 }
-
