@@ -80,7 +80,7 @@ prep_get_cpuinfo(char *buffer)
 {
 	extern char *Motherboard_map_name;
 	extern RESIDUAL res;
-	int len;
+	int len, i;
   
 #ifdef __SMP__
 #define CD(X)		(cpu_data[n].X)  
