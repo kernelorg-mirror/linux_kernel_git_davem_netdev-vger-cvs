@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.129 2001-08-13 20:41:54 kanoj Exp $
+/* $Id: entry.S,v 1.130 2001-08-16 22:18:39 kanoj Exp $
  * arch/sparc64/kernel/entry.S:  Sparc64 trap low-level entry points.
  *
  * Copyright (C) 1995,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -27,6 +27,15 @@
 
 #define NR_SYSCALLS 256      /* Each OS is different... */
 
+	.data
+	.align 8
+	.globl prom_mappings
+prom_mappings:
+	.xword	0
+	.globl num_prom_mappings
+num_prom_mappings:	
+	.word	0
+
 	.text
 	.align		32
 
@@ -44,6 +53,118 @@ vpte_noent:
 	mov		TLB_SFSR, %g1			! Restore %g1 value
 	stxa		%g4, [%g1 + %g1] ASI_DMMU	! Restore previous TAG_ACCESS
 	done						! Slick trick
+
+kvmap:
+	mov		0xf, %g5
+	sllx		%g5, 28, %g5			! Load 0xf0000000
+	cmp		%g4, %g5			! Is addr >= LOW_OBP_ADDRESS?
+	blu,pn		%xcc, vmalloc_addr
+	 mov		0x1, %g5
+	sllx		%g5, 32, %g5			! Load 0x100000000
+	cmp		%g4, %g5			! Is addr < HI_OBP_ADDRESS?
+	blu,pn		%xcc, obp_addr
+	 nop
+vmalloc_addr:						! vmalloc addr accessed
+	ldxa		[%g3 + %g6] ASI_N, %g5		! Yep, load k-vpte
+	brgez,pn	%g5, longpath			! Valid, load into TLB
+	 nop
+	stxa		%g5, [%g0] ASI_DTLB_DATA_IN	! Reload TLB
+	retry
+
+/*
+ * input: %g4 = faulting addr in obp range (in nucleus context)
+ * uses: %g5, %g6 (vpte offset not needed anymore)
+ * temp usage: %g1, %g2, %g3 which need to be restored for the tlb handlers to 
+ *	satisfy more missed out of obp (note that prom_cif_interface saves all
+ * 	registers on entry/exit from obp.
+ * note: no faults taken in the following code.
+ */
+
+#define KERN_HIGHBITS		((_PAGE_VALID|_PAGE_SZ4MB)^0xfffff80000000000)
+#define KERN_LOWBITS		(_PAGE_CP | _PAGE_CV | _PAGE_P | _PAGE_W)
+#define VPTE_BASE_SPITFIRE	0xfffffffe00000000
+#if 1
+#define VPTE_BASE_CHEETAH	VPTE_BASE_SPITFIRE
+#else
+#define VPTE_BASE_CHEETAH	0xffe0000000000000
+#endif
+
+obp_addr:							! obp addr accessed
+	sethi		%hi(num_prom_mappings), %g5
+	or		%g5, %lo(num_prom_mappings), %g5
+	lduw		[ %g5 ], %g1				! max entries we need to look
+	clr		%g2					! how many have we looked at
+	sethi		%hi(prom_mappings), %g5
+	or		%g5, %lo(prom_mappings), %g5
+	ldx		[ %g5 ], %g5				! point to the translation array
+again:
+	add		%g2, 1, %g2				! we looked at one more
+	ldxa		[ %g5 ] ASI_PHYS_USE_EC, %g6		! read the virt field
+	cmp		%g6, %g4				! match against it
+	bgu,a		%xcc, next
+	 add		%g5, 0x18, %g5				! update to next element pointer
+	add		%g5, 0x8, %g5
+	ldxa		[ %g5 ] ASI_PHYS_USE_EC, %g3		! read size field
+	add		%g6, %g3, %g6				! compute virt+size
+	cmp		%g6, %g4				! match against it
+	bleu,a,pn	%xcc, next
+	 add		%g5, 0x10, %g5				! update to next element pointer
+found:
+	add		%g5, 0x8, %g5
+	ldxa		[ %g5 ] ASI_PHYS_USE_EC, %g5		! read the data field
+	stxa		%g5, [%g0] ASI_DTLB_DATA_IN		! Reload TLB
+
+	rdpr		%ver, %g5				! restore regs we used
+	sethi		%hi(0x003e0014), %g6
+	or		%g6, %lo(0x003e0014), %g6
+	cmp		%g5, %g6
+	bne,pt		%icc, 1f
+	 nop
+	sethi		%uhi(VPTE_BASE_CHEETAH), %g3
+	or		%g3, %ulo(VPTE_BASE_CHEETAH), %g3
+	ba,pt		%xcc, 2f
+	 sllx		%g3, 32, %g3				! %g3 restored
+1:
+	sethi		%uhi(VPTE_BASE_SPITFIRE), %g3
+	or		%g3, %ulo(VPTE_BASE_SPITFIRE), %g3
+	sllx		%g3, 32, %g3				! %g3 restored
+2:
+	mov		TLB_SFSR, %g1				! %g1 restored
+	sethi		%uhi(KERN_HIGHBITS), %g2
+	or		%g2, %ulo(KERN_HIGHBITS), %g2
+	sllx		%g2, 32, %g2
+	or		%g2, KERN_LOWBITS, %g2			! %g2 restored
+	retry
+next:
+	cmp		%g1, %g2				! should we scan more
+	bne,pt		%xcc, again				! yes, some more please
+	 nop
+	rdpr		%ver, %g5				! restore regs we used
+	sethi		%hi(0x003e0014), %g6
+	or		%g6, %lo(0x003e0014), %g6
+	cmp		%g5, %g6
+	bne,pt		%icc, 1f
+	 nop
+	sethi		%uhi(VPTE_BASE_CHEETAH), %g3
+	or		%g3, %ulo(VPTE_BASE_CHEETAH), %g3
+	ba,pt		%xcc, 2f
+	 sllx		%g3, 32, %g3				! %g3 restored
+1:
+	sethi		%uhi(VPTE_BASE_SPITFIRE), %g3
+	or		%g3, %ulo(VPTE_BASE_SPITFIRE), %g3
+	sllx		%g3, 32, %g3				! %g3 restored
+2:
+	mov		TLB_SFSR, %g1				! %g1 restored
+	sethi		%uhi(KERN_HIGHBITS), %g2
+	or		%g2, %ulo(KERN_HIGHBITS), %g2
+	sllx		%g2, 32, %g2
+	or		%g2, KERN_LOWBITS, %g2			! %g2 restored
+	ba,pt		%xcc, longpath
+	 nop
+#undef KERN_HIGHBITS
+#undef KERN_LOWBITS
+#undef VPTE_BASE_SPITFIRE
+#undef VPTE_BASE_CHEETAH
 
 	/* This is trivial with the new code... */
 	.globl		do_fpdis
