@@ -139,6 +139,10 @@ __initfunc(struct linux_romvec *sun4_prom_init(void))
 	sun4romvec.pv_synchook = (void (**)(void))&synch_hook;
 	sun4romvec.pv_setctxt = sun4_romvec->setcxsegmap;
 	sun4romvec.pv_v0bootargs = sun4_romvec->bootParam;
+	sun4romvec.pv_nbgetchar = sun4_romvec->mayget;
+	sun4romvec.pv_nbputchar = sun4_romvec->mayput;
+	sun4romvec.pv_stdin = sun4_romvec->insource;
+	sun4romvec.pv_stdout = sun4_romvec->outsink;
 	
 	/*
 	 * We turn on the LEDs to let folks without monitors or

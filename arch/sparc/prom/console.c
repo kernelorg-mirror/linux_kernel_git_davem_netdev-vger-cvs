@@ -1,4 +1,4 @@
-/* $Id: console.c,v 1.15 1998-01-30 10:59:01 jj Exp $
+/* $Id: console.c,v 1.16 1998-02-10 11:49:29 jj Exp $
  * console.c: Routines that deal with sending and receiving IO
  *            to/from the current console device using the PROM.
  *
@@ -31,6 +31,7 @@ prom_nbgetchar(void)
 	save_flags(flags); cli();
 	switch(prom_vers) {
 	case PROM_V0:
+	case PROM_SUN4:
 		i = (*(romvec->pv_nbgetchar))();
 		break;
 	case PROM_V2:
@@ -66,6 +67,7 @@ prom_nbputchar(char c)
 	save_flags(flags); cli();
 	switch(prom_vers) {
 	case PROM_V0:
+	case PROM_SUN4:
 		i = (*(romvec->pv_nbputchar))(c);
 		break;
 	case PROM_V2:
@@ -85,10 +87,6 @@ prom_nbputchar(char c)
 		}
 #endif
 	
-		break;
-	case PROM_SUN4:
-		sun4_romvec->putchar(c);
-		i = 0;
 		break;
 	default:
 		i = -1;
@@ -130,6 +128,7 @@ prom_query_input_device()
 	switch(prom_vers) {
 	case PROM_V0:
 	case PROM_V2:
+	case PROM_SUN4:
 	default:
 		switch(*romvec->pv_stdin) {
 		case PROMDEV_KBD:	return PROMDEV_IKBD;
@@ -160,8 +159,6 @@ prom_query_input_device()
 				return PROMDEV_ITTYB;
 		}
 		return PROMDEV_I_UNK;
-	case PROM_SUN4:
-		return PROMDEV_IKBD; /* hardcoded */
 	case PROM_AP1000:
 		return PROMDEV_I_UNK;
 	};
@@ -180,6 +177,7 @@ prom_query_output_device()
 
 	switch(prom_vers) {
 	case PROM_V0:
+	case PROM_SUN4:
 		switch(*romvec->pv_stdin) {
 		case PROMDEV_SCREEN:	return PROMDEV_OSCREEN;
 		case PROMDEV_TTYA:	return PROMDEV_OTTYA;
@@ -221,8 +219,6 @@ prom_query_output_device()
 			};
 		}
 		break;
-	case PROM_SUN4:
-		return PROMDEV_OSCREEN; /* hardcoded */
 	case PROM_AP1000:
 	default:
 		return PROMDEV_I_UNK;
