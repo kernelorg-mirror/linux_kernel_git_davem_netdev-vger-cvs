@@ -1,5 +1,5 @@
 /*
- * $Id: irq.c,v 1.91 1998/12/28 10:28:47 paulus Exp $
+ * $Id: irq.c,v 1.92 1999/01/15 19:10:08 cort Exp $
  *
  *  arch/ppc/kernel/irq.c
  *
@@ -73,9 +73,9 @@ static void i8259_mask_and_ack_irq(unsigned int irq_nr);
 static void i8259_mask_irq(unsigned int irq_nr);
 static void i8259_unmask_irq(unsigned int irq_nr);
 #ifdef CONFIG_8xx
+static void mbx_mask_and_ack(unsigned int irq_nr);
 static void mbx_mask_irq(unsigned int irq_nr);
 static void mbx_unmask_irq(unsigned int irq_nr);
-#define mbx_mask_and_ack mbx_mask_irq
 void mbx_i8259_action(int cpl, void *dev_id, struct pt_regs *regs);
 #else /* CONFIG_8xx */
 static volatile unsigned char *chrp_int_ack_special;
@@ -851,7 +851,7 @@ static void __init pmac_fix_gatwick_interrupts(struct device_node *gw, int irq_b
 void mbx_i8259_action(int cpl, void *dev_id, struct pt_regs *regs)
 {
 	int bits, irq;
-	
+
 	printk("iack %d\n", inl(0x508));	
 	outb(0x0C, 0x20);
 	irq = inb(0x20) & 7;
@@ -862,6 +862,13 @@ void mbx_i8259_action(int cpl, void *dev_id, struct pt_regs *regs)
 		irq = (irq&7) + 8;
 	}
 	bits = 1UL << irq;
+}
+
+static void mbx_mask_and_ack(unsigned int irq_nr)
+{
+	/* clear the pending bits */
+	((immap_t *)IMAP_ADDR)->im_siu_conf.sc_sipend = 1 << (31-irq_nr);
+	mbx_mask_irq(irq_nr);
 }
 
 static void mbx_mask_irq(unsigned int irq_nr)
