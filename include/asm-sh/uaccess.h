@@ -1,4 +1,4 @@
-/* $Id: uaccess.h,v 1.2 1999/12/01 10:42:25 davem Exp $
+/* $Id: uaccess.h,v 1.6 1999/10/29 13:10:44 gniibe Exp $
  *
  * User space memory access functions
  *

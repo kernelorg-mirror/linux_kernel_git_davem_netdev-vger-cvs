@@ -1,4 +1,4 @@
-/* $Id: ioremap.c,v 1.2 1999/12/01 10:37:24 davem Exp $
+/* $Id: ioremap.c,v 1.1 1999/09/18 16:57:48 gniibe Exp $
  *
  * arch/sh/mm/ioremap.c
  *

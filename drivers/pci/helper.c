@@ -1,5 +1,5 @@
 /*
- * $Id: helper.c,v 1.3 1999/12/09 00:44:03 davem Exp $
+ * $Id$
  *
  * drivers/pci/helper.c
  *

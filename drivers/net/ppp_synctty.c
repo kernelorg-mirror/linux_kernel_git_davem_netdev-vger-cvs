@@ -32,7 +32,7 @@
  * ==FILEVERSION 991018==
  */
 
-/* $Id: ppp_synctty.c,v 1.1 1999/12/02 09:51:33 davem Exp $ */
+/* $Id: ppp_synctty.c,v 1.3 1999/09/02 05:30:10 paulus Exp $ */
 
 #include <linux/module.h>
 #include <linux/kernel.h>

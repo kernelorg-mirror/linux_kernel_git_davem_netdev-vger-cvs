@@ -1,4 +1,4 @@
-/* $Id: signal.c,v 1.2 1999/12/01 10:44:35 davem Exp $
+/* $Id: signal.c,v 1.10 1999/09/27 23:25:44 gniibe Exp $
  *
  *  linux/arch/sh/kernel/signal.c
  *

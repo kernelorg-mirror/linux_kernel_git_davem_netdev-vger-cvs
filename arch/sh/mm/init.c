@@ -1,4 +1,4 @@
-/* $Id: init.c,v 1.2 1999/12/01 10:37:20 davem Exp $
+/* $Id: init.c,v 1.4 1999/10/23 01:37:02 gniibe Exp gniibe $
  *
  *  linux/arch/sh/mm/init.c
  *

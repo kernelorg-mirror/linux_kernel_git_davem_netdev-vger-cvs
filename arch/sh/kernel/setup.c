@@ -1,4 +1,4 @@
-/* $Id: setup.c,v 1.2 1999/12/01 10:44:34 davem Exp $
+/* $Id: setup.c,v 1.7 1999/10/23 01:34:50 gniibe Exp gniibe $
  *
  *  linux/arch/sh/kernel/setup.c
  *

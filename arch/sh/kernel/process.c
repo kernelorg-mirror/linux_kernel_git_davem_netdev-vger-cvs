@@ -1,4 +1,4 @@
-/* $Id: process.c,v 1.3 1999/12/01 10:44:34 davem Exp $
+/* $Id: process.c,v 1.8 1999/10/31 13:19:16 gniibe Exp $
  *
  *  linux/arch/sh/kernel/process.c
  *

@@ -1,4 +1,4 @@
-/* $Id: irq_onchip.c,v 1.3 1999/12/01 10:44:33 davem Exp $
+/* $Id: irq_onchip.c,v 1.5 1999/10/28 02:18:33 gniibe Exp $
  *
  * linux/arch/sh/kernel/irq_onchip.c
  *

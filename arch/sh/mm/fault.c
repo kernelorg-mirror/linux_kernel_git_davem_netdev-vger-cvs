@@ -1,4 +1,4 @@
-/* $Id: fault.c,v 1.3 1999/12/01 10:37:18 davem Exp $
+/* $Id: fault.c,v 1.5 1999/10/31 13:17:31 gniibe Exp $
  *
  *  linux/arch/sh/mm/fault.c
  *  Copyright (C) 1999  Niibe Yutaka

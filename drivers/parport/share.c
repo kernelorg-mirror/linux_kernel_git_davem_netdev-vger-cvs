@@ -1,4 +1,4 @@
-/* $Id: share.c,v 1.2 1999/08/08 01:37:32 davem Exp $
+/* $Id: parport_share.c,v 1.15 1998/01/11 12:06:17 philip Exp $
  * Parallel-port resource manager code.
  * 
  * Authors: David Campbell <campbell@tirian.che.curtin.edu.au>

@@ -1,4 +1,4 @@
-/* $Id: time.c,v 1.3 1999/12/01 10:44:37 davem Exp $
+/* $Id: time.c,v 1.7 1999/11/06 02:00:37 gniibe Exp $
  *
  *  linux/arch/sh/kernel/time.c
  *

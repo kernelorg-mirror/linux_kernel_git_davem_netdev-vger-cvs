@@ -1,4 +1,4 @@
-/* $Id: checksum.S,v 1.1 1999/12/01 10:36:34 davem Exp $
+/* $Id: checksum.S,v 1.2 1999/10/29 13:06:55 gniibe Exp $
  *
  * INET		An implementation of the TCP/IP protocol suite for the LINUX
  *		operating system.  INET is implemented using the  BSD Socket

@@ -22,7 +22,7 @@
  * ==FILEVERSION 990915==
  */
 
-/* $Id: ppp_generic.c,v 1.6 1999/12/02 09:51:44 davem Exp $ */
+/* $Id: ppp_generic.c,v 1.5 1999/09/15 11:21:48 paulus Exp $ */
 
 #include <linux/config.h>
 #include <linux/module.h>
