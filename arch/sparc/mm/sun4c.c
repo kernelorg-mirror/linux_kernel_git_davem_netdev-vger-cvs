@@ -1,4 +1,4 @@
-/* $Id: sun4c.c,v 1.134 1996-12-20 07:55:01 davem Exp $
+/* $Id: sun4c.c,v 1.135 1996-12-23 05:27:50 davem Exp $
  * sun4c.c: Doing in software what should be done in hardware.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -2049,7 +2049,7 @@ extern unsigned long end;
 __initfunc(unsigned long sun4c_paging_init(unsigned long start_mem, unsigned long end_mem))
 {
 	int i, cnt;
-	unsigned long kernel_end, varry;
+	unsigned long kernel_end, vaddr;
 	extern unsigned long sparc_iobase_vaddr;
 
 	kernel_end = (unsigned long) &end;

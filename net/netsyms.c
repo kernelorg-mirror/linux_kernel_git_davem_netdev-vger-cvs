@@ -84,14 +84,14 @@ static struct symbol_table net_syms = {
 	X(memcpy_fromiovec),
 	X(sock_setsockopt),
 	X(sock_getsockopt),
+	X(sock_sendmsg),
+	X(sock_recvmsg),
 	X(sk_alloc),
 	X(sk_free),
 	X(sock_wake_async),
 	X(sock_alloc_send_skb),
 	X(sock_rfree),
 	X(sock_wfree),
-	X(sock_sendmsg),
-	X(sock_recvmsg),
 	X(skb_recv_datagram),
 	X(skb_free_datagram),
 	X(skb_copy_datagram),
@@ -99,7 +99,7 @@ static struct symbol_table net_syms = {
 	X(skb_realloc_headroom),
 	X(datagram_select),
 
-	/* ?? needed by smbfs.o */
+	/* Needed by smbfs.o */
 	X(__scm_destroy),
 	X(__scm_send),
 
@@ -128,9 +128,6 @@ static struct symbol_table net_syms = {
 	X(ip_dev_find_tunnel),
 	X(inet_family_ops),
 	X(ip_fragment),
-
-	X(__scm_send),
-	X(__scm_destroy),
 
 #ifdef CONFIG_NET_IPIP_MODULE
 	X(ip_dev_find_tunnel),
@@ -238,6 +235,9 @@ static struct symbol_table net_syms = {
 #ifdef CONFIG_TR
 	X(tr_setup),
 	X(tr_type_trans),
+	X(register_trdev),
+	X(unregister_trdev),
+	X(init_trdev),
 #endif
                   
 #ifdef CONFIG_NET_ALIAS
