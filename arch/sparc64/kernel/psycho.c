@@ -1,4 +1,4 @@
-/* $Id: psycho.c,v 1.88 1999-08-06 01:42:46 davem Exp $
+/* $Id: psycho.c,v 1.89 1999-08-06 10:37:35 davem Exp $
  * psycho.c: Ultra/AX U2P PCI controller support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caipfs.rutgers.edu)
@@ -810,10 +810,58 @@ static void __init apb_init(struct linux_psycho *sabre)
 
 extern struct pci_bus pci_root;
 extern struct pci_dev *pci_devices;
-static struct pci_dev **pci_last_dev_p;
+static struct pci_dev **pci_last_dev_p = &pci_devices;
 extern int pci_reverse;
 
 extern void pci_namedevice(struct pci_dev *);
+
+static void __init sparc64_pci_read_bases(struct pci_dev *dev, unsigned int howmany)
+{
+	unsigned int reg;
+	u32 l;
+
+	for(reg=0; reg < howmany; reg++) {
+		struct resource *res = dev->resource + reg;
+		unsigned long mask;
+		unsigned int newval, size;
+
+		res->name = dev->name;
+		pci_read_config_dword(dev, PCI_BASE_ADDRESS_0 + (reg << 2), &l);
+		if (l == 0xffffffff)
+			continue;
+
+		pci_write_config_dword(dev, PCI_BASE_ADDRESS_0 + (reg << 2), 0xffffffff);
+		pci_read_config_dword(dev, PCI_BASE_ADDRESS_0 + (reg << 2), &newval);
+		pci_write_config_dword(dev, PCI_BASE_ADDRESS_0 + (reg << 2), l);
+
+		mask = PCI_BASE_ADDRESS_MEM_MASK;
+		if (l & PCI_BASE_ADDRESS_SPACE_IO)
+			mask = PCI_BASE_ADDRESS_IO_MASK;
+
+		newval &= mask;
+		if (!newval)
+			continue;
+
+		res->start = l & mask;
+		res->flags = l & ~mask;
+
+		size = 1;
+		do {
+			size <<= 1;
+		} while (!(size & newval));
+
+		/* 64-bit memory? */
+		if ((l & (PCI_BASE_ADDRESS_SPACE | PCI_BASE_ADDRESS_MEM_TYPE_MASK))
+		    == (PCI_BASE_ADDRESS_SPACE_MEMORY | PCI_BASE_ADDRESS_MEM_TYPE_64)) {
+		    	unsigned int high;
+			reg++;
+			pci_read_config_dword(dev, PCI_BASE_ADDRESS_0 + (reg << 2), &high);
+			if (high)
+				res->start |= ((unsigned long) high) << 32;
+		}
+		res->end = res->start + size - 1;
+	}
+}
 
 static unsigned int __init sparc64_pci_scan_bus(struct pci_bus *bus)
 {
@@ -877,18 +925,21 @@ static unsigned int __init sparc64_pci_scan_bus(struct pci_bus *bus)
 			if (irq)
 				pcibios_read_config_byte(bus->number, dev->devfn, PCI_INTERRUPT_LINE, &irq);
 			dev->irq = irq;
+			sparc64_pci_read_bases(dev, 6);
 			pcibios_read_config_dword(bus->number, devfn, PCI_ROM_ADDRESS, &l);
 			dev->rom_address = (l == 0xffffffff) ? 0 : l;
 			break;
 		case PCI_HEADER_TYPE_BRIDGE:		    /* bridge header */
 			if (class != PCI_CLASS_BRIDGE_PCI)
 				goto bad;
+			sparc64_pci_read_bases(dev, 2);
 			pcibios_read_config_dword(bus->number, devfn, PCI_ROM_ADDRESS1, &l);
 			dev->rom_address = (l == 0xffffffff) ? 0 : l;
 			break;
 		case PCI_HEADER_TYPE_CARDBUS:		    /* CardBus bridge header */
 			if (class != PCI_CLASS_BRIDGE_CARDBUS)
 				goto bad;
+			sparc64_pci_read_bases(dev, 1);
 			break;
 		default:				    /* unknown header */
 		bad:
@@ -1460,7 +1511,7 @@ static void __init fixup_regs(struct pci_dev *pdev,
 
 			rp = &pdev->resource[brindex];
 
-			pci_read_config_dword(pdev, PCI_BASE_ADDRESS_0 + brindex, &rtmp);
+			pci_read_config_dword(pdev, PCI_BASE_ADDRESS_0 + (brindex * 4), &rtmp);
 			if (rtmp & 0x1)
 				rtmp &= 0x1;
 			else
@@ -1468,7 +1519,7 @@ static void __init fixup_regs(struct pci_dev *pdev,
 
 			rp->name = pdev->name;
 			rp->start = (unsigned long)__va(pci_addr);
-			rp->end = rp->start + pci_size;
+			rp->end = rp->start + pci_size - 1;
 
 			/* Keep track of what we've seen so far. */
 			if(rtmp & 0x1) {
@@ -1500,7 +1551,7 @@ static void __init fixup_regs(struct pci_dev *pdev,
 			base = (unsigned int)rp->start;
 
 			/* Already handled? */
-			if(rp->start & (1UL << 40))
+			if(rp->start > PAGE_OFFSET)
 				continue;
 
 			pci_read_config_dword(pdev, breg, &rtmp);
@@ -1581,7 +1632,7 @@ static void __init fixup_regs(struct pci_dev *pdev,
 				}
 				rp->name = pdev->name;
 				rp->start = (unsigned long) __va(pci_addr);
-				rp->end = rp->start + size;
+				rp->end = rp->start + size - 1;
 
 				/* Keep track of what we've seen so far. */
 				if(io) {
