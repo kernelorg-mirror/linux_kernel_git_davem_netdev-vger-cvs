@@ -305,4 +305,22 @@ struct linux_nodeops {
 	char* 	(*no_nextprop)(int node, char*  name);
 };
 
+/* Property retrieving functions */
+int get_prop (int node, char *name, void *buf, int bufsize);
+unsigned int get_int_from_prom (int node, char *prop_name);
+char *get_str_from_prom (int node, char *prop_name);
+
+/* Node operations */
+extern int node_get_sibling(int node);
+extern int node_get_child(int node);
+
+int find_node (int base, char *name);
+void dump_node_names (int base_node);
+void init_prom (struct linux_romvec *r_ptr);
+
+/* Utility functions */
+void prom_halt (void);
+extern int prom_node_root;
+extern int num_segmaps, num_contexts;
+
 #endif /* !(__SPARC_OPENPROM_H) */
