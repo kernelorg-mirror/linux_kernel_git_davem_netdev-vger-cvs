@@ -665,11 +665,25 @@ trap_entry:
 	rett	%l2
 
 	.align 4
+NMI_STRING:	.asciz	"NMI received, dazed and confused, halting...\n"
+
+	.align 4
 	.globl linux_trap_nmi
 linux_trap_nmi:
-	TRAP_WIN_CLEAN
-	jmp	%l1
-	rett	%l2
+#if 0
+	sethi	%hi(NMI_STRING), %o0
+	or	%o0, %lo(NMI_STRING), %o0
+	sethi	%hi(prom_printf), %o1
+	ld	[%o1 + %lo(prom_printf)], %o1
+	ld	[%o1], %o1
+	call	%o1
+	nop
+#endif
+	sethi	%hi(C_LABEL(prom_vector_p)), %o0
+	ld	[%o0 + %lo(C_LABEL(prom_vector_p))], %o0
+	ld	[%o0 + 0x74], %o0
+	call	%o0
+	nop
 
 	.align 4
 	.globl sparc_trap
