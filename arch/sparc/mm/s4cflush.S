@@ -136,7 +136,7 @@ C_LABEL(s4ctlb_pm7big):
 	.globl C_LABEL(sun4c_ktlb_loadend)
 	.align 4
 
-#define DEBUG_KTLB_RELOAD
+/* #define DEBUG_KTLB_RELOAD */
 
 C_LABEL(sun4c_ktlb_load):
 	/* Entire routine:
