@@ -22,11 +22,13 @@
 	$(CC) -D__ASSEMBLY__ -traditional -c -o $*.o $<
 
 
-ZLINKFLAGS = -T ../vmlinux.lds -Ttext 0x00800000
+#ZLINKFLAGS = -T ../vmlinux.lds -Ttext 0x00800000
+ZLINKFLAGS = -T ../vmlinux.lds -Ttext 0x00400000
 GZIP_FLAGS = -v9
 
 OBJECTS := head.o inflate.o unzip.o misc.o vreset.o kbd.o
-CFLAGS = -O2 -DSTDC_HEADERS -I$(TOPDIR)/include
+#OBJECTS := crt0.o start.o vreset.o
+CFLAGS = -O2 -DSTDC_HEADERS -fno-builtin -I$(TOPDIR)/include
 OBJCOPY = $(CROSS_COMPILE)objcopy
 OBJCOPY_ARGS = -O elf32-powerpc
 
