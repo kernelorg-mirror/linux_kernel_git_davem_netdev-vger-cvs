@@ -1,4 +1,4 @@
-/* $Id: sparc64_ksyms.c,v 1.11 1997-07-14 23:58:20 davem Exp $
+/* $Id: sparc64_ksyms.c,v 1.12 1997-07-31 02:38:07 davem Exp $
  * arch/sparc64/kernel/sparc64_ksyms.c: Sparc64 specific ksyms support.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -71,6 +71,11 @@ __attribute__((section("__ksymtab"))) =				\
 /* used by various drivers */
 #ifdef __SMP__
 EXPORT_SYMBOL(klock_info);
+EXPORT_SYMBOL(global_irq_holder);
+EXPORT_SYMBOL(synchronize_irq);
+EXPORT_SYMBOL_PRIVATE(global_cli);
+EXPORT_SYMBOL_PRIVATE(global_sti);
+EXPORT_SYMBOL_PRIVATE(global_restore_flags);
 #endif
 EXPORT_SYMBOL_PRIVATE(_lock_kernel);
 EXPORT_SYMBOL_PRIVATE(_unlock_kernel);

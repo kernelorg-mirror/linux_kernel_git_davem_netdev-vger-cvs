@@ -1,4 +1,4 @@
-/* $Id: ultra.S,v 1.12 1997-07-29 21:11:17 davem Exp $
+/* $Id: ultra.S,v 1.13 1997-07-31 02:38:18 davem Exp $
  * ultra.S: Don't expand these all over the place...
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -18,9 +18,9 @@ __flush_tlb_mm:		/* %o0 == (mm->context & 0x1fff) */
 	 mov		%o7, %g3
 	call		__flushw_user
 	 clr		%g2
-1:	rdpr		%pil, %g1
+1:	rdpr		%pstate, %g1
 9:	mov		SECONDARY_CONTEXT, %g7
-	wrpr		%g0, 15, %pil
+	wrpr		%g1, PSTATE_IE, %pstate
 
 	ldxa		[%g7] ASI_DMMU, %g2
 	cmp		%g2, %o0
@@ -32,9 +32,10 @@ __flush_tlb_mm:		/* %o0 == (mm->context & 0x1fff) */
 	 stxa		%g0, [%g3] ASI_IMMU_DEMAP
 
 	stxa		%g2, [%g7] ASI_DMMU
-1:	wrpr		%g1, 0x0, %pil
+1:	flush		%g6
+	wrpr		%g1, 0, %pstate
 	retl
-	 flush		%g6
+	 nop
 __flush_tlb_range:	/* %o0 == (mm->context & 0x1fff), %o1 == start, %o2 == end */
 	sethi		%hi(8192 - 1), %g5
 	or		%g5, %lo(8192 - 1), %g5
@@ -43,7 +44,7 @@ __flush_tlb_range:	/* %o0 == (mm->context & 0x1fff), %o1 == start, %o2 == end */
 
 	sub		%o2, %o1, %o3
 	add		%g5, 1, %g5
-	orcc		%o1, 0x50, %o1
+	orcc		%o1, 0x10, %o1
 	srlx		%o3, 13, %o4
 	rdpr		%otherwin, %g1
 	brz,pt		%g1, 1f
@@ -53,9 +54,9 @@ __flush_tlb_range:	/* %o0 == (mm->context & 0x1fff), %o1 == start, %o2 == end */
 	 clr		%g2
 1:	cmp		%o4, 96
 	bgu,pn		%icc, 9b
-	 rdpr		%pil, %g1
+	 rdpr		%pstate, %g1
 	mov		SECONDARY_CONTEXT, %g7
-	wrpr		%g0, 15, %pil
+	wrpr		%g1, PSTATE_IE, %pstate
 	ldxa		[%g7] ASI_DMMU, %g2
 	cmp		%g2, %o0
 
@@ -69,10 +70,12 @@ __flush_tlb_range:	/* %o0 == (mm->context & 0x1fff), %o1 == start, %o2 == end */
 	nop
 
 	be,pt		%icc, 1f
-	 wrpr		%g1, 0x0, %pil
+	 nop
 	stxa		%g2, [%g7] ASI_DMMU
-1:	retl
-	 flush		%g6
+1:	wrpr		%g1, 0, %pstate
+	flush		%g6
+	retl
+	 nop
 
 	.align		32
 __flush_tlb_page:	/* %o0 == (mm->context & 0x1fff), %o1 == page & PAGE_MASK */
@@ -81,9 +84,9 @@ __flush_tlb_page:	/* %o0 == (mm->context & 0x1fff), %o1 == page & PAGE_MASK */
 	 mov		%o7, %g3
 	call		__flushw_user
 	 clr		%g2
-1:	rdpr		%pil, %g1
+1:	rdpr		%pstate, %g1
 	mov		SECONDARY_CONTEXT, %g7
-	wrpr		%g0, 15, %pil
+	wrpr		%g1, PSTATE_IE, %pstate
 
 	ldxa		[%g7] ASI_DMMU, %g2
 	cmp		%g2, %o0
@@ -94,9 +97,10 @@ __flush_tlb_page:	/* %o0 == (mm->context & 0x1fff), %o1 == page & PAGE_MASK */
 	be,pt		%icc, 1f
 	 stxa		%g0, [%g3] ASI_IMMU_DEMAP
 	stxa		%g2, [%g7] ASI_DMMU
-1:	wrpr		%g1, 0x0, %pil
+1:	flush		%g6
+	wrpr		%g1, 0, %pstate
 	retl
-	 flush		%g6
+	 nop
 
 #ifdef __SMP__
 	/* These are all called by the slaves of a cross call, at
@@ -111,11 +115,6 @@ __flush_tlb_page:	/* %o0 == (mm->context & 0x1fff), %o1 == page & PAGE_MASK */
 	 *   %g2	scratch 1
 	 *   %g3	scratch 2
 	 *   %g4	scratch 3
-	 *
-	 * NOTE: We do not acknowledge the UPA until we are done
-	 *       with the service.  This is what tells the master
-	 *       that he can consider the effects of the flush
-	 *       "complete" on this cpu.
 	 */
 	.align		32
 	.globl		xcall_flush_tlb_page
@@ -162,7 +161,7 @@ xcall_flush_tlb_range:
 	andn		%g7, %g2, %g7
 	sub		%g7, %g6, %g3
 	add		%g2, 1, %g2
-	orcc		%g6, 0x50, %g6
+	orcc		%g6, 0x10, %g6
 	srlx		%g3, 13, %g4
 
 	cmp		%g4, 96
@@ -209,68 +208,29 @@ xcall_tlbcachesync:
 	ble,pt		%icc, 1b
 	 sll		%g2, 3, %g3
 
-	/* The following means that PSTATE_IE is always off when the
-	 * alternate globals are in a volatile state...
-	 */
 	rdpr		%pstate, %g2
 	wrpr		%g2, PSTATE_IG | PSTATE_AG, %pstate
-
-	/* See if we need to get ourselves a new context. */
-	ldx		[%g6 + AOFF_task_mm], %g1
-	ldx		[%g1 + AOFF_mm_context], %g3
-	brz,pn		%g3, tlbsync_out
-	 sethi		%hi(scheduler_lock), %g7
-
-	/* Wait until scheduler lock is released by master. */
-1:	ldub		[%g7 + %lo(scheduler_lock)], %g2
-	brnz,pt		%g2, 1b
-	 membar		#LoadLoad
-
-	/* Now try to get it for ourselves. */
-	ldstub		[%g7 + %lo(scheduler_lock)], %g2	
-	brnz,pn		%g2, 1b
-	 membar		#StoreLoad | #StoreStore
-
-	/* We got it, get a new context. */
-	sethi		%hi(tlb_context_cache), %g3
-	or		%g3, %lo(tlb_context_cache), %g3
-1:	lduw		[%g3], %g4
-	add		%g4, 1, %g5
-	cas		[%g3], %g4, %g5
-	cmp		%g4, %g5
-	bne,pn		%icc, 1b
+	rdpr		%pil, %g2
+	wrpr		%g0, 15, %pil
+	b,pt		%xcc, etrap_irq
+	 rd		%pc, %g7
+	call		smp_cachesync_callin
 	 nop
+	b,pt		%xcc, rtrap
+	 clr		%l6
 
-	lduw		[%g6 + AOFF_task_processor], %g5
-	mov		1, %g2
-	stx		%g4, [%g1 + AOFF_mm_context]
-	sllx		%g2, %g5, %g2
-	stx		%g2, [%g1 + AOFF_mm_cpu_vm_mask]
-
-	sethi		%hi(0x1fff), %g1
-	or		%g1, %lo(0x1fff), %g1
-	membar		#StoreStore | #LoadStore
-	and		%g4, %g1, %g4
-	stb		%g0, [%g7 + %lo(scheduler_lock)]
-
-	rdpr		%tstate, %g1
-	andcc		%g1, TSTATE_PRIV, %g0
-	be,pt		%xcc, install_primary
-	 wr		%g0, ASI_DMMU, %asi
-	ldx		[%g6 + AOFF_task_tss + AOFF_thread_current_ds], %g1
-	brz,pn		%g1, tlbupdate_out
-	 nop
-install_secondary:
-	b,pt		%xcc, tlbupdate_flush_out
-	 stxa		%g4, [%g0 + SECONDARY_CONTEXT] %asi
-install_primary:
-	stxa		%g4, [%g0 + PRIMARY_CONTEXT] %asi
-tlbupdate_flush_out:
-	flush		%g6
-tlbupdate_out:
-	stw		%g4, [%g6 + AOFF_task_tss + AOFF_thread_ctx]
-tlbsync_out:
-	retry
+	.globl		xcall_report_regs
+xcall_report_regs:
+	rdpr		%pstate, %g2
+	wrpr		%g2, PSTATE_IG | PSTATE_AG, %pstate
+	rdpr		%pil, %g2
+	wrpr		%g0, 15, %pil
+	b,pt		%xcc, etrap_irq
+	 rd		%pc, %g7
+	call		__show_regs
+	 add		%sp, STACK_BIAS + REGWIN_SZ, %o0
+	b,pt		%xcc, rtrap
+	 clr		%l6
 
 	/* These two are not performance critical... */
 	.globl		xcall_flush_tlb_all

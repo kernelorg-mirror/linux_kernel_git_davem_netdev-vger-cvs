@@ -251,6 +251,7 @@ static inline void xcall_deliver(u64 data0, u64 data1, u64 data2, u64 pstate, in
 	printk("CPU[%d]: xcall(data[%016lx:%016lx:%016lx],tgt[%016lx])\n",
 	       smp_processor_id(), data0, data1, data2, target);
 #endif
+again:
 	__asm__ __volatile__("
 	wrpr	%0, %1, %%pstate
 	wr	%%g0, %2, %%asi
@@ -265,7 +266,6 @@ static inline void xcall_deliver(u64 data0, u64 data1, u64 data2, u64 pstate, in
 	  "r" (data0), "r" (data1), "r" (data2), "r" (target));
 
 	/* NOTE: PSTATE_IE is still clear. */
-again:
 	stuck = 100000;
 	do {
 		__asm__ __volatile__("ldxa [%%g0] %1, %0"
@@ -290,12 +290,6 @@ again:
 		printk("CPU[%d]: Penguin %d NACK's master.\n", smp_processor_id(), cpu);
 #endif
 		udelay(2);
-		__asm__ __volatile__("
-		wrpr	%0, %1, %%pstate
-		stxa	%%g0, [%2] %3
-		membar	#Sync"
-		: /* no outputs */
-		: "r" (pstate), "i" (PSTATE_IE), "r" (target), "i" (ASI_UDB_INTR_W));
 		goto again;
 	}
 }
@@ -322,6 +316,12 @@ extern unsigned long xcall_flush_tlb_range;
 extern unsigned long xcall_flush_tlb_all;
 extern unsigned long xcall_tlbcachesync;
 extern unsigned long xcall_flush_cache_all;
+extern unsigned long xcall_report_regs;
+
+void smp_report_regs(void)
+{
+	smp_cross_call(&xcall_report_regs, 0, 0, 0);
+}
 
 void smp_flush_cache_all(void)
 {
@@ -344,6 +344,25 @@ void smp_tlbcachesync(void)
 
 	/* Master need only flush his local tlb. */
 	__flush_tlb_all();
+}
+
+/* XXX This is not clone() safe at all, FIXME! */
+void smp_cachesync_callin(void)
+{
+	if(!(current->tss.flags & SPARC_FLAG_KTHREAD) &&
+	   !(current->flags & PF_EXITING)) {
+		struct mm_struct *mm = current->mm;
+
+		init_new_context(mm);
+		mm->cpu_vm_mask = (1UL << smp_processor_id());
+		if(current->tss.current_ds) {
+			u32 ctx = mm->context & 0x1fff;
+
+			current->tss.ctx = ctx;
+			spitfire_set_secondary_context(ctx);
+			__asm__ __volatile__("flush %g6");
+		}
+	}
 }
 
 static void smp_cross_call_avoidance(struct mm_struct *mm)

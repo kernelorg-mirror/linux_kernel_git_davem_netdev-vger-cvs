@@ -44,11 +44,13 @@ static inline void release_irqlock(int cpu)
 static inline void hardirq_enter(int cpu)
 {
 	++local_irq_count[cpu];
+	membar("#StoreStore | #StoreLoad");
 	atomic_inc(&global_irq_count);
 }
 
 static inline void hardirq_exit(int cpu)
 {
+	membar("#StoreStore | #LoadStore");
 	atomic_dec(&global_irq_count);
 	--local_irq_count[cpu];
 }
