@@ -1,5 +1,5 @@
 /*
- * $Id: prep_pci.c,v 1.18 1998/05/14 07:27:52 cort Exp $
+ * $Id: prep_pci.c,v 1.19 1998/05/14 07:41:31 cort Exp $
  * PReP pci functions.
  * Originally by Gary Thomas
  * rewritten and updated by Cort Dougan (cort@cs.nmt.edu)
@@ -418,6 +418,7 @@ __initfunc(unsigned long route_pci_interrupts(void))
 			Motherboard_map_name = "Omaha (PowerStack II Pro3000)";
 			Motherboard_map = Omaha_pci_IRQ_map;
 			Motherboard_routes = Omaha_pci_IRQ_routes;
+			break;
 		case 0x60: /* PowerStackII Pro4000 */
 			Motherboard_map_name = "Utah (Powerstack II Pro4000)";
 			Motherboard_map = Utah_pci_IRQ_map;
