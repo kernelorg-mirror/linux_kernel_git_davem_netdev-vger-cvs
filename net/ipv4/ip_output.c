@@ -5,7 +5,7 @@
  *
  *		The Internet Protocol (IP) output module.
  *
- * Version:	$Id: ip_output.c,v 1.59 1998-07-15 05:05:15 davem Exp $
+ * Version:	$Id: ip_output.c,v 1.60 1998-08-12 13:41:30 freitag Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -858,11 +858,6 @@ static int ip_reply_glue_bits(const void *dptr, char *to, unsigned int offset,
 	int len; 
 	int hdrflag = 1; 
 
-#if 0
-	printk("ip_reply_glue_bits: offset=%u,flen=%u iov[0].l=%u,iov[1].len=%u\n",
-	       offset,fraglen,dp->iov[0].iov_len,dp->iov[1].iov_len);
-#endif
-
 	iov = &dp->iov[0]; 
 	if (offset >= iov->iov_len) { 
 		offset -= iov->iov_len;
@@ -871,12 +866,6 @@ static int ip_reply_glue_bits(const void *dptr, char *to, unsigned int offset,
 	}
 	len = iov->iov_len - offset;
 	if (fraglen > len) { /* overlapping. */ 
-#if 1
-		if (iov > &dp->iov[0]) {
-			printk("frag too long! (o=%u,fl=%u)\n",offset,fraglen);
-			return -1;
-		}
-#endif
 		dp->csum = csum_partial_copy_nocheck(iov->iov_base+offset, to, len,
 					     dp->csum);
 		offset = 0;
