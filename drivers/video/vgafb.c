@@ -43,8 +43,8 @@
 #include <asm/io.h>
 #include <asm/uaccess.h>
 
-#include "fbcon.h"
-#include "fbcon-vga.h"
+#include <video/fbcon.h>
+#include <video/fbcon-vga.h>
 
 
 #define BLANK 0x0020

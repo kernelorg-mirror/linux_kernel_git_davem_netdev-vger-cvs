@@ -1,4 +1,4 @@
-/* $Id: cgfourteenfb.c,v 1.1 1998-07-28 13:08:32 jj Exp $
+/* $Id: cgfourteenfb.c,v 1.2 1998-08-23 14:20:42 mj Exp $
  * cgfourteenfb.c: CGfourteen frame buffer driver
  *
  * Copyright (C) 1996,1998 Jakub Jelinek (jj@ultra.linux.cz)
@@ -20,12 +20,12 @@
 #include <linux/init.h>
 #include <linux/selection.h>
 
-#include "sbusfb.h"
+#include <video/sbusfb.h>
 #include <asm/io.h>
 #include <asm/pgtable.h>
 #include <asm/uaccess.h>
 
-#include "fbcon-cfb8.h"
+#include <video/fbcon-cfb8.h>
 
 #define CG14_MCR_INTENABLE_SHIFT	7
 #define CG14_MCR_INTENABLE_MASK		0x80

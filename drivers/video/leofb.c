@@ -1,4 +1,4 @@
-/* $Id: leofb.c,v 1.2 1998-07-29 10:06:04 jj Exp $
+/* $Id: leofb.c,v 1.3 1998-08-23 14:21:47 mj Exp $
  * leofb.c: Leo (ZX) 24/8bit frame buffer driver
  *
  * Copyright (C) 1996,1997,1998 Jakub Jelinek (jj@ultra.linux.cz)
@@ -20,7 +20,7 @@
 #include <linux/init.h>
 #include <linux/selection.h>
 
-#include "sbusfb.h"
+#include <video/sbusfb.h>
 #include <asm/io.h>
 
 #define LEO_OFF_LC_SS0_KRN	0x00200000

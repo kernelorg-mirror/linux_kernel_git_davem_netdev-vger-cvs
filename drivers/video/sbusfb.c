@@ -41,7 +41,7 @@
 
 #include <asm/uaccess.h>
 
-#include "sbusfb.h"
+#include <video/sbusfb.h>
 
 #define DEFAULT_CURSOR_BLINK_RATE       (2*HZ/5)
 

@@ -38,8 +38,8 @@
 #include <asm/io.h>
 #include <asm/uaccess.h>
 
-#include "fbcon.h"
-#include "fbcon-vga.h"
+#include <video/fbcon.h>
+#include <video/fbcon-vga.h>
 
 
 #ifdef __powerpc__

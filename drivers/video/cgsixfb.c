@@ -1,4 +1,4 @@
-/* $Id: cgsixfb.c,v 1.9 1998-07-29 10:05:49 jj Exp $
+/* $Id: cgsixfb.c,v 1.10 1998-08-23 14:20:44 mj Exp $
  * cgsixfb.c: CGsix (GX,GXplus) frame buffer driver
  *
  * Copyright (C) 1996,1998 Jakub Jelinek (jj@ultra.linux.cz)
@@ -21,7 +21,7 @@
 #include <linux/init.h>
 #include <linux/selection.h>
 
-#include "sbusfb.h"
+#include <video/sbusfb.h>
 #include <asm/io.h>
 
 /* Offset of interesting structures in the OBIO space */

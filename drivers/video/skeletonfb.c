@@ -19,7 +19,7 @@
 #include <linux/fb.h>
 #include <linux/init.h>
 
-#include "fbcon.h"
+#include <video/fbcon.h>
 
 
     /*

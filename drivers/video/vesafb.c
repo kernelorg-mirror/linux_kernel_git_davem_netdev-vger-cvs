@@ -26,10 +26,10 @@
 #include <asm/io.h>
 #include <asm/mtrr.h>
 
-#include "fbcon.h"
-#include "fbcon-cfb8.h"
-#include "fbcon-cfb16.h"
-#include "fbcon-cfb32.h"
+#include <video/fbcon.h>
+#include <video/fbcon-cfb8.h>
+#include <video/fbcon-cfb16.h>
+#include <video/fbcon-cfb32.h>
 
 #define dac_reg	(0x3c8)
 #define dac_val	(0x3c9)
