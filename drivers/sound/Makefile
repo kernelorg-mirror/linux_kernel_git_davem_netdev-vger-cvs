@@ -44,6 +44,12 @@ obj-$(CONFIG_DMASOUND)		+= dmasound.o
 
 else
 
+ifeq ($(CONFIG_PMAC),y)
+
+obj-$(CONFIG_DMASOUND)		+= dmasound.o
+
+else
+
 obj-$(CONFIG_SOUND)		+= sound.o
 obj-$(CONFIG_SOUND_ADLIB)	+= adlib_card.o opl3.o
 obj-$(CONFIG_SOUND_CS4232)	+= cs4232.o ad1848.o uart401.o
@@ -66,7 +72,7 @@ obj-$(CONFIG_SOUND_YM3812)	+= adlib_card.o opl3.o
 obj-$(CONFIG_VIDC_SOUND)	+= vidc_mod.o
 
 endif
-
+endif
 
 
 # Declare multi-part drivers.
