@@ -56,6 +56,11 @@ static long write_nvram(struct inode *inode, struct file *file,
 	return p - buf;
 }
 
+static int nvram_open(struct inode *inode, struct file *file)
+{
+	return 0;
+}
+
 struct file_operations nvram_fops = {
 	nvram_llseek,
 	read_nvram,
@@ -64,7 +69,7 @@ struct file_operations nvram_fops = {
 	NULL,		/* nvram_select */
 	NULL,		/* nvram_ioctl */
 	NULL,		/* nvram_mmap */
-	NULL,		/* no special open code */
+	nvram_open,
 	NULL,		/* no special release code */
 	NULL		/* fsync */
 };
