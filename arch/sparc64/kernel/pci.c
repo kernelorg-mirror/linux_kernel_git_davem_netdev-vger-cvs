@@ -1,4 +1,4 @@
-/* $Id: pci.c,v 1.38 2001-12-21 04:56:15 davem Exp $
+/* $Id: pci.c,v 1.39 2002-01-05 01:13:43 davem Exp $
  * pci.c: UltraSparc PCI controller support.
  *
  * Copyright (C) 1997, 1998, 1999 David S. Miller (davem@redhat.com)
@@ -177,6 +177,7 @@ static void __init pci_reorder_devs(void)
 	}
 }
 
+extern void rs_init(void);
 extern void clock_probe(void);
 extern void power_init(void);
 
@@ -193,6 +194,7 @@ void __init pcibios_init(void)
 
 	isa_init();
 	ebus_init();
+	rs_init();
 	clock_probe();
 	power_init();
 }

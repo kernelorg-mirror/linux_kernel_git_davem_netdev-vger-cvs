@@ -1,4 +1,4 @@
-/* $Id: sbus.c,v 1.97 2001-12-19 00:29:51 davem Exp $
+/* $Id: sbus.c,v 1.98 2002-01-05 01:13:43 davem Exp $
  * sbus.c:  SBus support routines.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -282,6 +282,7 @@ static void __init sbus_fixup_all_regs(struct sbus_dev *first_sdev)
 
 extern void register_proc_sparc_ioport(void);
 extern void firetruck_init(void);
+extern void rs_init(void);
 
 void __init sbus_init(void)
 {
@@ -489,6 +490,8 @@ void __init sbus_init(void)
 		sun4d_init_sbi_irq();
 	}
 	
+	rs_init();
+
 #ifdef __sparc_v9__
 	if (sparc_cpu_model == sun4u) {
 		firetruck_init();
