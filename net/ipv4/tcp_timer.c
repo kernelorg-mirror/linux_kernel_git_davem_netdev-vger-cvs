@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_timer.c,v 1.30 1997-10-16 02:57:38 davem Exp $
+ * Version:	$Id: tcp_timer.c,v 1.31 1997-11-05 08:14:01 freitag Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -380,6 +380,11 @@ void tcp_retransmit_timer(unsigned long data)
 		return;
 	}
 
+	if (sk->sock_readers) {
+		/* Try again in a second. */
+		tcp_reset_xmit_timer(sk, TIME_RETRANS, HZ);
+		return;
+	}
 	lock_sock(sk);
 
 	/* Clear delay ack timer. */
