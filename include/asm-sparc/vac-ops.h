@@ -54,7 +54,7 @@ extern __inline__ int disable_vac(void)
   return success;
 }
 
-/* Various one-shot VAC entry flushes on the Sparc */
+/* Various one-shot VAC entry flushes on the Sun4c */
 
 extern __inline__ void hw_flush_vac_context_entry(char* addr)
 {
