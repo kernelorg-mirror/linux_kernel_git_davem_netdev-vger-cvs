@@ -105,11 +105,11 @@ static __inline__ int __FD_ISSET(unsigned long fd, fd_set *p)
 #undef __FD_ZERO
 static __inline__ void __FD_ZERO(fd_set *p)
 {
-	unsigned long *tmp = p->fds_bits;
+	unsigned int *tmp = p->fds_bits;
 	int i;
 
 	if (__builtin_constant_p(__FDSET_INTS)) {
-		switch (__FDSET_LONGS) {
+		switch (__FDSET_INTS) {
 			case 8:
 				tmp[0] = 0; tmp[1] = 0; tmp[2] = 0; tmp[3] = 0;
 				tmp[4] = 0; tmp[5] = 0; tmp[6] = 0; tmp[7] = 0;
