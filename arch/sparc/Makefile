@@ -1,4 +1,4 @@
-# $Id: Makefile,v 1.38 1998-09-16 12:25:12 jj Exp $
+# $Id: Makefile,v 1.39 1998-09-16 12:31:31 jj Exp $
 # sparc/Makefile
 #
 # Makefile for the architecture dependent flags and dependencies on the
@@ -59,6 +59,7 @@ CORE_FILES += arch/sparc/boot/btfix.o
 
 archclean:
 	rm -f $(TOPDIR)/vmlinux.aout
+	-$(MAKE) -C arch/sparc/boot clean
 
 archmrproper:
 	-$(MAKE) -C arch/sparc/math-emu cleansymlinks
