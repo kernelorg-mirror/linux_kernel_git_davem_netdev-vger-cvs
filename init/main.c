@@ -666,8 +666,8 @@ static struct kernel_param cooked_params[] __initdata = {
 	{ "floppy=", floppy_setup },
 #endif
 #ifdef CONFIG_BLK_DEV_PS2
- 	{ "eda=", ed_setup },
- 	{ "edb=", ed_setup },
+	{ "eda=", ed_setup },
+	{ "edb=", ed_setup },
 	{ "tp720=", tp720_setup },
 #endif
 #ifdef CONFIG_CDU31A
