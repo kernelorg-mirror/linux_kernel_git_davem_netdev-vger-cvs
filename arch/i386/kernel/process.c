@@ -281,9 +281,6 @@ void machine_restart(char * __unused)
 {
 
 	if(!reboot_thru_bios) {
-#if 0
-		sti();
-#endif
 		/* rebooting needs to touch the page at absolute addr 0 */
 		*((unsigned short *)__va(0x472)) = reboot_mode;
 		for (;;) {
@@ -291,8 +288,7 @@ void machine_restart(char * __unused)
 			for (i=0; i<100; i++) {
 				int j;
 				kb_wait();
-				for(j = 0; j < 100000 ; j++)
-					/* nothing */;
+				udelay(10000);
 				outb(0xfe,0x64);         /* pulse reset low */
 				udelay(10);
 			}
