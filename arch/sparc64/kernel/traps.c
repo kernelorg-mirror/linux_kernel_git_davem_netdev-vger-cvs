@@ -1,4 +1,4 @@
-/* $Id: traps.c,v 1.22 1997-06-18 16:57:14 davem Exp $
+/* $Id: traps.c,v 1.23 1997-06-18 17:47:50 davem Exp $
  * arch/sparc/kernel/traps.c
  *
  * Copyright (C) 1995,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -158,48 +158,6 @@ unsigned long syscall_trace_exit(unsigned long retval, struct pt_regs *regs)
 }
 #endif /* SYSCALL_TRACING */
 
-#if 0
-void user_rtrap_report(struct pt_regs *regs)
-{
-	static int hits = 0;
-
-	/* Bwahhhhrggg... */
-	if(regs->tpc == 0x1f294UL && ++hits == 2) {
-		register unsigned long ctx asm("o4");
-		register unsigned long paddr asm("o5");
-		unsigned long cwp, wstate;
-
-		printk("RT[%016lx:%016lx] ", regs->tpc, regs->u_regs[UREG_I6]);
-		__asm__ __volatile__("rdpr %%cwp, %0" : "=r" (cwp));
-		__asm__ __volatile__("rdpr %%wstate, %0" : "=r" (wstate));
-		printk("CWP[%d] WSTATE[%016lx]\n"
-		       "TSS( ksp[%016lx] kpc[%016lx] wstate[%016lx] w_saved[%d] flgs[%x]"
-		       " cur_ds[%d] )\n", cwp, wstate,
-		       current->tss.ksp, current->tss.kpc, current->tss.wstate,
-		       (int) current->tss.w_saved, current->tss.flags,
-		       current->tss.current_ds);
-		__asm__ __volatile__("
-		rdpr	%%pstate, %%o3
-		wrpr	%%o3, %2, %%pstate
-		mov	%%g7, %%o5
-		mov	0x10, %%o4
-		ldxa	[%%o4] %3, %%o4
-		wrpr	%%o3, 0x0, %%pstate
-		" : "=r" (ctx), "=r" (paddr)
-		  : "i" (PSTATE_MG|PSTATE_IE), "i" (ASI_DMMU));
-
-		printk("MMU[ppgd(%016lx)sctx(%d)] ", paddr, ctx);
-		printk("mm->context(%016lx) mm->pgd(%p)\n",
-		       current->mm->context, current->mm->pgd);
-		printk("TASK: signal[%016lx] blocked[%016lx]\n",
-		       current->signal, current->blocked);
-		show_regs(regs);
-		while(1)
-			barrier();
-	}
-}
-#endif
-
 void bad_trap (struct pt_regs *regs, long lvl)
 {
 	lock_kernel ();
@@ -237,8 +195,7 @@ void data_access_exception (struct pt_regs *regs)
 void do_dae(struct pt_regs *regs)
 {
 	printk("DAE: at %016lx\n", regs->tpc);
-	while(1)
-		barrier();
+	die_if_kernel("Data access exception", regs);
 }
 
 void instruction_access_exception (struct pt_regs *regs)
@@ -252,8 +209,7 @@ void instruction_access_exception (struct pt_regs *regs)
 void do_iae(struct pt_regs *regs)
 {
 	printk("IAE at %016lx\n", regs->tpc);
-	while(1)
-		barrier();
+	die_if_kernel("Instruction access exception", regs);
 }
 
 static unsigned int init_fregs[64] __attribute__ ((aligned (64))) =
@@ -384,16 +340,18 @@ void do_fpother(struct pt_regs *regs)
 
 void do_tof(struct pt_regs *regs)
 {
-	printk("TOF: at %016lx\n", regs->tpc);
-	while(1)
-		barrier();
+	if(regs->tstate & TSTATE_PRIV)
+		die_if_kernel("Penguin overflow trap from kernel mode", regs);
+	current->tss.sig_address = regs->tpc;
+	current->tss.sig_desc = SUBSIG_TAG; /* as good as any */
+	send_sig(SIGEMT, current, 1);
 }
 
 void do_div0(struct pt_regs *regs)
 {
 	printk("DIV0: at %016lx\n", regs->tpc);
-	while(1)
-		barrier();
+	show_regs(regs);
+	send_sig(SIGILL, current, 1);
 }
 
 void instruction_dump (unsigned int *pc)
@@ -487,15 +445,20 @@ void mem_address_unaligned(struct pt_regs *regs)
 void do_privop(struct pt_regs *regs)
 {
 	printk("PRIVOP: at %016lx\n", regs->tpc);
-	while(1)
-		barrier();
+	show_regs(regs);
+	current->tss.sig_address = regs->tpc;
+	current->tss.sig_desc = SUBSIG_PRIVINST;
+	send_sig(SIGILL, current, 1);
 }
 
 void do_privact(struct pt_regs *regs)
 {
 	printk("PRIVACT: at %016lx\n", regs->tpc);
-	while(1)
-		barrier();
+	show_regs(regs);
+	current->tss.sig_address = regs->tpc;
+	current->tss.sig_desc = SUBSIG_PRIVINST;
+	send_sig(SIGILL, current, 1);
+	unlock_kernel();
 }
 
 void do_priv_instruction(struct pt_regs *regs, unsigned long pc, unsigned long npc,
