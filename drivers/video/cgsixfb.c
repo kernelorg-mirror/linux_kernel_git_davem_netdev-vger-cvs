@@ -1,4 +1,4 @@
-/* $Id: cgsixfb.c,v 1.5 1998-07-21 14:50:42 jj Exp $
+/* $Id: cgsixfb.c,v 1.6 1998-07-21 15:31:52 jj Exp $
  * cgsixfb.c: CGsix (GX,GXplus) frame buffer driver
  *
  * Copyright (C) 1996,1998 Jakub Jelinek (jj@ultra.linux.cz)
@@ -466,7 +466,6 @@ static void cg6_loadcmap (struct fb_info_sbusfb *fb, int index, int count)
 static void cg6_restore_palette (struct fb_info_sbusfb *fb)
 {
 	struct bt_regs *bt = fb->s.cg6.bt;
-	int i;
                 
 	bt->addr = 0;
 	bt->color_map = 0xffffffff;
