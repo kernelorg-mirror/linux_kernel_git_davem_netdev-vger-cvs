@@ -145,7 +145,7 @@ __start:
 	mr	r30,r4
 	mr	r29,r5
 	mr	r28,r6
-	mr	r29,r7
+	mr	r27,r7
 #ifndef CONFIG_PREP	
 #if 0
 	mfspr	r0,SDR1			/* assume we have OF if */
