@@ -1,4 +1,4 @@
-/* $Id: sunlance.c,v 1.57 1997-03-23 00:19:20 davem Exp $
+/* $Id: sunlance.c,v 1.58 1997-04-08 11:03:00 davem Exp $
  * lance.c: Linux/Sparc/Lance driver
  *
  *	Written 1995, 1996 by Miguel de Icaza
@@ -970,9 +970,8 @@ int sparc_lance_init (struct device *dev, struct linux_sbus_device *sdev,
 			     sdev->reg_addrs[0].which_io, 0x0);
 
 	/* Make certain the data structures used by the LANCE are aligned. */
-	dev->priv = (void *)(((int)dev->priv + 7) & ~7);
+	dev->priv = (void *)(((unsigned long)dev->priv + 7) & ~7);
 	lp = (struct lance_private *) dev->priv;
-
 	if (lebuffer){
 		prom_apply_sbus_ranges (lebuffer->my_bus,
 					&lebuffer->reg_addrs [0],
@@ -1066,7 +1065,7 @@ no_link_test:
 	}
 
 	/* This should never happen. */
-	if ((int)(lp->init_block->brx_ring) & 0x07) {
+	if ((unsigned int)(lp->init_block->brx_ring) & 0x07) {
 		printk("%s: ERROR: Rx and Tx rings not on even boundary.\n",
 		       dev->name);
 		return ENODEV;

@@ -1,4 +1,4 @@
-/* $Id: atomic.h,v 1.9 1997-03-26 12:24:21 davem Exp $
+/* $Id: atomic.h,v 1.10 1997-04-08 11:03:11 davem Exp $
  * atomic.h: Thankfully the V9 is at least reasonable for this
  *           stuff.
  *
@@ -49,9 +49,9 @@ extern __inline__ void atomic_sub(atomic_t i, atomic_t *v)
 }
 
 /* Same as above, but return the result value. */
-extern __inline__ long atomic_add_return(atomic_t i, atomic_t *v)
+extern __inline__ int atomic_add_return(atomic_t i, atomic_t *v)
 {
-	long temp0, oldval;
+	unsigned long temp0, oldval;
 	__asm__ __volatile__("
 	lduw		[%3], %0
 1:
@@ -63,12 +63,12 @@ extern __inline__ long atomic_add_return(atomic_t i, atomic_t *v)
 2:
 "	: "=&r" (temp0), "=&r" (oldval)
 	: "HIr" (i), "r" (__atomic_fool_gcc(v)));
-	return (oldval + 1);
+	return (((int)oldval) + 1);
 }
 
-extern __inline__ long atomic_sub_return(atomic_t i, atomic_t *v)
+extern __inline__ int atomic_sub_return(atomic_t i, atomic_t *v)
 {
-	long temp0, oldval;
+	unsigned long temp0, oldval;
 	__asm__ __volatile__("
 	lduw		[%3], %0
 1:
@@ -80,7 +80,7 @@ extern __inline__ long atomic_sub_return(atomic_t i, atomic_t *v)
 2:
 "	: "=&r" (temp0), "=&r" (oldval)
 	: "HIr" (i), "r" (__atomic_fool_gcc(v)));
-	return oldval - 1;
+	return (((int)oldval) - 1);
 }
 
 #define atomic_dec_return(v) atomic_sub_return(1,(v))

@@ -1,4 +1,4 @@
-/* $Id: head.h,v 1.15 1997-03-26 18:34:54 jj Exp $ */
+/* $Id: head.h,v 1.16 1997-04-08 11:03:13 davem Exp $ */
 #ifndef _SPARC64_HEAD_H
 #define _SPARC64_HEAD_H
 
@@ -125,7 +125,7 @@
 /* On UP this is ok, and worth the effort, for SMP we need
  * a different mechanism and thus cannot do it all in trap table. -DaveM
  */
-#ifndef __SMP__
+#if 0 /* ndef __SMP__ */
 #define TRAP_IVEC				\
 	ldxa	[%g2] ASI_UDB_INTR_R, %g3;	\
 	and	%g3, 0x7ff, %g3;		\

@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.13 1997-04-03 13:03:52 davem Exp $ */
+/* $Id: system.h,v 1.14 1997-04-08 11:03:15 davem Exp $ */
 #ifndef __SPARC64_SYSTEM_H
 #define __SPARC64_SYSTEM_H
 
@@ -110,9 +110,14 @@ extern __inline__ void flushw_user(void)
 #ifdef __SMP__
 #error SMP not supported on sparc64
 #else
+#if 0
 #define SWITCH_DO_LAZY_FPU(next)			\
 	if(last_task_used_math != (next))		\
-		(next)->tss.kregs->tstate&=~TSTATE_PEF;
+		(next)->tss.kregs->tstate&=~TSTATE_PEF
+#else
+/* XXX FIX ME BIG TIME XXX -DaveM */
+#define SWITCH_DO_LAZY_FPU(next)	do { } while(0)
+#endif
 #endif
 
 	/* See what happens when you design the chip correctly?
@@ -127,7 +132,7 @@ extern __inline__ void flushw_user(void)
 do {											\
 	__label__ switch_continue;							\
 	register unsigned long task_pc asm("o7");					\
-	SWITCH_DO_LAZY_FPU(next)							\
+	SWITCH_DO_LAZY_FPU(next);							\
 	task_pc = ((unsigned long) &&switch_continue) - 0x8;				\
 	__asm__ __volatile__(								\
 	"flushw\n\t"									\

@@ -1,4 +1,4 @@
-/* $Id: dma.h,v 1.5 1997-04-03 12:26:47 davem Exp $
+/* $Id: dma.h,v 1.6 1997-04-08 11:03:12 davem Exp $
  * include/asm-sparc64/dma.h
  *
  * Copyright 1996 (C) David S. Miller (davem@caip.rutgers.edu)
@@ -28,7 +28,7 @@
 /* Structure to describe the current status of DMA registers on the Sparc */
 struct sparc_dma_registers {
   __volatile__ unsigned int cond_reg;   /* DMA condition register */
-  __volatile__ char * st_addr;          /* Start address of this transfer */
+  __volatile__ __u32 st_addr;           /* Start address of this transfer */
   __volatile__ unsigned int cnt;        /* How many bytes to transfer */
   __volatile__ unsigned int dma_test;   /* DMA test register */
 };

@@ -4019,14 +4019,23 @@ static void esp_intr(int irq, void *dev_id, struct pt_regs *pregs)
 repeat:
 	again = 0;
 	for_each_esp(esp) {
+		/* XXX Ultra: This is gross, what we really need
+		 * XXX is a sbusirq_to_sparc_pil() function, call
+		 * XXX that and stick the result in the esp soft
+		 * XXX state structure. -DaveM
+		 */
+#ifndef __sparc_v9__
 		if((esp->irq & 0xf) == irq) {
+#endif
 			if(DMA_IRQ_P(esp->dregs)) {
 				again = 1;
 				ESPIRQ(("I%d(", esp->esp_id));
 				esp_handle(esp);
 				ESPIRQ((")"));
 			}
+#ifndef __sparc_v9__
 		}
+#endif
 	}
 	if(again)
 		goto repeat;
