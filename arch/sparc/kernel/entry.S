@@ -336,8 +336,10 @@ st3:
  */
 
 	.align 4
+	.globl real_irq_entry
 	.globl stray_irq_entry
 stray_irq_entry:
+real_irq_entry:
 	rd	%wim, %l4
 	or	%g0, 0x1, %l5
 	sll	%l5, %l0, %l5
@@ -399,7 +401,7 @@ tt3:
 	
 	or	%g0, %l3, %o0	
 	add	%sp, C_STACK, %o1
-	call	C_LABEL(unexpected_irq)
+	call	C_LABEL(handler_irq)
 	nop
 
 	or	%g0, %l7, %g1
@@ -1191,6 +1193,20 @@ C_LABEL(sparc_save_state):
 	call	%l7; \
 	nop; \
 
+/* Another macro, the name speaks for itself. */
+#define DROP_THE_BOMB \
+	sethi	%hi(C_LABEL(romvec)), %l7;  \
+	ld	[%l7 + %lo(C_LABEL(romvec))], %l7;  \
+	ld	[%l7 + 0x74], %l7;  \
+	call	%l7;  \
+	nop;  \
+
+/* Turn off interrupts while we change contexts. Clobbers %l7 */
+#define TRAPS_OFF \
+	rd	%psr, %l7; \
+	andn	%l7, PSR_ET, %l7; \
+	wr	%l7, 0x0, %psr; \
+
 /* Context switch code.  I don't feel like playing around with
  * inline gcc-assembly to do this right, so here it is.  The new
  * process's task_struct ptr is passed in %o0.
@@ -1200,7 +1216,8 @@ C_LABEL(sparc_save_state):
 	.align 4
 	.globl C_LABEL(sparc_switch_to)
 C_LABEL(sparc_switch_to):
-	DO_SPARC_DOT  /* 1 */
+	or	%g0, %g0, %l7         /* debugging counter */
+	DROP_THE_BOMB /* AIEEE */
 	sethi	%hi(C_LABEL(current)), %l5
 	st	%o0, [%l5 + %lo(C_LABEL(current))]
 	or	%g0, %o0, %l5
@@ -1212,7 +1229,6 @@ C_LABEL(sparc_switch_to):
 	wr	%l1, 0x0, %wim
 	wr	%l0, PSR_ET, %psr
 	
-	DO_SPARC_DOT /* 2 */
 	/* load up the register window */
 	ld	[%l5 + THREAD_KSP], %sp
 	ld	[%l5 + THREAD_PC], %o7
