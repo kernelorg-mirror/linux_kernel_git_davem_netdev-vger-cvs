@@ -1,5 +1,5 @@
 /*
- *  $Id: init.c,v 1.152 1999/03/26 02:44:31 cort Exp $
+ *  $Id: init.c,v 1.153 1999/03/27 23:47:38 cort Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -320,14 +320,6 @@ void si_meminfo(struct sysinfo *val)
 void *
 ioremap(unsigned long addr, unsigned long size)
 {
-	return __ioremap(addr, size, _PAGE_NO_CACHE);
-}
-
-void *
-__ioremap(unsigned long addr, unsigned long size, unsigned long flags)
-{
-	unsigned long p, v, i;
-
 	/*
 	 * Make sure the address is in the PCI Mem space.
 	 * Since some cards have addrs PCI Mem base relative
@@ -336,6 +328,14 @@ __ioremap(unsigned long addr, unsigned long size, unsigned long flags)
 	 * -- Cort
 	 */
 	if ( addr < isa_mem_base ) addr += isa_mem_base;
+
+	return __ioremap(addr, size, _PAGE_NO_CACHE);
+}
+
+void *
+__ioremap(unsigned long addr, unsigned long size, unsigned long flags)
+{
+	unsigned long p, v, i;
 
 	/*
 	 * Choose an address to map it to.
@@ -353,7 +353,8 @@ __ioremap(unsigned long addr, unsigned long size, unsigned long flags)
 	 */
 	if (p < virt_to_phys(high_memory))
 	{
-		printk("__ioremap(): phys addr %0lx is RAM\n", p);
+		printk("__ioremap(): phys addr %0lx is RAM lr %lx\n", p,
+		       __builtin_return_address(0));
 		return NULL;
 	}
 
@@ -367,11 +368,11 @@ __ioremap(unsigned long addr, unsigned long size, unsigned long flags)
 	 */
 	if ( (v = p_mapped_by_bats(addr)) )
 	{
-		printk("IOREMAP: Overlap detected and handled for PA %lx VA %lx\n",
+		printk("__ioremap(): Overlap detected and handled for PA %lx VA %lx\n",
 		       p, v);
 		/* make sure the WHOLE area is mapped */
 		if ( !p_mapped_by_bats(p+size) )
-			panic("Bad ioremap overlap: BAT covers partial area!\n");
+			printk("Bad ioremap overlap: BAT covers partial area!\n");
 		goto out;
 	}
 #endif /* CONFIG_8xx */
@@ -717,14 +718,14 @@ static void sort_mem_pieces(struct mem_pieces *);
 static void coalesce_mem_pieces(struct mem_pieces *);
 
 /*
- * Return 1 if this VA is mapped by BATS
+ * Return 1 if this VA is mapped by BATs
  */
 unsigned long inline v_mapped_by_bats(unsigned long va)
 {
 	int b;
 	for (b = 0; b < 4; ++b)
 		if (va >= bat_addrs[b].start
-	    	    && va <= bat_addrs[b].limit)
+	    	    && va < bat_addrs[b].limit)
 			return 1;
 	return 0;
 }
@@ -737,7 +738,7 @@ unsigned long inline p_mapped_by_bats(unsigned long pa)
 	int b;
 	for (b = 0; b < 4; ++b)
 		if (pa >= bat_addrs[b].phys
-	    	    && pa <= (bat_addrs[b].limit-bat_addrs[b].start)
+	    	    && pa < (bat_addrs[b].limit-bat_addrs[b].start)
 		              +bat_addrs[b].phys)
 			return bat_addrs[b].start+(pa-bat_addrs[b].phys);
 	return 0;
@@ -1053,7 +1054,6 @@ __initfunc(void MMU_init(void))
 	switch (_machine) {
 	case _MACH_prep:
 		setbat(0, 0x80000000, 0x80000000, 0x10000000, IO_PAGE);
-		/* this is so vgacon still works -- Cort */
 		setbat(1, 0xf0000000, 0xc0000000, 0x08000000, IO_PAGE);
 		ioremap_base = 0xf0000000;
 		break;
