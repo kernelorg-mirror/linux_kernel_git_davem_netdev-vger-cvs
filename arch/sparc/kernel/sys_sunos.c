@@ -1,4 +1,4 @@
-/* $Id: sys_sunos.c,v 1.115 2000-03-13 21:57:23 davem Exp $
+/* $Id: sys_sunos.c,v 1.116 2000-03-14 19:46:23 anton Exp $
  * sys_sunos.c: SunOS specific syscall compatibility support.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -733,7 +733,6 @@ static int get_default (int value, int def_value)
 
 asmlinkage int sunos_nfs_mount(char *dir_name, int linux_flags, void *data)
 {
-	int  ret = -ENODEV;
 	int  server_fd;
 	char *the_name;
 	struct nfs_mount_data linux_nfs_mount;
