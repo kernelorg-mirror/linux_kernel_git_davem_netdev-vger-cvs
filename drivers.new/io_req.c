@@ -10,7 +10,6 @@
 #include <linux/sched.h>
 #include <linux/init.h>
 #include <linux/string.h>
-#include <asm/hardirq.h>
 
 #define DEBUG
 
@@ -657,28 +656,7 @@ void io_target_init(struct io_target * ini, struct io_group * grp)
 
 struct io_request * req_alloc(void)
 {
-	struct io_request * res;
-	int count = 0;
-	for(;;) {
-		res = __io_request_alloc_irq(io_request_simp);
-		if(res)
-			break;
-		/* Whee, if no memory for IO is available, we have a
-		 * big problem now... */
-		if(in_interrupt()) {
-			int flags;
-			int i;
-			save_flags(flags);
-			for(i = -100000; i < count; i++) {
-				sti();
-			}
-			restore_flags(flags);
-		} else {
-			schedule();
-		}
-		if(++count == 1000)
-			printk("req_alloc: dangerous memory shortage in io_request allocation\n");
-	}
+	struct io_request * res = __io_request_alloc_irq(io_request_simp);
 	return res;
 }
 

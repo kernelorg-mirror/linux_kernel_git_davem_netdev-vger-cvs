@@ -9,6 +9,181 @@
 #include <linux/tasks.h>
 #include <linux/smp.h>
 #include <asm/spinlock.h>
+#include <asm/hardirq.h>
+
+#define BENCHMARK
+
+#ifdef BENCHMARK
+#include <linux/slab.h>
+
+struct cons {
+	struct cons *car, *cdr;
+};
+
+static struct cons * table[10000];
+
+DEF_SIMP_HEADER(cons,struct cons,sizeof(struct cons),0,(structor)0,(structor)0,(structor)0)
+
+static struct cons_simp *  cons_simp;
+static kmem_cache_t * slab;
+
+static void simp_straight(void)
+{
+	int j;
+	for(j = 0; j < 10000; j++) {
+		table[j] = __cons_alloc(cons_simp);
+	}
+	for(j = 0; j < 10000; j++) {
+		__cons_free(table[j]);
+	}
+}
+
+static void slab_straight(void)
+{
+	int j;
+	for(j = 0; j < 10000; j++) {
+		table[j] = kmem_cache_alloc(slab, SLAB_KERNEL);
+	}
+	for(j = 0; j < 10000; j++) {
+		kmem_cache_free(slab, table[j]);
+	}
+}
+
+static void simp_osc(void)
+{
+	int j;
+	for(j = 0; j < 10000; j++) {
+		struct cons * tmp = __cons_alloc(cons_simp);
+		table[j] = __cons_alloc(cons_simp);
+		__cons_free(tmp);
+	}
+	for(j = 0; j < 10000; j++) {
+		__cons_free(table[j]);
+	}
+}
+
+static void slab_osc(void)
+{
+	int j;
+	for(j = 0; j < 10000; j++) {
+		struct cons * tmp = kmem_cache_alloc(slab, SLAB_KERNEL);
+		table[j] = kmem_cache_alloc(slab, SLAB_KERNEL);
+		kmem_cache_free(slab, tmp);
+	}
+	for(j = 0; j < 10000; j++) {
+		kmem_cache_free(slab, table[j]);
+	}
+}
+
+static void simp_heavy(void)
+{
+	int j;
+	struct cons * buf[10];
+	for(j = 0; j < 10000; j++) {
+		int k;
+		for(k = 0; k < 10; k++)
+			buf[k] = __cons_alloc(cons_simp);
+		table[j] = __cons_alloc(cons_simp);
+		for(k = 0; k < 10; k++)
+			__cons_free(buf[k]);
+	}
+	for(j = 0; j < 10000; j++) {
+		__cons_free(table[j]);
+	}
+}
+
+static void slab_heavy(void)
+{
+	int j;
+	struct cons * buf[10];
+	for(j = 0; j < 10000; j++) {
+		int k;
+		for(k = 0; k < 10; k++)
+			buf[k] = kmem_cache_alloc(slab, SLAB_KERNEL);
+		table[j] = kmem_cache_alloc(slab, SLAB_KERNEL);
+		for(k = 0; k < 10; k++)
+			kmem_cache_free(slab, buf[k]);
+	}
+	for(j = 0; j < 10000; j++) {
+		kmem_cache_free(slab, table[j]);
+	}
+}
+
+static void simp_plain(void)
+{
+	int j;
+	for(j = 0; j < 10000; j++) {
+		table[j] = __cons_alloc(cons_simp);
+		__cons_free(table[j]);
+	}
+}
+
+static void slab_plain(void)
+{
+	int j;
+	for(j = 0; j < 10000; j++) {
+		table[j] = kmem_cache_alloc(slab, SLAB_KERNEL);
+		kmem_cache_free(slab, table[j]);
+	}
+}
+
+void benchmark(void)
+{
+	int i;
+	long time;
+	cons_simp = cons_create();
+	slab = kmem_cache_create("cons", sizeof(struct cons), 0, SLAB_HWCACHE_ALIGN, NULL, NULL);
+
+	time = jiffies;
+	for(i = 0; i < 1000; i++) {
+		simp_straight();
+	}
+	printk("SIMP benchmark (straight): %5ld jiffies\n", jiffies - time);
+
+	time = jiffies;
+	for(i = 0; i < 1000; i++) {
+		slab_straight();
+	}
+	printk("SLAB benchmark (straight): %5ld jiffies\n", jiffies - time);
+
+	time = jiffies;
+	for(i = 0; i < 1000; i++) {
+		simp_osc();
+	}
+	printk("SIMP benchmark (oscillating): %5ld jiffies\n", jiffies - time);
+
+	time = jiffies;
+	for(i = 0; i < 1000; i++) {
+		slab_osc();
+	}
+	printk("SLAB benchmark (oscillating): %5ld jiffies\n", jiffies - time);
+
+	time = jiffies;
+	for(i = 0; i < 300; i++) {
+		simp_heavy();
+	}
+	printk("SIMP benchmark (heavy): %5ld jiffies\n", jiffies - time);
+
+	time = jiffies;
+	for(i = 0; i < 300; i++) {
+		slab_heavy();
+	}
+	printk("SLAB benchmark (heavy): %5ld jiffies\n", jiffies - time);
+
+	time = jiffies;
+	for(i = 0; i < 5000; i++) {
+		simp_plain();
+	}
+	printk("SIMP benchmark (plain): %5ld jiffies\n", jiffies - time);
+
+	time = jiffies;
+	for(i = 0; i < 5000; i++) {
+		slab_plain();
+	}
+	printk("SLAB benchmark (plain): %5ld jiffies\n", jiffies - time);
+}
+
+#endif
 
 #define GLOBAL_SIZE (PAGE_SIZE << (GLOBAL_ORDER))
 #define CHUNK_END(hdr,size) (void**)((char*)(hdr) + size)
@@ -20,10 +195,9 @@
 
 struct global_data {
 	/* 1st cache line */
-	long changed_flag;
 	long nr_simps;
 	spinlock_t lock;
-	char fill[(6+8)*sizeof(void*)+sizeof(void*)-sizeof(spinlock_t)];
+	char fill[15*sizeof(void*) - sizeof(spinlock_t)];
 	/* rest */
 	struct simp simps[MAX_SIMPS];
 };
@@ -58,6 +232,31 @@ void test_dead_beef(struct simp * simp, void * objp)
 }
 #endif
 
+void * always_get_pages(int priority, unsigned long gfporder, int dma)
+{
+	void * res;
+	for(;;) {
+		int flags;
+		res = (void*)__get_free_pages(priority, gfporder, dma);
+		if(res)
+			break;
+		if(simp_garbage())
+			continue;
+		save_flags(flags);
+		sti();
+		if(in_interrupt()) {
+			int i;
+			for(i = 0; i < 100000; i++) {
+				sti();
+			}
+		} else {
+			schedule();
+		}
+		restore_flags(flags);
+	}
+	return res;
+}
+
 
 struct simp * simp_create(char * name, long size, long order,
 			    structor first_ctor, 
@@ -69,9 +268,12 @@ struct simp * simp_create(char * name, long size, long order,
 	int cpu;
 
 	if(!global) {
-		global = (struct global_data*)__get_free_pages(GFP_KERNEL,GLOBAL_ORDER, 0);
+		global = (struct global_data*)always_get_pages(GFP_KERNEL,GLOBAL_ORDER, 0);
 		memset(global, 0, GLOBAL_SIZE);
 		spin_lock_init(&global->lock);
+#ifdef BENCHMARK
+		benchmark();
+#endif
 	}
 
 	spin_lock(&global->lock);
@@ -86,14 +288,15 @@ struct simp * simp_create(char * name, long size, long order,
 	spin_lock_init(&simp->lock);
 	simp->name = name;
 	simp->size = size;
-	simp->real_size = real_size = ALIGN_CACHE(size);
+	real_size = ALIGN_CACHE(size);
 	/* allow aggregation of very small objects in 2-power fractions of
 	 * cachelines */
 	fraction = COLOR_INCREMENT / 2;
 	while(size <= fraction && fraction >= sizeof(void*)) {
-		simp->real_size = fraction;
+		real_size = fraction;
 		fraction >>= 1;
 	}
+	simp->real_size = real_size;
 	simp->order = order;
 	simp->chunksize = CHUNK_SIZE(order);
         simp->first_ctor = first_ctor;
@@ -122,7 +325,7 @@ static void alloc_simp_header(struct simp * simp)
 
 	spin_unlock(&simp->lock);
 	for(;;) {
-		hdr = (struct simp_header*)__get_free_pages(GFP_KERNEL, simp->order, 0);
+		hdr = (struct simp_header*)always_get_pages(GFP_KERNEL, simp->order, 0);
 		if(hdr)
 			break;
 		if(!simp_garbage())
@@ -289,7 +492,46 @@ void ** bunch_free(struct simp * simp, void ** buffer)
 	spin_lock(&simp->lock);
 	res = __bunch_free(simp, buffer, stop);
 	spin_unlock(&simp->lock);
-	global->changed_flag = 1;
+	return res;
+}
+
+long __simp_garbage(struct simp * simp)
+{
+	struct simp_header ** base = &simp->usable_list;
+	struct simp_header * del;
+	int res = 0;
+	int j;
+	
+	spin_lock(&simp->lock);
+	for(j = 0; j < NR_PROCESSORS; j++) {
+		struct per_cpu * private = &simp->private[j];
+		private->buffer_pos =
+			__bunch_free(simp,
+				     private->buffer_pos,
+				     private->postbuffer);
+	}
+	
+	del = *base;
+	while(del) {
+		if(del->index == del->emptypos) {
+			if(simp->dtor) {
+				void ** ptr = del->index;
+				while(ptr < CHUNK_END(del,simp->chunksize)) {
+					simp->dtor(*ptr++);
+				}
+			}
+			*base = del->next;
+#ifdef SIMP_DEBUG
+			memset(del, 0, CHUNK_SIZE(simp->order));
+#endif
+			free_pages((unsigned long)del, simp->order);
+			res++;
+			simp->nr_header--;
+		} else
+			base = &del->next;
+		del = *base;
+	}
+	spin_unlock(&simp->lock);
 	return res;
 }
 
@@ -297,52 +539,16 @@ long simp_garbage(void)
 {
 	int i;
 	int res;
-	if(!global->changed_flag)
-		return 0; /* shortcut */
 	/* Note: costs do not matter here. Any heavy thrashing of
 	 * simp chunks that could be caused by pools stealing each
 	 * other's memory has to be considered a BUG :-)
 	 * Simply avoid memory shortages by conservative allocating
 	 * policies.
 	 */
-	global->changed_flag = 0;
 	res = 0;
 	for(i = 0; i < global->nr_simps; i++) {
 		struct simp * simp = &global->simps[i];
-		struct simp_header ** base = &simp->usable_list;
-		struct simp_header * del;
-		int j;
-
-		spin_lock(&simp->lock);
-		for(j = 0; j < NR_PROCESSORS; j++) {
-			struct per_cpu * private = &simp->private[j];
-			private->buffer_pos =
-				__bunch_free(simp,
-					     private->buffer_pos,
-					     private->postbuffer);
-		}
-
-		del = *base;
-		while(del) {
-			if(del->index == del->emptypos) {
-				if(simp->dtor) {
-					void ** ptr = del->index;
-					while(ptr < CHUNK_END(del,simp->chunksize)) {
-						simp->dtor(*ptr++);
-					}
-				}
-				*base = del->next;
-#ifdef SIMP_DEBUG
-				memset(del, 0, CHUNK_SIZE(simp->order));
-#endif
-				free_pages((unsigned long)del, simp->order);
-				res++;
-				simp->nr_header--;
-			} else
-				base = &del->next;
-			del = *base;
-		}
-		spin_unlock(&simp->lock);
+		res += __simp_garbage(simp);
 	}
 	return res;
 }
@@ -351,7 +557,7 @@ int get_simpinfo(char * buf)
 {
 	int i;
 	char * pos;
-	pos = buf + sprintf(buf, "    PoolName ElemSize RealSize ChnkSize El/Ch Posted  Hdrs Usabl FreeElms\n");
+	pos = buf + sprintf(buf, "  PoolName ElemSize RealSize ChnkSize El/Ch  Alloced Pstd  Hdrs Usabl FreeElms\n");
 	for(i = 0; i < global->nr_simps; i++) {
 		struct simp * simp = &global->simps[i];
 		struct simp_header * hdr;
@@ -371,11 +577,13 @@ int get_simpinfo(char * buf)
 			nr_free += len / sizeof(void*);
 			nr_usable++;
 		}
-		pos += sprintf(pos, "%12s %8ld %8ld %8ld %5ld %6d %5ld %5d %8ld\n",
+		pos += sprintf(pos, "%10s %8ld %8ld %8ld %5ld %8ld %4d %5ld %5d %8ld\n",
 			       simp->name, simp->size, simp->real_size,
 			       PAGE_SIZE << simp->order, simp->max_elems,
+			       simp->nr_header * simp->max_elems - nr_free - posted,
 			       posted, simp->nr_header, nr_usable, nr_free);
 	}
 	*pos = '\0';
 	return (long)pos - (long)buf;
 }
+

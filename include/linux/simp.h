@@ -189,6 +189,12 @@ extern inline void __##NAME##_free_irq(TYPE * objp)                           \
 	cli();                                                                \
 	__##NAME##_free(objp);                                                \
 	restore_flags(flags);                                                 \
+}                                                                             \
+                                                                              \
+extern inline long NAME##_garbage(struct NAME##_simp * simp)                  \
+{                                                                             \
+        extern long __simp_garbage(struct simp * simp);                       \
+	return __simp_garbage((struct simp*)simp);                            \
 }
 
 #define DEF_SIMP(NAME) \
@@ -212,6 +218,8 @@ void NAME##_free_irq(TYPE * objp)                                             \
 	__##NAME##_free_irq(void * objp);                                     \
 }                                                                             \
 
+
+extern void * always_get_pages(int priority, unsigned long gfporder, int dma);
 
 extern long simp_garbage(void);
 
