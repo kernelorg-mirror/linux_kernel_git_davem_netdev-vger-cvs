@@ -249,7 +249,8 @@ spnwin_patch3:	and	%twin_tmp, 0xff, %twin_tmp	! patched on 7win Sparcs
 	wr	%t_psr, PSR_ET, %psr
 	WRITE_PAUSE
 
-	call	C_LABEL(do_bad_user_save)
+	mov	1, %o1
+	call	C_LABEL(do_sparc_winfault)
 	add	%sp, STACKFRAME_SZ, %o0
 
 	/* Return from trap if C-code actually fixes things, if it
