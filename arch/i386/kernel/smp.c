@@ -1454,7 +1454,7 @@ asmlinkage void smp_stop_cpu_interrupt(void)
  * closely follows bus clocks.
  */
 
-#define RTDSC(x)	__asm__ __volatile__ (  ".byte 0x0f,0x31" \
+#define RDTSC(x)	__asm__ __volatile__ (  "rdtsc" \
 				:"=a" (((unsigned long*)&x)[0]),  \
 				 "=d" (((unsigned long*)&x)[1]))
 
@@ -1579,7 +1579,7 @@ __initfunc(int calibrate_APIC_clock (void))
 	/*
 	 * We wrapped around just now, lets start:
 	 */
-	RTDSC(t1);
+	RDTSC(t1);
 	tt1=apic_read(APIC_TMCCT);
 
 #define LOOPS (HZ/10)
@@ -1590,7 +1590,7 @@ __initfunc(int calibrate_APIC_clock (void))
 		wait_8254_wraparound ();
 
 	tt2=apic_read(APIC_TMCCT);
-	RTDSC(t2);
+	RDTSC(t2);
 
 	/*
 	 * The APIC bus clock counter is 32 bits only, it
@@ -1699,4 +1699,3 @@ int setup_profiling_timer (unsigned int multiplier)
 }
 
 #undef APIC_DIVISOR
-#undef RTDSC

@@ -148,6 +148,22 @@ __initfunc(static void check_popad(void))
 }
 
 /*
+ *	Most AMD K5 processors have problems that cause incorrect behaviour
+ *	of the INVLPG instruction.
+ */
+
+__initfunc(static void check_amd_k5(void))
+{
+#ifndef CONFIG_X86_NO_INVLPG
+	if (boot_cpu_data.x86_vendor == X86_VENDOR_AMD &&
+	    boot_cpu_data.x86 == 5 &&
+	    boot_cpu_data.x86_model < 4)
+		printk(KERN_INFO "AMD K5 detected -- "
+			"if the system is unstable, use the CONFIG_X86_NO_INVLPG option.\n");
+#endif
+}
+
+/*
  *	B step AMD K6 before B 9729AIJW have hardware bugs that can cause
  *	misexecution of code under Linux. Owners of such processors should
  *	contact AMD for precise details and a CPU swap.
@@ -195,13 +211,9 @@ __initfunc(static void check_amd_k6(void))
 		printk(KERN_INFO "AMD K6 stepping B detected - ");
 		/* -- cut here -- */
 		if (d > 20*K6_BUG_LOOP) 
-		{
 			printk(KERN_INFO "system stability may be impaired when more than 32 MB are used.\n");
-		}
 		else 
-		{
 			printk(KERN_INFO "probably OK (after B9730xxxx).\n");
-		}
 		printk(KERN_INFO "Please see http://www.chorus.com/bpc/k6bug.html\n");
 	}
 }
@@ -237,6 +249,7 @@ __initfunc(static void check_bugs(void))
 	check_fpu();
 	check_hlt();
 	check_popad();
+	check_amd_k5();
 	check_amd_k6();
 	check_pentium_f00f();
 	system_utsname.machine[1] = '0' + boot_cpu_data.x86;

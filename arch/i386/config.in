@@ -16,32 +16,8 @@ choice 'Processor family' \
 	 486/Cx486		CONFIG_M486	\
 	 Pentium/K5/5x86/6x86	CONFIG_M586	\
 	 PPro/K6/6x86MX		CONFIG_M686" Pentium
-bool 'Cyrix processor recognition' CONFIG_CYRIX
-if [ "$CONFIG_CYRIX" = "y" ]; then
-  bool '   Enable suspend on halt power saving' CONFIG_CYRIX_SUSP_HLT
-  bool '   No I/O recovery delays' CONFIG_CYRIX_FAST_IO
-  bool '   5x86 performance features' CONFIG_CYRIX_5X86
-  bool '   6x86 performance features' CONFIG_CYRIX_6X86
-  if [ "$CONFIG_CYRIX_6X86" = "y" ]; then
-    bool '      Avoid unnecessary locked cycles' CONFIG_CYRIX_6X86_NOLOCK
-    bool '      Allocate L1 cache lines on write misses' CONFIG_CYRIX_6X86_WTALLOC
-    bool '      Branch Target Buffer features' CONFIG_CYRIX_6X86_BTB
-    bool '      Variable sized paging mechanism (VSPM)' CONFIG_CYRIX_6X86_VSPM
-  fi
-fi
-bool 'AMD K5 processor features' CONFIG_AMD_K5
-if [ "$CONFIG_AMD_K5" = "y" ]; then
-  bool '   Allocate L1 cache lines on write misses' CONFIG_AMD_K5_WTALLOC
-fi
-bool 'AMD K6 processor features' CONFIG_AMD_K6
-if [ "$CONFIG_AMD_K6" = "y" ]; then
-  bool '   Allocate L1 cache lines on write misses' CONFIG_AMD_K6_WTALLOC
-  if [ "$CONFIG_AMD_K6_WTALLOC" = "y" ]; then
-    bool '      Use write cacheability detection' CONFIG_AMD_K6_WTALLOC_WCDE
-    bool '      No write allocate between 15MB-16MB' CONFIG_AMD_K6_WTALLOC_WAE15M
-  fi
-fi
 bool 'Math emulation' CONFIG_MATH_EMULATION
+bool 'Disable INVLPG (AMD K5 bug work-around)' CONFIG_X86_NO_INVLPG
 endmenu
 
 mainmenu_option next_comment

@@ -239,7 +239,7 @@ __initfunc(void setup_arch(char **cmdline_p,
 
 extern inline void cpuid(int op, int *eax, int *ebx, int *ecx, int *edx)
 {
-	__asm__(".byte 0x0f, 0xa2"
+	__asm__("cpuid"
 		: "=a" (*eax),
 		  "=b" (*ebx),
 		  "=c" (*ecx),
@@ -250,7 +250,6 @@ extern inline void cpuid(int op, int *eax, int *ebx, int *ecx, int *edx)
 
 __initfunc(static int cyrix_model(struct cpuinfo_x86 *c))
 {
-#ifdef CONFIG_CYRIX
 	int nr = c->x86_model;
 	char *buf = c->x86_model_id;
 
@@ -275,14 +274,22 @@ __initfunc(static int cyrix_model(struct cpuinfo_x86 *c))
 					: (nr == 0x1f ? '4' : '\000'));
 		}
 	} else if (nr >= 0x20 && nr <= 0x4f) {	/* 5x86, 6x86 or Gx86 */
-		sprintf(buf, "%cx86 %cx Core/Bus Clock",
+		char *s = "";
+		if (nr >= 0x30 && nr < 0x40) {	/* 6x86 */
+			if (c->x86 == 5 && (c->x86_capability & (1 << 8)))
+				s = "L";	/* 6x86L */
+			else if (c->x86 == 6)
+				s = "MX";	/* 6x86MX */
+			}
+		sprintf(buf, "%cx86%s %cx Core/Bus Clock",
 			"??56G"[nr>>4],
+			s,
 			"12??43"[nr & 0x05]);
 	} else if (nr >= 0x50 && nr <= 0x5f) {	/* Cyrix 6x86MX */
 		sprintf(buf, "6x86MX %c%sx Core/Bus Clock",
 			"12233445"[nr & 0x07],
 			(nr && !(nr&1)) ? ".5" : "");
-	} else if (nr >= 0xfd) {
+	} else if (nr >= 0xfd && c->cpuid_level < 0) {
 		/* Probably 0xfd (Cx486[SD]LC with no ID register)
 		 * or 0xfe (Cx486 A step with no ID register).
 		 */
@@ -290,36 +297,24 @@ __initfunc(static int cyrix_model(struct cpuinfo_x86 *c))
 	} else
 		return 0;	/* Use CPUID if applicable */
 	return 1;
-#else
-	return 0;
-#endif
 }
 
 __initfunc(static int amd_model(struct cpuinfo_x86 *c))
 {
-	static const char *amd_model[] = {
-		" 75/90/100MHz", " 120/133MHz",
-		" 166MHz", " 200MHz", "", "",
-		" 133-166MHz", " 133-200MHz"
-	};
-	int n, dummy, *v;
+	unsigned int n, dummy, *v;
 
 	/* Actually we must have cpuid or we could never have
 	 * figured out that this was AMD from the vendor info :-).
 	 */
-	if (c->cpuid_level < 0)
-		return 0;
 
 	cpuid(0x80000000, &n, &dummy, &dummy, &dummy);
-	if (!n)
+	if (n < 4)
 		return 0;
-	v = (int *) c->x86_model_id;
+	v = (unsigned int *) c->x86_model_id;
 	cpuid(0x80000002, &v[0], &v[1], &v[2], &v[3]);
 	cpuid(0x80000003, &v[4], &v[5], &v[6], &v[7]);
 	cpuid(0x80000004, &v[8], &v[9], &v[10], &v[11]);
 	c->x86_model_id[48] = 0;
-	if (c->x86_model < sizeof(amd_model)/sizeof(char *))
-		strcat(c->x86_model_id, amd_model[c->x86_model]);
 	return 1;
 }
 
@@ -327,10 +322,12 @@ __initfunc(void get_cpu_vendor(struct cpuinfo_x86 *c))
 {
 	char *v = c->x86_vendor_id;
 
-	if (c->x86_vendor)			/* Already detected */
-		return;
-	if (c->cpuid_level < 0 || !strcmp(v, "GenuineIntel"))
-		;
+	if (!strcmp(v, "GenuineIntel"))
+		c->x86_vendor = X86_VENDOR_INTEL;
+	else if (!strcmp(v, "AuthenticAMD"))
+		c->x86_vendor = X86_VENDOR_AMD;
+	else if (!strncmp(v, "Cyrix", 5))
+		c->x86_vendor = X86_VENDOR_CYRIX;
 	else if (!strcmp(v, "UMC UMC UMC "))
 		c->x86_vendor = X86_VENDOR_UMC;
 	else if (!strcmp(v, "CentaurHauls"))
@@ -349,8 +346,8 @@ struct cpu_model_info {
 
 static struct cpu_model_info cpu_models[] __initdata = {
 	{ X86_VENDOR_INTEL,	4,
-		{ "DX-25/33", "DX-50", "SX", "DX/2", "SL", "SX/2", "6",
-		  "DX/2-WB", "DX/4", "DX/4-WB", NULL, NULL, NULL, NULL, NULL, NULL } },
+		{ "486 DX-25/33", "486 DX-50", "486 SX", "487 DX", "486 DX/2", "486 SL", "486 SX/2",
+		  NULL, "486 DX/2-WB", "486 DX/4", "486 DX/4-WB", NULL, NULL, NULL, NULL }},
 	{ X86_VENDOR_INTEL,	5,
 	  { "Pentium 60/66 A-step", "Pentium 60/66", "Pentium 75+",
 	    "OverDrive PODP5V83", "Pentium MMX", NULL, NULL,
@@ -363,7 +360,7 @@ static struct cpu_model_info cpu_models[] __initdata = {
 	  { NULL, NULL, NULL, NULL, "MediaGX", NULL, NULL, NULL, NULL, "5x86",
 	    NULL, NULL, NULL, NULL, NULL, NULL }},
 	{ X86_VENDOR_CYRIX,	5,
-	  { NULL, NULL, "6x86", NULL, "MediaGX with MMX", NULL, NULL, NULL, NULL,
+	  { NULL, NULL, "6x86", NULL, "GXm", NULL, NULL, NULL, NULL,
 	    NULL, NULL, NULL, NULL, NULL, NULL, NULL }},
 	{ X86_VENDOR_CYRIX,	6,
 	  { "6x86MX", NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
@@ -396,7 +393,7 @@ __initfunc(void identify_cpu(struct cpuinfo_x86 *c))
 
 	get_cpu_vendor(c);
 
-	if (c->x86_vendor == X86_VENDOR_INTEL &&
+	if (c->x86_vendor == X86_VENDOR_UNKNOWN &&
 	    c->cpuid_level < 0)
 		return;
 
@@ -422,19 +419,25 @@ static char *cpu_vendor_names[] __initdata = {
 
 __initfunc(void print_cpu_info(struct cpuinfo_x86 *c))
 {
-	char *vendor;
+	char *vendor = NULL;
 
 	if (c->x86_vendor < sizeof(cpu_vendor_names)/sizeof(char *))
 		vendor = cpu_vendor_names[c->x86_vendor];
 	else if (c->cpuid_level >= 0)
 		vendor = c->x86_vendor_id;
-	else
-		vendor = "Unknown";
 
-	if (c->x86 != 4 || strstr(c->x86_model_id, "86"))
-		printk("%s %s\n", vendor, c->x86_model_id);
+	if (vendor)
+		printk("%s ", vendor);
+
+	if (!c->x86_model_id[0])
+		printk("%d86", c->x86);
 	else
-		printk("%s %d86 %s\n", vendor, c->x86, c->x86_model_id);
+		printk("%s", c->x86_model_id);
+
+	if (c->x86_mask)
+		printk(" stepping %02x", c->x86_mask);
+
+	printk("\n");
 }
 
 /*

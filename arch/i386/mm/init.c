@@ -131,14 +131,6 @@ extern char __init_begin, __init_end;
 #define X86_FEATURE_MCA		0x4000		/* Machine Check Architecture */
 #define X86_FEATURE_CMOV	0x8000		/* Cmov/fcomi */
 
-#ifdef GAS_KNOWS_CR4
-#define read_cr4	"movl %%cr4,%%eax"
-#define write_cr4	"movl %%eax,%%cr4"
-#else
-#define read_cr4	".byte 0x0f,0x20,0xe0"
-#define write_cr4	".byte 0x0f,0x22,0xe0"
-#endif
-
 /*
  * Save the cr4 feature set we're using (ie
  * Pentium 4MB enable and PPro Global page
@@ -150,9 +142,9 @@ unsigned long mmu_cr4_features __initdata = 0;
 static inline void set_in_cr4(unsigned long mask)
 {
 	mmu_cr4_features |= mask;
-	__asm__(read_cr4 "\n\t"
+	__asm__("movl %%cr4,%%eax\n\t"
 		"orl %0,%%eax\n\t"
-		write_cr4
+		"movl %%eax,%%cr4\n"
 		: : "irg" (mask)
 		:"ax");
 }
@@ -170,67 +162,6 @@ __initfunc(unsigned long paging_init(unsigned long start_mem, unsigned long end_
 	pte_t * pg_table;
 	unsigned long tmp;
 	unsigned long address;
-
-#if defined(CONFIG_CYRIX) && defined(CONFIG_CYRIX_6X86_VSPM) && !defined(__SMP__)
-	unsigned long vspm_max = (unsigned long)__va(0);
-
-	/* If this is a Cyrix 6x86 we use the variable size paging
-	 * mechanism (VSPM) to map physical memory at 0xc0000000.
-	 * Note that VSPM pages are stored on the CPU only so this
-	 * needs to be done for each processor in a multi-processor
-	 * system. If we have a mixture of processors we would also
-	 * need to set up the traditional page tables for them.
-	 * Note also that VSPM pages will be global to all memory
-	 * spaces since they are not stored in the normal page
-	 * directories.
-	 */
-	if (boot_cpu_data.x86_vendor == X86_VENDOR_CYRIX &&
-	    (boot_cpu_data.x86_model & 0xf0) == 0x30) {
-		int max_vspm_slots = 1;
-		int vspm_index = 0;
-
-		/* Step 1 rev 6 and lower are confused by more than
-		 * one VSPM entry.
-		 */
-		if (boot_cpu_data.x86_mask > 0x10 || (boot_cpu_data.x86_mask & 0x0f) > 6)
-			max_vspm_slots = 4;
-
-		do {
-			unsigned long mem_size;
-
-			mem_size = 4096;
-			while (vspm_max+mem_size < end_mem)
-				mem_size <<= 1;
-			if (vspm_max+mem_size > end_mem)
-				if ((mem_size >>= 1) < 4096)
-					break;
-
-			asm(	"movl %0,%%eax\n"
-				"movl %%eax,%%tr7\n"
-				"movl $0x00000004,%%eax\n"
-				"movl %%eax,%%tr6\n"
-				"movl %1,%%eax\n"
-				"movl %%eax,%%tr7\n"
-				"movl %2,%%eax\n"
-				"movl %%eax,%%tr6\n"
-			: /* no outputs */
-			: "g" ((((mem_size-1) & 0xfffff000)) | (vspm_index<<7)),
-			  "g" ((__pa(vspm_max) & 0xfffff000) | (vspm_index<<7)),
-			  "g" ((vspm_max & 0xfffff000) | 0x00000cd6)
-			: "eax", "cc"
-			);
-
-			vspm_max += mem_size;
-		} while (vspm_max < end_mem && vspm_index++ < max_vspm_slots);
-
-		/* Write protect does work correctly but the test
-		 * will fail because we can't map just page 0 read
-		 * only from under the VSPM big page. If we didn't
-		 * know before we do now.
-		 */
-		boot_cpu_data.wp_works_ok = 1;
-	}
-#endif
 
 /*
  * Physical page 0 is special; it's not touched by Linux since BIOS
@@ -291,14 +222,6 @@ __initfunc(unsigned long paging_init(unsigned long start_mem, unsigned long end_
 			continue;
 		}
 
-#if defined(CONFIG_CYRIX) && defined(CONFIG_CYRIX_6X86_VSPM) && !defined(__SMP__)
-		if (address + PAGE_SIZE*PTRS_PER_PTE < vspm_max) { /* within VSPM mappings */
-			pg_dir++;
-			address += PAGE_SIZE * PTRS_PER_PTE;
-			continue;
-		}
-#endif
-
 		/*
 		 * We're on a [34]86, use normal page tables.
 		 * pg_table is physical at this point
@@ -316,13 +239,8 @@ __initfunc(unsigned long paging_init(unsigned long start_mem, unsigned long end_
 		pg_table = (pte_t *) __va(pg_table);
 		for (tmp = 0 ; tmp < PTRS_PER_PTE ; tmp++,pg_table++) {
 			pte_t pte = mk_pte(address, PAGE_KERNEL);
-#if defined(CONFIG_CYRIX) && defined(CONFIG_CYRIX_6X86_VSPM) && !defined(__SMP__)
-			if (address < vspm_max || address >= end_mem)
-				pte_val(pte) = 0;
-#else
 			if (address >= end_mem)
 				pte_val(pte) = 0;
-#endif
 			set_pte(pg_table, pte);
 			address += PAGE_SIZE;
 		}
