@@ -1,7 +1,7 @@
 /* probe.c: Preliminary device tree probing routines...
-
-   Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
-*/
+ *
+ * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
+ */
 
 #include <linux/kernel.h>
 #include <linux/mm.h>
@@ -299,101 +299,14 @@ probe_clock(int fchild)
 }
 
 
-void
-probe_esp(register int esp_node)
-{
-  register int nd;
-  register char* lbuf;
-  unsigned int dev_base_addr;
-
-  nd = prom_nextchild(esp_node);
-
-  printk("\nProbing ESP:\n");
-  lbuf = prom_getstr(nd, "name");
-
-  printk("Node: 0x%x Name: %s ", nd, lbuf);
-  dev_base_addr = prom_getint_default(nd, "address", 0xdeadbeef);
-  if(dev_base_addr != 0xdeadbeef) {
-    printk("Address: 0x%x", dev_base_addr);
-  }
-  printk("\n");
-
-  while((nd = prom_nextnode(nd)) != 0) {
-    lbuf = prom_getstr(nd, "name");
-    printk("Node: 0x%x Name: %s ", nd, lbuf);
-    dev_base_addr = prom_getint_default(nd, "address", 0xdeadbeef);
-    if(dev_base_addr != 0xdeadbeef) {
-      printk("Address: 0x%x", dev_base_addr);
-    }
-    printk("\n");
-  }
-
-  printk("\n");
-
-  return;
-}
-
-void
-probe_sbus(register int cpu_child_node)
-{
-  register int nd, espnd;
-  register char* lbuf;
-  unsigned int sbus_clock, dev_base_addr;
-
-  nd = cpu_child_node;
-
-  lbuf = (char *) 0;
-
-  while((nd = prom_nextnode(nd)) != 0) {
-    lbuf = prom_getstr(nd, "name");
-    if(strcmp(lbuf, "sbus") == 0)
-      break;
-  };
-
-  sbus_clock = prom_getint_default(nd, "clock-frequency", 0xdeadbeef);
-  if(sbus_clock==0xdeadbeef) sbus_clock = (25*1000*1000);
-  printk("SBUS Clock %d.%d MHz\n", (int) ((sbus_clock/1000)/1000),
-	 (int) (((sbus_clock/1000)%1000 != 0) ? 
-		(((sbus_clock/1000)%1000) + 1000) : 0));
-
-  nd = prom_nextchild(nd);
-
-  printk("Node: 0x%x Name: %s ", nd,
-	 prom_getstr(nd, "name"));
-  dev_base_addr = prom_getint_default(nd, "address", 0xdeadbeef);
-  if(dev_base_addr != 0xdeadbeef) {
-    printk("Address: 0x%x", dev_base_addr);
-  }
-  printk("\n");
-
-  if(strcmp(lbuf, "esp") == 0) {
-    espnd = nd;
-  };
-
-  while((nd = prom_nextnode(nd)) != 0) {
-    printk("Node: 0x%x Name: %s ", nd,
-	   lbuf = prom_getstr(nd, "name"));
-    dev_base_addr = prom_getint_default(nd, "address", 0xdeadbeef);
-    if(dev_base_addr != 0xdeadbeef) {
-      printk("Address: 0x%x", dev_base_addr);
-    }
-    printk("\n");
-    
-    if(strcmp(lbuf, "esp") == 0) {
-      espnd = nd;
-    };
-  };
-  probe_esp(espnd);
-  printk("\n");
-  return;
-}
-
 extern unsigned long probe_memory(void);
 extern struct sparc_phys_banks sp_banks[SPARC_PHYS_BANKS];
 unsigned int phys_bytes_of_ram, end_of_phys_memory;
+extern void probe_esp(int enode);
+extern unsigned long probe_sbus(int cchile_nd, unsigned long mem_start);
 
-void
-probe_devices(void)
+unsigned long
+probe_devices(unsigned long mem_start)
 {
   register int nd, i, eeprom_node;
   register char* str;
@@ -478,7 +391,7 @@ probe_devices(void)
   };
 
   printk("\nProbing SBUS:\n");
-  probe_sbus(first_descent);
+  mem_start = probe_sbus(first_descent, mem_start);
 
-  return;
+  return mem_start;
 }
