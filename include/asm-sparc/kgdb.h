@@ -19,6 +19,7 @@ extern void breakpoint(void);
 struct kgdb_frame {
 	unsigned long globals[8];
 	unsigned long outs[8];
+	unsigned long locals[8];
 	unsigned long ins[8];
 	unsigned long fpregs[32];
 	unsigned long y;
