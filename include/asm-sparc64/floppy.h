@@ -1,4 +1,4 @@
-/* $Id: floppy.h,v 1.11 1998-05-22 14:33:39 jj Exp $
+/* $Id: floppy.h,v 1.12 1998-09-12 15:56:24 ecd Exp $
  * asm-sparc64/floppy.h: Sparc specific parts of the Floppy driver.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -268,6 +268,17 @@ static unsigned char sun_pci_fd_inb(unsigned long port)
 
 static void sun_pci_fd_outb(unsigned char val, unsigned long port)
 {
+	/*
+	 * XXX: Due to SUN's broken floppy connector on AX and AXi
+	 *      we need to turn on MOTOR_0 also, if the floppy is
+	 *      jumpered to DS1 (like most PC floppies are). I hope
+	 *      this does not hurt correct hardware like the AXmp.
+	 *      (Eddie, Sep 12 1998).
+	 */
+	if (port == ((unsigned long)sun_fdc) + 2) {
+		if (((val & 0x03) == 0x01) && (val & 0x20))
+			val |= 0x10;
+	}
 	outb(val, port);
 }
 
