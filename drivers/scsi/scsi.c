@@ -181,12 +181,18 @@ void scsi_build_commandblocks(Scsi_Device * SDpnt);
 void  scsi_initialize_queue(Scsi_Device * SDpnt, struct Scsi_Host * SHpnt)
 {
 	request_queue_t *q = &SDpnt->request_queue;
-	int max_segments = SHpnt->sg_tablesize;
 
 	blk_init_queue(q, scsi_request_fn);
 	q->queuedata = (void *) SDpnt;
 
-	blk_queue_max_segments(q, max_segments);
+        /* Hardware imposed limit. */
+	blk_queue_max_hw_segments(q, SHpnt->sg_tablesize);
+
+        /* If we stopped using scsi_malloc for the scatterlists
+         * we could eliminate this limit too.
+         */
+	blk_queue_max_phys_segments(q, PAGE_SIZE / sizeof(struct scatterlist));
+
 	blk_queue_max_sectors(q, SHpnt->max_sectors);
 
 	if (!SHpnt->use_clustering)

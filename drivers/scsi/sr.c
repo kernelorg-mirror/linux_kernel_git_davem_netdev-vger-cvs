@@ -428,6 +428,10 @@ static int sr_init_command(Scsi_Cmnd * SCpnt)
 
 	/*
 	 * request doesn't start on hw block boundary, add scatter pads
+	 *
+	 * XXX Jens can this ever happen?  The SCSI disk support code
+	 * XXX marks this as a hard error.  It would be nice to kill
+	 * XXX off crap like sr_scatter_pad() -DaveM
 	 */
 	if ((SCpnt->request.sector % (s_size >> 9)) || (SCpnt->request_bufflen % s_size))
 		if (sr_scatter_pad(SCpnt, s_size))

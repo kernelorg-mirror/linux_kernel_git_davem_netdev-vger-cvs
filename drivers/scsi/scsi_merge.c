@@ -11,26 +11,8 @@
 
 /*
  * This file contains queue management functions that are used by SCSI.
- * Typically this is used for several purposes.   First, we need to ensure
- * that commands do not grow so large that they cannot be handled all at
- * once by a host adapter.   The various flavors of merge functions included
- * here serve this purpose.
- *
- * Note that it would be quite trivial to allow the low-level driver the
- * flexibility to define it's own queue handling functions.  For the time
- * being, the hooks are not present.   Right now we are just using the
- * data in the host template as an indicator of how we should be handling
- * queues, and we select routines that are optimized for that purpose.
- *
- * Some hosts do not impose any restrictions on the size of a request.
- * In such cases none of the merge functions in this file are called,
- * and we allow ll_rw_blk to merge requests in the default manner.
- * This isn't guaranteed to be optimal, but it should be pretty darned
- * good.   If someone comes up with ideas of better ways of managing queues
- * to improve on the default behavior, then certainly fit it into this
- * scheme in whatever manner makes the most sense.   Please note that
- * since each device has it's own queue, we have considerable flexibility
- * in queue management.
+ * We need to ensure that commands do not grow so large that they cannot
+ * be handled all at once by a host adapter.
  */
 
 #define __NO_VERSION__
@@ -64,15 +46,7 @@
 #include "constants.h"
 #include <scsi/scsi_ioctl.h>
 
-/*
- * This means that bounce buffers cannot be allocated in chunks > PAGE_SIZE.
- * Ultimately we should get away from using a dedicated DMA bounce buffer
- * pool, and we should instead try and use kmalloc() instead.  If we can
- * eliminate this pool, then this restriction would no longer be needed.
- */
-#define DMA_SEGMENT_SIZE_LIMITED
-
-static void dma_exhausted(Scsi_Cmnd * SCpnt, int i)
+static void dma_exhausted(Scsi_Cmnd  *SCpnt, int i)
 {
 	int jj;
 	struct scatterlist *sgpnt;
@@ -92,8 +66,7 @@ static void dma_exhausted(Scsi_Cmnd * SCpnt, int i)
 	/*
 	 * Now dump the scatter-gather table, up to the point of failure.
 	 */
-	for(jj=0; jj < SCpnt->use_sg; jj++)
-	{
+	for (jj = 0; jj < SCpnt->use_sg; jj++) {
 		printk("[%d]\tlen:%d\taddr:%p\tbounce:%p\n",
 		       jj,
 		       sgpnt[jj].length,
@@ -107,260 +80,11 @@ static void dma_exhausted(Scsi_Cmnd * SCpnt, int i)
 }
 
 /*
- * This entire source file deals with the new queueing code.
- */
-
-/*
- * Function:    __count_segments()
- *
- * Purpose:     Prototype for queue merge function.
- *
- * Arguments:   q       - Queue for which we are merging request.
- *              req     - request into which we wish to merge.
- *              dma_host - 1 if this host has ISA DMA issues (bus doesn't
- *                      expose all of the address lines, so that DMA cannot
- *                      be done from an arbitrary address).
- *		remainder - used to track the residual size of the last
- *			segment.  Comes in handy when we want to limit the 
- *			size of bounce buffer segments to PAGE_SIZE.
- *
- * Returns:     Count of the number of SG segments for the request.
- *
- * Lock status: 
- *
- * Notes:       This is only used for diagnostic purposes.
- */
-__inline static int __count_segments(struct request *req,
-				     int dma_host,
-				     int * remainder)
-{
-	int ret = 1;
-	int reqsize = 0;
-	int i;
-	struct bio *bio;
-	struct bio_vec *bvec;
-
-	if (remainder)
-		reqsize = *remainder;
-
-	/*
-	 * Add in the size increment for the first buffer.
-	 */
-	bio = req->bio;
-#ifdef DMA_SEGMENT_SIZE_LIMITED
-	if (reqsize + bio->bi_size > PAGE_SIZE)
-		ret++;
-#endif
-
-	rq_for_each_bio(bio, req) {
-		bio_for_each_segment(bvec, bio, i)
-			ret++;
-
-		reqsize += bio->bi_size;
-	}
-
-	if (remainder)
-		*remainder = reqsize;
-
-	return ret;
-}
-
-/*
- * Function:    recount_segments()
- *
- * Purpose:     Recount the number of scatter-gather segments for this request.
- *
- * Arguments:   req     - request that needs recounting.
- *
- * Returns:     Count of the number of SG segments for the request.
- *
- * Lock status: Irrelevant.
- *
- * Notes:	This is only used when we have partially completed requests
- *		and the bit that is leftover is of an indeterminate size.
- *		This can come up if you get a MEDIUM_ERROR, for example,
- *		as we will have "completed" all of the sectors up to and
- *		including the bad sector, and the leftover bit is what
- *		we have to do now.  This tends to be a rare occurrence, so
- *		we aren't busting our butts to instantiate separate versions
- *		of this function for the 4 different flag values.  We
- *		probably should, however.
- */
-void
-recount_segments(Scsi_Cmnd * SCpnt)
-{
-	struct request *req = &SCpnt->request;
-	struct Scsi_Host *SHpnt = SCpnt->host;
-
-	req->nr_phys_segments = __count_segments(req, SHpnt->unchecked_isa_dma,NULL);
-}
-
-static inline int scsi_new_segment(request_queue_t * q,
-				   struct request * req,
-				   struct bio *bio)
-{
-	int nr_segs = bio_hw_segments(q, bio);
-
-	if (req->nr_phys_segments + nr_segs > q->max_segments) {
-		req->flags |= REQ_NOMERGE;
-		return 0;
-	}
-
-	/*
-	 * This will form the start of a new segment.  Bump the 
-	 * counter.
-	 */
-	req->nr_phys_segments += nr_segs;
-	return 1;
-}
-
-/*
- * Function:    __scsi_merge_fn()
- *
- * Purpose:     Prototype for queue merge function.
- *
- * Arguments:   q       - Queue for which we are merging request.
- *              req     - request into which we wish to merge.
- *              bio     - Block which we may wish to merge into request
- *              dma_host - 1 if this host has ISA DMA issues (bus doesn't
- *                      expose all of the address lines, so that DMA cannot
- *                      be done from an arbitrary address).
- *
- * Returns:     1 if it is OK to merge the block into the request.  0
- *              if it is not OK.
- *
- * Lock status: queue lock is assumed to be held here.
- *
- * Notes:       Some drivers have limited scatter-gather table sizes, and
- *              thus they cannot queue an infinitely large command.  This
- *              function is called from ll_rw_blk before it attempts to merge
- *              a new block into a request to make sure that the request will
- *              not become too large.
- *
- *              This function is not designed to be directly called.  Instead
- *              it should be referenced from other functions where the
- *              dma_host parameter should be an integer constant. The
- *              compiler should thus be able to properly optimize the code,
- *              eliminating stuff that is irrelevant.
- *              It is more maintainable to do this way with a single function
- *              than to have 4 separate functions all doing roughly the
- *              same thing.
- */
-__inline static int __scsi_back_merge_fn(request_queue_t * q,
-					 struct request *req,
-					 struct bio *bio)
-{
-	if (req->nr_sectors + bio_sectors(bio) > q->max_sectors) {
-		req->flags |= REQ_NOMERGE;
-		return 0;
-	}
-
-	return scsi_new_segment(q, req, bio);
-}
-
-__inline static int __scsi_front_merge_fn(request_queue_t * q,
-					  struct request *req,
-					  struct bio *bio)
-{
-	if (req->nr_sectors + bio_sectors(bio) > q->max_sectors) {
-		req->flags |= REQ_NOMERGE;
-		return 0;
-	}
-
-	return scsi_new_segment(q, req, bio);
-}
-
-/*
- * Function:    scsi_merge_fn_()
- *
- * Purpose:     queue merge function.
- *
- * Arguments:   q       - Queue for which we are merging request.
- *              req     - request into which we wish to merge.
- *              bio     - Block which we may wish to merge into request
- *
- * Returns:     1 if it is OK to merge the block into the request.  0
- *              if it is not OK.
- *
- * Lock status: queue lock is assumed to be held here.
- *
- * Notes:       Optimized for different cases depending upon whether
- *              ISA DMA is in use and whether clustering should be used.
- */
-#define MERGEFCT(_FUNCTION, _BACK_FRONT)				\
-static int _FUNCTION(request_queue_t * q,				\
-		     struct request * req,				\
-		     struct bio *bio)					\
-{									\
-    int ret;								\
-    ret =  __scsi_ ## _BACK_FRONT ## _merge_fn(q,			\
-					       req,			\
-					       bio);			\
-    return ret;								\
-}
-
-MERGEFCT(scsi_back_merge_fn, back)
-MERGEFCT(scsi_front_merge_fn, front)
-
-/*
- * Function:    scsi_merge_requests_fn_()
- *
- * Purpose:     queue merge function.
- *
- * Arguments:   q       - Queue for which we are merging request.
- *              req     - request into which we wish to merge.
- *              next    - Block which we may wish to merge into request
- *
- * Returns:     1 if it is OK to merge the block into the request.  0
- *              if it is not OK.
- *
- * Lock status: queue lock is assumed to be held here.
- *
- */
-inline static int scsi_merge_requests_fn(request_queue_t * q,
-					 struct request *req,
-					 struct request *next)
-{
-	int bio_segs;
-
-	/*
-	 * First check if the either of the requests are re-queued
-	 * requests.  Can't merge them if they are.
-	 */
-	if (req->special || next->special)
-		return 0;
-
-	/*
-	 * will become to large?
-	 */
-	if ((req->nr_sectors + next->nr_sectors) > q->max_sectors)
-		return 0;
-
-	bio_segs = req->nr_phys_segments + next->nr_phys_segments;
-	if (blk_contig_segment(q, req->biotail, next->bio))
-		bio_segs--;
-
-	/*
-	 * exceeds our max allowed segments?
-	 */
-	if (bio_segs > q->max_segments)
-		return 0;
-
-	/*
-	 * This will form the start of a new segment.  Bump the 
-	 * counter.
-	 */
-	req->nr_phys_segments = bio_segs;
-	return 1;
-}
-
-/*
  * Function:    __init_io()
  *
  * Purpose:     Prototype for io initialize function.
  *
  * Arguments:   SCpnt   - Command descriptor we wish to initialize
- *              sg_count_valid  - 1 if the sg count in the req is valid.
  *              dma_host - 1 if this host has ISA DMA issues (bus doesn't
  *                      expose all of the address lines, so that DMA cannot
  *                      be done from an arbitrary address).
@@ -386,9 +110,7 @@ inline static int scsi_merge_requests_fn(request_queue_t * q,
  *              (mainly because we don't need queue management functions
  *              which keep the tally uptodate.
  */
-__inline static int __init_io(Scsi_Cmnd * SCpnt,
-			      int sg_count_valid,
-			      int dma_host)
+__inline static int __init_io(Scsi_Cmnd *SCpnt, int dma_host)
 {
 	struct bio	   * bio;
 	char		   * buff;
@@ -405,11 +127,7 @@ __inline static int __init_io(Scsi_Cmnd * SCpnt,
 	/*
 	 * First we need to know how many scatter gather segments are needed.
 	 */
-	if (!sg_count_valid) {
-		count = __count_segments(req, dma_host, NULL);
-	} else {
-		count = req->nr_phys_segments;
-	}
+	count = req->nr_phys_segments;
 
 	/*
 	 * If the dma pool is nearly empty, then queue a minimal request
@@ -646,10 +364,10 @@ __inline static int __init_io(Scsi_Cmnd * SCpnt,
 	return 1;
 }
 
-#define INITIO(_FUNCTION, _VALID, _DMA)		\
+#define INITIO(_FUNCTION, _DMA)		\
 static int _FUNCTION(Scsi_Cmnd * SCpnt)		\
 {						\
-    return __init_io(SCpnt, _VALID, _DMA);	\
+    return __init_io(SCpnt, _DMA);	\
 }
 
 /*
@@ -658,11 +376,11 @@ static int _FUNCTION(Scsi_Cmnd * SCpnt)		\
  * We always force "_VALID" to 1.  Eventually clean this up
  * and get rid of the extra argument.
  */
-INITIO(scsi_init_io_v, 1, 0)
-INITIO(scsi_init_io_vd, 1, 1)
+INITIO(scsi_init_io_v, 0)
+INITIO(scsi_init_io_vd, 1)
 
 /*
- * Function:    initialize_merge_fn()
+ * Function:    scsi_initialize_merge_fn()
  *
  * Purpose:     Initialize merge function for a host
  *
@@ -674,26 +392,15 @@ INITIO(scsi_init_io_vd, 1, 1)
  *
  * Notes:
  */
-void initialize_merge_fn(Scsi_Device * SDpnt)
+void scsi_initialize_merge_fn(Scsi_Device * SDpnt)
 {
 	struct Scsi_Host *SHpnt = SDpnt->host;
 	request_queue_t *q = &SDpnt->request_queue;
 	dma64_addr_t bounce_limit;
 
 	/*
-	 * If this host has an unlimited tablesize, then don't bother with a
-	 * merge manager.  The whole point of the operation is to make sure
-	 * that requests don't grow too large, and this host isn't picky.
-	 *
-	 * Note that ll_rw_blk.c is effectively maintaining a segment
-	 * count which is only valid if clustering is used, and it obviously
-	 * doesn't handle the DMA case.   In the end, it
-	 * is simply easier to do it ourselves with our own functions
-	 * rather than rely upon the default behavior of ll_rw_blk.
+	 * The generic merging functions work just fine for us.
 	 */
-	q->back_merge_fn = scsi_back_merge_fn;
-	q->front_merge_fn = scsi_front_merge_fn;
-	q->merge_requests_fn = scsi_merge_requests_fn;
 
 	if (SHpnt->unchecked_isa_dma == 0) {
 		SDpnt->scsi_init_io_fn = scsi_init_io_v;

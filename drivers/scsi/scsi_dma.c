@@ -246,8 +246,11 @@ void scsi_resize_dma_pool(void)
 			 */
 			if (SDpnt->type == TYPE_WORM || SDpnt->type == TYPE_ROM ||
 			    SDpnt->type == TYPE_DISK || SDpnt->type == TYPE_MOD) {
-				/* XXX This needs fixing -DaveM */
-				int nents = host->sg_tablesize;
+				/* XXX We should not be using scsi_malloc() for
+				 * XXX scatterlists.  MUST FIXME -DaveM
+				 */
+				int nents = PAGE_SIZE / sizeof(struct scatterlist);
+
 				new_dma_sectors += ((nents *
 				sizeof(struct scatterlist) + 511) >> 9) *
 				 SDpnt->queue_depth;
