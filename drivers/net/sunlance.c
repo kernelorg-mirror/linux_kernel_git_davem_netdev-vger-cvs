@@ -1,4 +1,4 @@
-/* $Id: sunlance.c,v 1.90 1999-11-19 09:55:46 davem Exp $
+/* $Id: sunlance.c,v 1.91 1999-12-09 06:50:53 zaitcev Exp $
  * lance.c: Linux/Sparc/Lance driver
  *
  *	Written 1995, 1996 by Miguel de Icaza
@@ -895,6 +895,7 @@ static void build_fake_packet(struct lance_private *lp)
 		}
 		sbus_writew((-ETH_ZLEN) | 0xf000, &ib->btx_ring[entry].length);
 		sbus_writew(0, &ib->btx_ring[entry].misc);
+		sbus_writeb(LE_T1_POK|LE_T1_OWN, &ib->btx_ring[entry].tmd1_bits);
 	} else {
 		memset(packet, 0, ETH_ZLEN);
 		for (i = 0; i < 6; i++) {
@@ -903,6 +904,7 @@ static void build_fake_packet(struct lance_private *lp)
 		}
 		ib->btx_ring[entry].length = (-ETH_ZLEN) | 0xf000;
 		ib->btx_ring[entry].misc = 0;
+		ib->btx_ring[entry].tmd1_bits = (LE_T1_POK|LE_T1_OWN);
 	}
 	lp->tx_new = TX_NEXT(entry);
 }
