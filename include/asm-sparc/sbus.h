@@ -8,10 +8,8 @@
 
 #include <asm/oplib.h>  /* For linux_prom_registers and linux_prom_irqs */
 
-typedef void *(*sbus_malloc_funct)(unsigned int size, int priority);
-
 extern int sbus_initted;
-extern void probe_sbus(sbus_malloc_funct sbus_malloc);
+extern long sbus_init(long, long);
 
 /* We scan which devices are on the SBus using the PROM node device
  * tree.  SBus devices are described in two different ways.  You can
