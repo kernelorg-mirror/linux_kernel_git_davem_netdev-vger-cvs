@@ -1,4 +1,4 @@
-/* $Id: sparc_ksyms.c,v 1.15 1996-09-20 14:40:50 miguel Exp $
+/* $Id: sparc_ksyms.c,v 1.16 1996-09-20 14:57:11 miguel Exp $
  * arch/sparc/kernel/ksyms.c: Sparc specific ksyms support.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -34,6 +34,7 @@ extern int svr4_getcontext (svr4_ucontext_t *, struct pt_regs *);
 extern int svr4_setcontext (svr4_ucontext_t *, struct pt_regs *);
 extern unsigned long sunos_mmap(unsigned long, unsigned long, unsigned long,
 				unsigned long, unsigned long, unsigned long);
+void do_sigsuspend (struct pt_regs *);
 
 extern void __copy_1page(void *, const void *);
 extern void *__memcpy(void *, const void *, __kernel_size_t);
@@ -92,6 +93,7 @@ static struct symbol_table arch_symbol_table = {
 	/* Solaris/SunOS binary compatibility */
 	X(svr4_setcontext),
 	X(svr4_getcontext),
+	X(do_sigsuspend),
 	X(sunos_mmap),
 
 	/* Should really be in linux/kernel/ksyms.c */
