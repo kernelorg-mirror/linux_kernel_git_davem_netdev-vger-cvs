@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.66 1996-09-30 02:21:32 davem Exp $
+/*  $Id: process.c,v 1.67 1996-10-06 03:51:20 davem Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -22,6 +22,7 @@
 #include <linux/ldt.h>
 #include <linux/user.h>
 #include <linux/a.out.h>
+#include <linux/config.h>
 
 #include <asm/auxio.h>
 #include <asm/oplib.h>
