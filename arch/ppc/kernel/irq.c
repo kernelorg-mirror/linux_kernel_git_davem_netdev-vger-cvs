@@ -1,5 +1,5 @@
 /*
- * $Id: irq.c,v 1.92 1999/01/15 19:10:08 cort Exp $
+ * $Id: irq.c,v 1.93 1999/01/17 20:41:51 cort Exp $
  *
  *  arch/ppc/kernel/irq.c
  *
@@ -76,7 +76,7 @@ static void i8259_unmask_irq(unsigned int irq_nr);
 static void mbx_mask_and_ack(unsigned int irq_nr);
 static void mbx_mask_irq(unsigned int irq_nr);
 static void mbx_unmask_irq(unsigned int irq_nr);
-void mbx_i8259_action(int cpl, void *dev_id, struct pt_regs *regs);
+static void mbx_i8259_action(int cpl, void *dev_id, struct pt_regs *regs);
 #else /* CONFIG_8xx */
 static volatile unsigned char *chrp_int_ack_special;
 extern void process_int(unsigned long vec, struct pt_regs *fp);
@@ -570,6 +570,7 @@ apus_out:
 	bits = ((immap_t *)IMAP_ADDR)->im_siu_conf.sc_sivec;
 	irq = bits >> 26;
 	bits = 1UL << irq;
+
 #endif /* CONFIG_8xx */
 #if 0
 	/*
@@ -848,11 +849,19 @@ static void __init pmac_fix_gatwick_interrupts(struct device_node *gw, int irq_b
 
 #else /* CONFIG_8xx */
 
-void mbx_i8259_action(int cpl, void *dev_id, struct pt_regs *regs)
+static void mbx_i8259_action(int cpl, void *dev_id, struct pt_regs *regs)
 {
 	int bits, irq;
 
-	printk("iack %d\n", inl(0x508));	
+	/* A bug in the QSpan chip causes it to give us 0xff always
+	 * when doing a character read.  So read 32 bits and shift.
+	 * This doesn't seem to return useful values anyway, but
+	 * read it to make sure things are acked.
+	 * -- Cort
+	 */
+	irq = (inl(0x508) >> 24)&0xff;
+	if ( irq != 0xff ) printk("iack %d\n", irq);
+	
 	outb(0x0C, 0x20);
 	irq = inb(0x20) & 7;
 	if (irq == 2)
@@ -862,13 +871,15 @@ void mbx_i8259_action(int cpl, void *dev_id, struct pt_regs *regs)
 		irq = (irq&7) + 8;
 	}
 	bits = 1UL << irq;
+	irq += i8259_pic.irq_offset;
+	dispatch_handler( regs, irq );
 }
 
 static void mbx_mask_and_ack(unsigned int irq_nr)
 {
+	mbx_mask_irq(irq_nr);
 	/* clear the pending bits */
 	((immap_t *)IMAP_ADDR)->im_siu_conf.sc_sipend = 1 << (31-irq_nr);
-	mbx_mask_irq(irq_nr);
 }
 
 static void mbx_mask_irq(unsigned int irq_nr)
@@ -932,7 +943,7 @@ void __init init_IRQ(void)
 		if (irqctrler)
 		{
 			max_real_irqs = 64;
-			if (irqctrler->next)
+n			if (irqctrler->next)
 				max_irqs = 128;
 			else
 				max_irqs = 64;
@@ -1025,7 +1036,7 @@ void __init init_IRQ(void)
 #else /* CONFIG_8xx */
 	for ( i = 0 ; i < 16 ; i++ )
 		irq_desc[i].ctl = &ppc8xx_pic;
-	
+	unmask_irq(5);
 	i8259_pic.irq_offset = 16;
 	for ( i = 16 ; i < 32 ; i++ )
 		irq_desc[i].ctl = &i8259_pic;
