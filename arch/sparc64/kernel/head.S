@@ -1,4 +1,4 @@
-/* $Id: head.S,v 1.73 2001-03-22 00:58:47 davem Exp $
+/* $Id: head.S,v 1.74 2001-03-22 07:26:03 davem Exp $
  * head.S: Initial boot code for the Sparc64 port of Linux.
  *
  * Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -216,6 +216,7 @@ spitfire_boot:
 	 */
 	mov	(LSU_CONTROL_IC|LSU_CONTROL_DC|LSU_CONTROL_IM|LSU_CONTROL_DM), %g1
 	stxa	%g1, [%g0] ASI_LSU_CONTROL
+	membar	#Sync
 
 	/*
 	 * Make sure we are in privileged mode, have address masking,
@@ -299,6 +300,7 @@ spitfire_got_tlbentry:
 	 nop
 	stxa	%g0, [%l7] ASI_IMMU
 	stxa	%g0, [%l0] ASI_ITLB_DATA_ACCESS
+	membar	#Sync
 2:
 	cmp	%l0, (63 << 3)
 	blu,pt	%xcc, 1b
@@ -321,6 +323,7 @@ spitfire_got_tlbentry:
 	 nop
 	stxa	%g0, [%l7] ASI_DMMU
 	stxa	%g0, [%l0] ASI_DTLB_DATA_ACCESS
+	membar	#Sync
 2:
 	cmp	%l0, (63 << 3)
 	blu,pt	%xcc, 1b

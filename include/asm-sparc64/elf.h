@@ -1,4 +1,4 @@
-/* $Id: elf.h,v 1.26 2001-03-08 09:55:56 davem Exp $ */
+/* $Id: elf.h,v 1.27 2001-03-22 07:26:04 davem Exp $ */
 #ifndef __ASM_SPARC64_ELF_H
 #define __ASM_SPARC64_ELF_H
 
@@ -88,7 +88,8 @@ do {	unsigned char flags = current->thread.flags;	\
 		  pgd_cache = pgd_val(*pgd0) << 11UL;	\
 		}					\
 		__asm__ __volatile__(			\
-			"stxa\t%0, [%1] %2"		\
+			"stxa\t%0, [%1] %2\n\t"		\
+			"membar #Sync"			\
 			: /* no outputs */		\
 			: "r" (pgd_cache),		\
 			  "r" (TSB_REG),		\

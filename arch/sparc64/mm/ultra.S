@@ -1,4 +1,4 @@
-/* $Id: ultra.S,v 1.53 2001-03-21 11:46:20 davem Exp $
+/* $Id: ultra.S,v 1.54 2001-03-22 07:26:04 davem Exp $
  * ultra.S: Don't expand these all over the place...
  *
  * Copyright (C) 1997, 2000 David S. Miller (davem@redhat.com)
@@ -187,6 +187,7 @@ __cheetah_flush_tlb_range:
 /*IC18*/
 1:	stxa		%g0, [%o1 + %o5] ASI_DMMU_DEMAP
 	stxa		%g0, [%o1 + %o5] ASI_IMMU_DEMAP
+	membar		#Sync
 	brnz,pt		%o5, 1b
 	 sub		%o5, %o4, %o5
 
@@ -459,6 +460,7 @@ xcall_flush_tlb_range:
 
 1:	stxa		%g0, [%g1 + %g3] ASI_DMMU_DEMAP
 	stxa		%g0, [%g1 + %g3] ASI_IMMU_DEMAP
+	membar		#Sync
 	brnz,pt		%g3, 1b
 	 sub		%g3, %g2, %g3
 	stxa		%g7, [%g4] ASI_DMMU
@@ -582,7 +584,6 @@ __cheetah_xcall_flush_tlb_all:
 	mov		0x80, %g2
 	stxa		%g0, [%g2] ASI_DMMU_DEMAP
 	stxa		%g0, [%g2] ASI_IMMU_DEMAP
-	flush		%g6
 	retry
 
 	.globl		xcall_flush_cache_all
@@ -593,6 +594,7 @@ __spitfire_xcall_flush_cache_all:
 	or		%g2, %lo(16383), %g2
 	clr		%g3
 1:	stxa		%g0, [%g3] ASI_IC_TAG
+	membar		#Sync
 	add		%g3, 32, %g3
 	cmp		%g3, %g2
 	bleu,pt		%xcc, 1b

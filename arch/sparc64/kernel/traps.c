@@ -1,4 +1,4 @@
-/* $Id: traps.c,v 1.72 2001-03-21 11:46:19 davem Exp $
+/* $Id: traps.c,v 1.73 2001-03-22 07:26:03 davem Exp $
  * arch/sparc64/kernel/traps.c
  *
  * Copyright (C) 1995,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -381,6 +381,7 @@ static void clean_and_reenable_l1_caches(void)
 		/* Flush D-cache */
 		for (va = 0; va < (1 << 16); va += (1 << 5)) {
 			__asm__ __volatile__("stxa %%g0, [%0] %1\n\t"
+					     "membar #Sync"
 					     : /* no outputs */
 					     : "r" (va), "i" (ASI_DCACHE_TAG));
 		}

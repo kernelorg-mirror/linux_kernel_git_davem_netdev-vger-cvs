@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.169 2001-03-22 03:53:15 davem Exp $
+/*  $Id: init.c,v 1.170 2001-03-22 07:26:04 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996-1999 David S. Miller (davem@caip.rutgers.edu)
@@ -440,12 +440,11 @@ static void __flush_nucleus_vptes(void)
 			tag = spitfire_get_dtlb_tag(i);
 			if (((tag & ~(PAGE_MASK)) == 0) &&
 			    ((tag &  (PAGE_MASK)) >= prom_reserved_base)) {
-				__asm__ __volatile__("stxa %%g0, [%0] %1"
+				__asm__ __volatile__("stxa %%g0, [%0] %1\n\t"
+						     "membar #Sync"
 						     : /* no outputs */
 						     : "r" (TLB_TAG_ACCESS), "i" (ASI_DMMU));
-				membar("#Sync");
 				spitfire_put_dtlb_data(i, 0x0UL);
-				membar("#Sync");
 			}
 		}
 	} else if (tlb_type == cheetah) {
@@ -454,12 +453,11 @@ static void __flush_nucleus_vptes(void)
 
 			if ((tag & ~PAGE_MASK) == 0 &&
 			    (tag & PAGE_MASK) >= prom_reserved_base) {
-				__asm__ __volatile__("stxa %%g0, [%0] %1"
+				__asm__ __volatile__("stxa %%g0, [%0] %1\n\t"
+						     "membar #Sync"
 						     : /* no outputs */
 						     : "r" (TLB_TAG_ACCESS), "i" (ASI_DMMU));
-				membar("#Sync");
 				cheetah_put_dtlb_data(i, 0x0UL);
-				membar("#Sync");
 			}
 		}
 	} else {
@@ -501,55 +499,51 @@ void prom_world(int enter)
 		/* Install PROM world. */
 		for (i = 0; i < 16; i++) {
 			if (prom_dtlb[i].tlb_ent != -1) {
-				__asm__ __volatile__("stxa %0, [%1] %2"
+				__asm__ __volatile__("stxa %0, [%1] %2\n\t"
+						     "membar #Sync"
 					: : "r" (prom_dtlb[i].tlb_tag), "r" (TLB_TAG_ACCESS),
 					"i" (ASI_DMMU));
-				membar("#Sync");
 				if (tlb_type == spitfire)
 					spitfire_put_dtlb_data(prom_dtlb[i].tlb_ent,
 							       prom_dtlb[i].tlb_data);
 				else if (tlb_type == cheetah)
 					cheetah_put_ldtlb_data(prom_dtlb[i].tlb_ent,
 							       prom_dtlb[i].tlb_data);
-				membar("#Sync");
 			}
 			if (prom_itlb[i].tlb_ent != -1) {
-				__asm__ __volatile__("stxa %0, [%1] %2"
+				__asm__ __volatile__("stxa %0, [%1] %2\n\t"
+						     "membar #Sync"
 						     : : "r" (prom_itlb[i].tlb_tag),
 						     "r" (TLB_TAG_ACCESS),
 						     "i" (ASI_IMMU));
-				membar("#Sync");
 				if (tlb_type == spitfire)
 					spitfire_put_itlb_data(prom_itlb[i].tlb_ent,
 							       prom_itlb[i].tlb_data);
 				else if (tlb_type == cheetah)
 					cheetah_put_litlb_data(prom_itlb[i].tlb_ent,
 							       prom_itlb[i].tlb_data);
-				membar("#Sync");
 			}
 		}
 	} else {
 		for (i = 0; i < 16; i++) {
 			if (prom_dtlb[i].tlb_ent != -1) {
-				__asm__ __volatile__("stxa %%g0, [%0] %1"
+				__asm__ __volatile__("stxa %%g0, [%0] %1\n\t"
+						     "membar #Sync"
 					: : "r" (TLB_TAG_ACCESS), "i" (ASI_DMMU));
-				membar("#Sync");
 				if (tlb_type == spitfire)
 					spitfire_put_dtlb_data(prom_dtlb[i].tlb_ent, 0x0UL);
 				else
 					cheetah_put_ldtlb_data(prom_dtlb[i].tlb_ent, 0x0UL);
-				membar("#Sync");
 			}
 			if (prom_itlb[i].tlb_ent != -1) {
-				__asm__ __volatile__("stxa %%g0, [%0] %1"
+				__asm__ __volatile__("stxa %%g0, [%0] %1\n\t"
+						     "membar #Sync"
 						     : : "r" (TLB_TAG_ACCESS),
 						     "i" (ASI_IMMU));
-				membar("#Sync");
 				if (tlb_type == spitfire)
 					spitfire_put_itlb_data(prom_itlb[i].tlb_ent, 0x0UL);
 				else
 					cheetah_put_litlb_data(prom_itlb[i].tlb_ent, 0x0UL);
-				membar("#Sync");
 			}
 		}
 	}
@@ -611,11 +605,10 @@ void inherit_locked_prom_mappings(int save_p)
 					prom_dtlb[dtlb_seen].tlb_tag = tag;
 					prom_dtlb[dtlb_seen].tlb_data = data;
 				}
-				__asm__ __volatile__("stxa %%g0, [%0] %1"
+				__asm__ __volatile__("stxa %%g0, [%0] %1\n\t"
+						     "membar #Sync"
 						     : : "r" (TLB_TAG_ACCESS), "i" (ASI_DMMU));
-				membar("#Sync");
 				spitfire_put_dtlb_data(i, 0x0UL);
-				membar("#Sync");
 
 				dtlb_seen++;
 				if (dtlb_seen > 15)
@@ -650,11 +643,10 @@ void inherit_locked_prom_mappings(int save_p)
 					prom_itlb[itlb_seen].tlb_tag = tag;
 					prom_itlb[itlb_seen].tlb_data = data;
 				}
-				__asm__ __volatile__("stxa %%g0, [%0] %1"
+				__asm__ __volatile__("stxa %%g0, [%0] %1\n\t"
+						     "membar #Sync"
 						     : : "r" (TLB_TAG_ACCESS), "i" (ASI_IMMU));
-				membar("#Sync");
 				spitfire_put_itlb_data(i, 0x0UL);
-				membar("#Sync");
 
 				itlb_seen++;
 				if (itlb_seen > 15)
@@ -675,11 +667,10 @@ void inherit_locked_prom_mappings(int save_p)
 					prom_dtlb[dtlb_seen].tlb_tag = tag;
 					prom_dtlb[dtlb_seen].tlb_data = data;
 				}
-				__asm__ __volatile__("stxa %%g0, [%0] %1"
+				__asm__ __volatile__("stxa %%g0, [%0] %1\n\t"
+						     "membar #Sync"
 						     : : "r" (TLB_TAG_ACCESS), "i" (ASI_DMMU));
-				membar("#Sync");
 				cheetah_put_ldtlb_data(i, 0x0UL);
-				membar("#Sync");
 
 				dtlb_seen++;
 				if (dtlb_seen > 15)
@@ -700,11 +691,10 @@ void inherit_locked_prom_mappings(int save_p)
 					prom_itlb[itlb_seen].tlb_tag = tag;
 					prom_itlb[itlb_seen].tlb_data = data;
 				}
-				__asm__ __volatile__("stxa %%g0, [%0] %1"
+				__asm__ __volatile__("stxa %%g0, [%0] %1\n\t"
+						     "membar #Sync"
 						     : : "r" (TLB_TAG_ACCESS), "i" (ASI_IMMU));
-				membar("#Sync");
 				cheetah_put_litlb_data(i, 0x0UL);
-				membar("#Sync");
 
 				itlb_seen++;
 				if (itlb_seen > 15)
@@ -726,32 +716,30 @@ void prom_reload_locked(void)
 
 	for (i = 0; i < 16; i++) {
 		if (prom_dtlb[i].tlb_ent != -1) {
-			__asm__ __volatile__("stxa %0, [%1] %2"
+			__asm__ __volatile__("stxa %0, [%1] %2\n\t"
+					     "membar #Sync"
 				: : "r" (prom_dtlb[i].tlb_tag), "r" (TLB_TAG_ACCESS),
 				"i" (ASI_DMMU));
-			membar("#Sync");
 			if (tlb_type == spitfire)
 				spitfire_put_dtlb_data(prom_dtlb[i].tlb_ent,
 						       prom_dtlb[i].tlb_data);
 			else if (tlb_type == cheetah)
 				cheetah_put_ldtlb_data(prom_dtlb[i].tlb_ent,
 						      prom_dtlb[i].tlb_data);
-			membar("#Sync");
 		}
 
 		if (prom_itlb[i].tlb_ent != -1) {
-			__asm__ __volatile__("stxa %0, [%1] %2"
+			__asm__ __volatile__("stxa %0, [%1] %2\n\t"
+					     "membar #Sync"
 					     : : "r" (prom_itlb[i].tlb_tag),
 					     "r" (TLB_TAG_ACCESS),
 					     "i" (ASI_IMMU));
-			membar("#Sync");
 			if (tlb_type == spitfire)
 				spitfire_put_itlb_data(prom_itlb[i].tlb_ent,
 						       prom_itlb[i].tlb_data);
 			else
 				cheetah_put_litlb_data(prom_itlb[i].tlb_ent,
 						       prom_itlb[i].tlb_data);
-			membar("#Sync");
 		}
 	}
 }
@@ -772,7 +760,8 @@ void __flush_dcache_range(unsigned long start, unsigned long end)
 		start = __pa(start);
 		end = __pa(end);
 		for (va = start; va < end; va += 32)
-			__asm__ __volatile__("stxa %%g0, [%0] %1"
+			__asm__ __volatile__("stxa %%g0, [%0] %1\n\t"
+					     "membar #Sync"
 					     : /* no outputs */
 					     : "r" (va),
 					       "i" (ASI_DCACHE_INVALIDATE));
@@ -788,6 +777,7 @@ void __flush_cache_all(void)
 		flushw_all();
 		for (va =  0; va < (PAGE_SIZE << 1); va += 32)
 			spitfire_put_icache_tag(va, 0x0);
+		__asm__ __volatile__("flush %g6");
 	}
 }
 
@@ -812,12 +802,11 @@ void __flush_tlb_all(void)
 					     "r" (PRIMARY_CONTEXT), "i" (ASI_DMMU));
 
 			if (!(spitfire_get_dtlb_data(i) & _PAGE_L)) {
-				__asm__ __volatile__("stxa %%g0, [%0] %1"
+				__asm__ __volatile__("stxa %%g0, [%0] %1\n\t"
+						     "membar #Sync"
 						     : /* no outputs */
 						     : "r" (TLB_TAG_ACCESS), "i" (ASI_DMMU));
-				membar("#Sync");
 				spitfire_put_dtlb_data(i, 0x0UL);
-				membar("#Sync");
 			}
 
 			/* Spitfire Errata #32 workaround */
@@ -828,12 +817,11 @@ void __flush_tlb_all(void)
 					     "r" (PRIMARY_CONTEXT), "i" (ASI_DMMU));
 
 			if (!(spitfire_get_itlb_data(i) & _PAGE_L)) {
-				__asm__ __volatile__("stxa %%g0, [%0] %1"
+				__asm__ __volatile__("stxa %%g0, [%0] %1\n\t"
+						     "membar #Sync"
 						     : /* no outputs */
 						     : "r" (TLB_TAG_ACCESS), "i" (ASI_IMMU));
-				membar("#Sync");
 				spitfire_put_itlb_data(i, 0x0UL);
-				membar("#Sync");
 			}
 		}
 	} else if (tlb_type == cheetah) {
