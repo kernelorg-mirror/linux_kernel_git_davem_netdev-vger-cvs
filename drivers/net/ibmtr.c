@@ -1481,12 +1481,6 @@ static int tok_send_packet(struct sk_buff *skb, struct device *dev)
 		return 1;
 	}
 
-	/* Donald does this, so we do too. */
-	if (skb==NULL) {
-		dev_tint(dev);
-		return 0;
-	}
-
 	if (test_and_set_bit(0,(void *)&dev->tbusy)!=0)
 		DPRINTK("Transmitter access conflict\n");
 	else {

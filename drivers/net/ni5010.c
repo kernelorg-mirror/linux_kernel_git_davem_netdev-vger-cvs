@@ -6,7 +6,7 @@
  *	of the GNU Public License, incorporated herein by reference.
  *
  * 	The authors may be reached as:
- *		jvbest@wi.leidenuniv.nl		100.30936@germany.net
+ *		jvbest@wi.leidenuniv.nl		a.mohr@mailto.de
  * 	or by snail mail as
  * 		Jan-Pascal van Best		Andreas Mohr
  *		Klikspaanweg 58-4		Stauferstr. 6
@@ -26,6 +26,7 @@
  *		v0.92: Implemented Andreas' (better) NI5010 probe
  *	970503	v0.93: Fixed auto-irq failure on warm reboot (JB)
  *	970623	v1.00: First kernel version (AM)
+ *	970814	v1.01: Added detection of onboard receive buffer size (AM)
  *	Bugs:
  *		- None known...
  *		- Note that you have to patch ifconfig for the new /proc/net/dev
@@ -60,6 +61,7 @@
 #include <linux/init.h>
 #include <asm/bitops.h>
 #include <asm/io.h>
+#include <asm/dma.h>
 
 #include <linux/netdevice.h>
 #include <linux/etherdevice.h>
@@ -71,6 +73,8 @@ static const char *boardname = "NI5010";
 static char *version =
 	"ni5010.c: v1.00 06/23/97 Jan-Pascal van Best and Andreas Mohr\n";
 	
+/* bufsize_rcv == 0 means autoprobing */
+unsigned int bufsize_rcv = 0;
 
 #define jumpered_interrupts	/* IRQ line jumpered on board */
 #undef jumpered_dma		/* No DMA used */
@@ -181,7 +185,8 @@ __initfunc(void trigger_irq(int ioaddr))
 __initfunc(static int ni5010_probe1(struct device *dev, int ioaddr))
 {
 	static unsigned version_printed = 0;
-	int i, data;
+	int i;
+	unsigned int data;
 	int boguscount = 40;
 
 	/*
@@ -248,7 +253,6 @@ __initfunc(static int ni5010_probe1(struct device *dev, int ioaddr))
 		outw(i, IE_GP);
 		printk("%2.2x ", dev->dev_addr[i] = inb(IE_SAPROM));
 	}
-	printk("\n");
 
 	PRINTK2((KERN_DEBUG "%s: I/O #4 passed!\n", dev->name));
 
@@ -272,22 +276,7 @@ __initfunc(static int ni5010_probe1(struct device *dev, int ioaddr))
 	} else if (dev->irq == 2) {
 		dev->irq = 9;
 	}
-	{
-		int irqval = request_irq(dev->irq, &ni5010_interrupt, 0, boardname, dev);
-		if (irqval) {
-			printk(KERN_WARNING "%s: Unable to get irq %d (irqval=%d).\n",
-				dev->name, dev->irq, irqval);
-			return -EAGAIN;
-		}
-		/*
-		 * We're able to grab IRQ, now release it to re-grab in 
-		 * ni5010_open()...
-		 */
-		free_irq(dev->irq, NULL);
-		PRINTK2((KERN_DEBUG "%s: I/O #8 passed!\n", dev->name));
-	}
 #endif	/* jumpered_irq */
-
 	PRINTK2((KERN_DEBUG "%s: I/O #9 passed!\n", dev->name));
 
 	/* DMA is not supported (yet?), so no use detecting it */
@@ -302,6 +291,26 @@ __initfunc(static int ni5010_probe1(struct device *dev, int ioaddr))
 
 	PRINTK2((KERN_DEBUG "%s: I/O #10 passed!\n", dev->name));
 
+/* get the size of the onboard receive buffer
+ * higher addresses than bufsize are wrapped into real buffer
+ * i.e. data for offs. 0x801 is written to 0x1 with a 2K onboard buffer
+ */
+	if (!bufsize_rcv) {
+        	outb(1, IE_MMODE);      /* Put Rcv buffer on system bus */
+        	outw(0, IE_GP);		/* Point GP at start of packet */
+        	outb(0, IE_RBUF);	/* set buffer byte 0 to 0 */
+        	for (i = 1; i < 0xff; i++) {
+                	outw(i << 8, IE_GP); /* Point GP at packet size to be tested */
+                	outb(i, IE_RBUF);
+                	outw(0x0, IE_GP); /* Point GP at start of packet */
+                	data = inb(IE_RBUF);
+                	if (data == i) break;
+        	}
+		bufsize_rcv = i << 8;
+        	outw(0, IE_GP);		/* Point GP at start of packet */
+        	outb(0, IE_RBUF);	/* set buffer byte 0 to 0 again */
+	}
+        printk("// bufsize rcv/xmt=%d/%d\n", bufsize_rcv, NI5010_BUFSIZE);
 	memset(dev->priv, 0, sizeof(struct ni5010_local));
 
 	/* Grab the region so we can find another board if autoIRQ fails. */
@@ -333,8 +342,7 @@ __initfunc(static int ni5010_probe1(struct device *dev, int ioaddr))
 	printk(".\n");
 
 	printk(KERN_INFO "Join the NI5010 driver development team!\n");
-	printk(KERN_INFO "Mail to 100.30936@germany.net or jvbest@wi.leidenuniv.nl\n");
-
+	printk(KERN_INFO "Mail to a.mohr@mailto.de or jvbest@wi.leidenuniv.nl\n");
 	return 0;
 }
 
@@ -354,7 +362,7 @@ static int ni5010_open(struct device *dev)
 
 	PRINTK2((KERN_DEBUG "%s: entering ni5010_open()\n", dev->name)); 
 	
-	if (request_irq(dev->irq, &ni5010_interrupt, 0, boardname, NULL)) {
+	if (request_irq(dev->irq, &ni5010_interrupt, 0, boardname, dev)) {
 		printk(KERN_WARNING "%s: Cannot get irq %#2x\n", dev->name, dev->irq);
 		return -EAGAIN;
 	}
@@ -429,6 +437,7 @@ static int ni5010_send_packet(struct sk_buff *skb, struct device *dev)
 		int tickssofar = jiffies - dev->trans_start;
 		if (tickssofar < 5)
 			return 1;
+		printk("tbusy\n");
 		printk(KERN_WARNING "%s: transmit timed out, %s?\n", dev->name,
 			   tx_done(dev) ? "IRQ conflict" : "network cable problem");
 		/* Try to restart the adaptor. */
@@ -436,15 +445,6 @@ static int ni5010_send_packet(struct sk_buff *skb, struct device *dev)
 		chipset_init(dev, 1);
 		dev->tbusy=0;
 		dev->trans_start = jiffies;
-	}
-
-	/* If some higher layer thinks we've missed a tx-done interrupt
-	   we are passed NULL. Caution: dev_tint() handles the cli()/sti()
-	   itself. */
-	if (skb == NULL) {
-		PRINTK((KERN_WARNING "%s: Problem: perhaps we have missed a tx-done int!\n", dev->name));
-		dev_tint(dev);
-		return 0;
 	}
 
 	/* 
@@ -472,10 +472,10 @@ static int ni5010_send_packet(struct sk_buff *skb, struct device *dev)
 static void 
 ni5010_interrupt(int irq, void *dev_id, struct pt_regs *regs)
 {
-	struct device *dev = (struct device *)dev_id;
+	struct device *dev = dev_id;
 	struct ni5010_local *lp;
 	int ioaddr, status;
-	int xmit_was_error;
+	int xmit_was_error = 0;
 
 	if (dev == NULL || dev->irq != irq) {
 		printk(KERN_WARNING "%s: irq %d for unknown device.\n", 
@@ -494,24 +494,19 @@ ni5010_interrupt(int irq, void *dev_id, struct pt_regs *regs)
 	status = inb(IE_ISTAT); 
 	PRINTK3((KERN_DEBUG "%s: IE_ISTAT = %#02x\n", dev->name, status));
 		
-	xmit_was_error = 0;
-	
-	if ((status & IS_DMA_INT) == 0) {
-		PRINTK((KERN_DEBUG "%s: DMA complete (???)\n", dev->name));
-		outb(0, IE_DMA_RST); /* Reset DMA int */
-	} 
-	
-	if ((status & IS_X_INT) == 0) {
-		xmit_was_error = process_xmt_interrupt(dev);
-	}
-	
-	if ((status & IS_R_INT) == 0) {
-		if (!xmit_was_error) 
-			ni5010_rx(dev);
-	}
-	
+        if ((status & IS_R_INT) == 0) ni5010_rx(dev);
+
+        if ((status & IS_X_INT) == 0) {
+                xmit_was_error = process_xmt_interrupt(dev);
+        }
+
+        if ((status & IS_DMA_INT) == 0) {
+                PRINTK((KERN_DEBUG "%s: DMA complete (???)\n", dev->name));
+                outb(0, IE_DMA_RST); /* Reset DMA int */
+        }
+
 	if (!xmit_was_error) 
-		reset_receiver(dev);
+		reset_receiver(dev); 
 
 	dev->interrupt = 0;
 	return;
@@ -555,10 +550,11 @@ ni5010_rx(struct device *dev)
 		if (rcv_stat & RS_ALIGN) lp->stats.rx_frame_errors++;
 		if (rcv_stat & RS_CRC_ERR) lp->stats.rx_crc_errors++;
 		if (rcv_stat & RS_OFLW) lp->stats.rx_fifo_errors++;
+        	outb(0xff, EDLC_RCLR); /* Clear the interrupt */
 		return;
 	}
 	
-	outb(0xff, EDLC_RCLR);	/* Clear the interrupt */
+        outb(0xff, EDLC_RCLR);  /* Clear the interrupt */
 
 	lp->i_pkt_size = inw(IE_RCNT);
 	if (lp->i_pkt_size > ETH_FRAME_LEN || lp->i_pkt_size < 10 ) {
@@ -613,12 +609,13 @@ static int process_xmt_interrupt(struct device *dev)
 	outb(0xff, EDLC_XCLR);	/* Clear all pending xmit IRQ's */
 	
 	if (xmit_stat & XS_COLL){
+                printk("ether collision\n"); /* FIXME: remove */
 		PRINTK((KERN_DEBUG "%s: collision detected, retransmitting\n", 
 			dev->name));
 		outw(NI5010_BUFSIZE - lp->o_pkt_size, IE_GP);
-		outb(0, IE_MMODE);
+		/* outb(0, IE_MMODE); */ /* xmt buf on sysbus FIXME: needed ? */
 		outb(MM_EN_XMT | MM_MUX, IE_MMODE);
-		outb(XM_ALL, EDLC_XMASK);
+		outb(XM_ALL, EDLC_XMASK); /* Enable xmt IRQ's */
 		lp->stats.collisions++;
 		return 1;
 	}
@@ -650,8 +647,8 @@ ni5010_close(struct device *dev)
 	outb(0, IE_MMODE);
 	outb(RS_RESET, EDLC_RESET);
 
+        dev->tbusy = 1;
 	dev->start = 0;
-	dev->tbusy = 0;
 
 	MOD_DEC_USE_COUNT;
 	PRINTK((KERN_DEBUG "%s: %s closed down\n", dev->name, boardname));
@@ -730,6 +727,9 @@ extern void hardware_send_packet(struct device *dev, char *buf, int length)
 	
 	if (NI5010_DEBUG > 3) dump_packet(buf, length);
 
+        buf_offs = NI5010_BUFSIZE - length;
+        lp->o_pkt_size = length;
+
 	save_flags(flags);	
 	cli();
 
@@ -737,7 +737,6 @@ extern void hardware_send_packet(struct device *dev, char *buf, int length)
 	outb(0, IE_MMODE);	/* Put Xmit buffer on system bus */
 	outb(0xff, EDLC_RCLR);	/* Clear out pending rcv interrupts */
 
-	buf_offs = NI5010_BUFSIZE - length;
 	outw(buf_offs, IE_GP); /* Point GP at start of packet */
 	outsb(IE_XBUF, buf, length); /* Put data in buffer */
 	outw(buf_offs, IE_GP); /* Rewrite where packet starts */
@@ -748,8 +747,6 @@ extern void hardware_send_packet(struct device *dev, char *buf, int length)
 	outb(XM_ALL, EDLC_XMASK); /* Cause interrupt after completion or fail */
 
 	restore_flags(flags);
-
-        lp->o_pkt_size = length;
 
 	if (NI5010_DEBUG) show_registers(dev);	
 }
