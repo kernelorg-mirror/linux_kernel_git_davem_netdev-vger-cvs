@@ -1,4 +1,4 @@
-/* $Id: sparc_ksyms.c,v 1.66 1998-08-06 22:46:21 davem Exp $
+/* $Id: sparc_ksyms.c,v 1.67 1998-08-10 09:08:07 jj Exp $
  * arch/sparc/kernel/ksyms.c: Sparc specific ksyms support.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -132,7 +132,10 @@ EXPORT_SYMBOL_PRIVATE(_global_cli);
 #endif
 
 EXPORT_SYMBOL(page_offset);
+
+#ifndef CONFIG_SUN4
 EXPORT_SYMBOL(stack_top);
+#endif
 
 /* Atomic operations. */
 EXPORT_SYMBOL_PRIVATE(_atomic_add);

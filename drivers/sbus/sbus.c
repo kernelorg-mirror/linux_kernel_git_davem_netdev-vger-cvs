@@ -1,4 +1,4 @@
-/* $Id: sbus.c,v 1.69 1998-07-28 16:53:11 jj Exp $
+/* $Id: sbus.c,v 1.70 1998-08-10 09:08:28 jj Exp $
  * sbus.c:  SBus support routines.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -246,7 +246,7 @@ __initfunc(void sbus_init(void))
 	int num_sbus = 0;  /* How many did we find? */
 	
 #ifdef CONFIG_SUN4
-	return sun4_init();
+	return sun4_dvma_init();
 #endif
 
 	topnd = prom_getchild(prom_root_node);
@@ -426,13 +426,3 @@ __initfunc(void sbus_init(void))
 	}
 #endif
 }
-
-#ifdef CONFIG_SUN4
-
-extern void sun4_dvma_init(void);
-
-__initfunc(void sun4_init(void))
-{
-	sun4_dvma_init();
-}
-#endif

@@ -1,4 +1,4 @@
-/* $Id: bwtwofb.c,v 1.3 1998-07-28 16:53:24 jj Exp $
+/* $Id: bwtwofb.c,v 1.4 1998-08-10 09:08:30 jj Exp $
  * bwtwofb.c: BWtwo frame buffer driver
  *
  * Copyright (C) 1998 Jakub Jelinek   (jj@ultra.linux.cz)
@@ -63,6 +63,7 @@ struct bw2_regs {
 #define BWTWO_SR_ID_MONO	0x02
 #define BWTWO_SR_ID_MONO_ECL	0x03
 #define BWTWO_SR_ID_MSYNC	0x04
+#define BWTWO_SR_ID_NOCONN	0x0a
 
 /* Control Register Constants */
 #define BWTWO_CTL_ENABLE_INTS   0x80
@@ -182,6 +183,8 @@ __initfunc(char *bwtwofb_init(struct fb_info_sbusfb *fb))
 					else
 						p = bw2regs_66hz;
 					break;
+				case BWTWO_SR_ID_NOCONN:
+					return NULL;
 				default:
 					prom_printf("bw2: can't handle SR %02x\n",
 						    status);
