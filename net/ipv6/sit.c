@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: sit.c,v 1.15 1997-09-14 08:32:18 davem Exp $
+ *	$Id: sit.c,v 1.16 1997-09-16 13:19:17 davem Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -297,6 +297,8 @@ void sit_cleanup(void)
 		
 		cur = vif;
 		vif = vif->next;
+
+		kfree(cur);
 	}
 
 	vif_list = NULL;
