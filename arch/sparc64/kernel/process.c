@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.51 1998-01-21 16:11:30 jj Exp $
+/*  $Id: process.c,v 1.52 1998-03-29 12:57:53 ecd Exp $
  *  arch/sparc64/kernel/process.c
  *
  *  Copyright (C) 1995, 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -571,6 +571,10 @@ int copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 		p->tss.flags |= SPARC_FLAG_KTHREAD;
 		p->tss.current_ds = KERNEL_DS;
 		p->tss.ctx = 0;
+		__asm__ __volatile__("flushw");
+		memcpy((void *)(p->tss.ksp + STACK_BIAS),
+		       (void *)(regs->u_regs[UREG_FP] + STACK_BIAS),
+		       sizeof(struct reg_window));
 		p->tss.kregs->u_regs[UREG_G6] = (unsigned long) p;
 	} else {
 		if(current->tss.flags & SPARC_FLAG_32BIT) {
