@@ -4,7 +4,9 @@
  *  Copyright (C) 1991, 1992  Linus Torvalds
  *  Copyright (C) 1994, 1995, 1996  Ralf Baechle
  *
- * $Id: signal.c,v 1.10 1997/12/15 05:21:48 ralf Exp $
+ * $Id: signal.c,v 1.12 1998/04/05 11:23:53 ralf Exp $
+ *
+ * XXX Handle lazy fp context switches correctly.
  */
 #include <linux/config.h>
 #include <linux/sched.h>
@@ -37,11 +39,11 @@ extern asmlinkage void (*restore_fp_context)(struct sigcontext *sc);
  * Atomically swap in the new signal mask, and wait for a signal.
  */
 asmlinkage inline int
-sys_sigsuspend(struct pt_regs *regs)
+sys_sigsuspend(struct pt_regs regs)
 {
 	sigset_t *uset, saveset, newset;
 
-	uset = (sigset_t *) regs->regs[4];
+	uset = (sigset_t *) regs.regs[4];
 	if (copy_from_user(&newset, uset, sizeof(sigset_t)))
 		return -EFAULT;
 	sigdelsetmask(&newset, ~_BLOCKABLE);
@@ -51,21 +53,37 @@ sys_sigsuspend(struct pt_regs *regs)
 	current->blocked = newset;
 	spin_unlock_irq(&current->sigmask_lock);
 
-	regs->regs[2] = -EINTR;
+	regs.regs[2] = -EINTR;
 	while (1) {
 		current->state = TASK_INTERRUPTIBLE;
 		schedule();
-		if (do_signal(&saveset, regs))
+		if (do_signal(&saveset, &regs))
 			return -EINTR;
 	}
 }
 
 asmlinkage int
-sys_rt_sigsuspend(struct pt_regs *regs)
+sys_rt_sigsuspend(struct pt_regs regs)
 {
-	if (regs->regs[5] != sizeof(sigset_t))
-		return -EINVAL;
-	return sys_sigsuspend(regs);
+	sigset_t *uset, saveset, newset;
+
+	uset = (sigset_t *) regs.regs[4];
+	if (copy_from_user(&newset, uset, sizeof(sigset_t)))
+		return -EFAULT;
+	sigdelsetmask(&newset, ~_BLOCKABLE);
+
+	spin_lock_irq(&current->sigmask_lock);
+	saveset = current->blocked;
+	current->blocked = newset;
+	spin_unlock_irq(&current->sigmask_lock);
+
+	regs.regs[2] = -EINTR;
+	while (1) {
+		current->state = TASK_INTERRUPTIBLE;
+		schedule();
+		if (do_signal(&saveset, &regs))
+			return -EINTR;
+	}
 }
 
 asmlinkage int 
@@ -109,17 +127,10 @@ asmlinkage void
 restore_sigcontext(struct pt_regs *regs, struct sigcontext *context)
 {
 	long long reg;
-	int i;
+	int owned_fp;
 
 	__get_user(regs->cp0_epc, &context->sc_pc);
 
-	/*
-	 * Restore all integer registers.
-	 */
-	for(i = 31;i >= 0;i--) {
-		__get_user(reg, &context->sc_regs[i]);
-		regs->regs[i] = (int) reg;
-	}
 	__get_user(reg, &context->sc_mdhi);
 	regs->hi = (int) reg;
 	__get_user(reg, &context->sc_mdlo);
@@ -140,11 +151,15 @@ restore_sigcontext(struct pt_regs *regs, struct sigcontext *context)
 	restore_gp_reg(31);
 #undef restore_gp_reg
 
-	/*
-	 * FP depends on what FPU in what mode we have.  Best done in
-	 * Assembler ...
-	 */
-	restore_fp_context(context);
+	/* FP depends on what FPU in what mode we have.  */
+	__get_user(owned_fp, &context->sc_ownedfp);
+#if 0
+	if (owned_fp) {
+		restore_fp_context(context);
+		last_task_used_math = current;
+	}
+#endif
+restore_fp_context(context);
 }
 
 /*
@@ -165,18 +180,26 @@ struct rt_sigframe {
 	// struct ucontext uc;
 };
 
-asmlinkage int sys_sigreturn(struct pt_regs *regs)
+asmlinkage int sys_sigreturn(struct pt_regs regs)
 {
 	struct sigcontext *context;
 	sigset_t blocked;
 
-	context = (struct sigcontext *)(long) regs->regs[29];
+	context = (struct sigcontext *)(long) regs.regs[29];
 	if (!access_ok(VERIFY_READ, context, sizeof(struct sigcontext)) ||
-	    (regs->regs[29] & (SZREG - 1)))
+	    (regs.regs[29] & (SZREG - 1)))
 		goto badframe;
 
+#if 1
+	if (__get_user(blocked.sig[0], &context->sc_sigset[0]) ||
+	    __get_user(blocked.sig[1], &context->sc_sigset[1]) ||
+	    __get_user(blocked.sig[2], &context->sc_sigset[2]) ||
+	    __get_user(blocked.sig[3], &context->sc_sigset[3]))
+		goto badframe;
+#else
 	if (__copy_from_user(&blocked, &context->sc_sigset, sizeof(blocked)))
 		goto badframe;
+#endif
 
 	sigdelsetmask(&blocked, ~_BLOCKABLE);
 	spin_lock_irq(&current->sigmask_lock);
@@ -184,12 +207,7 @@ asmlinkage int sys_sigreturn(struct pt_regs *regs)
 	recalc_sigpending(current);
 	spin_unlock_irq(&current->sigmask_lock);
 
-	restore_sigcontext(regs, context);
-
-	/*
-	 * Disable syscall checks
-	 */
-	regs->orig_reg2 = -1;
+	restore_sigcontext(&regs, context);
 
 	/*
 	 * Don't let your children do this ...
@@ -198,7 +216,7 @@ asmlinkage int sys_sigreturn(struct pt_regs *regs)
 		"move\t$29,%0\n\t"
 		"j\tret_from_sys_call"
 		:/* no outputs */
-		:"r" (regs));
+		:"r" (&regs));
 	/* Unreached */
 
 badframe:
@@ -208,7 +226,7 @@ badframe:
 }
 
 /* same as sys_sigreturn for now */
-asmlinkage int sys_rt_sigreturn(struct pt_regs *regs)
+asmlinkage int sys_rt_sigreturn(struct pt_regs regs)
 {
 	return -ENOSYS;
 }
@@ -240,6 +258,8 @@ setup_trampoline(unsigned int *code)
 static void inline
 setup_sigcontext(struct pt_regs *regs, struct sigcontext *sc, sigset_t *set)
 {
+	int owned_fp;
+
 	__put_user(regs->cp0_epc, &sc->sc_pc);
 	__put_user(regs->cp0_status, &sc->sc_status);	/* Status register */
 
@@ -255,13 +275,29 @@ setup_sigcontext(struct pt_regs *regs, struct sigcontext *sc, sigset_t *set)
 	save_gp_reg(31);
 #undef save_gp_reg
 
-	save_fp_context(sc);				/* cpu dependand */
 	__put_user(regs->hi, &sc->sc_mdhi);
 	__put_user(regs->lo, &sc->sc_mdlo);
 	__put_user(regs->cp0_cause, &sc->sc_cause);
-	__put_user((regs->cp0_status & ST0_CU1) != 0, &sc->sc_ownedfp);
 
-	__copy_to_user(sc->sc_sigset, set, sizeof(*set));
+	owned_fp = (current == last_task_used_math);
+	__put_user(owned_fp, &sc->sc_ownedfp);
+
+#if 0
+	if (current->used_math) {	/* fp is active.  */
+		set_cp0_status(ST0_CU1, ST0_CU1);
+		save_fp_context(sc);		/* cpu dependant */
+		last_task_used_math = NULL;
+		regs->cp0_status &= ~ST0_CU1;
+		current->used_math = 0;
+	}
+#endif
+set_cp0_status(ST0_CU1, ST0_CU1);
+save_fp_context(sc);		/* cpu dependant */
+
+	__put_user(set->sig[0], &sc->sc_sigset[0]);
+	__put_user(set->sig[1], &sc->sc_sigset[1]);
+	__put_user(set->sig[2], &sc->sc_sigset[2]);
+	__put_user(set->sig[3], &sc->sc_sigset[3]);
 }
 
 static void inline
@@ -331,32 +367,29 @@ static inline void handle_signal(unsigned long sig, struct k_sigaction *ka,
 	}
 }
 
-static inline void syscall_restart(unsigned long r0, unsigned long or2,
-				   unsigned long or7, struct pt_regs *regs,
-				   struct sigaction *sa)
+static inline void syscall_restart(struct pt_regs *regs, struct k_sigaction *ka)
 {
-	switch(r0) {
+	switch(regs->regs[0]) {
 	case ERESTARTNOHAND:
-	no_system_call_restart:
-		regs->regs[0] = regs->regs[2] = EINTR;
+		regs->regs[2] = EINTR;
 		break;
 	case ERESTARTSYS:
-		if(!(sa->sa_flags & SA_RESTART))
-			goto no_system_call_restart;
+		if(!(ka->sa.sa_flags & SA_RESTART)) {
+			regs->regs[2] = EINTR;
+			break;
+		}
 	/* fallthrough */
-	case ERESTARTNOINTR:
-		regs->regs[0] = regs->regs[2] = or2;
-		regs->regs[7] = or7;
+	case ERESTARTNOINTR:		/* Userland will reload $v0.  */
 		regs->cp0_epc -= 8;
 	}
+
+	regs->regs[0] = 0;		/* Don't deal with this again.  */
 }
 
 extern int do_irix_signal(sigset_t *oldset, struct pt_regs *regs);
 
 asmlinkage int do_signal(sigset_t *oldset, struct pt_regs *regs)
 {
-	unsigned long r0 = regs->regs[0];
-	unsigned long r7 = regs->orig_reg7;
 	struct k_sigaction *ka;
 	siginfo_t info;
 
@@ -463,8 +496,8 @@ asmlinkage int do_signal(sigset_t *oldset, struct pt_regs *regs)
 			}
 		}
 
-		if (r0)
-			syscall_restart(r0, regs->orig_reg2, r7, regs, &ka->sa);
+		if (regs->regs[0])
+			syscall_restart(regs, ka);
 		/* Whee!  Actually deliver the signal.  */
 		handle_signal(signr, ka, &info, oldset, regs);
 		return 1;
@@ -475,13 +508,12 @@ asmlinkage int do_signal(sigset_t *oldset, struct pt_regs *regs)
 	 * dies here!!!  The li instruction, a single machine instruction,
 	 * must directly be followed by the syscall instruction.
 	 */
-	if (r0 &&
-	    (regs->regs[2] == ERESTARTNOHAND ||
-	     regs->regs[2] == ERESTARTSYS ||
-	     regs->regs[2] == ERESTARTNOINTR)) {
-		regs->regs[0] = regs->regs[2] = regs->orig_reg2;
-		regs->regs[7] = r7;
-		regs->cp0_epc -= 8;
+	if (regs->regs[0]) {
+		if (regs->regs[2] == ERESTARTNOHAND ||
+		    regs->regs[2] == ERESTARTSYS ||
+		    regs->regs[2] == ERESTARTNOINTR) {
+			regs->cp0_epc -= 8;
+		}
 	}
 	return 0;
 }

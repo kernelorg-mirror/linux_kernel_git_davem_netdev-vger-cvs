@@ -9,7 +9,7 @@
  *
  * Less stupid user_copy implementation for 32 bit MIPS CPUs.
  *
- * $Id: copy_user.S,v 1.2 1997-09-18 07:31:26 ralf Exp $
+ * $Id: copy_user.S,v 1.3 1998-05-01 01:34:47 ralf Exp $
  */
 #include <asm/asm.h>
 #include <asm/regdef.h>

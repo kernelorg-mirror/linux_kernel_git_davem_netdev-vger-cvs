@@ -14,7 +14,7 @@
  *		as published by the Free Software Foundation; either version
  *		2 of the License, or (at your option) any later version.
  *
- * $Id: checksum.c,v 1.6 1997-12-15 05:22:44 ralf Exp $
+ * $Id: checksum.c,v 1.7 1998-05-01 01:34:46 ralf Exp $
  */
 #include <net/checksum.h>
 #include <linux/types.h>

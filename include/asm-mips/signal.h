@@ -7,7 +7,7 @@
  *
  * Copyright (C) 1995, 1996, 1997 by Ralf Baechle
  *
- * $Id: signal.h,v 1.3 1997/12/14 18:57:19 ralf Exp $
+ * $Id: signal.h,v 1.4 1997/12/16 05:36:43 ralf Exp $
  */
 #ifndef __ASM_MIPS_SIGNAL_H
 #define __ASM_MIPS_SIGNAL_H

@@ -7,7 +7,7 @@
  *
  * Copyright (C) 1996, 1997 by Ralf Baechle
  *
- * $Id: mips_ksyms.c,v 1.4 1997/12/15 05:21:13 ralf Exp $
+ * $Id: mips_ksyms.c,v 1.6 1998/03/18 17:18:12 ralf Exp $
  */
 #include <linux/config.h>
 #include <linux/module.h>
@@ -15,6 +15,7 @@
 #include <linux/mm.h>
 #include <linux/interrupt.h>
 #include <linux/in6.h>
+#include <linux/pci.h>
 
 #include <asm/checksum.h>
 #include <asm/dma.h>
@@ -25,7 +26,6 @@
 #include <asm/sgihpc.h>
 #include <asm/softirq.h>
 #include <asm/uaccess.h>
-#include <asm/irq.h>
 
 EXPORT_SYMBOL(EISA_bus);
 
@@ -47,9 +47,8 @@ EXPORT_SYMBOL_NOVERS(strtok);
 
 EXPORT_SYMBOL(clear_page);
 EXPORT_SYMBOL(__mips_bh_counter);
+EXPORT_SYMBOL(local_bh_count);
 EXPORT_SYMBOL(local_irq_count);
-EXPORT_SYMBOL(enable_irq);
-EXPORT_SYMBOL(disable_irq);
 
 /*
  * Userspace access stuff.
@@ -99,4 +98,8 @@ EXPORT_SYMBOL(force_sig);
 EXPORT_SYMBOL(__compute_return_epc);
 EXPORT_SYMBOL(register_fpe);
 EXPORT_SYMBOL(unregister_fpe);
+#endif
+
+#if CONFIG_PCI
+EXPORT_SYMBOL(pci_devices);
 #endif

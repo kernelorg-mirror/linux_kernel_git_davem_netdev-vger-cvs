@@ -3,9 +3,9 @@
  *
  * Copyright (C) 1996 David S. Miller (dm@engr.sgi.com)
  *
- * $Id: r2300.c,v 1.3 1997/08/08 18:13:06 miguel Exp $
+ * $Id: r2300.c,v 1.5 1998/04/05 11:23:55 ralf Exp $
  */
-
+#include <linux/init.h>
 #include <linux/kernel.h>
 #include <linux/sched.h>
 #include <linux/mm.h>
@@ -173,7 +173,7 @@ static void r2300_load_pgd(unsigned long pg_dir)
 /*
  * Initialize new page directory with pointers to invalid ptes
  */
-static void r2300_pgd_init(unsigned long page, unsigned long size)
+static void r2300_pgd_init(unsigned long page)
 {
 	unsigned long dummy1, dummy2;
 
@@ -199,7 +199,7 @@ static void r2300_pgd_init(unsigned long page, unsigned long size)
 		 "=r" (dummy2)
 		:"r" ((unsigned long) invalid_pte_table),
 		 "0" (page),
-		 "1" (size/8));
+		 "1" (PAGE_SIZE/(sizeof(pmd_t)*8)));
 }
 
 static void r2300_update_mmu_cache(struct vm_area_struct * vma,
@@ -253,7 +253,12 @@ static void r2300_add_wired_entry(unsigned long entrylo0, unsigned long entrylo1
 	 */
 }
 
-void ld_mmu_r2300(void)
+static int r2300_user_mode(struct pt_regs *regs)
+{
+	return !(regs->cp0_status & 0x4);
+}
+
+__initfunc(void ld_mmu_r2300(void))
 {
 	clear_page = r2300_clear_page;
 	copy_page = r2300_copy_page;
@@ -278,5 +283,6 @@ void ld_mmu_r2300(void)
     
         add_wired_entry = r2300_add_wired_entry;
 
+	user_mode = r2300_user_mode;
 	flush_tlb_all();
 }

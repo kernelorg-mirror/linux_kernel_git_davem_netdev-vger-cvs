@@ -1,9 +1,9 @@
-/* $Id: r6000.c,v 1.2 1997/08/08 18:13:11 miguel Exp $
+/* $Id: r6000.c,v 1.4 1998/04/05 11:23:56 ralf Exp $
  * r6000.c: MMU and cache routines for the R6000 processors.
  *
  * Copyright (C) 1996 David S. Miller (dm@engr.sgi.com)
  */
-
+#include <linux/init.h>
 #include <linux/kernel.h>
 #include <linux/sched.h>
 #include <linux/mm.h>
@@ -76,7 +76,7 @@ static void r6000_load_pgd(unsigned long pg_dir)
 {
 }
 
-static void r6000_pgd_init(unsigned long page, unsigned long size)
+static void r6000_pgd_init(unsigned long page)
 {
 	unsigned long dummy1, dummy2;
 
@@ -109,7 +109,7 @@ static void r6000_pgd_init(unsigned long page, unsigned long size)
 		 "=r" (dummy2)
 		:"r" ((unsigned long) invalid_pte_table),
 		 "0" (page),
-		 "1" (size / 8),
+		 "1" (PAGE_SIZE/(sizeof(pmd_t)*8)),
 		 "i" (Create_Dirty_Excl_D));
 }
 
@@ -162,7 +162,12 @@ static void r6000_add_wired_entry(unsigned long entrylo0, unsigned long entrylo1
         /* XXX */
 }
 
-void ld_mmu_r6000(void)
+static int r6000_user_mode(struct pt_regs *regs)
+{
+	return !(regs->cp0_status & 0x4);
+}
+
+__initfunc(void ld_mmu_r6000(void))
 {
 	flush_cache_all = r6000_flush_cache_all;
 	flush_cache_mm = r6000_flush_cache_mm;
@@ -183,6 +188,8 @@ void ld_mmu_r6000(void)
 	show_regs = r6000_show_regs;
     
         add_wired_entry = r6000_add_wired_entry;
+
+	user_mode = r6000_user_mode;
 
 	flush_cache_all();
 	flush_tlb_all();

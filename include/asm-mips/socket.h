@@ -1,3 +1,6 @@
+/*
+ * $Id: socket.h,v 1.5 1998/03/17 22:16:17 ralf Exp $
+ */
 #ifndef __ASM_MIPS_SOCKET_H
 #define __ASM_MIPS_SOCKET_H
 

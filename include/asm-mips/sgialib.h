@@ -1,4 +1,4 @@
-/* $Id: sgialib.h,v 1.7 1996/06/08 06:05:15 dm Exp $
+/* $Id: sgialib.h,v 1.1.1.1 1997/06/01 03:17:13 ralf Exp $
  * sgialib.h: SGI ARCS firmware interface library for the Linux kernel.
  *
  * Copyright (C) 1996 David S. Miller (dm@engr.sgi.com)

@@ -8,7 +8,7 @@
  * License.  See the file COPYING in the main directory of this archive
  * for more details.
  *
- * $Id: bootinfo.h,v 1.5 1997/09/18 07:28:54 ralf Exp $
+ * $Id: bootinfo.h,v 1.3 1997/12/01 18:00:36 ralf Exp $
  */
 #ifndef __ASM_MIPS_BOOTINFO_H
 #define __ASM_MIPS_BOOTINFO_H
@@ -26,7 +26,7 @@
 #define MACH_GROUP_SNI_RM	4 /* Siemens Nixdorf RM series                */
 #define MACH_GROUP_ACN		5
 #define MACH_GROUP_SGI          6 /* Silicon Graphics workstations and servers */
-#define MACH_GROUP_NSA          7 /* No Such Architecture                     */
+#define MACH_GROUP_RESERVED     7 /* No Such Architecture	 	      */
 
 #define GROUP_NAMES { "unknown", "Jazz", "Digital", "ARC", \
                       "SNI", "ACN", "SGI", "NSA" }
@@ -84,13 +84,6 @@
 #define MACH_SGI_INDY		0	/* R4?K and R5K Indy workstaions */
 
 #define GROUP_SGI_NAMES { "Indy" }
-
-/*
- * Valid machtype for group NSA
- */
-#define MACH_NSA_PSSSST 	 0	/* Proto hardware */
-
-#define GROUP_NSA { "Doesn't exist" }
 
 /*
  * Valid cputype values

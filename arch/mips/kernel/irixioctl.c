@@ -1,4 +1,4 @@
-/* $Id: irixioctl.c,v 1.2 1997/12/02 05:51:06 ralf Exp $
+/* $Id: irixioctl.c,v 1.4 1998/03/04 09:51:21 ralf Exp $
  * irixioctl.c: A fucking mess...
  *
  * Copyright (C) 1996 David S. Miller (dm@engr.sgi.com)
@@ -237,7 +237,7 @@ asmlinkage int irix_ioctl(int fd, unsigned long cmd, unsigned long arg)
 
 	default: {
 #ifdef DEBUG_MISSING_IOCTL
-		char *msg = "Unimplemented IOCTL cmd tell dm@engr.sgi.com\n";
+		char *msg = "Unimplemented IOCTL cmd tell linux@engr.sgi.com\n";
 
 #ifdef DEBUG_IOCTLS
 		printk("UNIMP_IOCTL, %08lx)\n", arg);

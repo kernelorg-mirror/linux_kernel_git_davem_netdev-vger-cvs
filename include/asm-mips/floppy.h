@@ -5,9 +5,9 @@
  * License.  See the file "COPYING" in the main directory of this archive
  * for more details.
  *
- * Copyright (C) 1995
+ * Copyright (C) 1995, 1996, 1997 Ralf Baechle
  *
- * $Id: floppy.h,v 1.12 1997/09/18 07:29:00 ralf Exp $
+ * $Id: floppy.h,v 1.4 1997/12/01 18:00:37 ralf Exp $
  */
 #ifndef __ASM_MIPS_FLOPPY_H
 #define __ASM_MIPS_FLOPPY_H

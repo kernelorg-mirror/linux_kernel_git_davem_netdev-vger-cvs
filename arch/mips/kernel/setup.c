@@ -5,7 +5,7 @@
  *  Copyright (C) 1995, 1996  Ralf Baechle
  *  Copyright (C) 1996  Stoned Elipot
  *
- * $Id: setup.c,v 1.6 1997/12/15 05:21:44 ralf Exp $
+ * $Id: setup.c,v 1.6 1997/12/16 05:34:37 ralf Exp $
  */
 #include <linux/config.h>
 #include <linux/errno.h>

@@ -1,4 +1,4 @@
-/* $Id: sgiarcs.h,v 1.4 1996/06/08 04:48:43 dm Exp $
+/* $Id: sgiarcs.h,v 1.1.1.1 1997/06/01 03:17:12 ralf Exp $
  * SGI ARCS firmware interface defines.
  *
  * Copyright (C) 1996 David S. Miller (dm@engr.sgi.com)

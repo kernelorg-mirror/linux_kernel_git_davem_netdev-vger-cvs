@@ -7,7 +7,7 @@
  *
  * Copyright (C) 1995, 1996 by Ralf Baechle
  *
- * $Id: syscalls.h,v 1.11 1997/12/16 03:30:23 ralf Exp $
+ * $Id: syscalls.h,v 1.11 1998/03/17 22:07:37 ralf Exp $
  */
 
 /*
@@ -220,5 +220,4 @@ SYS(sys_rt_sigqueueinfo, 3)
 SYS(sys_rt_sigsuspend, 2)
 SYS(sys_pread, 4)				/* 4200 */
 SYS(sys_pwrite, 4)
-SYS(sys_xstat, 3)
-SYS(sys_xmknod, 4)
+SYS(sys_lchown, 3)

@@ -2,6 +2,8 @@
  * linux/include/asm-mips/namei.h
  *
  * Included from linux/fs/namei.c
+ *
+ * $Id: namei.h,v 1.5 1997/12/01 18:00:40 ralf Exp $
  */
 #ifndef __ASM_MIPS_NAMEI_H
 #define __ASM_MIPS_NAMEI_H

@@ -1,4 +1,4 @@
-# $Id: Makefile,v 1.6 1996/06/08 04:48:41 dm Exp $
+# $Id: Makefile,v 1.1.1.1 1997/06/01 03:16:40 ralf Exp $
 # Makefile for the SGI arcs prom monitor library routines
 # under Linux.
 #

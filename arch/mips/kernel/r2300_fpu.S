@@ -10,7 +10,7 @@
  * Multi-arch abstraction and asm macros for easier reading:
  * Copyright (C) 1996 David S. Miller (dm@engr.sgi.com)
  *
- * $Id: r2300_fpu.S,v 1.2 1997/06/25 16:57:15 ralf Exp $
+ * $Id: r2300_fpu.S,v 1.3 1997/12/01 17:57:29 ralf Exp $
  */
 #include <asm/asm.h>
 #include <asm/fpregdef.h>

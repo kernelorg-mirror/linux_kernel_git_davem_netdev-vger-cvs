@@ -6,7 +6,7 @@
  * This file contains the time handling details for PC-style clocks as
  * found in some MIPS systems.
  *
- * $Id: time.c,v 1.6 1997/09/18 07:31:10 ralf Exp $
+ * $Id: time.c,v 1.4 1997/12/01 17:57:32 ralf Exp $
  */
 #include <linux/errno.h>
 #include <linux/init.h>

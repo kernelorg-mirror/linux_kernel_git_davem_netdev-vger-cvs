@@ -14,8 +14,8 @@
 	$(CC) $(CFLAGS) -c $< -o $*.o
 
 L_TARGET = lib.a
-L_OBJS	= beep.o checksum.o copy_user.o csum.o dump_tlb.o memset.o memcpy.o \
-          strlen_user.o strncpy_user.o tags.o watch.o
+L_OBJS	= checksum.o copy_user.o csum.o dump_tlb.o memset.o memcpy.o \
+	  strlen_user.o strncpy_user.o tags.o watch.o
 
 #
 # Debug console, works without other support from the kernel

@@ -5,7 +5,7 @@
  *
  * Declarations for the MIPS specific implementation of the PCI BIOS32 services.
  *
- * $Id: pci.h,v 1.2 1997/09/20 21:16:37 ralf Exp $
+ * $Id: pci.h,v 1.2 1997/12/01 18:00:40 ralf Exp $
  */
 #ifndef __ASM_MIPS_PCI_H
 #define __ASM_MIPS_PCI_H

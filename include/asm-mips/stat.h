@@ -52,40 +52,4 @@ struct stat {
 	unsigned int	st_gen;
 };
 
-typedef __u64		__new_dev_t;
-
-struct stat64 {
-	__new_dev_t	st_dev;
-	__u64		st_ino;
-	__u32		st_mode;
-	__u32		st_nlink;
-	__s32		st_uid;
-	__s32		st_gid;
-	__new_dev_t	st_rdev;
-	__s64		st_size;
-	__s32		st_atime;
-	__u32		__unused1;
-	__s32		st_mtime;
-	__u32		__unused2;
-	__s32		st_ctime;
-	__u32		__unused3;
-	__u32		st_blksize;
-	__u64		st_blocks;
-	char		st_fstype[16];
-	__u32		st_pad[8];
-	__u32		st_flags;
-	__u32		st_gen;
-};
-
-#define __XSTAT_VER_1		1
-#define __XSTAT_VER_2		2
-#define __XSTAT_VER_MASK	0xff
-
-#define __XSTAT_VER_XSTAT	0x000
-#define __XSTAT_VER_LXSTAT	0x100
-#define __XSTAT_VER_FXSTAT	0x200
-#define __XSTAT_VER_TYPEMASK	0xff00
-
-#define __XMKNOD_VER_1		1
-
 #endif /* __ASM_MIPS_STAT_H */
