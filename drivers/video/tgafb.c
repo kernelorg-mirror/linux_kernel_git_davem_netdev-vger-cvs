@@ -40,6 +40,7 @@
 #include <linux/selection.h>
 #include <asm/io.h>
 
+#include "fbcon.h"
 #include "fbcon-cfb8.h"
 #include "fbcon-cfb32.h"
 
