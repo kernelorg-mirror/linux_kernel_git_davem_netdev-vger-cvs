@@ -1,4 +1,4 @@
-/* $Id: sys_sunos.c,v 1.73 1997-01-16 14:14:38 davem Exp $
+/* $Id: sys_sunos.c,v 1.74 1997-01-24 00:54:36 davem Exp $
  * sys_sunos.c: SunOS specific syscall compatibility support.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -1046,18 +1046,22 @@ int sunos_poll(struct poll * ufds, size_t nfds, int timeout)
 
 	lock_kernel();
 	if (nfds > NR_OPEN)
-		goto out;
+		goto out_no_free;
 
 	retval = -ENOMEM;
-	if (!(entry = (struct select_table_entry*)__get_free_page(GFP_KERNEL))
-	|| !(fds = (struct poll *)kmalloc(nfds*sizeof(struct poll), GFP_KERNEL)))
-		goto out;
+	if (!(entry = (struct select_table_entry*)__get_free_page(GFP_KERNEL)))
+		goto out_no_free;
+
+	if(!(fds = (struct poll *)kmalloc(nfds*sizeof(struct poll), GFP_KERNEL))) {
+		free_page((unsigned long) entry);
+		goto out_no_free;
+	}
 
 	retval = -EFAULT;
 	if(copy_from_user(fds, ufds, nfds*sizeof(struct poll))) {
 		free_page((unsigned long)entry);
 		kfree(fds);
-		goto out;
+		goto out_no_free;
 	}
 
 	if (timeout < 0)
@@ -1076,7 +1080,9 @@ int sunos_poll(struct poll * ufds, size_t nfds, int timeout)
 	for(fdpnt = fds, j = 0; j < (int)nfds; j++, fdpnt++) {
 		i = fdpnt->fd;
 		fdpnt->revents = 0;
-		if (!current->files->fd[i] || !current->files->fd[i]->f_inode)
+		if (i >= NR_OPEN ||
+		    !current->files->fd[i] ||
+		    !current->files->fd[i]->f_inode)
 			fdpnt->revents = POLLNVAL;
 	}
 repeat:
@@ -1114,6 +1120,7 @@ repeat:
 	}
 
 	retval = -EINTR;
+	fds1 = fds;
 	if ((current->signal & (~current->blocked)))
 		goto out;
 
@@ -1123,11 +1130,7 @@ repeat:
 		goto repeat;
 	}
 
-	free_wait(&wait_table);
-	free_page((unsigned long) entry);
-
 	/* OK, now copy the revents fields back to user space. */
-	fds1 = fds;
 	fdcount = 0;
 	for(i=0; i < (int)nfds; i++, ufds++, fds++) {
 		if (fds->revents) {
@@ -1135,11 +1138,14 @@ repeat:
 		}
 		__put_user(fds->revents, &ufds->revents);
 	}
+	retval = fdcount;
+out:
+	free_wait(&wait_table);
+	free_page((unsigned long) entry);
 	kfree(fds1);
 	current->timeout = 0;
 	current->state = TASK_RUNNING;
-	retval = fdcount;
-out:
+out_no_free:
 	unlock_kernel();
 	return retval;
 }
