@@ -1,4 +1,4 @@
-/* $Id: sys_sparc32.c,v 1.33 1997-06-20 11:54:29 davem Exp $
+/* $Id: sys_sparc32.c,v 1.34 1997-06-21 18:32:26 davem Exp $
  * sys_sparc32.c: Conversion between 32bit and 64bit native syscalls.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -2571,7 +2571,7 @@ asmlinkage int sparc32_sigaction (int signum, u32 action, u32 oldaction)
 		old_sa.sa_mask = (sigset_t32)(p->sa_mask);
 		old_sa.sa_flags = (unsigned)(p->sa_flags);
 		old_sa.sa_restorer = (unsigned)(u64)(p->sa_restorer);
-		if (copy_to_user(A(oldaction), p, sizeof(struct sigaction32)))
+		if (copy_to_user(A(oldaction), &old_sa, sizeof(struct sigaction32)))
 			goto out;	
 	}
 

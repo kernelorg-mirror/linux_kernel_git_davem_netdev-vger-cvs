@@ -1,4 +1,4 @@
-# $Id: Makefile,v 1.8 1997-06-21 16:30:21 davem Exp $
+# $Id: Makefile,v 1.9 1997-06-21 18:32:33 davem Exp $
 # Makefile for Sparc library files..
 #
 
@@ -26,9 +26,6 @@ copy_to_user.o: copy_to_user.S
 
 copy_from_user.o: copy_from_user.S
 	$(CC) -D__ASSEMBLY__ -ansi -c -o copy_from_user.o copy_from_user.S
-
-memcpy.o: memcpy.S
-	$(CC) -D__ASSEMBLY__ -ansi -c -o memcpy.o memcpy.S
 
 strlen.o: strlen.S
 	$(CC) -D__ASSEMBLY__ -ansi -c -o strlen.o strlen.S
