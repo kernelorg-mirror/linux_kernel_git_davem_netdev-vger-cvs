@@ -1,4 +1,4 @@
-/* $Id: sparc_ksyms.c,v 1.4 1996-06-03 13:15:15 ecd Exp $
+/* $Id: sparc_ksyms.c,v 1.5 1996-06-07 02:57:57 ecd Exp $
  * arch/sparc/kernel/ksyms.c: Sparc specific ksyms support.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -41,11 +41,13 @@ static struct symbol_table arch_symbol_table = {
 
 	/* used by various drivers */
 	X(sparc_cpu_model),
+	X(active_ds),
+#ifdef __SMP__
 	X(kernel_flag),
 	X(kernel_counter),
-	X(active_ds),
 	X(active_kernel_processor),
 	X(syscall_count),
+#endif
 
 	X(udelay),
 	X(auxio_register),
