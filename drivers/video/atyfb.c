@@ -1819,16 +1819,25 @@ __initfunc(void atyfb_of_init(struct device_node *dp))
     struct fb_info_aty *info;
 
     for (; dp; dp = dp->next) {
-	if (dp->n_addrs != 1 && dp->n_addrs != 3)
-	    printk("Warning: expecting 1 or 3 addresses for ATY (got %d)",
-		   dp->n_addrs);
+	switch (dp->n_addrs) {
+	    case 1:
+	    case 3:
+		addr = dp->addrs[0].address;
+		break;
+	    case 4:
+		addr = dp->addrs[1].address;
+		break;
+	    default:
+		printk("Warning: expecting 1, 3 or 4 addresses for ATY (got "
+		       "%d)", dp->n_addrs);
+		continue;
+	}
 
 	info = kmalloc(sizeof(struct fb_info_aty), GFP_ATOMIC);
 
-	info->ati_regbase = (unsigned long)ioremap(0x7ff000+
-						   dp->addrs[0].address,
+	info->ati_regbase = (unsigned long)ioremap(0x7ff000+addr,
 						   0x1000)+0xc00;
-	info->ati_regbase_phys = 0x7ff000+dp->addrs[0].address;
+	info->ati_regbase_phys = 0x7ff000+addr;
 	info->ati_regbase = (unsigned long)ioremap(info->ati_regbase_phys,
 						   0x1000);
 	info->ati_regbase_phys += 0xc00;
@@ -1842,13 +1851,13 @@ __initfunc(void atyfb_of_init(struct device_node *dp))
 		pcibios_write_config_word(bus, devfn, PCI_COMMAND, cmd);
 	    }
 	}
-	/* Map in frame buffer */
-	addr = dp->addrs[0].address;
 
 #ifdef __BIG_ENDIAN
 	/* Use the big-endian aperture */
 	addr += 0x800000;
 #endif
+
+	/* Map in frame buffer */
 	info->frame_buffer_phys = addr;
 	info->frame_buffer = (unsigned long)ioremap(addr, 0x800000);
 
