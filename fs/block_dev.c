@@ -440,7 +440,7 @@ int get_blkdev_list(char * p)
 */
 struct file_operations * get_blkfops(unsigned int major)
 {
-	const struct file_operations *ret = NULL;
+	struct file_operations *ret = NULL;
 
 	/* major 0 is used for non-device mounts */
 	if (major && major < MAX_BLKDEV) {
