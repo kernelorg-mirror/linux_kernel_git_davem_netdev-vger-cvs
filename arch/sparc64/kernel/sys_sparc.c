@@ -1,4 +1,4 @@
-/* $Id: sys_sparc.c,v 1.14 1998-05-01 09:32:33 davem Exp $
+/* $Id: sys_sparc.c,v 1.15 1998-05-06 11:39:02 jj Exp $
  * linux/arch/sparc64/kernel/sys_sparc.c
  *
  * This file contains various random system calls that
@@ -243,7 +243,7 @@ extern void check_pending(int signum);
 
 asmlinkage int sys_getdomainname(char *name, int len)
 {
-        int nlen = strlen(system_utsname.domainname);
+        int nlen = strlen(system_utsname.domainname) + 1;
 
         if (nlen < len)
                 len = nlen;

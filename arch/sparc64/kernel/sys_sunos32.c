@@ -1,4 +1,4 @@
-/* $Id: sys_sunos32.c,v 1.12 1998-05-01 09:32:38 davem Exp $
+/* $Id: sys_sunos32.c,v 1.13 1998-05-06 11:39:03 jj Exp $
  * sys_sunos32.c: SunOS binary compatability layer on sparc64.
  *
  * Copyright (C) 1995, 1996, 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -519,26 +519,6 @@ out_putf:
 out:
 	unlock_kernel();
 	return error;
-}
-
-asmlinkage int sunos_getdomainname(u32 u_name, int len)
-{
-        int nlen = strlen(system_utsname.domainname);
-	int ret = -EFAULT;
-	char *name = (char *)A(u_name);
-
-	lock_kernel();
-        if (nlen < len)
-                len = nlen;
-
-	if(len > __NEW_UTS_LEN)
-		goto out;
-	if(copy_to_user(name, system_utsname.domainname, len))
-		goto out;
-	ret = 0;
-out:
-	unlock_kernel();
-	return ret;
 }
 
 struct sunos_utsname {

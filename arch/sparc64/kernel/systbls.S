@@ -1,4 +1,4 @@
-/* $Id: systbls.S,v 1.42 1998-04-14 13:49:52 jj Exp $
+/* $Id: systbls.S,v 1.43 1998-05-06 11:39:04 jj Exp $
  * systbls.S: System call entry point tables for OS compatibility.
  *            The native Linux system call table lives here also.
  *
@@ -189,7 +189,7 @@ sunos_sys_table:
 	.word sys_poll, sunos_nosys, sunos_nosys
 	.word sunos_getdirentries, sys32_statfs, sys32_fstatfs
 	.word sys_umount, sunos_nosys, sunos_nosys
-	.word sunos_getdomainname, sys_setdomainname
+	.word sys_getdomainname, sys_setdomainname
 	.word sunos_nosys, sys32_quotactl, sunos_nosys
 	.word sunos_mount, sys_ustat, sunos_semsys
 	.word sunos_nosys, sunos_shmsys, sunos_audit

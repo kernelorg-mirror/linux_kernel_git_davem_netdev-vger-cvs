@@ -1,4 +1,4 @@
-/* $Id: sys_sunos.c,v 1.88 1998-05-01 23:44:04 zaitcev Exp $
+/* $Id: sys_sunos.c,v 1.89 1998-05-06 11:38:58 jj Exp $
  * sys_sunos.c: SunOS specific syscall compatibility support.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -565,25 +565,6 @@ out_putf:
 out:
 	unlock_kernel();
 	return error;
-}
-
-asmlinkage int sunos_getdomainname(char *name, int len)
-{
-        int nlen = strlen(system_utsname.domainname);
-	int ret = -EFAULT;
-
-	lock_kernel();
-        if (nlen < len)
-                len = nlen;
-
-	if(len > __NEW_UTS_LEN)
-		goto out;
-	if(copy_to_user(name, system_utsname.domainname, len))
-		goto out;
-	ret = 0;
-out:
-	unlock_kernel();
-	return ret;
 }
 
 struct sunos_utsname {
