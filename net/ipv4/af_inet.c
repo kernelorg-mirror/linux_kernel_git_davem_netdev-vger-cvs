@@ -5,7 +5,7 @@
  *
  *		PF_INET protocol family socket handler.
  *
- * Version:	$Id: af_inet.c,v 1.127 2000-12-22 19:51:50 davem Exp $
+ * Version:	$Id: af_inet.c,v 1.128 2001-02-23 06:32:11 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -354,6 +354,8 @@ static int inet_create(struct socket *sock, int protocol)
 		sk->protinfo.af_inet.pmtudisc = IP_PMTUDISC_DONT;
 	else
 		sk->protinfo.af_inet.pmtudisc = IP_PMTUDISC_WANT;
+
+	sk->protinfo.af_inet.id = 0;
 
 	sock_init_data(sock,sk);
 
