@@ -516,7 +516,7 @@ static inline struct sun4c_mmu_entry *sun4c_user_strategy(void)
 			ctx = i;
 		}
 	}
-	sun4c_demap_one(rp, ctx);
+	sun4c_demap_context(rp, ctx);
 	return sun4c_ufree_ring.ringhd.next;
 }
 
