@@ -1,4 +1,4 @@
-/* $Id: openpromfs.c,v 1.7 1996-11-22 11:57:09 ecd Exp $
+/* $Id: openpromfs.c,v 1.8 1996-12-02 16:04:42 ecd Exp $
  * openpromfs.c: /proc/openprom handling routines
  *
  * Copyright (C) 1996 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -54,25 +54,32 @@ static struct openpromfs_dev **devices;
 #define NODE2INO(node) (node + PROC_OPENPROM_FIRST)
 #define NODEP2INO(no) (no + PROC_OPENPROM_FIRST + last_node)
 
-static int openpromfs_create (struct inode *, const char *, int, int, struct inode **);
+static int openpromfs_create (struct inode *, const char *, int, int,
+			      struct inode **);
 static int openpromfs_readdir(struct inode *, struct file *, void *, filldir_t);
-static int openpromfs_lookup(struct inode *, const char *, int, struct inode **);
+static int openpromfs_lookup(struct inode *, const char *, int,
+			     struct inode **);
 static int openpromfs_unlink (struct inode *, const char *, int);
 
-static long nodenum_read(struct inode *inode, struct file *file, char *buf, unsigned long count)
+static long nodenum_read(struct inode *inode, struct file *file,
+			 char *buf, unsigned long count)
 {
 	char buffer[10];
 	
-	if (count < 0 || !inode->u.generic_ip) return -EINVAL;
+	if (count < 0 || !inode->u.generic_ip)
+		return -EINVAL;
 	sprintf (buffer, "%8.8x\n", (u32)(inode->u.generic_ip));
-	if (file->f_pos >= 9) return 0;
-	if (count > 9 - file->f_pos) count = 9 - file->f_pos;
+	if (file->f_pos >= 9)
+		return 0;
+	if (count > 9 - file->f_pos)
+		count = 9 - file->f_pos;
 	copy_to_user(buf, buffer + file->f_pos, count);
 	file->f_pos += count;
 	return count;
 }
 
-static long property_read(struct inode *inode, struct file *filp, char *buf, unsigned long count)
+static long property_read(struct inode *inode, struct file *filp,
+			  char *buf, unsigned long count)
 {
 	int i, j, k;
 	u32 node;
@@ -80,7 +87,7 @@ static long property_read(struct inode *inode, struct file *filp, char *buf, uns
 	u32 *q;
 	openprom_property *op;
 	
-	if (!inode->u.generic_ip || filp->f_pos >= 0xffffff)
+	if (filp->f_pos >= 0xffffff)
 		return -EINVAL;
 	if (!filp->private_data) {
 		node = nodes[(u16)((uint)inode->u.generic_ip)].node;
@@ -91,7 +98,10 @@ static long property_read(struct inode *inode, struct file *filp, char *buf, uns
 			else
 				p = alias_names [i];
 		} else
-			for (p = prom_firstprop (node); i && p && *p; p = prom_nextprop (node, p), i--);
+			for (p = prom_firstprop (node);
+			     i && p && *p;
+			     p = prom_nextprop (node, p), i--)
+				/* nothing */ ;
 		if (!p || !*p)
 			return -EIO;
 		i = prom_getproplen (node, p);
@@ -103,15 +113,19 @@ static long property_read(struct inode *inode, struct file *filp, char *buf, uns
 		}
 		k = i;
 		if (i < 64) i = 64;
-		filp->private_data = kmalloc (sizeof (openprom_property) + (j = strlen (p)) + 2 * i, GFP_KERNEL);
-		if (!filp->private_data) return -ENOMEM;
+		filp->private_data = kmalloc (sizeof (openprom_property)
+					      + (j = strlen (p)) + 2 * i,
+					      GFP_KERNEL);
+		if (!filp->private_data)
+			return -ENOMEM;
 		op = (openprom_property *)filp->private_data;
 		op->flag = 0;
 		op->alloclen = 2 * i;
 		strcpy (op->name, p);
 		op->value = (char *)(((unsigned long)(op->name + j + 4)) & ~3);
 		op->len = k;
-		if (k && prom_getproperty (node, p, op->value, i) < 0) return -EIO;
+		if (k && prom_getproperty (node, p, op->value, i) < 0)
+			return -EIO;
 		op->value [k] = 0;
 		if (k) {
 			for (p = op->value; *p >= ' ' && *p <= '~'; p++);
@@ -124,7 +138,8 @@ static long property_read(struct inode *inode, struct file *filp, char *buf, uns
 			} else if (!(k & 3))
 				op->flag |= OPP_BINARY;
 			else {
-				printk ("/proc/openprom: Strange property size %d\n", i);
+				printk ("/proc/openprom: Strange property "
+					"size %d\n", i);
 				return -EIO;
 			}
 		}
@@ -149,7 +164,8 @@ static long property_read(struct inode *inode, struct file *filp, char *buf, uns
 		else
 			j = count;
 		if (j >= 0) {
-			copy_to_user(buf + k - filp->f_pos, op->value + k - 1, j);
+			copy_to_user(buf + k - filp->f_pos,
+				     op->value + k - 1, j);
 			count -= j;
 			k += j;
 		}
@@ -176,7 +192,8 @@ static long property_read(struct inode *inode, struct file *filp, char *buf, uns
 			for (q = first; q <= last; q++) {
 				sprintf (buffer, "%08x.", *q);
 				if (q == first) {
-					memcpy (buf, buffer + first_off, 9 - first_off);
+					memcpy (buf, buffer + first_off,
+						9 - first_off);
 					buf += 9 - first_off;
 				} else if (q == last) {
 					memcpy (buf, buffer, last_cnt);
@@ -196,7 +213,8 @@ static long property_read(struct inode *inode, struct file *filp, char *buf, uns
 	return count;
 }
 
-static long property_write(struct inode *inode, struct file *filp, const char *buf, unsigned long count)
+static long property_write(struct inode *inode, struct file *filp,
+			   const char *buf, unsigned long count)
 {
 	int i, j, k;
 	char *p;
@@ -204,11 +222,12 @@ static long property_write(struct inode *inode, struct file *filp, const char *b
 	void *b;
 	openprom_property *op;
 	
-	if (!inode->u.generic_ip || filp->f_pos >= 0xffffff)
+	if (filp->f_pos >= 0xffffff)
 		return -EINVAL;
 	if (!filp->private_data) {
 		i = property_read (inode, filp, NULL, 0);
-		if (i) return i;
+		if (i)
+			return i;
 	}
 	k = filp->f_pos;
 	op = (openprom_property *)filp->private_data;
@@ -251,11 +270,16 @@ static long property_write(struct inode *inode, struct file *filp, const char *b
 		tmp [8] = 0;
 		i = ((count + k + 8) / 9) << 2;
 		if (op->alloclen <= i) {
-			b = kmalloc (sizeof (openprom_property) + 2*i, GFP_KERNEL);
-			if (!b) return -ENOMEM;
-			memcpy (b, filp->private_data, sizeof (openprom_property) + strlen (op->name) + op->alloclen);
-			memset (((char *)b) + sizeof (openprom_property) + strlen (op->name) + op->alloclen, 
-				0, 2*i - op->alloclen);
+			b = kmalloc (sizeof (openprom_property) + 2 * i,
+				     GFP_KERNEL);
+			if (!b)
+				return -ENOMEM;
+			memcpy (b, filp->private_data,
+				sizeof (openprom_property)
+				+ strlen (op->name) + op->alloclen);
+			memset (((char *)b) + sizeof (openprom_property)
+				+ strlen (op->name) + op->alloclen, 
+				0, 2 * i - op->alloclen);
 			op = (openprom_property *)b;
 			op->alloclen = 2*i;
 			b = filp->private_data;
@@ -268,7 +292,8 @@ static long property_write(struct inode *inode, struct file *filp, const char *b
 		last_cnt = (k + count) % 9;
 		if (first + 1 == last) {
 			memset (tmp, '0', 8);
-			memcpy (tmp + first_off, buf, (count + first_off > 8) ? 8 - first_off : count);
+			memcpy (tmp + first_off, buf, (count + first_off > 8) ?
+						      8 - first_off : count);
 			mask = 0xffffffff;
 			mask2 = 0xffffffff;
 			for (j = 0; j < first_off; j++)
@@ -287,15 +312,17 @@ static long property_write(struct inode *inode, struct file *filp, const char *b
 				if (q == first) {
 					if (first_off < 8) {
 						memset (tmp, '0', 8);
-						memcpy (tmp + first_off, buf, 8 - first_off);
+						memcpy (tmp + first_off, buf,
+							8 - first_off);
 						mask = 0xffffffff;
 						for (j = 0; j < first_off; j++)
 							mask >>= 1;
 						*q &= ~mask;
-						*q |= simple_strtoul (tmp, 0, 16);
+						*q |= simple_strtoul (tmp,0,16);
 					}
 					buf += 9;
-				} else if (q == last - 1 && last_cnt && last_cnt < 8) {
+				} else if ((q == last - 1) && last_cnt
+					   && (last_cnt < 8)) {
 					memset (tmp, '0', 8);
 					memcpy (tmp, buf, last_cnt);
 					mask = 0xffffffff;
@@ -339,10 +366,15 @@ write_try_string:
 		}
 		op->flag |= OPP_STRING;
 		if (op->alloclen <= count + filp->f_pos) {
-			b = kmalloc (sizeof (openprom_property) + 2*(count + filp->f_pos), GFP_KERNEL);
-			if (!b) return -ENOMEM;
-			memcpy (b, filp->private_data, sizeof (openprom_property) + strlen (op->name) + op->alloclen);
-			memset (((char *)b) + sizeof (openprom_property) + strlen (op->name) + op->alloclen, 
+			b = kmalloc (sizeof (openprom_property)
+				     + 2 * (count + filp->f_pos), GFP_KERNEL);
+			if (!b)
+				return -ENOMEM;
+			memcpy (b, filp->private_data,
+				sizeof (openprom_property)
+				+ strlen (op->name) + op->alloclen);
+			memset (((char *)b) + sizeof (openprom_property)
+				+ strlen (op->name) + op->alloclen, 
 				0, 2*(count - filp->f_pos) - op->alloclen);
 			op = (openprom_property *)b;
 			op->alloclen = 2*(count + filp->f_pos);
@@ -361,7 +393,8 @@ write_try_string:
 		if (i < count) {
 			op->len = p - op->value;
 			filp->f_pos += i + 1;
-			if (p > op->value && (op->flag & OPP_QUOTED) && *(p - 1) == '\'')
+			if ((p > op->value) && (op->flag & OPP_QUOTED)
+			    && (*(p - 1) == '\''))
 				op->len--;
 		} else {
 			if (p - op->value > op->len)
@@ -379,40 +412,47 @@ void property_release (struct inode *inode, struct file *filp)
 	int error;
 	u32 node;
 	
-	if (!op) return;
-	if (inode->u.generic_ip) {
-		node = nodes[(u16)((uint)inode->u.generic_ip)].node;
-		if ((u16)((uint)inode->u.generic_ip) == aliases) {
-			if ((op->flag & OPP_DIRTY) && (op->flag & OPP_STRING)) {
-				char *p = op->name;
-				int i = (op->value - op->name) - strlen (op->name) - 1;
-				op->value [op->len] = 0;
-				*(op->value - 1) = ' ';
-				if (i) {
-					for (p = op->value - i - 2; p >= op->name; p--)
-						p[i] = *p;
-					p = op->name + i;
-				}
-				memcpy (p - 8, "nvalias ", 8);
-				prom_feval (p - 8);
+	if (!op)
+		return;
+	node = nodes[(u16)((uint)inode->u.generic_ip)].node;
+	if ((u16)((uint)inode->u.generic_ip) == aliases) {
+		if ((op->flag & OPP_DIRTY) && (op->flag & OPP_STRING)) {
+			char *p = op->name;
+			int i = (op->value - op->name) - strlen (op->name) - 1;
+			op->value [op->len] = 0;
+			*(op->value - 1) = ' ';
+			if (i) {
+				for (p = op->value - i - 2; p >= op->name; p--)
+					p[i] = *p;
+				p = op->name + i;
 			}
-		} else if (op->flag & OPP_DIRTY) {
-			if (op->flag & OPP_STRING) {
-				op->value [op->len] = 0;
-				save_and_cli (flags);
-				error = prom_setprop (node, op->name, op->value, op->len + 1);
-				restore_flags (flags);
-				if (error <= 0)
-					printk (KERN_WARNING "/proc/openprom: Couldn't write property %s\n", op->name);
-			} else if ((op->flag & OPP_BINARY) || !op->len) {
-				save_and_cli (flags);
-				error = prom_setprop (node, op->name, op->value, op->len);
-				restore_flags (flags);
-				if (error <= 0)
-					printk (KERN_WARNING "/proc/openprom: Couldn't write property %s\n", op->name);
-			} else {
-				printk (KERN_WARNING "/proc/openprom: Unknown property type of %s\n", op->name);
-			}
+			memcpy (p - 8, "nvalias ", 8);
+			prom_feval (p - 8);
+		}
+	} else if (op->flag & OPP_DIRTY) {
+		if (op->flag & OPP_STRING) {
+			op->value [op->len] = 0;
+			save_and_cli (flags);
+			error = prom_setprop (node, op->name,
+					      op->value, op->len + 1);
+			restore_flags (flags);
+			if (error <= 0)
+				printk (KERN_WARNING "/proc/openprom: "
+					"Couldn't write property %s\n",
+					op->name);
+		} else if ((op->flag & OPP_BINARY) || !op->len) {
+			save_and_cli (flags);
+			error = prom_setprop (node, op->name,
+					      op->value, op->len);
+			restore_flags (flags);
+			if (error <= 0)
+				printk (KERN_WARNING "/proc/openprom: "
+					"Couldn't write property %s\n",
+					op->name);
+		} else {
+			printk (KERN_WARNING "/proc/openprom: "
+				"Unknown property type of %s\n",
+				op->name);
 		}
 	}
 	kfree (filp->private_data);
@@ -529,12 +569,15 @@ static int lookup_children(u16 n, const char * name, int len)
 			char *p;
 			
 			while (node != 0xffff) {
-				if (prom_getname (nodes[node].node, buffer, 128) >= 0) {
+				if (prom_getname (nodes[node].node,
+						  buffer, 128) >= 0) {
 					i = strlen (buffer);
-					if (len == i && !strncmp (buffer, name, len))
+					if ((len == i)
+					    && !strncmp (buffer, name, len))
 						return NODE2INO(node);
 					p = strchr (buffer, '@');
-					if (p && len == p - buffer && !strncmp (buffer, name, len))
+					if (p && (len == p - buffer)
+					    && !strncmp (buffer, name, len))
 						return NODE2INO(node);
 				}
 				node = nodes[node].next;
@@ -572,12 +615,16 @@ static int openpromfs_lookup(struct inode * dir, const char * name, int len,
 	*result = dir;
 	if (!len) return 0;
 	if (name [0] == '.') {
-		if (len == 1) return 0;
+		if (len == 1)
+			return 0;
 		if (name [1] == '.' && len == 2) {
 			if (dir->i_ino == PROC_OPENPROM) {
-				inode = proc_get_inode (dir->i_sb, PROC_ROOT_INO, &proc_root);
+				inode = proc_get_inode (dir->i_sb,
+							PROC_ROOT_INO,
+							&proc_root);
 				iput(dir);
-				if (!inode) return -EINVAL;
+				if (!inode)
+					return -EINVAL;
 				*result = inode;
 				return 0;
 			}
@@ -599,7 +646,8 @@ static int openpromfs_lookup(struct inode * dir, const char * name, int len,
 					break;
 				}
 				p = strchr (buffer, '@');
-				if (p && len == p - buffer && !strncmp (buffer, name, len)) {
+				if (p && (len == p - buffer)
+				    && !strncmp (buffer, name, len)) {
 					ino = NODE2INO(node);
 					type = OPFSL_DIR;
 					break;
@@ -613,9 +661,12 @@ static int openpromfs_lookup(struct inode * dir, const char * name, int len,
 	if (!ino) {
 		int j = NODEP2INO(NODE(dir->i_ino).first_prop);
 		if (dirnode != aliases) {
-			for (p = prom_firstprop (n); p && *p; p = prom_nextprop (n, p)) {
+			for (p = prom_firstprop (n);
+			     p && *p;
+			     p = prom_nextprop (n, p)) {
 				j++;
-				if (len == strlen (p) && !strncmp (p, name, len)) {
+				if ((len == strlen (p))
+				    && !strncmp (p, name, len)) {
 					ino = j;
 					type = OPFSL_PROPERTY;
 					break;
@@ -625,8 +676,9 @@ static int openpromfs_lookup(struct inode * dir, const char * name, int len,
 			int k;
 			for (k = 0; k < aliases_nodes; k++) {
 				j++;
-				if (alias_names [k] && len == strlen (alias_names [k]) && 
-					!strncmp (alias_names [k], name, len)) {
+				if (alias_names [k]
+				    && (len == strlen (alias_names [k]))
+				    && !strncmp (alias_names [k], name, len)) {
 					ino = j;
 					type = OPFSL_PROPERTY;
 					break;
@@ -636,7 +688,8 @@ static int openpromfs_lookup(struct inode * dir, const char * name, int len,
 	}
 	if (!ino) {
 		for (d = *devices; d; d = d->next)
-			if (d->node == n && strlen (d->name) == len && !strncmp (d->name, name, len)) {
+			if ((d->node == n) && (strlen (d->name) == len)
+			    && !strncmp (d->name, name, len)) {
 				ino = d->inode;
 				type = OPFSL_DEVICE;
 				break;
@@ -653,7 +706,8 @@ static int openpromfs_lookup(struct inode * dir, const char * name, int len,
 	}
 	inode = proc_get_inode (dir->i_sb, ino, 0);
 	iput(dir);
-	if (!inode) return -EINVAL;
+	if (!inode)
+		return -EINVAL;
 	switch (type) {
 	case OPFSL_DIR:
 		inode->i_mode = S_IFDIR | S_IRUGO | S_IXUGO;
@@ -671,7 +725,8 @@ static int openpromfs_lookup(struct inode * dir, const char * name, int len,
 		inode->u.generic_ip = (void *)(n);
 		break;
 	case OPFSL_PROPERTY:
-		if (dirnode == options && len == 17 && !strncmp (name, "security-password", 17))
+		if ((dirnode == options) && (len == 17)
+		    && !strncmp (name, "security-password", 17))
 			inode->i_mode = S_IFREG | S_IRUSR | S_IWUSR;
 		else {
 			inode->i_mode = S_IFREG | S_IRUGO;
@@ -682,7 +737,8 @@ static int openpromfs_lookup(struct inode * dir, const char * name, int len,
 		}
 		inode->i_op = &openpromfs_prop_inode_ops;
 		inode->i_nlink = 1;
-		if (inode->i_size < 0) inode->i_size = 0;
+		if (inode->i_size < 0)
+			inode->i_size = 0;
 		inode->u.generic_ip = (void *)(((u16)dirnode) | 
 			(((u16)(ino - NODEP2INO(NODE(dir->i_ino).first_prop) - 1)) << 16));
 		break;
@@ -733,15 +789,18 @@ static int openpromfs_readdir(struct inode * inode, struct file * filp,
 			i--;
 		}
 		while (node != 0xffff) {
-			if (prom_getname (nodes[node].node, buffer, 128) < 0) return 0;
-			if (filldir(dirent, buffer, strlen(buffer), filp->f_pos, 
-				NODE2INO(node)) < 0) return 0;
+			if (prom_getname (nodes[node].node, buffer, 128) < 0)
+				return 0;
+			if (filldir(dirent, buffer, strlen(buffer),
+				    filp->f_pos, NODE2INO(node)) < 0)
+				return 0;
 			filp->f_pos++;
 			node = nodes[node].next;
 		}
 		j = NODEP2INO(NODE(ino).first_prop);
 		if (!i) {
-			if (filldir(dirent, ".node", 5, filp->f_pos, j) < 0) return 0;
+			if (filldir(dirent, ".node", 5, filp->f_pos, j) < 0)
+				return 0;
 			filp->f_pos++;
 		} else
 			i--;
@@ -756,11 +815,15 @@ static int openpromfs_readdir(struct inode * inode, struct file * filp,
 				}
 			}
 		} else {
-			for (p = prom_firstprop (n); p && *p; p = prom_nextprop (n, p)) {
+			for (p = prom_firstprop (n);
+			     p && *p;
+			     p = prom_nextprop (n, p)) {
 				j++;
 				if (i) i--;
 				else {
-					if (filldir(dirent, p, strlen(p), filp->f_pos, j) < 0) return 0;
+					if (filldir(dirent, p, strlen(p),
+						    filp->f_pos, j) < 0)
+						return 0;
 					filp->f_pos++;
 				}
 			}
@@ -769,7 +832,10 @@ static int openpromfs_readdir(struct inode * inode, struct file * filp,
 			if (d->node == n) {
 				if (i) i--;
 				else {
-					if (filldir(dirent, d->name, strlen(d->name), filp->f_pos, d->inode) < 0) return 0;
+					if (filldir(dirent, d->name,
+						    strlen(d->name),
+						    filp->f_pos, d->inode) < 0)
+						return 0;
 					filp->f_pos++;
 				}
 			}
@@ -803,9 +869,12 @@ static int openpromfs_create (struct inode *dir, const char *name, int len,
 	strncpy (p, name, len);
 	p [len] = 0;
 	alias_names [aliases_nodes++] = p;
-	inode = proc_get_inode (dir->i_sb, NODEP2INO(NODE(dir->i_ino).first_prop) + aliases_nodes, 0);
+	inode = proc_get_inode (dir->i_sb,
+				NODEP2INO(NODE(dir->i_ino).first_prop)
+				+ aliases_nodes, 0);
 	iput (dir);
-	if (!inode) return -EINVAL;
+	if (!inode)
+		return -EINVAL;
 	inode->i_mode = S_IFREG | S_IRUGO | S_IWUSR;
 	inode->i_op = &openpromfs_prop_inode_ops;
 	inode->i_nlink = 1;
@@ -824,7 +893,8 @@ static int openpromfs_unlink (struct inode *dir, const char *name, int len)
 	if (!dir)
 		return -ENOENT;
 	for (i = 0; i < aliases_nodes; i++)
-		if (strlen (alias_names [i]) == len && !strncmp (name, alias_names[i], len)) {
+		if ((strlen (alias_names [i]) == len)
+		    && !strncmp (name, alias_names[i], len)) {
 			char buffer[512];
 			
 			p = alias_names [i];
@@ -842,12 +912,16 @@ static int openpromfs_unlink (struct inode *dir, const char *name, int len)
 /* {{{ init section */
 static int check_space (u16 n)
 {
-	if (alloced * PAGE_SIZE < (n + 2) * sizeof (openpromfs_node)) {
-		unsigned long pages = __get_free_pages (GFP_KERNEL, alloced + 1, 0);
-		
-		if (!pages) return -1;
+	unsigned long pages;
+
+	if ((1 << alloced) * PAGE_SIZE < (n + 2) * sizeof(openpromfs_node)) {
+		pages = __get_free_pages (GFP_KERNEL, alloced + 1, 0);
+		if (!pages)
+			return -1;
+
 		if (nodes) {
-			memcpy ((char *)pages, (char *)nodes, alloced * PAGE_SIZE);
+			memcpy ((char *)pages, (char *)nodes,
+				(1 << alloced) * PAGE_SIZE);
 			free_pages ((unsigned long)nodes, alloced);
 		}
 		alloced++;
@@ -861,7 +935,8 @@ static u16 get_nodes (u16 parent, u32 node)
 	char *p;
 	u16 n = last_node++, i;
 
-	if (check_space (n) < 0) return 0xffff;
+	if (check_space (n) < 0)
+		return 0xffff;
 	nodes[n].parent = parent;
 	nodes[n].node = node;
 	nodes[n].next = 0xffff;
@@ -880,19 +955,25 @@ static u16 get_nodes (u16 parent, u32 node)
 		}
 	}
 	if (n != aliases)
-		for (p = prom_firstprop (node); p && p != (char *)-1 && *p; p = prom_nextprop (node, p))
+		for (p = prom_firstprop (node);
+		     p && p != (char *)-1 && *p;
+		     p = prom_nextprop (node, p))
 			first_prop++;
 	else {
 		char *q;
-		for (p = prom_firstprop (node); p && p != (char *)-1 && *p; p = prom_nextprop (node, p)) {
+		for (p = prom_firstprop (node);
+		     p && p != (char *)-1 && *p;
+		     p = prom_nextprop (node, p)) {
 			if (aliases_nodes == ALIASES_NNODES)
 				break;
 			for (i = 0; i < aliases_nodes; i++)
 				if (!strcmp (p, alias_names [i]))
 					break;
-			if (i < aliases_nodes) continue;
+			if (i < aliases_nodes)
+				continue;
 			q = kmalloc (strlen (p) + 1, GFP_KERNEL);
-			if (!q) return 0xffff;
+			if (!q)
+				return 0xffff;
 			strcpy (q, p);
 			alias_names [aliases_nodes++] = q;
 		}
@@ -901,17 +982,20 @@ static u16 get_nodes (u16 parent, u32 node)
 	node = prom_getchild (node);
 	if (node) {
 		parent = get_nodes (n, node);
-		if (parent == 0xffff) return 0xffff;
+		if (parent == 0xffff)
+			return 0xffff;
 		nodes[n].child = parent;
 		while ((node = prom_getsibling (node)) != 0) {
 			i = get_nodes (n, node);
-			if (i == 0xffff) return 0xffff;
+			if (i == 0xffff)
+				return 0xffff;
 			nodes[parent].next = i;
 			parent = i;
 		}
 	}
 	return n;
 }
+
 
 #ifdef MODULE
 void openpromfs_use (struct inode *inode, int inc)
@@ -920,6 +1004,7 @@ void openpromfs_use (struct inode *inode, int inc)
 	static int dec_first = 1;
 #ifdef OPENPROM_DEBUGGING
 	static int usec = 0;
+
 	if (inc) {
 		if (inode->i_count == 1)
 			usec++;
@@ -933,7 +1018,8 @@ void openpromfs_use (struct inode *inode, int inc)
 		if (!dec_first)
 			usec--;
 	}
-	printk (KERN_DEBUG "openpromfs_use: %d %d %d %d\n", inode->i_ino, inc, usec, inode->i_count);
+	printk ("openpromfs_use: %d %d %d %d\n",
+		inode->i_ino, inc, usec, inode->i_count);
 #else
 	if (inc) {
 		if (inode->i_count == 1)
@@ -966,12 +1052,18 @@ int init_module (void)
 {
 	if (!romvec->pv_romvers)
 		return RET(ENODEV);
+	nodes = (openpromfs_node *)__get_free_pages(GFP_KERNEL, 0, 0);
+	if (!nodes) {
+		printk (KERN_WARNING "/proc/openprom: can't get free page\n");
+		return RET(EIO);
+	}
 	if (get_nodes (0xffff, prom_root_node) == 0xffff) {
 		printk (KERN_WARNING "/proc/openprom: couldn't setup tree\n");
 		return RET(EIO);
 	}
 	nodes[last_node].first_prop = first_prop;
-	proc_openprom_iops = proc_openprom_register (openpromfs_readdir, openpromfs_lookup, openpromfs_use, &devices);
+	proc_openprom_iops = proc_openprom_register (openpromfs_readdir,
+				openpromfs_lookup, openpromfs_use, &devices);
 	return RET(0);
 }
 

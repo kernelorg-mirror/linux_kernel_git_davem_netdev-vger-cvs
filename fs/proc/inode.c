@@ -19,13 +19,14 @@
 
 static void proc_put_inode(struct inode *inode)
 {
-	if (inode->i_nlink) {
 #ifdef CONFIG_SUN_OPENPROMFS_MODULE
-		if (inode->i_ino >= PROC_OPENPROM_FIRST && inode->i_ino < PROC_OPENPROM_FIRST + PROC_NOPENPROM && proc_openprom_use)
-			(*proc_openprom_use)(inode, 0);
+	if ((inode->i_ino >= PROC_OPENPROM_FIRST)
+	    && (inode->i_ino < PROC_OPENPROM_FIRST + PROC_NOPENPROM)
+	    && proc_openprom_use)
+		(*proc_openprom_use)(inode, 0);
 #endif	
+	if (inode->i_nlink)
 		return;
-	}
 	inode->i_size = 0;
 }
 
@@ -82,7 +83,9 @@ struct inode * proc_get_inode(struct super_block * s, int ino, struct proc_dir_e
 	struct inode * inode = iget(s, ino);
 	
 #ifdef CONFIG_SUN_OPENPROMFS_MODULE
-	if (ino >= PROC_OPENPROM_FIRST && ino < PROC_OPENPROM_FIRST + PROC_NOPENPROM && proc_openprom_use)
+	if ((inode->i_ino >= PROC_OPENPROM_FIRST)
+	    && (inode->i_ino < PROC_OPENPROM_FIRST + PROC_NOPENPROM)
+	    && proc_openprom_use)
 		(*proc_openprom_use)(inode, 1);
 #endif	
 	if (inode && inode->i_sb == s) {
