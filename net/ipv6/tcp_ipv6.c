@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: tcp_ipv6.c,v 1.8 1997-01-27 01:31:42 davem Exp $
+ *	$Id: tcp_ipv6.c,v 1.9 1997-02-03 00:34:31 davem Exp $
  *
  *	Based on: 
  *	linux/net/ipv4/tcp.c
@@ -905,6 +905,8 @@ int tcp_v6_rcv(struct sk_buff *skb, struct device *dev,
 				/* CHECKSUM_UNNECESSARY */
 		}
 
+		tcp_statistics.TcpInSegs++;
+		
 		sk = inet6_get_sock(&tcpv6_prot, daddr, saddr, 
 				    th->dest, th->source);
 

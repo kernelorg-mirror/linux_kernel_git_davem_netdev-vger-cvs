@@ -7,7 +7,7 @@
  *
  *	Adapted from linux/net/ipv4/af_inet.c
  *
- *	$Id: af_inet6.c,v 1.8 1997-01-26 07:14:56 davem Exp $
+ *	$Id: af_inet6.c,v 1.9 1997-02-03 00:34:30 davem Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -129,6 +129,7 @@ static int inet6_create(struct socket *sock, int protocol)
 	}
 	
 	sock_init_data(sock,sk);
+	sk->zapped=0;
 
 	sk->family = AF_INET6;
 	sk->protocol = protocol;
@@ -779,8 +780,8 @@ void inet6_proto_init(struct net_proto *pro)
 
 	if (sizeof(struct ipv6_options) > sizeof(dummy_skb->cb))
 	{
-		printk(KERN_CRIT "inet6_proto_init: panic\n");
-		return;
+		printk(KERN_CRIT "inet6_proto_init: size fault\n");
+		return -EINVAL;
 	}
 
   	(void) sock_register(&inet6_family_ops);
