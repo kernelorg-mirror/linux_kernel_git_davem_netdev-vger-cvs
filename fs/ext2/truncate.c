@@ -62,7 +62,7 @@ static int ext2_secrm_seed = 152;	/* Random generator base */
 #define TINDIRECT_BLOCK(inode,offset) \
 	(INDIRECT_BLOCK(inode,offset) / (addr_per_block*addr_per_block))
 
-static u32 le32_zero = cpu_to_le32(0);
+static u32 le32_zero = 0;
 
 /*
  * Truncate has the most races in the whole filesystem: coding it is
