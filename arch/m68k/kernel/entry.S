@@ -114,8 +114,7 @@ SYMBOL_NAME_LABEL(ret_from_exception)
 	| kernel stack, otherwise stack overflow can occur during
 	| heavy interupt load
 	andw	#ALLOWINT,%sr
-#error Change this to current->need_resched --DaveM
-	tstl	SYMBOL_NAME(need_resched)
+	tstl	%curptr@(LTASK_NEEDRESCHED)
 	jne	SYMBOL_NAME(reschedule)
 	cmpl	#SYMBOL_NAME(task),%curptr	| task[0] cannot have signals
 	jeq	2f

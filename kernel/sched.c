@@ -33,7 +33,6 @@
 #include <linux/smp.h>
 #include <linux/smp_lock.h>
 #include <linux/init.h>
-#include <linux/config.h>
 
 #include <asm/system.h>
 #include <asm/io.h>
@@ -84,17 +83,10 @@ long time_adjust_step = 0;
 
 unsigned long event = 0;
 
-extern int do_setitimer(int which, struct itimerval *value, struct itimerval *ovalue);
-
-#ifdef CONFIG_PROFILE
+extern int do_setitimer(int, struct itimerval *, struct itimerval *);
 unsigned int * prof_buffer = NULL;
 unsigned long prof_len = 0;
-#ifdef CONFIG_PROFILE_SHIFT
-unsigned long prof_shift = CONFIG_PROFILE_SHIFT;
-#else
-unsigned long prof_shift = 2;
-#endif
-#endif
+unsigned long prof_shift = 0;
 
 extern void mem_use(void);
 
@@ -999,7 +991,7 @@ static void second_overflow(void)
 }
 
 /* in the NTP reference this is called "hardclock()" */
-static inline void update_wall_time_one_tick(void)
+static void update_wall_time_one_tick(void)
 {
 	/*
 	 * Advance the phase, once it gets to one microsecond, then
@@ -1116,7 +1108,7 @@ void update_one_process(struct task_struct *p,
 	do_it_prof(p, ticks);
 }	
 
-static inline void update_process_times(unsigned long ticks, unsigned long system)
+static void update_process_times(unsigned long ticks, unsigned long system)
 {
 /*
  * SMP does this on a per-CPU basis elsewhere

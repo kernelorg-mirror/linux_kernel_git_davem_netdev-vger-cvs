@@ -378,7 +378,6 @@ fpsp_done:
 	beq	Lnotkern
 	rte
 Lnotkern:
-#error Change this to current->need_resched --DaveM
 	tstl	SYMBOL_NAME(need_resched)
 	bne	Lmustsched
 	rte

@@ -36,7 +36,7 @@ static int shm_rss = 0; /* number of shared memory pages that are in memory */
 static int shm_swp = 0; /* number of shared memory pages that are in swap */
 static int max_shmid = 0; /* every used id is <= max_shmid */
 static struct wait_queue *shm_lock = NULL; /* calling findkey() may need to wait */
-struct shmid_ds *shm_segs[SHMMNI];
+static struct shmid_ds *shm_segs[SHMMNI];
 
 static unsigned short shm_seq = 0; /* incremented, for recognizing stale ids */
 
@@ -522,7 +522,7 @@ asmlinkage int sys_shmat (int shmid, char *shmaddr, int shmflg, ulong *raddr)
 	 */
 	len = PAGE_SIZE*shp->shm_npages;
 	err = -EINVAL;
-	if (len > TASK_SIZE  || addr > TASK_SIZE - len)
+	if (addr >= TASK_SIZE || len > TASK_SIZE  || addr > TASK_SIZE - len)
 		goto out;
 	/*
 	 * If shm segment goes below stack, make sure there is some

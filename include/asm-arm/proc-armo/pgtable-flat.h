@@ -97,7 +97,6 @@ extern __inline__ void flush_tlb_mm(struct mm_struct *mm)
  */
 #define VMALLOC_START	0x01a00000
 #define VMALLOC_VMADDR(x) ((unsigned long)(x))
-#error You need to define VMALLOC_END --DaveM
 
 #define _PAGE_PRESENT   0x001
 #define _PAGE_RW        0x002

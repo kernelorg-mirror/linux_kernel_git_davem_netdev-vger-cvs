@@ -136,8 +136,6 @@ struct inode_operations proc_kcore_inode_operations = {
 	&proc_kcore_operations, 
 };
 
-#ifdef CONFIG_PROFILE
-
 /*
  * This function accesses profiling information. The returned data is
  * binary: the sampling step and the actual contents of the profile
@@ -205,8 +203,6 @@ static struct file_operations proc_profile_operations = {
 struct inode_operations proc_profile_inode_operations = {
 	&proc_profile_operations, 
 };
-
-#endif /* CONFIG_PROFILE */
 
 
 static int get_loadavg(char * buffer)

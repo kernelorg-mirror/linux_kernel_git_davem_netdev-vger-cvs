@@ -201,7 +201,6 @@ SYMBOL_NAME_STR(IRQ) #nr "_interrupt:\n\t" \
  */
 static inline void x86_do_profile (unsigned long eip)
 {
-#ifdef CONFIG_PROFILE
 	if (prof_buffer && current->pid) {
 		extern int _stext;
 		eip -= (unsigned long) &_stext;
@@ -215,7 +214,6 @@ static inline void x86_do_profile (unsigned long eip)
 			eip = prof_len-1;
 		atomic_inc((atomic_t *)&prof_buffer[eip]);
 	}
-#endif
 }
 
 #endif

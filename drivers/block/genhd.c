@@ -838,7 +838,6 @@ static int mac_partition(struct gendisk *hd, kdev_t dev, unsigned long fsec)
 		if (first_bootable
 		    && (be32_to_cpu(part->status) & MAC_STATUS_BOOTABLE)
 		    && strcasecmp(part->processor, "powerpc") == 0) {
-			extern note_bootable_part(kdev_t, int);
 			note_bootable_part(dev, blk);
 			first_bootable = 0;
 		}

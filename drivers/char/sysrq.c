@@ -1,6 +1,6 @@
 /* -*- linux-c -*-
  *
- *	$Id: sysrq.c,v 1.12 1998/07/10 17:51:12 mj Exp $
+ *	$Id: sysrq.c,v 1.13 1998/07/30 11:30:00 davem Exp $
  *
  *	Linux Magic System Request Key Hacks
  *
@@ -9,7 +9,6 @@
  */
 
 #include <linux/config.h>
-#include <linux/module.h>
 #include <linux/sched.h>
 #include <linux/interrupt.h>
 #include <linux/mm.h>
@@ -33,10 +32,6 @@ extern void wakeup_bdflush(int);
 extern void reset_vc(unsigned int);
 extern int console_loglevel;
 extern struct vfsmount *vfsmntlist;
-
-/* The serial code can be modularized, and wants to call handle_sysrq.  */
-
-EXPORT_SYMBOL(handle_sysrq);
 
 /* Send a signal to all user processes */
 
@@ -75,14 +70,12 @@ void handle_sysrq(int key, struct pt_regs *pt_regs,
 			printk("Keyboard mode set to XLATE\n");
 		}
 		break;
-#ifdef CONFIG_VT
 	case 'k':					    /* K -- SAK */
 		printk("SAK\n");
 		if (tty)
 			do_SAK(tty);
 		reset_vc(fg_console);
 		break;
-#endif
 	case 'b':					    /* B -- boot immediately */
 		printk("Resetting\n");
 		machine_restart(NULL);

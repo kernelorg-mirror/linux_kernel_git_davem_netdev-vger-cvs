@@ -393,10 +393,10 @@ else
 endif                                             
 
 ifeq ($(CONFIG_RADIO_RTRACK),y)
-L_OBJS += radio-rtrack.o
+L_OBJS += radio-aimslab.o
 else
   ifeq ($(CONFIG_RADIO_RTRACK),m)
-  M_OBJS += radio-rtrack.o
+  M_OBJS += radio-aimslab.o
   endif
 endif                                             
 

@@ -234,7 +234,7 @@ static ssize_t nvram_read(struct file * file,
 	unsigned i = *ppos;
 	char *tmp = buf;
 	
-	if(i!=*ppos)
+	if (i != *ppos)
 		return -EINVAL;
 
 	save_flags(flags);
@@ -247,7 +247,7 @@ static ssize_t nvram_read(struct file * file,
 
 	for( ; count-- > 0 && i < NVRAM_BYTES; ++i, ++tmp )
 		put_user( nvram_read_int(i), tmp );
-	file->f_pos = i;
+	*ppos = i;
 
 	restore_flags(flags);
 	return( tmp - buf );
@@ -261,7 +261,7 @@ static ssize_t nvram_write(struct file * file,
 	const char *tmp = buf;
 	char c;
 	
-	if(i!=*ppos)
+	if (i != *ppos)
 		return -EINVAL;
 
 	save_flags(flags);
@@ -277,7 +277,7 @@ static ssize_t nvram_write(struct file * file,
 		nvram_write_int( c, i );
 	}
 	nvram_set_checksum_int();
-	file->f_pos = i;
+	*ppos = i;
 
 	restore_flags(flags);
 	return( tmp - buf );

@@ -9,6 +9,10 @@
 # parent makefile.
 #
 
+SUB_DIRS     :=
+MOD_SUB_DIRS := $(SUB_DIRS)
+ALL_SUB_DIRS := $(SUB_DIRS)
+
 L_TARGET := zorro.a
 
 # Nasty trick as nobody references zorrosyms.o, but we still want it linked.

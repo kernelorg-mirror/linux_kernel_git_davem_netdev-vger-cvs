@@ -40,7 +40,6 @@ enum
 	CTL_FS,			/* Filesystems */
 	CTL_DEBUG,		/* Debugging */
 	CTL_DEV,		/* Devices */
-	CTL_PNP,		/* Plug'n'Play */
 };
 
 
@@ -80,7 +79,7 @@ enum
 	VM_FREEPG,		/* struct: Set free page thresholds */
 	VM_BDFLUSH,		/* struct: Control buffer cache flushing */
 	VM_OVERCOMMIT_MEMORY,	/* Turn off the virtual memory safety limit */
-	VM_BUFFERMEM,		/* struct: Set cache memory thresholds */
+	VM_BUFFERMEM,		/* struct: Set buffer memory thresholds */
 	VM_PAGECACHE,		/* struct: Set cache memory thresholds */
 	VM_PAGERDAEMON,		/* struct: Control kswapd behaviour */
 	VM_PGT_CACHE		/* struct: Set page table cache parameters */

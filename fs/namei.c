@@ -327,11 +327,10 @@ struct dentry * lookup_dentry(const char * name, struct dentry * base, int follo
 	if (*name == '/') {
 		if (base)
 			dput(base);
+		base = dget(current->fs->root);
 		do {
 			name++;
 		} while (*name == '/');
-		__prefix_lookup_dentry(name, follow_link);
-		base = dget(current->fs->root);
 	} else if (!base) {
 		base = dget(current->fs->pwd);
 	}

@@ -1,4 +1,4 @@
-/* $Id: parport_share.c,v 1.24 1998/07/19 17:50:00 davem Exp $
+/* $Id: parport_share.c,v 1.25 1998/07/26 03:03:36 davem Exp $
  * Parallel-port resource manager code.
  * 
  * Authors: David Campbell <campbell@tirian.che.curtin.edu.au>
@@ -38,7 +38,6 @@
 
 static struct parport *portlist = NULL, *portlist_tail = NULL;
 spinlock_t parportlist_lock = SPIN_LOCK_UNLOCKED;
-static int requesting_probe = 0;
 
 void (*parport_probe_hook)(struct parport *port) = NULL;
 
@@ -49,12 +48,7 @@ struct parport *parport_enumerate(void)
 	if (portlist == NULL) {
 		request_module("parport_lowlevel");
 #ifdef CONFIG_PNP_PARPORT_MODULE
-		if (!requesting_probe)
-		{
-			requesting_probe++;
-			request_module("parport_probe");
-			requesting_probe--;
-		}
+		request_module("parport_probe");
 #endif /* CONFIG_PNP_PARPORT_MODULE */
 	}
 #endif /* CONFIG_KMOD */

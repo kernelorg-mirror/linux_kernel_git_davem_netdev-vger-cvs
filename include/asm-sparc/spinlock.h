@@ -67,7 +67,9 @@ typedef struct _spinlock_debug spinlock_t;
 
 #define SPIN_LOCK_UNLOCKED	{ 0, 0 }
 #define spin_lock_init(lp)	do { (lp)->owner_pc = 0; (lp)->lock = 0; } while(0)
-#define spin_unlock_wait(lp)	do { barrier(); } while((lp)->lock)
+#define spin_unlock_wait(lp)	\
+do { barrier();	\
+} while(*(volatile unsigned char *)(&(lp)->lock))
 
 extern void _spin_lock(spinlock_t *lock);
 extern int _spin_trylock(spinlock_t *lock);

@@ -86,10 +86,9 @@ struct serial_uart_config {
 #define ASYNC_SPD_WARP	0x1010	/* Use 460800 instead of 38400 bps */
 
 #define ASYNC_LOW_LATENCY 0x2000 /* Request low latency behaviour */
-#define ASYNC_SYSRQ	0x4000	/* Enable SysRq on this port */
 
-#define ASYNC_FLAGS	0x7FFF	/* Possible legal async flags */
-#define ASYNC_USR_MASK 0x1430	/* Legal flags that non-privileged
+#define ASYNC_FLAGS	0x2FFF	/* Possible legal async flags */
+#define ASYNC_USR_MASK	0x3430	/* Legal flags that non-privileged
 				 * users can set or reset */
 
 /* Internal flags used only by kernel/chr_drv/serial.c */
@@ -101,9 +100,8 @@ struct serial_uart_config {
 #define ASYNC_CTS_FLOW		0x04000000 /* Do CTS flow control */
 #define ASYNC_CHECK_CD		0x02000000 /* i.e., CLOCAL */
 #define ASYNC_SHARE_IRQ		0x01000000 /* for multifunction cards */
-#define ASYNC_SYSRQ_STATE	0x00800000 /* Next character is SysRq command */
 
-#define ASYNC_INTERNAL_FLAGS	0xFF800000 /* Internal flags */
+#define ASYNC_INTERNAL_FLAGS	0xFF000000 /* Internal flags */
 
 /*
  * Multiport serial configuration structure --- external structure

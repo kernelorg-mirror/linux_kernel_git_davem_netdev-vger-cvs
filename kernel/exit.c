@@ -39,7 +39,7 @@ static void release(struct task_struct * p)
 		/* FIXME! Cheesy, but kills the window... -DaveM */
 		do {
 			barrier();
-		} while (*(volatile int *)&p->has_cpu);
+		} while (p->has_cpu);
 		spin_unlock_wait(&scheduler_lock);
 #endif
 		charge_uid(p, -1);
