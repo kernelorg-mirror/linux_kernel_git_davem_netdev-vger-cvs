@@ -848,14 +848,18 @@ isdn_info_update(void)
 	wake_up_interruptible(&(dev->info_waitq));
 }
 
-static RWTYPE
-isdn_read(struct inode *inode, struct file *file, char *buf, RWARG count)
+static ssize_t
+isdn_read(struct file *file, char *buf, size_t count, loff_t *ppos)
 {
+	struct inode *inode = file->f_dentry->d_inode;
 	uint minor = MINOR(inode->i_rdev);
 	int len = 0;
 	ulong flags;
 	int drvidx;
 	int chidx;
+
+	if (ppos != &file->f_pos)
+		return -ESPIPE; 
 
 	if (minor == ISDN_MINOR_STATUS) {
 		char *p;
@@ -927,13 +931,16 @@ static LSTYPE isdn_lseek(struct file *file, LSARG offset, int orig)
 	return -ESPIPE;
 }
 
-static RWTYPE
-isdn_write(struct inode *inode, struct file *file, const char *buf, RWARG count)
+static ssize_t
+isdn_write(struct file *file, const char *buf, size_t count, loff_t *ppos)
 {
+	struct inode *inode = file->f_dentry->d_inode;
 	uint minor = MINOR(inode->i_rdev);
 	int drvidx;
 	int chidx;
 
+	if (ppos != &file->f_pos)
+		return -ESPIPE;
 	if (minor == ISDN_MINOR_STATUS)
 		return -EPERM;
 	if (!dev->drivers)
