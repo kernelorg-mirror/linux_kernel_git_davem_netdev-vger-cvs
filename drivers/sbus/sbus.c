@@ -1,4 +1,4 @@
-/* $Id: sbus.c,v 1.86 2000-03-16 09:23:57 jj Exp $
+/* $Id: sbus.c,v 1.87 2000-11-08 04:43:09 davem Exp $
  * sbus.c:  SBus support routines.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -165,9 +165,6 @@ no_ranges:
 extern void iommu_init(int iommu_node, struct sbus_bus *sbus);
 extern void iounit_init(int sbi_node, int iounit_node, struct sbus_bus *sbus);
 void sun4_init(void);
-#ifdef CONFIG_SUN_OPENPROMIO
-extern int openprom_init(void);
-#endif
 #ifdef CONFIG_SUN_AUXIO
 extern void auxio_probe(void);
 #endif
@@ -519,9 +516,6 @@ void __init sbus_init(void)
 
 		firetruck_init();
 	}
-#endif
-#ifdef CONFIG_SUN_OPENPROMIO
-	openprom_init();
 #endif
 #ifdef CONFIG_SUN_BPP
 	bpp_init();
