@@ -39,7 +39,6 @@
 #include <linux/ioport.h>
 #include <linux/major.h>
 #include <linux/vt_kern.h>
-#include <linux/vt_kern.h>
 #include <linux/console.h>
 #include <asm/prom.h>
 #include <asm/system.h>
