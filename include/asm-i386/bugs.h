@@ -148,22 +148,6 @@ __initfunc(static void check_popad(void))
 }
 
 /*
- *	Most AMD K5 processors have problems that cause incorrect behaviour
- *	of the INVLPG instruction.
- */
-
-__initfunc(static void check_amd_k5(void))
-{
-#ifndef CONFIG_X86_NO_INVLPG
-	if (boot_cpu_data.x86_vendor == X86_VENDOR_AMD &&
-	    boot_cpu_data.x86 == 5 &&
-	    boot_cpu_data.x86_model < 4)
-		printk(KERN_INFO "AMD K5 detected -- "
-			"if the system is unstable, use the CONFIG_X86_NO_INVLPG option.\n");
-#endif
-}
-
-/*
  *	B step AMD K6 before B 9729AIJW have hardware bugs that can cause
  *	misexecution of code under Linux. Owners of such processors should
  *	contact AMD for precise details and a CPU swap.
@@ -230,7 +214,7 @@ __initfunc(static void check_pentium_f00f(void))
 	/*
 	 * Pentium and Pentium MMX
 	 */
-        boot_cpu_data.f00f_bug = 0;
+	boot_cpu_data.f00f_bug = 0;
 	if (boot_cpu_data.x86 == 5 && boot_cpu_data.x86_vendor == X86_VENDOR_INTEL) {
 		printk(KERN_INFO "Intel Pentium with F0 0F bug - workaround enabled.\n");
 		boot_cpu_data.f00f_bug = 1;
@@ -249,7 +233,6 @@ __initfunc(static void check_bugs(void))
 	check_fpu();
 	check_hlt();
 	check_popad();
-	check_amd_k5();
 	check_amd_k6();
 	check_pentium_f00f();
 	system_utsname.machine[1] = '0' + boot_cpu_data.x86;
