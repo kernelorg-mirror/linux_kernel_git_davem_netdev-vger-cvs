@@ -1,4 +1,4 @@
-/* $Id: sys_sparc32.c,v 1.66 1997-10-25 10:14:55 jj Exp $
+/* $Id: sys_sparc32.c,v 1.67 1997-10-28 00:59:15 davem Exp $
  * sys_sparc32.c: Conversion between 32bit and 64bit native syscalls.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -3079,4 +3079,22 @@ asmlinkage int sys32_newuname(struct new_utsname * name)
 		ret = copy_to_user(name->machine, "sparc\0\0", 8);
 	}
 	return ret;
+}
+
+extern asmlinkage ssize_t sys_pread(unsigned int fd, char * buf,
+				    size_t count, loff_t pos);
+
+extern asmlinkage ssize_t sys_pwrite(unsigned int fd, const char * buf,
+				     size_t count, loff_t pos);
+
+asmlinkage ssize_t32 sys32_pread(unsigned int fd, u32 ubuf,
+				 __kernel_size_t32 count, u32 pos)
+{
+	return sys_pread(fd, (char *) A(ubuf), count, pos);
+}
+
+asmlinkage ssize_t32 sys32_pwrite(unsinged int fd, u32 ubuf,
+				  __kernel_size_t32 count, u32 pos)
+{
+	return sys_pwrite(fd, (char *) A(ubuf), count, pos);
 }

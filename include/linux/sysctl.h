@@ -301,6 +301,7 @@ enum
 	FS_MAXDQUOT,		/* int: maximum number of dquots that can be allocated */
 	FS_NRFILE,		/* int: current number of allocated filedescriptors */
 	FS_MAXFILE,		/* int: maximum number of filedescriptors that can be allocated */
+	FS_DENTRY,
 };
 
 /* CTL_DEBUG names: */

@@ -2,7 +2,7 @@
 ** hp100.c 
 ** HP CASCADE Architecture Driver for 100VG-AnyLan Network Adapters
 **
-** $Id: hp100.c,v 1.52 1997/04/21 14:20:20 perex Exp perex $
+** $Id: hp100.c,v 1.12 1997/05/26 21:09:18 davem Exp $
 **
 ** Based on the HP100 driver written by Jaroslav Kysela <perex@jcu.cz>
 ** Extended for new busmaster capable chipsets by 
@@ -1022,14 +1022,12 @@ static int hp100_open( struct device *dev )
 	}
     }
   else
-    if(request_irq(dev->irq, hp100_interrupt, SA_INTERRUPT, lp->id->name, NULL))
+    if(request_irq(dev->irq, hp100_interrupt, SA_INTERRUPT, lp->id->name, dev))
       {
 	printk( "%s: unable to get IRQ %d\n", dev->name, dev->irq );
 	return -EAGAIN;
       }
 
-  irq2dev_map[ dev->irq ] = dev;
-		
   MOD_INC_USE_COUNT;
 
   dev->tbusy = 0;
@@ -1077,7 +1075,6 @@ static int hp100_close( struct device *dev )
     free_irq( dev->irq, dev );
   else
     free_irq( dev->irq, NULL );
-  irq2dev_map[ dev->irq ] = NULL;
   MOD_DEC_USE_COUNT;
   return 0;
 }
@@ -2104,7 +2101,7 @@ static void hp100_set_multicast_list( struct device *dev)
 
 static void hp100_interrupt( int irq, void *dev_id, struct pt_regs *regs )
 {
-  struct device *dev = (struct device *)irq2dev_map[ irq ];
+  struct device *dev = dev_id;
   struct hp100_private *lp = (struct hp100_private *)dev->priv;
 
   int ioaddr;
