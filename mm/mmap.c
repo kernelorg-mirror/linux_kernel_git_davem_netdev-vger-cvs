@@ -167,6 +167,7 @@ unsigned long do_mmap(struct file * file, unsigned long addr, unsigned long len,
 {
 	struct mm_struct * mm = current->mm;
 	struct vm_area_struct * vma;
+	int correct_wcount = 0;
 
 	if ((len = PAGE_ALIGN(len)) == 0)
 		return addr;
@@ -210,10 +211,6 @@ unsigned long do_mmap(struct file * file, unsigned long addr, unsigned long len,
 
 		default:
 			return -EINVAL;
-		}
-		if (flags & MAP_DENYWRITE) {
-			if (file->f_inode->i_writecount > 0)
-				return -ETXTBSY;
 		}
 	} else if ((flags & MAP_TYPE) != MAP_PRIVATE)
 		return -EINVAL;
@@ -294,9 +291,26 @@ unsigned long do_mmap(struct file * file, unsigned long addr, unsigned long len,
 	}
 
 	if (file) {
-		int error = file->f_op->mmap(file->f_inode, file, vma);
+		int error = 0;
+		if (vma->vm_flags & VM_DENYWRITE) {
+			if (file->f_inode->i_writecount > 0)
+				error = -ETXTBSY;
+			else {
+	        		/* f_op->mmap might possibly sleep
+				 * (generic_file_mmap doesn't, but other code
+				 * might). In any case, this takes care of any
+				 * race that this might cause.
+				 */
+				file->f_inode->i_writecount--;
+				correct_wcount = 1;
+			}
+		}
+		if (!error)
+			error = file->f_op->mmap(file->f_inode, file, vma);
 	
 		if (error) {
+			if (correct_wcount)
+				file->f_inode->i_writecount++;
 			kmem_cache_free(vm_area_cachep, vma);
 			return error;
 		}
@@ -304,6 +318,8 @@ unsigned long do_mmap(struct file * file, unsigned long addr, unsigned long len,
 
 	flags = vma->vm_flags;
 	insert_vm_struct(mm, vma);
+	if (correct_wcount)
+		file->f_inode->i_writecount++;
 	merge_segments(mm, vma->vm_start, vma->vm_end);
 
 	/* merge_segments might have merged our vma, so we can't use it any more */
@@ -611,110 +627,6 @@ static inline void avl_remove (struct vm_area_struct * node_to_delete, struct vm
 	avl_rebalance(stack_ptr,stack_count);
 }
 
-#ifdef DEBUG_AVL
-
-/* print a list */
-static void printk_list (struct vm_area_struct * vma)
-{
-	printk("[");
-	while (vma) {
-		printk("%08lX-%08lX", vma->vm_start, vma->vm_end);
-		vma = vma->vm_next;
-		if (!vma)
-			break;
-		printk(" ");
-	}
-	printk("]");
-}
-
-/* print a tree */
-static void printk_avl (struct vm_area_struct * tree)
-{
-	if (tree != avl_empty) {
-		printk("(");
-		if (tree->vm_avl_left != avl_empty) {
-			printk_avl(tree->vm_avl_left);
-			printk("<");
-		}
-		printk("%08lX-%08lX", tree->vm_start, tree->vm_end);
-		if (tree->vm_avl_right != avl_empty) {
-			printk(">");
-			printk_avl(tree->vm_avl_right);
-		}
-		printk(")");
-	}
-}
-
-static char *avl_check_point = "somewhere";
-
-/* check a tree's consistency and balancing */
-static void avl_checkheights (struct vm_area_struct * tree)
-{
-	int h, hl, hr;
-
-	if (tree == avl_empty)
-		return;
-	avl_checkheights(tree->vm_avl_left);
-	avl_checkheights(tree->vm_avl_right);
-	h = tree->vm_avl_height;
-	hl = heightof(tree->vm_avl_left);
-	hr = heightof(tree->vm_avl_right);
-	if ((h == hl+1) && (hr <= hl) && (hl <= hr+1))
-		return;
-	if ((h == hr+1) && (hl <= hr) && (hr <= hl+1))
-		return;
-	printk("%s: avl_checkheights: heights inconsistent\n",avl_check_point);
-}
-
-/* check that all values stored in a tree are < key */
-static void avl_checkleft (struct vm_area_struct * tree, vm_avl_key_t key)
-{
-	if (tree == avl_empty)
-		return;
-	avl_checkleft(tree->vm_avl_left,key);
-	avl_checkleft(tree->vm_avl_right,key);
-	if (tree->vm_avl_key < key)
-		return;
-	printk("%s: avl_checkleft: left key %lu >= top key %lu\n",avl_check_point,tree->vm_avl_key,key);
-}
-
-/* check that all values stored in a tree are > key */
-static void avl_checkright (struct vm_area_struct * tree, vm_avl_key_t key)
-{
-	if (tree == avl_empty)
-		return;
-	avl_checkright(tree->vm_avl_left,key);
-	avl_checkright(tree->vm_avl_right,key);
-	if (tree->vm_avl_key > key)
-		return;
-	printk("%s: avl_checkright: right key %lu <= top key %lu\n",avl_check_point,tree->vm_avl_key,key);
-}
-
-/* check that all values are properly increasing */
-static void avl_checkorder (struct vm_area_struct * tree)
-{
-	if (tree == avl_empty)
-		return;
-	avl_checkorder(tree->vm_avl_left);
-	avl_checkorder(tree->vm_avl_right);
-	avl_checkleft(tree->vm_avl_left,tree->vm_avl_key);
-	avl_checkright(tree->vm_avl_right,tree->vm_avl_key);
-}
-
-/* all checks */
-static void avl_check (struct task_struct * task, char *caller)
-{
-	avl_check_point = caller;
-/*	printk("task \"%s\", %s\n",task->comm,caller); */
-/*	printk("task \"%s\" list: ",task->comm); printk_list(task->mm->mmap); printk("\n"); */
-/*	printk("task \"%s\" tree: ",task->comm); printk_avl(task->mm->mmap_avl); printk("\n"); */
-	avl_checkheights(task->mm->mmap_avl);
-	avl_checkorder(task->mm->mmap_avl);
-}
-
-#endif
-
-
 /*
  * Normal function to fix up a mapping
  * This function is the default for when an area has no specific
@@ -745,8 +657,7 @@ static void unmap_fixup(struct vm_area_struct *area,
 
 	if (addr < area->vm_start || addr >= area->vm_end ||
 	    end <= area->vm_start || end > area->vm_end ||
-	    end < addr)
-	{
+	    end < addr) {
 		printk("unmap_fixup: area=%lx-%lx, unmap %lx-%lx!!\n",
 		       area->vm_start, area->vm_end, addr, end);
 		return;
@@ -767,12 +678,10 @@ static void unmap_fixup(struct vm_area_struct *area,
 	/* Work out to one of the ends */
 	if (end == area->vm_end)
 		area->vm_end = addr;
-	else
-	if (addr == area->vm_start) {
+	else if (addr == area->vm_start) {
 		area->vm_offset += (end - area->vm_start);
 		area->vm_start = end;
-	}
-	else {
+	} else {
 	/* Unmapping a hole: area->vm_start < addr <= end < area->vm_end */
 		/* Add end mapping -- leave beginning for below */
 		mpnt = kmem_cache_alloc(vm_area_cachep, SLAB_KERNEL);
@@ -849,6 +758,7 @@ int do_munmap(unsigned long addr, size_t len)
 		*npp = mpnt->vm_next;
 		mpnt->vm_next = free;
 		free = mpnt;
+
 		avl_remove(mpnt, &current->mm->mmap_avl);
 	}
 
@@ -947,7 +857,7 @@ void insert_vm_struct(struct mm_struct *mm, struct vm_area_struct *vmp)
 		if (mpnt->vm_start > vmp->vm_start)
 			break;
 		if (mpnt->vm_end > vmp->vm_start)
-			printk("insert_vm_struct: overlapping memory areas\n");
+			printk(KERN_EMERG "insert_vm_struct: memory areas overlap\n");
 		p = &mpnt->vm_next;
 	}
 	vmp->vm_next = mpnt;
@@ -957,7 +867,7 @@ void insert_vm_struct(struct mm_struct *mm, struct vm_area_struct *vmp)
 
 	avl_insert_neighbours(vmp, &mm->mmap_avl, &prev, &next);
 	if ((prev ? prev->vm_next : mm->mmap) != next)
-		printk("insert_vm_struct: tree inconsistent with list\n");
+		printk(KERN_EMERG "insert_vm_struct: tree inconsistent with list\n");
 	if (prev)
 		prev->vm_next = vmp;
 	else
@@ -969,6 +879,14 @@ void insert_vm_struct(struct mm_struct *mm, struct vm_area_struct *vmp)
 	if (!inode)
 		return;
 
+	if (vmp->vm_flags & VM_DENYWRITE) {
+		if (inode->i_writecount > 0)
+			printk (KERN_EMERG "insert_vm_struct: weirdness %p %d!\n",
+				inode, inode->i_writecount);
+		else
+			inode->i_writecount--;
+	}
+      
 	/* insert vmp into inode's circular share list */
 	if ((share = inode->i_mmap)) {
 		vmp->vm_next_share = share->vm_next_share;
@@ -989,9 +907,17 @@ void remove_shared_vm_struct(struct vm_area_struct *mpnt)
 	if (!inode)
 		return;
 
+	if (mpnt->vm_flags & VM_DENYWRITE) {
+		if (inode->i_writecount >= 0)
+			printk (KERN_EMERG "remove_shared_vm_struct: weirdness %p %d!\n",
+				inode, inode->i_writecount);
+		else
+			inode->i_writecount++;
+	}
+
 	if (mpnt->vm_next_share == mpnt) {
 		if (inode->i_mmap != mpnt)
-			printk("Inode i_mmap ring corrupted\n");
+			printk(KERN_EMERG "Inode i_mmap ring corrupted\n");
 		inode->i_mmap = NULL;
 		return;
 	}
