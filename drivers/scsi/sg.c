@@ -1064,8 +1064,7 @@ static void sg_rb_correct4mmap(Sg_scatter_hold * rsv_schp, int startFinish)
 
         for (k = 0; k < rsv_schp->k_use_sg; ++k, ++sclp) {
 	    for (m = PAGE_SIZE; m < sclp->length; m += PAGE_SIZE) {
-		page_ptr = (unsigned char *)sclp->address + m;
-		page = virt_to_page(page_ptr);
+		page = sclp->page;
 		if (startFinish)
 		    get_page(page);	/* increment page count */
 		else {
@@ -1117,9 +1116,7 @@ static struct page * sg_vma_nopage(struct vm_area_struct *vma,
             len = vma->vm_end - sa;
             len = (len < sclp->length) ? len : sclp->length;
 	    if (offset < len) {
-		page_ptr = (unsigned char *)sclp->address + offset;
-		page = virt_to_page(page_ptr);
-		get_page(page);	/* increment page count */
+		get_page(sclp->page);	/* increment page count */
 		break;
 	    }
             sa += len;
@@ -1162,7 +1159,7 @@ static int sg_mmap(struct file * filp, struct vm_area_struct *vma)
 
 	for (k = 0; (k < rsv_schp->k_use_sg) && (sa < vma->vm_end); 
 	     ++k, ++sclp) {
-	    if ((unsigned long)sclp->address & (PAGE_SIZE - 1))
+	    if ((unsigned long)sclp->offset & (PAGE_SIZE - 1))
 	    	return -EFAULT;     /* non page aligned memory ?? */
 	    len = vma->vm_end - sa;
 	    len = (len < sclp->length) ? len : sclp->length;
@@ -1709,16 +1706,14 @@ static int sg_build_dir(Sg_request * srp, Sg_fd * sfp, int dxfer_len)
 	offset = (0 == k) ? kp->offset : 0;
 	num = (rem_sz > (PAGE_SIZE - offset)) ? (PAGE_SIZE - offset) :
 						rem_sz;
-	sclp->address = page_address(kp->maplist[k]) + offset;
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(2,4,13)
-	sclp->page = NULL;
-#endif
+	sclp->page = kp->maplist[k];
+	sclp->offset = offset;
 	sclp->length = num;
 	mem_src_arr[k] = SG_USER_MEM;
 	rem_sz -= num;
 	SCSI_LOG_TIMEOUT(5,
-	    printk("sg_build_dir: k=%d, a=0x%p, len=%d, ms=%d\n",
-	    k, sclp->address, num, mem_src_arr[k]));
+	    printk("sg_build_dir: k=%d, a=0x%p, off=%d, len=%d, ms=%d\n",
+	    k, page_address(sclp->page), sclp->offset, num, mem_src_arr[k]));
     }
     schp->k_use_sg = k;
     SCSI_LOG_TIMEOUT(5,
@@ -1798,16 +1793,14 @@ static int sg_build_indi(Sg_scatter_hold * schp, Sg_fd * sfp, int buff_size)
                 if (! p)
                     break;
             }
-            sclp->address = p;
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(2,4,13)
-	    sclp->page = NULL;
-#endif
+	    sclp->page = virt_to_page(p);
+	    sclp->offset = ((unsigned long)p & ~PAGE_MASK);
             sclp->length = ret_sz;
 	    mem_src_arr[k] = mem_src;
 
 	    SCSI_LOG_TIMEOUT(5,
 		printk("sg_build_build: k=%d, a=0x%p, len=%d, ms=%d\n",
-                k, sclp->address, ret_sz, mem_src));
+                k, page_address(sclp->page), ret_sz, mem_src));
         } /* end of for loop */
 	schp->k_use_sg = k;
 	SCSI_LOG_TIMEOUT(5,
@@ -1872,14 +1865,15 @@ static int sg_write_xfer(Sg_request * srp)
 	struct scatterlist * sclp = (struct scatterlist *)schp->buffer;
 	char * mem_src_arr = sg_get_sgat_msa(schp);
 	ksglen = (int)sclp->length;
-	p = sclp->address;
+	p = page_address(sclp->page) + sclp->offset;
 
 	for (j = 0, k = 0; j < onum; ++j) {
 	    res = sg_u_iovec(hp, iovec_count, j, 1, &usglen, &up);
 	    if (res) return res;
 
 	    for (; (k < schp->k_use_sg) && p;
-		 ++k, ++sclp, ksglen = (int)sclp->length, p = sclp->address) {
+		 ++k, ++sclp, ksglen = (int)sclp->length,
+			 p = page_address(sclp->page) + sclp->offset) {
 		ok = (SG_USER_MEM != mem_src_arr[k]);
 		if (usglen <= 0)
 		    break;
@@ -1953,16 +1947,13 @@ static void sg_remove_scat(Sg_scatter_hold * schp)
         struct scatterlist * sclp = (struct scatterlist *)schp->buffer;
 	char * mem_src_arr = sg_get_sgat_msa(schp);
 
-	for (k = 0; (k < schp->k_use_sg) && sclp->address; ++k, ++sclp) {
+	for (k = 0; (k < schp->k_use_sg) && sclp->page; ++k, ++sclp) {
 	    mem_src = mem_src_arr[k];
 	    SCSI_LOG_TIMEOUT(5,
 		printk("sg_remove_scat: k=%d, a=0x%p, len=%d, ms=%d\n",
-                       k, sclp->address, sclp->length, mem_src));
-            sg_free(sclp->address, sclp->length, mem_src);
-            sclp->address = NULL;
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(2,4,13)
-	    sclp->page = NULL;
-#endif
+                       k, page_address(sclp->page), sclp->length, mem_src));
+            sg_free(page_address(sclp->page) + sclp->offset, sclp->length, mem_src);
+            sclp->page = NULL;
             sclp->length = 0;
         }
 	sg_free(schp->buffer, schp->sglist_len, schp->buffer_mem_src);
@@ -2025,14 +2016,15 @@ static int sg_read_xfer(Sg_request * srp)
 	struct scatterlist * sclp = (struct scatterlist *)schp->buffer;
 	char * mem_src_arr = sg_get_sgat_msa(schp);
 	ksglen = (int)sclp->length;
-	p = sclp->address;
+	p = page_address(sclp->page) + sclp->offset;
 
 	for (j = 0, k = 0; j < onum; ++j) {
 	    res = sg_u_iovec(hp, iovec_count, j, 0, &usglen, &up);
 	    if (res) return res;
 
 	    for (; (k < schp->k_use_sg) && p;
-		 ++k, ++sclp, ksglen = (int)sclp->length, p = sclp->address) {
+		 ++k, ++sclp, ksglen = (int)sclp->length,
+			 p = page_address(sclp->page) + sclp->offset) {
 		ok = (SG_USER_MEM != mem_src_arr[k]);
 		if (usglen <= 0)
 		    break;
@@ -2073,14 +2065,14 @@ static void sg_read_oxfer(Sg_request * srp, char * outp, int num_read_xfer)
         int k, num;
         struct scatterlist * sclp = (struct scatterlist *)schp->buffer;
 
-	for (k = 0; (k < schp->k_use_sg) && sclp->address; ++k, ++sclp) {
+	for (k = 0; (k < schp->k_use_sg) && sclp->page; ++k, ++sclp) {
             num = (int)sclp->length;
             if (num > num_read_xfer) {
-                __copy_to_user(outp, sclp->address, num_read_xfer);
+                __copy_to_user(outp, page_address(sclp->page) + sclp->offset, num_read_xfer);
                 break;
             }
             else {
-                __copy_to_user(outp, sclp->address, num);
+                __copy_to_user(outp, page_address(sclp->page) + sclp->offset, num);
                 num_read_xfer -= num;
                 if (num_read_xfer <= 0)
                     break;
@@ -2126,7 +2118,7 @@ static void sg_link_reserve(Sg_fd * sfp, Sg_request * srp, int size)
             if (rem <= num) {
 		if (0 == k) {
 		    req_schp->k_use_sg = 0;
-		    req_schp->buffer = sclp->address;
+		    req_schp->buffer = page_address(sclp->page) + sclp->offset;
 		}
 		else {
     		    sfp->save_scat_len = num;

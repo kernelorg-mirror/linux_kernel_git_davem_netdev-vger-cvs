@@ -2835,20 +2835,9 @@ aic7xxx_done(struct aic7xxx_host *p, struct aic7xxx_scb *scb)
         char *buffer;
 
         if(cmd->use_sg)
-        {
-          struct scatterlist *sg;
+          BUG();
 
-          sg = (struct scatterlist *)cmd->request_buffer;
-
-          /* XXX Assumes not highmem page. XXX */
-          buffer = (char *) (page_address(sg[0].page) +
-                             sg[0].offset);
-        }
-        else
-        {
-          buffer = (char *)cmd->request_buffer;
-        }
-
+        buffer = (char *)cmd->request_buffer;
 
         if ( (buffer[7] & WIDE_INQUIRY_BITS) &&
              (p->features & AHC_WIDE) )
