@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.43 1997/11/15 01:05:09 cort Exp $
+ * $Id: setup.c,v 1.44 1997/11/15 03:50:04 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -373,7 +373,12 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 #endif /* ! CONFIG_MACH_SPECIFIC */
 		/* figure out what kind of prep workstation we are */
 		if ( res.ResidualLength != 0 )
-			_prep_type = res.VitalProductData.FirmwareSupplier;
+		{
+			if ( !strncmp(res.VitalProductData.PrintableModel,"IBM",3) )
+				_prep_type = 0x00;
+			else
+				_prep_type = 0x01;
+		}
 		else /* assume motorola if no residual (netboot?) */
 			_prep_type = _PREP_Motorola;
 
