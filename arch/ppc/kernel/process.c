@@ -1,5 +1,5 @@
 /*
- * $Id: process.c,v 1.91 1999/08/03 19:16:29 cort Exp $
+ * $Id: process.c,v 1.92 1999/08/04 22:42:06 cort Exp $
  *
  *  linux/arch/ppc/kernel/process.c
  *
@@ -50,7 +50,10 @@ static struct fs_struct init_fs = INIT_FS;
 static struct files_struct init_files = INIT_FILES;
 static struct signal_struct init_signals = INIT_SIGNALS;
 struct mm_struct init_mm = INIT_MM(init_mm);
-union task_union init_task_union = { INIT_TASK(init_task_union.task) };
+/* this is 16-byte aligned because it has a stack in it */
+union task_union __attribute((aligned(16))) init_task_union = {
+	INIT_TASK(init_task_union.task)
+};
 /* only used to get secondary processor up */
 struct task_struct *current_set[NR_CPUS] = {&init_task, };
 
@@ -192,7 +195,7 @@ _switch_to(struct task_struct *prev, struct task_struct *new,
 #endif /* __SMP__ */
 	new_thread = &new->thread;
 	old_thread = &current->thread;
-	*last = _switch(old_thread, new_thread, new->mm->context);
+	*last = _switch(old_thread, new_thread);
 	__restore_flags(s);
 }
 

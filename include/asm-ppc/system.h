@@ -1,5 +1,5 @@
 /*
- * $Id: system.h,v 1.45 1999/07/30 09:42:33 davem Exp $
+ * $Id: system.h,v 1.46 1999/08/03 05:16:08 davem Exp $
  *
  * Copyright (C) 1999 Cort Dougan <cort@cs.nmt.edu>
  */
@@ -72,8 +72,7 @@ extern void _switch_to(struct task_struct *, struct task_struct *,
 
 struct thread_struct;
 extern struct task_struct *_switch(struct thread_struct *prev,
-				     struct thread_struct *next,
-				     unsigned long context);
+				   struct thread_struct *next);
 
 extern unsigned int rtas_data;
 

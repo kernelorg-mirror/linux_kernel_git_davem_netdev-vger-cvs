@@ -14,8 +14,11 @@ O_TARGET := kernel.o
 OX_OBJS := ppc_ksyms.o setup.o
 
 
-O_OBJS := traps.o irq.o idle.o time.o process.o signal.o syscalls.o misc.o \
-	  bitops.o ptrace.o align.o ppc_htab.o
+O_OBJS := entry.o traps.o irq.o idle.o time.o process.o signal.o syscalls.o \
+	  misc.o bitops.o ptrace.o align.o ppc_htab.o
+ifndef CONFIG_8xx
+O_OBJS += hashtable.o
+endif
 ifdef CONFIG_PCI
 O_OBJS += pci.o
 endif
@@ -38,7 +41,7 @@ O_OBJS += prep_time.o pmac_time.o chrp_time.o \
 	  prep_pci.o pmac_pci.o chrp_pci.o \
 	  residual.o prom.o open_pic.o feature.o \
 	  prep_nvram.o i8259.o pmac_pic.o indirect_pci.o \
-	  gemini_pci.o gemini_prom.o gemini_setup.o # mpic_pic.o
+	  # gemini_pci.o gemini_prom.o gemini_setup.o # mpic_pic.o
 OX_OBJS += chrp_setup.o prep_setup.o
 endif
 endif
