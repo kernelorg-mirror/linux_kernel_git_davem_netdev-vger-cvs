@@ -59,6 +59,7 @@ unsigned long pmac_get_rtc_time(void)
 
 	/* Get the time from the RTC */
 	switch (sys_ctrler) {
+#ifdef CONFIG_ADB_CUDA
 	case SYS_CTRLER_CUDA:
 		if (cuda_request(&req, NULL, 2, CUDA_PACKET, CUDA_GET_TIME) < 0)
 			return 0;
@@ -69,6 +70,8 @@ unsigned long pmac_get_rtc_time(void)
 			       req.reply_len);
 		return (req.reply[3] << 24) + (req.reply[4] << 16)
 			+ (req.reply[5] << 8) + req.reply[6] - RTC_OFFSET;
+#endif /* CONFIG_ADB_CUDA */
+#ifdef CONFIG_ADB_PMU
 	case SYS_CTRLER_PMU:
 		if (pmu_request(&req, NULL, 1, PMU_READ_RTC) < 0)
 			return 0;
@@ -79,6 +82,7 @@ unsigned long pmac_get_rtc_time(void)
 			       req.reply_len);
 		return (req.reply[1] << 24) + (req.reply[2] << 16)
 			+ (req.reply[3] << 8) + req.reply[4] - RTC_OFFSET;
+#endif /* CONFIG_ADB_PMU */
 	default:
 		return 0;
 	}
