@@ -49,7 +49,7 @@ dvma_init(struct linux_sbus *sbus, unsigned long memory_start)
 			continue;
 
 		/* Found one... */
-		dma = memory_start;
+		dma = (struct Linux_SBus_DMA *) memory_start;
 		memory_start += sizeof(struct Linux_SBus_DMA);
 
 		dma->SBus_dev = this_dev;
