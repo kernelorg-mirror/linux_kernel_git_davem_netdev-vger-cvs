@@ -1,6 +1,7 @@
 /* sun4c.c: Doing in software what should be done in hardware.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
+ * Copyright (C) 1996 Eddie C. Dost (ecd@skynet.be)
  */
 
 #include <linux/kernel.h>
@@ -502,6 +503,7 @@ static inline struct sun4c_mmu_entry *sun4c_user_strategy(void)
 {
 	struct sun4c_mmu_ring *rp = 0;
 	unsigned char mmuhog, i, ctx = 0;
+	int thisctx = sun4c_get_context();
 
 	/* If some are free, return first one. */
 	if(sun4c_ufree_ring.num_entries)
@@ -509,14 +511,23 @@ static inline struct sun4c_mmu_entry *sun4c_user_strategy(void)
 
 	/* Else free one up. */
 	mmuhog = 0;
-	for(i=0; i < num_contexts; i++) {
-		if(sun4c_context_ring[i].num_entries > mmuhog) {
+	for (i = 0; i < num_contexts; i++) {
+		if (i == thisctx)
+			continue;
+		if (sun4c_context_ring[i].num_entries > mmuhog) {
 			rp = &sun4c_context_ring[i];
 			mmuhog = rp->num_entries;
 			ctx = i;
 		}
 	}
-	sun4c_demap_context(rp, ctx);
+
+	if (mmuhog == 0) {
+		rp = &sun4c_context_ring[thisctx];
+		ctx = thisctx;
+		sun4c_demap_one(rp, ctx);
+	} else
+		sun4c_demap_context(rp, ctx);
+
 	return sun4c_ufree_ring.ringhd.next;
 }
 
@@ -568,12 +579,55 @@ static inline void alloc_kernel_segment(unsigned long address)
 static void sun4c_update_mmu_cache(struct vm_area_struct *vma, unsigned long address, pte_t pte)
 {
 	unsigned long flags;
+#if 0
+	struct inode *inode;
+	struct vm_area_struct *vmaring;
+	unsigned long offset, vaddr;
+	unsigned long start;
+	pgd_t *pgdp;
+	pmd_t *pmdp;
+	pte_t *ptep;
+#endif
 
 	save_flags(flags); cli();
 	address &= PAGE_MASK;
 	if(sun4c_get_segmap(address) == invalid_segment)
 		alloc_user_segment(address, sun4c_get_context());
 	sun4c_put_pte(address, pte_val(pte));
+
+#if 0
+	if (!(vma->vm_flags & VM_WRITE) ||
+	    !(vma->vm_flags & VM_SHARED))
+		goto done;
+
+	inode = vma->vm_inode;
+	if (!inode)
+		goto done;
+
+	offset = (address & PAGE_MASK) - vma->vm_start;
+	vmaring = inode->i_mmap; 
+	do {
+		vaddr = vmaring->vm_start + offset;
+
+		if (S4CVAC_BADALIAS(vaddr, address)) {
+			start = vma->vm_start;
+			while (start < vma->vm_end) {
+				pgdp = pgd_offset(vma->vm_mm, start);
+				pmdp = pmd_offset(pgdp, start);
+				ptep = pte_offset(pmdp, start);
+
+				if (sun4c_get_pte(start) & _SUN4C_PAGE_VALID)
+				sun4c_put_pte(start, sun4c_get_pte(start) |
+						     _SUN4C_PAGE_NOCACHE);
+
+				start += PAGE_SIZE;
+			}
+			goto done;
+		}
+	} while ((vmaring = vmaring->vm_next_share) != inode->i_mmap);
+
+done:
+#endif
 	restore_flags(flags);
 }
 

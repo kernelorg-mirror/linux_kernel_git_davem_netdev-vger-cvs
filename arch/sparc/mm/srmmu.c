@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.77 1996-06-26 22:39:29 ecd Exp $
+/* $Id: srmmu.c,v 1.78 1996-07-08 12:06:40 ecd Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -35,8 +35,9 @@
 
 enum mbus_module srmmu_modtype;
 unsigned int hwbug_bitmask;
-int hyper_cache_size;
-int hyper_line_size;
+int vac_cache_size;
+int vac_line_size;
+int vac_badbits;
 
 #ifdef __SMP__
 extern void smp_capture(void);
@@ -2062,6 +2063,51 @@ static void srmmu_flush_hook(void)
 	}
 }
 
+static void srmmu_vac_update_mmu_cache(struct vm_area_struct * vma,
+				       unsigned long address, pte_t pte)
+{
+#if 0
+	struct inode *inode;
+	struct vm_area_struct *vmaring;
+	unsigned long offset, vaddr;
+	unsigned long start;
+	pgd_t *pgdp;
+	pmd_t *pmdp;
+	pte_t *ptep;
+
+	if (!(vma->vm_flags & VM_WRITE) ||
+	    !(vma->vm_flags & VM_SHARED))
+		return;
+
+	inode = vma->vm_inode;
+	if (!inode)
+		return;
+
+	offset = (address & PAGE_MASK) - vma->vm_start;
+	vmaring = inode->i_mmap; 
+	do {
+		vaddr = vmaring->vm_start + offset;
+
+		if ((vaddr ^ address) & vac_badbits) {
+			start = vma->vm_start;
+			while (start < vma->vm_end) {
+				pgdp = srmmu_pgd_offset(vma->vm_mm, start);
+				pmdp = srmmu_pmd_offset(pgdp, start);
+				ptep = srmmu_pte_offset(pmdp, start);
+
+				flush_cache_page_to_uncache(start);
+				set_pte(ptep, __pte((pte_val(*ptep) &
+					      ~SRMMU_CACHE)));
+				flush_tlb_page_for_cbit(start);
+
+				start += PAGE_SIZE;
+			}
+			return;
+		}
+	} while ((vmaring = vmaring->vm_next_share) != inode->i_mmap);
+#endif
+}
+
 static void hypersparc_exit_hook(void)
 {
 	struct ctx_list *ctx_old;
@@ -2095,13 +2141,43 @@ static void hypersparc_flush_hook(void)
 }
 
 /* Init various srmmu chip types. */
-void srmmu_is_bad(void)
+static void srmmu_is_bad(void)
 {
 	prom_printf("Could not determine SRMMU chip type.\n");
 	prom_halt();
 }
 
-void poke_hypersparc(void)
+static void init_vac_layout(void)
+{
+	int nd, cache_lines;
+	char node_str[128];
+
+	nd = prom_getchild(prom_root_node);
+	while((nd = prom_getsibling(nd)) != 0) {
+		prom_getstring(nd, "device_type", node_str, sizeof(node_str));
+		if(!strcmp(node_str, "cpu"))
+			break;
+	}
+	if(nd == 0) {
+		prom_printf("No CPU nodes found, halting.\n");
+		prom_halt();
+	}
+
+	vac_line_size = prom_getint(nd, "cache-line-size");
+	if (vac_line_size == -1) {
+		prom_printf("can't determine cache-line-size, halting.\n");
+		prom_halt();
+	}
+	cache_lines = prom_getint(nd, "cache-nlines");
+	if (cache_lines == -1) {
+		prom_printf("can't determine cache-nlines, halting.\n");
+		prom_halt();
+	}
+	vac_cache_size = cache_lines * vac_line_size;
+	vac_badbits = (vac_cache_size - 1) & PAGE_MASK;
+}
+
+static void poke_hypersparc(void)
 {
 	volatile unsigned long clear;
 	unsigned long mreg = srmmu_get_mmureg();
@@ -2121,36 +2197,12 @@ void poke_hypersparc(void)
 	clear = srmmu_get_fstatus();
 }
 
-void init_hypersparc(void)
+static void init_hypersparc(void)
 {
-	int nd, cache_lines;
-	char node_str[128];
-
 	srmmu_name = "ROSS HyperSparc";
 	can_cache_ptables = 0;
 
-	nd = prom_getchild(prom_root_node);
-	while((nd = prom_getsibling(nd)) != 0) {
-		prom_getstring(nd, "device_type", node_str, sizeof(node_str));
-		if(!strcmp(node_str, "cpu"))
-			break;
-	}
-	if(nd == 0) {
-		prom_printf("No CPU nodes found, halting.\n");
-		prom_halt();
-	}
-
-	hyper_line_size = prom_getint(nd, "cache-line-size");
-	if (hyper_line_size == -1) {
-		prom_printf("can't determine cache-line-size, halting.\n");
-		prom_halt();
-	}
-	cache_lines = prom_getint(nd, "cache-nlines");
-	if (cache_lines == -1) {
-		prom_printf("can't determine cache-nlines, halting.\n");
-		prom_halt();
-	}
-	hyper_cache_size = cache_lines * hyper_line_size;
+	init_vac_layout();
 
 	flush_cache_all = hypersparc_flush_cache_all;
 	flush_cache_mm = hypersparc_flush_cache_mm;
@@ -2171,12 +2223,13 @@ void init_hypersparc(void)
 	switch_to_context = hypersparc_switch_to_context;
 	mmu_exit_hook = hypersparc_exit_hook;
 	mmu_flush_hook = hypersparc_flush_hook;
+	update_mmu_cache = srmmu_vac_update_mmu_cache;
 	sparc_update_rootmmu_dir = hypersparc_update_rootmmu_dir;
 	set_pte = hypersparc_set_pte;
 	poke_srmmu = poke_hypersparc;
 }
 
-void poke_cypress(void)
+static void poke_cypress(void)
 {
 	unsigned long mreg = srmmu_get_mmureg();
 
@@ -2185,9 +2238,10 @@ void poke_cypress(void)
 	srmmu_set_mmureg(mreg);
 }
 
-void init_cypress_common(void)
+static void init_cypress_common(void)
 {
-	can_cache_ptables = 0;
+	init_vac_layout();
+
 	flush_tlb_all = cypress_flush_tlb_all;
 	flush_tlb_mm = cypress_flush_tlb_mm;
 	flush_tlb_page = cypress_flush_tlb_page;
@@ -2195,17 +2249,17 @@ void init_cypress_common(void)
 	poke_srmmu = poke_cypress;
 
 	/* XXX Need to write cache flushes for this one... XXX */
-
+	update_mmu_cache = srmmu_vac_update_mmu_cache;
 }
 
-void init_cypress_604(void)
+static void init_cypress_604(void)
 {
 	srmmu_name = "ROSS Cypress-604(UP)";
 	srmmu_modtype = Cypress;
 	init_cypress_common();
 }
 
-void init_cypress_605(unsigned long mrev)
+static void init_cypress_605(unsigned long mrev)
 {
 	srmmu_name = "ROSS Cypress-605(MP)";
 	if(mrev == 0xe) {
@@ -2222,7 +2276,7 @@ void init_cypress_605(unsigned long mrev)
 	init_cypress_common();
 }
 
-void poke_swift(void)
+static void poke_swift(void)
 {
 	unsigned long mreg = srmmu_get_mmureg();
 
@@ -2243,7 +2297,7 @@ void poke_swift(void)
 }
 
 #define SWIFT_MASKID_ADDR  0x10003018
-void init_swift(void)
+static void init_swift(void)
 {
 	unsigned long swift_rev;
 
@@ -2314,7 +2368,7 @@ void init_swift(void)
 	poke_srmmu = poke_swift;
 }
 
-void poke_tsunami(void)
+static void poke_tsunami(void)
 {
 	unsigned long mreg = srmmu_get_mmureg();
 
@@ -2325,7 +2379,7 @@ void poke_tsunami(void)
 	srmmu_set_mmureg(mreg);
 }
 
-void init_tsunami(void)
+static void init_tsunami(void)
 {
 	/* Tsunami's pretty sane, Sun and TI actually got it
 	 * somewhat right this time.  Fujitsu should have
@@ -2354,7 +2408,7 @@ void init_tsunami(void)
 	poke_srmmu = poke_tsunami;
 }
 
-void poke_viking(void)
+static void poke_viking(void)
 {
 	unsigned long mreg = srmmu_get_mmureg();
 	static int smp_catch = 0;
@@ -2411,7 +2465,7 @@ void poke_viking(void)
 #endif
 }
 
-void init_viking(void)
+static void init_viking(void)
 {
 	unsigned long mreg = srmmu_get_mmureg();
 
