@@ -1,4 +1,4 @@
-/* $Id: suncons.c,v 1.34 1996-11-03 17:09:22 ecd Exp $
+/* $Id: suncons.c,v 1.35 1996-11-05 20:51:48 davem Exp $
  *
  * suncons.c: Sun SparcStation console support.
  *
@@ -120,7 +120,7 @@ static unsigned char *con_fb_base;
 /* Screen parameters: we compute those at startup to make the code faster */
 static int chars_per_line;	/* number of bytes per line */
 static int ints_per_line;	/* number of ints per  line */
-static int skip_bytes;		/* number of bytes we skip for the y margin */
+static int skip_bytes;		/* number of bytes we skip for the y margin + x_margin */
 static int x_margin, y_margin;	/* the x and y margins */
 static int bytes_per_row;	/* bytes used by one screen line (of 16 scan lines)  */
 int sun_prom_console_id = 0;
@@ -166,9 +166,51 @@ void set_palette (void);
 	 ((NICE_X_MARGIN) + (((cindex)&127))))
 
 
-#define COLOR_FBUF_OFFSET(cindex) \
-        (((skip_bytes) + (((cindex)>>7) * bytes_per_row)) + \
-	 ((x_margin) + (((cindex)&127) << 3)))
+#define COLOR_FBUF_OFFSET(cindex) (*color_fbuf_offset)(cindex)
+
+/* These four routines are optimizations for the _generic routine for the most common cases.
+   I guess doing twice sll is much faster than doing .mul, sra faster than doing .div,
+   and the disadvantage that someone has to call it (it cannot be inline) runs away, 'cause
+   otherwise it would have to call .mul anyway. 
+   The shifting + addition only routines won't eat any stack frame :))
+   Names come from width, screen_num_columns */
+static int
+color_fbuf_offset_1152_128 (int cindex)
+{
+	register int i = (cindex>>7);
+	/* (1152 * CHAR_HEIGHT) == 10010000000.0000 */
+	return skip_bytes + (i << 14) + (i << 11) + ((cindex & 127) << 3);
+}
+
+static int
+color_fbuf_offset_1280_144 (int cindex)
+{
+	register int i = (cindex/144);
+	/* (1280 * CHAR_HEIGHT) == 10100000000.0000 */
+	return skip_bytes + (i << 14) + (i << 12) + ((cindex % 144) << 3);
+}
+	 
+static int
+color_fbuf_offset_1024_128 (int cindex)
+{
+	register int i = (cindex>>7);
+	return skip_bytes + (i << 14) + ((cindex & 127) << 3);
+}
+	 
+static int
+color_fbuf_offset_640_80 (int cindex)
+{
+	register int i = (cindex/80);
+	return skip_bytes + (i << 13) + (i << 11) + ((cindex % 80) << 3);
+}
+	 
+static int
+color_fbuf_offset_generic (int cindex)
+{
+	return skip_bytes + (cindex / video_num_columns) * bytes_per_row + ((cindex % video_num_columns) << 3);
+}
+
+static int (*color_fbuf_offset)(int) = color_fbuf_offset_generic;
 	 
 static int do_accel = 0;
 
@@ -259,8 +301,11 @@ set_cursor(int currcons)
 	if (currcons != fg_console || console_blanked || vcmode == KD_GRAPHICS)
 		return;
 
+#if 0
+/* This is a nop anyway */
 	if (__real_origin != __origin)
 		__set_origin(__real_origin);
+#endif
 		
 	if (fbinfo[0].setcursor) {
 		if (!deccm)
@@ -346,7 +391,7 @@ void
 con_type_init_finish(void)
 {
 	int i;
-	char *p = con_fb_base + skip_bytes + x_margin;
+	char *p = con_fb_base + skip_bytes;
 	char q[2] = {0,5};
 	int currcons = 0;
 	unsigned short *ush;
@@ -574,16 +619,16 @@ sun_clear_margin(void)
 		(*fbinfo[0].fill)(0, 4, rects);
 	} else {
 		memset (con_fb_base, 
-			(con_depth == 1) ? ~(0) : (0), skip_bytes - x_margin);
-		memset (con_fb_base + chars_per_line * con_height - skip_bytes + x_margin,
-			(con_depth == 1) ? ~(0) : (0), skip_bytes - x_margin);
+			(con_depth == 1) ? ~(0) : (0), skip_bytes - (x_margin<<1));
+		memset (con_fb_base + chars_per_line * con_height - skip_bytes + (x_margin<<1),
+			(con_depth == 1) ? ~(0) : (0), skip_bytes - (x_margin<<1));
 		he = con_height - 2 * y_margin;
 		i = 2 * x_margin;
 		if (con_depth == 1) {
-			for (p = con_fb_base + skip_bytes - x_margin, h = 0; h <= he; p += chars_per_line, h++)
+			for (p = con_fb_base + skip_bytes - (x_margin<<1), h = 0; h <= he; p += chars_per_line, h++)
 				memset (p, ~(0), i);			
 		} else {
-			for (p = con_fb_base + skip_bytes - x_margin, h = 0; h <= he; p += chars_per_line, h++)
+			for (p = con_fb_base + skip_bytes - (x_margin<<1), h = 0; h <= he; p += chars_per_line, h++)
 				memset (p, 0, i);
 		}
 	}
@@ -702,10 +747,10 @@ unsigned long sun_cg_postsetup(fbinfo_t *fb, unsigned long start_mem)
 }
 
 static char *known_cards [] = {
-	"cgsix", "cgthree", "cgRDI", "SUNW,cgRDI", "cgthree+", "bwtwo", "SUNW,tcx", "cgfourteen", "SUNW,leo", 0
+	"cgsix", "cgthree", "cgRDI", "cgthree+", "bwtwo", "SUNW,tcx", "cgfourteen", "SUNW,leo", 0
 };
 static char *v0_known_cards [] = {
-	"cgsix", "cgthree", "cgRDI", "SUNW,cgRDI", "cgthree+", "bwtwo", 0
+	"cgsix", "cgthree", "cgRDI", "cgthree+", "bwtwo", 0
 };
 
 static int
@@ -727,7 +772,7 @@ static struct {
 	{ 1, 1152, 900,  8,  18 },
 	{ 8, 1152, 900,  64, 18 },
 	{ 8, 1152, 1024, 64, 80 },
-	{ 8, 1280, 1024, 96, 80 },
+	{ 8, 1280, 1024, 64, 80 },
 	{ 8, 1024, 768,  0,  0 },
 	{ 8, 640, 480, 0, 0 },
 	{ 0 },
@@ -768,7 +813,7 @@ sparc_framebuffer_setup(int primary, int con_node, int type, struct linux_sbus_d
 	if (prom_fb) sun_prom_console_id = n;
 		
 	if (sbdp) io = sbdp->reg_addrs [0].which_io;
-	
+
 	/* Fill in common fb information */
 	fbinfo [n].type.fb_type   = type;
 	fbinfo [n].real_type	  = type;
@@ -833,16 +878,23 @@ sparc_framebuffer_setup(int primary, int con_node, int type, struct linux_sbus_d
 			x_margin = scr_def [i].x_margin;
 			y_margin = scr_def [i].y_margin;
 			chars_per_line = (con_width * con_depth) / 8;
-			skip_bytes = chars_per_line * y_margin;
+			skip_bytes = chars_per_line * y_margin + x_margin;
 			ints_per_line = chars_per_line / 4;
 			bytes_per_row = CHAR_HEIGHT * chars_per_line;
+			ORIG_VIDEO_COLS = (con_width - 2 * x_margin) / 8;
+			ORIG_VIDEO_LINES = (con_height - 2 * y_margin) / 16;
+			switch (chars_per_line) {
+			case 1152: if (ORIG_VIDEO_COLS == 128) color_fbuf_offset = color_fbuf_offset_1152_128; break;
+			case 1280: if (ORIG_VIDEO_COLS == 144) color_fbuf_offset = color_fbuf_offset_1280_144; break;
+			case 1024: if (ORIG_VIDEO_COLS == 128) color_fbuf_offset = color_fbuf_offset_1024_128; break;
+			case 640:  if (ORIG_VIDEO_COLS == 80)  color_fbuf_offset = color_fbuf_offset_640_80; break;
+			}
 			break;
 		}
 
 		if (!scr_def [i].depth){
 			x_margin = y_margin = 0;
-			prom_printf ("console: unknown video resolution "
-				     "%dx%d may be slow\n",
+			prom_printf ("console: unknown video resolution %dx%d\n",
 			      	     con_width, con_height);
 			prom_halt ();
 		}
@@ -944,8 +996,7 @@ sparc_console_probe(void)
 			   !strncmp(sbdp->prom_name, "cgthree+", 8)) {
 				type = FBTYPE_SUNFAST_COLOR;
 			} else if(!strncmp(sbdp->prom_name, "cgthree", 7) ||
-			   !strncmp(sbdp->prom_name, "cgRDI", 5) ||
-			   !strncmp(sbdp->prom_name, "SUNW,cgRDI", 10)) {
+			   !strncmp(sbdp->prom_name, "cgRDI", 5)) {
 				type = FBTYPE_SUN3COLOR;
 			} else if (!strncmp(sbdp->prom_name, "bwtwo", 5)) {
 				type = FBTYPE_SUN2BW;
@@ -954,6 +1005,9 @@ sparc_console_probe(void)
 			sparc_framebuffer_setup (sbdprom == sbdp, con_node, type, sbdp, 
 						 (uint)sbdp->reg_addrs [0].phys_addr, sbdp->sbus_vaddrs[0], 0,
 						 sbdp->my_bus->prom_node);
+			/* XXX HACK */
+			if (sbdprom == sbdp && !strncmp(sbdp->prom_name, "cgRDI", 5))
+				break;
 		}
 		break;
 	case PROM_V2:
@@ -1024,8 +1078,7 @@ sparc_console_probe(void)
 			   !strcmp(prom_name, "cgthree+")) {
 				type = FBTYPE_SUNFAST_COLOR;
 			} else if(!strcmp(prom_name, "cgthree") ||
-			   !strcmp(prom_name, "cgRDI") ||
-			   !strcmp(prom_name, "SUNW,cgRDI")) {
+			   !strcmp(prom_name, "cgRDI")) {
 				type = FBTYPE_SUN3COLOR;
 			} else if(!strcmp(prom_name, "cgfourteen")) {
 				type = FBTYPE_MDICOLOR;
@@ -1045,6 +1098,9 @@ sparc_console_probe(void)
 			sparc_framebuffer_setup (sbdprom == sbdp, con_node, type, sbdp,
 						 (uint)sbdp->reg_addrs [0].phys_addr, con_base,
 						 prom_console_node == con_node, sbdp->my_bus->prom_node);
+			/* XXX HACK */
+			if (sbdprom == sbdp && !strncmp(sbdp->prom_name, "cgRDI", 5))
+				break;
 		}
 		if (cg14) {
 			sparc_framebuffer_setup (!sbdprom, cg14, FBTYPE_MDICOLOR, 
@@ -1147,13 +1203,6 @@ sun_blitc(uint charattr, unsigned long addr)
 	int j, idx;
 	unsigned char *font_row;
 
-  	/* Invalidate the cursor position if necessary. */
-	idx = (addr - video_mem_base) >> 1;
-
-	/* Invalidate the cursor position if necessary. */
-	if(idx == cursor_pos)
-		cursor_pos = -1;
-		
 	if (do_accel) {
 		(*fbinfo[0].blitc)(charattr, 
 			        x_margin + (((addr - video_mem_base) % video_size_row)<<2),
@@ -1161,6 +1210,13 @@ sun_blitc(uint charattr, unsigned long addr)
 		return 0;
 	}
 
+  	/* Invalidate the cursor position if necessary. */
+	idx = (addr - video_mem_base) >> 1;
+
+	/* Invalidate the cursor position if necessary. */
+	if(idx == cursor_pos)
+		cursor_pos = -1;
+		
 	font_row = &vga_font[(charattr & 0xff) << 4];
 
 	switch (con_depth){
