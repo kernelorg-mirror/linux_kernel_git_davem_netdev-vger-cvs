@@ -2,7 +2,7 @@
  *
  * msnd_pinnacle.h
  *
- * Turtle Beach MultiSound Soundcard Driver for Linux
+ * Turtle Beach MultiSound Sound Card Driver for Linux
  *
  * Some parts of this header file were derived from the Turtle Beach
  * MultiSound Driver Development Kit.
@@ -24,7 +24,7 @@
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
  *
- * $Id: msnd_pinnacle.h,v 1.1 1998/06/16 04:36:21 davem Exp $
+ * $Id: msnd_pinnacle.h,v 1.2 1998/07/19 09:34:22 davem Exp $
  *
  ********************************************************************/
 #ifndef __MSND_PINNACLE_H

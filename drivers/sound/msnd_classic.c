@@ -2,7 +2,7 @@
  *
  * msnd_classic.c - Support for Turtle Beach Classic/Monterey/Tahiti
  *
- * Turtle Beach MultiSound Soundcard Driver for Linux
+ * Turtle Beach MultiSound Sound Card Driver for Linux
  *
  * Copyright (C) 1998 Andrew Veliath
  *
@@ -20,10 +20,11 @@
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
  *
- * $Id: msnd_classic.c,v 1.2 1998-07-19 09:34:20 davem Exp $
+ * $Id: msnd_classic.c,v 1.3 1998-07-19 17:49:09 davem Exp $
  *
  ********************************************************************/
 
+#include <linux/config.h>
 #include <linux/module.h>
 #include <linux/malloc.h>
 #include <linux/types.h>
@@ -1161,10 +1162,18 @@ static int io __initdata =		-1;
 static int irq __initdata =		-1;
 static int mem __initdata =		-1;
 static int fifosize __initdata =	DEFFIFOSIZE;
-static int
-calibrate_signal __initdata =		0;
+static int calibrate_signal __initdata;
 
 int init_module(void)
+#else
+static int io __initdata =		CONFIG_MSNDCLAS_IO;
+static int irq __initdata =		CONFIG_MSNDCLAS_IRQ;
+static int mem __initdata =		CONFIG_MSNDCLAS_MEM;
+static int fifosize __initdata =	DEFFIFOSIZE;
+static int calibrate_signal __initdata;
+
+__initfunc(msnd_classic_init(void))
+#endif
 {
 	int err;
 
@@ -1291,6 +1300,8 @@ int init_module(void)
 
 	return 0;
 }
+
+#ifdef MODULE
 
 void cleanup_module(void)
 {

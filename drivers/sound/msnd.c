@@ -2,7 +2,7 @@
  *
  * msnd.c - Driver Base
  *
- * Turtle Beach MultiSound Soundcard Driver for Linux
+ * Turtle Beach MultiSound Sound Card Driver for Linux
  *
  * Copyright (C) 1998 Andrew Veliath
  *
@@ -20,7 +20,7 @@
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
  *
- * $Id: msnd.c,v 1.1 1998/06/16 04:36:17 davem Exp $
+ * $Id: msnd.c,v 1.2 1998/07/19 09:34:20 davem Exp $
  *
  ********************************************************************/
 

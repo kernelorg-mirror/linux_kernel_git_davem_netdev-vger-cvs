@@ -1,4 +1,4 @@
-/* $Id: parport_share.c,v 1.22 1998/05/07 20:49:43 davem Exp $
+/* $Id: parport_share.c,v 1.23 1998/06/10 07:25:19 davem Exp $
  * Parallel-port resource manager code.
  * 
  * Authors: David Campbell <campbell@tirian.che.curtin.edu.au>
@@ -366,9 +366,10 @@ blocked:
 			/* First add ourselves to the end of the wait list. */
 			dev->waitnext = NULL;
 			dev->waitprev = port->waittail;
-			if (port->waittail)
+			if (port->waittail) {
 				port->waittail->waitnext = dev;
-			else
+				port->waittail = dev;
+			} else
 				port->waithead = port->waittail = dev;
 		}
 		spin_unlock_irqrestore (&port->lock, flags);
