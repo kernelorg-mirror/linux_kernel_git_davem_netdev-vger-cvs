@@ -89,7 +89,7 @@ static inline unsigned long csum_tcpudp_nofold(unsigned long saddr,
 	addi %0,%0,0
 	"
 	: "=r" (sum)
-	: "g" (daddr), "g"(saddr), "g"((ntohs(len)<<16)+proto*256), "0"(sum));
+	: "r" (daddr), "r"(saddr), "r"((ntohs(len)<<16)+proto*256), "0"(sum));
     return sum;
 }
 
