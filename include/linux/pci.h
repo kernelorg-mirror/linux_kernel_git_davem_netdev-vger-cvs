@@ -1,5 +1,5 @@
 /*
- *	$Id: pci.h,v 1.90 1998/11/23 18:55:28 mj Exp $
+ *	$Id: pci.h,v 1.91 1999/01/02 16:42:40 davem Exp $
  *
  *	PCI defines and function prototypes
  *	Copyright 1994, Drew Eckhardt
@@ -1057,6 +1057,7 @@
 #define PCI_DEVICE_ID_ADAPTEC2_2940U2	0x0010
 #define PCI_DEVICE_ID_ADAPTEC2_7890	0x001f
 #define PCI_DEVICE_ID_ADAPTEC2_3940U2	0x0050
+#define PCI_DEVICE_ID_ADAPTEC2_3950U2D	0x0051
 #define PCI_DEVICE_ID_ADAPTEC2_7896	0x005f
 
 #define PCI_VENDOR_ID_ATRONICS		0x907f

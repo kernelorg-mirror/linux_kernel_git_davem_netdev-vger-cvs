@@ -305,6 +305,7 @@ EXPORT_SYMBOL(xtime);
 EXPORT_SYMBOL(do_gettimeofday);
 EXPORT_SYMBOL(loops_per_sec);
 EXPORT_SYMBOL(kstat);
+EXPORT_SYMBOL(in_group_p);
 
 /* misc */
 EXPORT_SYMBOL(panic);
