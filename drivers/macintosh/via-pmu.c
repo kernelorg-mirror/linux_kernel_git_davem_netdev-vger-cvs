@@ -18,6 +18,7 @@
 #include <linux/sched.h>
 #include <linux/miscdevice.h>
 #include <linux/blkdev.h>
+#include <linux/pci.h>
 #include <asm/prom.h>
 #include <asm/adb.h>
 #include <asm/pmu.h>
@@ -673,14 +674,14 @@ static void
 set_brightness(int level)
 {
 	backlight_bright = LEVEL_TO_BRIGHT(level);
+	if (!backlight_enabled)
+		return;
 	if (bright_req_1.complete)
 		pmu_request(&bright_req_1, NULL, 2, PMU_BACKLIGHT_BRIGHT,
 			    backlight_bright);
-	if (bright_req_2.complete) {
-		backlight_enabled = backlight_bright < 0x7f;
+	if (bright_req_2.complete)
 		pmu_request(&bright_req_2, NULL, 2, PMU_BACKLIGHT_CTRL,
-			    backlight_enabled? 0x81: 1);
-	}
+			    backlight_bright < 0x7f? 0x81: 1);
 }
 
 static void
@@ -689,6 +690,78 @@ set_volume(int level)
 }
 
 #ifdef CONFIG_PMAC_PBOOK
+
+/*
+ * This struct is used to store config register values for
+ * PCI devices which may get powered off when we sleep.
+ */
+static struct pci_save {
+	u16	command;
+	u16	cache_lat;
+	u16	intr;
+} *pbook_pci_saves;
+static int n_pbook_pci_saves;
+
+static inline void
+pbook_pci_save(void)
+{
+	int npci;
+	struct pci_dev *pd;
+	struct pci_save *ps;
+
+	npci = 0;
+	for (pd = pci_devices; pd != NULL; pd = pd->next)
+		++npci;
+	n_pbook_pci_saves = npci;
+	if (npci == 0)
+		return;
+	ps = (struct pci_save *) kmalloc(npci * sizeof(*ps));
+	pbook_pci_saves = ps;
+	if (ps == NULL)
+		return;
+
+	for (pd = pci_devices; pd != NULL && npci != 0; pd = pd->next) {
+		pci_read_config_word(pd, PCI_COMMAND, &ps->command);
+		pci_read_config_word(pd, PCI_CACHE_LINE_SIZE, &ps->cache_lat);
+		pci_read_config_word(pd, PCI_INTERRUPT_LINE, &ps->intr);
+		++ps;
+		--npci;
+	}
+}
+
+static inline void
+pbook_pci_restore(void)
+{
+	u16 cmd;
+	struct pci_save *ps = pbook_pci_saves;
+	struct pci_dev *pd;
+	int j;
+
+	for (pd = pci_devices; pd != NULL; pd = pd->next, ++ps) {
+		if (ps->command == 0)
+			continue;
+		pci_read_config_word(pd, PCI_COMMAND, &cmd);
+		if ((ps->command & ~cmd) == 0)
+			continue;
+		switch (pd->hdr_type) {
+		case PCI_HEADER_TYPE_NORMAL:
+			for (j = 0; j < 6; ++j)
+				pci_write_config_dword(pd,
+					PCI_BASE_ADDRESS_0 + j*4,
+					pd->base_address[j]);
+			pci_write_config_dword(pd, PCI_ROM_ADDRESS,
+				pd->rom_address);
+			pci_write_config_word(pd, PCI_CACHE_LINE_SIZE,
+				ps->cache_lat);
+			pci_write_config_word(pd, PCI_INTERRUPT_LINE,
+				ps->intr);
+			pci_write_config_word(pd, PCI_COMMAND, ps->command);
+			break;
+			/* other header types not restored at present */
+		}
+	}
+}
+
 /*
  * Put the powerbook to sleep.
  */
@@ -731,6 +804,9 @@ int powerbook_sleep(void)
 			disable_irq(i);
 	asm volatile("mtdec %0" : : "r" (0x7fffffff));
 
+	/* Save the state of PCI config space for some slots */
+	pbook_pci_save();
+
 	/* Set the memory controller to keep the memory refreshed
 	   while we're asleep */
 	for (i = 0x403f; i >= 0x4000; --i) {
@@ -762,6 +838,7 @@ int powerbook_sleep(void)
 
 	/* OK, we're awake again, start restoring things */
 	out_be32(MEM_CTRL, 0x3f);
+	pbook_pci_restore();
 
 	/* wait for the PMU interrupt sequence to complete */
 	while (asleep)
