@@ -1,5 +1,5 @@
 /*
- * $Id: idle.c,v 1.25 1998/03/03 01:04:02 cort Exp $
+ * $Id: idle.c,v 1.26 1998/03/04 08:07:18 cort Exp $
  *
  * Idle daemon for PowerPC.  Idle daemon will handle any action
  * that needs to be taken when the system becomes idle.
@@ -129,6 +129,7 @@ out:
  */
 asmlinkage int sys_idle(void)
 {
+	extern int media_bay_task(void *);
 	if(current->pid != 0)
 		return -EPERM;
 

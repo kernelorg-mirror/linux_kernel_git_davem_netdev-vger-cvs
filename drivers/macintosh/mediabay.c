@@ -134,7 +134,7 @@ check_media_bay(int what)
  * ide_register can't be called from interrupt context.
  */
 int
-media_bay_task(unsigned long x)
+media_bay_task(void *x)
 {
 	int prev = media_bay_id;
 	int reset_timer = 0;

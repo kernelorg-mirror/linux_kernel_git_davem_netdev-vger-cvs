@@ -15,7 +15,7 @@
 
 void media_bay_init(void);
 int check_media_bay(int what);
-int media_bay_task(unsigned long);
+int media_bay_task(void *);
 
 extern int media_bay_present;	/* 1 if this machine has a media bay */
 
