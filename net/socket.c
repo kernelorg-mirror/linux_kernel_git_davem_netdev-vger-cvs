@@ -1706,14 +1706,14 @@ void __init sock_init(void)
 	wanrouter_init();
 #endif
 
+	register_filesystem(&sock_fs_type);
+	sock_mnt = kern_mount(&sock_fs_type);
+
 	/*
 	 *	Initialize the protocols module. 
 	 */
 
 	proto_init();
-
-	register_filesystem(&sock_fs_type);
-	sock_mnt = kern_mount(&sock_fs_type);
 
 	/*
 	 *	The netlink device handler may be needed early.
