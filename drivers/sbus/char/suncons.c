@@ -1,4 +1,4 @@
-/* $Id: suncons.c,v 1.50 1997-02-26 08:55:22 ecd Exp $
+/* $Id: suncons.c,v 1.51 1997-03-12 23:25:17 ecd Exp $
  *
  * suncons.c: Sun SparcStation console support.
  *
@@ -927,7 +927,7 @@ __initfunc(static void
 #endif
 #ifdef SUN_FB_BWTWO
 	case FBTYPE_SUN2BW:
-		bwtwo_setup (&fbinfo [n], n, base, io);
+		bwtwo_setup (&fbinfo [n], n, base, io, sbdp);
 		break;
 #endif
 #ifdef SUN_FB_CGFOURTEEN
