@@ -1,4 +1,4 @@
-/* $Id: fault.c,v 1.76 1996-10-27 08:36:37 davem Exp $
+/* $Id: fault.c,v 1.77 1996-10-28 00:56:02 davem Exp $
  * fault.c:  Page fault handlers for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -211,8 +211,10 @@ bad_area:
 			/* Set pc to %g1, set %g1 to -EFAULT and %g2 to
 			 * the faulting address so we can cleanup.
 			 */
-			printk("Exception at PC<%08lx> address<%08lx> NEW_PC<%08lx>\n",
-			       regs->pc, address, regs->u_regs[UREG_G1]);
+			printk("Exception: PC<%08lx> faddr<%08lx>\n", regs->pc, address);
+			printk("EX: count<%d> pc<%08lx> expc<%08lx> address<%08lx>\n",
+			       (int) current->tss.ex.count, current->tss.ex.pc,
+			       current->tss.ex.expc, current->tss.ex.address);
 			current->tss.ex.count = 0;
 			regs->pc = current->tss.ex.expc;
 			regs->npc = regs->pc + 4;
