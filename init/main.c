@@ -527,14 +527,14 @@ asmlinkage void __init start_kernel(void)
 
 	fork_init(mempages);
 	filescache_init();
-	dcache_init();
+	dcache_init(mempages);
 	vma_init();
 	buffer_init(mempages);
 	page_cache_init(mempages);
 	kiobuf_setup();
 	signals_init();
 	bdev_init();
-	inode_init();
+	inode_init(mempages);
 	file_table_init();
 #if defined(CONFIG_SYSVIPC)
 	ipc_init();
