@@ -7,7 +7,7 @@
  *
  * Copyright (C) 1996, 1997 by Ralf Baechle
  *
- * $Id: uaccess.h,v 1.3 1997/06/28 22:44:36 ralf Exp $
+ * $Id: uaccess.h,v 1.3 1997/06/30 14:54:16 ralf Exp $
  */
 #ifndef __ASM_MIPS_UACCESS_H
 #define __ASM_MIPS_UACCESS_H
@@ -207,7 +207,7 @@ __asm__ __volatile__( \
 	STR(PTR)"\t1b,4b\n\t" \
 	STR(PTR)"\t2b,4b\n\t" \
 	".previous" \
-	:"=r" (__gu_err), "=r" (__gu_val) \
+	:"=r" (__gu_err), "=&r" (__gu_val) \
 	:"o" (__m(__gu_addr)), "o" (__m(__gu_addr + 4)), \
 	 "i" (-EFAULT) \
 	:"$1"); })
