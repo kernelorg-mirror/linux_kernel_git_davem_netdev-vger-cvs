@@ -248,7 +248,7 @@ __initfunc(int adb_mouse_init(void))
 {
     mouse.active = 0;
     mouse.ready = 0;
-    init_wait_queue_head(&mouse.wait);
+    init_waitqueue_head(&mouse.wait);
 
 #ifdef __powerpc__
     if ( (_machine != _MACH_chrp) && (_machine != _MACH_Pmac) )
