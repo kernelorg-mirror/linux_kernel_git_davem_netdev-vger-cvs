@@ -58,6 +58,15 @@ static int read_mem(struct inode * inode, struct file * file, char * buf, int co
 		read++;
 	}
 #endif
+#if defined(__sparc__)		/* we don't have page 0 mapped on sparc.. */
+	while (p < PAGE_SIZE && count > 0) {
+		put_user(0,buf);
+		buf++;
+		p++;
+		count--;
+		read++;
+	}
+#endif
 	memcpy_tofs(buf, (void *) p, count);
 	read += count;
 	file->f_pos += read;
@@ -79,6 +88,15 @@ static int write_mem(struct inode * inode, struct file * file, const char * buf,
 	written = 0;
 #if defined(__i386__)		/* we don't have page 0 mapped on x86.. */
 	while (PAGE_OFFSET + p < PAGE_SIZE && count > 0) {
+		/* Hmm. Do something? */
+		buf++;
+		p++;
+		count--;
+		written++;
+	}
+#endif
+#if defined(__sparc__)		/* we don't have page 0 mapped on sparc.. */
+	while (p < PAGE_SIZE && count > 0) {
 		/* Hmm. Do something? */
 		buf++;
 		p++;
