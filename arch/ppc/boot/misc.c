@@ -348,6 +348,8 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
 	if (residual)
 		_bcopy((char *)residual, (char *)&hold_board_info,
 		       sizeof(hold_board_info));
+	/* MBX puts the board data at the end of memory */
+	end_avail = (char *)PAGE_ALIGN((unsigned long)residual);
 #endif /* CONFIG_8xx */
 	
 
@@ -398,7 +400,16 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
 	else
 		initrd_start = 0;
 	initrd_end = INITRD_SIZE + initrd_start;
-  
+
+
+	/*
+	 * setup avail_ram - this is the first part of ram usable
+	 * by the uncompress code. -- Cort
+	 */
+	avail_ram = (char *)PAGE_ALIGN((unsigned long)zimage_start+zimage_size);
+	if ( (load_addr+(num_words*4)) > (unsigned long) avail_ram )
+		avail_ram = (char *)(load_addr+(num_words*4));
+	
 	/* relocate initrd */
 	if ( initrd_start )
 	{
@@ -416,9 +427,10 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
 		 * max ram is.
 		 * -- Cort
 		 */
-		memcpy ((void *)PAGE_ALIGN(-PAGE_SIZE+0x00400000-INITRD_SIZE),(void *)initrd_start,
+		memcpy ((void *)PAGE_ALIGN(-PAGE_SIZE+(unsigned long)end_avail-INITRD_SIZE),
+			(void *)initrd_start,
 			INITRD_SIZE );
-		initrd_start = PAGE_ALIGN(-PAGE_SIZE+0x00400000 - INITRD_SIZE);
+		initrd_start = PAGE_ALIGN(-PAGE_SIZE+(unsigned long)end_avail-INITRD_SIZE);
 		initrd_end = initrd_start + INITRD_SIZE;
 		end_avail = (char *)initrd_start;
 #else /* CONFIG_MBX */
@@ -430,6 +442,10 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
 		puts("Moved initrd to:  "); puthex(initrd_start);
 		puts(" "); puthex(initrd_end); puts("\n");
 	}
+	
+	puts("avail ram:     "); puthex((unsigned long)avail_ram); puts(" ");
+	puthex((unsigned long)end_avail); puts("\n");
+	
 #ifndef CONFIG_MBX
 	CRT_tstc();  /* Forces keyboard to be initialized */
 #endif	
