@@ -1,5 +1,5 @@
 /*
- *	$Id: oldproc.c,v 1.8 1998/02/23 02:48:22 davem Exp $
+ *	$Id: oldproc.c,v 1.9 1998/03/08 05:51:52 davem Exp $
  *
  *	Backward-compatible procfs interface for PCI.
  *
@@ -218,9 +218,11 @@ struct pci_dev_info dev_info[] = {
 	DEVICE( OLICOM,		OLICOM_OC2183,	"OC-2183/2185"),
 	DEVICE( OLICOM,		OLICOM_OC2326,	"OC-2326"),
 	DEVICE( OLICOM,		OLICOM_OC6151,	"OC-6151/6152"),
-	DEVICE( SUN,		SUN_EBUS,	"EBUS"),
-	DEVICE( SUN,		SUN_HAPPYMEAL,	"Happy Meal"),
+	DEVICE( SUN,		SUN_EBUS,	"PCI-EBus Bridge"),
+	DEVICE( SUN,		SUN_HAPPYMEAL,	"Happy Meal Ethernet"),
+	DEVICE( SUN,		SUN_SIMBA,	"Advanced PCI Bridge"),
 	DEVICE( SUN,		SUN_PBM,	"PCI Bus Module"),
+	DEVICE( SUN,		SUN_SABRE,	"Ultra IIi PCI"),
 	DEVICE( CMD,		CMD_640,	"640 (buggy)"),
 	DEVICE( CMD,		CMD_643,	"643"),
 	DEVICE( CMD,		CMD_646,	"646"),
