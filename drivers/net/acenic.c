@@ -2483,15 +2483,20 @@ static int ace_close(struct net_device *dev)
 /* Following below should be (in more clean form!) in arch/ARCH/kernel/pci_*.
  * For now, let it stay here.
  */
-
-#if defined(CONFIG_X86) && defined(CONFIG_HIGHMEM) && MAX_SKB_FRAGS
+#if defined(CONFIG_HIGHMEM) && MAX_SKB_FRAGS
 #ifndef DUMMY_PCI_UNMAP
 #error Sorry, cannot DMA from high memory on this architecture.
 #endif
 
+#if defined(CONFIG_X86)
 #define BITS_PER_DMAADDR 64
-
+#define DMAADDR_OFFSET	0
 typedef unsigned long long dmaaddr_high_t;
+#elif defined(CONFIG_PPC)
+#define BITS_PER_DMAADDR BITS_PER_LONG
+#define DMAADDR_OFFSET PCI_DRAM_OFFSET
+typedef unsigned long dmaaddr_high_t;
+#endif
 
 static inline dmaaddr_high_t
 pci_map_single_high(struct pci_dev *hwdev, struct page *page,
@@ -2500,10 +2505,10 @@ pci_map_single_high(struct pci_dev *hwdev, struct page *page,
 	dmaaddr_high_t phys;
 
 	phys = (page-mem_map) *
-		(unsigned long long) PAGE_SIZE +
+		(dmaaddr_high_t) PAGE_SIZE +
 			offset;
 
-	return phys;
+	return phys+PCI_RAM_OFFSET;
 }
 
 #else
