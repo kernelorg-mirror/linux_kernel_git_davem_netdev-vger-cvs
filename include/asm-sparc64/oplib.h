@@ -1,4 +1,4 @@
-/* $Id: oplib.h,v 1.4 1997-02-25 20:00:34 jj Exp $
+/* $Id: oplib.h,v 1.5 1997-03-14 21:05:24 jj Exp $
  * oplib.h:  Describes the interface and available routines in the
  *           Linux Prom library.
  *
@@ -28,6 +28,9 @@ extern unsigned int prom_rev, prom_prev;
  * initialization is complete.
  */
 extern int prom_root_node;
+
+/* PROM stdin and stdout */
+extern int prom_stdin, prom_stdout;
 
 /* /chosen node of the prom device tree, this stays constant after
  * initialization is complete.

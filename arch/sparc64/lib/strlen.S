@@ -16,22 +16,19 @@ strlen:
 	be,pt	%icc, 9f
 	 sethi	%hi(HI_MAGIC), %o4
 	ldub	[%o0], %o5
-	cmp	%o5, 0
-	be,pn	%icc, 11f
+	brz,pn	%o5, 11f
 	 add	%o0, 1, %o0
 	andcc	%o0, 3, %g0
 	be,pn	%icc, 4f
 	 or	%o4, %lo(HI_MAGIC), %o3
 	ldub	[%o0], %o5
-	cmp	%o5, 0
-	be,pn	%icc, 12f
+	brz,pn	%o5, 12f
 	 add	%o0, 1, %o0
 	andcc	%o0, 3, %g0
 	be,pt	%icc, 5f
 	 sethi	%hi(LO_MAGIC), %o4
 	ldub	[%o0], %o5
-	cmp	%o5, 0
-	be,pn	%icc, 13f
+	brz,pn	%o5, 13f
 	 add	%o0, 1, %o0
 	ba,pt	%icc, 8f
 	 or	%o4, %lo(LO_MAGIC), %o2

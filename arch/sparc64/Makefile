@@ -1,4 +1,4 @@
-# $Id: Makefile,v 1.8 1997-03-13 16:25:00 jj Exp $
+# $Id: Makefile,v 1.9 1997-03-14 21:04:39 jj Exp $
 # sparc64/Makefile
 #
 # Makefile for the architecture dependent flags and dependencies on the
@@ -40,17 +40,6 @@ LIBS := $(TOPDIR)/lib/lib.a $(LIBS) $(TOPDIR)/arch/sparc64/prom/promlib.a \
 archclean:
 
 archdep:
-
-# <hack> Temporary hack, until we get a clean compile of everything...
-vmlinux64: $(CONFIGURATION) init/main.o init/version.o
-	set -e; for i in arch/sparc64/kernel arch/sparc64/lib arch/sparc64/prom arch/sparc64/mm lib kernel mm; do $(MAKE) -C $$i; done
-	$(LD) $(LINKFLAGS) $(HEAD) init/main.o init/version.o \
-		arch/sparc64/kernel/kernel.o arch/sparc64/mm/mm.o \
-		lib/lib.a arch/sparc64/prom/promlib.a arch/sparc64/lib/lib.a \
-		kernel/kernel.o mm/mm.o \
-		-o vmlinux
-	$(NM) vmlinux | grep -v '\(compiled\)\|\(\.o$$\)\|\( a \)\|\(\.\.ng$$\)' | sort > System.map
-# </hack>
 
 check_asm:
 	$(MAKE) -C arch/sparc64/kernel check_asm

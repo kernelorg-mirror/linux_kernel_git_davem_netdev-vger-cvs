@@ -32,6 +32,7 @@ SECTIONS
   __start___ksymtab = .;
   __ksymtab  : { *(__ksymtab) }
   __stop___ksymtab = .;
+  __kstrtab  : { *(.kstrtab) }
   . = ALIGN(8192);
   __init_begin = .;
   .text.init : { *(.text.init) }
