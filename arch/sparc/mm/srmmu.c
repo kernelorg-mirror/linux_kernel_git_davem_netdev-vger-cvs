@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.78 1996-07-08 12:06:40 ecd Exp $
+/* $Id: srmmu.c,v 1.79 1996-07-08 13:03:42 ecd Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
