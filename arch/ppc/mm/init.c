@@ -72,7 +72,7 @@ extern unsigned long *find_end_of_memory(void);
  */
 #undef MAP_RAM_WITH_SEGREGS 1
 /* optimization for 603 to load the tlb directly from the linux table */
-#define NO_RELOAD_HTAB 1 /* change in kernel/head.S too! */
+#undef NO_RELOAD_HTAB 1 /* change in kernel/head.S too! */
 
 /*
  * BAD_PAGE is the page that is used for page faults when linux
@@ -785,16 +785,18 @@ static void hash_init(void)
 		;
 	Hash_size = h;
 	Hash_mask = (h >> 6) - 1;
-#if 0/*def NO_RELOAD_HTAB*/
+#ifdef NO_RELOAD_HTAB
+	/* shrink the htab since we don't use it on 603's -- Cort */
 	switch ( _get_PVR()>>16 )
 	{
-	case 3:
-	case 6:
-	case 7:
-		/*Hash_size = HASH_TABLE_SIZE_64K;
-		Hash_mask = HASH_TABLE_MASK_64K;*/
+	case 3: /* 603 */
+	case 6: /* 603e */
+	case 7: /* 603ev */
+		Hash_size = HASH_TABLE_SIZE_64K;
+		Hash_mask = HASH_TABLE_MASK_64K;
 		break;
 	default:
+	        /* on 601/4 let things be */
 		break;
  	}
 #endif /* NO_RELOAD_HTAB */
