@@ -1,4 +1,4 @@
-/* $Id: sparc64_ksyms.c,v 1.102 2001-03-24 09:36:01 davem Exp $
+/* $Id: sparc64_ksyms.c,v 1.103 2001-03-27 02:36:37 davem Exp $
  * arch/sparc64/kernel/sparc64_ksyms.c: Sparc64 specific ksyms support.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -180,7 +180,7 @@ EXPORT_SYMBOL(disable_irq);
 EXPORT_SYMBOL(__flushw_user);
 
 EXPORT_SYMBOL(tlb_type);
-
+EXPORT_SYMBOL(get_fb_unmapped_area);
 EXPORT_SYMBOL(flush_icache_range);
 EXPORT_SYMBOL(__flush_dcache_page);
 

@@ -224,8 +224,16 @@ unsigned long do_mmap_pgoff(struct file * file, unsigned long addr, unsigned lon
 	if (flags & MAP_FIXED) {
 		if (addr & ~PAGE_MASK)
 			return -EINVAL;
-	} else {
-		addr = get_unmapped_area(addr, len);
+	}
+
+	{
+		unsigned long (*get_addr)(struct file *, unsigned long, unsigned long, unsigned long, unsigned long);
+
+		get_addr = get_unmapped_area;
+		if (file && file->f_op && file->f_op->get_unmapped_area)
+			get_addr = file->f_op->get_unmapped_area;
+
+		addr = get_addr(file, addr, len, pgoff, flags);
 		if (!addr)
 			return -ENOMEM;
 	}
@@ -384,14 +392,16 @@ free_vma:
 }
 
 /* Get an address range which is currently unmapped.
- * For mmap() without MAP_FIXED and shmat() with addr=0.
+ * For shmat() with addr=0.
  * Return value 0 means ENOMEM.
  */
 #ifndef HAVE_ARCH_UNMAPPED_AREA
-unsigned long get_unmapped_area(unsigned long addr, unsigned long len)
+unsigned long get_unmapped_area(struct file *filp, unsigned long addr, unsigned long len, unsigned long pgoff, unsigned long flags)
 {
 	struct vm_area_struct * vmm;
 
+	if (flags & MAP_FIXED)
+		return addr;
 	if (len > TASK_SIZE)
 		return 0;
 	if (!addr)
