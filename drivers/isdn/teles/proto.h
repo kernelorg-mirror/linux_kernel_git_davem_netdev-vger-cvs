@@ -1,4 +1,3 @@
-
 /* $Id: proto.h,v 1.1 1996/09/23 01:53:52 fritz Exp $
  *
  * not much now - just the l3 proto discriminator

@@ -1,4 +1,3 @@
-
 /* $Id: buffers.c,v 1.3 1996/05/31 00:56:53 fritz Exp $
  *
  * $Log: buffers.c,v $

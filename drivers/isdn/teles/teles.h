@@ -1,4 +1,3 @@
-
 /* $Id: teles.h,v 1.3 1997/02/11 01:40:36 keil Exp $
  *
  * $Log: teles.h,v $

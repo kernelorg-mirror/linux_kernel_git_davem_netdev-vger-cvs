@@ -1,4 +1,3 @@
-
 /* $Id: isdnl2.c,v 1.3 1996/11/23 11:32:57 keil Exp $
  *
  * $Log: isdnl2.c,v $

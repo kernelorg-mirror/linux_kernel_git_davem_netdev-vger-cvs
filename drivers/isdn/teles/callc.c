@@ -1,4 +1,3 @@
-
 /* $Id: callc.c,v 1.16 1997/02/11 01:39:46 keil Exp $
  *
  * $Log: callc.c,v $
