@@ -27,11 +27,37 @@ asmlinkage int do_signal(unsigned long oldmask, struct pt_regs * regs);
 /*
  * atomically swap in the new signal mask, and wait for a signal.
  */
-asmlinkage int sys_sigsuspend(int restart, unsigned long oldmask, unsigned long set)
+asmlinkage int sys_sigsuspend(unsigned int *sigmaskp)
 {
-	unsigned long mask;
-	struct pt_regs * regs = (struct pt_regs *) &restart;
+	struct pt_regs *regs;
+	unsigned long mask, fp;
+	unsigned int set;
 
+	__asm__ __volatile__("mov %%fp, %0\n\t" :
+			     "=r" (fp));
+	regs = ((struct pt_regs *) (fp + STACKFRAME_SZ));
+	if(verify_area(VERIFY_READ, sigmaskp, sizeof(unsigned int)))
+		return -EFAULT;
+	mask = current->blocked;
+	set = *sigmaskp;
+	current->blocked = set & _BLOCKABLE;
+
+	while (1) {
+		current->state = TASK_INTERRUPTIBLE;
+		schedule();
+		if (do_signal(mask, regs))
+			return -EINTR;
+	}
+}
+
+asmlinkage int sys_sigpause(unsigned int set)
+{
+	struct pt_regs *regs;
+	unsigned long mask, fp;
+
+	__asm__ __volatile__("mov %%fp, %0\n\t" :
+			     "=r" (fp));
+	regs = ((struct pt_regs *) (fp + STACKFRAME_SZ));
 	mask = current->blocked;
 	current->blocked = set & _BLOCKABLE;
 
@@ -134,7 +160,7 @@ struct do_the_nasty {
 	struct sigcontext_struct sig_context;
 };
 
-#define SPARCSIG_TRACE
+/* #define SPARCSIG_TRACE */
 
 static inline void
 setup_frame(struct sigaction * sa, struct sigcontext_struct ** fp, unsigned long pc,
@@ -222,6 +248,9 @@ setup_frame(struct sigaction * sa, struct sigcontext_struct ** fp, unsigned long
  * the kernel can handle, and then we build all the user-level signal handling
  * stack-frames in one go after that.
  */
+
+/* #define DEBUG_SIGNALS */
+
 asmlinkage int do_signal(unsigned long oldmask, struct pt_regs * regs)
 {
 	unsigned long mask = ~current->blocked;
@@ -231,6 +260,9 @@ asmlinkage int do_signal(unsigned long oldmask, struct pt_regs * regs)
 	unsigned long signr;
 	struct sigaction *sa;
 
+#ifdef DEBUG_SIGNALS
+	printk("do_signal<%08lx> pc %08lx\n", oldmask, regs->pc);
+#endif
 	while ((signr = current->signal & mask) != 0) {
 		signr = ffz(~signr);
 		clear_bit(signr, &current->signal);
