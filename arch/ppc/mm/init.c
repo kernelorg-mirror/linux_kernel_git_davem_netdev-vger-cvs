@@ -1,5 +1,5 @@
 /*
- *  $Id: init.c,v 1.153 1999/03/27 23:47:38 cort Exp $
+ *  $Id: init.c,v 1.154 1999/03/28 11:12:28 cort Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -388,9 +388,10 @@ __ioremap(unsigned long addr, unsigned long size, unsigned long flags)
 			v = p;
 		else
 			v = (ioremap_bot -= size);
-		if ( v <= (unsigned long)high_memory )
+		if ( ioremap_bot <= (unsigned long)high_memory )
 		{
-			printk("__ioremap(): phys %0lx trying to use virt under high_memory\n",p);
+			printk("__ioremap(): phys %0lx trying to use virt under high_memory\n",
+			       p);
 			return NULL;
 		}
 	}
