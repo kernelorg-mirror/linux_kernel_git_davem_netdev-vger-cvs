@@ -414,8 +414,11 @@ nfs_xdr_readdirres(struct rpc_rqst *req, u32 *p, struct nfs_readdirres *res)
 		}
 		string -= len;
 		if ((void *) (entry+1) > (void *) string) {
-			printk(KERN_NOTICE "NFS: should not happen in %s!\n",
-					__FUNCTION__);
+			/* This may actually happen because an nfs_entry
+			 * will take up more space than the XDR data. On
+			 * 32bit machines that's due to 8byte alignment,
+			 * on 64bit machines that's because the char * takes
+			 * up 2 longs. */
 			break;
 		}
 
