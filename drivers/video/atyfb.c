@@ -30,8 +30,6 @@
 
     - fix initialization of cursor timer.
 
-    - add code to detect ramdac type on initialization.
-
     - add code to support cursor on all cards and all ramdacs.
 
     - make cursor parameters controllable via ioctl()s.
@@ -434,7 +432,7 @@ static inline u32 aty_ld_le32(volatile unsigned int regindex,
 #if defined(__powerpc__)
     temp = info->ati_regbase;
     asm("lwbrx %0,%1,%2" : "=r"(val) : "r" (regindex), "r" (temp));
-#elif defined(__sparc__v9__)
+#elif defined(__sparc_v9__)
     temp = info->ati_regbase + regindex;
     asm("lduwa [%1] %2, %0" : "=r" (val) : "r" (temp), "i" (ASI_PL));
 #else
@@ -453,9 +451,9 @@ static inline void aty_st_le32(volatile unsigned int regindex, u32 val,
     temp = info->ati_regbase;
     asm("stwbrx %0,%1,%2" : : "r" (val), "r" (regindex), "r" (temp) :
 	"memory");
-#elif defined(__sparc__v9__)
+#elif defined(__sparc_v9__)
     temp = info->ati_regbase + regindex;
-    asm("stwa %0, [%1] %2" : "r" (val), "r" (temp), "i" (ASI_PL) : "memory");
+    asm("stwa %0, [%1] %2" : : "r" (val), "r" (temp), "i" (ASI_PL) : "memory");
 #else
     temp = info->ati_regbase+regindex;
     *((volatile u32 *)(temp)) = cpu_to_le32(val);
@@ -1524,7 +1522,6 @@ static int aty_var_to_pll_ct(const struct fb_info_aty *info,
     else
 	pll_gen_cntl = 0x84;
 
-    pll_ext_cntl = 0;
     switch (mclk_post_div) {
 	case 1:
 	    mpostdiv = 0;
@@ -1543,10 +1540,11 @@ static int aty_var_to_pll_ct(const struct fb_info_aty *info,
 	    break;
     }
     pll_gen_cntl |= mpostdiv<<4;	/* mclk */
-    pll_ext_cntl |= mpostdiv;		/* xclk == mclk */
-#ifdef __sparc__
-    pll_ext_cntl = 0;			/* ??? xclk == mpllclk ??? */
-#endif
+
+    if (Gx == VT_CHIP_ID && (Rev == 0x40 || Rev == 0x48))
+	pll_ext_cntl = 0;
+    else
+    	pll_ext_cntl = mpostdiv;	/* xclk == mclk */
 
     switch (vclk_post_div) {
 	case 1:
@@ -1632,7 +1630,8 @@ static void atyfb_set_par(const struct atyfb_par *par,
     } else {
 	aty_set_pll_ct(info, &par->pll.ct);
 	i = aty_ld_le32(MEM_CNTL, info) & 0xf30fffff;
-	i |= info->mem_refresh_rate<<20;
+	if (!(Gx == VT_CHIP_ID && (Rev == 0x40 || Rev == 0x48)))
+		i |= info->mem_refresh_rate << 20;
 	switch (par->crtc.bpp) {
 	    case 8:
 	    case 24:
@@ -1657,12 +1656,6 @@ static void atyfb_set_par(const struct atyfb_par *par,
 	    aty_st_le32(BUS_CNTL, 0x7b23a040, info);
 	    aty_st_le32(EXT_MEM_CNTL, 0x5000001, info);
 	}
-
-#ifdef __sparc__
-	i &= ~0x00f00000;	/* ??? Doesn't work right with higher values. */
-	i |= (info->mem_refresh_rate & 1) << 20;
-#endif
-
 	aty_st_le32(MEM_CNTL, i, info);
     }
     aty_st_8(DAC_MASK, 0xff, info);
@@ -1858,11 +1851,11 @@ struct fb_var_screeninfo default_var_1024x768 __initdata = {
     FB_SYNC_HOR_HIGH_ACT|FB_SYNC_VERT_HIGH_ACT, FB_VMODE_NONINTERLACED
 };
 
-struct fb_var_screeninfo default_var_1152x864 __initdata = {
-    /* 1152x864, 75 Hz, Non-Interlaced (110.0 MHz dotclock) */
-    1152, 864, 1152, 864, 0, 0, 8, 0,
+struct fb_var_screeninfo default_var_1152x900 __initdata = {
+    /* 1152x900, 76 Hz, Non-Interlaced (110.0 MHz dotclock) */
+    1152, 900, 1152, 900, 0, 0, 8, 0,
     {0, 8, 0}, {0, 8, 0}, {0, 8, 0}, {0, 0, 0},
-    0, 0, -1, -1, 0, 9091, 144, 24, 85, 45, 144, 8,
+    0, 0, -1, -1, 0, 9091, 234, 24, 34, 3, 100, 3,
     FB_SYNC_HOR_HIGH_ACT|FB_SYNC_VERT_HIGH_ACT, FB_VMODE_NONINTERLACED
 };
 
@@ -2434,14 +2427,16 @@ __initfunc(void atyfb_init(void))
     struct pci_dev *pdev;
     struct fb_info_aty *info;
     unsigned long addr;
-    int i, j;
-    u16 tmp;
 #ifdef __sparc__
     extern int con_is_present(void);
+    u32 chip_id;
+    int i, j;
 
     /* Do not attach when we have a serial console. */
     if (!con_is_present())
 	return;
+#else
+    u16 tmp;
 #endif
 
     for (pdev = pci_devices; pdev; pdev = pdev->next) {
@@ -2530,8 +2525,8 @@ __initfunc(void atyfb_init(void))
 	    /*
 	     * Fix PROMs idea of MEM_CNTL settings...
 	     */
-	    tmp = aty_ld_le32(CONFIG_CHIP_ID, info) & CFG_CHIP_TYPE;
-	    if (tmp == VT_CHIP_ID) {
+	    chip_id = aty_ld_le32(CONFIG_CHIP_ID, info) & CFG_CHIP_TYPE;
+	    if ((chip_id & 0xffff) == VT_CHIP_ID && !((chip_id >> 24) & 1)) {
 		u32 mem = aty_ld_le32(MEM_CNTL, info);
 		switch (mem & 0x0f) {
 		    case 3:
@@ -2570,8 +2565,8 @@ __initfunc(void atyfb_init(void))
 			    default_var = default_var_1024x768;
 			break;
 		    case 1152:
-			if (height == 864)
-			    default_var = default_var_1152x864;
+			if (height == 900)
+			    default_var = default_var_1152x900;
 			break;
 		    case 1280:
 			if (height == 1024)
@@ -2600,9 +2595,6 @@ __initfunc(void atyfb_init(void))
 	    }
 
 #else /* __sparc__ */
-
-	    info->ati_regbase = (unsigned long)
-				ioremap(0x7ff000 + addr, 0x1000) + 0xc00;
 
 	    info->ati_regbase_phys = 0x7ff000 + addr;
 	    info->ati_regbase = (unsigned long)
