@@ -138,7 +138,7 @@ sbus_init(unsigned long memory_start, unsigned long memory_end)
 	struct linux_sbus_device *this_dev;
 	int num_sbus = 0;  /* How many did we find? */
 
-	memory_start &= (~7);
+	memory_start = ((memory_start + 7) & (~7));
 
 	topnd = prom_getchild(prom_root_node);
 
