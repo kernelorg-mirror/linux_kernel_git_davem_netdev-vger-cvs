@@ -1,6 +1,6 @@
 VERSION = 2
 PATCHLEVEL = 0
-SUBLEVEL = 17
+SUBLEVEL = 18
 
 ARCH = sparc
 
@@ -11,7 +11,7 @@ ARCH = sparc
 #
 # NOTE! SMP is experimental. See the file Documentation/SMP.txt
 #
-# SMP = 1
+SMP = 1
 #
 # SMP profiling options
 # SMP_PROF = 1
