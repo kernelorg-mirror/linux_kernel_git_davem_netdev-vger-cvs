@@ -1,4 +1,4 @@
-/* $Id: namei.h,v 1.8 1997-09-05 12:38:51 jj Exp $
+/* $Id: namei.h,v 1.9 1997-09-08 02:06:08 tdyas Exp $
  * linux/include/asm-sparc/namei.h
  *
  * Routines to handle famous /usr/gnemul/s*.
@@ -14,7 +14,6 @@
 static inline struct dentry *
 __sparc_lookup_dentry(const char *name, int follow_link)
 {
-	int error;
 	struct dentry *base;
 
 	switch (current->personality) {
