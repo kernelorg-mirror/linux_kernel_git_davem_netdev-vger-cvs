@@ -1483,11 +1483,7 @@ after_nego_msg_built:
 		 *           thank you very much. ;-)
 		 */
 		if(((SDptr->scsi_level < 3) && (SDptr->type != TYPE_TAPE)) ||
-#if 1 /* Until I find out why HME barfs with disconnects enabled... */
-		   toshiba_cdrom_hwbug_wkaround || SDptr->borken || esp->erev == fashme) {
-#else
 		   toshiba_cdrom_hwbug_wkaround || SDptr->borken) {
-#endif
 			printk(KERN_INFO "esp%d: Disabling DISCONNECT for target %d "
 			       "lun %d\n", esp->esp_id, SCptr->target, SCptr->lun);
 			SDptr->disconnect = 0;
