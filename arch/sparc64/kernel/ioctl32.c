@@ -1,4 +1,4 @@
-/* $Id: ioctl32.c,v 1.43 1998-07-23 14:21:43 jj Exp $
+/* $Id: ioctl32.c,v 1.44 1998-07-24 15:30:23 jj Exp $
  * ioctl32.c: Conversion between 32bit and 64bit native ioctls.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -1232,6 +1232,7 @@ static int do_kdfontop_ioctl(struct file *file, struct console_font_op32 *fontop
 	if (!perm && op.op != KD_FONT_OP_GET)
 		return -EPERM;
 	op.data = (unsigned char *)A(((struct console_font_op32 *)&op)->data);
+	op.flags |= KD_FONT_FLAG_NEW;
 	vt = (struct vt_struct *)((struct tty_struct *)file->private_data)->driver_data;
 	i = con_font_op(vt->vc_num, &op);
 	if (i) return i;

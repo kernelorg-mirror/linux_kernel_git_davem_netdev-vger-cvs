@@ -394,8 +394,6 @@ do_fontx_ioctl(int cmd, struct consolefontdesc *user_cfd, int perm)
 		op.data = cfdarg.chardata;
 		return con_font_op(fg_console, &op);
 	case GIO_FONTX: {
-		if (!cfdarg.chardata)
-			return 0;
 		op.op = KD_FONT_OP_GET;
 		op.flags = 0;
 		op.width = 8;
