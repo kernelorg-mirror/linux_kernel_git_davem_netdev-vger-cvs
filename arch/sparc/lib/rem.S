@@ -1,4 +1,4 @@
-/* $Id: rem.S,v 1.2 1995-11-25 00:59:02 davem Exp $
+/* $Id: rem.S,v 1.3 1996-05-26 21:05:21 ecd Exp $
  * rem.S:       This routine was taken from glibc-1.09 and is covered
  *              by the GNU Library General Public License Version 2.
  */
@@ -355,6 +355,10 @@ Lend_regular_divide:
 
 
 Lgot_result:
-
+	! check to see if answer should be < 0
+	tst	%g6
+	bl,a	1f
+	sub %g0, %o3, %o3
+1:
 	retl
 	mov %o3, %o0
