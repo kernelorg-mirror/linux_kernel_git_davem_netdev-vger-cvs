@@ -50,7 +50,7 @@ extern int console_loglevel;
  */
 static void adb_mouse_interrupt(char *buf, int nb)
 {
-    static int buttons = 0;
+    static int buttons = 7;
 
   /*
     Handler 1 -- 100cpi original Apple mouse protocol.
