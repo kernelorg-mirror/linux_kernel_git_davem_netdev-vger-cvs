@@ -1,4 +1,4 @@
-/* $Id: sunos_ioctl32.c,v 1.5 1997-09-18 10:37:57 rth Exp $
+/* $Id: sunos_ioctl32.c,v 1.6 1998-01-21 06:17:38 ecd Exp $
  * sunos_ioctl32.c: SunOS ioctl compatability on sparc64.
  *
  * Copyright (C) 1995 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -168,7 +168,7 @@ asmlinkage int sunos_ioctl (int fd, u32 cmd, u32 arg)
 		ret = sys32_ioctl(fd, SIOCGIFBRDADDR, arg);
 		goto out;
 	case _IOW('i', 24, struct ifreq32):
-		ret = sys32_ioctl(fd, SIOCGIFBRDADDR, arg);
+		ret = sys32_ioctl(fd, SIOCSIFBRDADDR, arg);
 		goto out;
 	case _IOWR('i', 25, struct ifreq32):
 		ret = sys32_ioctl(fd, SIOCGIFNETMASK, arg);
