@@ -142,12 +142,20 @@ static inline int lp_char(char lpchar, int minor, int use_polling)
 	stats->chars++;
 	/* must wait before taking strobe high, and after taking strobe
 	   low, according spec.  Some printers need it, others don't. */
+#ifndef __sparc__
 	while (wait != LP_WAIT(minor)) /* FIXME: should be a udelay() */
 		wait++;
+#else
+	udelay(1);
+#endif
 	/* control port takes strobe high */
 	w_ctr(minor, LP_PSELECP | LP_PINITP | LP_PSTROBE);
+#ifndef __sparc__
 	while (wait)			/* FIXME: should be a udelay() */
 		wait--;
+#else
+	udelay(1);
+#endif
 	/* take strobe low */
 	w_ctr(minor, LP_PSELECP | LP_PINITP);
 	/* update waittime statistics */
@@ -292,7 +300,7 @@ static ssize_t lp_write(struct file * file, const char * buf,
  	lp_parport_claim (minor);
 
 	retv = lp_write_buf(minor, buf, count);
- 
+
  	lp_parport_release (minor);
  	return retv;
 }
