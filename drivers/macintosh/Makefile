@@ -25,7 +25,7 @@ else
 endif
 
 ifdef CONFIG_MAC_KEYBOARD
-L_OBJS += mac_keyb.o mackeymap.o
+L_OBJS += mac_keyb.o
 endif
 
 ifdef CONFIG_VT
@@ -54,5 +54,7 @@ endif
 
 include $(TOPDIR)/Rules.make
 
-mackeymap.c: mackeymap.map
-	loadkeys --mktable mackeymap.map > mackeymap.c
+# Integrated in mac_keyb.c
+# mackeymap.map is retained for historical reasons
+#mackeymap.c: mackeymap.map
+#	loadkeys --mktable mackeymap.map > mackeymap.c
