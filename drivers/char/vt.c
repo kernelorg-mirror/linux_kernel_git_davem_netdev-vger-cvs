@@ -32,9 +32,9 @@
 #include <linux/kbd_diacr.h>
 #include <linux/selection.h>
 
-#if defined(CONFIG_PMAC_CONSOLE) || defined(CONFIG_FB_COMPAT_XPMAC)
+#ifdef CONFIG_FB_COMPAT_XPMAC
 #include <asm/vc_ioctl.h>
-#endif /* CONFIG_PMAC_CONSOLE */
+#endif /* CONFIG_FB_COMPAT_XPMAC */
 
 char vt_dont_switch = 0;
 extern struct tty_driver console_driver;
@@ -1057,7 +1057,7 @@ int vt_ioctl(struct tty_struct *tty, struct file * file,
 		   return -EPERM;
 		vt_dont_switch = 0;
 		return 0;
-#if defined(CONFIG_PMAC_CONSOLE) || defined(CONFIG_FB_COMPAT_XPMAC)
+#ifdef CONFIG_FB_COMPAT_XPMAC
 	case VC_GETMODE:
 		{
 			struct vc_mode mode;
@@ -1126,7 +1126,7 @@ int vt_ioctl(struct tty_struct *tty, struct file * file,
 		if (!perm)
 			return -EPERM;
 		return console_powermode((int) arg);
-#endif
+#endif /* CONFIG_FB_COMPAT_XPMAC */
 	default:
 		return -ENOIOCTLCMD;
 	}

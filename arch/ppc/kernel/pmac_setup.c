@@ -209,9 +209,6 @@ __initfunc(void powermac_init(void))
 	if (_machine == _MACH_Pmac) {
 		media_bay_init();
 	}
-#ifdef CONFIG_PMAC_CONSOLE
-	pmac_find_display();
-#endif
 }
 
 __initfunc(void

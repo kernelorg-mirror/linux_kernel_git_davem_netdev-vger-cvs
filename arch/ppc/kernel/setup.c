@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.92 1998/07/08 21:05:57 geert Exp $
+ * $Id: setup.c,v 1.93 1998/07/10 04:13:14 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -59,7 +59,6 @@ int _prep_type;
  * that is.  -- Cort
  */ 
 #ifndef CONFIG_MBX
-#if !defined(CONFIG_PMAC_CONSOLE)
 struct screen_info screen_info = {
 	0, 25,			/* orig-x, orig-y */
 	0,			/* unused */
@@ -82,7 +81,6 @@ __initfunc(int pmac_display_supported(char *name))
 __initfunc(void pmac_find_display(void))
 {
 }
-#endif
 
 #else /* CONFIG_MBX */
 

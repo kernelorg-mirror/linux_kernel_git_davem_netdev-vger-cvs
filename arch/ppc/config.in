@@ -1,4 +1,4 @@
-# $Id: config.in,v 1.63 1998/07/10 05:26:06 cort Exp $
+# $Id: config.in,v 1.64 1998/07/17 09:28:20 mj Exp $
 # For a description of the syntax of this configuration file,
 # see the Configure script.
 #
@@ -82,7 +82,6 @@ if [ "$CONFIG_FB" = "y" ]; then
   bool 'Backward compatibility mode for Xpmac' CONFIG_FB_COMPAT_XPMAC
 fi
 if [ "$CONFIG_FB" != "y" ]; then
-  bool 'Support for PowerMac Console' CONFIG_PMAC_CONSOLE y
   bool 'Support for VGA Console' CONFIG_VGA_CONSOLE
 fi
 
@@ -116,17 +115,6 @@ if [ "$CONFIG_APUS" = "y" ]; then
     bool 'Support for serial port console' CONFIG_SERIAL_CONSOLE
   fi
 bool '/proc/hardware support' CONFIG_PROC_HARDWARE
-fi
-
-if [ "$CONFIG_FB" != "y" ]; then
-  if [ "$CONFIG_PMAC_CONSOLE" = "y" ]; then
-    bool 'Support for Apple "control" display' CONFIG_CONTROL_VIDEO
-    bool 'Support for Apple "platinum" display' CONFIG_PLATINUM_VIDEO
-    bool 'Support for Apple "valkyrie" display' CONFIG_VALKYRIE_VIDEO
-    bool 'Support for ATI Mach64 display cards' CONFIG_ATY_VIDEO
-    bool 'Support for IMS Twin Turbo display card' CONFIG_IMSTT_VIDEO
-    bool 'Support for Chips 65550 display' CONFIG_CHIPS_VIDEO
-  fi
 fi
 
 endmenu

@@ -36,7 +36,6 @@ CONFIG_KERNEL_ELF=y
 # CONFIG_BINFMT_JAVA is not set
 # CONFIG_PARPORT is not set
 # CONFIG_FB is not set
-# CONFIG_PMAC_CONSOLE is not set
 CONFIG_VGA_CONSOLE=y
 # CONFIG_PMAC_PBOOK is not set
 # CONFIG_MAC_KEYBOARD is not set
