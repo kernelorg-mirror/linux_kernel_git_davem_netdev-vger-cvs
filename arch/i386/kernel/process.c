@@ -526,7 +526,7 @@ int dump_fpu (struct pt_regs * regs, struct user_i387_struct* fpu)
 	int fpvalid;
 
 	if ((fpvalid = current->used_math) != 0) {
-		if (hard_math) {
+		if (boot_cpu_data.hard_math) {
 			if (last_task_used_math == current) {
 				__asm__("clts ; fsave %0; fwait": :"m" (*fpu));
 			}
@@ -535,6 +535,7 @@ int dump_fpu (struct pt_regs * regs, struct user_i387_struct* fpu)
 		} else {
 			memcpy(fpu,&current->tss.i387.hard,sizeof(*fpu));
 		}
+	}
 
 	return fpvalid;
 }
