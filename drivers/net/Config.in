@@ -147,6 +147,7 @@ if [ "$CONFIG_NET_ETHERNET" = "y" ]; then
       tristate 'SMC EtherPower II (EXPERIMENTAL)' CONFIG_EPIC100
       bool 'Zenith Z-Note support (EXPERIMENTAL)' CONFIG_ZNET
     fi
+    tristate 'Adaptec Starfire support' CONFIG_ADAPTEC_STARFIRE
   fi
   bool 'Pocket and portable adaptors' CONFIG_NET_POCKET
   if [ "$CONFIG_NET_POCKET" = "y" ]; then
