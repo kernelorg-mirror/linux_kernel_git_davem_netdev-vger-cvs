@@ -1,4 +1,4 @@
-/* $Id: c_mp.c,v 1.3 1995-11-25 00:57:50 davem Exp $
+/* $Id: c_mp.c,v 1.4 1996-03-25 21:30:08 davem Exp $
  * mp.c:  SMP cpu idling and dispatch on the Sparc.
  *
  * Copyright (C) 1995 David S. Miller
@@ -42,7 +42,7 @@ sparc_cpu_idle(void)
 	percpu_table[cpuid].cpu_is_idling = 0x1;
 
 	/* Let other cpus catch up. */
-	while(linux_smp_still_initting) ;
+	/* while(linux_smp_still_initting) ; */
 	printk("cpu%d done spinning\n", get_cpuid());
 	for(;;) ;  /* Do something useful here... */
 

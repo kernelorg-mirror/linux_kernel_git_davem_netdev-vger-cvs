@@ -1,4 +1,4 @@
-# $Id: Makefile,v 1.16 1996-03-25 07:28:34 zaitcev Exp $
+# $Id: Makefile,v 1.17 1996-03-25 21:30:03 davem Exp $
 # sparc/Makefile
 #
 # Makefile for the architecture dependent flags and dependencies on the
@@ -15,8 +15,8 @@ SHELL  =/bin/bash
 # Uncomment the first CFLAGS if you are doing kgdb source level
 # debugging of the kernel to get the proper debugging information.
 
-CFLAGS := $(CFLAGS) -g -pipe
-#CFLAGS := $(CFLAGS) -pipe
+#CFLAGS := $(CFLAGS) -g -pipe
+CFLAGS := $(CFLAGS) -pipe
 
 LINKFLAGS = -N -Ttext 0xf0004000
 
