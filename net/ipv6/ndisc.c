@@ -880,7 +880,6 @@ void ndisc_event_send(struct neighbour *neigh, struct sk_buff *skb)
 	switch (ndn->ndn_nud_state) {
 	case NUD_FAILED:
 		ndn->ndn_probes = 0;
-		break;
 	case NUD_NONE:
 		if (skb && !skb->stamp.tv_sec) {
 			/*
