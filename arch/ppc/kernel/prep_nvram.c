@@ -25,6 +25,8 @@ static NVRAM_MAP *nvram=(NVRAM_MAP *)&nvramData[0];
 #define PREP_NVRAM_AS1	0x75
 #define PREP_NVRAM_DATA	0x77
 
+unsigned char *rs_pcNvRAM;
+
 unsigned char prep_nvram_read_val(int addr)
 {
 	outb(addr, PREP_NVRAM_AS0);
@@ -45,17 +47,13 @@ void prep_nvram_write_val(int           addr,
  */
 unsigned char rs_nvram_read_val(int addr)
 {
-	unsigned char *pcNvRAM=(unsigned char *)(_ISA_MEM_BASE+0x00800000);
-
-	return pcNvRAM[addr];
+	return rs_pcNvRAM[addr];
 }
   
 void rs_nvram_write_val(int addr,
 			unsigned char val)
 {
-	unsigned char *pcNvRAM=(unsigned char *)(_ISA_MEM_BASE+0x00800000);
-
-	pcNvRAM[addr]=val;
+	rs_pcNvRAM[addr]=val;
 }
   
 __initfunc(void init_prep_nvram(void))
@@ -64,6 +62,15 @@ __initfunc(void init_prep_nvram(void))
 	int  i;
 	int  nvramSize;
 
+	/*
+	 * I'm making the assumption that 0x10000 will always cover the
+	 * nvramsize.  If this isn't the case please let me know and we can
+	 * map the header, then get the size from the header, then map
+	 * the whole size. -- Cort
+	 */
+	if ( _prep_type == _PREP_Radstone )
+		rs_pcNvRAM = (unsigned char *)ioremap(_ISA_MEM_BASE+0x00800000,
+						      0x10000);
 	/*
 	 * The following could fail if the NvRAM were corrupt but
 	 * we expect the boot firmware to have checked its checksum
@@ -159,3 +166,6 @@ char *prep_nvram_next_var(char *name)
 		return NULL;
 	}
 }
+
+
+
