@@ -1,4 +1,4 @@
-/* $Id: processor.h,v 1.29 1995-11-26 05:01:29 davem Exp $
+/* $Id: processor.h,v 1.30 1995-11-28 05:35:04 miguel Exp $
  * include/asm-sparc/processor.h
  *
  * Copyright (C) 1994 David S. Miller (davem@caip.rutgers.edu)
@@ -6,8 +6,6 @@
 
 #ifndef __ASM_SPARC_PROCESSOR_H
 #define __ASM_SPARC_PROCESSOR_H
-
-#include <linux/string.h>
 
 #include <asm/psr.h>
 #include <asm/ptrace.h>

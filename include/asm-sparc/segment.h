@@ -1,4 +1,4 @@
-/* $Id: segment.h,v 1.6 1995-11-25 02:32:40 davem Exp $ */
+/* $Id: segment.h,v 1.7 1995-11-28 05:35:18 miguel Exp $ */
 #ifndef _ASM_SEGMENT_H
 #define _ASM_SEGMENT_H
 
@@ -6,7 +6,6 @@
 #define KERNEL_DS   0
 #define USER_DS     1
 
-#include <linux/string.h>
 #include <asm/vac-ops.h>
 
 #ifndef __ASSEMBLY__
