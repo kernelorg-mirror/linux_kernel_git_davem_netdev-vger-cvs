@@ -176,6 +176,7 @@
 #define HSCX_BUFMAX	4096
 #define MAX_DATA_SIZE	(HSCX_BUFMAX - 4)
 #define MAX_DATA_MEM	(HSCX_BUFMAX + 64)
+#define RAW_BUFMAX	(((HSCX_BUFMAX*6)/5) + 5)
 #define MAX_HEADER_LEN	4
 #define MAX_WINDOW	8
 #define MAX_MON_FRAME	32
@@ -360,6 +361,18 @@ struct hfcB_hw {
 	struct sk_buff *tx_skb; /* B-Channel transmit Buffer */
 };
 
+struct amd7930_hw {
+	u_char *tx_buff;
+	u_char *rv_buff;
+	int rv_buff_in;
+	int rv_buff_out;
+	struct sk_buff *rv_skb;
+	struct hdlc_state *hdlc_state;
+	struct tq_struct tq_rcv;
+	struct tq_struct tq_xmt;
+	struct sk_buff *tx_skb; /* B-Channel transmit Buffer */
+};
+
 #define BC_FLG_INIT	1
 #define BC_FLG_ACTIV	2
 #define BC_FLG_BUSY	3
@@ -384,6 +397,7 @@ struct BCState {
 	union {
 		struct hscx_hw hscx;
 		struct hfcB_hw  hfc;
+		struct amd7930_hw  amd7930;
 	} hw;
 };
 
@@ -613,8 +627,9 @@ struct IsdnCardState {
 #define  ISDN_CTYPE_MIC		17
 #define  ISDN_CTYPE_ELSA_PCI	18
 #define  ISDN_CTYPE_COMPAQ_ISA	19
+#define  ISDN_CTYPE_AMD7930	20
 
-#define  ISDN_CTYPE_COUNT	19
+#define  ISDN_CTYPE_COUNT	20
 
 #ifdef ISDN_CHIP_ISAC
 #undef ISDN_CHIP_ISAC
@@ -729,10 +744,16 @@ struct IsdnCardState {
 #define CARD_MIC 0
 #endif
 
+#ifdef  CONFIG_HISAX_AMD7930
+#define CARD_AMD7930 (1 << ISDN_CTYPE_AMD7930)
+#else
+#define CARD_AMD7930 0
+#endif
+
 #define  SUPORTED_CARDS  (CARD_TELES0 | CARD_TELES3 | CARD_AVM_A1 | CARD_ELSA \
 			 | CARD_IX1MICROR2 | CARD_DIEHLDIVA | CARD_DYNALINK \
 			 | CARD_TELEINT | CARD_SEDLBAUER | CARD_SPORTSTER \
-			 | CARD_MIC)
+			 | CARD_MIC | CARD_AMD7930)
 
 #define TEI_PER_CARD 0
 

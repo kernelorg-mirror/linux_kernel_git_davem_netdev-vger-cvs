@@ -1,4 +1,4 @@
-# $Id: config.in,v 1.50 1997-12-18 02:42:31 ecd Exp $
+# $Id: config.in,v 1.51 1998-01-08 04:16:54 baccala Exp $
 # For a description of the syntax of this configuration file,
 # see the Configure script.
 #
@@ -88,6 +88,15 @@ endmenu
 if [ "$CONFIG_NET" = "y" ]; then
 	source net/Config.in
 fi
+
+mainmenu_option next_comment
+comment 'ISDN subsystem'
+
+tristate 'ISDN support' CONFIG_ISDN
+if [ "$CONFIG_ISDN" != "n" ]; then
+  source drivers/isdn/Config.in
+fi
+endmenu
 
 mainmenu_option next_comment
 comment 'SCSI support'

@@ -110,6 +110,10 @@ extern int setup_sportster(struct IsdnCard *card);
 extern int setup_mic(struct IsdnCard *card);
 #endif
 
+#if CARD_AMD7930
+extern int setup_amd7930(struct IsdnCard *card);
+#endif
+
 #define HISAX_STATUS_BUFSIZE 4096
 #define ISDN_CTRL_DEBUG 1
 #define INCLUDE_INLINE_FUNCS
@@ -120,7 +124,7 @@ const char *CardType[] =
  "AVM A1", "Elsa ML", "Elsa Quickstep", "Teles PCMCIA", "ITK ix1-micro Rev.2",
  "Elsa PCMCIA", "Eicon.Diehl Diva", "ISDNLink", "TeleInt", "Teles 16.3c", 
  "Sedlbauer Speed Card", "USR Sportster", "ith mic Linux", "Elsa PCI",
- "Compaq ISA"
+ "Compaq ISA", "AMD 7930"
 };
 
 extern struct IsdnCard cards[];
@@ -326,8 +330,10 @@ debugl1(struct IsdnCardState *cs, char *msg)
 	char tmp[256], tm[32];
 
 	jiftime(tm, jiffies);
-	sprintf(tmp, "%s Card %d %s\n", tm, cs->cardnr + 1, msg);
+	sprintf(tmp, "%s Card %d ", tm, cs->cardnr + 1);
 	HiSax_putstatus(cs, tmp);
+	HiSax_putstatus(cs, msg);
+	HiSax_putstatus(cs, "\n");
 }
 
 static void
@@ -542,8 +548,10 @@ closecard(int cardnr)
 	struct IsdnCardState *csta = cards[cardnr].cs;
 	struct sk_buff *skb;
 
-	csta->bcs->BC_Close(csta->bcs + 1);
-	csta->bcs->BC_Close(csta->bcs);
+	if (csta->bcs->BC_Close) {
+		csta->bcs->BC_Close(csta->bcs + 1);
+		csta->bcs->BC_Close(csta->bcs);
+	}
 
 	if (csta->rcvbuf) {
 		kfree(csta->rcvbuf);
@@ -584,10 +592,17 @@ HISAX_INITFUNC(static int init_card(struct IsdnCardState *cs))
 	if (cs->cardmsg(cs, CARD_SETIRQ, NULL)) {
 		printk(KERN_WARNING "HiSax: couldn't get interrupt %d\n",
 			cs->irq);
+		sti();
+		restore_flags(flags);
 		return(1);
 	}
 	while (cnt) {
-		cs->cardmsg(cs, CARD_INIT, NULL);
+		if (cs->cardmsg(cs, CARD_INIT, NULL)) {
+			printk(KERN_WARNING "HiSax: couldn't init card\n");
+			sti();
+			restore_flags(flags);
+			return(1);
+		}
 		sti();
 		current->state = TASK_INTERRUPTIBLE;
 		/* Timeout 10ms */
@@ -781,6 +796,11 @@ checkcard(int cardnr, char *id, int *busy_flag))
 			ret = setup_mic(card);
 			break;
 #endif
+#if CARD_AMD7930
+		case ISDN_CTYPE_AMD7930:
+			ret = setup_amd7930(card);
+			break;
+#endif
 		default:
 			printk(KERN_WARNING "HiSax: Unknown Card Typ %d\n",
 			       card->typ);
@@ -811,12 +831,21 @@ checkcard(int cardnr, char *id, int *busy_flag))
 
 	init_bcstate(cs, 0);
 	init_bcstate(cs, 1);
+#if 0
 	ret = init_card(cs);
 	if (ret) {
 		closecard(cardnr);
 		restore_flags(flags);
 		return (0);
 	}
+#else
+	if (cs->cardmsg(cs, CARD_INIT, NULL)) {
+		printk(KERN_WARNING "HiSax: couldn't init card\n");
+		closecard(cardnr);
+		restore_flags(flags);
+		return (0);
+	}
+#endif
 	init_tei(cs, cs->protocol);
 	CallcNewChan(cs);
 	ll_run(cs);
@@ -1316,5 +1345,8 @@ setstack_HiSax(struct PStack *st, struct IsdnCardState *cs)
 #ifdef ISDN_CHIP_ISAC
 	setstack_isac(st, cs);
 #endif
+	if (cs->typ == ISDN_CTYPE_AMD7930) {
+		setDstack_amd7930(st, cs);
+	}
 }
 

@@ -2586,7 +2586,6 @@ isdn_net_rmallphone(isdn_net_dev * p)
 	return 0;
 }
 
-#ifdef DEV_NUMBUFFS
 /*
  * Force a hangup of a network-interface.
  */
@@ -2740,5 +2739,4 @@ dev_purge_queues(struct device *dev)
 	}
 
 }
-#endif
 #endif

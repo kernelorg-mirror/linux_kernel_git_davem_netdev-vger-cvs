@@ -21,6 +21,7 @@ ISAC_OBJ :=
 ARCOFI_OBJ :=
 HSCX_OBJ :=
 HFC_OBJ :=
+RAWHDLC_OBJ :=
 
 ifeq ($(CONFIG_HISAX_16_0),y)
 	 O_OBJS += teles0.o
@@ -89,8 +90,12 @@ ifeq ($(CONFIG_HISAX_MIC),y)
 	 HSCX_OBJ := hscx.o
 endif
 
+ifeq ($(CONFIG_HISAX_AMD7930),y)
+	 O_OBJS += amd7930.o
+	 RAWHDLC_OBJ := rawhdlc.o
+endif
 
-O_OBJS += $(ISAC_OBJ) $(HSCX_OBJ) $(HFC_OBJ) $(ARCOFI_OBJ)
+O_OBJS += $(ISAC_OBJ) $(HSCX_OBJ) $(HFC_OBJ) $(ARCOFI_OBJ) $(RAWHDLC_OBJ)
 OX_OBJS += config.o
 
 O_TARGET :=
