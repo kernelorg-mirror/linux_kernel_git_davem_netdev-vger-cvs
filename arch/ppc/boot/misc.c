@@ -30,7 +30,7 @@ bd_t	hold_board_info;
  *	hd/floppy load at: top of ram-board info
  *      hd/floppy board info: top of ram
  *  powerstack 2:
- *      loads at:       OF decides - don't know where
+ *      loads at:       0x00400000
  *  IBM 830 (carolina):
  *      loads at:	???
  *
