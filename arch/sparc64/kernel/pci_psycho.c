@@ -1,4 +1,4 @@
-/* $Id: pci_psycho.c,v 1.3 1999-09-05 04:58:07 davem Exp $
+/* $Id: pci_psycho.c,v 1.4 1999-09-05 09:33:36 ecd Exp $
  * pci_psycho.c: PSYCHO/U2P specific PCI controller support.
  *
  * Copyright (C) 1997, 1998, 1999 David S. Miller (davem@caipfs.rutgers.edu)
@@ -1590,6 +1590,12 @@ void __init psycho_init(int node)
 
 	p->config_space = pr_regs[2].phys_addr + PSYCHO_CONFIGSPACE;
 	printk("PSYCHO: PCI config space at %016lx\n", p->config_space);
+
+	/*
+	 * Psycho's PCI MEM space is mapped to a 2GB aligned area, so
+	 * we need to adjust our MEM space mask.
+	 */
+	pci_memspace_mask = 0x7fffffffUL;
 
 	psycho_controller_hwinit(p);
 

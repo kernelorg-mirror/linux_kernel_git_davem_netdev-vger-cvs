@@ -1,4 +1,4 @@
-/* $Id: pci.c,v 1.4 1999-09-05 04:58:07 davem Exp $
+/* $Id: pci.c,v 1.5 1999-09-05 09:33:34 ecd Exp $
  * pci.c: UltraSparc PCI controller support.
  *
  * Copyright (C) 1997, 1998, 1999 David S. Miller (davem@redhat.com)
@@ -21,6 +21,7 @@
 
 unsigned long pci_dvma_v2p_hash[PCI_DVMA_HASHSZ];
 unsigned long pci_dvma_p2v_hash[PCI_DVMA_HASHSZ];
+unsigned long pci_memspace_mask = 0xffffffffUL;
 
 #ifndef CONFIG_PCI
 /* A "nop" PCI implementation. */

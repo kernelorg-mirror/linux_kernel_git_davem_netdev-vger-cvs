@@ -1,4 +1,4 @@
-/* $Id: io.h,v 1.22 1999-09-05 04:58:10 davem Exp $ */
+/* $Id: io.h,v 1.23 1999-09-05 09:33:31 ecd Exp $ */
 #ifndef __SPARC64_IO_H
 #define __SPARC64_IO_H
 
@@ -46,11 +46,13 @@ extern __inline__ void *phys_to_virt(unsigned long addr)
 #define virt_to_bus virt_to_phys
 #define bus_to_virt phys_to_virt
 
-/* All PCI controllers we support have their PCI MEM
- * space mapped to a 4GB aligned area, so just chop off
- * the top 32-bits.
+/* Different PCI controllers we support have their PCI MEM space
+ * mapped to an either 2GB (Psycho) or 4GB (Sabre) aligned area,
+ * so need to chop off the top 33 or 32 bits.
  */
-#define bus_dvma_to_mem(__vaddr) ((__vaddr) & 0xffffffffUL)
+extern unsigned long pci_memspace_mask;
+
+#define bus_dvma_to_mem(__vaddr) ((__vaddr) & pci_memspace_mask)
 
 extern __inline__ unsigned int inb(unsigned long addr)
 {
