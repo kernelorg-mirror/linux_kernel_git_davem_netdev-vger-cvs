@@ -41,7 +41,7 @@ floppy.initrd:
 piggyback: piggyback.c
 	$(HOSTCC) -DKERNELBASE=$(KERNELBASE) -o piggyback piggyback.c
 
-image.o: piggyback
+image.o: piggyback ../coffboot/vmlinux.gz
 	./piggyback image < ../coffboot/vmlinux.gz | $(AS) -o image.o
 
 #initrd.o: ramdisk.image.gz piggyback
