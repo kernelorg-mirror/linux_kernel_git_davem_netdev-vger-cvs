@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.130 1999/03/11 01:45:15 cort Exp $
+ * $Id: setup.c,v 1.131 1999/03/18 04:16:28 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -63,12 +63,6 @@ extern void apus_init(unsigned long r3,
                       unsigned long r6,
                       unsigned long r7);
 
-/* initialize the IDE hardware. This isn't in the ppc_md struct because of
-      all the data types required. Including ide.h into everthing causes
-      havoc.                  OPTIONAL, may be NULL. */
-void (*ppc_md_ide_init_hwif)(ide_ioreg_t *p, ide_ioreg_t base, int *irq) = NULL;
-
-
 extern boot_infos_t *boot_infos;
 extern char cmd_line[512];
 char saved_command_line[256];
@@ -111,7 +105,7 @@ RESIDUAL *res = (RESIDUAL *)&__res;
 #ifndef CONFIG_MBX
 struct screen_info screen_info = {
 	0, 25,			/* orig-x, orig-y */
-	{ 0, 0 },		/* unused */
+	0,			/* unused */
 	0,			/* orig-video-page */
 	0,			/* orig-video-mode */
 	80,			/* orig-video-cols */
@@ -168,11 +162,10 @@ void machine_halt(void)
 #if defined(CONFIG_BLK_DEV_IDE) || defined(CONFIG_BLK_DEV_IDE_MODULE)
 void ide_init_hwif_ports (ide_ioreg_t *p, ide_ioreg_t base, int *irq)
 {
-	if (ppc_md_ide_init_hwif != NULL) {
-		ppc_md_ide_init_hwif(p, base, irq);
+	if (ppc_ide_md.ide_init_hwif != NULL) {
+		ppc_ide_md.ide_init_hwif(p, base, irq);
 	}
 }
-EXPORT_SYMBOL(ide_init_hwif_ports);
 #endif
 
 unsigned long cpu_temp(void)
