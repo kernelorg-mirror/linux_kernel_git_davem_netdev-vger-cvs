@@ -37,7 +37,7 @@ static __inline__ void atomic_add(atomic_t i, atomic_t *v)
 	 add	%%o7, 8, %%o7
 "	: "=&r" (increment)
 	: "0" (increment), "r" (ptr)
-	: "g3", "g7", "memory");
+	: "g3", "g4", "g7", "memory");
 }
 
 static __inline__ void atomic_sub(atomic_t i, atomic_t *v)
@@ -54,7 +54,7 @@ static __inline__ void atomic_sub(atomic_t i, atomic_t *v)
 	 add	%%o7, 8, %%o7
 "	: "=&r" (increment)
 	: "0" (increment), "r" (ptr)
-	: "g3", "g7", "memory");
+	: "g3", "g4", "g7", "memory");
 }
 
 static __inline__ int atomic_add_return(atomic_t i, atomic_t *v)
@@ -71,7 +71,7 @@ static __inline__ int atomic_add_return(atomic_t i, atomic_t *v)
 	 add	%%o7, 8, %%o7
 "	: "=&r" (increment)
 	: "0" (increment), "r" (ptr)
-	: "g3", "g7", "memory");
+	: "g3", "g4", "g7", "memory");
 
 	return increment;
 }
@@ -90,7 +90,7 @@ static __inline__ int atomic_sub_return(atomic_t i, atomic_t *v)
 	 add	%%o7, 8, %%o7
 "	: "=&r" (increment)
 	: "0" (increment), "r" (ptr)
-	: "g3", "g7", "memory");
+	: "g3", "g4", "g7", "memory");
 
 	return increment;
 }

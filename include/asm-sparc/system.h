@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.50 1997-01-24 04:29:30 davem Exp $ */
+/* $Id: system.h,v 1.51 1997-01-25 01:33:05 davem Exp $ */
 #ifndef __SPARC_SYSTEM_H
 #define __SPARC_SYSTEM_H
 
@@ -245,7 +245,7 @@ extern __inline__ unsigned long xchg_u32(__volatile__ unsigned long *m, unsigned
 	 add	%%o7, 8, %%o7
 "	: "=&r" (ret)
 	: "0" (ret), "r" (ptr)
-	: "g3", "g7", "memory");
+	: "g3", "g4", "g7", "memory");
 
 	return ret;
 }
