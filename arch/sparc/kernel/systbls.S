@@ -1,4 +1,4 @@
-/* $Id: systbls.S,v 1.22 1995-11-25 00:58:42 davem Exp $
+/* $Id: systbls.S,v 1.23 1995-11-27 04:16:58 davem Exp $
  * systbls.S: System call entry point tables for OS compatability.
  *            The native Linux system call table lives here also.
  *
@@ -299,45 +299,45 @@ C_LABEL(sunos_sys_table):
 	.long C_LABEL(sys_chmod)		/* 15 */
 	.long C_LABEL(sys_chown)
 	.long C_LABEL(sunos_brk)
-	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)		/* Obsolete sys_stat() */
 	.long C_LABEL(sys_lseek)
 	.long C_LABEL(sunos_getpid)		/* 20 */
-	.long C_LABEL(sunos_nosys)
-	.long C_LABEL(sunos_nosys)
-	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)		/* Obsolete sys_mount() */
+	.long C_LABEL(sunos_nosys)		/* Obsolete sys_umount() */
+	.long C_LABEL(sunos_nosys)		/* Obsolete sys_setuid() */
 	.long C_LABEL(sunos_getuid)
-	.long C_LABEL(sunos_nosys)		/* 25 */
+	.long C_LABEL(sunos_nosys)		/* 25: Obsolete sys_stime() */
 	.long C_LABEL(sunos_nosys)		/* this will be sys_ptrace() */
-	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)		/* Obsolete sys_alarm() */
 	.long C_LABEL(sunos_nosys)		/* Old SunOS fstat, unsupported */
-	.long C_LABEL(sunos_nosys)
-	.long C_LABEL(sunos_nosys)		/* 30 */
-	.long C_LABEL(sunos_nosys)
-	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)		/* Obsolete sys_pause() */
+	.long C_LABEL(sunos_nosys)		/* 30: Obsolete sys_utime */
+	.long C_LABEL(sunos_nosys)		/* Obsolete sys_stty() */
+	.long C_LABEL(sunos_nosys)		/* Obsolete sys_gtty() */
 	.long C_LABEL(sys_access)
-	.long C_LABEL(sunos_nosys)
-	.long C_LABEL(sunos_nosys)		/* 35 */
+	.long C_LABEL(sunos_nosys)		/* Obsolete sys_nice() */
+	.long C_LABEL(sunos_nosys)		/* 35: Obsolete sys_ftime() */
 	.long C_LABEL(sys_sync)
 	.long C_LABEL(sys_kill)
 	.long C_LABEL(sys_newstat)
-	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)		/* Obselete setpgrp() */
 	.long C_LABEL(sys_newlstat)		/* 40 */
 	.long C_LABEL(sys_dup)
 	.long C_LABEL(sys_pipe)
-	.long C_LABEL(sunos_nosys)		/* SunOS sys_times() */
+	.long C_LABEL(sunos_nosys)		/* Obsolete sys_times() */
 	.long C_LABEL(sys_profil)
 	.long C_LABEL(sunos_nosys)		/* 45 */
-	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)		/* Obsolete sys_setgid */
 	.long C_LABEL(sunos_getgid)
-	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)		/* Obsolete sys_sigsys() */
 	.long C_LABEL(sunos_nosys)
 	.long C_LABEL(sunos_nosys)		/* 50 */
 	.long C_LABEL(sys_acct)
-	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)		/* Obsolete sys_phys() */
 	.long C_LABEL(sunos_mctl)
 	.long C_LABEL(sunos_ioctl)
 	.long C_LABEL(sys_reboot)		/* 55 */
-	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)		/* Obsolete sys_mpxchan() */
 	.long C_LABEL(sys_symlink)
 	.long C_LABEL(sys_readlink)
 	.long C_LABEL(sys_execve)
@@ -348,8 +348,8 @@ C_LABEL(sunos_sys_table):
 	.long C_LABEL(sys_getpagesize)
 	.long C_LABEL(sunos_msync)		/* 65 */
 	.long C_LABEL(sys_vfork)
-	.long C_LABEL(sunos_nosys)
-	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)		/* Obsolete sys_vread() */
+	.long C_LABEL(sunos_nosys)		/* Obsolete sys_vwrite() */
 	.long C_LABEL(sunos_sbrk)
 	.long C_LABEL(sunos_sstk)		/* 70 */
 	.long C_LABEL(sunos_mmap)
@@ -358,14 +358,14 @@ C_LABEL(sunos_sys_table):
 	.long C_LABEL(sys_mprotect)
 	.long C_LABEL(sunos_madvise)		/* 75 */
 	.long C_LABEL(sys_vhangup)
-	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)		/* Obsolete sys_vlimit() */
 	.long C_LABEL(sunos_mincore)
 	.long C_LABEL(sys_getgroups)
 	.long C_LABEL(sys_setgroups)		/* 80 */
 	.long C_LABEL(sys_getpgrp)
 	.long C_LABEL(sunos_setpgrp)
 	.long C_LABEL(sys_setitimer)
-	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)		/* Obsolete sys_wait/wait3() */
 	.long C_LABEL(sys_swapon)		/* 85 */
 	.long C_LABEL(sys_getitimer)
 	.long C_LABEL(sys_gethostname)
@@ -384,23 +384,23 @@ C_LABEL(sunos_sys_table):
 	.long C_LABEL(sys_getpriority)		/* 100 */
 	.long C_LABEL(sys_send)
 	.long C_LABEL(sys_recv)
-	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)		/* Obsolete sys_socketaddr() */
 	.long C_LABEL(sys_bind)
 	.long C_LABEL(sys_setsockopt)		/* 105 */
 	.long C_LABEL(sys_listen)
-	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)		/* Obsolete sys_vtimes() */
 	.long C_LABEL(sys_sigaction)		/* sigvec */
 	.long C_LABEL(sunos_sigblock)		/* sigblock */
 	.long C_LABEL(sys_ssetmask)		/* sigsetmask -- 110 */
 	.long C_LABEL(sys_sigpause)		/* sigpause */
 	.long C_LABEL(sys_sigstack)		/* sigstack */
-	.long C_LABEL(sunos_nosys)		/* recvmsg */
-	.long C_LABEL(sunos_nosys)		/* sendmsg */
+	.long C_LABEL(sys_recvmsg)
+	.long C_LABEL(sys_sendmsg)
 	.long C_LABEL(sunos_nosys)		/* vtrace -- 115 */
 	.long C_LABEL(sys_gettimeofday)
 	.long C_LABEL(sys_getrusage)
 	.long C_LABEL(sys_getsockopt)
-	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)		/* Obsolete sys_resuba() */
 	.long C_LABEL(sys_readv)		/* 120 */
 	.long C_LABEL(sys_writev)
 	.long C_LABEL(sys_settimeofday)
@@ -416,28 +416,28 @@ C_LABEL(sunos_sys_table):
 	.long C_LABEL(sunos_nosys)
 	.long C_LABEL(sys_sendto)		/* sendto */
 	.long C_LABEL(sys_shutdown)		/* shutdown */
-	.long C_LABEL(sunos_nosys)		/* socketpair -- 135 */
+	.long C_LABEL(sys_socketpair)		/* 135 */
 	.long C_LABEL(sys_mkdir)
 	.long C_LABEL(sys_rmdir)
 	.long C_LABEL(sys_utimes)		/* utimes */
-	.long C_LABEL(sys_sigreturn)
+	.long C_LABEL(sys_sigreturn)		/* Sunos headers say unused, liars */
 	.long C_LABEL(sunos_nosys)		/* adjtime -- 140 */
 	.long C_LABEL(sys_getpeername)		/* getpeername */
-	.long C_LABEL(sunos_nosys)		/* gethostid */
-	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_gethostid)
+	.long C_LABEL(sunos_nosys)		/* Obsolete sys_sethostid() */
 	.long C_LABEL(sys_getrlimit)
 	.long C_LABEL(sys_setrlimit)		/* 145 */
 	.long C_LABEL(sunos_killpg)
 	.long C_LABEL(sunos_nosys)
-	.long C_LABEL(sunos_nosys)
-	.long C_LABEL(sunos_nosys)
-	.long C_LABEL(sys_getsockname)		/* getsockname -- 150 */
-	.long C_LABEL(sunos_nosys)		/* getmsg */
-	.long C_LABEL(sunos_nosys)		/* putmsg */
+	.long C_LABEL(sunos_nosys)		/* Obsolete sys_setquota() */
+	.long C_LABEL(sunos_nosys)		/* Obsolete sys_quota() */
+	.long C_LABEL(sys_getsockname)		/* 150 */
+	.long C_LABEL(sunos_nosys)		/* getmsg -- streams stuff */
+	.long C_LABEL(sunos_nosys)		/* putmsg -- streams stuff */
 	.long C_LABEL(sunos_nosys)		/* poll */
-	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)		/* Obsolete sys_nfs_mount() */
 	.long C_LABEL(sunos_nosys)		/* nfssvc -- 155 */
-	.long C_LABEL(sunos_nosys)		/* getdirectries */
+	.long C_LABEL(sunos_getdirentries)
 	.long C_LABEL(sys_statfs)
 	.long C_LABEL(sys_fstatfs)
 	.long C_LABEL(sys_umount)
@@ -445,7 +445,7 @@ C_LABEL(sunos_sys_table):
 	.long C_LABEL(sunos_nosys)		/* getfh */
 	.long C_LABEL(sunos_getdomainname)	/* getdomainname */
 	.long C_LABEL(sys_setdomainname)
-	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)		/* Obsolete sys_pcfs_mount */
 	.long C_LABEL(sunos_nosys)		/* quotactl -- 165 */
 	.long C_LABEL(sunos_nosys)		/* exportfs */
 	.long C_LABEL(sunos_mount)
@@ -453,7 +453,7 @@ C_LABEL(sunos_sys_table):
 	.long C_LABEL(sunos_nosys)		/* semsys */
 	.long C_LABEL(sunos_nosys)		/* msgsys -- 170 */
 	.long C_LABEL(sunos_nosys)		/* shmsys */
-	.long C_LABEL(sunos_audit)		/* auditsys */
+	.long C_LABEL(sunos_audit)
 	.long C_LABEL(sunos_nosys)		/* rfssys */
 	.long C_LABEL(sunos_getdents)
 	.long C_LABEL(sys_setsid)		/* 175 */
