@@ -1,5 +1,5 @@
 /*
- * $Id: smp.c,v 1.25 1998/07/26 03:02:19 davem Exp $
+ * $Id: smp.c,v 1.26 1998/07/28 01:42:50 cort Exp $
  *
  * Smp support for ppc.
  *
@@ -228,13 +228,13 @@ __initfunc(void smp_boot_cpus(void))
 	/* interrupt secondary to begin executing code */
 	*(volatile unsigned long *)(0xf80000c0) = 0L;
 	eieio();
-	/* wait to see if the secondary made a callin (is actually up) */
-	for ( timeout = 0; timeout < 15000 ; timeout++ )
-	{
-		if(cpu_callin_map[1])
-			break;
-		udelay(100);
-	}
+	/*
+	 * wait to see if the secondary made a callin (is actually up).
+	 * udelay() isn't accurate here since we haven't yet called
+	 * calibrate_delay() so use this value that I found through
+	 * experimentation.  -- Cort
+	 */
+	udelay(1);
 	if(cpu_callin_map[1]) {
 		cpu_number_map[1] = 1;
 		__cpu_logical_map[i] = 1;
