@@ -1,4 +1,4 @@
-/* $Id: psycho.c,v 1.84 1999-04-01 14:11:59 ecd Exp $
+/* $Id: psycho.c,v 1.85 1999-04-02 14:54:28 davem Exp $
  * psycho.c: Ultra/AX U2P PCI controller support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caipfs.rutgers.edu)
@@ -1753,7 +1753,6 @@ static void __init fixup_irq(struct pci_dev *pdev,
 			     int node)
 {
 	unsigned int prom_irq, portid = pbm->parent->upa_portid;
-	unsigned char pci_irq_line = pdev->irq;
 	int err;
 
 #ifdef FIXUP_IRQ_DEBUG
@@ -1802,10 +1801,20 @@ static void __init fixup_irq(struct pci_dev *pdev,
 		 * is non-zero and legal.  Legal encodings are INTA=1, INTB=2,
 		 * INTC=3, INTD=4 as per PCI OBP binding spec version 2.1 -DaveM
 		 */
-		if(prom_irq > 0 && prom_irq < 5)
+		if(prom_irq > 0 && prom_irq < 5) {
 			line = ((prom_irq - 1) & 3);
-		else
+		} else {
+			unsigned char pci_irq_line;
+
+			/* The generic PCI probing layer will read the
+			 * interrupt line into pdev->irq if the interrupt
+			 * pin is non-zero, so we have to explicitly fetch
+			 * the pin here to be certain (the interrupt line is
+			 * typically left at zero by OBP).
+			 */
+			pci_read_config_byte(pdev, PCI_INTERRUPT_PIN, &pci_irq_line);
 			line = ((pci_irq_line - 1) & 3);
+		}
 
 		/* Slot determination is only slightly complex.  Handle
 		 * the easy case first.
