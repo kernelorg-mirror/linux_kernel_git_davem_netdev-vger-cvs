@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.108 1998-11-24 03:48:51 davem Exp $
+/*  $Id: init.c,v 1.109 1998-11-25 10:04:04 jj Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -171,9 +171,9 @@ __initfunc(void dvmaio_init(void))
 				dvmaiobase = sp_banks[i].base_addr + sp_banks[i].num_bytes;
 		dvmaiobase = (dvmaiobase + DVMAIO_SIZE + 0x400000 - 1) & ~(0x400000 - 1);
 		for (i = 0; i < 6; i++)
-			if (dvmaiobase <= ((1024 * 64 * 1024) << i))
+			if (dvmaiobase <= ((1024L * 64 * 1024) << i))
 				break;
-		dvmaiobase = ((1024 * 64 * 1024) << i) - DVMAIO_SIZE;
+		dvmaiobase = ((1024L * 64 * 1024) << i) - DVMAIO_SIZE;
 		dvmaiosz = i;
 	}
 }
