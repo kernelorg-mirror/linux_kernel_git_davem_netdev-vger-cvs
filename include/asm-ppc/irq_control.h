@@ -1,5 +1,5 @@
 /*
- * $Id: irq_control.h,v 1.2 1999-07-17 20:23:58 cort Exp $
+ * $Id: irq_control.h,v 1.3 1999-09-11 18:37:56 cort Exp $
  *
  * Copyright (C) 1999 Cort Dougan <cort@cs.nmt.edu>
  */
@@ -58,6 +58,7 @@ extern void __cli(void);
 extern void __restore_flags(unsigned int);
 extern unsigned int __return_flags(void);
 #define __save_flags(flags) (flags = __return_flags())
+#define __save_and_cli(flags) ({flags = __return_flags();__cli();})
 
 #define rtl_hard_cli __no_use_cli
 #define rtl_hard_sti __no_use_sti
@@ -80,5 +81,7 @@ extern unsigned int __return_flags(void);
 #define mask_and_ack_irq(irq) __no_use_mask_and_ack_irq(irq)
 
 #endif /* CONFIG_RTL */
+
+#define __save_and_cli(flags) ({__save_flags(flags);__cli();})
 
 #endif /* _PPC_IRQ_CONTROL_H */
