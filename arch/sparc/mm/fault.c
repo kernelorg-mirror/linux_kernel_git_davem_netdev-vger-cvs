@@ -1,4 +1,4 @@
-/* $Id: fault.c,v 1.87 1997-02-06 18:57:00 jj Exp $
+/* $Id: fault.c,v 1.88 1997-02-19 15:51:12 jj Exp $
  * fault.c:  Page fault handlers for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -151,8 +151,8 @@ void unhandled_fault(unsigned long address, struct task_struct *tsk,
 	die_if_kernel("Oops", regs);
 }
 
-asmlinkage void lookup_fault(unsigned long pc, unsigned long ret_pc, 
-			     unsigned long address)
+asmlinkage int lookup_fault(unsigned long pc, unsigned long ret_pc, 
+			    unsigned long address)
 {
 	unsigned long g2;
 	int i;
@@ -161,13 +161,15 @@ asmlinkage void lookup_fault(unsigned long pc, unsigned long ret_pc,
 	
 	i = search_exception_table (ret_pc, &g2);
 	switch (i) {
-	/* load & store ok */
-	case 3: return;
-	/* store ok */
-	case 1: insn = (unsigned *)pc; if ((insn >> 21) & 1) return; break;
-	/* load ok */
+	/* load & store will be handled by fixup */
+	case 3: return 3;
+	/* store will be handled by fixup, load will bump out */
+	/* for _to_ macros */
+	case 1: insn = (unsigned *)pc; if ((insn >> 21) & 1) return 1; break;
+	/* load will be handled by fixup, store will bump out */
+	/* for _from_ macros */
 	case 2: insn = (unsigned *)pc; 
-		if (!((insn >> 21) & 1) || ((insn>>19)&0x3f) == 15) return; 
+		if (!((insn >> 21) & 1) || ((insn>>19)&0x3f) == 15) return 2; 
 		break; 
 	default: break;
 	}
@@ -180,6 +182,8 @@ asmlinkage void lookup_fault(unsigned long pc, unsigned long ret_pc,
 		nop
 		nop" : "=r" (regs.psr));
 	unhandled_fault (address, current, &regs);
+	/* Not reached */
+	return 0;
 }
 
 asmlinkage void do_sparc_fault(struct pt_regs *regs, int text_fault, int write,
@@ -263,12 +267,16 @@ bad_area:
 		if (fixup > 10) { /* Values below are reserved for other things */
 			extern const unsigned __memset_start[];
 			extern const unsigned __memset_end[];
+			extern const unsigned __csum_partial_copy_start[];
+			extern const unsigned __csum_partial_copy_end[];
 
 			printk("Exception: PC<%08lx> faddr<%08lx>\n", regs->pc, address);
 			printk("EX_TABLE: insn<%08lx> fixup<%08x> g2<%08lx>\n",
 				regs->pc, fixup, g2);
 			if ((regs->pc >= (unsigned long)__memset_start &&
-			     regs->pc < (unsigned long)__memset_end)) {
+			     regs->pc < (unsigned long)__memset_end) ||
+			    (regs->pc >= (unsigned long)__csum_partial_copy_start &&
+			     regs->pc < (unsigned long)__csum_partial_copy_end)) {
 			        regs->u_regs[UREG_I4] = address;
 				regs->u_regs[UREG_I5] = regs->pc;
 			}
