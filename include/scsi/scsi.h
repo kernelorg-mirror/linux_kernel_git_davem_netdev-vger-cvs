@@ -1,3 +1,4 @@
+
 #ifndef _LINUX_SCSI_H
 #define _LINUX_SCSI_H
 
@@ -7,7 +8,7 @@
  */
 
 /*
-    $Header: /vger/u4/cvs/linux/include/scsi/scsi.h,v 1.4 1997/02/08 03:52:35 davem Exp $
+    $Header: /usr/src/linux/include/linux/RCS/scsi.h,v 1.3 1993/09/24 12:20:33 drew Exp $
 
     For documentation on the OPCODES, MESSAGES, and SENSE values,
     please consult the SCSI standard.

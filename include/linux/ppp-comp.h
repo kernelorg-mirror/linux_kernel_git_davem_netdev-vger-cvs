@@ -1,3 +1,4 @@
+
 /*
  * ppp-comp.h - Definitions for doing PPP packet compression.
  *
@@ -24,7 +25,7 @@
  * OBLIGATION TO PROVIDE MAINTENANCE, SUPPORT, UPDATES, ENHANCEMENTS,
  * OR MODIFICATIONS.
  *
- * $Id: ppp-comp.h,v 1.1.1.1 1995/10/27 00:44:54 davem Exp $
+ * $Id: ppp-comp.h,v 1.7 1995/05/01 01:43:37 paulus Exp $
  */
 
 /*

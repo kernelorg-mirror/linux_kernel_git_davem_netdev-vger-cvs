@@ -1,3 +1,4 @@
+
 #ifndef _LINUX_APM_H
 #define _LINUX_APM_H
 
@@ -15,7 +16,7 @@
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
  * General Public License for more details.
  *
- * $Id: apm_bios.h,v 1.2 1996/04/08 19:12:15 davem Exp $
+ * $Id: apm_bios.h,v 0.9 1995/03/09 13:50:05 sfr Exp $
  */
 
 typedef unsigned short	apm_event_t;

@@ -1,3 +1,4 @@
+
 /* $Id: isdnif.h,v 1.17 1997/02/10 21:12:53 fritz Exp $
  *
  * Linux ISDN subsystem

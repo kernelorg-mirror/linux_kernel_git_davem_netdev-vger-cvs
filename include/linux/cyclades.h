@@ -1,3 +1,4 @@
+
 /*
  * linux/include/linux/cyclades.h
  *
@@ -6,9 +7,6 @@
  *
  * This file contains the general definitions for the cyclades.c driver
  *$Log: cyclades.h,v $
- *Revision 1.2  1995/11/17 01:05:24  davem
- *Merge to 1.3.42
- *
  * Revision 1.5  1995/11/13  21:13:31  bentson
  * changes suggested by Michael Chastain <mec@duracef.shout.net>
  * to support use of this file in non-kernel applications

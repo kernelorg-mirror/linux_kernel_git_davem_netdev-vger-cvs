@@ -1,4 +1,5 @@
-/*	$Id: if_ppp.h,v 1.3 1996/03/14 08:46:53 davem Exp $	*/
+
+/*	$Id: if_ppp.h,v 1.3 1995/06/12 11:36:50 paulus Exp $	*/
 
 /*
  * if_ppp.h - Point-to-Point Protocol definitions.
