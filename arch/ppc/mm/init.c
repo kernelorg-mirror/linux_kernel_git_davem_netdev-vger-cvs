@@ -1,5 +1,5 @@
 /*
- *  $Id: init.c,v 1.140 1999/01/09 18:08:23 cort Exp $
+ *  $Id: init.c,v 1.141 1999/01/21 20:36:46 cort Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -955,7 +955,6 @@ __initfunc(void free_initmem(void))
  */
 __initfunc(void MMU_init(void))
 {
-
 #ifdef __SMP__
 	if ( first_cpu_booted ) return;
 #endif /* __SMP__ */
@@ -1262,6 +1261,7 @@ __initfunc(unsigned long *pmac_find_end_of_memory(void))
 	if (a != 0)
 		panic("RAM doesn't start at physical address 0");
 	total = phys_mem.regions[0].size;
+	
 	if (phys_mem.n_regions > 1) {
 		printk("RAM starting at 0x%x is not contiguous\n",
 		       phys_mem.regions[1].address);
@@ -1269,6 +1269,17 @@ __initfunc(unsigned long *pmac_find_end_of_memory(void))
 		phys_mem.n_regions = 1;
 	}
 
+	/*
+	 * XXX:
+	 * Make sure ram mappings don't stomp on IO space
+	 * This is a temporary hack to keep this from happening
+	 * until we move the KERNELBASE and can allocate RAM up
+	 * to our nearest IO area.
+	 * -- Cort
+	 */
+	if ( phys_mem.regions[0].size >= (768<<20) )
+		phys_mem.regions[0].size = 768<<20;
+ 
 	if (boot_infos == 0) {
 		/* record which bits the prom is using */
 		get_mem_prop("available", &phys_avail);
