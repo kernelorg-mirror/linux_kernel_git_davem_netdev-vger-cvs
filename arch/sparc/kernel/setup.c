@@ -60,11 +60,30 @@ unsigned long bios32_init(unsigned long memory_start, unsigned long memory_end)
  * This should sync all filesystems and return, for now it just
  * prints out pretty messages and returns.
  */
+
+extern unsigned long trapbase;
+
 void prom_sync_me(void)
 {
-	printk("PROM SYNC COMMAND...\n");
+	unsigned long prom_tbr, flags;
+
+	save_flags(flags); cli();
+	__asm__ __volatile__("rd %%tbr, %0\n\t" : "=r" (prom_tbr));
+	__asm__ __volatile__("wr %0, 0x0, %%tbr\n\t"
+			     "nop\n\t"
+			     "nop\n\t"
+			     "nop\n\t" : : "r" (&trapbase));
+
+	prom_printf("PROM SYNC COMMAND...\n");
 	show_free_areas();
-	printk("Returning to prom\n");
+	prom_printf("Returning to prom\n");
+
+	__asm__ __volatile__("wr %0, 0x0, %%tbr\n\t"
+			     "nop\n\t"
+			     "nop\n\t"
+			     "nop\n\t" : : "r" (prom_tbr));
+	restore_flags(flags);
+
 	return;
 }
 
@@ -93,11 +112,11 @@ boot_flags_init(char *commands)
 				boot_flags |= BOOTME_SINGLE;
 				break;
 			case 'h':
-				printk("boot_flags_init: Found halt flag, doing so now...\n");
+				prom_printf("boot_flags_init: Found halt flag, doing so now...\n");
 				halt();
 				break;
 			default:
-				printk("boot_flags_init: Unknown boot arg (-%c)\n",
+				prom_printf("boot_flags_init: Unknown boot arg (-%c)\n",
 				       commands[i+1]);
 				break;
 			};
@@ -106,16 +125,16 @@ boot_flags_init(char *commands)
 			   commands[i+2]=='d' && commands[i+3]=='b' &&
 			   commands[i+4]=='=' && commands[i+5]=='t' &&
 			   commands[i+6]=='t' && commands[i+7]=='y') {
-				printk("KGDB: Using serial line /dev/tty%c for "
-				       "session\n", commands[i+8]);
+				prom_printf("KGDB: Using serial line /dev/tty%c for "
+					    "session\n", commands[i+8]);
 				boot_flags |= BOOTME_KGDB;
 				if(commands[i+8]=='a')
 					rs_kgdb_hook(0);
 				else if(commands[i+8]=='b')
 					rs_kgdb_hook(1);
 				else {
-					printk("KGDB: whoops bogon tty line "
-					       "requested, disabling session\n");
+					prom_printf("KGDB: whoops bogon tty line "
+						    "requested, disabling session\n");
 					boot_flags &= (~BOOTME_KGDB);
 				}
 			}
@@ -152,10 +171,8 @@ struct tt_entry *sparc_ttable;
 void setup_arch(char **cmdline_p,
 	unsigned long * memory_start_p, unsigned long * memory_end_p)
 {
-	int counter, total, i, node;
-	char devtype[64];
+	int total, i;
 
-	node = 0;
 	sparc_ttable = (struct tt_entry *) &start;
 
 	/* Initialize PROM console and command line. */
@@ -168,36 +185,27 @@ void setup_arch(char **cmdline_p,
 	if(!strcmp(&cputypval,"sun4d")) { sparc_cpu_model=sun4d; }
 	if(!strcmp(&cputypval,"sun4e")) { sparc_cpu_model=sun4e; }
 	if(!strcmp(&cputypval,"sun4u")) { sparc_cpu_model=sun4u; }
-	printk("ARCH: ");
+	prom_printf("ARCH: ");
 	switch(sparc_cpu_model)
 	  {
 	  case sun4c:
-		  printk("SUN4C\n");
+		  prom_printf("SUN4C\n");
 		  probe_vac();
 		  break;
           case sun4m:
-		  node = prom_getchild(prom_root_node);
-		  prom_getproperty(node, "device_type", devtype, sizeof(devtype));
-		  while(strcmp(devtype, "cpu") != 0) {
-			  node = prom_getsibling(node);
-			  prom_getproperty(node, "device_type", devtype,
-					   sizeof(devtype));
-		  }
-		  /* Patch trap table. */
-		  srmmu_patch_fhandlers();
-		  printk("SUN4M\n");
+		  prom_printf("SUN4M\n");
 		  break;
 	  case sun4d:
-		  printk("SUN4D\n");
+		  prom_printf("SUN4D\n");
 		  break;
 	  case sun4e:
-		  printk("SUN4E\n");
+		  prom_printf("SUN4E\n");
 		  break;
 	  case sun4u:
-		  printk("SUN4U\n");
+		  prom_printf("SUN4U\n");
 		  break;
 	  default:
-		  printk("UNKNOWN!\n");
+		  prom_printf("UNKNOWN!\n");
 		  break;
 	  };
 
@@ -211,11 +219,8 @@ void setup_arch(char **cmdline_p,
 	 */
 	if((boot_flags&BOOTME_DEBUG) && (linux_dbvec!=0) && 
 	   ((*(short *)linux_dbvec) != -1)) {
-		printk("Booted under debugger. Syncing up trap table.\n");
-		/* Sync us up... */
+		prom_printf("Booted under KADB. Syncing trap table.\n");
 		(*(linux_dbvec->teach_debugger))();
-
-		SP_ENTER_DEBUGGER;
 	}
 
 	if((boot_flags & BOOTME_KGDB)) {
@@ -234,14 +239,14 @@ void setup_arch(char **cmdline_p,
 	total = prom_probe_memory();
 	*memory_start_p = (((unsigned long) &end));
 
-	printk("Physical Memory: %d bytes (in hex %08lx)\n", (int) total,
-	       (unsigned long) total);
+	prom_printf("Physical Memory: %d bytes (in hex %08lx)\n", (int) total,
+		    (unsigned long) total);
 
 	for(i=0; sp_banks[i].num_bytes != 0; i++) {
 #if 0
-		printk("Bank %d:  base 0x%x  bytes %d\n", i,
-		       (unsigned int) sp_banks[i].base_addr, 
-		       (int) sp_banks[i].num_bytes);
+		prom_printf("Bank %d:  base 0x%x  bytes %d\n", i,
+			    (unsigned int) sp_banks[i].base_addr, 
+			    (int) sp_banks[i].num_bytes);
 #endif
 		end_of_phys_memory = sp_banks[i].base_addr + sp_banks[i].num_bytes;
 	}
@@ -254,12 +259,6 @@ void setup_arch(char **cmdline_p,
 	init_task.mm->end_data = PAGE_OFFSET + (unsigned long) &edata;
 	init_task.mm->brk = PAGE_OFFSET + (unsigned long) &end;
 	init_task.mm->mmap->vm_page_prot = PAGE_SHARED;
-
-	/* Grrr, wish I knew why I have to do this ;-( */
-	/* XXX Track down this bug NOW! XXX */
-	for(counter=1; counter<NR_TASKS; counter++) {
-		task[counter] = NULL;
-	}
 
 	*memory_end_p = (end_of_phys_memory + PAGE_OFFSET);
 
