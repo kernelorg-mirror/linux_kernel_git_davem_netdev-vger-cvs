@@ -792,7 +792,7 @@ static int vortex_probe1(struct device *dev)
 	vp->info1 = eeprom[13];
 	vp->info2 = eeprom[15];
 	vp->capabilities = eeprom[16];
-	if (vp->capabilities & 0x20) {
+	if ((vp->capabilities & 0x20) && vp->bus_master) {
 	  vp->full_bus_master_tx = 1;
 	  printk("  Enabling bus-master transmits and %s receives.\n",
 			 (vp->info2 & 1) ? "early" : "whole-frame" );
