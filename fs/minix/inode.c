@@ -76,9 +76,9 @@ void minix_put_super(struct super_block *sb)
 static struct super_operations minix_sops = {
 	minix_read_inode,
 	minix_write_inode,
-	NULL,
+	NULL,			/* put_inode */
 	minix_delete_inode,
-	NULL,
+	NULL,			/* notify_change */
 	minix_put_super,
 	minix_write_super,
 	minix_statfs,
