@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.151 1997-08-28 11:10:54 jj Exp $
+/* $Id: srmmu.c,v 1.152 1997-11-05 07:33:02 jj Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -2104,7 +2104,7 @@ unsigned long srmmu_paging_init(unsigned long start_mem, unsigned long end_mem)
 	physmem_mapped_contig = 0;	    /* for init.c:taint_real_pages()   */
 
 	if (sparc_cpu_model == sun4d)
-		num_contexts = 65536; /* We now it is Viking */
+		num_contexts = 65536; /* We know it is Viking */
 	else {
 		/* Find the number of contexts on the srmmu. */
 		cpunode = prom_getchild(prom_root_node);
