@@ -1,4 +1,3 @@
-#define NULL 0
 /*
  * mm/simp.c  -- simple allocator for cached objects
  *
@@ -11,7 +10,7 @@
 #include <asm/spinlock.h>
 #include <asm/hardirq.h>
 
-#define BENCHMARK
+/*#define BENCHMARK*/
 
 #ifdef BENCHMARK
 #include <linux/slab.h>
@@ -234,27 +233,28 @@ void test_dead_beef(struct simp * simp, void * objp)
 }
 #endif
 
-void * always_get_pages(int priority, unsigned long gfporder, int dma)
+void * always_get_pages(int gfp_mask, unsigned long gfporder)
 {
 	void * res;
 	for(;;) {
-		int flags;
-		res = (void*)__get_free_pages(priority, gfporder);
+		res = (void*)__get_free_pages(gfp_mask, gfporder);
 		if(res)
 			break;
 		if(simp_garbage())
 			continue;
-		save_flags(flags);
-		sti();
 		if(in_interrupt()) {
 			int i;
+			int flags;
+			/* Kludge, to be reworked */
+			__save_flags(flags);
+			__sti();
 			for(i = 0; i < 100000; i++) {
-				sti();
+				__sti();
 			}
+			__restore_flags(flags);
 		} else {
 			schedule();
 		}
-		restore_flags(flags);
 	}
 	return res;
 }
@@ -271,7 +271,7 @@ struct simp * simp_create(char * name, long size, long order,
 	int i;
 
 	if(!global) {
-		global = (struct global_data*)always_get_pages(GFP_KERNEL,GLOBAL_ORDER, 0);
+		global = (struct global_data*)always_get_pages(GFP_KERNEL,GLOBAL_ORDER);
 		memset(global, 0, GLOBAL_SIZE);
 		spin_lock_init(&global->lock);
 #ifdef BENCHMARK
@@ -337,7 +337,7 @@ static void alloc_simp_header(struct simp * simp)
 
 	spin_unlock(&simp->lock);
 	for(;;) {
-		hdr = (struct simp_header*)always_get_pages(GFP_KERNEL, simp->order, 0);
+		hdr = (struct simp_header*)always_get_pages(GFP_KERNEL, simp->order);
 		if(hdr)
 			break;
 		if(!simp_garbage())

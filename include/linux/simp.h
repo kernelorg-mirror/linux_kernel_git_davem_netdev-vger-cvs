@@ -201,20 +201,20 @@ extern inline TYPE * __##NAME##_alloc_irq(struct NAME##_simp * simp)          \
 {                                                                             \
 	int flags;                                                            \
 	void * res;                                                           \
-	save_flags(flags);                                                    \
-	cli();                                                                \
+	__save_flags(flags);                                                  \
+	__cli();                                                              \
 	res = __##NAME##_alloc(simp);                                         \
-	restore_flags(flags);                                                 \
+	__restore_flags(flags);                                               \
 	return res;                                                           \
 }                                                                             \
                                                                               \
 extern inline void __##NAME##_free_irq(TYPE * objp)                           \
 {                                                                             \
 	int flags;                                                            \
-	save_flags(flags);                                                    \
-	cli();                                                                \
+	__save_flags(flags);                                                  \
+	__cli();                                                              \
 	__##NAME##_free(objp);                                                \
-	restore_flags(flags);                                                 \
+	__restore_flags(flags);                                               \
 }                                                                             \
                                                                               \
 extern inline long NAME##_garbage(struct NAME##_simp * simp)                  \
@@ -245,7 +245,7 @@ void NAME##_free_irq(TYPE * objp)                                             \
 }                                                                             \
 
 
-extern void * always_get_pages(int priority, unsigned long gfporder, int dma);
+extern void * always_get_pages(int gfp_mask, unsigned long gfporder);
 
 extern long simp_garbage(void);
 
