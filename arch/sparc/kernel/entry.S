@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.91 1996-04-24 09:09:04 davem Exp $
+/* $Id: entry.S,v 1.92 1996-04-24 11:07:57 davem Exp $
  * arch/sparc/kernel/entry.S:  Sparc trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -990,12 +990,26 @@ C_LABEL(sunos_indir):
 	jmp	%l5 + 0x8		/* so stupid... */
 	 nop
 
+	/* Note how we really return to ret_syscall because we share the
+	 * register window with our caller.
+	 */
+
 	.align 4
 	.globl	C_LABEL(sys_ptrace)
 C_LABEL(sys_ptrace):
 	call	C_LABEL(do_ptrace)
 	 add	%sp, REGWIN_SZ, %o0
 
+	LOAD_CURRENT(l4, l5)
+	ld	[%l4 + 0x14], %l5
+	andcc	%l5, 0x20, %g0
+	be	1f
+	 nop
+
+	call	C_LABEL(syscall_trace)
+	 nop
+
+1:
 	RESTORE_ALL
 
 	.align	4
@@ -1026,6 +1040,16 @@ C_LABEL(sys_sigpause):
 	call	C_LABEL(do_sigpause)
 	 add	%sp, REGWIN_SZ, %o1
 
+	LOAD_CURRENT(l4, l5)
+	ld	[%l4 + 0x14], %l5
+	andcc	%l5, 0x20, %g0
+	be	1f
+	 nop
+
+	call	C_LABEL(syscall_trace)
+	 nop
+
+1:
 	/* We are returning to a signal handler. */
 	RESTORE_ALL
 
@@ -1035,6 +1059,16 @@ C_LABEL(sys_sigsuspend):
 	call	C_LABEL(do_sigsuspend)
 	 add	%sp, REGWIN_SZ, %o0
 
+	LOAD_CURRENT(l4, l5)
+	ld	[%l4 + 0x14], %l5
+	andcc	%l5, 0x20, %g0
+	be	1f
+	 nop
+
+	call	C_LABEL(syscall_trace)
+	 nop
+
+1:
 	/* We are returning to a signal handler. */
 	RESTORE_ALL
 
@@ -1044,6 +1078,16 @@ C_LABEL(sys_sigreturn):
 	call	C_LABEL(do_sigreturn)
 	 add	%sp, REGWIN_SZ, %o0
 
+	LOAD_CURRENT(l4, l5)
+	ld	[%l4 + 0x14], %l5
+	andcc	%l5, 0x20, %g0
+	be	1f
+	 nop
+
+	call	C_LABEL(syscall_trace)
+	 nop
+
+1:
 	/* We don't want to muck with user registers like a
 	 * normal syscall, just return.
 	 */
