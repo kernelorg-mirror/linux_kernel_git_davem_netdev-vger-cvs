@@ -19,6 +19,9 @@ extern unsigned long cpu_present_map;
 struct cpuinfo_PPC {
 	unsigned long loops_per_sec;
 	unsigned long pvr;
+	unsigned long *pgd_quick;
+	unsigned long *pte_quick;
+	unsigned long pgtable_cache_sz;
 };
 
 extern struct cpuinfo_PPC cpu_data[NR_CPUS];

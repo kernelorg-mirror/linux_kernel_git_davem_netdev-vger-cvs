@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.66 1998-01-21 12:17:59 jj Exp $ */
+/* $Id: pgtable.h,v 1.67 1998-01-21 16:11:57 jj Exp $ */
 #ifndef _SPARC_PGTABLE_H
 #define _SPARC_PGTABLE_H
 
@@ -223,6 +223,29 @@ extern pmd_t * (*pmd_offset)(pgd_t *, unsigned long);
 
 /* Find an entry in the third-level page table.. */ 
 extern pte_t * (*pte_offset)(pmd_t *, unsigned long);
+
+#ifdef __SMP__
+#include <asm/smp.h>
+#define pgt_quicklists	(cpu_data[smp_processor_id()])
+#else
+extern struct {
+	unsigned long *pgd_cache;
+	unsigned long *pmd_cache;
+	unsigned long *pte_cache;
+	unsigned long pgtable_cache_sz;
+} pgt_quicklists;
+#endif
+#define pgd_quicklist           (pgt_quicklists.pgd_cache)
+#define pmd_quicklist           (pgt_quicklists.pmd_cache)
+#define pte_quicklist           (pgt_quicklists.pte_cache)
+#define pgtable_cache_size      (pgt_quicklists.pgtable_cache_sz)
+
+extern pte_t *(*get_pte_fast)(void);
+extern pmd_t *(*get_pmd_fast)(void);
+extern pgd_t *(*get_pgd_fast)(void);
+extern void (*free_pte_slow)(pte_t *);
+extern void (*free_pmd_slow)(pmd_t *);
+extern void (*free_pgd_slow)(pgd_t *);
 
 /*
  * Allocate and free page tables. The xxx_kernel() versions are

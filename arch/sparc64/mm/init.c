@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.62 1998-01-21 12:17:34 jj Exp $
+/*  $Id: init.c,v 1.63 1998-01-21 16:11:34 jj Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -95,7 +95,7 @@ pte_t __bad_page(void)
 void show_mem(void)
 {
 	int free = 0,total = 0,reserved = 0;
-	int shared = 0;
+	int shared = 0, cached = 0;
 	struct page *page, *end;
 
 	printk("\nMem-info:\n");
@@ -111,6 +111,8 @@ void show_mem(void)
 		total++;
 		if (PageReserved(page))
 			reserved++;
+		else if (PageSwapCache(page))
+			cached++;
 		else if (!atomic_read(&page->count))
 			free++;
 		else
@@ -120,6 +122,8 @@ void show_mem(void)
 	printk("%d free pages\n",free);
 	printk("%d reserved pages\n",reserved);
 	printk("%d pages shared\n",shared);
+	printk("%d pages swap cached\n",cached);
+	printk("%d pages in page table cache\n",pgtable_cache_size);
 	show_buffers();
 #ifdef CONFIG_NET
 	show_net_buffers();
@@ -645,7 +649,7 @@ void get_new_mmu_context(struct mm_struct *mm, unsigned long *ctx)
 }
 
 #ifndef __SMP__
-unsigned long quicklists[4];
+struct pgtable_cache_struct pgt_quicklists;
 #endif
 
 pgd_t *get_pgd_slow(void)

@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.50 1998-01-10 18:19:42 ecd Exp $
+/*  $Id: init.c,v 1.51 1998-01-21 16:11:21 jj Exp $
  *  linux/arch/sparc/mm/init.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -34,6 +34,10 @@ extern void show_net_buffers(void);
 struct sparc_phys_banks sp_banks[SPARC_PHYS_BANKS];
 unsigned long sparc_unmapped_base;
 
+#ifndef __SMP__
+struct pgtable_cache_struct pgt_quicklists;
+#endif
+
 /* References to section boundaries */
 extern char __init_begin, __init_end, etext;
 
@@ -65,7 +69,7 @@ pte_t __bad_page(void)
 void show_mem(void)
 {
 	int i,free = 0,total = 0,reserved = 0;
-	int shared = 0;
+	int shared = 0, cached = 0;
 
 	printk("\nMem-info:\n");
 	show_free_areas();
@@ -75,6 +79,8 @@ void show_mem(void)
 		total++;
 		if (PageReserved(mem_map + i))
 			reserved++;
+		else if (PageSwapCache(mem_map + i))
+			cached++;
 		else if (!atomic_read(&mem_map[i].count))
 			free++;
 		else
@@ -84,6 +90,8 @@ void show_mem(void)
 	printk("%d free pages\n",free);
 	printk("%d reserved pages\n",reserved);
 	printk("%d pages shared\n",shared);
+	printk("%d pages swap cached\n",cached);
+	printk("%d pages in page table cache\n",pgtable_cache_size);
 	show_buffers();
 #ifdef CONFIG_NET
 	show_net_buffers();

@@ -22,9 +22,7 @@
    directly into these functions, they are output for every file that
    includes pgtable.h */
 
-const char PgtabStr_bad_pmd[] = "Bad pmd in pte_alloc: %08lx\n";
 const char PgtabStr_bad_pgd[] = "Bad pgd in pmd_alloc: %08lx\n";
-const char PgtabStr_bad_pmdk[] = "Bad pmd in pte_alloc_kernel: %08lx\n";
 const char PgtabStr_bad_pgdk[] = "Bad pgd in pmd_alloc_kernel: %08lx\n";
 
 static struct ptable_desc {

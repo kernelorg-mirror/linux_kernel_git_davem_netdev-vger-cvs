@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.102 1997-12-01 03:36:31 davem Exp $
+/*  $Id: process.c,v 1.103 1998-01-21 16:11:13 jj Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -92,6 +92,8 @@ asmlinkage int sys_idle(void)
 			}
 			restore_flags(flags);
 		}
+		
+		check_pgt_cache();
 		schedule();
 	}
 	ret = 0;
@@ -109,6 +111,7 @@ int cpu_idle(void *unused)
 
 	current->priority = -100;
 	while(1) {
+		check_pgt_cache();
 		/*
 		 * tq_scheduler currently assumes we're running in a process
 		 * context (ie that we hold the kernel lock..)

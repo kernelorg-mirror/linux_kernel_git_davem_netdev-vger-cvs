@@ -120,8 +120,10 @@ asmlinkage int sys_idle(void)
 		 *	the APM bios knowing only one CPU at a time will do
 		 *	so.
 		 */
-		if (!start_idle) 
+		if (!start_idle) {
+			check_pgt_cache();
 			start_idle = jiffies;
+		}
 		if (jiffies - start_idle > HARD_IDLE_TIMEOUT) 
 			hard_idle();
 		else  {

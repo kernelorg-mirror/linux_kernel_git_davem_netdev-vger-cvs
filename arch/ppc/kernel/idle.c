@@ -1,5 +1,5 @@
 /*
- * $Id: idle.c,v 1.12 1997/12/05 02:49:22 paulus Exp $
+ * $Id: idle.c,v 1.13 1998/01/06 06:44:55 cort Exp $
  *
  * Idle daemon for PowerPC.  Idle daemon will handle any action
  * that needs to be taken when the system becomes idle.
@@ -58,6 +58,8 @@ printk("SMP %d: in idle.  current = %s/%d\n",
 		/* endless loop with no priority at all */
 		current->priority = -100;
 		current->counter = -100;
+		
+		check_pgt_cache();
 
 		/* endless idle loop with no priority at all */
 		/* htab_reclaim(); */

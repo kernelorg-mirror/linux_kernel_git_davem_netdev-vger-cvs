@@ -911,3 +911,22 @@ void handle_mm_fault(struct task_struct *tsk, struct vm_area_struct * vma,
 no_memory:
 	oom(tsk);
 }
+
+/* Low and high watermarks for page table cache.
+   The system should try to have pgt_water[0] <= cache elements <= pgt_water[1]
+ */
+int pgt_cache_water[2] = { 25, 50 };
+
+void check_pgt_cache(void)
+{
+        if(pgtable_cache_size > pgt_cache_water[0]) {
+                do {
+                        if(pgd_quicklist)
+                                free_pgd_slow(get_pgd_fast());
+                        if(pmd_quicklist)
+                                free_pmd_slow(get_pmd_fast());
+                        if(pte_quicklist)
+                                free_pte_slow(get_pte_fast());
+                } while(pgtable_cache_size > pgt_cache_water[1]);
+        }
+}

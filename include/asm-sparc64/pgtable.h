@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.62 1998-01-21 12:18:03 jj Exp $
+/* $Id: pgtable.h,v 1.63 1998-01-21 16:12:02 jj Exp $
  * pgtable.h: SpitFire page table operations.
  *
  * Copyright 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -348,17 +348,19 @@ extern inline pte_t *pte_offset(pmd_t *dir, unsigned long address)
 
 #ifdef __SMP__
 /* Sliiiicck */
-#define pgd_quicklist		(cpu_data[smp_processor_id()].pgd_cache)
-#define pmd_quicklist		(cpu_data[smp_processor_id()].pmd_cache)
-#define pte_quicklist		(cpu_data[smp_processor_id()].pte_cache)
-#define pgtable_cache_size	(cpu_data[smp_processor_id()].pgcache_size)
+#define pgt_quicklists	cpu_data[smp_processor_id()]
 #else
-extern unsigned long quicklists[4];
-#define pgd_quicklist ((unsigned long *)quicklists[0])
-#define pmd_quicklist ((unsigned long *)quicklists[1])
-#define pte_quicklist ((unsigned long *)quicklists[2])
-#define pgtable_cache_size (quicklists[3])
+extern struct pgtable_cache_struct {
+	unsigned long *pgd_cache;
+	unsigned long *pmd_cache;
+	unsigned long *pte_cache;
+	unsigned long pgcache_size;
+} pgt_quicklists;
 #endif
+#define pgd_quicklist		(pgt_quicklists.pgd_cache)
+#define pmd_quicklist		(pgt_quicklists.pmd_cache)
+#define pte_quicklist		(pgt_quicklists.pte_cache)
+#define pgtable_cache_size	(pgt_quicklists.pgcache_size)
 
 extern pgd_t *get_pgd_slow(void);
 
@@ -382,6 +384,11 @@ extern __inline__ void free_pgd_fast(pgd_t *pgd)
 	pgtable_cache_size++;
 }
 
+extern __inline__ void free_pgd_slow(pgd_t *pgd)
+{
+	free_page((unsigned long)pgd);
+}
+
 extern pmd_t *get_pmd_slow(pgd_t *pgd, unsigned long address_premasked);
 
 extern __inline__ pmd_t *get_pmd_fast(void)
@@ -403,6 +410,11 @@ extern __inline__ void free_pmd_fast(pgd_t *pmd)
 	pgtable_cache_size++;
 }
 
+extern __inline__ void free_pmd_slow(pmd_t *pmd)
+{
+	free_page((unsigned long)pmd);
+}
+
 extern pte_t *get_pte_slow(pmd_t *pmd, unsigned long address_preadjusted);
 
 extern __inline__ pte_t *get_pte_fast(void)
@@ -422,6 +434,11 @@ extern __inline__ void free_pte_fast(pte_t *pte)
 	*(unsigned long *)pte = (unsigned long) pte_quicklist;
 	pte_quicklist = (unsigned long *) pte;
 	pgtable_cache_size++;
+}
+
+extern __inline__ void free_pte_slow(pte_t *pte)
+{
+	free_page((unsigned long)pte);
 }
 
 #define pte_free_kernel(pte)	free_pte_fast(pte)

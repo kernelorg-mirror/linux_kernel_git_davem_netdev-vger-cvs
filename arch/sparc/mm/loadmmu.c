@@ -1,4 +1,4 @@
-/* $Id: loadmmu.c,v 1.46 1997-04-10 05:12:51 davem Exp $
+/* $Id: loadmmu.c,v 1.47 1998-01-21 16:11:22 jj Exp $
  * loadmmu.c:  This code loads up all the mm function pointers once the
  *             machine type has been determined.  It also sets the static
  *             mmu values such as PAGE_NONE, etc.
@@ -37,6 +37,13 @@ void (*destroy_context)(struct mm_struct *mm);
 /* translate between physical and virtual addresses */
 unsigned long (*mmu_v2p)(unsigned long);
 unsigned long (*mmu_p2v)(unsigned long);
+
+pte_t (*get_pte_fast)(void);
+pmd_t (*get_pmd_fast)(void);
+pgd_t (*get_pgd_fast)(void);
+void (*free_pte_slow)(pte_t *);
+void (*free_pmd_slow)(pmd_t *);
+void (*free_pgd_slow)(pgd_t *);
 
 char *(*mmu_lockarea)(char *, unsigned long);
 void  (*mmu_unlockarea)(char *, unsigned long);

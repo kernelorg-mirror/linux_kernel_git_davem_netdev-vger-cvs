@@ -55,6 +55,9 @@ extern char __init_begin, __init_end;
 extern RESIDUAL res;
 char *klimit = _end;
 struct device_node *memory_node;
+#ifndef __SMP__
+struct pgtable_cache_struct quicklists;
+#endif
 
 void *find_mem_piece(unsigned, unsigned);
 static void mapin_ram(void);
@@ -76,6 +79,34 @@ extern struct task_struct *current_set[NR_CPUS];
 
 /* optimization for 603 to load the tlb directly from the linux table */
 #define NO_RELOAD_HTAB 1 /* change in kernel/head.S too! */
+
+void __bad_pte(pmd_t *pmd)
+{
+	printk("Bad pmd in pte_alloc: %08lx\n", pmd_val(*pmd));
+	pmd_val(*pmd) = (unsigned long) BAD_PAGETABLE;
+}
+
+pte_t *get_pte_slow(pmd_t *pmd, unsigned long offset)
+{
+        pte_t *pte;
+
+        pte = (pte_t *) __get_free_page(GFP_KERNEL);
+        if (pmd_none(*pmd)) {
+                if (pte) {
+                        clear_page((unsigned long)pte);
+                        pmd_val(*pmd) = (unsigned long)pte;
+                        return pte + offset;
+                }
+		pmd_val(*pmd) = (unsigned long)BAD_PAGETABLE;
+                return NULL;
+        }
+        free_page((unsigned long)pte);
+        if (pmd_bad(*pmd)) {
+                __bad_pte(pmd);
+                return NULL;
+        }
+        return (pte_t *) pmd_page(*pmd) + offset;
+}
 
 /*
  * BAD_PAGE is the page that is used for page faults when linux
@@ -396,7 +427,7 @@ unsigned long find_available_memory(void)
 void show_mem(void)
 {
 	int i,free = 0,total = 0,reserved = 0;
-	int shared = 0;
+	int shared = 0, cached = 0;
 	struct task_struct *p;
 
 	printk("Mem-info:\n");
@@ -407,6 +438,8 @@ void show_mem(void)
 		total++;
 		if (PageReserved(mem_map+i))
 			reserved++;
+		else if (PageSwapCache(mem_map+i))
+			cached++;
 		else if (!atomic_read(&mem_map[i].count))
 			free++;
 		else
@@ -416,6 +449,8 @@ void show_mem(void)
 	printk("%d free pages\n",free);
 	printk("%d reserved pages\n",reserved);
 	printk("%d pages shared\n",shared);
+	printk("%d pages swap cached\n",cached);
+	printk("%d pages in page table cache\n",pgtable_cache_size);
 	show_buffers();
 #ifdef CONFIG_NET
 	show_net_buffers();

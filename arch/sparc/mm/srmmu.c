@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.156 1997-11-28 14:23:42 jj Exp $
+/* $Id: srmmu.c,v 1.157 1998-01-21 16:11:25 jj Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -598,6 +598,36 @@ static inline void free_big_chunk(unsigned long *it)
 #define FREE_PGD(chunk) free_big_chunk((unsigned long *)(chunk))
 #define FREE_PMD(chunk) free_small_chunk((unsigned long *)(chunk))
 #define FREE_PTE(chunk) free_small_chunk((unsigned long *)(chunk))
+
+static pte_t *srmmu_get_pte_fast(void)
+{
+	return (pte_t *)0;
+}
+
+static pmd_t *srmmu_get_pmd_fast(void)
+{
+	return (pmd_t *)0;
+}
+
+static pgd_t *srmmu_get_pgd_fast(void)
+{
+	return (pgd_t *)0;
+}
+
+static void srmmu_free_pte_slow(pte_t *pte)
+{
+/* TBD */
+}
+
+static void srmmu_free_pmd_slow(pmd_t *pmd)
+{
+/* TBD */
+}
+
+static void srmmu_free_pgd_slow(pgd_t *pgd)
+{
+/* TBD */
+}
 
 /*
  * Allocate and free page tables. The xxx_kernel() versions are
@@ -2859,6 +2889,13 @@ __initfunc(void ld_mmu_srmmu(void))
 	page_readonly = SRMMU_PAGE_RDONLY;
 	page_kernel = SRMMU_PAGE_KERNEL;
 	pg_iobits = SRMMU_VALID | SRMMU_WRITE | SRMMU_REF;
+	
+	get_pte_fast = srmmu_get_pte_fast;
+	get_pmd_fast = srmmu_get_pmd_fast;
+	get_pgd_fast = srmmu_get_pgd_fast;
+	free_pte_slow = srmmu_free_pte_slow;
+	free_pmd_slow = srmmu_free_pmd_slow;
+	free_pgd_slow = srmmu_free_pgd_slow;
 	    
 	/* Functions */
 	set_pte = srmmu_set_pte_cacheable;
