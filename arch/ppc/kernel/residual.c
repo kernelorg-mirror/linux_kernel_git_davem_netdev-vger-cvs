@@ -1,5 +1,5 @@
 /*
- * $Id: residual.c,v 1.10 1998/07/09 22:23:18 cort Exp $
+ * $Id: residual.c,v 1.11 1998/08/05 08:39:22 cort Exp $
  *
  * Code to deal with the PReP residual data.
  *
@@ -819,7 +819,7 @@ PPC_DEVICE *residual_find_device_id(unsigned long BusMask,
 		     (BaseType==-1 || Dev.BaseType==BaseType)             &&
 		     (SubType==-1 || Dev.SubType==SubType)                &&
 		     (Interface==-1 || Dev.Interface==Interface)          &&
-		     (DevID==-1 || (Dev.DevId&0xffff) == DevID)		  &&
+		     (DevID==0xffff || (Dev.DevId&0xffff) == DevID)	  &&
 		     !(n--) ) return res->Devices+i;
 #undef Dev
 	}
