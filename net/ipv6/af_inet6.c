@@ -7,7 +7,7 @@
  *
  *	Adapted from linux/net/ipv4/af_inet.c
  *
- *	$Id: af_inet6.c,v 1.4 1996-11-25 03:31:20 ecd Exp $
+ *	$Id: af_inet6.c,v 1.5 1996-12-08 09:36:13 davem Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -550,6 +550,13 @@ static int inet6_ioctl(struct socket *sock, unsigned int cmd, unsigned long arg)
 		
 		return -EINVAL;
 
+	case SIOGIFINDEX:
+		/*
+		 *	This one will be moved to the generic device
+		 *	layer in the near future
+		 */
+		return addrconf_get_ifindex((void *) arg);
+		
 	case SIOCSIFADDR:
 		return addrconf_add_ifaddr((void *) arg);
 	case SIOCSIFDSTADDR:

@@ -33,7 +33,7 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- * Version: $Id: quota.h,v 1.2 1996/02/25 07:02:41 davem Exp $
+ * Version: $Id: quota.h,v 1.3 1996/04/16 08:14:37 davem Exp $
  */
 
 #ifndef _LINUX_QUOTA_
@@ -209,7 +209,7 @@ extern int sync_dquots(kdev_t dev, short type);
 
 #else
 
-#include <sys/cdefs.h>
+# /* nodep */ include <sys/cdefs.h>
 
 __BEGIN_DECLS
 int quotactl __P ((int, const char *, int, caddr_t));
