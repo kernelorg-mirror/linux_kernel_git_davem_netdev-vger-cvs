@@ -2492,6 +2492,14 @@ __initfunc(static int aty_init(struct fb_info_aty *info, const char *name))
         var.accel_flags &= ~FB_ACCELF_TEXT;
     else
         var.accel_flags |= FB_ACCELF_TEXT;
+
+    if (var.yres == var.yres_virtual) {
+	u32 vram = (info->total_vram - (PAGE_SIZE << 2));
+	var.yres_virtual = ((vram * 8) / var.bits_per_pixel) / var.xres_virtual;
+	if (var.yres_virtual < var.yres)
+		var.yres_virtual = var.yres;
+    }
+
     if (atyfb_decode_var(&var, &info->default_par, info)) {
 	printk("atyfb: can't set default video mode\n");
 	return 0;
@@ -3308,6 +3316,10 @@ static int atyfbcon_updatevar(int con, struct fb_info *fb)
 	bgx |= (bgx << 8);
 	bgx |= (bgx << 16);
 
+	if (sy + height > par->crtc.vyres) {
+	    wait_for_fifo(1, info);
+	    aty_st_le32(SC_BOTTOM, sy + height - 1, info);
+	}
 	aty_rectfill(xoffset, sy, xres, height, bgx, info);
     }
 
