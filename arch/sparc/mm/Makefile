@@ -14,6 +14,7 @@
 .S.o:
 	$(CC) -D__ASSEMBLY__ -ansi -c $< -o $*.o
 
+all: mm.o
 O_TARGET := mm.o
 O_OBJS   := fault.o vac-flush.o init.o sun4c.o srmmu.o loadmmu.o mbus.o \
             s4ctlb.o
