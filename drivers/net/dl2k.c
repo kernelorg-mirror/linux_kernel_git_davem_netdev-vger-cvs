@@ -272,7 +272,7 @@ int
 parse_eeprom (struct net_device *dev)
 {
 	int i, j;
-	int ioaddr = dev->base_addr;
+	long ioaddr = dev->base_addr;
 	u8 sromdata[256];
 	u8 *psib;
 	u32 crc;
@@ -1139,7 +1139,7 @@ enum phy_ctrl_bits {
 static void
 mii_sendbit (struct net_device *dev, u32 data)
 {
-	int ioaddr = dev->base_addr + PhyCtrl;
+	long ioaddr = dev->base_addr + PhyCtrl;
 	data = (data) ? MII_DATA1 : 0;
 	data |= MII_WRITE;
 	data |= (readb (ioaddr) & 0xf8) | MII_WRITE;
@@ -1152,7 +1152,7 @@ mii_sendbit (struct net_device *dev, u32 data)
 static int
 mii_getbit (struct net_device *dev)
 {
-	int ioaddr = dev->base_addr + PhyCtrl;
+	long ioaddr = dev->base_addr + PhyCtrl;
 	u8 data;
 
 	data = (readb (ioaddr) & 0xf8) | MII_READ;
