@@ -2156,6 +2156,13 @@ __initfunc(void atyfb_init(void))
     unsigned long addr;
     int i, j;
     u16 tmp;
+#ifdef __sparc__
+    extern int con_is_present(void);
+
+    /* Do not attach when we have a serial console. */
+    if (!con_is_present())
+	    return;
+#endif
 
     for (pdev = pci_devices; pdev; pdev = pdev->next) {
 	if (((pdev->class >> 16) == PCI_BASE_CLASS_DISPLAY) &&
