@@ -1,4 +1,4 @@
-/* $Id: sbuscons.c,v 1.17 1998-04-24 12:29:54 davem Exp $
+/* $Id: sbuscons.c,v 1.18 1998-07-13 19:21:48 zaitcev Exp $
  * sbuscons.c: Routines specific to SBUS frame buffer consoles.
  *
  * Copyright (C) 1995 Peter Zaitcev (zaitcev@lab.ipmce.su)
@@ -923,8 +923,6 @@ __initfunc(static void
 		prom_halt ();
 	}
 	
-	/* P3: I fear this strips 15inch 1024/768 PC-like
-	 * monitors out. */
 	if ((linebytes*8) / con_depth != con_width) {
 		prom_printf("console: unusual video, linebytes=%d, "
 			    "width=%d, height=%d depth=%d\n",
