@@ -1,4 +1,4 @@
-/* $Id: io-unit.c,v 1.1 1997-11-07 15:01:30 jj Exp $
+/* $Id: io-unit.c,v 1.2 1997-11-19 15:12:08 jj Exp $
  * io-unit.c:  IO-UNIT specific routines for memory management.
  *
  * Copyright (C) 1997 Jakub Jelinek    (jj@sunsite.mff.cuni.cz)
@@ -73,7 +73,7 @@ static __u32 iounit_get_scsi_one(char *vaddr, unsigned long len, struct linux_sb
 		flush_page_for_dma(page);
 		page += PAGE_SIZE;
 	}
-	return (__u32)(sun4d_dma_base + (long)mmu_v2p(vaddr));
+	return (__u32)(sun4d_dma_base + mmu_v2p((long)vaddr));
 }
 
 static void iounit_get_scsi_sgl(struct mmu_sglist *sg, int sz, struct linux_sbus *sbus)
@@ -91,7 +91,7 @@ static void iounit_get_scsi_sgl(struct mmu_sglist *sg, int sz, struct linux_sbus
 			flush_page_for_dma(page);
 			page += PAGE_SIZE;
 		}
-		sg[sz].dvma_addr = (__u32) (sun4d_dma_base + (long)mmu_v2p(sg[sz].addr));
+		sg[sz].dvma_addr = (__u32) (sun4d_dma_base + mmu_v2p((long)sg[sz].addr));
 		sz--;
 	}
 }

@@ -1,4 +1,4 @@
-/* $Id: obio.h,v 1.1 1997-11-07 15:01:42 jj Exp $
+/* $Id: obio.h,v 1.2 1997-11-19 15:12:15 jj Exp $
  * obio.h:  Some useful locations in 0xFXXXXXXXX PA obio space on sun4d.
  *
  * Copyright (C) 1997 Jakub Jelinek <jj@sunsite.mff.cuni.cz>
@@ -6,6 +6,8 @@
 
 #ifndef _SPARC_OBIO_H
 #define _SPARC_OBIO_H
+
+#include <asm/asi.h>
 
 /* This weird monster likes to use the very upper parts of
    36bit PA for these things :) */
@@ -21,7 +23,7 @@
 #define CSR_CPU_SHIFT		(32 - 4 - 5)
 #define CSR_XDBUS_SHIFT		8
 
-#define CSR_BASE(cpuid,xdid) ((((CSR_BASE_ADDR >> CSR_CPU_SHIFT) + cpuid) << CSR_CPU_SHIFT) + ((xdid) << CSR_XDBUS_SHIFT))
+#define CSR_BASE(cpu) (((CSR_BASE_ADDR >> CSR_CPU_SHIFT) + cpu) << CSR_CPU_SHIFT)
 
 /* ECSR space (not for each XDBUS)
  *  ------------------------------------------------------------------------
@@ -34,7 +36,7 @@
 #define ECSR_CPU_SHIFT		(32 - 5)
 #define ECSR_DEV_SHIFT		(32 - 8)
 
-#define ECSR_BASE(cpuid) ((cpuid) << ECSR_CPU_SHIFT)
+#define ECSR_BASE(cpu) ((cpu) << ECSR_CPU_SHIFT)
 #define ECSR_DEV_BASE(devid) ((devid) << ECSR_DEV_SHIFT) 
 
 /* Bus Watcher */
@@ -56,12 +58,30 @@
 #define BW_TIMER_NDLIMIT	0x00003008
 #define BW_TIMER_CTRL		0x0000300c
 
+/* BW Control */
+#define BW_CTRL_USER_TIMER	0x00000004	/* Is User Timer enabled */
+
 /* Boot Bus */
 #define BB_LOCAL_BASE		0xf0000000
 
 #define BB_LEDS			0x002e0000
 
-#define SBI_INTR_STATE		0x02800030
+/* Cache Controller */
+#define CC_DATSTREAM	0x1F00000  /* Data stream register */
+#define CC_DATSIZE	0x1F0003F  /* Size */
+#define CC_SRCSTREAM	0x1F00100  /* Source stream register */
+#define CC_DESSTREAM	0x1F00200  /* Destination stream register */
+#define CC_RMCOUNT	0x1F00300  /* Count of references and misses */
+#define CC_IPEN		0x1F00406  /* Pending Interrupts */
+#define CC_IMSK		0x1F00506  /* Interrupt Mask */
+#define CC_ICLR		0x1F00606  /* Clear pending Interrupts */
+#define CC_IGEN		0x1F00704  /* Generate Interrupt register */
+#define CC_STEST	0x1F00804  /* Internal self-test */
+#define CC_CREG		0x1F00A04  /* Control register */
+#define CC_SREG		0x1F00B00  /* Status register */
+#define CC_RREG		0x1F00C04  /* Reset register */
+#define CC_EREG		0x1F00E00  /* Error code register */
+#define CC_CID		0x1F00F04  /* Component ID */
 
 #ifndef __ASSEMBLY__
 
@@ -70,7 +90,7 @@ extern __inline__ int bw_get_intr_mask(int sbus_level)
 	int mask;
 	
 	__asm__ __volatile__ ("lduha [%1] %2, %0" :
-			      "=r" (table) :
+			      "=r" (mask) :
 			      "r" (BW_LOCAL_BASE + BW_INTR_TABLE + (sbus_level << 3)),
 			      "i" (ASI_M_CTL));
 	return mask;
@@ -84,21 +104,41 @@ extern __inline__ void bw_clear_intr_mask(int sbus_level, int mask)
 			      "i" (ASI_M_CTL));
 }
 
-extern __inline__ int acquire_sbi(int devid, int mask)
+extern __inline__ unsigned bw_get_prof_limit(int cpu)
 {
-	__asm__ __volatile__ ("swapa [%2] %3, %0" :
-			      "=r" (mask) :
-			      "0" (mask),
-			      "r" (ECSR_DEV_BASE(devid) | SBI_INTR_STATE),
+	unsigned limit;
+	
+	__asm__ __volatile__ ("lda [%1] %2, %0" :
+			      "=r" (limit) :
+			      "r" (CSR_BASE(cpu) + BW_TIMER_LIMIT),
 			      "i" (ASI_M_CTL));
-	return mask;
+	return limit;
 }
 
-extern __inline__ void release_sbi(int devid, int mask)
+extern __inline__ void bw_set_prof_limit(int cpu, unsigned limit)
 {
 	__asm__ __volatile__ ("sta %0, [%1] %2" : :
-			      "r" (mask),
-			      "r" (ECSR_DEV_BASE(devid) | SBI_INTR_STATE),
+			      "r" (limit),
+			      "r" (CSR_BASE(cpu) + BW_TIMER_LIMIT),
+			      "i" (ASI_M_CTL));
+}
+
+extern __inline__ unsigned bw_get_ctrl(int cpu)
+{
+	unsigned ctrl;
+	
+	__asm__ __volatile__ ("lda [%1] %2, %0" :
+			      "=r" (ctrl) :
+			      "r" (CSR_BASE(cpu) + BW_CTRL),
+			      "i" (ASI_M_CTL));
+	return ctrl;
+}
+
+extern __inline__ void bw_set_ctrl(int cpu, unsigned ctrl)
+{
+	__asm__ __volatile__ ("sta %0, [%1] %2" : :
+			      "r" (ctrl),
+			      "r" (CSR_BASE(cpu) + BW_CTRL),
 			      "i" (ASI_M_CTL));
 }
 
@@ -108,6 +148,33 @@ extern __inline__ void show_leds(int cpuid, unsigned char mask)
 			      "r" (mask),
 			      "r" (ECSR_BASE(cpuid) | BB_LEDS),
 			      "i" (ASI_M_CTL));
+}
+
+extern __inline__ unsigned cc_get_ipen(void)
+{
+	unsigned pending;
+	
+	__asm__ __volatile__ ("lda [%1] %2, %0" :
+			      "=r" (pending) :
+			      "r" (CC_IPEN),
+			      "i" (ASI_M_MXCC));
+	return pending;
+}
+
+extern __inline__ void cc_set_iclr(unsigned clear)
+{
+	__asm__ __volatile__ ("sta %0, [%1] %2" : :
+			      "r" (clear),
+			      "r" (CC_ICLR),
+			      "i" (ASI_M_MXCC));
+}
+
+extern __inline__ void cc_set_igen(unsigned gen)
+{
+	__asm__ __volatile__ ("sta %0, [%1] %2" : :
+			      "r" (gen),
+			      "r" (CC_IGEN),
+			      "i" (ASI_M_MXCC));
 }
 
 #endif /* !__ASSEMBLY__ */

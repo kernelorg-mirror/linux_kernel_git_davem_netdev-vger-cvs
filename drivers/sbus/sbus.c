@@ -65,13 +65,16 @@ fill_sbus_device(int nd, struct linux_sbus_device *sbus_dev))
 
 	base = (unsigned long) sbus_dev->reg_addrs[0].phys_addr;
 	if(base>=SUN_SBUS_BVADDR ||
-	   sparc_cpu_model == sun4m ||
-	   sparc_cpu_model == sun4u) {
+	   (sparc_cpu_model != sun4c &&
+	   sparc_cpu_model != sun4)) {
 		/* Ahh, we can determine the slot and offset */
 		if(sparc_cpu_model == sun4u) {
 			/* A bit tricky on the SYSIO. */
 			sbus_dev->slot = sbus_dev->reg_addrs[0].which_io;
 			sbus_dev->offset = sbus_dev_offset(base);
+		} else if (sparc_cpu_model == sun4d) {
+			sbus_dev->slot = sbus_dev->reg_addrs[0].which_io;
+			sbus_dev->offset = base;
 		} else {
 			sbus_dev->slot = sbus_dev_slot(base);
 			sbus_dev->offset = sbus_dev_offset(base);
@@ -323,9 +326,16 @@ sbus_init(unsigned long memory_start, unsigned long memory_end))
 			      (((sbus_clock/1000)%1000) + 1000) : 0));
 
 		prom_getstring(this_sbus, "name", lbuf, sizeof(lbuf));
+		lbuf[sizeof(sbus->prom_name) - 1] = 0;
 		sbus->prom_node = this_sbus;
 		strcpy(sbus->prom_name, lbuf);
 		sbus->clock_freq = sbus_clock;
+#ifndef __sparc_v9__		
+		if (sparc_cpu_model == sun4d) {
+			sbus->devid = prom_getint(iommund, "device-id");
+			sbus->board = prom_getint(iommund, "board#");
+		}
+#endif
 		
 #ifdef E3000_DEBUG
 		prom_printf("psri()");
@@ -458,6 +468,12 @@ sbus_init(unsigned long memory_start, unsigned long memory_end))
 			break;
 		}
 	} /* while(this_sbus) */
+	if (sparc_cpu_model == sun4d) {
+		extern unsigned long sun4d_init_sbi_irq(unsigned long);
+		
+		memory_start = sun4d_init_sbi_irq(memory_start);
+	}
+	
 #ifdef E3000_DEBUG
 	prom_printf("sbus_init: No more sbus's, calling sun_console_init()\n");
 #endif
