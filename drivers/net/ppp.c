@@ -122,13 +122,6 @@ static int ppp_register_compressor (struct compressor *cp);
 static void ppp_unregister_compressor (struct compressor *cp);
 
 /*
- * XXX: for DaveM:
- * This is the kludge to know what size of buffer to
- * copy back to the user... (ecd)
- */
-extern int ifr_data_len;
-
-/*
  * Local functions
  */
 
@@ -2685,8 +2678,6 @@ ppp_dev_ioctl_version (struct ppp *ppp, struct ifreq *ifr)
 	int error;
 	int len;
 	char *result;
-
-	ifr_data_len = 0;
 /*
  * Must have write access to the buffer.
  */
@@ -2696,10 +2687,8 @@ ppp_dev_ioctl_version (struct ppp *ppp, struct ifreq *ifr)
 /*
  * Move the version data
  */
-	if (error == 0) {
+	if (error == 0)
 		copy_to_user (result, szVersion, len);
-		ifr_data_len = len;
-	}
 
 	return error;
 }
@@ -2713,7 +2702,6 @@ ppp_dev_ioctl_stats (struct ppp *ppp, struct ifreq *ifr, struct device *dev)
 {
 	struct ppp_stats *result, temp;
 	int    error;
-	int	ifr_data_len = 0;
 /*
  * Must have write access to the buffer.
  */
@@ -2741,10 +2729,8 @@ ppp_dev_ioctl_stats (struct ppp *ppp, struct ifreq *ifr, struct device *dev)
 		}
 	}
 
-	if (error == 0) {
+	if (error == 0)
 		copy_to_user (result, &temp, sizeof (temp));
-		ifr_data_len = sizeof(temp);
-	}
 	return error;
 }
 
