@@ -8,6 +8,7 @@
 
 #define NUM_SPARC_TRAPS  255
 
+/* This is for V8 and V9 compliant Sparc CPUS */
 struct tt_entry {
 	unsigned long inst_one;
 	unsigned long inst_two;
@@ -17,6 +18,25 @@ struct tt_entry {
 
 /* We set this to _start in system setup. */
 extern struct tt_entry *sparc_ttable;
+
+/* This for V9 compliant Sparc CPUS */
+struct tt_v9_entry {
+	unsigned long inst_one;
+	unsigned long inst_two;
+	unsigned long inst_three;
+	unsigned long inst_four;
+	unsigned long inst_five;
+	unsigned long inst_six;
+	unsigned long inst_seven;
+	unsigned long inst_eight;
+};
+
+/* V9 has multiple trap tables, which one is used depends
+ * upon how deep within multiple traps you are.
+ * I believe the UltraSparc supports two levels now.
+ */
+extern struct tt_v9_entry *sparc_v9_ttablel0;
+extern struct tt_v9_entry *sparc_v9_ttablel1;
 
 /* For patching the trap table at boot time, we need to know how to
  * form various common Sparc instructions.  Thus these macros...
@@ -93,11 +113,11 @@ extern struct tt_entry *sparc_ttable;
 /* Handy Macros */
 /* Is this a trap we never expect to get? */
 #define BAD_TRAP_P(level) \
-        ((level > SP_TRAP_WDOG && level < SP_TRAP_IRQ1) ||
-	 (level > SP_TRAP_IACC && level < SP_TRAP_CPDIS) ||
-	 (level > SP_TRAP_BADFL && level < SP_TRAP_CPEXP) ||
-	 (level > SP_TRAP_DMM && level < SP_TRAP_IMM) ||
-	 (level > SP_TRAP_IMM && level < SP_TRAP_SUNOS) ||
+        ((level > SP_TRAP_WDOG && level < SP_TRAP_IRQ1) || \
+	 (level > SP_TRAP_IACC && level < SP_TRAP_CPDIS) || \
+	 (level > SP_TRAP_BADFL && level < SP_TRAP_CPEXP) || \
+	 (level > SP_TRAP_DMM && level < SP_TRAP_IMM) || \
+	 (level > SP_TRAP_IMM && level < SP_TRAP_SUNOS) || \
 	 (level > SP_TRAP_LINUX && level < SP_TRAP_KBPT1))
 
 /* Is this a Hardware trap? */
@@ -107,9 +127,9 @@ extern struct tt_entry *sparc_ttable;
 #define SW_TRAP_P(level) ((level >= SP_TRAP_SUNOS) && (level <= SP_TRAP_KBPT2))
 
 /* Is this a system call for some OS we know about? */
-#define SCALL_TRAP_P(level) ((level == SP_TRAP_SUNOS) || 
-			     (level == SP_TRAP_SOLARIS) ||
-			     (level == SP_TRAP_NETBSD) ||
+#define SCALL_TRAP_P(level) ((level == SP_TRAP_SUNOS) || \
+			     (level == SP_TRAP_SOLARIS) || \
+			     (level == SP_TRAP_NETBSD) || \
 			     (level == SP_TRAP_LINUX))
 
 #endif /* !(_SPARC_TRAPS_H) */
