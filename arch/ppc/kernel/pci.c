@@ -1,5 +1,5 @@
 /*
- * $Id: pci.c,v 1.22 1998/02/18 15:27:18 mj Exp $
+ * $Id: pci.c,v 1.23 1998/02/19 05:45:46 cort Exp $
  * Common pmac/prep/chrp pci routines. -- Cort
  */
 
@@ -16,6 +16,7 @@
 #include <asm/io.h>
 #include <asm/prom.h>
 #include <asm/pci-bridge.h>
+#include <asm/irq.h>
 
 #if !defined(CONFIG_MACH_SPECIFIC) || defined(CONFIG_PMAC)
 unsigned long isa_io_base;
