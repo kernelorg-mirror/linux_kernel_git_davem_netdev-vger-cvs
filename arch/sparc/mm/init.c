@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.64 1999-04-06 23:52:45 davem Exp $
+/*  $Id: init.c,v 1.65 1999-04-09 16:28:03 davem Exp $
  *  linux/arch/sparc/mm/init.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -33,7 +33,7 @@
 /* Turn this off if you suspect some place in some physical memory hole
    might get into page tables (something would be broken very much). */
    
-#undef FREE_UNUSED_MEM_MAP
+#define FREE_UNUSED_MEM_MAP
 
 extern void show_net_buffers(void);
 
