@@ -1,7 +1,7 @@
 /*
  * bios32.c - BIOS32, PCI BIOS functions.
  *
- * $Id: bios32.c,v 1.15 1997/09/11 14:10:19 mj Exp $
+ * $Id: bios32.c,v 1.16 1997/09/18 18:02:43 mj Exp $
  *
  * Sponsored by
  *	iX Multiuser Multitasking Magazine
@@ -456,7 +456,7 @@ __initfunc(static struct pci_access *pci_check_direct(void))
     outb (0x00, 0xCFB);
     outb (0x00, 0xCF8);
     outb (0x00, 0xCFA);
-    if (inb (0xCF8) == 0x00 && inb (0xCFB) == 0x00) {
+    if (inb (0xCF8) == 0x00 && inb (0xCFA) == 0x00) {
 	restore_flags(flags);
 	printk("PCI: Using configuration type 2\n");
 	return &pci_direct_conf2;
