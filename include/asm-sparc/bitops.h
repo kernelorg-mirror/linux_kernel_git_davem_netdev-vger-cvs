@@ -1,4 +1,4 @@
-/* $Id: bitops.h,v 1.31 1996-08-04 08:54:35 ecd Exp $
+/* $Id: bitops.h,v 1.32 1996-08-13 19:38:58 ecd Exp $
  * bitops.h: Bit string operations on the Sparc.
  *
  * Copyright 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -12,7 +12,72 @@
 
 #ifndef __KERNEL__
 
+/* User mode bitops, defined here for convenience. Note: these are not
+ * atomic, so packages like nthreads should do some locking around these
+ * themself.
+ */
+
 #define __SMPVOL
+
+extern __inline__ unsigned long set_bit(unsigned long nr, void *addr)
+{
+	int mask;
+	unsigned long *ADDR = (unsigned long *) addr;
+
+	ADDR += nr >> 5;
+	mask = 1 << (nr & 31);
+	__asm__ __volatile__("
+	ld	[%0], %%g6
+	or	%%g6, %2, %%g5
+	st	%%g5, [%0]
+	and	%%g6, %2, %0
+	"
+	: "=&r" (ADDR)
+	: "0" (ADDR), "r" (mask)
+	: "g5", "g6");
+
+	return (unsigned long) ADDR;
+}
+
+extern __inline__ unsigned long clear_bit(unsigned long nr, void *addr)
+{
+	int mask;
+	unsigned long *ADDR = (unsigned long *) addr;
+
+	ADDR += nr >> 5;
+	mask = 1 << (nr & 31);
+	__asm__ __volatile__("
+	ld	[%0], %%g6
+	andn	%%g6, %2, %%g5
+	st	%%g5, [%0]
+	and	%%g6, %2, %0
+	"
+	: "=&r" (ADDR)
+	: "0" (ADDR), "r" (mask)
+	: "g5", "g6");
+
+	return (unsigned long) ADDR;
+}
+
+extern __inline__ unsigned long change_bit(unsigned long nr, void *addr)
+{
+	int mask;
+	unsigned long *ADDR = (unsigned long *) addr;
+
+	ADDR += nr >> 5;
+	mask = 1 << (nr & 31);
+	__asm__ __volatile__("
+	ld	[%0], %%g6
+	xor	%%g6, %2, %%g5
+	st	%%g5, [%0]
+	and	%%g6, %2, %0
+	"
+	: "=&r" (ADDR)
+	: "0" (ADDR), "r" (mask)
+	: "g5", "g6");
+
+	return (unsigned long) ADDR;
+}
 
 #else /* __KERNEL__ */
 
@@ -116,7 +181,7 @@ extern __inline__ unsigned long change_bit(unsigned long nr, __SMPVOL void *addr
 /* The following routine need not be atomic. */
 extern __inline__ unsigned long test_bit(int nr, const __SMPVOL void *addr)
 {
-	return ((1UL << (nr & 31)) & (((const unsigned int *) addr)[nr >> 5])) != 0;
+	return 1UL & (((const unsigned int *) addr)[nr >> 5] >> (nr & 31));
 }
 
 /* The easy/cheese version for now. */
