@@ -1,4 +1,4 @@
-/* $Id: ultra.S,v 1.66 2001-10-20 12:38:51 davem Exp $
+/* $Id: ultra.S,v 1.67 2001-10-23 14:28:20 davem Exp $
  * ultra.S: Don't expand these all over the place...
  *
  * Copyright (C) 1997, 2000 David S. Miller (davem@redhat.com)
@@ -519,8 +519,9 @@ xcall_flush_dcache_page_cheetah: /* %g1 == physical page address */
 xcall_flush_dcache_page_spitfire: /* %g1 == physical page address
 				     %g7 == kernel page virtual address
 				     %g5 == (page->mapping != NULL)  */
+#if (L1DCACHE_SIZE > PAGE_SIZE)
 	srlx		%g1, (13 - 2), %g1	! Form tag comparitor
-	sethi		%hi(16 * 1024), %g3	! D$ size == 16K
+	sethi		%hi(L1DCACHE_SIZE), %g3	! D$ size == 16K
 	sub		%g3, (1 << 5), %g3	! D$ linesize == 32
 1:	ldxa		[%g3] ASI_DCACHE_TAG, %g2
 	andcc		%g2, 0x3, %g0
@@ -537,6 +538,7 @@ xcall_flush_dcache_page_spitfire: /* %g1 == physical page address
 	 sub		%g3, (1 << 5), %g3
 
 	brz,pn		%g5, 2f
+#endif /* L1DCACHE_SIZE > PAGE_SIZE */
 	 sethi		%hi(PAGE_SIZE), %g3
 
 1:	flush		%g7
