@@ -256,7 +256,6 @@ struct task_struct {
 /* limits */
 	struct rlimit rlim[RLIM_NLIMITS];
 	unsigned short used_math;
-	unsigned long io_usage;
 	char comm[16];
 /* file system info */
 	int link_count;
@@ -349,7 +348,6 @@ struct task_struct {
 /* swp */	0,0,0,0,0, \
 /* rlimits */   INIT_RLIMITS, \
 /* math */	0, \
-/* io_usage */  0, \
 /* comm */	"swapper", \
 /* fs info */	0,NULL, \
 /* ipc */	NULL, NULL, \

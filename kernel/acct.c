@@ -303,11 +303,7 @@ int acct_process(long exitcode)
 	}
 	vsize = vsize / 1024;
 	ac.ac_mem = encode_comp_t(vsize);
-#if 1 /* Fuck, need to merge this BSD-acct stuff from CVS -DaveM */
-	ac.ac_io = encode_comp_t(current->io_usage);	/* %% */
-#else
 	ac.ac_io = encode_comp_t(0 /* current->io_usage */);	/* %% */
-#endif
 	ac.ac_rw = encode_comp_t(ac.ac_io / 1024);
 	ac.ac_minflt = encode_comp_t(current->min_flt);
 	ac.ac_majflt = encode_comp_t(current->maj_flt);

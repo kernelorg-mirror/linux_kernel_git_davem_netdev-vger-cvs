@@ -142,8 +142,6 @@ asmlinkage ssize_t sys_read(unsigned int fd, char * buf, size_t count)
 	if (!file->f_op || !(read = file->f_op->read))
 		goto out;
 	ret = read(file, buf, count, &file->f_pos);
-	if (ret > 0)
-		current->io_usage += ret;
 out:
 	fput(file);
 bad_file:
@@ -178,8 +176,6 @@ asmlinkage ssize_t sys_write(unsigned int fd, const char * buf, size_t count)
 	down(&inode->i_sem);
 	ret = write(file, buf, count, &file->f_pos);
 	up(&inode->i_sem);
-	if (ret > 0)
-		current->io_usage += ret;
 out:
 	fput(file);
 bad_file:
@@ -237,8 +233,8 @@ static ssize_t do_readv_writev(int type, struct file *file,
 	 * iovec's natively
 	 */
 	if (inode->i_sock) {
- 		ret = sock_readv_writev(type,inode,file,iov,count,tot_len);
- 		goto out;
+		ret = sock_readv_writev(type,inode,file,iov,count,tot_len);
+		goto out;
 	}
 
 	ret = -EINVAL;
@@ -285,7 +281,7 @@ asmlinkage ssize_t sys_readv(unsigned long fd, const struct iovec * vector,
 {
 	struct file * file;
 	ssize_t ret;
-  
+
 	lock_kernel();
 
 	ret = -EBADF;
@@ -294,8 +290,6 @@ asmlinkage ssize_t sys_readv(unsigned long fd, const struct iovec * vector,
 		goto bad_file;
 	if (file->f_mode & FMODE_READ)
 		ret = do_readv_writev(VERIFY_WRITE, file, vector, count);
-	if (ret > 0)
-		current->io_usage += ret;
 	fput(file);
 
 bad_file:
@@ -319,10 +313,9 @@ asmlinkage ssize_t sys_writev(unsigned long fd, const struct iovec * vector,
 		down(&file->f_dentry->d_inode->i_sem);
 		ret = do_readv_writev(VERIFY_READ, file, vector, count);
 		up(&file->f_dentry->d_inode->i_sem);
-		if (ret > 0)
-			current->io_usage += ret;
 	}
 	fput(file);
+
 bad_file:
 	unlock_kernel();
 	return ret;
@@ -393,12 +386,9 @@ asmlinkage ssize_t sys_pwrite(unsigned int fd, const char * buf,
 	ret = write(file, buf, count, &pos);
 	up(&file->f_dentry->d_inode->i_sem);
 
-	if (ret > 0)
-		current->io_usage += ret;
-
 out:
 	fput(file);
 bad_file:
 	unlock_kernel();
- 	return ret;
+	return ret;
 }
