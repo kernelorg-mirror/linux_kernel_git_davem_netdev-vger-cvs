@@ -1,5 +1,5 @@
 /*
- * $Id: idle.c,v 1.38 1998/06/10 04:41:30 cort Exp $
+ * $Id: idle.c,v 1.39 1998/06/10 13:50:22 cort Exp $
  *
  * Idle daemon for PowerPC.  Idle daemon will handle any action
  * that needs to be taken when the system becomes idle.
@@ -170,19 +170,11 @@ out:
 #endif /* CONFIG_8xx */
 }
 
-/* #define get_free_page_fast(mask) ((unsigned long *)get_prezerod_page()) */
-unsigned long *get_free_page_fast(int mask)
-{
-	unsigned long *ret = 0;
-	ret = (unsigned long *)get_prezerod_page();
-	return ret;
-}
-	
 /*
  * Returns a pre-zero'd page from the list otherwise returns
  * NULL.
  */
-unsigned long get_prezerod_page(void)
+unsigned long get_zero_page_fast(void)
 {
 	unsigned long page = 0;
 
