@@ -1,5 +1,5 @@
 /*
- * $Id: pci.c,v 1.40 1998/12/02 22:26:50 cort Exp $
+ * $Id: pci.c,v 1.41 1998/12/03 00:28:58 cort Exp $
  * Common pmac/prep/chrp pci routines. -- Cort
  */
 
@@ -202,7 +202,7 @@ __initfunc(void pcibios_fixup(void))
 			 */
 			unsigned char d = PCI_SLOT(dev->devfn), i;
 			dev->irq = Motherboard_routes[Motherboard_map[d]];
-			for ( i = 0 ; i <= 2 ; i++ )
+			for ( i = 0 ; i <= 5 ; i++ )
 			{
 				if ( dev->base_address[i] > 0x10000000 )
 				{
