@@ -1,4 +1,4 @@
-/* $Id: ffb_drv.c,v 1.12 2001-04-14 01:12:03 davem Exp $
+/* $Id: ffb_drv.c,v 1.13 2001-05-23 03:58:04 davem Exp $
  * ffb_drv.c: Creator/Creator3D direct rendering driver.
  *
  * Copyright (C) 2000 David S. Miller (davem@redhat.com)
@@ -6,7 +6,6 @@
 
 #include "drmP.h"
 
-#include <linux/config.h>
 #include <linux/sched.h>
 #include <linux/smp_lock.h>
 #include <asm/shmparam.h>
