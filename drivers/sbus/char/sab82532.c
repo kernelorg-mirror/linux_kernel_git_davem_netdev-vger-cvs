@@ -1,4 +1,4 @@
-/* $Id: sab82532.c,v 1.29 1999-03-24 08:55:14 davem Exp $
+/* $Id: sab82532.c,v 1.30 1999-03-24 11:34:52 davem Exp $
  * sab82532.c: ASYNC Driver for the SIEMENS SAB82532 DUSCC.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -2136,7 +2136,7 @@ sab82532_kgdb_hook(int line))
 
 __initfunc(static inline void show_serial_version(void))
 {
-	char *revision = "$Revision: 1.29 $";
+	char *revision = "$Revision: 1.30 $";
 	char *version, *p;
 
 	version = strchr(revision, ' ');
@@ -2361,7 +2361,8 @@ void cleanup_module(void)
 	for (i = 0; i < NR_PORTS; i++) {
 		struct sab82532 *info = (struct sab82532 *)sab82532_table[i]->driver_data;
 		if (info->type != PORT_UNKNOWN)
-			release_region((unsigned long)info->regs, 8);
+			release_region((unsigned long)info->regs,
+				       sizeof(union sab82532_async_regs));
 	}
 	if (tmp_buf) {
 		free_page((unsigned long) tmp_buf);
