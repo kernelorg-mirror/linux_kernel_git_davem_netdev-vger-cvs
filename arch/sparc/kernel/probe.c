@@ -287,11 +287,8 @@ probe_clock(int fchild)
     }
 
   printk("Mostek %s\n", node_str);
-  printk("At OBIO address: 0x%x Virtual address: 0x%x\n",
-	 (unsigned int) TIMER_PHYSADDR, (unsigned int) TIMER_STRUCT);
-
-  mapioaddr((unsigned long) TIMER_PHYSADDR,
-	    (unsigned long) TIMER_STRUCT);
+  sparc_alloc_io (TIMER_PHYSADDR, TIMER_VADDR,
+		  sizeof (*TIMER_STRUCT), "timer");
 
   TIMER_STRUCT->timer_limit14=(((1000000/HZ) << 10) | 0x80000000);
 
