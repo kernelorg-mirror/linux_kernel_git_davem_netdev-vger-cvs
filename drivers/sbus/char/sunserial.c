@@ -1,4 +1,4 @@
-/* $Id: sunserial.c,v 1.11 1996-07-29 17:15:32 ecd Exp $
+/* $Id: sunserial.c,v 1.12 1996-07-29 21:23:50 ecd Exp $
  * serial.c: Serial port driver for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -1778,16 +1778,21 @@ int rs_open(struct tty_struct *tty, struct file * filp)
 
 static void show_serial_version(void)
 {
-	printk("Sparc Zilog8530 serial driver $Revision: 1.11 $\n");
+	printk("Sparc Zilog8530 serial driver $Revision: 1.12 $\n");
 }
 
-/* Probe the PROM for the request zs chip number. */
+/* Probe the PROM for the request zs chip number.
+ *
+ * Note: The Sun Voyager shows two addresses and two intr for it's
+ *       Zilogs, what the second does, I don't know. It does work
+ *       with using only the first number of each property.
+ */
 static inline struct sun_zslayout *get_zs(int chip)
 {
-	struct linux_prom_irqs tmp_irq;
+	struct linux_prom_irqs tmp_irq[2];
 	unsigned long paddr = 0;
-	unsigned long vaddr = 0;
-	int zsnode, tmpnode, iospace, slave;
+	unsigned long vaddr[2] = { 0, 0 };
+	int zsnode, tmpnode, iospace, slave, len;
 	static int irq = 0;
 
 #if CONFIG_AP1000
@@ -1813,9 +1818,9 @@ static inline struct sun_zslayout *get_zs(int chip)
 		zs_nodes[chip] = 0;
 		if(!irq)
 			zilog_irq = irq = 12;
-		vaddr = (unsigned long)
-			sparc_alloc_io((char *) paddr, 0, 8,
-				       "Zilog Serial", iospace, 0);
+		vaddr[0] = (unsigned long)
+				sparc_alloc_io((char *) paddr, 0, 8,
+					       "Zilog Serial", iospace, 0);
 	} else {
 		/* Can use the prom for other machine types */
 		zsnode = prom_getchild(prom_root_node);
@@ -1829,22 +1834,34 @@ static inline struct sun_zslayout *get_zs(int chip)
 			slave = prom_getintdefault(zsnode, "slave", -1);
 			if(slave==chip) {
 				/* The one we want */
-				vaddr = (unsigned long)
-					prom_getintdefault(zsnode, "address",
-							       0xdeadbeef);
-				if(vaddr == 0xdeadbeef)
-					prom_halt();
+				len = prom_getproperty(zsnode, "address",
+						       (void *) vaddr,
+						       sizeof(vaddr));
+        			if (len % sizeof(unsigned long)) {
+					prom_printf("WHOOPS:  proplen for %s "
+						"was %d, need multiple of "
+						"%d\n", "address", len,
+						sizeof(unsigned long));
+					panic("zilog: address property");
+				}
 				zs_nodes[chip] = zsnode;
-				prom_getproperty(zsnode, "intr",
-						 (char *) &tmp_irq,
-						 sizeof(tmp_irq));
+				len = prom_getproperty(zsnode, "intr",
+						       (char *) tmp_irq,
+						       sizeof(tmp_irq));
+        			if (len % sizeof(struct linux_prom_irqs)) {
+					prom_printf("WHOOPS:  proplen for %s "
+						"was %d, need multiple of "
+						"%d\n", "address", len,
+						sizeof(struct linux_prom_irqs));
+					panic("zilog: address property");
+				}
 #ifdef OLD_STYLE_IRQ
-				tmp_irq.pri &= 0xf;
+				tmp_irq[0].pri &= 0xf;
 #endif
 				if(!irq) {
-					irq = zilog_irq = tmp_irq.pri;
+					irq = zilog_irq = tmp_irq[0].pri;
 				} else {
-					if(tmp_irq.pri != irq)
+					if(tmp_irq[0].pri != irq)
 						panic("zilog: bogon irqs");
 				}
 				break;
@@ -1854,11 +1871,10 @@ static inline struct sun_zslayout *get_zs(int chip)
 		if(!zsnode)
 			panic("get_zs whee chip not found");
 	}
-	if(!vaddr)
+	if(!vaddr[0])
 		panic("get_zs whee no serial chip mappable");
 
-	return (struct sun_zslayout *) vaddr;
-
+	return (struct sun_zslayout *) vaddr[0];
 }
 
 static inline void
