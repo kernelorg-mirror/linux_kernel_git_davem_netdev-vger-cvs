@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.152 2000-09-03 07:50:08 anton Exp $
+/*  $Id: process.c,v 1.153 2000-09-06 00:45:01 davem Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -461,6 +461,7 @@ extern void ret_from_syscall(void);
 #endif
 
 int copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
+		unsigned long unused,
 		struct task_struct *p, struct pt_regs *regs)
 {
 	struct pt_regs *childregs;
