@@ -1198,8 +1198,7 @@ static int happy_meal_init(struct happy_meal *hp, int from_irq)
 	/* Set the supported SBUS burst sizes. */
 	HMD(("happy_meal_init: bursts<"));
 
-#if 0 /* XXX take down huahaga and debug this... */
-	/* Grrr... */
+#ifdef __sparc_v9__
 	if(hp->happy_bursts & DMA_BURST64) {
 		HMD(("64>"));
 		gregs->cfg = GREG_CFG_BURST64;
