@@ -59,6 +59,9 @@ unsigned int csum_partial_copy(const char *src, char *dst, int len, unsigned int
  */
 unsigned int csum_partial_copy_from_user(const char *src, char *dst, int len, unsigned int sum, int *errp);
 
+unsigned int csum_partial_copy_nocheck(const char *src, char *dst, int len, unsigned int sum);
+
+
 /*
  * this routine is used for miscellaneous IP-like checksums, mainly
  * in icmp.c
