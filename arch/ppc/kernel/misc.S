@@ -590,7 +590,7 @@ sys_call_table:
 	.long sys_poll
 	.long sys_nfsservctl
 	.long sys_setresgid	
-	.long sys_getresgid	/* 170 */
+	.long sys_getresgid		/* 170 */
 	.long sys_prctl
 	.long sys_rt_sigreturn
 	.long sys_rt_sigaction
@@ -599,10 +599,10 @@ sys_call_table:
 	.long sys_rt_sigtimedwait
 	.long sys_rt_sigqueueinfo
 	.long sys_rt_sigsuspend
-	.long sys_pread			/* 180 */
-	.long sys_pwrite
+	.long sys_pread
+	.long sys_pwrite		/* 180 */
 	.long sys_chown
 	.long sys_getcwd
 	.long sys_xstat
-	.long sys_xmknod	/* 185 */
+	.long sys_xmknod
 	.space (NR_syscalls-185)*4
