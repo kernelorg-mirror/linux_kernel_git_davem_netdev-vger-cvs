@@ -15,6 +15,7 @@
 #define _LINUX_CONSOLE_H_ 1
 
 struct vc_data;
+struct console_font_op;
 
 /*
  * this is what the terminal answers to a ESC-Z or csi0c query.
@@ -36,8 +37,7 @@ struct consw {
 	void	(*con_bmove)(struct vc_data *, int, int, int, int, int, int);
 	int	(*con_switch)(struct vc_data *);
 	int	(*con_blank)(struct vc_data *, int);
-	int	(*con_get_font)(struct vc_data *, int *, int *, char *);
-	int	(*con_set_font)(struct vc_data *, int, int, char *);
+	int	(*con_font_op)(struct vc_data *, struct console_font_op *);
 	int	(*con_set_palette)(struct vc_data *, unsigned char *);
 	int	(*con_scrolldelta)(struct vc_data *, int);
 	int	(*con_set_origin)(struct vc_data *);
@@ -110,10 +110,10 @@ extern void register_console(struct console *);
 extern int unregister_console(struct console *);
 extern struct console *console_drivers;
 
-/* VEA Blanking Levels */
+/* VESA Blanking Levels */
 #define VESA_NO_BLANKING        0
 #define VESA_VSYNC_SUSPEND      1
 #define VESA_HSYNC_SUSPEND      2
 #define VESA_POWERDOWN          3
 
-#endif /* linux/console.h */
+#endif /* _LINUX_CONSOLE_H */
