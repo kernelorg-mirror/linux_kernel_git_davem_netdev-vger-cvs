@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.79 1998-10-13 14:03:42 davem Exp $
+/*  $Id: process.c,v 1.80 1998-10-15 16:21:13 davem Exp $
  *  arch/sparc64/kernel/process.c
  *
  *  Copyright (C) 1995, 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -71,10 +71,16 @@ asmlinkage int cpu_idle(void)
 {
 	current->priority = 0;
 	while(1) {
+		struct task_struct *p;
+
 		check_pgt_cache();
 		run_task_queue(&tq_scheduler);
 		current->counter = 0;
-		schedule();
+		if (current->need_resched != 0 ||
+		    ((p = init_task.next_run) != NULL &&
+		     (p->processor == smp_processor_id() ||
+		      (p->tss.flags & SPARC_FLAG_NEWCHILD) != 0)))
+			schedule();
 	}
 }
 
