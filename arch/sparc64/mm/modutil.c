@@ -1,4 +1,4 @@
-/*  $Id: modutil.c,v 1.10 2001-12-05 01:24:54 davem Exp $
+/*  $Id: modutil.c,v 1.11 2001-12-05 06:05:35 davem Exp $
  *  arch/sparc64/mm/modutil.c
  *
  *  Copyright (C) 1997,1998 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -10,17 +10,6 @@
 
 #include <asm/uaccess.h>
 #include <asm/system.h>
-
-/* The kernel image occupies 0x4000000 to 0x1000000 (4MB --> 16MB).
- * The page copy blockops use 0x1000000 to 0x18000000 (16MB --> 24MB).
- * The PROM resides in an area spanning 0xf0000000 to 0x100000000.
- * The vmalloc area spans 0x140000000 to 0x200000000.
- * There is a single static kernel PMD which maps from 0x0 to address
- * 0x400000000.
- */
-#define  MODULES_VADDR	0x0000000002000000ULL  /* Where to map modules */
-#define  MODULES_LEN	0x000000007e000000ULL
-#define  MODULES_END	0x0000000080000000ULL
 
 static struct vm_struct * modvmlist = NULL;
 

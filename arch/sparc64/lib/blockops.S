@@ -1,4 +1,4 @@
-/* $Id: blockops.S,v 1.40 2001-12-05 01:24:54 davem Exp $
+/* $Id: blockops.S,v 1.41 2001-12-05 06:05:35 davem Exp $
  * blockops.S: UltraSparc block zero optimized routines.
  *
  * Copyright (C) 1996, 1998, 1999, 2000 David S. Miller (davem@redhat.com)
@@ -17,10 +17,6 @@
 	fmovd	%reg4, %f56; 	fmovd	%reg5, %f58;		\
 	fmovd	%reg6, %f60; 	fmovd	%reg7, %f62;
 
-/* Please read the comment above MODULES_VADDR in arch/sparc64/mm/modutil.c
- * before making modifications to TLBTEMP_BASE.
- */
-#define	TLBTEMP_BASE	(16 * 1024 * 1024)
 #define	DCACHE_SIZE	(PAGE_SIZE * 2)
 #define TLBTEMP_ENT1	(60 << 3)
 #define TLBTEMP_ENT2	(61 << 3)
