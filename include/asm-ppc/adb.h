@@ -18,13 +18,15 @@
 #define ADB_MODEM	5
 #define ADB_MISC	7	/* maybe a monitor */
 
+#define ADB_RET_OK	0
+#define ADB_RET_TIMEOUT	3
 
 #ifdef __KERNEL__
 
 struct adb_request {
-    unsigned char data[16];
+    unsigned char data[32];
     int nbytes;
-    unsigned char reply[16];
+    unsigned char reply[32];
     int reply_len;
     unsigned char reply_expected;
     unsigned char sent;
