@@ -86,7 +86,7 @@ History:
 #include <linux/mm.h>
 #include <linux/malloc.h>
 
-#ifdef __m68k__
+#ifdef __mc68000__
 #include <asm/setup.h>
 #endif
 #include <asm/system.h>
@@ -4213,7 +4213,7 @@ void soundcard_init(void)
 	int has_sound = 0;
 	int i;
 
-#ifdef __m68k__
+#ifdef __mc68000__
 	switch (m68k_machtype) {
 #ifdef CONFIG_ATARI
 	case MACH_ATARI:
@@ -4241,7 +4241,7 @@ void soundcard_init(void)
 		break;
 #endif /* CONFIG_AMIGA */
 	}
-#endif /* __m68k__ */
+#endif /* __mc68000__ */
 
 #ifdef CONFIG_PMAC
 	struct device_node *np;
