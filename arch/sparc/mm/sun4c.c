@@ -543,7 +543,10 @@ static inline void alloc_kernel_segment(unsigned long address)
 
 /* XXX Just like kernel tlb replacement we'd like to have a low level
  * XXX equivalent for user faults which need not go through the mm
- * XXX subsystem just to load a mmu entry.
+ * XXX subsystem just to load a mmu entry.  But this might not be as
+ * XXX feasible since we need to go through the kernel page tables
+ * XXX for this process, which we currently don't lock into the mmu
+ * XXX so we would fault with traps off... must think about this...
  */
 static void sun4c_update_mmu_cache(struct vm_area_struct *vma, unsigned long address, pte_t pte)
 {
@@ -599,92 +602,170 @@ static void sun4c_quick_kernel_fault(unsigned long address)
 	restore_flags(flags);
 }
 
-static unsigned long sun4c_taskstack_start;
-static unsigned long sun4c_taskstack_end;
-static unsigned long *sun4c_taskstack_map;
-static int taskstack_map_size;
+/*
+ * 4 page buckets for task struct and kernel stack allocation.
+ *
+ * TASK_STACK_BEGIN
+ * bucket[0]
+ * bucket[1]
+ *   [ ... ]
+ * bucket[NR_TASKS-1]
+ * TASK_STACK_BEGIN + (sizeof(struct task_bucket) * NR_TASKS)
+ *
+ * Each slot looks like:
+ *
+ *  page 1   --  task struct
+ *  page 2   --  unmapped, for stack redzone (maybe use for pgd)
+ *  page 3/4 --  kernel stack
+ */
 
-static unsigned long sun4c_alloc_kernel_stack(void)
+struct task_bucket {
+	struct task_struct task;
+	char _unused1[PAGE_SIZE - sizeof(struct task_struct)];
+	char _unused2[PAGE_SIZE];
+	char kstack[(PAGE_SIZE<<1)];
+};
+
+struct task_bucket *sun4c_bucket[NR_TASKS];
+
+#define BUCKET_EMPTY     ((struct task_bucket *) 0)
+#define BUCKET_SIZE      (PAGE_SIZE << 2)
+#define BUCKET_SHIFT     14        /* log2(sizeof(struct task_bucket)) */
+#define BUCKET_NUM(addr) ((((addr) - SUN4C_LOCK_VADDR) >> BUCKET_SHIFT))
+#define BUCKET_ADDR(num) (((num) << BUCKET_SHIFT) + SUN4C_LOCK_VADDR)
+#define BUCKET_PTE(page)       \
+        ((((page) - PAGE_OFFSET) >> PAGE_SHIFT) | pgprot_val(SUN4C_PAGE_KERNEL))
+#define BUCKET_PTE_PAGE(pte)   \
+        (PAGE_OFFSET + (((pte) & 0xffff) << PAGE_SHIFT))
+
+static inline void get_task_segment(unsigned long addr)
 {
-	unsigned long stack, page1, page2, search;
-	unsigned long pte1, pte2;
+	struct sun4c_mmu_entry *stolen;
+	unsigned long flags;
 
-	/* Be nice to gfp. */
-	page1 = get_free_page(GFP_KERNEL);
-	if(!page1)
-		goto free_no_pages;
-	page2 = get_free_page(GFP_KERNEL);
-	if(!page2)
-		goto free_one_page;
-
-	/* Ok, we have it.  Place the mapping in our special
-	 * lock area.
-	 */
-	pte1 = ((page1-PAGE_OFFSET) >> PAGE_SHIFT) | pgprot_val(SUN4C_PAGE_KERNEL);
-	pte2 = ((page2-PAGE_OFFSET) >> PAGE_SHIFT) | pgprot_val(SUN4C_PAGE_KERNEL);
-	search = 0;
-repeat:
-	search = find_next_zero_bit(sun4c_taskstack_map, taskstack_map_size, search);
-	if(test_bit(++search, sun4c_taskstack_map))
-		goto repeat;
-	set_bit(search - 1, sun4c_taskstack_map);
-	set_bit(search, sun4c_taskstack_map);
-	stack = ((search - 1) << PAGE_SHIFT) + sun4c_taskstack_start;
-	sun4c_flush_page(page1); sun4c_flush_page(page2);
-	sun4c_put_pte(stack, pte1);
-	sun4c_put_pte(stack + PAGE_SIZE, pte2);
-	return stack;
-
-free_one_page:
-	free_page(page1);
-free_no_pages:
-	return 0;
+	save_flags(flags); cli();
+	addr &= SUN4C_REAL_PGDIR_MASK;
+	stolen = sun4c_user_strategy();
+	remove_ring(&sun4c_ufree_ring, stolen);
+	stolen->vaddr = addr;
+	sun4c_kernel_map(stolen);
+	restore_flags(flags);
 }
 
-static void sun4c_free_kernel_stack(unsigned long stack)
+static inline void free_task_segment(unsigned long addr)
 {
-	unsigned long page1, page2, nr;
+	struct sun4c_mmu_entry *entry;
+	unsigned long flags;
+	unsigned char pseg;
 
-	page1 = PAGE_OFFSET + ((sun4c_get_pte(stack) & 0xffff) << PAGE_SHIFT);
-	page2 = PAGE_OFFSET + ((sun4c_get_pte(stack+PAGE_SIZE) & 0xffff) << PAGE_SHIFT);
-	nr = (stack - sun4c_taskstack_start) >> PAGE_SHIFT;
-	sun4c_flush_page(stack); sun4c_flush_page(stack+PAGE_SIZE);
-	sun4c_put_pte(stack, 0);
-	sun4c_put_pte(stack + PAGE_SIZE, 0);
-	clear_bit(nr, sun4c_taskstack_map);
-	clear_bit(nr+1, sun4c_taskstack_map);
-	free_page(page1);
-	free_page(page2);
+	save_flags(flags); cli();
+	addr &= SUN4C_REAL_PGDIR_MASK;
+	pseg = sun4c_get_segmap(addr);
+	entry = &mmu_entry_pool[pseg];
+	sun4c_flush_segment(addr);
+	sun4c_kernel_unmap(entry);
+	add_ring(&sun4c_ufree_ring, entry);
+	restore_flags(flags);
+}
+
+static inline void garbage_collect(int entry)
+{
+	int start, end;
+
+	/* 16 buckets per segment... */
+	entry &= ~15;
+	start = entry;
+	for(end = (start + 16); start < end; start++)
+		if(sun4c_bucket[start] != BUCKET_EMPTY)
+			return;
+	/* Entire segment empty, release it. */
+	free_task_segment(BUCKET_ADDR(entry));
 }
 
 static struct task_struct *sun4c_alloc_task_struct(void)
 {
-	unsigned long page, search, pte;
-	unsigned long tsaddr;
+	unsigned long addr, page;
+	int entry;
 
 	page = get_free_page(GFP_KERNEL);
 	if(!page)
 		return (struct task_struct *) 0;
-	pte = ((page-PAGE_OFFSET) >> PAGE_SHIFT) | pgprot_val(SUN4C_PAGE_KERNEL);
-	search = find_first_zero_bit(sun4c_taskstack_map, taskstack_map_size);
-	set_bit(search, sun4c_taskstack_map);
-	tsaddr = (search << PAGE_SHIFT) + sun4c_taskstack_start;
-	sun4c_flush_page(page);
-	sun4c_put_pte(tsaddr, pte);
-	return (struct task_struct *) tsaddr;
+	/* XXX Bahh, linear search too slow, use hash
+	 * XXX table in final implementation.
+	 */
+	for(entry = 0; entry < NR_TASKS; entry++)
+		if(sun4c_bucket[entry] == BUCKET_EMPTY)
+			break;
+	if(entry == NR_TASKS) {
+		free_page(page);
+		return (struct task_struct *) 0;
+	}
+	addr = BUCKET_ADDR(entry);
+	sun4c_bucket[entry] = (struct task_bucket *) addr;
+	if(sun4c_get_segmap(addr) == invalid_segment)
+		get_task_segment(addr);
+	sun4c_put_pte(addr, BUCKET_PTE(page));
+	return (struct task_struct *) addr;
+}
+
+static unsigned long sun4c_alloc_kernel_stack(struct task_struct *tsk)
+{
+	unsigned long saddr = (unsigned long) tsk;
+	unsigned long page[2];
+
+	if(!saddr)
+		return 0;
+	page[0] = get_free_page(GFP_KERNEL);
+	if(!page[0])
+		return 0;
+	page[1] = get_free_page(GFP_KERNEL);
+	if(!page[1]) {
+		free_page(page[0]);
+		return 0;
+	}
+	saddr += (PAGE_SIZE << 1);
+	sun4c_put_pte(saddr - PAGE_SIZE, 0);
+	sun4c_put_pte(saddr, BUCKET_PTE(page[0]));
+	sun4c_put_pte(saddr + PAGE_SIZE, BUCKET_PTE(page[1]));
+	return saddr;
+}
+
+static void sun4c_free_kernel_stack(unsigned long stack)
+{
+	unsigned long page[2];
+
+	page[0] = BUCKET_PTE_PAGE(sun4c_get_pte(stack));
+	page[1] = BUCKET_PTE_PAGE(sun4c_get_pte(stack+PAGE_SIZE));
+	sun4c_flush_segment(stack & SUN4C_REAL_PGDIR_MASK);
+	sun4c_put_pte(stack, 0);
+	sun4c_put_pte(stack + PAGE_SIZE, 0);
+	free_page(page[0]);
+	free_page(page[1]);
 }
 
 static void sun4c_free_task_struct(struct task_struct *tsk)
 {
 	unsigned long tsaddr = (unsigned long) tsk;
-	unsigned long page, nr;
+	unsigned long page = BUCKET_PTE_PAGE(sun4c_get_pte(tsaddr));
+	int entry = BUCKET_NUM(tsaddr);
 
-	page = PAGE_OFFSET + ((sun4c_get_pte(tsaddr) & 0xffff) << PAGE_SHIFT);
-	nr = (tsaddr - sun4c_taskstack_start) >> PAGE_SHIFT;
-	sun4c_flush_page(tsaddr);
+	sun4c_flush_segment(tsaddr & SUN4C_REAL_PGDIR_MASK);
 	sun4c_put_pte(tsaddr, 0);
-	clear_bit(nr, sun4c_taskstack_map);
+	sun4c_bucket[entry] = BUCKET_EMPTY;
 	free_page(page);
+	garbage_collect(entry);
+}
+
+static void sun4c_init_buckets(void)
+{
+	int entry;
+
+	if(sizeof(struct task_bucket) != (PAGE_SIZE << 2)) {
+		prom_printf("task bucket not 4 pages!\n");
+		prom_halt();
+	}
+	for(entry = 0; entry < NR_TASKS; entry++)
+		sun4c_bucket[entry] = BUCKET_EMPTY;
 }
 
 static unsigned long sun4c_iobuffer_start;
@@ -757,8 +838,11 @@ struct vm_area_struct sun4c_kstack_vma;
 
 static unsigned long sun4c_init_lock_areas(unsigned long start_mem)
 {
+	unsigned long sun4c_taskstack_start;
+	unsigned long sun4c_taskstack_end;
 	int bitmap_size;
 
+	sun4c_init_buckets();
 	sun4c_taskstack_start = SUN4C_LOCK_VADDR;
 	sun4c_taskstack_end = (sun4c_taskstack_start +
 			       (TASK_ENTRY_SIZE * NR_TASKS));
@@ -766,13 +850,6 @@ static unsigned long sun4c_init_lock_areas(unsigned long start_mem)
 		prom_printf("Too many tasks, decrease NR_TASKS please.\n");
 		prom_halt();
 	}
-	bitmap_size = (sun4c_taskstack_end - sun4c_taskstack_start) >> PAGE_SHIFT;
-	bitmap_size = (bitmap_size + 7) >> 3;
-	bitmap_size = LONG_ALIGN(bitmap_size);
-	taskstack_map_size = bitmap_size << 3;
-	sun4c_taskstack_map = (unsigned long *) start_mem;
-	memset((void *) start_mem, 0, bitmap_size);
-	start_mem += bitmap_size;
 
 	sun4c_iobuffer_start = SUN4C_REAL_PGDIR_ALIGN(sun4c_taskstack_end);
 	sun4c_iobuffer_end = sun4c_iobuffer_start + SUN4C_REAL_PGDIR_SIZE;
@@ -784,8 +861,8 @@ static unsigned long sun4c_init_lock_areas(unsigned long start_mem)
 	memset((void *) start_mem, 0, bitmap_size);
 	start_mem += bitmap_size;
 
-	/* Now get us some mmu entries. */
-	sun4c_init_lock_area(SUN4C_LOCK_VADDR, sun4c_iobuffer_end);
+	/* Now get us some mmu entries for I/O maps. */
+	sun4c_init_lock_area(sun4c_iobuffer_start, sun4c_iobuffer_end);
 	sun4c_kstack_vma.vm_mm = init_task.mm;
 	sun4c_kstack_vma.vm_start = sun4c_taskstack_start;
 	sun4c_kstack_vma.vm_end = sun4c_taskstack_end;
