@@ -34,9 +34,20 @@ ifeq ($(CONFIG_PROM_CONSOLE),y)
 endif
 
 ifeq ($(CONFIG_FB),y)
-  L_OBJS += fonts.o font_8x8.o font_8x16.o pearl_8x8.o font_6x11.o font_sun8x16.o font_sun12x22.o font_acorn_8x8.o
+  L_OBJS += fonts.o font_8x8.o
   OX_OBJS += fbcon.o fbcmap.o
 # fbgen is not compiled by default since nobody uses it yet
+  ifneq ($(findstring sparc,$(ARCH)),)
+    L_OBJS += font_sun8x16.o font_sun12x22.o
+  else
+    L_OBJS += font_8x16.o font_6x11.o
+    ifeq ($(ARCH),arm)
+      L_OBJS += font_acorn_8x8.o
+    endif
+    ifeq ($(ARCH),m68k)
+      L_OBJS += font_pearl_8x8.o
+    endif
+  endif
 endif
 
 # Frame Buffer Devices

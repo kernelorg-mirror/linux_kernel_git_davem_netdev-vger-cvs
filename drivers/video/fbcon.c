@@ -399,6 +399,7 @@ static void fbcon_setup(int con, int init, int logo)
     int logo_lines = 0;
     /* Only if not module */
     extern int initmem_freed;
+    struct fbcon_font_desc *font;
     
     if (con != fg_console || initmem_freed || p->type == FB_TYPE_TEXT)
     	logo = 0;
@@ -406,11 +407,11 @@ static void fbcon_setup(int con, int init, int logo)
     p->var.xoffset = p->var.yoffset = p->yscroll = 0;  /* reset wrap/pan */
 
     if (!p->fb_info->fontname[0] ||
-	!findsoftfont(p->fb_info->fontname, &p->fontwidth, &p->fontheight,
-		      &p->fontdata) || !fontwidthvalid(p,p->fontwidth))
-	getdefaultfont(p->var.xres, p->var.yres, NULL, &p->fontwidth,
-		       &p->fontheight, &p->fontdata);
-
+	!(font = fbcon_find_font(p->fb_info->fontname)))
+	    font = fbcon_get_default_font(p->var.xres, p->var.yres);
+    p->fontwidth = font->width;
+    p->fontheight = font->height;
+    p->fontdata = font->data;
     fbcon_font_widths(p);
     if (!fontwidthvalid(p,p->fontwidth)) {
 #ifdef CONFIG_MAC
@@ -1249,20 +1250,22 @@ static int fbcon_set_font(int unit, struct console_font_op *op)
 static int fbcon_set_def_font(int unit, struct console_font_op *op)
 {
     char name[MAX_FONT_NAME];
-    u8 *data;
-    unsigned short w, h;
+    struct fbcon_font_desc *f;
+    struct display *p = &fb_display[unit];
 
     if (!op->data)
-	return -ENOENT;
+	f = fbcon_get_default_font(p->var.xres, p->var.yres);
     else if (strncpy_from_user(name, op->data, MAX_FONT_NAME-1) < 0)
 	return -EFAULT;
-    name[MAX_FONT_NAME-1] = 0;
-    if (!findsoftfont(data, &w, &h, &data))
-	return -ENOENT;
-    op->width = w;
-    op->height = h;
+    else {
+	name[MAX_FONT_NAME-1] = 0;
+	if (!(f = fbcon_find_font(name)))
+	    return -ENOENT;
+    }
+    op->width = f->width;
+    op->height = f->height;
     op->charcount = 256;
-    return fbcon_do_set_font(unit, op, data, 0);
+    return fbcon_do_set_font(unit, op, f->data, 0);
 }
 
 static int fbcon_font_op(struct vc_data *conp, struct console_font_op *op)

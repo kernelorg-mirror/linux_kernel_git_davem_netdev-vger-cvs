@@ -2,6 +2,7 @@
  * linux/drivers/video/fonts.c -- `Soft' font definitions
  *
  *    Created 1995 by Geert Uytterhoeven
+ *    Rewritten 1998 by Martin Mares <mj@ucw.cz>
  *
  * This file is subject to the terms and conditions of the GNU General Public
  * License.  See the file COPYING in the main directory of this archive
@@ -17,110 +18,37 @@
 #endif
 #include "font.h"
 
-
-   /*
-    *    External Font Definitions
-    */
-
-/* VGA8x8 */
-extern char fontname_8x8[];
-extern int fontwidth_8x8, fontheight_8x8;
-extern u8 fontdata_8x8[];
-
-/* VGA8x16 */
-extern char fontname_8x16[];
-extern int fontwidth_8x16, fontheight_8x16;
-extern u8 fontdata_8x16[];
-
-/* PEARL8x8 */
-extern char fontname_pearl8x8[];
-extern int fontwidth_pearl8x8, fontheight_pearl8x8;
-extern u8 fontdata_pearl8x8[];
-
-/* VGA6x11 */
-extern char fontname_6x11[];
-extern int fontwidth_6x11, fontheight_6x11;
-extern u8 fontdata_6x11[];
-
-/* SUN8x16 */
-extern char fontname_sun8x16[];
-extern int fontwidth_sun8x16, fontheight_sun8x16;
-extern u8 fontdata_sun8x16[];
-
-/* Acorn 8x8 */
-extern char acornname_8x8[];
-extern int acornwidth_8x8, acornheight_8x8;
-extern u8 acorndata_8x8[];
-
-/* SUN12x22 */
-extern char fontname_sun12x22[];
-extern int fontwidth_sun12x22, fontheight_sun12x22;
-extern u8 fontdata_sun12x22[];
-
-
-   /*
-    *    Font Descriptor Array
-    */
-
-struct softfontdesc {
-   int idx;
-   char *name;
-   int *width;
-   int *height;
-   u8 *data;
-};
-
-#define VGA8x8_IDX	0
-#define VGA8x16_IDX	1
-#define PEARL8x8_IDX	2
-#define VGA6x11_IDX	3
-#define SUN8x16_IDX	4
-#define SUN12x22_IDX	5
-#define ACORN8x8_IDX	6
-
-/*
- * Why not an array of pointers instead of all these exported
- * names, to save polluting the global namespace?  That would
- * also clean up the code in here a little - rmk
- */
-static struct softfontdesc softfonts[] = {
-   { VGA8x8_IDX, fontname_8x8, &fontwidth_8x8, &fontheight_8x8, fontdata_8x8 },
+static struct fbcon_font_desc *fbcon_fonts[] = {
+    &font_vga_8x8,
 #ifndef __sparc__
-   { VGA8x16_IDX, fontname_8x16, &fontwidth_8x16, &fontheight_8x16, fontdata_8x16 },
-   { PEARL8x8_IDX, fontname_pearl8x8, &fontwidth_pearl8x8, &fontheight_pearl8x8,
-     fontdata_pearl8x8 },
-   { VGA6x11_IDX, fontname_6x11, &fontwidth_6x11, &fontheight_6x11, fontdata_6x11 },
-   { ACORN8x8_IDX, acornname_8x8, &acornwidth_8x8, &acornheight_8x8, acorndata_8x8 },
+    &font_vga_8x16,
+    &font_vga_6x11,
 #else
-   { SUN8x16_IDX, fontname_sun8x16, &fontwidth_sun8x16, &fontheight_sun8x16,
-     fontdata_sun8x16 },
-   { SUN12x22_IDX, fontname_sun12x22, &fontwidth_sun12x22, &fontheight_sun12x22, 
-     fontdata_sun12x22 },
+    &font_sun_8x16,
+    &font_sun_12x22,
+#endif
+#ifdef __arm__
+    &font_acorn_8x8,
+#endif
+#ifdef __mc68000__
+    &font_pearl_8x8,
 #endif
 };
 
-static unsigned int numsoftfonts = sizeof(softfonts)/sizeof(*softfonts);
-
+#define num_fonts (sizeof(fbcon_fonts)/sizeof(*fbcon_fonts))
 
    /*
     *    Find a font with a specific name
     */
 
-int findsoftfont(char *name, unsigned short *width, unsigned short *height, u8 *data[])
+struct fbcon_font_desc *fbcon_find_font(char *name)
 {
    unsigned int i;
 
-   for (i = 0; i < numsoftfonts; i++)
-      if (!strcmp(softfonts[i].name, name)) {
-         if (width)
-            *width = *softfonts[i].width;
-         if (height)
-            *height = *softfonts[i].height;
-         if (data)
-            *data = softfonts[i].data;
-			return(1);
-      }
-	return(0);
+   for (i = 0; i < num_fonts; i++)
+      if (!strcmp(fbcon_fonts[i]->name, name))
+	  return fbcon_fonts[i];
+   return NULL;
 }
 
 
@@ -128,8 +56,7 @@ int findsoftfont(char *name, unsigned short *width, unsigned short *height, u8 *
     *    Get the default font for a specific screen size
     */
 
-void getdefaultfont(int xres, int yres, char *name[], unsigned short *width, unsigned short *height,
-                    u8 *data[])
+struct fbcon_font_desc *fbcon_get_default_font(int xres, int yres)
 {
     int i, j;
     
@@ -156,16 +83,8 @@ void getdefaultfont(int xres, int yres, char *name[], unsigned short *width, uns
     i = SUN8x16_IDX;
 #endif
 
-    for (j = 0; j < numsoftfonts; j++)
-        if (softfonts[j].idx == i)
+    for (j = 0; j < num_fonts; j++)
+        if (fbcon_fonts[j]->idx == i)
             break;
-
-    if (name)
-	*name = softfonts[j].name;
-    if (width)
-	*width = *softfonts[j].width;
-    if (height)
-	*height = *softfonts[j].height;
-    if (data)
-	*data = softfonts[j].data;
+    return fbcon_fonts[j];
 }
