@@ -203,9 +203,6 @@ static __inline__ int icmp_filter(struct sock *sk, struct sk_buff *skb)
 int ip_local_deliver(struct sk_buff *skb)
 {
 	struct iphdr *iph = skb->nh.iph;
-#ifdef CONFIG_IP_MASQUERADE
-	struct device *dev = skb->dev;
-#endif
 	struct inet_protocol *ipprot;
 	struct sock *raw_sk=NULL;
 	unsigned char hash;
@@ -229,7 +226,7 @@ int ip_local_deliver(struct sk_buff *skb)
 	 * Do we need to de-masquerade this packet?
 	 */
         {
-		int ret = ip_fw_demasquerade(&skb, dev);
+		int ret = ip_fw_demasquerade(&skb);
 		if (ret < 0) {
 			kfree_skb(skb, FREE_WRITE);
 			return 0;

@@ -1584,7 +1584,7 @@ int arp_req_set(struct arpreq *r, struct device * dev)
 
 		if ((r->arp_flags & ATF_PERM) && !(r->arp_flags & ATF_COM))
 			return -EINVAL;
-		err = ip_route_output(&rt, ip, 0, 1, dev->ifindex);
+		err = ip_route_output(&rt, ip, 0, 1, dev ? dev->ifindex : 0);
 		if (err)
 			return err;
 		if (!dev)
@@ -1608,7 +1608,7 @@ int arp_req_set(struct arpreq *r, struct device * dev)
 
 	if (dev && r->arp_ha.sa_family != dev->type)	
 		return -EINVAL;
-		
+
 	start_bh_atomic();
 
 	if (!(r->arp_flags & ATF_PUBL))

@@ -171,7 +171,7 @@ int ip_forward(struct sk_buff *skb)
 			 *	and skip the firewall checks
 			 */
 			if (iph->protocol == IPPROTO_ICMP) {
-				if ((fw_res = ip_fw_masq_icmp(&skb, dev2)) < 0) {
+				if ((fw_res = ip_fw_masq_icmp(&skb)) < 0) {
 					kfree_skb(skb, FREE_READ);
 					return -1;
 				}
@@ -209,7 +209,14 @@ skip_call_fw_firewall:
 		 */
 		if (!(IPCB(skb)->flags&IPSKB_MASQUERADED) &&
 		    (fw_res==FW_MASQUERADE || rt->rt_flags&RTCF_MASQ)) {
-			if (ip_fw_masquerade(&skb, dev2) < 0) {
+			u32 maddr;
+
+			maddr = (rt->rt_flags&RTCF_MASQ) ? rt->rt_src_map : 0;
+
+			if (maddr == 0)
+				maddr = inet_select_addr(dev2, rt->rt_gateway, RT_SCOPE_UNIVERSE);
+
+			if (ip_fw_masquerade(&skb, maddr) < 0) {
 				kfree_skb(skb, FREE_READ);
 				return -1;
 			}
