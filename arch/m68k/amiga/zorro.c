@@ -409,6 +409,7 @@ END
 
 BEGIN_PROD(KATO)
     PROD("Melody MPEG", AUDIO, KATO_MELODY)
+    PROD("Rainbow II", GFX, HELFRICH_RAINBOW_II)	/* ID clash!! */
     PROD("Rainbow III", GFX, HELFRICH_RAINBOW_III)	/* ID clash!! */
 END
 
