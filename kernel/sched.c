@@ -1128,10 +1128,15 @@ static void show_task(struct task_struct * p)
 		printk("\n");
 
 #ifdef CONFIG_X86
-/* This is very useful, but only works on x86 right now */
+/* This is very useful, but only works on x86 and sparc64 right now */
 	{
 		extern void show_trace(unsigned long);
 		show_trace(p->thread.esp);
+	}
+#elif defined(CONFIG_SPARC64)
+	{
+		extern void show_trace(struct task_struct *tsk);
+		show_trace(p);
 	}
 #endif
 }
