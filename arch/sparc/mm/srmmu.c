@@ -372,6 +372,15 @@ void srmmu_mapioaddr(unsigned long physaddr, unsigned long virt_addr)
 unsigned long
 srmmu_paging_init(unsigned long start_mem, unsigned long end_mem)
 {
+	pgd_t *pg_dir;
+	pte_t *pg_table;
+	int i;
+
+	pg_dir = swapper_pg_dir;
+	for(i=0; i<=SUN4C_PTRS_PER_PGD; i++) {
+		/* foo */
+	}
+
 	return start_mem;
 }
 
