@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.154 1998-08-23 00:36:42 freitag Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.155 1998-08-23 23:03:42 freitag Exp $
  *
  *		IPv4 specific functions
  *
@@ -1179,7 +1179,6 @@ int tcp_v4_conn_request(struct sock *sk, struct sk_buff *skb, void *ptr,
 		tcp_synq_queue(&sk->tp_pinfo.af_tcp, req);
 	}
 
-	sk->data_ready(sk, 0);
 	return 0;
 
 dead:
@@ -1398,6 +1397,7 @@ struct sock * tcp_v4_syn_recv_sock(struct sock *sk, struct sk_buff *skb,
  
 	tcp_v4_hash(newsk);
 	add_to_prot_sklist(newsk);
+	sk->data_ready(sk, 0); /* Deliver SIGIO */ 
 
 	return newsk;
 
