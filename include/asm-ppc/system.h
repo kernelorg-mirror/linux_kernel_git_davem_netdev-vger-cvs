@@ -84,7 +84,7 @@ extern void switch_to(struct task_struct *, struct task_struct *,
 		      struct task_struct *);
 
 struct thread_struct;
-extern struct thread_struct *_switch(struct thread_struct *prev,
+extern struct task_struct *_switch(struct thread_struct *prev,
 				     struct thread_struct *next,
 				     unsigned long context);
 
