@@ -1,4 +1,4 @@
-/*  $Id: setup.c,v 1.51 1996-02-08 07:05:20 zaitcev Exp $
+/*  $Id: setup.c,v 1.52 1996-02-11 00:42:16 davem Exp $
  *  linux/arch/sparc/kernel/setup.c
  *
  *  Copyright (C) 1995  David S. Miller (davem@caip.rutgers.edu)
@@ -300,7 +300,8 @@ int get_cpuinfo(char *buffer)
             "wp\t\t: %s\n"
             "type\t\t: %s\n"
             "Elf Support\t: %s\n"   /* I can't remember when I do --ralp */
-            "BogoMips\t: %lu.%02lu\n",
+            "BogoMips\t: %lu.%02lu\n"
+	    "%s",
             sparc_cpu_type[cpuid],
             sparc_fpu_type[cpuid],
             romvec->pv_romvers, prom_rev,
@@ -311,7 +312,8 @@ int get_cpuinfo(char *buffer)
 #else
             "no",
 #endif
-            loops_per_sec/500000, (loops_per_sec/5000) % 100
+            loops_per_sec/500000, (loops_per_sec/5000) % 100,
+	    mmu_info()
             );
 
 }

@@ -1,4 +1,4 @@
-/* $Id: traps.c,v 1.29 1996-01-03 03:35:04 davem Exp $
+/* $Id: traps.c,v 1.30 1996-02-11 00:42:19 davem Exp $
  * arch/sparc/kernel/traps.c
  *
  * Copyright 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -20,6 +20,7 @@
 #include <asm/pgtable.h>
 #include <asm/mp.h>
 #include <asm/kdebug.h>
+#include <asm/unistd.h>
 
 struct trap_trace_entry {
 	unsigned long pc;
@@ -32,17 +33,41 @@ struct trap_trace_entry trapbuf[1024];
 void
 syscall_trace_entry(struct pt_regs *regs)
 {
-	if(!strcmp(current->comm, "sh"))
-		printk("S<%d>", (int) regs->u_regs[UREG_G1]);
-#if 0
-	if(!strcmp(current->comm, "sh")) {
-		printk("%s[%d]: sys[%d](%d, %d, %d, %d) ",
-		       current->comm, current->pid,
-		       (int) regs->u_regs[UREG_G1], (int) regs->u_regs[UREG_I0],
-		       (int) regs->u_regs[UREG_I1], (int) regs->u_regs[UREG_I2],
-		       (int) regs->u_regs[UREG_I3]);
-	}
-#endif
+	unsigned long val1, val2, val3;
+
+	if(strcmp(current->comm, "bash") &&
+	   strcmp(current->comm, "pwd"))
+		return;
+
+	printk("%s[%d]: ", current->comm, current->pid);
+
+	switch(regs->u_regs[UREG_G1]) {
+	case __NR_stat:
+		val1 = regs->u_regs[UREG_I0];
+		val2 = regs->u_regs[UREG_I1];
+		printk("sys_stat(\"%s\", %p)\n", (char *) val1,
+		       (unsigned long *) val2);
+		break;
+	case __NR_lstat:
+		val1 = regs->u_regs[UREG_I0];
+		val2 = regs->u_regs[UREG_I1];
+		printk("sys_lstat(\"%s\", %p)\n", (char *) val1,
+		       (unsigned long *) val2);
+		break;
+	case __NR_fstat:
+		val1 = regs->u_regs[UREG_I0];
+		val2 = regs->u_regs[UREG_I1];
+		printk("sys_fstat(fd=%d, %p)\n", (int) val1,
+		       (unsigned long *) val2);
+		break;
+	case __NR_getdents:
+		val1 = regs->u_regs[UREG_I0];
+		val2 = regs->u_regs[UREG_I1];
+		val3 = regs->u_regs[UREG_I2];
+		printk("sys_getdents(fd=%d, %p, %d)\n",
+		       (int) val1, (unsigned long *) val2,
+		       (int) val3);
+	};
 }
 
 void

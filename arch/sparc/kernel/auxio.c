@@ -6,7 +6,7 @@
 #include <asm/oplib.h>
 #include <asm/io.h>
 
-/* Probe and map in the Auxiliaary I/O register */
+/* Probe and map in the Auxiliary I/O register */
 unsigned char *auxio_register;
 
 void

@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.31 1996-01-14 06:57:56 davem Exp $
+/*  $Id: init.c,v 1.32 1996-02-11 00:42:22 davem Exp $
  *  linux/arch/sparc/mm/init.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -51,11 +51,6 @@ pte_t __bad_page(void)
 {
 	memset((void *) EMPTY_PGE, 0, PAGE_SIZE);
 	return pte_mkdirty(mk_pte((unsigned long) EMPTY_PGE, PAGE_SHARED));
-}
-
-unsigned long __zero_page(void)
-{
-	return (unsigned long) ZERO_PGE;
 }
 
 void show_mem(void)
@@ -170,7 +165,7 @@ void mem_init(unsigned long start_mem, unsigned long end_mem)
 	extern char etext;
 
 	/* Saves us work later. */
-	memset((void *) ZERO_PGE, 0, PAGE_SIZE);
+	memset((void *) ZERO_PAGE, 0, PAGE_SIZE);
 
 	end_mem &= PAGE_MASK;
 	high_memory = end_mem;

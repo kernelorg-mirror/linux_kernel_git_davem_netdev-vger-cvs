@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.32 1996-02-10 20:33:00 miguel Exp $ */
+/* $Id: pgtable.h,v 1.33 1996-02-11 00:42:37 davem Exp $ */
 #ifndef _SPARC_PGTABLE_H
 #define _SPARC_PGTABLE_H
 
@@ -125,11 +125,11 @@ extern int num_contexts;
 extern pte_t __bad_page(void);
 extern pte_t * __bad_pagetable(void);
 
-extern unsigned long __zero_page(void);
+extern unsigned long empty_zero_page;
 
 #define BAD_PAGETABLE __bad_pagetable()
 #define BAD_PAGE __bad_page()
-#define ZERO_PAGE __zero_page()
+#define ZERO_PAGE (&empty_zero_page)
 
 /* number of bits that fit into a memory pointer */
 #define BITS_PER_PTR      (8*sizeof(unsigned long))
@@ -258,11 +258,12 @@ extern void (*switch_to_context)(struct task_struct *tsk);
  */
 extern void (*set_pte)(pte_t *pteptr, pte_t pteval);
 
+extern char *(*mmu_info)(void);
+
 /* Fault handler stuff... */
 #define FAULT_CODE_PROT     0x1
 #define FAULT_CODE_WRITE    0x2
 #define FAULT_CODE_USER     0x4
-extern int (*get_fault_info)(unsigned long *, unsigned long *, unsigned long);
 extern void (*update_mmu_cache)(struct vm_area_struct *vma, unsigned long address, pte_t pte);
 
 extern int invalid_segment;

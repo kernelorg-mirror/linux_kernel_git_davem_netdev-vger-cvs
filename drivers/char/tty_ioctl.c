@@ -327,7 +327,9 @@ static int set_tchars(struct tty_struct * tty, struct tchars * tchars)
 	tty->termios->c_cc[VQUIT] = tmp.t_quitc;
 	tty->termios->c_cc[VSTART] = tmp.t_startc;
 	tty->termios->c_cc[VSTOP] = tmp.t_stopc;
-	/* tty->termios->c_cc[VEOF] = tmp.t_eofc; */
+#if 0 /* XXX SunOS weirdness going on here... */
+	tty->termios->c_cc[VEOF] = tmp.t_eofc;
+#endif
 	tty->termios->c_cc[VEOL2] = tmp.t_brkc;	/* what is brkc anyway? */
 	return 0;
 }

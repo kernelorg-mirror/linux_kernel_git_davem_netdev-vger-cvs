@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.75 1996-01-28 02:08:57 davem Exp $
+/* $Id: entry.S,v 1.76 1996-02-11 00:42:11 davem Exp $
  * arch/sparc/kernel/entry.S:  Sparc trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -845,6 +845,11 @@ linux_sparc_syscall:
 
 	wr	%l0, PSR_ET, %psr
 	WRITE_PAUSE
+
+#if 0
+	call	C_LABEL(syscall_trace_entry)
+	add	%sp, REGWIN_SZ, %o0
+#endif
 
 	ld	[%sp + REGWIN_SZ + PT_G1], %g1
 	cmp	%g1, NR_SYSCALLS

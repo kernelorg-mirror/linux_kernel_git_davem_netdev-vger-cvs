@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.23 1996-01-14 00:05:35 davem Exp $ */
+/* $Id: system.h,v 1.24 1996-02-11 00:42:39 davem Exp $ */
 #ifndef __SPARC_SYSTEM_H
 #define __SPARC_SYSTEM_H
 
@@ -11,7 +11,6 @@
 
 #define EMPTY_PGT       (&empty_bad_page)
 #define EMPTY_PGE	(&empty_bad_page_table)
-#define ZERO_PGE	(&empty_zero_page)
 
 #ifndef __ASSEMBLY__
 

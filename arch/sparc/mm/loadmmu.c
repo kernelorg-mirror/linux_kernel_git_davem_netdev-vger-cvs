@@ -1,4 +1,4 @@
-/* $Id: loadmmu.c,v 1.20 1996-02-10 20:32:37 miguel Exp $
+/* $Id: loadmmu.c,v 1.21 1996-02-11 00:42:24 davem Exp $
  * loadmmu.c:  This code loads up all the mm function pointers once the
  *             machine type has been determined.  It also sets the static
  *             mmu values such as PAGE_NONE, etc.
@@ -32,7 +32,6 @@ char *(*mmu_get_scsi_buffer)(char *, unsigned long);
 void  (*mmu_release_scsi_buffer)(char *, unsigned long);
 
 
-int (*get_fault_info)(unsigned long *, unsigned long *, unsigned long);
 void (*update_mmu_cache)(struct vm_area_struct *vma, unsigned long address, pte_t pte);
 
 void (*invalidate_all)(void);
@@ -109,6 +108,8 @@ pte_t (*pte_mkold)(pte_t);
 pte_t (*pte_mkwrite)(pte_t);
 pte_t (*pte_mkdirty)(pte_t);
 pte_t (*pte_mkyoung)(pte_t);
+
+char *(*mmu_info)(void);
 
 extern void ld_mmu_sun4c(void);
 extern void ld_mmu_srmmu(void);

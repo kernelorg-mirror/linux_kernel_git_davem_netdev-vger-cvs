@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.28 1996-01-24 02:33:15 davem Exp $
+/* $Id: srmmu.c,v 1.29 1996-02-11 00:42:26 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -539,27 +539,15 @@ void srmmu_test_wp(void)
 	pgd_val(*pgdp) = 0x0;
 }
 
+static char *srmmu_mmu_info(void)
+{
+	return "";
+}
+
 static void srmmu_update_mmu_cache(struct vm_area_struct * vma, unsigned long address, pte_t pte)
 {
 	printk("WHOOPS, update_mmu_cache called on a SRMMU!\n");
 	panic("SRMMU bolixed...");
-}
-
-/* Get fault information on an SRMMU. */
-static int srmmu_get_fault_info(unsigned long *address, unsigned long *error_code, unsigned long from_user)
-{
-	unsigned long fsr = srmmu_get_fstatus();
-	unsigned long far = srmmu_get_faddr();
-	unsigned long fcode = 0;
-
-	if(fsr & 0x80)
-		fcode |= FAULT_CODE_WRITE;
-	if(fsr & 0x04)
-		fcode |= FAULT_CODE_PROT;
-	fcode |= from_user;
-	*address = far;
-	*error_code = fcode;
-	return 0;
 }
 
 static void srmmu_exit_hook(void)
@@ -860,7 +848,6 @@ void ld_mmu_srmmu(void)
 	pte_mkwrite = srmmu_pte_mkwrite;
 	pte_mkdirty = srmmu_pte_mkdirty;
 	pte_mkyoung = srmmu_pte_mkyoung;
-	get_fault_info = srmmu_get_fault_info;
 	update_mmu_cache = srmmu_update_mmu_cache;
 	mmu_exit_hook = srmmu_exit_hook;
 	mmu_flush_hook = srmmu_flush_hook;
@@ -868,6 +855,7 @@ void ld_mmu_srmmu(void)
 	mmu_unlockarea = srmmu_unlockarea;
 	mmu_get_scsi_buffer = srmmu_get_scsi_buffer;
 	mmu_release_scsi_buffer = srmmu_release_scsi_buffer;
+	mmu_info = srmmu_mmu_info;
 
 	get_srmmu_type();
 	if(!(srmmu_get_mmureg() & 0x800)) {

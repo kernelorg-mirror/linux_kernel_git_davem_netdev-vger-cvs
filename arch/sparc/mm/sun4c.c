@@ -18,6 +18,7 @@ extern int num_segmaps, num_contexts;
 
 /* Flushing the cache. */
 struct sun4c_vac_props sun4c_vacinfo;
+static int ctxflushes, segflushes, pageflushes;
 
 /* Invalidate every sun4c cache line tag. */
 void sun4c_flush_all(void)
@@ -43,6 +44,7 @@ void sun4c_flush_all(void)
 {
 	unsigned long vaddr;
 
+	ctxflushes++;
 	if(sun4c_vacinfo.do_hwflushes) {
 		for(vaddr=0; vaddr < sun4c_vacinfo.num_bytes; vaddr+=PAGE_SIZE)
 			__asm__ __volatile__("sta %%g0, [%0] %1\n\t" : :
@@ -60,6 +62,7 @@ static inline void sun4c_flush_segment(unsigned long addr)
 {
 	unsigned long end;
 
+	segflushes++;
 	addr &= SUN4C_REAL_PGDIR_MASK;
 	end = (addr + sun4c_vacinfo.num_bytes);
 	if(sun4c_vacinfo.do_hwflushes) {
@@ -79,6 +82,7 @@ static inline void sun4c_flush_page(unsigned long addr)
 {
 	addr &= PAGE_MASK;
 
+	pageflushes++;
 	if(sun4c_vacinfo.do_hwflushes) {
 		__asm__ __volatile__("sta %%g0, [%0] %1\n\t" : :
 				     "r" (addr), "i" (ASI_HWFLUSHPAGE));
@@ -691,7 +695,9 @@ static struct task_struct *sun4c_alloc_task_struct(void)
 	if(!page)
 		return (struct task_struct *) 0;
 	/* XXX Bahh, linear search too slow, use hash
-	 * XXX table in final implementation.
+	 * XXX table in final implementation.  Or
+	 * XXX keep track of first free when we free
+	 * XXX a bucket... anything but this.
 	 */
 	for(entry = 0; entry < NR_TASKS; entry++)
 		if(sun4c_bucket[entry] == BUCKET_EMPTY)
@@ -942,37 +948,9 @@ static void sun4c_set_pte(pte_t *ptep, pte_t pte)
 
 	if((pte_val(pte) & (_SUN4C_PAGE_WRITE|_SUN4C_PAGE_DIRTY)) ==
 	   _SUN4C_PAGE_WRITE)
-#if 0
-		pte_val(pte) &= ~_SUN4C_PAGE_WRITE;
-#else
 		pte_val(pte) |= _SUN4C_PAGE_DIRTY;
-#endif
 
 	*ptep = pte;
-}
-
-/* Code to fill the sun4c tlb during a fault.  Plus fault helper routine. */
-static int sun4c_get_fault_info(unsigned long *address, unsigned long *error_code,
-			 unsigned long from_user)
-{
-	unsigned long faddr, fstatus, new_code;
-
-	faddr = sun4c_get_synchronous_address();
-	fstatus = sun4c_get_synchronous_error();
-	*address = faddr;
-	if(faddr >= 0x20000000 && faddr < 0xe0000000) {
-		*error_code = from_user;
-		return 1;
-	}
-	if(fstatus & SUN4C_SYNC_BOLIXED)
-		panic("SUN4C: Unrecoverable fault type.");
-	new_code = 0;
-	if(fstatus & SUN4C_SYNC_PROT)
-		new_code |= FAULT_CODE_PROT;
-	if(fstatus & SUN4C_SYNC_BADWRITE)
-		new_code |= FAULT_CODE_WRITE;
-	*error_code = (new_code | from_user);
-	return 0;
 }
 
 /* static */ void sun4c_mapioaddr(unsigned long physaddr, unsigned long virt_addr,
@@ -1014,7 +992,7 @@ static inline void sun4c_alloc_context(struct mm_struct *mm)
 	sun4c_demap_context(&sun4c_context_ring[ctxp->ctx_number], ctxp->ctx_number);
 }
 
-#if 1 /* We need some tweaking to start using this */
+#if some_day_soon /* We need some tweaking to start using this */
 extern void force_user_fault(unsigned long, int);
 
 void sun4c_switch_heuristic(struct pt_regs *regs)
@@ -1077,6 +1055,38 @@ void sun4c_test_wp(void)
 	sun4c_put_pte((unsigned long) 0x0, 0x0);
 	if (wp_works_ok < 0)
 		wp_works_ok = 0;
+}
+
+static char s4cinfo[512];
+
+static char *sun4c_mmu_info(void)
+{
+	int used_user_entries, i;
+
+	used_user_entries = 0;
+	for(i=0; i < num_contexts; i++)
+		used_user_entries += sun4c_context_ring[i].num_entries;
+
+	sprintf(s4cinfo, "vacsize: %d bytes\n"
+		"vachwflush: %s\n"
+		"vaclinesize: %d bytes\n"
+		"mmuctxs: %d\n"
+		"mmupsegs: %d\n"
+		"usedpsegs: %d\n"
+		"ufreepsegs: %d\n"
+		"context: %d flushes\n"
+		"segment: %d flushes\n"
+		"page: %d flushes\n",
+		sun4c_vacinfo.num_bytes,
+		(sun4c_vacinfo.do_hwflushes ? "yes" : "no"),
+		sun4c_vacinfo.linesize,
+		num_contexts,
+		(invalid_segment + 1),
+		used_user_entries,
+		sun4c_ufree_ring.num_entries,
+		ctxflushes, segflushes, pageflushes);
+
+	return s4cinfo;
 }
 
 /* Nothing below here should touch the mmu hardware nor the mmu_entry
@@ -1420,7 +1430,6 @@ void ld_mmu_sun4c(void)
 	pte_mkwrite = sun4c_pte_mkwrite;
 	pte_mkdirty = sun4c_pte_mkdirty;
 	pte_mkyoung = sun4c_pte_mkyoung;
-	get_fault_info = sun4c_get_fault_info;
 	update_mmu_cache = sun4c_update_mmu_cache;
 	mmu_exit_hook = sun4c_exit_hook;
 	mmu_flush_hook = sun4c_flush_hook;
@@ -1436,6 +1445,7 @@ void ld_mmu_sun4c(void)
 	free_task_struct = sun4c_free_task_struct;
 
 	quick_kernel_fault = sun4c_quick_kernel_fault;
+	mmu_info = sun4c_mmu_info;
 
 	/* These should _never_ get called with two level tables. */
 	pgd_set = 0;

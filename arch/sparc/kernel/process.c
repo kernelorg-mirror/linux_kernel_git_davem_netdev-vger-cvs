@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.40 1996-02-02 03:37:25 davem Exp $
+/*  $Id: process.c,v 1.41 1996-02-11 00:42:13 davem Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -53,7 +53,8 @@ extern char saved_command_line[];
 
 void hard_reset_now(void)
 {
-	udelay(300);
+	sti();
+	udelay(8000);
 	cli();
 	prom_feval("reset");
 	panic("Reboot failed!");
