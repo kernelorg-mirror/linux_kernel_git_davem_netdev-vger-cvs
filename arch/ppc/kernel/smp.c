@@ -1,9 +1,10 @@
 /*
- * $Id: smp.c,v 1.5 1997/12/13 08:57:29 cort Exp $
+ * $Id: smp.c,v 1.6 1997/12/17 08:40:04 cort Exp $
  *
  * Smp support for ppc.
  *
- * Written by Cort Dougan (cort@cs.nmt.edu)
+ * Written by Cort Dougan (cort@cs.nmt.edu) borrowing a great
+ * deal of code from the sparc and intel versions.
  */
 
 
@@ -66,20 +67,20 @@ void smp_boot_cpus(void)
         cpu_present_map |= (1 << 1); 
 	smp_num_cpus = 2;
         cpu_number_map[boot_cpu_id] = 0;
+        cpu_number_map[1] = 1;
 	
 	/* setup entry point of secondary processor */
 	*(volatile unsigned long *)(0xf2800000)
 		= (unsigned long)secondary_entry-KERNELBASE;
-	eieio();
-	__delay(100);
-	
 	/* create a process for second processor */
 	kernel_thread(start_secondary, NULL, CLONE_PID);
-	p = task[1];		
+        cpu_number_map[1] = 1;
+	p = task[1];
 	p->processor = 1;
 	current_set[1] = p;
 
 	/* interrupt secondary to begin executing code */
+	eieio();
 	*(volatile unsigned long *)(0xf80000c0) = 0;
 
 	printk("start delays\n");
@@ -95,7 +96,7 @@ void smp_boot_cpus(void)
 		cpu_number_map[1] = 1;
 	} else {
 		smp_num_cpus--;
-		printk("Processor %d is stuck.\n", i);
+		printk("Processor %d is stuck.\n", 1);
 	}
 	printk("callin checks done\n");
 	

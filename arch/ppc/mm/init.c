@@ -842,9 +842,12 @@ MMU_init(void)
 	case _MACH_chrp:
 		setbat(0, 0xc0000000, 0xc0000000, 0x10000000, IO_PAGE);
 		setbat(1, 0xf8000000, 0xf8000000, 0x20000, IO_PAGE);
+		setbat(3, 0x80000000, 0x80000000, 0x10000000, IO_PAGE);
 		break;
 	case _MACH_Pmac:
 		setbat(0, 0xf3000000, 0xf3000000, 0x100000, IO_PAGE);
+		/* this is used to cover registers used by smp boards -- Cort */
+		setbat(3, 0xf8000000, 0xf8000000, 0x100000, IO_PAGE);
 		break;
 	}
 }
