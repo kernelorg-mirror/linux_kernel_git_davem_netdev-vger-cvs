@@ -34,7 +34,7 @@
 
 struct binfmt_entry {
 	struct binfmt_entry *next;
-	int id;
+	long id;
 	int flags;			/* type, status, etc. */
 	int offset;			/* offset of magic */
 	int size;			/* size of magic/mask */
@@ -374,7 +374,7 @@ static int proc_read_status(char *page, char **start, off_t off,
 	if (!data)
 		sprintf(page, "%s\n", (enabled ? "enabled" : "disabled"));
 	else {
-		if (!(e = get_entry((int) data))) {
+		if (!(e = get_entry((long) data))) {
 			err = -ENOENT;
 			goto _err;
 		}
@@ -434,7 +434,7 @@ static int proc_write_status(struct file *file, const char *buffer,
 		count--;
 	if ((count == 1) && !(buffer[0] & ~('0' | '1'))) {
 		if (data) {
-			if ((e = get_entry((int) data)))
+			if ((e = get_entry((long) data)))
 				e->flags = (e->flags & ~ENTRY_ENABLED)
 					    | (int)(buffer[0] - '0');
 			put_entry(e);
@@ -443,7 +443,7 @@ static int proc_write_status(struct file *file, const char *buffer,
 		}
 	} else if ((count == 2) && (buffer[0] == '-') && (buffer[1] == '1')) {
 		if (data)
-			clear_entry((int) data);
+			clear_entry((long) data);
 		else
 			clear_entries();
 	} else {
