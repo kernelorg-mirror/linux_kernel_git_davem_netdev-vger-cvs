@@ -1,4 +1,4 @@
-# $Id: config.in,v 1.97 1999/07/30 09:34:40 davem Exp $
+# $Id: config.in,v 1.98 1999/08/04 22:43:46 cort Exp $
 # For a description of the syntax of this configuration file,
 # see the Configure script.
 #
@@ -138,6 +138,9 @@ if [ "$CONFIG_NET" = "y" ]; then
   bool 'Network device support' CONFIG_NETDEVICES
   if [ "$CONFIG_NETDEVICES" = "y" ]; then
     source drivers/net/Config.in
+    if [ "$CONFIG_ATM" = "y" ]; then
+      source drivers/atm/Config.in
+    fi
   fi
   endmenu
 fi
