@@ -241,8 +241,6 @@ extern void __global_restore_flags(unsigned long);
 
 #endif
 
-#define save_and_cli(x) do { save_flags(x); cli(); } while (0)
-
 #define _set_gate(gate_addr,type,dpl,addr) \
 __asm__ __volatile__ ("movw %%dx,%%ax\n\t" \
 	"movw %2,%%dx\n\t" \
