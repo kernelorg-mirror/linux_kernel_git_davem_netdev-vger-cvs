@@ -1,4 +1,3 @@
-
 /*+M*************************************************************************
  * Adaptec AIC7xxx register and scratch ram definitions.
  *

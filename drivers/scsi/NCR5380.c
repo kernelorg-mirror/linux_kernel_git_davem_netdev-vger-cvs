@@ -1,4 +1,3 @@
-
 #ifndef NDEBUG
 #define NDEBUG (NDEBUG_RESTART_SELECT | NDEBUG_ABORT)
 #endif

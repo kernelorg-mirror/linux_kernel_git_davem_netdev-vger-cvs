@@ -1,4 +1,3 @@
-
 /* fdomain.c -- Future Domain TMC-16x0 SCSI driver
  * Created: Sun May  3 18:53:19 1992 by faith@cs.unc.edu
  * Revised: Wed Oct  2 11:10:55 1996 by r.faith@ieee.org

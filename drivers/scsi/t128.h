@@ -1,4 +1,3 @@
-
 /*
  * Trantor T128/T128F/T228 defines
  *	Note : architecturally, the T100 and T128 are different and won't work

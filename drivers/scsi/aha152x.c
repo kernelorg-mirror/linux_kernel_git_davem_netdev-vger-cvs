@@ -1,4 +1,3 @@
-
 /* aha152x.c -- Adaptec AHA-152x driver
  * Author: Jürgen E. Fischer, fischer@et-inf.fho-emden.de
  * Copyright 1993, 1994, 1995, 1996 Jürgen E. Fischer

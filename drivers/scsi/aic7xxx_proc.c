@@ -1,4 +1,3 @@
-
 /*+M*************************************************************************
  * Adaptec AIC7xxx device driver proc support for Linux.
  *

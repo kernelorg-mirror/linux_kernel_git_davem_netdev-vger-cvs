@@ -1,4 +1,3 @@
-
 /*
  * Generic Generic NCR5380 driver defines
  *

@@ -1,4 +1,3 @@
-
 #define AUTOSENSE
 #define PSEUDO_DMA
 

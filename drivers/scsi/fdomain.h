@@ -1,4 +1,3 @@
-
 /* fdomain.h -- Header for Future Domain TMC-16x0 driver
  * Created: Sun May  3 18:47:33 1992 by faith@cs.unc.edu
  * Revised: Thu Oct 12 13:21:35 1995 by r.faith@ieee.org

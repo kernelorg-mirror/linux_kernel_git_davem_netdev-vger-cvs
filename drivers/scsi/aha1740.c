@@ -1,4 +1,3 @@
-
 /*  $Id$
  *  1993/03/31
  *  linux/kernel/aha1740.c

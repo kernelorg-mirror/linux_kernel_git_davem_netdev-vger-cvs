@@ -1,4 +1,3 @@
-
 #ifndef _AHA1740_H
 
 /* $Id$

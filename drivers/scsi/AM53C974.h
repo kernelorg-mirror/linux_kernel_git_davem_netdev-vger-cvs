@@ -1,4 +1,3 @@
-
 /* AM53/79C974 (PCscsi) driver release 0.5
  *
  * The architecture and much of the code of this device

@@ -1,4 +1,3 @@
-
 /* 
  * NCR 5380 defines
  *
