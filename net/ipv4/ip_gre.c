@@ -530,6 +530,7 @@ int ipgre_rcv(struct sk_buff *skb, unsigned short len)
 	}
 
 	if ((tunnel = ipgre_tunnel_lookup(iph->saddr, iph->daddr, key)) != NULL) {
+		skb->mac.raw = skb->nh.raw;
 		skb->nh.raw = skb_pull(skb, h + offset - skb->data);
 		memset(&(IPCB(skb)->opt), 0, sizeof(struct ip_options));
 		skb->ip_summed = 0;
@@ -920,10 +921,10 @@ static int ipgre_tunnel_change_mtu(struct device *dev, int new_mtu)
    ip addr add 10.66.66.<somewhat>/24 dev Universe
    ifconfig Universe up
    ifconfig Universe add fe80::<Your_real_addr>/10
-   ifconfig Universe add fc80:6666:6666::<Your_real_addr>/96
+   ifconfig Universe add fec0:6666:6666::<Your_real_addr>/96
    ftp 10.66.66.66
    ...
-   ftp fc80:6666:6666::193.233.7.65
+   ftp fec0:6666:6666::193.233.7.65
    ...
 
  */
