@@ -1,5 +1,5 @@
 /*
- *	$Id: names.c,v 1.2 1999/08/08 01:37:34 davem Exp $
+ *	$Id: oldproc.c,v 1.24 1998/10/11 15:13:04 mj Exp $
  *
  *	Backward-compatible procfs interface for PCI.
  *
@@ -79,12 +79,12 @@ void __init pci_name_device(struct pci_dev *dev)
 		}
 
 		/* Ok, found the vendor, but unknown device */
-		sprintf(name, " PCI device %04x:%04x (%s)", dev->vendor, dev->device, vendor_p->name);
+		sprintf(name, "PCI device %04x:%04x (%s)", dev->vendor, dev->device, vendor_p->name);
 		return;
 
 		/* Full match */
 		match_device: {
-			char *n = name + sprintf(name, " %s %s", vendor_p->name, device_p->name);
+			char *n = name + sprintf(name, "%s %s", vendor_p->name, device_p->name);
 			int nr = device_p->seen + 1;
 			device_p->seen = nr;
 			if (nr > 1)

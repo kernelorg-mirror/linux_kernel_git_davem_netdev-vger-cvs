@@ -2,17 +2,27 @@
  * taken from the i386 version by Russell King
  * Written by Martin Mares <mj@atrey.karlin.mff.cuni.cz>
  */
-OUTPUT_FORMAT("elf32-arm", "elf32-arm", "elf32-arm")
 OUTPUT_ARCH(arm)
 ENTRY(_start)
 SECTIONS
 {
+  . = TEXTADDR;
   _text = .;			/* Text and read-only data	*/
   .text : { }			/* Set text start address	*/
 
   __init_begin = .;		/* Init code and data		*/
   .text.init : { *(.text.init) }
+  __proc_info_begin = .;
+  .proc.info : { *(.proc.info) }
+  __proc_info_end = .;
   .data.init : { *(.data.init) }
+  . = ALIGN(16);
+  __setup_start = .;
+  .setup.init : { *(.setup.init) }
+  __setup_end = .;
+  __initcall_start = .;
+  .initcall.init : { *(.initcall.init) }
+  __initcall_end = .;
   . = ALIGN(4096);
   __init_end = .;
 

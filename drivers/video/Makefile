@@ -150,10 +150,10 @@ else
 endif
 
 ifeq ($(CONFIG_FB_SGIVW),y)
-LX_OBJS += sgivwfb.o
+L_OBJS += sgivwfb.o
 else
   ifeq ($(CONFIG_FB_SGIVW),m)
-  MX_OBJS += sgivwfb.o
+  M_OBJS += sgivwfb.o
   endif
 endif
 

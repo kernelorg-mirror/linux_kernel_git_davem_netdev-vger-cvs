@@ -1,4 +1,4 @@
-/* $Id: pcikbd.c,v 1.34 1999-08-31 17:00:58 zaitcev Exp $
+/* $Id: pcikbd.c,v 1.35 1999-09-01 08:09:26 davem Exp $
  * pcikbd.c: Ultra/AX PC keyboard support.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -878,7 +878,7 @@ static ssize_t aux_read(struct file * file, char * buffer,
 			return -EAGAIN;
 		add_wait_queue(&queue->proc_list, &wait);
 repeat:
-		current->state = TASK_INTERRUPTIBLE;
+		set_current_state(TASK_INTERRUPTIBLE);
 		if (queue_empty() && !signal_pending(current)) {
 			schedule();
 			goto repeat;

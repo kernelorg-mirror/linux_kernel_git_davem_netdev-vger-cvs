@@ -28,3 +28,4 @@ struct pci_controler {
 #define pcibios_assign_all_busses()	1
 
 #endif /* __ALPHA_PCI_H */
+
