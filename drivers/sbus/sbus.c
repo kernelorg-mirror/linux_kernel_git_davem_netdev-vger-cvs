@@ -1,4 +1,4 @@
-/* $Id: sbus.c,v 1.87 2000-11-08 04:43:09 davem Exp $
+/* $Id: sbus.c,v 1.88 2000-11-08 04:54:38 davem Exp $
  * sbus.c:  SBus support routines.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -516,9 +516,6 @@ void __init sbus_init(void)
 
 		firetruck_init();
 	}
-#endif
-#ifdef CONFIG_SUN_BPP
-	bpp_init();
 #endif
 #ifdef CONFIG_SUN_AUXIO
 	if (sparc_cpu_model == sun4u)

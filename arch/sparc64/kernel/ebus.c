@@ -1,4 +1,4 @@
-/* $Id: ebus.c,v 1.49 2000-11-08 04:43:09 davem Exp $
+/* $Id: ebus.c,v 1.50 2000-11-08 04:54:38 davem Exp $
  * ebus.c: PCI to EBus bridge device.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -369,9 +369,6 @@ void __init ebus_init(void)
 		++num_ebus;
 	}
 
-#ifdef CONFIG_SUN_BPP
-	bpp_init();
-#endif
 #ifdef CONFIG_SUN_AUXIO
 	auxio_probe();
 #endif
