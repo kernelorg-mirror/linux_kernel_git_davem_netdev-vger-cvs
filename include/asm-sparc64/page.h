@@ -1,4 +1,4 @@
-/* $Id: page.h,v 1.18 1998-05-01 09:33:50 davem Exp $ */
+/* $Id: page.h,v 1.19 1998-05-09 06:51:07 davem Exp $ */
 
 #ifndef _SPARC64_PAGE_H
 #define _SPARC64_PAGE_H
@@ -66,7 +66,7 @@ do { \
 		up->count++; \
 		spin_unlock(&user_page_lock); \
 	} else \
-		free_page(addr); \
+		free_page(__addr); \
 } while(0)
 
 #define clear_page(page) memset((void *)(page), 0, PAGE_SIZE)
