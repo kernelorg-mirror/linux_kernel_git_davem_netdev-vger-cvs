@@ -1,5 +1,5 @@
 /*
- *  $Id: init.c,v 1.155 1999/03/28 11:28:22 cort Exp $
+ *  $Id: init.c,v 1.156 1999/03/30 00:45:10 cort Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -365,12 +365,11 @@ __ioremap(unsigned long addr, unsigned long size, unsigned long flags)
 	/*
 	 * Is it already mapped?  Perhaps overlapped by a previous
 	 * BAT mapping.  If the whole area is mapped then we're done,
-	 * otherwise remap it. -- Cort
+	 * otherwise remap it since we want to keep the virt addrs for
+	 * each request contiguous. -- Cort
 	 */
-#if 0
-	if ( (v = p_mapped_by_bats(addr)) && p_mapped_by_bats(p+size) )
-			goto out;
-#endif	
+	if ( (v = p_mapped_by_bats(addr)) && !p_mapped_by_bats(addr+size) )
+		goto out;
 #endif /* CONFIG_8xx */
 	
 	if (mem_init_done) {
