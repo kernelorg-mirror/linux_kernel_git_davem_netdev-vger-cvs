@@ -1,4 +1,4 @@
-/* $Id: string.h,v 1.29 1997-02-06 18:57:07 jj Exp $
+/* $Id: string.h,v 1.30 1997-03-03 17:11:12 jj Exp $
  * string.h: External definitions for optimized assembly string
  *           routines for the Linux Kernel.
  *
@@ -11,13 +11,17 @@
 
 /* Really, userland/ksyms should not see any of this stuff. */
 
-#if defined(__KERNEL__) && !defined(EXPORT_SYMTAB)
+#ifdef __KERNEL__
+
+extern void __memmove(void *,const void *,__kernel_size_t);
+extern __kernel_size_t __memcpy(void *,const void *,__kernel_size_t);
+extern __kernel_size_t __memset(void *,int,__kernel_size_t);
+
+#ifndef EXPORT_SYMTAB
 
 /* First the mem*() things. */
 #define __HAVE_ARCH_BCOPY
 #define __HAVE_ARCH_MEMMOVE
-extern void __memmove(void *,const void *,__kernel_size_t);
-
 #undef memmove
 #define memmove(_to, _from, _n) \
 ({ \
@@ -27,7 +31,6 @@ extern void __memmove(void *,const void *,__kernel_size_t);
 })
 
 #define __HAVE_ARCH_MEMCPY
-extern __kernel_size_t __memcpy(void *,const void *,__kernel_size_t);
 
 extern inline void *__constant_memcpy(void *to, const void *from, __kernel_size_t n)
 {
@@ -61,7 +64,6 @@ extern inline void *__nonconstant_memcpy(void *to, const void *from, __kernel_si
  __nonconstant_memcpy((t),(f),(n)))
 
 #define __HAVE_ARCH_MEMSET
-extern __kernel_size_t __memset(void *,int,__kernel_size_t);
 
 extern inline void *__constant_c_and_count_memset(void *s, char c, __kernel_size_t count)
 {
@@ -189,7 +191,9 @@ extern inline int __constant_strncmp(const char *src, const char *dest, __kernel
 (__builtin_constant_p(__arg2) ?	\
  __constant_strncmp(__arg0, __arg1, __arg2) : \
  __strncmp(__arg0, __arg1, __arg2))
+ 
+#endif /* EXPORT_SYMTAB */
 
-#endif /* (__KERNEL__) && !(_KSYMS_INTERNEL) */
+#endif /* __KERNEL__ */
 
 #endif /* !(__SPARC_STRING_H__) */
