@@ -118,6 +118,7 @@ n:
 #define IABR	1010	/* Instruction Address Breakpoint */
 #define DEC	22	/* Decrementer */
 #define EAR	282	/* External Address Register */
+#define L2CR	1017    /* PPC 750 L2 control register */
 
 /* Segment Registers */
 #define SR0	0
