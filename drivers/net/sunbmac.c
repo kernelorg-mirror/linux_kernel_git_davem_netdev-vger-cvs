@@ -1,4 +1,4 @@
-/* $Id: sunbmac.c,v 1.11 1999-11-19 09:55:35 davem Exp $
+/* $Id: sunbmac.c,v 1.12 1999-12-15 14:07:58 davem Exp $
  * sunbmac.c: Driver for Sparc BigMAC 100baseT ethernet adapters.
  *
  * Copyright (C) 1997, 1998, 1999 David S. Miller (davem@redhat.com)
@@ -1251,8 +1251,9 @@ static int __init bigmac_match(struct sbus_dev *sdev)
 	return 1;
 }
 
-int __init bigmac_probe(struct net_device *dev)
+int __init bigmac_probe(void)
 {
+	struct net_device *dev = NULL;
 	struct sbus_bus *sbus;
 	struct sbus_dev *sdev = 0;
 	static int called = 0;
@@ -1285,7 +1286,7 @@ int
 init_module(void)
 {
 	root_bigmac_dev = NULL;
-	return bigmac_probe(NULL);
+	return bigmac_probe();
 }
 
 void

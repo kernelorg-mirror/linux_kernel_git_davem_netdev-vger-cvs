@@ -1105,8 +1105,9 @@ static int __init myri_sbus_match(struct sbus_dev *sdev)
 	return 0;
 }
 
-int __init myri_sbus_probe(struct net_device *dev)
+int __init myri_sbus_probe(void)
 {
+	struct net_device *dev = NULL;
 	struct sbus_bus *bus;
 	struct sbus_dev *sdev = 0;
 	static int called = 0;
@@ -1139,7 +1140,7 @@ int
 init_module(void)
 {
 	root_myri_dev = NULL;
-	return myri_sbus_probe(NULL);
+	return myri_sbus_probe();
 }
 
 void

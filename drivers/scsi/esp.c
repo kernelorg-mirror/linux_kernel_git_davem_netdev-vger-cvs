@@ -1,4 +1,4 @@
-/* $Id: esp.c,v 1.86 1999-11-19 09:56:45 davem Exp $
+/* $Id: esp.c,v 1.87 1999-12-15 14:12:45 davem Exp $
  * esp.c:  EnhancedScsiProcessor Sun SCSI driver code.
  *
  * Copyright (C) 1995, 1998 David S. Miller (davem@caip.rutgers.edu)
@@ -172,11 +172,6 @@ enum {
 /*3*/	do_reset_complete,
 /*4*/	do_work_bus,
 /*5*/	do_intr_end
-};
-
-struct proc_dir_entry proc_scsi_esp = {
-	PROC_SCSI_ESP, 3, "esp",
-	S_IFDIR | S_IRUGO | S_IXUGO, 2
 };
 
 /* The master ring of all esp hosts we are managing in this driver. */

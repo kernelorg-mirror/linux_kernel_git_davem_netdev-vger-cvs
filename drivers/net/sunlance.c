@@ -1,4 +1,4 @@
-/* $Id: sunlance.c,v 1.91 1999-12-09 06:50:53 zaitcev Exp $
+/* $Id: sunlance.c,v 1.92 1999-12-15 14:08:09 davem Exp $
  * lance.c: Linux/Sparc/Lance driver
  *
  *	Written 1995, 1996 by Miguel de Icaza
@@ -1524,7 +1524,7 @@ static inline struct sbus_dma *find_ledma(struct sbus_dev *sdev)
 #include <asm/sun4paddr.h>
 
 /* Find all the lance cards on the system and initialize them */
-int __init sparc_lance_probe(struct net_device *dev)
+int __init sparc_lance_probe(void)
 {
 	static struct sbus_dev sdev;
 	static int called = 0;
@@ -1538,7 +1538,7 @@ int __init sparc_lance_probe(struct net_device *dev)
 		memset(&sdev, 0, sizeof(sdev));
 		sdev.reg_addrs[0].phys_addr = sun4_eth_physaddr;
 		sdev.irqs[0] = 6;
-		return sparc_lance_init(dev, &sdev, 0, 0);
+		return sparc_lance_init(NULL, &sdev, 0, 0);
 	}
 	return ENODEV;
 }
@@ -1546,10 +1546,11 @@ int __init sparc_lance_probe(struct net_device *dev)
 #else /* !CONFIG_SUN4 */
 
 /* Find all the lance cards on the system and initialize them */
-int __init sparc_lance_probe(struct net_device *dev)
+int __init sparc_lance_probe(void)
 {
 	struct sbus_bus *bus;
 	struct sbus_dev *sdev = 0;
+	struct net_device *dev = NULL;
 	struct sbus_dma *ledma = 0;
 	static int called = 0;
 	int cards = 0, v;
@@ -1597,7 +1598,7 @@ int
 init_module(void)
 {
 	root_lance_dev = NULL;
-	return sparc_lance_probe(NULL);
+	return sparc_lance_probe();
 }
 
 void

@@ -1,4 +1,4 @@
-/* $Id: sunqe.c,v 1.39 1999-11-19 09:55:38 davem Exp $
+/* $Id: sunqe.c,v 1.40 1999-12-15 14:08:13 davem Exp $
  * sunqe.c: Sparc QuadEthernet 10baseT SBUS card driver.
  *          Once again I am out to prove that every ethernet
  *          controller out there can be most efficiently programmed
@@ -953,8 +953,9 @@ static int __init qec_match(struct sbus_dev *sdev)
 	return 1;
 }
 
-int __init qec_probe(struct net_device *dev)
+int __init qec_probe(void)
 {
+	struct net_device *dev = NULL;
 	struct sbus_bus *bus;
 	struct sbus_dev *sdev = 0;
 	static int called = 0;
@@ -987,7 +988,7 @@ int
 init_module(void)
 {
 	root_qec_dev = NULL;
-	return qec_probe(NULL);
+	return qec_probe();
 }
 
 void
