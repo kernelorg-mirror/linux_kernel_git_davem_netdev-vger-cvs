@@ -8,7 +8,7 @@
  *		as published by the Free Software Foundation; either version
  *		2 of the License, or (at your option) any later version.
  *
- * Version:	$Id: af_unix.c,v 1.110 2001-02-02 08:44:53 davem Exp $
+ * Version:	$Id: af_unix.c,v 1.111 2001-02-02 11:37:28 davem Exp $
  *
  * Fixes:
  *		Linus Torvalds	:	Assorted bug cures.
@@ -1320,7 +1320,7 @@ static int unix_stream_sendmsg(struct socket *sock, struct msghdr *msg, int len,
 			size = sk->sndbuf/2 - 64;
 
 		if (size > (128 * 1024) / 2)
-			size = KMALLOC_MAXSIZE / 2;
+			size = (128 * 1024) / 2;
 			
 		/*
 		 *	Keep to page sized kmalloc()'s as various people
