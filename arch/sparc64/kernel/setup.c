@@ -1,4 +1,4 @@
-/*  $Id: setup.c,v 1.40 1998-12-13 08:36:10 davem Exp $
+/*  $Id: setup.c,v 1.41 1999-01-04 20:12:25 davem Exp $
  *  linux/arch/sparc64/kernel/setup.c
  *
  *  Copyright (C) 1995,1996  David S. Miller (davem@caip.rutgers.edu)
@@ -551,7 +551,7 @@ __initfunc(void setup_arch(char **cmdline_p,
 			ic_servaddr = sv;
 			if (gw)
 				ic_gateway = gw;
-			ic_bootp_flag = ic_rarp_flag = 0;
+			ic_proto_enabled = 0;
 		}
 	}
 #endif
