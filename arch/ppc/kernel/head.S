@@ -1582,7 +1582,7 @@ ret_from_smpfork:
 	stw	r5,scheduler_lock@l(r4)
 	sync
 	isync
-	b	ret_from_syscall	
+	b	syscall_ret_1
 	
 /*
  * Fake an interrupt from kernel mode.

@@ -98,7 +98,7 @@ int check_stack(struct task_struct *tsk)
 		printk("tss.magic bad: %08x\n", tsk->tss.magic);
 	}
 #endif
-	
+
 	if ( !tsk )
 		printk("check_stack(): tsk bad tsk %p\n",tsk);
 	
@@ -157,9 +157,9 @@ switch_to(struct task_struct *prev, struct task_struct *new)
 #endif
 
 #ifdef SHOW_TASK_SWITCHES
-	printk("%s/%d -> %s/%d cpu %d\n",
+	printk("%s/%d -> %s/%d NIP %08lx cpu %d\n",
 	       prev->comm,prev->pid,
-	       new->comm,new->pid,new->processor);
+	       new->comm,new->pid,new->tss.regs->nip,new->processor);
 #endif
 #ifdef __SMP__
 	/* bad news if last_task_used_math changes processors right now -- Cort */
@@ -263,7 +263,7 @@ copy_thread(int nr, unsigned long clone_flags, unsigned long usp,
 	childregs->gpr[3] = 0;  /* Result from fork() */
 	p->tss.ksp = (unsigned long) childregs - STACK_FRAME_OVERHEAD;
 	p->tss.regs = childregs;
-
+/*printk("copy_thread(): nip %lx\n",p->tss.regs->nip);*/
 	if (usp >= (unsigned long) regs) {
 		/* Stack is in kernel space - must adjust */
 		childregs->gpr[1] = (unsigned long)(childregs + 1);
@@ -346,12 +346,14 @@ asmlinkage int sys_clone(int p1, int p2, int p3, int p4, int p5, int p6,
 {
 	unsigned long clone_flags = p1;
 	int res;
-
 	lock_kernel();
 	res = do_fork(clone_flags, regs->gpr[1], regs);
+	/*
+	 * only parent returns here, child returns to either
+	 * syscall_ret_1() or kernel_thread()
+	 * -- Cort
+	 */
 #ifdef __SMP__
-printk("clone return: %s/%d [%p] cpu %d res %d\n",
-       current->comm,current->pid,current, current->processor,res);
 	/* When we clone the idle task we keep the same pid but
 	 * the return value of 0 for both causes problems.
 	 * -- Cort
@@ -359,20 +361,7 @@ printk("clone return: %s/%d [%p] cpu %d res %d\n",
 	if ((current->pid == 0) && (current == &init_task))
 		res = 1;
 #endif /* __SMP__ */
-	/* parent releases kernel lock */
-	if ( res )
-	{
-		unlock_kernel();
-		printk("CPU %d: dropping kernel_lock in clone parent\n",
-		       smp_processor_id());
-	}
-	else
-	{
-		/* child releases scheduler lock */
-		spin_unlock(&scheduler_lock);
-		printk("CPU %d: dropping scheduler_lock in clone child\n",
-		       smp_processor_id());
-	}
+	unlock_kernel();
 	return res;
 }
 
@@ -383,25 +372,16 @@ asmlinkage int sys_fork(int p1, int p2, int p3, int p4, int p5, int p6,
 	int res;
 	lock_kernel();
 	res = do_fork(SIGCHLD, regs->gpr[1], regs);
+	/* only parent returns here */
 #ifdef __SMP__
-printk("fork return: %s/%d [%p] cpu %d res %d\n",
-       current->comm,current->pid,current, current->processor,res);
 	/* When we clone the idle task we keep the same pid but
 	 * the return value of 0 for both causes problems.
 	 * -- Cort
 	 */
-	if ((res == 0) && (current == &init_task))
+	if ((current->pid == 0) && (current == &init_task))
 		res = 1;
 #endif /* __SMP__ */
-	/* parent releases kernel lock */
-	if ( res )
-		unlock_kernel();
-	else
-{
-	/* child releases scheduler lock */
-	spin_unlock(&scheduler_lock);
-printk("CPU %d: dropping scheduler_lock in fork child\n",smp_processor_id());
-}
+	unlock_kernel();
 	return res;
 }
 
