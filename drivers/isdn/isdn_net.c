@@ -224,13 +224,18 @@
 #define __NO_VERSION__
 #include <linux/module.h>
 #include <linux/isdn.h>
-#include <linux/if_arp.h>
 #include <net/arp.h>
 #include <net/icmp.h>
+#if (LINUX_VERSION_CODE >=0x20117)
+#include <linux/poll.h>
+#endif
 #include "isdn_common.h"
 #include "isdn_net.h"
 #ifdef CONFIG_ISDN_PPP
 #include "isdn_ppp.h"
+#endif
+#ifdef DEV_NUMBUFFS
+#include <net/pkt_sched.h>
 #endif
 
 /* Prototypes */
@@ -239,7 +244,9 @@ int isdn_net_force_dial_lp(isdn_net_local *);
 static int isdn_net_wildmat(char *s, char *p);
 static int isdn_net_start_xmit(struct sk_buff *, struct device *);
 static int isdn_net_xmit(struct device *, isdn_net_local *, struct sk_buff *);
+#ifdef DEV_NUMBUFFS
 static void dev_purge_queues(struct device *dev);	/* move this to net/core/dev.c */
+#endif
 
 char *isdn_net_revision = "$Revision: 1.51 $";
 
@@ -277,11 +284,9 @@ isdn_net_open(struct device *dev)
 	isdn_net_reset(dev);
 	dev->start = 1;
 	/* Fill in the MAC-level header. */
-#if 0
 	for (i = 0; i < ETH_ALEN - sizeof(u32); i++)
 		dev->dev_addr[i] = 0xfc;
-	memcpy(&(dev->dev_addr[i]), &dev->pa_addr, sizeof(u32));
-#endif
+	memset(&(dev->dev_addr[i]), 0, sizeof(u32));
 
 	/* If this interface has slaves, start them also */
 
@@ -331,8 +336,18 @@ isdn_net_unbind_channel(isdn_net_local * lp)
 		dev_kfree_skb(lp->sav_skb, FREE_WRITE);
 		lp->sav_skb = NULL;
 	}
+#ifdef DEV_NUMBUFFS
 	if (!lp->master)        /* purge only for master device */
 		dev_purge_queues(&lp->netdev->dev);
+#else
+        if (!lp->master) {
+		/* Moral equivalent of dev_purge_queues():
+		 * BEWARE! This chunk of code cannot be called from hardware
+		 * interrupt handler. I hope it is true. --ANK
+		 */
+		qdisc_reset(lp->netdev->dev.qdisc);
+	}
+#endif
 	lp->dialstate = 0;
 	dev->rx_netdev[isdn_dc2minor(lp->isdn_device, lp->isdn_channel)] = NULL;
 	dev->st_netdev[isdn_dc2minor(lp->isdn_device, lp->isdn_channel)] = NULL;
@@ -1023,9 +1038,6 @@ isdn_net_start_xmit(struct sk_buff *skb, struct device *ndev)
 		ndev->trans_start = jiffies;
 	}
 	if (skb == NULL) {
-#if 0
-		dev_tint(ndev);
-#endif
 		return 0;
 	}
 	/* Avoid timer-based retransmission conflicts. */
@@ -1235,10 +1247,8 @@ isdn_net_slarp_send(isdn_net_local *lp, int is_reply)
 	s = (cisco_slarp *)skb_put(skb, sizeof(cisco_slarp));
 	if (is_reply) {
 		s->code = htonl(CISCO_SLARP_REPLY);
-#if 0
-		memcpy(&s->slarp.reply.ifaddr, &lp->netdev->dev.pa_addr, sizeof(__u32));
-		memcpy(&s->slarp.reply.netmask, &lp->netdev->dev.pa_mask, sizeof(__u32));
-#endif
+		memset(&s->slarp.reply.ifaddr, 0, sizeof(__u32));
+		memset(&s->slarp.reply.netmask, 0, sizeof(__u32));
 	} else {
 		lp->cisco_myseq++;
 		s->code = htonl(CISCO_SLARP_KEEPALIVE);
@@ -1595,22 +1605,13 @@ isdn_net_init(struct device *ndev)
 	ndev->header_cache_update = NULL;
 	ndev->mtu = 1500;
 	ndev->flags = IFF_NOARP;
-#if 0
-	ndev->family = AF_INET;
-#endif
 	ndev->type = ARPHRD_ETHER;
 	ndev->addr_len = ETH_ALEN;
-#if 0
-	ndev->pa_addr = 0;
-	ndev->pa_brdaddr = 0;
-	ndev->pa_mask = 0;
-	ndev->pa_alen = 4;
-#endif
 
 	for (i = 0; i < ETH_ALEN; i++)
 		ndev->broadcast[i] = 0xff;
 
-#if 0
+#ifdef DEV_NUMBUFFS
 	for (i = 0; i < DEV_NUMBUFFS; i++)
 		skb_queue_head_init(&ndev->buffs[i]);
 #endif
@@ -2722,6 +2723,7 @@ isdn_net_rmall(void)
 	return 0;
 }
 
+#ifdef DEV_NUMBUFFS
 /*
  * helper function to flush device queues
  * the better place would be net/core/dev.c
@@ -2729,13 +2731,12 @@ isdn_net_rmall(void)
 static void
 dev_purge_queues(struct device *dev)
 {
-#if 0
 	int i;
 	for (i = 0; i < DEV_NUMBUFFS; i++) {
 		struct sk_buff *skb;
 		while ((skb = skb_dequeue(&dev->buffs[i])))
 			dev_kfree_skb(skb, FREE_WRITE);
 	}
-#endif
 
 }
+#endif

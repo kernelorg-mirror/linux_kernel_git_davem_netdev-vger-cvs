@@ -2454,11 +2454,15 @@ static void
 isdn_tty_getdial(char *p, char *q)
 {
 	int first = 1;
+	int limit=39;   /* MUST match the size in isdn_tty_parse to avoid
+                           buffer overflow */
 
 	while (strchr("0123456789,#.*WPTS-", *p) && *p) {
 		if ((*p >= '0' && *p <= '9') || ((*p == 'S') && first))
 			*q++ = *p;
 		p++;
+		if(!--limit)
+			break;
 		first = 0;
 	}
 	*q = 0;
@@ -2595,7 +2599,7 @@ isdn_tty_cmd_ATand(char **p, modem_info * info)
 					m->mdmreg[i], ((i + 1) % 10) ? " " : "\r\n");
 				isdn_tty_at_cout(rb, info);
 			}
-			sprintf(rb, "\r\nEAZ/MSN: %s\r\n",
+			sprintf(rb, "\r\nEAZ/MSN: %.50s\r\n",
 				strlen(m->msn) ? m->msn : "None");
 			isdn_tty_at_cout(rb, info);
 			break;
