@@ -1,4 +1,4 @@
-/* $Id: btfixup.c,v 1.4 1998-02-10 10:47:37 jj Exp $
+/* $Id: btfixup.c,v 1.5 1998-02-13 14:20:28 jj Exp $
  * btfixup.c: Boot time code fixup and relocator, so that
  * we can get rid of most indirect calls to achieve single
  * image sun4c and srmmu kernel.
@@ -171,23 +171,31 @@ __initfunc(void btfixup(void))
 #ifndef BTFIXUP_OPTIMIZE_NOP
 					goto norm_f;
 #else
-					switch (addr[1] & 0xc0000000) {
-					case 0: if ((addr[1] & 0xc1c00000) == 0x01000000)	/* SETHI */
-							break;
-					case 1: goto bad_f; /* CALL, Bicc, FBfcc, CBccc are weird in delay slot, not? */ 
-					case 2:
-					case 3: if ((addr[1] & 0x01800000) == 0x01800000) {
+					if (!(addr[1] & 0x80000000)) {
+						if ((addr[1] & 0xc1c00000) != 0x01000000)	/* !SETHI */
+							goto bad_f; /* CALL, Bicc, FBfcc, CBccc are weird in delay slot, aren't they? */
+					} else {
+						if ((addr[1] & 0x01800000) == 0x01800000) {
 							if ((addr[1] & 0x01f80000) == 0x01e80000) {
 								/* RESTORE */
 								goto norm_f; /* It is dangerous to patch that */
 							}
 							goto bad_f;
 						}
+						if ((addr[1] & 0xffffe003) == 0x9e03e000) {
+							/* ADD %O7, XX, %o7 */
+							int displac = (addr[1] << 19);
+							
+							displac = (displac >> 21) + 2;
+							*addr = (0x10800000) + (displac & 0x3fffff);
+							q[1] = addr[1];
+							addr[1] = p[2];
+							break;
+						}
 						if ((addr[1] & 0x201f) == 0x200f || (addr[1] & 0x7c000) == 0x3c000)
 							goto norm_f; /* Someone is playing bad tricks with us: rs1 or rs2 is o7 */
 						if ((addr[1] & 0x3e000000) == 0x1e000000)
 							goto norm_f; /* rd is %o7. We'd better take care. */
-						break;
 					}
 					if (p[2] == BTFIXUPCALL_NOP) {
 						*addr = 0x01000000;
