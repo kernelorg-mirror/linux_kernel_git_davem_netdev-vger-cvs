@@ -1,5 +1,5 @@
 /*
- * $Id: idle.c,v 1.55 1998/10/11 17:38:19 cort Exp $
+ * $Id: idle.c,v 1.56 1998/10/13 19:14:36 paulus Exp $
  *
  * Idle daemon for PowerPC.  Idle daemon will handle any action
  * that needs to be taken when the system becomes idle.
@@ -56,7 +56,7 @@ int idled(void *unused)
 		if ( !current->need_resched && zero_paged_on ) zero_paged();
 		if ( !current->need_resched && htab_reclaim_on ) htab_reclaim();
 		if ( !current->need_resched ) power_save();
-		run_task_queue(&tq_scheduler);
+
 		schedule();
 	}
 	ret = 0;
