@@ -1,4 +1,4 @@
-/* $Id: head.S,v 1.83 2001-11-30 06:40:24 davem Exp $
+/* $Id: head.S,v 1.84 2001-11-30 06:46:13 davem Exp $
  * head.S: Initial boot code for the Sparc64 port of Linux.
  *
  * Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -389,7 +389,7 @@ spitfire_got_tlbentry:
 	andn	%g5, (_PAGE_G), %g5
 	sethi	%hi(KERNBASE+0x400000), %g3
 	or	%g3, %lo(KERNBASE+0x400000), %g3
-	mov	((SPITFIRE_HIGHEST_LOCKED_TLBENT-1) << 3), %g7
+	mov	(62 << 3), %g7
 	stxa	%g3, [%l7] ASI_DMMU
 	stxa	%g5, [%g7] ASI_DTLB_DATA_ACCESS
 	membar	#Sync
