@@ -22,7 +22,7 @@
 
 /* LongTrail */
 #define pci_config_addr(bus, dev, offset) \
-	(GG2_PCI_CONFIG_BASE | ((bus)<<16) | ((dev)<<8) | (offset))
+(GG2_PCI_CONFIG_BASE | ((bus)<<16) | ((dev)<<8) | (offset))
 
 volatile struct Hydra *Hydra = NULL;
 
@@ -34,67 +34,67 @@ volatile struct Hydra *Hydra = NULL;
 int gg2_pcibios_read_config_byte(unsigned char bus, unsigned char dev_fn,
 				 unsigned char offset, unsigned char *val)
 {
-    if (bus > 7) {
-	*val = 0xff;
-	return PCIBIOS_DEVICE_NOT_FOUND;
-    }
-    *val = in_8((unsigned char *)pci_config_addr(bus, dev_fn, offset));
-    return PCIBIOS_SUCCESSFUL;
+	if (bus > 7) {
+		*val = 0xff;
+		return PCIBIOS_DEVICE_NOT_FOUND;
+	}
+	*val = in_8((unsigned char *)pci_config_addr(bus, dev_fn, offset));
+	return PCIBIOS_SUCCESSFUL;
 }
 
 int gg2_pcibios_read_config_word(unsigned char bus, unsigned char dev_fn,
 				 unsigned char offset, unsigned short *val)
 {
-    if (bus > 7) {
-	*val = 0xffff;
-	return PCIBIOS_DEVICE_NOT_FOUND;
-    }
-    *val = in_le16((unsigned short *)pci_config_addr(bus, dev_fn, offset));
-    return PCIBIOS_SUCCESSFUL;
+	if (bus > 7) {
+		*val = 0xffff;
+		return PCIBIOS_DEVICE_NOT_FOUND;
+	}
+	*val = in_le16((unsigned short *)pci_config_addr(bus, dev_fn, offset));
+	return PCIBIOS_SUCCESSFUL;
 }
 
 
 int gg2_pcibios_read_config_dword(unsigned char bus, unsigned char dev_fn,
 				  unsigned char offset, unsigned int *val)
 {
-    if (bus > 7) {
-	*val = 0xffffffff;
-	return PCIBIOS_DEVICE_NOT_FOUND;
-    }
-    *val = in_le32((unsigned int *)pci_config_addr(bus, dev_fn, offset));
-    return PCIBIOS_SUCCESSFUL;
+	if (bus > 7) {
+		*val = 0xffffffff;
+		return PCIBIOS_DEVICE_NOT_FOUND;
+	}
+	*val = in_le32((unsigned int *)pci_config_addr(bus, dev_fn, offset));
+	return PCIBIOS_SUCCESSFUL;
 }
 
 int gg2_pcibios_write_config_byte(unsigned char bus, unsigned char dev_fn,
 				  unsigned char offset, unsigned char val)
 {
-    if (bus > 7)
-	return PCIBIOS_DEVICE_NOT_FOUND;
-    out_8((unsigned char *)pci_config_addr(bus, dev_fn, offset), val);
-    return PCIBIOS_SUCCESSFUL;
+	if (bus > 7)
+		return PCIBIOS_DEVICE_NOT_FOUND;
+	out_8((unsigned char *)pci_config_addr(bus, dev_fn, offset), val);
+	return PCIBIOS_SUCCESSFUL;
 }
 
 int gg2_pcibios_write_config_word(unsigned char bus, unsigned char dev_fn,
 				  unsigned char offset, unsigned short val)
 {
-    if (bus > 7)
-	return PCIBIOS_DEVICE_NOT_FOUND;
-    out_le16((unsigned short *)pci_config_addr(bus, dev_fn, offset), val);
-    return PCIBIOS_SUCCESSFUL;
+	if (bus > 7)
+		return PCIBIOS_DEVICE_NOT_FOUND;
+	out_le16((unsigned short *)pci_config_addr(bus, dev_fn, offset), val);
+	return PCIBIOS_SUCCESSFUL;
 }
 
 int gg2_pcibios_write_config_dword(unsigned char bus, unsigned char dev_fn,
 				   unsigned char offset, unsigned int val)
 {
-   if (bus > 7)
-	return PCIBIOS_DEVICE_NOT_FOUND;
-    out_le32((unsigned int *)pci_config_addr(bus, dev_fn, offset), val);
-    return PCIBIOS_SUCCESSFUL;
+	if (bus > 7)
+		return PCIBIOS_DEVICE_NOT_FOUND;
+	out_le32((unsigned int *)pci_config_addr(bus, dev_fn, offset), val);
+	return PCIBIOS_SUCCESSFUL;
 }
 
 #define python_config_address(bus) (unsigned *)((0xfef00000+0xf8000)-(bus*0x100000))
 #define python_config_data(bus) ((0xfef00000+0xf8010)-(bus*0x100000))
-#define PYTHON_CFA(b, d, o)	(0x80 | ((b) << 8) | ((d) << 16) \
+#define PYTHON_CFA(b, d, o)	(0x80 | ((b<<6) << 8) | ((d) << 16) \
 				 | (((o) & ~3) << 24))
      
 int python_pcibios_read_config_byte(unsigned char bus, unsigned char dev_fn,
@@ -104,7 +104,7 @@ int python_pcibios_read_config_byte(unsigned char bus, unsigned char dev_fn,
 		*val = 0xff;
 		return PCIBIOS_DEVICE_NOT_FOUND;
 	}
-	out_be32( python_config_address( bus ), PYTHON_CFA(bus,dev_fn,offset) );
+	out_be32( python_config_address( bus ), PYTHON_CFA(bus,dev_fn,offset));
 	*val = in_8((unsigned char *)python_config_data(bus) + (offset&3));
 	return PCIBIOS_SUCCESSFUL;
 }
@@ -116,7 +116,7 @@ int python_pcibios_read_config_word(unsigned char bus, unsigned char dev_fn,
 		*val = 0xffff;
 		return PCIBIOS_DEVICE_NOT_FOUND;
 	}
-	out_be32( python_config_address( bus ), PYTHON_CFA(bus,dev_fn,offset) );
+	out_be32( python_config_address( bus ), PYTHON_CFA(bus,dev_fn,offset));
 	*val = in_le16((unsigned short *)(python_config_data(bus) + (offset&3)));
 	return PCIBIOS_SUCCESSFUL;
 }
@@ -129,7 +129,7 @@ int python_pcibios_read_config_dword(unsigned char bus, unsigned char dev_fn,
 		*val = 0xffffffff;
 		return PCIBIOS_DEVICE_NOT_FOUND;
 	}
-	out_be32( python_config_address( bus ), PYTHON_CFA(bus,dev_fn,offset) );
+	out_be32( python_config_address( bus ), PYTHON_CFA(bus,dev_fn,offset));
 	*val = in_le32((unsigned *)python_config_data(bus));
 	return PCIBIOS_SUCCESSFUL;
 }
@@ -139,7 +139,7 @@ int python_pcibios_write_config_byte(unsigned char bus, unsigned char dev_fn,
 {
 	if (bus > 2)
 		return PCIBIOS_DEVICE_NOT_FOUND;
-	out_be32( python_config_address( bus ), PYTHON_CFA(bus,dev_fn,offset) );
+	out_be32( python_config_address( bus ), PYTHON_CFA(bus,dev_fn,offset));
 	out_8((volatile unsigned char *)python_config_data(bus) + (offset&3), val);
 	return PCIBIOS_SUCCESSFUL;
 }
@@ -149,7 +149,7 @@ int python_pcibios_write_config_word(unsigned char bus, unsigned char dev_fn,
 {
 	if (bus > 2)
 		return PCIBIOS_DEVICE_NOT_FOUND;
-	out_be32( python_config_address( bus ), PYTHON_CFA(bus,dev_fn,offset) );
+	out_be32( python_config_address( bus ), PYTHON_CFA(bus,dev_fn,offset));
 	out_le16((volatile unsigned short *)python_config_data(bus) + (offset&3),
 		 val);
 	return PCIBIOS_SUCCESSFUL;
@@ -160,7 +160,7 @@ int python_pcibios_write_config_dword(unsigned char bus, unsigned char dev_fn,
 {
 	if (bus > 2)
 		return PCIBIOS_DEVICE_NOT_FOUND;
-	out_be32( python_config_address( bus ), PYTHON_CFA(bus,dev_fn,offset) );
+	out_be32( python_config_address( bus ), PYTHON_CFA(bus,dev_fn,offset));
 	out_le32((unsigned *)python_config_data(bus) + (offset&3), val);
 	return PCIBIOS_SUCCESSFUL;
 }
@@ -216,6 +216,14 @@ void
 chrp_pcibios_fixup(void))
 {
 	struct pci_dev *dev;
+	
+	/* get the other 2 busses on the F50 */
+	if ( !strncmp("F5", get_property(find_path_device("/"),
+					 "ibm,model-class", NULL),2) )
+	{
+		pci_scan_peer_bridge(1);
+		pci_scan_peer_bridge(2);
+	}
 	
 	/* PCI interrupts are controlled by the OpenPIC */
 	for(dev=pci_devices; dev; dev=dev->next)
