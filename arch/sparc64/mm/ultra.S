@@ -1,0 +1,88 @@
+/* $Id: ultra.S,v 1.1 1997-06-22 00:56:19 davem Exp $
+ * ultra.S: Don't expand these all over the place...
+ *
+ * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
+ */
+
+#include <asm/asi.h>
+#include <asm/spitfire.h>
+
+	/* All callers check mm->context != NO_CONTEXT for us. */
+	.text
+	.align		32
+	.globl		__flush_tlb_mm, __flush_tlb_range, __flush_tlb_page
+__flush_tlb_mm:		/* %o0 == (mm->context & 0x1fff) */
+	flushw
+	rdpr		%pil, %g1
+9:	mov		SECONDARY_CONTEXT, %g7
+	wrpr		%g0, 15, %pil
+	ldxa		[%g7] ASI_DMMU, %g2
+	cmp		%g2, %o0
+	be,pt		%icc, 1f
+	 mov		0x50, %g3
+
+	stxa		%o0, [%g7] ASI_DMMU
+1:	stxa		%g0, [%g3] ASI_DMMU_DEMAP
+	stxa		%g0, [%g3] ASI_IMMU_DEMAP
+	be,pt		%icc, 1f
+	 wrpr		%g1, 0x0, %pil
+	stxa		%g2, [%g7] ASI_DMMU
+1:	retl
+	 flush		%g4
+
+__flush_tlb_range:	/* %o0 == (mm->context & 0x1fff), %o1 == start, %o2 == end */
+	sethi		%hi(8192 - 1), %g5
+	or		%g5, %lo(8192 - 1), %g5
+	andn		%o1, %g5, %o1
+	andn		%o2, %g5, %o2
+	sub		%o2, %o1, %o3
+	add		%g5, 1, %g5
+	orcc		%o1, 0x50, %o1
+	srlx		%o3, 13, %o4
+
+	flushw
+	cmp		%o4, 96
+	bgu,pn		%icc, 9b
+	 rdpr		%pil, %g1
+	mov		SECONDARY_CONTEXT, %g7
+	wrpr		%g0, 15, %pil
+	ldxa		[%g7] ASI_DMMU, %g2
+	cmp		%g2, %o0
+
+	be,pt		%icc, 1f
+	 subcc		%o3, %g5, %o3
+	stxa		%o0, [%g7] ASI_DMMU
+1:	stxa		%g0, [%o1 + %o3] ASI_DMMU_DEMAP
+	stxa		%g0, [%o1 + %o3] ASI_IMMU_DEMAP
+	bne,pt		%icc, 1b
+	 subcc		%o3, %g5, %o3
+	cmp		%g2, %o0
+
+	be,pt		%icc, 1f
+	 wrpr		%g1, 0x0, %pil
+	stxa		%g2, [%g7] ASI_DMMU
+1:	retl
+	 flush		%g4
+
+	.align		32
+__flush_tlb_page:	/* %o0 == (mm->context & 0x1fff), %o1 == page & PAGE_MASK */
+	flushw
+	rdpr		%pil, %g1
+	mov		SECONDARY_CONTEXT, %g7
+	wrpr		%g0, 15, %pil
+	ldxa		[%g7] ASI_DMMU, %g2
+	cmp		%g2, %o0
+	be,pt		%icc, 1f
+	 or		%o1, 0x10, %g3
+	stxa		%o0, [%g7] ASI_DMMU
+
+1:	stxa		%g0, [%g3] ASI_DMMU_DEMAP
+	stxa		%g0, [%g3] ASI_IMMU_DEMAP
+	be,pt		%icc, 1f
+	 wrpr		%g1, 0x0, %pil
+	stxa		%g2, [%g7] ASI_DMMU
+1:	retl
+	 flush		%g4
+
+
+	
