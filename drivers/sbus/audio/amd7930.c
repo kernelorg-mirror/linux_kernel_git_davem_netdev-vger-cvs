@@ -1851,6 +1851,7 @@ static __u16 mulaw2linear(__u8 data)
 	return data;
 }
 
+#if 0
 #define INOUT(x,y) (((x) << 16) | (y))
 static int convert_audio(int in_format, int out_format, __u8* buffer, int count)
 {
@@ -1891,6 +1892,7 @@ static int convert_audio(int in_format, int out_format, __u8* buffer, int count)
 	return count;
 }
 #undef INOUT
+#endif
 
 #undef BIAS
 #undef CLIP
