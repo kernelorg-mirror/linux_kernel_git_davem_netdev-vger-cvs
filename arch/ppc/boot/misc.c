@@ -11,10 +11,12 @@
 #include "asm/residual.h"
 #include <elf.h>
 
+/* this is where the INITRD gets moved to for safe keeping */
+#define INITRD_DESTINATION /*0x00f00000*/ 0x01f00000
 /* this will do for now - Cort */
 char *avail_ram = (char *) 0x00800000; /* start with 8M */
 /* assume 15M max since this is where we copy the initrd to -- Cort */
-char *end_avail = (char *) 0x00f00000; 
+char *end_avail = (char *) INITRD_DESTINATION; 
 
 RESIDUAL hold_residual;
 unsigned long initrd_start = 0, initrd_end = 0;
@@ -297,10 +299,10 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
 		puts("initrd at:    "); puthex(initrd_start);
 		puts(" "); puthex(initrd_end); puts("\n");
 		
-		memcpy ((void *)0x00f00000,(void *)initrd_start,
+		memcpy ((void *)INITRD_DESTINATION,(void *)initrd_start,
 			INITRD_SIZE );
-		initrd_end = 0x00f00000 + INITRD_SIZE;
-		initrd_start = 0x00f00000;
+		initrd_end = INITRD_DESTINATION + INITRD_SIZE;
+		initrd_start = INITRD_DESTINATION;
 		puts("Moved initrd to: "); puthex(initrd_start);
 		puts(" "); puthex(initrd_end); puts("\n");
 	}

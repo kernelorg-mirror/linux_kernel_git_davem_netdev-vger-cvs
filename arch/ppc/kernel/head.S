@@ -31,8 +31,6 @@
 
 /* optimization for 603 to load the tlb directly from the linux table */
 #define NO_RELOAD_HTAB 1
-/* lock the cache for performance while reloading tlb */
-#undef LOCK_CACHE 1
 	
 CACHE_LINE_SIZE = 32
 LG_CACHE_LINE_SIZE = 5
@@ -213,6 +211,11 @@ __start:
 #define EXCEPTION_PROLOG	\
 	mtspr	SPRG0,r20;	\
 	mtspr	SPRG1,r21;	\
+	/* turn i/d cache on */ \
+	/*mfspr	r20,HID0;	\
+	li	r21,HID0_ILOCK|HID0_DLOCK; \
+	andc	r20,r20,r21;	\
+	mtspr	HID0,r20;*/	\
 	mfcr	r20;		\
 	mfspr	r21,SPRG2;		/* exception stack to use from */ \
 	cmpwi	0,r21,0;		/* user mode or open firmware */ \
@@ -848,7 +851,7 @@ hash_page_patch_B:
 10:	mtctr	r2
 	addi	r3,r4,-8		/* search primary PTEG */
 1:	lwzu	r0,8(r3)		/* get next PTE */
-	cmpi	0,r0,0			/* empty? */
+	srwi.	r0,r0,31		/* only want to check valid bit */
 	bdnzf	2,1b			/* loop while ctr != 0 && !cr0.eq */
 	beq+	found_empty
 
@@ -861,18 +864,46 @@ hash_page_patch_C:
 	addi	r3,r3,-8
 	mtctr	r2
 2:	lwzu	r0,8(r3)
-	cmpi	0,r0,0
+	srwi.	r0,r0,31		/* only want to check valid bit */
 	bdnzf	2,2b
 	beq+	found_empty
 
 	/* Choose an arbitrary slot in the primary PTEG to overwrite */
+#if 0
 	xori	r5,r5,0x40		/* clear H bit again */
 	lwz	r2,next_slot@l(0)
 	addi	r2,r2,8
 	andi.	r2,r2,0x38
 	stw	r2,next_slot@l(0)
 	add	r3,r4,r2
-
+#else
+	/* now, allow 2nd hash as well as 1st */
+	lwz	r2,next_slot@l(0)
+	addi	r2,r2,8
+	andi.	r2,r2,0x78
+	stw	r2,next_slot@l(0)
+	cmpi	0,0,r2,0x38             /* if it's the 2nd hash */
+	bgt	second_evict
+first_evict:
+	xori	r5,r5,0x40		/* clear H bit again */
+	add	r3,r4,r2
+	b	11f
+second_evict:
+	.globl	hash_page_patch_D
+hash_page_patch_D:	
+	xoris	r3,r4,Hash_msk>>16	/* compute secondary hash */
+	xori	r3,r3,0xffc0
+	subi	r2,r2,0x40
+	addi	r3,r3,r2
+#endif
+11:		
+	/* update counter of evicted pages */
+	lis	r2,htab_evicts@h
+	ori	r2,r2,htab_evicts@l
+	addis	r2,r2,-KERNELBASE@h
+	lwz	r4,0(r2)
+	addi	r4,r4,1
+	stw	r4,0(r2)
 	/* Store PTE in PTEG */
 found_empty:
 	stw	r5,0(r3)
@@ -894,14 +925,6 @@ found_slot:
 	lwz	r3,0(r2)
 	addi	r3,r3,1
 	stw	r3,0(r2)
-#ifdef LOCK_CACHE
-	mfspr	r0,HID0
-	li	r2,/*HID0_ILOCK|*/HID0_DLOCK
-	andc	r0,r0,r2
-	mtspr	HID0,r0
-	sync
-	isync
-#endif /* LOCK_CACHE */	
 	SYNC
 	/* Return from the exception */
 	lwz	r3,_CCR(r21)
@@ -923,12 +946,6 @@ found_slot:
 	rfi
 	
 hash_page_out:	
-#ifdef LOCK_CACHE
-	mfspr	r0,HID0
-	li	r2,/*HID0_ILOCK|*/HID0_DLOCK
-	andc	r0,r0,r2
-	mtspr	HID0,r0
-#endif /* LOCK_CACHE */
 	blr
 next_slot:
 	.long	0

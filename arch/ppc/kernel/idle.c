@@ -1,5 +1,5 @@
 /*
- * $Id: idle.c,v 1.8 1997/09/20 06:02:04 cort Exp $
+ * $Id: idle.c,v 1.9 1997/09/21 23:31:07 cort Exp $
  *
  * Idle daemon for PowerPC.  Idle daemon will handle any action
  * that needs to be taken when the system becomes idle.
@@ -31,9 +31,11 @@
 #include <asm/io.h>
 #include <asm/smp_lock.h>
 #include <asm/processor.h>
+#include <asm/mmu.h>
 
 int zero_paged(void *unused);
 int power_saved(void *unused);
+int htab_reclaim(void);
 
 int idled(void *unused)
 {
@@ -45,7 +47,7 @@ int idled(void *unused)
 	 * zero-ing pages since this daemon is lock-free
 	 * -- Cort
 	 */
-	kernel_thread(zero_paged, NULL, 0);
+	/*kernel_thread(zero_paged, NULL, 0);*/
 	/* no powersaving modes on 601 */
 	/*if(  (_get_PVR()>>16) != 1 )
 		kernel_thread(power_saved, NULL, 0);*/
@@ -55,10 +57,51 @@ int idled(void *unused)
 	current->counter = -100;
 	for (;;)
 	{
+		/*htab_reclaim();*/
 		schedule();
 	}
 	ret = 0;
 	return ret;
+}
+
+int htab_reclaim(void)
+{
+	PTE *ptr;
+	struct task_struct *p;
+	unsigned long valid = 0;
+	extern PTE *Hash, *Hash_end;
+	extern unsigned long Hash_size;
+
+	lock_dcache();
+	/* if we don't have a htab */
+	if ( Hash_size == 0 )
+		return 0;
+	for ( ptr = Hash ; ptr < Hash_end ; ptr++)
+	{
+		valid = 0;
+		if (!ptr->v)
+			continue;
+		for_each_task(p)
+		{
+			if ( need_resched )
+			{
+				unlock_dcache();
+				return 0;
+			}
+			/* if this vsid/context is in use */
+			if ( (ptr->vsid >> 4) == p->mm->context )
+			{
+				valid = 1;
+				break;
+			}
+		}
+		if ( valid )
+			continue;
+		/* this pte isn't used */
+		ptr->v = 0;
+	}
+	unlock_dcache();
+	return 0;
 }
 
 asmlinkage int sys_idle(void)

@@ -43,6 +43,7 @@ int xmon_kernel_faults;
 #endif
 
 unsigned long htab_reloads = 0; /* updated by head.S:hash_page() */
+unsigned long htab_evicts = 0;  /* updated by head.S:hash_page() */
 unsigned long pte_misses = 0; /* updated by do_page_fault() */
 unsigned long pte_errors = 0; /* updated by do_page_fault() */
 unsigned int probingmem = 0;

@@ -1,5 +1,5 @@
 /*
- * $Id: ppc_htab.c,v 1.14 1997/11/02 05:36:29 cort Exp $
+ * $Id: ppc_htab.c,v 1.15 1997/11/03 06:30:35 cort Exp $
  *
  * PowerPC hash table management proc entry.  Will show information
  * about the current hash table and will allow changes to it.
@@ -35,6 +35,7 @@ extern PTE *Hash, *Hash_end;
 extern unsigned long Hash_size, Hash_mask;
 extern unsigned long _SDR1;
 extern unsigned long htab_reloads;
+extern unsigned long htab_evicts;
 extern unsigned long pte_misses;
 extern unsigned long pte_errors;
 
@@ -134,7 +135,7 @@ static ssize_t ppc_htab_read(struct file * file, char * buf,
 {
 	unsigned long mmcr0 = 0, pmc1 = 0, pmc2 = 0;
 	int n = 0, valid;
-	unsigned int kptes = 0, overflow = 0, uptes = 0;
+	unsigned int kptes = 0, overflow = 0, uptes = 0, zombie_ptes = 0;
 	PTE *ptr;
 	struct task_struct *p;
 	char buffer[512];
@@ -167,7 +168,6 @@ static ssize_t ppc_htab_read(struct file * file, char * buf,
 		break;
 	}
 
-
 	
 	/* if we don't have a htab */
 	if ( Hash_size == 0 )
@@ -188,6 +188,7 @@ static ssize_t ppc_htab_read(struct file * file, char * buf,
 		if (ptr->v)
 		{
 			/* make sure someone is using this context/vsid */
+			valid = 0;
 			for_each_task(p)
 			{
 				if ( (ptr->vsid >> 4) == p->mm->context )
@@ -197,7 +198,10 @@ static ssize_t ppc_htab_read(struct file * file, char * buf,
 				}
 			}
 			if ( !valid )
+			{
+				zombie_ptes++;
 				continue;
+			}
 			/* user not allowed read or write */
 			if (ptr->pp == PP_RWXX)
 				kptes++;
@@ -217,6 +221,7 @@ static ssize_t ppc_htab_read(struct file * file, char * buf,
 		      "User ptes\t: %u\n"
 		      "Kernel ptes\t: %u\n"
 		      "Overflows\t: %u\n"
+		      "Zombies\t\t: %u\n"
 		      "Percent full\t: %%%lu\n",
                       (unsigned long)(Hash_size>>10),
 		      (Hash_size/(sizeof(PTE)*8)),
@@ -225,14 +230,16 @@ static ssize_t ppc_htab_read(struct file * file, char * buf,
                       uptes,
 		      kptes,
 		      overflow,
+		      zombie_ptes,
 		      ((kptes+uptes)*100) / (Hash_size/sizeof(PTE))
 		);
 
 	n += sprintf( buffer + n,
 		      "Reloads\t\t: %08lx\n"
+		      "Evicts\t\t: %08lx\n"
 		      "Non-error misses: %08lx\n"
 		      "Error misses\t: %08lx\n",
-		      htab_reloads, pte_misses, pte_errors);
+		      htab_reloads, htab_evicts, pte_misses, pte_errors);
 	
 return_string:
 	if (*ppos >= strlen(buffer))
@@ -293,6 +300,7 @@ static ssize_t ppc_htab_write(struct file * file, const char * buffer,
 			break;
 		}
 		htab_reloads = 0;
+		htab_evicts = 0;
 		pte_misses = 0;
 		pte_errors = 0;
 	}

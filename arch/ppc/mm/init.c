@@ -734,7 +734,7 @@ static void hash_init(void)
 	unsigned long h;
 
 	extern unsigned int hash_page_patch_A[], hash_page_patch_B[],
-		hash_page_patch_C[];
+		hash_page_patch_C[],hash_page_patch_D[];
 
 	/*
 	 * Allow 64k of hash table for every 16MB of memory,
@@ -789,6 +789,8 @@ static void hash_init(void)
 		hash_page_patch_B[0] = (hash_page_patch_B[0] & ~0xffff)
 			| (Hash_mask >> 10);
 		hash_page_patch_C[0] = (hash_page_patch_C[0] & ~0xffff)
+			| (Hash_mask >> 10);
+		hash_page_patch_D[0] = (hash_page_patch_D[0] & ~0xffff)
 			| (Hash_mask >> 10);
 		/*
 		 * Ensure that the locations we've patched have been written
