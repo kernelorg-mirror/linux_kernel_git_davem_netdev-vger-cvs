@@ -224,6 +224,7 @@ handler_irq(int irq, struct pt_regs * regs)
 {
 	struct irqaction * action = irq_action + irq;
 
+	kstat.interrupts[irq]++;
 	if (!action->handler)
 		unexpected_irq(irq, regs);
 	else
