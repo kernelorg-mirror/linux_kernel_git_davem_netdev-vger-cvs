@@ -105,11 +105,19 @@ extern inline unsigned long thread_saved_pc(struct thread_struct *t)
 /*
  * Do necessary setup to start up a newly executed thread.
  */
-static inline void start_thread(struct pt_regs * regs, unsigned long sp,
-				unsigned long fp)
+static inline void start_thread(struct pt_regs * regs, unsigned long pc,
+				unsigned long sp)
 {
-  printk("start_thread called, halting..n");
-  halt();
+	/* Set both program counters. */
+	regs->pc = pc;
+	regs->npc = pc + 4;
+
+	regs->psr &= (~PSR_PS); /* This will cause the trap to return
+				 * to user mode.
+				 */
+
+	regs->u_regs[15] = sp;  /* User stack */
+	regs->y = 0;
 }
 
 #endif /* __ASM_SPARC_PROCESSOR_H */
