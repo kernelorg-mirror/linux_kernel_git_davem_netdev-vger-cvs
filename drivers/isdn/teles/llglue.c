@@ -1,6 +1,15 @@
-/* $Id: llglue.c,v 1.3 1996/05/20 05:57:23 davem Exp $
+/* $Id: llglue.c,v 1.4 1996/05/21 19:00:49 davem Exp $
  *
  * $Log: llglue.c,v $
+ * Revision 1.4  1996/05/21 19:00:49  davem
+ * Merge to pre207
+ *
+ * Revision 1.5  1996/05/31 00:58:47  fritz
+ * Errata: Reverted change from rev 1.4.
+ *
+ * Revision 1.4  1996/05/26 14:59:57  fritz
+ * Bugfix: maxbufsize had been set without respect to possible X.75 header.
+ *
  * Revision 1.3  1996/05/20 05:57:23  davem
  * Merge to pre206
  *
