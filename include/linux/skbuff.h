@@ -58,9 +58,6 @@ struct sk_buff
 		struct iphdr	*ipiph;
 		struct spxhdr	*spxh;
 		unsigned char	*raw;
-#ifdef CONFIG_XTP
-		struct xtphdr	*xh;
-#endif
 	} h;
 
 	/* Network layer header */

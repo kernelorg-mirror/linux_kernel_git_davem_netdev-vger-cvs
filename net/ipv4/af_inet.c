@@ -112,9 +112,6 @@
 #ifdef CONFIG_NET_RADIO
 #include <linux/wireless.h>
 #endif	/* CONFIG_NET_RADIO */
-#ifdef CONFIG_XTP
-#include <net/xtp.h>
-#endif
 
 #define min(a,b)	((a)<(b)?(a):(b))
 
@@ -291,16 +288,8 @@ int inet_listen(struct socket *sock, int backlog)
 {
 	struct sock *sk = sock->sk;
 
-#ifdef CONFIG_XTP
-	if (sk->protocol != IPPROTO_XTP)
-		{	
-		if (sock->state != SS_UNCONNECTED || sock->type != SOCK_STREAM)
-			return(-EINVAL);
-		}
-#else
 	if (sock->state != SS_UNCONNECTED || sock->type != SOCK_STREAM)
 		return(-EINVAL);
-#endif
 
 	if (inet_autobind(sk) != 0)
 		return -EAGAIN;
@@ -338,27 +327,8 @@ static int inet_create(struct socket *sock, int protocol)
 	if (sk == NULL) 
 		goto do_oom;
 
-#ifdef CONFIG_XTP
-	/* XTP can accept sock_stream and sock_dgram as well as 
-	   explicit sock_web					*/
-	if(sock->type == SOCK_WEB || protocol == IPPROTO_XTP) 
-		{
-		if (protocol && protocol != IPPROTO_XTP)
-			goto free_and_noproto;
-		protocol = IPPROTO_XTP;
-		sk->no_check = XTP_NO_CHECK;
-		if (ipv4_config.no_pmtu_disc)
-			sk->ip_pmtudisc = IP_PMTUDISC_DONT;
-		else
-			sk->ip_pmtudisc = IP_PMTUDISC_WANT;
-		prot = &xtp_prot;
-		sock->ops = &inet_xtp_ops;
-		}
-	else if(sock->type == SOCK_STREAM || sock->type == SOCK_SEQPACKET) {
-#else
 	/* Note for tcp that also wiped the dummy_th block for us. */
 	if(sock->type == SOCK_STREAM || sock->type == SOCK_SEQPACKET) {
-#endif
 		if (protocol && protocol != IPPROTO_TCP)
 			goto free_and_noproto;
 		protocol = IPPROTO_TCP;
@@ -1035,29 +1005,6 @@ struct net_proto_family inet_family_ops = {
 	inet_create
 };
 
-#ifdef CONFIG_XTP
-struct proto_ops inet_xtp_ops = {
-	AF_INET,
-
-	inet_dup,
-	inet_release,
-	inet_bind,
-	inet_dgram_connect,
-	NULL,
-	inet_accept,
-	inet_getname, 
-	inet_poll,
-	inet_ioctl,
-	inet_listen,
-	inet_shutdown,
-	inet_setsockopt,
-	inet_getsockopt,
-	sock_no_fcntl,
-	inet_sendmsg,
-	inet_recvmsg
-};
-#endif
-
 
 #ifdef CONFIG_PROC_FS
 #ifdef CONFIG_INET_RARP
@@ -1101,9 +1048,6 @@ static struct proc_dir_entry proc_net_udp = {
 #endif		/* CONFIG_PROC_FS */
 
 extern void tcp_init(void);
-#ifdef CONFIG_XTP
-extern void xtp_init(void);
-#endif
 
 /*
  *	Called by socket.c on kernel startup.  
@@ -1171,14 +1115,6 @@ __initfunc(void inet_proto_init(struct net_proto *pro))
 #ifdef CONFIG_IP_MASQUERADE
 	ip_masq_init();
 #endif
-
-	/*
-	 *	Initialise XTP Data Structures
-	 */
-#ifdef CONFIG_XTP
-	xtp_init();
-	printk(KERN_INFO "Initialised XTP for Linux ver 0.0.0alpha.\n");	
-#endif	 
 
 	/*
 	 *	Initialise the multicast router

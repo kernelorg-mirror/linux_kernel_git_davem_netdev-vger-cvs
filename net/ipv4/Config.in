@@ -32,7 +32,6 @@ if [ "$CONFIG_EXPERIMENTAL" = "y" ]; then
   fi
 fi
 bool 'IP: TCP syncookie support (not enabled per default) ' CONFIG_SYN_COOKIES
-bool 'XTP: Xpress Transport Protocol (Experimental)' CONFIG_XTP
 comment '(it is safe to leave these untouched)'
 bool 'IP: PC/TCP compatibility mode' CONFIG_INET_PCTCP
 tristate 'IP: Reverse ARP' CONFIG_INET_RARP

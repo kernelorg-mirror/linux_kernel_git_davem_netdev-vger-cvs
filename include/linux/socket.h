@@ -125,7 +125,6 @@ struct ucred
 					/* level.  For writing rarp and	*/
 					/* other similar things on the	*/
 					/* user level.			*/
-#define SOCK_WEB	14		/* XTP: optimized request/response */
 
 /* Supported address families. */
 #define AF_UNSPEC	0
@@ -209,7 +208,6 @@ struct ucred
 #define	SOL_X25		262
 #define SOL_TCP		6
 #define SOL_UDP		17
-#define SOL_XTP		36
 
 /* IPX options */
 #define IPX_TYPE	1
