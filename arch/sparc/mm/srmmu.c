@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.75 1996-06-09 22:15:26 ecd Exp $
+/* $Id: srmmu.c,v 1.76 1996-06-13 09:27:02 ecd Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -32,8 +32,6 @@
 #include <asm/ross.h>
 #include <asm/tsunami.h>
 #include <asm/swift.h>
-
-/* #define HYPER_CACHE_PROBE_DEBUG 1 */
 
 enum mbus_module srmmu_modtype;
 unsigned int hwbug_bitmask;
@@ -2125,28 +2123,16 @@ void init_hypersparc(void)
 	srmmu_name = "ROSS HyperSparc";
 	can_cache_ptables = 0;
 
-        prom_getstring(prom_root_node, "device_type", node_str,
-		       sizeof(node_str));
-
-        if(strcmp(node_str, "cpu") == 0) {
-                nd = prom_root_node;
-        } else {
-                int scan;
-                scan = prom_getchild(prom_root_node);
-                nd = 0;
-                while((scan = prom_getsibling(scan)) != 0) {
-                        prom_getstring(scan, "device_type", node_str,
-				       sizeof(node_str));
-                        if(strcmp(node_str, "cpu") == 0) {
-                                nd = scan;
-				break;
-                        }
-                }
-                if(nd == 0) {
-                        prom_printf("No CPU nodes found, halting.\n");
-                        prom_halt();
-                }
-        }
+	nd = prom_getchild(prom_root_node);
+	while((nd = prom_getsibling(nd)) != 0) {
+		prom_getstring(nd, "device_type", node_str, sizeof(node_str));
+		if(!strcmp(node_str, "cpu"))
+			break;
+	}
+	if(nd == 0) {
+		prom_printf("No CPU nodes found, halting.\n");
+		prom_halt();
+	}
 
 	hyper_line_size = prom_getint(nd, "cache-line-size");
 	if (hyper_line_size == -1) {
@@ -2159,11 +2145,6 @@ void init_hypersparc(void)
 		prom_halt();
 	}
 	hyper_cache_size = cache_lines * hyper_line_size;
-
-#ifdef HYPER_CACHE_PROBE_DEBUG
-	prom_printf("Found %s: cache size = %x, cache line size = %x\n",
-		    srmmu_name, hyper_cache_size, hyper_line_size);
-#endif
 
 	flush_cache_all = hypersparc_flush_cache_all;
 	flush_cache_mm = hypersparc_flush_cache_mm;
