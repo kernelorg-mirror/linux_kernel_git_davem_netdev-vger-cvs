@@ -1,4 +1,4 @@
-/* $Id: processor.h,v 1.71 2001-09-07 21:04:40 kanoj Exp $
+/* $Id: processor.h,v 1.72 2001-09-07 23:00:15 kanoj Exp $
  * include/asm-sparc64/processor.h
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -20,6 +20,7 @@
 #include <asm/ptrace.h>
 #include <asm/signal.h>
 #include <asm/segment.h>
+#include <asm/page.h>
 
 /* Bus types */
 #define EISA_bus 0
@@ -106,9 +107,14 @@ struct thread_struct {
 }
 
 #ifdef __KERNEL__
+#if PAGE_SHIFT == 13
 #define THREAD_SIZE (2*PAGE_SIZE)
 #define THREAD_SHIFT (PAGE_SHIFT + 1)
-#endif
+#else /* PAGE_SHIFT == 13 */
+#define THREAD_SIZE PAGE_SIZE
+#define THREAD_SHIFT PAGE_SHIFT
+#endif /* PAGE_SHIFT == 13 */
+#endif /* __KERNEL__ */
 
 #ifndef __ASSEMBLY__
 
@@ -259,8 +265,13 @@ __out:	__ret; \
 
 #ifdef __KERNEL__
 /* Allocation and freeing of task_struct and kernel stack. */
+#if PAGE_SHIFT == 13
 #define alloc_task_struct()   ((struct task_struct *)__get_free_pages(GFP_KERNEL, 1))
 #define free_task_struct(tsk) free_pages((unsigned long)(tsk),1)
+#else /* PAGE_SHIFT == 13 */
+#define alloc_task_struct()   ((struct task_struct *)__get_free_pages(GFP_KERNEL, 0))
+#define free_task_struct(tsk) free_pages((unsigned long)(tsk),0)
+#endif /* PAGE_SHIFT == 13 */
 #define get_task_struct(tsk)      atomic_inc(&virt_to_page(tsk)->count)
 
 #define init_task	(init_task_union.task)
