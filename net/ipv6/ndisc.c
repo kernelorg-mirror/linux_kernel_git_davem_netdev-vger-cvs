@@ -6,7 +6,7 @@
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *	Mike Shaver		<shaver@ingenia.com>
  *
- *	$Id: ndisc.c,v 1.12 1997-03-18 08:58:43 davem Exp $
+ *	$Id: ndisc.c,v 1.13 1997-03-18 18:24:41 davem Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -119,9 +119,7 @@ static __inline__ unsigned long rand_reach_time(void)
 			       ipv6_config.nd_base_reachable_time);
 
 	if (val < (MIN_RANDOM_FACTOR * ipv6_config.nd_base_reachable_time))
-	{
 		val+= (MIN_RANDOM_FACTOR * ipv6_config.nd_base_reachable_time);
-	}
 
 	return val;
 }
@@ -151,8 +149,7 @@ static void ndisc_periodic_timer(unsigned long arg)
 	 *	periodicly compute ReachableTime from random function
 	 */
 	
-	if ((now - last_rand) > REACH_RANDOM_INTERVAL)
-	{
+	if ((now - last_rand) > REACH_RANDOM_INTERVAL) {
 		last_rand = now;
 		nd_reachable_time = rand_reach_time();
 	}
@@ -160,13 +157,10 @@ static void ndisc_periodic_timer(unsigned long arg)
 	neigh_table_lock(&nd_tbl);
 
 	start_bh_atomic();
-	if (nd_tbl.tbl_lock == 1)
-	{
+	if (nd_tbl.tbl_lock == 1) {
 		ntbl_walk_table(&nd_tbl, ndisc_gc_func, 0, 0, NULL);
 		ndisc_gc_timer.expires = now + nd_gc_interval;
-	}
-	else
-	{
+	} else {
 #if ND_DEBUG >= 2
 		printk(KERN_DEBUG "ndisc_gc delayed: table locked\n");
 #endif
@@ -184,8 +178,7 @@ static int ndisc_gc_func(struct neighbour *neigh, void *arg)
 	struct nd_neigh *ndn = (struct nd_neigh *) neigh;
         unsigned long now = jiffies;
 
-	if (ndn->ndn_refcnt == 0)
-	{
+	if (ndn->ndn_refcnt == 0) {
 		switch (ndn->ndn_nud_state) {
 		
 		case NUD_REACHABLE:
@@ -195,7 +188,7 @@ static int ndisc_gc_func(struct neighbour *neigh, void *arg)
 		case NUD_FAILED:
 			return 1;
 		default:
-		}
+		};
 	}
 	return 0;
 }
@@ -208,9 +201,7 @@ static __inline__ void ndisc_add_timer(struct nd_neigh *ndn, int timer)
 	ndn->ndn_expires = now + timer;
 	
 	if (del_timer(&ndisc_timer))
-	{
 		tval = ndisc_timer.expires;
-	}
 
 	tval = min(tval, ndn->ndn_expires);
 
@@ -224,15 +215,12 @@ static void ndisc_del_timer(struct nd_neigh *ndn)
 	unsigned long neigh_val;
 
 	if (del_timer(&ndisc_timer))
-	{
 		tval = ndisc_timer.expires;
-	}
 
 	neigh_val = ndn->ndn_expires;
 	ndn->ndn_expires = 0;
 
-	if (tval == neigh_val)
-	{
+	if (tval == neigh_val) {
 		int i;
 		
 		tval = ~0UL;
@@ -240,25 +228,21 @@ static void ndisc_del_timer(struct nd_neigh *ndn)
 		neigh_table_lock(&nd_tbl);
 		
 		/* need to search the entire neighbour cache */
-		for (i=0; i < nd_tbl.tbl_size; i++)
-		{
+		for (i=0; i < nd_tbl.tbl_size; i++) {
 			struct neighbour *neigh, *head;
 			head = nd_tbl.hash_buckets[i];
 				
 			if ((neigh = head) == NULL)
 				continue;
-			
-			do
-			{
+
+			do {
 				struct nd_neigh *n;
 
 				n = (struct nd_neigh *) neigh;
 
 				if ((n->ndn_nud_state & NUD_IN_TIMER) &&
 				     n->ndn_expires)
-				{
 					tval = min(tval, n->ndn_expires);
-				}
 
 				neigh = neigh->next;
 
@@ -278,12 +262,9 @@ static int ndisc_forced_gc(struct neighbour *neigh, void *arg)
 {
 	struct nd_neigh *ndn = (struct nd_neigh *) neigh;
 
-	if (ndn->ndn_refcnt == 0)
-	{
+	if (ndn->ndn_refcnt == 0) {
 		if (ndn->ndn_nud_state & NUD_IN_TIMER)
-		{
 			ndisc_del_timer(ndn);
-		}
 		
 		return 1;
 	}
@@ -304,20 +285,17 @@ static struct nd_neigh * ndisc_new_neigh(struct device *dev,
 	      addr->s6_addr16[0], addr->s6_addr16[1], addr->s6_addr16[2],
 	      addr->s6_addr16[3], addr->s6_addr16[4], addr->s6_addr16[5],
 	      addr->s6_addr16[6], addr->s6_addr16[7]));
+
 	ndn = (struct nd_neigh *) neigh_alloc(sizeof(struct nd_neigh),
 					      &nd_neigh_ops);
-	
-	if (ndn == NULL)
-	{
+	if (ndn == NULL) {
 
 #if ND_DEBUG >= 2
 		printk(KERN_DEBUG "neigh_alloc: out of memory\n");
 #endif
 
 		start_bh_atomic();
-		if (nd_tbl.tbl_lock == 1)
-		{
-
+		if (nd_tbl.tbl_lock == 1) {
 #if ND_DEBUG >= 2
 			printk(KERN_DEBUG "ndisc_alloc: forcing gc\n");
 #endif
@@ -344,8 +322,7 @@ static struct nd_neigh * ndisc_new_neigh(struct device *dev,
 		ndn->ndn_flags |= NCF_NOARP;
 	}
 
-	if (dev->type == ARPHRD_LOOPBACK || dev->type == ARPHRD_SIT)
-	{
+	if (dev->type == ARPHRD_LOOPBACK || dev->type == ARPHRD_SIT) {
 		NDBG(("%s(NCF_NOARP) ",
 		      (dev->type==ARPHRD_LOOPBACK) ? "LOOPBACK" : "SIT"));
 		ndn->ndn_flags |= NCF_NOARP;
@@ -371,8 +348,7 @@ struct neighbour * ndisc_get_neigh(struct device *dev, struct in6_addr *addr)
 	 *	cached information about nexthop and addr resolution
 	 */
 
-	if (dev == NULL)
-	{
+	if (dev == NULL) {
 #if ND_DEBUG >= 1
 		printk(KERN_DEBUG "ndisc_get_neigh: NULL device\n");
 #endif
@@ -383,10 +359,7 @@ struct neighbour * ndisc_get_neigh(struct device *dev, struct in6_addr *addr)
 
         neigh = (struct nd_neigh *) neigh_lookup(&nd_tbl, (void *) addr,
 						 sizeof(struct in6_addr), dev);
-
-	
-	if (neigh == NULL)
-	{
+	if (neigh == NULL) {
 		neigh = ndisc_new_neigh(dev, addr);
 
 		if (neigh == NULL)
@@ -409,20 +382,16 @@ int ndisc_eth_resolv(unsigned char *h_dest, struct sk_buff *skb)
 	struct nd_neigh *ndn = NULL;
 
 	if (skb->dst)
-	{
 		ndn = (struct nd_neigh *) skb->dst->neighbour;
-	}
 
-	if (ndn == NULL)
-	{
+	if (ndn == NULL) {
 #if ND_DEBUG >= 2
 		printk(KERN_DEBUG "ndisc_eth_resolv: nexthop is NULL\n");
 #endif
 		goto discard;
 	}
 
-	if ((ndn->ndn_type & IPV6_ADDR_MULTICAST))
-	{
+	if ((ndn->ndn_type & IPV6_ADDR_MULTICAST)) {
 		struct in6_addr *daddr;
 
 		daddr = &skb->nh.ipv6h->daddr;
@@ -436,8 +405,7 @@ int ndisc_eth_resolv(unsigned char *h_dest, struct sk_buff *skb)
 		ndisc_event_send((struct neighbour *)ndn, skb);
 
 	case NUD_INCOMPLETE:			
-		if (skb_queue_len(&ndn->neigh.arp_queue) >= NDISC_QUEUE_LEN)
-		{
+		if (skb_queue_len(&ndn->neigh.arp_queue) >= NDISC_QUEUE_LEN) {
 			struct sk_buff *buff;
 			
 			buff = ndn->neigh.arp_queue.prev;
@@ -448,10 +416,9 @@ int ndisc_eth_resolv(unsigned char *h_dest, struct sk_buff *skb)
 		return 1;
 	default:
 		ndisc_event_send((struct neighbour *)ndn, skb);
-	}
+	};
 
-	if ((ndn->ndn_flags & NTF_COMPLETE) == 0)
-	{
+	if ((ndn->ndn_flags & NTF_COMPLETE) == 0) {
 #if ND_DEBUG >=1
 		/* This shouldn't happen */
 		printk(KERN_DEBUG "ND: using incomplete entry\n");
@@ -498,26 +465,23 @@ void ndisc_send_na(struct device *dev, struct nd_neigh *ndn,
 		      solicited_addr->s6_addr16[4], solicited_addr->s6_addr16[5],
 		      solicited_addr->s6_addr16[6], solicited_addr->s6_addr16[7]));
 	NDBG(("rtr(%d)sol(%d)ovr(%d)iopt(%d)\n", router, solicited, override, inc_opt));
+
 	opt_len = ((dev->addr_len + 1) >> 3) + 1;
 	len = sizeof(struct icmp6hdr) + sizeof(struct in6_addr);
 
 #if ND_DEBUG >=1
-	if (dev == NULL)
-	{
+	if (dev == NULL) {
 		printk(KERN_DEBUG "send_na: null device\n");
 		return;
 	}
 #endif
 	if (inc_opt)
-	{
 		len += opt_len << 3;
-	}
 
 	skb = sock_alloc_send_skb(sk, MAX_HEADER + len + dev->hard_header_len + 15,
 				  0, 0, &err);
 
-	if (skb == NULL)
-	{
+	if (skb == NULL) {
 		printk(KERN_DEBUG "send_na: alloc skb failed\n");
 		return;
 	}
@@ -525,11 +489,9 @@ void ndisc_send_na(struct device *dev, struct nd_neigh *ndn,
 	 *	build the MAC header
 	 */
 	
-	if (dev->hard_header_len)
-	{
+	if (dev->hard_header_len) {
 		skb_reserve(skb, (dev->hard_header_len + 15) & ~15);
-		if (dev->hard_header)
-		{
+		if (dev->hard_header) {
 			dev->hard_header(skb, dev, ETH_P_IPV6, ndn->ndn_ha,
 					 NULL, len);
 			skb->arp = 1;
@@ -552,15 +514,13 @@ void ndisc_send_na(struct device *dev, struct nd_neigh *ndn,
         /* Set the target address. */
 	ipv6_addr_copy(&msg->target, solicited_addr);
 
-	if (inc_opt)
-	{
+	if (inc_opt) {
 		/* Set the source link-layer address option. */
 		msg->opt.opt_type = ND_OPT_TARGET_LL_ADDR;
 		msg->opt.opt_len = opt_len;
 		memcpy(msg->opt.link_addr, dev->dev_addr, dev->addr_len);
 
-		if ((opt_len << 3) - (2 + dev->addr_len))
-		{
+		if ((opt_len << 3) - (2 + dev->addr_len)) {
 			memset(msg->opt.link_addr + dev->addr_len, 0,
 			       (opt_len << 3) - (2 + dev->addr_len));
 		}
@@ -613,8 +573,7 @@ void ndisc_send_ns(struct device *dev, struct neighbour *neigh,
 
 	skb = sock_alloc_send_skb(sk, MAX_HEADER + len + dev->hard_header_len + 15,
 				  0, 0, &err);
-	if (skb == NULL)
-	{
+	if (skb == NULL) {
 #if ND_DEBUG >= 1
 		printk(KERN_DEBUG "send_ns: alloc skb failed\n");
 #endif
@@ -623,29 +582,22 @@ void ndisc_send_ns(struct device *dev, struct neighbour *neigh,
 
 	skb->pkt_type = PACKET_NDISC;
 
-	if (saddr == NULL)
-	{
+	if (saddr == NULL) {
 		struct inet6_ifaddr *ifa;
 
 		/* use link local address */
 		ifa = ipv6_get_lladdr(dev);
 
 		if (ifa)
-		{
 			saddr = &ifa->addr;
-		}
 	}
 
-	if ((ipv6_addr_type(daddr) & IPV6_ADDR_MULTICAST))
-	{
+	if ((ipv6_addr_type(daddr) & IPV6_ADDR_MULTICAST)) {
 		nd_stats.snt_probes_mcast++;
 		ipv6_mc_map(daddr, ha);
 		h_dest = ha;
-	}
-        else
-	{
-		if (neigh == NULL)
-		{
+	} else {
+		if (neigh == NULL) {
 #if ND_DEBUG >= 1
 			printk(KERN_DEBUG "send_ns: ucast destination "
 			       "with null neighbour\n");
@@ -656,11 +608,9 @@ void ndisc_send_ns(struct device *dev, struct neighbour *neigh,
 		nd_stats.snt_probes_ucast++;
 	}
 
-	if (dev->hard_header_len)
-	{
+	if (dev->hard_header_len) {
 		skb_reserve(skb, (dev->hard_header_len + 15) & ~15);
-		if (dev->hard_header)
-		{
+		if (dev->hard_header) {
 			dev->hard_header(skb, dev, ETH_P_IPV6, h_dest, NULL,
 					 len);
 			skb->arp = 1;
@@ -684,8 +634,7 @@ void ndisc_send_ns(struct device *dev, struct neighbour *neigh,
 
 	memcpy(msg->opt.link_addr, dev->dev_addr, dev->addr_len);
 
-	if ((opt_len << 3) - (2 + dev->addr_len))
-	{
+	if ((opt_len << 3) - (2 + dev->addr_len)) {
 		memset(msg->opt.link_addr + dev->addr_len, 0,
 		       (opt_len << 3) - (2 + dev->addr_len));
 	}
@@ -729,18 +678,16 @@ void ndisc_send_rs(struct device *dev, struct in6_addr *saddr,
 
         skb = sock_alloc_send_skb(sk, MAX_HEADER + len + dev->hard_header_len + 15,
 				  0, 0, &err);
-	if (skb == NULL)
-	{
+	if (skb == NULL) {
 		printk(KERN_DEBUG "send_ns: alloc skb failed\n");
 		return;
 	}
 
-	if (dev->hard_header_len)
-	{
+	if (dev->hard_header_len) {
 		skb_reserve(skb, (dev->hard_header_len + 15) & ~15);
-		if (dev->hard_header)
-		{
+		if (dev->hard_header) {
 			unsigned char ha[MAX_ADDR_LEN];
+
 			ipv6_mc_map(daddr, ha);
 			dev->hard_header(skb, dev, ETH_P_IPV6, ha, NULL, len);
 			skb->arp = 1;
@@ -763,8 +710,7 @@ void ndisc_send_rs(struct device *dev, struct in6_addr *saddr,
 
         memcpy(opt + 2, dev->dev_addr, dev->addr_len);
 
-	if ((opt_len << 3) - (2 + dev->addr_len))
-	{
+	if ((opt_len << 3) - (2 + dev->addr_len)) {
 		memset(opt + 2 + dev->addr_len, 0,
 		       (opt_len << 3) - (2 + dev->addr_len));
 	}
@@ -782,8 +728,7 @@ void ndisc_send_rs(struct device *dev, struct in6_addr *saddr,
 static int ndisc_store_hwaddr(struct nd_neigh *ndn, __u8 *opt, int opt_len,
 			      int option)
 {
-	while (*opt != option && opt_len)
-	{
+	while (*opt != option && opt_len) {
 		int len;
 
 		len = opt[1] << 3;
@@ -798,8 +743,7 @@ static int ndisc_store_hwaddr(struct nd_neigh *ndn, __u8 *opt, int opt_len,
 		opt_len -= len;
 	}
 
-	if (*opt == option)
-	{
+	if (*opt == option) {
 		memcpy(ndn->neigh.ha, opt + 2, ndn->ndn_dev->addr_len); 
 		return 0;
 	}
@@ -817,40 +761,32 @@ static void ndisc_timer_handler(unsigned long arg)
 
 	neigh_table_lock(&nd_tbl);
 	
-	for (i=0; i < nd_tbl.tbl_size; i++)
-	{
+	for (i=0; i < nd_tbl.tbl_size; i++) {
 		struct nd_neigh *ndn, *head;
 
 		head = (struct nd_neigh *) nd_tbl.hash_buckets[i];
 
 		if ((ndn = head) == NULL)
 			continue;
-		
-		do
-		{
-                        if (ndn->ndn_nud_state & NUD_IN_TIMER)
-			{
+
+		do {
+                        if (ndn->ndn_nud_state & NUD_IN_TIMER) {
 				unsigned long time;
 
 				time = ndn->ndn_expires - now;
 
 				if ((long) time <= 0)
-				{
 					time = ndisc_event_timer(ndn);
-				}
 				
 				if (time)
-				{
 					ntimer = min(ntimer, time);
-				}
 			}
 			ndn = (struct nd_neigh *) ndn->neigh.next;
 
 		} while (ndn != head);
 	}
 
-	if (ntimer != (~0UL))
-	{
+	if (ntimer != (~0UL)) {
 		ndisc_timer.expires = now + ntimer;
 		add_timer(&ndisc_timer);
 	}
@@ -868,24 +804,20 @@ static int ndisc_event_timer(struct nd_neigh *ndn)
 	int max_probes;
 
 	if (ndn->ndn_nud_state == NUD_DELAY)
-	{
 		ndn->ndn_nud_state = NUD_PROBE;
-	}
 
 	max_probes = (ndn->ndn_nud_state == NUD_PROBE ?
 		      ipv6_config.nd_max_ucast_solicit:
 		      ipv6_config.nd_max_mcast_solicit);
 
-	if (ndn->ndn_probes == max_probes)
-	{
+	if (ndn->ndn_probes == max_probes) {
 		struct sk_buff *skb;
 
 		ndn->ndn_nud_state = NUD_FAILED;
 		ndn->ndn_flags &= ~NTF_COMPLETE;
 		nd_stats.res_failed++;
 
-		while((skb=skb_dequeue(&ndn->neigh.arp_queue)))
-		{
+		while((skb=skb_dequeue(&ndn->neigh.arp_queue))) {
 			/*
 			 *	"The sender MUST return an ICMP
 			 *	 destination unreachable"
@@ -903,14 +835,11 @@ static int ndisc_event_timer(struct nd_neigh *ndn)
 	dev = ndn->ndn_dev;
 	target = &ndn->ndn_addr;
 
-	if (ndn->ndn_nud_state == NUD_INCOMPLETE)
-	{
+	if (ndn->ndn_nud_state == NUD_INCOMPLETE) {
 		addrconf_addr_solict_mult(&ndn->ndn_addr, &mcaddr);
 		daddr = &mcaddr;
 		ndn = NULL;
-	}
-	else
-	{
+	} else {
 		daddr = &ndn->ndn_addr;
 	}
 
@@ -933,9 +862,7 @@ void ndisc_event_send(struct neighbour *neigh, struct sk_buff *skb)
 	case NUD_FAILED:
 		ndn->ndn_probes = 0;
 	case NUD_NONE:
-
-		if (skb && !skb->stamp.tv_sec)
-		{
+		if (skb && !skb->stamp.tv_sec) {
 			/*
 			 *	skb->stamp allows us to know if we are
 			 *	originating the skb or forwarding it.
@@ -972,26 +899,19 @@ void ndisc_event_na(struct nd_neigh *ndn, unsigned char *opt, int opt_len,
 
 	NDBG(("ndisc_event_na(%p,%p,%d,%d,%d)\n", ndn, opt, opt_len,
 	      solicited, override));
+
 	if (ndn->ndn_nud_state == NUD_NONE)
-	{
 		ndn->ndn_nud_state = NUD_INCOMPLETE;
-	}
 
-	if (ndn->ndn_nud_state == NUD_INCOMPLETE || override)
-	{
-		if (opt_len == 0)
-		{
+	if (ndn->ndn_nud_state == NUD_INCOMPLETE || override) {
+		if (opt_len == 0) {
 			printk(KERN_DEBUG "no opt on NA\n");
-		}
-		else
-		{
-			/* record hardware address */
-
+		} else {
+			/* Record hardware address. */
 			ndn->ndn_flags |= NTF_COMPLETE;
 
 			if (ndisc_store_hwaddr(ndn, opt, opt_len,
-					       ND_OPT_TARGET_LL_ADDR))
-			{
+					       ND_OPT_TARGET_LL_ADDR)) {
 #if ND_DEBUG >= 2
 				printk(KERN_DEBUG
 				       "event_na: invalid TARGET_LL_ADDR\n");
@@ -1003,32 +923,21 @@ void ndisc_event_na(struct nd_neigh *ndn, unsigned char *opt, int opt_len,
 		}
 	}
 
-
-	if (solicited || override || ndn->ndn_nud_state == NUD_INCOMPLETE)
-	{
-
+	if (solicited || override || ndn->ndn_nud_state == NUD_INCOMPLETE) {
 		ndn->ndn_probes = 0;
 		ndn->ndn_tstamp = jiffies;
 
 		if (ndn->ndn_nud_state & NUD_IN_TIMER)
-		{
 			ndisc_del_timer(ndn);
-		}
 
 		if (solicited)
-		{
 			ndn->ndn_nud_state = NUD_REACHABLE;
-		}
 		else
-		{
 			ndn->ndn_nud_state = NUD_STALE;
-		}
 	}
 			
 	while ((skb=skb_dequeue(&ndn->neigh.arp_queue)))
-	{
 		dev_queue_xmit(skb);
-	}
 }
 
 static struct nd_neigh * ndisc_event_ns(struct in6_addr *saddr,
@@ -1058,52 +967,44 @@ static struct nd_neigh * ndisc_event_ns(struct in6_addr *saddr,
 					       skb->dev);
 
 	if (ndn == NULL)
-	{
 		ndn = ndisc_new_neigh(skb->dev, saddr);
-	}
 
        	neigh_table_unlock(&nd_tbl);
 
 	if (ndn == NULL)
-	{
 		return NULL;
-	}
 
 	switch(ndn->ndn_nud_state) {
-		case NUD_REACHABLE:
-		case NUD_STALE:
-		case NUD_DELAY:
-			if (*opt != ND_OPT_SOURCE_LL_ADDR ||
-			    len != ndn->ndn_dev->addr_len ||
-			    memcmp(ndn->neigh.ha, opt + 2, len))
-			{
-				break;
-			}
+	case NUD_REACHABLE:
+	case NUD_STALE:
+	case NUD_DELAY:
+		if (*opt != ND_OPT_SOURCE_LL_ADDR ||
+		    len != ndn->ndn_dev->addr_len ||
+		    memcmp(ndn->neigh.ha, opt + 2, len))
+			break;
 
-			if (ndn->ndn_nud_state & NUD_IN_TIMER)
-			{
-				ndisc_del_timer(ndn);
-			}
-		default:
-			ndn->ndn_flags |= NTF_COMPLETE;
+		if (ndn->ndn_nud_state & NUD_IN_TIMER)
+			ndisc_del_timer(ndn);
+
+		/* FALLTHROUGH */
+	default:
+		ndn->ndn_flags |= NTF_COMPLETE;
 			
-			if (ndisc_store_hwaddr(ndn, opt, len,
-					       ND_OPT_SOURCE_LL_ADDR))
-			{
+		if (ndisc_store_hwaddr(ndn, opt, len, ND_OPT_SOURCE_LL_ADDR)) {
 #if ND_DEBUG >= 1
-				printk(KERN_DEBUG
-				       "event_ns: invalid SOURCE_LL_ADDR\n");
+			printk(KERN_DEBUG
+			       "event_ns: invalid SOURCE_LL_ADDR\n");
 #endif
 
-				ndn->ndn_flags &= ~NTF_COMPLETE;
-				ndn->ndn_nud_state = NUD_NONE;
-				return ndn;
-			}
+			ndn->ndn_flags &= ~NTF_COMPLETE;
+			ndn->ndn_nud_state = NUD_NONE;
+			return ndn;
+		}
 
-			ndn->ndn_nud_state = NUD_STALE;
-			ndn->ndn_tstamp = jiffies;
-			ndn->ndn_probes = 0;
-	}
+		ndn->ndn_nud_state = NUD_STALE;
+		ndn->ndn_tstamp = jiffies;
+		ndn->ndn_probes = 0;
+	};
 
 	return ndn;
 }
@@ -1118,19 +1019,14 @@ static void ndisc_ll_addr_update(struct nd_neigh *ndn, u8* opt, int len,
 	case NUD_DELAY:
 		if (len == ndn->ndn_dev->addr_len &&
 		    memcmp(ndn->neigh.ha, opt + 2, len) == 0)
-		{
 			break;
-		}
 
 		if (ndn->ndn_nud_state & NUD_IN_TIMER)
-		{
 			ndisc_del_timer(ndn);
-		}
 	default:
 		ndn->ndn_flags |= NTF_COMPLETE;
 		
-		if (ndisc_store_hwaddr(ndn, opt, len, type))
-		{
+		if (ndisc_store_hwaddr(ndn, opt, len, type)) {
 #if ND_DEBUG >=1
 			printk(KERN_DEBUG "NDISC: invalid LL_ADDR\n");
 #endif
@@ -1142,8 +1038,7 @@ static void ndisc_ll_addr_update(struct nd_neigh *ndn, u8* opt, int len,
 		ndn->ndn_nud_state = NUD_STALE;
 		ndn->ndn_tstamp = jiffies;
 		ndn->ndn_probes = 0;
-	}
-	
+	};
 }
 
 static void ndisc_router_discovery(struct sk_buff *skb)
@@ -1161,8 +1056,7 @@ static void ndisc_router_discovery(struct sk_buff *skb)
 
 	optlen = (skb->tail - skb->h.raw) - sizeof(struct ra_msg);
 
-	if (skb->nh.ipv6h->hop_limit != 255)
-	{
+	if (skb->nh.ipv6h->hop_limit != 255) {
 		printk(KERN_INFO
 		       "NDISC: fake router advertisment received\n");
 		return;
@@ -1173,14 +1067,12 @@ static void ndisc_router_discovery(struct sk_buff *skb)
 	 */
 
 	in6_dev = ipv6_get_idev(skb->dev);
-	if (in6_dev == NULL)
-	{
+	if (in6_dev == NULL) {
 		printk(KERN_DEBUG "RA: can't find in6 device\n");
 		return;
 	}
 	
-	if (in6_dev->if_flags & IF_RS_SENT)
-	{
+	if (in6_dev->if_flags & IF_RS_SENT) {
 		/*
 		 *	flag that an RA was received after an RS was sent
 		 *	out on this interface.
@@ -1192,22 +1084,19 @@ static void ndisc_router_discovery(struct sk_buff *skb)
 
 	rt = rt6_get_dflt_router(&skb->nh.ipv6h->saddr, skb->dev);
 
-	if (rt && lifetime == 0)
-	{
+	if (rt && lifetime == 0) {
 		ip6_del_rt(rt);
 		rt = NULL;
 	}
 
-	if (rt == NULL && lifetime)
-	{
+	if (rt == NULL && lifetime) {
 #if ND_DEBUG >= 2
 		printk(KERN_DEBUG "ndisc_rdisc: adding default router\n");
 #endif
 
 		rt = rt6_add_dflt_router(&skb->nh.ipv6h->saddr, skb->dev);
 
-		if (rt == NULL)
-		{
+		if (rt == NULL) {
 #if ND_DEBUG >= 1
 			printk(KERN_DEBUG "route_add failed\n");
 #endif
@@ -1215,8 +1104,7 @@ static void ndisc_router_discovery(struct sk_buff *skb)
 		}
 
 		ndn = (struct nd_neigh *) rt->rt6i_nexthop;
-		if (ndn == NULL)
-		{
+		if (ndn == NULL) {
 #if ND_DEBUG >= 1
 			printk(KERN_DEBUG "nd: add default router: null "
 			       "neighbour\n");
@@ -1227,30 +1115,22 @@ static void ndisc_router_discovery(struct sk_buff *skb)
 	}
 
 	if (rt)
-	{
 		rt->rt6i_expires = jiffies + (HZ * lifetime);
-        }
 
 	if (ra_msg->icmph.icmp6_hop_limit)
-	{
 		ipv6_config.hop_limit = ra_msg->icmph.icmp6_hop_limit;
-	}
 
 	/*
 	 *	Update Reachable Time and Retrans Timer
 	 */
 
 	if (ra_msg->retrans_timer)
-	{
 		ipv6_config.nd_retrans_time = ntohl(ra_msg->retrans_timer);
-	}
 
-	if (ra_msg->reachable_time)
-	{
+	if (ra_msg->reachable_time) {
 		__u32 rtime = ntohl(ra_msg->reachable_time);
 
-		if (rtime != ipv6_config.nd_base_reachable_time)
-		{
+		if (rtime != ipv6_config.nd_base_reachable_time) {
 			ipv6_config.nd_base_reachable_time = rtime;
 			nd_gc_staletime	= 3 * rtime;
 			nd_reachable_time = rand_reach_time();
@@ -1267,8 +1147,7 @@ static void ndisc_router_discovery(struct sk_buff *skb)
 
                 len = (opt[1] << 3);
 
-		if (len == 0)
-		{
+		if (len == 0) {
 			printk(KERN_DEBUG "RA: opt has 0 len\n");
 			break;
 		}
@@ -1282,10 +1161,8 @@ static void ndisc_router_discovery(struct sk_buff *skb)
 			ndn = (struct nd_neigh *) rt->rt6i_nexthop;
 
 			if (ndn)
-			{
 				ndisc_ll_addr_update(ndn, opt, len,
 						     ND_OPT_SOURCE_LL_ADDR);
-			}
 			break;
 
                 case ND_OPT_PREFIX_INFO:
@@ -1293,8 +1170,7 @@ static void ndisc_router_discovery(struct sk_buff *skb)
                         break;
 
                 case ND_OPT_MTU:
-			if (rt)
-			{
+			if (rt) {
 				int mtu;
 				struct device *dev;
 				
@@ -1304,8 +1180,7 @@ static void ndisc_router_discovery(struct sk_buff *skb)
 				if (dev == NULL)
 					break;
 
-				if (mtu < 576)
-				{
+				if (mtu < 576) {
 					printk(KERN_DEBUG "NDISC: router "
 					       "announcement with mtu = %d\n",
 					       mtu);
@@ -1313,13 +1188,9 @@ static void ndisc_router_discovery(struct sk_buff *skb)
 				}
 
 				if (dev->change_mtu)
-				{
 					dev->change_mtu(dev, mtu);
-				}
 				else
-				{
 					dev->mtu = mtu;
-				}
 			}
                         break;
 
@@ -1329,18 +1200,17 @@ static void ndisc_router_discovery(struct sk_buff *skb)
 			break;
 		default:
 			printk(KERN_DEBUG "unkown option in RA\n");
-                }
+                };
                 optlen -= len;
                 opt += len;
         }
-        
 }
 
 void ndisc_forwarding_on(void)
 {
 
 	/*
-	 *	forwarding was turned on
+	 *	Forwarding was turned on.
 	 */
 
 	rt6_purge_dflt_routers(0);
@@ -1349,7 +1219,7 @@ void ndisc_forwarding_on(void)
 void ndisc_forwarding_off(void)
 {
 	/*
-	 *	forwarding was turned off
+	 *	Forwarding was turned off.
 	 */
 }
 
@@ -1366,15 +1236,13 @@ static void ndisc_redirect_rcv(struct sk_buff *skb)
 
 	NDBG(("ndisc_redirect_rcv(%p)\n", skb));
 
-	if (skb->nh.ipv6h->hop_limit != 255)
-	{
+	if (skb->nh.ipv6h->hop_limit != 255) {
 		printk(KERN_WARNING
 		       "NDISC: fake ICMP redirect received\n");
 		return;
 	}
 
-	if (!(ipv6_addr_type(&skb->nh.ipv6h->saddr) & IPV6_ADDR_LINKLOCAL))
-	{
+	if (!(ipv6_addr_type(&skb->nh.ipv6h->saddr) & IPV6_ADDR_LINKLOCAL)) {
 		printk(KERN_WARNING
 		       "ICMP redirect: source address is not linklocal\n");
 		return;
@@ -1383,8 +1251,7 @@ static void ndisc_redirect_rcv(struct sk_buff *skb)
 	optlen = skb->tail - skb->h.raw;
 	optlen -= sizeof(struct icmp6hdr) + 2 * sizeof(struct in6_addr);
 
-	if (optlen < 0)
-	{
+	if (optlen < 0) {
 		printk(KERN_WARNING "ICMP redirect: packet too small\n");
 		return;
 	}
@@ -1393,18 +1260,14 @@ static void ndisc_redirect_rcv(struct sk_buff *skb)
 	target = (struct in6_addr *) (icmph + 1);
 	dest = target + 1;
 
-	if (ipv6_addr_type(dest) & IPV6_ADDR_MULTICAST)
-	{
+	if (ipv6_addr_type(dest) & IPV6_ADDR_MULTICAST) {
 		printk(KERN_WARNING "ICMP redirect for multicast addr\n");
 		return;
 	}
 
-	if (ipv6_addr_cmp(dest, target) == 0)
-	{
+	if (ipv6_addr_cmp(dest, target) == 0) {
 		on_link = 1;
-	}
-	else if (!(ipv6_addr_type(target) & IPV6_ADDR_LINKLOCAL))
-	{
+	} else if (!(ipv6_addr_type(target) & IPV6_ADDR_LINKLOCAL)) {
 		printk(KERN_WARNING
 		       "ICMP redirect: target address is not linklocal\n");
 		return;
@@ -1414,8 +1277,7 @@ static void ndisc_redirect_rcv(struct sk_buff *skb)
 	rt = rt6_redirect(dest, &skb->nh.ipv6h->saddr, target, skb->dev,
 			  on_link);
 
-	if (rt == NULL)
-	{
+	if (rt == NULL) {
 		printk(KERN_WARNING "ICMP redirect: no route to host\n");
 		return;
 	}
@@ -1424,17 +1286,14 @@ static void ndisc_redirect_rcv(struct sk_buff *skb)
 
 	opt = (u8 *) (dest + 1);
 
-	while (optlen > 0)
-	{
+	while (optlen > 0) {
 		int len;
 
 		len = (opt[1] << 3);
 
 		if (*opt == ND_OPT_TARGET_LL_ADDR)
-		{
 			ndisc_ll_addr_update(ndn, opt, len,
 					     ND_OPT_TARGET_LL_ADDR);
-		}
 
 		opt += len;
 		optlen -= len;
@@ -1462,24 +1321,21 @@ void ndisc_send_redirect(struct sk_buff *skb, struct neighbour *neigh,
 	dev = skb->dev;
 	rt = rt6_lookup(&skb->nh.ipv6h->saddr, NULL, dev, 0);
 
-	if (rt == NULL || rt->u.dst.error)
-	{
+	if (rt == NULL || rt->u.dst.error) {
 #if ND_DEBUG >= 1
 		printk(KERN_DEBUG "ndisc_send_redirect: hostunreach\n");
 #endif
 		return;
 	}
 
-	if (rt->rt6i_flags & RTF_GATEWAY)
-	{
+	if (rt->rt6i_flags & RTF_GATEWAY) {
 #if ND_DEBUG >= 1
 		printk(KERN_DEBUG "ndisc_send_redirect: not a neighbour\n");
 #endif
 		return;
 	}
 
-	if (ndn->ndn_nud_state == NUD_REACHABLE)
-	{
+	if (ndn->ndn_nud_state == NUD_REACHABLE) {
 		ta_len  = ((dev->addr_len + 1) >> 3) + 1;
 		len += (ta_len << 3);
 	}
@@ -1490,8 +1346,7 @@ void ndisc_send_redirect(struct sk_buff *skb, struct neighbour *neigh,
 
 	ifp = ipv6_get_lladdr(dev);
 
-	if (ifp == NULL)
-	{
+	if (ifp == NULL) {
 #if ND_DEBUG >= 1
 		printk(KERN_DEBUG "redirect: no link_local addr for dev\n");
 #endif
@@ -1500,8 +1355,7 @@ void ndisc_send_redirect(struct sk_buff *skb, struct neighbour *neigh,
 
 	buff = sock_alloc_send_skb(sk, MAX_HEADER + len + dev->hard_header_len + 15,
 				   0, 0, &err);
-	if (buff == NULL)
-	{
+	if (buff == NULL) {
 #if ND_DEBUG >= 2
 		printk(KERN_DEBUG "ndisc_send_redirect: alloc_skb failed\n");
 #endif
@@ -1510,11 +1364,9 @@ void ndisc_send_redirect(struct sk_buff *skb, struct neighbour *neigh,
 	
 	hlen = 0;
 
-	if (dev->hard_header_len)
-	{
+	if (dev->hard_header_len) {
 		skb_reserve(buff, (dev->hard_header_len + 15) & ~15);
-		if (dev->hard_header)
-		{
+		if (dev->hard_header) {
 			dev->hard_header(buff, dev, ETH_P_IPV6, ndn->ndn_ha,
 					 NULL, len);
 			buff->arp = 1;
@@ -1544,8 +1396,7 @@ void ndisc_send_redirect(struct sk_buff *skb, struct neighbour *neigh,
 	 *	include target_address option
 	 */
 
-	if (ta_len)
-	{
+	if (ta_len) {
 		int zb;
 		
 		*(opt++) = ND_OPT_TARGET_LL_ADDR;
@@ -1560,8 +1411,7 @@ void ndisc_send_redirect(struct sk_buff *skb, struct neighbour *neigh,
 		 */
 
 		zb = (neigh->dev->addr_len + 2) & 0x7; 
-		if (zb)
-		{
+		if (zb) {
 			int comp;
 
 			comp = 8 - zb;
@@ -1601,9 +1451,7 @@ void ndisc_validate(struct neighbour *neigh)
                 return;
 
         if (ndn->ndn_nud_state == NUD_DELAY) 
-	{
                 ndisc_del_timer(ndn);
-        }
 
         nd_stats.rcv_upper_conf++;
         ndn->ndn_nud_state = NUD_REACHABLE;
@@ -1622,14 +1470,16 @@ int ndisc_rcv(struct sk_buff *skb, struct device *dev,
 	switch (msg->icmph.icmp6_type) {
 	case NDISC_NEIGHBOUR_SOLICITATION:
 		NDBG(("NS "));
-		if ((ifp = ipv6_chk_addr(&msg->target)))
-		{
+		if ((ifp = ipv6_chk_addr(&msg->target))) {
 			int addr_type;
 
-			if (ifp->flags & DAD_INCOMPLETE)
-			{
+			if (ifp->flags & DAD_INCOMPLETE) {
 				/*
 				 *	DAD failed
+				 */
+
+				/* XXX Check if this came in over same interface
+				 * XXX we just sent an NS from!  That is valid! -DaveM
 				 */
 
 				printk(KERN_DEBUG "%s: duplicate address\n",
@@ -1639,8 +1489,7 @@ int ndisc_rcv(struct sk_buff *skb, struct device *dev,
 			}
 
 			addr_type = ipv6_addr_type(saddr);
-			if (addr_type & IPV6_ADDR_UNICAST)
-			{
+			if (addr_type & IPV6_ADDR_UNICAST) {
 				int inc;
 
 				/* 
@@ -1653,17 +1502,14 @@ int ndisc_rcv(struct sk_buff *skb, struct device *dev,
 				ndn = ndisc_event_ns(saddr, skb);
 
 				if (ndn == NULL)
-				{
 					return 0;
-				}
+
 				inc = ipv6_addr_type(daddr);
 				inc &= IPV6_ADDR_MULTICAST;
 
 				ndisc_send_na(dev, ndn, saddr, &ifp->addr, 
 					      ifp->idev->router, 1, inc, inc);
-			}
-			else
-			{
+			} else {
 #if ND_DEBUG >= 1
 				/* FIXME */
 				printk(KERN_DEBUG "ns: non unicast saddr\n");
@@ -1680,12 +1526,9 @@ int ndisc_rcv(struct sk_buff *skb, struct device *dev,
 				     sizeof(struct in6_addr), skb->dev);
 		neigh_table_unlock(&nd_tbl);
 
-		if (ndn)
-		{
-			if (ndn->ndn_flags & NCF_ROUTER)
-			{
-				if (msg->icmph.icmp6_router == 0)
-				{
+		if (ndn) {
+			if (ndn->ndn_flags & NCF_ROUTER) {
+				if (msg->icmph.icmp6_router == 0) {
 					/*
 					 *	Change: router to host
 					 */
@@ -1694,18 +1537,12 @@ int ndisc_rcv(struct sk_buff *skb, struct device *dev,
 					rt = ndisc_get_dflt_router(skb->dev,
 								   saddr);
 					if (rt)
-					{
 						ndisc_del_dflt_router(rt);
-					}
 #endif
 				}
-			}
-			else
-			{
+			} else {
 				if (msg->icmph.icmp6_router)
-				{
 					ndn->ndn_flags |= NCF_ROUTER;
-				}
 			}
 			ndisc_event_na(ndn, (unsigned char *) &msg->opt,
 				       skb->tail - (u8 *)&msg->opt /*opt_len*/,
@@ -1714,10 +1551,9 @@ int ndisc_rcv(struct sk_buff *skb, struct device *dev,
 		}
 		break;
 
-	}
+	};
 
-	if (ipv6_config.forwarding == 0)
-	{
+	if (ipv6_config.forwarding == 0) {
 		switch (msg->icmph.icmp6_type) {
 		case NDISC_ROUTER_ADVERTISEMENT:
 			NDBG(("RA "));
@@ -1730,7 +1566,7 @@ int ndisc_rcv(struct sk_buff *skb, struct device *dev,
 			if (ipv6_config.accept_redirects)
 				ndisc_redirect_rcv(skb);
 			break;
-		}
+		};
 	}
 
 	return 0;
@@ -1746,8 +1582,7 @@ int ndisc_get_info(char *buffer, char **start, off_t offset, int length,
 
 	neigh_table_lock(&nd_tbl);
 
-	for (i = 0; i < nd_tbl.tbl_size; i++)
-	{
+	for (i = 0; i < nd_tbl.tbl_size; i++) {
 		struct neighbour *neigh, *head;
 		head = nd_tbl.hash_buckets[i];
 		
@@ -1758,8 +1593,7 @@ int ndisc_get_info(char *buffer, char **start, off_t offset, int length,
 			struct nd_neigh *ndn = (struct nd_neigh *) neigh;
 			int j;
 
-			for (j=0; j<16; j++)
-			{
+			for (j=0; j<16; j++) {
 				sprintf(buffer + len, "%02x",
 					ndn->ndn_addr.s6_addr[j]);
 				len += 2;
@@ -1778,21 +1612,18 @@ int ndisc_get_info(char *buffer, char **start, off_t offset, int length,
 				       ndn->ndn_flags,
 				       ndn->ndn_dev ? ndn->ndn_dev->name : "NULLDEV");
 
-			if ((ndn->ndn_flags & NTF_COMPLETE))
-			{
-				for (j=0; j< neigh->dev->addr_len; j++)
-				{
+			if ((ndn->ndn_flags & NTF_COMPLETE)) {
+				for (j=0; j< neigh->dev->addr_len; j++) {
 					sprintf(buffer + len, "%02x",
 						neigh->ha[j]);
 					len += 2;
 				}
-			}
-			else
+			} else {
                                 len += sprintf(buffer + len, "000000000000");
+			}
 			len += sprintf(buffer + len, "\n");
 			
 			neigh = neigh->next;
-
 		} while (neigh != head);
 	}
 

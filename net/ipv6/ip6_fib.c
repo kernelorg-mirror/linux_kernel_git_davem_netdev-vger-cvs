@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: ip6_fib.c,v 1.5 1997-03-17 08:16:47 davem Exp $
+ *	$Id: ip6_fib.c,v 1.6 1997-03-18 18:24:33 davem Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -77,13 +77,10 @@ static __inline__ int addr_match(void *token1, void *token2, int prefixlen)
 	pbi = prefixlen &  0x1f;  /* num of bits in incomplete u32 in prefix */
 
 	if (pdw)
-	{
 		if (memcmp(a1, a2, pdw << 2))
 			return 0;
-	}
 
-	if (pbi)
-	{
+	if (pbi) {
 		__u32 w1, w2;
 		__u32 mask;
 
@@ -136,8 +133,7 @@ static __inline__ int addr_diff(void *token1, void *token2, int addrlen)
 
 	addrlen >>= 2;
 
-	for (i = 0; i < addrlen; i++)
-	{
+	for (i = 0; i < addrlen; i++) {
 		__u32 b1, b2;
 		__u32 xb;
 
@@ -146,15 +142,13 @@ static __inline__ int addr_diff(void *token1, void *token2, int addrlen)
 
 		xb = b1 ^ b2;
 
-		if (xb)
-		{
+		if (xb) {
 			int res = 0;
 			int j=31;
 
 			xb = ntohl(xb);
 
-			while (test_bit(j, &xb) == 0)
-			{
+			while (test_bit(j, &xb) == 0) {
 				res++;
 				j--;
 			}
@@ -175,8 +169,7 @@ static __inline__ struct fib6_node * node_alloc(void)
 {
 	struct fib6_node *fn;
 
-	if ((fn = kmalloc(sizeof(struct fib6_node), GFP_ATOMIC)))
-	{
+	if ((fn = kmalloc(sizeof(struct fib6_node), GFP_ATOMIC))) {
 		memset(fn, 0, sizeof(struct fib6_node));
 		rt6_stats.fib_nodes++;
 	}
@@ -218,14 +211,10 @@ static struct fib6_node * fib6_add_1(struct fib6_node *root, void *addr,
 	fn = root;
 
 	if (plen == 0)
-	{
 		return fn;
-	}
 
-	for (;;)
-	{
-		if (fn == NULL)
-		{
+	for (;;) {
+		if (fn == NULL) {
 			ln = node_alloc();
 
 			if (ln == NULL)
@@ -246,13 +235,10 @@ static struct fib6_node * fib6_add_1(struct fib6_node *root, void *addr,
 
 		key = (struct rt6key *)((u8 *)fn->leaf + offset);
 
-		if (addr_match(&key->addr, addr, fn->fn_bit))
-		{
-			if (plen == fn->fn_bit)
-			{
+		if (addr_match(&key->addr, addr, fn->fn_bit)) {
+			if (plen == fn->fn_bit) {
 				/* clean up an intermediate node */
-				if ((fn->fn_flags & RTN_RTINFO) == 0)
-				{
+				if ((fn->fn_flags & RTN_RTINFO) == 0) {
 					rt6_release(fn->leaf);
 					fn->leaf = NULL;
 				}
@@ -262,12 +248,9 @@ static struct fib6_node * fib6_add_1(struct fib6_node *root, void *addr,
 				return fn;
 			}
 
-			if (plen > fn->fn_bit)
-			{
-				/* walk down on tree */
-
+			if (plen > fn->fn_bit) {
+				/* Walk down on tree. */
 				fn->fn_sernum = sernum;
-
 				dir = addr_bit_set(addr, fn->fn_bit);
 				pn = fn;
 				fn = dir ? fn->right: fn->left;
@@ -295,8 +278,7 @@ static struct fib6_node * fib6_add_1(struct fib6_node *root, void *addr,
 		 *	          /	   \
 		 *	(new leaf node)    (old node)
 		 */
-		if (plen > bit)
-		{
+		if (plen > bit) {
 			in = node_alloc();
 		
 			if (in == NULL)
@@ -321,8 +303,7 @@ static struct fib6_node * fib6_add_1(struct fib6_node *root, void *addr,
 			/* leaf node */
 			ln = node_alloc();
 
-			if (ln == NULL)
-			{
+			if (ln == NULL) {
 				node_free(in);
 				return NULL;
 			}
@@ -340,13 +321,10 @@ static struct fib6_node * fib6_add_1(struct fib6_node *root, void *addr,
 
 			ln->fn_sernum = sernum;
 
-			if (addr_bit_set(addr, bit))
-			{
+			if (addr_bit_set(addr, bit)) {
 				in->right = ln;
 				in->left  = fn;
-			}
-			else
-			{
+			} else {
 				in->left  = ln;
 				in->right = fn;
 			}
@@ -402,14 +380,12 @@ static int fib6_add_rt2node(struct fib6_node *fn, struct rt6_info *rt)
 	rt->rt6i_node = fn;
 	ins = &fn->leaf;
 
-	for (iter = fn->leaf; iter; iter=iter->u.next)
-	{
+	for (iter = fn->leaf; iter; iter=iter->u.next) {
 		/*
 		 *	Search for duplicates
 		 */
 
-		if (iter->rt6i_metric == rt->rt6i_metric)
-		{
+		if (iter->rt6i_metric == rt->rt6i_metric) {
 			/*
 			 *	Same priority level
 			 */
@@ -418,15 +394,11 @@ static int fib6_add_rt2node(struct fib6_node *fn, struct rt6_info *rt)
 			    (iter->rt6i_flowr == rt->rt6i_flowr) &&
 			    (ipv6_addr_cmp(&iter->rt6i_gateway,
 					   &rt->rt6i_gateway) == 0))
-			{
 				return -EEXIST;
-			}
 		}
 
 		if (iter->rt6i_metric > rt->rt6i_metric)
-		{
 			break;
-		}
 
 		ins = &iter->u.next;
 	}
@@ -440,8 +412,7 @@ static int fib6_add_rt2node(struct fib6_node *fn, struct rt6_info *rt)
 	atomic_inc(&rt->rt6i_ref);
 	rt6_stats.fib_rt_entries++;
 
-	if ((fn->fn_flags & RTN_RTINFO) == 0)
-	{
+	if ((fn->fn_flags & RTN_RTINFO) == 0) {
 		rt6_stats.fib_route_nodes++;
 		fn->fn_flags |= RTN_RTINFO;
 	}
@@ -452,8 +423,7 @@ static int fib6_add_rt2node(struct fib6_node *fn, struct rt6_info *rt)
 static __inline__ void fib6_start_gc(struct rt6_info *rt)
 {
 	if ((ip6_fib_timer.expires == 0) &&
-	    (rt->rt6i_flags & (RTF_ADDRCONF | RTF_CACHE)))
-	{
+	    (rt->rt6i_flags & (RTF_ADDRCONF | RTF_CACHE))) {
 		ip6_fib_timer.expires = jiffies + ipv6_config.rt_gc_period;
 		add_timer(&ip6_fib_timer);
 	}
@@ -475,28 +445,24 @@ int fib6_add(struct fib6_node *root, struct rt6_info *rt)
 	fn = fib6_add_1(root, &rt->rt6i_dst.addr, sizeof(struct in6_addr),
 			rt->rt6i_dst.plen, offset, rt);
 
-	if (fn == NULL)
-	{
+	if (fn == NULL) {
 #if RT_DEBUG >= 2
 		printk(KERN_DEBUG "fib6_add: fn == NULL\n");
 #endif
 		goto out;
 	}
 
-	if (rt->rt6i_src.plen)
-	{
+	if (rt->rt6i_src.plen) {
 		struct fib6_node *sn;
 
 #if RT_DEBUG >= 2
 		printk(KERN_DEBUG "fib6_add: src.len > 0\n");
 #endif
 
-		if (fn->subtree == NULL)
-		{
+		if (fn->subtree == NULL) {
 			struct fib6_node *sfn;
 
-			if (fn->leaf == NULL)
-			{
+			if (fn->leaf == NULL) {
 				fn->leaf = rt;
 				atomic_inc(&rt->rt6i_ref);
 			}
@@ -504,9 +470,7 @@ int fib6_add(struct fib6_node *root, struct rt6_info *rt)
 			sfn = node_alloc();
 
 			if (sfn == NULL)
-			{
 				goto out;
-			}
 
 			sfn->parent = fn;
 			sfn->leaf = &ip6_null_entry;
@@ -523,9 +487,7 @@ int fib6_add(struct fib6_node *root, struct rt6_info *rt)
 				offset, rt);
 
 		if (sn == NULL)
-		{
 			goto out;
-		}
 
 		fn = sn;
 	}
@@ -533,10 +495,8 @@ int fib6_add(struct fib6_node *root, struct rt6_info *rt)
 	err = fib6_add_rt2node(fn, rt);
 
 	if (err == 0)
-	{
 		fib6_start_gc(rt);
-	}
-  out:
+out:
 	return err;
 }
 
@@ -562,16 +522,14 @@ static struct fib6_node * fib6_lookup_1(struct fib6_node *root,
 
 	fn = root;
 
-	for (;;)
-	{
+	for (;;) {
 		struct fib6_node *next;
 
 		dir = addr_bit_set(args->addr, fn->fn_bit);
 
 		next = dir ? fn->right : fn->left;
 
-		if (next)
-		{
+		if (next) {
 			fn = next;
 			continue;
 		}
@@ -579,17 +537,14 @@ static struct fib6_node * fib6_lookup_1(struct fib6_node *root,
 		break;
 	}
 
-	while ((fn->fn_flags & RTN_ROOT) == 0)
-	{
-		if (fn->subtree)
-		{
+	while ((fn->fn_flags & RTN_ROOT) == 0) {
+		if (fn->subtree) {
 			struct fib6_node *st;
 			struct lookup_args *narg;
 
 			narg = args + 1;
 
-			if (narg->addr)
-			{
+			if (narg->addr) {
 				st = fib6_lookup_1(fn->subtree, narg);
 
 				if (!(st->fn_flags & RTN_ROOT))
@@ -599,17 +554,14 @@ static struct fib6_node * fib6_lookup_1(struct fib6_node *root,
 			}
 		}
 
-		if (fn->fn_flags & RTN_RTINFO)
-		{
+		if (fn->fn_flags & RTN_RTINFO) {
 			struct rt6key *key;
 
 			key = (struct rt6key *) ((u8 *) fn->leaf +
 						 args->offset);
 
 			if (addr_match(&key->addr, args->addr, key->plen))
-			{
 				return fn;
-			}
 		}
 
 		fn = fn->parent;
@@ -678,14 +630,12 @@ static void fib6_del_2(struct fib6_node *fn)
 
 		child = NULL;
 
-		if (fn->left)
-		{
+		if (fn->left) {
 			children++;
 			child = fn->left;
 		}
 
-		if (fn->right)
-		{
+		if (fn->right) {
 			children++;
 			child = fn->right;
 		}
@@ -694,14 +644,11 @@ static void fib6_del_2(struct fib6_node *fn)
 			break;
 
 		if (fn->subtree)
-		{
 			goto stree_node;
-		}
 
 		pn = fn->parent;
 
-		if ((fn->fn_flags & RTN_ROOT) == 0)
-		{
+		if ((fn->fn_flags & RTN_ROOT) == 0) {
 			if (pn->left == fn)
 				pn->left = child;
 			else
@@ -712,9 +659,7 @@ static void fib6_del_2(struct fib6_node *fn)
 
 			if (fn->leaf)
 				rt6_release(fn->leaf);
-		}
-		else
-		{
+		} else {
 			if (children)
 				break;
 
@@ -728,15 +673,13 @@ static void fib6_del_2(struct fib6_node *fn)
 
 	return;
 
-  stree_node:
+stree_node:
 
 	rt6_release(fn->leaf);
 	rt = fib6_find_prefix(fn);
 
 	if (rt == NULL)
-	{
 		panic("fib6_del_2: inconsistent tree\n");
-	}
 
 	atomic_inc(&rt->rt6i_ref);
 	fn->leaf = rt;
@@ -748,19 +691,16 @@ static struct fib6_node * fib6_del_1(struct rt6_info *rt)
 	
 	fn = rt->rt6i_node;
 
-	if (fn)
-	{
+	if (fn) {
 		struct rt6_info **back;
 		struct rt6_info *lf;
 
 		back = &fn->leaf;
 		
-		for(lf = fn->leaf; lf; lf=lf->u.next)
-		{
-			if (rt == lf)
-			{
+		for(lf = fn->leaf; lf; lf=lf->u.next) {
+			if (rt == lf) {
 				/*
-				 *	delete this entry
+				 *	Delete this entry.
 				 */
 
 				*back = lf->u.next;
@@ -784,9 +724,7 @@ int fib6_del(struct rt6_info *rt)
 		return -ENOENT;
 
 	if (fn->leaf == NULL)
-	{
 		fib6_del_2(fn);
-	}
 
 	return 0;
 }
@@ -804,12 +742,10 @@ void fib6_walk_tree(struct fib6_node *root, f_pnode func, void *arg,
 	fn = root;
 	
 	do {
-		if (!(fn->fn_flags & RTN_TAG))
-		{
+		if (!(fn->fn_flags & RTN_TAG)) {
 			fn->fn_flags |= RTN_TAG;
 			
-			if (fn->left)
-			{
+			if (fn->left) {
 				fn = fn->left;
 				continue;
 			}
@@ -817,8 +753,7 @@ void fib6_walk_tree(struct fib6_node *root, f_pnode func, void *arg,
 
 		fn->fn_flags &= ~RTN_TAG;
 
-		if (fn->right)
-		{
+		if (fn->right) {
 			fn = fn->right;
 			continue;
 		}
@@ -831,19 +766,15 @@ void fib6_walk_tree(struct fib6_node *root, f_pnode func, void *arg,
 			node = fn;
 			fn = fn->parent;
 			
-			if (!(node->fn_flags & RTN_TAG))
-			{
-				if (node->subtree)
-				{
+			if (!(node->fn_flags & RTN_TAG)) {
+				if (node->subtree) {
 					fib6_walk_tree(node->subtree, func,
 						       arg, filter);
 				}
 
 				if (!filter ||
 				    (node->fn_flags & RTN_RTINFO))
-				{
 					(*func)(node, arg);
-				}
 			}
 			
 		} while (!(fn->fn_flags & RTN_TAG));
@@ -863,12 +794,9 @@ static int fib6_gc_node(struct fib6_node *fn, int timeout)
 
 	back = &fn->leaf;
 
-	for (rt = fn->leaf; rt;)
-	{
-		if ((rt->rt6i_flags & RTF_CACHE) && rt->rt6i_use == 0)
-		{
-			if (now - rt->rt6i_tstamp > timeout)
-			{
+	for (rt = fn->leaf; rt;) {
+		if ((rt->rt6i_flags & RTF_CACHE) && rt->rt6i_use == 0) {
+			if (now - rt->rt6i_tstamp > timeout) {
 				struct rt6_info *old;
 
 				old = rt;
@@ -904,14 +832,12 @@ static void fib6_garbage_collect(struct fib6_node *fn, void *p_arg)
 {
 	struct fib6_gc_args * args = (struct fib6_gc_args *) p_arg;
 
-	if (fn->fn_flags & RTN_RTINFO)
-	{
+	if (fn->fn_flags & RTN_RTINFO) {
 		int more;
 
 		more = fib6_gc_node(fn, args->timeout);
 
-		if (fn->leaf)
-		{
+		if (fn->leaf) {
 			args->more += more;
 			return;
 		}
@@ -924,27 +850,22 @@ static void fib6_garbage_collect(struct fib6_node *fn, void *p_arg)
 	 *	tree nodes (with no routing information)
 	 */
 
-	if (!fn->subtree && !(fn->fn_flags & RTN_TL_ROOT))
-	{
+	if (!fn->subtree && !(fn->fn_flags & RTN_TL_ROOT)) {
 		int children = 0;
 		struct fib6_node *chld = NULL;
 
-		if (fn->left)
-		{
+		if (fn->left) {
 			children++;
 			chld = fn->left;
 		}
 			
-		if (fn->right)
-		{
+		if (fn->right) {
 			children++;
 			chld = fn->right;
 		}
 		
-		if ((fn->fn_flags & RTN_ROOT))
-		{
-			if (children == 0)
-			{
+		if ((fn->fn_flags & RTN_ROOT)) {
+			if (children == 0) {
 				struct fib6_node *pn;
 
 				pn = fn->parent;
@@ -955,18 +876,13 @@ static void fib6_garbage_collect(struct fib6_node *fn, void *p_arg)
 			return;
 		}
 
-		if (children <= 1)
-		{
+		if (children <= 1) {
 			struct fib6_node *pn = fn->parent;
 			
 			if (pn->left == fn)
-			{
 				pn->left = chld;
-			}
 			else
-			{
 				pn->right = chld;
-			}
 			
 			if (chld)
 				chld->parent = pn;
@@ -980,16 +896,14 @@ static void fib6_garbage_collect(struct fib6_node *fn, void *p_arg)
 		}
 	}
 
-	if (fn->leaf == NULL)
-	{
+	if (fn->leaf == NULL) {
 		struct rt6_info *nrt;
 		
 		nrt = fib6_find_prefix(fn);
 
 		if (nrt == NULL)
-		{
 			panic("fib6: inconsistent tree\n");
-		}
+
 		atomic_inc(&nrt->rt6i_ref);
 		fn->leaf = nrt;
 	}
@@ -1004,11 +918,10 @@ static void fib6_run_gc(unsigned long dummy)
 
 	fib6_walk_tree(&ip6_routing_table, fib6_garbage_collect, &arg, 0);
 
-	if (arg.more)
-	{
+	if (arg.more) {
 		ip6_fib_timer.expires = jiffies + ipv6_config.rt_gc_period;
 		add_timer(&ip6_fib_timer);
-	}
-	else
+	} else {
 		ip6_fib_timer.expires = 0;
+	}
 }

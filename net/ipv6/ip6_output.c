@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: ip6_output.c,v 1.2 1997-03-17 08:16:50 davem Exp $
+ *	$Id: ip6_output.c,v 1.3 1997-03-18 18:24:37 davem Exp $
  *
  *	Based on linux/net/ipv4/ip_output.c
  *
@@ -45,15 +45,12 @@ static void ipv6_build_mac_hdr(struct sk_buff *skb, struct dst_entry *dst,
 
 	skb->arp = 1;
 	
-	if (dev->hard_header)
-	{
+	if (dev->hard_header) {
 		int mac;
 		
 #if 0
 		if (dst->hh)
-		{
 			hh_copy_header(dst->hh, skb);
-		}
 #endif
 		mac = dev->hard_header(skb, dev, ETH_P_IPV6, NULL, NULL, len);
 
@@ -80,24 +77,19 @@ int ip6_xmit(struct sock *sk, struct sk_buff *skb, struct flowi *fl,
 	hdr = skb->nh.ipv6h;
 
 	if (sk)
-	{
 		np = &sk->net_pinfo.af_inet6;
-	}
 
-	if (np && np->dst)
-	{
+	if (np && np->dst) {
 		/*
 		 *	dst_check returns NULL if route is no longer valid
 		 */
 		dst = dst_check(&dst, np->dst_cookie);
 	}
 
-	if (dst == NULL)
-	{
+	if (dst == NULL) {
 		dst = ip6_route_output(sk, fl);
 
-		if (dst->error)
-		{
+		if (dst->error) {
 			/*
 			 *	NETUNREACH usually
 			 */
@@ -142,9 +134,7 @@ int ip6_xmit(struct sock *sk, struct sk_buff *skb, struct flowi *fl,
 	dst->output(skb);
 
 	if (sk)
-	{
 		ip6_dst_store(sk, dst);
-	}
 	else
 		dst_release(dst);
 
@@ -248,8 +238,7 @@ static int ip6_frag_xmit(struct sock *sk, inet_getfrag_t getfrag,
 	unfrag_len = sizeof(struct ipv6hdr) + sizeof(struct frag_hdr);
 	payl_len = length;
 
-	if (opt)
-	{
+	if (opt) {
 		unfrag_len += opt->opt_nflen;
 		payl_len += opt->opt_flen;
 	}
@@ -277,8 +266,7 @@ static int ip6_frag_xmit(struct sock *sk, inet_getfrag_t getfrag,
 
 	last_len = payl_len - (nfrags * frag_len);
 
-	if (last_len == 0)
-	{
+	if (last_len == 0) {
 		last_len = frag_len;
 		nfrags--;
 	}
@@ -288,9 +276,7 @@ static int ip6_frag_xmit(struct sock *sk, inet_getfrag_t getfrag,
 				       0, flags & MSG_DONTWAIT, &err);
 
 	if (last_skb == NULL)
-	{
 		return err;
-	}
 
 	last_skb->dst = dst_clone(dst);
 	last_skb->dev = dst->dev;
@@ -301,8 +287,7 @@ static int ip6_frag_xmit(struct sock *sk, inet_getfrag_t getfrag,
 	/* 
 	 * build the mac header... 
 	 */
-	if (dst->dev->hard_header_len)
-	{
+	if (dst->dev->hard_header_len) {
 		skb_reserve(last_skb, (dst->dev->hard_header_len + 15) & ~15);
 		ipv6_build_mac_hdr(last_skb, dst, unfrag_len + frag_len);
 	}
@@ -324,8 +309,7 @@ static int ip6_frag_xmit(struct sock *sk, inet_getfrag_t getfrag,
 	ipv6_addr_copy(&hdr->daddr, fl->nl_u.ip6_u.daddr);
 
 #if 0
-	if (opt && opt->srcrt)
-	{
+	if (opt && opt->srcrt) {
 		hdr->nexthdr = ipv6opt_bld_rthdr(last_skb, opt, daddr,
 						 NEXTHDR_FRAGMENT);
 	}
@@ -343,10 +327,8 @@ static int ip6_frag_xmit(struct sock *sk, inet_getfrag_t getfrag,
 	err = getfrag(data, &hdr->saddr, last_skb->tail, nfrags * frag_len,
 		      last_len);
 
-	if (!err)
-	{
-		while (nfrags--)
-		{
+	if (!err) {
+		while (nfrags--) {
 			struct sk_buff *skb;
 			
 			struct frag_hdr *fhdr2;
@@ -355,9 +337,7 @@ static int ip6_frag_xmit(struct sock *sk, inet_getfrag_t getfrag,
 			skb = skb_copy(last_skb, sk->allocation);
 
 			if (skb == NULL)
-			{
 				return -ENOMEM;
-			}
 			
 			fhdr2 = (struct frag_hdr *) (skb->data + fhdr_dist);
 
@@ -373,8 +353,7 @@ static int ip6_frag_xmit(struct sock *sk, inet_getfrag_t getfrag,
 			err = getfrag(data, &hdr->saddr,skb_put(skb, frag_len),
 				      nfrags * frag_len, frag_len);
 
-			if (err)
-			{
+			if (err) {
 				kfree_skb(skb, FREE_WRITE);
 				break;
 			}
@@ -384,8 +363,7 @@ static int ip6_frag_xmit(struct sock *sk, inet_getfrag_t getfrag,
 		}
 	}
 
-	if (err)
-	{
+	if (err) {
 		kfree_skb(last_skb, FREE_WRITE);
 		return -EFAULT;
 	}
@@ -409,8 +387,7 @@ static int ip6_frag_xmit(struct sock *sk, inet_getfrag_t getfrag,
 	 *	ie: not needed for an ethernet.
 	 */
 
-	if (dst->dev->type != ARPHRD_ETHER && last_len != frag_len)
-	{
+	if (dst->dev->type != ARPHRD_ETHER && last_len != frag_len) {
 		skb_pull(last_skb, (unsigned char *)last_skb->nh.ipv6h - 
 			 last_skb->data);
 		ipv6_build_mac_hdr(last_skb, dst, unfrag_len + last_len);
@@ -432,8 +409,7 @@ int ip6_build_xmit(struct sock *sk, inet_getfrag_t getfrag, const void *data,
 	int pktlength;
 	int err = 0;
 	
-	if (opt && opt->srcrt)
-	{
+	if (opt && opt->srcrt) {
 		struct rt0_hdr *rt0 = (struct rt0_hdr *) opt->srcrt;
 		final_dst = fl->nl_u.ip6_u.daddr;
 		fl->nl_u.ip6_u.daddr = rt0->addr;
@@ -442,28 +418,23 @@ int ip6_build_xmit(struct sock *sk, inet_getfrag_t getfrag, const void *data,
 	dst = NULL;
 	
 	if (np->dst)
-	{
 		dst = dst_check(&np->dst, np->dst_cookie);
-	}
 
 	if (dst == NULL)
 		dst = ip6_route_output(sk, fl);
 
-	if (dst->error)
-	{
+	if (dst->error) {
 		ipv6_statistics.Ip6OutNoRoutes++;
 		err = -ENETUNREACH;
 		goto out;
 	}
 
-	if (fl->nl_u.ip6_u.saddr == NULL)
-	{
+	if (fl->nl_u.ip6_u.saddr == NULL) {
 		struct inet6_ifaddr *ifa;
 		
 		ifa = ipv6_get_saddr(dst, fl->nl_u.ip6_u.daddr);
 		
-		if (ifa == NULL)
-		{
+		if (ifa == NULL) {
 #if IP6_DEBUG >= 2
 			printk(KERN_DEBUG "ip6_build_xmit: "
 			       "no availiable source address\n");
@@ -477,21 +448,15 @@ int ip6_build_xmit(struct sock *sk, inet_getfrag_t getfrag, const void *data,
 	pktlength = length;
 
 	if (hlimit < 0)
-	{
 		hlimit = np->hop_limit;
-	}
 
-	if (!sk->ip_hdrincl)
-	{ 
+	if (!sk->ip_hdrincl) {
 		pktlength += sizeof(struct ipv6hdr);
 		if (opt)
-		{
 			pktlength += opt->opt_flen + opt->opt_nflen;
-		}
 	}
 
-	if (pktlength <= dst->pmtu)
-	{
+	if (pktlength <= dst->pmtu) {
 		struct sk_buff *skb;
 		struct ipv6hdr *hdr;
 		struct device *dev;
@@ -500,8 +465,7 @@ int ip6_build_xmit(struct sock *sk, inet_getfrag_t getfrag, const void *data,
 					  dst->dev->hard_header_len, 0,
 					  flags & MSG_DONTWAIT, &err);
 
-		if (skb == NULL)
-		{
+		if (skb == NULL) {
 			ipv6_statistics.Ip6OutDiscards++;
 			goto out;
 		}
@@ -514,8 +478,7 @@ int ip6_build_xmit(struct sock *sk, inet_getfrag_t getfrag, const void *data,
 		skb->when = jiffies;
 		skb->arp = 0;
 
-		if (dev && dev->hard_header_len)
-		{
+		if (dev && dev->hard_header_len) {
 			skb_reserve(skb, (dev->hard_header_len + 15) & ~15);
 			ipv6_build_mac_hdr(skb, dst, pktlength);
 		}
@@ -523,12 +486,10 @@ int ip6_build_xmit(struct sock *sk, inet_getfrag_t getfrag, const void *data,
 		hdr = (struct ipv6hdr *) skb->tail;
 		skb->nh.ipv6h = hdr;
 		
-		if (!sk->ip_hdrincl)
-		{
+		if (!sk->ip_hdrincl) {
 			ip6_bld_1(sk, skb, fl, hlimit, pktlength);
 #if 0
-			if (opt && opt->srcrt)
-			{
+			if (opt && opt->srcrt) {
 				hdr->nexthdr = ipv6opt_bld_rthdr(skb, opt,
 								 final_dst,
 								 fl->proto);
@@ -543,19 +504,14 @@ int ip6_build_xmit(struct sock *sk, inet_getfrag_t getfrag, const void *data,
 			      ((char *) hdr) + (pktlength - length),
 			      0, length);
 		
-		if (!err)
-		{
+		if (!err) {
 			ipv6_statistics.Ip6OutRequests++;
 			dst->output(skb);
-		}
-		else
-		{
+		} else {
 			err = -EFAULT;
 			kfree_skb(skb, FREE_WRITE);
 		}
-	}
-	else
-	{
+	} else {
 		if (sk->ip_hdrincl)
 			return -EMSGSIZE;
 		
@@ -593,8 +549,7 @@ int ip6_forward(struct sk_buff *skb)
 	/*
 	 *	check and decrement ttl
 	 */
-	if (hdr->hop_limit <= 1)
-	{
+	if (hdr->hop_limit <= 1) {
 		icmpv6_send(skb, ICMPV6_TIME_EXCEED, ICMPV6_EXC_HOPLIMIT,
 			    0, skb->dev);
 
@@ -604,8 +559,7 @@ int ip6_forward(struct sk_buff *skb)
 
 	hdr->hop_limit--;
 
-	if (skb->dev == dst->dev && dst->neighbour)
-	{
+	if (skb->dev == dst->dev && dst->neighbour) {
 		struct in6_addr *target = NULL;
 		struct rt6_info *rt;
 		struct nd_neigh *ndn = (struct nd_neigh *) dst->neighbour;
@@ -617,21 +571,16 @@ int ip6_forward(struct sk_buff *skb)
 
 		rt = (struct rt6_info *) dst;
 		if ((rt->rt6i_flags & RTF_GATEWAY))
-		{
 			target = &ndn->ndn_addr;
-		}
 		else
-		{
 			target = &hdr->daddr;
-		}
 
 		ndisc_send_redirect(skb, dst->neighbour, target);
 	}
 	
 	size = sizeof(struct ipv6hdr) + ntohs(hdr->payload_len);
 
-	if (size > dst->pmtu)
-	{
+	if (size > dst->pmtu) {
 		icmpv6_send(skb, ICMPV6_PKT_TOOBIG, 0, dst->pmtu, skb->dev);
 		kfree_skb(skb, FREE_READ);
 		return -EMSGSIZE;
@@ -642,15 +591,13 @@ int ip6_forward(struct sk_buff *skb)
 	/*
 	 *	Rebuild the mac header
 	 */
-	if (skb_headroom(skb) < dst->dev->hard_header_len)
-	{
+	if (skb_headroom(skb) < dst->dev->hard_header_len) {
 		struct sk_buff *buff;
 
 		buff = alloc_skb(dst->dev->hard_header_len + skb->len + 15,
 				 GFP_ATOMIC);
 
-		if (buff == NULL)
-		{
+		if (buff == NULL) {
 			kfree_skb(skb, FREE_WRITE);
 			return -ENOMEM;
 		}
@@ -666,18 +613,14 @@ int ip6_forward(struct sk_buff *skb)
 		buff->nh.ipv6h = (struct ipv6hdr *) buff->h.raw;
 		kfree_skb(skb, FREE_READ);
 		skb = buff;
-	}
-	else
-	{
+	} else {
 		skb_pull(skb, skb->nh.raw - skb->data);
 	}
 
 	ipv6_build_mac_hdr(skb, dst, size);
 
 	if (dst->neighbour)
-	{
 		ndisc_event_send(dst->neighbour, skb);
-	}
 
 	ipv6_statistics.Ip6ForwDatagrams++;
 	dst->output(skb);

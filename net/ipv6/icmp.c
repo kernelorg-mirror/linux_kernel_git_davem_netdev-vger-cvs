@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>
  *
- *	$Id: icmp.c,v 1.7 1997-03-17 08:16:45 davem Exp $
+ *	$Id: icmp.c,v 1.8 1997-03-18 18:24:30 davem Exp $
  *
  *	Based on net/ipv4/icmp.c
  *
@@ -107,8 +107,7 @@ static int icmpv6_getfrag(const void *data, struct in6_addr *saddr,
 	 *	on an echo reply. (those are the rules on RFC 1883)
 	 */
 
-	if (offset)
-	{
+	if (offset) {
 		csum = csum_partial_copy((void *) msg->data +
 					 offset - sizeof(struct icmp6hdr), 
 					 buff, len, msg->csum);
@@ -165,8 +164,7 @@ void icmpv6_send(struct sk_buff *skb, int type, int code, __u32 info,
 	 */
 
 	if (type == ICMPV6_PARAMPROB && 
-	    (info > (skb->tail - ((unsigned char *) hdr))))
-	{
+	    (info > (skb->tail - ((unsigned char *) hdr)))) {
 		printk(KERN_DEBUG "icmpv6_send: bug! pointer > skb\n");
 		return;
 	}
@@ -181,23 +179,18 @@ void icmpv6_send(struct sk_buff *skb, int type, int code, __u32 info,
 	addr_type = ipv6_addr_type(&hdr->daddr);
 
 	if (ipv6_chk_addr(&hdr->daddr))
-	{
 		saddr = &hdr->daddr;
-	}
 
 	/*
 	 *	Dest addr check
 	 */
 
-	if ((addr_type & IPV6_ADDR_MULTICAST || skb->pkt_type != PACKET_HOST))
-	{
+	if ((addr_type & IPV6_ADDR_MULTICAST || skb->pkt_type != PACKET_HOST)) {
 		if (type != ICMPV6_PKT_TOOBIG &&
 		    !(type == ICMPV6_PARAMPROB && 
 		      code == ICMPV6_UNK_OPTION && 
 		      (opt_unrec(skb, info))))
-		{
 			return;
-		}
 
 		saddr = NULL;
 	}
@@ -209,16 +202,13 @@ void icmpv6_send(struct sk_buff *skb, int type, int code, __u32 info,
 	 */
 
 	if (addr_type & IPV6_ADDR_LINKLOCAL)
-	{
 		src_dev = skb->dev;
-	}
 
 	/*
 	 *	Must not send if we know that source is Anycast also.
 	 *	for now we don't know that.
 	 */
-	if ((addr_type == IPV6_ADDR_ANY) || (addr_type & IPV6_ADDR_MULTICAST))
-	{
+	if ((addr_type == IPV6_ADDR_ANY) || (addr_type & IPV6_ADDR_MULTICAST)) {
 		printk(KERN_DEBUG "icmpv6_send: addr_any/mcast source\n");
 		return;
 	}
@@ -248,8 +238,7 @@ void icmpv6_send(struct sk_buff *skb, int type, int code, __u32 info,
 		  576 - sizeof(struct ipv6hdr) - sizeof(struct icmp6hdr)
 		  - optlen);
 
-	if (len < 0)
-	{
+	if (len < 0) {
 		printk(KERN_DEBUG "icmp: len problem\n");
 		return;
 	}
@@ -346,19 +335,24 @@ static void icmpv6_notify(int type, int code, unsigned char *buff, int len,
 	pbuff = (char *) (hdr + 1);
 	len -= sizeof(struct ipv6hdr);
 
-	while (ipv6_ext_hdr(nexthdr)) 
-	{
+	while (ipv6_ext_hdr(nexthdr)) {
 		int hdrlen;
 
 		if (nexthdr == NEXTHDR_NONE)
 			return;
 
 		nexthdr = *pbuff;
-		hdrlen = *(pbuff+1);
 
-		if (((hdrlen + 1) << 3) > len)
+		/* Header length is size in 8-octet units, not
+		 * including the first 8 octets.
+		 */
+		hdrlen = *(pbuff+1);
+		hdrlen = (hdrlen + 1) << 3;
+
+		if (hdrlen > len)
 			return;
 		
+		/* Now this is right. */
 		pbuff += hdrlen;
 		len -= hdrlen;
 	}
@@ -367,16 +361,13 @@ static void icmpv6_notify(int type, int code, unsigned char *buff, int len,
 
 	for (ipprot = (struct inet6_protocol *) inet6_protos[hash]; 
 	     ipprot != NULL; 
-	     ipprot=(struct inet6_protocol *)ipprot->next)
-	{
+	     ipprot=(struct inet6_protocol *)ipprot->next) {
 		if (ipprot->protocol != nexthdr)
 			continue;
 
 		if (ipprot->err_handler) 
-		{
 			ipprot->err_handler(type, code, pbuff, info,
 					    saddr, daddr, ipprot);
-		}
 		return;
 	}
 
@@ -385,16 +376,12 @@ static void icmpv6_notify(int type, int code, unsigned char *buff, int len,
 	sk = raw_v6_htable[hash];
 
 	if (sk == NULL)
-	{
 		return;
-	}
 
 	while((sk = raw_v6_lookup(sk, nexthdr, daddr, saddr))) {
 		rawv6_err(sk, type, code, pbuff, saddr, daddr);
 		sk = sk->next;
 	}
-
-	return;
 }
   
 /*
@@ -410,22 +397,19 @@ int icmpv6_rcv(struct sk_buff *skb, struct device *dev,
 	struct icmp6hdr *hdr = (struct icmp6hdr *) skb->h.raw;
 	int ulen;
 
-	/* perform checksum */
-
-
+	/* Perform checksum. */
 	switch (skb->ip_summed) {	
 	case CHECKSUM_NONE:
 		skb->csum = csum_partial((char *)hdr, len, 0);
 	case CHECKSUM_HW:
 		if (csum_ipv6_magic(saddr, daddr, len, IPPROTO_ICMPV6, 
-				    skb->csum))
-		{
+				    skb->csum)) {
 			printk(KERN_DEBUG "icmpv6 checksum failed\n");
 			goto discard_it;
 		}
 	default:
 		/* CHECKSUM_UNNECESSARY */
-	}
+	};
 
 	/*
 	 *	length of original packet carried in skb
@@ -445,10 +429,8 @@ int icmpv6_rcv(struct sk_buff *skb, struct device *dev,
 	case ICMPV6_PKT_TOOBIG:
 		orig_hdr = (struct ipv6hdr *) (hdr + 1);
 		if (ulen >= sizeof(struct ipv6hdr))
-		{
 			rt6_pmtu_discovery(&orig_hdr->daddr, dev,
 					   ntohl(hdr->icmp6_mtu));
-		}
 
 		/*
 		 *	Drop through to notify
@@ -487,9 +469,7 @@ int icmpv6_rcv(struct sk_buff *skb, struct device *dev,
 		
 		/* informational */
 		if (hdr->icmp6_type & 0x80)
-		{
 			goto discard_it;
-		}
 
 		/* 
 		 * error of unkown type. 
@@ -499,10 +479,9 @@ int icmpv6_rcv(struct sk_buff *skb, struct device *dev,
 		icmpv6_notify(hdr->icmp6_type, hdr->icmp6_code,
 			      (char *) (hdr + 1), ulen,
 			      saddr, daddr, protocol);	
-	}
+	};
 
-  discard_it:
-
+discard_it:
 	kfree_skb(skb, FREE_READ);
 	return 0;
 }
@@ -556,8 +535,7 @@ int icmpv6_err_convert(int type, int code, int *err)
 
 	switch (type) {
 	case ICMPV6_DEST_UNREACH:
-		if (code <= ICMPV6_PORT_UNREACH)
-		{
+		if (code <= ICMPV6_PORT_UNREACH) {
 			*err  = tab_unreach[code].err;
 			fatal = tab_unreach[code].fatal;
 		}

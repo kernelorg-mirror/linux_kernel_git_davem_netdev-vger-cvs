@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: ip6_fw.c,v 1.3 1997-03-17 08:16:48 davem Exp $
+ *	$Id: ip6_fw.c,v 1.4 1997-03-18 18:24:34 davem Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -93,9 +93,7 @@ static __inline__ struct ip6_fw_rule * ip6_fwrule_alloc(void)
 	memset(rl, 0, sizeof(struct ip6_fw_rule));
 
 	if (rl)
-	{
 		rl->flowr.ops = &ip6_fw_ops;
-	}
 
 	return rl;
 }
@@ -137,8 +135,7 @@ static int ip6_fw_accept_trans(struct ip6_fw_rule *rl,
 		{
 			struct tcphdr *th;
 
-			if (len < sizeof(struct tcphdr))
-			{
+			if (len < sizeof(struct tcphdr)) {
 				res = FLOWR_ERROR;
 				goto out;
 			}
@@ -151,8 +148,7 @@ static int ip6_fw_accept_trans(struct ip6_fw_rule *rl,
 		{
 			struct udphdr *uh;
 
-			if (len < sizeof(struct udphdr))
-			{
+			if (len < sizeof(struct udphdr)) {
 				res = FLOWR_ERROR;
 				goto out;
 			}
@@ -171,10 +167,9 @@ static int ip6_fw_accept_trans(struct ip6_fw_rule *rl,
 	{
 		proto = args->fl_u.fl_o.flow->proto;
 
-		if (proto == IPPROTO_ICMPV6)
+		if (proto == IPPROTO_ICMPV6) {
 			goto out;
-		else
-		{
+		} else {
 			sport = args->fl_u.fl_o.flow->uli_u.ports.sport;
 			dport = args->fl_u.fl_o.flow->uli_u.ports.dport;
 		}
@@ -183,8 +178,7 @@ static int ip6_fw_accept_trans(struct ip6_fw_rule *rl,
 
 	if (proto == rl->info.proto &&
 	    port_match(args->fl_u.fl_o.flow->uli_u.ports.sport, sport) &&
-	    port_match(args->fl_u.fl_o.flow->uli_u.ports.dport, dport))
-	{
+	    port_match(args->fl_u.fl_o.flow->uli_u.ports.dport, dport)) {
 		if (rl->policy & IP6_FW_REJECT)
 			res = FLOWR_SELECT;
 		else
@@ -196,9 +190,9 @@ static int ip6_fw_accept_trans(struct ip6_fw_rule *rl,
 		printk(KERN_DEBUG "ip6_fw_accept: unknown arg type\n");
 #endif
 		goto out;
-	}
+	};
 
-  out:
+out:
 	return res;
 }
 
@@ -245,8 +239,7 @@ static struct dst_entry * ip6_fw_dup(struct dst_entry *frule,
 
 	nrt = ip6_rt_copy((struct rt6_info *) rt);
 
-	if (nrt)
-	{
+	if (nrt) {
 		nrt->u.dst.input = frule->input;
 		nrt->u.dst.output = frule->output;
 
@@ -307,25 +300,21 @@ int ip6_fw_msg_add(struct ip6_fw_msg *msg)
 	rtmsg.rtmsg_flags = RTF_NONEXTHOP|RTF_POLICY;
 	rt = ip6_route_add(&rtmsg, &err);
 
-	if (rt == NULL)
-	{
+	if (rt == NULL) {
 		ip6_fwrule_free(rl);
 		return -ENOMEM;
 	}
 
 	rt->u.dst.error = -EPERM;
 
-	if (msg->policy == IP6_FW_ACCEPT)
-	{
+	if (msg->policy == IP6_FW_ACCEPT) {
 		/*
 		 *	Accept rules are never selected
 		 *	(i.e. packets use normal forwarding)
 		 */
 		rt->u.dst.input = ip6_fw_discard;
 		rt->u.dst.output = ip6_fw_discard;
-	}
-	else
-	{
+	} else {
 		rt->u.dst.input = ip6_fw_reject;
 		rt->u.dst.output = ip6_fw_reject;
 	}
@@ -341,12 +330,10 @@ static int ip6_fw_msgrcv(int unit, struct sk_buff *skb)
 {
 	int count = 0;
 
-	while (skb->len)
-	{
+	while (skb->len) {
 		struct ip6_fw_msg *msg;
 
-		if (skb->len < sizeof(struct ip6_fw_msg))
-		{
+		if (skb->len < sizeof(struct ip6_fw_msg)) {
 			count = -EINVAL;
 			break;
 		}
@@ -363,7 +350,7 @@ static int ip6_fw_msgrcv(int unit, struct sk_buff *skb)
 			break;
 		default:
 			return -EINVAL;
-		}
+		};
 	}
 
 	return count;

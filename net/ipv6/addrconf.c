@@ -5,13 +5,14 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: addrconf.c,v 1.14 1997-03-17 08:16:44 davem Exp $
+ *	$Id: addrconf.c,v 1.15 1997-03-18 18:24:23 davem Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
  *      as published by the Free Software Foundation; either version
  *      2 of the License, or (at your option) any later version.
  */
+
 /*
  *	Changes:
  *
@@ -43,8 +44,14 @@
 
 #include <asm/uaccess.h>
 
-#define IP6_DEBUG 2
+/* Set to 3 to get tracing... */
+#define ACONF_DEBUG 2
 
+#if ACONF_DEBUG >= 3
+#define ADBG(x) printk x
+#else
+#define ADBG(x)
+#endif
 
 /*
  *	Configured unicast address list
@@ -77,7 +84,6 @@ static void addrconf_dad_timer(unsigned long data);
 static void addrconf_dad_completed(struct inet6_ifaddr *ifp);
 static void addrconf_rs_timer(unsigned long data);
 
-
 int ipv6_addr_type(struct in6_addr *addr)
 {
 	u32 st;
@@ -89,19 +95,13 @@ int ipv6_addr_type(struct in6_addr *addr)
 	 * 0x4/3
 	 */
 
-	if ((st & __constant_htonl(0xE0000000)) == 
-	    __constant_htonl(0x40000000))
-	{
+	if ((st & __constant_htonl(0xE0000000)) == __constant_htonl(0x40000000))
 		return IPV6_ADDR_UNICAST;
-	}
 
-	if ((st & __constant_htonl(0xFF000000)) == 
-	    __constant_htonl(0xFF000000))
-	{
+	if ((st & __constant_htonl(0xFF000000)) == __constant_htonl(0xFF000000)) {
 		int type = IPV6_ADDR_MULTICAST;
 
-		switch((st & __constant_htonl(0x00FF0000)))
-		{
+		switch((st & __constant_htonl(0x00FF0000))) {
 			case __constant_htonl(0x00010000):
 				type |= IPV6_ADDR_LOOPBACK;
 				break;
@@ -113,36 +113,23 @@ int ipv6_addr_type(struct in6_addr *addr)
 			case __constant_htonl(0x00050000):
 				type |= IPV6_ADDR_SITELOCAL;
 				break;
-		}
+		};
 		return type;
 	}
 	
-	if ((st & __constant_htonl(0xFFC00000)) == 
-	    __constant_htonl(0xFE800000))
-	{
+	if ((st & __constant_htonl(0xFFC00000)) == __constant_htonl(0xFE800000))
 		return (IPV6_ADDR_LINKLOCAL | IPV6_ADDR_UNICAST);
-	}
 
-	if ((st & __constant_htonl(0xFFC00000)) == 
-	    __constant_htonl(0xFEC00000))
-	{
+	if ((st & __constant_htonl(0xFFC00000)) == __constant_htonl(0xFEC00000))
 		return (IPV6_ADDR_SITELOCAL | IPV6_ADDR_UNICAST);
-	}
 
-	if ((addr->s6_addr32[0] | addr->s6_addr32[1]) == 0)
-	{
-		if (addr->s6_addr32[2] == 0)
-		{
+	if ((addr->s6_addr32[0] | addr->s6_addr32[1]) == 0) {
+		if (addr->s6_addr32[2] == 0) {
 			if (addr->in6_u.u6_addr32[3] == 0)
-			{
 				return IPV6_ADDR_ANY;
-			}
 
 			if (addr->s6_addr32[3] == __constant_htonl(0x00000001))
-			{
-				return (IPV6_ADDR_LOOPBACK | 
-					IPV6_ADDR_UNICAST);
-			}
+				return (IPV6_ADDR_LOOPBACK | IPV6_ADDR_UNICAST);
 
 			return (IPV6_ADDR_COMPATv4 | IPV6_ADDR_UNICAST);
 		}
@@ -161,11 +148,10 @@ static struct inet6_dev * ipv6_add_dev(struct device *dev)
 
 	ndev = kmalloc(sizeof(struct inet6_dev), gfp_any());
 
-	if (ndev)
-	{
+	if (ndev) {
 		memset(ndev, 0, sizeof(struct inet6_dev));
-		ndev->dev = dev;
 
+		ndev->dev = dev;
 		hash = ipv6_devindex_hash(dev->ifindex);
 		bptr = &inet6_dev_lst[hash];
 		iter = *bptr;
@@ -183,19 +169,16 @@ void addrconf_forwarding_on(void)
 	struct inet6_dev *idev;
 	int i;
 
-	for (i = 0; i < IN6_ADDR_HSIZE; i++)
-	{
-		for (idev = inet6_dev_lst[i]; idev; idev = idev->next)
-		{
-#if IP6_DEBUG >= 2
+	for (i = 0; i < IN6_ADDR_HSIZE; i++) {
+		for (idev = inet6_dev_lst[i]; idev; idev = idev->next) {
+#if ACONF_DEBUG >= 2
 			printk(KERN_DEBUG "dev %s\n", idev->dev->name);
 #endif
 
-			if (idev->dev->type == ARPHRD_ETHER)
-			{
+			if (idev->dev->type == ARPHRD_ETHER) {
 				struct in6_addr maddr;
 
-#if IP6_DEBUG >= 2
+#if ACONF_DEBUG >= 2
 				printk(KERN_DEBUG "joining all-routers\n");
 #endif
 				idev->router = 1;
@@ -213,12 +196,9 @@ struct inet6_dev * ipv6_get_idev(struct device *dev)
 
 	hash = ipv6_devindex_hash(dev->ifindex);
 
-	for (idev = inet6_dev_lst[hash]; idev; idev = idev->next)
-	{
+	for (idev = inet6_dev_lst[hash]; idev; idev = idev->next) {
 		if (idev->dev == dev)
-		{
 			return idev;
-		}
 	}
 	return NULL;
 }
@@ -231,9 +211,8 @@ struct inet6_ifaddr * ipv6_add_addr(struct inet6_dev *idev,
 
 	ifa = kmalloc(sizeof(struct inet6_ifaddr), gfp_any());
 
-	if (ifa == NULL)
-	{
-		printk(KERN_DEBUG "ipv6_add_addr: malloc failed\n");
+	if (ifa == NULL) {
+		ADBG(("ipv6_add_addr: malloc failed\n"));
 		return NULL;
 	}
 
@@ -244,15 +223,13 @@ struct inet6_ifaddr * ipv6_add_addr(struct inet6_dev *idev,
 	ifa->scope = scope;
 	ifa->idev = idev;
 
-	/* add to list */
-
+	/* Add to list. */
 	hash = ipv6_addr_hash(addr);
 
 	ifa->lst_next = inet6_addr_lst[hash];
 	inet6_addr_lst[hash] = ifa;
 
-
-	/* add to inet6_dev unicast addr list */
+	/* Add to inet6_dev unicast addr list. */
 	ifa->if_next = idev->addr_list;
 	idev->addr_list = ifa;
 
@@ -264,8 +241,7 @@ void ipv6_del_addr(struct inet6_ifaddr *ifp)
 	struct inet6_ifaddr *iter, **back;
 	int hash;
 
-	if (addr_list_lock)
-	{
+	if (addr_list_lock) {
 		ifp->flags |= ADDR_INVALID;
 		return;
 	}
@@ -275,10 +251,8 @@ void ipv6_del_addr(struct inet6_ifaddr *ifp)
 	iter = inet6_addr_lst[hash];
 	back = &inet6_addr_lst[hash];
 
-	for (; iter; iter = iter->lst_next)
-	{
-		if (iter == ifp)
-		{
+	for (; iter; iter = iter->lst_next) {
+		if (iter == ifp) {
 			*back = ifp->lst_next;
 			ifp->lst_next = NULL;
 			break;
@@ -289,10 +263,8 @@ void ipv6_del_addr(struct inet6_ifaddr *ifp)
 	iter = ifp->idev->addr_list;
 	back = &ifp->idev->addr_list;
 
-	for (; iter; iter = iter->if_next)
-	{
-		if (iter == ifp)
-		{
+	for (; iter; iter = iter->if_next) {
+		if (iter == ifp) {
 			*back = ifp->if_next;
 			ifp->if_next = NULL;
 			break;
@@ -311,7 +283,7 @@ void ipv6_del_addr(struct inet6_ifaddr *ifp)
  *		an address of the attached interface 
  *	iii)	don't use deprecated addresses
  *
- *	at the moment i believe only iii) is missing.
+ *	at the moment I believe only iii) is missing.
  */
 struct inet6_ifaddr * ipv6_get_saddr(struct dst_entry *dst,
 				     struct in6_addr *daddr)
@@ -324,20 +296,13 @@ struct inet6_ifaddr * ipv6_get_saddr(struct dst_entry *dst,
 	int i;
 
 	rt = (struct rt6_info *) dst;
-
 	if (rt)
-	{
 		dev = rt->rt6i_dev;
-	}
 	
 	atomic_inc(&addr_list_lock);
 
-	scope = ipv6_addr_type(daddr);
-
-	scope &= IPV6_ADDR_SCOPE_MASK;
-
-	if (rt && (rt->rt6i_flags & RTF_ALLONLINK))
-	{
+	scope = ipv6_addr_scope(daddr);
+	if (rt && (rt->rt6i_flags & RTF_ALLONLINK)) {
 		/*
 		 *	route for the "all destinations on link" rule
 		 *	when no routers are present
@@ -350,34 +315,23 @@ struct inet6_ifaddr * ipv6_get_saddr(struct dst_entry *dst,
 	 *	search dev and walk through dev addresses
 	 */
 
-	if (dev)
-	{
+	if (dev) {
 		struct inet6_dev *idev;
 		int hash;
 
 		if (dev->flags & IFF_LOOPBACK)
-		{
 			scope = IFA_HOST;
-		}
 
 		hash = ipv6_devindex_hash(dev->ifindex);
-		for (idev = inet6_dev_lst[hash]; idev; idev=idev->next)
-		{
-			if (idev->dev == dev)
-			{
-				for (ifp=idev->addr_list; ifp;
-				     ifp=ifp->if_next)
-				{
-					if (ifp->scope == scope)
-					{
+		for (idev = inet6_dev_lst[hash]; idev; idev=idev->next) {
+			if (idev->dev == dev) {
+				for (ifp=idev->addr_list; ifp; ifp=ifp->if_next) {
+					if (ifp->scope == scope) {
 						if (!(ifp->flags & ADDR_STATUS))
-						{
 							goto out;
-						}
+
 						if (!(ifp->flags & ADDR_INVALID))
-						{
 							match = ifp;
-						}
 					}
 				}
 				break;
@@ -386,37 +340,27 @@ struct inet6_ifaddr * ipv6_get_saddr(struct dst_entry *dst,
 	}
 
 	if (scope == IFA_LINK)
-	{
 		goto out;
-	}
 
 	/*
 	 *	dev == NULL or search failed for specified dev
 	 */
 
-	for (i=0; i < IN6_ADDR_HSIZE; i++)
-	{
-		for (ifp=inet6_addr_lst[i]; ifp; ifp=ifp->lst_next)
-		{
-			if (ifp->scope == scope)
-			{
+	for (i=0; i < IN6_ADDR_HSIZE; i++) {
+		for (ifp=inet6_addr_lst[i]; ifp; ifp=ifp->lst_next) {
+			if (ifp->scope == scope) {
 				if (!(ifp->flags & ADDR_STATUS))
-				{
 					goto out;
-				}
+
 				if (!(ifp->flags & ADDR_INVALID))
-				{
 					match = ifp;
-				}
 			}
 		}
 	}
 
-  out:
+out:
 	if (ifp == NULL && match)
-	{
 		ifp = match;
-	}
 	atomic_dec(&addr_list_lock);
 	return ifp;
 }
@@ -429,12 +373,9 @@ struct inet6_ifaddr * ipv6_get_lladdr(struct device *dev)
 
 	hash = ipv6_devindex_hash(dev->ifindex);
 
-	for (idev = inet6_dev_lst[hash]; idev; idev=idev->next)
-	{
-		if (idev->dev == dev)
-		{
-			for (ifp=idev->addr_list; ifp; ifp=ifp->if_next)
-			{
+	for (idev = inet6_dev_lst[hash]; idev; idev=idev->next) {
+		if (idev->dev == dev) {
+			for (ifp=idev->addr_list; ifp; ifp=ifp->if_next) {
 				if (ifp->scope == IFA_LINK)
 					return ifp;
 			}
@@ -458,13 +399,9 @@ struct inet6_ifaddr * ipv6_chk_addr(struct in6_addr *addr)
 	atomic_inc(&addr_list_lock);
 
 	hash = ipv6_addr_hash(addr);
-
-	for(ifp = inet6_addr_lst[hash]; ifp; ifp=ifp->lst_next)
-	{
+	for(ifp = inet6_addr_lst[hash]; ifp; ifp=ifp->lst_next) {
 		if (ipv6_addr_cmp(&ifp->addr, addr) == 0)
-		{
 			break;
-		}
 	}
 
 	atomic_dec(&addr_list_lock);
@@ -482,9 +419,8 @@ void addrconf_prefix_rcv(struct device *dev, u8 *opt, int len)
 
 	pinfo = (struct prefix_info *) opt;
 	
-	if (len < sizeof(struct prefix_info))
-	{
-		printk(KERN_DEBUG "addrconf: prefix option too short\n");
+	if (len < sizeof(struct prefix_info)) {
+		ADBG(("addrconf: prefix option too short\n"));
 		return;
 	}
 	
@@ -495,17 +431,13 @@ void addrconf_prefix_rcv(struct device *dev, u8 *opt, int len)
 	addr_type = ipv6_addr_type(&pinfo->prefix);
 
 	if (addr_type & IPV6_ADDR_LINKLOCAL)
-	{
 		return;
-	}
 
 	valid_lft = ntohl(pinfo->valid);
 	prefered_lft = ntohl(pinfo->prefered);
 
-	if (prefered_lft > valid_lft)
-	{
-		printk(KERN_WARNING
-		       "addrconf: prefix option has invalid lifetime\n");
+	if (prefered_lft > valid_lft) {
+		printk(KERN_WARNING "addrconf: prefix option has invalid lifetime\n");
 		return;
 	}
 
@@ -524,93 +456,66 @@ void addrconf_prefix_rcv(struct device *dev, u8 *opt, int len)
 
 	rt_expires = jiffies + valid_lft * HZ;
 	if (rt_expires < jiffies)
-	{
 		rt_expires = ~0;
-	}
 
 	rt = rt6_lookup(&pinfo->prefix, NULL, dev, RTF_LINKRT);
 
-	if (rt && ((rt->rt6i_flags & (RTF_GATEWAY | RTF_DEFAULT)) == 0))
-	{
-		if (pinfo->onlink == 0 || valid_lft == 0)
-		{
-			/*
-			 *	delete route
-			 */
+	if (rt && ((rt->rt6i_flags & (RTF_GATEWAY | RTF_DEFAULT)) == 0)) {
+		if (pinfo->onlink == 0 || valid_lft == 0) {
 			ip6_del_rt(rt);
 			rt = NULL;
-		}
-		else
-		{
+		} else {
 			rt->rt6i_expires = rt_expires;
 		}
-	}
-	else if (pinfo->onlink && valid_lft)
-	{
+	} else if (pinfo->onlink && valid_lft) {
 		struct in6_rtmsg rtmsg;
 		int err;
 
 		memset(&rtmsg, 0, sizeof(rtmsg));
 		
 		printk(KERN_DEBUG "adding on link route\n");
+
 		ipv6_addr_copy(&rtmsg.rtmsg_dst, &pinfo->prefix);
-
-		rtmsg.rtmsg_dst_len = pinfo->prefix_len;
-		rtmsg.rtmsg_metric = IP6_RT_PRIO_ADDRCONF;
-		
-		rtmsg.rtmsg_ifindex = dev->ifindex;
-
-		rtmsg.rtmsg_flags = RTF_UP | RTF_ADDRCONF;
-		rtmsg.rtmsg_info = rt_expires;
+		rtmsg.rtmsg_dst_len	= pinfo->prefix_len;
+		rtmsg.rtmsg_metric	= IP6_RT_PRIO_ADDRCONF;
+		rtmsg.rtmsg_ifindex	= dev->ifindex;
+		rtmsg.rtmsg_flags	= RTF_UP | RTF_ADDRCONF;
+		rtmsg.rtmsg_info	= rt_expires;
 
 		ip6_route_add(&rtmsg, &err);
 	}
 
-	if (pinfo->autoconf && ipv6_config.autoconf)
-	{
+	if (pinfo->autoconf && ipv6_config.autoconf) {
 		struct inet6_ifaddr * ifp;
 		struct in6_addr addr;
 		int plen;
 
 		plen = pinfo->prefix_len >> 3;
 
-		if (plen + dev->addr_len == sizeof(struct in6_addr))
-		{
+		if (plen + dev->addr_len == sizeof(struct in6_addr)) {
 			memcpy(&addr, &pinfo->prefix, plen);
 			memcpy(addr.s6_addr + plen, dev->dev_addr,
 			       dev->addr_len);
-		}
-		else
-		{
-			printk(KERN_DEBUG
-			       "addrconf: prefix_len invalid\n");
+		} else {
+			ADBG(("addrconf: prefix_len invalid\n"));
 			return;
 		}
 
 		ifp = ipv6_chk_addr(&addr);
 
-		if (ifp == NULL && valid_lft)
-		{
-			/* create */
-
-			struct inet6_dev *in6_dev;
-
-			in6_dev = ipv6_get_idev(dev);
+		if (ifp == NULL && valid_lft) {
+			struct inet6_dev *in6_dev = ipv6_get_idev(dev);
 
 			if (in6_dev == NULL)
-			{
-				printk(KERN_DEBUG
-				       "addrconf: device not configured\n");
-			}
+				ADBG(("addrconf: device not configured\n"));
 			
 			ifp = ipv6_add_addr(in6_dev, &addr,
 					    addr_type & IPV6_ADDR_SCOPE_MASK);
 
-			if (dev->flags & IFF_MULTICAST)
-			{
+			if (dev->flags & IFF_MULTICAST) {
 				struct in6_addr maddr;
 
-				/* join to solicited addr multicast group */
+				/* Join to solicited addr multicast group. */
 				addrconf_addr_solict_mult(&addr, &maddr);
 				ipv6_dev_mc_inc(dev, &maddr);
 			}
@@ -618,17 +523,14 @@ void addrconf_prefix_rcv(struct device *dev, u8 *opt, int len)
 			ifp->prefix_len = pinfo->prefix_len;
 
 			addrconf_dad_start(ifp);
-			
 		}
 
-		if (ifp && valid_lft == 0)
-		{
+		if (ifp && valid_lft == 0) {
 			ipv6_del_addr(ifp);
 			ifp = NULL;
 		}
 
-		if (ifp)
-		{
+		if (ifp) {
 			ifp->valid_lft = valid_lft;
 			ifp->prefered_lft = prefered_lft;
 			ifp->tstamp = jiffies;
@@ -647,35 +549,28 @@ int addrconf_set_dstaddr(void *arg)
 	struct device *dev;
 	int err = -EINVAL;
 
-	if (copy_from_user(&ireq, arg, sizeof(struct in6_ifreq)))
-	{
+	if (copy_from_user(&ireq, arg, sizeof(struct in6_ifreq))) {
 		err = -EFAULT;
 		goto err_exit;
 	}
 
 	dev = dev_get_by_index(ireq.ifr6_ifindex);
 
-	if (dev == NULL)
-	{
+	if (dev == NULL) {
 		err = -ENODEV;
 		goto err_exit;
 	}
 
-	if (dev->type == ARPHRD_SIT)
-	{
+	if (dev->type == ARPHRD_SIT) {
 		struct device *dev;
 		
 		if (!(ipv6_addr_type(&ireq.ifr6_addr) & IPV6_ADDR_COMPATv4))
-		{
 			return -EADDRNOTAVAIL;
-		}
 		
 		dev = sit_add_tunnel(ireq.ifr6_addr.s6_addr32[3]);
 		
 		if (dev == NULL)
-		{
 			err = -ENODEV;
-		}
 		else
 			err = 0;
 	}
@@ -693,59 +588,45 @@ int addrconf_add_ifaddr(void *arg)
 	struct in6_ifreq ireq;
 	struct inet6_ifaddr *ifp;
 	struct device *dev;
-	int addr_type;
-	int err;
+	int scope;
 	
 	if (!suser())
 		return -EPERM;
 	
-	err = copy_from_user(&ireq, arg, sizeof(struct in6_ifreq));
-	if (err)
+	if(copy_from_user(&ireq, arg, sizeof(struct in6_ifreq)))
 		return -EFAULT;
 
-	dev = dev_get_by_index(ireq.ifr6_ifindex);
-
-	if (dev == NULL)
+	if((dev = dev_get_by_index(ireq.ifr6_ifindex)) == NULL)
 		return -EINVAL;
 
 	if ((idev = ipv6_get_idev(dev)) == NULL)
 		return -EINVAL;
 
-	addr_type  = ipv6_addr_type(&ireq.ifr6_addr);
-	addr_type &= IPV6_ADDR_SCOPE_MASK;
-	
-	ifp = ipv6_add_addr(idev, &ireq.ifr6_addr, addr_type);
+	scope = ipv6_addr_scope(&ireq.ifr6_addr);
 
-	if (ifp == NULL)
+	if((ifp = ipv6_add_addr(idev, &ireq.ifr6_addr, scope)) == NULL)
 		return -ENOMEM;
 
 	ifp->prefix_len = 128;
 
-	if (dev->flags & IFF_MULTICAST)
-	{
+	if (dev->flags & IFF_MULTICAST) {
 		struct in6_addr maddr;
 
-		/* join to solicited addr multicast group */
+		/* Join to solicited addr multicast group. */
 		addrconf_addr_solict_mult(&ireq.ifr6_addr, &maddr);
 		ipv6_dev_mc_inc(dev, &maddr);
 	}
-
 
 	ifp->prefix_len = ireq.ifr6_prefixlen;
 	ifp->flags |= ADDR_PERMANENT;
 
 	if (!(dev->flags & (IFF_NOARP|IFF_LOOPBACK)))
-	{
 		addrconf_dad_start(ifp);
-	}
 	else
-	{
 		ip6_rt_addr_add(&ifp->addr, dev);
-	}
 
 	return 0;
 }
-
 
 static void sit_route_add(struct device *dev)
 {
@@ -753,68 +634,65 @@ static void sit_route_add(struct device *dev)
 	struct rt6_info *rt;
 	int err;
 
+	ADBG(("sit_route_add(%s): ", dev->name));
 	memset(&rtmsg, 0, sizeof(rtmsg));
-	rtmsg.rtmsg_type = RTMSG_NEWROUTE;
 
-	rtmsg.rtmsg_metric = IP6_RT_PRIO_ADDRCONF;
+	rtmsg.rtmsg_type			= RTMSG_NEWROUTE;
+	rtmsg.rtmsg_metric			= IP6_RT_PRIO_ADDRCONF;
 
-	if (dev->pa_dstaddr == 0)
-	{
+	if (dev->pa_dstaddr == 0) {
+		ADBG(("pa_dstaddr=0, "));
 		/* prefix length - 96 bytes "::d.d.d.d" */
-		rtmsg.rtmsg_dst_len = 96;
-		rtmsg.rtmsg_flags = RTF_NONEXTHOP|RTF_UP;
-	}
-	else
-	{
-		rtmsg.rtmsg_dst_len = 10;
-		rtmsg.rtmsg_dst.s6_addr32[0] = __constant_htonl(0xfe800000);
-		rtmsg.rtmsg_dst.s6_addr32[3] = dev->pa_dstaddr;
-		rtmsg.rtmsg_gateway.s6_addr32[3] = dev->pa_dstaddr;
-		rtmsg.rtmsg_flags = RTF_UP;
+		rtmsg.rtmsg_dst_len		= 96;
+		rtmsg.rtmsg_flags		= RTF_NONEXTHOP|RTF_UP;
+	} else {
+		ADBG(("pa_dstaddr=%08x, ", dev->pa_dstaddr));
+		rtmsg.rtmsg_dst_len 		= 10;
+		rtmsg.rtmsg_dst.s6_addr32[0]	= __constant_htonl(0xfe800000);
+		rtmsg.rtmsg_dst.s6_addr32[3]	= dev->pa_dstaddr;
+		rtmsg.rtmsg_gateway.s6_addr32[3]= dev->pa_dstaddr;
+		rtmsg.rtmsg_flags		= RTF_UP;
 	}
 
-	rtmsg.rtmsg_ifindex = dev->ifindex; 
-
+	rtmsg.rtmsg_ifindex 			= dev->ifindex; 
+	ADBG(("doing ip6_route_add()\n"));
 	rt = ip6_route_add(&rtmsg, &err);
 	
-	if (err)
-	{
-#if IP6_DEBUG >= 1
-		printk(KERN_DEBUG "sit_route_add: error %d in route_add\n",
-		       err);
+	if (err) {
+#if ACONF_DEBUG >= 1
+		printk(KERN_DEBUG "sit_route_add: error %d in route_add\n", err);
 #endif
 	}
 
-	if (dev->pa_dstaddr)
-	{
+	ADBG(("sit_route_add(cont): "));
+	if (dev->pa_dstaddr) {
 		struct rt6_info *mrt;
 
+		ADBG(("pa_dstaddr != 0, "));
 		rt->rt6i_nexthop = ndisc_get_neigh(dev, &rtmsg.rtmsg_gateway);
-		if (rt->rt6i_nexthop == NULL)
-		{
+		if (rt->rt6i_nexthop == NULL) {
+			ADBG(("can't get neighbour\n"));
 			printk(KERN_DEBUG "sit_route: get_neigh failed\n");
 		}
 
 		/*
-		 *	add multicast route
+		 *	Add multicast route.
 		 */
-
-		ipv6_addr_set(&rtmsg.rtmsg_dst,
-			      __constant_htonl(0xFF000000), 0, 0, 0);
+		ADBG(("add MULT, "));
+		ipv6_addr_set(&rtmsg.rtmsg_dst, __constant_htonl(0xFF000000), 0, 0, 0);
 
 		rtmsg.rtmsg_dst_len = 8;
 		rtmsg.rtmsg_flags = RTF_UP;
 		rtmsg.rtmsg_metric = IP6_RT_PRIO_ADDRCONF;
 
 		memset(&rtmsg.rtmsg_gateway, 0, sizeof(struct in6_addr));
+		ADBG(("doing ip6_route_add()\n"));
 		mrt = ip6_route_add(&rtmsg, &err);
 
 		if (mrt)
-		{
-			mrt->rt6i_nexthop = ndisc_get_neigh(dev,
-							    &rtmsg.rtmsg_dst);
-		}
-
+			mrt->rt6i_nexthop = ndisc_get_neigh(dev, &rtmsg.rtmsg_dst);
+	} else {
+		ADBG(("pa_dstaddr==0\n"));
 	}
 }
 
@@ -827,26 +705,20 @@ static void sit_add_v4_addrs(struct inet6_dev *idev)
 
 	memset(&addr, 0, sizeof(struct in6_addr));
 
-	if (idev->dev->pa_dstaddr)
-	{
+	if (idev->dev->pa_dstaddr) {
 		addr.s6_addr32[0] = __constant_htonl(0xfe800000);
 		scope = IFA_LINK;
-	}
-	else
-	{
+	} else {
 		scope = IPV6_ADDR_COMPATv4;
 	}
 
-        for (dev = dev_base; dev != NULL; dev = dev->next) 
-        {
-		if (dev->family == AF_INET && (dev->flags & IFF_UP))
-		{
+        for (dev = dev_base; dev != NULL; dev = dev->next) {
+		if (dev->family == AF_INET && (dev->flags & IFF_UP)) {
 			int flag = scope;
 			
 			addr.s6_addr32[3] = dev->pa_addr;
 
-			if (dev->flags & IFF_LOOPBACK)
-			{
+			if (dev->flags & IFF_LOOPBACK) {
 				if (idev->dev->pa_dstaddr)
 					continue;
 				
@@ -878,16 +750,14 @@ static void init_loopback(struct device *dev)
 
 	idev = ipv6_add_dev(dev);
 
-	if (idev == NULL)
-	{
+	if (idev == NULL) {
 		printk(KERN_DEBUG "init loopback: add_dev failed\n");
 		return;
 	}
 
 	ifp = ipv6_add_addr(idev, &addr, IFA_HOST);
 
-	if (ifp == NULL)
-	{
+	if (ifp == NULL) {
 		printk(KERN_DEBUG "init_loopback: add_addr failed\n");
 		return;
 	}
@@ -895,11 +765,8 @@ static void init_loopback(struct device *dev)
 	ifp->flags |= ADDR_PERMANENT;
 
 	err = ip6_rt_addr_add(&addr, dev);
-
 	if (err)
-	{
 		printk(KERN_DEBUG "init_loopback: error in route_add\n");
-	}
 }
 
 static void addrconf_eth_config(struct device *dev)
@@ -911,7 +778,7 @@ static void addrconf_eth_config(struct device *dev)
 
 	memset(&addr, 0, sizeof(struct in6_addr));
 
-	/* generate link local address*/
+	/* Generate link local address. */
 	addr.s6_addr[0] = 0xFE;
 	addr.s6_addr[1] = 0x80;
 
@@ -919,34 +786,31 @@ static void addrconf_eth_config(struct device *dev)
 	       dev->dev_addr, dev->addr_len);
 
 	idev = ipv6_add_dev(dev);
-			
 	if (idev == NULL)
 		return;
 	
 	ifp = ipv6_add_addr(idev, &addr, IFA_LINK);
-			
 	if (ifp == NULL)
 		return;
 
 	ifp->flags = ADDR_PERMANENT;
 	ifp->prefix_len = 10;
 
-	/* join to all nodes multicast group */
+	/* Join to all nodes multicast group. */
 	ipv6_addr_all_nodes(&maddr);
 	ipv6_dev_mc_inc(dev, &maddr);
 
-	if (ipv6_config.forwarding)
-	{
+	if (ipv6_config.forwarding) {
 		idev->router = 1;
 		ipv6_addr_all_routers(&maddr);
 		ipv6_dev_mc_inc(dev, &maddr);
 	}
 
-	/* join to solicited addr multicast group */
+	/* Join to solicited addr multicast group. */
 	addrconf_addr_solict_mult(&addr, &maddr);
 	ipv6_dev_mc_inc(dev, &maddr);
 
-	/* start dad */
+	/* Start duplicate address detection. */
 	addrconf_dad_start(ifp);
 }
 
@@ -988,11 +852,11 @@ int addrconf_notify(struct notifier_block *this, unsigned long event,
 			break;
 
 		case ARPHRD_ETHER:
-
 			printk(KERN_DEBUG "Configuring eth interface\n");
 			addrconf_eth_config(dev);
 			break;
-		}
+		};
+
 		rt6_sndmsg(RTMSG_NEWDEVICE, NULL, NULL, NULL, dev, 0, 0, 0, 0);
 		break;
 
@@ -1001,17 +865,15 @@ int addrconf_notify(struct notifier_block *this, unsigned long event,
 		 *	Remove all addresses from this interface
 		 *	and take the interface out of the list.
 		 */
-		if (addrconf_ifdown(dev) == 0)
-		{
+		if (addrconf_ifdown(dev) == 0) {
 #if 0
 			rt6_ifdown(dev);
 #endif
-			rt6_sndmsg(RTMSG_DELDEVICE, NULL, NULL, NULL, dev, 0,
-				   0, 0, 0);
+			rt6_sndmsg(RTMSG_DELDEVICE, NULL, NULL, NULL, dev, 0, 0, 0, 0);
 		}
 
 		break;
-	}
+	};
 	
 	return NOTIFY_OK;
 }
@@ -1028,18 +890,15 @@ static int addrconf_ifdown(struct device *dev)
 	hash = ipv6_devindex_hash(dev->ifindex);
 	bidev = &inet6_dev_lst[hash];
 
-	for (idev = inet6_dev_lst[hash]; idev; idev = idev->next)
-	{
-		if (idev->dev == dev)
-		{
+	for (idev = inet6_dev_lst[hash]; idev; idev = idev->next) {
+		if (idev->dev == dev) {
 			*bidev = idev->next;
 			break;
 		}
 		bidev = &idev->next;
 	}
 
-	if (idev == NULL)
-	{
+	if (idev == NULL) {
 		printk(KERN_DEBUG "addrconf_ifdown: device not found\n");
 		end_bh_atomic();
 		return -ENODEV;
@@ -1053,14 +912,11 @@ static int addrconf_ifdown(struct device *dev)
 	 *	clean addr_list
 	 */
 
-	for (i=0; i<16; i++)
-	{
+	for (i=0; i<16; i++) {
 		bifa = &inet6_addr_lst[i];
 
-		for (ifa=inet6_addr_lst[i]; ifa; )
-		{
-			if (ifa->idev == idev)
-			{
+		for (ifa=inet6_addr_lst[i]; ifa; ) {
+			if (ifa->idev == idev) {
 				*bifa = ifa->lst_next;
 				del_timer(&ifa->timer);
 				kfree(ifa);
@@ -1086,8 +942,7 @@ static void addrconf_rs_timer(unsigned long data)
 	if (ipv6_config.forwarding)
 		return;
 
-	if (ifp->idev->if_flags & IF_RA_RCVD)
-	{
+	if (ifp->idev->if_flags & IF_RA_RCVD) {
 		/*
 		 *	Announcement received after solicitation
 		 *	was sent
@@ -1095,8 +950,7 @@ static void addrconf_rs_timer(unsigned long data)
 		return;
 	}
 
-	if (ifp->probes++ <= ipv6_config.rtr_solicits)
-	{
+	if (ifp->probes++ <= ipv6_config.rtr_solicits) {
 		struct in6_addr all_routers;
 
 		ipv6_addr_set(&all_routers,
@@ -1105,19 +959,16 @@ static void addrconf_rs_timer(unsigned long data)
 
 		ndisc_send_rs(ifp->idev->dev, &ifp->addr,
 			      &all_routers);
-	
 		
 		ifp->timer.function = addrconf_rs_timer;
 		ifp->timer.expires = (jiffies + 
 				      ipv6_config.rtr_solicit_interval);
 		add_timer(&ifp->timer);
-	}
-	else
-	{
+	} else {
 		struct in6_rtmsg rtmsg;
 		int err;
 
-#if IP6_DEBUG >= 2
+#if ACONF_DEBUG >= 2
 		printk(KERN_DEBUG "%s: no IPv6 routers present\n",
 		       ifp->idev->dev->name);
 #endif
@@ -1145,8 +996,7 @@ static void addrconf_dad_start(struct inet6_ifaddr *ifp)
 
 	dev = ifp->idev->dev;
 
-	if (dev->flags & IFF_MULTICAST)
-	{
+	if (dev->flags & IFF_MULTICAST) {
 		struct in6_rtmsg rtmsg;
 		struct rt6_info *mrt;
 		int err;
@@ -1164,18 +1014,12 @@ static void addrconf_dad_start(struct inet6_ifaddr *ifp)
 		mrt = ip6_route_add(&rtmsg, &err);
 
 		if (err)
-		{
 			printk(KERN_DEBUG "dad_start: mcast route add failed\n");
-		}
 		else
-		{
-			mrt->rt6i_nexthop = ndisc_get_neigh(dev,
-							    &rtmsg.rtmsg_dst);
-		}
+			mrt->rt6i_nexthop = ndisc_get_neigh(dev, &rtmsg.rtmsg_dst);
 	}
 
-	if (rand_seed)
-	{
+	if (rand_seed) {
 		rand_seed = 0;
 		nd_rand_seed = ifp->addr.s6_addr32[3];
 	}
@@ -1194,7 +1038,6 @@ static void addrconf_dad_start(struct inet6_ifaddr *ifp)
 	add_timer(&ifp->timer);
 }
 
-
 static void addrconf_dad_timer(unsigned long data)
 {
 	struct inet6_ifaddr *ifp;
@@ -1203,8 +1046,7 @@ static void addrconf_dad_timer(unsigned long data)
 
 	ifp = (struct inet6_ifaddr *) data;
 
-	if (ifp->probes == 0)
-	{
+	if (ifp->probes == 0) {
 		/*
 		 * DAD was successful
 		 */
@@ -1233,8 +1075,7 @@ static void addrconf_dad_completed(struct inet6_ifaddr *ifp)
 
 	dev = ifp->idev->dev;
 
-	if (ipv6_addr_type(&ifp->addr) & IPV6_ADDR_LINKLOCAL)
-	{
+	if (ipv6_addr_type(&ifp->addr) & IPV6_ADDR_LINKLOCAL) {
 		struct in6_rtmsg rtmsg;
 		struct in6_addr all_routers;
 
@@ -1256,12 +1097,9 @@ static void addrconf_dad_completed(struct inet6_ifaddr *ifp)
 		ip6_route_add(&rtmsg, &err);
 		
 		if (err)
-		{
 			printk(KERN_DEBUG "dad_complete: error in route_add\n");
-		}
 
-		if (ipv6_config.forwarding == 0)
-		{
+		if (ipv6_config.forwarding == 0) {
 			ipv6_addr_set(&all_routers,
 				      __constant_htonl(0xff020000U), 0, 0,
 				      __constant_htonl(0x2U));
@@ -1299,12 +1137,10 @@ static int iface_proc_info(char *buffer, char **start, off_t offset,
 	int len = 0;
 
 	for (i=0; i < IN6_ADDR_HSIZE; i++)
-		for (ifp=inet6_addr_lst[i]; ifp; ifp=ifp->lst_next)
-		{
+		for (ifp=inet6_addr_lst[i]; ifp; ifp=ifp->lst_next) {
 			int j;
 
-			for (j=0; j<16; j++)
-			{
+			for (j=0; j<16; j++) {
 				sprintf(buffer + len, "%02x",
 					ifp->addr.s6_addr[j]);
 				len += 2;
@@ -1347,29 +1183,23 @@ void addrconf_verify(unsigned long foo)
 	unsigned long now = jiffies;
 	int i;
 
-	for (i=0; i < IN6_ADDR_HSIZE; i++)
-	{
-		for (ifp=inet6_addr_lst[i]; ifp;)
-		{
-			if (!(ifp->flags & ADDR_PERMANENT))
-			{
+	for (i=0; i < IN6_ADDR_HSIZE; i++) {
+		for (ifp=inet6_addr_lst[i]; ifp;) {
+			if (!(ifp->flags & ADDR_PERMANENT)) {
 				struct inet6_ifaddr *bp;
 				unsigned long age;
 
 				age = (now - ifp->tstamp) / HZ;
 
 				if (age > ifp->prefered_lft)
-				{
 					ifp->flags |= ADDR_DEPRECATED;
-				}
 
 				bp = ifp;
 				ifp=ifp->lst_next;
 				
 				if (age > bp->valid_lft)
-				{
 					ipv6_del_addr(bp);
-				}
+
 				continue;
 			}
 			ifp=ifp->lst_next;
@@ -1438,10 +1268,8 @@ void addrconf_cleanup(void)
 	 *	clean dev list.
 	 */
 
-	for (i=0; i < IN6_ADDR_HSIZE; i++)
-	{
-		for (idev = inet6_dev_lst[i]; idev; )
-		{
+	for (i=0; i < IN6_ADDR_HSIZE; i++) {
+		for (idev = inet6_dev_lst[i]; idev; ) {
 			struct inet6_dev *back;
 
 			back = idev;
@@ -1454,10 +1282,8 @@ void addrconf_cleanup(void)
 	 *	clean addr_list
 	 */
 
-	for (i=0; i < IN6_ADDR_HSIZE; i++)
-	{
-		for (ifa=inet6_addr_lst[i]; ifa; )
-		{
+	for (i=0; i < IN6_ADDR_HSIZE; i++) {
+		for (ifa=inet6_addr_lst[i]; ifa; ) {
 			struct inet6_ifaddr *bifa;
 
 			bifa = ifa;

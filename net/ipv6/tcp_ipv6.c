@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: tcp_ipv6.c,v 1.14 1997-03-16 03:26:04 davem Exp $
+ *	$Id: tcp_ipv6.c,v 1.15 1997-03-18 18:24:56 davem Exp $
  *
  *	Based on: 
  *	linux/net/ipv4/tcp.c
@@ -241,13 +241,10 @@ static __u32 tcp_v6_init_sequence(struct sock *sk, struct sk_buff *skb)
 	__u32 si;
 	__u32 di;
 
-	if (skb->protocol == __constant_htons(ETH_P_IPV6))
-	{
+	if (skb->protocol == __constant_htons(ETH_P_IPV6)) {
 		si = skb->nh.ipv6h->saddr.s6_addr32[3];
 		di = skb->nh.ipv6h->daddr.s6_addr32[3];
-	}
-	else
-	{
+	} else {
 		si = skb->nh.iph->saddr;
 		di = skb->nh.iph->daddr;
 	}
@@ -299,9 +296,7 @@ static int tcp_v6_connect(struct sock *sk, struct sockaddr *uaddr,
 	addr_type = ipv6_addr_type(&usin->sin6_addr);
 
 	if(addr_type & IPV6_ADDR_MULTICAST)
-	{
 		return -ENETUNREACH;
-	}
 
 	/*
 	 *	connect to self not allowed
@@ -309,9 +304,7 @@ static int tcp_v6_connect(struct sock *sk, struct sockaddr *uaddr,
 
 	if (ipv6_addr_cmp(&usin->sin6_addr, &np->saddr) == 0 &&
 	    usin->sin6_port == sk->dummy_th.source)
-	{
 		return (-EINVAL);
-	}
 
 	memcpy(&np->daddr, &usin->sin6_addr, sizeof(struct in6_addr));
 
@@ -319,8 +312,7 @@ static int tcp_v6_connect(struct sock *sk, struct sockaddr *uaddr,
 	 *	TCP over IPv4
 	 */
 
-	if (addr_type == IPV6_ADDR_MAPPED)
-	{
+	if (addr_type == IPV6_ADDR_MAPPED) {
 		struct sockaddr_in sin;
 		int err;
 
@@ -335,8 +327,7 @@ static int tcp_v6_connect(struct sock *sk, struct sockaddr *uaddr,
 
 		err = tcp_v4_connect(sk, (struct sockaddr *)&sin, sizeof(sin));
 
-		if (err)
-		{
+		if (err) {
 			sk->tp_pinfo.af_tcp.af_specific = &ipv6_specific;
 			sk->backlog_rcv = tcp_v6_backlog_rcv;
 		}
@@ -345,9 +336,7 @@ static int tcp_v6_connect(struct sock *sk, struct sockaddr *uaddr,
 	}
 
 	if (!ipv6_addr_any(&np->rcv_saddr))
-	{
 		saddr = &np->rcv_saddr;
-	}
 
 	fl.proto = IPPROTO_TCP;
 	fl.nl_u.ip6_u.daddr = &np->daddr;
@@ -358,8 +347,7 @@ static int tcp_v6_connect(struct sock *sk, struct sockaddr *uaddr,
 
 	dst = ip6_route_output(sk, &fl);
 	
-	if (dst->error)
-	{
+	if (dst->error) {
 		dst_release(dst);
 		return dst->error;
 	}
@@ -368,14 +356,11 @@ static int tcp_v6_connect(struct sock *sk, struct sockaddr *uaddr,
 
 	np->oif = dst->dev;
 	
-	if (saddr == NULL)
-	{
+	if (saddr == NULL) {
 		ifa = ipv6_get_saddr(dst, &np->daddr);
 	
 		if (ifa == NULL)
-		{
 			return -ENETUNREACH;
-		}
 		
 		saddr = &ifa->addr;
 
@@ -383,7 +368,6 @@ static int tcp_v6_connect(struct sock *sk, struct sockaddr *uaddr,
 		ipv6_addr_copy(&np->rcv_saddr, saddr);
 		ipv6_addr_copy(&np->saddr, saddr);
 	}
-
 
 	/*
 	 *	Init variables
@@ -411,9 +395,8 @@ static int tcp_v6_connect(struct sock *sk, struct sockaddr *uaddr,
 	buff = sock_wmalloc(sk, MAX_SYN_SIZE, 0, GFP_KERNEL);	
 
 	if (buff == NULL) 
-	{
 		return(-ENOMEM);
-	}
+
 	lock_sock(sk);
 
 	tcp_v6_build_header(sk, buff);
@@ -536,20 +519,16 @@ void tcp_v6_err(int type, int code, unsigned char *header, __u32 info,
 	sk = tcp_v6_lookup(saddr, th->source, daddr, th->dest);
 
 	if (sk == NULL)
-	{
 		return;
-	}
 
 	np = &sk->net_pinfo.af_inet6;
 
-	if (type == ICMPV6_PKT_TOOBIG)
-	{
+	if (type == ICMPV6_PKT_TOOBIG) {
 		/* icmp should have updated the destination cache entry */
 
 		dst_check(&np->dst, np->dst_cookie);
 
-		if (np->dst == NULL)
-		{
+		if (np->dst == NULL) {
 			struct flowi fl;
 			struct dst_entry *dst;
 			
@@ -566,9 +545,7 @@ void tcp_v6_err(int type, int code, unsigned char *header, __u32 info,
 		}
 
 		if (np->dst->error)
-		{
 			sk->err_soft = np->dst->error;
-		}
 		else
 			sk->mtu = np->dst->pmtu;
 
@@ -577,18 +554,17 @@ void tcp_v6_err(int type, int code, unsigned char *header, __u32 info,
 
 	opening = (sk->state == TCP_SYN_SENT || sk->state == TCP_SYN_RECV);
 	
-	if (icmpv6_err_convert(type, code, &err) || opening)
-	{
+	if (icmpv6_err_convert(type, code, &err) || opening) {
 		sk->err = err;
-		if (opening)
-		{
+
+		if (opening) {
 			tcp_statistics.TcpAttemptFails++;
 			tcp_set_state(sk,TCP_CLOSE);
 			sk->error_report(sk);
 		}
-	}
-	else
+	} else {
 		sk->err_soft = err;
+	}
 }
 
 
@@ -605,9 +581,7 @@ static void tcp_v6_send_synack(struct sock *sk, struct open_request *req)
 	skb = sock_wmalloc(sk, MAX_SYN_SIZE, 1, GFP_ATOMIC);
 	
 	if (skb == NULL)
-	{
 		return;
-	}
 
 	fl.proto = IPPROTO_TCP;
 	fl.nl_u.ip6_u.daddr = &af_req->rmt_addr;
@@ -618,8 +592,7 @@ static void tcp_v6_send_synack(struct sock *sk, struct open_request *req)
 
 	dst = ip6_route_output(sk, &fl);
 
-	if (dst->error)
-	{
+	if (dst->error) {
 		kfree_skb(skb, FREE_WRITE);
 		dst_release(dst);
 		return;
@@ -683,23 +656,19 @@ static int tcp_v6_conn_request(struct sock *sk, struct sk_buff *skb, void *ptr,
 	struct open_request *req;
 	
 	/* If the socket is dead, don't accept the connection.	*/
-	if (sk->dead)
-	{
+	if (sk->dead) {
 		SOCK_DEBUG(sk, "Reset on %p: Connect on dead socket.\n", sk);
 		tcp_statistics.TcpAttemptFails++;
 		return -ENOTCONN;
 	}
 
 	if (skb->protocol == __constant_htons(ETH_P_IP))
-	{
 		return tcp_v4_conn_request(sk, skb, ptr, isn);
-	}
 
 	/*
 	 *	There are no SYN attacks on IPv6, yet...
 	 */
-	if (sk->ack_backlog >= sk->max_ack_backlog)
-	{
+	if (sk->ack_backlog >= sk->max_ack_backlog) {
 		printk(KERN_DEBUG "droping syn ack:%d max:%d\n",
 		       sk->ack_backlog, sk->max_ack_backlog);
 		tcp_statistics.TcpAttemptFails++;
@@ -708,8 +677,7 @@ static int tcp_v6_conn_request(struct sock *sk, struct sk_buff *skb, void *ptr,
 
 	af_req = kmalloc(sizeof(struct tcp_v6_open_req), GFP_ATOMIC);
 
-	if (af_req == NULL)
-	{
+	if (af_req == NULL) {
 		tcp_statistics.TcpAttemptFails++;
 		goto exit;		
 	}
@@ -726,9 +694,7 @@ static int tcp_v6_conn_request(struct sock *sk, struct sk_buff *skb, void *ptr,
 	req->mss = tcp_parse_options(skb->h.th);
 
 	if (!req->mss)
-	{
 		req->mss = 536;
-	}
 
 	req->rmt_port = skb->h.th->source;
 
@@ -750,7 +716,7 @@ static int tcp_v6_conn_request(struct sock *sk, struct sk_buff *skb, void *ptr,
 
 	sk->data_ready(sk, 0);
 
-  exit:
+exit:
 	kfree_skb(skb, FREE_READ);
 	return 0;
 }
@@ -776,8 +742,7 @@ static struct sock * tcp_v6_syn_recv_sock(struct sock *sk, struct sk_buff *skb,
 	struct tcp_opt *newtp;
 	struct sock *newsk;
 
-	if (skb->protocol == __constant_htons(ETH_P_IP))
-	{
+	if (skb->protocol == __constant_htons(ETH_P_IP)) {
 		/*
 		 *	v6 mapped
 		 */
@@ -805,9 +770,7 @@ static struct sock * tcp_v6_syn_recv_sock(struct sock *sk, struct sk_buff *skb,
 
 	newsk = sk_alloc(GFP_ATOMIC);
 	if (newsk == NULL)
-	{
 		return NULL;
-	}
 
 	memcpy(newsk, sk, sizeof(*newsk));
 
@@ -971,12 +934,9 @@ static void tcp_v6_send_reset(struct in6_addr *saddr, struct in6_addr *daddr,
 	t1->doff = sizeof(*t1)/4;
 	t1->rst = 1;
   
-	if(th->ack)
-	{
+	if(th->ack) {
 	  	t1->seq = th->ack_seq;
-	}
-	else
-	{
+	} else {
 		t1->ack = 1;
 	  	if(!th->syn)
 			t1->ack_seq = th->seq;
@@ -1014,9 +974,7 @@ struct sock *tcp_v6_check_req(struct sock *sk, struct sk_buff *skb)
 	req = tp->syn_wait_queue;
 
 	if (!req)
-	{
 		return sk;
-	}
 
 	do {
 		struct tcp_v6_open_req *af_req;
@@ -1025,12 +983,10 @@ struct sock *tcp_v6_check_req(struct sock *sk, struct sk_buff *skb)
 
 		if (!ipv6_addr_cmp(&af_req->rmt_addr, &skb->nh.ipv6h->saddr) &&
 		    !ipv6_addr_cmp(&af_req->loc_addr, &skb->nh.ipv6h->daddr) &&
-		    req->rmt_port == skb->h.th->source)
-		{
+		    req->rmt_port == skb->h.th->source) {
 			u32 flg;
 
-			if (req->sk)
-			{
+			if (req->sk) {
 				printk(KERN_DEBUG "BUG: syn_recv:"
 				       "socket exists\n");
 				break;
@@ -1045,8 +1001,7 @@ struct sock *tcp_v6_check_req(struct sock *sk, struct sk_buff *skb)
 			flg &= __constant_htonl(0x002f0000);
 
 			if ((flg == __constant_htonl(0x00020000)) &&
-			    (!after(skb->seq, req->rcv_isn)))
-			{
+			    (!after(skb->seq, req->rcv_isn))) {
 				/*
 				 *	retransmited syn
 				 *	FIXME: must send an ack
@@ -1060,9 +1015,7 @@ struct sock *tcp_v6_check_req(struct sock *sk, struct sk_buff *skb)
 			tcp_dec_slow_timer(TCP_SLT_SYNACK);
 
 			if (sk == NULL)
-			{
 				return NULL;
-			}
 
 			skb_set_owner_r(skb, sk);
 			req->expires = 0UL;
@@ -1095,8 +1048,7 @@ int tcp_v6_rcv(struct sk_buff *skb, struct device *dev,
 
 	sk = skb->sk;
 
-	if (!redo)
-	{
+	if (!redo) {
 		if (skb->pkt_type != PACKET_HOST)
 			goto discard_it;
 
@@ -1110,26 +1062,23 @@ int tcp_v6_rcv(struct sk_buff *skb, struct device *dev,
 		 *	Try to use the device checksum if provided.
 		 */
 
-		switch (skb->ip_summed)
-		{
-			case CHECKSUM_NONE:
-				skb->csum = csum_partial((char *)th, len, 0);
-			case CHECKSUM_HW:
-				if (tcp_v6_check(th,len,saddr,daddr,skb->csum))
-				{
-					printk(KERN_DEBUG "tcp csum failed\n");
-					goto discard_it;
-				}
-			default:
-				/* CHECKSUM_UNNECESSARY */
-		}
+		switch (skb->ip_summed) {
+		case CHECKSUM_NONE:
+			skb->csum = csum_partial((char *)th, len, 0);
+		case CHECKSUM_HW:
+			if (tcp_v6_check(th,len,saddr,daddr,skb->csum)) {
+				printk(KERN_DEBUG "tcp csum failed\n");
+				goto discard_it;
+			}
+		default:
+			/* CHECKSUM_UNNECESSARY */
+		};
 
 		tcp_statistics.TcpInSegs++;
 
 		sk = __tcp_v6_lookup(th, saddr, th->source, daddr, th->dest);
 
-		if (!sk)
-		{
+		if (!sk) {
 			printk(KERN_DEBUG "socket not found\n");
 			goto no_tcp_socket;
 		}
@@ -1147,8 +1096,7 @@ int tcp_v6_rcv(struct sk_buff *skb, struct device *dev,
 	 * We may need to add it to the backlog here.
 	 */
 
-	if (sk->users)
-	{
+	if (sk->users) {
 		__skb_queue_tail(&sk->back_log, skb);
 		return(0);
 	}
@@ -1157,45 +1105,38 @@ int tcp_v6_rcv(struct sk_buff *skb, struct device *dev,
 	 *	Signal NDISC that the connection is making
 	 *	"forward progress"
 	 */
-	if (sk->state != TCP_LISTEN)
-	{
+	if (sk->state != TCP_LISTEN) {
 		struct ipv6_pinfo *np = &sk->net_pinfo.af_inet6;
 		struct tcp_opt *tp=&(sk->tp_pinfo.af_tcp);
 
 		if (after(skb->seq, tp->rcv_nxt) ||
-		    after(skb->ack_seq, tp->snd_una))
-		{
+		    after(skb->ack_seq, tp->snd_una)) {
 			if (np->dst)
 				ndisc_validate(np->dst->neighbour);
 		}
 	}
 
-	if (!sk->prot)
-	{
+	if (!sk->prot) {
 		printk(KERN_DEBUG "tcp_rcv: sk->prot == NULL\n");
 		return(0);
 	}
 
 	skb_set_owner_r(skb, sk);
 
-	if (sk->state == TCP_ESTABLISHED)
-	{
+	if (sk->state == TCP_ESTABLISHED) {
 		if (tcp_rcv_established(sk, skb, th, len))
 			goto no_tcp_socket;
 		return 0;
 	}
 
-	if (sk->state == TCP_LISTEN)
-	{
+	if (sk->state == TCP_LISTEN) {
 		/*
 		 *	find possible connection requests
 		 */
 		sk = tcp_v6_check_req(sk, skb);
 
 		if (sk == NULL)
-		{
 			goto discard_it;
-		}
 	}
 
 	if (tcp_rcv_state_process(sk, skb, th, opt, len) == 0)
@@ -1226,12 +1167,9 @@ static int tcp_v6_rebuild_header(struct sock *sk, struct sk_buff *skb)
 	struct ipv6_pinfo *np = &sk->net_pinfo.af_inet6;
 
 	if (np->dst)
-	{
 		dst_check(&np->dst, np->dst_cookie);
-	}
 
-	if (np->dst == NULL)
-	{
+	if (np->dst == NULL) {
 		struct flowi fl;
 		struct dst_entry *dst;
 
@@ -1246,8 +1184,7 @@ static int tcp_v6_rebuild_header(struct sock *sk, struct sk_buff *skb)
 		ip6_dst_store(sk, dst);
 	}
 
-	if (np->dst->error)
-	{
+	if (np->dst->error) {
 		/*
 		 *	lost route to destination
 		 */
@@ -1413,9 +1350,7 @@ static int tcp_v6_destroy_sock(struct sock *sk)
 	tcp_clear_xmit_timers(sk);
 
 	if (sk->keepopen)
-	{
 		tcp_dec_slow_timer(TCP_SLT_KEEPALIVE);
-	}
 
 	/*
 	 *	Cleanup up the write buffer.
@@ -1440,9 +1375,7 @@ static int tcp_v6_destroy_sock(struct sock *sk)
 	 */
 
 	if (np->dst)
-	{
 		dst_release(np->dst);
-	}
 
 	return 0;
 }

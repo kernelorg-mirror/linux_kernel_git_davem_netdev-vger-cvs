@@ -6,7 +6,7 @@
  *	Pedro Roque		<roque@di.fc.ul.pt>
  *	Ian P. Morris		<I.P.Morris@soton.ac.uk>
  *
- *	$Id: ip6_input.c,v 1.3 1997-03-17 08:16:49 davem Exp $
+ *	$Id: ip6_input.c,v 1.4 1997-03-18 18:24:35 davem Exp $
  *
  *	Based in linux/net/ipv4/ip_input.c
  *
@@ -119,7 +119,7 @@ static int ip6_dstopt_unknown(struct sk_buff *skb, struct ipv6_tlvtype *hdr)
 		if (!(ipv6_addr_type(daddr) & IPV6_ADDR_MULTICAST))
 			icmpv6_send(skb, ICMPV6_PARAMPROB,
 				    ICMPV6_UNK_OPTION, pos, skb->dev);
-	}
+	};
 	
 	kfree_skb(skb, FREE_READ);
 	return 0;
@@ -132,8 +132,7 @@ static int ip6_parse_tlv(struct tlvtype_proc *procs, struct sk_buff *skb,
 	struct ipv6_tlvtype *hdr;
 	struct tlvtype_proc *curr;
 
-	while ((hdr=(struct ipv6_tlvtype *)skb->h.raw) != lastopt)
-	{
+	while ((hdr=(struct ipv6_tlvtype *)skb->h.raw) != lastopt) {
 		switch (hdr->type & 0x3F) {		
 		case 0: /* TLV encoded Pad1 */
 			skb->h.raw++;
@@ -144,17 +143,14 @@ static int ip6_parse_tlv(struct tlvtype_proc *procs, struct sk_buff *skb,
 			break;
 
 		default: /* Other TLV code so scan list */
-			for (curr=procs; curr->type != 255; curr++)
-			{
-				if (curr->type == (hdr->type & 0x3F))
-				{
+			for (curr=procs; curr->type != 255; curr++) {
+				if (curr->type == (hdr->type & 0x3F)) {
 					curr->func(skb, dev, nhptr, opt);
 					skb->h.raw += hdr->len+2;
 					break;
 				}
 			}
-			if (curr->type==255)
-			{
+			if (curr->type==255) {
 				if (ip6_dstopt_unknown(skb, hdr) == 0)
 					return 0;
 			}
@@ -173,9 +169,7 @@ static int ipv6_dest_opt(struct sk_buff **skb_ptr, struct device *dev,
 
 	if (ip6_parse_tlv(tlvprocdestopt_lst, skb, dev, nhptr, opt,
 			  skb->h.raw+hdr->hdrlen))
-	{
 		res = hdr->nexthdr;
-	}
 
 	return res;
 }
@@ -194,23 +188,19 @@ int ipv6_rcv(struct sk_buff *skb, struct device *dev, struct packet_type *pt)
 	hdr = skb->nh.ipv6h;
 
 	if (skb->len < sizeof(struct ipv6hdr) || hdr->version != 6)
-	{
 		goto err;
-	}
 
 	pkt_len = ntohs(hdr->payload_len);
 
 	if (pkt_len + sizeof(struct ipv6hdr) > skb->len)
-	{
 		goto err;
-	}
 
 	skb_trim(skb, pkt_len + sizeof(struct ipv6hdr));
 
 	ip6_route_input(skb);
 	
 	return 0;
-  err:
+err:
 	ipv6_statistics.Ip6InHdrErrors++;
 	kfree_skb(skb, FREE_READ);
 	return 0;
@@ -261,19 +251,16 @@ static struct sock * ipv6_raw_deliver(struct sk_buff *skb,
 
 	sk = raw_v6_lookup(sk, nexthdr, daddr, saddr);
 
-	if (sk)
-	{
+	if (sk) {
 		sk2 = sk;
 
-		while ((sk2 = raw_v6_lookup(sk2->next, nexthdr, daddr, saddr)))
-		{
+		while ((sk2 = raw_v6_lookup(sk2->next, nexthdr, daddr, saddr))) {
 			struct sk_buff *buff;
 
 			if (nexthdr == IPPROTO_ICMPV6 &&
 			    icmpv6_filter(sk2, skb))
-			{
 				continue;
-			}
+
 			buff = skb_clone(skb, GFP_ATOMIC);
 			buff->sk = sk2;
 			rawv6_rcv(buff, skb->dev, saddr, daddr, opt, len);
@@ -281,9 +268,7 @@ static struct sock * ipv6_raw_deliver(struct sk_buff *skb,
 	}
 
 	if (sk && nexthdr == IPPROTO_ICMPV6 && icmpv6_filter(sk, skb))
-	{
 		sk = NULL;
-	}   
 
 	return sk;
 }
@@ -318,14 +303,11 @@ int ip6_input(struct sk_buff *skb)
 	 *	check for extension headers
 	 */
 
-  st_loop:
+st_loop:
 
-	for (hdrt=hdrproc_lst; hdrt->type != NEXTHDR_MAX; hdrt++)
-	{
-		if (hdrt->type == nexthdr)
-		{
-			if ((nexthdr = hdrt->func(&skb, skb->dev, nhptr, opt)))
-			{
+	for (hdrt=hdrproc_lst; hdrt->type != NEXTHDR_MAX; hdrt++) {
+		if (hdrt->type == nexthdr) {
+			if ((nexthdr = hdrt->func(&skb, skb->dev, nhptr, opt))) {
 				nhptr = skb->h.raw;
 				hdr = skb->nh.ipv6h;
 				goto st_loop;
@@ -341,8 +323,7 @@ int ip6_input(struct sk_buff *skb)
 	hash = nexthdr & (MAX_INET_PROTOS - 1);
 	for (ipprot = (struct inet6_protocol *) inet6_protos[hash]; 
 	     ipprot != NULL; 
-	     ipprot = (struct inet6_protocol *) ipprot->next)
-	{
+	     ipprot = (struct inet6_protocol *) ipprot->next) {
 		struct sk_buff *buff = skb;
 		
 		if (ipprot->protocol != nexthdr)
@@ -357,8 +338,7 @@ int ip6_input(struct sk_buff *skb)
 		found = 1;
 	}
 	
-	if (raw_sk)
-	{
+	if (raw_sk) {
 		skb->sk = raw_sk;
 		rawv6_rcv(skb, skb->dev, &hdr->saddr, &hdr->daddr, opt, len);
 		found = 1;
@@ -368,8 +348,7 @@ int ip6_input(struct sk_buff *skb)
 	 *	not found: send ICMP parameter problem back
 	 */
 	
-	if (!found)
-	{
+	if (!found) {
 		unsigned long offset;
 #if IP6_DEBUG >= 2
 		printk(KERN_DEBUG "proto not found %d\n", nexthdr);
@@ -391,30 +370,23 @@ int ip6_mc_input(struct sk_buff *skb)
 
 	hdr = skb->nh.ipv6h;
 	if (ipv6_chk_mcast_addr(skb->dev, &hdr->daddr))
-	{
 		deliver = 1;
-	}
 
 #if 0
-	if (ipv6_config.multicast_route)
-	{
+	if (ipv6_config.multicast_route) {
 		int addr_type;
 
 		addr_type = ipv6_addr_type(&hdr->daddr);
 
-		if (!(addr_type & (IPV6_ADDR_LOOPBACK | IPV6_ADDR_LINKLOCAL)))
-		{
+		if (!(addr_type & (IPV6_ADDR_LOOPBACK | IPV6_ADDR_LINKLOCAL))) {
 			struct sk_buff *skb2;
 			struct dst_entry *dst;
 
 			dst = skb->dst;
 			
-			if (deliver)
-			{
+			if (deliver) {
 				skb2 = skb_clone(skb, GFP_ATOMIC);
-			}
-			else
-			{
+			} else {
 				discard = 0;
 				skb2 = skb;
 			}
@@ -424,8 +396,7 @@ int ip6_mc_input(struct sk_buff *skb)
 	}
 #endif
 
-	if (deliver)
-	{
+	if (deliver) {
 		discard = 0;
 		ip6_input(skb);
 	}
