@@ -83,7 +83,7 @@ extern __inline__ unsigned long ffz(unsigned long word)
  * on Linus's ALPHA routines, which are pretty portable BTW.
  */
 
-extern __inline__ int find_next_zero_bit(void *addr, int size, int offset)
+extern __inline__ unsigned long find_next_zero_bit(void *addr, unsigned long size, unsigned long offset)
 {
 	unsigned long *p = ((unsigned long *) addr) + (offset >> 5);
 	unsigned long result = offset & ~31UL;
@@ -93,8 +93,7 @@ extern __inline__ int find_next_zero_bit(void *addr, int size, int offset)
 		return size;
 	size -= result;
 	offset &= 31UL;
-	if (offset) 
-	{
+	if (offset) {
 		tmp = *(p++);
 		tmp |= ~0UL >> (32-offset);
 		if (size < 32)
@@ -104,8 +103,7 @@ extern __inline__ int find_next_zero_bit(void *addr, int size, int offset)
 		size -= 32;
 		result += 32;
 	}
-	while (size & ~31UL) 
-	{
+	while (size & ~31UL) {
 		if (~(tmp = *(p++)))
 			goto found_middle;
 		result += 32;
