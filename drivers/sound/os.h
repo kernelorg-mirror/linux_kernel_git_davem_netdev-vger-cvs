@@ -7,15 +7,12 @@
 #undef NO_INLINE_ASM
 #define SHORT_BANNERS
 #define MANUAL_PNP
-#undef DO_TIMINGS
+#undef  DO_TIMINGS
 
 #ifdef MODULE
 #define __NO_VERSION__
 #include <linux/module.h>
 #include <linux/version.h>
-#ifdef MODVERSIONS
-#include <linux/modversions.h>
-#endif
 #endif
 #if LINUX_VERSION_CODE > 131328
 #define LINUX21X
