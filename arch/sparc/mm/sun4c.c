@@ -651,15 +651,19 @@ sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 	printk("Mapping the boot PROM\n");
 #endif
 	min_prom_segmap = 254;
-	for(addr=prom_begin; addr < prom_end; addr += SUN4C_PGDIR_SIZE) {
+	for(addr=KADB_DEBUGGER_BEGVM; addr < prom_end; addr += SUN4C_PGDIR_SIZE) {
 		if(get_segmap(addr) == invalid_segment)
 			continue;
 		phys_seg = get_segmap(addr);
 		if(phys_seg < min_prom_segmap) min_prom_segmap = phys_seg;
 		phys_seg_map[phys_seg] = PSEG_RSV;
-		/* Make the prom pages unaccessible from userland. */
-		for(vaddr=addr; vaddr < (addr+SUN4C_PGDIR_SIZE); vaddr+=PAGE_SIZE)
-			put_pte(vaddr, (get_pte(vaddr) | PTE_P));
+		/* Make the prom pages unaccessible from userland.  However, we
+		 * don't touch debugger segmaps/ptes.
+		 */
+		if((addr>=LINUX_OPPROM_BEGVM) && (addr<LINUX_OPPROM_ENDVM))
+			for(vaddr=addr; vaddr < (addr+SUN4C_PGDIR_SIZE); vaddr+=PAGE_SIZE)
+				put_pte(vaddr, (get_pte(vaddr) | PTE_P));
+
 		/* Map this segment in every context */
 		for(i=0; i<num_contexts; i++)
 			(*romvec->pv_setctxt)(i, (char *) addr, phys_seg);
