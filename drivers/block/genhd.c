@@ -37,31 +37,20 @@
  */
 #include <asm/unaligned.h>
 
-/* No need to optimize these macros since they are called only when reading
- * the partition table. This occurs only at each disk change. */
-#define SWAP16(x)  (other_endian ? (((__u16)(x) & 0xFF) << 8) \
-				 | (((__u16)(x) & 0xFF00) >> 8) \
-				 : (__u16)(x))
-#define SWAP32(x)  (other_endian ? (((__u32)(x) & 0xFF) << 24) \
-				 | (((__u32)(x) & 0xFF00) << 8) \
-				 | (((__u32)(x) & 0xFF0000) >> 8) \
-				 | (((__u32)(x) & 0xFF000000) >> 24) \
-				 : (__u32)(x))
-
 #define SYS_IND(p)	(get_unaligned(&p->sys_ind))
-#define NR_SECTS(p)	({ __typeof__(p->nr_sects) __a = \
-				get_unaligned(&p->nr_sects); \
-				SWAP32(__a); \
+#define NR_SECTS(p)	({ __typeof__(p->nr_sects) __a =	\
+				get_unaligned(&p->nr_sects);	\
+				le32_to_cpu(__a); \
 			})
-#define START_SECT(p)	({ __typeof__(p->start_sect) __a = \
-				get_unaligned(&p->start_sect); \
-				SWAP32(__a); \
+
+#define START_SECT(p)	({ __typeof__(p->start_sect) __a =	\
+				get_unaligned(&p->start_sect);	\
+				le32_to_cpu(__a); \
 			})
 
 struct gendisk *gendisk_head = NULL;
 
 static int current_minor = 0;
-static int other_endian = 0;
 extern int *blk_size[];
 extern void rd_load(void);
 extern void initrd_load(void);
@@ -133,7 +122,6 @@ static inline int is_extended_partition(struct partition *p)
  */
 
 #define MSDOS_LABEL_MAGIC		0xAA55
-#define MSDOS_LABEL_MAGIC_SWAPPED	0x55AA
 
 static void extended_partition(struct gendisk *hd, kdev_t dev)
 {
@@ -158,7 +146,7 @@ static void extended_partition(struct gendisk *hd, kdev_t dev)
 	   */
 		bh->b_state = 0;
 
-		if (*(unsigned short *) (bh->b_data+510) != SWAP16(MSDOS_LABEL_MAGIC))
+		if (le16_to_cpu(*(unsigned short *) (bh->b_data+510)) != MSDOS_LABEL_MAGIC)
 			goto done;
 
 		p = (struct partition *) (0x1BE + bh->b_data);
@@ -283,13 +271,10 @@ read_mbr:
 #ifdef CONFIG_BLK_DEV_IDE
 check_table:
 #endif
-	if ((*(unsigned short *) (0x1fe + data) != MSDOS_LABEL_MAGIC) &&
-	    (*(unsigned short *) (0x1fe + data) != MSDOS_LABEL_MAGIC_SWAPPED)) {
+	if (le16_to_cpu(*(unsigned short *) (0x1fe + data)) != MSDOS_LABEL_MAGIC) {
 		brelse(bh);
 		return 0;
 	}
-	other_endian = 
-	    (*(unsigned short *) (0x1fe + data) == MSDOS_LABEL_MAGIC_SWAPPED);
 	p = (struct partition *) (0x1be + data);
 
 #ifdef CONFIG_BLK_DEV_IDE
@@ -298,7 +283,7 @@ check_table:
 		 * Look for various forms of IDE disk geometry translation
 		 */
 		extern int ide_xlate_1024(kdev_t, int, const char *);
-		unsigned int sig = *(unsigned short *)(data + 2);
+		unsigned int sig = le16_to_cpu(*(unsigned short *)(data + 2));
 		if (SYS_IND(p) == EZD_PARTITION) {
 			/*
 			 * The remainder of the disk must be accessed using
@@ -328,12 +313,10 @@ check_table:
 				brelse(bh);
 				goto read_mbr;	/* start over with new MBR */
 			}
-		} else if (sig <= 0x1ae && *(unsigned short *)(data + sig) == 0x55AA
-			 && (1 & *(unsigned char *)(data + sig + 2)) ) 
-		{
-			/*
-			 * DM6 signature in MBR, courtesy of OnTrack
-			 */
+		} else if (sig <= 0x1ae &&
+			   le16_to_cpu(*(unsigned short *)(data + sig)) == 0x55AA &&
+			   (1 & *(unsigned char *)(data + sig + 2))) {
+			/* DM6 signature in MBR, courtesy of OnTrack */
 			(void) ide_xlate_1024 (dev, 0, " [DM6:MBR]");
 		} else if (SYS_IND(p) == DM6_AUX1PARTITION || SYS_IND(p) == DM6_AUX3PARTITION) {
 			/*
@@ -396,7 +379,7 @@ check_table:
 	/*
 	 *  Check for old-style Disk Manager partition table
 	 */
-	if (*(unsigned short *) (data+0xfc) == SWAP16(MSDOS_LABEL_MAGIC)) {
+	if (le16_to_cpu(*(unsigned short *) (data+0xfc)) == MSDOS_LABEL_MAGIC) {
 		p = (struct partition *) (0x1be + data);
 		for (i = 4 ; i < 16 ; i++, current_minor++) {
 			p--;
@@ -517,7 +500,6 @@ static int sun_partition(struct gendisk *hd, kdev_t dev, unsigned long first_sec
 	struct sun_partition *p;
 	unsigned long spc;
 #define SUN_LABEL_MAGIC          0xDABE
-#define SUN_LABEL_MAGIC_SWAPPED  0xBEDA
 
 	if(!(bh = bread(dev, 0, 1024))) {
 		printk("Dev %s: unable to read partition table\n",
@@ -526,13 +508,12 @@ static int sun_partition(struct gendisk *hd, kdev_t dev, unsigned long first_sec
 	}
 	label = (struct sun_disklabel *) bh->b_data;
 	p = label->partitions;
-	if (label->magic != SUN_LABEL_MAGIC && label->magic != SUN_LABEL_MAGIC_SWAPPED) {
+	if (be16_to_cpu(label->magic) != SUN_LABEL_MAGIC) {
 		printk("Dev %s Sun disklabel: bad magic %04x\n",
-		       kdevname(dev), label->magic);
+		       kdevname(dev), be16_to_cpu(label->magic));
 		brelse(bh);
 		return 0;
 	}
-	other_endian = (label->magic == SUN_LABEL_MAGIC_SWAPPED);
 	/* Look at the checksum */
 	ush = ((unsigned short *) (label+1)) - 1;
 	for(csum = 0; ush >= ((unsigned short *) label);)
@@ -544,15 +525,15 @@ static int sun_partition(struct gendisk *hd, kdev_t dev, unsigned long first_sec
 		return 0;
 	}
 	/* All Sun disks have 8 partition entries */
-	spc = SWAP16(label->ntrks) * SWAP16(label->nsect);
+	spc = be16_to_cpu(label->ntrks) * be16_to_cpu(label->nsect);
 	for(i=0; i < 8; i++, p++) {
 		unsigned long st_sector;
 
 		/* We register all partitions, even if zero size, so that
 		 * the minor numbers end up ok as per SunOS interpretation.
 		 */
-		st_sector = first_sector + SWAP32(p->start_cylinder) * spc;
-		add_partition(hd, current_minor, st_sector, SWAP32(p->num_sectors));
+		st_sector = first_sector + be32_to_cpu(p->start_cylinder) * spc;
+		add_partition(hd, current_minor, st_sector, be32_to_cpu(p->num_sectors));
 		current_minor++;
 	}
 	printk("\n");
