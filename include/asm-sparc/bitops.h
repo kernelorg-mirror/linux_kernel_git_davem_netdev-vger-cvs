@@ -1,4 +1,4 @@
-/* $Id: bitops.h,v 1.28 1996-05-27 17:36:15 ecd Exp $
+/* $Id: bitops.h,v 1.29 1996-06-01 19:41:57 miguel Exp $
  * bitops.h: Bit string operations on the Sparc.
  *
  * Copyright 1995, David S. Miller (davem@caip.rutgers.edu).
@@ -9,26 +9,29 @@
 
 #include <linux/kernel.h>
 
-#ifdef __KERNEL__
+#ifndef __KERNEL__
+#define __SMPVOL
+#else /* __KERNEL__ */
 #include <asm/system.h>
 
 #ifdef __SMP__
 
-#define SMPVOL volatile
+#define __SMPVOL volatile
 
 #else
 
-#define SMPVOL
+#define __SMPVOL
 
 #endif
 
+#define SMPVOL __SMPVOL
 /* Set bit 'nr' in 32-bit quantity at address 'addr' where bit '0'
  * is in the highest of the four bytes and bit '31' is the high bit
  * within the first byte. Sparc is BIG-Endian. Unless noted otherwise
  * all bit-ops return 0 if bit was previously clear and != 0 otherwise.
  */
 
-extern __inline__ unsigned long set_bit(unsigned long nr, SMPVOL void *addr)
+extern __inline__ unsigned long set_bit(unsigned long nr, __SMPVOL void *addr)
 {
 	int mask;
 	unsigned long *ADDR = (unsigned long *) addr;
@@ -55,7 +58,7 @@ extern __inline__ unsigned long set_bit(unsigned long nr, SMPVOL void *addr)
 	return (unsigned long) ADDR;
 }
 
-extern __inline__ unsigned long clear_bit(unsigned long nr, SMPVOL void *addr)
+extern __inline__ unsigned long clear_bit(unsigned long nr, __SMPVOL void *addr)
 {
 	int mask;
 	unsigned long *ADDR = (unsigned long *) addr;
@@ -82,7 +85,7 @@ extern __inline__ unsigned long clear_bit(unsigned long nr, SMPVOL void *addr)
 	return (unsigned long) ADDR;
 }
 
-extern __inline__ unsigned long change_bit(unsigned long nr, SMPVOL void *addr)
+extern __inline__ unsigned long change_bit(unsigned long nr, __SMPVOL void *addr)
 {
 	int mask;
 	unsigned long *ADDR = (unsigned long *) addr;
@@ -111,7 +114,7 @@ extern __inline__ unsigned long change_bit(unsigned long nr, SMPVOL void *addr)
 #endif /* __KERNEL__ */
 
 /* The following routine need not be atomic. */
-extern __inline__ unsigned long test_bit(int nr, const SMPVOL void *addr)
+extern __inline__ unsigned long test_bit(int nr, const __SMPVOL void *addr)
 {
 	return ((1UL << (nr & 31)) & (((const unsigned int *) addr)[nr >> 5])) != 0;
 }
