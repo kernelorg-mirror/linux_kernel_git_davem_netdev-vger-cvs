@@ -1,4 +1,4 @@
-/* $Id: ultra.S,v 1.45 2000-07-14 04:49:53 davem Exp $
+/* $Id: ultra.S,v 1.46 2000-08-05 13:30:33 davem Exp $
  * ultra.S: Don't expand these all over the place...
  *
  * Copyright (C) 1997, 2000 David S. Miller (davem@redhat.com)
@@ -207,8 +207,8 @@ iflush2:sub		%o1, 0x20, %g3
 	ba,a,pt		%xcc, 3b
 
 	.align		64
-	.globl		flush_dcache_page
-flush_dcache_page:
+	.globl		__flush_dcache_page
+__flush_dcache_page:
 	sub		%o0, %g4, %o0
 	clr		%o1
 	srlx		%o0, 11, %o0

@@ -459,12 +459,13 @@ void __init kmem_cache_sizes_init(void)
 	} while (sizes->cs_size);
 }
 
-void __init kmem_cpucache_init(void)
+int __init kmem_cpucache_init(void)
 {
 #ifdef CONFIG_SMP
 	g_cpucache_up = 1;
 	enable_all_cpucaches();
 #endif
+	return 0;
 }
 
 __initcall(kmem_cpucache_init);

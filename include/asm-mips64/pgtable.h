@@ -357,7 +357,7 @@ extern inline void pgd_clear(pgd_t *pgdp)
  * is simple.
  * called on a highmem page.
  */
-#define page_address(page)	((void *) ((page)->virtual))
+#define page_address(page)	((page)->virtual)
 #ifndef CONFIG_DISCONTIGMEM
 #define pte_pagenr(x)		((unsigned long)((pte_val(x) >> PAGE_SHIFT)))
 #else

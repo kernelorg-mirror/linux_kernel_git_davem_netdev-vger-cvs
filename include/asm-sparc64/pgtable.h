@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.127 2000-07-27 01:05:16 davem Exp $
+/* $Id: pgtable.h,v 1.128 2000-08-05 13:30:34 davem Exp $
  * pgtable.h: SpitFire page table operations.
  *
  * Copyright 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -206,7 +206,7 @@ extern inline pte_t pte_modify(pte_t orig_pte, pgprot_t new_prot)
 #define pte_mkold(pte)		(__pte(((pte_val(pte)<<1UL)>>1UL) & ~_PAGE_ACCESSED))
 
 /* Permanent address of a page. */
-#define __page_address(page)	((void *) ((page)->virtual))
+#define __page_address(page)	((page)->virtual)
 #define page_address(page)	({ __page_address(page); })
 
 #define pte_page(x) (mem_map+pte_pagenr(x))

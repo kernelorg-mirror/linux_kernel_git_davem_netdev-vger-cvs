@@ -416,7 +416,7 @@ romfs_readpage(struct file *file, struct page * page)
 		memset(buf, 0, PAGE_SIZE);
 		SetPageError(page);
 	}
-	flush_dcache_page(page_address(page));
+	flush_dcache_page(page);
 
 	UnlockPage(page);
 

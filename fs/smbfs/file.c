@@ -72,7 +72,7 @@ smb_readpage_sync(struct dentry *dentry, struct page *page)
 	} while (count);
 
 	memset(buffer, 0, count);
-	flush_dcache_page(page_address(page));
+	flush_dcache_page(page);
 	SetPageUptodate(page);
 	result = 0;
 

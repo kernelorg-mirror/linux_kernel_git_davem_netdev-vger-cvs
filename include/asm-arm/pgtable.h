@@ -97,7 +97,7 @@ extern void __handle_bad_pmd_kernel(pmd_t *pmd);
 /*
  * Permanent address of a page. We never have highmem, so this is trivial.
  */
-#define page_address(page)	((void *) ((page)->virtual))
+#define page_address(page)	((page)->virtual)
 #define pages_to_mb(x)		((x) >> (20 - PAGE_SHIFT))
 #define pte_page(x)		(mem_map + pte_pagenr(x))
 

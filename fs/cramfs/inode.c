@@ -334,7 +334,7 @@ static int cramfs_readpage(struct file *file, struct page * page)
 				 compr_len);
 	}
 	memset(page_address(page) + bytes_filled, 0, PAGE_CACHE_SIZE - bytes_filled);
-	flush_dcache_page(page_address(page));
+	flush_dcache_page(page);
 	SetPageUptodate(page);
 	UnlockPage(page);
 	return 0;

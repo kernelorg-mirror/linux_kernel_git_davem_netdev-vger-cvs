@@ -66,7 +66,7 @@ static int ramfs_readpage(struct file *file, struct page * page)
 {
 	if (!Page_Uptodate(page)) {
 		memset(page_address(page), 0, PAGE_CACHE_SIZE);
-		flush_dcache_page(page_address(page));
+		flush_dcache_page(page);
 		SetPageUptodate(page);
 	}
 	UnlockPage(page);
@@ -90,7 +90,7 @@ static int ramfs_prepare_write(struct file *file, struct page *page, unsigned of
 	addr = (void *) kmap(page);
 	if (!Page_Uptodate(page)) {
 		memset(addr, 0, PAGE_CACHE_SIZE);
-		flush_dcache_page(addr);
+		flush_dcache_page(page);
 		SetPageUptodate(page);
 	}
 	SetPageDirty(page);
