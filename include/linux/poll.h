@@ -70,7 +70,7 @@ static inline
 int get_fd_set(unsigned long nr, unsigned long *ufdset, unsigned long *fdset)
 {
 	/* round up nr to nearest "unsigned long" */
-	nr = ((nr | (8*sizeof(unsigned long)-1)) + 1) / 8;
+	nr = (nr + 8*sizeof(long) - 1) / (8*sizeof(long)) * sizeof(long);
 	if (ufdset) {
 		int error;
 		error = verify_area(VERIFY_WRITE, ufdset, nr);
@@ -86,7 +86,7 @@ static inline
 void set_fd_set(unsigned long nr, unsigned long *ufdset, unsigned long *fdset)
 {
 	if (ufdset) {
-		nr = ((nr | (8*sizeof(unsigned long)-1)) + 1) / 8;
+		nr = (nr + 8*sizeof(long) - 1) / (8*sizeof(long)) * sizeof(long);
 		__copy_to_user(ufdset, fdset, nr);
 	}
 }
@@ -94,7 +94,7 @@ void set_fd_set(unsigned long nr, unsigned long *ufdset, unsigned long *fdset)
 static inline
 void zero_fd_set(unsigned long nr, unsigned long *fdset)
 {
-	nr = ((nr | (8*sizeof(unsigned long)-1)) + 1) / 8;
+	nr = (nr + 8*sizeof(long) - 1) / (8*sizeof(long)) * sizeof(long);
 	memset(fdset, 0, nr);
 }
 
