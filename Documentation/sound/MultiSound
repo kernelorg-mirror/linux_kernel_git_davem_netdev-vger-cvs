@@ -468,8 +468,6 @@ X * You should have received a copy of the GNU General Public License
 X * along with this program; if not, write to the Free Software
 X * Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
 X *
-X * $Id: MultiSound,v 1.5 1999-01-02 16:37:12 davem Exp $
-X *
 X ********************************************************************/
 X
 #include <stdio.h>
@@ -575,8 +573,6 @@ X *
 X * You should have received a copy of the GNU General Public License
 X * along with this program; if not, write to the Free Software
 X * Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
-X *
-X * $Id: MultiSound,v 1.5 1999-01-02 16:37:12 davem Exp $
 X *
 X ********************************************************************/
 X
