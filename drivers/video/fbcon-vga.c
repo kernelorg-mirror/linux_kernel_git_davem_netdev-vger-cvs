@@ -3,6 +3,7 @@
  *				       VGA characters/attributes
  *
  *	Created 28 Mar 1998 by Geert Uytterhoeven
+ *	Monochrome attributes added May 1998 by Andrew Apted
  *
  *  This file is subject to the terms and conditions of the GNU General Public
  *  License.  See the file COPYING in the main directory of this archive for
@@ -75,6 +76,24 @@ static inline void vga_memmovew(u16 *to, u16 *from, unsigned int count)
      *  VGA characters/attributes
      */
 
+static inline u16 fbcon_vga_attr(struct display *p,
+				 struct vc_data *conp)
+{
+	if (conp->vc_can_do_color) {
+		return conp->vc_attr << 8;
+	}
+
+        /* Underline and reverse-video are mutually exclusive on MDA.
+         * Since reverse-video is used for cursors and selected areas, 
+	 * it takes precedence.
+         */
+
+	return (attr_reverse(p, conp) ? 0x7000 :
+		(attr_underline(p, conp) ? 0x0100 : 0x0700)) |
+	       (attr_bold(p, conp) ? 0x0800 : 0) |
+	       (attr_blink(p, conp) ? 0x8000 : 0);
+}
+
 void fbcon_vga_setup(struct display *p)
 {
     p->next_line = p->line_length;
@@ -127,14 +146,14 @@ void fbcon_vga_putc(struct vc_data *conp, struct display *p, int c, int y,
 		    int x)
 {
     u16 *dst = (u16 *)(p->screen_base+y*p->next_line+x*2);
-    vga_writew(conp->vc_attr << 8 | c, dst);
+    vga_writew(fbcon_vga_attr(p, conp) | (c & 0xff), dst);
 }
 
 void fbcon_vga_putcs(struct vc_data *conp, struct display *p, const char *s,
 		     int count, int y, int x)
 {
     u16 *dst = (u16 *)(p->screen_base+y*p->next_line+x*2);
-    u16 sattr = conp->vc_attr << 8;
+    u16 sattr = fbcon_vga_attr(p, conp);
     while (count--)
 	vga_writew(sattr | ((int) (*s++) & 0xff), dst++);
 }

@@ -73,6 +73,8 @@ extern void vgafb_init(void);
 extern void vgafb_setup(char *options, int *ints);
 extern void vesafb_init(void);
 extern void vesafb_setup(char *options, int *ints);
+extern void mdafb_init(void);
+extern void mdafb_setup(char *options, int *ints);
 extern void hpfb_init(void);
 extern void hpfb_setup(char *options, int *ints);
 
@@ -127,6 +129,9 @@ static struct {
 #endif 
 #ifdef CONFIG_FB_VESA
 	{ "vesa", vesafb_init, vesafb_setup },
+#endif 
+#ifdef CONFIG_FB_MDA
+	{ "mda", mdafb_init, mdafb_setup },
 #endif 
 #ifdef CONFIG_FB_HP300
 	{ "hpfb", hpfb_init, hpfb_setup },

@@ -8702,10 +8702,10 @@ CONFIG_VIDC_SOUND
 
 Unified console driver (EXPERIMENTAL)
 CONFIG_ABSTRACT_CONSOLE
-  Say Y if you want to use the unified console driver that supports all kinds
-  of consoles: VGA text, frame buffer based graphics, ...
-  Please read http://www.cs.kuleuven.ac.be/~geert/Console/ first before saying
-  Y here. Normal users say N.
+  Say Y if you want to use the unified console driver that supports 
+  all kinds of consoles: VGA text, frame buffer based graphics, ...
+  Please read http://www.cs.kuleuven.ac.be/~geert/Console/ first 
+  before saying Y here. Normal users say N.
 
 # drivers/video section
 Open Firmware frame buffer device support 
@@ -8720,7 +8720,21 @@ ATI Mach64 display support
 CONFIG_FB_ATY
   This driver supports graphics boards with the ATI Mach64 chips.
 
+MDA dual-headed support
+CONFIG_FB_MDA
+  Say Y here if you have an old MDA or monochrome Hercules graphics
+  adapter in your system acting as a second head ( = videocard).  Do 
+  not enable this driver if your MDA card is the primary card in your
+  system; the normal VGA driver will handle it.
   
+  This driver is also available as a module ( = code which can be
+  inserted and removed from the running kernel whenever you want).
+  The module will be called mdafb.o.  If you want to compile it as
+  a module, say M here and read Documentation/modules.txt.
+  
+  If unsure, say N.
+
+
 #
 # A couple of things I keep forgetting:
 #   capitalize: DMA, Internet, Intel, IRQ, Linux, NetWare, NFS, PCI, SCSI

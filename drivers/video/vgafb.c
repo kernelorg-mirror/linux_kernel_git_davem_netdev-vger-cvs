@@ -16,10 +16,6 @@
 
 /* KNOWN PROBLEMS/TO DO ===================================================== *
  *
- *	- monochrome attribute encoding (convert abscon <-> VGA style)
- *
- *	- speed up scrolling by changing the screen origin
- *
  *	- add support for loadable fonts and VESA blanking
  *
  *	- for now only VGA _text_ mode is supported
@@ -385,21 +381,19 @@ static int vgafb_ioctl(struct inode *inode, struct file *file, u_int cmd,
 
 static void vga_write_cursor(int location)
 {
-    write_vga(14, location);
+    write_vga(14, location >> 1);
 }
 
 static void fbcon_vgafb_cursor(struct display *p, int mode, int x, int y)
 {
     switch (mode) {
 	case CM_ERASE:
-	   /* Emmanuel: hiding doesn't work properly on MediaGX.
-	      probably a Cyrix VSA bug. investigate. */
-	   vga_write_cursor(p->vrows * (p->next_line >> 1));
+	   vga_write_cursor(vga_video_mem_term - vga_video_mem_base - 1);
 	   break;
 
 	case CM_MOVE:
 	case CM_DRAW:
-	   vga_write_cursor(y*(p->next_line >> 1)+x);
+	   vga_write_cursor(y*p->next_line + (x << 1));
 	   break;
     }
 }
@@ -432,7 +426,7 @@ __initfunc(void vgafb_init(void))
 	    request_region(0x3b0, 16, "ega");
 	} else {
 	    vga_video_type = VIDEO_TYPE_MDA;
-	    vga_video_mem_term = 0xb2000 + VGA_OFFSET;
+	    vga_video_mem_term = 0xb1000 + VGA_OFFSET;
 	    strcpy(fb_fix.id, "*MDA");
 	    request_region(0x3b0, 12, "mda");
 	    request_region(0x3bf, 1, "mda");
@@ -527,8 +521,8 @@ __initfunc(void vgafb_init(void))
 		    video_font_height * vga_video_num_lines;
     }
 
-    fb_fix.smem_start = vga_video_mem_base;
-    fb_fix.smem_len = vga_video_mem_term-vga_video_mem_base;
+    fb_fix.smem_start = (char *) vga_video_mem_base;
+    fb_fix.smem_len = vga_video_mem_term - vga_video_mem_base;
     fb_fix.type = FB_TYPE_VGA_TEXT;
     fb_fix.type_aux = 0;
     fb_fix.visual = FB_VISUAL_PSEUDOCOLOR;
@@ -583,7 +577,13 @@ __initfunc(void vgafb_init(void))
     disp.cmap.green = NULL;
     disp.cmap.blue = NULL;
     disp.cmap.transp = NULL;
-    disp.screen_base = bus_to_virt(vga_video_mem_base);
+
+#ifdef __i386__
+    disp.screen_base = ioremap((unsigned long) fb_fix.smem_start,
+				fb_fix.smem_len);
+#else
+    disp.screen_base = bus_to_virt((unsigned long) fb_fix.smem_start);
+#endif
     disp.visual = fb_fix.visual;
     disp.type = fb_fix.type;
     disp.type_aux = fb_fix.type_aux;

@@ -96,6 +96,14 @@ ifeq ($(CONFIG_FB_VESA),y)
 L_OBJS += vesafb.o
 endif
 
+ifeq ($(CONFIG_FB_MDA),y)
+L_OBJS += mdafb.o
+else
+  ifeq ($(CONFIG_FB_MDA),m)
+  M_OBJS += mdafb.o
+  endif
+endif
+
 ifeq ($(CONFIG_FB_VIRGE),y)
 L_OBJS += virgefb.o
 else
