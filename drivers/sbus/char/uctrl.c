@@ -1,4 +1,4 @@
-/* $Id: uctrl.c,v 1.3 1999-09-18 17:53:45 shadow Exp $
+/* $Id: uctrl.c,v 1.4 1999-11-23 08:56:19 davem Exp $
  * uctrl.c: TS102 Microcontroller interface on Tadpole Sparcbook 3
  *
  * Copyright 1999 Derrick J Brashear (shadow@dementia.org)
@@ -381,7 +381,7 @@ void uctrl_get_external_status()
 #ifdef MODULE
 int init_module(void)
 #else
-__initfunc(int uctrl_init(void))
+int __init uctrl_init(void)
 #endif
 {
 	struct uctrl_driver *driver = &drv;

@@ -423,7 +423,6 @@ ncp_do_simple_filldir(struct file *filp, char* name, int len,
 		void* dirent, filldir_t filldir)
 {
 	struct dentry *dentry = filp->f_dentry;
-	struct super_block *sb = dentry->d_inode->i_sb;
 	struct qstr qname;
 	ino_t ino = 0;
 	int result;
@@ -434,7 +433,7 @@ ncp_do_simple_filldir(struct file *filp, char* name, int len,
 	ino = find_inode_number(dentry, &qname);
 
 	if (!ino)
-		ino = iunique(sb, 2);
+		ino = iunique(dentry->d_inode->i_sb, 2);
 
 	result = filldir(dirent, name, len, filp->f_pos, ino);
 	if (!result)
@@ -449,7 +448,6 @@ ncp_do_filldir(struct file *filp, struct ncp_entry_info *entry, void *dirent,
 {
 	struct dentry *dentry = filp->f_dentry;
 	struct inode *inode = dentry->d_inode;
-	struct super_block *sb = inode->i_sb;
 	struct qstr qname;
 	ino_t ino = 0;
 	int result;
@@ -480,7 +478,7 @@ ncp_do_filldir(struct file *filp, struct ncp_entry_info *entry, void *dirent,
 
 		if (!newdent->d_inode) {
 			entry->opened = 0;
-			entry->ino = iunique(sb, 2);
+			entry->ino = iunique(inode->i_sb, 2);
 			newino = ncp_iget(inode->i_sb, entry);
 			if (newino) {
 				newdent->d_op = &ncp_dentry_operations;
@@ -503,7 +501,7 @@ end_advance:
 		ino = find_inode_number(dentry, &qname);
 
 	if (!ino)
-		ino = iunique(sb, 2);
+		ino = iunique(inode->i_sb, 2);
 
 	result = filldir(dirent, entry->i.entryName, entry->i.nameLen,
 				filp->f_pos, ino);
@@ -755,7 +753,6 @@ static struct dentry *ncp_lookup(struct inode *dir, struct dentry *dentry)
 {
 	struct ncp_server *server;
 	struct inode *inode = NULL;
-	struct super_block *sb = dir->i_sb;
 	int error, res, len = dentry->d_name.len;
 	struct ncp_entry_info finfo;
 	__u8 __name[dentry->d_name.len + 1];
@@ -797,7 +794,7 @@ dentry->d_parent->d_name.name, __name, res);
 	 * Create an inode for the entry.
 	 */
 	finfo.opened = 0;
-	finfo.ino = iunique(sb, 2);
+	finfo.ino = iunique(dir->i_sb, 2);
 	error = -EACCES;
 	inode = ncp_iget(dir->i_sb, &finfo);
 
@@ -822,11 +819,10 @@ printk(KERN_DEBUG "ncp_lookup: result=%d\n", error);
 static int ncp_instantiate(struct inode *dir, struct dentry *dentry,
 			struct ncp_entry_info *finfo)
 {
-	struct super_block *sb = dir->i_sb;
 	struct inode *inode;
 	int error = -EINVAL;
 
-	finfo->ino = iunique(sb, 2);
+	finfo->ino = iunique(dir->i_sb, 2);
 	inode = ncp_iget(dir->i_sb, finfo);
 	if (!inode)
 		goto out_close;

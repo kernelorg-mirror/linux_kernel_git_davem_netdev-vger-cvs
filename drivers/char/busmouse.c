@@ -144,7 +144,7 @@ busmouse_add_movementbuttons(int mousedev, int dx, int dy, int buttons)
 		wake_up(&mse->wait);
 
 		if (mse->fasyncptr)
-			kill_fasync(mse->fasyncptr, SIGIO);
+			kill_fasync(mse->fasyncptr, SIGIO, POLL_IN);
 	}
 }
 

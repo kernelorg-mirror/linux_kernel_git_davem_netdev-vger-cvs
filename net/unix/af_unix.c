@@ -8,7 +8,7 @@
  *		as published by the Free Software Foundation; either version
  *		2 of the License, or (at your option) any later version.
  *
- * Version:	$Id: af_unix.c,v 1.84 1999-09-08 03:47:18 davem Exp $
+ * Version:	$Id: af_unix.c,v 1.85 1999-11-23 08:57:08 davem Exp $
  *
  * Fixes:
  *		Linus Torvalds	:	Assorted bug cures.
@@ -299,7 +299,7 @@ static void unix_write_space(struct sock *sk)
 	read_lock(&sk->callback_lock);
 	if (!sk->dead && unix_writable(sk)) {
 		wake_up_interruptible(sk->sleep);
-		sock_wake_async(sk->socket, 2);
+		sock_wake_async(sk->socket, 2, POLL_OUT);
 	}
 	read_unlock(&sk->callback_lock);
 }
