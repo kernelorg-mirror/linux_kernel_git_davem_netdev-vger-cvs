@@ -494,7 +494,7 @@ int copy_thread(int nr, unsigned long clone_flags, unsigned long esp,
 	p->tss.esp = (unsigned long) childregs;
 #ifdef __SMP__
 	p->tss.eip = (unsigned long) ret_from_smpfork;
-	p->tss.eflags = regs->eflags & 0xfff7cfff;  /* iopl always 0 for a new process */
+	p->tss.eflags = regs->eflags & 0xffffcdff;  /* iopl always 0 for a new process */
 #else
 	p->tss.eip = (unsigned long) ret_from_sys_call;
 	p->tss.eflags = regs->eflags & 0xffffcfff;  /* iopl always 0 for a new process */
