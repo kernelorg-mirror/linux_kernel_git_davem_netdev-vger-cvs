@@ -1,4 +1,4 @@
-/* $Id: psycho.c,v 1.67 1998-11-21 18:07:49 ecd Exp $
+/* $Id: psycho.c,v 1.68 1998-11-22 09:13:07 ecd Exp $
  * psycho.c: Ultra/AX U2P PCI controller support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caipfs.rutgers.edu)
@@ -1570,9 +1570,10 @@ __initfunc(static int pbm_intmap_match(struct linux_pbm_info *pbm,
 	 * Underneath a bridge, use register of parent bridge.
 	 */
 	if (pdev->bus->number != pbm->pci_first_busno) {
-		struct pcidev_cookie *pcp = pdev->bus->self->sysdata;
-		int node;
+		struct pcidev_cookie *pcp;
+		int node, offset;
 
+		pcp = pdev->bus->self->sysdata;
 		if (!pcp)
 			goto out;
 
@@ -1584,9 +1585,18 @@ __initfunc(static int pbm_intmap_match(struct linux_pbm_info *pbm,
 
 		/*
 		 * Did PROM know better and assign an interrupt different
-		 * to #INTA to the device?
+		 * to #INTA to the device? - We test here for presence of
+		 * FCODE on the card, in this case we assume PROM has set
+		 * correct 'interrupts' property.
 		 */
-		if (*interrupt != 1) {
+		pcp = pdev->sysdata;
+		if (!pcp)
+			goto out;
+
+		node = pcp->prom_node;
+
+		offset = prom_getint(node, "fcode-rom-offset");
+		if (offset != -1) {
 			/*
 			 * No, use low slot number bits of child as IRQ line.
 			 */
