@@ -731,25 +731,24 @@ static void mapin_ram()
 static void hash_init(void)
 {
 	int Hash_bits;
-	unsigned long h;
+	unsigned long h, ramsize;
 
 	extern unsigned int hash_page_patch_A[], hash_page_patch_B[],
-		hash_page_patch_C[],hash_page_patch_D[];
+		hash_page_patch_C[], hash_page_patch_D[];
 
 	/*
 	 * Allow 64k of hash table for every 16MB of memory,
 	 * up to a maximum of 2MB.
 	 */
-	for (h = 64<<10; 
-	     h < ((ulong)end_of_DRAM - KERNELBASE) / 256 && h < 2<<20; h *= 2)
+	ramsize = (ulong)end_of_DRAM - KERNELBASE;
+	for (h = 64<<10; h < ramsize / 256 && h < 2<<20; h *= 2)
 		;
 	Hash_size = h;
 	Hash_mask = (h >> 6) - 1;
 	
 #ifdef NO_RELOAD_HTAB
 	/* shrink the htab since we don't use it on 603's -- Cort */
-	switch ( _get_PVR()>>16 )
-	{
+	switch (_get_PVR()>>16) {
 	case 3: /* 603 */
 	case 6: /* 603e */
 	case 7: /* 603ev */
@@ -769,7 +768,7 @@ static void hash_init(void)
 		Hash = 0;
 
 	printk("Total memory = %ldMB; using %ldkB for hash table (at %p)\n",
-	       ((ulong)end_of_DRAM - KERNELBASE) >> 20, Hash_size >> 10, Hash);
+	       ramsize >> 20, Hash_size >> 10, Hash);
 	if ( Hash_size )
 	{
 		memset(Hash, 0, Hash_size);
@@ -799,7 +798,7 @@ static void hash_init(void)
 		 * cache, on those machines with split caches.
 		 */
 		flush_icache_range((unsigned long) hash_page_patch_A,
-				   (unsigned long) (hash_page_patch_C + 1));
+				   (unsigned long) (hash_page_patch_D + 1));
 	}
 	else
 		Hash_end = 0;

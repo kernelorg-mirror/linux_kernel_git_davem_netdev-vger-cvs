@@ -1,4 +1,4 @@
-# $Id: config.in,v 1.29 1997/10/29 03:18:11 cort Exp $
+# $Id: config.in,v 1.30 1997/11/04 09:39:36 geert Exp $
 # For a description of the syntax of this configuration file,
 # see the Configure script.
 #
@@ -64,8 +64,12 @@ bool 'Support for Open Firmware device tree in /proc' CONFIG_PROC_DEVICETREE
 bool 'Include xmon kernel debugger' CONFIG_XMON
 
 if [ "$CONFIG_PMAC_CONSOLE" = "y" ]; then
+  bool 'Support for Apple "control" display' CONFIG_CONTROL_VIDEO
+  bool 'Support for Apple "platinum" display' CONFIG_PLATINUM_VIDEO
+  bool 'Support for Apple "valkyrie" display' CONFIG_VALKYRIE_VIDEO
   bool 'Support for ATI Mach64 display cards' CONFIG_ATY_VIDEO
   bool 'Support for IMS Twin Turbo display card' CONFIG_IMSTT_VIDEO
+  bool 'Support for Chips 65550 display' CONFIG_CHIPS_VIDEO
 else
   define_bool CONFIG_VGA_CONSOLE y
 fi

@@ -61,10 +61,10 @@ _exception(int signr, struct pt_regs *regs)
 	if (!user_mode(regs))
 	{
 		show_regs(regs);
-		print_backtrace((unsigned long *)regs->gpr[1]);
 #ifdef CONFIG_XMON
 		xmon(regs);
 #endif
+		print_backtrace((unsigned long *)regs->gpr[1]);
 		panic("Exception in kernel pc %lx signal %d",regs->nip,signr);
 	}
 	force_sig(signr, current);

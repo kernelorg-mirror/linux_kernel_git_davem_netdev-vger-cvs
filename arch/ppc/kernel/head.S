@@ -72,7 +72,7 @@ LG_CACHE_LINE_SIZE = 5
 #define REST_16FPRS(n, base)	REST_8FPRS(n, base); REST_8FPRS(n+8, base)
 #define REST_32FPRS(n, base)	REST_16FPRS(n, base); REST_16FPRS(n+16, base)
 
-#define SYNC() \
+#define SYNC \
 	sync; \
 	isync
 
@@ -216,41 +216,34 @@ __start:
 #define REST_16FPRS(n, base)	REST_8FPRS(n, base); REST_8FPRS(n+8, base)
 #define REST_32FPRS(n, base)	REST_16FPRS(n, base); REST_16FPRS(n+16, base)
 
+#ifndef CONFIG_APUS
+#define tophys(rd,rs,rt)	addis	rd,rs,-KERNELBASE@h
+#define tovirt(rd,rs,rt)	addis	rd,rs,KERNELBASE@h
+#else
+#define tophys(rd,rs,rt)	 \
+	lis	rt,CYBERBASEp@h; \
+	lwz	rt,0(rt);	 \
+	add	rd,rs,rt
+#define tovirt(rd,rs,rt)	 \
+	lis	rt,CYBERBASEp@h; \
+	lwz	rt,0(rt);	 \
+	sub	rd,rs,rt
+#endif
+	
 /*
  * Exception entry code.  This code runs with address translation
  * turned off, i.e. using physical addresses.
  * We assume sprg3 has the physical address of the current
  * task's thread_struct.
  */
-#ifndef CONFIG_APUS
-#define tophys                    \
-	addis	r21,r1,-KERNELBASE@h
-#define tovirt                    \
-	addis	r1,r21,KERNELBASE@h
-#else
-#define tophys                    \
-	lis	r21,CYBERBASEp@h; \
-	lwz     r21,0(r21);       \
-	add     r21,r1,r21
-#define tovirt                    \
-	lis	r1,CYBERBASEp@h;  \
-	lwz     r1,0(r1);         \
-	sub     r1,r21,r1
-#endif
-	
 #define EXCEPTION_PROLOG	\
 	mtspr	SPRG0,r20;	\
 	mtspr	SPRG1,r21;	\
-	/* turn i/d cache on */ \
-	/*mfspr	r20,HID0;	\
-	li	r21,HID0_ILOCK|HID0_DLOCK; \
-	andc	r20,r20,r21;	\
-	mtspr	HID0,r20;*/	\
 	mfcr	r20;		\
 	mfspr	r21,SPRG2;		/* exception stack to use from */ \
-	cmpwi	0,r21,0;		/* user mode or open firmware */ \
+	cmpwi	0,r21,0;		/* user mode or RTAS */ \
 	bne	1f;		\
-	tophys;				/* use tophys(kernel sp) otherwise */ \
+	tophys(r21,r1,r21);		/* use tophys(kernel sp) otherwise */ \
 	subi	r21,r21,INT_FRAME_SIZE+STACK_UNDERHEAD;	/* alloc exc. frame */\
 1:	stw	r20,_CCR(r21);		/* save registers */ \
 	stw	r22,GPR22(r21);	\
@@ -271,7 +264,7 @@ __start:
 	stw	r1,GPR1(r21);	\
 	stw	r2,GPR2(r21);	\
 	stw	r1,0(r21);	\
-	tovirt;				/* set new kernel sp */	\
+	tovirt(r1,r21,r1);		/* set new kernel sp */	\
 	SAVE_4GPRS(3, r21);
 /*
  * Note: code which follows this uses cr0.eq (set if from kernel),
@@ -308,17 +301,7 @@ DataAccess:
 	rlwinm	r4,r23,32-13,30,30	/* MSR_PR -> _PAGE_USER */
 	rlwimi	r4,r20,32-23,29,29	/* DSISR_STORE -> _PAGE_RW */
 	mfspr	r5,SPRG3		/* phys addr of TSS */
-#ifndef CONFIG_APUS
 	bl	hash_page
-#else
-	/* r2 is trashed by hash_page. */
-	lis	r2,CYBERBASEp@h
-	lwz	r2,0(r2)
-	addis	r2,r2,hash_page@ha
-	ori	r2,r2,hash_page@l
-	mtlr	r2
-	blrl
-#endif
 1:	stw	r20,_DSISR(r21)
 	mr	r5,r20
 	mfspr	r4,DAR
@@ -340,17 +323,7 @@ InstructionAccess:
 	rlwinm	r4,r23,32-13,30,30	/* MSR_PR -> _PAGE_USER */
 	mr	r20,r23			/* SRR1 has reason bits */
 	mfspr	r5,SPRG3		/* phys addr of TSS */
-#ifndef CONFIG_APUS
 	bl	hash_page
-#else
-	/* r2 is trashed by hash_page. */
-	lis	r2,CYBERBASEp@h
-	lwz	r2,0(r2)
-	addis	r2,r2,hash_page@ha
-	ori	r2,r2,hash_page@l
-	mtlr	r2
-	blrl
-#endif
 1:	addi	r3,r1,STACK_FRAME_OVERHEAD
 	mr	r4,r22
 	mr	r5,r23
@@ -393,19 +366,7 @@ ProgramCheck:
 	. = 0x800
 FPUnavailable:
 	EXCEPTION_PROLOG
-#ifndef CONFIG_APUS
 	bne	load_up_fpu		/* if from user, just load it up */
-#else
-	beq	1f
-	/* r6 is trashed by giveup_fpu_unmapped. */
-	lis	r6,CYBERBASEp@h
-	lwz	r6,0(r6)
-	addis	r6,r6,load_up_fpu@ha
-	ori	r6,r6,load_up_fpu@l
-	mtlr	r6
-	blr
-1:	
-#endif
 	li	r20,MSR_KERNEL
 	bl	transfer_to_handler	/* if from kernel, take a trap */
 	.long	KernelFP
@@ -449,25 +410,13 @@ InstructionTLBMiss:
 	/* Get PTE (linux-style) and check access */
 	mfspr	r2,SPRG3
 	lwz	r2,PG_TABLES(r2)
-#ifndef CONFIG_APUS	
-	addis	r2,r2,-KERNELBASE@h	/* convert to phys addr */
-#else
-	lis	r3,CYBERBASEp@h
-	lwz	r3,0(r3)
-	add	r2,r2,r3
-#endif
+	tophys(r2,r2,r3)
 	mfspr	r3,IMISS
 	rlwimi	r2,r3,12,20,29		/* insert top 10 bits of address */
 	lwz	r2,0(r2)		/* get pmd entry */
 	rlwinm.	r2,r2,0,0,19		/* extract address of pte page */
 	beq-	InstructionAddressInvalid	/* return if no mapping */
-#ifndef CONFIG_APUS	
-	addis	r2,r2,-KERNELBASE@h
-#else
-	lis	r1,CYBERBASEp@h
-	lwz	r1,0(r1)
-	add	r2,r2,r1
-#endif
+	tophys(r2,r2,r1)
 	rlwimi	r2,r3,22,20,29		/* insert next 10 bits of address */
 	lwz	r1,0(r2)		/* get linux-style pte */
 	/* setup access flags in r3 */
@@ -557,25 +506,13 @@ DataLoadTLBMiss:
 	/* Get PTE (linux-style) and check access */
 	mfspr	r2,SPRG3
 	lwz	r2,PG_TABLES(r2)		
-#ifndef CONFIG_APUS	
-	addis	r2,r2,-KERNELBASE@h	/* convert to phys addr */
-#else
-	lis	r3,CYBERBASEp@h
-	lwz	r3,0(r3)
-	add	r2,r2,r3
-#endif
+	tophys(r2,r2,r3)
 	mfspr	r3,DMISS
 	rlwimi	r2,r3,12,20,29		/* insert top 10 bits of address */
 	lwz	r2,0(r2)		/* get pmd entry */
 	rlwinm.	r2,r2,0,0,19		/* extract address of pte page */
 	beq-	DataAddressInvalid	/* return if no mapping */
-#ifndef CONFIG_APUS	
-	addis	r2,r2,-KERNELBASE@h
-#else
-	lis	r1,CYBERBASEp@h
-	lwz	r1,0(r1)
-	add	r2,r2,r1
-#endif
+	tophys(r2,r2,r1)
 	rlwimi	r2,r3,22,20,29		/* insert next 10 bits of address */
 	lwz	r1,0(r2)		/* get linux-style pte */
 	/* setup access flags in r3 */
@@ -665,25 +602,13 @@ DataStoreTLBMiss:
 	/* Get PTE (linux-style) and check access */
 	mfspr	r2,SPRG3
 	lwz	r2,PG_TABLES(r2)		
-#ifndef CONFIG_APUS	
-	addis	r2,r2,-KERNELBASE@h	/* convert to phys addr */
-#else
-	lis	r3,CYBERBASEp@h
-	lwz	r3,0(r3)
-	add	r2,r2,r3
-#endif
+	tophys(r2,r2,r3)
 	mfspr	r3,DMISS
 	rlwimi	r2,r3,12,20,29		/* insert top 10 bits of address */
 	lwz	r2,0(r2)		/* get pmd entry */
 	rlwinm.	r2,r2,0,0,19		/* extract address of pte page */
 	beq-	DataAddressInvalid	/* return if no mapping */
-#ifndef CONFIG_APUS	
-	addis	r2,r2,-KERNELBASE@h
-#else
-	lis	r1,CYBERBASEp@h
-	lwz	r1,0(r1)
-	add	r2,r2,r1
-#endif
+	tophys(r2,r2,r1)
 	rlwimi	r2,r3,22,20,29		/* insert next 10 bits of address */
 	lwz	r1,0(r2)		/* get linux-style pte */
 	/* setup access flags in r3 */
@@ -793,13 +718,7 @@ transfer_to_handler:
 	addi	r24,r1,STACK_FRAME_OVERHEAD
 	stw	r24,PT_REGS(r23)
 2:	addi	r2,r23,-TSS		/* set r2 to current */
-#ifndef CONFIG_APUS
-	addis	r2,r2,KERNELBASE@h
-#else
-	lis	r23,CYBERBASEp@h
-	lwz	r23,0(r23)
-	sub	r2,r2,r23
-#endif
+	tovirt(r2,r2,r23)
 	mflr	r23
 	andi.	r24,r23,0x3f00		/* get vector offset */
 	stw	r24,TRAP(r21)
@@ -814,36 +733,50 @@ transfer_to_handler:
 	SYNC
 	rfi				/* jump to handler, enable MMU */
 
-#ifdef CONFIG_APUS
-	/* On APUS the first 0x4000 bytes of the kernel	will be mapped
-	 * at a different physical address than the rest. For this
-	 * reason, the exception code cannot use relative branches to
-	 * access the code below.
-	 */
-	. = 0x4000
-#endif
-
 /*
  * Continuation of the floating-point unavailable handler.
  */
 load_up_fpu:
-	bl	giveup_fpu_unmapped
-	ori	r23,r23,MSR_FP		/* enable use of FP after return */
+
+/*
+ * Disable FP for the task which had the FPU previously,
+ * and save its floating-point registers in its thread_struct.
+ * Enables the FPU for use in the kernel on return.
+ */
+#ifndef CONFIG_APUS
+	lis	r6,-KERNELBASE@h
+#else
+	lis	r6,CYBERBASEp@h
+	lwz	r6,0(r6)
+#endif
+	addis	r3,r6,last_task_used_math@ha
+	lwz	r4,last_task_used_math@l(r3)
+	mfmsr	r5
+	ori	r5,r5,MSR_FP
+	SYNC
+	mtmsr	r5			/* enable use of fpu now */
+	SYNC
+	cmpi	0,r4,0
+	beq	1f
+	add	r4,r4,r6
+	addi	r4,r4,TSS	        /* want TSS of last_task_used_math */
+	SAVE_32FPRS(0, r4)
+	mffs	fr0
+	stfd	fr0,TSS_FPSCR-4(r4)
+	lwz	r5,PT_REGS(r4)
+	add	r5,r5,r6
+	lwz	r4,_MSR-STACK_FRAME_OVERHEAD(r5)
+	li	r20,MSR_FP
+	andc	r4,r4,r20		/* disable FP for previous task */
+	stw	r4,_MSR-STACK_FRAME_OVERHEAD(r5)
+
+1:	ori	r23,r23,MSR_FP		/* enable use of FP after return */
 	mfspr	r5,SPRG3		/* current task's TSS (phys) */
 	lfd	fr0,TSS_FPSCR-4(r5)
 	mtfsf	0xff,fr0
 	REST_32FPRS(0, r5)
-	lis	r3,last_task_used_math@ha
 	subi	r4,r5,TSS
-#ifndef CONFIG_APUS
-	addis	r3,r3,-KERNELBASE@h
-	addis	r4,r4,KERNELBASE@h
-#else
-	lis	r6,CYBERBASEp@h
-	lwz	r6,0(r6)
-	add	r3,r3,r6
 	sub	r4,r4,r6
-#endif
 	stw	r4,last_task_used_math@l(r3)
 	/* restore registers and return */
 	lwz	r3,_CCR(r21)
@@ -900,22 +833,12 @@ hash_page:
 #endif /* LOCK_CACHE */
 	/* Get PTE (linux-style) and check access */
 	lwz	r5,PG_TABLES(r5)		
-#ifndef CONFIG_APUS
-	addis	r5,r5,-KERNELBASE@h	/* convert to phys addr */
-#else
-	lis	r2,CYBERBASEp@h
-	lwz	r2,0(r2)
-	add	r5,r5,r2	
-#endif
+	tophys(r5,r5,r2)		/* convert to phys addr */
 	rlwimi	r5,r3,12,20,29		/* insert top 10 bits of address */
 	lwz	r5,0(r5)		/* get pmd entry */
 	rlwinm.	r5,r5,0,0,19		/* extract address of pte page */
 	beq-	hash_page_out		/* return if no mapping */
-#ifndef CONFIG_APUS
-	addis	r2,r5,-KERNELBASE@h
-#else
-	add	r2,r2,r5
-#endif
+	tophys(r2,r5,r2)
 	rlwimi	r2,r3,22,20,29		/* insert next 10 bits of address */
 	lwz	r6,0(r2)		/* get linux-style pte */
 	ori	r4,r4,1			/* set _PAGE_PRESENT bit in access */
@@ -1049,16 +972,9 @@ found_slot:
  * update the htab misses count
  *   -- Cort
  */
-#ifndef CONFIG_APUS
 	lis	r2,htab_reloads@h
 	ori	r2,r2,htab_reloads@l
-	addis	r2,r2,-KERNELBASE@h
-#else
-	lis	r2,CYBERBASEp@h
-	lwz	r2,0(r2)
-	addis	r2,r2,htab_reloads@h
-	ori	r2,r2,htab_reloads@l
-#endif
+	tophys(r2,r2,r3)
 	lwz	r3,0(r2)
 	addi	r3,r3,1
 	stw	r3,0(r2)
@@ -1070,6 +986,8 @@ found_slot:
 	mtcrf	0xff,r3
 	mtlr	r4
 	mtctr	r5
+	tovirt(r1,r21,r1)
+	sync
 	REST_GPR(0, r21)
 	REST_2GPRS(1, r21)
 	REST_4GPRS(3, r21)
@@ -1086,6 +1004,15 @@ hash_page_out:
 	blr
 next_slot:
 	.long	0
+
+#ifdef CONFIG_APUS
+	/* On APUS the first 0x4000 bytes of the kernel	will be mapped
+	 * at a different physical address than the rest. For this
+	 * reason, the exception code cannot use relative branches to
+	 * access the code below.
+	 */
+	. = 0x4000
+#endif
 
 /*
  * This is where the main kernel code starts.
@@ -1164,16 +1091,10 @@ start_here:
  */
 	lis	r6,_SDR1@ha
 	lwz	r6,_SDR1@l(r6)
-	li	r3,MSR_KERNEL & ~(MSR_IR|MSR_DR)
-#ifndef CONFIG_APUS
 	lis	r4,2f@h
-	addis	r4,r4,-KERNELBASE@h
-#else
-	lis	r4,CYBERBASEp@h
-	lwz	r4,0(r4)
-	addis	r4,r4,2f@h
-#endif
 	ori	r4,r4,2f@l
+	tophys(r4,r4,r3)
+	li	r3,MSR_KERNEL & ~(MSR_IR|MSR_DR)
 	mtspr	SRR0,r4
 	mtspr	SRR1,r3
 	rfi
@@ -1193,15 +1114,9 @@ start_here:
 	
 /* Load the BAT registers with the values set up by MMU_init.
    MMU_init takes care of whether we're on a 601 or not. */
-#ifndef CONFIG_APUS
 	lis	r3,BATS@ha
-	addis	r3,r3,-KERNELBASE@h
-#else
-	lis	r3,CYBERBASEp@h
-	lwz	r3,0(r3)
-	addis	r3,r3,BATS@ha
-#endif
 	addi	r3,r3,BATS@l
+	tophys(r3,r3,r4)
 	LOAD_BAT(0,0,r3,r4,r5)
 	LOAD_BAT(1,16,r3,r4,r5)
 	LOAD_BAT(2,32,r3,r4,r5)
@@ -1209,13 +1124,7 @@ start_here:
 
 /* Set up for using our exception vectors */
 	/* ptr to phys current tss */
-#ifndef CONFIG_APUS
-	addis	r4,r2,-KERNELBASE@h
-#else
-	lis	r4,CYBERBASEp@h
-	lwz	r4,0(r4)
-	add	r4,r4,r2
-#endif
+	tophys(r4,r2,r4)
 	addi	r4,r4,TSS	/* init task's TSS */
 	mtspr	SPRG3,r4
 	li	r3,0
@@ -1268,15 +1177,9 @@ reset_SDR1:
 	li	r4,0
 	ori	r4,r4,MSR_EE|MSR_IR|MSR_DR
 	andc	r3,r5,r4
-#ifndef CONFIG_APUS
 	lis	r4,2f@h
-	addis	r4,r4,-KERNELBASE@h
-#else
-	lis	r4,CYBERBASEp@h
-	lwz	r4,0(r4)
-	addis	r4,r4,2f@h
-#endif
 	ori	r4,r4,2f@l
+	tophys(r4,r4,r5)
 	mtspr	SRR0,r4
 	mtspr	SRR1,r3
 	rfi
@@ -1310,24 +1213,10 @@ KernelFP:
  * Disable FP for the task which had the FPU previously,
  * and save its floating-point registers in its thread_struct.
  * Enables the FPU for use in the kernel on return.
- * (If giveup_fpu_unmapped uses any integer registers other than
- * r3 - r6, the return code at load_up_fpu above will have
- * to be adjusted.)
  */
-giveup_fpu_unmapped:
-#ifndef CONFIG_APUS
-	lis	r6,-KERNELBASE@h
-#else
-	lis	r6,CYBERBASEp@h
-	lwz	r6,0(r6)
-#endif
-	b	1f
-
 	.globl	giveup_fpu
 giveup_fpu:
-	li	r6,0
-1:
-	addis	r3,r6,last_task_used_math@ha
+	lis	r3,last_task_used_math@ha
 	lwz	r4,last_task_used_math@l(r3)
 	mfmsr	r5
 	ori	r5,r5,MSR_FP
@@ -1336,7 +1225,6 @@ giveup_fpu:
 	SYNC
 	cmpi	0,r4,0
 	beqlr-				/* if no previous owner, done */
-	add	r4,r4,r6
 	addi	r4,r4,TSS	        /* want TSS of last_task_used_math */
 	li	r5,0
 	stw	r5,last_task_used_math@l(r3)
@@ -1344,7 +1232,6 @@ giveup_fpu:
 	mffs	fr0
 	stfd	fr0,TSS_FPSCR-4(r4)
 	lwz	r5,PT_REGS(r4)
-	add	r5,r5,r6
 	lwz	r3,_MSR-STACK_FRAME_OVERHEAD(r5)
 	li	r4,MSR_FP
 	andc	r3,r3,r4		/* disable FP for previous task */
@@ -1526,14 +1413,8 @@ _GLOBAL(_switch)
 	stw	r0,TRAP(r1)
 	stw	r1,KSP(r3)	/* Set old stack pointer */
 	sync
-#ifndef CONFIG_APUS
-	addis	r3,r4,-KERNELBASE@h
-#else
-	lis	r3,CYBERBASEp@h
-	lwz	r3,0(r3)
-	add	r3,r3,r4
-#endif
-	mtspr	SPRG3,r3	/* Update current TSS phys addr */
+	tophys(r0,r4,r3)
+	mtspr	SPRG3,r0	/* Update current TSS phys addr */
 	SYNC
 	lwz	r1,KSP(r4)	/* Load new stack pointer */
 	addi	r2,r4,-TSS	/* Update current */
@@ -1605,13 +1486,7 @@ int_return:
 	b	0b
 8:	addi	r4,r1,INT_FRAME_SIZE+STACK_UNDERHEAD	/* size of frame */
 	stw	r4,TSS+KSP(r2)	/* save kernel stack pointer */
-#ifndef CONFIG_APUS
-	addis	r3,r1,-KERNELBASE@h
-#else
-	lis	r3,CYBERBASEp@h
-	lwz	r3,0(r3)
-	add	r3,r3,r1
-#endif
+	tophys(r3,r1,r3)
 	mtspr	SPRG2,r3	/* phys exception stack pointer */
 10:	lwz	r2,_CTR(r1)
 	lwz	r0,_LINK(r1)
@@ -1757,21 +1632,17 @@ _GLOBAL(flush_page_to_ram)
  */
 _GLOBAL(flush_hash_segments)
 #ifdef NO_RELOAD_HTAB
-/* 
- * If bit 2 and bits 1or3 are set it's a 603 based
- * chip.  So the last 3 bits must be 0x3 or 0x6.
- * Note that this doesn't work for the 750/740.
- * -- Cort
+/*
+ * Bitmask of PVR numbers of 603-like chips,
+ * for which we don't use the hash table at all.
  */
+#define PVR_603_LIKE	0x13000000	/* bits 3, 6, 7 set */
+
 	mfspr	r0,PVR
-	rlwinm	r0,r0,16,16,31
-	andi.	r0,r0,0x7	/* just need the last 3 bits */
-	cmpi	0,0,r0,3
-	beq	99f
-	cmpi	0,0,r0,6
-	beq	99f
-	cmpi	0,0,r0,7	/* Check for 603p */
-	beq	99f
+	rlwinm	r0,r0,16,27,31
+	lis	r9,PVR_603_LIKE@h
+	rlwnm.	r0,r9,r0,0,0
+	bne	99f
 #endif /* NO_RELOAD_HTAB */		
 	rlwinm	r3,r3,7,1,24		/* put VSID lower limit in position */
 	oris	r3,r3,0x8000		/* set V bit */
@@ -1804,22 +1675,12 @@ _GLOBAL(flush_hash_segments)
  * flush_hash_page(unsigned context, unsigned long va)
  */
 _GLOBAL(flush_hash_page)
-#ifdef NO_RELOAD_HTAB	/* pvr & 0x20000 is the wrong test */
-/* 
- * If bit 2 and bits 1or3 are set it's a 603 based
- * chip.  So the last 3 bits must be 0x3 or 0x6
- * Note that this doesn't work for the 750/740.
- * -- Cort
- */
+#ifdef NO_RELOAD_HTAB
 	mfspr	r0,PVR
-	rlwinm	r0,r0,16,16,31
-	andi.	r0,r0,0x7	/* just need the last 3 bits */
-	cmpi	0,0,r0,3
-	beq	99f
-	cmpi	0,0,r0,6
-	beq	99f
-	cmpi	0,0,r0,7	/* Check for 603p */
-	beq	99f
+	rlwinm	r0,r0,16,27,31
+	lis	r9,PVR_603_LIKE@h
+	rlwnm.	r0,r9,r0,0,0
+	bne	99f
 #endif /* NO_RELOAD_HTAB */		
 	rlwinm	r3,r3,11,1,20		/* put context into vsid */
 	rlwimi	r3,r4,11,21,24		/* put top 4 bits of va into vsid */
