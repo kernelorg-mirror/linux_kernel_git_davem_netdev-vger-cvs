@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.55 1997-08-09 09:03:35 davem Exp $
+/* $Id: pgtable.h,v 1.56 1997-08-10 06:06:27 davem Exp $
  * pgtable.h: SpitFire page table operations.
  *
  * Copyright 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -340,12 +340,20 @@ extern inline pte_t *pte_offset(pmd_t *dir, unsigned long address)
  * completely re-init them the same way, then free them up.  This wasted
  * a lot of work and caused unnecessary memory traffic.  How broken...
  * We fix this by caching them.
- *
- * CAS is your friend.
  */
-extern pgd_t *pgd_quicklist;
-extern pmd_t *pmd_quicklist;
-extern pte_t *pte_quicklist;
+
+#ifdef __SMP__
+/* Sliiiicck */
+#define pgd_quicklist		(cpu_data[smp_processor_id()].pgd_cache)
+#define pmd_quicklist		(cpu_data[smp_processor_id()].pmd_cache)
+#define pte_quicklist		(cpu_data[smp_processor_id()].pte_cache)
+#define pgtable_cache_size	(cpu_data[smp_processor_id()].pgcache_size)
+#else
+extern unsigned long *pgd_quicklist;
+extern unsigned long *pmd_quicklist;
+extern unsigned long *pte_quicklist;
+extern unsigned long pgtable_cache_size;
+#endif
 
 extern pgd_t *get_pgd_slow(void);
 
@@ -353,38 +361,20 @@ extern __inline__ pgd_t *get_pgd_fast(void)
 {
 	pgd_t *ret;
 
-	__asm__ __volatile__("
-1:	ldx	[%1], %0
-	brz,pn	%0, 2f
-	 nop
-	ldx	[%0], %%g7
-	casx	[%1], %0, %%g7
-	cmp	%0, %%g7
-	bne,pn	%%xcc, 1b
-	 ldx	[%0 + 0x8], %%g7
-	stx	%%g7, [%0]
-2:"	: "=&r" (ret)
-	: "r" (&pgd_quicklist)
-	: "g7", "cc");
-
-	if(!ret)
+	if((ret = (pgd_t *)pgd_quicklist) != NULL) {
+		pgd_quicklist = (unsigned long *)pgd_val(*ret);
+		pgd_val(ret[0]) = pgd_val(ret[1]);
+		(pgtable_cache_size)--;
+	} else
 		ret = get_pgd_slow();
 	return ret;
 }
 
 extern __inline__ void free_pgd_fast(pgd_t *pgd)
 {
-	__asm__ __volatile__("
-1:	ldx	[%0], %%g7
-	stx	%%g7, [%1]
-	mov	%1, %%g5
-	casx	[%0], %%g7, %%g5
-	cmp	%%g7, %%g5
-	bne,pn	%%xcc, 1b
-	 nop
-"	: /* no outputs */
-	: "r" (&pgd_quicklist), "r" (pgd)
-	: "g5", "g7", "cc");
+	pgd_val(*pgd) = (unsigned long) pgd_quicklist;
+	pgd_quicklist = (unsigned long *) pgd;
+	(pgtable_cache_size)++;
 }
 
 extern pmd_t *get_pmd_slow(pgd_t *pgd, unsigned long address_premasked);
@@ -393,36 +383,19 @@ extern __inline__ pmd_t *get_pmd_fast(void)
 {
 	pmd_t *ret;
 
-	__asm__ __volatile__("
-1:	ldx	[%1], %0
-	brz,pn	%0, 2f
-	 nop
-	ldx	[%0], %%g7
-	casx	[%1], %0, %%g7
-	cmp	%0, %%g7
-	bne,pn	%%xcc, 1b
-	 ldx	[%0 + 0x8], %%g7
-	stx	%%g7, [%0]
-2:"	: "=&r" (ret)
-	: "r" (&pmd_quicklist)
-	: "g7", "cc");
-
+	if((ret = (pmd_t *)pmd_quicklist) != NULL) {
+		pmd_quicklist = (unsigned long *)pmd_val(*ret);
+		pmd_val(ret[0]) = pmd_val(ret[1]);
+		(pgtable_cache_size)--;
+	}
 	return ret;
 }
 
 extern __inline__ void free_pmd_fast(pgd_t *pmd)
 {
-	__asm__ __volatile__("
-1:	ldx	[%0], %%g7
-	stx	%%g7, [%1]
-	mov	%1, %%g5
-	casx	[%0], %%g7, %%g5
-	cmp	%%g7, %%g5
-	bne,pn	%%xcc, 1b
-	 nop
-"	: /* no outputs */
-	: "r" (&pmd_quicklist), "r" (pmd)
-	: "g5", "g7", "cc");
+	pmd_val(*pmd) = (unsigned long) pmd_quicklist;
+	pmd_quicklist = (unsigned long *) pmd;
+	(pgtable_cache_size)++;
 }
 
 extern pte_t *get_pte_slow(pmd_t *pmd, unsigned long address_preadjusted);
@@ -431,36 +404,19 @@ extern __inline__ pte_t *get_pte_fast(void)
 {
 	pte_t *ret;
 
-	__asm__ __volatile__("
-1:	ldx	[%1], %0
-	brz,pn	%0, 2f
-	 nop
-	ldx	[%0], %%g7
-	casx	[%1], %0, %%g7
-	cmp	%0, %%g7
-	bne,pn	%%xcc, 1b
-	 ldx	[%0 + 0x8], %%g7
-	stx	%%g7, [%0]
-2:"	: "=&r" (ret)
-	: "r" (&pte_quicklist)
-	: "g7", "cc");
-
+	if((ret = (pte_t *)pte_quicklist) != NULL) {
+		pte_quicklist = (unsigned long *)pte_val(*ret);
+		pte_val(ret[0]) = pte_val(ret[1]);
+		(pgtable_cache_size)--;
+	}
 	return ret;
 }
 
 extern __inline__ void free_pte_fast(pte_t *pte)
 {
-	__asm__ __volatile__("
-1:	ldx	[%0], %%g7
-	stx	%%g7, [%1]
-	mov	%1, %%g5
-	casx	[%0], %%g7, %%g5
-	cmp	%%g7, %%g5
-	bne,pn	%%xcc, 1b
-	 nop
-"	: /* no outputs */
-	: "r" (&pte_quicklist), "r" (pte)
-	: "g5", "g7", "cc");
+	pte_val(*pte) = (unsigned long) pte_quicklist;
+	pte_quicklist = (unsigned long *) pte;
+	(pgtable_cache_size)++;
 }
 
 #define pte_free_kernel(pte)	free_pte_fast(pte)

@@ -32,12 +32,18 @@ extern struct prom_cpuinfo linux_cpus[NR_CPUS];
 
 /* Keep this a multiple of 64-bytes for cache reasons. */
 struct cpuinfo_sparc {
+	/* Dcache line 1 */
 	unsigned long	irq_count;
 	unsigned int	multiplier;
 	unsigned int	counter;
 	unsigned long	last_tlbversion_seen;
+	unsigned long	pgcache_size;
+
+	/* Dcache line 2 */
+	unsigned long	*pgd_cache;
+	unsigned long	*pmd_cache;
+	unsigned long	*pte_cache;
 	unsigned long	udelay_val;
-	unsigned long	__cache_align[4];
 };
 
 extern struct cpuinfo_sparc cpu_data[NR_CPUS];

@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.51 1997-08-10 02:41:02 davem Exp $
+/*  $Id: init.c,v 1.52 1997-08-10 06:06:21 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -588,19 +588,20 @@ void get_new_mmu_context(struct mm_struct *mm, unsigned long *ctx)
 	(*ctx)++;
 }
 
-pgd_t *pgd_quicklist = NULL;
-pmd_t *pmd_quicklist = NULL;
-pte_t *pte_quicklist = NULL;
+#ifndef __SMP__
+unsigned long *pgd_quicklist = NULL;
+unsigned long *pmd_quicklist = NULL;
+unsigned long *pte_quicklist = NULL;
+unsigned long pgtable_cache_size = 0;
+#endif
 
 pgd_t *get_pgd_slow(void)
 {
 	pgd_t *pgd;
 
-again:
 	pgd = (pgd_t *) __get_free_page(GFP_KERNEL);
-	if(!pgd)
-		goto again;
-	__init_pgd(pgd);
+	if(pgd)
+		__init_pgd(pgd);
 	return pgd;
 }
 
@@ -608,25 +609,25 @@ pmd_t *get_pmd_slow(pgd_t *pgd, unsigned long offset)
 {
 	pmd_t *pmd;
 
-again:
 	pmd = (pmd_t *) __get_free_page(GFP_KERNEL);
-	if(!pmd)
-		goto again;
-	__init_pmd(pmd);
-	pgd_set(pgd, pmd);
-	return pmd + offset;
+	if(pmd) {
+		__init_pmd(pmd);
+		pgd_set(pgd, pmd);
+		return pmd + offset;
+	}
+	return NULL;
 }
 
 pte_t *get_pte_slow(pmd_t *pmd, unsigned long offset)
 {
 	pte_t *pte;
 
-again:
 	pte = (pte_t *) get_free_page(GFP_KERNEL);
-	if(!pte)
-		goto again;
-	pmd_set(pmd, pte);
-	return pte + offset;
+	if(pte) {
+		pmd_set(pmd, pte);
+		return pte + offset;
+	}
+	return NULL;
 }
 
 __initfunc(static void

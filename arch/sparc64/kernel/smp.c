@@ -70,6 +70,10 @@ void smp_store_cpu_info(int id)
 	cpu_data[id].udelay_val			= loops_per_sec;
 	cpu_data[id].irq_count			= 0;
 	cpu_data[id].last_tlbversion_seen	= tlb_context_cache & CTX_VERSION_MASK;
+	cpu_data[id].pgcache_size		= 0;
+	cpu_data[id].pgd_cache			= NULL;
+	cpu_data[id].pmd_cache			= NULL;
+	cpu_data[id].pte_cache			= NULL;
 }
 
 extern void distribute_irqs(void);
