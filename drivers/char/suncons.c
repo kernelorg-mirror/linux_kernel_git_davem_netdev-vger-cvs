@@ -332,7 +332,6 @@ get_scrmem(int currcons)
 {
 	memcpyw((unsigned short *)vc_scrbuf[currcons],
 		(unsigned short *)origin, video_screen_size);
-	__scrollback_mode = 0 ;
 	origin = video_mem_start = (unsigned long)vc_scrbuf[currcons];
 	scr_end = video_mem_end = video_mem_start + video_screen_size;
 	pos = origin + y*video_size_row + (x<<1);
@@ -704,7 +703,6 @@ set_palette (void)
 	if (console_blanked || vt_cons [fg_console]->vc_mode == KD_GRAPHICS)
 		return;
 
-	return;
 	if (fbinfo [0].loadcmap){
 		int i, j;
 	
@@ -723,7 +721,6 @@ set_palette (void)
 void
 console_restore_palette (void)
 {
-    return;
         if (restore_palette)
 	        (*restore_palette) ();
 }
