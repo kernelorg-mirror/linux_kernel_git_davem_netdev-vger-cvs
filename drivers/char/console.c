@@ -8,8 +8,6 @@
  *
  * This module exports the console io functions:
  *
- *     'void do_keyboard_interrupt(void)'
- *
  *     'int vc_allocate(unsigned int console)'
  *     'int vc_cons_allocated(unsigned int console)'
  *     'int vc_resize(unsigned long lines, unsigned long cols)'
@@ -61,6 +59,9 @@
  * redirection by Martin Mares <mj@k332.feld.cvut.cz> 19-Nov-95
  *
  * APM screenblank bug fixed Takashi Manabe <manabe@roy.dsl.tutics.tut.jp>
+ *
+ * Support for changeable cursor shape
+ * by Pavel Machek <pavel@atrey.karlin.mff.cuni.cz>, August 1997
  */
 
 #define BLANK 0x0020
@@ -1254,6 +1255,8 @@ static void reset_terminal(int currcons, int do_clear)
 	kbd_table[currcons].ledflagstate = kbd_table[currcons].default_ledflagstate;
 	set_leds();
 
+	cursor_type = CUR_DEFAULT;
+
 	default_attr(currcons);
 	update_attr(currcons);
 
@@ -1612,6 +1615,13 @@ static int do_con_write(struct tty_struct * tty, int from_user,
 						continue;
 					case 'l':
 						set_mode(currcons,0);
+						continue;
+					case 'c':
+						if (par[0])	
+							cursor_type = par[0] | (par[1]<<8) | (par[2]<<16);
+						else
+							cursor_type = CUR_DEFAULT;
+						set_cursor(currcons);
 						continue;
 					case 'n':
 						if (!ques)

@@ -1,4 +1,4 @@
-# $Id: config.in,v 1.13 1997/08/05 05:38:51 cort Exp $
+# $Id: config.in,v 1.14 1997/08/08 06:03:49 paulus Exp $
 # For a description of the syntax of this configuration file,
 # see the Configure script.
 #
@@ -58,6 +58,8 @@ fi
 if [ "$CONFIG_PMAC_CONSOLE" = "y" ]; then
   bool 'Support for ATI Mach64 display cards' CONFIG_ATY_VIDEO
   bool 'Support for IMS Twin Turbo display card' CONFIG_IMSTT_VIDEO
+else
+  define_bool CONFIG_VGA_CONSOLE y
 fi
 
 endmenu

@@ -161,7 +161,7 @@ static inline unsigned short scr_readw(unsigned short * addr)
 	return *addr;
 }
 
-#else /* CONFIG_TGA_CONSOLE  || CONFIG_SUN_CONSOLE || CONFIG_PMAC_CONSOLE */
+#elif defined(CONFIG_VGA_CONSOLE)
 
 /*
  * normal VGA console access
@@ -190,8 +190,22 @@ static inline unsigned char scr_readb(unsigned char * addr)
 	return readb((unsigned long) addr);
 }
 
+#ifdef CONFIG_SOFTCURSOR
+/*
+ * Note: We needn't to patch scr_readb as nobody
+ * uses scr_readb/scr_writeb for changing the attributes.
+ */
+extern unsigned long softcursor_pos;
+extern unsigned short softcursor_origval;
+extern unsigned short add_softcursor(unsigned short i);
+#endif
+
 static inline void scr_writew(unsigned short val, unsigned short * addr)
 {
+#ifdef CONFIG_SOFTCURSOR
+	if ((unsigned long) addr == softcursor_pos)
+		val = add_softcursor(val);
+#endif
 #ifdef __powerpc__
 	st_le16(addr, val);
 #else
@@ -204,6 +218,10 @@ static inline void scr_writew(unsigned short val, unsigned short * addr)
 
 static inline unsigned short scr_readw(unsigned short * addr)
 {
+#ifdef CONFIG_SOFTCURSOR
+	if ((unsigned long) addr == softcursor_pos)
+		return softcursor_origval;
+#endif
 #ifdef __powerpc__
 	return ld_le16(addr);
 #else
@@ -212,7 +230,8 @@ static inline unsigned short scr_readw(unsigned short * addr)
 	return readw((unsigned long) addr);
 #endif /* !__powerpc__ */	
 }
-
+#else
+#error "Oh no, where is my console?"
 #endif /* CONFIG_TGA_CONSOLE */
 
 #if !(defined(CONFIG_SUN_CONSOLE) || defined(CONFIG_PMAC_CONSOLE))

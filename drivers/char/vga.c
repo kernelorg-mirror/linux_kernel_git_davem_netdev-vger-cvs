@@ -33,11 +33,29 @@
  * because it causes screen to flicker, by Mitja Horvat
  * 5-May-96 <mitja.horvat@guest.arnes.si>
  *
+ * Patch for Trident cursor bugs
+ * 6/96 Pavel Machek <pavel@atrey.karlin.mff.cuni.cz>
+ *
  * Use 2 outw instead of 4 outb_p to reduce erroneous text 
  * flashing on RHS of screen during heavy console scrolling .
  * Oct 1996, Paul Gortmaker.
  *
+ * Cursor resizing and software cursors added
+ * 8/97 Pavel Machek <pavel@atrey.karlin.mff.cuni.cz>
  */
+
+/* You really do _NOT_ want to define this, unless you have a buggy
+ * Trident VGA which will resize cursor when moving it between columns
+ * 15 and 16. If you define this and your VGA is OK, an inverse bug will
+ * appear.
+ */
+#undef TRIDENT_GLITCH
+
+/* If you think your VGA is not one of the strange ones that support only
+ * 32K of videoram in text mode, you can safely define this and get larger
+ * scrollback.
+ */
+#undef VGA_CAN_DO_64KB
 
 #include <linux/sched.h>
 #include <linux/timer.h>
@@ -128,16 +146,93 @@ __set_origin(unsigned short offset)
 	write_vga(12, offset);
 }
 
+#ifdef CONFIG_SOFTCURSOR
+unsigned long softcursor_pos;
+unsigned int softcursor_type;
+unsigned short softcursor_origval;
+
+/*
+ * softcursor_type has the following format:
+ *
+ * 31 30 29 28 27 26 25 24 23 22 21 20 19 18 17 16 15 14 13 12 11 10 .9 .8 .7 .6 .5 .4 .3 .2 .1 .0
+ *                         <  attrib or mask     > <   attrib xor mask   >    VI PR EN <reserved: >
+ *										       <hw cursor >
+ * EN: softcursor enabled
+ * PR: prevent new background from being equal to the old one
+ * VI: prevent foreground to be same as background
+ *     (where equal to means the same color, hi bits [hilight/blink/512 font] are ignored)
+ */
+
+unsigned short 
+add_softcursor(unsigned short i)
+{
+	softcursor_origval = i;
+	if (! (softcursor_type & 0x10))
+		return i;
+	i |= ((softcursor_type >> 8) & 0xff00);
+	i ^= ((softcursor_type) & 0xff00);
+	if ((softcursor_type & 0x20) && ((softcursor_origval & 0x7000) == (i & 0x7000)))
+		i ^= 0x7000;
+	if ((softcursor_type & 0x40) && ((i & 0x700) == ((i & 0x7000) >> 4)))
+		i ^= 0x0700;
+	return i;
+}
+
+static void
+move_softcursor(unsigned long to, int type)
+{
+	unsigned short s, t;
+	unsigned long oldpos = softcursor_pos;
+	s = scr_readw((void *) oldpos);
+	t = scr_readw((void *) to);
+	softcursor_pos = to;
+	softcursor_type = type;
+	scr_writew(s, (void *) oldpos);
+	scr_writew(t, (void *) to);
+}
+#endif
+
 /*
  * Put the cursor just beyond the end of the display adaptor memory.
  */
 void
 hide_cursor(void)
 {
-  /* This is inefficient, we could just put the cursor at 0xffff,
-     but perhaps the delays due to the inefficiency are useful for
-     some hardware... */
-	write_vga(14, (video_mem_term - video_mem_base - 1)>>1);
+	/* write_vga already handles slow HW */
+	write_vga(14, 0xffff);
+#ifdef CONFIG_SOFTCURSOR
+	move_softcursor(0xffff, 0);
+#endif
+}
+
+void
+con_set_cursor_size( int xpos, int from, int to )
+{
+	unsigned long flags;
+	int curs, cure;
+	static int lastfrom, lastto;
+
+#ifdef TRIDENT_GLITCH
+	if (xpos<16) from--, to--;
+#endif
+
+	if ((from == lastfrom) && (to == lastto)) return;
+	lastfrom = from; lastto = to;
+
+	save_flags(flags); cli();
+	outb_p(0x0a, video_port_reg);		/* Cursor start */
+	curs = inb_p(video_port_val);
+	outb_p(0x0b, video_port_reg);		/* Cursor end */
+	cure = inb_p(video_port_val);
+
+	curs = (curs & 0xc0) | from;
+	cure = (cure & 0xe0) | to;
+
+	outb_p(0x0a, video_port_reg);		/* Cursor start */
+	outb_p(curs, video_port_val);
+	outb_p(0x0b, video_port_reg);		/* Cursor end */
+	outb_p(cure, video_port_val);
+	restore_flags(flags);
 }
 
 void
@@ -148,7 +243,40 @@ set_cursor(int currcons)
 	if (__real_origin != __origin)
 		__set_origin(__real_origin);
 	if (deccm) {
+#ifdef CONFIG_SOFTCURSOR
+		move_softcursor(pos, cursor_type);
+#endif	  
 		write_vga(14, (pos - video_mem_base)>>1);
+		switch (cursor_type & 0x0f) {
+		case CUR_UNDERLINE:
+			con_set_cursor_size(x, 
+					video_font_height - (video_font_height < 10 ? 2 : 3),
+					video_font_height - (video_font_height < 10 ? 1 : 2));
+			break;
+		case CUR_TWO_THIRDS:
+			con_set_cursor_size(x, 
+					 video_font_height / 3,
+					 video_font_height - (video_font_height < 10 ? 1 : 2));
+			break;
+		case CUR_LOWER_THIRD:
+			con_set_cursor_size(x, 
+					 (video_font_height*2) / 3,
+					 video_font_height - (video_font_height < 10 ? 1 : 2));
+			break;
+		case CUR_LOWER_HALF:
+			con_set_cursor_size(x, 
+					 video_font_height / 2,
+					 video_font_height - (video_font_height < 10 ? 1 : 2));
+			break;
+		case CUR_NONE:
+		case CUR_DEF:
+			con_set_cursor_size(x, 31, 30);
+			break;
+		case CUR_BLOCK:
+          	default:
+			con_set_cursor_size(x, 1, video_font_height);
+			break;
+		}
 	} else
 		hide_cursor();
 }
@@ -498,7 +626,7 @@ int
 con_adjust_height(unsigned long fontheight)
 {
 	int rows, maxscan;
-	unsigned char ovr, vde, fsr, curs, cure;
+	unsigned char ovr, vde, fsr;
 
 	if (fontheight > 32 || (video_type != VIDEO_TYPE_VGAC &&
 	    video_type != VIDEO_TYPE_EGAC && video_type != VIDEO_TYPE_EGAM))
@@ -527,10 +655,6 @@ con_adjust_height(unsigned long fontheight)
 	ovr = inb_p(video_port_val);
 	outb_p( 0x09, video_port_reg );		/* Font size register */
 	fsr = inb_p(video_port_val);
-	outb_p( 0x0a, video_port_reg );		/* Cursor start */
-	curs = inb_p(video_port_val);
-	outb_p( 0x0b, video_port_reg );		/* Cursor end */
-	cure = inb_p(video_port_val);
 	sti();
 
 	vde = maxscan & 0xff;			/* Vertical display end reg */
@@ -538,18 +662,13 @@ con_adjust_height(unsigned long fontheight)
 	      ((maxscan & 0x100) >> 7) +
 	      ((maxscan & 0x200) >> 3);
 	fsr = (fsr & 0xe0) + (fontheight-1);    /*  Font size register */
-	curs = (curs & 0xc0) + fontheight - (fontheight < 10 ? 2 : 3);
-	cure = (cure & 0xe0) + fontheight - (fontheight < 10 ? 1 : 2);
 
 	cli();
 	outb_p( 0x07, video_port_reg );		/* CRTC overflow register */
 	outb_p( ovr, video_port_val );
 	outb_p( 0x09, video_port_reg );		/* Font size */
 	outb_p( fsr, video_port_val );
-	outb_p( 0x0a, video_port_reg );		/* Cursor start */
-	outb_p( curs, video_port_val );
-	outb_p( 0x0b, video_port_reg );		/* Cursor end */
-	outb_p( cure, video_port_val );
+
 	outb_p( 0x12, video_port_reg );		/* Vertical display limit */
 	outb_p( vde, video_port_val );
 	sti();
