@@ -1,4 +1,4 @@
-/* $Id: cgfourteen.c,v 1.20 1997-05-31 18:33:20 mj Exp $
+/* $Id: cgfourteen.c,v 1.21 1997-05-31 20:35:20 davem Exp $
  * cgfourteen.c: Sun SparcStation console support.
  *
  * Copyright (C) 1995 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -16,9 +16,6 @@
 #include <linux/tty.h>
 #include <linux/malloc.h>
 #include <linux/proc_fs.h>
-#include <linux/vt_kern.h>
-#include <linux/selection.h>
-#include <linux/console_struct.h>
 
 #include <asm/sbus.h>
 #include <asm/io.h>
@@ -26,6 +23,10 @@
 #include <asm/pgtable.h>
 #include <asm/uaccess.h>
 
+/* These must be included after asm/fbio.h */
+#include <linux/vt_kern.h>
+#include <linux/selection.h>
+#include <linux/console_struct.h>
 #include "fb.h"
 
 #define CG14_MCR_INTENABLE_SHIFT	7

@@ -1,4 +1,4 @@
-/* $Id: bwtwo.c,v 1.14 1997-05-31 18:33:20 mj Exp $
+/* $Id: bwtwo.c,v 1.15 1997-05-31 20:35:17 davem Exp $
  * bwtwo.c: bwtwo console driver
  *
  * Copyright (C) 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -9,14 +9,16 @@
 #include <linux/tty.h>
 #include <linux/malloc.h>
 #include <linux/proc_fs.h>
-#include <linux/vt_kern.h>
-#include <linux/selection.h>
-#include <linux/console_struct.h>
 
 #include <asm/sbus.h>
 #include <asm/io.h>
 #include <asm/fbio.h>
 #include <asm/pgtable.h>
+
+/* These must be included after asm/fbio.h */
+#include <linux/vt_kern.h>
+#include <linux/selection.h>
+#include <linux/console_struct.h>
 
 #include "fb.h"
 #include "cg_common.h"
