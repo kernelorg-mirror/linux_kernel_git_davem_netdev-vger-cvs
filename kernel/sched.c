@@ -310,9 +310,7 @@ static inline void internal_add_timer(struct timer_list *timer)
 	}
 }
 
-#ifdef __SMP__
 static spinlock_t timerlist_lock = SPIN_LOCK_UNLOCKED;
-#endif
 
 void add_timer(struct timer_list *timer)
 {
@@ -508,9 +506,7 @@ asmlinkage int sys_pause(void)
 
 #endif
 
-#ifdef __SMP__
 rwlock_t waitqueue_lock = RW_LOCK_UNLOCKED;
-#endif
 
 /*
  * wake_up doesn't wake up stopped processes - they have to be awakened
@@ -758,9 +754,7 @@ static inline void run_old_timers(void)
 	}
 }
 
-#ifdef __SMP__
 spinlock_t tqueue_lock;
-#endif
 
 void tqueue_bh(void)
 {
