@@ -1,4 +1,4 @@
-/* $Id: sys_sparc.c,v 1.30 1996-12-18 07:36:35 tridge Exp $
+/* $Id: sys_sparc.c,v 1.31 1996-12-18 09:47:34 jj Exp $
  * linux/arch/sparc/kernel/sys_sparc.c
  *
  * This file contains various random system calls that
@@ -19,6 +19,7 @@
 #include <linux/mman.h>
 
 #include <asm/uaccess.h>
+#include <asm/ipc.h>
 
 /* XXX Make this per-binary type, this way we can detect the type of
  * XXX a binary.  Every Sparc executable calls this very early on.
@@ -62,23 +63,6 @@ asmlinkage int sparc_pipe(struct pt_regs *regs)
  *
  * This is really horribly ugly.
  */
-
-struct ipc_kludge {
-    struct msgbuf *msgp;
-    long msgtyp;
-};
-
-#define SEMOP	 	1
-#define SEMGET 		2
-#define SEMCTL 		3
-#define MSGSND 		11
-#define MSGRCV 		12
-#define MSGGET 		13
-#define MSGCTL 		14
-#define SHMAT 		21
-#define SHMDT 		22
-#define SHMGET 		23
-#define SHMCTL 		24
 
 asmlinkage int sys_ipc (uint call, int first, int second, int third, void *ptr, long fifth)
 {
