@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.53 1996-04-16 08:02:58 davem Exp $
+/* $Id: srmmu.c,v 1.54 1996-04-17 22:46:01 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -72,6 +72,8 @@ static struct srmmu_trans {
 	int size;
 } srmmu_map[SPARC_PHYS_BANKS];
 
+static int can_cache_ptables = 0;
+
 /* Physical memory can be _very_ non-contiguous on the sun4m, especially
  * the SS10/20 class machines and with the latest openprom revisions.
  * So we have to crunch the free page pool.
@@ -112,9 +114,9 @@ static inline unsigned long srmmu_swap(unsigned long *addr, unsigned long value)
     value |= 0x80000000;
   if (value == 0x80000000) value = 0;
 #endif
-	__asm__ __volatile__("swap [%1], %0\n\t" :
-			     "=&r" (value), "=&r" (addr) :
-			     "0" (value), "1" (addr));
+	__asm__ __volatile__("swap [%2], %0\n\t" :
+			     "=&r" (value) :
+			     "0" (value), "r" (addr));
 	return value;
 }
 
@@ -258,6 +260,9 @@ static inline unsigned long srmmu_getpage(void)
 {
 	unsigned long page = get_free_page(GFP_KERNEL);
 
+	if (can_cache_ptables)
+		return page;
+
 	if(page)
 		srmmu_uncache_page(page);
 	return page;
@@ -265,7 +270,8 @@ static inline unsigned long srmmu_getpage(void)
 
 static inline void srmmu_putpage(unsigned long page)
 {
-	srmmu_recache_page(page);
+	if (!can_cache_ptables)
+		srmmu_recache_page(page);
 	free_page(page);
 }
 
@@ -1191,7 +1197,7 @@ static void hypersparc_switch_to_context(struct task_struct *tsk)
 #define LONG_ALIGN(x) (((x)+(sizeof(long))-1)&~((sizeof(long))-1))
 static unsigned long first_dvma_page, last_dvma_page;
 
-#define IOPERM        (IOPTE_WRITE | IOPTE_VALID)
+#define IOPERM        (IOPTE_CACHE | IOPTE_WRITE | IOPTE_VALID)
 #define MKIOPTE(phys) (((((phys)>>4) & IOPTE_PAGE) | IOPERM) & ~IOPTE_WAZ)
 
 static inline void srmmu_map_dvma_pages_for_iommu(struct iommu_struct *iommu)
@@ -1731,17 +1737,19 @@ unsigned long srmmu_paging_init(unsigned long start_mem, unsigned long end_mem)
 	start_mem = PAGE_ALIGN(mempool);
 
 	/* Some SRMMU's are _very_ stupid indeed. */
-	for( ; ptables_start < start_mem; ptables_start += PAGE_SIZE) {
-		pgdp = srmmu_pgd_offset(init_task.mm, ptables_start);
-		pmdp = srmmu_early_pmd_offset(pgdp, ptables_start);
-		ptep = srmmu_early_pte_offset(pmdp, ptables_start);
+	if(!can_cache_ptables) {
+		for( ; ptables_start < start_mem; ptables_start += PAGE_SIZE) {
+			pgdp = srmmu_pgd_offset(init_task.mm, ptables_start);
+			pmdp = srmmu_early_pmd_offset(pgdp, ptables_start);
+			ptep = srmmu_early_pte_offset(pmdp, ptables_start);
+			pte_val(*ptep) &= ~SRMMU_CACHE;
+		}
+
+		pgdp = srmmu_pgd_offset(init_task.mm, (unsigned long)swapper_pg_dir);
+		pmdp = srmmu_early_pmd_offset(pgdp, (unsigned long)swapper_pg_dir);
+		ptep = srmmu_early_pte_offset(pmdp, (unsigned long)swapper_pg_dir);
 		pte_val(*ptep) &= ~SRMMU_CACHE;
 	}
-
-	pgdp = srmmu_pgd_offset(init_task.mm, (unsigned long)swapper_pg_dir);
-	pmdp = srmmu_early_pmd_offset(pgdp, (unsigned long)swapper_pg_dir);
-	ptep = srmmu_early_pte_offset(pmdp, (unsigned long)swapper_pg_dir);
-	pte_val(*ptep) &= ~SRMMU_CACHE;
 
 	flush_cache_all();
 	srmmu_set_ctable_ptr((unsigned long) srmmu_ctx_table_phys);
@@ -1873,6 +1881,7 @@ void init_hypersparc(void)
 	unsigned long mreg = srmmu_get_mmureg();
 
 	srmmu_name = "ROSS HyperSparc";
+	can_cache_ptables = 0;
 	if(mreg & HYPERSPARC_CSIZE) {
 		hyper_cache_size = (256 * 1024);
 		hyper_line_size = 64;
@@ -1916,6 +1925,7 @@ void poke_cypress(void)
 
 void init_cypress_common(void)
 {
+	can_cache_ptables = 0;
 	flush_tlb_all = cypress_flush_tlb_all;
 	flush_tlb_mm = cypress_flush_tlb_mm;
 	flush_tlb_page = cypress_flush_tlb_page;
@@ -2062,6 +2072,7 @@ void init_tsunami(void)
 
 	srmmu_name = "TI Tsunami";
 	srmmu_modtype = Tsunami;
+	can_cache_ptables = 1;
 
 	flush_cache_all = tsunami_flush_cache_all;
 	flush_cache_mm = tsunami_flush_cache_mm;
@@ -2103,8 +2114,10 @@ void poke_viking(void)
 				     "r" (mxcc_control), "r" (MXCC_CREG),
 				     "i" (ASI_M_MXCC));
 		mreg |= VIKING_TCENABLE;
+		mreg |= VIKING_DCENABLE;
 	} else {
 		mreg &= ~(VIKING_TCENABLE);
+		mreg &= ~(VIKING_DCENABLE);
 	}
 
 	viking_unlock_icache();
@@ -2112,8 +2125,8 @@ void poke_viking(void)
 	viking_unlock_dcache();
 	viking_flush_dcache();
 	mreg |= VIKING_SPENABLE;
-	mreg |= (VIKING_DCENABLE | VIKING_ICENABLE);
-	mreg |= (VIKING_SBENABLE);
+	mreg |= VIKING_ICENABLE;
+	mreg |= VIKING_SBENABLE;
 	mreg &= ~(VIKING_ACENABLE);
 #if CONFIG_AP1000
         mreg &= ~(VIKING_SBENABLE);
@@ -2130,9 +2143,11 @@ void init_viking(void)
 	if(mreg & VIKING_MMODE) {
 		srmmu_name = "TI Viking";
 		viking_mxcc_present = 0;
+		can_cache_ptables = 0;
 	} else {
 		srmmu_name = "TI Viking/MXCC";
 		viking_mxcc_present = 1;
+		can_cache_ptables = 1;
 	}
 
 	flush_cache_all = viking_flush_cache_all;

@@ -1,4 +1,4 @@
-/* $Id: viking.h,v 1.10 1996-03-23 18:33:10 davem Exp $
+/* $Id: viking.h,v 1.11 1996-04-17 22:45:54 davem Exp $
  * viking.h:  Defines specific to the GNU/Viking MBUS module.
  *            This is SRMMU stuff.
  *
@@ -93,6 +93,12 @@
 #define VIKING_ACENABLE     0x00008000   /* Enable alternate caching */
 #define VIKING_TCENABLE     0x00010000   /* Enable table-walks to be cached */
 
+/*
+ * GNU/Viking Breakpoint Action Register fields.
+ */
+#define VIKING_ACTION_MIX   0x00001000   /* Enable multiple instructions */
+
+
 extern inline void viking_flush_icache(void)
 {
 	__asm__ __volatile__("sta %%g0, [%%g0] %0\n\t" : :
@@ -115,6 +121,13 @@ extern inline void viking_unlock_dcache(void)
 {
 	__asm__ __volatile__("sta %%g0, [%0] %1\n\t" : :
 			     "r" (0x80000000), "i" (ASI_M_DC_FLCLEAR));
+}
+
+extern inline unsigned long viking_enable_mix(void)
+{
+	__asm__ __volatile__("sta %0, [%%g0] %1\n\t" : :
+			     "r" (VIKING_ACTION_MIX),
+			     "i" (ASI_M_ACTION));
 }
 
 #endif /* !(_SPARC_VIKING_H) */
