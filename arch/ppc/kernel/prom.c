@@ -1,5 +1,5 @@
 /*
- * $Id: prom.c,v 1.32 1998/07/28 20:28:46 geert Exp $
+ * $Id: prom.c,v 1.33 1998/08/12 05:02:28 paulus Exp $
  *
  * Procedures for interfacing to the Open Firmware PROM on
  * Power Macintosh computers.
@@ -20,6 +20,7 @@
 #include <asm/processor.h>
 #include <asm/irq.h>
 #include <asm/io.h>
+#include <asm/smp.h>
 
 /*
  * Properties whose value is longer than this get excluded from our
@@ -210,6 +211,9 @@ prom_init(int r3, int r4, prom_entry pp)
 	int l;
 	char *p, *d;
 
+	if ( RELOC(first_cpu_booted) )
+		return;
+	
 	/* check if we're prep, return if we are */
 	if ( *(unsigned long *)(0) == 0xdeadc0de )
 		return;
