@@ -78,7 +78,7 @@ char *bootdevice = 0;
 unsigned int rtas_data = 0;   /* virtual pointer */
 unsigned int rtas_entry = 0;  /* physical pointer */
 unsigned int rtas_size = 0;
-char chunk[PAGE_SIZE*64] __initdata = {0,};
+unsigned int old_rtas = 0;
 
 static struct device_node *allnodes = 0;
 
@@ -256,11 +256,10 @@ prom_init(int r3, int r4, prom_entry pp)
 			RELOC(rtas_data) = 0;
 		} else {
 			mem = (mem + 4095) & -4096; /* round to page bdry */
-			RELOC(rtas_data) = mem - KERNELBASE;
+			RELOC(rtas_data) = mem + KERNELBASE;
 			mem += RELOC(rtas_size);
 		}
 		prom_rtas = call_prom(RELOC("open"), 1, 1, RELOC("/rtas"));
-		RELOC(rtas_data) = ((ulong)&chunk[16*PAGE_SIZE]+4095)&PAGE_MASK;
 		{
 			int i, nargs;
 			struct prom_args prom_args;
