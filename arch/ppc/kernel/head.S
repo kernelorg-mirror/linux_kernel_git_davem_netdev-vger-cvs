@@ -1,7 +1,7 @@
 /*
  *  arch/ppc/kernel/head.S
  *
- *  $Id: head.S,v 1.128 1999/05/08 21:44:05 cort Exp $
+ *  $Id: head.S,v 1.129 1999/05/09 05:47:47 cort Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -2097,15 +2097,6 @@ _GLOBAL(_switch)
         tlbia
 #endif
 	SYNC
-#ifdef __SMP__
-	/* call schedule_tail if this is the first time for a child process */
-	lwz	r5,TSS_SMP_FORK_RET(r4)
-	cmpi	0,r5,0
-	beq+	2f
-	li	r9,0
-	stw	r9,TSS_SMP_FORK_RET(r4)
-	bl	schedule_tail
-#endif /* __SMP__ */
 2:	lwz	r9,_MSR(r1)	/* Returning to user mode? */
 	andi.	r9,r9,MSR_PR
 	beq+	10f		/* if not, don't adjust kernel stack */
@@ -2139,6 +2130,11 @@ _GLOBAL(_switch)
 /*
  * Trap exit.
  */
+#ifdef __SMP__	
+	.globl	ret_from_smpfork
+ret_from_smpfork:
+	bl	schedule_tail
+#endif	
 	.globl	ret_from_syscall
 ret_from_syscall:	
 	.globl	int_return
