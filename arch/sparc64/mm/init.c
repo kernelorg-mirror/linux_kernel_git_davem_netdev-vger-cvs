@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.85 1998-05-15 17:00:33 davem Exp $
+/*  $Id: init.c,v 1.86 1998-05-20 11:31:08 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -716,12 +716,19 @@ unsigned long mmu_context_bmap[CTX_BMAP_SLOTS];
 
 /* We are always protected by scheduler_lock under SMP.
  * Caller does TLB context flushing on local CPU if necessary.
+ *
+ * We must be careful about boundary cases so that we never
+ * let the user have CTX 0 (nucleus) or we ever use a CTX
+ * version of zero (and thus NO_CONTEXT would not be caught
+ * by version mis-match tests in mmu_context.h).
  */
 void get_new_mmu_context(struct mm_struct *mm)
 {
 	unsigned long ctx = (tlb_context_cache + 1) & ~(CTX_VERSION_MASK);
 	unsigned long new_ctx;
 	
+	if (ctx == 0)
+		ctx = 1;
 	if ((mm->context != NO_CONTEXT) &&
 	    !((mm->context ^ tlb_context_cache) & CTX_VERSION_MASK))
 		clear_bit(mm->context & ~(CTX_VERSION_MASK), mmu_context_bmap);
@@ -732,6 +739,8 @@ void get_new_mmu_context(struct mm_struct *mm)
 			int i;
 			new_ctx = (tlb_context_cache & CTX_VERSION_MASK) +
 				CTX_FIRST_VERSION;
+			if (new_ctx == 1)
+				new_ctx = CTX_FIRST_VERSION;
 
 			/* Don't call memset, for 16 entries that's just
 			 * plain silly...

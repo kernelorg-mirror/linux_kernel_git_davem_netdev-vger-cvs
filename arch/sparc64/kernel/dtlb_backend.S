@@ -1,4 +1,4 @@
-/* $Id: dtlb_backend.S,v 1.1 1998-05-11 06:23:24 davem Exp $
+/* $Id: dtlb_backend.S,v 1.2 1998-05-20 11:31:14 davem Exp $
  * dtlb_backend.S: Back end to DTLB miss replacement strategy.
  *                 This is included directly into the trap table.
  *
@@ -39,15 +39,15 @@
 	brz,pn		%g5, 2f				! Valid?
 1:	 add		%g1, %g1, %g1			! Position PMD offset once again
 	lduwa		[%g5 + %g1] ASI_PHYS_USE_EC, %g5! Load PMD
-	nop
+	brz,pn		%g5, 2f				! Valid?
 
 /* TLB1 ** ICACHE line 3: Quick VPTE miss	  	*/
-	brz,pn		%g5, 2f				! Valid?
 	 sllx		%g2, 62, %g1			! Put _PAGE_VALID into %g1
 	or		%g5, VPTE_BITS, %g5		! Prepare VPTE data
 	or		%g5, %g1, %g5			! ...
 	mov		TLB_SFSR, %g1			! Restore %g1 value
 	stxa		%g5, [%g0] ASI_DTLB_DATA_IN	! Load VPTE into TLB
+	membar		#Sync				! Synchronize ASI stores
 	stxa		%g4, [%g1 + %g1] ASI_DMMU	! Restore previous TAG_ACCESS
 	retry						! Load PTE once again
 
