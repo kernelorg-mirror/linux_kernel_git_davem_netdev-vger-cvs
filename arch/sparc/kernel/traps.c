@@ -21,6 +21,26 @@
 #include <asm/kdebug.h>
 
 void
+syscall_trace_entry(struct pt_regs *regs)
+{
+	printk("%s[%d]: sys[%d](%d, %d, %d, %d) ",
+	       current->comm, current->pid,
+	       regs->u_regs[UREG_G1], regs->u_regs[UREG_I0],
+	       regs->u_regs[UREG_I1], regs->u_regs[UREG_I2],
+	       regs->u_regs[UREG_I3]);
+	return;
+}
+
+void
+syscall_trace_exit(struct pt_regs *regs)
+{
+	printk("retvals[%d,%d] at pc<%08lx>\n",
+	       regs->u_regs[UREG_I0], regs->u_regs[UREG_I1],
+	       regs->pc, regs->npc);
+	return;
+}
+
+void
 do_cwp_assertion_failure(struct pt_regs *regs, unsigned long psr)
 {
 	printk("CWP return from trap assertion fails:\n");
@@ -74,7 +94,7 @@ do_memaccess_unaligned(struct pt_regs *regs, unsigned long pc, unsigned long npc
 {
 	printk("Unaligned memory access at PC %08lx NPC %08lx PSR %08lx\n",
 	       pc, npc, psr);
-	if(psr & PSR_PS)
+	if(regs->psr & PSR_PS)
 		panic("Kernel does unaligned memory access, yuck!");
 	current->tss.sig_address = pc;
 	current->tss.sig_desc = SUBSIG_PRIVINST;
