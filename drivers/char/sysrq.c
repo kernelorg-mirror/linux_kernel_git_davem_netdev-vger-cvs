@@ -1,6 +1,6 @@
 /* -*- linux-c -*-
  *
- *	$Id: sysrq.c,v 1.14 1998/08/03 20:03:38 davem Exp $
+ *	$Id: sysrq.c,v 1.15 1998/08/23 14:56:41 mj Exp $
  *
  *	Linux Magic System Request Key Hacks
  *
@@ -85,7 +85,7 @@ void handle_sysrq(int key, struct pt_regs *pt_regs,
 #ifdef CONFIG_APM
 	case 'o':					    /* O -- power off */
 		printk("Power off\n");
-		apm_set_power_state(APM_STATE_OFF);
+		apm_power_off();
 		break;
 #endif
 	case 's':					    /* S -- emergency sync */

@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.106 1998/10/07 15:09:19 cort Exp $
+ * $Id: setup.c,v 1.107 1998/10/07 16:14:35 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -227,10 +227,7 @@ void machine_power_off(void)
 	case _MACH_prep:
 		machine_restart(NULL);
 	case _MACH_apus:
-#if defined(CONFIG_APM) && defined(CONFIG_APM_POWER_OFF)
-		apm_set_power_state(APM_STATE_OFF);
 		for (;;);
-#endif
 	}
 	for (;;);
 #else /* CONFIG_MBX */
