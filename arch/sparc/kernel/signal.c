@@ -164,7 +164,7 @@ struct do_the_nasty {
 	struct sigcontext_struct sig_context;
 };
 
-#define SPARCSIG_TRACE
+/* #define SPARCSIG_TRACE */
 
 static inline void
 setup_frame(struct sigaction *sa, struct sigcontext_struct **fp,
@@ -254,7 +254,7 @@ setup_frame(struct sigaction *sa, struct sigcontext_struct **fp,
  * stack-frames in one go after that.
  */
 
-#define DEBUG_SIGNALS
+/* #define DEBUG_SIGNALS */
 
 asmlinkage int do_signal(unsigned long oldmask, struct pt_regs * regs)
 {
