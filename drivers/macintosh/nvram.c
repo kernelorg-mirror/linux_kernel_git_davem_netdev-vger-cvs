@@ -35,8 +35,11 @@ static long read_nvram(struct inode *inode, struct file *file,
 	unsigned int i = file->f_pos;
 	char *p = buf;
 
+	if (verify_area(VERIFY_WRITE, buf, count))
+		return -EFAULT;
 	for (; count > 0 && i < NVRAM_SIZE; ++i, ++p, --count)
-		put_user(nvram_read_byte(i), p);
+		if (__put_user(nvram_read_byte(i), p))
+			return -EFAULT;
 	file->f_pos = i;
 	return p - buf;
 }
@@ -48,9 +51,12 @@ static long write_nvram(struct inode *inode, struct file *file,
 	const char *p = buf;
 	char c;
 
+	if (verify_area(VERIFY_READ, buf, count))
+		return -EFAULT;
 	for (; count > 0 && i < NVRAM_SIZE; ++i, ++p, --count) {
-		get_user(c, p);
-		nvram_write_byte(i, c);
+		if (__get_user(c, p))
+			return -EFAULT;
+		nvram_write_byte(c, i);
 	}
 	file->f_pos = i;
 	return p - buf;
