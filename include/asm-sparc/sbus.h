@@ -71,4 +71,6 @@ struct linux_sbus {
   int clock_freq;                 /* Speed of this SBus */
 };
 
+extern struct linux_sbus Linux_SBus;
+
 #endif /* !(_SPARC_SBUS_H) */
