@@ -1,4 +1,4 @@
-/* $Id: bitops.h,v 1.2 1996-11-21 19:44:13 davem Exp $
+/* $Id: bitops.h,v 1.3 1996-12-02 00:01:01 davem Exp $
  * bitops.h: Bit string operations on the V9.
  *
  * Copyright 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -30,11 +30,11 @@ extern __inline__ unsigned long set_bit(unsigned long nr, void *addr)
 1:
 	andcc		%0, %4, %3
 	bne,pn		%%icc, 2f
-	xor		%0, %4, %1
+	 xor		%0, %4, %1
 	cas 		[%2], %0, %1
 	cmp		%0, %1
 	bne,a,pn	%%icc, 1b
-	ld		[%2], %0
+	 ld		[%2], %0
 2:
 "	: "=&r" (temp0), "=&r" (temp1), "=r" (m), "=&r" (oldbit)
 	: "ir" (1UL << (nr & 31)), "r" (m));
@@ -52,11 +52,11 @@ extern __inline__ unsigned long clear_bit(unsigned long nr, void *addr)
 1:
 	andcc		%0, %4, %3
 	be,pn		%%icc, 2f
-	xor		%0, %4, %1
+	 xor		%0, %4, %1
 	cas 		[%2], %0, %1
 	cmp		%0, %1
 	bne,a,pn	%%icc, 1b
-	ld		[%2], %0
+	 ld		[%2], %0
 2:
 "	: "=&r" (temp0), "=&r" (temp1), "=r" (m), "=&r" (oldbit)
 	: "ir" (1UL << (nr & 31)), "r" (m));
@@ -77,7 +77,7 @@ extern __inline__ unsigned long change_bit(unsigned long nr, void *addr)
 	cas 		[%2], %0, %1
 	cmp		%0, %1
 	bne,a,pn	%%icc, 1b
-	ld		[%2], %0
+	 ld		[%2], %0
 "	: "=&r" (temp0), "=&r" (temp1), "=r" (m), "=&r" (oldbit)
 	: "ir" (1UL << (nr & 31)), "r" (m));
 	return oldbit != 0;
@@ -158,11 +158,11 @@ extern __inline__ int set_le_bit(int nr,void * addr)
 1:
 	andcc		%0, %4, %3
 	bne,pn		%%icc, 2f
-	xor		%0, %4, %1
+	 xor		%0, %4, %1
 	casa 		[%2] %5, %0, %1
 	cmp		%0, %1
 	bne,a,pn	%%icc, 1b
-	lda		[%2] %5, %0
+	 lda		[%2] %5, %0
 2:
 "	: "=&r" (temp0), "=&r" (temp1), "=r" (m), "=&r" (oldbit)
 	: "ir" (1UL << (nr & 31)), "r" (m), "i" (ASI_PL));
@@ -180,11 +180,11 @@ extern __inline__ int clear_le_bit(int nr, void * addr)
 1:
 	andcc		%0, %4, %3
 	be,pn		%%icc, 2f
-	xor		%0, %4, %1
+	 xor		%0, %4, %1
 	casa 		[%2] %5, %0, %1
 	cmp		%0, %1
 	bne,a,pn	%%icc, 1b
-	lda		[%2] %5, %0
+	 lda		[%2] %5, %0
 2:
 "	: "=&r" (temp0), "=&r" (temp1), "=r" (m), "=&r" (oldbit)
 	: "ir" (1UL << (nr & 31)), "r" (m), "i" (ASI_PL));

@@ -1,4 +1,4 @@
-/* $Id: checksum.h,v 1.1 1996-11-20 15:14:14 davem Exp $ */
+/* $Id: checksum.h,v 1.2 1996-12-02 00:01:05 davem Exp $ */
 #ifndef __SPARC64_CHECKSUM_H
 #define __SPARC64_CHECKSUM_H
 
@@ -51,31 +51,34 @@ extern __inline__ unsigned short ip_fast_csum(__const__ unsigned char *iph,
 	 *       because GCC can legitimately use the same register for
 	 *       both operands.
 	 */
-	__asm__ __volatile__("sub\t%2, 4, %%g4\n\t"
-			     "ld\t[%1 + 0x00], %0\n\t"
-			     "ld\t[%1 + 0x04], %%g2\n\t"
-			     "ld\t[%1 + 0x08], %%g3\n\t"
-			     "addcc\t%%g2, %0, %0\n\t"
-			     "addccc\t%%g3, %0, %0\n\t"
-			     "ld\t[%1 + 0x0c], %%g2\n\t"
-			     "ld\t[%1 + 0x10], %%g3\n\t"
-			     "addccc\t%%g2, %0, %0\n\t"
-			     "addc\t%0, %%g0, %0\n"
-			     "1:\taddcc\t%%g3, %0, %0\n\t"
-			     "add\t%1, 4, %1\n\t"
-			     "addccc\t%0, %%g0, %0\n\t"
-			     "subcc\t%%g4, 1, %%g4\n\t"
-			     "be,a\t2f\n\t"
-			     "sll\t%0, 16, %%g2\n\t"
-			     "b\t1b\n\t"
-			     "ld\t[%1 + 0x10], %%g3\n"
-			     "2:\taddcc\t%0, %%g2, %%g2\n\t"
-			     "srl\t%%g2, 16, %0\n\t"
-			     "addc\t%0, %%g0, %0\n\t"
-			     "xnor\t%%g0, %0, %0"
-			     : "=r" (sum), "=&r" (iph)
-			     : "r" (ihl), "1" (iph)
-			     : "g2", "g3", "g4");
+	__asm__ __volatile__("
+	sub		%2, 4, %%g4
+	ld		[%1 + 0x00], %0
+	ld		[%1 + 0x04], %%g2
+	ld		[%1 + 0x08], %%g3
+	addcc		%%g2, %0, %0
+	addccc		%%g3, %0, %0
+	ld		[%1 + 0x0c], %%g2
+	ld		[%1 + 0x10], %%g3
+	addccc		%%g2, %0, %0
+	addc		%0, %%g0, %0
+1:
+	addcc		%%g3, %0, %0
+	add		%1, 4, %1
+	addccc		%0, %%g0, %0
+	subcc		%%g4, 1, %%g4
+	be,a,pt		%%icc, 2f
+	sll		%0, 16, %%g2
+	ba,pt		1b
+	ld		[%1 + 0x10], %%g3
+2:
+	addcc		%0, %%g2, %%g2
+	srl		%%g2, 16, %0
+	addc		%0, %%g0, %0
+	xnor		%%g0, %0, %0
+"	: "=r" (sum), "=&r" (iph)
+	: "r" (ihl), "1" (iph)
+	: "g2", "g3", "g4");
 	return sum;
 }
 
@@ -88,18 +91,18 @@ extern __inline__ unsigned short csum_tcpudp_magic(unsigned long saddr,
 						   unsigned short proto,
 						   unsigned int sum)
 {
-	__asm__ __volatile__("addcc\t%1, %0, %0\n\t"
-			     "addccc\t%2, %0, %0\n\t"
-			     "addccc\t%3, %0, %0\n\t"
-			     "addc\t%0, %%g0, %0\n\t"
-			     "sll\t%0, 16, %1\n\t"
-			     "addcc\t%1, %0, %0\n\t"
-			     "srl\t%0, 16, %0\n\t"
-			     "addc\t%0, %%g0, %0\n\t"
-			     "xnor\t%%g0, %0, %0"
-			     : "=r" (sum), "=r" (saddr)
-			     : "r" (daddr), "r" ((proto<<16)+len), "0" (sum),
-			     "1" (saddr));
+	__asm__ __volatile__("
+	addcc		%1, %0, %0
+	addccc		%2, %0, %0
+	addccc		%3, %0, %0
+	addc		%0, %%g0, %0
+	sll		%0, 16, %1
+	addcc		%1, %0, %0
+	srl		%0, 16, %0
+	addc		%0, %%g0, %0
+	xnor		%%g0, %0, %0
+"	: "=r" (sum), "=r" (saddr)
+	: "r" (daddr), "r" ((proto<<16)+len), "0" (sum), "1" (saddr));
 	return sum;
 }
 
@@ -108,12 +111,13 @@ extern __inline__ unsigned int csum_fold(unsigned int sum)
 {
 	unsigned int tmp;
 
-	__asm__ __volatile__("addcc\t%0, %1, %1\n\t"
-			     "srl\t%1, 16, %1\n\t"
-			     "addc\t%1, %%g0, %1\n\t"
-			     "xnor\t%%g0, %1, %0"
-			     : "=&r" (sum), "=r" (tmp)
-			     : "0" (sum), "1" (sum<<16));
+	__asm__ __volatile__("
+	addcc		%0, %1, %1
+	srl		%1, 16, %1
+	addc		%1, %%g0, %1
+	xnor		%%g0, %1, %0
+"	: "=&r" (sum), "=r" (tmp)
+	: "0" (sum), "1" (sum<<16));
 	return sum;
 }
 
@@ -126,30 +130,29 @@ static __inline__ unsigned short int csum_ipv6_magic(struct in6_addr *saddr,
 						     unsigned int sum) 
 {
 	__asm__ __volatile__ ("
-		addcc	%3, %4, %%g4
-		addccc	%5, %%g4, %%g4
-		ld	[%2 + 0x0c], %%g2
-		ld	[%2 + 0x08], %%g3
-		addccc	%%g2, %%g4, %%g4
-		ld	[%2 + 0x04], %%g2
-		addccc	%%g3, %%g4, %%g4
-		ld	[%2 + 0x00], %%g3
-		addccc	%%g2, %%g4, %%g4
-		ld	[%1 + 0x0c], %%g2
-		addccc	%%g3, %%g4, %%g4
-		ld	[%1 + 0x08], %%g3
-		addccc	%%g2, %%g4, %%g4
-		ld	[%1 + 0x04], %%g2
-		addccc	%%g3, %%g4, %%g4
-		ld	[%1 + 0x00], %%g3
-		addccc	%%g2, %%g4, %%g4
-		addccc	%%g3, %%g4, %0
-		addc	0, %0, %0
-		"
-		: "=&r" (sum)
-		: "r" (saddr), "r" (daddr), 
-		  "r"(htonl((__u32) (len))), "r"(htonl(proto)), "r"(sum)
-		: "g2", "g3", "g4");
+	addcc		%3, %4, %%g4
+	addccc		%5, %%g4, %%g4
+	ld		[%2 + 0x0c], %%g2
+	ld		[%2 + 0x08], %%g3
+	addccc		%%g2, %%g4, %%g4
+	ld		[%2 + 0x04], %%g2
+	addccc		%%g3, %%g4, %%g4
+	ld		[%2 + 0x00], %%g3
+	addccc		%%g2, %%g4, %%g4
+	ld		[%1 + 0x0c], %%g2
+	addccc		%%g3, %%g4, %%g4
+	ld		[%1 + 0x08], %%g3
+	addccc		%%g2, %%g4, %%g4
+	ld		[%1 + 0x04], %%g2
+	addccc		%%g3, %%g4, %%g4
+	ld		[%1 + 0x00], %%g3
+	addccc		%%g2, %%g4, %%g4
+	addccc		%%g3, %%g4, %0
+	addc		0, %0, %0
+"	: "=&r" (sum)
+	: "r" (saddr), "r" (daddr), "r"(htonl((__u32) (len))),
+	  "r"(htonl(proto)), "r"(sum)
+	: "g2", "g3", "g4");
 
 	return csum_fold(sum);
 }

@@ -1,4 +1,4 @@
-/* $Id: page.h,v 1.1 1996-11-21 19:44:50 davem Exp $ */
+/* $Id: page.h,v 1.2 1996-12-02 00:01:06 davem Exp $ */
 
 #ifndef _SPARC64_PAGE_H
 #define _SPARC64_PAGE_H
@@ -70,7 +70,7 @@ typedef unsigned long iopgprot_t;
 /* to align the pointer to the (next) page boundary */
 #define PAGE_ALIGN(addr)	(((addr)+PAGE_SIZE-1)&PAGE_MASK)
 
-#define PAGE_OFFSET		0xfffff80000000000UL
+#define PAGE_OFFSET		0xFFFFF80000000000UL
 #define __pa(x)			((unsigned long)(x) - PAGE_OFFSET)
 #define __va(x)			((void *)((unsigned long) (x) + PAGE_OFFSET))
 #define MAP_NR(addr)		(__pa(addr) >> PAGE_SHIFT)

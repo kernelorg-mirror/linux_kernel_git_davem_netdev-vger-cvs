@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.1 1996-11-20 16:18:45 davem Exp $ */
+/* $Id: system.h,v 1.2 1996-12-02 00:01:07 davem Exp $ */
 #ifndef __SPARC64_SYSTEM_H
 #define __SPARC64_SYSTEM_H
 
@@ -12,7 +12,7 @@
 	__asm__ __volatile__("wrpr	0, %%pil" : : : "memory")
 
 #define getipl() \
-({ int retval; __asm__ __volatile__("rdpr\t%%pil, %0" : "=r" (retval)); retval; })
+({ int retval; __asm__ __volatile__("rdpr	%%pil, %0" : "=r" (retval)); retval; })
 
 #define swap_pil(__new_pil) \
 ({	int retval; \
@@ -37,9 +37,11 @@
 #define save_and_cli(flags)	((flags) = read_pil_and_cli())
 #define restore_flags(flags)	setipl((flags))
 
-#define mb()  __asm__ __volatile__ ("stbar" : : : "memory")
+#define mb()  		__asm__ __volatile__ ("stbar" : : : "memory")
 
-#define nop() __asm__ __volatile__ ("nop")
+#define nop() 		__asm__ __volatile__ ("nop")
+
+#define membar(type)	__asm__ __volatile__ ("membar " type : : : "memory");
 
 /* Unlike the hybrid v7/v8 kernel, we can assume swap exists under V9. */
 extern __inline__ unsigned long xchg_u32(__volatile__ unsigned int *m, unsigned int val)
@@ -55,14 +57,15 @@ extern __inline__ unsigned long xchg_u64(__volatile__ unsigned long *m,
 					 unsigned long val)
 {
 	unsigned long temp;
-	__asm__ __volatile__("ldx	[%2], %1\n\t"
-			     "1:\n\t"
-			     "casx	[%2], %1, %0\n\t"
-			     "cmp	%1, %0\n\t"
-			     "bne,a,pnt	%xcc, 1b\n\t"
-			     " ldx	[%2], %1\n\t"
-			     : "=&r" (val), "=&r" (temp)
-			     : "r" (m), "0" (val));
+	__asm__ __volatile__("
+	ldx		[%2], %1
+1:
+	casx		[%2], %1, %0
+	cmp		%1, %0
+	bne,a,pn	%%xcc, 1b
+	 ldx		[%2], %1
+"	: "=&r" (val), "=&r" (temp)
+	: "r" (m), "0" (val));
 	return val;
 }
 

@@ -1,4 +1,4 @@
-/* $Id: atomic.h,v 1.4 1996-11-21 18:42:39 davem Exp $
+/* $Id: atomic.h,v 1.5 1996-12-02 00:00:58 davem Exp $
  * atomic.h: Thankfully the V9 is at least reasonable for this
  *           stuff.
  *
@@ -26,7 +26,7 @@ extern __inline__ void atomic_add(atomic_t i, atomic_t *v)
 	cas		[%2], %0, %1
 	cmp		%0, %1
 	bne,a,pn	%%icc, 1b
-	ld		[%2], %0
+	 ld		[%2], %0
 2:
 " 	: "=&r" (temp0), "=&r" (temp1), "=r" (__atomic_fool_gcc(v))
 	: "ir" (i), "r" (__atomic_fool_gcc(v)));
@@ -42,7 +42,7 @@ extern __inline__ void atomic_sub(atomic_t i, atomic_t *v)
 	cas		[%2], %0, %1
 	cmp		%0, %1
 	bne,a,pn	%%icc, 1b
-	ld		[%2], %0
+	 ld		[%2], %0
 2:
 "	: "=&r" (temp0), "=&r" (temp1), "=r" (__atomic_fool_gcc(v))
 	: "ir" (i), "r" (__atomic_fool_gcc(v)));
@@ -59,7 +59,7 @@ extern __inline__ long atomic_add_return(atomic_t i, atomic_t *v)
 	cas		[%2], %0, %1
 	cmp		%0, %1
 	bne,a,pn	%%icc, 1b
-	ld		[%2], %0
+	 ld		[%2], %0
 2:
 "	: "=&r" (temp0), "=&r" (result), "=r" (__atomic_fool_gcc(v))
 	: "ir" (i), "r" (__atomic_fool_gcc(v)));
@@ -76,7 +76,7 @@ extern __inline__ long atomic_sub_return(atomic_t i, atomic_t *v)
 	cas		[%2], %0, %1
 	cmp		%0, %1
 	bne,a,pn	%%icc, 1b
-	ld		[%2], %0
+	 ld		[%2], %0
 2:
 "	: "=&r" (temp0), "=&r" (result), "=r" (__atomic_fool_gcc(v))
 	: "ir" (i), "r" (__atomic_fool_gcc(v)));
