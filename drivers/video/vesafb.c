@@ -21,6 +21,7 @@
 #include <linux/console.h>
 #include <linux/selection.h>
 #include <linux/ioport.h>
+#include <linux/init.h>
 
 #include <asm/io.h>
 
