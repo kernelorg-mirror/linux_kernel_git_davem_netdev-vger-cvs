@@ -93,7 +93,7 @@ extern void (*invalidate)(void);
 /* We now put the free page pool mapped contiguously in high memory above
  * the kernel.
  */
-#define MAP_NR(addr) ((((unsigned long)addr) - PAGE_OFFSET) >> PAGE_SHIFT)
+#define MAP_NR(addr) ((((unsigned long) (addr)) - PAGE_OFFSET) >> PAGE_SHIFT)
 #define MAP_PAGE_RESERVED (1<<15)
 
 
@@ -296,7 +296,7 @@ extern __inline__ int get_context(void)
   return ctx;
 }
 
-typedef unsigned long mem_map_t;
+typedef unsigned short mem_map_t;
 
 #endif /* __ASSEMBLY__ */
 
