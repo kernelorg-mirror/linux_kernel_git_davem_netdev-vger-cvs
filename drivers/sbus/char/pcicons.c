@@ -1,4 +1,4 @@
-/* $Id: pcicons.c,v 1.4 1997-08-24 14:04:08 ecd Exp $
+/* $Id: pcicons.c,v 1.5 1997-08-24 15:58:06 ecd Exp $
  * pcicons.c: PCI specific probing and console operations layer.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -15,7 +15,9 @@
 #include <linux/init.h>
 #include <linux/proc_fs.h>
 #include <linux/major.h>
+#include <linux/timer.h>
 
+#include <asm/uaccess.h>
 #include <asm/oplib.h>
 #include <asm/sbus.h>
 #include <asm/pbm.h>
@@ -23,9 +25,9 @@
 #include <asm/smp.h>
 
 #include <linux/kd.h>
-#include <linux/vt_kern.h>
-#include <linux/selection.h>
 #include <linux/console_struct.h>
+#include <linux/selection.h>
+#include <linux/vt_kern.h>
 
 #include <asm/linux_logo.h>
 
@@ -35,6 +37,14 @@
 static int x_margin = 0;
 static int y_margin = 0;
 static int skip_bytes;
+
+static void pci_cursor_blink(unsigned long);
+static __u32 *cursor_screen_pos;
+static __u32 cursor_bits;
+static int cursor_pos = -1;
+static struct timer_list pci_cursor_timer = {
+	NULL, NULL, 0, 0, pci_cursor_blink
+};
 
 extern int serial_console;
 
@@ -97,9 +107,12 @@ static void pci_blitc(unsigned int charattr, unsigned long addr)
 	}
 
 	idx = (addr - video_mem_base) >> 1;
-	screen = (__u32 *)(fb->base + fbuf_offset(idx));
+	if (cursor_pos == idx)
+		cursor_pos = -1;
 
+	screen = (__u32 *)(fb->base + fbuf_offset(idx));
 	fp = &vga_font[(charattr & 0xff) << 4];
+
 	for(i = 0; i < 16; i++) {
 		int bits = *fp++;
 
@@ -193,27 +206,81 @@ static void pci_set_scrmem(int currcons, long offset)
 	pos = origin + y * video_size_row + (x << 1);
 }
 
+static void pci_invert_cursor(int cpos)
+{
+	fbinfo_t *fb = &fbinfo[0];
+	unsigned char color;
+	__u32 *screen, mask;
+	int i;
+
+	del_timer(&pci_cursor_timer);
+
+	if (cpos == -1) {
+		screen = cursor_screen_pos;
+		mask = cursor_bits;
+	} else {
+		screen = (__u32 *)(fb->base + fbuf_offset(cpos)
+					    + 14 * fb->linebytes);
+
+		color = CHARATTR_TO_SUNCOLOR(
+					vc_cons[fg_console].d->vc_color << 8);
+
+		mask = (color ^ (color >> 4)) & 0x0f;
+		mask |= mask << 8;
+		mask |= mask << 16;
+
+		cursor_screen_pos = screen;
+		cursor_bits = mask;
+
+		pci_cursor_timer.expires = jiffies + (HZ >> 2);
+		add_timer(&pci_cursor_timer);
+	}
+
+	for (i = 0; i < 2; i++) {
+		screen[0] ^= mask;
+		screen[1] ^= mask;
+		screen = (__u32 *)((unsigned long)screen + fb->linebytes);
+	}
+}
+
+static void pci_cursor_blink(unsigned long ignored)
+{
+	unsigned long flags;
+
+	save_flags(flags); cli();
+	if (cursor_pos != -1)
+		pci_invert_cursor(cursor_pos);
+	restore_flags(flags);
+}
+
 static void pci_hide_cursor(void)
 {
+	unsigned long flags;
+
+	save_flags(flags); cli();
+	if (cursor_pos != -1) {
+		pci_invert_cursor(-1);
+		cursor_pos = -1;
+	}
+	restore_flags(flags);
 }
 
 static void pci_set_cursor(int currcons)
 {
-}
+	unsigned long flags;
+	int old_cursor;
 
-static int pci_set_get_font(char *arg, int set, int ch512)
-{
-	return -EINVAL;
-}
-
-static int pci_con_adjust_height(unsigned long fontheight)
-{
-	return -EINVAL;
-}
-
-static int pci_set_get_cmap(unsigned char *arg, int set)
-{
-	return -EINVAL;
+	save_flags(flags); cli();
+	if (!deccm) {
+		pci_hide_cursor();
+	} else {
+		old_cursor = cursor_pos;
+		cursor_pos = (pos - video_mem_base) >> 1;
+		if (old_cursor != -1)
+			pci_invert_cursor(-1);
+		pci_invert_cursor(cursor_pos);
+	}
+	restore_flags(flags);
 }
 
 static void pci_set_palette(void)
@@ -257,6 +324,90 @@ static void pci_restore_palette(void)
 {
 	if (fb_restore_palette)
 		fb_restore_palette(&fbinfo[0]);
+}
+
+static int pci_set_get_font(char *arg, int set, int ch512)
+{
+	int i, line;
+
+	if (!arg)
+		return -EINVAL;
+
+	if (!set) {
+		if (clear_user(arg, sizeof(vga_font)))
+			return -EFAULT;
+		for (i = 0; i < 256; i++) {
+			for (line = 0; line < CHAR_HEIGHT; line++) {
+				unsigned char value;
+
+				value = vga_font[i * CHAR_HEIGHT + line];
+				__put_user_ret(value, (arg + (i * 32 + line)),
+					       -EFAULT);
+			}
+		}
+		return 0;
+	}
+
+	if (verify_area(VERIFY_READ, arg, 256 * CHAR_HEIGHT))
+		return -EFAULT;
+	for (i = 0; i < 256; i++) {
+		for (line = 0; line < CHAR_HEIGHT; line++) {
+			unsigned char value;
+			__get_user_ret(value, (arg + (i + 32 + line)), -EFAULT);
+			vga_font[i * CHAR_HEIGHT + line] = value;
+		}
+	}
+	return 0;
+}
+
+static int pci_con_adjust_height(unsigned long fontheight)
+{
+	return -EINVAL;
+}
+
+static int pci_set_get_cmap(unsigned char *arg, int set)
+{
+	int i;
+
+	if (set)
+		i = VERIFY_READ;
+	else
+		i = VERIFY_WRITE;
+
+	if (verify_area(i, arg, (16 * 3 * sizeof(unsigned char))))
+		return -EFAULT;
+
+	for (i = 0; i < 16; i++) {
+		if (set) {
+			__get_user_ret(default_red[i], (arg + 0), -EFAULT);
+			__get_user_ret(default_grn[i], (arg + 1), -EFAULT);
+			__get_user_ret(default_blu[i], (arg + 2), -EFAULT);
+		} else {
+			__put_user_ret(default_red[i], (arg + 0), -EFAULT);
+			__put_user_ret(default_grn[i], (arg + 1), -EFAULT);
+			__put_user_ret(default_blu[i], (arg + 2), -EFAULT);
+		}
+		arg += 3;
+	}
+
+	if (set) {
+		for (i = 0; i < MAX_NR_CONSOLES; i++) {
+			if (vc_cons_allocated(i)) {
+				int j, k;
+
+				for (j = k = 0; j < 16; j++) {
+					vc_cons[i].d->vc_palette[k++] =
+							default_red[i];
+					vc_cons[i].d->vc_palette[k++] =
+							default_grn[i];
+					vc_cons[i].d->vc_palette[k++] =
+							default_blu[i];
+				}
+			}
+		}
+		pci_set_palette();
+	}
+	return -EINVAL;
 }
 
 static void pci_clear_screen(void)

@@ -1,4 +1,4 @@
-/* $Id: mach64.c,v 1.5 1997-08-24 12:13:06 ecd Exp $
+/* $Id: mach64.c,v 1.6 1997-08-24 15:58:05 ecd Exp $
  * mach64.c: Ultra/PCI Mach64 console driver.
  *
  * Just about all of this is from the PPC/mac driver, see that for
@@ -46,23 +46,25 @@ static inline void mach64_idle(void)
 		barrier();
 }
 
+#if 0	/* not used yet */
 static void mach64_st_514(int offset, char val)
 {
 	mach64_waitq(5);
-	pcivga_writeb(1,			(MACH64_REGOFF + DAC_CNTL));
-	pcivga_writeb((offset & 0xff),		(MACH64_REGOFF + DAC_W_INDEX));
-	pcivga_writeb(((offset>>8)&0xff),	(MACH64_REGOFF + DAC_DATA));
-	pcivga_writeb(val,			(MACH64_REGOFF + DAC_MASK));
-	pcivga_writeb(0,			(MACH64_REGOFF + DAC_CNTL));
+	pcivga_writeb(1,			MACH64_REGOFF + DAC_CNTL);
+	pcivga_writeb((offset & 0xff),		MACH64_REGOFF + DAC_W_INDEX);
+	pcivga_writeb(((offset>>8)&0xff),	MACH64_REGOFF + DAC_DATA);
+	pcivga_writeb(val,			MACH64_REGOFF + DAC_MASK);
+	pcivga_writeb(0,			MACH64_REGOFF + DAC_CNTL);
 }
 
 static void mach64_st_pll(int offset, char val)
 {
 	mach64_waitq(3);
-	pcivga_writeb(((offset<<2)|PLL_WR_EN),	(MACH64_REGOFF + CLOCK_CNTL + 1));
-	pcivga_writeb(val,			(MACH64_REGOFF + CLOCK_CNTL + 2));
-	pcivga_writeb(((offset<<2)&~PLL_WR_EN),	(MACH64_REGOFF + CLOCK_CNTL + 1));
+	pcivga_writeb(((offset<<2)|PLL_WR_EN),	MACH64_REGOFF + CLOCK_CNTL + 1);
+	pcivga_writeb(val,			MACH64_REGOFF + CLOCK_CNTL + 2);
+	pcivga_writeb(((offset<<2)&~PLL_WR_EN),	MACH64_REGOFF + CLOCK_CNTL + 1);
 }
+#endif
 
 static int
 mach64_mmap(struct inode *inode, struct file *file, struct vm_area_struct *vma,
@@ -117,7 +119,6 @@ int mach64_init(fbinfo_t *fb)
 	struct pci_dev *pdev;
 	struct pcidev_cookie *cookie;
 	unsigned long addr;
-	int i;
 
 	memset(&mach64, 0, sizeof(mach64));
 	for(pdev = pci_devices; pdev; pdev = pdev->next) {
