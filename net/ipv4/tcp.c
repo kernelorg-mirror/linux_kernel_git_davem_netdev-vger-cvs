@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp.c,v 1.60 1997-04-22 01:06:30 davem Exp $
+ * Version:	$Id: tcp.c,v 1.61 1997-04-22 02:53:10 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -893,7 +893,7 @@ int tcp_do_sendmsg(struct sock *sk, int iovlen, struct iovec *iov, int flags)
 			actual_win = tp->snd_wnd - (tp->snd_nxt - tp->snd_una);
 
 			if (copy > actual_win &&
-			    (((int) actual_win) >= (sk->max_window >> 1)) &&
+			    (((int) actual_win) >= (tp->max_window >> 1)) &&
 			    actual_win)
 				copy = actual_win;
 
@@ -907,9 +907,9 @@ int tcp_do_sendmsg(struct sock *sk, int iovlen, struct iovec *iov, int flags)
 			 */
 			tmp = MAX_HEADER + sk->prot->max_header + 
 				sizeof(struct sk_buff) + 15;
-			if (copy < min(sk->mss, sk->max_window >> 1) && 
+			if (copy < min(sk->mss, tp->max_window >> 1) && 
 			    !(flags & MSG_OOB) && tp->packets_out)
-				tmp += min(sk->mss, sk->max_window);
+				tmp += min(sk->mss, tp->max_window);
 			else
 				tmp += copy;
 

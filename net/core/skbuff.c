@@ -300,7 +300,6 @@ struct sk_buff *skb_copy(struct sk_buff *skb, int priority)
 	n->seq=skb->seq;
 	n->end_seq=skb->end_seq;
 	n->ack_seq=skb->ack_seq;
-	n->acked=skb->acked;
 	memcpy(n->cb, skb->cb, sizeof(skb->cb));
 	n->used=skb->used;
 	n->arp=skb->arp;
@@ -353,7 +352,6 @@ struct sk_buff *skb_realloc_headroom(struct sk_buff *skb, int newheadroom)
 	n->seq=skb->seq;
  	n->end_seq=skb->end_seq;
 	n->ack_seq=skb->ack_seq;
-	n->acked=skb->acked;
 	n->used=skb->used;
 	n->arp=skb->arp;
 	n->tries=0;

@@ -210,6 +210,7 @@ struct tcp_opt
  	__u32	snd_cwnd;	/* Sending congestion window		*/
  	__u32	snd_ssthresh;	/* Slow start size threshold		*/
 	__u16	snd_cwnd_cnt;
+	__u16	max_window;
 
 /*
  *      Options received (usually on last packet, some only on SYN packets).
@@ -398,7 +399,6 @@ struct sock
 	unsigned short		mtu;       /* mss negotiated in the syn's */
 	unsigned short		mss;       /* current eff. mss - can change */
 	unsigned short		user_mss;  /* mss requested by user in ioctl */
-	unsigned short		max_window;
 	unsigned short		num;
 
 	unsigned short		shutdown;

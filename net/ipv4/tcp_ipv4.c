@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.38 1997-04-22 01:06:33 davem Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.39 1997-04-22 02:53:14 davem Exp $
  *
  *		IPv4 specific functions
  *
@@ -1018,7 +1018,7 @@ struct sock * tcp_v4_syn_recv_sock(struct sock *sk, struct sk_buff *skb,
 	newsk->write_seq = req->snt_isn;
 
 	newtp->snd_wnd = ntohs(skb->h.th->window);
-	newsk->max_window = newtp->snd_wnd;
+	newtp->max_window = newtp->snd_wnd;
 	newtp->snd_wl1 = req->rcv_isn;
 	newtp->snd_wl2 = newsk->write_seq;
 	newtp->snd_una = newsk->write_seq++;
@@ -1247,7 +1247,6 @@ int tcp_v4_rcv(struct sk_buff *skb, unsigned short len)
 	skb->end_seq = skb->seq + th->syn + th->fin + len - th->doff*4;
 	skb->ack_seq = ntohl(th->ack_seq);
 
-	skb->acked = 0;
 	skb->used = 0;
 
 	if (!sk->sock_readers)

@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_input.c,v 1.49 1997-04-22 01:33:19 davem Exp $
+ * Version:	$Id: tcp_input.c,v 1.50 1997-04-22 02:53:12 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -208,9 +208,7 @@ extern __inline__ int tcp_paws_discard(struct tcp_opt *tp)
 
 static int __tcp_sequence(struct tcp_opt *tp, u32 seq, u32 end_seq)
 {
-	u32 end_window;
-
-	end_window = tp->rcv_wup + tp->rcv_wnd;
+	u32 end_window = tp->rcv_wup + tp->rcv_wnd;
 
 	if (tp->rcv_wnd) {
 		if (!before(seq, tp->rcv_nxt) && before(seq, end_window))
@@ -223,7 +221,6 @@ static int __tcp_sequence(struct tcp_opt *tp, u32 seq, u32 end_seq)
 
 	return 0;
 }
-
 
 /*
  *	This functions checks to see if the tcp header is actually acceptable. 
@@ -388,7 +385,6 @@ static __inline__ int tcp_fast_parse_options(struct tcphdr *th, struct tcp_opt *
 	return 1;
 }
 
-
 #if 0
 
 /*
@@ -506,8 +502,7 @@ static void tcp_fast_retrans(struct sock *sk, u32 ack, int not_dup)
 	 * a packet I clear the fast retransmit phase.
 	 */
 
-	if (ack == tp->snd_una
-	&& tp->packets_out && (not_dup == 0)) {
+	if (ack == tp->snd_una && tp->packets_out && (not_dup == 0)) {
 		/* This is the standard reno style fast retransmit branch. */
 
                 /* 1. When the third duplicate ack is received, set ssthresh 
@@ -537,7 +532,7 @@ static void tcp_fast_retrans(struct sock *sk, u32 ack, int not_dup)
 	} else if (tp->high_seq != 0) {
 		/* In this branch we deal with clearing the Floyd style
 		 * block on duplicate fast retransmits, and if requested
-		 * we do Hoe style secondardy fast retransmits.
+		 * we do Hoe style secondary fast retransmits.
 		 */
 		if (!before(ack,tp->high_seq) || (not_dup&FLAG_DATA) != 0) {
 			/* Once we have acked all the packets up to high_seq
@@ -830,9 +825,8 @@ static int tcp_ack(struct sock *sk, struct tcphdr *th,
 			tp->snd_wl1 = ack_seq;
 			tp->snd_wl2 = ack;
 
-			/* XXX sk->max_window should also move into tcp_opt -DaveM */
-			if (nwin > sk->max_window)
-				sk->max_window = nwin;
+			if (nwin > tp->max_window)
+				tp->max_window = nwin;
 		}
 	}
 
@@ -877,7 +871,7 @@ static int tcp_ack(struct sock *sk, struct tcphdr *th,
 		/* NOTE: safe here so long as cong_ctl doesn't use rto */
 		tcp_bound_rto(tp);
 	} else {
-		/* If we where retransmiting don't count rtt estimate. */
+		/* If we were retransmiting don't count rtt estimate. */
 		if (tp->retransmits) {
 			if (tp->packets_out == 0)
 				tp->retransmits = 0;
@@ -959,7 +953,6 @@ uninteresting_ack:
  *	close and we go into CLOSING (and later onto TIME-WAIT)
  *
  *	If we are in FINWAIT-2, a received FIN moves us to TIME-WAIT.
- *
  */
  
 static int tcp_fin(struct sk_buff *skb, struct sock *sk, struct tcphdr *th)
@@ -1027,7 +1020,7 @@ static int tcp_fin(struct sk_buff *skb, struct sock *sk, struct tcphdr *th)
 			/* Start the timers. */
 			tcp_reset_msl_timer(sk, TIME_CLOSE, TCP_TIMEWAIT_LEN);
 			return(0);
-	}
+	};
 
 	return(0);
 }
@@ -1152,7 +1145,11 @@ static int tcp_data(struct sk_buff *skb, struct sock *sk, unsigned int len)
         if (skb->len == 0 && !th->fin)
 		return(0);
 
-	/* FIXME: don't accept data after the receved fin. */
+	/* FIXME: don't accept data after the received fin.
+	 *
+	 * Would checking snd_seq against fin_seq be enough?
+	 * If so, how do we handle that case exactly? -DaveM
+	 */
 
 	/* We no longer have anyone receiving data on this connection. */
 	tcp_data_queue(sk, skb);
@@ -1184,6 +1181,9 @@ static void tcp_data_snd_check(struct sock *sk)
 
 			/* FIXME: the congestion window is checked
 			 * again in tcp_write_xmit anyway?! -- erics
+			 *
+			 * I think it must, it bumps tp->packets_out for
+			 * each packet it fires onto the wire. -DaveM
 			 */
 			tcp_write_xmit(sk);
 			if(!sk->dead)
@@ -1300,7 +1300,6 @@ static void prune_queue(struct sock *sk)
 	while ((skb = skb_dequeue(&sk->out_of_order_queue))) 
 		kfree_skb(skb, FREE_READ);
 }
-
 
 int tcp_rcv_established(struct sock *sk, struct sk_buff *skb,
 			struct tcphdr *th, __u16 len)
@@ -1447,11 +1446,7 @@ int tcp_rcv_state_process(struct sock *sk, struct sk_buff *skb,
 	struct tcp_opt *tp = &(sk->tp_pinfo.af_tcp);
 	int queued = 0;
 
-	/*
-	 *	state == CLOSED
-	 *	Hash lookup always fails, so no worries. -DaveM 
-	 */
-
+	/* state == CLOSED, hash lookup always fails, so no worries. -DaveM */
 	switch (sk->state) {
 	case TCP_LISTEN:
 		if (th->rst)			
@@ -1488,7 +1483,6 @@ int tcp_rcv_state_process(struct sock *sk, struct sk_buff *skb,
 		break;
 
 	case TCP_SYN_SENT:
-		
 		/* SYN sent means we have to look for a suitable ack and 
 		 * either reset for bad matches or go to connected. 
 		 * The SYN_SENT case is unusual and should
@@ -1497,7 +1491,7 @@ int tcp_rcv_state_process(struct sock *sk, struct sk_buff *skb,
 		if(th->ack) {
 			tp->snd_wl1 = skb->seq;
 
-			/* We got an ack, but it's not a good ack */
+			/* We got an ack, but it's not a good ack. */
 			if(!tcp_ack(sk,th, skb->seq, skb->ack_seq, len)) {
 				tcp_statistics.TcpAttemptFails++;
 				return 1;
@@ -1509,8 +1503,8 @@ int tcp_rcv_state_process(struct sock *sk, struct sk_buff *skb,
 			}
 
 			if(!th->syn) {
-				/*  A valid ack from a different connection
-				 *  start.  Shouldn't happen but cover it.
+				/* A valid ack from a different connection
+				 * start.  Shouldn't happen but cover it.
 				 */
 				tcp_statistics.TcpAttemptFails++;
 				return 1;
@@ -1547,7 +1541,8 @@ int tcp_rcv_state_process(struct sock *sk, struct sk_buff *skb,
 
 			if (tp->in_mss)
 				sk->mss = min(sk->mss, tp->in_mss);
-			/* take out space for tcp options */
+
+			/* Take out space for tcp options. */
 			sk->mss -= tp->tcp_header_len - sizeof(struct tcphdr);
 			
 			sk->dummy_th.dest = th->source;
@@ -1588,8 +1583,7 @@ int tcp_rcv_state_process(struct sock *sk, struct sk_buff *skb,
 		break;
 
 	case TCP_TIME_WAIT:
-	        /*
-		 *	RFC 1122:
+	        /*	RFC 1122:
 		 *	"When a connection is [...] on TIME-WAIT state [...]
 		 *	[a TCP] MAY accept a new SYN from the remote TCP to
 		 *	reopen the connection directly, if it:
@@ -1628,8 +1622,7 @@ int tcp_rcv_state_process(struct sock *sk, struct sk_buff *skb,
 		break;
 	}
 
-	/*
-	 *   Parse the tcp_options present on this header.
+	/*   Parse the tcp_options present on this header.
 	 *   By this point we really only expect timestamps and SACKs.
 	 *   Note that this really has to be here and not later for PAWS
 	 *   (RFC1323) to work.
@@ -1666,8 +1659,7 @@ int tcp_rcv_state_process(struct sock *sk, struct sk_buff *skb,
 
 	/* step 3: check security and precedence [ignored] */
 
-	/*
-	 *	step 4:
+	/*	step 4:
 	 *
 	 *	Check for a SYN, and ensure it matches the SYN we were
 	 *	first sent. We have to handle the rather unusual (but valid)
@@ -1745,8 +1737,7 @@ int tcp_rcv_state_process(struct sock *sk, struct sk_buff *skb,
 	} else
 		goto discard;
 
-  step6:
-
+step6:
 	/* step 6: check the URG bit */
 	tcp_urg(sk, th, len);
 
@@ -1784,8 +1775,7 @@ int tcp_rcv_state_process(struct sock *sk, struct sk_buff *skb,
 
 	if (queued)
 		return 0;
-  discard:
-
+discard:
 	kfree_skb(skb, FREE_READ);
 	return 0;
 }
