@@ -1,5 +1,5 @@
 /*
- *  $Id: init.c,v 1.111 1998/06/17 05:13:38 cort Exp $
+ *  $Id: init.c,v 1.112 1998/07/08 18:59:17 cort Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -870,7 +870,7 @@ __initfunc(void free_initmem(void))
 {
 	unsigned long a;
 	unsigned long num_freed_pages = 0, num_prep_pages = 0,
-		num_pmac_pages = 0;
+		num_pmac_pages = 0, num_openfirmware_pages = 0;
 
 #define FREESEC(START,END,CNT) do { \
 	a = (unsigned long)(&START); \
@@ -891,11 +891,11 @@ __initfunc(void free_initmem(void))
 		break;
 	case _MACH_prep:
 		FREESEC(__pmac_begin,__pmac_end,num_pmac_pages);
-		FREESEC(__openfirmware_begin,__openfirmware_end,num_pmac_pages);
+		FREESEC(__openfirmware_begin,__openfirmware_end,num_openfirmware_pages);
 		break;
 	case _MACH_mbx:
 		FREESEC(__pmac_begin,__pmac_end,num_pmac_pages);
-		FREESEC(__openfirmware_begin,__openfirmware_end,num_pmac_pages);
+		FREESEC(__openfirmware_begin,__openfirmware_end,num_openfirmware_pages);
 		FREESEC(__prep_begin,__prep_end,num_prep_pages);
 		break;
 	}
@@ -906,6 +906,8 @@ __initfunc(void free_initmem(void))
 		printk(" %ldk prep",(num_prep_pages*PAGE_SIZE)>>10);
 	if ( num_pmac_pages )
 		printk(" %ldk pmac",(num_pmac_pages*PAGE_SIZE)>>10);
+	if ( num_openfirmware_pages )
+		printk(" %ldk open firmware",(num_openfirmware_pages*PAGE_SIZE)>>10);
 	printk("\n");
 }
 
