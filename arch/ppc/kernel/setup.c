@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.49 1998/01/22 08:55:43 geert Exp $
+ * $Id: setup.c,v 1.50 1998/01/22 23:39:06 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -311,109 +311,60 @@ __initfunc(unsigned long
 identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 		 unsigned long r6, unsigned long r7))
 {
-	extern unsigned long initrd_start, initrd_end;
 	extern setup_pci_ptrs(void);
-	unsigned long boot_sdr1;
-	ihandle prom_root;
-	unsigned char type[16], model[16];
 
-	asm("mfspr %0,25\n\t" :"=r" (boot_sdr1));
-	printk("boot_sdr1: %08x\n", boot_sdr1);
-	/* 
-	 * if we have a sdr1 then we have openfirmware 
-	 * and can ask it what machine we are (chrp/pmac/prep).
-	 * otherwise we're definitely prep. -- Cort
-	 */
-	if ( !boot_sdr1 )
-	{
-		/* we know for certain we're prep if no OF */
-		have_of = 0;
-		/* make a copy of residual data */
-		if ( r3 )
-			memcpy((void *)&res,(void *)(r3+KERNELBASE),
-			       sizeof(RESIDUAL));
-#ifndef CONFIG_MACH_SPECIFIC
-		_machine = _MACH_prep;
-#endif /* CONFIG_MACH_SPECIFIC */
-	}
-	else
-	{
-		/*
-		 * init prom here, then ask the openfirmware
-		 * what machine we are (prep/chrp/pmac).  We don't use
-		 * OF on prep just yet.  -- Cort
-		 */
-#ifndef CONFIG_PREP		/* don't use OF on prep yet */
-		have_of = 1;
-		/* prom_init has already been called from __start */
-		finish_device_tree();
-
-		/*
-		 * If we were booted via quik, r3 points to the physical
-		 * address of the command-line parameters.
-		 * If we were booted from an xcoff image (i.e. netbooted or
-		 * booted from floppy), we get the command line from the
-		 * bootargs property of the /chosen node.
-		 * If an initial ramdisk is present, r3 and r4
-		 * are used for initrd_start and initrd_size,
-		 * otherwise they contain 0xdeadbeef.  
-		 */
-		cmd_line[0] = 0;
-		if (r3 >= 0x4000 && r3 < 0x800000 && r4 == 0) {
-			strncpy(cmd_line, (char *)r3 + KERNELBASE,
-				sizeof(cmd_line));
-		} else {
-			struct device_node *chosen;
-			char *p;
-
-#ifdef CONFIG_BLK_DEV_INITRD
-			if (r3 - KERNELBASE < 0x800000
-			    && r4 != 0 && r4 != 0xdeadbeef) {
-				initrd_start = r3;
-				initrd_end = r3 + r4;
-				ROOT_DEV = MKDEV(RAMDISK_MAJOR, 0);
-			}
-#endif
-			chosen = find_path_device("/chosen");
-			if (chosen != NULL) {
-				p = get_property(chosen, "bootargs", NULL);
-				if (p != NULL)
-					strncpy(cmd_line, p, sizeof(cmd_line));
-			}
-		}
-		cmd_line[sizeof(cmd_line) - 1] = 0;
-#endif /* CONFIG_PREP */
-
-#ifndef CONFIG_MACH_SPECIFIC
-#if 0
-		prom_root = call_prom("finddevice", 1, 1, "/");		
-		call_prom("getprop", 4, 1, prom_root, "device_type", &type,
-			  (void *) sizeof(type));
-		call_prom("getprop", 4, 1, prom_root, "model", &type,
-			  (void *) sizeof(model));
-		if ( !strncmp("chrp", type,4) )
-		{
-			_machine = _MACH_chrp;
-		}
-		else 
-		{
-		        /*if ( !strncmp("Power Macintosh", type,15) )*/
-			_machine = _MACH_Pmac;
-                }
-#else
-
-#ifdef CONFIG_CHRP		
-		_machine = _MACH_chrp;
-#endif /* CONFIG_CHRP */
-#ifdef CONFIG_PMAC		
-		_machine = _MACH_Pmac;
-#endif /* CONFIG_PMAC */
 #ifdef CONFIG_PREP
-		_machine = _MACH_Prep;
-#endif /* CONFIG_PREP */
-#endif /* #if */		
-#endif /* CONFIG_MACH_SPECIFIC */
+	/* we know for certain we're prep if no OF */
+	have_of = 0;
+	/* make a copy of residual data */
+	if ( r3 )
+		memcpy((void *)&res,(void *)(r3+KERNELBASE),
+		       sizeof(RESIDUAL));
+#else /* CONFIG_PREP */
+	/*
+	 * init prom here, then ask the openfirmware
+	 * what machine we are (prep/chrp/pmac).  We don't use
+	 * OF on prep just yet.  -- Cort
+	 */
+	have_of = 1;
+	/* prom_init has already been called from __start */
+	finish_device_tree();
+	
+	/*
+	 * If we were booted via quik, r3 points to the physical
+	 * address of the command-line parameters.
+	 * If we were booted from an xcoff image (i.e. netbooted or
+	 * booted from floppy), we get the command line from the
+	 * bootargs property of the /chosen node.
+	 * If an initial ramdisk is present, r3 and r4
+	 * are used for initrd_start and initrd_size,
+	 * otherwise they contain 0xdeadbeef.  
+	 */
+	cmd_line[0] = 0;
+	if (r3 >= 0x4000 && r3 < 0x800000 && r4 == 0) {
+	  strncpy(cmd_line, (char *)r3 + KERNELBASE,
+		  sizeof(cmd_line));
+	} else {
+	  struct device_node *chosen;
+	  char *p;
+	  
+#ifdef CONFIG_BLK_DEV_INITRD
+	  if (r3 - KERNELBASE < 0x800000
+	      && r4 != 0 && r4 != 0xdeadbeef) {
+	    initrd_start = r3;
+	    initrd_end = r3 + r4;
+	    ROOT_DEV = MKDEV(RAMDISK_MAJOR, 0);
+	  }
+#endif
+	  chosen = find_path_device("/chosen");
+	  if (chosen != NULL) {
+	    p = get_property(chosen, "bootargs", NULL);
+	    if (p != NULL)
+	      strncpy(cmd_line, p, sizeof(cmd_line));
+	  }
 	}
+	cmd_line[sizeof(cmd_line) - 1] = 0;
+#endif /* CONFIG_PREP */
 
 	/* so that pmac/chrp can use pci to find its console -- Cort */
 	setup_pci_ptrs();
@@ -449,7 +400,7 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 		}
 		else /* assume motorola if no residual (netboot?) */
 			_prep_type = _PREP_Motorola;
-
+printk("Firmware supplier: %lx\n", res.VitalProductData.FirmwareSupplier);
 #ifdef CONFIG_BLK_DEV_RAM
 		/* take care of initrd if we have one */
 		if ( r4 )
@@ -529,3 +480,26 @@ __initfunc(void setup_arch(char **cmdline_p,
 		printk("Unknown machine %d in setup_arch()\n", _machine);
 	}
 }
+
+
+
+#if 0
+	ihandle prom_root;
+	unsigned char type[16], model[16];
+
+		prom_root = call_prom("finddevice", 1, 1, "/");		
+		call_prom("getprop", 4, 1, prom_root, "device_type", &type,
+			  (void *) sizeof(type));
+		call_prom("getprop", 4, 1, prom_root, "model", &type,
+			  (void *) sizeof(model));
+		if ( !strncmp("chrp", type,4) )
+		{
+			_machine = _MACH_chrp;
+		}
+		else 
+		{
+		        /*if ( !strncmp("Power Macintosh", type,15) )*/
+			_machine = _MACH_Pmac;
+                }
+
+#endif
