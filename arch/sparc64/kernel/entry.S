@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.17 1997-05-16 12:15:10 jj Exp $
+/* $Id: entry.S,v 1.18 1997-05-17 04:08:52 davem Exp $
  * arch/sparc64/kernel/entry.S:  Sparc64 trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -48,8 +48,11 @@ sparc64_dtlb_refbit_catch:
 	ba,pt	%xcc, etrap
 	 rd	%pc, %g7
 
+	mov	%l5, %o4				! raw tag access
+	mov	%l4, %o5				! raw sfsr
+	srlx	%l5, PAGE_SHIFT, %o3
+	sllx	%o3, PAGE_SHIFT, %o3			! address
 	clr	%o1					! text_fault == 0
-	mov	%l5, %o3				! address == sfar
 	and	%l4, 0x4, %o2				! write == sfsr.W
 	call	do_sparc64_fault
 	 add	%sp, STACK_BIAS + REGWIN_SZ, %o0	! pt_regs ptr
@@ -64,6 +67,8 @@ sparc64_itlb_refbit_catch:
 	ldx	[%sp + STACK_BIAS + REGWIN_SZ + PT_V9_TPC], %o3
 	mov	1, %o1					! text_fault == 1
 	clr	%o2					! write == 0
+	clr	%o4					! tag access (N/A)
+	clr	%o5					! raw sfsr (N/A)
 	call	do_sparc64_fault
 	 add	%sp, STACK_BIAS + REGWIN_SZ, %o0	! pt_regs ptr
 	ba,a,pt	%xcc, rtrap

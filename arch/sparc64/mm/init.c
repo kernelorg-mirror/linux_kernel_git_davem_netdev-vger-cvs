@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.25 1997-04-28 14:57:11 davem Exp $
+/*  $Id: init.c,v 1.26 1997-05-17 04:08:57 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -457,14 +457,13 @@ void sparc_ultra_unmapioaddr(unsigned long virt_addr)
 	pte_clear(ptep);
 }
 
-#ifdef DEBUG_MMU
 void sparc_ultra_dump_itlb(void)
 {
         int slot;
 
-        prom_printf ("Contents of itlb:\n");
+        printk ("Contents of itlb:\n");
         for (slot = 0; slot < 64; slot+=2) {
-        	prom_printf ("%2x:%016lx,%016lx    %2x:%016lx,%016lx\n", 
+        	printk ("%2x:%016lx,%016lx    %2x:%016lx,%016lx\n", 
         		slot, spitfire_get_itlb_tag(slot), spitfire_get_itlb_data(slot),
         		slot+1, spitfire_get_itlb_tag(slot+1), spitfire_get_itlb_data(slot+1));
         }
@@ -474,14 +473,13 @@ void sparc_ultra_dump_dtlb(void)
 {
         int slot;
 
-        prom_printf ("Contents of dtlb:\n");
+        printk ("Contents of dtlb:\n");
         for (slot = 0; slot < 64; slot+=2) {
-        	prom_printf ("%2x:%016lx,%016lx    %2x:%016lx,%016lx\n", 
+        	printk ("%2x:%016lx,%016lx    %2x:%016lx,%016lx\n", 
         		slot, spitfire_get_dtlb_tag(slot), spitfire_get_dtlb_data(slot),
         		slot+1, spitfire_get_dtlb_tag(slot+1), spitfire_get_dtlb_data(slot+1));
         }
 }
-#endif
 
 /* paging_init() sets up the page tables */
 

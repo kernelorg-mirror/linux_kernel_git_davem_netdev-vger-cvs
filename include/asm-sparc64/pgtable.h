@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.28 1997-04-14 17:05:19 jj Exp $
+/* $Id: pgtable.h,v 1.29 1997-05-17 04:08:58 davem Exp $
  * pgtable.h: SpitFire page table operations.
  *
  * Copyright 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -297,6 +297,8 @@ extern __inline__ void flush_tlb_mm(struct mm_struct *mm)
 		spitfire_set_secondary_context(mm->context);
 		spitfire_flush_dtlb_secondary_context();
 		spitfire_flush_itlb_secondary_context();
+		membar("#Sync");
+		flushi(PAGE_OFFSET);
 		spitfire_set_secondary_context(orig_ctx);
 		restore_flags(flags);
 	}
@@ -315,6 +317,8 @@ extern __inline__ void flush_tlb_range(struct mm_struct *mm, unsigned long start
 		while(start < end) {
 			spitfire_flush_dtlb_secondary_page(start);
 			spitfire_flush_itlb_secondary_page(start);
+			membar("#Sync");
+			flushi(PAGE_OFFSET);
 			start += PAGE_SIZE;
 		}
 		spitfire_set_secondary_context(old_ctx);
@@ -336,6 +340,8 @@ extern __inline__ void flush_tlb_page(struct vm_area_struct *vma, unsigned long 
 		if(vma->vm_flags & VM_EXEC)
 			spitfire_flush_itlb_secondary_page(page);
 		spitfire_flush_dtlb_secondary_page(page);
+		membar("#Sync");
+		flushi(PAGE_OFFSET);
 		spitfire_set_secondary_context(old_ctx);
 		restore_flags(flags);
 	}
