@@ -1,4 +1,4 @@
-/* $Id: head.S,v 1.56 1998-12-06 03:04:13 davem Exp $
+/* $Id: head.S,v 1.57 1998-12-23 05:18:25 davem Exp $
  * head.S: Initial boot code for the Sparc64 port of Linux.
  *
  * Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -385,7 +385,14 @@ setup_tba:
 	sethi	%hi(cpu_data), %g5
 	or	%g5, %lo(cpu_data), %g5
 
-	/* In theory this is: &(cpu_data[0].irq_worklists[0]) */
+	/* XXX FIXME FOR STARFIRE XXX -DaveM */
+	ldxa	[%g0] ASI_UPA_CONFIG, %g1
+	srlx	%g1, 17, %g1
+	and	%g1, 0x1f, %g1
+	sllx	%g1, 7, %g1
+	add	%g5, %g1, %g5
+
+	/* In theory this is: &(cpu_data[boot_cpu_id].irq_worklists[0]) */
 	add	%g5, 64, %g1
 #endif
 

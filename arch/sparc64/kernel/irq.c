@@ -1,4 +1,4 @@
-/* $Id: irq.c,v 1.73 1998-12-22 02:16:42 davem Exp $
+/* $Id: irq.c,v 1.74 1998-12-23 05:18:27 davem Exp $
  * irq.c: UltraSparc IRQ handling/init/registry.
  *
  * Copyright (C) 1997  David S. Miller  (davem@caip.rutgers.edu)
@@ -1287,7 +1287,7 @@ static int retarget_one_irq(struct irqaction *p, int goal_cpu)
 	extern int this_is_starfire;
 	struct ino_bucket *bucket = __bucket(p->mask);
 	unsigned int *imap = bucket->imap;
-	unsigned long tid;
+	unsigned int tid;
 
 	/* Never change this, it causes problems on Ex000 systems. */
 	if (bucket->pil == 12)
