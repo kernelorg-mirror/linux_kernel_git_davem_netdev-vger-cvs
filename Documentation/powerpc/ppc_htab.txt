@@ -7,14 +7,25 @@ email me (cort@cs.nmt.edu) if you have questions, comments or corrections.
 This entry in the proc directory is readable by all users but only
 writable by root.
 
+The ppc_htab interface is a user level way of accessing the
+performance monitoring registers as well as providing information
+about the PTE hash table.
 
 1. Reading
 
   Reading this file will give you information about the memory management
   hash table that serves as an extended tlb for page translation on the
-  powerpc.
+  powerpc.  It will also give you information about performance measurement
+  specific to the cpu that you are using.
 
-  Explanation of the fields:
+  Explanation of the 604 Performance Monitoring Fields:
+    MMCR0 - the current value of the MMCR0 register
+    PMC1
+    PMC2 - the value of the performance counters and a
+           description of what events they are counting
+           which are based on MMCR0 bit settings.
+
+  Explanation of the PTE Hash Table fields:
 
     Size - hash table size in Kb.
     Buckets -  number of buckets in the table.
@@ -33,21 +44,49 @@ writable by root.
 
 2. Writing
 
-  Writing to ppc_htab is not yet allowed.
+  Writing to the ppc_htab allows you to change the characteristics of
+  the powerpc PTE hash table and setup performance monitoring.
+
+  Resizing the PTE hash table is not enabled right now due to many
+  complications with moving the hash table, rehashing the entries
+  and many many SMP issues that would have to be dealt with.
 
   Write options to ppc_htab:
   
    - To set the size of the hash table to 64Kb:
 
-      echo 'size 64' > /dev/ppc_htab
+      echo 'size 64' > /proc/ppc_htab
 
      The size must be a multiple of 64 and must be greater than or equal to
      64.
 
+   - To turn off performance monitoring:
 
+      echo 'off' > /proc/ppc_htab
 
+   - To reset the counters without changing what they're counting:
 
+      echo 'reset' > /proc/ppc_htab
 
+     Note that counting will continue after the reset if it is enabled.
 
+   - The 604 has 2 performance counters which can each count events from
+     a specific set of events.  These sets are disjoint so it is not
+     possible to count _any_ combination of 2 events.  One event can
+     be counted by PMC1 and one by PMC2.
 
+     To start counting a particular event use:
 
+      echo 'event' > /proc/ppc_htab
+
+     and choose from these events:
+
+     PMC1
+     ----
+      'ic miss' - instruction cache misses
+      'dtlb' - data tlb misses (not hash table misses)
+
+     PMC2
+     ----
+      'dc miss' - data cache misses
+      'itlb' - instruction tlb misses (not hash table misses)
