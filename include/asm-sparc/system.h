@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.21 1995-12-20 21:24:24 davem Exp $ */
+/* $Id: system.h,v 1.22 1995-12-25 23:20:40 davem Exp $ */
 #ifndef __SPARC_SYSTEM_H
 #define __SPARC_SYSTEM_H
 
@@ -43,6 +43,7 @@ extern struct linux_romvec *romvec;
  * frames are up to date.
  */
 extern void flush_user_windows(void);
+extern void synchronize_user_stack(void);
 extern void sparc_switch_to(void *new_task);
 #define switch_to(p) do { \
 			  flush_user_windows(); \
