@@ -1,4 +1,4 @@
-/* $Id: promcon.c,v 1.5 1998/07/19 09:59:15 ecd Exp $
+/* $Id: promcon.c,v 1.6 1998/07/19 12:49:26 mj Exp $
  * Console driver utilizing PROM sun terminal emulation
  *
  * Copyright (C) 1998  Eddie C. Dost  (ecd@skynet.be)
@@ -16,13 +16,20 @@
 #include <linux/delay.h>
 #include <linux/console.h>
 #include <linux/console_struct.h>
+#include <linux/vt_kern.h>
 #include <linux/selection.h>
 #include <linux/fb.h>
+#include <linux/init.h>
+#include <linux/kd.h>
 
 #include <asm/oplib.h>
+#include <asm/uaccess.h>
+
+#include "promcon_tbl.h"
 
 static short pw = 80 - 1, ph = 34 - 1;
 static short px, py;
+static unsigned long promcon_uni_pagedir[2];
 
 #define PROMCON_COLOR 1
 
@@ -120,12 +127,62 @@ __initfunc(const char *promcon_startup(void))
 	return display_desc;
 }
 
+__initfunc(static void
+promcon_init_unimap(struct vc_data *conp))
+{
+	mm_segment_t old_fs = get_fs();
+	struct unipair *p, *p1;
+	u16 *q;
+	int i, j, k;
+	
+	p = kmalloc(256*sizeof(struct unipair), GFP_KERNEL);
+	if (!p) return;
+	
+	q = promfont_unitable;
+	p1 = p;
+	k = 0;
+	for (i = 0; i < 256; i++)
+		for (j = promfont_unicount[i]; j; j--) {
+			p1->unicode = *q++;
+			p1->fontpos = i;
+			p1++;
+			k++;
+		}
+	set_fs(KERNEL_DS);
+	con_clear_unimap(conp->vc_num, NULL);
+	con_set_unimap(conp->vc_num, k, p);
+	con_protect_unimap(conp->vc_num, 1);
+	set_fs(old_fs);
+	kfree(p);
+}
+
 static void
 promcon_init(struct vc_data *conp, int init)
 {
+	unsigned long p;
+	
 	conp->vc_can_do_color = PROMCON_COLOR;
 	conp->vc_cols = pw + 1;
 	conp->vc_rows = ph + 1;
+	p = *conp->vc_uni_pagedir_loc;
+	if (conp->vc_uni_pagedir_loc == &conp->vc_uni_pagedir ||
+	    !--conp->vc_uni_pagedir_loc[1])
+		con_free_unimap(conp->vc_num);
+	conp->vc_uni_pagedir_loc = promcon_uni_pagedir;
+	promcon_uni_pagedir[1]++;
+	if (!promcon_uni_pagedir[0] && p) {
+		promcon_init_unimap(conp);
+	}
+}
+
+static void
+promcon_deinit(struct vc_data *conp)
+{
+	/* When closing the last console, reset video origin */
+	if (!--promcon_uni_pagedir[1])
+		con_free_unimap(conp->vc_num);
+	conp->vc_uni_pagedir_loc = &conp->vc_uni_pagedir;
+	con_set_default_unimap(conp->vc_num);
 }
 
 static int
@@ -497,7 +554,7 @@ static int promcon_dummy(void)
 struct consw prom_con = {
 	con_startup:		promcon_startup,
 	con_init:		promcon_init,
-	con_deinit:		DUMMY,
+	con_deinit:		promcon_deinit,
 	con_clear:		promcon_clear,
 	con_putc:		promcon_putc,
 	con_putcs:		promcon_putcs,
@@ -514,3 +571,11 @@ struct consw prom_con = {
 	con_build_attr:		NULL,
 	con_invert_region:	NULL,
 };
+
+__initfunc(void prom_con_init(void))
+{
+	if (conswitchp == &dummy_con)
+		take_over_console(&prom_con, 0, MAX_NR_CONSOLES-1, 1);
+	else if (conswitchp == &prom_con)
+		promcon_init_unimap(vc_cons[fg_console].d);
+}

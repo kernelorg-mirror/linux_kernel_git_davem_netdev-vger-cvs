@@ -1,4 +1,4 @@
-/*  $Id: setup.c,v 1.28 1998-07-21 10:36:32 jj Exp $
+/*  $Id: setup.c,v 1.29 1998-07-23 14:21:45 jj Exp $
  *  linux/arch/sparc64/kernel/setup.c
  *
  *  Copyright (C) 1995,1996  David S. Miller (davem@caip.rutgers.edu)
@@ -192,9 +192,14 @@ __initfunc(static void boot_flags_init(char *commands))
 				} else if (!strncmp (commands, "ttyb", 4)) {
 					console_fb = 3;
 					prom_printf ("Using /dev/ttyb as console.\n");
-#if defined(CONFIG_PROM_CONSOLE) && defined(CONFIG_DUMMY_CONSOLE)					
-				} else if (!strncmp (commands, "noprom", 6)) {
-					conswitchp = &dummy_con;
+#if defined(CONFIG_PROM_CONSOLE)
+				} else if (!strncmp (commands, "prom", 4)) {
+					char *p;
+					
+					for (p = commands - 8; *p && *p != ' '; p++)
+						*p = ' ';
+					conswitchp = &prom_con;
+					console_fb = 1;
 #endif
 				} else {
 					console_fb = 1;
@@ -286,9 +291,7 @@ __initfunc(void setup_arch(char **cmdline_p,
 
 	printk("ARCH: SUN4U\n");
 
-#ifdef CONFIG_PROM_CONSOLE
-	conswitchp = &prom_con;
-#elif defined(CONFIG_DUMMY_CONSOLE)	
+#if defined(CONFIG_DUMMY_CONSOLE)
 	conswitchp = &dummy_con;
 #endif
 

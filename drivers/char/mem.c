@@ -48,6 +48,9 @@ extern int videodev_init(void);
 #ifdef CONFIG_FB
 extern void fbmem_init(void);
 #endif
+#ifdef CONFIG_PROM_CONSOLE
+extern void prom_con_init(void);
+#endif
 #if defined(CONFIG_PMAC) || defined(CONFIG_CHRP)
 extern void adbdev_init(void);
 #endif
@@ -588,6 +591,9 @@ __initfunc(int chr_dev_init(void))
 	rand_initialize();
 #if defined (CONFIG_FB)
 	fbmem_init();
+#endif
+#if defined (CONFIG_PROM_CONSOLE)
+	prom_con_init();
 #endif
 	tty_init();
 #if defined (CONFIG_MAC)

@@ -399,3 +399,8 @@ include $(TOPDIR)/Rules.make
 gspcore.c: gspcore.gsp
 	$(GSPA) $< > $*.hex
 	$(GSPH2C) $*.hex > gspcore.c
+
+promcon.c: promcon_tbl.h
+
+promcon_tbl.h: prom.uni
+	../char/conmakehash prom.uni | sed 's/dfont\(_uni.*\]\)/promfont\1 __initdata/' > promcon_tbl.h
