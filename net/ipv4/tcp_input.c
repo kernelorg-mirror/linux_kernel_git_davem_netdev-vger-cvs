@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_input.c,v 1.61 1997-10-11 03:04:38 davem Exp $
+ * Version:	$Id: tcp_input.c,v 1.62 1997-10-13 22:28:42 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -251,7 +251,7 @@ extern __inline__ int tcp_sequence(struct tcp_opt *tp, u32 seq, u32 end_seq)
  *	really.
  */
 
-static int tcp_reset(struct sock *sk, struct sk_buff *skb)
+static void tcp_reset(struct sock *sk, struct sk_buff *skb)
 {
 	sk->zapped = 1;
 
@@ -287,8 +287,6 @@ static int tcp_reset(struct sock *sk, struct sk_buff *skb)
 #endif	
 	if (!sk->dead) 
 		sk->state_change(sk);
-
-	return(0);
 }
 
 /*
