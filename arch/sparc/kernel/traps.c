@@ -225,8 +225,6 @@ int linux_smp_still_initting;
 unsigned int thiscpus_tbr;
 int thiscpus_mid;
 
-/* #define SMP_TESTING */
-
 void
 trap_init(void)
 {
@@ -261,23 +259,14 @@ trap_init(void)
 			thiscpus_mid = linux_cpus[i].mid;
 			thiscpus_tbr = (unsigned int)
 				percpu_table[cpuid].trap_table;
-#ifdef SMP_TESTING
-			prom_printf("thiscpus_tbr = %08x\n", thiscpus_tbr);
-			prom_printf("About to fire up cpu %d mid %d cpuid %d\n", i,
-			       linux_cpus[i].mid, cpuid);
-#endif
 			prom_startcpu(linux_cpus[i].prom_node, &ctx_reg, 0x0,
 				      (char *) sparc_cpu_startup);
 			prom_printf("Waiting for cpu %d to start up...\n", i);
 			while(percpu_table[cpuid].cpu_is_alive == 0) {
 				static int counter = 0;
 				counter++;
-				if(counter>200) {
-#ifdef SMP_TESTING
-					prom_printf("UGH, CPU would not start up ;-( \n");
-#endif
+				if(counter>200)
 					break;
-				}
 				__delay(200000);
 			}
 		}
