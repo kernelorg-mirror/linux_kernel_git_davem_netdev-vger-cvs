@@ -16,10 +16,8 @@ L_TARGET := macintosh.a
 L_OBJS   :=
 M_OBJS   :=
 
-ifdef CONFIG_PPC
-  ifndef CONFIG_MBX
-    L_OBJS += mediabay.o
-  endif
+ifeq ($(CONFIG_PMAC_PBOOK),y)
+  L_OBJS += mediabay.o
 endif
 
 ifeq ($(CONFIG_MAC_SERIAL),y)
