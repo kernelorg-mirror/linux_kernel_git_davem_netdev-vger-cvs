@@ -89,25 +89,10 @@ signal_p:
 
 	andncc	%twin_tmp2, %twin_tmp3, %twin_tmp2
 	be	ret_trap_user
-	add	%sp, STACKFRAME_SZ, %o1	! pt_regs arg to do_signal
+	add	%sp, STACKFRAME_SZ, %o1	! pt_regs ptr
 
-	/* Build a switch stack to call the c-code. */
-	rd	%psr, %g2
-	clr	%g3
-	sethi	%hi(do_switch_stack), %g6
-	rd	%y, %g4
-	jmpl	%g6 + %lo(do_switch_stack), %g7
-	rd	%wim, %g5
-
-	/* Let do_signal() do the dirty work. */
-	mov	%twin_tmp2, %o0		! oldmask
-	add	%sp, STACKFRAME_SZ, %o2	! switch_stack ptr
 	call	C_LABEL(do_signal)
-
-	/* Undo our switch stack. */
-	sethi	%hi(undo_switch_stack), %g6
-	jmpl	%g6 + %lo(undo_switch_stack), %g7
-	nop
+	mov	%twin_tmp2, %o0		! oldmask
 
 ret_trap_user:
 	/* Check if the user wants an AST trap. */
