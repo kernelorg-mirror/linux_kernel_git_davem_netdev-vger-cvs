@@ -265,7 +265,7 @@ probe_clock(int fchild)
   type = 0;
   for(node = fchild ; ; )
     {
-      node_str = get_str_from_prom(node, "model");
+      node_str = prom_getstr(node, "model");
       if(strcmp(node_str, "mk48t02") == 0)
 	{
 	  type = 2;
@@ -278,7 +278,7 @@ probe_clock(int fchild)
 	  break;
 	}
 
-      node = node_get_sibling(node);
+      node = prom_nextnode(node);
       if(node == fchild)
 	{
 	  printk("Aieee, could not find timer chip type\n");
@@ -304,17 +304,28 @@ probe_esp(register int esp_node)
 {
   register int nd;
   register char* lbuf;
+  unsigned int dev_base_addr;
 
-  nd = node_get_child(esp_node);
+  nd = prom_nextchild(esp_node);
 
   printk("\nProbing ESP:\n");
-  lbuf = get_str_from_prom(nd, "name");
+  lbuf = prom_getstr(nd, "name");
 
-  printk("Node: 0x%x Name: %s\n", nd, lbuf);
+  printk("Node: 0x%x Name: %s ", nd, lbuf);
+  dev_base_addr = prom_getint_default(nd, "address", 0xdeadbeef);
+  if(dev_base_addr != 0xdeadbeef) {
+    printk("Address: 0x%x", dev_base_addr);
+  }
+  printk("\n");
 
-  while((nd = node_get_sibling(nd)) != 0) {
-    lbuf = get_str_from_prom(nd, "name");
-    printk("Node: 0x%x Name: %s\n", nd, lbuf);
+  while((nd = prom_nextnode(nd)) != 0) {
+    lbuf = prom_getstr(nd, "name");
+    printk("Node: 0x%x Name: %s ", nd, lbuf);
+    dev_base_addr = prom_getint_default(nd, "address", 0xdeadbeef);
+    if(dev_base_addr != 0xdeadbeef) {
+      printk("Address: 0x%x", dev_base_addr);
+    }
+    printk("\n");
   }
 
   printk("\n");
@@ -327,36 +338,46 @@ probe_sbus(register int cpu_child_node)
 {
   register int nd, espnd;
   register char* lbuf;
-  unsigned int sbus_clock;
+  unsigned int sbus_clock, dev_base_addr;
 
   nd = cpu_child_node;
 
   lbuf = (char *) 0;
 
-  while((nd = node_get_sibling(nd)) != 0) {
-    lbuf = get_str_from_prom(nd, "name");
+  while((nd = prom_nextnode(nd)) != 0) {
+    lbuf = prom_getstr(nd, "name");
     if(strcmp(lbuf, "sbus") == 0)
       break;
   };
 
-  sbus_clock = get_int_from_prom(nd, "clock-frequency");
+  sbus_clock = prom_getint_default(nd, "clock-frequency", 0xdeadbeef);
   if(sbus_clock==0xdeadbeef) sbus_clock = (25*1000*1000);
   printk("SBUS Clock %d.%d MHz\n", (int) ((sbus_clock/1000)/1000),
 	 (int) (((sbus_clock/1000)%1000 != 0) ? 
 		(((sbus_clock/1000)%1000) + 1000) : 0));
 
-  nd = node_get_child(nd);
+  nd = prom_nextchild(nd);
 
-  printk("Node: 0x%x Name: %s\n", nd,
-	 get_str_from_prom(nd, "name"));
+  printk("Node: 0x%x Name: %s ", nd,
+	 prom_getstr(nd, "name"));
+  dev_base_addr = prom_getint_default(nd, "address", 0xdeadbeef);
+  if(dev_base_addr != 0xdeadbeef) {
+    printk("Address: 0x%x", dev_base_addr);
+  }
+  printk("\n");
 
   if(strcmp(lbuf, "esp") == 0) {
     espnd = nd;
   };
 
-  while((nd = node_get_sibling(nd)) != 0) {
-    printk("Node: 0x%x Name: %s\n", nd,
-	   lbuf = get_str_from_prom(nd, "name"));
+  while((nd = prom_nextnode(nd)) != 0) {
+    printk("Node: 0x%x Name: %s ", nd,
+	   lbuf = prom_getstr(nd, "name"));
+    dev_base_addr = prom_getint_default(nd, "address", 0xdeadbeef);
+    if(dev_base_addr != 0xdeadbeef) {
+      printk("Address: 0x%x", dev_base_addr);
+    }
+    printk("\n");
     
     if(strcmp(lbuf, "esp") == 0) {
       espnd = nd;
@@ -380,15 +401,15 @@ probe_devices(void)
   printk("PROBING DEVICES:\n");
 
   nd = prom_node_root;
-  str = get_str_from_prom(nd, "device_type");
+  str = prom_getstr(nd, "device_type");
   if(strcmp(str, "cpu") == 0) {
     printk("Found CPU root prom device tree node.\n");
   } else {
     int scan;
-    scan = node_get_child(nd);
+    scan = prom_nextchild(nd);
     nd = 0;
-    while((scan = node_get_sibling(scan)) != 0) {
-      str = get_str_from_prom(scan, "device_type");
+    while((scan = prom_nextnode(scan)) != 0) {
+      str = prom_getstr(scan, "device_type");
       if(strcmp(str, "cpu") == 0) {
         if(nd != 0) {
           printk("Several CPUs, cannot continue.\n");
@@ -409,7 +430,7 @@ probe_devices(void)
   printk("str[0] = %c  str[1] = %c  str[2] = %c \n", str[0], str[1], str[2]);
 #endif
 
-  str = get_str_from_prom(nd, "name");
+  str = prom_getstr(nd, "name");
 
 #ifdef DEBUG_PROBING
   printk("String address for name: 0x%x\n", (unsigned int) str);
@@ -418,7 +439,7 @@ probe_devices(void)
 
   printk("Name: %s \n", str);
 
-  first_descent = nd = node_get_child(prom_node_root);
+  first_descent = nd = prom_nextchild(prom_node_root);
 
 /* Ok, here will go a call to each specific device probe. We can
  * call these now that we have the 'root' node and the child of
@@ -439,14 +460,14 @@ probe_devices(void)
   }
 
   printk("PROM Root Child Node: 0x%x Name: %s \n", nd,
-	 get_str_from_prom(nd, "name"));
+	 prom_getstr(nd, "name"));
 
-  while((nd = node_get_sibling(nd)) != 0) {
-    char *name = get_str_from_prom (nd, "name");
+  while((nd = prom_nextnode(nd)) != 0) {
+    char *name = prom_getstr (nd, "name");
     unsigned int obio_addr;
 
     printk("Node: 0x%x Name: %s ", nd, name);
-    obio_addr = get_int_from_prom(nd, "address");
+    obio_addr = prom_getint_default(nd, "address", 0xdeadbeef);
     if(obio_addr != 0xdeadbeef)
       printk("Address: 0x%x", obio_addr);
 	     
