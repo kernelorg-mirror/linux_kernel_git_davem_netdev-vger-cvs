@@ -1,4 +1,4 @@
-/* $Id: sunserial.c,v 1.48 1997-08-28 02:23:39 ecd Exp $
+/* $Id: sunserial.c,v 1.49 1997-09-01 05:40:18 tdyas Exp $
  * serial.c: Serial port driver infrastructure for the Sparc.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -87,7 +87,9 @@ void unregister_serial(int line)
 }
 
 extern unsigned long zs_probe(unsigned long);
+#ifdef __sparc_v9__
 extern unsigned long su_probe(unsigned long);
+#endif
 
 unsigned long
 sun_serial_setup(unsigned long memory_start)
@@ -96,9 +98,11 @@ sun_serial_setup(unsigned long memory_start)
 	memory_start = zs_probe(memory_start);
 	if (rs_ops.rs_init != nop_rs_init)
 		return memory_start;
+#ifdef __sparc_v9__
 	memory_start = su_probe(memory_start);
 	if (rs_ops.rs_init != nop_rs_init)
 		return memory_start;
+#endif
 
 	prom_printf("No serial devices found, bailing out.\n");
 	prom_halt();

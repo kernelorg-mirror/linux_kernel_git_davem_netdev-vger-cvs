@@ -29,9 +29,6 @@
 #include <asm/oplib.h>
 #include <asm/uaccess.h>
 
-#include <asm/pbm.h>
-#include <asm/psycho.h>
-
 #include <linux/kbd_kern.h>
 #include <linux/kbd_diacr.h>
 #include <linux/vt_kern.h>
@@ -1475,6 +1472,7 @@ __initfunc(void keyboard_zsinit(void (*put_char)(unsigned char)))
 		timeout += 20;
 	}
 
+#ifdef CONFIG_PCI
 	if(timeout>=500000) {
 		printk("keyboard: not present\n");
 		printk("imap %016lx, istate %016lx\n",
@@ -1482,6 +1480,7 @@ __initfunc(void keyboard_zsinit(void (*put_char)(unsigned char)))
 			psycho_root->psycho_regs->obio_istate);
 		return;
 	}
+#endif
 
 	if(sunkbd_type != SUNKBD_TYPE4) {
 		printk("Sun TYPE %d keyboard detected ", sunkbd_type);
