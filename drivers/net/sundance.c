@@ -262,22 +262,54 @@ static struct pci_id_info pci_id_tbl[] = {
    multiple times should be defined symbolically.
 */
 enum alta_offsets {
-	DMACtrl=0x00,     TxListPtr=0x04, TxDMACtrl=0x08, TxDescPoll=0x0a,
-	RxDMAStatus=0x0c, RxListPtr=0x10, RxDMACtrl=0x14, RxDescPoll=0x16,
-	LEDCtrl=0x1a, ASICCtrl=0x30,
-	EEData=0x34, EECtrl=0x36, TxThreshold=0x3c,
-	FlashAddr=0x40, FlashData=0x44, TxStatus=0x46, DownCounter=0x48,
-	IntrClear=0x4a, IntrEnable=0x4c, IntrStatus=0x4e,
-	MACCtrl0=0x50, MACCtrl1=0x52, StationAddr=0x54,
-	MaxTxSize=0x5A, RxMode=0x5c, MIICtrl=0x5e,
-	MulticastFilter0=0x60, MulticastFilter1=0x64,
-	RxOctetsLow=0x68, RxOctetsHigh=0x6a, TxOctetsLow=0x6c, TxOctetsHigh=0x6e,
-	TxFramesOK=0x70, RxFramesOK=0x72, StatsCarrierError=0x74,
-	StatsLateColl=0x75, StatsMultiColl=0x76, StatsOneColl=0x77,
-	StatsTxDefer=0x78, RxMissed=0x79, StatsTxXSDefer=0x7a, StatsTxAbort=0x7b,
-	StatsBcastTx=0x7c, StatsBcastRx=0x7d, StatsMcastTx=0x7e, StatsMcastRx=0x7f,
+	DMACtrl = 0x00,
+	TxListPtr = 0x04,
+	TxDMACtrl = 0x08,
+	TxDescPoll = 0x0a,
+	RxDMAStatus = 0x0c,
+	RxListPtr = 0x10,
+	RxDMACtrl = 0x14,
+	RxDescPoll = 0x16,
+	LEDCtrl = 0x1a,
+	ASICCtrl = 0x30,
+	EEData = 0x34,
+	EECtrl = 0x36,
+	TxThreshold = 0x3c,
+	FlashAddr = 0x40,
+	FlashData = 0x44,
+	TxStatus = 0x46,
+	DownCounter = 0x18,
+	IntrClear = 0x4a,
+	IntrEnable = 0x4c,
+	IntrStatus = 0x4e,
+	MACCtrl0 = 0x50,
+	MACCtrl1 = 0x52,
+	StationAddr = 0x54,
+	MaxTxSize = 0x5A,
+	RxMode = 0x5c,
+	MIICtrl = 0x5e,
+	MulticastFilter0 = 0x60,
+	MulticastFilter1 = 0x64,
+	RxOctetsLow = 0x68,
+	RxOctetsHigh = 0x6a,
+	TxOctetsLow = 0x6c,
+	TxOctetsHigh = 0x6e,
+	TxFramesOK = 0x70,
+	RxFramesOK = 0x72,
+	StatsCarrierError = 0x74,
+	StatsLateColl = 0x75,
+	StatsMultiColl = 0x76,
+	StatsOneColl = 0x77,
+	StatsTxDefer = 0x78,
+	RxMissed = 0x79,
+	StatsTxXSDefer = 0x7a,
+	StatsTxAbort = 0x7b,
+	StatsBcastTx = 0x7c,
+	StatsBcastRx = 0x7d,
+	StatsMcastTx = 0x7e,
+	StatsMcastRx = 0x7f,
 	/* Aliased and bogus values! */
-	RxStatus=0x0c,
+	RxStatus = 0x0c,
 };
 
 /* Bits in the interrupt status/mask registers. */
@@ -316,8 +348,13 @@ struct netdev_desc {
 
 /* Bits in netdev_desc.status */
 enum desc_status_bits {
-	DescOwn=0x8000, DescEndPacket=0x4000, DescEndRing=0x2000,
-	LastFrag=0x80000000, DescIntrOnTx=0x8000, DescIntrOnDMADone=0x80000000,
+	DescOwn=0x8000,
+	DescEndPacket=0x4000,
+	DescEndRing=0x2000,
+	LastFrag=0x80000000,
+	DescIntrOnTx=0x8000,
+	DescIntrOnDMADone=0x80000000,
+	DisableAlign = 0x00000001,
 };
 
 #define PRIV_ALIGN	15 	/* Required alignment mask */
@@ -563,7 +600,7 @@ static int eeprom_read(long ioaddr, int location)
 /* Set iff a MII transceiver on any interface requires mdio preamble.
    This only set with older tranceivers, so the extra
    code size of a per-interface flag is not worthwhile. */
-static char mii_preamble_required;
+static const char mii_preamble_required = 1;
 
 enum mii_reg_bits {
 	MDIO_ShiftClk=0x0001, MDIO_Data=0x0002, MDIO_EnbOutput=0x0004,
@@ -679,6 +716,7 @@ static int netdev_open(struct net_device *dev)
 	np->mcastlock = (spinlock_t) SPIN_LOCK_UNLOCKED;
 
 	set_rx_mode(dev);
+	writew(0, ioaddr + IntrEnable);
 	writew(0, ioaddr + DownCounter);
 	/* Set the chip to poll every N*320nsec. */
 	writeb(100, ioaddr + RxDescPoll);
@@ -842,7 +880,7 @@ static int start_tx(struct sk_buff *skb, struct net_device *dev)
 	txdesc->next_desc = 0;
 	/* Note: disable the interrupt generation here before releasing. */
 	txdesc->status =
-		cpu_to_le32((entry<<2) | DescIntrOnDMADone | DescIntrOnTx);
+		cpu_to_le32((entry<<2) | DescIntrOnDMADone | DescIntrOnTx | DisableAlign);
 	txdesc->frag[0].addr = cpu_to_le32(pci_map_single(np->pci_dev, 
 		skb->data, skb->len, PCI_DMA_TODEVICE));
 	txdesc->frag[0].length = cpu_to_le32(skb->len | LastFrag);
@@ -970,6 +1008,7 @@ static void intr_handler(int irq, void *dev_instance, struct pt_regs *rgs)
 				   "status=0x%4.4x / 0x%4.4x.\n",
 				   dev->name, intr_status, readw(ioaddr + IntrClear));
 			/* Re-enable us in 3.2msec. */
+			writew(0, ioaddr + IntrEnable);
 			writew(1000, ioaddr + DownCounter);
 			writew(IntrDrvRqst, ioaddr + IntrEnable);
 			break;
@@ -1095,6 +1134,7 @@ static void netdev_error(struct net_device *dev, int intr_status)
 	if (intr_status & IntrDrvRqst) {
 		/* Stop the down counter and turn interrupts back on. */
 		printk("%s: Turning interrupts back on.\n", dev->name);
+		writew(0, ioaddr + IntrEnable);
 		writew(0, ioaddr + DownCounter);
 		writew(IntrRxDone | IntrRxDMADone | IntrPCIErr | IntrDrvRqst |
 			   IntrTxDone | StatsMax | LinkChange, ioaddr + IntrEnable);
