@@ -186,7 +186,6 @@ chrp_setup_arch(unsigned long * memory_start_p, unsigned long * memory_end_p))
 {
 	extern char cmd_line[];
 
-	return pmac_setup_arch(memory_start_p, memory_end_p);
 	/* init to some ~sane value until calibrate_delay() runs */
 	loops_per_sec = 50000000;
 	
