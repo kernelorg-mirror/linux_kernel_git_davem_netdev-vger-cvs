@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.122 1998/12/31 20:51:19 cort Exp $
+ * $Id: setup.c,v 1.123 1999/01/20 20:20:31 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -56,7 +56,12 @@ unsigned long have_of;
 #endif /* ! CONFIG_MACH_SPECIFIC */
 
 /* copy of the residual data */
+#ifndef CONFIG_MBX
 unsigned char __res[sizeof(RESIDUAL)] __prepdata = {0,};
+#else
+unsigned char __res[sizeof(bd_t)] = {0,};
+#endif
+
 RESIDUAL *res = (RESIDUAL *)&__res;
 
 int _prep_type;
@@ -235,7 +240,7 @@ void machine_power_off(void)
 	}
 	for (;;);
 #else /* CONFIG_MBX */
-	machine_restart(NULL);
+	machine_halt();
 #endif /* CONFIG_MBX */
 }
 
@@ -247,7 +252,6 @@ void machine_halt(void)
 	}
 	else /* prep, chrp or apus */
 		machine_restart(NULL);
-
 }
 
 #if defined(CONFIG_BLK_DEV_IDE) || defined(CONFIG_BLK_DEV_IDE_MODULE)
