@@ -1,4 +1,4 @@
-/* $Id: sys_sparc32.c,v 1.26 1997-06-04 13:05:21 jj Exp $
+/* $Id: sys_sparc32.c,v 1.27 1997-06-11 12:49:58 jj Exp $
  * sys_sparc32.c: Conversion between 32bit and 64bit native syscalls.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -1716,6 +1716,9 @@ asmlinkage int sys32_setdomainname(u32 name, int len)
 	return sys_setdomainname((char *)A(name), len);
 }
 
+#define RLIM_INFINITY32	0x7fffffff
+#define RESOURCE32(x) ((x > RLIM_INFINITY32) ? RLIM_INFINITY32 : x)
+
 struct rlimit32 {
 	s32	rlim_cur;
 	s32	rlim_max;
@@ -1733,8 +1736,8 @@ asmlinkage int sys32_getrlimit(unsigned int resource, u32 rlim)
 	ret = sys_getrlimit(resource, &r);
 	set_fs (old_fs);
 	if (!ret && (
-	    put_user (r.rlim_cur, &(((struct rlimit32 *)A(rlim))->rlim_cur)) ||
-	    __put_user (r.rlim_max, &(((struct rlimit32 *)A(rlim))->rlim_max))))
+	    put_user (RESOURCE32(r.rlim_cur), &(((struct rlimit32 *)A(rlim))->rlim_cur)) ||
+	    __put_user (RESOURCE32(r.rlim_max), &(((struct rlimit32 *)A(rlim))->rlim_max))))
 		return -EFAULT;
 	return ret;
 }
@@ -1751,6 +1754,10 @@ asmlinkage int sys32_setrlimit(unsigned int resource, u32 rlim)
 	if (get_user (r.rlim_cur, &(((struct rlimit32 *)A(rlim))->rlim_cur)) ||
 	    __get_user (r.rlim_max, &(((struct rlimit32 *)A(rlim))->rlim_max)))
 		return -EFAULT;
+	if (r.rlim_cur = RLIM_INFINITY32)
+		r.rlim_cur = RLIM_INFINITY;
+	if (r.rlim_max = RLIM_INFINITY32)
+		r.rlim_max = RLIM_INFINITY;
 	set_fs (KERNEL_DS);
 	ret = sys_setrlimit(resource, &r);
 	set_fs (old_fs);
