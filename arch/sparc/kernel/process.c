@@ -68,14 +68,10 @@ void show_regs(struct pt_regs * regs)
  */
 void exit_thread(void)
 {
-	printk("exit_thread: halting...\n");
-	halt();
 }
 
 void flush_thread(void)
 {
-	printk("flush_thread: halting...\n");
-	halt();
 }
 
 extern void ret_sys_call(void);
@@ -157,8 +153,6 @@ void copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
  */
 void dump_thread(struct pt_regs * regs, struct user * dump)
 {
-	printk("dump_thread: halting...\n");
-	halt();
 }
 
 /*
