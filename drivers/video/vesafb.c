@@ -352,7 +352,7 @@ static int vesa_setcolreg(unsigned regno, unsigned red, unsigned green,
 		red   >>= 8;
 		green >>= 8;
 		blue  >>= 8;
-		fbcon_cfb24.cmap[regno] =
+		fbcon_cmap.cfb24[regno] =
 			(red   << vesafb_defined.red.offset)   |
 			(green << vesafb_defined.green.offset) |
 			(blue  << vesafb_defined.blue.offset);
