@@ -81,7 +81,7 @@
 
 /* use this for comparative benchmarks... */
 /*#define BENCHMARK*/
-#define ALLOCATOR SIMP /* one of {KMALLOC,SLAB,SIMP} */
+#define ALLOCATOR SLAB /* one of {KMALLOC,SLAB,SIMP} */
 #define KMALLOC 0
 #define SLAB 1
 #define SIMP 2
