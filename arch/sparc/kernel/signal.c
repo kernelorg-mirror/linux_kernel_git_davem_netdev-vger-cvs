@@ -1,4 +1,4 @@
-/*  $Id: signal.c,v 1.60 1996-12-01 01:54:44 davem Exp $
+/*  $Id: signal.c,v 1.61 1996-12-01 19:53:10 ecd Exp $
  *  linux/arch/sparc/kernel/signal.c
  *
  *  Copyright (C) 1991, 1992  Linus Torvalds
@@ -19,6 +19,7 @@
 #include <asm/bitops.h>
 #include <asm/ptrace.h>
 #include <asm/svr4.h>
+#include <asm/pgtable.h>
 
 #define _S(nr) (1<<((nr)-1))
 
