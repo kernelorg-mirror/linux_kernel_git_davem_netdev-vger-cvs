@@ -1,5 +1,5 @@
 /*
- *  $Id: init.c,v 1.115 1998/08/04 20:48:38 davem Exp $
+ *  $Id: init.c,v 1.116 1998/08/16 21:50:24 geert Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -953,6 +953,10 @@ __initfunc(void MMU_init(void))
 	case _MACH_prep:
 		setbat(0, 0x80000000, 0x80000000, 0x10000000, IO_PAGE);
 		setbat(1, 0xd0000000, 0xc0000000, 0x10000000, IO_PAGE);
+		/* this is a hack for now -- Cort */
+#if defined(CONFIG_TOTALMP)		
+		setbat(3, 0xf0000000, 0xf0000000, 0x10000000, IO_PAGE);
+#endif		
 		break;
 	case _MACH_chrp:
 		setbat(0, 0xf8000000, 0xf8000000, 0x08000000, IO_PAGE);
@@ -1422,6 +1426,5 @@ __initfunc(static void hash_init(void))
 	}
 	else
 		Hash_end = 0;
-
 }
 #endif /* ndef CONFIG_8xx */
