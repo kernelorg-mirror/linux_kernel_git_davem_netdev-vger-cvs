@@ -1,4 +1,4 @@
-/*  $Id: signal.c,v 1.13 1997-06-24 23:59:16 davem Exp $
+/*  $Id: signal.c,v 1.14 1997-06-25 19:38:54 davem Exp $
  *  arch/sparc64/kernel/signal.c
  *
  *  Copyright (C) 1991, 1992  Linus Torvalds
@@ -322,7 +322,7 @@ new_setup_frame(struct sigaction *sa, struct pt_regs *regs,
 	/* 1. Make sure everything is clean */
 	synchronize_user_stack();
 	sigframe_size = NF_ALIGNEDSZ;
-	if (!current->used_math)
+	if (!(current->flags & PF_USEDFPU))
 		sigframe_size -= sizeof(__siginfo_fpu_t);
 
 	sf = (struct new_signal_frame *)
