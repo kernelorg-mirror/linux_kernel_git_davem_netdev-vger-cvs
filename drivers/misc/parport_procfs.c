@@ -1,5 +1,4 @@
-/* $Id: parport_procfs.c,v 1.2 1997-08-05 19:20:23 davem Exp $
- * Parallel port /proc interface code.
+/* Parallel port /proc interface code.
  * 
  * Authors: David Campbell <campbell@tirian.che.curtin.edu.au>
  *          Tim Waugh <tmw20@cam.ac.uk>

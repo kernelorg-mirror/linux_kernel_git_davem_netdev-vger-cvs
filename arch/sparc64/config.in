@@ -1,4 +1,4 @@
-# $Id: config.in,v 1.16 1997-08-31 03:11:11 davem Exp $
+# $Id: config.in,v 1.17 1997-09-04 01:54:43 davem Exp $
 # For a description of the syntax of this configuration file,
 # see the Configure script.
 #
@@ -58,10 +58,8 @@ if [ "$CONFIG_SPARC32_COMPAT" != "n" ]; then
   bool 'Kernel support for 32-bit (ie. SunOS) a.out binaries' CONFIG_BINFMT_AOUT32
 fi
 if [ "$CONFIG_EXPERIMENTAL" = "y" ]; then
-  tristate 'Kernel support for JAVA binaries' CONFIG_BINFMT_JAVA
-fi
-if [ "$CONFIG_EXPERIMENTAL" = "y" ]; then
   tristate 'Kernel support for MISC binaries' CONFIG_BINFMT_MISC
+  tristate 'Kernel support for JAVA binaries (obsolete)' CONFIG_BINFMT_JAVA
 fi
 if [ "$CONFIG_EXPERIMENTAL" = "y" ]; then
   tristate 'Solaris binary emulation' CONFIG_SOLARIS_EMUL

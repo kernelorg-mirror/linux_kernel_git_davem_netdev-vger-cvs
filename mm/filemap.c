@@ -127,6 +127,9 @@ int shrink_mmap(int priority, int dma)
 
 	page = mem_map + clock;
 	do {
+		if(PageReserved(page))
+			goto next;
+
 		count_max--;
 		if (page->inode || page->buffers)
 			count_min--;
@@ -139,8 +142,19 @@ int shrink_mmap(int priority, int dma)
                    from any buffers in the page */
 		bh = page->buffers;
 		if (bh) {
+#if 1
+			int bh_number = 0;
+#endif
 			tmp = bh;
 			do {
+#if 1
+				if(((unsigned long)tmp) < PAGE_OFFSET) {
+		printk("shrink_mmap: WOOHOO bogus bh[%p] for page[%p:%d]\n",
+		       tmp, page, (int)page->map_nr);
+		goto next;
+				}
+				bh_number++;
+#endif
 				if (buffer_touched(tmp)) {
 					clear_bit(BH_Touched, &tmp->b_state);
 					set_bit(PG_referenced, &page->flags);
@@ -953,11 +967,14 @@ static int filemap_write_page(struct vm_area_struct * vma,
 	file.f_reada = 0;
 
 	/*
-	 * WSH: could vm_area struct (and inode) be released while writing?
+	 * If a task terminates while we're swapping the page, the vma and
+	 * and dentry could be released ... increment the count to be safe.
 	 */
+	dget(dentry);
 	down(&inode->i_sem);
 	result = do_write_page(inode, &file, (const char *) page, offset);
 	up(&inode->i_sem);
+	dput(dentry);
 	return result;
 }
 
