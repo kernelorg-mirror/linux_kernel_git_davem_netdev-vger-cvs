@@ -1,4 +1,4 @@
-/* $Id: sunhme.c,v 1.81 1999-10-15 22:38:39 zaitcev Exp $
+/* $Id: sunhme.c,v 1.82 1999-10-16 02:48:25 zaitcev Exp $
  * sunhme.c: Sparc HME/BigMac 10/100baseT half/full duplex auto switching,
  *           auto carrier detecting ethernet driver.  Also known as the
  *           "Happy Meal Ethernet" found on SunSwift SBUS cards.
@@ -264,7 +264,7 @@ static void pci_hme_dma_sync(void *device, u32 dma_addr, long size)
 /* SBUS only compilation */
 #define hme_write32(__hp, __reg, __val) \
 	sbus_writel((__val), (__reg))
-#define hme_read32(__hp, __reg, __val) \
+#define hme_read32(__hp, __reg) \
 	sbus_readl(__reg)
 #define hme_write_rxd(__hp, __rxd, __flags, __addr) \
 do {	(__rxd)->rx_addr = (__addr); \
@@ -285,7 +285,7 @@ do {	(__txd)->tx_addr = (__addr); \
 /* PCI only compilation */
 #define hme_write32(__hp, __reg, __val) \
 	writel((__val), (__reg))
-#define hme_read32(__hp, __reg, __val) \
+#define hme_read32(__hp, __reg) \
 	readl(__reg)
 #define hme_write_rxd(__hp, __rxd, __flags, __addr) \
 do {	(__rxd)->rx_addr = cpu_to_le32(__addr); \
@@ -1202,7 +1202,7 @@ static void happy_meal_clean_rings(struct happy_meal *hp)
 			u32 dma_addr;
 
 			rxd = &hp->happy_block->happy_meal_rxd[i];
-			dma_addr = hp->read_desc32(&rxd->rx_addr);
+			dma_addr = hme_read_desc32(hp, &rxd->rx_addr);
 			hme_dma_unmap(hp, dma_addr, RX_BUF_ALLOC_SIZE);
 			dev_kfree_skb(skb);
 			hp->rx_skbs[i] = NULL;
@@ -1216,7 +1216,7 @@ static void happy_meal_clean_rings(struct happy_meal *hp)
 			u32 dma_addr;
 
 			txd = &hp->happy_block->happy_meal_txd[i];
-			dma_addr = hp->read_desc32(&txd->tx_addr);
+			dma_addr = hme_read_desc32(hp, &txd->tx_addr);
 			hme_dma_unmap(hp, dma_addr, skb->len);
 			dev_kfree_skb(skb);
 			hp->tx_skbs[i] = NULL;
