@@ -1037,12 +1037,6 @@ __initfunc(static void do_mount_root(void))
 	int retval;
   
 #ifdef CONFIG_ROOT_NFS
-	if (MAJOR(ROOT_DEV) == UNNAMED_MAJOR)
-		if (nfs_root_init(nfs_root_name, nfs_root_addrs) < 0) {
-			printk(KERN_ERR "Root-NFS: Unable to contact NFS "
-			    "server for root fs, using /dev/fd0 instead\n");
-			ROOT_DEV = MKDEV(FLOPPY_MAJOR, 0);
-		}
 	if (MAJOR(ROOT_DEV) == UNNAMED_MAJOR) {
 		ROOT_DEV = 0;
 		if ((fs_type = get_fs_type("nfs"))) {
@@ -1065,6 +1059,7 @@ __initfunc(static void do_mount_root(void))
 				vfsmnt->mnt_flags = sb->s_flags;
 				return;
 			}
+			put_unnamed_dev(sb->s_dev);
 			sb->s_dev = 0;
 		}
 		if (!ROOT_DEV) {
