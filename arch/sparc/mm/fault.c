@@ -85,7 +85,6 @@ int prom_v3_probe_memory (void)
     printk("v3 memory not found, cannot continue.\n");
     halt();
   }
-  printk("v3 memory found.\n");
 
   /* Get the list of regions (SIMMs) */
   pr_len = prom_proplen(mem, "reg");
@@ -106,7 +105,8 @@ int prom_v3_probe_memory (void)
     bytes = vmem[i].size;
     if (i >= SPARC_PHYS_BANKS-1){
       printk ("The machine has more banks that this kernel can support\n"
-	      "Increase the SPARC_PHYS_BANKS setting (%d)\n", SPARC_PHYS_BANKS);
+	      "Increase the SPARC_PHYS_BANKS setting (currently %d)\n",
+	      SPARC_PHYS_BANKS);
       i = SPARC_PHYS_BANKS-1;
       break;
     }
@@ -146,7 +146,8 @@ int prom_v2_probe_memory (void)
 
   if (entries >= SPARC_PHYS_BANKS-1){
     printk ("The machine has more banks that this kernel can support\n"
-	    "Increase the SPARC_PHYS_BANKS setting (%d)\n", SPARC_PHYS_BANKS);
+	    "Increase the SPARC_PHYS_BANKS setting (currently %d)\n",
+	    SPARC_PHYS_BANKS);
     entries = SPARC_PHYS_BANKS-1;
   }
 
@@ -182,7 +183,7 @@ int prom_v0_probe_memory (void)
     tally += bytes;
     if (i >= SPARC_PHYS_BANKS-1) {
       printk ("The machine has more banks that this kernel can support\n"
-	      "Increase the SPARC_PHYS_BANKS setting (%d)\n",
+	      "Increase the SPARC_PHYS_BANKS setting (currently %d)\n",
 	      SPARC_PHYS_BANKS);
       i = SPARC_PHYS_BANKS-1;
       break;
@@ -237,7 +238,7 @@ asmlinkage void sparc_txtmem_error(int type, unsigned long sync_err_reg,
   halt();
 }
 
-#define DEBUG_SPARC_TEXT_ACCESS_FAULT
+/* #define DEBUG_SPARC_TEXT_ACCESS_FAULT */
 
 asmlinkage void sparc_text_access_fault(int type, unsigned long sync_err_reg,
 					unsigned long sync_vaddr,
