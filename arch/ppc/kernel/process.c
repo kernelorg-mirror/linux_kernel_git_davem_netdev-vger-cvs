@@ -1,4 +1,3 @@
-
 /*
  *  linux/arch/ppc/kernel/process.c
  *
@@ -166,6 +165,15 @@ switch_to(struct task_struct *prev, struct task_struct *new)
 	if ( (last_task_used_math == new) &&
 	     (new->processor != new->last_processor) )
 		panic("last_task_used_math switched processors");
+	/*
+	 * Just avoid this complexity for the moment -- Cort
+	 */
+	if ( last_task_used_math == prev )
+	{
+		printk("switch_to(): cpu %d giving up fpu %s/%d",
+		       smp_processor_id(),prev->comm,prev->pid);
+		giveup_fpu();
+	}
 	/* be noisy about processor changes for debugging -- Cort */
 	if ( (new->last_processor != NO_PROC_ID) &&
 	     (new->last_processor != new->processor) )
