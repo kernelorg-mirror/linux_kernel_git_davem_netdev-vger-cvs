@@ -1326,9 +1326,6 @@ static int cs4231_attach(struct sparcaudio_driver *drv,
   struct cs4231_chip *cs4231_chip;
   int err;
   struct linux_sbus *sbus = sdev->my_bus;
-#ifdef __sparc_v9__
-  struct devid_cookie dcookie;
-#endif
 
   /* Allocate our private information structure. */
   drv->private = kmalloc(sizeof(struct cs4231_chip), GFP_KERNEL);
@@ -1359,18 +1356,9 @@ static int cs4231_attach(struct sparcaudio_driver *drv,
   }
 
   /* Attach the interrupt handler to the audio interrupt. */
-  cs4231_chip->irq = sdev->irqs[0].pri;
+  cs4231_chip->irq = sdev->irqs[0];
 
-#ifndef __sparc_v9__
   request_irq(cs4231_chip->irq, cs4231_interrupt, SA_SHIRQ, "cs4231", drv);
-#else
-  dcookie.real_dev_id = drv;
-  dcookie.imap = dcookie.iclr = 0;
-  dcookie.pil = -1;
-  dcookie.bus_cookie = sdev->my_bus;
-  request_irq (cs4231_chip->irq, cs4231_interrupt, (SA_SHIRQ | SA_SBUS | SA_DCOOKIE), "cs4231", &dcookie);
-  cs4231_chip->irq = dcookie.ret_ino;
-#endif
   enable_irq(cs4231_chip->irq);
 
   cs4231_enable_interrupts(drv);

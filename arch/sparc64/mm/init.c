@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.86 1998-05-20 11:31:08 davem Exp $
+/*  $Id: init.c,v 1.87 1998-05-22 14:33:15 jj Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -905,6 +905,7 @@ paging_init(unsigned long start_mem, unsigned long end_mem))
 	extern unsigned long phys_base;
 	extern void setup_tba(void);
 	extern pmd_t swapper_pmd_dir[1024];
+	extern unsigned long irq_init(unsigned long start_mem, unsigned long end_mem);
 	unsigned long alias_base = phys_base + PAGE_OFFSET;
 	unsigned long pt;
 	unsigned long flags;
@@ -941,6 +942,8 @@ paging_init(unsigned long start_mem, unsigned long end_mem))
 
 	/* Now can init the kernel/bad page tables. */
 	pgd_set(&swapper_pg_dir[0], swapper_pmd_dir + (shift / sizeof(pgd_t)));
+	
+	start_mem = irq_init(start_mem, end_mem);
 
 	/* We use mempool to create page tables, therefore adjust it up
 	 * such that __pa() macros etc. work.

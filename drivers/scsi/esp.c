@@ -647,7 +647,9 @@ __initfunc(int detect_one_esp
 (Scsi_Host_Template *tpnt, struct linux_sbus_device *esp_dev, struct linux_sbus_device *espdma,
  struct linux_sbus *sbus, int id, int hme))
 {
+#ifndef __sparc_v9__
 	struct devid_cookie dcookie;
+#endif
 	struct Sparc_ESP *esp, *elink;
 	struct Scsi_Host *esp_host;
 	struct Sparc_ESP_regs *eregs;
@@ -757,7 +759,7 @@ __initfunc(int detect_one_esp
 		esp->edev->reg_addrs[0].phys_addr;
 	esp->ehost->n_io_port = (unsigned char)
 		esp->edev->reg_addrs[0].reg_size;
-	esp->ehost->irq = esp->irq = esp->edev->irqs[0].pri;
+	esp->ehost->irq = esp->irq = esp->edev->irqs[0];
 
 #ifndef __sparc_v9__
 	if (sparc_cpu_model != sun4d) {
@@ -786,17 +788,11 @@ esp_irq_acquired:
 	/* On Ultra we must always call request_irq for each
 	 * esp, so that imap registers get setup etc.
 	 */
-	dcookie.real_dev_id = esp;
-	dcookie.imap = dcookie.iclr = 0;
-	dcookie.pil = -1;
-	dcookie.bus_cookie = sbus;
 	if(request_irq(esp->ehost->irq, esp_intr,
-		       (SA_SHIRQ | SA_SBUS | SA_DCOOKIE),
-		       "Sparc ESP SCSI", &dcookie))
+		       SA_SHIRQ, "Sparc ESP SCSI", esp))
 		panic("Cannot acquire ESP irq line");
-	esp->ehost->irq = esp->irq = dcookie.ret_ino;
 	printk("esp%d: INO[%x] IRQ %d ",
-	       esp->esp_id, esp->ehost->irq, dcookie.ret_pil);
+	       esp->esp_id, __irq_ino(esp->ehost->irq), __irq_pil(esp->ehost->irq));
 #endif
 
 	/* Figure out our scsi ID on the bus */
@@ -1006,7 +1002,7 @@ __initfunc(int esp_detect(Scsi_Host_Template *tpnt))
 
 	memset (&esp_dev, 0, sizeof(esp_dev));
 	esp_dev.reg_addrs[0].phys_addr = SUN4_300_ESP_PHYSADDR;
-	esp_dev.irqs[0].pri = 4;
+	esp_dev.irqs[0] = 4;
 
 	if (!detect_one_esp(tpnt, &esp_dev, NULL, NULL, 0, 0))
 		esps_in_use++;

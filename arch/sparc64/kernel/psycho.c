@@ -1,4 +1,4 @@
-/* $Id: psycho.c,v 1.57 1998-05-13 22:24:09 ecd Exp $
+/* $Id: psycho.c,v 1.58 1998-05-22 14:33:11 jj Exp $
  * psycho.c: Ultra/AX U2P PCI controller support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caipfs.rutgers.edu)
@@ -14,6 +14,7 @@
 
 #include <asm/ebus.h>
 #include <asm/sbus.h> /* for sanity check... */
+#include <asm/irq.h>
 
 #undef PROM_DEBUG
 #undef FIXUP_REGS_DEBUG
@@ -1430,13 +1431,12 @@ __initfunc(static unsigned long psycho_pcislot_imap_offset(unsigned long ino))
 /* Exported for EBUS probing layer. */
 __initfunc(unsigned int psycho_irq_build(struct linux_pbm_info *pbm,
 					 struct pci_dev *pdev,
-					 unsigned int full_ino))
+					 unsigned int ino))
 {
-	unsigned long imap_off, ign, ino;
+	unsigned long imap_off;
 	int need_dma_sync = 0;
 
-	ign = (full_ino & PSYCHO_IMAP_IGN) >> 6;
-	ino = (full_ino & PSYCHO_IMAP_INO);
+	ino &= PSYCHO_IMAP_INO;
 
 	/* Compute IMAP register offset, generic IRQ layer figures out
 	 * the ICLR register address as this is simple given the 32-bit
@@ -1527,7 +1527,7 @@ __initfunc(unsigned int psycho_irq_build(struct linux_pbm_info *pbm,
 		need_dma_sync = 1;
 	}
 
-	return pci_irq_encode(imap_off, pbm->parent->index, ign, ino, need_dma_sync);
+	return psycho_build_irq(pbm->parent, imap_off, ino, need_dma_sync);
 }
 
 __initfunc(static int pbm_intmap_match(struct linux_pbm_info *pbm,
