@@ -39,11 +39,16 @@ chrpboot(int a1, int a2, void *prom)
     void *dst;
     unsigned char *im;
     unsigned initrd_start, initrd_size;
+    
+    extern unsigned long initrd_len;
+    extern unsigned char initrd_data[];
 
     printf("chrpboot starting\n\r");
     setup_bats();
 
-#if 0
+#if 1
+    printk("initrd_data originally at %x (%d bytes)\n",
+	   initrd_data, initrd_len);
     /* untested */
     if (initrd_len) {
 	initrd_size = initrd_len;

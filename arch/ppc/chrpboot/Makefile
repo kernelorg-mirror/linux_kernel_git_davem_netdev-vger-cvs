@@ -44,13 +44,15 @@ piggyback: piggyback.c
 image.o: piggyback ../coffboot/vmlinux.gz
 	./piggyback image < ../coffboot/vmlinux.gz | $(AS) -o image.o
 
-#initrd.o: ramdisk.image.gz piggyback
-#	./piggyback initrd < ramdisk.image.gz | $(AS) -o initrd.o
+initrd.o: ramdisk.image.gz piggyback
+	./piggyback initrd < ramdisk.image.gz | $(AS) -o initrd.o
 
 zImage: $(OBJS)
 	$(LD) $(LD_ARGS) -o $@ $(OBJS) $(LIBS)
 
-zImage.initrd:
+zImage.initrd: $(OBJS) initrd.o
+	$(LD) $(LD_ARGS) -o $@ $(OBJS) initrd.o $(LIBS)
+
 
 # just here to match coffboot/Makefile
 vmlinux.coff:
