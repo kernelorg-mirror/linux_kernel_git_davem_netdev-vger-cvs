@@ -1,4 +1,4 @@
-/* $Id: blockops.S,v 1.1 1996-09-07 05:40:31 davem Exp $
+/* $Id: blockops.S,v 1.2 1996-09-07 23:00:17 davem Exp $
  * blockops.S: Common block zero optimized routines.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -9,7 +9,7 @@
 	/* Zero out 64 bytes of memory at (buf + offset).
 	 * Assumes %g1 contains zero.
 	 */
-#define BLAST_BLOCK_BIG(buf, offset) \
+#define BLAST_BLOCK(buf, offset) \
 	std	%g0, [buf + offset + 0x38]; \
 	std	%g0, [buf + offset + 0x30]; \
 	std	%g0, [buf + offset + 0x28]; \
@@ -46,11 +46,11 @@ C_LABEL(bzero_page):
 	or	%o0, %g0, %o1
 	or	%g0, 0x10, %g2
 1:
-	BLAST_BLOCK_BIG(%o0, 0x00)
-	BLAST_BLOCK_BIG(%o0, 0x40)
-	BLAST_BLOCK_BIG(%o0, 0x80)
+	BLAST_BLOCK(%o0, 0x00)
+	BLAST_BLOCK(%o0, 0x40)
+	BLAST_BLOCK(%o0, 0x80)
 	subcc	%g2, 1, %g2
-	BLAST_BLOCK_BIG(%o0, 0xc0)
+	BLAST_BLOCK(%o0, 0xc0)
 	bne	1b
 	 add	%o0, 0x100, %o0
 
@@ -63,11 +63,11 @@ C_LABEL(bzero_512):
 	or	%o0, %g0, %o1
 	or	%g0, 0x02, %g2
 1:
-	BLAST_BLOCK_BIG(%o0, 0x00)
-	BLAST_BLOCK_BIG(%o0, 0x40)
-	BLAST_BLOCK_BIG(%o0, 0x80)
+	BLAST_BLOCK(%o0, 0x00)
+	BLAST_BLOCK(%o0, 0x40)
+	BLAST_BLOCK(%o0, 0x80)
 	subcc	%g2, 1, %g2
-	BLAST_BLOCK_BIG(%o0, 0xc0)
+	BLAST_BLOCK(%o0, 0xc0)
 	bne	1b
 	 add	%o0, 0x100, %o0
 
@@ -80,11 +80,11 @@ C_LABEL(bzero_1024):
 	or	%o0, %g0, %o1
 	or	%g0, 0x04, %g2
 1:
-	BLAST_BLOCK_BIG(%o0, 0x00)
-	BLAST_BLOCK_BIG(%o0, 0x40)
-	BLAST_BLOCK_BIG(%o0, 0x80)
+	BLAST_BLOCK(%o0, 0x00)
+	BLAST_BLOCK(%o0, 0x40)
+	BLAST_BLOCK(%o0, 0x80)
 	subcc	%g2, 1, %g2
-	BLAST_BLOCK_BIG(%o0, 0xc0)
+	BLAST_BLOCK(%o0, 0xc0)
 	bne	1b
 	 add	%o0, 0x100, %o0
 
@@ -97,11 +97,11 @@ C_LABEL(bzero_2048):
 	or	%o0, %g0, %o1
 	or	%g0, 0x08, %g2
 1:
-	BLAST_BLOCK_BIG(%o0, 0x00)
-	BLAST_BLOCK_BIG(%o0, 0x40)
-	BLAST_BLOCK_BIG(%o0, 0x80)
+	BLAST_BLOCK(%o0, 0x00)
+	BLAST_BLOCK(%o0, 0x40)
+	BLAST_BLOCK(%o0, 0x80)
 	subcc	%g2, 1, %g2
-	BLAST_BLOCK_BIG(%o0, 0xc0)
+	BLAST_BLOCK(%o0, 0xc0)
 	bne	1b
 	 add	%o0, 0x100, %o0
 
@@ -109,7 +109,7 @@ C_LABEL(bzero_2048):
 	 mov	%o1, %o0
 
 C_LABEL(bzero_variable):
-	/* %o0 = buf, %o1 = zero (unused), %o2 = length */
+	/* %o0 = buf, %o1 = zero (ignored), %o2 = length */
 	or	%g0, %g0, %g1
 	or	%o0, %g0, %o1
 
@@ -131,15 +131,15 @@ C_LABEL(bzero_variable):
 	srl	%o2, 0x08, %g2
 2:
 	cmp	%g2, 0x00
-	bne,a	4f
+	be,a	4f
 	 srl	%o2, 0x04, %g2
 
 3:
-	BLAST_BLOCK_BIG(%o0, 0x00)
-	BLAST_BLOCK_BIG(%o0, 0x40)
-	BLAST_BLOCK_BIG(%o0, 0x80)
+	BLAST_BLOCK(%o0, 0x00)
+	BLAST_BLOCK(%o0, 0x40)
+	BLAST_BLOCK(%o0, 0x80)
 	subcc	%g2, 1, %g2
-	BLAST_BLOCK_BIG(%o0, 0xc0)
+	BLAST_BLOCK(%o0, 0xc0)
 	bne	3b
 	 add	%o0, 0x100, %o0
 
