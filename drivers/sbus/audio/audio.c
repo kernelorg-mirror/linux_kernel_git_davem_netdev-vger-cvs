@@ -1,4 +1,4 @@
-/* $Id: audio.c,v 1.59 2001-05-21 01:25:22 davem Exp $
+/* $Id: audio.c,v 1.60 2001-05-21 09:05:05 davem Exp $
  * drivers/sbus/audio/audio.c
  *
  * Copyright 1996 Thomas K. Dyas (tdyas@noc.rutgers.edu)
@@ -463,7 +463,7 @@ static int sparcaudio_mixer_ioctl(struct inode * inode, struct file * file,
                         oprintk((" try 0x%x\n", k));
                         goto iretry;
                 }
-                return put_user(i, (int *)arg)
+                return put_user(i, (int *)arg);
         case SOUND_MIXER_WRITE_VOLUME:
                 if (get_user(k, (int *)arg))
                         return -EFAULT;
@@ -478,7 +478,7 @@ static int sparcaudio_mixer_ioctl(struct inode * inode, struct file * file,
                 if (drv->ops->get_output_muted) 
                         i = drv->ops->get_output_muted(drv);
                 k = 0x6464 * (1 - i);
-                return put_user(k, (int *)arg)
+                return put_user(k, (int *)arg);
         case SOUND_MIXER_WRITE_PCM:
                 if (get_user(k, (int *)arg))
                         return -EFAULT;
@@ -514,25 +514,25 @@ static int sparcaudio_mixer_ioctl(struct inode * inode, struct file * file,
                         oprintk((" try 0x%x\n", k));
                         goto oretry;
                 }
-                return put_user(i, (int *)arg)
+                return put_user(i, (int *)arg);
         case SOUND_MIXER_READ_SPEAKER:
                 k = OSS_PORT_AUDIO(drv, AUDIO_SPEAKER);
-                return put_user(k, (int *)arg)
+                return put_user(k, (int *)arg);
         case SOUND_MIXER_READ_MIC:
                 k = OSS_IPORT_AUDIO(drv, AUDIO_MICROPHONE);
-                return put_user(k, (int *)arg)
+                return put_user(k, (int *)arg);
         case SOUND_MIXER_READ_CD:
                 k = OSS_IPORT_AUDIO(drv, AUDIO_CD);
-                return put_user(k, (int *)arg)
+                return put_user(k, (int *)arg);
         case SOUND_MIXER_READ_LINE:
                 k = OSS_IPORT_AUDIO(drv, AUDIO_LINE_IN);
-                return put_user(k, (int *)arg)
+                return put_user(k, (int *)arg);
         case SOUND_MIXER_READ_LINE1:
                 k = OSS_PORT_AUDIO(drv, AUDIO_HEADPHONE);
-                return put_user(k, (int *)arg)
+                return put_user(k, (int *)arg);
         case SOUND_MIXER_READ_LINE2:
                 k = OSS_PORT_AUDIO(drv, AUDIO_LINE_OUT);
-                return put_user(k, (int *)arg)
+                return put_user(k, (int *)arg);
 
         case SOUND_MIXER_WRITE_MIC:
         case SOUND_MIXER_WRITE_CD:
@@ -549,7 +549,7 @@ static int sparcaudio_mixer_ioctl(struct inode * inode, struct file * file,
                 OSS_TWIDDLE_PORT(drv, cmd, SOUND_MIXER_WRITE_SPEAKER, AUDIO_SPEAKER, k);
                 OSS_TWIDDLE_PORT(drv, cmd, SOUND_MIXER_WRITE_LINE1, AUDIO_HEADPHONE, k);
                 OSS_TWIDDLE_PORT(drv, cmd, SOUND_MIXER_WRITE_LINE2, AUDIO_LINE_OUT, k);
-                return put_user(k, (int *)arg)
+                return put_user(k, (int *)arg);
         case SOUND_MIXER_READ_RECSRC: 
                 if (drv->ops->get_input_port)
                         i = drv->ops->get_input_port(drv);
@@ -573,7 +573,7 @@ static int sparcaudio_mixer_ioctl(struct inode * inode, struct file * file,
           oprintk(("setting inport to %d\n", j));
           i = drv->ops->set_input_port(drv, j);
     
-          return put_user(i, (int *)arg)
+          return put_user(i, (int *)arg);
         case SOUND_MIXER_READ_RECMASK: 
                 if (drv->ops->get_input_ports)
                         i = drv->ops->get_input_ports(drv);
@@ -585,7 +585,7 @@ static int sparcaudio_mixer_ioctl(struct inode * inode, struct file * file,
                 return put_user(j, (int *)arg);
         case SOUND_MIXER_READ_CAPS: /* mixer capabilities */
                 i = SOUND_CAP_EXCL_INPUT;
-                return put_user(i, (int *)arg)
+                return put_user(i, (int *)arg);
 
         case SOUND_MIXER_READ_DEVMASK: /* all supported devices */
                 if (drv->ops->get_input_ports)
@@ -608,7 +608,7 @@ static int sparcaudio_mixer_ioctl(struct inode * inode, struct file * file,
 
                 if (cmd == SOUND_MIXER_READ_STEREODEVS)
                         j &= ~(MONO_DEVICES);
-                return put_user(j, (int *)arg)
+                return put_user(j, (int *)arg);
         default:
                 return -EINVAL;
         };
@@ -674,7 +674,7 @@ static int sparcaudio_ioctl(struct inode * inode, struct file * file,
                 case I_GETSIG:
                 case I_GETSIG_SOLARIS:
                         j = (int) lis_get_elist_ent(drv->sd_siglist,current->pid);
-                        put_user(j, (int *)arg)
+                        put_user(j, (int *)arg);
                         retval = drv->input_count;
                         break;
 
@@ -705,7 +705,7 @@ static int sparcaudio_ioctl(struct inode * inode, struct file * file,
                          * as its retval. (streamio(7I)) This should work.
                          */
                         j = (drv->input_count > 0) ? drv->input_buffer_size : 0;
-                        put_user(j, (int *)arg)
+                        put_user(j, (int *)arg);
                         retval = drv->input_count;
                         break;
 
@@ -791,11 +791,11 @@ static int sparcaudio_ioctl(struct inode * inode, struct file * file,
                                 if (drv->ops->get_output_pause(drv))
                                         j |= PCM_ENABLE_OUTPUT;
                         }
-                        put_user(j, (int *)arg)
+                        put_user(j, (int *)arg);
                         break;
                 case SNDCTL_DSP_GETBLKSIZE:
                         j = drv->input_buffer_size;
-                        put_user(j, (int *)arg)
+                        put_user(j, (int *)arg);
                         break;
                 case SNDCTL_DSP_SPEED:
                         if ((!drv->ops->set_output_rate) && 
@@ -821,14 +821,14 @@ static int sparcaudio_ioctl(struct inode * inode, struct file * file,
                 case SNDCTL_DSP_GETFMTS:
                         if (drv->ops->get_formats) {
                                 j = drv->ops->get_formats(drv);
-                                put_user(j, (int *)arg)
+                                put_user(j, (int *)arg);
                         } else {
                                 retval = -EINVAL;
                         }
                         break;
                 case SNDCTL_DSP_SETFMT:
                         /* need to decode into encoding, precision */
-                        get_user(i, (int *)arg)
+                        get_user(i, (int *)arg);
 	    
                         /* handle special case here */
                         if (i == AFMT_QUERY) {
@@ -858,7 +858,7 @@ static int sparcaudio_ioctl(struct inode * inode, struct file * file,
                                                 break;
                                         };
                                 } 
-                                put_user(i, (int *)arg)
+                                put_user(i, (int *)arg);
                                 break;
                         }
 
@@ -923,7 +923,7 @@ static int sparcaudio_ioctl(struct inode * inode, struct file * file,
                                 dprintk(("setting format: failed\n"));
                                 return -EINVAL;
                         }
-                        put_user(i, (int *)arg)
+                        put_user(i, (int *)arg);
                         break;
                 case SNDCTL_DSP_CHANNELS:
                         if ((!drv->ops->set_output_channels) && 
@@ -931,11 +931,11 @@ static int sparcaudio_ioctl(struct inode * inode, struct file * file,
                                 retval = -EINVAL;
                                 break;
                         }
-                        get_user(i, (int *)arg)
+                        get_user(i, (int *)arg);
                         drv->ops->set_input_channels(drv, i);
                         drv->ops->set_output_channels(drv, i);
                         i = drv->ops->get_output_channels(drv);
-                        put_user(i, (int *)arg)
+                        put_user(i, (int *)arg);
                         break;
                 case SNDCTL_DSP_STEREO:
                         if ((!drv->ops->set_output_channels) && 
@@ -943,11 +943,11 @@ static int sparcaudio_ioctl(struct inode * inode, struct file * file,
                                 retval = -EINVAL;
                                 break;
                         }
-                        get_user(i, (int *)arg)
+                        get_user(i, (int *)arg);
                         drv->ops->set_input_channels(drv, (i + 1));
                         drv->ops->set_output_channels(drv, (i + 1));
                         i = ((drv->ops->get_output_channels(drv)) - 1);
-                        put_user(i, (int *)arg)
+                        put_user(i, (int *)arg);
                         break;
                 case SNDCTL_DSP_POST:
                 case SNDCTL_DSP_SYNC:
@@ -1693,7 +1693,7 @@ static int sparcaudio_ioctl(struct inode * inode, struct file * file,
 	default:
                 eprintk(("unknown minor device number\n"));
                 retval = -EINVAL;
-	};
+	}
 	
 	return retval;
 }
