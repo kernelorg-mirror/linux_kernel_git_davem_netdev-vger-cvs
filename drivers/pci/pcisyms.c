@@ -1,11 +1,12 @@
 /*
- *	$Id: pcisyms.c,v 1.3 1998/04/15 14:35:18 mj Exp $
+ *	$Id: pcisyms.c,v 1.4 1998/04/17 16:34:19 mj Exp $
  *
  *	PCI Bus Services -- Exported Symbols
  *
  *	Copyright 1998 Martin Mares
  */
 
+#include <linux/types.h>
 #include <linux/module.h>
 #include <linux/pci.h>
 
