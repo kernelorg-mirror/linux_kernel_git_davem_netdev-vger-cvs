@@ -78,7 +78,7 @@ char *bootdevice = 0;
 unsigned int rtas_data = 0;   /* virtual pointer */
 unsigned int rtas_entry = 0;  /* physical pointer */
 unsigned int rtas_size = 0;
-char chunk[PAGE_SIZE*64];
+char chunk[PAGE_SIZE*64] __initdata = {0,};
 
 static struct device_node *allnodes = 0;
 
@@ -260,7 +260,7 @@ prom_init(int r3, int r4, prom_entry pp)
 			mem += RELOC(rtas_size);
 		}
 		prom_rtas = call_prom(RELOC("open"), 1, 1, RELOC("/rtas"));
-		RELOC(rtas_data) = ((ulong)chunk+4095)&-4096;
+		RELOC(rtas_data) = ((ulong)&chunk[16*PAGE_SIZE]+4095)&PAGE_MASK;
 		{
 			int i, nargs;
 			struct prom_args prom_args;
@@ -270,7 +270,7 @@ prom_init(int r3, int r4, prom_entry pp)
 			prom_args.nret = 2;
 			prom_args.args[0] = RELOC("instantiate-rtas");
 			prom_args.args[1] = prom_rtas;
-			prom_args.args[2] = ((void *)RELOC(rtas_data)-KERNELBASE);
+			prom_args.args[2] = ((void *)RELOC(rtas_data)-KERNELBASE-offset);
 			RELOC(prom)(&prom_args);
 			if (prom_args.args[nargs] != 0)
 				i = 0;
@@ -283,7 +283,6 @@ prom_init(int r3, int r4, prom_entry pp)
 		else
 			prom_print(RELOC(" done\n"));
 	}
-
 	RELOC(klimit) = (char *) (mem - offset);
 #ifdef CONFIG_ALL_PPC
 	{
