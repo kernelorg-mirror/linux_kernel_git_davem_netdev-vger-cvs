@@ -2,6 +2,8 @@
  *
  * Copyright (C) 1995 Peter Zaitcev (zaitcev@lab.ipmce.su)
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
+ *
+ * Added font loading Nov/21, Miguel de Icaza (miguel@nuclecu.unam.mx)
  */
 
 /* Much of this driver is derived from the DEC TGA driver by
@@ -39,6 +41,8 @@
 #include "consolemap.h"
 #include "selection.h"
 #include "console_struct.h"
+
+#define cmapsz 8192
 
 extern void register_console(void (*proc)(const char *));
 extern void console_print(const char *);
@@ -319,13 +323,33 @@ set_scrmem(int currcons, long offset)
 
 /*
  * PIO_FONT support.
- *
- * for now, we will use/allow *only* our built-in font...
  */
 int
 set_get_font(char * arg, int set, int ch512)
 {
-	return -EINVAL;
+	int error, i, line;
+	
+	if (!arg)
+		return -EINVAL;
+	error = verify_area (set ? VERIFY_READ : VERIFY_WRITE, (void *) arg,
+			     ch512 ? 2* cmapsz : cmapsz);
+	if (error)
+		return error;
+
+	if (!set){
+		/* download the current font */
+		memset (arg, cmapsz, 0);
+		for (i = 0; i < 256; i++)
+		    for (line = 0; line < CHAR_HEIGHT; line++)
+			put_user (vga_font [i], arg+(i*32+line));
+		return 0;
+	}
+
+	/* set the font */
+	for (i = 0; i < 256; i++)
+		for (line = 0; line < CHAR_HEIGHT; line++)
+			vga_font [i*CHAR_HEIGHT + line] = ~(get_user (arg + (i * 32 + line)));
+	return 0;
 }
 
 /*
@@ -638,7 +662,7 @@ sun_blitc(unsigned int charattr, unsigned long addr)
 	return (0);
 }
 
-unsigned char vga_font[] = {
+unsigned char vga_font[cmapsz] = {
 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 
 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x7e, 0x81, 0xa5, 0x81, 0x81, 0xbd, 
 0x99, 0x81, 0x81, 0x7e, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x7e, 0xff, 
