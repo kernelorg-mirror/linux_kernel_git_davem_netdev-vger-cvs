@@ -66,6 +66,9 @@ static struct sun_floppy_ops sun_fdops;
 #define fd_cacheflush(addr, size) /* nothing... */
 #define fd_request_irq()          sun_fd_request_irq()
 #define fd_free_irq()             /* nothing... */
+#define fd_eject()                sun_fd_eject()
+
+#define FLOPPY_MOTOR_MASK         0x10
 
 /* It's all the same... */
 #define virt_to_bus(x)            (x)
@@ -256,6 +259,14 @@ static inline void sun_fd_enable_dma(void)
 	pdma_areasize = pdma_size;
 }
 
+static int sun_fd_eject(void)
+{
+	set_auxio(AUXIO_FLPY_DSEL, AUXIO_FLPY_EJCT);
+	udelay(1000);
+	set_auxio(AUXIO_FLPY_EJCT, AUXIO_FLPY_DSEL);
+	return 0;
+}
+
 /* Our low-level entry point in arch/sparc/kernel/entry.S */
 extern void floppy_hardint(int irq, void *unused, struct pt_regs *regs);
 
@@ -348,14 +359,9 @@ static int sun_floppy_init(void)
 	/* P3: The only reliable way which I found for ejection
 	 * of boot floppy. AUXIO_FLPY_EJCT is not enougth alone.
 	 */
-	/* Bring EJECT line to normal. */
-	set_auxio(AUXIO_FLPY_EJCT, 0);
+	set_auxio(AUXIO_FLPY_EJCT, 0); /* Bring EJECT line to normal. */
 	udelay(1000);
-	/* Start the pulse, enable drive activity. */
-	set_auxio(AUXIO_FLPY_DSEL, AUXIO_FLPY_EJCT);
-	udelay(1000);
-	/* End the pulse. */
-	set_auxio(AUXIO_FLPY_EJCT, AUXIO_FLPY_DSEL);
+	sun_fd_eject();			/* Send Eject Pulse. */
 
 	/* Success... */
 	return (int) sun_fdc;

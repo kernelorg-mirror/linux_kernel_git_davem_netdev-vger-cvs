@@ -166,12 +166,21 @@ struct old_floppy_raw_cmd {
 #define MAJOR_NR FLOPPY_MAJOR
 
 #include <linux/blk.h>
+#include <linux/cdrom.h> /* for the compatibility eject ioctl */
 
+
+#ifndef FLOPPY_MOTOR_MASK
+#define FLOPPY_MOTOR_MASK 0xf0
+#endif
+
+#ifndef fd_eject
+#define fd_eject() -EINVAL
+#endif
 
 /* Dma Memory related stuff */
 
-/* Fixme: This valuen needs to be approximatel equal to NR_MEM_LISTS  */
-/* which is local to some MM module. --P3                             */
+/* It whould be good to have this corellated to the real NR_MEM_LISTS. */
+/* But IMHO this is not needed to be precisely equal. --P3             */
 #define NR_MEM_LISTS_FLOPPY  6
 
 /* Pure 2^n version of get_order */
@@ -734,9 +743,9 @@ static int set_dor(int fdc, char mask, char data)
 			UDRS->select_date = jiffies;
 		}
 	}
-	if (newdor & 0xf0)
+	if (newdor & FLOPPY_MOTOR_MASK)
 		floppy_grab_irq_and_dma();
-	if (olddor & 0xf0)
+	if (olddor & FLOPPY_MOTOR_MASK)
 		floppy_release_irq_and_dma();
 	return olddor;
 }
@@ -1632,6 +1641,7 @@ void floppy_interrupt(int irq, struct pt_regs * regs)
 	lasthandler = handler;
 	interruptjiffies = jiffies;
 
+	fd_disable_dma();
 	floppy_enable_hlt();
 	CLEAR_INTR;
 	if (fdc >= N_FDC || FDCS->address == -1){
@@ -1711,11 +1721,12 @@ static void reset_fdc(void)
 	SET_INTR(reset_interrupt);
 	FDCS->reset = 0;
 	reset_fdc_info(0);
-#ifdef __sparc__
+
 	/* Pseudo-DMA may intercept 'reset finished' interrupt.  */
 	/* Irrelevant for systems with true DMA (i386).          */
 	fd_disable_dma();
 
+#ifdef __sparc__
 	fd_outb(0x80, FD_STATUS);
 	udelay(10);
 	fd_outb(0x0, FD_STATUS);
@@ -1726,7 +1737,7 @@ static void reset_fdc(void)
 	else {
 		fd_outb(FDCS->dor & ~0x04, FD_DOR);
 		udelay(FD_RESET_DELAY);
-		outb(FDCS->dor, FD_DOR);
+		fd_outb(FDCS->dor, FD_DOR);
 	}
 #endif
 }
@@ -3198,6 +3209,7 @@ static struct translation_entry {
     {FDWERRORCLR,	27,  0},
     {FDWERRORGET,	28, 24},
     {FDRAWCMD,		 0,  0},
+    {FDEJECT,            0,  0},
     {FDTWADDLE,		40,  0} };
 
 static inline int normalize_0x02xx_ioctl(int *cmd, int *size)
@@ -3282,6 +3294,16 @@ static int fd_ioctl(struct inode *inode, struct file *filp, unsigned int cmd,
 	type = TYPE(device);
 	drive = DRIVE(device);
 
+	/* convert compatibility eject ioctls into floppy eject ioctl.
+	 * We do this in order to provide a means to eject floppy disks before
+	 * installing the new fdutils package */
+	if(cmd == CDROMEJECT || /* CD-Rom eject */
+	   cmd == 0x6470 /* SunOS floppy eject */) {
+		DPRINT("obsolete eject ioctl\n");
+		DPRINT("please use floppycontrol --eject\n");
+		cmd = FDEJECT;
+	}
+
 	/* convert the old style command into a new style command */
 	if ((cmd & 0xff00) == 0x0200) {
 		ECALL(normalize_0x02xx_ioctl(&cmd, &size));
@@ -3305,6 +3327,26 @@ static int fd_ioctl(struct inode *inode, struct file *filp, unsigned int cmd,
 		ECALL(fd_copyin((void *)param, &inparam, size))
 
 	switch (cmd) {
+		case FDEJECT:
+			if(UDRS->fd_ref != 1)
+				/* somebody else has this drive open */
+				return -EBUSY;
+			LOCK_FDC(drive,1);
+			printk("ejecting the disk\n");
+#if 1
+			ret=fd_eject(); /* do the actual eject. Fails on
+					 * non-Sparc archtitectures */
+#else
+			/* xxx hinted that bit 0x80 of the DOR should be
+			 * used... */			   
+			set_dor(FDC(drive), ~0, 0x80);
+			udelay(1000);
+			set_dor(FDC(drive), ~0x80, 0);
+#endif
+			USETF(FD_DISK_CHANGED);
+			USETF(FD_VERIFY);
+			process_fd_request();
+			return ret;			
 		case FDCLRPRM:
 			LOCK_FDC(drive,1);
 			current_type[drive] = NULL;
@@ -4143,6 +4185,8 @@ void cleanup_module(void)
 	unregister_blkdev(MAJOR_NR, "fd");
 
 	blk_dev[MAJOR_NR].request_fn = 0;
+	/* eject disk, if any */
+	fd_eject();
 }
 
 #ifdef __cplusplus
