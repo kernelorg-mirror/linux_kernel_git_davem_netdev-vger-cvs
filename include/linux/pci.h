@@ -1,5 +1,5 @@
 /*
- *	$Id: pci.h,v 1.68 1998/04/23 08:26:39 davem Exp $
+ *	$Id: pci.h,v 1.69 1998/05/01 11:03:00 mj Exp $
  *
  *	PCI defines and function prototypes
  *	Copyright 1994, Drew Eckhardt
@@ -977,6 +977,8 @@
 #define PCI_FUNC(devfn)		((devfn) & 0x07)
 
 #ifdef __KERNEL__
+
+#include <linux/types.h>
 
 /*
  * Error values that may be returned by the PCI bios.
