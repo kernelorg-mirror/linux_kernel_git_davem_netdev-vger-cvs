@@ -64,54 +64,50 @@ static char     dma_alloc_map[8] =
 
 
 
-static long
-sound_read(struct inode *inode, struct file *file, char *buf, unsigned long count)
+static ssize_t sound_read(struct file *file, char *buf, size_t count, loff_t *ppos)
 {
 	int             dev;
 
-	dev = MINOR(inode->i_rdev);
+	dev = MINOR(file->f_dentry->d_inode->i_rdev);
 
 	files[dev].flags = file->f_flags;
 
 	return sound_read_sw(dev, &files[dev], buf, count);
 }
 
-static long
-sound_write(struct inode *inode, struct file *file, const char *buf, unsigned long count)
+static ssize_t sound_write(struct file *file, const char *buf, size_t count, loff_t *ppos)
 {
 	int             dev;
 
-	dev = MINOR(inode->i_rdev);
+	dev = MINOR(file->f_dentry->d_inode->i_rdev);
 
 	files[dev].flags = file->f_flags;
 
 	return sound_write_sw(dev, &files[dev], buf, count);
 }
 
-static long long
-sound_lseek(struct file *file, long long offset, int orig)
+static long long sound_lseek(struct file *file, long long offset, int orig)
 {
-	return -EPERM;
+	return -ESPIPE;
 }
 
-static int
-sound_open(struct inode *inode, struct file *file)
+static int sound_open(struct inode *inode, struct file *file)
 {
 	int             dev, retval;
 	struct fileinfo tmp_file;
 
 	if (is_unloading)
-	  {
-		  printk("Sound: Driver partially removed. Can't open device\n");
+	{
+/*		  printk(KERN_ERR "Sound: Driver partially removed. Can't open device\n");*/
 		  return -EBUSY;
-	  }
+	}
 	dev = MINOR(inode->i_rdev);
 
 	if (!soundcard_configured && dev != SND_DEV_CTL && dev != SND_DEV_STATUS)
-	  {
-		  printk("SoundCard Error: The soundcard system has not been configured\n");
+	{
+/*		  printk("SoundCard Error: The soundcard system has not been configured\n");*/
 		  return -ENXIO;
-	  }
+	}
 	tmp_file.mode = 0;
 	tmp_file.flags = file->f_flags;
 
@@ -133,8 +129,7 @@ sound_open(struct inode *inode, struct file *file)
 	return retval;
 }
 
-static int
-sound_release(struct inode *inode, struct file *file)
+static int sound_release(struct inode *inode, struct file *file)
 {
 	int             dev;
 
@@ -149,8 +144,7 @@ sound_release(struct inode *inode, struct file *file)
 	return 0;
 }
 
-static int
-sound_ioctl(struct inode *inode, struct file *file,
+static int sound_ioctl(struct inode *inode, struct file *file,
 	    unsigned int cmd, unsigned long arg)
 {
 	int             dev, err;
@@ -163,46 +157,44 @@ sound_ioctl(struct inode *inode, struct file *file,
 	files[dev].flags = file->f_flags;
 
 	if (_SIOC_DIR(cmd) != _SIOC_NONE && _SIOC_DIR(cmd) != 0)
-	  {
-		  /*
-		     * Have to validate the address given by the process.
-		   */
+	{
+		/*
+		 * Have to validate the address given by the process.
+		 */
 
-		  len = _SIOC_SIZE(cmd);
-		  if (len < 1 || len > 65536 || arg == 0)
-			  return -EFAULT;
+		len = _SIOC_SIZE(cmd);
+		if (len < 1 || len > 65536 || arg == 0)
+			return -EFAULT;
 
-		  ptr = vmalloc(len);
-		  alloced = 1;
-		  if (ptr == NULL)
-			  return -EFAULT;
+		ptr = vmalloc(len);
+		alloced = 1;
+		if (ptr == NULL)
+			return -EFAULT;
 
-		  if (_SIOC_DIR(cmd) & _SIOC_WRITE)
-		    {
-			    if ((err = verify_area(VERIFY_READ, (void *) arg, len)) < 0)
-				    return err;
-			    copy_from_user(ptr, (char *) arg, len);
-		    }
-		  if (_SIOC_DIR(cmd) & _SIOC_READ)
-		    {
-			    if ((err = verify_area(VERIFY_WRITE, (void *) arg, len)) < 0)
-				    return err;
-		    }
-	  }
+		if (_SIOC_DIR(cmd) & _SIOC_WRITE)
+		{
+			if ((err = verify_area(VERIFY_READ, (void *) arg, len)) < 0)
+				return err;
+			copy_from_user(ptr, (char *) arg, len);
+		}
+		if (_SIOC_DIR(cmd) & _SIOC_READ)
+		{
+			if ((err = verify_area(VERIFY_WRITE, (void *) arg, len)) < 0)
+				return err;
+		}
+	}
 	err = sound_ioctl_sw(dev, &files[dev], cmd, (caddr_t) ptr);
 
 	if (_SIOC_DIR(cmd) & _SIOC_READ)
-	  {
-		  copy_to_user((char *) arg, ptr, len);
-	  }
+		copy_to_user((char *) arg, ptr, len);
+
 	if (ptr != NULL && alloced)
 		vfree(ptr);
 
 	return ((err < 0) ? err : 0);
 }
 
-static int
-sound_select(struct inode *inode, struct file *file, int sel_type, poll_table * wait)
+static int sound_select(struct inode *inode, struct file *file, int sel_type, poll_table * wait)
 {
 	int             dev;
 
@@ -213,37 +205,36 @@ sound_select(struct inode *inode, struct file *file, int sel_type, poll_table * 
 	DEB(printk("sound_select(dev=%d, type=0x%x)\n", dev, sel_type));
 
 	switch (dev & 0x0f)
-	  {
+	{
 #if defined(CONFIG_SEQUENCER) || defined(MODULE)
-	  case SND_DEV_SEQ:
-	  case SND_DEV_SEQ2:
-		  return sequencer_select(dev, &files[dev], sel_type, wait);
-		  break;
+		case SND_DEV_SEQ:
+		case SND_DEV_SEQ2:
+			return sequencer_select(dev, &files[dev], sel_type, wait);
+			break;
 #endif
 
 #if defined(CONFIG_MIDI)
-	  case SND_DEV_MIDIN:
-		  return MIDIbuf_select(dev, &files[dev], sel_type, wait);
-		  break;
+		case SND_DEV_MIDIN:
+			return MIDIbuf_select(dev, &files[dev], sel_type, wait);
+			break;
 #endif
 
 #if defined(CONFIG_AUDIO) || defined(MODULE)
-	  case SND_DEV_DSP:
-	  case SND_DEV_DSP16:
-	  case SND_DEV_AUDIO:
-		  return DMAbuf_select(dev >> 4, &files[dev], sel_type, wait);
-		  break;
+		case SND_DEV_DSP:
+		case SND_DEV_DSP16:
+		case SND_DEV_AUDIO:
+			return DMAbuf_select(dev >> 4, &files[dev], sel_type, wait);
+			break;
 #endif
 
-	  default:
-		  return 0;
-	  }
+		default:
+			return 0;
+	}
 
 	return 0;
 }
 
-static unsigned int
-sound_poll(struct file *file, poll_table * wait)
+static unsigned int sound_poll(struct file *file, poll_table * wait)
 {
 	struct inode   *inode;
 	int             ret = 0;
@@ -257,8 +248,7 @@ sound_poll(struct file *file, poll_table * wait)
 	return ret;
 }
 
-static int
-sound_mmap(struct file *file, struct vm_area_struct *vma)
+static int sound_mmap(struct file *file, struct vm_area_struct *vma)
 {
 	int             dev, dev_class;
 	unsigned long   size;
@@ -272,51 +262,49 @@ sound_mmap(struct file *file, struct vm_area_struct *vma)
 	dev >>= 4;
 
 	if (dev_class != SND_DEV_DSP && dev_class != SND_DEV_DSP16 && dev_class != SND_DEV_AUDIO)
-	  {
-		  printk("Sound: mmap() not supported for other than audio devices\n");
-		  return -EINVAL;
-	  }
+	{
+/*		printk("Sound: mmap() not supported for other than audio devices\n");*/
+		return -EINVAL;
+	}
 	if (vma->vm_flags & VM_WRITE)	/* Map write and read/write to the output buf */
-	  {
-		  dmap = audio_devs[dev]->dmap_out;
-	} else if (vma->vm_flags & VM_READ)
-	  {
-		  dmap = audio_devs[dev]->dmap_in;
-	} else
-	  {
-		  printk("Sound: Undefined mmap() access\n");
-		  return -EINVAL;
-	  }
+		dmap = audio_devs[dev]->dmap_out;
+	else if (vma->vm_flags & VM_READ)
+		dmap = audio_devs[dev]->dmap_in;
+	else
+	{
+/*		printk("Sound: Undefined mmap() access\n");*/
+		return -EINVAL;
+	}
 
 	if (dmap == NULL)
-	  {
-		  printk("Sound: mmap() error. dmap == NULL\n");
-		  return -EIO;
-	  }
+	{
+/*		printk("Sound: mmap() error. dmap == NULL\n");*/
+		return -EIO;
+	}
 	if (dmap->raw_buf == NULL)
-	  {
-		  printk("Sound: mmap() called when raw_buf == NULL\n");
-		  return -EIO;
-	  }
+	{
+/*		printk("Sound: mmap() called when raw_buf == NULL\n");*/
+		return -EIO;
+	}
 	if (dmap->mapping_flags)
-	  {
-		  printk("Sound: mmap() called twice for the same DMA buffer\n");
-		  return -EIO;
-	  }
+	{
+/*		printk("Sound: mmap() called twice for the same DMA buffer\n");*/
+		return -EIO;
+	}
 	if (vma->vm_offset != 0)
-	  {
-		  printk("Sound: mmap() offset must be 0.\n");
-		  return -EINVAL;
-	  }
+	{
+/*		printk("Sound: mmap() offset must be 0.\n");*/
+		return -EINVAL;
+	}
 	size = vma->vm_end - vma->vm_start;
 
 	if (size != dmap->bytes_in_use)
-	  {
-		  printk("Sound: mmap() size = %ld. Should be %d\n", size, dmap->bytes_in_use);
-	  }
+	{
+		printk(KERN_WARNING "Sound: mmap() size = %ld. Should be %d\n", size, dmap->bytes_in_use);
+	}
 	if (remap_page_range(vma->vm_start, virt_to_phys(dmap->raw_buf),
-			     vma->vm_end - vma->vm_start,
-			     vma->vm_page_prot))
+		vma->vm_end - vma->vm_start,
+		vma->vm_page_prot))
 		return -EAGAIN;
 
 	vma->vm_dentry = file->f_dentry;
@@ -366,9 +354,9 @@ soundcard_init(void)
 
 #if defined(CONFIG_AUDIO)
 	if (num_audiodevs || modular)	/* Audio devices present */
-	  {
-		  audio_init_devices();
-	  }
+	{
+		audio_init_devices();
+	}
 #endif
 
 
@@ -380,14 +368,16 @@ static unsigned int irqs = 0;
 static void
 free_all_irqs(void)
 {
-	int             i;
+	int i;
 
 	for (i = 0; i < 31; i++)
+	{
 		if (irqs & (1ul << i))
-		  {
-			  printk("Sound warning: IRQ%d was left allocated - fixed.\n", i);
-			  snd_release_irq(i);
-		  }
+		{
+			printk(KERN_WARNING "Sound warning: IRQ%d was left allocated - fixed.\n", i);
+			snd_release_irq(i);
+		}
+	}
 	irqs = 0;
 }
 
@@ -400,20 +390,14 @@ static int      debugmem = 0;	/* switched off by default */
 static int      sound[20] =
 {0};
 
-int
-init_module(void)
+int init_module(void)
 {
 	int             err;
 	int             ints[21];
 	int             i;
 
-	if (0 < 0)
-	  {
-		  printk("Sound: Incompatible kernel (wrapper) version\n");
-		  return -EINVAL;
-	  }
 	/*
-	   * "sound=" command line handling by Harald Milz.
+	 * "sound=" command line handling by Harald Milz.
 	 */
 	i = 0;
 	while (i < 20 && sound[i])
@@ -425,15 +409,15 @@ init_module(void)
 
 	err = register_chrdev(sound_major, "sound", &sound_fops);
 	if (err)
-	  {
-		  printk("sound: driver already loaded/included in kernel\n");
-		  return err;
-	  }
+	{
+		printk(KERN_ERR "sound: driver already loaded/included in kernel\n");
+		return err;
+	}
 	chrdev_registered = 1;
 	soundcard_init();
 
 	if (sound_nblocks >= 1024)
-		printk("Sound warning: Deallocation table was too small.\n");
+		printk(KERN_ERR "Sound warning: Deallocation table was too small.\n");
 
 	return 0;
 }
@@ -441,15 +425,14 @@ init_module(void)
 #ifdef MODULE
 
 
-void
-cleanup_module(void)
+void cleanup_module(void)
 {
-	int             i;
+	int i;
 
 	if (MOD_IN_USE)
-	  {
-		  return;
-	  }
+	{
+		return;
+	}
 	if (chrdev_registered)
 		unregister_chrdev(sound_major, "sound");
 
@@ -469,27 +452,27 @@ cleanup_module(void)
 	free_all_irqs();	/* If something was left allocated by accident */
 
 	for (i = 0; i < 8; i++)
+	{
 		if (dma_alloc_map[i] != DMA_MAP_UNAVAIL)
-		  {
-			  printk("Sound: Hmm, DMA%d was left allocated - fixed\n", i);
-			  sound_free_dma(i);
-		  }
+		{
+			printk(KERN_ERR "Sound: Hmm, DMA%d was left allocated - fixed\n", i);
+			sound_free_dma(i);
+		}
+	}
 	for (i = 0; i < sound_nblocks; i++)
-	  {
-		  vfree(sound_mem_blocks[i]);
-	  }
+	{
+		vfree(sound_mem_blocks[i]);
+	}
 
 }
 #endif
 
-void
-tenmicrosec(int *osp)
+void tenmicrosec(int *osp)
 {
 	udelay(10);
 }
 
-int
-snd_set_irq_handler(int interrupt_level, void (*iproc) (int, void *, struct pt_regs *), char *name, int *osp)
+int snd_set_irq_handler(int interrupt_level, void (*iproc) (int, void *, struct pt_regs *), char *name, int *osp)
 {
 	int             retcode;
 	unsigned long   flags;
@@ -497,18 +480,19 @@ snd_set_irq_handler(int interrupt_level, void (*iproc) (int, void *, struct pt_r
 	save_flags(flags);
 	cli();
 	retcode = request_irq(interrupt_level, iproc, 0, name, NULL);
+	
 	if (retcode < 0)
-	  {
-		  printk("Sound: IRQ%d already in use\n", interrupt_level);
-	} else
+	{
+		printk(KERN_ERR "Sound: IRQ%d already in use\n", interrupt_level);
+	}
+	else
 		irqs |= (1ul << interrupt_level);
 
 	restore_flags(flags);
 	return retcode;
 }
 
-void
-snd_release_irq(int vect)
+void snd_release_irq(int vect)
 {
 	if (!(irqs & (1ul << vect)))
 		return;
@@ -517,10 +501,9 @@ snd_release_irq(int vect)
 	free_irq(vect, NULL);
 }
 
-int
-sound_alloc_dma(int chn, char *deviceID)
+int sound_alloc_dma(int chn, char *deviceID)
 {
-	int             err;
+	int err;
 
 	if ((err = request_dma(chn, deviceID)) != 0)
 		return err;
@@ -530,44 +513,41 @@ sound_alloc_dma(int chn, char *deviceID)
 	return 0;
 }
 
-int
-sound_open_dma(int chn, char *deviceID)
+int sound_open_dma(int chn, char *deviceID)
 {
 	unsigned long   flags;
 
 	if (chn < 0 || chn > 7 || chn == 4)
-	  {
-		  printk("sound_open_dma: Invalid DMA channel %d\n", chn);
-		  return 1;
-	  }
+	{
+		printk(KERN_ERR "sound_open_dma: Invalid DMA channel %d\n", chn);
+		return 1;
+	}
 	save_flags(flags);
 	cli();
 
 	if (dma_alloc_map[chn] != DMA_MAP_FREE)
-	  {
-		  printk("sound_open_dma: DMA channel %d busy or not allocated (%d)\n", chn, dma_alloc_map[chn]);
-		  restore_flags(flags);
-		  return 1;
-	  }
+	{
+		printk("sound_open_dma: DMA channel %d busy or not allocated (%d)\n", chn, dma_alloc_map[chn]);
+		restore_flags(flags);
+		return 1;
+	}
 	dma_alloc_map[chn] = DMA_MAP_BUSY;
 	restore_flags(flags);
 	return 0;
 }
 
-void
-sound_free_dma(int chn)
+void sound_free_dma(int chn)
 {
 	if (dma_alloc_map[chn] == DMA_MAP_UNAVAIL)
-	  {
-		  /* printk( "sound_free_dma: Bad access to DMA channel %d\n",  chn); */
-		  return;
-	  }
+	{
+		/* printk( "sound_free_dma: Bad access to DMA channel %d\n",  chn); */
+		return;
+	}
 	free_dma(chn);
 	dma_alloc_map[chn] = DMA_MAP_UNAVAIL;
 }
 
-void
-sound_close_dma(int chn)
+void sound_close_dma(int chn)
 {
 	unsigned long   flags;
 
@@ -575,19 +555,18 @@ sound_close_dma(int chn)
 	cli();
 
 	if (dma_alloc_map[chn] != DMA_MAP_BUSY)
-	  {
-		  printk("sound_close_dma: Bad access to DMA channel %d\n", chn);
-		  restore_flags(flags);
-		  return;
-	  }
+	{
+		printk(KERN_ERR "sound_close_dma: Bad access to DMA channel %d\n", chn);
+		restore_flags(flags);
+		return;
+	}
 	dma_alloc_map[chn] = DMA_MAP_FREE;
 	restore_flags(flags);
 }
 
 #if defined(CONFIG_SEQUENCER) || defined(MODULE)
 
-static void
-do_sequencer_timer(unsigned long dummy)
+static void do_sequencer_timer(unsigned long dummy)
 {
 	sequencer_timer(0);
 }
@@ -596,20 +575,16 @@ do_sequencer_timer(unsigned long dummy)
 static struct timer_list seq_timer =
 {NULL, NULL, 0, 0, do_sequencer_timer};
 
-void
-request_sound_timer(int count)
+void request_sound_timer(int count)
 {
 	extern unsigned long seq_time;
 
 	if (count < 0)
-	  {
-
-		  {
-			  seq_timer.expires = (-count) + jiffies;
-			  add_timer(&seq_timer);
-		  };
-		  return;
-	  }
+	{
+		seq_timer.expires = (-count) + jiffies;
+		add_timer(&seq_timer);
+		return;
+	}
 	count += seq_time;
 
 	count -= jiffies;
@@ -617,15 +592,11 @@ request_sound_timer(int count)
 	if (count < 1)
 		count = 1;
 
-
-	{
-		seq_timer.expires = (count) + jiffies;
-		add_timer(&seq_timer);
-	};
+	seq_timer.expires = (count) + jiffies;
+	add_timer(&seq_timer);
 }
 
-void
-sound_stop_timer(void)
+void sound_stop_timer(void)
 {
 	del_timer(&seq_timer);;
 }
@@ -633,7 +604,7 @@ sound_stop_timer(void)
 
 #ifdef CONFIG_AUDIO
 
-static int      dma_buffsize = DSP_BUFFSIZE;
+static int dma_buffsize = DSP_BUFFSIZE;
 
 int
 sound_alloc_dmap(int dev, struct dma_buffparms *dmap, int chan)
@@ -670,54 +641,54 @@ sound_alloc_dmap(int dev, struct dma_buffparms *dmap, int chan)
  */
 
 	while (start_addr == NULL && dmap->buffsize > PAGE_SIZE)
-	  {
-		  int             sz, size;
+	{
+		int sz, size;
 
-		  for (sz = 0, size = PAGE_SIZE;
-		       size < dmap->buffsize;
-		       sz++, size <<= 1);
+		for (sz = 0, size = PAGE_SIZE;
+			size < dmap->buffsize;
+			sz++, size <<= 1);
 
-		  dmap->buffsize = PAGE_SIZE * (1 << sz);
+		dmap->buffsize = PAGE_SIZE * (1 << sz);
 
-		  if ((start_addr = (char *) __get_free_pages(GFP_ATOMIC, sz, MAX_DMA_ADDRESS)) == NULL)
-			  dmap->buffsize /= 2;
-	  }
+		if ((start_addr = (char *) __get_free_pages(GFP_ATOMIC, sz, MAX_DMA_ADDRESS)) == NULL)
+			dmap->buffsize /= 2;
+	}
 
 	if (start_addr == NULL)
-	  {
-		  printk("Sound error: Couldn't allocate DMA buffer\n");
-		  return -ENOMEM;
-	} else
-	  {
-		  /* make some checks */
-		  end_addr = start_addr + dmap->buffsize - 1;
+	{
+		printk(KERN_WARNING "Sound error: Couldn't allocate DMA buffer\n");
+		return -ENOMEM;
+	}
+	else
+	{
+		/* make some checks */
+		end_addr = start_addr + dmap->buffsize - 1;
 
-		  if (debugmem)
-			  printk("sound: start 0x%lx, end 0x%lx\n", (long) start_addr, (long) end_addr);
+		if (debugmem)
+			printk(KERN_DEBUG "sound: start 0x%lx, end 0x%lx\n", (long) start_addr, (long) end_addr);
 
-		  /* now check if it fits into the same dma-pagesize */
+		/* now check if it fits into the same dma-pagesize */
 
-		  if (((long) start_addr & ~(dma_pagesize - 1))
+		if (((long) start_addr & ~(dma_pagesize - 1))
 		      != ((long) end_addr & ~(dma_pagesize - 1))
 		      || end_addr >= (char *) (MAX_DMA_ADDRESS))
-		    {
-			    printk("sound: Got invalid address 0x%lx for %db DMA-buffer\n", (long) start_addr, dmap->buffsize);
-			    return -EFAULT;
-		    }
-	  }
+		{
+			printk(KERN_ERR "sound: Got invalid address 0x%lx for %db DMA-buffer\n", (long) start_addr, dmap->buffsize);
+			return -EFAULT;
+		}
+	}
 	dmap->raw_buf = start_addr;
 	dmap->raw_buf_phys = virt_to_bus(start_addr);
 
 	for (i = MAP_NR(start_addr); i <= MAP_NR(end_addr); i++)
-	  {
-		  set_bit(PG_reserved, &mem_map[i].flags);;
-	  }
+	{
+		set_bit(PG_reserved, &mem_map[i].flags);;
+	}
 
 	return 0;
 }
 
-void
-sound_free_dmap(int dev, struct dma_buffparms *dmap, int chan)
+void sound_free_dmap(int dev, struct dma_buffparms *dmap, int chan)
 {
 	int             sz, size, i;
 	unsigned long   start_addr, end_addr;
@@ -736,9 +707,9 @@ sound_free_dmap(int dev, struct dma_buffparms *dmap, int chan)
 	end_addr = start_addr + dmap->buffsize;
 
 	for (i = MAP_NR(start_addr); i <= MAP_NR(end_addr); i++)
-	  {
-		  clear_bit(PG_reserved, &mem_map[i].flags);;
-	  }
+	{
+		clear_bit(PG_reserved, &mem_map[i].flags);;
+	}
 
 	free_pages((unsigned long) dmap->raw_buf, sz);
 	dmap->raw_buf = NULL;
@@ -746,8 +717,8 @@ sound_free_dmap(int dev, struct dma_buffparms *dmap, int chan)
 
 
 /* Intel version !!!!!!!!! */
-int
-sound_start_dma(int dev, struct dma_buffparms *dmap, int chan,
+
+int sound_start_dma(int dev, struct dma_buffparms *dmap, int chan,
 		unsigned long physaddr,
 		int count, int dma_mode, int autoinit)
 {
@@ -771,8 +742,7 @@ sound_start_dma(int dev, struct dma_buffparms *dmap, int chan,
 
 #endif
 
-void
-conf_printf(char *name, struct address_info *hw_config)
+void conf_printf(char *name, struct address_info *hw_config)
 {
 	if (!trace_init)
 		return;
@@ -783,16 +753,15 @@ conf_printf(char *name, struct address_info *hw_config)
 		printk(" irq %d", (hw_config->irq > 0) ? hw_config->irq : -hw_config->irq);
 
 	if (hw_config->dma != -1 || hw_config->dma2 != -1)
-	  {
-		  printk(" dma %d", hw_config->dma);
-		  if (hw_config->dma2 != -1)
-			  printk(",%d", hw_config->dma2);
-	  }
+	{
+		printk(" dma %d", hw_config->dma);
+		if (hw_config->dma2 != -1)
+			printk(",%d", hw_config->dma2);
+	}
 	printk("\n");
 }
 
-void
-conf_printf2(char *name, int base, int irq, int dma, int dma2)
+void conf_printf2(char *name, int base, int irq, int dma, int dma2)
 {
 	if (!trace_init)
 		return;
@@ -803,10 +772,10 @@ conf_printf2(char *name, int base, int irq, int dma, int dma2)
 		printk(" irq %d", (irq > 0) ? irq : -irq);
 
 	if (dma != -1 || dma2 != -1)
-	  {
+	{
 		  printk(" dma %d", dma);
 		  if (dma2 != -1)
 			  printk(",%d", dma2);
-	  }
+	}
 	printk("\n");
 }

@@ -3458,134 +3458,126 @@ sound_lseek(struct inode *inode, struct file *file,
 }
 
 
-static long
-sound_read(struct inode *inode, struct file *file, char *buf,
-	   unsigned long count)
+static ssize_t sound_read(struct file *file, char *buf, szie_t count, loff_t *ppos)
 {
-	int             dev = MINOR(inode->i_rdev);
+	int             dev = MINOR(file->f_dentry->d_inode->i_rdev);
 
 	switch (dev & 0x0f)
-	  {
-	  case SND_DEV_STATUS:
-		  return (state_read(buf, count));
-	  case SND_DEV_CTL:
-	  case SND_DEV_DSP:
-	  case SND_DEV_AUDIO:
-		  return (-EPERM);
-	  default:
-		  return (unknown_minor_dev("sound_read", dev));
-	  }
+	{
+		case SND_DEV_STATUS:
+			return (state_read(buf, count));
+		case SND_DEV_CTL:
+		case SND_DEV_DSP:
+		case SND_DEV_AUDIO:
+			return (-EPERM);
+		default:
+			return (unknown_minor_dev("sound_read", dev));
+	}
 }
 
 
-static long
-sound_write(struct inode *inode, struct file *file,
-	    const char *buf, unsigned long count)
+static ssize_t sound_write(struct file *file, const char *buf, size_t count, loff_t *ppos)
 {
-	int             dev = MINOR(inode->i_rdev);
+	int             dev = MINOR(file->f_dentry->d_inode->i_rdev);
 
 	switch (dev & 0x0f)
-	  {
-	  case SND_DEV_STATUS:
-	  case SND_DEV_CTL:
-		  return (-EPERM);
-	  case SND_DEV_DSP:
-	  case SND_DEV_AUDIO:
-		  return (sq_write(buf, count));
-	  default:
-		  return (unknown_minor_dev("sound_write", dev));
-	  }
+	{
+		case SND_DEV_STATUS:
+		case SND_DEV_CTL:
+			return (-EPERM);
+		case SND_DEV_DSP:
+		case SND_DEV_AUDIO:
+			return (sq_write(buf, count));
+		default:
+			return (unknown_minor_dev("sound_write", dev));
+	}
 }
 
 
-static int
-unknown_minor_dev(char *fname, int dev)
+static int unknown_minor_dev(char *fname, int dev)
 {
 	/* printk("%s: Unknown minor device %d\n", fname, dev); */
 	return (-ENXIO);
 }
 
 
-static int
-sound_ioctl(struct inode *inode, struct file *file, u_int cmd,
-	    u_long arg)
+static int sound_ioctl(struct inode *inode, struct file *file, u_int cmd, u_long arg)
 {
-	int             dev = MINOR(inode->i_rdev);
-	u_long          fmt;
-	int             data;
+	int dev = MINOR(inode->i_rdev);
+	u_long fmt;
+	int data;
 
 	switch (dev & 0x0f)
-	  {
-	  case SND_DEV_STATUS:
-		  return (-EPERM);
-	  case SND_DEV_CTL:
-		  return (mixer_ioctl(inode, file, cmd, arg));
-	  case SND_DEV_AUDIO:
-	  case SND_DEV_DSP:
-		  switch (cmd)
-		    {
-		    case SNDCTL_DSP_RESET:
-			    sq_reset();
-			    return (0);
-		    case SNDCTL_DSP_POST:
-		    case SNDCTL_DSP_SYNC:
-			    return (sound_fsync(inode, file));
+	{
+		case SND_DEV_STATUS:
+			return (-EPERM);
+		case SND_DEV_CTL:
+			return (mixer_ioctl(inode, file, cmd, arg));
+		case SND_DEV_AUDIO:
+		case SND_DEV_DSP:
+			switch (cmd)
+			{
+				case SNDCTL_DSP_RESET:
+					sq_reset();
+					return (0);
+				case SNDCTL_DSP_POST:
+				case SNDCTL_DSP_SYNC:
+					return (sound_fsync(inode, file));
 
-			    /* ++TeSche: before changing any of these it's probably wise to
-			     * wait until sound playing has settled down
-			     */
-		    case SNDCTL_DSP_SPEED:
-			    sound_fsync(inode, file);
-			    IOCTL_IN(arg, data);
-			    return (IOCTL_OUT(arg, sound_set_speed(data)));
-		    case SNDCTL_DSP_STEREO:
-			    sound_fsync(inode, file);
-			    IOCTL_IN(arg, data);
-			    return (IOCTL_OUT(arg, sound_set_stereo(data)));
-		    case SOUND_PCM_WRITE_CHANNELS:
-			    sound_fsync(inode, file);
-			    IOCTL_IN(arg, data);
-			    return (IOCTL_OUT(arg, sound_set_stereo(data - 1) + 1));
-		    case SNDCTL_DSP_SETFMT:
-			    sound_fsync(inode, file);
-			    IOCTL_IN(arg, data);
-			    return (IOCTL_OUT(arg, sound_set_format(data)));
-		    case SNDCTL_DSP_GETFMTS:
-			    fmt = 0;
-			    if (sound.trans)
-			      {
-				      if (sound.trans->ct_ulaw)
-					      fmt |= AFMT_MU_LAW;
-				      if (sound.trans->ct_alaw)
-					      fmt |= AFMT_A_LAW;
-				      if (sound.trans->ct_s8)
-					      fmt |= AFMT_S8;
-				      if (sound.trans->ct_u8)
-					      fmt |= AFMT_U8;
-				      if (sound.trans->ct_s16be)
-					      fmt |= AFMT_S16_BE;
-				      if (sound.trans->ct_u16be)
-					      fmt |= AFMT_U16_BE;
-				      if (sound.trans->ct_s16le)
-					      fmt |= AFMT_S16_LE;
-				      if (sound.trans->ct_u16le)
-					      fmt |= AFMT_U16_LE;
-			      }
-			    return (IOCTL_OUT(arg, fmt));
-		    case SNDCTL_DSP_GETBLKSIZE:
-			    return (IOCTL_OUT(arg, 10240));
-		    case SNDCTL_DSP_SUBDIVIDE:
-		    case SNDCTL_DSP_SETFRAGMENT:
-			    break;
+					/* ++TeSche: before changing any of these it's probably wise to
+			 		 * wait until sound playing has settled down
+			 		 */
+				case SNDCTL_DSP_SPEED:
+					sound_fsync(inode, file);
+					IOCTL_IN(arg, data);
+					return (IOCTL_OUT(arg, sound_set_speed(data)));
+				case SNDCTL_DSP_STEREO:
+					sound_fsync(inode, file);
+					IOCTL_IN(arg, data);
+					return (IOCTL_OUT(arg, sound_set_stereo(data)));
+				case SOUND_PCM_WRITE_CHANNELS:
+					sound_fsync(inode, file);
+					IOCTL_IN(arg, data);
+					return (IOCTL_OUT(arg, sound_set_stereo(data - 1) + 1));
+				case SNDCTL_DSP_SETFMT:
+					sound_fsync(inode, file);
+					IOCTL_IN(arg, data);
+					return (IOCTL_OUT(arg, sound_set_format(data)));
+				case SNDCTL_DSP_GETFMTS:
+					fmt = 0;
+					if (sound.trans)
+					{
+						if (sound.trans->ct_ulaw)
+							fmt |= AFMT_MU_LAW;
+						if (sound.trans->ct_alaw)
+							fmt |= AFMT_A_LAW;
+						if (sound.trans->ct_s8)
+							fmt |= AFMT_S8;
+						if (sound.trans->ct_u8)
+							fmt |= AFMT_U8;
+						if (sound.trans->ct_s16be)
+							fmt |= AFMT_S16_BE;
+						if (sound.trans->ct_u16be)
+							fmt |= AFMT_U16_BE;
+						if (sound.trans->ct_s16le)
+							fmt |= AFMT_S16_LE;
+						if (sound.trans->ct_u16le)
+							fmt |= AFMT_U16_LE;
+					}
+					return (IOCTL_OUT(arg, fmt));
+				case SNDCTL_DSP_GETBLKSIZE:
+					return (IOCTL_OUT(arg, 10240));
+				case SNDCTL_DSP_SUBDIVIDE:
+		 		case SNDCTL_DSP_SETFRAGMENT:
+					break;
+				default:
+					return (mixer_ioctl(inode, file, cmd, arg));
+			}
+			break;
 
-		    default:
-			    return (mixer_ioctl(inode, file, cmd, arg));
-		    }
-		  break;
-
-	  default:
-		  return (unknown_minor_dev("sound_ioctl", dev));
-	  }
+		default:
+			return (unknown_minor_dev("sound_ioctl", dev));
+	}
 	return (-EINVAL);
 }
 
@@ -3616,35 +3608,35 @@ soundcard_init(void)
 	int             i;
 
 	switch (m68k_machtype)
-	  {
+	{
 #ifdef CONFIG_ATARI
-	  case MACH_ATARI:
-		  if (ATARIHW_PRESENT(PCM_8BIT))
-		    {
-			    if (ATARIHW_PRESENT(CODEC))
-				    sound.mach = machFalcon;
-			    else if (ATARIHW_PRESENT(MICROWIRE))
-				    sound.mach = machTT;
-			    else
-				    break;
-			    if ((mfp.int_en_a & mfp.int_mk_a & 0x20) == 0)
-				    has_sound = 1;
-			    else
-				    printk("DMA sound driver: Timer A interrupt already in use\n");
-		    }
-		  break;
+		case MACH_ATARI:
+			if (ATARIHW_PRESENT(PCM_8BIT))
+			{
+				if (ATARIHW_PRESENT(CODEC))
+					sound.mach = machFalcon;
+				else if (ATARIHW_PRESENT(MICROWIRE))
+					sound.mach = machTT;
+				else
+					break;
+				if ((mfp.int_en_a & mfp.int_mk_a & 0x20) == 0)
+					has_sound = 1;
+				else
+					printk(KERN_ERR "DMA sound driver: Timer A interrupt already in use\n");
+			}
+			break;
 
 #endif				/* CONFIG_ATARI */
 #ifdef CONFIG_AMIGA
-	  case MACH_AMIGA:
-		  if (AMIGAHW_PRESENT(AMI_AUDIO))
-		    {
-			    sound.mach = machAmiga;
-			    has_sound = 1;
-		    }
-		  break;
+		case MACH_AMIGA:
+			if (AMIGAHW_PRESENT(AMI_AUDIO))
+			{
+				sound.mach = machAmiga;
+				has_sound = 1;
+			}
+			break;
 #endif				/* CONFIG_AMIGA */
-	  }
+	}
 	if (!has_sound)
 		return;
 
@@ -3652,23 +3644,23 @@ soundcard_init(void)
 	sound_buffers = kmalloc(numBufs * sizeof(char *), GFP_KERNEL);
 
 	if (!sound_buffers)
-	  {
-		out_of_memory:
-		  printk("DMA sound driver: Not enough buffer memory, driver disabled!\n");
-		  return;
-	  }
+	{
+out_of_memory:
+		printk(KERN_ERR "DMA sound driver: Not enough buffer memory, driver disabled!\n");
+		return;
+	}
 	for (i = 0; i < numBufs; i++)
-	  {
-		  sound_buffers[i] = sound.mach.dma_alloc(bufSize << 10, GFP_KERNEL);
-		  if (!sound_buffers[i])
-		    {
-			    while (i--)
-				    sound.mach.dma_free(sound_buffers[i], bufSize << 10);
-			    kfree(sound_buffers);
-			    sound_buffers = 0;
-			    goto out_of_memory;
-		    }
-	  }
+	{
+		sound_buffers[i] = sound.mach.dma_alloc(bufSize << 10, GFP_KERNEL);
+		if (!sound_buffers[i])
+		{
+			while (i--)
+				sound.mach.dma_free(sound_buffers[i], bufSize << 10);
+			kfree(sound_buffers);
+			sound_buffers = 0;
+			goto out_of_memory;
+		}
+	}
 
 #ifndef MODULE
 	/* Register driver with the VFS. */
@@ -3684,22 +3676,21 @@ soundcard_init(void)
 	mixer_init();
 
 	if (!sound.mach.irqinit())
-	  {
-		  printk("DMA sound driver: Interrupt initialization failed\n");
-		  return;
-	  }
+	{
+		printk(KERN_ERR "DMA sound driver: Interrupt initialization failed\n");
+		return;
+	}
 #ifdef MODULE
 	irq_installed = 1;
 #endif
 
-	printk("DMA sound driver installed, using %d buffers of %dk.\n", numBufs,
+	printk(KERN_INFO "DMA sound driver installed, using %d buffers of %dk.\n", numBufs,
 	       bufSize);
 
 	return;
 }
 
-void
-sound_setup(char *str, int *ints)
+void sound_setup(char *str, int *ints)
 {
 	/* ++Martin: stub, could possibly be merged with soundcard.c et al later */
 }
@@ -3713,38 +3704,38 @@ dmasound_setup(char *str, int *ints)
 	/* check the bootstrap parameter for "dmasound=" */
 
 	switch (ints[0])
-	  {
-	  case 3:
-		  if ((ints[3] < 0) || (ints[3] > MAX_CATCH_RADIUS))
-			  printk("dmasound_setup: illegal catch radius, using default = %d\n", catchRadius);
-		  else
-			  catchRadius = ints[3];
+	{
+		case 3:
+			if ((ints[3] < 0) || (ints[3] > MAX_CATCH_RADIUS))
+				printk(KERN_WARNING "dmasound_setup: illegal catch radius, using default = %d\n", catchRadius);
+			else
+				catchRadius = ints[3];
 		  /* fall through */
-	  case 2:
-		  if (ints[1] < MIN_BUFFERS)
-			  printk("dmasound_setup: illegal number of buffers, using default = %d\n", numBufs);
-		  else
-			  numBufs = ints[1];
-		  if (ints[2] < MIN_BUFSIZE || ints[2] > MAX_BUFSIZE)
-			  printk("dmasound_setup: illegal buffer size, using default = %d\n", bufSize);
-		  else
-			  bufSize = ints[2];
-		  break;
-	  case 0:
-		  break;
-	  default:
-		  printk("dmasound_setup: illegal number of arguments\n");
-	  }
+		case 2:
+			if (ints[1] < MIN_BUFFERS)
+				printk(KERN_WARNING "dmasound_setup: illegal number of buffers, using default = %d\n", numBufs);
+			else
+				numBufs = ints[1];
+			if (ints[2] < MIN_BUFSIZE || ints[2] > MAX_BUFSIZE)
+				printk(KERN_WARNING "dmasound_setup: illegal buffer size, using default = %d\n", bufSize);
+			else
+				bufSize = ints[2];
+			break;
+		case 0:
+			break;
+		default:
+			printk(KERN_WARNING "dmasound_setup: illegal number of arguments\n");
+	}
 }
 
 
 #ifdef MODULE
 
-static int      dmasound[MAXARGS] =
-{0};
+static int      dmasound[MAXARGS] = {
+	0
+};
 
-int
-init_module(void)
+int init_module(void)
 {
 	int             err, i = 0;
 	int             ints[MAXARGS + 1];
@@ -3758,10 +3749,10 @@ init_module(void)
 
 	err = register_chrdev(SOUND_MAJOR, "sound", &sound_fops);
 	if (err)
-	  {
-		  printk("dmasound: driver already loaded/included in kernel\n");
-		  return err;
-	  }
+	{
+		printk(KERN_ERR "dmasound: driver already loaded/included in kernel\n");
+		return err;
+	}
 	chrdev_registered = 1;
 	soundcard_init();
 
@@ -3769,8 +3760,7 @@ init_module(void)
 }
 
 
-void
-cleanup_module(void)
+void cleanup_module(void)
 {
 	int             i;
 
@@ -3781,16 +3771,16 @@ cleanup_module(void)
 		unregister_chrdev(SOUND_MAJOR, "sound");
 
 	if (irq_installed)
-	  {
-		  sound_silence();
-		  sound.mach.irqcleanup();
-	  }
+	{
+		sound_silence();
+		sound.mach.irqcleanup();
+	}
 	if (sound_buffers)
-	  {
-		  for (i = 0; i < numBufs; i++)
-			  sound.mach.dma_free(sound_buffers[i], bufSize << 10);
-		  kfree(sound_buffers);
-	  }
+	{
+		for (i = 0; i < numBufs; i++)
+			sound.mach.dma_free(sound_buffers[i], bufSize << 10);
+		kfree(sound_buffers);
+	}
 }
 
 #endif				/* MODULE */
