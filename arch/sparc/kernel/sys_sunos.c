@@ -1,4 +1,4 @@
-/* $Id: sys_sunos.c,v 1.56 1996-10-11 23:09:32 ecd Exp $
+/* $Id: sys_sunos.c,v 1.57 1996-10-13 20:29:17 ecd Exp $
  * sys_sunos.c: SunOS specific syscall compatibility support.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -103,6 +103,8 @@ asmlinkage unsigned long sunos_mmap(unsigned long addr, unsigned long len,
 		flags |= MAP_ANONYMOUS;
 		file = 0;
 	}
+	if(!(flags & MAP_FIXED))
+		addr = 0;
 	ret_type = flags & _MAP_NEW;
 	flags &= ~_MAP_NEW;
 	retval = do_mmap(file, addr, len, prot, flags, off);
