@@ -1,4 +1,4 @@
-/* $Id: tree.c,v 1.8 1997-10-29 07:43:27 ecd Exp $
+/* $Id: tree.c,v 1.9 1997-11-04 20:34:43 ecd Exp $
  * tree.c: Basic device tree traversal/scanning for the Linux
  *         prom library.
  *
@@ -241,8 +241,14 @@ getit:
 		reg = (struct linux_prom_registers *)reg64;
 		sprintf (buffer, "@%x,%x", reg[0].which_io, (uint)reg[0].phys_addr);
 	} else if (pci) {
+		int dev, fn;
 		reg = (struct linux_prom_registers *)reg64;
-		sprintf (buffer, "@%x,%x", (reg[0].which_io >> 11) & 0x1f, (reg[0].which_io >> 8) & 0x07);
+		fn = (reg[0].which_io >> 8) & 0x07;
+		dev = (reg[0].which_io >> 11) & 0x1f;
+		if (fn)
+			sprintf (buffer, "@%x,%x", dev, fn);
+		else
+			sprintf (buffer, "@%x", dev);
 	} else if (ide) {
 		reg = (struct linux_prom_registers *)reg64;
 		sprintf (buffer, "@%x,%x", reg[0].which_io, reg[0].phys_addr);
