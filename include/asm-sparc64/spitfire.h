@@ -1,4 +1,4 @@
-/* $Id: spitfire.h,v 1.4 1997-03-24 17:44:37 jj Exp $
+/* $Id: spitfire.h,v 1.5 1997-03-26 17:51:34 davem Exp $
  * spitfire.h: SpitFire/BlackBird/Cheetah inline MMU operations.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -36,6 +36,7 @@ extern __inline__ unsigned long spitfire_get_isfsr(void)
 	__asm__ __volatile__("ldxa	[%1] %2, %0"
 			     : "=r" (ret)
 			     : "r" (TLB_SFSR), "i" (ASI_IMMU));
+	return ret;
 }
 
 extern __inline__ unsigned long spitfire_get_dsfsr(void)
@@ -45,6 +46,7 @@ extern __inline__ unsigned long spitfire_get_dsfsr(void)
 	__asm__ __volatile__("ldxa	[%1] %2, %0"
 			     : "=r" (ret)
 			     : "r" (TLB_SFSR), "i" (ASI_DMMU));
+	return ret;
 }
 
 extern __inline__ unsigned long spitfire_get_sfar(void)
@@ -54,6 +56,7 @@ extern __inline__ unsigned long spitfire_get_sfar(void)
 	__asm__ __volatile__("ldxa	[%1] %2, %0"
 			     : "=r" (ret)
 			     : "r" (DMMU_SFAR), "i" (ASI_DMMU));
+	return ret;
 }
 
 extern __inline__ void spitfire_put_isfsr(unsigned long sfsr)
@@ -75,9 +78,10 @@ extern __inline__ unsigned long spitfire_get_primary_context(void)
 	__asm__ __volatile__("ldxa	[%1] %2, %0"
 			     : "=r" (ctx)
 			     : "r" (PRIMARY_CONTEXT), "i" (ASI_DMMU));
+	return ctx;
 }
 
-extern __inline__ unsigned long spitfire_set_primary_context(unsigned long ctx)
+extern __inline__ void spitfire_set_primary_context(unsigned long ctx)
 {
 	__asm__ __volatile__("stxa	%0, [%1] %2"
 			     : : "r" (ctx), "r" (PRIMARY_CONTEXT), "i" (ASI_DMMU));
@@ -90,9 +94,10 @@ extern __inline__ unsigned long spitfire_get_secondary_context(void)
 	__asm__ __volatile__("ldxa	[%1] %2, %0"
 			     : "=r" (ctx)
 			     : "r" (SECONDARY_CONTEXT), "i" (ASI_DMMU));
+	return ctx;
 }
 
-extern __inline__ unsigned long spitfire_set_secondary_context(unsigned long ctx)
+extern __inline__ void spitfire_set_secondary_context(unsigned long ctx)
 {
 	__asm__ __volatile__("stxa	%0, [%1] %2"
 			     : : "r" (ctx), "r" (SECONDARY_CONTEXT), "i" (ASI_DMMU));
@@ -141,7 +146,7 @@ extern __inline__ unsigned long spitfire_get_dtlb_tag(int entry)
 	return tag;
 }
 
-extern __inline__ unsigned long spitfire_put_dtlb_data(int entry, unsigned long data)
+extern __inline__ void spitfire_put_dtlb_data(int entry, unsigned long data)
 {
 	__asm__ __volatile__("stxa	%0, [%1] %2"
 			     : : "r" (data), "r" (entry << 3),
@@ -168,7 +173,7 @@ extern __inline__ unsigned long spitfire_get_itlb_tag(int entry)
 	return tag;
 }
 
-extern __inline__ unsigned long spitfire_put_itlb_data(int entry, unsigned long data)
+extern __inline__ void spitfire_put_itlb_data(int entry, unsigned long data)
 {
 	__asm__ __volatile__("stxa	%0, [%1] %2"
 			     : : "r" (data), "r" (entry << 3),

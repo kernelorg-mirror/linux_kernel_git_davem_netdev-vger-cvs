@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.13 1997-03-26 12:24:19 davem Exp $
+/*  $Id: init.c,v 1.14 1997-03-26 17:51:32 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -212,37 +212,26 @@ static inline void inherit_prom_mappings(void)
 __initfunc(static void
 allocate_ptable_skeleton(unsigned long start, unsigned long end))
 {
-	pgd_t *pgdp, *last_pgd = 0;
+	pgd_t *pgdp;
 	pmd_t *pmdp;
 	pte_t *ptep;
 
-	prom_printf("aps(%016lx,%016lx): ", start, end);
 	while (start < end) {
 		pgdp = pgd_offset(init_task.mm, start);
-		if(last_pgd != pgdp) {
-			last_pgd = pgdp;
-			prom_printf("pgd(%016lx,%016lx) ",
-				    (unsigned long) pgdp, pgd_val(*pgdp));
-		}
 		if (pgd_none(*pgdp)) {
 			pmdp = sparc_init_alloc(&mempool,
 						PMD_TABLE_SIZE);
 			__init_pmd(pmdp);
-			prom_printf("pmd(%016lx,%016lx) ",
-				    (unsigned long) pmdp, start);
 			pgd_set(pgdp, pmdp);
 		}
 		pmdp = pmd_offset(pgdp, start);
 		if (pmd_none(*pmdp)) {
 			ptep = sparc_init_alloc(&mempool,
 						PTE_TABLE_SIZE);
-			prom_printf("pte(%016lx,%016lx) ",
-				    (unsigned long) ptep, start);
 			pmd_set(pmdp, ptep);
 		}
 		start = (start + PMD_SIZE) & PMD_MASK;
 	}
-	prom_printf("\n");
 }
 
 /*
@@ -424,8 +413,6 @@ paging_init(unsigned long start_mem, unsigned long end_mem))
 	/* Cleanup the extra locked TLB entry we created since we have the
 	 * nice TLB miss handlers of ours installed now.
 	 */
-	prom_printf("paging_init(): Made it, ");
-#if 1
 	if(phys_base >= (4 * 1024 * 1024)) {
 		prom_printf("Zapping tmp physmap, ");
 
@@ -437,15 +424,10 @@ paging_init(unsigned long start_mem, unsigned long end_mem))
 		flushi(KERNBASE);
 		membar("#Sync");
 	}
-#endif
 
 	start_mem = PAGE_ALIGN(mempool);
 
-	prom_printf("made it, start_mem(%016lx), ", start_mem);
-
-	prom_printf("free_area_init(%016lx,%016lx) ", start_mem, end_mem);
 	start_mem = free_area_init(start_mem, end_mem);
-	prom_printf("Made it start_mem now %016lx\n", start_mem);
 
 	start_mem = sparc_context_init(start_mem);
 
@@ -533,8 +515,10 @@ __initfunc(void mem_init(unsigned long start_mem, unsigned long end_mem))
 	free_pages_low = min_free_pages + (min_free_pages >> 1);
 	free_pages_high = min_free_pages + min_free_pages;
 
+#if 0
 	printk("Done in mem_init() halting\n");
 	prom_cmdline();
+#endif
 }
 
 void free_initmem (void)

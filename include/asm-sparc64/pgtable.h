@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.19 1997-03-26 12:24:22 davem Exp $
+/* $Id: pgtable.h,v 1.20 1997-03-26 17:51:34 davem Exp $
  * pgtable.h: SpitFire page table operations.
  *
  * Copyright 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -214,10 +214,10 @@ extern __inline__ void flush_cache_mm(struct mm_struct *mm)
 			spitfire_put_icache_tag(addr, 0x0UL);
 			membar("#Sync");
 		}
-	}
 
-	/* Kill the pipeline. */
-	flushi(PAGE_OFFSET);
+		/* Kill the pipeline. */
+		flushi(PAGE_OFFSET);
+	}
 }
 
 extern __inline__ void flush_cache_range(struct mm_struct *mm, unsigned long start,
@@ -228,6 +228,7 @@ extern __inline__ void flush_cache_range(struct mm_struct *mm, unsigned long sta
 
 		flushw_user();
 		for(addr = 0; addr < (PAGE_SIZE << 1); addr += 32) {
+			spitfire_put_dcache_tag(addr, 0x0UL);
 			spitfire_put_icache_tag(addr, 0x0UL);
 			membar("#Sync");
 		}
@@ -241,14 +242,18 @@ extern __inline__ void flush_cache_page(struct vm_area_struct *vma, unsigned lon
 {
 	struct mm_struct *mm = vma->vm_mm;
 
-	if(mm->context != NO_CONTEXT && (vma->vm_flags & VM_EXEC)) {
-		int ctx;
+	if(mm->context != NO_CONTEXT) {
+		unsigned long addr;
 
-		ctx = spitfire_get_primary_context();
 		flushw_user();
-		spitfire_set_primary_context(mm->context);
-		spitfire_flush_icache_page(page & PAGE_MASK);
-		spitfire_set_primary_context(ctx);
+		for(addr = 0; addr < (PAGE_SIZE << 1); addr += 32) {
+			spitfire_put_dcache_tag(addr, 0x0UL);
+			spitfire_put_icache_tag(addr, 0x0UL);
+			membar("#Sync");
+		}
+
+		/* Kill the pipeline. */
+		flushi(PAGE_OFFSET);
 	}
 }
 
@@ -257,27 +262,35 @@ extern __inline__ void flush_cache_page(struct vm_area_struct *vma, unsigned lon
 
 extern __inline__ void flush_tlb_all(void)
 {
+	unsigned long flags;
 	int entry;
 
 	/* Invalidate all non-locked TTE's in both the dtlb and itlb. */
-	for(entry = 0; entry < 64; entry++) {
-		unsigned long dtag, itag;
-
-		dtag = spitfire_get_dtlb_data(entry);
-		itag = spitfire_get_itlb_data(entry);
-		if(!(dtag & _PAGE_L))
-			spitfire_put_dtlb_data(entry, 0x0UL);
-		if(!(itag & _PAGE_L))
-			spitfire_put_itlb_data(entry, 0x0UL);
+	save_and_cli(flags);
+	__asm__ __volatile__("stxa	%%g0, [%0] %1\n\t"
+			     "stxa	%%g0, [%0] %2"
+			     : : "r" (TLB_TAG_ACCESS), "i" (ASI_IMMU), "i" (ASI_DMMU));
+	for(entry = 0; entry < 63; entry++) {
+		spitfire_put_dtlb_data(entry, 0x0UL);
+		spitfire_put_itlb_data(entry, 0x0UL);
 	}
+	membar("#Sync");
+	flushi(PAGE_OFFSET);
+	restore_flags(flags);
 }
 
 extern __inline__ void flush_tlb_mm(struct mm_struct *mm)
 {
 	if(mm->context != NO_CONTEXT) {
+		unsigned long orig_ctx = spitfire_get_secondary_context();
+		unsigned long flags;
+
+		save_and_cli(flags);
 		spitfire_set_secondary_context(mm->context);
 		spitfire_flush_dtlb_secondary_context();
 		spitfire_flush_itlb_secondary_context();
+		spitfire_set_secondary_context(orig_ctx);
+		restore_flags(flags);
 	}
 }
 
@@ -285,13 +298,19 @@ extern __inline__ void flush_tlb_range(struct mm_struct *mm, unsigned long start
 				       unsigned long end)
 {
 	if(mm->context != NO_CONTEXT) {
+		unsigned long old_ctx = spitfire_get_secondary_context();
+		unsigned long flags;
+
 		start &= PAGE_MASK;
+		save_and_cli(flags);
 		spitfire_set_secondary_context(mm->context);
 		while(start < end) {
 			spitfire_flush_dtlb_secondary_page(start);
 			spitfire_flush_itlb_secondary_page(start);
 			start += PAGE_SIZE;
 		}
+		spitfire_set_secondary_context(old_ctx);
+		restore_flags(flags);
 	}
 }
 
@@ -300,11 +319,17 @@ extern __inline__ void flush_tlb_page(struct vm_area_struct *vma, unsigned long 
 	struct mm_struct *mm = vma->vm_mm;
 
 	if(mm->context != NO_CONTEXT) {
+		unsigned long old_ctx = spitfire_get_secondary_context();
+		unsigned long flags;
+
 		page &= PAGE_MASK;
+		save_and_cli(flags);
 		spitfire_set_secondary_context(mm->context);
 		if(vma->vm_flags & VM_EXEC)
 			spitfire_flush_itlb_secondary_page(page);
 		spitfire_flush_dtlb_secondary_page(page);
+		spitfire_set_secondary_context(old_ctx);
+		restore_flags(flags);
 	}
 }
 
