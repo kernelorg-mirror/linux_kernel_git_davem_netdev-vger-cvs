@@ -63,6 +63,36 @@ asmlinkage void do_sparc_syscall(struct pt_regs *regs)
   return;
 }
 
+void
+do_illegal_instruction(struct pt_regs *regs, unsigned long pc, unsigned long npc,
+		       unsigned long psr)
+{
+	printk("Illegal instruction at PC %08lx NPC %08lx PSR %08lx\n",
+	       pc, npc, psr);
+	halt();
+	return;
+}
+
+void
+do_priv_instruction(struct pt_regs *regs, unsigned long pc, unsigned long npc,
+		       unsigned long psr)
+{
+	printk("Privileged instruction at PC %08lx NPC %08lx PSR %08lx\n",
+	       pc, npc, psr);
+	halt();
+	return;
+}
+
+void
+do_memaccess_unaligned(struct pt_regs *regs, unsigned long pc, unsigned long npc,
+		       unsigned long psr)
+{
+	printk("Unaligned memory access at PC %08lx NPC %08lx PSR %08lx\n",
+	       pc, npc, psr);
+	halt();
+	return;
+}
+
 void trap_init(void)
 {
   return;
