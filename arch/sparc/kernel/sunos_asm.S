@@ -4,6 +4,9 @@
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  */
 
+#include <asm/cprefix.h>
+#include <asm/ptrace.h>
+
 	.text
 	.align 4
 
@@ -14,7 +17,7 @@ C_LABEL(sunos_getpid):
 	nop	
 	call	C_LABEL(sys_getpid)
 	mov	%o0, %l0
-	retl
+	b	scall_store_args
 	mov	%l0, %o1
 
 	/* SunOS getuid() returns uid in %o0 and euid in %o1 */
@@ -24,7 +27,7 @@ C_LABEL(sunos_getuid):
 	nop
 	call	C_LABEL(sys_getuid)
 	mov	%o0, %l0
-	retl
+	b	scall_store_args
 	mov	%l0, %o1
 
 	/* SunOS getgid() returns gid in %o0 and egid in %o1 */
@@ -34,7 +37,17 @@ C_LABEL(sunos_getgid):
 	nop
 	call	C_LABEL(sys_getgid)
 	mov	%o0, %l0
-	retl
+	b	scall_store_args
 	mov	%l0, %o1
 
-
+	/* SunOS's execv() call only specifies the argv argument, the
+	 * environment settings are the same as the calling processes.
+	 */
+	.globl	C_LABEL(sunos_execv)
+C_LABEL(sunos_execv):
+	st	%g0, [%sp + STACKFRAME_SZ + PT_I2]
+	call	C_LABEL(sparc_execve)
+	add	%sp, STACKFRAME_SZ, %o0
+	/* We only get here on a failure to exec() */
+	b	scall_store_args
+	nop
