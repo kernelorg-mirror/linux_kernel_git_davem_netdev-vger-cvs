@@ -1513,7 +1513,7 @@ static void net_rx_action(struct softirq_action *h)
 
 		dev_put(rx_dev);
 
-		if (bugdet-- < 0 || time_after(jiffies, start_time + 1))
+		if (bugdet-- < 0 || jiffies - start_time > 1)
 			goto softnet_break;
 
 #ifdef CONFIG_NET_HW_FLOWCONTROL
@@ -2697,14 +2697,14 @@ int unregister_netdevice(struct net_device *dev)
 
 	now = warning_time = jiffies;
 	while (atomic_read(&dev->refcnt) != 1) {
-		if (time_after(jiffies, now + 1*HZ)) {
+		if ((jiffies - now) > 1*HZ) {
 			/* Rebroadcast unregister notification */
 			notifier_call_chain(&netdev_chain, NETDEV_UNREGISTER, dev);
 		}
 		current->state = TASK_INTERRUPTIBLE;
 		schedule_timeout(HZ/4);
 		current->state = TASK_RUNNING;
-		if (time_after(jiffies, warning_time + 10*HZ)) {
+		if ((jiffies - warning_time) > 10*HZ) {
 			printk(KERN_EMERG "unregister_netdevice: waiting for %s to "
 					"become free. Usage count = %d\n",
 					dev->name, atomic_read(&dev->refcnt));
