@@ -1,4 +1,4 @@
-/* $Id: traps.c,v 1.43 1996-04-24 09:09:42 davem Exp $
+/* $Id: traps.c,v 1.44 1996-05-22 02:17:03 miguel Exp $
  * arch/sparc/kernel/traps.c
  *
  * Copyright 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -62,11 +62,17 @@ void sun4m_nmi(struct pt_regs *regs)
 	prom_halt();
 }
 
+void instruction_dump (unsigned long *pc)
+{
+	int i;
+	
+	for(i = -3; i < 6; i++)
+		printk("%c%08lx%c",i?' ':'<',pc[i],i?' ':'>');
+	printk("\n");
+}
+
 void die_if_kernel(char *str, struct pt_regs *regs)
 {
-	unsigned long i;
-	unsigned long *pc;
-
 	/* Amuse the user. */
 	printk(
 "              \\|/ ____ \\|/\n"
@@ -80,10 +86,7 @@ void die_if_kernel(char *str, struct pt_regs *regs)
 	ap_panic();
 #endif
 	printk("Instruction DUMP:");
-	pc = (unsigned long *) regs->pc;
-	for(i = -3; i < 6; i++)
-		printk("%c%08lx%c",i?' ':'<',pc[i],i?' ':'>');
-	printk("\n");
+	instruction_dump ((unsigned long *) regs->pc);
 	if(regs->psr & PSR_PS)
 		do_exit(SIGKILL);
 	do_exit(SIGSEGV);
@@ -142,6 +145,9 @@ void do_memaccess_unaligned(struct pt_regs *regs, unsigned long pc, unsigned lon
 	}
 	current->tss.sig_address = pc;
 	current->tss.sig_desc = SUBSIG_PRIVINST;
+	show_regs (regs);
+	instruction_dump ((unsigned long *) regs->pc);
+	printk ("do_MNA!\n");
 	send_sig(SIGBUS, current, 1);
 }
 
