@@ -108,243 +108,57 @@ void show_mem(void)
 }
 
 extern unsigned long free_area_init(unsigned long, unsigned long);
+extern pgprot_t protection_map[16];
 
 /*
- * paging_init() sets up the page tables: in the alpha version this actually
- * unmaps the bootup page table (as we're now in KSEG, so we don't need it).
+ * paging_init() sets up the page tables: We call the MMU specific
+ * init routine based upon the Sun model type on the Sparc.
  *
- * The bootup sequence put the virtual page table into high memory: that
- * means that we can change the L1 page table by just using VL1p below.
  */
+extern unsigned long sun4c_paging_init(unsigned long, unsigned long);
+extern unsigned long srmmu_paging_init(unsigned long, unsigned long);
 
 unsigned long paging_init(unsigned long start_mem, unsigned long end_mem)
 {
-	unsigned long i, a, b, mask=0;
-	pgd_t *pg_dir;
-	pte_t *pg_table;
-	unsigned long curseg, curpte, num_inval;
-	unsigned long address, end_of_kern_static;
-	unsigned long ptpp_ctr;
+	switch(sparc_cpu_model) {
+	case sun4c:
+		start_mem = sun4c_paging_init(start_mem, end_mem);
+		break;
+	case sun4m:
+	case sun4d:
+	case sun4e:
+		start_mem = srmmu_paging_init(start_mem, end_mem);
+		break;
+	default:
+		printk("paging_init: Cannot init paging on this Sparc\n");
+		printk("paging_init: sparc_cpu_model = %d\n", sparc_cpu_model);
+		printk("paging_init: Halting...\n");
+		halt();
+	};
 
-	register int num_segs, num_ctx;
-	register char * c;
-
-	num_segs = num_segmaps;
-	num_ctx = num_contexts;
-
-	num_segs -= 1;
-	invalid_segment = num_segs;
-
-	memset(swapper_pg_dir, 0, PAGE_SIZE);
-	memset(pg0, 0, PAGE_SIZE);
-	start_mem = PAGE_ALIGN(start_mem);
-	start_mem = free_area_init(start_mem, end_mem);
-
-	end_of_kern_static = PAGE_ALIGN((((unsigned long) &end) + 524288));
-
-#ifndef CONFIG_SRMMU
-	/* On the sparc we first need to allocate the segmaps for the
-	 * PROM's virtual space, and make those segmaps unusable. We
-	 * map the PROM in ALL contexts therefore the break key and the
-	 * sync command work no matter what state you took the machine
-	 * out of
-	 */
-
-	start_mem = PAGE_ALIGN(start_mem);
-	/* Mark all physical segments as free */
-	memset(phys_seg_map, PSEG_AVL, (sizeof(unsigned int[PSEG_ENTRIES])));
-
-#ifdef DEBUG_PAGING
-	printk("mapping the prom...\n");
-#endif
-	num_segs = map_the_prom(num_segs);
-
-	/* Set up static page tables in kernel space, this will be used
-	 * so that the low-level page fault handler can fill in missing
-	 * TLB entries since all mmu entries cannot be loaded at once
-	 * on the sun4c.
-	 */
-
-	pg_dir = swapper_pg_dir;
-	for(i=0; i<=767; i++) {
-		if(i<16) {
-			/* Identity map at both 0x00000000 and 0xC000000 */
-			pgd_val(pg_dir[i]) = _PAGE_TABLE |
-				((((unsigned long) (pg0+(64*i))) >> (_PGD_PAGE_SHIFT))
-				 &_PGD_PFN_MASK);
-			pgd_val(pg_dir[i+768]) = _PAGE_TABLE |
-				((((unsigned long) (pg0+(64*i))) >> (_PGD_PAGE_SHIFT))
-				 &_PGD_PFN_MASK);
-		} else {
-			pgd_val(pg_dir[i])=0;
-			pgd_val(pg_dir[i+768])=0;
-		}
-	}
-
-	/* First set up swapper_pg_dir for the first 4MB */
-
-	pg_table = (pte_t *) pgd_page(*pgd_offset(&init_task,0));
-
-	for(i=0; i<(4*1024*1024); i+=PAGE_SIZE) {
-		if(i<end_of_kern_static)
-			pte_val(*pg_table++) = get_pte(i);
-		else
-			pte_clear(pg_table++);
-	}
-
-	address = 0; /* ((unsigned long) &end) + 524288; */
-	curseg = curpte = num_inval = ptpp_ctr = 0;
-	pg_dir = swapper_pg_dir;	
-	while(address < end_mem) {
-		if (!pgd_val(pg_dir[768])) {
-			pgd_set(&pg_dir[768], (pte_t *) start_mem);
-			start_mem += (PAGE_TABLE_SIZE);
-		}
-		pg_table = (pte_t *) pgd_page(pg_dir[768]);
-		pgd_set(&pg_dir[768], pg_table);
-		pgd_set(&pg_dir[0], pg_table);
-		for(i = 0; i < PTRS_PER_PTE; i++,pg_table++) {
-			if(address >= (4*1024*1024))
-				pte_clear(pg_table);
-
-			address += PAGE_SIZE;
-		}
-		pg_dir++;
-	}
-
-	ptr_in_current_pgd = start_mem;
-
-#ifdef DEBUG_PAGING
-	printk("priming mmu TLB...\n");
-#endif
-	address = 0;
-	while(address < end_mem) {
-		if(curpte == 0)
-		{
-			put_segmap((address&PGDIR_MASK), curseg);
-			put_segmap(((address+0xC0000000)&PGDIR_MASK), curseg);
-		}
-		for(i=0; sp_banks[i].num_bytes != 0; i++)
-			if((address >= sp_banks[i].base_addr) && 
-			   (address < (sp_banks[i].base_addr + sp_banks[i].num_bytes)))
-				goto good_address;
-		/* No physical memory here, so set the virtual segment to
-		 * the invalid one, and put an invalid pte in the static
-		 * kernel table.
-		 */
-		curpte++; num_inval++;
-		if(curpte > 63) {
-			if(curpte == num_inval) {
-				put_segmap((address&PGDIR_MASK), invalid_segment);
-				put_segmap(((address+0xC0000000)&PGDIR_MASK),
-					   invalid_segment);
-			} else {
-				/* Mark as used, in mem_init we'll mark it PSEG_KERNEL
-				 * if necessary.
-				 */
-				phys_seg_map[curseg] = PSEG_USED;
-				curseg++;
-			}
-			curpte = num_inval = 0;
-		}
-		address += PAGE_SIZE;
-		continue;
-
-	good_address:
-		/* Create pte entry. */
-		if(address >= end_of_kern_static) {
-			put_pte(address, pte_val(mk_pte(address, PAGE_KERNEL)));
-			pg_table = (pte_t *) pgd_page(*pgd_offset(&init_task, address));
-			pg_table += ((address >> PAGE_SHIFT) & (PTRS_PER_PTE-1));
-			*pg_table = mk_pte(address, PAGE_KERNEL);
-		}
-
-		curpte++;
-		if(curpte > 63) {
-			curpte = num_inval = 0;
-
-			/* Mark as used, in mem_init we'll mark it PSEG_KERNEL
-			 * if necessary.
-			 */
-			phys_seg_map[curseg] = PSEG_USED;
-			curseg++;
-		}
-		address += PAGE_SIZE;
-	}
-
-
-	/* Unmap first page to catch NULL pointer dereferences */
-	put_pte((unsigned long) 0x0, 0x0);
-	pg_table = (pte_t *) pgd_page(*pgd_offset(&init_task,0));
-	pte_clear(pg_table);
-
-	/* Now make the rest of the virtual segmaps point to
-	 * the invalid physical segmap.
-	 */
-#ifdef DEBUG_PAGING
-	printk("Invalidating rest of segmap...");
-#endif
-	address=PGDIR_ALIGN(address);
-	while(address < (0xC000000)) {
-		put_segmap((address&PGDIR_MASK), invalid_segment);
-		put_segmap(((address+0xC000000)&PGDIR_MASK), invalid_segment);
-		address += PGDIR_SIZE;
-	}
-#ifdef DEBUG_PAGING
-	printk("done\n");
-#endif
-	start_mem = PAGE_ALIGN(start_mem);
-	/* ok, allocate the kernel pages, map them in all contexts
-	 * (with help from the prom), and lock them. Isn't the sparc
-	 * fun kiddies? TODO
-	 */
-
-	b=PGDIR_ALIGN(start_mem)>>18;
-	c= (char *)0x0;
-
-#ifdef DEBUG_PAGING
-	printk("mapping kernel in all contexts...\n");
-#endif
-	for(a=0; a<b; a++) {
-		for(i=0; i<num_contexts; i++) {
-			/* map the kernel virt_addrs */
-			(*(romvec->pv_setctxt))(i, (char *) c, a);
-		}
-		c += PMD_SIZE;
-	}
-
-	/* Make the kernel text unwritable and cacheable, the prom
-	 * loaded our text as writable, only sneaky sunos kernels need
-	 * self-modifying code.
-	 */
-
-	a= (unsigned long) &etext;
-	mask=~(PTE_NC|PTE_W);    /* make cacheable + not writable */
-
-	/* must do for every segment since kernel uses all contexts
-	 * and unlike some sun kernels I know of, we can't hard wire
-	 * context 0 just for the kernel, that is unnecessary.
-	 */
-
-	for(i=0; i<8; i++) {
-		b=(((unsigned long) &empty_zero_page)+PAGE_SIZE);
-
-		switch_to_context(i);
-		for(;b<a; b+=PAGE_SIZE) {
-			put_pte(b, (get_pte(b) & mask));
-		}
-	}
-
-	invalidate(); /* flush the virtual address cache */
-	switch_to_context(0);
-#endif /* (CONFIG_SRMMU) */
-
-	/* Initialize every ctx_task to NULL which means unallocated. */
-	for(i=0; i<MAX_CTXS; i++) ctx_tasks[i] = NULL;
-	ctx_tasks_last_frd = 0;
+	/* Initialize the protection map */
+	protection_map[0] = __P000;
+	protection_map[1] = __P001;
+	protection_map[2] = __P010;
+	protection_map[3] = __P011;
+	protection_map[4] = __P100;
+	protection_map[5] = __P101;
+	protection_map[6] = __P110;
+	protection_map[7] = __P111;
+	protection_map[8] = __S000;
+	protection_map[9] = __S001;
+	protection_map[10] = __S010;
+	protection_map[11] = __S011;
+	protection_map[12] = __S100;
+	protection_map[13] = __S101;
+	protection_map[14] = __S110;
+	protection_map[15] = __S111;
 
 	return start_mem;
 }
+
+extern unsigned long sun4c_test_wp(unsigned long);
+extern void srmmu_test_wp(void);
 
 void mem_init(unsigned long start_mem, unsigned long end_mem)
 {
@@ -352,7 +166,6 @@ void mem_init(unsigned long start_mem, unsigned long end_mem)
 	int reservedpages = 0;
 	int datapages = 0;
 	int i = 0;
-	int segmap = 0;
 	unsigned long tmp, limit, tmp2, addr;
 	extern char etext;
 
@@ -405,31 +218,26 @@ void mem_init(unsigned long start_mem, unsigned long end_mem)
 /* Heh, test write protection just like the i386, this is bogus but it is
  * fun to do ;)
  */
-#ifndef CONFIG_SRMMU
-	wp_works_ok = -1;
-	pg0[0] = pte_val(mk_pte(0, PAGE_READONLY));
-	put_pte((unsigned long) 0x0, pg0[0]);
-
-	/* Let it rip... */
-	__asm__ __volatile__("st %%g0, [0x0]\n\t": : :"memory");
-	pg0[0] = 0;
-	if (wp_works_ok < 0)
-		wp_works_ok = 0;
-
-	/* Make all kernet static segmaps PSEG_KERNEL. */
-	for(addr=0; addr<start_mem; addr+=PGDIR_SIZE)
-		phys_seg_map[get_segmap(addr)]=PSEG_KERNEL;
-
-	phys_seg_map[invalid_segment]=PSEG_KERNEL;
-
-	for(segmap=invalid_segment; segmap<PSEG_ENTRIES; segmap++)
-		phys_seg_map[segmap]=PSEG_RSV;
+	switch(sparc_cpu_model) {
+	case sun4c:
+		start_mem = sun4c_test_wp(start_mem);
+		break;
+	case sun4m:
+	case sun4d:
+	case sun4e:
+		srmmu_test_wp();
+		break;
+	default:
+		printk("mem_init: Could not test WP bit on this machine.\n");
+		printk("mem_init: sparc_cpu_model = %d\n", sparc_cpu_model);
+		printk("mem_init: Halting...\n");
+		halt();
+	};
 
 #ifdef DEBUG_MEMINIT
 	printk("Breaker breaker...Roger roger.... Over and out...\n");
 #endif
 	invalidate();
-#endif /* (CONFIG_SRMMU) */
 
 	return;
 }
