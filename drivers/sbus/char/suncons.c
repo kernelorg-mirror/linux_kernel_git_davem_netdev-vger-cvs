@@ -71,11 +71,11 @@
 #include <asm/io.h>
 #include <asm/pgtsun4c.h>	/* for the sun4c_nocache */
 
-#include "kbd_kern.h"
-#include "vt_kern.h"
-#include "consolemap.h"
-#include "selection.h"
-#include "console_struct.h"
+#include "../../char/kbd_kern.h"
+#include "../../char/vt_kern.h"
+#include "../../char/consolemap.h"
+#include "../../char/selection.h"
+#include "../../char/console_struct.h"
 
 #define cmapsz 8192
 
