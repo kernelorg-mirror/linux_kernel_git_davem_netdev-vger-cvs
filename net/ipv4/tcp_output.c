@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_output.c,v 1.37 1997-04-20 09:08:18 davem Exp $
+ * Version:	$Id: tcp_output.c,v 1.38 1997-04-20 09:50:35 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -643,15 +643,13 @@ void tcp_do_retransmit(struct sock *sk, int all)
 	if (tp->retrans_head == tp->send_head)
 		tp->retrans_head = NULL;
 	
-	while ((skb = tp->retrans_head) != NULL)
-	{
+	while ((skb = tp->retrans_head) != NULL) {
 		struct sk_buff *buff;
 		struct tcphdr *th;
 		int tcp_size;
 		int size;
 
-		/*
-		 * In general it's OK just to use the old packet.  However we
+		/* In general it's OK just to use the old packet.  However we
 		 * need to use the current ack and window fields.  Urg and
 		 * urg_ptr could possibly stand to be updated as well, but we
 		 * don't keep the necessary data.  That shouldn't be a problem,
@@ -663,10 +661,8 @@ void tcp_do_retransmit(struct sock *sk, int all)
 
 		tcp_size = skb->tail - ((unsigned char *) (th + 1));
 
-		if (tcp_size > sk->mss)
-		{
-			if (tcp_fragment(sk, skb, sk->mss))
-			{
+		if (tcp_size > sk->mss) {
+			if (tcp_fragment(sk, skb, sk->mss)) {
 				printk(KERN_DEBUG "tcp_fragment failed\n");
 				return;
 			}
@@ -677,12 +673,9 @@ void tcp_do_retransmit(struct sock *sk, int all)
 		    tcp_size < (sk->mss >> 1) &&
 		    skb->next != tp->send_head &&
 		    skb->next != (struct sk_buff *)&sk->write_queue)
-		{
 			tcp_retrans_try_collapse(sk, skb);
-		}	       		
 
-		if (tp->af_specific->rebuild_header(sk, skb)) 
-		{
+		if (tp->af_specific->rebuild_header(sk, skb)) {
 #ifdef TCP_DEBUG
 			printk(KERN_DEBUG "tcp_do_rebuild_header failed\n");
 #endif
@@ -704,13 +697,12 @@ void tcp_do_retransmit(struct sock *sk, int all)
 		skb->when = jiffies;
 
 		buff = skb_clone(skb, GFP_ATOMIC);
-
 		if (buff == NULL)
 			break;
+
 		skb_set_owner_w(buff, sk);
 
 		clear_delayed_acks(sk);
-
 		tp->af_specific->queue_xmit(buff);
 		
 		/*
@@ -744,9 +736,7 @@ void tcp_do_retransmit(struct sock *sk, int all)
 		tp->retrans_head = skb->next;
 		if ((tp->retrans_head == tp->send_head) ||
 		    (tp->retrans_head == (struct sk_buff *) &sk->write_queue))
-		{
 			tp->retrans_head = NULL;
-		}
 	}
 }
 
