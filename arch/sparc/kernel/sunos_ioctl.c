@@ -1,4 +1,4 @@
-/* $Id: sunos_ioctl.c,v 1.13 1996-01-01 02:03:52 davem Exp $
+/* $Id: sunos_ioctl.c,v 1.14 1996-01-13 03:21:44 miguel Exp $
  * sunos_ioctl.c: The Linux Operating system: SunOS ioctl compatibility.
  * 
  * Copyright (C) 1995 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -18,11 +18,14 @@
 #include <linux/if_arp.h>
 #include <linux/fs.h>
 #include <linux/mm.h>
+#include <asm/kbio.h>
 
-extern asmlinkage int sys_ioctl(unsigned int, unsigned int, unsigned long);
+#if 0
 extern char sunkbd_type;
 extern char sunkbd_layout;
+#endif
 
+extern asmlinkage int sys_ioctl(unsigned int, unsigned int, unsigned long);
 asmlinkage int sunos_ioctl (int fd, unsigned long cmd, unsigned long arg)
 {
 	struct file *filp;
@@ -99,43 +102,8 @@ asmlinkage int sunos_ioctl (int fd, unsigned long cmd, unsigned long arg)
 	case _IOW('i', 50, struct ifreq):
 		return sys_ioctl(fd, SIOCDELMULTI, arg);
 
-	/* keyboard ioctls */
-	
-	case _IOR('k', 9, int):	          /* KIOCTYPE - return keyboard type */
-		if (verify_area (VERIFY_WRITE, (char *) arg, sizeof (int)))
-			return -EFAULT;
-	        *(int *) arg = sunkbd_type;
-		printk ("Got CTYPE: %d\n", sunkbd_type);
-	        return 0;
-
-		/* KIOCGTRANS - we only accept TR_UNTRANS */
-		/* Linux supports a bunch of other options, maybe we could do a better emulation? */
-	case _IOR('k', 5, int):
-		if (verify_area (VERIFY_WRITE, (char *) arg, sizeof (int)))
-			return -EFAULT;
-	        *(int *) arg = 3;
-	        return 0;
-
-		/* KIOCTRANS */
-	case _IOW('k', 0, int):
-		if (verify_area (VERIFY_READ, (char *) arg, sizeof (int)))
-			return -EFAULT;
-	        if (*(int *) arg != 3)
-			return -EINVAL;
-	        return 0;
-
-		/* KIOCLAYOUT */
-	case _IOR('k', 20, int):
-		if (verify_area (VERIFY_WRITE, (char *) arg, sizeof (int)))
-			return -EFAULT;
-	        *(int *) arg = sunkbd_layout;
-	        return 0;
-
-		/* KIOCSDIRECT */
-	case _IOW('k', 10, int):
-		return 0;
-	
 	/* FDDI interface ioctls, unsupported. */
+		
 	case _IOW('i', 51, struct ifreq): /* SIOCFDRESET */
 	case _IOW('i', 52, struct ifreq): /* SIOCFDSLEEP */
 	case _IOW('i', 53, struct ifreq): /* SIOCSTRTFMWAR */
