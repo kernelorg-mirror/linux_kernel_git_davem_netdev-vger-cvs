@@ -1,4 +1,4 @@
-/* $Id: irqlock.S,v 1.2 1997-04-19 04:33:37 davem Exp $
+/* $Id: irqlock.S,v 1.3 1997-05-01 01:41:22 davem Exp $
  * irqlock.S: High performance IRQ global locking and interrupt entry.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -6,6 +6,8 @@
 
 #include <asm/psr.h>
 #include <asm/smp.h>
+
+	/* XXX FIXME: use current->processor instead of %tbr */
 
 	.text
 	.align	4

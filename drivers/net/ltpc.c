@@ -62,6 +62,9 @@
 /***
  *
  * $Log: ltpc.c,v $
+ * Revision 1.5  1997/04/17 22:03:46  jj
+ * drivers/net reduction diet.
+ *
  * Revision 1.4  1997/04/03 08:41:47  davem
  * Merge to 2.1.31, UP seems reasonably stable.
  * I will attempt to get SMP stable again after LinuxEXPO.
@@ -1273,7 +1276,7 @@ void cleanup_module(void)
 		if(debug&DEBUG_VERBOSE) printk("waiting\n");
 		/* if it's in process, wait a bit for it to finish */
 		timeout = jiffies+HZ; 
-		add_timer(&ltpc_timer)
+		add_timer(&ltpc_timer);
 		while(del_timer(&ltpc_timer) && (timeout > jiffies))
 		{
 			add_timer(&ltpc_timer);

@@ -127,8 +127,8 @@ static void release(struct task_struct * p)
 {
 	if (p != current) {
 #ifdef __SMP__
-		/* Cheesy, but kills the window... -DaveM */
-		while(p->processor != NO_PROC_ID)
+		/* FIXME! Cheesy, but kills the window... -DaveM */
+		while (p->has_cpu)
 			barrier();
 		spin_unlock_wait(&scheduler_lock);
 #endif
@@ -138,10 +138,6 @@ static void release(struct task_struct * p)
 		unhash_pid(p);
 		REMOVE_LINKS(p);
 		release_thread(p);
-		if (STACK_MAGIC != *(unsigned long *)p->kernel_stack_page)
-			printk(KERN_ALERT "release: %s kernel stack corruption. "
-			       "Aiee\n", p->comm);
-		free_kernel_stack(p->kernel_stack_page);
 		current->cmin_flt += p->min_flt + p->cmin_flt;
 		current->cmaj_flt += p->maj_flt + p->cmaj_flt;
 		current->cnswap += p->nswap + p->cnswap;
