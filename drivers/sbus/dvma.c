@@ -102,7 +102,8 @@ dvma_init(struct linux_sbus *sbus, unsigned long memory_start)
 			printk("Revision 1 PLUS ");
 			break;
 		default:
-			panic("dma version");
+			printk("unknown dma version");
+			dma->allocated = 1;
 			break;
 		}
 		printk("\n");
