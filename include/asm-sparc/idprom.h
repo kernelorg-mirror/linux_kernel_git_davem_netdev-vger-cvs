@@ -26,6 +26,8 @@ struct idp_struct
   unsigned char dummy[16];    /* XXX */
 };
 
+extern struct idp_struct *idprom;
+
 #define IDPROM_SIZE  (sizeof(struct idp_struct))
 
 #endif /* !(_SPARC_IDPROM_H) */
