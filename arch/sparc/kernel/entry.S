@@ -689,85 +689,24 @@ sparc_fault:
 	add	%sp, STACKFRAME_SZ, %o0
 	RESTORE_ALL
 
-/* Build a switch stack, used by sys_fork below and the Sparc
- * context switch switch.S code.  This routine is called
- * with the return address in %g7 since we do not mess with the
- * globals.  You also must pass the following values in the
- * corresponding global registers for this to work correctly:
- *
- * %psr  -- %g2
- * %pc   -- %g3
- * %y    -- %g4
- * %wim  -- %g5
- */
-	.align	4
-	.globl	do_switch_stack
-do_switch_stack:
-	/* Allocate... */
-	sub	%sp, SWSTACK_SZ, %sp
-
-	/* First load up the stack frame locals and ins */
-	STORE_WINDOW(sp)
-
-	/* Now, switch_stack */
-	std	%g2, [%sp + STACKFRAME_SZ + SS_PSR]	! save %psr, %pc
-	jmp	%g7 + 0x8
-	std	%g4, [%sp + STACKFRAME_SZ + SS_Y]	! save %y, %wim
-
-/* Unload and destroy a switch stack, used by sys_fork below
- * and the Sparc context switch switch.S code.  This routine
- * is called with the return address in %g7 since we do not
- * mess with the globals.   You will receive back the following
- * values in the corresponding global registers from this
- * routine:
- *
- * %psr  -- %g2
- * %pc   -- %g3
- * %y    -- %g4
- * %wim  -- %g5
- */
-	.align	4
-	.globl	undo_switch_stack
-undo_switch_stack:
-	/* First unload the ins and locals */
-	LOAD_WINDOW(sp)
-
-	/* Now the switch_stack stuff */
-	ldd	[%sp + STACKFRAME_SZ + SS_PSR], %g2	! load %psr, %pc
-	ldd	[%sp + STACKFRAME_SZ + SS_Y], %g4	! load %y, %wim
-
-	/* Deallocate... */
-	jmp	%g7 + 0x8
-	add	%sp, SWSTACK_SZ, %sp
-
-/* Here is the execve entry point, it is done simply because I need
- * to set pt_regs as the first argument for things to work properly.
- */
 	.align	4
 	.globl	C_LABEL(sys_execve)
 C_LABEL(sys_execve):
-	add	%sp, STACKFRAME_SZ, %o0		! pt_regs *regs arg
 	call	C_LABEL(sparc_execve)
-	nop
+	add	%sp, STACKFRAME_SZ, %o0		! pt_regs *regs arg
 
 	b	scall_store_args
 	nop
 
-	/* Easiest to do this here also. */
 	.align	4
 	.globl	C_LABEL(sys_sigreturn)
 C_LABEL(sys_sigreturn):
-	add	%sp, STACKFRAME_SZ, %o0
 	call	C_LABEL(do_sigreturn)
-	nop
+	add	%sp, STACKFRAME_SZ, %o0
 
 	b	scall_store_args
 	nop
 
-/* Better to do sys_fork here for simplicity.  Take note that when we are
- * called from linux_sparc_syscall we reside in the same window in which
- * the trap was taken, this is why %fp is the user stack ptr.
- */
 	/* For now vfork() just a normal fork(), I may work out the
 	 * proper semantics when I find the time...
 	 */
@@ -775,41 +714,20 @@ C_LABEL(sys_sigreturn):
 	.globl	C_LABEL(sys_fork), C_LABEL(sunos_vfork)
 C_LABEL(sunos_vfork):
 C_LABEL(sys_fork):
-	/* First, flush all user windows. */
-	save	%sp, -STACKFRAME_SZ, %sp
-	save	%sp, -STACKFRAME_SZ, %sp
-	save	%sp, -STACKFRAME_SZ, %sp
-	save	%sp, -STACKFRAME_SZ, %sp
-	save	%sp, -STACKFRAME_SZ, %sp
-	save	%sp, -STACKFRAME_SZ, %sp
-	save	%sp, -STACKFRAME_SZ, %sp
-	restore
-	restore
-	restore
-	restore
-	restore
-	restore
-	restore
+	save	%sp, -SWSTACK_SZ, %sp
 
-	/* Build up fake switch stack... */
-	or	%g0, %g0, %g3	/* Catch nasty bugs... */
-	rd	%psr, %g2
-	sethi	%hi(do_switch_stack), %g6
-	rd	%y, %g4
-	jmpl	%g6 + %lo(do_switch_stack), %g7
-	rd	%wim, %g5
-	
-	/* Ugh, magic numbers go away... */
+	_SZ; _SZ; _SZ; _SZ; _SZ; _SZ; _SZ;
+	_RS; _RS; _RS; _RS; _RS; _RS; _RS;
+
+	STORE_SWITCH_STACK(sp, g0)
 	mov	0x114, %o0				/* arg1: (COPYVM | SIGCHLD) */
-	mov	%fp, %o1				/* arg2: User Stack Ptr     */
-	add	%sp, (STACKFRAME_SZ + SWSTACK_SZ), %o2	/* arg3: pt_regs ptr        */
+	ld	[%fp + STACKFRAME_SZ + UREG_FP], %o1	/* arg2: User Stack Ptr     */
+	add	%fp, STACKFRAME_SZ, %o2			/* arg3: pt_regs ptr        */
 	call	C_LABEL(do_fork)
 	nop
 
-	/* Destroy parents fake switch stack and return... */
-	add	%sp, SWSTACK_SZ, %sp
 	b	C_LABEL(ret_sys_call)
-	nop
+	restore
 
 	/* All system calls enter here... */
 	.align	4
@@ -835,7 +753,6 @@ linux_sparc_syscall:
 	set	C_LABEL(sys_ni_syscall), %l6
 
 1:
-
 	/* Syscall table ptr is in %l7. */
 	ld	[%l7 + %g1], %l6	! load up ptr to syscall handler
 
@@ -843,9 +760,8 @@ linux_sparc_syscall:
 2:
 	ldd	[%sp + STACKFRAME_SZ + PT_I0], %o0
 	ldd	[%sp + STACKFRAME_SZ + PT_I2], %o2
-	ldd	[%sp + STACKFRAME_SZ + PT_I4], %o4
 	call	%l6
-	nop
+	ldd	[%sp + STACKFRAME_SZ + PT_I4], %o4
 
 	/* Store return value. */
 scall_store_args:
@@ -869,8 +785,8 @@ C_LABEL(ret_sys_call):	 /* <<--- Child of a fork returns here */
 	 * Also, get abs(errno) to return to the process.
 	 */
 	sub	%g0, %o0, %o0
-	or	%l5, %l6, %l5
 	st	%o0, [%sp + STACKFRAME_SZ + PT_I0]
+	or	%l5, %l6, %l5
 	st	%l5, [%sp + STACKFRAME_SZ + PT_PSR]
 
 	/* %i6 is our frame pointer, the restore done by the rett
@@ -893,7 +809,7 @@ C_LABEL(flush_user_windows):
 	ld	[%g2 + THREAD_UMASK], %g1
 	orcc	%g0, %g1, %g0
 	be	3f
-	mov	0, %g3
+	clr	%g3
 1:
 	save	%sp, -REGWIN_SZ, %sp
 	sethi	%hi(C_LABEL(current)), %g1
