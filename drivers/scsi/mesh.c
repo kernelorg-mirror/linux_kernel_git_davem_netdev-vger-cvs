@@ -165,7 +165,6 @@ struct mesh_state {
 static void dlog(struct mesh_state *ms, char *fmt, int a);
 static void dumplog(struct mesh_state *ms, int tgt);
 static void dumpslog(struct mesh_state *ms);
-#define MKWORD(a, b, c, d)	(((a) << 24) + ((b) << 16) + ((c) << 8) + (d))
 
 #else
 static inline void dlog(struct mesh_state *ms, char *fmt, int a)
@@ -176,6 +175,7 @@ static inline void dumpslog(struct mesh_state *ms)
 {}
 
 #endif /* MESH_DBG */
+#define MKWORD(a, b, c, d)	(((a) << 24) + ((b) << 16) + ((c) << 8) + (d))
 
 static struct mesh_state *all_meshes;
 
