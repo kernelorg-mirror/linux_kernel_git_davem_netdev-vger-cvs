@@ -1,4 +1,4 @@
-/* $Id: traps.c,v 1.5 1997-04-14 06:56:55 davem Exp $
+/* $Id: traps.c,v 1.6 1997-05-16 05:16:07 davem Exp $
  * arch/sparc/kernel/traps.c
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -42,6 +42,8 @@ void syscall_trace_entry(struct pt_regs *regs)
 
 void syscall_trace_exit(struct pt_regs *regs)
 {
+	printk("Syscall return check, reg dump.\n");
+	show_regs(regs);
 }
 
 void sparc64_dtlb_fault_handler (void)
