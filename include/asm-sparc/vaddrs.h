@@ -1,11 +1,11 @@
-/* $Id: vaddrs.h,v 1.24 2000-06-04 06:23:53 anton Exp $ */
+/* $Id: vaddrs.h,v 1.25 2000-06-05 06:08:46 anton Exp $ */
 #ifndef _SPARC_VADDRS_H
 #define _SPARC_VADDRS_H
 
 #include <asm/head.h>
 
 /*
- * asm-sparc/vaddrs.h:  Here will be define the virtual addresses at
+ * asm-sparc/vaddrs.h:  Here we define the virtual addresses at
  *                      which important things will be mapped.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -15,6 +15,10 @@
 #define SUN4M_IOBASE_VADDR	0xfd000000 /* Base for mapping pages */
 #define IOBASE_VADDR		0xfe000000
 #define IOBASE_END		0xfe300000
+
+#define VMALLOC_START		0xfe300000
+/* XXX Alter this when I get around to fixing sun4c - Anton */
+#define VMALLOC_END		0xffc00000
 
 /*
  * On the sun4/4c we need a place
