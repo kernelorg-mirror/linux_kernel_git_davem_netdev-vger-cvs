@@ -1,4 +1,4 @@
-/* $Id: ebus.c,v 1.4 1997-08-21 08:03:08 davem Exp $
+/* $Id: ebus.c,v 1.5 1997-08-25 06:01:05 davem Exp $
  * ebus.c: PCI to EBus bridge device.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -37,6 +37,8 @@ extern int sparcaudio_init(void);
 extern void auxio_probe(void);
 #endif
 
+extern unsigned int psycho_irq_build(unsigned int full_ino);
+
 __initfunc(void fill_ebus_device(int node, struct linux_ebus_device *dev))
 {
 	struct linux_prom_registers regs[PROMREG_MAX];
@@ -70,7 +72,7 @@ __initfunc(void fill_ebus_device(int node, struct linux_ebus_device *dev))
 	} else {
 		dev->num_irqs = len / sizeof(irqs[0]);
 		for (i = 0; i < dev->num_irqs; i++)
-			dev->irqs[i] = 0x80000000 | irqs[i];
+			dev->irqs[i] = psycho_irq_build(irqs[i]);
 	}
 
 #ifdef DEBUG_FILL_EBUS_DEV

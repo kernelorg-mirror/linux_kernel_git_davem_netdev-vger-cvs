@@ -1,4 +1,4 @@
-/* $Id: psycho.c,v 1.15 1997-08-24 01:22:26 davem Exp $
+/* $Id: psycho.c,v 1.16 1997-08-25 06:01:08 davem Exp $
  * psycho.c: Ultra/AX U2P PCI controller support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caipfs.rutgers.edu)
@@ -524,7 +524,7 @@ static void record_assignments(struct linux_pbm_info *pbm)
 	assignment_walk_siblings(pbm, prom_getchild(pbm->prom_node));
 }
 
-#define FIXUP_REGS_DEBUG
+/* #define FIXUP_REGS_DEBUG */
 
 static void fixup_regs(struct pci_dev *pdev,
 		       struct linux_pbm_info *pbm,
@@ -762,6 +762,143 @@ static void fixup_regs(struct pci_dev *pdev,
 #endif
 }
 
+#define imap_offset(__member) \
+	((unsigned long)(&(((struct psycho_regs *)0)->__member)))
+
+static unsigned long psycho_pcislot_imap_offset(unsigned long ino)
+{
+	unsigned int bus, slot;
+
+	bus = (ino & 0x10) >> 4;
+	slot = (ino & 0x0c) >> 2;
+
+	if(bus == 0) {
+		/* Perform a sanity check, we might as well.
+		 * PBM A only has 2 PCI slots.
+		 */
+		if(slot > 1) {
+			prom_printf("pcislot_imap: Bogus slot on PBM A (%ld)\n", slot);
+			prom_halt();
+		}
+		if(slot == 0)
+			return imap_offset(imap_a_slot0);
+		else
+			return imap_offset(imap_a_slot1);
+	} else {
+		switch(slot) {
+		case 0:
+			return imap_offset(imap_b_slot0);
+		case 1:
+			return imap_offset(imap_b_slot0);
+		case 2:
+			return imap_offset(imap_b_slot0);
+		case 3:
+			return imap_offset(imap_b_slot0);
+		default:
+			prom_printf("pcislot_imap: IMPOSSIBLE [%d:%d]\n",
+				    bus, slot);
+			prom_halt();
+			return 0; /* Make gcc happy */
+		};
+	}
+}
+
+/* Exported for EBUS probing layer. */
+unsigned int psycho_irq_build(unsigned int full_ino)
+{
+	unsigned long imap_off, ign, ino;
+
+	ign = (full_ino & PSYCHO_IMAP_IGN) >> 6;
+	ino = (full_ino & PSYCHO_IMAP_INO);
+
+	/* Compute IMAP register offset, generic IRQ layer figures out
+	 * the ICLR register address as this is simple given the 32-bit
+	 * irq number and IMAP register address.
+	 */
+	if((ino & 0x20) == 0)
+		imap_off = psycho_pcislot_imap_offset(ino);
+	else {
+		switch(ino) {
+		case 0x20:
+			/* Onboard SCSI. */
+			imap_off = imap_offset(imap_scsi);
+			break;
+
+		case 0x21:
+			/* Onboard Ethernet (ie. CheerIO/HME) */
+			imap_off = imap_offset(imap_eth);
+			break;
+
+		case 0x22:
+			/* Onboard Parallel Port */
+			imap_off = imap_offset(imap_bpp);
+			break;
+
+		case 0x23:
+			/* Audio Record */
+			imap_off = imap_offset(imap_au_rec);
+			break;
+
+		case 0x24:
+			/* Audio Play */
+			imap_off = imap_offset(imap_au_play);
+			break;
+
+		case 0x25:
+			/* Power Fail */
+			imap_off = imap_offset(imap_pfail);
+			break;
+
+		case 0x26:
+			/* Onboard KBD/MOUSE/SERIAL */
+			imap_off = imap_offset(imap_kms);
+			break;
+
+		case 0x27:
+			/* Floppy (ie. fdthree) */
+			imap_off = imap_offset(imap_flpy);
+			break;
+
+		case 0x28:
+			/* Spare HW INT */
+			imap_off = imap_offset(imap_shw);
+			break;
+
+		case 0x29:
+			/* Onboard Keyboard (only) */
+			imap_off = imap_offset(imap_kbd);
+			break;
+
+		case 0x2a:
+			/* Onboard Mouse (only) */
+			imap_off = imap_offset(imap_ms);
+			break;
+
+		case 0x2b:
+			/* Onboard Serial (only) */
+			imap_off = imap_offset(imap_ser);
+			break;
+
+		case 0x32:
+			/* Power Management */
+			imap_off = imap_offset(imap_pmgmt);
+			break;
+
+		default:
+			/* We don't expect anything else.  The other possible
+			 * values are not found in PCI device nodes, and are
+			 * so hardware specific that they should use DCOOKIE's
+			 * anyways.
+			 */
+			prom_printf("psycho_irq_build: Wacky INO [%x]\n", ino);
+			prom_halt();
+		};
+	}
+	imap_off -= imap_offset(imap_a_slot0);
+
+	return pci_irq_encode(imap_off, 0 /* XXX */, ign, ino);
+}
+
 /* #define FIXUP_IRQ_DEBUG */
 
 static void fixup_irq(struct pci_dev *pdev,
@@ -787,7 +924,7 @@ static void fixup_irq(struct pci_dev *pdev,
 
 	/* See if fully specified already (ie. for onboard devices like hme) */
 	if(((prom_irq & PSYCHO_IMAP_IGN) >> 6) == pbm->parent->upa_portid) {
-		pdev->irq = (0x80000000 | prom_irq);
+		pdev->irq = psycho_irq_build(prom_irq);
 #ifdef FIXUP_IRQ_DEBUG
 		prom_printf("fully specified prom_irq[%x] pdev->irq[%x]",
 			    prom_irq, pdev->irq);
@@ -795,11 +932,7 @@ static void fixup_irq(struct pci_dev *pdev,
 	} else {
 		unsigned int bus, slot, line;
 
-#ifdef FIXUP_IRQ_DEBUG
-#endif
 		bus = (pbm == &pbm->parent->pbm_B) ? (1 << 4) : 0;
-#ifdef FIXUP_IRQ_DEBUG
-#endif
 		line = (pci_irq_line) & 3;
 
 		/* Slot determination is only slightly complex.  Handle
@@ -812,12 +945,14 @@ static void fixup_irq(struct pci_dev *pdev,
 			 * bridge.
 			 */
 			slot = (pdev->bus->self->devfn >> 3) - 1;
+
+			/* Use low slot number bits of child as IRQ line. */
+			line = ((pdev->devfn >> 3) & 3);
 		}
 		slot = (slot << 2);
 
-		pdev->irq = (0x80000000 |
-			     ((portid << 6) & PSYCHO_IMAP_IGN) |
-			     (bus | slot | line));
+		pdev->irq = psycho_irq_build((((portid << 6) & PSYCHO_IMAP_IGN) |
+					     (bus | slot | line)));
 #ifdef FIXUP_IRQ_DEBUG
 		do {
 			unsigned char iline, ipin;
@@ -925,6 +1060,10 @@ static void psycho_final_fixup(struct linux_psycho *psycho)
 	/* Second, fixup base address registers and IRQ lines... */
 	fixup_addr_irq(&psycho->pbm_A);
 	fixup_addr_irq(&psycho->pbm_B);
+
+#if 0
+	prom_halt();
+#endif
 }
 
 unsigned long pcibios_fixup(unsigned long memory_start, unsigned long memory_end)
@@ -946,14 +1085,11 @@ unsigned long pcibios_fixup(unsigned long memory_start, unsigned long memory_end
 	 */
 
 	/* Probe busses under PBM A. */
-	prom_printf("pcibios_fixup(): pbm_probeA ");
 	pbm_probe(&psycho->pbm_A, &memory_start);
 
 	/* Probe busses under PBM B. */
-	prom_printf("pbm_probeB ");
 	pbm_probe(&psycho->pbm_B, &memory_start);
 
-	prom_printf("pbm_init_alloc_init() ");
 	pci_init_alloc_init(&memory_start);
 
 	/* Walk all PCI devices found.  For each device, and
@@ -961,25 +1097,18 @@ unsigned long pcibios_fixup(unsigned long memory_start, unsigned long memory_end
 	 * sysdata with a pointer to the PBM (for pci_bus's) or
 	 * a pci_dev cookie (PBM+PROM_NODE, for pci_dev's).
 	 */
-	prom_printf("fill_in_pbmA ");
 	fill_in_pbm_cookies(&psycho->pbm_A);
-	prom_printf("fill_in_pbmB ");
 	fill_in_pbm_cookies(&psycho->pbm_B);
 
 	/* See what OBP has taken care of already. */
-	prom_printf("record_assignments_pbmA ");
 	record_assignments(&psycho->pbm_A);
-	prom_printf("record_assignments_pbmB ");
 	record_assignments(&psycho->pbm_B);
 
 	/* Now, fix it all up. */
-	prom_printf("psycho_final_fixup() ");
 	psycho_final_fixup(psycho);
 
-	prom_printf("pci_init_alloc_fini ");
 	pci_init_alloc_fini();
 
-	prom_printf("ebus_init()\n");
 	return ebus_init(memory_start, memory_end);
 }
 

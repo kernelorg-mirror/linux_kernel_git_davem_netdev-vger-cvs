@@ -1908,7 +1908,7 @@ static int happy_meal_open(struct device *dev)
 		if(hp->happy_flags & HFLAG_PCI) {
 			unsigned int irq;
 
-			irq = hp->happy_pci_dev->irq;
+			dev->irq = irq = hp->happy_pci_dev->irq;
 			if(request_irq(irq, &happy_meal_interrupt,
 				       SA_SHIRQ, "HAPPY MEAL (PCI)", dev)) {
 				HMD(("EAGAIN\n"));
