@@ -1,4 +1,4 @@
-# $Id: config.in,v 1.11 1997/07/31 07:15:50 paulus Exp $
+# $Id: config.in,v 1.12 1997/08/05 02:09:38 paulus Exp $
 # For a description of the syntax of this configuration file,
 # see the Configure script.
 #
@@ -20,11 +20,6 @@ if [ "$CONFIG_PMAC" = "y" ]; then
   define_bool CONFIG_MAC_KEYBOARD y
   define_bool CONFIG_MAC_FLOPPY	y
   bool 'Include xmon kernel debugger' CONFIG_XMON
-fi
-
-if [ "$CONFIG_PREP" = "y" ]; then
-#  bool 'Use Harddrive LED on IBM 83x workstations as heartbeat?' CONFIG_HEARTBEAT
-  bool 'Use PowerPC specific powersaving?' CONFIG_POWERSAVING
 fi
 
 choice 'Processor type' \
@@ -115,12 +110,12 @@ if [ "$CONFIG_SOUND" != "n" ]; then
 fi
 endmenu
 
-mainmenu_option next_comment
+#mainmenu_option next_comment
 #comment 'Kernel hacking'
 #bool 'Debug kmalloc/kfree' CONFIG_DEBUG_MALLOC
 #bool 'Kernel profiling support' CONFIG_PROFILE
 #if [ "$CONFIG_PROFILE" = "y" ]; then
 #  int ' Profile shift count' CONFIG_PROFILE_SHIFT 2
 #fi
-endmenu
+#endmenu
 

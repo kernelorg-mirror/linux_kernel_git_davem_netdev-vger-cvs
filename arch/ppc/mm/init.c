@@ -962,6 +962,7 @@ MMU_init(void)
         hash_init();
         _SDR1 = __pa(Hash) | (Hash_mask >> 10);
 #ifdef CONFIG_PMAC
+	_machine = _MACH_Pmac;
 	/* Map in all of RAM starting at KERNELBASE */
 	mapin_ram();
 	/* Copy mappings from the prom */

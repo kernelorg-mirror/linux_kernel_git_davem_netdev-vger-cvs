@@ -54,7 +54,6 @@ extern int rd_image_start;	/* starting block # of image */
 RESIDUAL res;
 /* ptr to residual data from hw, must be initialized so not in bss (gets cleared )*/
 unsigned long resptr = 0;
-int _machine;
 extern unsigned long _TotalMemory;
 
 #define COMMAND_LINE_SIZE 256

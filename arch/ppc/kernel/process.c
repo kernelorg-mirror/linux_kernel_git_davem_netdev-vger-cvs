@@ -46,6 +46,8 @@ void sho_regs(struct pt_regs * regs);
 void inline zero_paged(void);
 extern unsigned long _get_SP(void);
 
+int _machine; /* what we're running on */
+
 #undef SHOW_TASK_SWITCHES 1
 #undef CHECK_STACK 1
 #undef IDLE_ZERO 1

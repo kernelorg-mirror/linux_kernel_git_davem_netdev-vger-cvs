@@ -196,7 +196,7 @@ int prep_set_rtc_time(unsigned long nowtime)
 {
 	unsigned char save_control, save_freq_select;
 	struct rtc_time tm;
-printk("prep set rtc time\n");
+
 	to_tm(nowtime, &tm);
 
 	save_control = prep_cmos_clock_read(RTC_CONTROL); /* tell the clock it's being set */
