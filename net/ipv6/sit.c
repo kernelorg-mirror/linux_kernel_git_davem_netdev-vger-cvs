@@ -30,7 +30,6 @@
 #include <net/protocol.h>
 #include <net/transp_v6.h>
 #include <net/ndisc.h>
-#include <net/ipv6_route.h>
 #include <net/addrconf.h>
 #include <net/ip.h>
 #include <net/udp.h>
@@ -432,9 +431,11 @@ static int sit_xmit(struct sk_buff *skb, struct device *dev)
 	daddr = dev->pa_dstaddr;
 	if (daddr == 0)
 	{
-		struct nd_neigh *neigh;
+		struct nd_neigh *neigh = NULL;
 
-		neigh = (struct nd_neigh *) skb->nexthop;
+		if (skb->dst)
+			neigh = (struct nd_neigh *) skb->dst->neighbour;
+
 		if (neigh == NULL)
 		{
 			printk(KERN_DEBUG "sit: nexthop == NULL\n");
@@ -536,11 +537,3 @@ static struct enet_statistics *sit_get_stats(struct device *dev)
 {
 	return((struct enet_statistics*) dev->priv);
 }
-
-
-/*
- * Local variables:
- *  compile-command: "gcc -D__KERNEL__ -I/usr/src/linux/include -Wall -Wstrict-prototypes -O2 -fomit-frame-pointer -fno-strength-reduce -pipe -m486 -DCPU=486 -DMODULE -DMODVERSIONS -include /usr/src/linux/include/linux/modversions.h  -c -o sit.o sit.c"
- * c-file-style: "Linux"
- * End:
- */

@@ -7,7 +7,7 @@
  *
  *	Based on linux/net/ipv4/ip_sockglue.c
  *
- *	$Id: ipv6_sockglue.c,v 1.6 1997-02-28 10:49:19 davem Exp $
+ *	$Id: ipv6_sockglue.c,v 1.7 1997-03-14 07:55:31 davem Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -40,7 +40,7 @@
 #include <net/ndisc.h>
 #include <net/protocol.h>
 #include <net/transp_v6.h>
-#include <net/ipv6_route.h>
+#include <net/ip6_route.h>
 #include <net/addrconf.h>
 #include <net/inet_common.h>
 #include <net/sit.h>
@@ -182,7 +182,7 @@ int ipv6_setsockopt(struct sock *sk, int level, int optname, char *optval,
 				
 		if (ipv6_addr_any(&addr))
 		{
-			np->mc_if = NULL;
+			np->oif = NULL;
 		}
 		else
 		{
@@ -196,7 +196,7 @@ int ipv6_setsockopt(struct sock *sk, int level, int optname, char *optval,
 				break;
 			}
 
-			np->mc_if = ifp->idev->dev;
+			np->oif = ifp->idev->dev;
 		}
 		retv = 0;
 		break;
@@ -214,6 +214,7 @@ int ipv6_setsockopt(struct sock *sk, int level, int optname, char *optval,
 		
 		if (mreq.ipv6mr_ifindex == 0)
 		{
+#if 0
 			struct in6_addr mcast;
 			struct dest_entry *dc;
 
@@ -226,15 +227,11 @@ int ipv6_setsockopt(struct sock *sk, int level, int optname, char *optval,
 				dev = dc->rt.rt_dev;
 				ipv6_dst_unlock(dc);
 			}
+#endif
 		}
 		else
 		{
-			struct inet6_dev *idev;
-			
-			if ((idev = ipv6_dev_by_index(mreq.ipv6mr_ifindex)))
-			{
-				dev = idev->dev;
-			}
+			dev = dev_get_by_index(mreq.ipv6mr_ifindex);
 		}
 
 		if (dev == NULL)
@@ -285,7 +282,7 @@ void ipv6_init(void)
 
 	register_netdevice_notifier(&ipv6_dev_notf);
 	
-	ipv6_route_init();
+	ip6_route_init();
 }
 
 #ifdef MODULE
@@ -294,14 +291,8 @@ void ipv6_cleanup(void)
 	unregister_netdevice_notifier(&ipv6_dev_notf);
 	dev_remove_pack(&ipv6_packet_type);
 	ipv6_sysctl_unregister();	
-	ipv6_route_cleanup();
+	ip6_route_cleanup();
 	ndisc_cleanup();
 	addrconf_cleanup();	
 }
 #endif
-
-/*
- * Local variables:
- *  compile-command: "gcc -D__KERNEL__ -I/usr/src/linux/include -Wall -Wstrict-prototypes -O6 -m486 -c ipv6_sockglue.c"
- * End:
- */

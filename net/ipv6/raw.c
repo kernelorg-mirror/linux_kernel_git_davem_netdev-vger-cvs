@@ -7,7 +7,7 @@
  *
  *	Adapted from linux/net/ipv4/raw.c
  *
- *	$Id: raw.c,v 1.8 1997-02-28 09:56:34 davem Exp $
+ *	$Id: raw.c,v 1.9 1997-03-14 07:55:33 davem Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -29,13 +29,10 @@
 #include <net/sock.h>
 #include <net/snmp.h>
 
-#include <net/ip.h>
-#include <net/udp.h>
-
 #include <net/ipv6.h>
 #include <net/ndisc.h>
 #include <net/protocol.h>
-#include <net/ipv6_route.h>
+#include <net/ip6_route.h>
 #include <net/addrconf.h>
 #include <net/transp_v6.h>
 
@@ -222,20 +219,10 @@ int rawv6_rcv(struct sk_buff *skb, struct device *dev,
 
 	sk = skb->sk;
 
-#if 1
-/*
- *	It was wrong for IPv4. It breaks NRL too [ANK]
- *	Actually i think this is the option that  does make more 
- *	sense with IPv6 nested headers. [Pedro]
- */
-
 	if (sk->ip_hdrincl)
 	{
 		skb->h.raw = skb->nh.raw;
 	}
-#else
-        skb->h.raw = skb->nh.raw;
-#endif
 
 	if (sk->users) {
 		__skb_queue_tail(&sk->back_log, skb);
@@ -378,11 +365,12 @@ static int rawv6_sendmsg(struct sock *sk, struct msghdr *msg, int len)
 	struct ipv6_options *opt = NULL;
 	struct device *dev = NULL;
 	struct in6_addr *saddr = NULL;
+	struct flowi fl;
 	int addr_len = msg->msg_namelen;
 	struct in6_addr *daddr;
 	struct raw6_opt *raw_opt;
+	int hlimit = -1;
 	u16 proto;
-	int hlimit = 0;
 	int err;
 	
 
@@ -415,10 +403,10 @@ static int rawv6_sendmsg(struct sock *sk, struct msghdr *msg, int len)
 
 		daddr = &sin6->sin6_addr;
 		
-		if (np->dest && ipv6_addr_cmp(daddr, &np->daddr))
+		if (np->dst && ipv6_addr_cmp(daddr, &np->daddr))
 		{
-			ipv6_dst_unlock(np->dest);
-			np->dest = NULL;
+			dst_release(np->dst);
+			np->dst = NULL;
 		}		
 	}
 	else 
@@ -460,6 +448,12 @@ static int rawv6_sendmsg(struct sock *sk, struct msghdr *msg, int len)
 
 	raw_opt = &sk->tp_pinfo.tp_raw;
 
+	fl.proto = proto;
+	fl.nl_u.ip6_u.daddr = daddr;
+	fl.nl_u.ip6_u.saddr = saddr;
+	fl.dev = dev;
+	fl.uli_u.icmpt.type = 0;
+	fl.uli_u.icmpt.code = 0;
 	
 	if (raw_opt->checksum)
 	{
@@ -480,15 +474,13 @@ static int rawv6_sendmsg(struct sock *sk, struct msghdr *msg, int len)
 			hdr.daddr = NULL;
 		}
 
-		err = ipv6_build_xmit(sk, rawv6_frag_cksum, &hdr, daddr, len,
-				      saddr, dev, opt, proto, hlimit,
-				      msg->msg_flags&MSG_DONTWAIT);
+		err = ip6_build_xmit(sk, rawv6_frag_cksum, &hdr, &fl, len,
+				     opt, hlimit, msg->msg_flags);
 	}
 	else
 	{
-		err = ipv6_build_xmit(sk, rawv6_getfrag, msg->msg_iov, daddr,
-				      len, saddr, dev, opt, proto, hlimit,
-				      msg->msg_flags&MSG_DONTWAIT);
+		err = ip6_build_xmit(sk, rawv6_getfrag, msg->msg_iov, &fl, len,
+				     opt, hlimit, msg->msg_flags);
 	}
 
 	return err<0?err:len;
@@ -572,11 +564,12 @@ static void rawv6_close(struct sock *sk, unsigned long timeout)
 
 	sk->state = TCP_CLOSE;
 
-	if (np->dest)
+	if (np->dst)
 	{
-		ipv6_dst_unlock(np->dest);
+		dst_release(np->dst);
 	}
 
+	ipv6_sock_mc_close(sk);
 	destroy_sock(sk);
 }
 
@@ -616,10 +609,3 @@ struct proto rawv6_prot = {
 	0,				/* inuse */
 	0				/* highestinuse */
 };
-
-/*
- * Local variables:
- *  compile-command: "gcc -D__KERNEL__ -I/usr/src/linux/include -Wall -Wstrict-prototypes -O2 -fomit-frame-pointer -fno-strength-reduce -pipe -m486 -DCPU=486 -DMODULE -DMODVERSIONS -include /usr/src/linux/include/linux/modversions.h  -c -o rawv6.o rawv6.c"
- *  c-file-style: "Linux"
- * End:
- */

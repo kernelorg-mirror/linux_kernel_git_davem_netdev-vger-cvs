@@ -86,12 +86,6 @@ struct sk_buff
 	  	unsigned char 	*raw;
 	} mac;
 
-#if defined(CONFIG_IPV6) || defined (CONFIG_IPV6_MODULE)
-	/*
-	 *	Generic "neighbour" information
-	 */
-	struct neighbour *nexthop;
-#endif		
 	struct  dst_entry *dst;
 	char    	cb[32];
 

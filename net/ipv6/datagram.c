@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: datagram.c,v 1.6 1997-02-28 10:49:19 davem Exp $
+ *	$Id: datagram.c,v 1.7 1997-03-14 07:55:25 davem Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -23,7 +23,6 @@
 
 #include <net/ipv6.h>
 #include <net/ndisc.h>
-#include <net/ipv6_route.h>
 #include <net/addrconf.h>
 #include <net/transp_v6.h>
 
@@ -61,7 +60,6 @@ int datagram_send_ctl(struct msghdr *msg, struct device **src_dev,
 		      struct in6_addr **src_addr, struct ipv6_options *opt, 
 		      int *hlimit)
 {
-	struct inet6_dev *in6_dev = NULL;
 	struct in6_pktinfo *src_info;
 	struct cmsghdr *cmsg;
 	struct ipv6_rt_hdr *rthdr;
@@ -90,14 +88,9 @@ int datagram_send_ctl(struct msghdr *msg, struct device **src_dev,
 			
 			if (src_info->ipi6_ifindex)
 			{
-				in6_dev = ipv6_dev_by_index(src_info->ipi6_ifindex);
-				if (in6_dev == NULL)
-				{
-					err = -ENODEV;
-					goto exit_f;
-				}
-
-				*src_dev = in6_dev->dev;
+				int index;
+				index = src_info->ipi6_ifindex;
+				*src_dev = dev_get_by_index(index);
 			}
 			
 			if (!ipv6_addr_any(&src_info->ipi6_addr))
@@ -106,7 +99,7 @@ int datagram_send_ctl(struct msghdr *msg, struct device **src_dev,
 
 				ifp = ipv6_chk_addr(&src_info->ipi6_addr);
 
-				if ( ifp == NULL)
+				if (ifp == NULL)
 				{
 					err = -EINVAL;
 					goto exit_f;
@@ -160,7 +153,7 @@ int datagram_send_ctl(struct msghdr *msg, struct device **src_dev,
 			break;
 			
 		case IPV6_HOPLIMIT:
-			
+
 			len = cmsg->cmsg_len;
 			len -= sizeof(struct cmsghdr);
 			
@@ -172,7 +165,7 @@ int datagram_send_ctl(struct msghdr *msg, struct device **src_dev,
 
 			*hlimit = *((int *) cmsg->cmsg_data);
 			break;
-			
+
 		default:
 			printk(KERN_DEBUG "invalid cmsg type: %d\n",
 			       cmsg->cmsg_type);
