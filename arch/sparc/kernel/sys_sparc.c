@@ -1,4 +1,4 @@
-/* $Id: sys_sparc.c,v 1.29 1996-12-16 04:59:15 davem Exp $
+/* $Id: sys_sparc.c,v 1.30 1996-12-18 07:36:35 tridge Exp $
  * linux/arch/sparc/kernel/sys_sparc.c
  *
  * This file contains various random system calls that
@@ -9,6 +9,7 @@
 #include <linux/errno.h>
 #include <linux/types.h>
 #include <linux/sched.h>
+#include <linux/config.h>
 #include <linux/fs.h>
 #include <linux/mm.h>
 #include <linux/sem.h>
@@ -230,3 +231,11 @@ sparc_sigaction (int signum, const struct sigaction *action, struct sigaction *o
 	return sys_sigaction (-signum, action, oldaction);
     }
 }
+
+#ifndef CONFIG_AP1000
+/* only AP+ systems have sys_aplib */
+asmlinkage int sys_aplib(void)
+{
+	return -ENOSYS;
+}
+#endif
