@@ -4,9 +4,6 @@
 
 #include <linux/config.h>
 
-#ifdef CONFIG_APUS
-#include <asm-m68k/serial.h>
-#else
 #ifdef CONFIG_GEMINI
 #include <asm/gemini_serial.h>
 #else
@@ -141,4 +138,3 @@
 
 #endif /* CONFIG_PMAC */
 #endif /* CONFIG_GEMINI */
-#endif /* CONFIG_APUS */

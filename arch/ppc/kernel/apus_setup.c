@@ -786,6 +786,42 @@ apus_do_IRQ(struct pt_regs *regs,
 	}
 }
 
+__apus
+static void apus_save_flags(unsigned long* flags)
+{
+	unsigned short __f;
+	APUS_READ(APUS_IPL_EMU, __f);
+	return ((~__f) & IPLEMU_IPLMASK) << 8;
+}
+
+__apus
+static void apus_restore_flags(unsigned long flags)
+{
+	APUS_WRITE(APUS_IPL_EMU, IPLEMU_SETRESET | IPLEMU_DISABLEINT);
+	APUS_WRITE(APUS_IPL_EMU, IPLEMU_IPLMASK);
+	APUS_WRITE(APUS_IPL_EMU, IPLEMU_SETRESET
+                   | (~(flags >> 8) & IPLEMU_IPLMASK));
+	APUS_WRITE(APUS_IPL_EMU, IPLEMU_DISABLEINT);
+}
+
+__apus
+static void apus_sti(void)
+{
+	APUS_WRITE(APUS_IPL_EMU, IPLEMU_SETRESET | IPLEMU_DISABLEINT);
+	APUS_WRITE(APUS_IPL_EMU, IPLEMU_IPLMASK);
+	APUS_WRITE(APUS_IPL_EMU, IPLEMU_SETRESET | IPLEMU_IPLMASK);
+	APUS_WRITE(APUS_IPL_EMU, IPLEMU_DISABLEINT);
+}
+
+__apus
+static void apus_cli(void)
+{
+	APUS_WRITE(APUS_IPL_EMU, IPLEMU_SETRESET | IPLEMU_DISABLEINT);
+	APUS_WRITE(APUS_IPL_EMU, IPLEMU_IPLMASK);
+	APUS_WRITE(APUS_IPL_EMU, IPLEMU_SETRESET);
+	APUS_WRITE(APUS_IPL_EMU, IPLEMU_DISABLEINT);
+}
+
 /****************************************************** keyboard */
 __apus
 static int apus_kbd_setkeycode(unsigned int scancode, unsigned int keycode)
@@ -854,6 +890,11 @@ void apus_init_IRQ(void)
 	for (i = 0; i < NR_IRQS; i++)
 		irq_desc[i].ctl = &amiga_irq_ctl;
 	m68k_init_IRQ ();
+
+	int_control.int_sti = apus_sti;
+	int_control.int_cli = apus_cli;
+	int_control.int_save_flags = apus_save_flags;
+	int_control.int_restore_flags = apus_restore_flags;
 }
 
 __init
