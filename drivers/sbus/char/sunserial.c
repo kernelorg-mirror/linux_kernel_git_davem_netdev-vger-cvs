@@ -408,12 +408,14 @@ static _INLINE_ void receive_chars(struct sun_serial *info, struct pt_regs *regs
 			batten_down_hatches();
 			rs_recv_clear(info->zs_channel);
 			return;
+#if 0
 		} else if (ch == 1) {
 			show_state();
 			return;
 		} else if (ch == 2) {
 			show_buffers();
 			return;
+#endif
 		}
 		/* It is a 'keyboard interrupt' ;-) */
 		wake_up(&keypress_wait);
