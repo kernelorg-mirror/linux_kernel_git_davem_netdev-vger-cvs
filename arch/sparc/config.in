@@ -7,7 +7,7 @@ mainmenu_name "Kernel configuration of Linux for SparcStations"
 mainmenu_option next_comment
 comment 'General setup'
 
-bool 'Suppoer for SBUS based devices' CONFIG_SBUS
+bool 'Support for SBUS based devices' CONFIG_SBUS
 bool 'Networking support' CONFIG_NET
 bool 'System V IPC' CONFIG_SYSVIPC
 tristate 'Kernel support for ELF binaries' CONFIG_BINFMT_ELF
