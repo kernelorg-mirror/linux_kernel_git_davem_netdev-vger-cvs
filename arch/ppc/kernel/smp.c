@@ -1,5 +1,5 @@
 /*
- * $Id: smp.c,v 1.30 1998/08/20 23:57:16 cort Exp $
+ * $Id: smp.c,v 1.31 1998/08/30 18:42:21 cort Exp $
  *
  * Smp support for ppc.
  *
@@ -250,7 +250,7 @@ __initfunc(void smp_boot_cpus(void))
 #if 0 /* this sync's the decr's, but we don't want this now -- Cort */
 		set_dec(decrementer_count);
 #endif
-		/* interrupt secondary to start decr's again */
+		/* interrupt secondary to start decr's on both cpus */
 		smp_message_pass(1,0xf0f0, 0, 0);
 		/* interrupt secondary to begin executing code */
 		/**(volatile unsigned long *)(0xf80000c0) = 0L;

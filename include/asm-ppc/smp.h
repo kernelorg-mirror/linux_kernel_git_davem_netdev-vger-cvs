@@ -62,12 +62,6 @@ extern void smp_message_pass(int target, int msg, unsigned long data, int wait);
 #endif /* __ASSEMBLY__ */
 
 #else /* !(__SMP__) */
-#ifndef __ASSEMBLY__
-extern __inline__ int cpu_logical_map(int cpu)
-{
-	return cpu;
-}
-#endif
 
 #endif /* !(__SMP__) */
 
