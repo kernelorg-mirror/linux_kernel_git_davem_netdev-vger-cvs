@@ -1,5 +1,5 @@
 /*
- * $Id: irq.c,v 1.87 1998/11/15 19:58:44 cort Exp $
+ * $Id: irq.c,v 1.88 1998/11/15 20:21:10 cort Exp $
  *
  *  arch/ppc/kernel/irq.c
  *
@@ -802,9 +802,13 @@ apus_out:
 	}
 
 	if (irq < 0) {
-		printk(KERN_DEBUG "Bogus interrupt %d from PC = %lx\n",
-		       irq, regs->nip);
-		spurious_interrupts++;
+		/* we get here with Gatwick but the 'bogus' isn't correct in that case -- Cort */
+		if ( irq != second_irq )
+		{
+			printk(KERN_DEBUG "Bogus interrupt %d from PC = %lx\n",
+			       irq, regs->nip);
+			spurious_interrupts++;
+		}
 		goto out;
 	}					
 	
