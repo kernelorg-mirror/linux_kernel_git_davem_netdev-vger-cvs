@@ -145,7 +145,7 @@ static void qe_init_rings(struct sunqe *qep, int from_irq)
 	for(i = 0; i < RX_RING_SIZE; i++) {
 		struct sk_buff *skb;
 
-		skb = qe_alloc_skb(RX_BUF_ALLOC_SIZE, gfp_flags);
+		skb = qe_alloc_skb(RX_BUF_ALLOC_SIZE, gfp_flags | GFP_DMA);
 		if(!skb)
 			continue;
 
@@ -503,7 +503,7 @@ static inline void qe_rx(struct sunqe *qep)
 		skb = qep->rx_skbs[elem];
 #ifdef NEED_DMA_SYNCHRONIZATION
 #ifdef __sparc_v9__
-		if (((unsigned long) skb->data) >= MAX_DMA_ADDRESS) {
+		if ((unsigned long) (skb->data + skb->len) >= MAX_DMA_ADDRESS) {
 			printk("sunqe: Bogus DMA buffer address "
 			       "[%016lx]\n", ((unsigned long) skb->data));
 			panic("DMA address too large, tell DaveM");
@@ -516,7 +516,7 @@ static inline void qe_rx(struct sunqe *qep)
 			struct sk_buff *new_skb;
 
 			/* Now refill the entry, if we can. */
-			new_skb = qe_alloc_skb(RX_BUF_ALLOC_SIZE, GFP_ATOMIC);
+			new_skb = qe_alloc_skb(RX_BUF_ALLOC_SIZE, (GFP_DMA|GFP_ATOMIC));
 			if(!new_skb) {
 				drops++;
 				goto drop_it;
@@ -744,19 +744,21 @@ static int qe_start_xmit(struct sk_buff *skb, struct device *dev)
 	if(!TX_BUFFS_AVAIL(qep))
 		return 1;
 
-	len = skb->len;
-	entry = qep->tx_new;
 #ifdef NEED_DMA_SYNCHRONIZATION
 #ifdef __sparc_v9__
-	if (((unsigned long) skb->data) >= MAX_DMA_ADDRESS) {
-		printk("sunqe: Bogus DMA buffer address "
-		       "[%016lx]\n", ((unsigned long) skb->data));
-		panic("DMA address too large, tell DaveM");
+	if ((unsigned long) (skb->data + skb->len) >= MAX_DMA_ADDRESS) {
+		struct sk_buff *new_skb = skb_copy(skb, GFP_DMA | GFP_ATOMIC);
+		if(!new_skb)
+			return 1;
+		dev_kfree_skb(skb);
+		skb = new_skb;
 	}
 #endif
 	mmu_sync_dma(((u32)((unsigned long)skb->data)),
 		     skb->len, qep->qe_sbusdev->my_bus);
 #endif
+	len = skb->len;
+	entry = qep->tx_new;
 
 	/* Avoid a race... */
 	qep->qe_block->qe_txd[entry].tx_flags = TXD_UPDATE;

@@ -654,6 +654,10 @@ __initfunc(int detect_one_esp
 	esp->edev = esp_dev;
 	esp->esp_id = id;
 
+#ifdef __sparc_v9__
+	esp_host->unchecked_isa_dma = 1;
+#endif
+
 	/* Put into the chain of esp chips detected */
 	if(espchain) {
 		elink = espchain;
