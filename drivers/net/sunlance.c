@@ -1061,8 +1061,12 @@ int sparc_lance_probe (struct device *dev)
 	struct linux_sbus *bus;
 	struct linux_sbus_device *sdev = 0;
 	struct Linux_SBus_DMA *ledma = 0;
+	static int called = 0;
 	int cards = 0, v;
     
+	if(called)
+		return ENODEV;
+	called++;
 	for_each_sbus (bus) {
 		for_each_sbusdev (sdev, bus) {
 			if (cards) dev = NULL;

@@ -1,4 +1,4 @@
-# $Id: config.in,v 1.21 1996-10-02 21:30:58 davem Exp $
+# $Id: config.in,v 1.22 1996-10-21 10:47:58 davem Exp $
 # For a description of the syntax of this configuration file,
 # see the Configure script.
 #
@@ -122,6 +122,7 @@ if [ "$CONFIG_NET" = "y" ]; then
 		  bool ' Six bit SLIP encapsulation' CONFIG_SLIP_MODE_SLIP6
 		fi
 		bool 'Sun LANCE support' CONFIG_SUNLANCE
+		bool 'Sun Happy Meal 10/100baseT support' CONFIG_HAPPYMEAL
 	fi
 	endmenu
 fi
