@@ -1,4 +1,4 @@
-/* $Id: sparc-stub.c,v 1.12 1996-03-20 02:23:54 miguel Exp $
+/* $Id: sparc-stub.c,v 1.13 1996-03-21 02:51:23 davem Exp $
  * sparc-stub.c:  KGDB support for the Linux kernel.
  *
  * Modifications to run under Linux
@@ -161,6 +161,10 @@ unsigned long get_sun4csegmap(unsigned long addr)
 			     "=r" (entry) :
 			     "r" (addr), "i" (ASI_SEGMAP));
 	return entry;
+}
+
+static void invalidate_all_nop(void)
+{
 }
 
 /* Place where we save old trap entries for restoration */
@@ -364,6 +368,8 @@ set_debug_traps(void)
 {
 	struct hard_trap_info *ht;
 	unsigned char c;
+
+	invalidate_all = invalidate_all_nop;
 
 	/* Initialize our copy of the Linux Sparc trap table */
 	eh_init();
@@ -644,10 +650,8 @@ handle_exception (unsigned long *registers)
 			if((sparc_cpu_model==sun4 || sparc_cpu_model==sun4c) &&
 			   (sun4c_vacinfo.num_bytes && sun4c_vacinfo.on))
 				sun4c_flush_context();
-			/* XXX SRMMU and on-chip v8 instruction cache
-			 * XXX flushing goes here!
-			 */
-			invalidate_all ();
+			else
+				invalidate_all ();
 			return;
 
 			/* kill the program */
