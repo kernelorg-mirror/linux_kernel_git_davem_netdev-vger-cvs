@@ -1,6 +1,8 @@
 #ifndef _SPARC_BITOPS_H
 #define _SPARC_BITOPS_H
 
+#include <asm/system.h>
+
 /*
  * Copyright 1995, David S. Miller (davem@caip.rutgers.edu).
  */
@@ -17,88 +19,70 @@
  * for sun4m (ie. SMP) no doubt.
  */
 
-extern __inline__ unsigned int set_bit(unsigned int nr, void *addr)
+extern __inline__ unsigned int set_bit(unsigned int nr, void *vaddr)
 {
-  register unsigned long retval;
+        int retval;
+        unsigned char *addr = (unsigned char *)vaddr;
+	unsigned char mask;
+        unsigned long flags;
 
-  while(nr&(~7)) { nr-=8; addr=(void *) (((unsigned char *) addr)+1); };
-  __asm__ __volatile__("or %%g0, 0x1, %%g3\n\t"     /* produce the mask */
-		       "sll %%g3, %2, %%g3\n\t"
-		       "rd %%psr, %%g5\n\t"         /* read the psr */
-		       "wr %%g5, 0x20, %%psr\n\t"   /* traps disabled */
-		       "ldub [%1], %%g2\n\t"        /* critical section */
-		       "and %%g3, %%g2, %0\n\t"
-		       "or  %%g3, %%g2, %%g2\n\t"
-		       "stb  %%g2, [%1]\n\t"
-		       "wr %%g5, 0x0, %%psr\n\t" :  /* re-enable traps */
-                       "=r" (retval), "=r" (addr) :
-                       "1" (addr), "r" (nr) :
-		       "g2", "g3", "g5");
-
-  return retval; /* confuse gcc :-) */
+        addr += nr >> 3;
+        mask = 1 << (nr & 0x7);
+	save_flags(flags);
+	cli();
+        retval = (mask & *addr) != 0;
+        *addr |= mask;
+	restore_flags(flags);
+        return retval;
 
 }
 
-extern __inline__ unsigned int clear_bit(unsigned int nr, void *addr)
+extern __inline__ unsigned int clear_bit(unsigned int nr, void *vaddr)
 {
-  register unsigned long retval;
+        int retval;
+        unsigned char *addr = (unsigned char *)vaddr;
+	unsigned char mask;
+        unsigned long flags;
 
-  while(nr&(~7)) { nr-=8; addr=(void *) (((unsigned char *) addr)+1); };
-  __asm__ __volatile__("or %%g0, 0x1, %%g3\n\t"
-		       "sll %%g3, %2, %%g3\n\t"
-		       "rd %%psr, %%g5\n\t"
-		       "wr %%g5, 0x20, %%psr\n\t"   /* disable traps */
-                       "ldub [%1], %2\n\t"
-		       "and %%g2, %%g3, %0\n\t"     /* get old bit */
-		       "andn %%g2, %%g3, %%g2\n\t"  /* set new val */
-		       "stb  %%g2, [%1]\n\t"
-		       "wr %%g5, 0x0, %%psr\n\t" :  /* enable traps */
-		       "=r" (retval), "=r" (addr) :
-		       "1" (addr), "r" (nr) :
-		       "g2", "g3", "g5");
-
-  return retval; /* confuse gcc ;-) */
+        addr += nr >> 3;
+        mask = 1 << (nr & 0x7);
+	save_flags(flags);
+	cli();
+        retval = (mask & *addr) != 0;
+        *addr &= ~mask;
+	restore_flags(flags);
+        return retval;
 
 }
 
-extern __inline__ unsigned int change_bit(unsigned int nr, void *addr)
+extern __inline__ unsigned int change_bit(unsigned int nr, void *vaddr)
 {
-  register unsigned long retval;
+        int retval;
+        unsigned char *addr = (unsigned char *)vaddr;
+	unsigned char mask;
+        unsigned long flags;
 
-  while(nr&(~7)) { nr-=8; addr=(void *) (((unsigned char *) addr)+1); };
-  __asm__ __volatile__("or %%g0, 0x1, %%g3\n\t"
-		       "sll %%g3, %2, %%g3\n\t"
-		       "rd %%psr, %%g5\n\t"
-		       "wr %%g5, 0x20, %%psr\n\t"   /* disable traps */
-                       "ldub [%1], %%g2\n\t"
-		       "and %%g3, %%g2, %0\n\t"     /* get old bit val */
-		       "xor %%g3, %%g2, %%g2\n\t"   /* set new val */
-		       "stb  %%g2, [%1]\n\t"
-		       "wr %%g5, 0x0, %%psr\n\t" :  /* enable traps */
-		       "=r" (retval), "=r" (addr) :
-		       "1" (addr), "r" (nr) :
-		       "g2", "g3", "g5");
-
-  return retval; /* confuse gcc ;-) */
+        addr += nr >> 3;
+        mask = 1 << (nr & 0x7);
+	save_flags(flags);
+	cli();
+        retval = (mask & *addr) != 0;
+        *addr ^= mask;
+	restore_flags(flags);
+        return retval;
 
 }
 
 /* The following routine need not be atomic. */
 
-extern __inline__ unsigned int test_bit(int nr, void *addr)
+extern __inline__ unsigned int test_bit(int nr, void *vaddr)
 {
-  register unsigned long retval;
+        unsigned char mask;
+        unsigned char *addr = (unsigned char *)vaddr;
 
-  while(nr&(~7)) { nr-=8; addr=(void *) (((unsigned char *) addr)+1); };
-  __asm__ __volatile__("ldub [%1], %%g2\n\t"
-		       "or %%g0, 0x1, %0\n\t"
-		       "sll %0, %3, %0\n\t"
-		       "and %0, %%g2, %0\n\t" :
-		       "=r" (retval), "=r" (addr) :
-		       "1" (addr), "r" (nr) :
-		       "g2");
-
-  return retval; /* confuse gcc :> */
+        addr += nr >> 3;
+        mask = 1 << (nr & 0x7);
+        return ((mask & *addr) != 0);
 
 }
 
