@@ -226,6 +226,7 @@ struct open_request;
 struct or_calltable {
 	void (*rtx_syn_ack)	(struct sock *sk, struct open_request *req);
 	void (*destructor)	(struct open_request *req);
+	void (*send_reset)	(struct sk_buff *skb);
 };
 
 struct tcp_v4_open_req {
@@ -306,11 +307,6 @@ struct tcp_func {
 							 struct open_request *req,
 							 struct dst_entry *dst);
 	
-#if 0
-	__u32			(*init_sequence)	(struct sock *sk,
-							 struct sk_buff *skb);
-#endif
-
 	struct sock *		(*get_sock)		(struct sk_buff *skb,
 							 struct tcphdr *th);
 
@@ -329,13 +325,6 @@ struct tcp_func {
 
 	void			(*addr2sockaddr)	(struct sock *sk,
 							 struct sockaddr *);
-
-	struct open_request *   (*search_open_req)	(struct tcp_opt *,
-							 struct sk_buff *,
-							 struct open_request **);
-
-	struct sock *		(*cookie_check)		(struct sock *, struct sk_buff *,
-							 void *);
 
 	int sockaddr_len;
 };
@@ -483,8 +472,7 @@ extern void tcp_delack_timer(unsigned long);
 extern void tcp_probe_timer(unsigned long);
 
 extern struct sock *tcp_check_req(struct sock *sk, struct sk_buff *skb, 
-				  void *);
-
+				  struct open_request *req);
 
 /*
  *	TCP slow timer

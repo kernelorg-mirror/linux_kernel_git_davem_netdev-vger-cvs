@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_input.c,v 1.57 1997-09-14 08:28:50 davem Exp $
+ * Version:	$Id: tcp_input.c,v 1.58 1997-09-15 15:02:00 freitag Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -1449,110 +1449,65 @@ int tcp_rcv_established(struct sock *sk, struct sk_buff *skb,
 
 /* Shared between IPv4 and IPv6 now. */
 struct sock *
-tcp_check_req(struct sock *sk, struct sk_buff *skb, void *opt)
+tcp_check_req(struct sock *sk, struct sk_buff *skb, struct open_request *req)
 {
 	struct tcp_opt *tp = &(sk->tp_pinfo.af_tcp);
-	struct open_request *dummy, *req; 
 
 	/*	assumption: the socket is not in use.
 	 *	as we checked the user count on tcp_rcv and we're
 	 *	running from a soft interrupt.
 	 */
-#ifdef NO_ANK_FIX
-	/* Who did it? You broke IPv6 hosts!
 
-	   af_specific calls should not be used in receive path,
-	   where demultiplexing is made not by socket family,
-	   but by protocol of incoming skb.
+	if (req->sk) {
+		/*	socket already created but not
+		 *	yet accepted()...
+		 */
+		sk = req->sk;
+	} else {
+		u32 flg;
 
-	   Particularly, search_open_req SHOULD NOT be in af_specific
-	   at all. Another bug is reset processing below (fixed).
-
-	   I put temorary patch making IPv6 sockets operational in
-	   the first approxination, but it would be better to
-	   return some parts of tcp to their native state.
-	   Now it contains more inter-references between IPv6 and IPv4,
-	   than in Pedro's variant. --ANK
-	 */
-
-	req = tp->af_specific->search_open_req(tp, (void *)skb->nh.raw, skb->h.th, 
-					       &dummy); 
-#else
-	req = tp->af_specific->search_open_req(tp, skb, &dummy); 
-#endif
-	if (req) {
-		if (req->sk) {
-			/*	socket already created but not
-			 *	yet accepted()...
-			 */
-			sk = req->sk;
-		} else {
-			u32 flg; 
-
-			/* Check for syn retransmission */
-			flg = *(((u32 *)skb->h.th) + 3);
-
-			flg &= __constant_htonl(0x00170000); 
-			if ((flg == __constant_htonl(0x00020000)) &&
-			    (!after(skb->seq, req->rcv_isn))) {
+		/* Check for syn retransmission */
+		flg = *(((u32 *)skb->h.th) + 3);
+		
+		flg &= __constant_htonl(0x00170000);
+		/* Only SYN set? */
+		if (flg == __constant_htonl(0x00020000)) {
+			if (!after(skb->seq, req->rcv_isn)) {
 				/*	retransmited syn.
 				 */
 				req->class->rtx_syn_ack(sk, req); 
 				return NULL;
+			} else {
+				return sk; /* New SYN */
 			}
-		      
-#ifdef NO_ANK_FIX
-/* IPv6/v4 clash again!
-
-   About af_specific->send_reset. It is me who introduced
-   it in 2.1.15. Pedro fixed it, but forgot to delete this
-   wrong element from af_specific.
-
-   One more alert: Where is the check for ACK flag? --ANK
- */
-			/* In theory the packet could be for a cookie, but
-			 * TIME_WAIT should guard us against this. 
-			 * XXX: Nevertheless check for cookies?
-			 */ 
-			if (skb->ack_seq != req->snt_isn+1) {
-				tp->af_specific->send_reset(skb);
-				return NULL;
-			}
-#endif
-
-			sk = tp->af_specific->syn_recv_sock(sk, skb, req, NULL);
-			tcp_dec_slow_timer(TCP_SLT_SYNACK);
-			if (sk == NULL)
-				return NULL;
-
-			req->expires = 0UL;
-			req->sk = sk;
 		}
-	} 
-#ifdef CONFIG_SYNCOOKIES
-	else {
-		sk = tp->af_specific->cookie_check(sk, skb, opt); 
+
+		/* We know it's an ACK here */
+		/* In theory the packet could be for a cookie, but
+		 * TIME_WAIT should guard us against this. 
+		 * XXX: Nevertheless check for cookies?
+		 * This sequence number check is done again later,
+		 * but we do it here to prevent syn flood attackers
+		 * from creating big SYN_RECV sockets.
+		 */ 
+		if (!between(skb->ack_seq, req->snt_isn, req->snt_isn+1) ||
+		    !between(skb->seq, req->rcv_isn, 
+			     req->rcv_isn+1+req->rcv_wnd)) {
+			req->class->send_reset(skb);
+			return NULL;
+		}
+	
+		sk = tp->af_specific->syn_recv_sock(sk, skb, req, NULL);
+		tcp_dec_slow_timer(TCP_SLT_SYNACK);
 		if (sk == NULL)
-			return NULL; 
+			return NULL;
+		
+		req->expires = 0UL;
+		req->sk = sk;
 	}
-#endif
 	skb_orphan(skb); 
 	skb_set_owner_r(skb, sk);
 	return sk; 
-}
-
-
-static void tcp_rst_req(struct tcp_opt *tp, struct sk_buff *skb)
-{
-	struct open_request *req, *prev;
-
-	req = tp->af_specific->search_open_req(tp,skb,&prev);
-	if (!req)
-		return;
-	/* Sequence number check required by RFC793 */
-	if (before(skb->seq, req->snt_isn) || after(skb->seq, req->snt_isn+1))
-		return;
-	tcp_synq_unlink(tp, req, prev);
 }
 
 /*
@@ -1570,11 +1525,6 @@ int tcp_rcv_state_process(struct sock *sk, struct sk_buff *skb,
 	/* state == CLOSED, hash lookup always fails, so no worries. -DaveM */
 	switch (sk->state) {
 	case TCP_LISTEN:
-		if (th->rst) {
-			tcp_rst_req(tp, skb);  
-			goto discard;
-		}
-
 		/* These use the socket TOS.. 
 		 * might want to be the received TOS 
 		 */

@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: tcp_ipv6.c,v 1.38 1997-09-14 08:32:22 davem Exp $
+ *	$Id: tcp_ipv6.c,v 1.39 1997-09-15 15:02:12 freitag Exp $
  *
  *	Based on: 
  *	linux/net/ipv4/tcp.c
@@ -46,12 +46,7 @@ extern int sysctl_tcp_sack;
 extern int sysctl_tcp_timestamps;
 extern int sysctl_tcp_window_scaling;
 
-static void	tcp_v6_send_reset(struct in6_addr *saddr,
-				  struct in6_addr *daddr,
-				  struct tcphdr *th, struct proto *prot,
-				  struct ipv6_options *opt,
-				  struct device *dev, int pri, int hop_limit);
-
+static void	tcp_v6_send_reset(struct sk_buff *skb);
 static void	tcp_v6_send_check(struct sock *sk, struct tcphdr *th, int len, 
 				  struct sk_buff *skb);
 
@@ -692,7 +687,8 @@ static void tcp_v6_or_free(struct open_request *req)
 
 static struct or_calltable or_ipv6 = {
 	tcp_v6_send_synack,
-	tcp_v6_or_free
+	tcp_v6_or_free,
+	tcp_v6_send_reset
 };
 
 /* FIXME: this is substantially similar to the ipv4 code.
@@ -957,13 +953,10 @@ static struct sock * tcp_v6_syn_recv_sock(struct sock *sk, struct sk_buff *skb,
 	return newsk;
 }
 
-static void tcp_v6_send_reset(struct in6_addr *saddr, struct in6_addr *daddr, 
-			      struct tcphdr *th, struct proto *prot, 
-			      struct ipv6_options *opt,
-			      struct device *dev, int pri, int hop_limit)
+static void tcp_v6_send_reset(struct sk_buff *skb)
 {
+	struct tcphdr *th = skb->h.th, *t1; 
 	struct sk_buff *buff;
-	struct tcphdr *t1;
 	struct flowi fl;
 
 	if(th->rst)
@@ -978,7 +971,7 @@ static void tcp_v6_send_reset(struct in6_addr *saddr, struct in6_addr *daddr,
 	if (buff == NULL) 
 	  	return;
 
-	buff->dev = dev;
+	buff->dev = skb->dev;
 
 	tcp_v6_build_header(NULL, buff);
 
@@ -1005,14 +998,17 @@ static void tcp_v6_send_reset(struct in6_addr *saddr, struct in6_addr *daddr,
 	}
 
 	buff->csum = csum_partial((char *)t1, sizeof(*t1), 0);
-	
-	t1->check = csum_ipv6_magic(saddr, daddr, sizeof(*t1), IPPROTO_TCP,
+
+	fl.nl_u.ip6_u.daddr = &skb->nh.ipv6h->daddr;
+	fl.nl_u.ip6_u.saddr = &skb->nh.ipv6h->saddr;
+
+	t1->check = csum_ipv6_magic(fl.nl_u.ip6_u.saddr,
+				    fl.nl_u.ip6_u.daddr, 
+				    sizeof(*t1), IPPROTO_TCP,
 				    buff->csum);
 
 	fl.proto = IPPROTO_TCP;
-	fl.nl_u.ip6_u.daddr = daddr;
-	fl.nl_u.ip6_u.saddr = saddr;
-	fl.dev = dev;
+	fl.dev = skb->dev;
 	fl.uli_u.ports.dport = th->dest;
 	fl.uli_u.ports.sport = th->source;
 
@@ -1027,9 +1023,6 @@ static struct open_request *tcp_v6_search_req(struct tcp_opt *tp,
 	struct ipv6hdr *ip6h = skb->nh.ipv6h; 
 	struct open_request *req, *prev; 
 	__u16 rport = skb->h.th->source;
-
-	if (skb->protocol == __constant_htons(ETH_P_IP))
-		return ipv4_specific.search_open_req(tp, skb, prevp);
 
 	/*	assumption: the socket is not in use.
 	 *	as we checked the user count on tcp_rcv and we're
@@ -1046,6 +1039,22 @@ static struct open_request *tcp_v6_search_req(struct tcp_opt *tp,
 		prev = req; 
 	}
 	return NULL; 
+}
+
+static void tcp_v6_rst_req(struct sock *sk, struct sk_buff *skb)
+{
+	struct tcp_opt *tp = &sk->tp_pinfo.af_tcp;
+	struct open_request *req, *prev;
+
+	req = tcp_v6_search_req(tp,skb,&prev);
+	if (!req)
+		return;
+	/* Sequence number check required by RFC793 */
+	if (before(skb->seq, req->snt_isn) || after(skb->seq, req->snt_isn+1))
+		return;
+	tcp_synq_unlink(tp, req, prev);
+	req->class->destructor(req);
+	tcp_openreq_free(req); 
 }
 
 int tcp_v6_rcv(struct sk_buff *skb, struct device *dev,
@@ -1142,9 +1151,6 @@ int tcp_v6_rcv(struct sk_buff *skb, struct device *dev,
 
 	skb_set_owner_r(skb, sk);
 
-	/* I don't understand why lock_sock()/release_sock() is not  
-	 * called here. IPv4 does this. It looks like a bug to me. -AK
-	 */
 	if (sk->state == TCP_ESTABLISHED) {
 		if (tcp_rcv_established(sk, skb, th, len))
 			goto no_tcp_socket;
@@ -1152,11 +1158,27 @@ int tcp_v6_rcv(struct sk_buff *skb, struct device *dev,
 	}
 
 
-	if (sk->state == TCP_LISTEN && 
-	    ((u32 *)th)[3] & __constant_htonl(0x00120000)) {
-		sk = tcp_check_req(sk, skb, opt); 
-		if (sk == NULL)
-			goto discard_it;
+	if (sk->state == TCP_LISTEN) { 
+		__u32 flg = ((u32 *)th)[3]; 
+
+		/* Check for RST */
+		if (flg & __constant_htonl(0x00040000)) {
+			tcp_v6_rst_req(sk, skb); 
+		}
+		
+		/* Check SYN|ACK */
+		if (flg & __constant_htonl(0x00120000)) {
+			struct open_request *req, *prev;
+			struct tcp_opt *tp = &(sk->tp_pinfo.af_tcp);
+			
+			req = tcp_v6_search_req(tp, skb, &prev); 
+			if (req) {
+				sk = tcp_check_req(sk, skb, req); 
+			}
+			/* else do syncookies (add them here) */
+			if (sk == NULL)
+				goto discard_it;
+		}
 	}
 
 	if (tcp_rcv_state_process(sk, skb, th, opt, len) == 0)
@@ -1166,11 +1188,10 @@ no_tcp_socket:
 
 	/*
 	 *	No such TCB. If th->rst is 0 send a reset
-	 *	(checked in tcp_send_reset)
+	 *	(checked in tcp_v6_send_reset)
 	 */
 
-	tcp_v6_send_reset(daddr, saddr, th, &tcpv6_prot, opt, dev,
-			  skb->nh.ipv6h->priority, 255);
+	tcp_v6_send_reset(skb);
 
 discard_it:
 
@@ -1283,12 +1304,6 @@ static void v6_addr2sockaddr(struct sock *sk, struct sockaddr * uaddr)
 	sin6->sin6_port	= sk->dummy_th.dest;
 }
 
-static struct sock *cookie_v6_check(struct sock *sk, struct sk_buff *skb,
-				    void *opt)
-{
-	return sk;  /* dummy */
-}
-
 static struct tcp_func ipv6_specific = {
 	tcp_v6_build_header,
 	tcp_v6_xmit,
@@ -1300,8 +1315,6 @@ static struct tcp_func ipv6_specific = {
 	ipv6_setsockopt,
 	ipv6_getsockopt,
 	v6_addr2sockaddr,
-	tcp_v6_search_req,
-	/* not implemented yet: */ cookie_v6_check,
 	sizeof(struct sockaddr_in6)
 };
 
@@ -1320,8 +1333,6 @@ static struct tcp_func ipv6_mapped = {
 	ipv6_setsockopt,
 	ipv6_getsockopt,
 	v6_addr2sockaddr,
-	tcp_v6_search_req,
-	cookie_v6_check, /* not implemented yet. */
 	sizeof(struct sockaddr_in6)
 };
 

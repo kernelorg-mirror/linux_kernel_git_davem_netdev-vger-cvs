@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.64 1997-09-14 08:28:54 davem Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.65 1997-09-15 15:02:04 freitag Exp $
  *
  *		IPv4 specific functions
  *
@@ -1089,7 +1089,8 @@ int sysctl_tcp_syn_taildrop = 1;
 
 struct or_calltable or_ipv4 = {
 	tcp_v4_send_synack,
-	tcp_v4_or_free
+	tcp_v4_or_free,
+	tcp_v4_send_reset
 };
 
 #ifdef NEW_LISTEN
@@ -1100,6 +1101,10 @@ struct or_calltable or_ipv4 = {
 #define BACKLOGMAX(sk) ((sk)->max_ack_backlog)
 #endif
 
+/* FIXME: need to check for multicast syns here to satisfy RFC1122
+ * 4.2.3.10, p. 104: discard bcast/mcast SYN. I'm not sure if they're
+ * filtered out at the IP layer (I think not) 
+ */
 int tcp_v4_conn_request(struct sock *sk, struct sk_buff *skb, void *ptr, 
 						__u32 isn)
 {
@@ -1371,6 +1376,56 @@ exit:
 	return NULL;
 }
 
+static void tcp_v4_rst_req(struct sock *sk, struct sk_buff *skb)
+{
+	struct tcp_opt *tp = &sk->tp_pinfo.af_tcp;
+	struct open_request *req, *prev;
+
+	req = tcp_v4_search_req(tp,skb,&prev);
+	if (!req)
+		return;
+	/* Sequence number check required by RFC793 */
+	if (before(skb->seq, req->snt_isn) || after(skb->seq, req->snt_isn+1))
+		return;
+	tcp_synq_unlink(tp, req, prev);
+	req->class->destructor(req);
+	tcp_openreq_free(req); 
+}
+
+/* Check for embryonic sockets (open_requests) We check packets with
+ * only the SYN bit set against the open_request queue too: This
+ * increases connection latency a bit, but is required to detect
+ * retransmitted SYNs.  
+ */
+static struct sock *tcp_v4_hnd_req(struct sock *sk,struct sk_buff *skb)
+{
+	u32 flg = ((u32 *)skb->h.th)[3]; 
+
+	/* Check for RST */
+	if (flg & __constant_htonl(0x00040000)) {
+		tcp_v4_rst_req(sk, skb);
+		return NULL;
+	}
+
+	/* Check for SYN|ACK */
+	if (flg & __constant_htonl(0x00120000)) {
+		struct open_request *req, *dummy; 
+		struct tcp_opt *tp = &(sk->tp_pinfo.af_tcp);
+
+		/* Find possible connection requests. */
+		req = tcp_v4_search_req(tp, skb, &dummy); 
+		if (req) {
+			sk = tcp_check_req(sk, skb, req);
+		}
+#ifdef CONFIG_SYN_COOKIES
+		 else {
+			sk = cookie_v4_check(sk, skb, &(IPCB(skb)->opt));
+		 }
+#endif
+	}
+	return sk; 
+}
+
 int tcp_v4_do_rcv(struct sock *sk, struct sk_buff *skb)
 {
 	skb_set_owner_r(skb, sk);
@@ -1378,51 +1433,36 @@ int tcp_v4_do_rcv(struct sock *sk, struct sk_buff *skb)
 	/*
 	 *	socket locking is here for SMP purposes as backlog rcv
 	 *	is currently called with bh processing disabled.
+	 *
+	 * Took out the socket locking, because the release_sock at the end
+	 * gets miscompiled on 2.7.2.1/x86. Hopefully gcc 2.8/egcs will
+	 * fix this when this gets multithreaded. -AK
 	 */
-	lock_sock(sk); 
-	
+	/* lock_sock(sk); */
+
 	if (sk->state == TCP_ESTABLISHED) { /* Fast path */
 		if (tcp_rcv_established(sk, skb, skb->h.th, skb->len))
 			goto reset;
 	} else {
-		/* Check for embryonic sockets (open_requests)
-		 * We check packets with only the SYN bit set
-		 * against the open_request queue too: This
-		 * increases connection latency a bit, but is
-		 * required to detect retransmitted SYNs.  
-		 */
-		/* FIXME: need to check for multicast syns
-		 * here to satisfy RFC1122 4.2.3.10, p. 104:
-		 * discard bcast/mcast SYN. I'm not sure if
-		 * they're filtered out at the IP layer (I
-		 * think not) 
-		 */
-		if (sk->state == TCP_LISTEN && 
-		    ((u32 *)skb->h.th)[3] & __constant_htonl(0x00120000)) {
-			struct sock *nsk;
-			
-			/* Find possible connection requests. */
-			nsk = tcp_check_req(sk, skb, &(IPCB(skb)->opt));
-			if (nsk == NULL)
-				goto discard;
-			
-			release_sock(sk);
-			lock_sock(nsk); 
-			sk = nsk; 
+		if (sk->state == TCP_LISTEN) {  
+		  	sk = tcp_v4_hnd_req(sk, skb);
+			if (!sk) 
+			 	goto discard;
+			/* no socket locking. see above. */
 		}
 
 		if (tcp_rcv_state_process(sk, skb, skb->h.th, 
 					  &(IPCB(skb)->opt), skb->len))
 			goto reset;
 	}
-	release_sock(sk); 
+	/* release_sock(sk); */
 	return 0;
 
 reset:
 	tcp_v4_send_reset(skb);
 discard:
+	/* release_sock(sk); */ /* Grrr - gcc miscompiles this on x86 */
 	kfree_skb(skb, FREE_READ); 
-	release_sock(sk);
 	return 0;
 }
 
@@ -1559,12 +1599,6 @@ struct tcp_func ipv4_specific = {
 	ip_setsockopt,
 	ip_getsockopt,
 	v4_addr2sockaddr,
-	tcp_v4_search_req,
-#ifdef CONFIG_SYNCOOKIES
-	cookie_v4_check,
-#else
-	NULL,
-#endif
 	sizeof(struct sockaddr_in)
 };
 
