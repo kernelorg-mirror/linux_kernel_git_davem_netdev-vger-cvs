@@ -447,7 +447,7 @@ C_LABEL(sunos_sys_table):
 	.long C_LABEL(sunos_nosys)
 	.long C_LABEL(sunos_nosys)		/* quotactl -- 165 */
 	.long C_LABEL(sunos_nosys)		/* exportfs */
-	.long C_LABEL(sys_mount)
+	.long C_LABEL(sunos_mount)
 	.long C_LABEL(sys_ustat)
 	.long C_LABEL(sunos_nosys)		/* semsys */
 	.long C_LABEL(sunos_nosys)		/* msgsys -- 170 */
