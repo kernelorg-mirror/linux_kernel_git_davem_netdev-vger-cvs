@@ -98,13 +98,6 @@ C_LABEL(cputypvar):
 C_LABEL(cputypvar_sun4m):
 	.asciz "compatible"
 
-/* This holds the prom-interface-version number for v0, v2, or v3. */
-
-	.align 4
-	.globl 	C_LABEL(prom_iface_vers)
-C_LABEL(prom_iface_vers):	
-	.skip 4
-
 /* WARNING: evil messages follow */
 
 	.align 4
@@ -119,27 +112,6 @@ sun4d_notsup:
 
 sun4e_notsup:
         .asciz  "Sparc-Linux sun4e support does not exist\n\n"
-	.align 4
-
-/* nice little boot message */
-
-		.align 4
-boot_msg:	
-	.ascii "Booting Sparc-Linux V0.00PRE-ALPHA Compiled by:	"
-	.ascii LINUX_COMPILE_BY
-	.ascii "@"
-	.ascii LINUX_COMPILE_HOST
-	.asciz "\r\n"
-	.word  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
-	.word  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
-	.align 4
-
-pstring1:
-	.asciz "Prom Magic Cookie 0x%x  \n"
-	.align 4
-
-pstring2:
-	.asciz "Interface Version v%d\n"
 	.align 4
 
 /* Ok, things start to get interesting. We get linked such that 'start'
@@ -810,9 +782,7 @@ execute_in_high_mem:
 		st	%o1, [%g1 + %lo( C_LABEL(linux_dbvec) )]
 
 		ld	[%o0 + 0x4], %o3
-		and	%o3, 0x3, %o5			! store the version
-		sethi	%hi(C_LABEL(prom_iface_vers) ), %g1
-		st	%o5, [%g1 + %lo( C_LABEL(prom_iface_vers) )]
+		and	%o3, 0x3, %o5			! get the version
 
 		subcc	%o3, 0x2, %g0			! a v2 prom?
 		be	found_version
@@ -902,87 +872,7 @@ got_prop:
 		b	no_sun4e_here		! Must be a sun4e.
 		nop
 
-1:						! OK, this is either a sun4c
-		or 	%g0, %g7, %g6		! or a sun4m with OpenBoot.
-		sethi	%hi(prom_magic), %g5   	! magic mushroom
-		st	%g6, [%g5 + %lo(prom_magic)]
-		add	%g7, 0x68, %g6
-		sethi	%hi(prom_printf), %g5
-		st	%g6, [%g5 + %lo(prom_printf)]
-
-/* That was easy, now lets try to print some message on the screen.
- * We don't have to worry about bad address translations when the prom
- * addresses our pointers because we are now mapped in high memory
- * correctly.
- */
-
-/* paul@sfe.com.au */
-/* V3 doesn't have printf.. And I don't really feel like doing the formatting
- * myself.. So we miss out on some messages (for now).
- */
-		ld	[%g7 + 0x4], %o3
-		subcc	%o3, 0x3, %g0
-		be	v3_bootmsg
-		nop
-
-		sethi	%hi(boot_msg), %o0	
-		or	%o0, %lo(boot_msg), %o0
-		sethi	%hi(prom_printf), %o1
-		ld	[%o1 + %lo(prom_printf)], %o1
-		ld	[%o1], %o1
-		call	%o1  			! print boot message #1
-		nop
-
-		sethi	%hi(pstring1), %o0
-		or	%o0, %lo(pstring1), %o0
-		sethi	%hi(prom_printf), %o2
-		ld	[%o2 + %lo(prom_printf)], %o2
-		ld	[%o2], %o2
-		sethi	%hi(prom_magic), %o1
-		ld	[%o1 + %lo(prom_magic)], %o1
-		ld	[%o1], %o1
-		call	%o2
-		nop
-
-		sethi	%hi(pstring2), %o0
-		or	%o0, %lo(pstring2), %o0
-		sethi	%hi(prom_printf), %o2
-		ld	[%o2 + %lo(prom_printf)], %o2
-		ld	[%o2], %o2
-		sethi	%hi( C_LABEL(prom_iface_vers) ), %o1
-		ld	[%o1 + %lo( C_LABEL(prom_iface_vers) )], %o1
-		call 	%o2
-		nop
-
-		b	rest_of_boot
-		nop
-
-v3_bootmsg:
-		ld	[%g7 + 0x94], %o0
-		ld	[%o0], %o0
-		sethi	%hi(boot_msg), %o1
-		or	%o1, %lo(boot_msg), %o1
-		mov	BOOT_MSG_LEN, %o2
-		ld	[%g7 + 0xb8], %o4
-		call	%o4
-		nop
- 
-		b	rest_of_boot
-		nop
-
-
-		/* XXX Fix this... XXX */
-no_sun4_here:
-		sethi	%hi(SUN4_PROM_VECTOR+SUN4_PRINTF), %o1
-		ld	[%o1 + %lo(SUN4_PROM_VECTOR+SUN4_PRINTF)], %o1
-		set	sun4_notsup, %o0
-		call	%o1
-		nop
 1:
-		ba	1b			! Cannot exit into KMON
-		nop
-
-rest_of_boot:
 		or	%g0, PAGE_SHIFT, %g5
 
 		sethi	%hi( C_LABEL(cputypval) ), %l1
@@ -1125,8 +1015,7 @@ msk_loop:
 		or	%g0, 0x1, %g5
 		stb	%g5, [%g4 + %g3]
 
-/* Here we go */
-
+		/* Here we go */
 		set	C_LABEL(trapbase), %g3
 		wr	%g3, 0x0, %tbr
 		WRITE_PAUSE
@@ -1146,12 +1035,22 @@ msk_loop:
 		call 	C_LABEL(start_kernel)
 		nop
 	
-/* We should not get here. */
-
+		/* We should not get here. */
 		call	halt_me
 		nop
 
 /* There, happy now Adrian? */
+
+		/* XXX Fix this... XXX */
+no_sun4_here:
+		sethi	%hi(SUN4_PROM_VECTOR+SUN4_PRINTF), %o1
+		ld	[%o1 + %lo(SUN4_PROM_VECTOR+SUN4_PRINTF)], %o1
+		set	sun4_notsup, %o0
+		call	%o1
+		nop
+1:
+		ba	1b			! Cannot exit into KMON
+		nop
 
 no_sun4d_here:
 		ld	[%g7 + 0x68], %o1
@@ -1184,10 +1083,7 @@ halt_me:
  */
 
 			.globl C_LABEL(prom_vector_p)
-			.globl prom_printf
 C_LABEL(prom_vector_p):	.skip 4
-prom_magic:  		.skip 4			! magic mushroom, beware...
-prom_printf:		.skip 4			! minimal printf()
 
 	.align 4
 
