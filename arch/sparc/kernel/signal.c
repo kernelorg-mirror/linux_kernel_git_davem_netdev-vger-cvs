@@ -29,6 +29,7 @@ asmlinkage int do_signal(unsigned long oldmask, struct pt_regs * regs);
 
 /*
  * atomically swap in the new signal mask, and wait for a signal.
+ * This is really tricky on the Sparc, watch out...
  */
 asmlinkage int sys_sigsuspend(unsigned int *sigmaskp)
 {
@@ -44,12 +45,26 @@ asmlinkage int sys_sigsuspend(unsigned int *sigmaskp)
 	mask = current->blocked;
 	set = *sigmaskp;
 	current->blocked = set & _BLOCKABLE;
+	/* Advance over the syscall instruction for when
+	 * we return.  We want setup_frame to save the proper
+	 * state, but then below we set ourselves backwards
+	 * to compensate for what ret_sys_call does. Ick!
+	 */
+	regs->pc += 4;
+	regs->npc += 4;
 
 	while (1) {
 		current->state = TASK_INTERRUPTIBLE;
 		schedule();
-		if (do_signal(mask, regs))
+		if (do_signal(mask, regs)) {
+			/* If we actually post the signal then we
+			 * will get our PCs advanced in entry.S, to
+			 * compensate we throw the PCs back one insn.
+			 */
+			regs->pc -= 4;
+			regs->npc -= 4;
 			return -EINTR;
+		}
 	}
 }
 
@@ -63,12 +78,26 @@ asmlinkage int sys_sigpause(unsigned int set)
 	regs = ((struct pt_regs *) (fp + STACKFRAME_SZ));
 	mask = current->blocked;
 	current->blocked = set & _BLOCKABLE;
+	/* Advance over the syscall instruction for when
+	 * we return.  We want setup_frame to save the proper
+	 * state, but then below we set ourselves backwards
+	 * to compensate for what ret_sys_call does. Ick!
+	 */
+	regs->pc += 4;
+	regs->npc += 4;
 
 	while (1) {
 		current->state = TASK_INTERRUPTIBLE;
 		schedule();
-		if (do_signal(mask, regs))
+		if (do_signal(mask, regs)) {
+			/* If we actually post the signal then we
+			 * will get our PCs advanced in entry.S, to
+			 * compensate we throw the PCs back one insn.
+			 */
+			regs->pc -= 4;
+			regs->npc -= 4;
 			return -EINTR;
+		}
 	}
 }
 
@@ -84,11 +113,17 @@ void dump_sigcontext(struct sigcontext_struct *sctxt)
 
 extern unsigned long nwindows;
 
+/* #define SIGRETURN_TRACE */
+
 asmlinkage void do_sigreturn(struct pt_regs *regs)
 {
 	int wsvd;
 	struct sigcontext_struct *scptr =
 		(struct sigcontext_struct *) regs->u_regs[UREG_I0];
+
+#ifdef SIGRETURN_TRACE
+	printk("%s [%d]: do_sigreturn(%p)\n", current->comm, current->pid, regs);
+#endif
 
 	/* Make the stack consistant. */
 	flush_user_windows();
@@ -97,6 +132,10 @@ asmlinkage void do_sigreturn(struct pt_regs *regs)
 	if(verify_area(VERIFY_READ, scptr, sizeof(struct sigcontext_struct)) ||
 	   ((((unsigned long) scptr)) & 0x3))
 		do_exit(SIGSEGV);
+
+#ifdef SIGRETURN_TRACE
+	dump_sigcontext(scptr);
+#endif
 
 	if((scptr->sigc_pc | scptr->sigc_npc) & 3)
 		return; /* Nice try. */
@@ -134,28 +173,31 @@ asmlinkage void do_sigreturn(struct pt_regs *regs)
 static inline void
 do_magic_sparc_stuff(void)
 {
-	unsigned long sp, window;
-	int this_win;
+	unsigned long sp;
+	int this_win, tmp;
 
 	flush_user_windows();
-	if((this_win = current->tss.w_saved) != 0)
-		while(--this_win >= 0) {
-			sp = current->tss.rwbuf_stkptrs[this_win];
-			window = (unsigned long)
-				&current->tss.reg_window[this_win];
-			if((sp & 7) ||
-			   verify_area(VERIFY_WRITE, (char *)sp,
-				       sizeof(struct reg_window)))
-				continue;
-
-			memcpy((char *)sp, (char *)window, sizeof(struct reg_window));
+	this_win = current->tss.w_saved;
+	while(this_win > 0) {
+		sp = current->tss.rwbuf_stkptrs[--this_win];
+		if((sp & 7) ||
+		   verify_area(VERIFY_WRITE, (char *)sp,
+			       sizeof(struct reg_window))) {
+			continue;
+		} else {
+			memcpy((char *)sp,
+			       (char *)&current->tss.reg_window[this_win],
+			       sizeof(struct reg_window));
 			current->tss.w_saved--;
-			if((current->tss.w_saved - this_win) != 0)
-				memcpy(&current->tss.reg_window[this_win],
-				       &current->tss.reg_window[this_win+1],
-				       ((current->tss.w_saved - this_win) *
-					sizeof(struct reg_window)));
+			for(tmp=this_win; tmp < current->tss.w_saved; tmp++) {
+				current->tss.rwbuf_stkptrs[tmp] =
+					current->tss.rwbuf_stkptrs[tmp+1];
+				memcpy((char *)&current->tss.reg_window[tmp],
+				       (char *)&current->tss.reg_window[tmp+1],
+				       sizeof(struct reg_window));
+			}
 		}
+	}
 }
 
 /*
@@ -180,7 +222,7 @@ struct do_the_nasty {
 	struct sigcontext_struct sig_context;
 };
 /* To align the structure properly. */
-#define DTN_ALIGNEDSZ  (((sizeof(struct do_the_nasty) + 7) & 7))
+#define DTN_ALIGNEDSZ  (((sizeof(struct do_the_nasty) + 7) & (~7)))
 
 /* #define SPARCSIG_TRACE */
 
@@ -268,6 +310,9 @@ setup_frame(struct sigaction *sa, struct sigcontext_struct **fp,
 		dtnp->sig_address = 0;
 	}
 	dtnp->sig_scptr = sc;
+#ifdef SPARCSIG_TRACE
+	dump_sigcontext(sc);
+#endif
 }
 
 /*
@@ -375,6 +420,10 @@ asmlinkage int do_signal(unsigned long oldmask, struct pt_regs * regs)
 	}
 	regs->u_regs[UREG_FP] = (unsigned long) frame;
 	regs->npc = (regs->pc = pc) + 4;
+#ifdef DEBUG_SIGNALS
+	printk("Jumping to handler at pc<%08lx>npc<%08lx> with sp<%08lx>\n",
+	       regs->pc, regs->npc, regs->u_regs[UREG_FP]);
+#endif
 	return 1;
 }
 
