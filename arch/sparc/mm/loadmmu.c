@@ -13,6 +13,7 @@ struct ctx_list *ctx_list_pool;  /* Dynamically allocated */
 struct ctx_list ctx_free;       /* Free list */
 struct ctx_list ctx_used;       /* Used list of contexts */
 
+int (*get_fault_info)(unsigned long *, unsigned long *, unsigned long);
 void (*update_mmu_cache)(struct vm_area_struct *vma, unsigned long address, pte_t pte);
 
 void (*invalidate)(void);
