@@ -1,4 +1,4 @@
-/* $Id: sunhme.c,v 1.101 2000-11-16 01:21:05 davem Exp $
+/* $Id: sunhme.c,v 1.102 2000-11-16 04:53:29 davem Exp $
  * sunhme.c: Sparc HME/BigMac 10/100baseT half/full duplex auto switching,
  *           auto carrier detecting ethernet driver.  Also known as the
  *           "Happy Meal Ethernet" found on SunSwift SBUS cards.
@@ -48,8 +48,8 @@ static char *version =
 #ifndef __sparc_v9__
 #include <asm/io-unit.h>
 #endif
-#include <asm/uaccess.h>
 #endif
+#include <asm/uaccess.h>
 
 #include <asm/pgtable.h>
 #include <asm/irq.h>
