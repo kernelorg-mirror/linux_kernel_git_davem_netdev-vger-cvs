@@ -41,7 +41,7 @@ int main(int argc, char **argv)
 			strcpy( last, s);
 		}
 		
-		printf( "%s", last);
+		printf( "%s%s", last, s );
 	}		
 	fclose(f);
 	return 0;
