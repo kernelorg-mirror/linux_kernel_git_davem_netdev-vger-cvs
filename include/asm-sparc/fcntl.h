@@ -3,10 +3,10 @@
 
 /* open/fcntl - O_SYNC is only implemented on blocks devices and on files
    located on an ext2 file system */
-#define O_ACCMODE	  0003
 #define O_RDONLY	0x0000
 #define O_WRONLY	0x0001
 #define O_RDWR		0x0002
+#define O_ACCMODE	0x0003
 #define O_NDELAY	0x0004
 #define O_APPEND	0x0008
 #define FASYNC		0x0040	/* fcntl, for BSD compatibility */
@@ -58,7 +58,7 @@ struct flock {
 	off_t l_start;
 	off_t l_len;
 	pid_t l_pid;
-	short l_xxx; /* Just here for SunOS future use. */
+	short __unused;
 };
 
 #endif

@@ -1,9 +1,4 @@
-/*
- * include/asm-sparc/dma.h
- *
- * Don't even ask, I am figuring out how this crap works
- * on the Sparc. It may end up being real hairy to plug
- * into this code, maybe not, we'll see.
+/* include/asm-sparc/dma.h
  *
  * Copyright 1995 (C) David S. Miller (davem@caip.rutgers.edu)
  */
@@ -114,10 +109,10 @@ extern unsigned long dvma_init(struct linux_sbus *, unsigned long);
 #define DMA_LOADED_NADDR 0x08000000        /* Next address has been loaded */
 
 /* Values describing the burst-size property from the PROM */
-#define DMA_BURST1       0x1
-#define DMA_BURST2       0x2
-#define DMA_BURST4       0x4
-#define DMA_BURST8       0x8
+#define DMA_BURST1       0x01
+#define DMA_BURST2       0x02
+#define DMA_BURST4       0x04
+#define DMA_BURST8       0x08
 #define DMA_BURST16      0x10
 #define DMA_BURST32      0x20
 #define DMA_BURST64      0x40
