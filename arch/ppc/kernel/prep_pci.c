@@ -446,7 +446,7 @@ __initfunc(unsigned long route_pci_interrupts(void))
 		Motherboard_map_name = "IBM 8xx (Carolina)";
 		Motherboard_map = ibm8xx_pci_IRQ_map;
 		Motherboard_routes = ibm8xx_pci_IRQ_routes;
-		
+#if 0		
 		for (index = 0;
 		     !pcibios_find_device (PCI_VENDOR_ID_IBM, 
 					   PCI_DEVICE_ID_IBM_CORAL, 
@@ -498,7 +498,8 @@ __initfunc(unsigned long route_pci_interrupts(void))
 		outb(pl_id|CAROLINA_IRQ_EDGE_MASK_HI, 0x04d1);
 		pl_id=inb(0x04d1);
 		/*printk("Hi mask now %#0x\n", pl_id);*/
-#endif			
+#endif
+#endif		
 	} else
 	{
 		printk("No known machine pci routing!\n");
