@@ -1,4 +1,4 @@
-/* $Id: dma.h,v 1.33 1999-10-18 01:47:08 zaitcev Exp $
+/* $Id: dma.h,v 1.34 1999-10-24 16:01:21 zaitcev Exp $
  * include/asm-sparc/dma.h
  *
  * Copyright 1995 (C) David S. Miller (davem@caip.rutgers.edu)
@@ -234,5 +234,13 @@ extern __inline__ void sparc_dma_pause(struct sparc_dma_registers *regs,
 extern int get_dma_list(char *);
 extern int request_dma(unsigned int, __const__ char *);
 extern void free_dma(unsigned int);
+
+/* From PCI */
+
+#ifdef CONFIG_PCI
+extern int isa_dma_bridge_buggy;
+#else
+#define isa_dma_bridge_buggy	(0)
+#endif
 
 #endif /* !(_ASM_SPARC_DMA_H) */
