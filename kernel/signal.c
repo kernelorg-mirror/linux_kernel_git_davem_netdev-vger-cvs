@@ -933,7 +933,7 @@ sys_rt_sigaction(int sig, const struct sigaction *act, struct sigaction *oact,
 out:
 	return ret;
 }
-#endif /* __sparc_v9__ */
+#endif /* __sparc__ */
 #endif
 
 #if !defined(__alpha__)
