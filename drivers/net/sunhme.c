@@ -1813,7 +1813,7 @@ static inline void happy_meal_rx(struct happy_meal *hp, struct device *dev,
 		}
 
 		/* This card is _fucking_ hot... */
-		if(!~(csum))
+		if(!(csum ^ 0xffff))
 			skb->ip_summed = CHECKSUM_UNNECESSARY;
 		else
 			skb->ip_summed = CHECKSUM_NONE;
