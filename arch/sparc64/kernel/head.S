@@ -1,4 +1,4 @@
-/* $Id: head.S,v 1.19 1997-03-21 12:33:27 jj Exp $
+/* $Id: head.S,v 1.20 1997-03-22 02:12:48 davem Exp $
  * head.S: Initial boot code for the Sparc64 port of Linux.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -63,6 +63,9 @@ ramdisk_size:
 	 * PROM entry point is on %o4
 	 */
 sparc64_boot:
+	/* Typically PROM has already enabled both MMU's and both on-chip
+	 * caches, but we do it here anyway just to be paranoid.
+	 */
 	mov	(LSU_CONTROL_IC|LSU_CONTROL_DC|LSU_CONTROL_IM|LSU_CONTROL_DM), %g1
 	stxa	%g1, [%g0] ASI_LSU_CONTROL
 
@@ -70,8 +73,10 @@ sparc64_boot:
 	 * Make sure we are in privileged mode, have address masking,
          * using the ordinary globals and have enabled floating
          * point.
-         */                                                                                
-
+	 *
+	 * Again, typically PROM has left %pil at 13 or similar, and
+	 * (PSTATE_PRIV | PSTATE_PEF | PSTATE_IE) in %pstate.
+         */
 	wrpr	%g0, 0xf, %pil			/* Interrupts off.           */
 	wrpr    %g0, (PSTATE_PRIV|PSTATE_PEF), %pstate
 
@@ -99,9 +104,61 @@ create_mappings:
         sllx    %g5, 32, %g5
         or      %g5, (_PAGE_CP | _PAGE_CV | _PAGE_P | _PAGE_L | _PAGE_W | _PAGE_G), %g5
 
+	/* Base of physical memory cannot reliably be assumed to be
+	 * at 0x0!  Figure out where it happens to be. -DaveM
+	 */
+
+	/* Put PADDR tlb data mask into %g3. */
+	sethi	%uhi(_PAGE_PADDR), %g3
+	or	%g3, %ulo(_PAGE_PADDR), %g3
+	sllx	%g3, 32, %g3
+	sethi	%hi(_PAGE_PADDR), %g7
+	or	%g7, %lo(_PAGE_PADDR), %g7
+	or	%g3, %g7, %g3
+
+	/* Walk through entire ITLB, looking for entry which maps
+	 * our %pc currently, stick PADDR from there into %g5 tlb data.
+	 */
+	clr	%l0			/* TLB entry walker. */
+	set	0x1fff, %l2		/* Page mask. */
+	rd	%pc, %l3
+	andn	%l3, %l2, %g2		/* vaddr comparator */
+1:
+	/* Yes, the nops seem to be necessary for now, don't ask me why. -DaveM */
+	ldxa	[%l0] ASI_ITLB_TAG_READ, %g1
+	nop
+	nop
+	nop
+	andn	%g1, %l2, %g1		/* Get vaddr */
+	cmp	%g1, %g2
+	be,a,pn	%xcc, got_tlbentry
+	 ldxa	[%l0] ASI_ITLB_DATA_ACCESS, %g1
+	cmp	%l1, (63 << 3)
+	blu,pt	%xcc, 1b
+	 add	%l0, (1 << 3), %l0
+
+boot_failed:
+	/* Debugging 8-) */
+	set	0xdeadbeef, %g1
+	t	0x11
+
+got_tlbentry:
+	/* Nops here again, perhaps Cheetah/Blackbird are better behaved... */
+	nop
+	nop
+	nop
+	and	%g1, %g3, %g1		/* Mask to just get paddr bits.       */
+	sub	%g1, %g2, %g1		/* Get rid of %pc offset to get base. */
+
+	/* NOTE: We hold on to %g1 paddr base as we need it below to lock
+	 * NOTE: the PROM cif code into the TLB.
+	 */
+
+	or	%g5, %g1, %g5		/* Or it into TAG being built.        */
+
 	/* We aren't mapped in at KERNBASE, so we need to create
-	 * an I and D tlb entry to map KERNBASE to 0.  Both entries
-	 * are 4 Megs mappings and are locked in.
+	 * an I and D tlb entry to map KERNBASE to paddr just acquired.
+	 * Both entries are 4 Megs mappings and are locked in.
 	 */
 	set	TLB_TAG_ACCESS, %g3           /* 0x30 */
 
@@ -121,10 +178,10 @@ create_mappings:
 	ba,pt	%xcc, go_to_highmem
 	 nop
 
-/* Now do a non-relative jump so that PC is in high-memory */
 go_to_highmem:
-	set	sun4u_init, %g1
-	jmpl     %g1 + %g4, %g0
+	/* Now do a non-relative jump so that PC is in high-memory */
+	set	sun4u_init, %g2
+	jmpl     %g2 + %g4, %g0
 	 nop
 
 sun4u_init:
@@ -136,14 +193,17 @@ sun4u_init:
 	/* Remap our prom interface code */
 	sethi	%hi(__p1275_loc), %g7
 	or	%g7, (_PAGE_CP | _PAGE_CV | _PAGE_P | _PAGE_W | _PAGE_L), %g7
+
 	/* The lock bit has to be removed from this page later on, 
-	   but before firing up init we will use PROM a lot, so we
-	   lock it there now... */
+	 * but before firing up init we will use PROM a lot, so we
+	 * lock it there now...
+	 */
 	sethi	%uhi(_PAGE_VALID), %g5
 	sethi	%hi(0x8000), %g3
 	sllx	%g5, 32, %g5
 	mov	TLB_TAG_ACCESS, %g6
 	or	%g5, %g7, %g5
+	add	%g5, %g1, %g5				/* Add in physbase. */
 	stxa	%g3, [%g6] ASI_IMMU
 	stxa	%g5, [%g0] ASI_ITLB_DATA_IN
 	membar	#Sync
