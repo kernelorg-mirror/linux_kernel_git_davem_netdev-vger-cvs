@@ -19,6 +19,7 @@
 #include <linux/malloc.h>
 #include <linux/interrupt.h>
 #include <linux/init.h>
+#include <asm/uaccess.h>
 
 #include "audio.h"
 
@@ -155,21 +156,21 @@ void sparcaudio_input_done(struct sparcaudio_driver * drv)
  *	VFS layer interface
  */
 
-static int sparcaudio_lseek(struct inode * inode, struct file * file,
-			    off_t offset, int origin)
+static long long sparcaudio_llseek(struct inode * inode, struct file * file,
+			    long long offset, int origin)
 {
 	return -ESPIPE;
 }
 
-static int sparcaudio_read(struct inode * inode, struct file * file,
-			   char *buf, int count)
+static long sparcaudio_read(struct inode * inode, struct file * file,
+			   char *buf, unsigned long count)
 {
 	/* XXX Implement me! */
 	return -EINVAL;
 }
 
-static int sparcaudio_write(struct inode * inode, struct file * file,
-			    const char *buf, int count)
+static long sparcaudio_write(struct inode * inode, struct file * file,
+			    const char *buf, unsigned long count)
 {
 	unsigned long flags;
 	int bytes_written = 0, bytes_to_copy, err;
@@ -308,7 +309,7 @@ static int sparcaudio_open(struct inode * inode, struct file * file)
 	return 0;
 }
 
-static void sparcaudio_release(struct inode * inode, struct file * file)
+static int sparcaudio_release(struct inode * inode, struct file * file)
 {
 	/* Wait for any output still in the queue to be played. */
 	if (driver->output_count > 0)
@@ -331,10 +332,12 @@ static void sparcaudio_release(struct inode * inode, struct file * file)
 	MOD_DEC_USE_COUNT;
 
 	wake_up_interruptible(&driver->open_wait);
+
+	return 0;
 }
 
 static struct file_operations sparcaudio_fops = {
-	sparcaudio_lseek,
+	sparcaudio_llseek,
 	sparcaudio_read,
 	sparcaudio_write,
 	NULL,			/* sparcaudio_readdir */
