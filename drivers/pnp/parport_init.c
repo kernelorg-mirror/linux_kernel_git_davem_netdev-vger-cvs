@@ -1,3 +1,4 @@
+
 /* $Id: parport_init.c,v 1.3.2.4 1997/04/16 21:20:44 phil Exp $
  * Parallel-port initialisation code.
  * 

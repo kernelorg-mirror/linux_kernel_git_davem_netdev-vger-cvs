@@ -1,3 +1,4 @@
+
 /* $Id: parport_probe.c,v 1.1.2.9 1997/03/29 21:08:16 phil Exp $ 
  * Parallel port device probing code
  * 

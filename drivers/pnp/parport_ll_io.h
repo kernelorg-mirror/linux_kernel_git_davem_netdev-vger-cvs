@@ -1,3 +1,4 @@
+
 /* $Id: parport_ll_io.h,v 1.1.2.1 1997/03/26 13:01:09 phil Exp $ 
  * David Campbell's "favourite IO routines" for parallel ports
  */
