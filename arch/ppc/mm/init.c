@@ -1,5 +1,5 @@
 /*
- *  $Id: init.c,v 1.103 1998/05/20 12:21:54 geert Exp $
+ *  $Id: init.c,v 1.104 1998/05/25 22:00:25 geert Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -63,7 +63,6 @@ extern char __init_begin, __init_end;
 extern char __prep_begin, __prep_end;
 extern char __pmac_begin, __pmac_end;
 extern char __openfirmware_begin, __openfirmware_end;
-extern RESIDUAL res;
 char *klimit = _end;
 struct device_node *memory_node;
 unsigned long ioremap_base;
@@ -1236,7 +1235,7 @@ __initfunc(unsigned long *prep_find_end_of_memory(void))
 {
 	unsigned long kstart, ksize;
 	unsigned long total;
-	total = res.TotalMemory;
+	total = res->TotalMemory;
 
 	if (total == 0 )
 	{

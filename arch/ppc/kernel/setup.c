@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.79 1998/05/20 12:21:47 geert Exp $
+ * $Id: setup.c,v 1.80 1998/05/25 22:00:17 geert Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -48,7 +48,9 @@ unsigned long have_of;
 #endif /* ! CONFIG_MACH_SPECIFIC */
 
 /* copy of the residual data */
-RESIDUAL res;
+
+unsigned char __res[sizeof(RESIDUAL)] __prepdata = {0,};
+RESIDUAL *res = &__res;
 int _prep_type;
 
 /*
@@ -435,11 +437,11 @@ int get_cpuinfo(char *buffer)
 		if ( is_prep )
 		{
 			len += sprintf(len+buffer, "clock\t\t: ");
-			if ( res.ResidualLength )
+			if ( res->ResidualLength )
 				len += sprintf(len+buffer, "%ldMHz\n",
-				       (res.VitalProductData.ProcessorHz > 1024) ?
-				       res.VitalProductData.ProcessorHz>>20 :
-				       res.VitalProductData.ProcessorHz);
+				       (res->VitalProductData.ProcessorHz > 1024) ?
+				       res->VitalProductData.ProcessorHz>>20 :
+				       res->VitalProductData.ProcessorHz);
 			else
 				len += sprintf(len+buffer, "???\n");
 		}
@@ -622,9 +624,9 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 		DMA_MODE_WRITE = 0x48;
 #endif /* ! CONFIG_MACH_SPECIFIC */
 		/* figure out what kind of prep workstation we are */
-		if ( res.ResidualLength != 0 )
+		if ( res->ResidualLength != 0 )
 		{
-			if ( !strncmp(res.VitalProductData.PrintableModel,"IBM",3) )
+			if ( !strncmp(res->VitalProductData.PrintableModel,"IBM",3) )
 				_prep_type = _PREP_IBM;
 			else
 				_prep_type = _PREP_Motorola;

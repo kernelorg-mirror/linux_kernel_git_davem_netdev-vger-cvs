@@ -1,6 +1,8 @@
 /*
  *  arch/ppc/kernel/head.S
  *
+ *  $Id$
+ *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
  *
@@ -1632,7 +1634,6 @@ start_here:
 	mtspr	SRR0,r3
 	mtspr	SRR1,r4
 	rfi			/* enable MMU and jump to start_kernel */
-
 
 /*
  * FP unavailable trap from kernel - print a message, but let

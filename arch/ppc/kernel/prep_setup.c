@@ -67,7 +67,6 @@ int
 prep_get_cpuinfo(char *buffer)
 {
 	extern char *Motherboard_map_name;
-	extern RESIDUAL res;
 	int len, i;
   
 #ifdef __SMP__
@@ -78,34 +77,34 @@ prep_get_cpuinfo(char *buffer)
   
 	len = sprintf(buffer,"machine\t\t: PReP %s\n",Motherboard_map_name);
 	
-	if ( res.ResidualLength == 0 )
+	if ( res->ResidualLength == 0 )
 		return len;
 	
 	/* print info about SIMMs */
 	len += sprintf(buffer+len,"simms\t\t: ");
-	for ( i = 0 ; (res.ActualNumMemories) && (i < MAX_MEMS) ; i++ )
+	for ( i = 0 ; (res->ActualNumMemories) && (i < MAX_MEMS) ; i++ )
 	{
-		if ( res.Memories[i].SIMMSize != 0 )
+		if ( res->Memories[i].SIMMSize != 0 )
 			len += sprintf(buffer+len,"%d:%ldM ",i,
-				       (res.Memories[i].SIMMSize > 1024) ?
-				       res.Memories[i].SIMMSize>>20 :
-				       res.Memories[i].SIMMSize);
+				       (res->Memories[i].SIMMSize > 1024) ?
+				       res->Memories[i].SIMMSize>>20 :
+				       res->Memories[i].SIMMSize);
 	}
 	len += sprintf(buffer+len,"\n");
 
 #if 0	
 	/* TLB */
 	len += sprintf(buffer+len,"tlb\t\t:");
-	switch(res.VitalProductData.TLBAttrib)
+	switch(res->VitalProductData.TLBAttrib)
 	{
 	case CombinedTLB:
 		len += sprintf(buffer+len," %ld entries\n",
-			       res.VitalProductData.TLBSize);
+			       res->VitalProductData.TLBSize);
 		break;
 	case SplitTLB:
 		len += sprintf(buffer+len," (split I/D) %ld/%ld entries\n",
-			       res.VitalProductData.I_TLBSize,
-			       res.VitalProductData.D_TLBSize);
+			       res->VitalProductData.I_TLBSize,
+			       res->VitalProductData.D_TLBSize);
 		break;
 	case NoneTLB:
 		len += sprintf(buffer+len," not present\n");
@@ -113,19 +112,19 @@ prep_get_cpuinfo(char *buffer)
 	}
 	/* L1 */
 	len += sprintf(buffer+len,"l1\t\t: ");
-	switch(res.VitalProductData.CacheAttrib)
+	switch(res->VitalProductData.CacheAttrib)
 	{
 	case CombinedCAC:
 		len += sprintf(buffer+len,"%ldkB LineSize %ldB\n",
-			       res.VitalProductData.CacheSize,
-			       res.VitalProductData.CacheLineSize);
+			       res->VitalProductData.CacheSize,
+			       res->VitalProductData.CacheLineSize);
 		break;
 	case SplitCAC:
 		len += sprintf(buffer+len,"(split I/D) %ldkB/%ldkB Linesize %ldB/%ldB\n",
-			       res.VitalProductData.I_CacheSize,
-			       res.VitalProductData.D_CacheSize,
-			       res.VitalProductData.D_CacheLineSize,
-			       res.VitalProductData.D_CacheLineSize);
+			       res->VitalProductData.I_CacheSize,
+			       res->VitalProductData.D_CacheSize,
+			       res->VitalProductData.D_CacheLineSize,
+			       res->VitalProductData.D_CacheLineSize);
 		break;
 	case NoneCAC:
 		len += sprintf(buffer+len,"not present\n");
