@@ -11,6 +11,10 @@
  * Added cgsix and bwtwo drivers Jan/96, miguel
  * Added 4m, and cg3 driver Feb/96, miguel
  * Fixed the cursor on color displays Feb/96, miguel.
+ *
+ * This file contains the frame buffer device drivers.
+ * Each driver is kept together in case we would like to
+ * split this file.
  */
 
 /* Much of this driver is derived from the DEC TGA driver by
@@ -28,8 +32,7 @@
 /* #define DEBUGGING_X */
 /* See also: sparc/keyboard.c: CODING_NEW_DRIVER */
 
-/* Temptative, should register it properly, but the scrdrv project uses this */
-#define GRAPHDEV_MAJOR 8
+#define GRAPHDEV_MAJOR 29
 
 #define FRAME_BUFFERS 1
 
@@ -93,8 +96,9 @@ static int con_linebytes;
 /* Base address of first line. */
 static unsigned char *con_fb_base;
 
-/* Do we have a frame buffer installed? */
-static have_fb_support;
+/* Screen parameters */
+static int chars_per_line;
+static int ints_per_line;
 
 /* Functions used by the SPARC dependant console code
  * to perform the restore_palette function.
@@ -1053,22 +1057,11 @@ cg6_ioctl (struct inode *inode, struct file *file, unsigned cmd, unsigned long a
 }
 
 static void
-cg6_setup (int slot)
+cg6_setup (int slot, unsigned int cg6)
 {
-	struct linux_sbus *bus;
-	struct linux_sbus_device *sdev = 0;
 	struct cg6_info *cg6info;
-	long cg6;
 
-	/* FIXME: Should be moved to the probe routine for multiple adapters */
-	for_each_sbus (bus){
-		for_each_sbusdev (sdev, bus){
-			if (!strcmp (sdev->prom_name, "cgsix"))
-				break;
-		}
-	}
-	cg6 = (long) sdev->reg_addrs [0].phys_addr;
-	printk ("cgsix%d at %8.8x\n", slot, (unsigned int) cg6);
+	printk ("cgsix%d at 0x%8.8x\n", slot, (unsigned int) cg6);
 	
 	/* Fill in parameters we left out */
 	fbinfo [slot].type.fb_cmsize = 256;
@@ -1164,23 +1157,11 @@ cg3_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma, lo
 }
 
 static void
-cg3_setup (int slot)
+cg3_setup (int slot, unsigned int cg3)
 {
-	struct linux_sbus *bus;
-	struct linux_sbus_device *sdev = 0;
 	struct cg3_info *cg3info;
-	unsigned int cg3;
-	
-	/* FIXME: Should be moved to the probe routine for multiple adapters */
-	for_each_sbus (bus){
-		for_each_sbusdev (sdev, bus){
-			if (!strcmp (sdev->prom_name, "cgthree"))
-				break;
-		}
-	}
-	prom_apply_sbus_ranges (&sdev->reg_addrs [0], sdev->num_registers);
-	cg3 = (unsigned int) sdev->reg_addrs [0].phys_addr;
-	printk ("cgthree%d at %8.8x\n", slot, cg3);
+
+	printk ("cgthree%d at 0x%8.8x\n", slot, cg3);
 	
 	/* Fill in parameters we left out */
 	fbinfo [slot].type.fb_cmsize = 256;
@@ -1256,28 +1237,9 @@ bwtwo_unblank (void *xx)
 }
 
 static void
-bwtwo_setup (int slot)
+bwtwo_setup (int slot, unsigned int bwtwo)
 {
-	struct linux_sbus *bus;
-	struct linux_sbus_device *sdev = 0;
-	int found = 0;
-	long bwtwo;
-	
-	/* FIXME: Should be moved to the probe routine for multiple adapters */
-	for_each_sbus (bus){
-		for_each_sbusdev (sdev, bus){
-			if (!strcmp (sdev->prom_name, "bwtwo")){
-				found = 1;
-				break;
-			}
-		}
-	}
-	if (!found){
-		printk ("Could not find the bwtwo!\n");
-		return;
-	}
-	bwtwo = (long) sdev->reg_addrs [0].phys_addr;
-	printk ("bwtwo%d at %8.8lx\n", slot, bwtwo);
+	printk ("bwtwo%d at 0x%8.8x\n", slot, bwtwo);
 	fbinfo [slot].type.fb_cmsize = 2;
 	fbinfo [slot].mmap = bwtwo_mmap;
 	fbinfo [slot].loadcmap = 0;
@@ -1293,7 +1255,8 @@ sparc_console_probe(void)
 {
 	int propl, con_node, i;
 	struct linux_sbus_device *sbdp;
-
+	unsigned int fbbase = 0xb001b001;
+	
 	/* XXX The detection code needs to support multiple video cards in one system */
 	con_node = 0;
 	switch(prom_vers) {
@@ -1311,12 +1274,15 @@ sparc_console_probe(void)
 			if(sbdp->num_vaddrs) {
 				if(!strncmp(sbdp->prom_name, "cgsix", 5)) {
 					con_type = FBTYPE_SUNFAST_COLOR;
+					fbbase = (uint) sbdp->reg_addrs [0].phys_addr;
 					break;
 				} else if(!strncmp(sbdp->prom_name, "cgthree", 7)) {
 					con_type = FBTYPE_SUN3COLOR;
+					fbbase = (uint) sbdp->reg_addrs [0].phys_addr;
 					break;
 				} else if (!strncmp(sbdp->prom_name, "bwtwo", 5)) {
 					con_type = FBTYPE_SUN2BW;
+					fbbase = (uint) sbdp->reg_addrs [0].phys_addr;
 					break;
 				}
 			}
@@ -1334,6 +1300,8 @@ sparc_console_probe(void)
 				continue;
 			break;
 		}
+		prom_apply_sbus_ranges (&sbdp->reg_addrs [0], sbdp->num_registers);
+		fbbase = (long) sbdp->reg_addrs [0].phys_addr;
 		con_node = (*romvec->pv_v2devops.v2_inst2pkg)
 			(*romvec->pv_v2bootargs.fd_stdout);
 		/*
@@ -1400,13 +1368,6 @@ sparc_console_probe(void)
 		for(i=0; i<(16 * 256); i++)
 			vga_font[i] = ~vga_font[i];
 
-	have_fb_support = 1;
-
-#if 0
-	printk ("Frame buffer at %8.8x, pte=%8.8x\n",
-		(unsigned int) con_fb_base,
-		(unsigned int) get_pte ((unsigned long) con_fb_base));
-#endif
 	/* Fill in common fb information */
 	fbinfo [0].type.fb_type   = con_type;
 	fbinfo [0].type.fb_height = con_height;
@@ -1416,23 +1377,28 @@ sparc_console_probe(void)
 	fbinfo [0].base = (long) con_fb_base;
 	fbinfo [0].blanked = 0;
 
-	/* Most of our drivers don't have a blank/unblank routine yet */
+	/* Should be filled in for supported video cards */
+	fbinfo [0].mmap = 0; 
+	fbinfo [0].loadcmap = 0;
+	fbinfo [0].ioctl = 0;
 	fbinfo [0].blank = 0;
 	fbinfo [0].unblank = 0;
-	
+
+	if (fbbase == 0xb001b001){
+	    printk ("Mail miguel@nuclecu.unam.mx video_card=%d (%s)\n", con_type, con_name);
+	}
 	/* Per card setup */
 	switch (con_type){
 	case FBTYPE_SUN3COLOR:
-		cg3_setup (0);
+		cg3_setup (0, fbbase);
 		break;
 	case FBTYPE_SUNFAST_COLOR:
-		cg6_setup (0);
+		cg6_setup (0, fbbase);
 		break;
 	case FBTYPE_SUN2BW:
-		bwtwo_setup (0);
+		bwtwo_setup (0, fbbase);
 		break;
 	default:
-		have_fb_support = 0;
 		break;
 	}
 
