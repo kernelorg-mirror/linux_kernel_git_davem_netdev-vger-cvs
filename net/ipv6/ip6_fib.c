@@ -644,23 +644,16 @@ struct fib6_node * fib6_lookup(struct fib6_node *root, struct in6_addr *daddr,
 
 static struct rt6_info * fib6_find_prefix(struct fib6_node *fn)
 {
-	struct rt6_info *rt = NULL;
-	
 	while(fn) {
-		if(fn->left) {
-			rt = fn->left->leaf;
-			break;
-		}
+		if(fn->left)
+			return fn->left->leaf;
 
-		if(fn->right) {
-			rt = fn->right->leaf;
-			break;
-		}
+		if(fn->right)
+			return fn->right->leaf;
 
 		fn = fn->subtree;
-		continue;
 	}
-	return rt;
+	return NULL;
 }
 
 /*
