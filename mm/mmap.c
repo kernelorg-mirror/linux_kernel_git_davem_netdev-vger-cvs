@@ -842,7 +842,6 @@ int do_munmap(unsigned long addr, size_t len)
 		kfree(mpnt);
 	}
 
-	zap_page_range(current->mm, addr, len);
 	return 0;
 }
 
