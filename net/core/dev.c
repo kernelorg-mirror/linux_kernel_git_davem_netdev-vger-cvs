@@ -1374,7 +1374,7 @@ static void net_rx_action(struct softirq_action *h)
 			if (skb->dev->br_port != NULL &&
 			    br_handle_frame_hook != NULL) {
 				handle_bridge(skb, pt_prev);
-				dev_put(rx_dev)
+				dev_put(rx_dev);
 				continue;
 			}
 #endif
