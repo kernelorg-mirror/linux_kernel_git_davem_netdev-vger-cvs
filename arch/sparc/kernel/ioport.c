@@ -1,4 +1,4 @@
-/* $Id: ioport.c,v 1.23 1997-03-23 00:19:15 davem Exp $
+/* $Id: ioport.c,v 1.24 1997-04-10 03:02:32 davem Exp $
  * ioport.c:  Simple io mapping allocator.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -45,8 +45,8 @@ unsigned long sparc_iobase_vaddr = IOBASE_VADDR;
  *  The virtual address where the mapping actually took place.
  */
 
-void *sparc_alloc_io (void *address, void *virtual, int len, char *name,
-		      int bus_type, int rdonly)
+void *sparc_alloc_io (u32 address, void *virtual, int len, char *name,
+		      u32 bus_type, int rdonly)
 {
 	unsigned long vaddr, base_address;
 	unsigned long addr = (unsigned long) address;

@@ -1,4 +1,4 @@
-/* $Id: ioport.c,v 1.5 1997-04-03 12:26:38 davem Exp $
+/* $Id: ioport.c,v 1.6 1997-04-10 03:02:36 davem Exp $
  * ioport.c:  Simple io mapping allocator.
  *
  * Copyright (C) 1995,1996 David S. Miller (davem@caip.rutgers.edu)
@@ -41,8 +41,8 @@ extern void mmu_map_dma_area(unsigned long addr, int len, char **dvma_addr);
  *  The virtual address where the mapping actually took place.
  */
 
-void *sparc_alloc_io (void *address, void *virtual, int len, char *name,
-		      unsigned bus_type, int rdonly)
+void *sparc_alloc_io (u32 address, void *virtual, int len, char *name,
+		      u32 bus_type, int rdonly)
 {
 	unsigned long vaddr, base_address;
 	unsigned long addr = ((unsigned long) address) + (((unsigned long) bus_type) << 32);

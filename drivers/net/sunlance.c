@@ -1,4 +1,4 @@
-/* $Id: sunlance.c,v 1.58 1997-04-08 11:03:00 davem Exp $
+/* $Id: sunlance.c,v 1.59 1997-04-10 03:02:38 davem Exp $
  * lance.c: Linux/Sparc/Lance driver
  *
  *	Written 1995, 1996 by Miguel de Icaza
@@ -666,7 +666,7 @@ static int lance_open (struct device *dev)
 
 	/* On the 4m, setup the ledma to provide the upper bits for buffers */
 	if (lp->ledma)
-		lp->ledma->regs->dma_test = ((unsigned int) lp->init_block)
+		lp->ledma->regs->dma_test = ((unsigned long) lp->init_block)
 						& 0xff000000;
 
 	lance_init_ring (dev);
@@ -751,7 +751,7 @@ static inline int lance_reset (struct device *dev)
 		lp->ledma->regs->cond_reg |= DMA_RST_ENET;
 		udelay (200);
 		lp->ledma->regs->cond_reg &= ~DMA_RST_ENET;
-		lp->ledma->regs->dma_test = ((unsigned int) lp->init_block)
+		lp->ledma->regs->dma_test = ((unsigned long) lp->init_block)
 						& 0xff000000;
 	}
 	lance_init_ring (dev);
@@ -1065,7 +1065,7 @@ no_link_test:
 	}
 
 	/* This should never happen. */
-	if ((unsigned int)(lp->init_block->brx_ring) & 0x07) {
+	if ((unsigned long)(lp->init_block->brx_ring) & 0x07) {
 		printk("%s: ERROR: Rx and Tx rings not on even boundary.\n",
 		       dev->name);
 		return ENODEV;

@@ -1,4 +1,4 @@
-/* $Id: time.c,v 1.1 1997-03-25 03:58:12 davem Exp $
+/* $Id: time.c,v 1.2 1997-04-10 03:02:35 davem Exp $
  * time.c: UltraSparc timer and TOD clock support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -200,18 +200,18 @@ __initfunc(static void clock_probe(void))
 
 		if(model[5] == '0' && model[6] == '2') {
 			mstk48t02_regs = (struct mostek48t02 *)
-				sparc_alloc_io((void *) clk_reg[0].phys_addr,
+				sparc_alloc_io(clk_reg[0].phys_addr,
 					       (void *) 0, sizeof(*mstk48t02_regs),
 					       "clock", clk_reg[0].which_io, 0x0);
 		} else if(model[5] == '0' && model[6] == '8') {
 			mstk48t08_regs = (struct mostek48t08 *)
-				sparc_alloc_io((void *) clk_reg[0].phys_addr,
+				sparc_alloc_io(clk_reg[0].phys_addr,
 					       (void *) 0, sizeof(*mstk48t08_regs),
 					       "clock", clk_reg[0].which_io, 0x0);
 			mstk48t02_regs = &mstk48t08_regs->regs;
 		} else {
 			mstk48t59_regs = (struct mostek48t59 *)
-				sparc_alloc_io((void *) clk_reg[0].phys_addr,
+				sparc_alloc_io(clk_reg[0].phys_addr,
 					       (void *) 0, sizeof(*mstk48t59_regs),
 					       "clock", clk_reg[0].which_io, 0x0);
 			mstk48t02_regs = &mstk48t59_regs->regs;

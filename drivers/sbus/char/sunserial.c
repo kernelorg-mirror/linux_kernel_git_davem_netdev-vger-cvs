@@ -1,4 +1,4 @@
-/* $Id: sunserial.c,v 1.35 1997-04-06 09:53:47 ecd Exp $
+/* $Id: sunserial.c,v 1.36 1997-04-10 03:02:43 davem Exp $
  * serial.c: Serial port driver for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -1800,7 +1800,7 @@ int rs_open(struct tty_struct *tty, struct file * filp)
 
 static void show_serial_version(void)
 {
-	char *revision = "$Revision: 1.35 $";
+	char *revision = "$Revision: 1.36 $";
 	char *version, *p;
 
 	version = strchr(revision, ' ');
@@ -1819,7 +1819,7 @@ static void show_serial_version(void)
 static struct sun_zslayout *get_zs(int chip)
 {
 	struct linux_prom_irqs tmp_irq[2];
-	unsigned long paddr = 0;
+	unsigned int paddr = 0;
 	unsigned int vaddr[2] = { 0, 0 };
 	int zsnode, tmpnode, iospace, slave, len, seen, sun4u_irq;
 	static int irq = 0;
@@ -1848,7 +1848,7 @@ static struct sun_zslayout *get_zs(int chip)
 		if(!irq)
 			zilog_irq = irq = 12;
 		vaddr[0] = (unsigned long)
-				sparc_alloc_io((char *) paddr, 0, 8,
+				sparc_alloc_io(paddr, 0, 8,
 					       "Zilog Serial", iospace, 0);
 	} else {
 		/* Can use the prom for other machine types */
@@ -2113,8 +2113,8 @@ static inline void
 rs_cons_check(struct sun_serial *ss, int channel)
 {
 	int i, o, io;
-	static consout_registered = 0;
-	static msg_printed = 0;
+	static int consout_registered = 0;
+	static int msg_printed = 0;
 
 	i = o = io = 0;
 
