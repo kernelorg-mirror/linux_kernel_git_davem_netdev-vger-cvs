@@ -1,5 +1,5 @@
 /*
- *  $Id: init.c,v 1.141 1999/01/21 20:36:46 cort Exp $
+ *  $Id: init.c,v 1.142 1999/02/01 06:08:28 cort Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -988,6 +988,7 @@ __initfunc(void MMU_init(void))
 		break;
 	case _MACH_chrp:
 		setbat(0, 0xf8000000, 0xf8000000, 0x08000000, IO_PAGE);
+		setbat(1, 0xb0000000, 0xb0000000, 0x10000000, IO_PAGE);
 		break;
 	case _MACH_Pmac:
 		{

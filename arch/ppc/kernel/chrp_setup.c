@@ -31,6 +31,7 @@
 #include <linux/ioport.h>
 #include <linux/console.h>
 #include <linux/pci.h>
+#include <linux/openpic.h>
 
 #include <asm/mmu.h>
 #include <asm/processor.h>
@@ -219,6 +220,13 @@ chrp_setup_arch(unsigned long * memory_start_p, unsigned long * memory_end_p))
 	 */
 	hydra_init();		/* Mac I/O */
 
+	/* Some IBM machines don't have the hydra -- Cort */
+	if ( !OpenPIC )
+	{
+		OpenPIC = *(unsigned long *)get_property( find_path_device("/"),
+			  "platform-open-pic", NULL);
+	}
+	
 	/*
 	 *  Fix the Super I/O configuration
 	 */

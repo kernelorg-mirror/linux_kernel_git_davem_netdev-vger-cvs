@@ -1,5 +1,5 @@
 /*
- * $Id: pci.c,v 1.43 1998/12/29 18:55:11 cort Exp $
+ * $Id: pci.c,v 1.44 1999/01/23 19:06:07 cort Exp $
  * Common pmac/prep/chrp pci routines. -- Cort
  */
 
@@ -80,6 +80,7 @@ decl_config_access_method(gg2);
 decl_config_access_method(raven);
 decl_config_access_method(prep);
 decl_config_access_method(mbx);
+decl_config_access_method(python);
 
 int pcibios_read_config_byte(unsigned char bus, unsigned char dev_fn,
 			     unsigned char offset, unsigned char *val)
@@ -124,6 +125,7 @@ void __init pcibios_init(void)
 void __init setup_pci_ptrs(void)
 {
 #ifndef CONFIG_MBX  
+	struct device_node *np;
 	PPC_DEVICE *hostbridge;
 	switch (_machine) {
 	case _MACH_prep:
@@ -168,8 +170,18 @@ void __init setup_pci_ptrs(void)
 		}
 		else
 		{
-			isa_io_base = GG2_ISA_IO_BASE;
-			set_config_access_method(gg2);
+			if ( !strncmp("F5",
+			      get_property(find_path_device("/"),
+					   "ibm,model-class", NULL),2) )
+			{
+				set_config_access_method(python);
+				python_init();
+			}
+			else
+			{
+				isa_io_base = GG2_ISA_IO_BASE;
+				set_config_access_method(gg2);
+			}
 		}
 		break;
 	default:
