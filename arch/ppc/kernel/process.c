@@ -1,5 +1,5 @@
 /*
- * $Id: process.c,v 1.69 1998/12/28 10:28:49 paulus Exp $
+ * $Id: process.c,v 1.70 1999/01/07 16:28:59 cort Exp $
  *
  *  linux/arch/ppc/kernel/process.c
  *
@@ -410,6 +410,20 @@ asmlinkage int sys_fork(int p1, int p2, int p3, int p4, int p5, int p6,
 #endif /* __SMP__ */
 	unlock_kernel();
 	return res;
+}
+
+asmlinkage int sys_vfork(struct pt_regs *regs)
+{
+	int child;
+	struct semaphore sem = MUTEX_LOCKED;
+
+	current->vfork_sem = &sem;
+	child = do_fork(CLONE_VFORK | CLONE_VM | SIGCHLD, regs->gpr[1], regs);
+
+	if (child > 0)
+		down(&sem);
+
+	return child;
 }
 
 asmlinkage int sys_execve(unsigned long a0, unsigned long a1, unsigned long a2,
