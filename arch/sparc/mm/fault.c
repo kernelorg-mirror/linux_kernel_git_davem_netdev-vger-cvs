@@ -14,8 +14,13 @@
 
 extern unsigned long pg0[1024];		/* page table for 0-4MB for everybody */
 extern struct sparc_phys_banks sp_banks[14];
+extern int prom_node_root;
 
 extern void die_if_kernel(char *,struct pt_regs *,long);
+extern int node_get_sibling(int node);
+extern int node_get_child(int node);
+extern char* get_str_from_prom(int node, char* name, char* value);
+extern unsigned int* get_int_from_prom(int node, char* name, unsigned int *value);
 
 struct linux_romvec *romvec;
 
@@ -69,7 +74,7 @@ probe_memory(void)
       sp_banks[0].base_addr = base_paddr;
       sp_banks[0].num_bytes = bytes;
 
-      if(mlist->theres_more != (void *)0) {
+      while(mlist->theres_more != (void *)0) {
 	  i++;
 	  mlist=mlist->theres_more;
 	  bytes=mlist->num_bytes;
@@ -77,11 +82,69 @@ probe_memory(void)
 	  sp_banks[i].base_addr = (unsigned long) mlist->start_adr;
 	  sp_banks[i].num_bytes = mlist->num_bytes;
 	}
+      i++;
       break;
     case 2:
       printk("no v2 memory probe support yet.\n");
       (*(lprom->pv_halt))();
       break;
+    case 3:
+      {
+        struct mem_reg {
+          unsigned unknown;          /* P3: Zero on my Aurora */
+          unsigned base;             /* Bytes */
+          unsigned size;             /* Bytes */
+        };
+        static char prop_buf[33];
+        static struct mem_reg vmem[8];       /* Number of SIMMs supported */
+        int mem, nd;
+        char *str;
+        unsigned int pr_len;
+
+        /* Find the node of RAM */
+        mem = 0;
+        nd = node_get_child(prom_node_root);
+        while((nd = node_get_sibling(nd)) != 0) {
+          str = get_str_from_prom(nd, "name", prop_buf);
+          if(strcmp(str, "memory") == 0) {
+            if(mem != 0) {
+              printk("Several memories, cannot continue.\n");
+              halt();
+            }
+            mem = nd;
+          }
+        };
+        if(mem == 0) {
+          printk("v3 memory not found, cannot continue.\n");
+          halt();
+        }
+        printk("v3 memory found.\n");
+
+        /* Get the list of regions (SIMMs) */
+        pr_len = romvec->pv_nodeops->no_proplen(mem, "reg");
+        if(pr_len == -1 || pr_len % sizeof(struct mem_reg) != 0) {
+          printk("v3 memory probe interface botch.\n");
+          halt();
+        }
+        if(pr_len > sizeof(vmem)) {
+          printk("too many SIMMs.\n");
+          halt();
+        }
+        romvec->pv_nodeops->no_getprop(mem, "reg", (char *) vmem);
+
+        /* Move SPARC-dependent data to the Linux-dependent data. */
+        for(i = 0; i < pr_len/sizeof(struct mem_reg); i++) {
+          sp_banks[i].base_addr = vmem[i].base;
+          bytes = vmem[i].size;
+          sp_banks[i].num_bytes = bytes;
+	  tally += bytes;
+          printk("Bank 0x%lx[0x%lx]\n", sp_banks[i].base_addr, bytes);
+        }
+      }
+      break;
+    default:
+      printk("unknown prom version %d.\n", lprom->pv_romvers);
+      (*(lprom->pv_halt))();
     }
 
   i++;
