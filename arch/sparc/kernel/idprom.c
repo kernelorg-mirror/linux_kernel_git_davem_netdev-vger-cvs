@@ -50,7 +50,7 @@ sparc_display_systype(unsigned char machtyp)
 
 	for(i = 0; i<NUM_SUN_MACHINES; i++) {
 		if(Sun_Machines[i].id_machtype == machtyp) {
-			printk("Machine: %s\n", Sun_Machines[i].name);
+			printk("TYPE: %s\n", Sun_Machines[i].name);
 			break;
 		}
 	}
