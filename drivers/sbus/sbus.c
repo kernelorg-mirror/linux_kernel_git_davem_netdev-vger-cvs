@@ -6,6 +6,7 @@
 #include <linux/kernel.h>
 #include <linux/malloc.h>
 #include <linux/config.h>
+#include <linux/init.h>
 
 #include <asm/system.h>
 #include <asm/sbus.h>
@@ -33,8 +34,8 @@ extern void prom_sbus_ranges_init (int, struct linux_sbus *);
  */
 
 /* #define DEBUG_FILL */
-void
-fill_sbus_device(int nd, struct linux_sbus_device *sbus_dev)
+__initfunc(static void
+fill_sbus_device(int nd, struct linux_sbus_device *sbus_dev))
 {
 	int grrr, len;
 	unsigned long dev_base_addr, base;
@@ -147,9 +148,10 @@ extern int openprom_init(void);
 extern int rtc_init(void);
 #endif
 
-static unsigned long sbus_do_child_siblings(unsigned long memory_start, int start_node,
-					    struct linux_sbus_device *child,
-					    struct linux_sbus *sbus)
+__initfunc(static unsigned long 
+sbus_do_child_siblings(unsigned long memory_start, int start_node,
+		       struct linux_sbus_device *child,
+		       struct linux_sbus *sbus))
 {
 	struct linux_sbus_device *this_dev = child;
 	int this_node = start_node;
@@ -180,8 +182,8 @@ static unsigned long sbus_do_child_siblings(unsigned long memory_start, int star
 	return memory_start;
 }
 
-unsigned long
-sbus_init(unsigned long memory_start, unsigned long memory_end)
+__initfunc(unsigned long
+sbus_init(unsigned long memory_start, unsigned long memory_end))
 {
 	register int nd, this_sbus, sbus_devs, topnd, iommund;
 	unsigned int sbus_clock;

@@ -5,6 +5,7 @@
 
 #include <linux/kernel.h>
 #include <linux/malloc.h>
+#include <linux/init.h>
 
 #include <asm/oplib.h>
 #include <asm/contregs.h>
@@ -33,8 +34,8 @@ dump_dma_regs(struct sparc_dma_registers *dregs)
 
 
 /* Probe this SBus DMA module(s) */
-unsigned long
-dvma_init(struct linux_sbus *sbus, unsigned long memory_start)
+__initfunc(unsigned long
+dvma_init(struct linux_sbus *sbus, unsigned long memory_start))
 {
 	struct linux_sbus_device *this_dev;
 	struct Linux_SBus_DMA *dma;

@@ -1,4 +1,4 @@
-/* $Id: suncons.c,v 1.36 1996-11-13 05:10:35 davem Exp $
+/* $Id: suncons.c,v 1.37 1996-11-14 02:20:44 davem Exp $
  *
  * suncons.c: Sun SparcStation console support.
  *
@@ -30,6 +30,8 @@
  *   sun_blitc, Nov/96, ecd.
  * Fix sun_blitc and screen size on displays other than 1152x900, 
  *   128x54 chars, Nov/96, jj.
+ * Fix cursor spots left on some non-accelerated fbs, changed
+ *   software cursor to be like the hw one, Nov/96, jj.
  * 
  * Much of this driver is derived from the DEC TGA driver by
  * Jay Estabrook who has done a nice job with the console
@@ -88,7 +90,7 @@
 fbinfo_t *fbinfo;
 int fbinfos;
 
-/* #define ASM_BLITC */
+#define ASM_BLITC
 
 int sun_hw_cursor_shown = 0;
 
@@ -1192,22 +1194,13 @@ sun_blitc(uint charattr, unsigned long addr)
 		
 		dst = (unsigned char *)(((unsigned long)con_fb_base) + FBUF_OFFSET(idx));
 
-		if (charattr & 0xf000) {
-			save_and_cli(flags);
-			if (idx != cursor_pos)
-				for(j = 0; j < CHAR_HEIGHT; j++, font_row++, dst+=CHARS_PER_LINE)
-					*dst = ~(*font_row);
-			else
-				for(j = 0; j < CHAR_HEIGHT; j++, font_row++, dst+=CHARS_PER_LINE)
-					*dst = *font_row;
+		save_and_cli(flags);
+		if ((!(charattr & 0xf000)) ^ (idx == cursor_pos)) {
+			for(j = 0; j < CHAR_HEIGHT; j++, font_row++, dst+=CHARS_PER_LINE)
+				*dst = ~(*font_row);
 		} else {
-			save_and_cli(flags);
-			if (idx == cursor_pos)
-				for(j = 0; j < CHAR_HEIGHT; j++, font_row++, dst+=CHARS_PER_LINE)
-					*dst = ~(*font_row);
-			else
-				for(j = 0; j < CHAR_HEIGHT; j++, font_row++, dst+=CHARS_PER_LINE)
-					*dst = *font_row;
+			for(j = 0; j < CHAR_HEIGHT; j++, font_row++, dst+=CHARS_PER_LINE)
+				*dst = *font_row;
 		}
 		restore_flags(flags);
 		break;
@@ -1308,24 +1301,19 @@ sun_blitc(uint charattr, unsigned long addr)
 			"\n\t and	%7, %2, %%g7"  \
 			"\n\t andn	%3, %7, %7"  \
 			"\n\t or	%%g7, %7, %7"
-/* This does a save_flags(), cli() internally */
 #define BLITC_BODYEND \
-			"\n\t sll	%4, 2, %%g7"  \
-			"\n\t srl	%4, 2, %4"  \
+			"\n\t sll	%3, 2, %%g7"  \
+			"\n\t srl	%3, 2, %3"  \
 			"\n\t and	%%g7, 0x3c, %%g7"  \
-			"\n\t and	%4, 0x3c, %4"  \
-			"\n\t ld	[%1 + %%g7], %5"  \
-			"\n\t and	%5, %2, %%g7"  \
-			"\n\t andn	%3, %5, %5"  \
-			"\n\t or	%%g7, %5, %5"  \
-			"\n\t ld	[%1 + %4], %4"  \
-			"\n\t and	%4, %2, %%g7"  \
-			"\n\t rd	%%psr, %%g7" \
-			"\n\t andcc	%%g7, %0, %%g0" \
-			"\n\t be,a	1f" \
-			"\n\t  wr	%%g7, %0, %%psr" \
-			"\n1:\t andn	%3, %4, %4"  \
-			"\n\t or	%%g7, %4, %4"
+			"\n\t and	%3, 0x3c, %3"  \
+			"\n\t ld	[%0 + %%g7], %4"  \
+			"\n\t and	%4, %1, %%g7"  \
+			"\n\t andn	%2, %4, %4"  \
+			"\n\t or	%%g7, %4, %4"  \
+			"\n\t ld	[%0 + %3], %3"  \
+			"\n\t and	%3, %1, %%g7"  \
+			"\n\t andn	%2, %3, %3"  \
+			"\n\t or	%%g7, %3, %3"
 #define BLITC_STOREIT \
 			"\n\t std	%6, [%5]"  \
 			"\n\t add	%5, %4, %5"  \
@@ -1352,12 +1340,14 @@ sun_blitc(uint charattr, unsigned long addr)
 				BLITC_STOREIT
 				BLITC_BODY(srl, 18, srl, 14)
 				BLITC_STOREIT
+				/* Now prepare date for the 15th line, but don't put it anywhere yet (leave it in g4,g5) */
 				BLITC_BODY(srl, 10, srl, 6)
 				: : "r" (font_row), "r" (fontm_bits), "r" (fgmask), "r" (bgmask), "r" (cpl), "r" (dst),
 				    "r" (x1), "r" (x2));
-			/* Prepare the data for two bottom lines and do a cli() */
-			__asm__ __volatile__ (BLITC_BODYEND : : "i" (PSR_PIL), "r" (fontm_bits), "r" (fgmask), "r" (bgmask),
+			/* Prepare the data the bottom line (and put it into g2,g3) */
+			__asm__ __volatile__ (BLITC_BODYEND : : "r" (fontm_bits), "r" (fgmask), "r" (bgmask),
 								"r" (x3), "r" (x4));
+			save_and_cli(flags);
 			if (idx != cursor_pos)
 				__asm__ __volatile__ (BLITC_STORE : : "r" (dst), "r" (cpl));
 			else
