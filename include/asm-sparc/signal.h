@@ -13,7 +13,6 @@ typedef unsigned long sigset_t;		/* at least 32 bits */
 #define SIGINT		 2
 #define SIGQUIT		 3
 #define SIGILL		 4
-        /* Sub-SIGILL codes */
 #define    SUBSIG_STACK       0
 #define    SUBSIG_ILLINST     2
 #define    SUBSIG_PRIVINST    3
@@ -23,37 +22,37 @@ typedef unsigned long sigset_t;		/* at least 32 bits */
 #define SIGABRT		 6
 #define SIGIOT		 6
 
-#define SIGEMT           7       /* XXX SunOS: EMT instruction XXX */
-#define    SUBSIG_TAG    10      /* Tag overflow */
+#define SIGEMT           7
+#define    SUBSIG_TAG    10
 
 #define SIGFPE		 8
-#define    SUBSIG_FPDISABLED     0x400 /* FPU disabled trap */
-#define    SUBSIG_FPERROR        0x404 /* FPU (generic) exception */
-#define    SUBSIG_FPINTOVFL      0x001 /* Integer Overflow */
-#define    SUBSIG_FPSTSIG        0x002 /* XXX mysterious XXX */
-#define    SUBSIG_IDIVZERO       0x014 /* Integer div by zero */
-#define    SUBSIG_FPINEXACT      0x0c4 /* FP Inexact result */
-#define    SUBSIG_FPDIVZERO      0x0c8 /* FP Divide by Zero */
-#define    SUBSIG_FPUNFLOW       0x0cc /* FP Underflow */
-#define    SUBSIG_FPOPERROR      0x0d0 /* FP Operand is bogus */
-#define    SUBSIG_FPOVFLOW       0x0d4 /* FP Overflow */
+#define    SUBSIG_FPDISABLED     0x400
+#define    SUBSIG_FPERROR        0x404
+#define    SUBSIG_FPINTOVFL      0x001
+#define    SUBSIG_FPSTSIG        0x002
+#define    SUBSIG_IDIVZERO       0x014
+#define    SUBSIG_FPINEXACT      0x0c4
+#define    SUBSIG_FPDIVZERO      0x0c8
+#define    SUBSIG_FPUNFLOW       0x0cc
+#define    SUBSIG_FPOPERROR      0x0d0
+#define    SUBSIG_FPOVFLOW       0x0d4
 
 #define SIGKILL		 9
-#define SIGBUS          10       /* SunOS: Bus error */
+#define SIGBUS          10
 #define    SUBSIG_BUSTIMEOUT    1
 #define    SUBSIG_ALIGNMENT     2
-#define    SUBSIG_MISCERROR     5 /* XXX mysterious XXX */
+#define    SUBSIG_MISCERROR     5
 
 #define SIGSEGV		11
 #define    SUBSIG_NOMAPPING     3
 #define    SUBSIG_PROTECTION    4
-#define    SUBSIG_SEGERROR      5 /* XXX mysterious XXX */
+#define    SUBSIG_SEGERROR      5
 
-#define SIGSYS          12       /* SunOS: Bogon arg to sys-call */
+#define SIGSYS          12
 #define SIGPIPE		13
 #define SIGALRM		14
 #define SIGTERM		15
-#define SIGURG          16       /* SunOS: Urgent condition on I/O channel */
+#define SIGURG          16
 
 /* SunOS values which deviate from the Linux/i386 ones */
 #define SIGSTOP		17
