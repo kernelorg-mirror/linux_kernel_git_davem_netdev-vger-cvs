@@ -1,5 +1,5 @@
 /*
- * $Id: smp.c,v 1.46 1999/03/12 03:06:16 cort Exp $
+ * $Id: smp.c,v 1.47 1999/03/12 18:32:01 cort Exp $
  *
  * Smp support for ppc.
  *
@@ -30,6 +30,7 @@
 #include <asm/softirq.h>
 #include <asm/init.h>
 #include <asm/io.h>
+#include <asm/prom.h>
 
 #include "time.h"
 int first_cpu_booted = 0;
@@ -238,7 +239,7 @@ void smp_message_pass(int target, int msg, unsigned long data, int wait)
 void __init smp_boot_cpus(void)
 {
 	extern struct task_struct *current_set[NR_CPUS];
-	extern void __secondary_start(void);
+	extern void __secondary_start_psurge(void);
 	int i;
 	struct task_struct *p;
 	unsigned long a;
@@ -318,22 +319,22 @@ void __init smp_boot_cpus(void)
 		case _MACH_Pmac:
 			/* setup entry point of secondary processor */
 			*(volatile unsigned long *)(0xf2800000) =
-				(unsigned long)__secondary_start-KERNELBASE;
+				(unsigned long)__secondary_start_psurge-KERNELBASE;
 			eieio();
 			/* interrupt secondary to begin executing code */
 			out_be32(PSURGE_INTR, ~0);
 			out_be32(PSURGE_INTR, 0);
 			break;
 		case _MACH_chrp:
-			/* send openpic IPI */
+			*(unsigned long *)KERNELBASE = i;
+			asm volatile("dcbf 0,%0"::"r"(KERNELBASE):"memory");
 			break;
 		}
 		
 		/*
 		 * wait to see if the cpu made a callin (is actually up).
-		 * udelay() isn't accurate here since we haven't yet called
-		 * calibrate_delay() so use this value that I found through
-		 * experimentation.  -- Cort
+		 * use this value that I found through experimentation.
+		 * -- Cort
 		 */
 		for ( c = 1000; c && !cpu_callin_map[i] ; c-- )
 			udelay(100);
@@ -345,7 +346,7 @@ void __init smp_boot_cpus(void)
 			if ( _machine == _MACH_Pmac )
 				set_dec(decrementer_count);
 		} else {
-			printk("Processor %d is stuck. \n", i);
+			printk("Processor %d is stuck.\n", i);
 		}
 	}
 	
@@ -395,7 +396,6 @@ void __init smp_callin(void)
 	while(!smp_commenced)
 		barrier();
 	__sti();
-	printk("SMP %d: smp_callin done\n", current->processor);
 }
 
 void __init smp_setup(char *str, int *ints)
