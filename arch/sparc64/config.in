@@ -1,4 +1,4 @@
-# $Id: config.in,v 1.46 1998-05-05 17:17:21 jj Exp $
+# $Id: config.in,v 1.47 1998-05-21 20:54:16 ecd Exp $
 # For a description of the syntax of this configuration file,
 # see the Configure script.
 #
@@ -74,6 +74,9 @@ if [ "$CONFIG_PCI" = "y" ]; then
   tristate 'Parallel port support' CONFIG_PARPORT
   if [ "$CONFIG_PARPORT" != "n" ]; then
     dep_tristate '  Ultra/AX-style hardware' CONFIG_PARPORT_AX $CONFIG_PARPORT
+    if [ "$CONFIG_PARPORT_AX" = "m" ]; then
+      define_bool CONFIG_PARPORT_LOWLEVEL_MODULE y
+    fi
     if [ "$CONFIG_PARPORT_AX" != "n" ]; then
       bool '  Support foreign hardware' CONFIG_PARPORT_OTHER
     fi
