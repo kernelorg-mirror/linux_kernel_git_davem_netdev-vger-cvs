@@ -21,11 +21,6 @@
 extern struct vt_struct {
 	int vc_num;				/* The console number */
 	unsigned char	vc_mode;		/* KD_TEXT, ... */
-#if 0	/* FIXME: Does anyone use these? */
-	unsigned char	vc_kbdraw;
-	unsigned char	vc_kbde0;
-	unsigned char   vc_kbdleds;
-#endif
 	struct vt_mode	vt_mode;
 	int		vt_pid;
 	int		vt_newvt;
