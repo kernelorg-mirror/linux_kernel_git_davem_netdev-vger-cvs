@@ -1,5 +1,5 @@
 /*
- * $Id: pci.c,v 1.49 1999/02/26 17:13:40 cort Exp $
+ * $Id: pci.c,v 1.50 1999/03/01 16:54:11 cort Exp $
  * Common pmac/prep/chrp pci routines. -- Cort
  */
 
@@ -74,6 +74,7 @@ extern int name##_pcibios_write_config_dword(unsigned char bus, \
 	ptr_pcibios_write_config_word = name##_pcibios_write_config_word; \
 	ptr_pcibios_write_config_dword = name##_pcibios_write_config_dword
 
+decl_config_access_method(mech1);
 decl_config_access_method(pmac);
 decl_config_access_method(grackle);
 decl_config_access_method(gg2);
@@ -129,6 +130,14 @@ void __init setup_pci_ptrs(void)
 	PPC_DEVICE *hostbridge;
 	switch (_machine) {
 	case _MACH_prep:
+                printk("PReP architecture\n");
+                if ( _prep_type == _PREP_Radstone )
+                {
+                        printk("Setting PCI access method to mech1\n");
+                        set_config_access_method(mech1);
+                        break;
+                }
+
 	  	hostbridge=residual_find_device(PROCESSORDEVICE, NULL,
 						BridgeController, PCIBridge,
 						-1, 0);
@@ -212,6 +221,12 @@ void __init pcibios_fixup(void)
 	switch (_machine )
 	{
 	case _MACH_prep:
+                if ( _prep_type == _PREP_Radstone )
+                {
+                        printk("Radstone boards require no PCI fixups\n");
+                        break;
+                }
+
 		route_pci_interrupts();
 		for(dev=pci_devices; dev; dev=dev->next)
 		{

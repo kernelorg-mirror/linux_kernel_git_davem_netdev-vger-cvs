@@ -1,5 +1,5 @@
 /*
- * $Id: time.c,v 1.43 1999/02/10 04:50:06 cort Exp $
+ * $Id: time.c,v 1.44 1999/02/15 19:43:15 cort Exp $
  * Common time routines among all ppc machines.
  *
  * Written by Cort Dougan (cort@cs.nmt.edu) to merge
@@ -297,6 +297,7 @@ volatile int *done_ptr = &calibrate_done;
 __initfunc(void prep_calibrate_decr(void))
 {
 	unsigned long flags;
+	unsigned long freq, divisor;
 
 	/* the Powerstack II's have trouble with the timer so
 	 * we use a default value -- Cort
@@ -304,7 +305,6 @@ __initfunc(void prep_calibrate_decr(void))
 	if ( (_prep_type == _PREP_Motorola) &&
 	     ((inb(0x800) & 0xF0) & 0x40) )
 	{
-		unsigned long freq, divisor;
 		static unsigned long t2 = 0;
 		
 		t2 = 998700000/60;
@@ -317,7 +317,16 @@ __initfunc(void prep_calibrate_decr(void))
 		count_period_den = freq / 1000000;
 		return;
 	}
-	
+	if ( _prep_type == _PREP_Radstone )
+	{
+		freq = res->VitalProductData.ProcessorBusHz;
+		divisor = 4;
+		printk("time_init: decrementer frequency = %d/%d\n", freq, divisor);
+		decrementer_count = freq / HZ / divisor;
+		count_period_num = divisor;
+		count_period_den = freq / 1000000;
+		return;
+	}
 	
 	save_flags(flags);
 
@@ -433,6 +442,49 @@ static int month_days[12] = {
 	31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31
 };
 
+/*
+ * This only works for the Gregorian calendar - i.e. after 1752 (in the UK)
+ */
+void GregorianDay(struct rtc_time * tm)
+{
+	int leapsToDate;
+	int lastYear;
+	int day;
+	int MonthOffset[] = { 0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334 };
+
+	lastYear=tm->tm_year-1;
+
+	/*
+	 * Number of leap corrections to apply up to end of last year
+	 */
+	leapsToDate = lastYear/4 - lastYear/100 + lastYear/400;
+
+	/*
+	 * This year is a leap year if it is divisible by 4 except when it is
+	 * divisible by 100 unless it is divisible by 400
+	 *
+	 * e.g. 1904 was a leap year, 1900 was not, 1996 is, and 2000 will be
+	 */
+	if((tm->tm_year%4==0) &&
+	   ((tm->tm_year%100!=0) || (tm->tm_year%400==0)) &&
+	   (tm->tm_mon>2))
+	{
+		/*
+		 * We are past Feb. 29 in a leap year
+		 */
+		day=1;
+	}
+	else
+	{
+		day=0;
+	}
+
+	day += lastYear*365 + leapsToDate + MonthOffset[tm->tm_mon-1] +
+		   tm->tm_mday;
+
+	tm->tm_wday=day%7;
+}
+
 void to_tm(int tim, struct rtc_time * tm)
 {
 	register int    i;
@@ -461,6 +513,11 @@ void to_tm(int tim, struct rtc_time * tm)
 
 	/* Days are what is left over (+1) from all that. */
 	tm->tm_mday = day + 1;
+
+	/*
+	 * Determine the day of week
+	 */
+	GregorianDay(tm);
 }
 
 

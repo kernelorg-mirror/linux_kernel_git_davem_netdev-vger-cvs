@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.127 1999/02/26 17:13:44 cort Exp $
+ * $Id: setup.c,v 1.128 1999/03/01 16:54:13 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -43,6 +43,7 @@ unsigned long pci_dram_offset;
 #endif
 /* END APUS defs */
 
+extern boot_infos_t *boot_infos;
 extern char cmd_line[512];
 char saved_command_line[256];
 unsigned char aux_device_present;
@@ -65,8 +66,13 @@ unsigned char __res[sizeof(bd_t)] = {0,};
 RESIDUAL *res = (RESIDUAL *)&__res;
 
 int _prep_type;
-
-extern boot_infos_t *boot_infos;
+/*
+ * This is used to identify the board type from a given PReP board
+ * vendor. Board revision is also made available.
+ */
+unsigned char ucSystemType;
+unsigned char ucBoardRev;
+unsigned char ucBoardRevMaj, ucBoardRevMin;
 
 /*
  * Perhaps we can put the pmac screen_info[] here
@@ -120,12 +126,9 @@ struct screen_info screen_info = {
 void machine_restart(char *cmd)
 {
 #ifndef CONFIG_MBX
+	u32 jumpaddr=0xfff00100;
+	u32 defaultmsr=MSR_IP;
 	struct adb_request req;
-	unsigned long flags;
-	unsigned long i = 10000;
-#if 0
-	int err;
-#endif	
 
 	switch(_machine)
 	{
@@ -160,19 +163,15 @@ void machine_restart(char *cmd)
 #endif
 	case _MACH_prep:
 		_disable_interrupts();
-		
-		/* set exception prefix high - to the prom */
-		save_flags( flags );
-		restore_flags( flags|MSR_IP );
-		
-		/* make sure bit 0 (reset) is a 0 */
-		outb( inb(0x92) & ~1L , 0x92 );
-		/* signal a reset to system control port A - soft reset */
-		outb( inb(0x92) | 1 , 0x92 );
-		
-		while ( i != 0 ) i++;
-		panic("restart failed\n");
-		break;
+		__asm__ __volatile__("\n\
+				mtspr	26, %1	/* SRR0 */
+				mtspr	27, %0	/* SRR1 */
+				rfi"
+				:
+				: "r" (defaultmsr), "r" (jumpaddr));
+		/*
+		 * Not reached
+		 */
 	case _MACH_apus:
 		cli();
 
@@ -603,7 +602,6 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 		if ( r3 )
 			memcpy((void *)res,(void *)(r3+KERNELBASE),
 			       sizeof(RESIDUAL));
-		setup_pci_ptrs();
 		isa_io_base = PREP_ISA_IO_BASE;
 		isa_mem_base = PREP_ISA_MEM_BASE;
 		pci_dram_offset = PREP_PCI_DRAM_OFFSET;
@@ -617,11 +615,21 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 		{
 			if ( !strncmp(res->VitalProductData.PrintableModel,"IBM",3) )
 				_prep_type = _PREP_IBM;
+			else if (!strncmp(res->VitalProductData.PrintableModel,
+					  "Radstone",8))
+			{
+				extern char *Motherboard_map_name;
+
+				_prep_type = _PREP_Radstone;
+				Motherboard_map_name=
+					res->VitalProductData.PrintableModel;
+			}
 			else
 				_prep_type = _PREP_Motorola;
 		}
 		else /* assume motorola if no residual (netboot?) */
 			_prep_type = _PREP_Motorola;
+		setup_pci_ptrs();
 #ifdef CONFIG_BLK_DEV_INITRD
 		/* take care of initrd if we have one */
 		if ( r4 )
