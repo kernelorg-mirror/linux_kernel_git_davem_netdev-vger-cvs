@@ -1155,8 +1155,11 @@ asmlinkage int sys_sendmsg(int fd, struct msghdr *msg, unsigned flags)
 		 * skbuff accounting stops it from going too far.
 		 * I hope this is correct.
  		 */
-		if (msg_sys.msg_controllen > sizeof(ctl) &&
-			msg_sys.msg_controllen <= 256)
+		if (msg_sys.msg_controllen > 256) {
+			err = -EINVAL;
+			goto failed2;
+		}
+		if (msg_sys.msg_controllen > sizeof(ctl))
 		{
 			ctl_buf = kmalloc(msg_sys.msg_controllen, GFP_KERNEL);
 			if (ctl_buf == NULL) 
@@ -1164,9 +1167,6 @@ asmlinkage int sys_sendmsg(int fd, struct msghdr *msg, unsigned flags)
 				err = -ENOBUFS;
 				goto failed2;
 			}
-		} else {
-			err = -EINVAL;
-			goto failed2;
 		}
 		if (copy_from_user(ctl_buf, msg_sys.msg_control, 
 					    msg_sys.msg_controllen)) {
