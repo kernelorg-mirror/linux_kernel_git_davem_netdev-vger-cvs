@@ -7,7 +7,7 @@
 	.text
 
 /*
- * $Id: head.S,v 1.2 1999-02-17 06:29:41 cort Exp $
+ * $Id: head.S,v 1.3 1999-03-25 20:05:04 cort Exp $
  *	
  * This code is loaded by the ROM loader at some arbitrary location.
  * Move it to high memory so that it can load the kernel at 0x0000.
@@ -68,7 +68,7 @@ start_:
 	mr      r11, r21
 	lis	r8,start@h
 	ori	r8,r8,start@l
-	li	r9,end@h
+	lis	r9,end@h
 	ori	r9,r9,end@l
 	sub	r7,r8,r9
 	srwi	r7,r7,2
