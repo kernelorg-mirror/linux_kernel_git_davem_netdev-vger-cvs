@@ -1,4 +1,4 @@
-/* $Id: io.h,v 1.29 1999-12-20 04:58:42 davem Exp $ */
+/* $Id: io.h,v 1.30 2000-01-28 13:43:14 jj Exp $ */
 #ifndef __SPARC64_IO_H
 #define __SPARC64_IO_H
 
@@ -13,7 +13,7 @@
 #define __SLOW_DOWN_IO	do { } while (0)
 #define SLOW_DOWN_IO	do { } while (0)
 
-#undef NEW_PCI_DMA_MAP
+#define NEW_PCI_DMA_MAP
 
 #ifndef NEW_PCI_DMA_MAP
 #define PCI_DVMA_HASHSZ	256

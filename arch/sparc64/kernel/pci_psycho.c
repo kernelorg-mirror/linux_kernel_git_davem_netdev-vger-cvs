@@ -1,4 +1,4 @@
-/* $Id: pci_psycho.c,v 1.9 2000-01-11 23:38:32 davem Exp $
+/* $Id: pci_psycho.c,v 1.10 2000-01-28 13:42:00 jj Exp $
  * pci_psycho.c: PSYCHO/U2P specific PCI controller support.
  *
  * Copyright (C) 1997, 1998, 1999 David S. Miller (davem@caipfs.rutgers.edu)
@@ -1283,6 +1283,10 @@ static void __init psycho_iommu_init(struct pci_controller_info *p)
 #else
 	memset((char *)tsbbase, 0, PAGE_SIZE << 7);
 #endif
+
+	/* Make sure DMA address 0 is never returned just to allow catching
+	   of buggy drivers.  */
+	p->iommu.lowest_free[0] = 1;
 
 #ifndef NEW_PCI_DMA_MAP
 	iopte = (iopte_t *)tsbbase;
