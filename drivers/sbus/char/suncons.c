@@ -1,4 +1,4 @@
-/* $Id: suncons.c,v 1.41 1996-11-24 16:07:15 ecd Exp $
+/* $Id: suncons.c,v 1.42 1996-11-27 20:10:06 jj Exp $
  *
  * suncons.c: Sun SparcStation console support.
  *
@@ -390,6 +390,16 @@ __initfunc(void con_type_init_finish(void))
 
 	if (serial_console)
 		return;
+	if (con_type == FBTYPE_SUNLEO) {
+		int rects [4];
+		
+		rects [0] = 0;
+		rects [1] = 0;
+		rects [2] = con_width;
+		rects [3] = con_height;
+		(*fbinfo[0].fill)(0, 1, rects);
+		return; /* Dunno how to display logo on leo/zx yet */
+	}
 	if (con_depth == 8 && fbinfo[0].loadcmap) {
 		for (i = 0; i < LINUX_LOGO_COLORS; i++) {
 			fbinfo[0].color_map CM(i+32,0) = linux_logo_red [i];
@@ -570,7 +580,7 @@ sun_clear_screen(void)
 		rects [2] = con_width;
 		rects [3] = con_height;
 		(*fbinfo[0].fill)(0, 1, rects);
-	} else if (fbinfo[0].base)
+	} else if (fbinfo[0].base && fbinfo[0].base_depth)
 		memset (con_fb_base, (con_depth == 1) ? ~(0) : 0,
 			(con_depth * con_height * con_width) / 8);
 	/* also clear out the "shadow" screen memory */
@@ -582,6 +592,10 @@ void
 sun_clear_fb(int n)
 {
 	if (!n) sun_clear_screen ();
+#if 0
+/* This makes in some configurations serious problems. 
+ * Who cares if other screens are cleared?
+ */ 
 	else if (fbinfo[n].fill) { 
 		int rects [4];
 		
@@ -590,7 +604,9 @@ sun_clear_fb(int n)
 		rects [2] = fbinfo[n].type.fb_width;
 		rects [3] = fbinfo[n].type.fb_height;
 		(*fbinfo[n].fill)(0, 1, rects);
-	} else if (fbinfo[n].base && fbinfo[n].base_depth) {
+	} 
+#endif		
+	else if (fbinfo[n].base && fbinfo[n].base_depth) {
 		memset((void *)fbinfo[n].base,
 		       (fbinfo[n].base_depth == 1) ? ~(0) : 0,
 		       (fbinfo[n].base_depth * fbinfo[n].type.fb_height

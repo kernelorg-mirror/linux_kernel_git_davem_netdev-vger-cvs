@@ -1,4 +1,4 @@
-/* $Id: leo.c,v 1.8 1996-11-13 05:10:25 davem Exp $
+/* $Id: leo.c,v 1.9 1996-11-27 20:09:59 jj Exp $
  * leo.c: SUNW,leo 24/8bit frame buffer driver
  *
  * Copyright (C) 1996 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -532,9 +532,7 @@ __initfunc(void leo_setup (fbinfo_t *fb, int slot, uint leo, int leo_io))
 	fb->blitc = leo_blitc;
 	fb->setw = leo_setw;
 	fb->cpyw = leo_cpyw;
-#if 0	
 	fb->fill = leo_fill;
-#endif	
 	fb->base_depth = 0;
 	
 	leoinfo = (struct leo_info *) &fb->info.leo;
@@ -582,10 +580,10 @@ __initfunc(void leo_setup (fbinfo_t *fb, int slot, uint leo, int leo_io))
 	
 	leoinfo->ld_ss1->ss1_misc |= LEO_SS1_MISC_ENABLE;
 	
-	leoinfo->ld_ss0->fg = 0;
+	leoinfo->ld_ss0->fg = 0x30703;
 	leoinfo->ld_ss0->planemask = 0xff000000;
-	leoinfo->ld_ss0->rop = 0x00310040;
-	leoinfo->lc_ss0_usr->extent = ((u16)(fb->type.fb_width-1)) | ((fb->type.fb_height-1) << 16);
+	leoinfo->ld_ss0->rop = 0xd0840;
+	leoinfo->lc_ss0_usr->extent = (fb->type.fb_width-1) | ((fb->type.fb_height-1) << 11);
 	i = leoinfo->lc_ss0_usr->attrs;
 	leoinfo->lc_ss0_usr->fill = (0) | ((0) << 11) | ((i & 3) << 29) | ((i & 8) ? 0x80000000 : 0);
 	do {
@@ -620,7 +618,7 @@ extern unsigned char vga_font [];
 		} while (i & 0x20000000); \
 		ss->fg = (attr >> 4)<<24; \
 		ss->planemask = 0xff000000; \
-		ss->rop = 0x00310040; \
+		ss->rop = 0x310040; \
 		us->extent = (count*8-1) | (15<<11); \
 		i = us->attrs; \
 		us->fill = (x) | ((y) << 11) | ((i & 3) << 29) | ((i & 8) ? 0x80000000 : 0); \
@@ -686,11 +684,14 @@ static void leo_fill(int attrib, int count, int *boxes)
 	do {
 		i = us->csr;
 	} while (i & 0x20000000);
-	ss->fg = (attrib & 0xf)<<24;
+	ss->unk = 0xffff;
+	ss->unk2 = 0;
+	ss->unk3 = (fbinfo[0].type.fb_width - 1) | ((fbinfo[0].type.fb_height - 1) << 16);
+	ss->fg = ((attrib & 0xf)<<24) | 0x030703;
 	ss->planemask = 0xff000000;
-	ss->rop = 0x00310040;
+	ss->rop = 0xd0840;
 	while (count-- > 0) {
-		us->extent = ((u16)(boxes[2] - boxes[0])) | ((boxes[3] - boxes[1]) << 16);
+		us->extent = ((boxes[2] - boxes[0] - 1) & 0x7ff) | (((boxes[3] - boxes[1] - 1) & 0x7ff) << 11);
 		i = us->attrs;
 		us->fill = (boxes[0] & 0x7ff) | ((boxes[1] & 0x7ff) << 11) | ((i & 3) << 29) | ((i & 8) ? 0x80000000 : 0);
 	}
