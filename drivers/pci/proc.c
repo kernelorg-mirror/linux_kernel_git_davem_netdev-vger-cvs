@@ -1,5 +1,5 @@
 /*
- *	$Id: proc.c,v 1.7 1998/02/25 23:51:53 ecd Exp $
+ *	$Id: proc.c,v 1.8 1998/03/12 14:32:51 mj Exp $
  *
  *	Procfs interface for the PCI bus.
  *
@@ -250,6 +250,13 @@ get_pci_dev_info(char *buf, char **start, off_t pos, int count, int wr)
 						"\t%016lx",
 #endif
 					dev->base_address[i]);
+		len += sprintf(buf+len,
+#if BITS_PER_LONG == 32
+					"\t%08lx",
+#else
+					"\t%016lx",
+#endif
+			       dev->rom_address);
 		buf[len++] = '\n';
 		at += len;
 		if (at >= pos) {

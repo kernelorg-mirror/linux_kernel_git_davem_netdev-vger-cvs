@@ -1,5 +1,5 @@
 /*
- *	$Id: pci.h,v 1.61 1998/03/08 05:47:35 davem Exp $
+ *	$Id: pci.h,v 1.62 1998/03/15 13:50:05 ecd Exp $
  *
  *	PCI defines and function prototypes
  *	Copyright 1994, Drew Eckhardt
@@ -109,6 +109,8 @@
 #define  PCI_ROM_ADDRESS_ENABLE	0x01	/* Write 1 to enable ROM,
 					   bits 31..11 are address,
 					   10..2 are reserved */
+#define PCI_ROM_ADDRESS_MASK	(~0x7ff)
+
 /* 0x34-0x3b are reserved */
 #define PCI_INTERRUPT_LINE	0x3c	/* 8 bits */
 #define PCI_INTERRUPT_PIN	0x3d	/* 8 bits */
@@ -1050,6 +1052,7 @@ struct pci_dev {
 	 * pcibios_fixup() as necessary.
 	 */
 	unsigned long	base_address[6];
+	unsigned long	rom_address;
 };
 
 struct pci_bus {

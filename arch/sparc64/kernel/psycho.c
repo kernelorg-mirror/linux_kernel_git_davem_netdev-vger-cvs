@@ -1,4 +1,4 @@
-/* $Id: psycho.c,v 1.49 1998-04-07 06:17:31 ecd Exp $
+/* $Id: psycho.c,v 1.50 1998-04-10 12:29:47 ecd Exp $
  * psycho.c: Ultra/AX U2P PCI controller support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caipfs.rutgers.edu)
@@ -521,12 +521,12 @@ int pcibios_present(void)
 
 static inline struct pci_vma *pci_find_vma(struct linux_pbm_info *pbm,
 					   unsigned long start,
-					   int io, int assigned)
+					   unsigned int offset, int io)
 {
 	struct pci_vma *vp = (io ? pbm->IO_assignments : pbm->MEM_assignments);
 
 	while (vp) {
-		if (assigned && !vp->base_reg)
+		if (offset && (vp->offset != offset))
 			goto next;
 		if (vp->end >= start)
 			break;
@@ -935,8 +935,6 @@ __initfunc(static void assignment_process(struct linux_pbm_info *pbm, int node))
 		io = (space == 1);
 
 		breg = (ap->phys_hi & 0xff);
-		if(breg == PCI_ROM_ADDRESS)
-			continue;
 
 		vp = pci_vma_alloc();
 
@@ -946,14 +944,14 @@ __initfunc(static void assignment_process(struct linux_pbm_info *pbm, int node))
 		 */
 		vp->start = ap->phys_lo;
 		vp->end = vp->start + ap->size_lo - 1;
-		vp->base_reg = breg;
+		vp->offset = (ap->phys_hi & 0xffffff);
 
 		pci_add_vma(pbm, vp, io);
 
 #ifdef FIXUP_VMA_DEBUG
 		dprintf("%s: BaseReg %02x", pname, breg);
 		dprintf(" %s vma [%08x,%08x]\n",
-			io ? "I/O" : "MEM", vp->start, vp->end);
+			io ? "I/O" : breg == PCI_ROM_ADDRESS ? "ROM" : "MEM", vp->start, vp->end);
 #endif
 	}
 }
@@ -1010,7 +1008,7 @@ static inline void record_assignments(struct linux_pbm_info *pbm)
 				vp = pci_vma_alloc();
 				vp->start = (bit << 21);
 				vp->end = vp->start + (1 << 21) - 1;
-				vp->base_reg = 0;
+				vp->offset = 0;
 				pci_add_vma(pbm, vp, 1);
 #ifdef FIXUP_VMA_DEBUG
 				dprintf("%s: IO   prealloc vma [%08x,%08x]\n",
@@ -1027,7 +1025,7 @@ static inline void record_assignments(struct linux_pbm_info *pbm)
 				vp = pci_vma_alloc();
 				vp->start = (bit << 29);
 				vp->end = vp->start + (1 << 29) - 1;
-				vp->base_reg = 0;
+				vp->offset = 0;
 				pci_add_vma(pbm, vp, 0);
 #ifdef FIXUP_VMA_DEBUG
 				dprintf("%s: MEM  prealloc vma [%08x,%08x]\n",
@@ -1042,12 +1040,12 @@ static inline void record_assignments(struct linux_pbm_info *pbm)
 	/*
 	 * Protect ISA IO space from being used.
 	 */
-	vp = pci_find_vma(pbm, 0, 1, 0);
+	vp = pci_find_vma(pbm, 0, 0, 1);
 	if (!vp || 0x400 <= vp->start) {
 		vp = pci_vma_alloc();
 		vp->start = 0;
 		vp->end = vp->start + 0x400 - 1;
-		vp->base_reg = 0;
+		vp->offset = 0;
 		pci_add_vma(pbm, vp, 1);
 	}
 
@@ -1057,7 +1055,7 @@ static inline void record_assignments(struct linux_pbm_info *pbm)
 	vp = pbm->IO_assignments;
 	while (vp) {
 		dprintf("  [%08x,%08x] (%s)\n", vp->start, vp->end,
-			vp->base_reg ? "Register" : "Unmapped");
+			vp->offset ? "Register" : "Unmapped");
 		vp = vp->next;
 	}
 	dprintf("PROM MEM assignments for PBM %s:\n",
@@ -1065,7 +1063,7 @@ static inline void record_assignments(struct linux_pbm_info *pbm)
 	vp = pbm->MEM_assignments;
 	while (vp) {
 		dprintf("  [%08x,%08x] (%s)\n", vp->start, vp->end,
-			vp->base_reg ? "Register" : "Unmapped");
+			vp->offset ? "Register" : "Unmapped");
 		vp = vp->next;
 	}
 #endif
@@ -1086,6 +1084,7 @@ __initfunc(static void fixup_regs(struct pci_dev *pdev,
 		struct linux_prom_pci_registers *ap = NULL;
 		int bustype = (pregs[preg].phys_hi >> 24) & 0x3;
 		int bsreg, brindex;
+		unsigned int rtmp;
 		u64 pci_addr;
 
 		if(bustype == 0) {
@@ -1107,15 +1106,12 @@ __initfunc(static void fixup_regs(struct pci_dev *pdev,
 			       pdev->vendor, pdev->device);
 			continue;
 		}
-		bsreg = (pregs[preg].phys_hi & 0xff);
 
-		/* We can safely ignore these. */
-		if(bsreg == PCI_ROM_ADDRESS)
-			continue;
+		bsreg = (pregs[preg].phys_hi & 0xff);
 
 		/* Sanity */
 		if((bsreg < PCI_BASE_ADDRESS_0) ||
-		   (bsreg > (PCI_BASE_ADDRESS_5 + 4)) ||
+		   ((bsreg > (PCI_BASE_ADDRESS_5 + 4)) && (bsreg != PCI_ROM_ADDRESS)) ||
 		   (bsreg & 3)) {
 			printk("%s %02x.%02x [%04x:%04x]: "
 			       "Warning, ignoring bogus basereg [%x]\n",
@@ -1167,7 +1163,16 @@ __initfunc(static void fixup_regs(struct pci_dev *pdev,
 			/* AIEEE */
 			prom_printf("fixup_doit: YIEEE, cannot find PBM ranges\n");
 		}
-		pdev->base_address[brindex] = (unsigned long)__va(pci_addr);
+		if (bsreg == PCI_ROM_ADDRESS) {
+			pdev->rom_address = (unsigned long)__va(pci_addr);
+			pdev->rom_address |= 1;
+			/*
+			 * Enable access to the ROM.
+			 */
+			pci_read_config_dword(pdev, PCI_ROM_ADDRESS, &rtmp);
+			pci_write_config_dword(pdev, PCI_ROM_ADDRESS, rtmp | 1);
+		} else
+			pdev->base_address[brindex] = (unsigned long)__va(pci_addr);
 
 		/* Preserve I/O space bit. */
 		if(bustype == 0x1) {
@@ -1180,14 +1185,17 @@ __initfunc(static void fixup_regs(struct pci_dev *pdev,
 
 	/* Now handle assignments PROM did not take care of. */
 	if(nregs) {
+		unsigned int rtmp, ridx;
+		unsigned int offset, base;
+		struct pci_vma *vp;
+		u64 pci_addr;
 		int breg;
 
 		for(breg = PCI_BASE_ADDRESS_0; breg <= PCI_BASE_ADDRESS_5; breg += 4) {
-			unsigned int rtmp, ridx = ((breg - PCI_BASE_ADDRESS_0) >> 2);
-			unsigned int base = (unsigned int)pdev->base_address[ridx];
-			struct pci_vma *vp;
-			u64 pci_addr;
 			int io;
+
+			ridx = ((breg - PCI_BASE_ADDRESS_0) >> 2);
+			base = (unsigned int)pdev->base_address[ridx];
 
 			if(pdev->base_address[ridx] > PAGE_OFFSET)
 				continue;
@@ -1196,7 +1204,8 @@ __initfunc(static void fixup_regs(struct pci_dev *pdev,
 			base &= ~((io ?
 				   PCI_BASE_ADDRESS_IO_MASK :
 				   PCI_BASE_ADDRESS_MEM_MASK));
-			vp = pci_find_vma(pbm, base, io, 1);
+			offset = (pdev->bus->number << 16) | (pdev->devfn << 8) | breg;
+			vp = pci_find_vma(pbm, base, offset, io);
 			if(!vp || vp->start > base) {
 				unsigned int size, new_base;
 
@@ -1210,7 +1219,7 @@ __initfunc(static void fixup_regs(struct pci_dev *pdev,
 					continue;
 
 				new_base = 0;
-				for(vp = pci_find_vma(pbm, new_base, io, 0); ;
+				for(vp = pci_find_vma(pbm, new_base, 0, io); ;
 				    vp = vp->next) {
 					if(!vp || new_base + size <= vp->start)
 						break;
@@ -1224,7 +1233,7 @@ __initfunc(static void fixup_regs(struct pci_dev *pdev,
 				vp = pci_vma_alloc();
 				vp->start = new_base;
 				vp->end = vp->start + size - 1;
-				vp->base_reg = breg;
+				vp->offset = offset;
 
 				pci_add_vma(pbm, vp, io);
 
@@ -1235,14 +1244,14 @@ __initfunc(static void fixup_regs(struct pci_dev *pdev,
 					PCI_FUNC(pdev->devfn),
 					breg);
 				dprintf(" %s vma [%08x,%08x]\n",
-					io ? "I/O" : "MEM", vp->start, vp->end);
+					io ? "I/O" : breg == PCI_ROM_ADDRESS ? "ROM" : "MEM", vp->start, vp->end);
 #endif
-
 				rtmp = new_base;
+				pci_read_config_dword(pdev, breg, &base);
 				if(io)
-					rtmp |= (rtmp & PCI_BASE_ADDRESS_IO_MASK);
+					rtmp |= (base & ~PCI_BASE_ADDRESS_IO_MASK);
 				else
-					rtmp |= (rtmp & PCI_BASE_ADDRESS_MEM_MASK);
+					rtmp |= (base & ~PCI_BASE_ADDRESS_MEM_MASK);
 				pci_write_config_dword(pdev, breg, rtmp);
 
 				/* Apply PBM ranges and update pci_dev. */
@@ -1277,6 +1286,88 @@ __initfunc(static void fixup_regs(struct pci_dev *pdev,
 				}
 			}
 		}
+
+		/*
+		 * Handle PCI_ROM_ADDRESS.
+		 */
+		breg = PCI_ROM_ADDRESS;
+		base = (unsigned int)pdev->rom_address;
+
+		if(pdev->rom_address > PAGE_OFFSET)
+			goto rom_address_done;
+
+		base &= PCI_ROM_ADDRESS_MASK;
+		offset = (pdev->bus->number << 16) | (pdev->devfn << 8) | breg;
+		vp = pci_find_vma(pbm, base, offset, 0);
+		if(!vp || vp->start > base) {
+			unsigned int size, new_base;
+
+			pci_read_config_dword(pdev, breg, &rtmp);
+			pci_write_config_dword(pdev, breg, 0xffffffff);
+			pci_read_config_dword(pdev, breg, &size);
+			size &= ~1;
+			size = (~(size) + 1);
+			if(!size)
+				goto rom_address_done;
+
+			new_base = 0;
+			for(vp = pci_find_vma(pbm, new_base, 0, 0); ; vp = vp->next) {
+				if(!vp || new_base + size <= vp->start)
+					break;
+				new_base = (vp->end + (size - 1)) & ~(size-1);
+			}
+			if(vp && (new_base + size > vp->start)) {
+				prom_printf("PCI: Impossible full MEM space.\n");
+				prom_halt();
+			}
+			vp = pci_vma_alloc();
+			vp->start = new_base;
+			vp->end = vp->start + size - 1;
+			vp->offset = offset;
+
+			pci_add_vma(pbm, vp, 0);
+
+#ifdef FIXUP_VMA_DEBUG
+			dprintf("%02x.%02x.%x: BaseReg %02x",
+				pdev->bus->number,
+				PCI_SLOT(pdev->devfn),
+				PCI_FUNC(pdev->devfn),
+				breg);
+			dprintf(" %s vma [%08x,%08x]\n",
+				"ROM", vp->start, vp->end);
+#endif
+
+			rtmp = new_base;
+			pci_read_config_dword(pdev, breg, &base);
+			rtmp |= (base & ~PCI_ROM_ADDRESS_MASK);
+			pci_write_config_dword(pdev, breg, rtmp);
+
+			/* Apply PBM ranges and update pci_dev. */
+			pci_addr = new_base;
+			for(rng = 0; rng < pbm->num_pbm_ranges; rng++) {
+				struct linux_prom_pci_ranges *rp;
+				int rspace;
+
+				rp = &pbm->pbm_ranges[rng];
+				rspace = (rp->child_phys_hi >> 24) & 3;
+				if(rspace != 2)
+					continue;
+				pci_addr += ((u64)rp->parent_phys_lo);
+				pci_addr += (((u64)rp->parent_phys_hi)<<32UL);
+				break;
+			}
+			if(rng == pbm->num_pbm_ranges) {
+				/* AIEEE */
+				prom_printf("fixup_doit: YIEEE, cannot find "
+					    "PBM ranges\n");
+			}
+			pdev->rom_address = (unsigned long)__va(pci_addr);
+
+			pdev->rom_address |= (base & ~PCI_ROM_ADDRESS_MASK);
+			MEM_seen = 1;
+		}
+	rom_address_done:
+
 	}
 	if(IO_seen || MEM_seen) {
 		unsigned int l;
@@ -1659,8 +1750,17 @@ __initfunc(static void fixup_pci_dev(struct pci_dev *pdev,
 	if((pdev->class >> 8 == PCI_CLASS_BRIDGE_PCI) ||
 	   (pdev->class >> 8 == PCI_CLASS_BRIDGE_HOST) ||
 	   (pdev->class >> 8 == PCI_CLASS_BRIDGE_OTHER) ||
-	   (pcp == NULL))
+	   (pcp == NULL)) {
+		/*
+		 * Prevent access to PCI_ROM_ADDRESS, in case present
+		 * as we don't fixup the address.
+		 */
+		if (pdev->rom_address) {
+			pci_write_config_dword(pdev, PCI_ROM_ADDRESS, 0);
+			pdev->rom_address = 0;
+		}
 		return;
+	}
 
 	node = pcp->prom_node;
 

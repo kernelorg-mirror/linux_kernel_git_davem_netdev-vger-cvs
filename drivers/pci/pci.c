@@ -1,5 +1,5 @@
 /*
- *	$Id: pci.c,v 1.70 1998/03/24 06:04:41 ecd Exp $
+ *	$Id: pci.c,v 1.71 1998/03/30 11:14:35 mj Exp $
  *
  *	PCI Bus Services
  *
@@ -173,6 +173,8 @@ __initfunc(unsigned int pci_scan_bus(struct pci_bus *bus, unsigned long *mem_sta
 				pcibios_read_config_dword(bus->number, devfn, PCI_BASE_ADDRESS_0 + (reg << 2), &l);
 				dev->base_address[reg] = (l == 0xffffffff) ? 0 : l;
 			}
+			pcibios_read_config_dword(bus->number, devfn, PCI_ROM_ADDRESS, &l);
+			dev->rom_address = (l == 0xffffffff) ? 0 : l;
 			break;
 		case PCI_HEADER_TYPE_BRIDGE:		    /* bridge header */
 			if (class >> 8 != PCI_CLASS_BRIDGE_PCI)

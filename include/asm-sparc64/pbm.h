@@ -1,4 +1,4 @@
-/* $Id: pbm.h,v 1.11 1998-03-24 05:54:42 ecd Exp $
+/* $Id: pbm.h,v 1.12 1998-04-10 12:29:55 ecd Exp $
  * pbm.h: U2P PCI bus module pseudo driver software state.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -24,7 +24,7 @@ struct pci_vma {
 	struct linux_pbm_info		*pbm;
 	unsigned int			start;
 	unsigned int			end;
-	unsigned int			base_reg;
+	unsigned int			offset;
 	unsigned int			_pad;
 };
 
