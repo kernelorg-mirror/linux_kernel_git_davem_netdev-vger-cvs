@@ -1,4 +1,4 @@
-# $Id: config.in,v 1.46 1997-11-19 07:39:25 jj Exp $
+# $Id: config.in,v 1.47 1997-11-19 11:24:17 jj Exp $
 # For a description of the syntax of this configuration file,
 # see the Configure script.
 #
@@ -80,6 +80,7 @@ if [ "$CONFIG_BLK_DEV_RAM" = "y" ]; then
 fi
 
 tristate 'Loopback device support' CONFIG_BLK_DEV_LOOP
+tristate 'Network block device support' CONFIG_BLK_DEV_NBD
 
 endmenu
 
@@ -153,7 +154,7 @@ source fs/nls/Config.in
 mainmenu_option next_comment
 comment 'Watchdog'
 
-bool 'Software watchdog' CONFIG_SOFT_WATCHDOG
+tristate 'Software watchdog' CONFIG_SOFT_WATCHDOG
 endmenu
 
 mainmenu_option next_comment
