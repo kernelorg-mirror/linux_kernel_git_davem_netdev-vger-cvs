@@ -1,4 +1,4 @@
-/* $Id: elf.h,v 1.9 1997-09-23 12:54:08 jj Exp $ */
+/* $Id: elf.h,v 1.10 1997-09-24 07:42:30 rth Exp $ */
 #ifndef __ASM_SPARC64_ELF_H
 #define __ASM_SPARC64_ELF_H
 
@@ -47,6 +47,22 @@ typedef unsigned long elf_fpregset_t;
 #ifndef ELF_ET_DYN_BASE
 #define ELF_ET_DYN_BASE         (2 * TASK_SIZE / 3)
 #endif
+
+
+/* This yields a mask that user programs can use to figure out what
+   instruction set this cpu supports.  This could be done in userspace,
+   but it's not easy, and we've already done it here.  */
+
+#define ELF_HWCAP	(0)
+
+/* This yields a string that ld.so will use to load implementation
+   specific libraries for optimization.  This is more specific in
+   intent than poking at uname or /proc/cpuinfo.
+
+   For the moment, we have only optimizations for the Intel generations,
+   but that could change... */
+
+#define ELF_PLATFORM	(NULL)
 
 #ifdef __KERNEL__
 #define SET_PERSONALITY(ibcs2)					\
