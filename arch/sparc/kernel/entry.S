@@ -1610,6 +1610,17 @@ undo_switch_stack:
 	jmp	%g7 + 0x8
 	add	%sp, SWSTACK_SZ, %sp
 
+/* Here is the execve entry point, it is done simply because I need
+ * to set pt_regs as the first argument for things to work properly.
+ * I cannot play arg games like on the Alpha.
+ */
+	.globl	C_LABEL(sys_execve)
+C_LABEL(sys_execve):
+	call	C_LABEL(sparc_execve)
+	add	%sp, STACKFRAME_SZ, %o0		! pt_regs *regs arg
+	b	C_LABEL(ret_sys_call)
+	nop
+
 /* Better to do sys_fork here for simplicity.  Take note that when we are
  * called from linux_sparc_syscall we reside in the same window in which
  * the trap was taken, this is why %fp is the user stack ptr.
@@ -1734,6 +1745,9 @@ nop7:	save	%sp, -STACKFRAME_SZ, %sp
 	mov	%i4, %o3
 	jmpl	%o5, %o7		! Make syscall
 	mov	%i5, %o4
+
+	/* Store return value */
+	st	%o0, [%sp + STACKFRAME_SZ + PT_I0]
 
 	.globl C_LABEL(ret_sys_call)  /* exported for copy_process() */
 C_LABEL(ret_sys_call):	 /* Child of a fork returns here */
