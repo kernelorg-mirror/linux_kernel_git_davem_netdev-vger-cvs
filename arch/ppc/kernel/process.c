@@ -449,7 +449,7 @@ __initfunc(int ll_printk(const char *fmt, ...))
         int i;
 
         va_start(args, fmt);
-        i=sprintf(buf,fmt,args);
+        i=vsprintf(buf,fmt,args);
 	ll_puts(buf);
         va_end(args);
         return i;
