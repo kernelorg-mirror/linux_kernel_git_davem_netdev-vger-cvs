@@ -24,26 +24,15 @@
 asmlinkage int sys_waitpid(pid_t pid, unsigned long *stat_addr, int options);
 asmlinkage int do_signal(unsigned long oldmask, struct pt_regs * regs);
 
-/* Define this when we trust the oswins and signal stack code. */
-/* #define FULLBLOWN_SIGNALS */
-
 /*
  * atomically swap in the new signal mask, and wait for a signal.
  * This is really tricky on the Sparc, watch out...
  */
-asmlinkage int sys_sigsuspend(unsigned int *sigmaskp)
+asmlinkage inline int _sigpause_common(unsigned int set, struct pt_regs *regs)
 {
-	struct pt_regs *regs;
-	unsigned long mask, fp;
-	unsigned int set;
+	unsigned long mask;
 
-	__asm__ __volatile__("mov %%fp, %0\n\t" :
-			     "=r" (fp));
-	regs = ((struct pt_regs *) (fp + STACKFRAME_SZ));
-	if(verify_area(VERIFY_READ, sigmaskp, sizeof(unsigned int)))
-		return -EFAULT;
 	mask = current->blocked;
-	set = *sigmaskp;
 	current->blocked = set & _BLOCKABLE;
 	/* Advance over the syscall instruction for when
 	 * we return.  We want setup_frame to save the proper
@@ -71,49 +60,36 @@ asmlinkage int sys_sigsuspend(unsigned int *sigmaskp)
 asmlinkage int sys_sigpause(unsigned int set)
 {
 	struct pt_regs *regs;
-	unsigned long mask, fp;
+	unsigned long fp;
 
 	__asm__ __volatile__("mov %%fp, %0\n\t" :
 			     "=r" (fp));
 	regs = ((struct pt_regs *) (fp + STACKFRAME_SZ));
-	mask = current->blocked;
-	current->blocked = set & _BLOCKABLE;
-	/* Advance over the syscall instruction for when
-	 * we return.  We want setup_frame to save the proper
-	 * state, but then below we set ourselves backwards
-	 * to compensate for what ret_sys_call does. Ick!
-	 */
-	regs->pc += 4;
-	regs->npc += 4;
+	return _sigpause_common(set, regs);
+}
 
-	while (1) {
-		current->state = TASK_INTERRUPTIBLE;
-		schedule();
-		if (do_signal(mask, regs)) {
-			/* If we actually post the signal then we
-			 * will get our PCs advanced in entry.S, to
-			 * compensate we throw the PCs back one insn.
-			 */
-			regs->pc -= 4;
-			regs->npc -= 4;
-			return -EINTR;
-		}
-	}
+asmlinkage int sys_sigsuspend(unsigned int *sigmaskp)
+{
+	struct pt_regs *regs;
+	unsigned long fp;
+	unsigned int set;
+
+	__asm__ __volatile__("mov %%fp, %0\n\t" :
+			     "=r" (fp));
+	regs = ((struct pt_regs *) (fp + STACKFRAME_SZ));
+	if(verify_area(VERIFY_READ, sigmaskp, sizeof(unsigned int)))
+		return -EFAULT;
+	set = *sigmaskp;
+	return _sigpause_common(set, regs);
 }
 
 extern unsigned long nwindows;
-
-/* #define SIGRETURN_TRACE */
 
 asmlinkage void do_sigreturn(struct pt_regs *regs)
 {
 	int wsvd;
 	struct sigcontext_struct *scptr =
 		(struct sigcontext_struct *) regs->u_regs[UREG_I0];
-
-#ifdef SIGRETURN_TRACE
-	printk("%s [%d]: do_sigreturn(%p)\n", current->comm, current->pid, regs);
-#endif
 
 	/* Make the stack consistant. */
 	flush_user_windows();
@@ -137,52 +113,37 @@ asmlinkage void do_sigreturn(struct pt_regs *regs)
 	/* User can only change condition codes in %psr. */
 	regs->psr &= (~PSR_ICC);
 	regs->psr |= (scptr->sigc_psr & PSR_ICC);
-
-#ifdef FULLBLOWN_SIGNALS
-	if((scptr->sigc_oswins + current->tss.w_saved) > nwindows)
-		/* No way... */
-		current->tss.w_saved = 0;
-	else {
-		wsvd = current->tss.w_saved;
-		memcpy(&current->tss.rwbuf_stkptrs[wsvd],
-		       &scptr->sigc_spbuf[0],
-		       sizeof(unsigned long) * scptr->sigc_oswins);
-		memcpy(&current->tss.reg_window[wsvd],
-		       &scptr->sigc_wbuf[0],
-		       sizeof(struct reg_window) * scptr->sigc_oswins);
-		current->tss.w_saved = (wsvd + scptr->sigc_oswins);
-	}
-#endif
 }
 
-/* I love register windows... */
+/* I love register windows...
+ * Basically, this tries to get as many of the current user
+ * windows on the stack as possible, even if unaligned.  Failing
+ * that the windows end up in the per-task window save buffer
+ * in the thread struct, these will be copied onto the signal
+ * stack for possible inspection by the process.
+ */
 static inline void
 do_magic_sparc_stuff(void)
 {
 	unsigned long sp;
-	int this_win, tmp;
+	int this_win;
 
 	flush_user_windows();
-	this_win = current->tss.w_saved;
-	while(this_win > 0) {
-		sp = current->tss.rwbuf_stkptrs[--this_win];
-		if((sp & 7) ||
-		   verify_area(VERIFY_WRITE, (char *)sp,
-			       sizeof(struct reg_window))) {
-			continue;
-		} else {
+	this_win = (current->tss.w_saved - 1);
+	while(this_win >= 0) {
+		sp = current->tss.rwbuf_stkptrs[this_win];
+		if(!(sp & 7) && !verify_area(VERIFY_WRITE, (char *)sp,
+		                             sizeof(struct reg_window))) {
 			memcpy((char *)sp,
 			       (char *)&current->tss.reg_window[this_win],
 			       sizeof(struct reg_window));
 			current->tss.w_saved--;
-			for(tmp=this_win; tmp < current->tss.w_saved; tmp++) {
-				current->tss.rwbuf_stkptrs[tmp] =
-					current->tss.rwbuf_stkptrs[tmp+1];
-				memcpy((char *)&current->tss.reg_window[tmp],
-				       (char *)&current->tss.reg_window[tmp+1],
-				       sizeof(struct reg_window));
-			}
+			memcpy((char *)&current->tss.reg_window[this_win],
+			       (char *)&current->tss.reg_window[this_win+1],
+			       (sizeof(struct reg_window) *
+			       (current->tss.w_saved-this_win)));
 		}
+		this_win -= 1;
 	}
 }
 
@@ -199,7 +160,7 @@ do_magic_sparc_stuff(void)
  * One register window
  * ---------------------------------- <-- New %sp
  */
-struct do_the_nasty {
+struct signal_sframe {
 	struct reg_window sig_window;
 	int sig_num;
 	int sig_code;
@@ -208,41 +169,28 @@ struct do_the_nasty {
 	struct sigcontext_struct sig_context;
 };
 /* To align the structure properly. */
-#define DTN_ALIGNEDSZ  (((sizeof(struct do_the_nasty) + 7) & (~7)))
-
-/* #define SPARCSIG_TRACE */
+#define SF_ALIGNEDSZ  (((sizeof(struct signal_sframe) + 7) & (~7)))
 
 static inline void
 setup_frame(struct sigaction *sa, struct sigcontext_struct **fp,
 	    unsigned long pc, struct pt_regs *regs, int signr,
 	    unsigned long oldmask)
 {
-	struct do_the_nasty *dtnp;
+	struct signal_sframe *sframep;
 	struct sigcontext_struct *sc;
 	int window = 0;
 	int old_status = current->tss.sstk_info.cur_status;
 
-#ifdef SPARCSIG_TRACE
-	printk("%s[%d]: setup_frame <%p, %p, %08lx, %p, %d, %08lx>\n",
-	       current->comm, current->pid, sa, *fp, pc, regs, signr, oldmask);
-#endif
-#if FULLBLOWN_SIGNALS /* XXX No signal stacks yet... XXX */
-	if(!current->tss.sstk_info.cur_status &&
-	   current->sig->action[signr].sa_flags & SA_STACK) {
-		current->tss.sstk_info.cur_status = 1;
-		dtnp = (struct do_the_nasty *) current->tss.sstk_info.the_stack;
-	} else
-#endif
-		dtnp = (struct do_the_nasty *) *fp;
-	dtnp = (struct do_the_nasty *) (((unsigned long) dtnp)-DTN_ALIGNEDSZ);
-	sc = &dtnp->sig_context;
-	if(verify_area(VERIFY_WRITE, dtnp, sizeof(*dtnp)) ||
-	   (((unsigned long) dtnp) & 7) ||
-	   (((unsigned long) dtnp) >= KERNBASE)) {
+	sframep = (struct signal_sframe *) *fp;
+	sframep = (struct signal_sframe *) (((unsigned long) sframep)-SF_ALIGNEDSZ);
+	sc = &sframep->sig_context;
+	if(verify_area(VERIFY_WRITE, sframep, sizeof(*sframep)) ||
+	   (((unsigned long) sframep) & 7) ||
+	   (((unsigned long) sframep) >= KERNBASE)) {
 		printk("%s [%d]: User has trashed signal stack\n",
 		       current->comm, current->pid);
 		printk("Sigstack ptr %p handler at pc<%08lx> for sig<%d>\n",
-		       dtnp, pc, signr);
+		       sframep, pc, signr);
 		show_regs(regs);
 		/* Don't change signal code and address, so that
 		 * post mortem debuggers can have a look.
@@ -252,7 +200,7 @@ setup_frame(struct sigaction *sa, struct sigcontext_struct **fp,
 		send_sig(SIGILL,current,1);
 		return;
 	}
-	*fp = (struct sigcontext_struct *) dtnp;
+	*fp = (struct sigcontext_struct *) sframep;
 	do_magic_sparc_stuff();
 
 	sc->sigc_onstack = old_status;
@@ -279,23 +227,23 @@ setup_frame(struct sigaction *sa, struct sigcontext_struct **fp,
 		 * sp of the frame at the time of the signal and
 		 * I see some problems with that maneuver.
 		 */
-		memcpy(dtnp, (char *)regs->u_regs[UREG_FP],
+		memcpy(sframep, (char *)regs->u_regs[UREG_FP],
 		       sizeof(struct reg_window));
 
 	current->tss.w_saved = 0; /* So process is allowed to execute. */
-	dtnp->sig_num = signr;
+	sframep->sig_num = signr;
 	if(signr == SIGSEGV ||
 	   signr == SIGILL ||
 	   signr == SIGFPE ||
 	   signr == SIGBUS ||
 	   signr == SIGEMT) {
-		dtnp->sig_code = current->tss.sig_desc;
-		dtnp->sig_address = current->tss.sig_address;
+		sframep->sig_code = current->tss.sig_desc;
+		sframep->sig_address = current->tss.sig_address;
 	} else {
-		dtnp->sig_code = 0;
-		dtnp->sig_address = 0;
+		sframep->sig_code = 0;
+		sframep->sig_address = 0;
 	}
-	dtnp->sig_scptr = sc;
+	sframep->sig_scptr = sc;
 }
 
 /*
@@ -308,8 +256,6 @@ setup_frame(struct sigaction *sa, struct sigcontext_struct **fp,
  * stack-frames in one go after that.
  */
 
-/* #define DEBUG_SIGNALS */
-
 asmlinkage int do_signal(unsigned long oldmask, struct pt_regs * regs)
 {
 	unsigned long mask = ~current->blocked;
@@ -319,9 +265,6 @@ asmlinkage int do_signal(unsigned long oldmask, struct pt_regs * regs)
 	unsigned long signr;
 	struct sigaction *sa;
 
-#ifdef DEBUG_SIGNALS
-	printk("do_signal<%08lx> pc %08lx\n", oldmask, regs->pc);
-#endif
 	while ((signr = current->signal & mask) != 0) {
 		signr = ffz(~signr);
 		clear_bit(signr, &current->signal);
@@ -403,10 +346,6 @@ asmlinkage int do_signal(unsigned long oldmask, struct pt_regs * regs)
 	}
 	regs->u_regs[UREG_FP] = (unsigned long) frame;
 	regs->npc = (regs->pc = pc) + 4;
-#ifdef DEBUG_SIGNALS
-	printk("Jumping to handler at pc<%08lx>npc<%08lx> with sp<%08lx>\n",
-	       regs->pc, regs->npc, regs->u_regs[UREG_FP]);
-#endif
 	return 1;
 }
 
