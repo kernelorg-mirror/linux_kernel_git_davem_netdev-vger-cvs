@@ -7,6 +7,8 @@
 #include <linux/config.h>
 #include <asm/uaccess.h>
 #include <linux/vmalloc.h>
+#include <linux/smp.h>
+#include <linux/smp_lock.h>
 
 /*
  * Originally by Anonymous (as far as I know...)
@@ -120,6 +122,7 @@ sys_create_module(const char *name_user, size_t size)
 	long namelen, error;
 	struct module *mod;
 
+	lock_kernel();
 	if (!suser()) {
 		error = -EPERM;
 		goto err0;
@@ -152,11 +155,12 @@ sys_create_module(const char *name_user, size_t size)
 
 	module_list = mod;	/* link it in */
 
-	return (unsigned long) mod;
-
+	error = (long) mod;
+	goto err0;
 err1:
 	put_mod_name(name);
 err0:
+	unlock_kernel();
 	return error;
 }
 
@@ -169,14 +173,13 @@ sys_init_module(const char *name_user, struct module *mod_user)
 {
 	struct module mod_tmp, *mod;
 	char *name, *n_name;
-	long namelen, n_namelen, i, error;
+	long namelen, n_namelen, i, error = -EPERM;
 	unsigned long mod_user_size;
 	struct module_ref *dep;
 
-	if (!suser()) {
-		error = -EPERM;
+	lock_kernel();
+	if (!suser())
 		goto err0;
-	}
 	if ((namelen = get_mod_name(name_user, &name)) < 0) {
 		error = namelen;
 		goto err0;
@@ -326,13 +329,15 @@ sys_init_module(const char *name_user, struct module *mod_user)
 	mod->usecount = 1;
 	if (mod->init && mod->init() != 0) {
 		mod->usecount = 0;
-		return -EBUSY;
+		error = -EBUSY;
+		goto err0;
 	}
 	mod->usecount--;
 
 	/* And set it running.  */
 	mod->flags |= MOD_RUNNING;
-	return 0;
+	error = 0;
+	goto err0;
 
 err3:
 	put_mod_name(n_name);
@@ -341,6 +346,7 @@ err2:
 err1:
 	put_mod_name(name);
 err0:
+	unlock_kernel();
 	return error;
 }
 
@@ -349,28 +355,33 @@ sys_delete_module(const char *name_user)
 {
 	struct module *mod, *next;
 	char *name;
-	long error;
+	long error = -EPERM;
 
+	lock_kernel();
 	if (!suser())
-		return -EPERM;
+		goto out;
 
 	if (name_user) {
 		if ((error = get_mod_name(name_user, &name)) < 0)
-			return error;
+			goto out;
 		if (error == 0) {
+			error = -EINVAL;
 			put_mod_name(name);
-			return -EINVAL;
+			goto out;
 		}
+		error = -ENOENT;
 		if ((mod = find_module(name)) == NULL) {
 			put_mod_name(name);
-			return -ENOENT;
+			goto out;
 		}
 		put_mod_name(name);
+		error = -EBUSY;
 		if (mod->refs != NULL || mod->usecount != 0)
-			return -EBUSY;
+			goto out;
 
 		free_module(mod);
-		return 0;
+		error = 0;
+		goto out;
 	}
 
 	/* Do automatic reaping */
@@ -386,7 +397,10 @@ sys_delete_module(const char *name_user)
 				free_module(mod);
 		}
 	}
-	return 0;
+	error = 0;
+out:
+	unlock_kernel();
+	return error;
 }
 
 /* Query various bits about modules.  */
@@ -599,20 +613,25 @@ sys_query_module(const char *name_user, int which, char *buf, size_t bufsize,
 		 size_t *ret)
 {
 	struct module *mod;
+	int err;
 
+	lock_kernel();
 	if (name_user == NULL)
 		mod = &kernel_module;
 	else {
 		long namelen;
 		char *name;
 
-		if ((namelen = get_mod_name(name_user, &name)) < 0)
-			return namelen;
+		if ((namelen = get_mod_name(name_user, &name)) < 0) {
+			err = namelen;
+			goto out;
+		}
+		err = -ENOENT;
 		if (namelen == 0)
 			mod = &kernel_module;
 		else if ((mod = find_module(name)) == NULL) {
 			put_mod_name(name);
-			return -ENOENT;
+			goto out;
 		}
 		put_mod_name(name);
 	}
@@ -620,20 +639,30 @@ sys_query_module(const char *name_user, int which, char *buf, size_t bufsize,
 	switch (which)
 	{
 	case 0:
-		return 0;
+		err = 0;
+		break;
 	case QM_MODULES:
-		return qm_modules(buf, bufsize, ret);
+		err = qm_modules(buf, bufsize, ret);
+		break;
 	case QM_DEPS:
-		return qm_deps(mod, buf, bufsize, ret);
+		err = qm_deps(mod, buf, bufsize, ret);
+		break;
 	case QM_REFS:
-		return qm_refs(mod, buf, bufsize, ret);
+		err = qm_refs(mod, buf, bufsize, ret);
+		break;
 	case QM_SYMBOLS:
-		return qm_symbols(mod, buf, bufsize, ret);
+		err = qm_symbols(mod, buf, bufsize, ret);
+		break;
 	case QM_INFO:
-		return qm_info(mod, buf, bufsize, ret);
+		err = qm_info(mod, buf, bufsize, ret);
+		break;
+	default:
+		err = -EINVAL;
+		break;
 	}
-
-	return -EINVAL;
+out:
+	unlock_kernel();
+	return err;
 }
 
 /*
@@ -650,13 +679,14 @@ sys_get_kernel_syms(struct kernel_sym *table)
 	struct module *mod;
 	int i;
 
+	lock_kernel();
 	for (mod = module_list, i = 0; mod; mod = mod->next) {
 		/* include the count for the module name! */
 		i += mod->nsyms + 1;
 	}
 
 	if (table == NULL)
-		return i;
+		goto out;
 
 	for (mod = module_list, i = 0; mod; mod = mod->next) {
 		struct kernel_sym ksym;
@@ -673,7 +703,7 @@ sys_get_kernel_syms(struct kernel_sym *table)
 		ksym.name[sizeof(ksym.name)-1] = '\0';
 
 		if (copy_to_user(table, &ksym, sizeof(ksym)) != 0)
-			return i;
+			goto out;
 		++i, ++table;
 
 		if (mod->nsyms == 0)
@@ -685,10 +715,12 @@ sys_get_kernel_syms(struct kernel_sym *table)
 			ksym.name[sizeof(ksym.name)-1] = '\0';
 
 			if (copy_to_user(table, &ksym, sizeof(ksym)) != 0)
-				return i;
+				goto out;
 			++i, ++table;
 		}
 	}
+out:
+	unlock_kernel();
 	return i;
 }
 

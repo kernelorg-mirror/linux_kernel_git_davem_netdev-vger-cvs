@@ -20,6 +20,7 @@
 #include <linux/ptrace.h>
 #include <linux/malloc.h>
 #include <linux/smp.h>
+#include <linux/smp_lock.h>
 
 #include <asm/system.h>
 #include <asm/pgtable.h>
@@ -243,10 +244,14 @@ int do_fork(unsigned long clone_flags, unsigned long usp, struct pt_regs *regs,
 	unsigned long new_stack;
 	struct task_struct *p;
 
+	lock_kernel();
 	if (clone_flags & CLONE_OPT) {
 		int verror = verify_area(VERIFY_READ,(char *)clone_options,
 					 sizeof(*clone_options));
-		if (verror) return verror;
+		if (verror) {
+			error = verror;
+			goto bad_fork;
+		}
 	} else {
 		clone_options = NULL;
 	}
@@ -306,7 +311,7 @@ int do_fork(unsigned long clone_flags, unsigned long usp, struct pt_regs *regs,
 	p->cutime = p->cstime = 0;
 #ifdef __SMP__
 	p->processor = NO_PROC_ID;
-	p->lock_depth = 1;
+	p->lock_depth = 0;
 #endif
 	p->start_time = jiffies;
 	task[nr] = p;
@@ -334,7 +339,8 @@ int do_fork(unsigned long clone_flags, unsigned long usp, struct pt_regs *regs,
 	p->counter = current->counter >> 1;
 	wake_up_process(p);			/* do this last, just in case */
 	++total_forks;
-	return p->pid;
+	error = p->pid;
+	goto fork_out;
 
 bad_fork_cleanup_sighand:
 	exit_sighand(p);
@@ -355,5 +361,7 @@ bad_fork_free_stack:
 bad_fork_free_p:
 	free_task_struct(p);
 bad_fork:
+fork_out:
+	unlock_kernel();
 	return error;
 }

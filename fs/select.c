@@ -21,6 +21,8 @@
 #include <linux/errno.h>
 #include <linux/personality.h>
 #include <linux/mm.h>
+#include <linux/smp.h>
+#include <linux/smp_lock.h>
 
 #include <asm/uaccess.h>
 #include <asm/system.h>
@@ -288,11 +290,11 @@ __zero_fd_set((nr)-1, (unsigned long *) (fdp))
  */
 asmlinkage int sys_select(int n, fd_set *inp, fd_set *outp, fd_set *exp, struct timeval *tvp)
 {
-	int error;
+	int error = -EINVAL;
 	fd_set_buffer fds;
 	unsigned long timeout;
 
-	error = -EINVAL;
+	lock_kernel();
 	if (n < 0)
 		goto out;
 	if (n > NR_OPEN)
@@ -342,5 +344,6 @@ asmlinkage int sys_select(int n, fd_set *inp, fd_set *outp, fd_set *exp, struct 
 	set_fd_set(n, outp, &fds.res_out);
 	set_fd_set(n, exp, &fds.res_ex);
 out:
+	unlock_kernel();
 	return error;
 }

@@ -12,6 +12,8 @@
 #include <linux/ptrace.h>
 #include <linux/unistd.h>
 #include <linux/mm.h>
+#include <linux/smp.h>
+#include <linux/smp_lock.h>
 
 #include <asm/bitops.h>
 #include <asm/uaccess.h>
@@ -45,6 +47,7 @@ asmlinkage unsigned long osf_sigprocmask(int how, unsigned long newmask,
 	unsigned long ok, oldmask;
 	struct task_struct * tsk;
 
+	lock_kernel();
 	ok = how-1;		/*  0 .. 2 */
 	tsk = current;
 	ok = ok <= 2;
@@ -65,6 +68,7 @@ asmlinkage unsigned long osf_sigprocmask(int how, unsigned long newmask,
 			newmask = block;
 		tsk->blocked = newmask;
 	}
+	unlock_kernel();
 	return oldmask;
 }
 
@@ -73,14 +77,20 @@ asmlinkage unsigned long osf_sigprocmask(int how, unsigned long newmask,
  */
 asmlinkage int do_sigsuspend(unsigned long mask, struct pt_regs * regs, struct switch_stack * sw)
 {
-	unsigned long oldmask = current->blocked;
+	unsigned long oldmask;
+
+	lock_kernel();
+	oldmask = current->blocked;
 	current->blocked = mask & _BLOCKABLE;
 	while (1) {
 		current->state = TASK_INTERRUPTIBLE;
 		schedule();
 		if (do_signal(oldmask,regs, sw, 0, 0))
-			return -EINTR;
+			goto out;
 	}
+out:
+	unlock_kernel();
+	return -EINTR;
 }
 
 /*
@@ -93,6 +103,7 @@ asmlinkage void do_sigreturn(struct sigcontext * sc,
 	int i;
 
 	/* verify that it's a good sigcontext before using it */
+	lock_kernel();
 	if (verify_area(VERIFY_READ, sc, sizeof(*sc)))
 		do_exit(SIGSEGV);
 	get_user(ps, &sc->sc_ps);
@@ -145,6 +156,7 @@ asmlinkage void do_sigreturn(struct sigcontext * sc,
 	/* send SIGTRAP if we're single-stepping: */
 	if (ptrace_cancel_bpt (current))
 		send_sig(SIGTRAP, current, 1);
+	unlock_kernel();
 }
 
 /*
@@ -279,10 +291,13 @@ asmlinkage int do_signal(unsigned long oldmask,
 	struct switch_stack * sw,
 	unsigned long r0, unsigned long r19)
 {
-	unsigned long mask = ~current->blocked;
+	unsigned long mask;
 	unsigned long signr, single_stepping;
 	struct sigaction * sa;
+	int ret;
 
+	lock_kernel();
+	mask = ~current->blocked;
 	single_stepping = ptrace_cancel_bpt(current);
 
 	while ((signr = current->signal & mask) != 0) {
@@ -356,7 +371,8 @@ asmlinkage int do_signal(unsigned long oldmask,
 		if (single_stepping) {
 			ptrace_set_bpt(current);	/* re-set breakpoint */
 		}
-		return 1;
+		ret = 1;
+		goto out;
 	}
 	if (r0 &&
 	    (regs->r0 == ERESTARTNOHAND ||
@@ -369,5 +385,8 @@ asmlinkage int do_signal(unsigned long oldmask,
 	if (single_stepping) {
 		ptrace_set_bpt(current);	/* re-set breakpoint */
 	}
-	return 0;
+	ret = 0;
+out:
+	unlock_kernel();
+	return ret;
 }

@@ -17,6 +17,8 @@
 #include <linux/tty.h>
 #include <linux/malloc.h>
 #include <linux/interrupt.h>
+#include <linux/smp.h>
+#include <linux/smp_lock.h>
 
 #include <asm/uaccess.h>
 #include <asm/pgtable.h>
@@ -321,8 +323,11 @@ asmlinkage int sys_kill(int pid,int sig)
 {
 	int err, retval = 0, count = 0;
 
-	if (!pid)
-		return(kill_pg(current->pgrp,sig,0));
+	lock_kernel();
+	if (!pid) {
+		err = kill_pg(current->pgrp,sig,0);
+		goto out;
+	}
 	if (pid == -1) {
 		struct task_struct * p;
 		for_each_task(p) {
@@ -332,12 +337,18 @@ asmlinkage int sys_kill(int pid,int sig)
 					retval = err;
 			}
 		}
-		return(count ? retval : -ESRCH);
+		err = count ? retval : -ESRCH;
+		goto out;
 	}
-	if (pid < 0) 
-		return(kill_pg(-pid,sig,0));
+	if (pid < 0) {
+		err = kill_pg(-pid,sig,0);
+		goto out;
+	}
 	/* Normal kill */
-	return(kill_proc(pid,sig,0));
+	err = kill_proc(pid,sig,0);
+out:
+	unlock_kernel();
+	return err;
 }
 
 /*
@@ -612,7 +623,9 @@ fake_volatile:
 
 asmlinkage int sys_exit(int error_code)
 {
+	lock_kernel();
 	do_exit((error_code&0xff)<<8);
+	unlock_kernel();
 }
 
 asmlinkage int sys_wait4(pid_t pid,unsigned int * stat_addr, int options, struct rusage * ru)
@@ -621,18 +634,20 @@ asmlinkage int sys_wait4(pid_t pid,unsigned int * stat_addr, int options, struct
 	struct wait_queue wait = { current, NULL };
 	struct task_struct *p;
 
+	lock_kernel();
 	if (stat_addr) {
-		flag = verify_area(VERIFY_WRITE, stat_addr, sizeof(*stat_addr));
-		if (flag)
-			return flag;
+		retval = verify_area(VERIFY_WRITE, stat_addr, sizeof(*stat_addr));
+		if (retval)
+			goto out;
 	}
 	if (ru) {
-		flag = verify_area(VERIFY_WRITE, ru, sizeof(*ru));
-		if (flag)
-			return flag;
+		retval = verify_area(VERIFY_WRITE, ru, sizeof(*ru));
+		if (retval)
+			goto out;
 	}
+	retval = -EINVAL;
 	if (options & ~(WNOHANG|WUNTRACED|__WCLONE))
-	    return -EINVAL;
+	    goto out;
 
 	add_wait_queue(&current->wait_chldexit,&wait);
 repeat:
@@ -703,6 +718,8 @@ repeat:
 	retval = -ECHILD;
 end_wait4:
 	remove_wait_queue(&current->wait_chldexit,&wait);
+out:
+	unlock_kernel();
 	return retval;
 }
 
@@ -714,7 +731,12 @@ end_wait4:
  */
 asmlinkage int sys_waitpid(pid_t pid,unsigned int * stat_addr, int options)
 {
-	return sys_wait4(pid, stat_addr, options, NULL);
+	int ret;
+
+	lock_kernel();
+	ret = sys_wait4(pid, stat_addr, options, NULL);
+	unlock_kernel();
+	return ret;
 }
 
 #endif

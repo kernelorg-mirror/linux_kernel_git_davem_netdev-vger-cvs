@@ -1,4 +1,4 @@
-# $Id: Makefile,v 1.36 1997-01-02 22:11:30 davem Exp $
+# $Id: Makefile,v 1.37 1997-01-06 06:52:15 davem Exp $
 # Makefile for the linux kernel.
 #
 # Note! Dependencies are done automagically by 'make dep', which also
@@ -41,7 +41,7 @@ O_OBJS   := entry.o wof.o wuf.o etrap.o rtrap.o traps.o ${IRQ_OBJS} \
 OX_OBJS  := sparc_ksyms.o
 
 ifdef SMP
-O_OBJS += trampoline.o smp.o rirq.o
+O_OBJS += trampoline.o smp.o
 endif
 
 ifdef CONFIG_SUN_AUXIO

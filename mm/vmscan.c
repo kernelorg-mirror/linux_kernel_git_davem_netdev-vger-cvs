@@ -5,7 +5,7 @@
  *
  *  Swap reorganised 29.12.95, Stephen Tweedie.
  *  kswapd added: 7.1.96  sct
- *  Version: $Id: vmscan.c,v 1.19 1996/12/19 08:08:34 davem Exp $
+ *  Version: $Id: vmscan.c,v 1.20 1996/12/28 23:04:00 davem Exp $
  */
 
 #include <linux/mm.h>
@@ -373,7 +373,7 @@ int try_to_free_page(int priority, int dma, int wait)
 int kswapd(void *unused)
 {
 	int i;
-	char *revision="$Revision: 1.19 $", *s, *e;
+	char *revision="$Revision: 1.20 $", *s, *e;
 	
 	current->session = 1;
 	current->pgrp = 1;
@@ -385,11 +385,7 @@ int kswapd(void *unused)
 	 *	and other internals and thus be subject to the SMP locking
 	 *	rules. (On a uniprocessor box this does nothing).
 	 */
-	 
-#ifdef __SMP__
 	lock_kernel();
-	syscall_count++;
-#endif
 
 	/* Give kswapd a realtime priority. */
 	current->policy = SCHED_FIFO;

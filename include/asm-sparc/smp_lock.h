@@ -11,7 +11,24 @@
 #include <asm/atops.h>
 #include <asm/pgtable.h>
 
-#ifdef __SMP__
+#ifndef __SMP__
+#define lock_kernel()		do { } while(0)
+#define unlock_kernel()		do { } while(0)
+
+typedef struct { } smplock_t;
+
+#define spin_lock(lock)		do { } while(0)
+#define spin_trylock(lock)	do { } while(0)
+#define spin_unlock(lock)	do { } while(0)
+
+#define spin_lock_cli(lock)		\
+({	unsigned long flags;		\
+	save_flags(flags); cli();	\
+	return flags;			\
+})
+
+#define spin_unlock_restore(lock, flags)	restore_flags(flags)
+#else
 
 /* The following acquire and release the master kernel global lock,
  * the idea is that the usage of this mechanmism becomes less and less
@@ -22,54 +39,29 @@
 /* Do not fuck with this without consulting arch/sparc/lib/locks.S first! */
 extern __inline__ void lock_kernel(void)
 {
-	register klock_t *lp asm("g1");
+	register struct klock_info *klip asm("g1");
 	register int proc asm("g5");
-	lp = &kernel_flag; proc = smp_processor_id();
+	klip = &klock_info; proc = smp_processor_id();
 	__asm__ __volatile__("
-	rd	%%psr, %%g3			! save_flags
-	or	%%g3, %0, %%g4			! cli
-	ldub	%1, %%g2			! get active_kernel_processor
-	wr	%%g4, 0, %%psr			! write new flags
-	nop; nop; nop;				! let the bits set
-	cmp	%%g2, %%g5			! is AKP us
-	be	2f				! yep
-	 ldstub	[%%g1], %%g2			! test and set
-	orcc	%%g2, 0x0, %%g0			! did we get it
-	be	2f				! yep, it was clear before
-	 mov	%%o7, %%g4			! sneak away ret_pc
-	call	___spinlock_waitfor		! call busy wait stub
-	 ldub	[%%g1], %%g2			! do first load for that code
-1:	stb	%%g5, %1			! set AKP to us
-2:	ld	%2, %%g2			! load kernel_counter
-	add	%%g2, 1, %%g2			! increment
-	st	%%g2, %2			! store it
-	wr	%%g3, 0, %%psr			! restore_flags
-	nop; nop; nop;				! let the bits set
-"	: : "i" (PSR_PIL), "m" (active_kernel_processor), "m" (kernel_counter),
-	    "r" (lp), "r" (proc)
-	: "g2", "g3", "g4", "memory");
+	mov	%%o7, %%g4
+	call	___lock_kernel
+	 ld	[%%g6 + %0], %%g2
+"	: : "i" ((const unsigned long)(&((struct task_struct *)0)->lock_depth)),
+	    "r" (klip), "r" (proc)
+	: "g2", "g3", "g4", "g7", "memory");
 }
 
 /* Release kernel global lock. */
 extern __inline__ void unlock_kernel(void)
 {
-	if(kernel_counter == 0)
-		panic("Bogus kernel counter.\n");
+	register struct klock_info *klip asm("g1");
+	klip = &klock_info;
 	__asm__ __volatile__("
-	rd	%%psr, %%g3
-	or	%%g3, %0, %%g4
-	wr	%%g4, 0, %%psr
-	nop; nop; nop;
-	ld	%1, %%g2
-	subcc	%%g2, 1, %%g2
-	bne	1f
-	 st	%%g2, %1
-	stb	%4, %2
-	stb	%%g0, %3
-1:	wr	%%g3, 0, %%psr
-	nop; nop; nop;
-"	: : "i" (PSR_PIL), "m" (kernel_counter), "m" (active_kernel_processor),
-	    "m" (kernel_flag), "r" (NO_PROC_ID)
+	mov	%%o7, %%g4
+	call	___unlock_kernel
+	 ld	[%%g6 + %0], %%g2
+"	: : "i" ((const unsigned long)(&((struct task_struct *)0)->lock_depth)),
+	    "r" (klip)
 	: "g2", "g3", "g4", "memory");
 }
 
@@ -134,29 +126,6 @@ extern __inline__ unsigned long spin_lock_cli(spinlock_t *lock)
 1:"	: "=r" (flags)
 	: "i" (PSR_PIL), "r" (lp)
 	: "g2", "g4", "memory");
-	return flags;
-}
-
-extern __inline__ unsigned long spin_trylock_cli(spinlock_t *lock)
-{
-	spinlock_t *lp asm("g1");
-	register unsigned long flags asm("g3");
-	lp = lock;
-	__asm__ __volatile__("
-	rd	%%psr, %%g3
-	or	%%g3, %1, %%g4
-	wr	%%g4, 0, %%psr
-	nop; nop; nop;
-	ldstub	[%%g1], %%g2
-	orcc	%%g2, 0x0, %%g0
-	be	1f
-	 nop
-	wr	%%g3, 0, %%psr
-	nop; nop;
-	mov	0, %%g3
-1:"	: "=r" (flags)
-	: "i" (PSR_PIL), "r" (lp)
-	: "g2", "memory");
 	return flags;
 }
 

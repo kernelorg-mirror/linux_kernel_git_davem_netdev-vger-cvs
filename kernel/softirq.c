@@ -15,6 +15,8 @@
 #include <linux/sched.h>
 #include <linux/interrupt.h>
 #include <linux/mm.h>
+#include <linux/smp.h>
+#include <linux/smp_lock.h>
 
 #include <asm/system.h>
 #include <asm/io.h>
@@ -29,12 +31,17 @@ unsigned long bh_mask = 0;
 void (*bh_base[32])(void);
 
 
-asmlinkage void do_bottom_half(void)
+asmlinkage int do_bottom_half(void)
 {
 	unsigned long active;
 	unsigned long mask, left;
 	void (**bh)(void);
+	int ret = -1;
 
+	lock_kernel();
+	if(intr_count)
+		goto out;
+	intr_count=1;
 	sti();
 	bh = bh_base;
 	active = bh_active & bh_mask;
@@ -48,7 +55,13 @@ asmlinkage void do_bottom_half(void)
 			fn();
 		}
 	}
-	return;
+	intr_count=0;
+	ret = 0;
+	goto out;
 bad_bh:
+	intr_count=0;
 	printk ("irq.c:bad bottom half entry %08lx\n", mask);
+out:
+	unlock_kernel();
+	return ret;
 }

@@ -1,4 +1,4 @@
-/*  $Id: signal.c,v 1.66 1996-12-20 07:54:58 davem Exp $
+/*  $Id: signal.c,v 1.67 1997-01-06 06:52:27 davem Exp $
  *  linux/arch/sparc/kernel/signal.c
  *
  *  Copyright (C) 1991, 1992  Linus Torvalds
@@ -14,6 +14,8 @@
 #include <linux/ptrace.h>
 #include <linux/unistd.h>
 #include <linux/mm.h>
+#include <linux/smp.h>
+#include <linux/smp_lock.h>
 
 #include <asm/uaccess.h>
 #include <asm/bitops.h>
@@ -111,12 +113,16 @@ asmlinkage inline void _sigpause_common(unsigned int set, struct pt_regs *regs)
 
 asmlinkage void do_sigpause(unsigned int set, struct pt_regs *regs)
 {
+	lock_kernel();
 	_sigpause_common(set, regs);
+	unlock_kernel();
 }
 
 asmlinkage void do_sigsuspend (struct pt_regs *regs)
 {
+	lock_kernel();
 	_sigpause_common(regs->u_regs[UREG_I0], regs);
+	unlock_kernel();
 }
 
 void do_new_sigreturn (struct pt_regs *regs)
@@ -124,19 +130,20 @@ void do_new_sigreturn (struct pt_regs *regs)
 	struct new_signal_frame *sf;
 	unsigned long up_psr;
 	
+	lock_kernel();
 	sf = (struct new_signal_frame *) regs->u_regs [UREG_FP];
 	/* 1. Make sure we are not getting garbage from the user */
 	if (verify_area (VERIFY_READ, sf, sizeof (*sf))){
 		do_exit (SIGSEGV);
-		return;
+		goto out;
 	}
 	if (((uint) sf) & 3){
 		do_exit (SIGSEGV);
-		return;
+		goto out;
 	}
 	if ((sf->info.si_regs.pc | sf->info.si_regs.npc) & 3){
 		do_exit (SIGSEGV);
-		return;
+		goto out;
 	}
 	
 	/* 2. Restore the state */
@@ -164,6 +171,8 @@ void do_new_sigreturn (struct pt_regs *regs)
 		           ((sizeof(unsigned long) + (sizeof(unsigned long *))) * 16));
 	}
 	current->blocked = sf->info.si_mask & _BLOCKABLE;
+out:
+	unlock_kernel();
 }
 
 asmlinkage void do_sigreturn(struct pt_regs *regs)
@@ -171,10 +180,11 @@ asmlinkage void do_sigreturn(struct pt_regs *regs)
 	struct sigcontext *scptr;
 	unsigned long pc, npc, psr;
 
+	lock_kernel();
 	synchronize_user_stack();
 	if (current->tss.new_signal){
 		do_new_sigreturn (regs);
-		return;
+		goto out;
 	}
 	scptr = (struct sigcontext *) regs->u_regs[UREG_I0];
 	/* Check sanity of the user arg. */
@@ -204,6 +214,8 @@ asmlinkage void do_sigreturn(struct pt_regs *regs)
 	__get_user(psr, &scptr->sigc_psr);
 	regs->psr &= ~(PSR_ICC);
 	regs->psr |= (psr & PSR_ICC);
+out:
+	unlock_kernel();
 }
 
 /* Checks if the fp is valid */
@@ -491,14 +503,16 @@ svr4_getcontext (svr4_ucontext_t *uc, struct pt_regs *regs)
 {
 	svr4_gregset_t  *gr;
 	svr4_mcontext_t *mc;
+	int ret = -EFAULT;
 
+	lock_kernel();
 	synchronize_user_stack();
 	if (current->tss.w_saved){
 		printk ("Uh oh, w_saved is not zero (%ld)\n", current->tss.w_saved);
 		do_exit (SIGSEGV);
 	}
 	if(clear_user(uc, sizeof (*uc)))
-		return -EFAULT;
+		goto out;
 
 	/* Setup convenience variables */
 	mc = &uc->mcontext;
@@ -525,7 +539,10 @@ svr4_getcontext (svr4_ucontext_t *uc, struct pt_regs *regs)
 	/* The register file is not saved
 	 * we have already stuffed all of it with sync_user_stack
 	 */
-	return 0;
+	ret = 0;
+out:
+	unlock_kernel();
+	return ret;
 }
 
 
@@ -535,7 +552,9 @@ asmlinkage int svr4_setcontext (svr4_ucontext_t *c, struct pt_regs *regs)
 	struct thread_struct *tp = &current->tss;
 	svr4_gregset_t  *gr;
 	unsigned long pc, npc, psr;
+	int ret = -EINTR;
 	
+	lock_kernel();
 	/* Fixme: restore windows, or is this already taken care of in
 	 * svr4_setup_frame when sync_user_windows is done?
 	 */
@@ -544,15 +563,18 @@ asmlinkage int svr4_setcontext (svr4_ucontext_t *c, struct pt_regs *regs)
 	if (tp->w_saved){
 		printk ("Uh oh, w_saved is: 0x%lx\n", tp->w_saved);
 		do_exit(SIGSEGV);
+		goto out;
 	}
 	if (((uint) c) & 3){
 		printk ("Unaligned structure passed\n");
 		do_exit (SIGSEGV);
+		goto out;
 	}
 
 	if(!__access_ok((unsigned long)c, sizeof(*c))) {
 		/* Miguel, add nice debugging msg _here_. ;-) */
 		do_exit(SIGSEGV);
+		goto out;
 	}
 
 	/* Check for valid PC and nPC */
@@ -562,6 +584,7 @@ asmlinkage int svr4_setcontext (svr4_ucontext_t *c, struct pt_regs *regs)
 	if((pc | npc) & 3) {
 	        printk ("setcontext, PC or nPC were bogus\n");
 		do_exit (SIGSEGV);
+		goto out;
 	}
 	/* Retrieve information from passed ucontext */
 	    /* note that nPC is ored a 1, this is used to inform entry.S */
@@ -578,8 +601,9 @@ asmlinkage int svr4_setcontext (svr4_ucontext_t *c, struct pt_regs *regs)
 	/* Restore g[1..7] and o[0..7] registers */
 	copy_from_user(&regs->u_regs [UREG_G1], &(*gr)[SVR4_G1], sizeof (long) * 7);
 	copy_from_user(&regs->u_regs [UREG_I0], &(*gr)[SVR4_O0], sizeof (long) * 8);
-
-	return -EINTR;
+out:
+	unlock_kernel();
+	return ret;
 }
 
 static inline void handle_signal(unsigned long signr, struct sigaction *sa,
@@ -630,7 +654,9 @@ asmlinkage int do_signal(unsigned long oldmask, struct pt_regs * regs,
 	unsigned long signr, mask = ~current->blocked;
 	struct sigaction *sa;
 	int svr4_signal = current->personality == PER_SVR4;
+	int ret;
 	
+	lock_kernel();
 	while ((signr = current->signal & mask) != 0) {
 		signr = ffz(~signr);
 		clear_bit(signr, &current->signal);
@@ -701,7 +727,8 @@ asmlinkage int do_signal(unsigned long oldmask, struct pt_regs * regs,
 		if(restart_syscall)
 			syscall_restart(orig_i0, regs, sa);
 		handle_signal(signr, sa, oldmask, regs, svr4_signal);
-		return 1;
+		ret = 1;
+		goto out;
 	}
 	if(restart_syscall &&
 	   (regs->u_regs[UREG_I0] == ERESTARTNOHAND ||
@@ -712,22 +739,31 @@ asmlinkage int do_signal(unsigned long oldmask, struct pt_regs * regs,
 		regs->pc -= 4;
 		regs->npc -= 4;
 	}
-	return 0;
+	ret = 0;
+out:
+	unlock_kernel();
+	return ret;
 }
 
 asmlinkage int
 sys_sigstack(struct sigstack *ssptr, struct sigstack *ossptr)
 {
+	int ret = -EFAULT;
+
+	lock_kernel();
 	/* First see if old state is wanted. */
 	if(ossptr) {
 		if(copy_to_user(ossptr, &current->tss.sstk_info, sizeof(struct sigstack)))
-			return -EFAULT;
+			goto out;
 	}
 
 	/* Now see if we want to update the new state. */
 	if(ssptr) {
 		if(copy_from_user(&current->tss.sstk_info, ssptr, sizeof(struct sigstack)))
-			return -EFAULT;
+			goto out;
 	}
-	return 0;
+	ret = 0;
+out:
+	unlock_kernel();
+	return ret;
 }

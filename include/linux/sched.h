@@ -268,11 +268,10 @@ struct task_struct {
 	struct mm_struct *mm;
 /* signal handlers */
 	struct signal_struct *sig;
-#ifdef __SMP__
+/* SMP state */
 	int processor;
 	int last_processor;
 	int lock_depth;		/* Lock depth. We can context switch in and out of holding a syscall kernel lock... */	
-#endif	
 #ifdef __MPP__
 	int taskid; /* index into tasks[] array */
 	struct aplib_struct *aplib; /* for inter-cell communication */
@@ -340,6 +339,7 @@ struct task_struct {
 /* files */	&init_files, \
 /* mm */	&init_mm, \
 /* signals */	&init_signals, \
+/* SMP */	0,0,0, \
 }
 
 extern struct   mm_struct init_mm;

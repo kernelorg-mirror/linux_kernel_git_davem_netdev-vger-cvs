@@ -1,4 +1,4 @@
-/* $Id: sparc_ksyms.c,v 1.33 1996-12-29 20:46:01 davem Exp $
+/* $Id: sparc_ksyms.c,v 1.34 1997-01-06 06:52:32 davem Exp $
  * arch/sparc/kernel/ksyms.c: Sparc specific ksyms support.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -72,15 +72,19 @@ const struct module_symbol __export_dot_##sym			\
 __attribute__((section("__ksymtab"))) =				\
 { (unsigned long) &__sparc_dot_ ## sym, "." ## #sym }
 
+#define EXPORT_SYMBOL_PRIVATE(sym)				\
+extern int __sparc_priv_ ## sym (int) __asm__("__" ## #sym);	\
+const struct module_symbol __export_priv_##sym			\
+__attribute__((section("__ksymtab"))) =				\
+{ (unsigned long) &__sparc_priv_ ## sym, "__" ## #sym }
 
 /* used by various drivers */
 EXPORT_SYMBOL(sparc_cpu_model);
 #ifdef __SMP__
-EXPORT_SYMBOL(kernel_flag);
-EXPORT_SYMBOL(kernel_counter);
-EXPORT_SYMBOL(active_kernel_processor);
-EXPORT_SYMBOL(syscall_count);
+EXPORT_SYMBOL(klock_info);
 #endif
+EXPORT_SYMBOL_PRIVATE(_lock_kernel);
+EXPORT_SYMBOL_PRIVATE(_unlock_kernel);
 EXPORT_SYMBOL(page_offset);
 EXPORT_SYMBOL(stack_top);
 
@@ -126,7 +130,7 @@ EXPORT_SYMBOL(prom_firstprop);
 EXPORT_SYMBOL(prom_nextprop);
 EXPORT_SYMBOL(prom_getproplen);
 EXPORT_SYMBOL(prom_getproperty);
-EXPORT_SYMOBL(prom_setprop);
+EXPORT_SYMBOL(prom_setprop);
 EXPORT_SYMBOL(prom_nodeops);
 EXPORT_SYMBOL(prom_getbootargs);
 EXPORT_SYMBOL(prom_apply_obio_ranges);
@@ -176,7 +180,7 @@ EXPORT_SYMBOL(__strncpy_from_user);
 /* No version information on this, heavily used in inline asm,
  * and will always be 'void __ret_efault(void)'.
  */
-EXPORT_SYMBOLNOVERS(__ret_efault);
+EXPORT_SYMBOL_NOVERS(__ret_efault);
 
 /* No version information on these, as gcc produces such symbols. */
 EXPORT_SYMBOL_NOVERS(memcmp);

@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.47 1996-12-30 00:31:12 davem Exp $ */
+/* $Id: system.h,v 1.48 1997-01-06 06:53:26 davem Exp $ */
 #ifndef __SPARC_SYSTEM_H
 #define __SPARC_SYSTEM_H
 
@@ -59,10 +59,7 @@ extern void fpsave(unsigned long *fpregs, unsigned long *fsr,
 		       &prev->tss.fpqueue[0], &prev->tss.fpqdepth); \
 		prev->flags &= ~PF_USEDFPU; \
 		prev->tss.kregs->psr &= ~PSR_EF; \
-	} \
-	prev->lock_depth = syscall_count; \
-	kernel_counter += (next->lock_depth - prev->lock_depth); \
-	syscall_count = next->lock_depth;
+	}
 
 #define SWITCH_EXIT sti();
 #define SWITCH_DO_LAZY_FPU

@@ -2,6 +2,8 @@
 #include <linux/ptrace.h>
 #include <linux/sched.h>
 #include <linux/mm.h>
+#include <linux/smp.h>
+#include <linux/smp_lock.h>
 
 static asmlinkage void no_lcall7(struct pt_regs * regs);
 
@@ -103,13 +105,17 @@ asmlinkage int sys_personality(unsigned long personality)
 {
 	struct exec_domain *it;
 	unsigned long old_personality;
+	int ret;
 
+	lock_kernel();
+	ret = current->personality;
 	if (personality == 0xffffffff)
-		return current->personality;
+		goto out;
 
+	ret = -EINVAL;
 	it = lookup_exec_domain(personality);
 	if (!it)
-		return -EINVAL;
+		goto out;
 
 	old_personality = current->personality;
 	if (current->exec_domain && current->exec_domain->use_count)
@@ -118,6 +124,8 @@ asmlinkage int sys_personality(unsigned long personality)
 	current->exec_domain = it;
 	if (current->exec_domain->use_count)
 		(*current->exec_domain->use_count)++;
-
-	return old_personality;
+	ret = old_personality;
+out:
+	unlock_kernel();
+	return ret;
 }
