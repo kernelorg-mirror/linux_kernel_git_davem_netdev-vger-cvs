@@ -1363,7 +1363,7 @@ static inline int fbcon_set_font(int unit, struct console_font_op *op)
 	        data += 2;
 		k += d;
 		*(u16 *)p = d;
-		p =+ sizeof(u16);
+		p += sizeof(u16);
 	    }
 	    data += 2*(32 - h);
 	}
