@@ -1,4 +1,4 @@
-/* $Id: ebus.c,v 1.43 1999-09-04 20:28:12 davem Exp $
+/* $Id: ebus.c,v 1.44 1999-09-05 09:28:09 ecd Exp $
  * ebus.c: PCI to EBus bridge device.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -85,7 +85,7 @@ void __init fill_ebus_child(int node, struct linux_prom_registers *preg,
 
 	dev->prom_node = node;
 	prom_getstring(node, "name", dev->prom_name, sizeof(dev->prom_name));
-	printk("(%s)", dev->prom_name);
+	printk(" (%s)", dev->prom_name);
 
 	len = prom_getproperty(node, "reg", (void *)regs, sizeof(regs));
 	dev->num_addrs = len / sizeof(regs[0]);
