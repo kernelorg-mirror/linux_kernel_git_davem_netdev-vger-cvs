@@ -1,4 +1,4 @@
-/* $Id: iommu.c,v 1.11 1999-08-31 06:54:34 davem Exp $
+/* $Id: iommu.c,v 1.12 1999-09-11 11:52:36 anton Exp $
  * iommu.c:  IOMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -225,7 +225,7 @@ static void iommu_map_dma_area(unsigned long addr, int len)
 			pmd_t *pmdp;
 			pte_t *ptep;
 
-			pgdp = pgd_offset(init_task.mm, addr);
+			pgdp = pgd_offset(&init_mm, addr);
 			pmdp = pmd_offset(pgdp, addr);
 			ptep = pte_offset(pmdp, addr);
 
