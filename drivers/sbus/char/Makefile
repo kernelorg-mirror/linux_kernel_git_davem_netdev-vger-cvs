@@ -22,6 +22,9 @@ endif
 ifdef SUN_FB_BWTWO
  FB_OBJS +=	bwtwo.o
 endif
+ifdef SUN_FB_LEO
+ FB_OBJS +=	leo.o
+endif
 ifdef SUN_FB_CGFOURTEEN
  FB_OBJS +=	cgfourteen.o
 endif

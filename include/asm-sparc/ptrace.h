@@ -1,4 +1,4 @@
-/* $Id: ptrace.h,v 1.20 1996-04-24 09:10:02 davem Exp $ */
+/* $Id: ptrace.h,v 1.21 1996-10-02 17:37:42 davem Exp $ */
 #ifndef _SPARC_PTRACE_H
 #define _SPARC_PTRACE_H
 
@@ -85,6 +85,7 @@ extern void show_regs(struct pt_regs *);
 
 /* Thread stuff. */
 #define THREAD_UMASK      0x210
+#define THREAD_KREGS      0x214
 #define THREAD_SADDR      0x218
 #define THREAD_SDESC      0x21c
 #define THREAD_KSP        0x220
@@ -99,7 +100,9 @@ extern void show_regs(struct pt_regs *);
 #define THREAD_FLOAT_REGS 0x460
 #define THREAD_FSR        0x560
 #define THREAD_SIGSTK     0x5e8
-#define THREAD_MM     0x620
+#define THREAD_FLAGS      0x5ec
+#define THREAD_DS         0x5f0
+#define THREAD_MM         0x620
 #define THREAD_MM_CTX     0x008
 
 /* These are for pt_regs. */

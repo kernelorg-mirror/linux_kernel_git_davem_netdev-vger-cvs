@@ -351,9 +351,9 @@ con_type_init_finish(void)
 		return;
 	if (con_depth == 8 && fbinfo[0].loadcmap) {
 		for (i = 0; i < LINUX_LOGO_COLORS; i++) {
-			fbinfo[0].color_map [i+32][0] = linux_logo_red [i];
-			fbinfo[0].color_map [i+32][1] = linux_logo_green [i];
-			fbinfo[0].color_map [i+32][2] = linux_logo_blue [i];
+			fbinfo[0].color_map CM(i+32,0) = linux_logo_red [i];
+			fbinfo[0].color_map CM(i+32,1) = linux_logo_green [i];
+			fbinfo[0].color_map CM(i+32,2) = linux_logo_blue [i];
 		}
 		(*fbinfo [0].loadcmap)(&fbinfo [0], 0, LINUX_LOGO_COLORS + 32);
 		for (i = 0; i < 80; i++, p += chars_per_line)
@@ -512,7 +512,6 @@ set_get_cmap(unsigned char * arg, int set)
 	return 0;
 }
 
-
 void
 sun_clear_screen(void)
 {
@@ -527,7 +526,7 @@ void
 sun_clear_fb(int n)
 {
 	if (!n) sun_clear_screen ();
-	else
+	else if (fbinfo[n].base != BASE_FAKE)
 		memset((void *)fbinfo[n].base, (fbinfo[n].type.fb_depth == 1 ? ~(0) : (0)),
 		       (fbinfo[n].type.fb_depth * fbinfo[n].type.fb_height * fbinfo[n].type.fb_width) / 8);
 }
@@ -588,9 +587,9 @@ set_palette (void)
 		/* First keep color_map with the palette colors */
 		for (i = 0; i < 16; i++){
 			j = color_table [i];
-			fbinfo[0].color_map [i][0] = default_red [j];
-			fbinfo[0].color_map [i][1] = default_grn [j];
-			fbinfo[0].color_map [i][2] = default_blu [j];
+			fbinfo[0].color_map CM(i,0) = default_red [j];
+			fbinfo[0].color_map CM(i,1) = default_grn [j];
+			fbinfo[0].color_map CM(i,2) = default_blu [j];
 		}
 		(*fbinfo [0].loadcmap)(&fbinfo [0], 0, 16);
 	}
@@ -604,9 +603,9 @@ set_other_palette (int n)
 		return;
 	}
 	if (fbinfo [n].loadcmap){
-		fbinfo[n].color_map [0][0] = 0;
-		fbinfo[n].color_map [0][1] = 0;
-		fbinfo[n].color_map [0][2] = 0;
+		fbinfo[n].color_map CM(0,0) = 0;
+		fbinfo[n].color_map CM(0,1) = 0;
+		fbinfo[n].color_map CM(0,2) = 0;
 		(*fbinfo [n].loadcmap)(&fbinfo [n], 0, 1);
 	}
 }
@@ -659,7 +658,11 @@ get_iospace (uint addr)
 	}
 }
 
-
+unsigned long sun_cg_postsetup(fbinfo_t *fb, unsigned long start_mem)
+{
+	fb->color_map = (char *)start_mem;
+	return start_mem + 256*3;
+}
 
 static char *known_cards [] = {
 	"cgsix", "cgthree", "cgRDI", "SUNW,cgRDI", "cgthree+", "bwtwo", "SUNW,tcx", "cgfourteen", "SUNW,leo", 0
@@ -998,7 +1001,7 @@ sparc_console_probe(void)
 unsigned long
 sun_console_init(unsigned long memory_start)
 {
-	int i;
+	int i, j;
 	if(serial_console)
 		return memory_start;
 
@@ -1009,15 +1012,19 @@ sun_console_init(unsigned long memory_start)
 		prom_halt();
 	}
 	sun_clear_screen();
-	for (i = 1; i < FRAME_BUFFERS; i++)
-		if (fbinfo[i].type.fb_type != FBTYPE_NOTYPE) {
-			sun_clear_fb(i);
-			set_other_palette(i);
-		}
 	for (i = FRAME_BUFFERS; i > 1; i--)
 		if (fbinfo[i - 1].type.fb_type != FBTYPE_NOTYPE) break;
 	fbinfos = i;
-	return memory_start + i * sizeof (fbinfo_t);
+	memory_start = memory_start + i * sizeof (fbinfo_t);
+	for (j = 0; j < i; j++)
+		if (fbinfo[j].postsetup)
+			memory_start = (*fbinfo[j].postsetup)(fbinfo+j, memory_start);
+	for (j = 1; j < i; j++)
+		if (fbinfo[j].type.fb_type != FBTYPE_NOTYPE) {
+			sun_clear_fb(j);
+			set_other_palette(j);
+		}
+	return memory_start;
 }
 
 /*
@@ -1326,8 +1333,6 @@ void
 sun_hw_set_cursor (int xoff, int yoff)
 {
 	if (!sun_hw_cursor_shown) {
-		register int i;
-		
 		fbinfo[0].cursor.size.fbx = CHAR_WIDTH;
 		fbinfo[0].cursor.size.fby = CHAR_HEIGHT;
 		fbinfo[0].cursor.chot.fbx = 0;

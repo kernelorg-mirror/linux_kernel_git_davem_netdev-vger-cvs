@@ -11,6 +11,7 @@ if [ "$CONFIG_SUN_FB_DISPLAY" = "n" ]; then
 	bool 'cgthree support' SUN_FB_CGTHREE
 	bool 'cgfourteen support' SUN_FB_CGFOURTEEN
 	bool 'bwtwo support' SUN_FB_BWTWO
+	bool 'leo/zx support' SUN_FB_LEO
 	bool 'weitek P9X00 support' TADPOLE_FB_WEITEK
 	bool 'Fast 8 bit 1152x900  mode' SUN_FB_FAST_ONE
 	bool 'Fast mono  1152x900  mode' SUN_FB_FAST_TWO
@@ -39,6 +40,7 @@ else
 	define_bool SUN_FB_CGTHREE y
 	define_bool SUN_FB_CGFOURTEEN y
 	define_bool SUN_FB_BWTWO y
+	define_bool SUN_FB_LEO y
 	define_bool TADPOLE_FB_WEITEK y
 	define_bool SUN_FB_FAST_ONE y
 	define_bool SUN_FB_FAST_TWO y

@@ -1,4 +1,4 @@
-/* $Id: cgsix.c,v 1.13 1996-09-25 07:08:22 davem Exp $
+/* $Id: cgsix.c,v 1.14 1996-10-02 17:37:20 davem Exp $
  * cgsix.c: cgsix frame buffer driver
  *
  * Copyright (C) 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -300,9 +300,9 @@ cg6_loadcmap (fbinfo_t *fb, int index, int count)
 	
 	bt->addr = index << 24;
 	for (i = index; count--; i++){
-		bt->color_map = fb->color_map [i][0] << 24;
-		bt->color_map = fb->color_map [i][1] << 24;
-		bt->color_map = fb->color_map [i][2] << 24;
+		bt->color_map = fb->color_map CM(i,0) << 24;
+		bt->color_map = fb->color_map CM(i,1) << 24;
+		bt->color_map = fb->color_map CM(i,2) << 24;
 	}
 }
 
@@ -430,6 +430,7 @@ cg6_setup (fbinfo_t *fb, int slot, uint cg6, int cg6_io)
 	fb->setcursor = cg6_setcursor;
 	fb->setcursormap = cg6_setcursormap;
 	fb->setcurshape = cg6_setcurshape;
+	fb->postsetup = sun_cg_postsetup;
 	
 	cg6info = (struct cg6_info *) &fb->info.cg6;
 

@@ -1,4 +1,4 @@
-/* $Id: tcx.c,v 1.3 1996-09-25 07:08:43 davem Exp $
+/* $Id: tcx.c,v 1.4 1996-10-02 17:37:37 davem Exp $
  * tcx.c: SUNW,tcx 24/8bit frame buffer driver
  *
  * Copyright (C) 1996 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -201,9 +201,9 @@ tcx_loadcmap (fbinfo_t *fb, int index, int count)
 	
 	bt->addr = index << 24;
 	for (i = index; count--; i++){
-		bt->color_map = fb->color_map [i][0] << 24;
-		bt->color_map = fb->color_map [i][1] << 24;
-		bt->color_map = fb->color_map [i][2] << 24;
+		bt->color_map = fb->color_map CM(i,0) << 24;
+		bt->color_map = fb->color_map CM(i,1) << 24;
+		bt->color_map = fb->color_map CM(i,2) << 24;
 	}
 	bt->addr = 0;
 }
@@ -308,6 +308,7 @@ tcx_setup (fbinfo_t *fb, int slot, int node, uint tcx, struct linux_sbus_device 
 	fb->emulations [1] = FBTYPE_SUN3COLOR;
 	fb->emulations [2] = FBTYPE_MEMCOLOR;
 	fb->switch_from_graph = tcx_switch_from_graph;
+	fb->postsetup = sun_cg_postsetup;
 	
 	tcxinfo = (struct tcx_info *) &fb->info.tcx;
 	

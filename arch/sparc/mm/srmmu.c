@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.91 1996-09-30 03:00:14 davem Exp $
+/* $Id: srmmu.c,v 1.92 1996-10-02 17:37:05 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -761,8 +761,6 @@ static void tsunami_flush_cache_page_to_uncache(unsigned long page)
 /* Tsunami does not have a Copy-back style virtual cache. */
 static void tsunami_flush_page_to_ram(unsigned long page)
 {
-	tsunami_flush_icache();
-	tsunami_flush_dcache();
 }
 
 /* However, Tsunami is not IO coherent. */
@@ -772,22 +770,10 @@ static void tsunami_flush_page_for_dma(unsigned long page)
 	tsunami_flush_dcache();
 }
 
-/* TLB flushes seem to upset the tsunami sometimes, I can't figure out
- * what the hell is going on.  All I see is a tlb flush (page or whole,
- * there is no consistent pattern) and then total local variable corruption
- * in the procedure who called us after return.  Usually triggerable
- * by "cool" programs like crashme and bonnie.  I played around a bit
- * and adding a bunch of forced nops seems to make the problems all
- * go away. (missed instruction fetches possibly? ugh...)
- */
-#define TSUNAMI_SUCKS do { nop(); nop(); nop(); nop(); nop(); \
-	                   nop(); nop(); nop(); nop(); nop(); } while(0)
-
 static void tsunami_flush_tlb_all(void)
 {
 	module_stats.invall++;
 	srmmu_flush_whole_tlb();
-	TSUNAMI_SUCKS;
 }
 
 static void tsunami_flush_tlb_mm(struct mm_struct *mm)
@@ -797,7 +783,6 @@ static void tsunami_flush_tlb_mm(struct mm_struct *mm)
 	if(mm->context != NO_CONTEXT) {
 #endif
 		srmmu_flush_whole_tlb();
-		TSUNAMI_SUCKS;
 #ifndef __SMP__
         }
 #endif
@@ -810,7 +795,6 @@ static void tsunami_flush_tlb_range(struct mm_struct *mm, unsigned long start, u
 	if(mm->context != NO_CONTEXT) {
 #endif
 		srmmu_flush_whole_tlb();
-		TSUNAMI_SUCKS;
 #ifndef __SMP__
 	}
 #endif
@@ -831,7 +815,6 @@ static void tsunami_flush_tlb_page(struct vm_area_struct *vma, unsigned long pag
 
 		srmmu_set_context(mm->context);
 		srmmu_flush_tlb_page(page);
-		TSUNAMI_SUCKS;
 		srmmu_set_context(octx);
 		restore_flags(flags);
 #ifndef __SMP__

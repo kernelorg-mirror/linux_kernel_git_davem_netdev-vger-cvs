@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.112 1996-09-29 22:56:52 davem Exp $
+/* $Id: entry.S,v 1.113 1996-10-02 17:36:52 davem Exp $
  * arch/sparc/kernel/entry.S:  Sparc trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -332,50 +332,18 @@ real_irq_entry:
 #endif
 
 	/* start atomic operation with respect to software interrupts */
-	sethi	%hi(C_LABEL(intr_count)), %l4
-	ld	[%l4 + %lo(C_LABEL(intr_count))], %l5
-	add	%l5, 0x1, %l5
-	st	%l5, [%l4 + %lo(C_LABEL(intr_count))]
-
-	/* Enable traps w/IRQs off, so we can call c-code properly.
-	 * Note how we are increasing PIL so we need to do two writes
-	 * to work around a MicroSPARC bug of sorts.
-	 */
-	or	%l0, PSR_PIL, %l4
-
-	wr	%l4, 0x0, %psr
-	WRITE_PAUSE
-	wr	%l4, PSR_ET, %psr
-	WRITE_PAUSE
-
+	sethi	%hi(C_LABEL(intr_count)), %l6
+	ld	[%l6 + %lo(C_LABEL(intr_count))], %l5
+	or	%l0, PSR_PIL, %g2
+	add	%l5, 0x1, %l4
+	wr	%g2, 0x0, %psr
+	st	%l4, [%l6 + %lo(C_LABEL(intr_count))]
+	wr	%g2, PSR_ET, %psr
 	mov	%l7, %o0		! irq level
 	call	C_LABEL(handler_irq)
 	 add	%sp, REGWIN_SZ, %o1	! pt_regs ptr
-
-rie_checkbh:
-	sethi	%hi(C_LABEL(intr_count)), %l4
-	ld	[%l4 + %lo(C_LABEL(intr_count))], %l5
-	subcc	%l5, 0x1, %l5
-	bne	2f	/* IRQ within IRQ, get out of here... */
-	 nop
-
-	sethi	%hi(C_LABEL(bh_active)), %l3
-	ld	[%l3 + %lo(C_LABEL(bh_active))], %g2
-	sethi	%hi(C_LABEL(bh_mask)), %l3
-	ld	[%l3 + %lo(C_LABEL(bh_mask))], %g3
-	andcc	%g2, %g3, %g0
-	be	2f
-	 nop
-
-	call	C_LABEL(do_bottom_half)	
-	 nop
-
-	/* Try again... */
-	b,a	rie_checkbh
-	
-2:
-	st	%l5, [%l4 + %lo(C_LABEL(intr_count))]
-
+	wr	%l0, PSR_ET, %psr
+	st	%l5, [%l6 + %lo(C_LABEL(intr_count))]
 	LEAVE_IRQ
 	RESTORE_ALL
 

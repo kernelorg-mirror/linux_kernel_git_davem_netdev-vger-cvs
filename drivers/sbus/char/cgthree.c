@@ -1,4 +1,4 @@
-/* $Id: cgthree.c,v 1.6 1996-09-25 07:08:25 davem Exp $
+/* $Id: cgthree.c,v 1.7 1996-10-02 17:37:22 davem Exp $
  * cgtree.c: cg3 frame buffer driver
  *
  * Copyright (C) 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -90,6 +90,7 @@ cg3_setup (fbinfo_t *fb, int slot, uint cg3, int cg3_io)
 	fb->type.fb_cmsize = 256;
 	fb->mmap = cg3_mmap;
 	fb->loadcmap = cg3_loadcmap;
+	fb->postsetup = sun_cg_postsetup;
 	fb->ioctl = 0; /* no special ioctls */
 	fb->reset = 0;
 

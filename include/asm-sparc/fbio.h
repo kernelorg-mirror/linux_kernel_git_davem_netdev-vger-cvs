@@ -127,7 +127,7 @@ struct fb_wid_alloc {
 #define FB_WID_DBL_8		2
 #define FB_WID_DBL_24		3
 	__u32	wa_type;
-	__s32	wa_index;
+	__s32	wa_index;	/* Set on return */
 	__u32	wa_count;	
 };
 struct fb_wid_item {
@@ -142,10 +142,10 @@ struct fb_wid_list {
 	struct fb_wid_item	*wl_list;
 };
 
-#define FBIO_WID_ALLOC	_IO('F', 30)
-#define FBIO_WID_FREE	_IO('F', 31)
-#define FBIO_WID_PUT	_IO('F', 32)
-#define FBIO_WID_GET	_IO('F', 33)
+#define FBIO_WID_ALLOC	_IOWR('F', 30, struct fb_wid_alloc)
+#define FBIO_WID_FREE	_IOW('F', 31, struct fb_wid_alloc)
+#define FBIO_WID_PUT	_IOW('F', 32, struct fb_wid_list)
+#define FBIO_WID_GET	_IOWR('F', 33, struct fb_wid_list)
 
 /* Cg14 ioctls */
 #define MDI_IOCTL          ('M'<<8)
@@ -171,6 +171,29 @@ struct mdi_cfginfo {
  */
 #define MDI_CLEAR_XLUT       (MDI_IOCTL|9)
 
+/* leo ioctls */
+struct leo_clut_alloc {
+	__u32	clutid;	/* Set on return */
+ 	__u32	flag;
+ 	__u32	index;
+};
+
+struct leo_clut {
+#define LEO_CLUT_WAIT	0x00000001	/* Not yet implemented */
+ 	__u32	flag;
+ 	__u32	clutid;
+ 	__u32	offset;
+ 	__u32	count;
+ 	char *	red;
+ 	char *	green;
+ 	char *	blue;
+};
+#define LEO_CLUTALLOC	_IOWR('L', 53, struct leo_clut_alloc)
+#define LEO_CLUTFREE	_IOW('L', 54, struct leo_clut_alloc)
+#define LEO_CLUTREAD	_IOW('L', 55, struct leo_clut)
+#define LEO_CLUTPOST	_IOW('L', 56, struct leo_clut)
+#define LEO_SETGAMMA	_IOW('L', 68, int) /* Not yet implemented */
+#define LEO_GETGAMMA	_IOR('L', 69, int) /* Not yet implemented */
 
 #ifdef __KERNEL__
 /* Addresses on the fd of a cgsix that are mappable */
@@ -237,5 +260,20 @@ struct mdi_cfginfo {
 #define MDI_PLANAR_B32_MAP 0xa0000000
 #define MDI_PLANAR_G32_MAP 0xb0000000
 #define MDI_PLANAR_R32_MAP 0xc0000000
+
+/* Mappable offsets on leo */
+#define LEO_SS0_MAP            0x00000000
+#define LEO_LC_SS0_USR_MAP     0x00800000
+#define LEO_LD_SS0_MAP         0x00801000
+#define LEO_LX_CURSOR_MAP      0x00802000
+#define LEO_SS1_MAP            0x00803000
+#define LEO_LC_SS1_USR_MAP     0x01003000
+#define LEO_LD_SS1_MAP         0x01004000
+#define LEO_UNK_MAP            0x01005000
+#define LEO_LX_KRN_MAP         0x01006000
+#define LEO_LC_SS0_KRN_MAP     0x01007000
+#define LEO_LC_SS1_KRN_MAP     0x01008000
+#define LEO_LD_GBL_MAP         0x01009000
+#define LEO_UNK2_MAP           0x0100a000
 
 #endif /* __LINUX_FBIO_H */

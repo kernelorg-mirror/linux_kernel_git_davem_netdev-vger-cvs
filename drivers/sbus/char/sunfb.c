@@ -1,4 +1,4 @@
-/* $Id: sunfb.c,v 1.12 1996-09-28 22:22:43 davem Exp $
+/* $Id: sunfb.c,v 1.13 1996-10-02 17:37:33 davem Exp $
  * sunfb.c: Sun generic frame buffer support.
  *
  * Copyright (C) 1995, 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -145,9 +145,9 @@ fb_ioctl (struct inode *inode, struct file *file, uint cmd, unsigned long arg)
 		if (i) return i;
 		end = cmap->index + count;
 		for (i = cmap->index; i < end; i++){
-			*rp++ = fb->color_map [i][0];
-			*gp++ = fb->color_map [i][1];
-			*bp++ = fb->color_map [i][2];
+			*rp++ = fb->color_map CM(i,0);
+			*gp++ = fb->color_map CM(i,1);
+			*bp++ = fb->color_map CM(i,2);
 		}
 		(*fb->loadcmap)(fb, cmap->index, count);
                 break;			
@@ -176,9 +176,9 @@ fb_ioctl (struct inode *inode, struct file *file, uint cmd, unsigned long arg)
 
 		end = cmap->index + count;
 		for (i = cmap->index; i < end; i++){
-			fb->color_map [i][0] = *rp++;
-			fb->color_map [i][1] = *gp++;
-			fb->color_map [i][2] = *bp++;
+			fb->color_map CM(i,0) = *rp++;
+			fb->color_map CM(i,1) = *gp++;
+			fb->color_map CM(i,2) = *bp++;
 		}
 		(*fb->loadcmap)(fb, cmap->index, count);
                 break;			

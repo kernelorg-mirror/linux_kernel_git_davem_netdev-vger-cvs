@@ -1,4 +1,4 @@
-/* $Id: cgfourteen.c,v 1.7 1996-09-30 17:55:24 miguel Exp $
+/* $Id: cgfourteen.c,v 1.8 1996-10-02 17:37:18 davem Exp $
  * cgfourteen.c: Sun SparcStation console support.
  *
  * Copyright (C) 1995 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -280,9 +280,9 @@ cg14_cmap (fbinfo_t *fb, int index, int count)
 	
 	for (i = index; count--; i++){
 		clut->c_clut [i] = 
-			(fb->color_map [i][2] << 16) |
-			(fb->color_map [i][1] << 8) |
-			(fb->color_map [i][0]);
+			(fb->color_map CM(i,2) << 16) |
+			(fb->color_map CM(i,1) << 8) |
+			(fb->color_map CM(i,0));
 	}
 }
 
@@ -420,6 +420,7 @@ cg14_setup (fbinfo_t *fb, int slot, int con_node, uint cg14, int cg14_io)
 	fb->setcurshape = cg14_setcurshape;
 	fb->ioctl = cg14_ioctl;
 	fb->switch_from_graph = cg14_switch_from_graph;
+	fb->postsetup = sun_cg_postsetup;
 	fb->reset = 0;
 	fb->blank = 0;
 	fb->unblank = 0;
