@@ -4,6 +4,8 @@
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  */
 
+#include <linux/kernel.h>
+
 #include <asm/openprom.h>
 #include <asm/oplib.h>
 
@@ -68,8 +70,8 @@ prom_init(struct linux_romvec *rp)
 
 	prom_ranges_init();
 
-	prom_printf("PROMLIB: Sun Boot Prom Version %d Revision %d\n",
-		    romvec->pv_romvers, prom_rev);
+	printk("PROMLIB: Sun Boot Prom Version %d Revision %d\n",
+	       romvec->pv_romvers, prom_rev);
 
 	/* Initialization successful. */
 	return;
