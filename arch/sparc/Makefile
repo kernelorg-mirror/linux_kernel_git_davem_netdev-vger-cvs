@@ -1,4 +1,4 @@
-# $Id: Makefile,v 1.6 1995-11-25 00:57:30 davem Exp $
+# $Id: Makefile,v 1.7 1995-11-28 04:39:11 davem Exp $
 # sparc/Makefile
 #
 # Makefile for the architecture dependent flags and dependencies on the
@@ -18,7 +18,7 @@ SHELL  =/bin/bash
 #CFLAGS := $(CFLAGS) -g -pipe
 CFLAGS := $(CFLAGS) -pipe
 
-LINKFLAGS = -N -Ttext 0xf0004000
+LINKFLAGS = -Ttext 0xf0004000
 
 HEAD := arch/sparc/kernel/head.o
 
