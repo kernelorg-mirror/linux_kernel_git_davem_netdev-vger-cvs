@@ -24,6 +24,8 @@
  * - RMK
  */
 
+/* Thread it... -DaveM */
+
 #include <linux/sched.h>
 #include <linux/fs.h>
 #include <linux/malloc.h>
@@ -58,26 +60,37 @@ static char buffersize_index[65] =
 					     number of unused buffer heads */
 
 /*
- * Hash table mask..
+ * Hash table gook..
  */
 static unsigned long bh_hash_mask = 0;
+struct bh_hash_head {
+	struct buffer_head *chain;
+	rwlock_t lock;
+};
+static struct bh_hash_head *hash_table;
+static atomic_t nr_hashed_buffers = ATOMIC_INIT(0);
 
-static int grow_buffers(int size);
+static struct buffer_head *lru_list[NR_LIST];
+static rwlock_t lru_list_lock = RW_LOCK_UNLOCKED;
+static int nr_buffers_type[NR_LIST] = {0,};
+static atomic_t nr_buffers = ATOMIC_INIT(0);
 
-static struct buffer_head ** hash_table;
-static struct buffer_head * lru_list[NR_LIST] = {NULL, };
-static struct buffer_head * free_list[NR_SIZES] = {NULL, };
+struct bh_free_head {
+	struct buffer_head *list;
+	spinlock_t lock;
+};
+static struct bh_free_head free_list[NR_SIZES];
+
+static struct buffer_head * unused_list = NULL;
+static int nr_unused_buffer_heads = 0;
+static atomic_t nr_buffer_heads = ATOMIC_INIT(0);
+static spinlock_t unused_list_lock = SPIN_LOCK_UNLOCKED;
+
+static DECLARE_WAIT_QUEUE_HEAD(buffer_wait);
 
 static kmem_cache_t *bh_cachep;
 
-static struct buffer_head * unused_list = NULL;
-static DECLARE_WAIT_QUEUE_HEAD(buffer_wait);
-
-static int nr_buffers = 0;
-static int nr_buffers_type[NR_LIST] = {0,};
-static int nr_buffer_heads = 0;
-static int nr_unused_buffer_heads = 0;
-static int nr_hashed_buffers = 0;
+static int grow_buffers(int size);
 
 /* This is used by some architectures to estimate available memory. */
 int buffermem = 0;
@@ -130,7 +143,7 @@ void __wait_on_buffer(struct buffer_head * bh)
 	struct task_struct *tsk = current;
 	DECLARE_WAITQUEUE(wait, tsk);
 
-	bh->b_count++;
+	atomic_inc(&bh->b_count);
 	add_wait_queue(&bh->b_wait, &wait);
 repeat:
 	tsk->state = TASK_UNINTERRUPTIBLE;
@@ -141,7 +154,7 @@ repeat:
 	}
 	tsk->state = TASK_RUNNING;
 	remove_wait_queue(&bh->b_wait, &wait);
-	bh->b_count--;
+	atomic_dec(&bh->b_count);
 }
 
 /* Call sync_buffers with wait!=0 to ensure that the call does not
@@ -166,17 +179,19 @@ static int sync_buffers(kdev_t dev, int wait)
 	 */
 	do {
 		retry = 0;
-repeat:
+
 		/* We search all lists as a failsafe mechanism, not because we expect
 		 * there to be dirty buffers on any of the other lists.
 		 */
+repeat:
+		read_lock(&lru_list_lock);
 		bh = lru_list[BUF_DIRTY];
 		if (!bh)
 			goto repeat2;
+
 		for (i = nr_buffers_type[BUF_DIRTY]*2 ; i-- > 0 ; bh = next) {
-			if (bh->b_list != BUF_DIRTY)
-				goto repeat;
 			next = bh->b_next_free;
+
 			if (!lru_list[BUF_DIRTY])
 				break;
 			if (dev && bh->b_dev != dev)
@@ -189,7 +204,10 @@ repeat:
 					retry = 1;
 					continue;
 				}
+				atomic_inc(&bh->b_count);
+				read_unlock(&lru_list_lock);
 				wait_on_buffer (bh);
+				atomic_dec(&bh->b_count);
 				goto repeat;
 			}
 
@@ -208,30 +226,24 @@ repeat:
 			if (!buffer_dirty(bh) || pass >= 2)
 				continue;
 
-			/* Don't bother about locked buffers.
-			 *
-			 * XXX We checked if it was locked above and there is no
-			 * XXX way we could have slept in between. -DaveM
-			 */
-			if (buffer_locked(bh))
-				continue;
-			bh->b_count++;
-			next->b_count++;
+			atomic_inc(&bh->b_count);
 			bh->b_flushtime = 0;
+			read_unlock(&lru_list_lock);
 			ll_rw_block(WRITE, 1, &bh);
-			bh->b_count--;
-			next->b_count--;
+			atomic_dec(&bh->b_count);
 			retry = 1;
+			goto repeat;
 		}
 
     repeat2:
 		bh = lru_list[BUF_LOCKED];
-		if (!bh)
+		if (!bh) {
+			read_unlock(&lru_list_lock);
 			break;
+		}
 		for (i = nr_buffers_type[BUF_LOCKED]*2 ; i-- > 0 ; bh = next) {
-			if (bh->b_list != BUF_LOCKED)
-				goto repeat2;
 			next = bh->b_next_free;
+
 			if (!lru_list[BUF_LOCKED])
 				break;
 			if (dev && bh->b_dev != dev)
@@ -244,10 +256,15 @@ repeat:
 					retry = 1;
 					continue;
 				}
+				atomic_inc(&bh->b_count);
+				read_unlock(&lru_list_lock);
 				wait_on_buffer (bh);
+				read_lock(&lru_list_lock);
+				atomic_dec(&bh->b_count);
 				goto repeat2;
 			}
 		}
+		read_unlock(&lru_list_lock);
 
 		/* If we are waiting for the sync to succeed, and if any dirty
 		 * blocks were written, then repeat; on the second pass, only
@@ -281,17 +298,19 @@ void sync_dev(kdev_t dev)
 int fsync_dev(kdev_t dev)
 {
 	sync_buffers(dev, 0);
+
+	lock_kernel();
 	sync_supers(dev);
 	sync_inodes(dev);
 	DQUOT_SYNC(dev);
+	unlock_kernel();
+
 	return sync_buffers(dev, 1);
 }
 
 asmlinkage int sys_sync(void)
 {
-	lock_kernel();
 	fsync_dev(0);
-	unlock_kernel();
 	return 0;
 }
 
@@ -400,14 +419,22 @@ void invalidate_buffers(kdev_t dev)
 	struct buffer_head * bh;
 
 	for(nlist = 0; nlist < NR_LIST; nlist++) {
+	retry:
+		read_lock(&lru_list_lock);
 		bh = lru_list[nlist];
+		if (!bh)
+			goto next_list;
 		for (i = nr_buffers_type[nlist]*2 ; --i > 0 ; bh = bh->b_next_free) {
 			if (bh->b_dev != dev)
 				continue;
-			wait_on_buffer(bh);
-			if (bh->b_dev != dev)
-				continue;
-			if (bh->b_count)
+			if (buffer_locked(bh)) {
+				atomic_inc(&bh->b_count);
+				read_unlock(&lru_list_lock);
+				wait_on_buffer(bh);
+				atomic_dec(&bh->b_count);
+				goto retry;
+			}
+			if (atomic_read(&bh->b_count))
 				continue;
 			bh->b_flushtime = 0;
 			clear_bit(BH_Protected, &bh->b_state);
@@ -415,34 +442,42 @@ void invalidate_buffers(kdev_t dev)
 			clear_bit(BH_Dirty, &bh->b_state);
 			clear_bit(BH_Req, &bh->b_state);
 		}
+	next_list:
+		read_unlock(&lru_list_lock);
 	}
 }
 
 #define _hashfn(dev,block) (((unsigned)(HASHDEV(dev)^block)) & bh_hash_mask)
-#define hash(dev,block) hash_table[_hashfn(dev,block)]
+#define hash(dev,block) (hash_table + _hashfn(dev,block))
 
 static void insert_into_hash_list(struct buffer_head * bh)
 {
 	bh->b_next = NULL;
 	bh->b_pprev = NULL;
 	if (bh->b_dev) {
-		struct buffer_head **bhp = &hash(bh->b_dev, bh->b_blocknr);
-		struct buffer_head *next = *bhp;
+		struct bh_hash_head *head = hash(bh->b_dev, bh->b_blocknr);
+		struct buffer_head **bhp, *next;
 
-		if (next) {
+		write_lock(&head->lock);
+		bhp = &head->chain;
+		if ((next = *bhp) != NULL) {
 			bh->b_next = next;
 			next->b_pprev = &bh->b_next;
 		}
 		*bhp = bh;
 		bh->b_pprev = bhp;
-		nr_hashed_buffers++;
+		atomic_inc(&nr_hashed_buffers);
+		write_unlock(&head->lock);
 	}
 }
 
 static void remove_from_hash_queue(struct buffer_head * bh)
 {
-	struct buffer_head **pprev = bh->b_pprev;
-	if (pprev) {
+	struct bh_hash_head *head = hash(bh->b_dev, bh->b_blocknr);
+	struct buffer_head **pprev;
+
+	write_lock(&head->lock);
+	if ((pprev = bh->b_pprev) != NULL) {
 		struct buffer_head * next = bh->b_next;
 		if (next) {
 			next->b_pprev = pprev;
@@ -450,13 +485,14 @@ static void remove_from_hash_queue(struct buffer_head * bh)
 		}
 		*pprev = next;
 		bh->b_pprev = NULL;
-		nr_hashed_buffers--;
+		atomic_dec(&nr_hashed_buffers);
 	}
+	write_unlock(&head->lock);
 }
 
-static void insert_into_lru_list(struct buffer_head * bh)
+static void __insert_into_lru_list(struct buffer_head * bh, int blist)
 {
-	struct buffer_head **bhp = &lru_list[bh->b_list];
+	struct buffer_head **bhp = &lru_list[blist];
 
 	if (bh->b_dev == B_FREE)
 		BUG();
@@ -474,50 +510,65 @@ static void insert_into_lru_list(struct buffer_head * bh)
 	(*bhp)->b_prev_free->b_next_free = bh;
 	(*bhp)->b_prev_free = bh;
 
-	nr_buffers++;
-	nr_buffers_type[bh->b_list]++;
+	atomic_inc(&nr_buffers);
+	nr_buffers_type[blist]++;
 }
 
-static void remove_from_lru_list(struct buffer_head * bh)
+static __inline__ void insert_into_lru_list(struct buffer_head *bh)
 {
-	if (!(bh->b_prev_free) || !(bh->b_next_free))
-		return;
+	write_lock_irq(&lru_list_lock);
+	__insert_into_lru_list(bh, bh->b_list);
+	write_unlock_irq(&lru_list_lock);
+}
 
-	if (bh->b_dev == B_FREE) {
-		printk("LRU list corrupted");
-		*(int*)0 = 0;
+static void __remove_from_lru_list(struct buffer_head * bh, int blist)
+{
+	if (bh->b_prev_free || bh->b_next_free) {
+		if (bh->b_dev == B_FREE) {
+			printk("LRU list corrupted");
+			*(int*)0 = 0;
+		}
+		bh->b_prev_free->b_next_free = bh->b_next_free;
+		bh->b_next_free->b_prev_free = bh->b_prev_free;
+
+		if (lru_list[blist] == bh)
+			lru_list[blist] = bh->b_next_free;
+		if (lru_list[blist] == bh)
+			lru_list[blist] = NULL;
+		bh->b_next_free = bh->b_prev_free = NULL;
+
+		atomic_dec(&nr_buffers);
+		nr_buffers_type[blist]--;
 	}
-	bh->b_prev_free->b_next_free = bh->b_next_free;
-	bh->b_next_free->b_prev_free = bh->b_prev_free;
-
-	if (lru_list[bh->b_list] == bh)
-		 lru_list[bh->b_list] = bh->b_next_free;
-	if (lru_list[bh->b_list] == bh)
-		 lru_list[bh->b_list] = NULL;
-	bh->b_next_free = bh->b_prev_free = NULL;
-
-	nr_buffers--;
-	nr_buffers_type[bh->b_list]--;
 }
 
-static void remove_from_free_list(struct buffer_head * bh)
+static __inline__ void remove_from_lru_list(struct buffer_head *bh)
 {
-	int isize = BUFSIZE_INDEX(bh->b_size);
-	if (!(bh->b_prev_free) || !(bh->b_next_free))
-		panic("VFS: Free block list corrupted");
-	if(bh->b_dev != B_FREE)
-		panic("Free list corrupted");
-	if(!free_list[isize])
-		panic("Free list empty");
+	write_lock_irq(&lru_list_lock);
+	__remove_from_lru_list(bh, bh->b_list);
+	write_unlock_irq(&lru_list_lock);
+}
+
+static void __remove_from_free_list(struct buffer_head * bh, int index)
+{
 	if(bh->b_next_free == bh)
-		 free_list[isize] = NULL;
+		 free_list[index].list = NULL;
 	else {
 		bh->b_prev_free->b_next_free = bh->b_next_free;
 		bh->b_next_free->b_prev_free = bh->b_prev_free;
-		if (free_list[isize] == bh)
-			 free_list[isize] = bh->b_next_free;
+		if (free_list[index].list == bh)
+			 free_list[index].list = bh->b_next_free;
 	}
 	bh->b_next_free = bh->b_prev_free = NULL;
+}
+
+static __inline__ void remove_from_free_list(struct buffer_head *bh)
+{
+	int index = BUFSIZE_INDEX(bh->b_size);
+
+	spin_lock(&free_list[index].lock);
+	__remove_from_free_list(bh, index);
+	spin_unlock(&free_list[index].lock);
 }
 
 static void remove_from_queues(struct buffer_head * bh)
@@ -531,11 +582,13 @@ static void remove_from_queues(struct buffer_head * bh)
 static void put_last_free(struct buffer_head * bh)
 {
 	if (bh) {
-		struct buffer_head **bhp = &free_list[BUFSIZE_INDEX(bh->b_size)];
+		int index = BUFSIZE_INDEX(bh->b_size);
+		struct buffer_head **bhp = &free_list[index].list;
 
-		if (bh->b_count)
+		if (atomic_read(&bh->b_count))
 			BUG();
 
+		spin_lock(&free_list[index].lock);
 		bh->b_dev = B_FREE;  /* So it is obvious we are on the free list. */
 
 		/* Add to back of free list. */
@@ -548,25 +601,8 @@ static void put_last_free(struct buffer_head * bh)
 		bh->b_prev_free = (*bhp)->b_prev_free;
 		(*bhp)->b_prev_free->b_next_free = bh;
 		(*bhp)->b_prev_free = bh;
+		spin_unlock(&free_list[index].lock);
 	}
-}
-
-struct buffer_head * find_buffer(kdev_t dev, int block, int size)
-{		
-	struct buffer_head * next;
-
-	next = hash(dev,block);
-	for (;;) {
-		struct buffer_head *tmp = next;
-		if (!next)
-			break;
-		next = tmp->b_next;
-		if (tmp->b_blocknr != block || tmp->b_size != size || tmp->b_dev != dev)
-			continue;
-		next = tmp;
-		break;
-	}
-	return next;
 }
 
 /*
@@ -578,10 +614,19 @@ struct buffer_head * find_buffer(kdev_t dev, int block, int size)
  */
 struct buffer_head * get_hash_table(kdev_t dev, int block, int size)
 {
-	struct buffer_head * bh;
-	bh = find_buffer(dev,block,size);
+	struct bh_hash_head *head = hash(dev, block);
+	struct buffer_head *bh;
+
+	read_lock(&head->lock);
+	for(bh = head->chain; bh; bh = bh->b_next)
+		if (bh->b_blocknr == block	&&
+		    bh->b_size    == size	&&
+		    bh->b_dev     == dev)
+			break;
 	if (bh)
-		bh->b_count++;
+		atomic_inc(&bh->b_count);
+	read_unlock(&head->lock);
+
 	return bh;
 }
 
@@ -630,6 +675,8 @@ void set_blocksize(kdev_t dev, int size)
 	 * around on the free list, and we can get in a loop if we are not careful.
 	 */
 	for(nlist = 0; nlist < NR_LIST; nlist++) {
+	repeat:
+		read_lock(&lru_list_lock);
 		bh = lru_list[nlist];
 		for (i = nr_buffers_type[nlist]*2 ; --i > 0 ; bh = bhnext) {
 			if(!bh)
@@ -640,21 +687,27 @@ void set_blocksize(kdev_t dev, int size)
 				 continue;
 			if (bh->b_size == size)
 				 continue;
-			bhnext->b_count++;
-			bh->b_count++;
-			wait_on_buffer(bh);
-			bhnext->b_count--;
+			if (buffer_locked(bh)) {
+				atomic_inc(&bh->b_count);
+				read_unlock(&lru_list_lock);
+				wait_on_buffer(bh);
+				atomic_dec(&bh->b_count);
+				goto repeat;
+			}
 			if (bh->b_dev == dev && bh->b_size != size) {
 				clear_bit(BH_Dirty, &bh->b_state);
 				clear_bit(BH_Uptodate, &bh->b_state);
 				clear_bit(BH_Req, &bh->b_state);
 				bh->b_flushtime = 0;
 			}
-			if (--bh->b_count)
-				continue;
-			remove_from_queues(bh);
-			put_last_free(bh);
+			if (atomic_read(&bh->b_count) == 0) {
+				read_unlock(&lru_list_lock);
+				remove_from_queues(bh);
+				put_last_free(bh);
+				goto repeat;
+			}
 		}
+		read_unlock(&lru_list_lock);
 	}
 }
 
@@ -721,10 +774,11 @@ static void end_buffer_io_async(struct buffer_head * bh, int uptodate)
 	 */
 	spin_lock_irqsave(&page_uptodate_lock, flags);
 	unlock_buffer(bh);
-	bh->b_count--;
+	atomic_dec(&bh->b_count);
 	tmp = bh->b_this_page;
 	while (tmp != bh) {
-		if (tmp->b_count && (tmp->b_end_io == end_buffer_io_async))
+		if (atomic_read(&tmp->b_count) &&
+		    (tmp->b_end_io == end_buffer_io_async))
 			goto still_busy;
 		tmp = tmp->b_this_page;
 	}
@@ -794,11 +848,13 @@ repeat:
 	}
 
 	isize = BUFSIZE_INDEX(size);
-get_free:
-	bh = free_list[isize];
+	spin_lock(&free_list[isize].lock);
+	bh = free_list[isize].list;
+	if (bh)
+		__remove_from_free_list(bh, isize);
+	spin_unlock(&free_list[isize].lock);
 	if (!bh)
 		goto refill;
-	remove_from_free_list(bh);
 
 	/* OK, FINALLY we know that this buffer is the only one of its kind,
 	 * and that it's unused (b_count=0), unlocked, and clean.
@@ -806,7 +862,7 @@ get_free:
 	init_buffer(bh, end_buffer_io_sync, NULL);
 	bh->b_dev = dev;
 	bh->b_blocknr = block;
-	bh->b_count = 1;
+	atomic_set(&bh->b_count, 1);
 	bh->b_state = 1 << BH_Mapped;
 
 	/* Insert the buffer into the regular lists */
@@ -820,21 +876,9 @@ get_free:
 	 */
 refill:
 	refill_freelist(size);
-	if (!find_buffer(dev,block,size))
-		goto get_free;
 	goto repeat;
 out:
 	return bh;
-}
-
-/*
- * Put a buffer into the appropriate list, without side-effects.
- */
-static void file_buffer(struct buffer_head *bh, int list)
-{
-	remove_from_lru_list(bh);
-	bh->b_list = list;
-	insert_into_lru_list(bh);
 }
 
 /*
@@ -875,34 +919,34 @@ void __mark_buffer_dirty(struct buffer_head *bh, int flag)
 	__mark_dirty(bh, flag);
 }
 
-void __atomic_mark_buffer_dirty(struct buffer_head *bh, int flag)
-{
-	lock_kernel();
-	__mark_dirty(bh, flag);
-	unlock_kernel();
-}
-
 /*
  * A buffer may need to be moved from one buffer list to another
  * (e.g. in case it is not shared any more). Handle this.
  */
 void refile_buffer(struct buffer_head * buf)
 {
-	int dispose;
+	int dispose, old_list;
 
 	if (buf->b_dev == B_FREE) {
 		printk("Attempt to refile free buffer\n");
 		return;
 	}
 
+	write_lock_irq(&lru_list_lock);
+
+	old_list = buf->b_list;
 	dispose = BUF_CLEAN;
 	if (buffer_locked(buf))
 		dispose = BUF_LOCKED;
 	if (buffer_dirty(buf))
 		dispose = BUF_DIRTY;
 
-	if (dispose != buf->b_list)
-		file_buffer(buf, dispose);
+	if (dispose != old_list) {
+		__remove_from_lru_list(buf, old_list);
+		buf->b_list = dispose;
+		__insert_into_lru_list(buf, dispose);
+	}
+	write_unlock_irq(&lru_list_lock);
 }
 
 /*
@@ -912,8 +956,8 @@ void __brelse(struct buffer_head * buf)
 {
 	touch_buffer(buf);
 
-	if (buf->b_count) {
-		buf->b_count--;
+	if (atomic_read(&buf->b_count)) {
+		atomic_dec(&buf->b_count);
 		wake_up(&buffer_wait);
 		return;
 	}
@@ -928,11 +972,11 @@ void __brelse(struct buffer_head * buf)
  */
 void __bforget(struct buffer_head * buf)
 {
-	if (buf->b_count != 1 || buffer_locked(buf)) {
+	if (atomic_read(&buf->b_count) != 1 || buffer_locked(buf)) {
 		__brelse(buf);
 		return;
 	}
-	buf->b_count = 0;
+	atomic_set(&buf->b_count, 0);
 	buf->b_state = 0;
 	remove_from_queues(buf);
 	put_last_free(buf);
@@ -1028,7 +1072,7 @@ struct buffer_head * breada(kdev_t dev, int block, int bufsize,
 static void put_unused_buffer_head(struct buffer_head * bh)
 {
 	if (nr_unused_buffer_heads >= MAX_UNUSED_BUFFERS) {
-		nr_buffer_heads--;
+		atomic_dec(&nr_buffer_heads);
 		kmem_cache_free(bh_cachep, bh);
 		return;
 	}
@@ -1036,10 +1080,13 @@ static void put_unused_buffer_head(struct buffer_head * bh)
 //	memset(bh, 0, sizeof(*bh));
 	bh->b_blocknr = -1;
 	init_waitqueue_head(&bh->b_wait);
+
+	spin_lock(&unused_list_lock);
 	nr_unused_buffer_heads++;
 	bh->b_next_free = unused_list;
 	bh->b_this_page = NULL;
 	unused_list = bh;
+	spin_unlock(&unused_list_lock);
 }
 
 /*
@@ -1051,12 +1098,15 @@ static struct buffer_head * get_unused_buffer_head(int async)
 {
 	struct buffer_head * bh;
 
+	spin_lock(&unused_list_lock);
 	if (nr_unused_buffer_heads > NR_RESERVED) {
 		bh = unused_list;
 		unused_list = bh->b_next_free;
 		nr_unused_buffer_heads--;
+		spin_unlock(&unused_list_lock);
 		return bh;
 	}
+	spin_unlock(&unused_list_lock);
 
 	/* This is critical.  We can't swap out pages to get
 	 * more buffer heads, because the swap-out may need
@@ -1065,19 +1115,22 @@ static struct buffer_head * get_unused_buffer_head(int async)
 	if((bh = kmem_cache_alloc(bh_cachep, SLAB_BUFFER)) != NULL) {
 		memset(bh, 0, sizeof(*bh));
 		init_waitqueue_head(&bh->b_wait);
-		nr_buffer_heads++;
+		atomic_inc(&nr_buffer_heads);
 		return bh;
 	}
 
 	/*
 	 * If we need an async buffer, use the reserved buffer heads.
 	 */
+	spin_lock(&unused_list_lock);
 	if (async && unused_list) {
 		bh = unused_list;
 		unused_list = bh->b_next_free;
 		nr_unused_buffer_heads--;
+		spin_unlock(&unused_list_lock);
 		return bh;
 	}
+	spin_unlock(&unused_list_lock);
 
 #if 0
 	/*
@@ -1090,7 +1143,7 @@ static struct buffer_head * get_unused_buffer_head(int async)
 	   (bh = kmem_cache_alloc(bh_cachep, SLAB_KERNEL)) != NULL) {
 		memset(bh, 0, sizeof(*bh));
 		init_waitqueue_head(&bh->b_wait);
-		nr_buffer_heads++;
+		atomic_inc(&nr_buffer_heads);
 		return bh;
 	}
 #endif
@@ -1127,7 +1180,7 @@ try_again:
 
 		bh->b_state = 0;
 		bh->b_next_free = NULL;
-		bh->b_count = 0;
+		atomic_set(&bh->b_count, 0);
 		bh->b_size = size;
 
 		bh->b_data = (char *) (page+offset);
@@ -1197,9 +1250,7 @@ static int create_page_buffers(int rw, struct page *page, kdev_t dev, int b[], i
 	 * They show up in the buffer hash table and are registered in
 	 * page->buffers.
 	 */
-	lock_kernel();
 	head = create_buffers(page_address(page), size, 1);
-	unlock_kernel();
 	if (page->buffers)
 		BUG();
 	if (!head)
@@ -1248,7 +1299,6 @@ int block_flushpage(struct inode *inode, struct page *page, unsigned long offset
 		BUG();
 	if (!page->buffers)
 		return 0;
-	lock_kernel();
 
 	head = page->buffers;
 	bh = head;
@@ -1261,7 +1311,7 @@ int block_flushpage(struct inode *inode, struct page *page, unsigned long offset
 		 */
 		if (offset <= curr_off) {
 			if (buffer_mapped(bh)) {
-				bh->b_count++;
+				atomic_inc(&bh->b_count);
 				wait_on_buffer(bh);
 				if (bh->b_dev == B_FREE)
 					BUG();
@@ -1269,7 +1319,7 @@ int block_flushpage(struct inode *inode, struct page *page, unsigned long offset
 				clear_bit(BH_Uptodate, &bh->b_state);
 				clear_bit(BH_Mapped, &bh->b_state);
 				bh->b_blocknr = 0;
-				bh->b_count--;
+				atomic_dec(&bh->b_count);
 			}
 		}
 		curr_off = next_off;
@@ -1291,7 +1341,6 @@ int block_flushpage(struct inode *inode, struct page *page, unsigned long offset
 			buffermem += PAGE_CACHE_SIZE;
 	}
 
-	unlock_kernel();
 	return 0;
 }
 
@@ -1299,9 +1348,7 @@ static void create_empty_buffers(struct page *page, struct inode *inode, unsigne
 {
 	struct buffer_head *bh, *head, *tail;
 
-	lock_kernel();
 	head = create_buffers(page_address(page), blocksize, 1);
-	unlock_kernel();
 	if (page->buffers)
 		BUG();
 
@@ -1365,7 +1412,7 @@ int block_write_full_page(struct file *file, struct page *page)
 				goto out;
 		}
 		set_bit(BH_Uptodate, &bh->b_state);
-		atomic_mark_buffer_dirty(bh,0);
+		mark_buffer_dirty(bh,0);
 
 		bh = bh->b_this_page;
 		block++;
@@ -1458,10 +1505,8 @@ int block_write_partial_page(struct file *file, struct page *page, unsigned long
 			if (buffer_new(bh)) {
 				memset(bh->b_data, 0, bh->b_size);
 			} else {
-				lock_kernel();
 				ll_rw_block(READ, 1, &bh);
 				wait_on_buffer(bh);
-				unlock_kernel();
 				err = -EIO;
 				if (!buffer_uptodate(bh))
 					goto out;
@@ -1498,11 +1543,9 @@ int block_write_partial_page(struct file *file, struct page *page, unsigned long
 		 */
 		set_bit(BH_Uptodate, &bh->b_state);
 		if (!test_and_set_bit(BH_Dirty, &bh->b_state)) {
-			lock_kernel();
 			__mark_dirty(bh, 0);
 			if (too_many_dirty_buffers)
 				balance_dirty(bh->b_dev);
-			unlock_kernel();
 		}
 
 		if (err) {
@@ -1569,7 +1612,7 @@ int brw_page(int rw, struct page *page, kdev_t dev, int b[], int size, int bmap)
 	do {
 		block = *(b++);
 
-		if (fresh && (bh->b_count != 0))
+		if (fresh && (atomic_read(&bh->b_count) != 0))
 			BUG();
 		if (rw == READ) {
 			if (!fresh)
@@ -1582,7 +1625,7 @@ int brw_page(int rw, struct page *page, kdev_t dev, int b[], int size, int bmap)
 					BUG();
 				if (!buffer_uptodate(bh)) {
 					arr[nr++] = bh;
-					bh->b_count++;
+					atomic_inc(&bh->b_count);
 				}
 			}
 		} else { /* WRITE */
@@ -1597,7 +1640,7 @@ int brw_page(int rw, struct page *page, kdev_t dev, int b[], int size, int bmap)
 			set_bit(BH_Uptodate, &bh->b_state);
 			set_bit(BH_Dirty, &bh->b_state);
 			arr[nr++] = bh;
-			bh->b_count++;
+			atomic_inc(&bh->b_count);
 		}
 		bh = bh->b_this_page;
 	} while (bh != head);
@@ -1663,7 +1706,7 @@ int block_read_full_page(struct file * file, struct page * page)
 		}
 
 		init_buffer(bh, end_buffer_io_async, NULL);
-		bh->b_count++;
+		atomic_inc(&bh->b_count);
 		arr[nr] = bh;
 		nr++;
 	} while (iblock++, (bh = bh->b_this_page) != head);
@@ -1710,8 +1753,9 @@ static int grow_buffers(int size)
 	}
 
 	isize = BUFSIZE_INDEX(size);
-	insert_point = free_list[isize];
 
+	spin_lock(&free_list[isize].lock);
+	insert_point = free_list[isize].list;
 	tmp = bh;
 	while (1) {
 		if (insert_point) {
@@ -1730,7 +1774,9 @@ static int grow_buffers(int size)
 			break;
 	}
 	tmp->b_this_page = bh;
-	free_list[isize] = bh;
+	free_list[isize].list = bh;
+	spin_unlock(&free_list[isize].lock);
+
 	mem_map[MAP_NR(page)].buffers = bh;
 	buffermem += PAGE_SIZE;
 	return 1;
@@ -1740,7 +1786,7 @@ static int grow_buffers(int size)
  * Can the buffer be thrown out?
  */
 #define BUFFER_BUSY_BITS	((1<<BH_Dirty) | (1<<BH_Lock) | (1<<BH_Protected))
-#define buffer_busy(bh)		((bh)->b_count | ((bh)->b_state & BUFFER_BUSY_BITS))
+#define buffer_busy(bh)		(atomic_read(&(bh)->b_count) | ((bh)->b_state & BUFFER_BUSY_BITS))
 
 /*
  * try_to_free_buffers() checks if all the buffers on this particular page
@@ -1802,32 +1848,35 @@ void show_buffers(void)
 	static char *buf_types[NR_LIST] = {"CLEAN","LOCKED","DIRTY"};
 
 	printk("Buffer memory:   %6dkB\n",buffermem>>10);
-	printk("Buffer heads:    %6d\n",nr_buffer_heads);
-	printk("Buffer blocks:   %6d\n",nr_buffers);
-	printk("Buffer hashed:   %6d\n",nr_hashed_buffers);
+	printk("Buffer heads:    %6d\n",atomic_read(&nr_buffer_heads));
+	printk("Buffer blocks:   %6d\n",atomic_read(&nr_buffers));
+	printk("Buffer hashed:   %6d\n",atomic_read(&nr_hashed_buffers));
 
 	for(nlist = 0; nlist < NR_LIST; nlist++) {
-	  found = locked = dirty = used = lastused = protected = 0;
-	  bh = lru_list[nlist];
-	  if(!bh) continue;
+		found = locked = dirty = used = lastused = protected = 0;
 
-	  do {
-		found++;
-		if (buffer_locked(bh))
-			locked++;
-		if (buffer_protected(bh))
-			protected++;
-		if (buffer_dirty(bh))
-			dirty++;
-		if (bh->b_count)
-			used++, lastused = found;
-		bh = bh->b_next_free;
-	  } while (bh != lru_list[nlist]);
-	  printk("%8s: %d buffers, %d used (last=%d), "
-		 "%d locked, %d protected, %d dirty\n",
-		 buf_types[nlist], found, used, lastused,
-		 locked, protected, dirty);
-	};
+		read_lock(&lru_list_lock);
+		bh = lru_list[nlist];
+		if(bh) {
+			do {
+				found++;
+				if (buffer_locked(bh))
+					locked++;
+				if (buffer_protected(bh))
+					protected++;
+				if (buffer_dirty(bh))
+					dirty++;
+				if (atomic_read(&bh->b_count))
+					used++, lastused = found;
+				bh = bh->b_next_free;
+			} while (bh != lru_list[nlist]);
+			printk("%8s: %d buffers, %d used (last=%d), "
+			       "%d locked, %d protected, %d dirty\n",
+			       buf_types[nlist], found, used, lastused,
+			       locked, protected, dirty);
+		}
+		read_unlock(&lru_list_lock);
+	}
 }
 
 
@@ -1840,7 +1889,7 @@ void show_buffers(void)
  */
 void __init buffer_init(unsigned long memory_size)
 {
-	int order;
+	int order, i;
 	unsigned int nr_hash;
 
 	/* we need to guess at the right sort of size for a buffer cache.
@@ -1855,16 +1904,29 @@ void __init buffer_init(unsigned long memory_size)
 
 	do {
 		nr_hash = (1UL << order) * PAGE_SIZE /
-		    sizeof(struct buffer_head *);
-		hash_table = (struct buffer_head **)
+		    sizeof(struct bh_hash_head);
+		hash_table = (struct bh_hash_head *)
 		    __get_free_pages(GFP_ATOMIC, order);
 	} while (hash_table == NULL && --order > 4);
 	printk("buffer-cache hash table entries: %d (order: %d, %ld bytes)\n", nr_hash, order, (1UL<<order) * PAGE_SIZE);
 	
 	if (!hash_table)
 		panic("Failed to allocate buffer hash table\n");
-	memset(hash_table, 0, nr_hash * sizeof(struct buffer_head *));
+	for(i = 0; i < nr_hash; i++) {
+		hash_table[i].chain = NULL;
+		hash_table[i].lock = RW_LOCK_UNLOCKED;
+	}
 	bh_hash_mask = nr_hash-1;
+
+	/* Setup free lists. */
+	for(i = 0; i < NR_SIZES; i++) {
+		free_list[i].list = NULL;
+		free_list[i].lock = SPIN_LOCK_UNLOCKED;
+	}
+
+	/* Setup lru lists. */
+	for(i = 0; i < NR_LIST; i++)
+		lru_list[i] = NULL;
 
 	bh_cachep = kmem_cache_create("buffer_head",
 				      sizeof(struct buffer_head),
@@ -1875,17 +1937,16 @@ void __init buffer_init(unsigned long memory_size)
 	/*
 	 * Allocate the reserved buffer heads.
 	 */
-	while (nr_buffer_heads < NR_RESERVED) {
+	while (atomic_read(&nr_buffer_heads) < NR_RESERVED) {
 		struct buffer_head * bh;
 
 		bh = kmem_cache_alloc(bh_cachep, SLAB_ATOMIC);
 		if (!bh)
 			break;
 		put_unused_buffer_head(bh);
-		nr_buffer_heads++;
+		atomic_inc(&nr_buffer_heads);
 	}
 
-	lru_list[BUF_CLEAN] = 0;
 	grow_buffers(BLOCK_SIZE);
 }
 
@@ -1922,69 +1983,51 @@ void wakeup_bdflush(int wait)
 
 static int sync_old_buffers(void)
 {
-	int i;
-	int ndirty, nwritten;
 	int nlist;
-	int ncount;
-	struct buffer_head * bh, *next;
 
+	lock_kernel();
 	sync_supers(0);
 	sync_inodes(0);
+	unlock_kernel();
 
-	ncount = 0;
-#ifdef DEBUG
-	for(nlist = 0; nlist < NR_LIST; nlist++)
-#else
-	for(nlist = BUF_LOCKED; nlist <= BUF_DIRTY; nlist++)
-#endif
-	{
-		ndirty = 0;
-		nwritten = 0;
+	for(nlist = BUF_LOCKED; nlist <= BUF_DIRTY; nlist++) {
+		struct buffer_head *bh;
 	repeat:
-
+		read_lock(&lru_list_lock);
 		bh = lru_list[nlist];
-		if(bh) 
-			 for (i = nr_buffers_type[nlist]; i-- > 0; bh = next) {
-				 /* We may have stalled while waiting for I/O to complete. */
-				 if(bh->b_list != nlist) goto repeat;
-				 next = bh->b_next_free;
-				 if(!lru_list[nlist]) {
-					 printk("Dirty list empty %d\n", i);
-					 break;
-				 }
+		if(bh) {
+			struct buffer_head *next;
+			int i;
+			for (i = nr_buffers_type[nlist]; i-- > 0; bh = next) {
+				next = bh->b_next_free;
+
+				/* If the buffer is not on the proper list,
+				 * then refile it.
+				 */
+				if ((nlist == BUF_DIRTY &&
+				     (!buffer_dirty(bh) && !buffer_locked(bh))) ||
+				    (nlist == BUF_LOCKED && !buffer_locked(bh))) {
+					atomic_inc(&bh->b_count);
+					read_unlock(&lru_list_lock);
+					refile_buffer(bh);
+					atomic_dec(&bh->b_count);
+					goto repeat;
+				}
 				 
-				 /* Clean buffer on dirty list?  Refile it */
-				 if (nlist == BUF_DIRTY && !buffer_dirty(bh) && !buffer_locked(bh)) {
-					 refile_buffer(bh);
-					 continue;
-				 }
-				  
-				  /* Unlocked buffer on locked list?  Refile it */
-				  if (nlist == BUF_LOCKED && !buffer_locked(bh)) {
-					  refile_buffer(bh);
-					  continue;
-				  }
-				 
-				 if (buffer_locked(bh) || !buffer_dirty(bh))
-					  continue;
-				 ndirty++;
-				 nwritten++;
-				 next->b_count++;
-				 bh->b_count++;
-				 bh->b_flushtime = 0;
-#ifdef DEBUG
-				 if(nlist != BUF_DIRTY) ncount++;
-#endif
-				 ll_rw_block(WRITE, 1, &bh);
-				 bh->b_count--;
-				 next->b_count--;
-			 }
+				if (buffer_locked(bh) || !buffer_dirty(bh))
+					continue;
+
+				/* OK, now we are committed to write it out. */
+				bh->b_flushtime = 0;
+				atomic_inc(&bh->b_count);
+				read_unlock(&lru_list_lock);
+				ll_rw_block(WRITE, 1, &bh);
+				atomic_dec(&bh->b_count);
+				goto repeat;
+			}
+		}
+		read_unlock(&lru_list_lock);
 	}
-	run_task_queue(&tq_disk);
-#ifdef DEBUG
-	if (ncount) printk("sync_old_buffers: %d dirty buffers not on dirty list\n", ncount);
-	printk("Wrote %d/%d buffers\n", nwritten, ndirty);
-#endif
 	run_task_queue(&tq_disk);
 	return 0;
 }
@@ -1999,7 +2042,6 @@ asmlinkage int sys_bdflush(int func, long data)
 {
 	int i, error = -EPERM;
 
-	lock_kernel();
 	if (!capable(CAP_SYS_ADMIN))
 		goto out;
 
@@ -2031,7 +2073,6 @@ asmlinkage int sys_bdflush(int func, long data)
 	 */
 	error = 0;
 out:
-	unlock_kernel();
 	return error;
 }
 
@@ -2053,52 +2094,40 @@ int bdflush(void * unused)
 	sprintf(current->comm, "kflushd");
 	bdflush_tsk = current;
 
-	/*
-	 *	As a kernel thread we want to tamper with system buffers
-	 *	and other internals and thus be subject to the SMP locking
-	 *	rules. (On a uniprocessor box this does nothing).
-	 */
-	lock_kernel();
-		 
 	for (;;) {
 		int nlist;
 
 		CHECK_EMERGENCY_SYNC
 
-		for(nlist = BUF_LOCKED; nlist <= BUF_DIRTY; nlist++)
-		{
-			int nr;
-			int written = 0;
+		for(nlist = BUF_LOCKED; nlist <= BUF_DIRTY; nlist++) {
+			int nr, major, written = 0;
 			struct buffer_head *next;
-			int major;
 
 		repeat:
+			read_lock(&lru_list_lock);
 			next = lru_list[nlist];
 			nr = nr_buffers_type[nlist];
-
 			while (nr-- > 0) {
 				struct buffer_head *bh = next;
-				/* We may have stalled while waiting for I/O to complete. */
-				if (next->b_list != nlist)
-					goto repeat;
+
 				next = next->b_next_free;
 					
-				/* Clean buffer on dirty list?  Refile it */
-				if (nlist == BUF_DIRTY && !buffer_dirty(bh)) {
+				/* If the buffer is not on the correct list,
+				 * then refile it.
+				 */
+				if ((nlist == BUF_DIRTY &&
+				     (!buffer_dirty(bh) && !buffer_locked(bh))) ||
+				    (nlist == BUF_LOCKED && !buffer_locked(bh))) {
+					atomic_inc(&bh->b_count);
+					read_unlock(&lru_list_lock);
 					refile_buffer(bh);
-					continue;
-				}
-					
-				/* Unlocked buffer on locked list?  Refile it */
-				if (nlist == BUF_LOCKED && !buffer_locked(bh)) {
-					refile_buffer(bh);
-					continue;
+					atomic_dec(&bh->b_count);
+					goto repeat;
 				}
 
-				/*
-				 * If we aren't in panic mode, don't write out too much
-				 * at a time. Also, don't write out buffers we don't really
-				 * have to write out yet..
+				/* If we aren't in panic mode, don't write out too much
+				 * at a time. Also, don't write out buffers we don't
+				 * really have to write out yet..
 				 */
 				if (!too_many_dirty_buffers) {
 					if (written > bdf_prm.b_un.ndirty)
@@ -2111,9 +2140,6 @@ int bdflush(void * unused)
 					 continue;
 
 				major = MAJOR(bh->b_dev);
-				if (next)
-					next->b_count++;
-				bh->b_count++;
 				written++;
 				bh->b_flushtime = 0;
 
@@ -2121,18 +2147,19 @@ int bdflush(void * unused)
 				 * For the loop major we can try to do asynchronous writes,
 				 * but we have to guarantee that we're making some progress..
 				 */
+				atomic_inc(&bh->b_count);
+				read_unlock(&lru_list_lock);
 				if (major == LOOP_MAJOR && written > 1) {
 					ll_rw_block(WRITEA, 1, &bh);
 					if (buffer_dirty(bh))
 						--written;
 				} else
 					ll_rw_block(WRITE, 1, &bh);
-
-				bh->b_count--;
-				if (next)
-					next->b_count--;
 				wake_up(&buffer_wait);
+				atomic_dec(&bh->b_count);
+				goto repeat;
 			}
+			read_unlock(&lru_list_lock);
 		}
 		run_task_queue(&tq_disk);
 		wake_up(&bdflush_done);
