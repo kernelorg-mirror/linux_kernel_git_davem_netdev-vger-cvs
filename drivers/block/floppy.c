@@ -92,7 +92,7 @@
  */
 
 /*
- * 1995/10/18 -- Ralf Baechle -- Portability cleanup; move machine dependend
+ * 1995/10/18 -- Ralf Baechle -- Portability cleanup; move machine dependent
  * features to asm/floppy.h.
  */
 
@@ -103,11 +103,11 @@
 #define REALLY_SLOW_IO
 
 #define DEBUGT 2
-#define DCL_DEBUG
+#define DCL_DEBUG /* debug disk change line */
 
 /* do print messages for unexpected interrupts */
 static int print_unex=1;
-
+#include <linux/utsname.h>
 #include <linux/module.h>
 
 /* the following is the mask of allowed drives. By default units 2 and
@@ -157,11 +157,17 @@ struct old_floppy_raw_cmd {
 #include <linux/ioport.h>
 
 #include <asm/dma.h>
-#include <asm/floppy.h>
 #include <asm/irq.h>
 #include <asm/system.h>
 #include <asm/io.h>
 #include <asm/segment.h>
+
+static int use_virtual_dma=0; /* virtual DMA for Intel */
+static unsigned short virtual_dma_port=0x3f0;
+void floppy_interrupt(int irq, void *dev_id, struct pt_regs * regs);
+static int set_dor(int fdc, char mask, char data);
+static inline int __get_order(unsigned long size);
+#include <asm/floppy.h>
 
 #define MAJOR_NR FLOPPY_MAJOR
 
@@ -174,45 +180,45 @@ struct old_floppy_raw_cmd {
 #define FLOPPY_MOTOR_MASK 0xf0
 #endif
 
+#ifndef fd_get_dma_residue
+#define fd_get_dma_residue() get_dma_residue(FLOPPY_DMA)
+#endif
+
 /* Dma Memory related stuff */
 
-/* It whould be good to have this corellated to the real NR_MEM_LISTS. */
-/* But IMHO this is not needed to be precisely equal. --P3             */
-#define NR_MEM_LISTS_FLOPPY  6
-
 /* Pure 2^n version of get_order */
-static inline int __get_order (int size)
+static inline int __get_order(unsigned long size)
 {
 	int order;
 
-#ifdef  _ASM_IO_H2
-	__asm__ __volatile__("bsr %1,%0"
-			     : "=r" (order)
-			     : "r" (size / PAGE_SIZE));
-#else
-	for (order = 0; order < NR_MEM_LISTS_FLOPPY; ++order)
-		if (size <= (PAGE_SIZE << order))
-			return order;
+	size = (size-1) >> (PAGE_SHIFT-1);
+	order = -1;
+	do {
+		size >>= 1;
+		order++;
+	} while (size);
+	return order;
+}
+
+#ifndef fd_dma_mem_free
+#define fd_dma_mem_free(addr, size) free_pages(addr, __get_order(size))
 #endif
-	return NR_MEM_LISTS_FLOPPY;
-}
 
-static unsigned long dma_mem_alloc(int size)
-{
-	int order = __get_order(size);
-
-	return __get_dma_pages(GFP_KERNEL,order);
-}
+#ifndef fd_dma_mem_alloc
+#define fd_dma_mem_alloc(size) __get_dma_pages(GFP_KERNEL,__get_order(size))
+#endif
 
 /* End dma memory related stuff */
 
 static unsigned int fake_change = 0;
 static int initialising=1;
 
+#ifdef __sparc__
 /* We hold the FIFO configuration here.  We want to have Polling and
  * Implied Seek enabled on Sun controllers.
  */
 unsigned char fdc_cfg = 0;
+#endif
 
 static inline int TYPE(kdev_t x) {
 	return  (MINOR(x)>>2) & 0x1f;
@@ -220,6 +226,7 @@ static inline int TYPE(kdev_t x) {
 static inline int DRIVE(kdev_t x) {
 	return (MINOR(x)&0x03) | ((MINOR(x)&0x80) >> 5);
 }
+#define ITYPE(x) (((x)>>2) & 0x1f)
 #define TOMINOR(x) ((x & 3) | ((x & 4) << 5))
 #define UNIT(x) ((x) & 0x03)		/* drive on fdc */
 #define FDC(x) (((x) & 0x04) >> 2)  /* fdc of drive */
@@ -285,7 +292,7 @@ static inline int DRIVE(kdev_t x) {
 /*
  * globals used by 'result()'
  */
-#define MAX_REPLIES 10
+#define MAX_REPLIES 16
 static unsigned char reply_buffer[MAX_REPLIES];
 static int inr; /* size of reply buffer, when called from interrupt */
 #define ST0 (reply_buffer[0])
@@ -460,8 +467,7 @@ static struct format_descr format_req;
  * Track buffer
  * Because these are written to by the DMA controller, they must
  * not contain a 64k byte boundary crossing, or data will be
- * corrupted/lost. Alignment of these is enforced in boot/head.S.
- * Note that you must not change the sizes below without updating head.S.
+ * corrupted/lost.
  */
 static char *floppy_track_buffer=0;
 static int max_buffer_sectors=0;
@@ -481,7 +487,7 @@ static void floppy_ready(void);
 static void floppy_start(void);
 static void process_fd_request(void);
 static void recalibrate_floppy(void);
-static void floppy_shutdown(void);
+static void floppy_shutdown(unsigned long);
 
 static int floppy_grab_irq_and_dma(void);
 static void floppy_release_irq_and_dma(void);
@@ -519,10 +525,16 @@ static int buffer_max = -1;
 static struct floppy_fdc_state fdc_state[N_FDC];
 static int fdc; /* current fdc */
 
-static struct floppy_struct * floppy = floppy_type;
+static struct floppy_struct *_floppy = floppy_type;
 static unsigned char current_drive = 0;
 static long current_count_sectors = 0;
 static unsigned char sector_t; /* sector in track */
+
+#ifndef fd_eject		/* No macro presented by <asm/floppy.h> */
+#if !defined(__sparc__)		/* SPARC, ... use a common fd_eject(). */
+#define fd_eject(x) -EINVAL	/* i386, ... have no software ejection. */
+#endif
+#endif
 
 #ifdef DEBUGT
 static long unsigned debugtimer;
@@ -920,7 +932,7 @@ static void fd_watchdog(void)
 
 	if (disk_change(current_drive)){
 		DPRINT("disk removed during i/o\n");
-		floppy_shutdown();
+		floppy_shutdown(1);
 	} else {
 		del_timer(&fd_timer);
 		fd_timer.function = (timeout_fn) fd_watchdog;
@@ -1021,82 +1033,101 @@ static void setup_DMA(void)
 			DMA_MODE_READ : DMA_MODE_WRITE);
 	fd_set_dma_addr(virt_to_bus(raw_cmd->kernel_data));
 	fd_set_dma_count(raw_cmd->length);
+	virtual_dma_port = FDCS->address;
 	fd_enable_dma();
 	sti();
 	floppy_disable_hlt();
 }
 
+void show_floppy(void);
+
+/* waits until the fdc becomes ready */
+static int wait_til_ready(void)
+{
+	int counter, status;
+	if(FDCS->reset)
+		return -1;
+	for (counter = 0; counter < 10000; counter++) {
+		status = fd_inb(FD_STATUS);		
+		if (status & STATUS_READY)
+			return status;
+	}
+	if (!initialising) {
+		DPRINT2("Getstatus times out (%x) on fdc %d\n",
+			status, fdc);
+		show_floppy();
+	}
+	FDCS->reset = 1;
+	return -1;
+}
+
 /* sends a command byte to the fdc */
 static int output_byte(char byte)
 {
-	int counter;
-	unsigned char status = 0;
-	unsigned char rstatus;
+	int status;
 
-	if (FDCS->reset)
+	if ((status = wait_til_ready()) < 0)
 		return -1;
-	for (counter = 0; counter < 10000 && !FDCS->reset; counter++) {
-		rstatus = fd_inb(FD_STATUS);
-		status =  rstatus &(STATUS_READY|STATUS_DIR|STATUS_DMA);
-		if (!(status & STATUS_READY))
-			continue;
-		if (status == STATUS_READY){
-			fd_outb(byte,FD_DATA);
-
+	if ((status & (STATUS_READY|STATUS_DIR|STATUS_DMA)) == STATUS_READY){
+		fd_outb(byte,FD_DATA);
 #ifdef FLOPPY_SANITY_CHECK
-			output_log[output_log_pos].data = byte;
-			output_log[output_log_pos].status = rstatus;
-			output_log[output_log_pos].jiffies = jiffies;
-			output_log_pos = (output_log_pos + 1) % OLOGSIZE;
+		output_log[output_log_pos].data = byte;
+		output_log[output_log_pos].status = status;
+		output_log[output_log_pos].jiffies = jiffies;
+		output_log_pos = (output_log_pos + 1) % OLOGSIZE;
 #endif
-			return 0;
-		} else
-			break;
+		return 0;
 	}
 	FDCS->reset = 1;
-	if (!initialising)
+	if (!initialising) {
 		DPRINT2("Unable to send byte %x to FDC. Status=%x\n",
 			byte, status);
+		show_floppy();
+	}
 	return -1;
 }
-#define LAST_OUT(x) if (output_byte(x)){ reset_fdc();return;}
+#define LAST_OUT(x) if (output_byte(x)<0){ reset_fdc();return;}
 
 /* gets the response from the fdc */
 static int result(void)
 {
-	int i = 0, counter, status = 0;
+	int i, status;
 
-	if (FDCS->reset)
-		return -1;
-	for (counter = 0; counter < 10000 && !FDCS->reset; counter++) {
-		status = fd_inb(FD_STATUS)&
-			(STATUS_DIR|STATUS_READY|STATUS_BUSY|STATUS_DMA);
-		if (!(status & STATUS_READY))
-			continue;
-		if (status == STATUS_READY){
+	for(i=0; i < MAX_REPLIES; i++) {
+		if ((status = wait_til_ready()) < 0)
+			break;
+		status &= STATUS_DIR|STATUS_READY|STATUS_BUSY|STATUS_DMA;
+		if ((status & ~STATUS_BUSY) == STATUS_READY){
 #ifdef FLOPPY_SANITY_CHECK
 			resultjiffies = jiffies;
 			resultsize = i;
 #endif
 			return i;
 		}
-
-		if (status & STATUS_DMA)
+		if (status == (STATUS_DIR|STATUS_READY|STATUS_BUSY))
+			reply_buffer[i] = fd_inb(FD_DATA);
+		else
 			break;
-
-		if (status == (STATUS_DIR|STATUS_READY|STATUS_BUSY)) {
-			if (i >= MAX_REPLIES) {
-				DPRINT("floppy_stat reply overrun\n");
-				break;
-			}
-			reply_buffer[i++] = fd_inb(FD_DATA);
-		}
+	}
+	if(!initialising) {
+		DPRINT2("'get result' error. Last status=%x Read bytes=%d\n",
+			status, i);
+		show_floppy();
 	}
 	FDCS->reset = 1;
-	if (!initialising)
-		DPRINT3("Getstatus times out (%x) on fdc %d [%d]\n",
-			status, fdc, i);
 	return -1;
+}
+
+#define MORE_OUTPUT -2
+/* does the fdc need more output? */
+static int need_more_output(void)
+{
+	int status;
+	if( (status = wait_til_ready()) < 0)
+		return -1;
+	if ((status & (STATUS_READY|STATUS_DIR|STATUS_DMA)) == STATUS_READY)
+		return MORE_OUTPUT;
+	return result();
 }
 
 /* Set perpendicular mode as required, based on data rate, if supported.
@@ -1127,7 +1158,7 @@ static inline void perpendicular_mode(void)
 
 	if (FDCS->perp_mode == perp_mode)
 		return;
-	if (FDCS->version >= FDC_82072A && FDCS->has_fifo) {
+	if (FDCS->version >= FDC_82077_ORIG) {
 		output_byte(FD_PERPENDICULAR);
 		output_byte(perp_mode);
 		FDCS->perp_mode = perp_mode;
@@ -1135,6 +1166,27 @@ static inline void perpendicular_mode(void)
 		DPRINT("perpendicular mode not supported by this FDC.\n");
 	}
 } /* perpendicular_mode */
+
+static int fifo = 0xf;
+
+static int fdc_configure(void)
+{
+	/* Turn on FIFO */
+	output_byte(FD_CONFIGURE);
+#ifdef __sparc__ 
+	output_byte(0x64);	/* Motor off timeout */
+	output_byte(fdc_cfg | 0x0A);
+#else
+	if(need_more_output() != MORE_OUTPUT)
+		return 0;
+	output_byte(0);
+	output_byte(0x10 | (fifo & 0xf)); /* FIFO on, polling off,
+					     10 byte threshold */
+#endif
+	output_byte(0);	/* precompensation from track 
+			   0 upwards */
+	return 1;
+}	
 
 #define NOMINAL_DTR 500
 
@@ -1167,32 +1219,16 @@ static void fdc_specify(void)
 	int hut_max_code = 0xf;
 
 	if (FDCS->need_configure && FDCS->has_fifo) {
-		if (FDCS->reset)
-			return;
-#ifdef __sparc__ 
-		output_byte(FD_CONFIGURE);
-		output_byte(0x64);	/* Motor off timeout */
-		output_byte(fdc_cfg | 0x0A);
-		output_byte(0);
-#else
-		/* Turn on FIFO for 82077-class FDC (improves performance) */
-		/* TODO: lock this in via LOCK during initialization */
-		output_byte(FD_CONFIGURE);
-		output_byte(0);
-		output_byte(0x2A);	/* FIFO on, polling off, 10 byte threshold */
-		output_byte(0);		/* precompensation from track 0 upwards */
-		if (FDCS->reset){
-			FDCS->has_fifo=0;
-			return;
-		}
-#endif
+		fdc_configure();
 		FDCS->need_configure = 0;
 		/*DPRINT("FIFO enabled\n");*/
 	}
 
+#ifdef __sparc__
 	/* If doing implied seeks, no specify necessary */
 	if(fdc_cfg&0x40)
 		return;
+#endif
 
 	switch (raw_cmd->rate & 0x03) {
 		case 3:
@@ -1200,6 +1236,15 @@ static void fdc_specify(void)
 			break;
 		case 1:
 			dtr = 300;
+			if (FDCS->version >= FDC_82078) {
+				/* chose the default rate table, not the one
+				 * where 1 = 2 Mbps */
+				output_byte(FD_DRIVESPEC);
+				if(need_more_output() == MORE_OUTPUT) {
+					output_byte(UNIT(current_drive));
+					output_byte(0xc0);
+				}
+			}
 			break;
 		case 2:
 			dtr = 250;
@@ -1230,7 +1275,7 @@ static void fdc_specify(void)
 		hut = hut_max_code;
 
 	spec1 = (srt << 4) | hut;
-	spec2 = (hlt << 1);
+	spec2 = (hlt << 1) | (use_virtual_dma & 1);
 
 	/* If these parameters did not change, just return with success */
 	if (FDCS->spec1 != spec1 || FDCS->spec2 != spec2) {
@@ -1291,6 +1336,8 @@ static int interpret_errors(void)
 	/* check IC to find cause of interrupt */
 	switch (ST0 & ST0_INTR) {
 		case 0x40:	/* error occurred during command execution */
+			if (ST1 & ST1_EOC)
+				return 0; /* occurs with pseudo-DMA */
 			bad = 1;
 			if (ST1 & ST1_WP) {
 				DPRINT("Drive is write protected\n");
@@ -1384,7 +1431,7 @@ static void setup_rw_floppy(void)
 
 	if (flags & FD_RAW_INTR)
 		SET_INTR(main_command_interrupt);
-#if 0
+#if 1
 	printk("rwcommand at 0x%x: cmd=%s dr=%x track=%d head=%d\n",
 		fd_inb(FD_STATUS),
 		(COMMAND==FD_READ ? "READ" :
@@ -1404,6 +1451,7 @@ static void setup_rw_floppy(void)
 	debugt("rw_command: ");
 #endif
 	if (r){
+		cont->error();
 		reset_fdc();
 		return;
 	}
@@ -1525,12 +1573,14 @@ static void seek_floppy(void)
 		}
 	}
 
+#ifdef __sparc__
 	if (fdc_cfg&0x40) {
 		/* Implied seeks being done... */
 		DRS->track = raw_cmd->track;
 		setup_rw_floppy();
 		return;
 	}
+#endif
 
 	SET_INTR(seek_interrupt);
 	output_byte(FD_SEEK);
@@ -1630,7 +1680,8 @@ static struct tq_struct floppy_tq =
 { 0, 0, (void *) (void *) unexpected_floppy_interrupt, 0 };
 
 /* interrupt handler */
-void floppy_interrupt(int irq, struct pt_regs * regs)
+/* This function is refered from arch/sparc/kernel/entry.S (pseudo-dma code). */
+void floppy_interrupt(int irq, void *dev_id, struct pt_regs * regs)
 {
 	void (*handler)(void) = DEVICE_INTR;
 
@@ -1699,7 +1750,9 @@ static void reset_interrupt(void)
 #ifdef DEBUGT
 	debugt("reset interrupt:");
 #endif
-	fdc_specify();		/* reprogram fdc */
+#ifdef __sparc__
+	fdc_specify();  /* P3 + */
+#endif
 	result();		/* get the status ready for set_fdc */
 	if (FDCS->reset) {
 		printk("reset set in interrupt, calling %p\n", cont->error);
@@ -1726,11 +1779,6 @@ static void reset_fdc(void)
 	fd_outb(0x80, FD_STATUS);
 	udelay(10);
 #else
-
-	/* Pseudo-DMA may intercept 'reset finished' interrupt.  */
-	/* Irrelevant for systems with true DMA (i386).          */
-	fd_disable_dma();
-
 	if (FDCS->version >= FDC_82072A)
 		fd_outb(0x80 | (FDCS->dtr &3), FD_STATUS);
 	else {
@@ -1791,7 +1839,7 @@ void show_floppy(void)
 	printk("\n");
 }
 
-static void floppy_shutdown(void)
+static void floppy_shutdown(unsigned long mode)
 {
 #if 1
 	{
@@ -1803,7 +1851,7 @@ static void floppy_shutdown(void)
 		printk("\n");
 	}
 #else
-	if (!initialising)
+	if (!initialising && !mode)
 		show_floppy();
 #endif
 	CLEAR_INTR;
@@ -1815,7 +1863,7 @@ static void floppy_shutdown(void)
 	fd_disable_dma();
 	/* avoid dma going to a random drive after shutdown */
 
-	if (!initialising)
+	if (!initialising && !mode)
 		DPRINT("floppy timeout\n");
 	FDCS->reset = 1;
 	if (cont){
@@ -1943,7 +1991,7 @@ static int wait_til_done(void (*handler)(void), int interruptible)
 			sleep_on(&command_done);
 	}
 	if (command_status < 2){
-		floppy_shutdown();
+		floppy_shutdown(1);
 		sti();
 		process_fd_request();
 		return -EINTR;
@@ -2027,9 +2075,9 @@ static void bad_flp_intr(void)
 static void set_floppy(kdev_t device)
 {
 	if (TYPE(device))
-		floppy = TYPE(device) + floppy_type;
+		_floppy = TYPE(device) + floppy_type;
 	else
-		floppy = current_type[ DRIVE(device) ];
+		_floppy = current_type[ DRIVE(device) ];
 }
 
 /*
@@ -2065,14 +2113,14 @@ static void setup_format_params(int track)
 
 	raw_cmd->flags = FD_RAW_WRITE | FD_RAW_INTR | FD_RAW_SPIN |
 			/*FD_RAW_NEED_DISK |*/ FD_RAW_NEED_SEEK;
-	/* XXX  0x40 means perpendicular mode. Probably harmless. */
-	raw_cmd->rate = floppy->rate & 0x43;
+	/* 0x40 means perpendicular mode. */
+	raw_cmd->rate = _floppy->rate & 0x43;
 	raw_cmd->cmd_count = NR_F;
-	COMMAND = FM_MODE(floppy,FD_FORMAT);
-	DR_SELECT = UNIT(current_drive) + PH_HEAD(floppy,format_req.head);
-	F_SIZECODE = FD_SIZECODE(floppy);
-	F_SECT_PER_TRACK = floppy->sect << 2 >> F_SIZECODE;
-	F_GAP = floppy->fmt_gap;
+	COMMAND = FM_MODE(_floppy,FD_FORMAT);
+	DR_SELECT = UNIT(current_drive) + PH_HEAD(_floppy,format_req.head);
+	F_SIZECODE = FD_SIZECODE(_floppy);
+	F_SECT_PER_TRACK = _floppy->sect << 2 >> F_SIZECODE;
+	F_GAP = _floppy->fmt_gap;
 	F_FILL = FD_FILL_BYTE;
 
 	raw_cmd->kernel_data = floppy_track_buffer;
@@ -2090,7 +2138,7 @@ static void setup_format_params(int track)
 
 	/* determine interleave */
 	il = 1;
-	if (floppy->sect > DP->interleave_sect && F_SIZECODE == 2)
+	if (_floppy->sect > DP->interleave_sect && F_SIZECODE == 2)
 		il++;
 
 	/* initialize field */
@@ -2117,7 +2165,7 @@ static void setup_format_params(int track)
 static void redo_format(void)
 {
 	buffer_track = -1;
-	setup_format_params(format_req.track << STRETCH(floppy));
+	setup_format_params(format_req.track << STRETCH(_floppy));
 	floppy_start();
 #ifdef DEBUGT
 	debugt("queue format request");
@@ -2137,12 +2185,12 @@ static int do_format(kdev_t device, struct format_descr *tmp_format_req)
 
 	LOCK_FDC(drive,1);
 	set_floppy(device);
-	if (!floppy ||
-	    floppy->track > DP->tracks ||
-	    tmp_format_req->track >= floppy->track ||
-	    tmp_format_req->head >= floppy->head ||
-	    (floppy->sect << 2) % (1 <<  FD_SIZECODE(floppy)) ||
-	    !floppy->fmt_gap) {
+	if (!_floppy ||
+	    _floppy->track > DP->tracks ||
+	    tmp_format_req->track >= _floppy->track ||
+	    tmp_format_req->head >= _floppy->head ||
+	    (_floppy->sect << 2) % (1 <<  FD_SIZECODE(_floppy)) ||
+	    !_floppy->fmt_gap) {
 		process_fd_request();
 		return -EINVAL;
 	}
@@ -2173,12 +2221,13 @@ static void request_done(int uptodate)
 		DPRINT("request list destroyed in floppy request done\n");
 		return;
 	}
+
 	if (uptodate){
 		/* maintain values for invalidation on geometry
 		 * change */
 		block = current_count_sectors + CURRENT->sector;
 		INFBOUND(DRS->maxblock, block);
-		if (block > floppy->sect)
+		if (block > _floppy->sect)
 			DRS->maxtrack = 1;
 
 		/* unlock chained buffers */
@@ -2219,16 +2268,21 @@ static void request_done(int uptodate)
 /* Interrupt handler evaluating the result of the r/w operation */
 static void rw_interrupt(void)
 {
-	int nr_sectors, ssize;
+	int nr_sectors, ssize, eoc;
 
 	if (!DRS->first_read_date)
 		DRS->first_read_date = jiffies;
 
 	nr_sectors = 0;
 	CODE2SIZE;
-	nr_sectors = ((R_TRACK-TRACK)*floppy->head+R_HEAD-HEAD) *
-		floppy->sect + ((R_SECTOR-SECTOR) <<  SIZECODE >> 2) -
-		(sector_t % floppy->sect) % ssize;
+
+	if(ST1 & ST1_EOC)
+		eoc = 1;
+	else
+		eoc = 0;
+	nr_sectors = ((R_TRACK-TRACK)*_floppy->head+R_HEAD-HEAD) *
+		_floppy->sect + ((R_SECTOR-SECTOR+eoc) <<  SIZECODE >> 2) -
+		(sector_t % _floppy->sect) % ssize;
 
 #ifdef FLOPPY_SANITY_CHECK
 	if (nr_sectors > current_count_sectors + ssize -
@@ -2262,18 +2316,17 @@ static void rw_interrupt(void)
 				cont->redo();
 				return;
 			}
-			current_type[current_drive] = floppy;
-			floppy_sizes[TOMINOR(current_drive) ]= floppy->size>>1;
+			current_type[current_drive] = _floppy;
+			floppy_sizes[TOMINOR(current_drive) ]= _floppy->size>>1;
 			break;
 	}
-
 
 	if (probing) {
 		if (DP->flags & FTD_MSG)
 			DPRINT2("Auto-detected floppy type %s in fd%d\n",
-				floppy->name,current_drive);
-		current_type[current_drive] = floppy;
-		floppy_sizes[TOMINOR(current_drive)] = floppy->size >> 1;
+				_floppy->name,current_drive);
+		current_type[current_drive] = _floppy;
+		floppy_sizes[TOMINOR(current_drive)] = _floppy->size >> 1;
 		probing = 0;
 	}
 
@@ -2316,7 +2369,7 @@ static int transfer_size(int ssize, int max_sector, int max_size)
 	SUPBOUND(max_sector, sector_t + max_size);
 
 	/* alignment */
-	max_sector -= (max_sector % floppy->sect) % ssize;
+	max_sector -= (max_sector % _floppy->sect) % ssize;
 
 	/* transfer size, beginning not aligned */
 	current_count_sectors = max_sector - sector_t ;
@@ -2441,40 +2494,40 @@ static int make_raw_rw_request(void)
 	raw_cmd->cmd_count = NR_RW;
 	if (CURRENT->cmd == READ){
 		raw_cmd->flags |= FD_RAW_READ;
-		COMMAND = FM_MODE(floppy,FD_READ);
+		COMMAND = FM_MODE(_floppy,FD_READ);
 	} else if (CURRENT->cmd == WRITE){
 		raw_cmd->flags |= FD_RAW_WRITE;
-		COMMAND = FM_MODE(floppy,FD_WRITE);
+		COMMAND = FM_MODE(_floppy,FD_WRITE);
 	} else {
 		DPRINT("make_raw_rw_request: unknown command\n");
 		return 0;
 	}
 
-	max_sector = floppy->sect * floppy->head;
+	max_sector = _floppy->sect * _floppy->head;
 
 	TRACK = CURRENT->sector / max_sector;
 	sector_t = CURRENT->sector % max_sector;
-	if (floppy->track && TRACK >= floppy->track)
+	if (_floppy->track && TRACK >= _floppy->track)
 		return 0;
-	HEAD = sector_t / floppy->sect;
+	HEAD = sector_t / _floppy->sect;
 
-	if (((floppy->stretch & FD_SWAPSIDES) || TESTF(FD_NEED_TWADDLE)) &&
-	    sector_t < floppy->sect)
-		max_sector = floppy->sect;
+	if (((_floppy->stretch & FD_SWAPSIDES) || TESTF(FD_NEED_TWADDLE)) &&
+	    sector_t < _floppy->sect)
+		max_sector = _floppy->sect;
 
 	/* 2M disks have phantom sectors on the first track */
-	if ((floppy->rate & FD_2M) && (!TRACK) && (!HEAD)){
-		max_sector = 2 * floppy->sect / 3;
+	if ((_floppy->rate & FD_2M) && (!TRACK) && (!HEAD)){
+		max_sector = 2 * _floppy->sect / 3;
 		if (sector_t >= max_sector){
-			current_count_sectors = minimum(floppy->sect - sector_t,
+			current_count_sectors = minimum(_floppy->sect - sector_t,
 							CURRENT->nr_sectors);
 			return 1;
 		}
 		SIZECODE = 2;
 	} else
-		SIZECODE = FD_SIZECODE(floppy);
-	raw_cmd->rate = floppy->rate & 0x43;
-	if ((floppy->rate & FD_2M) &&
+		SIZECODE = FD_SIZECODE(_floppy);
+	raw_cmd->rate = _floppy->rate & 0x43;
+	if ((_floppy->rate & FD_2M) &&
 	    (TRACK || HEAD) &&
 	    raw_cmd->rate == 2)
 		raw_cmd->rate = 1;
@@ -2483,30 +2536,30 @@ static int make_raw_rw_request(void)
 		SIZECODE2 = 0xff;
 	else
 		SIZECODE2 = 0x80;
-	raw_cmd->track = TRACK << STRETCH(floppy);
-	DR_SELECT = UNIT(current_drive) + PH_HEAD(floppy,HEAD);
-	GAP = floppy->gap;
+	raw_cmd->track = TRACK << STRETCH(_floppy);
+	DR_SELECT = UNIT(current_drive) + PH_HEAD(_floppy,HEAD);
+	GAP = _floppy->gap;
 	CODE2SIZE;
-	SECT_PER_TRACK = floppy->sect << 2 >> SIZECODE;
-	SECTOR = ((sector_t % floppy->sect) << 2 >> SIZECODE) + 1;
-	tracksize = floppy->sect - floppy->sect % ssize;
-	if (tracksize < floppy->sect){
+	SECT_PER_TRACK = _floppy->sect << 2 >> SIZECODE;
+	SECTOR = ((sector_t % _floppy->sect) << 2 >> SIZECODE) + 1;
+	tracksize = _floppy->sect - _floppy->sect % ssize;
+	if (tracksize < _floppy->sect){
 		SECT_PER_TRACK ++;
-		if (tracksize <= sector_t % floppy->sect)
+		if (tracksize <= sector_t % _floppy->sect)
 			SECTOR--;
-		while (tracksize <= sector_t % floppy->sect){
-			while(tracksize + ssize > floppy->sect){
+		while (tracksize <= sector_t % _floppy->sect){
+			while(tracksize + ssize > _floppy->sect){
 				SIZECODE--;
 				ssize >>= 1;
 			}
 			SECTOR++; SECT_PER_TRACK ++;
 			tracksize += ssize;
 		}
-		max_sector = HEAD * floppy->sect + tracksize;
-	} else if (!TRACK && !HEAD && !(floppy->rate & FD_2M) && probing)
-		max_sector = floppy->sect;
+		max_sector = HEAD * _floppy->sect + tracksize;
+	} else if (!TRACK && !HEAD && !(_floppy->rate & FD_2M) && probing)
+		max_sector = _floppy->sect;
 
-	aligned_sector_t = sector_t - (sector_t % floppy->sect) % ssize;
+	aligned_sector_t = sector_t - (sector_t % _floppy->sect) % ssize;
 	max_size = CURRENT->nr_sectors;
 	if ((raw_cmd->track == buffer_track) && 
 	    (current_drive == buffer_drive) &&
@@ -2526,7 +2579,7 @@ static int make_raw_rw_request(void)
 		}
 		raw_cmd->flags &= ~FD_RAW_WRITE;
 		raw_cmd->flags |= FD_RAW_READ;
-		COMMAND = FM_MODE(floppy,FD_READ);
+		COMMAND = FM_MODE(_floppy,FD_READ);
 	} else if ((unsigned long)CURRENT->buffer < MAX_DMA_ADDRESS) {
 		unsigned long dma_limit;
 		int direct, indirect;
@@ -2686,7 +2739,8 @@ static void redo_fd_request(void)
 		floppy_off(current_drive);
 
 	if (CURRENT && CURRENT->rq_status == RQ_INACTIVE){
-		DPRINT("current not active!\n");
+		CLEAR_INTR;
+		unlock_fdc();
 		return;
 	}
 
@@ -2714,17 +2768,17 @@ static void redo_fd_request(void)
 			DPRINT("disk absent or changed during operation\n");
 			REPEAT;
 		}
-		if (!floppy) { /* Autodetection */
+		if (!_floppy) { /* Autodetection */
 			if (!probing){
 				DRS->probed_format = 0;
 				if (next_valid_format()){
 					DPRINT("no autodetectable formats\n");
-					floppy = NULL;
+					_floppy = NULL;
 					REPEAT;
 				}
 			}
 			probing = 1;
-			floppy = floppy_type+DP->autodetect[DRS->probed_format];
+			_floppy = floppy_type+DP->autodetect[DRS->probed_format];
 		} else
 			probing = 0;
 		errors = & (CURRENT->errors);
@@ -2769,7 +2823,7 @@ static void do_fd_request(void)
 		is_alive("do fd request, old request running");
 		return;
 	}
-	lock_fdc(-2,0);
+	lock_fdc(MAXTIMEOUT,0);
 	process_fd_request();
 	is_alive("do fd request");
 }
@@ -2841,7 +2895,7 @@ static int fd_copyout(void *param, const void *address, int size)
 
 	ECALL(verify_area(VERIFY_WRITE,param,size));
 	fd_cacheflush(address, size); /* is this necessary ??? */
-	/* Ralf: Yes; only the l2 cache is completly chipset
+	/* Ralf: Yes; only the l2 cache is completely chipset
 	   controlled */
 	memcpy_tofs(param,(void *) address, size);
 	return 0;
@@ -2877,6 +2931,8 @@ static inline const char *drive_name(int type, int drive)
 		return "(null)";
 }
 
+#ifndef fd_eject		/* Unless the common fd_eject() is overridden. */
+
 static void floppy_eject_redo(void)
 {
 	set_dor(FDC(current_drive), ~0x90, 0);
@@ -2911,6 +2967,8 @@ w */
 	return 0;
 }
 
+#endif /* fd_eject */
+
 /* raw commands */
 static void raw_cmd_done(int flag)
 {
@@ -2925,7 +2983,7 @@ static void raw_cmd_done(int flag)
 			raw_cmd->reply[i] = reply_buffer[i];
 
 		if (raw_cmd->flags & (FD_RAW_READ | FD_RAW_WRITE))
-			raw_cmd->length = get_dma_residue(FLOPPY_DMA);
+			raw_cmd->length = fd_get_dma_residue();
 		
 		if ((raw_cmd->flags & FD_RAW_SOFTFAILURE) &&
 		    (!raw_cmd->reply_count || (raw_cmd->reply[0] & 0xc0)))
@@ -3000,8 +3058,8 @@ static void raw_cmd_free(struct floppy_raw_cmd **ptr)
 	*ptr = 0;
 	while(this) {
 		if (this->buffer_length) {
-			free_pages((unsigned long)this->kernel_data,
-				   __get_order(this->buffer_length));
+			fd_dma_mem_free((unsigned long)this->kernel_data,
+					this->buffer_length);
 			this->buffer_length = 0;
 		}
 		next = this->next;
@@ -3046,7 +3104,15 @@ static inline int raw_cmd_copyin(int cmd, char *param,
 			ptr->next = 0;
 			ptr->buffer_length = 0;
 			param += sizeof(struct floppy_raw_cmd);
-			if (ptr->cmd_count > 16)
+			if (ptr->cmd_count > 33)
+				/* the command may now also take up the space
+				 * initially intended for the reply & the
+				 * reply count. Needed for long 82078 commands
+				 * such as RESTORE, which takes ... 17 command
+				 * bytes. Murphy's law #137: When you reserve
+				 * 16 bytes for a structure, you'll one day
+				 * discover that you really need 17...
+				 */
 				return -EINVAL;
 		}
 
@@ -3058,7 +3124,7 @@ static inline int raw_cmd_copyin(int cmd, char *param,
 		if (ptr->flags & (FD_RAW_READ | FD_RAW_WRITE)) {
 			if (ptr->length <= 0)
 				return -EINVAL;
-			ptr->kernel_data =(char*)dma_mem_alloc(ptr->length);
+			ptr->kernel_data =(char*)fd_dma_mem_alloc(ptr->length);
 			if (!ptr->kernel_data)
 				return -ENOMEM;
 			ptr->buffer_length = ptr->length;
@@ -3144,7 +3210,7 @@ static inline void clear_write_error(int drive)
 }
 
 static inline int set_geometry(unsigned int cmd, struct floppy_struct *g,
-			       int drive, int type, int device)
+			       int drive, int type, kdev_t device)
 {
 	int cnt;
 
@@ -3161,7 +3227,7 @@ static inline int set_geometry(unsigned int cmd, struct floppy_struct *g,
 			return -EPERM;
 		LOCK_FDC(drive,1);
 		for (cnt = 0; cnt < N_DRIVE; cnt++){
-			if (TYPE(drive_state[cnt].fd_device) == type &&
+			if (ITYPE(drive_state[cnt].fd_device) == type &&
 			    drive_state[cnt].fd_ref)
 				set_bit(drive, &fake_change);
 		}
@@ -3172,7 +3238,7 @@ static inline int set_geometry(unsigned int cmd, struct floppy_struct *g,
 				floppy_type[type].size>>1;
 		process_fd_request();
 		for (cnt = 0; cnt < N_DRIVE; cnt++){
-			if (TYPE(drive_state[cnt].fd_device) == type &&
+			if (ITYPE(drive_state[cnt].fd_device) == type &&
 			    drive_state[cnt].fd_ref)
 				check_disk_change(
 					MKDEV(FLOPPY_MAJOR,
@@ -3242,30 +3308,15 @@ static struct translation_entry {
 
 static inline int normalize_0x02xx_ioctl(int *cmd, int *size)
 {
-	int i, orig_size, ocmd;
+	int i;
 
-	orig_size = _IOC_SIZE(*cmd);
-	ocmd = *cmd;
 	for (i=0; i < ARRAY_SIZE(translation_table); i++) {
-		if ((*cmd & 0xff3f) == (translation_table[i].newcmd & 0xff3f)){
+		if ((*cmd & 0xffff) == (translation_table[i].newcmd & 0xffff)){
+			*size = _IOC_SIZE(*cmd);
 			*cmd = translation_table[i].newcmd;
-			if (!orig_size && _IOC_SIZE(*cmd)) {
-				/* kernels 1.3.34 to 1.3.39 : */
-				*size = _IOC_SIZE(*cmd); 
-				DPRINT1("warning: obsolete ioctl 0x%x\n",ocmd);
-				DPRINT("please recompile your program\n");
-				/* these ioctls only existed
-				 * in six (development)
-				 * kernels anyways. That's why we
-				 * complain about these, and not about
-				 * the much older 0x00xx ioctl's
-				 */
-			} else {
-				*size = orig_size;
-				if (*size > _IOC_SIZE(*cmd)) {
-					printk("ioctl not yet supported\n");
-					return -EFAULT;
-				}
+			if (*size > _IOC_SIZE(*cmd)) {
+				printk("ioctl not yet supported\n");
+				return -EFAULT;
 			}
 			return 0;
 		}
@@ -3276,14 +3327,18 @@ static inline int normalize_0x02xx_ioctl(int *cmd, int *size)
 static inline int xlate_0x00xx_ioctl(int *cmd, int *size)
 {
 	int i;
-	/* kernels <= 1.3.33 */
-	/* we might want to start warning in 1.4.x (by then, no user
-	 * programs will have an excuse to use the old ioctls: there
-	 * will be a stable kernel supporting them :)
-	 *
-	 * when the first 1.5.x kernel will come out, this loop will
-	 * be removed as well.
-	 */
+	/* old ioctls' for kernels <= 1.3.33 */
+	/* When the next even release will come around, we'll start
+	 * warning against these.
+	 * When the next odd release will come around, we'll fail with
+	 * -EINVAL */
+	if(strcmp(system_utsname.version, "1.4.0") >= 0)
+		printk("obsolete floppy ioctl %x\n", *cmd);
+	if((system_utsname.version[0] == '1' &&
+	    strcmp(system_utsname.version, "1.5.0") >= 0) ||
+	   (system_utsname.version[0] >= '2' &&
+	    strcmp(system_utsname.version, "2.1.0") >= 0))
+		return -EINVAL;
 	for (i=0; i < ARRAY_SIZE(translation_table); i++) {
 		if (*cmd == translation_table[i].oldcmd) {
 			*size = translation_table[i].oldsize;
@@ -3393,6 +3448,14 @@ static int fd_ioctl(struct inode *inode, struct file *filp, unsigned int cmd,
 			return 0;
 
 		case FDFMTBEG:
+			LOCK_FDC(drive,1);
+			CALL(poll_drive(1, FD_RAW_NEED_DISK));
+			ret = UDRS->flags;
+			process_fd_request();
+			if(ret & FD_VERIFY)
+				return -ENODEV;
+			if(!(ret & FD_DISK_WRITABLE))
+				return -EROFS;
 			return 0;
 		case FDFMTTRK:
 			if (UDRS->fd_ref != 1)
@@ -3487,7 +3550,7 @@ static void config_types(void)
 			       sizeof(struct floppy_drive_params));
 		if (UDP->cmos){
 			if (first)
-				printk("Floppy drive(s): ");
+				printk(KERN_INFO "Floppy drive(s): ");
 			else
 				printk(", ");
 			first=0;
@@ -3611,19 +3674,19 @@ static int floppy_open(struct inode * inode, struct file * filp)
 		else
 			try = 32; /* Only 24 actually useful */
 
-		tmp=(char *)dma_mem_alloc(1024 * try);
+		tmp=(char *)fd_dma_mem_alloc(1024 * try);
 		if (!tmp) {
 			try >>= 1; /* buffer only one side */
 			INFBOUND(try, 16);
-			tmp= (char *)dma_mem_alloc(1024*try);
+			tmp= (char *)fd_dma_mem_alloc(1024*try);
 		}
 		if (!tmp) {
 			DPRINT("Unable to allocate DMA memory\n");
 			RETERR(ENXIO);
 		}
-		if (floppy_track_buffer){
-			free_pages((unsigned long)tmp,__get_order(try*1024));
-		}else {
+		if (floppy_track_buffer)
+			fd_dma_mem_free((unsigned long)tmp,try*1024);
+		else {
 			buffer_min = buffer_max = -1;
 			floppy_track_buffer = tmp;
 			max_buffer_sectors = try;
@@ -3668,7 +3731,7 @@ static int check_floppy_change(kdev_t dev)
 	int drive = DRIVE(dev);
 
 	if (MAJOR(dev) != MAJOR_NR) {
-		DPRINT("floppy_changed: not a floppy\n");
+		DPRINT("check_floppy_change: not a floppy\n");
 		return 0;
 	}
 
@@ -3768,47 +3831,107 @@ static char get_fdc_version(void)
 {
 	int r;
 
+#ifdef __sparc__
+	/*
+	 * P3: My IPC has 82072A, but ignores 'version' and is recognuzed
+	 * as 82072. Thus it misses fdc_configure() and is left unconfigured
+	 * in Alain's stock driver. We add '1' here and fdc_specify() on
+	 * reset which in turn calls fdc_configure().
+	 */
+	FDCS->has_fifo = 1;
+#else
+	FDCS->has_fifo = 0;
+#endif
 	output_byte(FD_DUMPREGS);	/* 82072 and better know DUMPREGS */
 	if (FDCS->reset)
 		return FDC_NONE;
 	if ((r = result()) <= 0x00)
 		return FDC_NONE;	/* No FDC present ??? */
 	if ((r==1) && (reply_buffer[0] == 0x80)){
-		printk("FDC %d is a 8272A\n",fdc);
+		printk(KERN_INFO "FDC %d is an 8272A\n",fdc);
 		return FDC_8272A;	/* 8272a/765 don't know DUMPREGS */
 	}
 	if (r != 10) {
-		printk("FDC init: DUMPREGS: unexpected return of %d bytes.\n", r);
+		printk("FDC %d init: DUMPREGS: unexpected return of %d bytes.\n",
+		       fdc, r);
 		return FDC_UNKNOWN;
 	}
 	output_byte(FD_VERSION);
 	r = result();
 	if ((r == 1) && (reply_buffer[0] == 0x80)){
-		printk(KERN_INFO "FDC %d is a 82072A\n", fdc);
-		return FDC_82072A;	/* Pre-1991 82077 or 82072A as found
-					 * on Sparcs. These doesn't know 
-					 * LOCK/UNLOCK */
+		printk(KERN_INFO "FDC %d is an 82072\n",fdc);
+		return FDC_82072;		/* 82072 doesn't know VERSION */
 	}
 	if ((r != 1) || (reply_buffer[0] != 0x90)) {
-		printk("FDC init: VERSION: unexpected return of %d bytes.\n", r);
+		printk("FDC %d init: VERSION: unexpected return of %d bytes.\n",
+		       fdc, r);
 		return FDC_UNKNOWN;
 	}
+	FDCS->has_fifo = fdc_configure();
+	output_byte(FD_PERPENDICULAR);
+	if(need_more_output() == MORE_OUTPUT) {
+		output_byte(0);
+	} else {
+		printk(KERN_INFO "FDC %d is an 82072A\n", fdc);
+		return FDC_82072A;	/* 82072A as found on Sparcs. */
+	}
+
 	output_byte(FD_UNLOCK);
 	r = result();
 	if ((r == 1) && (reply_buffer[0] == 0x80)){
-		printk("FDC %d is a pre-1991 82077\n", fdc);
-#ifndef __sparc__
+		printk(KERN_INFO "FDC %d is a pre-1991 82077\n", fdc);
+/* #ifndef __sparc__ */
+#if 1
 		return FDC_82077_ORIG;	/* Pre-1991 82077 doesn't know LOCK/UNLOCK */
 #else
 		return FDC_82072;       /* On an SS2 it really is an 82072. */
 #endif
 	}
 	if ((r != 1) || (reply_buffer[0] != 0x00)) {
-		printk("FDC init: UNLOCK: unexpected return of %d bytes.\n", r);
+		printk("FDC %d init: UNLOCK: unexpected return of %d bytes.\n",
+		       fdc, r);
 		return FDC_UNKNOWN;
 	}
-	printk("FDC %d is a post-1991 82077\n",fdc);
-	return FDC_82077;	/* Revised 82077AA passes all the tests */
+	output_byte(FD_PARTID);
+	r = result();
+	if (r != 1) {
+		printk("FDC %d init: PARTID: unexpected return of %d bytes.\n",
+		       fdc, r);
+		return FDC_UNKNOWN;
+	}
+	if (reply_buffer[0] == 0x80) {
+		printk(KERN_INFO "FDC %d is a post-1991 82077\n",fdc);
+		return FDC_82077;	/* Revised 82077AA passes all the tests */
+	}
+	switch (reply_buffer[0] >> 5) {
+		case 0x0:
+			output_byte(FD_SAVE);
+			r = result();
+			if (r != 16) {
+				printk("FDC %d init: SAVE: unexpected return of %d bytes.\n", fdc, r);
+				return FDC_UNKNOWN;
+			}
+			if (!(reply_buffer[0] & 0x40)) {
+				printk(KERN_INFO "FDC %d is a 3Volt 82078SL.\n",fdc);
+				return FDC_82078;
+			}
+			/* Either a 82078-1 or a 82078SL running at 5Volt */
+			printk(KERN_INFO "FDC %d is an 82078-1.\n",fdc);
+			return FDC_82078_1;
+		case 0x1:
+			printk(KERN_INFO "FDC %d is a 44pin 82078\n",fdc);
+			return FDC_82078;
+		case 0x2:
+			printk(KERN_INFO "FDC %d is a S82078B\n", fdc);
+			return FDC_S82078B;
+		case 0x3:
+			printk(KERN_INFO "FDC %d is a National Semiconductor PC87306\n", fdc);
+			return FDC_87306;
+		default:
+			printk(KERN_INFO "FDC %d init: 82078 variant with unknown PARTID=%d.\n",
+			       fdc, reply_buffer[0] >> 5);
+			return FDC_82078_UNKN;
+	}
 } /* get_fdc_version */
 
 /* lilo configuration */
@@ -3845,28 +3968,6 @@ static void daring(int *ints,int param)
 	DPRINT1("Assuming %s floppy hardware\n", param ? "standard" : "broken");
 }
 
-static void allow_drives(int *ints, int param)
-{
-	allowed_drive_mask=param;
-	DPRINT1("setting allowed_drive_mask to 0x%x\n", param);
-}
-
-static void fdc2_adr(int *ints, int param)
-{
-	FDC2 = param;
-	if (param)
-		DPRINT1("enabling second fdc at address 0x%3x\n", FDC2);
-	else
-		DPRINT("disabling second fdc\n");
-}
-
-static void unex(int *ints,int param)
-{
-	print_unex = param;
-	DPRINT1("%sprinting messages for unexpected interrupts\n",
-		param ? "" : "not ");
-}
-
 static void set_cmos(int *ints, int dummy)
 {
 	int current_drive=0;
@@ -3881,7 +3982,7 @@ static void set_cmos(int *ints, int dummy)
 		return;
 	}
 	if (current_drive >= 4 && !FDC2)
-		fdc2_adr(0, 0x370);
+		FDC2 = 0x370;
 	if (ints[2] <= 0 || ints[2] >= NUMBER(default_drive_params)){
 		DPRINT1("bad cmos code %d\n", ints[2]);
 		return;
@@ -3893,24 +3994,31 @@ static void set_cmos(int *ints, int dummy)
 static struct param_table {
 	const char *name;
 	void (*fn)(int *ints, int param);
+	int *var;
 	int def_param;
 } config_params[]={
-	{ "allowed_drive_mask", allow_drives, 0xff },
-	{ "all_drives", allow_drives, 0xff },
-	{ "asus_pci", allow_drives, 0x33 },
+	{ "allowed_drive_mask", 0, &allowed_drive_mask, 0xff },
+	{ "all_drives", 0, &allowed_drive_mask, 0xff },
+	{ "asus_pci", 0, &allowed_drive_mask, 0x33 },
 
-	{ "daring", daring, 1},
+	{ "daring", daring, 0, 1},
 
-	{ "two_fdc", fdc2_adr, 0x370 },
-	{ "one_fdc", fdc2_adr, 0 },
+	{ "two_fdc",  0, &FDC2, 0x370 },
+	{ "one_fdc", 0, &FDC2, 0 },
 
-	{ "thinkpad", floppy_invert_dcl, 1 },
+	{ "thinkpad", floppy_invert_dcl, 0, 1 },
 
-	{ "cmos", set_cmos, 0 },
+	{ "nodma", 0, &use_virtual_dma, 1 },
+	{ "omnibook", 0, &use_virtual_dma, 1 },
+	{ "dma", 0, &use_virtual_dma, 0 },
 
-	{ "unexpected_interrupts", unex, 1 },
-	{ "no_unexpected_interrupts", unex, 0 },
-	{ "L40SX", unex, 0 } };
+	{ "fifo", 0, &fifo, 0xa },
+
+	{ "cmos", set_cmos, 0, 0 },
+
+	{ "unexpected_interrupts", 0, &print_unex, 1 },
+	{ "no_unexpected_interrupts", 0, &print_unex, 0 },
+	{ "L40SX", 0, &print_unex, 0 } };
 
 #define FLOPPY_SETUP
 void floppy_setup(char *str, int *ints)
@@ -3924,7 +4032,12 @@ void floppy_setup(char *str, int *ints)
 					param = ints[1];
 				else
 					param = config_params[i].def_param;
-				config_params[i].fn(ints,param);
+				if(config_params[i].fn)
+					config_params[i].fn(ints,param);
+				if(config_params[i].var) {
+					DPRINT2("%s=%d\n", str, param);
+					*config_params[i].var = param;
+				}
 				return;
 			}
 		}
@@ -3955,8 +4068,8 @@ int floppy_init(void)
 	}
 
 	for (i=0; i<256; i++)
-		if (TYPE(i))
-			floppy_sizes[i] = floppy_type[TYPE(i)].size >> 1;
+		if (ITYPE(i))
+			floppy_sizes[i] = floppy_type[ITYPE(i)].size >> 1;
 		else
 			floppy_sizes[i] = MAX_DISK_SIZE;
 
@@ -3964,11 +4077,9 @@ int floppy_init(void)
 	blksize_size[MAJOR_NR] = floppy_blocksizes;
 	blk_dev[MAJOR_NR].request_fn = DEVICE_REQUEST;
 	reschedule_timeout(MAXTIMEOUT, "floppy init", MAXTIMEOUT);
-
 #ifdef __sparc__
 	fdc_cfg = (0x40 | 0x10); /* ImplSeek+Polling+FIFO */
 #endif
-
 	config_types();
 
 	for (i = 0; i < N_FDC; i++) {
@@ -4027,7 +4138,6 @@ int floppy_init(void)
 		 * properly, so force a reset for the standard FDC clones,
 		 * to avoid interrupt garbage.
 		 */
-		FDCS->has_fifo = FDCS->version >= FDC_82072A;
 		user_reset_fdc(-1,FD_RESET_ALWAYS,0);
 	}
 	fdc=0;
@@ -4038,12 +4148,8 @@ int floppy_init(void)
 	if (have_no_fdc) {
 		DPRINT("no floppy controllers found\n");
 		unregister_blkdev(MAJOR_NR,"fd");
-	} else {
-		virtual_dma_init();
-#ifdef __sparc__
-		fd_eject(0);
-#endif
-	}
+	} else
+		virtual_dma_init();	/* XXX Sparc only? Alain doesn't have this. */
 	return have_no_fdc;
 }
 
@@ -4091,7 +4197,7 @@ static void floppy_release_irq_and_dma(void)
 	int drive;
 #endif
 	long tmpsize;
-	void *tmpaddr;
+	unsigned long tmpaddr;
 
 	cli();
 	if (--usage_count){
@@ -4113,11 +4219,11 @@ static void floppy_release_irq_and_dma(void)
 
 	if (floppy_track_buffer && max_buffer_sectors) {
 		tmpsize = max_buffer_sectors*1024;
-		tmpaddr = (void *)floppy_track_buffer;
+		tmpaddr = (unsigned long)floppy_track_buffer;
 		floppy_track_buffer = 0;
 		max_buffer_sectors = 0;
 		buffer_min = buffer_max = -1;
-		free_pages((unsigned long)tmpaddr, __get_order(tmpsize));
+		fd_dma_mem_free(tmpaddr, tmpsize);
 	}
 
 #ifdef FLOPPY_SANITY_CHECK
@@ -4139,9 +4245,27 @@ static void floppy_release_irq_and_dma(void)
 
 extern char *get_options(char *str, int *ints);
 
+char *floppy=NULL;
+
+static void parse_floppy_cfg_string(char *cfg)
+{
+	char *ptr;
+	int ints[11];
+
+	while(*cfg) {
+		for(ptr = cfg;*cfg && *cfg != ' ' && *cfg != '\t'; cfg++);
+		if(*cfg) {
+			*cfg = '\0';
+			cfg++;
+		}
+		if(*ptr)
+			floppy_setup(get_options(ptr,ints),ints);
+	}
+}
+
 static void mod_setup(char *pattern, void (*setup)(char *, int *))
 {
-	int i;
+	unsigned long i;
 	char c;
 	int j;
 	int match;
@@ -4187,16 +4311,19 @@ extern "C" {
 #endif
 int init_module(void)
 {
-	printk("inserting floppy driver for %s\n", kernel_version);
+	printk(KERN_INFO "inserting floppy driver for %s\n", kernel_version);
 		
-	mod_setup("floppy=", floppy_setup);
-		
+	if(floppy)
+		parse_floppy_cfg_string(floppy);
+	else
+		mod_setup("floppy=", floppy_setup);
+
 	return floppy_init();
 }
 
 void cleanup_module(void)
 {
-	int fdc;
+	int fdc, dummy;
 		
 	for (fdc=0; fdc<2; fdc++)
 		if (FDCS->address != -1){
@@ -4208,11 +4335,20 @@ void cleanup_module(void)
 
 	blk_dev[MAJOR_NR].request_fn = 0;
 	/* eject disk, if any */
-	fd_eject(0);
+	dummy = fd_eject(0);
 }
 
 #ifdef __cplusplus
 }
 #endif
 
+#else
+/* eject the boot floppy (if we need the drive for a different root floppy) */
+/* This should only be called at boot time when we're sure that there's no
+ * resource contention. */
+void floppy_eject(void)
+{
+	int dummy;
+	dummy=fd_eject(0);
+}
 #endif
