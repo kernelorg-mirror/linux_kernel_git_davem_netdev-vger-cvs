@@ -186,6 +186,9 @@ chrp_setup_arch(unsigned long * memory_start_p, unsigned long * memory_end_p))
 {
 	extern char cmd_line[];
 
+	/* this is fine for chrp */
+	initrd_below_start_ok = 1;
+	
 	/* init to some ~sane value until calibrate_delay() runs */
 	loops_per_sec = 50000000;
 	
