@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.139 1999/07/13 23:19:30 cort Exp $
+ * $Id: setup.c,v 1.140 1999/07/23 01:55:55 davem Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -12,6 +12,7 @@
 #include <linux/delay.h>
 #include <linux/blk.h>
 
+#include <asm/init.h>
 #include <asm/adb.h>
 #include <asm/cuda.h>
 #include <asm/pmu.h>
