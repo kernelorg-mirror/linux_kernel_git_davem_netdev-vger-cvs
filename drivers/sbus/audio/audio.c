@@ -192,8 +192,8 @@ static void sparcaudio_sync_output(struct sparcaudio_driver * driver)
 	restore_flags(flags);
 }
 
-static long sparcaudio_write(struct inode * inode, struct file * file,
-			    const char *buf, unsigned long count)
+static long sparcaudio_write(struct file * file, char *buf,
+			     size_t count, loff_t *ppos)
 {
 	int bytes_written = 0, bytes_to_copy;
 
