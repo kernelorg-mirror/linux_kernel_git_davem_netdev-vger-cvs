@@ -314,6 +314,8 @@ static int ipmr_cache_report(struct sk_buff *pkt, vifi_t vifi, int assert)
 		kfree_skb(skb, FREE_READ);
 		return ret;
 	}
+
+	return ret;
 }
 
 /*
