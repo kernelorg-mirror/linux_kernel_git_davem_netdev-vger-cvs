@@ -30,32 +30,32 @@ CFLAGS = -O2 -DSTDC_HEADERS -I$(TOPDIR)/include
 OBJCOPY = $(CROSS_COMPILE)objcopy
 OBJCOPY_ARGS = -O elf32-powerpc
 
-
 all:	zImage
 
 mkprep : mkprep.c
 	$(HOSTCC) -DKERNELBASE=$(KERNELBASE) -o mkprep mkprep.c
 
-find_name : find_name.c
-	$(HOSTCC) -DKERNELBASE=$(KERNELBASE) -o find_name find_name.c
-
-floppy: $(TOPDIR)/vmlinux zImage 
+floppy: $(TOPDIR)/vmlinux zImage
 	dd if=zImage of=/dev/fd0H1440 bs=64b
 
-znetboot : zImage mkprep
+znetboot : zImage
 	cp zImage /tftpboot/vmlinux
 
-znetboot.initrd : zImage.initrd mkprep
+znetboot.initrd : zImage.initrd
 	cp zImage.initrd /tftpboot/vmlinux
 
 vmlinux.gz: $(TOPDIR)/vmlinux
 	dd bs=64k skip=1 if=$(TOPDIR)/vmlinux | gzip -vf9 - > vmlinux.gz
 
-zvmlinux: $(OBJECTS) mkprep find_name vmlinux.gz
+zvmlinux: $(OBJECTS) vmlinux.gz
 	$(LD) $(ZLINKFLAGS) -o zvmlinux.tmp $(OBJECTS)
 	$(OBJCOPY) $(OBJCOPY_ARGS) --add-section=image=vmlinux.gz \
 		zvmlinux.tmp $@
 	rm zvmlinux.tmp
+
+zvmlinux.initrd: zvmlinux
+	$(OBJCOPY) $(OBJCOPY_ARGS) --add-section=initrd=ramdisk.image.gz \
+		zvmlinux $@
 
 zImage: zvmlinux mkprep
 	./mkprep -pbp zvmlinux zImage
@@ -68,13 +68,8 @@ vmlinux.coff:
 
 vmlinux.coff.initrd:
 
-zvmlinux.initrd: zvmlinux
-	$(OBJCOPY) $(OBJCOPY_ARGS) --add-section=initrd=ramdisk.image.gz \
-		zvmlinux $@
-
 clean:
-	rm -f vmlinux* znetboot* zImage* zvmlinux* mkprep find_name
-	rm -f {zImage*,znetboot*,zvmlinux*,vmlinux*}
+	rm -f vmlinux* zvmlinux* mkprep zImage*
 
 fastdep:
 	$(TOPDIR)/scripts/mkdep *.[Sch] > .depend

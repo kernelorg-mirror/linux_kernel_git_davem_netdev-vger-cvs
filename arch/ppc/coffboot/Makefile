@@ -23,36 +23,43 @@ GZ = gzip -9
 OBJS = crt0.o start.o main.o misc.o string.o zlib.o
 LIBS = $(TOPDIR)/lib/lib.a
 
+hack-coff: hack-coff.c
+	$(HOSTCC) $(HOSTCFLAGS) -o hack-coff hack-coff.c
+
+floppy: zImage
+#	mount -t hfs /dev/fd0 /mnt
+#	cp vmlinux.coff /mnt
+#	umount /mnt
+
 znetboot: vmlinux.coff
 	cp vmlinux.coff /tftpboot/vmlinux.coff
 
 znetboot.initrd: vmlinux.coff.initrd
 	cp vmlinux.coff.initrd /tftpboot/vmlinux.coff
 
-# Should probably mount the floppy and copy the image to it
-floppy: vmlinux.coff
-
-vmlinux.coff: coffboot hack-coff zImage
-	$(OBJCOPY) $(OBJCOPY_ARGS) coffboot $@
-	./hack-coff $@
-
 coffboot: $(OBJS) ld.script
 	$(LD) -o coffboot $(LD_ARGS) $(OBJS) $(LIBS)
 
-zImage: $(TOPDIR)/vmlinux
-	cp $(TOPDIR)/vmlinux vmlinux
-	$(OBJCOPY) -R -S -O binary vmlinux vmlinux
-	gzip -vf9 vmlinux
+zImage: vmlinux.coff
 
-vmlinux.coff.initrd: coffboot hack-coff zImage ramdisk.image.gz
+zImage.initrd: vmlinux.coff.initrd
+
+vmlinux.coff: coffboot hack-coff vmlinux.gz
+	$(OBJCOPY) $(OBJCOPY_ARGS) coffboot $@
+	./hack-coff $@
+	ln -sf vmlinux.coff zImage
+
+vmlinux.coff.initrd: coffboot hack-coff vmlinux.gz ramdisk.image.gz
 	$(OBJCOPY) $(OBJCOPY_ARGS) --add-section=initrd=ramdisk.image.gz \
 		coffboot $@
 	./hack-coff $@
 
-hack-coff: hack-coff.c
-	$(HOSTCC) $(HOSTCFLAGS) -o hack-coff hack-coff.c
+vmlinux.gz: $(TOPDIR)/vmlinux
+	cp $(TOPDIR)/vmlinux vmlinux
+	$(OBJCOPY) -R -S -O binary vmlinux vmlinux
+	gzip -vf9 vmlinux
 
 clean:
-	rm -f hack-coff coffboot zImage vmlinux.coff
+	rm -f hack-coff coffboot zImage vmlinux.coff vmlinux.gz
 
 fastdep:

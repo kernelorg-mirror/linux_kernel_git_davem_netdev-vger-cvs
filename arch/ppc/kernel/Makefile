@@ -37,13 +37,8 @@ ppc_defs.h: mk_defs.c ppc_defs.head \
 	grep '^#define' mk_defs.s >>ppc_defs.h
 	rm mk_defs.s
 
-config.c : config.h
-
-config.h :
-	rm -f config.h
-	echo 'char config_string[] = {"' >> config.h
-	cat $(TOPDIR)/.config >> config.h
-	echo '"};' >> config.h
+find_name : find_name.c
+	$(HOSTCC) -DKERNELBASE=$(KERNELBASE) -o find_name find_name.c
 
 checks: checks.c
 	$(HOSTCC) -DKERNELBASE=$(KERNELBASE) -fno-builtin -I$(TOPDIR)/include -D__KERNEL__ -o checks checks.c
