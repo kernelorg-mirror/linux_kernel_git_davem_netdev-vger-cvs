@@ -623,11 +623,6 @@ static struct proc_dir_entry proc_root_slab = {
 	S_IFREG | S_IRUGO, 1, 0, 0,
 	0, &proc_array_inode_operations
 };
-static struct proc_dir_entry proc_root_simp = {
-	PROC_SIMPINFO, 8, "simpinfo",
-	S_IFREG | S_IRUGO, 1, 0, 0,
-	0, &proc_array_inode_operations
-};
 #if defined(__powerpc__) && !defined(CONFIG_8xx)
 static struct proc_dir_entry proc_root_ppc_htab = {
 	PROC_PPC_HTAB, 8, "ppc_htab",
@@ -696,7 +691,6 @@ void proc_root_init(void)
 	proc_register(&proc_root, &proc_root_hardware);
 #endif
 	proc_register(&proc_root, &proc_root_slab);
-	proc_register(&proc_root, &proc_root_simp);
 
 #ifdef CONFIG_PROFILE
 	if (prof_shift) {
