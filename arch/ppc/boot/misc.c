@@ -19,15 +19,13 @@ bd_t	hold_board_info;
 
 /*
  * MBX: loads at:      	0x00200000
- *      board data at: 	0xfa202c10
+ *      board data at: 	end of ram
  * PREP:
  *  powerstack 1:
  *      network load at:   configurable - should set to link addr-0x400
- *                         exec. addr being link addr
+ *                         exec. addr set to link addr
  *            such as load: 0x005ffc00 exec 0x00600000
- *      network board info: none
- *	hd/floppy load at: top of ram-board info
- *      hd/floppy board info: top of ram
+ *      hd/floppy/tape load at:
  *  powerstack 2:
  *      loads at:       0x00400000
  *  IBM 830 (carolina):
@@ -39,18 +37,8 @@ bd_t	hold_board_info;
  * help to avoid breaking the load/boot process.
  * -- Cort
  */
-#ifdef CONFIG_8xx
-/* this is where the INITRD gets moved to for safe keeping */
-#define INITRD_DESTINATION /*0x00f00000*/ 0x00300000
-char *avail_ram = (char *) 0x00200000;
-char *end_avail = (char *) 0x00400000;
-#else /* CONFIG_8xx */
-/* this is where the INITRD gets moved to for safe keeping */
-#define INITRD_DESTINATION /*0x00f00000*/ 0x01800000
-char *avail_ram = (char *) 0x00800000; /* start with 8M */
-/* assume 15M max since this is where we copy the initrd to -- Cort */
-char *end_avail = (char *) INITRD_DESTINATION; 
-#endif /* CONFIG_8xx */
+char *avail_ram;
+char *end_avail;
 
 char cmd_line[256];
 RESIDUAL hold_residual;
@@ -337,20 +325,24 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
 	orig_y = 24;
 	
 	
-#ifndef CONFIG_8xx
+#ifndef CONFIG_MBX
 	vga_init(0xC0000000);
 	/* copy the residual data */
 	if (residual)
 		memcpy(&hold_residual,residual,sizeof(RESIDUAL));
-#endif /* CONFIG_8xx */
-#ifdef CONFIG_MBX	
+#else /* CONFIG_MBX */
 	/* copy board data */
 	if (residual)
 		_bcopy((char *)residual, (char *)&hold_board_info,
 		       sizeof(hold_board_info));
-	/* MBX puts the board data at the end of memory */
-	end_avail = (char *)PAGE_ALIGN((unsigned long)residual);
-#endif /* CONFIG_8xx */
+#endif /* CONFIG_MBX */
+	
+	/* MBX/prep put the board/residual data at the end of memory */
+	if ( residual )
+		end_avail = (char *)PAGE_ALIGN((unsigned long)residual);
+	/* prep netboot looses the residual */
+	else
+		end_avail = (char *)0x00800000;
 	
 
 	puts("loaded at:     "); puthex(load_addr);
@@ -401,7 +393,6 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
 		initrd_start = 0;
 	initrd_end = INITRD_SIZE + initrd_start;
 
-
 	/*
 	 * setup avail_ram - this is the first part of ram usable
 	 * by the uncompress code. -- Cort
@@ -409,14 +400,14 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
 	avail_ram = (char *)PAGE_ALIGN((unsigned long)zimage_start+zimage_size);
 	if ( (load_addr+(num_words*4)) > (unsigned long) avail_ram )
 		avail_ram = (char *)(load_addr+(num_words*4));
+	if ( ((unsigned long)&start+(num_words*4)) > (unsigned long) avail_ram )
+		avail_ram = (char *)((unsigned long)&start+(num_words*4));
 	
 	/* relocate initrd */
 	if ( initrd_start )
 	{
 		puts("initrd at:     "); puthex(initrd_start);
 		puts(" "); puthex(initrd_end); puts("\n");
-		
-#ifdef CONFIG_MBX
 		/*
 		 * Memory is really tight on the MBX (we can assume 4M)
 		 * so put the initrd at the TOP of ram, and set end_avail
@@ -433,12 +424,6 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
 		initrd_start = PAGE_ALIGN(-PAGE_SIZE+(unsigned long)end_avail-INITRD_SIZE);
 		initrd_end = initrd_start + INITRD_SIZE;
 		end_avail = (char *)initrd_start;
-#else /* CONFIG_MBX */
-		memcpy ((void *)INITRD_DESTINATION,(void *)initrd_start,
-			INITRD_SIZE );
-		initrd_end = INITRD_DESTINATION + INITRD_SIZE;
-		initrd_start = INITRD_DESTINATION;
-#endif /* CONFIG_MBX */		  
 		puts("Moved initrd to:  "); puthex(initrd_start);
 		puts(" "); puthex(initrd_end); puts("\n");
 	}
