@@ -491,7 +491,8 @@ void ll_rw_block(int rw, int nr, struct buffer_head * bh[])
 	newdev = lookup_io_device(bh[0]->b_dev);
 	if(newdev) {
 		for(i = 0; i < nr; i++)
-			new_ll_rw_block(newdev, rw, bh[i]);
+			if(bh[i])
+				new_ll_rw_block(newdev, rw, bh[i]);
 		return;
 	}
 #endif

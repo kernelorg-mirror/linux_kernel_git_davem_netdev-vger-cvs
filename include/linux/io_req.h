@@ -546,7 +546,7 @@ struct io_request {
 
 	/* public read-write for frontend, read-only for backend */
 	struct mem_region region;
-	unsigned long req_len;     /* for use by the backends; may be
+	long req_len;              /* for use by the backends; may be
 				      lower than region.len */
 	loff_t offset;             /* on device, in *bytes* */
 	int operation;
@@ -646,13 +646,10 @@ extern struct io_request * query_requests(struct io_query * query);
 /* Mark a prefix of the request as completed, return whether complete */
 extern inline int io_done(struct io_request * req, long len)
 {
-	req->status.errors = 0;
-	if(len > req->req_len)
-		len = req->req_len;
-	req->req_len -= len;
 	req->offset += len;
 	req->region.adr += len;
 	req->region.len -= len;
+	req->req_len -= len;
 	return req->req_len <= 0;
 }
 

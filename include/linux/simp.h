@@ -177,7 +177,7 @@ extern inline void * __simp_alloc_irq(struct simp * simp)
 	int flags;
 	void * res;
 	save_flags(flags);
-	sti();
+	cli();
 	res = __simp_alloc(simp);
 	restore_flags(flags);
 	return res;
@@ -189,7 +189,7 @@ extern inline void __simp_free_irq(void * objp)
 {
 	int flags;
 	save_flags(flags);
-	sti();
+	cli();
 	__simp_free(objp);
 	restore_flags(flags);
 }

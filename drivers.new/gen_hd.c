@@ -174,12 +174,15 @@ static unsigned int get_ptable_blocksize(kdev_t dev)
 
 static void extended_partition(struct gen_disk *hd, kdev_t dev)
 {
-	struct buffer_head *bh;
+	struct buffer_head * bh = NULL;
 	struct dos_partition *p;
 	struct hd_info * info = &hd->part[MINOR(dev)];
 	unsigned long first_sector, first_size, this_sector, this_size;
 	int mask = (1 << hd->minor_shift) - 1;
 	int i;
+	struct inode * idummy = NULL;
+	int error;
+	struct file fdummy;
 
 	if(!info->default_blocksize)
 		info->default_blocksize = 512;
@@ -188,10 +191,23 @@ static void extended_partition(struct gen_disk *hd, kdev_t dev)
 	this_sector = first_sector;
 
 	while (1) {
+		if(bh) {
+			brelse(bh);
+			blkdev_release(idummy);
+			iput(idummy);
+		}
 		if ((current_minor & mask) == 0)
 			return;
-		if (!(bh = bread(dev,0,get_ptable_blocksize(dev))))
+		memset(&fdummy, 0, sizeof(fdummy));
+		idummy = get_empty_inode();
+		idummy->i_rdev = dev;
+		error = blkdev_open(idummy, &fdummy);
+		if(error) {
+			iput(idummy);
 			return;
+		}
+		if (!(bh = bread(dev,0,get_ptable_blocksize(dev))))
+			goto done;
 	  /*
 	   * This block is from a device that we're about to stomp on.
 	   * So make sure nobody thinks this block is usable.
@@ -257,14 +273,15 @@ static void extended_partition(struct gen_disk *hd, kdev_t dev)
 
 		info = &hd->part[current_minor];
 		info->default_blocksize = 1 << 9;
-		info->max_size = (loff_t)NR_SECTS(p) / info->default_blocksize;
-		info->start_offset = (loff_t)(first_sector + START_SECT(p)) / info->default_blocksize;
+		info->max_size = (loff_t)NR_SECTS(p) * info->default_blocksize;
+		info->start_offset = (loff_t)(first_sector + START_SECT(p)) * info->default_blocksize;
 		this_sector = first_sector + START_SECT(p);
 		dev = MKDEV(hd->major, current_minor);
-		brelse(bh);
 	}
 done:
 	brelse(bh);
+	blkdev_release(idummy);
+	iput(idummy);
 }
 
 #ifdef CONFIG_BSD_DISKLABEL

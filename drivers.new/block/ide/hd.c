@@ -509,6 +509,7 @@ int do_special_op (struct io_target * targ)
 		printk ("hd%c: cannot handle device with more than 16 heads - giving up\n", targ->device_nr+'a');
 		CURRENT->status.errors++;
 		end_requests(&CURRENT, 1);
+		CURRENT = NULL;
 	}
 	hd->special_op = 0;
 	return 1;
@@ -537,14 +538,16 @@ static void hd_request(void)
 		return;
 
 repeat:
+	cli();
 	timer_active &= ~(1<<HD_TIMER);
-	sti();
-
 	if(!CURRENT) {
 		CURRENT = query_requests(&hd_query);
-		if(!CURRENT)
+		if(!CURRENT) {
 			return;
+		}
 	}
+
+	sti();
 
 	if (reset) {
 		cli();
@@ -564,6 +567,7 @@ repeat:
 #endif
 		CURRENT->status.errors++;
 		end_requests(&CURRENT, 1);
+		CURRENT = NULL;
 		goto repeat;
 	}
 	nsect = CURRENT->req_len >> 9;
@@ -845,7 +849,7 @@ __initfunc(int hd_init(void))
 	for(i = 0; i< MAX_HD; i++) {
 		io_target_init(hd_target + i, &hd_group);
 		hd_target[i].device_nr = i;
-		hd_target[i].max_blocksize = 512*254;
+		hd_target[i].max_blocksize = 512 * 254;
 		hd_target[i].local = hd_info + i;
 	}
 	memset(&hd_query, 0, sizeof(hd_query));
@@ -883,6 +887,7 @@ static int revalidate_hddisk(kdev_t dev, int maxusage)
 	int max_part;
 	int start;
 	int i;
+	long flags;
 
 	iodev = lookup_io_device(dev);
 	if(!iodev)
@@ -892,9 +897,13 @@ static int revalidate_hddisk(kdev_t dev, int maxusage)
 
 	gdev = &GENDISK_STRUCT;
 
+	save_flags(flags);
+	cli();
+
 	down(&targ->busy_mutex);
 	if (targ->access_count > maxusage) {
 		up(&targ->busy_mutex);
+		restore_flags(flags);
 		return -EBUSY;
 	};
 
@@ -921,6 +930,7 @@ static int revalidate_hddisk(kdev_t dev, int maxusage)
 	resetup_partitions(gdev, target);
 
 	up(&targ->busy_mutex);
+	restore_flags(flags);
 	return 0;
 }
 

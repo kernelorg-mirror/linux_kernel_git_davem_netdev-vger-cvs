@@ -68,6 +68,11 @@ long make_blocks(void * adr, long totalsize, loff_t offset,
 	long blocks = totalsize / iodev->hd->default_blocksize;
 	struct io_target * target;
 
+#if 1
+	if(offset + totalsize > iodev->hd->max_size) {
+		printk("make_blocks: offset %ld + size %ld is exceeding length of partition %ld\n", (long)offset, totalsize, (long)iodev->hd->max_size);
+	}
+#endif	
 	result->offset = offset;
 	if(offset % iodev->hd->default_blocksize != 0)
 		return 0;
@@ -183,7 +188,7 @@ void free_io_source(struct io_source * source)
 	int flags;
 
 	save_flags(flags);
-	sti();
+	cli();
 	spin_lock(targ->_i.lock);
 	(void)targ; /* inhibit compiler warning if macro is defined empty.
 		     * better would be to define the macro as voiding the
@@ -199,7 +204,7 @@ void free_io_source(struct io_source * source)
 		spin_unlock(targ->_i.lock);
 		restore_flags(flags);
 		schedule(); /* or what else can I do??? */
-		sti();
+		cli();
 		spin_lock(targ->_i.lock);
 	}
 	count = 0;
@@ -212,7 +217,7 @@ void free_io_source(struct io_source * source)
 		spin_unlock(targ->_i.lock);
 		restore_flags(flags);
 		wait_completion(&elem, 1);
-		sti();
+		cli();
 		spin_lock(targ->_i.lock);
 	}
 	spin_unlock(targ->_i.lock);
@@ -243,10 +248,12 @@ void add_requests(struct io_source * source, struct io_request * list[], int nr)
 	if(!iodev->hd) printk("add_requests() iodev->hd==NULL\n");
 #endif
 	save_flags(flags);
-	sti();
+	cli();
 	spin_lock(targ->_i.lock);
 	for(i = 0; i< nr; i++) {
 		struct io_request * elem = list[i];
+		if(elem->state != iost_unused)
+			printk("trying to add request with state %d\n", elem->state);
 		elem->source = source;
 		elem->iodev = iodev;
 		if(iodev->hd)
@@ -279,7 +286,7 @@ void raise_prio(struct io_request * list[], int nr, io_prio_t new_min_prio)
 				}
 				oldtarget = target;
 				save_flags(flags);
-				sti();
+				cli();
 				spin_lock(target->_i.lock);
 				if(new_min_prio > target->_i.maxprio)
 					target->_i.maxprio = new_min_prio;
@@ -312,7 +319,7 @@ void retract_requests(struct io_request * list[], int nr)
 				}
 				oldtarget = target;
 				save_flags(flags);
-				sti();
+				cli();
 				spin_lock(target->_i.lock);
 			}
 			enterlist_remove(&elem->_i.enterlink);
@@ -430,17 +437,23 @@ static void retrieve(struct io_query * query, int dev, io_prio_t prio,
 			maxlen = qstate->status.max_len_total;
 		len = req->region.len;
 		if(len > maxlen) {
-			req->req_len = maxlen;
-			break;
+			len = maxlen;
 		}
 		req->req_len = len;
-		if(len <= 0)
-			break;
-
 		qstate->status.max_len_total -= len;
 		qstate->status.max_len[dev] -= len;
 
+		if(qstate->status.max_len_total <= 0) {
+			qstate->done = 1;
+			break;
+		}
+		if(qstate->status.max_len[dev] <= 0)
+			break;
+
 		if(--max_cluster_chainlen < 0)
+			break;
+
+		if(len <= 0)
 			break;
 
 		next = req->_i.ptrs.next_sorted;
@@ -458,9 +471,6 @@ static void retrieve(struct io_query * query, int dev, io_prio_t prio,
 	}
 	query->position_hint[dev] = req->offset + req->region.len;
 	remove_completely(req);
-	
-	if(qstate->status.max_len_total <= 0)
-		qstate->done = 1;
 }
 
 static inline
@@ -532,15 +542,16 @@ void end_request(struct io_request * elem)
 	if(elem->state == iost_done)
 		return;
 	if(elem->state != iost_delivered) {
-		printk("io_req: end_requests() with bad state\n");
+		printk("io_req: end_requests() with bad state %d\n", elem->state);
 	}
-	if(elem->region.len > 0) { /* request is only partially completed */
+	if(elem->region.len > 0 && elem->status.errors < 10) {
+		/* request is only partially completed */
 		int flags;
-		save_flags(flags);
-		sti(); /* we have have been called with interrupts enabled */
+                save_flags(flags); 
+		cli();
 		add_request(elem->source /*??*/, elem->iodev->target, elem);
 		/* race against sequence_point() not yet removed */
-		restore_flags(flags);
+                restore_flags(flags); 
 		return;
 	}
 	
@@ -723,6 +734,3 @@ __initfunc(void io_init(void))
 				     dev_ctor, dev_ctor, NULL);
 	memset(&dev_table, 0, sizeof(dev_table));
 }
-
-
-
