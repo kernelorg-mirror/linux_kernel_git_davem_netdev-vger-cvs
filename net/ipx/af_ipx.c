@@ -2388,7 +2388,7 @@ static unsigned char ipx_snap_id[5] = { 0x0, 0x0, 0x0, 0x81, 0x37 };
 
 
 
-int __init ipx_init(void)
+static int __init ipx_init(void)
 {
 	(void) sock_register(&ipx_family_ops);
 

@@ -7,7 +7,7 @@
  *
  *	Adapted from linux/net/ipv4/af_inet.c
  *
- *	$Id: af_inet6.c,v 1.59 2000-10-15 01:34:45 davem Exp $
+ *	$Id: af_inet6.c,v 1.60 2000-10-19 01:05:34 davem Exp $
  *
  * 	Fixes:
  * 	Hideaki YOSHIFUJI	:	sin6_scope_id support
@@ -502,7 +502,7 @@ extern void ipv6_sysctl_register(void);
 extern void ipv6_sysctl_unregister(void);
 #endif
 
-int __init inet6_init(void)
+static int __init inet6_init(void)
 {
 	struct sk_buff *dummy_skb;
 	int err;
@@ -597,7 +597,7 @@ module_init(inet6_init);
 
 
 #ifdef MODULE
-void inet6_exit(void)
+static void inet6_exit(void)
 {
 	/* First of all disallow new sockets creation. */
 	sock_unregister(PF_INET6);

@@ -1427,7 +1427,7 @@ static struct notifier_block rose_dev_notifier = {
 
 static struct net_device *dev_rose;
 
-int __init rose_proto_init(void)
+static int __init rose_proto_init(void)
 {
 	int i;
 
@@ -1479,7 +1479,7 @@ MODULE_PARM_DESC(rose_ndevs, "number of ROSE devices");
 MODULE_AUTHOR("Jonathan Naylor G4KLX <g4klx@g4klx.demon.co.uk>");
 MODULE_DESCRIPTION("The amateur radio ROSE network layer protocol");
 
-void __exit rose_exit(void)
+static void __exit rose_exit(void)
 {
 	int i;
 

@@ -5,7 +5,7 @@
  *
  *		PACKET - implements raw packet sockets.
  *
- * Version:	$Id: af_packet.c,v 1.44 2000-10-15 01:34:47 davem Exp $
+ * Version:	$Id: af_packet.c,v 1.45 2000-10-19 01:05:35 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -1874,7 +1874,7 @@ done:
 
 
 
-void __exit packet_exit(void)
+static void __exit packet_exit(void)
 {
 #ifdef CONFIG_PROC_FS
 	remove_proc_entry("net/packet", 0);
@@ -1885,7 +1885,7 @@ void __exit packet_exit(void)
 }
 
 
-int __init packet_init(void)
+static int __init packet_init(void)
 {
 	sock_register(&packet_family_ops);
 	register_netdevice_notifier(&packet_netdev_notifier);

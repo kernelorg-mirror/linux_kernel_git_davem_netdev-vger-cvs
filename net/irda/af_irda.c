@@ -2156,7 +2156,7 @@ static struct notifier_block irda_dev_notifier = {
  *    Initialize IrDA protocol layer
  *
  */
-int __init irda_proto_init(void)
+static int __init irda_proto_init(void)
 {
         sock_register(&irda_family_ops);
 	

@@ -123,7 +123,7 @@ static struct net_proto_family pvc_family_ops = {
  */
 
 
-int __init atmpvc_init(void)
+static int __init atmpvc_init(void)
 {
 	int error;
 

@@ -2066,7 +2066,7 @@ MODULE_PARM_DESC(addr, "The DECnet address of this machine: area,node");
 #endif
 
 
-int __init decnet_init(void)
+static int __init decnet_init(void)
 {
 #ifdef MODULE
 	if (addr[0] > 63 || addr[0] < 0) {
@@ -2122,7 +2122,7 @@ static int __init decnet_setup(char *str)
 __setup("decnet=", decnet_setup);
 #endif
 
-void __exit decnet_exit(void)
+static void __exit decnet_exit(void)
 {
 #ifdef CONFIG_SYSCTL
 	dn_unregister_sysctl();

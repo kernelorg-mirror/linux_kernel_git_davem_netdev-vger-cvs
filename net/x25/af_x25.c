@@ -1283,7 +1283,7 @@ void x25_kill_by_neigh(struct x25_neigh *neigh)
 	} 
 }
 
-int __init x25_init(void)
+static int __init x25_init(void)
 {
 #ifdef MODULE
 	struct net_device *dev;
@@ -1333,7 +1333,7 @@ EXPORT_NO_SYMBOLS;
 MODULE_AUTHOR("Jonathan Naylor <g4klx@g4klx.demon.co.uk>");
 MODULE_DESCRIPTION("The X.25 Packet Layer network layer protocol");
 
-void __exit x25_exit(void)
+static void __exit x25_exit(void)
 {
 
 #ifdef CONFIG_PROC_FS

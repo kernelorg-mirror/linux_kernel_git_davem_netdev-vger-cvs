@@ -969,7 +969,7 @@ struct net_proto_family netlink_family_ops = {
 	netlink_create
 };
 
-int __init netlink_proto_init(void)
+static int __init netlink_proto_init(void)
 {
 	struct sk_buff *dummy_skb;
 

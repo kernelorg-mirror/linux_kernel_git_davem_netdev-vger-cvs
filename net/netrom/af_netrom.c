@@ -1261,7 +1261,7 @@ static struct notifier_block nr_dev_notifier = {
 
 static struct net_device *dev_nr;
 
-int __init nr_proto_init(void)
+static int __init nr_proto_init(void)
 {
 	int i;
 
@@ -1311,7 +1311,7 @@ MODULE_PARM_DESC(nr_ndevs, "number of NET/ROM devices");
 MODULE_AUTHOR("Jonathan Naylor G4KLX <g4klx@g4klx.demon.co.uk>");
 MODULE_DESCRIPTION("The amateur radio NET/ROM network and transport layer protocol");
 
-void nr_exit(void)
+static void nr_exit(void)
 {
 	int i;
 
