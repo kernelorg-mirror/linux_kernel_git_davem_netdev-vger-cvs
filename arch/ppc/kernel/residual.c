@@ -1,5 +1,5 @@
 /*
- * $Id$
+ * $Id: residual.c,v 1.1 1997/08/23 22:46:03 cort Exp $
  *
  * Code to deal with the PReP residual data.
  *
@@ -41,7 +41,9 @@
 void print_residual_device_info(void)
 {
 	int i;
-	union _PnP_TAG_PACKET *pnp_packet;
+	union _PnP_TAG_PACKET *pkt;
+	PPC_DEVICE *dev;
+#define did dev->DeviceId
 	
 	/* make sure we have residual data first */
 	if ( res.ResidualLength == 0 )
@@ -50,77 +52,88 @@ void print_residual_device_info(void)
 	printk("Residual: %ld devices\n", res.ActualNumDevices);
 	for ( i = 0;
 	      i < res.ActualNumDevices ;
-	      i++ )
+	      i++)
 	{
+		dev = &res.Devices[i];
 		/*
 		 * pci devices
 		 */
-		if ( res.Devices[i].DeviceId.BusId == PCIDEVICE )
+		if ( did.BusId & PCIDEVICE )
 		{
 			printk("PCI Device:");
-			printk(" id %08lx %s %s",
-			       res.Devices[i].DeviceId.DevId,
-			       pci_strvendor(res.Devices[i].DeviceId.DevId>>16),
-			       pci_strdev(res.Devices[i].DeviceId.DevId>>16,
-					  res.Devices[i].DeviceId.DevId&0xffff)
-				);
-#if 0
-			pnp_packet = (union _PnP_TAG_PACKET *)
-				&res.DevicePnPHeap[res.Devices[i].AllocatedOffset];
-			for (; pnp_packet->S1_Pack.Tag != DF_END_TAG; pnp_packet++ )
+			/* unknown vendor */
+			if ( !strncmp( "Unknown", pci_strvendor(did.DevId>>16), 7) )
+				printk(" id %08lx types %d/%d", did.DevId,
+				       did.BaseType, did.SubType);
+			/* known vendor */
+			else
+				printk(" %s %s",
+				       pci_strvendor(did.DevId>>16),
+				       pci_strdev(did.DevId>>16,
+						  did.DevId&0xffff)
+					);
+			
+			if ( did.BusId & PNPISADEVICE )
 			{
-				if ( (pnp_packet->S1_Pack.Tag == S4_Packet) ||
-				     (pnp_packet->S1_Pack.Tag == S4_Packet_flags) )
-					printk("irq %04x %04x",
-					       pnp_packet->S4_Pack.IRQMask[0],
-					       pnp_packet->S4_Pack.IRQMask[1]);
+				printk(" pnp:");
+				/* get pnp info on the device */
+				pkt = (union _PnP_TAG_PACKET *)
+					&res.DevicePnPHeap[dev->AllocatedOffset];
+				for (; pkt->S1_Pack.Tag != DF_END_TAG;
+				     pkt++ )
+				{
+					if ( (pkt->S1_Pack.Tag == S4_Packet) ||
+					     (pkt->S1_Pack.Tag == S4_Packet_flags) )
+						printk(" irq %02x%02x",
+						       pkt->S4_Pack.IRQMask[0],
+						       pkt->S4_Pack.IRQMask[1]);
+				}
 			}
-#endif			
 			printk("\n");
+			continue;
 		}
 		/*
 		 * isa devices
 		 */
-		if ( res.Devices[i].DeviceId.BusId == ISADEVICE )
+		if ( did.BusId & ISADEVICE )
 		{
-			printk("ISA Device: basetype: %d subtype: %d slot %d devnr %d",
-			       res.Devices[i].DeviceId.BaseType,
-			       res.Devices[i].DeviceId.SubType,
-			       res.Devices[i].BusAccess.ISAAccess.SlotNumber,
-			       res.Devices[i].BusAccess.ISAAccess.LogicalDevNumber
-			       );
+			printk("ISA Device: basetype: %d subtype: %d",
+			       did.BaseType, did.SubType);
 			printk("\n");
+			continue;
 		}		
 		/*
 		 * eisa devices
 		 */
-		if ( res.Devices[i].DeviceId.BusId == EISADEVICE )
+		if ( did.BusId & EISADEVICE )
 		{
 			printk("EISA Device: basetype: %d subtype: %d",
-			       res.Devices[i].DeviceId.BaseType,
-			       res.Devices[i].DeviceId.SubType);
+			       did.BaseType, did.SubType);
 			printk("\n");
+			continue;
 		}		
 		/*
 		 * proc bus devices
 		 */
-		if ( res.Devices[i].DeviceId.BusId == PROCESSORDEVICE )
+		if ( did.BusId & PROCESSORDEVICE )
 		{
 			printk("ProcBus Device: basetype: %d subtype: %d",
-			       res.Devices[i].DeviceId.BaseType,
-			       res.Devices[i].DeviceId.SubType);
+			       did.BaseType, did.SubType);
 			printk("\n");
-		}		
+			continue;
+		}
 		/*
-		 * pnp devices
+		 * pcmcia devices
 		 */
-		if ( res.Devices[i].DeviceId.BusId == PNPISADEVICE )
+		if ( did.BusId & PCMCIADEVICE )
 		{
-			printk("PnP Device: basetype: %d subtype: %d",
-			       res.Devices[i].DeviceId.BaseType,
-			       res.Devices[i].DeviceId.SubType);
+			printk("PCMCIA Device: basetype: %d subtype: %d",
+			       did.BaseType, did.SubType);
 			printk("\n");
+			continue;
 		}		
+		printk("Unknown bus access device: busid %lx\n",
+		       did.BusId);
 	}
 }
 
