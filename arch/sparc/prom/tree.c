@@ -4,9 +4,10 @@
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  */
 
+#include <linux/string.h>
+
 #include <asm/openprom.h>
 #include <asm/oplib.h>
-#include <asm/string.h>
 
 static char promlib_buf[128];
 
@@ -61,7 +62,7 @@ prom_getproperty(int node, char *prop, char *buffer, int bufsize)
 	if((plen > bufsize) || (plen == 0) || (plen == -1)) return -1;
 
 	/* Ok, things seem all right. */
-	return prom_nodeops->no_getprop(node, name, buffer);
+	return prom_nodeops->no_getprop(node, prop, buffer);
 }
 
 /* Acquire an integer property and return it's value.  Returns -1
@@ -72,7 +73,7 @@ prom_getint(int node, char *prop)
 {
 	static int intprop;
 
-	if(prom_get_property(node, prop, &intprop, sizeof(int)) != -1)
+	if(prom_getproperty(node, prop, (char *) &intprop, sizeof(int)) != -1)
 		return intprop;
 
 	return -1;
@@ -81,13 +82,14 @@ prom_getint(int node, char *prop)
 /* Acquire an integer property, upon error return the passed default
  * integer.
  */
+
 int
-prom_getintdefault(int node, char *prop, int default)
+prom_getintdefault(int node, char *property, int deflt)
 {
 	int retval;
 
-	retval = prom_getint(node, prop);
-	if(retval == -1) return default;
+	retval = prom_getint(node, property);
+	if(retval == -1) return deflt;
 
 	return retval;
 }
@@ -140,9 +142,9 @@ prom_searchsiblings(int node_start, char *nodename)
 	int thisnode, error;
 
 	for(thisnode = node_start; thisnode;
-	    thisnode=prom_nextnode(thisnode)) {
-		error = prom_getprop(thisnode, "name", promlib_buf,
-				     sizeof(promlib_buf));
+	    thisnode=prom_getsibling(thisnode)) {
+		error = prom_getproperty(thisnode, "name", promlib_buf,
+					 sizeof(promlib_buf));
 		/* Should this ever happen? */
 		if(error == -1) continue;
 		if(strcmp(nodename, promlib_buf)==0) return thisnode;
@@ -157,7 +159,7 @@ char *
 prom_firstprop(int node)
 {
 	if(node == -1) return "";
-	return nodeops->no_nextprop(node, (char *) 0x0);
+	return prom_nodeops->no_nextprop(node, (char *) 0x0);
 }
 
 /* Return the property type string after property type 'oprop'
@@ -168,7 +170,7 @@ char *
 prom_nextprop(int node, char *oprop)
 {
 	if(node == -1) return "";
-	return nodeops->no_nextprop(node, oprop);
+	return prom_nodeops->no_nextprop(node, oprop);
 }
 
 /* Set property 'pname' at node 'node' to value 'value' which has a length
@@ -179,5 +181,5 @@ prom_setprop(int node, char *pname, char *value, int size)
 {
 	if(size == 0) return 0;
 	if((pname == 0) || (value == 0)) return 0;
-	return nodeops->no_setprop(node, pname, value, size);
+	return prom_nodeops->no_setprop(node, pname, value, size);
 }
