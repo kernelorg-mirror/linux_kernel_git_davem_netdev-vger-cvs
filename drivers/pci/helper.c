@@ -1,5 +1,5 @@
 /*
- * $Id: helper.c,v 1.1 1999/11/23 05:42:04 davem Exp $
+ * $Id: helper.c,v 1.2 1999/12/01 10:45:42 davem Exp $
  *
  * drivers/pci/helper.c
  *
@@ -13,11 +13,12 @@
 #include <linux/pci.h>
 
 
-int pci_simple_probe (struct pci_simple_probe_entry *list, size_t match_limit,
-		      pci_simple_probe_callback cb, void *drvr_data)
+int pci_simple_probe (const struct pci_simple_probe_entry *list,
+		      size_t match_limit, pci_simple_probe_callback cb,
+		      void *drvr_data)
 {
 	struct pci_dev *dev;
-	struct pci_simple_probe_entry *ent;
+	const struct pci_simple_probe_entry *ent;
 	size_t matches = 0;
 	unsigned short vendor, device;
 	int rc;

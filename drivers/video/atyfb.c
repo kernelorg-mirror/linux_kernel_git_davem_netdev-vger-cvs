@@ -1,4 +1,4 @@
-/*  $Id: atyfb.c,v 1.130 1999/11/23 08:56:30 davem Exp $
+/*  $Id: atyfb.c,v 1.131 1999/12/01 10:46:30 davem Exp $
  *  linux/drivers/video/atyfb.c -- Frame buffer device for ATI Mach64
  *
  *	Copyright (C) 1997-1998  Geert Uytterhoeven
@@ -3080,15 +3080,13 @@ static int atyfb_mmap(struct fb_info *info, struct file *file,
 		return -ENXIO;
 
 	size = vma->vm_end - vma->vm_start;
-	if (vma->vm_offset & ~PAGE_MASK)
-		return -ENXIO;
 
 	/* To stop the swapper from even considering these pages. */
 	vma->vm_flags |= (VM_SHM | VM_LOCKED);
 
-	if (((vma->vm_offset == 0) && (size == fb->total_vram)) ||
-	    ((vma->vm_offset == fb->total_vram) && (size == PAGE_SIZE)))
-		vma->vm_offset += 0x8000000000000000UL;
+	if (((vma->vm_pgoff == 0) && (size == fb->total_vram)) ||
+	    (((vma->vm_pgoff << PAGE_SHIFT) == fb->total_vram) && (size == PAGE_SIZE)))
+		vma->vm_pgoff += (0x8000000000000000UL >> PAGE_SHIFT);
 
 #ifdef __sparc_v9__
 	/* Align it as much as desirable */
@@ -3096,9 +3094,9 @@ static int atyfb_mmap(struct fb_info *info, struct file *file,
 		unsigned long j, align;
 		int max = -1;
 		
-		map_offset = vma->vm_offset+size;
+		map_offset = (vma->vm_pgoff << PAGE_SHIFT)+size;
 		for (i = 0; fb->mmap_map[i].size; i++) {
-			if (fb->mmap_map[i].voff < vma->vm_offset)
+			if (fb->mmap_map[i].voff < (vma->vm_pgoff << PAGE_SHIFT))
 				continue;
 			if (fb->mmap_map[i].voff >= map_offset)
 				break;
@@ -3118,7 +3116,7 @@ static int atyfb_mmap(struct fb_info *info, struct file *file,
 				j = align;
 				align = j - ((vma->vm_start
 					      + fb->mmap_map[max].voff
-					      - vma->vm_offset) & (j - 1));
+					      - (vma->vm_pgoff << PAGE_SHIFT)) & (j - 1));
 				if (align != j) {
 					struct vm_area_struct *vmm;
 
@@ -3141,7 +3139,7 @@ static int atyfb_mmap(struct fb_info *info, struct file *file,
 		for (i = 0; fb->mmap_map[i].size; i++) {
 			unsigned long start = fb->mmap_map[i].voff;
 			unsigned long end = start + fb->mmap_map[i].size;
-			unsigned long offset = vma->vm_offset + page;
+			unsigned long offset = (vma->vm_pgoff << PAGE_SHIFT) + page;
 
 			if (start > offset)
 				continue;

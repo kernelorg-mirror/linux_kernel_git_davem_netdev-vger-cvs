@@ -1,4 +1,4 @@
-/* $Id: generic.c,v 1.10 1999-12-01 10:44:54 davem Exp $
+/* $Id: generic.c,v 1.11 1999-12-09 00:40:56 davem Exp $
  * generic.c: Generic Sparc mm routines that are not dependent upon
  *            MMU type but are Sparc specific.
  *
@@ -27,7 +27,7 @@ static inline void forget_pte(pte_t page)
 		free_page_and_swap_cache(mem_map+nr);
 		return;
 	}
-	swap_free(page);
+	swap_free(pte_to_swp_entry(page));
 }
 
 /* Remap IO memory, the same way as remap_page_range(), but use

@@ -518,9 +518,9 @@ fb_mmap(struct file *file, struct vm_area_struct * vma)
 	start = fix.smem_start;
 	len = (start & ~PAGE_MASK)+fix.smem_len;
 	len = (len+~PAGE_MASK) & PAGE_MASK;
-	if (vma->vm_offset >= len) {
+	if ((vma->vm_pgoff << PAGE_SHIFT) >= len) {
 		/* memory mapped io */
-		vma->vm_offset -= len;
+		vma->vm_pgoff -= (len >> PAGE_SHIFT);
 		fb->fb_get_var(&var, PROC_CONSOLE(info), info);
 		if (var.accel_flags)
 			return -EINVAL;
@@ -529,11 +529,9 @@ fb_mmap(struct file *file, struct vm_area_struct * vma)
 		len = (len+~PAGE_MASK) & PAGE_MASK;
 	}
 	start &= PAGE_MASK;
-	if ((vma->vm_end - vma->vm_start + vma->vm_offset) > len)
+	if ((vma->vm_end - vma->vm_start + (vma->vm_pgoff << PAGE_SHIFT)) > len)
 		return -EINVAL;
-	vma->vm_offset += start;
-	if (vma->vm_offset & ~PAGE_MASK)
-		return -ENXIO;
+	vma->vm_pgoff += (start >> PAGE_SHIFT);
 #if defined(__sparc_v9__)
 	vma->vm_flags |= (VM_SHM | VM_LOCKED);
 	{
@@ -552,7 +550,7 @@ fb_mmap(struct file *file, struct vm_area_struct * vma)
 			}
 		}
 	}
-	if (io_remap_page_range(vma->vm_start, vma->vm_offset,
+	if (io_remap_page_range(vma->vm_start, (vma->vm_pgoff << PAGE_SHIFT),
 				vma->vm_end - vma->vm_start, vma->vm_page_prot, 0))
 		return -EAGAIN;
 	vma->vm_flags |= VM_IO;
@@ -585,7 +583,7 @@ fb_mmap(struct file *file, struct vm_area_struct * vma)
 #else
 #warning What do we have to do here??
 #endif
-	if (io_remap_page_range(vma->vm_start, vma->vm_offset,
+	if (io_remap_page_range(vma->vm_start, vma->vm_pgoff << PAGE_SHIFT,
 			     vma->vm_end - vma->vm_start, vma->vm_page_prot))
 		return -EAGAIN;
 #endif /* !__sparc_v9__ */
@@ -682,16 +680,12 @@ unregister_framebuffer(const struct fb_info *fb_info)
 	return 0;
 }
 
-static struct proc_dir_entry *proc_fbmem;
-
 void __init 
 fbmem_init(void)
 {
 	int i;
 
-	proc_fbmem = create_proc_entry("fb", 0, 0);
-	if (proc_fbmem)
-		proc_fbmem->read_proc = fbmem_read_proc;
+	create_proc_read_entry("fb", 0, 0, fbmem_read_proc, NULL);
 
 	if (register_chrdev(FB_MAJOR,"fb",&fb_fops))
 		printk("unable to get major %d for fb devs\n", FB_MAJOR);

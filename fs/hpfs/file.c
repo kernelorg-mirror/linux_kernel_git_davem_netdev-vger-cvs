@@ -94,9 +94,9 @@ static int hpfs_write_partial_page(struct file *file, struct page *page, unsigne
 	struct page * page_cache = NULL;
 	long status;
 
-	printk("- off: %08x\n", (int)page->offset);
-	pgpos = (inode->i_blocks - 1) * 512 & PAGE_CACHE_MASK;
-	while (pgpos < page->offset) {
+	printk("- idx: %08x\n", (int)page->index);
+	pgpos = ((inode->i_blocks - 1) * 512) >> PAGE_CACHE_SHIFT;
+	while (pgpos < page->index) {
 long pgp = pgpos;
 		printk("pgpos: %08x, bl: %d\n", (int)pgpos, (int)inode->i_blocks);
 		hash = page_hash(&inode->i_data, pgpos);
@@ -121,7 +121,7 @@ repeat_find:	new_page = __find_lock_page(&inode->i_data, pgpos, hash);
 		page_cache_release(new_page);
 		if (status < 0)
 			goto out;
-		pgpos = (inode->i_blocks - 1) * 512 & PAGE_CACHE_MASK;
+		pgpos = ((inode->i_blocks - 1) * 512) >> PAGE_CACHE_SHIFT;
 		printk("pgpos2: %08x, bl: %d\n", (int)pgpos, (int)inode->i_blocks);
 		if (pgpos == pgp) {
 			status = -1;

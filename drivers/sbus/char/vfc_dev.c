@@ -608,8 +608,6 @@ static int vfc_mmap(struct inode *inode, struct file *file,
 	if(map_size > sizeof(struct vfc_regs)) 
 		map_size = sizeof(struct vfc_regs);
 
-	if(vma->vm_offset & ~PAGE_MASK)
-		return -ENXIO;
 	vma->vm_flags |=
 		(VM_SHM | VM_LOCKED | VM_IO | VM_MAYREAD | VM_MAYWRITE | VM_MAYSHARE);
 	map_offset = (unsigned int) (long)dev->phys_regs;

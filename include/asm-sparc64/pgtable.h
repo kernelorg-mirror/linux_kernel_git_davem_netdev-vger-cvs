@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.113 1999-12-06 03:15:05 davem Exp $
+/* $Id: pgtable.h,v 1.114 1999-12-09 00:49:37 davem Exp $
  * pgtable.h: SpitFire page table operations.
  *
  * Copyright 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -589,10 +589,16 @@ extern inline pte_t mk_pte_io(unsigned long page, pgprot_t prot, int space)
 	return pte;
 }
 
-#define SWP_TYPE(entry)		(((pte_val(entry)>>PAGE_SHIFT) & 0xff))
-#define SWP_OFFSET(entry)	(pte_val(entry) >> (PAGE_SHIFT+8))
-#define SWP_ENTRY(type,offset)	\
-	__pte((type << PAGE_SHIFT) | (offset << (PAGE_SHIFT + 8)))
+/* Encode and de-code a swap entry */
+#define SWP_TYPE(entry)		(((entry).val >> PAGE_SHIFT) & 0xff)
+#define SWP_OFFSET(entry)	((entry).val >> (PAGE_SHIFT + 8))
+#define SWP_ENTRY(type, offset)	\
+	( (swp_entry_t) \
+	  { \
+		((type << PAGE_SHIFT) | (offset << (PAGE_SHIFT + 8))) \
+	  } )
+#define pte_to_swp_entry(pte)		((swp_entry_t) { pte_val(pte) })
+#define swp_entry_to_pte(x)		((pte_t) { (x).val })
 
 extern __inline__ unsigned long
 sun4u_get_pte (unsigned long addr)

@@ -1,4 +1,4 @@
-/* $Id: systbls.S,v 1.85 1999-10-13 11:47:37 jj Exp $
+/* $Id: systbls.S,v 1.86 1999-12-09 00:40:24 davem Exp $
  * systbls.S: System call entry point tables for OS compatibility.
  *            The native Linux system call table lives here also.
  *
@@ -46,7 +46,7 @@ sys_call_table:
 /*125*/	.long sys_nis_syscall, sys_setreuid, sys_setregid, sys_rename, sys_truncate
 /*130*/	.long sys_ftruncate, sys_flock, sys_nis_syscall, sys_nis_syscall, sys_nis_syscall
 /*135*/	.long sys_nis_syscall, sys_mkdir, sys_rmdir, sys_utimes, sys_nis_syscall
-/*140*/	.long sys_nis_syscall, sys_nis_syscall, sys_nis_syscall, sys_nis_syscall, sys_getrlimit
+/*140*/	.long sys_nis_syscall, sys_nis_syscall, sys_nis_syscall, sys_getrlimit, sys_old_getrlimit
 /*145*/	.long sys_setrlimit, sys_nis_syscall, sys_prctl, sys_pciconfig_read, sys_pciconfig_write
 /*150*/	.long sys_nis_syscall, sys_nis_syscall, sys_nis_syscall, sys_poll, sys_nis_syscall
 /*155*/	.long sys_nis_syscall, sys_nis_syscall, sys_statfs, sys_fstatfs, sys_oldumount
@@ -126,7 +126,7 @@ sunos_sys_table:
 	.long sys_sendto, sys_shutdown, sys_socketpair
 	.long sys_mkdir, sys_rmdir, sys_utimes
 	.long sys_sigreturn, sunos_nosys, sys_getpeername
-	.long sunos_gethostid, sunos_nosys, sys_getrlimit
+	.long sunos_gethostid, sunos_nosys, sys_old_getrlimit
 	.long sys_setrlimit, sunos_killpg, sunos_nosys
 	.long sunos_nosys, sunos_nosys
 /*150*/	.long sys_getsockname, sunos_nosys, sunos_nosys
