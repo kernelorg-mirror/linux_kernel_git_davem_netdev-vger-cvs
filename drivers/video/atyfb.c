@@ -853,6 +853,9 @@ aty_set_cursor_color(struct fb_info_aty *fb, u8 *pixel,
 	struct aty_cursor *c = fb->cursor;
 	int i;
 
+	if (!c)
+		return;
+
 	for (i = 0; i < 2; i++) {
 		c->color[i] =  (u32)red[i] << 24;
 		c->color[i] |= (u32)green[i] << 16;
@@ -872,6 +875,9 @@ aty_set_cursor_shape(struct fb_info_aty *fb)
 	struct aty_cursor *c = fb->cursor;
 	u8 *ram, m, b;
 	int x, y;
+
+	if (!c)
+		return;
 
 	ram = (u8 *)(fb->frame_buffer + c->offset);
 
@@ -898,6 +904,9 @@ aty_set_cursor(struct fb_info_aty *fb)
 	struct aty_cursor *c = fb->cursor;
 	u16 xoff, yoff;
 	int x, y;
+
+	if (!c)
+		return;
 
 	if (c->enable) {
 		x = c->pos.x - c->hot.x;
@@ -942,6 +951,9 @@ aty_cursor_timer_handler(unsigned long dev_addr)
 {
 	struct fb_info_aty *fb = (struct fb_info_aty *)dev_addr;
 
+	if (!fb->cursor)
+		return;
+
 	fb->cursor->enable = 1 - fb->cursor->enable;
 	aty_set_cursor(fb);
 
@@ -957,6 +969,9 @@ atyfb_cursor(struct display *d, int mode, int x, int y)
 {
 	struct fb_info_aty *fb = (struct fb_info_aty *)d->fb_info;
 	unsigned long flags;
+
+	if (!fb->cursor)
+		return;
 
 	save_flags(flags); cli();
 	del_timer(&aty_cursor_timer);
@@ -988,16 +1003,17 @@ atyfb_cursor(struct display *d, int mode, int x, int y)
 static int
 atyfb_set_font(struct display *d, int width, int height)
 {
-	struct fb_info_aty *fb = (struct fb_info_aty *)d->fb_info;
-	struct aty_cursor *c = fb->cursor;
-	int i, j;
+    struct fb_info_aty *fb = (struct fb_info_aty *)d->fb_info;
+    struct aty_cursor *c = fb->cursor;
+    int i, j;
 
+    if (c) {
 	if (!width || !height) {
-		width = 8;
-		height = 16;
+	    width = 8;
+	    height = 16;
 	}
 
-        c->offset = fb->total_vram - 0x1000;
+	c->offset = fb->total_vram - 0x1000;
 	c->hot.x = 0;
 	c->hot.y = 0;
 	c->size.x = width;
@@ -1013,8 +1029,9 @@ atyfb_set_font(struct display *d, int width, int height)
 
 	aty_set_cursor_color(fb, cursor_pixel_map, cursor_color_map,
 			     cursor_color_map, cursor_color_map);
-        aty_set_cursor_shape(fb);
-	return 1;
+	aty_set_cursor_shape(fb);
+    }
+    return 1;
 }
 
 
@@ -2163,6 +2180,7 @@ __initfunc(void atyfb_init(void))
 		printk("atyfb_init: can't alloc fb_info_aty\n");
 		return;
 	    }
+	    memset(info, 0, sizeof(struct fb_info_aty));
 
 	    addr = pdev->base_address[0];
 	    if ((addr & PCI_BASE_ADDRESS_SPACE) == PCI_BASE_ADDRESS_SPACE_IO)
@@ -2565,9 +2583,11 @@ static int atyfbcon_switch(int con, struct fb_info *info)
     /* Install new colormap */
     do_install_cmap(con, info);
     /* Install hw cursor */
-    aty_set_cursor_color(info2, cursor_pixel_map, cursor_color_map,
-			 cursor_color_map, cursor_color_map);
-    aty_set_cursor_shape(info2);
+    if (info2->cursor) {
+	aty_set_cursor_color(info2, cursor_pixel_map, cursor_color_map,
+			     cursor_color_map, cursor_color_map);
+	aty_set_cursor_shape(info2);
+    }
     return 0;
 }
 
