@@ -85,8 +85,6 @@
 
 extern void do_blank_screen(int nopowersave);
 extern void set_vesa_blanking(const unsigned long arg);
-extern void set_cursor(int currcons);
-extern void hide_cursor(void);
 
 struct termios tty_std_termios;		/* for the benefit of tty drivers  */
 struct tty_driver *tty_drivers = NULL;	/* linked list of tty drivers */
@@ -612,6 +610,9 @@ void complete_change_console(unsigned int new_console)
 #ifdef CONFIG_SUN_CONSOLE
 	if (old_vc_mode != vt_cons[new_console]->vc_mode)
 	{
+		extern void set_cursor(int currcons);
+		extern void hide_cursor(void);
+
 	 	if (old_vc_mode == KD_GRAPHICS)
 		{
 			extern void sun_clear_margin(void);
