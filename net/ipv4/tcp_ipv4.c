@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.140 1998-04-23 10:29:19 davem Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.141 1998-04-24 19:38:19 freitag Exp $
  *
  *		IPv4 specific functions
  *
@@ -1302,7 +1302,7 @@ struct sock * tcp_v4_syn_recv_sock(struct sock *sk, struct sk_buff *skb,
 #endif
 
 	mtu = dst->pmtu;
-	if (mtu < 68)
+	if (mtu < 68) /* XXX: we should turn pmtu disc off when this happens. */
 		mtu = 68;
 	snd_mss = mtu - sizeof(struct iphdr);
 
