@@ -8,8 +8,6 @@
 
 #include <asm/oplib.h>  /* For linux_prom_registers and linux_prom_irqs */
 
-extern long sbus_init(long, long);
-
 /* We scan which devices are on the SBus using the PROM node device
  * tree.  SBus devices are described in two different ways.  You can
  * either get an absolute address at which to access the device, or
