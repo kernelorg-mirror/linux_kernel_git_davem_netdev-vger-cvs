@@ -7,7 +7,9 @@
 #include <linux/sched.h>
 #include <linux/proc_fs.h>
 #include <linux/stat.h>
+#include <linux/string.h>
 #include <asm/prom.h>
+#include <asm/uaccess.h>
 
 static struct proc_dir_entry *proc_device_tree;
 
@@ -35,6 +37,62 @@ static int property_read_proc(char *page, char **start, off_t off,
 }
 
 /*
+ * For a node with a name like "gc@10", we make symlinks called "gc"
+ * and "@10" to it.
+ */
+
+static int devtree_readlink(struct inode *, char *, int);
+static struct dentry *devtree_follow_link(struct inode *, struct dentry *);
+
+struct inode_operations devtree_symlink_inode_operations = {
+	NULL,			/* no file-operations */
+	NULL,			/* create */
+	NULL,			/* lookup */
+	NULL,			/* link */
+	NULL,			/* unlink */
+	NULL,			/* symlink */
+	NULL,			/* mkdir */
+	NULL,			/* rmdir */
+	NULL,			/* mknod */
+	NULL,			/* rename */
+	devtree_readlink,	/* readlink */
+	devtree_follow_link,	/* follow_link */
+	NULL,			/* readpage */
+	NULL,			/* writepage */
+	NULL,			/* bmap */
+	NULL,			/* truncate */
+	NULL,			/* permission */
+	NULL			/* smap */
+};
+
+static struct dentry *devtree_follow_link(struct inode *inode,
+					  struct dentry *base)
+{
+	struct proc_dir_entry * de;
+	char *link;
+
+	de = (struct proc_dir_entry *) inode->u.generic_ip;
+	link = (char *) de->data;
+	return lookup_dentry(link, base, 1);
+}
+
+static int devtree_readlink(struct inode *inode, char *buffer, int buflen)
+{
+	struct proc_dir_entry * de;
+	char *link;
+	int linklen;
+
+	de = (struct proc_dir_entry *) inode->u.generic_ip;
+	link = (char *) de->data;
+	linklen = strlen(link);
+	if (linklen > buflen)
+		linklen = buflen;
+	if (copy_to_user(buffer, link, linklen))
+		return -EFAULT;
+	return linklen;
+}
+
+/*
  * Process a node, adding entries for its children and its properties.
  */
 static void add_node(struct device_node *np, struct proc_dir_entry *de)
@@ -44,7 +102,7 @@ static void add_node(struct device_node *np, struct proc_dir_entry *de)
 	struct device_node *child, *sib;
 	const char *p, *at;
 	int l;
-	struct proc_dir_entry *list, **lastp, *al, *e;
+	struct proc_dir_entry *list, **lastp, *al;
 
 	lastp = &list;
 	for (pp = np->properties; pp != 0; pp = pp->next) {
@@ -92,34 +150,33 @@ static void add_node(struct device_node *np, struct proc_dir_entry *de)
 
 		/*
 		 * If we left the address part on the name, consider
-		 * adding the name and address parts separately as well.
+		 * adding symlinks from the name and address parts.
 		 */
 		if (p[l] != 0 || (at = strchr(p, '@')) == 0)
 			continue;
 
 		/*
 		 * If this is the first node with a given name property,
-		 * add another directory with the name property as its name.
+		 * add a symlink with the name property as its name.
 		 */
 		for (sib = np->child; sib != child; sib = sib->sibling)
 			if (strcmp(sib->name, child->name) == 0)
 				break;
 		if (sib == child && strncmp(p, child->name, l) != 0) {
 			al = kmalloc(sizeof(struct proc_dir_entry),
-				      GFP_KERNEL);
+				     GFP_KERNEL);
 			if (al == 0)
 				break;
 			memset(al, 0, sizeof(struct proc_dir_entry));
 			al->name = child->name;
 			al->namelen = strlen(child->name);
-			al->mode = S_IFDIR | S_IRUGO | S_IXUGO;
-			al->nlink = 2;
+			al->mode = S_IFLNK | S_IRUGO | S_IXUGO;
+			al->nlink = 1;
+			al->data = (void *) ent->name;
+			al->ops = &devtree_symlink_inode_operations;
 			proc_register(de, al);
 			*lastp = al;
 			lastp = &al->next;
-			al->subdir = ent->subdir;
-			for (e = al->subdir; e != 0; e = e->next)
-				++e->nlink;
 		}
 
 		/*
@@ -131,14 +188,13 @@ static void add_node(struct device_node *np, struct proc_dir_entry *de)
 		memset(al, 0, sizeof(struct proc_dir_entry));
 		al->name = at;
 		al->namelen = strlen(at);
-		al->mode = S_IFDIR | S_IRUGO | S_IXUGO;
-		al->nlink = 2;
+		al->mode = S_IFLNK | S_IRUGO | S_IXUGO;
+		al->nlink = 1;
+		al->data = (void *) ent->name;
+		al->ops = &devtree_symlink_inode_operations;
 		proc_register(de, al);
 		*lastp = al;
 		lastp = &al->next;
-		al->subdir = ent->subdir;
-		for (e = al->subdir; e != 0; e = e->next)
-			++e->nlink;
 	}
 	*lastp = 0;
 	de->subdir = list;
