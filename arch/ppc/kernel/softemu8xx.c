@@ -89,9 +89,13 @@ Soft_emulate_8xx(struct pt_regs *regs)
 		break;
 	default:
 		retval = 1;
-		printk("instruction: %08x inst: %x flreg: %x idxreg: %x disp: %x\n"
-		       "ea: %x ip: %x\n",
-		       instword, inst, flreg, idxreg, disp, ea, ip);
+		printk("instruction: %08x opcode: %x A: %x B: %x C: %x code: %x rc: %x\n",
+		       instword,inst,
+		       (instword>>16)&0x1f,
+		       (instword>>11)&0x1f,
+		       (instword>>6)&0x1f,
+		       (instword>>1)&0x1f,
+		       instword&1);
 	}
 
 	if (retval == 0)
