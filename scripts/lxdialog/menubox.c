@@ -261,26 +261,26 @@ dialog_menu (const char *title, const char *prompt, int height, int width,
                     choice = MIN(choice+1, max_choice-1);
 
 	    } else if (key == KEY_PPAGE) {
-	        scrollok (menu, TRUE);
                 for (i=0; (i < max_choice) && (scroll > 0); i++) {
+		    scrollok (menu, TRUE);
                     wscrl (menu, -1);
+		    scrollok (menu, FALSE);
                     scroll--;
                     print_item (menu, items[scroll * 2 + 1], 0, FALSE,
                                (items[scroll*2][0] != ':'));
                 }
-                scrollok (menu, FALSE);
                 choice = 0;
 
             } else if (key == KEY_NPAGE) {
-	        scrollok (menu, TRUE);
                 for (i=0; (i < max_choice) && (scroll+max_choice < item_no); i++) {
+		    scrollok (menu, TRUE);
 		    scroll(menu);
+		    scrollok (menu, FALSE);
                     scroll++;
                     print_item (menu, items[(scroll+max_choice-1)*2+1],
                                 max_choice-1, FALSE,
                                 (items[(scroll+max_choice-1)*2][0] != ':'));
                 }
-                scrollok (menu, FALSE);
                 choice = 0;
 
             } else
