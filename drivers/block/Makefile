@@ -175,6 +175,10 @@ ifeq ($(CONFIG_BLK_DEV_NS87415_AX),y)
 L_OBJS += ns87415_ax.o
 endif
 
+ifeq ($(CONFIG_BLK_DEV_SL82C105),y)
+L_OBJS += sl82c105.o
+endif
+
 ifeq ($(CONFIG_BLK_DEV_IDEDISK),y)
 L_OBJS += ide-disk.o
 else

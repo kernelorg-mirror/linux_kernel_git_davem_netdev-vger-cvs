@@ -2558,6 +2558,12 @@ __initfunc(static void probe_for_hwifs (void))
 			ide_probe_for_ns87415_ax();
 		}
 #endif /* CONFIG_BLK_DEV_NS87415_AX */
+#ifdef CONFIG_BLK_DEV_SL82C105
+		{
+			extern void ide_probe_for_sl82c105(void);
+			ide_probe_for_sl82c105();
+		}
+#endif /* CONFIG_BLK_DEV_SL82C105 */
 #endif /* CONFIG_BLK_DEV_IDEPCI */
 	}
 #endif /* CONFIG_PCI */

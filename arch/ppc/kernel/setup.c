@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.47 1997/12/15 07:15:25 cort Exp $
+ * $Id: setup.c,v 1.48 1998/01/01 10:04:44 paulus Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -146,14 +146,22 @@ void machine_halt(void)
 
 }
 
+#ifdef CONFIG_BLK_DEV_IDE
 void ide_init_hwif_ports (ide_ioreg_t *p, ide_ioreg_t base, int *irq)
 {
-	if ( _machine == _MACH_Pmac )
+	switch (_machine) {
+	    case _MACH_Pmac:
 		pmac_ide_init_hwif_ports(p,base,irq);
-	else /* prep or chrp */
+		break;
+	    case _MACH_chrp:
+		chrp_ide_init_hwif_ports(p,base,irq);
+		break;
+	    case _MACH_prep:
 		prep_ide_init_hwif_ports(p,base,irq);
-	
+		break;
+	}
 }
+#endif
 
 int get_cpuinfo(char *buffer)
 {
