@@ -29,7 +29,7 @@ extern struct module_symbol __stop___ksymtab[];
 extern const struct exception_table_entry __start___ex_table[];
 extern const struct exception_table_entry __stop___ex_table[];
 
-struct module kernel_module =
+static struct module kernel_module =
 {
 	sizeof(struct module),	/* size_of_struct */
 	NULL,			/* next */
@@ -51,9 +51,9 @@ struct module kernel_module =
 
 struct module *module_list = &kernel_module;
 
-long get_mod_name(const char *user_name, char **buf);
-void put_mod_name(char *buf);
-struct module *find_module(const char *name);
+static long get_mod_name(const char *user_name, char **buf);
+static void put_mod_name(char *buf);
+static struct module *find_module(const char *name);
 static void free_module(struct module *, int tag_freed);
 
 
@@ -74,7 +74,7 @@ void init_modules(void)
  * Copy the name of a module from user space.
  */
 
-inline long
+static inline long
 get_mod_name(const char *user_name, char **buf)
 {
 	unsigned long page;
@@ -102,7 +102,7 @@ get_mod_name(const char *user_name, char **buf)
 	return retval;
 }
 
-inline void
+static inline void
 put_mod_name(char *buf)
 {
 	free_page((unsigned long)buf);
@@ -755,7 +755,7 @@ out:
  * Look for a module by name, ignoring modules marked for deletion.
  */
 
-struct module *
+static struct module *
 find_module(const char *name)
 {
 	struct module *mod;
