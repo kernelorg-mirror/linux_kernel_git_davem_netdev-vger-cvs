@@ -20,6 +20,8 @@ L_OBJS   := tty_io.o n_tty.o console.o keyboard.o serial.o \
 	tty_ioctl.o pty.o vt.o mem.o vc_screen.o random.o \
 	defkeymap.o consolemap.o vesa_blank.o selection.o
 
+include $(TOPDIR)/drivers/char/Makefile.$(ARCH)
+
 ifdef CONFIG_CYCLADES
 L_OBJS += cyclades.o
 endif
