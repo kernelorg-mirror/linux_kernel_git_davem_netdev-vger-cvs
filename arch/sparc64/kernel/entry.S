@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.122 2001-03-09 21:15:59 davem Exp $
+/* $Id: entry.S,v 1.123 2001-03-12 23:47:13 davem Exp $
  * arch/sparc64/kernel/entry.S:  Sparc64 trap low-level entry points.
  *
  * Copyright (C) 1995,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -1120,12 +1120,12 @@ do_gettimeofday:	/* %o0 = timevalp */
 	or	%o1, %lo(0x003e0014), %o1
 	ldda	[%g2] ASI_NUCLEUS_QUAD_LDD, %o4
 	cmp	%o2, %o1
-	bne,pt	%xcc, 1f
+	bne,pt	%xcc, 2f
 	 nop
-	ba,pt	%xcc, 2f
+	ba,pt	%xcc, 3f
 	 rd	%asr24, %o1
-1:	rd	%tick, %o1
-2:	ldx	[%g1], %g7
+2:	rd	%tick, %o1
+3:	ldx	[%g1], %g7
 	ldda	[%g2] ASI_NUCLEUS_QUAD_LDD, %o2
 	xor	%o4, %o2, %o2
 	xor	%o5, %o3, %o3
