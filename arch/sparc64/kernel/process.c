@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.24 1997-06-28 20:26:21 jj Exp $
+/*  $Id: process.c,v 1.25 1997-06-30 04:37:20 davem Exp $
  *  arch/sparc64/kernel/process.c
  *
  *  Copyright (C) 1995, 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -502,8 +502,10 @@ int copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 	char *child_trap_frame;
 	int tframe_size;
 
+#if 0	/* Now all syscall entries flip off the fpu. */
 	if(regs->tstate & TSTATE_PRIV)
 		regs->fprs = 0;
+#endif
 	/* Calculate offset to stack_frame & pt_regs */
 	stack_offset = (((PAGE_SIZE << 1) -
 			((sizeof(unsigned int)*64) + (2*sizeof(unsigned long)))) &

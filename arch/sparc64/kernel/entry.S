@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.38 1997-06-30 01:31:21 davem Exp $
+/* $Id: entry.S,v 1.39 1997-06-30 04:37:19 davem Exp $
  * arch/sparc64/kernel/entry.S:  Sparc64 trap low-level entry points.
  *
  * Copyright (C) 1995,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -407,6 +407,7 @@ syscall_is_too_hard:
 	mov		%i2, %o2				! IEU0	Group
 	ldx		[%curptr + AOFF_task_flags], %l5	! Load
 
+	st		%g0, [%sp + STACK_BIAS + REGWIN_SZ + PT_V9_FPRS]
 	mov		%i3, %o3				! IEU1
 	mov		%i4, %o4				! IEU0	Group
 	andcc		%l5, 0x20, %g0				! IEU1	2 bubbles

@@ -135,7 +135,7 @@ struct simp * simp_create(char * name, int size, int clearable_offset,
 	}
 	if(clearable_offset < 0) {
 		simp->create_offset = 0;
-		simp->elem_offset = -ELEM_SIZE;
+		simp->elem_offset = -((int)ELEM_SIZE);
 		simp->real_size = ALIGN_CACHE(size + ELEM_SIZE);
 	} else {
 		simp->create_offset = simp->elem_offset = clearable_offset;
@@ -153,7 +153,9 @@ static struct header * alloc_header(struct simp * simp, struct anchors * anchor)
 	struct header * res = (struct header*)__get_free_pages(GFP_KERNEL, ORDER, 0);
 	if(res) {
 		char * ptr;
+#ifndef LAZY
 		int rest;
+#endif
 #ifdef HANDBUILD
 		struct elem * oldelem;
 #endif
