@@ -174,7 +174,7 @@ static int writepending;
 static int writefromint;
 static char *raw_buf;
 
-static spinlock_t amiflop_lock;
+static spinlock_t amiflop_lock = SPIN_LOCK_UNLOCKED;
 
 #define RAW_BUF_SIZE 30000  /* size of raw disk data */
 

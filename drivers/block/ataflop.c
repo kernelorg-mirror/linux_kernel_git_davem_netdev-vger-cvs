@@ -156,7 +156,7 @@ static int StartDiskType[] = {
 
 static int DriveType = TYPE_HD;
 
-static spinlock_t ataflop_lock;
+static spinlock_t ataflop_lock = SPIN_LOCK_UNLOCKED;
 
 /* Array for translating minors into disk formats */
 static struct {

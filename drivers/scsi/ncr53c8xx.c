@@ -8132,7 +8132,7 @@ static	int	ncr_scatter(ncb_p np, ccb_p cp, Scsi_Cmnd *cmd)
 
 		use_sg = map_scsi_sg_data(np, cmd);
 		if (use_sg > MAX_SCATTER) {
-			unmap_scsi_sg_data(np, cmd);
+			unmap_scsi_data(np, cmd);
 			return -1;
 		}
 		data = &data[MAX_SCATTER - use_sg];

@@ -62,7 +62,7 @@
 #define HD_IRQ IRQ_HARDDISK
 #endif
 
-static spinlock_t hd_lock;
+static spinlock_t hd_lock = SPIN_LOCK_UNLOCKED;
 
 static int revalidate_hddisk(kdev_t, int);
 

@@ -59,10 +59,9 @@
  */
 int scsi_init_io(Scsi_Cmnd *SCpnt)
 {
-	int		     count;
-	struct request     * req;
-	struct scatterlist * sgpnt;
-	int		     this_count;
+	struct request     *req;
+	struct scatterlist *sgpnt;
+	int count, gfp_mask;
 
 	req = &SCpnt->request;
 
@@ -78,32 +77,13 @@ int scsi_init_io(Scsi_Cmnd *SCpnt)
 	 */
 	SCpnt->use_sg = count;
 
-	/* 
-	 * Allocate the actual scatter-gather table itself.
-	 */
-	SCpnt->sglist_len = (SCpnt->use_sg * sizeof(struct scatterlist));
+	gfp_mask = GFP_NOIO;
+	if (in_interrupt())
+		gfp_mask &= ~__GFP_WAIT;
 
-	/* scsi_malloc can only allocate in chunks of 512 bytes so
-	 * round it up.
-	 */
-	SCpnt->sglist_len = (SCpnt->sglist_len + 511) & ~511;
- 
-	sgpnt = (struct scatterlist *) scsi_malloc(SCpnt->sglist_len);
+	sgpnt = scsi_alloc_sgtable(SCpnt, gfp_mask);
+	BUG_ON(!sgpnt);
 
-	if (!sgpnt) {
-		struct Scsi_Host *SHpnt = SCpnt->host;
-
-		/*
-		 * If we cannot allocate the scatter-gather table, then
-		 * simply write the first buffer all by itself.
-		 */
-		printk("Warning - running *really* short on DMA buffers\n");
-		this_count = req->current_nr_sectors;
-		printk("SCSI: depth is %d, # phys segs %d, # hw segs %d\n", SHpnt->host_busy, req->nr_phys_segments, req->nr_hw_segments);
-		goto single_segment;
-	}
-
-	memset(sgpnt, 0, SCpnt->sglist_len);
 	SCpnt->request_buffer = (char *) sgpnt;
 	SCpnt->request_bufflen = 0;
 	req->buffer = NULL;
@@ -116,29 +96,18 @@ int scsi_init_io(Scsi_Cmnd *SCpnt)
 	count = blk_rq_map_sg(req->q, req, SCpnt->request_buffer);
 
 	/*
-	 * Verify that the count is correct.
+	 * mapped well, send it off
 	 */
-	if (count > SCpnt->use_sg) {
-		printk("Incorrect number of segments after building list\n");
-		printk("counted %d, received %d\n", count, SCpnt->use_sg);
-		printk("req nr_sec %lu, cur_nr_sec %u\n", req->nr_sectors, req->current_nr_sectors);
-		scsi_free(SCpnt->request_buffer, SCpnt->sglist_len);
-		this_count = req->current_nr_sectors;
-		goto single_segment;
+	if (count <= SCpnt->use_sg) {
+		SCpnt->use_sg = count;
+		return 1;
 	}
 
-	SCpnt->use_sg = count;
-	return 1;
-
-single_segment:
-	/*
-	 * Come here if for any reason we choose to do this as a single
-	 * segment. FIXME: remember to handle highmem bouncing
-	 */
-	SCpnt->request_bufflen = this_count << 9;
-	SCpnt->request_buffer = bio_data(req->bio);
-	SCpnt->use_sg = 0;
-	return 1;
+	printk("Incorrect number of segments after building list\n");
+	printk("counted %d, received %d\n", count, SCpnt->use_sg);
+	printk("req nr_sec %lu, cur_nr_sec %u\n", req->nr_sectors, req->current_nr_sectors);
+	BUG();
+	return 0; /* ahem */
 }
 
 /*
@@ -175,7 +144,7 @@ void scsi_initialize_merge_fn(Scsi_Device * SDpnt)
 			bounce_limit = SHpnt->pci_dev->dma_mask;
 	}
 	if (SHpnt->unchecked_isa_dma)
-		bounce_limit = ISA_DMA_THRESHOLD;
+		bounce_limit = BLK_BOUNCE_ISA;
 
 	blk_queue_bounce_limit(q, bounce_limit);
 }

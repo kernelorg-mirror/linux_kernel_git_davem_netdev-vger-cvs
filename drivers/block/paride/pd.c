@@ -166,7 +166,7 @@ static int pd_drive_count;
 
 #include <asm/uaccess.h>
 
-static spinlock_t pd_lock;
+static spinlock_t pd_lock = SPIN_LOCK_UNLOCKED;
 
 #ifndef MODULE
 
