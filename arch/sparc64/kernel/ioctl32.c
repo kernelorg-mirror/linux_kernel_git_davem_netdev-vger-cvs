@@ -1,4 +1,4 @@
-/* $Id: ioctl32.c,v 1.127 2001-11-01 23:54:19 davem Exp $
+/* $Id: ioctl32.c,v 1.128 2001-11-05 09:45:26 davem Exp $
  * ioctl32.c: Conversion between 32bit and 64bit native ioctls.
  *
  * Copyright (C) 1997-2000  Jakub Jelinek  (jakub@redhat.com)
@@ -565,8 +565,10 @@ static int ethtool_ioctl(unsigned int fd, unsigned int cmd, unsigned long arg)
 	switch (ethcmd) {
 	case ETHTOOL_GDRVINFO:	len = sizeof(struct ethtool_drvinfo); break;
 	case ETHTOOL_GSET:
-	case ETHTOOL_SSET:
-	default:		len = sizeof(struct ethtool_cmd); break;
+	case ETHTOOL_SSET:	len = sizeof(struct ethtool_cmd); break;
+	default:
+		err = -EOPNOTSUPP;
+		goto out;
 	}
 
 	if (copy_from_user(ifr.ifr_data, (char *)A(data), len)) {
