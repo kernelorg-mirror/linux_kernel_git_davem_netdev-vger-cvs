@@ -154,6 +154,7 @@ extern void compute_shiftstate(void);
 extern void reset_palette(int currcons);
 extern void set_palette(void);
 extern unsigned long con_type_init(unsigned long, const char **);
+extern void con_type_init_finish(void);
 extern int set_get_cmap(unsigned char *, int);
 extern int set_get_font(unsigned char *, int, int);
 extern void rs_cons_hook(int chip, int out, int channel);
@@ -2096,6 +2097,8 @@ unsigned long con_init(unsigned long kmem_start)
 		display_desc, video_num_columns, video_num_lines,
 		MIN_NR_CONSOLES, (MIN_NR_CONSOLES == 1) ? "" : "s",
 	        MAX_NR_CONSOLES);
+
+	con_type_init_finish();
 
 	/*
 	 * can't register TGA yet, because PCI bus probe has *not* taken
