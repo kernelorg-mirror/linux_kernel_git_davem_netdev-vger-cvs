@@ -1,5 +1,5 @@
 /*
- *  $Id: init.c,v 1.98 1998/05/07 18:01:37 cort Exp $
+ *  $Id: init.c,v 1.99 1998/05/12 01:16:40 cort Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -1357,15 +1357,17 @@ __initfunc(static void hash_init(void))
 			| (Hash_mask >> 10);
 		hash_page_patch_C[0] = (hash_page_patch_C[0] & ~0xffff)
 			| (Hash_mask >> 10);
+#if 0	/* see hash_page in head.S, note also patch_C ref below */
 		hash_page_patch_D[0] = (hash_page_patch_D[0] & ~0xffff)
 			| (Hash_mask >> 10);
+#endif
 		/*
 		 * Ensure that the locations we've patched have been written
 		 * out from the data cache and invalidated in the instruction
 		 * cache, on those machines with split caches.
 		 */
 		flush_icache_range((unsigned long) hash_page_patch_A,
-				   (unsigned long) (hash_page_patch_D + 1));
+				   (unsigned long) (hash_page_patch_C + 1));
 	}
 	else
 		Hash_end = 0;

@@ -1352,8 +1352,16 @@ hash_page_patch_C:
 	bdnzf	2,2b
 	beq+	found_empty
 
-	/* Choose an arbitrary slot in the primary PTEG to overwrite */
-#if 0
+#if 1
+	/*
+	 * Choose an arbitrary slot in the primary PTEG to overwrite.
+	 * Since both the primary and secondary PTEGs are full, and we
+	 * have no information that the PTEs in the primary PTEG are
+	 * more important or useful than those in the secondary PTEG,
+	 * and we know there is a definite (although small) speed
+	 * advantage to putting the PTE in the primary PTEG, we always
+	 * put the PTE in the primary PTEG.
+	 */
 	xori	r5,r5,0x40		/* clear H bit again */
 	lwz	r2,next_slot@l(0)
 	addi	r2,r2,8
@@ -1394,6 +1402,13 @@ found_empty:
 	stw	r5,0(r3)
 found_slot:
 	stw	r6,4(r3)
+	SYNC
+/*
+ * These nop's seem to be necessary to avoid getting a machine
+ * check on the rfi on 601 processors.
+ */
+	nop
+	nop
 
 /*
  * Update the hash table miss count.  We only want misses here
@@ -1423,10 +1438,8 @@ found_slot:
 	REST_2GPRS(1, r21)
 	REST_4GPRS(3, r21)
 	/* we haven't used xer */
-	SYNC
 	mtspr	SRR1,r23
 	mtspr	SRR0,r22
-	SYNC
 	REST_GPR(20, r21)
 	REST_2GPRS(22, r21)
 	lwz	r21,GPR21(r21)
@@ -1437,6 +1450,7 @@ hash_page_out:
 	blr
 next_slot:
 	.long	0
+
 #endif /* CONFIG_8xx */
 	
 /*
