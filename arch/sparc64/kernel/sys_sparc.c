@@ -1,4 +1,4 @@
-/* $Id: sys_sparc.c,v 1.20 1998-08-03 20:03:26 davem Exp $
+/* $Id: sys_sparc.c,v 1.21 1998-08-31 03:40:59 davem Exp $
  * linux/arch/sparc64/kernel/sys_sparc.c
  *
  * This file contains various random system calls that
@@ -181,6 +181,7 @@ asmlinkage unsigned long sys_mmap(unsigned long addr, unsigned long len,
 		}
 	}
 
+	flags &= ~(MAP_EXECUTABLE | MAP_DENYWRITE);
 	retval = do_mmap(file, addr, len, prot, flags, off);
 
 out_putf:

@@ -1,4 +1,4 @@
-/* $Id: sys_sunos32.c,v 1.17 1998-08-15 20:42:43 davem Exp $
+/* $Id: sys_sunos32.c,v 1.18 1998-08-31 03:41:01 davem Exp $
  * sys_sunos32.c: SunOS binary compatability layer on sparc64.
  *
  * Copyright (C) 1995, 1996, 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -105,6 +105,7 @@ asmlinkage u32 sunos_mmap(u32 addr, u32 len, u32 prot, u32 flags, u32 fd, u32 of
 	ret_type = flags & _MAP_NEW;
 	flags &= ~_MAP_NEW;
 
+	flags &= ~(MAP_EXECUTABLE | MAP_DENYWRITE);
 	retval = do_mmap(file,
 			 (unsigned long) addr, (unsigned long) len,
 			 (unsigned long) prot, (unsigned long) flags,
