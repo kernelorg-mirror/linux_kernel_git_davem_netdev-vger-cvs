@@ -222,8 +222,7 @@ void show_free_areas(void)
 			nr ++;
 		}
 		total += nr * ((PAGE_SIZE>>10) << order);
-		printk("%lu*%lukB ", nr,
-		       (unsigned long) (PAGE_SIZE>>10) << order);
+		printk("%lu*%lukB ", nr, (PAGE_SIZE>>10) << order);
 	}
 	restore_flags(flags);
 	printk("= %lukB)\n", total);

@@ -11,13 +11,6 @@ tristate 'PPP (point-to-point) support' CONFIG_PPP
 if [ ! "$CONFIG_PPP" = "n" ]; then
   comment 'CCP compressors for PPP are only built as modules.'
 fi
-
-if [ ! "$CONFIG_SBUS" = "n" ]; then
-
-	bool 'Sun LANCE support' CONFIG_SUNLANCE
-
-else
-
 tristate 'STRIP (Metricom starmode radio IP)' CONFIG_STRIP
 tristate 'WIC (Radio IP bridge)' CONFIG_WIC
 tristate 'Z8530 SCC kiss emulation driver for AX.25' CONFIG_SCC
@@ -111,4 +104,3 @@ if [ "$CONFIG_ARCNET" != "n" ]; then
   bool '  Enable arc0s (ARCnet RFC1051 packet format)' CONFIG_ARCNET_1051
 fi
 
-fi

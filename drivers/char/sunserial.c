@@ -26,7 +26,7 @@
 #include <asm/delay.h>
 #include <asm/kdebug.h>
 
-#include "serial.h"
+#include "sunserial.h"
 
 #define NUM_SERIAL 2     /* Two chips on board. */
 #define NUM_CHANNELS (NUM_SERIAL * 2)

@@ -176,7 +176,7 @@ void ether_setup(struct device *dev)
 	dev->mtu		= 1500; /* eth_mtu */
 	dev->addr_len		= ETH_ALEN;
 	dev->tx_queue_len	= 100;	/* Ethernet wants good queues */	
-
+	
 	memset(dev->broadcast,0xFF, ETH_ALEN);
 
 	/* New-style flags. */
@@ -206,7 +206,7 @@ void tr_setup(struct device *dev)
 	dev->mtu		= 2000; /* bug in fragmenter...*/
 	dev->addr_len		= TR_ALEN;
 	dev->tx_queue_len	= 100;	/* Long queues on tr */
-
+	
 	memset(dev->broadcast,0xFF, TR_ALEN);
 
 	/* New-style flags. */
@@ -326,7 +326,7 @@ void unregister_netdev(struct device *dev)
 	{
 		while (d && (d->next != dev))
 			d = d->next;
-
+		
 		if (d && (d->next == dev)) 
 		{
 			d->next = dev->next;
@@ -358,7 +358,7 @@ void unregister_netdev(struct device *dev)
 	 *	This will call notifier_call_chain(&netdev_chain, NETDEV_DOWN, dev),
 	 *	dev_mc_discard(dev), ....
 	 */
-
+	 
 	dev_close(dev);
 }
 

@@ -20,9 +20,9 @@
 #include <asm/bitops.h>
 #include <asm/oplib.h>
 
-#include "../kbd_kern.h"
-#include "../diacr.h"
-#include "../vt_kern.h"
+#include "kbd_kern.h"
+#include "diacr.h"
+#include "vt_kern.h"
 
 #define SIZE(x) (sizeof(x)/sizeof((x)[0]))
 

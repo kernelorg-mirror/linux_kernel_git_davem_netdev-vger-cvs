@@ -543,7 +543,7 @@ int generic_file_read(struct inode * inode, struct file * filp, char * buf, int 
 	int error, read;
 	unsigned long pos, ppos, page_cache;
 	int try_async;
-	
+
 	if (count <= 0)
 		return 0;
 
@@ -639,7 +639,6 @@ found_page:
 		addr = page_address(page);
 		if (nr > count)
 			nr = count;
-
 /*
  * Do not try to readahead if the current page is not filled or being filled.
  * If our goal was to try asynchronous read-ahead, we were quite wrong.
@@ -652,6 +651,7 @@ found_page:
 			if (filp->f_ramax > MIN_READAHEAD)
 				filp->f_ramax -= PAGE_SIZE;
 		}
+
 		if (!PageUptodate(page))
 			goto read_page;
 		if (nr > inode->i_size - pos)

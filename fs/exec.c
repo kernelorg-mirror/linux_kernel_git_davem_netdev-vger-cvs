@@ -498,6 +498,7 @@ int prepare_binprm(struct linux_binprm *bprm)
 				return -EPERM;
 		}
 	}
+
 	memset(bprm->buf,0,sizeof(bprm->buf));
 	return read_exec(bprm->inode,0,bprm->buf,128,1);
 }
@@ -581,7 +582,7 @@ int search_binary_handler(struct linux_binprm *bprm,struct pt_regs *regs)
 			    printable(bprm->buf[2]) &&
 			    printable(bprm->buf[3]))
 				break; /* -ENOEXEC */
-			sprintf(modname, "binfmt-%hd", *(short*)(&bprm.buf));
+			sprintf(modname, "binfmt-%hd", *(short*)(&bprm->buf));
 			request_module(modname);
 #endif
 		}
@@ -616,7 +617,7 @@ int do_execve(char * filename, char ** argv, char ** envp, struct pt_regs * regs
 		return bprm.envc;
 
 	retval = prepare_binprm(&bprm);
-
+	
 	if(retval>=0) {
 		bprm.p = copy_strings(1, &bprm.filename, bprm.page, bprm.p, 2);
 		bprm.exec = bprm.p;

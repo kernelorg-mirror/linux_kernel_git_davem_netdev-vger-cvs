@@ -1,4 +1,4 @@
-/* $Id: openprom.h,v 1.15 1995-11-25 02:32:13 davem Exp $ */
+/* $Id: openprom.h,v 1.16 1996-04-23 01:54:46 davem Exp $ */
 #ifndef __SPARC_OPENPROM_H
 #define __SPARC_OPENPROM_H
 
@@ -8,7 +8,7 @@
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  */
 
-/* Imperical constants... */
+/* Empirical constants... */
 #define KADB_DEBUGGER_BEGVM     0xffc00000    /* Where kern debugger is in virt-mem */
 #define	LINUX_OPPROM_BEGVM	0xffd00000
 #define	LINUX_OPPROM_ENDVM	0xfff00000

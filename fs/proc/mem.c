@@ -298,9 +298,9 @@ int mem_mmap(struct inode * inode, struct file * file,
 		stmp += PAGE_SIZE;
 		dtmp += PAGE_SIZE;
 	}
+
 	flush_tlb_range(vma->vm_mm, vma->vm_start, vma->vm_end);
 	flush_tlb_range(src_vma->vm_mm, src_vma->vm_start, src_vma->vm_end);
-
 	return 0;
 }
 

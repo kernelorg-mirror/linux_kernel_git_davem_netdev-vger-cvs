@@ -6,14 +6,7 @@
  */
  
 #ifdef __SMP__
-
-/* Some architectures have hardware limits on this. */
-#ifdef __sparc__
-#define NR_CPUS 4  /* sun4m MBUS hardware limitation */
-#else /* !(__sparc__) */
-#define NR_CPUS	32 /* Max processors that can be running in SMP */
-#endif
-
+#define NR_CPUS	32		/* Max processors that can be running in SMP */
 #else
 #define NR_CPUS 1
 #endif

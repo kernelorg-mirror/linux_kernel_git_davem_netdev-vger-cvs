@@ -11,7 +11,7 @@ ARCH = sparc
 #
 # NOTE! SMP is experimental. See the file Documentation/SMP.txt
 #
-SMP = 1
+# SMP = 1
 #
 # SMP profiling options
 # SMP_PROF = 1
@@ -267,7 +267,10 @@ MODFLAGS += -DMODVERSIONS -include $(HPATH)/linux/modversions.h
 endif
 
 modules: include/linux/version.h
-	@set -e; for i in $(SUBDIRS); do $(MAKE) -C $$i CFLAGS="$(CFLAGS) $(MODFLAGS)" modules; done
+	@set -e; \
+	for i in $(SUBDIRS); \
+	do $(MAKE) -C $$i CFLAGS="$(CFLAGS) $(MODFLAGS)" MAKING_MODULES=1 modules; \
+	done
 
 modules_install:
 	@( \
@@ -326,8 +329,8 @@ mrproper: clean
 	rm -f .depend `find . -name .depend -print`
 	rm -f .hdepend
 	rm -f $(TOPDIR)/include/linux/modversions.h
-#	rm -f $(TOPDIR)/include/linux/modules/*
-
+	rm -f $(TOPDIR)/include/linux/modules/*
+	
 
 distclean: mrproper
 	rm -f core `find . \( -name '*.orig' -o -name '*.rej' -o -name '*~' \
