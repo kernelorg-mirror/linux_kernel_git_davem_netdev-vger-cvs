@@ -493,6 +493,11 @@ sparc_timer:
 	ld	[%l4 + %lo(C_LABEL(master_l10_limit))], %l4
 	ld	[%l4], %g0			! read the limit register
 
+	/* Enable traps to call c-code */
+	or	%l0, PSR_PIL, %l4
+	wr	%l4, PSR_ET, %psr
+	nop
+
 	std	%g0, [%sp + STACKFRAME_SZ + PT_G0]
 	std	%g2, [%sp + STACKFRAME_SZ + PT_G2]
 	std	%g4, [%sp + STACKFRAME_SZ + PT_G4]
@@ -506,11 +511,6 @@ sparc_timer:
 	std	%i4, [%sp + STACKFRAME_SZ + PT_I4]
 	std	%i6, [%sp + STACKFRAME_SZ + PT_I6]
 	
-	/* Enable traps to call c-code */
-	andn	%l0, PSR_PIL, %l4
-	wr	%l4, PSR_ET, %psr
-	nop
-
 	or	%g0, 10, %o0
 	add	%sp, STACKFRAME_SZ, %o1
 	call	C_LABEL(do_IRQ)
@@ -565,6 +565,11 @@ real_irq_entry:
 	add	%l5, 0x1, %l5
 	st	%l5, [%l4 + %lo(C_LABEL(intr_count))]
 
+	/* Enable traps to call c-code properly */
+	or	%l0, PSR_PIL, %l4
+	wr	%l4, PSR_ET, %psr
+	nop
+
 	/* %l3 the irq level, is the first arg to handler_irq */
 	or	%g0, %l3, %o0
 
@@ -581,11 +586,6 @@ real_irq_entry:
 	std	%i4, [%sp + STACKFRAME_SZ + PT_I4]
 	std	%i6, [%sp + STACKFRAME_SZ + PT_I6]
 	
-	/* Enable traps to call c-code properly */
-	andn	%l0, PSR_PIL, %l4
-	wr	%l4, PSR_ET, %psr
-	nop
-
 	add	%sp, STACKFRAME_SZ, %o1
 	call	C_LABEL(handler_irq)
 	nop
