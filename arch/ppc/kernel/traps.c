@@ -236,3 +236,10 @@ print_8xx_pte(current->mm, regs->nip);
 	}
 }
 #endif
+
+void
+TAUException(struct pt_regs *regs)
+{
+	printk("TAU trap at PC: %lx, SR: %lx, vector=%lx\n",
+	       regs->nip, regs->msr, regs->trap);
+}
