@@ -1,4 +1,4 @@
-/* $Id: fb.h,v 1.14 1996-09-25 07:08:26 davem Exp $
+/* $Id: fb.h,v 1.15 1996-10-01 18:47:45 miguel Exp $
  * fb.h: contains the definitions of the structures that various sun
  *       frame buffer can use to do console driver stuff.
  *
@@ -7,6 +7,7 @@
  * (C) 1996 David Miller    (davem@rutgers.edu)
  * (C) 1996 Peter Zaitcev   (zaitcev@lab.ipmce.su)
  * (C) 1996 Eddie C. Dost   (ecd@skynet.be)
+ * (C) 1996 Jakub Jelinek   (jj@sunsite.mff.cuni.cz)
  */
 
 #ifndef __SPARC_FB_H_
@@ -65,6 +66,8 @@ struct leo_info {
 	struct leo_ld_ss1 *ld_ss1;
 	struct leo_ld_gbl *ld_gbl;
 	struct leo_lx_krn *lx_krn;
+	u32	*cluts[3];
+	u8	*xlut;
 };
 
 struct bwtwo_info {
@@ -81,6 +84,7 @@ struct cg14_info {
     struct cg14_dac    *dac;
     struct cg14_xlut   *xlut;
     struct cg14_clut   *clut;
+    int    ramsize;
     int    video_mode;
 };
 
@@ -112,6 +116,7 @@ typedef struct fbinfo {
 	int    open;		/* is this fb open? */
 	int    mmaped;		/* has this fb been mmapped? */
 	int    vtconsole;	/* virtual console where it is opened */
+#define BASE_FAKE	0x00000004 /* quick hack for leo devel, remove it soon */
 	long   base;		/* frame buffer base    */
 	struct fbtype type;	/* frame buffer type    */
 	int    real_type;	/* real frame buffer FBTYPE* */
@@ -131,8 +136,11 @@ typedef struct fbinfo {
 	void   (*setcurshape)(struct fbinfo *);
 	void   (*setcursormap)(struct fbinfo *, unsigned char *, 
 			unsigned char *, unsigned char *);
-	unsigned char color_map[256][3];
+	unsigned long (*postsetup)(struct fbinfo *, unsigned long);
+	unsigned char *color_map;
 } fbinfo_t;
+
+#define CM(i, j) [3*(i)+(j)]
 
 extern fbinfo_t *fbinfo;
 extern int fbinfos;
@@ -169,6 +177,8 @@ extern void sun_hw_hide_cursor(void);
 extern void sun_hw_set_cursor(int, int);
 extern int sun_hw_scursor(struct fbcursor *,fbinfo_t *);
 extern int sun_hw_cursor_shown;
+
+extern unsigned long sun_cg_postsetup(fbinfo_t *, unsigned long);
 
 #define FB_DEV(x) (MINOR(x) / 32)
 
