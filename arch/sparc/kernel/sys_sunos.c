@@ -1,4 +1,4 @@
-/* $Id: sys_sunos.c,v 1.41 1996-05-27 17:23:38 ecd Exp $
+/* $Id: sys_sunos.c,v 1.42 1996-06-01 15:19:45 ecd Exp $
  * sys_sunos.c: SunOS specific syscall compatibility support.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -26,7 +26,6 @@
  * to do the inverse mapping.
  */
 
-#include <linux/config.h>
 #include <linux/kernel.h>
 #include <linux/sched.h>
 #include <linux/types.h>
