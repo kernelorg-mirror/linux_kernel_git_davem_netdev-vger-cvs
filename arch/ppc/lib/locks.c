@@ -1,5 +1,5 @@
 /*
- * $Id: locks.c,v 1.24 1999/08/03 19:16:47 cort Exp $
+ * $Id: locks.c,v 1.25 1999/09/10 10:40:13 davem Exp $
  *
  * Locks for smp ppc 
  * 
@@ -58,8 +58,9 @@ void _spin_unlock(spinlock_t *lp)
 {
 #ifdef DEBUG_LOCKS
   	if ( !lp->lock )
-		printk("_spin_unlock(%p): no lock cpu %d %s/%d\n", lp,
-		      smp_processor_id(),current->comm,current->pid);
+		printk("_spin_unlock(%p): no lock cpu %d curr PC %p %s/%d\n",
+		       lp, smp_processor_id(), __builtin_return_address(0),
+		       current->comm, current->pid);
 	if ( lp->owner_cpu != smp_processor_id() )
 		printk("_spin_unlock(%p): cpu %d trying clear of cpu %d pc %lx val %lx\n",
 		      lp, smp_processor_id(), (int)lp->owner_cpu,
