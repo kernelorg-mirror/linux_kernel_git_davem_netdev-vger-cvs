@@ -220,20 +220,8 @@ void __init smp_callin(void)
 
 	while (!smp_threads_ready)
 		membar("#LoadLoad");
-}
 
-extern int cpu_idle(void);
-extern void init_IRQ(void);
-
-void initialize_secondary(void)
-{
-}
-
-int start_secondary(void *unused)
-{
-	trap_init();
-	init_IRQ();
-	return cpu_idle();
+	init_idle();
 }
 
 void cpu_panic(void)
@@ -259,7 +247,6 @@ void __init smp_boot_cpus(void)
 	printk("Entering UltraSMPenguin Mode...\n");
 	__sti();
 	smp_store_cpu_info(boot_cpu_id);
-	init_idle();
 
 	if (linux_num_cpus == 1)
 		return;
@@ -278,16 +265,13 @@ void __init smp_boot_cpus(void)
 			int no;
 
 			prom_printf("Starting CPU %d... ", i);
-			kernel_thread(start_secondary, NULL, CLONE_PID);
+			kernel_thread(NULL, NULL, CLONE_PID);
 			cpucount++;
 
 			p = init_task.prev_task;
-			init_tasks[cpucount] = p;
 
-			p->processor = i;
-			p->cpus_runnable = 1UL << i; /* we schedule the first task manually */
+			p->cpu = i;
 
-			del_from_runqueue(p);
 			unhash_process(p);
 
 			callin_flag = 0;
@@ -1139,7 +1123,6 @@ void __init smp_tick_init(void)
 	__cpu_number_map[boot_cpu_id] = 0;
 	prom_cpu_nodes[boot_cpu_id] = linux_cpus[0].prom_node;
 	__cpu_logical_map[0] = boot_cpu_id;
-	current->processor = boot_cpu_id;
 	prof_counter(boot_cpu_id) = prof_multiplier(boot_cpu_id) = 1;
 }
 

@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.159 2002-01-08 16:00:14 davem Exp $
+/*  $Id: process.c,v 1.160 2002-01-11 08:45:38 davem Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -60,9 +60,6 @@ int cpu_idle(void)
 		goto out;
 
 	/* endless idle loop with no priority at all */
-	current->nice = 20;
-	init_idle();
-
 	for (;;) {
 		if (ARCH_SUN4C_SUN4) {
 			static int count = HZ;
@@ -108,9 +105,6 @@ out:
 int cpu_idle(void)
 {
 	/* endless idle loop with no priority at all */
-	current->nice = 20;
-	init_idle();
-
 	while(1) {
 		if(current->need_resched) {
 			schedule();

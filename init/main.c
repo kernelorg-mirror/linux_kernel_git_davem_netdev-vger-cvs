@@ -312,18 +312,9 @@ static void __init smp_init(void)
 	/* Get other processors into their bootup holding patterns. */
 	smp_boot_cpus();
 	wait_init_idle = cpu_online_map;
-	clear_bit(current->processor, &wait_init_idle); /* Don't wait on me! */
 
 	smp_threads_ready=1;
 	smp_commence();
-
-	/* Wait for the other cpus to set up their idle processes */
-	printk("Waiting on wait_init_idle (map = 0x%lx)\n", wait_init_idle);
-	while (wait_init_idle) {
-		cpu_relax();
-		barrier();
-	}
-	printk("All processors have done init_idle\n");
 }
 
 #endif
@@ -337,9 +328,9 @@ static void __init smp_init(void)
 
 static void rest_init(void)
 {
+	init_idle();	/* This will also wait for all other CPUs */
 	kernel_thread(init, NULL, CLONE_FS | CLONE_FILES | CLONE_SIGNAL);
 	unlock_kernel();
-	current->need_resched = 1;
  	cpu_idle();
 } 
 
@@ -438,12 +429,21 @@ static void __init do_initcalls(void)
 
 	call = &__initcall_start;
 	do {
+#if 0
+		printk("INITCALL: Invoking %p\n", *call);
+#endif
 		(*call)();
 		call++;
 	} while (call < &__initcall_end);
 
 	/* Make sure there is no pending stuff from the initcall sequence */
+#if 0
+	printk("INITCALL: Flushing scheduled tasks...");
+#endif
 	flush_scheduled_tasks();
+#if 0
+	printk("done.\n");
+#endif
 }
 
 /*

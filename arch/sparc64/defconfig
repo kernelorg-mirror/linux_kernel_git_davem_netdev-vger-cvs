@@ -840,6 +840,7 @@ CONFIG_USB_SERIAL_OMNINET=m
 # USB Miscellaneous drivers
 #
 CONFIG_USB_RIO500=m
+CONFIG_USB_AUERSWALD=m
 
 #
 # Bluetooth support
