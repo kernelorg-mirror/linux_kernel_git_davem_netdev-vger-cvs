@@ -398,8 +398,12 @@ asmlinkage void do_IRQ(struct pt_regs *regs)
 	int status;
 	int openpic_eoi_done = 0;
 
-	hardirq_enter(cpu);
+#ifdef __SMP__
+	if ( cpu != 0 )
+		panic("cpu %d received interrupt", cpu);
+#endif /* __SMP__ */		
 
+	hardirq_enter(cpu);
 
 	/*
 	 * I'll put this ugly mess of code into a function

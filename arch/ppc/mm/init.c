@@ -418,8 +418,12 @@ void show_mem(void)
 #ifdef CONFIG_NET
 	show_net_buffers();
 #endif
-	printk("%-8s %3s %3s %8s %8s %8s %9s %8s\n", "Process", "Pid", "Cnt",
+	printk("%-8s %3s %3s %8s %8s %8s %9s %8s", "Process", "Pid", "Cnt",
 	       "Ctx", "Ctx<<4", "Last Sys", "pc", "task");
+#ifdef __SMP__
+	printk(" %5s", "Proc#");
+#endif /* __SMP__ */
+	printk("\n");
 	for_each_task(p)
 	{	
 		printk("%-8.8s %3d %3d %8ld %8ld %8ld %c%08lx %08lx ",
@@ -428,6 +432,9 @@ void show_mem(void)
 		       p->mm->context<<4, p->tss.last_syscall,
 		       user_mode(p->tss.regs) ? 'u' : 'k', p->tss.regs->nip,
 		       (ulong)p);
+#ifdef __SMP__
+	printk("%5d ", p->processor);
+#endif /* __SMP__ */
 		if ( p == current )
 			printk("current");
 		if ( p == last_task_used_math )
@@ -619,7 +626,6 @@ setbat(int index, unsigned long virt, unsigned long phys,
 			/* make IBAT same as DBAT */
 			bat[0] = bat[1];
 		}
-
 	} else {
 		/* 601 cpu */
 		if (bl > BL_8M)
@@ -1018,4 +1024,58 @@ mmu_context_overflow(void)
 	current->mm->context = MUNGE_CONTEXT(++next_mmu_context);
 	set_context(current->mm->context);
 }
+
+#if 0
+/*
+ * Cache flush functions - these functions cause caches to be flushed
+ * on _all_ processors due to their use of dcbf.  local_flush_cache_all() is
+ * the only function that will not act on all processors in the system.
+ * -- Cort
+ */
+void local_flush_cache_all(void)
+{
+#if 0  
+	unsigned long hid0,tmp;
+	asm volatile(
+		"mfspr %0,1008 \n\t"
+		"mr    %1,%0 \n\t"
+		"or    %0,%2,%2 \n\t"
+		"mtspr 1008,%0 \n\t"
+		"sync \n\t"
+		"isync \n\t"
+		"andc  %0,%0,%2 \n\t"
+		"mtspr 1008,%0 \n\t"
+		: "=r" (tmp), "=r" (hid0)
+		: "r" (HID0_ICFI|HID0_DCI)
+		);
+#endif	
+}
+
+void local_flush_cache_mm(struct mm_struct *mm)
+{
+	struct vm_area_struct *vma = NULL;
+	vma = mm->mmap;
+	while(vma)
+	{
+		local_flush_cache_range(mm,vma->vm_start,vma->vm_end);
+		vma = vma->vm_next;
+	}
+}
+
+void local_flush_cache_page(struct vm_area_struct *vma, unsigned long vmaddr)
+{
+	unsigned long i;
+	vmaddr = PAGE_ALIGN(vmaddr);
+	for ( i = vmaddr ; i <= (vmaddr+PAGE_SIZE); i += 32 )
+		asm volatile("dcbf %0,%1\n\ticbi %0,%1\n\t" :: "r" (i), "r" (0));
+}
+
+void local_flush_cache_range(struct mm_struct *mm, unsigned long start,
+			    unsigned long end)
+{
+	unsigned long i;
+	for ( i = start ; i <= end; i += 32 )
+		asm volatile("dcbf %0,%1\n\ticbi %0,%1\n\t" :: "r" (i), "r" (0));
+}
+#endif
 

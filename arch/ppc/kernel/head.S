@@ -87,7 +87,7 @@ LG_CACHE_LINE_SIZE = 5
 	bdnz	0b
 
 #define LOAD_BAT(n, offset, reg, RA, RB) \
-	lwz	RA,offset+0(reg);	\
+	lwz	RA,offset+0(reg); \
 	lwz	RB,offset+4(reg);	\
 	mtspr	IBAT##n##U,RA;	\
 	mtspr	IBAT##n##L,RB;	\
@@ -859,6 +859,16 @@ Hash_msk = (((1 << Hash_bits) - 1) * 64)
 
 	.globl	hash_page
 hash_page:
+#ifdef __SMP__
+	lis	r6,hash_table_lock@h
+	ori	r6,r6,hash_table_lock@l
+	tophys(r6,r6,r2)
+1011:	lwarx	r0,0,r6
+	stwcx.	r6,0,r6
+	bne-	1011b
+	cmpi	0,r0,0
+	bne	1011b
+#endif /* __SMP__ */	
 	/* Get PTE (linux-style) and check access */
 	lwz	r5,PG_TABLES(r5)		
 	tophys(r5,r5,r2)		/* convert to phys addr */
@@ -1017,6 +1027,13 @@ found_slot:
 	mtcrf	0xff,r3
 	mtlr	r4
 	mtctr	r5
+#ifdef __SMP__
+	lis	r5,hash_table_lock@h
+	ori	r5,r5,hash_table_lock@l
+	tophys(r5,r5,r6)
+	li	r6,0
+	stw	r6,0(r5)
+#endif /* __SMP__ */	
 	REST_GPR(0, r21)
 	REST_2GPRS(1, r21)
 	REST_4GPRS(3, r21)
@@ -1029,7 +1046,14 @@ found_slot:
 	SYNC
 	rfi
 	
-hash_page_out:	
+hash_page_out:
+#ifdef __SMP__
+	lis	r5,hash_table_lock@h
+	ori	r5,r5,hash_table_lock@l
+	tophys(r5,r5,r6)
+	li	r6,0
+	stw	r6,0(r5)
+#endif /* __SMP__ */	
 	blr
 next_slot:
 	.long	0
@@ -1469,6 +1493,8 @@ _GLOBAL(_switch)
 /*
  * Trap exit.
  */
+	.globl	ret_from_syscall
+ret_from_syscall:	
 	.globl	int_return
 int_return:
 0:	mfmsr	r30		/* Disable interrupts */
@@ -1673,7 +1699,16 @@ _GLOBAL(flush_hash_segments)
 	lis	r9,PVR_603_LIKE@h
 	rlwnm.	r0,r9,r0,0,0
 	bne	99f
-#endif /* NO_RELOAD_HTAB */		
+#endif /* NO_RELOAD_HTAB */
+#ifdef __SMP__
+	lis	r6,hash_table_lock@h
+	ori	r6,r6,hash_table_lock@l
+1011:	lwarx	r0,0,r6
+	stwcx.	r6,0,r6
+	bne-	1011b
+	cmpi	0,r0,0
+	bne	1011b
+#endif /* __SMP__ */	
 	rlwinm	r3,r3,7,1,24		/* put VSID lower limit in position */
 	oris	r3,r3,0x8000		/* set V bit */
 	rlwinm	r4,r4,7,1,24		/* put VSID upper limit in position */
@@ -1695,6 +1730,12 @@ _GLOBAL(flush_hash_segments)
 	stw	r0,0(r5)		/* invalidate entry */
 2:	bdnz	1b			/* continue with loop */
 	sync
+#ifdef __SMP__
+	lis	r5,hash_table_lock@h
+	ori	r5,r5,hash_table_lock@l
+	li	r6,0
+	stw	r6,0(r5)
+#endif /* __SMP__ */	
 99:	tlbia
 	isync
 	blr
@@ -1712,6 +1753,15 @@ _GLOBAL(flush_hash_page)
 	rlwnm.	r0,r9,r0,0,0
 	bne	99f
 #endif /* NO_RELOAD_HTAB */		
+#ifdef __SMP__
+	lis	r6,hash_table_lock@h
+	ori	r6,r6,hash_table_lock@l
+1011:	lwarx	r0,0,r6
+	stwcx.	r6,0,r6
+	bne-	1011b
+	cmpi	0,r0,0
+	bne	1011b
+#endif /* __SMP__ */	
 	rlwinm	r3,r3,11,1,20		/* put context into vsid */
 	rlwimi	r3,r4,11,21,24		/* put top 4 bits of va into vsid */
 	oris	r3,r3,0x8000		/* set V (valid) bit */
@@ -1744,6 +1794,12 @@ _GLOBAL(flush_hash_page)
 3:	li	r0,0
 	stw	r0,0(r7)		/* invalidate entry */
 4:	sync
+#ifdef __SMP__
+	lis	r5,hash_table_lock@h
+	ori	r5,r5,hash_table_lock@l
+	li	r6,0
+	stw	r6,0(r5)
+#endif /* __SMP__ */	
 99:	tlbie	r4			/* in hw tlb too */
 	isync
 	blr
@@ -1794,13 +1850,23 @@ enter_rtas:
 	mtspr	SRR0,r8
 	mtspr	SRR1,r9
 	rfi			/* return to caller */
+
 	
-#ifdef CONFIG_SMP
+	.globl amhere
+amhere:	.long 0
+	
+#ifdef __SMP__
 /*
  * Secondary processor begins executing here.
  */
 	.globl	secondary_entry
 secondary_entry:
+	lis	r0,amhere@h
+	ori	r0,r0,amhere@l
+	addis	r0,r0,-KERNELBASE@h
+	stw	r0,0(r0)
+	sync
+	isync	
 	/* just like __start() with a few changes -- Cort */
 	mfspr	r9,PVR
 	rlwinm	r9,r9,16,16,31		/* r9 = 1 for 601, 4 for 604 */
@@ -1958,7 +2024,7 @@ secondary_entry:
 	rfi			/* enable MMU and jump to start_kernel */
 /* should never return */
 	.long 0
-#endif /* CONFIG_SMP */	
+#endif /* __SMP__ */
 	
 /*
  * We put a few things here that have to be page-aligned.
