@@ -52,18 +52,18 @@ sparc_display_systype(unsigned char machtyp)
 	for(i = 0; i<NUM_SUN_MACHINES; i++) {
 		if(Sun_Machines[i].id_machtype == machtyp) {
 			if(machtyp!=(SM_SUN4M_OBP | 0x0)) {
-				printk("TYPE: %s\n", Sun_Machines[i].name);
+				prom_printf("TYPE: %s\n", Sun_Machines[i].name);
 				break;
 			} else {
 				prom_getproperty(prom_root_node, "banner-name",
 						 system_name, sizeof(system_name));
-				printk("TYPE: %s\n", system_name);
+				prom_printf("TYPE: %s\n", system_name);
 				break;
 			}
 		}
 	}
 	if(i == NUM_SUN_MACHINES)
-		printk("Uh oh, IDPROM had bogus id_machtype value <%x>\n", machtyp);
+		prom_printf("Uh oh, IDPROM had bogus id_machtype value <%x>\n", machtyp);
 	return;
 }
 
@@ -76,9 +76,9 @@ get_idprom(void)
 
 	sparc_display_systype(idprom->id_machtype);
 
-	printk("Ethernet address: %x:%x:%x:%x:%x:%x\n",
-	       idprom->id_eaddr[0], idprom->id_eaddr[1], idprom->id_eaddr[2],
-	       idprom->id_eaddr[3], idprom->id_eaddr[4], idprom->id_eaddr[5]);
+	prom_printf("Ethernet address: %x:%x:%x:%x:%x:%x\n",
+		    idprom->id_eaddr[0], idprom->id_eaddr[1], idprom->id_eaddr[2],
+		    idprom->id_eaddr[3], idprom->id_eaddr[4], idprom->id_eaddr[5]);
 
 	return;
 }
@@ -108,7 +108,7 @@ find_vac_size(void)
 		case (SM_SUN4C | SM_4C_IPX):     /* SparcStation IPX */
 			return 65536;
 		default:
-			printk("find_vac_size: Can't determine size of VAC, bailing out...\n");
+			prom_printf("find_vac_size: Can't determine size of VAC, bailing out...\n");
 			halt();
 			break;
 		};
@@ -139,7 +139,7 @@ find_vac_linesize(void)
 		case (SM_SUN4C | SM_4C_IPX):     /* SparcStation IPX */
 			return 32;
 		default:
-			printk("find_vac_linesize: Can't determine VAC linesize, bailing out...\n");
+			prom_printf("find_vac_linesize: Can't determine VAC linesize, bailing out...\n");
 			halt();
 			break;
 		};
