@@ -221,11 +221,11 @@ struct aty_cmap_regs {
 typedef struct aty_regvals {
     u32 offset[3];		/* first pixel address */
 
-    u32 crtc_h_sync_strt_wid[3];	/* depth dependant */
+    u32 crtc_h_sync_strt_wid[3];	/* depth dependent */
     u32 crtc_gen_cntl[3];
     u32 mem_cntl[3];
 
-    u32 crtc_h_tot_disp;	/* mode dependant */
+    u32 crtc_h_tot_disp;	/* mode dependent */
     u32 crtc_v_tot_disp;
     u32 crtc_v_sync_strt_wid;
     u32 crtc_off_pitch;

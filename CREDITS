@@ -476,7 +476,7 @@ S: Italy
 
 N: Rik Faith
 E: faith@cs.unc.edu
-E: r.faith@ieee.org
+E: faith@acm.org
 D: Author: Future Domain TMC-16x0 SCSI driver
 D: Debugging: SCSI code; Cyclades serial driver; APM driver
 D: Debugging: XFree86 Mach 32 server, accelerated server code
@@ -1668,7 +1668,7 @@ W: http://www.esi.us.es/~jon
 D: NFS mmap()
 D: XF86_S3
 D: Kernel modules
-D: Parts of varios other programs (xfig, open, ...)
+D: Parts of various other programs (xfig, open, ...)
 S: C/ Federico Garcia Lorca 1 10-A
 S: Sevilla 41005
 S: Spain

@@ -5,7 +5,7 @@
  *  Copyright (C) 1995, 1996  Ralf Baechle
  *  Copyright (C) 1996  Stoned Elipot
  *
- * $Id: setup.c,v 1.8 1998/05/01 01:34:25 ralf Exp $
+ * $Id: setup.c,v 1.9 1998/05/04 09:17:56 ralf Exp $
  */
 #include <linux/config.h>
 #include <linux/errno.h>
@@ -177,7 +177,7 @@ __initfunc(void setup_arch(char **cmdline_p,
 	atag = bi_TagFind(tag_vram_base);
 	memcpy(&mips_vram_base, TAGVALPTR(atag), atag->size);
 
-	/* Save defaults for configuration dependand routines.  */
+	/* Save defaults for configuration-dependent routines.  */
 	irq_setup = default_irq_setup;
 	fd_cacheflush = default_fd_cacheflush;
 #ifdef CONFIG_BLK_DEV_IDE

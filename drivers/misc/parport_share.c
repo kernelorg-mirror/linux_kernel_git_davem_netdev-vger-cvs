@@ -1,4 +1,4 @@
-/* $Id: parport_share.c,v 1.21 1998/04/24 12:29:48 davem Exp $
+/* $Id: parport_share.c,v 1.22 1998/05/07 20:49:43 davem Exp $
  * Parallel-port resource manager code.
  * 
  * Authors: David Campbell <campbell@tirian.che.curtin.edu.au>
@@ -37,7 +37,6 @@
 #define PARPORT_DEFAULT_TIMESLICE	(HZ/5)
 
 static struct parport *portlist = NULL, *portlist_tail = NULL;
-static int portcount = 0;
 static int requesting_probe = 0;
 
 void (*parport_probe_hook)(struct parport *port) = NULL;
@@ -73,6 +72,7 @@ struct parport *parport_register_port(unsigned long base, int irq, int dma,
 				      struct parport_operations *ops)
 {
 	struct parport *tmp;
+	int portnum;
 
 	/* Check for a previously registered port.
 	   NOTE: we will ignore irq and dma if we find a previously
@@ -88,6 +88,22 @@ struct parport *parport_register_port(unsigned long base, int irq, int dma,
 		return NULL;
 	}
 
+	/* Search for the lowest free parport number. */
+	for (portnum = 0; ; portnum++) {
+		struct parport *itr = portlist;
+		while (itr) {
+			if (itr->number == portnum)
+				/* No good, already used. */
+				break;
+			else
+				itr = itr->next;
+		}
+
+		if (itr == NULL)
+			/* Got to the end of the list. */
+			break;
+	}
+	
 	/* Init our structure */
  	memset(tmp, 0, sizeof(struct parport));
 	tmp->base = base;
@@ -98,7 +114,7 @@ struct parport *parport_register_port(unsigned long base, int irq, int dma,
 	tmp->devices = tmp->cad = NULL;
 	tmp->flags = 0;
 	tmp->ops = ops;
-	tmp->number = portcount;
+	tmp->number = portnum;
 	spin_lock_init (&tmp->lock);
 
 	tmp->name = kmalloc(15, GFP_KERNEL);
@@ -107,7 +123,7 @@ struct parport *parport_register_port(unsigned long base, int irq, int dma,
 		kfree(tmp);
 		return NULL;
 	}
-	sprintf(tmp->name, "parport%d", portcount);
+	sprintf(tmp->name, "parport%d", portnum);
 
 	/* Chain the entry to our list. */
 	if (portlist_tail)
@@ -115,8 +131,6 @@ struct parport *parport_register_port(unsigned long base, int irq, int dma,
 	portlist_tail = tmp;
 	if (!portlist)
 		portlist = tmp;
-
-	portcount++;
 
 	tmp->probe_info.class = PARPORT_CLASS_LEGACY;  /* assume the worst */
 	tmp->waithead = tmp->waittail = NULL;
@@ -202,7 +216,7 @@ struct pardevice *parport_register_device(struct parport *port, const char *name
 	tmp->private = handle;
 	tmp->flags = flags;
 	tmp->irq_func = irq_func;
-	port->ops->save_state(port, tmp->state);
+	port->ops->init_state(tmp->state);
 	tmp->waiting = 0;
 
 	/* Chain this onto the list */

@@ -340,7 +340,7 @@ static int num_ewrk3s = 0, num_eth = 0;
  */
 #define INIT_EWRK3 {\
     outb(EEPROM_INIT, EWRK3_IOPR);\
-    udelay(1000);\
+    mdelay(1);\
 }
 
 

@@ -3,14 +3,14 @@
 # 11 Feb 1998, Michael Elizabeth Chastain, <mailto:mec@shout.net>
 # Rewritten to use lists instead of if statements.
 
-export-objs			:= init.o
+export-objs			:= soundlow.o
 
 list-y				:=
 list-m				:=
 list-n				:=
 list-				:=
 
-obj-y				+= init.o
+obj-$(CONFIG_SOUND_OSS)		+= soundlow.o
 obj-$(CONFIG_ACI_MIXER)		+= aci.o
 obj-$(CONFIG_AEDSP16)		+= aedsp16.o
 obj-$(CONFIG_AWE32_SYNTH)	+= awe_wave.o

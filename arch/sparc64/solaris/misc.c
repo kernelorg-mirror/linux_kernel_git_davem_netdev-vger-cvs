@@ -1,4 +1,4 @@
-/* $Id: misc.c,v 1.10 1998-04-01 05:16:06 davem Exp $
+/* $Id: misc.c,v 1.11 1998-06-10 07:22:13 davem Exp $
  * misc.c: Miscelaneous syscall emulation for Solaris
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -164,7 +164,7 @@ asmlinkage int solaris_utssys(u32 buf, u32 flags, int which, u32 buf2)
 {
 	switch (which) {
 	case 0:	/* old uname */
-		/* Lets cheat */
+		/* Let's cheat */
 		set_utsfield(((struct sol_uname *)A(buf))->sysname, 
 			"SunOS", 1, 0);
 		set_utsfield(((struct sol_uname *)A(buf))->nodename, 

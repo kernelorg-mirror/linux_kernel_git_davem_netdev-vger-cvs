@@ -1,5 +1,5 @@
 /*
- *  $Id: zorro.h,v 1.8 1998-06-07 20:21:06 geert Exp $
+ *  $Id: zorro.h,v 1.9 1998-06-10 07:19:02 davem Exp $
  *
  *  Amiga AutoConfig (Zorro) Bus Definitions
  *
@@ -90,7 +90,7 @@ typedef __u32 zorro_id;
 
     /*
      *  GVP identifies most of its products through the 'extended product code'
-     *  (epc). The epc has to be and'ed with the GVP_PRODMASK before the
+     *  (epc). The epc has to be ANDed with the GVP_PRODMASK before the
      *  identification.
      */
 

@@ -1,4 +1,4 @@
-/* $Id: envctrl.c,v 1.6 1998-05-17 06:35:06 ecd Exp $
+/* $Id: envctrl.c,v 1.7 1998-06-10 07:25:28 davem Exp $
  * envctrl.c: Temperature and Fan monitoring on Machines providing it.
  *
  * Copyright (C) 1998  Eddie C. Dost  (ecd@skynet.be)
@@ -344,7 +344,7 @@ ebus_done:
 	i2c->csr = CONTROL_PIN | CONTROL_ES1;
 	i2c->data = CLK_4_43 | BUS_CLK_90;
 	i2c->csr = CONTROL_PIN | CONTROL_ES0 | CONTROL_ACK;
-	udelay(10000);
+	mdelay(10);
 
 	if (misc_register(&envctrl_dev)) {
 		printk("%s: unable to get misc minor %d\n",

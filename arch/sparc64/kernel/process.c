@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.56 1998-05-24 02:53:49 davem Exp $
+/*  $Id: process.c,v 1.57 1998-06-10 07:22:08 davem Exp $
  *  arch/sparc64/kernel/process.c
  *
  *  Copyright (C) 1995, 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -145,7 +145,7 @@ extern int serial_console;
 void machine_halt(void)
 {
 	sti();
-	udelay(8000);
+	mdelay(8);
 	cli();
 #ifdef CONFIG_SUN_CONSOLE
 	if (!serial_console)
@@ -160,7 +160,7 @@ void machine_restart(char * cmd)
 	char *p;
 	
 	sti();
-	udelay(8000);
+	mdelay(8);
 	cli();
 
 	p = strchr (reboot_command, '\n');

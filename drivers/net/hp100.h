@@ -1,7 +1,7 @@
 /*
  * hp100.h: Hewlett Packard HP10/100VG ANY LAN ethernet driver for Linux.
  *
- * $Id: hp100.h,v 1.51 1997/04/08 14:26:42 floeff Exp floeff $
+ * $Id: hp100.h,v 1.4 1997/05/26 21:09:19 davem Exp $
  *
  * Authors:  Jaroslav Kysela, <perex@pf.jcu.cz>
  *           Siegfried Loeffler <floeff@tunix.mathematik.uni-stuttgart.de>
@@ -529,7 +529,7 @@
  */
 
 #define MAX_RX_PDL              30   /* Card limit = 31 */
-#define MAX_RX_FRAG             2    /* Dont need more... */
+#define MAX_RX_FRAG             2    /* Don't need more... */
 #define MAX_TX_PDL              29
 #define MAX_TX_FRAG             2   /* Limit = 31 */
 

@@ -54,11 +54,11 @@
  *	7) Don't send down any more commands if the host/device is busy.
  */
 
-static const char RCSid[] = "$Header: /vger/u4/cvs/linux/drivers/scsi/scsi_queue.c,v 1.1 1998/01/04 12:53:10 philip Exp $";
+static const char RCSid[] = "$Header: /vger/u4/cvs/linux/drivers/scsi/scsi_queue.c,v 1.2 1998/03/27 06:55:50 davem Exp $";
 
 /*
  * Lock used to prevent more than one process from frobbing the list at the
- * same time.  FIXME(eric) - there should be seperate spinlocks for each host.
+ * same time.  FIXME(eric) - there should be separate spinlocks for each host.
  * This will reduce contention.
  */
 spinlock_t	scsi_mlqueue_lock        = SPIN_LOCK_UNLOCKED;

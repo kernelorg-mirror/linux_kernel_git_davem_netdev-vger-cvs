@@ -139,7 +139,7 @@ hacr_write_slow(u_long	ioaddr,
 {
   hacr_write(ioaddr, hacr);
   /* delay might only be needed sometimes */
-  udelay(1000L);
+  mdelay(1);
 } /* hacr_write_slow */
 
 /*------------------------------------------------------------------*/
@@ -284,7 +284,7 @@ psa_write(u_long	ioaddr,
       count = 0;
       while((count++ < 100) &&
 	    (hasr_read(ioaddr) & HASR_PSA_BUSY))
-	udelay(1000);
+	mdelay(1);
     }
 
   wv_16_on(ioaddr, hacr);
@@ -528,7 +528,7 @@ fee_write(u_long	ioaddr,	/* i/o port of the card */
       mmc_out(ioaddr, mmwoff(0, mmw_fee_ctrl), MMW_FEE_CTRL_WRITE);
 
       /* Wavelan doc says : wait at least 10 ms for EEBUSY = 0 */
-      udelay(10000);
+      mdelay(10);
       fee_wait(ioaddr, 10, 100);
     }
 

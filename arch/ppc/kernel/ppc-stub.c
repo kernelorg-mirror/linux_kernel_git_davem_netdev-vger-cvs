@@ -1,4 +1,4 @@
-/* $Id: ppc-stub.c,v 1.1 1998/04/10 10:18:58 geert Exp $
+/* $Id: ppc-stub.c,v 1.2 1998/04/11 17:29:03 geert Exp $
  * ppc-stub.c:  KGDB support for the Linux kernel.
  *
  * adapted from arch/sparc/kernel/sparc-stub.c for the PowerPC
@@ -604,7 +604,7 @@ handle_exception (struct pt_regs *regs)
 		}
 			break;
 		case 'H':
-			/* dont do anything, yet, just acknowledge */
+			/* don't do anything, yet, just acknowledge */
 			hexToInt(&ptr, &addr);
 			strcpy(remcomOutBuffer,"OK");
 			break;
