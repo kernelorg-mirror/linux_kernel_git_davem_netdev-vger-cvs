@@ -130,6 +130,7 @@ unsigned long paging_init(unsigned long start_mem, unsigned long end_mem)
 	invalid_segment = num_segs;
 
 	memset(swapper_pg_dir, 0, PAGE_SIZE);
+	memset(pg0, 0, PAGE_SIZE);
 	start_mem = free_area_init(start_mem, end_mem);
 
 /* On the sparc we first need to allocate the segmaps for the
@@ -155,50 +156,63 @@ unsigned long paging_init(unsigned long start_mem, unsigned long end_mem)
 	 */
 
 	pg_dir = swapper_pg_dir;
-	for(i=0; i<4096; i++) {
+	for(i=0; i<=767; i++) {
 	  if(i<16) {
+	    /* Identity map at both 0x00000000 and 0xC0000000 */
 	    pgd_val(pg_dir[i]) = _PAGE_TABLE |
 	      ((((unsigned long) (pg0+(64*i))) >> (_PGD_PAGE_SHIFT))&_PGD_PFN_MASK);
+	    pgd_val(pg_dir[i+768]) = _PAGE_TABLE |
+	      ((((unsigned long) (pg0+(64*i))) >> (_PGD_PAGE_SHIFT))&_PGD_PFN_MASK);
 	  } else {
-	    pgd_clear(&pg_dir[i]);
+	    pgd_val(pg_dir[i])=0;
+	    pgd_val(pg_dir[i+768])=0;
 	  }
 	}
 
 	/* First set up swapper_pg_dir for the first 4MB */
 
-	pg_table = (pte_t *) pgd_page(*pgd_offset(0,0));
+	pg_table = (pte_t *) pgd_page(*pgd_offset(&init_task,0));
+
 	for(i=0; i<(4*1024*1024); i+=PAGE_SIZE) {
-	  pte_val(*pg_table++) = get_pte(i);
+	  if(i<((unsigned long) &end) + 524288)
+	    pte_val(*pg_table++) = get_pte(i);
+	  else
+	    pte_clear(pg_table++);
 	}
+
 	address = 0; /* ((unsigned long) &end) + 524288; */
 	curseg = curpte = num_inval = ptpp_ctr = 0;
 	pg_dir = swapper_pg_dir;	
 	while(address < end_mem) {
-	  if (pgd_none(pg_dir[768])) {
-	    pgd_set(pg_dir+768, (pte_t *) start_mem);
+	  if (!pgd_val(pg_dir[768])) {
+	    pgd_set(&pg_dir[768], (pte_t *) start_mem);
 	    start_mem += (PAGE_TABLE_SIZE);
 	  }
 	  pg_table = (pte_t *) pgd_page(pg_dir[768]);
-	  pgd_set(pg_dir+768, pg_table);
-	  pgd_set(pg_dir, pg_table);
+	  pgd_set(&pg_dir[768], pg_table);
+	  pgd_set(&pg_dir[0], pg_table);
 	  for(i = 0; i < PTRS_PER_PTE; i++,pg_table++) {
-	    if(address < end_mem)
-	      *pg_table = mk_pte(address, PAGE_SHARED);
-	    else
+	    if(address >= (4*1024*1024))
 	      pte_clear(pg_table);
+
 	    address += PAGE_SIZE;
 	  }
+	  pg_dir++;
 	}
+
 	ptr_in_current_pgd = start_mem;
 
 	printk("priming mmu TLB...\n");
 	address = 0;
 	while(address < end_mem) {
 	  if(curpte == 0)
-	    put_segmap((address&PGDIR_MASK), curseg);
+	    {
+	      put_segmap((address&PGDIR_MASK), curseg);
+	      put_segmap(((address+0xC0000000)&PGDIR_MASK), curseg);
+	    }
 	  for(i=0; sp_banks[i].num_bytes != 0; i++)
 	    if((address >= sp_banks[i].base_addr) && 
-	       (address <= (sp_banks[i].base_addr + sp_banks[i].num_bytes)))
+	       (address < (sp_banks[i].base_addr + sp_banks[i].num_bytes)))
 	      goto good_address;
 	  /* No physical memory here, so set the virtual segment to
 	   * the invalid one, and put an invalid pte in the static
@@ -208,8 +222,8 @@ unsigned long paging_init(unsigned long start_mem, unsigned long end_mem)
 	  if(curpte > 63) {
 	    if(curpte == num_inval) {
 	      put_segmap((address&PGDIR_MASK), invalid_segment);
-	    } else {
-	      put_segmap((address&PGDIR_MASK), curseg);
+	      put_segmap(((address+0xC0000000)&PGDIR_MASK), invalid_segment);
+  	    } else {
 	      *(phys_seg_map + curseg) = 1;
 	      curseg++;
 	    }
@@ -219,21 +233,33 @@ unsigned long paging_init(unsigned long start_mem, unsigned long end_mem)
 	  continue;
 
 	  good_address:
-	  /* Create pte entry and bzero out that page. */
+	  /* Create pte entry. */
 	  if(address >= (((unsigned long) &end) + 524288)) {
 	    put_pte(address, pte_val(mk_pte(address, PAGE_KERNEL)));
-	    memset((void *) address, 0, PAGE_SIZE);
+	    pg_table = (pte_t *) pgd_page(*pgd_offset(&init_task, address));
+	    pg_table += ((address >> PAGE_SHIFT) & (PTRS_PER_PTE-1));
+	    *pg_table = mk_pte(address, PAGE_KERNEL);
 	  }
 
 	  curpte++;
 	  if(curpte > 63) {
-	    put_segmap((address&PGDIR_MASK), curseg);
 	    curpte = num_inval = 0;
 	    *(phys_seg_map + curseg) = 1;
 	    curseg++;
 	  }
 	  address += PAGE_SIZE;
 	}	  
+
+	/* Now make the rest of the virtual segmaps point to
+	 * the invalid physical segmap.
+	 */
+	printk("Invalidating rest of segmap...");
+	address=PGDIR_ALIGN(address);
+	while(address < (0x10000000)) {
+	  put_segmap((address&PGDIR_MASK), invalid_segment);
+	  address += PGDIR_SIZE;
+	}
+	printk("done\n");
 
 	start_mem = PAGE_ALIGN(start_mem);
 	/* ok, allocate the kernel pages, map them in all contexts
@@ -252,17 +278,11 @@ unsigned long paging_init(unsigned long start_mem, unsigned long end_mem)
 		/* map the kernel virt_addrs */
 		(*(romvec->pv_setctxt))(i, (char *) c, a);
 	      }
-	    c += 0x40000;
+	    c += PMD_SIZE;
 	  }
 
 	/* Ok, since now mapped in all contexts, we can free up
 	 * context zero to be used amongst user processes.
-	 */
-
-	/* free context 0 here TODO */
-
-	/* invalidate all user pages and initialize the pte struct 
-	 * for userland. TODO
 	 */
 
 	/* Make the kernel text unwritable and cacheable, the prom
@@ -280,11 +300,11 @@ unsigned long paging_init(unsigned long start_mem, unsigned long end_mem)
 
 	for(i=0; i<8; i++)
 	  {
-	    b=PAGE_ALIGN(((unsigned long) &empty_zero_page)+PAGE_SIZE);
+	    b=(((unsigned long) &empty_zero_page)+PAGE_SIZE);
 
 	    switch_to_context(i);
 
-	    for(;b<a; b+=4096)
+	    for(;b<a; b+=PAGE_SIZE)
 	      {
 		put_pte(b, (get_pte(b) & mask));
 	      }
