@@ -7,6 +7,10 @@
    Copyright (C) 1994, David S. Miller (davem@caip.rutgers.edu)
 */
 
+#include <asm/sysen.h>
+#include <asm/contregs.h>
+#include <asm/asi.h>
+
 extern unsigned long *trapbase;
 extern char end, etext, edata;
 
@@ -26,13 +30,15 @@ extern __inline__ int enable_vac(void)
 {
   int success=0;
 
-  __asm__ __volatile__("lduba [%1] 2, %0\n\t"
-		       "or    %0, 0x10, %0\n\t"
-		       "stba  %0, [%1] 2\n\t"
+  /* While we're here, turn on DVMA too. */
+
+  __asm__ __volatile__("lduba [%1] %2, %0\n\t"
+		       "or    %0, %3, %0\n\t"
+		       "stba  %0, [%1] %2\n\t"
 		       "or    %%g0, %%g0, %0" :
-		       "=r" (success) :
-		       "r" ((unsigned int) 0x40000000),
-		       "0" (success));
+		       "=&r" (success) :
+		       "r" ((unsigned int) AC_SENABLE),
+		       "i" (ASI_CONTROL), "i" (SENABLE_DVMA | SENABLE_CACHE));
   return success;
 }
 
