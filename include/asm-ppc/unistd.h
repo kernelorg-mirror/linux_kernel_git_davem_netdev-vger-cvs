@@ -188,6 +188,13 @@
 #define __NR_pwrite		180
 #define __NR_chown		181
 #define __NR_getcwd		182
+#define __NR_capget		183
+#define __NR_capset		184
+#define __NR_sigaltstack	185
+#define __NR_sendfile		186
+#define __NR_streams1		187	/* some people actually want it */
+#define __NR_streams2		188	/* some people actually want it */
+
 
 #define __NR(n)	#n
 

@@ -656,4 +656,10 @@ sys_call_table:
 	.long sys_pwrite		/* 180 */
 	.long sys_chown
 	.long sys_getcwd
+	.long sys_capget
+	.long sys_capset
+	.long sys_sigaltstack		/* 185 */
+	.long sys_sendfile
+	.long sys_ni_syscall
+	.long sys_ni_syscall
 	.space (NR_syscalls-183)*4
