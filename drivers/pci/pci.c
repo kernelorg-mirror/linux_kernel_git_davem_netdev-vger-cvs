@@ -1,5 +1,5 @@
 /*
- *	$Id: pci.c,v 1.68 1998/02/25 23:51:51 ecd Exp $
+ *	$Id: pci.c,v 1.69 1998/03/20 07:18:58 mj Exp $
  *
  *	PCI Bus Services
  *
@@ -254,11 +254,14 @@ __initfunc(unsigned int pci_scan_bus(struct pci_bus *bus, unsigned long *mem_sta
 			pcibios_read_config_dword(bus->number, devfn, PCI_PRIMARY_BUS, &buses);
 			if ((buses & 0xFFFFFF) != 0)
 			  {
+			    unsigned int cmax;
+
 			    child->primary = buses & 0xFF;
 			    child->secondary = (buses >> 8) & 0xFF;
 			    child->subordinate = (buses >> 16) & 0xFF;
 			    child->number = child->secondary;
-			    max = pci_scan_bus(child, mem_startp);
+			    cmax = pci_scan_bus(child, mem_startp);
+			    if (cmax > max) max = cmax;
 			  }
 			else
 			  {
