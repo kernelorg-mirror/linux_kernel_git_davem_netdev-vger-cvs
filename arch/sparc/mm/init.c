@@ -42,6 +42,10 @@ unsigned long ptr_in_current_pgd;
 unsigned int phys_seg_map[PSEG_ENTRIES];
 unsigned int phys_seg_life[PSEG_ENTRIES];
 
+/* Context allocation. */
+struct task_struct *ctx_tasks[MAX_CTXS];
+int ctx_tasks_last_frd;
+
 extern int invalid_segment, num_segmaps, num_contexts;
 
 /*
@@ -138,6 +142,7 @@ unsigned long paging_init(unsigned long start_mem, unsigned long end_mem)
 
 	end_of_kern_static = PAGE_ALIGN((((unsigned long) &end) + 524288));
 
+#ifndef CONFIG_SRMMU
 	/* On the sparc we first need to allocate the segmaps for the
 	 * PROM's virtual space, and make those segmaps unusable. We
 	 * map the PROM in ALL contexts therefore the break key and the
@@ -332,6 +337,11 @@ unsigned long paging_init(unsigned long start_mem, unsigned long end_mem)
 
 	invalidate(); /* flush the virtual address cache */
 	switch_to_context(0);
+#endif /* (CONFIG_SRMMU) */
+
+	/* Initialize every ctx_task to NULL which means unallocated. */
+	for(i=0; i<MAX_CTXS; i++) ctx_tasks[i] = NULL;
+	ctx_tasks_last_frd = 0;
 
 	return start_mem;
 }
@@ -395,6 +405,7 @@ void mem_init(unsigned long start_mem, unsigned long end_mem)
 /* Heh, test write protection just like the i386, this is bogus but it is
  * fun to do ;)
  */
+#ifndef CONFIG_SRMMU
 	wp_works_ok = -1;
 	pg0[0] = pte_val(mk_pte(0, PAGE_READONLY));
 	put_pte((unsigned long) 0x0, pg0[0]);
@@ -418,6 +429,8 @@ void mem_init(unsigned long start_mem, unsigned long end_mem)
 	printk("Breaker breaker...Roger roger.... Over and out...\n");
 #endif
 	invalidate();
+#endif /* (CONFIG_SRMMU) */
+
 	return;
 }
 
