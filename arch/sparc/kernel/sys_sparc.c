@@ -1,4 +1,4 @@
-/* $Id: sys_sparc.c,v 1.13 1996-06-25 23:24:47 miguel Exp $
+/* $Id: sys_sparc.c,v 1.14 1996-06-26 22:34:09 ecd Exp $
  * linux/arch/sparc/kernel/sys_sparc.c
  *
  * This file contains various random system calls that
@@ -218,8 +218,8 @@ open_namei(const char * pathname, int flag, int mode,
 {
 	if (!base && (current->personality & (PER_BSD|PER_SVR4))){
 		struct inode *emul_ino;
-		char   *p = pathname;
-		int    emul_path = current->personality & PER_BSD ? BSD_EMUL : SOL_EMUL;
+		const char   *p = pathname;
+		char *emul_path = current->personality & PER_BSD ? BSD_EMUL : SOL_EMUL;
 		int v;
 
 		while (*p == '/')
