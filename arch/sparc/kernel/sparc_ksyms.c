@@ -1,4 +1,4 @@
-/* $Id: sparc_ksyms.c,v 1.28 1996-11-23 18:31:47 davem Exp $
+/* $Id: sparc_ksyms.c,v 1.29 1996-11-25 03:29:00 ecd Exp $
  * arch/sparc/kernel/ksyms.c: Sparc specific ksyms support.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -96,6 +96,7 @@ static struct symbol_table arch_symbol_table = {
 	X(request_fast_irq),
 	X(sparc_alloc_io),
 	X(sparc_free_io),
+	X(mmu_v2p),
 	X(mmu_unlockarea),
 	X(mmu_lockarea),
 	X(mmu_get_scsi_sgl),

@@ -31,7 +31,7 @@ struct linger {
 struct msghdr 
 {
 	void	*	msg_name;	/* Socket name			*/
-	size_t		msg_namelen;	/* Length of name		*/
+	int		msg_namelen;	/* Length of name		*/
 	struct iovec *	msg_iov;	/* Data blocks			*/
 	size_t 		msg_iovlen;	/* Number of blocks		*/
 	void 	*	msg_control;	/* Per protocol magic (eg BSD file descriptor passing) */
@@ -157,6 +157,7 @@ extern __inline__ struct cmsghdr * cmsg_nxthdr(struct msghdr *mhdr,
 #define SOL_NETROM	259
 #define SOL_ROSE	260
 #define SOL_DECNET	261
+#define	SOL_X25		262
 #define SOL_TCP		6
 #define SOL_UDP		17
 

@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: tcp_ipv6.c,v 1.4 1996-11-19 11:28:02 davem Exp $
+ *	$Id: tcp_ipv6.c,v 1.5 1996-11-25 03:31:22 ecd Exp $
  *
  *	Based on: 
  *	linux/net/ipv4/tcp.c
@@ -85,7 +85,7 @@ static __u32 tcp_v6_init_sequence(struct sock *sk, struct sk_buff *skb)
 }
 
 static int tcp_v6_connect(struct sock *sk, struct sockaddr *uaddr, 
-			  size_t addr_len)
+			  int addr_len)
 {
 	struct sockaddr_in6 *usin = (struct sockaddr_in6 *) uaddr;
 	struct ipv6_pinfo *np = &sk->net_pinfo.af_inet6;
