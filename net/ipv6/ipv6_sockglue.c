@@ -7,7 +7,7 @@
  *
  *	Based on linux/net/ipv4/ip_sockglue.c
  *
- *	$Id: ipv6_sockglue.c,v 1.3 1996-11-19 11:27:57 davem Exp $
+ *	$Id: ipv6_sockglue.c,v 1.4 1996-12-12 19:22:14 davem Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -113,12 +113,13 @@ int ipv6_setsockopt(struct sock *sk, int level, int optname, char *optval,
 				
 				sk->prot = &tcp_prot;
 				tp->af_specific = &ipv4_specific;
+				sk->socket->ops = &inet_stream_ops;
 			}
 			else
 			{
 				sk->prot = &udp_prot;
+				sk->socket->ops = &inet_dgram_ops;
 			}
-			sk->socket->ops = &inet_proto_ops;
 			retv = 0;
 		}
 		else

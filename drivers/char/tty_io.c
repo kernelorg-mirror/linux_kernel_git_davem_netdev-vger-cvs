@@ -721,7 +721,7 @@ void stop_tty(struct tty_struct *tty)
 
 void start_tty(struct tty_struct *tty)
 {
-	if (!tty->stopped)
+	if (!tty->stopped || tty->flow_stopped)
 		return;
 	tty->stopped = 0;
 	if (tty->link && tty->link->packet) {
@@ -1940,6 +1940,9 @@ int tty_init(void)
 	
 #if !CONFIG_NO_KEYBOARD
 	kbd_init();
+#endif
+#ifdef CONFIG_ESPSERIAL  /* init ESP before rs, so rs doesn't see the port */
+	esp_init();
 #endif
 #ifdef CONFIG_SERIAL
 	rs_init();

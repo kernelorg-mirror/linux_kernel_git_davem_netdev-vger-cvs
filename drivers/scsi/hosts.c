@@ -81,6 +81,10 @@
 #include "BusLogic.h"
 #endif
 
+#ifdef CONFIG_SCSI_IBMMCA
+#include "ibmmca.h"
+#endif
+
 #ifdef CONFIG_SCSI_EATA_DMA
 #include "eata_dma.h"
 #endif
@@ -169,13 +173,17 @@
 #include "qlogicpti.h"
 #endif
 
+#ifdef CONFIG_BLK_DEV_IDESCSI
+#include "ide-scsi.h"
+#endif
+
 #ifdef CONFIG_SCSI_DEBUG
 #include "scsi_debug.h"
 #endif
 
 
 /*
-static const char RCSid[] = "$Header: /vger/u4/cvs/linux/drivers/scsi/hosts.c,v 1.18 1996/11/05 23:21:58 davem Exp $";
+static const char RCSid[] = "$Header: /vger/u4/cvs/linux/drivers/scsi/hosts.c,v 1.19 1996/11/22 23:37:45 davem Exp $";
 */
 
 /*
@@ -286,6 +294,9 @@ static Scsi_Host_Template builtin_scsi_hosts[] =
 #ifdef CONFIG_SCSI_NCR53C8XX
     NCR53C8XX,
 #endif
+#ifdef CONFIG_SCSI_IBMMCA
+    IBMMCA,
+#endif
 #ifdef CONFIG_SCSI_EATA_DMA
     EATA_DMA,
 #endif
@@ -309,6 +320,9 @@ static Scsi_Host_Template builtin_scsi_hosts[] =
 #endif
 #ifdef CONFIG_SCSI_QLOGICPTI
     QLOGICPTI,
+#endif
+#ifdef CONFIG_BLK_DEV_IDESCSI
+    IDESCSI,
 #endif
 #ifdef CONFIG_SCSI_DEBUG
     SCSI_DEBUG,
