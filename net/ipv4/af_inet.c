@@ -5,7 +5,7 @@
  *
  *		PF_INET protocol family socket handler.
  *
- * Version:	$Id: af_inet.c,v 1.122 2000-11-10 00:21:51 davem Exp $
+ * Version:	$Id: af_inet.c,v 1.123 2000-11-10 01:42:43 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -543,27 +543,24 @@ static long inet_wait_for_connect(struct sock *sk, long timeo)
 {
 	DECLARE_WAITQUEUE(wait, current);
 
+	__set_current_state(TASK_INTERRUPTIBLE);
+	add_wait_queue(sk->sleep, &wait);
+
 	/* Basic assumption: if someone sets sk->err, he _must_
 	 * change state of the socket from TCP_SYN_*.
 	 * Connect() does not allow to get error notifications
 	 * without closing the socket.
 	 */
 	while ((1<<sk->state)&(TCPF_SYN_SENT|TCPF_SYN_RECV)) {
-		set_current_state(TASK_INTERRUPTIBLE);
-		add_wait_queue(sk->sleep, &wait);
-
 		release_sock(sk);
-
-		if ((1<<sk->state)&(TCPF_SYN_SENT|TCPF_SYN_RECV))
-			timeo = schedule_timeout(timeo);
-
-		__set_current_state(TASK_RUNNING);
-		remove_wait_queue(sk->sleep, &wait);
-
+		timeo = schedule_timeout(timeo);
 		lock_sock(sk);
 		if (signal_pending(current) || !timeo)
 			break;
+		set_current_state(TASK_INTERRUPTIBLE);
 	}
+	__set_current_state(TASK_RUNNING);
+	remove_wait_queue(sk->sleep, &wait);
 	return timeo;
 }
 

@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp.c,v 1.177 2000-11-10 00:21:51 davem Exp $
+ * Version:	$Id: tcp.c,v 1.178 2000-11-10 01:42:43 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -826,12 +826,10 @@ static int wait_for_tcp_connect(struct sock * sk, int flags, long *timeo_p)
 
 		release_sock(sk);
 		*timeo_p = schedule_timeout(*timeo_p);
+		lock_sock(sk);
 
 		__set_task_state(tsk, TASK_RUNNING);
 		remove_wait_queue(sk->sleep, &wait);
-
-		lock_sock(sk);
-
 		sk->tp_pinfo.af_tcp.write_pending--;
 	}
 	return 0;
@@ -856,31 +854,24 @@ static long wait_for_tcp_memory(struct sock * sk, long timeo)
 
 	clear_bit(SOCK_ASYNC_NOSPACE, &sk->socket->flags);
 
+	add_wait_queue(sk->sleep, &wait);
 	for (;;) {
 		set_bit(SOCK_NOSPACE, &sk->socket->flags);
 
-		add_wait_queue(sk->sleep, &wait);
 		set_current_state(TASK_INTERRUPTIBLE);
 
-		if (signal_pending(current) ||
-		    (tcp_memory_free(sk) && !vm_wait) ||
-		    (sk->shutdown & SEND_SHUTDOWN) ||
-		    sk->err) {
-			current->state = TASK_RUNNING;
-			remove_wait_queue(sk->sleep, &wait);
+		if (signal_pending(current))
 			break;
-		}
-
+		if (tcp_memory_free(sk) && !vm_wait)
+			break;
+		if (sk->shutdown & SEND_SHUTDOWN)
+			break;
+		if (sk->err)
+			break;
 		release_sock(sk);
-
 		if (!tcp_memory_free(sk) || vm_wait)
 			current_timeo = schedule_timeout(current_timeo);
-
-		current->state = TASK_RUNNING;
-		remove_wait_queue(sk->sleep, &wait);
-
 		lock_sock(sk);
-
 		if (vm_wait) {
 			if (timeo != MAX_SCHEDULE_TIMEOUT &&
 			    (timeo -= vm_wait-current_timeo) < 0)
@@ -890,6 +881,8 @@ static long wait_for_tcp_memory(struct sock * sk, long timeo)
 			timeo = current_timeo;
 		}
 	}
+	current->state = TASK_RUNNING;
+	remove_wait_queue(sk->sleep, &wait);
 	return timeo;
 }
 
@@ -1273,6 +1266,7 @@ static long tcp_data_wait(struct sock *sk, long timeo)
 	DECLARE_WAITQUEUE(wait, current);
 
 	add_wait_queue(sk->sleep, &wait);
+
 	__set_current_state(TASK_INTERRUPTIBLE);
 
 	set_bit(SOCK_ASYNC_WAITDATA, &sk->socket->flags);
@@ -1281,12 +1275,11 @@ static long tcp_data_wait(struct sock *sk, long timeo)
 	if (skb_queue_empty(&sk->receive_queue))
 		timeo = schedule_timeout(timeo);
 
-	remove_wait_queue(sk->sleep, &wait);
-	__set_current_state(TASK_RUNNING);
-
 	lock_sock(sk);
 	clear_bit(SOCK_ASYNC_WAITDATA, &sk->socket->flags);
 
+	remove_wait_queue(sk->sleep, &wait);
+	__set_current_state(TASK_RUNNING);
 	return timeo;
 }
 
@@ -1833,23 +1826,19 @@ void tcp_close(struct sock *sk, long timeout)
 		struct task_struct *tsk = current;
 		DECLARE_WAITQUEUE(wait, current);
 
+		add_wait_queue(sk->sleep, &wait);
+
 		do {
-			add_wait_queue(sk->sleep, &wait);
 			set_current_state(TASK_INTERRUPTIBLE);
-			if (!closing(sk)) {
-				tsk->state = TASK_RUNNING;
-				remove_wait_queue(sk->sleep, &wait);
+			if (!closing(sk))
 				break;
-			}
 			release_sock(sk);
-
 			timeout = schedule_timeout(timeout);
-
-			tsk->state = TASK_RUNNING;
-			remove_wait_queue(sk->sleep, &wait);
-
 			lock_sock(sk);
 		} while (!signal_pending(tsk) && timeout);
+
+		tsk->state = TASK_RUNNING;
+		remove_wait_queue(sk->sleep, &wait);
 	}
 
 adjudge_to_death:
@@ -2020,17 +2009,12 @@ static int wait_for_connect(struct sock * sk, long timeo)
 	 * our exclusiveness temporarily when we get woken up without
 	 * having to remove and re-insert us on the wait queue.
 	 */
+	add_wait_queue_exclusive(sk->sleep, &wait);
 	for (;;) {
-		add_wait_queue_exclusive(sk->sleep, &wait);
 		current->state = TASK_EXCLUSIVE | TASK_INTERRUPTIBLE;
-
 		release_sock(sk);
 		if (sk->tp_pinfo.af_tcp.accept_queue == NULL)
 			timeo = schedule_timeout(timeo);
-
-		current->state = TASK_RUNNING;
-		remove_wait_queue(sk->sleep, &wait);
-
 		lock_sock(sk);
 		err = 0;
 		if (sk->tp_pinfo.af_tcp.accept_queue)
@@ -2045,6 +2029,8 @@ static int wait_for_connect(struct sock * sk, long timeo)
 		if (!timeo)
 			break;
 	}
+	current->state = TASK_RUNNING;
+	remove_wait_queue(sk->sleep, &wait);
 	return err;
 }
 
