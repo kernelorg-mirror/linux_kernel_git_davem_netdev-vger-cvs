@@ -8,12 +8,6 @@
 extern struct task_struct *current_set[NR_CPUS];
 
 /* Sparc rules... */
-
-#ifndef __GENKSYMS__
 register struct task_struct *current asm("g6");
-#else
-/* But modutils does not */
-register struct task_struct *current;
-#endif
 
 #endif /* !(_SPARC_CURRENT_H) */
