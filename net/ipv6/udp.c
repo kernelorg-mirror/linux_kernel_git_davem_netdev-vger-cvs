@@ -7,7 +7,7 @@
  *
  *	Based on linux/ipv4/udp.c
  *
- *	$Id: udp.c,v 1.61 2001-01-01 02:38:31 davem Exp $
+ *	$Id: udp.c,v 1.62 2001-03-06 21:15:11 davem Exp $
  *
  *	Fixes:
  *	Hideaki YOSHIFUJI	:	sin6_scope_id support
@@ -397,7 +397,7 @@ int udpv6_recvmsg(struct sock *sk, struct msghdr *msg, int len,
 					      copied);
 	} else {
 		err = skb_copy_and_csum_datagram_iovec(skb, sizeof(struct udphdr), msg->msg_iov);
-		if (err)
+		if (err == -EINVAL)
 			goto csum_copy_err;
 	}
 	if (err)
