@@ -318,8 +318,9 @@ map_aty_display(struct device_node *dp)
 
 	if (dp->next != 0)
 	printk("Warning: only using first ATI card detected\n");
-	if (dp->n_addrs != 1)
-	panic("expecting 1 addresses for ATY (got %d)", dp->n_addrs);
+	if (dp->n_addrs != 1 && dp->n_addrs != 3)
+	printk("Warning: expecting 1 or 3 addresses for ATY (got %d)",
+	       dp->n_addrs);
 
 	ati_regbase = (int) ioremap((0x7ffc00 + dp->addrs[0].address), 0x1000);
 	aty_cmap_regs = (struct aty_cmap_regs *) (ati_regbase + 0xC0);
