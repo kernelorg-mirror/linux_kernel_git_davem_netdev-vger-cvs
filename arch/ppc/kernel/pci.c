@@ -16,11 +16,16 @@
 #include <asm/io.h>
 #include <asm/prom.h>
 #include <asm/pci-bridge.h>
+#include <asm/residual.h>
+#include <asm/byteorder.h>
 #include <asm/irq.h>
 
 unsigned long isa_io_base;
 unsigned long isa_mem_base;
 unsigned long pci_dram_offset;
+
+unsigned int * pci_config_address;
+unsigned char * pci_config_data;
 
 /*
  * It would be nice if we could create a include/asm/pci.h and have just
@@ -154,58 +159,63 @@ __initfunc(void pcibios_init(void))
 __initfunc(void
 	   setup_pci_ptrs(void))
 {
-#ifndef CONFIG_MBX
+#define set_config_access_method(name) \
+	ptr_pcibios_read_config_byte = name##_pcibios_read_config_byte; \
+	ptr_pcibios_read_config_word = name##_pcibios_read_config_word; \
+	ptr_pcibios_read_config_dword = name##_pcibios_read_config_dword; \
+	ptr_pcibios_write_config_byte = name##_pcibios_write_config_byte; \
+	ptr_pcibios_write_config_word = name##_pcibios_write_config_word; \
+	ptr_pcibios_write_config_dword = name##_pcibios_write_config_dword
+
+	PPC_DEVICE *hostbridge;
+#ifndef CONFIG_MBX  
 	switch (_machine) {
 	case _MACH_prep:
-		ptr_pcibios_read_config_byte = prep_pcibios_read_config_byte;
-		ptr_pcibios_read_config_word = prep_pcibios_read_config_word;
-		ptr_pcibios_read_config_dword = prep_pcibios_read_config_dword;
-		ptr_pcibios_write_config_byte = prep_pcibios_write_config_byte;
-		ptr_pcibios_write_config_word = prep_pcibios_write_config_word;
-		ptr_pcibios_write_config_dword = prep_pcibios_write_config_dword;
+	  	hostbridge=residual_find_device(PROCESSORDEVICE, NULL,
+						BridgeController, PCIBridge,
+						-1, 0);
+		if (hostbridge && 
+		    hostbridge->DeviceId.Interface == PCIBridgeIndirect) {
+			PnP_TAG_PACKET * pkt;	
+			set_config_access_method(raven);
+			pkt=PnP_find_large_vendor_packet(
+			       res->DevicePnPHeap+hostbridge->AllocatedOffset, 
+			       3, 0);
+			if(pkt) { 
+#define p pkt->L4_Pack.L4_Data.L4_PPCPack
+				pci_config_address= (unsigned *)
+				  ld_le32((unsigned *) p.PPCData);
+				pci_config_data= (unsigned char *)
+				  ld_le32((unsigned *) (p.PPCData+8));
+			} else {/* default values */
+				pci_config_address= (unsigned *) 0x80000cf8;
+				pci_config_data= (unsigned char *) 0x80000cfc; 
+			}  
+		} else {
+			set_config_access_method(prep);
+		}
 		break;
 	case _MACH_Pmac:
-		ptr_pcibios_read_config_byte = pmac_pcibios_read_config_byte;
-		ptr_pcibios_read_config_word = pmac_pcibios_read_config_word;
-		ptr_pcibios_read_config_dword = pmac_pcibios_read_config_dword;
-		ptr_pcibios_write_config_byte = pmac_pcibios_write_config_byte;
-		ptr_pcibios_write_config_word = pmac_pcibios_write_config_word;
-		ptr_pcibios_write_config_dword = pmac_pcibios_write_config_dword;
+		set_config_access_method(pmac);
 		break;
 	case _MACH_chrp:
 		if ( !strncmp("MOT",
 			      get_property(find_path_device("/"), "model", NULL),3) )
 		{
-			isa_io_base = 0xfe000000;
-			ptr_pcibios_read_config_byte = raven_pcibios_read_config_byte;
-			ptr_pcibios_read_config_word = raven_pcibios_read_config_word;
-			ptr_pcibios_read_config_dword = raven_pcibios_read_config_dword;
-			ptr_pcibios_write_config_byte = raven_pcibios_write_config_byte;
-			ptr_pcibios_write_config_word = raven_pcibios_write_config_word;
-			ptr_pcibios_write_config_dword = raven_pcibios_write_config_dword;
+			set_config_access_method(raven);
 		}
 		else
 		{
-			isa_io_base = 0xf7000000;
-			ptr_pcibios_read_config_byte = gg_pcibios_read_config_byte;
-			ptr_pcibios_read_config_word = gg_pcibios_read_config_word;
-			ptr_pcibios_read_config_dword = gg_pcibios_read_config_dword;
-			ptr_pcibios_write_config_byte = gg_pcibios_write_config_byte;
-			ptr_pcibios_write_config_word = gg_pcibios_write_config_word;
-			ptr_pcibios_write_config_dword = gg_pcibios_write_config_dword;
+			set_config_access_method(gg);
 		}
 		break;
 	default:
 		printk("setup_pci_ptrs(): unknown machine type!\n");
 	}
-#else  /* CONFIG_MBX */	
-	ptr_pcibios_read_config_byte = mbx_pcibios_read_config_byte;
-	ptr_pcibios_read_config_word = mbx_pcibios_read_config_word;
-	ptr_pcibios_read_config_dword = mbx_pcibios_read_config_dword;
-	ptr_pcibios_write_config_byte = mbx_pcibios_write_config_byte;
-	ptr_pcibios_write_config_word = mbx_pcibios_write_config_word;
-	ptr_pcibios_write_config_dword = mbx_pcibios_write_config_dword;
+#else  /* CONFIG_MBX */
+	set_config_access_method(mbx);
 #endif /* CONFIG_MBX */	
+#undef set_config_access_method
 }
 
 __initfunc(void pcibios_fixup(void))
