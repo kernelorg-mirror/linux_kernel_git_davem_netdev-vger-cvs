@@ -31,6 +31,7 @@ unsigned long trap_log_ent[4] = { 0, 0, 0, 0, };
 extern void calibrate_delay(void);
 
 volatile unsigned long stuck_pc = 0;
+volatile int smp_processors_ready = 0;
 
 int smp_found_config = 0;
 unsigned long cpu_present_map = 0;
@@ -76,7 +77,7 @@ volatile unsigned long smp_idle_map=0;
 #endif
 
 volatile unsigned long smp_proc_in_lock[NR_CPUS] = {0,};
-volatile unsigned long smp_process_available=0;
+volatile int smp_process_available=0;
 
 /*#define SMP_DEBUG*/
 
@@ -283,6 +284,7 @@ void smp_boot_cpus(void)
 		smp_activated = 1;
 		smp_num_cpus = cpucount + 1;
 	}
+	smp_processors_ready = 1;
 }
 
 static inline void send_ipi(unsigned long target_map, int irq)
@@ -310,13 +312,14 @@ static inline void send_ipi(unsigned long target_map, int irq)
  * performance.
  */
 
+static volatile int message_cpu = NO_PROC_ID;
+
 void smp_message_pass(int target, int msg, unsigned long data, int wait)
 {
 	unsigned long target_map;
 	int p = smp_processor_id();
 	int irq = 15;
 	int i;
-	static volatile int message_cpu = NO_PROC_ID;
 
 	/* Before processors have been placed into their initial
 	 * patterns do not send messages.
@@ -389,6 +392,11 @@ void smp_message_pass(int target, int msg, unsigned long data, int wait)
 			while(smp_invalidate_needed[i])
 				barrier();
 		break;
+	case 3:
+		/* For cross calls we hold message_cpu and smp_cpu_in_msg[]
+		 * until all processors disperse.  Else we have _big_ problems.
+		 */
+		return;
 	}
 	smp_cpu_in_msg[p]--;
 	message_cpu = NO_PROC_ID;
@@ -411,6 +419,8 @@ struct smp_funcall {
 
 #define CCALL_TIMEOUT   5000000 /* enough for initial testing */
 
+/* #define DEBUG_CCALL */
+
 /* Some nice day when we really thread the kernel I'd like to synchronize
  * this with either a broadcast conditional variable, a resource adaptive
  * generic mutex, or a convoy semaphore scheme of some sort.  No reason
@@ -421,9 +431,14 @@ void smp_cross_call(smpfunc_t func, unsigned long arg1, unsigned long arg2,
 		    unsigned long arg3, unsigned long arg4, unsigned long arg5)
 {
 	unsigned long me = smp_processor_id();
+	unsigned long flags;
 	int i, timeout;
 
+#ifdef DEBUG_CCALL
+	printk("xc%d<", me);
+#endif
 	if(smp_processors_ready) {
+		save_flags(flags); cli();
 		if(me != active_kernel_processor)
 			goto cross_call_not_master;
 
@@ -444,7 +459,7 @@ void smp_cross_call(smpfunc_t func, unsigned long arg1, unsigned long arg2,
 		ccall_info.processors_out[me] = 1;
 
 		/* Fire it off. */
-		smp_message_pass(MSG_ALL_BUT_SELF, MSG_CROSS_CALL, 0, 0);
+		smp_message_pass(MSG_ALL_BUT_SELF, MSG_CROSS_CALL, 0, 3);
 
 		/* For debugging purposes right now we can timeout
 		 * on both callin and callexit.
@@ -456,6 +471,9 @@ void smp_cross_call(smpfunc_t func, unsigned long arg1, unsigned long arg2,
 			if(!ccall_info.processors_in[i])
 				goto procs_time_out;
 		}
+#ifdef DEBUG_CCALL
+		printk("I");
+#endif
 
 		/* Run local copy. */
 		func(arg1, arg2, arg3, arg4, arg5);
@@ -468,10 +486,18 @@ void smp_cross_call(smpfunc_t func, unsigned long arg1, unsigned long arg2,
 			if(!ccall_info.processors_out[i])
 				goto procs_time_out;
 		}
+#ifdef DEBUG_CCALL
+		printk("O>");
+#endif
+		/* See wait case 3 in smp_message_pass()... */
+		smp_cpu_in_msg[me]--;
+		message_cpu = NO_PROC_ID;
+		restore_flags(flags);
 		return; /* made it... */
 
 procs_time_out:
 		printk("smp: Wheee, penguin drops off the bus\n");
+		restore_flags(flags);
 		return; /* why me... why me... */
 	}
 
@@ -482,6 +508,7 @@ procs_time_out:
 cross_call_not_master:
 	printk("Cross call initiated by non master cpu\n");
 	printk("akp=%x me=%08lx\n", active_kernel_processor, me);
+	restore_flags(flags);
 	panic("penguin cross call");
 }
 
@@ -589,11 +616,6 @@ void smp_release(void)
  * "lock-less" IPI's and process those, as a result of such IPI's
  * being non-maskable traps being on is enough to receive them.
  */
-static void park_processor(void)
-{
-	while(!release)
-		barrier();
-}
 
 /* Message call back. */
 void smp_message_irq(void)

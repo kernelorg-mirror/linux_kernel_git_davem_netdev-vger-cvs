@@ -31,7 +31,7 @@
 
 /* All trap entry points _must_ begin with this macro or else you
  * lose.  It makes sure the kernel has a proper window so that
- * c-code can be called.  Some day for SMP we'll grab klock here.
+ * c-code can be called.
  */
 #ifndef SMP_DEBUG
 #define SAVE_ALL \

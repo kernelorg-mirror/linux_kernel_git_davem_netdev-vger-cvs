@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.55 1996-04-18 03:29:05 davem Exp $
+/* $Id: srmmu.c,v 1.56 1996-04-18 12:21:16 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -439,6 +439,8 @@ static inline void alloc_context(struct mm_struct *mm)
 		ctxp = ctxp->next;
 	if(ctxp == &ctx_used)
 		panic("out of mmu contexts");
+	flush_cache_mm(ctxp->ctx_mm);
+	flush_tlb_mm(ctxp->ctx_mm);
 	remove_from_ctx_list(ctxp);
 	add_to_used_ctxlist(ctxp);
 	ctxp->ctx_mm->context = NO_CONTEXT;
@@ -1063,6 +1065,11 @@ static void hypersparc_flush_page_to_ram(unsigned long page)
 /* HyperSparc is IO cache coherent. */
 static void hypersparc_flush_page_for_dma(unsigned long page)
 {
+	volatile unsigned long clear;
+
+	if(srmmu_hwprobe(page))
+		hyper_flush_cache_page(page);
+	clear = srmmu_get_fstatus();
 }
 
 static void hypersparc_flush_cache_page_to_uncache(unsigned long page)
@@ -1073,6 +1080,7 @@ static void hypersparc_flush_cache_page_to_uncache(unsigned long page)
 		hyper_flush_cache_page(page);
 	clear = srmmu_get_fstatus();
 }
+
 static void hypersparc_flush_tlb_all(void)
 {
 	module_stats.invall++;
@@ -1302,7 +1310,7 @@ static char *srmmu_get_scsi_one(char *vaddr, unsigned long len, struct linux_sbu
 		start += PAGE_SIZE;
 	}
 
-	flush_page_for_dma(start);
+	flush_page_for_dma(page);
 	vaddr = (char *) (start | offset);
 	iopte_val(*iopte) = MKIOPTE(srmmu_v2p(page));
 	iommu_invalidate_page(iommu->regs, start);
@@ -1331,7 +1339,7 @@ static void srmmu_get_scsi_sgl(struct mmu_sglist *sg, int sz, struct linux_sbus 
 		}
 		if(start == KADB_DEBUGGER_BEGVM)
 			panic("Wheee, iomapping overflow.");
-		flush_page_for_dma(start);
+		flush_page_for_dma(page);
 		sg[sz].alt_addr = (char *) (start | offset);
 		iopte_val(*iopte) = MKIOPTE(srmmu_v2p(page));
 		iommu_invalidate_page(iommu->regs, start);

@@ -118,21 +118,16 @@ static inline void add_to_runqueue(struct task_struct * p)
 	init_task.prev_run = p;
 #ifdef __SMP__
 	/* this is safe only if called with cli()*/
-	while(set_bit(31,&smp_process_available));
-#if 0	
-	{
-		while(test_bit(31,&smp_process_available))
-		{
-			if(clear_bit(cpu,&smp_invalidate_needed))
-			{
-				local_flush_tlb();
-				set_bit(cpu,&cpu_callin_map[0]);
-			}
-		}
-	}
-#endif	
+#ifndef __sparc__
+	/* Intel version. */
+	while(set_bit(31,&smp_process_available))
+		;
 	smp_process_available++;
 	clear_bit(31,&smp_process_available);
+#else
+	/* Sparc Version. */
+	inc_smp_counter(&smp_process_available);
+#endif
 	if ((0!=p->pid) && smp_threads_ready)
 	{
 		int i;

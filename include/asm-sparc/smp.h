@@ -62,7 +62,7 @@ typedef void (*smpfunc_t)(unsigned long, unsigned long, unsigned long,
 extern void smp_callin(void);
 extern void smp_boot_cpus(void);
 extern void smp_store_cpu_info(int id);
-extern void smp_cross_call(smpfunc_t, func, unsigned long arg1, unsigned long arg2,
+extern void smp_cross_call(smpfunc_t func, unsigned long arg1, unsigned long arg2,
 			   unsigned long arg3, unsigned long arg4, unsigned long arg5);
 extern void smp_capture(void);
 extern void smp_release(void);
@@ -98,7 +98,42 @@ extern __inline int smp_processor_id(void)
 
 
 extern volatile unsigned long smp_proc_in_lock[NR_CPUS]; /* for computing process time */
-extern volatile unsigned long smp_process_available;
+extern volatile int smp_process_available;
+
+extern inline int smp_swap(volatile int *addr, int value)
+{
+	__asm__ __volatile__("swap [%2], %0\n\t" :
+			     "=&r" (value) :
+			     "0" (value), "r" (addr));
+	return value;
+}
+
+extern inline volatile void inc_smp_counter(volatile int *ctr)
+{
+	int tmp = -1;
+
+	while((tmp = smp_swap(ctr, -1)) == -1)
+		;
+	smp_swap(ctr, (tmp + 1));
+}
+
+extern inline volatile void dec_smp_counter(volatile int *ctr)
+{
+	int tmp = -1;
+
+	while((tmp = smp_swap(ctr, -1)) == -1)
+		;
+	smp_swap(ctr, (tmp - 1));
+}
+
+extern inline volatile int read_smp_counter(volatile int *ctr)
+{
+	int value;
+
+	while((value = *ctr) == -1)
+		;
+	return value;
+}
 
 #endif /* !(__ASSEMBLY__) */
 

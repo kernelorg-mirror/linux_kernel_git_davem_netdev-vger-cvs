@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.47 1996-04-08 08:33:47 davem Exp $
+/*  $Id: process.c,v 1.48 1996-04-18 12:21:02 davem Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -75,21 +75,24 @@ asmlinkage int sys_idle(void)
 /* This is being executed in task 0 'user space'. */
 int cpu_idle(void *unused)
 {
+	volatile int *spap = &smp_process_available;
+	volatile int cval;
+
 	while(1) {
-                if(0==(0x7fffffff & smp_process_available)) 
+                if(0==read_smp_counter(spap))
                 	continue;
-                while(0x80000000 & smp_process_available)
-			barrier();
 		cli();
-                while(set_bit(31,&smp_process_available))
-			barrier();
-                if (0==(0x7fffffff & smp_process_available)) {
-                        clear_bit(31,&smp_process_available);
+		/* Acquire exclusive access. */
+		while((cval = smp_swap(spap, -1)) == -1)
+			;
+                if (0==cval) {
+			/* ho hum, release it. */
+			smp_process_available = 0;
 			sti();
                         continue;
                 }
-                smp_process_available--;
-                clear_bit(31,&smp_process_available);
+		/* Something interesting happened, whee... */
+		smp_swap(spap, (cval - 1));
 		sti();
 		idle();
 	}
