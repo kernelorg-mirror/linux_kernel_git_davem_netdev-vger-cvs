@@ -295,7 +295,7 @@ __initfunc(void test_wp_bit(void))
 		panic("This kernel doesn't support CPU's with broken WP. Recompile it for a 386!");
 #endif
 	} else
-		printk("Ok.\n");
+		printk(".\n");
 }
 
 __initfunc(void mem_init(unsigned long start_mem, unsigned long end_mem))

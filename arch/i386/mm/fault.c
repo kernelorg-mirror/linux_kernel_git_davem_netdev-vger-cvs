@@ -186,10 +186,15 @@ bad_area:
  *
  * First we check if it was the bootup rw-test, though..
  */
-	if (wp_works_ok < 0 && address == TASK_SIZE && (error_code & 1)) {
+	if (wp_works_ok < 0 && address == PAGE_OFFSET && (error_code & 1)) {
 		wp_works_ok = 1;
-		pg0[0] = pte_val(mk_pte(TASK_SIZE, PAGE_SHARED));
-		flush_tlb();
+		pg0[0] = pte_val(mk_pte(PAGE_OFFSET, PAGE_KERNEL));
+		local_flush_tlb();
+		/*
+		 * Beware: Black magic here. The printk is needed here to flush
+		 * CPU state on certain buggy processors.
+		 */
+		printk("Ok");
 		goto out;
 	}
 	if (address < PAGE_SIZE)
