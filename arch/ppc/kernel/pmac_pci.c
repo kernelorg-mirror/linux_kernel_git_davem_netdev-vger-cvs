@@ -203,27 +203,6 @@ int pmac_pcibios_read_config_byte(unsigned char bus, unsigned char dev_fn,
 	}
 	udelay(2);
 	*val = in_8(bp->cfg_data + (offset & 3));
-
-	if (offset == PCI_INTERRUPT_LINE) {
-		/*
-		 * Open Firmware often doesn't initialize this
-		 * register properly, so we find the node and see
-		 * if it has an AAPL,interrupts property.
-		 */
-		struct device_node *node;
-		unsigned int *reg;
-
-		for (node = bp->node->child; node != 0; node = node->sibling) {
-			reg = (unsigned int *) get_property(node, "reg", 0);
-			if (reg == 0 || ((reg[0] >> 8) & 0xff) != dev_fn)
-				continue;
-			/* this is the node, see if it has interrupts */
-			if (node->n_intrs > 0)
-				*val = node->intrs[0].line;
-			break;
-		}
-	}
-
 	return PCIBIOS_SUCCESSFUL;
 }
 
@@ -332,4 +311,35 @@ int pmac_pcibios_write_config_dword(unsigned char bus, unsigned char dev_fn,
 	udelay(2);
 	out_le32((volatile unsigned int *)bp->cfg_data, val);
 	return PCIBIOS_SUCCESSFUL;
+}
+
+__initfunc(unsigned long pmac_pcibios_fixup(unsigned long mem_start, unsigned long mem_end))
+{
+	struct pci_dev *dev;
+
+	for(dev=pci_devices; dev; dev=dev->next) {
+		/*
+		 * Open Firmware often doesn't initialize the PCI_INTERRUPT_LINE
+		 * config register properly, so we should find the device node
+		 * and se if it has an AAPL,interrupts property.
+		 */
+		struct bridge_data *bp = bridges[dev->bus->number];
+		struct device_node *node;
+		unsigned int *reg;
+		unsigned char pin;
+
+		if (pci_read_config_byte(dev, PCI_INTERRUPT_PIN, &pin) || !pin)
+			continue;	/* No interrupt generated -> no fixup */
+		for (node = bp->node->child; node != 0; node = node->sibling) {
+			reg = (unsigned int *) get_property(node, "reg", 0);
+			if (reg == 0 || ((reg[0] >> 8) & 0xff) != dev->devfn)
+				continue;
+			/* this is the node, see if it has interrupts */
+			if (node->n_intrs > 0)
+				dev->irq = node->intrs[0].line;
+			break;
+		}
+	}
+
+	return mem_start;
 }

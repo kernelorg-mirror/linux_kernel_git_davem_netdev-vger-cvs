@@ -22,6 +22,10 @@
 
 volatile struct Hydra *Hydra = NULL;
 
+/*
+ * FIXME: Why do we restrict PCI bus to 3 bits? Is it a real hardware limit?
+ *	  If there are many bridges, PCI bus numbers may grow higher. [mj]
+ */
 
 #if 1
 int chrp_pcibios_read_config_byte(unsigned char bus, unsigned char dev_fn,
@@ -32,11 +36,6 @@ int chrp_pcibios_read_config_byte(unsigned char bus, unsigned char dev_fn,
 	return PCIBIOS_DEVICE_NOT_FOUND;
     }
     *val = in_8((unsigned char *)pci_config_addr(bus, dev_fn, offset));
-    if (offset == PCI_INTERRUPT_LINE) {
-	/* PCI interrupts are controlled by the OpenPIC */
-	if (*val)
-	    *val = openpic_to_irq(*val);
-    }
     return PCIBIOS_SUCCESSFUL;
 }
 
@@ -287,4 +286,16 @@ __initfunc(int w83c553f_init(void))
 	}
     }
     return 0;
+}
+
+__initfunc(unsigned long chrp_pcibios_fixup(unsigned long mem_start, unsigned long mem_end))
+{
+	struct pci_dev *dev;
+
+	/* PCI interrupts are controlled by the OpenPIC */
+	for(dev=pci_devices; dev; dev=dev->next)
+		if (dev->irq)
+			dev->irq = openpic_to_irq(dev->irq);
+
+	return mem_start;
 }

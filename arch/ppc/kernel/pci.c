@@ -1,5 +1,5 @@
 /*
- * $Id: pci.c,v 1.20 1998/02/10 05:35:40 paulus Exp $
+ * $Id: pci.c,v 1.21 1998/02/12 10:08:36 mj Exp $
  * Common pmac/prep/chrp pci routines. -- Cort
  */
 
@@ -46,6 +46,7 @@ int (*ptr_pcibios_write_config_word)(unsigned char bus, unsigned char dev_fn,
 				     unsigned char offset, unsigned short val);
 int (*ptr_pcibios_write_config_dword)(unsigned char bus, unsigned char dev_fn,
 				      unsigned char offset, unsigned int val);
+unsigned long (*ptr_pcibios_fixup)(unsinged long mem_start, unsigned long mem_end);
 
 extern int pmac_pcibios_read_config_byte(unsigned char bus, unsigned char dev_fn,
 					 unsigned char offset, unsigned char *val);
@@ -59,6 +60,7 @@ extern int pmac_pcibios_write_config_word(unsigned char bus, unsigned char dev_f
 					  unsigned char offset, unsigned short val);
 extern int pmac_pcibios_write_config_dword(unsigned char bus, unsigned char dev_fn,
 					   unsigned char offset, unsigned int val);
+extern unsigned long pmac_pcibios_fixup(unsinged long mem_start, unsigned long mem_end);
 
 extern int chrp_pcibios_read_config_byte(unsigned char bus, unsigned char dev_fn,
 					 unsigned char offset, unsigned char *val);
@@ -72,6 +74,7 @@ extern int chrp_pcibios_write_config_word(unsigned char bus, unsigned char dev_f
 					  unsigned char offset, unsigned short val);
 extern int chrp_pcibios_write_config_dword(unsigned char bus, unsigned char dev_fn,
 					   unsigned char offset, unsigned int val);
+extern unsigned long chrp_pcibios_fixup(unsinged long mem_start, unsigned long mem_end);
 
 extern int prep_pcibios_read_config_byte(unsigned char bus, unsigned char dev_fn,
 					 unsigned char offset, unsigned char *val);
@@ -85,6 +88,7 @@ extern int prep_pcibios_write_config_word(unsigned char bus, unsigned char dev_f
 					  unsigned char offset, unsigned short val);
 extern int prep_pcibios_write_config_dword(unsigned char bus, unsigned char dev_fn,
 					   unsigned char offset, unsigned int val);
+extern unsigned long prep_pcibios_fixup(unsinged long mem_start, unsigned long mem_end);
 
 int pcibios_read_config_byte(unsigned char bus, unsigned char dev_fn,
 			     unsigned char offset, unsigned char *val)
@@ -139,6 +143,7 @@ __initfunc(void
 		ptr_pcibios_write_config_byte = prep_pcibios_write_config_byte;
 		ptr_pcibios_write_config_word = prep_pcibios_write_config_word;
 		ptr_pcibios_write_config_dword = prep_pcibios_write_config_dword;
+		ptr_pcibios_fixup = prep_pcibios_fixup;
 		break;
 	case _MACH_Pmac:
 		ptr_pcibios_read_config_byte = pmac_pcibios_read_config_byte;
@@ -147,6 +152,7 @@ __initfunc(void
 		ptr_pcibios_write_config_byte = pmac_pcibios_write_config_byte;
 		ptr_pcibios_write_config_word = pmac_pcibios_write_config_word;
 		ptr_pcibios_write_config_dword = pmac_pcibios_write_config_dword;
+		ptr_pcibios_fixup = pmac_pcibios_fixup;
 		break;
 	case _MACH_chrp:
 		ptr_pcibios_read_config_byte = chrp_pcibios_read_config_byte;
@@ -155,6 +161,7 @@ __initfunc(void
 		ptr_pcibios_write_config_byte = chrp_pcibios_write_config_byte;
 		ptr_pcibios_write_config_word = chrp_pcibios_write_config_word;
 		ptr_pcibios_write_config_dword = chrp_pcibios_write_config_dword;
+		ptr_pcibios_fixup = chrp_pcibios_fixup;
 		break;
 	}
 }
@@ -162,7 +169,7 @@ __initfunc(void
 __initfunc(unsigned long
 	   pcibios_fixup(unsigned long mem_start, unsigned long mem_end))
 {
-	return mem_start;
+	return ptr_pcibios_fixup(mem_start, mem_end);
 }
 
 __initfunc(char *pcibios_setup(char *str))
