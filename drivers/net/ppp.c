@@ -7,6 +7,7 @@
  *
  *  Dynamic PPP devices by Jim Freeman <jfree@caldera.com>.
  *  ppp_tty_receive ``noisy-raise-bug'' fixed by Ove Ewerlid <ewerlid@syscon.uu.se>
+ *  Added code for ARM to align IP frames <rmk@arm.uk.linux.org>
  *
  *  ==FILEVERSION 980319==
  *
@@ -1227,6 +1228,9 @@ ppp_doframe (struct ppp *ppp)
 	int	proto;
 	int	new_count;
 	__u8 *new_data;
+#ifdef CONFIG_ARM
+	int	malloced_data;
+#endif
 
 	CHECK_PPP(0);
 	CHECK_BUF_MAGIC(ppp->rbuf);
@@ -1273,6 +1277,16 @@ ppp_doframe (struct ppp *ppp)
 		return 0;
 	}
 	count -= 2;		/* ignore the fcs characters */
+
+#ifdef CONFIG_ARM
+	if ((int)data & 3) {
+		new_data = kmalloc (ppp->mru + 4, GFP_ATOMIC); /* would like to have 'count' here */
+		memcpy (new_data, data, count);
+		data = new_data;
+		malloced_data = 1;
+	} else
+		malloced_data = 0;
+#endif
 /*
  * Obtain the protocol from the frame
  */
@@ -1300,6 +1314,10 @@ ppp_doframe (struct ppp *ppp)
 			default:
 				ppp_doframe_lower (ppp, new_data, new_count);
 				kfree (new_data);
+#ifdef CONFIG_ARM
+				if (malloced_data)
+					kfree (data);
+#endif
 				return 1;
 
 			case DECOMP_ERROR:
@@ -1335,6 +1353,10 @@ ppp_doframe (struct ppp *ppp)
  * Process the uncompressed frame.
  */
 	ppp_doframe_lower (ppp, data, count);
+#ifdef CONFIG_ARM
+	if (malloced_data)
+		kfree (data);
+#endif
 	return 1;
 }
 
