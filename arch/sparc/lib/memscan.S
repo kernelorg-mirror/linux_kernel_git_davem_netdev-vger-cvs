@@ -1,4 +1,4 @@
-/* $Id: memscan.S,v 1.1 1996-09-07 19:02:05 davem Exp $
+/* $Id: memscan.S,v 1.2 1996-09-07 19:55:39 davem Exp $
  * memscan.S: Optimized memscan for the Sparc.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -17,10 +17,13 @@
 C_LABEL(__memscan_zero):
 	/* %o0 = addr, %o1 = size */
 	cmp	%o1, 0
-	be,a	mzero_found_it
-	 add	%o0, 2, %o0
+	bne,a	1f
+	 andcc	%o0, 3, %g0
 
-	andcc	%o0, 3, %g0
+	retl
+	 nop
+
+1:
 	be	mzero_scan_words
 	 sethi	%hi(HI_MAGIC), %g2
 
@@ -35,10 +38,13 @@ mzero_still_not_word_aligned:
 
 1:
 	subcc	%o1, 1, %o1
-	be,a	mzero_found_it
-	 add	%o0, 2, %o0
+	bne,a	1f
+	 andcc	%o0, 3, %g0
 
-	andcc	%o0, 3, %g0
+	retl
+	 nop
+
+1:
 	bne,a	mzero_still_not_word_aligned
 	 ldsb	[%o0], %g3
 
@@ -51,24 +57,29 @@ mzero_next_word:
 	ld	[%o0], %g2
 mzero_next_word_preloaded:
 	sub	%g2, %o2, %g2
+mzero_next_word_preloaded_next:
 	andcc	%g2, %o3, %g0
 	bne	mzero_byte_zero
 	 add	%o0, 4, %o0
 
 mzero_check_out_of_fuel:
 	subcc	%o1, 4, %o1
-	ble,a	mzero_found_it
-	 add	%o0, 2, %o0
-
-	b	mzero_next_word_preloaded
+	bg,a	1f
 	 ld	[%o0], %g2
+
+	retl
+	 nop
+
+1:
+	b	mzero_next_word_preloaded_next
+	 sub	%g2, %o2, %g2
 
 	/* Check every byte. */
 mzero_byte_zero:
 	ldsb	[%o0 - 4], %g2
 	cmp	%g2, 0
 	bne	mzero_byte_one
-	 add	%o0, -4, %g3
+	 sub	%o0, 4, %g3
 
 	retl
 	 mov	%g3, %o0
@@ -84,10 +95,13 @@ mzero_byte_one:
 
 mzero_byte_two_and_three:
 	cmp	%g2, 0
-	be,a	mzero_found_it
-	 sub	%g3, %o1, %o0
+	bne,a	1f
+	 ldsb	[%o0 - 1], %g2
 
-	ldsb	[%o0 - 1], %g2
+	retl
+	 sub	%o0, 2, %o0
+
+1:
 	cmp	%g2, 0
 	bne,a	mzero_next_word_preloaded
 	 ld	[%o0], %g2
