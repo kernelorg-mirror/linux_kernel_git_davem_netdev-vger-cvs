@@ -53,7 +53,7 @@ znetboot : zImage mkprep
 	cp zImage /usr/local/tftpboot/vmlinux
 
 znetboot.initrd : zImage.initrd mkprep
-	cp $(TOPDIR)/zImage.initrd /usr/local/tftpboot/vmlinux
+	cp zImage.initrd /usr/local/tftpboot/vmlinux
 
 zvmlinux: $(OBJECTS) $(SYSTEM) mkprep  find_name vmlinux.gz piggyback
 	$(LD) $(ZLINKFLAGS) -o zvmlinux.tmp $(OBJECTS)
@@ -70,7 +70,7 @@ zImage: zvmlinux mkprep
 
 zImage.initrd: zvmlinux.initrd mkprep
 	./mkprep -pbp zvmlinux.initrd zImage.initrd
-	cp zvmlinux.initrd.chrp zImage.initrd.chrp
+#	cp zvmlinux.initrd.chrp zImage.initrd.chrp
 
 vmlinux.gz: $(TOPDIR)/vmlinux
 	dd bs=64k skip=1 if=$(TOPDIR)/vmlinux | gzip -vf9 - > vmlinux.gz

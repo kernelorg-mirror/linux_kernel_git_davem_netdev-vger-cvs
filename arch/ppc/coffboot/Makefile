@@ -26,12 +26,15 @@ LIBS = $(TOPDIR)/lib/lib.a
 znetboot: vmlinux.coff
 	cp vmlinux.coff /usr/local/tftpboot/vmlinux.coff
 
-vmlinux.coff: coffboot hack-coff zImage
-	$(OBJCOPY) $(OBJCOPY_ARGS) coffboot $@
-	./hack-coff $@
+znetboot.initrd: vmlinux.coff.initrd
+	cp vmlinux.coff /usr/local/tftpboot/vmlinux.coff
 
 floppy: vmlinux.coff
 	# Should probably mount the floppy and copy the image to it
+
+vmlinux.coff: coffboot hack-coff zImage
+	$(OBJCOPY) $(OBJCOPY_ARGS) coffboot $@
+	./hack-coff $@
 
 vmlinux.coff.initrd: coffboot hack-coff zImage ramdisk.image.gz
 	$(OBJCOPY) $(OBJCOPY_ARGS) --add-section=initrd=ramdisk.image.gz \
