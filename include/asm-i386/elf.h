@@ -14,4 +14,6 @@ typedef elf_greg_t elf_gregset_t[ELF_NGREG];
 
 typedef struct user_i387_struct elf_fpregset_t;
 
+#define elf_check_arch(x) ((x) == EM_386 || (x) == EM_486)
+#define ELF_ARCH EM_386
 #endif
