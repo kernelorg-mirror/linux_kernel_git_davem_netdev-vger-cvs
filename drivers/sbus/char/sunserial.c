@@ -54,6 +54,7 @@ static int zs_cons_chanout = 0;
 static int zs_cons_chanin = 0;
 static struct l1a_kbd_state l1a_state = { 0, 0 };
 struct sun_serial *zs_consinfo = 0;
+static struct termios serial_console_termios;
 
 /* Keyboard defines for L1-A processing... */
 #define SUNKBD_RESET   0xff
@@ -408,7 +409,7 @@ static _INLINE_ void receive_chars(struct sun_serial *info, struct pt_regs *regs
 			batten_down_hatches();
 			rs_recv_clear(info->zs_channel);
 			return;
-#if 1
+#if 0
 		} else if (ch == 1) {
 			show_state();
 			return;
@@ -1719,6 +1720,9 @@ int rs_open(struct tty_struct *tty, struct file * filp)
 	tty->driver_data = info;
 	info->tty = tty;
 
+	if (info->is_cons && tty->termios)
+		*tty->termios = serial_console_termios;
+
 	/*
 	 * Start up serial port
 	 */
@@ -1839,6 +1843,93 @@ static inline struct sun_zslayout *get_zs(int chip)
 
 }
 
+static inline void
+init_serial_console(struct sun_serial *info)
+{
+	char mode[16];
+	char *prop = "ttya-mode";
+	char *s;
+	int baud, bits, cflag;
+	char parity;
+	int topnd, nd;
+
+	if (info->line == 1)
+		prop[3] = 'b';
+
+	topnd = prom_getchild(prom_root_node);
+	nd = prom_searchsiblings(topnd, "options");
+	if (!nd) {
+		strcpy(mode, "9600,8,n,1,-");
+		goto no_options;
+	}
+
+	if (!prom_node_has_property(nd, prop)) {
+		strcpy(mode, "9600,8,n,1,-");
+		goto no_options;
+	}
+
+	memset(mode, 0, sizeof(mode));
+	prom_getstring(nd, prop, mode, sizeof(mode));
+
+no_options:
+	cflag = CREAD | HUPCL | CLOCAL;
+
+	s = mode;
+	baud = simple_strtoul(s, 0, 0);
+	s = strchr(s, ',');
+	bits = simple_strtoul(s, 0, 0);
+	s = strchr(s, ',');
+	parity = *s;
+
+	switch (baud) {
+		case 1200:
+			cflag |= B1200;
+			break;
+		case 2400:
+			cflag |= B2400;
+			break;
+		case 4800:
+			cflag |= B4800;
+			break;
+		default:
+		case 9600:
+			cflag |= B9600;
+			break;
+		case 19200:
+			cflag |= B19200;
+			break;
+		case 38400:
+			cflag |= B38400;
+			break;
+	}
+
+	switch (bits) {
+		case 7:
+			cflag |= CS7;
+			break;
+		default:
+		case 8:
+			cflag |= CS8;
+			break;
+	}
+
+	switch (parity) {
+		case 'o':
+		case 'O':
+			cflag |= PARODD;
+			break;
+		case 'e':
+		case 'E':
+			cflag |= PARENB;
+			break;
+		default:
+			/* nothing */
+			break;
+	}
+
+	serial_console_termios = info->normal_termios;
+	serial_console_termios.c_cflag = cflag;
+}
 
 extern void register_console(void (*proc)(const char *));
 
@@ -1877,8 +1968,10 @@ rs_cons_check(struct sun_serial *ss, int channel)
 	}
 	if(o && i)
 		io = 1;
+#if 0
 	if(ss->zs_baud != 9600)
 		panic("Console baud rate weirdness");
+#endif
 
 	/* Set flag variable for this port so that it cannot be
 	 * opened for other uses by accident.
@@ -2103,10 +2196,12 @@ int rs_init(void)
 		info->tqueue.data = info;
 		info->tqueue_hangup.routine = do_serial_hangup;
 		info->tqueue_hangup.data = info;
-		info->callout_termios =callout_driver.init_termios;
+		info->callout_termios = callout_driver.init_termios;
 		info->normal_termios = serial_driver.init_termios;
 		info->open_wait = 0;
 		info->close_wait = 0;
+		if (info->is_cons)
+			init_serial_console(info);
 		printk("tty%02d at 0x%04x (irq = %d)", info->line, 
 		       info->port, info->irq);
 		printk(" is a Zilog8530\n");
