@@ -78,6 +78,7 @@ struct sun4m_timer_regs {
 };
 
 extern struct sun4m_timer_regs *sun4m_timers;
+extern volatile unsigned int *master_l10_counter;
 extern volatile unsigned int *master_l10_limit;
 
 #endif /* !(_SPARC_TIMER_H) */
