@@ -5,6 +5,9 @@
 
 #include <asm/processor.h>		/* for is_prep() */
 
+extern void disable_irq(unsigned int);
+extern void enable_irq(unsigned int);
+
 #ifndef CONFIG_8xx
 
 #ifdef CONFIG_APUS
@@ -30,9 +33,6 @@
 #define openpic_to_irq(n)	((n)+NUM_8259_INTERRUPTS)
 #define irq_to_openpic(n)	((n)-NUM_8259_INTERRUPTS)
 #define IRQ_8259_CASCADE	NUM_8259_INTERRUPTS
-
-extern void disable_irq(unsigned int);
-extern void enable_irq(unsigned int);
 
 #ifndef CONFIG_APUS
 /*
