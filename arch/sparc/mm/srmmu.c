@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.113 1996-12-06 05:54:58 davem Exp $
+/* $Id: srmmu.c,v 1.114 1996-12-08 08:19:05 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -3440,6 +3440,8 @@ __initfunc(static void get_srmmu_type(void))
 			/* Uniprocessor Cypress */
 			init_cypress_604();
 			break;
+		case 10:
+		case 11:
 		case 12:
 			/* _REALLY OLD_ Cypress MP chips... */
 		case 13:
@@ -3449,7 +3451,8 @@ __initfunc(static void get_srmmu_type(void))
 			init_cypress_605(mod_rev);
 			break;
 		default:
-			srmmu_is_bad();
+			/* Some other Cypress revision, assume a 605. */
+			init_cypress_605(mod_rev);
 			break;
 		};
 		return;

@@ -1,12 +1,10 @@
-/* $Id: pgtsun4c.h,v 1.30 1996-12-06 04:10:10 davem Exp $
+/* $Id: pgtsun4c.h,v 1.31 1996-12-08 08:19:09 davem Exp $
  * pgtsun4c.h:  Sun4c specific pgtable.h defines and code.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  */
 #ifndef _SPARC_PGTSUN4C_H
 #define _SPARC_PGTSUN4C_H
-
-#include <asm/contregs.h>
 
 /* PMD_SHIFT determines the size of the area a second-level page table can map */
 #define SUN4C_PMD_SHIFT       22
@@ -57,13 +55,12 @@
 #define _SUN4C_PAGE_ACCESSED     0x00200000   /* implemented in software */
 #define _SUN4C_PAGE_MODIFIED     0x00100000   /* implemented in software */
 
-#define _SUN4C_READABLE         (_SUN4C_PAGE_READ|_SUN4C_PAGE_SILENT_READ|\
+#define _SUN4C_READABLE		(_SUN4C_PAGE_READ|_SUN4C_PAGE_SILENT_READ|\
 				 _SUN4C_PAGE_ACCESSED)
-#define _SUN4C_WRITEABLE        (_SUN4C_PAGE_WRITE|_SUN4C_PAGE_SILENT_WRITE|\
+#define _SUN4C_WRITEABLE	(_SUN4C_PAGE_WRITE|_SUN4C_PAGE_SILENT_WRITE|\
 				 _SUN4C_PAGE_MODIFIED)
 
-#define _SUN4C_PAGE_CHG_MASK	(0xffff|_SUN4C_PAGE_ACCESSED|\
-				 _SUN4C_PAGE_MODIFIED)
+#define _SUN4C_PAGE_CHG_MASK	(0xffff|_SUN4C_PAGE_ACCESSED|_SUN4C_PAGE_MODIFIED)
 
 #define SUN4C_PAGE_NONE		__pgprot(_SUN4C_PAGE_PRESENT)
 #define SUN4C_PAGE_SHARED	__pgprot(_SUN4C_PAGE_PRESENT|_SUN4C_READABLE|\

@@ -1,4 +1,4 @@
-/* $Id: fault.c,v 1.82 1996-12-06 06:45:30 ecd Exp $
+/* $Id: fault.c,v 1.83 1996-12-08 08:19:02 davem Exp $
  * fault.c:  Page fault handlers for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -314,13 +314,16 @@ asmlinkage void do_sun4c_fault(struct pt_regs *regs, int text_fault, int write,
 	}
 
 	/* This conditional is 'interesting'. */
-	if(pgd_val(*pgdp) && !(write && !(pte_val(*ptep) & _SUN4C_PAGE_WRITE))
-	   && (pte_val(*ptep) & _SUN4C_PAGE_VALID))
-		/* XXX Very bad, can't do this optimization when VMA
-		 * XXX arg is actually used by update_mmu_cache()!
+	if (pgd_val(*pgdp) && !(write && !(pte_val(*ptep) & _SUN4C_PAGE_WRITE))
+	    && (pte_val(*ptep) & _SUN4C_PAGE_VALID))
+		/* Note: It is safe to not grab the MMAP semaphore here because
+		 *       we know that update_mmu_cache() will not sleep for
+		 *       any reason (at least not in the current implementation)
+		 *       and therefore there is no danger of another thread getting
+		 *       on the CPU and doing a shrink_mmap() on this vma.
 		 */
-		sun4c_update_mmu_cache((struct vm_area_struct *) 0,
-				       address, *ptep);
+		sun4c_update_mmu_cache (find_vma(current->mm, address), address,
+					*ptep);
 	else
 		do_sparc_fault(regs, text_fault, write, address);
 }

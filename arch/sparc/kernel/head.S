@@ -1,4 +1,4 @@
-/* $Id: head.S,v 1.73 1996-12-04 00:12:50 ecd Exp $
+/* $Id: head.S,v 1.74 1996-12-08 08:18:59 davem Exp $
  * head.S: The initial boot code for the Sparc port of Linux.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -866,12 +866,9 @@ sun4m_init:
 	 srl	%g5, 24, %g4
 
 	and	%g4, 0xf, %g4
+	cmp	%g4, 7		/* This would be a HyperSparc. */
 
-	cmp	%g4, 0
-	be	2f
-	 cmp	%g4, 12
-
-	bge	2f
+	bne	2f
 	 nop
 
 1:

@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.124 1996-12-06 04:09:47 davem Exp $
+/* $Id: entry.S,v 1.125 1996-12-08 08:18:57 davem Exp $
  * arch/sparc/kernel/entry.S:  Sparc trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -866,8 +866,13 @@ C_LABEL(invalid_segment_patch2_ff):	mov	0xff, %l4
 C_LABEL(num_context_patch1_16):		mov	0x10, %l7
 C_LABEL(num_context_patch2_16):		mov	0x10, %l7
 
+	.align	4
+	.globl	C_LABEL(vac_linesize_patch_32)
+C_LABEL(vac_linesize_patch_32):		subcc	%l7, 32, %l7
+
 	.globl	C_LABEL(invalid_segment_patch1), C_LABEL(invalid_segment_patch2)
 	.globl	C_LABEL(num_context_patch1), C_LABEL(num_context_patch2)
+	.globl	C_LABEL(vac_linesize_patch)
 
 	.align	4
 	.globl	sun4c_fault
@@ -949,9 +954,10 @@ C_LABEL(invalid_segment_patch1):
 	ld	[%l6 + 0x08], %l3	! tmp = entry->vaddr
 
 	! Flush segment from the cache.
-	sethi	%hi((1 << SUN4C_REAL_PGDIR_SHIFT)), %l7
+	sethi	%hi((64 * 1024)), %l7
 1:
-	subcc	%l7, 32, %l7
+C_LABEL(vac_linesize_patch):
+	subcc	%l7, 16, %l7
 	bne	1b
 	 sta	%g0, [%l3 + %l7] ASI_FLUSHSEG
 
@@ -1024,7 +1030,7 @@ C_LABEL(num_context_patch2):
 
 	sub	%l5, %l6, %l4
 	srl	%l4, PAGE_SHIFT, %l4
-	sethi	%hi(SUN4C_PAGE_KERNEL), %l3
+	sethi	%hi((SUN4C_PAGE_KERNEL & 0xf4000000)), %l3
 	or	%l3, %l4, %l3
 
 	sethi	%hi(PAGE_SIZE), %l4

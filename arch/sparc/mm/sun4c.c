@@ -1,4 +1,4 @@
-/* $Id: sun4c.c,v 1.129 1996-12-06 04:10:03 davem Exp $
+/* $Id: sun4c.c,v 1.130 1996-12-08 08:19:07 davem Exp $
  * sun4c.c: Doing in software what should be done in hardware.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -110,39 +110,62 @@ void sun4c_flush_all(void)
 /* Blow the entire current context out of the virtual cache. */
 static inline void sun4c_flush_context(void)
 {
-	unsigned long vaddr;
+	extern unsigned long start;
+	unsigned long begin, end, flags;
 
 	ctxflushes++;
-	if(sun4c_vacinfo.do_hwflushes) {
-		for(vaddr=0; vaddr < sun4c_vacinfo.num_bytes; vaddr+=PAGE_SIZE)
-			__asm__ __volatile__("sta %%g0, [%0] %1\n\t" : :
-					     "r" (vaddr), "i" (ASI_HWFLUSHCONTEXT));
+
+	/* On SS2, first page is uncached. */
+	begin = ((unsigned long) &start) + PAGE_SIZE;
+	end = (begin + sun4c_vacinfo.num_bytes);
+
+	save_and_cli(flags);
+	if(sun4c_vacinfo.linesize == 32) {
+		while(begin < end) {
+			__asm__ __volatile__("
+			ld	[%0 + 0x00], %%g0
+			ld	[%0 + 0x20], %%g0
+			ld	[%0 + 0x40], %%g0
+			ld	[%0 + 0x60], %%g0
+			ld	[%0 + 0x80], %%g0
+			ld	[%0 + 0xa0], %%g0
+			ld	[%0 + 0xc0], %%g0
+			ld	[%0 + 0xe0], %%g0
+			ld	[%0 + 0x100], %%g0
+			ld	[%0 + 0x120], %%g0
+			ld	[%0 + 0x140], %%g0
+			ld	[%0 + 0x160], %%g0
+			ld	[%0 + 0x180], %%g0
+			ld	[%0 + 0x1a0], %%g0
+			ld	[%0 + 0x1c0], %%g0
+			ld	[%0 + 0x1e0], %%g0
+			" : : "r" (begin));
+			begin += 512;
+		}
 	} else {
-		/* AJT: possibly read the tags and avoid flushing the ones that 
-		   are above 0xf0000000 so the kernel isn't flushed all the time */
-		__asm__ __volatile__("add	%1, %1, %%g1\n\t"
-				     "add	%1, %%g1, %%g2\n\t"
-				     "add	%1, %%g2, %%g3\n\t"
-				     "add	%1, %%g3, %%g4\n\t"
-				     "add	%1, %%g4, %%g5\n\t"
-				     "add	%1, %%g5, %%o4\n\t"
-				     "add	%1, %%o4, %%o5\n"
-				     "1:\n\t"
-				     "subcc	%0, %%o5, %0\n\t"
-				     "sta	%%g0, [%0] %2\n\t"
-				     "sta	%%g0, [%0 + %1] %2\n\t"
-				     "sta	%%g0, [%0 + %%g1] %2\n\t"
-				     "sta	%%g0, [%0 + %%g2] %2\n\t"
-				     "sta	%%g0, [%0 + %%g3] %2\n\t"
-				     "sta	%%g0, [%0 + %%g4] %2\n\t"
-				     "sta	%%g0, [%0 + %%g5] %2\n\t"
-				     "bg	1b\n\t"
-				     " sta	%%g0, [%0 + %%o4] %2\n\t" : :
-				     "r" (sun4c_vacinfo.num_bytes),
-				     "r" (sun4c_vacinfo.linesize),
-				     "i" (ASI_FLUSHCTX) :
-				     "g1", "g2", "g3", "g4", "g5", "o4", "o5");
+		while(begin < end) {
+			__asm__ __volatile__("
+			ld	[%0 + 0x00], %%g0
+			ld	[%0 + 0x10], %%g0
+			ld	[%0 + 0x20], %%g0
+			ld	[%0 + 0x30], %%g0
+			ld	[%0 + 0x40], %%g0
+			ld	[%0 + 0x50], %%g0
+			ld	[%0 + 0x60], %%g0
+			ld	[%0 + 0x70], %%g0
+			ld	[%0 + 0x80], %%g0
+			ld	[%0 + 0x90], %%g0
+			ld	[%0 + 0xa0], %%g0
+			ld	[%0 + 0xb0], %%g0
+			ld	[%0 + 0xc0], %%g0
+			ld	[%0 + 0xd0], %%g0
+			ld	[%0 + 0xe0], %%g0
+			ld	[%0 + 0xf0], %%g0
+			" : : "r" (begin));
+			begin += 256;
+		}
 	}
+	restore_flags(flags);
 }
 
 /* Scrape the segment starting at ADDR from the virtual cache. */
@@ -157,6 +180,9 @@ static inline void sun4c_flush_segment(unsigned long addr)
 			__asm__ __volatile__("sta %%g0, [%0] %1\n\t" : :
 					     "r" (addr), "i" (ASI_HWFLUSHSEG));
 	} else {
+		unsigned long nbytes = sun4c_vacinfo.num_bytes;
+		unsigned long lsize = sun4c_vacinfo.linesize;
+
 		__asm__ __volatile__("add	%2, %2, %%g1\n\t"
 				     "add	%2, %%g1, %%g2\n\t"
 				     "add	%2, %%g2, %%g3\n\t"
@@ -166,20 +192,20 @@ static inline void sun4c_flush_segment(unsigned long addr)
 				     "add	%2, %%o4, %%o5\n"
 				     "1:\n\t"
 				     "subcc	%1, %%o5, %1\n\t"
-				     "sta	%%g0, [%0] %3\n\t"
-				     "sta	%%g0, [%0 + %2] %3\n\t"
-				     "sta	%%g0, [%0 + %%g1] %3\n\t"
-				     "sta	%%g0, [%0 + %%g2] %3\n\t"
-				     "sta	%%g0, [%0 + %%g3] %3\n\t"
-				     "sta	%%g0, [%0 + %%g4] %3\n\t"
-				     "sta	%%g0, [%0 + %%g5] %3\n\t"
-				     "sta	%%g0, [%0 + %%o4] %3\n\t"
+				     "sta	%%g0, [%0] %6\n\t"
+				     "sta	%%g0, [%0 + %2] %6\n\t"
+				     "sta	%%g0, [%0 + %%g1] %6\n\t"
+				     "sta	%%g0, [%0 + %%g2] %6\n\t"
+				     "sta	%%g0, [%0 + %%g3] %6\n\t"
+				     "sta	%%g0, [%0 + %%g4] %6\n\t"
+				     "sta	%%g0, [%0 + %%g5] %6\n\t"
+				     "sta	%%g0, [%0 + %%o4] %6\n\t"
 				     "bg	1b\n\t"
-				     " add	%0, %%o5, %0\n\t" : :
-				     "r" (addr), "r" (sun4c_vacinfo.num_bytes),
-				     "r" (sun4c_vacinfo.linesize),
-				     "i" (ASI_FLUSHSEG) :
-				     "g1", "g2", "g3", "g4", "g5", "o4", "o5");
+				     " add	%0, %%o5, %0\n\t"
+				     : "=&r" (addr), "=&r" (nbytes), "=&r" (lsize)
+				     : "0" (addr), "1" (nbytes), "2" (lsize),
+				       "i" (ASI_FLUSHSEG)
+				     : "g1", "g2", "g3", "g4", "g5", "o4", "o5");
 	}
 }
 
@@ -193,6 +219,9 @@ static inline void sun4c_flush_page(unsigned long addr)
 		__asm__ __volatile__("sta %%g0, [%0] %1\n\t" : :
 				     "r" (addr), "i" (ASI_HWFLUSHPAGE));
 	} else {
+		unsigned long left = PAGE_SIZE;
+		unsigned long lsize = sun4c_vacinfo.linesize;
+
 		__asm__ __volatile__("add	%2, %2, %%g1\n\t"
 				     "add	%2, %%g1, %%g2\n\t"
 				     "add	%2, %%g2, %%g3\n\t"
@@ -202,20 +231,20 @@ static inline void sun4c_flush_page(unsigned long addr)
 				     "add	%2, %%o4, %%o5\n"
 				     "1:\n\t"
 				     "subcc	%1, %%o5, %1\n\t"
-				     "sta	%%g0, [%0] %3\n\t"
-				     "sta	%%g0, [%0 + %2] %3\n\t"
-				     "sta	%%g0, [%0 + %%g1] %3\n\t"
-				     "sta	%%g0, [%0 + %%g2] %3\n\t"
-				     "sta	%%g0, [%0 + %%g3] %3\n\t"
-				     "sta	%%g0, [%0 + %%g4] %3\n\t"
-				     "sta	%%g0, [%0 + %%g5] %3\n\t"
-				     "sta	%%g0, [%0 + %%o4] %3\n\t"
+				     "sta	%%g0, [%0] %6\n\t"
+				     "sta	%%g0, [%0 + %2] %6\n\t"
+				     "sta	%%g0, [%0 + %%g1] %6\n\t"
+				     "sta	%%g0, [%0 + %%g2] %6\n\t"
+				     "sta	%%g0, [%0 + %%g3] %6\n\t"
+				     "sta	%%g0, [%0 + %%g4] %6\n\t"
+				     "sta	%%g0, [%0 + %%g5] %6\n\t"
+				     "sta	%%g0, [%0 + %%o4] %6\n\t"
 				     "bg	1b\n\t"
-				     " add	%0, %%o5, %0\n\t" : :
-				     "r" (addr), "r" (PAGE_SIZE),
-				     "r" (sun4c_vacinfo.linesize),
-				     "i" (ASI_FLUSHPG) :
-				     "g1", "g2", "g3", "g4", "g5", "o4", "o5");
+				     " add	%0, %%o5, %0\n\t"
+				     : "=&r" (addr), "=&r" (left), "=&r" (lsize)
+				     : "0" (addr), "1" (left), "2" (lsize),
+				       "i" (ASI_FLUSHPG)
+				     : "g1", "g2", "g3", "g4", "g5", "o4", "o5");
 	}
 }
 
@@ -269,10 +298,19 @@ static inline void sun4c_init_clean_mmu(unsigned long kernel_end)
 void sun4c_probe_vac(void)
 {
 	sun4c_disable_vac();
-	sun4c_vacinfo.num_bytes = prom_getintdefault(prom_root_node,
-						     "vac-size", 65536);
-	sun4c_vacinfo.linesize = prom_getintdefault(prom_root_node,
-						    "vac-linesize", 16);
+	if((idprom->id_machtype == (SM_SUN4C | SM_4C_SS1)) ||
+	   (idprom->id_machtype == (SM_SUN4C | SM_4C_SS1PLUS))) {
+		/* PROM on SS1 lacks this info, to be super safe we
+		 * hard code it here since this arch is cast in stone.
+		 */
+		sun4c_vacinfo.num_bytes = 65536;
+		sun4c_vacinfo.linesize = 16;
+	} else {
+		sun4c_vacinfo.num_bytes = prom_getintdefault(prom_root_node,
+							     "vac-size", 65536);
+		sun4c_vacinfo.linesize = prom_getintdefault(prom_root_node,
+							    "vac-linesize", 16);
+	}
 	sun4c_vacinfo.num_lines =
 		(sun4c_vacinfo.num_bytes / sun4c_vacinfo.linesize);
 	switch(sun4c_vacinfo.linesize) {
@@ -288,16 +326,12 @@ void sun4c_probe_vac(void)
 		prom_halt();
 	};
 
-	/* Only vac-hwflush (with a dash) is reliable, weitek
-	 * power-up processor claims vac_hwflush (underscore)
-	 * yet crashes if you try to use hardware based flushes.
+	/* XXX Only vac-hwflush (with a dash) is reliable, SS2
+	 * XXX machines claim vac_hwflush (underscore)
+	 * XXX yet crashes if you try to use hardware based flushes.
 	 */
-#if 0 /* XXX Workaround to get all sun4c systems working flawlessly. */
 	sun4c_vacinfo.do_hwflushes = prom_getintdefault(prom_root_node,
 							"vac-hwflush", 0);
-#else
-	sun4c_vacinfo.do_hwflushes = 0;
-#endif
 
 	if(sun4c_vacinfo.num_bytes != 65536) {
 		prom_printf("WEIRD Sun4C VAC cache size, tell davem");
@@ -313,6 +347,7 @@ extern unsigned long invalid_segment_patch1, invalid_segment_patch1_ff;
 extern unsigned long invalid_segment_patch2, invalid_segment_patch2_ff;
 extern unsigned long num_context_patch1, num_context_patch1_16;
 extern unsigned long num_context_patch2, num_context_patch2_16;
+extern unsigned long vac_linesize_patch, vac_linesize_patch_32;
 
 #define PATCH_INSN(src, dst) do {	\
 		daddr = &(dst);		\
@@ -354,12 +389,33 @@ static void patch_kernel_fault_handler(void)
 				    num_contexts);
 			prom_halt();
 	}
+	switch(sun4c_vacinfo.linesize) {
+	case 16:
+		/* Default, nothing to do. */
+		break;
+	case 32:
+		PATCH_INSN(vac_linesize_patch_32, vac_linesize_patch);
+		break;
+	default:
+		prom_printf("Impossible VAC linesize %d, halting...\n",
+			     sun4c_vacinfo.linesize);
+		prom_halt();
+	};
 }
 
 static void sun4c_probe_mmu(void)
 {
-	num_segmaps = prom_getintdefault(prom_root_node, "mmu-npmg", 128);
-	num_contexts = prom_getintdefault(prom_root_node, "mmu-nctx", 0x8);
+	if((idprom->id_machtype == (SM_SUN4C | SM_4C_SS1)) ||
+	   (idprom->id_machtype == (SM_SUN4C | SM_4C_SS1PLUS))) {
+		/* Hardcode these just to be safe, PROM on SS1 does
+		 * not have this info available in the root node.
+		 */
+		num_segmaps = 128;
+		num_contexts = 8;
+	} else {
+		num_segmaps = prom_getintdefault(prom_root_node, "mmu-npmg", 128);
+		num_contexts = prom_getintdefault(prom_root_node, "mmu-nctx", 0x8);
+	}
 	patch_kernel_fault_handler();
 }
 
@@ -413,6 +469,7 @@ static void sun4c_map_dma_area(unsigned long addr, int len)
 		page >>= PAGE_SHIFT;
 		page |= (_SUN4C_PAGE_VALID | _SUN4C_PAGE_DIRTY |
 			 _SUN4C_PAGE_NOCACHE | _SUN4C_PAGE_PRIV);
+		sun4c_flush_page(addr);
 		sun4c_put_pte(addr, page);
 		addr += PAGE_SIZE;
 	}
@@ -658,8 +715,10 @@ static inline void sun4c_user_map(struct sun4c_mmu_entry *uentry)
 static inline void sun4c_demap_context(struct sun4c_mmu_ring *crp, unsigned char ctx)
 {
 	struct sun4c_mmu_entry *this_entry, *next_entry;
+	unsigned long flags;
 	int savectx = sun4c_get_context();
 
+	save_and_cli(flags);
 	this_entry = crp->ringhd.next;
 	flush_user_windows();
 	sun4c_set_context(ctx);
@@ -671,6 +730,7 @@ static inline void sun4c_demap_context(struct sun4c_mmu_ring *crp, unsigned char
 		this_entry = next_entry;
 	}
 	sun4c_set_context(savectx);
+	restore_flags(flags);
 }
 
 static inline void sun4c_demap_one(struct sun4c_mmu_ring *crp,unsigned char ctx)
@@ -710,10 +770,15 @@ void sun4c_shrink_kernel_ring(void)
 	struct sun4c_mmu_entry *entry;
 
 	if (sun4c_user_taken_entries) {
+		unsigned long flags;
+
+		/* If an interrupt comes in here, we die... */
+		save_and_cli(flags);
 		entry = sun4c_kernel_strategy();
         	remove_ring(&sun4c_kfree_ring, entry);
 		add_ring(&sun4c_ufree_ring, entry);
 		sun4c_user_taken_entries--;
+		restore_flags(flags);
 #if 0
 		printk("shrink: ufree= %d, kfree= %d, kernel= %d\n",
 			sun4c_ufree_ring.num_entries,
@@ -781,69 +846,6 @@ static inline void alloc_user_segment(unsigned long address, unsigned char ctx)
 	assign_user_entry(ctx, entry);
 	entry->vaddr = address;
 	sun4c_user_map(entry);
-}
-
-/* XXX Just like kernel tlb replacement we'd like to have a low level
- * XXX equivalent for user faults which need not go through the mm
- * XXX subsystem just to load a mmu entry.  But this might not be as
- * XXX feasible since we need to go through the kernel page tables
- * XXX for this process, which we currently don't lock into the mmu
- * XXX so we would fault with traps off... must think about this...
- */
-void sun4c_update_mmu_cache(struct vm_area_struct *vma, unsigned long address, pte_t pte)
-{
-	unsigned long flags;
-#if 0
-	struct inode *inode;
-	struct vm_area_struct *vmaring;
-	unsigned long offset, vaddr;
-	unsigned long start;
-	pgd_t *pgdp;
-	pmd_t *pmdp;
-	pte_t *ptep;
-#endif
-
-	save_and_cli(flags);
-	address &= PAGE_MASK;
-	if(sun4c_get_segmap(address) == invalid_segment)
-		alloc_user_segment(address, sun4c_get_context());
-	sun4c_put_pte(address, pte_val(pte));
-
-#if 0
-	if (!(vma->vm_flags & VM_WRITE) ||
-	    !(vma->vm_flags & VM_SHARED))
-		goto done;
-
-	inode = vma->vm_inode;
-	if (!inode)
-		goto done;
-
-	offset = (address & PAGE_MASK) - vma->vm_start;
-	vmaring = inode->i_mmap; 
-	do {
-		vaddr = vmaring->vm_start + offset;
-
-		if (S4CVAC_BADALIAS(vaddr, address)) {
-			start = vma->vm_start;
-			while (start < vma->vm_end) {
-				pgdp = pgd_offset(vma->vm_mm, start);
-				pmdp = pmd_offset(pgdp, start);
-				ptep = pte_offset(pmdp, start);
-
-				if (sun4c_get_pte(start) & _SUN4C_PAGE_VALID)
-					sun4c_put_pte(start,
-						      (sun4c_get_pte(start) |
-						      _SUN4C_PAGE_NOCACHE));
-
-				start += PAGE_SIZE;
-			}
-			goto done;
-		}
-	} while ((vmaring = vmaring->vm_next_share) != inode->i_mmap);
-
-done:
-#endif
-	restore_flags(flags);
 }
 
 /* This is now a fast in-window trap handler to avoid any and all races. */
@@ -922,26 +924,35 @@ static inline void free_locked_segment(unsigned long addr)
 
 static inline void garbage_collect(int entry)
 {
+	unsigned long flags;
 	int start, end;
+
+	save_and_cli(flags);
 
 	/* 16 buckets per segment... */
 	entry &= ~15;
 	start = entry;
 	for(end = (start + 16); start < end; start++)
 		if(sun4c_bucket[start] != BUCKET_EMPTY)
-			return;
+			goto done;
 	/* Entire segment empty, release it. */
 	free_locked_segment(BUCKET_ADDR(entry));
+done:
+	restore_flags(flags);
 }
 
 static struct task_struct *sun4c_alloc_task_struct(void)
 {
-	unsigned long addr, page;
+	unsigned long addr, page, flags;
 	int entry;
 
+	save_and_cli(flags);
+
 	page = get_free_page(GFP_KERNEL);
-	if(!page)
+	if(!page) {
+		restore_flags(flags);
 		return (struct task_struct *) 0;
+	}
 	/* XXX Bahh, linear search too slow, use hash
 	 * XXX table in final implementation.  Or
 	 * XXX keep track of first free when we free
@@ -952,13 +963,21 @@ static struct task_struct *sun4c_alloc_task_struct(void)
 			break;
 	if(entry == NR_TASKS) {
 		free_page(page);
+		restore_flags(flags);
 		return (struct task_struct *) 0;
 	}
+
+	/* Prevent an alias from occurring while the page is ours. */
+	sun4c_flush_page(page);
+
 	addr = BUCKET_ADDR(entry);
 	sun4c_bucket[entry] = (struct task_bucket *) addr;
 	if(sun4c_get_segmap(addr) == invalid_segment)
 		get_locked_segment(addr);
 	sun4c_put_pte(addr, BUCKET_PTE(page));
+
+	restore_flags(flags);
+
 	return (struct task_struct *) addr;
 }
 
@@ -977,6 +996,11 @@ static unsigned long sun4c_alloc_kernel_stack(struct task_struct *tsk)
 		free_page(page[0]);
 		return 0;
 	}
+
+	/* Prevent aliases from occurring while the pages are ours. */
+	sun4c_flush_page(page[0]);
+	sun4c_flush_page(page[1]);
+
 	saddr += PAGE_SIZE << 1;
 	sun4c_put_pte(saddr, BUCKET_PTE(page[0]));
 	sun4c_put_pte(saddr + PAGE_SIZE, BUCKET_PTE(page[1]));
@@ -1074,7 +1098,10 @@ found:
 		pte |= _SUN4C_PAGE_NOCACHE;
 		set_bit(scan, sun4c_iobuffer_map);
 		apage = (scan << PAGE_SHIFT) + sun4c_iobuffer_start;
+
+		/* Flush original mapping so we see the right things later. */
 		sun4c_flush_page(vpage);
+
 		sun4c_put_pte(apage, pte);
 		vpage += PAGE_SIZE;
 	}
@@ -1098,6 +1125,8 @@ static void sun4c_unlockarea(char *vaddr, unsigned long size)
 	vpage = (unsigned long)vaddr & PAGE_MASK;
 	npages = (((unsigned long)vaddr & ~PAGE_MASK) +
 		  size + (PAGE_SIZE-1)) >> PAGE_SHIFT;
+
+	save_and_cli(flags);
 	while (npages != 0) {
 		--npages;
 		sun4c_put_pte(vpage, 0);
@@ -1107,7 +1136,6 @@ static void sun4c_unlockarea(char *vaddr, unsigned long size)
 	}
 
 	/* garbage collect */
-	save_and_cli(flags);
 	scan = (sun4c_iobuffer_high - sun4c_iobuffer_start) >> PAGE_SHIFT;
 	while (scan >= 0 && !sun4c_iobuffer_map[scan >> 5])
 		scan -= 32;
@@ -1194,8 +1222,6 @@ __initfunc(static unsigned long sun4c_init_lock_areas(unsigned long start_mem))
 	memset((void *) start_mem, 0, bitmap_size);
 	start_mem += bitmap_size;
 
-	/* Now get us some mmu entries for I/O maps. */
-	/* sun4c_init_lock_area(sun4c_iobuffer_start, sun4c_iobuffer_end); */
 	sun4c_kstack_vma.vm_mm = init_task.mm;
 	sun4c_kstack_vma.vm_start = sun4c_taskstack_start;
 	sun4c_kstack_vma.vm_end = sun4c_taskstack_end;
@@ -1208,6 +1234,10 @@ __initfunc(static unsigned long sun4c_init_lock_areas(unsigned long start_mem))
 /* Cache flushing on the sun4c. */
 static void sun4c_flush_cache_all(void)
 {
+	unsigned long tags = AC_CACHETAGS;
+	unsigned long nbytes = sun4c_vacinfo.num_bytes;
+	unsigned long lsize = sun4c_vacinfo.linesize;
+
 	/* Clear all tags in the sun4c cache.
 	 * The cache is write through so this is safe.
 	 */
@@ -1221,68 +1251,58 @@ static void sun4c_flush_cache_all(void)
 			     "add	%2, %%o4, %%o5\n"
 			     "1:\n\t"
 			     "subcc	%1, %%o5, %1\n\t"
-			     "sta	%%g0, [%0] %3\n\t"
-			     "sta	%%g0, [%0 + %2] %3\n\t"
-			     "sta	%%g0, [%0 + %%g1] %3\n\t"
-			     "sta	%%g0, [%0 + %%g2] %3\n\t"
-			     "sta	%%g0, [%0 + %%g3] %3\n\t"
-			     "sta	%%g0, [%0 + %%g4] %3\n\t"
-			     "sta	%%g0, [%0 + %%g5] %3\n\t"
-			     "sta	%%g0, [%0 + %%o4] %3\n\t"
+			     "sta	%%g0, [%0] %6\n\t"
+			     "sta	%%g0, [%0 + %2] %6\n\t"
+			     "sta	%%g0, [%0 + %%g1] %6\n\t"
+			     "sta	%%g0, [%0 + %%g2] %6\n\t"
+			     "sta	%%g0, [%0 + %%g3] %6\n\t"
+			     "sta	%%g0, [%0 + %%g4] %6\n\t"
+			     "sta	%%g0, [%0 + %%g5] %6\n\t"
+			     "sta	%%g0, [%0 + %%o4] %6\n\t"
 			     "bg	1b\n\t"
-			     " add	%0, %%o5, %0\n\t" : :
-			     "r" (AC_CACHETAGS),
-			     "r" (sun4c_vacinfo.num_bytes),
-			     "r" (sun4c_vacinfo.linesize),
-			     "i" (ASI_CONTROL) :
-			     "g1", "g2", "g3", "g4", "g5", "o4", "o5");
+			     " add	%0, %%o5, %0\n\t"
+			     : "=&r" (tags), "=&r" (nbytes), "=&r" (lsize)
+			     : "0" (tags), "1" (nbytes), "2" (lsize), "i" (ASI_CONTROL)
+			     : "g1", "g2", "g3", "g4", "g5", "o4", "o5");
 }
 
 static void sun4c_flush_cache_mm(struct mm_struct *mm)
 {
-	int octx;
+	unsigned long flags;
+	int octx, new_ctx = mm->context;
 
-#ifndef __SMP__
-	if(mm->context != NO_CONTEXT) {
-#endif
+	if(new_ctx != NO_CONTEXT) {
+		save_and_cli(flags);
 		octx = sun4c_get_context();
 		flush_user_windows();
-		sun4c_set_context(mm->context);
+		sun4c_set_context(new_ctx);
 		sun4c_flush_context();
 		sun4c_set_context(octx);
-#ifndef __SMP__
+		restore_flags(flags);
 	}
-#endif
 }
-
 
 static void sun4c_flush_cache_range(struct mm_struct *mm, unsigned long start, unsigned long end)
 {
-	int size, size2, octx, i;
-	unsigned long start2,end2;
+	int size, size2, octx, i, new_ctx = mm->context;
+	unsigned long start2, end2, flags;
 	struct sun4c_mmu_entry *entry, *entry2;
 	
-	/* Don't flush kernel memory as its always valid in
-	 * all contexts.
-	 */
-	if (start >= PAGE_OFFSET)
-		return;
-
 #if KGPROF_PROFILING
 	kgprof_profile();
 #endif
 
-#ifndef __SMP__
-	if(mm->context != NO_CONTEXT) {
-#endif
+	if(new_ctx != NO_CONTEXT) {
+		save_and_cli(flags);
+
 		size = end - start;
 
 		octx = sun4c_get_context();
 		flush_user_windows();
-		sun4c_set_context(mm->context);
+		sun4c_set_context(new_ctx);
 
-		entry = sun4c_context_ring[mm->context].ringhd.next;
-		i = sun4c_context_ring[mm->context].num_entries;
+		entry = sun4c_context_ring[new_ctx].ringhd.next;
+		i = sun4c_context_ring[new_ctx].num_entries;
 		while (i--) {
 			entry2 = entry->next;
 			if (entry->vaddr < start || entry->vaddr >= end) 
@@ -1306,42 +1326,35 @@ static void sun4c_flush_cache_range(struct mm_struct *mm, unsigned long start, u
 				 * needed for a while.
 				 */
 				sun4c_user_unmap(entry);
-				free_user_entry(mm->context, entry);
+				free_user_entry(new_ctx, entry);
 			}
 
 		next_entry:
 			entry = entry2;
 		}
 		sun4c_set_context(octx);
-#ifndef __SMP__
+		restore_flags(flags);
 	}
-#endif
 }
 
 static void sun4c_flush_cache_page(struct vm_area_struct *vma, unsigned long page)
 {
-	int octx;
+	unsigned long flags;
 	struct mm_struct *mm = vma->vm_mm;
-
-	/* don't flush kernel memory as its always valid in
-	   all contexts */
-	if (page >= PAGE_OFFSET)
-		return;
+	int octx, new_ctx = mm->context;
 
 	/* Sun4c has no separate I/D caches so cannot optimize for non
 	 * text page flushes.
 	 */
-#ifndef __SMP__
-	if(mm->context != NO_CONTEXT) {
-#endif
+	if(new_ctx != NO_CONTEXT) {
+		save_and_cli(flags);
 		octx = sun4c_get_context();
 		flush_user_windows();
-		sun4c_set_context(mm->context);
+		sun4c_set_context(new_ctx);
 		sun4c_flush_page(page);
 		sun4c_set_context(octx);
-#ifndef __SMP__
+		restore_flags(flags);
 	}
-#endif
 }
 
 /* Even though sun4c is write through, a virtual cache alias inconsistancy
@@ -1391,83 +1404,79 @@ static void sun4c_flush_tlb_mm(struct mm_struct *mm)
 {
 	struct sun4c_mmu_entry *this_entry, *next_entry;
 	struct sun4c_mmu_ring *crp;
-	int savectx, ctx;
+	unsigned long flags;
+	int savectx, new_ctx = mm->context;
 
-#ifndef __SMP__
-	if(mm->context != NO_CONTEXT) {
-#endif
-		crp = &sun4c_context_ring[mm->context];
+	if(new_ctx != NO_CONTEXT) {
+		save_and_cli(flags);
+		crp = &sun4c_context_ring[new_ctx];
 		savectx = sun4c_get_context();
-		ctx = mm->context;
 		this_entry = crp->ringhd.next;
 		flush_user_windows();
-		sun4c_set_context(mm->context);
+		sun4c_set_context(new_ctx);
 		sun4c_flush_context();
 		while(crp->num_entries) {
 			next_entry = this_entry->next;
 			sun4c_user_unmap(this_entry);
-			free_user_entry(ctx, this_entry);
+			free_user_entry(new_ctx, this_entry);
 			this_entry = next_entry;
 		}
 		sun4c_set_context(savectx);
-#ifndef __SMP__
+		restore_flags(flags);
 	}
-#endif
 }
 
 static void sun4c_flush_tlb_range(struct mm_struct *mm, unsigned long start, unsigned long end)
 {
 	struct sun4c_mmu_entry *entry, *entry2;
-	unsigned char savectx;
-	int i;
+	unsigned long flags;
+	int i, savectx, new_ctx = mm->context;
 
-#ifndef __SMP__
-	if(mm->context == NO_CONTEXT)
+	if(new_ctx == NO_CONTEXT)
 		return;
-#endif
 
 #if KGPROF_PROFILING
 	kgprof_profile();
 #endif
 
+	save_and_cli(flags);
 	savectx = sun4c_get_context();
 	flush_user_windows();
-	sun4c_set_context(mm->context);
+	sun4c_set_context(new_ctx);
 	start &= SUN4C_REAL_PGDIR_MASK;
 
-	entry = sun4c_context_ring[mm->context].ringhd.next;
-	i = sun4c_context_ring[mm->context].num_entries;
+	entry = sun4c_context_ring[new_ctx].ringhd.next;
+	i = sun4c_context_ring[new_ctx].num_entries;
 	while (i--) {
 		entry2 = entry->next;
 		if (entry->vaddr >= start && entry->vaddr < end) {
 			sun4c_flush_segment(entry->vaddr);
 			sun4c_user_unmap(entry);
-			free_user_entry(mm->context, entry);
+			free_user_entry(new_ctx, entry);
 		}
 		entry = entry2;
 	}
 	sun4c_set_context(savectx);
+	restore_flags(flags);
 }
-
 
 static void sun4c_flush_tlb_page(struct vm_area_struct *vma, unsigned long page)
 {
 	struct mm_struct *mm = vma->vm_mm;
-	int savectx;
+	unsigned long flags;
+	int savectx, new_ctx = mm->context;
 
-#ifndef __SMP__
-	if(mm->context != NO_CONTEXT) {
-#endif
+	if(new_ctx != NO_CONTEXT) {
+		save_and_cli(flags);
 		savectx = sun4c_get_context();
 		flush_user_windows();
-		sun4c_set_context(mm->context);
+		sun4c_set_context(new_ctx);
 		page &= PAGE_MASK;
-		if(sun4c_get_pte(page) & _SUN4C_PAGE_VALID)
-			sun4c_put_pte(page, 0);
+		sun4c_flush_page(page);
+		sun4c_put_pte(page, 0);
 		sun4c_set_context(savectx);
-#ifndef __SMP__
+		restore_flags(flags);
 	}
-#endif
 }
 
 static void sun4c_set_pte(pte_t *ptep, pte_t pte)
@@ -1490,7 +1499,7 @@ void sun4c_mapioaddr(unsigned long physaddr, unsigned long virt_addr,
 
 void sun4c_unmapioaddr(unsigned long virt_addr)
 {
-	sun4c_flush_page(virt_addr); /* XXX P3: Is it necessary for I/O page? */
+	sun4c_flush_page(virt_addr);
 	sun4c_put_pte(virt_addr, 0);
 }
 
@@ -1538,7 +1547,9 @@ void sun4c_switch_heuristic(struct pt_regs *regs)
 static void sun4c_switch_to_context(struct task_struct *tsk)
 {
 	struct ctx_list *ctx;
+	unsigned long flags;
 
+	save_and_cli(flags);
 	if(tsk->mm->context == NO_CONTEXT) {
 		sun4c_alloc_context(tsk->mm);
 		goto set_context;
@@ -1551,13 +1562,18 @@ static void sun4c_switch_to_context(struct task_struct *tsk)
 
 set_context:
 	sun4c_set_context(tsk->mm->context);
+	restore_flags(flags);
 }
 
 static void sun4c_flush_hook(void)
 {
 	if(current->tss.flags & SPARC_FLAG_KTHREAD) {
+		unsigned long flags;
+
+		save_flags(flags);
 		sun4c_alloc_context(current->mm);
 		sun4c_set_context(current->mm->context);
+		restore_flags(flags);
 	}
 }
 
@@ -1567,11 +1583,15 @@ static void sun4c_exit_hook(void)
 	struct mm_struct *mm = current->mm;
 
 	if(mm->context != NO_CONTEXT && mm->count == 1) {
+		unsigned long flags;
+
+		save_and_cli(flags);
 		sun4c_demap_context(&sun4c_context_ring[mm->context], mm->context);
 		ctx_old = ctx_list_pool + mm->context;
 		remove_from_ctx_list(ctx_old);
 		add_to_free_ctxlist(ctx_old);
 		mm->context = NO_CONTEXT;
+		restore_flags(flags);
 	}
 }
 
@@ -1799,13 +1819,35 @@ static void sun4c_update_rootmmu_dir(struct task_struct *tsk, pgd_t *pgdir)
 {
 }
 
+/* Please take special note on the foo_kernel() routines below, our
+ * fast in window fault handler wants to get at the pte's for vmalloc
+ * area with traps off, therefore they _MUST_ be locked down to prevent
+ * a watchdog from happening.  The lowest VMALLOC'd thing is the buffer
+ * cache hash table, it is never free'd ever, so the pg0 we use for the
+ * lowest most page of pte's will never be freed and is guarenteed to
+ * be locked down.  Be careful with this code thanks.
+ */
+
 /* Allocate and free page tables. The xxx_kernel() versions are
  * used to allocate a kernel page table - this turns on ASN bits
  * if any, and marks the page tables reserved.
  */
 static void sun4c_pte_free_kernel(pte_t *pte)
 {
-	free_page((unsigned long) pte);
+	unsigned long pg0_addr = (unsigned long) pg0;
+	unsigned long this_addr = (unsigned long) pte;
+	unsigned long page = (unsigned long) pte;
+
+	pg0_addr &= PAGE_MASK;
+	this_addr &= PAGE_MASK;
+
+	/* See above comment. */
+	if(pg0_addr != this_addr) {
+		page = (PAGE_OFFSET + ((sun4c_get_pte(this_addr) & 0xffff)<<PAGE_SHIFT));
+		sun4c_unlockarea((char *)this_addr, PAGE_SIZE);
+	}
+
+	free_page(page);
 }
 
 static pte_t *sun4c_pte_alloc_kernel(pmd_t *pmd, unsigned long address)
@@ -1815,6 +1857,8 @@ static pte_t *sun4c_pte_alloc_kernel(pmd_t *pmd, unsigned long address)
 		pte_t *page = (pte_t *) get_free_page(GFP_KERNEL);
 		if (sun4c_pmd_none(*pmd)) {
 			if (page) {
+				/* See above comment. */
+				page = (pte_t *) sun4c_lockarea((char *)page, PAGE_SIZE);
 				pmd_val(*pmd) = PGD_TABLE | (unsigned long) page;
 				return page + address;
 			}
@@ -1897,6 +1941,86 @@ static pgd_t *sun4c_pgd_alloc(void)
 	return (pgd_t *) get_free_page(GFP_KERNEL);
 }
 
+/* There are really two cases of aliases to watch out for, and these
+ * are:
+ *
+ *     1) A user's page which can be aliased with the kernels virtual
+ *        mapping of the physical page.
+ *
+ *     2) Multiple user mappings of the same inode/anonymous object
+ *        such that two copies of the same data for the same phys page
+ *        can live (writable) in the cache at the same time.
+ *
+ * We handle number 1 by flushing the kernel copy of the page always
+ * after COW page operations.
+ *
+ * NOTE: We are a bit slowed down now because the VMA arg is indeed used
+ *       now, so our ref/mod bit tracking quick userfaults eat a few more
+ *       cycles than they used to.
+ */
+void sun4c_update_mmu_cache(struct vm_area_struct *vma, unsigned long address, pte_t pte)
+{
+	unsigned long offset, vaddr, start, flags;
+	pgd_t *pgdp;
+	pte_t *ptep;
+
+	save_and_cli(flags);
+	address &= PAGE_MASK;
+	if(sun4c_get_segmap(address) == invalid_segment)
+		alloc_user_segment(address, sun4c_get_context());
+
+	if((vma->vm_flags & (VM_WRITE|VM_SHARED)) == (VM_WRITE|VM_SHARED)) {
+		struct vm_area_struct *vmaring;
+		struct inode *inode;
+		int alias_found = 0;
+
+		/* While on the other hand, this is very uncommon... */
+		inode = vma->vm_inode;
+		if(!inode)
+			goto done;
+
+		offset = (address & PAGE_MASK) - vma->vm_start;
+		vmaring = inode->i_mmap; 
+		do {
+			vaddr = vmaring->vm_start + offset;
+
+			if (S4CVAC_BADALIAS(vaddr, address)) {
+				alias_found++;
+				start = vma->vm_start;
+				while(start < vma->vm_end) {
+					pgdp = sun4c_pgd_offset(vmaring->vm_mm, start);
+					if(!pgdp) goto next;
+					ptep = sun4c_pte_offset((pmd_t *) pgdp, start);
+					if(!ptep) goto next;
+
+					if(pte_val(*ptep) & _SUN4C_PAGE_PRESENT) {
+#if 1
+						printk("Fixing USER/USER alias [%d:%08lx]\n",
+						       vmaring->vm_mm->context, start);
+#endif
+						sun4c_flush_cache_page(vmaring, start);
+						pte_val(*ptep) = (pte_val(*ptep) |
+								  _SUN4C_PAGE_NOCACHE);
+						sun4c_flush_tlb_page(vmaring, start);
+					}
+				next:
+					start += PAGE_SIZE;
+				}
+			}
+		} while ((vmaring = vmaring->vm_next_share) != inode->i_mmap);
+
+		if(alias_found && !(pte_val(pte) & _SUN4C_PAGE_NOCACHE)) {
+			pgdp = sun4c_pgd_offset(vma->vm_mm, address);
+			ptep = sun4c_pte_offset((pmd_t *) pgdp, address);
+			pte_val(*ptep) = (pte_val(*ptep) | _SUN4C_PAGE_NOCACHE);
+			pte = pte_val(*ptep);
+		}
+	}
+done:
+	sun4c_put_pte(address, pte_val(pte));
+	restore_flags(flags);
+}
+
 static void sun4c_pgd_flush(pgd_t *pgdp)
 {
 }
@@ -1934,7 +2058,6 @@ __initfunc(unsigned long sun4c_paging_init(unsigned long start_mem, unsigned lon
 		PGD_TABLE | (unsigned long) pg0;
 	sun4c_init_ss2_cache_bug();
 	start_mem = PAGE_ALIGN(start_mem);
-	/* start_mem = sun4c_init_alloc_dvma_pages(start_mem); */
 	start_mem = sparc_context_init(start_mem, num_contexts);
 	start_mem = free_area_init(start_mem, end_mem);
 	cnt = 0;
@@ -1971,7 +2094,6 @@ __initfunc(void ld_mmu_sun4c(void))
 		    _SUN4C_PAGE_IO | _SUN4C_PAGE_NOCACHE;
 	
 	/* Functions */
-#ifndef __SMP__
 	flush_cache_all = sun4c_flush_cache_all;
 	flush_cache_mm = sun4c_flush_cache_mm;
 	flush_cache_range = sun4c_flush_cache_range;
@@ -1981,27 +2103,6 @@ __initfunc(void ld_mmu_sun4c(void))
 	flush_tlb_mm = sun4c_flush_tlb_mm;
 	flush_tlb_range = sun4c_flush_tlb_range;
 	flush_tlb_page = sun4c_flush_tlb_page;
-#else
-	local_flush_cache_all = sun4c_flush_cache_all;
-	local_flush_cache_mm = sun4c_flush_cache_mm;
-	local_flush_cache_range = sun4c_flush_cache_range;
-	local_flush_cache_page = sun4c_flush_cache_page;
-
-	local_flush_tlb_all = sun4c_flush_tlb_all;
-	local_flush_tlb_mm = sun4c_flush_tlb_mm;
-	local_flush_tlb_range = sun4c_flush_tlb_range;
-	local_flush_tlb_page = sun4c_flush_tlb_page;
-
-	flush_cache_all = smp_flush_cache_all;
-	flush_cache_mm = smp_flush_cache_mm;
-	flush_cache_range = smp_flush_cache_range;
-	flush_cache_page = smp_flush_cache_page;
-
-	flush_tlb_all = smp_flush_tlb_all;
-	flush_tlb_mm = smp_flush_tlb_mm;
-	flush_tlb_range = smp_flush_tlb_range;
-	flush_tlb_page = smp_flush_tlb_page;
-#endif
 
 	flush_page_to_ram = sun4c_flush_page_to_ram;
 
