@@ -4,6 +4,7 @@
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  *
  * Added font loading Nov/21, Miguel de Icaza (miguel@nuclecu.unam.mx)
+ * Added render_screen and faster scrolling Nov/27, Miguel de Icaza
  */
 
 /* Much of this driver is derived from the DEC TGA driver by
@@ -274,8 +275,25 @@ set_cursor(int currcons)
 	restore_flags(flags);
 }
 
+/*
+ * Render the current screen
+ * Only used at startup to avoid the caching that is being done in selection.h
+ */
+static void
+render_screen ()
+{
+    int count;
+    unsigned short *contents;
+
+    count = video_num_columns * video_num_lines;
+    contents = (unsigned short *) video_mem_base;
+    
+    for (;count--; contents++)
+	sun_blitc (*contents, contents);
+}
+
 unsigned long
-con_type_init(unsigned long kmem_start, const char **display_desc)
+con_type_init(unsigned long kmem_start, char *display_desc)
 {
         can_do_color = (con_type != BWTWO);
 
@@ -287,8 +305,9 @@ con_type_init(unsigned long kmem_start, const char **display_desc)
         video_mem_term = kmem_start;
 
         video_type = VIDEO_TYPE_SUN;
-        *display_desc = "SUN";
+        display_desc = "SUN";
 
+	render_screen ();
 	return kmem_start;
 }
 
@@ -338,7 +357,7 @@ set_get_font(char * arg, int set, int ch512)
 
 	if (!set){
 		/* download the current font */
-		memset (arg, cmapsz, 0);
+		memset (arg, 0, cmapsz);
 		for (i = 0; i < 256; i++)
 		    for (line = 0; line < CHAR_HEIGHT; line++)
 			put_user (vga_font [i], arg+(i*32+line));
