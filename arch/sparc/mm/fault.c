@@ -139,8 +139,8 @@ asmlinkage void do_sparc_fault(struct pt_regs *regs, unsigned long tbr)
 	if(rflt_lvl > 2) {
 		int i;
 		printk("do_sparc_fault: Real deep fault recursion. backtrace..\n");
-		i = rflt_lvl - 1;
-		while(i-- >= 0)
+		i = rflt_lvl;
+		while(--i >= 0)
 			printk("Fault[%d]: at PC %08lx\n", i, fault_pc[i]);
 		if(rflt_lvl > MAX_FAULT_PCS)
 			panic("Fault recursion too deeply nested.");
