@@ -20,16 +20,26 @@ FONTMAPFILE = cp437.uni
 
 L_TARGET := char.a
 M_OBJS   :=
-L_OBJS   := tty_io.o n_tty.o console.o $(ARCH)/keyboard.o \
+L_OBJS   := tty_io.o n_tty.o console.o \
 	tty_ioctl.o pty.o vt.o mem.o vc_screen.o random.o \
-	$(ARCH)/defkeymap.o consolemap.o selection.o
+	consolemap.o selection.o
 
 ifeq ($(CONFIG_SERIAL),y)
-LX_OBJS += $(ARCH)/serial.o
+LX_OBJS += serial.o
 else
   ifeq ($(CONFIG_SERIAL),m)
-  MX_OBJS += $(ARCH)/serial.o
+  MX_OBJS += serial.o
+  else
+    ifdef CONFIG_SUN_SERIAL
+    LX_OBJS += sunserial.o
+    endif
   endif
+endif
+
+ifdef CONFIG_SUN_KEYBOARD
+L_OBJS += sunkbd.o sunkeymap.o
+else
+L_OBJS += keyboard.o defkeymap.o
 endif
 
 ifeq ($(CONFIG_DIGI),y)
@@ -127,7 +137,7 @@ M = y
 # This is not modularized, so if configured then "misc.c" will be resident
 endif
 
-ifeq ($(CONFIG_SUN_MOUSE),y)
+ifdef CONFIG_SUN_MOUSE
 M = y
 L_OBJS += sunmouse.o
 endif
