@@ -1,4 +1,4 @@
-/* $Id: uaccess.h,v 1.6 1996-11-22 13:41:50 ecd Exp $ */
+/* $Id: uaccess.h,v 1.7 1996-11-26 13:05:15 jj Exp $ */
 #ifndef _ASM_UACCESS_H
 #define _ASM_UACCESS_H
 
@@ -152,7 +152,7 @@ default: if (__put_user_bad()) return retval; break; \
 } })
 
 #define __put_user_asm(x,size,addr,ret)					\
-__asm__ __volatile(							\
+__asm__ __volatile__(							\
 	"/* Put user asm, inline. */\n"					\
 "1:\t"	"st"#size " %1, [%2]\n\t"					\
 	"clr	%0\n"							\
@@ -171,7 +171,7 @@ __asm__ __volatile(							\
 
 #define __put_user_asm_ret(x,size,addr,ret,foo)				\
 if (__builtin_constant_p(ret) && ret == -EFAULT)			\
-__asm__ __volatile(							\
+__asm__ __volatile__(							\
 	"/* Put user asm ret, inline. */\n"				\
 "1:\t"	"st"#size " %1, [%2]\n\n\t"					\
 	".section __ex_table,#alloc\n\t"				\
