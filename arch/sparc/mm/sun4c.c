@@ -508,7 +508,7 @@ sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 	start_mem = PAGE_ALIGN(start_mem);
 	start_mem = free_area_init(start_mem, end_mem);
 	start_mem = PAGE_ALIGN(start_mem);
-	low_start_mem = (start_mem - 0xf8000000);
+	low_start_mem = (start_mem - KERNBASE);
 
 	/* Delete low mapping of the kernel and sanitize invalid segmap. */
 	for(addr=0; addr<(4*1024*1024); addr+=SUN4C_PGDIR_SIZE) 
@@ -519,15 +519,15 @@ sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 	for(i=0; i<num_segs; i++) phys_seg_map[i] = PSEG_AVL;
 	for(i=num_segs; i<PSEG_ENTRIES; i++) phys_seg_map[i] = PSEG_RSV;
 
-	kern_begin = 0xf8000000;
+	kern_begin = KERNBASE;
 	kern_end = (((unsigned long) &end) + (512*1024)); /* hope 512k is enough */
-	kern_low_end = (kern_end - 0xf8000000);
+	kern_low_end = (kern_end - KERNBASE);
 	kern_low_end = PAGE_ALIGN(kern_low_end);
 	prom_begin = LINUX_OPPROM_BEGVM;
 	prom_end = LINUX_OPPROM_ENDVM;
 
 	/* Set up swapper_pg_dir based upon three things:
-	 * 1) Where the kernel lives (0xf8000000)
+	 * 1) Where the kernel lives (KERNBASE)
 	 * 2) Where the PROM lives (PROM_BEGVM -> PROM_ENDVM)
 	 *    This is cheese, should do it dynamically XXX
 	 * 3) Where the valid physical pages are (sp_banks[])
@@ -538,11 +538,18 @@ sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 	 * stages.  If anyone else has better ideas, let me know.
 	 */
 
+	if(sp_banks[0].base_addr != 0)
+		panic("sun4c_paging_init: First physical address in first bank is not zero!\n");
 	/* First, linearly map all physical RAM to the equivalent virtual pages.
 	 * Then, we invalidate everything the kernel uses by either invalidating
 	 * the entire segmep (if the whole segment is used by the kernel) or
 	 * just invalidating the relevant pte's.
 	 */
+
+	/* XXX This code DOES NOT work with elf Solaris bootloaders as of yet, XXX
+	 * XXX I need to rewrite this NOW!                                     XXX
+	 */
+
 	bank_iter = 0; phys_seg = 0;
 	addr = first_phys = sp_banks[0].base_addr;
 	vaddr = (addr + PAGE_OFFSET);
@@ -651,8 +658,14 @@ sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 	printk("Mapping the boot PROM\n");
 #endif
 	min_prom_segmap = 254;
+	phys_seg_map[127] = PSEG_RSV;  /* Due to broken prom ;( */
 	for(addr=KADB_DEBUGGER_BEGVM; addr < prom_end; addr += SUN4C_PGDIR_SIZE) {
-		if(get_segmap(addr) == invalid_segment)
+		/* Grrr, the prom always uses segmap 127 on all sun4c's
+		 * as it's segmap full of invalid mappings.
+		 * This feature shows up on SS2's which have 256 segmaps,
+		 * you would expect it to use segmap 255 but it does not. ;(
+		 */
+		if(get_segmap(addr) == 127)  /* Prom's invalid segmap. */
 			continue;
 		phys_seg = get_segmap(addr);
 		if(phys_seg < min_prom_segmap) min_prom_segmap = phys_seg;
@@ -670,10 +683,10 @@ sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 	}
 
 	/* Finally, unmap kernel page zero.  This is really two pages, one
-	 * at the low mapping (0x0) and one at the high mapping (0xf8000000).
+	 * at the low mapping (0x0) and one at the high mapping (KERNBASE).
 	 */
 	put_pte(0x0, 0x0);
-	put_pte(0xf8000000, 0x0);
+	put_pte(KERNBASE, 0x0);
 
 	/* Hard pin down the IO area segmaps */
 #ifdef DEBUG_PAGING
