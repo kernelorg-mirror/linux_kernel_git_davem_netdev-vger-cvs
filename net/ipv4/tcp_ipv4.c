@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.151 1998-08-04 23:58:37 davem Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.152 1998-08-13 18:36:55 freitag Exp $
  *
  *		IPv4 specific functions
  *
@@ -44,6 +44,7 @@
  *		Andi Kleen:		various fixes.
  *	Vitaly E. Lavrov	:	Transparent proxy revived after year coma.
  *	Andi Kleen		:	Fix new listen.
+ *	Andi Kleen		:	Fix accept error reporting.
  */
 
 #include <linux/config.h>
@@ -821,8 +822,15 @@ void tcp_v4_err(struct sk_buff *skb, unsigned char *dp, int len)
 			return;
 		}
 
+		/* The final ACK of the handshake should be already 
+		 * handled in the new socket context, not here.
+		 * Strictly speaking - an ICMP error for the final
+		 * ACK should set the opening flag, but that is too
+		 * complicated right now. 
+		 */ 
 		if (!th->syn && !th->ack)
 			return;
+
 		req = tcp_v4_search_req(tp, iph, th, &prev); 
 		if (!req)
 			return;
@@ -833,17 +841,33 @@ void tcp_v4_err(struct sk_buff *skb, unsigned char *dp, int len)
 				       seq, req->snt_isn);
 			return;
 		}
-		if (req->sk) {	/* not yet accept()ed */
-			sk = req->sk; /* report error in accept */
+		if (req->sk) {	
+			/* 
+			 * Already in ESTABLISHED and a big socket is created,
+			 * set error code there.
+			 * The error will _not_ be reported in the accept(),
+			 * but only with the next operation on the socket after
+			 * accept. 
+			 */
+			sk = req->sk;
 		} else {
+			/* 
+			 * Still in SYN_RECV, just remove it silently.
+			 * There is no good way to pass the error to the newly
+			 * created socket, and POSIX does not want network
+			 * errors returned from accept(). 
+			 */ 
 			tp->syn_backlog--;
 			tcp_synq_unlink(tp, req, prev);
 			req->class->destructor(req);
 			tcp_openreq_free(req);
+			return; 
 		}
-		/* FALL THOUGH */
+		break;
 	case TCP_SYN_SENT:
 	case TCP_SYN_RECV: 
+		if (!th->syn)
+			return; 
 		opening = 1; 
 		break;
 	}
@@ -855,10 +879,13 @@ void tcp_v4_err(struct sk_buff *skb, unsigned char *dp, int len)
 			tcp_statistics.TcpAttemptFails++;
 			if (sk->state != TCP_LISTEN)
 				tcp_set_state(sk,TCP_CLOSE);
+			mb(); 
 			sk->error_report(sk);		/* Wake people up to see the error (see connect in sock.c) */
 		}
-	} else	/* Only an error on timeout */
+	} else	{ /* Only an error on timeout */
 		sk->err_soft = icmp_err_convert[code].errno;
+		mb(); 
+	}
 }
 
 /* This routine computes an IPv4 TCP checksum. */
@@ -950,6 +977,11 @@ int tcp_chkaddr(struct sk_buff *skb)
 }
 #endif
 
+/*
+ *	Send a SYN-ACK after having received an ACK. 
+ *	This still operates on a open_request only, not on a big
+ *	socket.
+ */ 
 static void tcp_v4_send_synack(struct sock *sk, struct open_request *req)
 {
 	struct rtable *rt;
@@ -994,6 +1026,9 @@ static void tcp_v4_send_synack(struct sock *sk, struct open_request *req)
 	ip_rt_put(rt);
 }
 
+/*
+ *	IPv4 open_request destructor.
+ */ 
 static void tcp_v4_or_free(struct open_request *req)
 {
 	if(!req->sk && req->af.v4_req.opt)
@@ -1069,6 +1104,9 @@ int tcp_v4_conn_request(struct sock *sk, struct sk_buff *skb, void *ptr,
 	/* If the socket is dead, don't accept the connection.	*/
 	if (sk->dead) 
 		goto dead; 
+
+	if (((struct rtable *)skb->dst)->rt_flags & (RTCF_BROADCAST|RTCF_MULTICAST))
+		goto drop; 
 
 	/* XXX: Check against a global syn pool counter. */
 	if (BACKLOG(sk) > BACKLOGMAX(sk)) {
