@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_input.c,v 1.159 1999-03-17 19:30:39 davem Exp $
+ * Version:	$Id: tcp_input.c,v 1.160 1999-03-31 14:49:32 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -55,6 +55,8 @@
  *					work without delayed acks. 
  *		Andi Kleen:		Process packets with PSH set in the
  *					fast path.
+ *		Taral:			Don't drop retransmitted packets before
+ *					looking at ACK field.
  */
 
 #include <linux/config.h>
@@ -253,7 +255,7 @@ static int __tcp_sequence(struct tcp_opt *tp, u32 seq, u32 end_seq)
 	u32 end_window = tp->rcv_wup + tp->rcv_wnd;
 
 	if (tp->rcv_wnd &&
-	    after(end_seq, tp->rcv_nxt) &&
+	    !before(end_seq, tp->rcv_nxt) &&
 	    before(seq, end_window))
 		return 1;
 	if (seq != end_window)
