@@ -121,6 +121,7 @@ struct pci_dev_info dev_info[] = {
 	DEVICE( IBM,		IBM_82G2675,	"82G2675"),
 	DEVICE( IBM,		IBM_MCA,	"MicroChannel"),
 	DEVICE( IBM,		IBM_82351,	"82351"),
+	DEVICE( IBM,		IBM_PYTHON,	"Python"),
 	DEVICE( IBM,		IBM_SERVERAID,	"ServeRAID"),
 	DEVICE( IBM,		IBM_TR_WAKE,	"Wake On LAN Token Ring"),
 	DEVICE( IBM,		IBM_MPIC,	"MPIC-2 Interrupt Controller"),
