@@ -6,6 +6,7 @@
 #include <linux/string.h>
 #include <linux/interrupt.h>
 #include <linux/vt_kern.h>
+#include <linux/nvram.h>
 
 #include <asm/semaphore.h>
 #include <asm/processor.h>
@@ -22,7 +23,6 @@
 #include <asm/system.h>
 #include <asm/pci-bridge.h>
 #include <asm/irq.h>
-#include <asm/nvram.h>
 
 extern void transfer_to_handler(void);
 extern void int_return(void);
