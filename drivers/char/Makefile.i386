@@ -1,3 +1,0 @@
-# Things for i386 specific character device compilation.
-#
-L_OBJS	:= console.o keyboard.o serial.o defkeymap.o
