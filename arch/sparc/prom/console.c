@@ -1,4 +1,4 @@
-/* $Id: console.c,v 1.6 1996-01-01 02:46:27 davem Exp $
+/* $Id: console.c,v 1.7 1996-04-04 16:30:56 tridge Exp $
  * console.c: Routines that deal with sending and receiving IO
  *            to/from the current console device using the PROM.
  *
@@ -162,6 +162,8 @@ prom_query_output_device()
 			};
 		}
 		break;
+	      case PROM_AP1000:
+		return PROMDEV_O_UNK;
 	};
 	return PROMDEV_O_UNK;
 }

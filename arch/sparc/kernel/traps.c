@@ -1,4 +1,4 @@
-/* $Id: traps.c,v 1.39 1996-04-03 02:15:07 davem Exp $
+/* $Id: traps.c,v 1.40 1996-04-04 16:30:32 tridge Exp $
  * arch/sparc/kernel/traps.c
  *
  * Copyright 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -10,6 +10,7 @@
 
 #include <linux/sched.h>  /* for jiffies */
 #include <linux/kernel.h>
+#include <linux/config.h>
 #include <linux/signal.h>
 
 #include <asm/delay.h>
@@ -63,6 +64,9 @@ void die_if_kernel(char *str, struct pt_regs *regs)
 
 	printk("%s(%d): %s\n", current->comm, current->pid, str);
 	show_regs(regs);
+#if CONFIG_AP1000
+	ap_panic();
+#endif
 	printk("Instruction DUMP:");
 	pc = (unsigned long *) regs->pc;
 	for(i = -3; i < 6; i++)

@@ -1,10 +1,11 @@
-/* $Id: time.c,v 1.11 1996-03-24 20:20:56 davem Exp $
+/* $Id: time.c,v 1.12 1996-04-04 16:30:30 tridge Exp $
  * linux/arch/sparc/kernel/time.c
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  *
  * This file handles the Sparc specific time handling details.
  */
+#include <linux/config.h>
 #include <linux/errno.h>
 #include <linux/sched.h>
 #include <linux/kernel.h>
@@ -161,6 +162,11 @@ void time_init(void)
 	unsigned int year, mon, day, hour, min, sec;
 	struct mostek48t02 *mregs;
 
+#if CONFIG_AP1000
+	init_timers(timer_interrupt);
+        return;
+#endif
+
 	clock_probe();
 	init_timers(timer_interrupt);
 
@@ -189,6 +195,9 @@ void do_gettimeofday(struct timeval *tv)
 
 	save_flags(flags);
 	cli();
+#if CONFIG_AP1000
+	ap_gettimeofday(&xtime);
+#endif
 	*tv = xtime;
 	restore_flags(flags);
 }

@@ -1,10 +1,11 @@
-/* $Id: srmmu.c,v 1.48 1996-04-04 12:41:46 davem Exp $
+/* $Id: srmmu.c,v 1.49 1996-04-04 16:30:40 tridge Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
  * Copyright (C) 1995 Peter A. Zaitcev (zaitcev@ithil.mcst.ru)
  */
 
+#include <linux/config.h>
 #include <linux/kernel.h>
 
 #include <asm/page.h>
@@ -98,6 +99,12 @@ static inline unsigned long srmmu_p2v(unsigned long paddr)
  */
 static inline unsigned long srmmu_swap(unsigned long *addr, unsigned long value)
 {
+#if CONFIG_AP1000
+  /* the AP1000 has its memory on bus 8, not 0 like suns do */
+  if (!(value&0xf0000000))
+    value |= 0x80000000;
+  if (value == 0x80000000) value = 0;
+#endif
 	__asm__ __volatile__("swap [%1], %0\n\t" :
 			     "=&r" (value), "=&r" (addr) :
 			     "0" (value), "1" (addr));
@@ -1571,68 +1578,60 @@ static inline void srmmu_allocate_ptable_skeleton(unsigned long start, unsigned 
  * looking at the prom's page table directly which is what most
  * other OS's do.  Yuck... this is much better.
  */
-static inline void srmmu_inherit_prom_mappings(void)
+void srmmu_inherit_prom_mappings(unsigned long start,unsigned long end)
 {
-	pgd_t *pgdp;
-	pmd_t *pmdp;
-	pte_t *ptep;
-	int what = 0; /* 0 = normal-pte, 1 = pmd-level pte, 2 = pgd-level pte */
-	unsigned long start, end;
-	unsigned long prompte;
+  pgd_t *pgdp;
+  pmd_t *pmdp;
+  pte_t *ptep;
+  int what = 0; /* 0 = normal-pte, 1 = pmd-level pte, 2 = pgd-level pte */
+  unsigned long prompte;
 
-	start = 0xfe400000; /* Fucking ss10/20's */
-	end = LINUX_OPPROM_ENDVM;
-	while(start < end) {
-		if(start == 0xfef00000)
-			start = KADB_DEBUGGER_BEGVM;
-		if(!(prompte = srmmu_hwprobe(start))) {
-			start += PAGE_SIZE;
-			continue;
-		}
-
-		/* A red snapper, see what it really is. */
-		what = 0;
-		if(!(start & ~(SRMMU_PGDIR_MASK))) {
-			what = 2;
-			if(srmmu_hwprobe(start + SRMMU_PGDIR_SIZE - PAGE_SIZE) !=
-			   prompte)
-				what = 0;
-		}
-		if(!(start & ~(SRMMU_PMD_MASK))) {
-			what = 1;
-			if(srmmu_hwprobe(start + SRMMU_PMD_SIZE - PAGE_SIZE) !=
-			   prompte)
-				what = 0;
-		}
-
-		pgdp = srmmu_pgd_offset(init_task.mm, start);
-		if(what == 2) {
-			prom_printf("Setting PGD level PTE, tell davem this code "
-				    "is actually being used addr=%08lx\n", start);
-			pgd_val(*pgdp) = prompte;
-			start += SRMMU_PGDIR_SIZE;
-			continue;
-		}
-		if(srmmu_pgd_none(*pgdp)) {
-			pmdp = srmmu_init_alloc(&mempool, SRMMU_PMD_TABLE_SIZE);
-			srmmu_early_pgd_set(pgdp, pmdp);
-		}
-		pmdp = srmmu_early_pmd_offset(pgdp, start);
-		if(what == 2) {
-			prom_printf("Setting PMD level PTE, tell davem this code "
-				    "is actually being used addr=%08lx\n", start);
-			pmd_val(*pmdp) = prompte;
-			start += SRMMU_PMD_SIZE;
-			continue;
-		}
-		if(srmmu_pmd_none(*pmdp)) {
-			ptep = srmmu_init_alloc(&mempool, SRMMU_PTE_TABLE_SIZE);
-			srmmu_early_pmd_set(pmdp, ptep);
-		}
-		ptep = srmmu_early_pte_offset(pmdp, start);
-		pte_val(*ptep) = prompte;
-		start += PAGE_SIZE;
-	}
+  while(start <= end) {
+    if (start == 0) break; /* probably wrap around */
+    if(start == 0xfef00000)
+      start = KADB_DEBUGGER_BEGVM;
+    if(!(prompte = srmmu_hwprobe(start))) {
+      start += PAGE_SIZE;
+      continue;
+    }
+    
+    /* A red snapper, see what it really is. */
+    what = 0;
+    
+    if(!(start & ~(SRMMU_PMD_MASK))) {
+      if(srmmu_hwprobe((start-PAGE_SIZE) + SRMMU_PMD_SIZE) == prompte)
+	what = 1;
+    }
+    
+    if(!(start & ~(SRMMU_PGDIR_MASK))) {
+      if(srmmu_hwprobe((start-PAGE_SIZE) + SRMMU_PGDIR_SIZE) == prompte)
+	what = 2;
+    }
+    
+    pgdp = srmmu_pgd_offset(init_task.mm, start);
+    if(what == 2) {
+      pgd_val(*pgdp) = prompte;
+      start += SRMMU_PGDIR_SIZE;
+      continue;
+    }
+    if(srmmu_pgd_none(*pgdp)) {
+      pmdp = srmmu_init_alloc(&mempool, SRMMU_PMD_TABLE_SIZE);
+      srmmu_early_pgd_set(pgdp, pmdp);
+    }
+    pmdp = srmmu_early_pmd_offset(pgdp, start);
+    if(what == 1) {
+      pmd_val(*pmdp) = prompte;
+      start += SRMMU_PMD_SIZE;
+      continue;
+    }
+    if(srmmu_pmd_none(*pmdp)) {
+      ptep = srmmu_init_alloc(&mempool, SRMMU_PTE_TABLE_SIZE);
+      srmmu_early_pmd_set(pmdp, ptep);
+    }
+    ptep = srmmu_early_pte_offset(pmdp, start);
+    pte_val(*ptep) = prompte;
+    start += PAGE_SIZE;
+  }
 }
 
 static inline void srmmu_map_dvma_pages_for_cpu(unsigned long first, unsigned long last)
@@ -1849,6 +1848,10 @@ unsigned long srmmu_paging_init(unsigned long start_mem, unsigned long end_mem)
 
 	physmem_mapped_contig = 0; /* for init.c:taint_real_pages() */
 
+#if CONFIG_AP1000
+        printk("Forcing num_contexts to 1024\n");
+        num_contexts = 1024;
+#else
 	/* Find the number of contexts on the srmmu. */
 	cpunode = prom_getchild(prom_root_node);
 	num_contexts = 0;
@@ -1859,6 +1862,7 @@ unsigned long srmmu_paging_init(unsigned long start_mem, unsigned long end_mem)
 			break;
 		}
 	}
+#endif
 	if(!num_contexts) {
 		prom_printf("Something wrong, cant find cpu node in paging_init.\n");
 		prom_halt();
@@ -1877,8 +1881,10 @@ unsigned long srmmu_paging_init(unsigned long start_mem, unsigned long end_mem)
 		kbpage = (kbpage & SRMMU_PTE_PMASK) << 4;
 
 	srmmu_allocate_ptable_skeleton(KERNBASE, end_mem);
+#if CONFIG_SUN_IO
 	srmmu_allocate_ptable_skeleton(IOBASE_VADDR, IOBASE_END);
 	srmmu_allocate_ptable_skeleton(DVMA_VADDR, DVMA_END);
+#endif
 
 	/* Steal DVMA pages now, I still don't like how we waste all this. */
 	mempool = PAGE_ALIGN(mempool);
@@ -1886,9 +1892,15 @@ unsigned long srmmu_paging_init(unsigned long start_mem, unsigned long end_mem)
 	last_dvma_page = (mempool + (DVMA_LEN) - PAGE_SIZE);
 	mempool = last_dvma_page + PAGE_SIZE;
 
-	srmmu_inherit_prom_mappings();
+#if CONFIG_AP1000
+        ap_inherit_mappings();
+#else
+        srmmu_inherit_prom_mappings(0xfe400000,(LINUX_OPPROM_ENDVM-PAGE_SIZE));
+#endif
 	srmmu_map_kernel(first_mapped_page, end_mem);
+#if CONFIG_SUN_IO
 	srmmu_map_dvma_pages_for_cpu(first_dvma_page, last_dvma_page);
+#endif
 	srmmu_context_table = srmmu_init_alloc(&mempool, num_contexts*sizeof(ctxd_t));
 	srmmu_ctx_table_phys = (ctxd_t *) srmmu_v2p((unsigned long) srmmu_context_table);
 	for(i = 0; i < num_contexts; i++)
@@ -2263,6 +2275,9 @@ void poke_viking(void)
 	mreg |= (VIKING_DCENABLE | VIKING_ICENABLE);
 	mreg |= (VIKING_SBENABLE);
 	mreg &= ~(VIKING_ACENABLE);
+#if CONFIG_AP1000
+        mreg &= ~(VIKING_SBENABLE);
+#endif
 	srmmu_set_mmureg(mreg);
 }
 
@@ -2477,6 +2492,8 @@ void ld_mmu_srmmu(void)
 	mmu_get_scsi_buffer = srmmu_get_scsi_buffer;
 	mmu_release_scsi_buffer = srmmu_release_scsi_buffer;
 	mmu_info = srmmu_mmu_info;
+        mmu_v2p = srmmu_v2p;
+        mmu_p2v = srmmu_p2v;
 
 	/* Task struct and kernel stack allocating/freeing. */
 	alloc_kernel_stack = srmmu_alloc_kernel_stack;

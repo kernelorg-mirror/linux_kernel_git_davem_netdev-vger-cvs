@@ -5,6 +5,7 @@
  */
 
 #include <linux/kernel.h>
+#include <linux/config.h>
 
 #include <asm/page.h>
 #include <asm/oplib.h>
@@ -15,7 +16,6 @@ struct prom_cpuinfo linux_cpus[NCPUS];
 int linux_num_cpus;
 
 extern void cpu_probe(void);
-extern void auxio_probe(void);
 
 unsigned long
 device_scan(unsigned long mem_start)
@@ -25,7 +25,14 @@ device_scan(unsigned long mem_start)
 	int cpu_nds[NCPUS];  /* One node for each cpu */
 	int cpu_ctr = 0;
 
+#if CONFIG_AP1000
+        printk("Not scanning device list for CPUs\n");
+	linux_num_cpus = 1;
+	return;
+#endif
+
 	prom_getstring(prom_root_node, "device_type", node_str, sizeof(node_str));
+
 	if(strcmp(node_str, "cpu") == 0) {
 		cpu_nds[0] = prom_root_node;
 		cpu_ctr++;
@@ -59,7 +66,12 @@ device_scan(unsigned long mem_start)
 	linux_num_cpus = cpu_ctr;
 
 	cpu_probe();
-	auxio_probe();
+#if CONFIG_SUN_AUXIO
+	{
+	  extern void auxio_probe(void);
+	  auxio_probe();
+	}
+#endif
 	clock_stop_probe();
 
 	return mem_start;

@@ -1,4 +1,4 @@
-/* $Id: pgtsrmmu.h,v 1.15 1996-03-26 06:51:54 miguel Exp $
+/* $Id: pgtsrmmu.h,v 1.16 1996-04-04 16:31:32 tridge Exp $
  * pgtsrmmu.h:  SRMMU page table defines and code.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -7,6 +7,7 @@
 #ifndef _SPARC_PGTSRMMU_H
 #define _SPARC_PGTSRMMU_H
 
+#include <linux/config.h>
 #include <asm/page.h>
 
 /* PMD_SHIFT determines the size of the area a second-level page table can map */
@@ -106,6 +107,10 @@ extern inline void srmmu_set_mmureg(unsigned long regval)
 extern inline void srmmu_set_ctable_ptr(unsigned long paddr)
 {
 	paddr = ((paddr >> 4) & SRMMU_CTX_PMASK);
+#if CONFIG_AP1000
+	/* weird memory system on the AP1000 */
+        paddr |= (0x8<<28);
+#endif
 	__asm__ __volatile__("sta %0, [%1] %2\n\t" : :
 			     "r" (paddr), "r" (SRMMU_CTXTBL_PTR),
 			     "i" (ASI_M_MMUREGS) :

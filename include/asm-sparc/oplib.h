@@ -1,4 +1,4 @@
-/* $Id: oplib.h,v 1.6 1996-01-01 02:47:19 davem Exp $
+/* $Id: oplib.h,v 1.7 1996-04-04 16:31:25 tridge Exp $
  * oplib.h:  Describes the interface and available routines in the
  *           Linux Prom library.
  *
@@ -19,6 +19,7 @@ enum prom_major_version {
 	PROM_V2,      /* sun4c and early sun4m V2 prom */
 	PROM_V3,      /* sun4m and later, up to sun4d/sun4e machines V3 */
 	PROM_P1275,   /* IEEE compliant ISA based Sun PROM, only sun4u */
+        PROM_AP1000,  /* actually no prom at all */
 };
 
 extern enum prom_major_version prom_vers;

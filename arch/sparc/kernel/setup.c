@@ -1,4 +1,4 @@
-/*  $Id: setup.c,v 1.59 1996-04-03 02:14:46 davem Exp $
+/*  $Id: setup.c,v 1.60 1996-04-04 16:30:28 tridge Exp $
  *  linux/arch/sparc/kernel/setup.c
  *
  *  Copyright (C) 1995  David S. Miller (davem@caip.rutgers.edu)
@@ -63,7 +63,9 @@ unsigned long bios32_init(unsigned long memory_start, unsigned long memory_end)
 
 extern unsigned long trapbase;
 extern void breakpoint(void);
+#if CONFIG_SUN_CONSOLE
 extern void console_restore_palette(void);
+#endif
 asmlinkage void sys_sync(void);	/* it's really int */
 
 /* Pretty sick eh? */
@@ -78,7 +80,9 @@ void prom_sync_me(void)
 			     "nop\n\t"
 			     "nop\n\t" : : "r" (&trapbase));
 
+#if CONFIG_SUN_CONSOLE
         console_restore_palette ();
+#endif
 	prom_printf("PROM SYNC COMMAND...\n");
 	show_free_areas();
 	if(current->pid != 0) {
@@ -161,11 +165,19 @@ boot_flags_init(char *commands)
 				printk("KGDB: Using serial line /dev/tty%c for "
 				       "session\n", commands[i+8]);
 				boot_flags |= BOOTME_KGDB;
+#if CONFIG_SUN_SERIAL
 				if(commands[i+8]=='a')
 					rs_kgdb_hook(0);
 				else if(commands[i+8]=='b')
 					rs_kgdb_hook(1);
-				else {
+				else
+#endif
+#if CONFIG_AP1000
+                                if(commands[i+8]=='c')
+				  printk("KGDB: ap1000+ debugging\n");
+				else
+#endif
+				{
 					printk("KGDB: whoops bogon tty line "
 					       "requested, disabling session\n");
 					boot_flags &= (~BOOTME_KGDB);
@@ -201,6 +213,11 @@ void setup_arch(char **cmdline_p,
 	unsigned long * memory_start_p, unsigned long * memory_end_p)
 {
 	int total, i, panic_stuff[2], packed;
+
+#if CONFIG_AP1000
+        register_console(prom_printf);
+	((char *)(&cputypval))[4] = 'm'; /* ugly :-( */
+#endif
 
 #if 0
 	/* Always reboot on panic, but give 5 seconds to hit L1-A
@@ -296,6 +313,9 @@ void setup_arch(char **cmdline_p,
 
 	{
 		extern int serial_console;  /* in console.c, of course */
+#if !CONFIG_SUN_SERIAL
+		serial_console = 0;
+#else
 		int idev = prom_query_input_device();
 		int odev = prom_query_output_device();
 		if (idev == PROMDEV_IKBD && odev == PROMDEV_OSCREEN) {
@@ -309,6 +329,7 @@ void setup_arch(char **cmdline_p,
 			prom_printf("Inconsistent console\n");
 			prom_halt();
 		}
+#endif
 	}
 #if 1
 	/* XXX ROOT_DEV hack for kgdb - davem XXX */
@@ -357,7 +378,11 @@ int get_cpuinfo(char *buffer)
 	    ,
             sparc_cpu_type[cpuid],
             sparc_fpu_type[cpuid],
+#if CONFIG_AP1000
+            0, 0,
+#else
             romvec->pv_romvers, prom_rev,
+#endif
             &cputypval,
 #if CONFIG_BINFMT_ELF
             "yes",

@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.41 1996-04-04 12:51:18 davem Exp $ */
+/* $Id: pgtable.h,v 1.42 1996-04-04 16:31:28 tridge Exp $ */
 #ifndef _SPARC_PGTABLE_H
 #define _SPARC_PGTABLE_H
 
@@ -23,6 +23,10 @@ extern void (*quick_kernel_fault)(unsigned long);
 /* mmu-specific process creation/cloning/etc hooks. */
 extern void (*mmu_exit_hook)(void);
 extern void (*mmu_flush_hook)(void);
+
+/* translate between physical and virtual addresses */
+extern unsigned long (*mmu_v2p)(unsigned long);
+extern unsigned long (*mmu_p2v)(unsigned long);
 
 /* Routines for data transfer buffers. */
 extern char *(*mmu_lockarea)(char *, unsigned long);
@@ -289,7 +293,7 @@ extern void (*update_mmu_cache)(struct vm_area_struct *vma, unsigned long addres
 extern int invalid_segment;
 
 #define SWP_TYPE(entry) (((entry)>>2) & 0x7f)
-#define SWP_OFFSET(entry) ((entry) >> 9)
+#define SWP_OFFSET(entry) (((entry) >> 9) & 0x7ffff)
 #define SWP_ENTRY(type,offset) (((type) << 2) | ((offset) << 9))
 
 struct ctx_list {
