@@ -9,7 +9,7 @@
  * ==============================================================
  *
  * static char rcsid[] =
- * "$Revision: 1.1 $$Date: 1998/10/06 04:47:18 $";
+ * "$Revision: 1.36.1.4 $$Date: 1995/03/29 06:14:14 $";
  *
  *  linux/kernel/cyclades.c
  *
@@ -27,10 +27,7 @@
  *   int cy_init(void);
  *   int  cy_open(struct tty_struct *tty, struct file *filp);
  *
- * $Log: serial167.c,v $
- * Revision 1.1  1998/10/06 04:47:18  davem
- * Merge to 2.1.pre125-1
- *
+ * $Log: cyclades.c,v $
  * Revision 1.36.1.4  1995/03/29  06:14:14  bentson
  * disambiguate between Cyclom-16Y and Cyclom-32Ye;
  *

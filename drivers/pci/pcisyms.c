@@ -1,5 +1,5 @@
 /*
- *	$Id: pcisyms.c,v 1.10 1998/11/16 04:48:39 davem Exp $
+ *	$Id: pcisyms.c,v 1.8 1998/05/12 07:36:04 mj Exp $
  *
  *	PCI Bus Services -- Exported Symbols
  *

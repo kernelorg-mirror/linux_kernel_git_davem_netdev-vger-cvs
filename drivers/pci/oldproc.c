@@ -1,5 +1,5 @@
 /*
- *	$Id: oldproc.c,v 1.27 1999/01/02 16:47:28 davem Exp $
+ *	$Id: oldproc.c,v 1.24 1998/10/11 15:13:04 mj Exp $
  *
  *	Backward-compatible procfs interface for PCI.
  *
