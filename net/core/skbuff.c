@@ -301,6 +301,7 @@ struct sk_buff *skb_copy(struct sk_buff *skb, int gfp_mask)
 	n->end_seq=skb->end_seq;
 	n->ack_seq=skb->ack_seq;
 	memcpy(n->cb, skb->cb, sizeof(skb->cb));
+	n->csum=skb->csum;
 	n->used=skb->used;
 	n->tries=0;
 	atomic_set(&n->users, 1);
