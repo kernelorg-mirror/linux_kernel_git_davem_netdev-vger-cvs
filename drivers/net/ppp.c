@@ -51,7 +51,7 @@
 #define PPP_MAX_DEV	256
 #endif
 
-/* $Id: ppp.c,v 1.14 1996/05/31 02:25:23 ecd Exp $
+/* $Id: ppp.c,v 1.15 1996/07/18 07:29:15 ecd Exp $
  * Added dynamic allocation of channels to eliminate
  *   compiled-in limits on the number of channels.
  *
@@ -3080,6 +3080,14 @@ ppp_dev_xmit (sk_buff *skb, struct device *dev)
  */
 	len   = skb->len;
 	data  = skb_data(skb);
+/*
+ * Bug trap for null data. Release the skb and bail out.
+ */
+	if(data == NULL) {
+		printk("ppp_dev_xmit: data=NULL before ppp_dev_xmit_ip.\n");
+		dev_kfree_skb (skb, FREE_WRITE);
+		return 0;
+	}
 /*
  * Look at the protocol in the skb to determine the difference between
  * an IP frame and an IPX frame.
