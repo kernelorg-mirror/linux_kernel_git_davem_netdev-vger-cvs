@@ -1,4 +1,4 @@
-/* $Id: spitfire.h,v 1.5 1997-03-26 17:51:34 davem Exp $
+/* $Id: spitfire.h,v 1.6 1997-04-03 09:29:26 davem Exp $
  * spitfire.h: SpitFire/BlackBird/Cheetah inline MMU operations.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -85,6 +85,7 @@ extern __inline__ void spitfire_set_primary_context(unsigned long ctx)
 {
 	__asm__ __volatile__("stxa	%0, [%1] %2"
 			     : : "r" (ctx), "r" (PRIMARY_CONTEXT), "i" (ASI_DMMU));
+	membar("#Sync");
 }
 
 extern __inline__ unsigned long spitfire_get_secondary_context(void)
@@ -101,6 +102,7 @@ extern __inline__ void spitfire_set_secondary_context(unsigned long ctx)
 {
 	__asm__ __volatile__("stxa	%0, [%1] %2"
 			     : : "r" (ctx), "r" (SECONDARY_CONTEXT), "i" (ASI_DMMU));
+	membar("#Sync");
 }
 
 /* The data cache is write through, so this just invalidates the

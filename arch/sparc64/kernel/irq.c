@@ -1,4 +1,4 @@
-/* $Id: irq.c,v 1.6 1997-04-01 03:43:16 davem Exp $
+/* $Id: irq.c,v 1.7 1997-04-03 09:29:17 davem Exp $
  * irq.c: UltraSparc IRQ handling/init/registry.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -410,6 +410,7 @@ static void enable_prom_timer(void)
 __initfunc(void init_IRQ(void))
 {
 	int i;
+
 	map_prom_timers();
 	kill_prom_timer();
 	for(i = 0; i < NUM_IVECS; i++)

@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.15 1997-03-26 18:34:45 jj Exp $
+/*  $Id: init.c,v 1.16 1997-04-03 09:29:19 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -165,9 +165,12 @@ struct linux_prom_translation {
 };
 
 #define MAX_TRANSLATIONS 64
-static inline void inherit_prom_mappings(void)
+static void inherit_prom_mappings(void)
 {
 	struct linux_prom_translation transl[MAX_TRANSLATIONS];
+	pgd_t *pgdp;
+	pmd_t *pmdp;
+	pte_t *ptep;
 	int node, n, i;
 
 	node = prom_finddevice("/virtual-memory");
@@ -180,9 +183,6 @@ static inline void inherit_prom_mappings(void)
 
 	for (i = 0; i < n; i++) {
 		unsigned long vaddr;
-		pgd_t *pgdp;
-		pmd_t *pmdp;
-		pte_t *ptep;
 		
 		if (transl[i].virt >= 0xf0000000 && transl[i].virt < 0x100000000) {
 			for (vaddr = transl[i].virt;
@@ -205,6 +205,73 @@ static inline void inherit_prom_mappings(void)
 				set_pte (ptep, __pte(transl[i].data | _PAGE_MODIFIED));
 				transl[i].data += PAGE_SIZE;
 			}
+		}
+	}
+}
+
+static void inherit_locked_prom_mappings(void)
+{
+	int i;
+	int dtlb_seen = 0;
+	int itlb_seen = 0;
+
+	/* Fucking losing PROM has more mappings in the TLB, but
+	 * it (conveniently) fails to mention any of these in the
+	 * translations property.  The only ones that matter are
+	 * the locked PROM tlb entries, so we impose the following
+	 * irrecovable rule on the PROM, it is allowed 1 locked
+	 * entry in the ITLB and 1 in the DTLB.  We move those
+	 * (if necessary) up into tlb entry 62.
+	 *
+	 * Supposedly the upper 16GB of the address space is
+	 * reserved for OBP, BUT I WISH THIS WAS DOCUMENTED
+	 * SOMEWHERE!!!!!!!!!!!!!!!!!  Furthermore the entire interface
+	 * used between the client program and the firmware on sun5
+	 * systems to coordinate mmu mappings is also COMPLETELY
+	 * UNDOCUMENTED!!!!!! Thanks S(t)un!
+	 */
+	for(i = 0; i < 62; i++) {
+		unsigned long data;
+
+		data = spitfire_get_dtlb_data(i);
+		if(!dtlb_seen && (data & _PAGE_L)) {
+			unsigned long tag = spitfire_get_dtlb_tag(i);
+			__asm__ __volatile__("stxa %%g0, [%0] %1"
+					     : : "r" (TLB_TAG_ACCESS), "i" (ASI_DMMU));
+			membar("#Sync");
+			spitfire_put_dtlb_data(i, 0x0UL);
+			membar("#Sync");
+
+			/* Re-install it. */
+			__asm__ __volatile__("stxa %0, [%1] %2"
+					     : : "r" (tag), "r" (TLB_TAG_ACCESS),
+					         "i" (ASI_DMMU));
+			membar("#Sync");
+			spitfire_put_dtlb_data(62, data);
+			membar("#Sync");
+			dtlb_seen = 1;
+			if(itlb_seen)
+				break;
+		}
+		data = spitfire_get_itlb_data(i);
+		if(!itlb_seen && (data & _PAGE_L)) {
+			unsigned long tag = spitfire_get_itlb_tag(i);
+			__asm__ __volatile__("stxa %%g0, [%0] %1"
+					     : : "r" (TLB_TAG_ACCESS), "i" (ASI_IMMU));
+			membar("#Sync");
+			spitfire_put_itlb_data(i, 0x0UL);
+			membar("#Sync");
+
+			/* Re-install it. */
+			__asm__ __volatile__("stxa %0, [%1] %2"
+					     : : "r" (tag), "r" (TLB_TAG_ACCESS),
+					         "i" (ASI_IMMU));
+			membar("#Sync");
+			spitfire_put_itlb_data(62, data);
+			membar("#Sync");
+			itlb_seen = 1;
+			if(dtlb_seen)
+				break;
 		}
 	}
 }
@@ -383,19 +450,6 @@ paging_init(unsigned long start_mem, unsigned long end_mem))
 	inherit_prom_mappings();
 	allocate_ptable_skeleton(0, 0x8000 + PAGE_SIZE);
 
-	/* Before we create interface page in our page tables we must
-	 * delete the locked entry for that mapping in the TLB(s).
-	 * No PROM calls allowed between here and invoking setup_tba().
-	 */
-	spitfire_flush_dtlb_primary_page(0x8000);
-	membar("#Sync");
-	spitfire_flush_itlb_primary_page(0x8000);
-	membar("#Sync");
-
-	/* Really paranoid. */
-	flushi(KERNBASE);
-	membar("#Sync");
-
 	/* Map prom interface page. */
 	pgdp = pgd_offset(init_task.mm, 0x8000);
 	pmdp = pmd_offset(pgdp, 0x8000);
@@ -406,12 +460,23 @@ paging_init(unsigned long start_mem, unsigned long end_mem))
 	/* Ok, we can use our TLB miss and window trap handlers safely. */
 	setup_tba((unsigned long)init_mm.pgd);
 
+	/* Kill locked PROM interface page mapping, the mapping will
+	 * re-enter on the next PROM interface call via our TLB miss
+	 * handlers.
+	 */
+	spitfire_flush_dtlb_primary_page(0x8000);
+	membar("#Sync");
+	spitfire_flush_itlb_primary_page(0x8000);
+	membar("#Sync");
+
+	/* Really paranoid. */
+	flushi(KERNBASE);
+	membar("#Sync");
+
 	/* Cleanup the extra locked TLB entry we created since we have the
 	 * nice TLB miss handlers of ours installed now.
 	 */
 	if(phys_base >= (4 * 1024 * 1024)) {
-		prom_printf("Zapping tmp physmap, ");
-
 		/* We only created DTLB mapping of this stuff. */
 		spitfire_flush_dtlb_nucleus_page(phys_base + KERNBASE);
 		membar("#Sync");
@@ -420,6 +485,10 @@ paging_init(unsigned long start_mem, unsigned long end_mem))
 		flushi(KERNBASE);
 		membar("#Sync");
 	}
+
+	inherit_locked_prom_mappings();
+
+	flush_tlb_all();
 
 	start_mem = PAGE_ALIGN(mempool);
 

@@ -1,4 +1,4 @@
-/* $Id: misc.c,v 1.4 1997-03-04 16:27:11 jj Exp $
+/* $Id: misc.c,v 1.5 1997-04-03 09:29:21 davem Exp $
  * misc.c:  Miscellaneous prom functions that don't belong
  *          anywhere else.
  *
@@ -118,4 +118,10 @@ int
 prom_getprev(void)
 {
 	return prom_prev;
+}
+
+/* Install Linux trap table so PROM uses that instead of it's own. */
+void prom_set_trap_table(unsigned long tba)
+{
+	p1275_cmd("SUNW,set-trap-table", P1275_INOUT(1, 0), tba);
 }

@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.22 1997-04-01 09:34:39 davem Exp $
+/* $Id: pgtable.h,v 1.23 1997-04-03 09:29:26 davem Exp $
  * pgtable.h: SpitFire page table operations.
  *
  * Copyright 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -194,7 +194,6 @@ extern __inline__ void flush_cache_all(void)
 
 	flushw_all();
 	for(addr = 0; addr < (PAGE_SIZE << 1); addr += 32) {
-		spitfire_put_dcache_tag(addr, 0x0UL);
 		spitfire_put_icache_tag(addr, 0x0UL);
 		membar("#Sync");
 	}
@@ -210,7 +209,6 @@ extern __inline__ void flush_cache_mm(struct mm_struct *mm)
 
 		flushw_user();
 		for(addr = 0; addr < (PAGE_SIZE << 1); addr += 32) {
-			spitfire_put_dcache_tag(addr, 0x0UL);
 			spitfire_put_icache_tag(addr, 0x0UL);
 			membar("#Sync");
 		}
@@ -228,7 +226,6 @@ extern __inline__ void flush_cache_range(struct mm_struct *mm, unsigned long sta
 
 		flushw_user();
 		for(addr = 0; addr < (PAGE_SIZE << 1); addr += 32) {
-			spitfire_put_dcache_tag(addr, 0x0UL);
 			spitfire_put_icache_tag(addr, 0x0UL);
 			membar("#Sync");
 		}
@@ -247,7 +244,6 @@ extern __inline__ void flush_cache_page(struct vm_area_struct *vma, unsigned lon
 
 		flushw_user();
 		for(addr = 0; addr < (PAGE_SIZE << 1); addr += 32) {
-			spitfire_put_dcache_tag(addr, 0x0UL);
 			spitfire_put_icache_tag(addr, 0x0UL);
 			membar("#Sync");
 		}
@@ -270,7 +266,7 @@ extern __inline__ void flush_tlb_all(void)
 	__asm__ __volatile__("stxa	%%g0, [%0] %1\n\t"
 			     "stxa	%%g0, [%0] %2"
 			     : : "r" (TLB_TAG_ACCESS), "i" (ASI_IMMU), "i" (ASI_DMMU));
-	for(entry = 0; entry < 63; entry++) {
+	for(entry = 0; entry < 62; entry++) {
 		spitfire_put_dtlb_data(entry, 0x0UL);
 		spitfire_put_itlb_data(entry, 0x0UL);
 	}

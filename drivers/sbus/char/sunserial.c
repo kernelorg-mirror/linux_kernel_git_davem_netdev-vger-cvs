@@ -1,4 +1,4 @@
-/* $Id: sunserial.c,v 1.31 1997-04-03 08:48:00 davem Exp $
+/* $Id: sunserial.c,v 1.32 1997-04-03 09:29:23 davem Exp $
  * serial.c: Serial port driver for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -1778,7 +1778,7 @@ int rs_open(struct tty_struct *tty, struct file * filp)
 
 static void show_serial_version(void)
 {
-	char *revision = "$Revision: 1.31 $";
+	char *revision = "$Revision: 1.32 $";
 	char *version, *p;
 
 	version = strchr(revision, ' ');
@@ -1794,11 +1794,11 @@ static void show_serial_version(void)
  *       Zilogs, what the second does, I don't know. It does work
  *       with using only the first number of each property.
  */
-static inline struct sun_zslayout *get_zs(int chip)
+static struct sun_zslayout *get_zs(int chip)
 {
 	struct linux_prom_irqs tmp_irq[2];
 	unsigned long paddr = 0;
-	unsigned long vaddr[2] = { 0, 0 };
+	unsigned int vaddr[2] = { 0, 0 };
 	int zsnode, tmpnode, iospace, slave, len;
 	static int irq = 0;
 
@@ -1848,6 +1848,10 @@ static inline struct sun_zslayout *get_zs(int chip)
 			}
 			if (!tmpnode)
 				panic ("get_zs: couldn't find board%d's bootbus\n", chip >> 1);
+		} else if (sparc_cpu_model == sun4u) {
+			tmpnode = prom_searchsiblings(zsnode, "sbus");
+			if(tmpnode)
+				zsnode = prom_getchild(tmpnode);
 		} else {
 			tmpnode = prom_searchsiblings(zsnode, "obio");
 			if(tmpnode)
@@ -1863,17 +1867,23 @@ static inline struct sun_zslayout *get_zs(int chip)
 				len = prom_getproperty(zsnode, "address",
 						       (void *) vaddr,
 						       sizeof(vaddr));
-        			if (len % sizeof(unsigned long)) {
+        			if (len % sizeof(unsigned int)) {
 					prom_printf("WHOOPS:  proplen for %s "
 						"was %d, need multiple of "
 						"%d\n", "address", len,
-						sizeof(unsigned long));
+						sizeof(unsigned int));
 					panic("zilog: address property");
 				}
 				zs_nodes[chip] = zsnode;
-				len = prom_getproperty(zsnode, "intr",
-						       (char *) tmp_irq,
-						       sizeof(tmp_irq));
+				if(sparc_cpu_model == sun4u) {
+					len = prom_getproperty(zsnode, "interrupts",
+							       (char *) tmp_irq,
+							       sizeof(tmp_irq));
+				} else {
+					len = prom_getproperty(zsnode, "intr",
+							       (char *) tmp_irq,
+							       sizeof(tmp_irq));
+				}
         			if (len % sizeof(struct linux_prom_irqs)) {
 					prom_printf("WHOOPS:  proplen for %s "
 						"was %d, need multiple of "
@@ -1881,9 +1891,6 @@ static inline struct sun_zslayout *get_zs(int chip)
 						sizeof(struct linux_prom_irqs));
 					panic("zilog: address property");
 				}
-#ifdef OLD_STYLE_IRQ
-				tmp_irq[0].pri &= 0xf;
-#endif
 				if(!irq) {
 					irq = zilog_irq = tmp_irq[0].pri;
 				} else {

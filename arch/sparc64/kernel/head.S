@@ -1,4 +1,4 @@
-/* $Id: head.S,v 1.25 1997-03-26 12:24:17 davem Exp $
+/* $Id: head.S,v 1.26 1997-04-03 09:29:17 davem Exp $
  * head.S: Initial boot code for the Sparc64 port of Linux.
  *
  * Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -178,28 +178,6 @@ got_tlbentry:
 	flush	%g4
 	membar	#Sync
 
-#if 0 /* Old code */
-	/* We aren't mapped in at KERNBASE, so we need to create
-	 * an I and D tlb entry to map KERNBASE to paddr just acquired.
-	 * Both entries are 4 Megs mappings and are locked in.
-	 */
-	set	TLB_TAG_ACCESS, %g3           /* 0x30 */
-
-	stxa	%g4, [%g3] ASI_IMMU           /* 0x50 */
-	stxa	%g5, [%g0] ASI_ITLB_DATA_IN   /* 0x54 */
-	membar  #Sync
-
-	/* Put KERNBASE into the I/D Tag Access Register (TAR) */
-	stxa	%g4, [%g3] ASI_DMMU           /* 0x58 */
-	stxa    %g5, [%g0] ASI_DTLB_DATA_IN
-	membar  #Sync
-
-	flush	%g4
-	nop
-	nop	
-	membar	#Sync
-#endif
-	
 	ba,pt	%xcc, go_to_highmem
 	 nop
 
@@ -248,21 +226,6 @@ sun4u_init:
 	flush	%g3
 	membar	#Sync
 
-#if 0 /* Old code */
-	stxa	%g3, [%g6] ASI_IMMU
-	stxa	%g5, [%g0] ASI_ITLB_DATA_IN
-	membar	#Sync
-
-	stxa	%g3, [%g6] ASI_DMMU
-	stxa	%g5, [%g0] ASI_DTLB_DATA_IN
-	membar	#Sync
-	flush	%g3
-
-	nop
-	nop
-	membar	#Sync
-#endif
-	
 	/* We are now safely (we hope) in Nucleus context (0), rewrite
 	 * the KERNBASE TTE's so they no longer have the global bit set.
 	 * Don't forget to setup TAG_ACCESS first 8-)
