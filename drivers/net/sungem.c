@@ -1,4 +1,4 @@
-/* $Id: sungem.c,v 1.25 2001-10-17 06:12:05 davem Exp $
+/* $Id: sungem.c,v 1.26 2001-10-17 06:19:14 davem Exp $
  * sungem.c: Sun GEM ethernet driver.
  *
  * Copyright (C) 2000, 2001 David S. Miller (davem@redhat.com)
@@ -834,18 +834,35 @@ static int phy_BCM5400_link_table[8][3] = {
 static void gem_set_link_modes(struct gem *gp)
 {
 	u32 val;
-	int full_duplex, speed;
+	int full_duplex, speed, pause;
 
 	full_duplex = 0;
 	speed = 10;
+	pause = 0;
+
 	if (gp->phy_type == phy_mii_mdio0 ||
 	    gp->phy_type == phy_mii_mdio1) {
 		if (gp->lstate == aneg_wait) {
-			val = phy_read(gp, PHY_LPA);
-			if (val & (PHY_LPA_10FULL | PHY_LPA_100FULL))
-				full_duplex = 1;
-			if (val & (PHY_LPA_100FULL | PHY_LPA_100HALF))
-				speed = 100;
+			if (gp->phy_mod == phymod_bcm5400 ||
+			    gp->phy_mod == phymod_bcm5401 ||
+			    gp->phy_mod == phymod_bcm5411) {
+				int link_mode;	
+		    		val = phy_read(gp, PHY_BCM5400_AUXSTATUS);
+		    		link_mode = (val & PHY_BCM5400_AUXSTATUS_LINKMODE_MASK) >>
+		    			PHY_BCM5400_AUXSTATUS_LINKMODE_SHIFT;
+		    		full_duplex = phy_BCM5400_link_table[link_mode][0];
+		    		speed = phy_BCM5400_link_table[link_mode][2] ? 1000
+		    			: (phy_BCM5400_link_table[link_mode][1] ? 100 : 10);
+					val = phy_read(gp, PHY_LPA);
+					if (val & PHY_LPA_PAUSE)
+						pause = 1;	
+			} else {
+				val = phy_read(gp, PHY_LPA);
+				if (val & (PHY_LPA_10FULL | PHY_LPA_100FULL))
+					full_duplex = 1;
+				if (val & (PHY_LPA_100FULL | PHY_LPA_100HALF))
+					speed = 100;
+			}
 		} else {
 			val = phy_read(gp, PHY_CTRL);
 			if (val & PHY_CTRL_FDPLX)
@@ -905,23 +922,22 @@ static void gem_set_link_modes(struct gem *gp)
 
 	if (gp->phy_type == phy_serialink ||
 	    gp->phy_type == phy_serdes) {
-		u32 pcs_lpa = readl(gp->regs + PCS_MIILP);
+ 		u32 pcs_lpa = readl(gp->regs + PCS_MIILP);
 
-		val = readl(gp->regs + MAC_MCCFG);
 		if (pcs_lpa & (PCS_MIIADV_SP | PCS_MIIADV_AP))
-			val |= (MAC_MCCFG_SPE | MAC_MCCFG_RPE);
-		else
-			val &= ~(MAC_MCCFG_SPE | MAC_MCCFG_RPE);
-		writel(val, gp->regs + MAC_MCCFG);
-
-		if (!full_duplex)
-			writel(512, gp->regs + MAC_STIME);
-		else
-			writel(64, gp->regs + MAC_STIME);
-	} else {
-		/* Set slot-time of 64. */
-		writel(64, gp->regs + MAC_STIME);
+			pause = 1;
 	}
+
+	if (!full_duplex)
+		writel(512, gp->regs + MAC_STIME);
+	else
+		writel(64, gp->regs + MAC_STIME);
+	val = readl(gp->regs + MAC_MCCFG);
+	if (pause)
+		val |= (MAC_MCCFG_SPE | MAC_MCCFG_RPE);
+	else
+		val &= ~(MAC_MCCFG_SPE | MAC_MCCFG_RPE);
+	writel(val, gp->regs + MAC_MCCFG);
 
 	gem_start_dma(gp);
 }
