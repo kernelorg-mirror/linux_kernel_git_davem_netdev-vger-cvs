@@ -153,7 +153,7 @@ unsigned long occupy_region(unsigned long base, unsigned long end,
 	for (p = &iolist; p != NULL; p = p1) {
 		p1 = p->next;
 		/* Find window in list */
-		from = (p->from+p->num + align-1) & ~(align-1);
+		from = (p->from+p->num + align-1) & ~((unsigned long)align-1);
 		till = (p1 == NULL)? (unsigned long) (0 - (unsigned long)align): p1->from;
 		/* printk(" %08lx:%08lx", from, till); */
 		/* Clip window with base and end */
