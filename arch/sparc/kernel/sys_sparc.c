@@ -1,5 +1,5 @@
 /*
- * linux/arch/i386/kernel/sys_i386.c
+ * linux/arch/sparc/kernel/sys_sparc.c
  *
  * This file contains various random system calls that
  * have a non-standard calling sequence on the Linux/sparc
@@ -17,6 +17,11 @@
 #include <linux/mman.h>
 
 #include <asm/segment.h>
+
+asmlinkage unsigned long sys_getpagesize(void)
+{
+	return PAGE_SIZE; /* Possibly older binaries want 8192 on sun4's? */
+}
 
 /*
  * sys_pipe() is the normal C calling standard for creating
