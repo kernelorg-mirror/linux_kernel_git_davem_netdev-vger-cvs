@@ -59,7 +59,6 @@ in_trap_handler:
 
 	.globl	C_LABEL(trap_low)
 C_LABEL(trap_low):
-	rd	%psr, %l0
 	rd	%wim, %l3
 	SAVE_ALL
 
