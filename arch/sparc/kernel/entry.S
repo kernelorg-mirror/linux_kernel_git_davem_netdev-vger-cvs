@@ -1259,7 +1259,8 @@ linux_sparc_syscall:
 	andn	%l0, PSR_PIL, %l5
 	wr	%l5, 0xf00, %psr
 	wr	%l5, 0xf20, %psr	! no ints, traps on
-
+	WRITE_PAUSE
+	
 	.globl nop7
 	/* Flush windows */
 	save	%sp, -C_STACK, %sp
@@ -1300,8 +1301,7 @@ nop7:	save	%sp, -C_STACK, %sp
 	std	%i6, [%sp + C_STACK + PT_I6]
 
 	wr	%l0, PSR_ET, %psr /* Turn on traps + interrupts */
-	nop
-	nop
+	WRITE_PAUSE
 
 	cmp	%i0, NR_SYSCALLS
 	bgu,a	C_LABEL(ret_sys_call)
@@ -1358,6 +1358,7 @@ C_LABEL(ret_sys_call):	 /* Child of a fork returns here */
 	WRITE_PAUSE	
 
 	b	ret_trap_entry
+	nop
 
 /* SunOS4.1.x system calls enter here... */
 
@@ -1802,14 +1803,18 @@ rnop7:	save	%sp, -C_STACK, %sp
  * the trap was called to fix-up.
  */
 
-/* For now these are static tables geared for a 7 window sparc. */
-/* XXX XXX XXX FIX THIS XXX XXX XXX */
+/* For now these are static tables geared for a 7 window sparc.
+ * But in head.S after we calculate this table based upon the
+ * nwindows value.  This table is big enough for a 16 window sparc.
+ */
+
 
 		.data
 		.align 4
+		.globl lnx_winmask
 lnx_winmask:
-		.byte	2, 4, 8, 16, 32, 64, 128, 1  ! lnx_winmask[0..7]
-
+		.byte	2, 4, 8, 16, 32, 64, 1, 0
+		.byte	0, 0, 0, 0, 0, 0, 0, 0
 	
 		.align 4
 		.globl C_LABEL(sys_call_table)
