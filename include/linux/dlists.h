@@ -153,4 +153,56 @@ static inline void remove_##NAME(TYPE ** anchor, TYPE * elem)\
 	}\
 }
 
+/* This is yet another doubly linked list version with blind elements,
+ * idea by Linus Torvalds, modified to be roughly interface compatible
+ * by Thomas Schoebel-Theuer
+ */
+
+#define DEF_BLIND_STRUCTS(NAME,TYPE) \
+\
+struct NAME##_anchor {\
+	TYPE * first;\
+	TYPE * last;\
+};\
+\
+struct NAME##_ptrs {\
+	TYPE * next;\
+	TYPE * prev;\
+};
+
+#define DEF_BLIND(NAME,TYPE,NEXT,PREV) \
+\
+static inline TYPE * blind_##NAME(struct NAME##_anchor * anchor)\
+{\
+	return (TYPE *)(((char*)anchor) - (unsigned long)&(((TYPE*)0)->NEXT));\
+}\
+\
+static inline void init_##NAME##_anchor(struct NAME##_anchor * anchor)\
+{\
+	anchor->first = anchor->last = blind_##NAME(anchor);\
+}
+
+#define DEF_BLIND_INSERT(NAME,TYPE,NEXT,PREV) \
+\
+static inline void insert_##NAME(struct NAME##_anchor * anchor, TYPE * elem)\
+{\
+	TYPE * first = anchor->first;\
+	TYPE * next = first->NEXT;\
+	TYPE * prev = first->PREV;\
+	elem->NEXT = next;\
+	elem->PREV = prev;\
+	next->PREV = elem;\
+	prev->NEXT = elem;\
+}
+
+#define DEF_BLIND_REMOVE(NAME,TYPE,NEXT,PREV) \
+\
+static inline void remove_##NAME(TYPE * elem)\
+{\
+	TYPE * next = elem->NEXT;\
+	TYPE * prev = elem->PREV;\
+	next->PREV = prev;\
+	prev->NEXT = next;\
+}
+
 #endif
