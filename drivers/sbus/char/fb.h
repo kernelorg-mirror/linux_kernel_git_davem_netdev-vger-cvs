@@ -1,4 +1,3 @@
-#define CONFIG_SUN_FB_GX_ACCEL
 /* sun_framebuffer.h
  * (C) 1996 Dave Redman     (djhr@tadpole.co.uk)
  * (C) 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)
