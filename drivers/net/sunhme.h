@@ -525,6 +525,7 @@ struct happy_meal {
 
 	/* We may use this for Ultra as well, will have to see, maybe not. */
 	struct hmeal_buffers     *sun4c_buffers;  /* CPU visible address.              */
+#define	sun4d_buffers		  sun4c_buffers	  /* No need to make this a separate.  */
 	__u32                     s4c_buf_dvma;   /* DVMA visible address.             */
 
 	unsigned int              happy_flags;    /* Driver state flags                */
