@@ -1,4 +1,4 @@
-/*	$Id: aurora.c,v 1.8 2000-11-08 05:02:08 davem Exp $
+/*	$Id: aurora.c,v 1.9 2000-11-08 05:33:03 davem Exp $
  *	linux/drivers/sbus/char/aurora.c -- Aurora multiport driver
  *
  *	Copyright (c) 1999 by Oliver Aldulea (oli@bv.ro)
@@ -2450,7 +2450,7 @@ static int __init aurora_init(void)
 	if (irq1) irqs[1]=irq1;
 	if (irq2) irqs[2]=irq2;
 	if (irq3) irqs[3]=irq3;
-	return aurora_init();
+	return aurora_real_init();
 }
 	
 static void __exit aurora_cleanup(void)
