@@ -83,7 +83,7 @@ good_area:
 		if (!(vma->vm_flags & (VM_READ | VM_EXEC)))
 			goto bad_area;
 	}
-	handle_mm_fault(tsk->mm, vma, address, writeaccess);
+	handle_mm_fault(tsk, vma, address, writeaccess);
 	up(&mm->mmap_sem);
 	return;
 

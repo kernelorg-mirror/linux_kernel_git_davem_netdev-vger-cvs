@@ -1,4 +1,4 @@
-/* $Id: fault.c,v 1.35 1999-07-03 08:57:24 davem Exp $
+/* $Id: fault.c,v 1.36 1999-07-04 04:35:56 davem Exp $
  * arch/sparc64/mm/fault.c: Page fault handlers for the 64-bit Sparc.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -210,7 +210,7 @@ good_area:
 			goto bad_area;
 	}
 	current->mm->segments = (void *) (address & PAGE_SIZE);
-	if (!handle_mm_fault(current->mm, vma, address, write))
+	if (!handle_mm_fault(current, vma, address, write))
 		goto do_sigbus;
 	up(&mm->mmap_sem);
 	return;

@@ -1,4 +1,4 @@
-/* $Id: fault.c,v 1.102 1999-07-03 08:57:17 davem Exp $
+/* $Id: fault.c,v 1.103 1999-07-04 04:35:51 davem Exp $
  * fault.c:  Page fault handlers for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -238,7 +238,7 @@ good_area:
 		if(!(vma->vm_flags & (VM_READ | VM_EXEC)))
 			goto bad_area;
 	}
-	if (!handle_mm_fault(current->mm, vma, address, write))
+	if (!handle_mm_fault(current, vma, address, write))
 		goto do_sigbus;
 	up(&mm->mmap_sem);
 	return;
@@ -389,7 +389,7 @@ good_area:
 	else
 		if(!(vma->vm_flags & (VM_READ | VM_EXEC)))
 			goto bad_area;
-	if (!handle_mm_fault(current->mm, vma, address, write))
+	if (!handle_mm_fault(current, vma, address, write))
 		goto do_sigbus;
 	up(&mm->mmap_sem);
 	return;

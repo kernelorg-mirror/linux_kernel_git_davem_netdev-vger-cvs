@@ -100,7 +100,7 @@ good_area:
 	 * make sure we exit gracefully rather than endlessly redo
 	 * the fault.
 	 */
-	if (!handle_mm_fault(current->mm, vma, address, write))
+	if (!handle_mm_fault(current, vma, address, write))
 		goto do_sigbus;
 
 	/* There seems to be a missing invalidate somewhere in do_no_page.
