@@ -1,5 +1,5 @@
 /*
- * $Id: enet.c,v 1.9 1999-01-22 02:56:39 cort Exp $
+ * $Id: enet.c,v 1.10 1999-01-22 03:05:28 cort Exp $
  * Ethernet driver for Motorola MPC8xx.
  * Copyright (c) 1997 Dan Malek (dmalek@jlc.net)
  *
@@ -314,6 +314,7 @@ cpm_enet_interrupt(void *dev_id)
 	/* Get the interrupt events that caused us to be here.
 	 */
 	int_events = cep->sccp->scc_scce;
+	cep->sccp->scc_scce = int_events;
 	must_restart = 0;
 
 	/* Handle receive event in its own function.
@@ -461,11 +462,6 @@ cpm_enet_interrupt(void *dev_id)
 		cep->stats.rx_dropped++;
 		printk("CPM ENET: BSY can't happen.\n");
 	}
-
-	/* Write the SCC event register with the events we have handled
-	 * to clear them.  Maybe we should do this sooner?
-	 */
-	cep->sccp->scc_scce = int_events;
 
 	dev->interrupt = 0;
 
