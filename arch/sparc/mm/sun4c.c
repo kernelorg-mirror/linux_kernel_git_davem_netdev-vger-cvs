@@ -12,6 +12,7 @@
  */
 
 #include <linux/kernel.h>  /* for printk */
+#include <linux/config.h>
 #include <linux/sched.h>
 
 #include <asm/processor.h> /* for wp_works_ok */
@@ -781,6 +782,59 @@ sun4c_test_wp(void)
 		wp_works_ok = 0;
 
 }
+
+#ifdef CONFIG_SUN4C_TESTTLB
+/* Routine to see if a pseg is accounted for somewhere. */
+static inline int pseg_accounted_for(unsigned char pseg)
+{
+	unsigned char entry;
+	/* First check the locked list */
+	for(entry=0; pseglock[entry]!=invalid_segment; entry++) {
+		if(pseglock[entry]==pseg)
+			return 1; /* success */
+	}
+	for(entry=0; psegfree[entry] != invalid_segment; entry++) {
+		if(psegfree[entry]==pseg)
+			return 1; /* success */
+	}
+	for(entry=0; entry < invalid_segment; entry++) {
+		if(psegused[entry]==pseg)
+			return 1; /* success */
+	}
+	/* Uh-oh... */
+	return 0;  /* Disappeared */
+}
+
+/* Torture test the tlb replacement routines */
+void
+sun4c_tlb_torture_test(void)
+{
+	unsigned long access_addr;
+	unsigned char pseg_iter;
+
+	/* We basically make a bunch of user mappings and touch
+	 * all the pages.  After every access we do a sanity
+	 * check on all the tlb tables, which basically involves
+	 * making sure that every pseg is accounted for somewhere.
+	 */
+	
+
+	for(pseg_iter = 0; pseg_iter < invalid_segment; pseg_iter++) {
+		if(!pseg_accounted_for(pseg_iter))
+			goto bad;
+	}
+
+	return 0; /* success */
+
+bad:
+	/* A pseg disappeared during our tests... */
+	printk("SUN4C: Physical segment %d disappeared from\n", pseg_iter);
+	printk("       the internal pseg tables, this is really\n");
+	printk("       bad and should never happen\n");
+	panic("sun4ctlb botch");
+}
+
+#endif /* CONFIG_SUN4C_TESTTLB */
 
 /* Real work gets done here. */
 
