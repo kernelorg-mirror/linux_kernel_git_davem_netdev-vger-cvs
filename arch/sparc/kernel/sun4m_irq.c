@@ -19,6 +19,7 @@
 #include <linux/interrupt.h>
 #include <linux/malloc.h>
 #include <linux/init.h>
+#include <linux/ioport.h>
 
 #include <asm/ptrace.h>
 #include <asm/processor.h>
@@ -38,6 +39,11 @@ static unsigned long dummy;
 
 struct sun4m_intregs *sun4m_interrupts;
 unsigned long *irq_rcvreg = &dummy;
+
+struct resource counters_percpu_resource;
+struct resource counters_system_resource;
+struct resource interrupts_per_cpu_resource;
+struct resource interrupts_system_resource;
 
 /* These tables only apply for interrupts greater than 15..
  * 
@@ -250,17 +256,18 @@ static void __init sun4m_init_timers(void (*counter_fn)(int, void *, struct pt_r
 		cnt_regs[obio_node].reg_size = cnt_regs[obio_node-1].reg_size;
 		cnt_regs[obio_node].which_io = cnt_regs[obio_node-1].which_io;
 	}
-    
+
 	/* Map the per-cpu Counter registers. */
-	sun4m_timers = sparc_alloc_io(cnt_regs[0].phys_addr, 0,
+	sun4m_timers = sparc_early_alloc_io(cnt_regs[0].phys_addr, 0,
 				      PAGE_SIZE*SUN4M_NCPUS, "counters_percpu",
-				      cnt_regs[0].which_io, 0x0);
+				      cnt_regs[0].which_io, 0x0,
+				      &counters_percpu_resource);
     
 	/* Map the system Counter register. */
-	sparc_alloc_io(cnt_regs[4].phys_addr, 0,
+	sparc_early_alloc_io(cnt_regs[4].phys_addr, 0,
 		       cnt_regs[4].reg_size,
 		       "counters_system",
-		       cnt_regs[4].which_io, 0x0);
+		       cnt_regs[4].which_io, 0x0, &counters_system_resource);
     
 	sun4m_timers->l10_timer_limit =  (((1000000/HZ) + 1) << 10);
 	master_l10_counter = &sun4m_timers->l10_cur_count;
@@ -333,14 +340,14 @@ void __init sun4m_init_IRQ(void)
 	}
 
 	/* Map the interrupt registers for all possible cpus. */
-	sun4m_interrupts = sparc_alloc_io(int_regs[0].phys_addr, 0,
+	sun4m_interrupts = sparc_early_alloc_io(int_regs[0].phys_addr, 0,
 					  PAGE_SIZE*SUN4M_NCPUS, "interrupts_percpu",
-					  int_regs[0].which_io, 0x0);
+					  int_regs[0].which_io, 0x0, &interrupts_per_cpu_resource);
     
 	/* Map the system interrupt control registers. */
-	sparc_alloc_io(int_regs[4].phys_addr, 0,
+	sparc_early_alloc_io(int_regs[4].phys_addr, 0,
 		       int_regs[4].reg_size, "interrupts_system",
-		       int_regs[4].which_io, 0x0);
+		       int_regs[4].which_io, 0x0, &interrupts_system_resource);
     
 	sun4m_interrupts->set = ~SUN4M_INT_MASKALL;
 	for (i=0; i<linux_num_cpus; i++)

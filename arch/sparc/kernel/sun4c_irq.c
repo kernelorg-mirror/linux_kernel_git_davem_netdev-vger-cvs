@@ -35,6 +35,9 @@
 #include <asm/idprom.h>
 #include <asm/machines.h>
 
+struct resource sun4c_timer_resource;
+struct resource sun4c_interrupts_resource;
+
 /* Pointer to the interrupt enable byte
  *
  * Dave Redman (djhr@tadpole.co.uk)
@@ -150,9 +153,9 @@ static void __init sun4c_init_timers(void (*counter_fn)(int, void *, struct pt_r
 		sun4c_timers = &sun4_timer;
 	else
 #endif
-	sun4c_timers = sparc_alloc_io (SUN_TIMER_PHYSADDR, 0,
+	sun4c_timers = sparc_early_alloc_io (SUN_TIMER_PHYSADDR, 0,
 				       sizeof(struct sun4c_timer_info),
-				       "timer", 0x0, 0x0);
+				       "timer", 0x0, 0x0, &sun4c_timer_resource);
     
 	/* Have the level 10 timer tick at 100HZ.  We don't touch the
 	 * level 14 timer limit since we are letting the prom handle
@@ -191,10 +194,10 @@ void __init sun4c_init_IRQ(void)
 
 	if (ARCH_SUN4) {
 		interrupt_enable =
-			(char *) sparc_alloc_io(sun4_ie_physaddr, 0,
+			(char *) sparc_early_alloc_io(sun4_ie_physaddr, 0,
 					   	PAGE_SIZE,
 					   	"sun4c_interrupts",
-					   	0x0, 0x0);
+					   	0x0, 0x0, &sun4c_interrupts_resource);
 	} else {
     
 		ie_node = prom_searchsiblings (prom_getchild(prom_root_node),
@@ -205,10 +208,10 @@ void __init sun4c_init_IRQ(void)
 		/* Depending on the "address" property is bad news... */
 		prom_getproperty(ie_node, "reg", (char *) int_regs, sizeof(int_regs));
 		interrupt_enable =
-			(char *) sparc_alloc_io(int_regs[0].phys_addr, 0,
+			(char *) sparc_early_alloc_io(int_regs[0].phys_addr, 0,
 					   	int_regs[0].reg_size,
 					   	"sun4c_interrupts",
-					   	int_regs[0].which_io, 0x0);
+					   	int_regs[0].which_io, 0x0, &sun4c_interrupts_resource);
 	}
 
 	BTFIXUPSET_CALL(enable_irq, sun4c_enable_irq, BTFIXUPCALL_NORM);

@@ -1,9 +1,10 @@
-/* $Id: io.h,v 1.20 1999-06-03 15:02:50 davem Exp $ */
+/* $Id: io.h,v 1.21 1999-09-11 11:49:48 anton Exp $ */
 #ifndef __SPARC_IO_H
 #define __SPARC_IO_H
 
 #include <linux/kernel.h>
 #include <linux/types.h>
+#include <linux/ioport.h>
 
 #include <asm/page.h>      /* IO address mapping routines need this */
 #include <asm/system.h>
@@ -145,6 +146,7 @@ extern __inline__ void unmapioaddr(unsigned long virt_addr)
 	return;
 }
 
+extern void *sparc_early_alloc_io (u32 pa, void *va, int sz, char *name, u32 io, int rdonly, struct resource *res);
 extern void *sparc_alloc_io (u32 pa, void *va, int sz, char *name, u32 io, int rdonly);
 extern void sparc_free_io (void *vaddr, int sz);
 extern void *_sparc_dvma_malloc (int sz, char *name);

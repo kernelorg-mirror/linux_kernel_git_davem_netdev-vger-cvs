@@ -1,4 +1,4 @@
-/* $Id: time.c,v 1.46 1999-08-31 13:11:26 anton Exp $
+/* $Id: time.c,v 1.47 1999-09-11 11:49:41 anton Exp $
  * linux/arch/sparc/kernel/time.c
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -26,6 +26,7 @@
 #include <linux/timex.h>
 #include <linux/init.h>
 #include <linux/pci.h>
+#include <linux/ioport.h>
 
 #include <asm/oplib.h>
 #include <asm/segment.h>
@@ -46,6 +47,8 @@ unsigned long mstk48t02_regs = 0UL;
 static struct mostek48t08 *mstk48t08_regs = 0;
 static int set_rtc_mmss(unsigned long);
 static void sbus_do_settimeofday(struct timeval *tv);
+
+struct resource clock_resource;
 
 #ifdef CONFIG_SUN4
 struct intersil *intersil_clock;
@@ -298,9 +301,9 @@ static __inline__ void clock_probe(void)
 			prom_apply_obio_ranges(clk_reg, 1);
 		/* Map the clock register io area read-only */
 		mstk48t02_regs = (unsigned long) 
-			sparc_alloc_io(clk_reg[0].phys_addr,
+			sparc_early_alloc_io(clk_reg[0].phys_addr,
 				       (void *) 0, sizeof(struct mostek48t02),
-				       "clock", clk_reg[0].which_io, 0x0);
+				       "clock", clk_reg[0].which_io, 0x0, &clock_resource);
 		mstk48t08_regs = 0;  /* To catch weirdness */
 	} else if (strcmp(model, "mk48t08") == 0) {
 		sp_clock_typ = MSTK48T08;
@@ -315,9 +318,9 @@ static __inline__ void clock_probe(void)
 			prom_apply_obio_ranges(clk_reg, 1);
 		/* Map the clock register io area read-only */
 		mstk48t08_regs = (struct mostek48t08 *)
-			sparc_alloc_io(clk_reg[0].phys_addr,
+			sparc_early_alloc_io(clk_reg[0].phys_addr,
 				       (void *) 0, sizeof(*mstk48t08_regs),
-				       "clock", clk_reg[0].which_io, 0x0);
+				       "clock", clk_reg[0].which_io, 0x0, &clock_resource);
 
 		mstk48t02_regs = (unsigned long)&mstk48t08_regs->regs;
 	} else {

@@ -1,4 +1,4 @@
-/* $Id: ioport.c,v 1.24 1997-04-10 03:02:32 davem Exp $
+/* $Id: ioport.c,v 1.25 1999-09-11 11:49:33 anton Exp $
  * ioport.c:  Simple io mapping allocator.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -45,12 +45,55 @@ unsigned long sparc_iobase_vaddr = IOBASE_VADDR;
  *  The virtual address where the mapping actually took place.
  */
 
+void *sparc_early_alloc_io(u32 address, void *virtual, int len, char *name,
+		      u32 bus_type, int rdonly, struct resource *res)
+{
+	unsigned long vaddr, base_address;
+	unsigned long addr = (unsigned long) address;
+	unsigned long offset = (addr & (~PAGE_MASK));
+	int success = 0;
+
+	/* XXX Fix me */
+	ioport_resource.start = sparc_iobase_vaddr;
+	ioport_resource.end = DVMA_END;
+
+	res->name = name;
+	res->flags = IORESOURCE_BUSY;
+
+	for (vaddr = sparc_iobase_vaddr; (vaddr + PAGE_ALIGN(offset + len)) <= DVMA_VADDR; vaddr += PAGE_SIZE) {
+		res->start = vaddr;
+		res->end = vaddr + PAGE_ALIGN(offset + len) - 1;
+
+		if (!request_resource(&ioport_resource, res)) {
+			success = 1;
+			break;
+		}
+	}
+
+	if (!success) {
+		/* Usually we cannot see printks in this case. */
+		prom_printf("alloc_io: cannot occupy %d region\n", len);
+		prom_halt();
+	}
+
+	base_address = vaddr;
+	/* Do the actual mapping */
+	for (; len > 0; len -= PAGE_SIZE) {
+		mapioaddr(addr, vaddr, bus_type, rdonly);
+		vaddr += PAGE_SIZE;
+		addr += PAGE_SIZE;
+	}
+
+	return (void *) (base_address | offset);
+}
+
 void *sparc_alloc_io (u32 address, void *virtual, int len, char *name,
 		      u32 bus_type, int rdonly)
 {
 	unsigned long vaddr, base_address;
 	unsigned long addr = (unsigned long) address;
 	unsigned long offset = (addr & (~PAGE_MASK));
+	int success = 0;
 
 	if (virtual) {
 		vaddr = (unsigned long) virtual;
@@ -68,9 +111,14 @@ void *sparc_alloc_io (u32 address, void *virtual, int len, char *name,
 		/* Tell Linux resource manager about the mapping */
 		request_region ((vaddr | offset), len, name);
 	} else {
-		vaddr = occupy_region(sparc_iobase_vaddr, IOBASE_END,
-				(offset + len + PAGE_SIZE-1) & PAGE_MASK, PAGE_SIZE, name);
-		if (vaddr == 0) {
+		for (vaddr = sparc_iobase_vaddr; (vaddr + PAGE_ALIGN(offset + len)) <= DVMA_VADDR; vaddr += PAGE_SIZE) {
+			if (request_region(vaddr, PAGE_ALIGN(offset +len), name)) {
+				success = 1;
+				break;
+			}
+		}
+
+		if (!success) {
 			/* Usually we cannot see printks in this case. */
 			prom_printf("alloc_io: cannot occupy %d region\n", len);
 			prom_halt();

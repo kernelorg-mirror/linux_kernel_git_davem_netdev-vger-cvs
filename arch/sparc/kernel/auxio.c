@@ -10,6 +10,8 @@
 #include <asm/io.h>
 #include <asm/auxio.h>
 
+struct resource auxillaryIO_resource;
+
 /* Probe and map in the Auxiliary I/O register */
 unsigned char *auxio_register;
 
@@ -51,10 +53,10 @@ void __init auxio_probe(void)
 	prom_getproperty(auxio_nd, "reg", (char *) auxregs, sizeof(auxregs));
 	prom_apply_obio_ranges(auxregs, 0x1);
 	/* Map the register both read and write */
-	auxio_register = (unsigned char *) sparc_alloc_io(auxregs[0].phys_addr, 0,
+	auxio_register = (unsigned char *) sparc_early_alloc_io(auxregs[0].phys_addr, 0,
 							  auxregs[0].reg_size,
 							  "auxiliaryIO",
-							  auxregs[0].which_io, 0x0);
+							  auxregs[0].which_io, 0x0, &auxillaryIO_resource);
 	/* Fix the address on sun4m and sun4c. */
 	if((((unsigned long) auxregs[0].phys_addr) & 3) == 3 ||
 	   sparc_cpu_model == sun4c)
