@@ -1,4 +1,4 @@
-/* $Id: pbm.h,v 1.4 1997-08-15 06:44:52 davem Exp $
+/* $Id: pbm.h,v 1.5 1997-08-18 21:49:28 davem Exp $
  * pbm.h: U2P PCI bus module pseudo driver software state.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -13,12 +13,28 @@
 #include <asm/psycho.h>
 #include <asm/oplib.h>
 
+struct linux_pbm_info;
+
+/* This is what we use to determine what the PROM has assigned so
+ * far, so that we can perform assignments for addresses which
+ * were not taken care of by OBP.  See psycho.c for details.
+ * Per-PBM these are ordered by start address.
+ */
+struct pci_vma {
+	struct pci_vma			*next;
+	struct linux_pbm_info		*pbm;
+	unsigned int			start;
+	unsigned int			end;
+	unsigned int			base_reg;
+	unsigned int			_pad;
+};
+
 struct linux_psycho;
 
 struct linux_pbm_info {
 	struct linux_psycho		*parent;
-	unsigned long			*pbm_IO;
-	unsigned long			*pbm_mem;
+	struct pci_vma			*IO_assignments;
+	struct pci_vma			*MEM_assignments;
 	int				prom_node;
 	char				prom_name[64];
 	struct linux_prom_pci_ranges	pbm_ranges[PROMREG_MAX];

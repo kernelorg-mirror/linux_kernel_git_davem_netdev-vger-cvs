@@ -1,4 +1,4 @@
-/* $Id: psycho.c,v 1.9 1997-08-17 22:39:34 ecd Exp $
+/* $Id: psycho.c,v 1.10 1997-08-18 21:49:18 davem Exp $
  * psycho.c: Ultra/AX U2P PCI controller support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caipfs.rutgers.edu)
@@ -139,25 +139,8 @@ unsigned long pcibios_init(unsigned long memory_start, unsigned long memory_end)
 			prom_halt();
 		}
 
-		/* Finally map in I/O space for both PBM's.  This is essentially
-		 * backwards compatability for non-conformant PCI cards which
-		 * do not map themselves into the PCI memory space.
-		 */
-		psycho->pbm_B.pbm_IO = __va(pr_regs[2].phys_addr + 0x02000000UL);
-		psycho->pbm_A.pbm_IO = __va(pr_regs[2].phys_addr + 0x02010000UL);
-
-		/* Now record MEM space for both PBM's.
-		 *
-		 * XXX Eddie, these can be reversed if BOOT_BUS pin is clear, is
-		 * XXX there some way to find out what value of BOOT_BUS pin is?
-		 */
-		psycho->pbm_B.pbm_mem = __va(pr_regs[2].phys_addr + 0x180000000UL);
-		psycho->pbm_A.pbm_mem = __va(pr_regs[2].phys_addr + 0x100000000UL);
-
 		/* Report some more info. */
 		printk("PSYCHO: PCI config space at %p\n", psycho->pci_config_space);
-		printk("PSYCHO: PBM A I/O space at %p, PBM B I/O at %p\n",
-		       psycho->pbm_A.pbm_IO, psycho->pbm_B.pbm_IO);
 
 		is_pbm_a = ((pr_regs[0].phys_addr & 0x6000) == 0x2000);
 
@@ -168,6 +151,8 @@ unsigned long pcibios_init(unsigned long memory_start, unsigned long memory_end)
 			pbm = &psycho->pbm_B;
 
 		pbm->parent = psycho;
+		pbm->IO_assignments = NULL;
+		pbm->MEM_assignments = NULL;
 		pbm->prom_node = node;
 
 		prom_getstring(node, "name", namebuf, sizeof(namebuf));
@@ -247,6 +232,87 @@ int pcibios_find_class (unsigned int class_code, unsigned short index,
 	return PCIBIOS_DEVICE_NOT_FOUND;
 }
 
+static inline struct pci_vma *pci_find_vma(struct linux_pbm_info *pbm,
+					   unsigned long start,
+					   int io)
+{
+	struct pci_vma *vp = (io ? pbm->IO_assignments : pbm->MEM_assignments);
+
+	while(vp) {
+		if(vp->end > start)
+			break;
+		vp = vp->next;
+	}
+	return vp;
+}
+
+static inline void pci_add_vma(struct linux_pbm_info *pbm, struct pci_vma *new, int io)
+{
+	struct pci_vma *vp = (io ? pbm->IO_assignments : pbm->MEM_assignments);
+
+	if(!vp) {
+		new->next = NULL;
+		if(io)
+			pbm->IO_assignments = new;
+		else
+			pbm->MEM_assignments = new;
+	} else {
+		struct pci_vma *prev = NULL;
+
+		while(vp && (vp->end < new->end)) {
+			prev = vp;
+			vp = vp->next;
+		}
+		new->next = vp;
+		if(!prev) {
+			if(io)
+				pbm->IO_assignments = new;
+			else
+				pbm->MEM_assignments = new;
+		} else {
+			prev->next = new;
+		}
+
+		/* Check for programming errors. */
+		if(vp &&
+		   ((vp->start >= new->start && vp->start < new->end) ||
+		    ((vp->end - 1) >= new->start && (vp->end - 1) < new->end))) {
+			prom_printf("pci_add_vma: Wheee, overlapping %s PCI vma's\n",
+				    io ? "IO" : "MEM");
+			prom_printf("pci_add_vma: vp[%016lx:%016lx] "
+				    "new[%016lx:%016lx]\n",
+				    vp->start, vp->end,
+				    new->start, new->end);
+		}
+	}
+}
+
+static unsigned long *pci_alloc_arena = NULL;
+
+static inline void pci_vma_alloc_init(unsigned long *mstart)
+{
+	pci_alloc_arena = mstart;
+}
+
+static inline void pci_vma_alloc_fini(void)
+{
+	pci_alloc_arena = NULL;
+}
+
+static struct pci_vma *pci_vma_alloc(void)
+{
+	unsigned long start = long_align(*pci_alloc_arena);
+	struct pci_vma *vp = (struct pci_vma *)start;
+
+	if(!pci_alloc_arena) {
+		prom_printf("pci_vma_alloc: pci_vma arena not init'd\n");
+		prom_halt();
+	}
+	start += sizeof(struct pci_vma);
+	*pci_alloc_arena = start;
+	return vp;
+}
+
 static void pbm_probe(struct linux_pbm_info *pbm, unsigned long *mstart)
 {
 	struct pci_bus *pbus = &pbm->pci_bus;
@@ -274,7 +340,108 @@ static void fill_in_pbm_cookies(struct linux_pbm_info *pbm)
 			pdev->sysdata = pbm;
 }
 
-/* #define FIXUP_REGS_DEBUG */
+/* #define RECORD_ASSIGNMENTS_DEBUG */
+
+/* Walk PROM device tree under PBM, looking for 'assigned-address'
+ * properties, and recording them in pci_vma's linked in via
+ * PBM->assignments.
+ */
+static int gimme_ebus_assignments(int node, struct linux_prom_pci_registers *aregs)
+{
+	struct linux_prom_ebus_ranges erng[PROMREG_MAX];
+	int err, iter;
+
+	err = prom_getproperty(node, "ranges", (char *)&erng[0], sizeof(erng));
+	if(err == 0 || err == -1) {
+		prom_printf("EBUS: fatal error, no range property.\n");
+		prom_halt();
+	}
+	err = (err / sizeof(struct linux_prom_ebus_ranges));
+	for(iter = 0; iter < err; iter++) {
+		struct linux_prom_ebus_ranges *ep = &erng[iter];
+		struct linux_prom_pci_registers *ap = &aregs[iter];
+
+		ap->phys_hi = ep->parent_phys_hi;
+		ap->phys_mid = ep->parent_phys_mid;
+		ap->phys_lo = ep->parent_phys_lo;
+	}
+	return err;
+}
+
+static void assignment_process(struct linux_pbm_info *pbm, int node)
+{
+	struct linux_prom_pci_registers aregs[PROMREG_MAX];
+	char pname[256];
+	int err, iter, numa;
+
+	err = prom_getproperty(node, "name", (char *)&pname[0], sizeof(pname));
+	if(strncmp(pname, "ebus", 4) == 0) {
+		numa = gimme_ebus_assignments(node, &aregs[0]);
+	} else {
+		err = prom_getproperty(node, "assigned-addresses",
+				       (char *)&aregs[0], sizeof(aregs));
+
+		/* No assignments, nothing to do. */
+		if(err == 0 || err == -1)
+			return;
+
+		numa = (err / sizeof(struct linux_prom_pci_ranges));
+	}
+
+	for(iter = 0; iter < numa; iter++) {
+		struct linux_prom_pci_registers *ap = &aregs[iter];
+		struct pci_vma *vp;
+		int space, breg, io;
+
+		space = (ap->phys_hi >> 24) & 3;
+		if(space != 1 && space != 2)
+			continue;
+		io = (space == 1);
+
+		breg = (ap->phys_hi & 0xff);
+		if(breg == PCI_ROM_ADDRESS)
+			continue;
+
+		vp = pci_vma_alloc();
+
+		/* XXX Means we don't support > 32-bit range of
+		 * XXX PCI MEM space, PSYCHO/PBM does not support it
+		 * XXX either due to it's layout so...
+		 */
+		vp->start = ap->phys_lo;
+		vp->end = vp->start + ap->size_lo;
+		vp->base_reg = breg;
+
+		/* Sanity */
+		if(io && (vp->end & ~(0xffff))) {
+			prom_printf("assignment_process: Out of range PCI I/O "
+				    "[%08lx:%08lx]\n", vp->start, vp->end);
+			prom_halt();
+		}
+
+		pci_add_vma(pbm, vp, io);
+	}
+}
+
+static void assignment_walk_siblings(struct linux_pbm_info *pbm, int node)
+{
+	while(node) {
+		int child = prom_getchild(node);
+		if(child)
+			assignment_walk_siblings(pbm, child);
+
+		assignment_process(pbm, node);
+
+		node = prom_getsibling(node);
+	}
+}
+
+static void record_assignments(struct linux_pbm_info *pbm)
+{
+	assignment_walk_siblings(pbm, prom_getchild(pbm->prom_node));
+}
+
+#define FIXUP_REGS_DEBUG
 
 static void fixup_regs(struct pci_dev *pdev,
 		       struct linux_pbm_info *pbm,
@@ -283,12 +450,12 @@ static void fixup_regs(struct pci_dev *pdev,
 		       struct linux_prom_pci_registers *assigned,
 		       int numaa)
 {
-	int preg;
+	int preg, rng;
 
 	for(preg = 0; preg < nregs; preg++) {
 		struct linux_prom_pci_registers *ap = NULL;
 		int bustype = (pregs[preg].phys_hi >> 24) & 0x3;
-		int bsreg, brindex, rng;
+		int bsreg, brindex;
 		u64 pci_addr;
 
 		if(bustype == 0) {
@@ -357,6 +524,101 @@ static void fixup_regs(struct pci_dev *pdev,
 			prom_printf("fixup_doit: YIEEE, cannot find PBM ranges\n");
 		}
 		pdev->base_address[brindex] = (unsigned long)__va(pci_addr);
+	}
+
+	/* Now handle assignments PROM did not take care of. */
+	if(nregs) {
+		int breg;
+
+		for(breg = PCI_BASE_ADDRESS_0; breg <= PCI_BASE_ADDRESS_5; breg += 4) {
+			unsigned int rtmp, ridx = ((breg - PCI_BASE_ADDRESS_0) >> 2);
+			unsigned int base = (unsigned int)pdev->base_address[ridx];
+			struct pci_vma *vp;
+			u64 pci_addr;
+			int io;
+
+			if(pdev->base_address[ridx] > PAGE_OFFSET)
+				continue;
+
+			io = (base & PCI_BASE_ADDRESS_SPACE)==PCI_BASE_ADDRESS_SPACE_IO;
+			base &= ~((io ?
+				   PCI_BASE_ADDRESS_IO_MASK :
+				   PCI_BASE_ADDRESS_MEM_MASK));
+			vp = pci_find_vma(pbm, base, io);
+			if(!vp || vp->start > base) {
+				unsigned int size, new_base;
+
+				pcibios_read_config_dword(pdev->bus->number,
+							  pdev->devfn,
+							  breg, &rtmp);
+				pcibios_write_config_dword(pdev->bus->number,
+							   pdev->devfn,
+							   breg, 0xffffffff);
+				pcibios_read_config_dword(pdev->bus->number,
+							  pdev->devfn,
+							  breg, &size);
+				size = (~(size) + 1);
+				if(!size)
+					continue;
+
+				new_base = 0;
+				for(vp=pci_find_vma(pbm,new_base,io); ; vp=vp->next) {
+					if(!vp || new_base + size <= vp->start)
+						break;
+					new_base = (vp->end + (size - 1)) & ~(size-1);
+				}
+				if(vp && (new_base + size > vp->start)) {
+					prom_printf("PCI: Impossible full %s space.\n",
+						    (io ? "IO" : "MEM"));
+					prom_halt();
+				}
+				vp = pci_vma_alloc();
+				vp->start = new_base;
+				vp->end = vp->start + size;
+				vp->base_reg = breg;
+
+				/* Sanity */
+				if(io && vp->end & ~(0xffff)) {
+					prom_printf("PCI: Out of range PCI I/O "
+						    "[%08lx:%08lx] during fixup\n",
+						    vp->start, vp->end);
+					prom_halt();
+				}
+				pci_add_vma(pbm, vp, io);
+
+				rtmp = new_base;
+				if(io)
+					rtmp |= (rtmp & PCI_BASE_ADDRESS_IO_MASK);
+				else
+					rtmp |= (rtmp & PCI_BASE_ADDRESS_MEM_MASK);
+				pcibios_write_config_dword(pdev->bus->number,
+							   pdev->devfn,
+							   breg, rtmp);
+
+				/* Apply PBM ranges and update pci_dev. */
+				pci_addr = new_base;
+				for(rng = 0; rng < pbm->num_pbm_ranges; rng++) {
+					struct linux_prom_pci_ranges *rp;
+					int rspace;
+
+					rp = &pbm->pbm_ranges[rng];
+					rspace = (rp->child_phys_hi >> 24) & 3;
+					if(io && rspace != 1)
+						continue;
+					else if(!io && rspace != 2)
+						continue;
+					pci_addr += ((u64)rp->parent_phys_lo);
+					pci_addr += (((u64)rp->parent_phys_hi)<<32UL);
+					break;
+				}
+				if(rng == pbm->num_pbm_ranges) {
+					/* AIEEE */
+					prom_printf("fixup_doit: YIEEE, cannot find "
+						    "PBM ranges\n");
+				}
+				pdev->base_address[ridx] = (unsigned long)__va(pci_addr);
+			}
+		}
 	}
 
 #ifdef FIXUP_REGS_DEBUG
@@ -626,7 +888,18 @@ unsigned long pcibios_fixup(unsigned long memory_start, unsigned long memory_end
 	/* Probe busses under PBM B. */
 	pbm_probe(&psycho->pbm_B, &memory_start);
 
+	pci_vma_alloc_init(&memory_start);
+
+	/* See what OBP has taken care of already. */
+	record_assignments(&psycho->pbm_A);
+	record_assignments(&psycho->pbm_B);
+
+	/* Now, fix it all up. */
 	psycho_final_fixup(psycho);
+
+	pci_vma_alloc_fini();
+
+	prom_halt();
 
 	return ebus_init(memory_start, memory_end);
 }
