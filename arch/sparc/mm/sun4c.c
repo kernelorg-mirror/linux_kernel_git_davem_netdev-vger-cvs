@@ -555,8 +555,7 @@ char *sun4c_lockarea(char *vaddr, unsigned long size)
 	unsigned long flags;
 	unsigned long orig_addr = (unsigned long) vaddr;
 	unsigned long first_seg = (orig_addr & SUN4C_REAL_PGDIR_MASK);
-	unsigned long last_page = ((orig_addr + size) & PAGE_MASK);
-	unsigned long last_seg = (last_page & SUN4C_REAL_PGDIR_MASK);
+	unsigned long last_seg = ((orig_addr + size) & SUN4C_REAL_PGDIR_MASK);
 
 	save_flags(flags); cli();
 	for(; first_seg <= last_seg; first_seg += SUN4C_REAL_PGDIR_SIZE)
@@ -575,7 +574,7 @@ void sun4c_unlockarea(char *vaddr, unsigned long size)
 	unsigned long first_seg = (orig_addr & SUN4C_REAL_PGDIR_MASK);
 	unsigned long last_seg = ((orig_addr + size) & SUN4C_REAL_PGDIR_MASK);
 
-	for(; first_seg <= last_seg; first_seg += SUN4C_REAL_PGDIR_MASK)
+	for(; first_seg <= last_seg; first_seg += SUN4C_REAL_PGDIR_SIZE)
 		sun4c_unlock_tlb_entry(first_seg);
 }
 
@@ -599,8 +598,6 @@ void sun4c_release_scsi_buffer(char *bufptr, unsigned long len)
 	/* We don't need to re-cache the pages, the next tlb load
 	 * of the kernel segmap will do this for us.
 	 */
-
-	/* Unlock tlb entries. */
 	sun4c_unlockarea(bufptr, len);
 }
 
