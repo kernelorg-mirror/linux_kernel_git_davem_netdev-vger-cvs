@@ -1,4 +1,4 @@
-# $Id: Makefile,v 1.21 2000-03-27 10:38:41 davem Exp $
+# $Id: Makefile,v 1.22 2000-03-31 04:06:23 davem Exp $
 # Makefile for Sparc library files..
 #
 
@@ -17,10 +17,10 @@ VIScopy.o: VIScopy.S VIS.h
 VISbzero.o: VISbzero.S VIS.h
 
 .S.s:
-	$(CPP) -D__ASSEMBLY__ $(AFLAGS) -ansi $< -o $*.s
+	$(CPP) $(AFLAGS) -ansi $< -o $*.s
 
 .S.o:
-	$(CC) -D__ASSEMBLY__ $(AFLAGS) -ansi -c $< -o $*.o
+	$(CC) $(AFLAGS) -ansi -c $< -o $*.o
 
 dep:
 

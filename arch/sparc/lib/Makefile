@@ -1,4 +1,4 @@
-# $Id: Makefile,v 1.33 2000-03-16 00:52:07 anton Exp $
+# $Id: Makefile,v 1.34 2000-03-31 04:06:20 davem Exp $
 # Makefile for Sparc library files..
 #
 
@@ -13,10 +13,10 @@ lib.a: $(OBJS)
 	sync
 
 .S.s:
-	$(CPP) -D__ASSEMBLY__ $(AFLAGS) -ansi -DST_DIV0=0x2 $< -o $*.s
+	$(CPP) $(AFLAGS) -ansi -DST_DIV0=0x2 $< -o $*.s
 
 .S.o:
-	$(CC) -D__ASSEMBLY__ $(AFLAGS) -ansi -DST_DIV0=0x2 -c $< -o $*.o
+	$(CC) $(AFLAGS) -ansi -DST_DIV0=0x2 -c $< -o $*.o
 
 dep:
 
