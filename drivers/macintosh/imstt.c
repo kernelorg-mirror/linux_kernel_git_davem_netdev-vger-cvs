@@ -18,6 +18,7 @@
 #include <linux/nvram.h>
 #include <asm/prom.h>
 #include <asm/io.h>
+#include <asm/pgtable.h>
 #include <asm/pci-bridge.h>
 #include <linux/selection.h>
 #include <linux/vt_kern.h>
@@ -140,6 +141,8 @@ static unsigned char *frame_buffer;
 static unsigned char *cmap_regs;
 static unsigned *dc_regs;
 
+static unsigned long frame_buffer_phys;
+static unsigned long dc_regs_phys;
 
 /*
  * Register initialization tables for the imstt display.
@@ -200,7 +203,7 @@ read_imstt_sense()
 	unsigned gio, gioe;
 
 	gio = ld_le32(dc_regs + GIO) & ~0x0038;
-	gioe = ld_le32(dc_
+	/* gioe = ld_le32(dc_ */
 	
 	out_le32(dc_regs + GIOE, reg);	/* drive all lines high */
 	__delay(200);
@@ -259,9 +262,11 @@ map_imstt_display(struct device_node *dp)
 		addr = dp->addrs[i].address;
 		size = dp->addrs[i].size;
 		if (size >= 0x02000000) {
-			frame_buffer = ioremap(addr, size);
-			dc_regs = (unsigned*)(frame_buffer + 0x00800000);
-			cmap_regs = (unsigned char*)(frame_buffer + 0x00840000);
+			frame_buffer_phys = addr;
+			frame_buffer = __ioremap(addr, 4<<20, _PAGE_WRITETHRU);
+			dc_regs_phys = addr + 0x800000;
+			dc_regs = ioremap(dc_regs_phys, 0x1000);
+			cmap_regs = ioremap(dc_regs_phys + 0x40000, 0x1000);
 
 			printk("mapped frame_buffer=%x(%x)", (unsigned)frame_buffer, (unsigned)size);
 			printk(" dc_regs=%x, cmap_regs=%x\n", (unsigned)dc_regs, (unsigned)cmap_regs);
@@ -439,10 +444,10 @@ imstt_init()
   display_info.pitch = line_pitch;
   display_info.mode = video_mode;
   strncpy(display_info.name, "IMS,tt128mb", sizeof(display_info.name));
-  display_info.fb_address = (unsigned long) frame_buffer;
-  display_info.cmap_adr_address = (unsigned long) &cmap_regs[PADDRW];
-  display_info.cmap_data_address = (unsigned long) &cmap_regs[PDATA];
-  display_info.disp_reg_address = (unsigned long) NULL;
+  display_info.fb_address = frame_buffer_phys;
+  display_info.cmap_adr_address = dc_regs_phys + 0x40000 + PADDRW;
+  display_info.cmap_data_address = dc_regs_phys + 0x40000 + PDATA;
+  display_info.disp_reg_address = dc_regs_phys;
 }
 
 int
