@@ -566,9 +566,9 @@ asmlinkage void do_IRQ(struct pt_regs *regs)
 #ifdef __SMP__
 	if ( cpu != 0 )
 	{
-		if (!atomic_read(n_lost_interrupts))
+		if (!atomic_read(&n_lost_interrupts))
 		{
-			extern smp_message_recv(void);
+			extern void smp_message_recv(void);
 			goto out;
 			
 			ipi_count++;
