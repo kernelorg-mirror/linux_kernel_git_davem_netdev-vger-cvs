@@ -1,4 +1,4 @@
-/* $Id: unaligned.c,v 1.4 1996-09-15 02:34:46 davem Exp $
+/* $Id: unaligned.c,v 1.5 1996-09-21 02:36:13 davem Exp $
  * unaligned.c: Unaligned load/store trap handling with special
  *              cases for the kernel to do them more quickly.
  *
@@ -303,6 +303,9 @@ static inline int ok_for_user(struct pt_regs *regs, unsigned int insn,
 	if(retval)
 		return 0;
 
+	if((regs->pc | regs->npc) & 3)
+		return 0;
+
 	/* Must verify_area() in all the necessary places. */
 #define WINREG_ADDR(regnum) ((void *)(((unsigned long *)regs->u_regs[UREG_FP])+(regnum)))
 	reg = (insn >> 25) & 0x1f;
@@ -368,6 +371,7 @@ asmlinkage void user_unaligned_trap(struct pt_regs *regs, unsigned int insn)
 		advance(regs);
 		return;
 	}
+
 kill_user:
 	current->tss.sig_address = regs->pc;
 	current->tss.sig_desc = SUBSIG_PRIVINST;
