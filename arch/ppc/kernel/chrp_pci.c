@@ -226,9 +226,14 @@ chrp_pcibios_fixup(void))
 	}
 	
 	/* PCI interrupts are controlled by the OpenPIC */
-	for(dev=pci_devices; dev; dev=dev->next)
-		if (dev->irq)
-			dev->irq = openpic_to_irq(dev->irq);
+	for( dev=pci_devices ; dev; dev=dev->next )
+	{
+		if ( dev->irq )
+			dev->irq = openpic_to_irq( dev->irq );
+		/* adjust the io_port -- Cort */
+		if ( dev->bus->number > 0 )
+			dev->base_address[0] += (dev->bus->number*0x08000000);
+	}
 }
 
 decl_config_access_method(grackle);
@@ -248,13 +253,12 @@ chrp_setup_pci_ptrs(void))
         else
         {
                 if ( !strncmp("F5",
-                      get_property(find_path_device("/"),
-                                   "ibm,model-class", NULL),2) )
-
+			      get_property(find_path_device("/"),
+					   "ibm,model-class", NULL),2) )
                 {
-                        pci_dram_offset = 0x80000000;
-                        isa_mem_base = 0xa0000000;
-                        isa_io_base = 0x88000000;
+			pci_dram_offset = 0x80000000;
+			isa_mem_base = 0xa0000000;
+			isa_io_base = 0x88000000;
                         set_config_access_method(python);
                 }
                 else
@@ -265,7 +269,7 @@ chrp_setup_pci_ptrs(void))
                         set_config_access_method(gg2);
                 }
         }
-
+	
 	ppc_md.pcibios_fixup = chrp_pcibios_fixup;
 }
 
