@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: datagram.c,v 1.8 1997-03-18 18:24:28 davem Exp $
+ *	$Id: datagram.c,v 1.9 1997-04-13 11:23:37 davem Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -18,6 +18,7 @@
 #include <linux/socket.h>
 #include <linux/sockios.h>
 #include <linux/in6.h>
+#include <asm/atomic.h>
 #include <linux/ipv6.h>
 #include <linux/route.h>
 

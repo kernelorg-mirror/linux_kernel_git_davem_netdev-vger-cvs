@@ -1,4 +1,4 @@
-/* $Id: locks.S,v 1.7 1997-04-11 08:55:42 davem Exp $
+/* $Id: locks.S,v 1.8 1997-04-13 11:23:34 davem Exp $
  * locks.S: SMP low-level lock primitives on Sparc.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -79,7 +79,7 @@ ___lock_kernel:
 	be	2f
 	 stb	%g5, [%g1 + 1]
 	stb	%g5, [%g1 + 2]
-#ifdef __SMP__
+#if 0 /* def __SMP__ */
 	set	C_LABEL(mid_xlate), %g2
 	ldub	[%g2 + %g5], %g7
 	sethi	%hi(C_LABEL(irq_rcvreg)), %g2
@@ -114,7 +114,7 @@ ___lock_reaquire_kernel:
 	be	4f
 	 stb	%g5, [%g1 + 1]
 	stb	%g5, [%g1 + 2]
-#ifdef __SMP__
+#if 0 /* def __SMP__ */
 	set	C_LABEL(mid_xlate), %g2
 	ldub	[%g2 + %g5], %g7
 	sethi	%hi(C_LABEL(irq_rcvreg)), %g2
