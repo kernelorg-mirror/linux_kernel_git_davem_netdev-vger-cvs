@@ -33,14 +33,6 @@
 
 #include <linux/notifier.h>
 
-/*
- * Notifier for system restarts, halts, and power offs.
- */
-
-#define	SYS_RESTART	1
-#define	SYS_HALT	2
-#define SYS_POWER_OFF	3
-
 extern struct notifier_block *reboot_notifier_list;
 extern int register_reboot_notifier(struct notifier_block *);
 extern int unregister_reboot_notifier(struct notifier_block *);

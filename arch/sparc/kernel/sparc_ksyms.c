@@ -1,4 +1,4 @@
-/* $Id: sparc_ksyms.c,v 1.44 1997-01-31 06:27:57 tdyas Exp $
+/* $Id: sparc_ksyms.c,v 1.45 1997-02-06 18:56:42 jj Exp $
  * arch/sparc/kernel/ksyms.c: Sparc specific ksyms support.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -55,8 +55,7 @@ extern void *__memscan_generic(void *, int, size_t);
 extern int __memcmp(const void *, const void *, __kernel_size_t);
 extern int __strncmp(const char *, const char *, __kernel_size_t);
 
-extern int __copy_user(unsigned long to, unsigned long from, int size);
-extern int __clear_user(unsigned long addr, int size);
+extern __kernel_size_t __copy_user(void *to, void *from, __kernel_size_t size);
 extern int __strncpy_from_user(unsigned long dest, unsigned long src, int count);
 
 extern void bcopy (const char *, char *, int);
@@ -190,7 +189,6 @@ EXPORT_SYMBOL(__memmove);
 
 /* Moving data to/from userspace. */
 EXPORT_SYMBOL(__copy_user);
-EXPORT_SYMBOL(__clear_user);
 EXPORT_SYMBOL(__strncpy_from_user);
 
 /* No version information on this, heavily used in inline asm,
