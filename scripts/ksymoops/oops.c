@@ -796,6 +796,7 @@ static const char *Oops_trace(const char *line, char ***string, int string_max)
 		} else if (MATCHED(12)) {
 			trace_line = 0;		/* sparc, sparc64 */
 			start = line + re_Oops_trace_pmatch[13].rm_so;
+			return start;
 		} else
 			trace_line = 0;
 	}
@@ -982,10 +983,10 @@ static int Oops_print(const char *line, const char **text, char ***string,
 	/* sparc */	"|(PSR: )"
 	/* sparc */	"|([goli][04]: )"
 	/* sparc */	"|(Instruction DUMP: )"
+	/* sparc */	"|(Caller\\[)"
 	/* any other sparc lines to print? */
 	
-	/* sparc64 */   "|(TSTATE: )"
-	/* sparc64 */   "|(Caller\\[)"
+	/* sparc64 */	"|(TSTATE: )"
 	/* any other sparc64 lines to print? */
 
 	/* ppc */	"|(MSR: )"
