@@ -42,10 +42,6 @@ extern struct net_proto_family inet_family_ops;
 
 #endif
 
-#ifdef CONFIG_NETLINK
-#include <linux/netlink.h>
-#endif
-
 #include <linux/rtnetlink.h>
 
 #include <net/scm.h>
@@ -342,9 +338,3 @@ EXPORT_SYMBOL(dlci_ioctl_hook);
 #endif
 
 #endif  /* CONFIG_NET */
-
-#ifdef CONFIG_NETLINK
-EXPORT_SYMBOL(netlink_attach);
-EXPORT_SYMBOL(netlink_detach);
-EXPORT_SYMBOL(netlink_post);
-#endif /* CONFIG_NETLINK */
