@@ -628,9 +628,11 @@ __initfunc(void video_setup(char *options, int *ints))
     if (!strncmp(options, "vc:", 3)) {
 	    options += 3;
 	    if (*options)
-		first_fb_vc = simple_strtoul(options, &options, 10);
+		first_fb_vc = simple_strtoul(options, &options, 10) - 1;
+	    if (first_fb_vc < 0)
+		first_fb_vc = 0;
 	    if (*options++ == '-')
-		last_fb_vc = simple_strtoul(options, &options, 10);
+		last_fb_vc = simple_strtoul(options, &options, 10) - 1;
 	    fbcon_is_default = 0;
     }
 
