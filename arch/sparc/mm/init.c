@@ -250,6 +250,9 @@ unsigned long paging_init(unsigned long start_mem, unsigned long end_mem)
 	  address += PAGE_SIZE;
 	}	  
 
+	/* Unmap first page to catch NULL pointer dereferences */
+	put_pte((unsigned long) 0x0, 0x0);
+
 	/* Now make the rest of the virtual segmaps point to
 	 * the invalid physical segmap.
 	 */
@@ -318,69 +321,71 @@ unsigned long paging_init(unsigned long start_mem, unsigned long end_mem)
 
 void mem_init(unsigned long start_mem, unsigned long end_mem)
 {
-  unsigned long start_low_mem = PAGE_SIZE;
-  int codepages = 0;
-  int reservedpages = 0;
-  int datapages = 0;
-  int i = 0;
-  unsigned long tmp, limit, tmp2, addr;
-  extern char etext;
+	unsigned long start_low_mem = PAGE_SIZE;
+	int codepages = 0;
+	int reservedpages = 0;
+	int datapages = 0;
+	int i = 0;
+	unsigned long tmp, limit, tmp2, addr;
+	extern char etext;
 
-  end_mem &= PAGE_MASK;
-  high_memory = end_mem;
+	end_mem &= PAGE_MASK;
+	high_memory = end_mem;
 
-  start_low_mem = PAGE_ALIGN(start_low_mem);
-  start_mem = PAGE_ALIGN(start_mem);
+	start_low_mem = PAGE_ALIGN(start_low_mem);
+	start_mem = PAGE_ALIGN(start_mem);
 
-  for(i = 0; sp_banks[i].num_bytes != 0; i++) {
-    tmp = sp_banks[i].base_addr;
-    limit = (sp_banks[i].base_addr + sp_banks[i].num_bytes);
-    if(tmp<start_mem) {
-      if(limit>start_mem)
-	tmp = start_mem;
-      else continue;
-    }
+	for(i = 0; sp_banks[i].num_bytes != 0; i++) {
+		tmp = sp_banks[i].base_addr;
+		limit = (sp_banks[i].base_addr + sp_banks[i].num_bytes);
 
-    while(tmp<limit) {
-      mem_map[MAP_NR(tmp)] = 0;
-      tmp += PAGE_SIZE;
-    }
-    if(sp_banks[i+1].num_bytes != 0)
-      while(tmp < sp_banks[i+1].base_addr) {
-	mem_map[MAP_NR(tmp)] = MAP_PAGE_RESERVED;
-	tmp += PAGE_SIZE;
-      }
-  }
+		while(tmp<limit) {
+			if(tmp<start_mem) {
+				mem_map[MAP_NR(tmp)] = MAP_PAGE_RESERVED;
+			} else {
+				mem_map[MAP_NR(tmp)] = 0;
+			}
+			tmp += PAGE_SIZE;
+		}
+		if(sp_banks[i+1].num_bytes != 0) {
+			limit = sp_banks[i+1].base_addr;
+			while(tmp < limit) {
+				mem_map[MAP_NR(tmp)] = MAP_PAGE_RESERVED;
+				tmp += PAGE_SIZE;
+			}
+		}
+	}
 
 #ifdef CONFIG_SCSI
-  scsi_mem_init(high_memory);
+	scsi_mem_init(high_memory);
 #endif
 
-  for (addr = 0; addr < high_memory; addr += PAGE_SIZE) {
-    if(mem_map[MAP_NR(addr)]) {
-      if (addr < (unsigned long) &etext)
-	codepages++;
-      else if(addr < start_mem)
-	datapages++;
-      else
-	reservedpages++;
-      continue;
-    }
-    mem_map[MAP_NR(addr)] = 1;
-    free_page(addr);
-  }
+	for (addr = PAGE_SIZE; addr < high_memory; addr += PAGE_SIZE) {
+		if(mem_map[MAP_NR(addr)]) {
+			if (addr < (unsigned long) &etext)
+				codepages++;
+			else if(addr < start_mem)
+				datapages++;
+			else
+				reservedpages++;
+			continue;
+		}
+		mem_map[MAP_NR(addr)] = 1;
+		free_page(addr);
+	}
 
-  tmp2 = nr_free_pages << PAGE_SHIFT;
+	tmp2 = nr_free_pages << PAGE_SHIFT;
 
-  printk("Memory: %luk/%luk available (%dk kernel code, %dk reserved, %dk data)\n",
-	 tmp2 >> 10,
-	 high_memory >> 10,
-	 codepages << (PAGE_SHIFT-10),
-	 reservedpages << (PAGE_SHIFT-10),
-	 datapages << (PAGE_SHIFT-10));
+	printk("Memory: %luk/%luk available (%dk kernel code, %dk reserved, %dk data)\n",
+	       tmp2 >> 10,
+	       high_memory >> 10,
+	       codepages << (PAGE_SHIFT-10),
+	       reservedpages << (PAGE_SHIFT-10),
+	       datapages << (PAGE_SHIFT-10));
 
-  invalidate();
-  return;
+	printk("Breaker breaker...Roger roger.... Over and out...\n");
+	invalidate();
+	return;
 }
 
 void si_meminfo(struct sysinfo *val)
