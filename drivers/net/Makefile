@@ -793,7 +793,7 @@ dlci.o: dlci.c CONFIG
 sdladrv.o: sdladrv.c CONFIG
 
 wanpipe.o: $(WANPIPE_OBJS)
-	ld -r -o $@ $^
+	ld -r -o $@ $(WANPIPE_OBJS)
 
 sdlamain.o: sdlamain.c CONFIG
 

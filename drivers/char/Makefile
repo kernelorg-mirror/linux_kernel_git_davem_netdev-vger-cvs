@@ -212,6 +212,16 @@ ifdef CONFIG_SUN_MOUSE
 M = y
 endif
 
+ifeq ($(CONFIG_PC110_PAD),y)
+M = y
+L_OBJS += pc110pad.o
+else
+  ifeq ($(CONFIG_PC110_PAD),m)
+    M_OBJS += pc110pad.o
+    MM = m
+  endif
+endif
+
 ifeq ($(CONFIG_SUN_OPENPROMIO),y)
 M = y
 else

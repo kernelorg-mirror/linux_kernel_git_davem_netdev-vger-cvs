@@ -4385,6 +4385,12 @@ CONFIG_82C710_MOUSE
   doesn't work. Read the Busmouse-HOWTO, available via ftp (user:
   anonymous) in sunsite.unc.edu:/pub/Linux/docs/HOWTO.
 
+PC110 digitizer pad support
+CONFIG_PC110_PAD
+  This drives the digitizer pad on the IBM PC110 palmtop (see 
+  http://toy.cabi.net). It can turn the digitizer pad into a 
+  mouse emulation with tap gestures or into an absolute pad.
+
 Microsoft busmouse support
 CONFIG_MS_BUSMOUSE
   These animals (also called Inport mice) are connected to an
