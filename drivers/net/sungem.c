@@ -1,4 +1,4 @@
-/* $Id: sungem.c,v 1.26 2001-10-17 06:19:14 davem Exp $
+/* $Id: sungem.c,v 1.27 2001-10-17 06:27:58 davem Exp $
  * sungem.c: Sun GEM ethernet driver.
  *
  * Copyright (C) 2000, 2001 David S. Miller (davem@redhat.com)
@@ -1108,8 +1108,150 @@ static void gem_init_rings(struct gem *gp, int from_irq)
 	}
 }
 
+static int
+gem_reset_one_mii_phy(struct gem *gp, int phy_addr)
+{
+	u16 val;
+	int limit = 10000;
+	
+	val = __phy_read(gp, PHY_CTRL, phy_addr);
+	val &= ~PHY_CTRL_ISO;
+	val |= PHY_CTRL_RST;
+	__phy_write(gp, PHY_CTRL, val, phy_addr);
+
+	udelay(100);
+
+	while (limit--) {
+		val = __phy_read(gp, PHY_CTRL, phy_addr);
+		if ((val & PHY_CTRL_RST) == 0)
+			break;
+		udelay(10);
+	}
+	if ((val & PHY_CTRL_ISO) && limit > 0)
+		__phy_write(gp, PHY_CTRL, val & ~PHY_CTRL_ISO, phy_addr);
+	
+	return (limit <= 0);
+}
+
+static void
+gem_init_bcm5400_phy(struct gem *gp)
+{
+	u16 data;
+
+	/* Configure for gigabit full duplex */
+	data = phy_read(gp, PHY_BCM5400_AUXCONTROL);
+	data |= PHY_BCM5400_AUXCONTROL_PWR10BASET;
+	phy_write(gp, PHY_BCM5400_AUXCONTROL, data);
+	
+	data = phy_read(gp, PHY_BCM5400_GB_CONTROL);
+	data |= PHY_BCM5400_GB_CONTROL_FULLDUPLEXCAP;
+	phy_write(gp, PHY_BCM5400_GB_CONTROL, data);
+	
+	mdelay(10);
+
+	/* Reset and configure cascaded 10/100 PHY */
+	gem_reset_one_mii_phy(gp, 0x1f);
+	
+	data = __phy_read(gp, PHY_BCM5201_MULTIPHY, 0x1f);
+	data |= PHY_BCM5201_MULTIPHY_SERIALMODE;
+	__phy_write(gp, PHY_BCM5201_MULTIPHY, data, 0x1f);
+
+	data = phy_read(gp, PHY_BCM5400_AUXCONTROL);
+	data &= ~PHY_BCM5400_AUXCONTROL_PWR10BASET;
+	phy_write(gp, PHY_BCM5400_AUXCONTROL, data);
+}
+
+static void
+gem_init_bcm5401_phy(struct gem *gp)
+{
+	u16 data;
+	int rev;
+
+	rev = phy_read(gp, PHY_ID1) & 0x000f;
+	if (rev == 0 || rev == 3) {
+		/* Some revisions of 5401 appear to need this
+		 * initialisation sequence to disable, according
+		 * to OF, "tap power management"
+		 * 
+		 * WARNING ! OF and Darwin don't agree on the
+		 * register addresses. OF seem to interpret the
+		 * register numbers below as decimal
+		 */
+		phy_write(gp, 0x18, 0x0c20);
+		phy_write(gp, 0x17, 0x0012);
+		phy_write(gp, 0x15, 0x1804);
+		phy_write(gp, 0x17, 0x0013);
+		phy_write(gp, 0x15, 0x1204);
+		phy_write(gp, 0x17, 0x8006);
+		phy_write(gp, 0x15, 0x0132);
+		phy_write(gp, 0x17, 0x8006);
+		phy_write(gp, 0x15, 0x0232);
+		phy_write(gp, 0x17, 0x201f);
+		phy_write(gp, 0x15, 0x0a20);
+	}
+	
+	/* Configure for gigabit full duplex */
+	data = phy_read(gp, PHY_BCM5400_GB_CONTROL);
+	data |= PHY_BCM5400_GB_CONTROL_FULLDUPLEXCAP;
+	phy_write(gp, PHY_BCM5400_GB_CONTROL, data);
+
+	mdelay(1);
+
+	/* Reset and configure cascaded 10/100 PHY */
+	gem_reset_one_mii_phy(gp, 0x1f);
+	
+	data = __phy_read(gp, PHY_BCM5201_MULTIPHY, 0x1f);
+	data |= PHY_BCM5201_MULTIPHY_SERIALMODE;
+	__phy_write(gp, PHY_BCM5201_MULTIPHY, data, 0x1f);
+}
+
+static void
+gem_init_bcm5411_phy(struct gem *gp)
+{
+	u16 data;
+
+	/* Here's some more Apple black magic to setup
+	 * some voltage stuffs.
+	 */
+	phy_write(gp, 0x1c, 0x8c23);
+	phy_write(gp, 0x1c, 0x8ca3);
+	phy_write(gp, 0x1c, 0x8c23);
+
+	/* Here, Apple seems to want to reset it, do
+	 * it as well
+	 */
+	phy_write(gp, PHY_CTRL, PHY_CTRL_RST);
+
+	/* Start autoneg */
+	phy_write(gp, PHY_CTRL,
+		  (PHY_CTRL_ANENAB | PHY_CTRL_FDPLX |
+		   PHY_CTRL_ANRES | PHY_CTRL_SPD2));
+
+	data = phy_read(gp, PHY_BCM5400_GB_CONTROL);
+	data |= PHY_BCM5400_GB_CONTROL_FULLDUPLEXCAP;
+	phy_write(gp, PHY_BCM5400_GB_CONTROL, data);
+}
+
 static void gem_init_phy(struct gem *gp)
 {
+#ifdef CONFIG_ALL_PPC
+	if (gp->pdev->vendor == PCI_VENDOR_ID_APPLE) {
+		int i;
+
+		pmac_call_feature(PMAC_FTR_GMAC_PHY_RESET, gp->of_node, 0, 0);
+		for (i = 0; i < 32; i++) {
+			gp->mii_phy_addr = i;
+			if (phy_read(gp, PHY_CTRL) != 0xffff)
+				break;
+		}
+		if (i == 32) {
+			printk(KERN_WARNING "%s: GMAC PHY not responding !\n",
+			       gp->dev->name);
+			return;
+		}
+	}
+#endif /* CONFIG_ALL_PPC */
+
 	if (gp->pdev->vendor == PCI_VENDOR_ID_SUN &&
 	    gp->pdev->device == PCI_DEVICE_ID_SUN_GEM) {
 		u32 val;
@@ -1129,27 +1271,59 @@ static void gem_init_phy(struct gem *gp)
 
 	if (gp->phy_type == phy_mii_mdio0 ||
 	    gp->phy_type == phy_mii_mdio1) {
-		u16 val = phy_read(gp, PHY_CTRL);
-		int limit = 10000;
-
+		u32 phy_id;
+		u16 val;
+	
 		/* Take PHY out of isloate mode and reset it. */
-		val &= ~PHY_CTRL_ISO;
-		val |= PHY_CTRL_RST;
-		phy_write(gp, PHY_CTRL, val);
+		gem_reset_one_mii_phy(gp, gp->mii_phy_addr);
 
-		while (limit--) {
-			val = phy_read(gp, PHY_CTRL);
-			if ((val & PHY_CTRL_RST) == 0)
+		phy_id = (phy_read(gp, PHY_ID0) << 16 | phy_read(gp, PHY_ID1))
+			 	& 0xfffffff0;
+		printk(KERN_INFO "%s: MII PHY ID: %x ", gp->dev->name, phy_id);
+		switch(phy_id) {
+			case 0x406210:
+				gp->phy_mod = phymod_bcm5201;
+				printk("BCM 5201\n");
 				break;
-			udelay(10);
-		}
+			case 0x4061e0:
+				printk("BCM 5221\n");
+				gp->phy_mod = phymod_bcm5221;
+				break;
+			case 0x206040:
+				printk("BCM 5400\n");
+				gp->phy_mod = phymod_bcm5400;
+				gem_init_bcm5400_phy(gp);
+				break;
+			case 0x206050:
+				printk("BCM 5401\n");
+				gp->phy_mod = phymod_bcm5401;
+				gem_init_bcm5401_phy(gp);
+				break;
+			case 0x206070:
+				printk("BCM 5411\n");
+				gp->phy_mod = phymod_bcm5411;
+				gem_init_bcm5411_phy(gp);
+				break;
+			default:
+				printk("Generic\n");
+				gp->phy_mod = phymod_generic;
+		};
 
 		/* Init advertisement and enable autonegotiation. */
+		val = phy_read(gp, PHY_CTRL);
+		val &= ~PHY_CTRL_ANENAB;
+		phy_write(gp, PHY_CTRL, val);
+		udelay(10);
+		
 		phy_write(gp, PHY_ADV,
+			  phy_read(gp, PHY_ADV) |
 			  (PHY_ADV_10HALF | PHY_ADV_10FULL |
 			   PHY_ADV_100HALF | PHY_ADV_100FULL));
 
-		val |= (PHY_CTRL_ANRES | PHY_CTRL_ANENAB);
+		val = phy_read(gp, PHY_CTRL);
+		val |= PHY_CTRL_ANENAB;
+		phy_write(gp, PHY_CTRL, val);
+		val |= PHY_CTRL_ANRES;
 		phy_write(gp, PHY_CTRL, val);
 	} else {
 		u32 val;
