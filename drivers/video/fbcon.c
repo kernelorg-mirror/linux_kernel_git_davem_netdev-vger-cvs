@@ -410,10 +410,9 @@ static void fbcon_setup(int con, int init, int logo)
     unsigned short *save = NULL, *r, *q;
     int i, charcnt = 256;
     struct fbcon_font_desc *font;
-    /* Only if not module */
-    int initmem_freed = 1;
     
-    if (con != fg_console || initmem_freed || p->type == FB_TYPE_TEXT)
+    if (con != fg_console || (p->fb_info->flags & FBINFO_FLAG_MODULE) ||
+        p->type == FB_TYPE_TEXT)
     	logo = 0;
 
     p->var.xoffset = p->var.yoffset = p->yscroll = 0;  /* reset wrap/pan */

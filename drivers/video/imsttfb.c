@@ -1459,6 +1459,7 @@ __initfunc(static void init_imstt(struct fb_info_imstt *p))
 	p->info.switch_con = &imsttfbcon_switch;
 	p->info.updatevar = &imsttfbcon_updatevar;
 	p->info.blank = &imsttfbcon_blank;
+	p->info.flags = FBINFO_FLAG_DEFAULT;
 
 	for (i = 0; i < 16; i++) {
 		unsigned int j = color_table[i];

@@ -1,4 +1,4 @@
-/*  $Id: atyfb.c,v 1.75 1998/09/03 20:13:21 geert Exp $
+/*  $Id: atyfb.c,v 1.76 1998/09/07 16:19:51 geert Exp $
  *  linux/drivers/video/atyfb.c -- Frame buffer device for ATI Mach64
  *
  *	Copyright (C) 1997-1998  Geert Uytterhoeven
@@ -2518,6 +2518,7 @@ __initfunc(static int aty_init(struct fb_info_aty *info, const char *name))
     info->fb_info.switch_con = &atyfbcon_switch;
     info->fb_info.updatevar = &atyfbcon_updatevar;
     info->fb_info.blank = &atyfbcon_blank;
+    info->fb_info.flags = FBINFO_FLAG_DEFAULT;
 
     for (j = 0; j < 16; j++) {
 	k = color_table[j];

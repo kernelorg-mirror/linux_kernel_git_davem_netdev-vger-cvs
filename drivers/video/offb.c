@@ -471,6 +471,7 @@ __initfunc(void offb_init(void))
 	info->info.switch_con = &offbcon_switch;
 	info->info.updatevar = &offbcon_updatevar;
 	info->info.blank = &offbcon_blank;
+	info->info.flags = FBINFO_FLAG_DEFAULT;
 
 	for (i = 0; i < 16; i++) {
 	    int j = color_table[i];

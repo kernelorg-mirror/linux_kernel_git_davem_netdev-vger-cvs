@@ -594,6 +594,7 @@ __initfunc(void vesafb_init(void))
 	fb_info.switch_con=&vesafb_switch;
 	fb_info.updatevar=&vesafb_update_var;
 	fb_info.blank=&vesafb_blank;
+	fb_info.flags=FBINFO_FLAG_DEFAULT;
 	vesafb_set_disp(-1);
 
 	if (register_framebuffer(&fb_info)<0)

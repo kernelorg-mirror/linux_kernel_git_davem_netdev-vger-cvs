@@ -1857,6 +1857,7 @@ default_chipset:
 	fb_info.switch_con = &amifbcon_switch;
 	fb_info.updatevar = &amifbcon_updatevar;
 	fb_info.blank = &amifbcon_blank;
+	fb_info.flags = FBINFO_FLAG_DEFAULT;
 
 	chipptr = chipalloc(videomemorysize+
 	                    SPRITEMEMSIZE+

@@ -439,6 +439,7 @@ __initfunc(static void init_chips(struct fb_info_chips *p))
 	p->info.switch_con = &chipsfb_switch;
 	p->info.updatevar = &chipsfb_updatevar;
 	p->info.blank = &chipsfb_blank;
+	p->info.flags = FBINFO_FLAG_DEFAULT;
 
 	for (i = 0; i < 16; ++i) {
 		int j = color_table[i];
