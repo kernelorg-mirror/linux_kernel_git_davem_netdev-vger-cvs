@@ -6,7 +6,7 @@
  * Laboratory for Computer Science Research Computing Facility
  * Rutgers, The State University of New Jersey
  *
- * $Id: ufs_super.c,v 1.15 1996-08-13 19:20:00 ecd Exp $
+ * $Id: ufs_super.c,v 1.16 1996-09-02 20:05:39 ecd Exp $
  *
  */
 
@@ -271,6 +271,8 @@ ufs_read_super(struct super_block * sb, void * data, int silent)
 
 ufs_read_super_lose:
 	/* XXX - clean up */
+	sb->s_dev = 0;
+	unlock_super (sb);
 	MOD_DEC_USE_COUNT;
 	return(NULL);
 }
