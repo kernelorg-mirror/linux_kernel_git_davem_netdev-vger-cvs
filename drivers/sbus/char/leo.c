@@ -1,7 +1,8 @@
-/* $Id: leo.c,v 1.13 1997-04-10 03:02:41 davem Exp $
+/* $Id: leo.c,v 1.14 1997-04-10 17:06:09 jj Exp $
  * leo.c: SUNW,leo 24/8bit frame buffer driver
  *
  * Copyright (C) 1996 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
+ * Copyright (C) 1997 Michal Rehacek (Michal.Rehacek@st.mff.cuni.cz)
  */
  
 #include <linux/kd.h>
@@ -617,24 +618,16 @@ extern unsigned char vga_font [];
 		do { \
 			i = us->csr; \
 		} while (i & 0x20000000); \
-		ss->fg = (attr >> 4)<<24; \
-		ss->planemask = 0xff000000; \
+		ss->fg = (attr & 0xf) << 24; \
+		ss->bg = (attr >> 4) << 24; \
 		ss->rop = 0x310040; \
-		us->extent = (count*8-1) | (15<<11); \
-		i = us->attrs; \
-		us->fill = (x) | ((y) << 11) | ((i & 3) << 29) | ((i & 8) ? 0x80000000 : 0); \
-		do { \
-			i = us->csr; \
-		} while (i & 0x20000000); \
-		ss->fg = (attr & 0xf)<<24; \
-		us->fontc2 = ~(0); \
+		ss->planemask = 0xff000000; \
+		us->fontc2 = 0xFFFFFFFE; \
 		us->attrs = 4; \
-		us->fontc = ~(0); \
-		us->extent = ((u16)x) | (y << 16); \
-		us->src = ((u16)(x + (count << 3))) | ((y + 16) << 16);
+		us->fontc = 0xFF000000;
 #define GX_BLITC_END \
 	}
-	
+
 static void leo_blitc(unsigned short charattr, int xoff, int yoff)
 {
 	unsigned char attrib = CHARATTR_TO_SUNCOLOR(charattr);

@@ -111,23 +111,18 @@ __u32 *create_elf32_tables(char *p, int argc, int envc,
 			   unsigned long interp_load_addr, int ibcs)
 {
 	__u32 *argv, *envp;
-	__u32 *sp;
+	__u32 *sp, *csp;
 
 	/*
 	 * Force 16 byte alignment here for generality.
 	 */
 	sp = (__u32 *) (~15UL & (unsigned long) p);
-#ifdef __sparc__
-{
-	__u32 *csp;
 	csp = sp;
 	csp -= exec ? DLINFO_ITEMS*2 : 2;
 	csp -= envc+1;
 	csp -= argc+1;
 	if (!(((unsigned long) csp) & 4))
 		sp--;
-}
-#endif
 
 	/*
 	 * Put the ELF interpreter info on the stack
@@ -268,11 +263,9 @@ static unsigned long load_elf32_interp(struct elfhdr * interp_elf_ex,
 	    if (interp_elf_ex->e_type == ET_EXEC || load_addr_set) {
 	    	elf_type |= MAP_FIXED;
 	    	vaddr = eppnt->p_vaddr;
-#ifdef __sparc__
 	    } else {
 		load_addr = get_unmapped_area(0, eppnt->p_filesz +
 					ELF_PAGEOFFSET(eppnt->p_vaddr));
-#endif
 	    }
 
 	    error = do_mmap(file,
@@ -937,24 +930,6 @@ static int notesize(struct memelfnote *en)
 
 /* #define DEBUG */
 
-#ifdef DEBUG
-static void dump_regs(const char *str, elf_greg_t *r)
-{
-	int i;
-	static const char *regs[] = { "ebx", "ecx", "edx", "esi", "edi", "ebp",
-					      "eax", "ds", "es", "fs", "gs",
-					      "orig_eax", "eip", "cs",
-					      "efl", "uesp", "ss"};
-	printk("Registers: %s\n", str);
-
-	for(i = 0; i < ELF_NGREG; i++)
-	{
-		unsigned long val = r[i];
-		printk("   %-2d %-5s=%08lx %lu\n", i, regs[i], val, val);
-	}
-}
-#endif
-
 #define DUMP_WRITE(addr, nr)	\
 	do { if (!dump_write(file, (addr), (nr))) return 0; } while(0)
 #define DUMP_SEEK(off)	\
@@ -1017,7 +992,7 @@ static int elf32_core_dump(long signr, struct pt_regs * regs)
 		return 0;
 	current->dumpable = 0;
 
-#ifndef CONFIG_BINFMT_ELF
+#ifndef CONFIG_BINFMT_ELF32
 	MOD_INC_USE_COUNT;
 #endif
 
@@ -1138,11 +1113,6 @@ static int elf32_core_dump(long signr, struct pt_regs * regs)
 	}
 	else
 		*(struct pt_regs *)&prstatus.pr_reg = *regs;
-#endif
-
-#ifdef DEBUG
-	dump_regs("Passed in regs", (elf_greg_t *)regs);
-	dump_regs("prstatus regs", (elf_greg_t *)&prstatus.pr_reg);
 #endif
 
 	notes[1].name = "CORE";
@@ -1278,7 +1248,7 @@ static int elf32_core_dump(long signr, struct pt_regs * regs)
  end_coredump:
 	set_fs(fs);
 	iput(inode);
-#ifndef CONFIG_BINFMT_ELF
+#ifndef CONFIG_BINFMT_ELF32
 	MOD_DEC_USE_COUNT;
 #endif
 	return has_dumped;

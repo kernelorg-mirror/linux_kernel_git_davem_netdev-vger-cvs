@@ -1,4 +1,4 @@
-/* $Id: processor.h,v 1.18 1997-04-07 18:57:14 jj Exp $
+/* $Id: processor.h,v 1.19 1997-04-10 17:06:11 jj Exp $
  * include/asm-sparc64/processor.h
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -149,6 +149,7 @@ extern __inline__ void start_thread32(struct pt_regs *regs, unsigned long pc,
 	regs->tpc = ((pc & (~3)) - 4);
 	regs->tnpc = regs->tpc + 4;
 	regs->y = 0;
+	current->tss.flags |= SPARC_FLAG_32BIT;
 	zero = 0;
 	__asm__ __volatile__("
 		stx		%%g0, [%0 + %2 + 0x00]
