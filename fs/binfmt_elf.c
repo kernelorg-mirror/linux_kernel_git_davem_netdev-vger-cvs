@@ -76,10 +76,8 @@ static struct linux_binfmt elf_format = {
 
 static void set_brk(unsigned long start, unsigned long end)
 {
-	printk("set_brk(%016lx,%016lx): ", start, end);
 	start = ELF_PAGEALIGN(start);
 	end = ELF_PAGEALIGN(end);
-	printk("start(%016lx) end(%016lx)\n", start, end);
 	if (end <= start)
 		return;
 	do_mmap(NULL, start, end - start,
