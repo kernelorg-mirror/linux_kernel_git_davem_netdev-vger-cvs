@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.100 1996-10-27 08:36:49 davem Exp $
+/* $Id: srmmu.c,v 1.101 1996-10-28 06:57:37 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -2322,7 +2322,7 @@ static inline unsigned long map_spbank(unsigned long vbase, int sp_entry)
 
 	while(vstart < vend) {
 		unsigned long coverage, next_aligned;
-		if(vstart & ~SRMMU_PMD_MASK) {
+		if((vstart & ~SRMMU_PMD_MASK) || (pstart & ~SRMMU_PMD_MASK)) {
 			next_aligned = SRMMU_PMD_ALIGN(vstart);
 			if(next_aligned <= vend) {
 				coverage = (next_aligned - vstart);
@@ -2331,7 +2331,7 @@ static inline unsigned long map_spbank(unsigned long vbase, int sp_entry)
 				coverage = (vend - vstart);
 				do_small_mapping(vstart, vend, pstart);
 			}
-		} else if(vstart & ~SRMMU_PGDIR_MASK) {
+		} else if((vstart & ~SRMMU_PGDIR_MASK) || (pstart & ~SRMMU_PGDIR_MASK)) {
 			next_aligned = SRMMU_PGDIR_ALIGN(vstart);
 			if(next_aligned <= vend) {
 				coverage = (next_aligned - vstart);
