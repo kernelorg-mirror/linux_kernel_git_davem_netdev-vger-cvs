@@ -34,17 +34,6 @@ struct dbri_mem {
 	__u32	word4;
 };
 
-struct dbri_channel {
-        struct dbri_mem td;
-        struct dbri_mem rd;
-        unsigned int recvSDP;
-        unsigned int xmitSDP;
-        void (*output_callback)(void *, int);
-        void *output_callback_arg;
-        void (*input_callback)(void *, int, unsigned int);
-        void *input_callback_arg;
-};
-
 #include "cs4215.h"
 
 /* This structure is in a DMA region where it can accessed by both
@@ -59,11 +48,21 @@ struct dbri_dma {
 
 struct dbri_pipe {
         u32 sdp;				/* SDP command word */
+        int nextpipe;
+        int cycle;
+        int length;
         int desc;
+        __u32 *recv_fixed_ptr;
+};
+
+struct dbri_desc {
+        int inuse;
         void *buffer;
         unsigned int len;
-        void (*callback)(void *, ...);
-        void * callback_arg;
+        void (*output_callback)(void *, int);
+        void *output_callback_arg;
+        void (*input_callback)(void *, int, unsigned int);
+        void *input_callback_arg;
 };
 
 /* This structure holds the information for both chips (DBRI & CS4215) */
@@ -80,6 +79,7 @@ struct dbri {
   int dbri_irqp;				/* intr queue pointer */
 
   struct dbri_pipe pipes[32];			/* DBRI's 32 data pipes */
+  struct dbri_desc descs[DBRI_NO_DESCS];
 
   struct cs4215 mm;				/* mmcodec special info */
 
@@ -90,10 +90,6 @@ struct dbri {
   int liu_state;
   void (*liu_callback)(void *);
   void *liu_callback_arg;
-
-  /* Callback routines and descriptors for ISDN channels */
-  struct dbri_channel D;
-  struct dbri_channel B[2];
 };
 
 
@@ -170,6 +166,7 @@ struct dbri {
 #define D_SDP_HDLC_D	(3<<13)	/* D Channel (prio control)*/
 #define D_SDP_SER	(4<<13)	/* Serial to serial */
 #define D_SDP_FIXED	(6<<13)	/* Short only */
+#define D_SDP_MODE(v)	((v)&(7<<13))
 
 #define D_SDP_TO_SER	(1<<12)	/* Direction */
 #define D_SDP_FROM_SER	(0<<12)	/* Direction */

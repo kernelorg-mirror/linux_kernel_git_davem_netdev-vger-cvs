@@ -2,11 +2,10 @@
  * drivers/sbus/audio/dbri.c
  *
  * Copyright (C) 1997 Rudolf Koenig (rfkoenig@immd4.informatik.uni-erlangen.de)
- * The SparcLinux interface was adopted from the CS4231 driver.
+ * Copyright (C) 1998, 1999 Brent Baccala (baccala@freesoft.org)
  *
  * This is the lowlevel driver for the DBRI & MMCODEC duo used for ISDN & AUDIO
  * on Sun SPARCstation 10, 20, LX and Voyager models.
- * NOTE: This driver only supports audio for now, there is NO SUPPORT for ISDN.
  *
  * - DBRI: AT&T T5900FX Dual Basic Rates ISDN Interface. It is a 32 channel
  *   data time multiplexer with ISDN support (aka T7259)
@@ -104,13 +103,8 @@ static char *cmds[] = {
 
 #define MAX_DRIVERS	2	/* Increase this if need more than 2 DBRI's */
 
-#define WAIT_INTR1	0xbe
-#define WAIT_INTR2	0xbf
-
 static struct sparcaudio_driver drivers[MAX_DRIVERS];
 static int num_drivers = 0;
-
-static void * output_callback_arg;
 
 /*
  * Commands are sent to the DBRI by building a list of them in memory,
@@ -164,7 +158,8 @@ static void dbri_cmdsend(struct dbri *dbri, volatile int * cmd)
         } else if ((cmd - dbri->dma->cmd) >= DBRI_NO_CMDS-1) {
                 printk("DBRI: Command buffer overflow! (bug in driver)\n");
         } else {
-                *(cmd++) = DBRI_CMD(D_WAIT, 0, WAIT_INTR1);
+                *(cmd++) = DBRI_CMD(D_PAUSE, 0, 0);
+                *(cmd++) = DBRI_CMD(D_WAIT, 0, 0);
                 dbri->regs->reg8 = (int)dbri->dma_dvma->cmd;
                 while ((maxloops--) > 0 && (dbri->regs->reg0 & D_P));
         }
@@ -232,173 +227,6 @@ static void dbri_initialize(struct dbri *dbri)
         dbri_cmdsend(dbri, cmd);
 }
 
-/* reset_pipe(dbri, pipe)
- *
- * Called on an in-use pipe to clear anything being transmitted or received
- */
-
-static void reset_pipe(struct dbri *dbri, int pipe)
-{
-        int sdp;
-        volatile int *cmd;
-
-        if (pipe < 0 || pipe > 31) {
-                printk("DBRI: reset_pipe called with illegal pipe number\n");
-                return;
-        }
-
-        sdp = dbri->pipes[pipe].sdp;
-        if (sdp == 0) {
-                printk("DBRI: reset_pipe called on uninitialized pipe\n");
-                return;
-        }
-
-        cmd = dbri_cmdlock(dbri);
-        *(cmd++) = DBRI_CMD(D_SDP, 0, sdp | D_SDP_C | D_SDP_P);
-        *(cmd++) = 0;
-        dbri_cmdsend(dbri, cmd);
-
-        dbri->pipes[pipe].callback = NULL;
-        dbri->pipes[pipe].buffer = NULL;
-}
-
-static void setup_pipe(struct dbri *dbri, int pipe, int sdp)
-{
-        if (pipe < 0 || pipe > 31) {
-                printk("DBRI: setup_pipe called with illegal pipe number\n");
-                return;
-        }
-
-        if ((sdp & 0xf800) != sdp) {
-                printk("DBRI: setup_pipe called with strange SDP value\n");
-                sdp &= 0xf800;
-        }
-
-        sdp |= D_PIPE(pipe);
-        dbri->pipes[pipe].sdp = sdp;
-
-        reset_pipe(dbri, pipe);
-}
-
-
-static void xmit_on_pipe(struct dbri *dbri, int pipe,
-                         void * buffer, unsigned int len,
-                         void (*callback)(void *, ...), void * callback_arg)
-{
-        volatile int *cmd;
-        int td = pipe;
-
-        if (pipe < 0 || pipe > 31) {
-                printk("DBRI: xmit_on_pipe called with illegal pipe number\n");
-                return;
-        }
-
-        if (dbri->pipes[pipe].sdp == 0) {
-                printk("DBRI: xmit_on_pipe called on uninitialized pipe\n");
-                return;
-        }
-
-        /* XXX Fix this XXX
-         * Should be able to queue multiple buffers to send on a pipe
-         */
-
-        if (dbri->pipes[pipe].buffer != 0) {
-                printk("DBRI: xmit_on_pipe called on active pipe\n");
-                return;
-        }
-
-        /* XXX Fix this XXX
-         * Use multiple descriptors, if needed, to fit in all the data
-         */
-
-        if (len > (1 << 13) - 1) {
-                printk("xmit_on_pipe called with len=%d; truncated\n", len);
-                len = (1 << 13) - 1;
-        }
-
-        dbri->dma->desc[td].word1 = DBRI_TD_I | DBRI_TD_F | DBRI_TD_B | DBRI_TD_CNT(len);
-#ifdef DBRI_DEBUG
-        dbri->dma->desc[td].word1 |= DBRI_TD_M;
-#endif
-        dbri->dma->desc[td].ba = mmu_get_scsi_one(buffer, len,
-                                                  dbri->sdev->my_bus);
-        dbri->dma->desc[td].nda = 0;
-        dbri->dma->desc[td].word4 = 0;
-
-        dbri->pipes[pipe].buffer = buffer;
-        dbri->pipes[pipe].len = len;
-        dbri->pipes[pipe].callback = callback;
-        dbri->pipes[pipe].callback_arg = callback_arg;
-
-        cmd = dbri_cmdlock(dbri);
-
-        *(cmd++) = DBRI_CMD(D_SDP, 0, dbri->pipes[pipe].sdp | D_SDP_P | D_SDP_C);
-        *(cmd++) = (int) & dbri->dma_dvma->desc[td];
-
-        dbri_cmdsend(dbri, cmd);
-}
-
-static void recv_on_pipe(struct dbri *dbri, int pipe,
-                         void * buffer, unsigned int len,
-                         void (*callback)(void *, ...), void * callback_arg)
-{
-        volatile int *cmd;
-        int rd = pipe;
-
-        if (pipe < 0 || pipe > 31) {
-                printk("DBRI: recv_on_pipe called with illegal pipe number\n");
-                return;
-        }
-
-        if (dbri->pipes[pipe].sdp == 0) {
-                printk("DBRI: recv_on_pipe called on uninitialized pipe\n");
-                return;
-        }
-
-        /* XXX Fix this XXX
-         * Should be able to queue multiple buffers to send on a pipe
-         */
-
-        if (dbri->pipes[pipe].buffer != 0) {
-                printk("DBRI: recv_on_pipe called on active pipe\n");
-                return;
-        }
-
-        /* XXX Fix this XXX
-         * Use multiple descriptors, if needed, to fit in all the data
-         */
-
-        if (len > (1 << 13) - 1) {
-                printk("recv_on_pipe called with len=%d; truncated\n", len);
-                len = (1 << 13) - 1;
-        }
-
-        /* Make sure buffer size is multiple of four */
-        len &= ~3;
-
-        dbri->dma->desc[rd].word1 = 0;
-        dbri->dma->desc[rd].ba = mmu_get_scsi_one(buffer, len,
-                                                  dbri->sdev->my_bus);
-        dbri->dma->desc[rd].nda = 0;
-        dbri->dma->desc[rd].word4 = DBRI_RD_B | DBRI_RD_BCNT(len);
-#ifdef DBRI_DEBUG
-        dbri->dma->desc[rd].word4 |= DBRI_RD_M;
-#endif
-
-        dbri->pipes[pipe].buffer = buffer;
-        dbri->pipes[pipe].len = len;
-        dbri->pipes[pipe].callback = callback;
-        dbri->pipes[pipe].callback_arg = callback_arg;
-
-        cmd = dbri_cmdlock(dbri);
-
-        *(cmd++) = DBRI_CMD(D_SDP, 0, dbri->pipes[pipe].sdp | D_SDP_P | D_SDP_C);
-        *(cmd++) = (int) & dbri->dma_dvma->desc[rd];
-
-        dbri_cmdsend(dbri, cmd);
-}
-
-
 /*
  * Short data pipes transmit LSB first. The CS4215 receives MSB first. Grrr.
  * So we have to reverse the bits. Note: only 1, 2 or 4 bytes are supported.
@@ -406,416 +234,16 @@ static void recv_on_pipe(struct dbri *dbri, int pipe,
 static __u32 reverse_bytes(__u32 b, int len)
 {
 	switch(len) {
-		case 4: b = ((b & 0xffff0000) >> 16) | ((b & 0x0000ffff) << 16);
-		case 2: b = ((b & 0xff00ff00) >>  8) | ((b & 0x00ff00ff) <<  8);
-		case 1: b = ((b & 0xf0f0f0f0) >>  4) | ((b & 0x0f0f0f0f) <<  4);
-			b = ((b & 0xcccccccc) >>  2) | ((b & 0x33333333) <<  2);
-			b = ((b & 0xaaaaaaaa) >>  1) | ((b & 0x55555555) <<  1);
+		case 4: b= ((b & 0xffff0000) >> 16) | ((b & 0x0000ffff) << 16);
+		case 2: b= ((b & 0xff00ff00) >>  8) | ((b & 0x00ff00ff) <<  8);
+		case 1: b= ((b & 0xf0f0f0f0) >>  4) | ((b & 0x0f0f0f0f) <<  4);
+			b= ((b & 0xcccccccc) >>  2) | ((b & 0x33333333) <<  2);
+			b= ((b & 0xaaaaaaaa) >>  1) | ((b & 0x55555555) <<  1);
 	}
 	return b;
 }
 
-
-
-static void mmcodec_default(struct cs4215 *mm)
-{
-	/*
-	 * No action, memory resetting only.
-	 *
-	 * Data Time Slot 5-8
-	 * Speaker,Line and Headphone enable. Gain set to the half.
-	 * Input is mike.
-	 */
-	mm->data[0] = CS4215_LO(0x20) | CS4215_HE|CS4215_LE;
-	mm->data[1] = CS4215_RO(0x20) | CS4215_SE;
-	mm->data[2] = CS4215_LG( 0x8) | CS4215_IS | CS4215_PIO0 | CS4215_PIO1;
-	mm->data[3] = CS4215_RG( 0x8) | CS4215_MA(0xf);
-
-	/*
-	 * Control Time Slot 1-4
-	 * 0: Default I/O voltage scale
-	 * 1: 8 bit ulaw, 8kHz, mono, high pass filter disabled
-	 * 2: Serial enable, CHI master, 128 bits per frame, clock 1
-`	 * 3: Tests disabled
-	 */
-	mm->ctrl[0] = CS4215_RSRVD_1;
-	mm->ctrl[1] = CS4215_DFR_ULAW | CS4215_FREQ[0].csval;
-	mm->ctrl[2] = CS4215_XCLK |
-			CS4215_BSEL_128 | CS4215_FREQ[0].xtal;
-	mm->ctrl[3] = 0;
-}
-
-#define TIME_SLOT_OFFSET 0
-
-static void mmcodec_init_data(struct dbri *dbri)
-{
-	int val;
-        volatile int *cmd;
-
-	cmd = dbri_cmdlock(dbri);
-
-	/*
-	 * Data mode:
-	 * Pipe  4: Send timeslots 1-4 (audio data)
-	 * Pipe 17: Send timeslots 5-8 (part of ctrl data)
-	 * Pipe  6: Receive timeslots 1-4 (audio data)
-	 * Pipe 20: Receive timeslots 6-7. We can only receive 20 bits via
-	 *          interrupt, and the rest of the data (slot 5 and 8) is
-	 *	    not relevant for us (only for doublechecking).
-         *
-         * Just like in control mode, the time slots are all offset by eight
-         * bits.  The CS4215, it seems, observes TSIN (the delayed signal)
-         * even if it's the CHI master.  Don't ask me...
-	 */
-	
-
-	/* Pipe 4: SDP */
-	val = D_SDP_MEM|D_SDP_TO_SER|D_SDP_C|D_SDP_P|D_SDP_MSB|D_PIPE(D_P_4);
-	*(cmd++) = DBRI_CMD(D_SDP, 0, val);
-	*(cmd++) = 0;
-
-
-	/* Pipe 17: SDP */
-	val = D_SDP_FIXED|D_SDP_TO_SER|D_SDP_C|D_PIPE(D_P_17);
-	*(cmd++) = DBRI_CMD(D_SDP, 0, val);
-	*(cmd++) = 0;				/* Fixed data */
-
-        /* Pipe 17: SSP */
-	*(cmd++) = DBRI_CMD(D_SSP, 0, D_PIPE(D_P_17));
-	*(cmd++) = reverse_bytes(*(int *)dbri->mm.data, 4);
-
-
-	/* Pipe 6: SDP */
-	val=D_SDP_MEM|D_SDP_FROM_SER|D_SDP_C|D_SDP_P|D_SDP_MSB|D_PIPE(D_P_6);
-	*(cmd++) = DBRI_CMD(D_SDP, 0, val);
-	*(cmd++) = 0;
-
-
-	/* Pipe 20: SDP */
-	val = D_SDP_FIXED|D_SDP_FROM_SER|D_SDP_CHANGE|D_SDP_C|D_PIPE(D_P_20);
-	*(cmd++) = DBRI_CMD(D_SDP, 0, val);
-	*(cmd++) = 0;				/* Fixed data */
-
-
-
-	*(cmd++) = DBRI_CMD(D_PAUSE, 0, 0);
-
-
-        /* Pipe 17: DTS */
-	val = D_DTS_VO | D_DTS_INS | D_DTS_PRVOUT(D_P_16) | D_PIPE(D_P_17);
-	*(cmd++) = DBRI_CMD(D_DTS, 0, val);
-	*(cmd++) = 0;
-	*(cmd++) = D_TS_LEN(32) | D_TS_CYCLE(TIME_SLOT_OFFSET+32) | D_TS_NEXT(D_P_16);
-
-        /* Pipe 4: DTS */
-	val = D_DTS_VO | D_DTS_INS | D_DTS_PRVOUT(D_P_17) | D_PIPE(D_P_4);
-	*(cmd++) = DBRI_CMD(D_DTS, 0, val);
-	*(cmd++) = 0;
-#if 0
-        /* Full blown, four time slots, 16 bit stereo */
-	*(cmd++) = D_TS_LEN(32) | D_TS_CYCLE(TIME_SLOT_OFFSET+128)| D_TS_NEXT(D_P_16);
-#else
-        /* Single time slot, 8 bit mono */
-	*(cmd++) = D_TS_LEN(8) | D_TS_CYCLE(TIME_SLOT_OFFSET+100)| D_TS_NEXT(D_P_16);
-#endif
-
-        /* Pipe 6: DTS */
-	val = D_DTS_VI | D_DTS_INS | D_DTS_PRVIN(D_P_16) | D_PIPE(D_P_6);
-	*(cmd++) = DBRI_CMD(D_DTS, 0, val);
-#if 0
-        /* Full blown, four time slots, 16 bit stereo */
-	*(cmd++) = D_TS_LEN(32) | D_TS_CYCLE(TIME_SLOT_OFFSET)| D_TS_NEXT(D_P_16);
-#else
-        /* Single time slot, 8 bit mono */
-	*(cmd++) = D_TS_LEN(8) | D_TS_CYCLE(TIME_SLOT_OFFSET)| D_TS_NEXT(D_P_16);
-#endif
-	*(cmd++) = 0;
-
-        /* Pipe 20: DTS */
-	val = D_DTS_VI | D_DTS_INS | D_DTS_PRVIN(D_P_6) | D_PIPE(D_P_20);
-	*(cmd++) = DBRI_CMD(D_DTS, 0, val);
-	*(cmd++) = D_TS_LEN(16) | D_TS_CYCLE(TIME_SLOT_OFFSET+40) | D_TS_NEXT(D_P_16); 
-	*(cmd++) = 0;
-
-        /* CHI: Slave mode; enable interrupts */
-	*(cmd++) = DBRI_CMD(D_CHI, 0, D_CHI_CHICM(0) | D_CHI_IR | D_CHI_EN);
-
-        dbri_cmdsend(dbri, cmd);
-}
-
-
-/*
- * Send the control information (i.e. audio format)
- */
-static void mmcodec_setctrl(struct dbri *dbri)
-{
-	int i, val;
-        volatile int *cmd;
-
-	/*
-	 * Enable Control mode: Set DBRI's PIO3 (4215's D/~C) to 0, then wait
-	 * 12 cycles <= 12/(5512.5*64) sec = 34.01 usec
-	 */
-	val = D_ENPIO | D_PIO1 | (dbri->mm.onboard ? D_PIO0 : D_PIO2);
-	dbri->regs->reg2 = val;
-	udelay(34);
-
-        /* In Control mode, the CS4215 is a slave device, so the DBRI must
-         * operate as CHI master, supplying clocking and frame synchronization.
-         *
-         * In Data mode, however, the CS4215 must be CHI master to insure
-         * that its data stream is synchronous with its codec.
-         *
-         * The upshot of all this?  We start by putting the DBRI into master
-         * mode, program the CS4215 in Control mode, then switch the CS4215
-         * into Data mode and put the DBRI into slave mode.  Various timing
-         * requirements must be observed along the way.
-         *
-         * Oh, and one more thing, on a SPARCStation 20 (and maybe
-         * others?), the addressing of the CS4215's time slots is
-         * offset by eight bits, so we add eight to all the "cycle"
-         * values in the Define Time Slot (DTS) commands.  This is
-         * done in hardware by a TI 248 that delays the DBRI->4215
-         * frame sync signal by eight clock cycles.  Anybody know why?
-         */
-
-	cmd = dbri_cmdlock(dbri);
-
-	/*
-	 * Control mode:
-	 * Pipe 17: Send timeslots 1-4 (slots 5-8 are readonly)
-	 * Pipe 18: Receive timeslot 1 (clb).
-	 * Pipe 19: Receive timeslot 7 (version). 
-	 */
-
-	/* Set CHI Anchor: Pipe 16. This should take care of the rest. */
-	val = D_DTS_VI | D_DTS_VO | D_DTS_INS |
-	      D_DTS_PRVIN(D_P_16) | D_DTS_PRVOUT(D_P_16) | D_PIPE(D_P_16);
-	*(cmd++) = DBRI_CMD(D_DTS, 0, val);
-	*(cmd++) = D_TS_ANCHOR | D_TS_NEXT(D_P_16);
-	*(cmd++) = D_TS_ANCHOR | D_TS_NEXT(D_P_16);
-
-
-	/* Setup the pipes first */
-	val = D_SDP_FIXED|D_SDP_TO_SER|D_SDP_P|D_SDP_C|D_PIPE(D_P_17);
-	*(cmd++) = DBRI_CMD(D_SDP, 0, val);
-	*(cmd++) = 0;
-
-	val = D_SDP_FIXED|D_SDP_CHANGE|D_SDP_C|D_PIPE(D_P_18);
-	*(cmd++) = DBRI_CMD(D_SDP, 0, val);
-	*(cmd++) = 0;
-
-	val = D_SDP_FIXED|D_SDP_CHANGE|D_SDP_C|D_PIPE(D_P_19);
-	*(cmd++) = DBRI_CMD(D_SDP, 0, val);
-	*(cmd++) = 0;
-
-	/* Fill in the data to send */
-	dbri->mm.ctrl[0] &= ~CS4215_CLB;
-	*(cmd++) = DBRI_CMD(D_SSP, 0, D_PIPE(D_P_17));
-	*(cmd++) = reverse_bytes(*(int *)dbri->mm.ctrl, 4);
-
-	*(cmd++) = DBRI_CMD(D_PAUSE, 0, 0);
-
-
-
-	/* Link the timeslots */
-
-        /* Pipe 17 - CS4215 Status, Data Format, Serial Control, Test - output
-         *           time slots 1, 2, 3 and 4 - 32 bits
-         */
-
-	val = D_DTS_VO | D_DTS_INS | D_DTS_PRVOUT(D_P_16) | D_PIPE(D_P_17);
-	*(cmd++) = DBRI_CMD(D_DTS, 0, val);
-	*(cmd++) = 0;
-	*(cmd++) = D_TS_LEN(32) | D_TS_CYCLE(TIME_SLOT_OFFSET+128) | D_TS_NEXT(D_P_16);
-
-        /* Pipe 18 - CS4215 Status and Data Format - input
-         *           time slots 1 & 2 - 16 bits
-         */
-
-	val = D_DTS_VI | D_DTS_INS | D_DTS_PRVIN(D_P_16) | D_PIPE(D_P_18);
-	*(cmd++) = DBRI_CMD(D_DTS, 0, val);
-	*(cmd++) = D_TS_LEN(16) | D_TS_CYCLE(TIME_SLOT_OFFSET) | D_TS_NEXT(D_P_16);
-	*(cmd++) = 0;
-
-        /* Pipe 19 - CS4215 Revision - time slot 7, eight bits - input
-         */
-
-	val = D_DTS_VI | D_DTS_INS | D_DTS_PRVIN(D_P_18) | D_PIPE(D_P_19);
-	*(cmd++) = DBRI_CMD(D_DTS, 0, val);
-	*(cmd++) = D_TS_LEN(8) | D_TS_CYCLE(TIME_SLOT_OFFSET+48) | D_TS_NEXT(D_P_16);
-	*(cmd++) = 0;
-
-
-	/* Setup DBRI for CHI Master
-         *
-         * BPF   =  128 (128 bits per 8 kHz frame = 1.024 MHz clock rate)
-         * CHICM =  12 (12.288 MHz / 24 = 1.024 MHz clock rate)
-         * FD    =  1 - drive CHIFS on rising edge of CHICK
-         *
-         * RCE   =  0 - receive on falling edge of CHICK
-         * XCE   =  1 - transmit on rising edge of CHICK
-         */
-	*(cmd++) = DBRI_CMD(D_CHI, 0, D_CHI_CHICM(12) | D_CHI_FD |
-					D_CHI_IR | D_CHI_EN | D_CHI_BPF(128));
-	*(cmd++) = DBRI_CMD(D_CDM, 0, D_CDM_XCE|D_CDM_XEN|D_CDM_REN);
-	*(cmd++) = DBRI_CMD(D_PAUSE, 0, 0);
-
-        dbri_cmdsend(dbri, cmd);
-
-        /* Wait for the chip to CLB echo back as zero */
-
-        i = 1000000;
-        while ((! dbri->mm.status[0] & CS4215_CLB) && i--);
-        if (i == 0) {
-		return;
-        }
-
-        /* Switch CS4215 to data mode - data sheet says
-         * "Set CLB=1 and send two more frames of valid control info"
-         */
-	cmd = dbri_cmdlock(dbri);
-
-	dbri->mm.ctrl[0] |= CS4215_CLB;
-	*(cmd++) = DBRI_CMD(D_SSP, 0, D_PIPE(D_P_17));
-	*(cmd++) = reverse_bytes(*(int *)dbri->mm.ctrl, 4);
-
-        dbri_cmdsend(dbri, cmd);
-
-        /* Two frames of control info @ 8kHz frame rate = 250 us delay */
-        udelay(250);
-
-        cmd = dbri_cmdlock(dbri);
-
-	/* Now switch back to data mode */
-	/* Reset CHI Anchor: Stop Send/Receive */
-	val = D_DTS_VI | D_DTS_VO | D_DTS_INS |
-	      D_DTS_PRVIN(D_P_16) | D_DTS_PRVOUT(D_P_16) | D_PIPE(D_P_16);
-	*(cmd++) = DBRI_CMD(D_DTS, 0, val);
-	*(cmd++) = D_TS_ANCHOR | D_TS_NEXT(D_P_16);
-	*(cmd++) = D_TS_ANCHOR | D_TS_NEXT(D_P_16);
-
-
-	/* Setup DBRI for CHI Slave */
-	*(cmd++) = DBRI_CMD(D_CHI, 0, D_CHI_CHICM(0));
-	/* *(cmd++) = DBRI_CMD(D_CHI, 0, D_CHI_CHICM(0) | D_CHI_IR | D_CHI_EN); */
-	*(cmd++) = DBRI_CMD(D_PAUSE, 0, 0x16);
-
-
-        /* Wait for command to complete */
-        dbri_cmdsend(dbri, cmd);
-
-        /* Switch CS4215 to data mode - set PIO3 to 1 */
-	dbri->regs->reg2 = D_ENPIO | D_PIO1 | D_PIO3 |
-				(dbri->mm.onboard ? D_PIO0 : D_PIO2);
-}
-
-static int mmcodec_init(struct sparcaudio_driver *drv)
-{
-	struct dbri *dbri = (struct dbri *)drv->private;
-	int reg2 = dbri->regs->reg2;
-
-
-	/* Look for the cs4215 chips */
-	if(reg2 & D_PIO2) {
-		dprintk(D_MM, ("DBRI: Onboard CS4215 detected\n"));
-		dbri->mm.onboard = 1;
-	}
-	if(reg2 & D_PIO0) {
-		dprintk(D_MM, ("DBRI: Speakerbox detected\n"));
-		dbri->mm.onboard = 0;
-	}
-	
-
-	/* Using the Speakerbox, if both are attached.  */
-	if((reg2 & D_PIO2) && (reg2 & D_PIO0)) {
-		printk("DBRI: Using speakerbox / ignoring onboard mmcodec.\n");
-		dbri->regs->reg2 = D_ENPIO2;
-		dbri->mm.onboard = 0;
-	}
-	if( !(reg2 & (D_PIO0|D_PIO2)) ) {
-		printk("DBRI: no mmcodec found.\n");
-		return -EIO;
-	}
-
-
-	/* Now talk to our baby */
-	dbri->regs->reg0 |= D_C;	/* Enable CHI */
-
-	mmcodec_default(&dbri->mm);
-
-	dbri->mm.version = 0xff;
-	mmcodec_setctrl(dbri);
-	if(dbri->mm.version == 0xff) 
-		return -EIO;
-
-	mmcodec_init_data(dbri);
-
-	return 0;
-}
-
-void dbri_isdn_init(struct dbri *dbri)
-{
-        int val;
-        volatile int *cmd;
-
-        /* Pipe  0: Receive D channel
-         * Pipe  8: Receive B1 channel
-         * Pipe  9: Receive B2 channel
-         * Pipe  1: Transmit D channel
-         * Pipe 10: Transmit B1 channel
-         * Pipe 11: Transmit B2 channel
-         */
-
-        setup_pipe(dbri, 0, D_SDP_HDLC | D_SDP_FROM_SER | D_SDP_LSB);
-        setup_pipe(dbri, 8, D_SDP_HDLC | D_SDP_FROM_SER | D_SDP_LSB);
-        setup_pipe(dbri, 9, D_SDP_HDLC | D_SDP_FROM_SER | D_SDP_LSB);
-        setup_pipe(dbri, 1, D_SDP_HDLC_D | D_SDP_TO_SER | D_SDP_LSB);
-        setup_pipe(dbri,10, D_SDP_HDLC | D_SDP_TO_SER | D_SDP_LSB);
-        setup_pipe(dbri,11, D_SDP_HDLC | D_SDP_TO_SER | D_SDP_LSB);
-
-        cmd = dbri_cmdlock(dbri);
-
-        /* Pipe 0: DTS */
-       val = D_DTS_VI | D_DTS_INS | D_DTS_PRVIN(D_P_0) | D_PIPE(D_P_0);
-       *(cmd++) = DBRI_CMD(D_DTS, 0, val);
-       *(cmd++) = D_TS_LEN(2) | D_TS_CYCLE(17)| D_TS_NEXT(D_P_0);
-       *(cmd++) = 0;
-
-        /* Pipe 8: DTS */
-       val = D_DTS_VI | D_DTS_INS | D_DTS_PRVIN(D_P_0) | D_PIPE(D_P_8);
-       *(cmd++) = DBRI_CMD(D_DTS, 0, val);
-       *(cmd++) = D_TS_LEN(8) | D_TS_CYCLE(0)| D_TS_NEXT(D_P_0);
-       *(cmd++) = 0;
-
-        /* Pipe 9: DTS */
-       val = D_DTS_VI | D_DTS_INS | D_DTS_PRVIN(D_P_8) | D_PIPE(D_P_9);
-       *(cmd++) = DBRI_CMD(D_DTS, 0, val);
-       *(cmd++) = D_TS_LEN(8) | D_TS_CYCLE(8)| D_TS_NEXT(D_P_0);
-       *(cmd++) = 0;
-
-        /* Pipe 1: DTS */
-       val = D_DTS_VO | D_DTS_INS | D_DTS_PRVOUT(D_P_1) | D_PIPE(D_P_1);
-       *(cmd++) = DBRI_CMD(D_DTS, 0, val);
-       *(cmd++) = 0;
-       *(cmd++) = D_TS_LEN(2) | D_TS_CYCLE(17)| D_TS_NEXT(D_P_1);
-
-        /* Pipe 10: DTS */
-       val = D_DTS_VO | D_DTS_INS | D_DTS_PRVOUT(D_P_1) | D_PIPE(D_P_10);
-       *(cmd++) = DBRI_CMD(D_DTS, 0, val);
-       *(cmd++) = 0;
-       *(cmd++) = D_TS_LEN(8) | D_TS_CYCLE(0)| D_TS_NEXT(D_P_1);
-
-        /* Pipe 11: DTS */
-       val = D_DTS_VO | D_DTS_INS | D_DTS_PRVOUT(D_P_10) | D_PIPE(D_P_11);
-       *(cmd++) = DBRI_CMD(D_DTS, 0, val);
-       *(cmd++) = 0;
-       *(cmd++) = D_TS_LEN(8) | D_TS_CYCLE(8)| D_TS_NEXT(D_P_1);
-
-
-        /* Wait for command to complete */
-       dbri_cmdsend(dbri, cmd);
-}
+/* dbri_intr() - the interrupt handler */
 
 static void dbri_intr(int irq, void *opaque, struct pt_regs *regs)
 {
@@ -870,17 +298,30 @@ static void dbri_intr(int irq, void *opaque, struct pt_regs *regs)
                         /* BRDY - Receive buffer ready */
 
                         int pipe = D_INTR_GETCHAN(x);
-                        int status = dbri->dma->desc[pipe].word1;
-                        void (*callback)(void *, ...);
+                        int rd = dbri->pipes[pipe].desc;
+                        int status;
+                        void *buffer;
+                        void (*callback)(void *, int, unsigned int);
 
-                        mmu_release_scsi_one(sbus_dvma_addr(dbri->pipes[pipe].buffer),
-                                             dbri->pipes[pipe].len,
-                                             dbri->sdev->my_bus);
-                        dbri->pipes[pipe].buffer = 0;
+                        if (rd < 0 || rd >= DBRI_NO_DESCS) {
+                                printk("DBRI: invalid rd on pipe %d\n", pipe);
+                                continue;
+                        }
 
-                        callback = dbri->pipes[pipe].callback;
+                        dbri->descs[rd].inuse = 0;
+                        dbri->pipes[pipe].desc = -1;
+                        status = dbri->dma->desc[rd].word1;
+
+                        buffer = dbri->descs[rd].buffer;
+                        if (buffer) {
+                                mmu_release_scsi_one(sbus_dvma_addr(buffer),
+                                                     dbri->descs[rd].len,
+                                                     dbri->sdev->my_bus);
+                        }
+
+                        callback = dbri->descs[rd].input_callback;
                         if (callback != NULL) {
-                                callback(dbri->pipes[pipe].callback_arg,
+                                callback(dbri->descs[rd].input_callback_arg,
                                          DBRI_RD_STATUS(status),
                                          DBRI_RD_CNT(status)-2);
                         }
@@ -891,17 +332,30 @@ static void dbri_intr(int irq, void *opaque, struct pt_regs *regs)
                         /* XCMP - Buffer transmission complete */
 
                         int pipe = D_INTR_GETCHAN(x);
-                        int status = dbri->dma->desc[pipe].word4;
-                        void (*callback)(void *, ...);
+                        int td = dbri->pipes[pipe].desc;
+                        int status;
+                        void *buffer;
+                        void (*callback)(void *, int);
 
-                        mmu_release_scsi_one(sbus_dvma_addr(dbri->pipes[pipe].buffer),
-                                             dbri->pipes[pipe].len,
-                                             dbri->sdev->my_bus);
-                        dbri->pipes[pipe].buffer = 0;
+                        if (td < 0 || td >= DBRI_NO_DESCS) {
+                                printk("DBRI: invalid td on pipe %d\n", pipe);
+                                continue;
+                        }
 
-                        callback = dbri->pipes[pipe].callback;
+                        dbri->descs[td].inuse = 0;
+                        dbri->pipes[pipe].desc = -1;
+                        status = dbri->dma->desc[td].word4;
+
+                        buffer = dbri->descs[td].buffer;
+                        if (buffer) {
+                                mmu_release_scsi_one(sbus_dvma_addr(buffer),
+                                                     dbri->descs[td].len,
+                                                     dbri->sdev->my_bus);
+                        }
+
+                        callback = dbri->descs[td].output_callback;
                         if (callback != NULL) {
-                                callback(dbri->pipes[pipe].callback_arg,
+                                callback(dbri->descs[td].output_callback_arg,
                                          DBRI_TD_STATUS(status) & 0xe);
                         }
                 }
@@ -910,117 +364,29 @@ static void dbri_intr(int irq, void *opaque, struct pt_regs *regs)
 
                         /* FXDT - Fixed data change */
 
+                        if (dbri->pipes[D_INTR_GETCHAN(x)].sdp & D_SDP_MSB) {
+                                val = reverse_bytes(val, dbri->pipes[D_INTR_GETCHAN(x)].length/8);
+                        }
+
+                        if (dbri->pipes[D_INTR_GETCHAN(x)].recv_fixed_ptr) {
+                                * dbri->pipes[D_INTR_GETCHAN(x)].recv_fixed_ptr = val;
+                        }
+#if 0
 			if (D_INTR_GETCHAN(x) == D_P_18) {
                                 /* Pipe 18 - receive CS4215 status */
 				if(val != 0) {
-					x = reverse_bytes(val, 2);
-					dbri->mm.status[0] = (x>>8) & 0xff;
-					dbri->mm.status[1] = x & 0xff;
+					dbri->mm.status[0] = (val>>8) & 0xff;
+					dbri->mm.status[1] = val & 0xff;
 				}
                         } else if (D_INTR_GETCHAN(x) == D_P_19) {
                                 /* Pipe 19 - receive CS4215 version */
 				if(val != 0) {
-					dbri->mm.version = 
-						reverse_bytes(val, 1) & 0xf;
+					dbri->mm.version = val & 0xf;
 				}
                         }
+#endif
                 }
 
-#if 0
-		switch(D_INTR_GETCHAN(x)) {
-			case D_INTR_CMD:
-#if 0
-				if(D_INTR_GETCMD(x) == D_WAIT)
-					if(val == WAIT_INTR1) {
-						dbri_cmdlocked = 0;
-						wake_up(&dbri->wait);
-					}
-					if(val == WAIT_INTR2)
-						wake_up(&dbri->int_wait);
-#endif
-				break;
-
-                        case D_P_0:
-                                /* Pipe 0 - D channel receive */
-                                if (D_INTR_GETCODE(x) == D_INTR_BRDY &&
-                                    dbri->D.input_callback) {
-                                        dbri->D.input_callback(dbri->D.input_callback_arg,
-                                                               DBRI_RD_STATUS(dbri->D.rd.word1),
-                                                               DBRI_RD_CNT(dbri->D.rd.word1)-2);
-                                }
-                                break;
-
-                        case D_P_1:
-                                /* Pipe 1 - D channel transmit */
-                                if (D_INTR_GETCODE(x) == D_INTR_XCMP &&
-                                    dbri->D.output_callback) {
-                                        dbri->D.output_callback(dbri->D.output_callback_arg,
-                                                                DBRI_TD_STATUS(dbri->D.rd.word1)&0xe);
-                                }
-                                break;
-
-			case D_P_4:
-                                /* Pipe 4 - audio transmit */
-				if (D_INTR_GETCODE(x) == D_INTR_XCMP) {
-					sparcaudio_output_done(output_callback_arg, 1);
-				}
-				break;
-
-                        case D_P_8:
-                                /* Pipe 8 - B1 channel receive */
-                                if (D_INTR_GETCODE(x) == D_INTR_BRDY &&
-                                    dbri->B[0].input_callback) {
-                                        dbri->B[0].input_callback(dbri->B[0].input_callback_arg,
-                                                                  DBRI_RD_STATUS(dbri->B[0].rd.word1),
-                                                                  DBRI_RD_CNT(dbri->B[0].rd.word1)-2);
-                                }
-                                break;
-
-                        case D_P_9:
-                                /* Pipe 9 - B2 channel receive */
-                                if (D_INTR_GETCODE(x) == D_INTR_BRDY &&
-                                    dbri->B[1].input_callback) {
-                                        dbri->B[1].input_callback(dbri->B[1].input_callback_arg,
-                                                                DBRI_RD_STATUS(dbri->B[1].rd.word1),
-                                                                DBRI_RD_CNT(dbri->B[1].rd.word1)-2);
-                                }
-                                break;
-
-                        case D_P_10:
-                                /* Pipe 10 - B1 channel transmit */
-                                if (D_INTR_GETCODE(x) == D_INTR_XCMP &&
-                                    dbri->B[0].output_callback) {
-                                        dbri->B[0].output_callback(dbri->B[0].output_callback_arg,
-                                                                   DBRI_TD_STATUS(dbri->B[0].rd.word1)&0xfe);
-                                }
-                                break;
-
-                        case D_P_11:
-                                /* Pipe 11 - B2 channel transmit */
-                                if (D_INTR_GETCODE(x) == D_INTR_XCMP &&
-                                    dbri->B[1].output_callback) {
-                                        dbri->B[1].output_callback(dbri->B[1].output_callback_arg,
-                                                                   DBRI_TD_STATUS(dbri->B[1].rd.word1)&0xfe);
-                                }
-                                break;
-
-			case D_P_18:
-                                /* Pipe 18 - receive CS4215 status */
-				if(val != 0) {
-					x = reverse_bytes(val, 2);
-					dbri->mm.status[0] = (x>>8) & 0xff;
-					dbri->mm.status[1] = x & 0xff;
-				}
-				break;
-			case D_P_19:
-                                /* Pipe 19 - receive CS4215 version */
-				if(val != 0) {
-					dbri->mm.version = 
-						reverse_bytes(val, 1) & 0xf;
-				}
-				break;
-		}
-#endif
 
 		dbri->dbri_irqp++;
 		if (dbri->dbri_irqp == (DBRI_NO_INTS * DBRI_INT_BLK))
@@ -1029,6 +395,590 @@ static void dbri_intr(int irq, void *opaque, struct pt_regs *regs)
 			dbri->dbri_irqp++;
 		x = dbri->dma->intr[dbri->dbri_irqp];
 	}
+}
+
+/* reset_pipe(dbri, pipe)
+ *
+ * Called on an in-use pipe to clear anything being transmitted or received
+ */
+
+static void reset_pipe(struct dbri *dbri, int pipe)
+{
+        int sdp;
+        volatile int *cmd;
+
+        if (pipe < 0 || pipe > 31) {
+                printk("DBRI: reset_pipe called with illegal pipe number\n");
+                return;
+        }
+
+        sdp = dbri->pipes[pipe].sdp;
+        if (sdp == 0) {
+                printk("DBRI: reset_pipe called on uninitialized pipe\n");
+                return;
+        }
+
+        cmd = dbri_cmdlock(dbri);
+        *(cmd++) = DBRI_CMD(D_SDP, 0, sdp | D_SDP_C | D_SDP_P);
+        *(cmd++) = 0;
+        dbri_cmdsend(dbri, cmd);
+
+        dbri->pipes[pipe].desc = -1;
+}
+
+static void setup_pipe(struct dbri *dbri, int pipe, int sdp)
+{
+        if (pipe < 0 || pipe > 31) {
+                printk("DBRI: setup_pipe called with illegal pipe number\n");
+                return;
+        }
+
+        if ((sdp & 0xf800) != sdp) {
+                printk("DBRI: setup_pipe called with strange SDP value\n");
+                /* sdp &= 0xf800; */
+        }
+
+        sdp |= D_PIPE(pipe);
+        dbri->pipes[pipe].sdp = sdp;
+
+        reset_pipe(dbri, pipe);
+}
+
+enum master_or_slave { CHImaster, CHIslave };
+
+static void reset_chi(struct dbri *dbri, enum master_or_slave master_or_slave,
+                      int bits_per_frame)
+{
+        volatile int *cmd;
+        int val;
+
+        cmd = dbri_cmdlock(dbri);
+
+	/* Set CHI Anchor: Pipe 16 */
+
+        val = D_DTS_VI | D_DTS_VO | D_DTS_INS |
+                D_DTS_PRVIN(D_P_16) | D_DTS_PRVOUT(D_P_16) | D_PIPE(D_P_16);
+	*(cmd++) = DBRI_CMD(D_DTS, 0, val);
+	*(cmd++) = D_TS_ANCHOR | D_TS_NEXT(D_P_16);
+	*(cmd++) = D_TS_ANCHOR | D_TS_NEXT(D_P_16);
+
+        dbri->pipes[16].sdp = 1;
+        dbri->pipes[16].nextpipe = 16;
+
+        if (master_or_slave == CHIslave) {
+                /* Setup DBRI for CHI Slave - receive clock, frame sync (FS)
+                 *
+                 * CHICM  = 0 (slave mode, 8 kHz frame rate)
+                 * IR     = give immediate CHI status interrupt
+                 * EN     = give CHI status interrupt upon change
+                 */
+                *(cmd++) = DBRI_CMD(D_CHI, 0, D_CHI_CHICM(0)
+                                    | D_CHI_IR | D_CHI_EN);
+        } else {
+                /* Setup DBRI for CHI Master - generate clock, FS
+                 *
+                 * BPF				=  bits per 8 kHz frame
+                 * 12.288 MHz / CHICM_divisor	= clock rate
+                 * FD  =  1 - drive CHIFS on rising edge of CHICK
+                 */
+
+                int clockrate = bits_per_frame * 8;
+                int divisor   = 12288 / clockrate;
+
+                if (divisor > 255 || divisor * clockrate != 12288) {
+                        printk("DBRI: illegal bits_per_frame in setup_chi\n");
+                }
+
+                *(cmd++) = DBRI_CMD(D_CHI, 0, D_CHI_CHICM(divisor) | D_CHI_FD
+                                    | D_CHI_IR | D_CHI_EN
+                                    | D_CHI_BPF(bits_per_frame));
+        }
+
+        /* CHI Data Mode
+         *
+         * RCE   =  0 - receive on falling edge of CHICK
+         * XCE   =  1 - transmit on rising edge of CHICK
+         * XEN   =  1 - enable transmitter
+         * REN   =  1 - enable receiver
+         */
+
+        *(cmd++) = DBRI_CMD(D_PAUSE, 0, 0);
+
+        *(cmd++) = DBRI_CMD(D_CDM, 0, D_CDM_XCE|D_CDM_XEN|D_CDM_REN);
+
+        dbri_cmdsend(dbri, cmd);
+}
+
+enum in_or_out { PIPEinput, PIPEoutput };
+
+static void link_time_slot(struct dbri *dbri, int pipe,
+                           enum in_or_out direction, int prevpipe,
+                           int length, int cycle)
+{
+        volatile int *cmd;
+        int val;
+        int nextpipe;
+
+        if (pipe < 0 || pipe > 31 || prevpipe < 0 || prevpipe > 31) {
+                printk("DBRI: link_time_slot called with illegal pipe number\n");
+                return;
+        }
+
+        if (dbri->pipes[pipe].sdp == 0 || dbri->pipes[prevpipe].sdp == 0) {
+                printk("DBRI: link_time_slot called on uninitialized pipe\n");
+                return;
+        }
+
+        if (pipe == prevpipe) {
+                nextpipe = pipe;
+        } else {
+                nextpipe = dbri->pipes[prevpipe].nextpipe;
+        }
+
+        dbri->pipes[pipe].nextpipe = nextpipe;
+        dbri->pipes[pipe].cycle = cycle;
+        dbri->pipes[pipe].length = length;
+
+        cmd = dbri_cmdlock(dbri);
+
+        if (direction == PIPEinput) {
+                val = D_DTS_VI | D_DTS_INS | D_DTS_PRVIN(prevpipe) | pipe;
+                *(cmd++) = DBRI_CMD(D_DTS, 0, val);
+                *(cmd++) = D_TS_LEN(length) | D_TS_CYCLE(cycle) | D_TS_NEXT(nextpipe);
+                *(cmd++) = 0;
+        } else {
+                val = D_DTS_VO | D_DTS_INS | D_DTS_PRVOUT(prevpipe) | pipe;
+                *(cmd++) = DBRI_CMD(D_DTS, 0, val);
+                *(cmd++) = 0;
+                *(cmd++) = D_TS_LEN(length) | D_TS_CYCLE(cycle) | D_TS_NEXT(nextpipe);
+        }
+
+        dbri_cmdsend(dbri, cmd);
+}
+
+static void xmit_fixed(struct dbri *dbri, int pipe, unsigned int data)
+{
+        volatile int *cmd;
+
+        if (pipe < 0 || pipe > 31) {
+                printk("DBRI: xmit_fixed called with illegal pipe number\n");
+                return;
+        }
+
+        if (D_SDP_MODE(dbri->pipes[pipe].sdp) != D_SDP_FIXED) {
+                printk("DBRI: xmit_fixed called on non-fixed pipe\n");
+                return;
+        }
+
+        if (! dbri->pipes[pipe].sdp & D_SDP_TO_SER) {
+                printk("DBRI: xmit_fixed called on receive pipe\n");
+                return;
+        }
+
+        /* DBRI short pipes always transmit LSB first */
+
+        if (dbri->pipes[pipe].sdp & D_SDP_MSB) {
+                data = reverse_bytes(data, dbri->pipes[pipe].length/8);
+        }
+
+        cmd = dbri_cmdlock(dbri);
+
+        *(cmd++) = DBRI_CMD(D_SSP, 0, pipe);
+        *(cmd++) = data;
+
+        dbri_cmdsend(dbri, cmd);
+}
+
+/* recv_fixed()
+ *
+ * Receive data on a "fixed" pipe - i.e, one whose contents are not
+ * expected to change much, and which we don't need to read constantly
+ * into a buffer.  The DBRI only interrupts us when the data changes.
+ *
+ * Pass this function a pointer to a 32-bit field, no matter how large
+ * the actual time slot is.  The interrupt handler takes care of bit
+ * ordering and alignment.  An 8-bit time slot will always end up
+ * in the low-order 8 bits, filled either MSB-first or LSB-first,
+ * depending on the settings passed to setup_pipe()
+ */
+
+static void recv_fixed(struct dbri *dbri, int pipe, __u32 *ptr)
+{
+        if (pipe < 0 || pipe > 31) {
+                printk("DBRI: recv_fixed called with illegal pipe number\n");
+                return;
+        }
+
+        if (D_SDP_MODE(dbri->pipes[pipe].sdp) != D_SDP_FIXED) {
+                printk("DBRI: recv_fixed called on non-fixed pipe\n");
+                return;
+        }
+
+        if (dbri->pipes[pipe].sdp & D_SDP_TO_SER) {
+                printk("DBRI: recv_fixed called on transmit pipe\n");
+                return;
+        }
+
+        dbri->pipes[pipe].recv_fixed_ptr = ptr;
+}
+
+
+static void xmit_on_pipe(struct dbri *dbri, int pipe,
+                         void * buffer, unsigned int len,
+                         void (*callback)(void *, int), void * callback_arg)
+{
+        volatile int *cmd;
+        int first_td = -1;
+
+        if (pipe < 0 || pipe > 31) {
+                printk("DBRI: xmit_on_pipe called with illegal pipe number\n");
+                return;
+        }
+
+        if (dbri->pipes[pipe].sdp == 0) {
+                printk("DBRI: xmit_on_pipe called on uninitialized pipe\n");
+                return;
+        }
+
+        if (! dbri->pipes[pipe].sdp & D_SDP_TO_SER) {
+                printk("DBRI: xmit_on_pipe called on receive pipe\n");
+                return;
+        }
+
+        /* XXX Fix this XXX
+         * Should be able to queue multiple buffers to send on a pipe
+         */
+
+        if (dbri->pipes[pipe].desc != -1) {
+                printk("DBRI: xmit_on_pipe called on active pipe\n");
+                return;
+        }
+
+        /* XXX Fix this XXX
+         * Use multiple descriptors, if needed, to fit in all the data
+         */
+
+        if (len > (1 << 13) - 1) {
+                printk("xmit_on_pipe called with len=%d; truncated\n", len);
+                len = (1 << 13) - 1;
+        }
+
+        for (td = 0; td < DBRI_NO_DESCS; td ++) {
+                if (! dbri->descs[td].inuse) break;
+        }
+        if (td == DBRI_NO_DESCS) {
+                printk("DBRI xmit_on_pipe: No descriptors available\n");
+                return;
+        }
+
+        dbri->dma->desc[td].word1 = DBRI_TD_I | DBRI_TD_F | DBRI_TD_B | DBRI_TD_CNT(len);
+        dbri->dma->desc[td].ba = mmu_get_scsi_one(buffer, len,
+                                                  dbri->sdev->my_bus);
+        dbri->dma->desc[td].nda = 0;
+        dbri->dma->desc[td].word4 = 0;
+
+        dbri->descs[td].buffer = buffer;
+        dbri->descs[td].len = len;
+        dbri->descs[td].output_callback = callback;
+        dbri->descs[td].output_callback_arg = callback_arg;
+
+        dbri->pipes[pipe].desc = td;
+
+        cmd = dbri_cmdlock(dbri);
+
+        *(cmd++) = DBRI_CMD(D_SDP, 0, dbri->pipes[pipe].sdp | D_SDP_P | D_SDP_C);
+        *(cmd++) = (int) & dbri->dma_dvma->desc[td];
+
+        dbri_cmdsend(dbri, cmd);
+}
+
+static void recv_on_pipe(struct dbri *dbri, int pipe,
+                         void * buffer, unsigned int len,
+                         void (*callback)(void *, int, unsigned int),
+                         void * callback_arg)
+{
+        volatile int *cmd;
+        int rd;
+
+        if (pipe < 0 || pipe > 31) {
+                printk("DBRI: recv_on_pipe called with illegal pipe number\n");
+                return;
+        }
+
+        if (dbri->pipes[pipe].sdp == 0) {
+                printk("DBRI: recv_on_pipe called on uninitialized pipe\n");
+                return;
+        }
+
+        if (dbri->pipes[pipe].sdp & D_SDP_TO_SER) {
+                printk("DBRI: recv_on_pipe called on transmit pipe\n");
+                return;
+        }
+
+        /* XXX Fix this XXX
+         * Should be able to queue multiple buffers to send on a pipe
+         */
+
+        if (dbri->pipes[pipe].desc != -1) {
+                printk("DBRI: recv_on_pipe called on active pipe\n");
+                return;
+        }
+
+        /* XXX Fix this XXX
+         * Use multiple descriptors, if needed, to fit in all the data
+         */
+
+        if (len > (1 << 13) - 1) {
+                printk("recv_on_pipe called with len=%d; truncated\n", len);
+                len = (1 << 13) - 1;
+        }
+
+        /* Make sure buffer size is multiple of four */
+        len &= ~3;
+
+        for (rd = 0; rd < DBRI_NO_DESCS; rd ++) {
+                if (! dbri->descs[rd].inuse) break;
+        }
+        if (rd == DBRI_NO_DESCS) {
+                printk("DBRI xmit_on_pipe: No descriptors available\n");
+                return;
+        }
+
+        dbri->dma->desc[rd].word1 = 0;
+        dbri->dma->desc[rd].ba = mmu_get_scsi_one(buffer, len,
+                                                  dbri->sdev->my_bus);
+        dbri->dma->desc[rd].nda = 0;
+        dbri->dma->desc[rd].word4 = DBRI_RD_B | DBRI_RD_BCNT(len);
+
+        dbri->descs[rd].buffer = buffer;
+        dbri->descs[rd].len = len;
+        dbri->descs[rd].input_callback = callback;
+        dbri->descs[rd].input_callback_arg = callback_arg;
+
+        dbri->pipes[pipe].desc = rd;
+
+        cmd = dbri_cmdlock(dbri);
+
+        *(cmd++) = DBRI_CMD(D_SDP, 0, dbri->pipes[pipe].sdp | D_SDP_P);
+        *(cmd++) = (int) & dbri->dma_dvma->desc[rd];
+
+        dbri_cmdsend(dbri, cmd);
+}
+
+
+static void mmcodec_default(struct cs4215 *mm)
+{
+	/*
+	 * No action, memory resetting only.
+	 *
+	 * Data Time Slot 5-8
+	 * Speaker,Line and Headphone enable. Gain set to the half.
+	 * Input is mike.
+	 */
+	mm->data[0] = CS4215_LO(0x20) | CS4215_HE|CS4215_LE;
+	mm->data[1] = CS4215_RO(0x20) | CS4215_SE;
+	mm->data[2] = CS4215_LG( 0x8) | CS4215_IS | CS4215_PIO0 | CS4215_PIO1;
+	mm->data[3] = CS4215_RG( 0x8) | CS4215_MA(0xf);
+
+	/*
+	 * Control Time Slot 1-4
+	 * 0: Default I/O voltage scale
+	 * 1: 8 bit ulaw, 8kHz, mono, high pass filter disabled
+	 * 2: Serial enable, CHI master, 128 bits per frame, clock 1
+	 * 3: Tests disabled
+	 */
+	mm->ctrl[0] = CS4215_RSRVD_1;
+	mm->ctrl[1] = CS4215_DFR_ULAW | CS4215_FREQ[0].csval;
+	mm->ctrl[2] = CS4215_XCLK |
+			CS4215_BSEL_128 | CS4215_FREQ[0].xtal;
+	mm->ctrl[3] = 0;
+}
+
+static void mmcodec_init_data(struct dbri *dbri)
+{
+	/*
+	 * Data mode:
+	 * Pipe  4: Send timeslots 1-4 (audio data)
+	 * Pipe 17: Send timeslots 5-8 (part of ctrl data)
+	 * Pipe  6: Receive timeslots 1-4 (audio data)
+	 * Pipe 20: Receive timeslots 6-7. We can only receive 20 bits via
+	 *          interrupt, and the rest of the data (slot 5 and 8) is
+	 *	    not relevant for us (only for doublechecking).
+         *
+         * Just like in control mode, the time slots are all offset by eight
+         * bits.  The CS4215, it seems, observes TSIN (the delayed signal)
+         * even if it's the CHI master.  Don't ask me...
+	 */
+
+
+        /* Switch CS4215 to data mode - set PIO3 to 1 */
+	dbri->regs->reg2 = D_ENPIO | D_PIO1 | D_PIO3 |
+				(dbri->mm.onboard ? D_PIO0 : D_PIO2);
+
+	reset_chi(dbri, CHIslave, 0);
+
+        setup_pipe(dbri,  4, D_SDP_MEM   | D_SDP_TO_SER | D_SDP_MSB);
+        setup_pipe(dbri, 17, D_SDP_FIXED | D_SDP_TO_SER | D_SDP_MSB);
+        setup_pipe(dbri,  6, D_SDP_MEM   | D_SDP_FROM_SER | D_SDP_MSB);
+        setup_pipe(dbri, 20, D_SDP_FIXED | D_SDP_FROM_SER | D_SDP_MSB);
+
+        /* Pipes 4 and 6 - Single time slot, 8 bit mono */
+
+        link_time_slot(dbri, 17, PIPEoutput, 16, 32, 32);
+        link_time_slot(dbri,  4, PIPEoutput, 17, 8, 128);
+        link_time_slot(dbri,  6, PIPEinput, 16, 8, 0);
+        link_time_slot(dbri, 20, PIPEinput, 6, 16, 40);
+
+        xmit_fixed(dbri, 17, *(int *)dbri->mm.data);
+}
+
+
+/*
+ * Send the control information (i.e. audio format)
+ */
+static void mmcodec_setctrl(struct dbri *dbri)
+{
+	int i, val;
+
+	/*
+	 * Enable Control mode: Set DBRI's PIO3 (4215's D/~C) to 0, then wait
+	 * 12 cycles <= 12/(5512.5*64) sec = 34.01 usec
+	 */
+	val = D_ENPIO | D_PIO1 | (dbri->mm.onboard ? D_PIO0 : D_PIO2);
+	dbri->regs->reg2 = val;
+	udelay(34);
+
+        /* In Control mode, the CS4215 is a slave device, so the DBRI must
+         * operate as CHI master, supplying clocking and frame synchronization.
+         *
+         * In Data mode, however, the CS4215 must be CHI master to insure
+         * that its data stream is synchronous with its codec.
+         *
+         * The upshot of all this?  We start by putting the DBRI into master
+         * mode, program the CS4215 in Control mode, then switch the CS4215
+         * into Data mode and put the DBRI into slave mode.  Various timing
+         * requirements must be observed along the way.
+         *
+         * Oh, and one more thing, on a SPARCStation 20 (and maybe
+         * others?), the addressing of the CS4215's time slots is
+         * offset by eight bits, so we add eight to all the "cycle"
+         * values in the Define Time Slot (DTS) commands.  This is
+         * done in hardware by a TI 248 that delays the DBRI->4215
+         * frame sync signal by eight clock cycles.  Anybody know why?
+         */
+
+        reset_chi(dbri, CHImaster, 128);
+
+	/*
+	 * Control mode:
+	 * Pipe 17: Send timeslots 1-4 (slots 5-8 are readonly)
+	 * Pipe 18: Receive timeslot 1 (clb).
+	 * Pipe 19: Receive timeslot 7 (version). 
+	 */
+
+        setup_pipe(dbri, 17, D_SDP_FIXED | D_SDP_TO_SER | D_SDP_MSB);
+        setup_pipe(dbri, 18, D_SDP_FIXED | D_SDP_CHANGE | D_SDP_MSB);
+        setup_pipe(dbri, 19, D_SDP_FIXED | D_SDP_CHANGE | D_SDP_MSB);
+
+        link_time_slot(dbri, 17, PIPEoutput, 16, 32, 128);
+        link_time_slot(dbri, 18, PIPEinput, 16, 8, 0);
+        link_time_slot(dbri, 19, PIPEinput, 18, 8, 48);
+
+        recv_fixed(dbri, 18, & dbri->mm.status);
+        recv_fixed(dbri, 19, & dbri->mm.version);
+
+        /* Wait for the chip to echo back CLB (Control Latch Bit) as zero */
+
+	dbri->mm.ctrl[0] &= ~CS4215_CLB;
+        xmit_fixed(dbri, 17, *(int *)dbri->mm.ctrl);
+
+        i = 1000000;
+        while ((! dbri->mm.status & CS4215_CLB) && i--);
+        if (i == 0) {
+                printk("CS4215 didn't respond to CLB\n");
+		return;
+        }
+
+        /* Terminate CS4215 control mode - data sheet says
+         * "Set CLB=1 and send two more frames of valid control info"
+         */
+
+	dbri->mm.ctrl[0] |= CS4215_CLB;
+        xmit_fixed(dbri, 17, *(int *)dbri->mm.ctrl);
+
+        /* Two frames of control info @ 8kHz frame rate = 250 us delay */
+        udelay(250);
+}
+
+static int mmcodec_init(struct sparcaudio_driver *drv)
+{
+	struct dbri *dbri = (struct dbri *)drv->private;
+	int reg2 = dbri->regs->reg2;
+
+
+	/* Look for the cs4215 chips */
+	if(reg2 & D_PIO2) {
+		dprintk(D_MM, ("DBRI: Onboard CS4215 detected\n"));
+		dbri->mm.onboard = 1;
+	}
+	if(reg2 & D_PIO0) {
+		dprintk(D_MM, ("DBRI: Speakerbox detected\n"));
+		dbri->mm.onboard = 0;
+	}
+	
+
+	/* Using the Speakerbox, if both are attached.  */
+	if((reg2 & D_PIO2) && (reg2 & D_PIO0)) {
+		printk("DBRI: Using speakerbox / ignoring onboard mmcodec.\n");
+		dbri->regs->reg2 = D_ENPIO2;
+		dbri->mm.onboard = 0;
+	}
+	if( !(reg2 & (D_PIO0|D_PIO2)) ) {
+		printk("DBRI: no mmcodec found.\n");
+		return -EIO;
+	}
+
+
+	/* Now talk to our baby */
+	dbri->regs->reg0 |= D_C;	/* Enable CHI */
+
+	mmcodec_default(&dbri->mm);
+
+	dbri->mm.version = 0xff;
+	mmcodec_setctrl(dbri);
+	if(dbri->mm.version == 0xff) 
+		return -EIO;
+
+	mmcodec_init_data(dbri);
+
+	return 0;
+}
+
+void dbri_isdn_init(struct dbri *dbri)
+{
+        /* Pipe  0: Receive D channel
+         * Pipe  8: Receive B1 channel
+         * Pipe  9: Receive B2 channel
+         * Pipe  1: Transmit D channel
+         * Pipe 10: Transmit B1 channel
+         * Pipe 11: Transmit B2 channel
+         */
+
+        setup_pipe(dbri, 0, D_SDP_HDLC | D_SDP_FROM_SER | D_SDP_LSB);
+        setup_pipe(dbri, 8, D_SDP_HDLC | D_SDP_FROM_SER | D_SDP_LSB);
+        setup_pipe(dbri, 9, D_SDP_HDLC | D_SDP_FROM_SER | D_SDP_LSB);
+
+        setup_pipe(dbri, 1, D_SDP_HDLC_D | D_SDP_TO_SER | D_SDP_LSB);
+        setup_pipe(dbri,10, D_SDP_HDLC | D_SDP_TO_SER | D_SDP_LSB);
+        setup_pipe(dbri,11, D_SDP_HDLC | D_SDP_TO_SER | D_SDP_LSB);
+
+        link_time_slot(dbri, 0, PIPEinput, 0, 2, 17);
+        link_time_slot(dbri, 8, PIPEinput, 8, 8, 0);
+        link_time_slot(dbri, 9, PIPEinput, 9, 8, 8);
+
+        link_time_slot(dbri,  1, PIPEoutput,  1, 2, 17);
+        link_time_slot(dbri, 10, PIPEoutput,  1, 8, 0);
+        link_time_slot(dbri, 11, PIPEoutput, 10, 8, 8);
 }
 
 
@@ -1062,41 +1012,27 @@ static int dbri_ioctl(struct inode * inode, struct file * file,
         return 0;
 }
 
+static void dbri_audio_output_callback(void * callback_arg, int status)
+{
+        struct sparcaudio_driver *drv = callback_arg;
+
+        sparcaudio_output_done(drv, 1);
+}
+
 static void dbri_start_output(struct sparcaudio_driver *drv,
                               __u8 * buffer, unsigned long count)
 {
 	struct dbri *dbri = (struct dbri *)drv->private;
-        int val;
-        volatile int *cmd;
-
-        if (count > (1 << 13) - 1) {
-                printk("dbri_start_output called with count=%d; truncated", count);
-                count = (1 << 13) - 1;
-        }
-
-        cmd = dbri_cmdlock(dbri);
-
-        mmu_get_scsi_one((char *) & dbri->mm.td, sizeof(dbri->mm.td),
-                         dbri->sdev->my_bus);
-
-        dbri->mm.td.word1 = DBRI_TD_F | DBRI_TD_B | DBRI_TD_M | DBRI_TD_CNT(count);
-        dbri->mm.td.ba = (__u32) buffer;
-        dbri->mm.td.nda = 0;
-        dbri->mm.td.word4 = 0;
 
         /* Pipe 4 is audio transmit */
-	val = D_SDP_MEM|D_SDP_TO_SER|D_SDP_P|D_SDP_MSB|D_PIPE(D_P_4);
-	*(cmd++) = DBRI_CMD(D_SDP, 0, val);
-	*(cmd++) = (__u32)&dbri->mm.td;
-
-        output_callback_arg = drv;
-
-        dbri_cmdsend(dbri, cmd);
+        xmit_on_pipe(dbri, 4, buffer, count, &dbri_audio_output_callback, drv);
 }
 
 static void dbri_stop_output(struct sparcaudio_driver *drv)
 {
 	struct dbri *dbri = (struct dbri *)drv->private;
+
+        reset_pipe(dbri, 4);
 }
 
 static void dbri_start_input(struct sparcaudio_driver *drv,
@@ -1683,7 +1619,7 @@ void cleanup_module(void)
 
         for (i = 0; i < num_drivers; i++) {
                 dbri_detach((struct dbri *) drivers[i].private);
-                unregister_sparcaudio_driver(drivers[i], 1);
+                unregister_sparcaudio_driver(& drivers[i], 1);
                 num_drivers--;
         }
 }
