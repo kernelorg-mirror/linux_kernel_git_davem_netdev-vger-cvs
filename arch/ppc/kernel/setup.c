@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.40 1997/11/01 04:04:21 cort Exp $
+ * $Id: setup.c,v 1.41 1997/11/01 21:57:51 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -165,12 +165,12 @@ int get_cpuinfo(char *buffer)
 #ifdef __SMP__
 	extern unsigned long cpu_present_map;	
 	extern struct cpuinfo_PPC cpu_data[NR_CPUS];
-#define PVR (cpu_data[i].pvr)
+#define GET_PVR (cpu_data[i].pvr)
 #define CD(x) (cpu_data[i].(x))	
 #else
 #define cpu_present_map 1L
 #define smp_num_cpus 1
-#define PVR (_get_PVR())
+#define GET_PVR (_get_PVR())
 #define CD(x) (x)
 #endif	
 
@@ -181,7 +181,7 @@ int get_cpuinfo(char *buffer)
 		len += sprintf(len+buffer,"processor\t: %lu\n",i);
 		len += sprintf(len+buffer,"cpu\t\t: ");
 	
-		switch (PVR >> 16)
+		switch (GET_PVR >> 16)
 		{
 		case 1:
 			len += sprintf(len+buffer, "601\n");
@@ -209,7 +209,7 @@ int get_cpuinfo(char *buffer)
 			break;
 		default:
 			len += sprintf(len+buffer, "unknown (%d)\n",
-				       PVR>>16);
+				       GET_PVR>>16);
 			break;
 		}
 
@@ -232,7 +232,7 @@ int get_cpuinfo(char *buffer)
 				       res.VitalProductData.ProcessorHz);
 		
 		len += sprintf(len+buffer, "revision\t: %d.%d\n",
-			       (PVR & 0xff00) >> 8, PVR & 0xff);
+			       (GET_PVR & 0xff00) >> 8, GET_PVR & 0xff);
 
 		len += sprintf(buffer+len, "bogomips\t: %lu.%02lu\n",
 			       (CD(loops_per_sec)+2500)/500000,
@@ -395,21 +395,6 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 		DMA_MODE_READ = 0x44;
 		DMA_MODE_WRITE = 0x48;
 #endif /* ! CONFIG_MACH_SPECIFIC */
-#ifdef CONFIG_BLK_DEV_RAM
-		/* take care of initrd if we have one */
-		if ( r4 )
-		{
-			initrd_start = r4 + KERNELBASE;
-			initrd_end = r5 + KERNELBASE;
-		}
-#endif /* CONFIG_BLK_DEV_RAM */
-#if 0
-		/* take care of cmd line */
-		if ( r6 ) {
-			*(char *)(r7+KERNELBASE) = 0;
-			strcpy(cmd_line, (char *)(r6+KERNELBASE));
-		}
-#endif
 		break;
 	default:
 		printk("Unknown machine type in identify_machine!\n");
