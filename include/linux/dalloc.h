@@ -1,7 +1,7 @@
 #ifndef DALLOC_H
 #define DALLOC_H
 /*
- * $Id: dalloc.h,v 1.4 1997-06-23 07:26:06 davem Exp $
+ * $Id: dalloc.h,v 1.5 1997-06-25 16:35:12 schoebel Exp $
  *
  * include/linux/dalloc.h - alloc routines for dcache
  * alloc / free space for pathname strings
@@ -14,8 +14,7 @@
 /* public flags for d_add() */
 #define D_NORMAL     0
 #define D_BASKET     1 /* put into basket (deleted/unref'd files) */
-#define D_DUPLICATE  2 /* allow duplicate entries */
-#define D_NOCHECKDUP 4 /* no not check for duplicates */
+#define D_NOCHECKDUP 2 /* do not check for duplicate names */
 
 /* public flags for d_flag */
 #define D_PRELOADED 8
@@ -76,6 +75,8 @@ void d_add(struct dentry * entry, struct inode * inode,
 /* combination of d_alloc() and d_add(), less lookup overhead */
 extern blocking 
 struct dentry * d_entry(struct dentry * parent, struct qstr * name, struct inode * inode);
+extern blocking 
+struct dentry * d_entry_basket(struct dentry * parent, char * type_name, struct inode * inode);
 extern blocking
 void d_entry_preliminary(struct dentry * parent, struct qstr * name, unsigned long ino);
 

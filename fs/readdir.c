@@ -230,7 +230,7 @@ asmlinkage int sys_getdents(unsigned int fd, void * dirent, unsigned int count)
 	buf.do_preload = 0;
 #ifdef CONFIG_DCACHE_PRELOAD
 	if(file->f_inode && file->f_inode->i_dentry &&
-	   !(file->f_inode->i_sb->s_type->fs_flags & (FS_NO_DCACHE|FS_NO_PRELIM)) &&
+	   !(file->f_inode->i_sb->s_type->fs_flags & (FS_MINIMAL_DCACHE|FS_NO_PRELIM)) &&
 	   !(file->f_inode->i_dentry->d_flag & D_PRELOADED))
 		buf.do_preload = 1;
 #endif

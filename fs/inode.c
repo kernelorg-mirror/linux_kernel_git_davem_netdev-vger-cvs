@@ -21,7 +21,7 @@
 #include <linux/dalloc.h>
 #include <linux/omirr.h>
 
-/* #define DEBUG */
+/*#define DEBUG*/
 
 #define HASH_SIZE 1024 /* must be a power of 2 */
 #define NR_LEVELS 4
@@ -476,11 +476,11 @@ xcheck("_iget",inode);
 blocking void __iput(struct inode * inode)
 {
 	struct super_block * sb;
+	int initial_count = atomic_read(&inode->i_count) + inode->i_ddir_count;
 xcheck("_iput",inode);
-	if(atomic_read(&inode->i_count) + inode->i_ddir_count < 0)
+	if(initial_count < 0)
 		printk("VFS: i_count is negative\n");
-	if((atomic_read(&inode->i_count) + inode->i_ddir_count) ||
-	   (inode->i_status & ST_FREEING)) {
+	if(initial_count || (inode->i_status & ST_FREEING)) {
 		return;
 	}
 	inode->i_status |= ST_FREEING;
@@ -495,11 +495,12 @@ xcheck("_iput",inode);
 		PIPE_BASE(*inode)= NULL;
 	}
 	if((sb = inode->i_sb)) {
-		if(sb->s_type && (sb->s_type->fs_flags & FS_NO_DCACHE)) {
-			while(inode->i_dentry)
+		if(sb->s_type && (sb->s_type->fs_flags & FS_MINIMAL_DCACHE)) {
+			while(inode->i_dentry) {
 				d_del(inode->i_dentry, D_NO_CLEAR_INODE);
-			if(atomic_read(&inode->i_count) + inode->i_ddir_count)
-				goto done;
+				if(atomic_read(&inode->i_count) + inode->i_ddir_count)
+					goto done;
+			}
 		}
 		if(sb->s_op) {
 			if(inode->i_nlink <= 0 && inode->i_dent_count &&
@@ -509,7 +510,7 @@ xcheck("_iput",inode);
 				goto done;
 			}
 			if(!inode->i_dent_count ||
-			   (sb->s_type->fs_flags & FS_NO_DCACHE)) {
+			   (sb->s_type->fs_flags & FS_MINIMAL_DCACHE)) {
 				_io(sb->s_op->put_inode, inode, 
 				    ST_TO_PUT|ST_TO_WRITE, ST_TO_PUT);
 				if(atomic_read(&inode->i_count) + inode->i_ddir_count)
@@ -685,18 +686,7 @@ blocking struct inode * get_pipe_inode(void)
 	/* I hope this does not introduce security problems.
 	 * Please check and give me response.
 	 */
-	{
-		char dummyname[32];
-		struct qstr dummy = { dummyname, 0 };
-		struct dentry * new;
-		sprintf(dummyname, ".anonymous-pipe-%06lud", inode->i_ino);
-		dummy.len = strlen(dummyname);
-		vfs_lock();
-		new = d_alloc(the_root, dummy.len, 0);
-		if(new)
-			d_add(new, inode, &dummy, D_BASKET);
-		vfs_unlock();
-	}
+	d_entry_basket(the_root, ".anonymous-pipe", inode);
 	return inode;
 }
 

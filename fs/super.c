@@ -765,6 +765,8 @@ int do_mount(kdev_t dev, const char * dev_name, const char * dir_name, const cha
 		vfsmnt->mnt_sb = sb;
 		vfsmnt->mnt_flags = flags;
 	}
+	sb->s_covered = dir_i;
+	dir_i->i_mount = sb->s_mounted;
 	{
 		struct dentry * old = dir_i->i_dentry;
 		struct dentry * new;
@@ -772,17 +774,15 @@ int do_mount(kdev_t dev, const char * dev_name, const char * dir_name, const cha
 		new = d_alloc(old->d_parent, old->d_name.len, 1);
 		if(new) {
 			struct qstr copy = { old->d_name.name, old->d_name.len };
-			d_add(new, sb->s_mounted, &copy, D_DUPLICATE);
-			vfs_unlock();
+			d_add(new, sb->s_mounted, &copy, D_NOCHECKDUP);
 		} else {
+			vfs_unlock();
 			printk("VFS: cannot setup dentry for mount\n");
 			iput(dir_i);
 			return -ENOMEM;
 		}
 		vfs_unlock();
 	}
-	sb->s_covered = dir_i;
-	dir_i->i_mount = sb->s_mounted;
 	return 0;		/* we don't iput(dir_i) - see umount */
 }
 

@@ -246,46 +246,66 @@ static int cached_lookup(struct inode * dir, struct qstr * name,
 {
 	struct qstr tmp = { name->name, name->len };
 	int error;
-	struct dentry * cached;
+	struct dentry * cached = NULL;
+	int fs_flags = 0;
 
 	*result = NULL;
 	if(name->len >= D_MAXLEN)
 		return -ENAMETOOLONG;
-	vfs_lock();
-	cached = d_lookup(dir, name, appendix);
-	if(cached) {
-		struct inode *inode = NULL;
-
-		if(cached->u.d_inode && (inode = d_inode(&cached))) {
-			error = 0;
-			if(appendix && res_name) {
-				tmp.len = error = concat(name, appendix, buf);
-				tmp.name = buf;
-				if(error > 0)
-					error = 0;
+	
+	if(dir->i_sb && dir->i_sb->s_type)
+		fs_flags = dir->i_sb->s_type->fs_flags;
+	if(!(fs_flags & FS_NO_DLOOKUP)) {
+		vfs_lock();
+		cached = d_lookup(dir, name, appendix);
+		if(cached) {
+			struct inode * inode = NULL;
+			
+			if(cached->u.d_inode && (inode = d_inode(&cached))) {
+				error = 0;
+				if(appendix && res_name) {
+					tmp.len = error = concat(name, appendix, buf);
+					tmp.name = buf;
+					if(error > 0)
+						error = 0;
+				}
+			} else {
+				error = -ENOENT;
 			}
-		} else {
-			error = -ENOENT;
-		}
-		vfs_unlock();
-		if(res_entry)
-			*res_entry = cached;
-
-		/* Since we are bypassing the iget() mechanism, we have to
-		 * fabricate the act of crossing any mount points.
-		 */
-		if(!error && inode && inode->i_mount) {
-			do {
-				struct inode *mnti = inode->i_mount;
-				iinc(mnti);
-				iput(inode);
-				inode = mnti;
-			} while(inode->i_mount);
-		}
-		*result = inode;
-		goto done;
-	} else
-		vfs_unlock();
+			vfs_unlock();
+			if(!error && inode && inode->i_op &&
+			   inode->i_op->revalidate) {
+				error = inode->i_op->revalidate(inode);
+				if(error) {
+					iput(inode);
+					inode = NULL;
+				}
+			}
+			if(res_entry)
+				*res_entry = cached;
+#if 0 /* No, we should not need this, because the d_lookup() should
+       * automatically deliver the topmost inode residing under
+       * the same name (see flag D_NOCHECKDUP in do_mount(); the
+       * old implementation just was buggy there :-) */
+			
+			/* Since we are bypassing the iget() mechanism, we have to
+			 * fabricate the act of crossing any mount points.
+			 */
+			if(!error && inode && inode->i_mount) {
+				do {
+					struct inode *mnti = inode->i_mount;
+printk("Hey: "); printpath(inode->i_dentry); printk(" -> "); printpath(mnti->i_dentry); printk("\n");
+					iinc(mnti);
+					iput(inode);
+					inode = mnti;
+				} while(inode->i_mount);
+			}
+#endif
+			*result = inode;
+			goto done;
+		} else
+			vfs_unlock();
+	}
 
 	if(appendix) {
 		tmp.len = error = concat(name, appendix, buf);
@@ -296,8 +316,7 @@ static int cached_lookup(struct inode * dir, struct qstr * name,
 	atomic_inc(&dir->i_count);
 	error = dir->i_op->lookup(dir, tmp.name, tmp.len, result);
 	if(dir->i_dentry && tmp.len &&
-	   (!error || (error == -ENOENT && (!dir->i_sb || !dir->i_sb->s_type ||
-	    !(dir->i_sb->s_type->fs_flags & FS_NO_DCACHE))))) {
+	   (!error || (error == -ENOENT && !(fs_flags & FS_MINIMAL_DCACHE)))) {
 		struct dentry * res;
 		vfs_lock();
 		res = d_entry(dir->i_dentry, &tmp, error ? NULL : *result);

@@ -435,7 +435,7 @@ done:
  */
 static struct file_system_type nfs_fs_type = {
 	"nfs",
-	0 /* FS_NO_DCACHE - this doesn't work right now*/,
+	FS_MINIMAL_DCACHE,
 	nfs_read_super,
 	NULL
 };

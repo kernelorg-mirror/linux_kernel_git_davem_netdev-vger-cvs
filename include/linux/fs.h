@@ -69,12 +69,13 @@ extern int max_files, nr_files;
 #define SEL_EX		4
 
 /* public flags for file_system_type */
-#define FS_REQUIRES_DEV 1 
-#define FS_NO_DCACHE    2 /* Only dcache the necessary things. */
-#define FS_NO_PRELIM    4 /* prevent preloading of dentries, even if
-			   * FS_NO_DCACHE is not set.
-			   */
-#define FS_IBASKET      8 /* FS does callback to free_ibasket() if space gets low. */
+#define FS_REQUIRES_DEV    1 
+#define FS_MINIMAL_DCACHE  2 /* Only dcache the necessary things. */
+#define FS_NO_DLOOKUP      4 /* Don't query d_lookup() from the vfs */
+#define FS_NO_PRELIM       8 /* prevent preloading of dentries, even if
+			      * FS_MINIMAL_DCACHE is not set.
+			      */
+#define FS_IBASKET        16 /* FS does callback to free_ibasket() if space gets low. */
 
 /* public flags for i_status */
 #define ST_MODIFIED 1024

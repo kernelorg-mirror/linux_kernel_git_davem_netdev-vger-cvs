@@ -22,7 +22,7 @@
  *     Note that hardlinked inodes may have multiple dentries assigned to
  *     (via the d_next chain), reflecting multiple alias pathnames.
  *
- *  2) If not disabled by filesystem types specifying FS_NO_DCACHE,
+ *  2) If not disabled by filesystem types specifying FS_MINIMAL_DCACHE,
  *     the dentries of unused (aged) inodes are retained for speeding up
  *     lookup()s, by allowing hashed inquiry starting from the dentry of
  *     the parent directory.
@@ -72,11 +72,18 @@
 #include <linux/dalloc.h>
 #include <linux/dlists.h>
 #include <linux/malloc.h>
+#include <linux/simp.h>
 
 /* this should be removed after the beta phase */
-/* #define DEBUG */
+/*#define DEBUG*/
 /*#undef DEBUG*/
-/* #define DEBUG_DDIR_COUNT */
+/*#define DEBUG_DDIR_COUNT*/
+
+/* use this for comparative benchmarks... */
+#define ALLOCATOR SIMP /* one of {KMALLOC,SLAB,SIMP} */
+#define KMALLOC 0
+#define SLAB 1
+#define SIMP 2
 
 #define D_HASHSIZE   64
 
@@ -101,10 +108,10 @@ struct ddir {
 	struct dentry * dd_neglist;
 	struct dentry * dd_basketlist;
 	struct dentry * dd_zombielist;
-	unsigned short dd_alloced; /* # d_alloc()ed, but not yet d_add()ed */
 	unsigned short dd_hashed;  /* # of entries in hashtable */
 	unsigned short dd_true_hashed; /* # non-preliminaries in hashtable */
 	unsigned short dd_negs; /* # of negative entries */
+	unsigned short dd_fill;
 };
 
 DEF_INSERT(alias,struct dentry,d_next,d_prev)
@@ -117,6 +124,43 @@ DEF_INSERT(basket,struct dentry,d_basket_next,d_basket_prev)
 DEF_REMOVE(basket,struct dentry,d_basket_next,d_basket_prev)
 
 struct dentry * the_root = NULL;
+
+#define NR_STR_SIZES 4 /* must be a power of 2 */
+const int size_table[NR_STR_SIZES] = {16, 32, 256, 1024};
+
+#define UNROLLED_LOOP \
+if(mask) { \
+	if(shifted_table[res | mask] <= len) \
+		res |= mask; \
+	mask >>= 1; \
+}
+
+static /*inline*/ int size_index(int len)
+{
+	const int * shifted_table = size_table - 1;
+	int mask = NR_STR_SIZES / 2;
+	int res = 0;
+	UNROLLED_LOOP;
+	UNROLLED_LOOP;
+	UNROLLED_LOOP;
+	UNROLLED_LOOP;
+	UNROLLED_LOOP;
+	UNROLLED_LOOP;
+	UNROLLED_LOOP;
+	UNROLLED_LOOP;
+	return res;
+}
+
+#if ALLOCATOR == SLAB
+static kmem_cache_t * normal_pool = NULL;
+static kmem_cache_t * dir_pool;
+static kmem_cache_t * str_pool[NR_STR_SIZES];
+#endif
+#if ALLOCATOR == SIMP
+static struct simp * normal_pool = NULL;
+static struct simp * dir_pool;
+static struct simp * str_pool[NR_STR_SIZES];
+#endif
 
 unsigned long name_cache_init(unsigned long mem_start, unsigned long mem_end)
 {
@@ -132,46 +176,6 @@ static int x_alloc = 0;
 static int x_freed = 0;
 static int x_free = 0;
 
-static void * tst[20000];
-static int cnt = 0;
-
-static void ins(void* ptr)
-{
-	extern int inodes_stat;
-	tst[cnt++] = ptr;
-        if(cnt % 1000 == 0)
-		printk("------%d allocated: %d: %d %d %d\n", inodes_stat, cnt,
-		       x_alloc, x_freed, x_free);
-	if(cnt>=20000) panic("stop");
-}
-
-#if 0
-static inline int search(void* ptr)
-{
-	int i;
-	for(i = cnt-1; i>=0; i--)
-		if(tst[i] == ptr)
-			return i;
-	return -1;
-}
-
-#define TST(n,x) if(search(x)<0) printk("%s bad ptr %p line %d\n", n, x, __LINE__)
-#else
-#define TST(n,x) /*nothing*/
-#endif
-
-void LOG(char * txt, struct dentry * entry)
-{
-	static int count = 0;
-	if(entry) {
-		TST(txt,entry);
-	}
-	if(count) {
-		count--;
-		printk("%s: entry=%p\n", txt, entry);
-	}
-}
-
 #ifdef DEBUG_DDIR_COUNT
 static struct ddir * d_dir(struct dentry * entry);
 void recursive_test(struct dentry * entry)
@@ -186,7 +190,6 @@ void recursive_test(struct dentry * entry)
 		struct dentry ** base = &ddir->dd_hashtable[i];
 		struct dentry * tmp = *base;
 		if(tmp) do {
-			TST("__clear",tmp);
 			if(!(tmp->d_flag & D_HASHED)) {
 				printk("VFS: dcache entry not hashed!\n");
 				printpath(*base); printk("\n");
@@ -217,8 +220,6 @@ void recursive_test(struct dentry * entry)
 #define recursive_test(e) /*nothing*/
 #endif
 #else
-#define TST(n,x) /*nothing*/
-#define LOG(n,x) /*nothing*/
 #define xcheck(t,i) /*nothing*/
 #define recursive_test(e) /*nothing*/
 /*****************************************************************************/
@@ -233,15 +234,13 @@ void printpath(struct dentry * entry)
 
 static inline long has_sons(struct ddir * ddir)
 {
-	return ((ddir->dd_alloced | ddir->dd_hashed)	||
-		ddir->dd_neglist			||
-		ddir->dd_basketlist			||
-		ddir->dd_zombielist);
+	/* negs and basket entries are always hashed, so dd_hashed suffices */
+	return ddir->dd_hashed | (long)ddir->dd_zombielist;
 }
 
 static inline int has_true_sons(struct ddir * ddir)
 {
-	return (ddir->dd_alloced | ddir->dd_true_hashed);
+	return ddir->dd_true_hashed;
 }
 
 /* Only hold the i_ddir_count pseudo refcount when neccessary (i.e. when
@@ -296,35 +295,77 @@ struct dentry * d_alloc(struct dentry * parent, int len, int isdir)
 	struct dentry *res;
 	int size = sizeof(struct dentry);
 	int flag = 0;
-
+#if ALLOCATOR == SLAB
+	kmem_cache_t * cache = normal_pool;
+	if(!cache) {
+		int i;
+		normal_pool = cache = kmem_cache_create("dcache", sizeof(struct dentry), 0, SLAB_HWCACHE_ALIGN, NULL, NULL);
+		dir_pool = kmem_cache_create("dcache_dirs", sizeof(struct dentry)+sizeof(struct ddir), 0, SLAB_HWCACHE_ALIGN, NULL, NULL);
+		for(i = 0; i < NR_STR_SIZES; i++) {
+			static char name[NR_STR_SIZES][16];
+			sprintf(name[i], "ds%d", size_table[i]);
+			str_pool[i] = kmem_cache_create(name[i], size_table[i], 0, SLAB_HWCACHE_ALIGN, NULL, NULL);
+		}
+	}
+#endif
+#if ALLOCATOR == SIMP
+	struct simp * cache = normal_pool;
+	if(!cache) {
+		int i;
+		normal_pool = cache = simp_create("dcache", sizeof(struct dentry), 0, NULL, NULL, NULL);
+		dir_pool = simp_create("dcache_dirs", sizeof(struct dentry)+sizeof(struct ddir), 0, NULL, NULL, NULL);
+		for(i = 0; i < NR_STR_SIZES; i++) {
+			static char name[16];
+			sprintf(name, "ds%d", size_table[i]);
+			str_pool[i] = simp_create(name, size_table[i], 0, NULL, NULL, NULL);
+		}
+	}
+#endif
 	if (isdir) {
 		size += sizeof(struct ddir);
 		flag = D_DIR;
+#if (ALLOCATOR == SLAB) || (ALLOCATOR == SIMP)
+		cache = dir_pool;
+#endif
 	}
+#if ALLOCATOR == KMALLOC
 	res = kmalloc(size, GFP_KERNEL);
+#endif
+#if ALLOCATOR == SLAB
+	res = kmem_cache_alloc(cache, SLAB_KERNEL);
+#endif
+#if ALLOCATOR == SIMP
+	res = simp_alloc(cache);
+#endif
 	if (!res)
 		return NULL;
 	memset(res, 0, size);
 	res->d_flag = flag;
 
+#if ALLOCATOR == KMALLOC
 	res->d_name.name = kmalloc(NAME_ALLOC_LEN(len), GFP_KERNEL);
+#endif
+#if ALLOCATOR == SLAB
+	res->d_name.name = kmem_cache_alloc(str_pool[size_index(len)], SLAB_KERNEL);
+#endif
+#if ALLOCATOR == SIMP
+	res->d_name.name = simp_alloc(str_pool[size_index(len)]);
+#endif
 	if (!res->d_name.name) {
+#if ALLOCATOR == KMALLOC
 		kfree(res);
+#endif
+#if ALLOCATOR == SLAB
+		kmem_cache_free(cache, res);
+#endif
+#if ALLOCATOR == SIMP
+		simp_free(cache, res);
+#endif
 		return NULL;
 	}
 	
 	res->d_name.len = len;
 	res->d_parent = parent;
-	if(parent) {
-		struct ddir * pdir = d_dir(parent);
-#ifdef DEBUG
-		if(pdir->dd_alloced > 1 && !IS_ROOT(parent)) {
-			printpath(parent);
-			printk(" dd_alloced=%d\n", pdir->dd_alloced);
-		}
-#endif
-		pdir->dd_alloced++;
-	}
 #ifdef DEBUG
 	x_alloc++;
 #endif
@@ -341,11 +382,9 @@ extern blocking struct dentry * d_alloc_root(struct inode * root_inode)
 		struct ddir * ddir;
 
 		the_root = res = d_alloc(NULL, 0, 1);
-		LOG("d_alloc_root", res);
 		res->d_parent = res;
 		res->d_name.name[0]='\0';
 		ddir = d_dir(res);
-		ddir->dd_alloced = 999; /* protect from deletion */
 	}
 	insert_alias(&root_inode->i_dentry, res);
 	root_inode->i_dent_count++;
@@ -369,14 +408,9 @@ static inline struct dentry ** d_base_qstr(struct ddir * pdir,
 					   struct qstr * s1,
 					   struct qstr * s2)
 {
-	unsigned long hash;
-
-	if(s2 && s2->len) {
-		hash = d_hash(s1->name[0], s2->name[s2->len-1]);
-	} else {
-		hash = d_hash(s1->name[0], s1->name[s1->len-1]);
-	}
-	return &pdir->dd_hashtable[hash];
+	if(!s2 || !s2->len)
+		s2 = s1;
+	return &pdir->dd_hashtable[d_hash(s1->name[0], s2->name[s2->len-1])];
 }
 
 
@@ -406,12 +440,7 @@ static /*inline*/ blocking void _d_remove_from_parent(struct dentry * entry,
 				pdir->dd_negs--;
 			}
 		}
-	} else if(!(entry->d_flag & D_ZOMBIE)) {
-#ifdef DEBUG
-		if(!pdir->dd_alloced) printk("dd_alloced is 0!\n");
-#endif
-		pdir->dd_alloced--;
-	}
+	} 
 	if(entry->d_flag & D_BASKET) {
 		remove_basket(&pdir->dd_basketlist, entry);
 		entry->d_flag &= ~D_BASKET;
@@ -457,9 +486,9 @@ static /*inline*/ void _d_handle_zombie(struct dentry * entry,
 				       "with successors\n");
 #ifdef DEBUG
 				printpath(entry);
-				printk(" d_flag=%x alloced=%d negs=%d hashed=%d "
+				printk(" d_flag=%x negs=%d hashed=%d "
 				       "basket=%p zombies=%p\n",
-				       entry->d_flag, ddir->dd_alloced,
+				       entry->d_flag,
 				       ddir->dd_negs, ddir->dd_hashed,
 				       ddir->dd_basketlist, ddir->dd_zombielist);
 #endif
@@ -498,7 +527,6 @@ static /*inline*/ blocking void _d_del(struct dentry * entry,
 
 	if(flags & D_NO_FREE) {
 		/* Make it re-d_add()able */
-		pdir->dd_alloced++;
 		entry->d_flag &= D_DIR;
 	} else
 		_d_handle_zombie(entry, ddir, pdir);
@@ -526,8 +554,20 @@ static /*inline*/ blocking void _d_del(struct dentry * entry,
 		}
 	}
 	if(!(flags & D_NO_FREE) && !(entry->d_flag & D_ZOMBIE)) {
+#if ALLOCATOR == KMALLOC
 		kfree(entry->d_name.name);
 		kfree(entry);
+#endif
+#if ALLOCATOR == SLAB
+		kmem_cache_free(str_pool[size_index(entry->d_name.len)], entry->d_name.name);
+		kmem_cache_free((entry->d_flag & D_DIR) ? dir_pool : normal_pool, entry);
+
+#endif
+#if ALLOCATOR == SIMP
+		simp_free(str_pool[size_index(entry->d_name.len)], entry->d_name.name);
+		simp_free((entry->d_flag & D_DIR) ? dir_pool : normal_pool, entry);
+
+#endif
 #ifdef DEBUG
 		x_freed++;
 #endif
@@ -541,7 +581,6 @@ blocking void d_del(struct dentry * entry, int flags)
 {
 	if(!entry)
 		return;
-	LOG("d_clear", entry);
 	_d_del(entry, flags);
 }
 
@@ -558,7 +597,6 @@ static inline struct dentry * __dlookup(struct dentry ** base,
 			totallen += appendix->len;
 		do {
 			if(tmp->d_name.len == totallen			&&
-			   !(tmp->d_flag & D_DUPLICATE)			&&
 			   !strncmp(tmp->d_name.name, name->name, name->len)	&&
 			   (!appendix || !strncmp(tmp->d_name.name+name->len,
 						  appendix->name, appendix->len)))
@@ -591,13 +629,8 @@ static /*inline*/ blocking void _d_insert_to_parent(struct dentry * entry,
 	struct dentry ** base;
 	struct dentry * parent = entry->d_parent;
 
-#ifdef DEBUG
-	if(!pdir->dd_alloced)
-		printk("dd_alloced is 0!\n");
-#endif
 	base = d_base_qstr(pdir, ininame, NULL);
-	if(!(flags & (D_NOCHECKDUP|D_DUPLICATE)) &&
-	   __dlookup(base, ininame, NULL)) {
+	if(!(flags & D_NOCHECKDUP) && __dlookup(base, ininame, NULL)) {
 		d_del(entry, D_NO_CLEAR_INODE);
 		return;
 	}
@@ -610,7 +643,6 @@ static /*inline*/ blocking void _d_insert_to_parent(struct dentry * entry,
 	pdir->dd_hashed++;
 	insert_hash(base, entry);
 	entry->d_flag |= D_HASHED;
-	pdir->dd_alloced--;
 	if(flags & D_BASKET)
 		insert_basket(&pdir->dd_basketlist, entry);
 
@@ -621,7 +653,6 @@ static /*inline*/ blocking void _d_insert_to_parent(struct dentry * entry,
 		       inode, entry, parent->u.d_inode, parent, parent->d_name.name);
 		printk("entry path="); printpath(entry); printk("\n");
 		do {
-			TST("auweia",tmp);
 			printk("alias path="); printpath(tmp); printk("\n");
 			tmp = tmp->d_next;
 		} while(tmp != inode->i_dentry);
@@ -661,7 +692,6 @@ blocking void d_add(struct dentry * entry, struct inode * inode,
 	}
 	if(!parent)
 		panic("d_add with parent==NULL");
-	LOG("d_add", entry);
 #endif
 	if(ininame) {
 		if(ininame->len != entry->d_name.len) {
@@ -715,6 +745,23 @@ blocking struct dentry * d_entry(struct dentry * parent,
 	return found;
 }
 
+blocking struct dentry * d_entry_basket(struct dentry * parent,
+					char * type_name,
+					struct inode * inode)
+{
+	char dummyname[32];
+	struct qstr dummy = { dummyname, 0 };
+	struct dentry * new;
+	sprintf(dummyname, "%s-%06lud", type_name, inode->i_ino);
+	dummy.len = strlen(dummyname);
+	vfs_lock();
+	new = d_alloc(parent, dummy.len, 0);
+	if(new)
+		d_add(new, inode, &dummy, D_BASKET);
+	vfs_unlock();
+	return new;
+}
+
 blocking void d_entry_preliminary(struct dentry * parent,
 				  struct qstr * name,
 				  unsigned long ino)
@@ -736,15 +783,37 @@ blocking void d_entry_preliminary(struct dentry * parent,
 
 static inline void alloc_new_name(struct dentry * entry, int len)
 {
-	int alloc_len = NAME_ALLOC_LEN(len);
+	int alloc_len;
 	char *name;
 
+#if ALLOCATOR == KMALLOC
+	alloc_len = NAME_ALLOC_LEN(len);
 	if (alloc_len == NAME_ALLOC_LEN(entry->d_name.len))
 		return;
 	name = kmalloc(alloc_len, GFP_KERNEL);
+#endif
+#if (ALLOCATOR == SLAB) || (ALLOCATOR == SIMP)
+	alloc_len = size_index(len);
+	if (alloc_len == size_index(entry->d_name.len))
+		return;
+#endif
+#if ALLOCATOR == SLAB
+	name = kmem_cache_alloc(str_pool[alloc_len], SLAB_KERNEL);
+#endif
+#if ALLOCATOR == SIMP
+	name = simp_alloc(str_pool[alloc_len]);
+#endif
 	if (!name)
 		printk("out of memory for dcache\n");
+#if ALLOCATOR == KMALLOC
 	kfree(entry->d_name.name);
+#endif
+#if ALLOCATOR == SLAB
+	kmem_cache_free(str_pool[size_index(entry->d_name.len)], entry->d_name.name);
+#endif
+#if ALLOCATOR == SIMP
+	simp_free(str_pool[size_index(entry->d_name.len)], entry->d_name.name);
+#endif
 	entry->d_name.name = name;
 }
 
@@ -860,7 +929,6 @@ blocking struct inode * d_inode(struct dentry ** changing_entry)
 		struct dentry * found;
 		unsigned long ino;
 		struct inode * dir = entry->d_parent->u.d_inode;
-		TST("d_inode",entry);
 		ino = entry->u.d_ino;
 		if(!dir)
 			d_panic();
@@ -887,7 +955,7 @@ blocking struct inode * d_inode(struct dentry ** changing_entry)
 
 		/* This circumvents the normal lookup() of pathnames.
 		 * Therefore,  preliminary entries must not be used
-		 * (see FS_NO_DCACHE and FS_NO_PRELIM) if the fs does not
+		 * (see FS_MINIMAL_DCACHE and FS_NO_PRELIM) if the fs does not
 		 * permit fetching *valid* inodes with plain iget().
 		 */
 		inode = __iget(dir->i_sb, ino, 0);

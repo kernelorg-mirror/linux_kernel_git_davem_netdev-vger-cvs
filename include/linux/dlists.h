@@ -7,6 +7,11 @@
  * <schoebel@informatik.uni-stuttgart.de>.
  */
 
+#ifdef DEBUG
+#define __OPTIONAL(txt) txt
+#else
+#define __OPTIONAL(txt) /*nothing*/
+#endif
 /* dlists are cyclic ringlists, so the last element cannot be tested
  * for NULL. Use the following construct for traversing cyclic lists:
  * ptr = anchor;
@@ -66,7 +71,7 @@ static inline void remove_##NAME(TYPE ** anchor, TYPE * elem)\
 		TYPE * prev = elem->PREV;\
 		prev->NEXT = next;\
 		next->PREV = prev;\
-		elem->NEXT = elem->PREV = NULL;/*leave this during debugging*/\
+		__OPTIONAL(elem->NEXT = elem->PREV = NULL);/*leave this during debugging*/\
 		if(*anchor == elem)\
 			*anchor = next;\
 	}\

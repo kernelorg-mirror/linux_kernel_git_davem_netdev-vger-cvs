@@ -147,8 +147,8 @@ int compute_name(struct dentry * entry, char * buf)
 	if(len > 1) {
 		buf[len++] = '/';
 	}
-	memcpy(buf+len, entry->d_name, entry->d_len);
-	return len + entry->d_len;
+	memcpy(buf+len, entry->d_name.name, entry->d_name.len);
+	return len + entry->d_name.len;
 }
 
 int _omirr_print(struct dentry * ent1, struct dentry * ent2, 
@@ -177,14 +177,14 @@ int _omirr_print(struct dentry * ent1, struct dentry * ent2,
 	if(ent1) {
 		struct dentry * dent = ent1;
 		while(dent && !IS_ROOT(dent)) {
-			count += dent->d_len + 1;
+			count += dent->d_name.len + 1;
 			dent = dent->d_parent;
 		}
 		count++;
 		if(ent2) {
 			dent = ent2;
 			while(dent && !IS_ROOT(dent)) {
-				count += dent->d_len + 1;
+				count += dent->d_name.len + 1;
 				dent = dent->d_parent;
 			}
 		count++;
