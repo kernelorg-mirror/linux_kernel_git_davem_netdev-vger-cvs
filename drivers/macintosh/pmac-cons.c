@@ -24,6 +24,7 @@
 #include <asm/cuda.h>
 #define INCLUDE_LINUX_LOGO_DATA
 #include <asm/linux_logo.h>
+#include <asm/init.h>
 #include <linux/selection.h>
 #include <linux/console_struct.h>
 #include <linux/vt_kern.h>
@@ -227,6 +228,8 @@ struct vc_mode display_info;
 
 #define cmapsz	(16*256)
 extern unsigned char vga_font[cmapsz];
+
+__openfirmware
 
 static inline unsigned pixel32(int currcons, int cidx)
 {

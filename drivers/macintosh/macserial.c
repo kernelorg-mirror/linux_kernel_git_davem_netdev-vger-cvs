@@ -36,6 +36,7 @@
 #ifdef CONFIG_KGDB
 #include <asm/kgdb.h>
 #endif
+#include <asm/init.h>
 
 #include "macserial.h"
 
@@ -126,6 +127,8 @@ static struct termios *serial_termios_locked[NUM_CHANNELS];
  */
 static unsigned char tmp_buf[4096]; /* This is cheating */
 static struct semaphore tmp_buf_sem = MUTEX;
+
+__openfirmware
 
 static inline int serial_paranoia_check(struct mac_serial *info,
 					dev_t device, const char *routine)

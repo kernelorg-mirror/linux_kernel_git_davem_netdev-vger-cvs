@@ -17,6 +17,7 @@
 #include <asm/pmu.h>
 #include <asm/uaccess.h>
 #include <asm/hydra.h>
+#include <asm/init.h>
 
 enum adb_hw adb_hardware = ADB_NONE;
 int (*adb_send_request)(struct adb_request *req, int sync);
@@ -28,6 +29,8 @@ static struct adb_handler {
 	int original_address;
 	int handler_id;
 } adb_handler[16];
+
+__openfirmware
 
 static int adb_nodev(void)
 {
