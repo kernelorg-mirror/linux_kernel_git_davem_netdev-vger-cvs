@@ -1,4 +1,4 @@
-/* $Id: sys_sunos.c,v 1.37 1996-04-19 16:52:38 miguel Exp $
+/* $Id: sys_sunos.c,v 1.38 1996-04-24 09:09:24 davem Exp $
  * sys_sunos.c: SunOS specific syscall compatability support.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -565,7 +565,7 @@ asmlinkage int sunos_fpathconf(int fd, int name)
 	case _PCONF_NOTRUNC:
 		return 0; /* XXX Investigate XXX */
 	case _PCONF_VDISABLE:
-		return 30; /* XXX Investigate XXX */
+		return 0;
 	default:
 		return -EINVAL;
 	}

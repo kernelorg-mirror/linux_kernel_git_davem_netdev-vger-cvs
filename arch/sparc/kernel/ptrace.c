@@ -127,13 +127,13 @@ repeat:
 		goto repeat;
 	}
 /* this is a hack for non-kernel-mapped video buffers and similar */
+	flush_cache_page(vma, page);
 	if (page < high_memory) {
 		*(unsigned long *) (page + (addr & ~PAGE_MASK)) = data;
 		flush_page_to_ram(page);
 	}
 /* we're bypassing pagetables, so we have to set the dirty bit ourselves */
 /* this should also re-instate whatever read-only mode there was before */
-	flush_cache_page(vma, page);
 	set_pte(pgtable, pte_mkdirty(mk_pte(page, vma->vm_page_prot)));
 	flush_tlb_page(vma, page);
 }
@@ -163,7 +163,7 @@ static struct vm_area_struct * find_extend_vma(struct task_struct * tsk,
  * within the task area. It then calls get_long() to read a long.
  */
 static int read_long(struct task_struct * tsk, unsigned long addr,
-	unsigned long * result)
+		     unsigned long * result)
 {
 	struct vm_area_struct * vma = find_extend_vma(tsk, addr);
 
@@ -173,18 +173,75 @@ static int read_long(struct task_struct * tsk, unsigned long addr,
 	return 0;
 }
 
+static int read_byte(struct task_struct *tsk, unsigned long addr,
+		     unsigned char *result)
+{
+	struct vm_area_struct *vma = find_extend_vma(tsk, addr&~3);
+	unsigned long tmp;
+
+	if(!vma)
+		return -EIO;
+	tmp = get_long(tsk, vma, (addr & ~3));
+	switch(addr & 3) {
+	case 0:
+		*result = (tmp & 0xff000000)>>24;
+		break;
+	case 1:
+		*result = (tmp & 0x00ff0000)>>16;
+		break;
+	case 2:
+		*result = (tmp & 0x0000ff00)>>8;
+		break;
+	case 3:
+		*result = (tmp & 0x000000ff);
+		break;
+	}
+	return 0;
+}
+
 /*
  * This routine checks the page boundaries, and that the offset is
  * within the task area. It then calls put_long() to write a long.
  */
 static int write_long(struct task_struct * tsk, unsigned long addr,
-	unsigned long data)
+		      unsigned long data)
 {
 	struct vm_area_struct * vma = find_extend_vma(tsk, addr);
 
 	if (!vma)
 		return -EIO;
 	put_long(tsk, vma, addr, data);
+	return 0;
+}
+
+static int write_byte(struct task_struct * tsk, unsigned long addr,
+		      unsigned char data)
+{
+	struct vm_area_struct * vma = find_extend_vma(tsk, (addr & ~3));
+	unsigned long tmp;
+
+	if (!vma)
+		return -EIO;
+	tmp = get_long(tsk, vma, (addr & ~3));
+	switch(addr & 3) {
+	case 0:
+		tmp &= 0x00ffffff;
+		tmp |= (data << 24);
+		break;
+	case 1:
+		tmp &= 0xff00ffff;
+		tmp |= ((data << 16) & 0x00ff0000);
+		break;
+	case 2:
+		tmp &= 0xffff00ff;
+		tmp |= ((data << 8) & 0x0000ff00);
+		break;
+	case 3:
+		tmp &= 0xffffff00;
+		tmp |= (data & 0x000000ff);
+		break;
+	}
+	put_long(tsk, vma, (addr & ~3), tmp);
 	return 0;
 }
 
@@ -249,7 +306,7 @@ static inline void read_sunos_user(struct pt_regs *regs, unsigned long offset,
 		regs->u_regs[UREG_I0] = t->w_saved;
 		break;
 	case 896:
-		regs->u_regs[UREG_I0] = cregs->u_regs[UREG_G0];
+		regs->u_regs[UREG_I0] = cregs->u_regs[UREG_I0];
 		break;
 	case 900:
 		regs->u_regs[UREG_I0] = cregs->u_regs[UREG_I1];
@@ -270,7 +327,10 @@ static inline void read_sunos_user(struct pt_regs *regs, unsigned long offset,
 		regs->u_regs[UREG_I0] = cregs->u_regs[UREG_I6];
 		break;
 	case 924:
-		regs->u_regs[UREG_I0] = cregs->u_regs[UREG_I7];
+		if(tsk->tss.flags & 0x80000000)
+			regs->u_regs[UREG_I0] = cregs->u_regs[UREG_G1];
+		else
+			regs->u_regs[UREG_I0] = 0;
 		break;
 	case 940:
 		regs->u_regs[UREG_I0] = cregs->u_regs[UREG_I0];
@@ -279,8 +339,18 @@ static inline void read_sunos_user(struct pt_regs *regs, unsigned long offset,
 		regs->u_regs[UREG_I0] = cregs->u_regs[UREG_I1];
 		break;
 
+	case 948:
+		if(cregs->psr & PSR_C)
+			regs->u_regs[UREG_I0] =
+				(unsigned long) cregs->u_regs[UREG_I0];
+		else
+			regs->u_regs[UREG_I0] = 0;
+		break;
+
 		/* Rest of them are completely unsupported. */
 	default:
+		printk("%s [%d]: Wants to read user offset %d\n",
+		       current->comm, current->pid, offset);
 		pt_error_return(regs, EIO);
 		return;
 	}
@@ -313,7 +383,7 @@ static inline void write_sunos_user(struct pt_regs *regs, unsigned long offset,
 	}
 	switch(offset) {
 	case 896:
-		cregs->u_regs[UREG_G0] = value;
+		cregs->u_regs[UREG_I0] = value;
 		break;
 	case 900:
 		cregs->u_regs[UREG_I1] = value;
@@ -345,6 +415,8 @@ static inline void write_sunos_user(struct pt_regs *regs, unsigned long offset,
 
 		/* Rest of them are completely unsupported or "no-touch". */
 	default:
+		printk("%s [%d]: Wants to write user offset %d\n",
+		       current->comm, current->pid, offset);
 		goto failure;
 	}
 success:
@@ -355,6 +427,9 @@ failure:
 	return;
 }
 
+/* #define ALLOW_INIT_TRACING */
+/* #define DEBUG_PTRACE */
+
 asmlinkage void do_ptrace(struct pt_regs *regs)
 {
 	unsigned long request = regs->u_regs[UREG_I0];
@@ -364,13 +439,10 @@ asmlinkage void do_ptrace(struct pt_regs *regs)
 	unsigned long addr2 = regs->u_regs[UREG_I4];
 	struct task_struct *child;
 
-	/* PTRACE_TRACEME
-         * 	This request is the only one used by  the  traced  pro-
-	 * 	cess;  it  declares that the process is to be traced by
-         * 	its parent.   All  the  other  arguments  are  ignored.
-         * 	Peculiar  results  will  ensue  if  the parent does not
-         * 	expect to trace the child.
-	 */
+#ifdef DEBUG_PTRACE
+	printk("do_ptrace: rq=%d pid=%d addr=%08lx data=%08lx addr2=%08lx\n",
+	       (int) request, (int) pid, addr, data, addr2);
+#endif
 	if(request == PTRACE_TRACEME) {
 		/* are we already being traced? */
 		if (current->flags & PF_PTRACED) {
@@ -382,25 +454,19 @@ asmlinkage void do_ptrace(struct pt_regs *regs)
 		pt_succ_return(regs, 0);
 		return;
 	}
+#ifndef ALLOW_INIT_TRACING
 	if(pid == 1) {
+		/* Can't dork with init. */
 		pt_error_return(regs, EPERM);
 		return;
 	}
+#endif
 	if(!(child = get_task(pid))) {
 		pt_error_return(regs, ESRCH);
 		return;
 	}
 
-	/* PTRACE_ATTACH
-	 * 	Attach to the process identified by  the  pid  argument
-         * 	and  begin  tracing it.  PTRACE_ATTACH causes a SIGSTOP
-         * 	to be sent to process pid.  Process pid does  not  have
-         * 	to  be a child of the requestor, but the requestor must
-         * 	have permission to send process pid a  signal  and  the
-         * 	effective  user  IDs of the requesting process and pro-
-         * 	cess pid must match.
-	 */
-	if(request == PTRACE_ATTACH) {
+	if(request == PTRACE_SUNATTACH) {
 		if(child == current) {
 			/* Try this under SunOS/Solaris, bwa haha
 			 * You'll never be able to kill the process. ;-)
@@ -446,183 +512,282 @@ asmlinkage void do_ptrace(struct pt_regs *regs)
 		return;
 	}
 	switch(request) {
-		/* PTRACE_PEEKTEXT
-		 * PTRACE_PEEKDATA
-		 *	The word in the traced process's address space at  addr
-		 * 	is  returned.   If  the instruction and data spaces are
-		 * 	separate  (for  example,  historically  on  a  PDP-11),
-		 * 	request  PTRACE_PEEKTEXT  indicates  instruction  space
-		 * 	while PTRACE_PEEKDATA indicates data space.  Otherwise,
-		 * 	either  request  may  be used, with equal results; addr
-		 * 	must be a multiple of 4 on a Sun-4 system.   The  child
-		 * 	must be stopped.  The input data and addr2 are ignored.
-		 */
-		case PTRACE_PEEKTEXT: /* read word at location addr. */ 
-		case PTRACE_PEEKDATA: {
-			unsigned long tmp;
-			int res;
+	case PTRACE_PEEKTEXT: /* read word at location addr. */ 
+	case PTRACE_PEEKDATA: {
+		unsigned long tmp;
+		int res;
 
-			/* Non-word alignment _not_ allowed on Sparc. */
-			if(addr & (sizeof(unsigned long) - 1)) {
-				pt_error_return(regs, EINVAL);
-				return;
-			}
-			res = read_long(child, addr, &tmp);
-			if (res < 0) {
-				pt_error_return(regs, -res);
-				return;
-			}
-			res = verify_area(VERIFY_WRITE, (void *) data, sizeof(long));
-			if (!res) {
-				put_fs_long(tmp,(unsigned long *) data);
-				pt_succ_return(regs, res);
-				return;
-			}
+		/* Non-word alignment _not_ allowed on Sparc. */
+		if(addr & (sizeof(unsigned long) - 1)) {
+			pt_error_return(regs, EINVAL);
+			return;
+		}
+		res = read_long(child, addr, &tmp);
+		if (res < 0) {
 			pt_error_return(regs, -res);
 			return;
 		}
+		pt_succ_return(regs, tmp);
+		return;
+	}
 
-#if 0
-		/* PTRACE_PEEKUSER
-		 * 	The  word  of  the  system's  per-process   data   area
-		 * 	corresponding  to  addr  is  returned.   addr must be a
-		 * 	valid  offset  within  the  kernel's  per-process  data
-		 * 	pages.   This  space  contains  the registers and other
-		 * 	information about the process; its  layout  corresponds
-		 * 	to the user structure in the system (see <sys/user.h>).
-		 */
-	case PTRACE_PEEKUSER:
+	case PTRACE_PEEKUSR:
 		read_sunos_user(regs, addr, child);
 		return;
 
-		/* PTRACE_POKEUSER
-		 * 	The process's system data are written, as  it  is  read
-		 * 	with request PTRACE_PEEKUSER.  Only a few locations can
-		 * 	be written in this  way:  the  general  registers,  the
-		 * 	floating  point  and status registers, and certain bits
-		 * 	of the processor status word.
-		 */
-	case PTRACE_POKEUSER:
+	case PTRACE_POKEUSR:
 		write_sunos_user(regs, addr, child);
 		return;
-#endif
 
-		/* PTRACE_POKETEXT
-		 * PTRACE_POKEDATA
-		 * 	The given data are written at the word in the process's
-		 * 	address  space  corresponding  to addr.  addr must be a
-		 * 	multiple of 4 on a Sun-4 system.  No  useful  value  is
-		 * 	returned.   If  the  instruction  and  data  spaces are
-		 * 	separate, request PTRACE_PEEKTEXT indicates instruction
-		 * 	space  while PTRACE_PEEKDATA indicates data space.  The
-		 * 	PTRACE_POKETEXT request must be used to  write  into  a
-		 * 	process's  text  space even if the instruction and data
-		 * 	spaces are not separate.
+	case PTRACE_POKETEXT: /* write the word at location addr. */
+	case PTRACE_POKEDATA: {
+		struct vm_area_struct *vma;
+		int res;
+
+		/* Non-word alignment _not_ allowed on Sparc. */
+		if(addr & (sizeof(unsigned long) - 1)) {
+			pt_error_return(regs, EINVAL);
+			return;
+		}
+		vma = find_extend_vma(child, addr);
+		if(vma && request == PTRACE_POKEDATA && (vma->vm_flags & VM_EXEC)) {
+			pt_error_return(regs, EIO);
+			return;
+		}
+		res = write_long(child, addr, data);
+		if(res < 0)
+			pt_error_return(regs, -res);
+		else
+			pt_succ_return(regs, res);
+		return;
+	}
+
+	case PTRACE_GETREGS: {
+		struct pt_regs *pregs = (struct pt_regs *) addr;
+		struct pt_regs *cregs = child->tss.kregs;
+		int rval;
+
+		rval = verify_area(VERIFY_WRITE, pregs, sizeof(struct pt_regs) - 4);
+		if(rval) {
+			pt_error_return(regs, rval);
+			return;
+		}
+		pregs->psr = cregs->psr;
+		pregs->pc = cregs->pc;
+		pregs->npc = cregs->npc;
+		pregs->y = cregs->y;
+		for(rval = 1; rval < 16; rval++)
+			pregs->u_regs[rval - 1] = cregs->u_regs[rval];
+		pt_succ_return(regs, 0);
+		return;
+	}
+
+	case PTRACE_SETREGS: {
+		struct pt_regs *pregs = (struct pt_regs *) addr;
+		struct pt_regs *cregs = child->tss.kregs;
+		unsigned long psr;
+		int rval, i;
+
+		rval = verify_area(VERIFY_READ, pregs, sizeof(struct pt_regs) - 4);
+		if(rval) {
+			pt_error_return(regs, rval);
+			return;
+		}
+		/* Must be careful, tracing process can only set certain
+		 * bits in the psr.
 		 */
-		case PTRACE_POKETEXT: /* write the word at location addr. */
-	        case PTRACE_POKEDATA: {
-			int res;
+		psr = (pregs->psr) & PSR_ICC;
+		cregs->psr &= ~PSR_ICC;
+		cregs->psr |= psr;
+		if(!((pregs->pc | pregs->npc) & 3)) {
+			cregs->pc = pregs->pc;
+			cregs->npc = pregs->npc;
+		}
+		cregs->y = pregs->y;
+		for(i = 1; i < 16; i++)
+			cregs->u_regs[i] = pregs->u_regs[i-1];
+		pt_succ_return(regs, 0);
+		return;
+	}
 
-			/* Non-word alignment _not_ allowed on Sparc. */
-			if(addr & (sizeof(unsigned long) - 1)) {
-				pt_error_return(regs, EINVAL);
-				return;
-			}
-			res = write_long(child, addr, data);
-			if(res < 0)
+	case PTRACE_GETFPREGS: {
+		struct fps {
+			unsigned long regs[32];
+			unsigned long fsr;
+			unsigned long flags;
+			unsigned long extra;
+			unsigned long fpqd;
+			struct fq {
+				unsigned long *insnaddr;
+				unsigned long insn;
+			} fpq[16];
+		} *fps = (struct fps *) addr;
+		int rval, i;
+
+		rval = verify_area(VERIFY_WRITE, fps, sizeof(struct fps));
+		if(rval) { pt_error_return(regs, rval); return; }
+		for(i = 0; i < 32; i++)
+			fps->regs[i] = child->tss.float_regs[i];
+		fps->fsr = child->tss.fsr;
+		fps->fpqd = child->tss.fpqdepth;
+		fps->flags = fps->extra = 0;
+		for(i = 0; i < 16; i++) {
+			fps->fpq[i].insnaddr = child->tss.fpqueue[i].insn_addr;
+			fps->fpq[i].insn = child->tss.fpqueue[i].insn;
+		}
+		pt_succ_return(regs, 0);
+		return;
+	}
+
+	case PTRACE_SETFPREGS: {
+		struct fps {
+			unsigned long regs[32];
+			unsigned long fsr;
+			unsigned long flags;
+			unsigned long extra;
+			unsigned long fpqd;
+			struct fq {
+				unsigned long *insnaddr;
+				unsigned long insn;
+			} fpq[16];
+		} *fps = (struct fps *) addr;
+		int rval, i;
+
+		rval = verify_area(VERIFY_READ, fps, sizeof(struct fps));
+		if(rval) { pt_error_return(regs, rval); return; }
+		for(i = 0; i < 32; i++)
+			child->tss.float_regs[i] = fps->regs[i];
+		child->tss.fsr = fps->fsr;
+		child->tss.fpqdepth = fps->fpqd;
+		for(i = 0; i < 16; i++) {
+			child->tss.fpqueue[i].insn_addr = fps->fpq[i].insnaddr;
+			child->tss.fpqueue[i].insn = fps->fpq[i].insn;
+		}
+		pt_succ_return(regs, 0);
+		return;
+	}
+
+	case PTRACE_READTEXT:
+	case PTRACE_READDATA: {
+		unsigned char *dest = (unsigned char *) addr2;
+		unsigned long src = addr;
+		unsigned char tmp;
+		int res, len = data;
+
+		res = verify_area(VERIFY_WRITE, (void *) dest, len);
+		if(res) {
+			pt_error_return(regs, -res);
+			return;
+		}
+		while(len) {
+			res = read_byte(child, src, &tmp);
+			if(res < 0) {
 				pt_error_return(regs, -res);
-			else
-				pt_succ_return(regs, res);
-			return;
-		}
-
-		/* PTRACE_SYSCALL
-		 * 	Execution continues as in  request  PTRACE_CONT;  until
-		 * 	the  process makes a system call.  The process receives
-		 * 	a SIGTRAP signal and stops.  At this  point  the  argu-
-		 * 	ments  to  the system call may be inspected in the pro-
-		 * 	cess user structure using the PTRACE_PEEKUSER  request.
-		 * 	The system call number is available in place of the 8th
-		 * 	argument.  Continuing with another PTRACE_SYSCALL  will
-		 * 	stop  the process again at the completion of the system
-		 * 	call.  At this point the result of the system call  and
-		 * 	error value may be inspected in the process user struc-
-		 * 	ture.
-		 */
-		case PTRACE_SYSCALL: /* continue and stop at (return from) syscall */
-
-			/* PTRACE_CONT
-			 * 	The data argument is taken as a signal number  and  the
-			 * 	child's  execution  continues at location addr as if it
-			 * 	had incurred that signal.  Normally the  signal  number
-			 * 	will  be  either  0  to  indicate  that the signal that
-			 * 	caused the  stop  should  be  ignored,  or  that  value
-			 * 	fetched  out  of  the  process's image indicating which
-			 * 	signal caused the stop.  If addr is (int *)1 then  exe-
-			 * 	cution continues from where it stopped.  addr must be a
-			 * 	multiple of 4 on a Sun-4 system.
-			 */
-		case PTRACE_CONT: { /* restart after signal. */
-			if ((unsigned long) data > NSIG) {
-				pt_error_return(regs, EIO);
 				return;
 			}
-			if (request == PTRACE_SYSCALL)
-				child->flags |= PF_TRACESYS;
-			else
-				child->flags &= ~PF_TRACESYS;
-			child->exit_code = data;
-			wake_up_process(child);
-			pt_succ_return(regs, 0);
+			*dest = tmp;
+			src++; dest++; len--;
+		}
+		pt_succ_return(regs, 0);
+		return;
+	}
+
+	case PTRACE_WRITETEXT:
+	case PTRACE_WRITEDATA: {
+		unsigned char *src = (unsigned char *) addr2;
+		unsigned long dest = addr;
+		int res, len = data;
+
+		res = verify_area(VERIFY_READ, (void *) src, len);
+		if(res) {
+			pt_error_return(regs, -res);
 			return;
 		}
+		while(len) {
+			res = write_byte(child, dest, *src);
+			if(res < 0) {
+				pt_error_return(regs, -res);
+				return;
+			}
+			src++; dest++; len--;
+		}
+		pt_succ_return(regs, 0);
+		return;
+	}
+
+	case PTRACE_SYSCALL: /* continue and stop at (return from) syscall */
+		data = 0;
+		addr = 1;
+
+	case PTRACE_CONT: { /* restart after signal. */
+		if ((unsigned long) data > NSIG) {
+			pt_error_return(regs, EIO);
+			return;
+		}
+		if (request == PTRACE_SYSCALL)
+			child->flags |= PF_TRACESYS;
+		else
+			child->flags &= ~PF_TRACESYS;
+		child->exit_code = data;
+		if((addr != 1) & !(addr & 3)) {
+			child->tss.kregs->pc = addr;
+			child->tss.kregs->npc = addr + 4;
+		}
+		wake_up_process(child);
+		pt_succ_return(regs, 0);
+		return;
+	}
 
 /*
  * make the child exit.  Best I can do is send it a sigkill. 
  * perhaps it should be put in the status that it wants to 
  * exit.
  */
-		case PTRACE_KILL: {
-			if (child->state == TASK_ZOMBIE) {	/* already dead */
-				pt_succ_return(regs, 0);
-				return;
-			}
-			wake_up_process(child);
-			child->exit_code = SIGKILL;
+	case PTRACE_KILL: {
+		if (child->state == TASK_ZOMBIE) {	/* already dead */
 			pt_succ_return(regs, 0);
 			return;
 		}
+		wake_up_process(child);
+		child->exit_code = SIGKILL;
+		pt_succ_return(regs, 0);
+		return;
+	}
 
-		case PTRACE_DETACH: { /* detach a process that was attached. */
-			if ((unsigned long) data > NSIG) {
-				pt_error_return(regs, EIO);
-				return;
-			}
-			child->flags &= ~(PF_PTRACED|PF_TRACESYS);
-			wake_up_process(child);
-			child->exit_code = data;
-			REMOVE_LINKS(child);
-			child->p_pptr = child->p_opptr;
-			SET_LINKS(child);
-			pt_succ_return(regs, 0);
-			return;
-		}
-
-		/* PTRACE_DUMPCORE unsupported... */
-
-		default:
+	case PTRACE_SUNDETACH: { /* detach a process that was attached. */
+		if ((unsigned long) data > NSIG) {
 			pt_error_return(regs, EIO);
 			return;
+		}
+		child->flags &= ~(PF_PTRACED|PF_TRACESYS);
+		wake_up_process(child);
+		child->exit_code = data;
+		REMOVE_LINKS(child);
+		child->p_pptr = child->p_opptr;
+		SET_LINKS(child);
+		pt_succ_return(regs, 0);
+		return;
+	}
+
+	/* PTRACE_DUMPCORE unsupported... */
+
+	default:
+		pt_error_return(regs, EIO);
+		return;
 	}
 }
 
 asmlinkage void syscall_trace(void)
 {
+#ifdef DEBUG_PTRACE
+	printk("%s [%d]: syscall_trace\n", current->comm, current->pid);
+#endif
 	if ((current->flags & (PF_PTRACED|PF_TRACESYS))
 			!= (PF_PTRACED|PF_TRACESYS))
 		return;
 	current->exit_code = SIGTRAP;
 	current->state = TASK_STOPPED;
+	current->tss.flags ^= 0x80000000;
 	notify_parent(current);
 	schedule();
 	/*
