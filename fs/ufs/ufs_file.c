@@ -6,7 +6,7 @@
  * Laboratory for Computer Science Research Computing Facility
  * Rutgers, The State University of New Jersey
  *
- * $Id: ufs_file.c,v 1.9 1997-07-17 02:24:13 davem Exp $
+ * $Id: ufs_file.c,v 1.10 1997-12-16 19:12:17 davem Exp $
  *
  */
 
@@ -18,7 +18,7 @@ static struct file_operations ufs_file_operations = {
 	generic_file_read,	/* read */
 	NULL,			/* write */
 	NULL,			/* readdir */
-	NULL,			/* poll */
+	NULL,			/* select */
 	NULL,			/* ioctl */
 	generic_file_mmap,	/* mmap */
 	NULL,			/* open */

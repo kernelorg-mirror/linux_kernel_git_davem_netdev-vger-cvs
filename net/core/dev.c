@@ -1397,7 +1397,6 @@ static int dev_ifsioc(struct ifreq *ifr, unsigned int cmd)
 			if(dev->set_multicast_list==NULL ||
 			   ifr->ifr_hwaddr.sa_family!=AF_UNSPEC)
 				return -EINVAL;
-			printk(KERN_DEBUG "SIOCADDMULTI ioctl is deprecated\n");
 			dev_mc_add(dev,ifr->ifr_hwaddr.sa_data, dev->addr_len, 1);
 			return 0;
 
@@ -1405,7 +1404,6 @@ static int dev_ifsioc(struct ifreq *ifr, unsigned int cmd)
 			if(dev->set_multicast_list==NULL ||
 			   ifr->ifr_hwaddr.sa_family!=AF_UNSPEC)
 				return -EINVAL;
-			printk(KERN_DEBUG "SIOCDELMULTI ioctl is deprecated\n");
 			dev_mc_delete(dev,ifr->ifr_hwaddr.sa_data,dev->addr_len, 1);
 			return 0;
 
@@ -1681,12 +1679,11 @@ int unregister_netdevice(struct device *dev)
  *
  */
 extern int lance_init(void);
-extern int pi_init(void);
 extern int bpq_init(void);
 extern int scc_init(void);
 extern void sdla_setup(void);
 extern void dlci_setup(void);
-extern int pt_init(void);
+extern int dmascc_init(void);
 extern int sm_init(void);
 extern int baycom_init(void);
 extern int lapbeth_init(void);
@@ -1742,15 +1739,12 @@ __initfunc(int net_dev_init(void))
 #if defined(CONFIG_LANCE)
 	lance_init();
 #endif
-#if defined(CONFIG_PI)
-	pi_init();
-#endif	
 #if defined(CONFIG_SCC)
 	scc_init();
 #endif
-#if defined(CONFIG_PT)
-	pt_init();
-#endif
+#if defined(CONFIG_DMASCC)
+	dmascc_init();
+#endif	
 #if defined(CONFIG_BPQETHER)
 	bpq_init();
 #endif

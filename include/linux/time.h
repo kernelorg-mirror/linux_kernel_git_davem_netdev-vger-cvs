@@ -1,14 +1,14 @@
 #ifndef _LINUX_TIME_H
 #define _LINUX_TIME_H
 
-#include <linux/types.h>
 #include <asm/param.h>
+#include <linux/types.h>
 
 #ifndef _STRUCT_TIMESPEC
 #define _STRUCT_TIMESPEC
 struct timespec {
-	time_t tv_sec;		/* seconds */
-	time_t tv_nsec;		/* nanoseconds */
+	time_t	tv_sec;		/* seconds */
+	long	tv_nsec;	/* nanoseconds */
 };
 #endif /* _STRUCT_TIMESPEC */
 
@@ -16,7 +16,7 @@ struct timespec {
  * change timeval to jiffies, trying to avoid the
  * most obvious overflows..
  */
-static inline unsigned long
+static __inline__ unsigned long
 timespec_to_jiffies(struct timespec *value)
 {
 	unsigned long sec = value->tv_sec;
@@ -29,7 +29,7 @@ timespec_to_jiffies(struct timespec *value)
 	return HZ * sec + nsec;
 }
 
-static inline void
+static __inline__ void
 jiffies_to_timespec(unsigned long jiffies, struct timespec *value)
 {
 	value->tv_nsec = (jiffies % HZ) * (1000000000L / HZ);
@@ -37,8 +37,8 @@ jiffies_to_timespec(unsigned long jiffies, struct timespec *value)
 }
  
 struct timeval {
-	time_t tv_sec;		/* seconds */
-	time_t tv_usec;		/* microseconds */
+	time_t		tv_sec;		/* seconds */
+	suseconds_t	tv_usec;	/* microseconds */
 };
 
 struct timezone {

@@ -51,21 +51,24 @@ affs_readlink(struct inode *inode, char *buffer, int buflen)
 	int			 i, j;
 	char			 c;
 	char			 lc;
+	char			*pf;
 
 	pr_debug("AFFS: readlink(ino=%lu,buflen=%d)\n",inode->i_ino,buflen);
 
 	bh = affs_bread(inode->i_dev,inode->i_ino,AFFS_I2BSIZE(inode));
 	if (!bh) {
-		printk("AFFS: unable to read i-node block %lu\n",inode->i_ino);
+		affs_warning(inode->i_sb,"follow_link","Unable to read i-node block %lu\n",
+				inode->i_ino);
 		return -EIO;
 	}
 	lf = (struct slink_front *)bh->b_data;
 	lc = 0;
 	i  = 0;
 	j  = 0;
+	pf = inode->i_sb->u.affs_sb.s_prefix ? inode->i_sb->u.affs_sb.s_prefix : "/";
 	
 	if (strchr(lf->symname,':')) {		/* Handle assign or volume name */
-		while (i < buflen && (c = inode->i_sb->u.affs_sb.s_prefix[i])) {
+		while (i < buflen && (c = pf[i])) {
 			put_user(c,buffer++);
 			i++;
 		}
@@ -102,6 +105,7 @@ affs_follow_link(struct inode *inode, struct dentry *base)
 	int			 i, j;
 	char			 c;
 	char			 lc;
+	char			*pf;
 
 	pr_debug("AFFS: follow_link(ino=%lu)\n",inode->i_ino);
 
@@ -111,7 +115,8 @@ affs_follow_link(struct inode *inode, struct dentry *base)
 	}
 	bh = affs_bread(inode->i_dev,inode->i_ino,AFFS_I2BSIZE(inode));
 	if (!bh) {
-		printk("AFFS: unable to read i-node block %lu\n",inode->i_ino);
+		affs_warning(inode->i_sb,"follow_link","Unable to read i-node block %lu\n",
+				inode->i_ino);
 		kfree(buffer);
 		dput(base);
 		return ERR_PTR(-EIO);
@@ -120,8 +125,10 @@ affs_follow_link(struct inode *inode, struct dentry *base)
 	j  = 0;
 	lf = (struct slink_front *)bh->b_data;
 	lc = 0;
+	pf = inode->i_sb->u.affs_sb.s_prefix ? inode->i_sb->u.affs_sb.s_prefix : "/";
+
 	if (strchr(lf->symname,':')) {		/* Handle assign or volume name */
-		while (i < 1023 && (c = inode->i_sb->u.affs_sb.s_prefix[i]))
+		while (i < 1023 && (c = pf[i]))
 			buffer[i++] = c;
 		while (i < 1023 && lf->symname[j] != ':')
 			buffer[i++] = lf->symname[j++];

@@ -40,7 +40,7 @@
  * sleep/wakeup mechanism works.
  *
  * Two very simple procedures, poll_wait() and free_wait() make all the
- * work.  poll_wait() is an inline-function defined in <linux/sched.h>, 
+ * work.  poll_wait() is an inline-function defined in <linux/sched.h>,
  * as all select/poll functions have to call it to add an entry to the
  * poll table.
  */
@@ -78,8 +78,8 @@ static int max_select_fd(unsigned long n, fd_set_buffer *fds)
 	int max;
 
 	/* handle last in-complete long-word first */
-	set = ~(~0UL << (n % (8*sizeof(unsigned long))));
-	n /= 8*sizeof(unsigned long);
+	set = ~(~0UL << (n & (__NFDBITS-1)));
+	n /= __NFDBITS;
 	open_fds = current->files->open_fds.fds_bits+n;
 	in = fds->in+n;
 	max = 0;
@@ -155,7 +155,7 @@ int do_select(int n, fd_set_buffer *fds, unsigned long timeout)
 		for (i = 0 ; i < n ; i++, fd++) {
 			unsigned long bit = BIT(i);
 			unsigned long *in = MEM(i,fds->in);
-			unsigned int mask;
+			unsigned long mask;
 			struct file *file;
 
 			if (!(bit & BITS(in)))
@@ -202,7 +202,6 @@ out_nowait:
 	return retval;
 }
 
-
 /*
  * We can actually return ERESTARTSYS instead of EINTR, but I'd
  * like to be certain this leads to no problems. So I return
@@ -211,7 +210,6 @@ out_nowait:
  * Update: ERESTARTSYS breaks at least the xview clock binary, so
  * I'm trying ERESTARTNOHAND which restart only when you want to.
  */
-
 asmlinkage int
 sys_select(int n, fd_set *inp, fd_set *outp, fd_set *exp, struct timeval *tvp)
 {
@@ -243,9 +241,9 @@ sys_select(int n, fd_set *inp, fd_set *outp, fd_set *exp, struct timeval *tvp)
 		goto out;
 	if (n > KFDS_NR)
 		n = KFDS_NR;
-	if ((ret = get_fd_set(n, inp->fds_bits, fds->in)) ||
-	    (ret = get_fd_set(n, outp->fds_bits, fds->out)) ||
-	    (ret = get_fd_set(n, exp->fds_bits, fds->ex)))
+	if ((ret = get_fd_set(n, inp, fds->in)) ||
+	    (ret = get_fd_set(n, outp, fds->out)) ||
+	    (ret = get_fd_set(n, exp, fds->ex)))
 		goto out;
 	zero_fd_set(n, fds->res_in);
 	zero_fd_set(n, fds->res_out);
@@ -264,6 +262,7 @@ sys_select(int n, fd_set *inp, fd_set *outp, fd_set *exp, struct timeval *tvp)
 		put_user(sec, &tvp->tv_sec);
 		put_user(usec, &tvp->tv_usec);
 	}
+	current->timeout = 0;
 
 	if (ret < 0)
 		goto out;
@@ -274,9 +273,9 @@ sys_select(int n, fd_set *inp, fd_set *outp, fd_set *exp, struct timeval *tvp)
 		ret = 0;
 	}
 
-	set_fd_set(n, inp->fds_bits, fds->res_in);
-	set_fd_set(n, outp->fds_bits, fds->res_out);
-	set_fd_set(n, exp->fds_bits, fds->res_ex);
+	set_fd_set(n, inp, fds->res_in);
+	set_fd_set(n, outp, fds->res_out);
+	set_fd_set(n, exp, fds->res_ex);
 
 out:
 	free_page((unsigned long) fds);

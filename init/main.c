@@ -81,6 +81,7 @@ extern void buff_setup(char *str, int *ints);
 extern void panic_setup(char *str, int *ints);
 extern void bmouse_setup(char *str, int *ints);
 extern void msmouse_setup(char *str, int *ints);
+extern void console_setup(char *str, int *ints);
 #ifdef CONFIG_PRINTER
 extern void lp_setup(char *str, int *ints);
 #endif
@@ -223,6 +224,9 @@ extern void riscom8_setup(char *str, int *ints);
 #endif
 #ifdef CONFIG_SPECIALIX
 extern void specialix_setup(char *str, int *ints);
+#endif
+#ifdef CONFIG_DMASCC
+extern void dmascc_setup(char *str, int *ints);
 #endif
 #ifdef CONFIG_BAYCOM_PAR
 extern void baycom_par_setup(char *str, int *ints);
@@ -479,6 +483,7 @@ static struct kernel_param cooked_params[] __initdata = {
 	{ "swap=", swap_setup },
 	{ "buff=", buff_setup },
 	{ "panic=", panic_setup },
+	{ "console=", console_setup },
 #ifdef CONFIG_VT
 	{ "no-scroll", no_scroll },
 #endif
@@ -678,6 +683,9 @@ static struct kernel_param cooked_params[] __initdata = {
 #endif
 #ifdef CONFIG_RISCOM8
 	{ "riscom8=", riscom8_setup },
+#endif
+#ifdef CONFIG_DMASCC
+	{ "dmascc=", dmascc_setup },
 #endif
 #ifdef CONFIG_SPECIALIX
 	{ "specialix=", specialix_setup },
@@ -1076,7 +1084,7 @@ static int do_linuxrc(void * shell)
 
 	close(0);close(1);close(2);
 	setsid();
-	(void) open("/dev/tty1",O_RDWR,0);
+	(void) open("/dev/console",O_RDWR,0);
 	(void) dup(0);
 	(void) dup(0);
 	return execve(shell, argv, envp_init);
@@ -1161,9 +1169,9 @@ static int init(void * unused)
 #endif
 
 	setup(1);
-
-	if (open("/dev/console",O_RDWR,0) < 0)
-		printk("Unable to open an initial console.\n");
+	
+	if (open("/dev/console", O_RDWR, 0) < 0)
+		printk("Warning: unable to open an initial console.\n");
 
 	(void) dup(0);
 	(void) dup(0);
