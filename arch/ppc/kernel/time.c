@@ -1,5 +1,5 @@
 /*
- * $Id: time.c,v 1.14 1997/10/17 07:38:21 cort Exp $
+ * $Id: time.c,v 1.15 1997/10/17 10:07:24 cort Exp $
  * Common time routines among all ppc machines.
  *
  * Written by Cort Dougan (cort@cs.nmt.edu) to merge
@@ -149,10 +149,10 @@ time_init(void)
 		count_period_den = COUNT_PERIOD_DEN_601;
 	}
 
-	switch (_machine)
-	{
+	switch (_machine) {
 	case _MACH_Pmac:
-		pmac_calibrate_decr();
+		if ((_get_PVR() >> 16) != 1)
+			pmac_calibrate_decr();
 		set_rtc_time = pmac_set_rtc_time;
 		break;
 	case _MACH_prep:
@@ -160,10 +160,12 @@ time_init(void)
 		set_rtc_time = prep_set_rtc_time;
 		break;
 	case _MACH_chrp:
-		chrp_calibrate_decr();
+		if ((_get_PVR() >> 16) != 1)
+			chrp_calibrate_decr();
 		set_rtc_time = chrp_set_rtc_time;
 		break;
 	}
+
 	set_dec(decrementer_count);
 }
 
