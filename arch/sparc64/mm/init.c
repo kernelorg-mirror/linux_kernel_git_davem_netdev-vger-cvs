@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.170 2001-03-22 07:26:04 davem Exp $
+/*  $Id: init.c,v 1.171 2001-03-22 11:59:57 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996-1999 David S. Miller (davem@caip.rutgers.edu)
@@ -289,7 +289,7 @@ static void inherit_prom_mappings(void)
 		break;
 
 	case cheetah:
-		phys_page = cheetah_get_ldtlb_data(sparc64_highest_locked_tlbent());
+		phys_page = cheetah_get_litlb_data(sparc64_highest_locked_tlbent());
 		break;
 	};
 
@@ -365,7 +365,7 @@ static void inherit_prom_mappings(void)
 
 	remap_func((tlb_type == spitfire ?
 		    (spitfire_get_dtlb_data(sparc64_highest_locked_tlbent()) & _PAGE_PADDR) :
-		    (cheetah_get_ldtlb_data(sparc64_highest_locked_tlbent()) & _PAGE_PADDR)),
+		    (cheetah_get_litlb_data(sparc64_highest_locked_tlbent()) & _PAGE_PADDR)),
 		   (unsigned long) &empty_zero_page,
 		   prom_get_mmu_ihandle());
 
