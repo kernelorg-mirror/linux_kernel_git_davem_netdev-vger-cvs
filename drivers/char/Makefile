@@ -68,7 +68,7 @@ endif
 endif
 
 ifdef CONFIG_MAGIC_SYSRQ
-L_OBJS += sysrq.o
+LX_OBJS += sysrq.o
 endif
 
 ifeq ($(CONFIG_ATARI_DSP56K),y)

@@ -1,6 +1,6 @@
 /* -*- linux-c -*-
  *
- *	$Id: sysrq.c,v 1.9 1998/01/13 08:01:55 ecd Exp $
+ *	$Id: sysrq.c,v 1.10 1998/02/12 07:33:09 davem Exp $
  *
  *	Linux Magic System Request Key Hacks
  *
@@ -9,6 +9,7 @@
  */
 
 #include <linux/config.h>
+#include <linux/module.h>
 #include <linux/sched.h>
 #include <linux/interrupt.h>
 #include <linux/mm.h>
@@ -31,6 +32,10 @@ extern void wakeup_bdflush(int);
 extern void reset_vc(unsigned int);
 extern int console_loglevel;
 extern struct vfsmount *vfsmntlist;
+
+/* The serial code can be modularized, and wants to call handle_sysrq.  */
+
+EXPORT_SYMBOL(handle_sysrq);
 
 /* Send a signal to all user processes */
 
