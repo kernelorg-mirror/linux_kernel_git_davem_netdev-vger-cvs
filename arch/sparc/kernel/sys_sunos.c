@@ -1,4 +1,4 @@
-/* $Id: sys_sunos.c,v 1.43 1996-06-09 16:44:51 miguel Exp $
+/* $Id: sys_sunos.c,v 1.44 1996-07-08 16:07:53 tridge Exp $
  * sys_sunos.c: SunOS specific syscall compatibility support.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -488,6 +488,10 @@ asmlinkage int sunos_getdirentries(unsigned int fd, void * dirent, int cnt, unsi
 asmlinkage int sunos_getdomainname(char *name, int len)
 {
 	int error;
+        int nlen = strlen(system_utsname.domainname);
+
+        if (nlen < len)
+                len = nlen;
 
 	if(len > __NEW_UTS_LEN)
 		return -EFAULT;
