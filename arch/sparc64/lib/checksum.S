@@ -201,16 +201,17 @@ csum_partial:						/* %o0=buf, %o1=len, %o2=sum */
 csum_partial_aligned:
 	brz,pt		%o3, 3f				! CTI	Group
 	 and		%o1, 0xf0, %g1			! IEU0
-5:	CSUM_ECACHE_LOAD(        %o0, 0x000,      %o4, %o5, %g2, %g3, %g4, %g5, %g6, %g7)
-	CSUM_ECACHE_BLOCK_LDNEXT(%o0, 0x040, %o2, %o4, %o5, %g2, %g3, %g4, %g5, %g6, %g7)
-	CSUM_ECACHE_BLOCK_LDNEXT(%o0, 0x080, %o2, %o4, %o5, %g2, %g3, %g4, %g5, %g6, %g7)
-	CSUM_ECACHE_BLOCK_LDNEXT(%o0, 0x0c0, %o2, %o4, %o5, %g2, %g3, %g4, %g5, %g6, %g7)
-	CSUM_ECACHE_BLOCK(                   %o2, %o4, %o5, %g2, %g3, %g4, %g5, %g6, %g7)
+5:	CSUM_ECACHE_LOAD(        %o0, 0x000,      %o4, %o5, %g2, %g3, %g4, %g5, %g1, %g7)
+	CSUM_ECACHE_BLOCK_LDNEXT(%o0, 0x040, %o2, %o4, %o5, %g2, %g3, %g4, %g5, %g1, %g7)
+	CSUM_ECACHE_BLOCK_LDNEXT(%o0, 0x080, %o2, %o4, %o5, %g2, %g3, %g4, %g5, %g1, %g7)
+	CSUM_ECACHE_BLOCK_LDNEXT(%o0, 0x0c0, %o2, %o4, %o5, %g2, %g3, %g4, %g5, %g1, %g7)
+	CSUM_ECACHE_BLOCK(                   %o2, %o4, %o5, %g2, %g3, %g4, %g5, %g1, %g7)
 	subcc		%o3, 256, %o3			! IEU1	Group
 	bne,pt		%icc, 5b			! CTI
 	 add		%o0, 256, %o0			! IEU0
-3:	brz,pn		%g1, cpte			! CTI	Group
-	 and		%o1, 0xf, %o3			! IEU0
+	and		%o1, 0xf0, %g1			! IEU0	Group
+3:	brz,pn		%g1, cpte			! CTI
+	 and		%o1, 0xf, %o3			! IEU1	Group
 10:	rd		%pc, %g7			! LSU	Group + 4 clocks
 	sll		%g1, 1, %o4			! IEU0	Group
 	sub		%g7, %o4, %g7			! IEU1
@@ -233,8 +234,7 @@ cptbl:	CSUM_LASTCHUNK(%o0, 0xe8, %o2, %g2, %g3)
 	CSUM_LASTCHUNK(%o0, 0x08, %o2, %g2, %g3)
 cpte:	brnz,pn		%o3, csum_partial_end_cruft	! CTI	Group
 	 sethi		%uhi(PAGE_OFFSET), %g4		! IEU0
-cfold:	rd		%pic, %g6			! LSU	Group + 4 clocks
-	sllx		%o2, 32, %o0			! IEU0	Group
+cfold:	sllx		%o2, 32, %o0			! IEU0	Group
 	addcc		%o2, %o0, %o0			! IEU1	Group (regdep)
 	srlx		%o0, 32, %o0			! IEU0	Group (regdep)
 	bcs,a,pn	%xcc, 1f			! CTI
@@ -600,8 +600,7 @@ cctbl:	CSUMCOPY_LASTCHUNK(%o0,%o1,%g7,0xe8,%g2,%g3)
 	andcc		%g1, 0xf, %o3		! IEU1	Group
 ccte:	bne,pn		%icc, cc_end_cruft	! CTI
 	 sethi		%uhi(PAGE_OFFSET), %g4	! IEU0
-ccfold:	rd		%pic, %g6		! LSU	Group + 4 clocks
-	sllx		%g7, 32, %o0		! IEU0	Group
+ccfold:	sllx		%g7, 32, %o0		! IEU0	Group
 	addcc		%g7, %o0, %o0		! IEU1	Group (regdep)
 	srlx		%o0, 32, %o0		! IEU0	Group (regdep)
 	bcs,a,pn	%xcc, 1f		! CTI

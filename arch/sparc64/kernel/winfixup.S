@@ -1,4 +1,4 @@
-/* $Id: winfixup.S,v 1.10 1997-06-26 12:47:53 jj Exp $
+/* $Id: winfixup.S,v 1.11 1997-06-28 05:40:30 davem Exp $
  *
  * winfixup.S: Handle cases where user stack pointer is found to be bogus.
  *
@@ -63,12 +63,13 @@ fill_fixup:
 	flush		%g0				! Flush instruction buffers
 	rdpr		%pstate, %l1			! Prepare to change globals.
 	mov		%g4, %o5			! Setup args for
-	mov		%g5, %o4			! final call to do_sparc64_fault.
 
+	mov		%g5, %o4			! final call to do_sparc64_fault.
+	mov		%g6, %o7			! Get current as well.
 	wrpr		%g0, 0x0, %tl			! Out of trap levels.
 	wrpr		%l1, (PSTATE_IE | PSTATE_AG), %pstate
-	rd		%pic, %g6			! Get current as well.
 	sethi		%uhi(PAGE_OFFSET), %g4		! Prepare page_offset global reg
+	mov		%o7, %g6
 	b,pt		%xcc, window_scheisse_merge	! And merge.
 	 sllx		%g4, 32, %g4			! and finish it...
 
@@ -81,17 +82,16 @@ fill_fixup:
 	 * do not touch %g7 or %g2 so we handle the two cases fine.
 	 */
 spill_fixup:
-	rd		%pic, %g1
-	ld		[%g1 + AOFF_task_tss + AOFF_thread_flags], %g6
-	andcc		%g6, SPARC_FLAG_32BIT, %g0
-	ldx		[%g1 + AOFF_task_tss + AOFF_thread_w_saved], %g6
-	sll		%g6, 3, %g3
-	add		%g1, %g3, %g3
+	ld		[%g6 + AOFF_task_tss + AOFF_thread_flags], %g1
+	andcc		%g1, SPARC_FLAG_32BIT, %g0
+	ldx		[%g6 + AOFF_task_tss + AOFF_thread_w_saved], %g1
+	sll		%g1, 3, %g3
+	add		%g6, %g3, %g3
 	stx		%sp, [%g3 + AOFF_task_tss + AOFF_thread_rwbuf_stkptrs]
-	sll		%g6, 7, %g3
+	sll		%g1, 7, %g3
 
 	bne,pt		%xcc, 1f
-	 add		%g1, %g3, %g3
+	 add		%g6, %g3, %g3
 	stx		%l0, [%g3 + AOFF_task_tss + AOFF_thread_reg_window + 0x00]
 	stx		%l1, [%g3 + AOFF_task_tss + AOFF_thread_reg_window + 0x08]
 	stx		%l2, [%g3 + AOFF_task_tss + AOFF_thread_reg_window + 0x10]
@@ -111,7 +111,7 @@ spill_fixup:
 	stx		%i6, [%g3 + AOFF_task_tss + AOFF_thread_reg_window + 0x70]
 	stx		%i7, [%g3 + AOFF_task_tss + AOFF_thread_reg_window + 0x78]
 	b,pt		%xcc, 2f
-	 add		%g6, 1, %g6
+	 add		%g1, 1, %g1
 1:	std		%l0, [%g3 + AOFF_task_tss + AOFF_thread_reg_window + 0x00]
 	std		%l2, [%g3 + AOFF_task_tss + AOFF_thread_reg_window + 0x08]
 	std		%l4, [%g3 + AOFF_task_tss + AOFF_thread_reg_window + 0x10]
@@ -121,8 +121,8 @@ spill_fixup:
 	std		%i2, [%g3 + AOFF_task_tss + AOFF_thread_reg_window + 0x28]
 	std		%i4, [%g3 + AOFF_task_tss + AOFF_thread_reg_window + 0x30]
 	std		%i6, [%g3 + AOFF_task_tss + AOFF_thread_reg_window + 0x38]
-	add		%g6, 1, %g6
-2:	stx		%g6, [%g1 + AOFF_task_tss + AOFF_thread_w_saved]
+	add		%g1, 1, %g1
+2:	stx		%g1, [%g6 + AOFF_task_tss + AOFF_thread_w_saved]
 	rdpr		%tstate, %g1
 	nop
 
@@ -179,25 +179,25 @@ fill_fixup_mna:
 	rdpr		%pstate, %l1			! Prepare to change globals.
 	mov		%g4, %o5			! Setup args for
 	mov		%g5, %o4			! final call to do_sparc64_fault.
+	mov		%g6, %o7			! Stash away current.
 	wrpr		%g0, 0x0, %tl			! Out of trap levels.
 	wrpr		%l1, (PSTATE_IE | PSTATE_AG), %pstate
-	rd		%pic, %g6			! Get current.
 	sethi		%uhi(PAGE_OFFSET), %g4		! Set page_offset global reg.
+	mov		%o7, %g6			! Get current back.
 	b,pt		%xcc, window_mna_merge		! And merge.
 	 sllx		%g4, 32, %g4			! Finish it.
 
 spill_fixup_mna:
-	rd		%pic, %g1
-	ld		[%g1 + AOFF_task_tss + AOFF_thread_flags], %g6
-	andcc		%g6, SPARC_FLAG_32BIT, %g0
-	ldx		[%g1 + AOFF_task_tss + AOFF_thread_w_saved], %g6
-	sll		%g6, 3, %g3
-	add		%g1, %g3, %g3
+	ld		[%g6 + AOFF_task_tss + AOFF_thread_flags], %g1
+	andcc		%g1, SPARC_FLAG_32BIT, %g0
+	ldx		[%g6 + AOFF_task_tss + AOFF_thread_w_saved], %g1
+	sll		%g1, 3, %g3
+	add		%g6, %g3, %g3
 	stx		%sp, [%g3 + AOFF_task_tss + AOFF_thread_rwbuf_stkptrs]
-	sll		%g6, 7, %g3
+	sll		%g1, 7, %g3
 
 	bne,pt		%xcc, 1f
-	 add		%g1, %g3, %g3
+	 add		%g6, %g3, %g3
 	stx		%l0, [%g3 + AOFF_task_tss + AOFF_thread_reg_window + 0x00]
 	stx		%l1, [%g3 + AOFF_task_tss + AOFF_thread_reg_window + 0x08]
 	stx		%l2, [%g3 + AOFF_task_tss + AOFF_thread_reg_window + 0x10]
@@ -217,7 +217,7 @@ spill_fixup_mna:
 	stx		%i6, [%g3 + AOFF_task_tss + AOFF_thread_reg_window + 0x70]
 	stx		%i7, [%g3 + AOFF_task_tss + AOFF_thread_reg_window + 0x78]
 	b,pt		%xcc, 2f
-	 add		%g6, 1, %g6
+	 add		%g1, 1, %g1
 1:	std		%l0, [%g3 + AOFF_task_tss + AOFF_thread_reg_window + 0x00]
 	std		%l2, [%g3 + AOFF_task_tss + AOFF_thread_reg_window + 0x08]
 	std		%l4, [%g3 + AOFF_task_tss + AOFF_thread_reg_window + 0x10]
@@ -227,8 +227,8 @@ spill_fixup_mna:
 	std		%i2, [%g3 + AOFF_task_tss + AOFF_thread_reg_window + 0x28]
 	std		%i4, [%g3 + AOFF_task_tss + AOFF_thread_reg_window + 0x30]
 	std		%i6, [%g3 + AOFF_task_tss + AOFF_thread_reg_window + 0x38]
-	add		%g6, 1, %g6
-2:	stx		%g6, [%g1 + AOFF_task_tss + AOFF_thread_w_saved]
+	add		%g1, 1, %g1
+2:	stx		%g1, [%g6 + AOFF_task_tss + AOFF_thread_w_saved]
 	rdpr		%tstate, %g1
 	nop
 

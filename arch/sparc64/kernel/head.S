@@ -1,4 +1,4 @@
-/* $Id: head.S,v 1.37 1997-06-27 04:18:26 davem Exp $
+/* $Id: head.S,v 1.38 1997-06-28 05:40:29 davem Exp $
  * head.S: Initial boot code for the Sparc64 port of Linux.
  *
  * Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -263,9 +263,14 @@ sun4u_init:
 	mov	%sp, %l6
 	mov	%o4, %l7
 
+#if 0	/* We don't do it like this anymore, but for historical hack value
+	 * I leave this snippet here to show how crazy we can be sometimes. 8-)
+	 */
+
 	/* Setup "Linux Current Register", thanks Sun 8-) */
 	wr	%g0, 0x1, %pcr
 	wr	%g6, 0x0, %pic
+#endif
 
 	mov	1, %g5
 	sllx	%g5, (PAGE_SHIFT + 1), %g5
@@ -322,12 +327,16 @@ setup_tba:
 	or	%o1, %lo(prom_tba), %o1
 	stx	%g7, [%o1]
 
-	/* Set up MMU globals */
+	/* Setup "Linux" globals 8-) */
 	rdpr	%pstate, %o1
-	wrpr	%o1, (PSTATE_MG|PSTATE_IE), %pstate
-
+	mov	%g6, %o2
+	wrpr	%o1, (PSTATE_AG|PSTATE_IE), %pstate
 	sethi	%hi(sparc64_ttable_tl0), %g5
 	wrpr	%g5, %tba
+	mov	%o2, %g6
+
+	/* Set up MMU globals */
+	wrpr	%o1, (PSTATE_MG|PSTATE_IE), %pstate
 
 	/* PGD/PMD offset mask, used by TLB miss handlers. */
 	sethi	%hi(0x1ff8), %g2
@@ -345,6 +354,9 @@ setup_tba:
 	or	%g5, %lo(ivector_to_mask), %g1  /* IVECTOR table */
 	mov	0x40, %g2			/* INTR data 0 register */
 
+	/* Ok, we're done setting up all the state our trap mechanims needs,
+	 * now get back into normal globals and let the PROM know what it up.
+	 */
 	wrpr	%g0, %g0, %wstate
 	wrpr	%o1, PSTATE_IE, %pstate
 

@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.34 1997-06-26 12:47:13 jj Exp $
+/* $Id: entry.S,v 1.35 1997-06-28 05:40:27 davem Exp $
  * arch/sparc64/kernel/entry.S:  Sparc64 trap low-level entry points.
  *
  * Copyright (C) 1995,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -123,9 +123,8 @@ sparc64_itlb_refbit_catch:
 	.align		32
 	.globl		do_fpdis
 do_fpdis:
-	rd		%pic, %g3
 	wr		%g0, FPRS_FEF, %fprs
-	ldx		[%g3 + AOFF_task_flags], %g2
+	ldx		[%g6 + AOFF_task_flags], %g2
 	sethi		%hi(0x00100000), %g4		! XXX PF_USEDFPU
 	andcc		%g2, %g4, %g0
 
@@ -158,13 +157,13 @@ do_fpdis:
 
 	faddd		%f0, %f2, %f44
 	fmuld		%f0, %f2, %f46
-	ldx		[%g3 + AOFF_task_flags], %g2
+	ldx		[%g6 + AOFF_task_flags], %g2
 	faddd		%f0, %f2, %f48
 	fmuld		%f0, %f2, %f50
 	or		%g2, %g4, %g2
 	faddd		%f0, %f2, %f52
 	fmuld		%f0, %f2, %f54
-	stx		%g2, [%g3 + AOFF_task_flags]
+	stx		%g2, [%g6 + AOFF_task_flags]
 	faddd		%f0, %f2, %f56
 	fmuld		%f0, %f2, %f58
 
@@ -175,7 +174,7 @@ do_fpdis:
 
 fpload_fromkstk:
 	or		%g2, %lo((((PAGE_SIZE<<1)-((64*4)+(2*8))) & ~(64 - 1))), %g2
-	add		%g3, %g2, %g2
+	add		%g6, %g2, %g2
 	mov		SECONDARY_CONTEXT, %g3
 	stxa		%g0, [%g3] ASI_DMMU
 	flush		%g2
