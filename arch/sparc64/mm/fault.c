@@ -1,4 +1,4 @@
-/* $Id: fault.c,v 1.14 1997-06-30 04:37:22 davem Exp $
+/* $Id: fault.c,v 1.15 1997-07-01 21:15:13 jj Exp $
  * arch/sparc64/mm/fault.c: Page fault handlers for the 64-bit Sparc.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -243,6 +243,23 @@ bad_area:
 		printk("[%s:%d] SIGSEGV pc[%016lx] addr[%016lx] w[%d] sfsr[%016lx] "
 		       "caller[%016lx]\n", current->comm, current->pid, regs->tpc,
 		       address, write, sfsr, cpc);
+#if 1
+		show_regs (regs);
+		{
+			unsigned buf [10];
+			int i;
+			unsigned long old_fs = get_fs();
+
+			set_fs (USER_DS);
+			if (!copy_from_user (buf, regs->tpc - 3 * sizeof (unsigned), sizeof(buf))) {
+				printk("Instruction DUMP:");
+				for(i = -3; i < 6; i++)
+					printk("%c%08x%c",i?' ':'<',buf[i],i?' ':'>');
+				printk("\n");
+			}
+			set_fs (old_fs);
+		}
+#endif
 #endif
 		tsk->tss.sig_address = address;
 		tsk->tss.sig_desc = SUBSIG_NOMAPPING;
