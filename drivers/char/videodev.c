@@ -114,7 +114,6 @@ static ssize_t video_read(struct file *file,
 }
 
 
-
 /*
  *	Write for now does nothing. No reason it shouldnt do overlay setting
  *	for some boards I guess..
