@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: mcast.c,v 1.5 1997-03-17 08:16:52 davem Exp $
+ *	$Id: mcast.c,v 1.6 1997-03-18 08:58:41 davem Exp $
  *
  *	Based on linux/ipv4/igmp.c and linux/ipv4/ip_sockglue.c 
  *
@@ -39,7 +39,14 @@
 
 #include <net/checksum.h>
 
-#define IP6_DEBUG 2
+/* Set to 3 to get tracing... */
+#define MCAST_DEBUG 2
+
+#if MCAST_DEBUG >= 3
+#define MDBG(x) printk x
+#else
+#define MDBG(x)
+#endif
 
 static struct inode igmp6_inode;
 static struct socket *igmp6_socket=&igmp6_inode.u.socket_i;
@@ -61,6 +68,11 @@ int ipv6_sock_mc_join(struct sock *sk, struct device *dev,
 	struct ipv6_pinfo *np = &sk->net_pinfo.af_inet6;
 	int err;
 
+	MDBG(("ipv6_sock_mc_join(%s) addr[", dev ? dev->name : "[NULL]"));
+	MDBG(("%04x:%04x:%04x:%04x:%04x:%04x:%04x:%04x]\n",
+	      addr->s6_addr16[0], addr->s6_addr16[1], addr->s6_addr16[2],
+	      addr->s6_addr16[3], addr->s6_addr16[4], addr->s6_addr16[5],
+	      addr->s6_addr16[6], addr->s6_addr16[7]));
 	if (!(ipv6_addr_type(addr) & IPV6_ADDR_MULTICAST))
 		return -EINVAL;
 
@@ -105,6 +117,11 @@ int ipv6_sock_mc_drop(struct sock *sk, struct device *dev,
 
 	lnk = &np->ipv6_mc_list;
 
+	MDBG(("ipv6_sock_mc_drop(%s) addr[", dev ? dev->name : "[NULL]"));
+	MDBG(("%04x:%04x:%04x:%04x:%04x:%04x:%04x:%04x]\n",
+	      addr->s6_addr16[0], addr->s6_addr16[1], addr->s6_addr16[2],
+	      addr->s6_addr16[3], addr->s6_addr16[4], addr->s6_addr16[5],
+	      addr->s6_addr16[6], addr->s6_addr16[7]));
 	for (mc_lst = *lnk ; mc_lst; mc_lst = mc_lst->next)
 	{
 		if (mc_lst->dev == dev &&
@@ -153,6 +170,11 @@ int ipv6_dev_mc_inc(struct device *dev, struct in6_addr *addr)
 	char buf[6];
 	int hash;
 
+	MDBG(("ipv6_dev_mc_inc(%s) addr[", dev ? dev->name : "[NULL]"));
+	MDBG(("%04x:%04x:%04x:%04x:%04x:%04x:%04x:%04x]\n",
+	      addr->s6_addr16[0], addr->s6_addr16[1], addr->s6_addr16[2],
+	      addr->s6_addr16[3], addr->s6_addr16[4], addr->s6_addr16[5],
+	      addr->s6_addr16[6], addr->s6_addr16[7]));
 	hash = ipv6_devindex_hash(dev->ifindex);
 
 	for (idev = inet6_dev_lst[hash]; idev; idev=idev->next)
@@ -187,6 +209,7 @@ int ipv6_dev_mc_inc(struct device *dev, struct in6_addr *addr)
 		return -ENOMEM;
 	}
 
+	MDBG(("create new ipv6 MC entry, "));
 	memset(mc, 0, sizeof(struct ifmcaddr6));
 	mc->mca_timer.function = igmp6_timer_handler;
 	mc->mca_timer.data = (unsigned long) mc;
@@ -208,6 +231,8 @@ int ipv6_dev_mc_inc(struct device *dev, struct in6_addr *addr)
 	switch (dev->type) {
 	case ARPHRD_ETHER:
 		ipv6_mc_map(addr, buf);
+		MDBG(("ARPHRD_ETHER[%02x:%02x:%02x:%02x:%02x:%02x] dev_mc_add()\n",
+		      buf[0], buf[1], buf[2], buf[3], buf[4], buf[5]));
 		dev_mc_add(dev, buf, ETH_ALEN, 0);
 		break;
 
@@ -432,7 +457,7 @@ void igmp6_send(struct in6_addr *addr, struct device *dev, int type)
 
 	if (ifp == NULL)
 	{
-#if IP6_DEBUG >= 1
+#if MCAST_DEBUG >= 1
 		printk(KERN_DEBUG "igmp6: %s no linklocal address\n",
 		       dev->name);
 #endif

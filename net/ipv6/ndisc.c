@@ -6,7 +6,7 @@
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *	Mike Shaver		<shaver@ingenia.com>
  *
- *	$Id: ndisc.c,v 1.11 1997-03-17 12:09:00 davem Exp $
+ *	$Id: ndisc.c,v 1.12 1997-03-18 08:58:43 davem Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -23,7 +23,14 @@
  *	Janos Farkas			:	kmalloc failure checks
  */
 
+/* Set to 3 to get tracing... */
 #define ND_DEBUG 2
+
+#if ND_DEBUG >= 3
+#define NDBG(x) printk x
+#else
+#define NDBG(x)
+#endif
 
 #define __NO_VERSION__
 #include <linux/module.h>
@@ -83,8 +90,8 @@ static struct timer_list ndisc_gc_timer;
  *	Protocol variables
  */
 
-int	nd_reachable_time		= RECHABLE_TIME;
-int	nd_gc_interval			= 5 * HZ;
+unsigned long	nd_reachable_time		= RECHABLE_TIME;
+int		nd_gc_interval			= 5 * HZ;
 
 /* 
  *	garbage collection timeout must be greater than reachable time
@@ -288,6 +295,15 @@ static struct nd_neigh * ndisc_new_neigh(struct device *dev,
 {
 	struct nd_neigh *ndn;
 
+	NDBG(("ndisc_new_neigh("));
+	if(dev)
+		NDBG(("%s,", dev->name));
+	else
+		NDBG(("[NULL],"));
+	NDBG(("[%04x:%04x:%04x:%04x:%04x:%04x:%04x:%04x]): ",
+	      addr->s6_addr16[0], addr->s6_addr16[1], addr->s6_addr16[2],
+	      addr->s6_addr16[3], addr->s6_addr16[4], addr->s6_addr16[5],
+	      addr->s6_addr16[6], addr->s6_addr16[7]));
 	ndn = (struct nd_neigh *) neigh_alloc(sizeof(struct nd_neigh),
 					      &nd_neigh_ops);
 	
@@ -323,15 +339,20 @@ static struct nd_neigh * ndisc_new_neigh(struct device *dev,
 	ndn->ndn_dev = dev;
 	ndn->ndn_tstamp = jiffies;
 
-	if ((ndn->ndn_type & IPV6_ADDR_MULTICAST))
+	if ((ndn->ndn_type & IPV6_ADDR_MULTICAST)) {
+		NDBG(("MULTICAST(NCF_NOARP) "));
 		ndn->ndn_flags |= NCF_NOARP;
+	}
 
 	if (dev->type == ARPHRD_LOOPBACK || dev->type == ARPHRD_SIT)
 	{
+		NDBG(("%s(NCF_NOARP) ",
+		      (dev->type==ARPHRD_LOOPBACK) ? "LOOPBACK" : "SIT"));
 		ndn->ndn_flags |= NCF_NOARP;
 	}
 
 	neigh_insert(&nd_tbl, (struct neighbour *) ndn);
+	NDBG(("returning ndn(%p)\n", ndn));
 	return ndn;
 }
 
@@ -459,6 +480,24 @@ void ndisc_send_na(struct device *dev, struct nd_neigh *ndn,
         struct sk_buff *skb;
 	int err;
 
+	NDBG(("ndisc_send_na("));
+	if(dev)
+		NDBG(("%s,", dev->name));
+	else
+		NDBG(("[NULL]"));
+	NDBG(("%p): ", ndn));
+	if(daddr)
+		NDBG(("daddr[%04x:%04x:%04x:%04x:%04x:%04x:%04x:%04x] ",
+		      daddr->s6_addr16[0], daddr->s6_addr16[1], daddr->s6_addr16[2],
+		      daddr->s6_addr16[3], daddr->s6_addr16[4], daddr->s6_addr16[5],
+		      daddr->s6_addr16[6], daddr->s6_addr16[7]));
+	if(solicited_addr)
+		NDBG(("solicit_addr[%04x:%04x:%04x:%04x:%04x:%04x:%04x:%04x] ",
+		      solicited_addr->s6_addr16[0], solicited_addr->s6_addr16[1],
+		      solicited_addr->s6_addr16[2], solicited_addr->s6_addr16[3],
+		      solicited_addr->s6_addr16[4], solicited_addr->s6_addr16[5],
+		      solicited_addr->s6_addr16[6], solicited_addr->s6_addr16[7]));
+	NDBG(("rtr(%d)sol(%d)ovr(%d)iopt(%d)\n", router, solicited, override, inc_opt));
 	opt_len = ((dev->addr_len + 1) >> 3) + 1;
 	len = sizeof(struct icmp6hdr) + sizeof(struct in6_addr);
 
@@ -547,6 +586,25 @@ void ndisc_send_ns(struct device *dev, struct neighbour *neigh,
         int len, opt_len;	
 	void *h_dest;
 	int err;
+
+	NDBG(("ndisc_send_ns(%s,%p): ", (dev ? dev->name : "[NULL]"), neigh));
+	if(daddr)
+		NDBG(("daddr[%04x:%04x:%04x:%04x:%04x:%04x:%04x:%04x] ",
+		      daddr->s6_addr16[0], daddr->s6_addr16[1], daddr->s6_addr16[2],
+		      daddr->s6_addr16[3], daddr->s6_addr16[4], daddr->s6_addr16[5],
+		      daddr->s6_addr16[6], daddr->s6_addr16[7]));
+	if(saddr)
+		NDBG(("saddr[%04x:%04x:%04x:%04x:%04x:%04x:%04x:%04x] ",
+		      saddr->s6_addr16[0], saddr->s6_addr16[1], saddr->s6_addr16[2],
+		      saddr->s6_addr16[3], saddr->s6_addr16[4], saddr->s6_addr16[5],
+		      saddr->s6_addr16[6], saddr->s6_addr16[7]));
+	if(solicit)
+		NDBG(("solicit[%04x:%04x:%04x:%04x:%04x:%04x:%04x:%04x] ",
+		      solicit->s6_addr16[0], solicit->s6_addr16[1],
+		      solicit->s6_addr16[2], solicit->s6_addr16[3],
+		      solicit->s6_addr16[4], solicit->s6_addr16[5],
+		      solicit->s6_addr16[6], solicit->s6_addr16[7]));
+	NDBG(("\n"));
 
 	/* length of addr in 8 octet groups.*/
 	opt_len = ((dev->addr_len + 1) >> 3) + 1;
@@ -651,6 +709,19 @@ void ndisc_send_rs(struct device *dev, struct in6_addr *saddr,
 	__u8 * opt;
         int len, opt_len;
 	int err;
+
+	NDBG(("ndisc_send_rs(%s): ", (dev ? dev->name : "[NULL]")));
+	if(daddr)
+		NDBG(("daddr[%04x:%04x:%04x:%04x:%04x:%04x:%04x:%04x] ",
+		      daddr->s6_addr16[0], daddr->s6_addr16[1], daddr->s6_addr16[2],
+		      daddr->s6_addr16[3], daddr->s6_addr16[4], daddr->s6_addr16[5],
+		      daddr->s6_addr16[6], daddr->s6_addr16[7]));
+	if(saddr)
+		NDBG(("saddr[%04x:%04x:%04x:%04x:%04x:%04x:%04x:%04x] ",
+		      saddr->s6_addr16[0], saddr->s6_addr16[1], saddr->s6_addr16[2],
+		      saddr->s6_addr16[3], saddr->s6_addr16[4], saddr->s6_addr16[5],
+		      saddr->s6_addr16[6], saddr->s6_addr16[7]));
+	NDBG(("\n"));
 
 	/* length of addr in 8 octet groups.*/
 	opt_len = ((dev->addr_len + 1) >> 3) + 1;
@@ -899,6 +970,8 @@ void ndisc_event_na(struct nd_neigh *ndn, unsigned char *opt, int opt_len,
 {
 	struct sk_buff *skb;
 
+	NDBG(("ndisc_event_na(%p,%p,%d,%d,%d)\n", ndn, opt, opt_len,
+	      solicited, override));
 	if (ndn->ndn_nud_state == NUD_NONE)
 	{
 		ndn->ndn_nud_state = NUD_INCOMPLETE;
@@ -964,6 +1037,14 @@ static struct nd_neigh * ndisc_event_ns(struct in6_addr *saddr,
 	struct nd_neigh *ndn;
 	u8 *opt;
 	int len;
+
+	NDBG(("ndisc_event_ns: "));
+	if(saddr)
+		NDBG(("saddr[%04x:%04x:%04x:%04x:%04x:%04x:%04x:%04x] ",
+		      saddr->s6_addr16[0], saddr->s6_addr16[1], saddr->s6_addr16[2],
+		      saddr->s6_addr16[3], saddr->s6_addr16[4], saddr->s6_addr16[5],
+		      saddr->s6_addr16[6], saddr->s6_addr16[7]));
+	NDBG(("\n"));
 
 	opt = skb->h.raw;
 	opt += sizeof(struct icmp6hdr) + sizeof(struct in6_addr);
@@ -1075,6 +1156,8 @@ static void ndisc_router_discovery(struct sk_buff *skb)
 	int optlen;
 
 	__u8 * opt = (__u8 *)(ra_msg + 1);
+
+	NDBG(("ndisc_router_discovery(%p)\n", skb));
 
 	optlen = (skb->tail - skb->h.raw) - sizeof(struct ra_msg);
 
@@ -1280,6 +1363,8 @@ static void ndisc_redirect_rcv(struct sk_buff *skb)
 	int on_link = 0;
 	int optlen;
 	u8 * opt;
+
+	NDBG(("ndisc_redirect_rcv(%p)\n", skb));
 
 	if (skb->nh.ipv6h->hop_limit != 255)
 	{
@@ -1533,8 +1618,10 @@ int ndisc_rcv(struct sk_buff *skb, struct device *dev,
 	struct nd_neigh *ndn;
 	struct inet6_ifaddr *ifp;
 
+	NDBG(("ndisc_rcv(type=%d) ", msg->icmph.icmp6_type));
 	switch (msg->icmph.icmp6_type) {
 	case NDISC_NEIGHBOUR_SOLICITATION:
+		NDBG(("NS "));
 		if ((ifp = ipv6_chk_addr(&msg->target)))
 		{
 			int addr_type;
@@ -1586,7 +1673,7 @@ int ndisc_rcv(struct sk_buff *skb, struct device *dev,
 		break;
 
 	case NDISC_NEIGHBOUR_ADVERTISEMENT:
-		
+		NDBG(("NA "));
 		neigh_table_lock(&nd_tbl);	       
 		ndn = (struct nd_neigh *) 
 			neigh_lookup(&nd_tbl, (void *) &msg->target,
@@ -1633,11 +1720,13 @@ int ndisc_rcv(struct sk_buff *skb, struct device *dev,
 	{
 		switch (msg->icmph.icmp6_type) {
 		case NDISC_ROUTER_ADVERTISEMENT:
+			NDBG(("RA "));
 			if (ipv6_config.accept_ra)
 				ndisc_router_discovery(skb);
 			break;
 
 		case NDISC_REDIRECT:
+			NDBG(("REDIR "));
 			if (ipv6_config.accept_redirects)
 				ndisc_redirect_rcv(skb);
 			break;
@@ -1677,12 +1766,17 @@ int ndisc_get_info(char *buffer, char **start, off_t offset, int length,
 			}
 
 			len += sprintf(buffer + len,
-				       " %02x %02x %08lx %08lx %04x %04lx ", i,
+				       " %02x %02x %02x %02x %08lx %08lx %08lx %04x %04x %04lx %8s ", i,
+				       ndn->ndn_plen,
+				       ndn->ndn_type,
 				       ndn->ndn_nud_state,
-				       ndn->ndn_expires - now,
+				       ndn->ndn_expires ? ndn->ndn_expires - now : 0,
 				       now - ndn->ndn_tstamp,
+				       nd_reachable_time,
+				       nd_gc_staletime,
 				       ndn->ndn_refcnt,
-				       ndn->ndn_flags);
+				       ndn->ndn_flags,
+				       ndn->ndn_dev ? ndn->ndn_dev->name : "NULLDEV");
 
 			if ((ndn->ndn_flags & NTF_COMPLETE))
 			{
