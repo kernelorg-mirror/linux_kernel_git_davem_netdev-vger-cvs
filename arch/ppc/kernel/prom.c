@@ -1,5 +1,5 @@
 /*
- * $Id: prom.c,v 1.74 1999/09/10 05:05:52 paulus Exp $
+ * $Id: prom.c,v 1.75 1999/09/10 10:40:05 davem Exp $
  *
  * Procedures for interfacing to the Open Firmware PROM on
  * Power Macintosh computers.
@@ -1336,7 +1336,8 @@ call_rtas(const char *service, int nargs, int nret,
 	  unsigned long *outputs, ...)
 {
 	va_list list;
-	int i, s;
+	int i;
+	unsigned long s;
 	struct device_node *rtas;
 	int *tokp;
 	union {
