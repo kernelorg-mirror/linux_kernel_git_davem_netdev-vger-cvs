@@ -19,7 +19,7 @@ static volatile int smp_commenced = 0;
  * places the current byte at the effective address into dest_reg and
  * places 0xff there afterwards.  Pretty lame locking primitive
  * compared to the Alpha and the intel no?  Most Sparcs have 'swap'
- * instruction which is muct better...
+ * instruction which is much better...
  */
 klock_t kernel_lock;
 

@@ -418,8 +418,8 @@ lance_tx (struct device *dev)
 
 		printk ("%s: Tx: ERR_BUF|ERR_UFL, restarting\n", dev->name);
 		/* Stop the lance */
-		ll->rdp = LE_CSR0;
-		ll->rap = LE_C0_STOP;
+		ll->rap = LE_CSR0;
+		ll->rdp = LE_C0_STOP;
 		lance_init_ring (dev);
 		load_csrs (lp);
 		init_restart_lance (lp);
@@ -558,8 +558,8 @@ lance_reset (struct device *dev)
     int status;
     
     /* Stop the lance */
-    ll->rdp = LE_CSR0;
-    ll->rap = LE_C0_STOP;
+    ll->rap = LE_CSR0;
+    ll->rdp = LE_C0_STOP;
 
     /* On the 4m, reset the dma too */
     if (lp->ledma){
@@ -687,8 +687,8 @@ lance_set_multicast (struct device *dev, int num_addrs, void *addrs)
     volatile struct lance_init_block *ib = lp->init_block;
     volatile struct lance_regs *ll = lp->ll;
 
-    ll->rdp = LE_CSR0;
-    ll->rap = LE_C0_STOP;
+    ll->rap = LE_CSR0;
+    ll->rdp = LE_C0_STOP;
     lance_init_ring (dev);
     if (num_addrs >= 0){
 	printk ("Ignoring set_multicast\n");
@@ -768,6 +768,8 @@ int sparc_lance_probe (struct device *dev)
     for (i = 0; i < 6; i++){
 	printk ("%2.2x%c", dev->dev_addr [i] = idprom->id_eaddr [i], i == 5 ? ' ': ':');
     }
+    printk("\n");
+
     /* Get the IO region */
     prom_apply_sbus_ranges (&sdev->reg_addrs [0], sdev->num_registers);
     ll = sparc_alloc_io (sdev->reg_addrs [0].phys_addr, 0,

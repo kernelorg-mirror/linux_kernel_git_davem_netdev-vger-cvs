@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.39 1996-03-16 06:46:45 davem Exp $
+/* $Id: srmmu.c,v 1.40 1996-03-16 08:45:32 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -787,6 +787,9 @@ static void srmmu_unlockarea(char *vaddr, unsigned long len)
 #define LONG_ALIGN(x) (((x)+(sizeof(long))-1)&~((sizeof(long))-1))
 static unsigned long first_dvma_page, last_dvma_page;
 
+#define IOPERM        (IOPTE_CACHE | IOPTE_WRITE | IOPTE_VALID)
+#define MKIOPTE(phys) (((((phys)>>4) & IOPTE_PAGE) | IOPERM) & ~IOPTE_WAZ)
+
 static inline void srmmu_map_dvma_pages_for_iommu(struct iommu_struct *iommu)
 {
 	unsigned long first = first_dvma_page;
@@ -796,8 +799,7 @@ static inline void srmmu_map_dvma_pages_for_iommu(struct iommu_struct *iommu)
 	iopte = iommu->page_table;
 	iopte += ((DVMA_VADDR - iommu->start) >> PAGE_SHIFT);
 	while(first <= last) {
-		iopte_val(*iopte++) = (((srmmu_v2p(first) >> 4) & IOPTE_PAGE) |
-				       (IOPTE_WRITE | IOPTE_VALID)) & ~(IOPTE_WAZ);
+		iopte_val(*iopte++) = MKIOPTE(srmmu_v2p(first));
 		first += PAGE_SIZE;
 	}
 }
@@ -895,8 +897,7 @@ static char *srmmu_get_scsi_buffer(char *vaddr, unsigned long len, struct linux_
 		panic("Could not find free iommu entry in get_scsi_buffer.");
 
 	vaddr = (char *) (start | offset);
-	iopte_val(*iopte) = (((srmmu_v2p(page) >> 4) & IOPTE_PAGE) |
-		(IOPTE_WRITE | IOPTE_VALID)) & ~(IOPTE_WAZ);
+	iopte_val(*iopte) = MKIOPTE(srmmu_v2p(page));
 	iommu_invalidate(iommu->regs);
 	invalidate_all();
 
@@ -1132,6 +1133,17 @@ static inline void srmmu_map_dvma_pages_for_cpu(unsigned long first, unsigned lo
 
 		first += PAGE_SIZE;
 		start += PAGE_SIZE;
+	}
+
+	/* Uncache DVMA pages. */
+	first = first_dvma_page;
+	last = last_dvma_page;
+	while(first <= last) {
+		pgdp = srmmu_pgd_offset(init_task.mm, first);
+		pmdp = srmmu_pmd_offset(pgdp, first);
+		ptep = srmmu_pte_offset(pmdp, first);
+		pte_val(*ptep) &= ~SRMMU_CACHE;
+		first += PAGE_SIZE;
 	}
 }
 
@@ -1588,8 +1600,7 @@ void poke_viking(void)
 				     "=r" (mxcc_control) :
 				     "r" (MXCC_EREG), "i" (ASI_M_MXCC),
 				     "r" (MXCC_CREG), "g2", "g3");
-		mxcc_control |= MXCC_CTL_ECE;
-		mxcc_control &= ~(MXCC_CTL_PRE | MXCC_CTL_MCE);
+		mxcc_control |= (MXCC_CTL_ECE | MXCC_CTL_PRE | MXCC_CTL_MCE);
 		__asm__ __volatile__("sta %0, [%1] %2\n\t" : :
 				     "r" (mxcc_control), "r" (MXCC_CREG),
 				     "i" (ASI_M_MXCC));
@@ -1600,8 +1611,8 @@ void poke_viking(void)
 
 	/* prefetch is not safe, for now... */
 	mreg |= (VIKING_DCENABLE | VIKING_ICENABLE);
-	mreg |= (VIKING_SBENABLE);
-	mreg &= ~(VIKING_PSO | VIKING_ACENABLE);
+	mreg |= (VIKING_SBENABLE | VIKING_PSO);
+	mreg &= ~(VIKING_ACENABLE);
 	srmmu_set_mmureg(mreg);
 }
 

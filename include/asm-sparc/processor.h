@@ -1,4 +1,4 @@
-/* $Id: processor.h,v 1.40 1996-02-03 10:06:01 davem Exp $
+/* $Id: processor.h,v 1.41 1996-03-16 08:45:42 davem Exp $
  * include/asm-sparc/processor.h
  *
  * Copyright (C) 1994 David S. Miller (davem@caip.rutgers.edu)
@@ -127,9 +127,11 @@ extern inline void start_thread(struct pt_regs * regs, unsigned long pc, unsigne
 	regs->u_regs[UREG_FP] = (sp - REGWIN_SZ);
 }
 
+#ifdef __KERNEL__
 extern unsigned long (*alloc_kernel_stack)(struct task_struct *tsk);
 extern void (*free_kernel_stack)(unsigned long stack);
 extern struct task_struct *(*alloc_task_struct)(void);
 extern void (*free_task_struct)(struct task_struct *tsk);
+#endif
 
 #endif /* __ASM_SPARC_PROCESSOR_H */
