@@ -807,10 +807,9 @@ esp_irq_acquired:
 			esp->scsi_id_mask = (1 << esp->scsi_id);
 
 			/* Check for differential SCSI-bus */
-			esp->diff = prom_getintdefault(esp->prom_node,
-						       "differential",
-						       -1);
-			esp->diff = (esp->diff == -1) ? 0 : 1;
+			esp->diff = prom_getbool(esp->prom_node, "differential");
+			if(esp->diff)
+				printk("Differential ");
 
 			/* Check out the clock properties of the chip. */
 
