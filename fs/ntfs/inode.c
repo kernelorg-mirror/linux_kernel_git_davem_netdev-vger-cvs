@@ -394,7 +394,7 @@ static void ntfs_load_attributes(ntfs_inode* ino)
 		io.fn_put = ntfs_put;
 		io.fn_get = 0;
 		io.param = buf + delta;
-		io.size = len = sint_min(datasize, 1024 - delta);
+		io.size = len = int_min(datasize, 1024 - delta);
 		ntfs_debug(DEBUG_FILE2, "load_attributes %x: len = %i\n",
 						ino->i_number, len);
 		ntfs_debug(DEBUG_FILE2, "load_attributes %x: delta = %i\n",

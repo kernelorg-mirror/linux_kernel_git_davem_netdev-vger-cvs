@@ -1082,7 +1082,7 @@ static int proc_ioctl (struct dev_state *ps, void *arg)
 		if (retval == 0)
 			/* ifno might usefully be passed ... */
 			retval = ifp->driver->ioctl (ps->dev, ctrl.ioctl_code, buf);
-			/* size = sint_min(size, retval)? */
+			/* size = int_min(size, retval)? */
 	}
 
 	/* cleanup and return */

@@ -7,7 +7,7 @@
  *
  *	Based on linux/net/ipv4/ip_sockglue.c
  *
- *	$Id: ipv6_sockglue.c,v 1.37 2001-08-03 14:27:25 davem Exp $
+ *	$Id: ipv6_sockglue.c,v 1.38 2001-08-08 12:39:15 davem Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -535,7 +535,7 @@ int ipv6_getsockopt(struct sock *sk, int level, int optname, char *optval,
 		return -EINVAL;
 #endif
 	}
-	len = sint_min(sizeof(int), len);
+	len = uint_min(sizeof(int), len);
 	if(put_user(len, optlen))
 		return -EFAULT;
 	if(copy_to_user(optval,&val,len))

@@ -1309,7 +1309,7 @@ iucv_receive (u16 pathid, u32 msgid, u32 trgcls,
 			if (residual_buffer)
 				*residual_buffer = parm.ipbfadr1;
 		} else {
-			moved = sint_min(buflen, 8);
+			moved = uint_min(buflen, 8);
 
 			memcpy ((char *) buffer,
 				(char *) &parm.ipbfadr1, moved);
@@ -1402,7 +1402,7 @@ iucv_receive_array (u16 pathid,
 
 			while ((moved < 8) && (moved < buflen)) {
 				dyn_len =
-				    sint_min((buffer + i)->length, need_to_move);
+				    uint_min((buffer + i)->length, need_to_move);
 
 				memcpy ((char *)((ulong)((buffer + i)->address)),
 					((char *) &parm.ipbfadr1) + moved,

@@ -386,8 +386,8 @@ int lvm_snapshot_COW(kdev_t org_phys_dev,
 
 	blksize_org = lvm_get_blksize(org_phys_dev);
 	blksize_snap = lvm_get_blksize(snap_phys_dev);
-	max_blksize = sint_max(blksize_org, blksize_snap);
-	min_blksize = sint_min(blksize_org, blksize_snap);
+	max_blksize = int_max(blksize_org, blksize_snap);
+	min_blksize = int_min(blksize_org, blksize_snap);
 	max_sectors = KIO_MAX_SECTORS * (min_blksize>>9);
 
 	if (chunk_size % (max_blksize>>9))
@@ -395,7 +395,7 @@ int lvm_snapshot_COW(kdev_t org_phys_dev,
 
 	while (chunk_size)
 	{
-		nr_sectors = sint_min(chunk_size, max_sectors);
+		nr_sectors = int_min(chunk_size, max_sectors);
 		chunk_size -= nr_sectors;
 
 		iobuf->length = nr_sectors << 9;

@@ -508,7 +508,7 @@ static int rose_getsockopt(struct socket *sock, int level, int optname,
 			return -ENOPROTOOPT;
 	}
 
-	len = sint_min(len, sizeof(int));
+	len = uint_min(len, sizeof(int));
 
 	if (put_user(len, optlen))
 		return -EFAULT;

@@ -227,7 +227,7 @@ tbf_dequeue(struct Qdisc* sch)
 		}
 
 		if (!netif_queue_stopped(sch->dev)) {
-			long delay = PSCHED_US2JIFFIE(slong_max(-toks, -ptoks));
+			long delay = PSCHED_US2JIFFIE(long_max(-toks, -ptoks));
 
 			if (delay == 0)
 				delay = 1;

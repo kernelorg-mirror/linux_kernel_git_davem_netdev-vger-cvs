@@ -131,12 +131,12 @@ static inline unsigned int uint_max(unsigned int x, unsigned int y)
 	return (x > y) ? x : y;
 }
 
-static inline int sint_min(int x, int y)
+static inline int int_min(int x, int y)
 {
 	return (x < y) ? x : y;
 }
 
-static inline int sint_max(int x, int y)
+static inline int int_max(int x, int y)
 {
 	return (x > y) ? x : y;
 }
@@ -151,12 +151,12 @@ static inline unsigned long ulong_max(unsigned long x, unsigned long y)
 	return (x > y) ? x : y;
 }
 
-static inline long slong_min(long x, long y)
+static inline long long_min(long x, long y)
 {
 	return (x < y) ? x : y;
 }
 
-static inline long slong_max(long x, long y)
+static inline long long_max(long x, long y)
 {
 	return (x > y) ? x : y;
 }

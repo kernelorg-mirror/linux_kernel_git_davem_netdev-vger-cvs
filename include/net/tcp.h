@@ -1490,7 +1490,7 @@ static inline void tcp_select_initial_window(int space, __u32 mss,
 	/* If no clamp set the clamp to the max possible scaled window */
 	if (*window_clamp == 0)
 		(*window_clamp) = (65535 << 14);
-	space = sint_min(*window_clamp, space);
+	space = u32_min(*window_clamp, space);
 
 	/* Quantize space offering to a multiple of mss if possible. */
 	if (space > mss)
@@ -1502,7 +1502,7 @@ static inline void tcp_select_initial_window(int space, __u32 mss,
 	 * our initial window offering to 32k. There should also
 	 * be a sysctl option to stop being nice.
 	 */
-	(*rcv_wnd) = sint_min(space, MAX_TCP_WINDOW);
+	(*rcv_wnd) = int_min(space, MAX_TCP_WINDOW);
 	(*rcv_wscale) = 0;
 	if (wscale_ok) {
 		/* See RFC1323 for an explanation of the limit to 14 */
@@ -1511,7 +1511,7 @@ static inline void tcp_select_initial_window(int space, __u32 mss,
 			(*rcv_wscale)++;
 		}
 		if (*rcv_wscale && sysctl_tcp_app_win && space>=mss &&
-		    space - sint_max((space>>sysctl_tcp_app_win), mss>>*rcv_wscale) < 65536/2)
+		    space - uint_max((space>>sysctl_tcp_app_win), mss>>*rcv_wscale) < 65536/2)
 			(*rcv_wscale)--;
 	}
 
@@ -1695,8 +1695,8 @@ static inline void tcp_enter_memory_pressure(void)
 static inline void tcp_moderate_sndbuf(struct sock *sk)
 {
 	if (!(sk->userlocks&SOCK_SNDBUF_LOCK)) {
-		sk->sndbuf = sint_min(sk->sndbuf, sk->wmem_queued/2);
-		sk->sndbuf = sint_max(sk->sndbuf, SOCK_MIN_SNDBUF);
+		sk->sndbuf = int_min(sk->sndbuf, sk->wmem_queued/2);
+		sk->sndbuf = int_max(sk->sndbuf, SOCK_MIN_SNDBUF);
 	}
 }
 

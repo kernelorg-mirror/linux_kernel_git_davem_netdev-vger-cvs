@@ -152,7 +152,7 @@ ncp_file_read(struct file *file, char *buf, size_t count, loff_t *ppos)
 	/* First read in as much as possible for each bufsize. */
 	while (already_read < count) {
 		int read_this_time;
-		size_t to_read = sint_min(bufsize - (pos % bufsize),
+		size_t to_read = uint_min(bufsize - (pos % bufsize),
 					  count - already_read);
 
 		error = ncp_read_bounce(NCP_SERVER(inode),
@@ -233,7 +233,7 @@ ncp_file_write(struct file *file, const char *buf, size_t count, loff_t *ppos)
 	}
 	while (already_written < count) {
 		int written_this_time;
-		size_t to_write = sint_min(bufsize - (pos % bufsize),
+		size_t to_write = uint_min(bufsize - (pos % bufsize),
 					   count - already_written);
 
 		if (copy_from_user(bouncebuffer, buf, to_write)) {

@@ -105,8 +105,8 @@ int DataSending(const int CPUNR)
 		
 		Space = sock_wspace(CurrentRequest->sock->sk);
 		
-		ReadSize = sint_min(4*4096,CurrentRequest->FileLength - CurrentRequest->BytesSent);
-		ReadSize = sint_min(ReadSize , Space );
+		ReadSize = int_min(4 * 4096, CurrentRequest->FileLength - CurrentRequest->BytesSent);
+		ReadSize = int_min(ReadSize, Space);
 
 		if (ReadSize>0)
 		{			

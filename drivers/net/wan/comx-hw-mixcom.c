@@ -696,7 +696,7 @@ static int mixcom_read_proc(char *page, char **start, off_t off, int count,
 	}
 	*start = page + off;
 	if (count >= len - off) *eof = 1;
-	return sint_min(count, len - off);
+	return int_min(count, len - off);
 }
 
 

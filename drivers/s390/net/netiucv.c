@@ -827,7 +827,7 @@ register_iucv_dev (int devnumber, char *userid)
 	net_device *dev;
 
 	memset (iucv_userid[devnumber], ' ', 8);
-	memcpy (iucv_userid[devnumber], userid, sint_min(strlen (userid), 8));
+	memcpy (iucv_userid[devnumber], userid, uint_min(strlen (userid), 8));
 	dev = &iucv_netdev[devnumber];
 	sprintf (dev->name, "iucv%i", devnumber);
 
