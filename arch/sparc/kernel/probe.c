@@ -203,9 +203,10 @@ probe_cpu(void)
 void
 probe_vac(void)
 {
+
+
   register unsigned int x,y;
 
-#ifndef CONFIG_SRMMU
   vac_size = find_vac_size();
   vac_linesize = find_vac_linesize();
   vac_do_hw_vac_flushes = find_vac_hwflushes();
@@ -234,7 +235,6 @@ probe_vac(void)
 
   x=enable_vac();
   printk("ENABLED\n");
-#endif
 
   return;
 }
@@ -263,39 +263,77 @@ probe_clock(int fchild)
 
   printk("Probing timer chip... ");
 
-  type = 0;
-  for(node = fchild ; ; )
-    {
-      node_str = prom_getstr(node, "model");
-      if(strcmp(node_str, "mk48t02") == 0)
-	{
-	  type = 2;
-	  break;
-	}
+  if(sparc_cpu_model == sun4c) {
+	  type = 0;
+	  for(node = fchild ; ; ) {
+		  node_str = prom_getstr(node, "model");
+		  if(strcmp(node_str, "mk48t02") == 0) {
+			  type = 2;
+			  break;
+		  }
 
-      if(strcmp(node_str, "mk48t08") == 0)
-	{
-	  type = 8;
-	  break;
-	}
+		  if(strcmp(node_str, "mk48t08") == 0) {
+			  type = 8;
+			  break;
+		  }
 
-      node = prom_nextnode(node);
-      if(node == fchild)
-	{
-	  printk("Aieee, could not find timer chip type\n");
-	  return;
-	}
-    }
+		  node = prom_nextnode(node);
+		  if(node == fchild || node == 0) {
+			  printk("Aieee, could not find timer chip type\n");
+			  return;
+		  }
+	  }
 
-  printk("Mostek %s\n", node_str);
-#ifndef CONFIG_SRMMU  /* not yet */
-  sparc_alloc_io (TIMER_PHYSADDR, TIMER_VADDR,
-		  sizeof (*TIMER_STRUCT), "timer");
-#endif /* (CONFIG_SRMMU) */
+	  printk("Mostek %s\n", node_str);
+	  sparc_alloc_io (TIMER_PHYSADDR, TIMER_VADDR,
+			  sizeof (*TIMER_STRUCT), "timer");
 
-  /* Have both the level 10 and level 14 clocks tick at 100HZ */
-/*  TIMER_STRUCT->timer_limit14 = ((((1000000/HZ) + 1) << 10) | 0x80000000); */
-  TIMER_STRUCT->timer_limit10 = ((((1000000/HZ) + 1) << 10) & 0x7ffffc00);
+	  /* Have both the level 10 and level 14 clocks tick at 100HZ */
+	  TIMER_STRUCT->timer_limit10 = ((((1000000/HZ) + 1) << 10) & 0x7ffffc00);
+  } else {
+	  /* Aurora has two counters at levels 0x0F and 0x0E. Which is which?   */
+	  /* Galaxy and Campus-2 follows the same scheme, probably all sun4m's  */
+	  /* are the same here. --P3                                            */
+	  unsigned base0, base1, leng0, leng1;
+	  struct linux_prom_addr bufa[2];
+	  struct linux_prom_ranges bufr[1];
+	  int obio_node, cnt_node;
+
+	  if((obio_node = find_node (first_descent, "obio")) == 0 ||
+	     (node = prom_nextchild (obio_node)) == 0 ||
+	     (cnt_node = find_node (node, "counter")) == 0) {
+		  printk ("Cannot find /obio/counter node\n");
+		  prom_halt ();
+	  }
+	  if(prom_proplen(obio_node, "ranges") != sizeof(bufr)) {
+		  printk ("Cannot read obio address range\n");
+		  prom_halt ();
+	  }
+	  prom_getprop(obio_node, "ranges", bufr, sizeof(bufr));
+
+	  if(prom_proplen(cnt_node, "reg") != sizeof(bufa)) {
+		  printk ("Cannot read counter addresses\n");
+		  prom_halt ();
+	  }
+	  prom_getprop(cnt_node, "reg", bufa, sizeof(bufa));
+
+	  /* I ignore space here. This is valid for Aurora but will fail   */
+	  /* on Campus-2 and other true MBus systems with 36 bit address.  */
+	  /* Probably sparc_alloc_io() needs other interface?  --P3        */
+	  base0 = bufr[0].ot_parent_base | bufa[0].oa_base;
+	  leng0 = bufa[0].oa_size;
+	  base1 = bufr[0].ot_parent_base | bufa[1].oa_base;
+	  leng1 = bufa[1].oa_size;
+
+	  printk("Mapping counters at 0x%x and 0x%x\n", base0, base1);
+
+	  sparc_alloc_io (base0, TIMER_VADDR, leng0, "timer0");
+	  /* Cannot map them both in one page, they are too sparse. */
+	  /* sparc_alloc_io (base1, TIMER_VADDR+0x1000, leng1, "timer1"); */
+
+	  /* Now we cannot use TIMER_STRUCT, it is sun4c-dependent still.  */
+	  /* Enable timer later.                                           */
+  }
 
   return;
 }
@@ -361,7 +399,7 @@ probe_devices(unsigned long mem_start)
  */
 
   probe_cpu();
-  probe_vac();
+  if(sparc_cpu_model == sun4c) probe_vac();
   probe_mmu();
   phys_bytes_of_ram = probe_memory();
 
@@ -380,16 +418,9 @@ probe_devices(unsigned long mem_start)
     char *name = prom_getstr (nd, "name");
     unsigned int obio_addr;
 
-#if 0
-    printk("Node: 0x%x Name: %s ", nd, name);
-    obio_addr = prom_getint_default(nd, "address", 0xdeadbeef);
-    if(obio_addr != 0xdeadbeef)
-      printk("Address: 0x%x", obio_addr);
-#endif	     
     if (strcmp(name, "eeprom") == 0) {
       eeprom_node=nd;
     }
-/*    printk("\n"); */
   };
 
   printk("\nProbing SBUS:\n");
