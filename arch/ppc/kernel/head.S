@@ -1,7 +1,7 @@
 /*
  *  arch/ppc/kernel/head.S
  *
- *  $Id: head.S,v 1.101 1998/08/26 00:14:04 paulus Exp $
+ *  $Id: head.S,v 1.102 1998/08/30 18:36:17 cort Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -1583,11 +1583,6 @@ start_here:
 	bne	3f			/* don't invalidate the D-cache */
 	ori	r8,r8,HID0_DCI		/* unless it wasn't enabled */
 3:
-	/* turn on dpm for 603 */
-	cmpi	0,r9,3
-	bne	10f
-	oris	r11,r11,HID0_DPM@h
-10:
 	sync
 	mtspr	HID0,r8			/* enable and invalidate caches */
 	sync
@@ -1681,7 +1676,6 @@ start_here:
 	addi	r3,r3,1		/* increment VSID */
 	addis	r4,r4,0x1000	/* address of next segment */
 	bdnz	3b
-	
 /* Load the BAT registers with the values set up by MMU_init.
    MMU_init takes care of whether we're on a 601 or not. */
 	mfpvr	r3
@@ -2359,7 +2353,7 @@ secondary_entry:
 	
 	SYNC			/* Force all PTE updates to finish */
 	tlbia			/* Clear all TLB entries */
-	mtspr	SDR1,r6
+	/*mtspr	SDR1,r6*/
 	li	r0,16		/* load up segment register values */
 	mtctr	r0		/* for context 0 */
 	lis	r3,0x2000	/* Ku = 1, VSID = 0 */
@@ -2368,6 +2362,15 @@ secondary_entry:
 	addi	r3,r3,1		/* increment VSID */
 	addis	r4,r4,0x1000	/* address of next segment */
 	bdnz	3b
+#if 1	
+	lis	r4,2f@h
+	ori	r4,r4,2f@l
+	li	r3,MSR_KERNEL
+	mtspr	SRR0,r4
+	mtspr	SRR1,r3
+	rfi
+2:	bl	MMU_init	
+#endif	
 	
 /* Load the BAT registers with the values set up by MMU_init.
    MMU_init takes care of whether we're on a 601 or not. */
