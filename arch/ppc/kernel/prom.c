@@ -1,5 +1,5 @@
 /*
- * $Id: prom.c,v 1.54 1999/05/10 04:43:46 cort Exp $
+ * $Id: prom.c,v 1.55 1999/05/19 23:15:18 cort Exp $
  *
  * Procedures for interfacing to the Open Firmware PROM on
  * Power Macintosh computers.
@@ -412,6 +412,9 @@ prom_init(int r3, int r4, prom_entry pp)
 	mem = copy_device_tree(mem, mem + (1<<20));
 	prom_print(RELOC("done\n"));
 
+
+	RELOC(klimit) = (char *) (mem - offset);
+	
 	prom_rtas = call_prom(RELOC("finddevice"), 1, 1, RELOC("/rtas"));
 	if (prom_rtas != (void *) -1) {
 		RELOC(rtas_size) = 0;
@@ -428,7 +431,12 @@ prom_init(int r3, int r4, prom_entry pp)
 			 * in head.S.  So, we just pick a spot in memory.
 			 * -- Cort
 			 */
-			RELOC(rtas_data) = (4<<20) + KERNELBASE;
+#if 0
+			mem = (mem + 4095) & -4096;
+			RELOC(rtas_data) = mem + KERNELBASE;
+			mem += RELOC(rtas_size);
+#endif
+			RELOC(rtas_data) = (6<<20) + KERNELBASE;
 		}
 		prom_rtas = call_prom(RELOC("open"), 1, 1, RELOC("/rtas"));
 		{
@@ -453,7 +461,6 @@ prom_init(int r3, int r4, prom_entry pp)
 		else
 			prom_print(RELOC(" done\n"));
 	}
-	RELOC(klimit) = (char *) (mem - offset);
 
 #ifdef CONFIG_SMP
 	/*
