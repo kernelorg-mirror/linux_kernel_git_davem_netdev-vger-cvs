@@ -72,7 +72,7 @@ extern void uidcache_init(void);
 extern unsigned long pci_init(unsigned long, unsigned long);
 extern long mca_init(long, long);
 extern long sbus_init(long, long);
-extern long pmac_find_devices(unsigned long, unsigned long);
+extern long powermac_init(unsigned long, unsigned long);
 extern void sysctl_init(void);
 extern void filescache_init(void);
 
@@ -886,7 +886,7 @@ __initfunc(asmlinkage void start_kernel(void))
 	memory_start = sbus_init(memory_start,memory_end);
 #endif
 #ifdef CONFIG_PMAC
-	memory_start = pmac_find_devices(memory_start, memory_end);
+	memory_start = powermac_init(memory_start, memory_end);
 #endif
 	memory_start = console_init(memory_start,memory_end);
 #ifdef CONFIG_PCI
