@@ -10,9 +10,6 @@
 #include <linux/locks.h>
 #include <linux/fcntl.h>
 #include <linux/mm.h>
-#ifdef CONFIG_IO_REQUEST
-#include <linux/io_req.h>
-#endif
 
 #include <asm/uaccess.h>
 #include <asm/system.h>
@@ -37,9 +34,6 @@ ssize_t block_write(struct file * filp, const char * buf,
 	kdev_t dev;
 	struct buffer_head * bh, *bufferlist[NBUF];
 	register char * p;
-#ifdef CONFIG_IO_REQUEST
-	struct io_device * iodev;
-#endif
 
 	write_error = buffercount = 0;
 	dev = inode->i_rdev;
@@ -59,13 +53,6 @@ ssize_t block_write(struct file * filp, const char * buf,
 	block = *ppos >> blocksize_bits;
 	offset = *ppos & (blocksize-1);
 
-#ifdef CONFIG_IO_REQUEST
-	/* Non-permanent hack for io_request support [T.S.-T.]. The above needs a cleanup anyway. */
-	iodev = lookup_io_device(dev);
-	if(iodev)
-		size = iodev->hd->max_size >> blocksize_bits;
-	else
-#endif
 	if (blk_size[MAJOR(dev)])
 		size = ((loff_t) blk_size[MAJOR(dev)][MINOR(dev)] << BLOCK_SIZE_BITS) >> blocksize_bits;
 	else
@@ -175,9 +162,6 @@ ssize_t block_read(struct file * filp, char * buf, size_t count, loff_t *ppos)
 	loff_t size;
 	kdev_t dev;
 	ssize_t read;
-#ifdef CONFIG_IO_REQUEST
-	struct io_device * iodev;
-#endif
 
 	dev = inode->i_rdev;
 	blocksize = BLOCK_SIZE;
@@ -191,12 +175,6 @@ ssize_t block_read(struct file * filp, char * buf, size_t count, loff_t *ppos)
 	}
 
 	offset = *ppos;
-#ifdef CONFIG_IO_REQUEST
-	iodev = lookup_io_device(dev);
-	if(iodev)
-		size = iodev->hd->max_size;
-	else
-#endif
 	if (blk_size[MAJOR(dev)])
 		size = (loff_t) blk_size[MAJOR(dev)][MINOR(dev)] << BLOCK_SIZE_BITS;
 	else

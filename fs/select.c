@@ -185,8 +185,7 @@ int do_select(int n, fd_set_buffer *fds, unsigned long timeout)
 			}
 		}
 		wait = NULL;
-		if (retval || !current->timeout
-		    || (current->signal & ~current->blocked))
+		if (retval || !current->timeout || signal_pending(current))
 			break;
 		schedule();
 	}
@@ -270,7 +269,7 @@ sys_select(int n, fd_set *inp, fd_set *outp, fd_set *exp, struct timeval *tvp)
 		goto out;
 	if (!ret) {
 		ret = -ERESTARTNOHAND;
-		if (current->signal & ~current->blocked)
+		if (signal_pending(current))
 			goto out;
 		ret = 0;
 	}

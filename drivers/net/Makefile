@@ -727,13 +727,33 @@ else
   endif
 endif
 
-ifeq ($(CONFIG_BAYCOM),y)
-L_OBJS += baycom.o
+ifeq ($(CONFIG_BAYCOM_SER_FDX),y)
+L_OBJS += baycom_ser_fdx.o
 CONFIG_HDLCDRV_BUILTIN = y
 else
-  ifeq ($(CONFIG_BAYCOM),m)
+  ifeq ($(CONFIG_BAYCOM_SER_FDX),m)
   CONFIG_HDLCDRV_MODULE = y
-  M_OBJS += baycom.o
+  M_OBJS += baycom_ser_fdx.o
+  endif
+endif
+
+ifeq ($(CONFIG_BAYCOM_SER_HDX),y)
+L_OBJS += baycom_ser_hdx.o
+CONFIG_HDLCDRV_BUILTIN = y
+else
+  ifeq ($(CONFIG_BAYCOM_SER_HDX),m)
+  CONFIG_HDLCDRV_MODULE = y
+  M_OBJS += baycom_ser_hdx.o
+  endif
+endif
+
+ifeq ($(CONFIG_BAYCOM_PAR),y)
+L_OBJS += baycom_par.o
+CONFIG_HDLCDRV_BUILTIN = y
+else
+  ifeq ($(CONFIG_BAYCOM_PAR),m)
+  CONFIG_HDLCDRV_MODULE = y
+  M_OBJS += baycom_par.o
   endif
 endif
 

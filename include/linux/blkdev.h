@@ -62,10 +62,6 @@ extern int md_map (int minor, kdev_t *rdev, unsigned long *rsector, unsigned lon
 extern int md_make_request (int minor, int rw, struct buffer_head * bh);
 extern int md_error (kdev_t mddev, kdev_t rdev);
 
-/* new block handling calls */
-extern int end_that_request_first( struct request *req, int uptodate, char *name );
-extern void end_that_request_last( struct request *req );
-
 extern int * blk_size[MAX_BLKDEV];
 
 extern int * blksize_size[MAX_BLKDEV];

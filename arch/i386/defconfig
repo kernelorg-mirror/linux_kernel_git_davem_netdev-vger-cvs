@@ -65,7 +65,8 @@ CONFIG_BLK_DEV_IDECD=y
 # CONFIG_BLK_DEV_IDESCSI is not set
 # CONFIG_BLK_DEV_CMD640 is not set
 # CONFIG_BLK_DEV_RZ1000 is not set
-CONFIG_BLK_DEV_TRITON=y
+CONFIG_BLK_DEV_IDEDMA=y
+# CONFIG_BLK_DEV_OPTI621 is not set
 # CONFIG_IDE_CHIPSETS is not set
 
 #
@@ -78,11 +79,6 @@ CONFIG_BLK_DEV_TRITON=y
 # CONFIG_BLK_DEV_XD is not set
 # CONFIG_BLK_DEV_EZ is not set
 # CONFIG_BLK_DEV_HD is not set
-
-#
-# NEW devices (io_request, all ALPHA and dangerous)
-#
-# CONFIG_IO_REQUEST is not set
 
 #
 # Networking options
@@ -131,7 +127,6 @@ CONFIG_SKB_LARGE=y
 #
 CONFIG_IPX=y
 # CONFIG_IPX_INTERN is not set
-# CONFIG_IPX_PPROP_ROUTING is not set
 CONFIG_ATALK=y
 # CONFIG_AX25 is not set
 # CONFIG_X25 is not set
@@ -197,6 +192,7 @@ CONFIG_VORTEX=y
 # CD-ROM drivers (not for SCSI or IDE/ATAPI drives)
 #
 # CONFIG_CD_NO_IDESCSI is not set
+CONFIG_CDROM=y
 
 #
 # Filesystems
@@ -215,6 +211,7 @@ CONFIG_NFS_FS=y
 # CONFIG_NFSD is not set
 CONFIG_SUNRPC=y
 CONFIG_LOCKD=y
+# CONFIG_CODA_FS is not set
 # CONFIG_SMB_FS is not set
 # CONFIG_NCP_FS is not set
 # CONFIG_HPFS_FS is not set
@@ -273,7 +270,6 @@ CONFIG_PSMOUSE=y
 # CONFIG_82C710_MOUSE is not set
 # CONFIG_PC110_PAD is not set
 # CONFIG_QIC02_TAPE is not set
-# CONFIG_FTAPE is not set
 # CONFIG_APM is not set
 # CONFIG_WATCHDOG is not set
 CONFIG_RTC=y
@@ -282,6 +278,11 @@ CONFIG_RTC=y
 # CONFIG_NVRAM is not set
 # CONFIG_JOYSTICK is not set
 # CONFIG_MISC_RADIO is not set
+
+#
+# Ftape, the floppy tape device driver
+#
+# CONFIG_FTAPE is not set
 
 #
 # Sound

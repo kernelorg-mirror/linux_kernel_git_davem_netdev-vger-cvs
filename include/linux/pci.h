@@ -404,7 +404,7 @@
 #define PCI_DEVICE_ID_MOTOROLA_RAVEN	0x4801
 
 #define PCI_VENDOR_ID_PROMISE		0x105a
-#define PCI_DEVICE_ID_PROMISE_IDE_UDMA	0x4d33
+#define PCI_DEVICE_ID_PROMISE_20246	0x4d33
 #define PCI_DEVICE_ID_PROMISE_5300	0x5300
 
 #define PCI_VENDOR_ID_N9		0x105d
@@ -894,7 +894,5 @@ extern const char *pci_strdev (unsigned int vendor, unsigned int device);
 extern int get_pci_list (char *buf);
 
 extern void pci_quirks_init (void);
-
 #endif /* __KERNEL__ */
-
-#endif /* PCI_H */
+#endif /* LINUX_PCI_H */

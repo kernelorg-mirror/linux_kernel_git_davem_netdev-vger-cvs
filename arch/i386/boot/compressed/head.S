@@ -56,7 +56,7 @@ startup_32:
 	movl %eax,%esp
 	pushl 0				# Clear NT
 	popfl
-	ljmp $(__KERNEL_CS), $0x100000  # Into C and sanity
+	ljmp $(__KERNEL_CS), $0x100000    # Into C and sanity
 
 2:
 #endif

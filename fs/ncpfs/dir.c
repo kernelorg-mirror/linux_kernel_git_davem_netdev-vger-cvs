@@ -281,6 +281,7 @@ ncp_lookup_validate(struct dentry * dentry)
 	int len = dentry->d_name.len;      
 	struct ncpfs_inode_info finfo;
 	__u8 __name[dentry->d_name.len + 1];
+
         if (!dentry->d_inode) {
                 DPRINTK(KERN_DEBUG "ncp_lookup_validate: called with dentry->d_inode already NULL.\n");
                 return 0;

@@ -9,6 +9,7 @@
 
 #include <asm/vm86.h>
 #include <asm/math_emu.h>
+#include <asm/segment.h>
 
 /*
  *  CPU type and hardware bug flags. Kept separately for each CPU.
@@ -215,11 +216,5 @@ extern inline unsigned long thread_saved_pc(struct thread_struct *t)
 
 #define init_task	(init_task_union.task)
 #define init_stack	(init_task_union.stack)
-
-struct f00fbug_idt_struct {
-	short limit __attribute__((packed));
-	void * addr __attribute__((packed));
-	short __pad __attribute__((packed));
-};
 
 #endif /* __ASM_I386_PROCESSOR_H */
