@@ -102,6 +102,9 @@
  * NOTE: The size of this structures may not be changed, because
  *       libskfddi.a depends on it. But the dummy fields can be
  *       used freely.
+ *
+ * We use the dummy fields under Linux to keep track of the
+ * DMA address of the packet data, for later pci_unmap_single. -DaveM
  */
 
 struct s_txd_os {	// os-specific part of transmit descriptor
@@ -115,4 +118,10 @@ struct s_rxd_os {	// os-specific part of receive descriptor
 } ;
 
 
+/*
+ * So we do not need to make any modifications to the generic driver
+ * parts, we take advantage of the AIX byte swapping macro interface.
+ */
 
+#define AIX_REVERSE(x)		((u32)le32_to_cpu((u32)(x)))
+#define MDR_REVERSE(x)		((u32)le32_to_cpu((u32)(x)))
