@@ -1,5 +1,5 @@
 /*
- * $Id: smp.c,v 1.45 1999/02/07 02:45:53 paulus Exp $
+ * $Id: smp.c,v 1.46 1999/03/12 03:06:16 cort Exp $
  *
  * Smp support for ppc.
  *
@@ -272,7 +272,6 @@ void __init smp_boot_cpus(void)
 		printk("SMP not supported on this machine.\n");
 		return;
 	}
-return;
 	
 	switch ( _machine )
 	{
