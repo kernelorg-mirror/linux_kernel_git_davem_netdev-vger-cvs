@@ -1,4 +1,4 @@
-# $Id: config.in,v 1.97 2000-02-21 15:50:05 davem Exp $
+# $Id: config.in,v 1.98 2000-02-27 08:16:28 davem Exp $
 # For a description of the syntax of this configuration file,
 # see the Configure script.
 #
@@ -112,6 +112,7 @@ if [ "$CONFIG_PCI" = "y" ]; then
       define_bool CONFIG_IDEDMA_NEW_DRIVE_LISTINGS y
       define_bool CONFIG_BLK_DEV_NS87415 y
       define_bool CONFIG_BLK_DEV_CMD64X y
+      define_bool CONFIG_BLK_DEV_IDE_MODES y
    fi
 fi
 
