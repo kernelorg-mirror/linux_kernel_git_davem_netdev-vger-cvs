@@ -40,8 +40,10 @@ struct dst_entry
 	unsigned		window;
 	unsigned		pmtu;
 	unsigned		rtt;
+	unsigned long		rate_last;	/* rate limiting for ICMP */
+	unsigned long		rate_tokens;
+
 	int			error;
-	unsigned long		rate_next;	/* rate limiting for ICMP */
 
 	struct neighbour	*neighbour;
 	struct hh_cache		*hh;
@@ -50,7 +52,7 @@ struct dst_entry
 	int			(*output)(struct sk_buff*);
 
 	struct  dst_ops	        *ops;
-	
+		
 	char			info[0];
 };
 
