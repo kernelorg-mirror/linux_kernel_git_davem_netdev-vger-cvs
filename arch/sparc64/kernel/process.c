@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.70 1998-08-04 20:49:15 davem Exp $
+/*  $Id: process.c,v 1.71 1998-08-18 15:02:19 davem Exp $
  *  arch/sparc64/kernel/process.c
  *
  *  Copyright (C) 1995, 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -72,11 +72,7 @@ asmlinkage int cpu_idle(void)
 	current->priority = 0;
 	while(1) {
 		check_pgt_cache();
-		if(tq_scheduler) {
-			lock_kernel();
-			run_task_queue(&tq_scheduler);
-			unlock_kernel();
-		}
+		run_task_queue(&tq_scheduler);
 		barrier();
 		current->counter = 0;
 		if(current->need_resched)
