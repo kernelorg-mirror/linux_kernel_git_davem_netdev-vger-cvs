@@ -81,6 +81,8 @@ extern atomic_t __ppc_bh_counter;
 
 #define end_bh_atomic()		atomic_dec(&__ppc_bh_counter)
 
+#define synchronize_bh()	do { } while (0) /* XXX implement SMP version --Cort */
+
 #include <asm/spinlock.h>
 
 extern spinlock_t global_bh_lock;

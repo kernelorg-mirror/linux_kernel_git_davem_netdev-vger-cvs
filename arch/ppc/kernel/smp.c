@@ -1,5 +1,5 @@
 /*
- * $Id: smp.c,v 1.26 1998/07/28 01:42:50 cort Exp $
+ * $Id: smp.c,v 1.27 1998/07/28 07:37:47 cort Exp $
  *
  * Smp support for ppc.
  *
@@ -43,8 +43,8 @@ static unsigned char boot_cpu_id = 0;
 struct cpuinfo_PPC cpu_data[NR_CPUS];
 struct klock_info_struct klock_info = { KLOCK_CLEAR, 0 };
 volatile unsigned char active_kernel_processor = NO_PROC_ID;	/* Processor holding kernel spinlock		*/
-
 volatile unsigned long ipi_count;
+spinlock_t kernel_flag = SPIN_LOCK_UNLOCKED;
 
 unsigned int prof_multiplier[NR_CPUS];
 unsigned int prof_counter[NR_CPUS];
