@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.114 1996-10-03 18:32:25 davem Exp $
+/* $Id: entry.S,v 1.115 1996-10-19 14:18:47 ecd Exp $
  * arch/sparc/kernel/entry.S:  Sparc trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -1237,6 +1237,7 @@ flush_patch_three:
 	rd	%wim, %g5
 	be,a	1f
 	 mov	%fp, %o1			! yes, use callers usp
+	andn	%o1, 7, %o1			! no, align to 8 bytes
 1:
 	std	%g4, [%curptr + THREAD_FORK_KPSR]
 	add	%sp, REGWIN_SZ, %o2		! arg2:	pt_regs ptr
