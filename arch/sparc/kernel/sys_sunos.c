@@ -1,4 +1,4 @@
-/* $Id: sys_sunos.c,v 1.21 1995-11-27 04:16:54 davem Exp $
+/* $Id: sys_sunos.c,v 1.22 1995-11-27 04:21:25 davem Exp $
  * sys_sunos.c: SunOS specific syscall compatability support.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -725,7 +725,6 @@ asmlinkage int sunos_nfs_mount(char *dir_name, int linux_flags, void *data)
 	struct nfs_mount_data linux_nfs_mount;
 	struct sunos_nfs_mount_args *sunos_mount = data;
 	dev_t dev;
-	struct pt_regs *regs;
 
 	error = verify_area(VERIFY_READ, data, sizeof (struct sunos_nfs_mount_args));
 	if (error)
@@ -775,14 +774,6 @@ asmlinkage int sunos_nfs_mount(char *dir_name, int linux_flags, void *data)
 	if (ret)
 	    put_unnamed_dev(dev);
 
-#if 0
-	/* Kill the process: the nfs directory is already mounted */
-	regs = (struct pt_regs *) (((current->tss.ksp) & PAGE_MASK) +
-				   (PAGE_SIZE - TRACEREG_SZ));
-	current->tss.sig_address = regs->pc;
-	current->tss.sig_desc = regs->u_regs[UREG_G1];
-	send_sig(SIGSYS, current, 1);
-#endif
 	return ret;
 }
 
