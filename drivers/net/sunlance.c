@@ -28,10 +28,12 @@
 	         (ecd@skynet.be)
 1.7:
 	6/26/96: Bug fix for multiple ledmas, miguel.
+1.8:
+        Stole multicast code from depca.c, fixed lance_tx. 
 */
 #undef DEBUG_DRIVER
 static char *version =
-	"sunlance.c:v1.7 19/Apr/96 Miguel de Icaza (miguel@nuclecu.unam.mx)\n";
+	"sunlance.c:v1.8 29/Jul/96 Miguel de Icaza (miguel@nuclecu.unam.mx)\n";
 
 static char *lancestr = "LANCE";
 static char *lancedma = "LANCE DMA";
@@ -466,10 +468,15 @@ static int lance_tx (struct device *dev)
 	/* csr0 is 2f3 */
 	ll->rdp = LE_C0_TINT | LE_C0_INEA;
 	/* csr0 is 73 */
-	j = lp->tx_old;
-	for (i = 0; i < TX_RING_SIZE; i++) {
-		td = &ib->btx_ring [j];
 
+	j = lp->tx_old;
+	for (i = j; i != lp->tx_new; i = j) {
+		td = &ib->btx_ring [i];
+
+		/* If we hit a packet not owned by us, stop */
+		if (td->tmd1_bits & LE_T1_OWN)
+			break;
+		
 		if (td->tmd1_bits & LE_T1_ERR) {
 			status = td->misc;
 	    
@@ -531,7 +538,7 @@ static int lance_tx (struct device *dev)
 	
 		j = (j + 1) & TX_RING_MOD_MASK;
 	}
-	lp->tx_old = (lp->tx_old + 1) & TX_RING_MOD_MASK;
+	lp->tx_old = j;
 	ll->rdp = LE_C0_TINT | LE_C0_INEA;
 	return 0;
 }
@@ -543,11 +550,7 @@ static void lance_interrupt (int irq, void *dev_id, struct pt_regs *regs)
 	volatile struct lance_regs *ll;
 	int csr0;
     
-#ifdef OLD_STYLE_IRQ
-	dev = (struct device *) (irq2dev_map [irq]);
-#else
 	dev = (struct device *) dev_id;
-#endif
 
 	lp = (struct lance_private *) dev->priv;
 	ll = lp->ll;
@@ -610,10 +613,6 @@ static int lance_open (struct device *dev)
 	ll->rap = LE_CSR0;
 	ll->rdp = LE_C0_STOP;
 
-#ifdef OLD_STYLE_IRQ
-	irq2dev_map [dev->irq] = dev;
-#endif
-
 	/* On the 4m, setup the ledma to provide the upper bits for buffers */
 	if (lp->ledma)
 		lp->ledma->regs->dma_test = ((unsigned int) lp->init_block) & 0xff000000;
@@ -649,9 +648,6 @@ static int lance_close (struct device *dev)
 	ll->rdp = LE_C0_STOP;
 
 	free_irq (dev->irq, NULL);
-#ifdef OLD_STYLE_IRQ
-	irq2dev_map [dev->irq] = NULL;
-#endif
     
 	return 0;
 }
@@ -836,21 +832,19 @@ static void lance_set_multicast (struct device *dev)
 	struct lance_private *lp = (struct lance_private *) dev->priv;
 	volatile struct lance_init_block *ib = lp->init_block;
 	volatile struct lance_regs *ll = lp->ll;
-	int shown, timeout;
+	char shown;
 
 	shown = 0;
 	while (dev->tbusy)
 		if (!shown++)
 			printk ("Waiting for tbusy to go down\n");
 	set_bit (0, (void *) &dev->tbusy);
+
 	shown = 0;
-	timeout = 50000;
-	while (lp->tx_old != lp->tx_new && timeout > 0) {
-	        udelay (100);
-		if (!shown++)
-			printk ("Waiting for tx buffers to empty\n");
-		timeout -= 20;
-	}
+	while (lp->tx_old != lp->tx_new)
+		if (!shown)
+			printk ("Waiting for buffer to empty\n");
+
 	ll->rap = LE_CSR0;
 	ll->rdp = LE_C0_STOP;
 	lance_init_ring (dev);
