@@ -693,6 +693,35 @@ sparc_fault:
 	add	%sp, STACKFRAME_SZ, %o0
 	RESTORE_ALL
 
+	/* SunOS uses syscall zero as the 'indirect syscall' it looks
+	 * like indir_syscall(scall_num, arg0, arg1, arg2...);  etc.
+	 * This is complete brain damage.
+	 */
+	.globl	C_LABEL(sunos_indir)
+C_LABEL(sunos_indir):
+	ld	[%sp + STACKFRAME_SZ + PT_I0], %g1
+	cmp	%g1, NR_SYSCALLS
+	bleu,a	1f
+	sll	%g1, 0x2, %g1
+
+	b	2f
+	set	C_LABEL(sunos_nosys), %l6
+
+1:
+	set	C_LABEL(sunos_sys_table), %l7
+	ld	[%l7 + %g1], %l6
+
+2:	
+	ld	[%sp + STACKFRAME_SZ + PT_I1], %o0
+	ld	[%sp + STACKFRAME_SZ + PT_I2], %o1
+	ld	[%sp + STACKFRAME_SZ + PT_I3], %o2
+	ld	[%sp + STACKFRAME_SZ + PT_I4], %o3
+	call	%l6
+	ld	[%sp + STACKFRAME_SZ + PT_I5], %o4
+
+	b	scall_store_args		/* so stupid... */
+	nop
+
 	.align	4
 	.globl	C_LABEL(sys_execve)
 C_LABEL(sys_execve):
