@@ -292,6 +292,7 @@ void dev_deactivate(struct device *dev)
 	if (dev->active_idx >= 0) {
 		dev_activemap &= ~dev->active_bit;
 		dev_activemask &= ~dev->active_bit;
+		dev->active_bit = 0;
 		dev_active[dev->active_idx] = NULL;
 		dev->active_idx = -1;
 	}
