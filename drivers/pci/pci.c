@@ -1,5 +1,5 @@
 /*
- *	$Id: pci.c,v 1.74 1998/04/15 09:22:48 davem Exp $
+ *	$Id: pci.c,v 1.75 1998/04/15 14:35:16 mj Exp $
  *
  *	PCI Bus Services
  *
@@ -63,7 +63,7 @@ pci_find_class(unsigned int class, struct pci_dev *from)
 
 
 void
-pci_setup_master(struct pci_dev *dev)
+pci_set_master(struct pci_dev *dev)
 {
 	unsigned short cmd;
 	unsigned char lat;
