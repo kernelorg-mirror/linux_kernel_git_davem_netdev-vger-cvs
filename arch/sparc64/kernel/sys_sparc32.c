@@ -1,4 +1,4 @@
-/* $Id: sys_sparc32.c,v 1.6 1997-04-16 14:52:29 jj Exp $
+/* $Id: sys_sparc32.c,v 1.7 1997-04-17 20:35:35 jj Exp $
  * sys_sparc32.c: Conversion between 32bit and 64bit native syscalls.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -24,6 +24,9 @@
 #include <linux/shm.h>
 #include <linux/malloc.h>
 #include <linux/uio.h>
+#include <linux/nfs_fs.h>
+#include <linux/smb_fs.h>
+#include <linux/ncp_fs.h>
 
 #include <asm/types.h>
 #include <asm/poll.h>
@@ -135,6 +138,7 @@ extern asmlinkage int sys_getsockopt(int fd, int level, int optname, char *optva
 extern asmlinkage int sys_sendmsg(int fd, struct msghdr *msg, unsigned flags);
 extern asmlinkage int sys_recvmsg(int fd, struct msghdr *msg, unsigned int flags);
 extern asmlinkage int sys_socketcall(int call, unsigned long *args);
+extern asmlinkage int sys_nfsservctl(int cmd, void *argp, void *resp);
 
 asmlinkage int sys32_ioperm(u32 from, u32 num, int on)
 {
@@ -991,9 +995,9 @@ asmlinkage int sys32_sysfs(int option, ...)
 	return ret;
 }
 
-/* Continue here */
 asmlinkage int sys32_ustat(dev_t dev, u32 ubuf)
 {
+	/* ustat is the same :)) */
 	return sys_ustat(dev, (struct ustat *)A(ubuf));
 }
 
@@ -1008,6 +1012,7 @@ asmlinkage int sys32_mount(u32 dev_name, u32 dir_name, u32 type, u32 new_flags, 
 			 (unsigned long)new_flags, (void *)A(data));
 }
 
+/* Continue here */
 asmlinkage int sys32_syslog(int type, u32 bug, int count)
 {
 	return sys_syslog(type, (char *)A(bug), count);
@@ -1347,4 +1352,28 @@ asmlinkage int sparc32_sigaction (int signum, u32 action, u32 oldaction)
 out:
 	unlock_kernel();
 	return err;
+}
+
+asmlinkage int sys32_nfsservctl(int cmd, u32 argp, u32 resp)
+{
+	/* XXX handle argp and resp args */
+	return sys_nfsservctl(cmd, (void *)A(argp), (void *)A(resp));
+}
+
+void *do_nfs_super_data_conv(void *raw_data)
+{
+	/* XXX convert raw_data in situ */
+	return raw_data;
+}
+
+void *do_ncp_super_data_conv(void *raw_data)
+{
+	/* XXX convert raw_data in situ */
+	return raw_data;
+}
+
+void *do_smb_super_data_conv(void *raw_data)
+{
+	/* XXX convert raw_data in situ */
+	return raw_data;
 }
