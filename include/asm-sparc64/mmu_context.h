@@ -1,4 +1,4 @@
-/* $Id: mmu_context.h,v 1.27 1998-09-19 04:33:57 davem Exp $ */
+/* $Id: mmu_context.h,v 1.28 1998-09-20 18:31:38 davem Exp $ */
 #ifndef __SPARC64_MMU_CONTEXT_H
 #define __SPARC64_MMU_CONTEXT_H
 
@@ -25,16 +25,31 @@ extern void get_new_mmu_context(struct mm_struct *mm);
 /* Initialize/destroy the context related info for a new mm_struct
  * instance.
  */
-#define init_new_context(mm)	((mm)->context = NO_CONTEXT)
-#define destroy_context(mm)	do { 						\
-	if ((mm)->context != NO_CONTEXT) { 					\
+#define init_new_context(__mm)	((__mm)->context = NO_CONTEXT)
+
+/* Kernel threads like rpciod and nfsd drop their mm, and then use
+ * init_mm, when this happens we must make sure the tsk->tss.ctx is
+ * updated as well.  Otherwise we have disasters relating to
+ * set_fs/get_fs usage later on.
+ *
+ * Also we can only clear the mmu_context_bmap bit when this is
+ * the final reference to the address space.
+ */
+#define destroy_context(__mm)	do { 						\
+	if ((__mm)->context != NO_CONTEXT) { 					\
 		spin_lock(&scheduler_lock); 					\
-		if (!(((mm)->context ^ tlb_context_cache) & CTX_VERSION_MASK))	\
-			clear_bit((mm)->context & ~(CTX_VERSION_MASK),		\
+		if (atomic_read(&(__mm)->count) == 1 &&				\
+		    !(((__mm)->context ^ tlb_context_cache) & CTX_VERSION_MASK))\
+			clear_bit((__mm)->context & ~(CTX_VERSION_MASK),	\
 				  mmu_context_bmap);				\
 		spin_unlock(&scheduler_lock); 					\
-		(mm)->context = NO_CONTEXT; 					\
+		(__mm)->context = NO_CONTEXT; 					\
 	} 									\
+	if(current->mm == (__mm)) {						\
+		current->tss.ctx = 0;						\
+		spitfire_set_secondary_context(0);				\
+		__asm__ __volatile__("flush %g6");				\
+	}									\
 } while (0)
 
 /* This routine must called with interrupts off,
