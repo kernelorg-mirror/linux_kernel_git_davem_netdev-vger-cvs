@@ -157,6 +157,7 @@ static void write_mii( unsigned long ioaddr, int reg, int data );
 #define RX_RESET_FLAGS    (RX_CHANNEL_RUN|RX_CHANNEL_PAUSE|RX_CHANNEL_WAKE)
 
 
+#if 0
 static int
 debug_ioctl( struct net_device *dev, struct ifreq *req, int cmd )
 {
@@ -215,7 +216,7 @@ debug_ioctl( struct net_device *dev, struct ifreq *req, int cmd )
 	}
 	return 0;
 }
-
+#endif
 
 /*  Enable interrupts on the 53C885 */
 static inline void
@@ -495,7 +496,7 @@ ncr885e_rx( struct net_device *dev )
 		rxbits = (stats[0]|stats[1]<<8|stats[2]<<16);
   
 		if (ncr885e_debug > 3)
-			printk( KERN_INFO "  rx_bits=%06x\n", rxbits );
+			printk( KERN_INFO "  rx_bits=%06lx\n", rxbits );
 
 		skb->dev = dev;
 		skb_put( skb, nb-3 );
@@ -842,7 +843,6 @@ ncr885e_open( struct net_device *dev )
 	int i, size;
 	char *data;
 	struct dbdma_cmd *cp;
-	char eeprom_data[256];
 	unsigned long flags;
 
 	/* allocate enough space for the tx and rx rings and a STOP descriptor */  
@@ -1007,7 +1007,7 @@ ncr885e_xmit_start( struct sk_buff *skb, struct net_device *dev )
 
 	/* see if it's necessary to defer this packet */
 	if ( sp->tx_active >= MAX_TX_ACTIVE ) {
-		restore_flags( flags );
+		spin_unlock_irqrestore( &sp->lock, flags );
 		return -1;
 	}
 
@@ -1015,8 +1015,6 @@ ncr885e_xmit_start( struct sk_buff *skb, struct net_device *dev )
 	sp->tx_current = next;  /* and show that we've used this buffer */
 	sp->tx_dirty = fill;     /* and mark this one to get picked up */
 
-	restore_flags( flags );
-  
 	len = skb->len;
 
 	if ( len > ETH_FRAME_LEN ) {
@@ -1051,7 +1049,6 @@ ncr885e_xmit_start( struct sk_buff *skb, struct net_device *dev )
 		show_dbdma_cmd( dp );
 	}
 
-	spin_unlock_irqrestore( &sp->lock, flags );
 
 	/* restart the tx DMA engine */
 	outl( virt_to_bus( cp ), ioaddr + TX_CMD_PTR_LO );
@@ -1060,7 +1057,7 @@ ncr885e_xmit_start( struct sk_buff *skb, struct net_device *dev )
 
 	ncr885e_set_timeout( dev );
 
-	restore_flags( flags );
+	spin_unlock_irqrestore( &sp->lock, flags );
 	dev->trans_start = jiffies;
 
 	return 0;      
