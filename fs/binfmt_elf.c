@@ -697,6 +697,7 @@ load_elf_binary(struct linux_binprm * bprm, struct pt_regs * regs)
 				MAP_FIXED | MAP_PRIVATE, 0);
 	}
 
+#ifdef __i386__
 	/* SVR4/i386 ABI (pages 3-31, 3-32) says that when the program
 	   starts %edx contains a pointer to a function which might be
 	   registered using `atexit'.  This provides a mean for the
@@ -705,6 +706,7 @@ load_elf_binary(struct linux_binprm * bprm, struct pt_regs * regs)
 
 	   A value of 0 tells we have no such handler.  */
 	regs->edx = 0;
+#endif
 
 	start_thread(regs, elf_entry, bprm->p);
 	if (current->flags & PF_PTRACED)
