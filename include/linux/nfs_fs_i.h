@@ -58,8 +58,8 @@ struct nfs_inode_info {
  * NFS lock info
  */
 struct nfs_lock_info {
-	__u32		state;
-	__u32		flags;
+	u32		state;
+	u32		flags;
 };
 
 /*

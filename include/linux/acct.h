@@ -23,7 +23,7 @@
  *  specific encoding system used.
  */
 
-typedef u_int16_t	comp_t;
+typedef __u16	comp_t;
 
 /*
  *   accounting file record
@@ -37,10 +37,14 @@ typedef u_int16_t	comp_t;
 struct acct
 {
 	char		ac_flag;		/* Accounting Flags */
-	u_int16_t	ac_uid;			/* Accounting Real User ID */
-	u_int16_t	ac_gid;			/* Accounting Real Group ID */
-	u_int16_t	ac_tty;			/* Accounting Control Terminal */
-	u_int32_t	ac_btime;		/* Accounting Process Creation Time */
+/*
+ *	No binary format break with 2.0 - but when we hit 32bit uid we'll
+ *	have to bite one
+ */
+	__u16		ac_uid;			/* Accounting Real User ID */
+	__u16		ac_gid;			/* Accounting Real Group ID */
+	__u16		ac_tty;			/* Accounting Control Terminal */
+	__u32		ac_btime;		/* Accounting Process Creation Time */
 	comp_t		ac_utime;		/* Accounting User Time */
 	comp_t		ac_stime;		/* Accounting System Time */
 	comp_t		ac_etime;		/* Accounting Elapsed Time */
@@ -50,7 +54,7 @@ struct acct
 	comp_t		ac_minflt;		/* Accounting Minor Pagefaults */
 	comp_t		ac_majflt;		/* Accounting Major Pagefaults */
 	comp_t		ac_swaps;		/* Accounting Number of Swaps */
-	u_int32_t	ac_exitcode;		/* Accounting Exitcode */
+	__u32		ac_exitcode;		/* Accounting Exitcode */
 	char		ac_comm[ACCT_COMM + 1];	/* Accounting Command Name */
 	char		ac_pad[10];		/* Accounting Padding Bytes */
 };
@@ -68,6 +72,15 @@ struct acct
 #define AHZ		100
 
 #ifdef __KERNEL__
+
+#include <linux/config.h>
+
+#ifdef CONFIG_BSD_PROCESS_ACCT
 extern int acct_process(long exitcode);
+#else
+#define acct_process(x)		do { } while (0)
 #endif
-#endif
+
+#endif	/* __KERNEL */
+
+#endif	/* _LINUX_ACCT_H */

@@ -358,19 +358,11 @@ else
   endif
 endif
 
-ifeq ($(CONFIG_VIDEO_BWQCAM),y)
-L_OBJS += bw-qcam.o
+ifeq ($(CONFIG_VIDEO_PMS),y)
+L_OBJS += pms.o
 else
-  ifeq ($(CONFIG_VIDEO_BWQCAM),m)
-    M_OBJS += bw-qcam.o
-  endif
-endif
-
-ifeq ($(CONFIG_VIDEO_CQCAM),y)
-L_OBJS += c-qcam.o
-else
-  ifeq ($(CONFIG_VIDEO_CQCAM),m)
-    M_OBJS += c-qcam.o
+  ifeq ($(CONFIG_VIDEO_PMS),m)
+  M_OBJS += pms.o
   endif
 endif
 

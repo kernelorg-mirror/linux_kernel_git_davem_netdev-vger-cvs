@@ -1,6 +1,6 @@
 /* linux/net/inet/arp.c
  *
- * Version:	$Id: arp.c,v 1.59 1998-01-11 18:42:47 kuznet Exp $
+ * Version:	$Id: arp.c,v 1.60 1998-01-18 15:43:55 ecd Exp $
  *
  * Copyright (C) 1994 by Florian  La Roche
  *
@@ -658,9 +658,10 @@ int arp_rcv(struct sk_buff *skb, struct device *dev, struct packet_type *pt)
 		n = __neigh_lookup(&arp_tbl, &sip, dev, -1);
 		if (n) {
 			int state = NUD_REACHABLE;
-			int override = 0;
-			if (jiffies - n->updated >= n->parms->locktime)
-				override = 1;
+			int override = 1;
+			if (jiffies - n->updated < n->parms->locktime &&
+			    jiffies - n->updated >= 0)
+				override = 0;
 			if (skb->pkt_type != PACKET_HOST)
 				state = NUD_STALE;
 			neigh_update(n, sha, state, override, 1);

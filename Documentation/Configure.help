@@ -1,4 +1,4 @@
-# Maintained by Axel Boldt (boldt@math.ucsb.edu) 
+# Maintained by Axel Boldt (boldt@math.ucsb.edu)
 #
 # This version of the Linux kernel configuration help texts
 # corresponds to the kernel versions 2.1.x. Be aware that these are
@@ -333,17 +333,6 @@ CONFIG_BLK_DEV_IDEDMA
   enable DMA for drives which were not enabled automatically.
   You can get the latest version of the hdparm utility via anonymous
   FTP from sunsite.unc.edu/pub/Linux/system/hardware/
-   It is safe to say Y to this question.
-
-  If your PCI system uses IDE drive(s) (as opposed to SCSI, say)
-  and is capable of bus-master DMA operation (most Pentium PCI
-  systems), you will want to enable this option to allow use of 
-  bus-mastering DMA data transfers. Read the comments at the
-  beginning of drivers/block/idedma.c and Documentation/ide.txt.
-  You can get the latest version of the hdparm utility via 
-  ftp (user: anonymous) from
-  sunsite.unc.edu/pub/Linux/kernel/patches/diskdrives/; it is
-  used to tune your harddisk. 
   It is safe to say Y to this question.
 
 Other IDE chipset support
@@ -1040,7 +1029,7 @@ CONFIG_BINFMT_ELF
   http://www.sjc.ox.ac.uk/users/barlow/elf-howto.html (To browse the
   WWW, you need to have access to a machine on the Internet that has a
   programs like lynx or netscape).  If you find that after upgrading
-  to Linux kernel 1.3 and saying Y here, you still can't run any ELF
+  from Linux kernel 1.2 and saying Y here, you still can't run any ELF
   binaries (they just crash), then you'll have to install the newest
   ELF runtime libraries, including ld.so (check the file
   Documentation/Changes for location and latest version). If you want
@@ -1070,18 +1059,45 @@ CONFIG_BINFMT_AOUT
   because some crucial programs on your system might still be in A.OUT
   format.
 
-Kernel support for JAVA binaries
+Kernel support for JAVA binaries (obsolete)
 CONFIG_BINFMT_JAVA
-  This option is obsolete. Use binfmt_misc instead.  It is more
-  flexible.
+  JAVA(tm) is an object oriented programming language developed by
+  SUN; JAVA programs are compiled into "JAVA bytecode" binaries which
+  can then be interpreted by run time systems on many different
+  operating systems.  These JAVA binaries are becoming a universal
+  executable format. If you want to execute JAVA binaries, read the
+  Java on Linux HOWTO, available via ftp (user: anonymous) at
+  sunsite.unc.edu:/pub/Linux/docs/HOWTO. You will then need to install
+  the run time system contained in the Java Developers Kit (JDK) as
+  described in the HOWTO. This is completely independent of the Linux
+  kernel and you do NOT need to say Y here for this to work.
+  Saying Y here allows you to execute a JAVA bytecode binary just like
+  any other Linux program: by simply typing in its name. (You also
+  need to have the JDK installed for this to work).  As more and more
+  Java programs become available, the use for this will gradually
+  increase. You can even execute HTML files containing JAVA applets (=
+  JAVA binaries) if those files start with the string
+  "<!--applet-->". If you want to use this, say Y here and read
+  Documentation/java.txt. If you disable this option it will reduce
+  your kernel by about 4kB. This is not much and by itself does not
+  warrant removing support. However its removal is a good idea if you
+  do not have the JDK installed. You may answer M for module support
+  and later load the module when you install the JDK or find an
+  interesting Java program that you can't live without. The module
+  will be called binfmt_java.o. 
+  The complete functionality of this Java support is also provided by
+  the more general option "Kernel support for MISC binaries",
+  below. This option is therefore considered obsolete and you probably
+  want to say N here and Y to "Kernel support for MISC binaries" if
+  you're interested in Java.
 
 Kernel support for Linux/Intel ELF binaries
 CONFIG_BINFMT_EM86
   Say Y here if you want to be able to execute Linux/Intel ELF
-  binaries just like native Alpha binaries on your machine. For this
-  to work, you need to have the emulator /usr/bin/em86 in place.  You
-  may answer M to compile the emulation support as a module and later
-  load the module when you want to use a Linux/Intel binary. The
+  binaries just like native Alpha binaries on your Alpha machine. For
+  this to work, you need to have the emulator /usr/bin/em86 in place.
+  You may answer M to compile the emulation support as a module and
+  later load the module when you want to use a Linux/Intel binary. The
   module will be called binfmt_em86.o.  If unsure, say Y.
 
 Kernel support for MISC binaries
@@ -1205,9 +1221,9 @@ CONFIG_PNP
 
 Auto-probe for parallel devices
 CONFIG_PNP_PARPORT
-  Some IEEE-1284 conformant parallel-port devices can identify themselves
-  when requested.  If this option is enabled the kernel will probe to see
-  what devices are connected at boot time.
+  Some IEEE-1284 conformant parallel-port devices can identify
+  themselves when requested.  Say Y to enable this feature, or M to
+  compile it as a module (parport_ieee1284.o).  If in doubt, say N.
 
 Plug and Play subsystem (EXPERIMENTAL)
 CONFIG_PNP_DRV
@@ -1359,7 +1375,8 @@ CONFIG_IP_MULTICAST
   you need to have access to a machine on the Internet that has a
   program like lynx or netscape). Information about the multicast
   capabilities of the various network cards is contained in
-  drivers/net/README.multicast. For most people, it's safe to say N.
+  Documentation/networking/multicast.txt. For most people, it's safe
+  to say N.
 
 IP: advanced router
 CONFIG_IP_ADVANCED_ROUTER
@@ -1714,23 +1731,26 @@ CONFIG_IP_MROUTE
   audio and video broadcasts. In order to do that, you would most
   likely run the program mrouted. Information about the multicast
   capabilities of the various network cards is contained in
-  drivers/net/README.multicast. If you haven't heard about it, you
-  don't need it.
+  Documentation/networking/multicast.txt. If you haven't heard about
+  it, you don't need it.
 
 IP: PIM-SM version 1 support
 CONFIG_IP_PIMSM_V1
-  Kernel side support for Sparse Mode PIM version 1. This multicast
-  routing protocol is used widely due to Cisco supports it.
-  You need special software to use it (pimd-v1). Press N, if
-  you do not want to use PIM-SM v1. Note, that Dense Mode PIM
-  need not this option.
+  Kernel side support for Sparse Mode PIM (Protocol Independent
+  Multicast) version 1. This multicast routing protocol is used widely
+  because Cisco supports it.  You need special software to use it
+  (pimd-v1). Please see http://netweb.usc.edu/pim/ for more
+  information about PIM (to browse the WWW, you need to have access to
+  a machine on the Internet that has a program like lynx or
+  netscape). Say Y if you want to use PIM-SM v1. Note that you can say
+  N here if you just want to use Dense Mode PIM.
 
 IP: PIM-SM version 2 support
 CONFIG_IP_PIMSM_V2
-  Kernel side support for Sparse Mode PIM version 2. You need
-  experimental routing daemon supporting it (pimd or gated-5).
-  This protocol is not used widely, so that press Y, if you
-  do not want play with it.
+  Kernel side support for Sparse Mode PIM version 2. In order to use
+  this, you need an experimental routing daemon supporting it (pimd or
+  gated-5).  This routing protocol is not used widely, so say N unless
+  you want to play with it.
 
 PC/TCP compatibility mode
 CONFIG_INET_PCTCP
@@ -2482,6 +2502,7 @@ CONFIG_SCSI_OMIT_FLASHPOINT
   BusLogic SCSI driver.  The FlashPoint SCCB Manager code is
   substantial, so users of MultiMaster Host Adapters may wish to omit
   it.
+
 
 DTC3180/3280 SCSI support
 CONFIG_SCSI_DTC3280
@@ -3560,28 +3581,6 @@ CONFIG_SDLA
   sdla.o. If you want to compile it as a module, say M here and read
   Documentation/modules.txt.
 
-WAN Router
-CONFIG_WAN_ROUTER
-  Wide Area Networks (WANs), such as X.25, frame relay and leased
-  lines, are used to interconnect Local Area Networks (LANs) over vast
-  distances with data transfer rates significantly higher than those
-  achievable with commonly used asynchronous modem connections.
-  Usually, a quite expensive external device called `WAN router' is
-  needed to connect to a WAN.
-  As an alternative, WAN routing can be built into the Linux
-  kernel.  With relatively inexpensive WAN interface cards available
-  on the market, a perfectly usable router can be built for less than
-  half the price of an external router.  If you have one of those
-  cards (with appropriate WAN Link Driver) and wish to use your Linux
-  box as a WAN router, you may say 'Y' to this option.  You will also
-  need a wan-tools package available via FTP (user: anonymous) from
-  ftp.sangoma.com.  Read Documentation/networking/wan-router.txt for
-  more information.
-  WAN routing is always built as a module ( = code which can be
-  inserted in and removed from the running kernel whenever you want).
-  The module is called wanrouter.o.  For general information about 
-  modules read Documentation/modules.txt.
-
 CPU is too slow to handle full bandwidth
 CONFIG_CPU_IS_SLOW
 ###
@@ -3685,68 +3684,79 @@ CONFIG_NET_SCH_PRIO
 ### schedulers?
 ###
 
+WAN Router
+CONFIG_WAN_ROUTER
+      Wide Area Networks (WANs), such as X.25, frame relay and leased
+  lines, are used to interconnect Local Area Networks (LANs) over vast
+  distances with data transfer rates significantly higher than those
+  achievable with commonly used asynchronous modem connections.
+  Usually, a quite expensive external device called `WAN router' is
+  needed to connect to WAN.
+      As an alternative, WAN router can be build into Linux kernel.
+  With relatively inexpensive WAN interface cards available on the
+  market, a perfectly usable router can be built for less than half a
+  price of an external router.  If you have one of those cards (with
+  appropriate WAN Link Driver) and wish to use your Linux box as a WAN
+  router, you may say 'Y' to this option.  You will also need a
+  wan-tools package available via FTP (user: anonymous) from
+  ftp.sangoma.com.  Read Documentation/networking/wan-router.txt for
+  more information.
+      WAN router is always built as a module ( = code which can be
+  inserted in and removed from the running kernel whenever you want).
+  For general information about modules read Documentation/modules.txt.
+
 WAN Drivers
 CONFIG_WAN_DRIVERS
-  Say Y to this option if you are planning to use your Linux box as a
-  WAN ( = Wide Area Network) router ( = device used to interconnect
-  local area networks over wide area communication links, such as
-  leased lines and public data networks, e.g. X.25 and frame relay)
-  and you will be offered a list of WAN drivers currently available.
-  For more information, read
-  Documentation/networking/wan-router.txt. Note that the answer to
-  this question won't directly affect the kernel: saying N will just
-  cause this configure script to skip all the questions about WAN
-  drivers. If unsure, say N.
+      Say 'Y' to this option if you are planning to use your Linux box
+  as a WAN router ( = device used to interconnect local area networks
+  over wide area communication links, such as leased lines and public
+  data networks, e.g. X.25 and frame relay) and you will be offered a
+  list of WAN drivers currently available.  For more information, read
+  Documentation/networking/wan-router.txt.
 
 Sangoma WANPIPE(tm) multiprotocol cards
 CONFIG_VENDOR_SANGOMA
-  WANPIPE from Sangoma Technologies Inc. (http://www.sangoma.com; to
-  browse the WWW, you need to have access to a machine on the Internet
-  that has a program like lynx or netscape) is a family of intelligent
-  multiprotocol WAN adapters with data transfer rates up to T1 (1.544
-  Mbps).  They are also known as Synchronous Data Link Adapters (SDLA)
-  and designated S502E(A), S503 or S508. These cards support the X.25,
-  Frame Relay, and PPP protocols. If you have one or more of these
-  cards, say Y to this option and read
-  Documentation/networking/wanpipe.txt.  The next questions will ask
-  you about the protocols you want the driver to support. The driver
-  will be compiled as a module ( = code which can be inserted in and
-  removed from the running kernel whenever you want).  The module will
-  be called wanpipe.o.  For general information about modules read
-  Documentation/modules.txt.
+      WANPIPE from Sangoma Technologies Inc. (http://www.sangoma.com)
+  is a family of intelligent multiprotocol WAN adapter with data
+  transfer rates up to T1 (1.544 Mbps).  They are also known as
+  Synchronous Data Link Adapters (SDLA) and designated S502E(A), S503
+  or S508.  If you have one of these cards, say 'Y' to this option.
+      WANPIPE driver is always built as a module ( = code which can be
+  inserted in and removed from the running kernel whenever you want).
+  For general information about modules read Documentation/modules.txt.
 
 Maximum number of cards
 CONFIG_WANPIPE_CARDS
-  Enter number of WANPIPE adapters installed in your machine.  The
-  driver can support up to 8 cards.  You may enter more than you
+      Enter number of WANPIPE adapters installed in your machine.  The
+  driver can support up to 8 cards.  You may enter more that you
   actually have if you plan to add more cards in the future without
   re-compiling the driver, but remember that in this case you'll waste
   some kernel memory (about 1K per card).
 
 WANPIPE X.25 support
 CONFIG_WANPIPE_X25
-  Say Y to this option, if you are planning to connect a WANPIPE card
-  to an X.25 network. You should then also have said Y to "CCITT X.25
-  Packet Layer" and "LAPB Data Link Driver", above. If you say N, the
-  X.25 support will not be included in the driver (saves about 16K of
-  kernel memory).
+      Say 'Y' to this option, if you are planning to connect WANPIPE
+  card to an X.25 network.  If you say 'N', the X.25 support will not
+  be included in the driver (saves about 16K of kernel memory).
 
 WANPIPE Frame Relay support
 CONFIG_WANPIPE_FR
-  Say Y to this option, if you are planning to connect a WANPIPE card
-  to a frame relay network. You should then also have said Y to "Frame
-  Relay (DLCI) support", above. If you say N, the frame relay
+      Say 'Y' to this option, if you are planning to connect WANPIPE
+  card to a frame relay network.  If you say 'N', the frame relay
   support will not be included in the driver (saves about 16K of
   kernel memory).
 
 WANPIPE PPP support
 CONFIG_WANPIPE_PPP
-  Say Y to this option, if you are planning to connect a WANPIPE card
-  to a leased line using Point-to-Point protocol (PPP). You should
-  then also have said Y to "PPP (point-to-point) support", above. If
-  you say N, the PPP support will not be included in the driver (saves
+      Say 'Y' to this option, if you are planning to connect WANPIPE
+  card to a leased line using Point-to-Point protocol (PPP).  If you
+  say 'N', the PPP support will not be included in the driver (saves
   about 16K of kernel memory).
 
+
+ Sun LANCE Ethernet support
+ CONFIG_SUN_LANCE
+   This is support for lance ethernet cards on Sun workstations such as
 Sun LANCE Ethernet support
 CONFIG_SUN_LANCE
   This is support for lance ethernet cards on Sun workstations such as
@@ -7079,7 +7089,7 @@ CONFIG_SAB82532
 ###
 ### Please someone fill these in.
 ###
-  
+
 # m68k-specific kernel options
 # Documented by Chris Lawrence <quango@themall.net> et al.
 
@@ -7603,19 +7613,13 @@ CONFIG_VIDEO_BT848
   want). If you want to compile it as a module, say M here and read
   Documentation/modules.txt.
 
-Mediavision Pro Movie Studio Video For Linux
-CONFIG_VIDEO_PMS
-  Say Y if you have such a thing. This driver is also available as a
-  module called pms.o ( = code which can be inserted in and removed
-  from the running kernel whenever you want). If you want to compile
-  it as a module, say M here and read Documentation/modules.txt.
-
-B&W QuickCam Video For Linux
+Quickcam BW Video For Linux
 CONFIG_VIDEO_BWQCAM
-  This is the video4linux driver for the monochrome version of the Connectix
-  Quickcam.  If you have one of these cameras, say Y here, otherwise say N.
-  This driver does not work with the Colour Quickcam, Quickcam VC or 
-  QuickClip.  It is also available as a module (bw-qcam.o).
+  Say Y have if you have such a thing. This driver is also available
+  as a module called bw-qcam.o ( = code which can be inserted in and
+  removed from the running kernel whenever you want). If you want to
+  compile it as a module, say M here and read
+  Documentation/modules.txt.
 
 Colour QuickCam Video For Linux
 CONFIG_VIDEO_CQCAM
@@ -7623,6 +7627,13 @@ CONFIG_VIDEO_CQCAM
   Quickcam.  If you have one of these cameras, say Y here, otherwise say N.
   This driver does not work with the original monochrome Quickcam,
   Quickcam VC or QuickClip.  It is also available as a module (c-qcam.o).
+
+Mediavision Pro Movie Studio Video For Linux
+CONFIG_VIDEO_PMS
+  Say Y if you have such a thing. This driver is also available as a
+  module called pms.o ( = code which can be inserted in and removed
+  from the running kernel whenever you want). If you want to compile
+  it as a module, say M here and read Documentation/modules.txt.
 
 Unified console driver (EXPERIMENTAL)
 CONFIG_ABSTRACT_CONSOLE

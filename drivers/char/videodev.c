@@ -47,19 +47,20 @@ struct video_init
 };
 
 extern int init_bttv_cards(struct video_init *);
-extern int init_bwqcams(struct video_init *);
-extern int init_cqcams(struct video_init *);
 
 static struct video_init video_init_list[]={
 #ifdef CONFIG_VIDEO_BT848
 	{"bttv", init_bttv_cards},
-#endif
+#endif	
 #ifdef CONFIG_VIDEO_CQCAM
-	{"c-qcam", init_cqcams},
-#endif
+	{"c-qcam", init_colour_qcams},
+#endif	
 #ifdef CONFIG_VIDEO_BWQCAM
-	{"bw-qcam", init_bwqcams},
-#endif
+	{"bw-qcam", init_bw_qcams},
+#endif	
+#ifdef CONFIG_VIDEO_PMS
+	{"PMS", init_pms_cards},
+#endif	
 	{"end", NULL}
 };
 

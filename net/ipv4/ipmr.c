@@ -9,7 +9,7 @@
  *	as published by the Free Software Foundation; either version
  *	2 of the License, or (at your option) any later version.
  *
- *	Version: $Id: ipmr.c,v 1.29 1997-12-13 21:52:55 kuznet Exp $
+ *	Version: $Id: ipmr.c,v 1.30 1998-01-18 15:44:05 ecd Exp $
  *
  *	Fixes:
  *	Michael Chastain	:	Incorrect size of copying.
@@ -925,7 +925,7 @@ int ipmr_ioctl(struct sock *sk, int cmd, unsigned long arg)
 			}
 			return -EADDRNOTAVAIL;
 		default:
-			return -EINVAL;
+			return -ENOIOCTLCMD;
 	}
 }
 

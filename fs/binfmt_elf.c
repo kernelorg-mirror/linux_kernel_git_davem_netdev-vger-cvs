@@ -617,7 +617,6 @@ do_load_elf_binary(struct linux_binprm * bprm, struct pt_regs * regs)
 	/* OK, This is the point of no return */
 	current->mm->end_data = 0;
 	current->mm->end_code = 0;
-	current->mm->start_mmap = ELF_START_MMAP;
 	current->mm->mmap = NULL;
 	current->flags &= ~PF_FORKNOEXEC; /* accounting flags */
 	current->io_usage = 0;

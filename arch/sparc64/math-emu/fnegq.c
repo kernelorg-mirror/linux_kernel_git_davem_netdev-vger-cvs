@@ -15,4 +15,3 @@ int FNEGQ(unsigned long *rd, unsigned long *rs2)
 	return 1;
 }
 
-                

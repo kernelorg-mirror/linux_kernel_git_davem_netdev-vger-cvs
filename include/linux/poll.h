@@ -53,7 +53,7 @@ extern inline void poll_wait(struct wait_queue ** wait_address, poll_table *p)
 
 #define KFDS_64BLOCK ((PAGE_SIZE/(6*64))*64)
 #define KFDS_NR (KFDS_64BLOCK*8 > NR_OPEN ? NR_OPEN : KFDS_64BLOCK*8)
-typedef unsigned long kernel_fd_set[KFDS_NR/(8*sizeof(unsigned long))];
+typedef unsigned long kernel_fd_set[KFDS_NR/__NFDBITS];
 
 typedef struct {
 	kernel_fd_set in, out, ex;
@@ -68,7 +68,7 @@ typedef struct {
  * Use "unsigned long" accesses to let user-mode fd_set's be long-aligned.
  */
 static inline
-int get_fd_set(unsigned long nr, unsigned long *ufdset, unsigned long *fdset)
+int get_fd_set(unsigned long nr, void *ufdset, unsigned long *fdset)
 {
 	/* round up nr to nearest "unsigned long" */
 	nr = (nr + 8*sizeof(long) - 1) / (8*sizeof(long)) * sizeof(long);
@@ -84,10 +84,10 @@ int get_fd_set(unsigned long nr, unsigned long *ufdset, unsigned long *fdset)
 }
 
 static inline
-void set_fd_set(unsigned long nr, unsigned long *ufdset, unsigned long *fdset)
+void set_fd_set(unsigned long nr, void *ufdset, unsigned long *fdset)
 {
 	if (ufdset) {
-		nr = (nr + 8*sizeof(long) - 1) / (8*sizeof(long)) * sizeof(long);
+		nr = (nr + 8*sizeof(long) - 1) / (8*sizeof(long))*sizeof(long);
 		__copy_to_user(ufdset, fdset, nr);
 	}
 }

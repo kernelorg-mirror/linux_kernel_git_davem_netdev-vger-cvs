@@ -642,7 +642,7 @@ static struct video_device qcam_template=
 {
 	"Colour Quickcam",
 	VID_TYPE_CAPTURE,
-	VID_HARDWARE_QCAM_COL,
+	VID_HARDWARE_QCAM_C,
 	qcam_open,
 	qcam_close,
 	qcam_read,
@@ -765,7 +765,7 @@ void cleanup_module(void)
 		close_cqcam(qcams[i]);
 }
 #else
-__initfunc(int init_cqcams(struct video_init *unused))
+__initfunc(int init_colour_qcams(struct video_init *unused))
 {
 	struct parport *port;
 

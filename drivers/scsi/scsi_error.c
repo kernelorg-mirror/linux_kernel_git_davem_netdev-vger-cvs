@@ -62,7 +62,7 @@
 #define HOST_RESET_SETTLE_TIME  10*HZ
 
 
-static const char RCSid[] = "$Header: /disks/c7/repository/linux/drivers/scsi/scsi_error.c,v 1.1 1998/01/01 14:37:02 phil Exp $";
+static const char RCSid[] = "$Header: /vger/u4/cvs/linux/drivers/scsi/scsi_error.c,v 1.1 1998/01/04 12:52:30 philip Exp $";
 
 STATIC int         scsi_check_sense (Scsi_Cmnd * SCpnt);
 STATIC int         scsi_request_sense(Scsi_Cmnd *);
@@ -1088,10 +1088,12 @@ STATIC  int scsi_check_sense (Scsi_Cmnd * SCpnt)
     case MEDIUM_ERROR:
 	return FAILED;
 
+    case ILLEGAL_REQUEST:
+	return SUCCESS;
+
     case BLANK_CHECK:
     case DATA_PROTECT:
     case HARDWARE_ERROR:
-    case ILLEGAL_REQUEST:
     default:
 	return FAILED;
     }

@@ -27,8 +27,8 @@ struct __sysctl_args {
 
 /* For internal pattern-matching use only: */
 #ifdef __KERNEL__
-#define CTL_ANY			-1		/* Matches any name */
-#define CTL_NONE		0
+#define CTL_ANY		-1		/* Matches any name */
+#define CTL_NONE	0
 #endif
 
 enum

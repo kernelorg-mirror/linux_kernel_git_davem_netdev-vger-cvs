@@ -458,8 +458,6 @@ typedef struct elf64_note {
   Elf32_Word n_type;	/* Content type */
 } Elf64_Nhdr;
 
-#define ELF_START_MMAP 0x80000000
-
 #if ELF_CLASS == ELFCLASS32
 
 extern Elf32_Dyn _DYNAMIC [];

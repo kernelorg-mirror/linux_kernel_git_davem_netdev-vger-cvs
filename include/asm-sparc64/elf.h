@@ -1,4 +1,4 @@
-/* $Id: elf.h,v 1.13 1997-10-03 18:44:14 davem Exp $ */
+/* $Id: elf.h,v 1.14 1998-01-18 15:41:49 ecd Exp $ */
 #ifndef __ASM_SPARC64_ELF_H
 #define __ASM_SPARC64_ELF_H
 
@@ -50,19 +50,15 @@ typedef unsigned long elf_fpregset_t;
 
 
 /* This yields a mask that user programs can use to figure out what
-   instruction set this cpu supports.  This could be done in userspace,
-   but it's not easy, and we've already done it here.  */
+   instruction set this cpu supports.  */
 
-/* On Ultra, we support all of the capabilities. */
+/* On Ultra, we support all of the v8 capabilities. */
 #define ELF_HWCAP	(HWCAP_SPARC_FLUSH | HWCAP_SPARC_STBAR | \
 			 HWCAP_SPARC_SWAP | HWCAP_SPARC_MULDIV)
 
 /* This yields a string that ld.so will use to load implementation
    specific libraries for optimization.  This is more specific in
-   intent than poking at uname or /proc/cpuinfo.
-
-   For the moment, we have only optimizations for the Intel generations,
-   but that could change... */
+   intent than poking at uname or /proc/cpuinfo.  */
 
 #define ELF_PLATFORM	(NULL)
 

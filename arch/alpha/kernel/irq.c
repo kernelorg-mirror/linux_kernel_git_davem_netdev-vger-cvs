@@ -1128,7 +1128,7 @@ do_entInt(unsigned long type, unsigned long vector, unsigned long la_ptr,
 		return;
 	case 4:
 		printk("Performance counter interrupt\n");
-		break;;
+		break;
 	default:
 		printk("Hardware intr %ld %lx? Huh?\n", type, vector);
 	}

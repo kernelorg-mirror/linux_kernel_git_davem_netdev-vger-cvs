@@ -162,13 +162,13 @@ extern void dcache_init(void);
 typedef char buffer_block[BLOCK_SIZE];
 
 /* bh state bits */
-#define BH_Uptodate		0	/* 1 if the buffer contains valid data */
-#define BH_Dirty		1	/* 1 if the buffer is dirty */
-#define BH_Lock			2	/* 1 if the buffer is locked */
-#define BH_Req			3	/* 0 if the buffer has been invalidated */
-#define BH_Touched		4	/* 1 if the buffer has been touched (aging) */
-#define BH_Has_aged		5	/* 1 if the buffer has been aged (aging) */
-#define BH_Protected		6	/* 1 if the buffer is protected */
+#define BH_Uptodate	0	/* 1 if the buffer contains valid data */
+#define BH_Dirty	1	/* 1 if the buffer is dirty */
+#define BH_Lock		2	/* 1 if the buffer is locked */
+#define BH_Req		3	/* 0 if the buffer has been invalidated */
+#define BH_Touched	4	/* 1 if the buffer has been touched (aging) */
+#define BH_Has_aged	5	/* 1 if the buffer has been aged (aging) */
+#define BH_Protected	6	/* 1 if the buffer is protected */
 
 /*
  * Try to keep the most commonly used fields in single cache lines (16

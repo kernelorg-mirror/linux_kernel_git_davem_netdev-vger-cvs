@@ -1,4 +1,4 @@
-/* $Id: pcicons.c,v 1.10 1997-10-04 08:52:57 ecd Exp $
+/* $Id: pcicons.c,v 1.11 1998-01-18 15:39:05 ecd Exp $
  * pcicons.c: PCI specific probing and console operations layer.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -412,9 +412,12 @@ static void pci_clear_fb(int n)
 {
 	fbinfo_t *fb = &fbinfo[n];
 
+#if 0
 	if (!n) {
 		pci_clear_screen();
-	} else if (fb->base) {
+	} else
+#endif
+	if (fb->base) {
 		memset((void *)fb->base,
 		       (fb->type.fb_depth == 1) ?
 		       ~(0) : reverse_color_table[0],

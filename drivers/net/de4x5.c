@@ -364,11 +364,16 @@
 			  Added generic MII PHY functionality to deal with
 			   newer PHY chips.
 			  Fix the mess in 2.1.67.
+      0.532   5-Jan-98    Fix bug in mii_get_phy() reported by 
+                           <redhat@cococo.net>.
+                          Fix bug in pci_probe() for 64 bit systems reported
+			   by <belliott@accessone.com>.
+      0.533   9-Jan-98    Fix more 64 bit bugs reported by <jal@cs.brown.edu>.
 
     =========================================================================
 */
 
-static const char *version = "de4x5.c:T0.531 1997/12/21 davies@maniac.ultranet.com\n";
+static const char *version = "de4x5.c:V0.533 1998/1/9 davies@maniac.ultranet.com\n";
 
 #include <linux/module.h>
 
@@ -763,7 +768,7 @@ struct de4x5_private {
     struct {
 	void *priv;                         /* Original kmalloc'd mem addr  */
 	void *buf;                          /* Original kmalloc'd mem addr  */
-	int lock;                           /* Lock the cache accesses      */
+	u_long lock;                        /* Lock the cache accesses      */
 	s32 csr0;                           /* Saved Bus Mode Register      */
 	s32 csr6;                           /* Saved Operating Mode Reg.    */
 	s32 csr7;                           /* Saved IRQ Mask Register      */
@@ -2079,8 +2084,8 @@ pci_probe(struct device *dev, u_long ioaddr))
 {
     u_char pb, pbus, dev_num, dnum, dev_fn, timer;
     u_short dev_id, vendor, index, status;
-    u_int irq = 0, device, class = DE4X5_CLASS_CODE;
-    u_long iobase;
+    u_int tmp, irq = 0, device, class = DE4X5_CLASS_CODE;
+    u_long iobase = 0;                     /* Clear upper 32 bits in Alphas */
     struct bus_type *lp = &bus;
 
     if (lastPCI == NO_MORE_PCI) return;
@@ -2140,8 +2145,8 @@ pci_probe(struct device *dev, u_long ioaddr))
 
 	    /* Get the board I/O address (64 bits on sparc64) */
 #ifndef __sparc_v9__
-	    pcibios_read_config_dword(pb, PCI_DEVICE, PCI_BASE_ADDRESS_0, 
-				                               (int *)&iobase);
+	    pcibios_read_config_dword(pb, PCI_DEVICE, PCI_BASE_ADDRESS_0, &tmp);
+	    iobase = tmp;
 #else
 	    iobase = pdev->base_address[0];
 #endif
@@ -2214,22 +2219,23 @@ srom_search(int index))
 {
     u_char pb, dev_fn;
     u_short dev_id, dev_num, vendor, status;
-    u_int irq = 0, device, class = DE4X5_CLASS_CODE;
-    u_long iobase;
+    u_int tmp, irq = 0, device, class = DE4X5_CLASS_CODE;
+    u_long iobase = 0;                     /* Clear upper 32 bits in Alphas */
     int i, j;
     struct bus_type *lp = &bus;
 
     for (; 
 	 (pcibios_find_class(class, index, &pb, &dev_fn)!= PCIBIOS_DEVICE_NOT_FOUND);
 	 index++) {
+
+	if (lp->bus_num != pb) return;
+	dev_num = PCI_SLOT(dev_fn);
 #ifdef __sparc_v9__
 	struct pci_dev *pdev;
 	for (pdev = pci_devices; pdev; pdev = pdev->next) {
 	    if ((pdev->bus->number == pb) && (pdev->devfn == dev_fn)) break;
 	}
 #endif
-	if (lp->bus_num != pb) return;
-	dev_num = PCI_SLOT(dev_fn);
 	device = 0;
 	pcibios_read_config_word(pb, PCI_DEVICE, PCI_VENDOR_ID, &vendor);
 	pcibios_read_config_word(pb, PCI_DEVICE, PCI_DEVICE_ID, &dev_id);
@@ -2252,8 +2258,8 @@ srom_search(int index))
 
 	/* Get the board I/O address (64 bits on sparc64) */
 #ifndef __sparc_v9__
-	pcibios_read_config_dword(pb, PCI_DEVICE, PCI_BASE_ADDRESS_0, 
-				                               (int *)&iobase);
+	pcibios_read_config_dword(pb, PCI_DEVICE, PCI_BASE_ADDRESS_0, &tmp);
+	iobase = tmp;
 #else
 	iobase = pdev->base_address[0];
 #endif
@@ -3627,321 +3633,339 @@ de4x5_free_tx_buffs(struct device *dev)
 ** the hardware and software and make any media probes using a loopback
 ** packet meaningful.
 */
-static void de4x5_save_skbs(struct device *dev)
+static void
+de4x5_save_skbs(struct device *dev)
 {
-	struct de4x5_private *lp = (struct de4x5_private *) dev->priv;
-	u_long iobase = dev->base_addr;
-	s32 omr;
+    struct de4x5_private *lp = (struct de4x5_private *)dev->priv;
+    u_long iobase = dev->base_addr;
+    s32 omr;
 
-	if (!lp->cache.save_cnt) {
-		STOP_DE4X5;
-		de4x5_tx(dev);	/* Flush any sent skb's */
-		de4x5_free_tx_buffs(dev);
-		de4x5_cache_state(dev, DE4X5_SAVE_STATE);
-		de4x5_sw_reset(dev);
-		de4x5_cache_state(dev, DE4X5_RESTORE_STATE);
-		lp->cache.save_cnt++;
-		START_DE4X5;
-	}
-	return;
+    if (!lp->cache.save_cnt) {
+	STOP_DE4X5;
+	de4x5_tx(dev);                          /* Flush any sent skb's */
+	de4x5_free_tx_buffs(dev);
+	de4x5_cache_state(dev, DE4X5_SAVE_STATE);
+	de4x5_sw_reset(dev);
+	de4x5_cache_state(dev, DE4X5_RESTORE_STATE);
+	lp->cache.save_cnt++;
+	START_DE4X5;
+    }
+
+    return;
 }
 
-static void de4x5_rst_desc_ring(struct device *dev)
+static void
+de4x5_rst_desc_ring(struct device *dev)
 {
-	struct de4x5_private *lp = (struct de4x5_private *) dev->priv;
-	u_long iobase = dev->base_addr;
-	int i;
-	s32 omr;
+    struct de4x5_private *lp = (struct de4x5_private *)dev->priv;
+    u_long iobase = dev->base_addr;
+    int i;
+    s32 omr;
 
-	if (lp->cache.save_cnt) {
-		STOP_DE4X5;
-		outl(virt_to_bus(lp->rx_ring), DE4X5_RRBA);
-		outl(virt_to_bus(lp->tx_ring), DE4X5_TRBA);
-
-		lp->rx_new = lp->rx_old = 0;
-		lp->tx_new = lp->tx_old = 0;
-
-		for (i = 0; i < lp->rxRingSize; i++) {
-			lp->rx_ring[i].status = cpu_to_le32(R_OWN);
-		}
-
-		for (i = 0; i < lp->txRingSize; i++) {
-			lp->tx_ring[i].status = cpu_to_le32(0);
-		}
-
-		barrier();
-		lp->cache.save_cnt--;
-		START_DE4X5;
+    if (lp->cache.save_cnt) {
+	STOP_DE4X5;
+	outl(virt_to_bus(lp->rx_ring), DE4X5_RRBA);
+	outl(virt_to_bus(lp->tx_ring), DE4X5_TRBA);
+    
+	lp->rx_new = lp->rx_old = 0;
+	lp->tx_new = lp->tx_old = 0;
+    
+	for (i = 0; i < lp->rxRingSize; i++) {
+	    lp->rx_ring[i].status = cpu_to_le32(R_OWN);
 	}
-	return;
+    
+	for (i = 0; i < lp->txRingSize; i++) {
+	    lp->tx_ring[i].status = cpu_to_le32(0);
+	}
+    
+	barrier();
+	lp->cache.save_cnt--;
+	START_DE4X5;
+    }
+        
+    return;
 }
 
-static void de4x5_cache_state(struct device *dev, int flag)
+static void
+de4x5_cache_state(struct device *dev, int flag)
 {
-	struct de4x5_private *lp = (struct de4x5_private *) dev->priv;
-	u_long iobase = dev->base_addr;
+    struct de4x5_private *lp = (struct de4x5_private *)dev->priv;
+    u_long iobase = dev->base_addr;
 
-	switch (flag) {
-	case DE4X5_SAVE_STATE:
-		lp->cache.csr0 = inl(DE4X5_BMR);
-		lp->cache.csr6 = (inl(DE4X5_OMR) & ~(OMR_ST | OMR_SR));
-		lp->cache.csr7 = inl(DE4X5_IMR);
-		break;
+    switch(flag) {
+      case DE4X5_SAVE_STATE:
+	lp->cache.csr0 = inl(DE4X5_BMR);
+	lp->cache.csr6 = (inl(DE4X5_OMR) & ~(OMR_ST | OMR_SR));
+	lp->cache.csr7 = inl(DE4X5_IMR);
+	break;
 
-	case DE4X5_RESTORE_STATE:
-		outl(lp->cache.csr0, DE4X5_BMR);
-		outl(lp->cache.csr6, DE4X5_OMR);
-		outl(lp->cache.csr7, DE4X5_IMR);
-		if (lp->chipset == DC21140) {
+      case DE4X5_RESTORE_STATE:
+	outl(lp->cache.csr0, DE4X5_BMR);
+	outl(lp->cache.csr6, DE4X5_OMR);
+	outl(lp->cache.csr7, DE4X5_IMR);
+	if (lp->chipset == DC21140) {
 	    gep_wr(lp->cache.gepc, dev);
 	    gep_wr(lp->cache.gep, dev);
-		} else {
-			reset_init_sia(dev, lp->cache.csr13, lp->cache.csr14,
-				       lp->cache.csr15);
-		}
-		break;
-	}
-
-	return;
-}
-
-static void de4x5_put_cache(struct device *dev, struct sk_buff *skb)
-{
-	struct de4x5_private *lp = (struct de4x5_private *) dev->priv;
-	struct sk_buff *p;
-
-	if (lp->cache.skb) {
-		for (p = lp->cache.skb; p->next; p = p->next);
-		p->next = skb;
 	} else {
-		lp->cache.skb = skb;
+	    reset_init_sia(dev, lp->cache.csr13, lp->cache.csr14, 
+			                                      lp->cache.csr15);
 	}
-	skb->next = NULL;
+	break;
+    }
 
-	return;
+    return;
 }
 
-static void de4x5_putb_cache(struct device *dev, struct sk_buff *skb)
+static void
+de4x5_put_cache(struct device *dev, struct sk_buff *skb)
 {
-	struct de4x5_private *lp = (struct de4x5_private *) dev->priv;
-	struct sk_buff *p = lp->cache.skb;
+    struct de4x5_private *lp = (struct de4x5_private *)dev->priv;
+    struct sk_buff *p;
 
+    if (lp->cache.skb) {
+	for (p=lp->cache.skb; p->next; p=p->next);
+	p->next = skb;
+    } else {
 	lp->cache.skb = skb;
-	skb->next = p;
+    }
+    skb->next = NULL;
 
-	return;
+    return;
 }
 
-static struct sk_buff *de4x5_get_cache(struct device *dev)
+static void
+de4x5_putb_cache(struct device *dev, struct sk_buff *skb)
 {
-	struct de4x5_private *lp = (struct de4x5_private *) dev->priv;
-	struct sk_buff *p = lp->cache.skb;
+    struct de4x5_private *lp = (struct de4x5_private *)dev->priv;
+    struct sk_buff *p = lp->cache.skb;
 
-	if (p) {
-		lp->cache.skb = p->next;
-		p->next = NULL;
-	}
-	return p;
+    lp->cache.skb = skb;
+    skb->next = p;
+
+    return;
+}
+
+static struct sk_buff *
+de4x5_get_cache(struct device *dev)
+{
+    struct de4x5_private *lp = (struct de4x5_private *)dev->priv;
+    struct sk_buff *p = lp->cache.skb;
+
+    if (p) {
+	lp->cache.skb = p->next;
+	p->next = NULL;
+    }
+
+    return p;
 }
 
 /*
 ** Check the Auto Negotiation State. Return OK when a link pass interrupt
 ** is received and the auto-negotiation status is NWAY OK.
 */
-static int test_ans(struct device *dev, s32 irqs, s32 irq_mask, s32 msec)
+static int
+test_ans(struct device *dev, s32 irqs, s32 irq_mask, s32 msec)
 {
-	struct de4x5_private *lp = (struct de4x5_private *) dev->priv;
-	u_long iobase = dev->base_addr;
-	s32 sts, ans;
-
-	if (lp->timeout < 0) {
-		lp->timeout = msec / 100;
-		outl(irq_mask, DE4X5_IMR);
-
-		/* clear all pending interrupts */
-		sts = inl(DE4X5_STS);
-		outl(sts, DE4X5_STS);
-	}
-	ans = inl(DE4X5_SISR) & SISR_ANS;
-	sts = inl(DE4X5_STS) & ~TIMER_CB;
-
-	if (!(sts & irqs) && (ans ^ ANS_NWOK) && --lp->timeout) {
-		sts = 100 | TIMER_CB;
-	} else {
-		lp->timeout = -1;
-	}
-
-	return sts;
+    struct de4x5_private *lp = (struct de4x5_private *)dev->priv;
+    u_long iobase = dev->base_addr;
+    s32 sts, ans;
+    
+    if (lp->timeout < 0) {
+	lp->timeout = msec/100;
+	outl(irq_mask, DE4X5_IMR);
+	
+	/* clear all pending interrupts */
+	sts = inl(DE4X5_STS);
+	outl(sts, DE4X5_STS);
+    }
+    
+    ans = inl(DE4X5_SISR) & SISR_ANS;
+    sts = inl(DE4X5_STS) & ~TIMER_CB;
+    
+    if (!(sts & irqs) && (ans ^ ANS_NWOK) && --lp->timeout) {
+	sts = 100 | TIMER_CB;
+    } else {
+	lp->timeout = -1;
+    }
+    
+    return sts;
 }
 
-static void de4x5_setup_intr(struct device *dev)
+static void
+de4x5_setup_intr(struct device *dev)
 {
-	struct de4x5_private *lp = (struct de4x5_private *) dev->priv;
-	u_long iobase = dev->base_addr;
-	s32 imr, sts;
-
-	if (inl(DE4X5_OMR) & OMR_SR) {	/* Only unmask if TX/RX is enabled */
-		imr = 0;
-		UNMASK_IRQs;
-		sts = inl(DE4X5_STS);	/* Reset any pending (stale) interrupts */
-		outl(sts, DE4X5_STS);
-		ENABLE_IRQs;
-	}
-	return;
+    struct de4x5_private *lp = (struct de4x5_private *)dev->priv;
+    u_long iobase = dev->base_addr;
+    s32 imr, sts;
+    
+    if (inl(DE4X5_OMR) & OMR_SR) {   /* Only unmask if TX/RX is enabled */
+	imr = 0;
+	UNMASK_IRQs;
+	sts = inl(DE4X5_STS);        /* Reset any pending (stale) interrupts */
+	outl(sts, DE4X5_STS);
+	ENABLE_IRQs;
+    }
+    
+    return;
 }
 
 /*
 **
 */
-static void reset_init_sia(struct device *dev, s32 csr13, s32 csr14, s32 csr15)
+static void
+reset_init_sia(struct device *dev, s32 csr13, s32 csr14, s32 csr15)
 {
-	struct de4x5_private *lp = (struct de4x5_private *) dev->priv;
-	u_long iobase = dev->base_addr;
+    struct de4x5_private *lp = (struct de4x5_private *)dev->priv;
+    u_long iobase = dev->base_addr;
 
-	RESET_SIA;
-	if (lp->useSROM) {
-		if (lp->ibn == 3) {
-			srom_exec(dev, lp->phy[lp->active].rst);
-			srom_exec(dev, lp->phy[lp->active].gep);
-			outl(1, DE4X5_SICR);
-			return;
-		} else {
-			csr15 = lp->cache.csr15;
-			csr14 = lp->cache.csr14;
-			csr13 = lp->cache.csr13;
-			outl(csr15 | lp->cache.gepc, DE4X5_SIGR);
-			outl(csr15 | lp->cache.gep, DE4X5_SIGR);
-		}
+    RESET_SIA;
+    if (lp->useSROM) {
+	if (lp->ibn == 3) {
+	    srom_exec(dev, lp->phy[lp->active].rst);
+	    srom_exec(dev, lp->phy[lp->active].gep);
+	    outl(1, DE4X5_SICR);
+	    return;
 	} else {
-		outl(csr15, DE4X5_SIGR);
+	    csr15 = lp->cache.csr15;
+	    csr14 = lp->cache.csr14;
+	    csr13 = lp->cache.csr13;
+	    outl(csr15 | lp->cache.gepc, DE4X5_SIGR);
+	    outl(csr15 | lp->cache.gep, DE4X5_SIGR);
 	}
-	outl(csr14, DE4X5_STRR);
-	outl(csr13, DE4X5_SICR);
+    } else {
+	outl(csr15, DE4X5_SIGR);
+    }
+    outl(csr14, DE4X5_STRR);
+    outl(csr13, DE4X5_SICR);
 
-	de4x5_ms_delay(10);
+    de4x5_ms_delay(10);
 
-	return;
+    return;
 }
 
 /*
 ** Create a loopback ethernet packet
 */
-static void create_packet(struct device *dev, char *frame, int len)
+static void
+create_packet(struct device *dev, char *frame, int len)
 {
-	int i;
-	char *buf = frame;
-
-	for (i = 0; i < ETH_ALEN; i++) {	/* Use this source address */
-		*buf++ = dev->dev_addr[i];
-	}
-	for (i = 0; i < ETH_ALEN; i++) {	/* Use this destination address */
-		*buf++ = dev->dev_addr[i];
-	}
-
-	*buf++ = 0;		/* Packet length (2 bytes) */
-	*buf++ = 1;
-
-	return;
+    int i;
+    char *buf = frame;
+    
+    for (i=0; i<ETH_ALEN; i++) {             /* Use this source address */
+	*buf++ = dev->dev_addr[i];
+    }
+    for (i=0; i<ETH_ALEN; i++) {             /* Use this destination address */
+	*buf++ = dev->dev_addr[i];
+    }
+    
+    *buf++ = 0;                              /* Packet length (2 bytes) */
+    *buf++ = 1;
+    
+    return;
 }
 
 /*
 ** Known delay in microseconds
 */
-static void de4x5_us_delay(u32 usec)
+static void
+de4x5_us_delay(u32 usec)
 {
-	udelay(usec);
-
-	return;
+    udelay(usec);
+    
+    return;
 }
 
 /*
 ** Known delay in milliseconds, in millisecond steps.
 */
-static void de4x5_ms_delay(u32 msec)
+static void
+de4x5_ms_delay(u32 msec)
 {
-	u_int i;
-
-	for (i = 0; i < msec; i++) {
-		de4x5_us_delay(1000);
-	}
-
-	return;
+    u_int i;
+    
+    for (i=0; i<msec; i++) {
+	de4x5_us_delay(1000);
+    }
+    
+    return;
 }
 
 
 /*
 ** Look for a particular board name in the EISA configuration space
 */
-static int EISA_signature(char *name, s32 eisa_id)
+static int
+EISA_signature(char *name, s32 eisa_id)
 {
-	c_char *signatures[] = DE4X5_SIGNATURE;
-	char ManCode[DE4X5_STRLEN];
-	union {
-		s32 ID;
-		char Id[4];
-	} Eisa;
-	int i, status = 0, siglen = sizeof(signatures) / sizeof(c_char *);
-
-	*name = '\0';
-	Eisa.ID = inl(eisa_id);
-
-	ManCode[0] = (((Eisa.Id[0] >> 2) & 0x1f) + 0x40);
-	ManCode[1] = (((Eisa.Id[1] & 0xe0) >> 5) + ((Eisa.Id[0] & 0x03) << 3) + 0x40);
-	ManCode[2] = (((Eisa.Id[2] >> 4) & 0x0f) + 0x30);
-	ManCode[3] = ((Eisa.Id[2] & 0x0f) + 0x30);
-	ManCode[4] = (((Eisa.Id[3] >> 4) & 0x0f) + 0x30);
-	ManCode[5] = '\0';
-
-	for (i = 0; i < siglen; i++) {
-		if (strstr(ManCode, signatures[i]) != NULL) {
-			strcpy(name, ManCode);
-			status = 1;
-			break;
-		}
+    c_char *signatures[] = DE4X5_SIGNATURE;
+    char ManCode[DE4X5_STRLEN];
+    union {
+	s32 ID;
+	char Id[4];
+    } Eisa;
+    int i, status = 0, siglen = sizeof(signatures)/sizeof(c_char *);
+    
+    *name = '\0';
+    Eisa.ID = inl(eisa_id);
+    
+    ManCode[0]=(((Eisa.Id[0]>>2)&0x1f)+0x40);
+    ManCode[1]=(((Eisa.Id[1]&0xe0)>>5)+((Eisa.Id[0]&0x03)<<3)+0x40);
+    ManCode[2]=(((Eisa.Id[2]>>4)&0x0f)+0x30);
+    ManCode[3]=((Eisa.Id[2]&0x0f)+0x30);
+    ManCode[4]=(((Eisa.Id[3]>>4)&0x0f)+0x30);
+    ManCode[5]='\0';
+    
+    for (i=0;i<siglen;i++) {
+	if (strstr(ManCode, signatures[i]) != NULL) {
+	    strcpy(name,ManCode);
+	    status = 1;
+	    break;
 	}
-
-	return status;		/* return the device name string */
+    }
+    
+    return status;                         /* return the device name string */
 }
 
 /*
 ** Look for a particular board name in the PCI configuration space
 */
-static int PCI_signature(char *name, struct bus_type *lp)
+static int
+PCI_signature(char *name, struct bus_type *lp)
 {
-	c_char *de4x5_signatures[] = DE4X5_SIGNATURE;
-	int i, status = 0, siglen = sizeof(de4x5_signatures) / sizeof(c_char *);
-
-	if (lp->chipset == DC21040) {
-		strcpy(name, "DE434/5");
-		return status;
-	} else {		/* Search for a DEC name in the SROM */
-		int i = *((char *) &lp->srom + 19) * 3;
-		strncpy(name, (char *) &lp->srom + 26 + i, 8);
-	}
-	name[8] = '\0';
-	for (i = 0; i < siglen; i++) {
-		if (strstr(name, de4x5_signatures[i]) != NULL)
-			break;
-	}
-	if (i == siglen) {
-		if (dec_only) {
-			*name = '\0';
-		} else {	/* Use chip name to avoid confusion */
-			strcpy(name, (((lp->chipset == DC21040) ? "DC21040" :
-				  ((lp->chipset == DC21041) ? "DC21041" :
-				   ((lp->chipset == DC21140) ? "DC21140" :
-				  ((lp->chipset == DC21142) ? "DC21142" :
-			((lp->chipset == DC21143) ? "DC21143" : "UNKNOWN"
-				   )))))));
-		}
-		if (lp->chipset != DC21041) {
-			useSROM = TRUE;		/* card is not recognisably DEC */
-		}
-	} else if ((lp->chipset & ~0x00ff) == DC2114x) {
-		useSROM = TRUE;
-	}
-
+    c_char *de4x5_signatures[] = DE4X5_SIGNATURE;
+    int i, status = 0, siglen = sizeof(de4x5_signatures)/sizeof(c_char *);
+    
+    if (lp->chipset == DC21040) {
+	strcpy(name, "DE434/5");
 	return status;
+    } else {                           /* Search for a DEC name in the SROM */
+	int i = *((char *)&lp->srom + 19) * 3;
+	strncpy(name, (char *)&lp->srom + 26 + i, 8);
+    }
+    name[8] = '\0';
+    for (i=0; i<siglen; i++) {
+	if (strstr(name,de4x5_signatures[i])!=NULL) break;
+    }
+    if (i == siglen) {
+	if (dec_only) {
+	    *name = '\0';
+	} else {                        /* Use chip name to avoid confusion */
+	    strcpy(name, (((lp->chipset == DC21040) ? "DC21040" :
+			   ((lp->chipset == DC21041) ? "DC21041" :
+			    ((lp->chipset == DC21140) ? "DC21140" :
+			     ((lp->chipset == DC21142) ? "DC21142" :
+			      ((lp->chipset == DC21143) ? "DC21143" : "UNKNOWN"
+			     )))))));
+	}
+	if (lp->chipset != DC21041) {
+	    useSROM = TRUE;             /* card is not recognisably DEC */
+	}
+    } else if ((lp->chipset & ~0x00ff) == DC2114x) {
+	useSROM = TRUE;
+    }
+    
+    return status;
 }
 
 /*
@@ -4969,7 +4993,9 @@ mii_get_phy(struct device *dev)
 	    lp->phy[k].spd.reg = GENERIC_REG;      /* ANLPA register         */
 	    lp->phy[k].spd.mask = GENERIC_MASK;    /* 100Mb/s technologies   */
 	    lp->phy[k].spd.value = GENERIC_VALUE;  /* TX & T4, H/F Duplex    */
-	    printk("%s: Found MII device not currently supported. Please mail the following dump to\nthe author:\n", dev->name);
+	    lp->mii_cnt++;
+	    lp->active++;
+	    printk("%s: Using generic MII device control. If the board doesn't operate, \nplease mail the following dump to the author:\n", dev->name);
 	    j = de4x5_debug;
 	    de4x5_debug |= DEBUG_MII;
 	    de4x5_dbg_mii(dev, k);

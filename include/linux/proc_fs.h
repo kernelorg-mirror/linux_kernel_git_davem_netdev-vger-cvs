@@ -72,6 +72,7 @@ enum pid_directory_inos {
 #if CONFIG_AP1000
 	PROC_PID_RINGBUF,
 #endif
+	PROC_PID_CPU,
 };
 
 enum pid_subdirectory_inos {
@@ -251,6 +252,7 @@ struct proc_dir_entry {
 			 int count, int *eof, void *data);
 	int (*write_proc)(struct file *file, const char *buffer,
 			  unsigned long count, void *data);
+	int (*readlink_proc)(struct proc_dir_entry *de, char *page);
 	unsigned int count;	/* use count */
 	int deleted;		/* delete flag */
 };
