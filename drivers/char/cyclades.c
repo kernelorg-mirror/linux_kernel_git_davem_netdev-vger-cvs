@@ -1,5 +1,5 @@
 static char rcsid[] =
-"$Revision: 1.15 $$Date: 1996/11/19 11:25:00 $";
+"$Revision: 1.16 $$Date: 1996/12/08 09:35:08 $";
 /*
  *  linux/drivers/char/cyclades.c
  *
@@ -24,6 +24,14 @@ static char rcsid[] =
  *   int cy_open(struct tty_struct *tty, struct file *filp);
  *
  * $Log: cyclades.c,v $
+ * Revision 1.16  1996/12/08 09:35:08  davem
+ * Merge to 2.1.14 development sources.
+ * Note that I have ommitted the new mkdep.c in 2.1.14 as
+ * it has tons of problems still with header file dependancies.
+ * Note also you will need to recompile and use the latest ipv6
+ * utilities with this kernel if you are playing with that
+ * stuff.
+ *
  * Revision 1.15  1996/11/19 11:25:00  davem
  * Merge to 2.1.11, warning modules are broken.
  *
@@ -297,6 +305,7 @@ static char rcsid[] =
 #include <linux/kernel.h>
 #include <linux/bios32.h>
 #include <linux/pci.h>
+#include <linux/init.h>
 
 #define small_delay(x) for(j=0;j<x;j++)k++;
 
@@ -2705,7 +2714,7 @@ cy_open(struct tty_struct *tty, struct file * filp)
  * number, and identifies which options were configured into this
  * driver.
  */
-static void
+static inline void
 show_version(void)
 {
     printk("Cyclom driver %s\n",rcsid);
@@ -2713,8 +2722,8 @@ show_version(void)
 
 /* initialize chips on card -- return number of valid
    chips (which is number of ports/4) */
-int
-cy_init_card(unsigned char *true_base_addr,int index)
+__initfunc(static int
+cy_init_card(unsigned char *true_base_addr,int index))
 {
   unsigned int chip_number;
   unsigned char* base_addr;
@@ -2794,8 +2803,8 @@ cy_init_card(unsigned char *true_base_addr,int index)
     If there are more cards with more ports than have been statically
     allocated above, a warning is printed and the extra ports are ignored.
  */
-int
-cy_init(void)
+__initfunc(int
+cy_init(void))
 {
   struct cyclades_port	*info;
   struct cyclades_card *cinfo;
@@ -2973,8 +2982,8 @@ cleanup_module(void)
  * sets global variables and return the number of ISA boards found.
  * ---------------------------------------------------------------------
  */
-int
-cy_detect_isa()
+__initfunc(int
+cy_detect_isa())
 {
   unsigned int		cy_isa_irq,nboard;
   unsigned char		*cy_isa_address;
@@ -3052,8 +3061,8 @@ cy_detect_isa()
  * sets global variables and return the number of PCI boards found.
  * ---------------------------------------------------------------------
  */
-int
-cy_detect_pci()
+__initfunc(int
+cy_detect_pci())
 {
 #ifdef CONFIG_PCI
   unsigned char		cyy_bus, cyy_dev_fn, cyy_rev_id;
