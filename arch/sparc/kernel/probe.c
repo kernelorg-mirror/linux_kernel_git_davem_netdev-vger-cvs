@@ -111,8 +111,19 @@ extern int vac_entries_per_page;
 extern int find_vac_size(void);
 extern int find_vac_linesize(void);
 extern int find_vac_hwflushes(void);
-extern void find_mmu_num_segmaps(void);
-extern void find_mmu_num_contexts(void);
+
+static int find_mmu_num_contexts(int cpu)
+{
+	int nctx;
+
+	if((nctx = prom_getint(cpu, "mmu-nctx")) == 0xdeadbeef) {
+		/* I do not use prom_getint_default() in order to print the warning. */
+		printk("Cannot figure out the number of contexts, defaults to 8\n");
+		return 8;   /* Will work anyway, only slower :-) */
+	}
+
+	return nctx;
+}
 
 void
 probe_cpu(void)
@@ -240,15 +251,26 @@ probe_vac(void)
 }
 
 void
-probe_mmu(void)
+probe_mmu(int prom_node_cpu)
 {
-  find_mmu_num_segmaps();
-  find_mmu_num_contexts();
+	if(sparc_cpu_model == sun4m) {
+		/* Any Reference MMU derivate should be handled here, hopefuly. */
+		num_segmaps = 0;
+		num_contexts = find_mmu_num_contexts(prom_node_cpu);
 
-  printk("MMU segmaps: %d     MMU contexts: %d\n", num_segmaps, 
-	 num_contexts);
+		printk("MMU contexts: %d\n", num_contexts);
+	} else {
+		/* A sun4, sun4c. */
 
-  return;
+		num_segmaps = prom_getint_default(prom_node_cpu, "mmu-npmg", 128);
+		num_contexts = find_mmu_num_contexts(prom_node_cpu);
+
+		printk("MMU segmaps: %d     MMU contexts: %d\n", num_segmaps,
+		       num_contexts);
+	}
+
+
+	return;
 }
 
 void
@@ -324,14 +346,17 @@ probe_clock(int fchild)
 	  base1 = bufr[0].ot_parent_base | bufa[1].oa_base;
 	  leng1 = bufa[1].oa_size;
 
-	  printk("Mapping counters at 0x%x and 0x%x\n", base0, base1);
+          printk("Mapping counter phys=0x%x virt=0x%x", base0, TIMER_VADDR);
 
-	  sparc_alloc_io ((char *) base0, (char *) TIMER_VADDR, leng0, "timer0");
+          sparc_alloc_io (base0, (void*)TIMER_VADDR, leng0, "timer0");
 	  /* Cannot map them both in one page, they are too sparse. */
 	  /* sparc_alloc_io (base1, TIMER_VADDR+0x1000, leng1, "timer1"); */
 
-	  /* Now we cannot use TIMER_STRUCT, it is sun4c-dependent still.  */
-	  /* Enable timer later.                                           */
+          printk(" counter mapped, setting\n");
+
+          ((struct sun4m_timer_info *)TIMER_VADDR)->timer_limit =
+		  ((1000000/HZ << 10) & SUN4M_PRM_CNT_LVALUE);   /* 0x9c4000 */
+          printk("Counter set\n");
   }
 
   return;
@@ -349,7 +374,7 @@ extern void probe_mbus(void);
 unsigned long
 probe_devices(unsigned long mem_start)
 {
-  register int nd, i, eeprom_node;
+  register int nd, i, eeprom_node, prom_node_cpu;
   register char* str;
 
   printk("Mapping in auxiliary IO register.\n");
@@ -381,6 +406,7 @@ probe_devices(unsigned long mem_start)
     }
     printk("Found one CPU prom device tree node.\n");
   };
+  prom_node_cpu = nd;
 
 #ifdef DEBUG_PROBING
   printk("String address for d_type: 0x%x\n", (unsigned int) str);
@@ -406,7 +432,7 @@ probe_devices(unsigned long mem_start)
   probe_cpu();
   if(sparc_cpu_model == sun4c) probe_vac();
   if(sparc_cpu_model != sun4c) probe_mbus();
-  probe_mmu();
+  probe_mmu(prom_node_cpu);
   phys_bytes_of_ram = probe_memory();
 
   printk("Physical Memory: %d bytes\n", (int) phys_bytes_of_ram);
@@ -417,12 +443,8 @@ probe_devices(unsigned long mem_start)
     end_of_phys_memory = sp_banks[i].base_addr + sp_banks[i].num_bytes;
   }
 
-  printk("PROM Root Child Node: 0x%x Name: %s \n", nd,
-	 prom_getstr(nd, "name"));
-
   while((nd = prom_nextnode(nd)) != 0) {
     char *name = prom_getstr (nd, "name");
-    unsigned int obio_addr;
 
     if (strcmp(name, "eeprom") == 0) {
       eeprom_node=nd;
