@@ -1,4 +1,4 @@
-/*  $Id: irq.c,v 1.46 1996-05-10 19:40:14 davem Exp $
+/*  $Id: irq.c,v 1.47 1996-06-26 22:23:15 ecd Exp $
  *  arch/sparc/kernel/irq.c:  Interrupt request handling routines. On the
  *                            Sparc the IRQ's are basically 'cast in stone'
  *                            and you are supposed to probe the prom's device
@@ -19,6 +19,7 @@
 #include <linux/sched.h>
 #include <linux/interrupt.h>
 #include <linux/malloc.h>
+#include <linux/random.h>
 
 #include <asm/ptrace.h>
 #include <asm/processor.h>
@@ -225,14 +226,18 @@ asmlinkage void do_IRQ(int irq, struct pt_regs * regs)
 {
 	struct irqaction * action;
 	unsigned int cpu_irq;
+	int do_random = 0;
 	
 	cpu_irq = irq & NR_IRQS;
 	action = *(cpu_irq + irq_action);
 	kstat.interrupts[cpu_irq]++;
 	while (action) {
+		do_random |= action->flags;
 		action->handler(irq, action->dev_id, regs);
 		action = action->next;
 	}
+	if (do_random & SA_SAMPLE_RANDOM)
+		add_interrupt_randomness(cpu_irq);
 }
 
 /*
