@@ -1,4 +1,4 @@
-/* $Id: bitops.h,v 1.14 1997-05-28 11:35:42 jj Exp $
+/* $Id: bitops.h,v 1.15 1997-05-28 12:03:36 jj Exp $
  * bitops.h: Bit string operations on the V9.
  *
  * Copyright 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -250,9 +250,9 @@ extern __inline__ unsigned long __swab64(unsigned long value)
 		((value<<56) & 0xff00000000000000));
 }     
 
-extern __inline__ __u64 __swab64p(__u64 *addr)
+extern __inline__ unsigned long __swab64p(unsigned long *addr)
 {
-	__u64 ret;
+	unsigned long ret;
 	__asm__ __volatile__ ("ldxa [%1] %2, %0" : "=r" (ret) : "r" (addr), "i" (ASI_PL));
 	return ret;
 }
