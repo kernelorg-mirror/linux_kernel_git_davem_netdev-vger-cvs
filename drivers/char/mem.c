@@ -45,9 +45,6 @@ extern void fbmem_init(void);
 #if defined(CONFIG_PMAC) || defined(CONFIG_CHRP)
 extern void adbdev_init(void);
 #endif
-#if defined(CONFIG_FB)
-extern void fbmem_init( void );
-#endif
 
 static ssize_t do_write_mem(struct file * file, void *p, unsigned long realp,
 			    const char * buf, size_t count, loff_t *ppos)
@@ -627,9 +624,6 @@ __initfunc(int chr_dev_init(void))
 #endif
 #ifdef CONFIG_FTAPE
 	ftape_init();
-#endif
-#ifdef CONFIG_FB
-	fbmem_init();
 #endif
 #if defined(CONFIG_PMAC) || defined(CONFIG_CHRP)
 	adbdev_init();
