@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_output.c,v 1.60 1998-03-12 03:19:56 davem Exp $
+ * Version:	$Id: tcp_output.c,v 1.61 1998-03-12 06:24:15 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -73,7 +73,7 @@ void tcp_send_skb(struct sock *sk, struct sk_buff *skb, int force_queue)
 
 	/* Sanity check it.. */
 	if (size < tp->tcp_header_len || size > skb->len) {
-		printk(KERN_DEBUG "tcp_send_skb: bad skb "
+		printk("tcp_send_skb: bad skb "
 		       "(skb = %p, data = %p, th = %p, len = %u)\n",
 		       skb, skb->data, th, skb->len);
 		kfree_skb(skb);
@@ -86,7 +86,7 @@ void tcp_send_skb(struct sock *sk, struct sk_buff *skb, int force_queue)
 	if (size == tp->tcp_header_len) {
 		/* If it's got a syn or fin discard. */
 		if(!th->syn && !th->fin) {
-			printk(KERN_DEBUG "tcp_send_skb: attempt to queue a bogon.\n");
+			printk("tcp_send_skb: attempt to queue a bogon.\n");
 			kfree_skb(skb);
 			return;
 		}
@@ -182,8 +182,6 @@ static int tcp_fragment(struct sock *sk, struct sk_buff *skb, u32 len)
 	buff->h.th = nth;
 	memcpy(nth, th, tp->tcp_header_len);
 
-	/* FIXME: Make sure this gets tcp options right. */
-	
 	/* Correct the new header. */
 	buff->seq = skb->seq + len;
 	buff->end_seq = skb->end_seq;
@@ -650,7 +648,7 @@ void tcp_send_fin(struct sock *sk)
 	 */
 	t1 =(struct tcphdr *)skb_put(buff,tp->tcp_header_len);
 	buff->h.th =  t1;
-	tcp_build_options((__u32 *)(t1+1),tp);
+	tcp_build_options((__u32 *)(t1 + 1), tp);
 
 	memcpy(t1, th, sizeof(*t1));
 	buff->seq = tp->write_seq;
@@ -661,6 +659,7 @@ void tcp_send_fin(struct sock *sk)
 	t1->window = htons(tcp_select_window(sk));
 	t1->fin = 1;
 
+	tcp_update_options((__u32 *)(t1 + 1), tp);
 	tp->af_specific->send_check(sk, t1, tp->tcp_header_len, buff);
 
 	/* The fin can only be transmited after the data. */
@@ -823,13 +822,14 @@ void tcp_send_ack(struct sock *sk)
 
 	th = (struct tcphdr *)skb_put(buff,tp->tcp_header_len);
 	memcpy(th, &sk->dummy_th, sizeof(struct tcphdr));
-	tcp_build_options((__u32 *)(th+1),tp);
+	tcp_build_options((__u32 *)(th + 1), tp);
 
 	/* Swap the send and the receive. */
 	th->window	= ntohs(tcp_select_window(sk));
 	th->seq		= ntohl(tp->snd_nxt);
 	tp->last_ack_sent = tp->rcv_nxt;
 	th->ack_seq	= htonl(tp->rcv_nxt);
+	tcp_update_options((__u32 *)(th + 1), tp);
 
   	/* Fill in the packet and send it. */
 	tp->af_specific->send_check(sk, th, tp->tcp_header_len, buff);
@@ -878,6 +878,7 @@ void tcp_write_wakeup(struct sock *sk)
 		}
 
 		th = skb->h.th;
+		tcp_update_options((__u32 *)(th + 1), tp);
 		tp->af_specific->send_check(sk, th, th->doff * 4 + win_size, skb);
 		buff = skb_clone(skb, GFP_ATOMIC);
 		if (buff == NULL)
@@ -908,11 +909,9 @@ void tcp_write_wakeup(struct sock *sk)
 			return;
 		}
 
-		t1 = (struct tcphdr *) skb_put(buff, sizeof(struct tcphdr));
+		t1 = (struct tcphdr *) skb_put(buff, tp->tcp_header_len);
 		memcpy(t1,(void *) &sk->dummy_th, sizeof(*t1));
-		/* FIXME: should zero window probes have TIMESTAMP data?
-		 * If so we have to tack them on here.
-		 */
+		tcp_build_options((__u32 *)(t1 + 1), tp);
 
 		/*	Use a previous sequence.
 		 *	This should cause the other end to send an ack.
@@ -921,11 +920,9 @@ void tcp_write_wakeup(struct sock *sk)
 		t1->seq = htonl(tp->snd_nxt-1);
 		t1->ack_seq = htonl(tp->rcv_nxt);
 		t1->window = htons(tcp_select_window(sk));
+		tcp_update_options((__u32 *)(t1 + 1), tp);
 
-		/* Value from dummy_th may be larger. */
-		t1->doff = sizeof(struct tcphdr)/4;
-
-		tp->af_specific->send_check(sk, t1, sizeof(*t1), buff);
+		tp->af_specific->send_check(sk, t1, tp->tcp_header_len, buff);
 	}
 
 	/* Send it. */
