@@ -256,7 +256,7 @@ int skb_copy_datagram_iovec(const struct sk_buff *skb, int offset, struct iovec 
 			if ((copy = end-offset) > 0) {
 				if (copy > len)
 					copy = len;
-				if (skb_copy_datagram_iovec(list, 0, to, copy))
+				if (skb_copy_datagram_iovec(list, offset-start, to, copy))
 					goto fault;
 				if ((len -= copy) == 0)
 					return 0;
@@ -337,7 +337,7 @@ int skb_copy_and_csum_datagram(const struct sk_buff *skb, int offset, u8 *to, in
 				unsigned int csum2 = 0;
 				if (copy > len)
 					copy = len;
-				if (skb_copy_and_csum_datagram(list, 0, to, copy, &csum2))
+				if (skb_copy_and_csum_datagram(list, offset-start, to, copy, &csum2))
 					goto fault;
 				*csump = csum_block_add(*csump, csum2, pos);
 				if ((len -= copy) == 0)

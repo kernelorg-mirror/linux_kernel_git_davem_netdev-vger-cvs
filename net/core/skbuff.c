@@ -4,7 +4,7 @@
  *	Authors:	Alan Cox <iiitac@pyr.swan.ac.uk>
  *			Florian La Roche <rzsfl@rz.uni-sb.de>
  *
- *	Version:	$Id: skbuff.c,v 1.79 2000-12-27 20:55:13 davem Exp $
+ *	Version:	$Id: skbuff.c,v 1.80 2000-12-27 22:20:20 davem Exp $
  *
  *	Fixes:	
  *		Alan Cox	:	Fixed the worst of the load balancer bugs.
@@ -988,7 +988,7 @@ int skb_copy_bits(const struct sk_buff *skb, int offset, void *to, int len)
 			if ((copy = end-offset) > 0) {
 				if (copy > len)
 					copy = len;
-				if (skb_copy_bits(list, 0, to, copy))
+				if (skb_copy_bits(list, offset-start, to, copy))
 					goto fault;
 				if ((len -= copy) == 0)
 					return 0;
@@ -1063,7 +1063,7 @@ unsigned int skb_checksum(const struct sk_buff *skb, int offset, int len, unsign
 				unsigned int csum2;
 				if (copy > len)
 					copy = len;
-				csum2 = skb_checksum(list, 0, copy, 0);
+				csum2 = skb_checksum(list, offset-start, copy, 0);
 				csum = csum_block_add(csum, csum2, pos);
 				if ((len -= copy) == 0)
 					return csum;
@@ -1140,7 +1140,7 @@ unsigned int skb_copy_and_csum_bits(const struct sk_buff *skb, int offset, u8 *t
 			if ((copy = end-offset) > 0) {
 				if (copy > len)
 					copy = len;
-				csum2 = skb_copy_and_csum_bits(list, 0, to, copy, 0);
+				csum2 = skb_copy_and_csum_bits(list, offset-start, to, copy, 0);
 				csum = csum_block_add(csum, csum2, pos);
 				if ((len -= copy) == 0)
 					return csum;
