@@ -1440,6 +1440,7 @@ int __init cyber2000fb_init(void)
 		init_var.yres_virtual = init_var.yres;
     
 	cyber2000fb_hw_init();
+	cyber2000fb_set_var(&init_var, -1, &fb_info);
 
 	h_sync = 1953125000 / init_var.pixclock;
 	h_sync = h_sync * 512 / (init_var.xres + init_var.left_margin +

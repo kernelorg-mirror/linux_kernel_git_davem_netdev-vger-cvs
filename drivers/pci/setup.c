@@ -30,7 +30,7 @@ int __init
 pci_claim_resource(struct pci_dev *dev, int resource)
 {
         struct resource *res = &dev->resource[resource];
-	struct resource *root = pci_find_parent_resource(dev, res, 1);
+	struct resource *root = pci_find_parent_resource(dev, res);
 	int err;
 
 	err = -EINVAL;
@@ -79,7 +79,7 @@ pdev_assign_unassigned_resources(struct pci_dev *dev, u32 min_io, u32 min_mem)
 		/* Determine the root we allocate from.  */
 		res->end -= res->start;
 		res->start = 0;
-		root = pci_find_parent_resource(dev, res, 0);
+		root = pci_find_parent_resource(dev, res);
 		if (root == NULL)
 			continue;
 

@@ -118,8 +118,7 @@ pci_find_capability(struct pci_dev *dev, int cap)
  *  it should be allocated from.
  */
 struct resource *
-pci_find_parent_resource(struct pci_dev *dev, struct resource *res,
-			 int check_contained)
+pci_find_parent_resource(struct pci_dev *dev, struct resource *res)
 {
 	struct pci_bus *bus = dev->bus;
 	int i;
@@ -129,7 +128,7 @@ pci_find_parent_resource(struct pci_dev *dev, struct resource *res,
 		struct resource *r = bus->resource[i];
 		if (!r)
 			continue;
-		if (check_contained && res->start && !(res->start >= r->start && res->end <= r->end))
+		if (res->start && !(res->start >= r->start && res->end <= r->end))
 			continue;	/* Not contained */
 		if ((res->flags ^ r->flags) & (IORESOURCE_IO | IORESOURCE_MEM))
 			continue;	/* Wrong type */

@@ -103,7 +103,6 @@ struct mac_serial {
 	struct mac_serial *zs_next;	/* For IRQ servicing chain */
 	struct mac_zschannel *zs_channel; /* Channel registers */
 	struct mac_zschannel *zs_chan_a;	/* A side registers */
-	struct mac_zschannel *zs_chan_b;	/* B side registers */
 	unsigned char read_reg_zero;
 	struct device_node* dev_node;
 

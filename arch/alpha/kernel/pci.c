@@ -15,7 +15,6 @@
 #include <linux/kernel.h>
 #include <linux/bootmem.h>
 #include <asm/machvec.h>
-#include <asm/system.h>
 
 #include "proto.h"
 #include "pci_impl.h"

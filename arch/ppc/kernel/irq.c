@@ -1,5 +1,5 @@
 /*
- * $Id: irq.c,v 1.115 1999/12/01 10:44:12 davem Exp $
+ * $Id: irq.c,v 1.113 1999/09/17 17:22:56 cort Exp $
  *
  *  arch/ppc/kernel/irq.c
  *
@@ -305,7 +305,8 @@ asmlinkage void do_IRQ(struct pt_regs *regs, int isfake)
 	if ( irq < 0 )
 	{
 		/* -2 means ignore, already handled */
-		if (irq != -2) {
+		if (irq != -2)
+		{
 			printk(KERN_DEBUG "Bogus interrupt %d from PC = %lx\n",
 			       irq, regs->nip);
 			ppc_spurious_interrupts++;

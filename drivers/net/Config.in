@@ -46,7 +46,7 @@ if [ "$CONFIG_NET_ETHERNET" = "y" ]; then
    if [ "$CONFIG_PPC" = "y" ]; then
       tristate '  MACE (Power Mac ethernet) support' CONFIG_MACE
       tristate '  BMAC (G3 ethernet) support' CONFIG_BMAC
-      tristate 'Symbios 53c885 (Synergy ethernet) support' CONFIG_NCR885E
+      tristate '  Symbios 53c885 (Synergy ethernet) support' CONFIG_NCR885E
    fi
    if [ "$CONFIG_ZORRO" = "y" ]; then
       tristate '  Ariadne support' CONFIG_ARIADNE
@@ -67,7 +67,7 @@ if [ "$CONFIG_NET_ETHERNET" = "y" ]; then
       fi
       tristate '    3c509/3c529 (MCA)/3c579 support' CONFIG_EL3
       tristate '    3c515 ISA Fast EtherLink' CONFIG_3C515
-        if [ "$CONFIG_MCA" = "y" ]; then
+      if [ "$CONFIG_MCA" = "y" ]; then
 	 tristate '    3c523 support' CONFIG_ELMC
 	 if [ "$CONFIG_EXPERIMENTAL" = "y" ]; then
 	    tristate '    3c527 support (EXPERIMENTAL)' CONFIG_ELMC_II
