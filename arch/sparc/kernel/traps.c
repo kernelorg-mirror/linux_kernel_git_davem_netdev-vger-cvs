@@ -12,6 +12,7 @@
 #include <linux/kernel.h>
 
 #include <asm/ptrace.h>
+#include <asm/kdebug.h>
 
 void
 do_hw_interrupt(unsigned long type, unsigned long psr, unsigned long pc)
@@ -92,7 +93,7 @@ do_illegal_instruction(struct pt_regs *regs, unsigned long pc, unsigned long npc
 {
 	printk("Illegal instruction at PC %08lx NPC %08lx PSR %08lx\n",
 	       pc, npc, psr);
-	halt();
+	SP_ENTER_DEBUGGER;
 	return;
 }
 
