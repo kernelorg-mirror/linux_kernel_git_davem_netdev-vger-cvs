@@ -1,4 +1,4 @@
-/* $Id: irq.c,v 1.97 2001-03-09 21:15:59 davem Exp $
+/* $Id: irq.c,v 1.98 2001-03-15 02:08:46 davem Exp $
  * irq.c: UltraSparc IRQ handling/init/registry.
  *
  * Copyright (C) 1997  David S. Miller  (davem@caip.rutgers.edu)
@@ -1173,7 +1173,7 @@ static void kill_prom_timer(void)
 	stxa	%%g0, [%%g0] %0
 	membar	#Sync
 "	: /* no outputs */
-	: "i" (ASI_INTR_RECEIVE), "i" (ASI_UDB_INTR_R)
+	: "i" (ASI_INTR_RECEIVE), "i" (ASI_INTR_R)
 	: "g1", "g2");
 }
 
