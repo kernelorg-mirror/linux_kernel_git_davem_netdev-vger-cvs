@@ -73,14 +73,6 @@ ifeq ($(CONFIG_SK_G16),y)
 L_OBJS += sk_g16.o
 endif
 
-ifeq ($(CONFIG_NET_IPIP),y)
-L_OBJS += tunnel.o
-else
-  ifeq ($(CONFIG_NET_IPIP),m)
-  M_OBJS += tunnel.o
-  endif
-endif
-
 ifeq ($(CONFIG_HP100),y)
 L_OBJS += hp100.o
 else
