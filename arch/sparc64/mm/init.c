@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.123 1999-01-21 13:32:47 davem Exp $
+/*  $Id: init.c,v 1.124 1999-02-08 07:01:42 ecd Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996-1999 David S. Miller (davem@caip.rutgers.edu)
@@ -142,7 +142,7 @@ void show_mem(void)
 	printk("%d reserved pages\n",reserved);
 	printk("%d pages shared\n",shared);
 	printk("%d pages swap cached\n",cached);
-	printk("%d pages in page table cache\n",pgtable_cache_size);
+	printk("%ld pages in page table cache\n",pgtable_cache_size);
 #ifndef __SMP__
 	printk("%ld entries in page dir cache\n",pgd_cache_size);
 #endif	
@@ -212,6 +212,10 @@ __initfunc(void iommu_init(int iommu_node, struct linux_sbus *sbus))
 	}
 
 	iommu = kmalloc(sizeof(struct iommu_struct), GFP_ATOMIC);
+	if (!iommu) {
+		prom_printf("iommu_init: Fatal error, kmalloc(iommu) failed\n");
+		prom_halt();
+	}
 
 	spin_lock_init(&iommu->iommu_lock);
 	iommu->sysio_regs = sregs;
