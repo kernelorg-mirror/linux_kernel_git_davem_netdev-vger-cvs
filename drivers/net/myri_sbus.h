@@ -101,6 +101,7 @@ struct myri_regs {
 /* Just to make things readable. */
 #define KERNEL_CHANNEL		0
 
+/* The size of this must be >= 129 bytes. */
 struct myri_eeprom {
 	unsigned int		cval;
 	unsigned short		cpuvers;
@@ -114,7 +115,7 @@ struct myri_eeprom {
 	unsigned short		prod_code;
 	unsigned int		serial_num;
 	unsigned short		_reserved[24];
-	unsigned int		_unused;
+	unsigned int		_unused[2];
 };
 
 /* EEPROM bus types, only SBUS is valid in this driver. */
@@ -131,8 +132,8 @@ struct myri_eeprom {
 #define CPUVERS_5_0		0x0500
 
 struct myri_control {
-	volatile unsigned int	ctrl;
-	volatile unsigned int	irqlvl;
+	volatile unsigned short	ctrl;
+	volatile unsigned short	irqlvl;
 };
 
 /* Global control register defines. */
@@ -151,14 +152,14 @@ struct myri_sglist {
 };
 
 struct myri_rxd {
-	struct myri_scatters[MYRI_SCATTER_ENTRIES];	/* DMA scatter list.        */
+	struct myri_sglist myri_scatters[MYRI_SCATTER_ENTRIES];	/* DMA scatter list.*/
 	unsigned int csum;				/* HW computed checksum.    */
 	unsigned int ctx;
 	unsigned int num_sg;				/* Total scatter entries.   */
 };
 
 struct myri_txd {
-	struct myri_gathers[MYRI_GATHER_ENTRIES];	/* DMA scatter list.        */
+	struct myri_sglist myri_gathers[MYRI_GATHER_ENTRIES]; /* DMA scatter list.  */
 	unsigned int num_sg;				/* Total scatter entries.   */
 	unsigned short addr[4];				/* XXX address              */
 	unsigned int chan;
@@ -166,6 +167,11 @@ struct myri_txd {
 	unsigned int csum_off;				/* Where data to csum is.   */
 	unsigned int csum_field;			/* Where csum goes in pkt.  */
 };
+
+#define MYRINET_MTU        8432
+#define RX_ALLOC_SIZE      8448
+#define MYRI_PAD_LEN       2
+#define RX_COPY_THRESHOLD  128
 
 /* These numbers are cast in stone, new firmware is needed if
  * you want to change them.
@@ -176,10 +182,28 @@ struct myri_txd {
 #define TX_RING_SIZE       16
 #define RX_RING_SIZE       16
 
-#define NEXT_RX(num)	(((num) + 1) & (RX_RING_SIZE - 1))
+/* GRRR... */
+static __inline__ int NEXT_RX(int num)
+{
+	if(++num > RX_RING_SIZE)
+		num = 0;
+	return num;
+}
+
+static __inline__ int PREV_RX(int num)
+{
+	if(--num < 0)
+		num = RX_RING_SIZE;
+	return num;
+}
+
 #define NEXT_TX(num)	(((num) + 1) & (TX_RING_SIZE - 1))
-#define PREV_RX(num)	(((num) - 1) & (RX_RING_SIZE - 1))
 #define PREV_TX(num)	(((num) - 1) & (TX_RING_SIZE - 1))
+
+#define TX_BUFFS_AVAIL(head, tail)		\
+	((head) <= (tail) ?			\
+	 (head) + (TX_RING_SIZE - 1) - (tail) :	\
+	 (head) - (tail) - 1)
 
 struct sendq {
 	unsigned int	tail;
@@ -194,11 +218,20 @@ struct recvq {
 	unsigned int	tail;
 	unsigned int	hdebug;
 	unsigned int	mdebug;
-	struct myri_rxd	myri_rxd[RX_RING_MAXSIZE];
+	struct myri_rxd	myri_rxd[RX_RING_MAXSIZE + 1];
 };
 
+#define MYRI_MLIST_SIZE 8
+
 struct mclist {
-	/* XXX */
+	unsigned int maxlen;
+	unsigned int len;
+	unsigned int cache;
+	struct pair {
+		unsigned char addr[8];
+		unsigned int  val;
+	} mc_pairs[MYRI_MLIST_SIZE];
+	unsigned char bcast_addr[8];
 };
 
 struct myri_channel {
@@ -232,22 +265,48 @@ struct myri_shmem {
 };
 
 struct myri_eth {
-	struct myri_regs		*regs;          /* MyriCOM register space.    */
-	struct myri_control		*cregs;		/* Control register space.    */
-	struct lanai_regs		*lregs;		/* Quick ptr to LANAI regs.   */
+	/* These are frequently accessed, keep together
+	 * to obtain good cache hit rates.
+	 */
 	struct myri_shmem		*shmem;		/* Shared data structures.    */
+	struct myri_control		*cregs;		/* Control register space.    */
+	struct recvq			*rqack;		/* Where we ack rx's.         */
+	struct recvq			*rq;		/* Where we put buffers.      */
+	struct sendq			*sq;		/* Where we stuff tx's.       */
+	struct device			*dev;		/* Linux/NET dev struct.      */
+	int				tx_old;		/* To speed up tx cleaning.   */
+	struct lanai_regs		*lregs;		/* Quick ptr to LANAI regs.   */
+	struct sk_buff	       *rx_skbs[RX_RING_SIZE+1];/* RX skb's                   */
+	struct sk_buff	       *tx_skbs[TX_RING_SIZE];  /* TX skb's                   */
+	struct enet_statistics		enet_stats;	/* Interface stats.           */
+
+	/* These are less frequently accessed. */
+	struct myri_regs		*regs;          /* MyriCOM register space.    */
 	unsigned short			*lanai;		/* View 2 of register space.  */
 	unsigned int			*lanai3;	/* View 3 of register space.  */
-	struct sk_buff		*rx_skbs[RX_RING_SIZE]; /* RX skb's                   */
-	struct sk_buff		*tx_skbs[RX_RING_SIZE]; /* TX skb's                   */
-	struct enet_statistics		enet_stats;	/* Interface stats.           */
 	unsigned int			myri_bursts;	/* SBUS bursts.               */
 	struct myri_eeprom		eeprom;		/* Local copy of EEPROM.      */
 	unsigned int			reg_size;	/* Size of register space.    */
 	unsigned int			shmem_base;	/* Offset to shared ram.      */
 	struct linux_sbus_device	*myri_sbus_dev;	/* Our SBUS device struct.    */
-	struct device			*dev;		/* Linux/NET dev struct.      */
 	struct myri_eth			*next_module;	/* Next in adapter chain.     */
 };
+
+/* We use this to acquire receive skb's that we can DMA directly into. */
+#define ALIGNED_RX_SKB_ADDR(addr) \
+        ((((unsigned long)(addr) + (64 - 1)) & ~(64 - 1)) - (unsigned long)(addr))
+static inline struct sk_buff *myri_alloc_skb(unsigned int length, int gfp_flags)
+{
+	struct sk_buff *skb;
+
+	skb = alloc_skb(length + 64, gfp_flags);
+	if(skb) {
+		int offset = ALIGNED_RX_SKB_ADDR(skb->data);
+
+		if(offset)
+			skb_reserve(skb, offset);
+	}
+	return skb;
+}
 
 #endif /* !(_MYRI_SBUS_H) */
