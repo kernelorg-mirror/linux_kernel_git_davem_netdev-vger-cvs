@@ -64,8 +64,7 @@
 
 static void parport_pc_null_intr_func(int irq, void *dev_id, struct pt_regs *regs)
 {
-	/* NULL function - Does nothing */
-	return;
+	/* Null function - does nothing */
 }
 
 void parport_pc_write_epp(struct parport *p, unsigned int d)
