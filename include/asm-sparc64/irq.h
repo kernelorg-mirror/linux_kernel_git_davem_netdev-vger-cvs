@@ -1,4 +1,4 @@
-/* $Id: irq.h,v 1.11 1998-11-23 09:25:55 davem Exp $
+/* $Id: irq.h,v 1.12 1998-11-30 18:34:56 davem Exp $
  * irq.h: IRQ registers on the 64-bit Sparc.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -15,7 +15,11 @@ struct devid_cookie {
 	int dummy;
 };
 
-/* You should not mess with this directly. That's the job of irq.c. */
+/* You should not mess with this directly. That's the job of irq.c.
+ *
+ * If you make changes here, please update hand coded assembler of
+ * SBUS/floppy interrupt handler in entry.S -DaveM
+ */
 struct ino_bucket {
 	unsigned short ino;
 	short imap_off;
