@@ -1,4 +1,4 @@
-/* $Id: ioport.c,v 1.8 1997-06-28 21:15:01 jj Exp $
+/* $Id: ioport.c,v 1.9 1997-06-30 01:31:27 davem Exp $
  * ioport.c:  Simple io mapping allocator.
  *
  * Copyright (C) 1995,1996 David S. Miller (davem@caip.rutgers.edu)
@@ -64,7 +64,13 @@ void *sparc_alloc_io (u32 address, void *virtual, int len, char *name,
 		/* Tell Linux resource manager about the mapping */
 		request_region ((vaddr | offset), len, name);
 	} else {
-		return __va(addr);
+		vaddr = occupy_region(sparc_iobase_vaddr, IOBASE_END,
+				(offset + len + PAGE_SIZE-1) & PAGE_MASK, PAGE_SIZE, name);
+		if (vaddr == 0) {
+			/* Usually we cannot see printks in this case. */
+			prom_printf("alloc_io: cannot occupy %d region\n", len);
+			prom_halt();
+		}
 	}
 
 	base_address = vaddr;
@@ -82,9 +88,6 @@ void sparc_free_io (void *virtual, int len)
 {
 	unsigned long vaddr = (unsigned long) virtual & PAGE_MASK;
 	unsigned long plen = (((unsigned long)virtual & ~PAGE_MASK) + len + PAGE_SIZE-1) & PAGE_MASK;
-	
-	if (virtual >= PAGE_OFFSET + 0x10000000000UL)
-		return;
 
 	release_region(vaddr, plen);
 

@@ -5,10 +5,10 @@ ENTRY(_start)
 
 SECTIONS
 {
-  empty_zero_page = 0x0000000000400000;
-  swapper_pg_dir =  0x0000000000402000;
+  empty_zero_page = 0x0000000000000000;
+  swapper_pg_dir =  0x0000000000002000;
   . = 0x4000;
-  .text 0x0000000000404000 :
+  .text 0x0000000000004000 :
   {
     *(.text)
     *(.gnu.warning)
