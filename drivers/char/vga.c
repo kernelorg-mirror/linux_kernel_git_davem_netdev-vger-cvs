@@ -308,8 +308,7 @@ __initfunc(int con_is_present(void))
 	return 1;
 }
 
-__initfunc(unsigned long
-con_type_init(unsigned long kmem_start, const char **display_desc))
+__initfunc(void con_type_init(const char **display_desc))
 {
 	if (ORIG_VIDEO_MODE == 7)	/* Is this a monochrome display? */
 	{
@@ -398,7 +397,6 @@ con_type_init(unsigned long kmem_start, const char **display_desc))
 			request_region(0x3d4,2,"cga");
 		}
 	}
-	return kmem_start;
 }
 
 __initfunc(void

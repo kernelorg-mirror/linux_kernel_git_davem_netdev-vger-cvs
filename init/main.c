@@ -66,11 +66,11 @@ extern void kswapd_setup(void);
 
 extern void init_IRQ(void);
 extern void init_modules(void);
-extern long console_init(long, long);
+extern void console_init(void);
 extern void sock_init(void);
 extern void uidcache_init(void);
 extern void mca_init(void);
-extern long sbus_init(long, long);
+extern void sbus_init(void);
 extern long powermac_init(unsigned long, unsigned long);
 extern void sysctl_init(void);
 extern void filescache_init(void);
@@ -1009,13 +1009,6 @@ __initfunc(asmlinkage void start_kernel(void))
 	sched_init();
 	time_init();
 	parse_options(command_line);
-
-	/*
-	 * HACK ALERT! This is early. We're enabling the console before
-	 * we've done PCI setups etc, and console_init() must be aware of
-	 * this. But we do want output early, in case something goes wrong.
-	 */
-	memory_start = console_init(memory_start,memory_end);
 #ifdef CONFIG_MODULES
 	init_modules();
 #endif
@@ -1031,8 +1024,6 @@ __initfunc(asmlinkage void start_kernel(void))
 #endif
 
 	memory_start = kmem_cache_init(memory_start, memory_end);
-	sti();
-	calibrate_delay();
 #ifdef CONFIG_BLK_DEV_INITRD
 	if (initrd_start && !initrd_below_start_ok && initrd_start < memory_start) {
 		printk(KERN_CRIT "initrd overwritten (0x%08lx < 0x%08lx) - "
@@ -1042,6 +1033,27 @@ __initfunc(asmlinkage void start_kernel(void))
 #endif
 	mem_init(memory_start,memory_end);
 	kmem_cache_sizes_init();
+
+#ifdef CONFIG_SBUS
+	sbus_init();
+#endif
+#if defined(CONFIG_PMAC) || defined(CONFIG_CHRP)
+	powermac_init();
+#endif
+#if defined(CONFIG_PCI) && defined(CONFIG_PCI_CONSOLE)
+	pci_init();
+#endif
+	console_init();
+#if defined(CONFIG_PCI) && !defined(CONFIG_PCI_CONSOLE)
+	pci_init();
+#endif
+#ifdef CONFIG_MCA
+	mca_init();
+#endif
+
+	sti();
+	calibrate_delay();
+
 #ifdef CONFIG_PROC_FS
 	proc_root_init();
 #endif
@@ -1068,23 +1080,6 @@ __initfunc(asmlinkage void start_kernel(void))
 #endif
 #ifdef CONFIG_SYSCTL
 	sysctl_init();
-#endif
-
-	/*
-	 * Ok, at this point all CPU's should be initialized, so
-	 * we can start looking into devices..
-	 */
-#ifdef CONFIG_PCI
-	pci_init();
-#endif
-#ifdef CONFIG_SBUS
-	sbus_init();
-#endif
-#if defined(CONFIG_PMAC) || defined(CONFIG_CHRP)
-	powermac_init();
-#endif
-#ifdef CONFIG_MCA
-	mca_init();
 #endif
 
 	/* 

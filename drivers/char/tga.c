@@ -305,23 +305,17 @@ set_cursor(int currcons)
   restore_flags(flags);
 }
 
-__initfunc(unsigned long
-con_type_init(unsigned long kmem_start, const char **display_desc))
+__initfunc(void con_type_init(const char **display_desc))
 {
         can_do_color = 1;
 
         /*
-        * fake the screen memory with some CPU memory
-        */
-        video_mem_base = kmem_start;
-        kmem_start += video_screen_size;
-        video_mem_term = kmem_start;
-
+	 * fake the screen memory with some CPU memory
+	 */
+        video_mem_base = (unsigned long)kmalloc(video_screen_size, GFP_ATOMIC);
+        video_mem_term = (video_mem_base + video_screen_size);
         video_type = VIDEO_TYPE_TGAC;
-
         *display_desc = "TGA";
-
-	return kmem_start;
 }
 
 __initfunc(void

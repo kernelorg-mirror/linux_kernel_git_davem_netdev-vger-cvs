@@ -1934,13 +1934,9 @@ int tty_unregister_driver(struct tty_driver *driver)
 
 
 /*
- * Initialize the console device. This is called *early*, so
- * we can't necessarily depend on lots of kernel help here.
- * Just do some early initializations, and do the complex setup
- * later.
+ * Initialize the console device.
  */
-__initfunc(long
-console_init(long kmem_start, long kmem_end))
+__initfunc(void console_init(void))
 {
 	/* Setup the default TTY line discipline. */
 	memset(ldiscs, 0, sizeof(ldiscs));
@@ -1963,12 +1959,11 @@ console_init(long kmem_start, long kmem_end))
 	 * inform about problems etc..
 	 */
 #ifdef CONFIG_VT
-	kmem_start = con_init(kmem_start);
+	con_init();
 #endif
 #ifdef CONFIG_SERIAL_CONSOLE
-	kmem_start = serial_console_init(kmem_start, kmem_end);
+	serial_console_init();
 #endif
-	return kmem_start;
 }
 
 static struct tty_driver dev_tty_driver, dev_syscons_driver, dev_ptmx_driver;

@@ -297,7 +297,7 @@ asmlinkage int sys_xstat(int ver, char *filename, struct stat64 * statbuf)
 		}
 		break;
 	case __XSTAT_VER_FXSTAT: {
-		unsigned int fd = (unsigned int)filename;
+		unsigned int fd = (unsigned int)((unsigned long)filename);
 		struct file *f;
 		
 		if (fd >= NR_OPEN || (f = current->files->fd[fd]) == NULL) {

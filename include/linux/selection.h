@@ -135,7 +135,7 @@ struct suncons_operations {
 	void (*set_palette)(void);
 	void (*set_other_palette)(int);
 	void (*console_restore_palette)(void);
-	unsigned long (*con_type_init)(unsigned long, const char **);
+	void (*con_type_init)(const char **);
 	void (*con_type_init_finish)(void);
 
 	/* VESA powerdown methods */

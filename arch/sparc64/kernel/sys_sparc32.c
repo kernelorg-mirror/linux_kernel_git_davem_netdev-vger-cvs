@@ -1,4 +1,4 @@
-/* $Id: sys_sparc32.c,v 1.77 1998-03-29 10:10:50 davem Exp $
+/* $Id: sys_sparc32.c,v 1.78 1998-04-13 07:26:43 davem Exp $
  * sys_sparc32.c: Conversion between 32bit and 64bit native syscalls.
  *
  * Copyright (C) 1997,1998 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -845,9 +845,6 @@ asmlinkage long sys32_readv(int fd, u32 vector, u32 count)
 
 	ret = do_readv_writev32(VERIFY_WRITE, file,
 				(struct iovec32 *)A(vector), count);
-	if (ret > 0)
-		current->io_usage += ret;
-
 out:
 	fput(file);
 bad_file:
@@ -872,9 +869,6 @@ asmlinkage long sys32_writev(int fd, u32 vector, u32 count)
 	ret = do_readv_writev32(VERIFY_READ, file,
 				(struct iovec32 *)A(vector), count);
 	up(&file->f_dentry->d_inode->i_sem);
-	if (ret > 0)
-		current->io_usage += ret;
-
 out:
 	fput(file);
 bad_file:

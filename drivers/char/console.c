@@ -13,7 +13,7 @@
  *     'int vc_resize(unsigned long lines, unsigned long cols)'
  *     'void vc_disallocate(unsigned int currcons)'
  *
- *     'unsigned long con_init(unsigned long)'
+ *     'void con_init(void)'
  *     'int con_open(struct tty_struct *tty, struct file * filp)'
  *     'void con_write(struct tty_struct * tty)'
  *     'void vt_console_print(const char * b)'
@@ -158,7 +158,7 @@ extern void compute_shiftstate(void);
 extern void reset_palette(int currcons);
 extern void set_palette(void);
 extern int con_is_present(void);
-extern unsigned long con_type_init(unsigned long, const char **);
+extern void con_type_init(const char **);
 extern void con_type_init_finish(void);
 extern int set_get_cmap(unsigned char *, int);
 extern int set_get_font(unsigned char *, int, int);
@@ -2148,7 +2148,7 @@ static void console_bh(void)
 }
 
 /*
- *  unsigned long con_init(unsigned long);
+ *  void con_init(void);
  *
  * This routine initializes console interrupts, and does nothing
  * else. If you want the screen to clear, call tty_write with
@@ -2160,7 +2160,7 @@ static void console_bh(void)
  * FIXME: return early if we don't _have_ a video card installed.
  *
  */
-__initfunc(unsigned long con_init(unsigned long kmem_start))
+__initfunc(void con_init(void))
 {
 	const char *display_desc = "????";
 	int currcons = 0;
@@ -2198,7 +2198,7 @@ __initfunc(unsigned long con_init(unsigned long kmem_start))
 		panic("Couldn't register console driver\n");
 
 #if CONFIG_AP1000
-        return(kmem_start);
+        return;
 #endif
 	con_setsize(ORIG_VIDEO_LINES, ORIG_VIDEO_COLS);
 
@@ -2209,7 +2209,7 @@ __initfunc(unsigned long con_init(unsigned long kmem_start))
 		timer_active |= 1<<BLANK_TIMER;
 	}
 
-	kmem_start = con_type_init(kmem_start, &display_desc);
+	con_type_init(&display_desc);
 
 	hardscroll_enabled = (hardscroll_disabled_by_init ? 0 :
 	  (video_type == VIDEO_TYPE_EGAC
@@ -2222,13 +2222,10 @@ __initfunc(unsigned long con_init(unsigned long kmem_start))
 	for (currcons = 0; currcons < MIN_NR_CONSOLES; currcons++) {
 		int j, k ;
 
-		vc_cons[currcons].d = (struct vc_data *) kmem_start;
-		kmem_start += sizeof(struct vc_data);
-		vt_cons[currcons] = (struct vt_struct *) kmem_start;
-		kmem_start += sizeof(struct vt_struct);
-		vc_scrbuf[currcons] = (unsigned short *) kmem_start;
-		kmem_start += video_screen_size;
-		kmalloced = 0;
+		vc_cons[currcons].d = kmalloc(sizeof(struct vc_data), GFP_ATOMIC);
+		vt_cons[currcons] = kmalloc(sizeof(struct vt_struct), GFP_ATOMIC);
+		vc_scrbuf[currcons] = kmalloc(video_screen_size, GFP_ATOMIC);
+		kmalloced = 1;
 		screenbuf_size = video_screen_size;
        		vc_init(currcons, video_num_lines, video_num_columns, currcons);
 		for (j=k=0; j<16; j++) {
@@ -2275,24 +2272,13 @@ __initfunc(unsigned long con_init(unsigned long kmem_start))
 	printk("\n");
 
 	con_type_init_finish();
-
-	/*
-	 * can't register TGA yet, because PCI bus probe has *not* taken
-	 * place before con_init() gets called. Trigger the real TGA hw
-	 * initialization and register_console() event from
-	 * within the bus probing code... :-(
-	 *
-	 * This is also true for SUN PCI based machines.
-	 */
 #ifdef CONFIG_VT_CONSOLE
 	if (video_type != VIDEO_TYPE_TGAC
 	    && video_type != VIDEO_TYPE_SUNPCI
 	    && con_is_present())
 		register_console(&vt_console_driver);
 #endif
-
 	init_bh(CONSOLE_BH, console_bh);
-	return kmem_start;
 }
 
 void vesa_powerdown_screen(void)
