@@ -1,4 +1,4 @@
-/* $Id: itlb_base.S,v 1.3 1998-06-09 18:56:46 davem Exp $
+/* $Id: itlb_base.S,v 1.4 1998-06-09 19:30:25 davem Exp $
  * itlb_base.S:	Front end to ITLB miss replacement strategy.
  *              This is included directly into the trap table.
  *
@@ -25,12 +25,13 @@
 	 srax		%g4, VPTE_SHIFT, %g6		! Create VPTE offset
 	ldxa		[%g3 + %g6] ASI_S, %g5		! Load VPTE
 1:	brgez,pn	%g5, 3f				! Not valid, branch out
-	 andcc		%g5, _PAGE_PRESENT, %g0		! Present page?
+	 and		%g5, (_PAGE_PRESENT|_PAGE_READ), %g4	! Mask readable bits
 2:	stxa		%g5, [%g0] ASI_ITLB_DATA_IN	! Load PTE into TLB
 
 /* ITLB ** ICACHE line 2: Quick user ref updates	*/
 	retry						! Trap return
-3:	be,pn		%xcc, 4f			! Nope, real missing page
+3:	cmp		%g4, (_PAGE_PRESENT|_PAGE_READ)	! Readable page?
+	bne,pn		%xcc, 4f			! Nope, real missing page
 	 sllx		%g1, 60, %g4			! Sliiickkk...
 	or		%g5, _PAGE_ACCESSED, %g5	! Mark as touched
 	or		%g5, %g4, %g5			! Allow user to see it
@@ -53,8 +54,7 @@ sparc64_realfault_continue:				! Called by dtlb_prot handler
 /* ITLB ** ICACHE line 4: Call fault processing code	 */
 	call		do_sparc64_fault		! Call fault handler
 	 sllx		%o1, PAGE_SHIFT, %o1		! Finish page alignment
-	ba,pt		%xcc, rtrap			! Restore cpu state
-	 clr		%l6
+	ba,a,pt		%xcc, rtrap_clr_l6		! Restore cpu state
 winfix_trampoline:
 	rdpr		%tpc, %g3			! Prepare winfixup TNPC
 	or		%g3, 0x7c, %g3			! Compute offset to branch

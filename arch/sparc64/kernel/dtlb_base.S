@@ -1,4 +1,4 @@
-/* $Id: dtlb_base.S,v 1.2 1998-06-09 18:56:45 davem Exp $
+/* $Id: dtlb_base.S,v 1.3 1998-06-09 19:30:24 davem Exp $
  * dtlb_base.S:	Front end to DTLB miss replacement strategy.
  *              This is included directly into the trap table.
  *
@@ -56,22 +56,22 @@
 	be,pn		%xcc, 3f			! Yep, special processing
 	 srax		%g4, VPTE_SHIFT, %g6		! Create VPTE offset
 	ldxa		[%g3 + %g6] ASI_S, %g5		! Load VPTE
-1:	brgez,pn	%g5, 4f				! Not valid, branch out
-	 andcc		%g5, _PAGE_PRESENT, %g0		! Present page?
-2:	stxa		%g5, [%g0] ASI_DTLB_DATA_IN	! Load PTE into TLB
+1:	brlz,pn		%g5, 2f				! Valid, load into TLB
+	 and		%g5, (_PAGE_PRESENT|_PAGE_READ), %g4	! Mask readable bits
+	ba,a,pt		%xcc, 4f			! Invalid, branch out
 
 /* DTLB ** ICACHE line 2: Quick kernel TLB misses	*/
-	retry						! Trap return
 3:	brgez,pn	%g4, kernel_vmap_dmiss		! Kernel virtual map?
 	 srlx		%g4, 40, %g5			! Else compute phys-kpte
 	andcc		%g5, 1, %g0			! I/O area?
-	be,pt		%xcc, 2b			! Nope, go and load TLB
+	be,pt		%xcc, 2f			! Nope, go and load TLB
 	 xor		%g2, %g4, %g5			! Finish bit twiddles
-	ba,pt		%xcc, 2b			! Yes, I/O space, back back
+	ba,pt		%xcc, 2f			! Yes, I/O space, back back
 	 xor		%g5, (KERN_IOBITS), %g5		! After set E, clear CP/CV
+4:	cmp		%g4, (_PAGE_PRESENT|_PAGE_READ)	! Readable page?
 
 /* DTLB ** ICACHE line 3: winfixups+real_faults		*/
-4:	bne,pn		%xcc, 5f			! Yep, refbit update
+	be,pn		%xcc, 5f			! Yep, refbit update
 	 sllx		%g1, 60, %g4			! Get valid bit
 	rdpr		%pstate, %g5			! Move into alternate globals
 	wrpr		%g5, PSTATE_AG|PSTATE_MG, %pstate
@@ -82,13 +82,13 @@
 
 /* DTLB ** ICACHE line 4: padding		*/
 	 ldxa		[%g4] ASI_DMMU, %g5		! And load faulting VA page
-	ba,a,pt		%xcc, winfix_trampoline		! Call window fixup code
+	ba,pt		%xcc, winfix_trampoline		! Call window fixup code
+	 nop
 5:	or		%g5, _PAGE_ACCESSED, %g5	! Indicate reference
 	or		%g5, %g4, %g5			! Set valid
 	stxa		%g5, [%g3 + %g6] ASI_S		! Update PTE table (cant trap)
-	ba,pt		%xcc, 2b			! And reload TLB
-	 nop
-	nop
+2:	stxa		%g5, [%g0] ASI_DTLB_DATA_IN	! Reload TLB
+	retry						! Trap return
 
 #undef TAG_CONTEXT_BITS
 #undef VPTE_SHIFT
