@@ -20,10 +20,6 @@ ALL_SUB_DIRS = coda minix ext2 fat msdos vfat proc isofs nfs umsdos ntfs \
 		hpfs sysv smbfs ncpfs ufs affs romfs autofs hfs lockd nfsd \
 		nls devpts
 
-ifeq ($(CONFIG_TRANS_NAMES),y)
-O_OBJS += nametrans.o
-endif
-
 ifeq ($(CONFIG_CODA_FS),y)
 SUB_DIRS += coda
 else
