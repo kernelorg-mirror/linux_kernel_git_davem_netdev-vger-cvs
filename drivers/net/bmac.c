@@ -54,6 +54,7 @@ struct bmac_data {
 	int rx_dma_intr;
 	volatile struct dbdma_cmd *tx_cmds;	/* xmit dma command list */
 	volatile struct dbdma_cmd *rx_cmds;	/* recv dma command list */
+	struct device_node *node;
 	struct sk_buff *rx_bufs[N_RX_RING];
 	int rx_fill;
 	int rx_empty;
@@ -235,11 +236,11 @@ bmac_reset_chip(struct device *dev)
 	dbdma_reset(rd);
 	dbdma_reset(td);
 
-	feature_set( find_devices("bmac"), FEATURE_BMac_IO_enable);
+	feature_set(bp->node, FEATURE_BMac_IO_enable);
 	udelay(10000);
-	feature_set( find_devices("bmac"), FEATURE_BMac_reset);
+	feature_set(bp->node, FEATURE_BMac_reset);
 	udelay(10000);
-	feature_clear( find_devices("bmac"), FEATURE_BMac_reset);
+	feature_clear(bp->node, FEATURE_BMac_reset);
 	udelay(10000);
 }
 
@@ -1241,7 +1242,7 @@ bmac_probe(struct device *dev)
     
 	dev->base_addr = bmacs->addrs[0].address;
 	dev->irq = bmacs->intrs[0].line;
-    
+
 	bmwrite(dev, INTDISABLE, DisableAll);
     
 	addr = get_property(bmacs, "mac-address", NULL);
@@ -1288,6 +1289,7 @@ bmac_probe(struct device *dev)
 	bp->queue = (struct sk_buff_head *)(bp->rx_cmds + N_RX_RING + 1);
 	skb_queue_head_init(bp->queue);
     
+	bp->node = bmacs;
 	memset(&bp->stats, 0, sizeof(bp->stats));
 	memset((char *) bp->tx_cmds, 0,
 	       (N_TX_RING + N_RX_RING + 2) * sizeof(struct dbdma_cmd));
