@@ -1,4 +1,4 @@
-/* $Id: tg3.h,v 1.16 2001-06-19 09:04:50 davem Exp $
+/* $Id: tg3.h,v 1.17 2001-06-19 09:10:14 davem Exp $
  * tg3.h: Definitions for Broadcom Tigon3 ethernet driver.
  *
  * Copyright (C) 2001 David S. Miller (davem@redhat.com)
@@ -1073,6 +1073,9 @@
 /* 32K Window into NIC internal memory */
 #define NIC_SRAM_WIN_BASE		0x00008000
 
+/* Currently this is fixed. */
+#define PHY_ADDR		0x01
+
 #define RX_COPY_THRESHOLD  256
 
 #define RX_OFFSET 2
@@ -1283,8 +1286,6 @@ struct tg3 {
 
 	struct tg3_hw_stats		*hw_stats;
 	dma_addr_t			stats_mapping;
-
-	int				phy_addr;
 };
 
 #endif /* !(_T3_H) */
