@@ -457,14 +457,3 @@ nfssvc_encode_entry(struct readdir_cd *cd, const char *name,
 	cd->buffer = p;
 	return 0;
 }
-
-/*
- * XDR release functions
- */
-int
-nfssvc_release_fhandle(struct svc_rqst *rqstp, u32 *p,
-					struct nfsd_fhandle *resp)
-{
-	fh_put(&resp->fh);
-	return 1;
-}

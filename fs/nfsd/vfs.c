@@ -84,12 +84,14 @@ fs_off_limits(struct super_block *sb)
 }
 
 /*
- * Check whether directory is a mount point
+ * Check whether directory is a mount point, but it is alright if
+ * this is precisely the local mount point being exported.
  */
 static inline int
-nfsd_iscovered(struct dentry *dentry)
+nfsd_iscovered(struct dentry *dentry, struct svc_export *exp)
 {
-	return dentry != dentry->d_covers;
+	return (dentry != dentry->d_covers &&
+		dentry != exp->ex_dentry);
 }
 
 /*
@@ -116,20 +118,22 @@ nfsd_lookup(struct svc_rqst *rqstp, struct svc_fh *fhp, const char *name,
 	err = nfsd_permission(exp, dparent, MAY_EXEC);
 	if ((err == 0)					&&
 	    !fs_off_limits(dparent->d_inode->i_sb)	&&
-	    !nfsd_iscovered(dparent)) {
-		struct dentry *dchild = lookup_dentry(name, dparent, 1);
+	    !nfsd_iscovered(dparent, exp)) {
+		struct dentry *dchild;
 
+		dchild = lookup_dentry(name, dget(dparent), 1);
 		err = PTR_ERR(dchild);
 		if (IS_ERR(dchild))
 			return nfserrno(-err);
 		fh_compose(resfh, exp, dchild);
+		dput(dchild);
 		return 0;
 	}
 
 	/* Slow path... */
 	if (fs_off_limits(dparent->d_inode->i_sb))
 		return nfserr_noent;
-	if (nfsd_iscovered(dparent))
+	if (nfsd_iscovered(dparent, exp))
 		return nfserr_acces;
 	return err;
 }
@@ -172,10 +176,8 @@ nfsd_setattr(struct svc_rqst *rqstp, struct svc_fh *fhp, struct iattr *iap)
 		inode->i_size = iap->ia_size;
 		if (inode->i_op && inode->i_op->truncate)
 			inode->i_op->truncate(inode);
-		/* XXX
-		inode->i_dirt = 1;
+		mark_inode_dirty(inode);
 		put_write_access(inode);
-		   XXX */
 		iap->ia_valid &= ATTR_SIZE;
 		iap->ia_valid |= ATTR_MTIME;
 		iap->ia_mtime = CURRENT_TIME;
@@ -283,7 +285,6 @@ nfsd_close(struct file *filp)
 		filp->f_op->release(inode, filp);
 	if (filp->f_mode & FMODE_WRITE)
 		put_write_access(inode);
-	iput(inode);
 }
 
 /*
@@ -538,10 +539,12 @@ nfsd_create(struct svc_rqst *rqstp, struct svc_fh *fhp,
 	/* Looks good, lock the directory. */
 	fh_lock(fhp);
 
-	dchild = lookup_dentry(fname, dentry, 0);
+	dchild = lookup_dentry(fname, dget(dentry), 0);
 	err = PTR_ERR(dchild);
-	if(IS_ERR(dchild))
+	if(IS_ERR(dchild)) {
+		dchild = NULL;
 		goto unlock_and_out;
+	}
 
 	switch (type) {
 	case S_IFREG:
@@ -562,14 +565,18 @@ nfsd_create(struct svc_rqst *rqstp, struct svc_fh *fhp,
 unlock_and_out:
 	fh_unlock(fhp);
 
-	if (err < 0)
+	if (err < 0) {
+		if(dchild)
+			dput(dchild);
 		return nfserrno(-err);
+	}
 
 	if (EX_ISSYNC(fhp->fh_export))
 		write_inode_now(dirp);
 
 	/* Assemble the file handle for the newly created file */
 	fh_compose(resfhp, fhp->fh_export, dchild);
+	dput(dchild);
 
 	/* Set file attributes. Mode has already been set and
 	 * setting uid/gid works only for root. Irix appears to
@@ -681,30 +688,34 @@ nfsd_symlink(struct svc_rqst *rqstp, struct svc_fh *fhp,
 	dentry = fhp->fh_handle.fh_dentry;
 	dirp = dentry->d_inode;
 
-	if (nfsd_iscovered(dentry)	||
-	    !dirp->i_op			||
+	if (nfsd_iscovered(dentry, fhp->fh_export)	||
+	    !dirp->i_op					||
 	    !dirp->i_op->symlink)
 		return nfserr_perm;
 
-	dnew = lookup_dentry(fname, dentry, 0);
+	dnew = lookup_dentry(fname, dget(dentry), 0);
 	err = PTR_ERR(dnew);
 	if (IS_ERR(dnew))
-		return nfserrno(-err);
+		goto out;
+	err = -EEXIST;
 	if(dnew->d_inode)
-		return nfserrno(EEXIST);
+		goto dput_and_out;
 
 	fh_lock(fhp);
 	err = dirp->i_op->symlink(dirp, dnew, path);
 	fh_unlock(fhp);
 
 	if (err)
-		return nfserrno(-err);
+		goto dput_and_out;
 
 	if (EX_ISSYNC(fhp->fh_export))
 		write_inode_now(dirp);
 
 	fh_compose(resfhp, fhp->fh_export, dnew);
-	return 0;
+dput_and_out:
+	dput(dnew);
+out:
+	return (err ? nfserrno(-err) : 0);
 }
 
 /*
@@ -723,23 +734,27 @@ nfsd_link(struct svc_rqst *rqstp, struct svc_fh *ffhp,
 		return err;
 	ddir = ffhp->fh_handle.fh_dentry;
 	dirp = ddir->d_inode;
-	dnew = lookup_dentry(fname, ddir, 1);
+	dnew = lookup_dentry(fname, dget(ddir), 1);
 	err = PTR_ERR(dnew);
 	if (IS_ERR(dnew))
 		return nfserrno(-err);
+	err = -EEXIST;
 	if (dnew->d_inode)
-		return nfserrno(EEXIST);
+		goto dput_and_out;
 	dest = tfhp->fh_handle.fh_dentry->d_inode;
+	err = -EPERM;
 	if (!len)
-		return nfserr_perm;
-	if (nfsd_iscovered(ddir))
-		return nfserr_acces;
+		goto dput_and_out;
+	err = -EACCES;
+	if (nfsd_iscovered(ddir, ffhp->fh_export))
+		goto dput_and_out;
 	if (dirp->i_dev != dest->i_dev)
-		return nfserr_acces;	/* FIXME: nxdev for NFSv3 */
+		goto dput_and_out;	/* FIXME: nxdev for NFSv3 */
+	err = -EPERM;
 	if (IS_IMMUTABLE(dest) /* || IS_APPEND(dest) */ )
-		return nfserr_perm;
+		goto dput_and_out;
 	if (!dirp->i_op || !dirp->i_op->link)
-		return nfserr_perm;
+		goto dput_and_out;
 
 	fh_lock(ffhp);
 	err = dirp->i_op->link(dest, dirp, dnew);
@@ -749,6 +764,8 @@ nfsd_link(struct svc_rqst *rqstp, struct svc_fh *ffhp,
 		write_inode_now(dirp);
 		write_inode_now(dest);
 	}
+dput_and_out:
+	dput(dnew);
 	return (err ? nfserrno(-err) : 0);
 }
 
@@ -792,11 +809,11 @@ nfsd_rename(struct svc_rqst *rqstp, struct svc_fh *ffhp, char *fname, int flen,
 	    (tlen == 1 || (tlen == 2 && tname[1] == '.'))))
 		return nfserr_perm;
 
-	odentry = lookup_dentry(fname, fdentry, 1);
+	odentry = lookup_dentry(fname, dget(fdentry), 1);
 	err = PTR_ERR(odentry);
 	if (IS_ERR(odentry))
 		goto out_no_unlock;
-	ndentry = lookup_dentry(tname, tdentry, 1);
+	ndentry = lookup_dentry(tname, dget(tdentry), 1);
 	err = PTR_ERR(ndentry);
 	if (IS_ERR(ndentry))
 		goto out_dput_old;
@@ -846,7 +863,7 @@ nfsd_unlink(struct svc_rqst *rqstp, struct svc_fh *fhp, int type,
 	dentry = fhp->fh_handle.fh_dentry;
 	dirp = dentry->d_inode;
 
-	rdentry = lookup_dentry(fname, dentry, 0);
+	rdentry = lookup_dentry(fname, dget(dentry), 0);
 	err = PTR_ERR(rdentry);
 	if (IS_ERR(rdentry))
 		goto out;
@@ -856,7 +873,6 @@ nfsd_unlink(struct svc_rqst *rqstp, struct svc_fh *fhp, int type,
 		err = -ENOTDIR;
 		if (!dirp->i_op || !dirp->i_op->rmdir)
 			goto out_unlock;
-		dirp->i_count++;
 		err = dirp->i_op->rmdir(dirp, rdentry);
 	} else {
 		err = -EPERM;
@@ -866,7 +882,7 @@ nfsd_unlink(struct svc_rqst *rqstp, struct svc_fh *fhp, int type,
 	}
 out_unlock:
 	fh_unlock(fhp);
-
+	dput(rdentry);
 	if (!err && EX_ISSYNC(fhp->fh_export))
 		write_inode_now(dirp);
 out:
@@ -1011,7 +1027,7 @@ nfsd_permission(struct svc_export *exp, struct dentry *dentry, int acc)
 	if (acc & (MAY_WRITE | MAY_SATTR | MAY_TRUNC)) {
 		if (EX_RDONLY(exp) || IS_RDONLY(inode))
 			return nfserr_rofs;
-		if (S_ISDIR(inode->i_mode) && nfsd_iscovered(dentry))
+		if (S_ISDIR(inode->i_mode) && nfsd_iscovered(dentry, exp))
 			return nfserr_perm;
 		if (/* (acc & MAY_WRITE) && */ IS_IMMUTABLE(inode))
 			return nfserr_perm;

@@ -245,11 +245,29 @@ int d_validate(struct dentry *dentry, struct dentry *dparent,
 	while((lhp = lhp->next) != base) {
 		if (dentry != list_entry(lhp, struct dentry, d_hash))
 			continue;
-		if (dentry->d_parent != dparent		||
-		    dentry->d_name.hash != hash		||
-		    dentry->d_name.len != len)
+		if (dentry->d_parent != dparent)
+			break;
+		if(dentry->d_name.hash != hash)
+			break;
+		if(dentry->d_name.len != len)
 			break;
 		return 1;
+	}
+
+	/* Special case, local mount points don't live in the hashes.
+	 * So if we exhausted the chain, search the super blocks.
+	 */
+	if(lhp == base) {
+		struct super_block *sb;
+
+		for(sb = super_blocks + 0; sb < super_blocks + NR_SUPER; sb++) {
+			if(sb->s_root 			&&
+			   sb->s_root == dentry		&&
+			   dentry->d_parent == dparent	&&
+			   dentry->d_name.hash == hash	&&
+			   dentry->d_name.len == len)
+				return 1;
+		}
 	}
 	return 0;
 }

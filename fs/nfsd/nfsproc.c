@@ -455,38 +455,37 @@ nfsd_proc_statfs(struct svc_rqst * rqstp, struct nfsd_fhandle   *argp,
  * Only the results of non-idempotent operations are cached.
  */
 #define nfsd_proc_none		NULL
-#define nfssvc_release_none	NULL
 struct nfsd_void { int dummy; };
 
-#define PROC(name, argt, rest, relt, cache)	\
- { (svc_procfunc) nfsd_proc_##name,	\
-   (kxdrproc_t) nfssvc_decode_##argt,	\
-   (kxdrproc_t) nfssvc_encode_##rest,	\
-   (kxdrproc_t) nfssvc_release_##relt,	\
-   sizeof(struct nfsd_##argt),		\
-   sizeof(struct nfsd_##rest),		\
-   0,					\
-   cache				\
+#define PROC(name, argt, rest, cache)		\
+ { (svc_procfunc) nfsd_proc_##name,		\
+   (kxdrproc_t) nfssvc_decode_##argt,		\
+   (kxdrproc_t) nfssvc_encode_##rest,		\
+   NULL,					\
+   sizeof(struct nfsd_##argt),			\
+   sizeof(struct nfsd_##rest),			\
+   0,						\
+   cache					\
  }
 struct svc_procedure		nfsd_procedures2[18] = {
-  PROC(null,	 void,		void,		none,	 RC_NOCACHE),
-  PROC(getattr,	 fhandle,	attrstat,	fhandle, RC_NOCACHE),
-  PROC(setattr,  sattrargs,	attrstat,	fhandle, RC_REPLBUFF),
-  PROC(none,	 void,		void,		none,	 RC_NOCACHE),
-  PROC(lookup,	 diropargs,	diropres,	fhandle, RC_NOCACHE),
-  PROC(readlink, fhandle,	readlinkres,	none,	 RC_NOCACHE),
-  PROC(read,	 readargs,	readres,	fhandle, RC_NOCACHE),
-  PROC(none,	 void,		void,		none,	 RC_NOCACHE),
-  PROC(write,	 writeargs,	attrstat,	fhandle, RC_REPLBUFF),
-  PROC(create,	 createargs,	diropres,	fhandle, RC_REPLBUFF),
-  PROC(remove,	 diropargs,	void,		none,	 RC_REPLSTAT),
-  PROC(rename,	 renameargs,	void,		none,	 RC_REPLSTAT),
-  PROC(link,	 linkargs,	void,		none,	 RC_REPLSTAT),
-  PROC(symlink,	 symlinkargs,	void,		none,	 RC_REPLSTAT),
-  PROC(mkdir,	 createargs,	diropres,	fhandle, RC_REPLBUFF),
-  PROC(rmdir,	 diropargs,	void,		none,	 RC_REPLSTAT),
-  PROC(readdir,	 readdirargs,	readdirres,	none,	 RC_REPLSTAT),
-  PROC(statfs,	 fhandle,	statfsres,	none,	 RC_NOCACHE),
+  PROC(null,	 void,		void,		RC_NOCACHE),
+  PROC(getattr,	 fhandle,	attrstat,	RC_NOCACHE),
+  PROC(setattr,  sattrargs,	attrstat,	RC_REPLBUFF),
+  PROC(none,	 void,		void,		RC_NOCACHE),
+  PROC(lookup,	 diropargs,	diropres,	RC_NOCACHE),
+  PROC(readlink, fhandle,	readlinkres,	RC_NOCACHE),
+  PROC(read,	 readargs,	readres,	RC_NOCACHE),
+  PROC(none,	 void,		void,		RC_NOCACHE),
+  PROC(write,	 writeargs,	attrstat,	RC_REPLBUFF),
+  PROC(create,	 createargs,	diropres,	RC_REPLBUFF),
+  PROC(remove,	 diropargs,	void,		RC_REPLSTAT),
+  PROC(rename,	 renameargs,	void,		RC_REPLSTAT),
+  PROC(link,	 linkargs,	void,		RC_REPLSTAT),
+  PROC(symlink,	 symlinkargs,	void,		RC_REPLSTAT),
+  PROC(mkdir,	 createargs,	diropres,	RC_REPLBUFF),
+  PROC(rmdir,	 diropargs,	void,		RC_REPLSTAT),
+  PROC(readdir,	 readdirargs,	readdirres,	RC_REPLSTAT),
+  PROC(statfs,	 fhandle,	statfsres,	RC_NOCACHE),
 };
 
 

@@ -145,7 +145,7 @@ exp_export(struct nfsctl_export *nxp)
 	    !exp_verify_string(nxp->ex_client, NFSCLNT_IDMAX))
 		return -EINVAL;
 
-	dprintk("exp_export called for %s:%s (%x/%ld fl %x).\n",
+	dprintk("exp_export called for %s:%s (%x/%d fl %x).\n",
 			nxp->ex_client, nxp->ex_path,
 			nxp->ex_dev, nxp->ex_ino, nxp->ex_flags);
 	dev = nxp->ex_dev;
@@ -179,12 +179,16 @@ exp_export(struct nfsctl_export *nxp)
 	}
 
 	/* Look up the dentry */
-	dentry = lookup_dentry(nxp->ex_path, NULL, 1);
+	dentry = lookup_dentry(nxp->ex_path, NULL, 0);
 	if (IS_ERR(dentry)) {
 		err = -EINVAL;
 		goto finish;
 	}
 	inode = dentry->d_inode;
+	if(!inode) {
+		err = -ENOENT;
+		goto finish;
+	}
 	if(inode->i_dev != nxp->ex_dev || inode->i_ino != nxp->ex_ino) {
 		/* I'm just being paranoid... */
 		err = -EINVAL;
@@ -328,12 +332,12 @@ exp_unexport(struct nfsctl_export *nxp)
 		expp = clp->cl_export + EXPORT_HASH(nxp->ex_dev);
 		while ((exp = *expp) != NULL) {
 			if (exp->ex_dev == nxp->ex_dev) {
-				if (exp->ex_ino != nxp->ex_ino)
+				if (exp->ex_ino == nxp->ex_ino) {
+					*expp = exp->ex_next;
+					exp_do_unexport(exp);
+					err = 0;
 					break;
-				*expp = exp->ex_next;
-				exp_do_unexport(exp);
-				err = 0;
-				break;
+				}
 			}
 			expp = &(exp->ex_next);
 		}
@@ -354,13 +358,25 @@ exp_rootfh(struct svc_client *clp, dev_t dev, ino_t ino, struct knfs_fh *f)
 	struct svc_export	*exp = NULL;
 	struct svc_fh		fh;
 	struct dentry		*dentry;
+	struct inode		*inode;
 
-	dprintk("nfsd: exp_rootfh(%s:%x/%ld)\n", clp->cl_ident, dev, ino);
+	dprintk("nfsd: exp_rootfh(%s:%x/%d)\n", clp->cl_ident, dev, ino);
 
 	if (!(exp = exp_get(clp, dev, ino)))
 		return -EPERM;
 
 	dentry = exp->ex_dentry;
+	inode = dentry->d_inode;
+	if(!inode) {
+		printk("exp_rootfh: Aieee, NULL d_inode\n");
+		return -EPERM;
+	}
+	if(inode->i_dev != dev || inode->i_ino != ino) {
+		printk("exp_rootfh: Aieee, ino/dev mismatch\n");
+		printk("exp_rootfh: arg[dev(%x):ino(%d)] inode[dev(%x):ino(%ld)]\n",
+		       dev, ino, inode->i_dev, inode->i_ino);
+	}
+
 	dget(dentry);
 	fh_compose(&fh, exp, dentry);
 	memcpy(f, &fh.fh_handle, sizeof(struct knfs_fh));
