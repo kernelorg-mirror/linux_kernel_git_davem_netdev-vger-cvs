@@ -5,7 +5,7 @@
  *
  *  Derived directly from:
  *
- *   valkyriefb.c -- frame buffer device for the PowerMac 'control' display
+ *   controlfb.c -- frame buffer device for the PowerMac 'control' display
  *   Copyright (C) 1998 Dan Jacobowitz <dan@debian.org>
  *
  *   pmc-valkyrie.c -- Console support for PowerMac "valkyrie" display adaptor.
@@ -65,10 +65,10 @@
 
 #include "valkyriefb.h"
 
+static int can_soft_blank = 1;
 
 static int default_vmode = VMODE_NVRAM;
 static int default_cmode = CMODE_NVRAM;
-
 static char fontname[40] __initdata = { 0 };
 
 static int currcon = 0;
@@ -348,29 +348,34 @@ static void valkyriefb_blank(int blank_mode, struct fb_info *info)
  *    blank_mode == 3: suspend hsync
  *    blank_mode == 4: powerdown
  */
-/* [danj] I think there's something fishy about those constants... */
-/*
- * [kps] The above references to return value (apparently originally from
- * skeletonfb.c) doesn't make much sense, since this is a void function.
- *
- * TODO: Valkyrie presumably can do blanking, since MacOS does it,
- * but I don't know how.
- */
-#if 0 /* 'control' code quoted here */
 	struct fb_info_valkyrie *p = (struct fb_info_valkyrie *) info;
-	int	ctrl;
+	struct valkyrie_regvals	*init;
+	unsigned char vmode;
 
-	ctrl = ld_le32(&p->valkyrie_regs->ctrl.r) | 0x33;
-	if (blank_mode)
-		--blank_mode;
-	if (blank_mode & VESA_VSYNC_SUSPEND)
-		ctrl &= ~3;
-	if (blank_mode & VESA_HSYNC_SUSPEND)
-		ctrl &= ~0x30;
-	out_le32(&p->valkyrie_regs->ctrl.r, ctrl);
-	/* TODO: Figure out how the heck to powerdown this thing! */
-#endif
-    return;
+	if (p->disp.can_soft_blank
+	 && ((vmode = p->par.vmode) > 0)
+	 && (vmode <= VMODE_MAX)
+	 && ((init = valkyrie_reg_init[vmode - 1]) != NULL)) {
+		if (blank_mode)
+			--blank_mode;
+		switch (blank_mode) {
+		default:	/* unblank */
+			out_8(&p->valkyrie_regs->mode.r, init->mode);
+			break;
+		case VESA_VSYNC_SUSPEND:
+		case VESA_HSYNC_SUSPEND:
+			/*
+			 * [kps] Value extracted from MacOS. I don't know
+			 * whether this bit disables hsync or vsync, or
+			 * whether the hardware can do the other as well.
+			 */
+			out_8(&p->valkyrie_regs->mode.r, init->mode | 0x40);
+			break;
+		case VESA_POWERDOWN:
+			out_8(&p->valkyrie_regs->mode.r, 0x66);
+			break;
+		}
+	}
 }
 
 static int valkyriefb_getcolreg(u_int regno, u_int *red, u_int *green,
@@ -777,7 +782,7 @@ static void valkyrie_init_display(struct display *disp)
 {
 	memset(disp, 0, sizeof(*disp));
 	disp->type = /* fix->type */ FB_TYPE_PACKED_PIXELS;
-	disp->can_soft_blank = 0;	/* FIX: it can, but I don't know how */
+	disp->can_soft_blank = can_soft_blank;
 	disp->scrollmode = SCROLL_YREDRAW;
 }
 
@@ -848,11 +853,12 @@ __initfunc(void valkyriefb_setup(char *options, int *ints))
 			memcpy(fontname, this_opt + 5, i);
 			fontname[i] = 0;
 		}
-		if (!strncmp(this_opt, "vmode:", 6)) {
+		else if (!strncmp(this_opt, "vmode:", 6)) {
 	    		int vmode = simple_strtoul(this_opt+6, NULL, 0);
 	    	if (vmode > 0 && vmode <= VMODE_MAX)
 				default_vmode = vmode;
-		} else if (!strncmp(this_opt, "cmode:", 6)) {
+		}
+		else if (!strncmp(this_opt, "cmode:", 6)) {
 			int depth = simple_strtoul(this_opt+6, NULL, 0);
 			switch (depth) {
 			 case 8:
@@ -863,6 +869,13 @@ __initfunc(void valkyriefb_setup(char *options, int *ints))
 			    default_cmode = CMODE_16;
 			    break;
 			}
+		}
+		/* XXX - remove these options once blanking has been tested */
+		else if (!strncmp(this_opt, "noblank", 7)) {
+			can_soft_blank = 0;
+		}
+		else if (!strncmp(this_opt, "blank", 5)) {
+			can_soft_blank = 1;
 		}
 	}
 }
