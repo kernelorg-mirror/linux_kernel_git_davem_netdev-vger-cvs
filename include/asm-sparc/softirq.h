@@ -6,11 +6,21 @@
 #ifndef __SPARC_SOFTIRQ_H
 #define __SPARC_SOFTIRQ_H
 
+#include <asm/atomic.h>
 #include <asm/hardirq.h>
 
-/*
- * Software interrupts..
+/* The locking mechanism for base handlers, to prevent re-entrancy,
+ * is entirely private to an implementation, it should not be
+ * referenced at all outside of this file.
  */
+extern atomic_t __sparc_bh_counter;
+
+/* Linus, I'd _really_ like to get rid of this synchronize_irq() -DaveM */
+#define start_bh_atomic() \
+	do { atomic_inc(&__sparc_bh_counter); synchronize_irq(); } while(0)
+
+#define end_bh_atomic()		atomic_dec(&__sparc_bh_counter)
+
 #define get_active_bhs()	(bh_mask & bh_active)
 
 #ifdef __SMP__
@@ -19,126 +29,86 @@
 
 extern spinlock_t global_bh_lock;
 
-extern inline void init_bh(int nr, void (*routine)(void))
-{
-	unsigned long flags;
+#define init_bh(nr, routine)				\
+do {	unsigned long flags;				\
+	int ent = nr;					\
+	spin_lock_irqsave(&global_bh_lock, flags);	\
+	bh_base[ent] = routine;				\
+	bh_mask_count[ent] = 0;				\
+	bh_mask |= 1 << ent;				\
+	spin_unlock_irqrestore(&global_bh_lock, flags);	\
+} while(0)
 
-	spin_lock_irqsave(&global_bh_lock, flags);
-	bh_base[nr] = routine;
-	bh_mask_count[nr] = 0;
-	bh_mask |= 1 << nr;
-	spin_unlock_irqrestore(&global_bh_lock, flags);
-}
+#define mark_bh(nr)					\
+do {	unsigned long flags;				\
+	spin_lock_irqsave(&global_bh_lock, flags);	\
+	bh_active |= (1 << nr);				\
+	spin_unlock_irqrestore(&global_bh_lock, flags);	\
+} while(0)
 
-extern inline void mark_bh(int nr)
-{
-	unsigned long flags;
+#define disable_bh(nr)					\
+do {	unsigned long flags;				\
+	int ent = nr;					\
+	spin_lock_irqsave(&global_bh_lock, flags);	\
+	bh_mask &= ~(1 << ent);				\
+	bh_mask_count[ent]++;				\
+	spin_unlock_irqrestore(&global_bh_lock, flags);	\
+} while(0)
 
-	spin_lock_irqsave(&global_bh_lock, flags);
-	bh_active |= (1 << nr);
-	spin_unlock_irqrestore(&global_bh_lock, flags);
-}
+#define enable_bh(nr)					\
+do {	unsigned long flags;				\
+	int ent = nr;					\
+	spin_lock_irqsave(&global_bh_lock, flags);	\
+	if (!--bh_mask_count[ent])			\
+		bh_mask |= 1 << ent;			\
+	spin_unlock_irqrestore(&global_bh_lock, flags);	\
+} while(0)
 
-/*
- * These use a mask count to correctly handle
- * nested disable/enable calls
- */
-extern inline void disable_bh(int nr)
-{
-	unsigned long flags;
+#define softirq_trylock()					\
+({								\
+	int ret = 1;						\
+	if(atomic_add_return(1, &__sparc_bh_counter) != 1) {	\
+		atomic_dec(&__sparc_bh_counter);		\
+		ret = 0;					\
+	}							\
+	ret;							\
+})
+#define softirq_endlock()	atomic_dec(&__sparc_bh_counter)
+#define clear_active_bhs(mask)				\
+do {	unsigned long flags;				\
+	spin_lock_irqsave(&global_bh_lock, flags);	\
+	bh_active &= ~(mask);				\
+	spin_unlock_irqrestore(&global_bh_lock, flags);	\
+} while(0)
 
-	spin_lock_irqsave(&global_bh_lock, flags);
-	bh_mask &= ~(1 << nr);
-	bh_mask_count[nr]++;
-	spin_unlock_irqrestore(&global_bh_lock, flags);
-}
+#else /* !(__SMP__) */
 
-extern inline void enable_bh(int nr)
-{
-	unsigned long flags;
+#define softirq_trylock() \
+	(atomic_read(&__sparc_bh_counter) ? 0 : ((atomic_set(&__sparc_bh_counter,1)),1))
 
-	spin_lock_irqsave(&global_bh_lock, flags);
-	if (!--bh_mask_count[nr])
-		bh_mask |= 1 << nr;
-	spin_unlock_irqrestore(&global_bh_lock, flags);
-}
-
-/*
- * start_bh_atomic/end_bh_atomic also nest
- * naturally by using a counter
- */
-extern inline void start_bh_atomic(void)
-{
-	atomic_inc(&intr_count);
-	synchronize_irq();
-}
-
-extern inline void end_bh_atomic(void)
-{
-	atomic_dec(&intr_count);
-}
-
-/* These are for irq's testing the lock */
-static inline int softirq_trylock(void)
-{
-	atomic_inc(&intr_count);
-	if(atomic_read(&intr_count) != 1) {
-		atomic_dec(&intr_count);
-		return 0;
-	}
-	return 1;
-}
-
-#define softirq_endlock()	atomic_dec(&intr_count)
-
-static inline void clear_active_bhs(int x)
-{
-	unsigned long flags;
-
-	spin_lock_irqsave(&global_bh_lock, flags);
-	bh_active &= ~x;
-	spin_unlock_irqrestore(&global_bh_lock, flags);
-}
-
-#else
-
-#define softirq_trylock()	(atomic_read(&intr_count) ? \
-				0 : \
-				((atomic_set(&intr_count,1)),1))
-#define softirq_endlock()	(atomic_set(&intr_count, 0))
+#define softirq_endlock()	(atomic_set(&__sparc_bh_counter, 0))
 #define clear_active_bhs(x)	(bh_active &= ~(x))
 
-extern inline void init_bh(int nr, void (*routine)(void))
-{
-	bh_base[nr] = routine;
-	bh_mask_count[nr] = 0;
-	bh_mask |= 1 << nr;
-}
+#define init_bh(nr, routine)	\
+do {	int ent = nr;		\
+	bh_base[ent] = routine;	\
+	bh_mask_count[ent] = 0;	\
+	bh_mask |= 1 << ent;	\
+} while(0)
 
 #define mark_bh(nr)		(bh_active |= (1 << (nr)))
 
-/*
- * These use a mask count to correctly handle
- * nested disable/enable calls
- */
-extern inline void disable_bh(int nr)
-{
-	bh_mask &= ~(1 << nr);
-	bh_mask_count[nr]++;
-}
+#define disable_bh(nr)		\
+do {	int ent = nr;		\
+	bh_mask &= ~(1 << ent);	\
+	bh_mask_count[ent]++;	\
+} while(0)
 
-extern inline void enable_bh(int nr)
-{
-	if (!--bh_mask_count[nr])
-		bh_mask |= 1 << nr;
-}
-
-/*
- * start_bh_atomic/end_bh_atomic also nest
- * naturally by using a counter
- */
-#define start_bh_atomic()	do { atomic_inc(&intr_count); barrier(); } while(0)
-#define end_bh_atomic()		do { barrier(); atomic_dec(&intr_count); } while(0)
+#define enable_bh(nr)			\
+do {	int ent = nr;			\
+	if (!--bh_mask_count[ent])	\
+		bh_mask |= 1 << ent;	\
+} while(0)
 
 #endif /* __SMP__ */
 

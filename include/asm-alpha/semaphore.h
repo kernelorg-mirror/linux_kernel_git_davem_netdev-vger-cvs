@@ -22,6 +22,8 @@ extern void __down(struct semaphore * sem);
 extern int  __down_interruptible(struct semaphore * sem);
 extern void __up(struct semaphore * sem);
 
+#define sema_init(sem, val)	atomic_set(&((sem)->count), val)
+
 /*
  * This isn't quite as clever as the x86 side, but the gp register
  * makes things a bit more complicated on the alpha..

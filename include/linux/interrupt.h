@@ -15,7 +15,6 @@ struct irqaction {
 	struct irqaction *next;
 };
 
-extern atomic_t intr_count;
 extern volatile unsigned char bh_running;
 
 extern int bh_mask_count[32];

@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.55 1997-04-11 00:42:21 davem Exp $ */
+/* $Id: system.h,v 1.56 1997-04-14 05:39:30 davem Exp $ */
 #ifndef __SPARC_SYSTEM_H
 #define __SPARC_SYSTEM_H
 
@@ -11,10 +11,10 @@
 #include <asm/oplib.h>
 #include <asm/psr.h>
 #include <asm/ptrace.h>
-#endif
 
 #define EMPTY_PGT       (&empty_bad_page)
 #define EMPTY_PGE	(&empty_bad_page_table)
+#endif /* __KERNEL__ */
 
 #ifndef __ASSEMBLY__
 
@@ -31,6 +31,9 @@ enum sparc_cpu {
   sun_unknown = 0x06,
   ap1000      = 0x07, /* almost a sun4m */
 };
+
+/* Really, userland should not be looking at any of this... */
+#ifdef __KERNEL__
 
 extern enum sparc_cpu sparc_cpu_model;
 
@@ -290,6 +293,8 @@ static __inline__ unsigned long __xchg(unsigned long x, __volatile__ void * ptr,
 }
 
 extern void die_if_kernel(char *str, struct pt_regs *regs) __attribute__ ((noreturn));
+
+#endif /* __KERNEL__ */
 
 #endif /* __ASSEMBLY__ */
 

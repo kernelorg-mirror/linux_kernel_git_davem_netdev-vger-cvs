@@ -45,6 +45,7 @@ static unsigned char cache_21 = 0xff;
 static unsigned char cache_A1 = 0xff;
 
 unsigned int local_irq_count[NR_CPUS];
+atomic_t __intel_bh_counter;
 
 #ifdef __SMP_PROF__
 static unsigned int int_count[NR_CPUS][NR_IRQS] = {{0},};
@@ -345,7 +346,7 @@ int get_smp_prof_list(char *buf) {
 #ifdef __SMP__
 unsigned char global_irq_holder = NO_PROC_ID;
 unsigned volatile int global_irq_lock;
-unsigned volatile int global_irq_count;
+atomic_t global_irq_count;
 
 #define irq_active(cpu) \
 	(global_irq_count != local_irq_count[cpu])
@@ -538,8 +539,8 @@ static inline void irq_exit(int cpu, int irq)
 
 #else
 
-#define irq_enter(cpu, irq)	(atomic_inc(&intr_count))
-#define irq_exit(cpu, irq)	(atomic_dec(&intr_count))
+#define irq_enter(cpu, irq)	(++local_irq_count[cpu])
+#define irq_exit(cpu, irq)	(--local_irq_count[cpu])
 
 #endif
 

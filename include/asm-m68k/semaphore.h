@@ -26,6 +26,8 @@ asmlinkage void __up_wakeup(void /* special register calling convention */);
 extern void __down(struct semaphore * sem);
 extern void __up(struct semaphore * sem);
 
+#define sema_init(sem, val)	((sem)->count = val)
+
 /*
  * This is ugly, but we want the default case to fall through.
  * "down_failed" is a special asm handler that calls the C

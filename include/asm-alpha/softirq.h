@@ -1,9 +1,12 @@
 #ifndef _ALPHA_SOFTIRQ_H
 #define _ALPHA_SOFTIRQ_H
 
-/*
- * Software interrupts..
+/* The locking mechanism for base handlers, to prevent re-entrancy,
+ * is entirely private to an implementation, it should not be
+ * referenced at all outside of this file.
  */
+extern atomic_t __alpha_bh_counter;
+
 #define get_active_bhs()	(bh_mask & bh_active)
 
 static inline void clear_active_bhs(unsigned long x)
@@ -56,31 +59,25 @@ extern inline void enable_bh(int nr)
 extern inline void start_bh_atomic(void)
 {
 #ifdef __SMP__
-	atomic_inc(&intr_count);
+	atomic_inc(&__alpha_bh_counter);
 	synchronize_irq();
 #else
-	atomic_inc(&intr_count);
-	barrier();
+	atomic_inc(&__alpha_bh_counter);
 #endif
 }
 
 extern inline void end_bh_atomic(void)
 {
-#ifdef __SMP__
-	atomic_dec(&intr_count);
-#else
-	barrier();
-	atomic_dec(&intr_count);
-#endif
+	atomic_dec(&__alpha_bh_counter);
 }
 
 #ifndef __SMP__
 
 /* These are for the irq's testing the lock */
-#define softirq_trylock()	(atomic_read(&intr_count) ? \
+#define softirq_trylock()	(atomic_read(&__alpha_bh_counter) ? \
 				0 : \
-				((atomic_set(&intr_count,1)),1))
-#define softirq_endlock()	(atomic_set(&intr_count, 0))
+				((atomic_set(&__alpha_bh_counter,1)),1))
+#define softirq_endlock()	(atomic_set(&__alpha_bh_counter, 0))
 
 #else
 

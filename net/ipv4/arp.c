@@ -231,9 +231,9 @@ int sysctl_arp_max_pings = ARP_MAX_PINGS;
 
 int sysctl_arp_dead_res_time = ARP_DEAD_RES_TIME;
 
-
+/* This should be completely nuked... -DaveM */
 #if RT_CACHE_DEBUG >= 1
-#define ASSERT_BH() if (!in_interrupt() && !atomic_read(&intr_count)) printk(KERN_CRIT __FUNCTION__ " called from SPL=0\n");
+#define ASSERT_BH() if (!in_interrupt()) printk(KERN_CRIT __FUNCTION__ " called from SPL=0\n");
 #else
 #define ASSERT_BH()
 #endif

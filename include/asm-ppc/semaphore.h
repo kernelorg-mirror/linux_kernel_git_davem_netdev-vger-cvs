@@ -18,6 +18,8 @@ extern void __up(struct semaphore * sem);
 extern void atomic_add(int c, int *v);
 extern void atomic_sub(int c, int *v);
 
+#define sema_init(sem, val)	atomic_set(&((sem)->count), val)
+
 extern inline void down(struct semaphore * sem)
 {
   for (;;)

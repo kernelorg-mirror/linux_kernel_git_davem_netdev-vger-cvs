@@ -1,4 +1,4 @@
-/*  $Id: irq.c,v 1.65 1997-04-13 06:38:05 davem Exp $
+/*  $Id: irq.c,v 1.66 1997-04-14 05:38:21 davem Exp $
  *  arch/sparc/kernel/irq.c:  Interrupt request handling routines. On the
  *                            Sparc the IRQ's are basically 'cast in stone'
  *                            and you are supposed to probe the prom's device
@@ -69,6 +69,8 @@ static void irq_panic(void)
 
 void (*enable_irq)(unsigned int) = (void (*)(unsigned int)) irq_panic;
 void (*disable_irq)(unsigned int) = (void (*)(unsigned int)) irq_panic;
+void (*enable_pil_irq)(unsigned int) = (void (*)(unsigned int)) irq_panic;
+void (*disable_pil_irq)(unsigned int) = (void (*)(unsigned int)) irq_panic;
 void (*clear_clock_irq)( void ) = irq_panic;
 void (*clear_profile_irq)( void ) = irq_panic;
 void (*load_profile_irq)( unsigned int ) =  (void (*)(unsigned int)) irq_panic;
@@ -183,6 +185,7 @@ void free_irq(unsigned int irq, void *dev_id)
 
 /* Per-processor IRQ locking depth, both SMP and non-SMP code use this. */
 unsigned int local_irq_count[NR_CPUS];
+atomic_t __sparc_bh_counter;
 
 #ifdef __SMP__
 /* SMP interrupt locking on Sparc. */
@@ -346,8 +349,10 @@ if (!--stuck) { \
 
 static void irq_enter(int cpu, int irq)
 {
+	extern void smp_irq_rotate(int cpu);
 	int stuck = INIT_STUCK;
 
+	smp_irq_rotate(cpu);
 	hardirq_enter(cpu);
 	while(global_irq_lock) {
 		if((unsigned char) cpu == global_irq_holder) {
@@ -357,21 +362,19 @@ static void irq_enter(int cpu, int irq)
 		STUCK;
 		barrier();
 	}
-	atomic_inc(&intr_count);
 }
 
 static void irq_exit(int cpu, int irq)
 {
 	__cli();
-	atomic_dec(&intr_count);
 	hardirq_exit(cpu);
 	release_irqlock(cpu);
 }
 
 #else /* !__SMP__ */
 
-#define irq_enter(cpu, irq)	(atomic_inc(&intr_count))
-#define irq_exit(cpu, irq)	(atomic_dec(&intr_count))
+#define irq_enter(cpu, irq)	(local_irq_count[cpu]++)
+#define irq_exit(cpu, irq)	(local_irq_count[cpu]--)
 
 #endif /* __SMP__ */
 
@@ -401,11 +404,11 @@ void unexpected_irq(int irq, void *dev_id, struct pt_regs * regs)
 void handler_irq(int irq, struct pt_regs * regs)
 {
 	struct irqaction * action;
-	unsigned int cpu_irq;
+	unsigned int cpu_irq = irq & NR_IRQS;
 	int cpu = smp_processor_id();
 	
+	disable_pil_irq(cpu_irq);
 	irq_enter(cpu, irq);
-	cpu_irq = irq & NR_IRQS;
 	action = *(cpu_irq + irq_action);
 	kstat.interrupts[cpu_irq]++;
 	do {
@@ -415,6 +418,7 @@ void handler_irq(int irq, struct pt_regs * regs)
 		action = action->next;
 	} while (action);
 	irq_exit(cpu, irq);
+	enable_pil_irq(cpu_irq);
 }
 
 #ifdef CONFIG_BLK_DEV_FD
@@ -424,9 +428,11 @@ void sparc_floppy_irq(int irq, void *dev_id, struct pt_regs *regs)
 {
 	int cpu = smp_processor_id();
 
+	disable_pil_irq(irq);
 	irq_enter(cpu, irq);
 	floppy_interrupt(irq, dev_id, regs);
 	irq_exit(cpu, irq);
+	disable_pil_irq(irq);
 }
 #endif
 
@@ -630,7 +636,4 @@ __initfunc(void init_IRQ(void))
 		prom_printf("Cannot initialize IRQ's on this Sun machine...");
 		break;
 	}
-#ifdef __SMP__
-	global_irq_holder = smp_processor_id();
-#endif
 }

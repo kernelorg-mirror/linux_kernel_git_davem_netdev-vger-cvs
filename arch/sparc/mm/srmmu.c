@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.134 1997-04-11 00:42:12 davem Exp $
+/* $Id: srmmu.c,v 1.135 1997-04-14 05:38:49 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -2666,7 +2666,10 @@ static void poke_hypersparc(void)
 	mreg |= (HYPERSPARC_CMODE);
 
 	srmmu_set_mmureg(mreg);
+
+#if 0 /* I think this is bad news... -DaveM */
 	hyper_clear_all_tags();
+#endif
 
 	put_ross_icr(HYPERSPARC_ICCR_FTD | HYPERSPARC_ICCR_ICE);
 	hyper_flush_whole_icache();

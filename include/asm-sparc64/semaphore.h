@@ -18,6 +18,8 @@ extern void __down(struct semaphore * sem);
 extern int  __down_interruptible(struct semaphore * sem);
 extern void __up(struct semaphore * sem);
 
+#define sema_init(sem, val)	atomic_set(&((sem)->count), val)
+
 extern __inline__ void down(struct semaphore * sem)
 {
 	if (atomic_dec_return(&sem->count) < 0)

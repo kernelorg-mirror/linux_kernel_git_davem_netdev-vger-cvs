@@ -6,54 +6,50 @@
 #ifndef __SPARC64_SOFTIRQ_H
 #define __SPARC64_SOFTIRQ_H
 
+#include <asm/atomic.h>
 #include <asm/hardirq.h>
 
-/*
- * Software interrupts..
+/* The locking mechanism for base handlers, to prevent re-entrancy,
+ * is entirely private to an implementation, it should not be
+ * referenced at all outside of this file.
  */
+extern atomic_t __sparc64_bh_counter;
+
 #define get_active_bhs()	(bh_mask & bh_active)
 
 #ifdef __SMP__
 #error SMP not supported on sparc64 yet
 #else
 
-#define softirq_trylock()	(atomic_read(&intr_count) ? \
+#define softirq_trylock()	(atomic_read(&__sparc64_bh_counter) ? \
 				0 : \
-				((atomic_set(&intr_count,1)),1))
-#define softirq_endlock()	(atomic_set(&intr_count, 0))
+				((atomic_set(&__sparc64_bh_counter,1)),1))
+#define softirq_endlock()	(atomic_set(&__sparc64_bh_counter, 0))
 #define clear_active_bhs(x)	(bh_active &= ~(x))
 
-extern inline void init_bh(int nr, void (*routine)(void))
-{
-	bh_base[nr] = routine;
-	bh_mask_count[nr] = 0;
-	bh_mask |= 1 << nr;
-}
+#define init_bh(nr, routine)	\
+do {	int ent = nr;		\
+	bh_base[ent] = routine;	\
+	bh_mask_count[ent] = 0;	\
+	bh_mask |= 1 << ent;	\
+} while(0)
 
 #define mark_bh(nr)		(bh_active |= (1 << (nr)))
 
-/*
- * These use a mask count to correctly handle
- * nested disable/enable calls
- */
-extern inline void disable_bh(int nr)
-{
-	bh_mask &= ~(1 << nr);
-	bh_mask_count[nr]++;
-}
+#define disable_bh(nr)		\
+do {	int ent = nr;		\
+	bh_mask &= ~(1 << ent);	\
+	bh_mask_count[ent]++;	\
+} while(0)
 
-extern inline void enable_bh(int nr)
-{
-	if (!--bh_mask_count[nr])
-		bh_mask |= 1 << nr;
-}
+#define enable_bh(nr)			\
+do {	int ent = nr;			\
+	if (!--bh_mask_count[ent])	\
+		bh_mask |= 1 << ent;	\
+} while(0)
 
-/*
- * start_bh_atomic/end_bh_atomic also nest
- * naturally by using a counter
- */
-#define start_bh_atomic()	do { atoimc_inc(&intr_count); barrier(); } while(0)
-#define end_bh_atomic()		do { barrier(); atomic_dec(&intr_count); } while(0)
+#define start_bh_atomic() do { atoimc_inc(&intr_count); synchronize_irq(); } while(0)
+#define end_bh_atomic()	  do { atomic_dec(&intr_count); } while(0)
 
 #endif /* !(__SMP__) */
 

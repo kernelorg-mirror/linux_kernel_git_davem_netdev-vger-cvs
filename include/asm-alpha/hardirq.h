@@ -8,8 +8,8 @@ extern unsigned int local_irq_count[NR_CPUS];
 
 #ifndef __SMP__
 
-#define hardirq_trylock(cpu)	((cpu) == 0)
-#define hardirq_endlock(cpu)	do { } while (0)
+#define hardirq_trylock(cpu)	(++local_irq_count[cpu], (cpu) == 0)
+#define hardirq_endlock(cpu)	(--local_irq_count[cpu])
 
 #define hardirq_enter(cpu)	(local_irq_count[cpu]++)
 #define hardirq_exit(cpu)	(local_irq_count[cpu]--)

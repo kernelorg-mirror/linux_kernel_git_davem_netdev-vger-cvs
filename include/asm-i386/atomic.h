@@ -19,7 +19,12 @@
  */
 #define __atomic_fool_gcc(x) (*(struct { int a[100]; } *)x)
 
+#ifdef __SMP__
+typedef struct { volatile int counter; } atomic_t;
+#else
 typedef struct { int counter; } atomic_t;
+#endif
+
 #define ATOMIC_INIT	{ 0 }
 
 #define atomic_read(v)		((v)->counter)

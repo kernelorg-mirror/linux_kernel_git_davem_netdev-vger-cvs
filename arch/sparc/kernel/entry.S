@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.136 1997-04-11 08:19:29 davem Exp $
+/* $Id: entry.S,v 1.137 1997-04-14 05:38:17 davem Exp $
  * arch/sparc/kernel/entry.S:  Sparc trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -1592,6 +1592,7 @@ C_LABEL(udelay):
 #else
 	GET_PROCESSOR_OFFSET(o4)
 	set	C_LABEL(cpu_data), %o3
+	sll	%o4, 1, %o4
 	call	.umul
 	 ld	[%o3 + %o4], %o1
 #endif

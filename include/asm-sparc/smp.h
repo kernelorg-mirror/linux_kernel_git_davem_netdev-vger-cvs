@@ -29,6 +29,8 @@ extern struct prom_cpuinfo linux_cpus[NCPUS];
 
 struct cpuinfo_sparc {
 	unsigned long udelay_val; /* that's it */
+	unsigned short next;
+	unsigned short mid;
 };
 
 extern struct cpuinfo_sparc cpu_data[NR_CPUS];
@@ -36,7 +38,6 @@ extern struct cpuinfo_sparc cpu_data[NR_CPUS];
 struct klock_info {
 	unsigned char kernel_flag;
 	unsigned char akp;
-	unsigned char irq_udt;
 };
 
 extern struct klock_info klock_info;
