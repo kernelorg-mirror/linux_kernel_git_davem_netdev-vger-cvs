@@ -1986,8 +1986,10 @@ unsigned long con_init(unsigned long kmem_start)
 	if (serial_console) {
 		fg_console = 0;
 
+#if CONFIG_SUN_SERIAL
 		rs_cons_hook(0, 0, serial_console);
 		rs_cons_hook(0, 1, serial_console);
+#endif
 
 		return kmem_start;
 	}
