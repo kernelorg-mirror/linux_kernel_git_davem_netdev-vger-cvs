@@ -1,4 +1,4 @@
-/* $Id: sunserial.c,v 1.55 1997-12-18 13:49:16 jj Exp $
+/* $Id: sunserial.c,v 1.56 1997-12-19 07:33:07 ecd Exp $
  * serial.c: Serial port driver infrastructure for the Sparc.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -19,12 +19,6 @@
 #include "sunserial.h"
 
 int serial_console;
-
-__initfunc(static long
-nop_serial_console_init(long kmem_start, long kmem_end))
-{
-	return kmem_start;
-}
 
 __initfunc(static void
 nop_rs_kgdb_hook(int channel))
@@ -47,7 +41,6 @@ static int nop_rs_read_proc(char *page, char **start, off_t off, int count,
 struct sunserial_operations rs_ops = {
 	0,
 	nop_rs_kgdb_hook,
-	nop_serial_console_init,
 	nop_rs_change_mouse_baud,
 	nop_rs_read_proc
 };
@@ -87,7 +80,6 @@ __initfunc(static void sun_serial_finish_init(void))
 __initfunc(long
 serial_console_init(long kmem_start, long kmem_end))
 {
-	kmem_start = rs_ops.serial_console_init(kmem_start, kmem_end);
 	sun_serial_finish_init();
 	return kmem_start;
 }

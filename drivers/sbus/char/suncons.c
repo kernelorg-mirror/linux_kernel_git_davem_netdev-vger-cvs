@@ -1,4 +1,4 @@
-/* $Id: suncons.c,v 1.76 1997-12-18 13:49:23 jj Exp $
+/* $Id: suncons.c,v 1.77 1997-12-19 07:32:59 ecd Exp $
  * suncons.c: Sparc platform console generic layer.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -320,9 +320,6 @@ __initfunc(static unsigned long finish_console_init(unsigned long memory_start))
 #ifdef CONFIG_PCI
 extern void pci_console_inithook(void);
 #endif
-#ifdef CONFIG_SUN_SERIAL
-extern void zs_prepare(void);
-#endif
 
 __initfunc(int con_is_present(void))
 {
@@ -333,9 +330,6 @@ __initfunc(unsigned long sun_console_init(unsigned long memory_start))
 {
 	int i;
 
-#ifdef CONFIG_SUN_SERIAL
-	zs_prepare();
-#endif
 	/* Nothing to do in this case. */
 	if (!con_is_present())
 		return memory_start;

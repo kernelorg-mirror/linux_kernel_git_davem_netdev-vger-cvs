@@ -1,4 +1,4 @@
-/* $Id: zs.c,v 1.12 1997-12-18 14:21:27 jj Exp $
+/* $Id: zs.c,v 1.13 1997-12-19 07:33:15 ecd Exp $
  * zs.c: Zilog serial port driver for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -69,7 +69,7 @@ struct tty_struct *zs_ttys;
 /* Console hooks... */
 #ifdef CONFIG_SERIAL_CONSOLE
 static struct console zs_console;
-static long zs_console_init(long kmem_start, long kmem_end);
+static int zs_console_init(void);
 #endif
 
 static unsigned char kgdb_regs[16] = {
@@ -1819,7 +1819,7 @@ int zs_open(struct tty_struct *tty, struct file * filp)
 
 static void show_serial_version(void)
 {
-	char *revision = "$Revision: 1.12 $";
+	char *revision = "$Revision: 1.13 $";
 	char *version, *p;
 
 	version = strchr(revision, ' ');
@@ -2112,10 +2112,10 @@ no_probe:
 	*memory_start = (((unsigned long)p) + i + 7) & ~7;
 
 	/* Fill in rs_ops struct... */
-	sunserial_setinitfunc(memory_start, zs_init);
 #ifdef CONFIG_SERIAL_CONSOLE
-	rs_ops.serial_console_init = zs_console_init;
+	sunserial_setinitfunc(memory_start, zs_console_init);
 #endif
+	sunserial_setinitfunc(memory_start, zs_init);
 	rs_ops.rs_kgdb_hook = zs_kgdb_hook;
 	rs_ops.rs_change_mouse_baud = zs_change_mouse_baud;
 
@@ -2134,7 +2134,7 @@ no_probe:
 	return 0;
 }
 
-__initfunc(void zs_prepare(void))
+__initfunc(static inline void zs_prepare(void))
 {
 	int channel, chip;
 	unsigned long flags;
@@ -2190,7 +2190,7 @@ __initfunc(void zs_prepare(void))
 
 __initfunc(int zs_init(void))
 {
-	int chip, channel, brg, i;
+	int channel, brg, i;
 	unsigned long flags;
 	struct sun_serial *info;
 	char dummy;
@@ -2267,6 +2267,9 @@ __initfunc(int zs_init(void))
 		panic("Couldn't register callout driver\n");
 
 	save_flags(flags); cli();
+
+	/* Initialize Softinfo */
+	zs_prepare();
 
 	/* Initialize Hardware */
 	for(channel = 0; channel < NUM_CHANNELS; channel++) {
@@ -2651,17 +2654,17 @@ static struct console zs_console = {
 	NULL
 };
 
-__initfunc(static long
-zs_console_init(long kmem_start, long kmem_end))
+__initfunc(static int
+zs_console_init(void))
 {
 	extern int con_is_present(void);
 
 	if (con_is_present())
-		return kmem_start;
+		return 0;
 
 	zs_console.index = serial_console - 1;
 	register_console(&zs_console);
-	return kmem_start;
+	return 0;
 }
 
 #endif /* CONFIG_SERIAL_CONSOLE */

@@ -1,4 +1,4 @@
-/* $Id: sab82532.c,v 1.10 1997-12-18 13:49:18 jj Exp $
+/* $Id: sab82532.c,v 1.11 1997-12-19 07:32:53 ecd Exp $
  * sab82532.c: ASYNC Driver for the SIEMENS SAB82532 DUSCC.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -63,9 +63,11 @@ static struct tty_struct *sab82532_table[NR_PORTS];
 static struct termios *sab82532_termios[NR_PORTS];
 static struct termios *sab82532_termios_locked[NR_PORTS];
 
+#ifdef CONFIG_SERIAL_CONSOLE
 extern int serial_console;
 static struct console sab82532_console;
-long sab82532_console_init(long kmem_start, long kmem_end);
+static int sab82532_console_init(void);
+#endif
 
 #ifndef MIN
 #define MIN(a,b)	((a) < (b) ? (a) : (b))
@@ -1967,7 +1969,7 @@ int sab82532_read_proc(char *page, char **start, off_t off, int count,
 	int i, len = 0;
 	off_t	begin = 0;
 
-	len += sprintf(page, "serinfo:1.0 driver:%s\n", "$Revision: 1.10 $");
+	len += sprintf(page, "serinfo:1.0 driver:%s\n", "$Revision: 1.11 $");
 	for (i = 0; i < NR_PORTS && len < 4000; i++) {
 		len += line_info(page + len, sab82532_table[i]);
 		if (len+begin > off+count)
@@ -2058,7 +2060,7 @@ sab82532_kgdb_hook(int line))
 
 __initfunc(static inline void show_serial_version(void))
 {
-	char *revision = "$Revision: 1.10 $";
+	char *revision = "$Revision: 1.11 $";
 	char *version, *p;
 
 	version = strchr(revision, ' ');
@@ -2224,6 +2226,9 @@ __initfunc(int sab82532_probe(unsigned long *memory_start))
 	return -ENODEV;
 
 found:
+#ifdef CONFIG_SERIAL_CONSOLE
+	sunserial_setinitfunc(memory_start, sab82532_console_init);
+#endif
 	sunserial_setinitfunc(memory_start, sab82532_init);
 	rs_ops.rs_kgdb_hook = sab82532_kgdb_hook;
 	return 0;
@@ -2448,15 +2453,13 @@ static struct console sab82532_console = {
 	NULL
 };
 
-__initfunc(long sab82532_console_init(long kmem_start, long kmem_end))
+__initfunc(int sab82532_console_init(void))
 {
 	extern int con_is_present(void);
 
 	if (con_is_present())
-		return kmem_start;
+		return 0;
 
-	if (!sab82532_chain)
-		get_sab82532(&kmem_start);
 	if (!sab82532_chain) {
 		prom_printf("sab82532_console_setup: can't get SAB82532 chain");
 		prom_halt();
@@ -2464,7 +2467,7 @@ __initfunc(long sab82532_console_init(long kmem_start, long kmem_end))
 
 	sab82532_console.index = serial_console - 1;
 	register_console(&sab82532_console);
-	return kmem_start;
+	return 0;
 }
 
 #endif /* CONFIG_SERIAL_CONSOLE */

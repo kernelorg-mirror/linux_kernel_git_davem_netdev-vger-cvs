@@ -1,4 +1,4 @@
-/* $Id: sunserial.h,v 1.16 1997-12-18 02:43:55 ecd Exp $
+/* $Id: sunserial.h,v 1.17 1997-12-19 07:33:12 ecd Exp $
  * sunserial.h: SUN serial driver infrastructure (including keyboards).
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -21,7 +21,6 @@ struct initfunc {
 struct sunserial_operations {
 	struct initfunc	*rs_init;
 	void		(*rs_kgdb_hook) (int);
-	long		(*serial_console_init) (long, long);
 	void		(*rs_change_mouse_baud) (int);
 	int		(*rs_read_proc) (char *, char **, off_t, int, int *, void *);
 };
