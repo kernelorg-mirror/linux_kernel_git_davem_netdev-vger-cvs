@@ -1,4 +1,4 @@
-/* $Id: pci.c,v 1.34 2001-06-12 17:30:39 davem Exp $
+/* $Id: pci.c,v 1.35 2001-06-13 06:34:30 davem Exp $
  * pci.c: UltraSparc PCI controller support.
  *
  * Copyright (C) 1997, 1998, 1999 David S. Miller (davem@redhat.com)
@@ -306,7 +306,8 @@ char * __init pcibios_setup(char *str)
 /* Platform support for /proc/bus/pci/X/Y mmap()s. */
 
 /* If the user uses a host-bridge as the PCI device, he may use
- * this to perform a raw mmap() of the I/O space behind that controller.
+ * this to perform a raw mmap() of the I/O or MEM space behind
+ * that controller.
  *
  * This can be useful for execution of x86 PCI bios initialization code
  * on a PCI card, like the xfree86 int10 stuff does.
@@ -316,7 +317,7 @@ static int __pci_mmap_make_offset_bus(struct pci_dev *pdev, struct vm_area_struc
 {
 	struct pcidev_cookie *pcp = pdev->sysdata;
 	struct pci_pbm_info *pbm;
-	unsigned long iospace_size, user_offset, user_size;
+	unsigned long space_size, user_offset, user_size;
 
 	if (!pcp)
 		return -ENXIO;
@@ -324,21 +325,29 @@ static int __pci_mmap_make_offset_bus(struct pci_dev *pdev, struct vm_area_struc
 	if (!pbm)
 		return -ENXIO;
 
-	if (mmap_state != pci_mmap_io)
-		return -EINVAL;
+	if (mmap_state == pci_mmap_io) {
+		space_size = (pbm->io_space.end -
+			      pbm->io_space.start) + 1;
+	} else {
+		space_size = (pbm->mem_space.end -
+			      pbm->mem_space.start) + 1;
+	}
 
 	/* Make sure the request is in range. */
-	iospace_size = (pbm->io_space.end -
-			pbm->io_space.start) + 1;
 	user_offset = vma->vm_pgoff << PAGE_SHIFT;
 	user_size = vma->vm_end - vma->vm_start;
 
-	if (user_offset >= iospace_size ||
-	    (user_offset + user_size) > iospace_size)
+	if (user_offset >= space_size ||
+	    (user_offset + user_size) > space_size)
 		return -EINVAL;
 
-	vma->vm_pgoff = (pbm->io_space.start +
-			 user_offset) >> PAGE_SHIFT;
+	if (mmap_state == pci_mmap_io) {
+		vma->vm_pgoff = (pbm->io_space.start +
+				 user_offset) >> PAGE_SHIFT;
+	} else {
+		vma->vm_pgoff = (pbm->mem_space.start +
+				 user_offset) >> PAGE_SHIFT;
+	}
 
 	return 0;
 }
