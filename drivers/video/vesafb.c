@@ -263,6 +263,8 @@ static int vesa_getcolreg(unsigned regno, unsigned *red, unsigned *green,
 	return 0;
 }
 
+#ifdef FBCON_HAS_CFB8
+
 static void vesa_setpalette(int regno, unsigned red, unsigned green, unsigned blue)
 {
 	struct { u_char blue, green, red, pad; } entry;
@@ -289,6 +291,8 @@ static void vesa_setpalette(int regno, unsigned red, unsigned green, unsigned bl
 		outb_p(blue  >> 10, dac_val);
 	}
 }
+
+#endif
 
 static int vesa_setcolreg(unsigned regno, unsigned red, unsigned green,
 			  unsigned blue, unsigned transp,
