@@ -13,6 +13,12 @@ extern ihandle prom_chosen;
 extern phandle cpu_node;
 extern char prom_display_path[];
 
+struct address_range {
+	unsigned int space;
+	unsigned int address;
+	unsigned int size;
+};
+
 struct reg_property {
 	unsigned int address;
 	unsigned int size;
@@ -37,7 +43,7 @@ struct device_node {
 	char	*type;
 	phandle	node;
 	int	n_addrs;
-	struct	reg_property *addrs;
+	struct	address_range *addrs;
 	int	n_intrs;
 	int	*intrs;
 	char	*full_name;
@@ -60,6 +66,8 @@ unsigned long copy_device_tree(unsigned long, unsigned long);
 struct device_node *find_devices(const char *name);
 struct device_node *find_type_devices(const char *type);
 struct device_node *find_path_device(const char *path);
+struct device_node *find_compatible_devices(const char *type,
+					    const char *compat);
 unsigned char *get_property(struct device_node *node, const char *name,
 	int *lenp);
 void print_properties(struct device_node *node);

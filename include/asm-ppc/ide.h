@@ -13,7 +13,6 @@
 
 #ifdef __KERNEL__
 
-#include <linux/config.h>
 #include <linux/ioport.h>
 #include <asm/io.h>		/* so we can redefine insw/outsw */
 

@@ -1,7 +1,6 @@
 #ifndef _PPC_SCATTERLIST_H
 #define _PPC_SCATTERLIST_H
 
-#include <linux/config.h>
 #include <asm/dma.h>
 
 struct scatterlist {
