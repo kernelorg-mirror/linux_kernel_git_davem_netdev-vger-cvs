@@ -52,6 +52,7 @@ if [ "$CONFIG_NET_ETHERNET" = "y" ]; then
     else
 		tristate 'SMC Ultra support' CONFIG_ULTRA
     fi
+    tristate 'SMC EPIC/100 (EtherPower II) support' CONFIG_EPIC
     tristate 'SMC 9194 support' CONFIG_SMC9194
   fi
   bool 'Racal-Interlan (Micom) NI cards' CONFIG_NET_VENDOR_RACAL
@@ -61,6 +62,10 @@ if [ "$CONFIG_NET_ETHERNET" = "y" ]; then
     fi
     tristate 'NI5210 support' CONFIG_NI52
     tristate 'NI6510 support' CONFIG_NI65
+  fi
+  if [ "$CONFIG_EXPERIMENTAL" = "y" ]; then
+      tristate 'RealTek 8129/8139 (not 8019/8029!) support' CONFIG_RTL8139
+      tristate 'Packet Engines Yellowfin Gigabit-NIC support' CONFIG_YELLOWFIN
   fi
   bool 'Other ISA cards' CONFIG_NET_ISA
   if [ "$CONFIG_NET_ISA" = "y" ]; then
