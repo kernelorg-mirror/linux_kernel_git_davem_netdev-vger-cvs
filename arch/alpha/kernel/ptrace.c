@@ -489,7 +489,6 @@ asmlinkage long sys_ptrace(long request, long pid, long addr, long data,
 			   int a4, int a5, struct pt_regs regs)
 {
 	struct task_struct *child;
-	struct user * dummy = NULL;
 	long ret;
 
 	lock_kernel();

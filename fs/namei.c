@@ -269,7 +269,7 @@ static int _namei(const char * pathname, struct inode * base,
 	int namelen,error;
 	struct inode * inode;
 
-	gnemul_namei(pathname, base, follow_links, res_inode);
+	translate_namei(pathname, base, follow_links, res_inode);
 	*res_inode = NULL;
 	error = dir_namei(pathname, &namelen, &basename, base, &base);
 	if (error)
@@ -344,7 +344,7 @@ open_namei(const char * pathname, int flag, int mode,
 	int namelen,error;
 	struct inode * dir, *inode;
 
-	gnemul_open_namei(pathname, flag, mode, res_inode, base);
+	translate_open_namei(pathname, flag, mode, res_inode, base);
 	mode &= S_IALLUGO & ~current->fs->umask;
 	mode |= S_IFREG;
 	error = dir_namei(pathname, &namelen, &basename, base, &dir);

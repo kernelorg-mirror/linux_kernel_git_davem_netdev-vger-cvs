@@ -40,6 +40,9 @@ extern int ptrace_cancel_bpt (struct task_struct *child);
  *
  * We change the range to -1 .. 1 in order to let gcc easily
  * use the conditional move instructions.
+ *
+ * Note that we don't need to aquire the kernel lock for SMP
+ * operation, as all of this is local to this thread.
  */
 asmlinkage unsigned long osf_sigprocmask(int how, unsigned long newmask,
 	long a2, long a3, long a4, long a5, struct pt_regs regs)
@@ -47,7 +50,6 @@ asmlinkage unsigned long osf_sigprocmask(int how, unsigned long newmask,
 	unsigned long ok, oldmask;
 	struct task_struct * tsk;
 
-	lock_kernel();
 	ok = how-1;		/*  0 .. 2 */
 	tsk = current;
 	ok = ok <= 2;
@@ -68,7 +70,6 @@ asmlinkage unsigned long osf_sigprocmask(int how, unsigned long newmask,
 			newmask = block;
 		tsk->blocked = newmask;
 	}
-	unlock_kernel();
 	return oldmask;
 }
 
