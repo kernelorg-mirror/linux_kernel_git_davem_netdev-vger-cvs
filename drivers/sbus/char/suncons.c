@@ -1,4 +1,4 @@
-/* $Id: suncons.c,v 1.73 1997-08-25 07:50:33 jj Exp $
+/* $Id: suncons.c,v 1.74 1997-10-06 02:17:48 davem Exp $
  * suncons.c: Sparc platform console generic layer.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -100,13 +100,11 @@ static void nop_console_restore_palette(void)
 static unsigned long nop_con_type_init(unsigned long mem_start,
 				       const char **display_desc)
 {
-	prom_printf("YIEEE: nop_con_type_init called!\n");
 	return mem_start;
 }
 
 static void nop_con_type_init_finish(void)
 {
-	prom_printf("YIEEE: nop_con_type_init_finish called!\n");
 }
 
 static void nop_vesa_blank(void)
