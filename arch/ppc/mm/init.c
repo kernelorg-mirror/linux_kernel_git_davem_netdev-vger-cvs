@@ -1,5 +1,5 @@
 /*
- *  $Id: init.c,v 1.90 1998/04/27 07:51:33 cort Exp $
+ *  $Id: init.c,v 1.91 1998/04/27 20:06:35 cort Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -786,7 +786,7 @@ __initfunc(void setbat(int index, unsigned long virt, unsigned long phys,
  */
 #define PAGE_KERNEL_RO	__pgprot(_PAGE_PRESENT | _PAGE_ACCESSED)
 
-__initfunc(static void mapin_ram())
+__initfunc(static void mapin_ram(void))
 {
 	int i;
 	unsigned long v, p, s, f;
@@ -874,41 +874,26 @@ __initfunc(void free_initmem(void))
 	unsigned long num_freed_pages = 0, num_prep_pages = 0,
 		num_pmac_pages = 0;
 
-	a = (unsigned long)(&__init_begin);
-	for (; a < (unsigned long)(&__init_end); a += PAGE_SIZE) {
-		clear_bit(PG_reserved, &mem_map[MAP_NR(a)].flags);
-		atomic_set(&mem_map[MAP_NR(a)].count, 1);
-		free_page(a);
-		num_freed_pages++;
-	}
+#define FREESEC(START,END,CNT) do { \
+	a = (unsigned long)(&START); \
+	for (; a < (unsigned long)(&END); a += PAGE_SIZE) { \
+	  	clear_bit(PG_reserved, &mem_map[MAP_NR(a)].flags); \
+		atomic_set(&mem_map[MAP_NR(a)].count, 1); \
+		free_page(a); \
+		CNT++; \
+	} \
+} while (0)
 
+	FREESEC(__init_begin,__init_end,num_freed_pages);
 	switch (_machine)
 	{
 	case _MACH_Pmac:
 	case _MACH_chrp:
-		a = (unsigned long)(&__prep_begin);	  
-		for (; a < (unsigned long)(&__prep_end); a += PAGE_SIZE) {
-			clear_bit(PG_reserved, &mem_map[MAP_NR(a)].flags);
-			atomic_set(&mem_map[MAP_NR(a)].count, 1);
-			free_page(a);
-			num_prep_pages++;
-		}
+		FREESEC(__prep_begin,__prep_end,num_prep_pages);
 		break;
 	case _MACH_prep:
-		a = (unsigned long)(&__pmac_begin);	  
-		for (; a < (unsigned long)(&__pmac_end); a += PAGE_SIZE) {
-			clear_bit(PG_reserved, &mem_map[MAP_NR(a)].flags);
-			atomic_set(&mem_map[MAP_NR(a)].count, 1);
-			free_page(a);
-			num_pmac_pages++;
-		}
-		a = (unsigned long)(&__openfirmware_begin);	  
-		for (; a < (unsigned long)(&__openfirmware_end); a += PAGE_SIZE) {
-			clear_bit(PG_reserved, &mem_map[MAP_NR(a)].flags);
-			atomic_set(&mem_map[MAP_NR(a)].count, 1);
-			free_page(a);
-			num_pmac_pages++;
-		}
+		FREESEC(__pmac_begin,__pmac_end,num_pmac_pages);
+		FREESEC(__openfirmware_begin,__openfirmware_end,num_pmac_pages);
 		break;
 	}
 	
@@ -1044,7 +1029,7 @@ __initfunc(void set_mbx_memory(void))
 	/* found a DIMM */
 	if ( dimm_bank_size )
 	{
-		printk("DIMM detected: %dk\n", (dimm_bank_size*2)>>10);
+		printk("DIMM detected: %ldk\n", (dimm_bank_size*2)>>10);
 		phys_mem.regions[phys_mem.n_regions].address = 0;
 		phys_mem.regions[phys_mem.n_regions++].size = dimm_bank_size;
 		phys_mem.regions[phys_mem.n_regions].address = dimm_bank_size;
