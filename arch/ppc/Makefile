@@ -69,8 +69,8 @@ $(BOOT_TARGETS): $(CHECKS) vmlinux
 	@$(MAKECHRPBOOT) $@
 
 pmac_config:
-	rm -f $(TOPDIR)/.config defconfig
-	ln -s pmac_defconfig defconfig
+	rm -f .config arch/ppc/defconfig
+	ln -s pmac_defconfig arch/ppc/defconfig
 
 prep_config:
 	rm -f .config arch/ppc/defconfig
