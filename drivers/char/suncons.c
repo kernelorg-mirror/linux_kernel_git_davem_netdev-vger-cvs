@@ -804,28 +804,28 @@ cg6_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma, lo
 		switch (vma->vm_offset+page){
 		case CG6_TEC:
 			map_size = PAGE_SIZE;
-			map_offset = get_pte ((long)fb->info.cg6.tec) << 12;
+			map_offset = sun4c_get_pte ((long)fb->info.cg6.tec) << 12;
 			break;
 		case CG6_FBC:
 			map_size = PAGE_SIZE;
-			map_offset = get_pte ((long)fb->info.cg6.fbc)<< 12;
+			map_offset = sun4c_get_pte ((long)fb->info.cg6.fbc)<< 12;
 			break;
 		case CG6_FHC:
 			map_size = PAGE_SIZE;
-			map_offset = get_pte ((long)fb->info.cg6.fhc)<< 12;
+			map_offset = sun4c_get_pte ((long)fb->info.cg6.fhc)<< 12;
 			break;
 		case CG6_THC:
 			map_size = PAGE_SIZE;
-			map_offset = get_pte ((long)fb->info.cg6.thc)<< 12;
+			map_offset = sun4c_get_pte ((long)fb->info.cg6.thc)<< 12;
 			break;
 		case CG6_BTREGS:
 			map_size = PAGE_SIZE;
-			map_offset = get_pte ((long)fb->info.cg6.bt)<< 12;
+			map_offset = sun4c_get_pte ((long)fb->info.cg6.bt)<< 12;
 			break;
 			
 		case CG6_DHC:
 			map_size = PAGE_SIZE * 40;
-			map_offset = get_pte ((long)fb->info.cg6.dhc)<< 12;
+			map_offset = sun4c_get_pte ((long)fb->info.cg6.dhc)<< 12;
 			break;
 			
 		case CG6_ROM:
@@ -834,7 +834,7 @@ cg6_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma, lo
 
 		case CG6_RAM:
 			map_size = size-page;
-			map_offset = get_pte ((int) con_fb_base) << 12;
+			map_offset = sun4c_get_pte ((int) con_fb_base) << 12;
 			if (map_size > fb->type.fb_size)
 				map_size = fb->type.fb_size;
 			break;
@@ -1050,9 +1050,9 @@ bwtwo_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma, 
 		base, vma->vm_start, size, vma->vm_offset);
 
 	/* This routine should also map the register if asked for, but we don't do that yet */
-	map_offset = get_pte ((int) con_fb_base) << 12;
+	map_offset = sun4c_get_pte ((int) con_fb_base) << 12;
 	r = remap_page_range (vma->vm_start, map_offset, map_size, vma->vm_page_prot);
-	printk ("Veamos: %8.8x, %8.8x\n", get_pte (vma->vm_start), get_pte (con_fb_base));
+	printk ("Veamos: %8.8x, %8.8x\n", sun4c_get_pte (vma->vm_start), sun4c_get_pte (con_fb_base));
 	if (r) return -EAGAIN;
 	vma->vm_inode = inode;
 	inode->i_count++;
@@ -1062,7 +1062,7 @@ bwtwo_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma, 
 static int
 bwtwo_ioctl  (struct inode *inode, struct file *file, unsigned cmd, unsigned long arg, fbinfo_t *fb)
 {
-	
+	printk("bwtwo_ioctl: cmd=%d arg=%08lx\n", cmd, arg);
 	switch (cmd){
 	case FBIOSVIDEO: {
 		int enable = (*(int *)arg);
@@ -1072,6 +1072,7 @@ bwtwo_ioctl  (struct inode *inode, struct file *file, unsigned cmd, unsigned lon
 		else
 			fb->info.bwtwo.regs->control &= ~BWTWO_ENABLE_VIDEO;
 		return 0;
+	}
 	}
 	return -EINVAL;
 }
@@ -1404,7 +1405,7 @@ sparc_console_probe(void)
 
 	have_fb_support = 1;
 
-	printk ("Frame buffer at %8.8x, pte=%8.8x\n", con_fb_base, get_pte (con_fb_base));
+	printk ("Frame buffer at %8.8x, pte=%8.8x\n", con_fb_base, sun4c_get_pte (con_fb_base));
 	/* Fill in common fb information */
 	fbinfo [0].type.fb_type   = con_type;
 	fbinfo [0].type.fb_height = con_height;

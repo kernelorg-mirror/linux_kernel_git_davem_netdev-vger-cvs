@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.26 1996-01-10 20:59:35 davem Exp $
+/* $Id: srmmu.c,v 1.27 1996-01-14 00:05:26 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -350,7 +350,7 @@ static pgd_t *srmmu_pgd_alloc(void)
  * useful at all, you must be in the context that page exists in to
  * get a match.  It might be worthwhile to try someday though...
  */
-static inline void tsunami_invalidate_all(void)
+static void tsunami_invalidate_all(void)
 {
 	tsunami_invalidate_icache();
 	tsunami_invalidate_dcache();
@@ -360,32 +360,32 @@ static void tsunami_invalidate_mm(struct mm_struct *mm)
 { tsunami_invalidate_all(); }
 static void tsunami_invalidate_range(struct mm_struct *mm, unsigned long start, unsigned long end)
 { tsunami_invalidate_all(); }
-static void tsunami_invalidate_page(struct vm_area_struct *vmp)
+static void tsunami_invalidate_page(struct vm_area_struct *vmp, unsigned long page)
 { tsunami_invalidate_all(); }
 
 /* Swift invalidates. */
 static inline void swift_invalidate_all(void) { }
 static void swift_invalidate_mm(struct mm_struct *mm) { }
 static void swift_invalidate_range(struct mm_struct *mm, unsigned long start, unsigned long end) { }
-static void swift_invalidate_page(struct vm_area_struct *vmp) { }
+static void swift_invalidate_page(struct vm_area_struct *vmp, unsigned long page) { }
 
 /* Viking invalidates. */
 static inline void viking_invalidate_all(void) { }
 static void viking_invalidate_mm(struct mm_struct *mm) { }
 static void viking_invalidate_range(struct mm_struct *mm, unsigned long start, unsigned long end) { }
-static void viking_invalidate_page(struct vm_area_struct *vmp) { }
+static void viking_invalidate_page(struct vm_area_struct *vmp, unsigned long page) { }
 
 /* Cypress invalidates. */
 static inline void cypress_invalidate_all(void) { }
 static void cypress_invalidate_mm(struct mm_struct *mm) { }
 static void cypress_invalidate_range(struct mm_struct *mm, unsigned long start, unsigned long end) { }
-static void cypress_invalidate_page(struct vm_area_struct *vmp) { }
+static void cypress_invalidate_page(struct vm_area_struct *vmp, unsigned long page) { }
 
 /* Hypersparc invalidates. */
 static inline void hypersparc_invalidate_all(void) { }
 static void hypersparc_invalidate_mm(struct mm_struct *mm) { }
 static void hypersparc_invalidate_range(struct mm_struct *mm, unsigned long start, unsigned long end) { }
-static void hypersparc_invalidate_page(struct vm_area_struct *vmp) { }
+static void hypersparc_invalidate_page(struct vm_area_struct *vmp, unsigned long page) { }
 
 static void srmmu_set_pte(pte_t *ptep, pte_t pteval)
 {
@@ -591,6 +591,10 @@ void init_hypersparc(void)
 	mreg |= HYPERSPARC_CENABLE;
 	srmmu_set_mmureg(mreg);
 	flush_whole_icache();
+	invalidate_all = hypersparc_invalidate_all;
+	invalidate_mm = hypersparc_invalidate_mm;
+	invalidate_page = hypersparc_invalidate_page;
+	invalidate_range = hypersparc_invalidate_range;
 }
 
 void init_cypress_common(void)
@@ -600,6 +604,10 @@ void init_cypress_common(void)
 	mreg &= ~CYPRESS_CMODE;
 	mreg |= CYPRESS_CENABLE;
 	srmmu_set_mmureg(mreg);
+	invalidate_all = cypress_invalidate_all;
+	invalidate_mm = cypress_invalidate_mm;
+	invalidate_page = cypress_invalidate_page;
+	invalidate_range = cypress_invalidate_range;
 }
 
 void init_cypress_604(void)
@@ -654,6 +662,10 @@ void init_swift(void)
 		break;
 	};
 	/* We leave the mmu-reg alone on the swift. */
+	invalidate_all = swift_invalidate_all;
+	invalidate_mm = swift_invalidate_mm;
+	invalidate_page = swift_invalidate_page;
+	invalidate_range = swift_invalidate_range;
 }
 
 void init_tsunami(unsigned long mreg)
@@ -665,6 +677,10 @@ void init_tsunami(unsigned long mreg)
 	mreg &= ~TSUNAMI_ITD;
 	mreg |= (TSUNAMI_IENAB | TSUNAMI_DENAB);
 	srmmu_set_mmureg(mreg);
+	invalidate_all = tsunami_invalidate_all;
+	invalidate_mm = tsunami_invalidate_mm;
+	invalidate_page = tsunami_invalidate_page;
+	invalidate_range = tsunami_invalidate_range;
 }
 
 void init_viking(unsigned long psr_vers, unsigned long mod_rev)
@@ -694,6 +710,10 @@ void init_viking(unsigned long psr_vers, unsigned long mod_rev)
 	mreg |= (VIKING_DCENABLE | VIKING_ICENABLE | VIKING_SBENABLE |
 		 VIKING_TCENABLE | VIKING_DPENABLE);
 	srmmu_set_mmureg(mreg);
+	invalidate_all = viking_invalidate_all;
+	invalidate_mm = viking_invalidate_mm;
+	invalidate_page = viking_invalidate_page;
+	invalidate_range = viking_invalidate_range;
 }
 
 /* Probe for the srmmu chip version. */

@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.37 1996-01-10 20:59:21 davem Exp $
+/*  $Id: process.c,v 1.38 1996-01-14 00:05:20 davem Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -30,6 +30,8 @@
 #include <asm/psr.h>
 
 extern void fpsave(unsigned long *, unsigned long *, void *, unsigned long *);
+
+int active_ds = USER_DS;
 
 /*
  * the idle loop on a Sparc... ;)

@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.22 1995-12-25 23:20:40 davem Exp $ */
+/* $Id: system.h,v 1.23 1996-01-14 00:05:35 davem Exp $ */
 #ifndef __SPARC_SYSTEM_H
 #define __SPARC_SYSTEM_H
 
@@ -48,6 +48,8 @@ extern void sparc_switch_to(void *new_task);
 #define switch_to(p) do { \
 			  flush_user_windows(); \
 		          switch_to_context(p); \
+			  current->tss.current_ds = active_ds; \
+                          active_ds = p->tss.current_ds; \
                           sparc_switch_to(p); \
                      } while(0)
 

@@ -1,4 +1,4 @@
-/* $Id: segment.h,v 1.8 1995-12-02 20:05:36 davem Exp $ */
+/* $Id: segment.h,v 1.9 1996-01-14 00:05:33 davem Exp $ */
 #ifndef _ASM_SEGMENT_H
 #define _ASM_SEGMENT_H
 
@@ -104,22 +104,27 @@ static inline void put_user_long(unsigned long val,int * addr)
 
 #define memcpy_tofs(to, from, n) memcpy((to),(from),(n))
 
-/* Sparc is not segmented, these are just place holders. */
+/* Sparc is not segmented, however we need to be able to fool verify_area()
+ * when doing system calls from kernel mode legitimately.
+ */
 #define KERNEL_DS   0
 #define USER_DS     1
 
-static inline unsigned long get_fs(void)
+extern int active_ds;
+
+static inline int get_fs(void)
 {
-	return USER_DS;
+	return active_ds;
 }
 
-static inline unsigned long get_ds(void)
+static inline int get_ds(void)
 {
 	return KERNEL_DS;
 }
 
-static inline void set_fs(unsigned long val)
+static inline void set_fs(int val)
 {
+	active_ds = val;
 }
 
 #endif  /* __ASSEMBLY__ */

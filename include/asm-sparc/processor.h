@@ -1,4 +1,4 @@
-/* $Id: processor.h,v 1.37 1996-01-10 21:00:05 davem Exp $
+/* $Id: processor.h,v 1.38 1996-01-14 00:05:31 davem Exp $
  * include/asm-sparc/processor.h
  *
  * Copyright (C) 1994 David S. Miller (davem@caip.rutgers.edu)
@@ -13,6 +13,7 @@
 #include <asm/ptrace.h>
 #include <asm/head.h>
 #include <asm/signal.h>
+#include <asm/segment.h>
 
 /*
  * Bus types
@@ -67,6 +68,7 @@ struct thread_struct {
 	} fpqueue[16];
 	struct sigstack sstk_info;
 	unsigned long flags;
+	int current_ds;
 	struct exec core_exec;     /* just what it says. */
 };
 
@@ -94,8 +96,8 @@ struct thread_struct {
    0,          0,  { { 0, 0, }, }, \
 /* sstk_info */ \
 { 0, 0, }, \
-/* flags */ \
-   SPARC_FLAG_KTHREAD, \
+/* flags,              current_ds, */ \
+   SPARC_FLAG_KTHREAD, USER_DS, \
 /* core_exec */ \
 { 0, }, \
 }
