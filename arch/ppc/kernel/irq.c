@@ -1,5 +1,5 @@
 /*
- * $Id: irq.c,v 1.95 1999/01/18 20:28:59 cort Exp $
+ * $Id: irq.c,v 1.96 1999/01/19 08:26:39 cort Exp $
  *
  *  arch/ppc/kernel/irq.c
  *
@@ -944,7 +944,7 @@ void __init init_IRQ(void)
 		if (irqctrler)
 		{
 			max_real_irqs = 64;
-n			if (irqctrler->next)
+			if (irqctrler->next)
 				max_irqs = 128;
 			else
 				max_irqs = 64;
