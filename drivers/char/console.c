@@ -2167,7 +2167,7 @@ static int console_refcount;
 #ifdef VGER_CONINIT
 __initfunc(void con_init(void))
 #else
-__initfunc(void con_init(unsigned long kmem_start))
+__initfunc(unsigned long con_init(unsigned long kmem_start))
 #endif
 {
 	const char *display_desc = NULL;
@@ -2177,7 +2177,11 @@ __initfunc(void con_init(unsigned long kmem_start))
 		display_desc = conswitchp->con_startup();
 	if (!display_desc) {
 		fg_console = 0;
+#ifdef VGER_CONINIT
+		return kmem_start;
+#else
 		return;
+#endif
 	}
 
 	memset(&console_driver, 0, sizeof(struct tty_driver));
