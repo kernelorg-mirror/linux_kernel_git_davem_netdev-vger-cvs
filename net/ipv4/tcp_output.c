@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_output.c,v 1.47 1997-09-14 08:28:56 davem Exp $
+ * Version:	$Id: tcp_output.c,v 1.48 1997-09-18 23:39:25 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -1011,11 +1011,12 @@ void tcp_write_wakeup(struct sock *sk)
 	 *	following states.  If any other state is encountered, return.
 	 *	[listen/close will never occur here anyway]
 	 */
-	if (sk->state != TCP_ESTABLISHED && 
-	    sk->state != TCP_CLOSE_WAIT &&
-	    sk->state != TCP_FIN_WAIT1 && 
-	    sk->state != TCP_LAST_ACK &&
-	    sk->state != TCP_CLOSING)
+	if ((1 << sk->state)		&
+	    ~((1 << TCP_ESTABLISHED)	|
+	      (1 << TCP_CLOSE_WAIT)	|
+	      (1 << TCP_FIN_WAIT1)	|
+	      (1 << TCP_LAST_ACK)	|
+	      (1 << TCP_CLOSING)))
 		return;
 
 	if (before(tp->snd_nxt, tp->snd_una + tp->snd_wnd) && (skb=tp->send_head)) {

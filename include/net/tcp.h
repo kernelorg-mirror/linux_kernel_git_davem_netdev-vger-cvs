@@ -532,9 +532,12 @@ extern unsigned short	tcp_select_window(struct sock *sk);
 
 extern __inline const int tcp_connected(const int state)
 {
-  return(state == TCP_ESTABLISHED || state == TCP_CLOSE_WAIT ||
-	 state == TCP_FIN_WAIT1   || state == TCP_FIN_WAIT2 ||
-	 state == TCP_SYN_RECV);
+	return ((1 << state)		&
+		((1 << TCP_ESTABLISHED)	|
+		 (1 << TCP_CLOSE_WAIT)	|
+		 (1 << TCP_FIN_WAIT1)	|
+		 (1 << TCP_FIN_WAIT2)	|
+		 (1 << TCP_SYN_RECV)));
 }
 
 /*
