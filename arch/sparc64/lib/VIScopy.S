@@ -1,4 +1,4 @@
-/* $Id: VIScopy.S,v 1.2 1997-06-21 11:52:50 jj Exp $
+/* $Id: VIScopy.S,v 1.3 1997-06-21 14:06:35 davem Exp $
  * VIScopy.S: High speed copy operations utilizing the UltraSparc
  *            Visual Instruction Set.
  *
@@ -21,9 +21,14 @@
 	 
 #ifdef __KERNEL__
 #define FPU_CLEAN_RETL				\
+	wr		%g0, 0, %fprs;		\
+	sethi		%uhi(KERNBASE), %g4;	\
 	retl;					\
-	 wr		%g0, 0, %fprs;
+	 sllx		%g4, 32, %g4;
 #define SLOW_RETL				\
+	sethi		%uhi(KERNBASE), %g4;	\
+	rd		%pic, %g6;		\
+	sllx		%g4, 32, %g4;		\
 	retl;					\
 	 clr		%o0;
 #else
@@ -141,14 +146,12 @@
 
 #define MOVE_LASTCHUNK(src, dst, offset, t0, t1, t2, t3)		\
 	ASI_SETSRC_NOBLK						\
-	LDX			[%src - offset - 0x10] ASINORMAL, %t0;	\
-	LDX			[%src - offset - 0x08] ASINORMAL, %t1; 	\
+	LDD			[%src - offset - 0x10] ASINORMAL, %t0;	\
+	LDD			[%src - offset - 0x08] ASINORMAL, %t2; 	\
 	ASI_SETDST_NOBLK						\
 	STW			%t0, [%dst - offset - 0x10] ASINORMAL; 	\
-	srlx			%t0, 32, %t2;				\
-	STW			%t2, [%dst - offset - 0x0c] ASINORMAL; 	\
-	STW			%t1, [%dst - offset - 0x08] ASINORMAL; 	\
-	srlx			%t1, 32, %t3;				\
+	STW			%t1, [%dst - offset - 0x0c] ASINORMAL; 	\
+	STW			%t2, [%dst - offset - 0x08] ASINORMAL; 	\
 	STW			%t3, [%dst - offset - 0x04] ASINORMAL;
 
 #define MOVE_LASTALIGNCHUNK(src, dst, offset, t0, t1)			\
@@ -182,8 +185,10 @@ memcpy:		mov		ASI_BLK_P, asi_src		! IEU0	Group
 		mov		ASI_BLK_XOR, asi_destxor_reg	! IEU1
 		brnz,pt		%o2, VIS_in			! CTI
 		 mov		ASI_BLK_P, asi_dest		! IEU1	Group
+		sethi		%uhi(KERNBASE), %g4
 		retl
-		 nop
+		 sllx		%g4, 32, %g4
+		nop
 
 		.globl			copy_page
 		.type			copy_page,@function
@@ -231,12 +236,11 @@ do_dest_8byte_align:		/* First, slow stuff goes here... */
 	 andcc			%o0, 0x38, %o4			! IEU1
 do_dest_64byte_align:
 	mov			64, %g1				! IEU0	Group
-	faddd			%f0, %f0, %f2			! FPU
 	sub			%g1, %o4, %o4			! IEU0	Group
+	sub			%o2, %o4, %o2			! IEU0	Group
 	ASI_SETSRC_NOBLK					! LSU	Group
 	alignaddr		%o1, %g0, %g1			! GRU	Group
 	LDDF			[%g1] ASINORMAL, %f4		! Load	Group
-	sub			%o2, %o4, %o2			! IEU0
 1:	LDDF			[%g1 + 0x8] ASINORMAL, %f6	! Load	Group
 	add			%g1, 0x8, %g1			! IEU0	Group
 	subcc			%o4, 8, %o4			! IEU1
@@ -279,7 +283,6 @@ dest_is_64byte_aligned:
 	andn			%o1, (0x40 - 1), %o1		! IEU1
 	and			%g2, 7, %g2			! IEU0	Group
 	andncc			%g3, 0x7, %g3			! IEU1
-	faddd			%f0, %f0, %f2			! FPU
 	sub			%g3, 0x10, %g3			! IEU0	Group
 	sub			%o2, %g7, %o2			! IEU1
 	alignaddr		%g1, %g0, %g0			! GRU	Group
@@ -513,16 +516,15 @@ memcpy_noVIS:
 79:	rd		%pc, %o5				! PDU	Group
 #ifdef __KERNEL__
 	sll		%g7, 1, %o4				! IEU0	Group
-	add		%o1, %g7, %o1				! IEU1
-	srl		%g7, 1, %g2				! IEU0  Group
+	add		%o1, %g7, %o1				! IEU0
 	sub		%o5, %o4, %o5				! IEU1
-	sub		%o5, %g2, %o5				! IEU0  Group
 	jmpl		%o5 + %lo(80f - 79b), %g0		! CTI	Group brk forced
 	 add		%o0, %g7, %o0				! IEU0	Group
 #else
-	sll		%g7, 1, %o4				! IEU0	Group
+	srl		%g7, 1, %o4				! IEU0	Group
+	add		%g7, %o4, %o4				! IEU0	Group
 	add		%o1, %g7, %o1				! IEU1
-	sub		%o5, %o4, %o5				! IEU0  Group
+	sub		%o5, %o4, %o5				! IEU0
 	jmpl		%o5 + %lo(80f - 79b), %g0		! CTI	Group brk forced
 	 add		%o0, %g7, %o0				! IEU0	Group
 #endif
@@ -657,10 +659,10 @@ memcpy_noVIS:
 	and		%o2, 0xc, %g3				! IEU0	Group
 	and		%o1, -4, %o1				! IEU1
 	cmp		%g3, 4					! IEU1	Group
-	sll		%g2, 3, %g5				! IEU0
+	sll		%g2, 3, %g6				! IEU0
 	mov		32, %g2					! IEU0	Group
 	be,pn		%xcc, 4f				! CTI
-	 sub		%g2, %g5, %g7				! IEU1
+	 sub		%g2, %g6, %g7				! IEU1
 	blu,pn		%xcc, 3f				! CTI
 	 cmp		%g3, 0x8				! IEU1	Group
 	be,pn		%xcc, 2f				! CTI
@@ -695,28 +697,28 @@ memcpy_noVIS:
 	ASI_SETSRC_NOBLK					! LSU	Group
 	LDUW		[%o1] ASINORMAL, %o3			! Load	Group
 	add		%g3, -1, %g3				! IEU0
-5:	sll		%o5, %g5, %g2				! IEU0	Group
+5:	sll		%o5, %g6, %g2				! IEU0	Group
 	ASI_SETDST_NOBLK					! LSU	Group
 	srl		%g1, %g7, %o4				! IEU0	Group
 	or		%g2, %o4, %g2				! IEU0	Group
 	STW		%g2, [%o0] ASINORMAL			! Store
 7:	ASI_SETSRC_NOBLK					! LSU	Group
 	LDUW		[%o1 + 4] ASINORMAL, %o4		! Load	Group
-	sll		%g1, %g5, %g2				! IEU0
+	sll		%g1, %g6, %g2				! IEU0
 	ASI_SETDST_NOBLK					! LSU	Group
 	srl		%o3, %g7, %o5				! IEU0
 	or		%g2, %o5, %g2				! IEU0	Group
 	STW		%g2, [%o0 + 4] ASINORMAL		! Store
 8:	ASI_SETSRC_NOBLK					! LSU	Group
 	LDUW		[%o1 + 8] ASINORMAL, %o5		! Load	Group
-	sll		%o3, %g5, %g2				! IEU0
+	sll		%o3, %g6, %g2				! IEU0
 	ASI_SETDST_NOBLK					! LSU	Group
 	srl		%o4, %g7, %o3				! IEU0	Group
 	or		%g2, %o3, %g2				! IEU0	Group
 	STW		%g2, [%o0 + 8] ASINORMAL		! Store
 9:	ASI_SETSRC_NOBLK					! LSU	Group
 	LDUW		[%o1 + 12] ASINORMAL, %g1		! Load	Group
-	sll		%o4, %g5, %g2				! IEU0
+	sll		%o4, %g6, %g2				! IEU0
 	ASI_SETDST_NOBLK					! LSU	Group
 	srl		%o5, %g7, %o3				! IEU0	Group
 	addcc		%g3, -4, %g3				! IEU1
@@ -727,7 +729,7 @@ memcpy_noVIS:
 	ASI_SETSRC_NOBLK					! LSU	Group
 	bne,a,pt	%xcc, 5b				! CTI	Group
 	 LDUW		[%o1] ASINORMAL, %o3			! Load (XXX right? XXX)
-10:	sll		%o5, %g5, %g2				! IEU0	Group
+10:	sll		%o5, %g6, %g2				! IEU0	Group
 	srl		%g1, %g7, %o5				! IEU0	Group
 	srl		%g7, 3, %g3				! IEU0	Group
 	or		%g2, %o5, %g2				! IEU0	Group
