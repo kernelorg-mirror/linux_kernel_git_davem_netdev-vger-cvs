@@ -70,7 +70,7 @@
 #include "../../isdn/hisax/foreign.h"
 #endif
 
-#define DBRI_DEBUG
+/* #define DBRI_DEBUG */
 
 #ifdef DBRI_DEBUG
 
@@ -232,12 +232,41 @@ static void dbri_initialize(struct dbri *dbri)
         dbri_cmdsend(dbri, cmd);
 }
 
-static volatile int * setup_pipe(struct dbri *dbri, int pipe, int sdp,
-                                 volatile int *cmd)
+/* reset_pipe(dbri, pipe)
+ *
+ * Called on an in-use pipe to clear anything being transmitted or received
+ */
+
+static void reset_pipe(struct dbri *dbri, int pipe)
+{
+        int sdp;
+        volatile int *cmd;
+
+        if (pipe < 0 || pipe > 31) {
+                printk("DBRI: reset_pipe called with illegal pipe number\n");
+                return;
+        }
+
+        sdp = dbri->pipes[pipe].sdp;
+        if (sdp == 0) {
+                printk("DBRI: reset_pipe called on uninitialized pipe\n");
+                return;
+        }
+
+        cmd = dbri_cmdlock(dbri);
+        *(cmd++) = DBRI_CMD(D_SDP, 0, sdp | D_SDP_C | D_SDP_P);
+        *(cmd++) = 0;
+        dbri_cmdsend(dbri, cmd);
+
+        dbri->pipes[pipe].callback = NULL;
+        dbri->pipes[pipe].buffer = NULL;
+}
+
+static void setup_pipe(struct dbri *dbri, int pipe, int sdp)
 {
         if (pipe < 0 || pipe > 31) {
                 printk("DBRI: setup_pipe called with illegal pipe number\n");
-                return cmd;
+                return;
         }
 
         if ((sdp & 0xf800) != sdp) {
@@ -245,12 +274,10 @@ static volatile int * setup_pipe(struct dbri *dbri, int pipe, int sdp,
                 sdp &= 0xf800;
         }
 
-        dbri->pipes[pipe].sdp = sdp | D_PIPE(pipe);
+        sdp |= D_PIPE(pipe);
+        dbri->pipes[pipe].sdp = sdp;
 
-        *(cmd++) = DBRI_CMD(D_SDP, 0, sdp | D_SDP_C | D_SDP_P);
-        *(cmd++) = 0;
-
-        return cmd;
+        reset_pipe(dbri, pipe);
 }
 
 
@@ -740,16 +767,14 @@ void dbri_isdn_init(struct dbri *dbri)
          * Pipe 11: Transmit B2 channel
          */
 
+        setup_pipe(dbri, 0, D_SDP_HDLC | D_SDP_FROM_SER | D_SDP_LSB);
+        setup_pipe(dbri, 8, D_SDP_HDLC | D_SDP_FROM_SER | D_SDP_LSB);
+        setup_pipe(dbri, 9, D_SDP_HDLC | D_SDP_FROM_SER | D_SDP_LSB);
+        setup_pipe(dbri, 1, D_SDP_HDLC_D | D_SDP_TO_SER | D_SDP_LSB);
+        setup_pipe(dbri,10, D_SDP_HDLC | D_SDP_TO_SER | D_SDP_LSB);
+        setup_pipe(dbri,11, D_SDP_HDLC | D_SDP_TO_SER | D_SDP_LSB);
+
         cmd = dbri_cmdlock(dbri);
-
-        cmd = setup_pipe(dbri, 0, D_SDP_HDLC | D_SDP_FROM_SER | D_SDP_LSB,cmd);
-        cmd = setup_pipe(dbri, 8, D_SDP_HDLC | D_SDP_FROM_SER | D_SDP_LSB,cmd);
-        cmd = setup_pipe(dbri, 9, D_SDP_HDLC | D_SDP_FROM_SER | D_SDP_LSB,cmd);
-        cmd = setup_pipe(dbri, 1, D_SDP_HDLC_D | D_SDP_TO_SER | D_SDP_LSB,cmd);
-        cmd = setup_pipe(dbri,10, D_SDP_HDLC | D_SDP_TO_SER | D_SDP_LSB, cmd);
-        cmd = setup_pipe(dbri,11, D_SDP_HDLC | D_SDP_TO_SER | D_SDP_LSB, cmd);
-
-        *(cmd++) = DBRI_CMD(D_PAUSE, 0, 0);
 
         /* Pipe 0: DTS */
        val = D_DTS_VI | D_DTS_INS | D_DTS_PRVIN(D_P_0) | D_PIPE(D_P_0);
@@ -1013,10 +1038,6 @@ static void dbri_intr(int irq, void *opaque, struct pt_regs *regs)
 ****************************************************************************
 */
 
-
-static void dummy()
-{
-}
 
 static int dbri_open(struct inode * inode, struct file * file,
                      struct sparcaudio_driver *drv)
@@ -1442,7 +1463,6 @@ int dbri_bopen(int dev, unsigned int chan,
 {
        struct dbri *dbri;
        int val;
-       volatile int *cmd;
 
        if (dev >= num_drivers || chan > 1) {
                return -1;
@@ -1450,37 +1470,31 @@ int dbri_bopen(int dev, unsigned int chan,
 
        dbri = (struct dbri *) drivers[dev].private;
 
-       cmd = dbri_cmdlock(dbri);
-
        if (hdlcmode) {
 
                /* return -1; */
 
                /* Pipe 8/9: receive B1/B2 channel */
-               cmd = setup_pipe(dbri, 8+chan, D_SDP_HDLC | D_SDP_FROM_SER|D_SDP_LSB, cmd);
+               setup_pipe(dbri, 8+chan, D_SDP_HDLC | D_SDP_FROM_SER|D_SDP_LSB);
 
                /* Pipe 10/11: transmit B1/B2 channel */
-               cmd = setup_pipe(dbri,10+chan, D_SDP_HDLC | D_SDP_TO_SER | D_SDP_LSB, cmd);
+               setup_pipe(dbri,10+chan, D_SDP_HDLC | D_SDP_TO_SER | D_SDP_LSB);
 
        } else {        /* !hdlcmode means transparent */
 
                /* Pipe 8/9: receive B1/B2 channel */
-               cmd = setup_pipe(dbri, 8+chan, D_SDP_MEM | D_SDP_FROM_SER|D_SDP_LSB, cmd);
+               setup_pipe(dbri, 8+chan, D_SDP_MEM | D_SDP_FROM_SER|D_SDP_LSB);
 
                /* Pipe 10/11: transmit B1/B2 channel */
-               cmd = setup_pipe(dbri,10+chan, D_SDP_MEM | D_SDP_TO_SER | D_SDP_LSB, cmd);
+               setup_pipe(dbri,10+chan, D_SDP_MEM | D_SDP_TO_SER | D_SDP_LSB);
 
        }
-
-       dbri_cmdsend(dbri, cmd);
-
        return 0;
 }
 
 void dbri_bclose(int dev, unsigned int chan)
 {
        struct dbri *dbri;
-       volatile int *cmd;
 
        if (dev >= num_drivers || chan > 1) {
                return;
@@ -1488,13 +1502,8 @@ void dbri_bclose(int dev, unsigned int chan)
 
        dbri = (struct dbri *) drivers[dev].private;
 
-       cmd = dbri_cmdlock(dbri);
-       cmd = setup_pipe(dbri, 8+chan, D_SDP_MEM | D_SDP_FROM_SER | D_SDP_LSB, cmd);
-       cmd = setup_pipe(dbri, 10+chan, D_SDP_MEM | D_SDP_FROM_SER | D_SDP_LSB, cmd);
-
-       dbri->pipes[8+chan].callback = NULL;
-       dbri->pipes[10+chan].callback = NULL;
-       dbri_cmdsend(dbri,cmd);
+       reset_pipe(dbri, 8+chan);
+       reset_pipe(dbri, 10+chan);
 }
 
 void dbri_bxmit(int dev, unsigned int chan,
