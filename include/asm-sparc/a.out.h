@@ -36,6 +36,10 @@ struct exec {
                       (N_TXTADDR(x) + (x).a_text)  \
                        : (_N_SEGMENT_ROUND (_N_TXTENDADDR(x))))
 
+#define N_TRSIZE(a)	((a).a_trsize)
+#define N_DRSIZE(a)	((a).a_drsize)
+#define N_SYMSIZE(a)	((a).a_syms)
+
 #ifdef __KERNEL__
 
 #define STACK_TOP	TASK_SIZE
