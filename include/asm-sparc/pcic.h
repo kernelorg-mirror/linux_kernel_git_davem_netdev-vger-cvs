@@ -1,4 +1,4 @@
-/* $Id: pcic.h,v 1.3 1999-10-18 01:47:10 zaitcev Exp $
+/* $Id: pcic.h,v 1.4 1999-11-17 07:34:20 zaitcev Exp $
  * pcic.h: JavaEngine 1 specific PCI definitions.
  *
  * Copyright (C) 1998 V. Roganov and G. Raiko
@@ -30,7 +30,9 @@ struct linux_pcic {
 	int			pcic_imdim;
 };
 
-extern void pcic_probe(void);
+extern int pcic_probe(void);
+/* Erm... MJ redefined pcibios_present() so that it does not work early. */
+extern int pcic_present(void);
 extern void sun4m_pci_init_IRQ(void);
 
 #endif
