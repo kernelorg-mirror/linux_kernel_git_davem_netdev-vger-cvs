@@ -416,7 +416,8 @@ __asm__ __volatile__ (
 	"decl %%esi\n\t"
 	"decl %%edi\n"
 	"2:\trep\n\t"
-	"movsl"
+	"movsl\n\t"
+	"cld"
 	: /* no output */
 	:"c"(count),"D"(count-4+(long)d),"S"(count-4+(long)s)
 	:"ax","cx","di","si","memory");
