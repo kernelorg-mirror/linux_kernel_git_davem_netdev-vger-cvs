@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.39 1996-09-24 01:58:53 davem Exp $ */
+/* $Id: system.h,v 1.40 1996-09-26 17:53:58 davem Exp $ */
 #ifndef __SPARC_SYSTEM_H
 #define __SPARC_SYSTEM_H
 
@@ -76,6 +76,7 @@ extern void fpsave(unsigned long *fpregs, unsigned long *fsr,
 	SWITCH_ENTER									\
 	SWITCH_DO_LAZY_FPU								\
 	__asm__ __volatile__(								\
+	".globl\tflush_patch_switch\nflush_patch_switch:\n\t"				\
 	"save %sp, -0x40, %sp; save %sp, -0x40, %sp; save %sp, -0x40, %sp\n\t"		\
 	"save %sp, -0x40, %sp; save %sp, -0x40, %sp; save %sp, -0x40, %sp\n\t"		\
 	"save %sp, -0x40, %sp\n\t"							\

@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.110 1996-09-19 20:26:44 davem Exp $
+/* $Id: entry.S,v 1.111 1996-09-26 17:53:42 davem Exp $
  * arch/sparc/kernel/entry.S:  Sparc trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -657,8 +657,11 @@ do_flush_windows:
 
 	RESTORE_ALL
 
+	.globl	flush_patch_one
+
 	/* We get these for debugging routines using __builtin_return_address() */
 dfw_kernel:
+flush_patch_one:
 	FLUSH_ALL_KERNEL_WINDOWS
 
 	/* Advance over the trap instruction. */
@@ -1248,12 +1251,13 @@ C_LABEL(sys_sigreturn):
 	 * of SunOS vfork() will use sys_clone() instead.
 	 */
 	.align	4
-	.globl	C_LABEL(sys_fork), C_LABEL(sys_vfork)
+	.globl	C_LABEL(sys_fork), C_LABEL(sys_vfork), flush_patch_two
 C_LABEL(sys_vfork):
 C_LABEL(sys_fork):
 	mov	%o7, %l5
 
 	/* Save the kernel state as of now. */
+flush_patch_two:
 	FLUSH_ALL_KERNEL_WINDOWS;
 	rd	%psr, %g4
 	rd	%wim, %g5
@@ -1268,11 +1272,12 @@ C_LABEL(sys_fork):
 	 nop
 	
 	/* Whee, kernel threads! */
-	.globl	C_LABEL(sys_clone)
+	.globl	C_LABEL(sys_clone), flush_patch_three
 C_LABEL(sys_clone):
 	mov	%o7, %l5
 
 	/* Save the kernel state as of now. */
+flush_patch_three:
 	FLUSH_ALL_KERNEL_WINDOWS;
 	rd	%psr, %g4
 	rd	%wim, %g5
