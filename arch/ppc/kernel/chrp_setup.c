@@ -32,6 +32,7 @@
 #include <linux/console.h>
 #include <linux/pci.h>
 #include <linux/openpic.h>
+#include <linux/version.h>
 
 #include <asm/mmu.h>
 #include <asm/processor.h>
@@ -65,6 +66,7 @@ extern volatile unsigned char *chrp_int_ack_special;
 
 unsigned long chrp_get_rtc_time(void);
 int chrp_set_rtc_time(unsigned long nowtime);
+unsigned long rtas_event_scan_rate = 0, rtas_event_scan_ct = 0;
 void chrp_calibrate_decr(void);
 void chrp_time_init(void);
 
@@ -235,6 +237,7 @@ __initfunc(void
 	   chrp_setup_arch(unsigned long * memory_start_p, unsigned long * memory_end_p))
 {
 	extern char cmd_line[];
+	struct device_node *device;
 
 	/* init to some ~sane value until calibrate_delay() runs */
 	loops_per_sec = 50000000;
@@ -291,15 +294,45 @@ __initfunc(void
 	/* turn on the L2 for processor 0 */
 	if ( 0/*rtas_data*/ )
 	{
-		struct device_node *device;
 		device = find_type_devices("cache");
 		printk("cache-control on %s returned %d\n",
 			       device->full_name,
 			       call_rtas( "cache-control", 2, 1, NULL,
 					  device->node, 1 /* copy back */ ) );
 	}
+
+	/* Get the event scan rate for the rtas so we know how
+	 * often it expects a heartbeat. -- Cort
+	*/
+	if ( rtas_data )
+	{
+		struct property *p;
+		device = find_devices("rtas");
+		for ( p = device->properties;
+		      strncmp(p->name, "rtas-event-scan-rate", 20) && p ;
+		      p = p->next )
+			/* nothing */ ;
+		if ( p && *(unsigned long *)p->value )
+		{
+			rtas_event_scan_rate = (HZ/(*(unsigned long *)p->value)*30)-1;
+			rtas_event_scan_ct = 1;
+			printk("RTAS Event Scan Rate: %lu (%lu jiffies)\n",
+			       *(unsigned long *)p->value, rtas_event_scan_rate );
+		}
+	}
 }
 
+void
+chrp_event_scan(void)
+{
+	unsigned char log[1024];
+	if ( rtas_event_scan_rate && (rtas_event_scan_ct-- <= 0) )
+	{
+		call_rtas( "event-scan", 4, 1, NULL, 0x0, 1, __pa(log), 1024 );
+		rtas_event_scan_ct = rtas_event_scan_rate;
+	}
+}
+	
 void
 chrp_restart(char *cmd)
 {
@@ -569,9 +602,6 @@ __initfunc(void
 	   chrp_init(unsigned long r3, unsigned long r4, unsigned long r5,
 		     unsigned long r6, unsigned long r7))
 {
-	char tag[] = "Linux/PPC";
-	int i;
-	
 	chrp_setup_pci_ptrs();
 #ifdef CONFIG_BLK_DEV_INITRD
 	/* take care of initrd if we have one */
@@ -657,27 +687,22 @@ __initfunc(void
 
         ppc_ide_md.io_base = _IO_BASE;
 #endif
-#if 0	
 	/*
 	 * Print the banner, then scroll down so boot progress
 	 * can be printed.  -- Cort 
 	 */
-	call_rtas( "display-character", 1, 1, NULL, '\r' );
-	for ( i = 0; i <= strlen(tag) ; i++ )
-		call_rtas( "display-character", 1, 1, NULL, tag[i] );
-	call_rtas( "display-character", 1, 1, NULL, '\n' );
-#endif	
+	chrp_progress("Linux/PPC "UTS_RELEASE"\n");
 }
 
 void chrp_progress(char *s)
 {
 	extern unsigned int rtas_data;
-	char *p = s;
 	
-	if ( !(_machine == _MACH_chrp) || !rtas_data )
+	if ( (_machine != _MACH_chrp) || !rtas_data )
 		return;
-	
+#if 0
 	call_rtas( "display-character", 1, 1, NULL, '\r' );
-	while ( *p )
-		call_rtas( "display-character", 1, 1, NULL, *p++ );
+	while ( *s )
+		call_rtas( "display-character", 1, 1, NULL, *s++ );
+#endif
 }
