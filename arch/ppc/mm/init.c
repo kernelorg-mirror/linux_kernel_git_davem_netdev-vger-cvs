@@ -1,5 +1,5 @@
 /*
- *  $Id: init.c,v 1.161 1999/04/02 21:49:48 cort Exp $
+ *  $Id: init.c,v 1.162 1999/04/09 06:35:10 cort Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -320,20 +320,6 @@ void si_meminfo(struct sysinfo *val)
 void *
 ioremap(unsigned long addr, unsigned long size)
 {
-	/*
-	 * Make sure the address is in the PCI Mem space.
-	 * Since some cards have addrs PCI Mem base relative
-	 * and others absolute this keeps us from needing to
-	 * do a lot of fixups in the pcibios fixup routine.
-	 * -- Cort
-	 */
-	if ( addr < isa_mem_base )
-	{
-		printk("IOREMAP: addr %08x from %p\n",
-		       addr, __builtin_return_address(0));
-		addr += isa_mem_base;
-	}
-
 	return __ioremap(addr, size, _PAGE_NO_CACHE);
 }
 
