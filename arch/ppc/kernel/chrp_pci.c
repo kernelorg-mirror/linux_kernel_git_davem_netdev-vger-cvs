@@ -170,14 +170,13 @@ int raven_pcibios_write_config_dword(unsigned char bus,
         return PCIBIOS_SUCCESSFUL;
 }
 
-#define python_config_address(bus) (unsigned *)(0xfed00000+0xf8000)
-
-#define python_config_data(bus) (0xfed00000+0xf8010)
+#define python_config_address(bus) (unsigned *)((0xfef00000+0xf8000)-(bus*0x100000))
+#define python_config_data(bus) ((0xfef00000+0xf8010)-(bus*0x100000))
 
 int python_pcibios_read_config_byte(unsigned char bus, unsigned char dev_fn,
 				    unsigned char offset, unsigned char *val)
 {
-	if (bus > 7) {
+	if (bus > 2) {
 		*val = 0xff;
 		return PCIBIOS_DEVICE_NOT_FOUND;
 	}
@@ -190,7 +189,7 @@ int python_pcibios_read_config_byte(unsigned char bus, unsigned char dev_fn,
 int python_pcibios_read_config_word(unsigned char bus, unsigned char dev_fn,
 				    unsigned char offset, unsigned short *val)
 {
-	if (bus > 7) {
+	if (bus > 2) {
 		*val = 0xff;
 		return PCIBIOS_DEVICE_NOT_FOUND;
 	}
@@ -204,7 +203,7 @@ int python_pcibios_read_config_word(unsigned char bus, unsigned char dev_fn,
 int python_pcibios_read_config_dword(unsigned char bus, unsigned char dev_fn,
 				     unsigned char offset, unsigned int *val)
 {
-	if (bus > 7) {
+	if (bus > 2) {
 		*val = 0xff;
 		return PCIBIOS_DEVICE_NOT_FOUND;
 	}
@@ -217,7 +216,7 @@ int python_pcibios_read_config_dword(unsigned char bus, unsigned char dev_fn,
 int python_pcibios_write_config_byte(unsigned char bus, unsigned char dev_fn,
 				     unsigned char offset, unsigned char val)
 {
-	if (bus > 7)
+	if (bus > 2)
 		return PCIBIOS_DEVICE_NOT_FOUND;
 	out_le32( python_config_address( bus ),
 		  0x80|(dev_fn<<16)|(offset<<24) );
@@ -228,7 +227,7 @@ int python_pcibios_write_config_byte(unsigned char bus, unsigned char dev_fn,
 int python_pcibios_write_config_word(unsigned char bus, unsigned char dev_fn,
 				     unsigned char offset, unsigned short val)
 {
-	if (bus > 7)
+	if (bus > 2)
 		return PCIBIOS_DEVICE_NOT_FOUND;
 	out_le32( python_config_address( bus ),
 		  0x80|(dev_fn<<16)|(offset<<24) );
@@ -239,7 +238,7 @@ int python_pcibios_write_config_word(unsigned char bus, unsigned char dev_fn,
 int python_pcibios_write_config_dword(unsigned char bus, unsigned char dev_fn,
 				      unsigned char offset, unsigned int val)
 {
-	if (bus > 7)
+	if (bus > 2)
 		return PCIBIOS_DEVICE_NOT_FOUND;
 	out_le32( python_config_address( bus ),
 		  0x80|(dev_fn<<16)|(offset<<24) );
@@ -291,8 +290,4 @@ __initfunc(int hydra_init(void))
 	OpenPIC_InitSenses = hydra_openpic_initsenses;
 	OpenPIC_NumInitSenses = sizeof(hydra_openpic_initsenses);
 	return 1;
-}
-
-void __init python_init(void)
-{
 }

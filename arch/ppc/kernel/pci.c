@@ -1,5 +1,5 @@
 /*
- * $Id: pci.c,v 1.47 1999/02/21 02:59:54 cort Exp $
+ * $Id: pci.c,v 1.48 1999/02/21 19:12:08 cort Exp $
  * Common pmac/prep/chrp pci routines. -- Cort
  */
 
@@ -165,6 +165,7 @@ void __init setup_pci_ptrs(void)
 		if ( !strncmp("MOT",
 			      get_property(find_path_device("/"), "model", NULL),3) )
 		{
+			isa_mem_base = 0xf7000000;
 			isa_io_base = 0xfe000000;
 			set_config_access_method(grackle);
 		}
@@ -173,14 +174,16 @@ void __init setup_pci_ptrs(void)
 			if ( !strncmp("F5",
 			      get_property(find_path_device("/"),
 					   "ibm,model-class", NULL),2) )
+		
 			{
+				isa_mem_base = 0xa0000000;
 				isa_io_base = 0x88000000;
 				set_config_access_method(python);
-				python_init();
 			}
 			else
 			{
-				isa_io_base = GG2_ISA_IO_BASE;
+				isa_mem_base = 0xf7000000;
+				isa_io_base = 0xf8000000;
 				set_config_access_method(gg2);
 			}
 		}

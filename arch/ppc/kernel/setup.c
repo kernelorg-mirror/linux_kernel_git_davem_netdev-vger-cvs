@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.124 1999/01/23 21:14:36 cort Exp $
+ * $Id: setup.c,v 1.126 1999/02/12 16:12:11 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -647,8 +647,7 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 			initrd_end = r3 + r4 + KERNELBASE;
 		}
 #endif /* CONFIG_BLK_DEV_INITRD */
-		/* isa_io_base set by setup_pci_ptrs() */
-		isa_mem_base = CHRP_ISA_MEM_BASE;
+		/* isa_io_base/isa_mem_base set by setup_pci_ptrs() */
 		pci_dram_offset = CHRP_PCI_DRAM_OFFSET;
 #if !defined(CONFIG_MACH_SPECIFIC)
 		ISA_DMA_THRESHOLD = ~0L;
