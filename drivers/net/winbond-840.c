@@ -954,6 +954,8 @@ static void init_registers(struct net_device *dev)
 	}
 #elif defined(__powerpc__) || defined(__i386__) || defined(__alpha) || defined(__ia64__)
 	i |= 0xE000;
+#elif defined(__sparc__)
+	i |= 0x4800;
 #else
 #warning Processor architecture undefined
 	i |= 0x4800;
