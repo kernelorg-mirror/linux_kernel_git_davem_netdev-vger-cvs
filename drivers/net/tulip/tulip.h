@@ -19,7 +19,6 @@
 #include <linux/timer.h>
 #include <asm/io.h>
 
-
 struct tulip_chip_table {
 	char *chip_name;
 	int io_size;
@@ -139,7 +138,7 @@ enum desc_status_bits {
 };
 
 
-enum t21040_csr13_bits {
+enum t21041_csr13_bits {
 	csr13_eng = (0xEF0<<4), /* for eng. purposes only, hardcode at EF0h */
 	csr13_aui = (1<<3), /* clear to force 10bT, set to force AUI/BNC */
 	csr13_cac = (1<<2), /* CSR13/14/15 autoconfiguration */
