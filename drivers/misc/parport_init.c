@@ -88,6 +88,7 @@ __initfunc(int parport_init(void))
 /* Exported symbols for modules. */
 
 EXPORT_SYMBOL(parport_claim);
+EXPORT_SYMBOL(parport_claim_or_block);
 EXPORT_SYMBOL(parport_release);
 EXPORT_SYMBOL(parport_register_port);
 EXPORT_SYMBOL(parport_unregister_port);
