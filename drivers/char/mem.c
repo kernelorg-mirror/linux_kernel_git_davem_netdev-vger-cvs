@@ -81,7 +81,7 @@ static long read_mem(struct inode * inode, struct file * file,
 	read = 0;
 #if defined(__sparc__) || defined(__mc68000__)
 	/* we don't have page 0 mapped on sparc and m68k.. */
-	if (p < _PAGE_SIZE) {
+	if (p < PAGE_SIZE) {
 		unsigned long sz = PAGE_SIZE-p;
 		if (sz > count) 
 			sz = count; 
