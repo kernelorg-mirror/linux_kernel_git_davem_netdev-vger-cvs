@@ -12,7 +12,7 @@
 #ifndef _SD_H
 #define _SD_H
 /*
-    $Header: /usr/src/linux/kernel/blk_drv/scsi/RCS/sd.h,v 1.1 1992/07/24 06:27:38 root Exp root $
+    $Header: /vger/u4/cvs/linux/drivers/scsi/sd.h,v 1.2 1997/05/01 08:53:48 davem Exp $
 */
 
 #ifndef _SCSI_H
@@ -41,6 +41,11 @@ typedef struct scsi_disk {
 extern Scsi_Disk * rscsi_disks;
 
 extern int revalidate_scsidisk(kdev_t dev, int maxusage);
+
+#define N_SD_MAJORS	8
+
+#define SD_MAJOR_MASK	(N_SD_MAJORS - 1)
+#define SD_PARTITION(i)		(((MAJOR(i) & SD_MAJOR_MASK) << 8) | (MINOR(i) & 255))
 
 #endif
 
