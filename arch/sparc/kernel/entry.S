@@ -178,7 +178,10 @@
  */
 /* NOTE: The system call entry code ASSUMES that the ENTER_TRAP macro
  *       does NOT touch register %l7 and leaves the same contents after
- *       the macro is done. Keep in mind if you change this code.
+ *       the macro is done. Keep in mind if you change this code.  But
+ *       there are other problems that have to do with the kernels bootup
+ *       stack, we always should jump onto the kernel stack so that kernel
+ *       fork()'s work.  Therefore we have a seperate macro for syscalls.
  */
 
 #define ENTER_TRAP(label) \
@@ -221,6 +224,47 @@ CONCAT1(label, 2): \
 	andn	%l6, 0x7, %l6; \
 	or	%g0, %l6, %sp; \
 CONCAT1(label, 3):
+
+/* System call version, always go to kernel stack */
+#define ENTER_SYSCALL(label) \
+	rd	%wim, %l4; \
+	or	%g0, 0x1, %l5; \
+	sll	%l5, %l0, %l5; \
+	andcc	%l0, PSR_PS, %g0; \
+	bz	CONCAT1(label, 1); \
+	andcc	%l4, %l5, %g0; \
+	bz,a	CONCAT1(label, 2); \
+	sethi	%hi(C_LABEL(current)), %l6; \
+	TRAP_WIN_CLEAN \
+	b	CONCAT1(label, 2); \
+	sethi	%hi(C_LABEL(current)), %l6; \
+CONCAT1(label, 1): \
+	sethi	%hi( C_LABEL(current) ), %l6; \
+	ld	[%l6 + %lo( C_LABEL(current) )], %l6; \
+	ld	[%l6 + THREAD_WIM], %l5; \
+	and	%l0, 0x1f, %l4; \
+	cmp	%l5, %l3; \
+	ble,a	CONCAT1(label, 4); \
+	sethi	%hi( C_LABEL(nwindowsm1) ), %l4; \
+	sub	%l5, %l3, %l3; \
+	b	CONCAT1(label, 5); \
+	sub	%l3, 0x1, %l5; \
+CONCAT1(label, 4): \
+	ld	[%l4 + %lo( C_LABEL(nwindowsm1) )], %l4; \
+	sub	%l4, %l3, %l4; \
+	add	%l5, %l4, %l5; \
+CONCAT1(label, 5): \
+	st	%l5, [%l6 + THREAD_UWINDOWS]; \
+	bz,a	CONCAT1(label, 2); \
+	sethi	%hi(C_LABEL(current)), %l6; \
+	TRAP_WIN_CLEAN \
+	sethi	%hi(C_LABEL(current)), %l6; \
+CONCAT1(label, 2): \
+	ld	[%l6 + %lo(C_LABEL(current))], %l6; \
+	ld	[%l6 + TASK_KSTACK_PG], %l6; \
+	add	%l6, (PAGE_SIZE - 96 - 80), %l6; \
+	andn	%l6, 0x7, %l6; \
+	or	%g0, %l6, %sp; \
 
 /* What needs to be executed upon entry to an interrupt.
  *
@@ -273,7 +317,23 @@ CONCAT1(label, 3):
 	.text
 	.align 4
 
-/* Bad trap handler */
+	/* Low level floppy interrupt handler. */
+	.globl C_LABEL(floppy_hardint)
+C_LABEL(floppy_hardint):
+	/* Can only use regs %l3->%l7:
+	 * %l3 -- base address of fdc registers
+	 * %l4 --
+	 * %l5 --
+	 * %l6 --
+	 * %l7 --
+	 */
+	sethi	%hi(C_LABEL(fdcreg_vaddr)), %l3
+	or	%l3, %lo(C_LABEL(fdcreg_vaddr)), %l3
+
+	jmp	%l1
+	rett	%l2
+
+	/* Bad trap handler */
 	.globl bad_trap_handler
 bad_trap_handler:
 	ENTER_TRAP(bad_trap_handler)
@@ -284,7 +344,7 @@ bad_trap_handler:
 	or	%g0, %l1, %o2
 
 	jmp	%l1
-	rett %	l2
+	rett	%l2
 	
 	.align 4
 	.globl sparc_timer
@@ -1349,7 +1409,7 @@ linux_sparc_syscall:
 	 * system call vector table.  ENTER_TRAP does not
 	 * modify its value.
 	 */
-	ENTER_TRAP(linux_sparc_syscall)
+	ENTER_SYSCALL(linux_sparc_syscall)
 
 	/* setup pt_regs stack frame, leave ints off...
 	 * First save all but the current window onto the stack.
@@ -1623,6 +1683,12 @@ rnop7:	save	%sp, -C_STACK, %sp
 	/* ??? We backtrack the PC two instructions due to retl's semantics ??? */
 	/*sub	%o7, 0x8, %o7 */
 	st	%o7, [%sp + C_STACK + PT_PC]	! save return PC
+
+	sethi	%hi(C_LABEL(current)), %l3
+	ld	[%l3 + %lo(C_LABEL(current))], %l3
+	st	%o7, [%l3 + THREAD_PC]		! save it here too
+	st	%sp, [%l3 + THREAD_KSP]		! save the ksp
+
 	add	%o7, 0x4, %l3
 	st	%l3, [%sp + C_STACK + PT_NPC]   ! and NPC
 
