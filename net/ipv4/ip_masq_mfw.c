@@ -3,7 +3,7 @@
  *
  *	Does (reverse-masq) forwarding based on skb->fwmark value
  *
- *	$Id: ip_masq_mfw.c,v 1.1 1998-12-08 05:42:14 davem Exp $
+ *	$Id: ip_masq_mfw.c,v 1.2 1998-12-12 02:40:42 davem Exp $
  *
  * Author:	Juan Jose Ciarlante   <jjciarla@raiz.uncu.edu.ar>
  *		  based on Steven Clarke's portfw
@@ -11,6 +11,7 @@
  * Fixes:	
  *	JuanJo Ciarlante:	added u-space sched support
  *	JuanJo Ciarlante:	if rport==0, use packet dest port *grin*
+ *	JuanJo Ciarlante:	fixed tcp syn&&!ack creation
  *
  *
  */
@@ -690,9 +691,9 @@ static struct ip_masq * mfw_in_create(const struct sk_buff *skb, const struct ip
 	switch (iph->protocol) {
 		case IPPROTO_TCP:
 			/* 	
-			 *	Only open TCP tunnel if SYN packet
+			 *	Only open TCP tunnel if SYN+!ACK packet
 			 */
-			if (!tph.th->syn)
+			if (!tph.th->syn && tph.th->ack)
 				return NULL;
 		case IPPROTO_UDP:
 			break;
