@@ -1,4 +1,4 @@
-/* $Id: sparc_ksyms.c,v 1.34 1997-01-06 06:52:32 davem Exp $
+/* $Id: sparc_ksyms.c,v 1.35 1997-01-15 16:02:01 jj Exp $
  * arch/sparc/kernel/ksyms.c: Sparc specific ksyms support.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -43,7 +43,8 @@ extern unsigned long sunos_mmap(unsigned long, unsigned long, unsigned long,
 				unsigned long, unsigned long, unsigned long);
 void _sigpause_common (unsigned int set, struct pt_regs *);
 extern void __copy_1page(void *, const void *);
-extern void *__memcpy(void *, const void *, __kernel_size_t);
+extern void __memcpy(void *, const void *, __kernel_size_t);
+extern void __memmove(void *, const void *, __kernel_size_t);
 extern void *__memset(void *, int, __kernel_size_t);
 extern void *bzero_1page(void *);
 extern void *__bzero(void *, size_t);
@@ -144,7 +145,6 @@ EXPORT_SYMBOL(romvec);
 
 /* sparc library symbols */
 EXPORT_SYMBOL(bcopy);
-EXPORT_SYMBOL(memmove);
 EXPORT_SYMBOL(memscan);
 EXPORT_SYMBOL(strlen);
 EXPORT_SYMBOL(strnlen);
@@ -171,6 +171,7 @@ EXPORT_SYMBOL(__memscan_zero);
 EXPORT_SYMBOL(__memscan_generic);
 EXPORT_SYMBOL(__memcmp);
 EXPORT_SYMBOL(__strncmp);
+EXPORT_SYMBOL(__memmove);
 
 /* Moving data to/from userspace. */
 EXPORT_SYMBOL(__copy_user);
