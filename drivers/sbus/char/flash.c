@@ -1,4 +1,4 @@
-/* $Id: flash.c,v 1.2 1997-09-15 20:08:26 ecd Exp $
+/* $Id: flash.c,v 1.3 1997-09-15 20:56:00 davem Exp $
  * flash.c: Allow mmap access to the OBP Flash, for OBP updates.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -185,6 +185,7 @@ __initfunc(int flash_init(void))
 				flash.write_size = sdev->reg_addrs[1].reg_size;
 			}
 			flash.busy = 0;
+			break;
 		}
 	}
 	if (!sdev) {
