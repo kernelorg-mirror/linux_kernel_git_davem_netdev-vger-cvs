@@ -154,7 +154,7 @@ ENTRY(lcall7)
 	.globl	ret_from_smpfork
 ret_from_smpfork:
 	GET_CURRENT(%ebx)
-	mov	$NO_PROC_ID, SYMBOL_NAME(active_kernel_processor)
+	movl	$NO_PROC_ID, SYMBOL_NAME(active_kernel_processor)
 	lock
 	btrl	$0, SYMBOL_NAME(kernel_flag)
 	sti
