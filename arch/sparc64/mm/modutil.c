@@ -1,4 +1,4 @@
-/*  $Id: modutil.c,v 1.2 1998-01-14 17:21:54 jj Exp $
+/*  $Id: modutil.c,v 1.3 1998-01-16 16:35:02 jj Exp $
  *  arch/sparc64/mm/modutil.c
  *
  *  Copyright (C) 1997,1998 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -55,7 +55,6 @@ void module_shrink(void * addr, unsigned long size)
 				return;
 			}
 			vmfree_area_pages(VMALLOC_VMADDR(tmp->addr)+size, tmp->size-size);
-			tmp->size  = size + PAGE_SIZE;
 			return;
 		}
 	}

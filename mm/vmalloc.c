@@ -209,7 +209,6 @@ void vshrink(void * addr, unsigned long size)
 				return;
 			}
 			vmfree_area_pages(VMALLOC_VMADDR(tmp->addr)+size, tmp->size-size);
-			tmp->size  = size + PAGE_SIZE;
 			return;
 		}
 	}
