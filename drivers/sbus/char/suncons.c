@@ -726,7 +726,7 @@ sparc_console_probe(void)
 						  (char *) &bases[0], 8);
 			prom_printf ("Size=%d, %x\n", propl, bases [1]);
 			cg14regs = bases [0];
-			con_fb_base = (unsigned char *) bases [1];
+			fbbase = con_fb_base = (unsigned char *) bases [1];
 			con_type = FBTYPE_MDICOLOR;
 		}
 		break;
