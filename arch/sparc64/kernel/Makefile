@@ -1,4 +1,4 @@
-# $Id: Makefile,v 1.59 2000-07-16 11:22:58 ecd Exp $
+# $Id: Makefile,v 1.60 2000-07-16 18:21:24 ecd Exp $
 # Makefile for the linux kernel.
 #
 # Note! Dependencies are done automagically by 'make dep', which also
@@ -85,21 +85,21 @@ check_asm: dummy
 	@echo "#undef CONFIG_SMP" >> check_asm_data.c
 	@echo "#include <linux/sched.h>" >> check_asm_data.c
 	@echo 'unsigned int check_asm_data[] = {' >> check_asm_data.c
-	$(SH) ./check_asm_data.sh task tmp.i check_asm_data.c
-	$(SH) ./check_asm_data.sh mm tmp.i check_asm_data.c
-	$(SH) ./check_asm_data.sh thread tmp.i check_asm_data.c
+	$(SH) ./check_asm.sh -data task tmp.i check_asm_data.c
+	$(SH) ./check_asm.sh -data mm tmp.i check_asm_data.c
+	$(SH) ./check_asm.sh -data thread tmp.i check_asm_data.c
 	@echo '};' >> check_asm_data.c
 	$(CC) $(CPPFLAGS) $(CMODEL_CFLAG) -ffixed-g4 -S -o check_asm_data.s check_asm_data.c
 	@echo "/* Automatically generated. Do not edit. */" > check_asm.c
 	@echo 'extern int printf(const char *fmt, ...);' >>check_asm.c
 	@echo 'unsigned int check_asm_data[] = {' >> check_asm.c
-	$(SH) ./check_asm_insert.sh check_asm_data.s check_asm.c
+	$(SH) ./check_asm.sh -ints check_asm_data.s check_asm.c
 	@echo '};' >> check_asm.c
 	@echo 'int main(void) {' >> check_asm.c
 	@echo 'int i = 0;' >> check_asm.c
-	$(SH) ./check_asm.sh task tmp.i check_asm.c
-	$(SH) ./check_asm.sh mm tmp.i check_asm.c
-	$(SH) ./check_asm.sh thread tmp.i check_asm.c
+	$(SH) ./check_asm.sh -printf task tmp.i check_asm.c
+	$(SH) ./check_asm.sh -printf mm tmp.i check_asm.c
+	$(SH) ./check_asm.sh -printf thread tmp.i check_asm.c
 	@echo 'return 0; }' >> check_asm.c
 	@rm -f tmp.[ci] check_asm_data.[cs]
 	$(HOSTCC) -o check_asm check_asm.c
@@ -118,21 +118,21 @@ check_asm: dummy
 	@echo "#define CONFIG_SMP 1" >> check_asm_data.c
 	@echo "#include <linux/sched.h>" >> check_asm_data.c
 	@echo 'unsigned int check_asm_data[] = {' >> check_asm_data.c
-	$(SH) ./check_asm_data.sh task tmp.i check_asm_data.c
-	$(SH) ./check_asm_data.sh mm tmp.i check_asm_data.c
-	$(SH) ./check_asm_data.sh thread tmp.i check_asm_data.c
+	$(SH) ./check_asm.sh -data task tmp.i check_asm_data.c
+	$(SH) ./check_asm.sh -data mm tmp.i check_asm_data.c
+	$(SH) ./check_asm.sh -data thread tmp.i check_asm_data.c
 	@echo '};' >> check_asm_data.c
 	$(CC) $(CPPFLAGS) $(CMODEL_CFLAG) -ffixed-g4 -S -o check_asm_data.s check_asm_data.c
 	@echo "/* Automatically generated. Do not edit. */" > check_asm.c
 	@echo 'extern int printf(const char *fmt, ...);' >>check_asm.c
 	@echo 'unsigned int check_asm_data[] = {' >> check_asm.c
-	$(SH) ./check_asm_insert.sh check_asm_data.s check_asm.c
+	$(SH) ./check_asm.sh -ints check_asm_data.s check_asm.c
 	@echo '};' >> check_asm.c
 	@echo 'int main(void) {' >> check_asm.c
 	@echo 'int i = 0;' >> check_asm.c
-	$(SH) ./check_asm.sh task tmp.i check_asm.c
-	$(SH) ./check_asm.sh mm tmp.i check_asm.c
-	$(SH) ./check_asm.sh thread tmp.i check_asm.c
+	$(SH) ./check_asm.sh -printf task tmp.i check_asm.c
+	$(SH) ./check_asm.sh -printf mm tmp.i check_asm.c
+	$(SH) ./check_asm.sh -printf thread tmp.i check_asm.c
 	@echo 'return 0; }' >> check_asm.c
 	@rm -f tmp.[ci] check_asm_data.[cs]
 	$(HOSTCC) -o check_asm check_asm.c
@@ -147,21 +147,21 @@ check_asm: dummy
 	@echo "#define CONFIG_SMP 1" >> check_asm_data.c
 	@echo "#include <linux/sched.h>" >> check_asm_data.c
 	@echo 'unsigned int check_asm_data[] = {' >> check_asm_data.c
-	$(SH) ./check_asm_data.sh task tmp.i check_asm_data.c
-	$(SH) ./check_asm_data.sh mm tmp.i check_asm_data.c
-	$(SH) ./check_asm_data.sh thread tmp.i check_asm_data.c
+	$(SH) ./check_asm.sh -data task tmp.i check_asm_data.c
+	$(SH) ./check_asm.sh -data mm tmp.i check_asm_data.c
+	$(SH) ./check_asm.sh -data thread tmp.i check_asm_data.c
 	@echo '};' >> check_asm_data.c
 	$(CC) $(CPPFLAGS) -DSPIN_LOCK_DEBUG $(CMODEL_CFLAG) -ffixed-g4 -S -o check_asm_data.s check_asm_data.c
 	@echo "/* Automatically generated. Do not edit. */" > check_asm.c
 	@echo 'extern int printf(const char *fmt, ...);' >>check_asm.c
 	@echo 'unsigned int check_asm_data[] = {' >> check_asm.c
-	$(SH) ./check_asm_insert.sh check_asm_data.s check_asm.c
+	$(SH) ./check_asm.sh -ints check_asm_data.s check_asm.c
 	@echo '};' >> check_asm.c
 	@echo 'int main(void) {' >> check_asm.c
 	@echo 'int i = 0;' >> check_asm.c
-	$(SH) ./check_asm.sh task tmp.i check_asm.c
-	$(SH) ./check_asm.sh mm tmp.i check_asm.c
-	$(SH) ./check_asm.sh thread tmp.i check_asm.c
+	$(SH) ./check_asm.sh -printf task tmp.i check_asm.c
+	$(SH) ./check_asm.sh -printf mm tmp.i check_asm.c
+	$(SH) ./check_asm.sh -printf thread tmp.i check_asm.c
 	@echo 'return 0; }' >> check_asm.c
 	@rm -f tmp.[ci] check_asm_data.[cs]
 	$(HOSTCC) -o check_asm check_asm.c
