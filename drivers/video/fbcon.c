@@ -112,6 +112,12 @@ struct display fb_display[MAX_NR_CONSOLES];
 static int logo_lines;
 static int logo_shown = -1;
 
+#define REFCOUNT(fd)	(((int *)(fd))[-1])
+#define FNTSIZE(fd)	(((int *)(fd))[-2])
+#define FNTCHARCNT(fd)	(((int *)(fd))[-3])
+#define FNTSUM(fd)	(((int *)(fd))[-4])
+#define FONT_EXTRA_WORDS 4
+
 /*
  * Emmanuel: fbcon will now use a hardware cursor if the
  * low-level driver provides a non-NULL dispsw->cursor pointer,
@@ -400,21 +406,52 @@ static void fbcon_setup(int con, int init, int logo)
     int nr_rows, nr_cols;
     int old_rows, old_cols;
     unsigned short *save = NULL, *r, *q;
+    int i, charcnt = 256;
+    struct fbcon_font_desc *font;
     /* Only if not module */
     extern int initmem_freed;
-    struct fbcon_font_desc *font;
+    
     if (con != fg_console || initmem_freed || p->type == FB_TYPE_TEXT)
     	logo = 0;
 
     p->var.xoffset = p->var.yoffset = p->yscroll = 0;  /* reset wrap/pan */
+    
+    for (i = 0; i < MAX_NR_CONSOLES; i++)
+    	if (i != con && fb_display[i].fb_info == p->fb_info &&
+    	    fb_display[i].fontdata)
+    		break;
+    
+    p->fontdata = NULL;	
+    if (i < MAX_NR_CONSOLES) {
+    	struct display *q = &fb_display[i];
 
-    if (!p->fb_info->fontname[0] ||
-	!(font = fbcon_find_font(p->fb_info->fontname)))
-	    font = fbcon_get_default_font(p->var.xres, p->var.yres);
-    p->_fontwidth = font->width;
-    p->_fontheight = font->height;
-    p->fontdata = font->data;
-    fbcon_font_widths(p);
+        if (fontwidthvalid(p,fontwidth(q))) {
+            /* If we are not the first console on this
+               fb, copy the font from that console */
+	    p->_fontwidth = q->_fontwidth;
+	    p->_fontheight = q->_fontheight;
+    	    p->_fontwidthlog = q->_fontwidthlog;
+    	    p->_fontheightlog = q->_fontheightlog;
+    	    p->fontdata = q->fontdata;
+    	    p->userfont = q->userfont; 
+    	    if (p->userfont) {
+    		REFCOUNT(p->fontdata)++;
+    		charcnt = FNTCHARCNT(p->fontdata);
+    	    }
+    	    con_copy_unimap(con, i);
+    	}
+    }
+
+    if (!p->fontdata) {
+        if (!p->fb_info->fontname[0] ||
+	    !(font = fbcon_find_font(p->fb_info->fontname)))
+	        font = fbcon_get_default_font(p->var.xres, p->var.yres);
+        p->_fontwidth = font->width;
+        p->_fontheight = font->height;
+        p->fontdata = font->data;
+        fbcon_font_widths(p);
+    }
+    
     if (!fontwidthvalid(p,fontwidth(p))) {
 #ifdef CONFIG_MAC
 	if (MACH_IS_MAC)
@@ -487,10 +524,19 @@ static void fbcon_setup(int con, int init, int logo)
     }
     p->vrows = p->var.yres_virtual/fontheight(p);
     conp->vc_can_do_color = p->var.bits_per_pixel != 1;
-    p->fgshift = 8;
-    p->bgshift = 12;
-    p->charmask = 0xff;
-    conp->vc_hi_font_mask = 0;
+    conp->vc_complement_mask = conp->vc_can_do_color ? 0x7700 : 0x0800;
+    if (charcnt == 256) {
+    	p->conp->vc_hi_font_mask = 0;
+    	p->fgshift = 8;
+    	p->bgshift = 12;
+    	p->charmask = 0xff;
+    } else {
+    	p->conp->vc_hi_font_mask = 0x100;
+    	p->conp->vc_complement_mask <<= 1;
+    	p->fgshift = 9;
+    	p->bgshift = 13;
+    	p->charmask = 0x1ff;
+    }
 
     if (!p->dispsw) {
 	printk(KERN_WARNING "fbcon_setup: type %d (aux %d, depth %d) not "
@@ -947,7 +993,8 @@ static int fbcon_scroll(struct vc_data *conp, int t, int b, int dir,
 		    	return 1;
 		}
 	    else {
-		fbcon_bmove(conp, t+count, 0, t, 0, b-t-count, conp->vc_cols);
+		if (p->scrollmode != SCROLL_YREDRAW)
+			fbcon_bmove(conp, t+count, 0, t, 0, b-t-count, conp->vc_cols);
 		fbcon_clear(conp, b-count, 0, count, conp->vc_cols);
 	    }
 	    break;
@@ -1010,19 +1057,10 @@ static int fbcon_scroll(struct vc_data *conp, int t, int b, int dir,
 		 *	Man who copies in wrong direction, end up with trashed
 		 *	data
 		 */
-		fbcon_bmove(conp, t, 0, t+count, 0, b-t-count, conp->vc_cols);
+		if (p->scrollmode != SCROLL_YREDRAW)
+			fbcon_bmove(conp, t, 0, t+count, 0, b-t-count, conp->vc_cols);
 		fbcon_clear(conp, t, 0, count, conp->vc_cols);
 	    }
-	    break;
-
-	case SM_LEFT:
-	    fbcon_bmove(conp, 0, t+count, 0, t, conp->vc_rows, b-t-count);
-	    fbcon_clear(conp, 0, b-count, conp->vc_rows, count);
-	    break;
-
-	case SM_RIGHT:
-	    fbcon_bmove(conp, 0, t, 0, t+count, conp->vc_rows, b-t-count);
-	    fbcon_clear(conp, 0, t, conp->vc_rows, count);
 	    break;
     }
     return 0;
@@ -1153,7 +1191,7 @@ static int fbcon_blank(struct vc_data *conp, int blank)
 			     p->var.xres_virtual*p->var.yres_virtual*
 			     p->var.bits_per_pixel>>3);
 	     } else
-		 p->dispsw->clear(conp, p, 0, 0, p->conp->vc_rows, p->conp->vc_cols);
+		 p->dispsw->clear(NULL, p, 0, 0, p->conp->vc_rows, p->conp->vc_cols);
 	    return 0;
 	} else {
 	    /* Tell console.c that it has to restore the screen itself */
@@ -1222,13 +1260,6 @@ static inline int fbcon_get_font(int unit, struct console_font_op *op)
 #endif
     return 0;
 }
-
-
-#define REFCOUNT(fd)	(((int *)(fd))[-1])
-#define FNTSIZE(fd)	(((int *)(fd))[-2])
-#define FNTCHARCNT(fd)	(((int *)(fd))[-3])
-#define FNTSUM(fd)	(((int *)(fd))[-4])
-#define FONT_EXTRA_WORDS 4
 
 static int fbcon_do_set_font(int unit, struct console_font_op *op, u8 *data, int userfont)
 {
@@ -1316,9 +1347,10 @@ static inline int fbcon_set_font(int unit, struct console_font_op *op)
     int size = h;
     int i, j, k;
     u8 *new_data, *data = op->data, c, *p;
+#ifndef CONFIG_FBCON_FONTWIDTH8_ONLY
     u32 d;
+#else
 
-#ifdef CONFIG_FBCON_FONTWIDTH8_ONLY
     if (w != 8)
     	return -EINVAL;
 #endif

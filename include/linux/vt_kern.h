@@ -75,6 +75,7 @@ int con_get_unimap(int currcons, ushort ct, ushort *uct, struct unipair *list);
 int con_set_default_unimap(int currcons);
 void con_free_unimap(int currcons);
 void con_protect_unimap(int currcons, int rdonly);
+int con_copy_unimap(int dstcons, int srccons);
 
 /* vt.c */
 

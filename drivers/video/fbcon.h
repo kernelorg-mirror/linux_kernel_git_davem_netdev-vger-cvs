@@ -23,6 +23,7 @@ struct display_switch {
     void (*setup)(struct display *p);
     void (*bmove)(struct display *p, int sy, int sx, int dy, int dx,
 		  int height, int width);
+    /* for clear, conp may be NULL, which means use a blanking (black) color */
     void (*clear)(struct vc_data *conp, struct display *p, int sy, int sx,
 		  int height, int width);
     void (*putc)(struct vc_data *conp, struct display *p, int c, int yy,
@@ -71,7 +72,7 @@ struct display_switch {
 #define attr_bgcol(p,s)    \
 	(((s) >> ((p)->bgshift)) & 0x0f)
 #define	attr_bgcol_ec(p,conp) \
-	(((conp)->vc_video_erase_char >> ((p)->bgshift)) & 0x0f)
+	((conp) ? (((conp)->vc_video_erase_char >> ((p)->bgshift)) & 0x0f) : 0)
 
 /* Monochrome */
 #define attr_bold(p,s) \

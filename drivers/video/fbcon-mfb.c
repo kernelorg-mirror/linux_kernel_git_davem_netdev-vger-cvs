@@ -66,17 +66,18 @@ void fbcon_mfb_clear(struct vc_data *conp, struct display *p, int sy, int sx,
 {
     u8 *dest;
     u_int rows;
+    int inverse = conp ? attr_reverse(p,conp->vc_attr) : 0;
 
     dest = p->screen_base+sy*fontheight(p)*p->next_line+sx;
 
     if (sx == 0 && width == p->next_line) {
-	if (attr_reverse(p,conp->vc_attr))
+	if (inverse)
 	    mymemset(dest, height*fontheight(p)*width);
 	else
 	    mymemclear(dest, height*fontheight(p)*width);
     } else
 	for (rows = height*fontheight(p); rows--; dest += p->next_line)
-	    if (attr_reverse(p,conp->vc_attr))
+	    if (inverse)
 		mymemset(dest, width);
 	    else
 		mymemclear_small(dest, width);

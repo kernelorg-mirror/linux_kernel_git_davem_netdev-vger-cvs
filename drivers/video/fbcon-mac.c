@@ -195,7 +195,7 @@ void fbcon_mac_clear(struct vc_data *conp, struct display *p, int sy, int sx,
    u8 *dest;
    int l,r,t,b,w,lo,s;
 
-   inverse = attr_reverse(p,conp->vc_attr);
+   inverse = conp ? attr_reverse(p,conp->vc_attr) : 0;
    pixel = inverse ? PIXEL_WHITE_MAC : PIXEL_BLACK_MAC;
    dest = (u8 *) (p->screen_base + sy * fontheight(p) * p->next_line);
 
