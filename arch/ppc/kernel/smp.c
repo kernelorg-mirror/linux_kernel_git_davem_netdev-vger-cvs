@@ -1,5 +1,5 @@
 /*
- * $Id: smp.c,v 1.61 1999/08/24 22:06:26 cort Exp $
+ * $Id: smp.c,v 1.62 1999/09/05 11:56:34 paulus Exp $
  *
  * Smp support for ppc.
  *
@@ -307,7 +307,6 @@ void __init smp_boot_cpus(void)
 	{
 		int c;
 		struct pt_regs regs;
-		struct task_struct *idle;
 		
 		/* create a process for the processor */
 		/* we don't care about the values in regs since we'll
