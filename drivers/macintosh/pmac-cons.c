@@ -210,8 +210,6 @@ int row_pitch;			/* # bytes in 1 row of characters */
 unsigned char *fb_start;	/* addr of top left pixel of top left char */
 struct vc_mode display_info;
 
-extern int screen_initialized;	/* in arch/ppc/pmac/prom.c */
-
 #define cmapsz	(16*256)
 extern unsigned char vga_font[cmapsz];
 
@@ -535,13 +533,16 @@ pmac_find_display()
 		 * we may be able to use it in a limited fashion.
 		 * If there is, it has already been opened in prom_init().
 		 */
-		if (prom_display_path[0] != 0) {
-			dp = find_path_device(prom_display_path);
-			if (dp != 0 && map_unknown(dp))
+		int i;
+		for (i = 0; i < prom_num_displays; ++i) {
+			dp = find_path_device(prom_display_paths[i]);
+			if (dp != 0 && map_unknown(dp)) {
 				current_display = &unknown_display;
-			else
+				break;
+			} else {
 				printk(KERN_INFO "Can't use %s for display\n",
-				       prom_display_path);
+				       prom_display_paths[i]);
+			}
 		}
 	}
 
@@ -620,7 +621,6 @@ con_type_init(unsigned long mem_start, const char **type_p)
 	if (current_display == NULL)
 		return mem_start;
 	current_display->init_interface();
-	screen_initialized = 1;		/* inhibits prom_print */
 	can_do_color = 1;
 	video_type = VIDEO_TYPE_PMAC;
 	*type_p = display_info.name;
