@@ -42,7 +42,6 @@ static unsigned long get_long(struct task_struct * tsk,
 	pte_t * pgtable;
 	unsigned long page, retval;
 
-	DBG(DBG_MEM_ALL, ("getting long at 0x%lx\n", addr));
 repeat:
 	pgdir = pgd_offset(vma->vm_mm, addr);
 	if (pgd_none(*pgdir)) {
@@ -216,7 +215,6 @@ static inline void read_sunos_user(struct pt_regs *regs, unsigned long offset,
 {
 	struct pt_regs *cregs = tsk->tss.kregs;
 	struct thread_struct *t = &tsk->tss;
-	int error = 0;
 
 	if(offset >= 1024)
 		offset -= 1024; /* whee... */
@@ -251,34 +249,34 @@ static inline void read_sunos_user(struct pt_regs *regs, unsigned long offset,
 		regs->u_regs[UREG_I0] = t->w_saved;
 		break;
 	case 896:
-		regs->u_regs[UREG_I0] = cregs->u_reg[UREG_G0];
+		regs->u_regs[UREG_I0] = cregs->u_regs[UREG_G0];
 		break;
 	case 900:
-		regs->u_regs[UREG_I0] = cregs->u_reg[UREG_I1];
+		regs->u_regs[UREG_I0] = cregs->u_regs[UREG_I1];
 		break;
 	case 904:
-		regs->u_regs[UREG_I0] = cregs->u_reg[UREG_I2];
+		regs->u_regs[UREG_I0] = cregs->u_regs[UREG_I2];
 		break;
 	case 908:
-		regs->u_regs[UREG_I0] = cregs->u_reg[UREG_I3];
+		regs->u_regs[UREG_I0] = cregs->u_regs[UREG_I3];
 		break;
 	case 912:
-		regs->u_regs[UREG_I0] = cregs->u_reg[UREG_I4];
+		regs->u_regs[UREG_I0] = cregs->u_regs[UREG_I4];
 		break;
 	case 916:
-		regs->u_regs[UREG_I0] = cregs->u_reg[UREG_I5];
+		regs->u_regs[UREG_I0] = cregs->u_regs[UREG_I5];
 		break;
 	case 920:
-		regs->u_regs[UREG_I0] = cregs->u_reg[UREG_I6];
+		regs->u_regs[UREG_I0] = cregs->u_regs[UREG_I6];
 		break;
 	case 924:
-		regs->u_regs[UREG_I0] = cregs->u_reg[UREG_I7];
+		regs->u_regs[UREG_I0] = cregs->u_regs[UREG_I7];
 		break;
 	case 940:
-		regs->u_regs[UREG_I0] = cregs->u_reg[UREG_I0];
+		regs->u_regs[UREG_I0] = cregs->u_regs[UREG_I0];
 		break;
 	case 944:
-		regs->u_regs[UREG_I0] = cregs->u_reg[UREG_I1];
+		regs->u_regs[UREG_I0] = cregs->u_regs[UREG_I1];
 		break;
 
 		/* Rest of them are completely unsupported. */
@@ -298,7 +296,6 @@ static inline void write_sunos_user(struct pt_regs *regs, unsigned long offset,
 	struct pt_regs *cregs = tsk->tss.kregs;
 	struct thread_struct *t = &tsk->tss;
 	unsigned long value = regs->u_regs[UREG_I3];
-	int error = 0;
 
 	if(offset >= 1024)
 		offset -= 1024; /* whee... */
@@ -316,34 +313,34 @@ static inline void write_sunos_user(struct pt_regs *regs, unsigned long offset,
 	}
 	switch(offset) {
 	case 896:
-		cregs->u_reg[UREG_G0] = value;
+		cregs->u_regs[UREG_G0] = value;
 		break;
 	case 900:
-		cregs->u_reg[UREG_I1] = value;
+		cregs->u_regs[UREG_I1] = value;
 		break;
 	case 904:
-		cregs->u_reg[UREG_I2] = value;
+		cregs->u_regs[UREG_I2] = value;
 		break;
 	case 908:
-		cregs->u_reg[UREG_I3] = value;
+		cregs->u_regs[UREG_I3] = value;
 		break;
 	case 912:
-		cregs->u_reg[UREG_I4] = value;
+		cregs->u_regs[UREG_I4] = value;
 		break;
 	case 916:
-		cregs->u_reg[UREG_I5] = value;
+		cregs->u_regs[UREG_I5] = value;
 		break;
 	case 920:
-		cregs->u_reg[UREG_I6] = value;
+		cregs->u_regs[UREG_I6] = value;
 		break;
 	case 924:
-		cregs->u_reg[UREG_I7] = value;
+		cregs->u_regs[UREG_I7] = value;
 		break;
 	case 940:
-		cregs->u_reg[UREG_I0] = value;
+		cregs->u_regs[UREG_I0] = value;
 		break;
 	case 944:
-		cregs->u_reg[UREG_I1] = value;
+		cregs->u_regs[UREG_I1] = value;
 		break;
 
 		/* Rest of them are completely unsupported or "no-touch". */
@@ -424,7 +421,7 @@ asmlinkage void do_ptrace(struct pt_regs *regs)
 			pt_error_return(regs, EPERM);
 			return;
 		}
-		child->flags |= PF_TRACED;
+		child->flags |= PF_PTRACED;
 		if(child->p_pptr != current) {
 			REMOVE_LINKS(child);
 			child->p_pptr = current;
@@ -435,7 +432,7 @@ asmlinkage void do_ptrace(struct pt_regs *regs)
 		return;
 	}
 	if(!(child->flags & PF_PTRACED)) {
-		pt_error_return(ESRCH);
+		pt_error_return(regs, ESRCH);
 		return;
 	}
 	if(child->state != TASK_STOPPED) {
@@ -444,7 +441,7 @@ asmlinkage void do_ptrace(struct pt_regs *regs)
 			return;
 		}
 	}
-	if(child->p_ptr != current) {
+	if(child->p_pptr != current) {
 		pt_error_return(regs, ESRCH);
 		return;
 	}
@@ -485,6 +482,7 @@ asmlinkage void do_ptrace(struct pt_regs *regs)
 			return;
 		}
 
+#if 0
 		/* PTRACE_PEEKUSER
 		 * 	The  word  of  the  system's  per-process   data   area
 		 * 	corresponding  to  addr  is  returned.   addr must be a
@@ -507,6 +505,7 @@ asmlinkage void do_ptrace(struct pt_regs *regs)
 	case PTRACE_POKEUSER:
 		write_sunos_user(regs, addr, child);
 		return;
+#endif
 
 		/* PTRACE_POKETEXT
 		 * PTRACE_POKEDATA
@@ -564,10 +563,10 @@ asmlinkage void do_ptrace(struct pt_regs *regs)
 			 * 	multiple of 4 on a Sun-4 system.
 			 */
 		case PTRACE_CONT: { /* restart after signal. */
-			long tmp;
-
-			if ((unsigned long) data > NSIG)
-				return -EIO;
+			if ((unsigned long) data > NSIG) {
+				pt_error_return(regs, EIO);
+				return;
+			}
 			if (request == PTRACE_SYSCALL)
 				child->flags |= PF_TRACESYS;
 			else
@@ -584,8 +583,6 @@ asmlinkage void do_ptrace(struct pt_regs *regs)
  * exit.
  */
 		case PTRACE_KILL: {
-			long tmp;
-
 			if (child->state == TASK_ZOMBIE) {	/* already dead */
 				pt_succ_return(regs, 0);
 				return;
@@ -597,8 +594,6 @@ asmlinkage void do_ptrace(struct pt_regs *regs)
 		}
 
 		case PTRACE_DETACH: { /* detach a process that was attached. */
-			long tmp;
-
 			if ((unsigned long) data > NSIG) {
 				pt_error_return(regs, EIO);
 				return;
