@@ -28,6 +28,7 @@
 #include <asm/system.h>
 #include <asm/segment.h>
 #include <asm/io.h>
+#inlcude <asm/bitops.h>  /* for generate_cluster_swab32() */
 
 #define NR_SIZES 4
 static char buffersize_index[9] = {-1,  0,  1, -1,  2, -1, -1, -1, 3};
@@ -1736,6 +1737,33 @@ unsigned long generate_cluster(kdev_t dev, int b[], int size)
 		 return try_to_generate_cluster(dev, b[0], size);
 	else
 		 return reassign_cluster(dev, b[0], size);
+}
+
+unsigned long generate_cluster_swab32(kdev_t dev, int b[], int size)
+{
+	int i, offset;
+	
+	for (i = 0, offset = 0 ; offset < PAGE_SIZE ; i++, offset += size) {
+		if(i && ext2fs_swab32(b[i])-1 !=
+		   ext2fs_swab32(b[i-1])) return 0;  /* No need to cluster */
+		if(find_buffer(dev, ext2fs_swab32(b[i]), size)) return 0;
+	};
+
+	/* OK, we have a candidate for a new cluster */
+	
+	/* See if one size of buffer is over-represented in the buffer cache,
+	   if so reduce the numbers of buffers */
+	if(maybe_shrink_lav_buffers(size))
+	 {
+		 int retval;
+		 retval = try_to_generate_cluster(dev, ext2fs_swab32(b[0]), size);
+		 if(retval) return retval;
+	 };
+	
+	if (nr_free_pages > min_free_pages*2) 
+		 return try_to_generate_cluster(dev, ext2fs_swab32(b[0]), size);
+	else
+		 return reassign_cluster(dev, ext2fs_swab32(b[0]), size);
 }
 
 

@@ -516,6 +516,7 @@ extern struct buffer_head * breada(kdev_t dev,int block, int size,
 				   unsigned int pos, unsigned int filesize);
 extern void put_super(kdev_t dev);
 unsigned long generate_cluster(kdev_t dev, int b[], int size);
+unsigned long generate_cluster_swab32(kdev_t dev, int b[], int size);
 extern kdev_t ROOT_DEV;
 
 extern void show_buffers(void);
