@@ -5,6 +5,7 @@
 
 #include <asm/oplib.h>
 #include <asm/io.h>
+#include <asm/auxio.h>
 
 /* Probe and map in the Auxiliary I/O register */
 unsigned char *auxio_register;
@@ -37,4 +38,6 @@ auxio_probe(void)
 	if((((unsigned long) auxregs[0].phys_addr) & 3) == 3 ||
 	   sparc_cpu_model == sun4c)
 		auxio_register = (unsigned char *) ((int)auxio_register | 3);
+
+	TURN_ON_LED;
 }
