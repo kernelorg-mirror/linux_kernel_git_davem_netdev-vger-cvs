@@ -1,4 +1,4 @@
-/* $Id: traps.c,v 1.19 1995-11-27 03:14:59 davem Exp $
+/* $Id: traps.c,v 1.20 1995-11-27 03:21:15 davem Exp $
  * arch/sparc/kernel/traps.c
  *
  * Copyright 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -26,9 +26,9 @@ syscall_trace_entry(struct pt_regs *regs)
 {
 	printk("%s[%d]: sys[%d](%d, %d, %d, %d) ",
 	       current->comm, current->pid,
-	       regs->u_regs[UREG_G1], regs->u_regs[UREG_I0],
-	       regs->u_regs[UREG_I1], regs->u_regs[UREG_I2],
-	       regs->u_regs[UREG_I3]);
+	       (int) regs->u_regs[UREG_G1], (int) regs->u_regs[UREG_I0],
+	       (int) regs->u_regs[UREG_I1], (int) regs->u_regs[UREG_I2],
+	       (int) regs->u_regs[UREG_I3]);
 	return;
 }
 
@@ -36,8 +36,8 @@ void
 syscall_trace_exit(struct pt_regs *regs)
 {
 	printk("retvals[%d,%d] at pc<%08lx>\n",
-	       regs->u_regs[UREG_I0], regs->u_regs[UREG_I1],
-	       regs->pc, regs->npc);
+	       (int) regs->u_regs[UREG_I0], (int) regs->u_regs[UREG_I1],
+	       regs->pc);
 	return;
 }
 
