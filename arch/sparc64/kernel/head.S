@@ -1,4 +1,4 @@
-/* $Id: head.S,v 1.17 1997-03-18 17:59:37 jj Exp $
+/* $Id: head.S,v 1.18 1997-03-19 17:22:43 jj Exp $
  * head.S: Initial boot code for the Sparc64 port of Linux.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -128,9 +128,14 @@ go_to_highmem:
 	 nop
 
 sun4u_init:
+	/* Set ctx 0 */
+	mov	PRIMARY_CONTEXT, %g7
+	stxa	%g0, [%g7] ASI_DMMU
+	membar	#Sync
+
 	/* Remap our prom interface code */
 	sethi	%hi(__p1275_loc), %g7
-	or	%g7, (_PAGE_CP | _PAGE_CV | _PAGE_P | _PAGE_W | _PAGE_G | _PAGE_L), %g7
+	or	%g7, (_PAGE_CP | _PAGE_CV | _PAGE_P | _PAGE_W | _PAGE_L), %g7
 	/* The lock bit has to be removed from this page later on, 
 	   but before firing up init we will use PROM a lot, so we
 	   lock it there now... */
@@ -170,18 +175,10 @@ sun4u_init:
 	mov	%sp, %l6
 	mov	%o4, %l7
 
-#if 0
-/* This is to dangerous for now... To many traps unfilled yet... */
-	sethi	%hi(sparc64_ttable_tl0), %g5
-	add	%g5, %g4, %g5
-	wrpr	%g5, %tba
-#endif
-
 	sethi	%hi(bootup_kernel_stack + 0x2000 - STACK_BIAS - REGWIN_SZ), %g5
 	or	%g5, %lo(bootup_kernel_stack + 0x2000 - STACK_BIAS - REGWIN_SZ), %g5
 	add	%g5, %g4, %sp
 	mov	0, %fp
-	wrpr	%g0, PSTATE_PEF | PSTATE_PRIV, %pstate
 	wrpr	%g0, 0, %wstate
 	wrpr	%g0, 0x0, %tl
 	fzero	%f48
@@ -211,6 +208,10 @@ sun4u_init:
 	blu,pt	%xcc, 1b
 	 add	%l0, %g4, %o0
 
+	/* Now clear empty_zero_page for the sake of MMU tricks */
+	call	bzero_1page
+	 mov	%g4, %o0
+
 	mov	%l6, %o1			! OpenPROM stack
 	call	prom_init
 	 mov	%l7, %o0			! OpenPROM cif handler
@@ -219,6 +220,30 @@ sun4u_init:
 	call	start_kernel
 	 nop
 	/* Not reached... */
+
+	.globl	setup_tba
+setup_tba:
+	mov	%g4, %o1
+	sethi	%hi(sparc64_ttable_tl0), %g5
+	add	%g5, %g4, %g5
+	wrpr	%g5, %tba
+
+	/* Set up MMU globals */
+	rdpr	%pstate, %o0
+	wrpr	%o0, PSTATE_MG, %pstate
+	sethi	%hi(0x1ff8), %g2
+	or	%g2, %lo(0x1ff8), %g2
+	sethi	%uhi(_PAGE_VALID | _PAGE_SZ4MB), %g6
+	sllx	%g6, 32, %g6
+	or	%g6, (_PAGE_CP | _PAGE_CV | _PAGE_P | _PAGE_W | _PAGE_G), %g6
+	sethi	%hi(swapper_pg_dir), %g7
+	or	%g7, %lo(swapper_pg_dir), %g7
+	add	%g7, %o1, %g7
+	andn	%o0, PSTATE_IE, %o0
+	wrpr	%g0, %g0, %wstate
+	wrpr	%o0, %g0, %pstate
+	retl
+	 nop
 
 sparc64_boot_end:
 	.skip	0x2000 + _start - sparc64_boot_end

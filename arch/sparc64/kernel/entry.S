@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.1 1997-03-18 17:58:59 jj Exp $
+/* $Id: entry.S,v 1.2 1997-03-19 17:22:33 jj Exp $
  * arch/sparc64/kernel/entry.S:  Sparc64 trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -23,6 +23,44 @@
 
 	.text
         .align  4
+/* FIXME: This is still debugging hack */
+	.globl	sparc64_dtlb_fault, sparc64_dtlb_refbit_catch, sparc64_itlb_refbit_catch
+sparc64_dtlb_fault:
+	rdpr	%pstate, %g1
+	wrpr	%g1, PSTATE_MG, %pstate
+	sethi	%uhi(KERNBASE), %g4
+	sllx	%g4, 32, %g4
+	call	prom_cmdline
+	 nop
+sparc64_dtlb_refbit_catch:
+	rdpr	%pstate, %g1
+	wrpr	%g1, PSTATE_MG, %pstate
+	sethi	%uhi(KERNBASE), %g4
+	sllx	%g4, 32, %g4
+	call	prom_cmdline
+	 nop
+sparc64_itlb_refbit_catch:
+	rdpr	%pstate, %g1
+	wrpr	%g1, PSTATE_MG, %pstate
+	sethi	%uhi(KERNBASE), %g4
+	sllx	%g4, 32, %g4
+	call	prom_cmdline
+	 nop
+
+breakpoint_t:
+	.asciz	"Breakpoint Trap %lx\n"
+	.align	4
+	.globl	breakpoint_trap
+breakpoint_trap:
+	mov	%o0, %o1
+	sethi	%hi(breakpoint_t), %o0
+	or	%o0, %lo(breakpoint_t), %o0
+	call	prom_printf
+	 add	%o0, %g4, %o0
+	call	prom_cmdline
+	 nop
+	ba,a,pt	%xcc, rtrap
+
 linux_sparc_ni_syscall:
 	sethi	%hi(sys_ni_syscall), %l7
 	or	%l7, %lo(sys_ni_syscall), %l7

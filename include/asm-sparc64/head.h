@@ -1,4 +1,4 @@
-/* $Id: head.h,v 1.7 1997-03-18 18:00:36 jj Exp $ */
+/* $Id: head.h,v 1.8 1997-03-19 17:29:21 jj Exp $ */
 #ifndef _SPARC64_HEAD_H
 #define _SPARC64_HEAD_H
 
@@ -22,6 +22,17 @@
 	ba,pt	%xcc, rtrap;				\
 	 nop;						\
 	nop;						\
+	nop;
+	
+/* Just for testing */
+#define PROM_TRAP					\
+	rd	%pc, %g1;				\
+	sethi	%uhi(KERNBASE), %g4;			\
+	sethi	%hi(0xf0000000-0x8000), %g2;		\
+	sllx	%g4, 32, %g4;				\
+	add	%g1, %g2, %g1;				\
+	sub	%g1, %g4, %g1;				\
+	jmpl	%g1 + %g0, %g0;				\
 	nop;
 
 #define TRAP_ARG(routine, arg)				\

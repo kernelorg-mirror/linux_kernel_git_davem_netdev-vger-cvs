@@ -1,4 +1,4 @@
-/* $Id: traps.c,v 1.1 1997-03-18 17:59:12 jj Exp $
+/* $Id: traps.c,v 1.2 1997-03-19 17:23:35 jj Exp $
  * arch/sparc/kernel/traps.c
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -42,6 +42,20 @@ void syscall_trace_entry(struct pt_regs *regs)
 
 void syscall_trace_exit(struct pt_regs *regs)
 {
+}
+
+void bad_trap (struct pt_regs *regs, long lvl)
+{
+	/* Die for now... */
+	prom_printf ("Bad trap %d (tstate %016lx tpc %016lx tnpc %016lx)\n", lvl, regs->tstate, regs->tpc, regs->tnpc);
+	prom_halt ();
+}
+
+void bad_trap_tl1 (struct pt_regs *regs, long lvl)
+{
+	/* Die for now... */
+	prom_printf ("Bad trap %d at tl1+ (tstate %016lx tpc %016lx tnpc %016lx)\n", lvl, regs->tstate, regs->tpc, regs->tnpc);
+	prom_halt ();
 }
 
 void instruction_dump (unsigned int *pc)

@@ -1,4 +1,4 @@
-/* $Id: etrap.S,v 1.5 1997-03-13 08:24:01 jj Exp $
+/* $Id: etrap.S,v 1.6 1997-03-19 17:23:23 jj Exp $
  * etrap.S: Preparing for entry into the kernel on Sparc V9.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -7,6 +7,8 @@
 
 #include <asm/pstate.h>
 #include <asm/ptrace.h>
+
+/* We assume that pstate, when entering this, has AG and IE bits set, MG and IG clear */
 
 	.text
 	.align	4
@@ -41,10 +43,9 @@ etrap:
 	stx	%g4, [%g5 + REGWIN_SZ + PT_Y]
 	rdpr	%pstate, %g1
 	save	%g5, -STACK_BIAS, %sp
-	andn	%g1, (PSTATE_IG | PSTATE_MG | PSTATE_AG), %l1
 	wrpr	%g0, 0x0, %tl
 	mov	%g7, %l2
-	wrpr	%l1, 0x0, %pstate
+	wrpr	%l1, PSTATE_AG, %pstate
 	stx	%g1, [%sp + STACK_BIAS + REGWIN_SZ + PT_G1]
 	stx	%g2, [%sp + STACK_BIAS + REGWIN_SZ + PT_G2]
 	stx	%g3, [%sp + STACK_BIAS + REGWIN_SZ + PT_G3]

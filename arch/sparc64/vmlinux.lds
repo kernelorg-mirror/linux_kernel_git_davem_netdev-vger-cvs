@@ -55,6 +55,8 @@ SECTIONS
    . = ALIGN(8192);
    empty_bad_page_table = .;
    . += 8192;
+   swapper_pg_dir = .;
+   . += 8192;
   }
   _end = . ;
   PROVIDE (end = .);

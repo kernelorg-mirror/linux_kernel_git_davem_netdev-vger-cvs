@@ -14,14 +14,8 @@ _sigpause_common:	retl;nop
 _stext:	retl;nop
 	.globl	auxio_register
 auxio_register:	retl;nop
-	.globl	bad_trap
-bad_trap:	retl;nop
-	.globl	bad_trap_tl1
-bad_trap_tl1:	retl;nop
 	.globl	breakpoint
 breakpoint:	retl;nop
-	.globl	breakpoint_trap
-breakpoint_trap:	retl;nop
 	.globl	csum_partial
 csum_partial:	retl;nop
 	.globl	ctx_free
@@ -142,10 +136,6 @@ install_linux_ticker:	retl;nop
 install_obp_ticker:	retl;nop
 	.globl	iommu_init
 iommu_init:	retl;nop
-	.globl	linux32_syscall
-linux32_syscall:	retl;nop
-	.globl	linux64_syscall
-linux64_syscall:	retl;nop
 	.globl	linux_dbvec
 linux_dbvec:	retl;nop
 	.globl	linux_num_cpus
@@ -182,12 +172,6 @@ request_irq:	retl;nop
 setcc:	retl;nop
 	.globl	solaris_syscall
 solaris_syscall:	retl;nop
-	.globl	sparc64_dtlb_fault
-sparc64_dtlb_fault:	retl;nop
-	.globl	sparc64_dtlb_refbit_catch
-sparc64_dtlb_refbit_catch:	retl;nop
-	.globl	sparc64_itlb_refbit_catch
-sparc64_itlb_refbit_catch:	retl;nop
 	.globl	spitfire_get_new_context
 spitfire_get_new_context:	retl;nop
 	.globl	sunos_mmap
@@ -198,18 +182,12 @@ sunos_syscall:	retl;nop
 svr4_getcontext:	retl;nop
 	.globl	svr4_setcontext
 svr4_setcontext:	retl;nop
-	.globl	swapper_pg_dir
-swapper_pg_dir:	retl;nop
 	.globl	switch_to
 switch_to:	retl;nop
 	.globl	sys_call_table
 sys_call_table:	retl;nop
 	.globl	time_init
 time_init:	retl;nop
-	.globl	translate_namei
-translate_namei:	retl;nop
-	.globl	translate_open_namei
-translate_open_namei:	retl;nop
 	.globl	sparc_brk
 sparc_brk:	retl;nop
 	.globl	sparc_sigaction
@@ -338,9 +316,5 @@ sys_sigsuspend:	retl;nop
 sys_vfork:	retl;nop
 	.globl	syscall_trace
 syscall_trace:	retl;nop
-	.globl	sparc_ultra_mapioaddr
-sparc_ultra_mapioaddr:	retl;nop
-	.globl	sparc_ultra_unmapioaddr
-sparc_ultra_unmapioaddr:	retl;nop
 	.globl	mmu_map_dma_area
 mmu_map_dma_area:	retl;nop

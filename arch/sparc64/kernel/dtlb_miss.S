@@ -1,12 +1,18 @@
-/* $Id: dtlb_miss.S,v 1.5 1997-02-25 20:00:02 jj Exp $
- * dtlb_miss.S:	Data TLB miss code, this is included directly
+/* $Id: dtlb_miss.S,v 1.6 1997-03-19 17:23:31 jj Exp $
+ * dtlb_miss.S:	Data TLB miss and prot code, this is included directly
  *              into the trap table.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
+ * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
  */
 
 	/* We are in the MMU globals, %g7 contains the physical
 	 * address of current->mm->pgd at all times.
+	 *
+	 * %g2 is preloaded with 0x1ff8 and %g6 is preloaded with
+	 * either (_PAGE_VALID | _PAGE_SZ4MB | _PAGE_CP | _PAGE_CV | 
+	 *_PAGE_P | _PAGE_W | _PAGE_G) or the same without the _PAGE_P
+	 * bit, depending on the current_ds setting.
 	 *
 	 * Many subtle things are done here.  The high bits of
 	 * the virtual address missed are most easily obtained
@@ -41,23 +47,22 @@
 	 * manner it was intended to be used (like solaris does) the
 	 * overhead for a TLB miss is _indeterminate_ especially during
 	 * processes startup when the TSB is cold.
-	 *
-	 * XXX I think I can knock off two more instructions here...
 	 */
 
+/* fast_data_access_MMU_miss enters here */
 	/* I-cache line 0 */
 	ldxa		[%g0] ASI_DMMU, %g1		! grab Tag Target either way
 	brlz,pn		%g1, 3f				! special kernel processing
 	 srlx		%g1, 8, %g3			! put high vaddr bits in place
 
 1:
+	sllx		%g1, 2, %g4			! begin pmd_offset formation
+	ldxa		[%g0] ASI_DMMU_TSB_8KB_PTR, %g1	! get 8KB pointer bits
 	and		%g3, %g2, %g3			! get offset
 	ldxa		[%g7 + %g3] ASI_PHYS_USE_EC, %g5! load pgd
-	sllx		%g1, 2, %g4			! begin pmd_offset formation
 	and		%g4, %g2, %g3			! and now mask it
-	ldxa		[%g5 + %g3] ASI_PHYS_USE_EC, %g4! load pmd
 	/* I-cache line 1 */
-	ldxa		[%g0] ASI_DMMU_TSB_8KB_PTR, %g1	! get 8KB pointer bits
+	ldxa		[%g5 + %g3] ASI_PHYS_USE_EC, %g4! load pmd
 	srlx		%g1, 1, %g1			! shift right to get pte_offset
 	ldxa		[%g4 + %g1] ASI_PHYS_USE_EC, %g3! load pte
 	brlz,a,pt	%g3, 2f				! is valid bit clear?
@@ -66,28 +71,58 @@
 	ba,a,pt		%xcc, sparc64_dtlb_refbit_catch	! longer processing needed
 2:
 	retry						! return from trap
-
-#define KTTE_HIGH_BITS	_PAGE_VALID | _PAGE_SZ4MB
-#define KTTE_LOW_BITS	_PAGE_CP | _PAGE_CV | _PAGE_P | _PAGE_W | _PAGE_G
-
 	nop						! align next insn on cache line
 3:
 	/* I-cache line 2 */
 	srax		%g1, 19, %g5			! mask down high bits
-	cmp		%g5, -1				! if -1 this is VMALLOC area
-	be,pn		%xcc, 1b			! yep
-	 sethi		%uhi(KTTE_HIGH_BITS), %g4	! begin pte formation
+	cmp		%g5, -2				! if -1 this is VMALLOC area
+	be,pn		%xcc, 4f			! yep
+	 sllx		%g1, 23, %g4			! begin masking for physpage
 
-	sllx		%g1, 23, %g1			! begin masking for physpage
-	sllx		%g4, 32, %g4			! high protection TTE bits
-	or		%g4, (KTTE_LOW_BITS), %g4	! low protection TTE bits
-	srlx		%g1, 41, %g1			! put physpage into place
-	/* I-cache line 3 */
-	or		%g4, %g1, %g1			! finish TTE computation
+	srlx		%g4, 41, %g1			! put physpage into place
+	or		%g6, %g1, %g1			! finish TTE computation
 	stxa		%g1, [%g0] ASI_DTLB_DATA_IN	! load TTE into DTLB
 	retry						! return from trap
+	/* I-cache line 3 */
+	nop; nop; nop; nop; nop; nop; nop; nop
 
-	nop; nop; nop; nop; nop;
+/* fast_data_access_protection enters here */
+	/* I-cache line 4 */
+	ldxa		[%g0] ASI_DMMU, %g1
+	srlx		%g1, 8, %g3
+	and		%g3, %g2, %g3
+	ldxa		[%g7 + %g3] ASI_PHYS_USE_EC, %g5
+	sllx		%g1, 2, %g4
+	and		%g4, %g2, %g3
+	ldxa		[%g5 + %g3] ASI_PHYS_USE_EC, %g4
+	ldxa		[%g0] ASI_DMMU_TSB_8KB_PTR, %g1
+	/* I-cache line 5 */
+	srlx		%g1, 1, %g1
+	ldxa		[%g4 + %g1] ASI_PHYS_USE_EC, %g3
+	andcc		%g3, _PAGE_WRITE, %g0
+	be,pn		%xcc, sparc64_dtlb_fault
+	 or		%g3, (_PAGE_WRITE|_PAGE_W|_PAGE_MODIFIED|_PAGE_ACCESSED), %g3
 
-#undef KTTE_HIGH_BITS
-#undef KTTE_LOW_BITS
+	/* Blamo... */
+	stxa		%g3, [%g4 + %g1] ASI_PHYS_USE_EC
+	stxa		%g3, [%g0] ASI_DTLB_DATA_IN
+	retry
+
+	/* I-cache line 6 */
+4:
+	sllx		%g1, 2, %g4			! begin pmd_offset formation
+	ldxa		[%g0] ASI_DMMU_TSB_8KB_PTR, %g1	! get 8KB pointer bits
+	and		%g3, %g2, %g3			! get offset
+	ldxa		[%g7 + %g3] ASI_PHYS_USE_EC, %g5! load pgd
+	and		%g4, %g2, %g3			! and now mask it
+	ldxa		[%g5 + %g3] ASI_PHYS_USE_EC, %g4! load pmd
+	srlx		%g1, 1, %g1			! shift right to get pte_offset
+	xor		%g6, _PAGE_P, %g5		! prepare P bit masking
+	/* I-cache line 7 */
+	ldxa		[%g4 + %g1] ASI_PHYS_USE_EC, %g3! load pte
+	and		%g5, _PAGE_P, %g5		! 2nd step of P bit masking
+	brgez,pn	%g3, sparc64_dtlb_refbit_catch	! is valid bit clear? longer processing is then needed
+	 andn		%g3, %g5, %g3			! ok, mask P bit off, if KERNEL_DS
+	stxa		%g3, [%g0] ASI_DTLB_DATA_IN	! load TTE into DTLB
+	retry						! return from trap
+	nop; nop

@@ -1,4 +1,4 @@
-/* $Id: rtrap.S,v 1.4 1997-03-13 16:24:55 jj Exp $
+/* $Id: rtrap.S,v 1.5 1997-03-19 17:23:29 jj Exp $
  * rtrap.S: Preparing for return from trap on Sparc V9.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -6,6 +6,8 @@
 
 #include <asm/pstate.h>
 #include <asm/ptrace.h>
+
+/* We assume here this is entered with AG, MG and IG bits in pstate clear */
 
 	.text
 	.align	4
@@ -77,7 +79,7 @@ to_user:
 	sethi	%hi(need_resched), %l0
 	or	%l0, %lo(need_resched), %l0
 	ld	[%l0 + %g4], %l0
-	wrpr	%o4, PSTATE_IE, %pstate
+	wrpr	%l7, PSTATE_IE, %pstate
 	brz,pt	%l0, 1f
 	 ldx	[%g6 + AOFF_task_signal], %l0
 	call	schedule
