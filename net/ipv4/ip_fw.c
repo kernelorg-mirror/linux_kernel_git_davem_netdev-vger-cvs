@@ -573,14 +573,10 @@ ip_fw_check(struct iphdr *ip,
 		return FW_BLOCK;
 	}
 
-	/* Check for too-small packets (not non-first fragments).
-	 * For each protocol, we assume that we can get the required
-	 * information, eg. port number or ICMP type.  If this fails,
-	 * reject it. 
-	 * 
-	 * Sizes might as well be rounded up to 8 here, since either
-	 * there are more fragments to come (which must be on 8-byte
-	 * boundaries), or this is a bogus packet anyway.
+	/* If we can't investigate ports, treat as fragment.  It's
+	 * either a trucated whole packet, or a truncated first
+	 * fragment, or a TCP first fragment of length 8-15, in which
+	 * case the above rule stops reassembly.
 	 */
 	if (offset == 0) {
 		unsigned int size_req;
@@ -598,13 +594,7 @@ ip_fw_check(struct iphdr *ip,
 		default:
 			size_req = 0;
 		}
-		if (ntohs(ip->tot_len) < (ip->ihl<<2)+size_req) {
-			if (!testing && net_ratelimit()) {
-				printk("Packet too short.\n");
-				dump_packet(ip,rif,NULL,NULL,0,0);
-			}
-			return FW_BLOCK;
-		}
+		offset = (ntohs(ip->tot_len) < (ip->ihl<<2)+size_req);
 	}
 
 	src = ip->saddr;
