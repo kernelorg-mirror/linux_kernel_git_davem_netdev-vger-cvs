@@ -589,10 +589,10 @@ __initfunc(void
 	chrp_setup_pci_ptrs();
 #ifdef CONFIG_BLK_DEV_INITRD
 	/* take care of initrd if we have one */
-	if ( r5 )
+	if ( r6 )
 	{
-		initrd_start = r5 + KERNELBASE;
-		initrd_end = r5 + r6 + KERNELBASE;
+		initrd_start = r6 + KERNELBASE;
+		initrd_end = r6 + r7 + KERNELBASE;
 	}
 #endif /* CONFIG_BLK_DEV_INITRD */
 
