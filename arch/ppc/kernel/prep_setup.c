@@ -26,6 +26,7 @@
 #include <linux/interrupt.h>
 #include <linux/reboot.h>
 #include <linux/init.h>
+#include <linux/blk.h>
 
 #include <asm/mmu.h>
 #include <asm/processor.h>
@@ -57,7 +58,6 @@ unsigned long resptr = 0;
 extern unsigned long _TotalMemory;
 
 #define COMMAND_LINE_SIZE 256
-static char command_line[COMMAND_LINE_SIZE] = { 0, };
 char saved_command_line[COMMAND_LINE_SIZE];
 
 struct screen_info screen_info = {
@@ -84,7 +84,6 @@ void machine_power_off(void)
 
 void machine_restart(char *cmd)
 {
-	unsigned char ctl;
 	unsigned long flags;
 	unsigned long i = 10000;
 	
@@ -263,6 +262,7 @@ setup_arch(char **cmdline_p, unsigned long * memory_start_p,
 {
 	extern char cmd_line[];
 	extern char _etext[], _edata[], _end[];
+	extern unsigned long initrd_start,initrd_end;
 	unsigned char reg;
 	extern int panic_timeout;
 
@@ -322,8 +322,17 @@ setup_arch(char **cmdline_p, unsigned long * memory_start_p,
 	rd_doload = 1;
 	rd_image_start = 0;
 #endif
+	/* initrd_start and size are setup by boot/head.S and kernel/head.S */
+	printk("initrd_start %x end %d\n", initrd_start,initrd_end);
+	if (initrd_end > *memory_end_p)
+	{
+		printk("initrd extends beyond end of memory "
+		       "(0x%08lx > 0x%08lx)\ndisabling initrd\n",
+		       initrd_end,*memory_end_p);
+			initrd_start = 0;
+	}
 #endif
-	
+
 	printk("Boot arguments: %s\n", cmd_line);
 	
 	request_region(0x20,0x20,"pic1");

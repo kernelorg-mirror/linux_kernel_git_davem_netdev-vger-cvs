@@ -97,7 +97,15 @@ start_ldr:
 00:	lbzu	r2,1(r12)
 	cmpi	0,r2,0
 	bne	00b
-	
+
+	/* r4,r5 have initrd_start, size */
+	lis	r2,initrd_start@h
+	ori	r2,r2,initrd_start@l
+	lwz	r4,0(r2)
+	lis	r2,initrd_end@h
+	ori	r2,r2,initrd_end@l
+	lwz	r5,0(r2)
+		
 	li	r5,0x100		/* Kernel code starts here */
 	mtlr	r5
 	blr	

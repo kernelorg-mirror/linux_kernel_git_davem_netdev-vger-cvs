@@ -72,7 +72,7 @@ checks:
 	@$(MAKE) -C arch/$(ARCH)/kernel checks
 
 BOOT_TARGETS = netboot znetboot zImage floppy install \
-	vmlinux.coff
+	vmlinux.coff znetboot.initrd
 
 $(BOOT_TARGETS): checks vmlinux
 	@$(MAKEBOOT) $@

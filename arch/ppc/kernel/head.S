@@ -835,9 +835,9 @@ start_here:
 	lis	r2,init_task_union@h
 	ori	r2,r2,init_task_union@l
 	/* ptr to phys current tss */
-	addis	r3,r2,-KERNELBASE@h
-	addi	r3,r3,TSS	/* init task's TSS */
-	mtspr	SPRG3,r3
+	addis	r7,r2,-KERNELBASE@h
+	addi	r7,r7,TSS	/* init task's TSS */
+	mtspr	SPRG3,r7
 	/* stack */
 	addi	r1,r2,TASK_UNION_SIZE
 	li	r0,0
@@ -933,6 +933,8 @@ start_here:
  * to its proper place in memory by the boot loader.  The expected layout
  * of the regs is:	
  *   r3: ptr to residual data
+ *   r4: initrd_start or if no initrd then 0
+ *   r5: initrd_end - unused if r4 is 0
  *   r11: Start of command line string
  *   r12: End of command line string
  *
@@ -950,6 +952,15 @@ _start:
 	ori	r1,r1,resptr@l
 	addis	r1,r1,-KERNELBASE@h
 	stw	r3,0(r1)
+/* save initrd_start,end */	
+	lis	r1,initrd_start@h
+	ori	r1,r1,initrd_start@l
+	addis	r1,r1,-KERNELBASE@h
+	stw	r4,0(r1)
+	lis	r1,initrd_end@h
+	ori	r1,r1,initrd_end@l
+	addis	r1,r1,-KERNELBASE@h
+	stw	r5,0(r1)
 /* save argument string */
 	li	r0,0		/* Null terminate string */
 	stb	r0,0(r12)

@@ -14,8 +14,13 @@
 #include "gzip.h"
 #include "lzw.h"
 #include "asm/residual.h"
+#include <elf.h>
 
 RESIDUAL hold_residual;
+unsigned long initrd_start = 0, initrd_end = 0;
+Elf32_Ehdr *eh;
+Elf32_Shdr *sh;
+
 void dump_buf(unsigned char *p, int s);
 #define EOF -1
 
@@ -366,7 +371,6 @@ unsigned long
 decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, RESIDUAL *residual)
 {
   int timer;
-  unsigned long TotalMemory;
   char *cp, ch;
   output_data = (char *)0x0;	/* Points to 0 */
   lines = 25;
@@ -399,10 +403,25 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
     _bcopy((char *)residual, (char *)&hold_residual, sizeof(hold_residual));
     puts("Residual data at ");  puthex((unsigned long)residual);  puts("\n");
     show_residual_data(residual);
-    TotalMemory = residual->TotalMemory;
-  } else {
-    TotalMemory = 0x01000000;
   }
+
+  /*
+   * Take care of initrd if we have one
+   */
+  /* find string table */
+#if 0  
+  eh = (Elf32_Ehdr *)load_addr;
+  sh = (Elf32_Shdr *)eh->e_shoff;
+  while ( sh->sh_type != SHT_STRTAB )
+  {
+	  puts("Next section at: "); puthex((unsigned long)sh);
+	  puts(" type: "); puthex((unsigned long)sh->sh_type); puts("\n");
+	  sh = (Elf32_Shdr *)sh->sh_link;
+	  if ( !sh ) break;
+  }
+#endif  
+  puts("String table at: "); puthex((unsigned long)eh); puts("\n");
+  
 
   /*
    * This from gary thomas. -- Cort
@@ -432,22 +451,20 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
 	  }
 	  udelay(1000);  /* 1 msec */
   }
-  puts("\nUncompressing Linux...");
-
+  puts("\n");
+  
+  puts("Uncompressing Linux...");
   method = get_method(0);
-
   work(0, 0);
-
   puts("done.\n");
+  
   puts("Now booting the kernel\n");
-  /*return (TotalMemory);*/              /* Later this can be a pointer to saved residual data */
   return (unsigned long)&hold_residual;
 }
 
 show_residual_data(RESIDUAL *res)
 {
   puts("Residual data: ");  puthex(res->ResidualLength);  puts(" bytes\n");
-  puts("Total memory: ");  puthex(res->TotalMemory);  puts("\n");
 #if 0
   puts("Residual structure = ");  puthex(sizeof(*res));  puts(" bytes\n");
   dump_buf(&hold_residual, 32);
