@@ -146,12 +146,6 @@ start_ldr:
 	lwz	r5,0(r2)
 	
 	/* tell kernel we're prep */
-#ifndef CONFIG_MBX
-	li	r9,0
-	lis	r10,0xdeadc0de@h
-	ori	r10,r10,0xdeadc0de@l
-	stw	r10,0(r9)
-#endif
 	/* 
 	 * get start address of kernel code which is stored as a coff
 	 * entry.  see boot/head.S -- Cort 
@@ -159,6 +153,12 @@ start_ldr:
 	li	r9,0x0
 	lwz	r9,0(r9)
 	mtlr	r9
+#ifndef CONFIG_MBX
+	li	r9,0
+	lis	r10,0xdeadc0de@h
+	ori	r10,r10,0xdeadc0de@l
+	stw	r10,0(r9)
+#endif
 	blr	
 hang:
 	b	hang	

@@ -315,7 +315,7 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
 	
 #ifndef CONFIG_8xx
 	/* Turn off MMU.  Since we are mapped 1-1, this is OK. */
-	flush_instruction_cache();
+	/*flush_instruction_cache();*/
 	_put_HID0(_get_HID0() & ~0x0000C000);
 	_put_MSR(_get_MSR() & ~0x0030);
 
@@ -323,12 +323,13 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
 	/* copy the residual data */
 	if (residual)
 		memcpy(&hold_residual,residual,sizeof(RESIDUAL));
-#else /* CONFIG_MBX */
+#endif /* CONFIG_8xx */
+#ifdef CONFIG_MBX	
 	/* copy board data */
 	if (residual)
 		_bcopy((char *)residual, (char *)&hold_board_info,
 		       sizeof(hold_board_info));
-#endif /* CONFIG_MBX */
+#endif /* CONFIG_8xx */
 	
 
 	puts("loaded at:     "); puthex(load_addr);
@@ -336,36 +337,31 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
 	puts("relocated to:  "); puthex((unsigned long)&start);
 	puts(" "); puthex((unsigned long)((unsigned long)&start + (4*num_words))); puts("\n");
 
-
-	puts("board data at: "); puthex((unsigned long)residual);
-	puts(" ");
+	if ( residual )
+	{
+		puts("board data at: "); puthex((unsigned long)residual);
+		puts(" ");
 #ifdef CONFIG_MBX	
-	puthex((unsigned long)((unsigned long)residual + sizeof(bd_t)));
+		puthex((unsigned long)((unsigned long)residual + sizeof(bd_t)));
 #else
-	puthex((unsigned long)((unsigned long)residual + sizeof(RESIDUAL)));
+		puthex((unsigned long)((unsigned long)residual + sizeof(RESIDUAL)));
 #endif	
-	puts("\n");
-	puts("relocated to:  ");
+		puts("\n");
+		puts("relocated to:  ");
 #ifdef CONFIG_MBX
-	puthex((unsigned long)&hold_board_info);
+		puthex((unsigned long)&hold_board_info);
 #else
-	puthex((unsigned long)&hold_residual);
+		puthex((unsigned long)&hold_residual);
 #endif
-	puts(" ");
+		puts(" ");
 #ifdef CONFIG_MBX
-	puthex((unsigned long)((unsigned long)&hold_board_info + sizeof(bd_t)));
+		puthex((unsigned long)((unsigned long)&hold_board_info + sizeof(bd_t)));
 #else
-	puthex((unsigned long)((unsigned long)&hold_residual + sizeof(RESIDUAL)));
+		puthex((unsigned long)((unsigned long)&hold_residual + sizeof(RESIDUAL)));
 #endif	
-	puts("\n");
+		puts("\n");
+	}
 
-#ifndef CONFIG_MBX	
-	puts("relocated to:  ");
-	puthex((unsigned long)&hold_residual);
-	puts(" ");
-	puthex((unsigned long) ((unsigned long)&hold_residual + sizeof(RESIDUAL)) );
-	puts("\n");
-#endif	
 	zimage_start = (char *)(load_addr - 0x10000 + ZIMAGE_OFFSET);
 	zimage_size = ZIMAGE_SIZE;
 	puts("zimage at:     "); puthex((unsigned long)zimage_start);
@@ -426,9 +422,10 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
        
 	puts("Uncompressing Linux...");
 
-	_bcopy( (char *)0x100,(char *)&sanity, 0x2000-0x100);
+	/* these _bcopy() calls are here so I can add breakpoints to the boot for mbx -- Cort */
+	/*_bcopy( (char *)0x100,(char *)&sanity, 0x2000-0x100);*/
 	gunzip(0, 0x400000, zimage_start, &zimage_size);
-	_bcopy( (char *)&sanity,(char *)0x100,0x2000-0x100);
+	/*_bcopy( (char *)&sanity,(char *)0x100,0x2000-0x100);*/
 	puts("done.\n");
 	puts("Now booting the kernel\n");
 	return (unsigned long)&hold_residual;
