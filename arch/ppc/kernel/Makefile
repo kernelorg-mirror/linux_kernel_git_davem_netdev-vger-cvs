@@ -12,6 +12,7 @@
 
 O_TARGET := kernel.o
 OX_OBJS := ppc_ksyms.o setup.o
+KHEAD := head.o
 
 ifdef CONFIG_PPC_ALL
 CONFIG_PMAC=y
@@ -46,13 +47,23 @@ ifdef CONFIG_SMP
 O_OBJS += smp.o
 endif
 
-ifeq ($(CONFIG_MBX),y)
-O_OBJS += mbx_setup.o mbx_pci.o i8259.o ppc8xx_pic.o
+ifeq ($(CONFIG_8xx),y)
+KHEAD := head_8xx.o
+O_OBJS += m8xx_setup.o ppc8xx_pic.o
+ifndef CONFIG_MATH_EMULATION
+O_OBJS += softemu8xx.o
+endif
+ifdef CONFIG_PCI
+O_OBJS += qspan_pci.c
+endif
+ifdef CONFIG_MBX
+O_OBJS += i8259.o
+endif
 else
 ifeq ($(CONFIG_APUS),y)
 O_OBJS += apus_setup.o prom.o open_pic.o
 else
-ifneq ($(CONFIG_MBX),y)
+ifneq ($(CONFIG_8xx),y)
 O_OBJS += prep_time.o \
 	  chrp_setup.o chrp_pci.o chrp_time.o \
 	  pmac_time.o pmac_support.o pmac_pci.o pmac_setup.o \
@@ -72,9 +83,11 @@ endif
 endif
 endif
 
-all: head.o kernel.o
+all: $(KHEAD) kernel.o
 
 head.o: head.S ppc_defs.h
+
+head_8xx.o: head_8xx.S ppc_defs.h
 
 ppc_defs.h: mk_defs.c ppc_defs.head \
 		$(TOPDIR)/include/asm/mmu.h \
