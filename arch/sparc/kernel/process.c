@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.82 1996-12-10 06:06:17 davem Exp $
+/*  $Id: process.c,v 1.83 1996-12-10 07:38:39 davem Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -326,6 +326,7 @@ void flush_thread(void)
 	mmu_flush_hook();
 	/* Now, this task is no longer a kernel thread. */
 	current->tss.flags &= ~SPARC_FLAG_KTHREAD;
+	current->tss.current_ds = USER_DS;
 }
 
 static __inline__ void copy_regs(struct pt_regs *dst, struct pt_regs *src)
