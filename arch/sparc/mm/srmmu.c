@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.62 1996-04-25 09:11:47 davem Exp $
+/* $Id: srmmu.c,v 1.63 1996-04-26 14:21:36 tridge Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -112,11 +112,11 @@ static inline unsigned long srmmu_p2v(unsigned long paddr)
  */
 static inline unsigned long srmmu_swap(unsigned long *addr, unsigned long value)
 {
-#if CONFIG_AP1000
+#if MEM_BUS_SPACE
   /* the AP1000 has its memory on bus 8, not 0 like suns do */
-  if (!(value&0xf0000000))
-    value |= 0x80000000;
-  if (value == 0x80000000) value = 0;
+  if (!(value&KERNBASE))
+    value |= MEM_BUS_SPACE<<28;
+  if (value == MEM_BUS_SPACE<<28) value = 0;
 #endif
 	__asm__ __volatile__("swap [%2], %0\n\t" :
 			     "=&r" (value) :
@@ -144,8 +144,11 @@ static unsigned long srmmu_pgd_page(pgd_t pgd)
 static unsigned long srmmu_pmd_page(pmd_t pmd)
 { return srmmu_p2v((pmd_val(pmd) & SRMMU_PTD_PMASK) << 4); }
 
+static inline int srmmu_device_memory(pte_t pte) 
+{ return (pte_val(pte)>>28) != MEM_BUS_SPACE; }
+
 static unsigned long srmmu_pte_page(pte_t pte)
-{ return srmmu_p2v((pte_val(pte) & SRMMU_PTE_PMASK) << 4); }
+{ return srmmu_device_memory(pte)?~0:srmmu_p2v((pte_val(pte) & SRMMU_PTE_PMASK) << 4); }
 
 static int srmmu_pte_none(pte_t pte)          { return !pte_val(pte); }
 static int srmmu_pte_present(pte_t pte)

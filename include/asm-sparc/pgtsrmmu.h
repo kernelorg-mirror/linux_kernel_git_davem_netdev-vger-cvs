@@ -1,4 +1,4 @@
-/* $Id: pgtsrmmu.h,v 1.17 1996-04-25 06:13:26 davem Exp $
+/* $Id: pgtsrmmu.h,v 1.18 1996-04-26 14:21:27 tridge Exp $
  * pgtsrmmu.h:  SRMMU page table defines and code.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -87,6 +87,20 @@
 #define SRMMU_FAULT_STATUS       0x00000300
 #define SRMMU_FAULT_ADDR         0x00000400
 
+/*
+ * "normal" sun systems have their memory on bus 0. This means the top
+ * 4 bits of 36 bit physical addresses are 0. We use this define to
+ * determine if a piece of memory might be normal memory, or if its
+ * definately some sort of device memory.  
+ *
+ * On the AP+ normal memory is on bus 8. Why? Ask Fujitsu :-)
+*/
+#if CONFIG_AP1000
+#define MEM_BUS_SPACE 8
+#else
+#define MEM_BUS_SPACE 0
+#endif
+
 /* Accessing the MMU control register. */
 extern inline unsigned int srmmu_get_mmureg(void)
 {
@@ -107,9 +121,8 @@ extern inline void srmmu_set_mmureg(unsigned long regval)
 extern inline void srmmu_set_ctable_ptr(unsigned long paddr)
 {
 	paddr = ((paddr >> 4) & SRMMU_CTX_PMASK);
-#if CONFIG_AP1000
-	/* weird memory system on the AP1000 */
-        paddr |= (0x8<<28);
+#if MEM_BUS_SPACE
+        paddr |= (MEM_BUS_SPACE<<28);
 #endif
 	__asm__ __volatile__("sta %0, [%1] %2\n\t" : :
 			     "r" (paddr), "r" (SRMMU_CTXTBL_PTR),
