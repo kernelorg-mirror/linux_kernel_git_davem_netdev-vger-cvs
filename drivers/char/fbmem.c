@@ -206,7 +206,8 @@ fb_read(struct file *file, char *buf, size_t count, loff_t *ppos)
 	fb->fb_get_fix(&fix,PROC_CONSOLE(), info);
 	base_addr=info->disp->screen_base;
 	copy_size=(count + p <= fix.smem_len ? count : fix.smem_len - p);
-	copy_to_user(buf, base_addr+p, copy_size);
+	if (copy_to_user(buf, base_addr+p, copy_size))
+	    return -EFAULT;
 	*ppos += copy_size;
 	return copy_size;
 }
@@ -229,7 +230,8 @@ fb_write(struct file *file, const char *buf, size_t count, loff_t *ppos)
 	fb->fb_get_fix(&fix, PROC_CONSOLE(), info);
 	base_addr=info->disp->screen_base;
 	copy_size=(count + p <= fix.smem_len ? count : fix.smem_len - p);
-	copy_from_user(base_addr+p, buf, copy_size); 
+	if (copy_from_user(base_addr+p, buf, copy_size))
+	    return -EFAULT;
 	file->f_pos += copy_size;
 	return copy_size;
 }
