@@ -31,6 +31,7 @@
 #include <linux/mm.h>
 #include <linux/swap.h>
 #include <linux/stddef.h>
+#include <linux/vmalloc.h>
 #include <asm/prom.h>
 #include <asm/io.h>
 #include <asm/mmu_context.h>
@@ -55,6 +56,8 @@ extern char __init_begin, __init_end;
 extern RESIDUAL res;
 char *klimit = _end;
 struct device_node *memory_node;
+unsigned long ioremap_base;
+unsigned long ioremap_bot;
 #ifndef __SMP__
 struct pgtable_cache_struct quicklists;
 #endif
@@ -874,6 +877,7 @@ MMU_init(void)
 
         hash_init();
         _SDR1 = __pa(Hash) | (Hash_mask >> 10);
+	ioremap_base = 0xf8000000;
 
 	/* Map in all of RAM starting at KERNELBASE */
 	mapin_ram();
@@ -896,8 +900,10 @@ MMU_init(void)
 		break;
 	case _MACH_Pmac:
 		setbat(0, 0xf3000000, 0xf3000000, 0x100000, IO_PAGE);
+		ioremap_base = 0xf0000000;
 		break;
 	}
+	ioremap_bot = ioremap_base;
 }
 
 static void *
@@ -917,17 +923,50 @@ MMU_get_page()
 }
 
 void *
-ioremap(unsigned long addr, unsigned long size)
+__ioremap(unsigned long addr, unsigned long size, unsigned long flags)
 {
-	unsigned long p, end = addr + size;
+	unsigned long p, v, i;
 
-	for (p = addr & PAGE_MASK; p < end; p += PAGE_SIZE)
-		map_page(&init_task, p, p,
-			 pgprot_val(PAGE_KERNEL_CI) | _PAGE_GUARDED);
-	return (void *) addr;
+	/*
+	 * Choose an address to map it to.
+	 * Once the vmalloc system is running, we use it.
+	 * Before then, we map addresses >= ioremap_base
+	 * virt == phys; for addresses below this we use
+	 * space going down from ioremap_base (ioremap_bot
+	 * records where we're up to).
+	 *
+	 * We should also look out for a frame buffer and
+	 * map it with a free BAT register, if there is one.
+	 */
+	p = addr & PAGE_MASK;
+	size = PAGE_ALIGN(addr + size) - p;
+	if (size == 0)
+		return NULL;
+
+	if (mem_init_done) {
+		struct vm_struct *area;
+		area = get_vm_area(size);
+		if (area == 0)
+			return NULL;
+		v = VMALLOC_VMADDR(area->addr);
+	} else {
+		if (p >= ioremap_base)
+			v = p;
+		else
+			v = (ioremap_bot -= size);
+	}
+
+	flags |= pgprot_val(PAGE_KERNEL);
+	if (flags & (_PAGE_NO_CACHE | _PAGE_WRITETHRU))
+		flags |= _PAGE_GUARDED;
+	printk(KERN_INFO "__ioremap(%lx, %lx, %lx) -> %lx\n", p, size, flags, v);
+	for (i = 0; i < size; i += PAGE_SIZE)
+		map_page(&init_task, v+i, p+i, flags);
+
+	return (void *) (v + (addr & ~PAGE_MASK));
 }
 
-void iounmap(unsigned long *addr)
+void iounmap(void *addr)
 {
 	/* XXX todo */
 }
@@ -965,7 +1004,6 @@ map_page(struct task_struct *tsk, unsigned long va,
 	/* Use middle 10 bits of VA to index the second-level map */
 	pg = pte_offset(pd, va);
 	set_pte(pg, mk_pte_phys(pa & PAGE_MASK, __pgprot(flags)));
-	/*flush_hash_page(va >> 28, va);*/
 	flush_hash_page(0, va);
 }
 

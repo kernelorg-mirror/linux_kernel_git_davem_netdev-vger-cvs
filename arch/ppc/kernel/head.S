@@ -1026,7 +1026,6 @@ found_slot:
 	lwz	r3,0(r2)
 	addi	r3,r3,1
 	stw	r3,0(r2)
-	SYNC
 
 	/* Return from the exception */
 	lwz	r3,_CCR(r21)
@@ -1046,8 +1045,10 @@ found_slot:
 	REST_2GPRS(1, r21)
 	REST_4GPRS(3, r21)
 	/* we haven't used xer */
+	SYNC
 	mtspr	SRR1,r23
 	mtspr	SRR0,r22
+	SYNC
 	REST_GPR(20, r21)
 	REST_2GPRS(22, r21)
 	lwz	r21,GPR21(r21)
@@ -1964,7 +1965,7 @@ secondary_entry:
 	tophys(r4,r4,r3)
 	li	r3,MSR_KERNEL & ~(MSR_IR|MSR_DR)
 	mtspr	SRR0,r4
-	mtspr	SRR1,r3	
+	mtspr	SRR1,r3
 	rfi
 /* Load up the kernel context */
 2:
