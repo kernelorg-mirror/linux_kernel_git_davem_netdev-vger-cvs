@@ -83,7 +83,7 @@ cg14_cmap (void *fbinfo, int index, int count)
 	}
 }
 
-#ifdef NOTYET
+#ifdef hires_cg14
 /* These ones are for putting the video card on 16/32 bpp */
 static int
 cg14_ioctl (struct inode *inode, struct file *file, unsigned cmd, unsigned long arg, fbinfo_t *fb)
@@ -171,7 +171,11 @@ cg14_setup (fbinfo_t *fb, int slot, uint cg14, int cg14_io, int cg14regs)
 	fb->type.fb_cmsize = 256;
 	fb->mmap =  cg14_emul_mmap;
 	fb->loadcmap = cg14_cmap;
+#ifdef hires_cg14
 	fb->ioctl = cg14_ioctl;
+#else
+	fb->ioctl = 0;
+#endif
 	fb->blank = 0;
 	fb->unblank = 0;
 	fb->info.cg14.video_mode = 0;
