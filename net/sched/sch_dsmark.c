@@ -282,7 +282,7 @@ static int dsmark_requeue(struct sk_buff *skb,struct Qdisc *sch)
 	struct dsmark_qdisc_data *p = PRIV(sch);
 
 	D2PRINTK("dsmark_requeue(skb %p,sch %p,[qdisc %p])\n",skb,sch,p);
-	if ((ret = qdisc->ops->requeue(skb, qdisc)) == 0) {
+        if ((ret = p->q->ops->requeue(skb, p->q)) == 0) {
 		sch->q.qlen++;
 		return 0;
 	}
