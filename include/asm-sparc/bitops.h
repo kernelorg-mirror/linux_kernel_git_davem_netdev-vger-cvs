@@ -20,87 +20,76 @@
  * for sun4m (ie. SMP) no doubt.
  */
 
-extern __inline__ unsigned int set_bit(unsigned int nr, void *vaddr)
+extern __inline__ int set_bit(int nr, void *addr)
 {
-	int retval;
-	unsigned long *addr = vaddr;
-	unsigned long mask, flags;
+	int		mask, retval, flags;
+	unsigned char	*ADDR = (unsigned char *) addr;
 
-	addr += nr>>5;
-	mask = 1 << (nr&31);
-
-	save_flags(flags);
-	cli();
-	retval = (mask & *addr) != 0;
-	*addr |= mask;
+	ADDR += nr >> 3;
+	mask = 1 << (nr & 0x07);
+	save_flags(flags); cli();
+	retval = (mask & *ADDR) != 0;
+	*ADDR |= mask;
 	restore_flags(flags);
-
 	return retval;
 }
 
-extern __inline__ unsigned int clear_bit(unsigned int nr, void *vaddr)
+extern __inline__ int clear_bit(int nr, void *addr)
 {
-	int retval;
-	unsigned long *addr = vaddr;
-	unsigned long mask, flags;
+	int		mask, retval, flags;
+	unsigned char	*ADDR = (unsigned char *) addr;
 
-	addr += nr>>5;
-	mask = 1 << (nr&31);
-
-	save_flags(flags);
-	cli();
-	retval = (mask & *addr) != 0;
-	*addr &= ~mask;
+	ADDR += nr >> 3;
+	mask = 1 << (nr & 0x07);
+	save_flags(flags); cli();
+	retval = (mask & *ADDR) != 0;
+	*ADDR &= ~mask;
 	restore_flags(flags);
-
 	return retval;
 }
 
-extern __inline__ unsigned int change_bit(unsigned int nr, void *vaddr)
+extern __inline__ int change_bit(int nr, void *addr)
 {
-	int retval;
-	unsigned long *addr = vaddr;
-	unsigned long mask, flags;
+	int		mask, retval, flags;
+	unsigned char	*ADDR = (unsigned char *) addr;
 
-	addr += nr>>5;
-	mask = 1 << (nr&31);
-
-	save_flags(flags);
-	cli();
-	retval = (mask & *addr) != 0;
-	*addr ^= mask;
+	ADDR += nr >> 3;
+	mask = 1 << (nr & 0x07);
+	save_flags(flags); cli();
+	retval = (mask & *ADDR) != 0;
+	*ADDR ^= mask;
 	restore_flags(flags);
-
 	return retval;
 }
 
 /* The following routine need not be atomic. */
 
-extern __inline__ unsigned int test_bit(int nr, void *vaddr)
+extern __inline__ unsigned int test_bit(int nr, void *addr)
 {
-	unsigned long mask;
-	unsigned long *addr = vaddr;
+	int			mask;
+	const unsigned char	*ADDR = (const unsigned char *) addr;
 
-	addr += (nr>>5);
-	mask = 1 << (nr&31);
-	return ((mask & *addr) != 0);
+	ADDR += nr >> 3;
+	mask = 1 << (nr & 0x07);
+	return ((mask & *ADDR) != 0);
 }
-
-/* There has to be a faster way to do this, sigh... */
 
 extern __inline__ unsigned long ffz(unsigned long word)
 {
-  register unsigned long cnt;
+	register unsigned long bnum;
 
-  cnt = 0;
+	__asm__ __volatile__("andcc %1, 0x1, %%g0\n\t"
+			     "be 2f\n\t"
+			     "clr %0\n\t"
+			     "1: srl %1, 0x1, %1\n\t"
+			     "andcc %1, 0x1, %%g0\n\t"
+			     "bne 1b\n\t"
+			     "add %0, 0x1, %0\n\t"
+			     "2: \n\t" :
+			     "=r" (bnum), "=r" (word) :
+			     "1" (word));
 
-  while(cnt<32) {
-	  if(!((word>>cnt)&1))
-		  return cnt;
-	  else
-		  cnt++;
-  }
-  return cnt;
+	return bnum;
 }
 
 /* find_next_zero_bit() finds the first zero bit in a bit string of length
@@ -108,10 +97,9 @@ extern __inline__ unsigned long ffz(unsigned long word)
  * on Linus's ALPHA routines, which are pretty portable BTW.
  */
 
-extern __inline__ unsigned long
-find_next_zero_bit(void *addr, unsigned long size, unsigned long offset)
+extern __inline__ int find_next_zero_bit(void *addr, int size, int offset)
 {
-	unsigned long *p = ((unsigned long *) addr) + (offset >> 6);
+	unsigned long *p = ((unsigned long *) addr) + (offset >> 5);
 	unsigned long result = offset & ~31UL;
 	unsigned long tmp;
 
