@@ -3360,8 +3360,8 @@ static int fd_ioctl(struct inode *inode, struct file *filp, unsigned int cmd,
 				/* somebody else has this drive open */
 				return -EBUSY;
 			printk("ejecting the disk\n");
-			ret=fd_eject(); /* do the actual eject. Fails on
-					 * non-Sparc archtitectures */
+			ret=fd_eject(0); /* do the actual eject. Fails on
+				 	  * non-Sparc archtitectures */
 			USETF(FD_DISK_CHANGED);
 			USETF(FD_VERIFY);
 			process_fd_request();	/* ???  P3: conflicts with new fd_eject() */
@@ -4208,7 +4208,7 @@ void cleanup_module(void)
 
 	blk_dev[MAJOR_NR].request_fn = 0;
 	/* eject disk, if any */
-	fd_eject();
+	fd_eject(0);
 }
 
 #ifdef __cplusplus
