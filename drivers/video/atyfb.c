@@ -3,6 +3,7 @@
  *
  *	Copyright (C) 1997 Geert Uytterhoeven
  *	Copyright (C) 1998 Bernd Harries
+ *	Copyright (C) 1998 Eddie C. Dost
  *
  *  This driver is partly based on the PowerMac console driver:
  *
@@ -42,6 +43,7 @@
 #include <linux/interrupt.h>
 #include <linux/fb.h>
 #include <linux/selection.h>
+#include <linux/console.h>
 #include <linux/init.h>
 #include <linux/pci.h>
 #include <linux/nvram.h>
@@ -250,6 +252,20 @@ struct pci_mmap_map {
     unsigned long prot_mask;
 };
 
+struct aty_cursor {
+	int	enable;
+    	int	cursor_shown;
+	u32	offset;
+	struct {
+	    u16 x, y;
+	}	pos,
+		hot,
+		size;
+	u32	color[2];
+	u8	bits[8][64];
+	u8	mask[8][64];
+};
+
 struct fb_info_aty {
     struct fb_info fb_info;
     unsigned long ati_regbase_phys;
@@ -257,6 +273,7 @@ struct fb_info_aty {
     unsigned long frame_buffer_phys;
     unsigned long frame_buffer;
     struct pci_mmap_map *mmap_map;
+    struct aty_cursor *cursor;
     u8 chip_class;
     u8 pixclock_lim_8;	/* ps, <= 8 bpp */
     u8 pixclock_lim_hi;	/* ps, > 8 bpp */
@@ -482,8 +499,13 @@ static inline u32 aty_ld_le32(volatile unsigned int regindex,
     temp = info->ati_regbase;
     asm("lwbrx %0,%1,%2": "=r"(val):"r"(regindex), "r"(temp));
 #else
+#ifdef __sparc__v9__
+    temp = info->ati_regbase + regindex;
+    asm("lduwa [%1] %2, %0" : "=r" (val) : "r" (temp), "i" (ASI_PL));
+#else
     temp = info->ati_regbase+regindex;
     val = le32_to_cpu(*((volatile u32 *)(temp)));
+#endif
 #endif
     return val;
 }
@@ -497,8 +519,13 @@ static inline void aty_st_le32(volatile unsigned int regindex, u32 val,
     temp = info->ati_regbase;
     asm("stwbrx %0,%1,%2": : "r"(val), "r"(regindex), "r"(temp):"memory");
 #else
+#ifdef __sparc__v9__
+    temp = info->ati_regbase + regindex;
+    asm("stwa %0, [%1] %2" : "r" (val), "r" (temp), "i" (ASI_PL) : "memory");
+#else
     temp = info->ati_regbase+regindex;
     *((volatile u32 *)(temp)) = cpu_to_le32(val);
+#endif
 #endif
 }
 
@@ -803,6 +830,203 @@ static void set_off_pitch(const struct atyfb_par *par,
     offset = ((par->yoffset*par->vxres+par->xoffset)>>3)<<par->hw.gx.cmode;
     aty_st_le32(CRTC_OFF_PITCH, pitch<<22 | offset, info);
 }
+
+/*
+ * Hardware Cursor support.
+ */
+
+static u8 cursor_pixel_map[2] = { 0, 15 };
+static u8 cursor_color_map[2] = { 0, 0xff };
+
+static u8 cursor_bits_lookup[16] =
+{
+	0x00, 0x40, 0x10, 0x50, 0x04, 0x44, 0x14, 0x54,
+	0x01, 0x41, 0x11, 0x51, 0x05, 0x45, 0x15, 0x55
+};
+
+static u8 cursor_mask_lookup[16] =
+{
+	0xaa, 0x2a, 0x8a, 0x0a, 0xa2, 0x22, 0x82, 0x02,
+	0xa8, 0x28, 0x88, 0x08, 0xa0, 0x20, 0x80, 0x00
+};
+
+static void aty_cursor_timer_handler(unsigned long dev_addr);
+
+static struct timer_list aty_cursor_timer = {
+	NULL, NULL, 0, 0L, aty_cursor_timer_handler
+};
+
+static void
+aty_set_cursor_color(struct fb_info_aty *fb, u8 *pixel,
+		     u8 *red, u8 *green, u8 *blue)
+{
+	struct aty_cursor *c = fb->cursor;
+	int i;
+
+	for (i = 0; i < 2; i++) {
+		c->color[i] =  (u32)red[i] << 24;
+		c->color[i] |= (u32)green[i] << 16;
+ 		c->color[i] |= (u32)blue[i] <<  8;
+ 		c->color[i] |= (u32)pixel[i];
+	}
+
+	wait_for_fifo(2, fb);
+	aty_st_le32(CUR_CLR0, c->color[0], fb);
+	aty_st_le32(CUR_CLR1, c->color[1], fb);
+	wait_for_idle(fb);
+}
+
+static void
+aty_set_cursor_shape(struct fb_info_aty *fb)
+{
+	struct aty_cursor *c = fb->cursor;
+	u8 *ram, m, b;
+	int x, y;
+
+	ram = (u8 *)(fb->frame_buffer + c->offset);
+
+	for (y = 0; y < c->size.y; y++) {
+		for (x = 0; x < c->size.x >> 2; x++) {
+			m = c->mask[x][y];
+			b = c->bits[x][y];
+			*ram++ = cursor_mask_lookup[m >> 4] |
+				 cursor_bits_lookup[(b & m) >> 4];
+			*ram++ = cursor_mask_lookup[m & 0x0f] |
+				 cursor_bits_lookup[(b & m) & 0x0f];
+		}
+		for ( ; x < 8; x++) {
+			*ram++ = 0xaa;
+			*ram++ = 0xaa;
+		}
+	}
+	memset(ram, 0xaa, (64 - c->size.y) * 16);
+}
+
+static void
+aty_set_cursor(struct fb_info_aty *fb)
+{
+	struct aty_cursor *c = fb->cursor;
+	u16 xoff, yoff;
+	int x, y;
+
+	if (c->enable) {
+		x = c->pos.x - c->hot.x;
+		if (x < 0) {
+			xoff = -x;
+			x = 0;
+		} else {
+			xoff = 0;
+		}
+
+		y = c->pos.y - c->hot.y;
+		if (y < 0) {
+			yoff = -y;
+			y = 0;
+		} else {
+			yoff = 0;
+		}
+
+		wait_for_fifo(4, fb);
+		aty_st_le32(CUR_OFFSET, (c->offset >> 3) + (yoff << 1), fb);
+		aty_st_le32(CUR_HORZ_VERT_OFF,
+			    ((u32)(64 - c->size.y + yoff) << 16) | xoff, fb);
+		aty_st_le32(CUR_HORZ_VERT_POSN, ((u32)y << 16) | x, fb);
+		if (!c->cursor_shown) {
+			aty_st_le32(GEN_TEST_CNTL,
+				    aty_ld_le32(GEN_TEST_CNTL, fb)
+						| HWCURSOR_ENABLE, fb);
+			c->cursor_shown = 1;
+		}
+	} else if (c->cursor_shown) {
+		wait_for_fifo(4, fb);
+		aty_st_le32(GEN_TEST_CNTL,
+			    aty_ld_le32(GEN_TEST_CNTL, fb) & ~HWCURSOR_ENABLE,
+			    fb);
+		c->cursor_shown = 0;
+	}
+	wait_for_idle(fb);
+}
+
+static void
+aty_cursor_timer_handler(unsigned long dev_addr)
+{
+	struct fb_info_aty *fb = (struct fb_info_aty *)dev_addr;
+
+	fb->cursor->enable = 1 - fb->cursor->enable;
+	aty_set_cursor(fb);
+
+	aty_cursor_timer.expires = jiffies + (20 * HZ / 50);
+	aty_cursor_timer.data = dev_addr;
+	aty_cursor_timer.next = NULL;
+	aty_cursor_timer.prev = NULL;
+	add_timer(&aty_cursor_timer);
+}
+
+static void
+atyfb_cursor(struct display *d, int mode, int x, int y)
+{
+	struct fb_info_aty *fb = (struct fb_info_aty *)d->fb_info;
+	unsigned long flags;
+
+	save_flags(flags); cli();
+	del_timer(&aty_cursor_timer);
+	restore_flags(flags);
+
+	switch (mode) {
+	case CM_ERASE:
+		fb->cursor->enable = 0;
+		aty_set_cursor(fb);
+		break;
+
+	case CM_DRAW:
+	case CM_MOVE:
+
+		fb->cursor->pos.x = x * d->fontwidth;
+		fb->cursor->pos.y = y * d->fontheight;
+		fb->cursor->enable = 1;
+		aty_set_cursor(fb);
+
+		aty_cursor_timer.expires = jiffies + (20 * HZ / 50);
+		aty_cursor_timer.data = (unsigned long)fb;
+		aty_cursor_timer.next = NULL;
+		aty_cursor_timer.prev = NULL;
+		add_timer(&aty_cursor_timer);
+		break;
+	}
+}
+
+static int
+atyfb_set_font(struct display *d, int width, int height)
+{
+	struct fb_info_aty *fb = (struct fb_info_aty *)d->fb_info;
+	struct aty_cursor *c = fb->cursor;
+	int i, j;
+
+	if (!width || !height) {
+		width = 8;
+		height = 16;
+	}
+
+        c->offset = fb->total_vram - 0x1000;
+	c->hot.x = 0;
+	c->hot.y = 0;
+	c->size.x = width;
+	c->size.y = height;
+
+	memset(c->bits, 0xff, sizeof(c->bits));
+	memset(c->mask, 0, sizeof(c->mask));
+
+	for (i = 0, j = width; j >= 0; j -= 8, i++) {
+	    c->mask[i][height-2] = (j >= 8) ? 0xff : (0xff << (8 - j));
+	    c->mask[i][height-1] = (j >= 8) ? 0xff : (0xff << (8 - j));
+	}
+
+	aty_set_cursor_color(fb, cursor_pixel_map, cursor_color_map,
+			     cursor_color_map, cursor_color_map);
+        aty_set_cursor_shape(fb);
+	return 1;
+}
+
 
 static void atyfb_set_par(struct atyfb_par *par, struct fb_info_aty *info)
 {
@@ -1514,6 +1738,10 @@ static int atyfb_set_var(struct fb_var_screeninfo *var, int con,
 	    display->scrollmode = accel ? 0 : SCROLL_YREDRAW;
 	    if (info->changevar)
 		(*info->changevar)(con);
+	    if (info2->cursor) {
+	    	display->dispsw->cursor = atyfb_cursor;
+	    	display->dispsw->set_font = atyfb_set_font;
+	    }
 	}
 	if (con == currcon)
 	    atyfb_set_par(&par, info2);
@@ -1900,6 +2128,11 @@ __initfunc(static int aty_init(struct fb_info_aty *info, const char *name))
 	info->palette[j].blue = default_blu[k];
     }
 
+    if (info->chip_class == CLASS_VT) {
+	info->cursor = kmalloc(sizeof(struct aty_cursor), GFP_ATOMIC);
+	memset(info->cursor, 0, sizeof(*info->cursor));
+    }
+
     atyfb_set_par(&info->default_par, info);
     encode_var(&var, &info->default_par, info);
     atyfb_set_var(&var, -1, &info->fb_info);
@@ -2028,7 +2261,8 @@ __initfunc(void atyfb_init(void))
 		    default:
 			break;
 		}
-		mem &= ~(0x00f00000);
+		if ((aty_ld_le32(CONFIG_STAT0, info) & 7) >= SDRAM)
+			mem &= ~(0x00f00000);
 		aty_st_le32(MEM_CNTL, mem, info);
 	    }
 
@@ -2336,6 +2570,10 @@ static int atyfbcon_switch(int con, struct fb_info *info)
     atyfb_set_par(&par, info2);
     /* Install new colormap */
     do_install_cmap(con, info);
+    /* Install hw cursor */
+    aty_set_cursor_color(info2, cursor_pixel_map, cursor_color_map,
+			 cursor_color_map, cursor_color_map);
+    aty_set_cursor_shape(info2);
     return 0;
 }
 
