@@ -71,7 +71,11 @@ extern void ide_init_ns87415(ide_hwif_t *);
 extern void ide_init_cmd646(ide_hwif_t *);
 #define INIT_CMD646	&ide_init_cmd646
 #else
+#ifdef __sparc_v9__
+#define INIT_CMD646	IDE_IGNORE
+#else
 #define INIT_CMD646	NULL
+#endif
 #endif
 
 #ifdef CONFIG_BLK_DEV_RZ1000

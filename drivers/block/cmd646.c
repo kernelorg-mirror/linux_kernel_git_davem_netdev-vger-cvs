@@ -1,6 +1,6 @@
-/* $Id: cmd646.c,v 1.2 1998-04-22 06:00:40 davem Exp $
- * cmd646.c: Enable interrupts at initialization time on Ultra/PCI machines
- *           Note, this driver is not used at all on Intel systems because
+/* $Id: cmd646.c,v 1.3 1998-04-22 06:03:19 davem Exp $
+ * cmd646.c: Enable interrupts at initialization time on Ultra/PCI machines.
+ *           Note, this driver is not used at all on other systems because
  *           there the "BIOS" has done all of the following already.
  *
  * Copyright (C) 1998       Eddie C. Dost  (ecd@skynet.be)
