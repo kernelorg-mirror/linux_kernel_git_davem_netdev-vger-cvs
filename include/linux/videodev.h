@@ -37,6 +37,7 @@ extern void video_unregister_device(struct video_device *);
 #define VID_TYPE_CLIPPING	32	/* Can clip */
 #define VID_TYPE_FRAMERAM	64	/* Uses the frame buffer memory */
 #define VID_TYPE_SCALES		128	/* Scalable */
+#define VID_TYPE_MONOCHROME	256	/* Monochrome only */
 
 
 struct video_capability
@@ -88,6 +89,12 @@ struct video_picture
 	__u16	contrast;
 	__u16	whiteness;	/* Black and white only */
 	__u16	depth;		/* Capture depth */
+	__u16   palette;	/* Palette in use */
+#define VIDEO_PALETTE_GREY	1	/* Linear greyscale */
+#define VIDEO_PALETTE_HI240	2	/* High 240 cube (BT848) */
+#define VIDEO_PALETTE_RGB565	3	/* 565 16 bit RGB */
+#define VIDEO_PALETTE_RGB24	4	/* 24bit RGB */
+#define VIDEO_PALETTE_RGB32	5	/* 32bit RGB */	
 };
 
 struct video_audio
@@ -156,5 +163,5 @@ struct video_key
 
 
 #define VID_HARDWARE_BT848	1
-
+#define VID_HARDWARE_QCAM_BW	2
 #endif
