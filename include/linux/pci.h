@@ -1,5 +1,5 @@
 /*
- *	$Id: pci.h,v 1.56 1998/02/06 19:51:56 mj Exp $
+ *	$Id: pci.h,v 1.57 1998/02/12 10:22:43 mj Exp $
  *
  *	PCI defines and function prototypes
  *	Copyright 1994, Drew Eckhardt
@@ -1031,6 +1031,7 @@ struct pci_dev *pci_find_device (unsigned int vendor, unsigned int device, struc
 struct pci_dev *pci_find_class (unsigned int class, struct pci_dev *from);
 struct pci_dev *pci_find_slot (unsigned int bus, unsigned int devfn);
 
+#define pci_present pcibios_present
 #define pci_read_config_byte(dev, where, val) pcibios_read_config_byte(dev->bus->number, dev->devfn, where, val)
 #define pci_read_config_word(dev, where, val) pcibios_read_config_word(dev->bus->number, dev->devfn, where, val)
 #define pci_read_config_dword(dev, where, val) pcibios_read_config_dword(dev->bus->number, dev->devfn, where, val)
