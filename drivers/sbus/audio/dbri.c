@@ -1,4 +1,4 @@
-/* $Id: dbri.c,v 1.19 2000-02-18 13:49:42 davem Exp $
+/* $Id: dbri.c,v 1.20 2000-08-30 00:36:26 davem Exp $
  * drivers/sbus/audio/dbri.c
  *
  * Copyright (C) 1997 Rudolf Koenig (rfkoenig@immd4.informatik.uni-erlangen.de)
@@ -2228,7 +2228,6 @@ static int dbri_attach(struct sparcaudio_driver *drv,
 {
 	struct dbri *dbri;
 	struct linux_prom_irqs irq;
-        __u32 dma_dvma;
 	int err;
 
 	if (sdev->prom_name[9] < 'e') {

@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.91 2000-08-09 23:10:19 anton Exp $
+/*  $Id: init.c,v 1.92 2000-08-30 00:36:26 davem Exp $
  *  linux/arch/sparc/mm/init.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -89,8 +89,6 @@ pgprot_t kmap_prot;
 
 void __init kmap_init(void)
 {
-	unsigned long pteval;
-
 	/* cache the first kmap pte */
 	kmap_pte = kmap_get_fixed_pte(FIX_KMAP_BEGIN);
 	kmap_prot = __pgprot(SRMMU_ET_PTE | SRMMU_PRIV | SRMMU_CACHE);
