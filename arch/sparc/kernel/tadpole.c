@@ -29,16 +29,14 @@ static inline unsigned int ldphys(unsigned int addr)
 
 static void clk_init(void)
 {
-	__asm__ __volatile__("save %sp, -0x68, %sp\n\t"
-			     "set _clk_ctrl, %l0\n\t"
-			     "ld [%l0], %l0\n\t"
-			     "mov 0x6c, %l1\n\t"
-			     "mov 0x4c, %l2\n\t"
-			     "mov 0xdf, %l3\n\t"
-			     "stb %l1, [%l0+3]\n\t"
-			     "stb %l2, [%l0+3]\n\t"
-			     "stb %l3, [%l0+3]\n\t"
-			     "restore\n\t");
+	__asm__ __volatile__("mov 0x6c, %%g1\n\t"
+			     "mov 0x4c, %%g2\n\t"
+			     "mov 0xdf, %%g3\n\t"
+			     "stb %%g1, [%0+3]\n\t"
+			     "stb %%g2, [%0+3]\n\t"
+			     "stb %%g3, [%0+3]\n\t" : :
+			     "r" (clk_ctrl) :
+			     "g1", "g2", "g3");
 }
 
 static void clk_slow(void)
