@@ -149,9 +149,9 @@ static void sun4c_init_timers(void (*counter_fn)(int, void *, struct pt_regs *))
 	claim_ticker14(NULL, PROFILE_IRQ, 0);
 }
 
-static void sun4c_nop(void)
-{
-}
+#ifdef __SMP__
+static void sun4c_nop(void) {}
+#endif
 
 void sun4c_init_IRQ(void)
 {
