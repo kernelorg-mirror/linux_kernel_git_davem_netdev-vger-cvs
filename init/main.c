@@ -1085,6 +1085,8 @@ asmlinkage void __init start_kernel(void)
 	}
 
 	memory_start = kmem_cache_init(memory_start, memory_end);
+	sti();
+	calibrate_delay();
 #ifdef CONFIG_BLK_DEV_INITRD
 	if (initrd_start && !initrd_below_start_ok && initrd_start < memory_start) {
 		printk(KERN_CRIT "initrd overwritten (0x%08lx < 0x%08lx) - "
@@ -1154,9 +1156,6 @@ asmlinkage void __init start_kernel(void)
 #ifdef CONFIG_ARCH_ACORN
 	ecard_init();
 #endif
-
-	sti();
-	calibrate_delay();
 
 	/* 
 	 *	We count on the initial thread going ok 

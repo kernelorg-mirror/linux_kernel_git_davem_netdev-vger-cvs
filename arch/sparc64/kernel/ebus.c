@@ -1,4 +1,4 @@
-/* $Id: ebus.c,v 1.29 1998-07-01 15:39:44 jj Exp $
+/* $Id: ebus.c,v 1.30 1998-09-05 17:25:35 jj Exp $
  * ebus.c: PCI to EBus bridge device.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -227,7 +227,6 @@ __initfunc(void fill_ebus_device(int node, struct linux_ebus_device *dev))
 	}
 }
 
-extern void sun4u_start_timers(void);
 extern void clock_probe(void);
 
 __initfunc(void ebus_init(void))
@@ -389,6 +388,5 @@ __initfunc(void ebus_init(void))
 #ifdef CONFIG_OBP_FLASH
 	flash_init();
 #endif
-	sun4u_start_timers();
 	clock_probe();
 }

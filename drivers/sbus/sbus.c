@@ -1,4 +1,4 @@
-/* $Id: sbus.c,v 1.71 1998-09-01 07:24:30 jj Exp $
+/* $Id: sbus.c,v 1.72 1998-09-05 17:25:51 jj Exp $
  * sbus.c:  SBus support routines.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -422,10 +422,8 @@ __initfunc(void sbus_init(void))
 #endif
 #ifdef __sparc_v9__
 	if (sparc_cpu_model == sun4u) {
-		extern void sun4u_start_timers(void);
 		extern void clock_probe(void);
 
-		sun4u_start_timers();
 		clock_probe();
 	}
 #endif
