@@ -1,4 +1,4 @@
-/* $Id: sparc_ksyms.c,v 1.81 1999-10-18 01:46:43 zaitcev Exp $
+/* $Id: sparc_ksyms.c,v 1.82 1999-10-24 16:44:14 zaitcev Exp $
  * arch/sparc/kernel/ksyms.c: Sparc specific ksyms support.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -220,7 +220,6 @@ EXPORT_SYMBOL(prom_getname);
 EXPORT_SYMBOL(prom_feval);
 EXPORT_SYMBOL(prom_getbool);
 EXPORT_SYMBOL(prom_getstring);
-EXPORT_SYMBOL(prom_apply_sbus_ranges);
 EXPORT_SYMBOL(prom_getint);
 EXPORT_SYMBOL(prom_getintdefault);
 EXPORT_SYMBOL(prom_finddevice);
