@@ -926,9 +926,6 @@ set_cursor(int currcons)
   if (currcons != fg_console || console_blanked || vcmode == KD_GRAPHICS)
     return;
 
-  if (__real_origin != __origin)
-    __set_origin(__real_origin);
-
   save_flags(flags); cli();
 
   if (deccm) {
