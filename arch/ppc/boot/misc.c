@@ -1,5 +1,7 @@
 /*
  * misc.c
+ *
+ * $Id$
  * 
  * Adapted for PowerPC by Gary Thomas
  *
@@ -29,7 +31,7 @@ bd_t	hold_board_info;
  *  powerstack 2:
  *      loads at:       0x00400000
  *  IBM 830 (carolina):
- *      loads at:	???
+ *      loads at:	0x00324690
  *
  * Please send me load/board info and such data for hardware not
  * listed here so I can keep track since things are getting tricky
@@ -336,14 +338,14 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
 		_bcopy((char *)residual, (char *)&hold_board_info,
 		       sizeof(hold_board_info));
 #endif /* CONFIG_MBX */
-	
-	/* MBX/prep put the board/residual data at the end of memory */
-	if ( residual )
+
+	/* MBX/prep sometimes put the residual/board info at the end of mem 
+	 * assume 8M for now  -- Cort
+	 */
+	end_avail = (char *)0x00800000;
+	/* let residual data tell us it's higher */
+	if ( (unsigned long)residual > 0x00800000 )
 		end_avail = (char *)PAGE_ALIGN((unsigned long)residual);
-	/* prep netboot looses the residual */
-	else
-		end_avail = (char *)0x00800000;
-	
 
 	puts("loaded at:     "); puthex(load_addr);
 	puts(" "); puthex((unsigned long)(load_addr + (4*num_words))); puts("\n");
@@ -409,7 +411,8 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
 	zimage_start = (char *)PAGE_ALIGN(-PAGE_SIZE+(unsigned long)end_avail-zimage_size);
 	end_avail = (char *)zimage_start;
 	puts("relocated to:  "); puthex((unsigned long)zimage_start);
-	puts(" "); puthex((unsigned long)zimage_size+zimage_start); puts("\n");
+	puts(" "); puthex((unsigned long)zimage_size+(unsigned long)zimage_start);
+	puts("\n");
 
 	/* relocate initrd */
 	if ( initrd_start )
