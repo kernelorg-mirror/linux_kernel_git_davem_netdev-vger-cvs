@@ -1,4 +1,4 @@
-/* $Id: ebus.c,v 1.10 1997-09-13 17:31:41 ecd Exp $
+/* $Id: ebus.c,v 1.11 1997-10-08 09:12:54 ecd Exp $
  * ebus.c: PCI to EBus bridge device.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -210,7 +210,7 @@ __initfunc(unsigned long ebus_init(unsigned long memory_start,
 	ebus->next = 0;
 
 	while (ebusnd) {
-		printk("ebus%d:\n", num_ebus);
+		printk("ebus%d:", num_ebus);
 
 		prom_getstring(ebusnd, "name", lbuf, sizeof(lbuf));
 		ebus->prom_node = ebusnd;
@@ -254,9 +254,12 @@ __initfunc(unsigned long ebus_init(unsigned long memory_start,
 				addr += (u64)rp->parent_phys_hi << 32UL;
 				*base++ = (unsigned long)__va(addr);
 
+				printk(" %lx[%x]", (unsigned long)__va(addr),
+				       regs[reg].size_lo);
 				break;
 			}
 		}
+		printk("\n");
 
 		prom_ebus_ranges_init(ebus);
 
