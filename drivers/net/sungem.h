@@ -1,4 +1,4 @@
-/* $Id: sungem.h,v 1.2 2000-10-18 14:33:44 davem Exp $
+/* $Id: sungem.h,v 1.3 2000-11-02 07:03:41 davem Exp $
  * sungem.h: Definitions for Sun GEM ethernet driver.
  *
  * Copyright (C) 2000 David S. Miller (davem@redhat.com)
@@ -809,6 +809,10 @@ struct gem_rxd {
 #define RXDCTRL_HPASS	0x1000000000000000	/* Passed Hash Filter	*/
 #define RXDCTRL_ALTMAC	0x2000000000000000	/* Matched ALT MAC	*/
 #define RXDCTRL_BAD	0x4000000000000000	/* Frame has bad CRC	*/
+
+#define RXDCTRL_FRESH	\
+	((((RX_BUF_ALLOC_SIZE - RX_OFFSET) << 16) & RXDCTRL_BUFSZ) | \
+	 RXDCTRL_OWN)
 
 /* XXX For now, tune later... -DaveM */
 #define TX_RING_SIZE 128

@@ -1,4 +1,4 @@
-/* $Id: sungem.c,v 1.2 2000-10-18 14:33:44 davem Exp $
+/* $Id: sungem.c,v 1.3 2000-11-02 07:03:41 davem Exp $
  * sungem.c: Sun GEM ethernet driver.
  *
  * Copyright (C) 2000 David S. Miller (davem@redhat.com)
@@ -373,22 +373,118 @@ static __inline__ void gem_tx(struct net_device *dev, struct gem *gp, u32 gem_st
 		netif_wake_queue(dev);
 }
 
+static __inline__ void gem_post_rxds(struct gem *gp, int limit)
+{
+	int cluster_start, curr, count;
+
+	cluster_start = curr = (gp->rx_new & ~(4 - 1));
+	count = 0;
+	while (curr != limit) {
+		curr = NEXT_RX(curr);
+		if (++count == 4) {
+			struct gem_rxd *rxd =
+				&gp->init_block->rxd[cluster_start];
+			for (;;) {
+				rxd->status_word = cpu_to_le64(RXDCTRL_FRESH);
+				rxd++;
+				cluster_start = NEXT_RX(cluster_start);
+				if (cluster_start == curr)
+					break;
+			}
+			count = 0;
+		}
+	}
+}
+
 static void gem_rx(struct gem *gp)
 {
-	int entry, limit;
+	int entry, drops;
 
-	entry = gp->rx_old;
-	limit = gp->rx_new;
-	while (entry != limit) {
-#if 0
+	entry = gp->rx_new;
+	drops = 0;
+	for (;;) {
 		struct gem_rxd *rxd = &gp->init_block->rxd[entry];
 		struct sk_buff *skb;
+		u64 status = cpu_to_le64(rxd->status_word);
 		u32 dma_addr;
-#endif
+		int len;
 
+		if ((status & RXDCTRL_OWN) != 0)
+			break;
+
+		skb = gp->rx_skbs[entry];
+
+		len = (status & RXDCTRL_BUFSZ) >> 16;
+		if ((len < ETH_ZLEN) || (status & RXDCTRL_BAD)) {
+			gp->net_stats.rx_errors++;
+			if (len < ETH_ZLEN)
+				gp->net_stats.rx_length_errors++;
+			if (len & RXDCTRL_BAD)
+				gp->net_stats.rx_crc_errors++;
+
+			/* We'll just return it to GEM. */
+		drop_it:
+			gp->net_stats.rx_dropped++;
+			goto next;
+		}
+
+		dma_addr = (u32) cpu_to_le64(rxd->buffer);
+		if (len > RX_COPY_THRESHOLD) {
+			struct sk_buff *new_skb;
+
+			new_skb = gem_alloc_skb(RX_BUF_ALLOC_SIZE, GFP_ATOMIC);
+			if (new_skb == NULL) {
+				drops++;
+				goto drop_it;
+			}
+			pci_unmap_single(gp->pdev, dma_addr,
+					 RX_BUF_ALLOC_SIZE, PCI_DMA_FROMDEVICE);
+			gp->rx_skbs[entry] = new_skb;
+			new_skb->dev = gp->dev;
+			skb_put(new_skb, (ETH_FRAME_LEN + RX_OFFSET));
+			rxd->buffer = cpu_to_le64(pci_map_single(gp->pdev,
+								 new_skb->data,
+								 RX_BUF_ALLOC_SIZE,
+								 PCI_DMA_FROMDEVICE));
+			skb_reserve(new_skb, RX_OFFSET);
+
+			/* Trim the original skb for the netif. */
+			skb_trim(skb, len);
+		} else {
+			struct sk_buff *copy_skb = dev_alloc_skb(len + 2);
+
+			if (copy_skb == NULL) {
+				drops++;
+				goto drop_it;
+			}
+
+			copy_skb->dev = gp->dev;
+			skb_reserve(copy_skb, 2);
+			skb_put(copy_skb, len);
+			pci_dma_sync_single(gp->pdev, dma_addr, len, PCI_DMA_FROMDEVICE);
+			memcpy(copy_skb->data, skb->data, len);
+
+			/* We'll reuse the original ring buffer. */
+			skb = copy_skb;
+		}
+
+		skb->protocol = eth_type_trans(skb, gp->dev);
+		netif_rx(skb);
+
+		gp->net_stats.rx_packets++;
+		gp->net_stats.rx_bytes += len;
+
+	next:
 		entry = NEXT_RX(entry);
 	}
-	gp->rx_old = entry;
+
+	gem_post_rxds(gp, entry);
+
+	gp->rx_new = entry;
+
+	if (drops)
+		printk(KERN_INFO "%s: Memory squeeze, deferring packet.\n",
+		       gp->dev->name);
 }
 
 static void gem_interrupt(int irq, void *dev_id, struct pt_regs *regs)
@@ -426,7 +522,7 @@ static int gem_start_xmit(struct sk_buff *skb, struct net_device *dev)
 	entry = gp->tx_new;
 	gp->tx_skbs[entry] = skb;
 
-	gp->tx_new = entry = NEXT_TX(entry);
+	gp->tx_new = NEXT_TX(entry);
 	avail = TX_BUFFS_AVAIL(gp);
 	if (avail <= 0)
 		netif_stop_queue(dev);
@@ -435,16 +531,11 @@ static int gem_start_xmit(struct sk_buff *skb, struct net_device *dev)
 		struct gem_txd *txd = &gp->init_block->txd[entry];
 		u64 ctrl = (len & TXDCTRL_BUFSZ) | TXDCTRL_EOF | TXDCTRL_SOF;
 
-#if 0
-		if (avail == gp->tx_irq_thresh)
-			ctrl |= TXDCTRL_INTME;
-#endif
-
 		txd->control_word = cpu_to_le64(ctrl);
 		txd->buffer = cpu_to_le64(mapping);
 	}
 
-	writel(entry, gp->regs + TXDMA_KICK);
+	writel(gp->tx_new, gp->regs + TXDMA_KICK);
 	spin_unlock_irq(&gp->lock);
 
 	dev->trans_start = jiffies;
@@ -482,11 +573,12 @@ static void gem_clean_rings(struct gem *gp)
 	u32 dma_addr;
 
 	for (i = 0; i < RX_RING_SIZE; i++) {
+		struct gem_rxd *rxd;
+
+		rxd = &gb->rxd[i];
 		if (gp->rx_skbs[i] != NULL) {
-			struct gem_rxd *rxd;
 
 			skb = gp->rx_skbs[i];
-			rxd = &gb->rxd[i];
 			dma_addr = (u32) le64_to_cpu(rxd->buffer);
 			pci_unmap_single(gp->pdev, dma_addr,
 					 RX_BUF_ALLOC_SIZE,
@@ -494,6 +586,8 @@ static void gem_clean_rings(struct gem *gp)
 			dev_kfree_skb_any(skb);
 			gp->rx_skbs[i] = NULL;
 		}
+		rxd->status_word = 0;
+		rxd->buffer = 0;
 	}
 
 	for (i = 0; i < TX_RING_SIZE; i++) {
@@ -525,7 +619,7 @@ static void gem_init_rings(struct gem *gp, int from_irq)
 
 	gem_clean_rings(gp);
 
-	for (i = 0; i < RX_RING_SIZE; i++) {
+	for (i = 0; i < (RX_RING_SIZE - 4); i++) {
 		struct sk_buff *skb;
 		struct gem_rxd *rxd = &gb->rxd[i];
 
@@ -542,8 +636,8 @@ static void gem_init_rings(struct gem *gp, int from_irq)
 		dma_addr = pci_map_single(gp->pdev, skb->data,
 					  RX_BUF_ALLOC_SIZE,
 					  PCI_DMA_FROMDEVICE);
-		rxd->status_word = /* XXX */ 0;
 		rxd->buffer = cpu_to_le64(dma_addr);
+		rxd->status_word = cpu_to_le64(RXDCTRL_FRESH);
 		skb_reserve(skb, RX_OFFSET);
 	}
 
@@ -586,8 +680,24 @@ static int gem_close(struct net_device *dev)
 static struct net_device_stats *gem_get_stats(struct net_device *dev)
 {
 	struct gem *gp = dev->priv;
+	struct net_device_stats *stats = &gp->net_stats;
 
-	/* XXX capture counters XXX */
+	stats->rx_crc_errors += readl(gp->regs + MAC_FCSERR);
+	writel(0, gp->regs + MAC_FCSERR);
+
+	stats->rx_frame_errors += readl(gp->regs + MAC_AERR);
+	writel(0, gp->regs + MAC_AERR);
+
+	stats->rx_length_errors += readl(gp->regs + MAC_LERR);
+	writel(0, gp->regs + MAC_LERR);
+
+	stats->tx_aborted_errors += readl(gp->regs + MAC_ECOLL);
+	stats->collisions +=
+		(readl(gp->regs + MAC_ECOLL) +
+		 readl(gp->regs + MAC_LCOLL));
+	writel(0, gp->regs + MAC_ECOLL);
+	writel(0, gp->regs + MAC_LCOLL);
+
 	return &gp->net_stats;
 }
 
