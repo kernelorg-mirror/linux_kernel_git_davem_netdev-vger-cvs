@@ -18,7 +18,7 @@
 #include <asm/memreg.h>
 #include <asm/page.h>
 
-#define NR_SYSCALLS 140
+#define NR_SYSCALLS 255      /* Each OS is different... */
 
 /* A debugging macro, it just prints a dot on the screen.  For now
  * it is only used in the context switch code since it is so delicate
@@ -176,6 +176,10 @@
  *
  * See asm-sparc/cprefix.h to see how the CONCAT macros work.
  */
+/* NOTE: The system call entry code ASSUMES that the ENTER_TRAP macro
+ *       does NOT touch register %l7 and leaves the same contents after
+ *       the macro is done. Keep in mind if you change this code.
+ */
 
 #define ENTER_TRAP(label) \
 	rd	%wim, %l4; \
@@ -296,14 +300,14 @@ sparc_timer:
 	rd	%y, %l6
 	std	%g4, [%sp + C_STACK + PT_G4]
 	andn	%l0, PSR_PIL, %l4
-	sll	%l3, 0x8, %l5
+/*	sll	%l3, 0x8, %l5 */
 	std	%g6, [%sp + C_STACK + PT_G6]
-	or	%l5, %l4, %l4
+/*	or	%l5, %l4, %l4 */
 
 	/* Magic, we can't increase PIL and set ET at the same
 	 * time or the chip calls prom_panic().
 	 */
-	wr	%l4, 0x0, %psr
+/*	wr	%l4, 0x0, %psr */
 	wr	%l4, PSR_ET, %psr
 
 	or	%g0, 10, %o0
@@ -1078,15 +1082,15 @@ linux_trap_nmi:
 sparc_text_fault:
 	ENTER_TRAP(sparc_text_fault)
 	st	%g1, [%sp + C_STACK + PT_G1]
+	std	%g2, [%sp + C_STACK + PT_G2]
+	std	%g4, [%sp + C_STACK + PT_G4]
+	std	%g6, [%sp + C_STACK + PT_G6]
 	rd	%y, %l4
 	sethi	%hi(AC_SYNC_ERR), %o0
-	std	%g2, [%sp + C_STACK + PT_G2]
 	lda	[%o0] ASI_CONTROL, %o1
 	add	%o0, 0x4, %o0           ! go to sync vaddr
-	std	%g4, [%sp + C_STACK + PT_G4]
 	lda	[%o0] ASI_CONTROL, %o2
 	andcc	%o1, SUN4C_SYNC_NOMEM, %g0
-	std	%g6, [%sp + C_STACK + PT_G6]
 	bz,a	normal_page_fault
 	wr	%l0, PSR_ET, %psr	! re-enable traps
 
@@ -1163,15 +1167,15 @@ normal_page_fault:
 sparc_data_fault:
 	ENTER_TRAP(sparc_data_fault)
 	st	%g1, [%sp + C_STACK + PT_G1]
+	std	%g2, [%sp + C_STACK + PT_G2]
+	std	%g4, [%sp + C_STACK + PT_G4]
+	std	%g6, [%sp + C_STACK + PT_G6]
 	rd	%y, %l4
 	sethi	%hi(AC_SYNC_ERR), %o0
-	std	%g2, [%sp + C_STACK + PT_G2]
 	lda	[%o0] ASI_CONTROL, %o1
 	add	%o0, 0x4, %o0           ! go to sync vaddr
-	std	%g4, [%sp + C_STACK + PT_G4]
 	lda	[%o0] ASI_CONTROL, %o2
 	andcc	%o1, SUN4C_SYNC_NOMEM, %g0
-	std	%g6, [%sp + C_STACK + PT_G6]
 	bz,a	normal_data_page_fault
 	wr	%l0, PSR_ET, %psr
 
@@ -1246,11 +1250,105 @@ normal_data_page_fault:
 	wr	%l0, 0x0, %psr
 
 
+	.align 4
+	.globl C_LABEL(srmmu_text_fault)
+C_LABEL(srmmu_text_fault):
+	ENTER_TRAP(srmmu_text_fault)
+	st	%g1, [%sp + C_STACK + PT_G1]
+	std	%g2, [%sp + C_STACK + PT_G2]
+	std	%g4, [%sp + C_STACK + PT_G4]
+	std	%g6, [%sp + C_STACK + PT_G6]
+	rd	%y, %l4
+	set	0x300, %o0
+	lda	[%o0] ASI_M_MMUREGS, %o1	! fault status
+	set	0x400, %o0
+	lda	[%o0] ASI_M_MMUREGS, %o2	! fault address
+	wr	%l0, PSR_ET, %psr		! traps back on
+	WRITE_PAUSE
+	std	%l0, [%sp + C_STACK + PT_PSR]
+	or	%g0, %l3, %o0
+	st	%l2, [%sp + C_STACK + PT_NPC]
+	st	%l4, [%sp + C_STACK + PT_Y]
+	or	%g0, %l1, %o3
+	std	%i0, [%sp + C_STACK + PT_I0]
+	std	%i2, [%sp + C_STACK + PT_I2]
+	or	%g0, %l0, %o4
+	std	%i4, [%sp + C_STACK + PT_I4]
+	std	%i6, [%sp + C_STACK + PT_I6]
+	call	C_LABEL(srmmu_text_access_fault)
+	add	%sp, C_STACK, %o5
+
+	ldd	[%sp + C_STACK + PT_PSR], %l0
+	ldd	[%sp + C_STACK + PT_NPC], %l2
+	wr	%l3, 0x0, %y
+	ld	[%sp + C_STACK + PT_G1], %g1
+	ldd	[%sp + C_STACK + PT_G2], %g2
+	ldd	[%sp + C_STACK + PT_G4], %g4
+	ldd	[%sp + C_STACK + PT_G6], %g6
+	ldd	[%sp + C_STACK + PT_I0], %i0
+	ldd	[%sp + C_STACK + PT_I2], %i2
+	ldd	[%sp + C_STACK + PT_I4], %i4
+	ldd	[%sp + C_STACK + PT_I6], %i6
+
+	b	ret_trap_entry
+	wr	%l0, 0x0, %psr
+
+	.align 4
+	.globl C_LABEL(srmmu_data_fault)
+C_LABEL(srmmu_data_fault):
+	ENTER_TRAP(srmmu_data_fault)
+	st	%g1, [%sp + C_STACK + PT_G1]
+	std	%g2, [%sp + C_STACK + PT_G2]
+	std	%g4, [%sp + C_STACK + PT_G4]
+	std	%g6, [%sp + C_STACK + PT_G6]
+	rd	%y, %l4
+
+	set	AC_M_SFSR, %o0
+	lda	[%o0] ASI_M_MMUREGS, %o1	! fault status
+	set	AC_M_SFAR, %o0
+	lda	[%o0] ASI_M_MMUREGS, %o2	! fault address
+	set	AC_M_AFSR, %o0
+	lda	[%o0] ASI_M_MMUREGS, %o3
+	set	AC_M_AFAR, %o0
+	lda	[%o0] ASI_M_MMUREGS, %o4
+	wr	%l0, PSR_ET, %psr		! traps back on
+	WRITE_PAUSE
+	std	%l0, [%sp + C_STACK + PT_PSR]
+	or	%g0, %l3, %o0
+	st	%l2, [%sp + C_STACK + PT_NPC]
+	st	%l4, [%sp + C_STACK + PT_Y]
+	std	%i0, [%sp + C_STACK + PT_I0]
+	std	%i2, [%sp + C_STACK + PT_I2]
+	std	%i4, [%sp + C_STACK + PT_I4]
+	std	%i6, [%sp + C_STACK + PT_I6]
+	call	C_LABEL(srmmu_data_access_fault)
+	add	%sp, C_STACK, %o5
+
+	ldd	[%sp + C_STACK + PT_PSR], %l0
+	ldd	[%sp + C_STACK + PT_NPC], %l2
+	wr	%l3, 0x0, %y
+	ld	[%sp + C_STACK + PT_G1], %g1
+	ldd	[%sp + C_STACK + PT_G2], %g2
+	ldd	[%sp + C_STACK + PT_G4], %g4
+	ldd	[%sp + C_STACK + PT_G6], %g6
+	ldd	[%sp + C_STACK + PT_I0], %i0
+	ldd	[%sp + C_STACK + PT_I2], %i2
+	ldd	[%sp + C_STACK + PT_I4], %i4
+	ldd	[%sp + C_STACK + PT_I6], %i6
+
+	b	ret_trap_entry
+	wr	%l0, 0x0, %psr
+
 /* Normal Linux system calls enter here... */
+/* Trying to make this as generic and simple as possible. */
 
 	.align 4
 	.globl linux_sparc_syscall
 linux_sparc_syscall:
+	/* Don't dork with %l7, it holds the pointer to the
+	 * system call vector table.  ENTER_TRAP does not
+	 * modify its value.
+	 */
 	ENTER_TRAP(linux_sparc_syscall)
 
 	/* setup pt_regs stack frame, leave ints off...
@@ -1308,7 +1406,7 @@ nop7:	save	%sp, -C_STACK, %sp
 	bgu,a	C_LABEL(ret_sys_call)
 	or	%g0, -1, %i0
 
-	cmp	%i0, 0x2		! fork?
+	cmp	%i0, 0x2		! fork? Same number for all OSs
 	bne	not_fork
 	nop
 	call	C_LABEL(sys_fork)	! yep, load pt_regs into first arg
@@ -1316,10 +1414,10 @@ nop7:	save	%sp, -C_STACK, %sp
 	b	C_LABEL(ret_sys_call)
 	nop
 not_fork:
-	set	C_LABEL(sys_call_table), %o5
+	/* Remember, trap table entry loaded syscall table ptr in %l7 */
 	sll	%i0, 0x2, %o0
-	add	%o5, %o0, %o5
-	ld	[%o5], %o5		! load up ptr to syscall handler
+	add	%l7, %o0, %l7
+	ld	[%l7], %o5		! load up ptr to syscall handler
 
 	mov	%i1, %o0		! load up arguments
 	mov	%i2, %o1
@@ -1358,199 +1456,7 @@ C_LABEL(ret_sys_call):	 /* Child of a fork returns here */
 	wr	%l0, 0x0, %psr
 	WRITE_PAUSE	
 
-	b	ret_trap_entry
-	nop
-
-/* SunOS4.1.x system calls enter here... */
-
-	.align 4
-	.globl sunos_syscall
-sunos_syscall:
-	ENTER_TRAP(sunos_syscall)
-	/* setup pt_regs stack frame, leave ints off...
-	 * First save all but the current window onto the stack.
-	 * This means nwindows-2 saves and nwindows-2 restores.
-	 */
-	andn	%l0, PSR_PIL, %l5
-	wr	%l5, 0xf20, %psr	! no ints, traps on
-
-	.globl sunosnop7
-	/* Flush windows */
-	save	%sp, -C_STACK, %sp
-	save	%sp, -C_STACK, %sp
-	save	%sp, -C_STACK, %sp
-	save	%sp, -C_STACK, %sp
-	save	%sp, -C_STACK, %sp
-sunosnop7:	
-	save	%sp, -C_STACK, %sp
-	restore
-	restore
-	restore
-	restore
-	restore
-	restore
-
-	rd	%psr, %l6
-	and	%l6, PSR_CWP, %l6		! only care about CWP
-	andn	%l0, PSR_CWP, %l0
-	or	%l0, %l6, %l0			! %l0 is now the new %psr
-	
-	std	%l0, [%sp + C_STACK + PT_PSR]	! save it away
-	rd	%y, %l3
-	std	%l2, [%sp + C_STACK + PT_NPC]
-
-	/* Put %wim in %g0 slot, a hack.  This way we ensure that %wim
-	 * sits right behind the current window in %psr, which is what
-	 * we want.
-	 */
-	rd	%wim, %l4
-	st	%l4, [%sp + C_STACK + PT_G0]
-	st	%g1, [%sp + C_STACK + PT_G1]
-	std	%g2, [%sp + C_STACK + PT_G2]
-	std	%g4, [%sp + C_STACK + PT_G4]
-	std	%g6, [%sp + C_STACK + PT_G6]
-	std	%i0, [%sp + C_STACK + PT_I0]
-	std	%i2, [%sp + C_STACK + PT_I2]
-	std	%i4, [%sp + C_STACK + PT_I4]
-	std	%i6, [%sp + C_STACK + PT_I6]
-
-	wr	%l0, PSR_ET, %psr /* Turn on traps + interrupts */
-	nop
-	nop
-
-	call	C_LABEL(do_sunos_syscall)
-	nop
-
-	b	C_LABEL(ret_sys_call)
-	nop
-
-/* Slowaris system calls enter here... */
-
-	.align 4
-	.globl solaris_syscall
-solaris_syscall:
-	ENTER_TRAP(solaris_syscall)
-	/* setup pt_regs stack frame, leave ints off...
-	 * First save all but the current window onto the stack.
-	 * This means nwindows-2 saves and nwindows-2 restores.
-	 */
-	andn	%l0, PSR_PIL, %l5
-	wr	%l5, 0xf20, %psr	! no ints, traps on
-
-	.globl solnop7
-	/* Flush windows */
-	save	%sp, -C_STACK, %sp
-	save	%sp, -C_STACK, %sp
-	save	%sp, -C_STACK, %sp
-	save	%sp, -C_STACK, %sp
-	save	%sp, -C_STACK, %sp
-solnop7:
-	save	%sp, -C_STACK, %sp
-	restore
-	restore
-	restore
-	restore
-	restore
-	restore
-
-	rd	%psr, %l6
-	and	%l6, PSR_CWP, %l6		! only care about CWP
-	andn	%l0, PSR_CWP, %l0
-	or	%l0, %l6, %l0			! %l0 is now the new %psr
-	
-	std	%l0, [%sp + C_STACK + PT_PSR]	! save it away
-	rd	%y, %l3
-	std	%l2, [%sp + C_STACK + PT_NPC]
-
-	/* Put %wim in %g0 slot, a hack.  This way we ensure that %wim
-	 * sits right behind the current window in %psr, which is what
-	 * we want.
-	 */
-	rd	%wim, %l4
-	st	%l4, [%sp + C_STACK + PT_G0]
-	st	%g1, [%sp + C_STACK + PT_G1]
-	std	%g2, [%sp + C_STACK + PT_G2]
-	std	%g4, [%sp + C_STACK + PT_G4]
-	std	%g6, [%sp + C_STACK + PT_G6]
-	std	%i0, [%sp + C_STACK + PT_I0]
-	std	%i2, [%sp + C_STACK + PT_I2]
-	std	%i4, [%sp + C_STACK + PT_I4]
-	std	%i6, [%sp + C_STACK + PT_I6]
-
-	wr	%l0, PSR_ET, %psr /* Turn on traps + interrupts */
-	nop
-	nop
-
-	call	C_LABEL(do_solaris_syscall)
-	nop
-
-	b	C_LABEL(ret_sys_call)
-	nop
-
-/* Slowaris system calls enter here... */
-
-	.align 4
-	.globl netbsd_syscall
-netbsd_syscall:
-	ENTER_TRAP(netbsd_syscall)
-	/* setup pt_regs stack frame, leave ints off...
-	 * First save all but the current window onto the stack.
-	 * This means nwindows-2 saves and nwindows-2 restores.
-	 */
-	andn	%l0, PSR_PIL, %l5
-	wr	%l5, 0xf20, %psr	! no ints, traps on
-
-	.globl netbsdnop7
-	/* Flush windows */
-	save	%sp, -C_STACK, %sp
-	save	%sp, -C_STACK, %sp
-	save	%sp, -C_STACK, %sp
-	save	%sp, -C_STACK, %sp
-	save	%sp, -C_STACK, %sp
-netbsdnop7:
-	save	%sp, -C_STACK, %sp
-	restore
-	restore
-	restore
-	restore
-	restore
-	restore
-
-	rd	%psr, %l6
-	and	%l6, PSR_CWP, %l6		! only care about CWP
-	andn	%l0, PSR_CWP, %l0
-	or	%l0, %l6, %l0			! %l0 is now the new %psr
-	
-	std	%l0, [%sp + C_STACK + PT_PSR]	! save it away
-	rd	%y, %l3
-	std	%l2, [%sp + C_STACK + PT_NPC]
-
-	/* Put %wim in %g0 slot, a hack.  This way we ensure that %wim
-	 * sits right behind the current window in %psr, which is what
-	 * we want.
-	 */
-	rd	%wim, %l4
-	st	%l4, [%sp + C_STACK + PT_G0]
-	st	%g1, [%sp + C_STACK + PT_G1]
-	std	%g2, [%sp + C_STACK + PT_G2]
-	std	%g4, [%sp + C_STACK + PT_G4]
-	std	%g6, [%sp + C_STACK + PT_G6]
-	std	%i0, [%sp + C_STACK + PT_I0]
-	std	%i2, [%sp + C_STACK + PT_I2]
-	std	%i4, [%sp + C_STACK + PT_I4]
-	std	%i6, [%sp + C_STACK + PT_I6]
-
-	wr	%l0, PSR_ET, %psr /* Turn on traps + interrupts */
-	nop
-	nop
-
-	call	C_LABEL(do_netbsd_syscall)
-	nop
-
-	b	C_LABEL(ret_sys_call)
-	nop
-
-
+	/* Fall through to ret_trap_entry */
 
 /* Return from trap code.  I realized that I was duplicating a lot
  * of logic in the various trap handlers. Traps are off upon entry.
@@ -1955,10 +1861,90 @@ C_LABEL(sys_call_table):
 	.long C_LABEL(sys_getpgid)
 	.long C_LABEL(sys_fchdir)
 	.long C_LABEL(sys_bdflush)
-	.long C_LABEL(sys_sysfs)	/* 135 */
+	.long C_LABEL(sys_sysfs)		/* 135 */
 	.long C_LABEL(sys_personality)
-	.long 0				/* for afs_syscall */
+	.long C_LABEL(sys_ni_syscall)		/* for afs_syscall */
 	.long C_LABEL(sys_setfsuid)
 	.long C_LABEL(sys_setfsgid)
 	.long C_LABEL(sys_llseek)		/* 140 */
+	.long C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sys_ni_syscall), C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sys_ni_syscall), C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sys_ni_syscall), C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sys_ni_syscall), C_LABEL(sys_ni_syscall)
+
+	/* 150 */
+	.long C_LABEL(sys_ni_syscall), C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sys_ni_syscall), C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sys_ni_syscall), C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sys_ni_syscall), C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sys_ni_syscall), C_LABEL(sys_ni_syscall)
+
+	/* 160 */
+	.long C_LABEL(sys_ni_syscall), C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sys_ni_syscall), C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sys_ni_syscall), C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sys_ni_syscall), C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sys_ni_syscall), C_LABEL(sys_ni_syscall)
+
+	/* 170 */
+	.long C_LABEL(sys_ni_syscall), C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sys_ni_syscall), C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sys_ni_syscall), C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sys_ni_syscall), C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sys_ni_syscall), C_LABEL(sys_ni_syscall)
+
+	/* 180 */
+	.long C_LABEL(sys_ni_syscall), C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sys_ni_syscall), C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sys_ni_syscall), C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sys_ni_syscall), C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sys_ni_syscall), C_LABEL(sys_ni_syscall)
+
+	/* 190 */
+	.long C_LABEL(sys_ni_syscall), C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sys_ni_syscall), C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sys_ni_syscall), C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sys_ni_syscall), C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sys_ni_syscall), C_LABEL(sys_ni_syscall)
+
+	/* 200 */
+	.long C_LABEL(sys_ni_syscall), C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sys_ni_syscall), C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sys_ni_syscall), C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sys_ni_syscall), C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sys_ni_syscall), C_LABEL(sys_ni_syscall)
+
+	/* 210 */
+	.long C_LABEL(sys_ni_syscall), C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sys_ni_syscall), C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sys_ni_syscall), C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sys_ni_syscall), C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sys_ni_syscall), C_LABEL(sys_ni_syscall)
+
+	/* 220 */
+	.long C_LABEL(sys_ni_syscall), C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sys_ni_syscall), C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sys_ni_syscall), C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sys_ni_syscall), C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sys_ni_syscall), C_LABEL(sys_ni_syscall)
+
+	/* 230 */
+	.long C_LABEL(sys_ni_syscall), C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sys_ni_syscall), C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sys_ni_syscall), C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sys_ni_syscall), C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sys_ni_syscall), C_LABEL(sys_ni_syscall)
+
+	/* 240 */
+	.long C_LABEL(sys_ni_syscall), C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sys_ni_syscall), C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sys_ni_syscall), C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sys_ni_syscall), C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sys_ni_syscall), C_LABEL(sys_ni_syscall)
+
+	/* 250 */
+	.long C_LABEL(sys_ni_syscall), C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sys_ni_syscall), C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sys_ni_syscall)		/* 255 */
 	.align 4
