@@ -387,7 +387,7 @@ map_aty_display(struct device_node *dp)
 			total_vram = 0x80000;
 		}
 
-#if 1
+#if 0
 	printk("aty_display_init: node = %p, addrs = ", dp->node);
 	printk(" %x(%x)", dp->addrs[0].address, dp->addrs[0].size);
 	printk(", intrs =");
@@ -405,7 +405,7 @@ map_aty_display(struct device_node *dp)
 	frame_buffer = __ioremap(addr, 0x800000, _PAGE_WRITETHRU);
 
 	sense = read_aty_sense();
-	printk("monitor sense = %x\n", sense);
+	printk(KERN_INFO "monitor sense = %x\n", sense);
 	if (video_mode == VMODE_NVRAM) {
 		video_mode = nvram_read_byte(NV_VMODE);
 		init = get_aty_struct();

@@ -568,7 +568,7 @@ platinum_init()
 	display_info.pitch = line_pitch;
 	display_info.mode = video_mode;
 	strncpy(display_info.name, "platinum", sizeof(display_info.name));
-	display_info.fb_address = frame_buffer_phys + 0x10;
+	display_info.fb_address = frame_buffer_phys + init->fb_offset + 0x10;
 	display_info.cmap_adr_address = cmap_regs_phys;
 	display_info.cmap_data_address = cmap_regs_phys + 0x30;
 	display_info.disp_reg_address = plat_regs_phys;

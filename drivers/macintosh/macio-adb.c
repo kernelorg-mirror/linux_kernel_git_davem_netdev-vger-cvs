@@ -72,7 +72,7 @@ void macio_adb_init(void)
 	if (adbs == 0)
 		return;
 
-#if 1
+#if 0
 	{ int i;
 
 	printk("macio_adb_init: node = %p, addrs =", adbs->node);
