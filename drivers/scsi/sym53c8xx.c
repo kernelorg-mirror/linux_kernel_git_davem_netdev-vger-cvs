@@ -1130,7 +1130,7 @@ static void __unmap_scsi_data(pcidev_t pdev, Scsi_Cmnd *cmd)
 {
 	switch(cmd->__data_mapped) {
 	case 2:
-		pci_unmap_sg(pdev, cmd->buffer, cmd->__data_mapping,
+		pci_unmap_sg(pdev, cmd->buffer, cmd->use_sg,
 			     scsi_to_pci_dma_dir(cmd->sc_data_direction));
 		break;
 	case 1:
@@ -1172,7 +1172,7 @@ static void __sync_scsi_data(pcidev_t pdev, Scsi_Cmnd *cmd)
 {
 	switch(cmd->__data_mapped) {
 	case 2:
-		pci_dma_sync_sg(pdev, cmd->buffer, cmd->__data_mapping,
+		pci_dma_sync_sg(pdev, cmd->buffer, cmd->use_sg,
 				scsi_to_pci_dma_dir(cmd->sc_data_direction));
 		break;
 	case 1:
