@@ -84,6 +84,7 @@ struct serial_struct {
 struct mac_zschannel {
 	volatile unsigned char *control;
 	volatile unsigned char *data;
+	spinlock_t	lock;
 };
 
 struct mac_serial {
