@@ -4,7 +4,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>
  *
- *	$Id: ipv6.h,v 1.7 1997-12-13 21:52:18 kuznet Exp $
+ *	$Id: ipv6.h,v 1.8 1997-12-29 19:52:09 kuznet Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -230,7 +230,7 @@ extern int			ip6_build_xmit(struct sock *sk,
 					       inet_getfrag_t getfrag,
 					       const void *data,
 					       struct flowi *fl,
-					       unsigned short length,
+					       unsigned length,
 					       struct ipv6_options *opt,
 					       int hlimit, int flags);
 
