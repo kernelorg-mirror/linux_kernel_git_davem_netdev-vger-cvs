@@ -483,7 +483,7 @@ sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 		pgdp = sun4c_pgd_offset(current, vaddr);
 		pmdp = sun4c_pmd_offset(pgdp, vaddr);
 		if(sun4c_pmd_none(*pmdp)) {
-			pgd_set(pgdp, (pte_t *) mempool);
+			pgd_set(pgdp, (pmd_t *) mempool);
 			mempool += PAGE_SIZE;
 		}
 		ptep = sun4c_pte_offset(pmdp, vaddr);

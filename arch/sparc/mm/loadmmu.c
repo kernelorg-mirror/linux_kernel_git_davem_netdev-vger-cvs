@@ -50,7 +50,7 @@ void (*pgd_clear)(pgd_t *);
 void (*pgd_reuse)(pgd_t *);
 
 pte_t (*mk_pte)(unsigned long, pgprot_t);
-void (*pgd_set)(pgd_t *, pte_t *);
+void (*pgd_set)(pgd_t *, pmd_t *);
 pte_t (*pte_modify)(pte_t, pgprot_t);
 pgd_t * (*pgd_offset)(struct task_struct *, unsigned long);
 pmd_t * (*pmd_offset)(pgd_t *, unsigned long);
