@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.38 1997-07-05 09:52:46 davem Exp $
+/*  $Id: init.c,v 1.39 1997-07-07 02:50:57 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -61,13 +61,15 @@ pmd_t *__bad_pmd(void)
 pte_t *__bad_pte(void)
 {
 	memset((void *) &empty_bad_pte_table, 0, PAGE_SIZE);
-	return (pte_t *) (((unsigned long)&empty_bad_pte_table) + phys_base + PAGE_OFFSET);
+	return (pte_t *) (((unsigned long)&empty_bad_pte_table) 
+		- ((unsigned long)&empty_zero_page) + phys_base + PAGE_OFFSET);
 }
 
 pte_t __bad_page(void)
 {
 	memset((void *) &empty_bad_page, 0, PAGE_SIZE);
-	return pte_mkdirty(mk_pte((((unsigned long) &empty_bad_page)+phys_base + PAGE_OFFSET),
+	return pte_mkdirty(mk_pte((((unsigned long) &empty_bad_page) 
+		- ((unsigned long)&empty_zero_page) + phys_base + PAGE_OFFSET),
 				  PAGE_SHARED));
 }
 
@@ -290,7 +292,7 @@ struct linux_prom_translation {
 };
 
 #define MAX_TRANSLATIONS 64
-static void inherit_prom_mappings(void)
+static inline void inherit_prom_mappings(void)
 {
 	struct linux_prom_translation transl[MAX_TRANSLATIONS];
 	pgd_t *pgdp;
@@ -338,7 +340,7 @@ int prom_itlb_ent, prom_dtlb_ent;
 unsigned long prom_itlb_tag, prom_itlb_data;
 unsigned long prom_dtlb_tag, prom_dtlb_data;
 
-static void inherit_locked_prom_mappings(void)
+static inline void inherit_locked_prom_mappings(void)
 {
 	int i;
 	int dtlb_seen = 0;
@@ -576,6 +578,7 @@ paging_init(unsigned long start_mem, unsigned long end_mem))
 	unsigned long alias_base = phys_base + PAGE_OFFSET;
 	unsigned long pt;
 	unsigned long flags;
+	unsigned long shift = alias_base - ((unsigned long)&empty_zero_page);
 	
 	/* We assume physical memory starts at some 4mb multiple,
 	 * if this were not true we wouldn't boot up to this point
@@ -588,7 +591,7 @@ paging_init(unsigned long start_mem, unsigned long end_mem))
 	stxa	%1, [%0] %3
 	stxa	%2, [%5] %4
 	membar	#Sync
-	flush	%%g0
+	flush	%%g6
 	nop
 	nop
 	nop"
@@ -601,10 +604,10 @@ paging_init(unsigned long start_mem, unsigned long end_mem))
 	/* Now set kernel pgd to upper alias so physical page computations
 	 * work.
 	 */
-	init_mm.pgd += ((PAGE_OFFSET + phys_base) / (sizeof(pgd_t *)));
+	init_mm.pgd += ((shift) / (sizeof(pgd_t *)));
 
-	null_pmd_table = __pa(((unsigned long)&empty_null_pmd_table) + alias_base);
-	null_pte_table = __pa(((unsigned long)&empty_null_pte_table) + alias_base);
+	null_pmd_table = __pa(((unsigned long)&empty_null_pmd_table) + shift);
+	null_pte_table = __pa(((unsigned long)&empty_null_pte_table) + shift);
 
 	pmdp = (pmd_t *) &empty_null_pmd_table;
 	for(i = 0; i < 1024; i++)
@@ -619,7 +622,7 @@ paging_init(unsigned long start_mem, unsigned long end_mem))
 	/* We use mempool to create page tables, therefore adjust it up
 	 * such that __pa() macros etc. work.
 	 */
-	mempool = PAGE_ALIGN(start_mem) + alias_base;
+	mempool = PAGE_ALIGN(start_mem) + shift;
 
 	/* FIXME: This should be done much nicer.
 	 * Just now we allocate 64M for each.
@@ -632,7 +635,7 @@ paging_init(unsigned long start_mem, unsigned long end_mem))
 	setup_tba((unsigned long)init_mm.pgd);
 
 	/* Really paranoid. */
-	flushi(KERNBASE);
+	flushi((long)&empty_zero_page);
 	membar("#Sync");
 
 	/* Cleanup the extra locked TLB entry we created since we have the
@@ -643,7 +646,7 @@ paging_init(unsigned long start_mem, unsigned long end_mem))
 	membar("#Sync");
 
 	/* Paranoid */
-	flushi(KERNBASE);
+	flushi((long)&empty_zero_page);
 	membar("#Sync");
 
 	inherit_locked_prom_mappings();
@@ -684,7 +687,7 @@ __initfunc(void mem_init(unsigned long start_mem, unsigned long end_mem))
 	int datapages = 0;
 	int initpages = 0;
 	unsigned long tmp2, addr;
-	unsigned long alias_base = phys_base + PAGE_OFFSET;
+	unsigned long alias_base = phys_base + PAGE_OFFSET - (long)(&empty_zero_page);
 
 	end_mem &= PAGE_MASK;
 	max_mapnr = MAP_NR(end_mem);
@@ -747,10 +750,8 @@ void free_initmem (void)
 	
 	addr = (unsigned long)(&__init_begin);
 	for (; addr < (unsigned long)(&__init_end); addr += PAGE_SIZE) {
-		unsigned long page = addr;
-
-		if(page < ((unsigned long)__va(phys_base)))
-			page += phys_base;
+		unsigned long page = addr + (long)__va(phys_base)
+					- (long)(&empty_zero_page);
 
 		mem_map[MAP_NR(page)].flags &= ~(1 << PG_reserved);
 		atomic_set(&mem_map[MAP_NR(page)].count, 1);
