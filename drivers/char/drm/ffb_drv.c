@@ -1,4 +1,4 @@
-/* $Id: ffb_drv.c,v 1.8 2001-03-22 22:43:41 davem Exp $
+/* $Id: ffb_drv.c,v 1.9 2001-03-23 07:58:39 davem Exp $
  * ffb_drv.c: Creator/Creator3D direct rendering driver.
  *
  * Copyright (C) 2000 David S. Miller (davem@redhat.com)
@@ -336,15 +336,30 @@ static int __init ffb_init_one(int prom_node, int parent_node, int instance)
 	return 0;
 }
 
+static int __init ffb_count_siblings(int root)
+{
+	int node, child, count = 0;
+
+	child = prom_getchild(root);
+	for (node = prom_searchsiblings(child, "SUNW,ffb"); node;
+	     node = prom_searchsiblings(prom_getsibling(node), "SUNW,ffb"))
+		count++;
+
+	return count;
+}
+
 static int __init ffb_init_dev_table(void)
 {
-	int root, node;
-	int total = 0;
+	int root, total;
 
+	total = ffb_count_siblings(prom_root_node);
 	root = prom_getchild(prom_root_node);
-	for (node = prom_searchsiblings(root, "SUNW,ffb"); node;
-	     node = prom_searchsiblings(prom_getsibling(node), "SUNW,ffb"))
-		total++;
+	for (root = prom_searchsiblings(root, "upa"); root;
+	     root = prom_searchsiblings(prom_getsibling(root), "upa"))
+		total += ffb_count_siblings(root);
+
+	if (!total)
+		return -ENODEV;
 
 	ffb_dev_table = kmalloc(sizeof(drm_device_t *) * total, GFP_KERNEL);
 	if (!ffb_dev_table)
