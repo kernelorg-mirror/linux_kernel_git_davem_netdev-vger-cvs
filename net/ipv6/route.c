@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: route.c,v 1.31 1998-07-15 05:05:42 davem Exp $
+ *	$Id: route.c,v 1.32 1998-07-25 23:28:52 davem Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -1888,7 +1888,6 @@ int inet6_dump_fib(struct sk_buff *skb, struct netlink_callback *cb)
 int inet6_rtm_getroute(struct sk_buff *in_skb, struct nlmsghdr* nlh, void *arg)
 {
 	struct rtattr **rta = arg;
-	struct rtmsg *rtm = NLMSG_DATA(nlh);
 	int iif = 0;
 	int err;
 	struct sk_buff *skb;
