@@ -418,14 +418,14 @@ static void keyboard_interrupt(int irq, void *dummy, struct pt_regs *fp)
 		     * make codes instead. Therefore, simply ignore
 		     * break_flag...
 		     * */
-		    int keyval = ataplain_map[scancode], keytyp;
-		    
+		    int keyval = plain_map[scancode], keytyp;
+
 		    set_bit( scancode, broken_keys );
 		    self_test_last_rcv = jiffies;
-		    keyval = ataplain_map[scancode];
+		    keyval = plain_map[scancode];
 		    keytyp = KTYP(keyval) - 0xf0;
 		    keyval = KVAL(keyval);
-		    
+
 		    printk( KERN_WARNING "Key with scancode %d ", scancode );
 		    if (keytyp == KT_LATIN || keytyp == KT_LETTER) {
 			if (keyval < ' ')
@@ -438,7 +438,7 @@ static void keyboard_interrupt(int irq, void *dummy, struct pt_regs *fp)
 		}
 		else if (test_bit( scancode, broken_keys ))
 		    break;
-		
+
 		if (break_flag) {
 		    del_timer( &atakeyb_rep_timer );
 		    rep_scancode = 0;
