@@ -6,6 +6,9 @@
 
 #ifdef CONFIG_APUS
 #include <asm-m68k/serial.h>
+#ifdef CONFIG_GEMINI
+#include <asm/gemini_serial.h>
+#else
 #else
 
 /*
@@ -119,4 +122,5 @@
 	EXTRA_SERIAL_PORT_DEFNS		\
 	HUB6_SERIAL_PORT_DFNS		\
 	MCA_SERIAL_PORT_DFNS
+#endif
 #endif /* CONFIG_APUS */
