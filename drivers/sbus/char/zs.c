@@ -1,4 +1,4 @@
-/* $Id: zs.c,v 1.38 1999-01-20 15:10:11 jj Exp $
+/* $Id: zs.c,v 1.39 1999-02-16 17:54:18 jj Exp $
  * zs.c: Zilog serial port driver for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -1844,7 +1844,7 @@ int zs_open(struct tty_struct *tty, struct file * filp)
 
 static void show_serial_version(void)
 {
-	char *revision = "$Revision: 1.38 $";
+	char *revision = "$Revision: 1.39 $";
 	char *version, *p;
 
 	version = strchr(revision, ' ');
@@ -2014,12 +2014,16 @@ get_zs(int chip))
 		if (sparc_cpu_model == sun4d) {
 			int board, node;
 			int no = 0;
+			int bbnode;
 			
 			tmpnode = zsnode;
 			while (tmpnode && (tmpnode = prom_searchsiblings(tmpnode, "cpu-unit"))) {
-				if (no == (chip >> 1))
-					break;
-				no++;
+				bbnode = prom_getchild(tmpnode);
+				if (bbnode && prom_searchsiblings(bbnode, "bootbus")) {
+					if (no == (chip >> 1))
+						break;
+					no++;
+				}
 				tmpnode = prom_getsibling(tmpnode);
 			}
 			if (!tmpnode)
@@ -2124,8 +2128,12 @@ __initfunc(int zs_probe (unsigned long *memory_start))
 	
 	node = prom_getchild(prom_root_node);
 	if (sparc_cpu_model == sun4d) {
+		int bbnode;
+		
 		while (node && (node = prom_searchsiblings(node, "cpu-unit"))) {
-			NUM_SERIAL += 2;
+			bbnode = prom_getchild(node);
+			if (bbnode && prom_searchsiblings(bbnode, "bootbus"))
+				NUM_SERIAL += 2;
 			node = prom_getsibling(node);
 		}
 		goto no_probe;
