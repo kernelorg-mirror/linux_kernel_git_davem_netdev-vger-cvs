@@ -1,4 +1,4 @@
-/* $Id: sun4c.c,v 1.145 1997-05-01 05:15:38 davem Exp $
+/* $Id: sun4c.c,v 1.146 1997-05-01 05:23:40 davem Exp $
  * sun4c.c: Doing in software what should be done in hardware.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -1108,11 +1108,13 @@ static void sun4c_quick_kernel_fault(unsigned long address)
  *  page 2,3,4 --  rest of kernel stack
  */
 
-union task_union *sun4c_bucket[NR_TASKS];
+union task_bucket {
+	char bucket_contents[PAGE_SIZE << 2];
+} *sun4c_bucket[NR_TASKS];
 
 static int sun4c_lowbucket_avail;
 
-#define BUCKET_EMPTY     ((union task_union *) 0)
+#define BUCKET_EMPTY     ((struct task_bucket *) 0)
 #define BUCKET_SHIFT     (PAGE_SHIFT + 2)        /* log2(sizeof(struct task_bucket)) */
 #define BUCKET_SIZE      (1 << BUCKET_SHIFT)
 #define BUCKET_NUM(addr) ((((addr) - SUN4C_LOCK_VADDR) >> BUCKET_SHIFT))
@@ -1200,7 +1202,7 @@ static struct task_struct *sun4c_alloc_task_struct(void)
 		sun4c_lowbucket_avail = entry + 1;
 
 	addr = BUCKET_ADDR(entry);
-	sun4c_bucket[entry] = (union task_union *) addr;
+	sun4c_bucket[entry] = (struct task_bucket *) addr;
 	if(sun4c_get_segmap(addr) == invalid_segment)
 		get_locked_segment(addr);
 	sun4c_put_pte(addr, BUCKET_PTE(pages));
@@ -1263,7 +1265,7 @@ __initfunc(static void sun4c_init_buckets(void))
 {
 	int entry;
 
-	if(sizeof(union task_union) != (PAGE_SIZE << 1)) {
+	if(sizeof(struct task_bucket) != (PAGE_SIZE << 2)) {
 		prom_printf("task bucket not 2 pages!\n");
 		prom_halt();
 	}
