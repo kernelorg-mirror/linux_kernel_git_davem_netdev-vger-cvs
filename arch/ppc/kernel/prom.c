@@ -26,6 +26,8 @@ ihandle prom_chosen;
 char command_line[256];
 int screen_initialized = 0;
 
+char prom_display_path[128];
+
 struct prom_args {
 	const char *service;
 	int nargs;
@@ -58,7 +60,8 @@ extern int prom_trashed;
 static int prom_callback(struct prom_args *);
 static unsigned long inspect_node(phandle, struct device_node *, unsigned long,
 				  unsigned long, unsigned long);
-static int prom_open_display(phandle);
+static void check_display(void);
+static int prom_next_node(phandle *);
 
 extern int pmac_display_supported(const char *);
 extern void enter_prom(void *);
@@ -160,53 +163,78 @@ prom_init(char *params, int unused, void (*pp)(void *))
 	}
 	command_line[sizeof(command_line) - 1] = 0;
 
-	/*
-	 * If we have a display that we don't know how to drive,
-	 * we will want to try to execute OF's open method for it
-	 * later.  However, OF may fall over if we do that after
-	 * we've taken over the MMU and done set_prom_callback.
-	 * So we check whether we will need to open the display,
-	 * and if so, open it now.
-	 */
-	prom_open_display((phandle)0);
+	check_display();
 }
 
 /*
- * Open the display, if it's one we don't know how to drive.
+ * If we have a display that we don't know how to drive,
+ * we will want to try to execute OF's open method for it
+ * later.  However, OF may fall over if we do that after
+ * we've taken over the MMU and done set_prom_callback.
+ * So we check whether we will need to open the display,
+ * and if so, open it now.
  */
-char prom_display_path[128];
-
-int
-prom_open_display(phandle node)
+static void
+check_display()
 {
+	phandle node;
 	ihandle ih;
-	char name[64], type[64], path[128];
+	char type[16], name[64], path[128];
 
-	if (node == 0)
-		node = call_prom("peer", 1, 1, (phandle)0);
-	name[0] = type[0] = path[0] = 0;
-	if (getpromprop(node, "name", name, sizeof(name)) > 0
-	    && getpromprop(node, "device_type", type, sizeof(type)) > 0
-	    && (int) call_prom("package-to-path", 3, 1,
-			       node, path, sizeof(path)) > 0
-	    && strcmp(type, "display") == 0) {
+	for (node = 0; prom_next_node(&node); ) {
+		type[0] = 0;
+		getpromprop(node, "device_type", type, sizeof(type));
+		if (strcmp(type, "display") != 0)
+			continue;
+		name[0] = 0;
+		getpromprop(node, "name", name, sizeof(name));
 		if (pmac_display_supported(name))
-			return 1;
-		path[sizeof(path)-1] = 0;
-		ih = call_prom("open", 1, 1, path);
-		if (ih != (ihandle) 0 && ih != (ihandle) -1) {
-			printk(KERN_INFO "opened %s for display\n", path);
-			strcpy(prom_display_path, path);
-			return 1;
+			/* we have a supported display */
+			return;
+	}
+	printk(KERN_INFO "No supported display found\n");
+	for (node = 0; prom_next_node(&node); ) {
+		type[0] = 0;
+		getpromprop(node, "device_type", type, sizeof(type));
+		if (strcmp(type, "display") != 0)
+			continue;
+		/* It seems OF doesn't null-terminate the path :-( */
+		memset(path, 0, sizeof(path));
+		if ((int) call_prom("package-to-path", 3, 1,
+				    node, path, sizeof(path) - 1) < 0) {
+			printk(KERN_WARNING "can't get path for display %p\n",
+			       node);
+			continue;
 		}
+		ih = call_prom("open", 1, 1, path);
+		if (ih == 0 || ih == (ihandle) -1) {
+			printk(KERN_WARNING "couldn't open display %s\n",
+			       path);
+			continue;
+		}
+		printk(KERN_INFO "Opened display device %s using "
+		       "Open Firmware\n", path);
+		strcpy(prom_display_path, path);
+		break;
 	}
-	node = call_prom("child", 1, 1, node);
-	while (node != 0) {
-		if (prom_open_display(node))
+}
+
+static int
+prom_next_node(phandle *nodep)
+{
+	phandle node;
+
+	if ((node = *nodep) != 0
+	    && (*nodep = call_prom("child", 1, 1, node)) != 0)
+		return 1;
+	if ((*nodep = call_prom("peer", 1, 1, node)) != 0)
+		return 1;
+	for (;;) {
+		if ((node = call_prom("parent", 1, 1, node)) == 0)
+			return 0;
+		if ((*nodep = call_prom("peer", 1, 1, node)) != 0)
 			return 1;
-		node = call_prom("peer", 1, 1, node);
 	}
-	return 0;
 }
 
 /*

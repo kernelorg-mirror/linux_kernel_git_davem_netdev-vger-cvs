@@ -183,7 +183,7 @@ void find_boot_device()
 	/* XXX should cope with booting from IDE also */
 }
 
-void note_bootable_part(unsigned int dev)
+void note_bootable_part(kdev_t dev, int part)
 {
 	static int found_boot = 0;
 
@@ -191,8 +191,8 @@ void note_bootable_part(unsigned int dev)
 		find_boot_device();
 		found_boot = 1;
 	}
-	if (MAJOR(dev) == MAJOR(boot_dev) && boot_part == 0) {
-		ROOT_DEV = dev;
+	if (dev == boot_dev) {
+		ROOT_DEV = MKDEV(MAJOR(dev), MINOR(dev) + part);
 		boot_dev = NODEV;
 		printk(" (root)");
 	}
