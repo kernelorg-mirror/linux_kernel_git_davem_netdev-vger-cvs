@@ -6,7 +6,7 @@
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *	Mike Shaver		<shaver@ingenia.com>
  *
- *	$Id: ndisc.c,v 1.6 1997-01-03 01:36:57 davem Exp $
+ *	$Id: ndisc.c,v 1.7 1997-02-28 10:49:20 davem Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -35,6 +35,7 @@
 #include <linux/sched.h>
 #include <linux/net.h>
 #include <linux/in6.h>
+#include <linux/route.h>
 
 #include <net/neighbour.h>
 #include <linux/if_arp.h>
@@ -1847,6 +1848,9 @@ void ndisc_init(struct net_proto_family *ops)
 #else
 	proc_net_register(&ndisc_proc_entry);
 #endif
+#endif
+#ifdef CONFIG_IPV6_MODULE
+	ndisc_eth_hook = ndisc_eth_resolv;
 #endif
 }
 

@@ -7,7 +7,7 @@
  *
  *	Adapted from linux/net/ipv4/af_inet.c
  *
- *	$Id: af_inet6.c,v 1.10 1997-02-28 09:56:32 davem Exp $
+ *	$Id: af_inet6.c,v 1.11 1997-02-28 10:49:18 davem Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -415,7 +415,7 @@ struct proto_ops inet6_dgram_ops = {
 	inet6_getname, 
 	datagram_poll,			/* ok		*/
 	inet6_ioctl,			/* must change  */
-	inet_listen,			/* ok		*/
+	sock_no_listen,			/* ok		*/
 	inet_shutdown,			/* ok		*/
 	inet_setsockopt,		/* ok		*/
 	inet_getsockopt,		/* ok		*/

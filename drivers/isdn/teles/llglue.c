@@ -1,14 +1,8 @@
-/* $Id: llglue.c,v 1.6 1996/06/09 14:13:16 ecd Exp $
+/* $Id: llglue.c,v 1.7 1996/10/22 23:14:17 fritz Exp $
  *
  * $Log: llglue.c,v $
- * Revision 1.6  1996/06/09 14:13:16  ecd
- * merge to 2.0
- *
- * Revision 1.5  1996/06/01 23:24:16  ecd
- * merge to pre2.0.10
- *
- * Revision 1.4  1996/05/21 19:00:49  davem
- * Merge to pre207
+ * Revision 1.7  1996/10/22 23:14:17  fritz
+ * Changes for compatibility to 2.0.X and 2.1.X kernels.
  *
  * Revision 1.6  1996/06/03 20:03:39  fritz
  * Fixed typos.
@@ -18,9 +12,6 @@
  *
  * Revision 1.4  1996/05/26 14:59:57  fritz
  * Bugfix: maxbufsize had been set without respect to possible X.75 header.
- *
- * Revision 1.3  1996/05/20 05:57:23  davem
- * Merge to pre206
  *
  * Revision 1.3  1996/05/01 14:19:57  fritz
  * Added ISDN_FEATURE_L2_TRANS
@@ -58,10 +49,9 @@ teles_readstatus(byte * buf, int len, int user, int id, int channel)
 	byte           *p;
 
 	for (p = buf, count = 0; count < len; p++, count++) {
-		if (user) {
-			put_user(*teles_status_read, p);
-			teles_status_read++; 
-		} else
+		if (user)
+			put_user(*teles_status_read++, p);
+		else
 			*p++ = *teles_status_read++;
 		if (teles_status_read > teles_status_end)
 			teles_status_read = teles_status_buf;

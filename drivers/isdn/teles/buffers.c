@@ -1,9 +1,6 @@
-/* $Id: buffers.c,v 1.4 1996/05/20 05:57:06 davem Exp $
+/* $Id: buffers.c,v 1.3 1996/05/31 00:56:53 fritz Exp $
  *
  * $Log: buffers.c,v $
- * Revision 1.4  1996/05/20 05:57:06  davem
- * Merge to pre206
- *
  * Revision 1.3  1996/05/31 00:56:53  fritz
  * removed cli() from BufPoolAdd, since it is called
  * with interrupts off anyway.
