@@ -1,5 +1,5 @@
 /*
- * $Id: irq.c,v 1.100 1999/01/28 05:31:19 cort Exp $
+ * $Id: irq.c,v 1.101 1999/02/01 21:13:04 cort Exp $
  *
  *  arch/ppc/kernel/irq.c
  *
@@ -843,7 +843,7 @@ static void __init pmac_fix_gatwick_interrupts(struct device_node *gw, int irq_b
 }
 
 #ifdef __SMP__
-static void openpic_ipi_action(int cpl, void *dev_id, struct pt_regs *regs);
+static void openpic_ipi_action(int cpl, void *dev_id, struct pt_regs *regs)
 {
 	smp_message_recv();
 }
