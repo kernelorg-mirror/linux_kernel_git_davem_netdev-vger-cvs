@@ -480,7 +480,7 @@ mouse_input(unsigned char *data, int nb, struct pt_regs *regs, int autopoll)
 		}
 
 		/* Macintosh 3-button mouse (handler 4). */
-		if ((nb == 6) && autopoll /*?*/) {
+		if ((nb == 4) && autopoll /*?*/) {
 			static unsigned char uch_ButtonStateThird = 0x80;
 			unsigned char uchButtonThird;
 
