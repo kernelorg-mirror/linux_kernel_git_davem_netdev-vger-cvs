@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.33 1997-08-01 07:20:09 davem Exp $ */
+/* $Id: system.h,v 1.34 1997-08-01 08:13:30 davem Exp $ */
 #ifndef __SPARC64_SYSTEM_H
 #define __SPARC64_SYSTEM_H
 
@@ -122,12 +122,6 @@ extern __inline__ void flushw_user(void)
 
 #define flush_user_windows flushw_user
 
-#ifndef __SMP__
-#define SWTCH_NEW_PSTATE	"wrpr	%%g0, 0x96, %%pstate\n\t"
-#else
-#define SWTCH_NEW_PSTATE	"wrpr	%%g0, 0x16, %%pstate\n\t"
-#endif
-
 	/* See what happens when you design the chip correctly?
 	 * NOTE NOTE NOTE this is extremely non-trivial what I
 	 * am doing here.  GCC needs only one register to stuff
@@ -175,7 +169,7 @@ do {	__label__ switch_continue;						\
 	"wrpr	%%o5, 0x0, %%wstate\n\t"					\
 	"ldx	[%%sp + 2047 + 0x70], %%i6\n\t"					\
 	"ldx	[%%sp + 2047 + 0x78], %%i7\n\t"					\
-	SWTCH_NEW_PSTATE							\
+	"wrpr	%%g0, 0x96, %%pstate\n\t"					\
 	"jmpl	%%o7 + 0x8, %%g0\n\t"						\
 	" mov	%0, %%g6\n\t"							\
 	: /* No outputs */							\

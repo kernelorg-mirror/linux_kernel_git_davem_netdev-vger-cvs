@@ -1,4 +1,4 @@
-/* $Id: etrap.S,v 1.31 1997-07-28 05:56:53 davem Exp $
+/* $Id: etrap.S,v 1.32 1997-08-01 08:13:25 davem Exp $
  * etrap.S: Preparing for entry into the kernel on Sparc V9.
  *
  * Copyright (C) 1996, 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -66,11 +66,7 @@ etrap_after_fpu:rdpr			%tpc, %g3
 		add			%g7, 0, %l2
 
 		or			%g6, 0, %l6
-#ifndef __SMP__
 		wrpr			%l1, (PSTATE_AG|PSTATE_RMO), %pstate
-#else
-		wrpr			%l1, (PSTATE_AG), %pstate
-#endif
 		stx			%g1, [%sp + STACK_BIAS + REGWIN_SZ + PT_V9_G1]
 		stx			%g2, [%sp + STACK_BIAS + REGWIN_SZ + PT_V9_G2]
 		stx			%g3, [%sp + STACK_BIAS + REGWIN_SZ + PT_V9_G3]
@@ -90,11 +86,7 @@ etrap_after_fpu:rdpr			%tpc, %g3
 		stx			%i6, [%sp + STACK_BIAS + REGWIN_SZ + PT_V9_I6]
 		sllx			%g4, 32, %g4
 		stx			%i7, [%sp + STACK_BIAS + REGWIN_SZ + PT_V9_I7]
-#ifndef __SMP__
 		wrpr			%l1, (PSTATE_IE|PSTATE_AG|PSTATE_RMO), %pstate
-#else
-		wrpr			%l1, (PSTATE_IE|PSTATE_AG), %pstate
-#endif
 		jmpl			%l2 + 0x4, %g0
 		 mov			%l6, %g6
 etrap_save_fpu:	and			%g3, FPRS_FEF, %g3
