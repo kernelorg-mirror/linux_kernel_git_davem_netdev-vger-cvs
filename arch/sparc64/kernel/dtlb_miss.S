@@ -1,4 +1,4 @@
-/* $Id: dtlb_miss.S,v 1.10 1997-03-26 12:24:16 davem Exp $
+/* $Id: dtlb_miss.S,v 1.11 1997-04-10 01:59:35 davem Exp $
  * dtlb_miss.S:	Data TLB miss code, this is included directly
  *              into the trap table.
  *
@@ -34,6 +34,7 @@
 
 #define KERN_HIGHBITS	(_PAGE_VALID | _PAGE_SZ4MB)
 #define KERN_LOWBITS	(_PAGE_CP | _PAGE_CV | _PAGE_P | _PAGE_W)
+#define KERN_LOWBITS_IO	(_PAGE_E | _PAGE_P | _PAGE_W)
 
 				/* ICACHE line 1 */
   /*0x00*/	ldxa		[%g0] ASI_DMMU, %g1		! Get TAG_TARGET
