@@ -1758,13 +1758,13 @@ int block_truncate_page(struct address_space *mapping, loff_t from, get_block_t 
 		pos += blocksize;
 	}
 
+	err = 0;
+	if (!buffer_mapped(bh)) {
+		get_block(inode, iblock, bh, 0);
+		if (!buffer_mapped(bh))
+			goto unlock;
+	}
 	if (!buffer_uptodate(bh)) {
-		err = 0;
-		if (!buffer_mapped(bh)) {
-			get_block(inode, iblock, bh, 0);
-			if (!buffer_mapped(bh))
-				goto unlock;
-		}
 		err = -EIO;
 		bh->b_end_io = end_buffer_io_sync;
 		ll_rw_block(READ, 1, &bh);
