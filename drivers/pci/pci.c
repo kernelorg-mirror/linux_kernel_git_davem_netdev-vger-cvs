@@ -1,5 +1,5 @@
 /*
- *	$Id: pci.c,v 1.53 1997/12/22 17:22:29 mj Exp $
+ *	$Id: pci.c,v 1.54 1997/12/23 08:10:55 mj Exp $
  *
  *	PCI services that are built on top of the BIOS32 service.
  *
@@ -72,7 +72,6 @@ unsigned int pci_scan_bus(struct pci_bus *bus, unsigned long *mem_startp)
 {
 	unsigned int devfn, l, max, class;
 	unsigned char cmd, irq, tmp, hdr_type = 0;
-	struct pci_dev_info *info;
 	struct pci_dev *dev;
 	struct pci_bus *child;
 	int reg;
@@ -200,7 +199,7 @@ unsigned int pci_scan_bus(struct pci_bus *bus, unsigned long *mem_startp)
 			 * has already been configured by the system.  If so,
 			 * do not modify the configuration, merely note it.
 			 */
-			pcibios_read_config_dword(bus->number, devfn, 0x18, &buses);
+			pcibios_read_config_dword(bus->number, devfn, PCI_PRIMARY_BUS, &buses);
 			if ((buses & 0xFFFFFF) != 0)
 			  {
 			    child->primary = buses & 0xFF;
@@ -219,7 +218,7 @@ unsigned int pci_scan_bus(struct pci_bus *bus, unsigned long *mem_startp)
 			      (((unsigned int)(child->primary)     <<  0) |
 			       ((unsigned int)(child->secondary)   <<  8) |
 			       ((unsigned int)(child->subordinate) << 16));
-			    pcibios_write_config_dword(bus->number, devfn, 0x18, buses);
+			    pcibios_write_config_dword(bus->number, devfn, PCI_PRIMARY_BUS, buses);
 			    /*
 			     * Now we can scan all subordinate buses:
 			     */
@@ -231,7 +230,7 @@ unsigned int pci_scan_bus(struct pci_bus *bus, unsigned long *mem_startp)
 			    child->subordinate = max;
 			    buses = (buses & 0xff00ffff)
 			      | ((unsigned int)(child->subordinate) << 16);
-			    pcibios_write_config_dword(bus->number, devfn, 0x18, buses);
+			    pcibios_write_config_dword(bus->number, devfn, PCI_PRIMARY_BUS, buses);
 			  }
 			pcibios_write_config_word(bus->number, devfn, PCI_COMMAND, cr);
 		}
