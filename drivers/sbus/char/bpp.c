@@ -19,6 +19,8 @@
 # include  <linux/timer.h>
 # include  <linux/ioport.h>
 
+# include  <asm/uaccess.h>
+
 # if defined(__i386__)
 # include  <asm/io.h>
 # include  <asm/system.h>
@@ -33,7 +35,7 @@
 # include <asm/io.h>              /* sparc_alloc_io() */
 # endif
 
-# include  "bpp.h"
+# include <asm/bpp.h>
 
 #define BPP_PROBE_CODE 0x55
 #define BPP_DELAY 100
@@ -313,8 +315,9 @@ static inline void bpp_snap(const char *msg, unsigned minor)
 /*
  * This is TRUE if the module_init successfully loaded the module.
  */
-
+#if 0
 static int loaded_flag = 0;
+#endif
 
 static void bpp_wake_up(unsigned long val)
 { wake_up(&instances[val].wait_queue); }
@@ -481,10 +484,10 @@ static void release(struct inode *inode, struct file *f)
       terminate(minor);
 }
 
-static int read_nibble(unsigned minor, char*c, int cnt)
+static long read_nibble(unsigned minor, char *c, unsigned long cnt)
 {
-      unsigned remaining = cnt;
-      int rc;
+      unsigned long remaining = cnt;
+      long rc;
 
       while (remaining > 0) {
           unsigned char byte = 0;
@@ -533,10 +536,10 @@ static int read_nibble(unsigned minor, char*c, int cnt)
       return cnt - remaining;
 }
 
-static int read_ecp(unsigned minor, char *c, int cnt)
+static long read_ecp(unsigned minor, char *c, unsigned long cnt)
 {
-      unsigned remaining;
-      int rc;
+      unsigned long remaining;
+      long rc;
 
         /* Turn ECP mode from forward to reverse if needed. */
       if (! instances[minor].direction) {
@@ -626,9 +629,10 @@ static int read_ecp(unsigned minor, char *c, int cnt)
       return cnt - remaining;
 }
 
-static int read(struct inode *inode, struct file *f, char *c, int cnt)
+static long read(struct inode *inode, struct file *f,
+		 char *c, unsigned long cnt)
 {
-      int rc;
+      long rc;
       const unsigned minor = MINOR(inode->i_rdev);
       if (minor >= BPP_NO) return -ENODEV;
       if (!instances[minor].present) return -ENODEV;
@@ -688,12 +692,12 @@ static int read(struct inode *inode, struct file *f, char *c, int cnt)
  * Compatibility mode handshaking is a matter of writing data,
  * strobing it, and waiting for the printer to stop being busy.
  */
-static int write_compat(unsigned minor, const char *c, int cnt)
+static long write_compat(unsigned minor, const char *c, unsigned long cnt)
 {
-      int rc;
+      long rc;
       unsigned short pins = get_pins(minor);
 
-      unsigned remaining = cnt;
+      unsigned long remaining = cnt;
 
       while (remaining > 0) {
             unsigned char byte;
@@ -723,10 +727,10 @@ static int write_compat(unsigned minor, const char *c, int cnt)
  * Write data using ECP mode. Watch out that the port may be set up
  * for reading. If so, turn the port around.
  */
-static int write_ecp(unsigned minor, const char *c, int cnt)
+static long write_ecp(unsigned minor, const char *c, unsigned long cnt)
 {
       unsigned short pins = get_pins(minor);
-      unsigned remaining = cnt;
+      unsigned long remaining = cnt;
 
       if (instances[minor].direction) {
           int rc;
@@ -775,9 +779,10 @@ static int write_ecp(unsigned minor, const char *c, int cnt)
  * that. Otherwise, terminate and do my writing in compat mode. This
  * is the safest course as any device can handle it.
  */
-static int write(struct inode *inode, struct file *f, const char *c, int cnt)
+static long write(struct inode *inode, struct file *f,
+		  const char *c, unsigned long cnt)
 {
-      int errno = 0;
+      long errno = 0;
       unsigned minor = MINOR(inode->i_rdev);
       if (minor >= BPP_NO) return -ENODEV;
       if (!instances[minor].present) return -ENODEV;
@@ -800,7 +805,7 @@ static int write(struct inode *inode, struct file *f, const char *c, int cnt)
 }
 
 static int ioctl(struct inode *inode, struct file *f, unsigned int cmd,
-             unsigned long arg)
+		 unsigned long arg)
 {
       int errno = 0;
 
@@ -972,14 +977,17 @@ static int collectLptPorts(void)
 	int count;
 
 	count = 0;
-	for_all_sbusdev(dev,bus) {
+	for_all_sbusdev(dev, bus) {
 		if (strcmp(dev->prom_name, "SUNW,bpp") == 0) {
-		if (count >= BPP_NO) {
-			printk(KERN_NOTICE "bpp: More than %d bpp ports, rest is ignored\n", BPP_NO);
-			return count;
+			if (count >= BPP_NO) {
+				printk(KERN_NOTICE
+				       "bpp: More than %d bpp ports,"
+				       " rest is ignored\n", BPP_NO);
+				return count;
+			}
+			base_addrs[count] = map_bpp(dev, count);
+			count++;
 		}
-		base_addrs[count] = map_bpp(dev, count);
-		count++;
 	}
 	return count;
 }
@@ -1040,7 +1048,7 @@ static void probeLptPort(unsigned idx)
 
 static inline void freeLptPort(int idx)
 {
-      sparc_free_io (base_addrs[idx], sizeof(struct bpp_regs));
+      sparc_free_io ((void *)base_addrs[idx], sizeof(struct bpp_regs));
 }
 
 #endif
@@ -1071,7 +1079,7 @@ __initfunc(int bpp_init(void))
 }
 
 #ifdef MODULE
-void cleanup_module()
+void cleanup_module(void)
 {
 	unsigned idx;
 
