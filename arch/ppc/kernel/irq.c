@@ -39,6 +39,7 @@
 #include <asm/irq.h>
 #include <asm/bitops.h>
 #include <asm/gg2.h>
+#include <asm/cache.h>
 
 #undef SHOW_IRQ
 
@@ -404,7 +405,12 @@ asmlinkage void do_IRQ(struct pt_regs *regs)
 	int cpu = smp_processor_id();
 	int status;
 	int openpic_eoi_done = 0;
+	unsigned long saved_hid0;
 
+	/* save the HID0 in case dcache was off - see idle.c
+	 * this hack should leave for a better solution -- Cort */
+	unsigned dcache_locked = unlock_dcache();
+	
 	hardirq_enter(cpu);
 
 	/*
@@ -525,6 +531,10 @@ out:
 	if (_machine == _MACH_chrp && !openpic_eoi_done)
 		openpic_eoi(0);
 	hardirq_exit(cpu);
+	
+	/* restore the HID0 in case dcache was off - see idle.c
+	 * this hack should leave for a better solution -- Cort */
+	lock_dcache(dcache_locked);
 }
 
 int request_irq(unsigned int irq, void (*handler)(int, void *, struct pt_regs *),

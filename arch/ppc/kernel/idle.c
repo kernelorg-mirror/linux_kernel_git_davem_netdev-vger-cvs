@@ -1,5 +1,5 @@
 /*
- * $Id: idle.c,v 1.24 1998/03/02 19:29:34 cort Exp $
+ * $Id: idle.c,v 1.25 1998/03/03 01:04:02 cort Exp $
  *
  * Idle daemon for PowerPC.  Idle daemon will handle any action
  * that needs to be taken when the system becomes idle.
@@ -31,6 +31,7 @@
 #include <asm/smp_lock.h>
 #include <asm/processor.h>
 #include <asm/mmu.h>
+#include <asm/cache.h>
 #ifdef CONFIG_PMAC
 #include <asm/mediabay.h>
 #endif
@@ -90,7 +91,7 @@ void inline htab_reclaim(void)
 	/* if we don't have a htab */
 	if ( Hash_size == 0 )
 		return;
-	lock_dcache();
+	lock_dcache(1);
 
 	/* find a random place in the htab to start each time */
 	start = &Hash[jiffies%(Hash_size/sizeof(PTE))];
@@ -100,9 +101,9 @@ void inline htab_reclaim(void)
 	      !need_resched && (ptr != Hash_end) && (ptr != Hash);
 	      ptr += dir)
 	{
-		valid = 0;
 		if (!ptr->v)
 			continue;
+		valid = 0;
 		for_each_task(p)
 		{
 			if ( need_resched )

@@ -348,33 +348,6 @@ cvt_df:
 	stfs	0,0(r4)
 	blr
 
-
-_GLOBAL(lock_dcache)
-	mfspr	r3,PVR		/* nop on 601 */
-	rlwinm	r3,r3,16,16,31
-	cmpwi	0,r3,1
-	beqlr-
-	mfspr	r3,HID0
-	ori	r3,r3,HID0_DLOCK
-	mtspr	HID0,r3
-	sync
-	isync
-	blr
-
-_GLOBAL(unlock_dcache)
-	mfspr	r3,PVR		/* nop on 601 */
-	rlwinm	r3,r3,16,16,31
-	cmpwi	0,r3,1
-	beqlr-
-	mfspr	r3,HID0
-	li	r4,HID0_DLOCK
-	andc	r3,r3,r4
-	mtspr	HID0,r3
-	sync
-	isync
-	blr
-	
-
 /*
  * Create a kernel thread
  *   __kernel_thread(flags, fn, arg)

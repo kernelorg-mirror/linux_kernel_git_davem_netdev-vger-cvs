@@ -1,5 +1,5 @@
 /*
- * $Id: time.c,v 1.19 1998/02/04 00:16:37 cort Exp $
+ * $Id: time.c,v 1.20 1998/02/23 02:47:34 davem Exp $
  * Common time routines among all ppc machines.
  *
  * Written by Cort Dougan (cort@cs.nmt.edu) to merge
@@ -22,6 +22,7 @@
 #include <asm/io.h>
 #include <asm/processor.h>
 #include <asm/nvram.h>
+#include <asm/cache.h>
 
 #include "time.h"
 
@@ -48,6 +49,14 @@ unsigned count_period_den;	/* count_period_num / count_period_den us */
 void timer_interrupt(struct pt_regs * regs)
 {
 	int dval, d;
+	unsigned long saved_hid0;
+	unsigned long cpu = smp_processor_id();
+	/* save the HID0 in case dcache was off - see idle.c
+	 * this hack should leave for a better solution -- Cort */
+	unsigned dcache_locked = unlock_dcache();
+	
+	hardirq_enter(cpu);
+	
 	while ((dval = get_dec()) < 0) {
 		/*
 		 * Wait for the decrementer to change, then jump
@@ -60,6 +69,7 @@ void timer_interrupt(struct pt_regs * regs)
 #ifdef __SMP__
 		/* only call do_timer() on main cpu -- Cort */
 		if ( !smp_processor_id() ) 
+
 #endif /* __SMP__ */
 		do_timer(regs);
 		/*
@@ -71,6 +81,10 @@ void timer_interrupt(struct pt_regs * regs)
 			else
 				last_rtc_update = xtime.tv_sec - 600; /* do it again in 60 s */
 	}
+	hardirq_exit(cpu);
+	/* restore the HID0 in case dcache was off - see idle.c
+	 * this hack should leave for a better solution -- Cort */
+	lock_dcache(dcache_locked);
 }
 
 /*
