@@ -907,22 +907,25 @@ __initfunc(void smp_boot_cpus(void))
 	active_kernel_processor=boot_cpu_id;
 
 	/*
-	 *	If SMP should be disabled, then really disable it!
-	 */
-
-	if (!max_cpus && smp_found_config)
-	{
-		smp_found_config = 0;
-		printk("SMP mode deactivated, forcing use of dummy APIC emulation.\n");
-	}
-
-	/*
 	 *	If we don't conform to the Intel MPS standard, get out
 	 *	of here now!
 	 */
 
 	if (!smp_found_config)
+	{
+		printk(KERN_NOTICE "SMP motherboard not detected. Using dummy APIC emulation.\n");
 		return;
+	}
+
+	/*
+	 *	If SMP should be disabled, then really disable it!
+	 */
+
+	if (!max_cpus)
+	{
+		smp_found_config = 0;
+		printk("SMP mode deactivated, forcing use of dummy APIC emulation.\n");
+	}
 
 	/*
 	 *	Map the local APIC into kernel space
