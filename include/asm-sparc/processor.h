@@ -32,14 +32,14 @@ extern char wp_works_ok;
 
 /* The Sparc processor specific thread struct. */
 struct thread_struct {
-	unsigned long uwinmask; /* Mask of live user windows. */
+	unsigned long uwinmask __attribute__ ((aligned (8)));
 
 	/* For signal handling */
-	unsigned long sig_address;
+	unsigned long sig_address __attribute__ ((aligned (8)));
 	unsigned long sig_desc;
 
 	/* Context switch saved kernel state. */
-	unsigned long ksp;
+	unsigned long ksp __attribute__ ((aligned (8)));
 	unsigned long kpc;
 	unsigned long kpsr;
 	unsigned long kwim;
@@ -47,9 +47,9 @@ struct thread_struct {
 	/* A place to store user windows and stack pointers
 	 * when the stack needs inspection.
 	 */
-#define NUM_SPARCWINS 8
-	struct reg_window reg_window[NUM_SPARCWINS];
-	unsigned long rwbuf_stkptrs[NUM_SPARCWINS];
+#define NSWINS 8
+	struct reg_window reg_window[NSWINS] __attribute__ ((aligned (8)));
+	unsigned long rwbuf_stkptrs[NSWINS] __attribute__ ((aligned (8)));
 	unsigned long w_saved;
 
 	/* Where our page table lives. */
@@ -62,7 +62,7 @@ struct thread_struct {
 	int context;
 
 	/* Floating point regs */
-	unsigned long   float_regs[64];
+	unsigned long   float_regs[64] __attribute__ ((aligned (8)));
 	unsigned long   fsr;
 	struct sigstack sstk_info;
 };
