@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.20 1997/09/11 02:27:29 cort Exp $
+ * $Id: setup.c,v 1.21 1997/09/17 04:07:30 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -49,10 +49,6 @@ struct screen_info screen_info = {
  * I really need to add multiple-console support... -- Cort
  */
 int pmac_display_supported(char *name)
-{
-	return 0;
-}
-int sd_find_target(void *a, int b)
 {
 	return 0;
 }

@@ -160,6 +160,28 @@ note_scsi_host(struct device_node *node, void *host)
 	}
 }
 
+#ifdef CONFIG_SCSI
+/* Find the device number for the disk (if any) at target tgt
+   on host adaptor host.
+   XXX this really really should be in drivers/scsi/sd.c. */
+#include <linux/blkdev.h>
+#include "../../../drivers/scsi/scsi.h"
+#include "../../../drivers/scsi/sd.h"
+#include "../../../drivers/scsi/hosts.h"
+
+int sd_find_target(void *host, int tgt)
+{
+    Scsi_Disk *dp;
+    int i;
+
+    for (dp = rscsi_disks, i = 0; i < sd_template.dev_max; ++i, ++dp)
+        if (dp->device != NULL && dp->device->host == host
+            && dp->device->id == tgt)
+            return MKDEV(SCSI_DISK_MAJOR, i << 4);
+    return 0;
+}
+#endif
+
 void find_boot_device(void)
 {
 	int dev;
@@ -170,9 +192,7 @@ void find_boot_device(void)
 	if (boot_host == NULL)
 		return;
 #ifdef CONFIG_SCSI
-	/* removed this to get the compile to finish -- Cort */
-	/*dev = sd_find_target(boot_host, boot_target);*/
-	printk("find_boot_device(): not looking for scsi target\n");
+	dev = sd_find_target(boot_host, boot_target);
 	if (dev == 0)
 		return;
 	boot_dev = to_kdev_t(dev + boot_part);
