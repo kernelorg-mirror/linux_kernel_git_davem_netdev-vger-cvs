@@ -2095,6 +2095,10 @@ __initfunc(unsigned long con_init(unsigned long kmem_start))
 	set_origin(currcons);
 	csi_J(currcons, 0);
 
+	printk("Console: %s %s %ldx%ld",
+		can_do_color ? "colour" : "mono",
+		display_desc, video_num_columns, video_num_lines);
+
 	/* Figure out the size of the screen and screen font so we
 	   can figure out the appropriate screen size should we load
 	   a different font */
@@ -2108,15 +2112,10 @@ __initfunc(unsigned long con_init(unsigned long kmem_start))
 		/* This may be suboptimal but is a safe bet - go with it */
 		video_scan_lines = video_font_height * video_num_lines;
 
-		printk("Console: %ld point font, %ld scans\n",
-		       video_font_height, video_scan_lines);
+		printk(", %ld point font, %ld scans",
+			video_font_height, video_scan_lines);
 	}
-
-	printk("Console: %s %s %ldx%ld, %d virtual console%s (max %d)\n",
-		can_do_color ? "colour" : "mono",
-		display_desc, video_num_columns, video_num_lines,
-		MIN_NR_CONSOLES, (MIN_NR_CONSOLES == 1) ? "" : "s",
-	        MAX_NR_CONSOLES);
+	printk("\n");
 
 	con_type_init_finish();
 
