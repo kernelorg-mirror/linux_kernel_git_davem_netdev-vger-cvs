@@ -71,7 +71,7 @@
  * so that the kernel can change the entries as needed. Also valid for
  * obvious reasons.
  */
-#define _SUN4C_PAGE_TABLE     (_SUN4C_PAGE_VALID | _SUN4C_PAGE_WRITE | _SUN4C_PAGE_REF | _SUN4C_PAGE_DIRTY)
+#define _SUN4C_PAGE_TABLE     (_SUN4C_PAGE_VALID | _SUN4C_PAGE_WRITE | _SUN4C_PAGE_REF | _SUN4C_PAGE_DIRTY | _SUN4C_PAGE_PRIV)
 #define _SUN4C_PAGE_CHG_MASK  (_SUN4C_PAGE_REF | _SUN4C_PAGE_DIRTY | _SUN4C_PFN_MASK)
 #define _SUN4C_PGD_CHG_MASK   (_SUN4C_PAGE_REF | _SUN4C_PAGE_DIRTY | _SUN4C_PGD_PFN_MASK)
 
@@ -86,8 +86,9 @@
 
 /* The Sun4c mmu physical segment map allocation data structure.
  * For each physical segmap available on the mmu we have one entry,
- * 127 on the sun4c and 512 on the sun4.  Each segmap can be in
- * various stages of allocation.
+ * 127 on the sun4c (except SparcStation 2's which seem to have 255)
+ * and 512 on the sun4.  Each segmap can be in various stages of
+ * allocation.
  */
 #define PSEG_ENTRIES  513     /* We allocate 513 entries for simplicity */
 extern unsigned int phys_seg_map[PSEG_ENTRIES];
