@@ -1,10 +1,12 @@
 /*
- * $Id: smp.c,v 1.64 1999/09/10 10:40:08 davem Exp $
+ * $Id: smp.c,v 1.65 1999/09/14 00:51:53 cort Exp $
  *
  * Smp support for ppc.
  *
  * Written by Cort Dougan (cort@cs.nmt.edu) borrowing a great
  * deal of code from the sparc and intel versions.
+ *
+ * Copyright (C) 1999 Cort Dougan <cort@cs.nmt.edu>
  *
  * Support for PReP (Motorola MTX/MVME) SMP by Troy Benjegerdes
  * (troy@microux.com, hozer@drgw.net)
@@ -297,16 +299,8 @@ void __init smp_boot_cpus(void)
 		cpu_nr = smp_chrp_cpu_nr;
 		break;
 	case _MACH_gemini:
-                cpu_nr =
-			((readb(GEMINI_CPUSTAT) & GEMINI_CPU_COUNT_MASK)>>2);
-                /* I put this here because you won't get anything to work
-                 * on multiple 750's without the cache locking bit on
-                 * spinlocks.  --Dan */
-#ifdef CONFIG_QUAD_750
+                cpu_nr = (readb(GEMINI_CPUSTAT) & GEMINI_CPU_COUNT_MASK)>>2;
                 cpu_nr = (smp_num_cpus == 0) ? 4 : smp_num_cpus;
-#else
-                cpu_nr = 2;
-#endif
 		break;
 	}
 
