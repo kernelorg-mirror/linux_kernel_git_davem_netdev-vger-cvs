@@ -170,8 +170,8 @@ probe_cpu(void)
 	}
 
 	if(i==NSPARCCHIPS)
-		printk("DEBUG: psr.impl = 0x%x   psr.vers = 0x%x\n", psr_impl, 
-		       psr_vers);
+		prom_printf("DEBUG: psr.impl = 0x%x   psr.vers = 0x%x\n", psr_impl, 
+			    psr_vers);
 
 	for(i = 0; i<NSPARCFPU; i++) {
 		if(linux_sparc_fpu[i].psr_impl == psr_impl)
@@ -182,12 +182,13 @@ probe_cpu(void)
 	}
 
 	if(i == NSPARCFPU) {
-		printk("DEBUG: psr.impl = 0x%x  fsr.vers = 0x%x\n", psr_impl, fpu_vers);
+		prom_printf("DEBUG: psr.impl = 0x%x  fsr.vers = 0x%x\n", psr_impl,
+			    fpu_vers);
 		sparc_fpu_type[cpuid] = linux_sparc_fpu[31].fp_name;
 	}
 
-	printk("cpu%d CPU: %s \n", cpuid, sparc_cpu_type[cpuid]);
-	printk("cpu%d FPU: %s \n", cpuid, sparc_fpu_type[cpuid]);
+	prom_printf("cpu%d CPU: %s \n", cpuid, sparc_cpu_type[cpuid]);
+	prom_printf("cpu%d FPU: %s \n", cpuid, sparc_fpu_type[cpuid]);
 
 	return;
 }
@@ -212,8 +213,8 @@ probe_vac(void)
 		sun4c_vacinfo.log2lsize = 5;
 		break;
 	default:
-		printk("probe_vac: Didn't expect vac-linesize of %d, halting\n",
-		       sun4c_vacinfo.linesize);
+		prom_printf("probe_vac: Didn't expect vac-linesize of %d, halting\n",
+			    sun4c_vacinfo.linesize);
 	};
 
 	propval = prom_getintdefault(prom_root_node, "vac_hwflush", -1);
@@ -221,13 +222,48 @@ probe_vac(void)
 				      prom_getintdefault(prom_root_node,
 							 "vac-hwflush", 0) :
 				      propval);
-	printk("SUN4C: VAC size %d line size %d using %s flushes ",
+
+	prom_printf("SUN4C: VAC size %d line size %d using %s flushes ",
 	       sun4c_vacinfo.num_bytes, sun4c_vacinfo.linesize,
 	       (sun4c_vacinfo.do_hwflushes ? "hardware" : "software"));
+	if(sun4c_vacinfo.num_bytes != 65536) {
+		prom_printf("WEIRD Sun4C VAC cache size, tell davem");
+		prom_halt();
+	}
+
+	/* setup the low-level assembly routine ptrs */
+	if(sun4c_vacinfo.do_hwflushes) {
+		if(sun4c_vacinfo.linesize == 16) {
+			sun4c_ctxflush = (unsigned long)sun4c_ctxflush_hw64KB16B;
+			sun4c_segflush = (unsigned long)sun4c_segflush_hw64KB16B;
+			sun4c_pgflush = (unsigned long)sun4c_pgflush_hw64KB16B;
+		} else if(sun4c_vacinfo.linesize == 32) {
+			sun4c_ctxflush = (unsigned long)sun4c_ctxflush_hw64KB32B;
+			sun4c_segflush = (unsigned long)sun4c_segflush_hw64KB32B;
+			sun4c_pgflush = (unsigned long)sun4c_pgflush_hw64KB32B;
+		} else {
+			prom_printf("WEIRD Sun4C VAC cache line size, tell davem\n");
+			prom_halt();
+		}
+	} else {
+		if(sun4c_vacinfo.linesize == 16) {
+			sun4c_ctxflush = (unsigned long)sun4c_ctxflush_sw64KB16B;
+			sun4c_segflush = (unsigned long)sun4c_segflush_sw64KB16B;
+			sun4c_pgflush = (unsigned long)sun4c_pgflush_sw64KB16B;
+		} else if(sun4c_vacinfo.linesize == 32) {
+			sun4c_ctxflush = (unsigned long)sun4c_ctxflush_sw64KB32B;
+			sun4c_segflush = (unsigned long)sun4c_segflush_sw64KB32B;
+			sun4c_pgflush = (unsigned long)sun4c_pgflush_sw64KB32B;
+		} else {
+			prom_printf("WEIRD Sun4C VAC cache line size, tell davem\n");
+			prom_halt();
+		}
+	}
+
 
 	sun4c_flush_all();
 	sun4c_enable_vac();
-	printk("enabled\n");
+	prom_printf("enabled\n");
 
 	return;
 }
@@ -250,11 +286,11 @@ probe_mmu(void)
 		num_segmaps = prom_getintdefault(prom_root_node, "mmu-npmg", 128);
 		num_contexts = find_mmu_num_contexts(prom_root_node);
 
-		printk("cpu%d MMU segmaps: %d     MMU contexts: %d\n", cpuid,
-		       num_segmaps, num_contexts);
+		prom_printf("cpu%d MMU segmaps: %d     MMU contexts: %d\n", cpuid,
+			    num_segmaps, num_contexts);
 		break;
 	default:
-		printk("cpu%d probe_mmu: sparc_cpu_model botch\n", cpuid);
+		prom_printf("cpu%d probe_mmu: sparc_cpu_model botch\n", cpuid);
 		break;
 	};
 
@@ -276,7 +312,7 @@ probe_clock(int fchild)
 
 	node = 0;
 	if(sparc_cpu_model == sun4) {
-		printk("probe_clock: No SUN4 Clock/Timer support yet...\n");
+		prom_printf("probe_clock: No SUN4 Clock/Timer support yet...\n");
 		return;
 	}
 	if(sparc_cpu_model == sun4c) node=prom_getchild(prom_root_node);
@@ -290,7 +326,7 @@ probe_clock(int fchild)
 		if(strcmp(node_str, "mk48t02") == 0) {
 			sp_clock_typ = MSTK48T02;
 			if(prom_getproperty(node, "reg", (char *) clk_reg, sizeof(clk_reg)) == -1) {
-				printk("probe_clock: FAILED!\n");
+				prom_printf("probe_clock: FAILED!\n");
 				halt();
 			}
 			prom_apply_obio_ranges(clk_reg, 1);
@@ -307,7 +343,7 @@ probe_clock(int fchild)
 			sp_clock_typ = MSTK48T08;
 			if(prom_getproperty(node, "reg", (char *) clk_reg,
 					    sizeof(clk_reg)) == -1) {
-				printk("probe_clock: FAILED!\n");
+				prom_printf("probe_clock: FAILED!\n");
 				halt();
 			}
 			prom_apply_obio_ranges(clk_reg, 1);
@@ -323,7 +359,7 @@ probe_clock(int fchild)
 
 		node = prom_getsibling(node);
 		if(node == 0) {
-			printk("Aieee, could not find timer chip type\n");
+			prom_printf("Aieee, could not find timer chip type\n");
 			return;
 		}
 	}
@@ -352,7 +388,7 @@ probe_clock(int fchild)
 		    prom_searchsiblings (prom_getchild(prom_root_node), "obio")) == 0 ||
 		   (obio_node = prom_getchild (obio_node)) == 0 ||
 		   (cnt_node = prom_searchsiblings (obio_node, "counter")) == 0) {
-			printk ("Cannot find /obio/counter node\n");
+			prom_printf ("Cannot find /obio/counter node\n");
 			prom_halt ();
 		}
 		reg_count = prom_getproperty(cnt_node, "reg",
@@ -402,7 +438,7 @@ probe_auxio(void)
 		node = prom_getchild(node);
 		auxio_nd = prom_searchsiblings(node, "auxio");
 		if(!auxio_nd) {
-			printk("Cannot find auxio node, cannot continue...\n");
+			prom_printf("Cannot find auxio node, cannot continue...\n");
 			prom_halt();
 		}
 	}
@@ -411,9 +447,9 @@ probe_auxio(void)
 	/* Map the register both read and write */
 	sparc_alloc_io(auxregs[0].phys_addr, (void *) AUXIO_VADDR,
 		       auxregs[0].reg_size, "auxilliaryIO", auxregs[0].which_io, 0x0);
-	printk("Mapped AUXIO at paddr %08lx vaddr %08lx\n",
-	       (unsigned long) auxregs[0].phys_addr,
-	       (unsigned long) AUXIO_VADDR);
+	prom_printf("Mapped AUXIO at paddr %08lx vaddr %08lx\n",
+		    (unsigned long) auxregs[0].phys_addr,
+		    (unsigned long) AUXIO_VADDR);
 	return;
 }
 
@@ -452,18 +488,18 @@ probe_devices(unsigned long mem_start)
 			}
 		};
 		if(cpu_ctr == 0) {
-			printk("No CPU nodes found, cannot continue.\n");
+			prom_printf("No CPU nodes found, cannot continue.\n");
 			/* Probably a sun4d or sun4e, Sun is trying to trick us ;-) */
 			halt();
 		}
-		printk("Found %d CPU prom device tree node(s).\n", cpu_ctr);
+		prom_printf("Found %d CPU prom device tree node(s).\n", cpu_ctr);
 	};
 	prom_node_cpu = cpu_nds[0];
 
 	linux_num_cpus = cpu_ctr;
 	for(i=0; i<cpu_ctr; i++) {
 		prom_getstring(cpu_nds[i], "name", node_str, sizeof(node_str));
-		printk("cpu%d: %s \n", i, node_str);
+		prom_printf("cpu%d: %s \n", i, node_str);
 	}
 
 	probe_cpu();
