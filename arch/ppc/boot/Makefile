@@ -76,7 +76,7 @@ zvmlinux.initrd: zvmlinux
 	rm zvmlinux.initrd.tmp
 
 zImage: zvmlinux mkprep sImage
-ifdef CONFIG_GEMINI
+ifdef CONFIG_PREP
 	./mkprep -pbp zvmlinux zImage
 endif
 
