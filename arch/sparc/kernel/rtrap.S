@@ -1,4 +1,4 @@
-/* $Id: rtrap.S,v 1.12 1995-11-27 02:43:07 davem Exp $
+/* $Id: rtrap.S,v 1.13 1995-12-09 02:13:19 miguel Exp $
  * rtrap.S: Return from Sparc trap low-level code.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -82,7 +82,7 @@ signal_p:
 	be	ret_trap_continue
 	 nop
 
-	mov	%twin_tmp2, %o0		! oldmask
+	mov	%twin_tmp3, %o0		! oldmask
 	add	%sp, REGWIN_SZ, %o1	! pt_regs ptr
 	call	C_LABEL(do_signal)
 	 nop
