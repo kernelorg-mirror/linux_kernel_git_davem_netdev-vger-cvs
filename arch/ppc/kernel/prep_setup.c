@@ -519,7 +519,7 @@ prep_do_IRQ(struct pt_regs *regs,
 	    int            cpu,
             int            isfake)
 {
-	int irq;
+	int irq, last_irq = -1;
 	unsigned long bits = 0;
 
         hardirq_enter(cpu);
@@ -528,11 +528,17 @@ prep_do_IRQ(struct pt_regs *regs,
         irq = inb(0x20) & 7;
         if (irq == 2)
         {
-#if 0
 retry_cascade:
-#endif		
                 outb(0x0C, 0xA0);
                 irq = (inb(0xA0) & 7) + 8;
+		/*
+		 * This is a dirty hack but it works.  It keeps
+		 * us from loosing interrupts on the slave
+		 * controller. -- Cort
+		 */
+		if ( irq == last_irq )
+			goto out;
+		last_irq = irq;
                 bits |= 1UL << irq;
         }
         else
@@ -548,11 +554,9 @@ retry_cascade:
 	{
                 ppc_irq_dispatch_handler( regs, irq );
 	}
-#if 0	
-        if ( irq > 7 )
-                goto retry_cascade;
+	if ( irq > 7 )
+		goto retry_cascade;
 out:	
-#endif
         hardirq_exit(cpu);
 }
 
