@@ -1,4 +1,4 @@
-/* $Id: io.h,v 1.45 2001-12-12 00:13:56 davem Exp $ */
+/* $Id: io.h,v 1.46 2001-12-13 04:16:52 davem Exp $ */
 #ifndef __SPARC64_IO_H
 #define __SPARC64_IO_H
 
@@ -20,14 +20,6 @@ extern unsigned long bus_to_virt_not_defined_use_pci_map(volatile void *addr);
 
 extern unsigned long phys_base;
 #define page_to_phys(page)	((((page) - mem_map) << PAGE_SHIFT)+phys_base)
-
-#ifdef DMA_CHUNK_SIZE
-#define BIOVEC_MERGEABLE(vec1, vec2)	\
-	((((bvec_to_phys((vec1)) + (vec1)->bv_len) | bvec_to_phys((vec2))) & (DMA_CHUNK_SIZE - 1)) == 0)
-#else
-#define BIOVEC_MERGEABLE(vec1, vec2)	\
-	((bvec_to_phys((vec1)) + (vec1)->bv_len) == bvec_to_phys((vec2)))
-#endif
 
 /* Different PCI controllers we support have their PCI MEM space
  * mapped to an either 2GB (Psycho) or 4GB (Sabre) aligned area,

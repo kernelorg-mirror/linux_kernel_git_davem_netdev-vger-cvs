@@ -192,35 +192,7 @@ recount_segments(Scsi_Cmnd * SCpnt)
 	struct request *req = &SCpnt->request;
 	struct Scsi_Host *SHpnt = SCpnt->host;
 
-	req->nr_segments = __count_segments(req, SHpnt->unchecked_isa_dma,NULL);
-}
-
-/*
- * IOMMU hackery for sparc64
- */
-#ifdef DMA_CHUNK_SIZE
-
-#define MERGEABLE_BUFFERS(X,Y) \
-	((((bvec_to_phys(__BVEC_END((X))) + __BVEC_END((X))->bv_len) | bio_to_phys((Y))) & (DMA_CHUNK_SIZE - 1)) == 0)
-
-static inline int scsi_new_mergeable(request_queue_t * q,
-				     struct request * req,
-				     struct bio *bio)
-{
-	int nr_segs = bio_hw_segments(q, bio);
-
-	/*
-	 * pci_map_sg will be able to merge these two
-	 * into a single hardware sg entry, check if
-	 * we'll have enough memory for the sg list.
-	 * scsi.c allocates for this purpose
-	 * min(64,sg_tablesize) entries.
-	 */
-	if (req->nr_segments + nr_segs > q->max_segments)
-		return 0;
-
-	req->nr_segments += nr_segs;
-	return 1;
+	req->nr_phys_segments = __count_segments(req, SHpnt->unchecked_isa_dma,NULL);
 }
 
 static inline int scsi_new_segment(request_queue_t * q,
@@ -228,30 +200,8 @@ static inline int scsi_new_segment(request_queue_t * q,
 				   struct bio *bio)
 {
 	int nr_segs = bio_hw_segments(q, bio);
-	/*
-	 * pci_map_sg won't be able to map these two
-	 * into a single hardware sg entry, so we have to
-	 * check if things fit into sg_tablesize.
-	 */
-	if (req->nr_hw_segments + nr_segs > q->max_segments)
-		return 0;
-	else if (req->nr_segments + nr_segs > q->max_segments)
-		return 0;
 
-	req->nr_hw_segments += nr_segs;
-	req->nr_segments += nr_segs;
-	return 1;
-}
-
-#else /* DMA_CHUNK_SIZE */
-
-static inline int scsi_new_segment(request_queue_t * q,
-				   struct request * req,
-				   struct bio *bio)
-{
-	int nr_segs = bio_hw_segments(q, bio);
-
-	if (req->nr_segments + nr_segs > q->max_segments) {
+	if (req->nr_phys_segments + nr_segs > q->max_segments) {
 		req->flags |= REQ_NOMERGE;
 		return 0;
 	}
@@ -260,10 +210,9 @@ static inline int scsi_new_segment(request_queue_t * q,
 	 * This will form the start of a new segment.  Bump the 
 	 * counter.
 	 */
-	req->nr_segments += nr_segs;
+	req->nr_phys_segments += nr_segs;
 	return 1;
 }
-#endif /* DMA_CHUNK_SIZE */
 
 /*
  * Function:    __scsi_merge_fn()
@@ -306,11 +255,6 @@ __inline static int __scsi_back_merge_fn(request_queue_t * q,
 		return 0;
 	}
 
-#ifdef DMA_CHUNK_SIZE
-	if (MERGEABLE_BUFFERS(req->biotail, bio))
-		return scsi_new_mergeable(q, req, bio);
-#endif
-
 	return scsi_new_segment(q, req, bio);
 }
 
@@ -323,10 +267,6 @@ __inline static int __scsi_front_merge_fn(request_queue_t * q,
 		return 0;
 	}
 
-#ifdef DMA_CHUNK_SIZE
-	if (MERGEABLE_BUFFERS(bio, req->bio))
-		return scsi_new_mergeable(q, req, bio);
-#endif
 	return scsi_new_segment(q, req, bio);
 }
 
@@ -396,7 +336,7 @@ inline static int scsi_merge_requests_fn(request_queue_t * q,
 	if ((req->nr_sectors + next->nr_sectors) > q->max_sectors)
 		return 0;
 
-	bio_segs = req->nr_segments + next->nr_segments;
+	bio_segs = req->nr_phys_segments + next->nr_phys_segments;
 	if (blk_contig_segment(q, req->biotail, next->bio))
 		bio_segs--;
 
@@ -406,26 +346,11 @@ inline static int scsi_merge_requests_fn(request_queue_t * q,
 	if (bio_segs > q->max_segments)
 		return 0;
 
-#ifdef DMA_CHUNK_SIZE
-	bio_segs = req->nr_hw_segments + next->nr_hw_segments;
-	if (blk_contig_segment(q, req->biotail, next->bio))
-		bio_segs--;
-
-	/* If dynamic DMA mapping can merge last segment in req with
-	 * first segment in next, then the check for hw segments was
-	 * done above already, so we can always merge.
-	 */
-	if (bio_segs > q->max_segments)
-		return 0;
-
-	req->nr_hw_segments = bio_segs;
-#endif
-
 	/*
 	 * This will form the start of a new segment.  Bump the 
 	 * counter.
 	 */
-	req->nr_segments = bio_segs;
+	req->nr_phys_segments = bio_segs;
 	return 1;
 }
 
@@ -483,7 +408,7 @@ __inline static int __init_io(Scsi_Cmnd * SCpnt,
 	if (!sg_count_valid) {
 		count = __count_segments(req, dma_host, NULL);
 	} else {
-		count = req->nr_segments;
+		count = req->nr_phys_segments;
 	}
 
 	/*
@@ -530,7 +455,7 @@ __inline static int __init_io(Scsi_Cmnd * SCpnt,
 		 */
 		printk("Warning - running *really* short on DMA buffers\n");
 		this_count = req->current_nr_sectors;
-		printk("SCSI: depth is %d, # segs %d, # hw segs %d\n", SHpnt->host_busy, req->nr_segments, req->nr_hw_segments);
+		printk("SCSI: depth is %d, # phys segs %d, # hw segs %d\n", SHpnt->host_busy, req->nr_phys_segments, req->nr_hw_segments);
 		goto single_segment;
 	}
 

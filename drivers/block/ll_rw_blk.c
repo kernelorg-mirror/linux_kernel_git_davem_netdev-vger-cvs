@@ -373,7 +373,7 @@ inline int blk_contig_segment(request_queue_t *q, struct bio *bio,
 
 /*
  * map a request to scatterlist, return number of sg entries setup. Caller
- * must make sure sg can hold rq->nr_segments entries
+ * must make sure sg can hold rq->nr_phys_segments entries
  */
 int blk_rq_map_sg(request_queue_t *q, struct request *rq, struct scatterlist *sg)
 {
@@ -408,7 +408,7 @@ int blk_rq_map_sg(request_queue_t *q, struct request *rq, struct scatterlist *sg
 			} else {
 new_segment:
 				if (nsegs >= q->max_segments) {
-					printk("map: %d >= %d, i %d, segs %d, size %ld\n", nsegs, q->max_segments, i, rq->nr_segments, rq->nr_sectors);
+					printk("map: %d >= %d, i %d, phys_segs %d, size %ld\n", nsegs, q->max_segments, i, rq->nr_phys_segments, rq->nr_sectors);
 					BUG();
 				}
 
@@ -435,8 +435,8 @@ static inline int ll_new_segment(request_queue_t *q, struct request *req,
 {
 	int nr_segs = bio_hw_segments(q, bio);
 
-	if (req->nr_segments + nr_segs <= q->max_segments) {
-		req->nr_segments += nr_segs;
+	if (req->nr_phys_segments + nr_segs <= q->max_segments) {
+		req->nr_phys_segments += nr_segs;
 		return 1;
 	}
 
@@ -469,7 +469,7 @@ static int ll_front_merge_fn(request_queue_t *q, struct request *req,
 static int ll_merge_requests_fn(request_queue_t *q, struct request *req,
 				struct request *next)
 {
-	int total_segments = req->nr_segments + next->nr_segments;
+	int total_segments = req->nr_phys_segments + next->nr_phys_segments;
 
 	if (blk_contig_segment(q, req->biotail, next->bio))
 		total_segments--;
@@ -477,7 +477,7 @@ static int ll_merge_requests_fn(request_queue_t *q, struct request *req,
 	if (total_segments > q->max_segments)
 		return 0;
 
-	req->nr_segments = total_segments;
+	req->nr_phys_segments = total_segments;
 	return 1;
 }
 
@@ -967,16 +967,6 @@ static int __make_request(request_queue_t *q, struct bio *bio)
 	cur_nr_sectors = bio_iovec(bio)->bv_len >> 9;
 	rw = bio_data_dir(bio);
 
-#if 1 /* XXX Makes no writes actually go to disk.
-       * XXX Use this on kernels you do not trust such
-       * XXX as current 2.5.1-preX :-) -DaveM
-       */
-	if (rw & WRITE) {
-		set_bit(BIO_UPTODATE, &bio->bi_flags);
-		bio->bi_end_io(bio, nr_sectors);
-		return 0;
-	}
-#endif
 	/*
 	 * low level driver can indicate that it wants pages above a
 	 * certain limit bounced to low memory (ie for highmem, or even
@@ -1111,7 +1101,7 @@ get_rq:
 	req->hard_sector = req->sector = sector;
 	req->hard_nr_sectors = req->nr_sectors = nr_sectors;
 	req->current_nr_sectors = req->hard_cur_sectors = cur_nr_sectors;
-	req->nr_segments = bio->bi_vcnt;
+	req->nr_phys_segments = bio->bi_vcnt;
 	req->nr_hw_segments = bio_hw_segments(q, bio);
 	req->buffer = bio_data(bio);	/* see ->buffer comment above */
 	req->waiting = NULL;

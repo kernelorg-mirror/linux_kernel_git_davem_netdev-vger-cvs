@@ -82,7 +82,7 @@ static void __scsi_insert_special(request_queue_t *q, struct request *rq,
 	rq->special = data;
 	rq->q = NULL;
 	rq->bio = rq->biotail = NULL;
-	rq->nr_segments = 0;
+	rq->nr_phys_segments = 0;
 	rq->elevator_sequence = 0;
 
 	/*

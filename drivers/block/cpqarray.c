@@ -864,7 +864,7 @@ queue_next:
 		goto startio;
 
 	creq = elv_next_request(q);
-	if (creq->nr_segments > SG_MAX)
+	if (creq->nr_phys_segments > SG_MAX)
 		BUG();
 
 	if (h->ctlr != MAJOR(creq->rq_dev)-MAJOR_NR || h->ctlr > nr_ctlr)
