@@ -6,8 +6,6 @@
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *	Mike Shaver		<shaver@ingenia.com>
  *
- *	$Id: ndisc.c,v 1.17 1997-09-21 18:33:09 kuznet Exp $
- *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
  *      as published by the Free Software Foundation; either version
@@ -617,7 +615,11 @@ void ndisc_send_ns(struct device *dev, struct neighbour *neigh,
 		return;
 	}
 
+#if 0
+	/* Why Pedro did it? Is it remnant of early
+	   attempts to avoid looping back? I have no idea. --ANK */
 	skb->pkt_type = PACKET_NDISC;
+#endif
 
 	if (saddr == NULL) {
 		struct inet6_ifaddr *ifa;

@@ -151,6 +151,7 @@ static int netlink_create(struct socket *sock, int protocol)
 		return -ENOMEM;
 
 	sock_init_data(sock,sk);
+	sk->destruct = NULL;
 	
 	sk->mtu=4096;
 	sk->protocol=protocol;

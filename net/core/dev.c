@@ -447,8 +447,24 @@ static void queue_xmit_nit(struct sk_buff *skb, struct device *dev)
 			struct sk_buff *skb2;
 			if ((skb2 = skb_clone(skb, GFP_ATOMIC)) == NULL)
 				break;
-			skb2->mac.raw = skb2->data;
-			skb2->nh.raw = skb2->h.raw = skb2->data + dev->hard_header_len;
+
+			/* Code, following below is wrong.
+
+			   The only reason, why it does work is that
+			   ONLY packet sockets receive outgoing
+			   packets. If such a packet will be (occasionally)
+			   received by normal packet handler, wich expects
+			   that mac header is pulled...
+			 */
+
+			skb2->mac.raw = skb->nh.raw = skb2->data;
+
+			/* See comments in packet/af_packet.c */
+			if (dev->hard_header)
+				skb->nh.raw += dev->hard_header_len;
+
+			skb2->h.raw = skb2->nh.raw;
+			skb2->pkt_type = PACKET_OUTGOING;
 			ptype->func(skb2, skb->dev, ptype);
 		}
 	}
@@ -732,15 +748,17 @@ void net_bh(void)
 		pt_prev = NULL;
 		for (ptype = ptype_all; ptype!=NULL; ptype=ptype->next)
 		{
-			if(pt_prev)
-			{
-				struct sk_buff *skb2=skb_clone(skb, GFP_ATOMIC);
-				if(skb2)
-					pt_prev->func(skb2,skb->dev, pt_prev);
+			if (!ptype->dev || ptype->dev == skb->dev) {
+				if(pt_prev)
+				{
+					struct sk_buff *skb2=skb_clone(skb, GFP_ATOMIC);
+					if(skb2)
+						pt_prev->func(skb2,skb->dev, pt_prev);
+				}
+				pt_prev=ptype;
 			}
-			pt_prev=ptype;
 		}
-		
+
 		for (ptype = ptype_base[ntohs(type)&15]; ptype != NULL; ptype = ptype->next) 
 		{
 			if (ptype->type == type && (!ptype->dev || ptype->dev==skb->dev))
@@ -1122,20 +1140,44 @@ int dev_get_wireless_info(char * buffer, char **start, off_t offset,
 #endif	/* CONFIG_PROC_FS */
 #endif	/* CONFIG_NET_RADIO */
 
+void dev_set_promiscuity(struct device *dev, int inc)
+{
+	unsigned short old_flags = dev->flags;
+
+	dev->flags |= IFF_PROMISC;
+	if ((dev->promiscuity += inc) == 0)
+		dev->flags &= ~IFF_PROMISC;
+	if (dev->flags^old_flags) {
+		dev_mc_upload(dev);
+		printk(KERN_INFO "device %s %s promiscuous mode\n",
+		       dev->name, (dev->flags&IFF_PROMISC) ? "entered" : "leaved");
+	}
+}
+
+void dev_set_allmulti(struct device *dev, int inc)
+{
+	unsigned short old_flags = dev->flags;
+
+	dev->flags |= IFF_ALLMULTI;
+	if ((dev->allmulti += inc) == 0)
+		dev->flags &= ~IFF_ALLMULTI;
+	if (dev->flags^old_flags)
+		dev_mc_upload(dev);
+}
 
 int dev_change_flags(struct device *dev, unsigned flags)
 {
 	int ret;
 	int old_flags = dev->flags;
-				
+
 	/*
 	 *	Set the flags on our device.
 	 */
-				 
+
 	dev->flags = (flags & (IFF_DEBUG|IFF_NOTRAILERS|IFF_RUNNING|IFF_NOARP|
-			       IFF_PROMISC|IFF_ALLMULTI|IFF_SLAVE|IFF_MASTER|
+			       IFF_SLAVE|IFF_MASTER|
 			       IFF_MULTICAST|IFF_PORTSEL|IFF_AUTOMEDIA)) |
-				     (dev->flags & (IFF_UP|IFF_VOLATILE));
+				       (dev->flags & (IFF_UP|IFF_VOLATILE|IFF_PROMISC));
 
 	/*
 	 *	Load in the correct multicast list now the flags have changed.
@@ -1148,22 +1190,18 @@ int dev_change_flags(struct device *dev, unsigned flags)
 	 *	according to user attempts to set it, rather than blindly
 	 *	setting it.
 	 */
-			  	 
+
+	ret = 0;
 	if ((old_flags^flags)&IFF_UP)	/* Bit is different  ? */
 	{
 		if(old_flags&IFF_UP)		/* Gone down */
 			ret=dev_close(dev); 		
 		else				/* Come up */
 			ret=dev_open(dev);
+
+		if (ret == 0)
+			dev_mc_upload(dev);
 	}
-	else
-		ret=0;
-
-	/*
-	 *	Load in the correct multicast list now the flags have changed.
-	 */				
-
-	dev_mc_upload(dev);
 
 	if (dev->flags&IFF_UP &&
 	    ((old_flags^dev->flags)&~(IFF_UP|IFF_RUNNING|IFF_PROMISC|IFF_VOLATILE))) {
@@ -1171,15 +1209,14 @@ int dev_change_flags(struct device *dev, unsigned flags)
 		notifier_call_chain(&netdev_chain, NETDEV_CHANGE, dev);
 	}
 
-	if ((dev->flags^old_flags)&IFF_PROMISC) {
-		if (dev->flags&IFF_PROMISC)
-			printk(KERN_INFO "%s entered promiscuous mode.\n", dev->name);
-		else
-			printk(KERN_INFO "%s leaved promiscuous mode.\n", dev->name);
+	if ((flags^dev->gflags)&IFF_PROMISC) {
+		int inc = (flags&IFF_PROMISC) ? +1 : -1;
+		dev->gflags ^= IFF_PROMISC;
+		dev_set_promiscuity(dev, inc);
 	}
+
 	return ret;
 }
-
 
 /*
  *	Perform the SIOCxIFxxx calls. 
@@ -1196,7 +1233,7 @@ static int dev_ifsioc(struct ifreq *ifr, unsigned int cmd)
 	switch(cmd) 
 	{
 		case SIOCGIFFLAGS:	/* Get interface flags */
-			ifr->ifr_flags = dev->flags;
+			ifr->ifr_flags = (dev->flags&~IFF_PROMISC)|(dev->gflags&IFF_PROMISC);
 			return 0;
 
 		case SIOCSIFFLAGS:	/* Set interface flags */
@@ -1277,6 +1314,7 @@ static int dev_ifsioc(struct ifreq *ifr, unsigned int cmd)
 			if(dev->set_multicast_list==NULL ||
 			   ifr->ifr_hwaddr.sa_family!=AF_UNSPEC)
 				return -EINVAL;
+			printk(KERN_DEBUG "SIOCADDMULTI ioctl is deprecated\n");
 			dev_mc_add(dev,ifr->ifr_hwaddr.sa_data, dev->addr_len, 1);
 			return 0;
 
@@ -1284,6 +1322,7 @@ static int dev_ifsioc(struct ifreq *ifr, unsigned int cmd)
 			if(dev->set_multicast_list==NULL ||
 			   ifr->ifr_hwaddr.sa_family!=AF_UNSPEC)
 				return -EINVAL;
+			printk(KERN_DEBUG "SIOCDELMULTI ioctl is deprecated\n");
 			dev_mc_delete(dev,ifr->ifr_hwaddr.sa_data,dev->addr_len, 1);
 			return 0;
 

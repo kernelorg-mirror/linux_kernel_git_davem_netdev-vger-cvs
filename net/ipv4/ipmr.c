@@ -114,7 +114,7 @@ struct device *ipmr_new_tunnel(struct vifctl *v)
 		return NULL;
 	}
 
-	dev->flags |= IFF_MULTICAST|IFF_ALLMULTI;
+	dev->flags |= IFF_MULTICAST;
 
 	((struct ipip_tunnel*)dev->priv)->parms.link = link;
 	iph = &((struct ipip_tunnel*)dev->priv)->parms.iph;
@@ -126,6 +126,7 @@ struct device *ipmr_new_tunnel(struct vifctl *v)
 		kfree(dev);
 		return NULL;
 	}
+	dev_set_allmulti(dev, +1);
 	return dev;
 }
 
@@ -145,8 +146,7 @@ static int vif_delete(int vifi)
 	start_bh_atomic();
 
 	if (!(v->flags&VIFF_TUNNEL)) {
-		v->dev->flags &= ~IFF_ALLMULTI;
-		dev_mc_upload(v->dev);
+		dev_set_allmulti(v->dev, -1);
 		ip_rt_multicast_event(v->dev->ip_ptr);
 		v->dev = NULL;
 	} else {
@@ -590,19 +590,8 @@ int ip_mroute_setsockopt(struct sock *sk,int optname,char *optval,int optlen)
 					dev=ip_dev_find(vif.vifc_lcl_addr.s_addr);
 					if(!dev)
 						return -EADDRNOTAVAIL;
-					if(dev->flags&IFF_MULTICAST)
-					{
-						/* Most ethernet cards don't know
-						   how to do this yet.. */
-						dev->flags|=IFF_ALLMULTI;
-						dev_mc_upload(dev);
-						ip_rt_multicast_event(dev->ip_ptr);
-					}
-					else
-					{
-						/* We are stuck.. */
-						return -EOPNOTSUPP;
-					}
+					dev_set_allmulti(dev, +1);
+					ip_rt_multicast_event(dev->ip_ptr);
 				}
 				/*
 				 *	Fill in the VIF structures

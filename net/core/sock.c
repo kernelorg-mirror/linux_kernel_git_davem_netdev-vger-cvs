@@ -952,11 +952,8 @@ void sock_def_callback3(struct sock *sk)
 
 void sock_def_destruct(struct sock *sk)
 {
-#ifdef NO_ANK_FIX
-/* What idiot did it? */
 	if (sk->protinfo.destruct_hook)
 		kfree(sk->protinfo.destruct_hook);
-#endif
 }
 
 void sock_init_data(struct socket *sock, struct sock *sk)

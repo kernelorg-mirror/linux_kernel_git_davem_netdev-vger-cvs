@@ -164,7 +164,7 @@ struct ucred {
 #define PF_KEY          pseudo_AF_KEY
 #define PF_NETLINK	AF_NETLINK
 #define PF_ROUTE	AF_ROUTE
-#define FP_PACKET	AF_PACKET
+#define PF_PACKET	AF_PACKET
 
 #define PF_MAX		AF_MAX
 
@@ -210,6 +210,7 @@ struct ucred {
 #define SOL_ROSE	260
 #define SOL_DECNET	261
 #define	SOL_X25		262
+#define SOL_PACKET	263
 
 /* IPX options */
 #define IPX_TYPE	1

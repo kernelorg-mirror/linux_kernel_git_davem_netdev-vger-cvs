@@ -10,12 +10,15 @@
 O_TARGET := packet.o
 MOD_LIST_NAME := NET_MISC_MODULES
 
-O_OBJS := af_packet.o
-
+O_OBJS :=
 M_OBJS :=
 
-ifeq ($(CONFIG_PACKET), m)
-  M_OBJS += af_packet.o
+ifeq ($(CONFIG_PACKET),y)
+  O_OBJS += af_packet.o
+else
+  ifeq ($(CONFIG_PACKET), m)
+    M_OBJS += af_packet.o
+  endif
 endif
 
 include $(TOPDIR)/Rules.make

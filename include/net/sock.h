@@ -113,21 +113,6 @@ struct netlink_opt
 };
 #endif
 
-#if defined (CONFIG_PACKET) || defined(CONFIG_PACKET_MODULE)
-/*
- *	IP packet socket options
- */
-
-struct inet_packet_opt
-{
-	struct notifier_block	notifier;		/* Used when bound */
-	struct device		*bound_dev;
-	unsigned long		dev_stamp;
-	struct packet_type	*prot_hook;
-	char			device_name[15];
-};
-#endif
-
 /*
  *	Once the IPX ncpd patches are in these are going into protinfo
  */
@@ -477,9 +462,7 @@ struct sock
 
 	union
 	{
-#ifdef NO_ANK_FIX
 		void *destruct_hook;
-#endif
 	  	struct unix_opt	af_unix;
 #if defined(CONFIG_ATALK) || defined(CONFIG_ATALK_MODULE)
 		struct atalk_sock	af_at;
@@ -488,7 +471,7 @@ struct sock
 		struct ipx_opt		af_ipx;
 #endif
 #if defined (CONFIG_PACKET) || defined(CONFIG_PACKET_MODULE)
-		struct inet_packet_opt  af_packet;
+		struct packet_opt	*af_packet;
 #endif
 #ifdef CONFIG_INET
 #ifdef CONFIG_NUTCP		
