@@ -36,10 +36,10 @@
 #include <asm/io.h>
 #include <asm/ldt.h>
 
-asmlinkage void ret_from_sys_call(void) __asm__("ret_from_sys_call");
-
 #ifdef __SMP__
-asmlinkage void ret_from_sys_call(void) __asm__("ret_from_smpfork");
+asmlinkage void ret_from_smpfork(void) __asm__("ret_from_smpfork");
+#else
+asmlinkage void ret_from_sys_call(void) __asm__("ret_from_sys_call");
 #endif
 
 #ifdef CONFIG_APM
