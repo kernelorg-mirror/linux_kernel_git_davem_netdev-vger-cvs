@@ -1,4 +1,4 @@
-/* $Id: tree.c,v 1.3 1997-02-25 20:00:22 jj Exp $
+/* $Id: tree.c,v 1.4 1997-03-04 16:27:14 jj Exp $
  * tree.c: Basic device tree traversal/scanning for the Linux
  *         prom library.
  *
@@ -6,7 +6,6 @@
  * Copyright (C) 1996,1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
  */
 
-#include <linux/config.h>
 #include <linux/string.h>
 #include <linux/types.h>
 #include <linux/kernel.h>

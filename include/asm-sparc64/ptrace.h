@@ -1,4 +1,4 @@
-/* $Id: ptrace.h,v 1.6 1997-02-25 20:00:37 jj Exp $ */
+/* $Id: ptrace.h,v 1.7 1997-03-04 16:27:32 jj Exp $ */
 #ifndef _SPARC64_PTRACE_H
 #define _SPARC64_PTRACE_H
 
@@ -109,6 +109,8 @@ extern void show_regs(struct pt_regs *);
 #define TRACEREG32_SZ		0x50
 #define STACKFRAME32_SZ		0x60
 #define REGWIN32_SZ		0x40
+
+#include <asm/asm_offsets.h>
 #endif
 
 #define STACK_BIAS		2047
@@ -248,8 +250,5 @@ extern void show_regs(struct pt_regs *);
 #define SF_XARG4  0x54
 #define SF_XARG5  0x58
 #define SF_XXARG  0x5c
-
-/* FIXME: Compute this */
-#define THREAD_KSTACK	0x88
 
 #endif /* !(_SPARC64_PTRACE_H) */

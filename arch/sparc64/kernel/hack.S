@@ -384,3 +384,15 @@ vma_init:
 	.globl vsprintf
 vsprintf:
 	nop
+	.globl schedule
+schedule:
+	nop
+	.globl getname
+getname:
+	nop
+	.globl do_execve
+do_execve:
+	nop
+	.globl putname
+putname:
+	nop

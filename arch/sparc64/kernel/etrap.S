@@ -1,4 +1,4 @@
-/* $Id: etrap.S,v 1.3 1997-02-25 19:59:58 jj Exp $
+/* $Id: etrap.S,v 1.4 1997-03-04 16:26:58 jj Exp $
  * etrap.S: Preparing for entry into the kernel on Sparc V9.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -33,7 +33,7 @@ etrap:
 /* FIXME: Fix the above insn for SMP */
 #endif
 	rd	%y, %g4
-	ldx	[%g6 + THREAD_KSTACK], %g5
+	ldx	[%g6 + AOFF_task_tss + AOFF_thread_ksp], %g5
 	stx	%g1, [%g5 + REGWIN_SZ + PT_TSTATE]
 	stx	%g2, [%g5 + REGWIN_SZ + PT_TPC]
 	stx	%g3, [%g5 + REGWIN_SZ + PT_TNPC]

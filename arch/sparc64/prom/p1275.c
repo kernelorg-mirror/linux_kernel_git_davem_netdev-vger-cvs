@@ -1,10 +1,9 @@
-/* $Id: p1275.c,v 1.3 1997-02-26 11:09:27 jj Exp $
+/* $Id: p1275.c,v 1.4 1997-03-04 16:27:12 jj Exp $
  * p1275.c: Sun IEEE 1275 PROM low level interface routines
  *
  * Copyright (C) 1996,1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
  */
 
-#include <linux/config.h>
 #include <linux/kernel.h>
 #include <linux/init.h>
 #include <linux/string.h>

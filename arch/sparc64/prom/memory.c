@@ -1,4 +1,4 @@
-/* $Id: memory.c,v 1.2 1997-02-25 20:00:20 jj Exp $
+/* $Id: memory.c,v 1.3 1997-03-04 16:27:10 jj Exp $
  * memory.c: Prom routine for acquiring various bits of information
  *           about RAM on the machine, both virtual and physical.
  *
@@ -6,7 +6,6 @@
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
  */
 
-#include <linux/config.h>
 #include <linux/kernel.h>
 #include <linux/init.h>
 

@@ -1,4 +1,4 @@
-/* $Id: console.c,v 1.3 1997-02-25 20:00:18 jj Exp $
+/* $Id: console.c,v 1.4 1997-03-04 16:27:07 jj Exp $
  * console.c: Routines that deal with sending and receiving IO
  *            to/from the current console device using the PROM.
  *
@@ -6,7 +6,6 @@
  * Copyright (C) 1996,1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
  */
 
-#include <linux/config.h>
 #include <linux/types.h>
 #include <linux/kernel.h>
 #include <linux/sched.h>

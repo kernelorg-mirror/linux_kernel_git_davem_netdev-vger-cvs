@@ -1,4 +1,4 @@
-# $Id: Makefile,v 1.25 1997-02-25 12:40:03 jj Exp $
+# $Id: Makefile,v 1.26 1997-03-04 16:26:50 jj Exp $
 # sparc/Makefile
 #
 # Makefile for the architecture dependent flags and dependencies on the
@@ -41,3 +41,6 @@ endif
 archclean:
 
 archdep:
+
+check_asm:
+	$(MAKE) -C arch/sparc/kernel check_asm

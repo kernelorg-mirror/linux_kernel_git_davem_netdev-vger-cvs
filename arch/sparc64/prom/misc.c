@@ -1,4 +1,4 @@
-/* $Id: misc.c,v 1.3 1997-02-25 20:00:22 jj Exp $
+/* $Id: misc.c,v 1.4 1997-03-04 16:27:11 jj Exp $
  * misc.c:  Miscellaneous prom functions that don't belong
  *          anywhere else.
  *
@@ -6,7 +6,6 @@
  * Copyright (C) 1996,1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
  */
 
-#include <linux/config.h>
 #include <linux/types.h>
 #include <linux/kernel.h>
 #include <linux/sched.h>

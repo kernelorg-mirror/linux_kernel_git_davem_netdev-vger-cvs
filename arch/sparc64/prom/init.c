@@ -1,4 +1,4 @@
-/* $Id: init.c,v 1.3 1997-02-25 20:00:19 jj Exp $
+/* $Id: init.c,v 1.4 1997-03-04 16:27:09 jj Exp $
  * init.c:  Initialize internal variables used by the PROM
  *          library functions.
  *
@@ -6,7 +6,6 @@
  * Copyright (C) 1996,1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
  */
 
-#include <linux/config.h>
 #include <linux/kernel.h>
 #include <linux/init.h>
 #include <linux/string.h>
