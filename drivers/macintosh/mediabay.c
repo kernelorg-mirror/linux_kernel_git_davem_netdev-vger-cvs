@@ -8,6 +8,8 @@
  *  as published by the Free Software Foundation; either version
  *  2 of the License, or (at your option) any later version.
  */
+#define __KERNEL_SYSCALLS__
+
 #include <linux/config.h>
 #include <linux/types.h>
 #include <linux/errno.h>
@@ -16,6 +18,8 @@
 #include <linux/sched.h>
 #include <linux/timer.h>
 #include <linux/hdreg.h>
+#include <linux/stddef.h>
+#include <linux/unistd.h>
 #include <asm/prom.h>
 #include <asm/pgtable.h>
 #include <asm/io.h>
@@ -112,6 +116,8 @@ media_bay_init(void)
 		feature_clear(FEATURE_Mediabay_reset);
 		mb_ready = 1;
 	}
+
+	kernel_thread(media_bay_task, NULL, 0);
 }
 
 #if 0
