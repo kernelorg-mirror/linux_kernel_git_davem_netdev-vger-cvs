@@ -446,7 +446,6 @@ sparc_console_probe(void)
 				return -1;
 			}
 		}
-		/* P3: I never saw a cg14, test it Werner. */
 		if(!strncmp(con_name, "cgsix", 40)) {
 			con_type = CGSIX;
 		} else if(!strncmp(con_name, "cgthree", 40)) {
