@@ -1,4 +1,4 @@
-/* $Id: sys_sparc32.c,v 1.72 1998-02-06 12:49:38 jj Exp $
+/* $Id: sys_sparc32.c,v 1.73 1998-03-13 01:23:54 davem Exp $
  * sys_sparc32.c: Conversion between 32bit and 64bit native syscalls.
  *
  * Copyright (C) 1997,1998 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -2860,25 +2860,25 @@ asmlinkage int sys32_get_kernel_syms(u32 table)
 #else /* CONFIG_MODULES */
 
 asmlinkage unsigned long
-sys_create_module(const char *name_user, size_t size)
+sys32_create_module(const char *name_user, size_t size)
 {
 	return -ENOSYS;
 }
 
 asmlinkage int
-sys_init_module(const char *name_user, struct module *mod_user)
+sys32_init_module(const char *name_user, struct module *mod_user)
 {
 	return -ENOSYS;
 }
 
 asmlinkage int
-sys_delete_module(const char *name_user)
+sys32_delete_module(const char *name_user)
 {
 	return -ENOSYS;
 }
 
 asmlinkage int
-sys_query_module(const char *name_user, int which, char *buf, size_t bufsize,
+sys32_query_module(const char *name_user, int which, char *buf, size_t bufsize,
 		 size_t *ret)
 {
 	/* Let the program know about the new interface.  Not that
@@ -2890,7 +2890,7 @@ sys_query_module(const char *name_user, int which, char *buf, size_t bufsize,
 }
 
 asmlinkage int
-sys_get_kernel_syms(struct kernel_sym *table)
+sys32_get_kernel_syms(struct kernel_sym *table)
 {
 	return -ENOSYS;
 }
