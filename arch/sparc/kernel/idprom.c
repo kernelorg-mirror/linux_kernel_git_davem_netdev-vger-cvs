@@ -65,26 +65,25 @@ find_vac_size(void)
   int vacsize = 0;
   int node_root;
 
-  node_root = (*(romvec->pv_nodeops->no_nextnode))(0);
-  vac_prop_len = (*(romvec->pv_nodeops->no_proplen))(node_root, "vac-size");
+  node_root = prom_nextnode(0);
+  vac_prop_len = prom_proplen(node_root, "vac-size");
   if(vac_prop_len != -1) {
-      (*(romvec->pv_nodeops->no_getprop))(node_root, "vac-size", 
-					  (char *) &vacsize);
-      return vacsize;
-    } else {
-      switch(idprom.id_machtype) {
-	case 0x51:
-	case 0x52:
-	case 0x53:
-	case 0x54:
-	case 0x55:
-	case 0x56:
-	case 0x57:
-	  return 65536;
-	default:
-	  return -1;
-	}
-    };
+    vacsize = (node_root, "vac-size");
+    return vacsize;
+  } else {
+    switch(idprom.id_machtype) {
+    case 0x51:
+    case 0x52:
+    case 0x53:
+    case 0x54:
+    case 0x55:
+    case 0x56:
+    case 0x57:
+      return 65536;
+    default:
+      return -1;
+    }
+  };
 }
 
 /* find_vac_linesize() returns the size in bytes of the VAC linesize */ 
@@ -93,32 +92,28 @@ int
 find_vac_linesize(void)
 {
   int vac_prop_len;
-  int vaclinesize = 0;
   int node_root;
 
-  node_root = (*(romvec->pv_nodeops->no_nextnode))(0);
-  vac_prop_len =
-    (*(romvec->pv_nodeops->no_proplen))(node_root, "vac-linesize");
+  node_root = prom_nextnode(0);
+  vac_prop_len =prom_proplen(node_root, "vac-linesize");
 
-  if(vac_prop_len != -1) {
-      (*(romvec->pv_nodeops->no_getprop))(node_root, "vac-linesize",
-				      (char *) &vaclinesize);
-      return vaclinesize;
-    } else {
-      switch(idprom.id_machtype) {
-	case 0x51:
-	case 0x52:
-	case 0x53:
-	case 0x54:
-	  return 16;
-	case 0x55:
-	case 0x56:
-	case 0x57:
-	  return 32;
-	default:
-	  return -1;
-	}
-    };
+  if(vac_prop_len != -1)
+    return prom_getint(node_root, "vac-linesize");
+  else {
+    switch(idprom.id_machtype) {
+    case 0x51:
+    case 0x52:
+    case 0x53:
+    case 0x54:
+      return 16;
+    case 0x55:
+    case 0x56:
+    case 0x57:
+      return 32;
+    default:
+      return -1;
+    }
+  };
 }
 
 int
@@ -127,8 +122,8 @@ find_vac_hwflushes(void)
   register int len, node_root;
   int tmp1, tmp2;
 
-  node_root = (*(romvec->pv_nodeops->no_nextnode))(0);
-  len = (*(romvec->pv_nodeops->no_proplen))(node_root, "vac_hwflush");
+  node_root = prom_nextnode(0);
+  len = prom_proplen(node_root, "vac_hwflush");
 
 #ifdef DEBUG_IDPROM
   printf("DEBUG: find_vac_hwflushes: proplen vac_hwflush=0x%x\n", len);
@@ -137,17 +132,15 @@ find_vac_hwflushes(void)
   /* Sun 4/75 has typo in prom_node, it's a dash instead of an underscore
    * in the property name. :-(
    */
-  len |= (*(romvec->pv_nodeops->no_proplen))(node_root, "vac-hwflush");
+  len |= prom_proplen(node_root, "vac-hwflush");
 
 #ifdef DEBUG_IDPROM
   printf("DEBUG: find_vac_hwflushes: proplen vac-hwflush=0x%x\n", len);
 #endif
 
-  len = (*(romvec->pv_nodeops->no_getprop))(node_root,"vac_hwflush", 
-					    (char *) &tmp1);
+  len = prom_getprop(node_root, "vac_hwflush", (char *) &tmp1, sizeof(int));
   if(len != 4) tmp1=0;
-  len = (*(romvec->pv_nodeops->no_getprop))(node_root, "vac-hwflush",
-					    (char *) &tmp2);
+  len = prom_getprop(node_root, "vac-hwflush", (char *) &tmp2, sizeof(int));
   if(len != 4) tmp2=0;
 
   return (tmp1|tmp2);
@@ -156,12 +149,10 @@ find_vac_hwflushes(void)
 void
 find_mmu_num_segmaps(void)
 {
-  register int root_node, len;
+  register int root_node;
 
-  root_node = (*(romvec->pv_nodeops->no_nextnode))(0);
-  len = (*(romvec->pv_nodeops->no_getprop))(root_node, "mmu-npmg", 
-					    (char *) &num_segmaps);
-  if(len != 4) num_segmaps = 128;
+  root_node = prom_nextnode(0);
+  num_segmaps = prom_getint_default(root_node, "mmu-npmg", 128);
 
   return;
 }
@@ -171,10 +162,8 @@ find_mmu_num_contexts(void)
 {
   register int root_node, len;
 
-  root_node = (*(romvec->pv_nodeops->no_nextnode))(0);
-  len = (*(romvec->pv_nodeops->no_getprop))(root_node, "mmu-nctx", 
-					    (char *) &num_contexts);
-  if(len != 4) num_contexts = 8;
+  root_node = prom_nextnode(0);
+  num_contexts = prom_getint_default(root_node, "mmu-nctx", 8);
 
   return;
 }
