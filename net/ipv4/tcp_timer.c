@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_timer.c,v 1.35 1998-03-06 00:09:21 davem Exp $
+ * Version:	$Id: tcp_timer.c,v 1.36 1998-03-08 23:45:28 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -267,20 +267,19 @@ static void tcp_bucketgc(unsigned long __unused)
 
 		while(tb) {
 			struct tcp_bind_bucket *next = tb->next;
-			if(tb->owners == NULL) {
-				if(tb->port & 0x10000) {
-					tb->port &= 0xffff;
-				} else {
-					tcp_dec_slow_timer(TCP_SLT_BUCKETGC);
 
-					/* Unlink */
-					if(tb->next)
-						tb->next->pprev = tb->pprev;
-					*tb->pprev = tb->next;
+			if((tb->owners == NULL) &&
+			   !(tb->flags & TCPB_FLAG_LOCKED)) {
+				/* Eat timer reference. */
+				tcp_dec_slow_timer(TCP_SLT_BUCKETGC);
 
-					/* Free it up. */
-					kmem_cache_free(tcp_bucket_cachep, tb);
-				}
+				/* Unlink bucket. */
+				if(tb->next)
+					tb->next->pprev = tb->pprev;
+				*tb->pprev = tb->next;
+
+				/* Finally, free it up. */
+				kmem_cache_free(tcp_bucket_cachep, tb);
 			}
 			tb = next;
 		}

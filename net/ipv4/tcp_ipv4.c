@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.97 1998-03-08 20:52:41 davem Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.98 1998-03-08 23:45:26 davem Exp $
  *
  *		IPv4 specific functions
  *
@@ -75,7 +75,6 @@ extern int sysctl_ip_dynaddr;
 #define ICMP_MIN_LENGTH 8
 #endif
 
-static struct sock * tcp_v4_get_sock(struct sk_buff *skb, struct tcphdr *th);
 static void tcp_v4_send_reset(struct sk_buff *skb);
 
 void tcp_v4_send_check(struct sock *sk, struct tcphdr *th, int len, 
@@ -128,6 +127,26 @@ static __inline__ int tcp_sk_hashfn(struct sock *sk)
 	return tcp_hashfn(laddr, lport, faddr, fport);
 }
 
+/* Invariant, sk->num is non-zero. */
+void tcp_bucket_unlock(struct sock *sk)
+{
+	struct tcp_bind_bucket *tb;
+	unsigned short snum = sk->num;
+
+	SOCKHASH_LOCK();
+	for(tb = tcp_bound_hash[tcp_bhashfn(snum)]; tb; tb = tb->next) {
+		if(tb->port == snum) {
+			if(tb->owners == NULL &&
+			   (tb->flags & TCPB_FLAG_LOCKED)) {
+				tb->flags &= ~TCPB_FLAG_LOCKED;
+				tcp_inc_slow_timer(TCP_SLT_BUCKETGC);
+			}
+			break;
+		}
+	}
+	SOCKHASH_UNLOCK();
+}
+
 struct tcp_bind_bucket *tcp_bucket_create(unsigned short snum)
 {
 	struct tcp_bind_bucket *tb;
@@ -157,25 +176,37 @@ static int tcp_v4_verify_bind(struct sock *sk, unsigned short snum)
 	    tb = tb->next)
 		;
 	if(tb && tb->owners) {
-		struct sock *sk2;
-		int sk_reuse = sk->reuse;
-		for(sk2 = tb->owners; sk2; sk2 = sk2->tp_pinfo.af_tcp.bind_next) {
-			if(sk->bound_dev_if == sk2->bound_dev_if) {
-				if(!sk_reuse || !sk2->reuse || sk2->state == TCP_LISTEN) {
-					if(!sk2->rcv_saddr		||
-					   !sk->rcv_saddr		||
-					   (sk2->rcv_saddr == sk->rcv_saddr))
-						break;
+		/* Fast path for reuse ports, see include/net/tcp.h for a very
+		 * detailed description of why this works, and why it is worth
+		 * the effort at all. -DaveM
+		 */
+		if((tb->flags & TCPB_FLAG_FASTREUSE)	&&
+		   (sk->reuse != 0)) {
+			goto go_like_smoke;
+		} else {
+			struct sock *sk2;
+			int sk_reuse = sk->reuse;
+
+			/* We must walk the whole port owner list in this case. -DaveM */
+			for(sk2 = tb->owners; sk2; sk2 = sk2->tp_pinfo.af_tcp.bind_next) {
+				if(sk->bound_dev_if == sk2->bound_dev_if) {
+					if(!sk_reuse || !sk2->reuse || sk2->state == TCP_LISTEN) {
+						if(!sk2->rcv_saddr		||
+						   !sk->rcv_saddr		||
+						   (sk2->rcv_saddr == sk->rcv_saddr))
+							break;
+					}
 				}
 			}
+			if(sk2 != NULL)
+				result = 1;
 		}
-		if(sk2 != NULL)
-			result = 1;
 	}
 	if((result == 0) &&
 	   (tb == NULL) &&
 	   (tcp_bucket_create(snum) == NULL))
 		result = 1;
+go_like_smoke:
 	SOCKHASH_UNLOCK();
 	return result;
 }
@@ -195,7 +226,7 @@ unsigned short tcp_good_socknum(void)
 			rover = sysctl_local_port_range[0];
 		tb = tcp_bound_hash[tcp_bhashfn(rover)];
 		for( ; tb; tb = tb->next) {
-			if((tb->port & 0xffff) == rover)
+			if(tb->port == rover)
 				goto next;
 		}
 		break;
@@ -493,19 +524,14 @@ static int tcp_unique_address(struct sock *sk)
 	SOCKHASH_LOCK();
 	tb = tcp_bound_hash[tcp_bhashfn(snum)];
 	for(; tb; tb = tb->next) {
-		if((tb->port & 0xffff) == snum) {
-			struct sock *sk2;
-
-			for(sk2 = tb->owners; sk2; sk2 = sk2->tp_pinfo.af_tcp.bind_next) {
-				if(sk2 != sk					&&
-				   sk2->daddr == sk->daddr			&&
-				   sk2->dummy_th.dest == sk->dummy_th.dest	&&
-				   sk2->rcv_saddr == sk->rcv_saddr		&&
-				   sk2->bound_dev_if == sk->bound_dev_if) {
-					retval = 0;
-					break;
-				}
-			}
+		if(tb->port == snum && tb->owners != NULL) {
+			/* Almost certainly the re-use port case, search the real hashes
+			 * so it actually scales.
+			 */
+			sk = __tcp_v4_lookup(NULL, sk->daddr, sk->dummy_th.dest,
+					     sk->rcv_saddr, snum, sk->bound_dev_if);
+			if((sk != NULL) && (sk->state != TCP_LISTEN))
+				retval = 0;
 			break;
 		}
 	}
@@ -1842,6 +1868,14 @@ static int tcp_v4_destroy_sock(struct sock *sk)
 	/* Cleans up our, hopefuly empty, out_of_order_queue. */
   	while((skb = skb_dequeue(&tp->out_of_order_queue)) != NULL)
 		kfree_skb(skb);
+
+	/* Clean up a locked TCP bind bucket, this only happens if a
+	 * port is allocated for a socket, but it never fully connects.
+	 * In which case we will find num to be non-zero and daddr to
+	 * be zero.
+	 */
+	if(sk->daddr == 0 && sk->num != 0)
+		tcp_bucket_unlock(sk);
 
 	return 0;
 }
