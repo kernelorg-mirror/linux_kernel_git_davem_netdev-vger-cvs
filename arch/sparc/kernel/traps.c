@@ -1,4 +1,4 @@
-/* $Id: traps.c,v 1.20 1995-11-27 03:21:15 davem Exp $
+/* $Id: traps.c,v 1.21 1995-11-27 04:27:47 davem Exp $
  * arch/sparc/kernel/traps.c
  *
  * Copyright 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -29,7 +29,6 @@ syscall_trace_entry(struct pt_regs *regs)
 	       (int) regs->u_regs[UREG_G1], (int) regs->u_regs[UREG_I0],
 	       (int) regs->u_regs[UREG_I1], (int) regs->u_regs[UREG_I2],
 	       (int) regs->u_regs[UREG_I3]);
-	return;
 }
 
 void
@@ -38,7 +37,6 @@ syscall_trace_exit(struct pt_regs *regs)
 	printk("retvals[%d,%d] at pc<%08lx>\n",
 	       (int) regs->u_regs[UREG_I0], (int) regs->u_regs[UREG_I1],
 	       regs->pc);
-	return;
 }
 
 void
@@ -74,7 +72,6 @@ do_illegal_instruction(struct pt_regs *regs, unsigned long pc, unsigned long npc
 	current->tss.sig_address = pc;
 	current->tss.sig_desc = SUBSIG_ILLINST;
 	send_sig(SIGILL, current, 1);
-	return;
 }
 
 void
@@ -86,7 +83,6 @@ do_priv_instruction(struct pt_regs *regs, unsigned long pc, unsigned long npc,
 	current->tss.sig_address = pc;
 	current->tss.sig_desc = SUBSIG_PRIVINST;
 	send_sig(SIGILL, current, 1);
-	return;
 }
 
 /* XXX User may want to be allowed to do this. XXX */
@@ -102,7 +98,6 @@ do_memaccess_unaligned(struct pt_regs *regs, unsigned long pc, unsigned long npc
 	current->tss.sig_address = pc;
 	current->tss.sig_desc = SUBSIG_PRIVINST;
 	send_sig(SIGBUS, current, 1);
-	return;
 }
 
 void
@@ -226,7 +221,6 @@ do_fpe_trap(struct pt_regs *regs, unsigned long pc, unsigned long npc,
 	current->tss.sig_address = pc;
 	current->tss.sig_desc = SUBSIG_FPERROR; /* as good as any */
 	send_sig(SIGFPE, current, 1);
-	return;
 }
 
 void
@@ -240,7 +234,6 @@ handle_tag_overflow(struct pt_regs *regs, unsigned long pc, unsigned long npc,
 	current->tss.sig_address = pc;
 	current->tss.sig_desc = SUBSIG_TAG; /* as good as any */
 	send_sig(SIGEMT, current, 1);
-	return;
 }
 
 void
@@ -252,7 +245,6 @@ handle_watchpoint(struct pt_regs *regs, unsigned long pc, unsigned long npc,
 	if(psr & PSR_PS)
 		panic("Tell me what a watchpoint trap is, and I'll then deal "
 		      "with such a beast...");
-	return;
 }
 
 void
@@ -261,8 +253,7 @@ handle_reg_access(struct pt_regs *regs, unsigned long pc, unsigned long npc,
 {
 	printk("Register Access Exception at PC %08lx NPC %08lx PSR %08lx\n",
 	       pc, npc, psr);
-	halt();
-	return;
+	send_sig(SIGILL, current, 1);
 }
 
 void
@@ -271,8 +262,7 @@ handle_cp_disabled(struct pt_regs *regs, unsigned long pc, unsigned long npc,
 {
 	printk("Co-Processor disabled trap at PC %08lx NPC %08lx PSR %08lx\n",
 	       pc, npc, psr);
-	halt();
-	return;
+	send_sig(SIGILL, current, 1);
 }
 
 void
@@ -281,8 +271,7 @@ handle_bad_flush(struct pt_regs *regs, unsigned long pc, unsigned long npc,
 {
 	printk("Unimplemented FLUSH Exception at PC %08lx NPC %08lx PSR %08lx\n",
 	       pc, npc, psr);
-	halt();
-	return;
+	send_sig(SIGILL, current, 1);
 }
 
 void
@@ -291,8 +280,7 @@ handle_cp_exception(struct pt_regs *regs, unsigned long pc, unsigned long npc,
 {
 	printk("Co-Processor Exception at PC %08lx NPC %08lx PSR %08lx\n",
 	       pc, npc, psr);
-	halt();
-	return;
+	send_sig(SIGILL, current, 1);
 }
 
 void
@@ -301,14 +289,7 @@ handle_hw_divzero(struct pt_regs *regs, unsigned long pc, unsigned long npc,
 {
 	printk("Divide By Zero Exception at PC %08lx NPC %08lx PSR %08lx\n",
 	       pc, npc, psr);
-	halt();
-	return;
-}
-
-void do_ast(struct pt_regs *regs)
-{
-	panic("Don't know how to handle AST traps yet ;-(\n");
-	return;
+	send_sig(SIGILL, current, 1);
 }
 
 /* Since we have our mappings set up, on multiprocessors we can spin them
@@ -372,12 +353,9 @@ trap_init(void)
 	}
 
 	linux_smp_still_initting = 1;
-
-	return;
 }
 
 void
 die_if_kernel(char * str, struct pt_regs * regs, long err)
 {
-  return;
 }
