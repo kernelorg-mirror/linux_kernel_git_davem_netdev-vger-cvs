@@ -1,4 +1,4 @@
-/*  $Id: signal.c,v 1.61 1996-12-01 19:53:10 ecd Exp $
+/*  $Id: signal.c,v 1.62 1996-12-03 02:40:04 davem Exp $
  *  linux/arch/sparc/kernel/signal.c
  *
  *  Copyright (C) 1991, 1992  Linus Torvalds
@@ -69,6 +69,7 @@ struct signal_sframe {
 struct new_signal_frame {
 	struct      reg_window sig_window;
 	__siginfo_t info;
+	unsigned    long __pad;
 	unsigned    long insns [2];
 };
 
