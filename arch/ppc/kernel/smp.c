@@ -1,5 +1,5 @@
 /*
- * $Id: smp.c,v 1.50 1999/05/20 22:14:31 cort Exp $
+ * $Id: smp.c,v 1.51 1999/05/20 22:35:11 cort Exp $
  *
  * Smp support for ppc.
  *
@@ -394,19 +394,6 @@ void __init smp_callin(void)
         smp_store_cpu_info(current->processor);
 	set_dec(decrementer_count);
 	
-	/* enable the l2 */
-	if ( 0 /*rtas_data*/ )
-	{
-		struct device_node *device;
-		device = find_type_devices("cache");
-		i = smp_processor_id();
-		while ( i-- && device ) device = device->next;
-		if ( device )
-			printk("cache-control on %s returned %d\n",
-			       device->full_name,
-			       call_rtas( "cache-control", 2, 1, NULL,
-					  device->node, 1 /* copy back */ ) );
-	}
 #if 0
 	current->mm->mmap->vm_page_prot = PAGE_SHARED;
 	current->mm->mmap->vm_start = PAGE_OFFSET;

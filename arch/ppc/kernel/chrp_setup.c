@@ -290,20 +290,9 @@ __initfunc(void
 					  "model", NULL),3) )
 		*memory_start_p = pmac_find_bridges(*memory_start_p, *memory_end_p);
 
-
-	/* turn on the L2 for processor 0 */
-	if ( 0/*rtas_data*/ )
-	{
-		device = find_type_devices("cache");
-		printk("cache-control on %s returned %d\n",
-			       device->full_name,
-			       call_rtas( "cache-control", 2, 1, NULL,
-					  device->node, 1 /* copy back */ ) );
-	}
-
 	/* Get the event scan rate for the rtas so we know how
 	 * often it expects a heartbeat. -- Cort
-	*/
+	 */
 	if ( rtas_data )
 	{
 		struct property *p;
@@ -314,8 +303,7 @@ __initfunc(void
 			/* nothing */ ;
 		if ( p && *(unsigned long *)p->value )
 		{
-			/* use 50s rather than 1m to make sure we get it in time */
-			rtas_event_scan_rate = (HZ/(*(unsigned long *)p->value)*50)-1;
+			rtas_event_scan_rate = (HZ/(*(unsigned long *)p->value)*30)-1;
 			rtas_event_scan_ct = 1;
 			printk("RTAS Event Scan Rate: %lu (%lu jiffies)\n",
 			       *(unsigned long *)p->value, rtas_event_scan_rate );
