@@ -1,4 +1,4 @@
-/* $Id: spitfire.h,v 1.12 2001-03-09 21:15:59 davem Exp $
+/* $Id: spitfire.h,v 1.13 2001-03-21 09:23:34 davem Exp $
  * spitfire.h: SpitFire/BlackBird/Cheetah inline MMU operations.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -104,7 +104,7 @@ extern __inline__ void spitfire_set_primary_context(unsigned long ctx)
 			     : /* No outputs */
 			     : "r" (ctx & 0x3ff),
 			       "r" (PRIMARY_CONTEXT), "i" (ASI_DMMU));
-	membar("#Sync");
+	__asm__ __volatile__ ("membar #Sync" : : : "memory");
 }
 
 extern __inline__ unsigned long spitfire_get_secondary_context(void)
@@ -123,7 +123,7 @@ extern __inline__ void spitfire_set_secondary_context(unsigned long ctx)
 			     : /* No outputs */
 			     : "r" (ctx & 0x3ff),
 			       "r" (SECONDARY_CONTEXT), "i" (ASI_DMMU));
-	membar("#Sync");
+	__asm__ __volatile__ ("membar #Sync" : : : "memory");
 }
 
 /* The data cache is write through, so this just invalidates the
@@ -134,7 +134,7 @@ extern __inline__ void spitfire_put_dcache_tag(unsigned long addr, unsigned long
 	__asm__ __volatile__("stxa	%0, [%1] %2"
 			     : /* No outputs */
 			     : "r" (tag), "r" (addr), "i" (ASI_DCACHE_TAG));
-	membar("#Sync");
+	__asm__ __volatile__ ("membar #Sync" : : : "memory");
 }
 
 /* The instruction cache lines are flushed with this, but note that
