@@ -26,10 +26,14 @@ search_one_table(const struct exception_table_entry *start,
                 		return (mid + 1)->fixup;
                 	} else
 	                        return mid->fixup;
-                } else if (diff < 0)
-                        first = mid+1;
-                else
-                        last = mid-1;
+                } else {
+			if (first == last)
+				break;
+			if (diff < 0)
+				first = mid+1;
+			else
+				last = mid-1;
+		}
         }
         if (last->insn < value && !last->fixup && last[1].insn > value) {
         	*g2 = (value - last->insn)/4;
