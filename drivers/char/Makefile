@@ -231,19 +231,19 @@ else
   endif
 endif
 
-ifeq ($(CONFIG_PC110_PAD),y)
-L_OBJS += pc110pad.o
-else
-  ifeq ($(CONFIG_PC110_PAD),m)
-    M_OBJS += pc110pad.o
-  endif
-endif
-
 ifeq ($(CONFIG_ADBMOUSE),y)
 L_OBJS += adbmouse.o
 else
   ifeq ($(CONFIG_ADBMOUSE),m)
     M_OBJS += adbmouse.o
+  endif
+endif
+
+ifeq ($(CONFIG_PC110_PAD),y)
+L_OBJS += pc110pad.o
+else
+  ifeq ($(CONFIG_PC110_PAD),m)
+    M_OBJS += pc110pad.o
   endif
 endif
 

@@ -607,7 +607,7 @@ __initfunc(int chr_dev_init(void))
 #if defined(CONFIG_PPC) || defined(CONFIG_MAC)
 	adbdev_init();
 #endif
-#if defined(CONFIG_VIDEO_DEV)
+#ifdef CONFIG_VIDEO_DEV
 	videodev_init();
 #endif
 	return 0;
