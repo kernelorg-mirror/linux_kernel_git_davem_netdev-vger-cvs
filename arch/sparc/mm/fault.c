@@ -224,73 +224,6 @@ probe_memory(void)
   return 0;
 }
 
-/* Sparc routine to reserve the mapping of the open boot prom */
-
-/* uncomment this for FAME and FORTUNE! */
-/* #define DEBUG_MAP_PROM */
-
-int
-map_the_prom(int curr_num_segs)
-{
-	register unsigned long prom_va_begin;
-	register unsigned long prom_va_end;
-	register int segmap_entry, i;
-
-	prom_va_begin = LINUX_OPPROM_BEGVM;
-	prom_va_end   = LINUX_OPPROM_ENDVM;
-
-#ifdef DEBUG_MAP_PROM
-	printk("\ncurr_num_segs = %d\n", curr_num_segs);
-#endif
-
-	while( prom_va_begin < prom_va_end)
-	{
-		segmap_entry=get_segmap(prom_va_begin);
-
-		curr_num_segs = ((segmap_entry<curr_num_segs) 
-				 ? segmap_entry : curr_num_segs);
-
-		for(i = num_contexts; --i > 0;)
-			(*romvec->pv_setctxt)(i, (char *) prom_va_begin,
-					      segmap_entry);
-
-		if(segmap_entry == invalid_segment)
-		{
-			/* Prom has no use for it */
-			phys_seg_map[segmap_entry]=PSEG_AVL;
-#ifdef DEBUG_MAP_PROM
-			printk("invalid_segments, virt_addr 0x%x\n", prom_va_begin);
-#endif
-			prom_va_begin += PGDIR_SIZE;
-			continue;
-		} else phys_seg_map[segmap_entry]=PSEG_RSV;
-
-		/* DUH, prom maps itself so that users can access it. This is
-		 * broken.
-		 */
-
-#ifdef DEBUG_MAP_PROM
-		printk("making segmap for prom privileged, va = 0x%x\n",
-		       prom_va_begin);
-#endif
-
-		for(i = PTRS_PER_PTE; --i >= 0; prom_va_begin+=PAGE_SIZE)
-		{
-			put_pte(prom_va_begin, get_pte(prom_va_begin) | PTE_P);
-		}
-
-	}
-
-	printk("Mapped the PROM in all contexts...\n");
-
-#ifdef DEBUG_MAP_PROM
-	printk("curr_num_segs = %d\n", curr_num_segs);
-#endif
-
-	return curr_num_segs;
-
-}
-
 asmlinkage void sparc_txtmem_error(int type, unsigned long sync_err_reg,
 				   unsigned long sync_vaddr,
 				   unsigned long async_err_reg,
@@ -304,7 +237,7 @@ asmlinkage void sparc_txtmem_error(int type, unsigned long sync_err_reg,
   halt();
 }
 
-/* #define DEBUG_SPARC_TEXT_ACCESS_FAULT */
+#define DEBUG_SPARC_TEXT_ACCESS_FAULT
 
 asmlinkage void sparc_text_access_fault(int type, unsigned long sync_err_reg,
 					unsigned long sync_vaddr,
