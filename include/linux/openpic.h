@@ -51,6 +51,16 @@
 
 
     /*
+     *  Vector numbers
+     */
+
+#define OPENPIC_VEC_SOURCE      0x10    /* and up */
+#define OPENPIC_VEC_TIMER       0x40    /* and up */
+#define OPENPIC_VEC_IPI         0x50    /* and up */
+#define OPENPIC_VEC_SPURIOUS    99
+
+
+    /*
      *  OpenPIC Registers are 32 bits and aligned on 128 bit boundaries
      */
 
@@ -198,6 +208,8 @@ struct OpenPIC {
 };
 
 extern volatile struct OpenPIC *OpenPIC;
+extern u_int OpenPIC_NumInitSenses;
+extern u_char *OpenPIC_InitSenses;
 
 
     /*
