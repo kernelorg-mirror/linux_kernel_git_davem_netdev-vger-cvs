@@ -254,17 +254,16 @@ struct pci_mmap_map {
 };
 
 struct aty_cursor {
-	int	enable;
-    	int	cursor_shown;
-	u32	offset;
+	int		  enable;
+    	int		  cursor_shown;
+	u32		  offset;
 	struct {
 	    u16 x, y;
-	}	pos,
-		hot,
-		size;
-	u32	color[2];
-	u8	bits[8][64];
-	u8	mask[8][64];
+	}		  pos, hot, size;
+	u32		  color[2];
+	u8		  bits[8][64];
+	u8		  mask[8][64];
+	struct timer_list timer;
 };
 
 struct fb_info_aty {
@@ -841,12 +840,6 @@ static u8 cursor_mask_lookup[16] =
 	0xa8, 0x28, 0x88, 0x08, 0xa0, 0x20, 0x80, 0x00
 };
 
-static void aty_cursor_timer_handler(unsigned long dev_addr);
-
-static struct timer_list aty_cursor_timer = {
-	NULL, NULL, 0, 0L, aty_cursor_timer_handler
-};
-
 static void
 aty_set_cursor_color(struct fb_info_aty *fb, u8 *pixel,
 		     u8 *red, u8 *green, u8 *blue)
@@ -951,6 +944,7 @@ static void
 aty_cursor_timer_handler(unsigned long dev_addr)
 {
 	struct fb_info_aty *fb = (struct fb_info_aty *)dev_addr;
+	unsigned long flags;
 
 	if (!fb->cursor)
 		return;
@@ -958,11 +952,11 @@ aty_cursor_timer_handler(unsigned long dev_addr)
 	fb->cursor->enable = 1 - fb->cursor->enable;
 	aty_set_cursor(fb);
 
-	aty_cursor_timer.expires = jiffies + (20 * HZ / 50);
-	aty_cursor_timer.data = dev_addr;
-	aty_cursor_timer.next = NULL;
-	aty_cursor_timer.prev = NULL;
-	add_timer(&aty_cursor_timer);
+	save_flags(flags); cli();
+	del_timer(&fb->cursor->timer);
+	fb->cursor->timer.expires = jiffies + (20 * HZ / 50);
+	add_timer(&fb->cursor->timer);
+	restore_flags(flags);
 }
 
 static void
@@ -975,7 +969,7 @@ atyfb_cursor(struct display *d, int mode, int x, int y)
 		return;
 
 	save_flags(flags); cli();
-	del_timer(&aty_cursor_timer);
+	del_timer(&fb->cursor->timer);
 	restore_flags(flags);
 
 	switch (mode) {
@@ -992,11 +986,13 @@ atyfb_cursor(struct display *d, int mode, int x, int y)
 		fb->cursor->enable = 1;
 		aty_set_cursor(fb);
 
-		aty_cursor_timer.expires = jiffies + (20 * HZ / 50);
-		aty_cursor_timer.data = (unsigned long)fb;
-		aty_cursor_timer.next = NULL;
-		aty_cursor_timer.prev = NULL;
-		add_timer(&aty_cursor_timer);
+		save_flags(flags); cli();
+		init_timer(&fb->cursor->timer);
+		fb->cursor->timer.data = (unsigned long)fb;
+		fb->cursor->timer.function = aty_cursor_timer_handler;
+		fb->cursor->timer.expires = jiffies + (20 * HZ / 50);
+		add_timer(&fb->cursor->timer);
+		restore_flags(flags);
 		break;
 	}
 }
@@ -2260,7 +2256,7 @@ __initfunc(void atyfb_init(void))
 	     * Fix PROMs idea of MEM_CNTL settings...
 	     */
 	    tmp = aty_ld_le32(CONFIG_CHIP_ID, info) & CFG_CHIP_TYPE;
-	    if (tmp == MACH64_VT_ID) {
+	    if (tmp == VT_CHIP_ID) {
 		u32 mem = aty_ld_le32(MEM_CNTL, info);
 		switch (mem & 0x0f) {
 		    case 3:
@@ -2616,7 +2612,7 @@ static void atyfbcon_blank(int blank, struct fb_info *info)
     u8 gen_cntl;
 
     gen_cntl = aty_ld_8(CRTC_GEN_CNTL, info2);
-    if (blank > 1)
+    if (blank > 0)
 	switch (blank-1) {
 	    case VESA_NO_BLANKING:
 		gen_cntl |= 0x40;
