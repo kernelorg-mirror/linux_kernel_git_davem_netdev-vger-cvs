@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: mcast.c,v 1.31 2000-06-21 17:23:54 davem Exp $
+ *	$Id: mcast.c,v 1.32 2000-07-26 01:04:21 davem Exp $
  *
  *	Based on linux/ipv4/igmp.c and linux/ipv4/ip_sockglue.c 
  *
@@ -200,7 +200,7 @@ static void ma_put(struct ifmcaddr6 *mc)
 {
 	if (atomic_dec_and_test(&mc->mca_refcnt)) {
 		in6_dev_put(mc->idev);
-		kfree_s(mc, sizeof(*mc));
+		kfree(mc);
 	}
 }
 

@@ -5,7 +5,7 @@
  *
  *		PACKET - implements raw packet sockets.
  *
- * Version:	$Id: af_packet.c,v 1.36 2000-07-08 00:20:43 davem Exp $
+ * Version:	$Id: af_packet.c,v 1.37 2000-07-26 01:04:21 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -1218,7 +1218,7 @@ static int packet_mc_drop(struct sock *sk, struct packet_mreq *mreq)
 					packet_dev_mc(dev, ml, -1);
 					dev_put(dev);
 				}
-				kfree_s(ml, sizeof(*ml));
+				kfree(ml);
 			}
 			rtnl_unlock();
 			return 0;
@@ -1243,7 +1243,7 @@ static void packet_flush_mclist(struct sock *sk)
 			packet_dev_mc(dev, ml, -1);
 			dev_put(dev);
 		}
-		kfree_s(ml, sizeof(*ml));
+		kfree(ml);
 	}
 	rtnl_unlock();
 }

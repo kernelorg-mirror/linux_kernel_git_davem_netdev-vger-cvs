@@ -1,4 +1,4 @@
-/*  $Id: sun4d_irq.c,v 1.25 2000-05-09 17:40:13 davem Exp $
+/*  $Id: sun4d_irq.c,v 1.26 2000-07-26 01:04:03 davem Exp $
  *  arch/sparc/kernel/sun4d_irq.c:
  *			SS1000/SC2000 interrupt handling.
  *
@@ -173,7 +173,7 @@ void sun4d_free_irq(unsigned int irq, void *dev_id)
 	else
 		*actionp = action->next;
 
-	kfree_s(action, sizeof(struct irqaction));
+	kfree(action);
 
 	if (!(*actionp))
 		disable_irq(irq);

@@ -5,7 +5,7 @@
  *
  *		The IP to API glue.
  *		
- * Version:	$Id: ip_sockglue.c,v 1.49 2000-07-08 00:20:43 davem Exp $
+ * Version:	$Id: ip_sockglue.c,v 1.50 2000-07-26 01:04:17 davem Exp $
  *
  * Authors:	see ip.c
  *
@@ -429,7 +429,7 @@ int ip_setsockopt(struct sock *sk, int level, int optname, char *optval, int opt
 			}
 			opt = xchg(&sk->protinfo.af_inet.opt, opt);
 			if (opt)
-				kfree_s(opt, sizeof(struct ip_options) + opt->optlen);
+				kfree(opt);
 			break;
 		}
 		case IP_PKTINFO:

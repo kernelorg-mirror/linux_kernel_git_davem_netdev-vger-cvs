@@ -1295,7 +1295,7 @@ static int do_release(struct inode * inode, struct file * filp)
 			as1->next = as->next;
 	}
 	unlock_kernel();
-	kfree_s(as, sizeof(*as));
+	kfree(as);
 	return 0;
 }
 
@@ -1423,6 +1423,8 @@ static int apm(void *unused)
 	kapmd_running = 1;
 
 	exit_files(current);	/* daemonize doesn't do exit_files */
+	current->files = init_task.files;
+	atomic_inc(&current->files->count);
 	daemonize();
 
 	strcpy(current->comm, "kapmd");

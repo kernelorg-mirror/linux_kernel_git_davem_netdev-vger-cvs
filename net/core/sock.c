@@ -7,7 +7,7 @@
  *		handler for protocols to use and generic option handler.
  *
  *
- * Version:	$Id: sock.c,v 1.95 2000-07-08 00:20:43 davem Exp $
+ * Version:	$Id: sock.c,v 1.96 2000-07-26 01:04:14 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -707,7 +707,7 @@ void *sock_kmalloc(struct sock *sk, int size, int priority)
  */
 void sock_kfree_s(struct sock *sk, void *mem, int size)
 {
-	kfree_s(mem, size); 
+	kfree(mem);
 	atomic_sub(size, &sk->omem_alloc);
 }
 
