@@ -1,10 +1,12 @@
 #include "soft-fp.h"
 #include "quad.h"
 
-int FSQRTQ(unsigned long *rd, void *rs2)
+int FSQRTQ(void *rd, void *rs2)
 {
-	printk ("fsqrtq is not yet emulated\n");
-	rd[0] = 0x7fff0fffffffffffUL;
-	rd[1] = 0xffffffffffffffffUL; /* Signaling NaN */
+	FP_DECL_Q(A); FP_DECL_Q(R);
+        
+	__FP_UNPACK_Q(A, rs2);
+	FP_SQRT_Q(R, A);
+	__FP_PACK_Q(rd, R);
 	return 1;
 }
