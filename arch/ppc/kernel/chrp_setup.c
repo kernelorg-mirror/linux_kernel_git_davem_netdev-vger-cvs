@@ -314,7 +314,8 @@ __initfunc(void
 			/* nothing */ ;
 		if ( p && *(unsigned long *)p->value )
 		{
-			rtas_event_scan_rate = (HZ/(*(unsigned long *)p->value)*30)-1;
+			/* use 50s rather than 1m to make sure we get it in time */
+			rtas_event_scan_rate = (HZ/(*(unsigned long *)p->value)*50)-1;
 			rtas_event_scan_ct = 1;
 			printk("RTAS Event Scan Rate: %lu (%lu jiffies)\n",
 			       *(unsigned long *)p->value, rtas_event_scan_rate );
