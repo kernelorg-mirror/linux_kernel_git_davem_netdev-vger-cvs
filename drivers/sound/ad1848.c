@@ -1781,6 +1781,7 @@ int ad1848_init(char *name, int io_base, int irq, int dma_playback, int dma_capt
 	}
 	
 	audio_devs[my_dev]->portc = portc;
+	audio_devs[my_dev]->mixer_dev = -1;
 	memset((char *) portc, 0, sizeof(*portc));
 
 	nr_ad1848_devs++;
