@@ -1,4 +1,4 @@
-/* $Id: time.c,v 1.37 2001-04-24 01:09:12 davem Exp $
+/* $Id: time.c,v 1.38 2001-06-08 02:27:54 davem Exp $
  * time.c: UltraSparc timer and TOD clock support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -409,6 +409,11 @@ void __init clock_probe(void)
 #ifdef CONFIG_PCI
 	struct linux_ebus *ebus = NULL;
 #endif
+	static int invoked = 0;
+
+	if (invoked)
+		return;
+	invoked = 1;
 
 
 	if (this_is_starfire) {
