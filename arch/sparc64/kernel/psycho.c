@@ -1,4 +1,4 @@
-/* $Id: psycho.c,v 1.14 1997-08-23 23:27:52 davem Exp $
+/* $Id: psycho.c,v 1.15 1997-08-24 01:22:26 davem Exp $
  * psycho.c: Ultra/AX U2P PCI controller support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caipfs.rutgers.edu)
@@ -60,6 +60,32 @@ static inline unsigned long long_align(unsigned long addr)
 {
 	return ((addr + (sizeof(unsigned long) - 1)) &
 		~(sizeof(unsigned long) - 1));
+}
+
+static unsigned long psycho_iommu_init(struct linux_psycho *psycho,
+				       unsigned long memory_start)
+{
+	unsigned long tsbbase = PAGE_ALIGN(memory_start);
+	unsigned long control, i;
+	unsigned long *iopte;
+
+	memory_start = (tsbbase + ((32 * 1024) * 8));
+	iopte = (unsigned long *)tsbbase;
+
+	for(i = 0; i < (65536 / 2); i++) {
+		*iopte = (IOPTE_VALID | IOPTE_64K |
+			  IOPTE_CACHE | IOPTE_WRITE);
+		*iopte |= (i << 16);
+	}
+
+	psycho->psycho_regs->iommu_tsbbase = __pa(tsbbase);
+
+	control = psycho->psycho_regs->iommu_control;
+	control &= ~(IOMMU_CTRL_TSBSZ);
+	control |= (IOMMU_TSBSZ_32K | IOMMU_CTRL_TBWSZ | IOMMU_CTRL_ENAB);
+	psycho->psycho_regs->iommu_control = control;
+
+	return memory_start;
 }
 
 extern void prom_pbm_ranges_init(int node, struct linux_pbm_info *pbm);
@@ -141,6 +167,8 @@ unsigned long pcibios_init(unsigned long memory_start, unsigned long memory_end)
 
 		/* Report some more info. */
 		printk("PSYCHO: PCI config space at %p\n", psycho->pci_config_space);
+
+		memory_start = psycho_iommu_init(psycho, memory_start);
 
 		is_pbm_a = ((pr_regs[0].phys_addr & 0x6000) == 0x2000);
 
