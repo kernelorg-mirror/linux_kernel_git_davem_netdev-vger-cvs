@@ -63,8 +63,7 @@ struct fb_fix_screeninfo {
 	char *mmio_start;		/* Start of Memory Mapped I/O   */
 	__u32 mmio_len;			/* Length of Memory Mapped I/O  */
 	__u32 accel;			/* Type of acceleration available */
-	__u16 smem_offset;		/* Offset to frame buffer vram (Mac) */
-	__u16 reserved[2];		/* Reserved for future compatibility */
+	__u16 reserved[3];		/* Reserved for future compatibility */
 };
 
 /* Interpretation of offset for color fields: All offsets are from the right,

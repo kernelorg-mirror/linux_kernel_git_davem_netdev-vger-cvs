@@ -345,34 +345,38 @@ fb_mmap(struct file *file, struct vm_area_struct * vma)
 	struct fb_info *info = registered_fb[fbidx];
 	struct fb_ops *fb = info->fbops;
 	struct fb_fix_screeninfo fix;
-	unsigned char *start;
-	unsigned long len;
+	struct fb_var_screeninfo var;
+	unsigned long start;
+	u32 len;
 
-	if (! fb)
+	if (!fb)
 		return -ENODEV;
 	fb->fb_get_fix(&fix, PROC_CONSOLE(), info);
-	if (vma->vm_offset < fix.smem_len) {
-		/* frame buffer memory */
-		start = fix.smem_start;
-		len = fix.smem_len;
-	} else {
+
+	/* frame buffer memory */
+	start = (unsigned long)fix.smem_start;
+	len = (start & ~PAGE_MASK)+fix.smem_len;
+	start &= PAGE_MASK;
+	len = (len+~PAGE_MASK) & PAGE_MASK;
+	if (vma->vm_offset >= len) {
 		/* memory mapped io */
-		struct fb_var_screeninfo var;
+		vma->vm_offset -= len;
 		fb->fb_get_var(&var, PROC_CONSOLE(), info);
 		if (var.accel_flags)
 			return -EINVAL;
-		start = fix.mmio_start;
-		len = fix.mmio_len;
-		vma->vm_offset -= fix.smem_len;
+		start = (unsigned long)fix.mmio_start;
+		len = (start & ~PAGE_MASK)+fix.mmio_len;
+		start &= PAGE_MASK;
+		len = (len+~PAGE_MASK) & PAGE_MASK;
 	}
 	if ((vma->vm_end - vma->vm_start + vma->vm_offset) > len)
 		return -EINVAL;
 #ifdef __powerpc__
-	start = (unsigned char *)iopa((unsigned long)start);
+	start = iopa(start);
 #else
-	start = (unsigned char *)__pa(start);
+	start = __pa(start);
 #endif
-	vma->vm_offset += (unsigned long)start;
+	vma->vm_offset += start;
 	if (vma->vm_offset & ~PAGE_MASK)
 		return -ENXIO;
 #if defined(__mc68000__)
