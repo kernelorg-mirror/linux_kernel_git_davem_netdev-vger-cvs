@@ -68,17 +68,9 @@ extern unsigned long *find_end_of_memory(void);
 
 /*
  * this tells the system to map all of ram with the segregs
- * instead of the bats.  I'd like to get this to apply to the
- * pmac as well then have everything use the bats.
- * Note that io areas on the prep/chrp systems are _always_
- * mapped with bats.
- * -- Cort
+ * (i.e. page tables) instead of the bats.
  */
-#ifdef CONFIG_PMAC
-#define MAP_RAM_WITH_SEGREGS 1
-#else
 #undef MAP_RAM_WITH_SEGREGS 1
-#endif
 /* optimization for 603 to load the tlb directly from the linux table */
 #define NO_RELOAD_HTAB 1 /* change in kernel/head.S too! */
 
@@ -970,12 +962,13 @@ map_page(struct task_struct *tsk, unsigned long va,
  */
 
 /*
- * Flush all tlb/hash table entries except for the kernel's.
- * We use the fact that only kernel mappings use VSIDs 0 - 15.
+ * Flush all tlb/hash table entries (except perhaps for those
+ * mapping RAM starting at PAGE_OFFSET, since they never change).
  */
 void
 local_flush_tlb_all(void)
 {
+#if 0
 	struct task_struct *tsk;
 
 	read_lock(&tasklist_lock);
@@ -986,6 +979,10 @@ local_flush_tlb_all(void)
 	read_unlock(&tasklist_lock);
 	get_mmu_context(current);
 	set_context(current->mm->context);
+#else
+	memset(Hash, 0, Hash_size);
+	_tlbia();
+#endif
 }
 
 
@@ -1010,6 +1007,8 @@ local_flush_tlb_page(struct vm_area_struct *vma, unsigned long vmaddr)
 {
 	if (vmaddr < TASK_SIZE)
 		flush_hash_page(vma->vm_mm->context, vmaddr);
+	else
+		flush_hash_page(0, vmaddr);
 }
 
 
@@ -1024,7 +1023,7 @@ local_flush_tlb_range(struct mm_struct *mm, unsigned long start, unsigned long e
 {
 	start &= PAGE_MASK;
 
-	if ( (end-start)/PAGE_SIZE > 20 )
+	if (end - start > 20 * PAGE_SIZE)
 	{
 		flush_tlb_mm(mm);
 		return;
