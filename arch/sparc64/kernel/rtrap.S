@@ -1,4 +1,4 @@
-/* $Id: rtrap.S,v 1.43 1998-10-21 10:36:42 jj Exp $
+/* $Id: rtrap.S,v 1.44 1998-10-21 22:27:22 davem Exp $
  * rtrap.S: Preparing for return from trap on Sparc V9.
  *
  * Copyright (C) 1997,1998 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -167,8 +167,13 @@ check_user_wins:
 		andcc			%l5, 0x200, %g0
 		be,pt			%xcc, 1f
 		 nop
+
+		/* Don't forget to preserve user window invariants. */
+		wrpr			%l7, PSTATE_IE, %pstate
 		call			update_perfctrs
 		 nop
+		ba,a,pt			%xcc, check_user_wins
+
 1:
 		andcc			%l1, %l6, %g0
 		be,pt			%xcc, rt_continue
