@@ -26,20 +26,9 @@ LX_OBJS  := pty.o
 ifdef CONFIG_VT
 L_OBJS += vt.o vc_screen.o consolemap.o consolemap_deftbl.o
 LX_OBJS += selection.o
-ifdef CONFIG_ABSTRACT_CONSOLE
-  L_OBJS += console.new.o
-else
-  L_OBJS += console.o
-  ifdef CONFIG_TGA_CONSOLE
-    L_OBJS += tga.o
-  endif
-  ifdef CONFIG_VGA_CONSOLE
-    L_OBJS += vga.o vesa_blank.o
-  endif
 endif
 ifdef CONFIG_FB
   LX_OBJS += fbmem.o
-endif
 endif
 
 ifeq ($(CONFIG_SERIAL),y)

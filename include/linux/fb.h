@@ -361,6 +361,12 @@ extern int fb_set_cmap(struct fb_cmap *cmap, struct fb_var_screeninfo *var,
 extern struct fb_cmap *fb_default_cmap(int len);
 extern void fb_invert_cmaps(void);
 
+/* VESA Blanking Levels */
+#define VESA_NO_BLANKING	0
+#define VESA_VSYNC_SUSPEND	1
+#define VESA_HSYNC_SUSPEND	2
+#define VESA_POWERDOWN		3
+
 #endif /* __KERNEL__ */
 
 #if 1

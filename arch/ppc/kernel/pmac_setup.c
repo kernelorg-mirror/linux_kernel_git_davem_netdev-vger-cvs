@@ -39,9 +39,8 @@
 #include <linux/ioport.h>
 #include <linux/major.h>
 #include <linux/vt_kern.h>
-#ifdef CONFIG_ABSTRACT_CONSOLE
+#include <linux/vt_kern.h>
 #include <linux/console.h>
-#endif
 #include <asm/prom.h>
 #include <asm/system.h>
 #include <asm/pgtable.h>

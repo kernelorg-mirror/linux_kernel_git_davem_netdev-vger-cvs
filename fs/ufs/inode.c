@@ -530,7 +530,7 @@ void ufs_read_inode (struct inode * inode)
 
 	inode->i_op = NULL;
 
-	     if (S_ISREG(inode->i_mode))
+	if (S_ISREG(inode->i_mode))
 		inode->i_op = &ufs_file_inode_operations;
 	else if (S_ISDIR(inode->i_mode))
 		inode->i_op = &ufs_dir_inode_operations;
@@ -540,6 +540,8 @@ void ufs_read_inode (struct inode * inode)
 		inode->i_op = &chrdev_inode_operations;
 	else if (S_ISBLK(inode->i_mode))
 		inode->i_op = &blkdev_inode_operations;
+	else if (S_ISSOCK(inode->i_mode))
+		; /* nothing */
 	else if (S_ISFIFO(inode->i_mode))
 		init_fifo(inode);
 

@@ -58,14 +58,12 @@ vcs_size(struct inode *inode)
 {
 	int size;
    	int currcons = MINOR(inode->i_rdev) & 127;
-#ifdef CONFIG_ABSTRACT_CONSOLE
 	if (currcons == 0)
 		currcons = fg_console;
 	else
 		currcons--;
 	if (!vc_cons_allocated(currcons))
 		return -ENXIO;
-#endif
 
 	size = video_num_lines * video_num_columns;
 
@@ -248,11 +246,9 @@ vcs_write(struct file *file, const char *buf, size_t count, loff_t *ppos)
 #endif
 		}
 	}
-#ifdef CONFIG_ABSTRACT_CONSOLE
 	if (currcons == fg_console)
 		/* Horribly inefficient if count < screen size.  */
 		update_screen(currcons);
-#endif
 	written = buf - buf0;
 	*ppos += written;
 	RETURN( written );

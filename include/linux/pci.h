@@ -1,5 +1,5 @@
 /*
- *	$Id: pci.h,v 1.72 1998/05/12 07:35:54 mj Exp $
+ *	$Id: pci.h,v 1.74 1998/06/05 13:51:08 jes Exp $
  *
  *	PCI defines and function prototypes
  *	Copyright 1994, Drew Eckhardt
@@ -764,6 +764,11 @@
 #define PCI_DEVICE_ID_ALLIANCE_PROVIDEO	0x6422
 #define PCI_DEVICE_ID_ALLIANCE_AT24	0x6424
 #define PCI_DEVICE_ID_ALLIANCE_AT3D	0x643d
+
+#define PCI_VENDOR_ID_SK		0x1148
+#define PCI_DEVICE_ID_SK_FP		0x4000
+#define PCI_DEVICE_ID_SK_TR		0x4200
+#define PCI_DEVICE_ID_SK_GE		0x4300
 
 #define PCI_VENDOR_ID_VMIC		0x114a
 #define PCI_DEVICE_ID_VMIC_VME		0x7587

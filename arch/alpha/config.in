@@ -206,13 +206,11 @@ if [ "$CONFIG_PARPORT" != "n" ]; then
 fi
 endmenu
 
-if [ "$CONFIG_ABSTRACT_CONSOLE" = "y" ]; then
-  bool 'Support for frame buffer devices' CONFIG_FB
-  if [ "$CONFIG_FB" = "y" ]; then
-    define_bool CONFIG_PCI_CONSOLE y
-  fi
-  source drivers/video/Config.in
+bool 'Support for frame buffer devices' CONFIG_FB
+if [ "$CONFIG_FB" = "y" ]; then
+  define_bool CONFIG_PCI_CONSOLE y
 fi
+source drivers/video/Config.in
 
 source drivers/pnp/Config.in
 

@@ -15,13 +15,11 @@
 #define NPAR 16
 
 struct vc_data {
-#ifdef CONFIG_ABSTRACT_CONSOLE
 	unsigned short	vc_num;			/* Console number */
 	unsigned long	vc_cols;
 	unsigned long	vc_rows;
 	unsigned long	vc_size_row;
 	struct consw	*vc_sw;
-#endif /* CONFIG_ABSTRACT_CONSOLE */
 	unsigned long	vc_screenbuf_size;
 	unsigned short	vc_video_erase_char;	/* Background erase character */
 	unsigned char	vc_attr;		/* Current attributes */
@@ -64,9 +62,7 @@ struct vc_data {
 	/* misc */
 	unsigned long	vc_ques		: 1;
 	unsigned long	vc_need_wrap	: 1;
-#ifdef CONFIG_ABSTRACT_CONSOLE
 	unsigned long	vc_can_do_color	: 1;
-#endif /* CONFIG_ABSTRACT_CONSOLE */
 	unsigned long	vc_has_scrolled : 1;	/* Info for unblank_screen */
 	unsigned long	vc_kmalloced	: 1;	/* kfree_s() needed */
 	unsigned long	vc_report_mouse : 2;

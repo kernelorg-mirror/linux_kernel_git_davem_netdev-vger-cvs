@@ -1,4 +1,4 @@
-# $Id: config.in,v 1.57 1998/05/20 12:22:04 geert Exp $
+# $Id: config.in,v 1.58 1998/06/01 01:57:45 paulus Exp $
 # For a description of the syntax of this configuration file,
 # see the Configure script.
 #
@@ -77,16 +77,11 @@ if [ "$CONFIG_PARPORT" != "n" ]; then
   fi
 fi
 
-if [ "$CONFIG_EXPERIMENTAL" = "y" ]; then
-  bool 'New unified console driver (EXPERIMENTAL)' CONFIG_ABSTRACT_CONSOLE
-  if [ "$CONFIG_ABSTRACT_CONSOLE" = "y" ]; then
-      bool 'Support for frame buffer devices' CONFIG_FB
-      if [ "$CONFIG_FB" = "y" ]; then
-	bool 'Backward compatibility mode for Xpmac' CONFIG_FB_COMPAT_XPMAC
-      else
-	define_bool CONFIG_ABSCON_COMPAT y
-      fi
-  fi
+bool 'Support for frame buffer devices' CONFIG_FB
+if [ "$CONFIG_FB" = "y" ]; then
+  bool 'Backward compatibility mode for Xpmac' CONFIG_FB_COMPAT_XPMAC
+else
+  define_bool CONFIG_ABSCON_COMPAT y
 fi
 
 if [ "$CONFIG_PMAC" = "y" ]; then
@@ -201,9 +196,7 @@ source fs/Config.in
 
 source fs/nls/Config.in
 
-if [ "$CONFIG_ABSTRACT_CONSOLE" = "y" ]; then
-  source drivers/video/Config.in
-fi
+source drivers/video/Config.in
 
 source drivers/char/Config.in
 
