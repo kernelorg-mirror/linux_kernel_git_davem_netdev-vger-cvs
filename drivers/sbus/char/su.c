@@ -1,4 +1,4 @@
-/* $Id: su.c,v 1.23 1999-08-30 10:10:13 davem Exp $
+/* $Id: su.c,v 1.24 1999-08-31 06:19:38 ecd Exp $
  * su.c: Small serial driver for keyboard/mouse interface on sparc32/PCI
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -2214,7 +2214,7 @@ done:
  */
 __initfunc(static __inline__ void show_su_version(void))
 {
-	char *revision = "$Revision: 1.23 $";
+	char *revision = "$Revision: 1.24 $";
 	char *version, *p;
 
 	version = strchr(revision, ' ');
@@ -2533,7 +2533,7 @@ __initfunc(int su_kbd_ms_init(void))
 		if (info->type == PORT_UNKNOWN)
 			continue;
 
-		printk(KERN_INFO "%s at %16lx (irq = %s) is a %s\n",
+		printk(KERN_INFO "%s at 0x%lx (irq = %s) is a %s\n",
 		       info->name, info->port, __irq_itoa(info->irq),
 		       uart_config[info->type].name);
 
