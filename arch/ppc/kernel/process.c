@@ -1,5 +1,5 @@
 /*
- * $Id: process.c,v 1.92 1999/08/04 22:42:06 cort Exp $
+ * $Id: process.c,v 1.93 1999/08/22 12:30:59 paulus Exp $
  *
  *  linux/arch/ppc/kernel/process.c
  *
@@ -210,8 +210,8 @@ void show_regs(struct pt_regs * regs)
 	       regs->msr & MSR_FP ? 1 : 0,regs->msr&MSR_ME ? 1 : 0,
 	       regs->msr&MSR_IR ? 1 : 0,
 	       regs->msr&MSR_DR ? 1 : 0);
-	printk("TASK = %p[%d] '%s' mm->pgd %p ",
-	       current, current->pid, current->comm, current->mm->pgd);
+	printk("TASK = %p[%d] '%s' ",
+	       current, current->pid, current->comm);
 	printk("Last syscall: %ld ", current->thread.last_syscall);
 	printk("\nlast math %p", last_task_used_math);
 	
