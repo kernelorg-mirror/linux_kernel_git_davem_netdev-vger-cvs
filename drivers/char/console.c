@@ -2175,7 +2175,7 @@ __initfunc(unsigned long con_init(unsigned long kmem_start))
 		display_desc = conswitchp->con_startup();
 	if (!display_desc) {
 		fg_console = 0;
-#ifdef VGER_CONINIT
+#ifndef VGER_CONINIT
 		return kmem_start;
 #else
 		return;
@@ -2213,7 +2213,7 @@ __initfunc(unsigned long con_init(unsigned long kmem_start))
 		panic("Couldn't register console driver\n");
 
 #if CONFIG_AP1000
-#ifdef VGER_CONINIT
+#ifndef VGER_CONINIT
 	return kmem_start;
 #else
         return;
