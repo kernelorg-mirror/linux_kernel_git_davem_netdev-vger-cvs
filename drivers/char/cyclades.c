@@ -1,5 +1,5 @@
 static char rcsid[] =
-"$Revision: 1.17 $$Date: 1997/04/17 21:50:17 $";
+"$Revision: 1.36.3.9 $$Date: 1996/10/07 19:47:13 $";
 /*
  *  linux/drivers/char/cyclades.c
  *
@@ -24,26 +24,6 @@ static char rcsid[] =
  *   int cy_open(struct tty_struct *tty, struct file *filp);
  *
  * $Log: cyclades.c,v $
- * Revision 1.17  1997/04/17 21:50:17  jj
- * Some __init stuff.
- *
- * Revision 1.16  1996/12/08 09:35:08  davem
- * Merge to 2.1.14 development sources.
- * Note that I have ommitted the new mkdep.c in 2.1.14 as
- * it has tons of problems still with header file dependancies.
- * Note also you will need to recompile and use the latest ipv6
- * utilities with this kernel if you are playing with that
- * stuff.
- *
- * Revision 1.15  1996/11/19 11:25:00  davem
- * Merge to 2.1.11, warning modules are broken.
- *
- * Revision 1.14  1996/10/30 05:48:45  davem
- * Merge main trunk to 2.1.6
- *
- * Revision 1.13  1996/10/27 08:38:49  davem
- * Merge main trunk to 2.1.5
- *
  * Revision 1.36.3.9  1996/10/07 19:47:13  bentson
  * add MOD_DEC_USE_COUNT in one return from cy_close (as
  * noted by Jon Lewis <jlewis@INORGANIC5.FDT.NET>)

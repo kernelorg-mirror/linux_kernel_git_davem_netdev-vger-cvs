@@ -49,7 +49,7 @@
 
 #if RCS
 static const char *mcdx_c_version
-		= "$Id: mcdx.c,v 1.22 1997/04/03 08:46:07 davem Exp $";
+		= "$Id: mcdx.c,v 1.21 1997/01/26 07:12:59 davem Exp $";
 #endif
 
 #include <linux/version.h>
@@ -1171,7 +1171,7 @@ __initfunc(int mcdx_init(void))
 	xwarn("Version 2.14(hs) \n");
 #endif
 
-	xwarn("$Id: mcdx.c,v 1.22 1997/04/03 08:46:07 davem Exp $\n");
+	xwarn("$Id: mcdx.c,v 1.23 1997/04/29 09:36:38 mj Exp $\n");
 
 	/* zero the pointer array */
 	for (drive = 0; drive < MCDX_NDRIVES; drive++)
