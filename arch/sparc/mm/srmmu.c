@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.74 1996-06-09 15:06:35 ecd Exp $
+/* $Id: srmmu.c,v 1.75 1996-06-09 22:15:26 ecd Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -32,6 +32,8 @@
 #include <asm/ross.h>
 #include <asm/tsunami.h>
 #include <asm/swift.h>
+
+/* #define HYPER_CACHE_PROBE_DEBUG 1 */
 
 enum mbus_module srmmu_modtype;
 unsigned int hwbug_bitmask;
@@ -2115,29 +2117,14 @@ void poke_hypersparc(void)
 	clear = srmmu_get_fstatus();
 }
 
-#undef OLD_HYPER_CACHE_PROBE
-
 void init_hypersparc(void)
 {
-#ifdef OLD_HYPER_CACHE_PROBE
-	unsigned long mreg = srmmu_get_mmureg();
-#else
 	int nd, cache_lines;
 	char node_str[128];
-#endif
 
 	srmmu_name = "ROSS HyperSparc";
 	can_cache_ptables = 0;
 
-#ifdef OLD_HYPER_CACHE_PROBE
-	if(mreg & HYPERSPARC_CSIZE) {
-		hyper_cache_size = (256 * 1024);
-		hyper_line_size = 64;
-	} else {
-		hyper_cache_size = (128 * 1024);
-		hyper_line_size = 32;
-	}
-#else
         prom_getstring(prom_root_node, "device_type", node_str,
 		       sizeof(node_str));
 
@@ -2172,10 +2159,11 @@ void init_hypersparc(void)
 		prom_halt();
 	}
 	hyper_cache_size = cache_lines * hyper_line_size;
-#endif
 
+#ifdef HYPER_CACHE_PROBE_DEBUG
 	prom_printf("Found %s: cache size = %x, cache line size = %x\n",
 		    srmmu_name, hyper_cache_size, hyper_line_size);
+#endif
 
 	flush_cache_all = hypersparc_flush_cache_all;
 	flush_cache_mm = hypersparc_flush_cache_mm;
@@ -2385,29 +2373,19 @@ void poke_viking(void)
 	static int smp_catch = 0;
 
 	if(viking_mxcc_present) {
-		unsigned long mxcc_control;
+		unsigned long mxcc_control = mxcc_get_creg();
 
-		__asm__ __volatile__("set -1, %%g2\n\t"
-				     "set -1, %%g3\n\t"
-				     "stda %%g2, [%1] %2\n\t"
-				     "lda [%3] %2, %0\n\t" :
-				     "=r" (mxcc_control) :
-				     "r" (MXCC_EREG), "i" (ASI_M_MXCC),
-				     "r" (MXCC_CREG) : "g2", "g3");
 		mxcc_control |= (MXCC_CTL_ECE | MXCC_CTL_PRE | MXCC_CTL_MCE);
 		mxcc_control &= ~(MXCC_CTL_RRC);
-		__asm__ __volatile__("sta %0, [%1] %2\n\t" : :
-				     "r" (mxcc_control), "r" (MXCC_CREG),
-				     "i" (ASI_M_MXCC));
+		mxcc_set_creg(mxcc_control);
+
+		/* We don't need memory parity checks.
+		 * XXX This is a mess, have to dig out later. ecd.
+		viking_mxcc_turn_off_parity(&mreg, &mxcc_control);
+		 */
+
+		/* We do cache ptables on MXCC. */
 		mreg |= VIKING_TCENABLE;
-#if 0	/* must align on 8 bytes to turn of parity. */
-		mxcc_control &= ~(MXCC_CTL_PARE);
-		mreg &= ~(VIKING_PCENABLE);
-		__asm__ __volatile__("sta %0, [%1] %2\n\t" : :
-				     "r" (mxcc_control), "r" (MXCC_CREG),
-				     "i" (ASI_M_MXCC));
-		srmmu_set_mmureg(mreg);
-#endif
 	} else {
 		unsigned long bpreg;
 
