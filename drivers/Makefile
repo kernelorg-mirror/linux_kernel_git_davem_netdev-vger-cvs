@@ -19,6 +19,10 @@ ifdef CONFIG_SBUS
 SUB_DIRS += sbus
 endif
 
+ifdef CONFIG_ZORRO
+SUB_DIRS += zorro
+endif
+
 ifdef CONFIG_NUBUS
 SUB_DIRS += nubus
 endif
