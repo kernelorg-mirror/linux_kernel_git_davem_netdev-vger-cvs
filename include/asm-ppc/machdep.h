@@ -72,6 +72,8 @@ struct machdep_calls {
 	int (*pcibios_write_config_dword)(unsigned char bus,
 		unsigned char dev_fn, unsigned char offset, unsigned int val);
 	void (*pcibios_fixup)(void);
+struct pci_bus;	
+	void (*pcibios_fixup_bus)(struct pci_bus *);
 };
 
 extern struct machdep_calls ppc_md;
