@@ -1,4 +1,4 @@
-/* $Id: pgtsun4c.h,v 1.17 1995-12-29 21:47:56 davem Exp $
+/* $Id: pgtsun4c.h,v 1.18 1995-12-30 07:55:47 davem Exp $
  * pgtsun4c.h:  Sun4c specific pgtable.h defines and code.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -68,7 +68,7 @@
 				     _SUN4C_PAGE_REF)
 #define SUN4C_PAGE_KERNEL   __pgprot(_SUN4C_PAGE_VALID | _SUN4C_PAGE_WRITE | \
 				     _SUN4C_PAGE_PRIV | _SUN4C_PAGE_DIRTY | \
-				     _SUN4C_PAGE_REF)
+				     _SUN4C_PAGE_REF | _SUN4C_PAGE_NOCACHE)
 #define SUN4C_PAGE_INVALID  __pgprot(0)
 
 struct pseg_list {

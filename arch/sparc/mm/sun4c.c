@@ -1,4 +1,4 @@
-/* $Id: sun4c.c,v 1.67 1995-12-29 21:47:45 davem Exp $
+/* $Id: sun4c.c,v 1.68 1995-12-30 07:55:37 davem Exp $
  * sun4c.c:  Sun4C specific mm routines.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -28,6 +28,7 @@
 #include <asm/machines.h>
 #include <asm/memreg.h>
 #include <asm/kdebug.h>
+#include <asm/delay.h>
 
 /* Pseg allocation structures. */
 static struct pseg_list s4cpseg_pool[256];
@@ -592,6 +593,9 @@ static void sun4c_update_rootmmu_dir(struct task_struct *tsk, pgd_t *pgdir)
 /* We're only updating software tables on the sun4c. */
 static void sun4c_set_pte(pte_t *ptep, pte_t pteval)
 {
+	sun4c_flush_page(sun4c_pte_page(pteval));
+	if(sun4c_pte_present(*ptep))
+		sun4c_flush_page(sun4c_pte_page(*ptep));
 	*ptep = pteval;
 }
 

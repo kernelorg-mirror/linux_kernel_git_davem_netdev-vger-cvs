@@ -295,7 +295,7 @@ mrproper: clean
 	rm -f .depend `find . -name .depend -print`
 	rm -f .hdepend
 	rm -f $(TOPDIR)/include/linux/modversions.h
-	rm -f $(TOPDIR)/include/linux/modules/*
+#	rm -f $(TOPDIR)/include/linux/modules/*
 
 distclean: mrproper
 	rm -f core `find . -name '*.orig' -print`
