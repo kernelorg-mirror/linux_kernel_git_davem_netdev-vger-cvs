@@ -22,6 +22,10 @@ struct linux_mlist_v0 prom_phys_total[64];
 struct linux_mlist_v0 prom_prom_taken[64];
 struct linux_mlist_v0 prom_phys_avail[64];
 
+struct linux_mlist_v0 *prom_ptot_ptr = prom_phys_total;
+struct linux_mlist_v0 *prom_ptak_ptr = prom_prom_taken;
+struct linux_mlist_v0 *prom_pavl_ptr = prom_phys_avail;
+
 struct linux_mem_v0 prom_memlist;
 
 
@@ -31,26 +35,27 @@ struct linux_mem_v0 prom_memlist;
 void
 prom_sortmemlist(struct linux_mlist_v0 *thislist)
 {
-	int i, mitr, swapi, tmpsize;
+	int swapi = 0;
+	int i, mitr, tmpsize;
 	char *tmpaddr;
 	char *lowest;
 
-	for(i=0; thislist[i-1].theres_more != 0; i++) {
-		lowest = thislist[i].phys_addr;
-		for(mitr = i+1; thislist[i-1].theres_more != 0; mitr++)
-			if(thislist[mitr].phys_addr < lowest) {
-				lowest = thislist[mitr].phys_addr;
+	for(i=0; thislist[i].theres_more != 0; i++) {
+		lowest = thislist[i].start_adr;
+		for(mitr = i+1; thislist[mitr-1].theres_more != 0; mitr++)
+			if(thislist[mitr].start_adr < lowest) {
+				lowest = thislist[mitr].start_adr;
 				swapi = mitr;
 			}
-		if(lowest == thislist[i].phys_addr) continue;
-		tmpaddr = thislist[swapi].phys_addr;
-		tmpsize = thislist[swapi].reg_size;
+		if(lowest == thislist[i].start_adr) continue;
+		tmpaddr = thislist[swapi].start_adr;
+		tmpsize = thislist[swapi].num_bytes;
 		for(mitr = swapi; mitr > i; mitr--) {
-			thislist[mitr].phys_addr = thislist[mitr-1].phys_addr;
-			thislist[mitr].reg_size = thislist[mitr-1].reg_size;
+			thislist[mitr].start_adr = thislist[mitr-1].start_adr;
+			thislist[mitr].num_bytes = thislist[mitr-1].num_bytes;
 		}
-		thislist[i].phys_addr = tmpaddr;
-		thislist[i].reg_size = tmpsize;
+		thislist[i].start_adr = tmpaddr;
+		thislist[i].num_bytes = tmpsize;
 	}
 
 	return;
@@ -60,7 +65,8 @@ prom_sortmemlist(struct linux_mlist_v0 *thislist)
 void
 prom_meminit(void)
 {
-	unsigned int iter, num_regs, hold_element;
+	int node = 0;
+	unsigned int iter, num_regs;
 	struct linux_mlist_v0 *mptr;  /* ptr for traversal */
 
 	switch(prom_vers) {
@@ -98,31 +104,31 @@ prom_meminit(void)
 	case PROM_V2:
 	case PROM_V3:
 		/* Grrr, have to traverse the prom device tree ;( */
-		node = prom_getchild(prom_node_root);
-		node = prom_search_siblings(node, "memory");
+		node = prom_getchild(prom_root_node);
+		node = prom_searchsiblings(node, "memory");
 		num_regs = prom_getproperty(node, "available",
-					    prom_reg_memlist,
+					    (char *) prom_reg_memlist,
 					    sizeof(prom_reg_memlist));
 		num_regs = (num_regs/sizeof(struct linux_prom_registers));
 		for(iter=0; iter<num_regs; iter++) {
-			prom_phys_avail[iter].start_adr = (unsigned long)
+			prom_phys_avail[iter].start_adr =
 				prom_reg_memlist[iter].phys_addr;
-			prom_phys_avail[iter].num_bytes = (unsigned long)
-				prom_reg_memlist[iter].reg_size;
+			prom_phys_avail[iter].num_bytes =
+				(unsigned long) prom_reg_memlist[iter].reg_size;
 			prom_phys_avail[iter].theres_more =
 				&prom_phys_avail[iter+1];
 		}
 		prom_phys_avail[iter-1].theres_more = 0x0;
 
 		num_regs = prom_getproperty(node, "reg",
-					    prom_reg_memlist,
+					    (char *) prom_reg_memlist,
 					    sizeof(prom_reg_memlist));
 		num_regs = (num_regs/sizeof(struct linux_prom_registers));
 		for(iter=0; iter<num_regs; iter++) {
-			prom_phys_total[iter].start_adr = (unsigned long)
+			prom_phys_total[iter].start_adr =
 				prom_reg_memlist[iter].phys_addr;
-			prom_phys_total[iter].num_bytes = (unsigned long)
-				prom_reg_memlist[iter].reg_size;
+			prom_phys_total[iter].num_bytes =
+				(unsigned long) prom_reg_memlist[iter].reg_size;
 			prom_phys_total[iter].theres_more =
 				&prom_phys_total[iter+1];
 		}
@@ -131,7 +137,7 @@ prom_meminit(void)
 		node = prom_getchild(prom_root_node);
 		node = prom_searchsiblings(node, "virtual-memory");
 		num_regs = prom_getproperty(node, "available",
-					    prom_reg_memlist,
+					    (char *) prom_reg_memlist,
 					    sizeof(prom_reg_memlist));
 		num_regs = (num_regs/sizeof(struct linux_prom_registers));
 
@@ -139,16 +145,16 @@ prom_meminit(void)
 		 * areas.  First sort, then convert.
 		 */
 		for(iter=0; iter<num_regs; iter++) {
-			prom_prom_taken[iter].start_adr = (unsigned long)
+			prom_prom_taken[iter].start_adr =
 				prom_reg_memlist[iter].phys_addr;
-			prom_prom_taken[iter].num_bytes = (unsigned long)
-				prom_reg_memlist[iter].reg_size;
+			prom_prom_taken[iter].num_bytes =
+				(unsigned long) prom_reg_memlist[iter].reg_size;
 			prom_prom_taken[iter].theres_more =
 				&prom_phys_total[iter+1];
 		}
 		prom_prom_taken[iter-1].theres_more = 0x0;
 
-		prom_sort_memlist(prom_prom_taken);
+		prom_sortmemlist(prom_prom_taken);
 
 		/* Finally, convert. */
 		for(iter=0; iter<num_regs; iter++) {
@@ -160,17 +166,18 @@ prom_meminit(void)
 					prom_prom_taken[iter].start_adr;
 		}
 		prom_prom_taken[iter-1].num_bytes =
-			0xffffffff - prom_prom_taken[iter-1].start_adr;
+			0xffffffff - (unsigned long) prom_prom_taken[iter-1].start_adr;
 
 		/* Sort the other two lists. */
 		prom_sortmemlist(prom_phys_total);
 		prom_sortmemlist(prom_phys_avail);
+
 	};
 
 	/* Link all the lists into the top-level descriptor. */
-	*prom_memlist->v0_totphys=prom_phys_total;
-	*prom_memlist->v0_prommap=prom_prom_taken;
-	*prom_memlist->v0_available=prom_phys_avail;
+	prom_memlist.v0_totphys=&prom_ptot_ptr;
+	prom_memlist.v0_prommap=&prom_ptak_ptr;
+	prom_memlist.v0_available=&prom_pavl_ptr;
 
 	return;
 }
