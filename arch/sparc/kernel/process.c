@@ -105,7 +105,6 @@ void flush_thread(void)
 
 /*
  * Copy a Sparc thread.
- *
  */
 extern void ret_sys_call(void);
 
