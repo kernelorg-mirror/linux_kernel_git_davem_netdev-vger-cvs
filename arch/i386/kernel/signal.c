@@ -4,8 +4,7 @@
  *  Copyright (C) 1991, 1992  Linus Torvalds
  *
  *  1997-11-28  Modified for POSIX.1b signals by Richard Henderson
- *  Pentium III support by Ingo Molnar, modifications and OS Exception support
- *              by Goutham Rao
+ *  2000-05-25  Pentium III FXSR, SSE support by Gareth Hughes
  */
 
 #include <linux/config.h>
@@ -187,12 +186,17 @@ struct rt_sigframe
 	char retcode[8];
 };
 
+#ifndef MIN
+#define MIN(a, b)	(((a) < (b)) ? (a) : (b))
+#endif
 
 static inline int restore_i387_hard(struct _fpstate *buf)
 {
 	struct task_struct *tsk = current;
 	clear_fpu(tsk);
-	return i387_user_to_hard(&tsk->thread.i387.hard, buf);
+	return __copy_from_user(&tsk->thread.i387.hard, buf,
+				MIN(sizeof(struct _fpstate),
+				    sizeof(struct i387_hard_struct)));
 }
 
 static inline int restore_i387(struct _fpstate *buf)
@@ -346,8 +350,15 @@ static inline int save_i387_hard(struct _fpstate * buf)
 
 	unlazy_fpu(tsk);
 	tsk->thread.i387.hard.status = tsk->thread.i387.hard.swd;
-	if (i387_hard_to_user(buf, &tsk->thread.i387.hard))
+	if (__copy_to_user(buf, &tsk->thread.i387.hard,
+			   MIN(sizeof(struct _fpstate),
+			       sizeof(struct i387_hard_struct))))
 		return -1;
+#ifdef CONFIG_X86_FXSR
+	buf->magic = X86_FXSR_MAGIC;
+#else
+	buf->magic = 0;
+#endif
 	return 1;
 }
 

@@ -132,6 +132,10 @@ static void adb_mouse_interrupt(unsigned char *buf, int nb)
 static int release_mouse(struct inode *inode, struct file *file)
 {
 	adb_mouse_interrupt_hook = NULL;
+	/*
+	 *	FIXME?: adb_mouse_interrupt_hook may still be executing
+	 *	on another CPU.
+	 */
 	MOD_DEC_USE_COUNT;
 	return 0;
 }

@@ -526,8 +526,8 @@ static int __devinit rivafb_init_one (struct pci_dev *pd,
 	assert (rinfo->base0_region_size >= 0x00800000);	/* from GGI */
 	assert (rinfo->base1_region_size >= 0x01000000);	/* from GGI */
 
-	rinfo->ctrl_base_phys = rinfo->pd->resource[0].start;
-	rinfo->fb_base_phys = rinfo->pd->resource[1].start;
+	rinfo->ctrl_base_phys = pci_resource_start (rinfo->pd, 0);
+	rinfo->fb_base_phys = pci_resource_start (rinfo->pd, 1);
 
 	if (!request_mem_region (rinfo->ctrl_base_phys,
 				 rinfo->base0_region_size, "rivafb")) {

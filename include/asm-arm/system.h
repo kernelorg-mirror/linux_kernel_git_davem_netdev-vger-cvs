@@ -280,6 +280,20 @@ extern unsigned int __machine_arch_type;
 # define machine_is_lart()	(0)
 #endif
 
+#ifdef CONFIG_SA1100_GRAPHICSCLIENT
+# ifdef machine_arch_type
+#  undef machine_arch_type
+#  define machine_arch_type	__machine_arch_type
+# else
+#  define machine_arch_type	MACH_TYPE_GRAPHICSCLIENT
+# endif
+# define machine_is_grpahicsclient() \
+				(machine_arch_type == MACH_TYPE_GRAPHICSCLIENT)
+#else
+# define machine_is_graphicsclient() \
+				(0)
+#endif
+
 /*
  * The following are currently unregistered
  */

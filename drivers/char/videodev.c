@@ -63,7 +63,7 @@ LIST_HEAD(videodev_proc_list);
 
 
 #ifdef CONFIG_VIDEO_BT848
-extern int i2c_tuner_init(struct video_init *);
+extern int tuner_init_module(struct video_init *);
 #endif
 #ifdef CONFIG_VIDEO_BWQCAM
 extern int init_bw_qcams(struct video_init *);
@@ -80,7 +80,7 @@ extern int init_zoran_cards(struct video_init *);
 
 static struct video_init video_init_list[]={
 #ifdef CONFIG_VIDEO_BT848
-        {"i2c-tuner", i2c_tuner_init},
+        {"i2c-tuner", tuner_init_module},
 #endif 
 #ifdef CONFIG_VIDEO_BWQCAM
 	{"bw-qcam", init_bw_qcams},

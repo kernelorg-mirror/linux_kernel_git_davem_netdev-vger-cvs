@@ -97,7 +97,7 @@ an MMIO register read.
 #include <asm/io.h>
 
 
-#define RTL8139_VERSION "0.9.5"
+#define RTL8139_VERSION "0.9.6"
 #define RTL8139_MODULE_NAME "8139too"
 #define RTL8139_DRIVER_NAME   RTL8139_MODULE_NAME " Fast Ethernet driver " RTL8139_VERSION
 #define PFX RTL8139_MODULE_NAME ": "
@@ -232,6 +232,7 @@ enum RTL8139_registers {
 	IntrMask = 0x3C,
 	IntrStatus = 0x3E,
 	TxConfig = 0x40,
+	ChipVersion = 0x43,
 	RxConfig = 0x44,
 	Timer = 0x48,		/* A general-purpose counter. */
 	RxMissed = 0x4C,	/* 24 bits valid, write clears. */
@@ -392,8 +393,8 @@ struct ring_info {
 
 typedef enum {
 	CH_8139 = 0,
+	CH_8139_K,
 	CH_8139A,
-	CH_8139A_G,
 	CH_8139B,
 	CH_8130,
 	CH_8139C,
@@ -403,36 +404,36 @@ typedef enum {
 /* directly indexed by chip_t, above */
 const static struct {
 	const char *name;
-	u32 version; /* from RTL8139C docs */
+	u8 version; /* from RTL8139C docs */
 	u32 RxConfigMask; /* should clear the bits supported by this chip */
 } rtl_chip_info[] = {
 	{ "RTL-8139",
-	  0x60000000,
+	  0x40,
+	  0xf0fe0040, /* XXX copied from RTL8139A, verify */
+	},
+	
+	{ "RTL-8139 rev K",
+	  0x60,
 	  0xf0fe0040, /* XXX copied from RTL8139A, verify */
 	},
 	
 	{ "RTL-8139A",
-	  0x70000000,
-	  0xf0fe0040,
-	},
-	
-	{ "RTL-8139A rev. G",
-	  0x70800000,
+	  0x70,
 	  0xf0fe0040,
 	},
 	
 	{ "RTL-8139B",
-	  0x78000000,
+	  0x78,
 	  0xf0fc0040
 	},
 
 	{ "RTL-8130",
-	  0x7C000000,
+	  0x7C,
 	  0xf0fe0040, /* XXX copied from RTL8139A, verify */
 	},
 
 	{ "RTL-8139C",
-	  0x74000000,
+	  0x74,
 	  0xf0fc0040, /* XXX copied from RTL8139B, verify */
 	},
 
@@ -672,7 +673,7 @@ static int __devinit rtl8139_init_board (struct pci_dev *pdev,
 	}
 	
 	/* identify chip attached to board */
-	tmp = RTL_R32 (TxConfig) & TxVersionMask;
+	tmp = RTL_R8 (ChipVersion);
 	for (i = arraysize (rtl_chip_info) - 1; i >= 0; i--)
 		if (tmp == rtl_chip_info[i].version) {
 			tp->chipset = i;
@@ -686,10 +687,8 @@ static int __devinit rtl8139_init_board (struct pci_dev *pdev,
 	tp->chipset = 0;
 
 match:
-	DPRINTK ("chipset id (%d/%d/%d) == %d, '%s'\n",
-		CH_8139,
-		CH_8139A,
-		CH_8139B,
+	DPRINTK ("chipset id (%d) == index %d, '%s'\n",
+		tmp,
 		tp->chipset,
 		rtl_chip_info[tp->chipset].name);
 	
@@ -1703,8 +1702,8 @@ static void rtl8139_rx_interrupt (struct net_device *dev,
 			} else {
 				eth_copy_and_sum (skb,
 						  &rx_ring[ring_offset + 4],
-						  rx_size, 0);
-				skb_put (skb, rx_size);
+						  rx_size - 4, 0);
+				skb_put (skb, rx_size - 4);
 			}
 			skb->protocol = eth_type_trans (skb, dev);
 			netif_rx (skb);

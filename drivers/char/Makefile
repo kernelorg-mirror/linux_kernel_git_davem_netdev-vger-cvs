@@ -134,39 +134,21 @@ obj-$(CONFIG_SYNCLINK) += synclink.o
 obj-$(CONFIG_N_HDLC) += n_hdlc.o
 obj-$(CONFIG_SPECIALIX) += specialix.o
 obj-$(CONFIG_AMIGA_BUILTIN_SERIAL) += amiserial.o
-obj-$(CONFIG_SX) += sx.o
 
-# If either SX or RIO is in the kernel, generic_serial goes in the
-# kernel, and the module is no longer required. The "in kernel" case
-# is last to be able to override the module case....  This is an
-# example of the new "makefile automatically figures out the
-# dependencies"....  -- REW
+# After much ado, we found that an object can safely be declared as
+# both a module and into the kernel. Below that is filtered out.
+# So this should simply provide the wanted functionality!
+obj-$(CONFIG_SX) += sx.o generic_serial.o
+obj-$(CONFIG_RIO) += rio/rio.o generic_serial.o
 
-GS=n
-ifeq ($(CONFIG_RIO),m)
-  M_OBJS += generic_serial.o
-  MOD_SUB_DIRS += rio
-  GS = m
-endif
-
-ifeq ($(CONFIG_SX),m)
-  GS = m
-  M_OBJS += sx.o
-endif
 
 ifeq ($(CONFIG_RIO),y)
-  L_OBJS += rio/rio.o  generic_serial.o
   SUB_DIRS += rio
-  MOD_SUB_DIRS += rio
-  GS = y
+else
+  ifeq ($(CONFIG_RIO),m)
+    MOD_SUB_DIRS += rio
+  endif
 endif
-
-ifeq ($(CONFIG_SX),y)
-  L_OBJS += sx.o
-  GS = y
-endif
-
-obj-$(GS) += generic_serial.o
 
 obj-$(CONFIG_ATIXL_BUSMOUSE) += atixlmouse.o
 obj-$(CONFIG_LOGIBUSMOUSE) += logibusmouse.o
@@ -238,6 +220,7 @@ else
     L_TUNERS=m
   endif
 endif
+obj-$(CONFIG_SOUND_TVMIXER) += tvmixer.o
 
 obj-$(CONFIG_VIDEO_ZR36120) += zoran.o
 ifeq ($(CONFIG_VIDEO_ZR36120),y)

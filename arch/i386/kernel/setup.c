@@ -40,6 +40,13 @@
  *  and a few other clean ups.
  *  Dave Jones <dave@powertweak.com>, April 2000
  *  Pentium-III code by Ingo Molnar and modifications by Goutham Rao
+ *  Updated to:
+ *  Pentium III FXSR, SSE support
+ *	Gareth Hughes <gareth@valinux.com>, May 2000
+ *
+ *  Added proper Cascades CPU and L2 cache detection for Cascades
+ *  and 8-way type cache happy bunch from Intel:^)
+ *  Dragan Stancevic <visitor@valinux.com>, May 2000 
  *
  */
 
@@ -528,6 +535,7 @@ static inline void parse_mem_cmdline (char ** cmdline_p)
 				else {
 					start_at = HIGH_MEMORY;
 					mem_size -= HIGH_MEMORY;
+					usermem=0;
 				}
 				add_memory_region(start_at, mem_size, E820_RAM);
 			}
@@ -800,20 +808,6 @@ void __init setup_arch(char **cmdline_p)
 #elif defined(CONFIG_DUMMY_CONSOLE)
 	conswitchp = &dummy_con;
 #endif
-#endif
-#ifdef CONFIG_X86_FX
-	if (boot_cpu_data.x86_capability & X86_FEATURE_FXSR)
-	{
-		printk("Enabling extended fast FPU save and restore ... ");
-		set_in_cr4(X86_CR4_OSFXSR);
-		printk("done.\n");
-	}
-	if (boot_cpu_data.x86_capability & X86_FEATURE_XMM) 
-	{
-		printk("Enabling KNI unmasked exception support ... ");
-		set_in_cr4(X86_CR4_OSXMMEXCPT);
-		printk("done.\n");
-	}
 #endif
 }
 
@@ -1337,8 +1331,8 @@ static struct cpu_model_info cpu_models[] __initdata = {
 	{ X86_VENDOR_INTEL,	6,
 	  { "Pentium Pro A-step", "Pentium Pro", NULL, "Pentium II (Klamath)", 
 	    NULL, "Pentium II (Deschutes)", "Mobile Pentium II",
-	    "Pentium III (Katmai)", "Pentium III (Coppermine)", NULL, NULL, 
-	    NULL, NULL, NULL, NULL }},
+	    "Pentium III (Katmai)", "Pentium III (Coppermine)", NULL,
+	    "Pentium III (Cascades)", NULL, NULL, NULL, NULL }},
 	{ X86_VENDOR_AMD,	4,
 	  { NULL, NULL, NULL, "486 DX/2", NULL, NULL, NULL, "486 DX/2-WB",
 	    "486 DX/4", "486 DX/4-WB", NULL, NULL, NULL, NULL, "Am5x86-WT",
@@ -1377,15 +1371,6 @@ void __init identify_cpu(struct cpuinfo_x86 *c)
 
 	get_cpu_vendor(c);
 
-	/* It should be possible for the user to override this. */
-	if(c->x86_capability&(1<<18)) {
-		/* Disable processor serial number */
-		unsigned long lo,hi;
-		rdmsr(0x119,lo,hi);
-		lo |= 0x200000;
-		wrmsr(0x119,lo,hi);
-		printk(KERN_INFO "CPU serial number disabled.\n");
-	}
 
 	switch (c->x86_vendor) {
 
@@ -1408,6 +1393,14 @@ void __init identify_cpu(struct cpuinfo_x86 *c)
 			return;
 
 		case X86_VENDOR_INTEL:
+			if(c->x86_capability&(1<<18)) {
+				/* Disable processor serial number */
+				unsigned long lo,hi;
+				rdmsr(0x119,lo,hi);
+				lo |= 0x200000;
+				wrmsr(0x119,lo,hi);
+				printk(KERN_INFO "CPU serial number disabled.\n");
+			}
 			if (c->cpuid_level > 1) {
 				/* supports eax=2  call */
 				int edx, dummy;
@@ -1422,24 +1415,26 @@ void __init identify_cpu(struct cpuinfo_x86 *c)
 					c->x86_cache_size = 0;
 					break;
 
-				case 0x41:
+				case 0x41: /* 4-way 128 */
 					c->x86_cache_size = 128;
 					break;
 
-				case 0x42:
-				case 0x82: /*Detect 256-Kbyte cache on Coppermine*/
+				case 0x42: /* 4-way 256 */
+				case 0x82: /* 8-way 256 */
 					c->x86_cache_size = 256;
 					break;
 
-				case 0x43:
+				case 0x43: /* 4-way 512 */
 					c->x86_cache_size = 512;
 					break;
 
-				case 0x44:
+				case 0x44: /* 4-way 1024 */
+				case 0x84: /* 8-way 1024 */
 					c->x86_cache_size = 1024;
 					break;
 
-				case 0x45:
+				case 0x45: /* 4-way 2048 */
+				case 0x85: /* 8-way 2048 */
 					c->x86_cache_size = 2048;
 					break;
 

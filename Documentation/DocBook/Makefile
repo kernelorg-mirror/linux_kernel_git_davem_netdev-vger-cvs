@@ -1,7 +1,13 @@
-BOOKS	:= wanbook.sgml z8530book.sgml mcabook.sgml videobook.sgml kernel-api.sgml parportbook.sgml kernel-hacking.sgml kernel-locking.sgml
+BOOKS	:= wanbook.sgml z8530book.sgml mcabook.sgml videobook.sgml \
+	   kernel-api.sgml parportbook.sgml kernel-hacking.sgml \
+	   kernel-locking.sgml via-audio.sgml mousedrivers.sgml
 
 PS	:=	$(patsubst %.sgml, %.ps, $(BOOKS))
 PDF	:=	$(patsubst %.sgml, %.pdf, $(BOOKS))
+HTML    :=      $(patsubst %.sgml, %, $(BOOKS))
+IMG-parportbook := parport-share.fig parport-multi.fig parport-structure.fig
+EPS-parportbook := $(patsubst %.fig, %.eps, $(IMG-parportbook))
+JPG-parportbook := $(patsubst %.fig, %.jpeg, $(IMG-parportbook))
 
 $(BOOKS): $(TOPDIR)/scripts/docproc
 
@@ -13,7 +19,9 @@ ps:	$(PS)
 
 pdf:	$(PDF)
 
-db2ps db2pdf:
+html:	$(HTML)
+
+db2ps db2pdf db2html:
 	@(which $@ > /dev/null 2>&1) || \
 	 (echo "*** You need to install DocBook stylesheets ***"; \
 	  exit 1)
@@ -21,8 +29,14 @@ db2ps db2pdf:
 %.eps: %.fig
 	-fig2dev -Leps $< $@
 
+%.jpeg: %.fig
+	-fig2dev -Ljpeg $< $@
+
 $(TOPDIR)/scripts/docproc:
 	$(MAKE) -C $(TOPDIR)/scripts docproc
+
+mousedrivers.sgml: mousedrivers.tmpl
+	$(TOPDIR)/scripts/docgen <$< >$@
 
 kernel-hacking.sgml: kernel-hacking.tmpl
 	$(TOPDIR)/scripts/docgen <$< >$@
@@ -37,6 +51,10 @@ wanbook.sgml: wanbook.tmpl
 z8530book.sgml: z8530book.tmpl
 	$(TOPDIR)/scripts/docgen $(TOPDIR)/drivers/net/wan/z85230.c \
 		<z8530book.tmpl >z8530book.sgml
+
+via-audio.sgml: via-audio.tmpl
+	$(TOPDIR)/scripts/docgen $(TOPDIR)/drivers/sound/via82cxxx_audio.c \
+		<via-audio.tmpl >via-audio.sgml
 
 mcabook.sgml: mcabook.tmpl
 	$(TOPDIR)/scripts/docgen $(TOPDIR)/arch/i386/kernel/mca.c \
@@ -66,6 +84,8 @@ kernel-api.sgml: kernel-api.tmpl
 		$(TOPDIR)/net/netsyms.c \
 		<kernel-api.tmpl >kernel-api.sgml
 
+parportbook: $(JPG-parportbook)
+parportbook.ps: $(EPS-parportbook)
 parportbook.sgml: parportbook.tmpl
 	$(TOPDIR)/scripts/docgen $(TOPDIR)/drivers/parport/init.c \
 		<parportbook.tmpl >parportbook.sgml
@@ -74,23 +94,28 @@ DVI	:=	$(patsubst %.sgml, %.dvi, $(BOOKS))
 AUX	:=	$(patsubst %.sgml, %.aux, $(BOOKS))
 TEX	:=	$(patsubst %.sgml, %.tex, $(BOOKS))
 LOG	:=	$(patsubst %.sgml, %.log, $(BOOKS))
+OUT	:=	$(patsubst %.sgml, %.out, $(BOOKS))
 
 clean:
 	-$(RM) core *~
 	-$(RM) $(BOOKS)
-	-$(RM) $(DVI) $(AUX) $(TEX) $(LOG)
-	-$(RM) parport-share.eps parport-multi.eps parport-structure.eps
+	-$(RM) $(DVI) $(AUX) $(TEX) $(LOG) $(OUT)
+	-$(RM) $(JPG-parportbook) $(EPS-parportbook)
 
 mrproper: clean
 	-$(RM) $(PS) $(PDF)
-
-parportbook.ps: parport-share.eps parport-multi.eps parport-structure.eps
+	-$(RM) -r $(HTML)
 
 %.ps : %.sgml db2ps
 	db2ps $<
 
-%.pdf : %.sgml
+%.pdf : %.sgml db2pdf
 	db2pdf $<
+
+%:	%.sgml db2html
+	-$(RM) -r $@
+	db2html $<
+	if [ ! -z "$(JPG-$@)" ]; then cp $(JPG-$@) $@; fi
 
 include $(TOPDIR)/Rules.make
 

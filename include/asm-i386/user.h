@@ -30,15 +30,53 @@
    The minimum core file size is 3 pages, or 12288 bytes.
 */
 
-struct user_i387_struct {
+/*
+ * Pentium III FXSR, SSE support
+ *	Gareth Hughes <gareth@valinux.com>, May 2000
+ *
+ * To enable an ELF-compatible FPU context dump that includes the SIMD FPU
+ * state, we must have room for the regular i387 FPU state as well as the
+ * new extended SIMD FPU state format.  The magic field can be used to
+ * determine in what format the FPU was dumped, and thus SIMD FPU core
+ * dumps can be correctly interpreted by non-PIII+ processors.  We use the
+ * following convention: a non-zero magic field implies an extended FXSAVE
+ * FPU state format, while a zero magic field implies a regular FSAVE
+ * format.
+ */
+
+struct user_i387_fsave {
 	long	cwd;
 	long	swd;
 	long	twd;
 	long	fip;
 	long	fcs;
-	long	fdp;
-	long	fds;
+	long	foo;
+	long	fos;
 	long	st_space[20];	/* 8*10 bytes for each FP-reg = 80 bytes */
+};
+
+struct user_i387_fxsave {
+	unsigned short	cwd;
+	unsigned short	swd;
+	unsigned short	twd;
+	unsigned short	fop;
+	long	fip;
+	long	fcs;
+	long	foo;
+	long	fos;
+	long	mxcsr;
+	long	reserved;
+	long	st_space[32];	/* 8*16 bytes for each FP-reg = 128 bytes */
+	long	xmm_space[32];	/* 8*16 bytes for each XMM-reg = 128 bytes */
+	long	padding[56];
+};
+
+struct user_i387_struct {
+	union {
+		struct user_i387_fsave	fsave;
+		struct user_i387_fxsave	fxsave;
+	} fpregs;
+	unsigned long	magic;	/* FPU save format: 0 = FSAVE, else FXSAVE */
 };
 
 /*

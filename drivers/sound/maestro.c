@@ -3447,11 +3447,7 @@ maestro_install(struct pci_dev *pcidev, int card_type)
 	return 1; 
 }
 
-#ifdef MODULE
-int init_module(void)
-#else
-int SILLY_MAKE_INIT(init_maestro(void))
-#endif
+int __init init_maestro(void)
 {
 	struct pci_dev *pcidev = NULL;
 	int foundone = 0;
@@ -3558,8 +3554,6 @@ void cleanup_module(void) {
 	nuke_maestros();
 }
 
-#else /* MODULE */
-__initcall(init_maestro);
 #endif
 
 /* --------------------------------------------------------------------- */
@@ -3718,3 +3712,5 @@ maestro_pm_callback(struct pm_dev *dev, pm_request_t rqst, void *data)
 out:
 	return 0;
 }
+
+module_init(init_maestro);

@@ -1,4 +1,4 @@
-#ident "$Id$"
+#ident "$Id: cpuid.c,v 1.1 2000/05/27 00:49:34 davem Exp $"
 /* ----------------------------------------------------------------------- *
  *   
  *   Copyright 2000 H. Peter Anvin - All Rights Reserved
@@ -64,11 +64,11 @@ extern inline void do_cpuid(int cpu, u32 reg, u32 *data)
   if ( cpu == smp_processor_id() ) {
     cpuid(reg, &data[0], &data[1], &data[2], &data[3]);
   } else {
-    cmd->cpu  = cpu;
-    cmd->reg  = reg;
-    cmd->data = data;
+    cmd.cpu  = cpu;
+    cmd.reg  = reg;
+    cmd.data = data;
     
-    smp_call_function(cpuid_smp_cpuid, (void *)cmd, 1, 1);
+    smp_call_function(cpuid_smp_cpuid, &cmd, 1, 1);
   }
 }
 #else /* ! CONFIG_SMP */
@@ -120,9 +120,12 @@ static ssize_t cpuid_read(struct file * file, char * buf,
 static int cpuid_open(struct inode *inode, struct file *file)
 {
   int cpu = MINOR(file->f_dentry->d_inode->i_rdev);
-  
+  struct cpuinfo_x86 *c = &(cpu_data)[cpu];
+
   if ( !(cpu_online_map & (1UL << cpu)) )
-    return -ENXIO;	/* No such CPU */
+    return -ENXIO;		/* No such CPU */
+  if ( c->cpuid_level < 0 )
+    return -EIO;		/* CPUID not supported */
   
   MOD_INC_USE_COUNT;
   return 0;

@@ -436,7 +436,6 @@ exp_rootfh(struct svc_client *clp, kdev_t dev, ino_t ino,
 		err = 0;
 	memcpy(f, &fh.fh_handle, sizeof(struct knfsd_fh));
 	fh_put(&fh);
-	return err;
 
 out:
 	path_release(&nd);

@@ -15,7 +15,7 @@
  * Software Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
  */
 
-
+#include <linux/config.h>
 #include <linux/module.h>
 #include <linux/locks.h>
 #include <linux/malloc.h>
@@ -41,8 +41,13 @@ static mdk_personality_t raid5_personality;
  */
 #define RAID5_DEBUG	0
 #define RAID5_PARANOIA  1
-#define	CHECK_DEVLOCK() if (!spin_is_locked(&conf->device_lock)) BUG()
-#define	CHECK_SHLOCK(sh) if (!stripe_locked(sh)) BUG()
+#if defined(CONFIG_SMP) || defined(DEBUG_SPINLOCKS)
+# define	CHECK_DEVLOCK() if (!spin_is_locked(&conf->device_lock)) BUG()
+# define	CHECK_SHLOCK(sh) if (!stripe_locked(sh)) BUG()
+#else
+# define	CHECK_DEVLOCK() 0
+# define	CHECK_SHLOCK(sh) 0
+#endif
 
 #if RAID5_DEBUG
 #define PRINTK(x...)   printk(x)

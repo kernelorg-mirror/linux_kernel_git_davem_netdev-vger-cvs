@@ -466,8 +466,15 @@ am79c961_sendpacket(struct sk_buff *skb, struct net_device *dev)
 	dev->trans_start = jiffies;
 	restore_flags (flags);
 
-	if (!(am_readword (dev, priv->txhdr + (priv->txhead << 3) + 2) & TMD_OWN))
+	/*
+	 * If the next packet is owned by the ethernet device,
+	 * then the tx ring is full and we can't add another
+	 * packet.
+	 */
+	if (am_readword(dev, priv->txhdr + (priv->txhead << 3) + 2) & TMD_OWN) {
+		printk(KERN_DEBUG"tx ring full, stopping queue\n");
 		netif_stop_queue(dev);
+	}
 
 	dev_kfree_skb(skb);
 

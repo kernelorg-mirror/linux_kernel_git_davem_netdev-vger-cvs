@@ -124,6 +124,7 @@ struct chipset_bus_clock_list_entry twenty_five_base [] = {
 };
 
 #define HPT366_DEBUG_DRIVE_INFO		0
+#define HPT370_ALLOW_ATA100_5		0
 #define HPT366_ALLOW_ATA66_4		1
 #define HPT366_ALLOW_ATA66_3		1
 
@@ -173,7 +174,48 @@ extern char *ide_xfer_verbose (byte xfer_rate);
 byte hpt363_shared_irq = 0;
 byte hpt363_shared_pin = 0;
 
-static unsigned int pci_rev_check_hpt366 (struct pci_dev *dev)
+static void hpt370_selectproc (ide_drive_t *drive);
+
+static void hpt370_selectproc(ide_drive_t *drive)
+{
+	ide_hwif_t *hwif	= HWIF(drive);
+	struct pci_dev *dev	= hwif->pci_dev;
+#if 0
+	ide_hwgroup_t *hwgroup	= HWGROUP(drive);
+	struct request *rq	= hwgroup->rq;
+#else
+	struct request *rq	= HWGROUP(drive)->rq;
+#endif
+#if 1
+	byte reg5bh		= (rq->cmd == WRITE) ? 0x20 : 0x22;
+	unsigned int drive_conf	= (rq->cmd == WRITE) ? 0x1A85f442 : 0x16454e31;
+#else
+	byte reg5bh		= (rq->cmd == READ) ? 0x20 : 0x22;
+	unsigned int drive_conf	= (rq->cmd == READ) ? 0x1A85f442 : 0x16454e31;
+#endif
+
+	byte			drive_pci;
+	unsigned long		flags;
+
+	if (drive->current_speed != XFER_UDMA_5)
+		return;
+
+	switch (drive->dn) {
+		case 0: drive_pci = 0x40; break;
+		case 1: drive_pci = 0x44; break;
+		case 2: drive_pci = 0x48; break;
+		case 3: drive_pci = 0x4c; break;
+		default: return;
+	}
+
+	__save_flags(flags);	/* local CPU only */
+	__cli();		/* local CPU only */
+	pci_write_config_dword(dev, drive_pci, drive_conf);
+	pci_write_config_byte(dev, 0x5b, reg5bh);
+	__restore_flags(flags);	/* local CPU only */
+}
+
+static unsigned int pci_rev_check_hpt3xx (struct pci_dev *dev)
 {
 	unsigned int class_rev;
 	pci_read_config_dword(dev, PCI_CLASS_REVISION, &class_rev);
@@ -184,6 +226,9 @@ static unsigned int pci_rev_check_hpt366 (struct pci_dev *dev)
 static int check_in_drive_lists (ide_drive_t *drive, const char **list)
 {
 	struct hd_driveid *id = drive->id;
+
+	if (pci_rev_check_hpt3xx(HWIF(drive)->pci_dev)) return 0;
+
 #if HPT366_DEBUG_DRIVE_INFO
 	printk("check_in_drive_lists(%s, %p)\n", drive->name, list);
 #endif /* HPT366_DEBUG_DRIVE_INFO */
@@ -268,6 +313,64 @@ static int hpt366_tune_chipset (ide_drive_t *drive, byte speed)
 	return(err);
 }
 
+static int hpt370_tune_chipset (ide_drive_t *drive, byte speed)
+{
+	ide_hwif_t *hwif	= HWIF(drive);
+	struct pci_dev *dev	= hwif->pci_dev;
+	unsigned int		drive_conf;
+	int			err;
+	byte			drive_pci, reg5bh;
+	
+
+	switch (drive->dn) {
+		case 0: drive_pci = 0x40; break;
+		case 1: drive_pci = 0x44; break;
+		case 2: drive_pci = 0x48; break;
+		case 3: drive_pci = 0x4c; break;
+		default: return -1;
+	}
+
+	pci_read_config_dword(dev, drive_pci, &drive_conf);
+	pci_read_config_byte(dev, 0x5b, &reg5bh);
+
+	switch(speed) {
+		case XFER_UDMA_5:	drive_conf = 0x1A85f442; reg5bh = 0x20; break;
+//		case XFER_UDMA_5:	drive_conf = 0x16454e31; reg5bh = 0x22; break;
+		case XFER_UDMA_4:	drive_conf = 0x16454e31; reg5bh = 0x22; break;
+		case XFER_UDMA_3:	drive_conf = 0x166d4e31; reg5bh = 0x22; break;
+		case XFER_UDMA_2:	drive_conf = 0x16494e31; reg5bh = 0x22; break;
+		case XFER_UDMA_1:	drive_conf = 0x164d4e31; reg5bh = 0x22; break;
+		case XFER_UDMA_0:	drive_conf = 0x16514e31; reg5bh = 0x22; break;
+		case XFER_MW_DMA_2:	drive_conf = 0x26514e21; reg5bh = 0x22; break;
+		case XFER_MW_DMA_1:	drive_conf = 0x26514e33; reg5bh = 0x22; break;
+		case XFER_MW_DMA_0:	drive_conf = 0x26514e97; reg5bh = 0x22; break;
+		case XFER_PIO_4:	drive_conf = 0x06514e21; reg5bh = 0x22; break;
+		case XFER_PIO_3:	drive_conf = 0x06514e22; reg5bh = 0x22; break;
+		case XFER_PIO_2:	drive_conf = 0x06514e33; reg5bh = 0x22; break;
+		case XFER_PIO_1:	drive_conf = 0x06914e43; reg5bh = 0x22; break;
+		case XFER_PIO_0:
+		default:		drive_conf = 0x06914e57; reg5bh = 0x22; break;
+	}
+
+	pci_write_config_dword(dev, drive_pci, drive_conf);
+	pci_write_config_byte(dev, 0x5b, reg5bh);
+
+	err = ide_config_drive_speed(drive, speed);
+	if (!drive->init_speed)
+		drive->init_speed = speed;
+	drive->current_speed = speed;
+	return(err);
+}
+
+static int hpt3xx_tune_chipset (ide_drive_t *drive, byte speed)
+{
+	if (pci_rev_check_hpt3xx(HWIF(drive)->pci_dev)) {
+		return ((int) hpt370_tune_chipset(drive, speed));
+        } else {
+                return ((int) hpt366_tune_chipset(drive, speed));
+        }
+}
+
 static void config_chipset_for_pio (ide_drive_t *drive)
 {
 	unsigned short eide_pio_timing[6] = {960, 480, 240, 180, 120, 90};
@@ -309,10 +412,15 @@ static void config_chipset_for_pio (ide_drive_t *drive)
 #if HPT366_DEBUG_DRIVE_INFO
 	printk("%s: config_chipset_for_pio:  speed=0x%04x\n", drive->name, speed);
 #endif /* HPT366_DEBUG_DRIVE_INFO */
-	(void) hpt366_tune_chipset(drive, speed);
+
+	if (pci_rev_check_hpt3xx(HWIF(drive)->pci_dev)) {
+		(void) hpt370_tune_chipset(drive, speed);
+	} else {
+		(void) hpt366_tune_chipset(drive, speed);
+	}
 }
 
-static void hpt366_tune_drive (ide_drive_t *drive, byte pio)
+static void hpt3xx_tune_drive (ide_drive_t *drive, byte pio)
 {
 	byte speed;
 	switch(pio) {
@@ -322,7 +430,12 @@ static void hpt366_tune_drive (ide_drive_t *drive, byte pio)
 		case 1:		speed = XFER_PIO_1;break;
 		default:	speed = XFER_PIO_0;break;
 	}
-	(void) hpt366_tune_chipset(drive, speed);
+
+	if (pci_rev_check_hpt3xx(HWIF(drive)->pci_dev)) {
+		(void) hpt370_tune_chipset(drive, speed);
+	} else {
+		(void) hpt366_tune_chipset(drive, speed);
+	}
 }
 
 #ifdef CONFIG_BLK_DEV_IDEDMA
@@ -342,17 +455,23 @@ static int config_chipset_for_dma (ide_drive_t *drive)
 	struct hd_driveid *id	= drive->id;
 	byte speed		= 0x00;
 	byte reg51h		= 0;
+	byte ultra66		= eighty_ninty_three(drive);
 	int  rval;
 
-	if ((id->dma_ultra & 0x0010) &&
-	    (!check_in_drive_lists(drive, bad_ata66_4)) &&
-	    (HPT366_ALLOW_ATA66_4) &&
-	    (HWIF(drive)->udma_four)) {
+	if ((id->dma_ultra & 0x0020) &&
+	    (HPT370_ALLOW_ATA100_5) &&
+	    (pci_rev_check_hpt3xx(HWIF(drive)->pci_dev)) &&
+	    (ultra66)) {
+		speed = XFER_UDMA_5;
+	} else if ((id->dma_ultra & 0x0010) &&
+		   (!check_in_drive_lists(drive, bad_ata66_4)) &&
+		   (HPT366_ALLOW_ATA66_4) &&
+		   (ultra66)) {
 		speed = XFER_UDMA_4;
 	} else if ((id->dma_ultra & 0x0008) &&
 		   (!check_in_drive_lists(drive, bad_ata66_3)) &&
 		   (HPT366_ALLOW_ATA66_3) &&
-		   (HWIF(drive)->udma_four)) {
+		   (ultra66)) {
 		speed = XFER_UDMA_3;
 	} else if (id->dma_ultra && (!check_in_drive_lists(drive, bad_ata33))) {
 		if (id->dma_ultra & 0x0004) {
@@ -368,13 +487,7 @@ static int config_chipset_for_dma (ide_drive_t *drive)
 		speed = XFER_MW_DMA_1;
 	} else if (id->dma_mword & 0x0001) {
 		speed = XFER_MW_DMA_0;
-	} else if (id->dma_1word & 0x0004) {
-		speed = XFER_SW_DMA_2;
-	} else if (id->dma_1word & 0x0002) {
-		speed = XFER_SW_DMA_1;
-	} else if (id->dma_1word & 0x0001) {
-		speed = XFER_SW_DMA_0;
-        } else {
+	} else {
 #if HPT366_DEBUG_DRIVE_INFO
 		printk("%s: config_chipset_for_dma: returning 'ide_dma_off_quietly'\n", drive->name);
 #endif /* HPT366_DEBUG_DRIVE_INFO */
@@ -400,9 +513,14 @@ static int config_chipset_for_dma (ide_drive_t *drive)
 #if HPT366_DEBUG_DRIVE_INFO
 	printk("%s: config_chipset_for_dma:  speed=0x%04x\n", drive->name, speed);
 #endif /* HPT366_DEBUG_DRIVE_INFO */
-	(void) hpt366_tune_chipset(drive, speed);
 
-	rval = (int)(	((id->dma_ultra >> 11) & 3) ? ide_dma_on :
+	if (pci_rev_check_hpt3xx(HWIF(drive)->pci_dev)) {
+		(void) hpt370_tune_chipset(drive, speed);
+	} else {
+		(void) hpt366_tune_chipset(drive, speed);
+	}
+
+	rval = (int)(	((id->dma_ultra >> 11) & 7) ? ide_dma_on :
 			((id->dma_ultra >> 8) & 7) ? ide_dma_on :
 			((id->dma_mword >> 8) & 7) ? ide_dma_on :
 			((id->dma_1word >> 8) & 7) ? ide_dma_on :
@@ -427,7 +545,7 @@ static int config_drive_xfer_rate (ide_drive_t *drive)
 		}
 		dma_func = ide_dma_off_quietly;
 		if (id->field_valid & 4) {
-			if (id->dma_ultra & 0x001F) {
+			if (id->dma_ultra & 0x002F) {
 				/* Force if Capable UltraDMA */
 				dma_func = config_chipset_for_dma(drive);
 				if ((id->field_valid & 2) &&
@@ -490,6 +608,17 @@ int hpt366_dmaproc (ide_dma_action_t func, ide_drive_t *drive)
 	}
 	return ide_dmaproc(func, drive);	/* use standard DMA stuff */
 }
+
+int hpt370_dmaproc (ide_dma_action_t func, ide_drive_t *drive)
+{
+	switch (func) {
+		case ide_dma_check:
+			return config_drive_xfer_rate(drive);
+		default:
+			break;
+	}
+	return ide_dmaproc(func, drive);	/* use standard DMA stuff */
+}
 #endif /* CONFIG_BLK_DEV_IDEDMA */
 
 unsigned int __init pci_init_hpt366 (struct pci_dev *dev, const char *name)
@@ -519,7 +648,7 @@ unsigned int __init pci_init_hpt366 (struct pci_dev *dev, const char *name)
 	if (!hpt366_proc) {
 		hpt366_proc = 1;
 		bmide_dev = dev;
-		if (pci_rev_check_hpt366(dev))
+		if (pci_rev_check_hpt3xx(dev))
 			bmide2_dev = dev;
 		hpt366_display_info = &hpt366_get_info;
 	}
@@ -546,14 +675,17 @@ unsigned int __init ata66_hpt366 (ide_hwif_t *hwif)
 
 void __init ide_init_hpt366 (ide_hwif_t *hwif)
 {
-	if (pci_rev_check_hpt366(hwif->pci_dev)) return;
-
-	hwif->tuneproc = &hpt366_tune_drive;
-	hwif->speedproc = &hpt366_tune_chipset;
+	hwif->tuneproc = &hpt3xx_tune_drive;
+	hwif->speedproc = &hpt3xx_tune_chipset;
 
 #ifdef CONFIG_BLK_DEV_IDEDMA
 	if (hwif->dma_base) {
-		hwif->dmaproc = &hpt366_dmaproc;
+		if (pci_rev_check_hpt3xx(hwif->pci_dev)) {
+			hwif->dmaproc = &hpt370_dmaproc;
+			hwif->selectproc = &hpt370_selectproc;
+		} else {
+			hwif->dmaproc = &hpt366_dmaproc;
+		}
 		hwif->autodma = 1;
 	} else {
 		hwif->autodma = 0;
@@ -571,19 +703,16 @@ void ide_dmacapable_hpt366 (ide_hwif_t *hwif, unsigned long dmabase)
 {
 	byte masterdma = 0, slavedma = 0;
 	byte dma_new = 0, dma_old = inb(dmabase+2);
+	byte primary	= hwif->channel ? 0x4b : 0x43;
+	byte secondary	= hwif->channel ? 0x4f : 0x47;
 	unsigned long flags;
-
-	if (pci_rev_check_hpt366(hwif->pci_dev)) {
-		ide_setup_dma(hwif, dmabase, 8);
-		return;
-	}
 
 	__save_flags(flags);	/* local CPU only */
 	__cli();		/* local CPU only */
 
 	dma_new = dma_old;
-	pci_read_config_byte(hwif->pci_dev, 0x43, &masterdma);
-	pci_read_config_byte(hwif->pci_dev, 0x47, &slavedma);
+	pci_read_config_byte(hwif->pci_dev, primary, &masterdma);
+	pci_read_config_byte(hwif->pci_dev, secondary, &slavedma);
 
 	if (masterdma & 0x30)	dma_new |= 0x20;
 	if (slavedma & 0x30)	dma_new |= 0x40;

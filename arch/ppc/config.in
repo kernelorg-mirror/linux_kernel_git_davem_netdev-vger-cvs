@@ -35,14 +35,6 @@ fi
 if [ "$CONFIG_8xx" = "y" ]; then
   define_bool CONFIG_SERIAL_CONSOLE y
 
-  choice 'Processor Model'	\
-	"821		CONFIG_MPC821		\
-	 823		CONFIG_MPC823		\
-	 850		CONFIG_MPC850		\
-	 855		CONFIG_MPC855		\
-	 860		CONFIG_MPC860		\
-	 860T		CONFIG_MPC860T"		860
-
   choice 'Machine Type'		\
 	"RPX-Lite	CONFIG_RPXLITE		\
 	 RPX-Classic	CONFIG_RPXCLASSIC	\
@@ -161,7 +153,7 @@ fi
 if [ "$CONFIG_PREP" = "y" -o "$CONFIG_ALL_PPC" = "y" ]; then
   bool 'PReP bootloader kernel arguments' CONFIG_CMDLINE_BOOL y
   if [ "$CONFIG_CMDLINE_BOOL" = "y" ] ; then
-    string 'Initial kernel command string' CONFIG_CMDLINE console=ttyS0,9600 console=tty0 root=/dev/sda2
+    string 'Initial kernel command string' CONFIG_CMDLINE "console=ttyS0,9600 console=tty0 root=/dev/sda2"
   fi
 fi
 

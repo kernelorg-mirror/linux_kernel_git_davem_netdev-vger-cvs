@@ -357,17 +357,14 @@ static void dn_keyb_process_mouse_event(unsigned char mouse_data) {
 				mouse_dy+=mouse_packet[2] == 0xff ? 0 : (signed char)mouse_packet[2];
 				wake_up_interruptible(&mouse_wait);
 				if (mouse_dx < -2048)
-              		mouse_dx = -2048;
-          		else
-          		if (mouse_dx >  2048)
-              		mouse_dx =  2048;
-          		if (mouse_dy < -2048)
-              		mouse_dy = -2048;
-          		else
-          		if (mouse_dy >  2048)
-              		mouse_dy =  2048;
-				if (mouse_fasyncptr)
-              		kill_fasync(mouse_fasyncptr, SIGIO, POLL_IN);
+              				mouse_dx = -2048;
+          			else if (mouse_dx >  2048)
+              				mouse_dx =  2048;
+         	 		if (mouse_dy < -2048)
+              				mouse_dy = -2048;
+          			else if (mouse_dy >  2048)
+             			 	mouse_dy =  2048;
+              			kill_fasync(&mouse_fasyncptr, SIGIO, POLL_IN);
 			}
 			mouse_byte_count=0;
 /*			printk("mouse: %d, %d, %x\n",mouse_x,mouse_y,buttons); */

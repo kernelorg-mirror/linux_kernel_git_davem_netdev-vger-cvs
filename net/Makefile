@@ -62,6 +62,13 @@ SUB_DIRS += netlink
   ifeq ($(CONFIG_NETLINK_DEV),m)
     MOD_SUB_DIRS += netlink
   endif
+else
+  ifeq ($(CONFIG_NETLINK),m)
+  SUB_DIRS += netlink
+    ifeq ($(CONFIG_NETLINK_DEV),m)
+      MOD_SUB_DIRS += netlink
+    endif
+  endif
 endif
 
 ifeq ($(CONFIG_PACKET),y)

@@ -300,3 +300,6 @@ do_stnic_intr (int irq, void *dev_id, struct pt_regs *regs)
 }
 
 module_init(stnic_probe);
+/* No cleanup routine - if there were one, it should do a:
+   unload_8390_module()
+*/

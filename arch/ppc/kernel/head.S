@@ -1,7 +1,7 @@
 /*
  *  arch/ppc/kernel/head.S
  *
- *  $Id: head.S,v 1.154 1999/10/12 00:33:31 cort Exp $
+ *  $Id: head.S,v 1.4 2000/05/15 21:30:54 diekema Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -221,6 +221,7 @@ __after_prom_start:
 	mtspr	DBAT0U,r11		/* bit in upper BAT register */
 	mtspr	IBAT0L,r8
 	mtspr	IBAT0U,r11
+
 #if 0 /* Useful debug code, please leave in for now so I don't have to
        * look at docs when I need to setup a BAT ...
        */
@@ -1453,6 +1454,7 @@ start_here:
 	ori	r3,r3,start_kernel@l
 	mtspr	SRR0,r3
 	mtspr	SRR1,r4
+
 	SYNC
 	rfi			/* enable MMU and jump to start_kernel */
 
@@ -1568,7 +1570,7 @@ m8260_gorom:
        mtlr    r4
        blr
 #endif
-	
+
 /*
  * We put a few things here that have to be page-aligned.
  * This stuff goes at the beginning of the data segment,

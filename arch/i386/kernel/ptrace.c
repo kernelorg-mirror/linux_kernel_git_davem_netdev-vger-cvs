@@ -1,7 +1,9 @@
 /* ptrace.c */
 /* By Ross Biro 1/23/92 */
-/* FXSAVE/FXRSTOR support by Ingo Molnar and modifications by Goutham Rao */
-/* edited by Linus Torvalds */
+/*
+ * Pentium III FXSR, SSE support
+ *	Gareth Hughes <gareth@valinux.com>, May 2000
+ */
 
 #include <linux/config.h> /* for CONFIG_MATH_EMULATION */
 #include <linux/kernel.h>
@@ -35,6 +37,10 @@
  * Offset of eflags on child stack..
  */
 #define EFL_OFFSET ((EFL-2)*4-sizeof(struct pt_regs))
+
+#ifndef MIN
+#define MIN(a, b)	(((a) < (b)) ? (a) : (b))
+#endif
 
 /*
  * this routine will get a word off of the processes privileged stack. 
@@ -392,31 +398,41 @@ asmlinkage int sys_ptrace(long request, long pid, long addr, long data)
 	}
 
 	case PTRACE_GETFPREGS: { /* Get the child FPU state. */
-		if (!access_ok(VERIFY_WRITE, (unsigned *)data, sizeof(struct user_i387_struct))) {
+		if (!access_ok(VERIFY_WRITE, (unsigned *)data,
+			       sizeof(struct user_i387_struct))) {
 			ret = -EIO;
 			break;
 		}
 		ret = 0;
 		if ( !child->used_math ) {
 			/* Simulate an empty FPU. */
-			i387_set_cwd(child->thread.i387.hard, 0x037f);
-			i387_set_swd(child->thread.i387.hard, 0x0000);
-			i387_set_twd(child->thread.i387.hard, 0xffff);
-	}
+			set_fpu_cwd(child, 0x037f);
+			set_fpu_swd(child, 0x0000);
+			set_fpu_twd(child, 0xffff);
+		}
 #ifdef CONFIG_MATH_EMULATION
 		if ( boot_cpu_data.hard_math ) {
 #endif
-			i387_hard_to_user((struct _fpstate *)data, &child->thread.i387.hard);
+			__copy_to_user((void *)data, &child->thread.i387.hard,
+				       MIN(sizeof(struct user_i387_struct),
+					   sizeof(struct i387_hard_struct)));
+#ifdef CONFIG_X86_FXSR
+			((struct user_i387_struct *)data)->magic = X86_FXSR_MAGIC;
+#else
+			((struct user_i387_struct *)data)->magic = 0;
+#endif
 #ifdef CONFIG_MATH_EMULATION
 		} else {
-			save_i387_soft(&child->thread.i387.soft, (struct _fpstate *)data);
+			save_i387_soft(&child->thread.i387.soft,
+				       (struct _fpstate *)data);
 		}
 #endif
 		break;
 	}
 
 	case PTRACE_SETFPREGS: { /* Set the child FPU state. */
-		if (!access_ok(VERIFY_READ, (unsigned *)data, sizeof(struct user_i387_struct))) {
+		if (!access_ok(VERIFY_READ, (unsigned *)data,
+			       sizeof(struct user_i387_struct))) {
 			ret = -EIO;
 			break;
 		}
@@ -424,10 +440,13 @@ asmlinkage int sys_ptrace(long request, long pid, long addr, long data)
 #ifdef CONFIG_MATH_EMULATION
 		if ( boot_cpu_data.hard_math ) {
 #endif
-			i387_user_to_hard(&child->thread.i387.hard,(struct _fpstate *)data);
+			__copy_from_user(&child->thread.i387.hard,(void *)data,
+					 MIN(sizeof(struct user_i387_struct),
+					     sizeof(struct i387_hard_struct)));
 #ifdef CONFIG_MATH_EMULATION
 		} else {
-			restore_i387_soft(&child->thread.i387.soft, (struct _fpstate *)data);
+			restore_i387_soft(&child->thread.i387.soft,
+					  (struct _fpstate *)data);
 		}
 #endif
 		ret = 0;

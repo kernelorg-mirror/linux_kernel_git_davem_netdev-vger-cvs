@@ -243,7 +243,8 @@ int __init js_pci_init(void)
 
 	for (i = 0; js_pci_data[i].vendor; i++)
 		for (j = 0; (pci_p = pci_find_device(js_pci_data[i].vendor, js_pci_data[i].model, pci_p)); j++)
-			js_pci_port = js_pci_probe(js_pci_port, i, j, pci_p, js_pci_data + i);
+			if (pci_enable_device(pci_p) == 0)
+				js_pci_port = js_pci_probe(js_pci_port, i, j, pci_p, js_pci_data + i);
 
         if (!js_pci_port) {
 #ifdef MODULE

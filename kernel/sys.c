@@ -46,7 +46,7 @@ int C_A_D = 1;
  *	and the like. 
  */
 
-struct notifier_block *reboot_notifier_list = NULL;
+static struct notifier_block *reboot_notifier_list = NULL;
 
 int register_reboot_notifier(struct notifier_block * nb)
 {

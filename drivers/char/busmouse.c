@@ -110,8 +110,7 @@ void busmouse_add_movementbuttons(int mousedev, int dx, int dy, int buttons)
 	if (changed) {
 		wake_up(&mse->wait);
 
-		if (mse->fasyncptr)
-			kill_fasync(mse->fasyncptr, SIGIO, POLL_IN);
+		kill_fasync(&mse->fasyncptr, SIGIO, POLL_IN);
 	}
 }
 
@@ -193,6 +192,8 @@ static int busmouse_open(struct inode *inode, struct file *file)
 	if (mousedev >= NR_MICE)
 		return -EINVAL;
 	
+	MOD_INC_USE_COUNT;
+
 	down(&mouse_sem);
 	mse = busmouse_data[mousedev];
 	if (!mse)
@@ -211,8 +212,6 @@ static int busmouse_open(struct inode *inode, struct file *file)
 	if (mse->active++)
 		goto end;
 
-	MOD_INC_USE_COUNT;
-
 	spin_lock_irq(&mse->lock);
 
 	mse->ready   = 0;
@@ -226,6 +225,9 @@ static int busmouse_open(struct inode *inode, struct file *file)
 	spin_unlock_irq(&mse->lock);
 end:
 	up(&mouse_sem);
+
+	if (ret)
+		MOD_DEC_USE_COUNT;
 	return ret;
 }
 

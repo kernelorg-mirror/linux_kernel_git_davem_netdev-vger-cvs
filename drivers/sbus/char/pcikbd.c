@@ -1,4 +1,4 @@
-/* $Id: pcikbd.c,v 1.46 2000-05-03 06:37:05 davem Exp $
+/* $Id: pcikbd.c,v 1.47 2000-06-09 07:35:40 davem Exp $
  * pcikbd.c: Ultra/AX PC keyboard support.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -737,8 +737,7 @@ void pcimouse_interrupt(int irq, void *dev_id, struct pt_regs *regs)
 
 	spin_unlock_irqrestore(&pcikbd_lock, flags);
 
-	if (queue->fasync)
-		kill_fasync(queue->fasync, SIGIO, POLL_IN);
+	kill_fasync(&queue->fasync, SIGIO, POLL_IN);
 	wake_up_interruptible(&queue->proc_list);
 }
 

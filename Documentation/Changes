@@ -72,12 +72,17 @@ Upgrade notes
 General Information
 ===================
 
-   To use System V shared memory, you have to mount the shm filesystem
-somewhere. You can do that automatically by adding this line to /etc/fstab:
+   System V shared memory is now implemented via a filesystem.  You do
+not have to mount it to use it as long as you can live with the
+default maxima for shared memory and segments.  If you wish to change
+these variables, you have to mount it with the options nr_blocks
+and/or nr_inodes.  If you want to use POSIX shm, then it needs to be
+mounted somewhere.  The recommended place is /dev/shm and this can be
+done by adding the following line to /etc/fstab:
 
-none		/var/shm	shm		defaults	0 0
+none		/dev/shm	shm		defaults	0 0
 
-Remember to create the mountpoint directory; it does not have to be /var/shm.
+Remember to create the directory that you intend to mount shm on.
 
    <CTRL><ALT><DEL> now performs a cold reboot instead of a warm reboot
 for increased hardware compatibility.  If you want a warm reboot and
@@ -126,6 +131,14 @@ has the advantage of providing a uniform graphical subsystem across all
 Linux ports, and it displays a spiffy penguin logo on boot-up ;-).  For
 more information, see the files in Documentation/fb/ ; you may also
 need to download the fbset utilities.
+
+   Intel P6 microcode update driver can now be accessed both via devfs
+regular file and as a normal (misc) character device. If you are not using
+devfs you may need to:
+
+	- mkdir /dev/cpu
+	- mknod /dev/cpu/microcode c 10 184
+	- chmod 0644 /dev/cpu/microcode
 
 Libc (libc5)
 ============
@@ -246,7 +259,7 @@ features like IPv6.
 
    The IP firewalling and NAT code has been replaced again.  The
 userspace tool `iptables' is distributed at:
-	http://antarctica.penguincomputing.com/~netfilter/
+	http://netfilter.filewatcher.org
 	http://www.samba.org/netfilter/
 	http://netfilter.kernelnotes.org
 
@@ -740,7 +753,7 @@ iptables
 =========
 
 The 1.1.0 release:
-http://antarctica.penguincomputing.com/~netfilter/iptables-1.1.0.tar.bz2
+http://netfilter.filewatcher.org/iptables-1.1.0.tar.bz2
 http://www.samba.org/netfilter/iptables-1.1.0.tar.bz2
 http://netfilter.kernelnotes.org/iptables-1.1.0.tar.bz2
 

@@ -153,9 +153,6 @@ int __init ultra_probe1(struct net_device *dev, int ioaddr)
 	if ((checksum & 0xff) != 0xFF)
 		return ENODEV;
 
-	if (load_8390_module("smc-ultra.c"))
-		return -ENOSYS;
-
 	if (dev == NULL)
 		dev = init_etherdev(0, 0);
 
@@ -448,6 +445,9 @@ init_module(void)
 {
 	int this_dev, found = 0;
 
+	if (load_8390_module("smc-ultra.c"))
+		return -ENOSYS;
+
 	for (this_dev = 0; this_dev < MAX_ULTRA_CARDS; this_dev++) {
 		struct net_device *dev = &dev_ultra[this_dev];
 		dev->irq = irq[this_dev];
@@ -460,6 +460,7 @@ init_module(void)
 		if (register_netdev(dev) != 0) {
 			printk(KERN_WARNING "smc-ultra.c: No SMC Ultra card found (i/o = 0x%x).\n", io[this_dev]);
 			if (found != 0) return 0;	/* Got at least one. */
+			unload_8390_module();
 			return -ENXIO;
 		}
 		found++;
@@ -483,7 +484,7 @@ cleanup_module(void)
 			kfree(dev->priv);
 		}
 	}
-	unlock_8390_module();
+	unload_8390_module();
 }
 #endif /* MODULE */
 

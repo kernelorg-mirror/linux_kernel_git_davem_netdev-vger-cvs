@@ -1615,7 +1615,7 @@ int atp870u_detect(Scsi_Host_Template * tpnt)
 	h = 0;
 	while (devid[h] != 0) {
 		pdev[2] = pci_find_device(0x1191, devid[h], pdev[2]);
-		if (pdev[2] == NULL) {
+		if (pdev[2] == NULL || pci_enable_device(pdev[2])) {
 			h++;
 			index = 0;
 			continue;
@@ -1650,7 +1650,7 @@ int atp870u_detect(Scsi_Host_Template * tpnt)
 		}
 
 		/* Found an atp870u/w. */
-		base_io = pdev[h]->resource[0].start;
+		base_io = pci_resource_start(pdev[h], 0);
 		irq = pdev[h]->irq;
 		error = pci_read_config_byte(pdev[h],0x49,&host_id);
 
