@@ -67,6 +67,10 @@ extern void packet_proto_init(struct net_proto *pro);
 #include <net/netbeuicall.h>
 #endif
 
+#if defined(CONFIG_LLC)
+#define NEED_LLC
+#endif
+
 #include <net/psnapcall.h>
 
 #ifdef CONFIG_TR
