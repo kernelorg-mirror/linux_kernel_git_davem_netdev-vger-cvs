@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.63 1996-09-19 20:26:58 davem Exp $
+/*  $Id: process.c,v 1.64 1996-09-21 04:07:34 davem Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -36,8 +36,6 @@
 #include <asm/elf.h>
 
 extern void fpsave(unsigned long *, unsigned long *, void *, unsigned long *);
-
-int active_ds = USER_DS;
 
 #ifndef __SMP__
 
@@ -299,12 +297,12 @@ void copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 	p->tss.kwim = current->tss.fork_kwim;
 	p->tss.kregs = childregs;
 	childregs->u_regs[UREG_FP] = sp;
-	childregs->u_regs[UREG_G6] = (unsigned long) p;
 
 	if(regs->psr & PSR_PS) {
 		childregs->u_regs[UREG_FP] = p->tss.ksp;
 		p->tss.flags |= SPARC_FLAG_KTHREAD;
 		p->tss.current_ds = KERNEL_DS;
+		childregs->u_regs[UREG_G6] = (unsigned long) p;
 	} else {
 		p->tss.flags &= ~SPARC_FLAG_KTHREAD;
 		p->tss.current_ds = USER_DS;

@@ -1,4 +1,4 @@
-/* $Id: sun4c.c,v 1.112 1996-09-14 03:54:58 davem Exp $
+/* $Id: sun4c.c,v 1.113 1996-09-21 04:07:48 davem Exp $
  * sun4c.c: Doing in software what should be done in hardware.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -1468,14 +1468,6 @@ static void sun4c_switch_to_context(struct task_struct *tsk)
 {
 	struct ctx_list *ctx;
 
-	/* Kernel threads can execute in any context and so can tasks
-	 * sleeping in the middle of exiting. If this task has already
-	 * been allocated a piece of the mmu realestate, just jump to
-	 * it.
-	 */
-	if((tsk->tss.flags & SPARC_FLAG_KTHREAD) ||
-	   (tsk->flags & PF_EXITING))
-		return;
 	if(tsk->mm->context == NO_CONTEXT) {
 		sun4c_alloc_context(tsk->mm);
 		goto set_context;

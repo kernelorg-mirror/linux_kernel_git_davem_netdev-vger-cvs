@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.36 1996-09-14 08:13:33 davem Exp $ */
+/* $Id: system.h,v 1.37 1996-09-21 04:07:55 davem Exp $ */
 #ifndef __SPARC_SYSTEM_H
 #define __SPARC_SYSTEM_H
 
@@ -46,41 +46,86 @@ extern struct linux_romvec *romvec;
  */
 extern void flush_user_windows(void);
 extern void synchronize_user_stack(void);
-extern void sparc_switch_to(void *new_task);
-#ifndef __SMP__
-#define switch_to(prev, next) do { \
-			  flush_user_windows(); \
-		          switch_to_context(next); \
-			  prev->tss.current_ds = active_ds; \
-                          active_ds = next->tss.current_ds; \
-			  if(last_task_used_math != next) \
-				  next->tss.kregs->psr &= ~PSR_EF; \
-                          sparc_switch_to(next); \
-                     } while(0)
-#else
-
 extern void fpsave(unsigned long *fpregs, unsigned long *fsr,
 		   void *fpqueue, unsigned long *fpqdepth);
 
-#define switch_to(prev, next) do { \
-			  cli(); \
-			  if(prev->flags & PF_USEDFPU) { \
-                          	fpsave(&prev->tss.float_regs[0], &prev->tss.fsr, \
-                          	       &prev->tss.fpqueue[0], &prev->tss.fpqdepth); \
-                          	prev->flags &= ~PF_USEDFPU; \
-                          	prev->tss.kregs->psr &= ~PSR_EF; \
-                          } \
-			  prev->lock_depth = syscall_count; \
-			  kernel_counter += (next->lock_depth - prev->lock_depth); \
-			  syscall_count = next->lock_depth; \
-			  flush_user_windows(); \
-		          switch_to_context(next); \
-			  prev->tss.current_ds = active_ds; \
-                          active_ds = next->tss.current_ds; \
-                          sparc_switch_to(next); \
-			  sti(); \
-                     } while(0)
+#ifdef __SMP__
+#define SWITCH_ENTER \
+	cli(); \
+	if(prev->flags & PF_USEDFPU) { \
+		fpsave(&prev->tss.float_regs[0], &prev->tss.fsr, \
+		       &prev->tss.fpqueue[0], &prev->tss.fpqdepth); \
+		prev->flags &= ~PF_USEDFPU; \
+		prev->tss.kregs->psr &= ~PSR_EF; \
+	} \
+	prev->lock_depth = syscall_count; \
+	kernel_counter += (next->lock_depth - prev->lock_depth); \
+	syscall_count = next->lock_depth;
+
+#define SWITCH_EXIT sti();
+#define SWITCH_DO_LAZY_FPU
+#else
+#define SWITCH_ENTER
+#define SWITCH_EXIT
+#define SWITCH_DO_LAZY_FPU if(last_task_used_math != next) next->tss.kregs->psr&=~PSR_EF;
 #endif
+
+#define switch_to(prev, next) do {							\
+	__label__ here;									\
+	register unsigned long task_pc asm("o7");					\
+	register int ctr asm("g5");							\
+	SWITCH_ENTER									\
+	ctr = 0;									\
+	__asm__ __volatile__(								\
+	"\n1:\tld [%%g6 + %2], %%g4\n\t"						\
+	"orcc %%g0, %%g4, %%g0\n\t"							\
+	"add %0, 1, %0\n\t"								\
+	"bne 1b\n\t"									\
+	" save %%sp, -64, %%sp\n"							\
+	"2:\tsubcc %0, 1, %0\n\t"							\
+	"bne 2b\n\t"									\
+	" restore %%g0, %%g0, %%g0"							\
+	: "=&r" (ctr) : "0" (ctr),							\
+	  "i" ((const unsigned long)(&(((struct task_struct *)0)->tss.uwinmask)))	\
+	: "g4");									\
+	if(!(next->tss.flags & SPARC_FLAG_KTHREAD) &&					\
+	   !(next->flags & PF_EXITING))							\
+		switch_to_context(next);						\
+	SWITCH_DO_LAZY_FPU								\
+	task_pc = ((unsigned long) &&here) - 0x8;					\
+	__asm__ __volatile__(								\
+	"save %%sp, -0x40, %%sp; save %%sp, -0x40, %%sp; save %%sp, -0x40, %%sp\n\t"	\
+	"save %%sp, -0x40, %%sp; save %%sp, -0x40, %%sp; save %%sp, -0x40, %%sp\n\t"	\
+	"save %%sp, -0x40, %%sp\n\t"							\
+	"restore; restore; restore; restore; restore; restore; restore\n\t"		\
+	"rd %%psr, %%g4\n\t"								\
+	"rd %%wim, %%g5\n\t"								\
+	"std %%g4, [%%g6 + %2]\n\t"							\
+	"std %%sp, [%%g6 + %3]\n\t"							\
+	"wr %%g4, 0x20, %%psr\n\t"							\
+	"mov %1, %%g6\n\t"								\
+	"st %1, [%0]\n\t"								\
+	"ldd [%%g6 + %2], %%g4\n\t"							\
+	"wr %%g4, 0x20, %%psr\n\t"							\
+	"wr %%g5, 0x0, %%wim\n\t"							\
+	"ldd [%%g6 + %3], %%sp\n\t"							\
+	"ldd [%%sp + 0x00], %%l0\n\t"							\
+	"ldd [%%sp + 0x08], %%l2\n\t"							\
+	"ldd [%%sp + 0x10], %%l4\n\t"							\
+	"ldd [%%sp + 0x18], %%l6\n\t"							\
+	"ldd [%%sp + 0x20], %%i0\n\t"							\
+	"ldd [%%sp + 0x28], %%i2\n\t"							\
+	"ldd [%%sp + 0x30], %%i4\n\t"							\
+	"ldd [%%sp + 0x38], %%i6\n\t"							\
+	"jmpl %%o7 + 0x8, %%g0\n\t"							\
+	" wr %%g4, 0x0, %%psr\n\t"							\
+	: :										\
+	"r" (&(current_set[smp_processor_id()])),					\
+	"r" (next),									\
+	"i" ((const unsigned long)(&((struct task_struct *)0)->tss.kpsr)),		\
+	"i" ((const unsigned long)(&((struct task_struct *)0)->tss.ksp)),		\
+	"r" (task_pc) : "g4", "g5");							\
+here: SWITCH_EXIT } while(0)
 
 /* Changing the IRQ level on the Sparc. */
 extern __inline__ void setipl(int __new_ipl)

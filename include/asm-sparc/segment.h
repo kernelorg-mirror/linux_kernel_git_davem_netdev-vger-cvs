@@ -1,4 +1,4 @@
-/* $Id: segment.h,v 1.11 1996-08-29 09:48:43 davem Exp $ */
+/* $Id: segment.h,v 1.12 1996-09-21 04:07:53 davem Exp $ */
 #ifndef _ASM_SEGMENT_H
 #define _ASM_SEGMENT_H
 
@@ -112,22 +112,9 @@ static __inline__ void put_user_long(unsigned long val,int * addr)
 #define KERNEL_DS   0
 #define USER_DS     1
 
-extern int active_ds;
-
-static __inline__ int get_fs(void)
-{
-	return active_ds;
-}
-
-static __inline__ int get_ds(void)
-{
-	return KERNEL_DS;
-}
-
-static __inline__ void set_fs(int val)
-{
-	active_ds = val;
-}
+#define get_fs() (current->tss.current_ds)
+#define get_ds() (KERNEL_DS)
+#define set_fs(val) ((current->tss.current_ds) = (val))
 
 #endif  /* __ASSEMBLY__ */
 
