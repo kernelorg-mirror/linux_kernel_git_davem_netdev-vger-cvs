@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.108 1996-09-14 07:06:03 davem Exp $
+/* $Id: entry.S,v 1.109 1996-09-15 02:34:36 davem Exp $
  * arch/sparc/kernel/entry.S:  Sparc trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -417,282 +417,21 @@ priv_instruction:
 
 	RESTORE_ALL
 
-/* #define DEBUG */
-
-#ifdef DEBUG
-#define csum_partial foo_csum_partial
-#define csum_partial_copy foo_csum_partial_copy
-#endif
-
 	/* This routine handles unaligned data accesses. */
 	.align	4
 	.globl	mna_handler
 mna_handler:
 	andcc	%l0, PSR_PS, %g0
 	be	mna_fromuser
-	 sethi	%hi(C_LABEL(csum_partial)), %l4
+	 ld	[%l1], %l7
 
-	or	%l4, %lo(C_LABEL(csum_partial)), %l4
-	cmp	%l1, %l4
-	bl	1f
-	 add	%l4, 0x2d4, %l5
-
-	cmp	%l1, %l5
-	bg	1f
-	 sethi	%hi(C_LABEL(csum_partial_copy)), %l4
-
-	/* Possible opcodes are:
-	 * 1) ld [%o0 + offset], %o4	= 0xd80220XX <XX==offset>
-	 * 2) ld [%o0 + offset], %o5	= 0xda0220YY <YY==offset>
-	 * 3) lduh [%o0], %o4		= 0xd8120000 <no offset>
-	 *
-	 * and the heuristic is the check for them in that
-	 * order because the first two are more frequent...
-	 */
-	ld	[%l1], %l4
-	srl	%l4, 20, %l5
-	cmp	%l5, 0xd80	/* ld [%o0+off], %o4 */
-	bne	9f
-	 and	%l4, 0xff, %g1	/* get offset */
-
-	wr	%l0, 0x0, %psr	/* fix condition codes */
-	mov	%l1, %g6
-	sethi	%hi(C_LABEL(csum_partial_ldo4fixup)), %l1
-	or	%l1, %lo(C_LABEL(csum_partial_ldo4fixup)), %l1
-	jmp	%l1
-	rett	%l1 + 0x4
-
-9:
-	cmp	%l5, 0xda0
-	bne	9f
-	 mov	%l1, %g6
-
-	wr	%l0, 0x0, %psr
-	sethi	%hi(C_LABEL(csum_partial_ldo5fixup)), %l1
-	or	%l1, %lo(C_LABEL(csum_partial_ldo5fixup)), %l1
-	jmp	%l1
-	rett	%l1 + 0x4
-
-9:
-	wr	%l0, 0x0, %psr
-	sethi	%hi(C_LABEL(csum_partial_lduho4fixup)), %l1
-	or	%l1, %lo(C_LABEL(csum_partial_lduho4fixup)), %l1
-	jmp	%l1
-	rett	%l1 + 0x4
-
-1:
-	or	%l4, %lo(C_LABEL(csum_partial_copy)), %l4
-	cmp	%l1, %l4
-	bl	mna_kernel_notcsum
-	 add	%l4, 0x3a4, %l4
-
-	cmp	%l1, %l4
-	bg	mna_kernel_notcsum
-	 ld	[%l1], %l4
-
-	/* The csum_partial_copy() cases are much more difficult. */
-	srl	%l4, 16, %l5
-	set	0xd81a, %l6
-	cmp	%l5, %l6
-	bne	1f
-	 nop
-
-	/* ldd	[%o0 + offset], %o4 */
-	mov	%l1, %g6
-	sethi	%hi(C_LABEL(csum_copy_lddo4o5fixups)), %l1
-	or	%l1, %lo(C_LABEL(csum_copy_lddo4o5fixups)), %l1
-	wr	%l0, 0x0, %psr
-	and	%l4, 0x8, %l5
-	sll	%l5, 4, %l5
-	and	%l4, 0x60, %l4
-	sll	%l4, 3, %l4
-	or	%l5, %l4, %l4
-	add	%l1, %l4, %l1
-	jmp	%l1
-	rett	%l1 + 0x4
-
-1:
-	set	0xc41a, %l6
-	cmp	%l5, %l6
-	bne	1f
-	 nop
-
-	/* ldd	[%o0 + offset], %g2 */
-	mov	%l1, %g6
-	sethi	%hi(C_LABEL(csum_copy_lddg2g3fixups)), %l1
-	or	%l1, %lo(C_LABEL(csum_copy_lddg2g3fixups)), %l1
-	wr	%l0, 0x0, %psr
-	and	%l4, 0x60, %l4
-	sll	%l4, 2, %l4
-	add	%l4, %l1, %l1
-	jmp	%l1
-	rett	%l1 + 0x4
-
-1:
-	set	0xc81a, %l6
-	cmp	%l5, %l6
-	bne	1f
-	 nop
-
-	/* ldd [%o0 + offset], %g4 */
-	mov	%l1, %g6
-	sethi	%hi(C_LABEL(csum_copy_lddg4g5fixups)), %l1
-	or	%l1, %lo(C_LABEL(csum_copy_lddg4g5fixups)), %l1
-	wr	%l0, 0x0, %psr
-	and	%l4, 0x60, %l4
-	sll	%l4, 2, %l4
-	add	%l4, %l1, %l1
-	jmp	%l1
-	rett	%l1 + 0x4
-
-1:
-	set	0xd802, %l6
-	cmp	%l5, %l6
-	bne	1f
-	 nop
-
-	/* ld [%o0 + 0x00], %o4 */
-	mov	%l1, %g6
-	wr	%l0, 0x0, %psr
-	sethi	%hi(C_LABEL(csum_copy_ldo4fixup)), %l1
-	or	%l1, %lo(C_LABEL(csum_copy_ldo4fixup)), %l1
-	jmp	%l1
-	rett	%l1 + 0x4
-
-1:	
-	set	0xd812, %l6
-	cmp	%l5, %l6
-	bne	1f
-	 nop
-
-	/* lduh [%o0 + 0x00], %o4 */
-	mov	%l1, %g6
-	wr	%l0, 0x0, %psr
-	sethi	%hi(C_LABEL(csum_copy_lduho4fixup)), %l1
-	or	%l1, %lo(C_LABEL(csum_copy_lduho4fixup)), %l1
-	jmp	%l1
-	rett	%l1 + 0x4
-
-1:
-	set	0xd822, %l6
-	cmp	%l5, %l6
-	bne	1f
-	 nop
-
-	/* st	%o4, [%o1 + offset] */
-	mov	%l1, %g6
-	sethi	%hi(C_LABEL(csum_copy_sto4fixups)), %l1
-	and	%l4, 0x70, %l5
-	wr	%l0, 0x0, %psr
-	or	%l1, %lo(C_LABEL(csum_copy_sto4fixups)), %l1
-	sll	%l5, 1, %l5
-	add	%l1, %l5, %l1
-	jmp	%l1
-	rett	%l1 + 0x4
-
-1:	
-	set	0xda22, %l6
-	cmp	%l5, %l6
-	bne	1f
-	 nop
-
-	/* st %o5, [%o1 + offset] */
-	mov	%l1, %g6
-	sethi	%hi(C_LABEL(csum_copy_sto5fixups)), %l1
-	and	%l4, 0x70, %l5
-	wr	%l0, 0x0, %psr
-	or	%l1, %lo(C_LABEL(csum_copy_sto5fixups)), %l1
-	sll	%l5, 1, %l5
-	add	%l1, %l5, %l1
-	jmp	%l1
-	rett	%l1 + 0x4
-
-1:	
-	set	0xc422, %l6
-	cmp	%l5, %l6
-	bne	1f
-	 nop
-
-	/* st %g2, [%o1 + offset] */
-	mov	%l1, %g6
-	sethi	%hi(C_LABEL(csum_copy_stg2fixups)), %l1
-	and	%l4, 0x60, %l4
-	or	%l1, %lo(C_LABEL(csum_copy_stg2fixups)), %l1
-	wr	%l0, 0x0, %psr
-	add	%l4, %l1, %l1
-	jmp	%l1
-	rett	%l1 + 0x4
-
-1:	
-	set	0xc622, %l6
-	cmp	%l5, %l6
-	bne	1f
-	 nop
-
-	/* st %g3, [%o1 + offset] */
-	mov	%l1, %g6
-	sethi	%hi(C_LABEL(csum_copy_stg3fixups)), %l1
-	and	%l4, 0x60, %l4
-	or	%l1, %lo(C_LABEL(csum_copy_stg3fixups)), %l1
-	wr	%l0, 0x0, %psr
-	add	%l4, %l1, %l1
-	jmp	%l1
-	rett	%l1 + 0x4
-
-1:	
-	set	0xc822, %l6
-	cmp	%l5, %l6
-	bne	1f
-	 nop
-
-	/* st %g4, [%o1 + offset] */
-	mov	%l1, %g6
-	sethi	%hi(C_LABEL(csum_copy_stg4fixups)), %l1
-	and	%l4, 0x60, %l4
-	or	%l1, %lo(C_LABEL(csum_copy_stg4fixups)), %l1
-	wr	%l0, 0x0, %psr
-	add	%l4, %l1, %l1
-	jmp	%l1
-	rett	%l1 + 0x4
-
-1:	
-	set	0xca22, %l6
-	cmp	%l5, %l6
-	bne	1f
-	 nop
-
-	/* st %g5, [%o1 + offset] */
-	mov	%l1, %g6
-	sethi	%hi(C_LABEL(csum_copy_stg5fixups)), %l1
-	and	%l4, 0x60, %l4
-	or	%l1, %lo(C_LABEL(csum_copy_stg5fixups)), %l1
-	wr	%l0, 0x0, %psr
-	add	%l4, %l1, %l1
-	jmp	%l1
-	rett	%l1 + 0x4
-
-1:	
-	set	0xd832, %l6
-	cmp	%l5, %l6
-	bne	mna_kernel_notcsum
-	 nop
-
-	/* sth %o4, [%o1 + 0x00] */
-	mov	%l1, %g6
-	wr	%l0, 0x0, %psr
-	sethi	%hi(C_LABEL(csum_copy_stho4fixup)), %l1
-	or	%l1, %lo(C_LABEL(csum_copy_stho4fixup)), %l1
-	jmp	%l1
-	rett	%l1 + 0x4
-
-mna_kernel_notcsum:
 	SAVE_ALL
 	ENTER_SYSCALL
 
 	wr	%l0, PSR_ET, %psr
 	WRITE_PAUSE
 
-	ld	[%l1], %o1	
+	mov	%l7, %o1
 	call	C_LABEL(kernel_unaligned_trap)
 	 add	%sp, REGWIN_SZ, %o0
 
@@ -705,8 +444,8 @@ mna_fromuser:
 	wr	%l0, PSR_ET, %psr		! re-enable traps
 	WRITE_PAUSE
 
-	ld	[%l1], %o1
-	call	C_LABEL(do_memaccess_unaligned)
+	mov	%l7, %o1
+	call	C_LABEL(user_unaligned_trap)
 	 add	%sp, REGWIN_SZ, %o0
 
 	RESTORE_ALL

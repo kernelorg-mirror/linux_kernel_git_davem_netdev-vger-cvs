@@ -1,4 +1,4 @@
-/* $Id: unaligned.c,v 1.3 1996-09-15 00:04:55 davem Exp $
+/* $Id: unaligned.c,v 1.4 1996-09-15 02:34:46 davem Exp $
  * unaligned.c: Unaligned load/store trap handling with special
  *              cases for the kernel to do them more quickly.
  *
@@ -256,9 +256,6 @@ asmlinkage void kernel_unaligned_trap(struct pt_regs *regs, unsigned int insn)
 	enum direction dir = decode_direction(insn);
 	int size = decode_access_size(insn);
 
-#ifdef DEBUG_MNA
-	printk("KMNA: pc=%08lx ", regs->pc);
-#endif
 	if(!ok_for_kernel(insn) || dir == both) {
 		printk("Unsupported unaligned load/store trap for kernel.\n");
 		panic("Wheee. Kernel does fpu/atomic unaligned load/store.");
@@ -267,10 +264,8 @@ asmlinkage void kernel_unaligned_trap(struct pt_regs *regs, unsigned int insn)
 		unsigned long addr = compute_effective_address(regs, insn);
 
 #ifdef DEBUG_MNA
-		printk("[dir=%s ", dirstrings[dir]);
-		printk("addr=%08lx ", addr);
-		printk("size=%d ", size);
-		printk("rd=%d]\n", ((insn >> 25) & 0x1f));
+		printk("KMNA: pc=%08lx [dir=%s addr=%08lx size=%d]\n",
+		       regs->pc, dirstrings[dir], addr, size);
 #endif
 		switch(dir) {
 		case load:
