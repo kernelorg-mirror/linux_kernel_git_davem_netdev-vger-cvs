@@ -1,4 +1,4 @@
-/* $Id: suncons.c,v 1.40 1996-11-23 19:54:06 ecd Exp $
+/* $Id: suncons.c,v 1.41 1996-11-24 16:07:15 ecd Exp $
  *
  * suncons.c: Sun SparcStation console support.
  *
@@ -434,8 +434,6 @@ con_type_init(unsigned long kmem_start, const char **display_desc))
 		video_mem_base = kmem_start;
 		kmem_start += video_screen_size;
 		video_mem_term = kmem_start;
-
-		render_screen();
 	}
 	return kmem_start;
 }
