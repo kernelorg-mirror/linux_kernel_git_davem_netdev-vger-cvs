@@ -1,4 +1,4 @@
-/* $Id: envctrl.c,v 1.10 1999-08-09 20:54:06 ecd Exp $
+/* $Id: envctrl.c,v 1.11 1999-08-30 10:10:00 davem Exp $
  * envctrl.c: Temperature and Fan monitoring on Machines providing it.
  *
  * Copyright (C) 1998  Eddie C. Dost  (ecd@skynet.be)
@@ -75,18 +75,16 @@
 #define I2C_WRITE	0x00
 #define I2C_READ	0x01
 
-struct pcf8584_reg
-{
-	__volatile__ unsigned char data;
-	__volatile__ unsigned char csr;
-};
+/* PCF8584 register offsets */
+#define I2C_DATA	0x00UL
+#define I2C_CSR		0x01UL
 
 struct i2c_device {
 	unsigned char		addr;
 	struct i2c_device	*next;
 };
 
-static struct pcf8584_reg *i2c;
+static unsigned long i2c_regs;
 static struct i2c_device  *i2c_devices;
 
 static int errno;
@@ -286,25 +284,28 @@ static struct i2c_addr_map devmap[] = {
 #endif
 
 static __inline__ int
-PUT_DATA(__volatile__ unsigned char *data, char *buffer, int user)
+PUT_DATA(unsigned long data, char *buffer, int user)
 {
 	if (user) {
-		if (put_user(*data, buffer))
+		u8 tmp = readb(data);
+		if (put_user(tmp, buffer))
 			return -EFAULT;
 	} else {
-		*buffer = *data;
+		*buffer = readb(data);
 	}
 	return 0;
 }
 
 static __inline__ int
-GET_DATA(__volatile__ unsigned char *data, const char *buffer, int user)
+GET_DATA(unsigned long data, const char *buffer, int user)
 {
 	if (user) {
-		if (get_user(*data, buffer))
+		u8 tmp;
+		if (get_user(tmp, buffer))
 			return -EFAULT;
+		writeb(tmp, data);
 	} else {
-		*data = *buffer;
+		writeb(*buffer, data);
 	}
 	return 0;
 }
@@ -318,16 +319,17 @@ i2c_read(unsigned char dev, char *buffer, int len, int user)
 	int error = -ENODEV;
 	int count = 0;
 
-	i2c->data = (dev & 0xfe) | I2C_READ;
+	writeb((dev & 0xfe) | I2C_READ, i2c_regs + I2C_DATA);
 
-	while (!(i2c->csr & STATUS_BB))
+	while (!(readb(i2c_regs + I2C_CSR) & STATUS_BB))
 		udelay(1);
 
-	i2c->csr = CONTROL_PIN | CONTROL_ES0 | CONTROL_STA | CONTROL_ACK;
+	writeb(CONTROL_PIN | CONTROL_ES0 | CONTROL_STA | CONTROL_ACK,
+	       i2c_regs + I2C_CSR);
 
 	do {
 		udelay(1);
-		while ((stat = i2c->csr) & STATUS_PIN)
+		while ((stat = readb(i2c_regs + I2C_CSR)) & STATUS_PIN)
 			udelay(1);
 
 		if (stat & STATUS_LRB)
@@ -343,29 +345,30 @@ i2c_read(unsigned char dev, char *buffer, int len, int user)
 			break;
 
 		if (count++ > 0) {
-			error = PUT_DATA(&i2c->data, buffer++, user);
+			error = PUT_DATA(i2c_regs + I2C_DATA, buffer++, user);
 			if (error)
 				break;
 		} else
-			dummy = i2c->data;
+			dummy = readb(i2c_regs + I2C_DATA);
 	} while (1);
 
-	i2c->csr = CONTROL_ES0;
+	writeb(CONTROL_ES0, i2c_regs + I2C_CSR);
 	if (!error && (count++ > 0))
-		error = PUT_DATA(&i2c->data, buffer++, user);
+		error = PUT_DATA(i2c_regs + I2C_DATA, buffer++, user);
 	else
-		dummy = i2c->data;
+		dummy = readb(i2c_regs + I2C_DATA);
 
 	udelay(1);
-	while ((stat = i2c->csr) & STATUS_PIN)
+	while ((stat = readb(i2c_regs + I2C_CSR)) & STATUS_PIN)
 		udelay(1);
 
 stop:
-	i2c->csr = CONTROL_PIN | CONTROL_ES0 | CONTROL_STO | CONTROL_ACK;
+	writeb(CONTROL_PIN | CONTROL_ES0 | CONTROL_STO | CONTROL_ACK,
+	       i2c_regs + I2C_CSR);
 	if (!error && (count++ > 0))
-		error = PUT_DATA(&i2c->data, buffer++, user);
+		error = PUT_DATA(i2c_regs + I2C_DATA, buffer++, user);
 	else
-		dummy = i2c->data;
+		dummy = readb(i2c_regs + I2C_DATA);
 
 	if (error)
 		return error;
@@ -380,22 +383,23 @@ i2c_write(unsigned char dev, const char *buffer, int len, int user)
 	int timeout;
 
 	timeout = 1000000;
-	while (!(i2c->csr & STATUS_BB) && --timeout)
+	while (!(readb(i2c_regs + I2C_CSR) & STATUS_BB) && --timeout)
 		udelay(1);
 	if (!timeout) {
 		printk("%s [%d]: TIMEOUT\n", __FUNCTION__, __LINE__);
 		return -ENODEV;
 	}
 
-	i2c->data = (dev & 0xfe) | I2C_WRITE;
-	i2c->csr = CONTROL_PIN | CONTROL_ES0 | CONTROL_STA | CONTROL_ACK;
+	writeb((dev & 0xfe) | I2C_WRITE, i2c_regs + I2C_DATA);
+	writeb(CONTROL_PIN | CONTROL_ES0 | CONTROL_STA | CONTROL_ACK,
+	       i2c_regs + I2C_CSR);
 
 	do {
 		unsigned char stat;
 
 		udelay(1);
 		timeout = 1000000;
-		while (((stat = i2c->csr) & STATUS_PIN) && --timeout)
+		while (((stat = readb(i2c_regs + I2C_CSR)) & STATUS_PIN) && --timeout)
 			udelay(1);
 
 		if (!timeout) {
@@ -410,14 +414,15 @@ i2c_write(unsigned char dev, const char *buffer, int len, int user)
 		if (count == len)
 			break;
 
-		error = GET_DATA(&i2c->data, buffer++, user);
+		error = GET_DATA(i2c_regs + I2C_DATA, buffer++, user);
 		if (error)
 			break;
 
 		count++;
 	} while (1);
 
-	i2c->csr = CONTROL_PIN | CONTROL_ES0 | CONTROL_STO | CONTROL_ACK;
+	writeb(CONTROL_PIN | CONTROL_ES0 | CONTROL_STO | CONTROL_ACK, 
+	       i2c_regs + I2C_CSR);
 	return error;
 }
 
@@ -431,17 +436,18 @@ i2c_write_read(unsigned char dev, char *outbuf, int outlen,
 	int error = -ENODEV;
 	int count = 0;
 
-	while (!(i2c->csr & STATUS_BB))
+	while (!(readb(i2c_regs + I2C_CSR) & STATUS_BB))
 		udelay(1);
 
-	i2c->data = (dev & 0xfe) | I2C_WRITE;
-	i2c->csr = CONTROL_PIN | CONTROL_ES0 | CONTROL_STA | CONTROL_ACK;
+	writeb((dev & 0xfe) | I2C_WRITE, i2c_regs + I2C_DATA);
+	writeb(CONTROL_PIN | CONTROL_ES0 | CONTROL_STA | CONTROL_ACK, 
+	       i2c_regs + I2C_CSR);
 
 	do {
 		unsigned char stat;
 
 		udelay(1);
-		while ((stat = i2c->csr) & STATUS_PIN)
+		while ((stat = readb(i2c_regs + I2C_CSR)) & STATUS_PIN)
 			udelay(1);
 
 		if (stat & STATUS_LRB)
@@ -451,7 +457,7 @@ i2c_write_read(unsigned char dev, char *outbuf, int outlen,
 		if (count == outlen)
 			break;
 
-		error = GET_DATA(&i2c->data, outbuf++, user);
+		error = GET_DATA(i2c_regs + I2C_DATA, outbuf++, user);
 		if (error)
 			break;
 
@@ -459,19 +465,19 @@ i2c_write_read(unsigned char dev, char *outbuf, int outlen,
 	} while (1);
 
 	if (error < 0) {
-		i2c->csr = CONTROL_PIN | CONTROL_ES0 |
-			   CONTROL_STO | CONTROL_ACK;
+		writeb(CONTROL_PIN | CONTROL_ES0 |
+		       CONTROL_STO | CONTROL_ACK, i2c_regs + I2C_CSR);
 		return error;
 	}
 
-	i2c->csr = CONTROL_ES0 | CONTROL_STA | CONTROL_ACK;
+	writeb(CONTROL_ES0 | CONTROL_STA | CONTROL_ACK, i2c_regs + I2C_CSR);
 	udelay(1);
-	i2c->data = (dev & 0xfe) | I2C_READ;
+	writeb((dev & 0xfe) | I2C_READ, i2c_regs + I2C_DATA);
 
 	count = 0;
 	do {
 		udelay(1);
-		while ((stat = i2c->csr) & STATUS_PIN)
+		while ((stat = readb(i2c_regs + I2C_CSR)) & STATUS_PIN)
 			udelay(1);
 
 		if (stat & STATUS_LRB)
@@ -487,29 +493,30 @@ i2c_write_read(unsigned char dev, char *outbuf, int outlen,
 			break;
 
 		if (count++ > 0) {
-			error = PUT_DATA(&i2c->data, inbuf++, user);
+			error = PUT_DATA(i2c_regs + I2C_DATA, inbuf++, user);
 			if (error)
 				break;
 		} else
-			dummy = i2c->data;
+			dummy = readb(i2c_regs + I2C_DATA);
 	} while (1);
 
-	i2c->csr = CONTROL_ES0;
+	writeb(CONTROL_ES0, i2c_regs + I2C_CSR);
 	if (!error && (count++ > 0))
-		error = PUT_DATA(&i2c->data, inbuf++, user);
+		error = PUT_DATA(i2c_regs + I2C_DATA, inbuf++, user);
 	else
-		dummy = i2c->data;
+		dummy = readb(i2c_regs + I2C_DATA);
 
 	udelay(1);
-	while ((stat = i2c->csr) & STATUS_PIN)
+	while ((stat = readb(i2c_regs + I2C_CSR)) & STATUS_PIN)
 		udelay(1);
 
 stop:
-	i2c->csr = CONTROL_PIN | CONTROL_ES0 | CONTROL_STO | CONTROL_ACK;
+	writeb(CONTROL_PIN | CONTROL_ES0 | CONTROL_STO | CONTROL_ACK,
+	       i2c_regs + I2C_CSR);
 	if (!error && (count++ > 0))
-		error = PUT_DATA(&i2c->data, inbuf++, user);
+		error = PUT_DATA(i2c_regs + I2C_DATA, inbuf++, user);
 	else
-		dummy = i2c->data;
+		dummy = readb(i2c_regs + I2C_DATA);
 
 	if (error)
 		return error;
@@ -1558,27 +1565,17 @@ ebus_done:
 		return -ENODEV;
 	}
 
-	if (check_region(edev->base_address[0], sizeof(*i2c))) {
-		printk("%s: Can't get region %lx, %d\n",
-		       __FUNCTION__, edev->base_address[0], (int)sizeof(*i2c));
-		return -ENODEV;
-	}
-
-	i2c = (struct pcf8584_reg *)edev->base_address[0];
-
-	request_region((unsigned long)i2c, sizeof(*i2c), "i2c");
-
-	i2c->csr = CONTROL_PIN;
-	i2c->data = (PCF8584_ADDRESS >> 1);
-	i2c->csr = CONTROL_PIN | CONTROL_ES1;
-	i2c->data = CLK_4_43 | BUS_CLK_90;
-	i2c->csr = CONTROL_PIN | CONTROL_ES0 | CONTROL_ACK;
+	i2c_regs = edev->resource[0].start;
+	writeb(CONTROL_PIN, i2c_regs + I2C_CSR);
+	writeb(PCF8584_ADDRESS >> 1, i2c_regs + I2C_DATA);
+	writeb(CONTROL_PIN | CONTROL_ES1, i2c_regs + I2C_CSR);
+	writeb(CLK_4_43 | BUS_CLK_90, i2c_regs + I2C_DATA);
+	writeb(CONTROL_PIN | CONTROL_ES0 | CONTROL_ACK, i2c_regs + I2C_CSR);
 	mdelay(10);
 
 	if (misc_register(&envctrl_dev)) {
 		printk("%s: unable to get misc minor %d\n",
 		       __FUNCTION__, envctrl_dev.minor);
-		release_region((unsigned long)i2c, sizeof(*i2c));
 		return -ENODEV;
 	}
 
@@ -1586,7 +1583,6 @@ ebus_done:
 	if (err) {
 		i2c_free_devices();
 		misc_deregister(&envctrl_dev);
-		release_region((unsigned long)i2c, sizeof(*i2c));
 		return err;
 	}
 
@@ -1604,7 +1600,6 @@ ebus_done:
 		envctrl_stop();
 		i2c_free_devices();
 		misc_deregister(&envctrl_dev);
-		release_region((unsigned long)i2c, sizeof(*i2c));
 		return err;
 	}
 
@@ -1615,7 +1610,6 @@ ebus_done:
 		envctrl_stop();
 		i2c_free_devices();
 		misc_deregister(&envctrl_dev);
-		release_region((unsigned long)i2c, sizeof(*i2c));
 		return -ENODEV;
 	}
 
@@ -1632,6 +1626,5 @@ void cleanup_module(void)
 	envctrl_stop();
 	i2c_free_devices();
 	misc_deregister(&envctrl_dev);
-	release_region((unsigned long)i2c, sizeof(*i2c));
 }
 #endif

@@ -1,4 +1,4 @@
-/* $Id: floppy.h,v 1.20 1999-08-09 20:26:59 ecd Exp $
+/* $Id: floppy.h,v 1.21 1999-08-30 10:14:40 davem Exp $
  * asm-sparc64/floppy.h: Sparc specific parts of the Floppy driver.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -591,26 +591,17 @@ __initfunc(static unsigned long sun_floppy_init(void))
 		if(!strncmp(state, "disabled", 8))
 			return 0;
 			
-		if (check_region(edev->base_address[1],
-				 sizeof(struct linux_ebus_dma))) {
-			printk("sun_floppy_init: can't get region at %016lx\n",
-			       edev->base_address[1]);
-			return 0;
-		}
-		request_region(edev->base_address[1],
-			       sizeof(struct linux_ebus_dma), "floppy DMA");
-
-		sun_fdc = (struct sun_flpy_controller *)edev->base_address[0];
+		sun_fdc = (struct sun_flpy_controller *)edev->resource[0].start;
 		FLOPPY_IRQ = edev->irqs[0];
 
 		/* Make sure the high density bit is set, some systems
 		 * (most notably Ultra5/Ultra10) come up with it clear.
 		 */
-		auxio_reg = edev->base_address[2];
+		auxio_reg = edev->resource[2].start;
 		writel(readl(auxio_reg)|0x2, auxio_reg);
 
 		sun_pci_fd_ebus_dma = (struct linux_ebus_dma *)
-							edev->base_address[1];
+			edev->resource[1].start;
 		sun_pci_fd_reset_dma();
 
 		sun_fdops.fd_inb = sun_pci_fd_inb;
@@ -654,7 +645,7 @@ __initfunc(static unsigned long sun_floppy_init(void))
 		for_each_ebus(ebus) {
 			for_each_ebusdev(edev, ebus) {
 				if (!strcmp(edev->prom_name, "ecpp")) {
-					config = edev->base_address[1];
+					config = edev->resource[1].start;
 					goto config_done;
 				}
 			}

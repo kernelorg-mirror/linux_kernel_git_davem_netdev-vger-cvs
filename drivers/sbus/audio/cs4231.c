@@ -38,6 +38,7 @@
 #if defined (LINUX_VERSION_CODE) && LINUX_VERSION_CODE > 0x200ff && defined(CONFIG_PCI)
 #define EB4231_SUPPORT
 #include <asm/ebus.h>
+#include <asm/pbm.h>
 #endif
 
 #include <asm/audioio.h>
@@ -420,8 +421,8 @@ cs4231_set_input_channels(struct sparcaudio_driver *drv, int value)
   int tmp_bits;
 
   tprintk(("input channels %d\n", value));
-  cs4231_chip->regs->iar = IAR_AUTOCAL_BEGIN | 0x1c;
-  tmp_bits = cs4231_chip->regs->idr;
+  CS4231_WRITE8(cs4231_chip, &(cs4231_chip->regs->iar), (IAR_AUTOCAL_BEGIN | 0x1c));
+  tmp_bits = CS4231_READ8(cs4231_chip, &(cs4231_chip->regs->idr));
   switch (value) {
   case 1:
       CS4231_WRITE8(cs4231_chip, &(cs4231_chip->regs->idr), CS4231_MONO_ON(tmp_bits));
@@ -2224,16 +2225,9 @@ static int eb4231_attach(struct sparcaudio_driver *drv,
 
   nregs = len / sizeof(regs[0]);
 
-  cs4231_chip->regs = (struct cs4231_regs *)edev->base_address[0];
-  cs4231_chip->eb2p = (struct linux_ebus_dma *)edev->base_address[1];
-  cs4231_chip->eb2c = (struct linux_ebus_dma *)edev->base_address[2];
-
-  request_region((unsigned long)cs4231_chip->regs, 
-                 sizeof(struct cs4231_regs), "cs4231 regs");
-  request_region((unsigned long)cs4231_chip->eb2c, 
-                 sizeof(struct linux_ebus_dma), "4231 capture DMA");
-  request_region((unsigned long)cs4231_chip->eb2p, 
-                 sizeof(struct linux_ebus_dma), "4231 playback DMA");
+  cs4231_chip->regs = (struct cs4231_regs *)edev->resource[0].start;
+  cs4231_chip->eb2p = (struct linux_ebus_dma *)edev->resource[1].start;
+  cs4231_chip->eb2c = (struct linux_ebus_dma *)edev->resource[2].start;
 
   cs4231_chip->status |= CS_STATUS_IS_EBUS;
 
@@ -2263,13 +2257,6 @@ static int eb4231_attach(struct sparcaudio_driver *drv,
     free_irq(cs4231_chip->irq, drv);
     disable_irq(cs4231_chip->irq2);
     free_irq(cs4231_chip->irq2, drv);
-
-    release_region((unsigned long)cs4231_chip->regs, 
-                   sizeof(struct cs4231_regs));
-    release_region((unsigned long)cs4231_chip->eb2c, 
-                   sizeof(struct linux_ebus_dma));
-    release_region((unsigned long)cs4231_chip->eb2p, 
-                   sizeof(struct linux_ebus_dma));
     kfree(drv->private);
     return -EIO;
   }
@@ -2362,9 +2349,6 @@ static void cs4231_detach(struct sparcaudio_driver *drv)
 #ifdef EB4231_SUPPORT
           disable_irq(cs4231_chip->irq2);
           free_irq(cs4231_chip->irq2, drv);
-          release_region((unsigned long)cs4231_chip->regs, sizeof(struct cs4231_regs));
-          release_region((unsigned long)cs4231_chip->eb2c, sizeof(struct linux_ebus_dma));
-          release_region((unsigned long)cs4231_chip->eb2p, sizeof(struct linux_ebus_dma));
 #endif
         }
         kfree(drv->private);

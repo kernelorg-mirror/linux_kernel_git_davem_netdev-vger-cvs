@@ -1,4 +1,4 @@
-/* $Id: su.c,v 1.22 1999-07-03 08:57:43 davem Exp $
+/* $Id: su.c,v 1.23 1999-08-30 10:10:13 davem Exp $
  * su.c: Small serial driver for keyboard/mouse interface on sparc32/PCI
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -2214,7 +2214,7 @@ done:
  */
 __initfunc(static __inline__ void show_su_version(void))
 {
-	char *revision = "$Revision: 1.22 $";
+	char *revision = "$Revision: 1.23 $";
 	char *version, *p;
 
 	version = strchr(revision, ' ');
@@ -2251,11 +2251,7 @@ autoconfig(struct su_struct *info)
 	for_each_ebus(ebus) {
 		for_each_ebusdev(dev, ebus) {
 			if (dev->prom_node == info->port_node) {
-				info->port = dev->base_address[0];
-#ifdef __sparc_v9__
-				if (check_region(info->port, 8))
-					return;
-#endif
+				info->port = dev->resource[0].start;
 				info->irq = dev->irqs[0];
 				goto ebus_done;
 			}
@@ -2399,10 +2395,6 @@ ebus_done:
 	}
 
 	sprintf(info->name, "su(%s)", su_typev[info->port_type]);
-
-#ifdef __sparc_v9__
-	request_region(info->port, 8, info->name);
-#endif
 
 	/*
 	 * Reset the UART.
