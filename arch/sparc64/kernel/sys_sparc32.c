@@ -1,4 +1,4 @@
-/* $Id: sys_sparc32.c,v 1.50 1997-08-22 20:11:54 davem Exp $
+/* $Id: sys_sparc32.c,v 1.51 1997-08-27 09:32:06 jj Exp $
  * sys_sparc32.c: Conversion between 32bit and 64bit native syscalls.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -1099,8 +1099,12 @@ asmlinkage int sys32_select(int n, u32 inp, u32 outp, u32 exp, u32 tvp)
 			 ktvp);
 	set_fs (old_fs);
 
-	if(tvp && !(current->personality & STICKY_TIMEOUTS))
-		copy_to_user((struct timeval *)A(tvp), &kern_tv, sizeof(*ktvp));
+	if(tvp && !(current->personality & STICKY_TIMEOUTS)) {
+		if (put_tv32((struct timeval32 *)A(tvp), &kern_tv)) {
+			ret = -EFAULT;
+			goto out;
+		}
+	}
 
 	q = (u32 *)p;
 	Inp = (u32 *)A(inp);
@@ -1755,7 +1759,7 @@ struct timex32 {
 	s32 constant;
 	s32 precision;
 	s32 tolerance;
-	struct timeval time;
+	struct timeval32 time;
 	s32 tick;
 	s32 ppsfreq;
 	s32 jitter;
@@ -2841,11 +2845,6 @@ done:
 
 extern struct timezone sys_tz;
 extern int do_sys_settimeofday(struct timeval *tv, struct timezone *tz);
-extern int do_getitimer(int which, struct itimerval *value);
-extern int do_setitimer(int which, struct itimerval *, struct itimerval *);
-asmlinkage int sys_utimes(char *, struct timeval *);
-extern int do_sys_select(int n, fd_set *inp, fd_set *outp, fd_set *exp,
-			 unsigned long timeout, unsigned long *rtimeout);
 
 asmlinkage int sys32_gettimeofday(u32 tv, u32 tz)
 {
@@ -2879,6 +2878,8 @@ asmlinkage int sys32_settimeofday(u32 tv, u32 tz)
 	return do_sys_settimeofday(tv ? &ktv : NULL, tz ? &ktz : NULL);
 }
 
+extern int do_getitimer(int which, struct itimerval *value);
+
 asmlinkage int sys32_getitimer(int which, u32 it)
 {
 	struct itimerval kit;
@@ -2890,6 +2891,8 @@ asmlinkage int sys32_getitimer(int which, u32 it)
 
 	return error;
 }
+
+extern int do_setitimer(int which, struct itimerval *, struct itimerval *);
 
 asmlinkage int sys32_setitimer(int which, u32 in, u32 out)
 {
@@ -2912,6 +2915,8 @@ asmlinkage int sys32_setitimer(int which, u32 in, u32 out)
 
 }
 
+asmlinkage int sys_utimes(char *, struct timeval *);
+
 asmlinkage int sys32_utimes(u32 filename, u32 tvs)
 {
 	char *kfilename;
@@ -2932,7 +2937,7 @@ asmlinkage int sys32_utimes(u32 filename, u32 tvs)
 		ret = sys_utimes(kfilename, &ktvs[0]);
 		set_fs(old_fs);
 
-		putname(kfilename);
+		putname32(kfilename);
 	}
 	return ret;
 }
