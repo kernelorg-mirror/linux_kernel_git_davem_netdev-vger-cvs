@@ -9,7 +9,7 @@ if [ "$CONFIG_SUN_FB_DISPLAY" = "n" ]; then
 	fi
 	bool 'cgthree support' SUN_FB_CGTHREE
 	bool 'tcx support (implies cg3 at present)' SUN_FB_TCX
-	if [ "$SUN_FB_TCX" = "n" ]; then
+	if [ "$SUN_FB_TCX" != "n" ]; then
 		define_bool SUN_FB_CGTHREE y
 	fi
 	bool 'cgfourteen support' SUN_FB_CGFOURTEEN
