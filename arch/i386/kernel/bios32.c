@@ -1017,7 +1017,7 @@ static void __init pcibios_claim_resources(struct pci_bus *bus)
 				struct resource *pr;
 				if (!r->start)
 					continue;
-				pr = pci_find_parent_resource(dev, r);
+				pr = pci_find_parent_resource(dev, r, 1);
 				if (!pr || request_resource(pr, r) < 0) {
 					printk(KERN_ERR "PCI: Address space collision on region %d of device %s\n", idx, dev->name);
 					/* We probably should disable the region, shouldn't we? */

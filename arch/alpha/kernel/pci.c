@@ -12,6 +12,7 @@
 #include <linux/ioport.h>
 #include <asm/pci.h>
 #include <asm/machvec.h>
+#include <asm/system.h>
 
 #include "proto.h"
 #include "pci_impl.h"

@@ -115,7 +115,7 @@ extern inline unsigned long thread_saved_pc(struct thread_struct *t)
 extern void start_thread(struct pt_regs *, unsigned long, unsigned long);
 
 /* Free all resources held by a thread. */
-extern void release_thread(struct task_struct *);
+#define release_thread(tsk)		do { } while (0)
 
 /* Create a kernel thread without removing it from tasklists.  */
 extern long kernel_thread(int (*fn)(void *), void *arg, unsigned long flags);

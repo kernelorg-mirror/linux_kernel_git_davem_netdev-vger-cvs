@@ -248,27 +248,30 @@ tsunami_init_one_pchip(tsunami_pchip *pchip, int index,
 		       unsigned long *mem_start)
 {
 	struct pci_controler *hose;
+	struct resource *io, *mem;
 
 	if (tsunami_probe_read(&pchip->pctl.csr) == 0)
 		return;
 
 	hose = alloc_pci_controler(mem_start);
-	hose->io_space = alloc_resource(mem_start);
-	hose->mem_space = alloc_resource(mem_start);
+	hose->io_space = io = alloc_resource(mem_start);
+	hose->mem_space = mem = alloc_resource(mem_start);
 
 	hose->config_space = TSUNAMI_CONF(index);
 	hose->index = index;
 
-	hose->io_space->start = TSUNAMI_IO(index) - TSUNAMI_IO_BIAS;
-	hose->io_space->end = hose->io_space->start + 0xffff;
-	hose->io_space->name = pci_io_names[index];
+	io->name = pci_io_names[index];
+	io->start = TSUNAMI_IO(index) - TSUNAMI_IO_BIAS;
+	io->end = io->start + 0xffff;
+	io->flags = IORESOURCE_IO;
 
-	hose->mem_space->start = TSUNAMI_MEM(index) - TSUNAMI_MEM_BIAS;
-	hose->mem_space->end = hose->mem_space->start + 0xffffffff;
-	hose->mem_space->name = pci_mem_names[index];
+	mem->name = pci_mem_names[index];
+	mem->start = TSUNAMI_MEM(index) - TSUNAMI_MEM_BIAS;
+	mem->end = mem->start + 0xffffffff;
+	mem->flags = IORESOURCE_MEM;
 
-	request_resource(&ioport_resource, hose->io_space);
-	request_resource(&iomem_resource, hose->mem_space);
+	request_resource(&ioport_resource, io);
+	request_resource(&iomem_resource, io);
 
 	/*
 	 * Set up the PCI->physical memory translation windows.

@@ -433,9 +433,10 @@ cia_init_arch(unsigned long *mem_start, unsigned long *mem_end)
 	hose->config_space = CIA_CONF;
 	hose->index = 0;
 
+	hae_mem->name = pci_hae0_name;
 	hae_mem->start = 0;
 	hae_mem->end = CIA_MEM_R1_MASK;
-	hae_mem->name = pci_hae0_name;
+	hae_mem->flags = IORESOURCE_MEM;
 
 	request_resource(&iomem_resource, hae_mem);
 }

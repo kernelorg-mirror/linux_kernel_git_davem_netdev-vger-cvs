@@ -344,17 +344,20 @@ mcpcia_new_hose(unsigned long *mem_start, int h)
 	hose->config_space = MCPCIA_CONF(mid);
 	hose->index = h;
 
+	io->name = pci_io_names[h];
 	io->start = MCPCIA_IO(mid) - MCPCIA_IO_BIAS;
 	io->end = io->start + 0xffff;
-	io->name = pci_io_names[h];
+	io->flags = IORESOURCE_IO;
 
+	mem->name = pci_mem_names[h];
 	mem->start = MCPCIA_DENSE(mid) - MCPCIA_MEM_BIAS;
 	mem->end = mem->start + 0xffffffff;
-	mem->name = pci_mem_names[h];
+	mem->flags = IORESOURCE_MEM;
 
+	hae_mem->name = pci_hae0_name;
 	hae_mem->start = mem->start;
 	hae_mem->end = mem->start + MCPCIA_MEM_MASK;
-	hae_mem->name = pci_hae0_name;
+	hae_mem->flags = IORESOURCE_MEM;
 
 	request_resource(&ioport_resource, io);
 	request_resource(&iomem_resource, mem);
