@@ -256,6 +256,10 @@ ifeq ($(CONFIG_HAPPYMEAL),y)
 L_OBJS += sunhme.o
 endif
 
+ifeq ($(CONFIG_SUNQE),y)
+L_OBJS += sunqe.o
+endif
+
 ifeq ($(CONFIG_AT1700),y)
 L_OBJS += at1700.o
 else

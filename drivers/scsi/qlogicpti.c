@@ -19,6 +19,8 @@
 #include <linux/proc_fs.h>
 #include <linux/stat.h>
 
+#include <asm/byteorder.h>
+
 #include "scsi.h"
 #include "hosts.h"
 #include "qlogicpti.h"
@@ -32,12 +34,13 @@
 #include <asm/oplib.h>
 #include <asm/vaddrs.h>
 #include <asm/io.h>
-#include <asm/byteorder.h>
 
 #include <linux/module.h>
 
 #define MAX_TARGETS	16
 #define MAX_LUNS	8
+
+#define DEFAULT_LOOP_COUNT	1000000
 
 #include "qlogicpti_asm.c"
 
@@ -46,7 +49,6 @@ static int qptis_running = 0;
 
 #define PACKB(a, b)			(((a)<<4)|(b))
 
-/* XXX fix this paramater table for PTI specific ISP commands */
 const u_char mbox_param[] = {
 	PACKB(1, 1),	/* MBOX_NO_OP */
 	PACKB(5, 5),	/* MBOX_LOAD_RAM */
@@ -87,7 +89,7 @@ const u_char mbox_param[] = {
 	PACKB(1, 2),	/* MBOX_GET_CLOCK_RATE */
 	PACKB(1, 2),	/* MBOX_GET_ACT_NEG_STATE */
 	PACKB(1, 2),	/* MBOX_GET_ASYNC_DATA_SETUP_TIME */
-	PACKB(1, 3),	/* MBOX_GET_PCI_PARAMS */
+	PACKB(1, 3),	/* MBOX_GET_SBUS_PARAMS */
 	PACKB(2, 4),	/* MBOX_GET_TARGET_PARAMS */
 	PACKB(2, 4),	/* MBOX_GET_DEV_QUEUE_PARAMS */
 	PACKB(0, 0),	/* 0x002a */
@@ -103,7 +105,7 @@ const u_char mbox_param[] = {
 	PACKB(2, 2),	/* MBOX_SET_CLOCK_RATE */
 	PACKB(2, 2),	/* MBOX_SET_ACTIVE_NEG_STATE */
 	PACKB(2, 2),	/* MBOX_SET_ASYNC_DATA_SETUP_TIME */
-	PACKB(3, 3),	/* MBOX_SET_PCI_CONTROL_PARAMS */
+	PACKB(3, 3),	/* MBOX_SET_SBUS_CONTROL_PARAMS */
 	PACKB(4, 4),	/* MBOX_SET_TARGET_PARAMS */
 	PACKB(4, 4),	/* MBOX_SET_DEV_QUEUE_PARAMS */
 	PACKB(0, 0),	/* 0x003a */
@@ -112,9 +114,9 @@ const u_char mbox_param[] = {
 	PACKB(0, 0),	/* 0x003d */
 	PACKB(0, 0),	/* 0x003e */
 	PACKB(0, 0),	/* 0x003f */
-	PACKB(1, 2),	/* MBOX_RETURN_BIOS_BLOCK_ADDR */
-	PACKB(6, 1),	/* MBOX_WRITE_FOUR_RAM_WORDS */
-	PACKB(2, 3)	/* MBOX_EXEC_BIOS_IOCB */
+	PACKB(0, 0),	/* 0x0040 */
+	PACKB(0, 0),	/* 0x0041 */
+	PACKB(0, 0)	/* 0x0042 */
 };
 
 #define MAX_MBOX_COMMAND	(sizeof(mbox_param)/sizeof(u_short))
@@ -141,6 +143,405 @@ static inline void qlogicpti_disable_irqs(struct qlogicpti_regs *qregs)
 	qregs->sbus_ctrl = 0;
 }
 
+static inline void set_sbus_cfg1(struct qlogicpti_regs *qregs, unsigned char bursts)
+{
+	if(bursts & DMA_BURST64) {
+		qregs->sbus_cfg1 = (SBUS_CFG1_BENAB | SBUS_CFG1_B64);
+	} else if(bursts & DMA_BURST32) {
+		qregs->sbus_cfg1 = (SBUS_CFG1_BENAB | SBUS_CFG1_B32);
+	} else if(bursts & DMA_BURST16) {
+		qregs->sbus_cfg1 = (SBUS_CFG1_BENAB | SBUS_CFG1_B16);
+	} else if(bursts & DMA_BURST8) {
+		qregs->sbus_cfg1 = (SBUS_CFG1_BENAB | SBUS_CFG1_B8);
+	} else {
+		qregs->sbus_cfg1 = 0; /* No sbus bursts for you... */
+	}
+}
+
+static int qlogicpti_mbox_command(struct qlogicpti *qpti, u_short param[], int force)
+{
+	struct qlogicpti_regs *qregs = qpti->qregs;
+	int loop_count;
+
+	if(mbox_param[param[0]] == 0)
+		return 1;
+
+	loop_count = DEFAULT_LOOP_COUNT;
+	while(--loop_count && (qregs->hcctrl & HCCTRL_HIRQ))
+		barrier();
+	if(!loop_count)
+		printk(KERN_EMERG "qlogicpti: mbox_command loop timeout #1\n");
+
+	switch(mbox_param[param[0]] >> 4) {
+	case 6: qregs->mbox5 = param[5];
+	case 5: qregs->mbox4 = param[4];
+	case 4: qregs->mbox3 = param[3];
+	case 3: qregs->mbox2 = param[2];
+	case 2: qregs->mbox1 = param[1];
+	case 1: qregs->mbox0 = param[0];
+	}
+
+	qregs->hcctrl |= HCCTRL_SHIRQ;
+
+	loop_count = DEFAULT_LOOP_COUNT;
+	while(--loop_count && !(qregs->sbus_semaphore & SBUS_SEMAPHORE_LCK))
+		udelay(20);
+	if(!loop_count)
+		printk(KERN_EMERG "qlogicpti: mbox_command loop timeout #2\n");
+
+	loop_count = DEFAULT_LOOP_COUNT;
+	while(--loop_count && (qregs->mbox0 == 0x04))
+		udelay(20);
+	if(!loop_count)
+		printk(KERN_EMERG "qlogicpti: mbox_command loop timeout #3\n");
+
+	if(force) {
+		qregs->hcctrl = HCCTRL_CRIRQ;
+	} else {
+		if((qregs->mbox5 - qpti->res_out_ptr) == 0)
+			qregs->hcctrl = HCCTRL_CRIRQ;
+	}
+
+	switch(mbox_param[param[0]] & 0xf) {
+	case 6: param[5] = qregs->mbox5;
+	case 5: param[4] = qregs->mbox4;
+	case 4: param[3] = qregs->mbox3;
+	case 3: param[2] = qregs->mbox2;
+	case 2: param[1] = qregs->mbox1;
+	case 1: param[0] = qregs->mbox0;
+	}
+
+	qregs->sbus_semaphore &= ~(SBUS_SEMAPHORE_LCK);
+	return 0;
+}
+
+static int qlogicpti_reset_hardware(struct Scsi_Host *host)
+{
+	struct qlogicpti *qpti = (struct qlogicpti *) host->hostdata;
+	struct qlogicpti_regs *qregs = qpti->qregs;
+	u_short param[6];
+	int loop_count, i;
+	unsigned long flags;
+
+	save_flags(flags); cli();
+
+	qregs->hcctrl = HCCTRL_PAUSE;
+
+	/* Only reset the scsi bus if it is not free. */
+	if(qregs->cpu_pctrl & CPU_PCTRL_BSY) {
+		qregs->cpu_oride = CPU_ORIDE_RMOD;
+		qregs->cpu_cmd = CPU_CMD_BRESET;
+		udelay(400);
+	}
+
+	qregs->sbus_ctrl = SBUS_CTRL_RESET;
+	qregs->cmd_dma_ctrl = (DMA_CTRL_CCLEAR | DMA_CTRL_CIRQ);
+	qregs->data_dma_ctrl = (DMA_CTRL_CCLEAR | DMA_CTRL_CIRQ);
+
+	loop_count = DEFAULT_LOOP_COUNT;
+	while(--loop_count && ((qregs->mbox0 & 0xff) == 0x04))
+		udelay(20);
+	if(!loop_count)
+		printk(KERN_EMERG "qlogicpti: reset_hardware loop timeout\n");
+
+	qregs->hcctrl = HCCTRL_PAUSE;
+	set_sbus_cfg1(qregs, qpti->bursts);
+	qlogicpti_enable_irqs(qregs);
+
+	if(qregs->risc_psr & RISC_PSR_ULTRA) {
+		qpti->ultra = 1;
+		qregs->risc_mtreg = (RISC_MTREG_P0ULTRA | RISC_MTREG_P1ULTRA);
+	} else {
+		qpti->ultra = 0;
+		qregs->risc_mtreg = (RISC_MTREG_P0DFLT | RISC_MTREG_P1DFLT);
+	}
+
+	/* Release the RISC processor. */
+	qregs->hcctrl = HCCTRL_REL;
+
+	/* Get RISC to start executing the firmware code. */
+	param[0] = MBOX_EXEC_FIRMWARE;
+	param[1] = risc_code_addr01;
+	if(qlogicpti_mbox_command(qpti, param, 1)) {
+		printk(KERN_EMERG "qlogicpti%d: Cannot execute ISP firmware.\n",
+		       qpti->qpti_id);
+		restore_flags(flags);
+		return 1;
+	}
+
+	/* Set initiator scsi ID. */
+	param[0] = MBOX_SET_INIT_SCSI_ID;
+	param[1] = qpti->host_param.initiator_scsi_id;
+	if(qlogicpti_mbox_command(qpti, param, 1) ||
+	   (param[0] != MBOX_COMMAND_COMPLETE)) {
+		printk(KERN_EMERG "qlogicpti%d: Cannot set initiator SCSI ID.\n",
+		       qpti->qpti_id);
+		restore_flags(flags);
+		return 1;
+	}
+
+	/* Initialize state of the queues, both hw and sw. */
+	qpti->req_in_ptr = qpti->res_out_ptr = 0;
+
+	param[0] = MBOX_INIT_RES_QUEUE;
+	param[1] = RES_QUEUE_LEN + 1;
+	param[2] = (u_short) (((u_int) qpti->res)>>16);
+	param[3] = (u_short) (((u_int) qpti->res) & 0xffff);
+	param[4] = param[5] = 0;
+	if(qlogicpti_mbox_command(qpti, param, 1)) {
+		printk(KERN_EMERG "qlogicpti%d: Cannot init response queue.\n",
+		       qpti->qpti_id);
+		restore_flags(flags);
+		return 1;
+	}
+
+	param[0] = MBOX_INIT_REQ_QUEUE;
+	param[1] = QLOGICISP_REQ_QUEUE_LEN + 1;
+	param[2] = (u_short) (((u_int) qpti->req)>>16);
+	param[3] = (u_short) (((u_int) qpti->req) & 0xffff);
+	param[4] = param[5] = 0;
+	if(qlogicpti_mbox_command(qpti, param, 1)) {
+		printk(KERN_EMERG "qlogicpti%d: Cannot init request queue.\n",
+		       qpti->qpti_id);
+		restore_flags(flags);
+		return 1;
+	}
+
+	param[0] = MBOX_SET_RETRY_COUNT;
+	param[1] = qpti->host_param.retry_count;
+	param[2] = qpti->host_param.retry_delay;
+	qlogicpti_mbox_command(qpti, param, 0);
+
+	param[0] = MBOX_SET_TAG_AGE_LIMIT;
+	param[1] = qpti->host_param.tag_aging;
+	qlogicpti_mbox_command(qpti, param, 0);
+
+	for(i = 0; i < MAX_TARGETS; i++) {
+		param[0] = MBOX_GET_DEV_QUEUE_PARAMS;
+		param[1] = (i << 8);
+		qlogicpti_mbox_command(qpti, param, 0);
+	}
+
+	param[0] = MBOX_GET_FIRMWARE_STATUS;
+	qlogicpti_mbox_command(qpti, param, 0);
+
+	param[0] = MBOX_SET_SELECT_TIMEOUT;
+	param[1] = qpti->host_param.selection_timeout;
+	qlogicpti_mbox_command(qpti, param, 0);
+
+	for(i = 0; i < MAX_TARGETS; i++) {
+		param[0] = MBOX_SET_TARGET_PARAMS;
+		param[1] = (i << 8);
+		param[2] = (qpti->dev_param[i].device_flags << 8);
+		param[3] = (qpti->dev_param[i].synchronous_offset << 8) |
+			qpti->dev_param[i].synchronous_period;
+		qlogicpti_mbox_command(qpti, param, 0);
+	}
+
+	restore_flags(flags);
+	return 0;
+}
+
+#define PTI_RESET_LIMIT 400
+
+static int qlogicpti_load_firmware(struct qlogicpti *qpti)
+{
+	struct qlogicpti_regs *qregs = qpti->qregs;
+	unsigned short csum = 0;
+	unsigned short param[6];
+	unsigned long flags, dvma_addr;
+	int i, timeout;
+
+	save_flags(flags); cli();
+
+	/* Verify the checksum twice, one before loading it, and once
+	 * afterwards via the mailbox commands.
+	 */
+	for(i = 0; i < risc_code_length01; i++)
+		csum += risc_code01[i];
+	if(csum) {
+		printk(KERN_EMERG "qlogicpti%d: AIeee, firmware checksum failed!",
+		       qpti->qpti_id);
+		return 1;
+	}		
+	qregs->sbus_ctrl = SBUS_CTRL_RESET;
+	qregs->cmd_dma_ctrl = (DMA_CTRL_CCLEAR | DMA_CTRL_CIRQ);
+	qregs->data_dma_ctrl = (DMA_CTRL_CCLEAR | DMA_CTRL_CIRQ);
+	timeout = PTI_RESET_LIMIT;
+	while(--timeout && (qregs->sbus_ctrl & SBUS_CTRL_RESET))
+		udelay(20);
+	if(!timeout) {
+		printk(KERN_EMERG "qlogicpti%d: Cannot reset the ISP.", qpti->qpti_id);
+		return 1;
+	}
+
+	qregs->hcctrl = HCCTRL_RESET;
+	udelay(1000);
+
+	qregs->sbus_ctrl = (SBUS_CTRL_GENAB | SBUS_CTRL_ERIRQ);
+	set_sbus_cfg1(qregs, qpti->bursts);
+	qregs->sbus_semaphore = 0;
+
+	if(qregs->risc_psr & RISC_PSR_ULTRA) {
+		qpti->ultra = 1;
+		qregs->risc_mtreg = (RISC_MTREG_P0ULTRA | RISC_MTREG_P1ULTRA);
+	} else {
+		qpti->ultra = 0;
+		qregs->risc_mtreg = (RISC_MTREG_P0DFLT | RISC_MTREG_P1DFLT);
+	}
+
+	qregs->hcctrl = HCCTRL_REL;
+
+	/* Pin lines are only stable while RISC is paused. */
+	qregs->hcctrl = HCCTRL_PAUSE;
+	if(qregs->cpu_pdiff & CPU_PDIFF_MODE)
+		qpti->differential = 1;
+	else
+		qpti->differential = 0;
+	qregs->hcctrl = HCCTRL_REL;
+
+	/* XXX Talk to PTI engineer about the following, ISP always
+	 * XXX returns 0x4001 return status for stop firmware command,
+	 * XXX documentation claims this means the cmd is unsupported
+	 * XXX on this ISP.  I think something fishy is going on.
+	 */
+	param[0] = MBOX_STOP_FIRMWARE;
+	param[1] = param[2] = param[3] = param[4] = param[5] = 0;
+	if(qlogicpti_mbox_command(qpti, param, 1)) {
+		printk(KERN_EMERG "qlogicpti%d: Cannot stop firmware for reload.\n",
+		       qpti->qpti_id);
+		restore_flags(flags);
+		return 1;
+	}		
+
+	/* Load the firmware. */
+	dvma_addr = (unsigned long) mmu_lockarea((char *)&risc_code01[0],
+						 (sizeof(u_short) * risc_code_length01));
+	param[0] = MBOX_LOAD_RAM;
+	param[1] = risc_code_addr01;
+	param[2] = (dvma_addr >> 16);
+	param[3] = (dvma_addr & 0xffff);
+	param[4] = (sizeof(u_short) * risc_code_length01);
+	if(qlogicpti_mbox_command(qpti, param, 1) ||
+	   (param[0] != MBOX_COMMAND_COMPLETE)) {
+		printk(KERN_EMERG "qlogicpti%d: Firmware dload failed, I'm bolixed!\n",
+		       qpti->qpti_id);
+		restore_flags(flags);
+		return 1;
+	}
+	mmu_unlockarea((char *)dvma_addr, (sizeof(u_short) * risc_code_length01));
+
+	/* Reset the ISP again. */
+	qregs->hcctrl = HCCTRL_RESET;
+	udelay(1000);
+
+	qlogicpti_enable_irqs(qregs);
+	qregs->sbus_semaphore = 0;
+	qregs->hcctrl = HCCTRL_REL;
+
+	/* Ask ISP to verify the checksum of the new code. */
+	param[0] = MBOX_VERIFY_CHECKSUM;
+	param[1] = risc_code_addr01;
+	if(qlogicpti_mbox_command(qpti, param, 1) ||
+	   (param[0] != MBOX_COMMAND_COMPLETE)) {
+		printk(KERN_EMERG "qlogicpti%d: New firmware csum failure!\n",
+		       qpti->qpti_id);
+		restore_flags(flags);
+		return 1;
+	}
+
+	/* Start using newly downloaded firmware. */
+	param[0] = MBOX_EXEC_FIRMWARE;
+	param[1] = risc_code_addr01;
+	qlogicpti_mbox_command(qpti, param, 1);
+
+	param[0] = MBOX_ABOUT_FIRMWARE;
+	if(qlogicpti_mbox_command(qpti, param, 1) ||
+	   (param[0] != MBOX_COMMAND_COMPLETE)) {
+		printk(KERN_EMERG "qlogicpti%d: AboutFirmware cmd fails.\n",
+		       qpti->qpti_id);
+		restore_flags(flags);
+		return 1;
+	}
+
+	/* Snag the major and minor revisions from the result. */
+	qpti->fware_majrev = param[1];
+	qpti->fware_minrev = param[2];
+
+	/* Load scsi initiator ID and interrupt level into sbus static ram. */
+	param[0] = MBOX_WRITE_RAM_WORD;
+	param[1] = 0xff80;
+	param[2] = (unsigned short) qpti->scsi_id;
+	qlogicpti_mbox_command(qpti, param, 1);
+
+	param[0] = MBOX_WRITE_RAM_WORD;
+	param[1] = 0xff00;
+	param[2] = (unsigned short) 3;
+	qlogicpti_mbox_command(qpti, param, 1);
+
+	restore_flags(flags);
+	return 0;
+}
+
+static int qlogicpti_verify_tmon(struct qlogicpti *qpti)
+{
+	int curstat = *qpti->sreg;
+
+	curstat &= 0xf0;
+	if(!(curstat & SREG_FUSE) && (qpti->swsreg & SREG_FUSE))
+		printk("qlogicpti%d: Fuse returned to normal state.\n", qpti->qpti_id);
+	if(!(curstat & SREG_TPOWER) && (qpti->swsreg & SREG_TPOWER))
+		printk("qlogicpti%d: termpwr back to normal state.\n", qpti->qpti_id);
+	if(curstat != qpti->swsreg) {
+		int error = 0;
+		if(curstat & SREG_FUSE) {
+			error++;
+			printk("qlogicpti%d: Fuse is open!\n", qpti->qpti_id);
+		}
+		if(curstat & SREG_TPOWER) {
+			error++;
+			printk("qlogicpti%d: termpwr failure\n", qpti->qpti_id);
+		}
+		if(qpti->differential &&
+		   (curstat & SREG_DSENSE) != SREG_DSENSE) {
+			error++;
+			printk("qlogicpti%d: You have a single ended device on a "
+			       "differential bus!  Please fix!\n", qpti->qpti_id);
+		}
+		qpti->swsreg = curstat;
+		return error;
+	}
+	return 0;
+}
+
+static inline void qlogicpti_set_hostdev_defaults(struct qlogicpti *qpti)
+{
+	int i;
+
+	qpti->host_param.initiator_scsi_id = qpti->scsi_id;
+	qpti->host_param.bus_reset_delay = 3;
+	qpti->host_param.retry_count = 0;
+	qpti->host_param.retry_delay = 5;
+	qpti->host_param.async_data_setup_time = 3;
+	qpti->host_param.req_ack_active_negation = 1;
+	qpti->host_param.data_line_active_negation = 1;
+	qpti->host_param.data_dma_burst_enable = 1;
+	qpti->host_param.command_dma_burst_enable = 1;
+	qpti->host_param.tag_aging = 8;
+	qpti->host_param.selection_timeout = 250;
+	qpti->host_param.max_queue_depth = 256;
+
+	for(i = 0; i < MAX_TARGETS; i++) {
+		qpti->dev_param[i].device_flags = 0xf9;
+		qpti->dev_param[i].execution_throttle = 16;
+		qpti->dev_param[i].synchronous_period = 16;
+		qpti->dev_param[i].synchronous_offset = 12;
+		qpti->dev_param[i].device_enable = 1;
+	}
+}
+
+static void qlogicpti_intr_handler(int irq, void *dev_id, struct pt_regs *regs);
+
 /* Detect all PTI Qlogic ISP's in the machine. */
 int qlogicpti_detect(Scsi_Host_Template *tpnt)
 {
@@ -152,7 +553,7 @@ int qlogicpti_detect(Scsi_Host_Template *tpnt)
 	volatile unsigned char *sreg;
 	unsigned char bsizes, bsizes_more;
 	int nqptis = 0, nqptis_in_use = 0;
-	int qpti_node, i;
+	int qpti_node;
 
 	tpnt->proc_dir = &proc_scsi_qlogicpti;
 	qptichain = 0;
@@ -160,19 +561,30 @@ int qlogicpti_detect(Scsi_Host_Template *tpnt)
 		panic("No SBUS in qlogicpti_detect()");
 	for_each_sbus(sbus) {
 		for_each_sbusdev(sbdev_iter, sbus) {
-			qpti_dev = svdev_iter;
+			qpti_dev = sbdev_iter;
+
+			/* Is this a red snapper? */
 			if(strcmp(qpti_dev->prom_name, "ptisp") &&
 			   strcmp(qpti_dev->prom_name, "PTI,ptisp"))
 				continue;
+
+			/* Yep, register and allocate software state. */
 			qpti_host = scsi_register(tpnt, sizeof(struct qlogicpti));
 			if(!qpti_host)
 				panic("Cannot register PTI Qlogic ISP SCSI host");
 			qpti = (struct qlogicpti *) qpti_host->hostdata;
 			if(!qpti)
 				panic("No qpti in hostdata");
+
+			/* We are wide capable, 16 targets. */
+			qpti_host->max_id = MAX_TARGETS;
+
+			/* Setup back pointers and misc. state. */
 			qpti->qhost = qpti_host;
 			qpti->qdev = qpti_dev;
 			qpti->qpti_id = nqptis++;
+
+			/* Insert this one into the global interrupt service chain. */
 			if(qptichain) {
 				qlink = qptichain;
 				while(qlink->next) qlink = qlink->next;
@@ -181,12 +593,18 @@ int qlogicpti_detect(Scsi_Host_Template *tpnt)
 				qptichain = qpti;
 			}
 			qpti->next = 0;
+
+			/* More misc. prom information. */
 			qpti_node = qpti_dev->prom_node;
 			prom_getstring(qpti_node, "name", qpti->prom_name,
 				       sizeof(qpti->prom_name));
-			qpti->prom_node = esp_node;
+			qpti->prom_node = qpti_node;
+
+			/* Setup the reg property for this device. */
 			prom_apply_sbus_ranges(qpti->qdev->my_bus,
 					       qpti->qdev->reg_addrs, 1);
+
+			/* Map in Qlogic,ISP regs and the PTI status reg. */
 			qpti->qregs = qregs = (struct qlogicpti_regs *)
 				sparc_alloc_io(qpti->qdev->reg_addrs[0].phys_addr, 0,
 					       qpti->qdev->reg_addrs[0].reg_size,
@@ -204,11 +622,12 @@ int qlogicpti_detect(Scsi_Host_Template *tpnt)
 					       qpti->qdev->reg_addrs[0].which_io, 1);
 			if(!sreg)
 				panic("PTI Qlogic/ISP status reg unmappable");
+			qpti->swsreg = 0;
 
 			qpti_host->base = (unsigned char *)qregs;
 			qpti_host->io_port = (unsigned int) qregs;
 			qpti_host->n_io_port = (unsigned char)
-				qpti->qdev->regs_addrs[0].reg_size;
+				qpti->qdev->reg_addrs[0].reg_size;
 			qpti_host->irq = qpti->irq = qpti->qdev->irqs[0].pri;
 
 			/* Allocate the irq only if necessary. */
@@ -236,21 +655,14 @@ qpti_irq_acquired:
 					prom_getintdefault(qpti->qdev->my_bus->prom_node,
 							   "scsi-initiator-id", 7);
 			qpti->qhost->this_id = qpti->scsi_id;
-
-			/* Check for differential SCSI-bus. */
-			qpti->differential =
-				prom_getbool(qpti->prom_node, "differential");
-			if(qpti->differential)
-				printk("Differential ");
-			printk("SCSI ID %s ", qpti->scsi_id);
+			printk("SCSI ID %d ", qpti->scsi_id);
 
 			/* Check for what the best SBUS burst we can use happens
 			 * to be on this machine.
 			 */
-			bsizes =
-				prom_getintdefault(qpti->prom_node, "burst-sizes", 0xff);
+			bsizes = prom_getintdefault(qpti->prom_node,"burst-sizes",0xff);
 			bsizes &= 0xff;
-			bsizes_mode = prom_getintdefault(qpti->qdev->my_bus->prom_node,
+			bsizes_more = prom_getintdefault(qpti->qdev->my_bus->prom_node,
 							 "burst-sizes", 0xff);
 			if(bsizes_more != 0xff)
 				bsizes &= bsizes_more;
@@ -259,37 +671,61 @@ qpti_irq_acquired:
 				bsizes = (DMA_BURST32 - 1);
 			qpti->bursts = bsizes;
 
-			qlogicpti_load_firmware();
-			if(qlogicpti_verify_tmon())
+			/* The request and response queues must each be aligned
+			 * on a page boundry.
+			 */
+
+#define QSIZE(entries)	(((entries) + 1) * QUEUE_ENTRY_LEN)
+
+			qpti->res = sparc_dvma_malloc(QSIZE(RES_QUEUE_LEN),
+						      "PTISP Response Queue");
+			qpti->req = sparc_dvma_malloc(QSIZE(QLOGICISP_REQ_QUEUE_LEN),
+						      "PTISP Request Queue");
+
+#undef QSIZE
+
+
+			/* Set adapter and per-device default values. */
+			qlogicpti_set_hostdev_defaults(qpti);
+
+			/* Load the firmware. */
+			if(qlogicpti_load_firmware(qpti))
+				panic("PTI Qlogic/ISP firmware load failed");
+
+			/* Check the PTI status reg. */
+			if(qlogicpti_verify_tmon(qpti))
 				panic("PTI Qlogic/ISP tmon verification failed");
-			if(qlogicpti_reset_hardware())
+
+			/* Reset the ISP and init res/req queues. */
+			if(qlogicpti_reset_hardware(qpti_host))
 				panic("PTI Qlogic/ISP cannot be reset");
 
 			printk("(Firmware v%d.%d) [%s Wide, using %s interface]\n",
-			       qpti->fware_majrev, qpti->fware_minreg,
+			       qpti->fware_majrev, qpti->fware_minrev,
 			       (qpti->ultra ? "Ultra" : "Fast"),
 			       (qpti->differential ? "differential" : "single ended"));
 
-			/* XXX enable irqs */
-
-			qptis_in_use++;
+			nqptis_in_use++;
 		}
 	}
 	printk("QPTI: Total of %d PTI Qlogic/ISP hosts found, %d actually in use.\n",
-	       nqptis, qptis_in_use);
-	qptis_running = qptis_in_use;
+	       nqptis, nqptis_in_use);
+	qptis_running = nqptis_in_use;
 	return nqptis;
 }
 
-int qlogicisp_release(struct Scsi_Host *host)
+int qlogicpti_release(struct Scsi_Host *host)
 {
 	struct qlogicpti *qpti = (struct qlogicpti *) host->hostdata;
 	struct qlogicpti_regs *qregs = qpti->qregs;
 
+	/* Shut up the card. */
 	qregs->sbus_ctrl = 0;
-	free_irq(host->irq, NULL);        /* XXX see what this does */
-	sparc_unmap_io_area(qregs);       /* XXX too lazy to lookup prototype */
-	sparc_unmap_io_area(qpti->sreg);  /* XXX too lazy to lookup prototype */
+
+	/* Free IRQ handler and unmap Qlogic,ISP and PTI status regs. */
+	free_irq(host->irq, NULL);
+	unmapioaddr((unsigned long)qregs);
+	unmapioaddr((unsigned long)qpti->sreg);
 
 	return 0;
 }
@@ -297,9 +733,8 @@ int qlogicisp_release(struct Scsi_Host *host)
 const char *qlogicpti_info(struct Scsi_Host *host)
 {
 	static char buf[80];
-	struct qlogicpti *qpti = (struct qlogicpti *) host->hsotdata;
+	struct qlogicpti *qpti = (struct qlogicpti *) host->hostdata;
 
-	/* XXX add info on differential, dvma bursts, ultrawide scsi3 etc. */
 	sprintf(buf,
 		"PTI Qlogic,ISP SBUS SCSI irq %d regs at %08lx\n",
 		host->irq, (unsigned long) qpti->qregs);
@@ -307,34 +742,51 @@ const char *qlogicpti_info(struct Scsi_Host *host)
 }
 
 /* I am a certified frobtronicist. */
-static inline void marker_frob(struct Command_entry *cmd)
+static inline void marker_frob(struct Command_Entry *cmd)
 {
-	struct Marker_Entry *marker = (struct Marker_entry *) cmd;
+	struct Marker_Entry *marker = (struct Marker_Entry *) cmd;
 
-	memset(marker, 0, sizeof(*marker)); /* Grrr, inefficient */
-	marker->hdr.entry_type = ENTRY_MARKER;
+	memset(marker, 0, sizeof(struct Marker_Entry));
 	marker->hdr.entry_cnt = 1;
+	marker->hdr.entry_type = ENTRY_MARKER;
 	marker->modifier = SYNC_ALL;
+	marker->rsvd = 0;
 }
 
-static inline void cmd_frob(struct Command_entry *cmd, Scsi_Cmnd *Cmnd)
+static inline void cmd_frob(struct Command_Entry *cmd, Scsi_Cmnd *Cmnd,
+			    struct qlogicpti *qpti)
 {
-	memset(cmd, 0, sizeof(*cmd));       /* Grrr, inefficient */
-	cmd->hdr.entry_type = ENTRY_COMMAND;
+	memset(cmd, 0, sizeof(struct Command_Entry));
 	cmd->hdr.entry_cnt = 1;
+	cmd->hdr.entry_type = ENTRY_COMMAND;
 	cmd->handle = (u_int) Cmnd;          /* magic mushroom */
-	cmd->target_lun = Cmnd->lun;
 	cmd->target_id = Cmnd->target;
+	cmd->target_lun = Cmnd->lun;
 	cmd->cdb_length = Cmnd->cmd_len;
-	cmd->control_flags = CFLAG_READ | CFLAG_WRITE;
+	cmd->control_flags = 0;
+	if(Cmnd->device->tagged_supported) {
+		if(qpti->cmd_count[Cmnd->target] == 0)
+			qpti->tag_ages[Cmnd->target] = jiffies;
+		if((jiffies - qpti->tag_ages[Cmnd->target]) > (5*HZ)) {
+			cmd->control_flags = CFLAG_ORDERED_TAG;
+			qpti->tag_ages[Cmnd->target] = jiffies;
+		} else
+			cmd->control_flags = CFLAG_SIMPLE_TAG;
+	}
+	if((Cmnd->cmnd[0] == WRITE_6) ||
+	   (Cmnd->cmnd[0] == WRITE_10) ||
+	   (Cmnd->cmnd[0] == WRITE_12))
+		cmd->control_flags |= CFLAG_WRITE;
+	else
+		cmd->control_flags |= CFLAG_READ;
 	cmd->time_out = 30;
-	memcpy(cmd->cdb, Cmnd->cmnd, Cmnd->cmd_len);   /* Grrr, inefficient */
+	memcpy(cmd->cdb, Cmnd->cmnd, Cmnd->cmd_len);
 }
 
 /* Do it to it baby. */
-static inline int load_cmd(Scsi_Cmnd *Cmnd, struct Command_entry *cmd,
-			   struct qlogicpti *qpti, struct qlogicpti_regs *qregs,
-			   u_int in_ptr, u_int out_ptr)
+static inline u_int load_cmd(Scsi_Cmnd *Cmnd, struct Command_Entry *cmd,
+			     struct qlogicpti *qpti, struct qlogicpti_regs *qregs,
+			     u_int in_ptr, u_int out_ptr)
 {
 	struct dataseg * ds;
 	struct scatterlist *sg;
@@ -354,18 +806,19 @@ static inline int load_cmd(Scsi_Cmnd *Cmnd, struct Command_entry *cmd,
 		if(n > 4)
 			n = 4;
 		for(i = 0; i < n; i++, sg++) {
-			ds[i].d_base = sg->dvma_address;
-			ds[i].d_count = sg->length;
+			ds[i].d_base = (u_int) sg->dvma_address;
+			ds[i].d_count = (u_int) sg->length;
 		}
 		sg_count -= 4;
 		while(sg_count > 0) {
+			struct Continuation_Entry *cont;
+
 			++cmd->hdr.entry_cnt;
-			cont = (struct Continuation_Entry *) &qpti->req[in_ptr][0];
-			in_ptr = NEXT_PTR(in_ptr);
+			cont = (struct Continuation_Entry *) &qpti->req[in_ptr];
+			in_ptr = NEXT_REQ_PTR(in_ptr);
 			if(in_ptr == out_ptr) {
-				/* XXX AIEEE recovery code you pinhead!!! */
-				printk("qlogicpti: Unexpected request queue overflow\n");
-				return 1;
+				printk(KERN_EMERG "qlogicpti: Unexpected request queue overflow\n");
+				return -1;
 			}
 			cont->hdr.entry_type = ENTRY_CONTINUATION;
 			cont->hdr.entry_cnt = 0;
@@ -377,8 +830,8 @@ static inline int load_cmd(Scsi_Cmnd *Cmnd, struct Command_entry *cmd,
 			if(n > 7)
 				n = 7;
 			for(i = 0; i < n; i++, sg++) {
-				ds[i].d_base = sg->dvma_address;
-				ds[i].d_count = sg->length;
+				ds[i].d_base = (u_int) sg->dvma_address;
+				ds[i].d_count = (u_int) sg->length;
 			}
 			sg_count -= n;
 		}
@@ -391,13 +844,15 @@ static inline int load_cmd(Scsi_Cmnd *Cmnd, struct Command_entry *cmd,
 		cmd->dataseg[0].d_count = Cmnd->request_bufflen;
 		cmd->segment_cnt = 1;
 	}
+	qpti->cmd_count[Cmnd->target]++;
 	qregs->mbox4 = in_ptr;
 	qpti->req_in_ptr = in_ptr;
+	return in_ptr;
 }
 
-static inline update_can_queue(struct Scsi_Host *host, u_int in_ptr, u_int out_ptr)
+static inline void update_can_queue(struct Scsi_Host *host, u_int in_ptr, u_int out_ptr)
 {
-	int num_free QLOGICISP_REQ_QUEUE_LEN - REQ_QUEUE_DEPTH(in_ptr, out_ptr);
+	int num_free = QLOGICISP_REQ_QUEUE_LEN - REQ_QUEUE_DEPTH(in_ptr, out_ptr);
 	host->can_queue = host->host_busy + num_free;
 	host->sg_tablesize = QLOGICISP_MAX_SG(num_free);
 }
@@ -412,32 +867,34 @@ static inline update_can_queue(struct Scsi_Host *host, u_int in_ptr, u_int out_p
  */
 int qlogicpti_queuecommand(Scsi_Cmnd *Cmnd, void (*done)(Scsi_Cmnd *))
 {
-	struct Continuation_Entry *cont;
 	struct Scsi_Host *host = Cmnd->host;
 	struct qlogicpti *qpti = (struct qlogicpti *) host->hostdata;
 	struct qlogicpti_regs *qregs = qpti->qregs;
 	u_int in_ptr = qpti->req_in_ptr;
 	u_int out_ptr = qregs->mbox4;
-	struct Command_Entry *cmd = (struct Command_Entry *) &qpti->req[in_ptr][0];
+	struct Command_Entry *cmd = (struct Command_Entry *) &qpti->req[in_ptr];
 
 	Cmnd->scsi_done = done;
-	in_ptr = NEXT_PTR(in_ptr);
-	if((in_ptr == out_ptr) || (qpti->send_marker && (NEXT_PTR(in_ptr)==out_ptr))) {
-		/* XXX Should pause the ISP and check the queues */
-		printk("QlogicPTI : request queue overflow\n");
-		if(qpti->send_marker) {
-			qregs->mbox4 = in_ptr;
-			qpti->req_in_ptr = in_ptr;
-		}
+	in_ptr = NEXT_REQ_PTR(in_ptr);
+	if(in_ptr == out_ptr) {
+		printk(KERN_EMERG "qlogicpti%d: request queue overflow\n", qpti->qpti_id);
 		return 1;
 	}
 	if(qpti->send_marker) {
 		marker_frob(cmd);
 		qpti->send_marker = 0;
-		in_ptr = NEXT_PTR(in_ptr);
+		if(NEXT_REQ_PTR(in_ptr) == out_ptr) {
+			qregs->mbox4 = in_ptr;
+			qpti->req_in_ptr = in_ptr;
+			printk(KERN_EMERG "qlogicpti%d: request queue overflow\n", qpti->qpti_id);
+			return 1;
+		}
+		cmd = (struct Command_Entry *) &qpti->req[in_ptr];
+		in_ptr = NEXT_REQ_PTR(in_ptr);
 	}
-	cmd_frob(cmd, Cmnd);
-	load_cmd(Cmnd, cmd, apti, qregs, in_ptr, out_ptr);
+	cmd_frob(cmd, Cmnd, qpti);
+	if((in_ptr = load_cmd(Cmnd, cmd, qpti, qregs, in_ptr, out_ptr)) == -1)
+		return 1;
 	update_can_queue(host, in_ptr, out_ptr);
 	return 0;
 }
@@ -496,7 +953,7 @@ static int qlogicpti_return_status(struct Status_Entry *sts)
 		host_status = DID_OK;
 		break;
 	      default:
-		printk("qlogicpti : unknown completion status 0x%04x\n",
+		printk(KERN_EMERG "qlogicpti : unknown completion status 0x%04x\n",
 		       sts->completion_status);
 		host_status = DID_ERROR;
 		break;
@@ -505,24 +962,24 @@ static int qlogicpti_return_status(struct Status_Entry *sts)
 	return (sts->scsi_status & STATUS_MASK) | (host_status << 16);
 }
 
-#define ASYNC_EVENT_INTERRUPT	0x01
-
-void qlogicpti_intr_handler(int irq, void *dev_id, struct pt_regs *regs)
+static void qlogicpti_intr_handler(int irq, void *dev_id, struct pt_regs *regs)
 {
 	static int running = 0;
 	Scsi_Cmnd *Cmnd;
 	struct Status_Entry *sts;
-	struct Scsi_Host *host;
 	struct qlogicpti *qpti;
 	u_int in_ptr, out_ptr;
-	u_short status;
+	int again;
 
 	/* It is ok to take irq's on one qpti while the other
 	 * is amidst the processing of a reset.
 	 */
 	running++;
+
+#if 0 /* XXX Investigate why resets cause this with one controller. */
 	if(running > qptis_running)
 		printk("qlogicpti_intr_handler: yieee, recursive interrupt!\n");
+#endif
 
 	/* Handle all ISP interrupts showing */
 repeat:
@@ -534,7 +991,7 @@ repeat:
 			again = 1;
 			in_ptr = qregs->mbox5;
 			qregs->hcctrl = HCCTRL_CRIRQ;
-			if(qregs->sbus_semaphore & ASYNC_EVENT_INTERRUPT) {
+			if(qregs->sbus_semaphore & SBUS_SEMAPHORE_LCK) {
 				switch(qregs->mbox0) {
 				case ASYNC_SCSI_BUS_RESET:
 				case EXECUTION_TIMEOUT_RESET:
@@ -544,7 +1001,6 @@ repeat:
 				case HOST_INTERFACE_ERROR:
 				case COMMAND_ERROR:
 				case COMMAND_PARAM_ERROR:
-					printk("hello wilber");
 					break;
 				}
 				qregs->sbus_semaphore = 0;
@@ -553,22 +1009,23 @@ repeat:
 			/* This looks like a network driver! */
 			out_ptr = qpti->res_out_ptr;
 			while(out_ptr != in_ptr) {
-				sts = (struct Status_Entry *) &qpti->res[out_ptr][0];
-				out_ptr = NEXT_PTR(out_ptr);
+				sts = (struct Status_Entry *) &qpti->res[out_ptr];
+				out_ptr = NEXT_RES_PTR(out_ptr);
 				Cmnd = (Scsi_Cmnd *) sts->handle; /* but_to_virt?!?! */
 				if(sts->completion_status == CS_RESET_OCCURRED ||
 				   sts->completion_status == CS_ABORTED ||
 				   (sts->status_flags & STF_BUS_RESET))
 					qpti->send_marker = 1;
+
 				if(sts->state_flags & SF_GOT_SENSE)
-					/* Grrr, inefficient... */
 					memcpy(Cmnd->sense_buffer, sts->req_sense_data,
 					       sizeof(Cmnd->sense_buffer));
+
 				if(sts->hdr.entry_type == ENTRY_STATUS)
 					Cmnd->result = qlogicpti_return_status(sts);
 				else
 					Cmnd->result = DID_ERROR << 16;
-				qregs->mbox5 = out_ptr;
+
 				if(Cmnd->use_sg)
 					mmu_release_scsi_sgl((struct mmu_sglist *)
 							     Cmnd->buffer,
@@ -578,7 +1035,10 @@ repeat:
 					mmu_release_scsi_one((char *)
 							     Cmnd->SCp.ptr,
 							     Cmnd->request_bufflen,
-							     qptr->qdev->my_bus);
+							     qpti->qdev->my_bus);
+
+				qpti->cmd_count[Cmnd->target]--;
+				qregs->mbox5 = out_ptr;
 				Cmnd->scsi_done(Cmnd);
 			}
 			qpti->res_out_ptr = out_ptr;
@@ -596,15 +1056,16 @@ int qlogicpti_abort(Scsi_Cmnd *Cmnd)
 	struct qlogicpti *qpti = (struct qlogicpti *) host->hostdata;
 	int return_status = SCSI_ABORT_SUCCESS;
 
+	printk(KERN_EMERG "qlogicpti : Aborting cmd for tgt[%d] lun[%d]\n",
+	       (int)Cmnd->target, (int)Cmnd->lun);
 	qlogicpti_disable_irqs(qpti->qregs);
 	param[0] = MBOX_ABORT;
 	param[1] = (((u_short) Cmnd->target) << 8) | Cmnd->lun;
 	param[2] = ((unsigned int)Cmnd) >> 16;
-	param[3] = ((unsigned int)cmdaddr) & 0xffff;
-	qlogicpti_mbox_command(qpti, param);
-	if(param[0] != MBOX_COMMAND_COMPLETE) {
-		/* XXX Aieee, reset the bus and the chip when this happens pinhead! */
-		printk("qlogicpti : scsi abort failure: %x\n", param[0]);
+	param[3] = ((unsigned int)Cmnd) & 0xffff;
+	if(qlogicpti_mbox_command(qpti, param, 0) ||
+	   (param[0] != MBOX_COMMAND_COMPLETE)) {
+		printk(KERN_EMERG "qlogicpti : scsi abort failure: %x\n", param[0]);
 		return_status = SCSI_ABORT_ERROR;
 	}
 	qlogicpti_enable_irqs(qpti->qregs);
@@ -618,133 +1079,17 @@ int qlogicpti_reset(Scsi_Cmnd *Cmnd, unsigned int reset_flags)
 	struct qlogicpti *qpti = (struct qlogicpti *) host->hostdata;
 	int return_status = SCSI_RESET_SUCCESS;
 
-	/* XXX Check that Cmnd is not NULL, if it is NULL then reset entire bus! */
-
-	/* XXX NO no no silly rabbit, abort specified target/lun/cmd not the bus! */
+	printk(KERN_EMERG "qlogicpti : Resetting SCSI bus!\n");
+	qlogicpti_disable_irqs(qpti->qregs);
 	param[0] = MBOX_BUS_RESET;
 	param[1] = qpti->host_param.bus_reset_delay;
-	qlogicpti_disable_irqs(qpti->qregs);
-	qlogicpti_mbox_command(qpti, param);
-	if(param[0] != MBOX_COMMAND_COMPLETE) {
-		/* XXX Aieee, reset the chip when this happens pinhead! */
-		printk("qlogicisp : scsi bus reset failure: %x\n", param[0]);
+	if(qlogicpti_mbox_command(qpti, param, 0) ||
+	   (param[0] != MBOX_COMMAND_COMPLETE)) {
+		printk(KERN_EMERG "qlogicisp : scsi bus reset failure: %x\n", param[0]);
 		return_status = SCSI_RESET_ERROR;
 	}
 	qlogicpti_enable_irqs(qpti->qregs);
 	return return_status;
-}
-
-static int qlogicpti_reset_hardware(struct Scsi_Host *host)
-{
-	struct qlogicpti *qpti = (struct qlogicpti *) host->hostdata;
-	struct qlogicpti_regs *qregs = qpti->qregs;
-	u_short param[6];
-	int loop_count, i;
-
-	qregs->sbus_ctrl = SBUS_CTRL_RESET;
-	qregs->hcctrl = HCCTRL_RESET;
-	qregs->hcctrl = HCCTRL_REL;
-	/* XXX BIOS disable here?!?!? */
-
-	loop_count = DEFAULT_LOOP_COUNT;
-	while(--loop_count && (qregs->hcctrl == HCCTRL_RRIP)) /* XXX RISC_BUSY?!?! */
-		barrier();
-	if(!loop_count)
-		printk("qlogicpti: reset_hardware loop timeout\n");
-	qregs->sbus_cfg1 = 0; /* XXX check this out */
-
-	/* Reload the firmware.  XXX use dvma for this instead */
-	for(i = 0; i < risc_code_length01; i++) {
-		param[0] = MBOX_WRITE_RAM_WORD;
-		param[1] = risc_code_addr01 + i;
-		param[2] = risc_code01[i];
-		qlogicpti_mbox_command(qpti, param);
-		if(param[0] != MBOX_COMMAND_COMPLETE) {
-			printk("qlogicpti: firmware load failure\n");
-			return 1;
-		}
-	}
-
-	param[0] = MBOX_VERIFY_CHECKSUM;
-	param[1] = risc_code_addr01;
-	qlogicpti_mbox_command(qpti, param);
-	if(param[0] != MBOX_COMMAND_COMPLETE) {
-		printk("qlogicpti: ram checksum failure\n");
-		return 1;
-	}
-
-	param[0] = MBOX_EXEC_FIRMWARE;
-	param[1] = risc_code_addr01;
-	qlogicpti_mbox_command(qpti, param);
-	param[0] = MBOX_ABOUT_FIRMWARE;
-	qlogicpti_mbox_command(qpti, param);
-	if(param[0] != MBOX_COMMAND_COMPLETE) {
-		printk("qlogicpti : about firmware failure\n");
-		return 1;
-	}
-	return 0;
-}
-
-static int qlogicpti_init(struct Scsi_Host *sh)
-{
-	struct qlogicpti *qpti = (struct qlogicpti *) sh->hostdata;
-	u_short vendor_id, device_id, command;
-
-	/* XXX what do we do here?!?! */
-	return 0;
-}
-
-static int qlogicpti_mbox_command(struct qlogicpti *qpti, u_short param[])
-{
-	struct qlogicpti_regs *qregs = qpti->qregs;
-	int loop_count;
-
-	if(mbox_param[param[0]] = 0)
-		return 1;
-
-	loop_count = DEFAULT_LOOP_COUNT;
-	while(--loop_count && (qregs->hcctrl & HCCTRL_HIRQ)) /* XXX 0x0080 the same? */
-		barrier();
-	if(!loop_count)
-		printk("qlogicpti: mbox_command loop timeout #1\n");
-
-	switch(mbox_param[param[0]] >> 4) {
-	case 6: qregs->mbox5 = param[5];
-	case 5: qregs->mbox4 = param[4];
-	case 4: qregs->mbox3 = param[3];
-	case 3: qregs->mbox2 = param[2];
-	case 2: qregs->mbox1 = param[1];
-	case 1: qregs->mbox0 = param[0];
-	}
-
-	qregs->sbus_semaphore = 0;
-	qregs->hcctrl = HCCTRL_CRIRQ;
-	qregs->hcctrl = HCCTRL_SHIRQ;
-
-	loop_count = DEFAULT_LOOP_COUNT;
-	while(--loop_count && !(qregs->sbus_stat & SBUS_STAT_RINT))
-		barrier();
-	if(!loop_count)
-		printk("qlogicpti: mbox_command loop timeout #2\n");
-
-	loop_count = DEFAULT_LOOP_COUNT;
-	while(--loop_count && (qregs->mbox0 == 0x04))
-		barrier();
-	if(!loop_count)
-		printk("qlogicpti: mbox_command loop timeout #3\n");
-
-	switch(mbox_param[param[0]] & 0xf) {
-	case 6: param[5] = qregs->mbox5;
-	case 5: param[4] = qregs->mbox4;
-	case 4: param[3] = qregs->mbox3;
-	case 3: param[2] = qregs->mbox2;
-	case 2: param[1] = qregs->mbox1;
-	case 1: param[0] = qregs->mbox0;
-	}
-
-	qregs->sbus_semaphore = 0;
-	qregs->hcctrl = HCCTRL_CRIRQ;
-	return 0;
 }
 
 #ifdef MODULE

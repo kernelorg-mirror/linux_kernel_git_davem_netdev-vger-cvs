@@ -166,7 +166,8 @@ static int qe_init(struct sunqe *qep, int from_irq)
 	struct sunqec *qecp = qep->parent;
 	struct qe_creg *cregs = qep->qcregs;
 	struct qe_mregs *mregs = qep->mregs;
-	struct qe_globregs *gregs = qecp->gregs;
+	struct qe_globreg *gregs = qecp->gregs;
+	unsigned char *e = &qep->dev->dev_addr[0];
 	volatile unsigned char garbage;
 
 	/* Shut it up. */
@@ -201,7 +202,7 @@ static int qe_init(struct sunqe *qep, int from_irq)
 	mregs->imask = (MREGS_IMASK_COLL | MREGS_IMASK_RXIRQ);
 
 	mregs->bconfig = (MREGS_BCONFIG_BSWAP | MREGS_BCONFIG_64TS);
-	mregs->fconfig = (MREGS_FCONFIG_TX16 | MREGS_FCONFIG_RX32 |
+	mregs->fconfig = (MREGS_FCONFIG_TXF16 | MREGS_FCONFIG_RXF32 |
 			  MREGS_FCONFIG_RFWU | MREGS_FCONFIG_TFWU);
 
 	/* Only usable interface on QuadEther it twisted pair. */
@@ -209,12 +210,12 @@ static int qe_init(struct sunqe *qep, int from_irq)
 
 	/* Tell MACE we are changing the ether address. */
 	mregs->iaconfig = (MREGS_IACONFIG_ACHNGE | MREGS_IACONFIG_PARESET);
-	mregs->ethaddr = foo;
-	mregs->ethaddr = foo;
-	mregs->ethaddr = foo;
-	mregs->ethaddr = foo;
-	mregs->ethaddr = foo;
-	mregs->ethaddr = foo;
+	mregs->ethaddr = *e++;
+	mregs->ethaddr = *e++;
+	mregs->ethaddr = *e++;
+	mregs->ethaddr = *e++;
+	mregs->ethaddr = *e++;
+	mregs->ethaddr = *e++;
 
 	/* We are done with setting the address. */
 	mregs->iaconfig = 0;
@@ -234,7 +235,8 @@ static int qe_init(struct sunqe *qep, int from_irq)
  */
 static int qe_is_bolixed(struct sunqe *qep, unsigned int qe_status)
 {
-	int mace_hwbug_wkaround = 0;
+	struct device *dev = qep->dev;
+	int mace_hwbug_workaround = 0;
 
 	if(qe_status & CREG_STAT_EDEFER) {
 		printk("%s: Excessive transmit defers.\n", dev->name);
@@ -384,6 +386,7 @@ static int qe_is_bolixed(struct sunqe *qep, unsigned int qe_status)
 
 	if(mace_hwbug_workaround)
 		qe_init(qep, 1);
+	return mace_hwbug_workaround;
 }
 
 /* Per-QE transmit complete interrupt service routine. */
@@ -449,8 +452,8 @@ static inline void qe_rx(struct sunqe *qep)
 			}
 
 			qep->rx_skbs[elem] = new_skb;
-			new_skb->dev = dev;
-			skb_pub(new_skb, ETH_FRAME_LEN);
+			new_skb->dev = qep->dev;
+			skb_put(new_skb, ETH_FRAME_LEN);
 			rxbase[elem].rx_addr = (unsigned int) new_skb->data;
 			rxbase[elem].rx_flags =
 				(RXD_OWN | (RX_BUF_ALLOC_SIZE & RXD_LENGTH));
@@ -465,7 +468,7 @@ static inline void qe_rx(struct sunqe *qep)
 				goto drop_it;
 			}
 
-			copy_skb->dev = dev;
+			copy_skb->dev = qep->dev;
 			skb_reserve(copy_skb, 2);
 			skb_put(copy_skb, len);
 			eth_copy_and_sum(copy_skb, (unsigned char *)skb->data, len, 0);
@@ -479,7 +482,7 @@ static inline void qe_rx(struct sunqe *qep)
 		}
 
 		/* No checksums are done by this card ;-( */
-		skb->protocol = eth_type_trans(skb, dev);
+		skb->protocol = eth_type_trans(skb, qep->dev);
 		netif_rx(skb);
 		qep->enet_stats.rx_packets++;
 	next:
@@ -540,7 +543,7 @@ static int qe_open(struct device *dev)
 
 static int qe_close(struct device *dev)
 {
-	struct sunqe *qep = (struct qunqe *) dev->priv;
+	struct sunqe *qep = (struct sunqe *) dev->priv;
 
 	qe_stop(qep);
 	qe_clean_rings(qep);
@@ -571,7 +574,7 @@ static int qe_start_xmit(struct sk_buff *skb, struct device *dev)
 		return 1;
 
 	len = skb->len;
-	entry = hp->tx_new;
+	entry = qep->tx_new;
 
 	qep->tx_skbs[entry] = skb;
 	qep->qe_block->qe_txd[entry].tx_addr = (unsigned long) skb->data;
@@ -601,7 +604,7 @@ static struct enet_statistics *qe_get_stats(struct device *dev)
 
 static void qe_set_multicast(struct device *dev)
 {
-	struct sunqe *qe = (struct sunqe *) dev->priv;
+	struct sunqe *qep = (struct sunqe *) dev->priv;
 	struct dev_mc_list *dmi = dev->mc_list;
 	char *addrs;
 	int i, j, bit, byte;
@@ -717,7 +720,7 @@ static int qec_ether_init(struct device *dev, struct linux_sbus_device *sdev)
 				       qesdevs[i]->num_registers);
 
 	/* Now map in the registers, QEC globals first. */
-	qecp->gregs = sparc_alloc_io(sdev->regs_addrs[0].phys_addr, 0,
+	qecp->gregs = sparc_alloc_io(sdev->reg_addrs[0].phys_addr, 0,
 				     sizeof(struct qe_globreg),
 				     "QEC Global Registers",
 				     sdev->reg_addrs[0].which_io, 0);
@@ -737,13 +740,13 @@ static int qec_ether_init(struct device *dev, struct linux_sbus_device *sdev)
 		return ENODEV;
 
 	/* Set the local memsize register. */
-	qecp->gregs->msize = sdev->reg_addrs[1].size;
+	qecp->gregs->msize = sdev->reg_addrs[1].reg_size;
 
 	/* Divide up the local QEC memory amongst the 4 QE receivers and
 	 * transmitters.  Basically it is (total / 2 / num_channels).
 	 */
 	qecp->gregs->rsize = qecp->gregs->tsize =
-		(sdev->reg_addrs[1].size >> 1) >> 2;
+		(sdev->reg_addrs[1].reg_size >> 1) >> 2;
 
 	for(i = 0; i < 4; i++) {
 		qeps[i]->qcregs = sparc_alloc_io(qesdevs[i]->reg_addrs[0].phys_addr, 0,
@@ -787,7 +790,7 @@ static int qec_ether_init(struct device *dev, struct linux_sbus_device *sdev)
 	 * interrupt for all QE channels we register the IRQ handler
 	 * for it now.
 	 */
-	if(request_irq(sdevs->irqs[0].pri, &qec_interrupt,
+	if(request_irq(sdev->irqs[0].pri, &qec_interrupt,
 		       0, "QuadEther", (void *) qecp)) {
 		printk("QuadEther: Can't register QEC master irq handler.\n");
 		return -EAGAIN;
@@ -799,8 +802,8 @@ qec_free_devs:
 	for(i = 0; i < 4; i++) {
 		if(qe_devs[i]) {
 			if(qe_devs[i]->priv)
-				free(qe_devs[i]->priv);
-			free(qe_devs[i]);
+				kfree(qe_devs[i]->priv);
+			kfree(qe_devs[i]);
 		}
 	}
 	return retval;
@@ -827,11 +830,11 @@ int qec_probe(struct device *dev)
 			if(!strcmp(sdev->prom_name, "qec") && sdev->child &&
 			   !strcmp(sdev->child->prom_name, "qe") &&
 			   sdev->child->next &&
-			   !strcmp(sdev->child->next, "qe") &&
+			   !strcmp(sdev->child->next->prom_name, "qe") &&
 			   sdev->child->next->next &&
-			   !strcmp(sdev->child->next->next, "qe") &&
+			   !strcmp(sdev->child->next->next->prom_name, "qe") &&
 			   sdev->child->next->next->next &&
-			   !strcmp(sdev->child->next->next->next, "qe")) {
+			   !strcmp(sdev->child->next->next->next->prom_name, "qe")) {
 				if(sparc_cpu_model == sun4c) {
 					printk("%s: QuadEthernet not supported on "
 					       "sun4c yet.", dev->name);

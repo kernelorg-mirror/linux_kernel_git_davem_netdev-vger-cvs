@@ -165,13 +165,17 @@
 #include "esp.h"
 #endif
 
+#ifdef CONFIG_SCSI_QLOGICPTI
+#include "qlogicpti.h"
+#endif
+
 #ifdef CONFIG_SCSI_DEBUG
 #include "scsi_debug.h"
 #endif
 
 
 /*
-static const char RCSid[] = "$Header: /vger/u4/cvs/linux/drivers/scsi/hosts.c,v 1.17 1996/10/30 05:52:56 davem Exp $";
+static const char RCSid[] = "$Header: /vger/u4/cvs/linux/drivers/scsi/hosts.c,v 1.18 1996/11/05 23:21:58 davem Exp $";
 */
 
 /*
@@ -302,6 +306,9 @@ static Scsi_Host_Template builtin_scsi_hosts[] =
 #endif
 #ifdef CONFIG_SCSI_SUNESP
     SCSI_SPARC_ESP,
+#endif
+#ifdef CONFIG_SCSI_QLOGICPTI
+    QLOGICPTI,
 #endif
 #ifdef CONFIG_SCSI_DEBUG
     SCSI_DEBUG,

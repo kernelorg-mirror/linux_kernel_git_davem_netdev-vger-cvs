@@ -1,4 +1,4 @@
-# $Id: config.in,v 1.24 1996-11-19 11:24:26 davem Exp $
+# $Id: config.in,v 1.25 1996-11-22 23:37:35 davem Exp $
 # For a description of the syntax of this configuration file,
 # see the Configure script.
 #
@@ -103,6 +103,7 @@ if [ "$CONFIG_SCSI" != "n" ]; then
 	comment 'SCSI low-level drivers'
 
 	bool 'Sparc ESP Scsi Driver' CONFIG_SCSI_SUNESP $CONFIG_SCSI
+	tristate 'PTI Qlogic,ISP Driver' CONFIG_SCSI_QLOGICPTI $CONFIG_SCSI
 	endmenu
 fi
 endmenu
@@ -126,6 +127,7 @@ if [ "$CONFIG_NET" = "y" ]; then
 		fi
 		bool 'Sun LANCE support' CONFIG_SUNLANCE
 		bool 'Sun Happy Meal 10/100baseT support' CONFIG_HAPPYMEAL
+		bool 'Sun QuadEthernet support' CONFIG_SUNQE
 #		bool 'FDDI driver support' CONFIG_FDDI
 #		if [ "$CONFIG_FDDI" = "y" ]; then
 #		fi

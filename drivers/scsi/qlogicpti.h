@@ -135,6 +135,9 @@ struct qlogicpti_regs {
 	volatile unsigned short  tmreg;           /* Test Mode reg                  */
 };
 
+#define MAX_TARGETS	16
+#define MAX_LUNS	8
+
 /* With the qlogic interface, every queue slot can hold a SCSI
  * command with up to 4 scatter/gather entries.  If we need more
  * than 4 entries, continuation entries can be used that hold
@@ -146,11 +149,8 @@ struct qlogicpti_regs {
  * requests are queued serially and the scatter/gather limit is
  * determined for each queue request anew.
  */
-#define QLOGICISP_REQ_QUEUE_LEN	63	/* must be power of two - 1 */
+#define QLOGICISP_REQ_QUEUE_LEN	255	/* must be power of two - 1 */
 #define QLOGICISP_MAX_SG(ql)	(4 + ((ql) > 0) ? 7*((ql) - 1) : 0)
-
-#define NEXT_PTR(wheee)   (((wheee) + 1) & QLOGICISP_REQ_QUEUE_LEN)
-#define PREV_PTR(wheee)   (((wheee) - 1) & QLOGICISP_REQ_QUEUE_LEN)
 
 #ifndef NULL
 #define NULL (0)
@@ -245,8 +245,13 @@ struct Command_Entry {
 struct Ext_Command_Entry {
 	struct Entry_header	hdr;
 	u_int			handle;
+#ifdef __BIG_ENDIAN
+	u_char			target_id;
+	u_char			target_lun;
+#else /* __LITTLE_ENDIAN */
 	u_char			target_lun;
 	u_char			target_id;
+#endif
 	u_short			cdb_length;
 	u_short			control_flags;
 	u_short			rsvd;
@@ -264,10 +269,20 @@ struct Continuation_Entry {
 struct Marker_Entry {
 	struct Entry_header	hdr;
 	u_int			reserved;
+#ifdef __BIG_ENDIAN
+	u_char			target_id;
+	u_char			target_lun;
+#else /* __LITTLE_ENDIAN */
 	u_char			target_lun;
 	u_char			target_id;
+#endif
+#ifdef __BIG_ENDIAN
+	u_char			rsvd;
+	u_char			modifier;
+#else /* __LITTLE_ENDIAN */
 	u_char			modifier;
 	u_char			rsvd;
+#endif
 	u_char			rsvds[52];
 };
 
@@ -336,7 +351,6 @@ struct Status_Entry {
 #define MBOX_NO_OP			0x0000
 #define MBOX_LOAD_RAM			0x0001
 #define MBOX_EXEC_FIRMWARE		0x0002
-#define MBOX_ENABLE_SBUS_BURST		0x0002 /* XXX Overloaded mbox commands?!?! */
 #define MBOX_DUMP_RAM			0x0003
 #define MBOX_WRITE_RAM_WORD		0x0004
 #define MBOX_READ_RAM_WORD		0x0005
@@ -358,7 +372,6 @@ struct Status_Entry {
 #define MBOX_SINGLE_STEP_QUEUE		0x001b
 #define MBOX_ABORT_QUEUE		0x001c
 #define MBOX_GET_DEV_QUEUE_STATUS	0x001d
-#define MBOX_GET_ISP_STATUS             0x001e
 #define MBOX_GET_FIRMWARE_STATUS	0x001f
 #define MBOX_GET_INIT_SCSI_ID		0x0020
 #define MBOX_GET_SELECT_TIMEOUT		0x0021
@@ -370,8 +383,6 @@ struct Status_Entry {
 #define MBOX_GET_SBUS_PARAMS		0x0027
 #define MBOX_GET_TARGET_PARAMS		0x0028
 #define MBOX_GET_DEV_QUEUE_PARAMS	0x0029
-#define MBOX_GET_QFULL_RETRIES          0x002a
-#define MBOX_GET_QFULL_INTERVAL         0x002b
 #define MBOX_SET_INIT_SCSI_ID		0x0030
 #define MBOX_SET_SELECT_TIMEOUT		0x0031
 #define MBOX_SET_RETRY_COUNT		0x0032
@@ -382,12 +393,8 @@ struct Status_Entry {
 #define MBOX_SET_SBUS_CONTROL_PARAMS	0x0037
 #define MBOX_SET_TARGET_PARAMS		0x0038
 #define MBOX_SET_DEV_QUEUE_PARAMS	0x0039
-#define MBOX_SET_QFULL_RETRIES          0x003a
-#define MBOX_SET_QFULL_INTERVAL         0x003b
 
 struct host_param {
-	u_short		fifo_threshold;
-	u_short		host_adapter_enable;
 	u_short		initiator_scsi_id;
 	u_short		bus_reset_delay;
 	u_short		retry_count;
@@ -430,20 +437,37 @@ struct dev_param {
  * The result queue can be quite a bit smaller since continuation entries
  * do not show up there:
  */
-#define RES_QUEUE_LEN		((QLOGICISP_REQ_QUEUE_LEN + 1) / 8 - 1)
+#define RES_QUEUE_LEN		255	/* Must be power of two - 1 */
 #define QUEUE_ENTRY_LEN		64
+
+#define NEXT_REQ_PTR(wheee)   (((wheee) + 1) & QLOGICISP_REQ_QUEUE_LEN)
+#define NEXT_RES_PTR(wheee)   (((wheee) + 1) & RES_QUEUE_LEN)
+#define PREV_REQ_PTR(wheee)   (((wheee) - 1) & QLOGICISP_REQ_QUEUE_LEN)
+#define PREV_RES_PTR(wheee)   (((wheee) - 1) & RES_QUEUE_LEN)
+
+struct pti_queue_entry {
+	char __opaque[QUEUE_ENTRY_LEN];
+};
 
 /* Software state for the driver. */
 struct qlogicpti {
-	struct qlogicptr_regs    *qregs;
-	volatile unsigned char   *sreg;
-	struct qlogicpti         *next;
+	/* These are the hot elements in the cache, so they come first. */
+	struct qlogicpti         *next;                 /* Next active adapter        */
+	struct qlogicpti_regs    *qregs;                /* Adapter registers          */
+	u_int	                  req_in_ptr;		/* index of next request slot */
+	u_int	                  res_out_ptr;		/* index of next result slot  */
+	struct pti_queue_entry   *res;                  /* Pointer to RESPONSE dvma   */
+	struct pti_queue_entry   *req;                  /* Pointer to REQUEST dvma    */
+	int                       cmd_count[MAX_TARGETS];
+	unsigned long             tag_ages[MAX_TARGETS];
+	long	                  send_marker;		/* must we send a marker?     */
+
+	/* The rest of the elements are unimportant for performance. */
 	u_char	                  fware_majrev, fware_minrev;
-	u_char	                  device_fn;
 	struct Scsi_Host         *qhost;
 	struct linux_sbus_device *qdev;
 	int                       qpti_id;
-	int                       scsi_id; /* initiator scsi-ID */
+	int                       scsi_id;
 	int                       prom_node;
 	char                      prom_name[64];
 	int                       irq;
@@ -452,15 +476,19 @@ struct qlogicpti {
 	struct	host_param        host_param;
 	struct	dev_param         dev_param[MAX_TARGETS];
 	
-	/* result and request queues */
-	u_int	                  req_in_ptr;		/* index of next request slot */
-	u_int	                  res_out_ptr;		/* index of next result slot  */
+	volatile unsigned char   *sreg;
+#define SREG_TPOWER               0x80   /* State of termpwr           */
+#define SREG_FUSE                 0x40   /* State of on board fuse     */
+#define SREG_PDISAB               0x20   /* Disable state for power on */
+#define SREG_DSENSE               0x10   /* Sense for differential     */
+#define SREG_IMASK                0x0c   /* Interrupt level            */
+#define SREG_SPMASK               0x03   /* Mask for switch pack       */
+	unsigned char             swsreg;
 
-	/* this is here so the queues are nicely aligned */
-	long	                  send_marker;		/* must we send a marker?     */
-
+#if 0
 	char	res[RES_QUEUE_LEN+1][QUEUE_ENTRY_LEN];
 	char	req[QLOGICISP_REQ_QUEUE_LEN+1][QUEUE_ENTRY_LEN];
+#endif
 };
 
 /* How to twiddle them bits... */
@@ -639,8 +667,6 @@ struct qlogicpti {
 #define CPU_PCTRL_CD            0x0002      /* CD bus signal                    */
 #define CPU_PCTRL_IO            0x0001      /* IO bus signal                    */
 
-/* XXX Add bus phase bit combinations here... pinhead... XXX */
-
 /* SCSI processor differential pins register */
 #define CPU_PDIFF_SENSE         0x0200      /* Differential sense               */
 #define CPU_PDIFF_MODE          0x0100      /* Differential mode                */
@@ -658,6 +684,7 @@ struct qlogicpti {
 #define RISC_PSR_AMSB           0x0400      /* Arithmetic big endian            */
 #define RISC_PSR_ACARRY         0x0200      /* Arithmetic carry                 */
 #define RISC_PSR_AZERO          0x0100      /* Arithmetic zero                  */
+#define RISC_PSR_ULTRA          0x0020      /* Ultra mode                       */
 #define RISC_PSR_DIRQ           0x0010      /* DVMA interrupt                   */
 #define RISC_PSR_SIRQ           0x0008      /* SCSI processor interrupt         */
 #define RISC_PSR_HIRQ           0x0004      /* Host interrupt                   */
@@ -667,6 +694,8 @@ struct qlogicpti {
 /* RISC processor memory timing register */
 #define RISC_MTREG_P1DFLT       0x1200      /* Default read/write timing, pg1   */
 #define RISC_MTREG_P0DFLT       0x0012      /* Default read/write timing, pg0   */
+#define RISC_MTREG_P1ULTRA      0x2300      /* Ultra-mode rw timing, pg1        */
+#define RISC_MTREG_P0ULTRA      0x0023      /* Ultra-mode rw timing, pg0        */
 
 /* Host command/ctrl register */
 #define HCCTRL_NOP              0x0000      /* CMD: No operation                */
@@ -702,12 +731,16 @@ struct qlogicpti {
 	/* slave_attach */	NULL,					   \
 	/* bios_param */	NULL,			   		   \
 	/* can_queue */		QLOGICISP_REQ_QUEUE_LEN,		   \
-	/* this_id */		-1,					   \
+	/* this_id */		7,					   \
 	/* sg_tablesize */	QLOGICISP_MAX_SG(QLOGICISP_REQ_QUEUE_LEN), \
 	/* cmd_per_lun */	1,					   \
 	/* present */		0,					   \
 	/* unchecked_isa_dma */	0,					   \
 	/* use_clustering */	DISABLE_CLUSTERING			   \
 }
+
+/* For our interrupt engine. */
+#define for_each_qlogicpti(qp) \
+        for((qp) = qptichain; (qp); (qp) = (qp)->next)
 
 #endif /* !(_QLOGICPTI_H) */

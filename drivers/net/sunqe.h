@@ -90,6 +90,15 @@ struct qe_creg {
 #define CREG_STAT_RXPERR      0x00000002  /* Receive Parity Error      */
 #define CREG_STAT_RXSERR      0x00000001  /* Receive SBUS Error ACK    */
 
+#define CREG_STAT_ERRORS      (CREG_STAT_EDEFER|CREG_STAT_CLOSS|CREG_STAT_ERETRIES|     \
+			       CREG_STAT_LCOLL|CREG_STAT_FUFLOW|CREG_STAT_JERROR|       \
+			       CREG_STAT_BERROR|CREG_STAT_CCOFLOW|CREG_STAT_TXDERROR|   \
+			       CREG_STAT_TXLERR|CREG_STAT_TXPERR|CREG_STAT_TXSERR|      \
+			       CREG_STAT_RCCOFLOW|CREG_STAT_RUOFLOW|CREG_STAT_MCOFLOW| \
+			       CREG_STAT_RXFOFLOW|CREG_STAT_RLCOLL|CREG_STAT_FCOFLOW|   \
+			       CREG_STAT_CECOFLOW|CREG_STAT_RXDROP|CREG_STAT_RXSMALL|   \
+			       CREG_STAT_RXLERR|CREG_STAT_RXPERR|CREG_STAT_RXSERR)
+
 #define CREG_QMASK_COFLOW     0x00100000  /* CollCntr overflow         */
 #define CREG_QMASK_TXDERROR   0x00080000  /* TXD error                 */
 #define CREG_QMASK_TXLERR     0x00040000  /* TX late error             */
@@ -258,8 +267,8 @@ struct qe_mregs {
 #define MREGS_UTEST_NOLOOP          0x00 /* No loopback                    */
 
 struct qe_rxd {
-	unsigned int flags;
-	unsigned int addr;
+	unsigned int rx_flags;
+	unsigned int rx_addr;
 };
 
 #define RXD_OWN      0x80000000 /* Ownership.      */
@@ -267,8 +276,8 @@ struct qe_rxd {
 #define RXD_LENGTH   0x00001fff /* Packet Length.  */
 
 struct qe_txd {
-	unsigned int flags;
-	unsigned int addr;
+	unsigned int tx_flags;
+	unsigned int tx_addr;
 };
 
 #define TXD_OWN      0x80000000 /* Ownership.      */
@@ -288,13 +297,14 @@ struct qe_txd {
 #define PREV_RX(num)       (((num) - 1) & (RX_RING_SIZE - 1))
 #define PREV_TX(num)       (((num) - 1) & (TX_RING_SIZE - 1))
 
-#define TX_BUFFS_AVAIL(hp)                                    \
-        (((hp)->tx_old <= (hp)->tx_new) ?                     \
-	  (hp)->tx_old + (TX_RING_SIZE - 1) - (hp)->tx_new :  \
-			    (hp)->tx_old - (hp)->tx_new - 1)
+#define TX_BUFFS_AVAIL(qp)                                    \
+        (((qp)->tx_old <= (qp)->tx_new) ?                     \
+	  (qp)->tx_old + (TX_RING_SIZE - 1) - (qp)->tx_new :  \
+			    (qp)->tx_old - (qp)->tx_new - 1)
 
 
 #define RX_COPY_THRESHOLD  128
+#define RX_BUF_ALLOC_SIZE  (ETH_FRAME_LEN + (64 * 3))
 
 struct qe_init_block {
 	struct qe_rxd qe_rxd[RX_RING_MAXSIZE];
@@ -328,5 +338,23 @@ struct sunqe {
 	struct device             *dev;          /* QE's netdevice struct              */
 	int                        channel;      /* Who am I?                          */
 };
+
+/* We use this to acquire receive skb's that we can DMA directly into. */
+#define ALIGNED_RX_SKB_ADDR(addr) \
+        ((((unsigned long)(addr) + (64 - 1)) & ~(64 - 1)) - (unsigned long)(addr))
+
+static inline struct sk_buff *qe_alloc_skb(unsigned int length, int gfp_flags)
+{
+	struct sk_buff *skb;
+
+	skb = alloc_skb(length + 64, gfp_flags);
+	if(skb) {
+		int offset = ALIGNED_RX_SKB_ADDR(skb->data);
+
+		if(offset)
+			skb_reserve(skb, offset);
+	}
+	return skb;
+}
 
 #endif /* !(_SUNQE_H) */
