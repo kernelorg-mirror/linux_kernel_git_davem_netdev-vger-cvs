@@ -1244,13 +1244,25 @@ hash_page:
 	rlwimi	r5,r3,12,20,29		/* insert top 10 bits of address */
 	lwz	r5,0(r5)		/* get pmd entry */
 	rlwinm.	r5,r5,0,0,19		/* extract address of pte page */
+#ifdef __SMP__
 	beq-	hash_page_out		/* return if no mapping */
+#else
+	/* XXX it seems like the 601 will give a machine fault on the
+	   rfi if its alignment is wrong (bottom 4 bits of address are
+	   8 or 0xc) and we have had a not-taken conditional branch
+	   to the address following the rfi. */
+	beqlr-
+#endif
 	tophys(r2,r5,r2)
 	rlwimi	r2,r3,22,20,29		/* insert next 10 bits of address */
 	lwz	r6,0(r2)		/* get linux-style pte */
 	ori	r4,r4,1			/* set _PAGE_PRESENT bit in access */
 	andc.	r0,r4,r6		/* check access & ~permission */
+#ifdef __SMP__
 	bne-	hash_page_out		/* return if access not permitted */
+#else
+	bnelr-
+#endif
 
 	ori	r6,r6,0x100		/* set _PAGE_ACCESSED in pte */
 	rlwinm	r5,r4,5,24,24		/* _PAGE_RW access -> _PAGE_DIRTY */
@@ -1360,7 +1372,7 @@ found_empty:
 	stw	r5,0(r3)
 found_slot:
 	stw	r6,4(r3)
-	SYNC
+	sync
 
 #else /* __SMP__ */
 /*
@@ -1374,8 +1386,8 @@ found_slot:
  * In each case it doesn't really matter if the other CPUs have the old
  * PTE in their TLB.  So we don't need to bother with another tlbie here,
  * which is convenient as we've overwritten the register that had the
- * address. :-)  The tlbie is mainly to make sure that this CPU comes and
- * gets the new PTE from the hash table.
+ * address. :-)  The tlbie above is mainly to make sure that this CPU comes
+ * and gets the new PTE from the hash table.
  *
  * We do however have to make sure that the PTE is never in an invalid
  * state with the V bit set.
@@ -1433,28 +1445,22 @@ found_slot:
 	REST_GPR(20, r21)
 	REST_2GPRS(22, r21)
 	lwz	r21,GPR21(r21)
-	SYNC
-/*
- * On the 601 processor, it seems that the bottom 4 bits of the address
- * of this rfi instruction need to be 0 or 4, not 8 or 0xc, otherwise
- * we get a machine check.  (Don't ask me why :-)  - paulus.
- */
 	rfi
 	
-hash_page_out:
 #ifdef __SMP__
+hash_page_out:
 	lis	r2,hash_table_lock@ha
 	tophys(r2,r2,r6)
 	li	r0,0
 	stw	r0,hash_table_lock@l(r2)
 	eieio
-#endif		
 	blr
-	
+
 	.globl	hash_table_lock
 hash_table_lock:
 	.long	0
-	
+#endif
+
 next_slot:
 	.long	0
 
