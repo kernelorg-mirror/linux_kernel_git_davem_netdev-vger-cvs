@@ -64,6 +64,8 @@ static inline void sun4c_flush_context(void)
 			__asm__ __volatile__("sta %%g0, [%0] %1\n\t" : :
 					     "r" (vaddr), "i" (ASI_HWFLUSHCONTEXT));
 	} else {
+		/* AJT: possibly read the tags and avoid flushing the ones that 
+		   are above 0xf0000000 so the kernel isn't flushed all the time */
 		int incr = sun4c_vacinfo.linesize;
 		for(vaddr=0; vaddr < sun4c_vacinfo.num_bytes; vaddr+=incr)
 			__asm__ __volatile__("sta %%g0, [%0] %1\n\t" : :
@@ -157,7 +159,7 @@ static inline void sun4c_init_clean_mmu(unsigned long kernel_end)
 		for(vaddr = LINUX_OPPROM_ENDVM; vaddr; vaddr += SUN4C_REAL_PGDIR_SIZE)
 			sun4c_put_segmap(vaddr, invalid_segment);
 	}
-	sun4c_set_context(ctx);
+	sun4c_set_context(savectx);
 }
 
 void sun4c_probe_vac(void)
@@ -426,8 +428,7 @@ static inline void sun4c_kernel_unmap(struct sun4c_mmu_entry *kentry)
 	int savectx, ctx;
 
 	savectx = sun4c_get_context();
-	flush_user_windows();
-	sun4c_flush_segment(kentry->vaddr);
+	/* PM: hope we aren't unmapping the kernel stack */
 	for(ctx = 0; ctx < num_contexts; ctx++) {
 		sun4c_set_context(ctx);
 		sun4c_put_segmap(kentry->vaddr, invalid_segment);
@@ -440,7 +441,6 @@ static inline void sun4c_kernel_map(struct sun4c_mmu_entry *kentry)
 	int savectx, ctx;
 
 	savectx = sun4c_get_context();
-	flush_user_windows();
 	for(ctx = 0; ctx < num_contexts; ctx++) {
 		sun4c_set_context(ctx);
 		sun4c_put_segmap(kentry->vaddr, kentry->pseg);
@@ -450,7 +450,8 @@ static inline void sun4c_kernel_map(struct sun4c_mmu_entry *kentry)
 
 static inline void sun4c_user_unmap(struct sun4c_mmu_entry *uentry)
 {
-	sun4c_flush_segment(uentry->vaddr);
+	/* PM: need flush_user_windows() ?? */
+	/* PM: ditto if tlb replacement */
 	sun4c_put_segmap(uentry->vaddr, invalid_segment);
 }
 
@@ -474,6 +475,7 @@ static inline void sun4c_demap_context(struct sun4c_mmu_ring *crp, unsigned char
 	this_entry = crp->ringhd.next;
 	flush_user_windows();
 	sun4c_set_context(ctx);
+	sun4c_flush_context();
 	while(crp->num_entries) {
 		next_entry = this_entry->next;
 		sun4c_user_unmap(this_entry);
@@ -483,13 +485,15 @@ static inline void sun4c_demap_context(struct sun4c_mmu_ring *crp, unsigned char
 	sun4c_set_context(savectx);
 }
 
-static inline void sun4c_demap_one(struct sun4c_mmu_ring *crp, unsigned char ctx)
+static inline void sun4c_demap_one(struct sun4c_mmu_ring *crp,unsigned char ctx)
 {
-	struct sun4c_mmu_entry *entry = crp->ringhd.next;
+	/* by using .prev we get a kind of "lru" algorithm */
+	struct sun4c_mmu_entry *entry = crp->ringhd.prev;
 	int savectx = sun4c_get_context();
 
 	flush_user_windows();
 	sun4c_set_context(ctx);
+	sun4c_flush_segment(entry->vaddr);
 	sun4c_user_unmap(entry);
 	free_user_entry(ctx, entry);
 	sun4c_set_context(savectx);
@@ -497,36 +501,28 @@ static inline void sun4c_demap_one(struct sun4c_mmu_ring *crp, unsigned char ctx
 
 /* Using this method to free up mmu entries eliminates a lot of
  * potential races since we have a kernel that incurs tlb
- * replacement faults.  There may be performance penalties.
- */
+ * replacement faults.  There may be performance penalties.  */
 static inline struct sun4c_mmu_entry *sun4c_user_strategy(void)
 {
+	static int next_one=0;
 	struct sun4c_mmu_ring *rp = 0;
-	unsigned char mmuhog, i, ctx = 0;
-	int thisctx = sun4c_get_context();
+	unsigned char ctx = 0;
 
 	/* If some are free, return first one. */
 	if(sun4c_ufree_ring.num_entries)
 		return sun4c_ufree_ring.ringhd.next;
 
-	/* Else free one up. */
-	mmuhog = 0;
-	for (i = 0; i < num_contexts; i++) {
-		if (i == thisctx)
-			continue;
-		if (sun4c_context_ring[i].num_entries > mmuhog) {
-			rp = &sun4c_context_ring[i];
-			mmuhog = rp->num_entries;
-			ctx = i;
-		}
-	}
+	/* a simple round robin seems to do pretty well. The old
+           scheme tried to grab a context from the biggest process,
+           but as this is often X it can get pretty bad */
+	while (sun4c_context_ring[next_one].num_entries == 0)
+		next_one = (next_one + 1) & (num_contexts - 1);
+	ctx = next_one;
+	next_one = (next_one + 1) & (num_contexts - 1);
 
-	if (mmuhog == 0) {
-		rp = &sun4c_context_ring[thisctx];
-		ctx = thisctx;
-		sun4c_demap_one(rp, ctx);
-	} else
-		sun4c_demap_context(rp, ctx);
+	rp = &sun4c_context_ring[ctx];
+
+	sun4c_demap_one(rp,ctx);
 
 	return sun4c_ufree_ring.ringhd.next;
 }
@@ -718,6 +714,7 @@ static inline void get_task_segment(unsigned long addr)
 	stolen = sun4c_user_strategy();
 	remove_ring(&sun4c_ufree_ring, stolen);
 	stolen->vaddr = addr;
+	flush_user_windows();
 	sun4c_kernel_map(stolen);
 	restore_flags(flags);
 }
@@ -732,6 +729,7 @@ static inline void free_task_segment(unsigned long addr)
 	addr &= SUN4C_REAL_PGDIR_MASK;
 	pseg = sun4c_get_segmap(addr);
 	entry = &mmu_entry_pool[pseg];
+	flush_user_windows();
 	sun4c_flush_segment(addr);
 	sun4c_kernel_unmap(entry);
 	add_ring(&sun4c_ufree_ring, entry);
@@ -1153,7 +1151,9 @@ static void sun4c_flush_tlb_mm(struct mm_struct *mm)
 		savectx = sun4c_get_context();
 		ctx = mm->context;
 		this_entry = crp->ringhd.next;
+		flush_user_windows();
 		sun4c_set_context(mm->context);
+		sun4c_flush_context();
 		while(crp->num_entries) {
 			next_entry = this_entry->next;
 			sun4c_user_unmap(this_entry);
