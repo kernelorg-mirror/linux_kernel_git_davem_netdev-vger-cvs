@@ -676,5 +676,8 @@ int blk_dev_init(void)
 #ifdef CONFIG_BLK_DEV_MD
 	md_init();
 #endif CONFIG_BLK_DEV_MD
+#ifdef CONFIG_AP1000
+	ap_init();
+#endif
 	return 0;
 }

@@ -3065,6 +3065,13 @@ CONFIG_ISDN_DRV_TELES
   different D-channel protocol, or non-standard irq/port/shmem
   settings.
 
+Support for AP1000 multicomputer
+CONFIG_AP1000
+  This enables support for a sparc based parallel multi-computer
+  called an AP1000+. For details on our efforts to port Linux to this
+  machine see http://cap.anu.edu.au/cap/projects/linux or mail to
+  hackers@cafe.anu.edu.au
+
 # need an empty line after last entry, for sed script in Configure.
 
 #

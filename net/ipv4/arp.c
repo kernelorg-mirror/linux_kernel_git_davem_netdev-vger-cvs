@@ -983,7 +983,18 @@ int arp_rcv(struct sk_buff *skb, struct device *dev, struct packet_type *pt)
  *	it. 
  */  
 	if (arp->ar_hln != dev->addr_len    || 
+#if CONFIG_AP1000
+	    /*
+	     * ARP from cafe-f was found to use ARPHDR_IEEE802 instead of
+	     * the expected ARPHDR_ETHER.
+	     */
+	    (strcmp(dev->name,"fddi") == 0 && 
+	     arp->ar_hrd != ARPHRD_ETHER && arp->ar_hrd != ARPHRD_IEEE802) ||
+	    (strcmp(dev->name,"fddi") != 0 &&
+	     dev->type != ntohs(arp->ar_hrd)) ||
+#else
      		dev->type != ntohs(arp->ar_hrd) || 
+#endif
 		dev->flags & IFF_NOARP          ||
 		arp->ar_pln != 4)
 	{

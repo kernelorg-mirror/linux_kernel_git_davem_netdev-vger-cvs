@@ -121,7 +121,7 @@ else
 endif
 
 #ifeq ($(CONFIG_MD_RAID1),y)
-+#L_OBJS += raid1.o
+#L_OBJS += raid1.o
 #else
 #  ifeq ($(CONFIG_MD_SUPPORT_RAID1),y)
 #    ifeq ($(CONFIG_MD_RAID1),m)

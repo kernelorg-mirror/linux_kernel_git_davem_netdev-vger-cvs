@@ -161,7 +161,10 @@ static int root_dev_open(void)
 
 	last = &open_base;
 	for (dev = dev_base; dev != NULL; dev = dev->next) {
-		if (dev->type < ARPHRD_SLIP &&
+		if (
+#if !CONFIG_AP1000
+		    dev->type < ARPHRD_SLIP &&
+#endif
 		    dev->family == AF_INET &&
 		    !(dev->flags & (IFF_LOOPBACK | IFF_POINTOPOINT)) &&
 		    (!user_dev_name[0] || !strcmp(dev->name, user_dev_name))) {
@@ -1207,6 +1210,9 @@ static void root_nfs_addrs(char *addrs)
 			case 0:
 				if ((myaddr.sin_addr.s_addr = in_aton(ip)) == INADDR_ANY)
 					myaddr.sin_addr.s_addr = INADDR_NONE;
+#if CONFIG_AP1000
+				myaddr.sin_addr.s_addr += ap_getcid();
+#endif				
 				break;
 			case 1:
 				if ((server.sin_addr.s_addr = in_aton(ip)) == INADDR_ANY)

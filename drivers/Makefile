@@ -52,4 +52,9 @@ else
   endif
 endif
 
+ifeq ($(CONFIG_AP1000),y)
+SUB_DIRS += ap1000
+ALL_SUB_DIRS += ap1000
+endif
+
 include $(TOPDIR)/Rules.make
