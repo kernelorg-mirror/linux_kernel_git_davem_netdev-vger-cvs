@@ -1,5 +1,5 @@
- /*
- *  $Id: init.c,v 1.151 1999/03/25 09:02:39 cort Exp $
+/*
+ *  $Id: init.c,v 1.152 1999/03/26 02:44:31 cort Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -132,6 +132,8 @@ struct batrange {		/* stores address ranges mapped by BATs */
 	unsigned long limit;
 	unsigned long phys;
 } bat_addrs[4];
+unsigned long inline v_mapped_by_bats(unsigned long);
+unsigned long inline p_mapped_by_bats(unsigned long);
 #endif /* CONFIG_8xx */
 
 /*
@@ -143,6 +145,7 @@ int __map_without_bats = 0;
 
 /* optimization for 603 to load the tlb directly from the linux table -- Cort */
 #define NO_RELOAD_HTAB 1 /* change in kernel/head.S too! */
+
 
 void __bad_pte(pmd_t *pmd)
 {
@@ -341,9 +344,6 @@ __ioremap(unsigned long addr, unsigned long size, unsigned long flags)
 	 * virt == phys; for addresses below this we use
 	 * space going down from ioremap_base (ioremap_bot
 	 * records where we're up to).
-	 *
-	 * We should also look out for a frame buffer and
-	 * map it with a free BAT register, if there is one.
 	 */
 	p = addr & PAGE_MASK;
 	size = PAGE_ALIGN(addr + size) - p;
@@ -356,10 +356,26 @@ __ioremap(unsigned long addr, unsigned long size, unsigned long flags)
 		printk("__ioremap(): phys addr %0lx is RAM\n", p);
 		return NULL;
 	}
-	
+
 	if (size == 0)
 		return NULL;
 
+#ifndef CONFIG_8xx	
+	/*
+	 * Is it already mapped?  Perhaps overlapped by a previous
+	 * BAT mapping. -- Cort
+	 */
+	if ( (v = p_mapped_by_bats(addr)) )
+	{
+		printk("IOREMAP: Overlap detected and handled for PA %lx VA %lx\n",
+		       p, v);
+		/* make sure the WHOLE area is mapped */
+		if ( !p_mapped_by_bats(p+size) )
+			panic("Bad ioremap overlap: BAT covers partial area!\n");
+		goto out;
+	}
+#endif /* CONFIG_8xx */
+	
 	if (mem_init_done) {
 		struct vm_struct *area;
 		area = get_vm_area(size);
@@ -382,9 +398,19 @@ __ioremap(unsigned long addr, unsigned long size, unsigned long flags)
 		flags |= pgprot_val(PAGE_KERNEL);
 	if (flags & (_PAGE_NO_CACHE | _PAGE_WRITETHRU))
 		flags |= _PAGE_GUARDED;
+
+#ifndef CONFIG_8xx	
+	/*
+	 * Is it a candidate for a BAT mapping?
+	 */
+#endif /* CONFIG_8xx */
+	
+	
 	for (i = 0; i < size; i += PAGE_SIZE)
 		map_page(&init_task, v+i, p+i, flags);
-
+#ifndef CONFIG_8xx	
+out:
+#endif /* CONFIG_8xx */
 	return (void *) (v + (addr & ~PAGE_MASK));
 }
 
@@ -436,9 +462,7 @@ map_page(struct task_struct *tsk, unsigned long va,
 {
 	pmd_t *pd;
 	pte_t *pg;
-#ifndef CONFIG_8xx
-	int b;
-#endif
+	
 	if (tsk->mm->pgd == NULL) {
 		/* Allocate upper level page map */
 		tsk->mm->pgd = (pgd_t *) MMU_get_page();
@@ -446,20 +470,8 @@ map_page(struct task_struct *tsk, unsigned long va,
 	/* Use upper 10 bits of VA to index the first level map */
 	pd = (pmd_t *) (tsk->mm->pgd + (va >> PGDIR_SHIFT));
 	if (pmd_none(*pd)) {
-#ifndef CONFIG_8xx
-		/*
-		 * Need to allocate second-level table, but first
-		 * check whether this address is already mapped by
-		 * the BATs; if so, don't bother allocating the page.
-		 */
-		for (b = 0; b < 4; ++b) {
-			if (va >= bat_addrs[b].start
-			    && va <= bat_addrs[b].limit) {
-				/* XXX should check the phys address matches */
-				return;
-			}
-		}
-#endif /* CONFIG_8xx */
+		if ( v_mapped_by_bats(va) )
+			return;
 		pg = (pte_t *) MMU_get_page();
 		pmd_val(*pd) = (unsigned long) pg;
 	}
@@ -703,6 +715,33 @@ static void hash_init(void);
 static void get_mem_prop(char *, struct mem_pieces *);
 static void sort_mem_pieces(struct mem_pieces *);
 static void coalesce_mem_pieces(struct mem_pieces *);
+
+/*
+ * Return 1 if this VA is mapped by BATS
+ */
+unsigned long inline v_mapped_by_bats(unsigned long va)
+{
+	int b;
+	for (b = 0; b < 4; ++b)
+		if (va >= bat_addrs[b].start
+	    	    && va <= bat_addrs[b].limit)
+			return 1;
+	return 0;
+}
+
+/*
+ * Return VA for a given PA or 0 if not mapped
+ */
+unsigned long inline p_mapped_by_bats(unsigned long pa)
+{
+	int b;
+	for (b = 0; b < 4; ++b)
+		if (pa >= bat_addrs[b].phys
+	    	    && pa <= (bat_addrs[b].limit-bat_addrs[b].start)
+		              +bat_addrs[b].phys)
+			return bat_addrs[b].start+(pa-bat_addrs[b].phys);
+	return 0;
+}
 
 __initfunc(static void sort_mem_pieces(struct mem_pieces *mp))
 {
@@ -1015,7 +1054,7 @@ __initfunc(void MMU_init(void))
 	case _MACH_prep:
 		setbat(0, 0x80000000, 0x80000000, 0x10000000, IO_PAGE);
 		/* this is so vgacon still works -- Cort */
-		setbat(1, 0xf0000000, 0xc0000000, 0x00100000, IO_PAGE);
+		setbat(1, 0xf0000000, 0xc0000000, 0x08000000, IO_PAGE);
 		ioremap_base = 0xf0000000;
 		break;
 	case _MACH_chrp:
