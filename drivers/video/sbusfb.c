@@ -69,6 +69,8 @@ static struct {
 
 static int sbusfb_open(struct fb_info *info, int user);
 static int sbusfb_release(struct fb_info *info, int user);
+static int sbusfb_mmap(struct fb_info *info, struct file *file, 
+			struct vm_area_struct *vma);
 static int sbusfb_get_fix(struct fb_fix_screeninfo *fix, int con,
 			struct fb_info *info);
 static int sbusfb_get_var(struct fb_var_screeninfo *var, int con,
@@ -83,6 +85,11 @@ static int sbusfb_set_cmap(struct fb_cmap *cmap, int kspc, int con,
 			struct fb_info *info);
 static int sbusfb_ioctl(struct inode *inode, struct file *file, u_int cmd,
 			    u_long arg, int con, struct fb_info *info);
+static void sbusfb_cursor(struct display *p, int mode, int x, int y);
+static void sbusfb_clear_margin(struct display *p, int s);
+extern int io_remap_page_range(unsigned long from, unsigned long offset, 
+			unsigned long size, pgprot_t prot, int space);
+			    
 
     /*
      *  Interface to the low level console driver
@@ -105,7 +112,7 @@ static void do_install_cmap(int con, struct fb_info *info);
 
 static struct fb_ops sbusfb_ops = {
 	sbusfb_open, sbusfb_release, sbusfb_get_fix, sbusfb_get_var, sbusfb_set_var,
-	sbusfb_get_cmap, sbusfb_set_cmap, sbusfb_pan_display, sbusfb_ioctl
+	sbusfb_get_cmap, sbusfb_set_cmap, sbusfb_pan_display, sbusfb_ioctl, sbusfb_mmap
 };
 
 
@@ -117,10 +124,13 @@ static int sbusfb_open(struct fb_info *info, int user)
 {
 	struct fb_info_sbusfb *fb = sbusfbinfo(info);
 	
-	if (fb->open) return -EBUSY;
-	fb->mmaped = 0;
-	fb->open = 1;
-	fb->vtconsole = -1;
+	if (user) {
+		if (fb->open) return -EBUSY;
+		fb->mmaped = 0;
+		fb->open = 1;
+		fb->vtconsole = -1;
+	} else
+		fb->consolecnt++;
 	MOD_INC_USE_COUNT;
 	return 0;
 }
@@ -128,15 +138,103 @@ static int sbusfb_open(struct fb_info *info, int user)
 static int sbusfb_release(struct fb_info *info, int user)
 {
 	struct fb_info_sbusfb *fb = sbusfbinfo(info);
-	
-	if (fb->vtconsole != -1)
-		vt_cons[fb->vtconsole]->vc_mode = KD_TEXT;
-	if (fb->mmaped) {
-		/* Clear */
-		/* Clear margin */
-	}
-	fb->open = 0;
+
+	if (user) {	
+		if (fb->vtconsole != -1) {
+			vt_cons[fb->vtconsole]->vc_mode = KD_TEXT;
+			if (fb->mmaped)
+				sbusfb_clear_margin(&fb_display[fb->vtconsole], 0);
+		}
+		fb->open = 0;
+	} else
+		fb->consolecnt--;
 	MOD_DEC_USE_COUNT;
+	return 0;
+}
+
+static int sbusfb_mmap(struct fb_info *info, struct file *file, 
+			struct vm_area_struct *vma)
+{
+	struct fb_info_sbusfb *fb = sbusfbinfo(info);
+	unsigned int size, page, r, map_size;
+	unsigned long map_offset = 0;
+	int i;
+                                        
+	size = vma->vm_end - vma->vm_start;
+	if (vma->vm_offset & ~PAGE_MASK)
+		return -ENXIO;
+		
+	/* To stop the swapper from even considering these pages */
+	vma->vm_flags |= (VM_SHM| VM_LOCKED);
+	
+#ifdef __sparc_v9__
+	/* Align it as much as desirable */
+	{
+		int j, max = -1, alignment;
+		
+		map_offset = vma->vm_offset+size;
+		for (i = 0; fb->mmap_map[i].size; i++) {
+			if (fb->mmap_map[i].voff < vma->vm_offset)
+				continue;
+			if (fb->mmap_map[i].voff >= map_offset)
+				break;
+			if (max < 0 || fb->mmap_map[i].size > fb->mmap_map[max].size)
+				max = i;
+		}
+		if (max >= 0) {
+			j = fb->mmap_map[max].size;
+			if (fb->mmap_map[max].voff + j > map_offset)
+				j = map_offset - fb->mmap_map[max].voff;
+			for (alignment = 0x400000; alignment > PAGE_SIZE; alignment >>= 3)
+				if (j >= alignment && !(fb->mmap_map[max].poff & (alignment - 1)))
+					break;
+			if (alignment > PAGE_SIZE) {
+				j = alignment;
+				alignment = j - ((vma->vm_start + fb->mmap_map[max].voff - vma->vm_offset) & (j - 1));
+				if (alignment != j) {
+					struct vm_area_struct *vmm = find_vma(current->mm, vma->vm_start);
+					if (!vmm || vmm->vm_start >= vma->vm_end + alignment) {
+						vma->vm_start += alignment;
+						vma->vm_end += alignment;
+					}
+				}
+			}
+		}
+	}
+#endif	
+
+	/* Each page, see which map applies */
+	for (page = 0; page < size; ){
+		map_size = 0;
+		for (i = 0; fb->mmap_map[i].size; i++)
+			if (fb->mmap_map[i].voff == vma->vm_offset+page) {
+				map_size = fb->mmap_map[i].size;
+				map_offset = (fb->physbase + fb->mmap_map[i].poff) & _PAGE_PADDR;
+				break;
+			}
+		if (!map_size){
+			page += PAGE_SIZE;
+			continue;
+		}
+		if (page + map_size > size)
+			map_size = size - page;
+		r = io_remap_page_range (vma->vm_start+page, map_offset, map_size, vma->vm_page_prot, fb->iospace);
+		if (r)
+			return -EAGAIN;
+		page += map_size;
+	}
+	
+	vma->vm_file = file;
+	file->f_count++;
+	vma->vm_flags |= VM_IO;
+	if (!fb->mmaped) {
+		fb->mmaped = 1;
+		if (fb->consolecnt && fb_display[fb->lastconsole].fb_info == info) {
+			fb->vtconsole = fb->lastconsole;
+			vt_cons [fb->lastconsole]->vc_mode = KD_GRAPHICS;
+		} else if (fb->unblank && !fb->blanked)
+			(*fb->unblank)(fb);
+	}
 	return 0;
 }
 
@@ -472,15 +570,15 @@ static int sbusfb_ioctl(struct inode *inode, struct file *file, u_int cmd,
 		i = verify_area (VERIFY_READ, (void *) arg, sizeof (struct fbsattr));
 		if (i) return i;
 		return -EINVAL;
-#if 0		
 	case FBIOSVIDEO:
-		if (  && vt_cons[fg_console]->vc_mode == KD_TEXT)
+		if (fb->consolecnt &&
+		    vt_cons[fb->lastconsole]->vc_mode == KD_TEXT)
  			break;
 		get_user_ret(i, (int *)arg, -EFAULT);
 		if (i){
 			if (!fb->blanked || !fb->unblank)
 				break;
-			if (!minor || (fb->open && fb->mmaped))
+			if (fb->consolecnt || (fb->open && fb->mmaped))
 				(*fb->unblank)(fb);
 			fb->blanked = 0;
 		} else {
@@ -496,6 +594,7 @@ static int sbusfb_ioctl(struct inode *inode, struct file *file, u_int cmd,
 	case FBIOGETCMAP: {
 		char *rp, *gp, *bp;
 		int end, count, index;
+		struct fbcmap *cmap;
 
 		if (!fb->loadcmap)
 			return -EINVAL;
@@ -523,11 +622,11 @@ static int sbusfb_ioctl(struct inode *inode, struct file *file, u_int cmd,
 		}
 		(*fb->loadcmap)(fb, index, count);
 		break;			
-
 	}
 	case FBIOPUTCMAP: {	/* load color map entries */
 		char *rp, *gp, *bp;
 		int end, count, index;
+		struct fbcmap *cmap;
 		
 		if (!fb->loadcmap)
 			return -EINVAL;
@@ -557,7 +656,6 @@ static int sbusfb_ioctl(struct inode *inode, struct file *file, u_int cmd,
 		(*fb->loadcmap)(fb, index, count);
 		break;			
 	}
-#endif
 	case FBIOGCURMAX: {
 		struct fbcurpos *p = (struct fbcurpos *) arg;
 		if (!fb->setcursor) return -EINVAL;
@@ -569,30 +667,29 @@ static int sbusfb_ioctl(struct inode *inode, struct file *file, u_int cmd,
 	}
 	case FBIOSCURSOR:
 		if (!fb->setcursor) return -EINVAL;
-#if 0		
- 		if (fb == fbinfo) {
- 			if (vt_cons[fg_console]->vc_mode == KD_TEXT)
+ 		if (fb->consolecnt) {
+ 			if (vt_cons[fb->lastconsole]->vc_mode == KD_TEXT)
  				return -EINVAL; /* Don't let graphics programs hide our nice text cursor */
- 			sbus_hw_cursor_shown = 0; /* Forget state of our text cursor */
+			fb->hw_cursor_shown = 0; /* Forget state of our text cursor */
 		}
-#endif		
 		return sbus_hw_scursor ((struct fbcursor *) arg, fb);
 
 	case FBIOSCURPOS:
 		if (!fb->setcursor) return -EINVAL;
 		/* Don't let graphics programs move our nice text cursor */
-#if 0		
- 		if (fb == fbinfo) {
- 			if (vt_cons[fg_console]->vc_mode == KD_TEXT)
+ 		if (fb->consolecnt) {
+ 			if (vt_cons[fb->lastconsole]->vc_mode == KD_TEXT)
  				return -EINVAL; /* Don't let graphics programs move our nice text cursor */
  		}
-#endif 		
 		if (copy_from_user(&fb->cursor.cpos, (void *)arg, sizeof(struct fbcurpos)))
 			return -EFAULT;
 		(*fb->setcursor) (fb);
 		break;
+	default:
+		/* FIXME: Call here possible fb specific ioctl */
+		return -EINVAL;
 	}		
-	return -EINVAL;
+	return 0;
 }
 
     /*
@@ -611,6 +708,7 @@ static int sbusfbcon_switch(int con, struct fb_info *info)
 	if (fb_display[currcon].cmap.len)
 		fb_get_cmap(&fb_display[currcon].cmap, &fb_display[currcon].var, 1, sbusfb_getcolreg, info);
 
+	sbusfbinfo(info)->lastconsole = con;
 	currcon = con;
 	/* Install new colormap */
 	do_install_cmap(con, info);

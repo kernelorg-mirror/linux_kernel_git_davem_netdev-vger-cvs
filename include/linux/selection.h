@@ -87,9 +87,15 @@ static inline void memsetw(void * s, unsigned short c, unsigned int count)
 static inline void memcpyw(unsigned short *to, unsigned short *from,
 			   unsigned int count)
 {
-	count /= 2;
-	while (count) {
-		count--;
-		scr_writew(scr_readw(from++), to++);
-	}
+	/* When we are using "shadow screen" memory all the time,
+	 * we can use ordinary memcpy. NOTE: to has TO be < than FROM.
+	 */
+	memcpy(to, from, count);
+	/*
+		count /= 2;
+		while (count) {
+			count--;
+			scr_writew(scr_readw(from++), to++);
+		}
+	 */
 }

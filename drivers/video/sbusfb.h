@@ -25,6 +25,12 @@ struct cg_cursor {
 	char	color [6];      /* cursor colors */
 };
 
+struct sbus_mmap_map {
+	unsigned long voff;
+	unsigned long poff;
+	unsigned long size;
+};
+
 struct fb_info_sbusfb {
 	struct fb_info info;
 	struct fb_fix_screeninfo fix;
@@ -46,7 +52,12 @@ struct fb_info_sbusfb {
 	int x_margin;
 	int y_margin;
 	int vtconsole;
+	int lastconsole;
+	int consolecnt;
 	int emulations[4];
+	struct sbus_mmap_map *mmap_map;
+	unsigned long physbase;
+	int iospace;
 	/* Methods */
 	void (*setup)(struct display *);
 	void (*setcursor)(struct fb_info_sbusfb *);
@@ -75,6 +86,6 @@ extern char *cgfourteenfb_init(struct fb_info_sbusfb *);
 #define attr_bg_col_ec(conp) \
 	(((conp)->vc_video_erase_char >> 12) & 0x0f)
 
-#define sbusfbinfod(disp) (struct fb_info_sbusfb *)(disp->fb_info)
-#define sbusfbinfo(info) (struct fb_info_sbusfb *)(info)
+#define sbusfbinfod(disp) ((struct fb_info_sbusfb *)(disp->fb_info))
+#define sbusfbinfo(info) ((struct fb_info_sbusfb *)(info))
 #define CM(i, j) [3*(i)+(j)]

@@ -373,6 +373,8 @@ fb_mmap(struct file *file, struct vm_area_struct * vma)
 
 	if (!fb)
 		return -ENODEV;
+	if (fb->fb_mmap)
+		return fb->fb_mmap(info, file, vma);
 	fb->fb_get_fix(&fix, PROC_CONSOLE(), info);
 
 	/* frame buffer memory */
