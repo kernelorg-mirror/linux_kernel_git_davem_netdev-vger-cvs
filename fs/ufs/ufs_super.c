@@ -8,7 +8,7 @@
  *
  * Copyright (C) 1996  Eddie C. Dost  (ecd@skynet.be)
  *
- * $Id: ufs_super.c,v 1.25 1997-07-17 02:24:15 davem Exp $
+ * $Id: ufs_super.c,v 1.26 1997-11-01 11:21:34 ecd Exp $
  *
  */
 
@@ -35,17 +35,18 @@ int ufs_need_swab = 0;
 
 struct super_block * ufs_read_super(struct super_block * sb, void * data, int silent);
 void ufs_put_super (struct super_block * sb);
-void ufs_statfs(struct super_block * sb, struct statfs * buf, int bufsize);
+int ufs_statfs(struct super_block * sb, struct statfs * buf, int bufsize);
 
 static struct super_operations ufs_super_ops = {
 	ufs_read_inode,
-	NULL,			/* notify_change() */
 	NULL,			/* XXX - ufs_write_inode() */
 	ufs_put_inode,
+	NULL,			/* XXX - ufs_delete_inode() */
+	NULL,			/* notify_change() */
 	ufs_put_super,
 	NULL,			/* XXX - ufs_write_super() */
 	ufs_statfs,
-	NULL,			/* XXX - ufs_remount() */
+	NULL,			/* XXX - ufs_remount_fs() */
 };
 
 static struct file_system_type ufs_fs_type = {
@@ -292,7 +293,7 @@ void ufs_put_super (struct super_block * sb)
 	return;
 }
 
-void ufs_statfs(struct super_block * sb, struct statfs * buf, int bufsiz)
+int ufs_statfs(struct super_block * sb, struct statfs * buf, int bufsiz)
 {
 	struct statfs tmp;
 	struct statfs *sp = &tmp;
@@ -324,6 +325,5 @@ void ufs_statfs(struct super_block * sb, struct statfs * buf, int bufsiz)
 	sp->f_fsid.val[1] = ufs_swab32(fsb->fs_id[1]);
 	sp->f_namelen = UFS_MAXNAMLEN;
 
-	copy_to_user(buf, sp, bufsiz);
-	return;
+	return copy_to_user(buf, sp, bufsiz) ? -EFAULT : 0;
 }

@@ -6,7 +6,7 @@
  * Laboratory for Computer Science Research Computing Facility
  * Rutgers, The State University of New Jersey
  *
- * $Id: ufs_namei.c,v 1.9 1997-07-22 06:40:12 davem Exp $
+ * $Id: ufs_namei.c,v 1.10 1997-11-01 11:21:32 ecd Exp $
  *
  */
 
@@ -35,14 +35,13 @@ static int ufs_match (int len, const char * const name, struct ufs_direct * d)
 }
 
 /* XXX - this is a mess, especially for endianity */
-int ufs_lookup (struct inode * dir, struct qstr *qname,
-	        struct inode ** result)
+int ufs_lookup (struct inode * dir, struct dentry *dentry)
 {
 	unsigned long int lfragno, fragno;
 	struct buffer_head * bh;
 	struct ufs_direct * d;
-	const char *name = qname->name;
-	int len = qname->len;
+	const char *name = dentry->d_name.name;
+	int len = dentry->d_name.len;
 
 	if (dir->i_sb->u.ufs_sb.s_flags & UFS_DEBUG)
 		printk("Passed name: %s\nPassed length: %d\n", name, len);
@@ -141,7 +140,7 @@ int ufs_lookup (struct inode * dir, struct qstr *qname,
 	                    /* XXX - don't use strncmp() - see ext2fs */
 	                    (ufs_match(len, name, d))) {
 	                        /* We have a match */
-	                        *result = iget(dir->i_sb, ufs_swab32(d->d_ino));
+				d_add(dentry, iget(dir->i_sb, ufs_swab32(d->d_ino)));
 	                        brelse(bh);
 				iput(dir);
 	                        return(0);
