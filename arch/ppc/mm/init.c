@@ -1,5 +1,5 @@
 /*
- *  $Id: init.c,v 1.100 1998/05/13 04:37:55 paulus Exp $
+ *  $Id: init.c,v 1.101 1998/05/13 22:35:01 cort Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -1117,7 +1117,7 @@ __initfunc(void mem_init(unsigned long start_mem, unsigned long end_mem))
  * someday.
  *
  * For the MBX860 (at this time anyway), there is nothing to initialize
- * associated the the PROM.  Rather than include all of the prom.c
+ * associated the PROM.  Rather than include all of the prom.c
  * functions in the image just to get prom_init, all we really need right
  * now is the initialization of the physical memory region.
  */
