@@ -634,19 +634,25 @@ void smp_callin(void)
 	 *	Until we are ready for SMP scheduling
 	 */
 	load_ldt(0);
-/*	printk("Testing faulting...\n");
-	*(long *)0=1;		 OOPS... */
 	local_flush_tlb();
 	
-	while(!smp_commenced);
-	
-	local_flush_tlb();
-	
+	while(!task[cpuid] || current_set[cpuid] != task[cpuid])
+		barrier();
+
 	if (cpu_number_map[cpuid] == -1)
 		while(1);
-	SMP_PRINTK(("Commenced..\n"));
+
 	local_flush_tlb();
 	load_TR(cpu_number_map[cpuid]);
+
+	while(!smp_commenced)
+		barrier();
+	
+	local_flush_tlb();
+	
+	SMP_PRINTK(("Commenced..\n"));
+	local_flush_tlb();
+	sti();
 }
 
 /*
@@ -1253,27 +1259,20 @@ void smp_flush_tlb(void)
 
 void smp_reschedule_irq(int cpl, struct pt_regs *regs)
 {
-/*#define DEBUGGING_SMP_RESCHED*/
-#ifdef DEBUGGING_SMP_RESCHED
-	static int ct=0;
-	if(ct==0)
-	{
-		printk("Beginning scheduling on CPU#%d\n",smp_processor_id());
-		udelay(1000000);
-		ct=1;
-	}
-#endif	
+	lock_kernel();
+	intr_count++;
 	if(smp_processor_id()!=active_kernel_processor)
 		panic("SMP Reschedule on CPU #%d, but #%d is active.\n",
 			smp_processor_id(), active_kernel_processor);
 
 	need_resched=1;
 
-	/*
-	 *	Clear the IPI
-	 */
+	/* Clear the IPI */
 	apic_read(APIC_SPIV);		/* Dummy read */
 	apic_write(APIC_EOI, 0);	/* Docs say use 0 for future compatibility */
+
+	intr_count--;
+	unlock_kernel();
 }	
 
 /*
