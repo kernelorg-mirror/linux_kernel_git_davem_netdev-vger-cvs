@@ -1,4 +1,4 @@
-/* $Id: wuf.S,v 1.23 1996-04-25 06:09:18 davem Exp $
+/* $Id: wuf.S,v 1.24 1996-05-01 03:06:27 davem Exp $
  * wuf.S: Window underflow trap handler for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller
@@ -88,7 +88,6 @@ fnwin_patch1:	srl	%t_wim, 7, %twin_tmp2
 fnwin_patch2:	and	%twin_tmp1, 0xff, %twin_tmp1
 
 	wr	%twin_tmp1, 0x0, %wim	/* Make window 'I' invalid */
-	WRITE_PAUSE
 
 	andcc	%t_psr, PSR_PS, %g0
 	be	fwin_from_user
@@ -301,13 +300,12 @@ C_LABEL(srmmu_fwin_stackchk):
 
 	/* Caller did 'andcc %sp, 0x7, %g0' */
 	bne	fwin_user_stack_is_bolixed
-	 nop
+	 sethi	%hi(KERNBASE), %l5
 
 	/* Check if the users stack is in kernel vma, then our
 	 * trial and error technique below would succeed for
 	 * the 'wrong' reason.
 	 */
-	sethi	%hi(KERNBASE), %l5		! delay slot for above
 	mov	AC_M_SFSR, %l4
 	cmp	%l5, %sp
 	bleu	fwin_user_stack_is_bolixed
@@ -342,8 +340,8 @@ C_LABEL(srmmu_fwin_stackchk):
 	mov	AC_M_SFSR, %twin_tmp2
 	lda	[%twin_tmp2] ASI_M_MMUREGS, %twin_tmp2	! read fault status
 	andcc	%twin_tmp2, 0x2, %g0			! did fault occur?
-	be	fwin_user_finish_up
-	 nop
+	be,a	fwin_user_finish_up + 0x4
+	 wr	%t_psr, 0x0, %psr
 
 	/* Did I ever tell you about my window lobotomy?
 	 * anyways... fwin_user_stack_is_bolixed expects

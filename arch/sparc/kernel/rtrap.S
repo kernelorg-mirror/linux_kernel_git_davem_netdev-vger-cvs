@@ -1,4 +1,4 @@
-/* $Id: rtrap.S,v 1.27 1996-04-03 02:14:41 davem Exp $
+/* $Id: rtrap.S,v 1.28 1996-05-01 03:06:32 davem Exp $
  * rtrap.S: Return from Sparc trap low-level code.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -49,10 +49,13 @@ rtrap_7win_patch5:	and	%g1, 0x7f, %g1
 ret_trap_entry:
 	ld	[%sp + REGWIN_SZ + PT_PSR], %t_psr
 	andcc	%t_psr, PSR_PS, %g0
-	bne	ret_trap_kernel
-	 nop
+	be	1f
+	 sethi	%hi(C_LABEL(need_resched)), %twin_tmp1
 
-	sethi	%hi(C_LABEL(need_resched)), %twin_tmp1
+	b	ret_trap_kernel
+	 wr	%t_psr, 0x0, %psr
+
+1:
 	ld	[%twin_tmp1 + %lo(C_LABEL(need_resched))], %twin_tmp2
 
 	cmp	%twin_tmp2, 0
@@ -62,35 +65,21 @@ ret_trap_entry:
 	call	C_LABEL(schedule)
 	 nop
 
-	/* Try to return again... We are a different process,
-	 * most likely so load and then check if going back
-	 * to user or kernel this time.
-	 */
-	b	ret_trap_entry
-	 nop
-
 signal_p:
-	/* No signals for swapper. */
 	LOAD_CURRENT(twin_tmp1, twin_tmp3)
-	set	C_LABEL(init_task), %twin_tmp3
-	cmp	%twin_tmp3, %twin_tmp1
-	be	ret_trap_continue
-	 nop
-
 	ld	[%twin_tmp1 + TASK_SIGNAL], %twin_tmp2
 	ld	[%twin_tmp1 + TASK_BLOCKED], %o0
 	andncc	%twin_tmp2, %o0, %g0
-	be	ret_trap_continue
-	 nop
+	be,a	ret_trap_continue
+	 ld	[%sp + REGWIN_SZ + PT_PSR], %t_psr
 
 	call	C_LABEL(do_signal)
 	 add	%sp, REGWIN_SZ, %o1	! pt_regs ptr
 
 	/* Fall through... */
-ret_trap_continue:
 	ld	[%sp + REGWIN_SZ + PT_PSR], %t_psr
+ret_trap_continue:
 	wr	%t_psr, 0x0, %psr
-	WRITE_PAUSE
 
 	LOAD_CURRENT(twin_tmp2, twin_tmp1)
 	ld	[%twin_tmp2 + THREAD_W_SAVED], %twin_tmp1
@@ -105,7 +94,7 @@ ret_trap_continue:
 	call	C_LABEL(try_to_clear_window_buffer)
 	 add	%sp, REGWIN_SZ, %o0
 
-	b	ret_trap_entry
+	b	signal_p
 	 nop
 
 ret_trap_nobufwins:
@@ -133,7 +122,6 @@ rtrap_patch1:	srl	%t_wim, 0x7, %twin_tmp2
 rtrap_patch2:	and	%twin_tmp2, 0xff, %twin_tmp2
 
 		wr	%twin_tmp2, 0x0, %wim
-		WRITE_PAUSE
 
 				/* Here comes the architecture specific 
 				 * branch to the user stack checking routine
@@ -147,22 +135,22 @@ ret_trap_userwins_ok:
 	LOAD_PT_PRIV(sp, t_psr, t_pc, t_npc)
 	or	%t_pc, %t_npc, %g2
 	andcc	%g2, 0x3, %g0
-	bne	ret_trap_unaligned_pc
-	 nop
+	be,a	1f
+	 wr	%t_psr, 0x0, %psr
 
+	b	ret_trap_unaligned_pc
+	 add	%sp, REGWIN_SZ, %o0
+
+1:
 	LOAD_PT_YREG(sp, g1)
 	LOAD_PT_GLOBALS(sp)
 
 	LEAVE_SYSCALL
 
-	wr	%t_psr, 0x0, %psr
-	WRITE_PAUSE
-
 	jmp	%t_pc
 	rett	%t_npc
 	
 ret_trap_unaligned_pc:
-	add	%sp, REGWIN_SZ, %o0
 	ld	[%sp + REGWIN_SZ + PT_PC], %o1
 	ld	[%sp + REGWIN_SZ + PT_NPC], %o2
 	ld	[%sp + REGWIN_SZ + PT_PSR], %o3
@@ -176,14 +164,10 @@ ret_trap_unaligned_pc:
 	call	C_LABEL(do_memaccess_unaligned)
 	 nop
 
-	b	ret_trap_entry			! maybe signal posted
+	b	signal_p
 	 nop
 
 ret_trap_kernel:
-	ld	[%sp + REGWIN_SZ + PT_PSR], %t_psr
-	wr	%t_psr, 0x0, %psr
-	WRITE_PAUSE
-
 		/* Will the rett land us in the invalid window? */
 		mov	2, %g1
 		sll	%g1, %t_psr, %g1
@@ -192,10 +176,9 @@ rtrap_patch3:	srl	%g1, 8, %g2
 		rd	%wim, %g2
 		andcc	%g2, %g1, %g0
 		be	1f		! Nope, just return from the trap
-		 nop
+		 sll	%g2, 0x1, %g1
 
 		/* We have to grab a window before returning. */
-		sll	%g2, 0x1, %g1
 rtrap_patch4:	srl	%g2, 7,  %g2
 		or	%g1, %g2, %g1
 rtrap_patch5:	and	%g1, 0xff, %g1
@@ -231,7 +214,7 @@ ret_trap_user_stack_is_bolixed:
 	call	C_LABEL(window_ret_fault)
 	 add	%sp, REGWIN_SZ, %o0
 
-	b	ret_trap_entry
+	b	signal_p
 	 nop
 
 	.globl	C_LABEL(sun4c_rett_stackchk)
@@ -239,8 +222,8 @@ C_LABEL(sun4c_rett_stackchk):
 	be	1f
 	 and	%fp, 0xfff, %g1		! delay slot
 
-	b	ret_trap_user_stack_is_bolixed
-	 nop
+	b	ret_trap_user_stack_is_bolixed + 0x4
+	 wr	%t_wim, 0x0, %wim
 
 	/* See if we have to check the sanity of one page or two */
 1:
@@ -252,8 +235,8 @@ C_LABEL(sun4c_rett_stackchk):
 	 andncc	%g1, 0xff8, %g0
 
 	/* %sp is in vma hole, yuck */
-	b	ret_trap_user_stack_is_bolixed
-	 nop
+	b	ret_trap_user_stack_is_bolixed + 0x4
+	 wr	%t_wim, 0x0, %wim
 
 1:
 	be	sun4c_rett_onepage	/* Only one page to check */
@@ -268,8 +251,8 @@ sun4c_rett_twopages:
 	 lda	[%g1] ASI_PTE, %g2
 
 	/* Second page is in vma hole */
-	b	ret_trap_user_stack_is_bolixed
-	 nop
+	b	ret_trap_user_stack_is_bolixed + 0x4
+	 wr	%t_wim, 0x0, %wim
 
 1:
 	srl	%g2, 29, %g2
@@ -278,23 +261,21 @@ sun4c_rett_twopages:
 	 lda	[%fp] ASI_PTE, %g2
 
 	/* Second page has bad perms */
-	b	ret_trap_user_stack_is_bolixed
-	 nop
+	b	ret_trap_user_stack_is_bolixed + 0x4
+	 wr	%t_wim, 0x0, %wim
 
 sun4c_rett_onepage:
 	srl	%g2, 29, %g2
 	andcc	%g2, 0x4, %g0
-	bne	1f
-	 nop
+	bne,a	1f
+	 restore %g0, %g0, %g0
 
 	/* A page had bad page permissions, losing... */
-	b	ret_trap_user_stack_is_bolixed
-	 nop
+	b	ret_trap_user_stack_is_bolixed + 0x4
+	 wr	%t_wim, 0x0, %wim
 
 	/* Whee, things are ok, load the window and continue. */
 1:
-	restore	%g0, %g0, %g0
-
 	LOAD_WINDOW(sp)
 
 	save	%g0, %g0, %g0
@@ -329,8 +310,8 @@ C_LABEL(srmmu_rett_stackchk):
 	mov	AC_M_SFSR, %g1
 	lda	[%g1] ASI_M_MMUREGS, %g1
 	andcc	%g1, 0x2, %g0
-	bne	ret_trap_user_stack_is_bolixed
+	be	ret_trap_userwins_ok
 	 nop
 
-	b	ret_trap_userwins_ok
+	b	ret_trap_user_stack_is_bolixed
 	 nop

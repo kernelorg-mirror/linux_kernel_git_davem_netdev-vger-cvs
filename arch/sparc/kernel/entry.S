@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.94 1996-04-30 06:59:51 zaitcev Exp $
+/* $Id: entry.S,v 1.95 1996-05-01 03:06:18 davem Exp $
  * arch/sparc/kernel/entry.S:  Sparc trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -925,34 +925,29 @@ C_LABEL(srmmu_fault):
 	 */
 	.globl	C_LABEL(sunos_indir)
 C_LABEL(sunos_indir):
-	ld	[%sp + REGWIN_SZ + PT_I0], %g1
-	cmp	%g1, NR_SYSCALLS
+	cmp	%o0, NR_SYSCALLS
 	blu,a	1f
-	 sll	%g1, 0x2, %g1
+	 sll	%o0, 0x2, %o0
 
-	set	C_LABEL(sunos_nosys), %l6
+	sethi	%hi(C_LABEL(sunos_nosys)), %l6
 	b	2f
-	 nop
+	 or	%l6, %lo(C_LABEL(sunos_nosys)), %l6
 
 1:
 	set	C_LABEL(sunos_sys_table), %l7
-	ld	[%l7 + %g1], %l6
+	ld	[%l7 + %o0], %l6
 
 2:	
-	ld	[%sp + REGWIN_SZ + PT_I1], %o0
-	ld	[%sp + REGWIN_SZ + PT_I2], %o1
-	ld	[%sp + REGWIN_SZ + PT_I3], %o2
+	mov	%o1, %o0
+	mov	%o2, %o1
+	mov	%o3, %o2
 	mov	%o7, %l5
-	ld	[%sp + REGWIN_SZ + PT_I4], %o3
+	mov	%o4, %o3
 	call	%l6
-	 ld	[%sp + REGWIN_SZ + PT_I5], %o4
+	 mov	%o5, %o4
 
 	jmp	%l5 + 0x8		/* so stupid... */
 	 nop
-
-	/* Note how we really return to ret_syscall because we share the
-	 * register window with our caller.
-	 */
 
 	.align 4
 	.globl	C_LABEL(sys_ptrace)
@@ -996,7 +991,7 @@ C_LABEL(sys_pipe):
 	.align	4
 	.globl	C_LABEL(sys_sigpause)
 C_LABEL(sys_sigpause):
-	ld	[%sp + REGWIN_SZ + PT_I0], %o0
+	/* Note: %o0 already has correct value... */
 	call	C_LABEL(do_sigpause)
 	 add	%sp, REGWIN_SZ, %o1
 
@@ -1065,14 +1060,13 @@ C_LABEL(sys_fork):
 
 	/* Save the kernel state as of now. */
 	FLUSH_ALL_KERNEL_WINDOWS;
-	STORE_WINDOW(sp)
 	LOAD_CURRENT(g6, g5)
 	rd	%psr, %g4
 	rd	%wim, %g5
 	std	%g4, [%g6 + THREAD_FORK_KPSR]
 
 	mov	SIGCHLD, %o0			! arg0:	clone flags
-	ld	[%sp + REGWIN_SZ + PT_FP], %o1	! arg1:	usp
+	mov	%fp, %o1			! arg1:	usp
 	call	C_LABEL(do_fork)
 	 add	%sp, REGWIN_SZ, %o2		! arg2:	pt_regs ptr
 
@@ -1086,16 +1080,15 @@ C_LABEL(sys_clone):
 
 	/* Save the kernel state as of now. */
 	FLUSH_ALL_KERNEL_WINDOWS;
-	STORE_WINDOW(sp)
 	LOAD_CURRENT(g6, g5)
 	rd	%psr, %g4
 	rd	%wim, %g5
 	std	%g4, [%g6 + THREAD_FORK_KPSR]
 
-	ldd	[%sp + REGWIN_SZ + PT_I0], %o0	! arg0,1: flags,usp
+	/* arg0,1: flags,usp  -- loaded already */
 	cmp	%o1, 0x0			! Is new_usp NULL?
 	be,a	1f
-	 ld	[%sp + REGWIN_SZ + PT_FP], %o1	! yes, use current usp
+	 mov	%fp, %o1			! yes, use current usp
 1:
 	call	C_LABEL(do_fork)
 	 add	%sp, REGWIN_SZ, %o2		! arg2:	pt_regs ptr
@@ -1107,20 +1100,8 @@ C_LABEL(sys_clone):
 	.align	4
 	.globl	linux_sparc_syscall
 linux_sparc_syscall:
-	/* While we are here trying to optimize our lives
-	 * away, handle the easy bogus cases like a
-	 * ni_syscall or sysnum > NR_SYSCALLS etc.
-	 * In the cases where we cannot optimize the
-	 * call inline we don't really lose anything
-	 * performance wise because we are doing here
-	 * things which we did anyway in the original
-	 * routine.  The only added complexity is a
-	 * bit test, compare, and branch to decide
-	 * if we need to save process state or not.
-	 */
-
-	/* XXX TODO: When we have ptrace working test
-	 * XXX       test for PF_TRACESYS in task flags.
+	/* Yeeee... took out the lowsys garbage for now,
+	 * it was too hairy.
 	 */
 
 	/* Direct access to user regs, must faster. */
@@ -1128,23 +1109,12 @@ linux_sparc_syscall:
 	blu,a	1f
 	 sll	%g1, 2, %l4
 
-	set	C_LABEL(sys_ni_syscall), %l7
+	sethi	%hi(C_LABEL(sys_ni_syscall)), %l7
 	b	syscall_is_too_hard
-	 nop
+	 or	%l7, %lo(C_LABEL(sys_ni_syscall)), %l7
 
 1:
 	ld	[%l7 + %l4], %l7
-
-	/* If bit-1 is set, this is a "fast" syscall.
-	 * This is the _complete_ overhead of this optimization,
-	 * and we save ourselves a load, so it evens out to nothing.
-	 */
-	andcc	%l7, 0x1, %g0
-	be	syscall_is_too_hard
-	 andn	%l7, 0x1, %l7
-
-	jmpl	%l7, %g0
-	 nop
 
 	.globl	syscall_is_too_hard
 syscall_is_too_hard:
@@ -1165,11 +1135,14 @@ syscall_is_too_hard:
 	 nop
 
 2:
-	ldd	[%sp + REGWIN_SZ + PT_I0], %o0
-	st	%o0, [%sp + REGWIN_SZ + PT_G0]	! for restarting syscalls
-	ldd	[%sp + REGWIN_SZ + PT_I2], %o2
+	mov	%i0, %o0
+	mov	%i1, %o1
+	mov	%i2, %o2
+	st	%i0, [%sp + REGWIN_SZ + PT_G0]	! for restarting syscalls
+	mov	%i3, %o3
+	mov	%i4, %o4
 	call	%l7
-	 ldd	[%sp + REGWIN_SZ + PT_I4], %o4
+	 mov	%i5, %o5
 
 	st	%o0, [%sp + REGWIN_SZ + PT_I0]
 
@@ -1191,8 +1164,8 @@ C_LABEL(ret_sys_call):
 	 * Also, get abs(errno) to return to the process.
 	 */
 	sub	%g0, %o0, %o0
-	st	%o0, [%sp + REGWIN_SZ + PT_I0]
 	or	%l5, %l6, %l5
+	st	%o0, [%sp + REGWIN_SZ + PT_I0]
 	st	%l5, [%sp + REGWIN_SZ + PT_PSR]
 
 2:
@@ -1218,44 +1191,17 @@ C_LABEL(ret_sys_call):
 	.align	4
 	.globl	solaris_syscall
 solaris_syscall:
-	/* While we are here trying to optimize our lives
-	 * away, handle the easy bogus cases like a
-	 * ni_syscall or sysnum > NR_SYSCALLS etc.
-	 * In the cases where we cannot optimize the
-	 * call inline we don't really lose anything
-	 * performance wise because we are doing here
-	 * things which we did anyway in the original
-	 * routine.  The only added complexity is a
-	 * bit test, compare, and branch to decide
-	 * if we need to save process state or not.
-	 */
-
-	/* XXX TODO: When we have ptrace working test
-	 * XXX       test for PF_TRACESYS in task flags.
-	 */
-
 	/* Direct access to user regs, must faster. */
 	cmp	%g1, NR_SYSCALLS
 	blu,a	1f
 	 sll	%g1, 2, %l4
 
-	set	C_LABEL(sys_ni_syscall), %l7
+	sethi	%hi(C_LABEL(sys_ni_syscall)), %l7
 	b	solaris_is_too_hard
-	 nop
+	 or	%l7, %lo(C_LABEL(sys_ni_syscall)), %l7
 
 1:
 	ld	[%l7 + %l4], %l7
-
-	/* If bit-1 is set, this is a "fast" syscall.
-	 * This is the _complete_ overhead of this optimization,
-	 * and we save ourselves a load, so it evens out to nothing.
-	 */
-	andcc	%l7, 0x1, %g0
-	be	solaris_is_too_hard
-	 andn	%l7, 0x1, %l7
-
-	jmpl	%l7, %g0
-	 nop
 
 	.globl	solaris_is_too_hard
 solaris_is_too_hard:
@@ -1267,11 +1213,14 @@ solaris_is_too_hard:
 	WRITE_PAUSE
 
 2:
-	ldd	[%sp + REGWIN_SZ + PT_I0], %o0
-	st	%o0, [%sp + REGWIN_SZ + PT_G0]	! for restarting syscalls
-	ldd	[%sp + REGWIN_SZ + PT_I2], %o2
+	mov	%i0, %o0
+	mov	%i1, %o1
+	mov	%i2, %o2
+	st	%i0, [%sp + REGWIN_SZ + PT_G0]	! for restarting syscalls
+	mov	%i3, %o3
+	mov	%i4, %o4
 	call	%l7
-	 ldd	[%sp + REGWIN_SZ + PT_I4], %o4
+	 mov	%i5, %o5
 
 	st	%o0, [%sp + REGWIN_SZ + PT_I0]
 	set	PSR_C, %l6
@@ -1310,22 +1259,6 @@ solaris_is_too_hard:
 	.align	4
 	.globl	bsd_syscall
 bsd_syscall:
-	/* While we are here trying to optimize our lives
-	 * away, handle the easy bogus cases like a
-	 * ni_syscall or sysnum > NR_SYSCALLS etc.
-	 * In the cases where we cannot optimize the
-	 * call inline we don't really lose anything
-	 * performance wise because we are doing here
-	 * things which we did anyway in the original
-	 * routine.  The only added complexity is a
-	 * bit test, compare, and branch to decide
-	 * if we need to save process state or not.
-	 */
-
-	/* XXX TODO: When we have ptrace working test
-	 * XXX       test for PF_TRACESYS in task flags.
-	 */
-
 	/* Direct access to user regs, must faster. */
 	cmp	%g1, NR_SYSCALLS
 	blu,a	1f
@@ -1338,17 +1271,6 @@ bsd_syscall:
 1:
 	ld	[%l7 + %l4], %l7
 
-	/* If bit-1 is set, this is a "fast" syscall.
-	 * This is the _complete_ overhead of this optimization,
-	 * and we save ourselves a load, so it evens out to nothing.
-	 */
-	andcc	%l7, 0x1, %g0
-	be	bsd_is_too_hard
-	 andn	%l7, 0x1, %l7
-
-	jmpl	%l7, %g0
-	 nop
-
 	.globl	bsd_is_too_hard
 bsd_is_too_hard:
 	rd	%wim, %l3
@@ -1359,11 +1281,14 @@ bsd_is_too_hard:
 	WRITE_PAUSE
 
 2:
-	ldd	[%sp + REGWIN_SZ + PT_I0], %o0
-	st	%o0, [%sp + REGWIN_SZ + PT_G0]	! for restarting syscalls
-	ldd	[%sp + REGWIN_SZ + PT_I2], %o2
+	mov	%i0, %o0
+	mov	%i1, %o1
+	mov	%i2, %o2
+	st	%i0, [%sp + REGWIN_SZ + PT_G0]	! for restarting syscalls
+	mov	%i3, %o3
+	mov	%i4, %o4
 	call	%l7
-	 ldd	[%sp + REGWIN_SZ + PT_I4], %o4
+	 mov	%i5, %o5
 
 	st	%o0, [%sp + REGWIN_SZ + PT_I0]
 	set	PSR_C, %l6

@@ -1,4 +1,4 @@
-/* $Id: wof.S,v 1.23 1996-04-30 08:00:30 davem Exp $
+/* $Id: wof.S,v 1.24 1996-05-01 03:06:23 davem Exp $
  * wof.S: Sparc window overflow handler.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -92,14 +92,14 @@ spnwin_patch2:	and	%glob_tmp, 0xff, %glob_tmp
 	LOAD_CURRENT(curptr, twin_tmp)
 
 	andcc	%t_psr, PSR_PS, %g0
-	be	spwin_fromuser				! all user wins, branch
-	 nop
+	be,a	spwin_fromuser				! all user wins, branch
+	 save	%g0, %g0, %g0				! Go where saving will occur
 	
 	/* See if any user windows are active in the set. */
 	ld	[%curptr + THREAD_UMASK], %twin_tmp	! grab win mask
 	orcc	%g0, %twin_tmp, %g0			! check for set bits
 	bne	spwin_exist_uwins			! yep, there are some
-	 nop
+	 andn	%twin_tmp, %glob_tmp, %twin_tmp		! compute new umask
 
 	/* Save into the window which must be saved and do it.
 	 * Basically if we are here, this means that we trapped
@@ -108,7 +108,6 @@ spnwin_patch2:	and	%glob_tmp, 0xff, %glob_tmp
 	 */
 	save	%g0, %g0, %g0		! save into the window to stash away
 	wr	%glob_tmp, 0x0, %wim	! set new %wim, this is safe now
-	WRITE_PAUSE			! burn cpu cycles due to bad engineering
 
 spwin_no_userwins_from_kernel:
 	/* LOCATION: Window to be saved */
@@ -140,16 +139,12 @@ spwin_exist_uwins:
 	 * But first, store the new user window mask calculated
 	 * above.
 	 */
-	andn	%twin_tmp, %glob_tmp, %twin_tmp		! compute new umask
 	st	%twin_tmp, [%curptr + THREAD_UMASK]
-
-spwin_fromuser:
-	/* LOCATION: Trap window */
 	save	%g0, %g0, %g0		! Go to where the saving will occur
 
+spwin_fromuser:
 	/* LOCATION: Window to be saved */
 	wr	%glob_tmp, 0x0, %wim	! Now it is safe to set new %wim
-	WRITE_PAUSE			! burn baby burn
 
 	/* LOCATION: Window to be saved */
 
@@ -316,8 +311,8 @@ C_LABEL(spwin_sun4c_stackchk):
 	be	1f
 	 sra	%sp, 29, %glob_tmp
 
-	b	spwin_user_stack_is_bolixed
-	 nop
+	b	spwin_user_stack_is_bolixed + 0x4
+	 rd	%psr, %glob_tmp
 
 1:
 	add	%glob_tmp, 0x1, %glob_tmp
@@ -325,8 +320,8 @@ C_LABEL(spwin_sun4c_stackchk):
 	be	1f
 	 and	%sp, 0xfff, %glob_tmp		! delay slot
 
-	b	spwin_user_stack_is_bolixed
-	 nop
+	b	spwin_user_stack_is_bolixed + 0x4
+	 rd	%psr, %glob_tmp
 
 	/* See if our dump area will be on more than one
 	 * page.
@@ -344,8 +339,8 @@ spwin_sun4c_twopages:
 	be	1f
 	 add	%sp, 0x38, %glob_tmp	/* Is second page in vma hole? */
 
-	b	spwin_user_stack_is_bolixed
-	 nop
+	b	spwin_user_stack_is_bolixed + 0x4
+	 rd	%psr, %glob_tmp
 
 1:
 	sra	%glob_tmp, 29, %glob_tmp
@@ -354,8 +349,8 @@ spwin_sun4c_twopages:
 	be	1f
 	 add	%sp, 0x38, %glob_tmp
 
-	b	spwin_user_stack_is_bolixed
-	 nop
+	b	spwin_user_stack_is_bolixed + 0x4
+	 rd	%psr, %glob_tmp
 
 1:
 	lda	[%glob_tmp] ASI_PTE, %glob_tmp
@@ -366,8 +361,8 @@ spwin_sun4c_onepage:
 	be	spwin_good_ustack			! success
 	 nop
 
-	b	spwin_user_stack_is_bolixed
-	 nop
+	b	spwin_user_stack_is_bolixed + 0x4
+	 rd	%psr, %glob_tmp
 
 	/* This is a generic SRMMU routine.  As far as I know this
 	 * works for all current v8/srmmu implementations, we'll
@@ -415,8 +410,8 @@ C_LABEL(spwin_srmmu_stackchk):
 	mov	AC_M_SFSR, %glob_tmp
 	lda	[%glob_tmp] ASI_M_MMUREGS, %glob_tmp
 	andcc	%glob_tmp, 0x2, %g0			! did we fault?
-	be	spwin_finish_up				! cool beans, success
-	 nop
+	be,a	spwin_finish_up + 0x4			! cool beans, success
+	 restore %g0, %g0, %g0
 
-	b	spwin_user_stack_is_bolixed		! we faulted, ugh
-	 nop
+	b	spwin_user_stack_is_bolixed + 0x4	! we faulted, ugh
+	 rd	%psr, %glob_tmp
