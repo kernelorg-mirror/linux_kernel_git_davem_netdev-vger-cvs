@@ -1,4 +1,4 @@
-/* $Id: fault.c,v 1.21 1998-03-25 10:43:20 jj Exp $
+/* $Id: fault.c,v 1.22 1998-09-17 11:05:08 jj Exp $
  * arch/sparc64/mm/fault.c: Page fault handlers for the 64-bit Sparc.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -135,14 +135,33 @@ asmlinkage int lookup_fault(unsigned long pc, unsigned long ret_pc,
 }
 
 /* #define DEBUG_EXCEPTIONS */
+/* #define DEBUG_LOCKUPS */
 
 asmlinkage void do_sparc64_fault(struct pt_regs *regs, unsigned long address, int write)
 {
 	struct mm_struct *mm = current->mm;
 	struct vm_area_struct *vma;
+#ifdef DEBUG_LOCKUPS
+	static unsigned long lastaddr, lastpc;
+	static int lastwrite, lockcnt;
+#endif
 
 	lock_kernel();
 	down(&mm->mmap_sem);
+#ifdef DEBUG_LOCKUPS
+	if (regs->tpc == lastpc && address == lastaddr && write == lastwrite) {
+		lockcnt++;
+		if (lockcnt == 100000) {
+			printk("do_sparc64_fault: possible fault loop for %016lx %s\n", address, write ? "write" : "read");
+			show_regs(regs);
+		}
+	} else {
+		lastpc = regs->tpc;
+		lastaddr = address;
+		lastwrite = write;
+		lockcnt = 0;
+	}
+#endif
 	vma = find_vma(mm, address);
 	if(!vma)
 		goto bad_area;
