@@ -208,9 +208,10 @@ static inline void sun4c_init_pseg_lists(void)
 		s4cpseg_pool[i].vaddr = 0;
 		s4cpseg_pool[i].context = 0;
 		s4cpseg_pool[i].ref_cnt = 0;
+		s4cpseg_pool[i].hardlock = 0;
 		s4cpseg_pool[i].pseg = i;
 	}
-	s4cpseg_pool[invalid_segment].ref_cnt = 69;
+	s4cpseg_pool[invalid_segment].hardlock = 1;
 }
 
 static inline void sun4c_distribute_kernel_mapping(unsigned long address,
@@ -266,7 +267,7 @@ static void sun4c_lock_tlb_entry(unsigned long address)
 		panic("locking user address space into tlb!");
 	if(pseg == invalid_segment)
 		panic("cannot lock kernel tlb entry...");
-	if(!s4cpseg_pool[pseg].ref_cnt++) {
+	if(!s4cpseg_pool[pseg].ref_cnt++ && !s4cpseg_pool[pseg].hardlock) {
 		/* Move from used to locked list. */
 		remove_pseg_list(&s4cpseg_pool[pseg]);
 		add_to_locked_pseg_list(&s4cpseg_pool[pseg]);
@@ -288,7 +289,7 @@ static void sun4c_unlock_tlb_entry(unsigned long address)
 	if(pseg == invalid_segment)
 		panic("unlocking non-locked kernel tlb entry...");
 	psegp = &s4cpseg_pool[pseg];
-	if(!--psegp->ref_cnt) {
+	if(!--psegp->ref_cnt && !psegp->hardlock) {
 		sun4c_delete_kernel_mapping(address);
 		/* Move from locked list to free list. */
 		remove_pseg_list(psegp);
@@ -722,7 +723,7 @@ static inline void sun4c_free_all_nonlocked_psegs(void)
 	int i;
 
 	for(i=0; i < invalid_segment; i++)
-		if(!s4cpseg_pool[i].ref_cnt)
+		if(!s4cpseg_pool[i].hardlock)
 			add_to_free_pseg_list(&s4cpseg_pool[i]);
 	/* Now for every free pseg, make all the ptes invalid. */
 	plp = s4cpseg_free.next;
@@ -763,7 +764,7 @@ static inline void sun4c_init_lock_area(unsigned long start_addr,
 		for(ctx=0;ctx<num_contexts;ctx++)
 			prom_putsegment(ctx,a,psegp->pseg);
 		add_to_locked_pseg_list(psegp);
-		psegp->ref_cnt = 69;
+		psegp->hardlock = 1;
 	}
 }
 
@@ -814,8 +815,7 @@ unsigned long sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 	    kern_begin += SUN4C_REAL_PGDIR_SIZE) {
 		unsigned char pseg = get_segmap(kern_begin);
 
-		add_to_locked_pseg_list(&s4cpseg_pool[pseg]);
-		s4cpseg_pool[pseg].ref_cnt=69;
+		s4cpseg_pool[pseg].hardlock=1;
 		for(ctx=0; ctx<num_contexts;ctx++)
 			prom_putsegment(ctx,kern_begin,pseg);
 	}
@@ -830,8 +830,7 @@ unsigned long sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 		unsigned long pseg = get_segmap(prom_begin);
 
 		if(pseg != invalid_segment) {
-			add_to_locked_pseg_list(&s4cpseg_pool[pseg]);
-			s4cpseg_pool[pseg].ref_cnt=69;
+			s4cpseg_pool[pseg].hardlock=1;
 			for(ctx=0; ctx<num_contexts; ctx++)
 				prom_putsegment(ctx,prom_begin,pseg);
 		}
@@ -925,7 +924,7 @@ unsigned long sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 	}
 	/* Tell the user our allocations */
 	for(phys_seg=0, i=0; i<=invalid_segment; i++)
-		if(s4cpseg_pool[i].ref_cnt)
+		if(s4cpseg_pool[i].hardlock)
 			phys_seg++;
 	printk("SUN4C: Hard locked %d boot-up psegs\n", phys_seg);
 	/* Init the context pool and lists */
@@ -968,7 +967,14 @@ void sun4c_lock_entire_kernel(unsigned long start_mem)
 	addr = (addr & SUN4C_REAL_PGDIR_MASK);
 	start_mem = SUN4C_REAL_PGDIR_ALIGN(start_mem);
 	while(addr < start_mem) {
+		int pseg;
+
 		sun4c_lock_tlb_entry(addr);
+		pseg = get_segmap(addr);
+		if(!s4cpseg_pool[pseg].hardlock) {
+			s4cpseg_pool[pseg].hardlock = 1;
+			remove_pseg_list(&s4cpseg_pool[pseg]);
+		}
 		addr += SUN4C_REAL_PGDIR_SIZE;
 	}
 }
