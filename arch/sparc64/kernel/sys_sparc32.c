@@ -1,4 +1,4 @@
-/* $Id: sys_sparc32.c,v 1.25 1997-06-02 06:57:43 davem Exp $
+/* $Id: sys_sparc32.c,v 1.26 1997-06-04 13:05:21 jj Exp $
  * sys_sparc32.c: Conversion between 32bit and 64bit native syscalls.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -2551,6 +2551,12 @@ asmlinkage int sparc32_execve(struct pt_regs *regs)
         	(u32 *)A((u32)regs->u_regs[base + UREG_I2]), regs);
         putname(filename);
         return error;
+}
+
+/* Modules will be supported with 64bit modutils only */
+asmlinkage int sys32_no_modules(void)
+{
+	return -ENOSYS;
 }
 
 struct ncp_mount_data32 {
