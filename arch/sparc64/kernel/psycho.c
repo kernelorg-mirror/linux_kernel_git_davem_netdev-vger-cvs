@@ -1,4 +1,4 @@
-/* $Id: psycho.c,v 1.48 1998-04-06 06:42:14 davem Exp $
+/* $Id: psycho.c,v 1.49 1998-04-07 06:17:31 ecd Exp $
  * psycho.c: Ultra/AX U2P PCI controller support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caipfs.rutgers.edu)
@@ -1036,7 +1036,21 @@ static inline void record_assignments(struct linux_pbm_info *pbm)
 			}
 		}
 	}
+
 	assignment_walk_siblings(pbm, prom_getchild(pbm->prom_node));
+
+	/*
+	 * Protect ISA IO space from being used.
+	 */
+	vp = pci_find_vma(pbm, 0, 1, 0);
+	if (!vp || 0x400 <= vp->start) {
+		vp = pci_vma_alloc();
+		vp->start = 0;
+		vp->end = vp->start + 0x400 - 1;
+		vp->base_reg = 0;
+		pci_add_vma(pbm, vp, 1);
+	}
+
 #ifdef FIXUP_VMA_DEBUG
 	dprintf("PROM IO assignments for PBM %s:\n",
 		pbm == &pbm->parent->pbm_A ? "A" : "B");
