@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.8 1997-03-26 18:34:35 jj Exp $
+/* $Id: entry.S,v 1.9 1997-03-29 08:40:44 davem Exp $
  * arch/sparc64/kernel/entry.S:  Sparc64 trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -23,27 +23,6 @@
 #define NR_SYSCALLS 256      /* Each OS is different... */
 
 	.text
-	.globl kernel_da_MMU_miss
-/* For the sake of the speed kernel_da_MMU_miss should be aligned on a I-cache line */
-	.align	32
-kernel_da_MMU_miss:
-	/* I-cache line 0 */
-	sllx		%g1, 2, %g4			! begin pmd_offset formation
-	ldxa		[%g0] ASI_DMMU_TSB_8KB_PTR, %g1	! get 8KB pointer bits
-	and		%g3, %g2, %g3			! get offset
-	ldxa		[%g7 + %g3] ASI_PHYS_USE_EC, %g5! load pgd
-	and		%g4, %g2, %g3			! and now mask it
-	ldxa		[%g5 + %g3] ASI_PHYS_USE_EC, %g4! load pmd
-	srlx		%g1, 1, %g1			! shift right to get pte_offset
-	xor		%g6, _PAGE_P, %g5		! prepare P bit masking
-	ldxa		[%g4 + %g1] ASI_PHYS_USE_EC, %g3! load pte
-	/* I-cache line 1 */
-	and		%g5, _PAGE_P, %g5		! 2nd step of P bit masking
-	brgez,pn	%g3, sparc64_dtlb_refbit_catch	! is valid bit clear? longer processing is then needed
-	 andn		%g3, %g5, %g3			! ok, mask P bit off, if KERNEL_DS
-	stxa		%g3, [%g0] ASI_DTLB_DATA_IN	! load TTE into DTLB
-	retry						! return from trap
-
         .align  4
 /* FIXME: This is still debugging hack */
 	.globl	sparc64_dtlb_fault, sparc64_dtlb_refbit_catch, sparc64_itlb_refbit_catch
@@ -61,6 +40,7 @@ sparc64_dtlb_refbit_catch:
 	sllx	%g4, 32, %g4
 	call	prom_cmdline
 	 nop
+
 sparc64_itlb_refbit_catch:
 	rdpr	%pstate, %g1
 	wrpr	%g1, PSTATE_MG, %pstate
