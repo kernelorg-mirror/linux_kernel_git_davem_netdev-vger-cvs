@@ -421,7 +421,7 @@ C_LABEL(sunos_sys_table):
 	.long C_LABEL(sunos_nosys)		/* utimes */
 	.long C_LABEL(sys_sigreturn)
 	.long C_LABEL(sunos_nosys)		/* adjtime -- 140 */
-	.long C_LABEL(sunos_nosys)		/* getpeername */
+	.long C_LABEL(sys_getpeername)		/* getpeername */
 	.long C_LABEL(sunos_nosys)		/* gethostid */
 	.long C_LABEL(sunos_nosys)
 	.long C_LABEL(sys_getrlimit)
@@ -430,7 +430,7 @@ C_LABEL(sunos_sys_table):
 	.long C_LABEL(sunos_nosys)
 	.long C_LABEL(sunos_nosys)
 	.long C_LABEL(sunos_nosys)
-	.long C_LABEL(sunos_nosys)		/* getsockname -- 150 */
+	.long C_LABEL(sys_getsockname)		/* getsockname -- 150 */
 	.long C_LABEL(sunos_nosys)		/* getmsg */
 	.long C_LABEL(sunos_nosys)		/* putmsg */
 	.long C_LABEL(sunos_nosys)		/* poll */
@@ -452,7 +452,7 @@ C_LABEL(sunos_sys_table):
 	.long C_LABEL(sunos_nosys)		/* semsys */
 	.long C_LABEL(sunos_nosys)		/* msgsys -- 170 */
 	.long C_LABEL(sunos_nosys)		/* shmsys */
-	.long C_LABEL(sunos_nosys)		/* auditsys */
+	.long C_LABEL(sunos_audit)		/* auditsys */
 	.long C_LABEL(sunos_nosys)		/* rfssys */
 	.long C_LABEL(sunos_getdents)
 	.long C_LABEL(sys_setsid)		/* 175 */
