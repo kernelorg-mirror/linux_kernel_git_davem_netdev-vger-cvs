@@ -229,7 +229,7 @@ static void cursor_timer_handler(unsigned long dev_addr)
  *  Low Level Operations
  */
 
-static struct display_switch fbcon_dummy;
+struct display_switch fbcon_dummy;
 
 /* NOTE: fbcon cannot be __initfunc: it may be called from take_over_console later */
 
@@ -351,7 +351,7 @@ static void fbcon_deinit(struct vc_data *conp)
     struct display *p = &fb_display[unit];
 
     fbcon_free_font(p);
-    p->dispsw = NULL;
+    p->dispsw = &fbcon_dummy;
     p->conp = 0;
 }
 
@@ -537,11 +537,9 @@ static void fbcon_setup(int con, int init, int logo)
     	p->charmask = 0x1ff;
     }
 
-    if (!p->dispsw) {
+    if (p->dispsw == &fbcon_dummy)
 	printk(KERN_WARNING "fbcon_setup: type %d (aux %d, depth %d) not "
 	       "supported\n", p->type, p->type_aux, p->var.bits_per_pixel);
-	p->dispsw = &fbcon_dummy;
-    }
     p->dispsw->setup(p);
 
     p->fgcol = p->var.bits_per_pixel > 2 ? 7 : (1<<p->var.bits_per_pixel)-1;
@@ -1153,8 +1151,8 @@ static int fbcon_switch(struct vc_data *conp)
     scrollback_current = 0;
 
     if (info && info->switch_con)
-	(*info->switch_con)(conp->vc_num, info);
-    if (p->dispsw && p->dispsw->clear_margins)
+	(*info->switch_con)(unit, info);
+    if (p->dispsw->clear_margins)
 	p->dispsw->clear_margins(conp, p);
     if (logo_shown == -2) {
 	logo_shown = fg_console;
@@ -1866,7 +1864,7 @@ struct consw fb_con = {
 
 static void fbcon_dummy_op(void) {}
 
-static struct display_switch fbcon_dummy = {
+struct display_switch fbcon_dummy = {
     (void *)fbcon_dummy_op,	/* fbcon_dummy_setup */
     (void *)fbcon_dummy_op,	/* fbcon_dummy_bmove */
     (void *)fbcon_dummy_op,	/* fbcon_dummy_clear */

@@ -37,6 +37,8 @@ struct display_switch {
     unsigned int fontwidthmask;      /* 1 at (1 << (width - 1)) if width is supported */
 }; 
 
+extern struct display_switch fbcon_dummy;
+
 #define fontheight(p) ((p)->_fontheight)
 #define fontheightlog(p) ((p)->_fontheightlog)
 

@@ -243,42 +243,42 @@ static int xxx_blank(int blank_mode, const struct fb_info *info)
 static void xxx_set_dispsw(const void *par, struct display *disp,
 			   struct fb_info_gen *info)
 {
+    unsigned long flags;
+
     /*
      *  Fill in a pointer to appropriate low level text console operations (and
      *  optionally a pointer to help data) for the video mode `par' of your
      *  video hardware. These can be generic software routines, or hardware
      *  accelerated routines specifically tailored for your hardware.
-     *  If you don't have any appropriate operations, simple fill in the NULL
-     *  pointer, and there will be no text output.
+     *  If you don't have any appropriate operations, you must fill in a
+     *  pointer to dummy operations, and there will be no text output.
      */
+    save_flags(flags); cli();
 #ifdef FBCON_HAS_CFB8
     if (is_cfb8) {
 	disp->dispsw = fbcon_cfb8;
-	return;
-    }
+    } else
 #endif
 #ifdef FBCON_HAS_CFB16
     if (is_cfb16) {
 	disp->dispsw = fbcon_cfb16;
 	disp->dispsw_data = ...fbcon_cmap.cfb16;	/* console palette */
-	return;
-    }
+    } else
 #endif
 #ifdef FBCON_HAS_CFB24
     if (is_cfb24) {
 	disp->dispsw = fbcon_cfb24;
 	disp->dispsw_data = ...fbcon_cmap.cfb24;	/* console palette */
-	return;
-    }
+    } else
 #endif
 #ifdef FBCON_HAS_CFB32
     if (is_cfb32) {
 	disp->dispsw = fbcon_cfb32;
 	disp->dispsw_data = ...fbcon_cmap.cfb32;	/* console palette */
-	return;
-    }
+    } else
 #endif
-    disp->dispsw = NULL;
+	disp->dispsw = &fbcon_dummy;
+    restore_flags(flags);
 }
 
 
