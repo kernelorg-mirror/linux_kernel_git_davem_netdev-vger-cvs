@@ -1,5 +1,5 @@
 /*
- * $Id: smp.c,v 1.28 1998/08/04 04:47:45 cort Exp $
+ * $Id: smp.c,v 1.29 1998/08/20 15:43:08 cort Exp $
  *
  * Smp support for ppc.
  *
@@ -119,7 +119,7 @@ void smp_message_recv(void)
 	
 	/* make sure msg is for us */
 	if ( msg == -1 ) return;
-printk("recv after msg check\n");	
+
 	switch( msg )
 	{
 	case MSG_STOP_CPU:
@@ -179,7 +179,7 @@ __initfunc(void smp_boot_cpus(void))
 {
 	extern unsigned long secondary_entry[];
 	extern struct task_struct *current_set[NR_CPUS];
-	int i, timeout;
+	int i;
 	struct task_struct *p;
 	
         printk("Entering SMP Mode...\n");
@@ -219,7 +219,7 @@ __initfunc(void smp_boot_cpus(void))
 	p->processor = 1;
 	current_set[1] = p;
 	/* need to flush here since secondary bat's aren't setup */
-	dcbf((volatile unsigned long *)&current_set[1]);
+	dcbf((void *)&current_set[1]);
 	
 	/* setup entry point of secondary processor */
 	*(volatile unsigned long *)(0xf2800000)
