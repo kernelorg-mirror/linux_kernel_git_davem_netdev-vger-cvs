@@ -1,4 +1,4 @@
-/* $Id: irq.c,v 1.72 1998-12-19 11:05:10 davem Exp $
+/* $Id: irq.c,v 1.73 1998-12-22 02:16:42 davem Exp $
  * irq.c: UltraSparc IRQ handling/init/registry.
  *
  * Copyright (C) 1997  David S. Miller  (davem@caip.rutgers.edu)
@@ -1013,15 +1013,14 @@ void handler_irq(int irq, struct pt_regs *regs)
 	 */
 	if(should_forward != 0) {
 		buddy = cpu_number_map[cpu] + 1;
-		if (buddy > NR_CPUS ||
-		    cpu_logical_map(buddy) == -1)
-			buddy = 0;
+		if (buddy >= NR_CPUS ||
+		    (buddy = cpu_logical_map(buddy)) == -1)
+			buddy = cpu_logical_map(0);
 
 		/* Voo-doo programming. */
 		if(cpu_data[buddy].idle_volume < FORWARD_VOLUME)
 			should_forward = 0;
-		else
-			buddy = (cpu_logical_map(buddy) << 26);
+		buddy <<= 26;
 	}
 #endif
 
@@ -1065,7 +1064,7 @@ void handler_irq(int irq, struct pt_regs *regs)
 			/* Only the dummy bucket lacks IMAP/ICLR. */
 			if(bp->pil != 0) {
 #ifdef __SMP__
-				/* Ok, here is what is going on here:
+				/* Ok, here is what is going on:
 				 * 1) Retargeting IRQs on Starfire is very
 				 *    expensive so just forget about it on them.
 				 * 2) Moving around very high priority interrupts
