@@ -1,4 +1,4 @@
-/* $Id: parport_sunbpp.c,v 1.3 1999-08-11 08:40:48 shadow Exp $
+/* $Id: parport_sunbpp.c,v 1.4 1999-08-13 06:16:59 shadow Exp $
  * Parallel-port routines for Sun architecture
  * 
  * Author: Derrick J. Brashear <shadow@dementia.org>
@@ -37,6 +37,13 @@
 #include <asm/irq.h>
 #include <asm/sunbpp.h>
 
+#undef __SUNBPP_DEBUG
+#ifdef __SUNBPP_DEBUG
+#define dprintk(x) printk x
+#else
+#define dprintk(x)
+#endif
+
 static void parport_sunbpp_interrupt(int irq, void *dev_id, struct pt_regs *regs)
 {
 	parport_generic_irq(irq, (struct parport *) dev_id, regs);
@@ -64,6 +71,7 @@ parport_sunbpp_write_data(struct parport *p, unsigned char d)
 	struct bpp_regs *regs = (struct bpp_regs *)p->base;
 
 	regs->p_dr = d;
+	dprintk(("wrote 0x%x\n", d));
 }
 
 unsigned char
@@ -86,9 +94,9 @@ control_pc_to_sunbpp(struct parport *p, unsigned char status)
   if (status & PARPORT_CONTROL_AUTOFD) 
     value_or |= P_OR_AFXN;
   if (status & PARPORT_CONTROL_INIT) 
-    value_or &= ~P_OR_INIT;
+    value_or |= P_OR_INIT;
   if (status & PARPORT_CONTROL_SELECT) 
-    value_or &= ~P_OR_SLCT_IN;
+    value_or |= P_OR_SLCT_IN;
 
   regs->p_or = value_or;
   regs->p_tcr = value_tcr;
@@ -102,12 +110,14 @@ status_sunbpp_to_pc(struct parport *p)
   unsigned char value_tcr = regs->p_tcr;
   unsigned char value_ir = regs->p_ir;
 
-  if (value_ir & P_IR_ERR)          bits |= PARPORT_STATUS_ERROR;
-  if (! (value_ir & P_IR_SLCT))     bits |= PARPORT_STATUS_SELECT;
-  if (! (value_ir & P_IR_PE))       bits |= PARPORT_STATUS_PAPEROUT;
-  if (! (value_tcr & P_TCR_ACK))    bits |= PARPORT_STATUS_ACK;
-  if (value_tcr & P_TCR_BUSY)       bits |= PARPORT_STATUS_BUSY;
+  if (!(value_ir & P_IR_ERR))          bits |= PARPORT_STATUS_ERROR;
+  if (!(value_ir & P_IR_SLCT))      bits |= PARPORT_STATUS_SELECT;
+  if (!(value_ir & P_IR_PE))        bits |= PARPORT_STATUS_PAPEROUT;
+  if (value_tcr & P_TCR_ACK)        bits |= PARPORT_STATUS_ACK;
+  if (!(value_tcr & P_TCR_BUSY))       bits |= PARPORT_STATUS_BUSY;
 
+  dprintk(("tcr 0x%x ir 0x%x\n", regs->p_tcr, regs->p_ir));
+  dprintk(("read status 0x%x\n", bits));
   return bits;
 }
 
@@ -119,18 +129,14 @@ control_sunbpp_to_pc(struct parport *p)
   unsigned char value_tcr = regs->p_tcr;
   unsigned char value_or = regs->p_or;
 
-  if (value_tcr & P_TCR_DS)         bits |= PARPORT_CONTROL_STROBE;
-  if (value_or & P_OR_AFXN)         bits |= PARPORT_CONTROL_AUTOFD;
-  if (! (value_or & P_OR_INIT))     bits |= PARPORT_CONTROL_INIT;
-  if (! (value_or & P_OR_SLCT_IN))  bits |= PARPORT_CONTROL_SELECT;
+  if (!(value_tcr & P_TCR_DS))      bits |= PARPORT_CONTROL_STROBE;
+  if (!(value_or & P_OR_AFXN))      bits |= PARPORT_CONTROL_AUTOFD;
+  if (!(value_or & P_OR_INIT))      bits |= PARPORT_CONTROL_INIT;
+  if (value_or & P_OR_SLCT_IN)      bits |= PARPORT_CONTROL_SELECT;
 
+  dprintk(("tcr 0x%x or 0x%x\n", regs->p_tcr, regs->p_or));
+  dprintk(("read control 0x%x\n", bits));
   return bits;
-}
-
-void
-parport_sunbpp_write_control(struct parport *p, unsigned char d)
-{
-  control_pc_to_sunbpp(p, d);
 }
 
 unsigned char 
@@ -147,17 +153,18 @@ parport_sunbpp_frob_control(struct parport *p, unsigned char mask,
   unsigned char value_tcr = regs->p_tcr;
   unsigned char value_or = regs->p_or;
 
+  dprintk(("frob1: tcr 0x%x or 0x%x\n", regs->p_tcr, regs->p_or));
   if (mask & PARPORT_CONTROL_STROBE) {
     if (val & PARPORT_CONTROL_STROBE)
-      value_tcr |= P_TCR_DS;
-    else
       value_tcr &= ~P_TCR_DS;
+    else
+      value_tcr |= P_TCR_DS;
   }
   if (mask & PARPORT_CONTROL_AUTOFD) {
     if (val & PARPORT_CONTROL_AUTOFD)
-      value_or |= P_OR_AFXN;
-    else
       value_or &= ~P_OR_AFXN;
+    else
+      value_or |= P_OR_AFXN;
   }
   if (mask & PARPORT_CONTROL_INIT) {
     if (val & PARPORT_CONTROL_INIT)
@@ -167,13 +174,26 @@ parport_sunbpp_frob_control(struct parport *p, unsigned char mask,
   }
   if (mask & PARPORT_CONTROL_SELECT) {
     if (val & PARPORT_CONTROL_SELECT)
-      value_or &= ~P_OR_SLCT_IN;
-    else
       value_or |= P_OR_SLCT_IN;
+    else
+      value_or &= ~P_OR_SLCT_IN;
   }
   regs->p_or = value_or;
   regs->p_tcr = value_tcr;
+  dprintk(("frob2: tcr 0x%x or 0x%x\n", regs->p_tcr, regs->p_or));
   return parport_sunbpp_read_control(p);
+}
+
+void
+parport_sunbpp_write_control(struct parport *p, unsigned char d)
+{
+  const unsigned char wm = (PARPORT_CONTROL_STROBE |
+			    PARPORT_CONTROL_AUTOFD |
+			    PARPORT_CONTROL_INIT |
+			    PARPORT_CONTROL_SELECT);
+
+  parport_sunbpp_frob_control (p, wm, d & wm);
+  return;
 }
 
 unsigned char 
@@ -187,6 +207,7 @@ void parport_sunbpp_data_forward (struct parport *p)
   struct bpp_regs *regs = (struct bpp_regs *)p->base;
   unsigned char value_tcr = regs->p_tcr;
 
+  dprintk(("forward\n"));
   value_tcr = regs->p_tcr;
   value_tcr &= ~P_TCR_DIR;
   regs->p_tcr = value_tcr;
@@ -196,6 +217,7 @@ void parport_sunbpp_data_reverse (struct parport *p)
 {
   struct bpp_regs *regs = (struct bpp_regs *)p->base;
 
+  dprintk(("reverse\n"));
   regs->p_tcr |= P_TCR_DIR;
 }
 
@@ -351,7 +373,7 @@ cleanup_module(void)
 	struct parport *p = parport_enumerate(), *tmp;
 	while (p) {
 		tmp = p->next;
-		if (p->modes & PARPORT_MODE_PCSPP) { 
+		if (1/*p->modes & PARPORT_MODE_PCSPP*/) { 
 		  struct parport_operations *ops = p->ops;
 		  if (p->irq != PARPORT_IRQ_NONE) {
 		    parport_sunbpp_disable_irq(p);
