@@ -193,8 +193,9 @@ chrp_setup_arch(unsigned long * memory_start_p, unsigned long * memory_end_p))
 {
 	extern char cmd_line[];
 
-	if ( strncmp("F5", get_property(find_path_device("/"),
-					"ibm,model-class", NULL),2) )
+#if 0		
+	if ( !strncmp("F5", get_property(find_path_device("/"),
+		"ibm,model-class", NULL),2) )
 	{
 		/*
 		 * We remap the PCI info for the python since the
@@ -218,8 +219,8 @@ chrp_setup_arch(unsigned long * memory_start_p, unsigned long * memory_end_p))
 		out_be32( (unsigned *)(0xfed00000+0xf7f60), 0xfc000000 );
 		isa_io_base = 0x80000000;
 		out_be32( (unsigned *)(0xfef00000+0xf7fb0), 0x80000000 );
-		out_be32( (unsigned *)(0xfee00000+0xf7fb0), 0x84000000 );
-		out_be32( (unsigned *)(0xfed00000+0xf7fb0), 0x88000000 );
+		out_be32( (unsigned *)(0xfee00000+0xf7fb0), 0x88000000 );
+		out_be32( (unsigned *)(0xfed00000+0xf7fb0), 0x90000000 );
 		/* remap the PCI mem base addrs and sizes */
 		out_be32( (unsigned *)(0xfef00000+0xf7f40), 0xf0000000 );
 		out_be32( (unsigned *)(0xfee00000+0xf7f40), 0xf8000000 );
@@ -229,6 +230,7 @@ chrp_setup_arch(unsigned long * memory_start_p, unsigned long * memory_end_p))
 		out_be32( (unsigned *)(0xfee00000+0xf7f80), 0xa0000000 );
 		out_be32( (unsigned *)(0xfed00000+0xf7f80), 0xa8000000 );
 	}
+#endif		
 
 	/* init to some ~sane value until calibrate_delay() runs */
 	loops_per_sec = 50000000;
