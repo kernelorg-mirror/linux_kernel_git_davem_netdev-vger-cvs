@@ -144,11 +144,6 @@ static void inline socal_solicited(struct socal *s, unsigned long qno)
 
 	sw_cq = &s->rsp[qno];
 
-	if (sw_cq->pool == NULL) {
-		SOD(("address %08x xram %p\n", sw_cq->hw_cq->address, s->xram))
-		sw_cq->pool =
-			(socal_req *)(s->xram + (sw_cq->hw_cq->address & 0xfffe));
-	}
 	/* Finally an improvement against old SOC :) */
 	sw_cq->in = sbus_readb(s->regs + RESP + qno);
 	SOD (("socal_solicited, %d packets arrived\n",
@@ -259,11 +254,6 @@ static void inline socal_unsolicited (struct socal *s, unsigned long qno)
 	fc_channel *fc;
 
 	sw_cq = &s->rsp[qno];
-	if (sw_cq->pool == NULL) {
-		SOD(("address %08x xram %lx\n", sw_cq->hw_cq->address, s->xram))
-		sw_cq->pool =
-			(socal_req *)(s->xram + (sw_cq->hw_cq->address & 0xfffe));
-	}
 
 	sw_cq->in = sbus_readb(s->regs + RESP + qno);
 	SOD (("socal_unsolicited, %d packets arrived, in %d\n",
