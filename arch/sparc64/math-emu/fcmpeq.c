@@ -23,5 +23,6 @@ int FCMPEQ(void *rd, void *rs2, void *rs1)
 	case 2: fsr &= ~0xc00000000UL; fsr |= (ret << 34); break;
 	case 3: fsr &= ~0x3000000000UL; fsr |= (ret << 36); break;
 	}
+	*(unsigned long *)rd = fsr;
 	return 1;
 }
