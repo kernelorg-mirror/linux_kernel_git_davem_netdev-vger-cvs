@@ -7,6 +7,8 @@
 #ifndef _LINUX_MODULE_H
 #define _LINUX_MODULE_H
 
+#include <linux/config.h>
+
 #ifdef __GENKSYMS__
 # undef MODVERSIONS
 # define MODVERSIONS
