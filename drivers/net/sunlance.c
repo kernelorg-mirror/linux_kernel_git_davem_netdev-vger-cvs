@@ -1,4 +1,4 @@
-/* $Id: sunlance.c,v 1.56 1997-03-14 21:04:45 jj Exp $
+/* $Id: sunlance.c,v 1.57 1997-03-23 00:19:20 davem Exp $
  * lance.c: Linux/Sparc/Lance driver
  *
  *	Written 1995, 1996 by Miguel de Icaza
@@ -216,6 +216,7 @@ struct lance_private {
 	char *name;
 	volatile struct lance_regs *ll;
 	volatile struct lance_init_block *init_block;
+	volatile struct lance_init_block *init_block_dvma;
     
 	int rx_new, tx_new;
 	int rx_old, tx_old;
@@ -265,13 +266,14 @@ static struct lance_private *root_lance_dev = NULL;
 static void load_csrs (struct lance_private *lp)
 {
 	volatile struct lance_regs *ll = lp->ll;
-	volatile struct lance_init_block *ib = lp->init_block;
+	volatile struct lance_init_block *ib_dvma = lp->init_block_dvma;
 	int leptr;
 
-	if(lp->pio_buffer)
-		leptr = 0;
-	else
-		leptr = LANCE_ADDR (ib);
+	/* This is right now because when we are using a PIO buffered
+	 * init block, init_block_dvma is set to zero. -DaveM
+	 */
+	leptr = LANCE_ADDR (ib_dvma);
+
 	ll->rap = LE_CSR1;
 	ll->rdp = (leptr & 0xFFFF);
 	ll->rap = LE_CSR2;
@@ -291,14 +293,15 @@ static void lance_init_ring (struct device *dev)
 {
 	struct lance_private *lp = (struct lance_private *) dev->priv;
 	volatile struct lance_init_block *ib = lp->init_block;
+	volatile struct lance_init_block *ib_dvma = lp->init_block_dvma;
 	volatile struct lance_init_block *aib; /* for LANCE_ADDR computations */
 	int leptr;
 	int i;
     
-	if(lp->pio_buffer)
-		aib = 0;
-	else
-		aib = ib;
+	/* This is right now because when we are using a PIO buffered
+	 * init block, init_block_dvma is set to zero. -DaveM
+	 */
+	aib = ib_dvma;
 
 	/* Lock out other processes while setting up hardware */
 	dev->tbusy = 1;
@@ -309,6 +312,7 @@ static void lance_init_ring (struct device *dev)
 
 	/* Copy the ethernet address to the lance init block
 	 * Note that on the sparc you need to swap the ethernet address.
+	 * Note also we want the CPU ptr of the init_block here.
 	 */
 	ib->phys_addr [0] = dev->dev_addr [1];
 	ib->phys_addr [1] = dev->dev_addr [0];
@@ -974,15 +978,18 @@ int sparc_lance_init (struct device *dev, struct linux_sbus_device *sdev,
 					&lebuffer->reg_addrs [0],
 					lebuffer->num_registers,
 					lebuffer);
+
 		lp->init_block = (void *)
 			sparc_alloc_io (lebuffer->reg_addrs [0].phys_addr, 0,
 				sizeof (struct lance_init_block), "lebuffer", 
 				lebuffer->reg_addrs [0].which_io, 0);
+		lp->init_block_dvma = (void *) 0;
+
 		lp->pio_buffer = 1;
 	} else {
 		lp->init_block = (void *)
 			sparc_dvma_malloc (sizeof (struct lance_init_block),
-				   lancedma);
+					   lancedma, (char **)&lp->init_block_dvma);
 		lp->pio_buffer = 0;
 	}
 	lp->busmaster_regval = prom_getintdefault(sdev->prom_node,

@@ -1,4 +1,4 @@
-/* $Id: ioport.c,v 1.22 1996-10-11 00:59:46 davem Exp $
+/* $Id: ioport.c,v 1.23 1997-03-23 00:19:15 davem Exp $
  * ioport.c:  Simple io mapping allocator.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -110,7 +110,7 @@ void sparc_free_io (void *virtual, int len)
  * now have to know the peculiarities of where to read the Lance data
  * from. (for example)
  */
-void *sparc_dvma_malloc (int len, char *name)
+void *_sparc_dvma_malloc (int len, char *name)
 {
 	unsigned long vaddr, base_address;
 

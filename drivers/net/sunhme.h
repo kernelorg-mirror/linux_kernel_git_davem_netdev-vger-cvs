@@ -507,14 +507,17 @@ struct happy_meal {
 	struct hmeal_bigmacregs  *bigmacregs;     /* I said NO SOLARIS with my bigmac! */
 	struct hmeal_tcvregs     *tcvregs;        /* MIF transceiver regs              */
 
-	struct hmeal_init_block  *happy_block;    /* RX and TX descriptors             */
+	struct hmeal_init_block  *happy_block;    /* RX and TX descriptors (CPU addr)  */
+	struct hmeal_init_block  *hblock_dvma;    /* DVMA visible address happy block  */
 
 	struct sk_buff           *rx_skbs[RX_RING_SIZE];
 	struct sk_buff           *tx_skbs[TX_RING_SIZE];
 
 	int rx_new, tx_new, rx_old, tx_old;
 
-	struct hmeal_buffers     *sun4c_buffers;
+	/* We may use this for Ultra as well, will have to see, maybe not. */
+	struct hmeal_buffers     *sun4c_buffers;  /* CPU visible address.              */
+	struct hmeal_buffers     *s4c_buf_dvma;   /* DVMA visible address.             */
 
 	unsigned int              happy_flags;    /* Driver state flags                */
 	enum happy_transceiver    tcvr_type;      /* Kind of transceiver in use        */

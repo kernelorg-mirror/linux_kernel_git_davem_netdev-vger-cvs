@@ -350,17 +350,19 @@ struct sunqe {
 	struct qe_creg            *qcregs;           /* QEC per-channel Registers      */
 	struct qe_mregs           *mregs;            /* Per-channel MACE Registers     */
 	struct qe_init_block      *qe_block;         /* RX and TX descriptors          */
+	struct qe_init_block      *qblock_dvma;      /* RX and TX descriptors          */
 
 	struct sk_buff            *rx_skbs[RX_RING_SIZE];
 	struct sk_buff            *tx_skbs[TX_RING_SIZE];
 
 	int                        rx_new, tx_new, rx_old, tx_old;
 
-	struct sunqe_buffers      *sun4c_buffers;
+	struct sunqe_buffers      *sun4c_buffers; /* CPU visible address.  */
+	struct sunqe_buffers      *s4c_buf_dvma;  /* DVMA visible address. */
 
 	struct sunqec             *parent;
 
-	struct net_device_stats   net_stats;   /* Statistical counters               */
+	struct net_device_stats   net_stats;     /* Statistical counters               */
 	struct linux_sbus_device  *qe_sbusdev;   /* QE's SBUS device struct            */
 	struct device             *dev;          /* QE's netdevice struct              */
 	int                        channel;      /* Who am I?                          */

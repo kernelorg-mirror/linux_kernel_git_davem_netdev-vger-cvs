@@ -768,8 +768,9 @@ int esp_detect(Scsi_Host_Template *tpnt)
 			if(!eregs)
 				panic("ESP registers unmappable");
 			esp->esp_command =
-				sparc_dvma_malloc(16, "ESP DVMA Cmd Block");
-			if(!esp->esp_command)
+				sparc_dvma_malloc(16, "ESP DVMA Cmd Block",
+						  (char **)&esp->esp_command_dvma);
+			if(!esp->esp_command || !esp->esp_command_dvma)
 				panic("ESP DVMA transport area unmappable");
 
 			/* Set up the irq's etc. */
@@ -1478,7 +1479,7 @@ after_nego_msg_built:
 		tmp |= (DMA_SCSI_DISAB | DMA_ENABLE);
 		tmp &= ~(DMA_ST_WRITE);
 		dregs->cnt = 16;
-		dregs->st_addr = esp->esp_command;
+		dregs->st_addr = esp->esp_command_dvma;
 		dregs->cond_reg = tmp;
 	} else {
 		/* Set up the DMA and ESP counters */
@@ -1489,7 +1490,7 @@ after_nego_msg_built:
 			if(i) /* Workaround ESC gate array SBUS rerun bug. */
 				dregs->cnt = (PAGE_SIZE);
 		}
-		dregs->st_addr = esp->esp_command;
+		dregs->st_addr = esp->esp_command_dvma;
 
 		/* Tell ESP to "go". */
 		esp_cmd(esp, eregs, the_esp_command);
@@ -2239,7 +2240,7 @@ static inline int esp_bytes_sent(struct Sparc_ESP *esp,
 				 int fifo_count)
 {
 	int rval = (((unsigned long)dregs->st_addr) -
-		    ((unsigned long)esp->esp_command));
+		    ((unsigned long)esp->esp_command_dvma));
 
 	if(esp->dma->revision == dvmarev1)
 		rval -= (4 - ((dregs->cond_reg & DMA_READ_AHEAD)>>11));
@@ -2784,7 +2785,7 @@ static int esp_do_phase_determine(struct Sparc_ESP *esp,
 				dregs->cond_reg |= (DMA_ST_WRITE | DMA_ENABLE);
 				if(esp->dma->revision == dvmaesc1)
 					dregs->cnt = 0x1000;
-				dregs->st_addr = esp->esp_command;
+				dregs->st_addr = esp->esp_command_dvma;
 				esp_cmd(esp, eregs, ESP_CMD_DMA | ESP_CMD_ICCSEQ);
 			} else {
 				/* Using DVMA for status/message bytes is
@@ -3541,7 +3542,7 @@ static int esp_do_cmdbegin(struct Sparc_ESP *esp, struct Sparc_ESP_regs *eregs,
 		tmp |= (DMA_SCSI_DISAB | DMA_ENABLE);
 		tmp &= ~(DMA_ST_WRITE);
 		dregs->cnt = i;
-		dregs->st_addr = &esp->esp_command[0];
+		dregs->st_addr = &esp->esp_command_dvma[0];
 		dregs->cond_reg = tmp;
 	} else {
 		esp_cmd(esp, eregs, ESP_CMD_FLUSH);
@@ -3589,7 +3590,7 @@ static int esp_do_msgout(struct Sparc_ESP *esp, struct Sparc_ESP_regs *eregs,
 			esp_cmd(esp, eregs, ESP_CMD_TI);
 		} else {
 			dma_setup(dregs, esp->dma->revision,
-				  (char *) esp->esp_command, 2, 0);
+				  (char *) esp->esp_command_dvma, 2, 0);
 			esp_setcount(eregs, 2, 0);
 			esp_cmd(esp, eregs, ESP_CMD_DMA | ESP_CMD_TI);
 		}
@@ -3606,7 +3607,7 @@ static int esp_do_msgout(struct Sparc_ESP *esp, struct Sparc_ESP_regs *eregs,
 			esp_cmd(esp, eregs, ESP_CMD_TI);
 		} else {
 			dma_setup(dregs, esp->dma->revision,
-				  (char *) esp->esp_command, 4, 0);
+				  (char *) esp->esp_command_dvma, 4, 0);
 			esp_setcount(eregs, 4, 0);
 			esp_cmd(esp, eregs, ESP_CMD_DMA | ESP_CMD_TI);
 		}
@@ -3624,7 +3625,7 @@ static int esp_do_msgout(struct Sparc_ESP *esp, struct Sparc_ESP_regs *eregs,
 			esp_cmd(esp, eregs, ESP_CMD_TI);
 		} else {
 			dma_setup(dregs, esp->dma->revision,
-				  (char *) esp->esp_command, 5, 0);
+				  (char *) esp->esp_command_dvma, 5, 0);
 			esp_setcount(eregs, 5, 0);
 			esp_cmd(esp, eregs, ESP_CMD_DMA | ESP_CMD_TI);
 		}

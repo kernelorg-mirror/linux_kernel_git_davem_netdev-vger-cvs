@@ -1,4 +1,4 @@
-/* $Id: io.h,v 1.11 1996-11-19 11:26:14 davem Exp $ */
+/* $Id: io.h,v 1.12 1997-03-23 00:19:29 davem Exp $ */
 #ifndef __SPARC_IO_H
 #define __SPARC_IO_H
 
@@ -137,7 +137,17 @@ extern __inline__ void unmapioaddr(unsigned long virt_addr)
 
 extern void *sparc_alloc_io (void *, void *, int, char *, int, int);
 extern void sparc_free_io (void *, int);
-extern void *sparc_dvma_malloc (int, char *);
+extern void *_sparc_dvma_malloc (int, char *);
+
+/* Returns CPU visible address, dvmaaddr_p is a pointer to where
+ * the DVMA visible (ie. SBUS/PSYCO+PCI) address should be stored.
+ */
+static __inline__ void *sparc_dvma_malloc(int size, char *name, char **dvmaaddr_p)
+{
+	void *cpuaddr = _sparc_dvma_malloc(size, name);
+	*dvmaaddr_p = (char *) cpuaddr;
+	return cpuaddr;
+}
 
 #define virt_to_phys(x) __pa((unsigned long)(x))
 #define phys_to_virt(x) __va((unsigned long)(x))
