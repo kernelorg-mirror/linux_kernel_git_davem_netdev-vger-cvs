@@ -652,13 +652,15 @@ asmlinkage int sunos_nfs_mount(char *dir_name, int linux_flags, void *data)
 	ret = do_mount (dev, dir_name, "nfs", linux_flags, &linux_nfs_mount);
 	if (ret)
 	    put_unnamed_dev(dev);
-	
+
+#if 0
 	/* Kill the process: the nfs directory is already mounted */
 	regs = (struct pt_regs *) (((current->tss.ksp) & PAGE_MASK) +
 				   (PAGE_SIZE - TRACEREG_SZ));
 	current->tss.sig_address = regs->pc;
 	current->tss.sig_desc = regs->u_regs[UREG_G1];
 	send_sig(SIGSYS, current, 1);
+#endif
 	return ret;
 }
 
@@ -698,8 +700,7 @@ sunos_mount(char *type, char *dir, int flags, void *data)
 		dev_fname = (((struct xiafs_mntargs *) data)->dev_name);
 	} else if(strcmp(type, "nfs") == 0) {
 		error = sunos_nfs_mount (dir, flags, data);
-		if (error)
-			return error;
+		return error;
         } else if(strcmp(type, "ufs") == 0) {
 		printk("Warning: UFS filesystem mounts unsupported.\n");
 		return -ENODEV;
