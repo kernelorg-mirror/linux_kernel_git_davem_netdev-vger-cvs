@@ -1,4 +1,4 @@
-/* $Id: suncons.c,v 1.47 1997-02-04 07:29:01 davem Exp $
+/* $Id: suncons.c,v 1.48 1997-02-06 10:03:27 ecd Exp $
  *
  * suncons.c: Sun SparcStation console support.
  *
@@ -1266,7 +1266,7 @@ sun_blitc(uint charattr, unsigned long addr)
 		dst = (unsigned char *)(((unsigned long)con_fb_base) + FBUF_OFFSET(idx));
 
 		save_and_cli(flags);
-		if ((!(attrib & 0xf0)) ^ (idx == cursor_pos)) {
+		if ((!(charattr & 0xf000)) ^ (idx == cursor_pos)) {
 			for(j = 0; j < CHAR_HEIGHT; j++, font_row++, dst+=CHARS_PER_LINE)
 				*dst = ~(*font_row);
 		} else {
