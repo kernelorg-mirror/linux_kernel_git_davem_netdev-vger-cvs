@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.64 1997-11-07 15:01:44 jj Exp $ */
+/* $Id: pgtable.h,v 1.65 1998-01-14 17:22:45 jj Exp $ */
 #ifndef _SPARC_PGTABLE_H
 #define _SPARC_PGTABLE_H
 
@@ -399,5 +399,6 @@ __get_iospace (unsigned long addr)
 
 #define module_map      vmalloc
 #define module_unmap    vfree
+#define module_shrink	vshrink
 
 #endif /* !(_SPARC_PGTABLE_H) */

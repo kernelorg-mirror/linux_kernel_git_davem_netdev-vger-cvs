@@ -510,6 +510,7 @@ extern void (*update_mmu_cache)(struct vm_area_struct *vma,
 
 #define module_map      vmalloc
 #define module_unmap    vfree
+#define module_shrink	vshrink
 
 /* TLB operations. */
 extern inline void tlb_probe(void)

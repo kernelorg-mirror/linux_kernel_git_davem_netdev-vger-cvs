@@ -520,5 +520,6 @@ extern inline pte_t mk_swap_pte(unsigned long type, unsigned long offset)
 
 #define module_map	vmalloc
 #define module_unmap	vfree
+#define module_shrink	vshrink
 
 #endif /* _ALPHA_PGTABLE_H */

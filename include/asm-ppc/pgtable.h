@@ -416,5 +416,6 @@ extern void flush_hash_page(unsigned context, unsigned long va);
 
 #define module_map      vmalloc
 #define module_unmap    vfree
+#define module_shrink	vshrink
 
 #endif /* _PPC_PGTABLE_H */
