@@ -8,7 +8,10 @@
 #include <asm/page.h>
 #include <asm/pgtable.h>
 
-void
+unsigned int srmmu_pmd_align(unsigned int addr) { return SRMMU_PMD_ALIGN(addr); }
+unsigned int srmmu_pgdir_align(unsigned int addr) { return SRMMU_PGDIR_ALIGN(addr); }
+
+unsigned long
 srmmu_vmalloc_start(void)
 {
 	return ((high_memory + SRMMU_VMALLOC_OFFSET) & ~(SRMMU_VMALLOC_OFFSET-1));
@@ -26,12 +29,18 @@ srmmu_pgd_page(pgd_t pgd)
 	return ((pgd_val(pgd) & (SRMMU_PTD_PTP_MASK)) >> (SRMMU_PTD_PTP_SHIFT));
 }
 
+unsigned long 
+srmmu_pte_page(pte_t pte)
+{
+	return ((pte_val(pte) & (SRMMU_PTE_PPN_MASK)) >> (SRMMU_PTE_PPN_SHIFT));
+}
+
 /* This must update the context register for this process.  TODO */
 void
-srmmu_update_rootmmu_dir(struct task_struct *tsk, pgd_t pgdir) { return; }
+srmmu_update_rootmmu_dir(struct task_struct *tsk, pgd_t *pgdir) { return; }
 
 int srmmu_pte_none(pte_t pte)		{ return !((pte_val(pte)&(SRMMU_PTE_ET_MASK)) == SRMMU_ET_PTE); }
-int srmmu_pte_present(pte_t pte)	{ return pte_val(pte) & _PAGE_VALID; }
+int srmmu_pte_present(pte_t pte)	{ return pte_val(pte) & _SRMMU_PAGE_VALID; }
 int srmmu_pte_inuse(pte_t *ptep)        { return mem_map[MAP_NR(ptep)] != 1; }
 void srmmu_pte_clear(pte_t *ptep)	{ pte_val(*ptep) = 0; }
 void srmmu_pte_reuse(pte_t *ptep)
@@ -47,9 +56,9 @@ int srmmu_pmd_bad(pmd_t pmd)
 		(pmd_page(pmd) > high_memory);
 }
 
-int srmmu_pmd_present(pmd_t pmd)	{ return pmd_val(pmd) & _PMD_VALID; }
-int srmmu_pmd_inuse(pmd_t *pmdp)        { return ((pmd_val(pmd)&SRMMU_PTD_ET_MASK) == SRMMU_ET_PTD); }
-void srmmu_pmd_clear(pmd_t *pmdp)	{ pmd_val(*pmdp) &= SRMMU_PTP_MASK; }
+int srmmu_pmd_present(pmd_t pmd)	{ return pmd_val(pmd) & _SRMMU_PMD_VALID; }
+int srmmu_pmd_inuse(pmd_t *pmdp)        { return ((pmd_val(*pmdp)&SRMMU_PTD_ET_MASK) == SRMMU_ET_PTD); }
+void srmmu_pmd_clear(pmd_t *pmdp)	{ pmd_val(*pmdp) &= SRMMU_PTD_PTP_MASK; }
 void srmmu_pmd_reuse(pmd_t * pmdp)
 {
         if (!(mem_map[MAP_NR(pmdp)] & MAP_PAGE_RESERVED))
@@ -62,9 +71,9 @@ int srmmu_pgd_bad(pgd_t pgd)
 	return ((pgd_val(pgd) & SRMMU_PTD_ET_MASK) != SRMMU_ET_PTD) || 
 		(pgd_page(pgd) > high_memory);
 }
-int srmmu_pgd_present(pgd_t pgd)	{ return pgd_val(pgd) & _PGD_VALID; }
+int srmmu_pgd_present(pgd_t pgd)	{ return pgd_val(pgd) & _SRMMU_PGD_VALID; }
 int srmmu_pgd_inuse(pgd_t *pgdp)        { return mem_map[MAP_NR(pgdp)] != 1; }
-void srmmu_pgd_clear(pgd_t * pgdp)	{ pgd_val(*pgdp) &= SRMMU_PTP_MASK; }
+void srmmu_pgd_clear(pgd_t * pgdp)	{ pgd_val(*pgdp) &= SRMMU_PTD_PTP_MASK; }
 void srmmu_pgd_reuse(pgd_t *pgdp)
 {
   if (!(mem_map[MAP_NR(pgdp)] & MAP_PAGE_RESERVED))
@@ -75,28 +84,28 @@ void srmmu_pgd_reuse(pgd_t *pgdp)
  * The following only work if pte_present() is true.
  * Undefined behaviour if not..
  */
-int srmmu_pte_read(pte_t pte)		{ return (pte_val(pte) & _PAGE_RDONLY) || (pte_val(pte) & _PAGE_WRITE_USR); }
-int srmmu_pte_write(pte_t pte)		{ return pte_val(pte) & _PAGE_WRITE_USR; }
-int srmmu_pte_exec(pte_t pte)		{ return pte_val(pte) & _PAGE_EXEC; }
-int srmmu_pte_dirty(pte_t pte)		{ return pte_val(pte) & _PAGE_DIRTY; }
-int srmmu_pte_young(pte_t pte)		{ return pte_val(pte) & _PAGE_REF; }
-int srmmu_pte_cow(pte_t pte)		{ return pte_val(pte) & _PAGE_COW; }
+int srmmu_pte_read(pte_t pte)		{ return (pte_val(pte) & _SRMMU_PAGE_RDONLY) || (pte_val(pte) & _SRMMU_PAGE_WRITE_USR); }
+int srmmu_pte_write(pte_t pte)		{ return pte_val(pte) & _SRMMU_PAGE_WRITE_USR; }
+int srmmu_pte_exec(pte_t pte)		{ return pte_val(pte) & _SRMMU_PAGE_EXEC; }
+int srmmu_pte_dirty(pte_t pte)		{ return pte_val(pte) & _SRMMU_PAGE_DIRTY; }
+int srmmu_pte_young(pte_t pte)		{ return pte_val(pte) & _SRMMU_PAGE_REF; }
+int srmmu_pte_cow(pte_t pte)		{ return pte_val(pte) & _SRMMU_PAGE_COW; }
 
 /* When we change permissions, we first clear all bits in the ACCESS field
  * then apply the wanted bits.
  */
-pte_t srmmu_pte_wrprotect(pte_t pte)	{ pte_val(pte) &= ~SRMMU_PTE_ACC_MASK; pte_val(pte) |= _PAGE_EXEC; return pte; }
-pte_t srmmu_pte_rdprotect(pte_t pte)	{ pte_val(pte) &= ~SRMMU_PTE_ACC_MASK; pte_val(pte) |= _PAGE_NOREAD; return pte; }
-pte_t srmmu_pte_exprotect(pte_t pte)	{ pte_val(pte) &= ~SRMMU_PTE_ACC_MASK; pte_val(pte) |= _PAGE_WRITE_USR; return pte; }
-pte_t srmmu_pte_mkclean(pte_t pte)	{ pte_val(pte) &= ~_PAGE_DIRTY; return pte; }
-pte_t srmmu_pte_mkold(pte_t pte)	{ pte_val(pte) &= ~_PAGE_REF; return pte; }
-pte_t srmmu_pte_uncow(pte_t pte)	{ pte_val(pte) &= ~SRMMU_PTE_ACC_MASK; pte_val(pte) |= _PAGE_UNCOW; return pte; }
-pte_t srmmu_pte_mkwrite(pte_t pte)	{ pte_val(pte) &= ~SRMMU_PTE_ACC_MASK; pte_val(pte) |= _PAGE_WRITE_USR; return pte; }
-pte_t srmmu_pte_mkread(pte_t pte)	{ pte_val(pte) &= ~SRMMU_PTE_ACC_MASK; pte_val(pte) |= _PAGE_RDONLY; return pte; }
-pte_t srmmu_pte_mkexec(pte_t pte)	{ pte_val(pte) &= ~SRMMU_PTE_ACC_MASK; pte_val(pte) |= _PAGE_EXEC; return pte; }
-pte_t srmmu_pte_mkdirty(pte_t pte)	{ pte_val(pte) |= _PAGE_DIRTY; return pte; }
-pte_t srmmu_pte_mkyoung(pte_t pte)	{ pte_val(pte) |= _PAGE_REF; return pte; }
-pte_t srmmu_pte_mkcow(pte_t pte)	{ pte_val(pte) &= ~SRMMU_PTE_ACC_MASK; pte_val(pte) |= _PAGE_COW; return pte; }
+pte_t srmmu_pte_wrprotect(pte_t pte)	{ pte_val(pte) &= ~SRMMU_PTE_ACC_MASK; pte_val(pte) |= _SRMMU_PAGE_EXEC; return pte; }
+pte_t srmmu_pte_rdprotect(pte_t pte)	{ pte_val(pte) &= ~SRMMU_PTE_ACC_MASK; pte_val(pte) |= _SRMMU_PAGE_NOREAD; return pte; }
+pte_t srmmu_pte_exprotect(pte_t pte)	{ pte_val(pte) &= ~SRMMU_PTE_ACC_MASK; pte_val(pte) |= _SRMMU_PAGE_WRITE_USR; return pte; }
+pte_t srmmu_pte_mkclean(pte_t pte)	{ pte_val(pte) &= ~_SRMMU_PAGE_DIRTY; return pte; }
+pte_t srmmu_pte_mkold(pte_t pte)	{ pte_val(pte) &= ~_SRMMU_PAGE_REF; return pte; }
+pte_t srmmu_pte_uncow(pte_t pte)	{ pte_val(pte) &= ~SRMMU_PTE_ACC_MASK; pte_val(pte) |= _SRMMU_PAGE_UNCOW; return pte; }
+pte_t srmmu_pte_mkwrite(pte_t pte)	{ pte_val(pte) &= ~SRMMU_PTE_ACC_MASK; pte_val(pte) |= _SRMMU_PAGE_WRITE_USR; return pte; }
+pte_t srmmu_pte_mkread(pte_t pte)	{ pte_val(pte) &= ~SRMMU_PTE_ACC_MASK; pte_val(pte) |= _SRMMU_PAGE_RDONLY; return pte; }
+pte_t srmmu_pte_mkexec(pte_t pte)	{ pte_val(pte) &= ~SRMMU_PTE_ACC_MASK; pte_val(pte) |= _SRMMU_PAGE_EXEC; return pte; }
+pte_t srmmu_pte_mkdirty(pte_t pte)	{ pte_val(pte) |= _SRMMU_PAGE_DIRTY; return pte; }
+pte_t srmmu_pte_mkyoung(pte_t pte)	{ pte_val(pte) |= _SRMMU_PAGE_REF; return pte; }
+pte_t srmmu_pte_mkcow(pte_t pte)	{ pte_val(pte) &= ~SRMMU_PTE_ACC_MASK; pte_val(pte) |= _SRMMU_PAGE_COW; return pte; }
 
 /*
  * Conversion functions: convert a page and protection to a page entry,
@@ -171,25 +180,25 @@ srmmu_pte_alloc_kernel(pmd_t *pmd, unsigned long address)
 	pte_t *page;
 
 	address = (address >> PAGE_SHIFT) & (SRMMU_PTRS_PER_PTE - 1);
-	if (pmd_none(*pmd)) {
-		page = (pte_t *) = get_free_page(GFP_KERNEL);
-		if (pmd_none(*pmd)) {
+	if (srmmu_pmd_none(*pmd)) {
+		page = (pte_t *) get_free_page(GFP_KERNEL);
+		if (srmmu_pmd_none(*pmd)) {
 			if (page) {
-				pmd_set(pmd, page);
+				srmmu_pmd_set(pmd, page);
 				mem_map[MAP_NR(page)] = MAP_PAGE_RESERVED;
 				return page + address;
 			}
-			pmd_set(pmd, (pte_t *) SRMMU_ET_INVALUD);
+			srmmu_pmd_set(pmd, (pte_t *) SRMMU_ET_INVALID);
 			return NULL;
 		}
 		free_page((unsigned long) page);
 	}
-	if (pmd_bad(*pmd)) {
+	if (srmmu_pmd_bad(*pmd)) {
 		printk("Bad pmd in pte_alloc_kernel: %08lx\n", pmd_val(*pmd));
-		pmd_set(pmd, (pte_t *) SRMMU_ET_INVALID);
+		srmmu_pmd_set(pmd, (pte_t *) SRMMU_ET_INVALID);
 		return NULL;
 	}
-	return (pte_t *) pmd_page(*pmd) + address;
+	return (pte_t *) srmmu_pmd_page(*pmd) + address;
 }
 
 /* Full three level on SRMMU */
@@ -206,25 +215,25 @@ srmmu_pmd_alloc_kernel(pgd_t *pgd, unsigned long address)
 	pmd_t *page;
 
 	address = (address >> SRMMU_PMD_SHIFT) & (SRMMU_PTRS_PER_PMD - 1);
-	if (pgd_none(*pgd)) {
-		page = (pmd_t *) = get_free_page(GFP_KERNEL);
-		if (pgd_none(*pgd)) {
+	if (srmmu_pgd_none(*pgd)) {
+		page = (pmd_t *) get_free_page(GFP_KERNEL);
+		if (srmmu_pgd_none(*pgd)) {
 			if (page) {
-				pgd_set(pgd, page);
+				srmmu_pgd_set(pgd, page);
 				mem_map[MAP_NR(page)] = MAP_PAGE_RESERVED;
 				return page + address;
 			}
-			pgd_set(pgd, (pmd_t *) SRMMU_ET_INVALID);
+			srmmu_pgd_set(pgd, (pmd_t *) SRMMU_ET_INVALID);
 			return NULL;
 		}
 		free_page((unsigned long) page);
 	}
-	if (pgd_bad(*pgd)) {
+	if (srmmu_pgd_bad(*pgd)) {
 		printk("Bad pgd in pmd_alloc_kernel: %08lx\n", pgd_val(*pgd));
-		pgd_set(pgd, (pmd_t *) SRMMU_ET_INVALID);
+		srmmu_pgd_set(pgd, (pmd_t *) SRMMU_ET_INVALID);
 		return NULL;
 	}
-	return (pmd_t *) pgd_page(*pgd) + address;
+	return (pmd_t *) srmmu_pgd_page(*pgd) + address;
 }
 
 void
@@ -240,21 +249,21 @@ srmmu_pte_alloc(pmd_t * pmd, unsigned long address)
 
 	address = (address >> PAGE_SHIFT) & (SRMMU_PTRS_PER_PTE - 1);
 	if (pmd_none(*pmd)) {
-		page = (pte_t *) = get_free_page(GFP_KERNEL);
+		page = (pte_t *) get_free_page(GFP_KERNEL);
 		if (pmd_none(*pmd)) {
 			if (page) {
-				pmd_set(pmd, page);
+				srmmu_pmd_set(pmd, page);
 				mem_map[MAP_NR(page)] = MAP_PAGE_RESERVED;
 				return page + address;
 			}
-			pmd_set(pmd, (pte_t *) SRMMU_ET_INVALUD);
+			srmmu_pmd_set(pmd, (pte_t *) SRMMU_ET_INVALID);
 			return NULL;
 		}
 		free_page((unsigned long) page);
 	}
 	if (pmd_bad(*pmd)) {
 		printk("Bad pmd in pte_alloc_kernel: %08lx\n", pmd_val(*pmd));
-		pmd_set(pmd, (pte_t *) SRMMU_ET_INVALID);
+		srmmu_pmd_set(pmd, (pte_t *) SRMMU_ET_INVALID);
 		return NULL;
 	}
 	return (pte_t *) pmd_page(*pmd) + address;
@@ -277,24 +286,24 @@ srmmu_pmd_alloc(pgd_t * pgd, unsigned long address)
 
 	address = (address >> SRMMU_PMD_SHIFT) & (SRMMU_PTRS_PER_PMD - 1);
 	if (pgd_none(*pgd)) {
-		page = (pmd_t *) = get_free_page(GFP_KERNEL);
-		if (pgd_none(*pgd)) {
+		page = (pmd_t *) get_free_page(GFP_KERNEL);
+		if (srmmu_pgd_none(*pgd)) {
 			if (page) {
-				pgd_set(pgd, page);
+				srmmu_pgd_set(pgd, (pmd_t *) page);
 				mem_map[MAP_NR(page)] = MAP_PAGE_RESERVED;
 				return page + address;
 			}
-			pgd_set(pgd, (pmd_t *) SRMMU_ET_INVALID);
+			srmmu_pgd_set(pgd, (pmd_t *) SRMMU_ET_INVALID);
 			return NULL;
 		}
 		free_page((unsigned long) page);
 	}
-	if (pgd_bad(*pgd)) {
+	if (srmmu_pgd_bad(*pgd)) {
 		printk("Bad pgd in pmd_alloc_kernel: %08lx\n", pgd_val(*pgd));
-		pgd_set(pgd, (pmd_t *) SRMMU_ET_INVALID);
+		srmmu_pgd_set(pgd, (pmd_t *) SRMMU_ET_INVALID);
 		return NULL;
 	}
-	return (pmd_t *) pgd_page(*pgd) + address;
+	return (pmd_t *) srmmu_pgd_page(*pgd) + address;
 }
 
 void
@@ -345,6 +354,43 @@ srmmu_get_context(void)
 	return ctx;
 }
 
+/* Low level IO area allocation on the SRMMU. */
+void srmmu_mapioaddr(unsigned long physaddr, unsigned long virt_addr)
+{
+  unsigned long page_entry;
+
+  page_entry = ((physaddr << SRMMU_PTE_PPN_SHIFT) & SRMMU_PTE_PPN_MASK);
+  page_entry |= (SRMMU_ET_PTE | SRMMU_ACC_S_RDWREXEC);
+  page_entry &= (~SRMMU_PTE_C_MASK);
+
+  /* Here is where we load the pte entry. */
+  return;
+}
+
+/* Paging initialization on the Sparc Reference MMU. */
+/* #define DEBUG_PAGING */
+unsigned long
+srmmu_paging_init(unsigned long start_mem, unsigned long end_mem)
+{
+	return start_mem;
+}
+
+/* Test the WP bit on the Sparc Reference MMU. */
+void
+srmmu_test_wp(void)
+{
+	wp_works_ok = -1;
+	pg0[0] = pte_val(mk_pte(0, SRMMU_PAGE_READONLY));
+
+	/* Let it rip... */
+	__asm__ __volatile__("st %%g0, [0x0]\n\t": : :"memory");
+	pg0[0] = 0;
+	if (wp_works_ok < 0)
+		wp_works_ok = 0;
+	return;
+}
+
+
 /* Load up routines and constants for sun4m mmu */
 void
 ld_mmu_srmmu(void)
@@ -355,11 +401,9 @@ ld_mmu_srmmu(void)
 	pmd_shift = SRMMU_PMD_SHIFT;
 	pmd_size = SRMMU_PMD_SIZE;
 	pmd_mask = SRMMU_PMD_MASK;
-	pmd_align = SRMMU_PMD_ALIGN;
 	pgdir_shift = SRMMU_PGDIR_SHIFT;
 	pgdir_size = SRMMU_PGDIR_SIZE;
 	pgdir_mask = SRMMU_PGDIR_MASK;
-	pgdir_align = SRMMU_PGDIR_ALIGN;
 
 	ptrs_per_pte = SRMMU_PTRS_PER_PTE;
 	ptrs_per_pmd = SRMMU_PTRS_PER_PMD;
@@ -373,6 +417,10 @@ ld_mmu_srmmu(void)
 	page_invalid = SRMMU_PAGE_INVALID;
 	
 	/* Functions */
+	invalidate = srmmu_invalidate;
+	switch_to_context = srmmu_switch_to_context;
+	pmd_align = srmmu_pmd_align;
+	pgdir_align = srmmu_pgdir_align;
 	vmalloc_start = srmmu_vmalloc_start;
 
 	pte_page = srmmu_pte_page;
@@ -402,7 +450,7 @@ ld_mmu_srmmu(void)
 	pgd_reuse = srmmu_pgd_reuse;
 
 	mk_pte = srmmu_mk_pte;
-	pgd_set = srmmu_pgd_set;
+	pgd_set = srmmu_pgd_set;  /* XXX needs a cast */
 	pte_modify = srmmu_pte_modify;
 	pgd_offset = srmmu_pgd_offset;
 	pmd_offset = srmmu_pmd_offset;
