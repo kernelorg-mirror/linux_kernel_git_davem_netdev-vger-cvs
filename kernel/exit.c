@@ -525,6 +525,8 @@ NORET_TYPE void do_exit(long code)
 {
 	if (in_interrupt())
 		printk("Aiee, killing interrupt handler\n");
+	if (current == task[0])
+		panic("Attempted to kill the idle task!");
 fake_volatile:
 	acct_process(code);
 	current->flags |= PF_EXITING;
