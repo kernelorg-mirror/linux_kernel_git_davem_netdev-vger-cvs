@@ -280,7 +280,7 @@ C_LABEL(sys_call_table):
 	.align 4
 	.globl C_LABEL(sunos_sys_table)
 C_LABEL(sunos_sys_table):
-	.long C_LABEL(sys_ni_syscall)		/* 0 */
+	.long C_LABEL(sunos_nosys)
 	.long C_LABEL(sys_exit)
 	.long C_LABEL(sys_fork)
 	.long C_LABEL(sys_read)
@@ -293,62 +293,62 @@ C_LABEL(sunos_sys_table):
 	.long C_LABEL(sys_unlink)		/* 10 */
 	.long C_LABEL(sunos_execv)		/* execve() minus envp arg */
 	.long C_LABEL(sys_chdir)
-	.long C_LABEL(sys_ni_syscall)		/* Obsolete sys_time(), unused */
+	.long C_LABEL(sunos_nosys)		/* Obsolete sys_time(), unused */
 	.long C_LABEL(sys_mknod)
 	.long C_LABEL(sys_chmod)		/* 15 */
 	.long C_LABEL(sys_chown)
 	.long C_LABEL(sunos_brk)
-	.long C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sunos_nosys)
 	.long C_LABEL(sys_lseek)
 	.long C_LABEL(sunos_getpid)		/* 20 */
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)		/* SunOS uses setreuid() */
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)		/* SunOS uses setreuid() */
 	.long C_LABEL(sunos_getuid)
-	.long C_LABEL(sys_ni_syscall)		/* 25 */
-	.long C_LABEL(sys_ni_syscall)		/* this will be sys_ptrace() */
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)		/* Done via sigblock & sigpause */
-	.long C_LABEL(sys_ni_syscall)		/* 30 */
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sunos_nosys)		/* 25 */
+	.long C_LABEL(sunos_nosys)		/* this will be sys_ptrace() */
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)		/* Old SunOS fstat, unsupported */
+	.long C_LABEL(sunos_nosys)		/* Done via sigblock & sigpause */
+	.long C_LABEL(sunos_nosys)		/* 30 */
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)
 	.long C_LABEL(sys_access)
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)		/* 35 */
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)		/* 35 */
 	.long C_LABEL(sys_sync)
 	.long C_LABEL(sys_kill)
 	.long C_LABEL(sys_newstat)
-	.long C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sunos_nosys)
 	.long C_LABEL(sys_newlstat)		/* 40 */
 	.long C_LABEL(sys_dup)
 	.long C_LABEL(sys_pipe)
-	.long C_LABEL(sys_ni_syscall)		/* SunOS sys_times() */
+	.long C_LABEL(sunos_nosys)		/* SunOS sys_times() */
 	.long C_LABEL(sys_profil)
-	.long C_LABEL(sys_ni_syscall)		/* 45 */
-	.long C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sunos_nosys)		/* 45 */
+	.long C_LABEL(sunos_nosys)
 	.long C_LABEL(sunos_getgid)
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)		/* 50 */
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)		/* 50 */
 	.long C_LABEL(sys_acct)
-	.long C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sunos_nosys)
 	.long C_LABEL(sunos_mctl)
 	.long C_LABEL(sys_ioctl)
 	.long C_LABEL(sys_reboot)		/* 55 */
-	.long C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sunos_nosys)
 	.long C_LABEL(sys_symlink)
 	.long C_LABEL(sys_readlink)
 	.long C_LABEL(sys_execve)
 	.long C_LABEL(sys_umask)		/* 60 */
 	.long C_LABEL(sys_chroot)
 	.long C_LABEL(sys_newfstat)
-	.long C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sunos_nosys)
 	.long C_LABEL(sys_getpagesize)
 	.long C_LABEL(sunos_msync)		/* 65 */
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sunos_vfork)
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)
 	.long C_LABEL(sunos_sbrk)
 	.long C_LABEL(sunos_sstk)		/* 70 */
 	.long C_LABEL(sunos_mmap)
@@ -357,24 +357,24 @@ C_LABEL(sunos_sys_table):
 	.long C_LABEL(sys_mprotect)
 	.long C_LABEL(sunos_madvise)		/* 75 */
 	.long C_LABEL(sys_vhangup)
-	.long C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sunos_nosys)
 	.long C_LABEL(sunos_mincore)
 	.long C_LABEL(sys_getgroups)
 	.long C_LABEL(sys_setgroups)		/* 80 */
 	.long C_LABEL(sys_getpgrp)
 	.long C_LABEL(sys_setpgid)
 	.long C_LABEL(sys_setitimer)
-	.long C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sunos_nosys)
 	.long C_LABEL(sys_swapon)		/* 85 */
 	.long C_LABEL(sys_getitimer)
 	.long C_LABEL(sys_gethostname)
 	.long C_LABEL(sys_sethostname)
 	.long C_LABEL(sunos_getdtablesize)
 	.long C_LABEL(sys_dup2)			/* 90 */
-	.long C_LABEL(sys_ni_syscall)		/* getdopt() does nothing */
+	.long C_LABEL(sunos_nosys)		/* getdopt() does nothing */
 	.long C_LABEL(sys_fcntl)
 	.long C_LABEL(sys_select)
-	.long C_LABEL(sys_ni_syscall)		/* setdopt() also does nothing */
+	.long C_LABEL(sunos_nosys)		/* setdopt() also does nothing */
 	.long C_LABEL(sys_fsync)		/* 95 */
 	.long C_LABEL(sys_setpriority)
 	.long C_LABEL(sys_socket)
@@ -383,155 +383,155 @@ C_LABEL(sunos_sys_table):
 	.long C_LABEL(sys_getpriority)		/* 100 */
 	.long C_LABEL(sys_send)
 	.long C_LABEL(sys_recv)
-	.long C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sunos_nosys)
 	.long C_LABEL(sys_bind)
 	.long C_LABEL(sys_setsockopt)		/* 105 */
 	.long C_LABEL(sys_listen)
-	.long C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sunos_nosys)
 	.long C_LABEL(sys_sigaction)		/* sigvec */
 	.long C_LABEL(sunos_sigblock)		/* sigblock */
 	.long C_LABEL(sys_ssetmask)		/* sigsetmask -- 110 */
-	.long C_LABEL(sys_ni_syscall)		/* sigpause */
-	.long C_LABEL(sys_ni_syscall)		/* sigstack */
-	.long C_LABEL(sys_ni_syscall)		/* recvmsg */
-	.long C_LABEL(sys_ni_syscall)		/* sendmsg */
-	.long C_LABEL(sys_ni_syscall)		/* vtrace -- 115 */
+	.long C_LABEL(sunos_nosys)		/* sigpause */
+	.long C_LABEL(sunos_nosys)		/* sigstack */
+	.long C_LABEL(sunos_nosys)		/* recvmsg */
+	.long C_LABEL(sunos_nosys)		/* sendmsg */
+	.long C_LABEL(sunos_nosys)		/* vtrace -- 115 */
 	.long C_LABEL(sys_gettimeofday)
 	.long C_LABEL(sys_getrusage)
 	.long C_LABEL(sys_getsockopt)
-	.long C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sunos_nosys)
 	.long C_LABEL(sunos_readv)		/* 120 */
 	.long C_LABEL(sunos_writev)
 	.long C_LABEL(sys_settimeofday)
 	.long C_LABEL(sys_fchown)
 	.long C_LABEL(sys_fchmod)
-	.long C_LABEL(sys_ni_syscall)		/* recvfrom -- 125 */
+	.long C_LABEL(sunos_nosys)		/* recvfrom -- 125 */
 	.long C_LABEL(sys_setreuid)
 	.long C_LABEL(sys_setregid)
 	.long C_LABEL(sys_rename)
 	.long C_LABEL(sys_truncate)
 	.long C_LABEL(sys_ftruncate)		/* 130 */
 	.long C_LABEL(sys_flock)
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)		/* sendto */
-	.long C_LABEL(sys_ni_syscall)		/* shutdown */
-	.long C_LABEL(sys_ni_syscall)		/* socketpair -- 135 */
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)		/* sendto */
+	.long C_LABEL(sunos_nosys)		/* shutdown */
+	.long C_LABEL(sunos_nosys)		/* socketpair -- 135 */
 	.long C_LABEL(sys_mkdir)
 	.long C_LABEL(sys_rmdir)
-	.long C_LABEL(sys_ni_syscall)		/* utimes */
+	.long C_LABEL(sunos_nosys)		/* utimes */
 	.long C_LABEL(sys_sigreturn)
-	.long C_LABEL(sys_ni_syscall)		/* adjtime -- 140 */
-	.long C_LABEL(sys_ni_syscall)		/* getpeername */
-	.long C_LABEL(sys_ni_syscall)		/* gethostid */
-	.long C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sunos_nosys)		/* adjtime -- 140 */
+	.long C_LABEL(sunos_nosys)		/* getpeername */
+	.long C_LABEL(sunos_nosys)		/* gethostid */
+	.long C_LABEL(sunos_nosys)
 	.long C_LABEL(sys_getrlimit)
 	.long C_LABEL(sys_setrlimit)		/* 145 */
-	.long C_LABEL(sys_ni_syscall)		/* killpg */
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)		/* getsockname -- 150 */
-	.long C_LABEL(sys_ni_syscall)		/* getmsg */
-	.long C_LABEL(sys_ni_syscall)		/* putmsg */
-	.long C_LABEL(sys_ni_syscall)		/* poll */
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)		/* nfssvc -- 155 */
-	.long C_LABEL(sys_ni_syscall)		/* getdirectries */
+	.long C_LABEL(sunos_nosys)		/* killpg */
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)		/* getsockname -- 150 */
+	.long C_LABEL(sunos_nosys)		/* getmsg */
+	.long C_LABEL(sunos_nosys)		/* putmsg */
+	.long C_LABEL(sunos_nosys)		/* poll */
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)		/* nfssvc -- 155 */
+	.long C_LABEL(sunos_nosys)		/* getdirectries */
 	.long C_LABEL(sys_statfs)
 	.long C_LABEL(sys_fstatfs)
 	.long C_LABEL(sys_umount)
-	.long C_LABEL(sys_ni_syscall)		/* async_daemon -- 160 */
-	.long C_LABEL(sys_ni_syscall)		/* getfh */
-	.long C_LABEL(sys_ni_syscall)		/* getdomainname */
+	.long C_LABEL(sunos_nosys)		/* async_daemon -- 160 */
+	.long C_LABEL(sunos_nosys)		/* getfh */
+	.long C_LABEL(sunos_getdomainname)	/* getdomainname */
 	.long C_LABEL(sys_setdomainname)
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)		/* quotactl -- 165 */
-	.long C_LABEL(sys_ni_syscall)		/* exportfs */
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)		/* quotactl -- 165 */
+	.long C_LABEL(sunos_nosys)		/* exportfs */
 	.long C_LABEL(sys_mount)
 	.long C_LABEL(sys_ustat)
-	.long C_LABEL(sys_ni_syscall)		/* semsys */
-	.long C_LABEL(sys_ni_syscall)		/* msgsys -- 170 */
-	.long C_LABEL(sys_ni_syscall)		/* shmsys */
-	.long C_LABEL(sys_ni_syscall)		/* auditsys */
-	.long C_LABEL(sys_ni_syscall)		/* rfssys */
+	.long C_LABEL(sunos_nosys)		/* semsys */
+	.long C_LABEL(sunos_nosys)		/* msgsys -- 170 */
+	.long C_LABEL(sunos_nosys)		/* shmsys */
+	.long C_LABEL(sunos_nosys)		/* auditsys */
+	.long C_LABEL(sunos_nosys)		/* rfssys */
 	.long C_LABEL(sunos_getdents)
 	.long C_LABEL(sys_setsid)		/* 175 */
 	.long C_LABEL(sys_fchdir)
-	.long C_LABEL(sys_ni_syscall)		/* fchroot */
-	.long C_LABEL(sys_ni_syscall)		/* vpixsys ???XXX */
-	.long C_LABEL(sys_ni_syscall)		/* aioread */
-	.long C_LABEL(sys_ni_syscall)		/* aiowrite -- 180 */
-	.long C_LABEL(sys_ni_syscall)		/* aiowait */
-	.long C_LABEL(sys_ni_syscall)		/* aiocancel */
+	.long C_LABEL(sunos_nosys)		/* fchroot */
+	.long C_LABEL(sunos_nosys)		/* vpixsys ???XXX */
+	.long C_LABEL(sunos_nosys)		/* aioread */
+	.long C_LABEL(sunos_nosys)		/* aiowrite -- 180 */
+	.long C_LABEL(sunos_nosys)		/* aiowait */
+	.long C_LABEL(sunos_nosys)		/* aiocancel */
 	.long C_LABEL(sys_sigpending)
-	.long C_LABEL(sys_ni_syscall)
+	.long C_LABEL(sunos_nosys)
 	.long C_LABEL(sys_setpgid)		/* 185 */
-	.long C_LABEL(sys_ni_syscall)		/* pathconf */
-	.long C_LABEL(sys_ni_syscall)		/* fpathconf */
-	.long C_LABEL(sys_ni_syscall)		/* sysconf */
-	.long C_LABEL(sys_uname)
-	.long C_LABEL(sys_ni_syscall)		/* 190 */
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)		/* 195 */
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)		/* 200 */
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)		/* 205 */
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)		/* 210 */
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)		/* 215 */
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)		/* 220 */
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)		/* 225 */
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)		/* 230 */
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)		/* 235 */
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)		/* 240 */
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)		/* 245 */
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)		/* 250 */
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)		/* 255 */
+	.long C_LABEL(sunos_pathconf)		/* pathconf */
+	.long C_LABEL(sunos_fpathconf)		/* fpathconf */
+	.long C_LABEL(sunos_nosys)		/* sysconf */
+	.long C_LABEL(sunos_uname)
+	.long C_LABEL(sunos_nosys)		/* 190 */
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)		/* 195 */
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)		/* 200 */
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)		/* 205 */
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)		/* 210 */
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)		/* 215 */
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)		/* 220 */
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)		/* 225 */
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)		/* 230 */
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)		/* 235 */
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)		/* 240 */
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)		/* 245 */
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)		/* 250 */
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)
+	.long C_LABEL(sunos_nosys)		/* 255 */
