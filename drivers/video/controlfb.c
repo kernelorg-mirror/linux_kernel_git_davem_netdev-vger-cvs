@@ -1023,10 +1023,10 @@ static void control_par_to_fix(struct fb_par_control *par, struct fb_fix_screeni
 static void control_par_to_display(struct fb_par_control *par,
   struct display *disp, struct fb_fix_screeninfo *fix, struct fb_info_control *p)
 {
-/*	memset(disp, 0, sizeof(*disp));*/
-	disp->type = /* fix->type */ FB_TYPE_PACKED_PIXELS;
+	/* memset(disp, 0, sizeof(*disp)); */
+	disp->type = fix->type;
 	disp->can_soft_blank = 1;
-	disp->scrollmode = SCROLL_YNOMOVE;
+	disp->scrollmode = SCROLL_YNOMOVE | SCROLL_YNOPARTIAL;
 	disp->ypanstep = fix->ypanstep;
 	disp->ywrapstep = fix->ywrapstep;
 #if 0
