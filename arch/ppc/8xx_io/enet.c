@@ -851,7 +851,6 @@ static void set_multicast_list(struct device *dev)
 	u_char	*mcptr, *tdptr;
 	volatile scc_enet_t *ep;
 	int	i, j;
-
 	cep = (struct cpm_enet_private *)dev->priv;
 
 	/* Get pointer to SCC1 area in parameter RAM.
@@ -859,6 +858,7 @@ static void set_multicast_list(struct device *dev)
 	ep = (scc_enet_t *)dev->base_addr;
 
 	if (dev->flags&IFF_PROMISC) {
+	  
 		/* Log any net taps. */
 		printk("%s: Promiscuous mode enabled.\n", dev->name);
 		cep->sccp->scc_pmsr |= SCC_PMSR_PRO;
@@ -905,8 +905,11 @@ static void set_multicast_list(struct device *dev)
 				 * filter mask.
 				 */
 				cpmp->cp_cpcr = mk_cr_cmd(CPM_CR_CH_SCC1, CPM_CR_SET_GADDR) | CPM_CR_FLG;
+				/* this delay is necessary here -- Cort */
+				udelay(10);
 				while (cpmp->cp_cpcr & CPM_CR_FLG);
 			}
 		}
 	}
 }
+
