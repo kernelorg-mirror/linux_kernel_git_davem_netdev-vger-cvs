@@ -623,7 +623,8 @@ ssize_t sock_writepage(struct file *file, struct page *page,
 		flags |= MSG_MORE;
 
 	if (sock->ops->sendpage &&
-	    (sock->sk->route_caps&NETIF_F_SG)) {
+	    (sock->sk->route_caps&NETIF_F_SG) &&
+	    (sock->sk->route_caps&(NETIF_F_IP_CSUM|NETIF_F_NO_CSUM|NETIF_F_HW_CSUM))) {
 		return sock->ops->sendpage(sock, page, offset, size, flags);
 	} else {
 		ssize_t res;

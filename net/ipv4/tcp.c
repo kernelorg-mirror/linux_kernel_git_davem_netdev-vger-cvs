@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp.c,v 1.184 2001-01-25 10:07:27 davem Exp $
+ * Version:	$Id: tcp.c,v 1.185 2001-01-29 22:02:52 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -1162,7 +1162,8 @@ int tcp_sendmsg(struct sock *sk, struct msghdr *msg, int size)
 	int copied, iovlen, err, first_off, off;
 	int npages, pending, free_last;
 
-	if ((sk->route_caps & NETIF_F_SG) == 0)
+	if ((sk->route_caps & NETIF_F_SG) == 0 ||
+	    (sk->route_caps & (NETIF_F_IP_CSUM | NETIF_F_NO_CSUM | NETIF_F_HW_CSUM)) == 0)
 		return tcp_sendmsg_copy(sk, msg, size);
 
 	npages = 0;
