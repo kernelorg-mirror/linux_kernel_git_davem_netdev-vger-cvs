@@ -24,10 +24,12 @@ do_solaris_syscall (struct pt_regs *regs)
 		(*current->exec_domain->use_count)--;
 	
 	if (current->exec_domain && current->exec_domain->handler){
-		printk ("calling solaris handler\n");
+		printk ("%s(%d): calling solaris handler\n",
+			current->comm, current->pid);
 		current->exec_domain->handler (regs);
-		return;
+		return 0;
 	}
 	printk ("No solaris handler\n");
 	send_sig (SIGSEGV, current, 1);
+	return -1;
 }
