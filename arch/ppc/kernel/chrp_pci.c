@@ -27,8 +27,8 @@ volatile struct Hydra *Hydra = NULL;
  * limit the bus number to 3 bits
  */
 
-int gg_pcibios_read_config_byte(unsigned char bus, unsigned char dev_fn,
-				  unsigned char offset, unsigned char *val)
+int gg2_pcibios_read_config_byte(unsigned char bus, unsigned char dev_fn,
+				 unsigned char offset, unsigned char *val)
 {
     if (bus > 7) {
 	*val = 0xff;
@@ -38,8 +38,8 @@ int gg_pcibios_read_config_byte(unsigned char bus, unsigned char dev_fn,
     return PCIBIOS_SUCCESSFUL;
 }
 
-int gg_pcibios_read_config_word(unsigned char bus, unsigned char dev_fn,
-				  unsigned char offset, unsigned short *val)
+int gg2_pcibios_read_config_word(unsigned char bus, unsigned char dev_fn,
+				 unsigned char offset, unsigned short *val)
 {
     if (bus > 7) {
 	*val = 0xffff;
@@ -50,8 +50,8 @@ int gg_pcibios_read_config_word(unsigned char bus, unsigned char dev_fn,
 }
 
 
-int gg_pcibios_read_config_dword(unsigned char bus, unsigned char dev_fn,
-				   unsigned char offset, unsigned int *val)
+int gg2_pcibios_read_config_dword(unsigned char bus, unsigned char dev_fn,
+				  unsigned char offset, unsigned int *val)
 {
     if (bus > 7) {
 	*val = 0xffffffff;
@@ -61,8 +61,8 @@ int gg_pcibios_read_config_dword(unsigned char bus, unsigned char dev_fn,
     return PCIBIOS_SUCCESSFUL;
 }
 
-int gg_pcibios_write_config_byte(unsigned char bus, unsigned char dev_fn,
-				   unsigned char offset, unsigned char val)
+int gg2_pcibios_write_config_byte(unsigned char bus, unsigned char dev_fn,
+				  unsigned char offset, unsigned char val)
 {
     if (bus > 7)
 	return PCIBIOS_DEVICE_NOT_FOUND;
@@ -70,8 +70,8 @@ int gg_pcibios_write_config_byte(unsigned char bus, unsigned char dev_fn,
     return PCIBIOS_SUCCESSFUL;
 }
 
-int gg_pcibios_write_config_word(unsigned char bus, unsigned char dev_fn,
-				   unsigned char offset, unsigned short val)
+int gg2_pcibios_write_config_word(unsigned char bus, unsigned char dev_fn,
+				  unsigned char offset, unsigned short val)
 {
     if (bus > 7)
 	return PCIBIOS_DEVICE_NOT_FOUND;
@@ -79,8 +79,8 @@ int gg_pcibios_write_config_word(unsigned char bus, unsigned char dev_fn,
     return PCIBIOS_SUCCESSFUL;
 }
 
-int gg_pcibios_write_config_dword(unsigned char bus, unsigned char dev_fn,
-				    unsigned char offset, unsigned int val)
+int gg2_pcibios_write_config_dword(unsigned char bus, unsigned char dev_fn,
+				   unsigned char offset, unsigned int val)
 {
    if (bus > 7)
 	return PCIBIOS_DEVICE_NOT_FOUND;

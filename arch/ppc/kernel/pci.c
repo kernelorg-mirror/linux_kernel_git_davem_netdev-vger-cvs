@@ -1,5 +1,5 @@
 /*
- * $Id: pci.c,v 1.32 1998/06/28 05:35:37 cort Exp $
+ * $Id: pci.c,v 1.33 1998/06/29 20:07:41 cort Exp $
  * Common pmac/prep/chrp pci routines. -- Cort
  */
 
@@ -64,17 +64,17 @@ extern int pmac_pcibios_write_config_word(unsigned char bus, unsigned char dev_f
 extern int pmac_pcibios_write_config_dword(unsigned char bus, unsigned char dev_fn,
 					   unsigned char offset, unsigned int val);
 
-extern int gg_pcibios_read_config_byte(unsigned char bus, unsigned char dev_fn,
+extern int gg2_pcibios_read_config_byte(unsigned char bus, unsigned char dev_fn,
 					 unsigned char offset, unsigned char *val);
-extern int gg_pcibios_read_config_word(unsigned char bus, unsigned char dev_fn,
+extern int gg2_pcibios_read_config_word(unsigned char bus, unsigned char dev_fn,
 					 unsigned char offset, unsigned short *val);
-extern int gg_pcibios_read_config_dword(unsigned char bus, unsigned char dev_fn,
+extern int gg2_pcibios_read_config_dword(unsigned char bus, unsigned char dev_fn,
 					  unsigned char offset, unsigned int *val);
-extern int gg_pcibios_write_config_byte(unsigned char bus, unsigned char dev_fn,
+extern int gg2_pcibios_write_config_byte(unsigned char bus, unsigned char dev_fn,
 					  unsigned char offset, unsigned char val);
-extern int gg_pcibios_write_config_word(unsigned char bus, unsigned char dev_fn,
+extern int gg2_pcibios_write_config_word(unsigned char bus, unsigned char dev_fn,
 					  unsigned char offset, unsigned short val);
-extern int gg_pcibios_write_config_dword(unsigned char bus, unsigned char dev_fn,
+extern int gg2_pcibios_write_config_dword(unsigned char bus, unsigned char dev_fn,
 					   unsigned char offset, unsigned int val);
 
 extern int raven_pcibios_read_config_byte(unsigned char bus, unsigned char dev_fn,
@@ -209,7 +209,7 @@ __initfunc(void
 		else
 		{
 			isa_io_base = GG2_ISA_IO_BASE;
-			set_config_access_method(gg);
+			set_config_access_method(gg2);
 		}
 		break;
 	default:
