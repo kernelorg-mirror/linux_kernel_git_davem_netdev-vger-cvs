@@ -1,5 +1,5 @@
 /*
- * $Id: time.c,v 1.5 1997/08/03 07:30:07 cort Exp $
+ * $Id: time.c,v 1.6 1997/08/04 04:38:24 cort Exp $
  * Common time routines among all ppc machines.
  *
  * Written by Cort Dougan (cort@cs.nmt.edu) to merge
@@ -125,6 +125,7 @@ void do_settimeofday(struct timeval *tv)
 void
 time_init(void)
 {
+#ifdef CONFIG_PREP
 	/* pmac hasn't yet called via_cuda_init() */
 	if ( _machine != _MACH_Pmac ) /* prep */
 	{
@@ -136,7 +137,7 @@ time_init(void)
 		 */
 		last_rtc_update = xtime.tv_sec;
 	}
-		
+#endif /* CONFIG_PREP */
 	if ((_get_PVR() >> 16) == 1) {
 		/* 601 processor: dec counts down by 128 every 128ns */
 		decrementer_count = DECREMENTER_COUNT_601;
@@ -146,21 +147,29 @@ time_init(void)
 		/*
 		 * These should setup decrementer_count 
 		 */
-		/*if ( _machine == _MACH_Pmac )
+		/*if ( _machine == _MACH_Pmac )*/
+#ifdef CONFIG_PMAC
 			pmac_calibrate_decr();
-		else*/ /* PReP */
+#endif /* CONFIG_PMAC */
+		/*else*/ /* PReP */
+#ifdef CONFIG_PREP
 			prep_calibrate_decr();
+#endif /* CONFIG_PREP */
 	}
 
-	/*if ( _machine = _MACH_Pmac )
+	/*if ( _machine = _MACH_Pmac )*/
+#ifdef CONFIG_PMAC
 		set_rtc_time = pmac_set_rtc_time;
-	else *//* prep */
+#endif /* CONFIG_PMAC */
+	/*else *//* prep */
+#ifdef CONFIG_PREP
 		set_rtc_time = prep_set_rtc_time;
+#endif /* CONFIG_PREP */
 		
 	set_dec(decrementer_count);
 }
 
-
+#ifdef CONFIG_PREP
 /*
  * Uses the on-board timer to calibrate the on-chip decrementer register
  * for prep systems.  On the pmac the OF tells us what the frequency is
@@ -213,7 +222,4 @@ void prep_calibrate_decr_handler(int irq, void *dev, struct pt_regs * regs)
 		*done_ptr = 1;
 	}
 }
-
-
-
-
+#endif /* CONFIG_PREP */
