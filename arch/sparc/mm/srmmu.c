@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.115 1996-12-08 08:38:58 davem Exp $
+/* $Id: srmmu.c,v 1.116 1996-12-12 11:57:59 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -1387,13 +1387,13 @@ static void viking_flush_tlb_range(struct mm_struct *mm, unsigned long start, un
 		flush_user_windows();
 		octx = srmmu_get_context();
 		srmmu_set_context(mm->context);
-		if((start - end) < SRMMU_PMD_SIZE) {
+		if((end - start) < SRMMU_PMD_SIZE) {
 			start &= PAGE_MASK;
 			while(start < end) {
 				srmmu_flush_tlb_page(start);
 				start += PAGE_SIZE;
 			}
-		} else if((start - end) < SRMMU_PGDIR_SIZE) {
+		} else if((end - start) < SRMMU_PGDIR_SIZE) {
 			start &= SRMMU_PMD_MASK;
 			while(start < end) {
 				srmmu_flush_tlb_segment(start);
@@ -1736,13 +1736,13 @@ static void cypress_flush_tlb_range(struct mm_struct *mm, unsigned long start, u
 		flush_user_windows();
 		octx = srmmu_get_context();
 		srmmu_set_context(mm->context);
-		if((start - end) < SRMMU_PMD_SIZE) {
+		if((end - start) < SRMMU_PMD_SIZE) {
 			start &= PAGE_MASK;
 			while(start < end) {
 				srmmu_flush_tlb_page(start);
 				start += PAGE_SIZE;
 			}
-		} else if((start - end) < SRMMU_PGDIR_SIZE) {
+		} else if((end - start) < SRMMU_PGDIR_SIZE) {
 			start &= SRMMU_PMD_MASK;
 			while(start < end) {
 				srmmu_flush_tlb_segment(start);
@@ -1955,13 +1955,13 @@ static void hypersparc_flush_tlb_range(struct mm_struct *mm, unsigned long start
 
 		octx = srmmu_get_context();
 		srmmu_set_context(mm->context);
-		if((start - end) < SRMMU_PMD_SIZE) {
+		if((end - start) < SRMMU_PMD_SIZE) {
 			start &= PAGE_MASK;
 			while(start < end) {
 				srmmu_flush_tlb_page(start);
 				start += PAGE_SIZE;
 			}
-		} else if((start - end) < SRMMU_PGDIR_SIZE) {
+		} else if((end - start) < SRMMU_PGDIR_SIZE) {
 			start &= SRMMU_PMD_MASK;
 			while(start < end) {
 				srmmu_flush_tlb_segment(start);
