@@ -1,5 +1,5 @@
 /*
- * $Id: ppc_htab.c,v 1.6 1997/08/24 05:58:00 cort Exp $
+ * $Id: ppc_htab.c,v 1.7 1997/08/24 19:33:32 cort Exp $
  *
  * PowerPC hash table management proc entry.  Will show information
  * about the current hash table and will allow changes to it.
@@ -29,8 +29,8 @@ static long ppc_htab_read(struct inode * inode, struct file * file,
 			   char * buf, unsigned long nbytes);
 static long ppc_htab_write(struct inode * inode, struct file * file,
 			    const char * buffer, unsigned long count);
-static long long ppc_htab_lseek(struct inode * inode, struct file * file, 
-				 long long offset, int orig);
+static long long ppc_htab_lseek(struct file * file, long long offset,
+				int orig);
 
 extern PTE *Hash, *Hash_end;
 extern unsigned long Hash_size, Hash_mask;
@@ -202,8 +202,7 @@ ppc_htab_write(struct inode * inode, struct file * file,
 
 
 static long long
-ppc_htab_lseek(struct inode * inode, struct file * file, 
-				 long long offset, int orig)
+ppc_htab_lseek(struct file * file, long long offset, int orig)
 {
     switch (orig) {
     case 0:

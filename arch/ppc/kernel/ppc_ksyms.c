@@ -20,16 +20,15 @@
 #include <asm/system.h>
 #include <asm/pci-bridge.h>
 
-void transfer_to_handler();
-void int_return();
-void syscall_trace();
-void do_IRQ();
-void MachineCheckException();
-void AlignmentException();
-void ProgramCheckException();
-void SingleStepException();
-void FloatingPointCheckException();
-void sys_sigreturn();
+extern void transfer_to_handler(void);
+extern void int_return(void);
+extern void syscall_trace(void);
+extern void do_IRQ(struct pt_regs *regs);
+extern void MachineCheckException(struct pt_regs *regs);
+extern void AlignmentException(struct pt_regs *regs);
+extern void ProgramCheckException(struct pt_regs *regs);
+extern void SingleStepException(struct pt_regs *regs);
+extern int sys_sigreturn(struct pt_regs *regs);
 extern unsigned lost_interrupts;
 extern void do_lost_interrupts(unsigned long);
 

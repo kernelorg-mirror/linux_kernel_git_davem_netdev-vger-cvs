@@ -1,5 +1,5 @@
 /*
- * $Id: residual.c,v 1.2 1997/08/25 06:54:56 cort Exp $
+ * $Id: residual.c,v 1.3 1997/09/21 23:31:10 cort Exp $
  *
  * Code to deal with the PReP residual data.
  *
@@ -533,7 +533,7 @@ return;
 		decomp[1]='A'-1+((did.DevId>>21)&0x1F);
 		decomp[2]='A'-1+((did.DevId>>16)&0x1F);
 		decomp[3]=0;
-		printk(" %s%4.4X, %s, %s, %s\n", 
+		printk(" %s%4.4lX, %s, %s, %s\n", 
 		       decomp, did.DevId&0xffff,
 		       PnP_BASE_TYPES[did.BaseType],
 		       PnP_SUB_TYPE_STR(did.BaseType,did.SubType),
@@ -583,21 +583,21 @@ static void printVPD(void) {
 			       vpd.FirmwareSupports&(-2<<j) ? ',' : '\n');
 		}
 	}
-	printk("NVRamSize: %d\n", vpd.NvramSize);
-	printk("SIMMslots: %d\n", vpd.NumSIMMSlots);
+	printk("NVRamSize: %ld\n", vpd.NvramSize);
+	printk("SIMMslots: %ld\n", vpd.NumSIMMSlots);
 	printk("EndianSwitchMethod: %s\n", 
 	       ESM[vpd.EndianSwitchMethod>2 ? 2 : vpd.EndianSwitchMethod]);
 	printk("SpreadIOMethod: %s\n", 
 	       SIOM[vpd.SpreadIOMethod>3 ? 3 : vpd.SpreadIOMethod]);
-	printk("Processor/Bus frequencies (Hz): %d/%d\n",
+	printk("Processor/Bus frequencies (Hz): %ld/%ld\n",
 	       vpd.ProcessorHz, vpd.ProcessorBusHz);
-	printk("Time Base Divisor: %d\n", vpd.TimeBaseDivisor);
-	printk("WordWidth, PageSize: %d, %d\n", vpd.WordWidth, ps);
-	printk("Cache sector size, Lock granularity: %d, %d\n",
+	printk("Time Base Divisor: %ld\n", vpd.TimeBaseDivisor);
+	printk("WordWidth, PageSize: %ld, %d\n", vpd.WordWidth, ps);
+	printk("Cache sector size, Lock granularity: %ld, %ld\n",
 	       vpd.CoherenceBlockSize, vpd.GranuleSize);
 	for (i=0; i<res.ActualNumMemSegs; i++) {
 		int mask=res.Segs[i].Usage, first, j;
-		printk("%8.8x-%8.8x ", 
+		printk("%8.8lx-%8.8lx ", 
 		       res.Segs[i].BasePage*ps,
 		       (res.Segs[i].PageCount+res.Segs[i].BasePage)*ps-1);
 		for(j=15, first=1; j>=0; j--) {

@@ -36,8 +36,10 @@
 #include <asm/pgtable.h>
 #include <asm/ide.h>
 
+#ifdef CONFIG_SOUND
 #include <../drivers/sound/sound_config.h>
 #include <../drivers/sound/dev_table.h>
+#endif
 
 /* for the mac fs */
 kdev_t boot_dev;
@@ -87,7 +89,7 @@ prep_get_cpuinfo(char *buffer)
   
 	len = sprintf(buffer,
 		      "upgrade\t\t: %s\n"
-		      "bus clock\t: %dMHz\n"
+		      "bus clock\t: %ldMHz\n"
 		      "machine\t\t: %s (sn %s)\n"
 		      "pci map\t\t: %s\n",
 		      (inb(IBM_EQUIP_PRESENT) & 2) ? "not upgrade" : "upgrade",
@@ -104,7 +106,7 @@ prep_get_cpuinfo(char *buffer)
 	for ( i = 0 ; (res.ActualNumMemories) && (i < MAX_MEMS) ; i++ )
 	{
 		if ( res.Memories[i].SIMMSize != 0 )
-			len += sprintf(buffer+len,"%d:%dM ",i,
+			len += sprintf(buffer+len,"%d:%ldM ",i,
 				       (res.Memories[i].SIMMSize > 1024) ?
 				       res.Memories[i].SIMMSize>>20 :
 				       res.Memories[i].SIMMSize);
@@ -116,11 +118,11 @@ prep_get_cpuinfo(char *buffer)
 	switch(res.VitalProductData.TLBAttrib)
 	{
 	case CombinedTLB:
-		len += sprintf(buffer+len," %d entries\n",
+		len += sprintf(buffer+len," %ld entries\n",
 			       res.VitalProductData.TLBSize);
 		break;
 	case SplitTLB:
-		len += sprintf(buffer+len," (split I/D) %d/%d entries\n",
+		len += sprintf(buffer+len," (split I/D) %ld/%ld entries\n",
 			       res.VitalProductData.I_TLBSize,
 			       res.VitalProductData.D_TLBSize);
 		break;
@@ -134,12 +136,12 @@ prep_get_cpuinfo(char *buffer)
 	switch(res.VitalProductData.CacheAttrib)
 	{
 	case CombinedCAC:
-		len += sprintf(buffer+len,"%dkB LineSize\n",
+		len += sprintf(buffer+len,"%ldkB LineSize %ldB\n",
 			       res.VitalProductData.CacheSize,
 			       res.VitalProductData.CacheLineSize);
 		break;
 	case SplitCAC:
-		len += sprintf(buffer+len,"(split I/D) %dkB/%dkB Linesize %dB/%dB\n",
+		len += sprintf(buffer+len,"(split I/D) %ldkB/%ldkB Linesize %ldB/%ldB\n",
 			       res.VitalProductData.I_CacheSize,
 			       res.VitalProductData.D_CacheSize,
 			       res.VitalProductData.D_CacheLineSize,

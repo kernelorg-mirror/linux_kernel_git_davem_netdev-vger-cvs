@@ -123,8 +123,8 @@ chrp_get_cpuinfo(char *buffer)
 	 */
 	{
 		extern unsigned int zerocount, zerototal, zeropage_hits,zeropage_calls;
-		len += sprintf(buffer+len,"zero pages\t: total %u (%uKb) "
-			       "current: %u (%uKb) hits: %u/%u (%lu%%)\n",
+		len += sprintf(buffer+len,"zero pages\t: total %u (%luKb) "
+			       "current: %u (%luKb) hits: %u/%u (%u%%)\n",
 			       zerototal, (zerototal*PAGE_SIZE)>>10,
 			       zerocount, (zerocount*PAGE_SIZE)>>10,
 			       zeropage_hits,zeropage_calls,
@@ -140,7 +140,6 @@ chrp_setup_arch(char **cmdline_p, unsigned long * memory_start_p,
 	   unsigned long * memory_end_p))
 {
 	extern char cmd_line[];
-	extern char _etext[], _edata[], _end[];
 
 	/* Save unparsed command line copy for /proc/cmdline */
 	strcpy( saved_command_line, cmd_line );
