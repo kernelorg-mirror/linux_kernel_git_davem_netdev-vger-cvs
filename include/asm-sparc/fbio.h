@@ -1,7 +1,8 @@
 #ifndef __LINUX_FBIO_H
 #define __LINUX_FBIO_H
 
-/* Constants used for fbio SunOS compatibility -miguel */
+/* Constants used for fbio SunOS compatibility */
+/* (C) 1996 Miguel de Icaza */
 
 /* Frame buffer types */
 #define FBTYPE_NOTYPE           -1
@@ -128,6 +129,51 @@ struct fbcursor {
 #define CG6_DHC    0x80000000
 
 #define CG3_MMAP_OFFSET 0x4000000
+
+/* CG14 definitions */
+
+/* Offsets into the OBIO space: */
+#define CG14_REGS        0       /* registers */
+#define CG14_CURSORREGS  0x1000  /* cursor registers */
+#define CG14_DACREGS     0x2000  /* DAC registers */
+#define CG14_XLUT        0x3000  /* X Look Up Table -- ??? */
+#define CG14_CLUT1       0x4000  /* Color Look Up Table */
+#define CG14_CLUT2       0x5000  /* Color Look Up Table */
+#define CG14_CLUT3       0x6000  /* Color Look Up Table */
+
+struct cg14_regs{
+	char unknown;
+};
+
+struct cg14_cursor {
+	char unknown;		/* still don't know how to use this one */
+} ;
+
+struct cg14_dac {
+	char unknown;		/* still don't know how to use */
+};
+
+struct cg14_xlut{
+	char unknown;		/* still don't know how to use */
+};
+
+/* Color look up table (clut) */
+/* Each one of these arrays hold the color lookup table (for 256
+ * colors) for each MDI page (I assume then there should be 4 MDI
+ * pages, I still wonder what they are.  I have seen NeXTStep split
+ * the screen in four parts, while operating in 24 bits mode.  Each
+ * integer holds 4 values: alpha value (transparency channel, thanks
+ * go to John Stone (johns@umr.edu) from OpenBSD), red, green and blue
+ *
+ * I currently use the clut instead of the Xlut
+ */
+struct cg14_clut {
+	unsigned int c_clut [256];
+	unsigned int c_clutd [256];    /* i wonder what the 'd' is for */
+	unsigned int c_clut_inc [256];
+	unsigned int c_clutd_inc [256];
+};
+
 #endif /* KERNEL */
 
 #endif /* __LINUX_FBIO_H */
