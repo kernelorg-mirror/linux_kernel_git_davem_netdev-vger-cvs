@@ -1,4 +1,4 @@
-/* $Id: tg3.c,v 1.38 2001-08-07 08:22:35 davem Exp $
+/* $Id: tg3.c,v 1.39 2001-08-07 08:41:34 davem Exp $
  * tg3.c: Broadcom Tigon3 ethernet driver.
  *
  * Copyright (C) 2001 David S. Miller (davem@redhat.com)
@@ -1237,8 +1237,14 @@ static int __devinit tg3_get_invariants(struct tg3 *tp)
 	/* 5700 B0 chips do not support checksumming correctly due
 	 * to hardware bugs.
 	 */
-	if (tp->pci_chip_rev_id == CHIPREV_ID_5700_B0)
+	if (tp->pci_chip_rev_id == CHIPREV_ID_5700_B0) {
 		tp->tg3_flags |= TG3_FLAG_BROKEN_CHECKSUMS;
+	} else {
+		/* Checksums work, tell the chip not to use pseudo
+		 * header csums on transmit.
+		 */
+		tp->grc_mode |= GRC_MODE_NO_TX_PHDR_CSUM;
+	}
 
 	/* Only 5701 and later support tagged irq status mode. */
 	if (GET_ASIC_REV(tp->pci_chip_rev_id) == ASIC_REV_5701) {
