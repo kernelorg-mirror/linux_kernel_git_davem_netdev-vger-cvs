@@ -1,4 +1,4 @@
-/* $Id: ns87415.c,v 1.2 1997-08-27 07:39:31 davem Exp $
+/* $Id: ns87415.c,v 1.3 1997-08-27 07:53:05 davem Exp $
  * ns87415.c: National Semiconductor 87415 PCI EIDE controller support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -21,7 +21,7 @@
 #include "ide.h"
 
 static char *version =
-   "ns87415.c:v1.0 (PIO only) 27/Aug/97 David S. Miller (davem@caipfs.rutgers.edu)\n";
+   "ns87415.c:v1.1 (DMA+PIO) 27/Aug/97 David S. Miller (davem@caipfs.rutgers.edu)\n";
 
 int sparc64_ide_ports_known = 0;
 ide_ioreg_t sparc64_ide_regbase[MAX_HWIFS];
