@@ -61,8 +61,18 @@
 #define TRAP_ENTRY_INTERRUPT(int_level) \
         mov int_level, %l3; b real_irq_entry; rd %psr, %l0; nop;
 
+/* This is for software interrupts, which currently (atleast on the sun4c)
+ * correspond to IRQ levels 1, 4, and 6.
+ */
+#define TRAP_ENTRY_SOFTINT(int_level, bclear) \
+        mov int_level, %l3; rd %psr, %l0; b soft_irq_entry; mov bclear, %l4
+
 /* NMI's (Non Maskable Interrupts) are special, you can't keep them
  * from coming in, and basically if you get one, the shows over. ;(
+ * On the sun4c they are usually asyncronous memory errors, on the
+ * the sun4m they could be either due to mem errors or a software
+ * initiated interrupt from the prom/kern on an SMP box saying "I
+ * command you to do CPU tricks, read your mailbox for more info."
  */
 #define NMI_TRAP \
         b linux_trap_nmi; mov %psr, %l0; nop; nop
