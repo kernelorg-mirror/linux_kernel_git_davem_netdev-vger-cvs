@@ -1,7 +1,7 @@
 /*
  * tcp_diag.c	Module for monitoring TCP sockets.
  *
- * Version:	$Id: tcp_diag.c,v 1.1 2001-10-31 08:17:58 davem Exp $
+ * Version:	$Id: tcp_diag.c,v 1.2 2001-11-05 09:42:22 davem Exp $
  *
  * Authors:	Alexey Kuznetsov, <kuznet@ms2.inr.ac.ru>
  *
@@ -327,12 +327,15 @@ int tcpdiag_bc_run(char *bc, int len, struct sock *sk)
 			if (cond->prefix_len == 0)
 				break;
 
+#ifdef CONFIG_IPV6
 			if (sk->family == AF_INET6) {
 				if (op->code == TCPDIAG_BC_S_COND)
 					addr = (u32*)&sk->net_pinfo.af_inet6.rcv_saddr;
 				else
 					addr = (u32*)&sk->net_pinfo.af_inet6.daddr;
-			} else {
+			} else
+#endif
+			{
 				if (op->code == TCPDIAG_BC_S_COND)
 					addr = &sk->rcv_saddr;
 				else
