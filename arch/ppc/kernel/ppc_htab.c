@@ -1,5 +1,5 @@
 /*
- * $Id: ppc_htab.c,v 1.17 1998/03/14 07:52:49 cort Exp $
+ * $Id: ppc_htab.c,v 1.18 1998/04/24 12:29:39 davem Exp $
  *
  * PowerPC hash table management proc entry.  Will show information
  * about the current hash table and will allow changes to it.
@@ -135,7 +135,6 @@ char *pmc2_lookup(unsigned long mmcr0)
 static ssize_t ppc_htab_read(struct file * file, char * buf,
 			     size_t count, loff_t *ppos)
 {
-#ifndef CONFIG_8xx
 	unsigned long mmcr0 = 0, pmc1 = 0, pmc2 = 0;
 	int n = 0, valid;
 	unsigned int kptes = 0, overflow = 0, uptes = 0, zombie_ptes = 0;
@@ -240,11 +239,13 @@ static ssize_t ppc_htab_read(struct file * file, char * buf,
 	n += sprintf( buffer + n,
 		      "Reloads\t\t: %08lx\n"
 		      "Evicts\t\t: %08lx\n"
-		      "Non-error misses: %08lx\n"
-		      "Error misses\t: %08lx\n",
-		      htab_reloads, htab_evicts, pte_misses, pte_errors);
+		      htab_reloads, htab_evicts);
 	
 return_string:
+	n += sprintf( buffer + n,
+		      "Non-error misses: %08lx\n"
+		      "Error misses\t: %08lx\n",
+		      pte_misses, pte_errors);
 	if (*ppos >= strlen(buffer))
 		return 0;
 	if (n > strlen(buffer) - *ppos)
@@ -252,9 +253,6 @@ return_string:
 	copy_to_user(buf, buffer + *ppos, n);
 	*ppos += n;
 	return n;
-#else /* CONFIG_8xx */
-	return 0;
-#endif /* CONFIG_8xx */
 }
 
 /*
