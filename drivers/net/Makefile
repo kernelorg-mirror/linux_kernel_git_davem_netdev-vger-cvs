@@ -53,6 +53,14 @@ else
   endif
 endif
 
+ifeq ($(CONFIG_ETHERTAP),y)
+L_OBJS += ethertap.o
+else
+  ifeq ($(CONFIG_ETHERTAP),m)
+  M_OBJS += ethertap.o
+  endif
+endif
+
 ifeq ($(CONFIG_SHAPER),y)
 L_OBJS += shaper.o
 else

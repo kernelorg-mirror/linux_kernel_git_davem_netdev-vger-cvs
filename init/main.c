@@ -238,6 +238,9 @@ extern void parport_setup(char *str, int *ints);
 #ifdef CONFIG_PLIP
 extern void plip_setup(char *str, int *ints);
 #endif
+#ifdef CONFIG_HFMODEM
+extern void hfmodem_setup(char *str, int *ints);
+#endif
 
 #if defined(CONFIG_SYSVIPC) || defined(CONFIG_KERNELD)
 extern void ipc_init(void);
@@ -545,6 +548,9 @@ struct {
 #endif
 #ifdef CONFIG_PLIP
 	{ "plip=", plip_setup },
+#endif
+#ifdef CONFIG_SOUNDMODEM
+	{ "hfmodem=", hfmodem_setup },
 #endif
 #ifdef CONFIG_PMAC_CONSOLE
 	{ "console=", pmac_cons_setup },

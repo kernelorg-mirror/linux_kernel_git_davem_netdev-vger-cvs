@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: tcp_ipv6.c,v 1.35 1997-07-23 15:18:04 freitag Exp $
+ *	$Id: tcp_ipv6.c,v 1.36 1997-08-20 11:25:09 alan Exp $
  *
  *	Based on: 
  *	linux/net/ipv4/tcp.c
@@ -814,7 +814,7 @@ static struct sock * tcp_v6_syn_recv_sock(struct sock *sk, struct sk_buff *skb,
 		return newsk;
 	}
 
-	newsk = sk_alloc(GFP_ATOMIC);
+	newsk = sk_alloc(AF_INET6, GFP_ATOMIC);
 	if (newsk == NULL) {
 	        if (dst)
 		    dst_release(dst);

@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.53 1997-08-15 22:52:43 davem Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.54 1997-08-20 11:24:51 alan Exp $
  *
  *		IPv4 specific functions
  *
@@ -1042,7 +1042,7 @@ struct sock * tcp_v4_syn_recv_sock(struct sock *sk, struct sk_buff *skb,
 	struct sock *newsk;
 	int snd_mss;
 
-	newsk = sk_alloc(GFP_ATOMIC);
+	newsk = sk_alloc(AF_INET, GFP_ATOMIC);
 	if (newsk == NULL) {
 		if (dst) 
 			dst_release(dst);

@@ -17,6 +17,9 @@
 
 	**********************
 
+	v2.91 ALPHA (97/19/08)
+	  - Add counting of octets in/out.
+
 	v2.90 ALPHA (97/08/08)
 	  - Add support for kernel command line parsing so that chipset
 	    drivers are usable when compiled in.
@@ -151,7 +154,7 @@
 */
 
 static const char *version =
- "arcnet.c: v2.90 97/08/08 Avery Pennarun <apenwarr@bond.net> et al.\n";
+ "arcnet.c: v2.91 97/08/19 Avery Pennarun <apenwarr@bond.net> et al.\n";
 
 
 
@@ -758,6 +761,7 @@ arcnetA_send_packet(struct sk_buff *skb, struct device *dev)
 			out->hdr->daddr,1,0);
       
       /* done right away */
+      lp->stats.tx_bytes += out->skb->len;
       dev_kfree_skb(out->skb,FREE_WRITE);
       out->skb=NULL;
       
@@ -799,19 +803,23 @@ arcnetA_send_packet(struct sk_buff *skb, struct device *dev)
       /* if segnum==numsegs, the transmission is finished;
        * free the skb right away.
        */
+
       if (out->segnum==out->numsegs)
 	{
 	  /* transmit completed */
 	  out->segnum++;
 	  if (out->skb)
-	    dev_kfree_skb(out->skb,FREE_WRITE);
+	    {
+	      lp->stats.tx_bytes += skb->len;
+	      dev_kfree_skb(out->skb,FREE_WRITE);
+	    }
 	  out->skb=NULL;
 	}
     }
   
   dev->trans_start=jiffies;
   lp->intx--;
-  
+ 
   /* make sure we didn't ignore a TX IRQ while we were in here */
   lp->intmask |= TXFREEflag;
   SETMASK;
@@ -1168,8 +1176,8 @@ arcnetA_rx(struct device *dev,u_char *buf,
       
       BUGLVL(D_SKB) arcnet_dump_skb(dev,skb,"rx");
       
+      lp->stats.rx_bytes += skb->len;
       skb->protocol=arcnetA_type_trans(skb,dev);
-      
       netif_rx(skb);
     }
   else			/* split packet */
@@ -1327,8 +1335,8 @@ arcnetA_rx(struct device *dev,u_char *buf,
 	      
 	      BUGLVL(D_SKB) arcnet_dump_skb(dev,skb,"rx");
 	      
+	      lp->stats.rx_bytes += skb->len;
 	      skb->protocol=arcnetA_type_trans(skb,dev);
-	      
 	      netif_rx(skb);
 	    }
 	}
@@ -1670,8 +1678,8 @@ arcnetE_rx(struct device *dev,u_char *arcsoft,
 
         BUGLVL(D_SKB) arcnet_dump_skb(dev,skb,"rx");
 
+	lp->stats.rx_bytes += skb->len;
 	skb->protocol=eth_type_trans(skb,dev);
-
         netif_rx(skb);
 }
 
@@ -1818,8 +1826,8 @@ arcnetS_rx(struct device *dev,u_char *buf,
     
     BUGLVL(D_SKB) arcnet_dump_skb(dev,skb,"rx");
     
+    lp->stats.rx_bytes += skb->len;
     skb->protocol=arcnetS_type_trans(skb,dev);
-    
     netif_rx(skb);
   }
 }

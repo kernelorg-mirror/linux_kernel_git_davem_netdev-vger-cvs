@@ -75,6 +75,7 @@ extern void pcwatchdog_init(void);
 extern int rtc_init(void);
 extern int dsp56k_init(void);
 extern int nvram_init(void);
+extern void hfmodem_init(void);
 
 #ifdef CONFIG_PROC_FS
 static int misc_read_proc(char *buf, char **start, off_t offset,
@@ -242,6 +243,9 @@ __initfunc(int misc_init(void))
 #endif
 #ifdef CONFIG_ATARI_DSP56K
 	dsp56k_init();
+#endif
+#ifdef CONFIG_HFMODEM
+	hfmodem_init();
 #endif
 #ifdef CONFIG_NVRAM
 	nvram_init();
