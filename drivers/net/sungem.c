@@ -1,4 +1,4 @@
-/* $Id: sungem.c,v 1.39 2001-11-29 06:38:57 davem Exp $
+/* $Id: sungem.c,v 1.40 2001-11-29 07:21:28 davem Exp $
  * sungem.c: Sun GEM ethernet driver.
  *
  * Copyright (C) 2000, 2001 David S. Miller (davem@redhat.com)
@@ -1615,7 +1615,7 @@ static void gem_init_dma(struct gem *gp)
 
 	writel(desc_dma >> 32, gp->regs + TXDMA_DBHI);
 	writel(desc_dma & 0xffffffff, gp->regs + TXDMA_DBLOW);
-	desc_dma += (TX_RING_SIZE * sizeof(struct gem_txd));
+	desc_dma += (INIT_BLOCK_TX_RING_SIZE * sizeof(struct gem_txd));
 
 	writel(0, gp->regs + TXDMA_KICK);
 
