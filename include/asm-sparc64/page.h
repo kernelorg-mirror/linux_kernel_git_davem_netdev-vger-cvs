@@ -1,4 +1,4 @@
-/* $Id: page.h,v 1.33 2000-03-22 02:48:04 davem Exp $ */
+/* $Id: page.h,v 1.34 2000-04-12 08:10:26 davem Exp $ */
 
 #ifndef _SPARC64_PAGE_H
 #define _SPARC64_PAGE_H
@@ -103,7 +103,7 @@ register unsigned long PAGE_OFFSET asm("g4");
 
 #define __pa(x)			((unsigned long)(x) - PAGE_OFFSET)
 #define __va(x)			((void *)((unsigned long) (x) + PAGE_OFFSET))
-#define MAP_NR(addr)		(__pa(addr) >> PAGE_SHIFT)
+#define MAP_NR(addr)		((__pa(addr)-phys_base) >> PAGE_SHIFT)
 
 #define virt_to_phys __pa
 #define phys_to_virt __va
@@ -119,8 +119,8 @@ register unsigned long PAGE_OFFSET asm("g4");
  */
 
 struct sparc_phys_banks {
-  unsigned long base_addr;
-  unsigned long num_bytes;
+	unsigned long base_addr;
+	unsigned long num_bytes;
 };
 
 #define SPARC_PHYS_BANKS 32
