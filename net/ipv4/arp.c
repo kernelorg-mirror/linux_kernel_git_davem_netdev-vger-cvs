@@ -799,10 +799,9 @@ static struct arp_table * arp_alloc(int how)
 
 	entry = (struct arp_table *)neigh_alloc(sizeof(struct arp_table),
 						&arp_neigh_ops);
-	atomic_set(&entry->u.neigh.refcnt, 1);
+	if (entry != NULL) {
+		atomic_set(&entry->u.neigh.refcnt, 1);
 
-	if (entry != NULL)
-	{
 		if (how)
 			atomic_inc(&arp_size);
 
@@ -954,8 +953,8 @@ static __inline__ struct arp_table *arp_lookup(u32 paddr, struct device * dev)
 
 	for (entry = arp_tables[HASH(paddr)]; entry != NULL; entry = entry->u.next)
 		if (entry->ip == paddr && entry->u.neigh.dev == dev)
-			return entry;
-	return NULL;
+			break;
+	return entry;
 }
 
 static int arp_set_predefined(int addr_hint, unsigned char * haddr, u32 paddr, struct device * dev)
@@ -1014,6 +1013,11 @@ static void arp_start_resolution(struct arp_table *entry)
 
 /*
  *	Create a new unresolved entry.
+ *
+ *	NOTE: Always make sure no possibility of sleeping is introduced here,
+ *            since nearly all callers are inside of BH atomic.  Don't let
+ *            the arp_alloc() fool you, at neigh_alloc() it is using GFP_ATOMIC
+ *            always.
  */
 
 struct arp_table * arp_new_entry(u32 paddr, struct device *dev, struct sk_buff *skb)
@@ -1061,8 +1065,7 @@ int arp_find(unsigned char *haddr, struct sk_buff *skb)
 	paddr = ((struct rtable*)skb->dst)->rt_gateway;
 
 	if (arp_set_predefined(inet_addr_type(paddr), haddr, paddr, dev)) {
-		if (skb)
-			skb->arp = 1;
+		skb->arp = 1;
 		return 0;
 	}
 
@@ -1081,8 +1084,7 @@ int arp_find(unsigned char *haddr, struct sk_buff *skb)
 		{
 			entry->u.neigh.lastused = jiffies;
 			memcpy(haddr, entry->u.neigh.ha, dev->addr_len);
-			if (skb)
-				skb->arp = 1;
+			skb->arp = 1;
 			end_bh_atomic();
 			return 0;
 		}
@@ -1092,24 +1094,17 @@ int arp_find(unsigned char *haddr, struct sk_buff *skb)
 		 *	queue the packet with the previous attempt
 		 */
 			
-		if (skb != NULL)
-		{
-			if (entry->last_updated)
-			{
-				if (entry->u.neigh.arp_queue.qlen < ARP_MAX_UNRES_PACKETS)
-					skb_queue_tail(&entry->u.neigh.arp_queue, skb);
-				else
-					kfree_skb(skb, FREE_WRITE);
-			}
-			/*
-			 * If last_updated==0 host is dead, so
+		if (entry->last_updated) {
+			if (entry->u.neigh.arp_queue.qlen < ARP_MAX_UNRES_PACKETS)
+				skb_queue_tail(&entry->u.neigh.arp_queue, skb);
+			else
+				kfree_skb(skb, FREE_WRITE);
+		} else {
+			/* If last_updated==0 host is dead, so
 			 * drop skb's and set socket error.
 			 */
-			else
-			{
-				icmp_send(skb, ICMP_DEST_UNREACH, ICMP_HOST_UNREACH, 0);
-				kfree_skb(skb, FREE_WRITE);
-			}
+			icmp_send(skb, ICMP_DEST_UNREACH, ICMP_HOST_UNREACH, 0);
+			kfree_skb(skb, FREE_WRITE);
 		}
 		end_bh_atomic();
 		return 1;
@@ -1117,7 +1112,7 @@ int arp_find(unsigned char *haddr, struct sk_buff *skb)
 
 	entry = arp_new_entry(paddr, dev, skb);
 
-	if (skb != NULL && !entry)
+	if (entry == NULL)
 		kfree_skb(skb, FREE_WRITE);
 
 	end_bh_atomic();
@@ -1215,8 +1210,10 @@ struct neighbour* arp_find_neighbour(struct dst_entry *dst, int resolve)
 		return (struct neighbour*)entry;
 	}
 
-	if (!resolve)
+	if (!resolve) {
+		end_bh_atomic();
 		return NULL;
+	}
 
 	entry = arp_new_entry(paddr, dev, NULL);
 
