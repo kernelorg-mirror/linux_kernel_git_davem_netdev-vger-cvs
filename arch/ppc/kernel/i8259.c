@@ -14,20 +14,19 @@ static void i8259_mask_and_ack_irq(unsigned int irq_nr)
 {
         if ( irq_nr >= i8259_pic.irq_offset )
                 irq_nr -= i8259_pic.irq_offset;
-        if (irq_nr > 7) {
-                cached_A1 |= 1 << (irq_nr-8);
-                inb(0xA1);      /* DUMMY */
-                outb(cached_A1,0xA1);
-                outb(0x62,0x20);        /* Specific EOI to cascade */
-                /*outb(0x20,0xA0);*/
-                outb(0x60|(irq_nr-8), 0xA0); /* specific eoi */
-        } else {
-                cached_21 |= 1 << irq_nr;
-                inb(0x21);      /* DUMMY */
+
+        if (irq_nr > 7) {                                                   
+                cached_A1 |= 1 << (irq_nr-8);                                   
+                inb(0xA1);      /* DUMMY */                                     
+                outb(cached_A1,0xA1);                                           
+                outb(0x20,0xA0);        /* Non-specific EOI */             
+                outb(0x20,0x20);        /* Non-specific EOI to cascade */
+        } else {                                                            
+                cached_21 |= 1 << irq_nr;                                   
+                inb(0x21);      /* DUMMY */                                 
                 outb(cached_21,0x21);
-                /*outb(0x20,0x20);*/
-                outb(0x60|irq_nr,0x20); /* specific eoi */
-        }
+                outb(0x20,0x20);        /* Non-specific EOI */                 
+        }                                                                
 }
 
 static void i8259_set_irq_mask(int irq_nr)

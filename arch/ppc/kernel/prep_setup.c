@@ -591,48 +591,46 @@ prep_irq_cannonicalize(u_int irq)
 	}
 }
 
-void
-prep_do_IRQ(struct pt_regs *regs,
-	    int            cpu,
-            int            isfake)
+void                           
+prep_do_IRQ(struct pt_regs *regs, int cpu, int isfake)
 {
-	int irq, last_irq = -1;
-	unsigned long bits = 0;
-
+        int irq;
+	
+        /*
+         * Perform an interrupt acknowledge cycle on controller 1
+         */                                                             
         outb(0x0C, 0x20);
-        irq = inb(0x20) & 7;
-        if (irq == 2)
-        {
-retry_cascade:
-                outb(0x0C, 0xA0);
+        irq = inb(0x20) & 7;                                   
+        if (irq == 2)                                                     
+        {                                                                   
+                /*                                     
+                 * Interrupt is cascaded so perform interrupt
+                 * acknowledge on controller 2
+                 */
+                outb(0x0C, 0xA0);                      
                 irq = (inb(0xA0) & 7) + 8;
-		/*
-		 * This is a dirty hack but it works.  It keeps
-		 * us from loosing interrupts on the slave
-		 * controller. -- Cort
-		 */
-		if ( irq == last_irq )
-			goto out;
-		last_irq = irq;
-                bits |= 1UL << irq;
         }
-        else
-                bits = 1UL << irq;
-
-        if (irq < 0)
+        else if (irq==7)                                
         {
-                printk(KERN_DEBUG "Bogus interrupt %d from PC = %lx\n",
-                       irq, regs->nip);
-                ppc_spurious_interrupts++;
-        }
-	else
-	{
-                ppc_irq_dispatch_handler( regs, irq );
+                /*                               
+                 * This may be a spurious interrupt
+                 *                         
+                 * Read the interrupt status register. If the most
+                 * significant bit is not set then there is no valid
+		 * interrupt
+		 */
+		outb(0x0b, 0x20);
+		 
+		if(~inb(0x20)&0x80)
+		{
+			printk(KERN_DEBUG "Bogus interrupt from PC = %lx\n",
+			       regs->nip);
+                        ppc_spurious_interrupts++;
+                        return;
+                }
 	}
-	if ( irq > 7 )
-		goto retry_cascade;
-out:	
-}
+        ppc_irq_dispatch_handler( regs, irq );
+}		
 
 __initfunc(void
 prep_init_IRQ(void))
