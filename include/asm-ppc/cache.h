@@ -7,11 +7,11 @@
 /* bytes per L1 cache line */
 #define        L1_CACHE_BYTES  32      
 #define        L1_CACHE_ALIGN(x)       (((x)+(L1_CACHE_BYTES-1))&~(L1_CACHE_BYTES-1))
+#define L1_CACHE_PAGES		8
 
 /*             L2 Cache colouring. */
 /*             =================== */
 
-#define L1_CACHE_PAGES		8
 /*
  * 750 has a 2-way on-chip L2 up to 1M
  * 128b line size (64b for 256k or 512k).
@@ -23,7 +23,7 @@
  * For 512K systems increase to 128. 
  * 
  */
-#define	L2_CACHE_COLOURING
+#undef	L2_CACHE_COLOURING
 #define	L2_COLOUR_NUM		64
 
 #endif
