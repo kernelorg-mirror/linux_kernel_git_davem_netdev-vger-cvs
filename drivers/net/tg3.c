@@ -1,4 +1,4 @@
-/* $Id: tg3.c,v 1.3 2001-06-15 04:58:04 jgarzik Exp $
+/* $Id: tg3.c,v 1.4 2001-06-17 04:43:40 jgarzik Exp $
  * tg3.c: Broadcom Tigon3 ethernet driver.
  *
  * Copyright (C) 2001 David S. Miller (davem@redhat.com)
@@ -29,12 +29,16 @@
 #define DRV_MODULE_VERSION	"0.01"
 #define DRV_MODULE_RELDATE	"June 14, 2001"
 
-#define tw32(reg,val)		writel((val), tp->regs + (reg))
-#define tw16(reg,val)		writew((val), tp->regs + (reg))
-#define tw8(reg,val)		writeb((val), tp->regs + (reg))
+#define tw32(reg,val)		writel(((val) & 0xffffffff), tp->regs + (reg))
+#define tw16(reg,val)		writew(((val) & 0xffff), tp->regs + (reg))
+#define tw8(reg,val)		writeb(((val) & 0xff), tp->regs + (reg))
 #define tr32(reg)		readl(tp->regs + (reg))
 #define tr16(reg)		readw(tp->regs + (reg))
 #define tr8(reg)		readb(tp->regs + (reg))
+
+#define TG3_DEF_MAC_MODE	0
+#define TG3_DEF_RX_MODE		0
+#define TG3_DEF_TX_MODE		0
 
 /* MAGIC number. */
 //#define T3_MAGIC_NUM                        'KevT'
@@ -61,7 +65,7 @@ static struct pci_device_id tg3_pci_tbl[] __devinitdata = {
 
 MODULE_DEVICE_TABLE(pci, tg3_pci_tbl);
 
-static void tg3_stop(struct tg3 *, unsigned long);
+static void tg3_stop_hw(struct tg3 *);
 static void tg3_init_rings(struct tg3 *, int);
 static void tg3_init_hw(struct tg3 *);
 
@@ -102,7 +106,7 @@ static void tg3_tx_timeout(struct net_device *dev)
 	/* XXX More diagnostics XXX */
 
 	spin_lock_irq(&tp->lock);
-	tg3_stop(tp, tp->regs);
+	tg3_stop_hw(tp);
 	tg3_init_rings(tp, 1);
 	tg3_init_hw(tp);
 	spin_unlock_irq(&tp->lock);
@@ -132,7 +136,7 @@ static int tg3_change_mtu(struct net_device *dev, int new_mtu)
 		return -EINVAL;
 
 	spin_lock_irq(&tp->lock);
-	tg3_stop(tp, tp->regs);
+	tg3_stop_hw(tp);
 	dev->mtu = new_mtu;
 	tg3_init_rings(tp, 1);
 	tg3_init_hw(tp);
@@ -212,27 +216,60 @@ static void tg3_stop_intr (struct tg3 *tp)
 	tw32(MAILBOX_INTERRUPT_3, 1);
 }
 
-static void tg3_stop(struct tg3 *tp, unsigned long regs)
+static void tg3_stop_rx (struct tg3 *tp)
 {
-	unsigned int i;
-	u32 tmp;
-	
-	tg3_stop_intr(tp);
-	
-	/* remove enable bits, if present, from common blocks */
-	for (i = 0; i < ARRAY_SIZE(common_block_list); i++)
-		tg3_stop_block(tp, common_block_list[i]);
+	tp->rx_mode &= RX_MODE_ENABLE;
+	tw32(MAC_RX_MODE, tp->rx_mode);
+	tg3_stop_block(tp, RCVBDI_MODE);
+	tg3_stop_block(tp, RCVLPC_MODE);
+	tg3_stop_block(tp, RCVLSC_MODE);
+	tg3_stop_block(tp, RCVDBDI_MODE);
+	tg3_stop_block(tp, RCVDCC_MODE);
+	tg3_stop_block(tp, RCVCC_MODE);
+	tp->mac_mode &= MAC_MODE_RDE_ENABLE;
+	tw32(MAC_MODE, tp->mac_mode);
+}
 
-	/* clear the RDE/TDE bits, whatever that is */
-	tmp = tr32(MAC_MODE);
-	if (tmp & ( (1<<21) | (1<<22) )) {
-		tmp &= ~( (1<<21) | (1<<22) );
-		tw32(MAC_MODE, tmp);
-	}
+static void tg3_stop_tx (struct tg3 *tp)
+{
+	tp->tx_mode &= TX_MODE_ENABLE;
+	tw32(MAC_TX_MODE, tp->tx_mode);
+	tg3_stop_block(tp, SNDBDS_MODE);
+	tg3_stop_block(tp, SNDBDI_MODE);
+	tg3_stop_block(tp, SNDDATAI_MODE);
+	tg3_stop_block(tp, SNDDATAC_MODE);
+	tg3_stop_block(tp, SNDBDC_MODE);
+	tp->mac_mode &= MAC_MODE_TDE_ENABLE;
+	tw32(MAC_MODE, tp->mac_mode);
+}
+
+static void tg3_stop_misc (struct tg3 *tp)
+{
+	/* XXX finish me XXX */
+	tg3_stop_block(tp, RDMAC_MODE);
+	tg3_stop_block(tp, WDMAC_MODE);
+	tg3_stop_block(tp, DMAC_MODE);
 
 	/* reset flow-through queues */
 	tw32(0x5c00, 0xffffffff);
 	tw32(0x5c00, 0);
+}
+
+static void tg3_stop_paranoid (struct tg3 *tp)
+{
+	tg3_stop_block(tp, HOSTCC_MODE);
+	tg3_stop_block(tp, MBFREE_MODE);
+	tg3_stop_block(tp, BUFMGR_MODE);
+	tg3_stop_block(tp, MEMARB_MODE);
+}
+
+static void tg3_stop_hw(struct tg3 *tp)
+{
+	tg3_stop_intr(tp);
+	tg3_stop_rx(tp);
+	tg3_stop_tx(tp);
+	tg3_stop_misc(tp);
+	tg3_stop_paranoid(tp);
 }
 
 static void tg3_link_timer(unsigned long data)
@@ -305,7 +342,7 @@ static int tg3_open(struct net_device *dev)
 			SA_SHIRQ, dev->name, (void *) dev))
 		return -EAGAIN;
 
-	tg3_stop(tp, tp->regs);
+	tg3_stop_hw(tp);
 	/* XXX init rx/tx rings XXX */
 	tg3_init_hw(tp);
 
@@ -317,7 +354,7 @@ static int tg3_close(struct net_device *dev)
 	struct tg3 *tp = dev->priv;
 
 	del_timer_sync(&tp->link_timer);
-	tg3_stop(tp, tp->regs);
+	tg3_stop_hw(tp);
 	/* XXX clean tx/rx rings, etc. XXX */
 	free_irq(tp->pdev->irq, (void *) dev);
 
@@ -422,6 +459,9 @@ static int __devinit tg3_init_one(struct pci_dev *pdev,
 	tp = dev->priv;
 	tp->dev = dev;
 	tp->pdev = pdev;
+	tp->mac_mode = TG3_DEF_MAC_MODE;
+	tp->rx_mode = TG3_DEF_RX_MODE;
+	tp->tx_mode = TG3_DEF_TX_MODE;
 	spin_lock_init(&tp->lock);
 	pci_set_drvdata(pdev, dev);
 
