@@ -1,4 +1,4 @@
-/* $Id: tg3.c,v 1.20 2001-06-19 12:41:23 davem Exp $
+/* $Id: tg3.c,v 1.21 2001-06-19 12:45:55 davem Exp $
  * tg3.c: Broadcom Tigon3 ethernet driver.
  *
  * Copyright (C) 2001 David S. Miller (davem@redhat.com)
@@ -179,8 +179,8 @@ static void tg3_tx(struct net_device *dev, struct tg3 *tp)
 	/* XXX Implement me XXX */
 }
 
-static int tg3_alloc_rx_skb (struct tg3 *tp, struct tg3_rx_buffer_desc *desc,
-			     struct ring_info *map)
+static int tg3_alloc_rx_skb(struct tg3 *tp, struct tg3_rx_buffer_desc *desc,
+			    struct ring_info *map)
 {
 	dma_addr_t mapping;
 	struct sk_buff *skb = dev_alloc_skb (PKT_BUF_SZ);
@@ -422,7 +422,7 @@ static void tg3_reset_block(struct tg3 *tp, struct block_reset_ent *bp)
 	tg3_poll_bit(tp, bp->reg_off, 0, bp->bits);
 }
 
-static void tg3_stop_intr (struct tg3 *tp)
+static void tg3_stop_intr(struct tg3 *tp)
 {
 	/* mask PCI interrupt */
 	tw32(TG3PCI_MISC_HOST_CTRL,
@@ -435,9 +435,9 @@ static void tg3_stop_intr (struct tg3 *tp)
 	tw32(MAILBOX_INTERRUPT_3, 1);
 }
 
-static void tg3_stop_rx (struct tg3 *tp)
+static void tg3_stop_rx(struct tg3 *tp)
 {
-	tp->rx_mode &= RX_MODE_ENABLE;
+	tp->rx_mode &= ~RX_MODE_ENABLE;
 	tw32(MAC_RX_MODE, tp->rx_mode);
 	tg3_stop_block(tp, RCVBDI_MODE, RCVBDI_MODE_RESET);
 	tg3_stop_block(tp, RCVLPC_MODE, RCVLPC_MODE_RESET);
@@ -445,24 +445,24 @@ static void tg3_stop_rx (struct tg3 *tp)
 	tg3_stop_block(tp, RCVDBDI_MODE, RCVDBDI_MODE_RESET);
 	tg3_stop_block(tp, RCVDCC_MODE, RCVDCC_MODE_RESET);
 	tg3_stop_block(tp, RCVCC_MODE, RCVCC_MODE_RESET);
-	tp->mac_mode &= MAC_MODE_RDE_ENABLE;
+	tp->mac_mode &= ~MAC_MODE_RDE_ENABLE;
 	tw32(MAC_MODE, tp->mac_mode);
 }
 
-static void tg3_stop_tx (struct tg3 *tp)
+static void tg3_stop_tx(struct tg3 *tp)
 {
-	tp->tx_mode &= TX_MODE_ENABLE;
+	tp->tx_mode &= ~TX_MODE_ENABLE;
 	tw32(MAC_TX_MODE, tp->tx_mode);
 	tg3_stop_block(tp, SNDBDS_MODE, SNDBDS_MODE_RESET);
 	tg3_stop_block(tp, SNDBDI_MODE, SNDBDI_MODE_RESET);
 	tg3_stop_block(tp, SNDDATAI_MODE, SNDDATAI_MODE_RESET);
 	tg3_stop_block(tp, SNDDATAC_MODE, SNDDATAC_MODE_RESET);
 	tg3_stop_block(tp, SNDBDC_MODE, SNDBDC_MODE_RESET);
-	tp->mac_mode &= MAC_MODE_TDE_ENABLE;
+	tp->mac_mode &= ~MAC_MODE_TDE_ENABLE;
 	tw32(MAC_MODE, tp->mac_mode);
 }
 
-static void tg3_stop_misc (struct tg3 *tp)
+static void tg3_stop_misc(struct tg3 *tp)
 {
 	/* XXX finish me XXX */
 	tg3_stop_block(tp, RDMAC_MODE, RDMAC_MODE_RESET);
@@ -474,7 +474,7 @@ static void tg3_stop_misc (struct tg3 *tp)
 	tw32(FTQ_RESET, 0x00000000);
 }
 
-static void tg3_stop_paranoid (struct tg3 *tp)
+static void tg3_stop_paranoid(struct tg3 *tp)
 {
 	tg3_stop_block(tp, HOSTCC_MODE, HOSTCC_MODE_RESET);
 	tg3_stop_block(tp, MBFREE_MODE, MBFREE_MODE_RESET);
