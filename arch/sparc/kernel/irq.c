@@ -1,4 +1,4 @@
-/*  $Id: irq.c,v 1.56 1996-11-29 04:20:35 davem Exp $
+/*  $Id: irq.c,v 1.57 1996-11-30 02:13:53 davem Exp $
  *  arch/sparc/kernel/irq.c:  Interrupt request handling routines. On the
  *                            Sparc the IRQ's are basically 'cast in stone'
  *                            and you are supposed to probe the prom's device
@@ -140,7 +140,8 @@ void free_irq(unsigned int irq, void *dev_id)
 	}
 	if (dev_id) {
 		for (; action; action = action->next) {
-			if (action->dev_id == dev_id) break;
+			if (action->dev_id == dev_id)
+				break;
 			tmp = action;
 		}
 		if (!action) {
@@ -242,6 +243,7 @@ int request_fast_irq(unsigned int irq,
 			panic("Trying to register fast irq as shared.\n");
 
 		/* Anyway, someone already owns it so cannot be made fast. */
+		printk("request_fast_irq: Trying to register yet already owned.\n");
 		return -EBUSY;
 	}
 
@@ -328,6 +330,7 @@ int request_irq(unsigned int irq,
 			printk("Attempt to mix fast and slow interrupts on IRQ%d denied\n", irq);
 			return -EBUSY;
 		}   
+		action = NULL;		/* Or else! */
 	}
 
 	save_and_cli(flags);
