@@ -186,12 +186,12 @@ static int ei_start_xmit(struct sk_buff *skb, struct device *dev)
 
     /* Mask interrupts from the ethercard. */
     outb_p(0x00, e8390_base + EN0_IMR);
+    synchronize_irq();
     if (dev->interrupt) {
 	printk("%s: Tx request while isr active.\n",dev->name);
 	outb_p(ENISR_ALL, e8390_base + EN0_IMR);
 	ei_local->stat.tx_errors++;
-	dev_kfree_skb(skb, FREE_WRITE);
-	return 0;
+	return 1;
     }
     ei_local->irqlock = 1;
 

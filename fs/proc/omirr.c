@@ -7,7 +7,6 @@
 #include <linux/string.h>
 #include <linux/mm.h>
 #include <linux/fs.h>
-#include <linux/dalloc.h>
 #include <linux/omirr.h>
 #include <asm/uaccess.h>
 
@@ -147,8 +146,8 @@ int compute_name(struct dentry * entry, char * buf)
 	if(len > 1) {
 		buf[len++] = '/';
 	}
-	memcpy(buf+len, entry->d_name.name, entry->d_name.len);
-	return len + entry->d_name.len;
+	memcpy(buf+len, entry->d_name, entry->d_len);
+	return len + entry->d_len;
 }
 
 int _omirr_print(struct dentry * ent1, struct dentry * ent2, 
@@ -177,14 +176,14 @@ int _omirr_print(struct dentry * ent1, struct dentry * ent2,
 	if(ent1) {
 		struct dentry * dent = ent1;
 		while(dent && !IS_ROOT(dent)) {
-			count += dent->d_name.len + 1;
+			count += dent->d_len + 1;
 			dent = dent->d_parent;
 		}
 		count++;
 		if(ent2) {
 			dent = ent2;
 			while(dent && !IS_ROOT(dent)) {
-				count += dent->d_name.len + 1;
+				count += dent->d_len + 1;
 				dent = dent->d_parent;
 			}
 		count++;
@@ -288,6 +287,7 @@ struct inode_operations proc_omirr_inode_operations = {
     NULL, /* mknod */
     NULL, /* rename */
     NULL, /* readlink */
+    NULL, /* follow_link */
     NULL, /* readpage */
     NULL, /* writepage */
     NULL, /* bmap */

@@ -34,6 +34,7 @@ struct affs_inode_info {
 	s32	 i_original;			/* if != 0, this is the key of the original */
 	s32	 i_data[AFFS_MAX_PREALLOC];	/* preallocated blocks */
 	struct ext_cache *i_ec;			/* Cache gets allocated dynamically */
+	int	 i_cache_users;			/* Cache cannot be freed while > 0 */
 	int	 i_lastblock;			/* last allocated block */
 	short	 i_pa_cnt;			/* number of preallocated blocks */
 	short	 i_pa_next;			/* Index of next block in i_data[] */

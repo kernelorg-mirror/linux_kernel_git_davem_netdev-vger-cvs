@@ -1,4 +1,4 @@
-/* $Id: sunos_ioctl32.c,v 1.3 1997-07-09 10:59:55 jj Exp $
+/* $Id: sunos_ioctl32.c,v 1.4 1997-07-17 02:20:43 davem Exp $
  * sunos_ioctl32.c: SunOS ioctl compatability on sparc64.
  *
  * Copyright (C) 1995 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -92,8 +92,13 @@ asmlinkage int sunos_ioctl (int fd, u32 cmd, u32 arg)
 	int ret = -EBADF;
 
 	lock_kernel();
-	if(fd >= SUNOS_NR_OPEN || !(filp = current->files->fd[fd]))
+	if(fd >= SUNOS_NR_OPEN)
 		goto out;
+
+	filp = current->files->fd[fd];
+	if(!filp)
+		goto out;
+
 	if(cmd == TIOCSETD) {
 		unsigned long old_fs = get_fs();
 		int *p, ntty = N_TTY;

@@ -1,4 +1,4 @@
-/* $Id: cgfourteen.c,v 1.23 1997-06-06 10:56:29 jj Exp $
+/* $Id: cgfourteen.c,v 1.24 1997-07-17 02:21:44 davem Exp $
  * cgfourteen.c: Sun SparcStation console support.
  *
  * Copyright (C) 1995 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -269,11 +269,12 @@ cg14_mmap (struct inode *inode, struct file *file,
 					 map_offset,
 					 map_size, vma->vm_page_prot,
 					 fb->space);
-		if (r) return -EAGAIN;
+		if (r)
+			return -EAGAIN;
 		page += map_size;
 	}
-        vma->vm_inode = inode;
-        atomic_inc(&inode->i_count);
+
+	vma->vm_dentry = dget(file->f_dentry);
         return 0;
 }
 

@@ -1,4 +1,4 @@
-/* $Id: creator.c,v 1.6 1997-07-15 09:48:49 jj Exp $
+/* $Id: creator.c,v 1.7 1997-07-17 02:21:47 davem Exp $
  * creator.c: Creator/Creator3D frame buffer driver
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -217,11 +217,12 @@ ffb_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma,
 		r = io_remap_page_range (vma->vm_start+page,
 					 map_offset,
 					 map_size, vma->vm_page_prot, 0);
-		if (r) return -EAGAIN;
+		if (r)
+			return -EAGAIN;
 		page += map_size;
 	}
-        vma->vm_inode = inode;
-        atomic_inc(&inode->i_count);
+
+	vma->vm_dentry = dget(file->f_dentry);
         return 0;
 }
 
