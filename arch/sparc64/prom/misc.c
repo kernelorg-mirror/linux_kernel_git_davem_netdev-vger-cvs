@@ -1,4 +1,4 @@
-/* $Id: misc.c,v 1.11 1998-10-06 20:55:50 ecd Exp $
+/* $Id: misc.c,v 1.12 1998-10-10 08:27:42 ecd Exp $
  * misc.c:  Miscellaneous prom functions that don't belong
  *          anywhere else.
  *
@@ -40,7 +40,6 @@ extern int serial_console;
 /* Drop into the prom, with the chance to continue with the 'go'
  * prom command.
  */
-/* XXX Fix the pre and post calls as it locks up my Ultra at the moment -DaveM */
 void
 prom_cmdline(void)
 {
