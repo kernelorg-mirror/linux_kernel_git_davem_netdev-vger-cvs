@@ -2,14 +2,21 @@
 OUTPUT_FORMAT("elf64-sparc", "elf64-sparc", "elf64-sparc")
 OUTPUT_ARCH(sparc:v9)
 ENTRY(_start)
+
+PHDRS
+{
+  headers PT_PHDR PHDRS ;
+  text PT_LOAD FILEHDR PHDRS ;
+}
+
 SECTIONS
 {
-  . = 0x100200 + SIZEOF_HEADERS;
-  .text 0xfffff80000004000 :
+  . = 0x8000;
+  .text 0xfffff80000008000 :
   {
     *(.text)
     *(.gnu.warning)
-  } =0
+  } :text =0
   _etext = .;
   PROVIDE (etext = .);
   .rodata    : { *(.rodata)  }
@@ -34,6 +41,14 @@ SECTIONS
   .text.init : { *(.text.init) }
   .data.init : { *(.data.init) }
   . = ALIGN(8192);
+  __p1275_loc = .;
+  .p1275 0x0000000000008000 : AT ( __p1275_loc)
+  {
+	__p1275_start = .;
+	*(.p1275)
+	__p1275_end = .;
+  } : text
+  . = __p1275_loc + 0x2000;
   __init_end = .;
   __bss_start = .;
   .sbss      : { *(.sbss) *(.scommon) }
@@ -45,13 +60,6 @@ SECTIONS
   }
   _end = . ;
   PROVIDE (end = .);
-  __p1275_loc = .;
-  .p1275 0x0000000000008000 :
-  {
-	__p1275_start = .;
-	*(.p1275)
-	__p1275_end = .;
-  }
   /* Stabs debugging sections.  */
   .stab 0 : { *(.stab) }
   .stabstr 0 : { *(.stabstr) }

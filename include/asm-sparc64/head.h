@@ -1,4 +1,4 @@
-/* $Id: head.h,v 1.3 1997-02-25 12:40:39 jj Exp $ */
+/* $Id: head.h,v 1.4 1997-02-25 20:00:32 jj Exp $ */
 #ifndef _SPARC64_HEAD_H
 #define _SPARC64_HEAD_H
 
@@ -33,6 +33,17 @@
 	 subcc	%g0, %o0, %g0;				\
 	nop;
 
+/* FIXME: Write these actually */	
+#define SUNOS_SYSCALL_TRAP TRAP(sunos_syscall)
+#define	LINUX_32BIT_SYSCALL_TRAP TRAP(linux32_syscall)
+#define LINUX_64BIT_SYSCALL_TRAP TRAP(linux64_syscall)
+#define NETBSD_SYSCALL_TRAP TRAP(netbsd_syscall)
+#define SOLARIS_SYSCALL_TRAP TRAP(solaris_syscall)
+#define BREAKPOINT_TRAP TRAP(breakpoint_trap)
+#define GETCC_TRAP TRAP(getcc)
+#define SETCC_TRAP TRAP(setcc)
+#define INDIRECT_SOLARIS_SYSCALL(tlvl) TRAP_ARG(indirect_syscall, tlvl)
+
 #define TRAP_IRQ(routine, level) TRAP_ARG(routine, level)
 
 #define BTRAP(lvl) TRAP_ARG(bad_trap, lvl)
@@ -40,11 +51,8 @@
 #define BTRAPTL1(lvl) TRAP_ARG(bad_trap_tl1, lvl)
 
 #define FLUSH_WINDOW_TRAP					\
-	rd	%pstate, %g1;					\
-	andn	%g1, (PSTATE_IG | PSTATE_MG | PSTATE_AG), %g1;	\
-	wr	%g1, 0, %pstate;				\
 	flushw;							\
-	done; nop; nop; nop;
+	done; nop; nop; nop; nop; nop; nop;
 	        
 
 /* Normal kernel spill */

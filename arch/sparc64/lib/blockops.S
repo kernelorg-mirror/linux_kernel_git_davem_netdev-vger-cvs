@@ -1,11 +1,13 @@
-/* $Id: blockops.S,v 1.2 1997-02-25 12:40:14 jj Exp $
+/* $Id: blockops.S,v 1.3 1997-02-25 20:00:10 jj Exp $
  * arch/sparc64/lib/blockops.S: UltraSparc block zero optimized routines.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
  */
 
 #include <asm/asi.h>
-#include <asm/asmmacro.h>
+
+/* FIXME: Write this. */
+#define BZERO_TEST
 
 	/* Zero out 256 bytes of memory at (buf + offset). */
 #define BLAST_BLOCK(buf, offset)				\
@@ -30,11 +32,11 @@
 	.text
 	.align	4
 
-	.globl	C_LABEL(bzero_2page), C_LABEL(bzero_1page)
-C_LABEL(bzero_2page):
+	.globl		bzero_2page, bzero_1page
+bzero_2page:
 	/* %o0 = buf */
 	mov		%o0, %o1
-	wr		ASI_BLK_P, %asi
+	wr		%g0, ASI_BLK_P, %asi
 	mov		0x10, %g2
 	BZERO_TEST
 1:
@@ -49,10 +51,10 @@ C_LABEL(bzero_2page):
 	retl
 	 mov		%o1, %o0
 
-C_LABEL(bzero_1page):
+bzero_1page:
 	/* %o0 = buf */
 	mov		%o0, %o1
-	wr		ASI_BLK_P, %asi
+	wr		%g0, ASI_BLK_P, %asi
 	mov		0x08, %g2
 	BZERO_TEST
 1:
@@ -67,8 +69,8 @@ C_LABEL(bzero_1page):
 	retl
 	 mov		%o1, %o0
 
-	.globl	C_LABEL(__copy_1page)
-C_LABEL(__copy_1page):
+	.globl		__copy_1page
+__copy_1page:
 	/* %o0 = dst, %o1 = src */
 	or		%g0, 0x10, %g1
 1:

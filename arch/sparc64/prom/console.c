@@ -1,4 +1,4 @@
-/* $Id: console.c,v 1.2 1997-02-25 12:40:19 jj Exp $
+/* $Id: console.c,v 1.3 1997-02-25 20:00:18 jj Exp $
  * console.c: Routines that deal with sending and receiving IO
  *            to/from the current console device using the PROM.
  *
@@ -25,7 +25,7 @@ prom_nbgetchar(void)
 {
 	char inc;
 
-	if (p1275_cmd("read", P1275_ARG(1,P1275_ARG_IN_BUF)|
+	if (p1275_cmd("read", P1275_ARG(1,P1275_ARG_OUT_BUF)|
 			      P1275_INOUT(3,1),
 			      prom_stdin, &inc, P1275_SIZE(1)) == 1)
 		return inc;
@@ -44,7 +44,7 @@ prom_nbputchar(char c)
 	outc = c;
 	if (p1275_cmd("write", P1275_ARG(1,P1275_ARG_IN_BUF)|
 			       P1275_INOUT(3,1),
-			       prom_stdin, &inc, P1275_SIZE(1)) == 1)
+			       prom_stdin, &outc, P1275_SIZE(1)) == 1)
 		return 0;
 	else
 		return -1;
@@ -73,7 +73,6 @@ prom_query_input_device()
 {
 	int st_p;
 	char propb[64];
-	char *p;
 
 	st_p = prom_inst2pkg(prom_stdin);
 	if(prom_node_has_property(st_p, "keyboard"))
@@ -100,7 +99,6 @@ prom_query_output_device()
 {
 	int st_p;
 	char propb[64];
-	char *p;
 	int propl;
 
 	st_p = prom_inst2pkg(prom_stdout);

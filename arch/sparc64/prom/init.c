@@ -1,4 +1,4 @@
-/* $Id: init.c,v 1.2 1997-02-25 12:40:20 jj Exp $
+/* $Id: init.c,v 1.3 1997-02-25 20:00:19 jj Exp $
  * init.c:  Initialize internal variables used by the PROM
  *          library functions.
  *
@@ -9,6 +9,7 @@
 #include <linux/config.h>
 #include <linux/kernel.h>
 #include <linux/init.h>
+#include <linux/string.h>
 
 #include <asm/openprom.h>
 #include <asm/oplib.h>
@@ -20,7 +21,6 @@ unsigned int prom_rev, prom_prev;
 int prom_root_node;
 int prom_stdin, prom_stdout;
 int prom_chosen_node;
-(long)(*prom_command)(char *, long, ...);
 
 /* You must call prom_init() before you attempt to use any of the
  * routines in the prom library.  It returns 0 on success, 1 on
@@ -55,7 +55,7 @@ __initfunc(void prom_init(void *cif_handler, void *cif_stack))
 	if (!node || node == -1)
 		prom_halt();
 		
-	prom_getstring (openprom_node, "version", buffer, sizeof (buffer));
+	prom_getstring (node, "version", buffer, sizeof (buffer));
 	if (strncmp (buffer, "OPB ", 4) || buffer[5] != '.' || buffer[7] != '.') {
 		prom_printf ("Strange OPB version.\n");
 		prom_halt ();

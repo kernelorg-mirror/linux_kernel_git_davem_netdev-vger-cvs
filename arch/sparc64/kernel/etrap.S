@@ -1,7 +1,8 @@
-/* $Id: etrap.S,v 1.2 1997-02-25 12:40:07 jj Exp $
+/* $Id: etrap.S,v 1.3 1997-02-25 19:59:58 jj Exp $
  * etrap.S: Preparing for entry into the kernel on Sparc V9.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
+ * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
  */
 
 #include <asm/pstate.h>
@@ -11,22 +12,22 @@
 	.align	4
 	.globl	etrap
 etrap:
-	rd	%wstate, %g2
+	rdpr	%wstate, %g2
 	sethi	%uhi(current_set), %g6
 	andcc	%g2, 7, %g2
-	rd	%tstate, %g1
+	rdpr	%tstate, %g1
 	be,pn	%xcc, 1f		/* What happens more often? etrap when already in priv or from userland? */
 	 sllx	%g6, 32, %g6
 	sll	%g2, 3, %g2
-	wr	%g2, %wstate
+	wrpr	%g2, %wstate
 1:
 	sethi	%hi(current_set), %g4
 	or	%g4, %lo(current_set), %g4
-	rd	%tpc, %g2
-	rd	%canrestore, %g5
-	rd	%tnpc, %g3
-	wr	%g5, 0, %otherwin
-	wr	%g0, 0, %canrestore
+	rdpr	%tpc, %g2
+	rdpr	%canrestore, %g5
+	rdpr	%tnpc, %g3
+	wrpr	%g5, 0, %otherwin
+	wrpr	%g0, 0, %canrestore
 	ldx	[%g6 + %g4], %g6
 #ifdef __SMP__
 /* FIXME: Fix the above insn for SMP */
@@ -37,12 +38,12 @@ etrap:
 	stx	%g2, [%g5 + REGWIN_SZ + PT_TPC]
 	stx	%g3, [%g5 + REGWIN_SZ + PT_TNPC]
 	stx	%g4, [%g5 + REGWIN_SZ + PT_Y]
-	rd	%pstate, %g1
+	rdpr	%pstate, %g1
 	save	%g5, -STACK_BIAS, %sp
 	andn	%g1, (PSTATE_IG | PSTATE_MG | PSTATE_AG), %l1
-	wr	%g0, 0x0, %tl
+	wrpr	%g0, 0x0, %tl
 	mov	%g7, %l2
-	wr	%l1, 0x0, %pstate
+	wrpr	%l1, 0x0, %pstate
 	stx	%g1, [%sp + STACK_BIAS + REGWIN_SZ + PT_G1]
 	stx	%g2, [%sp + STACK_BIAS + REGWIN_SZ + PT_G2]
 	stx	%g3, [%sp + STACK_BIAS + REGWIN_SZ + PT_G3]
@@ -59,4 +60,4 @@ etrap:
 	stx	%i6, [%sp + STACK_BIAS + REGWIN_SZ + PT_I6]
 	stx	%i7, [%sp + STACK_BIAS + REGWIN_SZ + PT_I7]
 	jmpl	%l2 + 0x4, %g0
-	 wr	%l1, PSTATE_IE, %pstate
+	 wrpr	%l1, PSTATE_IE, %pstate

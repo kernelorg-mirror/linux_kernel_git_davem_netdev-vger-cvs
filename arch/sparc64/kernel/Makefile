@@ -1,4 +1,4 @@
-# $Id: Makefile,v 1.2 1997-02-25 12:40:11 jj Exp $
+# $Id: Makefile,v 1.3 1997-02-25 20:00:04 jj Exp $
 # Makefile for the linux kernel.
 #
 # Note! Dependencies are done automagically by 'make dep', which also
@@ -13,7 +13,7 @@
 .S.o:
 	$(CC) -D__ASSEMBLY__ -ansi -c $< -o $*.o
 
-all: kernel.o head.o initobj.o finitobj.o
+all: kernel.o head.o
 
 O_TARGET := kernel.o
 O_OBJS   := etrap.o rtrap.o signal32.o

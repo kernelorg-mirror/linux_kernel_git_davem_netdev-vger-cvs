@@ -1,4 +1,4 @@
-/* $Id: ptrace.h,v 1.5 1997-02-25 12:40:38 jj Exp $ */
+/* $Id: ptrace.h,v 1.6 1997-02-25 20:00:37 jj Exp $ */
 #ifndef _SPARC64_PTRACE_H
 #define _SPARC64_PTRACE_H
 
@@ -135,6 +135,9 @@ extern void show_regs(struct pt_regs *);
 #define PT_V9_TPC    0x88
 #define PT_V9_TNPC   0x90
 #define PT_V9_Y      0x98
+#define PT_TSTATE	PT_V9_TSTATE
+#define PT_TPC		PT_V9_TPC
+#define PT_TNPC		PT_V9_TNPC
 
 /* These for pt_regs32. */
 #define PT_PSR    0x0
@@ -245,5 +248,8 @@ extern void show_regs(struct pt_regs *);
 #define SF_XARG4  0x54
 #define SF_XARG5  0x58
 #define SF_XXARG  0x5c
+
+/* FIXME: Compute this */
+#define THREAD_KSTACK	0x88
 
 #endif /* !(_SPARC64_PTRACE_H) */

@@ -1,4 +1,4 @@
-/* $Id: head.S,v 1.7 1997-02-25 12:40:08 jj Exp $
+/* $Id: head.S,v 1.8 1997-02-25 19:59:56 jj Exp $
  * head.S: Initial boot code for the Sparc64 port of Linux.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -9,23 +9,22 @@
 #include <asm/pstate.h>
 #include <asm/ptrace.h>
 #include <asm/spitfire.h>
+#include <asm/page.h>
 #include <asm/pgtable.h>
 #include <asm/errno.h>
 
 	.text
 
 ! 0xfffff80000004000
+! bootup_kernel_stack
+! 0xfffff80000006000
+! bootup_user_stack
+
+! 0xfffff80000008000
+
 	.globl	start, _start
 _start:
 start:
-bootup_kernel_stack:
-	b	sparc64_boot
-	 nop
-	.skip	0x2000 - 8 - STACK_BIAS - REGWIN_SZ
-bootup_kernel_stack_off:
-	.skip	STACK_BIAS + REGWIN_SZ
-bootup_user_stack:
-	.skip	0x2000
 
 ! 0xfffff80000008000
 
@@ -70,9 +69,10 @@ sparc64_boot:
 
 	/* Remap ourselves to upper 64-bit addresses if necessary.
 	 */
+	sethi	%uhi(PAGE_OFFSET), %g4
 current_pc:
 	rd	%pc, %g2
-	set	PAGE_OFFSET, %g4
+	sllx	%g4, 32, %g4
 	sethi	%hi(current_pc), %g3
 	or	%g3, %lo(current_pc), %g3
 	add	%g4, %g3, %g3
@@ -102,14 +102,33 @@ current_pc:
 	membar	#Sync
 	flush	%g4
 
-/* FIXME: Should clean here the page @ phys. 0 and map one page @
-   __p1275_loc to 0x8000 virtual */
+/* FIXME: Should clean here the page @ phys. 0 and map one page @ */
 
 go_to_highmem:
 	jmpl	%g3 + (execute_in_high_mem - current_pc), %g0
 	 nop
 
 execute_in_high_mem:
+
+	/* Remap our prom interface code */
+	sethi	%hi(__p1275_loc), %g7
+	or	%g7, (_PAGE_CP | _PAGE_CV | _PAGE_P | _PAGE_W | _PAGE_G | _PAGE_L), %g7
+	/* The lock bit has to be removed from this page later on, 
+	   but before firing up init we will use PROM a lot, so we
+	   lock it there now... */
+	sethi	%uhi(_PAGE_VALID), %g5
+	sethi	%hi(__p1275_start), %g3
+	sllx	%g5, 32, %g5
+	mov	TLB_TAG_ACCESS, %g6
+	or	%g5, %g7, %g5
+	stxa	%g3, [%g6] ASI_IMMU
+	stxa	%g5, [%g0] ASI_ITLB_DATA_IN
+	membar	#Sync
+	flush	%g3
+	stxa	%g3, [%g6] ASI_DMMU
+	stxa	%g5, [%g0] ASI_DTLB_DATA_IN
+	membar	#Sync
+	flush	%g3
 
 	sethi	%hi(nwindows), %g7
 	and	%g1, VERS_MAXWIN, %g5
@@ -129,12 +148,14 @@ execute_in_high_mem:
 	add	%g5, %g4, %g5
 	wrpr	%g5, %tba
 
-	sethi	%hi(bootup_kernel_stack_off), %g5
-	or	%g5, %lo(bootup_kernel_stack_off), %g5
+/* bootup_kernel_stack is at PAGE_OFFSET + 0x4000, we set it from top, which
+   is at 0xfffff80000006000 - REGWIN_SZ and adjust stack bias */
+	sethi	%hi(0x5000), %g5
+	or	%g5, %lo(0x1000 - STACK_BIAS - REGWIN_SZ), %g5
 	add	%g5, %g4, %sp
 	mov	0, %fp
-	wrpr	%g0, PSTATE_KERNEL, %pstate
-	wrpr	%g0, WSTATE_KERNEL, %wstate
+	wrpr	%g0, PSTATE_PEF | PSTATE_PRIV, %pstate
+	wrpr	%g0, 0, %wstate
 	wrpr	%g0, 0x0, %tl
 
 	call	prom_init

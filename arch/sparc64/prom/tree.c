@@ -1,4 +1,4 @@
-/* $Id: tree.c,v 1.2 1997-02-25 12:40:23 jj Exp $
+/* $Id: tree.c,v 1.3 1997-02-25 20:00:22 jj Exp $
  * tree.c: Basic device tree traversal/scanning for the Linux
  *         prom library.
  *
@@ -50,7 +50,7 @@ prom_getsibling(int node)
 
 	if(node == -1) return 0;
 	sibnode = p1275_cmd ("peer", P1275_INOUT(1, 1), node);
-	if(cnode == -1) return 0;
+	if(sibnode == -1) return 0;
 	return (int)sibnode;
 }
 
@@ -257,11 +257,9 @@ int
 prom_finddevice(char *name)
 {
 	if(!name) return 0;
-	*buffer = 0;
-	p1275_cmd ("finddevice", P1275_ARG(0,P1275_ARG_IN_STRING)|
-				      P1275_INOUT(1, 1), 
-				      name);
-	return buffer;
+	return p1275_cmd ("finddevice", P1275_ARG(0,P1275_ARG_IN_STRING)|
+				        P1275_INOUT(1, 1), 
+				        name);
 }
 
 int prom_node_has_property(int node, char *prop)
@@ -283,14 +281,11 @@ int prom_node_has_property(int node, char *prop)
 int
 prom_setprop(int node, char *pname, char *value, int size)
 {
-	unsigned long flags;
-	int ret;
-
 	if(size == 0) return 0;
 	if((pname == 0) || (value == 0)) return 0;
 	
 	return p1275_cmd ("setprop", P1275_ARG(1,P1275_ARG_IN_STRING)|
-					  P1275_ARG(2,P1275_ARG_OUT_BUF)|
+					  P1275_ARG(2,P1275_ARG_IN_BUF)|
 					  P1275_INOUT(4, 1), 
 					  node, pname, value, P1275_SIZE(size));
 }

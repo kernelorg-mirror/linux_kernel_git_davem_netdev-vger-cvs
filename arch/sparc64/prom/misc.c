@@ -1,4 +1,4 @@
-/* $Id: misc.c,v 1.2 1997-02-25 12:40:22 jj Exp $
+/* $Id: misc.c,v 1.3 1997-02-25 20:00:22 jj Exp $
  * misc.c:  Miscellaneous prom functions that don't belong
  *          anywhere else.
  *
@@ -74,14 +74,12 @@ prom_halt(void)
 	p1275_cmd ("exit", P1275_INOUT(0,0));
 }
 
-typedef void (*sfunc_t)(void);
-
 /* Set prom sync handler to call function 'funcp'. */
 void
-prom_setsync(sfunc_t funcp)
+prom_setsync(sync_func_t funcp)
 {
 	if(!funcp) return;
-	p1275_cmd ("set-callback", P1275_ARG(0,P1275_IN_FUNCTION)|
+	p1275_cmd ("set-callback", P1275_ARG(0,P1275_ARG_IN_FUNCTION)|
 				   P1275_INOUT(1,1), funcp);
 }
 

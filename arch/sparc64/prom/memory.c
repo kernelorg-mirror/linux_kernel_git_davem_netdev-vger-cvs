@@ -1,4 +1,4 @@
-/* $Id: memory.c,v 1.1 1997-02-25 12:40:27 jj Exp $
+/* $Id: memory.c,v 1.2 1997-02-25 20:00:20 jj Exp $
  * memory.c: Prom routine for acquiring various bits of information
  *           about RAM on the machine, both virtual and physical.
  *
@@ -43,8 +43,8 @@ prom_sortmemlist(struct linux_mlist_p1275 *thislist))
 {
 	int swapi = 0;
 	int i, mitr, tmpsize;
-	char *tmpaddr;
-	char *lowest;
+	unsigned long tmpaddr;
+	unsigned long lowest;
 
 	for(i=0; thislist[i].theres_more != 0; i++) {
 		lowest = thislist[i].start_adr;
@@ -70,7 +70,6 @@ __initfunc(void prom_meminit(void))
 {
 	int node = 0;
 	unsigned int iter, num_regs;
-	struct linux_mlist_p1275 *mptr;  /* ptr for traversal */
 
 	node = prom_finddevice("/memory");
 	num_regs = prom_getproperty(node, "available",
