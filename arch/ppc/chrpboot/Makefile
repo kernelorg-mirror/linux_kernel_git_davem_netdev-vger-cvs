@@ -26,17 +26,19 @@ LIBS = $(TOPDIR)/lib/lib.a
 
 all:	$(TOPDIR)/zImage
 
+#
+# Only build anything here if we're configured for CHRP
+# -- cort
+#
+ifeq ($(CONFIG_CHRP),y)
 znetboot: zImage
-#	cp zImage /tftpboot/vmlinux
+	cp zImage /tftpboot/zImage.chrp
 
 znetboot.initrd: zImage.initrd
-#	cp zImage.initrd /tftpboot/vmlinux
+	cp zImage.initrd /tftpboot/zImage.chrp
 
-floppy:
-	# copy to a msdos floppy?
-
-floppy.initrd:
-	# copy to a msdos floppy?
+floppy: zImage
+	mcopy zImage a:zImage
 
 piggyback: piggyback.c
 	$(HOSTCC) -DKERNELBASE=$(KERNELBASE) -o piggyback piggyback.c
@@ -53,6 +55,18 @@ zImage: $(OBJS) no_initrd.o
 zImage.initrd: $(OBJS) initrd.o
 	$(LD) $(LD_ARGS) -o $@ $(OBJS) initrd.o $(LIBS)
 
+else
+znetboot:
+
+znetboot.initrd:
+
+floppy:
+
+zImage:
+
+zImage.initrd:
+
+endif
 
 # just here to match coffboot/Makefile
 vmlinux.coff:

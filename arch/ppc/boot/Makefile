@@ -37,6 +37,8 @@ OBJCOPY_ARGS = -O elf32-powerpc
 
 all:	zImage
 
+
+ifeq ($(CONFIG_PREP),y)
 mkprep : mkprep.c
 	$(HOSTCC) -DKERNELBASE=$(KERNELBASE) -o mkprep mkprep.c
 
@@ -44,10 +46,10 @@ floppy: $(TOPDIR)/vmlinux zImage
 	dd if=zImage of=/dev/fd0H1440 bs=64b
 
 znetboot : zImage
-	cp zImage /tftpboot/vmlinux
+	cp zImage /tftpboot/zImage.prep
 
 znetboot.initrd : zImage.initrd
-	cp zImage.initrd /tftpboot/vmlinux
+	cp zImage.initrd /tftpboot/zImage.prep
 
 zvmlinux: $(OBJECTS) ../coffboot/vmlinux.gz
 #
@@ -92,6 +94,25 @@ zImage: zvmlinux mkprep
 
 zImage.initrd: zvmlinux.initrd mkprep
 	./mkprep -pbp zvmlinux.initrd zImage.initrd
+else
+mkprep:
+
+floppy:
+
+znetboot:
+
+znetboot.initrd:
+
+zvmlinux:
+
+zvmlinux.initrd:
+
+zImage:
+
+zImage.initrd:
+endif
+
+
 
 # just here to match coffboot/Makefile
 vmlinux.coff:

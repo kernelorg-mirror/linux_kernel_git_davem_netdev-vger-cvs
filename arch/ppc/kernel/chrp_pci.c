@@ -22,6 +22,7 @@
 volatile struct Hydra *Hydra = NULL;
 
 
+#if 1
 int chrp_pcibios_read_config_byte(unsigned char bus, unsigned char dev_fn,
 				  unsigned char offset, unsigned char *val)
 {
@@ -48,6 +49,7 @@ int chrp_pcibios_read_config_word(unsigned char bus, unsigned char dev_fn,
     *val = in_le16((unsigned short *)pci_config_addr(bus, dev_fn, offset));
     return PCIBIOS_SUCCESSFUL;
 }
+
 
 int chrp_pcibios_read_config_dword(unsigned char bus, unsigned char dev_fn,
 				   unsigned char offset, unsigned int *val)
@@ -81,62 +83,94 @@ int chrp_pcibios_write_config_word(unsigned char bus, unsigned char dev_fn,
 int chrp_pcibios_write_config_dword(unsigned char bus, unsigned char dev_fn,
 				    unsigned char offset, unsigned int val)
 {
-    if (bus > 7)
+   if (bus > 7)
 	return PCIBIOS_DEVICE_NOT_FOUND;
     out_le32((unsigned int *)pci_config_addr(bus, dev_fn, offset), val);
     return PCIBIOS_SUCCESSFUL;
 }
+#else
+volatile unsigned int *pci_config_address=(volatile unsigned int *)0xfec00cf8;
+volatile unsigned char *pci_config_data=(volatile unsigned char *)0xfee00cfc;
 
-/*
- * use the centralized search routines in pci.c
- * -- Cort
- */
-#if 0
-int chrp_pcibios_find_device(unsigned short vendor, unsigned short dev_id,
-			     unsigned short index, unsigned char *bus_ptr,
-			     unsigned char *dev_fn_ptr)
+#define DEV_FN_MAX (31<<3)
+
+int chrp_pcibios_read_config_byte(unsigned char bus, 
+                                      unsigned char dev_fn,
+                                      unsigned char offset, 
+                                      unsigned char *val)
 {
-    int num, devfn;
-    unsigned int x, vendev;
-
-    if (vendor == 0xffff)
-	return PCIBIOS_BAD_VENDOR_ID;
-    vendev = (dev_id << 16) + vendor;
-    num = 0;
-    for (devfn = 0;  devfn < 32;  devfn++) {
-	chrp_pcibios_read_config_dword(0, devfn<<3, PCI_VENDOR_ID, &x);
-	if (x == vendev) {
-	    if (index == num) {
-		*bus_ptr = 0;
-		*dev_fn_ptr = devfn<<3;
-		return PCIBIOS_SUCCESSFUL;
-	    }
-	    ++num;
-	}
-    }
-    return PCIBIOS_DEVICE_NOT_FOUND;
+        if (dev_fn >= DEV_FN_MAX) return PCIBIOS_DEVICE_NOT_FOUND;
+        out_be32(pci_config_address,
+                 0x80|(bus<<8)|(dev_fn<<16)|((offset&~3)<<24));
+        *val = in_8(pci_config_data+(offset&3));
+        return PCIBIOS_SUCCESSFUL;
 }
 
-int chrp_pcibios_find_class(unsigned int class_code, unsigned short index,
-			    unsigned char *bus_ptr, unsigned char *dev_fn_ptr)
+int chrp_pcibios_read_config_word(unsigned char bus, 
+                                      unsigned char dev_fn,
+                                      unsigned char offset, 
+                                      unsigned short *val)
 {
-    int devnr, x, num;
-
-    num = 0;
-    for (devnr = 0;  devnr < 32;  devnr++) {
-	chrp_pcibios_read_config_dword(0, devnr<<3, PCI_CLASS_REVISION, &x);
-	if ((x>>8) == class_code) {
-	    if (index == num) {
-		*bus_ptr = 0;
-		*dev_fn_ptr = devnr<<3;
-		return PCIBIOS_SUCCESSFUL;
-	    }
-	    ++num;
-	}
-    }
-    return PCIBIOS_DEVICE_NOT_FOUND;
+        if (dev_fn >= DEV_FN_MAX) return PCIBIOS_DEVICE_NOT_FOUND;
+        if (offset&1)return PCIBIOS_BAD_REGISTER_NUMBER;
+        out_be32(pci_config_address,
+                 0x80|(bus<<8)|(dev_fn<<16)|((offset&~3)<<24));
+        *val = in_le16((volatile unsigned short *)
+                       (pci_config_data+(offset&3)));
+        return PCIBIOS_SUCCESSFUL;
 }
-#endif /* 0 */
+
+int chrp_pcibios_read_config_dword(unsigned char bus, 
+                                       unsigned char dev_fn,
+                                       unsigned char offset, 
+                                       unsigned int *val)
+{
+        if (dev_fn >= DEV_FN_MAX) return PCIBIOS_DEVICE_NOT_FOUND;
+        if (offset&3)return PCIBIOS_BAD_REGISTER_NUMBER;
+        out_be32(pci_config_address,
+                 0x80|(bus<<8)|(dev_fn<<16)|(offset<<24));
+        *val = in_le32((volatile unsigned int *)(pci_config_data));
+        return PCIBIOS_SUCCESSFUL;
+}
+
+int chrp_pcibios_write_config_byte(unsigned char bus, 
+                                       unsigned char dev_fn,
+                                       unsigned char offset, 
+                                       unsigned char val) 
+{
+        if (dev_fn >= DEV_FN_MAX) return PCIBIOS_DEVICE_NOT_FOUND;
+        out_be32(pci_config_address,
+                 0x80|(bus<<8)|(dev_fn<<16)|((offset&~3)<<24));
+        out_8(pci_config_data+(offset&3),val);
+        return PCIBIOS_SUCCESSFUL;
+}
+
+int chrp_pcibios_write_config_word(unsigned char bus, 
+                                       unsigned char dev_fn,
+                                       unsigned char offset, 
+                                       unsigned short val) 
+{
+        if (dev_fn >= DEV_FN_MAX) return PCIBIOS_DEVICE_NOT_FOUND;
+        if (offset&1)return PCIBIOS_BAD_REGISTER_NUMBER;
+        out_be32(pci_config_address,
+                 0x80|(bus<<8)|(dev_fn<<16)|((offset&~3)<<24));
+        out_le16((volatile unsigned short *)(pci_config_data+(offset&3)),val);
+        return PCIBIOS_SUCCESSFUL;
+}
+
+int chrp_pcibios_write_config_dword(unsigned char bus, 
+                                        unsigned char dev_fn,
+                                        unsigned char offset, 
+                                        unsigned int val) 
+{
+        if (dev_fn >= DEV_FN_MAX) return PCIBIOS_DEVICE_NOT_FOUND;
+        if (offset&3)return PCIBIOS_BAD_REGISTER_NUMBER;
+        out_be32(pci_config_address,
+                 0x80|(bus<<8)|(dev_fn<<16)|(offset<<24));
+        out_le32((volatile unsigned int *)pci_config_data,val);
+        return PCIBIOS_SUCCESSFUL;
+}
+#endif
 
     /*
      *  Temporary fixes for PCI devices. These should be replaced by OF query

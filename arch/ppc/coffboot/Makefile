@@ -31,11 +31,12 @@ floppy: zImage
 #	cp vmlinux.coff /mnt
 #	umount /mnt
 
+ifeq ($(CONFIG_PMAC),y)
 znetboot: vmlinux.coff
-	cp vmlinux.coff /tftpboot/vmlinux.coff
+	cp vmlinux.coff /tftpboot/zImage.pmac
 
 znetboot.initrd: vmlinux.coff.initrd
-	cp vmlinux.coff.initrd /tftpboot/vmlinux.coff
+	cp vmlinux.coff.initrd /tftpboot/zImage.pmac
 
 coffboot: $(OBJS) ld.script
 	$(LD) -o coffboot $(LD_ARGS) $(OBJS) $(LIBS)
@@ -57,6 +58,22 @@ vmlinux.coff.initrd: coffboot hack-coff vmlinux.gz ramdisk.image.gz
 vmlinux.gz: $(TOPDIR)/vmlinux
 	$(OBJCOPY) -S -O binary $(TOPDIR)/vmlinux vmlinux
 	gzip -vf9 vmlinux
+
+else
+znetboot:
+
+znetboot.initrd:
+
+coffboot:
+
+zImage:
+
+zImage.initrd:
+
+vmlinux.coff:
+
+vmlinux.gz:
+endif
 
 clean:
 	rm -f hack-coff coffboot zImage vmlinux.coff vmlinux.gz
