@@ -378,6 +378,7 @@ void detach_inform(struct i2c_bus *bus, int id)
 static struct i2c_bus bttv_i2c_bus_template = 
 {
         "bt848",
+        I2C_BUSID_BT848,
 	NULL,
 
 	SPIN_LOCK_UNLOCKED,
@@ -2438,7 +2439,7 @@ static int init_bt848(int i)
 			return -1;
 		}
 	}
-	i2c_register_bus((&btv->i2c));
+	i2c_register_bus(&btv->i2c);
 
 	return 0;
 }
