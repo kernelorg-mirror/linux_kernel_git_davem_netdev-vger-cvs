@@ -1,4 +1,4 @@
-/* $Id: etrap.S,v 1.34 1997-08-08 08:33:40 jj Exp $
+/* $Id: etrap.S,v 1.35 1997-08-19 14:18:06 jj Exp $
  * etrap.S: Preparing for entry into the kernel on Sparc V9.
  *
  * Copyright (C) 1996, 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -30,15 +30,20 @@ etrap_irq:	rdpr			%tstate, %g1
 		sllx			%g2, 20, %g2
 		or			%g1, %g2, %g1
 		andcc			%g1, TSTATE_PRIV, %g0
+		sethi			%hi(TSTATE_PEF), %g3
+		sub			%sp, REGWIN_SZ + TRACEREG_SZ - STACK_BIAS, %g2
 		bne,pn			%xcc, etrap_maybe_fpu
-		 sub			%sp, REGWIN_SZ + TRACEREG_SZ - STACK_BIAS, %g2
+		 andcc			%g1, %g3, %g0
 		sethi			%hi(TASK_REGOFF), %g2
 
 		or			%g2, %lo(TASK_REGOFF), %g2
 		add			%g6, %g2, %g2
 etrap_maybe_fpu:rd			%fprs, %g3
+		be,a,pn			%icc, 1f
+		 clr			%g3
+1:		andcc			%g1, TSTATE_PRIV, %g0
 		brnz,pn			%g3, etrap_save_fpu
-		 st			%g0, [%g2 + REGWIN_SZ + PT_V9_FPRS]
+		 st			%g3, [%g2 + REGWIN_SZ + PT_V9_FPRS]
 etrap_after_fpu:rdpr			%tpc, %g3
 		stx			%g1, [%g2 + REGWIN_SZ + PT_V9_TSTATE]
 		rdpr			%tnpc, %g1
@@ -94,27 +99,31 @@ etrap_after_fpu:rdpr			%tpc, %g3
 		wrpr			%l1, (PSTATE_IE|PSTATE_AG|PSTATE_RMO), %pstate
 		jmpl			%l2 + 0x4, %g0
 		 mov			%l6, %g6
-etrap_save_fpu:	and			%g3, FPRS_FEF, %g3
-		brz,pn			%g3, 2f
-
-		 nop
+etrap_save_fpu:	andcc			%g3, FPRS_FEF, %g0
+		be,pn			%icc, 2f
+		 andcc			%g1, TSTATE_PRIV, %g0
 		be,a,pt			%xcc, 3f
 		 add			%g2, (TRACEREG_SZ + REGWIN_SZ), %g2
 		wr			%g0, ASI_BLK_P, %asi
 		add			%g2, ((TRACEREG_SZ+REGWIN_SZ)-FPUREG_SZ), %g2
 		andn			%g2, (64 - 1), %g2
-1:		st			%g3, [%g2 - 0x4 /*REGWIN_SZ + PT_V9_FPRS*/]
+1:		st                      %g3, [%g2 - 0x4 /*REGWIN_SZ + PT_V9_FPRS*/]
 		rd			%gsr, %g3
-
 		stx			%fsr, [%g2 + 0x100]
 		stx			%g3,  [%g2 + 0x108]
-		membar			#StoreStore | #LoadStore
+		ld			[%g2 - 0x4], %g3
+		andcc			%g3, FPRS_DL, %g0
+		be,pn			%icc, 4f
+		 membar			#StoreStore | #LoadStore
 		stda			%f0,  [%g2 + 0x000] %asi
 		stda			%f16, [%g2 + 0x040] %asi
+4:		andcc			%g3, FPRS_DU, %g0
+		be,pn			%icc, 4f
+		 nop
 		stda			%f32, [%g2 + 0x080] %asi
 		stda			%f48, [%g2 + 0x0c0] %asi
-		membar			#Sync
-
+4:		membar			#Sync
+		andcc			%g1, TSTATE_PRIV, %g0
 		sub			%g2, (TRACEREG_SZ + REGWIN_SZ), %g2
 2:		bne,pn			%xcc, etrap_after_fpu
 		 wr			%g0, 0, %fprs
@@ -130,13 +139,19 @@ etrap_save_fpu:	and			%g3, FPRS_FEF, %g3
 		stxa			%g0, [%g3] ASI_DMMU
 		flush			%g2
 		wr			%g0, ASI_BLK_S, %asi
+		ld			[%g2 + REGWIN_SZ + PT_V9_FPRS - (TRACEREG_SZ + REGWIN_SZ)], %g3
+		stx			%g1, [%g2 + REGWIN_SZ + PT_V9_TSTATE - (TRACEREG_SZ + REGWIN_SZ)]
+		ld			[%g6 + AOFF_task_tss + AOFF_thread_flags], %g1
+		or			%g1, %g3, %g1
+		st			%g1, [%g6 + AOFF_task_tss + AOFF_thread_flags]
 		b,pt			%xcc, 1b
-		 mov			FPRS_FEF, %g3
+		 ldx			[%g2 + REGWIN_SZ + PT_V9_TSTATE - (TRACEREG_SZ + REGWIN_SZ)], %g1
 
 etraptl1:	rdpr			%tstate, %g1
 		sub			%sp, REGWIN_SZ + TRACEREG_SZ - STACK_BIAS, %g2
+		sethi			%hi(TSTATE_PEF), %g3
 		ba,pt			%xcc, etrap_maybe_fpu
-		 andcc			%g1, TSTATE_PRIV, %g0
+		 andcc			%g1, %g3, %g0
 		nop
 #undef TASK_REGOFF
 #undef FPUREG_SZ

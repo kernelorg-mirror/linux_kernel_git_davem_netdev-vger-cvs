@@ -1,4 +1,4 @@
-/* $Id: rtrap.S,v 1.30 1997-08-10 04:49:33 davem Exp $
+/* $Id: rtrap.S,v 1.31 1997-08-19 14:17:46 jj Exp $
  * rtrap.S: Preparing for return from trap on Sparc V9.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -39,9 +39,12 @@ rtrap:		sethi			%hi(bh_active), %l2
 rt_continue:	ld			[%sp + PTREGS_OFF + PT_V9_FPRS], %l2
 		ld			[%g6 + AOFF_task_tss + AOFF_thread_ctx], %l0
 		ldx			[%sp + PTREGS_OFF + PT_V9_G1], %g1
-		brnz,pn			%l2, rt_fpu_restore
+		andcc			%l2, FPRS_FEF, %g0
+		bne,pn			%icc, rt_fpu_restore
 		 ldx			[%sp + PTREGS_OFF + PT_V9_G2], %g2
-
+		sethi			%hi(TSTATE_PEF), %l6
+		brz,a,pt		%l3, rt_after_fpu
+		 andn			%l1, %l6, %l1
 rt_after_fpu:	ldx			[%sp + PTREGS_OFF + PT_V9_G3], %g3
 		mov			%g6, %l6
 		ldx			[%sp + PTREGS_OFF + PT_V9_G4], %g4
@@ -121,23 +124,43 @@ check_user_wins:brz,pt			%o2, rt_continue
 		call			fault_in_user_windows
 		 add			%sp, STACK_BIAS + REGWIN_SZ, %o0
 		ba,a,pt			%xcc, rt_continue
-rt_fpu_restore:	wr			%g0, FPRS_FEF, %fprs
-
-		add			%sp, PTREGS_OFF + TRACEREG_SZ, %g4
+rt_fpu_restore:	add			%sp, PTREGS_OFF + TRACEREG_SZ, %g4
+		brnz,pt			%l3, rt_fpu_kernel
+		 wr			%g0, FPRS_FEF, %fprs
+		ld			[%g6 + AOFF_task_tss + AOFF_thread_flags], %l6
 		wr			%g0, ASI_BLK_P, %asi
-		membar			#StoreLoad | #LoadLoad
+		andcc			%l6, SPARC_FLAG_USEDFPUL, %g0
+		be,pn			%icc, 1f
+		 membar			#StoreLoad | #LoadLoad
 		ldda			[%g4 + 0x000] %asi, %f0
 		ldda			[%g4 + 0x040] %asi, %f16
+1:		andcc			%l6, SPARC_FLAG_USEDFPUU, %g0
+		be,pn			%icc, 1f
+		 nop
 		ldda			[%g4 + 0x080] %asi, %f32
 		ldda			[%g4 + 0x0c0] %asi, %f48
+1:		membar			#Sync
 		ldx			[%g4 + 0x100], %fsr
-
 		ldx			[%g4 + 0x108], %g3
-		membar			#Sync
+		wr			%g3, 0, %gsr
 		b,pt			%xcc, rt_after_fpu
-		 wr			%g3, 0, %gsr
-		nop
-		nop
-		nop
-		nop
+		 wr			%g0, FPRS_FEF, %fprs
+rt_fpu_kernel:	wr			%g0, ASI_BLK_P, %asi
+		andcc			%l2, FPRS_DL, %g0
+		be,pn			%icc, 1f
+		 membar			#StoreLoad | #LoadLoad
+		ldda			[%g4 + 0x000] %asi, %f0
+		ldda			[%g4 + 0x040] %asi, %f16
+1:		andcc			%l2, FPRS_DU, %g0
+		be,pn			%icc, 1f
+		 nop
+		ldda			[%g4 + 0x080] %asi, %f32
+		ldda			[%g4 + 0x0c0] %asi, %f48
+1:		membar			#Sync
+		ldx			[%g4 + 0x100], %fsr
+		ldx			[%g4 + 0x108], %g3
+		wr			%g3, 0, %gsr
+		b,pt			%xcc, rt_after_fpu
+		 wr			%l2, %g0, %fprs
+
 #undef PTREGS_OFF

@@ -1,4 +1,4 @@
-/* $Id: sparc64_ksyms.c,v 1.17 1997-08-10 01:51:01 davem Exp $
+/* $Id: sparc64_ksyms.c,v 1.18 1997-08-19 14:17:37 jj Exp $
  * arch/sparc64/kernel/sparc64_ksyms.c: Sparc64 specific ksyms support.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -28,6 +28,7 @@
 #include <asm/ptrace.h>
 #include <asm/user.h>
 #include <asm/uaccess.h>
+#include <asm/checksum.h>
 #ifdef CONFIG_SBUS
 #include <asm/sbus.h>
 #include <asm/dma.h>
@@ -49,8 +50,6 @@ extern void *__memscan_zero(void *, size_t);
 extern void *__memscan_generic(void *, int, size_t);
 extern int __memcmp(const void *, const void *, __kernel_size_t);
 extern int __strncmp(const char *, const char *, __kernel_size_t);
-extern unsigned int csum_partial_copy_sparc64(const char *src, char *dst,
-					      int len, unsigned int sum);
 extern char saved_command_line[];
 
 extern void bcopy (const char *, char *, int);
