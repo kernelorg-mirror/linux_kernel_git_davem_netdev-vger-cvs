@@ -1,5 +1,5 @@
 /*
- * $Id$
+ * $Id: quirks.c,v 1.1 1997/09/20 19:59:13 mj Exp $
  *
  * PCI Chipset-Specific Quirks
  *
@@ -11,7 +11,6 @@
  * the bridge optimization, but others might appear later.
  */
 
-#include <linux/config.h>
 #include <linux/types.h>
 #include <linux/kernel.h>
 #include <linux/bios32.h>
