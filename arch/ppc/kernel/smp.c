@@ -1,5 +1,5 @@
 /*
- * $Id: smp.c,v 1.3 1997/09/21 23:31:11 cort Exp $
+ * $Id: smp.c,v 1.4 1997/09/25 05:26:09 cort Exp $
  *
  * Smp support for ppc.
  *
@@ -26,6 +26,7 @@
 #include <asm/spinlock.h>
 #include <asm/hardirq.h>
 #include <asm/softirq.h>
+#include <asm/init.h>
 
 int smp_threads_ready = 0;
 volatile int smp_commenced = 0;
@@ -35,6 +36,7 @@ volatile int cpu_number_map[NR_CPUS];
 static unsigned char boot_cpu_id = 0;
 struct cpuinfo_PPC cpu_data[NR_CPUS];
 struct klock_info klock_info = { KLOCK_CLEAR, 0 };
+volatile unsigned char active_kernel_processor = NO_PROC_ID;	/* Processor holding kernel spinlock		*/
 
 extern void init_IRQ(void);
 extern int cpu_idle(void *unused);
@@ -113,6 +115,7 @@ __initfunc(void smp_store_cpu_info(int id))
 {
         struct cpuinfo_PPC *c = &cpu_data[id];
         
-        cpu_data[id].loops_per_sec = loops_per_sec;
-        cpu_data[id].pvr = _get_PVR();
+        c->loops_per_sec = loops_per_sec;
+        c->pvr = _get_PVR();
 }
+

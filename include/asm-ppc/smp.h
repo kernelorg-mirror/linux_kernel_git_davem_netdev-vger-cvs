@@ -54,4 +54,6 @@ extern __inline__ int hard_smp_processor_id(void)
 
 #define NO_PROC_ID               0xFF            /* No processor magic marker */
 
+extern void smp_store_cpu_info(int id);
+
 #endif /* !(_PPC_SMP_H) */
