@@ -414,3 +414,8 @@ EXPORT_SYMBOL(put_write_access);
 EXPORT_SYMBOL(udma_lock);
 EXPORT_SYMBOL(udma_unlock);
 EXPORT_SYMBOL(udma_build_sglist);
+
+/* Block request support */
+
+EXPORT_SYMBOL(end_that_request_first);
+EXPORT_SYMBOL(end_that_request_last);
