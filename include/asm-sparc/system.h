@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.33 1996-05-10 19:52:41 davem Exp $ */
+/* $Id: system.h,v 1.34 1996-06-03 13:04:39 ecd Exp $ */
 #ifndef __SPARC_SYSTEM_H
 #define __SPARC_SYSTEM_H
 
@@ -143,6 +143,11 @@ extern char spdeb_buf[256];
 
 #define save_flags(flags)	do { flags = getipl(); } while (0)
 #define restore_flags(flags)	setipl(flags)
+
+/* XXX
+ * Change this if we every use a PSO mode kernel.
+ */
+#define mb()  __asm__ __volatile__ ("" : : : "memory")
 
 #define nop() __asm__ __volatile__ ("nop");
 
