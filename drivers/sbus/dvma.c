@@ -34,8 +34,8 @@ dump_dma_regs(struct sparc_dma_registers *dregs)
 
 
 /* Probe this SBus DMA module(s) */
-void
-probe_dma(struct linux_sbus *sbus, sbus_malloc_funct sbus_malloc)
+unsigned long
+dvma_init(struct linux_sbus *sbus, unsigned long memory_start)
 {
 	struct linux_sbus_device *this_dev;
 	struct Linux_SBus_DMA *dma;
@@ -49,9 +49,8 @@ probe_dma(struct linux_sbus *sbus, sbus_malloc_funct sbus_malloc)
 			continue;
 
 		/* Found one... */
-		dma = sbus_malloc(sizeof(struct Linux_SBus_DMA), GFP_KERNEL);
-		if(!dma)
-			panic("Could not allocate DMA structure");
+		dma = memory_start;
+		memory_start += sizeof(struct Linux_SBus_DMA);
 
 		dma->SBus_dev = this_dev;
 
@@ -109,6 +108,6 @@ probe_dma(struct linux_sbus *sbus, sbus_malloc_funct sbus_malloc)
 		dump_dma_regs(dma->regs);
 	};  /* while(this_dev) */
 
-	return;
+	return memory_start;
 }
 
