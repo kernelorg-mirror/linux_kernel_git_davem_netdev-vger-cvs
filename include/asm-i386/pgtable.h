@@ -74,6 +74,12 @@ static inline void flush_tlb_range(struct mm_struct *mm,
 		__flush_tlb();
 }
 
+extern inline void flush_tlb_pgtables(struct mm_struct *mm,
+	unsigned long start, unsigned long end)
+{
+	/* ia32 has hw page tables. */
+}
+
 #else
 
 /*

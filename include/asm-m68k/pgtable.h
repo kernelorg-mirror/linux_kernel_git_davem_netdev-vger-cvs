@@ -235,6 +235,10 @@ extern inline void flush_tlb_kernel_page(unsigned long addr)
 		__asm__ __volatile__("pflush #4,#4,(%0)" : : "a" (addr));
 }
 
+extern __inline__ void flush_tlb_pgtables(struct mm_struct *mm, unsigned long start, unsigned long end)
+{
+}
+
 /* Certain architectures need to do special things when pte's
  * within a page table are directly modified.  Thus, the following
  * hook is made available.

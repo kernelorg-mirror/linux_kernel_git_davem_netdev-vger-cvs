@@ -1,4 +1,4 @@
-/* $Id: sys_sunos32.c,v 1.22 1998-10-26 20:01:13 davem Exp $
+/* $Id: sys_sunos32.c,v 1.23 1999-05-13 07:14:59 jj Exp $
  * sys_sunos32.c: SunOS binary compatability layer on sparc64.
  *
  * Copyright (C) 1995, 1996, 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -147,7 +147,7 @@ asmlinkage int sunos_brk(u32 baddr)
 	/* Always allow shrinking brk. */
 	if (brk <= current->mm->brk) {
 		current->mm->brk = brk;
-		do_munmap(newbrk, oldbrk-newbrk);
+		do_munmap(newbrk, oldbrk-newbrk, DO_MUNMAP_CLEARPTE);
 		goto out;
 	}
 	/* Check against rlimit and stack.. */

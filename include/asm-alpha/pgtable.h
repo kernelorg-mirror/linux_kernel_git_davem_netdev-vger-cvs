@@ -174,6 +174,13 @@ extern void flush_tlb_range(struct mm_struct *, unsigned long, unsigned long);
 
 #endif /* __SMP__ */
 
+extern __inline__ void flush_tlb_pgtables(struct mm_struct *mm, unsigned long start, unsigned long end)
+{
+	/* Although Alpha uses VPTE caches, this can be a nop, as Alpha does
+	   not have finegrained tlb flushing, so it will flush VPTE stuff
+	   during next flush_tlb_range. */
+}
+
 /* Certain architectures need to do special things when PTEs
  * within a page table are directly modified.  Thus, the following
  * hook is made available.
