@@ -96,7 +96,7 @@ struct linux_mlist_v0 {
 	unsigned num_bytes;
 };
 
-/* The linux_mlist_v0's are pointer by this structure. One list
+/* The linux_mlist_v0's are pointed to by this structure. One list
  * per description. This means one list for total physical memory,
  * one for prom's address mapping, and one for physical mem left after
  * the kernel is loaded.
