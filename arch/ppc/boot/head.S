@@ -163,40 +163,6 @@ start_ldr:
 hang:
 	b	hang	
 
-	.globl	_get_SP
-_get_SP:
-	mr	r3,r1
-	blr
-
-	.globl	_get_PVR
-_get_PVR:
-	mfspr	r3,PVR
-	blr
-
-	.globl	_get_MSR
-_get_MSR:
-	mfmsr	r3
-	blr
-
-	.globl	_put_MSR
-_put_MSR:
-	sync
-	mtmsr	r3
-	blr
-
-#ifndef CONFIG_8xx	
-	.globl	_get_HID0
-_get_HID0:
-	mfspr	r3,HID0
-	blr
-	
-	.globl	_put_HID0
-_put_HID0:
-	sync
-	mtspr	HID0,r3
-	blr
-#endif	
-
 /*
  * Delay for a number of microseconds
  * -- Use the BUS timer (assumes 66MHz)

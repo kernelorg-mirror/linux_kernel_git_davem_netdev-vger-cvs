@@ -314,11 +314,6 @@ decompress_kernel(unsigned long load_addr, int num_words, unsigned long cksum, R
 	
 	
 #ifndef CONFIG_8xx
-	/* Turn off MMU.  Since we are mapped 1-1, this is OK. */
-	/*flush_instruction_cache();*/
-	_put_HID0(_get_HID0() & ~0x0000C000);
-	_put_MSR(_get_MSR() & ~0x0030);
-
 	vga_init(0xC0000000);
 	/* copy the residual data */
 	if (residual)
