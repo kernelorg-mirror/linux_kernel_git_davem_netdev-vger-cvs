@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.43 1998-09-19 04:33:53 davem Exp $ */
+/* $Id: system.h,v 1.44 1998-09-21 03:57:22 davem Exp $ */
 #ifndef __SPARC64_SYSTEM_H
 #define __SPARC64_SYSTEM_H
 
@@ -158,8 +158,8 @@ do {	unsigned short ctx_now; \
 #define switch_to(prev, next)							\
 do {	save_and_clear_fpu();							\
 	__asm__ __volatile__(							\
-	"wrpr	%g0, 0x94, %pstate\n\t"						\
-	"flushw\n\t");								\
+	"flushw\n\t"								\
+	"wrpr	%g0, 0x94, %pstate\n\t");					\
 	__get_mmu_context(next);						\
 	(next)->mm->cpu_vm_mask |= (1UL << smp_processor_id());			\
 	__asm__ __volatile__(							\
@@ -185,10 +185,12 @@ do {	save_and_clear_fpu();							\
 	"ldx	[%%sp + 2047 + 0x68], %%l1\n\t"					\
 	"ldx	[%%sp + 2047 + 0x70], %%i6\n\t"					\
 	"ldx	[%%sp + 2047 + 0x78], %%i7\n\t"					\
+	"wrpr	%%g0, 0x94, %%pstate\n\t"					\
+	"mov	%%l2, %%g6\n\t"							\
 	"wrpr	%%g0, 0x96, %%pstate\n\t"					\
 	"andcc	%%o7, 0x100, %%g0\n\t"						\
 	"bne,pn	%%icc, ret_from_syscall\n\t"					\
-	" mov	%%l2, %%g6\n\t"							\
+	" nop\n\t"								\
 	: 									\
 	: "r" (next),								\
 	  "i" ((const unsigned long)(&((struct task_struct *)0)->tss.wstate)),	\
