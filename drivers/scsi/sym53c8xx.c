@@ -9219,8 +9219,8 @@ static int ncr_evaluate_dp(ncb_p np, ccb_p cp, u_int32 scr, int *ofs)
 		pm = 0;
 
 	if (pm) {
-		dp_scr  = pm->ret;
-		dp_ofs -= pm->sg.size;
+		dp_scr  = scr_to_cpu(pm->ret);
+		dp_ofs -= scr_to_cpu(pm->sg.size);
 	}
 
 	/*
