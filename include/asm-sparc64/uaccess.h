@@ -1,4 +1,4 @@
-/* $Id: uaccess.h,v 1.23 1997-09-18 10:42:13 rth Exp $ */
+/* $Id: uaccess.h,v 1.24 1997-12-15 15:05:14 jj Exp $ */
 #ifndef _ASM_UACCESS_H
 #define _ASM_UACCESS_H
 
@@ -43,18 +43,21 @@
 
 extern spinlock_t scheduler_lock;
 
-#define set_fs(val)				\
-do {	spin_lock(&scheduler_lock);		\
-	current->tss.current_ds = (val);	\
-	if (segment_eq((val), KERNEL_DS)) {	\
-		flushw_user ();			\
-		current->tss.ctx = 0;		\
-	} else {				\
-		current->tss.ctx = (current->mm->context & 0x1fff); \
-	}					\
-	spitfire_set_secondary_context(current->tss.ctx); \
-	__asm__ __volatile__("flush %g6");	\
-	spin_unlock(&scheduler_lock);		\
+#define set_fs(val)								\
+do {										\
+	if (current->tss.current_ds.seg != val.seg) {				\
+		spin_lock(&scheduler_lock);					\
+		current->tss.current_ds = (val);				\
+		if (segment_eq((val), KERNEL_DS)) {				\
+			flushw_user ();						\
+			current->tss.ctx = 0;					\
+		} else {							\
+			current->tss.ctx = (current->mm->context & 0x1fff);	\
+		}								\
+		spitfire_set_secondary_context(current->tss.ctx); 		\
+		__asm__ __volatile__("flush %g6");				\
+		spin_unlock(&scheduler_lock);					\
+	}									\
 } while(0)
 
 #define __user_ok(addr,size) 1
