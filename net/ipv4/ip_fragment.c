@@ -5,7 +5,7 @@
  *
  *		The IP fragmentation functionality.
  *		
- * Version:	$Id: ip_fragment.c,v 1.34 1998-04-16 11:39:14 davem Exp $
+ * Version:	$Id: ip_fragment.c,v 1.35 1998-04-17 15:25:18 mj Exp $
  *
  * Authors:	Fred N. van Kempen <waltje@uWalt.NL.Mugnet.ORG>
  *		Alan Cox <Alan.Cox@linux.org>
@@ -346,10 +346,9 @@ static struct sk_buff *ip_glue(struct ipq *qp)
 	memcpy(ptr, qp->iph, qp->ihlen);
 	ptr += qp->ihlen;
 
-	count = qp->ihlen;
-
 	/* Copy the data portions of all fragments into the new buffer. */
 	fp = qp->fragments;
+	count = 0;
 	while(fp) {
 		if (fp->len < 0 || count+fp->len > skb->len) {
 			NETDEBUG(printk(KERN_ERR "Invalid fragment list: "
@@ -367,6 +366,7 @@ static struct sk_buff *ip_glue(struct ipq *qp)
 		count += fp->len;
 		fp = fp->next;
 	}
+	count += qp->ihlen;
 
 	skb->pkt_type = qp->fragments->skb->pkt_type;
 	skb->protocol = qp->fragments->skb->protocol;
