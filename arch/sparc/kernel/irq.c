@@ -316,6 +316,8 @@ int probe_irq_off (unsigned int irqs)
 	return i;
 }
 
+/* #define DEBUG_INIT_IRQ */
+
 void init_IRQ(void)
 {
 	int ie_node;		/* Interrupt enable node */
@@ -326,14 +328,15 @@ void init_IRQ(void)
 			printk("Cannot find /interrupt-enable node\n");
 			prom_halt();
 		}
+#ifdef DEBUG_INIT_IRQ
 		printk ("Interrupt enable node: 0x%x\n", ie_node);
-
+#endif
 		interrupt_enable = (char *) prom_getint (ie_node, "address");
 
 		/* Default value, accept interrupts, but no one is actually active */
 		/* We also turn on level14 interrupts so PROM can run the console. */
 		*interrupt_enable = (SPARC_INTERRUPT_ENABLE | 0x80);
-		sti();
+		sti(); /* As of NOW, L1-A works. */
 	} else {
 		if((ie_node = find_node (first_descent, "obio")) == 0 ||
 		   (ie_node = prom_nextchild (ie_node)) == 0 ||
@@ -351,7 +354,6 @@ void init_IRQ(void)
 		/* P3: I do not enable interrupts because my documentation  */
 		/* (L64851) does not match my hardware (Aurora).            */
 	}
-
 
 	return;
 }

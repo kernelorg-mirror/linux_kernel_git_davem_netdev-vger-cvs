@@ -12,9 +12,15 @@
 #include <asm/vaddrs.h>
 #include <asm/param.h>
 #include <asm/timer.h>
+#include <asm/mostek.h>
+#include <asm/auxio.h>
 #include <asm/system.h>
 
 /* #define DEBUG_PROBING */
+
+enum sparc_clock_type sp_clock_typ;
+struct mostek48t02 *mstk48t02_regs;
+struct mostek48t08 *mstk48t08_regs;
 
 int first_descent;
 
@@ -36,15 +42,17 @@ struct cpu_fp_info linux_sparc_fpu[] = {
   { 0, 0, "Fujitsu MB86910 or Weitek WTL1164/5"},
   { 0, 1, "Fujitsu MB86911 or Weitek WTL1164/5 or LSI L64831"},
   { 0, 2, "LSI Logic L64802 or Texas Instruments ACT8847"},
+  /* SparcStation SLC, SparcStation1 */
   { 0, 3, "Weitek WTL3170/2"},
-  { 0, 4, "Lsi Logic/Meiko L64804 or compatible"}, /* SPARCstation-5 */
+  /* SPARCstation-5 */
+  { 0, 4, "Lsi Logic/Meiko L64804 or compatible"},
   { 0, 5, "reserved"},
   { 0, 6, "reserved"},
   { 0, 7, "No FPU"},
   { 1, 0, "Lsi Logic L64812 or Texas Instruments ACT8847"},
   { 1, 1, "Lsi Logic L64814"},
   { 1, 2, "Texas Instruments TMS390-C602A"},
-  { 1, 3, "Weitek WTL3171"},
+  { 1, 3, "Weitek WTL3171 or LSI Logic L64831 combined IU/FPU"},
   { 1, 4, "reserved"},
   { 1, 5, "reserved"},
   { 1, 6, "reserved"},
@@ -57,7 +65,8 @@ struct cpu_fp_info linux_sparc_fpu[] = {
   { 2, 5, "reserved"},
   { 2, 6, "reserved"},
   { 2, 7, "No FPU"},
-  { 4, 4, "TI SparcClassic FPU (badname)"},
+  /* SparcClassic */
+  { 4, 4, "TI MicroSparc on chip FPU"},
   { 5, 0, "Matsushita MN10501"},
   { 5, 1, "reserved"},
   { 5, 2, "reserved"},
@@ -71,15 +80,23 @@ struct cpu_fp_info linux_sparc_fpu[] = {
 #define NSPARCFPU  (sizeof(linux_sparc_fpu)/sizeof(struct cpu_fp_info))
 
 struct cpu_iu_info linux_sparc_chips[] = {
-  { 0, 0, "Fujitsu Microelectronics, Inc. - MB86900/1A or LSI L64831"},
-  { 0, 4, "Fujitsu Microelectronics, Inc. - MB86904"}, /* borned STP1012PGA */
-  { 1, 0, "Cypress CY7C601"},
+  /* Sun4/100, 4/200, SLC */
+  { 0, 0, "Fujitsu  MB86900/1A or LSI L64831 SparcKIT-40"},
+  /* borned STP1012PGA */
+  { 0, 4, "Fujitsu  MB86904"},
+  /* SparcStation2, SparcServer 490 & 690 */
+  { 1, 0, "Cypress/ROSS CY7C601"},
+  /* SparcStation2 */
   { 1, 1, "LSI Logic Corporation - L64811"},
-  { 1, 3, "Cypress CY7C611"},
+  /* Embedded controller */
+  { 1, 3, "Cypress/ROSS CY7C611"},
+  /* ECL Implementation, CRAY S-MP Supercomputer... AIEEE! */
+  /* Someone please write the code to support this beast! ;) */
   { 2, 0, "Bipolar Integrated Technology - B5010"},
   { 3, 0, "LSI Logic Corporation - unknown-type"},
   { 4, 0, "Texas Instruments, Inc. - unknown"},
-  { 4, 1, "Texas Instruments, Inc. - Sparc Classic"}, /* borned STP1010TAB-50*/
+  /* SparcClassic  --  borned STP1010TAB-50*/
+  { 4, 1, "Texas Instruments, Inc. - MicroSparc"},
   { 4, 2, "Texas Instruments, Inc. - unknown"},
   { 4, 3, "Texas Instruments, Inc. - unknown"},
   { 4, 4, "Texas Instruments, Inc. - unknown"},
@@ -87,6 +104,7 @@ struct cpu_iu_info linux_sparc_chips[] = {
   { 5, 0, "Matsushita - MN10501"},
   { 6, 0, "Philips Corporation - unknown"},
   { 7, 0, "Harvest VLSI Design Center, Inc. - unknown"},
+  /* Gallium arsenide 200MHz, BOOOOGOOOOMIPS!!! */
   { 8, 0, "Systems and Processes Engineering Corporation (SPEC)"},
   { 9, 0, "UNKNOWN CPU-VENDOR/TYPE"},
   { 0xa, 0, "UNKNOWN CPU-VENDOR/TYPE"},
@@ -159,12 +177,6 @@ probe_cpu(void)
 	  "0" (fpu_vers),
 	  "1" (tmp_fsr));
 
-#if 0 /* Only for debugging */
-  printk("fpu_vers: %d ", fpu_vers);
-  printk("psr_impl: %d ", psr_impl);
-  printk("psr_vers: %d \n\n", psr_vers);
-#endif
-
   for(i = 0; i<NSPARCCHIPS; i++)
     {
       if(linux_sparc_chips[i].psr_impl == psr_impl)
@@ -211,6 +223,8 @@ probe_cpu(void)
   return;
 }
 
+/* #define DEBUG_PROBE_VAC */
+
 void
 probe_vac(void)
 {
@@ -234,8 +248,10 @@ probe_vac(void)
 
   vac_entries_per_page = x;
 
+#ifdef DEBUG_PROBE_VAC
   printk("Sparc VAC cache: Size=%d bytes  Line-Size=%d bytes ... ", vac_size,
 	 vac_linesize);
+#endif
 
   /* Here we want to 'invalidate' all the software VAC "tags"
    * just in case there is garbage in there. Then we enable it.
@@ -245,7 +261,10 @@ probe_vac(void)
     __asm__("sta %0, [%1] %2" : : "r" (0), "r" (x), "n" (0x2));
 
   x=enable_vac();
+
+#ifdef DEBUG_PROBE_VAC
   printk("ENABLED\n");
+#endif
 
   return;
 }
@@ -253,48 +272,166 @@ probe_vac(void)
 void
 probe_mmu(int prom_node_cpu)
 {
-	if(sparc_cpu_model == sun4m) {
-		/* Any Reference MMU derivate should be handled here, hopefuly. */
-		num_segmaps = 0;
-		num_contexts = find_mmu_num_contexts(prom_node_cpu);
-
-		printk("MMU contexts: %d\n", num_contexts);
-	} else {
+	switch(sparc_cpu_model) {
+	case sun4:
+		break;
+	case sun4c:
 		/* A sun4, sun4c. */
-
 		num_segmaps = prom_getint_default(prom_node_cpu, "mmu-npmg", 128);
 		num_contexts = find_mmu_num_contexts(prom_node_cpu);
 
 		printk("MMU segmaps: %d     MMU contexts: %d\n", num_segmaps,
 		       num_contexts);
-	}
+		break;
+	case sun4m:
+	case sun4d:
+	case sun4e:
+		/* Any Reference MMU derivate should be handled here, hopefuly. */
+		num_segmaps = 0;
+		num_contexts = find_mmu_num_contexts(prom_node_cpu);
 
+		printk("MMU contexts: %d\n", num_contexts);
+		break;
+	default:
+		printk("probe_mmu: sparc_cpu_model botch\n");
+		break;
+	};
 
 	return;
 }
 
+/* Dump the clock registers. */
+void
+dump_mostek_regs(void)
+{
+	struct mostek48t02 *local_regs;
+	unsigned long addr;
+
+	switch(sp_clock_typ) {
+	case MSTK48T02:
+		local_regs = mstk48t02_regs;
+		break;
+	case MSTK48T08:
+		local_regs = &mstk48t08_regs->regs;
+		break;
+	case MSTK_INVALID:
+		printk("dump_mostek_regs: Mostek clock type is INVALID!\n");
+		return;
+	default:
+		printk("dump_mostek_regs: Mostek clock type not set!\n");
+		return;
+	}
+
+	addr = (unsigned long) local_regs;
+	/* Make page writable so we can play with the control register. */
+	put_pte(addr, (get_pte(addr) | PTE_W));
+	local_regs->creg |= MSTK_CREG_READ;   /* Stop clock so we can read. */
+	printk("Mostek timer register dump:\n");
+	printk("Control register: %x\n", (int) MSTK_REG_CREG(local_regs));
+	printk("Second register: %d\n", (int) MSTK_REG_SEC(local_regs));
+	printk("Minute register: %d\n", (int) MSTK_REG_MIN(local_regs));
+	printk("Hour register: %d\n", (int) MSTK_REG_HOUR(local_regs));
+	printk("Day of Week: %d\n", (int) MSTK_REG_DOW(local_regs));
+	printk("Day of Month: %d\n", (int) MSTK_REG_DOM(local_regs));
+	printk("Month: %d\n", (int) MSTK_REG_MNTH(local_regs));
+	printk("Year: %d\n", (int) MSTK_CVT_YEAR(MSTK_REG_YR(local_regs)));
+	local_regs->creg &= ~MSTK_CREG_READ;  /* Restart clock */
+	/* Make page read-only again. */
+	put_pte(addr, (get_pte(addr) & (~PTE_W)));
+	printk("IDPROM TEST DUMP:\n");
+	printk("Format identifier: %d\n", (int) local_regs->idprom.id_f_id);
+	printk("Machine type: %d\n", (int) local_regs->idprom.id_machtype);
+	printk("Ethernet address: %x:%x:%x:%x:%x:%x\n", local_regs->idprom.id_eaddr[0],
+	       local_regs->idprom.id_eaddr[1],
+	       local_regs->idprom.id_eaddr[2],
+	       local_regs->idprom.id_eaddr[3],
+	       local_regs->idprom.id_eaddr[4],
+	       local_regs->idprom.id_eaddr[5]);
+	printk("Serial number: %d\n", (int) local_regs->idprom.id_sernum);
+	printk("Checksum: %d\n", (int) local_regs->idprom.id_cksum);
+
+	return;
+}
+
+/* Some inconsistancy was found with our clocks. */
+void
+clock_panic(char *msg)
+{
+	printk("clock_panic: %s\n", msg);
+	halt();
+	return;
+}
+
+/* Clock probing, we probe the timers here also. */
 void
 probe_clock(int fchild)
 {
   register int node, type;
   register char *node_str;
-  register unsigned int phys_addr;
+  register unsigned int phys_addr, virt_addr;
+  struct linux_prom_registers clk_reg[2];
 
   /* This will basically traverse the node-tree of the prom to see
    * which timer chip is on this machine.
    */
 
+  node = 0;
+  if(sparc_cpu_model == sun4) {
+	  printk("probe_clock: No SUN4 Clock/Timer support yet...\n");
+	  return;
+  }
   if(sparc_cpu_model == sun4c) {
 	  type = 0;
+	  sp_clock_typ = MSTK_INVALID;
 	  for(node = fchild ; ; ) {
 		  node_str = prom_getstr(node, "model");
 		  if(strcmp(node_str, "mk48t02") == 0) {
-			  type = 2;
+			  sp_clock_typ = MSTK48T02;
+			  printk("Mostek %s\n", node_str);
+			  phys_addr = prom_getprop(node, "reg", clk_reg, sizeof(clk_reg));
+			  if(phys_addr == -1) {
+				  printk("probe_clock: FAILED!\n");
+				  halt();
+			  }
+			  phys_addr = (unsigned long) clk_reg[0].phys_addr;
+			  mstk48t02_regs = (struct mostek48t02 *) 
+				  sparc_alloc_io((void *) phys_addr,
+						 (void *) 0, sizeof(*mstk48t02_regs),
+						 "clock");
+			  /* Make pages read-only for now. */
+			  for(virt_addr = (unsigned long) mstk48t02_regs;
+			      virt_addr < ((unsigned long) mstk48t02_regs + 
+					   sizeof(*mstk48t02_regs));
+			      virt_addr += PAGE_SIZE)
+				  put_pte(virt_addr, (get_pte(virt_addr)&(~PTE_W)));
+
+			  mstk48t08_regs = 0;  /* To catch weirdness */
+			  /* dump_mostek_regs(); */
 			  break;
 		  }
 
 		  if(strcmp(node_str, "mk48t08") == 0) {
-			  type = 8;
+			  sp_clock_typ = MSTK48T08;
+			  printk("Mostek %s\n", node_str);
+			  phys_addr = prom_getprop(node, "reg", clk_reg, sizeof(clk_reg));
+			  if(phys_addr == 0xdeadbeef) {
+				  printk("probe_clock: FAILED!\n");
+				  halt();
+			  }
+			  phys_addr = (unsigned long) clk_reg[0].phys_addr;
+			  mstk48t08_regs = (struct mostek48t08 *)
+				  sparc_alloc_io((void *) phys_addr,
+						 (void *) 0, sizeof(*mstk48t08_regs),
+						 "clock");
+			  /* Make pages read-only for now. */
+			  for(virt_addr = (unsigned long) mstk48t08_regs;
+			      virt_addr < ((unsigned long) mstk48t08_regs + 
+					   sizeof(*mstk48t08_regs));
+			      virt_addr += PAGE_SIZE)
+				  put_pte(virt_addr, (get_pte(virt_addr)&(~PTE_W)));
+
+			  mstk48t02_regs = 0; /* To catch weirdness */
+			  /* dump_mostek_regs(); */
 			  break;
 		  }
 
@@ -305,12 +442,11 @@ probe_clock(int fchild)
 		  }
 	  }
 
-	  printk("Mostek %s\n", node_str);
 
 	  /* Map the Timer chip, this is implemented in hardware inside
 	   * the cache chip on the sun4c.
 	   */
-	  sparc_alloc_io ((char *) SUN4C_TIMER_PHYSADDR, (char *) TIMER_VADDR,
+	  sparc_alloc_io ((void *) SUN4C_TIMER_PHYSADDR, (void *) TIMER_VADDR,
 			  sizeof (*SUN4C_TIMER_STRUCT), "timer");
 
 	  /* Have the level 10 timer tick at 100HZ.  We don't touch the
@@ -336,6 +472,7 @@ probe_clock(int fchild)
 	  struct linux_prom_ranges bufr[1];
 	  int obio_node, cnt_node;
 
+	  cnt_node = 0;
 	  if((obio_node = find_node (first_descent, "obio")) == 0 ||
 	     (node = prom_nextchild (obio_node)) == 0 ||
 	     (cnt_node = find_node (node, "counter")) == 0) {
@@ -364,7 +501,7 @@ probe_clock(int fchild)
 
           printk("Mapping counter phys=0x%x virt=0x%x", base0, TIMER_VADDR);
 
-          sparc_alloc_io (base0, (void*)TIMER_VADDR, leng0, "timer0");
+          sparc_alloc_io ((void*)base0, (void*)TIMER_VADDR, leng0, "timer0");
 	  /* Cannot map them both in one page, they are too sparse. */
 	  /* sparc_alloc_io (base1, TIMER_VADDR+0x1000, leng1, "timer1"); */
 
@@ -385,18 +522,16 @@ unsigned int phys_bytes_of_ram, end_of_phys_memory;
 extern unsigned long probe_sbus(int, unsigned long);
 extern void probe_mbus(void);
 
-#define AUXIO_IOADDR  0xf7400000
-
 unsigned long
 probe_devices(unsigned long mem_start)
 {
   register int nd, i, eeprom_node, prom_node_cpu;
   register char* str;
 
+  printk("PROBING DEVICES:\n");
+
   printk("Mapping in auxiliary IO register.\n");
   sparc_alloc_io((char *) AUXIO_IOADDR, (char *) AUXIO_VADDR, 0x4, "auxio");
-
-  printk("PROBING DEVICES:\n");
 
   nd = prom_node_root;
   str = prom_getstr(nd, "device_type");
@@ -424,18 +559,7 @@ probe_devices(unsigned long mem_start)
   };
   prom_node_cpu = nd;
 
-#ifdef DEBUG_PROBING
-  printk("String address for d_type: 0x%x\n", (unsigned int) str);
-  printk("str[0] = %c  str[1] = %c  str[2] = %c \n", str[0], str[1], str[2]);
-#endif
-
   str = prom_getstr(nd, "name");
-
-#ifdef DEBUG_PROBING
-  printk("String address for name: 0x%x\n", (unsigned int) str);
-  printk("str[0] = %c  str[1] = %c  str[2] = %c \n", str[0], str[1], str[2]);
-#endif
-
   printk("Name: %s \n", str);
 
   first_descent = nd = prom_nextchild(prom_node_root);
@@ -447,17 +571,20 @@ probe_devices(unsigned long mem_start)
 
   probe_cpu();
   if(sparc_cpu_model == sun4c) probe_vac();
-  if(sparc_cpu_model != sun4c) probe_mbus();
+  if(sparc_cpu_model != sun4c) probe_mbus(); /* Are MBUS's relevant on sun4c's? */
   probe_mmu(prom_node_cpu);
   phys_bytes_of_ram = probe_memory();
 
   printk("Physical Memory: %d bytes\n", (int) phys_bytes_of_ram);
+
+#ifdef DEBUG_SPARC_PHYSMEM
   for(i=0; sp_banks[i].num_bytes != 0; i++) {
     printk("Bank %d:  base 0x%x  bytes %d\n", i,
 	   (unsigned int) sp_banks[i].base_addr, 
 	   (int) sp_banks[i].num_bytes);
     end_of_phys_memory = sp_banks[i].base_addr + sp_banks[i].num_bytes;
   }
+#endif
 
   while((nd = prom_nextnode(nd)) != 0) {
     char *name = prom_getstr (nd, "name");
@@ -467,7 +594,6 @@ probe_devices(unsigned long mem_start)
     }
   };
 
-  printk("\nProbing SBUS:\n");
   mem_start = probe_sbus(first_descent, mem_start);
 
   return mem_start;

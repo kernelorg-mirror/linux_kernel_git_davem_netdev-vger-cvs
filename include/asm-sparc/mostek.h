@@ -28,7 +28,7 @@ extern struct mostek48t02 *mstk48t02_regs;
 /* Control register values. */
 #define MSTK_CREG_WRITE    0x80   /* Must set this before placing values. */
 #define MSTK_CREG_READ     0x40   /* Stop the clock, I want to fetch values. */
-#define MSTK_CREG_SIGN     0x20   /* Grrr... */
+#define MSTK_CREG_SIGN     0x20   /* Grrr... whats this??? */
 
 #define MSTK_YR_ZERO       1968   /* If year reg has zero, it is 1968 */
 #define MSTK_CVT_YEAR(yr)  ((yr) + MSTK_YR_ZERO)
@@ -48,7 +48,7 @@ extern struct mostek48t02 *mstk48t02_regs;
 
 /* Macros to make register access easier on our fingers. These give you
  * the decimal value of the register requested if applicable.  You pass
- * the a pointer to a 'struct mstk48t02'.
+ * the a pointer to a 'struct mostek48t02'.
  */
 #define MSTK_REG_CREG(ptr)  (ptr->creg)
 #define MSTK_REG_SEC(ptr)   (MSTK_REGVAL_TO_DECIMAL((ptr->sec & MSTK_SEC_MASK)))
@@ -63,13 +63,12 @@ extern struct mostek48t02 *mstk48t02_regs;
  * same (basically) layout of the 48t02 chip.
  */
 struct mostek48t08 {
-	char offset[6*1024];         /* EEPROM may be here too, who knows? */
-	struct mostek48t02 regs;     /* Here is what we are interested in. */
+	char offset[6*1024];         /* Magic things may be here, who knows? */
+	struct mostek48t02 regs;     /* Here is what we are interested in.   */
 };
 extern struct mostek48t08 *mstk48t08_regs;
 
 enum sparc_clock_type {	MSTK48T02, MSTK48T08, MSTK_INVALID };
 extern enum sparc_clock_type sp_clock_typ;
-
 
 #endif /* !(_SPARC_MOSTEK_H) */

@@ -6,7 +6,7 @@
 #ifndef _SPARC_MACHINES_H
 #define _SPARC_MACHINES_H
 
-struct Sun_Machines {
+struct Sun_Machine_Models {
 	char *name;
 	unsigned char id_machtype;
 };
@@ -16,7 +16,7 @@ struct Sun_Machines {
  */
 #define NUM_SUN_MACHINES   15
 
-extern struct Sun_Machines[NUM_SUN_MACHINES];
+extern struct Sun_Machine_Models Sun_Machines[NUM_SUN_MACHINES];
 
 /* The machine type in the idprom area looks like this:
  *
@@ -42,14 +42,14 @@ extern struct Sun_Machines[NUM_SUN_MACHINES];
 #define SM_4_330      0x03    /* Sun 4/300 series */
 #define SM_4_470      0x04    /* Sun 4/400 series */
 
-/* Sun4c machines */
-#define SM_4C_SS1     0x01    /* Sun4c SparcStation 1   */
-#define SM_4C_IPC     0x02    /* Sun4c SparcStation IPC */
-#define SM_4C_SS1PLUS 0x03    /* Sun4c SparcStation 1+  */
-#define SM_4C_SLC     0x04    /* Sun4c SparcStation SLC */
-#define SM_4C_SS2     0x05    /* Sun4c SparcStation 2   */
-#define SM_4C_ELC     0x06    /* Sun4c SparcStation ELC */
-#define SM_4C_IPX     0x07    /* Sun4c SparcStation IPX */
+/* Sun4c machines                Full Name              - PROM NAME */
+#define SM_4C_SS1     0x01    /* Sun4c SparcStation 1   - Sun 4/60  */
+#define SM_4C_IPC     0x02    /* Sun4c SparcStation IPC - Sun 4/40  */
+#define SM_4C_SS1PLUS 0x03    /* Sun4c SparcStation 1+  - Sun 4/65  */
+#define SM_4C_SLC     0x04    /* Sun4c SparcStation SLC - Sun 4/20  */
+#define SM_4C_SS2     0x05    /* Sun4c SparcStation 2   - Sun 4/75  */
+#define SM_4C_ELC     0x06    /* Sun4c SparcStation ELC - Sun 4/25  */
+#define SM_4C_IPX     0x07    /* Sun4c SparcStation IPX - Sun 4/50  */
 
 /* Sun4m machines, these predate the OpenBoot.  These values only mean
  * something if the value in the ARCH field is SM_SUN4M, if it is
