@@ -1,4 +1,4 @@
-/* $Id: psycho.c,v 1.43 1998-04-05 10:12:55 ecd Exp $
+/* $Id: psycho.c,v 1.44 1998-04-05 10:50:00 ecd Exp $
  * psycho.c: Ultra/AX U2P PCI controller support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caipfs.rutgers.edu)
@@ -521,13 +521,16 @@ int pcibios_present(void)
 
 static inline struct pci_vma *pci_find_vma(struct linux_pbm_info *pbm,
 					   unsigned long start,
-					   int io)
+					   int io, int assigned)
 {
 	struct pci_vma *vp = (io ? pbm->IO_assignments : pbm->MEM_assignments);
 
-	while(vp) {
-		if(vp->base_reg && (vp->end > start))
+	while (vp) {
+		if (assigned && !vp->base_reg)
+			goto next;
+		if (vp->end > start)
 			break;
+	next:
 		vp = vp->next;
 	}
 	return vp;
@@ -1146,7 +1149,7 @@ __initfunc(static void fixup_regs(struct pci_dev *pdev,
 			base &= ~((io ?
 				   PCI_BASE_ADDRESS_IO_MASK :
 				   PCI_BASE_ADDRESS_MEM_MASK));
-			vp = pci_find_vma(pbm, base, io);
+			vp = pci_find_vma(pbm, base, io, 1);
 			if(!vp || vp->start > base) {
 				unsigned int size, new_base;
 
@@ -1160,7 +1163,8 @@ __initfunc(static void fixup_regs(struct pci_dev *pdev,
 					continue;
 
 				new_base = 0;
-				for(vp=pci_find_vma(pbm,new_base,io); ; vp=vp->next) {
+				for(vp = pci_find_vma(pbm, new_base, io, 0); ;
+				    vp = vp->next) {
 					if(!vp || new_base + size <= vp->start)
 						break;
 					new_base = (vp->end + (size - 1)) & ~(size-1);
