@@ -400,15 +400,11 @@ struct display_switch fbcon_iplan2p4 = {
 #ifdef MODULE
 int init_module(void)
 {
-    /* prevent unload */
-    MOD_INC_USE_COUNT;
     return 0;
 }
 
 void cleanup_module(void)
-{
-    /* never called yet */
-}
+{}
 #endif /* MODULE */
 
 

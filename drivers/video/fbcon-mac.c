@@ -97,7 +97,7 @@ void fbcon_mac_bmove(struct display *p, int sy, int sx, int dy, int dx,
 		sx,sy,dx,dy,width,height,p->var.bits_per_pixel);
        len = strlen(err_str);
        for (cnt = 0; cnt < len; cnt++)
-         err_buf[cnt] = (attr << 8) | err_str[cnt];
+         err_buf[cnt] = 0x700 | err_str[cnt];
        fbcon_mac_putcs(p->conp, p, err_buf, len, 0, 0);
        /* pause for the user */
        for(cnt = 0; cnt < 50000; cnt++)
@@ -504,15 +504,11 @@ struct display_switch fbcon_mac = {
 #ifdef MODULE
 int init_module(void)
 {
-    /* prevent unload */
-    MOD_INC_USE_COUNT;
     return 0;
 }
 
 void cleanup_module(void)
-{
-    /* never called yet */
-}
+{}
 #endif /* MODULE */
 
 
