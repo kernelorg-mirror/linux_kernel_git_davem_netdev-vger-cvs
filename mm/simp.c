@@ -7,6 +7,7 @@
 #include <linux/simp.h>
 #include <linux/tasks.h>
 #include <linux/smp.h>
+#include <linux/interrupt.h>
 #include <asm/spinlock.h>
 #include <asm/hardirq.h>
 
