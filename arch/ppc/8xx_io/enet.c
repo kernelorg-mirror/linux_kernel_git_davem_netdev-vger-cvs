@@ -1,5 +1,5 @@
 /*
- * $Id: enet.c,v 1.10 1999-01-22 03:05:28 cort Exp $
+ * $Id: enet.c,v 1.11 1999-01-22 03:28:09 cort Exp $
  * Ethernet driver for Motorola MPC8xx.
  * Copyright (c) 1997 Dan Malek (dmalek@jlc.net)
  *
@@ -178,7 +178,7 @@ cpm_enet_start_xmit(struct sk_buff *skb, struct device *dev)
 	/* Transmitter timeout, serious problems. */
 	if (dev->tbusy) {
 		int tickssofar = jiffies - dev->trans_start;
-		if (tickssofar < 20)
+		if (tickssofar < 200)
 			return 1;
 		printk("%s: transmit timed out.\n", dev->name);
 		cep->stats.tx_errors++;
