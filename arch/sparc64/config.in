@@ -1,4 +1,4 @@
-# $Id: config.in,v 1.49 1998-07-05 22:50:31 ecd Exp $
+# $Id: config.in,v 1.50 1998-07-06 21:16:51 mj Exp $
 # For a description of the syntax of this configuration file,
 # see the Configure script.
 #
@@ -26,8 +26,11 @@ define_bool CONFIG_VT_CONSOLE y
 
 bool 'Support for AP1000 multicomputer' CONFIG_AP1000
 
+mainmenu_option next_comment
+comment 'Console drivers'
 bool 'Support Frame buffer devices' CONFIG_FB
 source drivers/video/Config.in
+endmenu
 
 if [ "$CONFIG_AP1000" = "y" ]; then
 	define_bool CONFIG_NO_KEYBOARD y

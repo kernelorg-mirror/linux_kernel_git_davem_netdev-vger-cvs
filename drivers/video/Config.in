@@ -3,10 +3,6 @@
 #
 
 if [ "$CONFIG_FB" = "y" ]; then
-
-  mainmenu_option next_comment
-  comment 'Frame buffer devices'
-
   if [ "$CONFIG_ARCH_ACORN" = "y" ]; then
     define_bool CONFIG_FB_ACORN y
   fi
@@ -199,6 +195,4 @@ if [ "$CONFIG_FB" = "y" ]; then
       fi
     fi
   fi
-
-  endmenu
 fi

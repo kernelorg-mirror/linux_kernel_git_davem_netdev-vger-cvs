@@ -283,7 +283,10 @@ source fs/Config.in
 
 if [ "$CONFIG_VME" = "n" ]; then
   define_bool CONFIG_FB y
+  mainmenu_option next_comment
+  comment 'Console drivers'
   source drivers/video/Config.in
+  endmenu
 fi
 
 source fs/nls/Config.in
