@@ -55,7 +55,7 @@
 #ifdef CONFIG_RTNETLINK
 static void rtmsg_ifa(int event, struct in_ifaddr *);
 #else
-#define rtmsg_ifa(a,b)
+#define rtmsg_ifa(a,b)	do { } while(0)
 #endif
 
 static struct notifier_block *inetaddr_chain;
