@@ -1,4 +1,4 @@
-/* $Id: systbls.S,v 1.40 1998-03-13 17:37:57 jj Exp $
+/* $Id: systbls.S,v 1.41 1998-03-24 05:57:57 ecd Exp $
  * systbls.S: System call entry point tables for OS compatibility.
  *            The native Linux system call table lives here also.
  *
@@ -20,7 +20,7 @@ sys_call_table32:
 /*0*/	.word sys_setup, sys_exit, sys_fork, sys_read, sys_write
 /*5*/	.word sys_open, sys_close, sys32_wait4, sys_creat, sys_link
 /*10*/  .word sys_unlink, sunos_execv, sys_chdir, sys32_xstat, sys32_mknod
-/*15*/	.word sys32_chmod, sys32_chown, sparc_brk, sys_xmknod, sys32_lseek
+/*15*/	.word sys32_chmod, sys32_lchown, sparc_brk, sys_xmknod, sys32_lseek
 /*20*/	.word sys_getpid, sys_nis_syscall, sys_nis_syscall, sys_setuid, sys_getuid
 /*25*/	.word sys_time, sys_ptrace, sys_alarm, sys_nis_syscall, sys32_pause
 /*30*/	.word sys32_utime, sys_nis_syscall, sys_nis_syscall, sys_access, sys_nice
@@ -79,7 +79,7 @@ sys_call_table:
 /*0*/	.word sys_setup, sys_exit, sys_fork, sys_read, sys_write
 /*5*/	.word sys_open, sys_close, sys_wait4, sys_creat, sys_link
 /*10*/  .word sys_unlink, sunos_execv, sys_chdir, sys_xstat, sys_mknod
-/*15*/	.word sys_chmod, sys_chown, sparc_brk, sys_xmknod, sys_lseek
+/*15*/	.word sys_chmod, sys_lchown, sparc_brk, sys_xmknod, sys_lseek
 /*20*/	.word sys_getpid, sys_nis_syscall, sys_nis_syscall, sys_setuid, sys_getuid
 /*25*/	.word sys_time, sys_ptrace, sys_alarm, sys_nis_syscall, sys_nis_syscall
 /*30*/	.word sys_utime, sys_nis_syscall, sys_nis_syscall, sys_access, sys_nice
@@ -139,7 +139,7 @@ sunos_sys_table:
 	.word sys_close, sunos_wait4, sys_creat
 	.word sys_link, sys_unlink, sunos_execv
 	.word sys_chdir, sunos_nosys, sys32_mknod
-	.word sys32_chmod, sys32_chown, sunos_brk
+	.word sys32_chmod, sys32_lchown, sunos_brk
 	.word sunos_nosys, sys32_lseek, sunos_getpid
 	.word sunos_nosys, sunos_nosys, sunos_nosys
 	.word sunos_getuid, sunos_nosys, sys_ptrace
