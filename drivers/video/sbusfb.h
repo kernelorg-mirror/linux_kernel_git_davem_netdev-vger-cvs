@@ -1,3 +1,4 @@
+#include <linux/timer.h>
 #include <asm/sbus.h>
 #include <asm/oplib.h>
 #include <asm/fbio.h>
@@ -53,13 +54,16 @@ struct fb_info_cgfourteen {
 };
 
 struct cg_cursor {
-	short	enable;         /* cursor is enabled */
+	char	enable;         /* cursor is enabled */
+	char	mode;		/* cursor mode */
 	struct	fbcurpos cpos;  /* position */
 	struct	fbcurpos chot;  /* hot-spot */
 	struct	fbcurpos size;  /* size of mask & image fields */
 	struct	fbcurpos hwsize; /* hw max size */
 	int	bits[2][128];   /* space for mask & image bits */
 	char	color [6];      /* cursor colors */
+	struct	timer_list timer; /* cursor timer */
+	int	blink_rate;	/* cursor blink rate */
 };
 
 struct sbus_mmap_map {
@@ -91,7 +95,6 @@ struct fb_info_sbusfb {
 	} s;
 	unsigned char *color_map;
 	struct cg_cursor cursor;
-	unsigned char hw_cursor_shown;
 	unsigned char open;
 	unsigned char mmaped;
 	unsigned char blanked;

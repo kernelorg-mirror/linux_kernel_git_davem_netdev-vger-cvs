@@ -401,6 +401,8 @@ static struct fb_ops atyfb_ops = {
 
 static char atyfb_name[16] = "ATY Mach64";
 static char fontname[40] __initdata = { 0 };
+static char curblink __initdata = 1;
+static char noaccel __initdata = 0;
 
 static const u32 ref_clk_per = 1000000000000ULL/14318180;
 
@@ -913,8 +915,8 @@ atyfb_cursor(struct display *p, int mode, int x, int y)
 	}
 }
 
-static struct aty_cursor *
-aty_init_cursor(struct fb_info_aty *fb)
+__initfunc(static struct aty_cursor *
+aty_init_cursor(struct fb_info_aty *fb))
 {
 	struct aty_cursor *cursor;
 	unsigned long addr;
@@ -947,11 +949,13 @@ aty_init_cursor(struct fb_info_aty *fb)
 #endif
 #endif
 
-	init_timer(cursor->timer);
-	cursor->timer->expires = jiffies + (HZ / 50);
-	cursor->timer->data = (unsigned long)fb;
-	cursor->timer->function = aty_cursor_timer_handler;
-	add_timer(cursor->timer);
+	if (curblink) {
+		init_timer(cursor->timer);
+		cursor->timer->expires = jiffies + (HZ / 50);
+		cursor->timer->data = (unsigned long)fb;
+		cursor->timer->function = aty_cursor_timer_handler;
+		add_timer(cursor->timer);
+	}
 
 	return cursor;
 }
@@ -2291,7 +2295,7 @@ __initfunc(static int aty_init(struct fb_info_aty *info, const char *name))
 	printk("atyfb: Unknown mach64 0x%04x\n", Gx);
 	return 0;
     } else
-	printk("atyfb: %s [0x%04x rev 0x%2x] ", chipname, Gx, Rev);
+	printk("atyfb: %s [0x%04x rev 0x%02x] ", chipname, Gx, Rev);
     if ((Gx == GX_CHIP_ID) || (Gx == CX_CHIP_ID)) {
 	info->bus_type = (aty_ld_le32(CONFIG_STAT0, info) >> 0) & 0x07;
 	info->ram_type = (aty_ld_le32(CONFIG_STAT0, info) >> 3) & 0x07;
@@ -2365,7 +2369,6 @@ __initfunc(static int aty_init(struct fb_info_aty *info, const char *name))
 	info->mem_refresh_rate = 6;	/* 110 = 80 Mhz - 100 Mhz */
     else
 	info->mem_refresh_rate = 7;	/* 111 = 100 Mhz and above */
-    printk("%d MHz PLL, %d Mhz MCLK\n", pll, mclk);
     info->pll_per = 1000000/pll;
     info->mclk_per = 1000000/mclk;
 
@@ -2420,6 +2423,10 @@ __initfunc(static int aty_init(struct fb_info_aty *info, const char *name))
 		info->total_vram = 0x80000;
 	}
 
+    printk("%d%c %d MHz PLL, %d Mhz MCLK", 
+    	   info->total_vram == 0x80000 ? 512 : (info->total_vram >> 20), 
+    	   info->total_vram == 0x80000 ? 'K' : 'M', pll, mclk);
+    
     if (info->bus_type == ISA)
 	if ((info->total_vram == 0x400000) || (info->total_vram == 0x800000)) {
 	    /* protect GUI-regs if complete Aperture is VRAM */
@@ -2452,7 +2459,10 @@ __initfunc(static int aty_init(struct fb_info_aty *info, const char *name))
 #else /* !CONFIG_PMAC && !CONFIG_CHRP */
     var = default_var;
 #endif /* !CONFIG_PMAC && !CONFIG_CHRP */
-    var.accel_flags |= FB_ACCELF_TEXT;
+    if (noaccel)
+        var.accel_flags &= ~FB_ACCELF_TEXT;
+    else
+        var.accel_flags |= FB_ACCELF_TEXT;
     if (atyfb_decode_var(&var, &info->default_par, info)) {
 	printk("atyfb: can't set default video mode\n");
 	return 0;
@@ -2494,10 +2504,7 @@ __initfunc(static int aty_init(struct fb_info_aty *info, const char *name))
     info->adisp32 = fbcon_aty32;
 #endif
 
-    if ((Gx == VT_CHIP_ID) || (Gx == GT_CHIP_ID) || (Gx == GU_CHIP_ID) ||
-	(Gx == LG_CHIP_ID) || (Gx == GB_CHIP_ID) || (Gx == GD_CHIP_ID) ||
-	(Gx == GI_CHIP_ID) || (Gx == GP_CHIP_ID) || (Gx == GQ_CHIP_ID) ||
-	(Gx == VU_CHIP_ID)) {
+    if (Gx != GX_CHIP_ID && Gx != CX_CHIP_ID) {
 	info->cursor = aty_init_cursor(info);
 	if (info->cursor) {
 #ifdef FBCON_HAS_CFB8
@@ -2526,6 +2533,11 @@ __initfunc(static int aty_init(struct fb_info_aty *info, const char *name))
 #endif
 	}
     }
+    
+    if (info->cursor)
+    	printk(" hw cursor\n");
+    else 
+    	printk("\n");
 
     atyfb_set_var(&var, -1, &info->fb_info);
 
@@ -2906,9 +2918,13 @@ __initfunc(void atyfb_setup(char *options, int *ints))
 				break;
 		memcpy(fontname, this_opt + 5, i);
 		fontname[i] = 0;
+	} else if (!strncmp(this_opt, "noblink", 7)) {
+		curblink = 0;
+	} else if (!strncmp(this_opt, "noaccel", 7)) {
+		noaccel = 1;
 	}
 #if defined(CONFIG_PMAC) || defined(CONFIG_CHRP)
-	if (!strncmp(this_opt, "vmode:", 6)) {
+	else if (!strncmp(this_opt, "vmode:", 6)) {
 	    unsigned int vmode = simple_strtoul(this_opt+6, NULL, 0);
 	    if (vmode > 0 && vmode <= VMODE_MAX)
 		default_vmode = vmode;
@@ -2935,7 +2951,7 @@ __initfunc(void atyfb_setup(char *options, int *ints))
 	 * Why do we need this silly Mach64 argument?
 	 * We are already here because of mach64= so its redundant.
 	 */
-	if (MACH_IS_ATARI && (!strncmp(this_opt, "Mach64:", 7))) {
+	else if (MACH_IS_ATARI && (!strncmp(this_opt, "Mach64:", 7))) {
 	    static unsigned char m64_num;
 	    static char mach64_str[80];
 	    strncpy(mach64_str, this_opt+7, 80);

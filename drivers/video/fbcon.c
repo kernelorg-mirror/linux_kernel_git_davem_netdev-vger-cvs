@@ -980,11 +980,15 @@ static int fbcon_scroll(struct vc_data *conp, int t, int b, int dir,
 			break;
 
 		    case SCROLL_YMOVE:
+#if 0
+			/* Point me to some card where this is actually faster
+			   than YREDRAW. -jj */		    
 			p->dispsw->bmove(p, t+count, 0, t, 0, b-t-count,
 					 conp->vc_cols);
 			p->dispsw->clear(conp, p, b-count, 0, count,
 					 conp->vc_cols);
 			break;
+#endif			
 		    case SCROLL_YREDRAW:
 		    	fbcon_redraw(conp, p, t, b-t-count, count*conp->vc_cols);
 		    	p->dispsw->clear(conp, p, b-count, 0, count,
@@ -995,11 +999,13 @@ static int fbcon_scroll(struct vc_data *conp, int t, int b, int dir,
 		    		    conp->vc_size_row * count);
 		    	return 1;
 		}
+#if 0		
 	    else {
 		if (p->scrollmode != SCROLL_YREDRAW)
 			fbcon_bmove(conp, t+count, 0, t, 0, b-t-count, conp->vc_cols);
 		fbcon_clear(conp, b-count, 0, count, conp->vc_cols);
 	    }
+#endif
 	    break;
 
 	case SM_DOWN:
@@ -1039,11 +1045,14 @@ static int fbcon_scroll(struct vc_data *conp, int t, int b, int dir,
 			break;
 
 		    case SCROLL_YMOVE:
+#if 0
+			/* Point me to some card where this is actually faster
+			   than YREDRAW. -jj */		    
 			p->dispsw->bmove(p, t, 0, t+count, 0, b-t-count,
 					 conp->vc_cols);
 			p->dispsw->clear(conp, p, t, 0, count, conp->vc_cols);
 			break;
-			
+#endif
 		    case SCROLL_YREDRAW:
 			fbcon_redraw(conp, p, b - 1, b-t-count, -count*conp->vc_cols);
 			p->dispsw->clear(conp, p, t, 0, count, conp->vc_cols);
@@ -1053,6 +1062,7 @@ static int fbcon_scroll(struct vc_data *conp, int t, int b, int dir,
 		    		    conp->vc_size_row * count);
 		    	return 1;
 		}
+#if 0		
 	    else {
 		/*
 		 *  Fixed bmove() should end Arno's frustration with copying?
@@ -1064,6 +1074,7 @@ static int fbcon_scroll(struct vc_data *conp, int t, int b, int dir,
 			fbcon_bmove(conp, t, 0, t+count, 0, b-t-count, conp->vc_cols);
 		fbcon_clear(conp, t, 0, count, conp->vc_cols);
 	    }
+#endif
 	    break;
     }
     return 0;
