@@ -1,4 +1,4 @@
-/* sunlance.c: Linux/Sparc/Lance driver */
+/* lance.c: Linux/Sparc/Lance driver */
 /*
 	Written 1995 by Miguel de Icaza
   Sources:
@@ -6,11 +6,12 @@
 	The Linux  lance driver.
 	The Linux  skeleton driver.
         The NetBSD Sparc/Lance driver.
-
+	Theo Deraadt (deraadt@theos.com)
+	NCR92C990 Lan Controller manual
 */
 
 static char *version =
-	"lance.c:v1.0 14/08/95 Miguel de Icaza (miguel@nuclecu.unam.mx)\n";
+	"lance.c:v1.2 29/Oct/95 Miguel de Icaza (miguel@nuclecu.unam.mx)\n";
 
 #include <linux/config.h>
 
@@ -178,6 +179,7 @@ struct lance_regs {
 int sparc_lance_debug = 2;
 
 /* The Lance uses 24 bit addresses */
+/* The DVMA will provide the remaining bytes for us */
 #define LANCE_ADDR(x) ((int)(x) & ~0xff000000)
 
 /* Load the CSR registers */
@@ -228,13 +230,6 @@ lance_init_ring (struct device *dev)
     ib->phys_addr [4] = dev->dev_addr [5];
     ib->phys_addr [5] = dev->dev_addr [4];
 
-    printk ("Accepting from: %2.2x:%2.2x:%2.2x:%2.2x:%2.2x:%2.2x\n",
-	    dev->dev_addr [0],
-	    dev->dev_addr [1],
-	    dev->dev_addr [2],
-	    dev->dev_addr [3],
-	    dev->dev_addr [4],
-	    dev->dev_addr [5]);
     if (ZERO)
 	printk ("TX rings:\n");
     
@@ -315,8 +310,9 @@ lance_rx (struct device *dev)
     volatile struct lance_rx_desc *rd;
     int i;
 
+#define OLD_METHOD
+#ifdef OLD_METHOD
     ll->rdp = LE_C0_RINT|LE_C0_INEA;
-    
     /* FIXME: Add slot prediction */
     for (rd = &ib->brx_ring [i = 0]; i < RX_RING_SIZE; i++, rd++){
 	int bits;
@@ -351,8 +347,8 @@ lance_rx (struct device *dev)
 	    skb->dev = dev;
 	    skb_reserve (skb, 2);               /* 16 byte align */
 	    buf = skb_put (skb, pkt_len);       /* make room */
-	    memcpy ((struct sk_buff *) buf, &(ib->rx_buf [i][0]), pkt_len);
-	    skb->protocol = eth_type_trans (skb, dev);
+	    memcpy (buf, &(ib->rx_buf [i][0]), pkt_len);
+	    skb->protocol = eth_type_trans (skb,dev);
 	    netif_rx (skb);
 	    lp->stats.rx_packets++;
 	}
@@ -360,6 +356,63 @@ lance_rx (struct device *dev)
 	/* Return the packet to the pool */
 	rd->rmd1_bits = LE_R1_OWN;
     }
+#else
+    int entry;
+    unsigned char bits;
+    
+#if 0
+    printk ("[");
+    for (i = 0; i < RX_RING_SIZE; i++){
+	printk ("%s", ib->brx_ring [i].rmd1_bits & LE_R1_OWN ? "1" : "0");
+    }
+    printk (":%d]", lp->rx_new);
+#endif
+    ll->rdp = LE_C0_RINT|LE_C0_INEA;
+    for (rd = &ib->brx_ring [lp->rx_new], i = 0;
+	 !((bits = rd->rmd1_bits) & LE_R1_OWN) || i == 0;
+	 rd = &ib->brx_ring [lp->rx_new]){
+
+	i = 1;
+	/* We got an incomplete frame? */
+	if ((bits & LE_R1_POK) != LE_R1_POK){
+	    printk ("Incomplete frame\n");
+	    /* Count only the end frame as a tx error, not the beginning */
+	    if (bits & LE_R1_EOP) lp->stats.rx_errors++;
+	    if (bits & LE_R1_BUF) lp->stats.rx_fifo_errors++;
+	    if (bits & LE_R1_CRC) lp->stats.rx_crc_errors++;
+	    if (bits & LE_R1_OFL) lp->stats.rx_over_errors++;
+  	    if (bits & LE_R1_FRA) lp->stats.rx_frame_errors++;
+	} else {
+	    int pkt_len = rd->mblength;
+	    struct sk_buff *skb;
+	    char *buf;
+
+	    skb = dev_alloc_skb (pkt_len+2);
+	    if (skb == NULL){
+		printk ("%s: Memory squeeze, deferring packet.\n", dev->name);
+		lp->stats.rx_dropped++;
+		rd->rmd1_bits = LE_R1_OWN;
+		lp->rx_new = (lp->rx_new + 1) & RX_RING_MOD_MASK;
+		return 0;
+	    }
+	    
+	    skb->dev = dev;
+	    skb_reserve (skb, 2);               /* 16 byte align */
+	    buf = skb_put (skb, pkt_len);       /* make room */
+	    memcpy (buf, &(ib->rx_buf [lp->rx_new][0]), pkt_len);
+	    skb->protocol = eth_type_trans (skb,dev);
+	    netif_rx (skb);
+	    lp->stats.rx_packets++;
+	}
+
+	/* Return the packet to the pool */
+	rd->rmd1_bits = LE_R1_OWN;
+	lp->rx_new = (lp->rx_new + 1) & RX_RING_MOD_MASK;
+    }
+#if 0
+    printk ("[%d]", i);
+#endif
+#endif
     return 0;
 }
 
@@ -384,7 +437,7 @@ lance_tx (struct device *dev)
 	    status = td->misc;
 	    
 	    if (status & LE_T3_RTY)  lp->stats.tx_aborted_errors++;
-/* FIXME:    if (status & LE_T3_CLOS) lp->stats.tx_carrier_loss++; */
+	    if (status & LE_T3_CLOS) lp->stats.tx_carrier_errors++;
 	    if (status & LE_T3_LCOL) lp->stats.tx_window_errors++;
 
 	    /* buffer errors and underflows turn off the transmiter */
@@ -477,12 +530,6 @@ char  my_first_arp [] = {
 
 struct device *last_dev = 0;
 
-extern void		ip_rt_add(short flags, __u32 addr, __u32 mask, __u32 gw,
-				  struct device *dev, unsigned short mss,
-				  unsigned long window, unsigned short irtt,
-				  short metric);
-
-
 static int
 lance_open (struct device *dev)
 {
@@ -526,7 +573,7 @@ lance_open (struct device *dev)
     ip_rt_add (RTF_UP,
 	       dev->pa_addr & ip_get_mask (dev->pa_addr),
 	       ip_get_mask (dev->pa_addr),
-	       0, dev, dev->mtu, 0, 0, 0);
+	       0, dev, dev->mtu, 0, 0);
     return status;
 }
 
@@ -663,11 +710,11 @@ lance_get_stats (struct device *dev)
     return &lp->stats;
 }
 
-static void
+static int
 lance_set_multicast (struct device *dev, int num_addrs, void *addrs)
 {
     printk ("Ignoring set_multicast\n");
-    return;
+    return 0;
 }
 
 #if 0
@@ -766,7 +813,7 @@ int sparc_lance_probe (struct device *dev)
     dev->get_stats = &lance_get_stats;
     dev->set_multicast_list = &lance_set_multicast;
     
-    dev->irq = (unsigned char) sdev->irqs [0].pri;
+    dev->irq = sdev->irqs [0].pri;
     dev->dma = 0;
     ether_setup (dev);
 
