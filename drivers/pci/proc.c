@@ -1,5 +1,5 @@
 /*
- *	$Id: proc.c,v 1.6 1998/02/07 09:35:32 mj Exp $
+ *	$Id: proc.c,v 1.7 1998/02/25 23:51:53 ecd Exp $
  *
  *	Procfs interface for the PCI bus.
  *
@@ -272,16 +272,9 @@ static struct proc_dir_entry proc_pci_devices = {
 	get_pci_dev_info
 };
 
-__initfunc(void proc_bus_pci_init(void))
+__initfunc(void proc_bus_pci_add(struct pci_bus *bus, struct proc_dir_entry *proc_pci))
 {
-	struct proc_dir_entry *proc_pci;
-	struct pci_bus *bus;
-
-	if (!pci_present())
-		return;
-	proc_pci = create_proc_entry("pci", S_IFDIR, proc_bus);
-	proc_register(proc_pci, &proc_pci_devices);
-	for(bus = &pci_root; bus; bus = bus->next) {
+	while (bus) {
 		char name[16];
 		struct proc_dir_entry *de;
 		struct pci_dev *dev;
@@ -299,5 +292,19 @@ __initfunc(void proc_bus_pci_init(void))
 			e->data = dev;
 			e->size = PCI_CFG_SPACE_SIZE;
 		}
+		if (bus->children)
+			proc_bus_pci_add(bus->children, proc_pci);
+		bus = bus->next;
 	}
+}
+
+__initfunc(void proc_bus_pci_init(void))
+{
+	struct proc_dir_entry *proc_pci;
+
+	if (!pci_present())
+		return;
+	proc_pci = create_proc_entry("pci", S_IFDIR, proc_bus);
+	proc_register(proc_pci, &proc_pci_devices);
+	proc_bus_pci_add(&pci_root, proc_pci);
 }
