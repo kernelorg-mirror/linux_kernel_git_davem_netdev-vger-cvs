@@ -1,4 +1,4 @@
-/* $Id: openpromfs.c,v 1.5 1996-10-27 23:19:07 ecd Exp $
+/* $Id: openpromfs.c,v 1.6 1996-10-30 05:59:51 davem Exp $
  * openpromfs.c: /proc/openprom handling routines
  *
  * Copyright (C) 1996 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -13,6 +13,7 @@
 
 #include <asm/openprom.h>
 #include <asm/oplib.h>
+#include <asm/uaccess.h>
 
 #define ALIASES_NNODES 64
 

@@ -1,4 +1,4 @@
-/* $Id: sunfb.c,v 1.13 1996-10-02 17:37:33 davem Exp $
+/* $Id: sunfb.c,v 1.14 1996-10-30 05:51:56 davem Exp $
  * sunfb.c: Sun generic frame buffer support.
  *
  * Copyright (C) 1995, 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -23,7 +23,7 @@
 #include <linux/types.h>
 
 #include <asm/system.h>
-#include <asm/segment.h>
+#include <asm/uaccess.h>
 #include <asm/page.h>
 #include <asm/pgtable.h>
 #include <asm/bitops.h>

@@ -115,7 +115,7 @@
 #endif
 
 #include <asm/system.h>
-#include <asm/segment.h>
+#include <asm/uaccess.h>
 
 #include <stdarg.h>
 

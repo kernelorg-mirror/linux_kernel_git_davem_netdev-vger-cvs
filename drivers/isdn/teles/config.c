@@ -1,6 +1,9 @@
-/* $Id: config.c,v 1.1 1996/04/13 10:23:11 fritz Exp $
+/* $Id: config.c,v 1.2 1996/04/21 16:43:20 davem Exp $
  *
  * $Log: config.c,v $
+ * Revision 1.2  1996/04/21 16:43:20  davem
+ * No sleep for me, its 1.3.93
+ *
  * Revision 1.1  1996/04/13 10:23:11  fritz
  * Initial revision
  *
@@ -29,20 +32,20 @@
 
 struct IsdnCard cards[] =
 {
-	{(byte *) 0xd0000, 15, 0xd80, ISDN_PTYPE_EURO, NULL},	/* example */
-	{NULL, 0, 0, 0, NULL},
-	{NULL, 0, 0, 0, NULL},
-	{NULL, 0, 0, 0, NULL},
-	{NULL, 0, 0, 0, NULL},
-	{NULL, 0, 0, 0, NULL},
-	{NULL, 0, 0, 0, NULL},
-	{NULL, 0, 0, 0, NULL},
-	{NULL, 0, 0, 0, NULL},
-	{NULL, 0, 0, 0, NULL},
-	{NULL, 0, 0, 0, NULL},
-	{NULL, 0, 0, 0, NULL},
-	{NULL, 0, 0, 0, NULL},
-	{NULL, 0, 0, 0, NULL},
-	{NULL, 0, 0, 0, NULL},
-	{NULL, 0, 0, 0, NULL},
+	{0xd0000, 15, 0xd80, ISDN_PTYPE_EURO, NULL},	/* example */
+	{0, 0, 0, 0, NULL},
+	{0, 0, 0, 0, NULL},
+	{0, 0, 0, 0, NULL},
+	{0, 0, 0, 0, NULL},
+	{0, 0, 0, 0, NULL},
+	{0, 0, 0, 0, NULL},
+	{0, 0, 0, 0, NULL},
+	{0, 0, 0, 0, NULL},
+	{0, 0, 0, 0, NULL},
+	{0, 0, 0, 0, NULL},
+	{0, 0, 0, 0, NULL},
+	{0, 0, 0, 0, NULL},
+	{0, 0, 0, 0, NULL},
+	{0, 0, 0, 0, NULL},
+	{0, 0, 0, 0, NULL},
 };

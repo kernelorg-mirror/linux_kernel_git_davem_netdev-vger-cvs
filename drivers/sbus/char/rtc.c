@@ -1,4 +1,4 @@
-/* $Id: rtc.c,v 1.3 1996-10-27 08:43:15 davem Exp $
+/* $Id: rtc.c,v 1.4 1996-10-30 05:51:50 davem Exp $
  *
  * Linux/SPARC Real Time Clock Driver
  * Copyright (C) 1996 Thomas K. Dyas (tdyas@eden.rutgers.edu)
@@ -19,6 +19,7 @@
 #include <linux/fcntl.h>
 #include <asm/mostek.h>
 #include <asm/system.h>
+#include <asm/uaccess.h>
 #include <asm/rtc.h>
 
 static int rtc_busy = 0;

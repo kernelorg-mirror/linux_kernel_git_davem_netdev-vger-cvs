@@ -1,11 +1,11 @@
-/* $Id: sunos_ioctl.c,v 1.24 1996-10-27 08:36:10 davem Exp $
+/* $Id: sunos_ioctl.c,v 1.25 1996-10-30 05:46:49 davem Exp $
  * sunos_ioctl.c: The Linux Operating system: SunOS ioctl compatibility.
  * 
  * Copyright (C) 1995 Miguel de Icaza (miguel@nuclecu.unam.mx)
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  */
 
-#include <asm/segment.h>
+#include <asm/uaccess.h>
 
 #include <linux/sched.h>
 #include <linux/errno.h>

@@ -13,7 +13,7 @@
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
  * General Public License for more details.
  *
- * $Id: apm_bios.c,v 1.9 1996/05/19 03:43:27 davem Exp $
+ * $Id: apm_bios.c,v 1.10 1996/10/27 08:38:29 davem Exp $
  *
  * October 1995, Rik Faith (faith@cs.unc.edu):
  *    Minor enhancements and updates (to the patch set) for 1.3.x
@@ -58,7 +58,7 @@
 #include <linux/module.h>
 
 #include <asm/system.h>
-#include <asm/segment.h>
+#include <asm/uaccess.h>
 
 #include <linux/types.h>
 #include <linux/stddef.h>

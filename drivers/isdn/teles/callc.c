@@ -1,6 +1,9 @@
-/* $Id: callc.c,v 1.5 1996/06/09 14:13:03 ecd Exp $
+/* $Id: callc.c,v 1.6 1996/07/18 07:28:29 ecd Exp $
  *
  * $Log: callc.c,v $
+ * Revision 1.6  1996/07/18 07:28:29  ecd
+ * merge to 2.0.7
+ *
  * Revision 1.5  1996/06/09 14:13:03  ecd
  * merge to 2.0
  *
@@ -1459,9 +1462,10 @@ teles_writebuf(int id, int chan, const u_char * buf, int count, int user)
 
         ptr += i;
 
-        if (user)
-                memcpy_fromfs(ptr, buf, count);
-        else
+        if (user) {
+                if (copy_from_user(ptr, buf, count))
+					return -EFAULT;
+		} else
                 memcpy(ptr, buf, count);
         ibh->datasize = count + i;
 

@@ -21,7 +21,7 @@
 
 #include <asm/io.h>
 #include <asm/bitops.h>
-#include <asm/segment.h>
+#include <asm/uaccess.h>
 #include <asm/system.h>
 
 /* The sparc has a smaller termios structure exported to user space */
@@ -164,11 +164,14 @@ static int set_termios(struct tty_struct * tty, unsigned long arg, int opt)
 			      sizeof (struct termio));
 		trans_from_termio(&tmp_termio, &tmp_termios);
 	} else {
+		struct termios tmp_termios_2;
+
 		retval = verify_area(VERIFY_READ, (void *) arg, sizeof(struct termios));
 		if (retval)
 			return retval;
-		copy_from_user(&tmp_termios, (struct termios *) arg,
+		copy_from_user(&tmp_termios_2, (struct termios *) arg,
 			      SIZEOF_USER_TERMIOS);
+		termios_from_userland (&tmp_termios_2, &tmp_termios);
 	}
 
 	if ((opt & TERMIOS_FLUSH) && tty->ldisc.flush_buffer)
@@ -414,9 +417,12 @@ int n_tty_ioctl(struct tty_struct * tty, struct file * file,
 					     SIZEOF_USER_TERMIOS);
 			if (retval)
 				return retval;
+			termios_to_userland ((struct termios *)arg, real_tty->termios);
+#if 0 /* XXX Fix asm-sparc/termios.h to user copy_to_user() */
 			copy_to_user((struct termios *) arg,
 				    real_tty->termios,
 				    sizeof (struct termios));
+#endif
 			return 0;
 		case TCSETSF:
 			opt |= TERMIOS_FLUSH;

@@ -31,6 +31,9 @@
 
 /*
  * $Log: NCR5380.c,v $
+ * Revision 1.8  1996/10/27 08:43:54  davem
+ * Merge main trunk to 2.1.5
+ *
  * Revision 1.7  1996/04/30 00:40:57  davem
  * Merge to KILLER PENGUIN.
  *
@@ -740,7 +743,7 @@ static void NCR5380_print_options (struct Scsi_Host *instance) {
  */
 
 static void NCR5380_print_status (struct Scsi_Host *instance) {
-   char pr_bfr[256];
+   static char pr_bfr[512];
    char *start;
    int len;
 
@@ -773,7 +776,7 @@ static void NCR5380_print_status (struct Scsi_Host *instance) {
 */
 
 #undef SPRINTF
-#define SPRINTF(args...) do { if(pos < buffer + length) pos += sprintf(pos, ## args); } while(0)
+#define SPRINTF(args...) do { if(pos < buffer + length-80) pos += sprintf(pos, ## args); } while(0)
 static
 char *lprint_Scsi_Cmnd (Scsi_Cmnd *cmd, char *pos, char *buffer, int length);
 static

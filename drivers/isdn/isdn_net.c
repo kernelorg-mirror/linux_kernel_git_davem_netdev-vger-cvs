@@ -1,4 +1,4 @@
-/* $Id: isdn_net.c,v 1.9 1996/09/01 07:44:18 davem Exp $
+/* $Id: isdn_net.c,v 1.10 1996/10/27 08:40:42 davem Exp $
  *
  * Linux ISDN subsystem, network interfaces and related functions (linklevel).
  *
@@ -21,6 +21,9 @@
  * Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA. 
  *
  * $Log: isdn_net.c,v $
+ * Revision 1.10  1996/10/27 08:40:42  davem
+ * Merge main trunk to 2.1.5
+ *
  * Revision 1.9  1996/09/01 07:44:18  davem
  * Merge to real 2.0.16, plus fixes for ppp/slip bitstring members.
  *
@@ -139,7 +142,7 @@ static int isdn_net_xmit(struct device *, isdn_net_local *, struct sk_buff *);
  
 extern void dev_purge_queues(struct device *dev);	/* move this to net/core/dev.c */
 
-char *isdn_net_revision = "$Revision: 1.9 $";
+char *isdn_net_revision = "$Revision: 1.10 $";
 
  /*
   * Code for raw-networking over ISDN
@@ -179,14 +182,14 @@ isdn_net_open(struct device *dev)
 			p->start = 1;
 			p = (((isdn_net_local *) p->priv)->slave);
 		}
-	}
+ 	}
 
-	isdn_MOD_INC_USE_COUNT();
-	return 0;
-}
+	isdn_MOD_INC_USE_COUNT(); 
+ 	return 0; 
+} 
 
-/*
- * Assign an ISDN-channel to a net-interface
+/* 
+ Assign an ISDN-channel to a net-interface 
  */
 static void
 isdn_net_bind_channel(isdn_net_local * lp, int idx)
@@ -2188,7 +2191,7 @@ int isdn_net_getphones(isdn_net_ioctl_phone * phone, char *phones)
 	int count = 0;
 	isdn_net_phone *n;
 	int flags;
-	int ret;
+	int ret = 0;
 
 	if (!p)
 		return -ENODEV;
@@ -2197,22 +2200,22 @@ int isdn_net_getphones(isdn_net_ioctl_phone * phone, char *phones)
 	inout &= 1;
         for (n = p->local.phone[inout]; n; n = n->next) {
 		if (more) {
-			put_fs_byte(' ', phones++);
+			ret = put_user(((char)' '), phones);
+			phones++; 
 			count++;
 		}
-		if ((ret = verify_area(VERIFY_WRITE, (void *) phones, strlen(n->num) + 1))) {
+		if (ret || copy_to_user(phones, n->num, strlen(n->num) + 1)) {
 			restore_flags(flags);
-			return ret;
+			return -EFAULT;
 		}
-		copy_to_user(phones, n->num, strlen(n->num) + 1);
 		phones += strlen(n->num);
 		count += strlen(n->num);
 		more = 1;
 	}
-        put_fs_byte(0,phones);
-        count++;
+    ret = put_user(((char)0),phones);  
+    count++;
 	restore_flags(flags);
-	return count;
+	return ret ? -EFAULT : count;
 }
 
 /*

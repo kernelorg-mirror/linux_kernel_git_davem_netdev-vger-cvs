@@ -1,4 +1,4 @@
-/* $Id: unaligned.c,v 1.8 1996-10-27 08:36:20 davem Exp $
+/* $Id: unaligned.c,v 1.9 1996-10-30 05:46:56 davem Exp $
  * unaligned.c: Unaligned load/store trap handling with special
  *              cases for the kernel to do them more quickly.
  *
@@ -11,6 +11,7 @@
 #include <asm/ptrace.h>
 #include <asm/processor.h>
 #include <asm/system.h>
+#include <asm/uaccess.h>
 
 /* #define DEBUG_MNA */
 

@@ -1,4 +1,4 @@
-/* $Id: sys_sparc.c,v 1.23 1996-10-27 08:36:12 davem Exp $
+/* $Id: sys_sparc.c,v 1.24 1996-10-30 05:46:51 davem Exp $
  * linux/arch/sparc/kernel/sys_sparc.c
  *
  * This file contains various random system calls that
@@ -17,7 +17,7 @@
 #include <linux/stat.h>
 #include <linux/mman.h>
 
-#include <asm/segment.h>
+#include <asm/uaccess.h>
 
 /* XXX Make this per-binary type, this way we can detect the type of
  * XXX a binary.  Every Sparc executable calls this very early on.

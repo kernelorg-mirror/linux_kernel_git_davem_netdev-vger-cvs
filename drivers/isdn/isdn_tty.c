@@ -1,4 +1,4 @@
-/* $Id: isdn_tty.c,v 1.10 1996/07/18 07:27:51 ecd Exp $
+/* $Id: isdn_tty.c,v 1.11 1996/10/27 08:40:52 davem Exp $
  *
  * Linux ISDN subsystem, tty functions and AT-command emulator (linklevel).
  *
@@ -20,6 +20,9 @@
  * Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA. 
  *
  * $Log: isdn_tty.c,v $
+ * Revision 1.11  1996/10/27 08:40:52  davem
+ * Merge main trunk to 2.1.5
+ *
  * Revision 1.10  1996/07/18 07:27:51  ecd
  * merge to 2.0.7
  *
@@ -154,7 +157,7 @@ static char *isdn_ttyname_cui  = "cui";
 static int bit2si[8] = {1,5,7,7,7,7,7,7};
 static int si2bit[8] = {4,1,4,4,4,4,4,4};
                                 
-char *isdn_tty_revision        = "$Revision: 1.10 $";
+char *isdn_tty_revision        = "$Revision: 1.11 $";
 
 #define DLE 0x10
 #define ETX 0x03
@@ -1028,8 +1031,7 @@ static int isdn_tty_get_lsr_info(modem_info * info, uint * value)
 	status = info->lsr;
 	restore_flags(flags);
 	result = ((status & UART_LSR_TEMT) ? TIOCSER_TEMT : 0);
-	put_user(result, (ulong *) value);
-	return 0;
+	return put_user(result, (ulong *) value);
 }
 
 
@@ -1050,14 +1052,18 @@ static int isdn_tty_get_modem_info(modem_info * info, uint * value)
 	    | ((status & UART_MSR_RI) ? TIOCM_RNG : 0)
 	    | ((status & UART_MSR_DSR) ? TIOCM_DSR : 0)
 	    | ((status & UART_MSR_CTS) ? TIOCM_CTS : 0);
-	put_user(result, (ulong *) value);
-	return 0;
+	return put_user(result, (ulong *) value);
 }
 
 static int isdn_tty_set_modem_info(modem_info * info, uint cmd, uint * value)
 {
-	uint arg = get_user((uint *) value);
-        int pre_dtr;
+	uint arg;
+    int pre_dtr;
+	int error;
+
+	error = get_user(arg, ((uint *) value));
+	if (error)
+	        return error;
 
 	switch (cmd) {
                 case TIOCMBIS:
@@ -1155,19 +1161,17 @@ static int isdn_tty_ioctl(struct tty_struct *tty, struct file *file,
 #ifdef ISDN_DEBUG_MODEM_IOCTL
                         printk(KERN_DEBUG "ttyI%d ioctl TIOCGSOFTCAR\n", info->line);
 #endif
-                        error = verify_area(VERIFY_WRITE, (void *) arg, sizeof(long));
-                        if (error)
-                                return error;
-                        put_user(C_CLOCAL(tty) ? 1 : 0, (ulong *) arg);
+                        error = put_user(C_CLOCAL(tty) ? 1 : 0, (ulong *) arg);
+						if (error)
+							    return error;
                         return 0;
                 case TIOCSSOFTCAR:
 #ifdef ISDN_DEBUG_MODEM_IOCTL
                         printk(KERN_DEBUG "ttyI%d ioctl TIOCSSOFTCAR\n", info->line);
 #endif
-                        error = verify_area(VERIFY_READ, (void *) arg, sizeof(long));
-                        if (error)
-                                return error;
-                        arg = get_user((ulong *) arg);
+                        error = get_user(arg ,((ulong *) arg));
+						if (error)
+							    return error;
                         tty->termios->c_cflag =
                                 ((tty->termios->c_cflag & ~CLOCAL) |
                                  (arg ? CLOCAL : 0));
@@ -1176,26 +1180,16 @@ static int isdn_tty_ioctl(struct tty_struct *tty, struct file *file,
 #ifdef ISDN_DEBUG_MODEM_IOCTL
                         printk(KERN_DEBUG "ttyI%d ioctl TIOCMGET\n", info->line);
 #endif
-                        error = verify_area(VERIFY_WRITE, (void *) arg, sizeof(uint));
-                        if (error)
-                                return error;
                         return isdn_tty_get_modem_info(info, (uint *) arg);
                 case TIOCMBIS:
                 case TIOCMBIC:
                 case TIOCMSET:
-                        error = verify_area(VERIFY_READ, (void *) arg, sizeof(uint));
-                        if (error)
-                                return error;
                         return isdn_tty_set_modem_info(info, cmd, (uint *) arg);
                 case TIOCSERGETLSR:	/* Get line status register */
 #ifdef ISDN_DEBUG_MODEM_IOCTL
                         printk(KERN_DEBUG "ttyI%d ioctl TIOCSERGETLSR\n", info->line);
 #endif
-                        error = verify_area(VERIFY_WRITE, (void *) arg, sizeof(uint));
-                        if (error)
-                                return error;
-                        else
-                                return isdn_tty_get_lsr_info(info, (uint *) arg);
+                        return isdn_tty_get_lsr_info(info, (uint *) arg);
                         
                 default:
 #ifdef ISDN_DEBUG_MODEM_IOCTL
@@ -2685,7 +2679,7 @@ static int isdn_tty_edit_at(const char *p, int count, modem_info * info, int use
 
 	for (cnt = count; cnt > 0; p++, cnt--) {
 		if (user)
-			c = get_user(p);
+		    get_user(c, p);
 		else
 			c = *p;
 		total++;

@@ -1,6 +1,9 @@
-/* $Id: llglue.c,v 1.5 1996/06/01 23:24:16 ecd Exp $
+/* $Id: llglue.c,v 1.6 1996/06/09 14:13:16 ecd Exp $
  *
  * $Log: llglue.c,v $
+ * Revision 1.6  1996/06/09 14:13:16  ecd
+ * merge to 2.0
+ *
  * Revision 1.5  1996/06/01 23:24:16  ecd
  * merge to pre2.0.10
  *
@@ -55,9 +58,10 @@ teles_readstatus(byte * buf, int len, int user, int id, int channel)
 	byte           *p;
 
 	for (p = buf, count = 0; count < len; p++, count++) {
-		if (user)
-			put_fs_byte(*teles_status_read++, p);
-		else
+		if (user) {
+			put_user(*teles_status_read, p);
+			teles_status_read++; 
+		} else
 			*p++ = *teles_status_read++;
 		if (teles_status_read > teles_status_end)
 			teles_status_read = teles_status_buf;

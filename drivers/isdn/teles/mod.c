@@ -1,6 +1,9 @@
-/* $Id: mod.c,v 1.1 1996/04/13 10:27:02 fritz Exp $
+/* $Id: mod.c,v 1.2 1996/04/21 16:43:35 davem Exp $
  *
  * $Log: mod.c,v $
+ * Revision 1.2  1996/04/21 16:43:35  davem
+ * No sleep for me, its 1.3.93
+ *
  * Revision 1.1  1996/04/13 10:27:02  fritz
  * Initial revision
  *
@@ -14,7 +17,7 @@ extern char   *teles_id;
 int             nrcards;
 
 typedef struct {
-	byte           *membase;
+	unsigned int	membase;
 	int             interrupt;
 	unsigned int    iobase;
 	unsigned int    protocol;
@@ -73,7 +76,7 @@ void teles_setup(char *str, int *ints)
                         j++; argc--;
                 }
                 if (argc) {
-                        io[i].membase   = (byte *)ints[j];
+                        io[i].membase   = ints[j];
                         j++; argc--;
                 }
                 if (argc) {

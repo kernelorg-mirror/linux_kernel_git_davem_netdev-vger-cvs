@@ -1,4 +1,4 @@
-/*  $Id: signal.c,v 1.55 1996-10-27 08:36:05 davem Exp $
+/*  $Id: signal.c,v 1.56 1996-10-30 05:46:46 davem Exp $
  *  linux/arch/sparc/kernel/signal.c
  *
  *  Copyright (C) 1991, 1992  Linus Torvalds
@@ -15,7 +15,7 @@
 #include <linux/unistd.h>
 #include <linux/mm.h>
 
-#include <asm/segment.h>
+#include <asm/uaccess.h>
 #include <asm/bitops.h>
 #include <asm/ptrace.h>
 #include <asm/svr4.h>

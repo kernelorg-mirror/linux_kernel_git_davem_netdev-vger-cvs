@@ -1,4 +1,4 @@
-/* $Id: cgfourteen.c,v 1.11 1996-10-12 12:37:47 davem Exp $
+/* $Id: cgfourteen.c,v 1.12 1996-10-30 05:51:42 davem Exp $
  * cgfourteen.c: Sun SparcStation console support.
  *
  * Copyright (C) 1995 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -20,6 +20,7 @@
 #include <asm/io.h>
 #include <asm/fbio.h>
 #include <asm/pgtable.h>
+#include <asm/uaccess.h>
 
 #include "../../char/vt_kern.h"
 #include "../../char/selection.h"

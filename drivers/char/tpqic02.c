@@ -1,4 +1,4 @@
-/* $Id: tpqic02.c,v 1.4 1996/03/07 06:29:29 davem Exp $
+/* $Id: tpqic02.c,v 1.5 1996/10/27 08:39:59 davem Exp $
  *
  * Driver for tape drive support for Linux-i386 1.1.58
  *
@@ -34,6 +34,9 @@
  * You are not allowed to change this line nor the text above.
  *
  * $Log: tpqic02.c,v $
+ * Revision 1.5  1996/10/27 08:39:59  davem
+ * Merge main trunk to 2.1.5
+ *
  * Revision 1.4  1996/03/07 06:29:29  davem
  * Merge to 1.3.71
  *
@@ -219,7 +222,7 @@
 #include <asm/dma.h>
 #include <asm/system.h>
 #include <asm/io.h>
-#include <asm/segment.h>
+#include <asm/uaccess.h>
 
 /* We really shouldn't be using this define.. */
 #define IOCCMD_MASK 0x0000ffff
@@ -262,8 +265,8 @@ static volatile struct mtget ioctl_status;	/* current generic status */
 
 static volatile struct tpstatus tperror;	/* last drive status */
 
-static char rcs_revision[] = "$Revision: 1.4 $";
-static char rcs_date[] = "$Date: 1996/03/07 06:29:29 $";
+static char rcs_revision[] = "$Revision: 1.5 $";
+static char rcs_date[] = "$Date: 1996/10/27 08:39:59 $";
 
 /* Flag bits for status and outstanding requests.
  * (Could all be put in one bit-field-struct.)

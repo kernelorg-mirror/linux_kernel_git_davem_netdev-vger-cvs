@@ -1,5 +1,5 @@
 static char rcsid[] =
-"$Revision: 1.36.3.9 $$Date: 1996/10/07 19:47:13 $";
+"$Revision: 1.13 $$Date: 1996/10/27 08:38:49 $";
 /*
  *  linux/drivers/char/cyclades.c
  *
@@ -24,6 +24,9 @@ static char rcsid[] =
  *   int cy_open(struct tty_struct *tty, struct file *filp);
  *
  * $Log: cyclades.c,v $
+ * Revision 1.13  1996/10/27 08:38:49  davem
+ * Merge main trunk to 2.1.5
+ *
  * Revision 1.36.3.9  1996/10/07 19:47:13  bentson
  * add MOD_DEC_USE_COUNT in one return from cy_close (as
  * noted by Jon Lewis <jlewis@INORGANIC5.FDT.NET>)
@@ -280,7 +283,7 @@ static char rcsid[] =
 
 #include <asm/system.h>
 #include <asm/io.h>
-#include <asm/segment.h>
+#include <asm/uaccess.h>
 #include <asm/bitops.h>
 
 #include <linux/config.h>

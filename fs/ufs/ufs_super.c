@@ -6,7 +6,7 @@
  * Laboratory for Computer Science Research Computing Facility
  * Rutgers, The State University of New Jersey
  *
- * $Id: ufs_super.c,v 1.18 1996-10-27 08:51:26 davem Exp $
+ * $Id: ufs_super.c,v 1.19 1996-10-30 06:00:33 davem Exp $
  *
  */
 
@@ -25,7 +25,7 @@
 #include <linux/ufs_fs.h>
 #include <linux/locks.h>
 
-#include <asm/segment.h>
+#include <asm/uaccess.h>
 
 int ufs_need_swab = 0;
 

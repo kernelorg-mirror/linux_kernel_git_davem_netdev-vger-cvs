@@ -13,7 +13,7 @@
  * diskquota system. This implementation is not based on any BSD
  * kernel sourcecode.
  * 
- * Version: $Id: dquot.c,v 1.5 1996/05/14 04:26:55 davem Exp $
+ * Version: $Id: dquot.c,v 1.6 1996/10/27 08:48:07 davem Exp $
  * 
  * Author:  Marco van Wieringen <mvw@mcs.ow.nl> <mvw@tnix.net>
  * 
@@ -35,7 +35,7 @@
 #include <linux/malloc.h>
 #include <linux/mount.h>
 
-#include <asm/segment.h>
+#include <asm/uaccess.h>
 
 #define __DQUOT_VERSION__	"dquot_5.6.0"
 

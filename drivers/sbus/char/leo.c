@@ -1,4 +1,4 @@
-/* $Id: leo.c,v 1.6 1996-10-27 22:35:12 ecd Exp $
+/* $Id: leo.c,v 1.7 1996-10-30 05:51:45 davem Exp $
  * leo.c: SUNW,leo 24/8bit frame buffer driver
  *
  * Copyright (C) 1996 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -13,6 +13,7 @@
 #include <asm/fbio.h>
 #include <asm/pgtable.h>
 #include <asm/delay.h>
+#include <asm/uaccess.h>
 
 #include "../../char/vt_kern.h"
 #include "../../char/selection.h"

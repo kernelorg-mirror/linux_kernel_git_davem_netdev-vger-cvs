@@ -1,6 +1,9 @@
-/* $Id: teles.h,v 1.2 1996/04/30 21:52:04 isdn4dev Exp $
+/* $Id: teles.h,v 1.3 1996/05/20 05:57:30 davem Exp $
  *
  * $Log: teles.h,v $
+ * Revision 1.3  1996/05/20 05:57:30  davem
+ * Merge to pre206
+ *
  * Revision 1.2  1996/04/30 21:52:04  isdn4dev
  * SPV for 1TR6 - Karsten
  *
@@ -14,8 +17,6 @@
 #include <linux/errno.h>
 #include <linux/fs.h>
 #include <linux/major.h>
-#include <asm/segment.h>
-#include <asm/io.h>
 #include <linux/delay.h>
 #include <linux/kernel.h>
 #include <linux/signal.h>
@@ -27,6 +28,9 @@
 #include <linux/wait.h>
 #include <linux/isdnif.h>
 #include <linux/tty.h>
+
+#include <asm/uaccess.h>
+#include <asm/io.h>
 
 #define PH_ACTIVATE   1
 #define PH_DATA       2
@@ -306,7 +310,7 @@ struct PStack {
 };
 
 struct HscxState {
-	byte           *membase;
+	unsigned int	membase;
 	int             iobase;
 	int             inuse, init, active;
 	struct BufPool  sbufpool, rbufpool, smallpool;
@@ -329,7 +333,7 @@ struct IsdnCardState {
 #ifdef DEBUG_MAGIC
 	int             magic;
 #endif
-	byte           *membase;
+	unsigned int	membase;
 	int             iobase;
 	struct BufPool  sbufpool, rbufpool, smallpool;
 	struct PStack  *stlist;
@@ -351,7 +355,7 @@ struct IsdnCardState {
 };
 
 struct IsdnCard {
-	byte           *membase;
+	unsigned int	membase;
 	int             interrupt;
 	unsigned int    iobase;
 	int             protocol;	/* EDSS1 or 1TR6 */

@@ -38,6 +38,7 @@
 #include <linux/miscdevice.h>
 #include <asm/oplib.h>
 #include <asm/system.h>
+#include <asm/uaccess.h>
 
 #include <linux/openpromio.h>
 

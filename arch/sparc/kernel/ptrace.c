@@ -18,6 +18,7 @@
 
 #include <asm/pgtable.h>
 #include <asm/system.h>
+#include <asm/uaccess.h>
 
 #define MAGIC_CONSTANT 0x80000000
 

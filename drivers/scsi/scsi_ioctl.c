@@ -6,13 +6,14 @@
 #define __NO_VERSION__
 #include <linux/module.h>
 
+#include <linux/kernel.h>
+#include <linux/sched.h>
+
 #include <asm/io.h>
-#include <asm/segment.h>
+#include <asm/uaccess.h>
 #include <asm/system.h>
 
 #include <linux/errno.h>
-#include <linux/kernel.h>
-#include <linux/sched.h>
 #include <linux/mm.h>
 #include <linux/string.h>
 

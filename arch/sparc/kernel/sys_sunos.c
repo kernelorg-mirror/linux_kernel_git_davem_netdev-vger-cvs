@@ -1,4 +1,4 @@
-/* $Id: sys_sunos.c,v 1.58 1996-10-27 08:36:14 davem Exp $
+/* $Id: sys_sunos.c,v 1.59 1996-10-30 05:46:53 davem Exp $
  * sys_sunos.c: SunOS specific syscall compatibility support.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -48,7 +48,7 @@
 #include <linux/pagemap.h>
 #include <linux/errno.h>
 
-#include <asm/segment.h>
+#include <asm/uaccess.h>
 #ifndef KERNEL_DS
 #include <linux/segment.h>
 #endif

@@ -49,7 +49,7 @@
  *     install a new bsd_comp.c file. Don't change the format of that
  *     line otherwise, so the installation script can recognize it.
  *
- * $Id: bsd_comp.c,v 1.7 1996/07/27 15:22:25 ecd Exp $
+ * $Id: bsd_comp.c,v 1.8 1996/10/27 08:41:16 davem Exp $
  */
 
 #ifndef MODULE
@@ -76,7 +76,7 @@
 
 #include <asm/system.h>
 #include <asm/bitops.h>
-#include <asm/segment.h>
+#include <asm/uaccess.h>
 #include <asm/byteorder.h>
 
 #include <linux/if.h>
