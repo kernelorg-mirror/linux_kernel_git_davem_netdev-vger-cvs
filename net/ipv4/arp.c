@@ -1,6 +1,6 @@
 /* linux/net/inet/arp.c
  *
- * Version:	$Id: arp.c,v 1.90 2000-10-04 09:20:56 anton Exp $
+ * Version:	$Id: arp.c,v 1.91 2000-12-11 22:50:51 davem Exp $
  *
  * Copyright (C) 1994 by Florian  La Roche
  *
@@ -67,17 +67,6 @@
  *					now it is in net/core/neighbour.c.
  */
 
-/* RFC1122 Status:
-   2.3.2.1 (ARP Cache Validation):
-     MUST provide mechanism to flush stale cache entries (OK)
-     SHOULD be able to configure cache timeout (OK)
-     MUST throttle ARP retransmits (OK)
-   2.3.2.2 (ARP Packet Queue):
-     SHOULD save at least one packet from each "conversation" with an
-       unresolved IP address.  (OK)
-   950727 -- MS
-*/
-      
 #include <linux/types.h>
 #include <linux/string.h>
 #include <linux/kernel.h>
