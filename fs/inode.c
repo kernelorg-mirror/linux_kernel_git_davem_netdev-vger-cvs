@@ -62,6 +62,10 @@ struct {
 
 int max_inodes = NR_INODE;
 
+#if	defined(L2_CACHE_COLOURING)
+static unsigned int	inode_colour_counter;
+#endif	/* L2_CACHE_COLOURING */
+
 /*
  * Put the inode on the super block's dirty list.
  *
@@ -442,6 +446,10 @@ void clean_inode(struct inode *inode)
 	inode->i_nlink = 1;
 	inode->i_writecount = 0;
 	inode->i_size = 0;
+#if	defined(L2_CACHE_COLOURING)
+	inode->i_colour_counter = inode_colour_counter;
+	inode_colour_counter += (32 - (L1_CACHE_PAGES - 1));	/* Let it wrap..... */
+#endif	/* L2_CACHE_COLOURING */
 	memset(&inode->i_dquot, 0, sizeof(inode->i_dquot));
 	sema_init(&inode->i_sem, 1);
 }

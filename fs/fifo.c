@@ -100,7 +100,7 @@ static int fifo_open(struct inode * inode,struct file * filp)
 	}
 	if (retval || PIPE_BASE(*inode))
 		return retval;
-	page = __get_free_page(GFP_KERNEL);
+	page = get_coloured_page(&anonpage_colour_counter);
 	if (PIPE_BASE(*inode)) {
 		free_page(page);
 		return 0;

@@ -67,7 +67,7 @@ void invalidate_inode_pages(struct inode * inode)
 		page->next = NULL;
 		page->prev = NULL;
 		remove_page_from_hash_queue(page);
-		page->inode = NULL;
+		PageClearNamed(page);
 		__free_page(page);
 		continue;
 	}
@@ -99,7 +99,7 @@ repeat:
 			page->next = NULL;
 			page->prev = NULL;
 			remove_page_from_hash_queue(page);
-			page->inode = NULL;
+			PageClearNamed(page);
 			__free_page(page);
 			continue;
 		}
@@ -119,7 +119,6 @@ int shrink_mmap(int priority, int dma)
 	static unsigned long clock = 0;
 	struct page * page;
 	unsigned long limit = num_physpages;
-	struct buffer_head *tmp, *bh;
 	int count_max, count_min;
 
 	count_max = (limit<<1) >> (priority>>1);
@@ -127,73 +126,51 @@ int shrink_mmap(int priority, int dma)
 
 	page = mem_map + clock;
 	do {
-		if(PageReserved(page))
-			goto next;
-
 		count_max--;
-		if (page->inode || page->buffers)
-			count_min--;
+		if (!PageNamed(page) && !PageBuffer(page))
+			goto next;
+		count_min--;
 
 		if (PageLocked(page))
 			goto next;
 		if (dma && !PageDMA(page))
 			goto next;
-		/* First of all, regenerate the page's referenced bit
-                   from any buffers in the page */
-		bh = page->buffers;
-		if (bh) {
-#if 1
-			int bh_number = 0;
-#endif
-			tmp = bh;
+
+		if (PageBuffer(page)) {
+			struct buffer_head *tmp, *bh;
+			unsigned int	touched = 0;
+
+			bh = tmp = page->pg_buffers;
 			do {
-#if 1
-				if(((unsigned long)tmp) < PAGE_OFFSET) {
-		printk("shrink_mmap: WOOHOO bogus bh[%p] for page[%p:%d]\n",
-		       tmp, page, (int)page->map_nr);
-		goto next;
-				}
-				bh_number++;
-#endif
 				if (buffer_touched(tmp)) {
 					clear_bit(BH_Touched, &tmp->b_state);
-					set_bit(PG_referenced, &page->flags);
+					touched = 1;
 				}
 				tmp = tmp->b_this_page;
 			} while (tmp != bh);
-		}
 
-		/* We can't throw away shared pages, but we do mark
-		   them as referenced.  This relies on the fact that
-		   no page is currently in both the page cache and the
-		   buffer cache; we'd have to modify the following
-		   test to allow for that case. */
+			if (touched) {
+				set_bit(PG_referenced, &page->flags);
+			} else {
+				if (!test_and_clear_bit(PG_referenced, &page->flags) &&
+				    try_to_free_buffer(bh, &bh, 6))
+					return 1;
+			}
+		} else {
+			int pgcnt = atomic_read(&page->count);
 
-		switch (atomic_read(&page->count)) {
-			case 1:
+			if (pgcnt == 1) {
 				/* If it has been referenced recently, don't free it */
-				if (test_and_clear_bit(PG_referenced, &page->flags))
-					break;
-
-				/* is it a page cache page? */
-				if (page->inode) {
+				if (!test_and_clear_bit(PG_referenced, &page->flags)) {
 					remove_page_from_hash_queue(page);
 					remove_page_from_inode_queue(page);
 					__free_page(page);
 					return 1;
 				}
-
-				/* is it a buffer cache page? */
-				if (bh && try_to_free_buffer(bh, &bh, 6))
-					return 1;
-				break;
-
-			default:
+			} else if (pgcnt != 0) {
 				/* more than one users: we can't throw it away */
 				set_bit(PG_referenced, &page->flags);
-				/* fall through */
-			case 0:
-				/* nothing */
+			}
 		}
 next:
 		page++;
@@ -218,9 +195,9 @@ unsigned long page_unuse(unsigned long page)
 	int count = atomic_read(&p->count);
 
 	if (count != 2)
-		return count;
-	if (!p->inode)
-		return count;
+		return 0;
+	if (!PageNamed(p))
+		return 0;
 	remove_page_from_hash_queue(p);
 	remove_page_from_inode_queue(p);
 	free_page(page);
@@ -281,7 +258,7 @@ static unsigned long try_to_read_ahead(struct inode * inode, unsigned long offse
 	offset &= PAGE_MASK;
 	switch (page_cache) {
 	case 0:
-		page_cache = __get_free_page(GFP_KERNEL);
+		page_cache = get_coloured_page(&inode->i_colour_counter);
 		if (!page_cache)
 			break;
 	default:
@@ -691,7 +668,7 @@ no_cached_page:
 		 * page..
 		 */
 		if (!page_cache) {
-			page_cache = __get_free_page(GFP_KERNEL);
+			page_cache = get_coloured_page(&inode->i_colour_counter);
 			/*
 			 * That could have slept, so go around to the
 			 * very beginning..
@@ -793,13 +770,15 @@ static unsigned long filemap_nopage(struct vm_area_struct * area, unsigned long 
 		goto no_cached_page;
 
 found_page:
-	/*
-	 * Ok, found a page in the page cache, now we need to check
-	 * that it's up-to-date.  First check whether we'll need an
-	 * extra page -- better to overlap the allocation with the I/O.
+	/* Not sure about this........XXX
+	 * Don't use the extra allocated page as the anonymous page (as it has
+	 * a colour associated with its inode), but drop it and allocated a
+	 * new one.
 	 */
-	if (no_share && !new_page) {
-		new_page = __get_free_page(GFP_KERNEL);
+	if (new_page)
+		free_page(new_page);
+	if (no_share) {
+		new_page = get_coloured_page(&anonpage_colour_counter);
 		if (!new_page)
 			goto failure;
 	}
@@ -816,13 +795,6 @@ success:
 	 */
 	old_page = page_address(page);
 	if (!no_share) {
-		/*
-		 * Ok, we can share the cached page directly.. Get rid
-		 * of any potential extra pages.
-		 */
-		if (new_page)
-			free_page(new_page);
-
 		flush_page_to_ram(old_page);
 		return old_page;
 	}
@@ -836,7 +808,7 @@ success:
 	return new_page;
 
 no_cached_page:
-	new_page = __get_free_page(GFP_KERNEL);
+	new_page = get_coloured_page(&inode->i_colour_counter);
 	if (!new_page)
 		goto no_page;
 
@@ -937,12 +909,14 @@ static int filemap_write_page(struct vm_area_struct * vma,
 	struct file file;
 	struct dentry * dentry;
 	struct inode * inode;
-	struct buffer_head * bh;
+	struct page *pg = mem_map + MAP_NR(page);
 
-	bh = mem_map[MAP_NR(page)].buffers;
-	if (bh) {
+	if(PageBuffer(pg)) {
+		struct buffer_head *bh, *tmp;
+
+		bh = tmp = pg->pg_buffers;
+
 		/* whee.. just mark the buffer heads dirty */
-		struct buffer_head * tmp = bh;
 		do {
 			/*
 			 * WSH: There's a race here: mark_buffer_dirty()
@@ -950,7 +924,7 @@ static int filemap_write_page(struct vm_area_struct * vma,
 			 */
 			mark_buffer_dirty(tmp, 0);
 			tmp = tmp->b_this_page;
-		} while (tmp != bh);
+		} while(tmp != bh);
 		return 0;
 	}
 
@@ -1348,7 +1322,7 @@ generic_file_write(struct inode *inode, struct file *file, const char *buf, unsi
 		hash = page_hash(inode, ppos);
 		if (!(page = __find_page(inode, ppos, *hash))) {
 			if (!page_cache) {
-				page_cache = __get_free_page(GFP_KERNEL);
+				page_cache = get_coloured_page(&inode->i_colour_counter);
 				if (!page_cache) {
 					status = -ENOMEM;
 					break;

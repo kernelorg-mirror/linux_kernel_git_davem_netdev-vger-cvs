@@ -1117,6 +1117,9 @@ static long get_root_array(char * page, int type, char **start,
 		case PROC_SLABINFO:
 			return get_slabinfo(page);
 
+		case PROC_COLOURINFO:
+			return get_colourinfo(page);
+
 		case PROC_DEVICES:
 			return get_device_list(page);
 

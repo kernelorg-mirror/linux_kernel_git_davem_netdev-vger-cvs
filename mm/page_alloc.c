@@ -7,6 +7,7 @@
 
 #include <linux/config.h>
 #include <linux/mm.h>
+#include <linux/pagemap.h>
 #include <linux/sched.h>
 #include <linux/head.h>
 #include <linux/kernel.h>
@@ -37,6 +38,10 @@ int nr_free_pages = 0;
  * of different sizes
  */
 
+#if	defined(L2_CACHE_COLOURING)
+unsigned int anonpage_colour_counter = 0;
+#endif
+
 #if CONFIG_AP1000
 /* the AP+ needs to allocate 8MB contiguous, aligned chunks of ram
    for the ring buffers */
@@ -46,38 +51,102 @@ int nr_free_pages = 0;
 #endif
 
 /* The start of this MUST match the start of "struct page" */
-struct free_area_struct {
-	struct page *next;
-	struct page *prev;
-	unsigned int * map;
-};
+typedef struct free_area_s {
+	struct page *fa_first;
+	unsigned int *fa_map;
+#if	defined(L2_CACHE_COLOURING)
+	struct page *fa_colour[L2_COLOUR_NUM];
+#endif	/* L2_CACHE_COLOURING */
+} free_area_t;
 
-#define memory_head(x) ((struct page *)(x))
+static struct dummy_page_s {
+	struct page	*dummy_next;
+	struct page	*dummy_prev;
+#if	defined(L2_CACHE_COLOURING)
+	unsigned long	 dummy;
+	struct page	**dummy_pprev_hash;
+	struct page	*dummy_next_hash;
+#endif	/* L2_CACHE_COLOURING */
+} dummy_page;
+#define	memory_dummy	((struct page *)(&dummy_page))
 
-static struct free_area_struct free_area[NR_MEM_LISTS];
+static free_area_t free_area[NR_MEM_LISTS];
 
-static inline void init_mem_queue(struct free_area_struct * head)
+static inline void
+init_dummy_page(void)
 {
-	head->next = memory_head(head);
-	head->prev = memory_head(head);
+	dummy_page.dummy_next = memory_dummy;
+	dummy_page.dummy_prev = memory_dummy;
+#if	defined(L2_CACHE_COLOURING)
+	dummy_page.dummy_next_hash = memory_dummy;
+	dummy_page.dummy_pprev_hash = &dummy_page.dummy_next_hash;
+#endif	/* L2_CACHE_COLOURING */
 }
 
-static inline void add_mem_queue(struct free_area_struct * head, struct page * entry)
+static inline void
+init_mem_queue(free_area_t *head)
 {
-	struct page * next = head->next;
+	head->fa_first = memory_dummy;
+#if	defined(L2_CACHE_COLOURING)
+	{
+		unsigned int	i = L2_COLOUR_NUM;
+		do {
+			i--;
+			head->fa_colour[i] = memory_dummy;
+		} while (i);
+	}
+#endif	/* L2_CACHE_COLOURING */
+}
 
-	entry->prev = memory_head(head);
+static inline void
+add_mem_queue(free_area_t *head, unsigned int order, struct page *entry)
+{
+	struct page *next = head->fa_first;
+
+	/* First, add to free list for order. */
+	entry->prev = memory_dummy;
 	entry->next = next;
 	next->prev = entry;
-	head->next = entry;
+	head->fa_first = entry;
+
+#if	defined(L2_CACHE_COLOURING)
+	/* Now link into colour lists for the order. */
+	order = (1<<order);
+	do {
+		struct page **p;
+		p = &head->fa_colour[entry->map_nr & (L2_COLOUR_NUM-1)];
+
+		entry->next_hash = *p;
+		(*p)->pprev_hash = &entry->next_hash;
+		*p = entry;
+		entry->pprev_hash = p;
+		entry++;
+	} while (--order);
+#endif	/* L2_CACHE_COLOURING */
 }
 
-static inline void remove_mem_queue(struct page * entry)
+static inline void
+remove_mem_queue(free_area_t *head, unsigned int order, struct page *entry)
 {
-	struct page * next = entry->next;
-	struct page * prev = entry->prev;
+	struct page *next = entry->next;
+	struct page *prev = entry->prev;
+
 	next->prev = prev;
 	prev->next = next;
+	if (head->fa_first == entry)	/* Wobble, wobble...ahhhh! -  XXXX */
+		head->fa_first = next;
+
+#if	defined(L2_CACHE_COLOURING)
+	order = (1<<order);
+	do {
+		struct page **pprev = entry->pprev_hash;
+
+		next = entry->next_hash;
+		next->pprev_hash = pprev;
+		*pprev = next;
+		entry++;
+	} while (--order);
+#endif	/* L2_CACHE_COLOURING */
 }
 
 /*
@@ -101,12 +170,13 @@ static inline void remove_mem_queue(struct page * entry)
 static spinlock_t page_alloc_lock;
 #endif
 
-static inline void free_pages_ok(unsigned long map_nr, unsigned long order)
+static inline void
+free_pages_ok(unsigned long map_nr, unsigned long order)
 {
-	struct free_area_struct *area = free_area + order;
-	unsigned long index = map_nr >> (1 + order);
-	unsigned long mask = (~0UL) << order;
-	unsigned long flags;
+	free_area_t	*area = free_area + order;
+	unsigned long	 index = map_nr >> (1 + order);
+	unsigned long	 mask = (~0UL) << order;
+	unsigned long	 flags;
 
 	spin_lock_irqsave(&page_alloc_lock, flags);
 
@@ -115,22 +185,23 @@ static inline void free_pages_ok(unsigned long map_nr, unsigned long order)
 	map_nr &= mask;
 	nr_free_pages -= mask;
 	while (mask + (1 << (NR_MEM_LISTS-1))) {
-		if (!test_and_change_bit(index, area->map))
+		if (!test_and_change_bit(index, area->fa_map))
 			break;
-		remove_mem_queue(list(map_nr ^ -mask));
+		remove_mem_queue(area, area-free_area, list(map_nr ^ -mask));
 		mask <<= 1;
 		area++;
 		index >>= 1;
 		map_nr &= mask;
 	}
-	add_mem_queue(area, list(map_nr));
+	add_mem_queue(area, area-free_area, list(map_nr));
 
 #undef list
 
 	spin_unlock_irqrestore(&page_alloc_lock, flags);
 }
 
-void __free_page(struct page *page)
+void
+__free_page(struct page *page)
 {
 	if (!PageReserved(page) && atomic_dec_and_test(&page->count)) {
 		delete_from_swap_cache(page);
@@ -138,12 +209,14 @@ void __free_page(struct page *page)
 	}
 }
 
-void free_pages(unsigned long addr, unsigned long order)
+void
+free_pages(unsigned long addr, unsigned long order)
 {
-	unsigned long map_nr = MAP_NR(addr);
+	unsigned long	map_nr = MAP_NR(addr);
 
 	if (map_nr < max_mapnr) {
-		mem_map_t * map = mem_map + map_nr;
+		mem_map_t	*map = mem_map + map_nr;
+
 		if (PageReserved(map))
 			return;
 		if (atomic_dec_and_test(&map->count)) {
@@ -154,47 +227,156 @@ void free_pages(unsigned long addr, unsigned long order)
 	}
 }
 
-/*
- * Some ugly macros to speed up __get_free_pages()..
- */
-#define MARK_USED(index, order, area) \
-	change_bit((index) >> (1+(order)), (area)->map)
-#define CAN_DMA(x) (PageDMA(x))
-#define ADDRESS(x) (PAGE_OFFSET + ((x) << PAGE_SHIFT))
-#define RMQUEUE(order, dma) \
-do { struct free_area_struct * area = free_area+order; \
-     unsigned long new_order = order; \
-	do { struct page *prev = memory_head(area), *ret; \
-		while (memory_head(area) != (ret = prev->next)) { \
-			if (!dma || CAN_DMA(ret)) { \
-				unsigned long map_nr = ret->map_nr; \
-				(prev->next = ret->next)->prev = prev; \
-				MARK_USED(map_nr, new_order, area); \
-				nr_free_pages -= 1 << order; \
-				EXPAND(ret, map_nr, order, new_order, area); \
-				spin_unlock_irqrestore(&page_alloc_lock, flags); \
-				return ADDRESS(map_nr); \
-			} \
-			prev = ret; \
-		} \
-		new_order++; area++; \
-	} while (new_order < NR_MEM_LISTS); \
-} while (0)
+static inline struct page *
+rmqueue(unsigned long order, int dma)
+{
+	struct page	*ret;
+	free_area_t	*area = free_area+order;
+	unsigned long	 new_order = order;
 
-#define EXPAND(map,index,low,high,area) \
-do { unsigned long size = 1 << high; \
-	while (high > low) { \
-		area--; high--; size >>= 1; \
-		add_mem_queue(area, map); \
-		MARK_USED(index, high, area); \
-		index += size; \
-		map += size; \
-	} \
-	atomic_set(&map->count, 1); \
-	map->age = PAGE_INITIAL_AGE; \
-} while (0)
+	do {
+		ret = area->fa_first;
+		while (ret != memory_dummy) {
+			if (!dma || PageDMA(ret))
+				goto found;
+			ret = ret->next;
+		}
+		new_order++; area++;
+	} while (new_order < NR_MEM_LISTS);
+	ret = NULL;
+	goto finished;
+found:
+	{
+		unsigned long map_nr = ret->map_nr;
+		unsigned long size = 1 << new_order;
 
-unsigned long __get_free_pages(int priority, unsigned long order, int dma)
+		remove_mem_queue(area, new_order, ret);
+		change_bit(map_nr >> (1+new_order), area->fa_map);
+		nr_free_pages -= (1<<order);
+		while (new_order > order) {
+			area--; new_order--;
+			change_bit(map_nr >> (1+new_order), area->fa_map);
+			add_mem_queue(area, new_order, ret);
+			size >>= 1;
+			map_nr += size;
+			ret += size;
+		}
+		atomic_set(&ret->count, 1);
+		ret->age = PAGE_INITIAL_AGE;
+	}
+finished:
+	return ret;
+}
+
+#if	defined(L2_CACHE_COLOURING)
+static struct page *
+rmqueue_colour(unsigned int required)
+{
+	struct page	*ret, *first;
+	free_area_t	*area = free_area;
+	unsigned int	 new_order = 0;
+
+	ret = NULL;
+	do {
+		if (area->fa_colour[required] != memory_dummy)
+			goto found;
+		new_order++; area++;
+	} while (new_order < NR_MEM_LISTS);
+	goto out;
+found:
+	ret = area->fa_colour[required];
+	first = mem_map + (ret->map_nr & ~((1<<new_order)-1));
+	change_bit(first->map_nr >> (1+new_order), area->fa_map);
+	remove_mem_queue(area, new_order, first);
+	nr_free_pages--;
+
+	if (!new_order) {
+finished:
+		atomic_set(&ret->count, 1);
+		ret->age = PAGE_INITIAL_AGE;
+out:
+		return ret;
+	}
+	/* Need to split the node. */
+	{
+		unsigned long		 diff;
+		struct page		*last_node;
+
+		last_node = first + (1<<new_order);
+
+		/* Shrink the LHS */
+		while (ret!=first) {
+			diff = ret->map_nr - first->map_nr;
+			new_order = 0;
+			do {
+				new_order++;
+			} while ((1<<new_order) <= diff);
+			new_order--;
+
+			change_bit(first->map_nr >> (new_order+1), (free_area+new_order)->fa_map);
+			add_mem_queue(free_area+new_order, new_order, first);
+			first += (1<<new_order);
+		}
+	
+
+		/* Shrink the RHS */
+		diff = (last_node-1)->map_nr - first->map_nr;	/* Note: first==ret */
+		while (diff) {
+			new_order = 0;
+			do {
+				new_order++;
+			} while (diff >= ((1<<new_order)));
+			new_order--;
+			last_node -= (1<<new_order);
+			diff -= (1<<new_order);
+			change_bit(last_node->map_nr >> (new_order+1), (free_area+new_order)->fa_map);
+			add_mem_queue(free_area+new_order, new_order, last_node);
+		}
+	}
+	goto finished;
+}
+
+unsigned long
+get_coloured_page(unsigned int *counter)
+{
+	unsigned long		flags;
+
+	if (in_interrupt())
+		goto interrupt;
+
+repeat:
+	spin_lock_irqsave(&page_alloc_lock, flags);
+
+	if (nr_free_pages > min_free_pages) {
+		struct page	*page;
+
+		/* Be _very_ careful with this magic prime.  It must
+		 * work it's way through the entire set of colors
+		 * perfectly given any L2_COLOR_NUM value, 2039
+		 * has that very property.
+		 */
+		*counter = (*counter+2039) & (L2_COLOUR_NUM-1);
+		page = rmqueue_colour(*counter);
+		spin_unlock_irqrestore(&page_alloc_lock, flags);
+		if (page)
+			return page_address(page);
+		goto repeat;
+	}
+
+	/* Forget the coloring, we're low on memory. */
+	spin_unlock_irqrestore(&page_alloc_lock, flags);
+
+	return __get_free_pages(GFP_KERNEL, 0, 0);
+
+interrupt:
+	printk("gcp called nonatomically from interrupt %p\n",
+		__builtin_return_address(0));
+	return 0;
+}
+#endif	/* L2_CACHE_COLOURING */
+
+unsigned long
+__get_free_pages(int priority, unsigned long order, int dma)
 {
 	unsigned long flags;
 	int reserved_pages;
@@ -217,11 +399,19 @@ unsigned long __get_free_pages(int priority, unsigned long order, int dma)
 repeat:
 	spin_lock_irqsave(&page_alloc_lock, flags);
 	if ((priority==GFP_ATOMIC) || nr_free_pages > reserved_pages) {
-		RMQUEUE(order, dma);
+		struct page	*page;
+
+		page = rmqueue(order, dma);
 		spin_unlock_irqrestore(&page_alloc_lock, flags);
+		if (page)
+			return page_address(page);
+		if(priority != GFP_ATOMIC)
+			goto try_to_free;
 		return 0;
 	}
 	spin_unlock_irqrestore(&page_alloc_lock, flags);
+
+try_to_free:
 	if (priority != GFP_BUFFER && try_to_free_page(priority, dma, 1))
 		goto repeat;
 	return 0;
@@ -232,7 +422,8 @@ repeat:
  * We also calculate the percentage fragmentation. We do this by counting the
  * memory on each free list with the exception of the first item on the list.
  */
-void show_free_areas(void)
+void
+show_free_areas(void)
 {
  	unsigned long order, flags;
  	unsigned long total = 0;
@@ -242,9 +433,10 @@ void show_free_areas(void)
  	for (order=0 ; order < NR_MEM_LISTS; order++) {
 		struct page * tmp;
 		unsigned long nr = 0;
-		for (tmp = free_area[order].next ; tmp != memory_head(free_area+order) ; tmp = tmp->next) {
-			nr ++;
-		}
+		for (tmp = free_area[order].fa_first;
+		     tmp != memory_dummy;
+		     tmp = tmp->next)
+			nr++;
 		total += nr * ((PAGE_SIZE>>10) << order);
 		printk("%lu*%lukB ", nr, (unsigned long)((PAGE_SIZE>>10) << order));
 	}
@@ -253,6 +445,16 @@ void show_free_areas(void)
 #ifdef SWAP_CACHE_INFO
 	show_swap_cache_info();
 #endif	
+}
+
+int
+get_colourinfo(char *buf)
+{
+#if	defined(L2_CACHE_COLOURING)
+	return sprintf(buf, "cache-colour: %d\n", L2_COLOUR_NUM);
+#else
+	return sprintf(buf, "cache-colour: none\n");
+#endif	/* L2_CACHE_COLOURING */
 }
 
 #define LONG_ALIGN(x) (((x)+(sizeof(long))-1)&~((sizeof(long))-1))
@@ -290,6 +492,8 @@ __initfunc(unsigned long free_area_init(unsigned long start_mem, unsigned long e
 		p->map_nr = p - mem_map;
 	} while (p > mem_map);
 
+	init_dummy_page();
+
 	for (i = 0 ; i < NR_MEM_LISTS ; i++) {
 		unsigned long bitmap_size;
 		init_mem_queue(free_area+i);
@@ -298,7 +502,7 @@ __initfunc(unsigned long free_area_init(unsigned long start_mem, unsigned long e
 		bitmap_size = (end_mem - PAGE_OFFSET) >> (PAGE_SHIFT + i);
 		bitmap_size = (bitmap_size + 7) >> 3;
 		bitmap_size = LONG_ALIGN(bitmap_size);
-		free_area[i].map = (unsigned int *) start_mem;
+		free_area[i].fa_map = (unsigned int *) start_mem;
 		memset((void *) start_mem, 0, bitmap_size);
 		start_mem += bitmap_size;
 	}
@@ -312,10 +516,13 @@ __initfunc(unsigned long free_area_init(unsigned long start_mem, unsigned long e
  * Also, don't bother to add to the swap cache if this page-in
  * was due to a write access.
  */
-void swap_in(struct task_struct * tsk, struct vm_area_struct * vma,
+void
+swap_in(struct task_struct * tsk, struct vm_area_struct * vma,
 	pte_t * page_table, unsigned long entry, int write_access)
 {
-	unsigned long page = __get_free_page(GFP_KERNEL);
+	unsigned long page;
+
+	page = get_coloured_page(&anonpage_colour_counter);
 
 	if (pte_val(*page_table) != entry) {
 		free_page(page);

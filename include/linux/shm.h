@@ -4,6 +4,7 @@
 #include <linux/ipc.h>
 
 #include <asm/shmparam.h>
+#include <asm/cache.h>
 
 struct shmid_ds {
 	struct ipc_perm		shm_perm;	/* operation perms */

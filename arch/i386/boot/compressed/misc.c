@@ -9,6 +9,10 @@
  * High loaded stuff by Hans Lermen & Werner Almesberger, Feb. 1996
  */
 
+/* Kludge! asm/cache.h needs the CPU, else it whinges.
+ * Doesn't matter which CPU we define here. */
+#define	CPU	486	/* XXX */
+
 #include <asm/segment.h>
 #include <asm/io.h>
 

@@ -52,7 +52,7 @@ static inline struct page * __find_page(struct inode * inode, unsigned long offs
 inside:
 		if (!page)
 			goto not_found;
-		if (page->inode != inode)
+		if (page->pg_inode != inode)
 			continue;
 		if (page->offset == offset)
 			break;
@@ -98,9 +98,10 @@ static inline void add_page_to_hash_queue(struct page * page, struct inode * ino
 
 static inline void remove_page_from_inode_queue(struct page * page)
 {
-	struct inode * inode = page->inode;
+	struct inode * inode = page->pg_inode;
 
-	page->inode = NULL;
+	PageClearNamed(page);
+	page->pg_inode = NULL;
 	inode->i_nrpages--;
 	if (inode->i_pages == page)
 		inode->i_pages = page->next;
@@ -116,8 +117,9 @@ static inline void add_page_to_inode_queue(struct inode * inode, struct page * p
 {
 	struct page **p = &inode->i_pages;
 
+	PageSetNamed(page);
 	inode->i_nrpages++;
-	page->inode = inode;
+	page->pg_inode = inode;
 	page->prev = NULL;
 	if ((page->next = *p) != NULL)
 		page->next->prev = page;

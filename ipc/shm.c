@@ -45,6 +45,11 @@ static ulong swap_attempts = 0;
 static ulong swap_successes = 0;
 static ulong used_segs = 0;
 
+#if	defined(L2_CACHE_COLOURING)
+static unsigned int	shm_global_colour_counter;
+static unsigned int	shm_colour_counters[SHMMNI];
+#endif	/* L2_CACHE_COLOURING */
+
 __initfunc(void shm_init (void))
 {
 	int id;
@@ -122,6 +127,10 @@ found:
 	shp->shm_atime = shp->shm_dtime = 0;
 	shp->shm_ctime = CURRENT_TIME;
 	shp->shm_npages = numpages;
+#if	defined(L2_CACHE_COLOURING)
+	shm_colour_counters[id] = shm_global_colour_counter;
+	shm_global_colour_counter += 7;
+#endif	/* L2_CACHE_COLOURING */
 
 	if (id > max_shmid)
 		max_shmid = id;
@@ -678,7 +687,11 @@ static pte_t shm_swap_in(struct vm_area_struct * shmd, unsigned long offset, uns
 
 	pte = __pte(shp->shm_pages[idx]);
 	if (!pte_present(pte)) {
-		unsigned long page = get_free_page(GFP_KERNEL);
+#if	defined(L2_CACHE_COLOURING)
+		unsigned int colour = shm_colour_counters[id] + idx;
+#endif	/* L2_CACHE_COLOURING */
+		unsigned long page = get_coloured_page(&colour);
+
 		if (!page) {
 			oom(current);
 			return BAD_PAGE;

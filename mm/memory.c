@@ -612,7 +612,7 @@ static void do_wp_page(struct task_struct * tsk, struct vm_area_struct * vma,
 	pte_t pte;
 	unsigned long old_page, new_page;
 
-	new_page = __get_free_page(GFP_KERNEL);
+	new_page = get_coloured_page(&anonpage_colour_counter);
 	pte = *page_table;
 	if (!pte_present(pte))
 		goto end_wp_page;
@@ -645,6 +645,11 @@ static void do_wp_page(struct task_struct * tsk, struct vm_area_struct * vma,
 		oom(tsk);
 		return;
 	}
+#if	defined(L2_CACHE_COLOURING)
+	/* Kludge -  XXX */
+	anonpage_colour_counter = (anonpage_colour_counter - 2039) & (L2_COLOUR_NUM-1);
+#endif	/* L2_CACHE_COLOURING */
+
 	flush_cache_page(vma, address);
 	set_pte(page_table, pte_mkdirty(pte_mkwrite(pte)));
 	flush_tlb_page(vma, address);
@@ -826,7 +831,8 @@ static void do_no_page(struct task_struct * tsk, struct vm_area_struct * vma,
 anonymous_page:
 	entry = pte_wrprotect(mk_pte(ZERO_PAGE, vma->vm_page_prot));
 	if (write_access) {
-		unsigned long page = __get_free_page(GFP_KERNEL);
+		unsigned long page = get_coloured_page(&anonpage_colour_counter);
+
 		if (!page)
 			goto sigbus;
 		clear_page(page);
