@@ -267,7 +267,7 @@ static int ide_raw_build_sglist (ide_hwif_t *hwif, struct request *rq)
 	if (sector_count > 128) {
 		memset(&sg[nents], 0, sizeof(*sg));
 		sg[nents].page = virt_to_page(virt_addr);
-		sg[nents].offset = ((unsigned long) virt_addr & ~PAGE_MASK);
+		sg[nents].offset = (unsigned long) virt_addr & ~PAGE_MASK;
 		sg[nents].length = 128  * SECTOR_SIZE;
 		nents++;
 		virt_addr = virt_addr + (128 * SECTOR_SIZE);
@@ -275,7 +275,7 @@ static int ide_raw_build_sglist (ide_hwif_t *hwif, struct request *rq)
 	}
 	memset(&sg[nents], 0, sizeof(*sg));
 	sg[nents].page = virt_to_page(virt_addr);
-	sg[nents].offset = ((unsigned long) virt_addr & ~PAGE_MASK);
+	sg[nents].offset = (unsigned long) virt_addr & ~PAGE_MASK;
 	sg[nents].length =  sector_count  * SECTOR_SIZE;
 	nents++;
  #endif
