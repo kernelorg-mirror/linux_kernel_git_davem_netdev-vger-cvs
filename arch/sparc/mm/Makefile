@@ -17,11 +17,11 @@
 all: mm.o
 O_TARGET := mm.o
 O_OBJS   := fault.o vac-flush.o init.o sun4c.o srmmu.o loadmmu.o mbus.o \
-            s4ctlb.o
+            s4cflush.o
 
-#s4ctlb.o: s4ctlb.s
+#s4cflush.o: s4cflush.s
 
-s4ctlb.o: s4ctlb.S
+s4cflush.o: s4cflush.S
 	$(CC) -D__ASSEMBLY__ -ansi -c $*.S -o $*.o
 
 include $(TOPDIR)/Rules.make
