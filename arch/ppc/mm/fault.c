@@ -58,14 +58,14 @@ void do_page_fault(struct pt_regs *regs, unsigned long address,
 	struct vm_area_struct * vma;
 	struct mm_struct *mm = current->mm;
 
-	printk("address: %08lx code: %08lx %s%s%s%s%s\n",
+	/*printk("address: %08lx code: %08lx %s%s%s%s%s\n",
 	       address,error_code,
 	       (error_code&0x40000000)?"604 htab miss ":"",
 	       (error_code&0x20000000)?"603 tlbmiss ":"",
 	       (error_code&0x02000000)?"write ":"",
 	       (error_code&0x08000000)?"prot ":"",
 	       (error_code&0x95700000)?"I/O":""
-	       );
+	       );*/
 	       
 #ifdef CONFIG_XMON
 	if (xmon_fault_handler && regs->trap == 0x300) {
