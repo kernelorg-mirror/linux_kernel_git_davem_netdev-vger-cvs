@@ -99,7 +99,7 @@ pmac_ide_probe(void))
 	/* Move removable devices such as the media-bay CDROM
 	   on the PB3400 to the end of the list. */
 	for (; p != NULL; p = p->next) {
-		if (p->parent && p->parent->name
+		if (p->parent && p->parent->type
 		    && strcasecmp(p->parent->type, "media-bay") == 0) {
 			*rp = p;
 			rp = &p->next;
@@ -119,6 +119,11 @@ pmac_ide_probe(void))
 		}
 		
 		base = (unsigned long) ioremap(np->addrs[0].address, 0x200);
+		
+		/* XXX This is bogus. Should be fixed in the registry by checking
+		   the kind of host interrupt controller, a bit like gatwick
+		   fixes in irq.c
+		 */
 		if (np->n_intrs == 0) {
 			printk("ide: no intrs for device %s, using 13\n",
 			       np->full_name);

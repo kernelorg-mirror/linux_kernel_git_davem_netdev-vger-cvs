@@ -1278,7 +1278,7 @@ static void rs_close(struct tty_struct *tty, struct file * filp)
 	info->event = 0;
 	info->tty = 0;
 
-	if (info->is_gw_modem) {
+	if (info->is_cobalt_modem) {
 		/* Power down modem */
 		feature_set(info->dev_node, FEATURE_Modem_Reset);
 		mdelay(15);
@@ -1535,7 +1535,7 @@ static int rs_open(struct tty_struct *tty, struct file * filp)
 	 * Start up serial port
 	 */
 
-	if (info->is_gw_modem) {
+	if (info->is_cobalt_modem) {
 		/* Power up modem */
 		feature_set(info->dev_node, FEATURE_Modem_PowerOn);
 		mdelay(250);
@@ -1544,7 +1544,7 @@ static int rs_open(struct tty_struct *tty, struct file * filp)
 	}
 	retval = startup(info);
 	if (retval) {
-		if (info->is_gw_modem) {
+		if (info->is_cobalt_modem) {
 			/* Power down modem */
 			feature_set(info->dev_node, FEATURE_Modem_Reset);
 			mdelay(15);
@@ -1560,7 +1560,7 @@ static int rs_open(struct tty_struct *tty, struct file * filp)
 		printk("rs_open returning after block_til_ready with %d\n",
 		       retval);
 #endif
-		if (info->is_gw_modem) {
+		if (info->is_cobalt_modem) {
 			/* Power down modem */
 			feature_set(info->dev_node, FEATURE_Modem_Reset);
 			mdelay(15);
@@ -1605,13 +1605,12 @@ static void show_serial_version(void)
 static void
 probe_sccs()
 {
-	struct device_node *dev, *ch, *gw;
+	struct device_node *dev, *ch;
 	struct mac_serial **pp;
 	int n;
 
 	n = 0;
 	pp = &zs_chain;
-	gw = find_compatible_devices("dbdma", "gatwick");
 	for (dev = find_devices("escc"); dev != 0; dev = dev->next) {
 		if (n >= NUM_CHANNELS) {
 			printk("Sorry, can't use %s: no more channels\n",
@@ -1625,7 +1624,7 @@ probe_sccs()
 		feature_set(dev, FEATURE_Serial_IO_B);
 		mdelay(5);
 		for (ch = dev->child; ch != 0; ch = ch->sibling) {
-			if (ch->n_addrs < 1 || ((ch ->n_intrs < 1) && (dev->parent != gw))) {
+			if (ch->n_addrs < 1 || (ch ->n_intrs < 1)) {
 				printk("Can't use %s: %d addrs %d intrs\n",
 				      ch->full_name, ch->n_addrs, ch->n_intrs);
 				continue;
@@ -1637,38 +1636,15 @@ probe_sccs()
 			spin_lock_init(&zs_channels[n].lock);
 			zs_soft[n].zs_channel = &zs_channels[n];
 			zs_soft[n].dev_node = ch;
-			if (ch ->n_intrs > 0)
+			zs_soft[n].irq = ch->intrs[0].line;
+			zs_soft[n].is_cobalt_modem = device_is_compatible(ch, "cobalt");
+			if (zs_soft[n].is_cobalt_modem)
 			{
-				zs_soft[n].irq = ch->intrs[0].line;
-				zs_soft[n].is_gw_modem = 0;
-			}
-			else {
-			        /* welcome to the PowerBook G3 internal modem ! This is currently
-				   a hack. Todo: check for "cobalt" in the compatible property. Then,
-				   maybe we should provide a mecanism that add Gatwick interrupts
-				   automatically to the device tree when Gatwick is detected and
-				   generalize the use of FCR at open & close time. 
-				 */
-				
-				printk("Hacked %s: %d addrs %d intrs -> interrupt 79 (Gatwick)\n",
-				      ch->full_name, ch->n_addrs, ch->n_intrs);
-				
-				/* currenltly, IRQ is hard coded to 64+15
-				   (64 is Gatwick base and 15 is the SCC channel A)
-				 */
-				zs_soft[n].irq = 79;
-				zs_soft[n].is_gw_modem = 1;
-
 				/* Just in case the modem is up, shut it down */
 				feature_set(ch, FEATURE_Modem_Reset);
 				mdelay(15);
 				feature_clear(ch, FEATURE_Modem_PowerOn);
 				mdelay(15);
-				
-				/* Make me beleive that there is no more Gatwick since we support
-				   only one SCC channel on it
-				 */
-				gw = NULL;
 			}
 
 			/* XXX this assumes the prom puts chan A before B */
@@ -1787,6 +1763,9 @@ int macserial_init(void)
 
 	for (info = zs_chain, i = 0; info; info = info->zs_next, i++)
 	{
+		unsigned char* connector;
+		int lenp;
+
 #ifdef CONFIG_KGDB
 		if (info->kgdb_channel) {
 			continue;
@@ -1810,8 +1789,14 @@ int macserial_init(void)
 		info->open_wait = 0;
 		info->close_wait = 0;
 		printk("tty%02d at 0x%08x (irq = %d)", info->line, 
-		       info->port, info->irq);
-		printk(" is a Z8530 ESCC\n");
+			info->port, info->irq);
+		printk(" is a Z8530 ESCC");
+		connector = get_property(info->dev_node, "AAPL,connector", &lenp);
+		if (connector)
+			printk(", port = %s", connector);
+		if (info->is_cobalt_modem)
+			printk(" (cobalt modem)");
+		printk("\n");
 	}
 
 	restore_flags(flags);

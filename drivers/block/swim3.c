@@ -1042,67 +1042,31 @@ static int swim3_add_device(struct device_node *swim)
 {
 	struct device_node *mediabay;
 	struct floppy_state *fs = &floppy_states[floppy_count];
-	int intr0, intr1;
-	unsigned int addr0, addr1;
 	
-	/* This is a hack. A clean implementation would need the gatwick secondary
-	   interrupt controller to post someway it's interrupt base number. 
-	   A function in prom.c for looking up the device-tree upward would also help
-	   for locating the mac-io parent, gather the interrupt base and add it's
-	   custom gatwick+based constant (in this case it's 19 and 1).
-	   Note also that we are looking for the addresses too and have default values
-	   for gatwick. Strangely, it looks like under linux, the addresses are in the
-	   tree but I can't see them with DisplayNameRegistry on MacOS ! I didn't
-	   investigate more
-	 */
-
-	mediabay = (strcasecmp(swim->parent->type, "media-bay") == 0) ? swim->parent : NULL;
-
 	if (swim->n_addrs < 2)
-		if (strcasecmp(swim->parent->parent->type, "dbdma") == 0)
-		{
-			addr0 = swim->parent->parent->addrs[0].address + 0x00015000UL;
-			addr1 = swim->parent->parent->addrs[0].address + 0x00008100UL;
-			printk(KERN_INFO "swim3: Using gatwick adresses 0x%08x, 0x%08x\n", addr0, addr1);
-		} else
-		{
-			printk(KERN_INFO "swim3: expecting 2 addrs (n_addrs:%d, n_intrs:%d)\n",
-			       swim->n_addrs, swim->n_intrs);
-			return -EINVAL;
-		}
-	else
 	{
-		addr0 = swim->addrs[0].address;
-		addr1 = swim->addrs[1].address;
+		printk(KERN_INFO "swim3: expecting 2 addrs (n_addrs:%d, n_intrs:%d)\n",
+		       swim->n_addrs, swim->n_intrs);
+		return -EINVAL;
 	}
 
 	if (swim->n_intrs < 2)
-		if (strcasecmp(swim->parent->parent->type, "dbdma") == 0)
-		{
-			intr0 = 83; // 19 + 64 
-			intr1 = 65; //  1 + 64
-			printk(KERN_INFO "swim3: Using gatwick interrupts %d, %d\n", intr0, intr1);
-		} else
-		{
-			printk(KERN_INFO "swim3: expecting 2 intrs (n_addrs:%d, n_intrs:%d)\n",
-			       swim->n_addrs, swim->n_intrs);
-			return -EINVAL;
-		}
-	else
 	{
-		intr0 = swim->intrs[0].line;
-		intr1 = swim->intrs[1].line;
+		printk(KERN_INFO "swim3: expecting 2 intrs (n_addrs:%d, n_intrs:%d)\n",
+		       swim->n_addrs, swim->n_intrs);
+		return -EINVAL;
 	}
 
+	mediabay = (strcasecmp(swim->parent->type, "media-bay") == 0) ? swim->parent : NULL;
 	if (mediabay == NULL)
 		feature_set(swim, FEATURE_SWIM3_enable);
 	
 	memset(fs, 0, sizeof(*fs));
 	fs->state = idle;
-	fs->swim3 = (volatile struct swim3 *) ioremap(addr0, 0x200);
-	fs->dma = (struct dbdma_regs *) ioremap(addr1, 0x200);
-	fs->swim3_intr = intr0;
-	fs->dma_intr = intr1;
+	fs->swim3 = (volatile struct swim3 *) ioremap(swim->addrs[0].address, 0x200);
+	fs->dma = (struct dbdma_regs *) ioremap(swim->addrs[1].address, 0x200);
+	fs->swim3_intr = swim->intrs[0].line;
+	fs->dma_intr = swim->intrs[1].line;
 	fs->cur_cyl = -1;
 	fs->cur_sector = -1;
 	fs->secpercyl = 36;
@@ -1132,7 +1096,8 @@ static int swim3_add_device(struct device_node *swim)
 
 	do_floppy = NULL;
 
-	printk(KERN_INFO "fd%d: SWIM3 floppy controller\n", floppy_count);
+	printk(KERN_INFO "fd%d: SWIM3 floppy controller %s\n", floppy_count,
+		mediabay ? "in media bay" : "");
 
 	floppy_count++;
 	

@@ -106,9 +106,6 @@ media_bay_init(void)
 {
 	struct device_node *np;
 	int		n,i;
-#ifdef MB_USE_INTERRUPTS	
-	int		irq;
-#endif
 	
 	for (i=0; i<MAX_BAYS; i++)
 	{
@@ -129,29 +126,13 @@ media_bay_init(void)
 			ioremap(np->addrs[0].address, sizeof(struct media_bay_hw));
 
 #ifdef MB_USE_INTERRUPTS
-		/* This is a hack. A better implementation would need the gatwick secondary
-		   interrupt controller to post someway it's interrupt base number. This driver
-		   would then get it's mac-io parent, gather the interrupt base and add it's
-		   custom gatwick+based constant (in this case it's 29)
-		   But, we don't use those interrupts anyway in this version...
-		 */
-		
 		if (np->n_intrs == 0)
 		{
-			if (strcasecmp(mp->parent->type, "dbdma")==0)
-			{	
-				printk(KERN_DEBUG "No interrupt for media bay, assuming Gatwick IRQ 93\n");
-				irq = 93;
-			} else
-			{
-				printk(KERN_ERR "media bay %d has no irq\n",n);
-				continue;
-			}
+			printk(KERN_ERR "media bay %d has no irq\n",n);
+			continue;
 		}
-		else
-			irq = np->intrs[0].line;
-
-		if (request_irq(irq, media_bay_intr, 0, "Media bay", NULL))
+		
+		if (request_irq(np_intrs[0].line, media_bay_intr, 0, "Media bay", NULL))
 		{
 			printk(KERN_ERR "Couldn't get IRQ %d for media bay %d\n", irq, n);
 			continue;

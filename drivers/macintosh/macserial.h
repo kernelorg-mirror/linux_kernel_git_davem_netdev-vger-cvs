@@ -98,7 +98,7 @@ struct mac_serial {
 	char break_abort;   /* Is serial console in, so process brk/abrt */
 	char kgdb_channel;  /* Kgdb is running on this channel */
 	char is_cons;       /* Is this our console. */
-	char is_gw_modem;	/* Hack: is a gatwick-based modem */
+	char is_cobalt_modem;	/* is a gatwick-based cobalt modem */
 	unsigned char tx_active; /* character is being xmitted */
 	unsigned char tx_stopped; /* output is suspended */
 

@@ -1,5 +1,5 @@
 /*
- * $Id: prom.c,v 1.44 1998/10/22 19:39:51 paulus Exp $
+ * $Id: prom.c,v 1.45 1998/10/28 11:41:01 cort Exp $
  *
  * Procedures for interfacing to the Open Firmware PROM on
  * Power Macintosh computers.
@@ -270,22 +270,21 @@ prom_init(int r3, int r4, prom_entry pp)
 	 * set up some pointers and return. */
 	if (r3 == 0x426f6f58 && pp == NULL) {
 		boot_infos_t *bi = (boot_infos_t *) r4;
-		unsigned int *screen;
-		int nw, ln;
 		unsigned long space;
 		unsigned long ptr, x;
 		char *model;
 
 		RELOC(boot_infos) = PTRUNRELOC(bi);
 
-		/* first clear the screen */
-		for (ln = 0; ln < bi->dispDeviceRect[3]; ++ln) {
-			screen = (unsigned int *) (bi->dispDeviceBase
-					+ ln * bi->dispDeviceRowBytes);
-			nw = bi->dispDeviceRect[2] * bi->dispDeviceDepth / 32;
-			for (; nw > 0; --nw)
-				*screen++ = 0;
-		}
+		clearscreen();
+
+#ifdef CONFIG_BOOTX_TEXT
+		RELOC(g_loc_X) = 0;
+		RELOC(g_loc_Y) = 0;
+		RELOC(g_max_loc_X) = (bi->dispDeviceRect[2] - bi->dispDeviceRect[0]) / 8;
+		RELOC(g_max_loc_Y) = (bi->dispDeviceRect[3] - bi->dispDeviceRect[1]) / 16;
+		prom_print(RELOC("Welcome to Linux, kernel " UTS_RELEASE " booting...\n"));
+#endif
 
 		/*
 		 * XXX If this is an iMac, turn off the USB controller.
@@ -994,6 +993,30 @@ find_type_devices(const char *type)
 	return head;
 }
 
+/* Checks if the given "compat" string matches one of the strings in
+ * the device's "compatible" property
+ */
+__openfirmware
+int
+device_is_compatible(struct device_node *device, const char *compat)
+{
+	const char* cp;
+	int cplen, l;
+
+	cp = (char *) get_property(device, "compatible", &cplen);
+	if (cp == NULL)
+		return 0;
+	while (cplen > 0) {
+		if (strcasecmp(cp, compat) == 0)
+			return 1;
+		l = strlen(cp) + 1;
+		cp += l;
+		cplen -= l;
+	}
+
+	return 0;
+}
+
 /*
  * Construct and return a list of the device_nodes with a given type
  * and compatible property.
@@ -1003,25 +1026,13 @@ struct device_node *
 find_compatible_devices(const char *type, const char *compat)
 {
 	struct device_node *head, **prevp, *np;
-	const char *cp;
-	int cplen, l;
 
 	prevp = &head;
 	for (np = allnodes; np != 0; np = np->allnext) {
 		if (type != NULL
 		    && !(np->type != 0 && strcasecmp(np->type, type) == 0))
 			continue;
-		cp = (char *) get_property(np, "compatible", &cplen);
-		if (cp == NULL)
-			continue;
-		while (cplen > 0) {
-			if (strcasecmp(cp, compat) == 0)
-				break;
-			l = strlen(cp) + 1;
-			cp += l;
-			cplen -= l;
-		}
-		if (cplen > 0) {
+		if (device_is_compatible(np, compat)) {
 			*prevp = np;
 			prevp = &np->next;
 		}
@@ -1738,4 +1749,4 @@ static unsigned char vga_font[cmapsz] = {
 0x00, 0x00, 0x00, 0x00, 
 };
 
-#endif // CONFIG_BOOTX_TEXT
+#endif /* CONFIG_BOOTX_TEXT */
