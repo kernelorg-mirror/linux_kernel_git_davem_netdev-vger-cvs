@@ -1,4 +1,4 @@
-/*  $Id: sun4d_irq.c,v 1.22 1999-10-18 01:46:44 zaitcev Exp $
+/*  $Id: sun4d_irq.c,v 1.23 1999-10-19 04:33:26 zaitcev Exp $
  *  arch/sparc/kernel/sun4d_irq.c:
  *			SS1000/SC2000 interrupt handling.
  *
@@ -446,7 +446,7 @@ static void __init sun4d_init_timers(void (*counter_fn)(int, void *, struct pt_r
 	r.start = CSR_BASE(0)+BW_TIMER_LIMIT;
 #endif
 	r.flags = 0xf;
-	sun4d_timers = (struct sun4d_timer_regs *) sparc_ioremap(&r, 0,
+	sun4d_timers = (struct sun4d_timer_regs *) sbus_ioremap(&r, 0,
 	    PAGE_SIZE, "user timer");
 
 	sun4d_timers->l10_timer_limit =  (((1000000/HZ) + 1) << 10);
