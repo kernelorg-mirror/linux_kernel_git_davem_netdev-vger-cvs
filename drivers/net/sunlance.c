@@ -1,4 +1,4 @@
-/* $Id: sunlance.c,v 1.65 1997-07-31 07:36:48 davem Exp $
+/* $Id: sunlance.c,v 1.66 1997-08-08 08:31:32 davem Exp $
  * lance.c: Linux/Sparc/Lance driver
  *
  *	Written 1995, 1996 by Miguel de Icaza
@@ -81,6 +81,7 @@ static char *lancedma = "LANCE DMA";
 #include <asm/bitops.h>
 #include <asm/io.h>
 #include <asm/dma.h>
+#include <asm/pgtable.h>
 #include <linux/errno.h>
 #include <asm/byteorder.h>	/* Used by the checksum routines */
 
@@ -242,6 +243,7 @@ struct lance_private {
 
 	struct device		 *dev;		  /* Backpointer	*/
 	struct lance_private	 *next_module;
+	struct linux_sbus        *sbus;
 };
 
 #define TX_BUFFS_AVAIL ((lp->tx_old<=lp->tx_new)?\
@@ -494,6 +496,10 @@ static int lance_rx (struct device *dev)
 			skb->dev = dev;
 			skb_reserve (skb, 2);		/* 16 byte align */
 			skb_put (skb, len);		/* make room */
+#ifdef NEED_DMA_SYNCHRONIZATION
+			if(lp->init_block_dvma)
+		        mmu_sync_dma((lp->init_block_dvma+libbuff_offset(rx_buf,lp->rx_new)), len, lp->sbus);
+#endif
 			eth_copy_and_sum(skb,
 					 (unsigned char *)&(ib->rx_buf [lp->rx_new][0]),
 					 len, 0);
@@ -527,6 +533,11 @@ static int lance_tx (struct device *dev)
 		if (td->tmd1_bits & LE_T1_OWN)
 			break;
 		
+#ifdef NEED_DMA_SYNCHRONIZATION
+		if(lp->init_block_dvma)
+			mmu_sync_dma((lp->init_block_dvma+libbuff_offset(tx_buf,i)),
+				     PKT_BUF_SZ, lp->sbus);
+#endif
 		if (td->tmd1_bits & LE_T1_ERR) {
 			status = td->misc;
 	    
@@ -979,6 +990,7 @@ sparc_lance_init (struct device *dev, struct linux_sbus_device *sdev,
 	/* Make certain the data structures used by the LANCE are aligned. */
 	dev->priv = (void *)(((unsigned long)dev->priv + 7) & ~7);
 	lp = (struct lance_private *) dev->priv;
+	lp->sbus = sdev->my_bus;
 	if (lebuffer){
 		prom_apply_sbus_ranges (lebuffer->my_bus,
 					&lebuffer->reg_addrs [0],

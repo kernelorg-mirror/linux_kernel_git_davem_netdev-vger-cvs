@@ -1545,6 +1545,10 @@ static inline void happy_meal_tx(struct happy_meal *hp)
 		hp->tx_skbs[elem] = NULL;
 		hp->net_stats.tx_bytes+=skb->len;
 		
+#ifdef NEED_DMA_SYNCHRONIZATION
+		mmu_sync_dma(((u32)((unsigned long)skb->data)),
+			     skb->len, hp->happy_sbus_dev->my_bus);
+#endif
 		dev_kfree_skb(skb, FREE_WRITE);
 
 		hp->net_stats.tx_packets++;
@@ -1624,6 +1628,10 @@ static inline void happy_meal_rx(struct happy_meal *hp, struct device *dev,
 			goto next;
 		}
 		skb = hp->rx_skbs[elem];
+#ifdef NEED_DMA_SYNCHRONIZATION
+		mmu_sync_dma(((u32)((unsigned long)skb->data)),
+			     skb->len, hp->happy_sbus_dev->my_bus);
+#endif
 		if(len > RX_COPY_THRESHOLD) {
 			struct sk_buff *new_skb;
 
