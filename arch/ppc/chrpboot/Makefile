@@ -50,6 +50,8 @@ image.o: piggyback
 zImage: $(OBJS)
 	$(LD) $(LD_ARGS) -o $@ $(OBJS) $(LIBS)
 
+zImage.initrd:
+
 # just here to match coffboot/Makefile
 vmlinux.coff:
 
