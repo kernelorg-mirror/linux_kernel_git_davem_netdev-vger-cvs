@@ -769,10 +769,9 @@ asmlinkage int sys_getpgid(pid_t pid)
 		for_each_task(p) {
 			if (p->pid == pid) {
 				ret = p->pgrp;
-				goto out;
+				break;
 			}
 		}
-	out:
 		read_unlock(&tasklist_lock);
 		return ret;
 	}
@@ -793,15 +792,15 @@ asmlinkage int sys_getsid(pid_t pid)
 	if (!pid) {
 		ret = current->session;
 	} else {
+		ret = -ESRCH;
+
 		read_lock(&tasklist_lock);
 		for_each_task(p) {
 			if (p->pid == pid) {
 				ret = p->session;
-				goto out;
+				break;
 			}
 		}
-		ret = -ESRCH;
-out:
 		read_unlock(&tasklist_lock);
 	}
 	return ret;
