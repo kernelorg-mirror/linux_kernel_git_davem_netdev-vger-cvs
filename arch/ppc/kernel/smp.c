@@ -1,5 +1,5 @@
 /*
- * $Id: smp.c,v 1.12 1998/02/04 00:16:35 cort Exp $
+ * $Id: smp.c,v 1.13 1998/02/04 11:47:51 cort Exp $
  *
  * Smp support for ppc.
  *
@@ -208,30 +208,41 @@ void smp_message_pass(int target, int msg, unsigned long data, int wait)
 	
 	if ( smp_processor_id() == 0 )
 	{
-		if ( target == MSG_ALL_BUT_SELF )
+		switch( target )
 		{
-			smp_message[1] = msg;
-		}
-		else if ( target == MSG_ALL )
-		{
-			smp_message[1] = msg;
+		case MSG_ALL:
 			smp_message[0] = msg;
-		} else
+			/* fall through */
+		case MSG_ALL_BUT_SELF:
+			smp_message[1] = msg;
+			break;
+		default:
 			smp_message[target] = msg;
-		/* interrupt secondary */
+			break;
+		}
+		/* interrupt secondary processor */
 		*(volatile unsigned long *)(0xf80000c0) = 0xffffffff;
 		eieio();
-		__delay(1000);
+		__delay(10);
 		*(volatile unsigned long *)(0xf80000c0) = 0;
 	}
-#if 0	
 	else
 	{
-		smp_message[0] = msg;
+		switch( target )
+		{
+		case MSG_ALL:
+			smp_message[1] = msg;
+			/* fall through */
+		case MSG_ALL_BUT_SELF:
+			smp_message[0] = msg;
+			break;
+		default:
+			smp_message[target] = msg;
+			break;
+		}
 		/* interrupt primary */
 		*(volatile unsigned long *)(0xf3019000);
 	}
-#endif	
 }
 
 int setup_profiling_timer(unsigned int multiplier)
