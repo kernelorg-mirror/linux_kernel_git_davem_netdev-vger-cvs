@@ -206,6 +206,12 @@ int misc_init(void)
 #ifdef CONFIG_ATIXL_BUSMOUSE
  	atixl_busmouse_init();
 #endif
+#ifdef CONFIG_AMIGAMOUSE
+	amiga_mouse_init();
+#endif
+#ifdef CONFIG_ATARIMOUSE
+	atari_mouse_init();
+#endif
 #ifdef CONFIG_SUN_MOUSE
 	sun_mouse_init();
 #endif

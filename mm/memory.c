@@ -875,7 +875,9 @@ static inline void do_swap_page(struct task_struct * tsk,
 	pte_t page;
 
 	if (!vma->vm_ops || !vma->vm_ops->swapin) {
+		flush_cache_page(vma, address);
 		swap_in(tsk, vma, page_table, pte_val(entry), write_access);
+		flush_tlb_page(vma, address);
 		flush_page_to_ram(pte_page(*page_table));
 		return;
 	}
@@ -931,7 +933,7 @@ void do_no_page(struct task_struct * tsk, struct vm_area_struct * vma,
 	 */
 	page = vma->vm_ops->nopage(vma, address, write_access && !(vma->vm_flags & VM_SHARED));
 	if (!page) {
-		send_sig(SIGBUS, current, 1);
+		force_sig(SIGBUS, current);
 		flush_cache_page(vma, address);
 		put_page(page_table, BAD_PAGE);
 		flush_tlb_page(vma, address);

@@ -6,9 +6,16 @@
  * Laboratory for Computer Science Research Computing Facility
  * Rutgers, The State University of New Jersey
  *
- * $Id: ufs_super.c,v 1.4 1996-04-26 17:39:22 davem Exp $
+ * $Id: ufs_super.c,v 1.5 1996-04-28 02:09:39 davem Exp $
  *
  */
+
+/*
+ * Kernel module support added on 96/04/26 by
+ * Stefan Reinauer <stepan@home.culture.mipt.ru>
+ */
+
+#include <linux/module.h>
 
 #include <linux/kernel.h>
 #include <linux/fs.h>
@@ -45,6 +52,22 @@ init_ufs_fs(void)
 {
 	return(register_filesystem(&ufs_fs_type));
 }
+
+#ifdef MODULE
+int init_module(void)
+{
+	int status;
+
+	if ((status = init_ufs_fs()) == 0)
+		register_symtab(0);
+	return status;
+}
+
+void cleanup_module(void)
+{
+	unregister_filesystem(&ufs_fs_type);
+}
+#endif
 
 #if 0 /* unused */
 static void

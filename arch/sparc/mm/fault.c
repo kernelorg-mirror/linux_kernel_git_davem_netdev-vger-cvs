@@ -1,4 +1,4 @@
-/* $Id: fault.c,v 1.62 1996-04-25 06:09:26 davem Exp $
+/* $Id: fault.c,v 1.63 1996-04-28 02:06:27 davem Exp $
  * fault.c:  Page fault handlers for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -134,10 +134,8 @@ asmlinkage void do_sparc_fault(struct pt_regs *regs, int text_fault, int write,
 	int from_user = !(regs->psr & PSR_PS);
 
 #if 0
-	printk("CPU[%d]: f<pid=%d,tf=%d,wr=%d,addr=%08lx",
-	       smp_processor_id(), current->pid, text_fault,
-	       write, address);
-	printk(",pc=%08lx> ", regs->pc);
+	printk(KERN_DEBUG "f<pid=%d,tf=%d,wr=%d,addr=%08lx,pc=%08lx>\n",
+	       current->pid, text_fault, write, address, regs->pc);
 #endif
 
 	if(text_fault)
@@ -191,8 +189,9 @@ good_area:
 bad_area:
 	if(from_user) {
 #if 0
-		printk("%s [%d]: segfaults at %08lx pc=%08lx\n",
+		printk(KERN_DEBUG "%s [%d]: segfaults at %08lx pc=%08lx\n",
 		       current->comm, current->pid, address, regs->pc);
+		show_regs(regs);
 #endif
 		current->tss.sig_address = address;
 		current->tss.sig_desc = SUBSIG_NOMAPPING;
@@ -216,6 +215,10 @@ inline void force_user_fault(unsigned long address, int write)
 {
 	struct vm_area_struct *vma;
 
+#if 0
+	printk(KERN_DEBUG "wf<pid=%d,wr=%d,addr=%08lx>\n",
+	       current->pid, write, address);
+#endif
 	vma = find_vma(current, address);
 	if(!vma)
 		goto bad_area;

@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.64 1996-04-26 17:38:26 davem Exp $
+/* $Id: srmmu.c,v 1.65 1996-04-28 02:06:31 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -9,6 +9,7 @@
 #include <linux/config.h>
 #include <linux/kernel.h>
 #include <linux/mm.h>
+#include <linux/malloc.h>
 
 #include <asm/page.h>
 #include <asm/pgtable.h>
@@ -282,6 +283,124 @@ static inline void srmmu_putpage(unsigned long page)
 	free_page(page);
 }
 
+#ifdef garbage_collector_written
+
+static unsigned long *lcnks = 0;
+static unsigned long *bcnks = 0;
+static int lcwater = 0;
+static int bcwater = 0;
+
+static inline unsigned long *get_small_chunk(void)
+{
+	unsigned long *rval;
+	unsigned long flags;
+
+	save_flags(flags); cli();
+	if(lcwater) {
+		lcwater--;
+		rval = lcnks;
+		lcnks = (unsigned long *) *rval;
+	} else {
+		rval = (unsigned long *) __get_free_pages(GFP_KERNEL, 1, 0);
+
+		if(!rval) {
+			restore_flags(flags);
+			return 0;
+		} else {
+			if(!can_cache_ptables)
+				srmmu_uncache_page((unsigned long) rval);
+		}
+
+		lcnks = (rval + 64);
+
+		/* Cache stomping, I know... */
+		*(rval + 64) = (unsigned long) (rval + 128);
+		*(rval + 128) = (unsigned long) (rval + 192);
+		*(rval + 192) = (unsigned long) (rval + 256);
+		*(rval + 256) = (unsigned long) (rval + 320);
+		*(rval + 320) = (unsigned long) (rval + 384);
+		*(rval + 384) = (unsigned long) (rval + 448);
+		*(rval + 448) = (unsigned long) (rval + 512);
+		*(rval + 512) = (unsigned long) (rval + 576);
+		*(rval + 576) = (unsigned long) (rval + 640);
+		*(rval + 640) = (unsigned long) (rval + 704);
+		*(rval + 704) = (unsigned long) (rval + 768);
+		*(rval + 768) = (unsigned long) (rval + 832);
+		*(rval + 832) = (unsigned long) (rval + 896);
+		*(rval + 896) = (unsigned long) (rval + 960);
+		*(rval + 960) = 0;
+		lcwater = 15;
+	}
+	restore_flags(flags);
+	memset(rval, 0, 256);
+	return rval;
+}
+
+static inline void free_small_chunk(unsigned long *it)
+{
+	unsigned long flags;
+
+	save_flags(flags); cli();
+	*it = (unsigned long) lcnks;
+	lcnks = it;
+	lcwater++;
+	restore_flags(flags);
+}
+
+static inline unsigned long *get_big_chunk(void)
+{
+	unsigned long *rval;
+	unsigned long flags;
+
+	save_flags(flags); cli();
+	if(bcwater) {
+		bcwater--;
+		rval = bcnks;
+		bcnks = (unsigned long *) *rval;
+	} else {
+		rval = (unsigned long *) __get_free_pages(GFP_KERNEL, 1, 0);
+
+		if(!rval) {
+			restore_flags(flags);
+			return 0;
+		} else {
+			if(!can_cache_ptables)
+				srmmu_uncache_page((unsigned long) rval);
+		}
+
+		bcnks = (rval + 256);
+
+		/* Cache stomping, I know... */
+		*(rval + 256) = (unsigned long) (rval + 512);
+		*(rval + 512) = (unsigned long) (rval + 768);
+		*(rval + 768) = 0;
+		bcwater = 3;
+	}
+	restore_flags(flags);
+	memset(rval, 0, 1024);
+	return rval;
+}
+
+static inline void free_big_chunk(unsigned long *it)
+{
+	unsigned long flags;
+
+	save_flags(flags); cli();
+	*it = (unsigned long) bcnks;
+	bcnks = it;
+	bcwater++;
+	restore_flags(flags);
+}
+
+#define NEW_PGD() (pgd_t *) get_big_chunk()
+#define NEW_PMD() (pmd_t *) get_small_chunk()
+#define NEW_PTE() (pte_t *) get_small_chunk()
+#define FREE_PGD(chunk) free_big_chunk((unsigned long *)(chunk))
+#define FREE_PMD(chunk) free_small_chunk((unsigned long *)(chunk))
+#define FREE_PTE(chunk) free_small_chunk((unsigned long *)(chunk))
+
+#else
+
 /* The easy versions. */
 #define NEW_PGD() (pgd_t *) srmmu_getpage()
 #define NEW_PMD() (pmd_t *) srmmu_getpage()
@@ -289,6 +408,7 @@ static inline void srmmu_putpage(unsigned long page)
 #define FREE_PGD(chunk) srmmu_putpage((unsigned long)(chunk))
 #define FREE_PMD(chunk) srmmu_putpage((unsigned long)(chunk))
 #define FREE_PTE(chunk) srmmu_putpage((unsigned long)(chunk))
+#endif
 
 /*
  * Allocate and free page tables. The xxx_kernel() versions are
@@ -1921,8 +2041,7 @@ static char *srmmu_mmu_info(void)
 		module_stats.invpg,
 		num_contexts,
 #if 0
-		num_big_chunks,
-		num_little_chunks
+		bcwater, lcwater
 #else
 		0, 0
 #endif

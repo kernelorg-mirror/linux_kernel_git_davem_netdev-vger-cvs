@@ -1,6 +1,6 @@
 VERSION = 1
 PATCHLEVEL = 3
-SUBLEVEL = 95
+SUBLEVEL = 96
 
 ARCH = sparc
 
@@ -206,7 +206,7 @@ newversion:
 	@if [ ! -f .version ]; then \
 		echo 1 > .version; \
 	else \
-		expr `cat .version` + 1 > .version; \
+		expr 0`cat .version` + 1 > .version; \
 	fi
 
 include/linux/compile.h: $(CONFIGURATION) include/linux/version.h newversion

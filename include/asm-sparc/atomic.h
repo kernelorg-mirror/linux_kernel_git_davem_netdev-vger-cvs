@@ -6,6 +6,8 @@
 #ifndef __ARCH_SPARC_ATOMIC__
 #define __ARCH_SPARC_ATOMIC__
 
+#include <asm/system.h>
+
 #ifdef __SMP__
 #include <asm/smp.h>
 #include <asm/smp_lock.h>
