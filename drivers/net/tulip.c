@@ -1260,11 +1260,7 @@ tulip_hwinit(struct device *dev, unsigned long ioaddr,
 	}
 	/* Make certain the data structures are quadword aligned. */
 
-#ifdef __sparc_v9__
 	mesgp += sprintf(mesgp, ") at %016lx, ", ioaddr);
-#else
-	mesgp += sprintf(mesgp, ") at %#3x, ", ioaddr);
-#endif
 
 	/* On the Zynx 315 etherarray boards only the first Tulip has an EEPROM.
 	   The addresses of the subsequent ports are derived from the first. */
