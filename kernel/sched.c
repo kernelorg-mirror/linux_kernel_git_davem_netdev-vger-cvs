@@ -1531,7 +1531,7 @@ static void show_task(int nr,struct task_struct * p)
 
 		render_sigset_t(&p->signal, s);
 		render_sigset_t(&p->blocked, b);
-		printk("\tsig: %d %s %s :", signal_pending(p), s, b);
+		printk("   sig: %d %s %s :", signal_pending(p), s, b);
 		for (q = p->sigqueue; q ; q = q->next)
 			printk(" %d", q->info.si_signo);
 		printk(" X\n");
