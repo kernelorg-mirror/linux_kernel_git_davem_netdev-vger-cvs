@@ -1,4 +1,4 @@
-/* $Id: su.c,v 1.10 1998-05-29 06:00:26 ecd Exp $
+/* $Id: su.c,v 1.11 1998-10-06 20:46:51 ecd Exp $
  * su.c: Small serial driver for keyboard/mouse interface on Ultra/AX
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -64,6 +64,7 @@ static struct su_struct su_table[] = {
 
 static void autoconfig(struct su_struct * info);
 static void change_speed(struct su_struct *info);
+static void su_put_char(unsigned char c);
 
 /*
  * Here we define the default xmit fifo size used for each type of
@@ -127,6 +128,7 @@ receive_chars(struct su_struct *info, struct pt_regs *regs)
                         	l1a_state.l1_down = 0;
                 	} else if(ch == SUNKBD_A && l1a_state.l1_down) {
                         	/* whee... */
+				su_put_char(0x01);
                         	batten_down_hatches();
                         	/* Continue execution... */
                         	l1a_state.l1_down = 0;
