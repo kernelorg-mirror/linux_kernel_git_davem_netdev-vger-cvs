@@ -414,7 +414,7 @@ __initfunc(int s3trio_init(struct device_node *dp)) {
 
 __initfunc(void s3triofb_init_of(struct device_node *dp))
 {
-    int i, err, *pp, len;
+    int i, *pp, len;
     unsigned long address;
     u_long *CursorBase;
 
@@ -621,8 +621,7 @@ __initfunc(void s3triofb_init_of(struct device_node *dp))
     }
 #endif /* CONFIG_FB_COMPAT_XPMAC) */
 
-    err = register_framebuffer(&fb_info);
-    if (err < 0)
+    if (register_framebuffer(&fb_info) < 0)
 	return;
 
     printk("fb%d: S3 Trio frame buffer device on %s\n",

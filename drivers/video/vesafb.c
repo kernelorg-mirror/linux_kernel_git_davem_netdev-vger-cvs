@@ -517,11 +517,11 @@ __initfunc(void vesafb_init(void))
 	fb_info.blank=&vesafb_blank;
 	do_fb_set_var(&vesafb_defined,1);
 
-	if (register_framebuffer(&fb_info)<0)
-		return;
-
 	vesafb_get_var(&disp.var, -1, &fb_info);
 	vesafb_set_disp(-1);
+
+	if (register_framebuffer(&fb_info)<0)
+		return;
 
 	printk("fb%d: %s frame buffer device\n",
 	       GET_FB_IDX(fb_info.node), fb_info.modename);

@@ -304,7 +304,6 @@ static struct fb_ops hpfb_ops = {
 __initfunc(int hpfb_init_one(unsigned long base))
 {
 	unsigned long fboff;
-	int err;
 
 	fboff = (readb(base + TOPCAT_FBOMSB) << 8) 
 		| readb(base + TOPCAT_FBOLSB);
@@ -363,12 +362,11 @@ __initfunc(int hpfb_init_one(unsigned long base))
 	fb_info.blank = &hpfb_blank;
 	do_fb_set_var(&hpfb_defined, 1);
 
-	err = register_framebuffer(&fb_info);
-	if (err < 0)
-		return 1;
-
 	hpfb_get_var(&disp.var, -1, &fb_info);
 	hpfb_set_disp(-1);
+
+	if (register_framebuffer(&fb_info) < 0)
+		return 1;
 
 	return 0;
 }

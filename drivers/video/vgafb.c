@@ -420,7 +420,6 @@ static void fbcon_vgafb_cursor(struct display *p, int mode, int x, int y)
 
 __initfunc(void vgafb_init(void))
 {
-    int err;
     u16 saved;
     u16 *p;
 
@@ -619,11 +618,10 @@ __initfunc(void vgafb_init(void))
     fb_info.updatevar = &vgafbcon_updatevar;
     fb_info.blank = &vgafbcon_blank;
 
-    err = register_framebuffer(&fb_info);
-    if (err < 0)
-	return;
-
     vgafb_set_var(&fb_var, -1, &fb_info);
+
+    if (register_framebuffer(&fb_info) < 0)
+	return;
 
     printk("fb%d: VGA frame buffer device, using %dK of video memory\n",
 	   GET_FB_IDX(fb_info.node), fb_fix.smem_len>>10);

@@ -239,10 +239,7 @@ __initfunc(static const char *fbcon_startup(void))
      *  If num_registered_fb is zero, this is a call for the dummy part.
      *  The frame buffer devices weren't initialized yet.
      */
-    if (!num_registered_fb)
-	return display_desc;
-
-    if (done)
+    if (!num_registered_fb || done)
 	return display_desc;
     done = 1;
 

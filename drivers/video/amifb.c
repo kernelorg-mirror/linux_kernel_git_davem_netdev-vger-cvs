@@ -1715,7 +1715,7 @@ static int amifb_set_cursorstate(struct fb_cursorstate *state, int con)
 
 __initfunc(void amifb_init(void))
 {
-	int err, tag, i;
+	int tag, i;
 	u_long chipptr;
 
 	if (!MACH_IS_AMIGA || !AMIGAHW_PRESENT(AMI_VIDEO))
@@ -1859,10 +1859,6 @@ default_chipset:
 	fb_info.updatevar = &amifbcon_updatevar;
 	fb_info.blank = &amifbcon_blank;
 
-	err = register_framebuffer(&fb_info);
-	if (err < 0)
-		return;
-
 	chipptr = chipalloc(videomemorysize+
 	                    SPRITEMEMSIZE+
 	                    DUMMYSPRITEMEMSIZE+
@@ -1904,6 +1900,9 @@ default_chipset:
 	custom.intena = IF_SETCLR | IF_COPER;
 
 	amifb_set_var(&amifb_default, -1, &fb_info);
+
+	if (register_framebuffer(&fb_info) < 0)
+		return;
 
 	printk("fb%d: %s frame buffer device, using %ldK of video memory\n",
 	       GET_FB_IDX(fb_info.node), fb_info.modename,

@@ -1018,7 +1018,6 @@ __initfunc(void cyberfb_setup(char *options, int *ints))
 
 __initfunc(void cyberfb_init(void))
 {
-	int err;
 	struct cyberfb_par par;
 	unsigned long board_addr;
 	const struct ConfigDev *cd;
@@ -1046,10 +1045,6 @@ __initfunc(void cyberfb_init(void))
 	fb_info.updatevar = &Cyberfb_updatevar;
 	fb_info.blank = &Cyberfb_blank;
 
-	err = register_framebuffer(&fb_info);
-	if (err < 0)
-		return;
-
 	fbhw->init();
 	fbhw->decode_var(&cyberfb_default, &par);
 	fbhw->encode_var(&cyberfb_default, &par);
@@ -1058,6 +1053,9 @@ __initfunc(void cyberfb_init(void))
 	cyberfb_get_var(&fb_display[0].var, -1, &fb_info);
 	cyberfb_set_disp(-1, &fb_info);
 	do_install_cmap(0, &fb_info);
+
+	if (register_framebuffer(&fb_info) < 0)
+		return;
 
 	printk("fb%d: %s frame buffer device, using %ldK of video memory\n",
 	       GET_FB_IDX(fb_info.node), fb_info.modename, CyberSize>>10);

@@ -296,7 +296,6 @@ static struct display_switch fbcon_mdafb = {
 
 __initfunc(void mdafb_init(void))
 {
-    int err;
     u16 saved;
     u16 *p;
 
@@ -413,12 +412,10 @@ __initfunc(void mdafb_init(void))
     fb_info.updatevar = &mdafbcon_updatevar;
     fb_info.blank = &mdafbcon_blank;
 
-    err = register_framebuffer(&fb_info);
-
-    if (err < 0)
-	return;
-
     mdafb_set_var(&fb_var, -1, &fb_info);
+
+    if (register_framebuffer(&fb_info) < 0)
+	return;
 
     printk("fb%d: MDA frame buffer device, using %dK of video memory\n",
 	   GET_FB_IDX(fb_info.node), fb_fix.smem_len>>10);

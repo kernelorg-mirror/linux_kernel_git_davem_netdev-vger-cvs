@@ -295,7 +295,7 @@ extern void s3triofb_init_of(struct device_node *dp);
 __initfunc(void offb_init(void))
 {
     struct device_node *dp;
-    int dpy, i, err, *pp, len;
+    int dpy, i, *pp, len;
     unsigned *up, address;
     struct fb_fix_screeninfo *fix;
     struct fb_var_screeninfo *var;
@@ -427,12 +427,6 @@ __initfunc(void offb_init(void))
 	info->info.updatevar = &offbcon_updatevar;
 	info->info.blank = &offbcon_blank;
 
-	err = register_framebuffer(&info->info);
-	if (err < 0) {
-	    kfree(info);
-	    return;
-	}
-
 	for (i = 0; i < 16; i++) {
 	    int j = color_table[i];
 	    info->palette[i].red = default_red[j];
@@ -440,6 +434,11 @@ __initfunc(void offb_init(void))
 	    info->palette[i].blue = default_blu[j];
 	}
 	offb_set_var(var, -1, &info->info);
+
+	if (register_framebuffer(&info->info) < 0) {
+	    kfree(info);
+	    return;
+	}
 
 	printk("fb%d: Open Firmware frame buffer device on %s\n",
 	       GET_FB_IDX(info->info.node), dp->full_name);

@@ -1573,7 +1573,7 @@ __initfunc(static int aty_init(struct fb_info_aty *info, const char *name))
 {
     u32 chip_id;
     u32 i;
-    int j, k, err, sense;
+    int j, k, sense;
     struct fb_var_screeninfo var;
     struct aty_regvals *init;
     const char *chipname = NULL;
@@ -1756,12 +1756,12 @@ __initfunc(static int aty_init(struct fb_info_aty *info, const char *name))
 	info->palette[j].blue = default_blu[k];
     }
 
-    err = register_framebuffer(&info->fb_info);
-    if (err < 0)
-	return 0;
     atyfb_set_par(&info->default_par, info);
     encode_var(&var, &info->default_par, info);
     atyfb_set_var(&var, -1, &info->fb_info);
+
+    if (register_framebuffer(&info->fb_info) < 0)
+	return 0;
 
     printk("fb%d: %s frame buffer device on %s\n",
 	   GET_FB_IDX(info->fb_info.node), atyfb_name, name);

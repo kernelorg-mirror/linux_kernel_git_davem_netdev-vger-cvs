@@ -279,7 +279,6 @@ struct fbgen_hwswitch xxx_switch = {
 
 __initfunc(void xxxfb_init(void))
 {
-    int err;
     struct fb_var_screeninfo var;
 
     fb_info.fbhw = &xxx_switch;
@@ -295,11 +294,10 @@ __initfunc(void xxxfb_init(void))
     /* This should give a reasonable default video mode */
     fbgen_get_var(&disp.var, -1, &fb_info.gen);
     fbgen_do_set_var(var, 1, &fbinfo.gen);
-    err = register_framebuffer(&fb_info.gen.info);
-    if (err < 0)
-	return;
     fbgen_set_disp(-1, &fb_info.gen.info);
     fbgen_install_cmap(0, &fb_info.gen);
+    if (register_framebuffer(&fb_info.gen.info) < 0)
+	return;
     printk("fb%d: %s frame buffer device\n", GET_FB_IDX(fb_info.node),
 	   fb_info.modename);
 

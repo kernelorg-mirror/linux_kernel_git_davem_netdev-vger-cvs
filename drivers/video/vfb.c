@@ -419,8 +419,6 @@ __initfunc(void vfb_setup(char *options, int *ints))
 
 __initfunc(void vfb_init(void))
 {
-    int err;
-
     if (!vfb_enable)
 	return;
 
@@ -436,13 +434,12 @@ __initfunc(void vfb_init(void))
     fb_info.updatevar = &vfbcon_updatevar;
     fb_info.blank = &vfbcon_blank;
 
-    err = register_framebuffer(&fb_info);
-    if (err < 0) {
+    vfb_set_var(&vfb_default, -1, &fb_info);
+
+    if (register_framebuffer(&fb_info) < 0) {
 	vfree((void *)videomemory);
 	return;
     }
-
-    vfb_set_var(&vfb_default, -1, &fb_info);
 
     printk("fb%d: Virtual frame buffer device, using %ldK of video memory\n",
 	   GET_FB_IDX(fb_info.node), videomemorysize>>10);

@@ -936,13 +936,13 @@ __initfunc(static void sbusfb_init_fb(int node, int parent, int fbtype,
 	disp->type_aux = fix->type_aux;
 	disp->line_length = fix->line_length;
 
+	sbusfb_set_var(var, -1, &fb->info);
+
 	if (register_framebuffer(&fb->info) < 0) {
 		kfree(fb);
 		return;
 	}
-
 	printk("fb%d: %s\n", GET_FB_IDX(fb->info.node), p);
-	sbusfb_set_var(var, -1, &fb->info);
 }
 
 static inline int known_card(char *name)
