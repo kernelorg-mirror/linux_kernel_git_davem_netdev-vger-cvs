@@ -341,14 +341,14 @@ __initfunc(void xxxfb_setup(char *options, int *ints))
      *  Frame buffer operations
      */
 
-static int xxxfb_open(const struct fb_info *info)
+static int xxxfb_open(const struct fb_info *info, int user)
 {
     /* Nothing, only a usage count for the moment */
     MOD_INC_USE_COUNT;
     return 0;
 }
 
-static int xxxfb_release(const struct fb_info *info)
+static int xxxfb_release(const struct fb_info *info, int user)
 {
     MOD_DEC_USE_COUNT;
     return 0;

@@ -171,8 +171,8 @@ static inline void vga_set_origin(unsigned short offset)
      *  Interface used by the world
      */
 
-static int vgafb_open(struct fb_info *info);
-static int vgafb_release(struct fb_info *info);
+static int vgafb_open(struct fb_info *info, int user);
+static int vgafb_release(struct fb_info *info, int user);
 static int vgafb_get_fix(struct fb_fix_screeninfo *fix, int con,
 			 struct fb_info *info);
 static int vgafb_get_var(struct fb_var_screeninfo *var, int con,
@@ -228,7 +228,7 @@ static struct fb_ops vgafb_ops = {
      *  Open/Release the frame buffer device
      */
 
-static int vgafb_open(struct fb_info *info)
+static int vgafb_open(struct fb_info *info, int user)
 
 {
     /*
@@ -239,7 +239,7 @@ static int vgafb_open(struct fb_info *info)
     return(0);
 }
 
-static int vgafb_release(struct fb_info *info)
+static int vgafb_release(struct fb_info *info, int user)
 {
     MOD_DEC_USE_COUNT;
     return(0);

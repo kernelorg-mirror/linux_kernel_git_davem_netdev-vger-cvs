@@ -116,7 +116,7 @@ void vesafb_bmove(struct display *p, int sy, int sx, int dy, int dx,
 	 * Open/Release the frame buffer device
 	 */
 
-static int vesafb_open(struct fb_info *info)
+static int vesafb_open(struct fb_info *info, int user)
 {
 	/*
 	 * Nothing, only a usage count for the moment
@@ -125,7 +125,7 @@ static int vesafb_open(struct fb_info *info)
 	return(0);
 }
 
-static int vesafb_release(struct fb_info *info)
+static int vesafb_release(struct fb_info *info, int user)
 {
 	MOD_DEC_USE_COUNT;
 	return(0);
