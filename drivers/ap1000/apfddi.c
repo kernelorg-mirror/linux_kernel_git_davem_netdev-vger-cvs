@@ -488,6 +488,13 @@ int apfddi_stop(struct device *dev)
 int apfddi_init(struct device *dev)
 {
     int i;
+
+    /*
+     * Check if this thing has already been initialised.
+     */
+    if (apfddi_device != NULL)
+	return -ENODEV;
+
     printk("apfddi_init(): Initialising fddi interface\n");
 
     apfddi_device = dev;

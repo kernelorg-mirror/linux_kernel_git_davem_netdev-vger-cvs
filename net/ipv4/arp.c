@@ -58,6 +58,8 @@
  *					folded into the mainstream FDDI code.
  *					Ack spit, Linus how did you allow that
  *					one in...
+ *		Jes Sorensen	:	Make FDDI work again in 2.1.x and
+ *					clean up the APFDDI & gen. FDDI bits.
  */
 
 /* RFC1122 Status:
@@ -1342,7 +1344,7 @@ int arp_rcv(struct sk_buff *skb, struct device *dev, struct packet_type *pt)
  *	is not from an IP number.  We can't currently handle this, so toss
  *	it. 
  */  
-#if defined(CONFIG_FDDI) || defined(CONFIG_AP1000)
+#if defined(CONFIG_FDDI)
 	if (dev_type == ARPHRD_FDDI)
 	{
 		/*

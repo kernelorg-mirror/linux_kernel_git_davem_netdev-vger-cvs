@@ -1,4 +1,4 @@
-# $Id: config.in,v 1.40 1997-09-07 04:53:54 davem Exp $
+# $Id: config.in,v 1.41 1997-09-23 17:34:01 jes Exp $
 # For a description of the syntax of this configuration file,
 # see the Configure script.
 #
@@ -28,6 +28,7 @@ bool 'Support for AP1000 multicomputer' CONFIG_AP1000
 
 if [ "$CONFIG_AP1000" = "y" ]; then
 	define_bool CONFIG_NO_KEYBOARD y
+	define_bool CONFIG_FDDI y
 	define_bool CONFIG_APFDDI y
 	define_bool CONFIG_APBLOCK y
 	define_bool CONFIG_APBIF y
