@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.101 1996-06-13 09:24:49 ecd Exp $
+/* $Id: entry.S,v 1.102 1996-07-08 23:37:00 miguel Exp $
  * arch/sparc/kernel/entry.S:  Sparc trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -1457,7 +1457,19 @@ C_LABEL(ret_sys_call):
 
 	RESTORE_ALL
 
-	/* Solaris system calls enter here... */
+	/*
+	 * Solaris system calls and indirect system calls enter here.
+         *
+	 * I have named the solaris indirect syscalls to some syscalls 
+	 * that look like they are 
+	 */
+	/* sethi done on the macro */
+        or %l7, %lo(C_LABEL(sys_call_table)), %l7;
+	
+	.align  4
+	.globl  solaris_indirect_syscall
+solaris_indirect_syscall:
+	
 	.align	4
 	.globl	solaris_syscall
 solaris_syscall:
