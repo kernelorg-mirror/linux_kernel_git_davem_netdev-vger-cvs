@@ -1,4 +1,4 @@
-/* $Id: io-unit.c,v 1.8 1998-02-27 13:38:51 jj Exp $
+/* $Id: io-unit.c,v 1.9 1998-03-02 13:56:14 jj Exp $
  * io-unit.c:  IO-UNIT specific routines for memory management.
  *
  * Copyright (C) 1997,1998 Jakub Jelinek    (jj@sunsite.mff.cuni.cz)
@@ -106,7 +106,7 @@ nexti:	scan = find_next_zero_bit(iounit->bmap, limit, scan);
 	for (k = 1, scan++; k < npages; k++)
 		if (test_bit(scan++, iounit->bmap))
 			goto nexti;
-	iounit->rotor[j - 1] = scan;
+	iounit->rotor[j - 1] = (scan < limit) ? scan : iounit->limit[j - 1];
 	scan -= npages;
 	iopte = MKIOPTE(mmu_v2p(vaddr & PAGE_MASK));
 	vaddr = IOUNIT_DMA_BASE + (scan << PAGE_SHIFT) + (vaddr & ~PAGE_MASK);
