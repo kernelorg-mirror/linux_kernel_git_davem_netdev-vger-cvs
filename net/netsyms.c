@@ -406,7 +406,6 @@ EXPORT_SYMBOL(secure_ipv6_id);
 
 #endif
 
-#ifdef CONFIG_NETLINK
 EXPORT_SYMBOL(netlink_set_err);
 EXPORT_SYMBOL(netlink_broadcast);
 EXPORT_SYMBOL(netlink_unicast);
@@ -417,7 +416,6 @@ EXPORT_SYMBOL(netlink_ack);
 EXPORT_SYMBOL(netlink_attach);
 EXPORT_SYMBOL(netlink_detach);
 EXPORT_SYMBOL(netlink_post);
-#endif
 #endif
 
 #ifdef CONFIG_RTNETLINK

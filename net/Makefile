@@ -10,7 +10,7 @@ O_TARGET :=	network.o
 mod-subdirs :=	ipv4/netfilter ipv6/netfilter ipx irda bluetooth atm netlink sched
 export-objs :=	netsyms.o
 
-subdir-y :=	core ethernet
+subdir-y :=	core ethernet netlink
 subdir-m :=	ipv4 # hum?
 
 
@@ -27,7 +27,6 @@ endif
 endif
 
 subdir-$(CONFIG_KHTTPD)		+= khttpd
-subdir-$(CONFIG_NETLINK)	+= netlink
 subdir-$(CONFIG_PACKET)		+= packet
 subdir-$(CONFIG_NET_SCHED)	+= sched
 subdir-$(CONFIG_BRIDGE)		+= bridge
