@@ -354,6 +354,7 @@ sys_init_module(const char *name_user, struct module *mod_user)
 	if (modsize != mod->size) {
 		/* Ok, lets free __init part now */
 		module_shrink(mod, modsize);
+		mod->size = mod->runsize;
 	}
 	mod->usecount--;
 
