@@ -386,13 +386,13 @@ static void dump_packet(const struct iphdr *ip,
 	       (ntohl(ip->saddr)>>8)&0xFF,
 	       (ntohl(ip->saddr))&0xFF,
 	       src_port,
-	       (ntohl(ip->saddr)>>24)&0xFF,
-	       (ntohl(ip->saddr)>>16)&0xFF,
-	       (ntohl(ip->saddr)>>8)&0xFF,
-	       (ntohl(ip->saddr))&0xFF,
+	       (ntohl(ip->daddr)>>24)&0xFF,
+	       (ntohl(ip->daddr)>>16)&0xFF,
+	       (ntohl(ip->daddr)>>8)&0xFF,
+	       (ntohl(ip->daddr))&0xFF,
 	       dst_port,
 	       ntohs(ip->tot_len), ip->tos, ntohs(ip->id),
-	       ip->frag_off, ip->ttl);
+	       ntohs(ip->frag_off), ip->ttl);
 
 	for (opti = 0; opti < (ip->ihl - sizeof(struct iphdr) / 4); opti++)
 		printk(" O=0x%8.8X", *opt++);
@@ -573,32 +573,38 @@ ip_fw_check(struct iphdr *ip,
 		return FW_BLOCK;
 	}
 
-	/*
-	 *	 Header fragment for TCP is too small to check the bits.
+	/* Check for too-small packets (not non-first fragments).
+	 * For each protocol, we assume that we can get the required
+	 * information, eg. port number or ICMP type.  If this fails,
+	 * reject it. 
+	 * 
+	 * Sizes might as well be rounded up to 8 here, since either
+	 * there are more fragments to come (which must be on 8-byte
+	 * boundaries), or this is a bogus packet anyway.
 	 */
-	 
-	if(ip->protocol==IPPROTO_TCP && (ip->ihl<<2)+16 > ntohs(ip->tot_len)) {
-		if (!testing && net_ratelimit()) {
-			printk("TCP packet too short.\n");
-			dump_packet(ip,rif,NULL,NULL,0,0);
+	if (offset == 0) {
+		unsigned int size_req;
+		switch (ip->protocol) {
+		case IPPROTO_TCP:
+			/* Don't care about things past flags word */
+			size_req = 16; 
+			break;
+
+		case IPPROTO_UDP:
+		case IPPROTO_ICMP:
+			size_req = 8;
+			break;
+
+		default:
+			size_req = 0;
 		}
-		return FW_BLOCK;
-	}
-	/*
-	 *	Too short.
-	 *
-	 *	But only too short for a packet with ports...
-	 */
-	 
-	if (ip->protocol==IPPROTO_UDP 
-	    && (ip->ihl<<2)+8 > ntohs(ip->tot_len)
-	    && (ip->protocol==IPPROTO_TCP || ip->protocol==IPPROTO_UDP))
-	{		
-		if (!testing && net_ratelimit()) {
-			printk("UDP packet too short.\n");
-			dump_packet(ip,rif,NULL,NULL,0,0);
+		if (ntohs(ip->tot_len) < (ip->ihl<<2)+size_req) {
+			if (!testing && net_ratelimit()) {
+				printk("Packet too short.\n");
+				dump_packet(ip,rif,NULL,NULL,0,0);
+			}
+			return FW_BLOCK;
 		}
-		return FW_BLOCK;
 	}
 
 	src = ip->saddr;
