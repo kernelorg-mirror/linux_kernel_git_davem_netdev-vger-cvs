@@ -168,6 +168,7 @@ static unsigned int reject(struct sk_buff **pskb,
     		icmp_send(*pskb, ICMP_DEST_UNREACH, ICMP_HOST_ANO, 0);
     		break;
     	case IPT_ICMP_ECHOREPLY: {
+#if 0
 		struct icmphdr *icmph  = (struct icmphdr *)
 			((u_int32_t *)(*pskb)->nh.iph + (*pskb)->nh.iph->ihl);
 		unsigned int datalen = (*pskb)->len - (*pskb)->nh.iph->ihl * 4;
@@ -186,6 +187,7 @@ static unsigned int reject(struct sk_buff **pskb,
 			icmp_param.data_len=datalen;
 			icmp_reply(&icmp_param, *pskb);
 		}
+#endif
 	}
 	break;
 	case IPT_TCP_RESET:
