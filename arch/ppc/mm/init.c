@@ -750,10 +750,13 @@ static void mapin_ram()
     
 #ifdef MAP_RAM_WITH_SEGREGS
     printk("Mapping ram with segment registers, clearing bats.\n");
-    /* zero out the bats mapping _ram_ (not io areas)*/
-    memset(&BAT2, 0,sizeof(BAT2));
-    memset(&BAT2_601, 0,sizeof(BAT2));
-    memset(&BAT3_601, 0,sizeof(BAT2));
+    /* 
+     * turn off bat mapping kernel since being done with segregs
+     * don't zero them though since we use the values
+     */
+    BAT2.batu.vs = BAT2.batu.vp = 0;
+    BAT2_601.batu.vs = BAT2_601.batu.vp = 0;
+    BAT3_601.batu.vs = BAT3_601.batu.vp = 0;
 #endif /* MAP_RAM_WITH_SEGREGS */
 
     if ( _machine == _MACH_Pmac )
@@ -991,11 +994,11 @@ MMU_init(void)
 		BAT1_601.batu.bepi = BAT1_601.batl.brpn = BAT1.batu.bepi;
 		break;
 	case _MACH_Pmac:
-		/* pmac doesn't use bats for io areas yet */
-		memset(&BAT0,0,sizeof(BAT0));
-		memset(&BAT1,0,sizeof(BAT1));
-		memset(&BAT0_601,0,sizeof(BAT0_601));
-		memset(&BAT1_601,0,sizeof(BAT1_601));
+		/* pmac doesn't use these for io areas yet */
+		BAT0.batu.vs = BAT0.batu.vp = 0;
+		BAT1.batu.vs = BAT1.batu.vp = 0;
+		BAT0_601.batl.v = BAT0_601.batu.vp = BAT0_601.batu.vs = 0;
+		BAT1_601.batl.v = BAT1_601.batu.vp = BAT1_601.batu.vs = 0;
 		break;
 	}
 }
