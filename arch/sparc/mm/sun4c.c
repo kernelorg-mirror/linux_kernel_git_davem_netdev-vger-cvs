@@ -631,9 +631,7 @@ static inline void sun4c_alloc_pseg(unsigned long address)
 	unsigned char cur_ctx = get_context();
 	int kernel_address = (address >= KERNBASE);
 	int user_address = !kernel_address;
-	int flags;
 
-	save_flags(flags); cli();
 	psegp = s4cpseg_free.next;
 	if(psegp != &s4cpseg_free) {
 		remove_pseg_list(psegp);
@@ -647,7 +645,6 @@ static inline void sun4c_alloc_pseg(unsigned long address)
 			sun4c_distribute_kernel_mapping(address, psegp->pseg);
 		else
 			put_segmap(address, psegp->pseg);
-		restore_flags(flags);
 		return;
 	}
 	psegp = s4cpseg_used.prev; /* Take last used list entry. */
@@ -674,7 +671,6 @@ static inline void sun4c_alloc_pseg(unsigned long address)
 	add_to_used_pseg_list(psegp);
 	if(user_address)
 		add_pseg_ctxlist(psegp, cur_ctx);
-	restore_flags(flags);
 }
 
 /*
@@ -689,9 +685,11 @@ void sun4c_update_mmu_cache(struct vm_area_struct * vma,
 	pmd_t *pmdp;
 	pte_t *ptable;
 	int pnum = 64;
-	int segmap;
+	int flags;
+	unsigned long segmap;
 
-	segmap = (int) get_segmap(address & SUN4C_REAL_PGDIR_MASK);
+	save_flags(flags); cli();
+	segmap = get_segmap(address & SUN4C_REAL_PGDIR_MASK);
 	if(segmap == invalid_segment) {
 		address &= SUN4C_REAL_PGDIR_MASK;
 		sun4c_alloc_pseg(address);
@@ -702,12 +700,15 @@ void sun4c_update_mmu_cache(struct vm_area_struct * vma,
 		pmdp = sun4c_pmd_offset(pgdp, address);
 		ptable = sun4c_pte_offset(pmdp, address);
 		while(pnum--) {
+			/* XXX Update referenced bits in ptable XXX */
 			put_pte(address, pte_val(*ptable++));
 			address += PAGE_SIZE;
 		};
 	} else
 		/* If there was segment loaded already, just load the pte. */
 		put_pte((address & PAGE_MASK), pte_val(pte));
+
+	restore_flags(flags);
 }
 
 /* Paging initialization on the Sun4c. */
@@ -950,7 +951,7 @@ void sun4c_lock_entire_kernel(unsigned long start_mem)
 {
 	unsigned long addr = (unsigned long) &end;
 
-	addr = SUN4C_REAL_PGDIR_ALIGN(addr);
+	addr = (addr & SUN4C_REAL_PGDIR_MASK);
 	start_mem = SUN4C_REAL_PGDIR_ALIGN(start_mem);
 	while(addr < start_mem) {
 		sun4c_lock_tlb_entry(addr);
