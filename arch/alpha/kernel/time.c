@@ -48,17 +48,22 @@ static int set_rtc_mmss(unsigned long);
 
 /* lump static variables together for more efficient access: */
 static struct {
-	__u32		last_time;		/* cycle counter last time it got invoked */
-	__u32		max_cycles_per_tick;	/* more makes us think we lost an interrupt */
-	unsigned long	scaled_ticks_per_cycle;	/* ticks/cycle * 2^48 */
-	long		last_rtc_update;	/* last time the cmos clock got updated */
+	/* cycle counter last time it got invoked */
+	unsigned long last_time;
+	/* more makes us think we lost an interrupt  */
+	unsigned long max_cycles_per_tick;
+	/* ticks/cycle * 2^48 */
+	unsigned long scaled_ticks_per_cycle;
+	/* last time the cmos clock got updated */
+	time_t last_rtc_update;
+	/* marks if hwrpb->cycle_freq is bad */
+	int cycle_freq_lossage;
 } state;
 
 
 static inline __u32 rpcc(void)
 {
     __u32 result;
-
     asm volatile ("rpcc %0" : "r="(result));
     return result;
 }
@@ -90,16 +95,17 @@ void timer_interrupt(int irq, void *dev, struct pt_regs * regs)
 	 * CMOS clock accordingly every ~11 minutes. Set_rtc_mmss() has to be
 	 * called as close as possible to 500 ms before the new second starts.
 	 */
-	if (time_state != TIME_BAD && xtime.tv_sec > state.last_rtc_update + 660 &&
-	    xtime.tv_usec > 500000 - (tick >> 1) &&
-	    xtime.tv_usec < 500000 + (tick >> 1))
-	  if (set_rtc_mmss(xtime.tv_sec) == 0)
-	    state.last_rtc_update = xtime.tv_sec;
-	  else
-	    state.last_rtc_update = xtime.tv_sec - 600; /* do it again in 60 s */
+	if (time_state != TIME_BAD
+	    && xtime.tv_sec > state.last_rtc_update + 660
+	    && xtime.tv_usec > 500000 - (tick >> 1)
+	    && xtime.tv_usec < 500000 + (tick >> 1)) {
+		int tmp = set_rtc_mmss(xtime.tv_sec);
+		state.last_rtc_update = xtime.tv_sec - (tmp ? 600 : 0);
+	}
 }
 
-/* Converts Gregorian date to seconds since 1970-01-01 00:00:00.
+/*
+ * Converts Gregorian date to seconds since 1970-01-01 00:00:00.
  * Assumes input in normal date format, i.e. 1980-12-31 23:59:59
  * => year=1980, mon=12, day=31, hour=23, min=59, sec=59.
  *
@@ -160,14 +166,14 @@ void time_init(void)
 		year = CMOS_READ(RTC_YEAR);
 	} while (sec != CMOS_READ(RTC_SECONDS));
 	if (!(CMOS_READ(RTC_CONTROL) & RTC_DM_BINARY) || RTC_ALWAYS_BCD)
-	  {
-	    BCD_TO_BIN(sec);
-	    BCD_TO_BIN(min);
-	    BCD_TO_BIN(hour);
-	    BCD_TO_BIN(day);
-	    BCD_TO_BIN(mon);
-	    BCD_TO_BIN(year);
-	  }
+	{
+		BCD_TO_BIN(sec);
+		BCD_TO_BIN(min);
+		BCD_TO_BIN(hour);
+		BCD_TO_BIN(day);
+		BCD_TO_BIN(mon);
+		BCD_TO_BIN(year);
+	}
 #ifdef ALPHA_PRE_V1_2_SRM_CONSOLE
 	/*
 	 * The meaning of life, the universe, and everything. Plus
@@ -185,8 +191,19 @@ void time_init(void)
 		extern void __you_loose (void);
 		__you_loose();
 	}
+
+	/* Ho hum, sometimes we don't get a real cycle frequency from 
+	   the console.  Do what we can to figure it out.  */
+	state.cycle_freq_lossage = (hwrpb->cycle_freq == 0);
+	if (state.cycle_freq_lossage) {
+		/* Something temporary for our calculations. 
+		   Overestimation is better than not. */
+		hwrpb->cycle_freq = 500000000;
+	}
+
 	state.last_time = rpcc();
-	state.scaled_ticks_per_cycle = ((unsigned long) HZ << FIX_SHIFT) / hwrpb->cycle_freq;
+	state.scaled_ticks_per_cycle
+		= ((unsigned long) HZ << FIX_SHIFT) / hwrpb->cycle_freq;
 	state.max_cycles_per_tick = (2 * hwrpb->cycle_freq) / HZ;
 	state.last_rtc_update = 0;
 
@@ -203,22 +220,76 @@ void time_init(void)
 	/* setup timer */ 
         irq_handler = timer_interrupt;
         if (request_irq(TIMER_IRQ, irq_handler, 0, "timer", NULL))
-	  panic("Could not allocate timer IRQ!");
+		panic("Could not allocate timer IRQ!");
+}
+
+void calibrate_cycle_freq(void)
+{
+	__u32 now, then;
+	unsigned long target, freq;
+
+	if (!state.cycle_freq_lossage)
+		return;
+	printk("HWPRB Cycle Frequency Bogus.  Recalibrating... ");
+
+	/* Wait a bit and see what the cycle counter looks like.  */
+	target = jiffies;
+	then = rpcc();
+	target += HZ;
+	do { } while (jiffies != target);
+	now = rpcc();
+
+	freq = now - then;
+	printk("%lu Hz approx\n", freq);
+
+	hwrpb->cycle_freq = freq;
+	state.scaled_ticks_per_cycle = ((unsigned long)HZ << FIX_SHIFT) / freq;
+	state.max_cycles_per_tick = (2 * freq) / HZ;
 }
 
 /*
- * We could get better timer accuracy by using the alpha
- * time counters or something.  Now this is limited to
- * the HZ clock frequency.
+ * Use the cycle counter to estimate an displacement from the last time
+ * tick.  Unfortunately the Alpha designers made only the low 32-bits of
+ * the cycle counter active, so we overflow on 8.2 seconds on a 500MHz
+ * part.  So we can't do the "find absolute time in terms of cycles" thing
+ * that the other ports do.
  */
 void do_gettimeofday(struct timeval *tv)
 {
-	unsigned long flags;
+	unsigned long flags, now, delta_cycles, delta_usec;
+	unsigned long sec, usec;
 
-	save_flags(flags);
-	cli();
-	*tv = xtime;
+	now = rpcc();
+	save_and_cli(flags);
+	sec = xtime.tv_sec;
+	usec = xtime.tv_usec;
+	delta_cycles = now - state.last_time;
 	restore_flags(flags);
+
+	/*
+	 * usec = cycles * ticks_per_cycle * 2**48 * 1e6 / (2**48 * ticks)
+	 *	= cycles * (s_t_p_c) * 1e6 / (2**48 * ticks)
+	 *	= cycles * (s_t_p_c) * 15625 / (2**42 * ticks)
+	 *
+	 * which, given a 600MHz cycle and a 1024Hz tick, has a
+	 * dynamic range of about 1.7e17, which is less than the
+	 * 1.8e19 in an unsigned long, so we are safe from overflow.
+	 *
+	 * Round, but with .5 up always, since .5 to even is harder
+	 * with no clear gain.
+	 */
+
+	delta_usec = delta_cycles * state.scaled_ticks_per_cycle * 15625;
+	delta_usec = ((delta_usec / ((1UL << (FIX_SHIFT-6)) * HZ)) + 1) / 2;
+
+	usec += delta_usec;
+	if (usec >= 1000000) {
+		sec += 1;
+		usec -= 1000000;
+	}
+
+	tv->tv_sec = sec;
+	tv->tv_usec = usec;
 }
 
 void do_settimeofday(struct timeval *tv)
@@ -245,10 +316,12 @@ static int set_rtc_mmss(unsigned long nowtime)
 	int real_seconds, real_minutes, cmos_minutes;
 	unsigned char save_control, save_freq_select;
 
-	save_control = CMOS_READ(RTC_CONTROL); /* tell the clock it's being set */
+	/* Tell the clock it's being set */
+	save_control = CMOS_READ(RTC_CONTROL);
 	CMOS_WRITE((save_control|RTC_SET), RTC_CONTROL);
 
-	save_freq_select = CMOS_READ(RTC_FREQ_SELECT); /* stop and reset prescaler */
+	/* Stop and reset prescaler */
+	save_freq_select = CMOS_READ(RTC_FREQ_SELECT);
 	CMOS_WRITE((save_freq_select|RTC_DIV_RESET2), RTC_FREQ_SELECT);
 
 	cmos_minutes = CMOS_READ(RTC_MINUTES);
@@ -263,8 +336,10 @@ static int set_rtc_mmss(unsigned long nowtime)
 	 */
 	real_seconds = nowtime % 60;
 	real_minutes = nowtime / 60;
-	if (((abs(real_minutes - cmos_minutes) + 15)/30) & 1)
-		real_minutes += 30;		/* correct for half hour time zone */
+	if (((abs(real_minutes - cmos_minutes) + 15)/30) & 1) {
+		/* correct for half hour time zone */
+		real_minutes += 30;
+	}
 	real_minutes %= 60;
 
 	if (abs(real_minutes - cmos_minutes) < 30) {
