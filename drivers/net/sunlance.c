@@ -54,9 +54,9 @@ static char *lancedma = "LANCE DMA";
 #include <linux/etherdevice.h>
 #include <linux/skbuff.h>
 
-/* Define: 2^2 Tx buffers and 2^4 Rx buffers */
+/* Define: 2^4 Tx buffers and 2^4 Rx buffers */
 #ifndef LANCE_LOG_TX_BUFFERS
-#define LANCE_LOG_TX_BUFFERS 2
+#define LANCE_LOG_TX_BUFFERS 4
 #define LANCE_LOG_RX_BUFFERS 4
 #endif
 
@@ -101,6 +101,7 @@ static char *lancedma = "LANCE DMA";
 
 #define LE_T1_OWN       0x80    /* Lance owns the packet */
 #define LE_T1_ERR       0x40    /* Error summary */
+#define LE_T1_EMORE     0x10    /* Error: more than one retry needed */
 #define LE_T1_EONE      0x08    /* Error: one retry needed */
 #define LE_T1_EDEF      0x04    /* Error: deferred */
 #define LE_T1_SOP       0x02    /* Start of packet */
@@ -313,7 +314,7 @@ static int init_restart_lance (struct lance_private *lp)
 		else
 			creg &= ~DMA_E_BURST8;
 
-		creg |= (DMA_DSBL_RD_DRN | DMA_DSBL_WR_INV);
+		creg |= (DMA_DSBL_RD_DRN | DMA_DSBL_WR_INV | DMA_FIFO_INV);
 
 		if (lp->tpe)
 			creg |= DMA_EN_ENETAUI;
@@ -395,6 +396,7 @@ static int lance_rx (struct device *dev)
 				printk ("%s: Memory squeeze, deferring packet.\n",
 					dev->name);
 				lp->stats.rx_dropped++;
+				rd->mblength = 0;
 				rd->rmd1_bits = LE_R1_OWN;
 				lp->rx_new = (lp->rx_new + 1) & RX_RING_MOD_MASK;
 				return 0;
@@ -412,6 +414,7 @@ static int lance_rx (struct device *dev)
 		}
 
 		/* Return the packet to the pool */
+		rd->mblength = 0;
 		rd->rmd1_bits = LE_R1_OWN;
 		lp->rx_new = (lp->rx_new + 1) & RX_RING_MOD_MASK;
 	}
@@ -437,6 +440,7 @@ static int lance_tx (struct device *dev)
 		if (td->tmd1_bits & LE_T1_ERR) {
 			status = td->misc;
 	    
+			lp->stats.tx_errors++;
 			if (status & LE_T3_RTY)  lp->stats.tx_aborted_errors++;
 			if (status & LE_T3_CLOS) lp->stats.tx_carrier_errors++;
 			if (status & LE_T3_LCOL) lp->stats.tx_window_errors++;
@@ -457,7 +461,23 @@ static int lance_tx (struct device *dev)
 				return 0;
 			}
 		} else if ((td->tmd1_bits & LE_T1_POK) == LE_T1_POK) {
-			td->tmd1_bits = 0;
+			/*
+			 * So we don't count the packet more than once.
+			 */
+			td->tmd1_bits &= ~(LE_T1_POK);
+
+			/* One collision before packet was sent. */
+			if (td->tmd1_bits & LE_T1_EONE)
+				lp->stats.collisions++;
+
+			/* More than one collision, be optimistic. */
+			if (td->tmd1_bits & LE_T1_EMORE)
+				lp->stats.collisions += 2;
+
+			/* What to set here? */
+			if (td->tmd1_bits & LE_T1_EDEF)
+				/* EMPTY */ ;
+
 			lp->stats.tx_packets++;
 		}
 	
@@ -625,6 +645,7 @@ static int lance_start_xmit (struct sk_buff *skb, struct device *dev)
 	struct lance_private *lp = (struct lance_private *)dev->priv;
 	volatile struct lance_regs *ll = lp->ll;
 	volatile struct lance_init_block *ib = lp->init_block;
+	volatile unsigned long flush;
 	int entry, skblen, len;
 	int status = 0;
 	static int outs;
@@ -702,6 +723,11 @@ static int lance_start_xmit (struct sk_buff *skb, struct device *dev)
     
 	if (TX_BUFFS_AVAIL)
 		dev->tbusy = 0;
+
+	/* Read back CSR to invalidate the E-Cache.
+	 * This is needed, because DMA_DSBL_WR_INV is set. */
+	if (lp->ledma)
+		flush = ll->rdp;
 
 	return status;
 }
