@@ -47,6 +47,8 @@ struct video_init
 };
 
 extern int init_bttv_cards(struct video_init *);
+extern int init_bwqcams(struct video_init *);
+extern int init_cqcams(struct video_init *);
 
 static struct video_init video_init_list[]={
 #ifdef CONFIG_VIDEO_BT848
