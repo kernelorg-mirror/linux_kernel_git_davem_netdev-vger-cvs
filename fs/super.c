@@ -331,7 +331,8 @@ int get_filesystem_info( char *buf )
 	while ( tmp && len < PAGE_SIZE - 160)
 	{
 		len += sprintf( buf + len, "%s %s %s %s",
-			tmp->mnt_devname, tmp->mnt_dirname, tmp->mnt_sb->s_type->name,
+			tmp->mnt_devname, tmp->mnt_dirname, 
+			tmp->mnt_sb->s_type?tmp->mnt_sb->s_type->name:"BUG!",
 			tmp->mnt_flags & MS_RDONLY ? "ro" : "rw" );
 		for (fs_infop = fs_info; fs_infop->flag; fs_infop++) {
 		  if (tmp->mnt_flags & fs_infop->flag) {
@@ -339,7 +340,7 @@ int get_filesystem_info( char *buf )
 		    len += strlen(fs_infop->str);
 		  }
 		}
-		if (!strcmp("nfs", tmp->mnt_sb->s_type->name)) {
+		if (tmp->mnt_sb->s_type && !strcmp("nfs", tmp->mnt_sb->s_type->name)) {
 			nfss = &tmp->mnt_sb->u.nfs_sb.s_server;
 			if (nfss->rsize != NFS_DEF_FILE_IO_BUFFER_SIZE) {
 				len += sprintf(buf+len, ",rsize=%d",
@@ -800,7 +801,7 @@ int do_mount(kdev_t dev, const char * dev_name, const char * dir_name, const cha
 {
 	struct dentry * dir_d = NULL;
 	struct super_block * sb;
-	struct vfsmount * vfsmnt;
+	struct vfsmount * vfsmnt = NULL;
 	int error;
 
 	down(&mount_sem);
@@ -860,6 +861,8 @@ int do_mount(kdev_t dev, const char * dev_name, const char * dir_name, const cha
 
 dput_and_out:
 	dput(dir_d);
+	if (vfsmnt)
+		remove_vfsmnt(dev);
 out:
 	up(&mount_sem);
 	return error;	
