@@ -39,6 +39,7 @@
 #include <asm/pgtable.h>
 #include <asm/mmu.h>
 #include <asm/residual.h>
+#include <linux/init.h>
 #ifdef CONFIG_BLK_DEV_INITRD
 #include <linux/blk.h>		/* for initrd_* */
 #endif
@@ -48,15 +49,7 @@
 #ifdef CONFIG_MBX
 #include <asm/mbx.h>
 #endif
-
-#ifndef CONFIG_8xx
-unsigned long _SDR1;
-PTE *Hash, *Hash_end;
-unsigned long Hash_size, Hash_mask;
-#endif /* CONFIG_8xx */
-
-/* ifdef APUS specific stuff until the merge is completed. -jskov */
-#ifdef CONFIG_APUS
+#ifdef CONFIG_APUS /* ifdef APUS specific stuff until the merge is completed. -jskov */
 #include <asm/setup.h>
 #include <asm/amigahw.h>
 #endif
@@ -74,24 +67,33 @@ char *klimit = _end;
 struct device_node *memory_node;
 unsigned long ioremap_base;
 unsigned long ioremap_bot;
+unsigned long avail_start;
 #ifndef __SMP__
 struct pgtable_cache_struct quicklists;
 #endif
 
-#ifndef CONFIG_8xx
-static void hash_init(void);
-#endif /* CONFIG_8xx */
+void MMU_init(void);
+unsigned long *prep_find_end_of_memory(void);
+unsigned long *pmac_find_end_of_memory(void);
+extern unsigned long *find_end_of_memory(void);
 static void mapin_ram(void);
 static void *MMU_get_page(void);
 void map_page(struct task_struct *, unsigned long va,
 		     unsigned long pa, int flags);
 extern void die_if_kernel(char *,struct pt_regs *,long);
 extern void show_net_buffers(void);
-extern unsigned long *find_end_of_memory(void);
 
 extern struct task_struct *current_set[NR_CPUS];
 
+#ifndef CONFIG_8xx
+unsigned long _SDR1;
+PTE *Hash, *Hash_end;
+unsigned long Hash_size, Hash_mask;
+static void hash_init(void);
+#endif /* CONFIG_8xx */
 #ifdef CONFIG_MBX
+void set_mbx_memory(void);
+
 /* This is a big hack that may not yet work correctly.
  * The MBX8xx boards have a single DIMM socket for additional memory.
  * Although it appears you can set magical locations in the serial
@@ -119,8 +121,9 @@ extern struct task_struct *current_set[NR_CPUS];
  * define DIMM_8xx to enable this feature.
  * define DIMM_SIZE to reflect the bank size (DIMM size divided by two).
  */
-/*#define DIMM_8xx      1 */
-#define DIMM_SIZE       (16 * 1024 * 1024)
+/*#define DIMM_8xx      1*/
+/* I have a 32M dimm in this critter - Cort */
+#define DIMM_SIZE       (16<<20)
 #endif /* CONFIG_MBX */
 
 /*
@@ -389,144 +392,7 @@ get_mem_prop(char *name, struct mem_pieces *mp)
 	coalesce_mem_pieces(mp);
 }
 
-/*
- * On systems with Open Firmware, collect information about
- * physical RAM and which pieces are already in use.
- * At this point, we have (at least) the first 8MB mapped with a BAT.
- * Our text, data, bss use something over 1MB, starting at 0.
- * Open Firmware may be using 1MB at the 4MB point.
- */
-unsigned long *pmac_find_end_of_memory(void)
-{
-	unsigned long a, total;
-	unsigned long kstart, ksize;
-	int i;
-
-	memory_node = find_devices("memory");
-	if (memory_node == NULL) {
-		printk(KERN_ERR "can't find memory node\n");
-		abort();
-	}
-
-	/*
-	 * Find out where physical memory is, and check that it
-	 * starts at 0 and is contiguous.  It seems that RAM is
-	 * always physically contiguous on Power Macintoshes,
-	 * because MacOS can't cope if it isn't.
-	 *
-	 * Supporting discontiguous physical memory isn't hard,
-	 * it just makes the virtual <-> physical mapping functions
-	 * more complicated (or else you end up wasting space
-	 * in mem_map).
-	 */
-	get_mem_prop("reg", &phys_mem);
-	if (phys_mem.n_regions == 0)
-		panic("No RAM??");
-	a = phys_mem.regions[0].address;
-	if (a != 0)
-		panic("RAM doesn't start at physical address 0");
-	total = phys_mem.regions[0].size;
-	if (phys_mem.n_regions > 1) {
-		printk("RAM starting at 0x%x is not contiguous\n",
-		       phys_mem.regions[1].address);
-		printk("Using RAM from 0 to 0x%lx\n", total-1);
-		phys_mem.n_regions = 1;
-	}
-
-	/* record which bits the prom is using */
-	get_mem_prop("available", &phys_avail);
-	prom_mem = phys_mem;
-	for (i = 0; i < phys_avail.n_regions; ++i)
-		remove_mem_piece(&prom_mem, phys_avail.regions[i].address,
-				 phys_avail.regions[i].size, 1);
-
-	/*
-	 * phys_avail records memory we can use now.
-	 * prom_mem records memory allocated by the prom that we
-	 * don't want to use now, but we'll reclaim later.
-	 * Make sure the kernel text/data/bss is in neither.
-	 */
-	kstart = __pa(_stext);	/* should be 0 */
-	ksize = PAGE_ALIGN(klimit - _stext);
-	remove_mem_piece(&phys_avail, kstart, ksize, 0);
-	remove_mem_piece(&prom_mem, kstart, ksize, 0);
-	remove_mem_piece(&phys_avail, 0, 0x4000, 0);
-	remove_mem_piece(&prom_mem, 0, 0x4000, 0);
-
-	return __va(total);
-}
 #endif /* CONFIG_8xx */
-
-#ifdef CONFIG_APUS
-#define HARDWARE_MAPPED_SIZE (512*1024)
-unsigned long *apus_find_end_of_memory(void)
-{
-	unsigned long kstart, ksize;
-
-	/* Add the chunk that ADOS does not see. Removed again below. */
-	m68k_memory[0].size += HARDWARE_MAPPED_SIZE;
-
-	append_mem_piece(&phys_mem, m68k_memory[0].addr, m68k_memory[0].size);
-
-	phys_avail = phys_mem;
-	kstart = __pa(_stext);
-	ksize = PAGE_ALIGN(klimit - _stext);
-	remove_mem_piece(&phys_avail, kstart, ksize, 1);
-
-	/* Remove the upper HARDWARE_MAPPED_SIZE bytes where the address
-	 * range 0xfff00000-0xfffx0000 is mapped to.
-	 * We do it this way to ensure that the memory registered in the
-	 * system has a power-of-two size.
-	 */
-	remove_mem_piece(&phys_avail, 
-			 (m68k_memory[0].addr + m68k_memory[0].size 
-			  - HARDWARE_MAPPED_SIZE),
-			 HARDWARE_MAPPED_SIZE, 1);
-
-	/* FIXME:APUS: Only handles one block of memory! Problem is
-	 * that the VTOP/PTOV code in head.S would be a mess if it had
-	 * to handle more than one block.
-	 */
-	return __va(m68k_memory[0].addr + m68k_memory[0].size);
-}
-#endif
-
-/*
- * Find some memory for setup_arch to return.
- * We use the last chunk of available memory as the area
- * that setup_arch returns, making sure that there are at
- * least 32 pages unused before this for MMU_get_page to use.
- */
-unsigned long avail_start;
-
-unsigned long find_available_memory(void)
-{
-	int i;
-	unsigned long a, free;
-	unsigned long start, end;
-
-	free = 0;
-	if (_machine == _MACH_mbx) {
-		/* Return the first, not the last region, because we
-                 * may not yet have properly initialized the additonal
-                 * memory DIMM.
-                 */
-                a = PAGE_ALIGN(phys_avail.regions[0].address);
-                avail_start = (unsigned long) __va(a);
-                return avail_start;
-        }
-	
-	for (i = 0; i < phys_avail.n_regions - 1; ++i) {
-		start = phys_avail.regions[i].address;
-		end = start + phys_avail.regions[i].size;
-		free += (end & PAGE_MASK) - PAGE_ALIGN(start);
-	}
-	a = PAGE_ALIGN(phys_avail.regions[i].address);
-	if (free < 32 * PAGE_SIZE)
-		a += 32 * PAGE_SIZE - free;
-	avail_start = (unsigned long) __va(a);
-	return avail_start;
-}
 
 void show_mem(void)
 {
@@ -599,146 +465,6 @@ void show_mem(void)
 }
 
 extern unsigned long free_area_init(unsigned long, unsigned long);
-
-/*
- * paging_init() sets up the page tables - in fact we've already done this.
- */
-unsigned long paging_init(unsigned long start_mem, unsigned long end_mem)
-{
-	/*
-	 * Grab some memory for bad_page and bad_pagetable to use.
-	 */
-	empty_bad_page = PAGE_ALIGN(start_mem);
-	empty_bad_page_table = empty_bad_page + PAGE_SIZE;
-	start_mem = empty_bad_page + 2 * PAGE_SIZE;
-
-	/* note: free_area_init uses its second argument
-	   to size the mem_map array. */
-	start_mem = free_area_init(start_mem, end_mem);
-	return start_mem;
-}
-
-void mem_init(unsigned long start_mem, unsigned long end_mem)
-{
-	unsigned long addr;
-	int i;
-	unsigned long a, lim;
-	int codepages = 0;
-	int datapages = 0;
-	int initpages = 0;
-	extern unsigned int rtas_data, rtas_size;
-
-	end_mem &= PAGE_MASK;
-	high_memory = (void *) end_mem;
-	max_mapnr = MAP_NR(high_memory);
-	num_physpages = max_mapnr;	/* RAM is assumed contiguous */
-
-	/* mark usable pages in the mem_map[] */
-	start_mem = PAGE_ALIGN(start_mem);
-
-#ifndef CONFIG_8xx
-	remove_mem_piece(&phys_avail, __pa(avail_start),
-			 start_mem - avail_start, 1);
-
-	for (addr = PAGE_OFFSET; addr < end_mem; addr += PAGE_SIZE)
-		set_bit(PG_reserved, &mem_map[MAP_NR(addr)].flags);
-
-	for (i = 0; i < phys_avail.n_regions; ++i) {
-		a = (unsigned long) __va(phys_avail.regions[i].address);
-		lim = a + phys_avail.regions[i].size;
-		a = PAGE_ALIGN(a);
-		for (; a < lim; a += PAGE_SIZE)
-			clear_bit(PG_reserved, &mem_map[MAP_NR(a)].flags);
-	}
-	phys_avail.n_regions = 0;
-
-	/* free the prom's memory - no-op on prep */
-	for (i = 0; i < prom_mem.n_regions; ++i) {
-		a = (unsigned long) __va(prom_mem.regions[i].address);
-		lim = a + prom_mem.regions[i].size;
-		a = PAGE_ALIGN(a);
-		for (; a < lim; a += PAGE_SIZE)
-			clear_bit(PG_reserved, &mem_map[MAP_NR(a)].flags);
-	}
-	prom_trashed = 1;
-#else /* CONFIG_8xx */
-	/* When we get here, all of the page maps have been set up and
-         * Linux thinks we have contiguous memory.  Since the MBX can
-         * have memory holes, we need to compensate for that here.
-         * The memory holes are currently pages marked reserved (all
-         * pages right now are marked reserved).
-         * All of the memory allocated by the kernel up to this point
-         * had to come from region 0.
-         */
-
-        /* First, unreserve all memory from the page following start_mem
-         * to the end of region 0.
-         */
-        for (addr = start_mem + PAGE_SIZE ;
-              addr < (ulong) __va(phys_mem.regions[0].size);
-                addr += PAGE_SIZE) {
-                        clear_bit(PG_reserved, &mem_map[MAP_NR(addr)].flags);
-        }
-
-        /* Now add any additional regions to the system.
-        */
-        for (i = 1; i < phys_avail.n_regions; ++i) {
-                a = (unsigned long) __va(phys_avail.regions[i].address);
-                lim = a + phys_avail.regions[i].size;
-                a = PAGE_ALIGN(a);
-                for (; a < lim; a += PAGE_SIZE)
-                        clear_bit(PG_reserved, &mem_map[MAP_NR(a)].flags);
-        }
-        phys_avail.n_regions = 0;       /* Nothing available, kernel owns */
-        /* Count up the size of the holes.  We look for the space
-         * between the end of one region and the start of the next.
-         */
-        lim = 0;
-        for (i = 0; i < phys_mem.n_regions-1; ++i) {
-                a = (unsigned long) phys_mem.regions[i].address;
-                a += phys_mem.regions[i].size;
-                lim += phys_mem.regions[i+1].address - a;
-        }
-
-        /* It appears that num_physpages is only used for quota checking,
-         * when pages are locked down.  We subtract the size of the holes
-         * from it now.
-         */
-        num_physpages -= lim/PAGE_SIZE;
-#endif /* CONFIG_8xx */
-	
-	for (addr = PAGE_OFFSET; addr < end_mem; addr += PAGE_SIZE) {
-		if (PageReserved(mem_map + MAP_NR(addr))) {
-			if (addr < (ulong) etext)
-				codepages++;
-			else if (addr >= (unsigned long)&__init_begin
-				 && addr < (unsigned long)&__init_end)
-                                initpages++;
-                        else if (addr < (ulong) start_mem)
-				datapages++;
-			continue;
-		}
-		atomic_set(&mem_map[MAP_NR(addr)].count, 1);
-#ifdef CONFIG_BLK_DEV_INITRD
-		if (!initrd_start ||
-		    addr < (initrd_start & PAGE_MASK) || addr >= initrd_end)
-#endif /* CONFIG_BLK_DEV_INITRD */
-#ifndef CONFIG_8xx		  
-			if ( !rtas_data ||
-			     addr < (rtas_data & PAGE_MASK) ||
-			     addr >= (rtas_data+rtas_size))
-#endif /* CONFIG_8xx */
-				free_page(addr);
-	}
-
-        printk("Memory: %luk available (%dk kernel code, %dk data, %dk init) [%08x,%08lx]\n",
-	       (unsigned long) nr_free_pages << (PAGE_SHIFT-10),
-	       codepages << (PAGE_SHIFT-10),
-	       datapages << (PAGE_SHIFT-10), 
-	       initpages << (PAGE_SHIFT-10),
-	       PAGE_OFFSET, end_mem);
-	mem_init_done = 1;
-}
 
 /*
  * Unfortunately, we can't put initialization functions in their
@@ -853,37 +579,6 @@ setbat(int index, unsigned long virt, unsigned long phys,
 #define RAM_PAGE (_PAGE_RW)
 #endif
 
-/*
- * This finds the amount of physical ram and does necessary
- * setup for prep.  This is pretty architecture specific so
- * this will likely stay seperate from the pmac.
- * -- Cort
- */
-unsigned long *prep_find_end_of_memory(void)
-{
-	unsigned long kstart, ksize;
-	unsigned long total;
-	total = res.TotalMemory;
-
-	if (total == 0 )
-	{
-		/*
-		 * I need a way to probe the amount of memory if the residual
-		 * data doesn't contain it. -- Cort
-		 */
-		printk("Ramsize from residual data was 0 -- Probing for value\n");
-		total = 0x02000000;
-		printk("Ramsize default to be %ldM\n", total>>20);
-	}
-	append_mem_piece(&phys_mem, 0, total);
-	phys_avail = phys_mem;
-	kstart = __pa(_stext);	/* should be 0 */
-	ksize = PAGE_ALIGN(klimit - _stext);
-	remove_mem_piece(&phys_avail, kstart, ksize, 0);
-	remove_mem_piece(&phys_avail, 0, 0x4000, 0);
-
-	return (__va(total));
-}
 #endif /* CONFIG_8xx */
 
 /*
@@ -955,164 +650,6 @@ static void mapin_ram()
 			p += PAGE_SIZE;
 		}
 	}	    
-}
-
-#ifndef CONFIG_8xx
-/*
- * Initialize the hash table and patch the instructions in head.S.
- */
-static void hash_init(void)
-{
-	int Hash_bits;
-	unsigned long h, ramsize;
-
-	extern unsigned int hash_page_patch_A[], hash_page_patch_B[],
-		hash_page_patch_C[], hash_page_patch_D[];
-
-	/*
-	 * Allow 64k of hash table for every 16MB of memory,
-	 * up to a maximum of 2MB.
-	 */
-	ramsize = (ulong)end_of_DRAM - KERNELBASE;
-	for (h = 64<<10; h < ramsize / 256 && h < 2<<20; h *= 2)
-		;
-	Hash_size = h;
-	Hash_mask = (h >> 6) - 1;
-	
-#ifdef NO_RELOAD_HTAB
-	/* shrink the htab since we don't use it on 603's -- Cort */
-	switch (_get_PVR()>>16) {
-	case 3: /* 603 */
-	case 6: /* 603e */
-	case 7: /* 603ev */
-		Hash_size = 0;
-		Hash_mask = 0;
-		break;
-	default:
-	        /* on 601/4 let things be */
-		break;
- 	}
-#endif /* NO_RELOAD_HTAB */
-	
-	/* Find some memory for the hash table. */
-	if ( Hash_size )
-		Hash = find_mem_piece(Hash_size, Hash_size);
-	else
-		Hash = 0;
-
-	printk("Total memory = %ldMB; using %ldkB for hash table (at %p)\n",
-	       ramsize >> 20, Hash_size >> 10, Hash);
-	if ( Hash_size )
-	{
-		memset(Hash, 0, Hash_size);
-		Hash_end = (PTE *) ((unsigned long)Hash + Hash_size);
-
-		/*
-		 * Patch up the instructions in head.S:hash_page
-		 */
-		Hash_bits = ffz(~Hash_size) - 6;
-		hash_page_patch_A[0] = (hash_page_patch_A[0] & ~0xffff)
-			| (__pa(Hash) >> 16);
-		hash_page_patch_A[1] = (hash_page_patch_A[1] & ~0x7c0)
-			| ((26 - Hash_bits) << 6);
-		if (Hash_bits > 16)
-			Hash_bits = 16;
-		hash_page_patch_A[2] = (hash_page_patch_A[2] & ~0x7c0)
-			| ((26 - Hash_bits) << 6);
-		hash_page_patch_B[0] = (hash_page_patch_B[0] & ~0xffff)
-			| (Hash_mask >> 10);
-		hash_page_patch_C[0] = (hash_page_patch_C[0] & ~0xffff)
-			| (Hash_mask >> 10);
-		hash_page_patch_D[0] = (hash_page_patch_D[0] & ~0xffff)
-			| (Hash_mask >> 10);
-		/*
-		 * Ensure that the locations we've patched have been written
-		 * out from the data cache and invalidated in the instruction
-		 * cache, on those machines with split caches.
-		 */
-		flush_icache_range((unsigned long) hash_page_patch_A,
-				   (unsigned long) (hash_page_patch_D + 1));
-	}
-	else
-		Hash_end = 0;
-
-}
-#endif /* CONFIG_8xx */
-
-/*
- * Do very early mm setup such as finding the size of memory
- * and setting up the hash table.
- * A lot of this is prep/pmac specific but a lot of it could
- * still be merged.
- * -- Cort
- */
-void
-MMU_init(void)
-{
-#ifndef CONFIG_8xx
-	if (have_of)
-		end_of_DRAM = pmac_find_end_of_memory();
-#ifdef CONFIG_APUS
-	else if (_machine == _MACH_apus )
-		end_of_DRAM = apus_find_end_of_memory();
-#endif
-	else /* prep */
-		end_of_DRAM = prep_find_end_of_memory();
-
-        hash_init();
-        _SDR1 = __pa(Hash) | (Hash_mask >> 10);
-	ioremap_base = 0xf8000000;
-
-	/* Map in all of RAM starting at KERNELBASE */
-	mapin_ram();
-
-	/*
-	 * Setup the bat mappings we're going to load that cover
-	 * the io areas.  RAM was mapped by mapin_ram().
-	 * -- Cort
-	 */
-	switch (_machine) {
-	case _MACH_prep:
-		setbat(0, 0x80000000, 0x80000000, 0x10000000,
-		       IO_PAGE + ((_prep_type == _PREP_IBM)? _PAGE_USER: 0));
-		setbat(1, 0xd0000000, 0xc0000000, 0x10000000,
-		       IO_PAGE + ((_prep_type == _PREP_IBM)? _PAGE_USER: 0));
-		break;
-	case _MACH_chrp:
-		setbat(0, 0xf8000000, 0xf8000000, 0x20000, IO_PAGE);
-		break;
-	case _MACH_Pmac:
-		setbat(0, 0xf3000000, 0xf3000000, 0x100000, IO_PAGE);
-		ioremap_base = 0xf0000000;
-		break;
-#ifdef CONFIG_APUS
-	case _MACH_apus:
-		/* Map Cyberstorm PPC registers. */
-		/* FIXME:APUS: Performance penalty here. Restrict it
-		 *             to the Cyberstorm registers.
-		 */
-		setbat(0, 0xfff00000, 0xfff00000, 0x00080000, IO_PAGE);
-		/* Map chip and ZorroII memory */
-		setbat(1, zTwoBase,   0x00000000, 0x01000000, IO_PAGE);
-		break;
-#endif
-	}
-	ioremap_bot = ioremap_base;
-#else /* CONFIG_8xx */
-
-        /* Map in all of RAM starting at KERNELBASE */
-        mapin_ram();
-
-        /* Now map in some of the I/O space that is generically needed
-         * or shared with multiple devices.
-         * All of this fits into the same 4Mbyte region, so it only
-         * requires one page table page.
-         */
-        ioremap(NVRAM_ADDR, NVRAM_SIZE);
-        ioremap(MBX_CSR_ADDR, MBX_CSR_SIZE);
-        ioremap(MBX_IMAP_ADDR, MBX_IMAP_SIZE);
-        ioremap(PCI_CSR_ADDR, PCI_CSR_SIZE);
-#endif /* CONFIG_8xx */
 }
 
 static void *
@@ -1231,7 +768,6 @@ map_page(struct task_struct *tsk, unsigned long va,
 #ifndef CONFIG_8xx
 	int b;
 #endif
-	
 	if (tsk->mm->pgd == NULL) {
 		/* Allocate upper level page map */
 		tsk->mm->pgd = (pgd_t *) MMU_get_page();
@@ -1440,6 +976,81 @@ void local_flush_cache_range(struct mm_struct *mm, unsigned long start,
 }
 #endif
 
+/*
+ * Do very early mm setup such as finding the size of memory
+ * and setting up the hash table.
+ * A lot of this is prep/pmac specific but a lot of it could
+ * still be merged.
+ * -- Cort
+ */
+__initfunc(void MMU_init(void))
+{
+#ifndef CONFIG_8xx
+	if (have_of)
+		end_of_DRAM = pmac_find_end_of_memory();
+#ifdef CONFIG_APUS
+	else if (_machine == _MACH_apus )
+		end_of_DRAM = apus_find_end_of_memory();
+#endif
+	else /* prep */
+		end_of_DRAM = prep_find_end_of_memory();
+
+        hash_init();
+        _SDR1 = __pa(Hash) | (Hash_mask >> 10);
+	ioremap_base = 0xf8000000;
+
+	/* Map in all of RAM starting at KERNELBASE */
+	mapin_ram();
+
+	/*
+	 * Setup the bat mappings we're going to load that cover
+	 * the io areas.  RAM was mapped by mapin_ram().
+	 * -- Cort
+	 */
+	switch (_machine) {
+	case _MACH_prep:
+		setbat(0, 0x80000000, 0x80000000, 0x10000000,
+		       IO_PAGE + ((_prep_type == _PREP_IBM)? _PAGE_USER: 0));
+		setbat(1, 0xd0000000, 0xc0000000, 0x10000000,
+		       IO_PAGE + ((_prep_type == _PREP_IBM)? _PAGE_USER: 0));
+		break;
+	case _MACH_chrp:
+		setbat(0, 0xf8000000, 0xf8000000, 0x20000, IO_PAGE);
+		break;
+	case _MACH_Pmac:
+		setbat(0, 0xf3000000, 0xf3000000, 0x100000, IO_PAGE);
+		ioremap_base = 0xf0000000;
+		break;
+#ifdef CONFIG_APUS
+	case _MACH_apus:
+		/* Map Cyberstorm PPC registers. */
+		/* FIXME:APUS: Performance penalty here. Restrict it
+		 *             to the Cyberstorm registers.
+		 */
+		setbat(0, 0xfff00000, 0xfff00000, 0x00080000, IO_PAGE);
+		/* Map chip and ZorroII memory */
+		setbat(1, zTwoBase,   0x00000000, 0x01000000, IO_PAGE);
+		break;
+#endif
+	}
+	ioremap_bot = ioremap_base;
+#else /* CONFIG_8xx */
+
+        /* Map in all of RAM starting at KERNELBASE */
+        mapin_ram();
+
+        /* Now map in some of the I/O space that is generically needed
+         * or shared with multiple devices.
+         * All of this fits into the same 4Mbyte region, so it only
+         * requires one page table page.
+         */
+        ioremap(NVRAM_ADDR, NVRAM_SIZE);
+        ioremap(MBX_CSR_ADDR, MBX_CSR_SIZE);
+        ioremap(MBX_IMAP_ADDR, MBX_IMAP_SIZE);
+        ioremap(PCI_CSR_ADDR, PCI_CSR_SIZE);
+#endif /* CONFIG_8xx */
+}
+
 #ifdef CONFIG_MBX
 /*
  * This is a big hack right now, but it may turn into something real
@@ -1450,8 +1061,7 @@ void local_flush_cache_range(struct mm_struct *mm, unsigned long start,
  * functions in the image just to get prom_init, all we really need right
  * now is the initialization of the physical memory region.
  */
-void
-set_mbx_memory(void)
+__initfunc(void set_mbx_memory(void))
 {
 	unsigned long kstart, ksize;
 	bd_t	*binfo;
@@ -1506,3 +1116,394 @@ set_mbx_memory(void)
 	remove_mem_piece(&phys_avail, kstart, ksize, 0);
 }
 #endif
+
+
+/*
+ * Find some memory for setup_arch to return.
+ * We use the last chunk of available memory as the area
+ * that setup_arch returns, making sure that there are at
+ * least 32 pages unused before this for MMU_get_page to use.
+ */
+__initfunc(unsigned long find_available_memory(void))
+{
+	int i;
+	unsigned long a, free;
+	unsigned long start, end;
+
+	free = 0;
+	if (_machine == _MACH_mbx) {
+		/* Return the first, not the last region, because we
+                 * may not yet have properly initialized the additonal
+                 * memory DIMM.
+                 */
+                a = PAGE_ALIGN(phys_avail.regions[0].address);
+                avail_start = (unsigned long) __va(a);
+                return avail_start;
+        }
+	
+	for (i = 0; i < phys_avail.n_regions - 1; ++i) {
+		start = phys_avail.regions[i].address;
+		end = start + phys_avail.regions[i].size;
+		free += (end & PAGE_MASK) - PAGE_ALIGN(start);
+	}
+	a = PAGE_ALIGN(phys_avail.regions[i].address);
+	if (free < 32 * PAGE_SIZE)
+		a += 32 * PAGE_SIZE - free;
+	avail_start = (unsigned long) __va(a);
+	return avail_start;
+}
+
+/*
+ * paging_init() sets up the page tables - in fact we've already done this.
+ */
+__initfunc(unsigned long paging_init(unsigned long start_mem, unsigned long end_mem))
+{
+	/*
+	 * Grab some memory for bad_page and bad_pagetable to use.
+	 */
+	empty_bad_page = PAGE_ALIGN(start_mem);
+	empty_bad_page_table = empty_bad_page + PAGE_SIZE;
+	start_mem = empty_bad_page + 2 * PAGE_SIZE;
+
+	/* note: free_area_init uses its second argument
+	   to size the mem_map array. */
+	start_mem = free_area_init(start_mem, end_mem);
+	return start_mem;
+}
+
+__initfunc(void mem_init(unsigned long start_mem, unsigned long end_mem))
+{
+	unsigned long addr;
+	int i;
+	unsigned long a, lim;
+	int codepages = 0;
+	int datapages = 0;
+	int initpages = 0;
+	extern unsigned int rtas_data, rtas_size;
+
+	end_mem &= PAGE_MASK;
+	high_memory = (void *) end_mem;
+	max_mapnr = MAP_NR(high_memory);
+	num_physpages = max_mapnr;	/* RAM is assumed contiguous */
+
+	/* mark usable pages in the mem_map[] */
+	start_mem = PAGE_ALIGN(start_mem);
+
+#ifndef CONFIG_8xx
+	remove_mem_piece(&phys_avail, __pa(avail_start),
+			 start_mem - avail_start, 1);
+
+	for (addr = PAGE_OFFSET; addr < end_mem; addr += PAGE_SIZE)
+		set_bit(PG_reserved, &mem_map[MAP_NR(addr)].flags);
+
+	for (i = 0; i < phys_avail.n_regions; ++i) {
+		a = (unsigned long) __va(phys_avail.regions[i].address);
+		lim = a + phys_avail.regions[i].size;
+		a = PAGE_ALIGN(a);
+		for (; a < lim; a += PAGE_SIZE)
+			clear_bit(PG_reserved, &mem_map[MAP_NR(a)].flags);
+	}
+	phys_avail.n_regions = 0;
+
+	/* free the prom's memory - no-op on prep */
+	for (i = 0; i < prom_mem.n_regions; ++i) {
+		a = (unsigned long) __va(prom_mem.regions[i].address);
+		lim = a + prom_mem.regions[i].size;
+		a = PAGE_ALIGN(a);
+		for (; a < lim; a += PAGE_SIZE)
+			clear_bit(PG_reserved, &mem_map[MAP_NR(a)].flags);
+	}
+	prom_trashed = 1;
+#else /* CONFIG_8xx */
+	/* When we get here, all of the page maps have been set up and
+         * Linux thinks we have contiguous memory.  Since the MBX can
+         * have memory holes, we need to compensate for that here.
+         * The memory holes are currently pages marked reserved (all
+         * pages right now are marked reserved).
+         * All of the memory allocated by the kernel up to this point
+         * had to come from region 0.
+         */
+
+        /* First, unreserve all memory from the page following start_mem
+         * to the end of region 0.
+         */
+        for (addr = start_mem + PAGE_SIZE ;
+              addr < (ulong) __va(phys_mem.regions[0].size);
+                addr += PAGE_SIZE) {
+                        clear_bit(PG_reserved, &mem_map[MAP_NR(addr)].flags);
+        }
+
+        /* Now add any additional regions to the system.
+        */
+        for (i = 1; i < phys_avail.n_regions; ++i) {
+                a = (unsigned long) __va(phys_avail.regions[i].address);
+                lim = a + phys_avail.regions[i].size;
+                a = PAGE_ALIGN(a);
+                for (; a < lim; a += PAGE_SIZE)
+                        clear_bit(PG_reserved, &mem_map[MAP_NR(a)].flags);
+        }
+        phys_avail.n_regions = 0;       /* Nothing available, kernel owns */
+        /* Count up the size of the holes.  We look for the space
+         * between the end of one region and the start of the next.
+         */
+        lim = 0;
+        for (i = 0; i < phys_mem.n_regions-1; ++i) {
+                a = (unsigned long) phys_mem.regions[i].address;
+                a += phys_mem.regions[i].size;
+                lim += phys_mem.regions[i+1].address - a;
+        }
+
+        /* It appears that num_physpages is only used for quota checking,
+         * when pages are locked down.  We subtract the size of the holes
+         * from it now.
+         */
+        num_physpages -= lim/PAGE_SIZE;
+#endif /* CONFIG_8xx */
+	
+	for (addr = PAGE_OFFSET; addr < end_mem; addr += PAGE_SIZE) {
+		if (PageReserved(mem_map + MAP_NR(addr))) {
+			if (addr < (ulong) etext)
+				codepages++;
+			else if (addr >= (unsigned long)&__init_begin
+				 && addr < (unsigned long)&__init_end)
+                                initpages++;
+                        else if (addr < (ulong) start_mem)
+				datapages++;
+			continue;
+		}
+		atomic_set(&mem_map[MAP_NR(addr)].count, 1);
+#ifdef CONFIG_BLK_DEV_INITRD
+		if (!initrd_start ||
+		    addr < (initrd_start & PAGE_MASK) || addr >= initrd_end)
+#endif /* CONFIG_BLK_DEV_INITRD */
+#ifndef CONFIG_8xx		  
+			if ( !rtas_data ||
+			     addr < (rtas_data & PAGE_MASK) ||
+			     addr >= (rtas_data+rtas_size))
+#endif /* CONFIG_8xx */
+				free_page(addr);
+	}
+
+        printk("Memory: %luk available (%dk kernel code, %dk data, %dk init) [%08x,%08lx]\n",
+	       (unsigned long) nr_free_pages << (PAGE_SHIFT-10),
+	       codepages << (PAGE_SHIFT-10),
+	       datapages << (PAGE_SHIFT-10), 
+	       initpages << (PAGE_SHIFT-10),
+	       PAGE_OFFSET, end_mem);
+	mem_init_done = 1;
+}
+
+#ifndef CONFIG_8xx
+/*
+ * On systems with Open Firmware, collect information about
+ * physical RAM and which pieces are already in use.
+ * At this point, we have (at least) the first 8MB mapped with a BAT.
+ * Our text, data, bss use something over 1MB, starting at 0.
+ * Open Firmware may be using 1MB at the 4MB point.
+ */
+__initfunc(unsigned long *pmac_find_end_of_memory(void))
+{
+	unsigned long a, total;
+	unsigned long kstart, ksize;
+	int i;
+
+	memory_node = find_devices("memory");
+	if (memory_node == NULL) {
+		printk(KERN_ERR "can't find memory node\n");
+		abort();
+	}
+
+	/*
+	 * Find out where physical memory is, and check that it
+	 * starts at 0 and is contiguous.  It seems that RAM is
+	 * always physically contiguous on Power Macintoshes,
+	 * because MacOS can't cope if it isn't.
+	 *
+	 * Supporting discontiguous physical memory isn't hard,
+	 * it just makes the virtual <-> physical mapping functions
+	 * more complicated (or else you end up wasting space
+	 * in mem_map).
+	 */
+	get_mem_prop("reg", &phys_mem);
+	if (phys_mem.n_regions == 0)
+		panic("No RAM??");
+	a = phys_mem.regions[0].address;
+	if (a != 0)
+		panic("RAM doesn't start at physical address 0");
+	total = phys_mem.regions[0].size;
+	if (phys_mem.n_regions > 1) {
+		printk("RAM starting at 0x%x is not contiguous\n",
+		       phys_mem.regions[1].address);
+		printk("Using RAM from 0 to 0x%lx\n", total-1);
+		phys_mem.n_regions = 1;
+	}
+
+	/* record which bits the prom is using */
+	get_mem_prop("available", &phys_avail);
+	prom_mem = phys_mem;
+	for (i = 0; i < phys_avail.n_regions; ++i)
+		remove_mem_piece(&prom_mem, phys_avail.regions[i].address,
+				 phys_avail.regions[i].size, 1);
+
+	/*
+	 * phys_avail records memory we can use now.
+	 * prom_mem records memory allocated by the prom that we
+	 * don't want to use now, but we'll reclaim later.
+	 * Make sure the kernel text/data/bss is in neither.
+	 */
+	kstart = __pa(_stext);	/* should be 0 */
+	ksize = PAGE_ALIGN(klimit - _stext);
+	remove_mem_piece(&phys_avail, kstart, ksize, 0);
+	remove_mem_piece(&prom_mem, kstart, ksize, 0);
+	remove_mem_piece(&phys_avail, 0, 0x4000, 0);
+	remove_mem_piece(&prom_mem, 0, 0x4000, 0);
+
+	return __va(total);
+}
+
+/*
+ * This finds the amount of physical ram and does necessary
+ * setup for prep.  This is pretty architecture specific so
+ * this will likely stay seperate from the pmac.
+ * -- Cort
+ */
+__initfunc(unsigned long *prep_find_end_of_memory(void))
+{
+	unsigned long kstart, ksize;
+	unsigned long total;
+	total = res.TotalMemory;
+
+	if (total == 0 )
+	{
+		/*
+		 * I need a way to probe the amount of memory if the residual
+		 * data doesn't contain it. -- Cort
+		 */
+		printk("Ramsize from residual data was 0 -- Probing for value\n");
+		total = 0x02000000;
+		printk("Ramsize default to be %ldM\n", total>>20);
+	}
+	append_mem_piece(&phys_mem, 0, total);
+	phys_avail = phys_mem;
+	kstart = __pa(_stext);	/* should be 0 */
+	ksize = PAGE_ALIGN(klimit - _stext);
+	remove_mem_piece(&phys_avail, kstart, ksize, 0);
+	remove_mem_piece(&phys_avail, 0, 0x4000, 0);
+
+	return (__va(total));
+}
+
+#ifdef CONFIG_APUS
+#define HARDWARE_MAPPED_SIZE (512*1024)
+__initfunc(unsigned long *apus_find_end_of_memory(void))
+{
+	unsigned long kstart, ksize;
+
+	/* Add the chunk that ADOS does not see. Removed again below. */
+	m68k_memory[0].size += HARDWARE_MAPPED_SIZE;
+
+	append_mem_piece(&phys_mem, m68k_memory[0].addr, m68k_memory[0].size);
+
+	phys_avail = phys_mem;
+	kstart = __pa(_stext);
+	ksize = PAGE_ALIGN(klimit - _stext);
+	remove_mem_piece(&phys_avail, kstart, ksize, 1);
+
+	/* Remove the upper HARDWARE_MAPPED_SIZE bytes where the address
+	 * range 0xfff00000-0xfffx0000 is mapped to.
+	 * We do it this way to ensure that the memory registered in the
+	 * system has a power-of-two size.
+	 */
+	remove_mem_piece(&phys_avail, 
+			 (m68k_memory[0].addr + m68k_memory[0].size 
+			  - HARDWARE_MAPPED_SIZE),
+			 HARDWARE_MAPPED_SIZE, 1);
+
+	/* FIXME:APUS: Only handles one block of memory! Problem is
+	 * that the VTOP/PTOV code in head.S would be a mess if it had
+	 * to handle more than one block.
+	 */
+	return __va(m68k_memory[0].addr + m68k_memory[0].size);
+}
+#endif
+
+/*
+ * Initialize the hash table and patch the instructions in head.S.
+ */
+__initfunc(static void hash_init(void))
+{
+	int Hash_bits;
+	unsigned long h, ramsize;
+
+	extern unsigned int hash_page_patch_A[], hash_page_patch_B[],
+		hash_page_patch_C[], hash_page_patch_D[];
+
+	/*
+	 * Allow 64k of hash table for every 16MB of memory,
+	 * up to a maximum of 2MB.
+	 */
+	ramsize = (ulong)end_of_DRAM - KERNELBASE;
+	for (h = 64<<10; h < ramsize / 256 && h < 2<<20; h *= 2)
+		;
+	Hash_size = h;
+	Hash_mask = (h >> 6) - 1;
+	
+#ifdef NO_RELOAD_HTAB
+	/* shrink the htab since we don't use it on 603's -- Cort */
+	switch (_get_PVR()>>16) {
+	case 3: /* 603 */
+	case 6: /* 603e */
+	case 7: /* 603ev */
+		Hash_size = 0;
+		Hash_mask = 0;
+		break;
+	default:
+	        /* on 601/4 let things be */
+		break;
+ 	}
+#endif /* NO_RELOAD_HTAB */
+	
+	/* Find some memory for the hash table. */
+	if ( Hash_size )
+		Hash = find_mem_piece(Hash_size, Hash_size);
+	else
+		Hash = 0;
+
+	printk("Total memory = %ldMB; using %ldkB for hash table (at %p)\n",
+	       ramsize >> 20, Hash_size >> 10, Hash);
+	if ( Hash_size )
+	{
+		memset(Hash, 0, Hash_size);
+		Hash_end = (PTE *) ((unsigned long)Hash + Hash_size);
+
+		/*
+		 * Patch up the instructions in head.S:hash_page
+		 */
+		Hash_bits = ffz(~Hash_size) - 6;
+		hash_page_patch_A[0] = (hash_page_patch_A[0] & ~0xffff)
+			| (__pa(Hash) >> 16);
+		hash_page_patch_A[1] = (hash_page_patch_A[1] & ~0x7c0)
+			| ((26 - Hash_bits) << 6);
+		if (Hash_bits > 16)
+			Hash_bits = 16;
+		hash_page_patch_A[2] = (hash_page_patch_A[2] & ~0x7c0)
+			| ((26 - Hash_bits) << 6);
+		hash_page_patch_B[0] = (hash_page_patch_B[0] & ~0xffff)
+			| (Hash_mask >> 10);
+		hash_page_patch_C[0] = (hash_page_patch_C[0] & ~0xffff)
+			| (Hash_mask >> 10);
+		hash_page_patch_D[0] = (hash_page_patch_D[0] & ~0xffff)
+			| (Hash_mask >> 10);
+		/*
+		 * Ensure that the locations we've patched have been written
+		 * out from the data cache and invalidated in the instruction
+		 * cache, on those machines with split caches.
+		 */
+		flush_icache_range((unsigned long) hash_page_patch_A,
+				   (unsigned long) (hash_page_patch_D + 1));
+	}
+	else
+		Hash_end = 0;
+
+}
+#endif /* ndef CONFIG_8xx */
