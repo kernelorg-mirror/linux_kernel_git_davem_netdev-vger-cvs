@@ -156,6 +156,8 @@ int i2c_register_bus(struct i2c_bus *bus)
 	busses[i] = bus;
 	bus_count++;
 	REGPRINT(printk("i2c: bus registered: %s\n",bus->name));
+	
+	MOD_INC_USE_COUNT;
 
 	if (scan) 
 	{
@@ -200,7 +202,9 @@ int i2c_unregister_bus(struct i2c_bus *bus)
 			bus->name);
 		return -ENODEV;
 	}
-
+	
+	MOD_DEC_USE_COUNT;
+	
 	busses[i] = NULL;
 	bus_count--;
 	REGPRINT(printk("i2c: bus unregistered: %s\n",bus->name));
@@ -225,6 +229,9 @@ int i2c_register_driver(struct i2c_driver *driver)
 
 	drivers[i] = driver;
 	driver_count++;
+	
+	MOD_INC_USE_COUNT;
+	
 	REGPRINT(printk("i2c: driver registered: %s\n",driver->name));
 
 	/* Probe available busses */
@@ -254,6 +261,8 @@ int i2c_unregister_driver(struct i2c_driver *driver)
 		return -ENODEV;
 	}
 
+	MOD_DEC_USE_COUNT;
+	
 	drivers[i] = NULL;
 	driver_count--;
 	REGPRINT(printk("i2c: driver unregistered: %s\n",driver->name));
@@ -394,9 +403,25 @@ int i2c_write(struct i2c_bus *bus, unsigned char addr,
 
 #ifdef MODULE
 
+EXPORT_SYMBOL(i2c_register_bus);
+EXPORT_SYMBOL(i2c_unregister_bus);
+EXPORT_SYMBOL(i2c_register_driver);
+EXPORT_SYMBOL(i2c_unregister_driver);
+EXPORT_SYMBOL(i2c_control_device);
+EXPORT_SYMBOL(i2c_start);
+EXPORT_SYMBOL(i2c_stop);
+EXPORT_SYMBOL(i2c_one);
+EXPORT_SYMBOL(i2c_zero);
+EXPORT_SYMBOL(i2c_ack);
+EXPORT_SYMBOL(i2c_sendbyte);
+EXPORT_SYMBOL(i2c_readbyte);
+EXPORT_SYMBOL(i2c_read);
+EXPORT_SYMBOL(i2c_write);
+
+
 int init_module(void)
 {
-    return i2c_init();
+	return i2c_init();
 }
 
 void cleanup_module(void)

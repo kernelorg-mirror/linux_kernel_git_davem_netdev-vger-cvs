@@ -10,7 +10,7 @@
  *     chip driver  a driver for a chip connected
  *                  to a i2c bus                    (cdrom/hd driver)
  *
- * A devices will be attached to one bus and one chip driver.  Every chip
+ * A device will be attached to one bus and one chip driver.  Every chip
  * driver gets a unique ID.
  *
  * A chip driver can provide a ioctl-like callback for the
@@ -32,6 +32,9 @@ struct i2c_device;
 
 #define I2C_DRIVERID_MSP3400     1
 #define I2C_DRIVERID_TUNER       2
+#define I2C_DRIVERID_VIDEOTEXT	 3
+
+#define I2C_BUSID_BT848		1	/* I2C bus on a BT848 */
 
 /*
  * struct for a driver for a i2c chip (tuner, soundprocessor,
@@ -90,6 +93,7 @@ struct i2c_driver
 struct i2c_bus 
 {
 	char  name[32];         /* some useful label */
+	int   id;
 	void  *data;            /* free for use by the bus driver */
 
 	spinlock_t bus_lock;
