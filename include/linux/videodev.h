@@ -22,6 +22,8 @@ struct video_device
 	int minor;
 };
 
+struct video_init;
+
 extern int videodev_init(void);
 #define VIDEO_MAJOR	81
 extern int video_register_device(struct video_device *);
