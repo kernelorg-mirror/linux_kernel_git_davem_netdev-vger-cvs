@@ -1,5 +1,5 @@
 /*
- *  $Id: reset.c,v 1.4 1999/04/11 17:06:16 harald Exp $
+ *  $Id: reset.c,v 1.4 1999/07/30 09:34:26 davem Exp $
  *
  *  Reset a DECstation machine.
  *
