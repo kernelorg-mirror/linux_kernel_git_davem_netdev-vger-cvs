@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.91 1999-05-08 03:00:25 davem Exp $
+/*  $Id: process.c,v 1.92 1999-05-08 23:04:48 davem Exp $
  *  arch/sparc64/kernel/process.c
  *
  *  Copyright (C) 1995, 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -84,17 +84,6 @@ asmlinkage int cpu_idle(void)
 	init_idle();
 
 	while(1) {
-#if 1
-		static int debug[2] = { 0, 0 };
-		int real_cpu = hard_smp_processor_id();
-		if(debug[real_cpu] == 0 &&
-		   real_cpu != current->processor) {
-			debug[real_cpu] = 1;
-			printk("cpu_idle: WHEEEEEEEEE "
-			       "real_cpu(%d) current->processor(%d)\n",
-			       real_cpu, current->processor);
-		}
-#endif
 		if (current->need_resched != 0) {
 			unidle_me();
 			schedule();
