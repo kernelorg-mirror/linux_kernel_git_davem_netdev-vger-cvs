@@ -634,7 +634,7 @@ static int sparcaudio_mixer_ioctl(struct inode * inode, struct file * file,
 					   SPARCAUDIO_DEVICE_SHIFT)];
   unsigned long i = 0, j = 0, k = 0;
 
-  k = (unsigned long) &arg;
+  k = (unsigned long *) arg;
 
   switch (cmd) {
   case SOUND_MIXER_WRITE_RECLEV:
