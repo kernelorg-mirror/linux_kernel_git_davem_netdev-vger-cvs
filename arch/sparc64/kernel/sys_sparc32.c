@@ -1,4 +1,4 @@
-/* $Id: sys_sparc32.c,v 1.20 1997-05-30 00:27:46 davem Exp $
+/* $Id: sys_sparc32.c,v 1.21 1997-05-31 00:45:58 davem Exp $
  * sys_sparc32.c: Conversion between 32bit and 64bit native syscalls.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -1132,6 +1132,9 @@ asmlinkage int sys32_select(int n, u32 inp, u32 outp, u32 exp, u32 tvp)
 			 exp ? (fd_set *)&q[PAGE_SIZE/2/sizeof(u32)] : (fd_set *)0,
 			 ktvp);
 	set_fs (old_fs);
+
+	if(tvp && !(current->personality & STICKY_TIMEOUTS))
+		copy_to_user((struct timeval *)A(tvp), &kern_tv, sizeof(*ktvp));
 
 	q = (u32 *)p;
 	Inp = (u32 *)A(inp);

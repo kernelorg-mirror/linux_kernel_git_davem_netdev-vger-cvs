@@ -82,7 +82,9 @@ csum_partial_fix_alignment:
 	 */
 	.globl	csum_partial
 csum_partial:						/* %o0=buf, %o1=len, %o2=sum */
+	srl	%o1, 0, %o1				! doof scheiss
 	andcc	%o0, 0x7, %g0				! alignment problems?
+	srl	%o2, 0, %o2
 	be,pt	%icc, csum_partial_fix_aligned		! yep, handle it
 	 andn	%o1, 0x7f, %o3				! num loop iterations
 	cmp	%o1, 6
