@@ -94,18 +94,23 @@ unsigned long * create_elf_tables(char * p,int argc,int envc,struct elfhdr * exe
 {
 	unsigned long *argv,*envp, *dlinfo;
 	unsigned long * sp;
+	unsigned long * csp;
 
 	sp = (unsigned long *) (0xfffffffc & (unsigned long) p);
+#ifdef __sparc__
+	csp = sp;
+	csp -= exec ? DLINFO_ITEMS*2 : 2;
+	csp -= envc + 1;
+	csp -= argc+1;
+	if (!(((unsigned long) csp) & 4))
+	    sp--;
+#endif
 	sp -= exec ? DLINFO_ITEMS*2 : 2;
 	dlinfo = sp;
 	sp -= envc+1;
 	envp = sp;
 	sp -= argc+1;
 	argv = sp;
-#ifdef __sparc__
-	if(!(((unsigned long) sp) & 4))
-		sp--;
-#endif
 	if (!ibcs) {
 		put_user(envp,--sp);
 		put_user(argv,--sp);
@@ -121,7 +126,7 @@ unsigned long * create_elf_tables(char * p,int argc,int envc,struct elfhdr * exe
 	  NEW_AUX_ENT (AT_PHDR, load_addr + exec->e_phoff);
 	  NEW_AUX_ENT (AT_PHENT, sizeof (struct elf_phdr));
 	  NEW_AUX_ENT (AT_PHNUM, exec->e_phnum);
-	  NEW_AUX_ENT (AT_PAGESZ, PAGE_SIZE);
+ 	  NEW_AUX_ENT (AT_PAGESZ, PAGE_SIZE);
 	  NEW_AUX_ENT (AT_BASE, interp_load_addr);
 	  NEW_AUX_ENT (AT_FLAGS, 0);
 	  NEW_AUX_ENT (AT_ENTRY, (unsigned long) exec->e_entry);
