@@ -1,4 +1,4 @@
-/*  $Id: setup.c,v 1.7 1997-05-20 07:58:56 jj Exp $
+/*  $Id: setup.c,v 1.8 1997-06-17 13:25:25 jj Exp $
  *  linux/arch/sparc64/kernel/setup.c
  *
  *  Copyright (C) 1995,1996  David S. Miller (davem@caip.rutgers.edu)
@@ -265,8 +265,6 @@ __initfunc(void setup_arch(char **cmdline_p,
 	/* Initialize PROM console and command line. */
 	*cmdline_p = prom_getbootargs();
 	strcpy(saved_command_line, *cmdline_p);
-
-	prom_printf("BOOT: args[%s] saved[%s]\n", *cmdline_p, saved_command_line);
 
 	printk("ARCH: SUN4U\n");
 

@@ -1,4 +1,4 @@
-/* $Id: bootstr.c,v 1.12 1996-12-18 06:46:54 tridge Exp $
+/* $Id: bootstr.c,v 1.13 1997-06-17 13:25:18 jj Exp $
  * bootstr.c:  Boot string/argument acquisition from the PROM.
  *
  * Copyright(C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -9,11 +9,11 @@
 #include <asm/oplib.h>
 
 #define BARG_LEN  256
-static char barg_buf[BARG_LEN];
-static char fetched = 0;
+static char barg_buf[BARG_LEN] __initdata = { 0 };
+static char fetched __initdata = 0;
 
-char *
-prom_getbootargs(void)
+__initfunc(char *
+prom_getbootargs(void))
 {
 	int iter;
 	char *cp, *arg;

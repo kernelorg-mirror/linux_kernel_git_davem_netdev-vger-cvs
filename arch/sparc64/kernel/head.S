@@ -1,4 +1,4 @@
-/* $Id: head.S,v 1.31 1997-05-30 22:35:28 davem Exp $
+/* $Id: head.S,v 1.32 1997-06-17 13:25:24 jj Exp $
  * head.S: Initial boot code for the Sparc64 port of Linux.
  *
  * Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -41,10 +41,11 @@ bootup_user_stack:
  */
         .global root_flags, ram_flags, root_dev
         .global ramdisk_image, ramdisk_size
+	.globl	silo_args
 
         .ascii  "HdrS"
         .word   LINUX_VERSION_CODE
-        .half   0x0201          /* HdrS version */
+        .half   0x0202          /* HdrS version */
 root_flags:
         .half   1
 root_dev:
@@ -55,7 +56,8 @@ ramdisk_image:
         .word   0
 ramdisk_size:
         .word   0
-        .xword   reboot_command
+        .xword  reboot_command
+	.xword	bootstr_len
 
 	/* We must be careful, 32-bit OpenBOOT will get confused if it
 	 * tries to save away a register window to a 64-bit kernel
