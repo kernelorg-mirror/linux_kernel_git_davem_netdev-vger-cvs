@@ -30,4 +30,12 @@ struct vc_mode {
 #define VESA_HSYNC_SUSPEND	2
 #define VESA_POWERDOWN		3
 
+#ifdef __KERNEL__
+extern int console_getmode(struct vc_mode *);
+extern int console_setmode(struct vc_mode *, int);
+extern int console_setcmap(int, unsigned char *,
+			   unsigned char *, unsigned char *);
+extern int console_powermode(int);
+#endif
+
 #endif /* _LINUX_VC_IOCTL_H */
