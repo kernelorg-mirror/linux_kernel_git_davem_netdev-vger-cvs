@@ -73,6 +73,7 @@ typedef struct ipx_route {
 	unsigned char ir_routed;
 	unsigned char ir_router_node[IPX_NODE_LEN];
 	struct ipx_route *ir_next;
+	atomic_t      refcnt;
 }	ipx_route;
 
 #ifdef __KERNEL__
