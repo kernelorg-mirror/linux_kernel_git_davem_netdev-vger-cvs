@@ -1,4 +1,4 @@
-/*
+/*  $Id: asyncd.c,v 1.3 1996-04-28 17:35:27 davem Exp $
  *  The asyncd kernel daemon. This handles paging on behalf of 
  *  processes that receive page faults due to remote (async) memory
  *  accesses. 
@@ -32,12 +32,12 @@
 static struct wait_queue * asyncd_wait = NULL;
 
 struct async_job {
-  volatile struct async_job *next;
-  int taskid;
-  struct vm_area_struct *vma;
-  unsigned long address;
-  int write;
-  void (*callback)();
+	volatile struct async_job *next;
+	int taskid;
+	struct vm_area_struct *vma;
+	unsigned long address;
+	int write;
+	void (*callback)(int,unsigned long,int,int);
 };
 
 static volatile struct async_job *async_queue = NULL;
@@ -47,104 +47,106 @@ static void add_to_async_queue(int taskid,
 			       struct vm_area_struct *vma,
 			       unsigned long address,
 			       int write,
-			       void (*callback)())
+			       void (*callback)(int,unsigned long,int,int))
 {
-  struct async_job *a = kmalloc(sizeof(*a),GFP_ATOMIC);
+	struct async_job *a = kmalloc(sizeof(*a),GFP_ATOMIC);
 
 #if CONFIG_AP1000
-  if (!a) ap_panic("out of memory in asyncd\n");
+	if (!a)
+		ap_panic("out of memory in asyncd\n");
 #endif
 
-  a->next = NULL;
-  a->taskid = taskid;
-  a->vma = vma;
-  a->address = address;
-  a->write = write;
-  a->callback = callback;
+	a->next = NULL;
+	a->taskid = taskid;
+	a->vma = vma;
+	a->address = address;
+	a->write = write;
+	a->callback = callback;
 
-  if (!async_queue) {
-    async_queue = a;
-  } else {
-    async_queue_end->next = a;
-  }
-  async_queue_end = a;
+	if (!async_queue) {
+		async_queue = a;
+	} else {
+		async_queue_end->next = a;
+	}
+	async_queue_end = a;
 }
 
 
 void async_fault(unsigned long address, int write, int taskid,
-		 void (*callback)())
+		 void (*callback)(int,unsigned long,int,int))
 {
-  struct vm_area_struct *vma;
+	struct vm_area_struct *vma;
 
 #if 0
-  printk("paging in %x for task=%d\n",address,taskid);
+	printk("paging in %x for task=%d\n",address,taskid);
 #endif
 
-  vma = find_vma(task[taskid], address);
-  add_to_async_queue(taskid, vma, address, write, callback);
-  wake_up(&asyncd_wait);  
+	vma = find_vma(task[taskid], address);
+	add_to_async_queue(taskid, vma, address, write, callback);
+	wake_up(&asyncd_wait);  
 }
 
 static inline int fault_in_page(int taskid,
 				 struct vm_area_struct *vma,
 				 unsigned address,int write)
 {
-  struct task_struct *tsk = task[taskid];
-  pgd_t *pgd;
-  pmd_t *pmd;
-  pte_t *pte;
+	struct task_struct *tsk = task[taskid];
+	pgd_t *pgd;
+	pmd_t *pmd;
+	pte_t *pte;
 
-  if (!tsk || !tsk->mm) return 1;
+	if (!tsk || !tsk->mm)
+		return 1;
 
-  if (!vma || (write && !(vma->vm_flags & VM_WRITE))) {
-    tsk->tss.sig_address = address;
-    tsk->tss.sig_desc = SUBSIG_NOMAPPING;
-    send_sig(SIGSEGV, tsk, 1);
-    return 1;
-  }
-  pgd = pgd_offset(vma->vm_mm, address);
-  pmd = pmd_alloc(pgd,address);
-  if(!pmd)
-    goto no_memory;
-  pte = pte_alloc(pmd, address);
-  if(!pte)
-    goto no_memory;
-  if(!pte_present(*pte)) {
-    do_no_page(tsk, vma, address, write);
-    goto finish_up;
-  }
-  set_pte(pte, pte_mkyoung(*pte));
-  flush_tlb_page(vma, address);
-  if(!write)
-    goto finish_up;
-  if(pte_write(*pte)) {
-    set_pte(pte, pte_mkdirty(*pte));
-    flush_tlb_page(vma, address);
-    goto finish_up;
-  }
-  do_wp_page(tsk, vma, address, write);
+	if (!vma || (write && !(vma->vm_flags & VM_WRITE))) {
+		tsk->tss.sig_address = address;
+		tsk->tss.sig_desc = SUBSIG_NOMAPPING;
+		send_sig(SIGSEGV, tsk, 1);
+		return 1;
+	}
+	pgd = pgd_offset(vma->vm_mm, address);
+	pmd = pmd_alloc(pgd,address);
+	if(!pmd)
+		goto no_memory;
+	pte = pte_alloc(pmd, address);
+	if(!pte)
+		goto no_memory;
+	if(!pte_present(*pte)) {
+		do_no_page(tsk, vma, address, write);
+		goto finish_up;
+	}
+	set_pte(pte, pte_mkyoung(*pte));
+	flush_tlb_page(vma, address);
+	if(!write)
+		goto finish_up;
+	if(pte_write(*pte)) {
+		set_pte(pte, pte_mkdirty(*pte));
+		flush_tlb_page(vma, address);
+		goto finish_up;
+	}
+	do_wp_page(tsk, vma, address, write);
 
-  /* Fall through for do_wp_page */
- finish_up:
-  update_mmu_cache(vma, address, *pte);
-  return 0;
+	/* Fall through for do_wp_page */
+finish_up:
+	update_mmu_cache(vma, address, *pte);
+	return 0;
 
- no_memory:
-  oom(tsk);
-  return 1;
+no_memory:
+	oom(tsk);
+	return 1;
 }
 
 
 static void run_async_queue(void)
 {
-  int ret;
-  while (async_queue) {
-    volatile struct async_job *a = async_queue;
-    async_queue = async_queue->next;
-    ret = fault_in_page(a->taskid,a->vma,a->address,a->write);
-    a->callback(a->taskid,a->address,a->write,ret);
-    kfree_s(a,sizeof(*a));
-  }
+	int ret;
+	while (async_queue) {
+		volatile struct async_job *a = async_queue;
+		async_queue = async_queue->next;
+		ret = fault_in_page(a->taskid,a->vma,a->address,a->write);
+		a->callback(a->taskid,a->address,a->write,ret);
+		kfree_s((void *)a,sizeof(*a));
+	}
 }
 
 
@@ -154,23 +156,23 @@ static void run_async_queue(void)
  */
 int asyncd(void *unused)
 {
-  current->session = 1;
-  current->pgrp = 1;
-  sprintf(current->comm, "asyncd");
-  current->blocked = ~0UL; /* block all signals */
+	current->session = 1;
+	current->pgrp = 1;
+	sprintf(current->comm, "asyncd");
+	current->blocked = ~0UL; /* block all signals */
   
-  /* Give kswapd a realtime priority. */
-  current->policy = SCHED_FIFO;
-  current->priority = 32;  /* Fixme --- we need to standardise our
-			      namings for POSIX.4 realtime scheduling
-			      priorities.  */
+	/* Give kswapd a realtime priority. */
+	current->policy = SCHED_FIFO;
+	current->priority = 32;  /* Fixme --- we need to standardise our
+				    namings for POSIX.4 realtime scheduling
+				    priorities.  */
   
-  printk("Started asyncd\n");
+	printk("Started asyncd\n");
   
-  while (1) {
-    current->signal = 0;
-    interruptible_sleep_on(&asyncd_wait);
-    run_async_queue();
-  }
+	while (1) {
+		current->signal = 0;
+		interruptible_sleep_on(&asyncd_wait);
+		run_async_queue();
+	}
 }
 
