@@ -34,7 +34,7 @@
 
 #include <linux/config.h>
 
-#define DLINFO_ITEMS 12
+#define DLINFO_ITEMS 13
 
 #include <linux/elf.h>
 
@@ -112,11 +112,10 @@ create_elf_tables(char *p, int argc, int envc,
 	elf_caddr_t *argv;
 	elf_caddr_t *envp;
 	elf_addr_t *sp, *csp;
-
-	char *k_platform, *u_platform = NULL;
+	char *k_platform, *u_platform;
 	long hwcap;
 	size_t platform_len = 0;
-	
+
 	/*
 	 * Get hold of platform and hardware capabilities masks for
 	 * the machine we are running on.  In some cases (Sparc), 
@@ -131,22 +130,22 @@ create_elf_tables(char *p, int argc, int envc,
 		platform_len = strlen(k_platform) + 1;
 		u_platform = p - platform_len;
 		__copy_to_user(u_platform, k_platform, platform_len);
-	}
+	} else
+		u_platform = p;
 
 	/*
 	 * Force 16 byte _final_ alignment here for generality.
 	 * Leave an extra 16 bytes free so that on the PowerPC we
 	 * can move the aux table up to start on a 16-byte boundary.
 	 */
-	sp = (elf_addr_t *)((~15UL & (unsigned long)(p - platform_len)) - 16UL);
+	sp = (elf_addr_t *)((~15UL & (unsigned long)(u_platform)) - 16UL);
 	csp = sp;
-	csp -= (exec ? 12*2 : 4) + (k_platform ? 2 : 0);
+	csp -= ((exec ? DLINFO_ITEMS*2 : 4) + (k_platform ? 2 : 0));
 	csp -= envc+1;
 	csp -= argc+1;
 	csp -= (!ibcs ? 3 : 1);	/* argc itself */
-	if ((unsigned long)csp & 15UL) {
+	if ((unsigned long)csp & 15UL)
 		sp -= ((unsigned long)csp & 15UL) / sizeof(*sp);
-	}
 
 	/*
 	 * Put the ELF interpreter info on the stack
@@ -155,13 +154,13 @@ create_elf_tables(char *p, int argc, int envc,
 	  __put_user ((id), sp+(nr*2)); \
 	  __put_user ((val), sp+(nr*2+1)); \
 
-	sp -= 4;
-	NEW_AUX_ENT(1, AT_NULL, 0);
-
+	sp -= 2;
+	NEW_AUX_ENT(0, AT_NULL, 0);
 	if (k_platform) {
 		sp -= 2;
-		NEW_AUX_ENT(1, AT_PLATFORM, (elf_addr_t)(unsigned long) u_platform);
+		NEW_AUX_ENT(0, AT_PLATFORM, (elf_addr_t)(unsigned long) u_platform);
 	}
+	sp -= 2;
 	NEW_AUX_ENT(0, AT_HWCAP, hwcap);
 
 	if (exec) {
