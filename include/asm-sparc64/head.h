@@ -1,4 +1,4 @@
-/* $Id: head.h,v 1.17 1997-04-28 14:57:13 davem Exp $ */
+/* $Id: head.h,v 1.18 1997-05-17 05:59:09 davem Exp $ */
 #ifndef _SPARC64_HEAD_H
 #define _SPARC64_HEAD_H
 
@@ -196,13 +196,13 @@
 	wr	%g0, xxx, %asi;				\
 	srl	%sp, 0, %sp;				\
 	stda	%l0, [%sp + 0x00] %asi;			\
-	stda	%l2, [%sp + 0x10] %asi;			\
-	stda	%l4, [%sp + 0x20] %asi;			\
-	stda	%l6, [%sp + 0x30] %asi;			\
-	stda	%i0, [%sp + 0x40] %asi;			\
-	stda	%i2, [%sp + 0x50] %asi;			\
-	stda	%i4, [%sp + 0x60] %asi;			\
-	stda	%i6, [%sp + 0x70] %asi;			\
+	stda	%l2, [%sp + 0x08] %asi;			\
+	stda	%l4, [%sp + 0x10] %asi;			\
+	stda	%l6, [%sp + 0x18] %asi;			\
+	stda	%i0, [%sp + 0x20] %asi;			\
+	stda	%i2, [%sp + 0x28] %asi;			\
+	stda	%i4, [%sp + 0x30] %asi;			\
+	stda	%i6, [%sp + 0x38] %asi;			\
 	saved; retry; nop; nop; nop; nop;		\
 	nop; nop; nop; nop; nop; nop; nop; nop;		\
 	nop; nop; nop; nop; nop; nop; nop; nop;
@@ -272,13 +272,13 @@
 	wr	%g0, xxx, %asi;				\
 	srl	%sp, 0, %sp;				\
 	ldda	[%sp + 0x00] %asi, %l0;			\
-	ldda	[%sp + 0x10] %asi, %l2;			\
-	ldda	[%sp + 0x20] %asi, %l4;			\
-	ldda	[%sp + 0x30] %asi, %l6;			\
-	ldda	[%sp + 0x40] %asi, %i0;			\
-	ldda	[%sp + 0x50] %asi, %i2;			\
-	ldda	[%sp + 0x60] %asi, %i4;			\
-	ldda	[%sp + 0x70] %asi, %i6;			\
+	ldda	[%sp + 0x08] %asi, %l2;			\
+	ldda	[%sp + 0x10] %asi, %l4;			\
+	ldda	[%sp + 0x18] %asi, %l6;			\
+	ldda	[%sp + 0x20] %asi, %i0;			\
+	ldda	[%sp + 0x28] %asi, %i2;			\
+	ldda	[%sp + 0x30] %asi, %i4;			\
+	ldda	[%sp + 0x38] %asi, %i6;			\
 	restored; retry; nop; nop; nop; nop;		\
 	nop; nop; nop; nop; nop; nop; nop; nop;		\
 	nop; nop; nop; nop; nop; nop; nop; nop;
