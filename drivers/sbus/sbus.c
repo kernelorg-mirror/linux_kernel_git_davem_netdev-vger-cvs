@@ -10,7 +10,7 @@
 #include <asm/dma.h>
 
 struct linux_sbus Linux_SBus;   /* Support one SBus for now. */
-extern unsinged long probe_esp(int, unsigned long);
+extern unsigned long probe_esp(int, unsigned long);
 
 /* We call this for each SBus device, and fill the structure based
  * upon the prom device tree.  We return the start of memory after
@@ -38,7 +38,7 @@ fill_sbus_device(int nd, struct linux_sbus_device *sbus_dev, unsigned long mem_s
 		     sizeof(sbus_dev->reg_addrs));
   if(len%sizeof(struct linux_prom_registers)) {
     printk("WHOOPS:  proplen for %s was %d, need multiple of %d\n",
-	   sbus_dev->prom_name, len, sizeof(struct linux_prom_registers));
+	   sbus_dev->prom_name, len, (int) sizeof(struct linux_prom_registers));
     printk("Halting...\n");
     prom_halt();
   }
