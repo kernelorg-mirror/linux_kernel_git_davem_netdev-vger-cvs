@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.12 1997/08/13 03:06:17 cort Exp $
+ * $Id: setup.c,v 1.13 1997/08/16 09:58:35 cort Exp $
  * Common prep/pmac boot and setup code.
  */
 
@@ -34,6 +34,9 @@ unsigned long identify_machine(unsigned long r3, unsigned long r4, unsigned long
 	_machine = _MACH_Pmac;
 #endif /* CONFIG_PMAC */
 #ifdef CONFIG_PREP
+	/* make a copy of residual data */
+	if ( r3 )
+		memcpy( (void *)&res,(void *)(r3+KERNELBASE), sizeof(RESIDUAL) );
 	if (!strncmp(res.VitalProductData.PrintableModel,"IBM",3))
 		_machine = _MACH_IBM;
 	else
@@ -47,9 +50,6 @@ unsigned long identify_machine(unsigned long r3, unsigned long r4, unsigned long
 	else if ( is_prep ) /* prep */
 	{
 		io_base = 0x80000000;
-		/* make a copy of residual data */
-		if ( r3 )
-			memcpy( (void *)&res,(void *)(r3+KERNELBASE), sizeof(RESIDUAL) );
 		/* take care of initrd if we have one */
 		if ( r4 )
 		{
