@@ -1,4 +1,4 @@
-/* $Id: ultra.S,v 1.58 2001-09-25 03:44:09 kanoj Exp $
+/* $Id: ultra.S,v 1.59 2001-09-25 04:25:59 kanoj Exp $
  * ultra.S: Don't expand these all over the place...
  *
  * Copyright (C) 1997, 2000 David S. Miller (davem@redhat.com)
@@ -268,8 +268,8 @@ __flush_icache_page:	/* %o0 = phys_page */
 	be,pn		%xcc, iflush1
 
 2:	 nop
-	and		%g5, %g2, %g5
-	cmp		%g5, %o0
+	and		%g4, %g2, %g4
+	cmp		%g4, %o0
 	be,pn		%xcc, iflush2
 3:	 cmp		%o1, %o2
 	bne,pt		%xcc, 1b
