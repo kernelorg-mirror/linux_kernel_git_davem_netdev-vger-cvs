@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>
  *
- *	$Id: icmp.c,v 1.36 2001-09-01 00:31:50 davem Exp $
+ *	$Id: icmp.c,v 1.37 2001-09-18 22:29:10 davem Exp $
  *
  *	Based on net/ipv4/icmp.c
  *
@@ -366,7 +366,7 @@ void icmpv6_send(struct sk_buff *skb, int type, int code, __u32 info,
 	msg.daddr = &hdr->saddr;
 
 	len = skb->len - msg.offset + sizeof(struct icmp6hdr);
-	len = min(unsigned int, len, IPV6_MIN_MTU - sizeof(struct ipv6hdr));
+	len = min_t(unsigned int, len, IPV6_MIN_MTU - sizeof(struct ipv6hdr));
 
 	if (len < 0) {
 		if (net_ratelimit())
