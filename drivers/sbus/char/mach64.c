@@ -1,4 +1,4 @@
-/* $Id: mach64.c,v 1.14 1998-03-10 20:18:40 jj Exp $
+/* $Id: mach64.c,v 1.15 1998-03-31 01:21:46 davem Exp $
  * mach64.c: Ultra/PCI Mach64 console driver.
  *
  * Just about all of this is from the PPC/mac driver, see that for
@@ -174,6 +174,8 @@ int mach64_init(fbinfo_t *fb)
 	memset(&mach64, 0, sizeof(mach64));
 
 	pdev = pci_find_device(PCI_VENDOR_ID_ATI, PCI_DEVICE_ID_ATI_264VT, 0);
+	if(!pdev)
+		pdev = pci_find_device(PCI_VENDOR_ID_ATI, PCI_DEVICE_ID_ATI_215GT, 0);
 	if(!pdev)
 		return -1;
 
