@@ -244,7 +244,7 @@ SoftwareEmulation(struct pt_regs *regs)
 printk("Software Emulation %s/%d NIP: %lx *NIP: 0x%x code: %x",
        current->comm,current->pid,
        regs->nip, *((uint *)regs->nip), errcode);
-print_8xx_pte(current->mm, regs->nip);
+/*print_8xx_pte(current->mm, regs->nip);*/
 			if (errcode == EFAULT)
 				_exception(SIGBUS, regs);
 			else
