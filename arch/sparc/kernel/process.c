@@ -106,7 +106,12 @@ void flush_thread(void)
 }
 
 /*
- * Copy a Sparc thread.
+ * Copy a Sparc thread.  The fork() return value conventions
+ * under SunOS are nothing short of bletcherous:
+ * Parent -->  %o0 == childs  pid, %o1 == 0
+ * Child  -->  %o0 == parents pid, %o1 == 1
+ *
+ * I'm feeling sick...
  */
 extern void ret_sys_call(void);
 
@@ -143,7 +148,12 @@ void copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 	}
 
 	/* Set the return value for the child. */
-	childregs->u_regs[UREG_I0] = 0;
+	childregs->u_regs[UREG_I0] = current->pid;
+	childregs->u_regs[UREG_I1] = 1;
+
+	/* Set the return value for the parent. */
+	regs->u_regs[UREG_I1] = 0;
+
 	mmu_fork_hook(p);
 }
 
