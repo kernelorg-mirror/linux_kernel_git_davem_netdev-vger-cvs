@@ -1,4 +1,4 @@
-/* $Id: psycho.c,v 1.20 1997-08-31 03:11:17 davem Exp $
+/* $Id: psycho.c,v 1.21 1997-08-31 03:12:24 davem Exp $
  * psycho.c: Ultra/AX U2P PCI controller support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caipfs.rutgers.edu)
@@ -909,7 +909,7 @@ unsigned int psycho_irq_build(unsigned int full_ino)
 	return pci_irq_encode(imap_off, 0 /* XXX */, ign, ino);
 }
 
-#define FIXUP_IRQ_DEBUG
+/* #define FIXUP_IRQ_DEBUG */
 
 static void fixup_irq(struct pci_dev *pdev,
 		      struct linux_pbm_info *pbm,
