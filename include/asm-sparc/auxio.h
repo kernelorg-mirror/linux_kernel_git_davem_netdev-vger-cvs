@@ -24,4 +24,10 @@
 #define AUXIO_FLPY_EJCT   0x02    /* Eject floppy disk. */
 #define AUXIO_LED         0x01    /* On if set, off if unset. */
 
+#define AUXREG ((volatile unsigned char *)(AUXIO_VADDR + 3))
+
+#define TURN_ON_LED  *AUXREG = AUXIO_ORMEIN | AUXIO_FLPY_EJCT | AUXIO_LED
+#define TURN_OFF_LED *AUXREG = AUXIO_ORMEIN | AUXIO_FLPY_EJCT
+#define FLIP_LED     *AUXREG = (*AUXREG | AUXIO_ORMEIN) ^ AUXIO_LED
+
 #endif /* !(_SPARC_AUXIO_H) */
