@@ -72,7 +72,7 @@ static void restore_i387(struct _fpstate *buf)
 #ifndef CONFIG_MATH_EMULATION
 	restore_i387_hard(buf);
 #else
-	if (hard_math) {
+	if (boot_cpu_data.hard_math) {
 		restore_i387_hard(buf);
 		return;
 	}
@@ -171,7 +171,7 @@ static struct _fpstate * save_i387(struct _fpstate * buf)
 #ifndef CONFIG_MATH_EMULATION
 	return save_i387_hard(buf);
 #else
-	if (hard_math)
+	if (boot_cpu_data.hard_math)
 		return save_i387_hard(buf);
 	return save_i387_soft(buf);
 #endif
