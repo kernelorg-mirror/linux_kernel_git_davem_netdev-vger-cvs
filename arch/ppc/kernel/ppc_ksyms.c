@@ -103,11 +103,6 @@ EXPORT_SYMBOL(outl);
 EXPORT_SYMBOL(outsl);
 #endif
 
-#ifdef CONFIG_PMAC
-EXPORT_SYMBOL(nvram_readb);
-EXPORT_SYMBOL(nvram_writeb);
-#endif
-
 EXPORT_SYMBOL(_insw);
 EXPORT_SYMBOL(_outsw);
 EXPORT_SYMBOL(_insl);
@@ -128,19 +123,6 @@ EXPORT_SYMBOL(_get_PVR);
 EXPORT_SYMBOL(giveup_fpu);
 EXPORT_SYMBOL(store_cache_range);
 EXPORT_SYMBOL(xchg_u32);
-
-#if defined(CONFIG_PCI) || defined(CONFIG_PMAC)
-EXPORT_SYMBOL(pcibios_present);
-EXPORT_SYMBOL(pcibios_find_class);
-EXPORT_SYMBOL(pcibios_find_device);
-EXPORT_SYMBOL(pcibios_read_config_byte);
-EXPORT_SYMBOL(pcibios_read_config_word);
-EXPORT_SYMBOL(pcibios_read_config_dword);
-EXPORT_SYMBOL(pcibios_write_config_byte);
-EXPORT_SYMBOL(pcibios_write_config_word);
-EXPORT_SYMBOL(pcibios_write_config_dword);
-EXPORT_SYMBOL(pcibios_strerror);
-#endif
 
 #ifdef CONFIG_PMAC
 EXPORT_SYMBOL(cuda_request);

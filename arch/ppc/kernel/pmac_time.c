@@ -30,7 +30,7 @@
  * This was taken from the pmac time_init() when merging the prep/pmac
  * time functions.
  */
-void pmac_calibrate_decr(int irq, void *dev, struct pt_regs * regs)
+void pmac_calibrate_decr(void)
 {
 	struct device_node *cpu;
 	int freq, *fp, divisor;
@@ -54,8 +54,25 @@ void pmac_calibrate_decr(int irq, void *dev, struct pt_regs * regs)
 	count_period_den = freq / 1000000;
 }
 
-void pmac_set_rtc_time(unsigned long nowtime)
+unsigned long
+pmac_get_rtc_time(void)
 {
+	struct cuda_request req;
+
+	/* Get the time from the RTC */
+	cuda_request(&req, NULL, 2, CUDA_PACKET, CUDA_GET_TIME);
+	while (!req.got_reply)
+		cuda_poll();
+	if (req.reply_len != 7)
+		printk(KERN_ERR "pmac_get_rtc_time: got %d byte reply\n",
+		      req.reply_len);
+	return (req.reply[3] << 24) + (req.reply[4] << 16)
+		+ (req.reply[5] << 8) + req.reply[6] - RTC_OFFSET;
+}
+
+int pmac_set_rtc_time(unsigned long nowtime)
+{
+	return 0;
 }
 
 /*
@@ -68,27 +85,3 @@ pmac_read_rtc_time(void)
 	xtime.tv_sec = pmac_get_rtc_time();
 	xtime.tv_usec = 0;
 }
-
-static unsigned long
-pmac_get_rtc_time()
-{
-	struct cuda_request req;
-
-	/* Get the time from the RTC */
-	cuda_request(&req, NULL, 2, CUDA_PACKET, CUDA_GET_TIME);
-	while (!req.got_reply)
-		cuda_poll();
-	if (req.reply_len != 7)
-		panic("pmac_get_rtc_time: didn't expect %d byte reply",
-		      req.reply_len);
-	return (req.reply[3] << 24) + (req.reply[4] << 16)
-		+ (req.reply[5] << 8) + req.reply[6] - RTC_OFFSET;
-}
-
-
-
-
-
-
-
-

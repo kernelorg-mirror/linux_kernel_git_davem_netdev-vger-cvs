@@ -114,7 +114,7 @@ int boot_part;
 kdev_t boot_dev;
 
 unsigned long
-pmac_find_devices(unsigned long mem_start, unsigned long mem_end)
+powermac_init(unsigned long mem_start, unsigned long mem_end)
 {
 	struct device_node *chosen_np, *ohare_np;
 
@@ -124,9 +124,9 @@ pmac_find_devices(unsigned long mem_start, unsigned long mem_end)
 		printk(KERN_INFO "Twiddling the magic ohare bits\n");
 		out_le32(OMAGICPLACE, OMAGICCONT);
 	}
-	nvram_init();
+	pmac_nvram_init();
 	via_cuda_init();
-	read_rtc_time();
+	pmac_read_rtc_time();
 	pmac_find_display();
 	bootpath = NULL;
 	chosen_np = find_devices("chosen");
@@ -165,8 +165,7 @@ note_scsi_host(struct device_node *node, void *host)
 	}
 }
 
-#ifdef CONFIG_SCSI
-void find_scsi_boot()
+void find_boot_device()
 {
 	int dev;
 
@@ -175,12 +174,29 @@ void find_scsi_boot()
 	ROOT_DEV = to_kdev_t(DEFAULT_ROOT_DEVICE);
 	if (boot_host == NULL)
 		return;
+#ifdef CONFIG_SCSI
 	dev = sd_find_target(boot_host, boot_target);
 	if (dev == 0)
 		return;
 	boot_dev = to_kdev_t(dev + boot_part);
-}
 #endif
+	/* XXX should cope with booting from IDE also */
+}
+
+void note_bootable_part(unsigned int dev)
+{
+	static int found_boot = 0;
+
+	if (!found_boot) {
+		find_boot_device();
+		found_boot = 1;
+	}
+	if (MAJOR(dev) == MAJOR(boot_dev) && boot_part == 0) {
+		ROOT_DEV = dev;
+		boot_dev = NODEV;
+		printk(" (root)");
+	}
+}
 
 void ide_init_hwif_ports(ide_ioreg_t *p, ide_ioreg_t base, int *irq)
 {

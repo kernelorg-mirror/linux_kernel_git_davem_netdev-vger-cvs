@@ -4,6 +4,7 @@
 #include <linux/kernel.h>
 #include <linux/stddef.h>
 #include <linux/reboot.h>
+#include <linux/nvram.h>
 #include <asm/ptrace.h>
 #include <asm/io.h>
 #include <asm/cuda.h>
@@ -45,7 +46,7 @@ static int nvram_naddrs;
 static volatile unsigned char *nvram_addr;
 static volatile unsigned char *nvram_data;
 
-void nvram_init(void)
+void pmac_nvram_init(void)
 {
 	struct device_node *dp;
 
@@ -67,7 +68,7 @@ void nvram_init(void)
 	}
 }
 
-int nvram_readb(int addr)
+unsigned char nvram_read_byte(int addr)
 {
 	switch (nvram_naddrs) {
 	case 1:
@@ -80,7 +81,7 @@ int nvram_readb(int addr)
 	return 0;
 }
 
-void nvram_writeb(int addr, int val)
+void nvram_write_byte(unsigned char val, int addr)
 {
 	switch (nvram_naddrs) {
 	case 1:

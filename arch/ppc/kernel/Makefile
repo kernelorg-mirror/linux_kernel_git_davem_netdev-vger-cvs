@@ -39,6 +39,6 @@ ppc_defs.h: mk_defs.c ppc_defs.head \
 
 checks: checks.c
 	$(HOSTCC) ${CFLAGS} -o checks checks.c
-	checks
+	./checks
 
 include $(TOPDIR)/Rules.make

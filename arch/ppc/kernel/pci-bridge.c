@@ -138,6 +138,7 @@ static void add_bridges(struct device_node *dev, unsigned long *mem_ptr)
 		bp->cfg_data = (volatile unsigned char *)
 			(dev->addrs[0].address + 0xc00000);
 		bp->io_base = (void *) dev->addrs[0].address;
+		ioremap(dev->addrs[0].address, 0x800000);
 		bp->bus_number = bus_range[0];
 		bp->max_bus = bus_range[1];
 		bp->next = bridge_list;

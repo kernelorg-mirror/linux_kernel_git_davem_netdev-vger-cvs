@@ -37,13 +37,6 @@
 #include <asm/irq.h>
 #include <asm/bitops.h>
 
-#define IRQ_FLAG	((unsigned *)0xf3000020)
-#define IRQ_ENABLE	((unsigned *)0xf3000024)
-#define IRQ_ACK		((unsigned *)0xf3000028)
-#define IRQ_LEVEL	((unsigned *)0xf300002c)
-
-#define KEYBOARD_IRQ	20	/* irq number for command-power interrupt */
-
 #undef SHOW_IRQ
 
 unsigned lost_interrupts = 0;
@@ -51,6 +44,7 @@ unsigned lost_interrupts = 0;
 unsigned int local_irq_count[NR_CPUS];
 static struct irqaction irq_action[32];
 
+#ifdef CONFIG_PREP
 /*
  * This contains the irq mask for both irq controllers
  */
@@ -58,13 +52,23 @@ static unsigned int cached_irq_mask = 0xffff;
 
 #define cached_21	(((char *)(&cached_irq_mask))[0])
 #define cached_A1	(((char *)(&cached_irq_mask))[1])
-#ifdef CONFIG_PREP
 #define IRQ_MASK	(((unsigned int)cached_A1)<<8) | (unsigned int)cached_21
-#else
-#define IRQ_MASK	(~ld_le32(IRQ_ENABLE))
-#endif /* CONFIG_PREP */
 
 extern unsigned long route_pci_interrupts(void);
+#endif /* CONFIG_PREP */
+
+#ifdef CONFIG_PMAC
+
+#define IRQ_FLAG	((unsigned *)0xf3000020)
+#define IRQ_ENABLE	((unsigned *)0xf3000024)
+#define IRQ_ACK		((unsigned *)0xf3000028)
+#define IRQ_LEVEL	((unsigned *)0xf300002c)
+
+#define KEYBOARD_IRQ	20	/* irq number for command-power interrupt */
+
+#define IRQ_MASK	(~ld_le32(IRQ_ENABLE))
+
+#endif /* CONFIG_PMAC */
 
 int __ppc_bh_counter;
 
@@ -458,4 +462,3 @@ __initfunc(void init_IRQ(void))
 	route_pci_interrupts();
 #endif	/* CONFIG_PMAC */
 }
-
