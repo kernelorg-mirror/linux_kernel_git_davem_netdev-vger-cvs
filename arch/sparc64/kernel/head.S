@@ -1,4 +1,4 @@
-/* $Id: head.S,v 1.12 1997-03-08 19:03:29 miguel Exp $
+/* $Id: head.S,v 1.13 1997-03-08 20:28:19 miguel Exp $
  * head.S: Initial boot code for the Sparc64 port of Linux.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -198,7 +198,8 @@ sun4u_init:
 	/* we put on %g4 the base address */
 	sethi	%uhi(sun4u_init),%g4
 	or      %g4,%ulo(sun4u_init),%g4
-
+	sllx    %g4,32,%g4
+	
 	/* make sure %o0 is clean */
 	mov	%g0, %o0
 	
@@ -226,14 +227,18 @@ sun4u_init:
 	and     %g1, VERS_MAXWIN, %g5
 	or	%g2,%lo(nwindows),%g2
 	add	%g5, 1, %g6
-	add	%g7, (nwindows - nwindowsm1), %g3
-	stx     %g6, [%g7 + %g4]
+	add	%g2, (nwindows - nwindowsm1), %g3
+	stx     %g6, [%g2 + %g4]
 	stx     %g5, [%g3 + %g4]
 
 	sethi	%hi(init_task), %g6
 	or	%g6, %lo(init_task), %g6
 	add	%g6, %g4, %g6			! g6 usage is fixed as well
 
+	call	prom_init
+	 mov	%o4, %o0			! OpenPROM cif handler
+
+	t       1
 	sethi	%hi(sparc64_ttable_tl0), %g5
 	add	%g5, %g4, %g5
 	wrpr	%g5, %tba
@@ -245,9 +250,6 @@ sun4u_init:
 	wrpr	%g0, PSTATE_PEF | PSTATE_PRIV, %pstate
 	wrpr	%g0, 0, %wstate
 	wrpr	%g0, 0x0, %tl
-
-	call	prom_init
-	 mov	%o4, %o0			! OpenPROM cif handler
 
 	/* Off we go.... */
 	call	start_kernel
