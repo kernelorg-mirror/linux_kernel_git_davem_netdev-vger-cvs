@@ -418,4 +418,7 @@ extern void flush_hash_page(unsigned context, unsigned long va);
 #define module_unmap    vfree
 #define module_shrink	vshrink
 
+/* Needs to be defined here and not in linux/mm.h, as it is arch dependent */
+#define PageSkip(page)		(0)
+
 #endif /* _PPC_PGTABLE_H */

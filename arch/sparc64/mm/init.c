@@ -1,8 +1,8 @@
-/*  $Id: init.c,v 1.61 1998-01-14 17:15:01 jj Exp $
+/*  $Id: init.c,v 1.62 1998-01-21 12:17:34 jj Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
- *  Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
+ *  Copyright (C) 1997,1998 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
  */
  
 #include <linux/config.h>
@@ -20,6 +20,11 @@
 #include <asm/io.h>
 #include <asm/mmu_context.h>
 #include <asm/vaddrs.h>
+
+/* Turn this off if you suspect some place in some physical memory hole
+   might get into page tables (something would be broken very much). */
+   
+#define FREE_UNUSED_MEM_MAP
 
 extern void show_net_buffers(void);
 extern unsigned long device_scan(unsigned long);
@@ -89,21 +94,27 @@ pte_t __bad_page(void)
 
 void show_mem(void)
 {
-	int i,free = 0,total = 0,reserved = 0;
+	int free = 0,total = 0,reserved = 0;
 	int shared = 0;
+	struct page *page, *end;
 
 	printk("\nMem-info:\n");
 	show_free_areas();
 	printk("Free swap:       %6dkB\n",nr_swap_pages<<(PAGE_SHIFT-10));
-	i = max_mapnr;
-	while (i-- > 0) {
+	for (page = mem_map, end = mem_map + max_mapnr;
+	     page < end; page++) {
+		if (PageSkip(page)) {
+			if (page->next_hash < page)
+				break;
+			page = page->next_hash;
+		}
 		total++;
-		if (PageReserved(mem_map + i))
+		if (PageReserved(page))
 			reserved++;
-		else if (!atomic_read(&mem_map[i].count))
+		else if (!atomic_read(&page->count))
 			free++;
 		else
-			shared += atomic_read(&mem_map[i].count) - 1;
+			shared += atomic_read(&page->count) - 1;
 	}
 	printk("%d pages of RAM\n",total);
 	printk("%d free pages\n",free);
@@ -878,21 +889,34 @@ extern int free_pages_high;
 
 __initfunc(static void taint_real_pages(unsigned long start_mem, unsigned long end_mem))
 {
-	unsigned long addr, tmp2 = 0;
+	unsigned long tmp = 0, paddr, endaddr;
+	unsigned long end = __pa(end_mem);
 
-	for(addr = PAGE_OFFSET; addr < end_mem; addr += PAGE_SIZE) {
-		if(addr >= PAGE_OFFSET && addr < start_mem)
-			addr = start_mem;
-		for(tmp2=0; sp_banks[tmp2].num_bytes != 0; tmp2++) {
-			unsigned long phys_addr = __pa(addr);
-			unsigned long base = sp_banks[tmp2].base_addr;
-			unsigned long limit = base + sp_banks[tmp2].num_bytes;
-
-			if((phys_addr >= base) && (phys_addr < limit) &&
-			   ((phys_addr + PAGE_SIZE) < limit))
-				mem_map[MAP_NR(addr)].flags &= ~(1<<PG_reserved);
-			if (phys_addr >= 0xf0000000)
-				mem_map[MAP_NR(addr)].flags &= ~(1<<PG_DMA);
+	for (paddr = __pa(start_mem); paddr < end; ) {
+		for (; sp_banks[tmp].num_bytes != 0; tmp++)
+			if (sp_banks[tmp].base_addr + sp_banks[tmp].num_bytes > paddr)
+				break;
+		if (!sp_banks[tmp].num_bytes) {
+			mem_map[paddr>>PAGE_SHIFT].flags |= (1<<PG_skip);
+			mem_map[paddr>>PAGE_SHIFT].next_hash = mem_map + (phys_base >> PAGE_SHIFT);
+			return;
+		}
+		
+		if (sp_banks[tmp].base_addr > paddr) {
+			/* Making a one or two pages PG_skip holes is not necessary */
+			if (sp_banks[tmp].base_addr - paddr > 2 * PAGE_SIZE) {
+				mem_map[paddr>>PAGE_SHIFT].flags |= (1<<PG_skip);
+				mem_map[paddr>>PAGE_SHIFT].next_hash = mem_map + (sp_banks[tmp].base_addr >> PAGE_SHIFT);
+			}
+			paddr = sp_banks[tmp].base_addr;
+		}
+		
+		endaddr = sp_banks[tmp].base_addr + sp_banks[tmp].num_bytes;
+		while (paddr < endaddr) {
+			mem_map[paddr>>PAGE_SHIFT].flags &= ~(1<<PG_reserved);
+			if (paddr >= 0xf0000000)
+				mem_map[paddr>>PAGE_SHIFT].flags &= ~(1<<PG_DMA);
+			paddr += PAGE_SIZE;
 		}
 	}
 }
@@ -904,29 +928,63 @@ __initfunc(void mem_init(unsigned long start_mem, unsigned long end_mem))
 	int initpages = 0;
 	unsigned long tmp2, addr;
 	unsigned long alias_base = phys_base + PAGE_OFFSET - (long)(&empty_zero_page);
+	struct page *page, *end;
 
 	end_mem &= PAGE_MASK;
 	max_mapnr = MAP_NR(end_mem);
 	high_memory = (void *) end_mem;
 
 	start_mem = PAGE_ALIGN(start_mem);
-	num_physpages = (start_mem - PAGE_OFFSET) >> PAGE_SHIFT;
+	num_physpages = (start_mem - PAGE_OFFSET - phys_base) >> PAGE_SHIFT;
+	
+	if (phys_base) {
+		mem_map[0].flags |= (1<<PG_skip) | (1<<PG_reserved);
+		mem_map[0].next_hash = mem_map + (phys_base >> PAGE_SHIFT);
+	}
 
-	addr = PAGE_OFFSET;
+	addr = PAGE_OFFSET + phys_base;
 	while(addr < start_mem) {
 #ifdef CONFIG_BLK_DEV_INITRD
-		if (initrd_below_start_ok && addr >= initrd_start && addr < initrd_end) {
+		if (initrd_below_start_ok && addr >= initrd_start && addr < initrd_end)
 			mem_map[MAP_NR(addr)].flags &= ~(1<<PG_reserved);
-			num_physpages--;
-		} else
+		else
 #endif	
 			mem_map[MAP_NR(addr)].flags |= (1<<PG_reserved);
 		addr += PAGE_SIZE;
 	}
 
 	taint_real_pages(start_mem, end_mem);
+	
+#ifdef FREE_UNUSED_MEM_MAP	
+	end = mem_map + max_mapnr;
+	for (page = mem_map; page < end; page++) {
+		if (PageSkip(page)) {
+			unsigned long low, high;
+			
+			low = PAGE_ALIGN((unsigned long)(page+1));
+			if (page->next_hash < page)
+				high = ((unsigned long)end) & PAGE_MASK;
+			else
+				high = ((unsigned long)page->next_hash) & PAGE_MASK;
+			while (low < high) {
+				mem_map[MAP_NR(low)].flags &= ~(1<<PG_reserved);
+				low += PAGE_SIZE;
+			}
+		}
+	}
+#endif
+	
 	for (addr = PAGE_OFFSET; addr < end_mem; addr += PAGE_SIZE) {
-		if(PageReserved(mem_map + MAP_NR(addr))) {
+		if (PageSkip(mem_map + MAP_NR(addr))) {
+			unsigned long next = mem_map[MAP_NR(addr)].next_hash - mem_map;
+			
+			next = (next << PAGE_SHIFT) + PAGE_OFFSET;
+			if (next < addr || next >= end_mem)
+				break;
+			addr = next;
+		}
+		num_physpages++;
+		if (PageReserved(mem_map + MAP_NR(addr))) {
 			if ((addr < ((unsigned long) &etext) + alias_base) && (addr >= alias_base))
 				codepages++;
 			else if((addr >= ((unsigned long)&__init_begin) + alias_base)
@@ -937,7 +995,6 @@ __initfunc(void mem_init(unsigned long start_mem, unsigned long end_mem))
 			continue;
 		}
 		atomic_set(&mem_map[MAP_NR(addr)].count, 1);
-		num_physpages++;
 #ifdef CONFIG_BLK_DEV_INITRD
 		if (!initrd_start ||
 		    (addr < initrd_start || addr >= initrd_end))
@@ -978,20 +1035,25 @@ void free_initmem (void)
 
 void si_meminfo(struct sysinfo *val)
 {
-	int i;
+	struct page *page, *end;
 
-	i = MAP_NR(high_memory);
 	val->totalram = 0;
 	val->sharedram = 0;
 	val->freeram = nr_free_pages << PAGE_SHIFT;
 	val->bufferram = buffermem;
-	while (i-- > 0)  {
-		if (PageReserved(mem_map + i))
+	for (page = mem_map, end = mem_map + max_mapnr;
+	     page < end; page++) {
+		if (PageSkip(page)) {
+			if (page->next_hash < page)
+				break;
+			page = page->next_hash;
+		}
+		if (PageReserved(page))
 			continue;
 		val->totalram++;
-		if (!atomic_read(&mem_map[i].count))
+		if (!atomic_read(&page->count))
 			continue;
-		val->sharedram += atomic_read(&mem_map[i].count) - 1;
+		val->sharedram += atomic_read(&page->count) - 1;
 	}
 	val->totalram <<= PAGE_SHIFT;
 	val->sharedram <<= PAGE_SHIFT;

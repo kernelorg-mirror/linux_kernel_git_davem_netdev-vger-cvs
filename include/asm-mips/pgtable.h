@@ -781,6 +781,9 @@ extern inline void set_context(unsigned long val)
 		: : "r" (val));
 }
 
+/* Needs to be defined here and not in linux/mm.h, as it is arch dependent */
+#define PageSkip(page)		(0)
+
 #endif /* !defined (__LANGUAGE_ASSEMBLY__) */
 
 #endif /* __ASM_MIPS_PGTABLE_H */

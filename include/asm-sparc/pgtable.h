@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.65 1998-01-14 17:22:45 jj Exp $ */
+/* $Id: pgtable.h,v 1.66 1998-01-21 12:17:59 jj Exp $ */
 #ifndef _SPARC_PGTABLE_H
 #define _SPARC_PGTABLE_H
 
@@ -400,5 +400,9 @@ __get_iospace (unsigned long addr)
 #define module_map      vmalloc
 #define module_unmap    vfree
 #define module_shrink	vshrink
+
+/* Needs to be defined here and not in linux/mm.h, as it is arch dependent */
+/* XXX: Write this on sparc */
+#define PageSkip(page)		(0)
 
 #endif /* !(_SPARC_PGTABLE_H) */

@@ -128,6 +128,12 @@ int shrink_mmap(int priority, int dma)
 
 	page = mem_map + clock;
 	do {
+		if (PageSkip(page)) {
+			/* next_hash is overloaded for PageSkip */
+			page = page->next_hash;
+			clock = page->map_nr;
+		}
+		
 		count_max--;
 		if (page->inode || page->buffers)
 			count_min--;
@@ -187,7 +193,7 @@ int shrink_mmap(int priority, int dma)
 next:
 		page++;
 		clock++;
-		if (clock >= limit) {
+		if (clock >= max_mapnr) {
 			clock = 0;
 			page = mem_map;
 		}
