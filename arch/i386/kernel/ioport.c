@@ -10,6 +10,7 @@
 #include <linux/errno.h>
 #include <linux/types.h>
 #include <linux/ioport.h>
+#include <linux/mm.h>
 #include <linux/smp.h>
 #include <linux/smp_lock.h>
 

@@ -282,7 +282,9 @@ void math_error(void)
 	force_sig(SIGFPE, task);
 	task->tss.trap_no = 16;
 	task->tss.error_code = 0;
+#ifndef __SMP__
 out:
+#endif
 	unlock_kernel();
 }
 
@@ -343,7 +345,9 @@ asmlinkage void math_state_restore(void)
 		current->used_math = 1;
 	}
 	current->flags|=PF_USEDFPU;		/* So we fnsave on switch_to() */
+#ifndef __SMP__
 out:
+#endif
 	unlock_kernel();
 }
 
