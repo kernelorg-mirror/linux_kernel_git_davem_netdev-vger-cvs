@@ -1,4 +1,4 @@
-/*  $Id: signal.c,v 1.20 1995-11-26 02:29:09 davem Exp $
+/*  $Id: signal.c,v 1.21 1995-11-27 02:43:09 davem Exp $
  *  linux/arch/sparc/kernel/signal.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -64,7 +64,7 @@ asmlinkage int sys_sigpause(unsigned int set)
 
 	__asm__ __volatile__("mov %%fp, %0\n\t" :
 			     "=r" (fp));
-	regs = ((struct pt_regs *) (fp + STACKFRAME_SZ));
+	regs = ((struct pt_regs *) (fp + REGWIN_SZ));
 	return _sigpause_common(set, regs);
 }
 
@@ -76,7 +76,7 @@ asmlinkage int sys_sigsuspend(unsigned int *sigmaskp)
 
 	__asm__ __volatile__("mov %%fp, %0\n\t" :
 			     "=r" (fp));
-	regs = ((struct pt_regs *) (fp + STACKFRAME_SZ));
+	regs = ((struct pt_regs *) (fp + REGWIN_SZ));
 	if(verify_area(VERIFY_READ, sigmaskp, sizeof(unsigned int)))
 		return -EFAULT;
 	set = *sigmaskp;

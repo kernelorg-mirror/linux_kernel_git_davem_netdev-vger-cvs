@@ -1,4 +1,4 @@
-/* $Id: sunos_asm.S,v 1.8 1995-11-25 00:58:29 davem Exp $
+/* $Id: sunos_asm.S,v 1.9 1995-11-27 02:43:10 davem Exp $
  * sunos_asm.S: SunOS system calls which must have a low-level
  *              entry point to operate correctly.
  *
@@ -33,7 +33,7 @@ C_LABEL(sunos_getpid):
 	call	C_LABEL(sys_getppid)
 	nop	
 
-	st	%o0, [%fp + STACKFRAME_SZ + PT_I1]
+	st	%o0, [%fp + REGWIN_SZ + PT_I1]
 
 	ret
 	restore
@@ -50,7 +50,7 @@ C_LABEL(sunos_getuid):
 	call	C_LABEL(sys_geteuid)
 	nop
 
-	st	%o0, [%fp + STACKFRAME_SZ + PT_I1]
+	st	%o0, [%fp + REGWIN_SZ + PT_I1]
 
 	ret
 	restore
@@ -67,7 +67,7 @@ C_LABEL(sunos_getgid):
 	call	C_LABEL(sys_getegid)
 	nop
 
-	st	%o0, [%fp + STACKFRAME_SZ + PT_I1]
+	st	%o0, [%fp + REGWIN_SZ + PT_I1]
 
 	ret
 	restore
@@ -79,11 +79,11 @@ C_LABEL(sunos_getgid):
 C_LABEL(sunos_execv):
 	save	%sp, -STACKFRAME_SZ, %sp
 
-	st	%g0, [%fp + STACKFRAME_SZ + PT_I2]
+	st	%g0, [%fp + REGWIN_SZ + PT_I2]
 	call	C_LABEL(sparc_execve)
-	add	%fp, STACKFRAME_SZ, %o0
+	add	%fp, REGWIN_SZ, %o0
 
-	st	%o0, [%fp + STACKFRAME_SZ + PT_I1]
+	st	%o0, [%fp + REGWIN_SZ + PT_I1]
 
 	ret
 	restore

@@ -1,4 +1,4 @@
-/* $Id: etrap.S,v 1.10 1995-11-25 00:57:58 davem Exp $
+/* $Id: etrap.S,v 1.11 1995-11-27 02:43:00 davem Exp $
  * etrap.S: Sparc trap window preparation for entry into the
  *          Linux kernel.
  *
@@ -84,7 +84,7 @@ trap_setup:
 	/* From kernel, allocate more kernel stack and
 	 * build a pt_regs trap frame.
 	 */
-	sub	%fp, (STACKFRAME_SZ + TRACEREG_SZ), %t_kstack
+	sub	%fp, (REGWIN_SZ + TRACEREG_SZ), %t_kstack
 	STORE_PT_ALL(t_kstack, t_psr, t_pc, t_npc, t_wim, g2)
 
 	/* See if we are in the trap window. */
@@ -139,7 +139,7 @@ trap_setup_from_user:
 	ld	[%t_kstack + TASK_KSTACK_PG], %t_kstack
 
 	/* Build pt_regs frame. */
-	add	%t_kstack, (PAGE_SIZE - STACKFRAME_SZ - TRACEREG_SZ), %t_kstack
+	add	%t_kstack, (PAGE_SIZE - REGWIN_SZ - TRACEREG_SZ), %t_kstack
 	STORE_PT_ALL(t_kstack, t_psr, t_pc, t_npc, t_wim, g2)
 
 	/* Clear current->tss.w_saved */

@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.29 1995-11-25 00:58:17 davem Exp $
+/*  $Id: process.c,v 1.30 1995-11-27 02:43:05 davem Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -133,7 +133,7 @@ void copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 		 struct task_struct *p, struct pt_regs *regs)
 {
 	struct pt_regs *childregs;
-	struct sparc_stackf *old_stack, *new_stack;
+	struct reg_window *old_stack, *new_stack;
 	unsigned long stack_offset, kthread_usp = 0;
 
 	mmu_task_cacheflush(current);
@@ -143,8 +143,8 @@ void copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 	stack_offset = (PAGE_SIZE - TRACEREG_SZ);
 	childregs = ((struct pt_regs *) (p->kernel_stack_page + stack_offset));
 	*childregs = *regs;
-	new_stack = (((struct sparc_stackf *) childregs) - 1);
-	old_stack = (((struct sparc_stackf *) regs) - 1);
+	new_stack = (((struct reg_window *) childregs) - 1);
+	old_stack = (((struct reg_window *) regs) - 1);
 	*new_stack = *old_stack;
 	p->tss.ksp = (unsigned long) new_stack;
 	p->tss.kpc = (((unsigned long) ret_sys_call) - 0x8);

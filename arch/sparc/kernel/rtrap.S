@@ -1,4 +1,4 @@
-/* $Id: rtrap.S,v 1.11 1995-11-25 00:58:19 davem Exp $
+/* $Id: rtrap.S,v 1.12 1995-11-27 02:43:07 davem Exp $
  * rtrap.S: Return from Sparc trap low-level code.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -45,7 +45,7 @@ rtrap_7win_patch5:	and	%g1, 0x7f, %g1
 	.globl	ret_trap_entry, rtrap_patch1, rtrap_patch2
 	.globl	rtrap_patch3, rtrap_patch4, rtrap_patch5
 ret_trap_entry:
-	ld	[%sp + STACKFRAME_SZ + PT_PSR], %t_psr
+	ld	[%sp + REGWIN_SZ + PT_PSR], %t_psr
 	andcc	%t_psr, PSR_PS, %g0
 	bne	ret_trap_kernel
 	 nop
@@ -83,7 +83,7 @@ signal_p:
 	 nop
 
 	mov	%twin_tmp2, %o0		! oldmask
-	add	%sp, STACKFRAME_SZ, %o1	! pt_regs ptr
+	add	%sp, REGWIN_SZ, %o1	! pt_regs ptr
 	call	C_LABEL(do_signal)
 	 nop
 
@@ -104,7 +104,7 @@ ret_trap_continue:
 
 	mov	1, %o1
 	call	C_LABEL(do_sparc_winfault)
-	 add	%sp, STACKFRAME_SZ, %o0
+	 add	%sp, REGWIN_SZ, %o0
 
 	b	ret_trap_entry
 	 nop
@@ -160,10 +160,10 @@ ret_trap_userwins_ok:
 	rett	%t_npc
 	
 ret_trap_unaligned_pc:
-	add	%sp, STACKFRAME_SZ, %o0
-	ld	[%sp + STACKFRAME_SZ + PT_PC], %o1
-	ld	[%sp + STACKFRAME_SZ + PT_NPC], %o2
-	ld	[%sp + STACKFRAME_SZ + PT_PSR], %o3
+	add	%sp, REGWIN_SZ, %o0
+	ld	[%sp + REGWIN_SZ + PT_PC], %o1
+	ld	[%sp + REGWIN_SZ + PT_NPC], %o2
+	ld	[%sp + REGWIN_SZ + PT_PSR], %o3
 
 	wr	%t_psr, 0x0, %psr
 	wr	%t_psr, PSR_ET, %psr
@@ -224,7 +224,7 @@ ret_trap_user_stack_is_bolixed:
 
 	mov	0, %o1
 	call	C_LABEL(do_sparc_winfault)
-	 add	%sp, STACKFRAME_SZ, %o0
+	 add	%sp, REGWIN_SZ, %o0
 
 	/* Try it all again. */
 	b	ret_trap_entry

@@ -1,4 +1,4 @@
-/* $Id: wuf.S,v 1.13 1995-11-25 00:58:51 davem Exp $
+/* $Id: wuf.S,v 1.14 1995-11-27 02:43:14 davem Exp $
  * wuf.S: Window underflow trap handler for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller
@@ -143,7 +143,7 @@ fwin_user_stack_is_bolixed:
 	 */
 	LOAD_CURRENT(l4)
 	ld	[%l4 + TASK_KSTACK_PG], %l5
-	add	%l5, (PAGE_SIZE - TRACEREG_SZ - STACKFRAME_SZ), %l5
+	add	%l5, (PAGE_SIZE - TRACEREG_SZ - REGWIN_SZ), %l5
 
 	/* Store globals into pt_regs frame. */
 	STORE_PT_GLOBALS(l5)
@@ -184,7 +184,7 @@ fwin_user_stack_is_bolixed:
 
 	mov	2, %o1
 	call	C_LABEL(do_sparc_winfault)		! call c-code
-	 add	%sp, STACKFRAME_SZ, %o0			! pt_regs ptr is arg0
+	 add	%sp, REGWIN_SZ, %o0			! pt_regs ptr is arg0
 
 	/* Return from trap if C-code actually fixes things, if it
 	 * doesn't then we never get this far as the process will

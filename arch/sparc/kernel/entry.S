@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.65 1995-11-25 14:36:22 zaitcev Exp $
+/* $Id: entry.S,v 1.66 1995-11-27 02:42:57 davem Exp $
  * arch/sparc/kernel/entry.S:  Sparc trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -72,11 +72,11 @@ C_LABEL(trap_low):
 	/* Make sure kgdb sees the same state we just saved. */
 	LOAD_PT_GLOBALS(sp)
 	LOAD_PT_INS(sp)
-	ld	[%sp + STACKFRAME_SZ + PT_Y], %l4
-	ld	[%sp + STACKFRAME_SZ + PT_WIM], %l3
-	ld	[%sp + STACKFRAME_SZ + PT_PSR], %l0
-	ld	[%sp + STACKFRAME_SZ + PT_PC], %l1
-	ld	[%sp + STACKFRAME_SZ + PT_NPC], %l2
+	ld	[%sp + REGWIN_SZ + PT_Y], %l4
+	ld	[%sp + REGWIN_SZ + PT_WIM], %l3
+	ld	[%sp + REGWIN_SZ + PT_PSR], %l0
+	ld	[%sp + REGWIN_SZ + PT_PC], %l1
+	ld	[%sp + REGWIN_SZ + PT_NPC], %l2
 	rd	%tbr, %l5	/* Never changes... */
 
 	/* Make kgdb exception frame. */	
@@ -95,13 +95,13 @@ C_LABEL(trap_low):
 	WRITE_PAUSE
 
 	call	C_LABEL(handle_exception)
-	 add	%sp, STACKFRAME_SZ, %o0	! Pass address of registers
+	 add	%sp, REGWIN_SZ, %o0	! Pass address of registers
 
 	/* Load new kgdb register set. */
 	LOAD_KGDB_GLOBALS(sp)
 	LOAD_KGDB_INS(sp)
 	LOAD_KGDB_SREGS(sp, l0, l2)
-	ld	[%sp + STACKFRAME_SZ + KGDB_WIM], %l6
+	ld	[%sp + REGWIN_SZ + KGDB_WIM], %l6
 	wr	%l0, 0x0, %y
 
 	sethi	%hi(in_trap_handler), %l4
@@ -287,7 +287,7 @@ floppy_dosoftint:
 
 	mov	11, %o0			! floppy irq level
 	call	C_LABEL(floppy_interrupt)
-	 add	%sp, STACKFRAME_SZ, %o1	! struct pt_regs *regs
+	 add	%sp, REGWIN_SZ, %o1	! struct pt_regs *regs
 
 	RESTORE_ALL
 	
@@ -333,7 +333,7 @@ real_irq_entry:
 
 	mov	%l7, %o0		! irq level
 	call	C_LABEL(handler_irq)
-	 add	%sp, STACKFRAME_SZ, %o1	! pt_regs ptr
+	 add	%sp, REGWIN_SZ, %o1	! pt_regs ptr
 
 rie_checkbh:
 	sethi	%hi(C_LABEL(intr_count)), %l4
@@ -398,7 +398,7 @@ soft_irq_entry:
 	wr	%l4, PSR_ET, %psr	! double grrr!
 
 	mov	%l7, %o0	
-	add	%sp, STACKFRAME_SZ, %o1
+	add	%sp, REGWIN_SZ, %o1
 	call	C_LABEL(handler_irq)
 	 nop
 
@@ -419,7 +419,7 @@ bad_instruction:
 	wr	%l0, PSR_ET, %psr		! re-enable traps
 	WRITE_PAUSE
 
-	add	%sp, STACKFRAME_SZ, %o0
+	add	%sp, REGWIN_SZ, %o0
 	mov	%l1, %o1
 	mov	%l2, %o2
 	call	C_LABEL(do_illegal_instruction)
@@ -433,7 +433,7 @@ priv_instruction:
 	wr	%l0, PSR_ET, %psr
 	WRITE_PAUSE
 
-	add	%sp, STACKFRAME_SZ, %o0
+	add	%sp, REGWIN_SZ, %o0
 	mov	%l1, %o1
 	mov	%l2, %o2
 	call	C_LABEL(do_priv_instruction)
@@ -449,7 +449,7 @@ mna_handler:
 	wr	%l0, PSR_ET, %psr		! re-enable traps
 	WRITE_PAUSE
 
-	add	%sp, STACKFRAME_SZ, %o0
+	add	%sp, REGWIN_SZ, %o0
 	mov	%l1, %o1
 	mov	%l2, %o2
 	call	C_LABEL(do_memaccess_unaligned)
@@ -464,7 +464,7 @@ fpd_trap_handler:
 	wr	%l0, PSR_ET, %psr		! re-enable traps
 	WRITE_PAUSE
 
-	add	%sp, STACKFRAME_SZ, %o0
+	add	%sp, REGWIN_SZ, %o0
 	mov	%l1, %o1
 	mov	%l2, %o2
 	call	C_LABEL(do_fpd_trap)
@@ -479,7 +479,7 @@ fpe_trap_handler:
 	wr	%l0, PSR_ET, %psr		! re-enable traps
 	WRITE_PAUSE
 
-	add	%sp, STACKFRAME_SZ, %o0
+	add	%sp, REGWIN_SZ, %o0
 	mov	%l1, %o1
 	mov	%l2, %o2
 	call	C_LABEL(do_fpe_trap)
@@ -494,7 +494,7 @@ do_tag_overflow:
 	wr	%l0, PSR_ET, %psr		! re-enable traps
 	WRITE_PAUSE
 
-	add	%sp, STACKFRAME_SZ, %o0
+	add	%sp, REGWIN_SZ, %o0
 	mov	%l1, %o1
 	mov	%l2, %o2
 	call	C_LABEL(handle_tag_overflow)
@@ -509,7 +509,7 @@ do_watchpoint:
 	wr	%l0, PSR_ET, %psr		! re-enable traps
 	WRITE_PAUSE
 
-	add	%sp, STACKFRAME_SZ, %o0
+	add	%sp, REGWIN_SZ, %o0
 	mov	%l1, %o1
 	mov	%l2, %o2
 	call	C_LABEL(handle_watchpoint)
@@ -524,7 +524,7 @@ do_reg_access:
 	wr	%l0, PSR_ET, %psr		! re-enable traps
 	WRITE_PAUSE
 
-	add	%sp, STACKFRAME_SZ, %o0
+	add	%sp, REGWIN_SZ, %o0
 	mov	%l1, %o1
 	mov	%l2, %o2
 	call	C_LABEL(handle_reg_access)
@@ -539,7 +539,7 @@ do_cp_disabled:
 	wr	%l0, PSR_ET, %psr		! re-enable traps
 	WRITE_PAUSE
 
-	add	%sp, STACKFRAME_SZ, %o0
+	add	%sp, REGWIN_SZ, %o0
 	mov	%l1, %o1
 	mov	%l2, %o2
 	call	C_LABEL(handle_cp_disabled)
@@ -554,7 +554,7 @@ do_bad_flush:
 	wr	%l0, PSR_ET, %psr		! re-enable traps
 	WRITE_PAUSE
 
-	add	%sp, STACKFRAME_SZ, %o0
+	add	%sp, REGWIN_SZ, %o0
 	mov	%l1, %o1
 	mov	%l2, %o2
 	call	C_LABEL(handle_bad_flush)
@@ -569,7 +569,7 @@ do_cp_exception:
 	wr	%l0, PSR_ET, %psr		! re-enable traps
 	WRITE_PAUSE
 
-	add	%sp, STACKFRAME_SZ, %o0
+	add	%sp, REGWIN_SZ, %o0
 	mov	%l1, %o1
 	mov	%l2, %o2
 	call	C_LABEL(handle_cp_exception)
@@ -584,7 +584,7 @@ do_hw_divzero:
 	wr	%l0, PSR_ET, %psr		! re-enable traps
 	WRITE_PAUSE
 
-	add	%sp, STACKFRAME_SZ, %o0
+	add	%sp, REGWIN_SZ, %o0
 	mov	%l1, %o1
 	mov	%l2, %o2
 	call	C_LABEL(handle_hw_divzero)
@@ -603,10 +603,10 @@ do_flush_windows:
 	 nop
 
 	/* Advance over the trap instruction. */
-	ld	[%sp + STACKFRAME_SZ + PT_NPC], %l1
+	ld	[%sp + REGWIN_SZ + PT_NPC], %l1
 	add	%l1, 0x4, %l2
-	st	%l1, [%sp + STACKFRAME_SZ + PT_PC]
-	st	%l2, [%sp + STACKFRAME_SZ + PT_NPC]
+	st	%l1, [%sp + REGWIN_SZ + PT_PC]
+	st	%l2, [%sp + REGWIN_SZ + PT_NPC]
 
 	RESTORE_ALL
 
@@ -673,7 +673,7 @@ linux_trap_nmi:
 	sub	%o0, 0x4, %o0
 	lda	[%o0] ASI_CONTROL, %o3	! async error
 	call	C_LABEL(sparc_lvl15_nmi)
-	 add	%sp, STACKFRAME_SZ, %o0
+	 add	%sp, REGWIN_SZ, %o0
 
 	RESTORE_ALL
 
@@ -686,7 +686,7 @@ sparc_fault:
 	WRITE_PAUSE
 
 	call	C_LABEL(do_sparc_fault)
-	 add	%sp, STACKFRAME_SZ, %o0
+	 add	%sp, REGWIN_SZ, %o0
 	RESTORE_ALL
 
 	/* SunOS uses syscall zero as the 'indirect syscall' it looks
@@ -695,7 +695,7 @@ sparc_fault:
 	 */
 	.globl	C_LABEL(sunos_indir)
 C_LABEL(sunos_indir):
-	ld	[%sp + STACKFRAME_SZ + PT_I0], %g1
+	ld	[%sp + REGWIN_SZ + PT_I0], %g1
 	cmp	%g1, NR_SYSCALLS
 	bleu,a	1f
 	 sll	%g1, 0x2, %g1
@@ -709,12 +709,12 @@ C_LABEL(sunos_indir):
 	ld	[%l7 + %g1], %l6
 
 2:	
-	ld	[%sp + STACKFRAME_SZ + PT_I1], %o0
-	ld	[%sp + STACKFRAME_SZ + PT_I2], %o1
-	ld	[%sp + STACKFRAME_SZ + PT_I3], %o2
-	ld	[%sp + STACKFRAME_SZ + PT_I4], %o3
+	ld	[%sp + REGWIN_SZ + PT_I1], %o0
+	ld	[%sp + REGWIN_SZ + PT_I2], %o1
+	ld	[%sp + REGWIN_SZ + PT_I3], %o2
+	ld	[%sp + REGWIN_SZ + PT_I4], %o3
 	call	%l6
-	 ld	[%sp + STACKFRAME_SZ + PT_I5], %o4
+	 ld	[%sp + REGWIN_SZ + PT_I5], %o4
 
 	b	scall_store_args		/* so stupid... */
 	 nop
@@ -723,7 +723,7 @@ C_LABEL(sunos_indir):
 	.globl	C_LABEL(sys_execve)
 C_LABEL(sys_execve):
 	call	C_LABEL(sparc_execve)
-	 add	%sp, STACKFRAME_SZ, %o0		! pt_regs *regs arg
+	 add	%sp, REGWIN_SZ, %o0		! pt_regs *regs arg
 
 	b	scall_store_args
 	 nop
@@ -732,7 +732,7 @@ C_LABEL(sys_execve):
 	.globl	C_LABEL(sys_pipe)
 C_LABEL(sys_pipe):
 	call	C_LABEL(sparc_pipe)
-	 add	%sp, STACKFRAME_SZ, %o0		! pt_regs *regs arg
+	 add	%sp, REGWIN_SZ, %o0		! pt_regs *regs arg
 
 	b	C_LABEL(ret_sys_call)
 	 nop
@@ -741,7 +741,7 @@ C_LABEL(sys_pipe):
 	.globl	C_LABEL(sys_sigreturn)
 C_LABEL(sys_sigreturn):
 	call	C_LABEL(do_sigreturn)
-	 add	%sp, STACKFRAME_SZ, %o0
+	 add	%sp, REGWIN_SZ, %o0
 
 	/* We don't want to muck with user registers like a
 	 * normal syscall, just return.
@@ -768,7 +768,7 @@ C_LABEL(sys_fork):
 	mov	SIGCHLD, %o0			! arg0:	clone flags
 	mov	%fp, %o1			! arg1:	usp
 	call	C_LABEL(do_fork)
-	 add	%sp, STACKFRAME_SZ, %o2		! arg2:	pt_regs ptr
+	 add	%sp, REGWIN_SZ, %o2		! arg2:	pt_regs ptr
 
 	b	scall_store_args
 	 nop
@@ -785,13 +785,13 @@ C_LABEL(sys_clone):
 	std	%g4, [%g6 + THREAD_KPSR]
 	std	%sp, [%g6 + THREAD_KSP]
 
-	ldd	[%sp + STACKFRAME_SZ + PT_I0], %o0	! arg0,1: flags,usp
+	ldd	[%sp + REGWIN_SZ + PT_I0], %o0	! arg0,1: flags,usp
 	cmp	%o1, 0x0				! Is new_usp NULL?
 	be,a	1f
 	 mov	%fp, %o1				! yes, use current usp
 1:
 	call	C_LABEL(do_fork)
-	 add	%sp, STACKFRAME_SZ, %o2			! arg2:	pt_regs ptr
+	 add	%sp, REGWIN_SZ, %o2			! arg2:	pt_regs ptr
 
 	b	scall_store_args
 	 nop
@@ -813,7 +813,7 @@ C_LABEL(sys_vfork):
 	mov	%fp, %o1				! use current usp
 1:
 	call	C_LABEL(do_fork)
-	 add	%sp, STACKFRAME_SZ, %o2			! arg2:	pt_regs ptr
+	 add	%sp, REGWIN_SZ, %o2			! arg2:	pt_regs ptr
 
 	b	scall_store_args
 	 nop
@@ -834,13 +834,13 @@ linux_sparc_syscall:
 	WRITE_PAUSE
 
 #if 0 /* Trace all system calls... */
-	add	%sp, STACKFRAME_SZ, %o0
+	add	%sp, REGWIN_SZ, %o0
 	call	C_LABEL(syscall_trace_entry)
 	 nop
 #endif
 
 	/* SAVE_ALL may have blown away %g1, reload it. */
-	ld	[%sp + STACKFRAME_SZ + PT_G1], %g1
+	ld	[%sp + REGWIN_SZ + PT_G1], %g1
 	cmp	%g1, NR_SYSCALLS
 	bleu,a	1f
 	 sll	%g1, 0x2, %g1
@@ -855,49 +855,49 @@ linux_sparc_syscall:
 
 	/* Pt_regs is your friend... Make the syscall... */
 2:
-	ldd	[%sp + STACKFRAME_SZ + PT_I0], %o0
-	ldd	[%sp + STACKFRAME_SZ + PT_I2], %o2
-	ldd	[%sp + STACKFRAME_SZ + PT_I4], %o4
+	ldd	[%sp + REGWIN_SZ + PT_I0], %o0
+	ldd	[%sp + REGWIN_SZ + PT_I2], %o2
+	ldd	[%sp + REGWIN_SZ + PT_I4], %o4
 	call	%l6
 	 nop
 
 scall_store_args:
-	st	%o0, [%sp + STACKFRAME_SZ + PT_I0]
+	st	%o0, [%sp + REGWIN_SZ + PT_I0]
 
 	.globl	C_LABEL(ret_sys_call)
 C_LABEL(ret_sys_call):
-	ld	[%sp + STACKFRAME_SZ + PT_I0], %o0
+	ld	[%sp + REGWIN_SZ + PT_I0], %o0
 	set	PSR_C, %l6
 	cmp	%o0, -ELIBSCN
 	bgeu	1f
-	 ld	[%sp + STACKFRAME_SZ + PT_PSR], %l5
+	 ld	[%sp + REGWIN_SZ + PT_PSR], %l5
 
 	/* System call success, clear Carry condition code. */		
 	andn	%l5, %l6, %l5
 	b	2f
-	 st	%l5, [%sp + STACKFRAME_SZ + PT_PSR]	
+	 st	%l5, [%sp + REGWIN_SZ + PT_PSR]	
 
 1:
 	/* System call failure, set Carry condition code.
 	 * Also, get abs(errno) to return to the process.
 	 */
 	sub	%g0, %o0, %o0
-	st	%o0, [%sp + STACKFRAME_SZ + PT_I0]
+	st	%o0, [%sp + REGWIN_SZ + PT_I0]
 	or	%l5, %l6, %l5
-	st	%l5, [%sp + STACKFRAME_SZ + PT_PSR]
+	st	%l5, [%sp + REGWIN_SZ + PT_PSR]
 
 	/* %i6 is our frame pointer, the restore done by the rett
 	 * instruction will automatically put us back on the users
 	 * stack.  Advance the pc and npc past the trap instruction.
 	 */
 2:
-	ld	[%sp + STACKFRAME_SZ + PT_NPC], %l1	/* pc  = npc   */
+	ld	[%sp + REGWIN_SZ + PT_NPC], %l1	/* pc  = npc   */
 	add	%l1, 0x4, %l2				/* npc = npc+4 */
-	st	%l1, [%sp + STACKFRAME_SZ + PT_PC]
-	st	%l2, [%sp + STACKFRAME_SZ + PT_NPC]
+	st	%l1, [%sp + REGWIN_SZ + PT_PC]
+	st	%l2, [%sp + REGWIN_SZ + PT_NPC]
 
 #if 0 /* Trace all system calls... */
-	add	%sp, STACKFRAME_SZ, %o0
+	add	%sp, REGWIN_SZ, %o0
 	call	C_LABEL(syscall_trace_exit)
 	 nop
 #endif

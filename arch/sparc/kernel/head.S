@@ -1,4 +1,4 @@
-/* $Id: head.S,v 1.39 1995-11-25 00:58:01 davem Exp $
+/* $Id: head.S,v 1.40 1995-11-27 02:43:02 davem Exp $
  * head.S: The initial boot code for the Sparc port of Linux.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -652,7 +652,7 @@ sun4c_continue_boot:
 
 		/* I want a kernel stack NOW! */
 		set	C_LABEL(bootup_user_stack), %g1
-		add	%g1, (PAGE_SIZE - STACKFRAME_SZ - TRACEREG_SZ), %sp
+		add	%g1, (PAGE_SIZE - REGWIN_SZ), %sp
 		mov	0, %fp			/* And for good luck */
 
 		/* Zero out our BSS section. */
