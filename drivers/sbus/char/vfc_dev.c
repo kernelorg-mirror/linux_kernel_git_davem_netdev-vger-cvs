@@ -584,19 +584,24 @@ static int vfc_mmap(struct inode *inode, struct file *file,
 	return 0;
 }
 
-
+static long long vfc_lseek(struct inode *inode, struct file *file, 
+	      long long offset, int origin) 
+{
+	return -ESPIPE;
+}
 
 static struct file_operations vfc_fops = {
-	NULL,        /* vfc_lseek */
+	vfc_lseek,        /* vfc_lseek */
 	NULL,        /* vfc_write */
 	NULL,        /* vfc_read */
 	NULL,        /* vfc_readdir */
-	NULL,        /* vfc_select */
+	NULL,        /* vfc_poll */
 	vfc_ioctl,   
 	vfc_mmap, 
 	vfc_open,
 	vfc_release,
 };
+
 
 static int vfc_probe(void)
 {
