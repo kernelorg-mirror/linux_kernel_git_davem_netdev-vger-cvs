@@ -103,6 +103,22 @@ prom_getbool(int node, char *prop)
 	return 1;
 }
 
+/* Acquire a property whose value is a string, returns a null
+ * string on error.  The char pointer is the user supplied string
+ * buffer.
+ */
+void
+prom_getstring(int node, char *prop, char *user_buf, int ubuf_size)
+{
+	int len;
+
+	len = prom_getproperty(node, prop, user_buf, ubuf_size);
+	if(len != -1) return;
+	user_buf[0] = 0;
+	return;
+}
+
+
 /* Does the device at node 'node' have name 'name'?
  * YES = 1   NO = 0
  */
