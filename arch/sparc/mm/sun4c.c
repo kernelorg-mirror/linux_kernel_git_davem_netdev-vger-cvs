@@ -17,10 +17,23 @@
 
 extern int num_segmaps, num_contexts;
 
+/* Small structure for ease of handling in the low level kernel fault
+ * handler. This holds all information necessary, like the sun4c_ufree_ring
+ * for user segments.
+ */
+struct sun4c_segment_info {
+	unsigned long vaddr;
+	unsigned char pseg;
+};
+struct sun4c_segment_info *sun4c_kernel_next;
+
+#define SUN4C_KERNEL_BUCKETS 32
+#define SUN4C_KERNEL_BSIZE (sizeof(struct sun4c_segment_info) \
+			    * SUN4C_KERNEL_BUCKETS)
+
 /* Flushing the cache. */
 struct sun4c_vac_props sun4c_vacinfo;
 static int ctxflushes, segflushes, pageflushes;
-static int kernfaults;
 
 /* convert a virtual address to a physical address and vice
    versa. Easy on the 4c */
@@ -202,10 +215,74 @@ void sun4c_probe_vac(void)
 	sun4c_enable_vac();
 }
 
+/* Patch instructions for the low level kernel fault handler. */
+extern unsigned long invalid_segment_patch1, invalid_segment_patch1_ff;
+extern unsigned long invalid_segment_patch2, invalid_segment_patch2_ff;
+extern unsigned long num_context_patch1, num_context_patch1_16;
+extern unsigned long num_context_patch2, num_context_patch2_16;
+extern unsigned long sun4c_kernel_buckets_patch;
+extern unsigned long sun4c_kernel_buckets_patch_32;
+
+#define PATCH_INSN(src, dst) do {	\
+		daddr = &(dst);		\
+		iaddr = &(src);		\
+		*daddr = *iaddr;	\
+	} while (0);
+
+static void patch_kernel_fault_handler(void)
+{
+	unsigned long *iaddr, *daddr;
+
+	switch (num_segmaps) {
+		case 128:
+			/* Default, nothing to do. */
+			break;
+		case 256:
+			PATCH_INSN(invalid_segment_patch1_ff,
+				   invalid_segment_patch1);
+			PATCH_INSN(invalid_segment_patch2_ff,
+				   invalid_segment_patch2);
+			break;
+		default:
+			prom_printf("Unhandled number of segmaps: %d\n",
+				    num_segmaps);
+			prom_halt();
+	}
+	switch (num_contexts) {
+		case 8:
+			/* Default, nothing to do. */
+			break;
+		case 16:
+			PATCH_INSN(num_context_patch1_16,
+				   num_context_patch1);
+			PATCH_INSN(num_context_patch2_16,
+				   num_context_patch2);
+			break;
+		default:
+			prom_printf("Unhandled number of contexts: %d\n",
+				    num_contexts);
+			prom_halt();
+	}
+	switch (SUN4C_KERNEL_BUCKETS) {
+		case 16:
+			/* Default, nothing to do. */
+			break;
+		case 32:
+			PATCH_INSN(sun4c_kernel_buckets_patch_32,
+				   sun4c_kernel_buckets_patch);
+			break;
+		default:
+			prom_printf("Unhandled number of kernel buckets: %d\n",
+				    SUN4C_KERNEL_BUCKETS);
+			prom_halt();
+	}
+}
+
 static void sun4c_probe_mmu(void)
 {
 	num_segmaps = prom_getintdefault(prom_root_node, "mmu-npmg", 128);
 	num_contexts = prom_getintdefault(prom_root_node, "mmu-nctx", 0x8);
+	patch_kernel_fault_handler();
 }
 
 static inline void sun4c_init_ss2_cache_bug(void)
@@ -317,10 +394,15 @@ struct sun4c_mmu_ring {
 };
 static struct sun4c_mmu_ring sun4c_context_ring[16]; /* used user entries */
 static struct sun4c_mmu_ring sun4c_ufree_ring;       /* free user entries */
-static struct sun4c_mmu_ring sun4c_kernel_ring;      /* used kernel entries */
-static struct sun4c_mmu_ring sun4c_kfree_ring;       /* free kernel entries */
 
-static inline void sun4c_init_rings(void)
+static inline void sun4c_next_kernel_bucket(struct sun4c_segment_info **next)
+{
+	(*next)++;
+	*next = (struct sun4c_segment_info *)
+			((unsigned long)*next & ~SUN4C_KERNEL_BSIZE);
+}
+
+static inline void sun4c_init_rings(unsigned long *mempool)
 {
 	int i;
 	for(i=0; i<16; i++) {
@@ -331,12 +413,9 @@ static inline void sun4c_init_rings(void)
 	}
 	sun4c_ufree_ring.ringhd.next = sun4c_ufree_ring.ringhd.prev =
 		&sun4c_ufree_ring.ringhd;
-	sun4c_kernel_ring.ringhd.next = sun4c_kernel_ring.ringhd.prev =
-		&sun4c_kernel_ring.ringhd;
-	sun4c_kfree_ring.ringhd.next = sun4c_kfree_ring.ringhd.prev =
-		&sun4c_kfree_ring.ringhd;
-	sun4c_ufree_ring.num_entries = sun4c_kernel_ring.num_entries =
-		sun4c_kfree_ring.num_entries = 0;
+	sun4c_ufree_ring.num_entries = 0;
+	/* This needs to be aligned to twice it's size for speed. */
+	sun4c_kernel_next = sparc_init_alloc(mempool, 2 * SUN4C_KERNEL_BSIZE);
 }
 
 static inline void add_ring(struct sun4c_mmu_ring *ring, struct sun4c_mmu_entry *entry)
@@ -380,23 +459,6 @@ static inline void assign_user_entry(int ctx, struct sun4c_mmu_entry *entry)
         add_ring(sun4c_context_ring+ctx, entry);
 }
 
-static inline void free_kernel_entry(struct sun4c_mmu_entry *entry, struct sun4c_mmu_ring *ring)
-{
-        remove_ring(ring, entry);
-        add_ring(&sun4c_kfree_ring, entry);
-}
-
-static inline void assign_kernel_entry(struct sun4c_mmu_entry *entry, struct sun4c_mmu_ring *ring) 
-{
-        remove_ring(ring, entry);
-        add_ring(&sun4c_kernel_ring, entry);
-}
-
-static inline void reassign_kernel_entry(struct sun4c_mmu_entry *entry)
-{
-	recycle_ring(&sun4c_kernel_ring, entry);
-}
-
 static void sun4c_init_fill_kernel_ring(int howmany)
 {
 	int i;
@@ -407,7 +469,9 @@ static void sun4c_init_fill_kernel_ring(int howmany)
 				break;
 		mmu_entry_pool[i].locked = 1;
 		sun4c_init_clean_segmap(i);
-		add_ring(&sun4c_kfree_ring, &mmu_entry_pool[i]);
+		sun4c_kernel_next->vaddr = 0;
+		sun4c_kernel_next->pseg = mmu_entry_pool[i].pseg;
+		sun4c_next_kernel_bucket(&sun4c_kernel_next);
 		howmany--;
 	}
 }
@@ -429,7 +493,6 @@ static inline void sun4c_kernel_unmap(struct sun4c_mmu_entry *kentry)
 	int savectx, ctx;
 
 	savectx = sun4c_get_context();
-	/* PM: hope we aren't unmapping the kernel stack */
 	for(ctx = 0; ctx < num_contexts; ctx++) {
 		sun4c_set_context(ctx);
 		sun4c_put_segmap(kentry->vaddr, invalid_segment);
@@ -506,7 +569,7 @@ static inline void sun4c_demap_one(struct sun4c_mmu_ring *crp,unsigned char ctx)
  */
 static inline struct sun4c_mmu_entry *sun4c_user_strategy(void)
 {
-	static int next_one=0;
+	struct ctx_list *next_one;
 	struct sun4c_mmu_ring *rp = 0;
 	unsigned char ctx = 0;
 
@@ -514,35 +577,15 @@ static inline struct sun4c_mmu_entry *sun4c_user_strategy(void)
 	if(sun4c_ufree_ring.num_entries)
 		return sun4c_ufree_ring.ringhd.next;
 
-	/* a simple round robin seems to do pretty well. The old
-           scheme tried to grab a context from the biggest process,
-           but as this is often X it can get pretty bad */
-	while (sun4c_context_ring[next_one].num_entries == 0) {
-		if (++next_one == num_contexts) next_one = 0;
+	/* Grab one from the LRU context. */
+	next_one = ctx_used.next;
+	while (sun4c_context_ring[next_one->ctx_number].num_entries == 0) {
+		next_one = next_one->next;
 	}
-	ctx = next_one;
-	if (++next_one == num_contexts) next_one = 0;
-
-	rp = &sun4c_context_ring[ctx];
-
+	rp = &sun4c_context_ring[next_one->ctx_number];
 	sun4c_demap_one(rp,ctx);
 
 	return sun4c_ufree_ring.ringhd.next;
-}
-
-static inline struct sun4c_mmu_entry *sun4c_kernel_strategy(void)
-{
-	struct sun4c_mmu_entry *this_entry;
-
-	/* If some are free, return first one. */
-	if(sun4c_kfree_ring.num_entries)
-		return sun4c_kfree_ring.ringhd.next;
-
-	/* Else free one up. */
-	this_entry = sun4c_kernel_ring.ringhd.prev;
-	sun4c_kernel_unmap(this_entry);
-	free_kernel_entry(this_entry, &sun4c_kernel_ring);
-	return sun4c_kfree_ring.ringhd.next;
 }
 
 static inline void alloc_user_segment(unsigned long address, unsigned char ctx)
@@ -554,18 +597,6 @@ static inline void alloc_user_segment(unsigned long address, unsigned char ctx)
 	assign_user_entry(ctx, entry);
 	entry->vaddr = address;
 	sun4c_user_map(entry);
-}
-
-static inline void alloc_kernel_segment(unsigned long address)
-{
-	struct sun4c_mmu_entry *entry;
-
-	address &= SUN4C_REAL_PGDIR_MASK;
-	entry = sun4c_kernel_strategy();
-
-	assign_kernel_entry(entry, &sun4c_kfree_ring);
-	entry->vaddr = address;
-	sun4c_kernel_map(entry);
 }
 
 /* XXX Just like kernel tlb replacement we'd like to have a low level
@@ -630,48 +661,11 @@ done:
 	restore_flags(flags);
 }
 
-/* READ THIS:  If you put any diagnostic printing code in any of the kernel
- *             fault handling code you will lose badly.  This is the most
- *             delicate piece of code in the entire kernel, atomicity of
- *             kernel tlb replacement must be guaranteed.  This is why we
- *             have separate user and kernel allocation rings to alleviate
- *             as many bad interactions as possible.
- *
- * XXX Someday make this into a fast in-window trap handler to avoid
- * XXX any and all races.  *High* priority, also for performance.
- */
+/* This is now a fast in-window trap handler to avoid any and all races. */
 static void sun4c_quick_kernel_fault(unsigned long address)
 {
-	unsigned long end, flags;
-
-	save_flags(flags); cli();
-	address &= SUN4C_REAL_PGDIR_MASK;
-	end = address + SUN4C_REAL_PGDIR_SIZE;
-	if(sun4c_get_segmap(address) == invalid_segment)
-		alloc_kernel_segment(address);
-
-	if(address < SUN4C_VMALLOC_START) {
-		unsigned long pte;
-		pte = (address - PAGE_OFFSET) >> PAGE_SHIFT;
-		pte |= pgprot_val(SUN4C_PAGE_KERNEL);
-		/* Stupid pte tricks... */
-		while(address < end) {
-			sun4c_put_pte(address, pte++);
-			address += PAGE_SIZE;
-		}
-	} else {
-		pte_t *ptep;
-
-		ptep = (pte_t *) (PAGE_MASK & pgd_val(swapper_pg_dir[address>>SUN4C_PGDIR_SHIFT]));
-		ptep = (ptep + ((address >> PAGE_SHIFT) & (SUN4C_PTRS_PER_PTE - 1)));
-		while(address < end) {
-			sun4c_put_pte(address, pte_val(*ptep++));
-			address += PAGE_SIZE;
-		}
-	}
-	restore_flags(flags);
-
-	kernfaults++;
+        printk("Kernel faults at addr=0x%08lx\n", address);
+        panic("sun4c fault handler bolixed...");
 }
 
 /*
@@ -709,7 +703,7 @@ struct task_bucket *sun4c_bucket[NR_TASKS];
 #define BUCKET_PTE_PAGE(pte)   \
         (PAGE_OFFSET + (((pte) & 0xffff) << PAGE_SHIFT))
 
-static inline void get_task_segment(unsigned long addr)
+static inline void get_locked_segment(unsigned long addr)
 {
 	struct sun4c_mmu_entry *stolen;
 	unsigned long flags;
@@ -724,7 +718,7 @@ static inline void get_task_segment(unsigned long addr)
 	restore_flags(flags);
 }
 
-static inline void free_task_segment(unsigned long addr)
+static inline void free_locked_segment(unsigned long addr)
 {
 	struct sun4c_mmu_entry *entry;
 	unsigned long flags;
@@ -752,7 +746,7 @@ static inline void garbage_collect(int entry)
 		if(sun4c_bucket[start] != BUCKET_EMPTY)
 			return;
 	/* Entire segment empty, release it. */
-	free_task_segment(BUCKET_ADDR(entry));
+	free_locked_segment(BUCKET_ADDR(entry));
 }
 
 static struct task_struct *sun4c_alloc_task_struct(void)
@@ -778,7 +772,7 @@ static struct task_struct *sun4c_alloc_task_struct(void)
 	addr = BUCKET_ADDR(entry);
 	sun4c_bucket[entry] = (struct task_bucket *) addr;
 	if(sun4c_get_segmap(addr) == invalid_segment)
-		get_task_segment(addr);
+		get_locked_segment(addr);
 	sun4c_put_pte(addr, BUCKET_PTE(page));
 	return (struct task_struct *) addr;
 }
@@ -854,6 +848,7 @@ static void sun4c_init_buckets(void)
 
 static unsigned long sun4c_iobuffer_start;
 static unsigned long sun4c_iobuffer_end;
+static unsigned long sun4c_iobuffer_high;
 static unsigned long *sun4c_iobuffer_map;
 static int iobuffer_map_size;
 
@@ -869,6 +864,7 @@ static char *sun4c_lockarea(char *vaddr, unsigned long size)
 	unsigned long vpage;
 	unsigned long pte;
 	unsigned long apage;
+	unsigned long high;
 
 	npages = (((unsigned long)vaddr & ~PAGE_MASK) +
 		  size + (PAGE_SIZE-1)) >> PAGE_SHIFT;
@@ -886,6 +882,13 @@ static char *sun4c_lockarea(char *vaddr, unsigned long size)
 	}
 
 found:
+	high = ((base + npages) << PAGE_SHIFT) + sun4c_iobuffer_start;
+	high = SUN4C_REAL_PGDIR_ALIGN(high);
+	while (high > sun4c_iobuffer_high) {
+		get_locked_segment(sun4c_iobuffer_high);
+		sun4c_iobuffer_high += SUN4C_REAL_PGDIR_SIZE;
+	}
+
 	vpage = ((unsigned long) vaddr) & PAGE_MASK;
 	for (scan = base; scan < base+npages; scan++) {
 		pte = ((vpage-PAGE_OFFSET) >> PAGE_SHIFT);
@@ -909,6 +912,7 @@ abend:
 static void sun4c_unlockarea(char *vaddr, unsigned long size)
 {
 	unsigned long vpage, npages;
+	int scan, high;
 
 	vpage = (unsigned long)vaddr & PAGE_MASK;
 	npages = (((unsigned long)vaddr & ~PAGE_MASK) +
@@ -919,6 +923,18 @@ static void sun4c_unlockarea(char *vaddr, unsigned long size)
 		clear_bit((vpage - sun4c_iobuffer_start) >> PAGE_SHIFT,
 			  sun4c_iobuffer_map);
 		vpage += PAGE_SIZE;
+	}
+
+	/* garbage collect */
+	scan = (sun4c_iobuffer_high - sun4c_iobuffer_start) >> PAGE_SHIFT;
+	while (scan >= 0 && !sun4c_iobuffer_map[scan >> 5])
+		scan -= 32;
+	scan += 32;
+	high = sun4c_iobuffer_start + (scan << PAGE_SHIFT);
+	high = SUN4C_REAL_PGDIR_ALIGN(high);
+	while (high + SUN4C_REAL_PGDIR_SIZE < sun4c_iobuffer_high) {
+		sun4c_iobuffer_high -= SUN4C_REAL_PGDIR_SIZE;
+		free_locked_segment(sun4c_iobuffer_high);
 	}
 }
 
@@ -982,7 +998,8 @@ static unsigned long sun4c_init_lock_areas(unsigned long start_mem)
 		prom_halt();
 	}
 
-	sun4c_iobuffer_start = SUN4C_REAL_PGDIR_ALIGN(sun4c_taskstack_end);
+	sun4c_iobuffer_start = sun4c_iobuffer_high =
+				SUN4C_REAL_PGDIR_ALIGN(sun4c_taskstack_end);
 	sun4c_iobuffer_end = SUN4C_LOCK_END;
 	bitmap_size = (sun4c_iobuffer_end - sun4c_iobuffer_start) >> PAGE_SHIFT;
 	bitmap_size = (bitmap_size + 7) >> 3;
@@ -993,7 +1010,7 @@ static unsigned long sun4c_init_lock_areas(unsigned long start_mem)
 	start_mem += bitmap_size;
 
 	/* Now get us some mmu entries for I/O maps. */
-	sun4c_init_lock_area(sun4c_iobuffer_start, sun4c_iobuffer_end);
+	/* sun4c_init_lock_area(sun4c_iobuffer_start, sun4c_iobuffer_end); */
 	sun4c_kstack_vma.vm_mm = init_task.mm;
 	sun4c_kstack_vma.vm_start = sun4c_taskstack_start;
 	sun4c_kstack_vma.vm_end = sun4c_taskstack_end;
@@ -1123,21 +1140,21 @@ static void sun4c_flush_page_to_ram(unsigned long page)
 
 static void sun4c_flush_tlb_all(void)
 {
-	struct sun4c_mmu_entry *this_entry, *next_entry;
 	unsigned long flags;
-	int savectx, ctx;
+	int savectx, ctx, entry;
 
 	save_flags(flags); cli();
-	this_entry = sun4c_kernel_ring.ringhd.next;
 	savectx = sun4c_get_context();
-	while(sun4c_kernel_ring.num_entries) {
-		next_entry = this_entry->next;
-		for(ctx = 0; ctx < num_contexts; ctx++) {
-			sun4c_set_context(ctx);
-			sun4c_put_segmap(this_entry->vaddr, invalid_segment);
+	for (entry = 0; entry < SUN4C_KERNEL_BUCKETS; entry++) {
+		if (sun4c_kernel_next->vaddr) {
+			for(ctx = 0; ctx < num_contexts; ctx++) {
+				sun4c_set_context(ctx);
+				sun4c_put_segmap(sun4c_kernel_next->vaddr,
+						 invalid_segment);
+			}
+			sun4c_kernel_next->vaddr = 0;
 		}
-		free_kernel_entry(this_entry, &sun4c_kernel_ring);
-		this_entry = next_entry;
+		sun4c_next_kernel_bucket(&sun4c_kernel_next);
 	}
 	sun4c_set_context(savectx);
 	restore_flags(flags);
@@ -1156,9 +1173,7 @@ static void sun4c_flush_tlb_mm(struct mm_struct *mm)
 		savectx = sun4c_get_context();
 		ctx = mm->context;
 		this_entry = crp->ringhd.next;
-		flush_user_windows();
 		sun4c_set_context(mm->context);
-		sun4c_flush_context();
 		while(crp->num_entries) {
 			next_entry = this_entry->next;
 			sun4c_user_unmap(this_entry);
@@ -1180,7 +1195,6 @@ static void sun4c_flush_tlb_range(struct mm_struct *mm, unsigned long start, uns
 	if(mm->context == NO_CONTEXT)
 		return;
 #endif
-	flush_user_windows();
 	savectx = sun4c_get_context();
 	sun4c_set_context(mm->context);
 	start &= SUN4C_REAL_PGDIR_MASK;
@@ -1229,7 +1243,7 @@ static void sun4c_set_pte(pte_t *ptep, pte_t pte)
 	*ptep = pte;
 }
 
-/* static */ void sun4c_mapioaddr(unsigned long physaddr, unsigned long virt_addr,
+void sun4c_mapioaddr(unsigned long physaddr, unsigned long virt_addr,
 		     int bus_type, int rdonly)
 {
 	unsigned long page_entry;
@@ -1265,7 +1279,8 @@ static inline void sun4c_alloc_context(struct mm_struct *mm)
 	ctxp->ctx_mm->context = NO_CONTEXT;
 	ctxp->ctx_mm = mm;
 	mm->context = ctxp->ctx_number;
-	sun4c_demap_context(&sun4c_context_ring[ctxp->ctx_number], ctxp->ctx_number);
+	sun4c_demap_context(&sun4c_context_ring[ctxp->ctx_number],
+			    ctxp->ctx_number);
 }
 
 #if some_day_soon /* We need some tweaking to start using this */
@@ -1285,6 +1300,8 @@ void sun4c_switch_heuristic(struct pt_regs *regs)
 
 static void sun4c_switch_to_context(struct task_struct *tsk)
 {
+	struct ctx_list *ctx;
+
 	/* Kernel threads can execute in any context and so can tasks
 	 * sleeping in the middle of exiting. If this task has already
 	 * been allocated a piece of the mmu realestate, just jump to
@@ -1293,9 +1310,17 @@ static void sun4c_switch_to_context(struct task_struct *tsk)
 	if((tsk->tss.flags & SPARC_FLAG_KTHREAD) ||
 	   (tsk->flags & PF_EXITING))
 		return;
-	if(tsk->mm->context == NO_CONTEXT)
+	if(tsk->mm->context == NO_CONTEXT) {
 		sun4c_alloc_context(tsk->mm);
+		goto set_context;
+	}
 
+	/* Update the LRU ring of contexts. */
+	ctx = ctx_list_pool + tsk->mm->context;
+	remove_from_ctx_list(ctx);
+	add_to_used_ctxlist(ctx);
+
+set_context:
 	sun4c_set_context(tsk->mm->context);
 }
 
@@ -1336,21 +1361,22 @@ static char *sun4c_mmu_info(void)
 		"vaclinesize\t: %d bytes\n"
 		"mmuctxs\t\t: %d\n"
 		"mmupsegs\t: %d\n"
+		"kernelpsegs\t: %d\n"
 		"usedpsegs\t: %d\n"
 		"ufreepsegs\t: %d\n"
 		"context\t\t: %d flushes\n"
 		"segment\t\t: %d flushes\n"
-		"page\t\t: %d flushes\n"
-		"kernel\t\t: %d faults\n",
+		"page\t\t: %d flushes\n",
 		sun4c_vacinfo.num_bytes,
 		(sun4c_vacinfo.do_hwflushes ? "yes" : "no"),
 		sun4c_vacinfo.linesize,
 		num_contexts,
 		(invalid_segment + 1),
+		invalid_segment - used_user_entries -
+			sun4c_ufree_ring.num_entries + 1,
 		used_user_entries,
 		sun4c_ufree_ring.num_entries,
-		ctxflushes, segflushes, pageflushes,
-		kernfaults);
+		ctxflushes, segflushes, pageflushes);
 
 	return s4cinfo;
 }
@@ -1561,7 +1587,6 @@ static pgd_t *sun4c_pgd_alloc(void)
 	return (pgd_t *) get_free_page(GFP_KERNEL);
 }
 
-#define SUN4C_KERNEL_BUCKETS   16
 extern unsigned long free_area_init(unsigned long, unsigned long);
 extern unsigned long sparc_context_init(unsigned long, int);
 extern unsigned long end;
@@ -1577,7 +1602,7 @@ unsigned long sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 	sun4c_probe_mmu();
 	invalid_segment = (num_segmaps - 1);
 	sun4c_init_mmu_entry_pool();
-	sun4c_init_rings();
+	sun4c_init_rings(&start_mem);
 	sun4c_init_map_kernelprom(kernel_end);
 	sun4c_init_clean_mmu(kernel_end);
 	sun4c_init_fill_kernel_ring(SUN4C_KERNEL_BUCKETS);

@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.80 1996-07-12 05:11:35 tridge Exp $
+/* $Id: srmmu.c,v 1.81 1996-07-24 20:25:46 ecd Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -1664,26 +1664,6 @@ static inline pte_t *srmmu_early_pte_offset(pmd_t *dir, unsigned long address)
 	return (pte_t *) srmmu_early_pmd_page(*dir) + ((address >> PAGE_SHIFT) & (SRMMU_PTRS_PER_PTE - 1));
 }
 
-/* Allocate a block of RAM which is aligned to its size.
- * This procedure can be used until the call to mem_init().
- */
-static void *srmmu_init_alloc(unsigned long *kbrk, unsigned long size)
-{
-	unsigned long mask = size - 1;
-	unsigned long ret;
-
-	if(!size)
-		return 0x0;
-	if(size & mask) {
-		prom_printf("panic: srmmu_init_alloc botch\n");
-		prom_halt();
-	}
-	ret = (*kbrk + mask) & ~mask;
-	*kbrk = ret + size;
-	memset((void*) ret, 0, size);
-	return (void*) ret;
-}
-
 static inline void srmmu_allocate_ptable_skeleton(unsigned long start, unsigned long end)
 {
 	pgd_t *pgdp;
@@ -1693,12 +1673,12 @@ static inline void srmmu_allocate_ptable_skeleton(unsigned long start, unsigned 
 	while(start < end) {
 		pgdp = srmmu_pgd_offset(init_task.mm, start);
 		if(srmmu_pgd_none(*pgdp)) {
-			pmdp = srmmu_init_alloc(&mempool, SRMMU_PMD_TABLE_SIZE);
+			pmdp = sparc_init_alloc(&mempool, SRMMU_PMD_TABLE_SIZE);
 			srmmu_early_pgd_set(pgdp, pmdp);
 		}
 		pmdp = srmmu_early_pmd_offset(pgdp, start);
 		if(srmmu_pmd_none(*pmdp)) {
-			ptep = srmmu_init_alloc(&mempool, SRMMU_PTE_TABLE_SIZE);
+			ptep = sparc_init_alloc(&mempool, SRMMU_PTE_TABLE_SIZE);
 			srmmu_early_pmd_set(pmdp, ptep);
 		}
 		start = (start + SRMMU_PMD_SIZE) & SRMMU_PMD_MASK;
@@ -1748,7 +1728,7 @@ void srmmu_inherit_prom_mappings(unsigned long start,unsigned long end)
 			continue;
 		}
 		if(srmmu_pgd_none(*pgdp)) {
-			pmdp = srmmu_init_alloc(&mempool, SRMMU_PMD_TABLE_SIZE);
+			pmdp = sparc_init_alloc(&mempool, SRMMU_PMD_TABLE_SIZE);
 			srmmu_early_pgd_set(pgdp, pmdp);
 		}
 		pmdp = srmmu_early_pmd_offset(pgdp, start);
@@ -1758,7 +1738,7 @@ void srmmu_inherit_prom_mappings(unsigned long start,unsigned long end)
 			continue;
 		}
 		if(srmmu_pmd_none(*pmdp)) {
-			ptep = srmmu_init_alloc(&mempool, SRMMU_PTE_TABLE_SIZE);
+			ptep = sparc_init_alloc(&mempool, SRMMU_PTE_TABLE_SIZE);
 			srmmu_early_pmd_set(pmdp, ptep);
 		}
 		ptep = srmmu_early_pte_offset(pmdp, start);
@@ -2025,12 +2005,12 @@ unsigned long srmmu_paging_init(unsigned long start_mem, unsigned long end_mem)
 #if CONFIG_AP1000
 	/* the MSC wants this aligned on a 16k boundary */
 	srmmu_context_table = 
-	  srmmu_init_alloc(&mempool, 
+	  sparc_init_alloc(&mempool, 
 			   num_contexts*sizeof(ctxd_t)<0x4000?
 			   0x4000:
 			   num_contexts*sizeof(ctxd_t));
 #else
-	srmmu_context_table = srmmu_init_alloc(&mempool, num_contexts*sizeof(ctxd_t));
+	srmmu_context_table = sparc_init_alloc(&mempool, num_contexts*sizeof(ctxd_t));
 #endif
 	srmmu_ctx_table_phys = (ctxd_t *) srmmu_v2p((unsigned long) srmmu_context_table);
 	for(i = 0; i < num_contexts; i++)

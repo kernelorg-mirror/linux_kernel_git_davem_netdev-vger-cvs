@@ -1,4 +1,4 @@
-/* $Id: generic.c,v 1.2 1996-04-25 06:09:30 davem Exp $
+/* $Id: generic.c,v 1.3 1996-07-24 20:25:43 ecd Exp $
  * generic.c: Generic Sparc mm routines that are not dependent upon
  *            MMU type but are Sparc specific.
  *
@@ -11,6 +11,27 @@
 
 #include <asm/pgtable.h>
 #include <asm/page.h>
+
+
+/* Allocate a block of RAM which is aligned to its size.
+ * This procedure can be used until the call to mem_init().
+ */
+void *sparc_init_alloc(unsigned long *kbrk, unsigned long size)
+{
+        unsigned long mask = size - 1;
+        unsigned long ret;
+
+        if(!size)
+                return 0x0;
+        if(size & mask) {
+                prom_printf("panic: sparc_init_alloc botch\n");
+                prom_halt();
+        }
+        ret = (*kbrk + mask) & ~mask;
+        *kbrk = ret + size;
+        memset((void*) ret, 0, size);
+        return (void*) ret;
+}
 
 static inline void forget_pte(pte_t page)
 {
