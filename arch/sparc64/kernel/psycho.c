@@ -1,4 +1,4 @@
-/* $Id: psycho.c,v 1.61 1998-07-15 20:34:40 mj Exp $
+/* $Id: psycho.c,v 1.62 1998-08-01 20:52:33 ecd Exp $
  * psycho.c: Ultra/AX U2P PCI controller support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caipfs.rutgers.edu)
@@ -1594,6 +1594,9 @@ __initfunc(static int pbm_intmap_match(struct linux_pbm_info *pbm,
 		i = prom_getproperty(node, "reg", (char*)&ppreg, sizeof(ppreg));
 		if(i == 0 || i == -1)
 			goto out;
+
+		/* Use low slot number bits of child as IRQ line. */
+		*interrupt = ((pdev->devfn >> 3) & 3) + 1;
 
 		preg = &ppreg;
 	}
