@@ -163,8 +163,9 @@ struct do_the_nasty {
 /* #define SPARCSIG_TRACE */
 
 static inline void
-setup_frame(struct sigaction * sa, struct sigcontext_struct ** fp, unsigned long pc,
-	    struct pt_regs * regs, int signr, unsigned long oldmask)
+setup_frame(struct sigaction *sa, struct sigcontext_struct **fp,
+	    unsigned long pc, struct pt_regs *regs, int signr,
+	    unsigned long oldmask)
 {
 	struct do_the_nasty *dtnp;
 	struct sigcontext_struct *sc;
@@ -176,7 +177,7 @@ setup_frame(struct sigaction * sa, struct sigcontext_struct ** fp, unsigned long
 	       current->comm, current->pid, sa, *fp, pc, regs, signr, oldmask);
 #endif
 	if(!current->tss.sstk_info.cur_status &&
-	   current->sigaction[signr].sa_flags & SA_STACK) {
+	   current->sig->action[signr].sa_flags & SA_STACK) {
 		current->tss.sstk_info.cur_status = 1;
 		dtnp = (struct do_the_nasty *) current->tss.sstk_info.the_stack;
 	} else {
@@ -195,7 +196,7 @@ setup_frame(struct sigaction * sa, struct sigcontext_struct ** fp, unsigned long
 		/* Don't change signal code and address, so that
 		 * post mortem debuggers can have a look.
 		 */
-		current->sigaction[SIGILL-1].sa_handler = SIG_DFL;
+		current->sig->action[SIGILL-1].sa_handler = SIG_DFL;
 		current->blocked &= ~(1<<(SIGILL-1));
 		send_sig(SIGILL,current,1);
 		return;
@@ -266,7 +267,7 @@ asmlinkage int do_signal(unsigned long oldmask, struct pt_regs * regs)
 	while ((signr = current->signal & mask) != 0) {
 		signr = ffz(~signr);
 		clear_bit(signr, &current->signal);
-		sa = current->sigaction + signr;
+		sa = current->sig->action + signr;
 		signr++;
 		if((current->flags & PF_PTRACED) && signr != SIGKILL) {
 			current->exit_code = signr;
@@ -282,7 +283,7 @@ asmlinkage int do_signal(unsigned long oldmask, struct pt_regs * regs)
 				current->signal |= _S(signr);
 				continue;
 			}
-			sa = current->sigaction + signr - 1;
+			sa = current->sig->action + signr - 1;
 		}
 		if(sa->sa_handler == SIG_IGN) {
 			if(signr != SIGCHLD)
@@ -302,7 +303,7 @@ asmlinkage int do_signal(unsigned long oldmask, struct pt_regs * regs)
 					continue;
 				current->state = TASK_STOPPED;
 				current->exit_code = signr;
-				if(!(current->p_pptr->sigaction[SIGCHLD-1].sa_flags &
+				if(!(current->p_pptr->sig->action[SIGCHLD-1].sa_flags &
 				     SA_NOCLDSTOP))
 					notify_parent(current);
 				schedule();
@@ -329,7 +330,7 @@ asmlinkage int do_signal(unsigned long oldmask, struct pt_regs * regs)
 	pc = regs->pc;
 	frame = (struct sigcontext_struct *) regs->u_regs[UREG_FP];
 	signr = 1;
-	sa = current->sigaction;
+	sa = current->sig->action;
 	for(mask = 1; mask; sa++, signr++, mask += mask) {
 		if(mask > handler_signal)
 			break;
