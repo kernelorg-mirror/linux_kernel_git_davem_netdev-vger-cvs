@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_input.c,v 1.55 1997-08-22 19:15:20 freitag Exp $
+ * Version:	$Id: tcp_input.c,v 1.56 1997-08-31 08:24:54 freitag Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -1480,9 +1480,15 @@ tcp_check_req(struct sock *sk, struct sk_buff *skb, void *opt)
 				req->class->rtx_syn_ack(sk, req); 
 				return NULL;
 			}
-		       
-			if (skb->ack_seq != req->snt_isn+1)
+		      
+			/* In theory the packet could be for a cookie, but
+			 * TIME_WAIT should guard us against this. 
+			 * XXX: Nevertheless check for cookies?
+			 */ 
+			if (skb->ack_seq != req->snt_isn+1) {
+				tp->af_specific->send_reset(skb);
 				return NULL; 
+			}
 
 			sk = tp->af_specific->syn_recv_sock(sk, skb, req, NULL);
 			tcp_dec_slow_timer(TCP_SLT_SYNACK);

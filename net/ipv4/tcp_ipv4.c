@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.59 1997-08-24 16:37:02 freitag Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.60 1997-08-31 08:24:58 freitag Exp $
  *
  *		IPv4 specific functions
  *
@@ -1388,7 +1388,7 @@ int tcp_v4_do_rcv(struct sock *sk, struct sk_buff *skb)
 			
 			/* Find possible connection requests. */
 			nsk = tcp_check_req(sk, skb, &(IPCB(skb)->opt));
-			if (sk == NULL)
+			if (nsk == NULL)
 				goto discard;
 			
 			release_sock(sk);
