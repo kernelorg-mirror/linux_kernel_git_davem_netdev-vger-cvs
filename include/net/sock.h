@@ -215,8 +215,6 @@ struct tcp_opt
 	__u32	lrcvtime;	/* timestamp of last received data packet*/
 	__u32	srtt;		/* smothed round trip time << 3		*/
 
-	__u32	iat;		/* interarrival time */
-	__u32	iat_mdev;	/* interarrival time medium deviation */
 	__u32	ato;		/* delayed ack timeout */
 	__u32	snd_wl1;	/* Sequence for window update		*/
 

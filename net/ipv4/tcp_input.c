@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_input.c,v 1.73 1998-03-09 06:49:30 davem Exp $
+ * Version:	$Id: tcp_input.c,v 1.74 1998-03-10 05:11:15 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -78,43 +78,32 @@ int sysctl_tcp_stdurg;
 
 static tcp_sys_cong_ctl_t tcp_sys_cong_ctl_f = &tcp_cong_avoid_vanj;
 
-/*
- *	Called each time to estimate the delayed ack timeout. This is
- *	how it should be done so a fast link isnt impacted by ack delay.
- *
- *	I think we need a medium deviation here also...
- *	The estimated value is changing to fast
+/* There is something which you must keep in mind when you analyze the
+ * behavior of the tp->ato delayed ack timeout interval.  When a
+ * connection starts up, we want to ack as quickly as possible.  The
+ * problem is that "good" TCP's do slow start at the beginning of data
+ * transmission.  The means that until we send the first few ACK's the
+ * sender will sit on his end and only queue most of his data, because
+ * he can only send snd_cwnd unacked packets at any given time.  For
+ * each ACK we send, he increments snd_cwnd and transmits more of his
+ * queue.  -DaveM
  */
- 
 static void tcp_delack_estimator(struct tcp_opt *tp)
 {
-	int m;
-
-	/* Delayed ACK time estimator. */
-	m = jiffies - tp->lrcvtime;
-	tp->lrcvtime = jiffies;
-
-	/* Do we have a measurement yet? */
-	if (tp->ato != 0) {
-		m -= (tp->iat >> 3);
-		tp->iat += m;
-		if (m < 0)
-			m = -m;
-		m -= (tp->iat_mdev >> 2);
-		tp->iat_mdev += m;
+	if(tp->ato == 0) {
+		tp->lrcvtime = jiffies;
+		tp->ato = 2; /* Help sender leave slow start quickly */
 	} else {
-		tp->iat = (m << 3);
-		tp->iat_mdev = (m << 2);
+		int m = jiffies - tp->lrcvtime;
+
+		tp->lrcvtime = jiffies;
+		if(m <= 0)
+			m = 1;
+		if(m > tp->rto)
+			tp->ato = tp->rto;
+		else
+			tp->ato = (tp->ato >> 1) + m;
 	}
-	tp->ato = (tp->iat >> 3) + (tp->iat_mdev >> 2);
-
-	/* Never delay an ACK quicker than 1/50th of a second. */
-	if (tp->ato < HZ/50)
-		tp->ato = HZ/50;
-
-	/* Never delay an ACK longer than the current retransmit timeout. */
-	if (tp->ato > tp->rto)
-		tp->ato = tp->rto;
 }
 
 /* Called to compute a smoothed rtt estimate. The data fed to this
@@ -660,7 +649,6 @@ static int tcp_clean_rtx_queue(struct sock *sk, __u32 ack, __u32 *seq,
 		SOCK_DEBUG(sk, "removing seg %x-%x from retransmit queue\n",
 			   skb->seq, skb->end_seq);
 #endif
-
 		acked = FLAG_DATA_ACKED;
 		
 		/* FIXME: packet counting may break if we have to
@@ -677,11 +665,9 @@ static int tcp_clean_rtx_queue(struct sock *sk, __u32 ack, __u32 *seq,
 		kfree_skb(skb);
 	}
 
-	if (acked) {
+	if (acked)
 		tp->retrans_head = NULL;
-		if (!sk->dead)
-			sk->write_space(sk);
-	}
+
 	return acked;
 }
 
@@ -1133,11 +1119,8 @@ static void tcp_data_snd_check(struct sock *sk)
 			 * each packet it fires onto the wire. -DaveM
 			 */
 			tcp_write_xmit(sk);
-			if(!sk->dead)
-				sk->write_space(sk);
 		} else if (tp->packets_out == 0 && !tp->pending) {
  			/* Data to queue but no room. */
-
 			/* FIXME: Is it right to do a zero window probe into
 			 * a congestion window limited window??? -- erics
 			 */
@@ -1162,10 +1145,16 @@ static __inline__ void __tcp_ack_snd_check(struct sock *sk)
 	 *      - must send at least every 2 full sized packets
 	 */
 
-	if (tp->delayed_acks >= MAX_DELAY_ACK || tcp_raise_window(sk))
+	    /* Two full frames received or... */
+	if (((tp->rcv_nxt - tp->rcv_wup) >= (sk->mss << 1)) ||
+	    /* We will update the window "significantly" */
+	    tcp_raise_window(sk)) {
+		/* Then ack it now */
 		tcp_send_ack(sk);
-	else
-		tcp_send_delayed_ack(sk, HZ/2);
+	} else {
+		/* Else, send delayed ack. */
+		tcp_send_delayed_ack(tp, HZ/2);
+	}
 }
 
 static __inline__ void tcp_ack_snd_check(struct sock *sk)
@@ -1351,7 +1340,6 @@ int tcp_rcv_established(struct sock *sk, struct sk_buff *skb,
 			}
 		} else if (skb->ack_seq == tp->snd_una) {
 			/* Bulk data transfer: receiver */
-			
 			if (atomic_read(&sk->rmem_alloc) > sk->rcvbuf) 
 				goto discard;
 			

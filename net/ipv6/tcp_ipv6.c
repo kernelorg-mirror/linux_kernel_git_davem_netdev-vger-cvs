@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: tcp_ipv6.c,v 1.54 1998-03-08 23:45:31 davem Exp $
+ *	$Id: tcp_ipv6.c,v 1.55 1998-03-10 05:11:21 davem Exp $
  *
  *	Based on: 
  *	linux/net/ipv4/tcp.c
@@ -1397,7 +1397,6 @@ static int tcp_v6_init_sock(struct sock *sk)
 	tp->mdev = TCP_TIMEOUT_INIT;
 
 	tp->ato = 0;
-	tp->iat = (HZ/5) << 3;
 	
 	/* FIXME: right thing? */
 	tp->rcv_wnd = 0;

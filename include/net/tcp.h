@@ -515,7 +515,7 @@ extern void tcp_send_fin(struct sock *sk);
 extern int  tcp_send_synack(struct sock *);
 extern void tcp_send_skb(struct sock *, struct sk_buff *);
 extern void tcp_send_ack(struct sock *sk);
-extern void tcp_send_delayed_ack(struct sock *sk, int max_timeout);
+extern void tcp_send_delayed_ack(struct tcp_opt *tp, int max_timeout);
 
 /* CONFIG_IP_TRANSPARENT_PROXY */
 extern int tcp_chkaddr(struct sk_buff *);
@@ -553,42 +553,50 @@ struct tcp_sl_timer {
 extern struct tcp_sl_timer tcp_slt_array[TCP_SLT_MAX];
  
 /* Compute the actual receive window we are currently advertising. */
-static __inline__ int tcp_receive_window(struct tcp_opt *tp)
+static __inline__ u32 tcp_receive_window(struct tcp_opt *tp)
 {
 	return tp->rcv_wup - (tp->rcv_nxt - tp->rcv_wnd);
+}
+
+/* Choose a new window, without checks for shrinking, and without
+ * scaling applied to the result.  The caller does these things
+ * if necessary.  This is a "raw" window selection.
+ */
+extern u32	__tcp_select_window(struct sock *sk);
+
+/* Chose a new window to advertise, update state in tcp_opt for the
+ * socket, and return result with RFC1323 scaling applied.  The return
+ * value can be stuffed directly into th->window for an outgoing
+ * frame.
+ */
+extern __inline__ u16 tcp_select_window(struct sock *sk)
+{
+	struct tcp_opt *tp = &(sk->tp_pinfo.af_tcp);
+	u32 new_win = __tcp_select_window(sk);
+	u32 cur_win = tcp_receive_window(tp);
+
+	/* Never shrink the offered window */
+	if(new_win < cur_win)
+		new_win = cur_win;
+	tp->rcv_wnd = new_win;
+	tp->rcv_wup = tp->rcv_nxt;
+
+	/* RFC1323 scaling applied */
+	return new_win >> tp->rcv_wscale;
 }
 
 /* See if we can advertise non-zero, and if so how much we
  * can increase our advertisement.  If it becomes more than
  * twice what we are talking about right now, return true.
  */
-static __inline__ unsigned short tcp_raise_window(struct sock *sk)
+extern __inline__ int tcp_raise_window(struct sock *sk)
 {
-	struct tcp_opt *tp = &sk->tp_pinfo.af_tcp;
-	int space_avail;
-	int mss = sk->mss;
-	int res = 0;
-	
-	space_avail = (sk->rcvbuf - atomic_read(&sk->rmem_alloc)) / 2;
-	if(tp->window_clamp) {
-		space_avail = min(tp->window_clamp, space_avail);
-		mss = min(tp->window_clamp, mss);
-	}
-	if(mss < 1)
-		mss = 1;
-	if(!((space_avail < (sk->rcvbuf>>2)) && (space_avail < mss << 1))) {
-		int goal_window = (tcp_receive_window(tp) << 1);
-		int new_window = tp->rcv_wnd;
+	struct tcp_opt *tp = &(sk->tp_pinfo.af_tcp);
+	u32 new_win = __tcp_select_window(sk);
+	u32 cur_win = tcp_receive_window(tp);
 
-		if((new_window <= space_avail - mss) &&
-		   ((space_avail/mss)*mss) >= goal_window)
-			res = 1;
-	}
-
-	return res;
+	return (new_win && (new_win > (cur_win << 1)));
 }
-
-extern unsigned short	tcp_select_window(struct sock *sk);
 
 /*
  * List all states of a TCP socket that can be viewed as a "connected"

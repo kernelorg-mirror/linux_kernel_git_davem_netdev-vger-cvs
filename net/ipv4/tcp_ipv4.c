@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.98 1998-03-08 23:45:26 davem Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.99 1998-03-10 05:11:18 davem Exp $
  *
  *		IPv4 specific functions
  *
@@ -1340,8 +1340,7 @@ struct sock *tcp_create_openreq_child(struct sock *sk, struct open_request *req,
 		newtp->snd_nxt = req->snt_isn + 1;
 		newtp->snd_una = req->snt_isn + 1;
 		newtp->srtt = 0;
-		newtp->iat = (HZ/5) << 3;
-		newtp->iat_mdev = newtp->ato = 0;
+		newtp->ato = 0;
 		newtp->snd_wl1 = req->rcv_isn;
 		newtp->snd_wl2 = req->snt_isn;
 		newtp->snd_wnd = ntohs(skb->h.th->window);
@@ -1811,7 +1810,6 @@ static int tcp_v4_init_sock(struct sock *sk)
 	tp->mdev = TCP_TIMEOUT_INIT;
 
 	tp->ato = 0;
-	tp->iat = (HZ/5) << 3;
 
 	/* FIXME: tie this to sk->rcvbuf? (May be unnecessary) */
 	/* tp->rcv_wnd = 8192; */

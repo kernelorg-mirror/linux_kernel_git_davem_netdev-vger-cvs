@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp.c,v 1.86 1998-03-09 06:49:28 davem Exp $
+ * Version:	$Id: tcp.c,v 1.87 1998-03-10 05:11:14 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -938,9 +938,6 @@ int tcp_do_sendmsg(struct sock *sk, int iovlen, struct iovec *iov, int flags)
 			tp->write_seq += copy;
 
 			tcp_send_skb(sk, skb);
-
-			release_sock(sk);
-			lock_sock(sk);
 		}
 	}
 
@@ -1051,8 +1048,13 @@ static inline void tcp_eat_skb(struct sock *sk, struct sk_buff * skb)
 	kfree_skb(skb);
 }
 
-
-static void cleanup_rbuf(struct sock *sk)
+/* Clean up the receive buffer for full frames taken by the user,
+ * then send an ACK if necessary.  COPIED is the number of bytes
+ * tcp_recvmsg has given to the user so far, it speeds up the
+ * calculation of whether or not we must ACK for the sake of
+ * a window update.
+ */
+static void cleanup_rbuf(struct sock *sk, int copied)
 {
 	struct sk_buff *skb;
 	
@@ -1060,7 +1062,7 @@ static void cleanup_rbuf(struct sock *sk)
 	 * a messed-up receive queue.
 	 */
 	while ((skb=skb_peek(&sk->receive_queue)) != NULL) {
-		if (!skb->used || atomic_read(&skb->users)>1)
+		if (!skb->used || atomic_read(&skb->users) > 1)
 			break;
 		tcp_eat_skb(sk, skb);
 	}
@@ -1070,7 +1072,8 @@ static void cleanup_rbuf(struct sock *sk)
   	/* We send a ACK if we can now advertise a non-zero window
 	 * which has been raised "significantly".
   	 */
-	if(tcp_timer_is_set(sk, TIME_DACK) && tcp_raise_window(sk))
+	if(tcp_timer_is_set(sk, TIME_DACK) &&
+	   (copied >= tcp_receive_window(&sk->tp_pinfo.af_tcp)))
 		tcp_read_wakeup(sk);
 }
 
@@ -1189,7 +1192,7 @@ int tcp_recvmsg(struct sock *sk, struct msghdr *msg,
 			break;
 		}
 
-		cleanup_rbuf(sk);
+		cleanup_rbuf(sk, copied);
 		release_sock(sk);
 		sk->socket->flags |= SO_WAITDATA;
 		schedule();
@@ -1292,7 +1295,7 @@ int tcp_recvmsg(struct sock *sk, struct msghdr *msg,
 	current->state = TASK_RUNNING;
 
 	/* Clean up data we have read: This will do ACK frames. */
-	cleanup_rbuf(sk);
+	cleanup_rbuf(sk, copied);
 	release_sock(sk);
 	return copied;
 }
