@@ -1,4 +1,4 @@
-/* $Id: head.S,v 1.32 1997-06-17 13:25:24 jj Exp $
+/* $Id: head.S,v 1.33 1997-06-24 17:32:07 davem Exp $
  * head.S: Initial boot code for the Sparc64 port of Linux.
  *
  * Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -320,11 +320,25 @@ sun4u_init:
 	 nop
 	/* Not reached... */
 
+#define PROM_SET_TRAP_TABLE_IS_BROKEN
+
 	.globl	setup_tba
 setup_tba:
+	save	%sp, -160, %sp
+
+	rdpr	%tba, %g7
+	sethi	%hi(prom_tba), %o1
+	or	%o1, %lo(prom_tba), %o1
+	stx	%g7, [%o1 + %g4]
+
 	sethi	%hi(sparc64_ttable_tl0), %g5
 	add	%g5, %g4, %g5
+#ifdef PROM_SET_TRAP_TABLE_IS_BROKEN
 	wrpr	%g5, %tba
+#else
+	call	prom_set_trap_table
+	 mov	%g5, %o0
+#endif
 
 	/* Set up MMU globals */
 	rdpr	%pstate, %o1
@@ -335,7 +349,7 @@ setup_tba:
 	or	%g2, %lo(0x1ff8), %g2
 
 	/* Kernel PGDIR used by TLB miss handlers. */
-	mov	%o0, %g6
+	mov	%i0, %g6
 
 	/* To catch bootup bugs, this is user PGDIR for TLB miss handlers. */
 	clr	%g7
@@ -361,8 +375,8 @@ setup_tba:
 
 	membar	#Sync
 
-	retl
-	 nop
+	ret
+	 restore
 
 sparc64_boot_end:
 	.skip	0x2000 + _start - sparc64_boot_end
@@ -380,9 +394,10 @@ bootup_kernel_stack:
 
 	.data
 	.align	8
-	.globl	nwindows, nwindowsm1 
+	.globl	nwindows, nwindowsm1, prom_tba
 nwindows:	.xword	0
 nwindowsm1:	.xword	0
+prom_tba:	.xword	0
 	.section	".fixup",#alloc,#execinstr
 	.globl	__ret_efault
 __ret_efault:
