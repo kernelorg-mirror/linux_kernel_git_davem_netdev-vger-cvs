@@ -1,4 +1,4 @@
-/* $Id: unistd.h,v 1.11 1997-10-16 07:07:49 jj Exp $ */
+/* $Id: unistd.h,v 1.12 1997-10-24 11:58:01 jj Exp $ */
 #ifndef _SPARC64_UNISTD_H
 #define _SPARC64_UNISTD_H
 
@@ -68,7 +68,7 @@
 #define __NR_geteuid             49 /* SunOS calls getuid()                        */
 #define __NR_getegid             50 /* SunOS calls getgid()                        */
 #define __NR_acct                51 /* Common                                      */
-/* #define __NR_ni_syscall       52    ENOSYS under SunOS                          */
+#define __NR_memory_ordering	 52 /* Linux Specific				   */
 #define __NR_mctl                53 /* SunOS specific                              */
 #define __NR_ioctl               54 /* Common                                      */
 #define __NR_reboot              55 /* Common                                      */

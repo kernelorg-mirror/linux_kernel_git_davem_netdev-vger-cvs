@@ -1,4 +1,4 @@
-/* $Id: winfixup.S,v 1.21 1997-10-20 00:14:19 davem Exp $
+/* $Id: winfixup.S,v 1.22 1997-10-24 11:57:48 jj Exp $
  *
  * winfixup.S: Handle cases where user stack pointer is found to be bogus.
  *
@@ -69,6 +69,7 @@ fill_fixup:
 	rdpr		%pstate, %l1			! Prepare to change globals.
 
 	mov		%g6, %o7			! Get current.
+	andn		%l1, PSTATE_MM, %l1		! We want to be in RMO
 	srlx		%g5, PAGE_SHIFT, %o1		! Fault address
 	wrpr		%g0, 0x0, %tl			! Out of trap levels.
 	wrpr		%l1, (PSTATE_IE | PSTATE_AG | PSTATE_RMO), %pstate
@@ -200,6 +201,7 @@ fill_fixup_mna:
 	rdpr		%pstate, %l1			! Prepare to change globals.
 	mov		%g4, %o5			! Setup args for
 	mov		%g5, %o4			! final call to do_sparc64_fault.
+	andn		%l1, PSTATE_MM, %l1		! We want to be in RMO
 
 	mov		%g6, %o7			! Stash away current.
 	wrpr		%g0, 0x0, %tl			! Out of trap levels.

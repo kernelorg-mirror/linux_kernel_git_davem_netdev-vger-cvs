@@ -1,4 +1,4 @@
-/* $Id: sys_sparc.c,v 1.7 1997-10-14 16:21:27 jj Exp $
+/* $Id: sys_sparc.c,v 1.8 1997-10-24 11:57:51 jj Exp $
  * linux/arch/sparc64/kernel/sys_sparc.c
  *
  * This file contains various random system calls that
@@ -333,4 +333,11 @@ asmlinkage int sys_utrap_install(utrap_entry_t type, utrap_handler_t new_p, utra
 	unlock_kernel();
 	return 0;
 }
-	
+
+long sparc_memory_ordering(unsigned long model, struct pt_regs *regs)
+{
+	if (model >= 3)
+		return -EINVAL;
+	regs->tstate = (regs->tstate & ~TSTATE_MM) | (model << 14);
+	return 0;
+}

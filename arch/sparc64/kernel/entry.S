@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.73 1997-10-20 00:14:15 davem Exp $
+/* $Id: entry.S,v 1.74 1997-10-24 11:57:53 jj Exp $
  * arch/sparc64/kernel/entry.S:  Sparc64 trap low-level entry points.
  *
  * Copyright (C) 1995,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -603,6 +603,11 @@ sys_execve:	sethi		%hi(sparc_execve), %g1
 sys32_execve:	sethi		%hi(sparc32_execve), %g1
 		add		%sp, STACK_BIAS + REGWIN_SZ, %o0
 		jmpl		%g1 + %lo(sparc32_execve), %g0
+		 nop
+sys_memory_ordering:
+		sethi		%hi(sparc_memory_ordering), %g1
+		add		%sp, STACK_BIAS + REGWIN_SZ, %o1
+		jmpl		%g1 + %lo(sparc_memory_ordering), %g0
 		 nop
 
 		/* NOTE: %o0 has a correct value already */
