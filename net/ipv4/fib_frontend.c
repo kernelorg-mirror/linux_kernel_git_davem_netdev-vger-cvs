@@ -5,7 +5,7 @@
  *
  *		IPv4 Forwarding Information Base: FIB frontend.
  *
- * Version:	$Id: fib_frontend.c,v 1.4 1997-11-09 20:05:23 kuznet Exp $
+ * Version:	$Id: fib_frontend.c,v 1.5 1997-12-12 20:32:57 jes Exp $
  *
  * Authors:	Alexey Kuznetsov, <kuznet@ms2.inr.ac.ru>
  *
@@ -259,7 +259,7 @@ int ip_rt_ioctl(unsigned int cmd, void *arg)
 		if (copy_from_user(&r, arg, sizeof(struct rtentry)))
 			return -EFAULT;
 		rtnl_lock();
-		err = fib_convert_rtentry(cmd, &req.nlh, &req.rtm, &rta, arg);
+		err = fib_convert_rtentry(cmd, &req.nlh, &req.rtm, &rta, &r);
 		if (err == 0) {
 			if (cmd == SIOCDELRT) {
 				struct fib_table *tb = fib_get_table(req.rtm.rtm_table);
