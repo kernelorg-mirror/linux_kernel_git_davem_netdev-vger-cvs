@@ -16,6 +16,7 @@
 #include <linux/signal.h>
 #include <linux/ioport.h>
 #include <linux/init.h>
+#include <linux/tty_flip.h>
 
 #include <asm/bitops.h>
 #include <asm/adb.h>
@@ -170,6 +171,7 @@ static int last_keycode;
 static void keyboard_input(unsigned char *, int, struct pt_regs *, int);
 static void input_keycode(int, int);
 static void leds_done(struct adb_request *);
+static void mac_put_queue(int);
 
 /* XXX: Hook for mouse driver */
 void (*adb_mouse_interrupt_hook) (char *, int);
@@ -177,9 +179,9 @@ static int adb_emulate_buttons = 0;
 extern int console_loglevel;
 
 extern struct kbd_struct kbd_table[];
+extern struct wait_queue * keypress_wait;
 
 extern void handle_scancode(unsigned char);
-extern void put_queue(int);
 
 static struct adb_ids keyboard_ids;
 static struct adb_ids mouse_ids;
@@ -361,6 +363,19 @@ kbd_repeat(unsigned long xxx)
 	restore_flags(flags);
 }
 
+static void mac_put_queue(int ch)
+{
+	extern struct tty_driver console_driver;
+	struct tty_struct *tty;
+
+	tty = console_driver.table? console_driver.table[fg_console]: NULL;
+	wake_up(&keypress_wait);
+	if (tty) {
+		tty_insert_flip_char(tty, ch, 0);
+		con_schedule_flip(tty);
+	}
+}
+
 static void
 mouse_input(unsigned char *data, int nb, struct pt_regs *regs, int autopoll)
 {
@@ -464,9 +479,9 @@ mouse_input(unsigned char *data, int nb, struct pt_regs *regs, int autopoll)
 		unsigned char uchButtonSecond;
 
 		/* Send first button, second button and movement. */
-		put_queue( 0x7e );
-		put_queue( data[1] );
-		put_queue( data[2] );
+		mac_put_queue( 0x7e );
+		mac_put_queue( data[1] );
+		mac_put_queue( data[2] );
 
 		/* [ACA: Are there any two-button ADB mice that use handler 1 or 2?] */
 
@@ -475,7 +490,7 @@ mouse_input(unsigned char *data, int nb, struct pt_regs *regs, int autopoll)
 
 		/* Send second button. */
 		if (uchButtonSecond != uch_ButtonStateSecond) {
-			put_queue( 0x3f | uchButtonSecond );
+			mac_put_queue( 0x3f | uchButtonSecond );
 			uch_ButtonStateSecond = uchButtonSecond;
 		}
 
@@ -489,7 +504,7 @@ mouse_input(unsigned char *data, int nb, struct pt_regs *regs, int autopoll)
 
 			/* Send third button. */
 			if (uchButtonThird != uch_ButtonStateThird) {
-				put_queue( 0x40 | uchButtonThird );
+				mac_put_queue( 0x40 | uchButtonThird );
 				uch_ButtonStateThird = uchButtonThird;
 			}
 		}
