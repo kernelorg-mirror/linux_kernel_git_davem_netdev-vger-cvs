@@ -92,46 +92,24 @@ prep_get_cpuinfo(char *buffer)
 	}
 	len += sprintf(buffer+len,"\n");
 
-#if 0	
-	/* TLB */
-	len += sprintf(buffer+len,"tlb\t\t:");
-	switch(res->VitalProductData.TLBAttrib)
+	len += sprintf(buffer+len,"L2\t\t: ");
+	switch(*((UCHAR *)CPUCRBA) & L2CACHE_MASK)
 	{
-	case CombinedTLB:
-		len += sprintf(buffer+len," %ld entries\n",
-			       res->VitalProductData.TLBSize);
+	case L2CACHE_512KB:
+		len += sprintf(buffer+len,"512kb\n");
 		break;
-	case SplitTLB:
-		len += sprintf(buffer+len," (split I/D) %ld/%ld entries\n",
-			       res->VitalProductData.I_TLBSize,
-			       res->VitalProductData.D_TLBSize);
+	case L2CACHE_256KB:
+		len += sprintf(buffer+len,"256kb\n");
 		break;
-	case NoneTLB:
-		len += sprintf(buffer+len," not present\n");
+	case L2CACHE_1MB:
+		len += sprintf(buffer+len,"1MB\n");
 		break;
+	case L2CACHE_NONE:
+		len += sprintf(buffer+len,"none\n");
+		break;		
 	}
-	/* L1 */
-	len += sprintf(buffer+len,"l1\t\t: ");
-	switch(res->VitalProductData.CacheAttrib)
-	{
-	case CombinedCAC:
-		len += sprintf(buffer+len,"%ldkB LineSize %ldB\n",
-			       res->VitalProductData.CacheSize,
-			       res->VitalProductData.CacheLineSize);
-		break;
-	case SplitCAC:
-		len += sprintf(buffer+len,"(split I/D) %ldkB/%ldkB Linesize %ldB/%ldB\n",
-			       res->VitalProductData.I_CacheSize,
-			       res->VitalProductData.D_CacheSize,
-			       res->VitalProductData.D_CacheLineSize,
-			       res->VitalProductData.D_CacheLineSize);
-		break;
-	case NoneCAC:
-		len += sprintf(buffer+len,"not present\n");
-		break;
-	}
-#endif
 
+#if 0	
 	/* L2 */
 	if ( (inb(IBM_EQUIP_PRESENT) & 1) == 0) /* l2 present */
 	{
@@ -143,6 +121,7 @@ prep_get_cpuinfo(char *buffer)
 	{
 		len += sprintf(buffer+len,"l2\t\t: not present\n");
 	}
+#endif	
 
 	return len;
 }
