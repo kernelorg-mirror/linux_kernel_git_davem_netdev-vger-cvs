@@ -1,4 +1,4 @@
-/*  $Id$
+/*  $Id: atyfb.c,v 1.72 1998/08/17 06:42:23 ecd Exp $
  *  linux/drivers/video/atyfb.c -- Frame buffer device for ATI Mach64
  *
  *	Copyright (C) 1997-1998  Geert Uytterhoeven
@@ -207,22 +207,7 @@ struct fb_info_aty {
     u8 clk_type;
     u8 mem_refresh_rate;
     struct display disp;
-#ifdef FBCON_HAS_CFB8
-    struct display_switch disp8;
-    struct display_switch adisp8;
-#endif
-#ifdef FBCON_HAS_CFB16
-    struct display_switch disp16;
-    struct display_switch adisp16;
-#endif
-#ifdef FBCON_HAS_CFB24
-    struct display_switch disp24;
-    struct display_switch adisp24;
-#endif
-#ifdef FBCON_HAS_CFB32
-    struct display_switch disp32;
-    struct display_switch adisp32;
-#endif
+    struct display_switch dispsw;
     union {
 #ifdef FBCON_HAS_CFB16
 	u16 cfb16[16];
@@ -2026,27 +2011,28 @@ static int atyfb_set_var(struct fb_var_screeninfo *var, int con,
 	    display->can_soft_blank = 1;
 	    display->inverse = 0;
 	    accel = var->accel_flags & FB_ACCELF_TEXT;
+	    display->dispsw = &info->dispsw;
 	    switch (par.crtc.bpp) {
 #ifdef FBCON_HAS_CFB8
 		case 8:
-		    display->dispsw = accel ? &info->adisp8 : &info->disp8;
+		    info->dispsw = accel ? fbcon_aty8 : fbcon_cfb8;
 		    break;
 #endif
 #ifdef FBCON_HAS_CFB16
 		case 16:
-		    display->dispsw = accel ? &info->adisp16 : &info->disp16;
+		    info->dispsw = accel ? fbcon_aty16 : fbcon_cfb16;
 		    display->dispsw_data = info->fbcon_cmap.cfb16;
 		    break;
 #endif
 #ifdef FBCON_HAS_CFB24
 		case 24:
-		    display->dispsw = accel ? &info->adisp24 : &info->disp24;
+		    info->dispsw = accel ? fbcon_aty24 : fbcon_cfb24;
 		    display->dispsw_data = info->fbcon_cmap.cfb24;
 		    break;
 #endif
 #ifdef FBCON_HAS_CFB32
 		case 32:
-		    display->dispsw = accel ? &info->adisp32 : &info->disp32;
+		    info->dispsw = accel ? fbcon_aty32 : fbcon_cfb32;
 		    display->dispsw_data = info->fbcon_cmap.cfb32;
 		    break;
 #endif
@@ -2054,6 +2040,11 @@ static int atyfb_set_var(struct fb_var_screeninfo *var, int con,
 		    display->dispsw = NULL;
 		    break;
 	    }
+	    if (info->cursor) {
+		info->dispsw.cursor = atyfb_cursor;
+		info->dispsw.set_font = atyfb_set_font;
+	    }
+
 	    if (accel)
 	    	display->scrollmode = (info->bus_type == PCI) ? SCROLL_YNOMOVE : 0;
 	    else
@@ -2524,50 +2515,11 @@ __initfunc(static int aty_init(struct fb_info_aty *info, const char *name))
 	info->palette[j].blue = default_blu[k];
     }
 
-#ifdef FBCON_HAS_CFB8
-    info->disp8 = fbcon_cfb8;
-    info->adisp8 = fbcon_aty8;
-#endif
-#ifdef FBCON_HAS_CFB16
-    info->disp16 = fbcon_cfb16;
-    info->adisp16 = fbcon_aty16;
-#endif
-#ifdef FBCON_HAS_CFB24
-    info->disp24 = fbcon_cfb24;
-    info->adisp24 = fbcon_aty24;
-#endif
-#ifdef FBCON_HAS_CFB32
-    info->disp32 = fbcon_cfb32;
-    info->adisp32 = fbcon_aty32;
-#endif
-
     if (Gx != GX_CHIP_ID && Gx != CX_CHIP_ID) {
 	info->cursor = aty_init_cursor(info);
 	if (info->cursor) {
-#ifdef FBCON_HAS_CFB8
-	    info->disp8.cursor = atyfb_cursor;
-	    info->disp8.set_font = atyfb_set_font;
-	    info->adisp8.cursor = atyfb_cursor;
-	    info->adisp8.set_font = atyfb_set_font;
-#endif
-#ifdef FBCON_HAS_CFB16
-	    info->disp16.cursor = atyfb_cursor;
-	    info->disp16.set_font = atyfb_set_font;
-	    info->adisp16.cursor = atyfb_cursor;
-	    info->adisp16.set_font = atyfb_set_font;
-#endif
-#ifdef FBCON_HAS_CFB24
-	    info->disp24.cursor = atyfb_cursor;
-	    info->disp24.set_font = atyfb_set_font;
-	    info->adisp24.cursor = atyfb_cursor;
-	    info->adisp24.set_font = atyfb_set_font;
-#endif
-#ifdef FBCON_HAS_CFB32
-	    info->disp32.cursor = atyfb_cursor;
-	    info->disp32.set_font = atyfb_set_font;
-	    info->adisp32.cursor = atyfb_cursor;
-	    info->adisp32.set_font = atyfb_set_font;
-#endif
+	    info->dispsw.cursor = atyfb_cursor;
+	    info->dispsw.set_font = atyfb_set_font;
 	}
     }
     
