@@ -62,11 +62,16 @@ struct header { /* this is at the beginning of each memory region */
 #endif
 };
 
+struct anchor {
+	struct elem * anchor;
+	void * fill[7]; /* fill up to cache line boundary */
+	/* so each processor gets it's own cache line, to avoid trashing */
+};
+
 struct simp {
-	/* 1st cache line */
-	struct elem * anchor[NR_PROCESSORS];
-	void * fill[8-NR_PROCESSORS];
-	/* 2nd cache line */
+	/* 1st cache lines */
+	struct anchor anchor[NR_PROCESSORS];
+	/* next cache line */
 	long elem_offset;
 	structor again_ctor;
 	long create_offset;
@@ -75,11 +80,11 @@ struct simp {
 	long real_size;
 	structor first_ctor;
 	long size;
-	/* 3rd */
+	/* next cache line */
 	structor dtor;
 	long limitfree;
 	long fill2[6];
-	/* 4th */
+	/* next cache line */
 	char name[32];
 };
 
@@ -200,8 +205,8 @@ struct simp * simp_create(char * name, long size, long clearable_offset,
 	simp->limitfree = (SIMP_SIZE - HEADER_SIZE) / simp->real_size;
 	simp->max_color = (SIMP_SIZE - HEADER_SIZE) % simp->real_size;
 	for(cpu = 0; cpu < NR_PROCESSORS; cpu++) {
-		alloc_header(simp, &simp->anchor[cpu]);
-		if(!simp->anchor[cpu]) {
+		alloc_header(simp, &simp->anchor[cpu].anchor);
+		if(!simp->anchor[cpu].anchor) {
 			panic("SIMP: no space for initial simp creation");
 		}
 	}
@@ -222,7 +227,7 @@ void * simp_alloc(struct simp * simp)
 	struct header * hdr;
 	char * res;
 
-	anchor = &simp->anchor[cpu];
+	anchor = &simp->anchor[cpu].anchor;
 	elem = *anchor;
 
 	hdr = SIMP_BASE(elem);
