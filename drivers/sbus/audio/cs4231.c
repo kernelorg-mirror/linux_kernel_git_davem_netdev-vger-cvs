@@ -2310,7 +2310,7 @@ static void cs4231_detach(struct sparcaudio_driver *drv)
         if (!(cs4231_chip->status & CS_STATUS_IS_EBUS)) {
           sparc_free_io(cs4231_chip->regs, cs4231_chip->regs_size);
         } else {
-#ifdef EBUS
+#if defined (LINUX_VERSION_CODE) && LINUX_VERSION_CODE > 0x200ff
           release_region(cs4231_chip->regs, sizeof(struct cs4231_regs));
           release_region(cs4231_chip->eb2c, sizeof(struct linux_ebus_dma));
           release_region(cs4231_chip->eb2p, sizeof(struct linux_ebus_dma));
