@@ -7,7 +7,6 @@
 #ifndef _SPARC_STRING_H
 #define _SPARC_STRING_H
 
-#define __HAVE_ARCH_STRLEN
 extern __inline__ size_t strlen(const char * str)
 {
   const char *sc;
@@ -45,7 +44,6 @@ extern __inline__ int strncmp(const char* str1, const char* str2, size_t strlen)
 }
 
 
-#define __HAVE_ARCH_STRCPY
 extern __inline__ char *strcpy(char* dest, const char* source)
 {
   char *tmp = dest;
@@ -173,7 +171,6 @@ extern __inline__ void *memset(void *src, int c, size_t count)
   return src;
 }
 
-#define __HAVE_ARCH_MEMCPY
 extern __inline__ void *memcpy(void *dest, const void *src, size_t count)
 {
   char *tmp = (char *) dest, *s = (char *) src;
