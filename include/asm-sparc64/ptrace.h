@@ -1,4 +1,4 @@
-/* $Id: ptrace.h,v 1.10 1997-06-20 11:54:40 davem Exp $ */
+/* $Id: ptrace.h,v 1.11 1997-06-24 03:24:41 richard Exp $ */
 #ifndef _SPARC64_PTRACE_H
 #define _SPARC64_PTRACE_H
 
@@ -266,6 +266,15 @@ extern void show_regs(struct pt_regs *);
 #define PTRACE_WRITETEXT          19
 #define PTRACE_GETFPAREGS         20
 #define PTRACE_SETFPAREGS         21
+
+/* There are for debugging 64-bit processes, either from a 32 or 64 bit
+ * parent.  Thus their compliments are for debugging 32-bit processes only.
+ */
+
+#define PTRACE_GETREGS64	  22
+#define PTRACE_SETREGS64	  23
+#define PTRACE_GETGPREGS64	  24
+#define PTRACE_SETFPREGS64	  25
 
 #define PTRACE_GETUCODE           29  /* stupid bsd-ism */
 
