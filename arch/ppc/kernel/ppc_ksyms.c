@@ -218,6 +218,7 @@ EXPORT_SYMBOL(nvram_write_byte);
 #endif /* CONFIG_PMAC */
 
 EXPORT_SYMBOL(abs);
+EXPORT_SYMBOL(device_is_compatible);
 
 /* The following are special because they're not called
    explicitly (the C compiler generates them).  Fortunately,
