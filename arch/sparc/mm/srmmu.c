@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.213 2000-06-20 00:31:44 anton Exp $
+/* $Id: srmmu.c,v 1.214 2000-06-22 01:28:44 anton Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -87,6 +87,8 @@ ctxd_t *srmmu_context_table;
 
 int viking_mxcc_present = 0;
 spinlock_t srmmu_context_spinlock = SPIN_LOCK_UNLOCKED;
+
+int is_hypersparc;
 
 /*
  * In general all page table modifications should use the V8 atomic
@@ -542,7 +544,10 @@ static void srmmu_switch_mm(struct mm_struct *old_mm, struct mm_struct *mm,
 		spin_unlock(&srmmu_context_spinlock);
 		srmmu_ctxd_set(&srmmu_context_table[mm->context], mm->pgd);
 	}
-	/* XXX should we hyper_flush_whole_icache() here - Anton */
+
+	if (is_hypersparc)
+		hyper_flush_whole_icache();
+
 	srmmu_set_context(mm->context);
 }
 
@@ -1448,6 +1453,8 @@ static void __init init_hypersparc(void)
 	srmmu_name = "ROSS HyperSparc";
 
 	init_vac_layout();
+
+	is_hypersparc = 1;
 
 	BTFIXUPSET_CALL(pte_clear, srmmu_pte_clear, BTFIXUPCALL_NORM);
 	BTFIXUPSET_CALL(pmd_clear, srmmu_pmd_clear, BTFIXUPCALL_NORM);
