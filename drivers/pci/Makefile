@@ -32,4 +32,6 @@ ifdef CONFIG_PCI_OPTIMIZE
 L_OBJS   += quirks.o
 endif
 
+L_OBJS   += compat.o
+
 include $(TOPDIR)/Rules.make

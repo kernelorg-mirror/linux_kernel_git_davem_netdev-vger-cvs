@@ -1,5 +1,5 @@
 /*
- *	$Id: pci.c,v 1.63 1998/02/12 10:09:07 mj Exp $
+ *	$Id: pci.c,v 1.64 1998/02/12 13:05:34 mj Exp $
  *
  *	PCI Bus Services
  *
@@ -103,43 +103,6 @@ pci_find_class(unsigned int class, struct pci_dev *from)
 		from = from->next;
 	return from;
 }
-
-
-#ifndef NO_COMPATIBILITY_GLUE
-
-int
-pcibios_find_class(unsigned int class, unsigned short index, unsigned char *bus, unsigned char *devfn)
-{
-	struct pci_dev *dev = NULL;
-	int cnt = 0;
-
-	while ((dev = pci_find_class(class, dev)))
-		if (index == cnt++) {
-			*bus = dev->bus->number;
-			*devfn = dev->devfn;
-			return PCIBIOS_SUCCESSFUL;
-		}
-	return PCIBIOS_DEVICE_NOT_FOUND;
-}
-
-
-int
-pcibios_find_device(unsigned short vendor, unsigned short device, unsigned short index,
-		    unsigned char *bus, unsigned char *devfn)
-{
-	struct pci_dev *dev = NULL;
-	int cnt = 0;
-
-	while ((dev = pci_find_device(vendor, device, dev)))
-		if (index == cnt++) {
-			*bus = dev->bus->number;
-			*devfn = dev->devfn;
-			return PCIBIOS_SUCCESSFUL;
-		}
-	return PCIBIOS_DEVICE_NOT_FOUND;
-}
-
-#endif
 
 
 unsigned int pci_scan_bus(struct pci_bus *bus, unsigned long *mem_startp)
