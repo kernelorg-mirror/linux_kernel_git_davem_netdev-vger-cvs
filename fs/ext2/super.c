@@ -432,7 +432,7 @@ struct super_block * ext2_read_super (struct super_block * sb, void * data,
 		}
 	}
 	sb->u.ext2_sb.s_frag_size = EXT2_MIN_FRAG_SIZE <<
-				   (__s16) swab16(es->s_log_frag_size);
+				   (__s32) swab32(es->s_log_frag_size);
 	if (sb->u.ext2_sb.s_frag_size)
 		sb->u.ext2_sb.s_frags_per_block = sb->s_blocksize /
 						  sb->u.ext2_sb.s_frag_size;

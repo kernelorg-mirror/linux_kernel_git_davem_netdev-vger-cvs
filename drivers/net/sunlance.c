@@ -114,8 +114,8 @@ static char *version =
 #define RX_RING_LEN_BITS		((LANCE_LOG_RX_BUFFERS) << 29)
 
 #define PKT_BUF_SZ		1544
-#define RX_BUFF_SIZE            1536
-#define TX_BUFF_SIZE            1536
+#define RX_BUFF_SIZE            1544
+#define TX_BUFF_SIZE            1544
 
 struct lance_rx_desc {
     unsigned short rmd0;        /* low address of packet */

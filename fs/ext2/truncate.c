@@ -210,7 +210,6 @@ static int trunc_indirect_swab32 (struct inode * inode, int offset, u32 * p)
 	int retry = 0;
 	int addr_per_block = EXT2_ADDR_PER_BLOCK(inode->i_sb);
 	int blocks = inode->i_sb->s_blocksize / 512;
-#define INDIRECT_BLOCK ((int)DIRECT_BLOCK - offset)
 	int indirect_block = INDIRECT_BLOCK;
 
 	tmp = swab32(*p);
@@ -358,7 +357,6 @@ static int trunc_dindirect_swab32 (struct inode * inode, int offset,
 	int retry = 0;
 	int addr_per_block = EXT2_ADDR_PER_BLOCK(inode->i_sb);
 	int blocks = inode->i_sb->s_blocksize / 512;
-#define DINDIRECT_BLOCK (((int)DIRECT_BLOCK - offset) / addr_per_block)
 	int dindirect_block = DINDIRECT_BLOCK;
 
 	tmp = swab32(*p);
