@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.54 1996-05-01 03:54:14 davem Exp $
+/*  $Id: process.c,v 1.55 1996-05-01 23:55:13 davem Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -79,20 +79,12 @@ int cpu_idle(void *unused)
 	volatile int cval;
 
 	while(1) {
-		/* I used to do read_smp_counter()'s here, that
-		 * seems to flood the bus too much because of
-		 * the swap operations.
-		 */
-		cval = *spap;
-                if(cval == 0 || cval == -1)
-                	continue;
+		if(0==read_smp_counter(spap))
+			continue;
 		cli();
-		/* Acquire exclusive access.  Again, try not to
-		 * flood the bus too much.
-		 */
+		/* Acquire exclusive access. */
 		while((cval = smp_swap(spap, -1)) == -1)
-			while(*spap == -1)
-				barrier();
+			;
                 if (0==cval) {
 			/* ho hum, release it. */
 			smp_process_available = 0;
@@ -100,7 +92,7 @@ int cpu_idle(void *unused)
                         continue;
                 }
 		/* Something interesting happened, whee... */
-		smp_process_available = (cval - 1);
+		smp_swap(spap, (cval - 1));
 		sti();
 		idle();
 	}

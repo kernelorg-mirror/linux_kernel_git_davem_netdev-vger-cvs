@@ -1,4 +1,4 @@
-/* $Id: rtrap.S,v 1.28 1996-05-01 03:06:32 davem Exp $
+/* $Id: rtrap.S,v 1.29 1996-05-01 23:55:15 davem Exp $
  * rtrap.S: Return from Sparc trap low-level code.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -135,8 +135,8 @@ ret_trap_userwins_ok:
 	LOAD_PT_PRIV(sp, t_psr, t_pc, t_npc)
 	or	%t_pc, %t_npc, %g2
 	andcc	%g2, 0x3, %g0
-	be,a	1f
-	 wr	%t_psr, 0x0, %psr
+	be	1f
+	 nop
 
 	b	ret_trap_unaligned_pc
 	 add	%sp, REGWIN_SZ, %o0
@@ -146,6 +146,9 @@ ret_trap_userwins_ok:
 	LOAD_PT_GLOBALS(sp)
 
 	LEAVE_SYSCALL
+
+	wr	%t_psr, 0x0, %psr
+	WRITE_PAUSE
 
 	jmp	%t_pc
 	rett	%t_npc
