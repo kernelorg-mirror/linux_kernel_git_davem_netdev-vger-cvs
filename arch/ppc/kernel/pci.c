@@ -128,7 +128,8 @@ __initfunc(void pcibios_init(void))
 {
 }
 
-__initfunc(void setup_pci_ptrs(void))
+__initfunc(void
+	   setup_pci_ptrs(void))
 {
 	switch (_machine) {
 	case _MACH_prep:
