@@ -1759,8 +1759,8 @@ enter_rtas:
 	mtspr	SRR0,r8
 	mtspr	SRR1,r9
 	rfi			/* return to caller */
-
-
+	
+#ifdef CONFIG_SMP
 /*
  * Secondary processor begins executing here.
  */
@@ -1923,6 +1923,7 @@ secondary_entry:
 	rfi			/* enable MMU and jump to start_kernel */
 /* should never return */
 	.long 0
+#endif /* CONFIG_SMP */	
 	
 /*
  * We put a few things here that have to be page-aligned.
