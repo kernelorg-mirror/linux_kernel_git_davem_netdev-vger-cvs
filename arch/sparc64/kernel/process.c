@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.66 1998-07-31 10:42:35 jj Exp $
+/*  $Id: process.c,v 1.67 1998-08-01 11:11:31 jj Exp $
  *  arch/sparc64/kernel/process.c
  *
  *  Copyright (C) 1995, 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -43,6 +43,41 @@
 
 #ifndef __SMP__
 
+void ultra_check_pgt_cache(void)
+{
+	struct page *page, *page2;
+
+	if(pgtable_cache_size > pgt_cache_water[0]) {
+		do {
+			if(pte_quicklist)
+				free_pte_slow(get_pte_fast());
+		} while(pgtable_cache_size > pgt_cache_water[1]);
+	}
+	if (pgd_cache_size > pgt_cache_water[0] / 4) {
+		for (page2 = NULL, page = (struct page *)__pgd_quicklist; page;) {
+			if ((unsigned long)page->pprev_hash == 3) {
+				if (page2)
+					page2->next_hash = page->next_hash;
+				else
+					(struct page *)__pgd_quicklist = page->next_hash;
+				page->next_hash = NULL;
+				page->pprev_hash = NULL;
+				pgd_cache_size -= 2;
+				free_page(PAGE_OFFSET + (page->map_nr << PAGE_SHIFT));
+				if (page2)
+					page = page2->next_hash;
+				else
+					page = (struct page *)__pgd_quicklist;
+				if (pgd_cache_size <= pgt_cache_water[1] / 4)
+					break;
+				continue;
+			}
+			page2 = page;
+			page = page->next_hash;
+		}
+	}
+}
+
 /*
  * the idle loop on a Sparc... ;)
  */
@@ -52,10 +87,10 @@ asmlinkage int sys_idle(void)
 		return -EPERM;
 
 	/* endless idle loop with no priority at all */
-	current->priority = 0;
-	current->counter = 0;
+	current->priority = -100;
+	current->counter = -100;
 	for (;;) {
-		check_pgt_cache();
+		ultra_check_pgt_cache();
 		run_task_queue(&tq_scheduler);
 		schedule();
 	}
@@ -69,7 +104,7 @@ asmlinkage int sys_idle(void)
  */
 asmlinkage int cpu_idle(void)
 {
-	current->priority = 0;
+	current->priority = -100;
 	while(1) {
 		check_pgt_cache();
 		if(tq_scheduler) {
@@ -78,7 +113,7 @@ asmlinkage int cpu_idle(void)
 			unlock_kernel();
 		}
 		barrier();
-		current->counter = 0;
+		current->counter = -100;
 		if(current->need_resched)
 			schedule();
 		barrier();
@@ -272,7 +307,7 @@ void __show_regs(struct pt_regs * regs)
 	       smp_processor_id(), local_irq_count,
 	       atomic_read(&global_irq_count));
 #endif
-        printk("TSTATE: %016lx TPC: %016lx TNPC: %016lx Y: %08x\n", regs->tstate,
+	printk("TSTATE: %016lx TPC: %016lx TNPC: %016lx Y: %08x\n", regs->tstate,
 	       regs->tpc, regs->tnpc, regs->y);
 	printk("g0: %016lx g1: %016lx g2: %016lx g3: %016lx\n",
 	       regs->u_regs[0], regs->u_regs[1], regs->u_regs[2],
@@ -295,22 +330,22 @@ void __show_regs(struct pt_regs * regs)
 #ifdef VERBOSE_SHOWREGS
 static void idump_from_user (unsigned int *pc)
 {
-        int i;
-        int code;
-        
-        if((((unsigned long) pc) & 3))
-        	return;
-        
-        pc -= 3;
-        for(i = -3; i < 6; i++) {
-        	get_user(code, pc);
-                printk("%c%08x%c",i?' ':'<',code,i?' ':'>');
-                pc++;
-        }
-        printk("\n");
+	int i;
+	int code;
+	
+	if((((unsigned long) pc) & 3))
+		return;
+	
+	pc -= 3;
+	for(i = -3; i < 6; i++) {
+		get_user(code, pc);
+		printk("%c%08x%c",i?' ':'<',code,i?' ':'>');
+		pc++;
+	}
+	printk("\n");
 }
 #endif
-                                                                		
+
 void show_regs(struct pt_regs *regs)
 {
 #ifdef VERBOSE_SHOWREGS
@@ -339,7 +374,7 @@ void show_regs(struct pt_regs *regs)
 
 void show_regs32(struct pt_regs32 *regs)
 {
-        printk("PSR: %08x PC: %08x NPC: %08x Y: %08x\n", regs->psr,
+	printk("PSR: %08x PC: %08x NPC: %08x Y: %08x\n", regs->psr,
 	       regs->pc, regs->npc, regs->y);
 	printk("g0: %08x g1: %08x g2: %08x g3: %08x\n",
 	       regs->u_regs[0], regs->u_regs[1], regs->u_regs[2],
