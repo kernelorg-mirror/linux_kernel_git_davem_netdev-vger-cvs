@@ -15,13 +15,7 @@ MOD_SUB_DIRS := $(SUB_DIRS)
 L_TARGET := macintosh.a
 M_OBJS   :=
 
-ifdef CONFIG_PMAC
-L_OBJS   := via-cuda.o adb.o nvram.o macio-adb.o via-pmu.o mediabay.o
-endif
-ifdef CONFIG_CHRP
-L_OBJS   := via-cuda.o adb.o nvram.o macio-adb.o via-pmu.o mediabay.o
-endif
-ifdef CONFIG_ALL_PPC
+ifndef CONFIG_MBX
 L_OBJS   := via-cuda.o adb.o nvram.o macio-adb.o via-pmu.o mediabay.o
 endif
 
