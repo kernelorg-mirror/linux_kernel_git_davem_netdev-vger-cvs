@@ -1,4 +1,4 @@
-/* $Id: processor.h,v 1.45 1998-06-14 09:38:37 davem Exp $
+/* $Id: processor.h,v 1.46 1998-06-16 04:38:01 davem Exp $
  * include/asm-sparc64/processor.h
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -88,7 +88,7 @@ struct thread_struct {
 /* reg_window */						\
    { { { 0, }, { 0, } }, }, 					\
 /* rwbuf_stkptrs */						\
-   { 0, 0, 0, 0, 0, 0, 0, 0, },					\
+   { 0, 0, 0, 0, 0, 0, 0, },					\
 /* sig_address, sig_desc, sstk_info */				\
    0,           0,        { 0, 0, },				\
 /* fpdepth, fpsaved, gsr,   xfsr */				\

@@ -1,4 +1,4 @@
-/* $Id: sys_sunos.c,v 1.90 1998-05-11 08:39:18 davem Exp $
+/* $Id: sys_sunos.c,v 1.91 1998-06-16 04:37:04 davem Exp $
  * sys_sunos.c: SunOS specific syscall compatibility support.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -580,7 +580,7 @@ asmlinkage int sunos_uname(struct sunos_utsname *name)
 {
 	int ret = -EFAULT;
 
-	lock_kernel();
+	down(&uts_sem);
 	if(!name)
 		goto out;
 	if(copy_to_user(&name->sname[0], &system_utsname.sysname[0], sizeof(name->sname) - 1))
@@ -592,7 +592,7 @@ asmlinkage int sunos_uname(struct sunos_utsname *name)
 	copy_to_user(&name->mach[0], &system_utsname.machine[0], sizeof(name->mach) - 1);
 	ret = 0;
 out:
-	unlock_kernel();
+	up(&uts_sem);
 	return ret;
 }
 

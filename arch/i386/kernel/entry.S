@@ -546,9 +546,10 @@ ENTRY(sys_call_table)
 	.long SYMBOL_NAME(sys_getcwd)
 	.long SYMBOL_NAME(sys_capget)
 	.long SYMBOL_NAME(sys_capset)           /* 185 */
+	.long SYMBOL_NAME(sys_sigaltstack)
 	.long SYMBOL_NAME(sys_xstat)
 	.long SYMBOL_NAME(sys_xmknod)
 	
-	.rept NR_syscalls-187
+	.rept NR_syscalls-188
 		.long SYMBOL_NAME(sys_ni_syscall)
 	.endr

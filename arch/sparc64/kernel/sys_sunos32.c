@@ -1,4 +1,4 @@
-/* $Id: sys_sunos32.c,v 1.15 1998-05-24 02:53:50 davem Exp $
+/* $Id: sys_sunos32.c,v 1.16 1998-06-16 04:37:06 davem Exp $
  * sys_sunos32.c: SunOS binary compatability layer on sparc64.
  *
  * Copyright (C) 1995, 1996, 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -535,7 +535,7 @@ asmlinkage int sunos_uname(u32 u_name)
 	struct sunos_utsname *name = (struct sunos_utsname *)A(u_name);
 	int ret = -EFAULT;
 
-	lock_kernel();
+	down(&uts_sem);
 	if(!name)
 		goto out;
 	if(copy_to_user(&name->sname[0],
@@ -551,7 +551,7 @@ asmlinkage int sunos_uname(u32 u_name)
 	copy_to_user(&name->mach[0], &system_utsname.machine[0], sizeof(name->mach) - 1);
 	ret = 0;
 out:
-	unlock_kernel();
+	up(&uts_sem);
 	return ret;
 }
 

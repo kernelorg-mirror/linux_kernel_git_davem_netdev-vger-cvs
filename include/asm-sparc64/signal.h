@@ -1,4 +1,4 @@
-/* $Id: signal.h,v 1.4 1997-12-11 15:16:06 jj Exp $ */
+/* $Id: signal.h,v 1.5 1998-06-16 04:38:02 davem Exp $ */
 #ifndef _ASMSPARC64_SIGNAL_H
 #define _ASMSPARC64_SIGNAL_H
 
@@ -160,6 +160,15 @@ struct sigstack {
 #define SIG_BLOCK          0x01	/* for blocking signals */
 #define SIG_UNBLOCK        0x02	/* for unblocking signals */
 #define SIG_SETMASK        0x04	/* for setting the signal mask */
+
+/* 
+ * sigaltstack controls
+ */
+#define SS_ONSTACK	1
+#define SS_DISABLE	2
+
+#define MINSIGSTKSZ	4096
+#define SIGSTKSZ	16384
 
 #ifdef __KERNEL__
 /*
