@@ -1,4 +1,4 @@
-/*  $Id: irq.c,v 1.47 1996-06-26 22:23:15 ecd Exp $
+/*  $Id: irq.c,v 1.48 1996-07-27 05:00:49 zaitcev Exp $
  *  arch/sparc/kernel/irq.c:  Interrupt request handling routines. On the
  *                            Sparc the IRQ's are basically 'cast in stone'
  *                            and you are supposed to probe the prom's device
@@ -215,6 +215,9 @@ void handler_irq(int irq, struct pt_regs * regs)
 	}
 }
 
+#if 0
+/* P3: Eddie, please remove this dead code if you feel it possible. 19960727. */
+
 /*
  * do_IRQ handles IRQ's that have been installed without the
  * SA_INTERRUPT flag: it uses the full signal-handling return
@@ -251,6 +254,7 @@ asmlinkage void do_fast_IRQ(int irq)
 	printk("Got FAST_IRQ number %04lx\n", (long unsigned int) irq);
 	return;
 }
+#endif
 
 /* Fast IRQ's on the Sparc can only have one routine attached to them,
  * thus no sharing possible.
