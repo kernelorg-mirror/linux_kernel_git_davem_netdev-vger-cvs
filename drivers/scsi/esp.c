@@ -1258,7 +1258,7 @@ static inline void esp_exec_cmd(struct Sparc_ESP *esp)
 	int lun, target;
 	int i;
 
-	/* Hold off if we've been reselected or and IRQ is showing... */
+	/* Hold off if we've been reselected or an IRQ is showing... */
 	if(esp->disconnected_SC || DMA_IRQ_P(dregs))
 		return;
 
@@ -1507,8 +1507,6 @@ int esp_queue(Scsi_Cmnd *SCpnt, void (*done)(Scsi_Cmnd *))
 	struct sparc_dma_registers *dregs;
 	unsigned long flags;
 
-	save_flags(flags); cli();
-
 	/* Set up func ptr and initial driver cmd-phase. */
 	SCpnt->scsi_done = done;
 	SCpnt->SCp.phase = not_issued;
@@ -1560,6 +1558,8 @@ int esp_queue(Scsi_Cmnd *SCpnt, void (*done)(Scsi_Cmnd *))
 		ESPQUEUE(("\n"));
 		append_SC(&esp->issue_SC, SCpnt);
 	}
+
+	save_and_cli(flags);
 
 	/* Run it now if we can. */
 	if(!esp->current_SC && !esp->resetting_bus)
@@ -1665,6 +1665,7 @@ int esp_abort(Scsi_Cmnd *SCptr)
 		restore_flags(flags);
 		return SCSI_ABORT_PENDING;
 	}
+	restore_flags(flags);
 
 	/* If it is still in the issue queue then we can safely
 	 * call the completion routine and report abort success.
@@ -1687,7 +1688,6 @@ int esp_abort(Scsi_Cmnd *SCptr)
 				this->done(this);
 				if(don)
 					DMA_INTSON(dregs);
-				restore_flags(flags);
 				return SCSI_ABORT_SUCCESS;
 			}
 		}
@@ -1698,10 +1698,8 @@ int esp_abort(Scsi_Cmnd *SCptr)
 	 * on the bus at this time.  So, we let the SCSI code wait
 	 * a little bit and try again later.
 	 */
-	if(esp->current_SC) {
-		restore_flags(flags);
+	if(esp->current_SC)
 		return SCSI_ABORT_BUSY;
-	}
 
 	/* It's disconnected, we have to reconnect to re-establish
 	 * the nexus and tell the device to abort.  However, we really
@@ -1710,7 +1708,6 @@ int esp_abort(Scsi_Cmnd *SCptr)
 	 * happens, we are really hung so reset the bug.
 	 */
 
-	restore_flags(flags);
 	return SCSI_ABORT_SNOOZE;
 }
 
@@ -1733,8 +1730,8 @@ static void esp_done(struct Sparc_ESP *esp, int error)
 {
 	Scsi_Cmnd *done_SC;
 
-	synchronize_irq();
 	if(esp->current_SC) {
+		unsigned long flags;
 
 		done_SC = esp->current_SC;
 		esp->current_SC = NULL;
@@ -1761,9 +1758,13 @@ static void esp_done(struct Sparc_ESP *esp, int error)
 		done_SC->result = error;
 		done_SC->scsi_done(done_SC);
 
+		save_and_cli(flags);
+
 		/* Bus is free, issue any commands in the queue. */
 		if(esp->issue_SC && !esp->current_SC)
 			esp_exec_cmd(esp);
+
+		restore_flags(flags);
 	} else {
 		/* Panic is safe as current_SC is null so we may still
 		 * be able to accept more commands to sync disk buffers.
@@ -1975,12 +1976,10 @@ static inline void dma_invalidate(struct sparc_dma_registers *dregs, enum dvma_r
 		/* SMCC can bite me. */
 		tmp = dregs->cond_reg;
 		dregs->cond_reg = DMA_RST_SCSI;
-#if 0
-		tmp |= (DMA_PARITY_OFF|DMA_2CLKS|DMA_SCSI_DISAB|DMA_INT_ENAB);
-#else
+
 		/* This would explain a lot. */
 		tmp |= (DMA_PARITY_OFF|DMA_2CLKS|DMA_SCSI_DISAB);
-#endif
+
 		tmp &= ~(DMA_ENABLE|DMA_ST_WRITE);
 		dregs->cond_reg = 0;
 		dregs->cond_reg = tmp;
@@ -2324,6 +2323,11 @@ static inline int esp_do_data_finale(struct Sparc_ESP *esp,
 		/* Please go to msgout phase, please please please... */
 		ESPLOG(("esp%d: !BSERV after data, probably to msgout\n",
 			esp->esp_id));
+#ifdef __SMP__
+		ESPLOG(("esp%d: local_irq_count[%x:%x:%x:%x]\n", esp->esp_id,
+			local_irq_count[0], local_irq_count[1],
+			local_irq_count[2], local_irq_count[3]));
+#endif
 		return esp_do_phase_determine(esp, eregs, dregs);
 	}	
 
@@ -2406,6 +2410,11 @@ static inline int esp_do_data_finale(struct Sparc_ESP *esp,
 		ESPLOG(("esp%d: use_sg=%d ptr=%p this_residual=%d\n",
 			esp->esp_id,
 			SCptr->use_sg, SCptr->SCp.ptr, SCptr->SCp.this_residual));
+#ifdef __SMP__
+		ESPLOG(("esp%d: local_irq_count[%x:%x:%x:%x]\n", esp->esp_id,
+			local_irq_count[0], local_irq_count[1],
+			local_irq_count[2], local_irq_count[3]));
+#endif
 		bytes_sent = 0;
 	}
 
@@ -3757,8 +3766,6 @@ static inline void esp_handle(struct Sparc_ESP *esp)
 	dregs = esp->dregs;
 	SCptr = esp->current_SC;
 
-	DMA_INTSOFF(dregs);
-
 	/* Check for errors. */
 	esp->sreg = eregs->esp_status;
 	esp->sreg &= (~ESP_STAT_INTR);
@@ -3836,6 +3843,9 @@ static inline void esp_handle(struct Sparc_ESP *esp)
 	}
 
 	esp->ireg = eregs->esp_intrpt;   /* Unlatch intr and stat regs */
+
+	/* This cannot be done until this very moment. -DaveM */
+	synchronize_irq();
 
 	/* No current cmd is only valid at this point when there are
 	 * commands off the bus or we are trying a reset.
@@ -3965,7 +3975,6 @@ again:
 			SCptr->result = (DID_RESET << 16);
 
 			SCptr->scsi_done(SCptr);
-			cli();
 		}
 		esp->current_SC = NULL;
 		if(esp->disconnected_SC) {
@@ -3983,7 +3992,6 @@ again:
 				SCptr->result = (DID_RESET << 16);
 
 				SCptr->scsi_done(SCptr);
-				cli();
 			}
 		}
 		esp->resetting_bus = 0;
@@ -4010,10 +4018,10 @@ again:
 	goto again;
 
 esp_handle_done:
-	DMA_INTSON(dregs);
 	return;
 }
 
+#ifndef __SMP__
 static void esp_intr(int irq, void *dev_id, struct pt_regs *pregs)
 {
 	struct Sparc_ESP *esp;
@@ -4033,14 +4041,14 @@ repeat:
 #endif
 			if(DMA_IRQ_P(esp->dregs)) {
 				again = 1;
-#ifdef __SMP__
-				ESPIRQ(("I[%d:%d](",
-					smp_processor_id(), esp->esp_id));
-#else
+
+				DMA_INTSOFF(esp->dregs);
+
 				ESPIRQ(("I%d(", esp->esp_id));
-#endif
 				esp_handle(esp);
 				ESPIRQ((")"));
+
+				DMA_INTSON(esp->dregs);
 			}
 #ifndef __sparc_v9__
 		}
@@ -4049,3 +4057,32 @@ repeat:
 	if(again)
 		goto repeat;
 }
+#else
+
+#ifdef __sparc_v9__
+#error Dave you need to fix some things first...
+#endif
+
+/* For SMP we only service one ESP on the list list at our IRQ level! */
+static void esp_intr(int irq, void *dev_id, struct pt_regs *pregs)
+{
+	struct Sparc_ESP *esp;
+
+	/* Handle all ESP interrupts showing at this IRQ level. */
+	for_each_esp(esp) {
+		if((esp->irq & 0xf) == irq) {
+			if(DMA_IRQ_P(esp->dregs)) {
+				DMA_INTSOFF(esp->dregs);
+
+				ESPIRQ(("I[%d:%d](",
+					smp_processor_id(), esp->esp_id));
+				esp_handle(esp);
+				ESPIRQ((")"));
+
+				DMA_INTSON(esp->dregs);
+				return;
+			}
+		}
+	}
+}
+#endif

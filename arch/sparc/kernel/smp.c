@@ -5,6 +5,7 @@
 
 #include <asm/head.h>
 #include <asm/ptrace.h>
+#include <asm/atomic.h>
 
 #include <linux/kernel.h>
 #include <linux/tasks.h>
@@ -196,7 +197,7 @@ void smp_boot_cpus(void)
 	printk("Entering SMP Mode...\n");
 
 	penguin_ctable.which_io = 0;
-	penguin_ctable.phys_addr = (char *) srmmu_ctx_table_phys;
+	penguin_ctable.phys_addr = (unsigned int) srmmu_ctx_table_phys;
 	penguin_ctable.reg_size = 0;
 
 	__sti();
@@ -281,18 +282,23 @@ void smp_boot_cpus(void)
  */
 void smp_message_pass(int target, int msg, unsigned long data, int wait)
 {
+	static unsigned long smp_cpu_in_msg[NR_CPUS];
 	unsigned long mask;
 	int me = smp_processor_id();
 	int irq, i;
 
 	if(msg == MSG_RESCHEDULE) {
 		irq = IRQ_RESCHEDULE;
+
+		if(smp_cpu_in_msg[me])
+			return;
 	} else if(msg == MSG_STOP_CPU) {
 		irq = IRQ_STOP_CPU;
 	} else {
 		goto barf;
 	}
 
+	smp_cpu_in_msg[me]++;
 	if(target == MSG_ALL_BUT_SELF || target == MSG_ALL) {
 		mask = cpu_present_map;
 		if(target == MSG_ALL_BUT_SELF)
@@ -304,6 +310,7 @@ void smp_message_pass(int target, int msg, unsigned long data, int wait)
 	} else {
 		set_cpu_int(mid_xlate[target], irq);
 	}
+	smp_cpu_in_msg[me]--;
 
 	return;
 barf:

@@ -81,23 +81,15 @@ extern inline void end_bh_atomic(void)
 /* These are for irq's testing the lock */
 static inline int softirq_trylock(void)
 {
-	int ret = 0;
-
-	__cli();
-	spin_lock(&global_bh_lock);
-	if(!atomic_read(&intr_count)) {
-		atomic_set(&intr_count, 1);
-		ret = 1;
+	atomic_inc(&intr_count);
+	if(atomic_read(&intr_count) != 1) {
+		atomic_dec(&intr_count);
+		return 0;
 	}
-	spin_unlock(&global_bh_lock);
-	__sti();
-	return ret;
+	return 1;
 }
 
-static inline void softirq_endlock(void)
-{
-	atomic_dec(&intr_count);
-}
+#define softirq_endlock()	atomic_dec(&intr_count)
 
 static inline void clear_active_bhs(int x)
 {

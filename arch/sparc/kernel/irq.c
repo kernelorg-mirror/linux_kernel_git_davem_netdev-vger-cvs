@@ -1,4 +1,4 @@
-/*  $Id: irq.c,v 1.64 1997-04-12 04:28:25 davem Exp $
+/*  $Id: irq.c,v 1.65 1997-04-13 06:38:05 davem Exp $
  *  arch/sparc/kernel/irq.c:  Interrupt request handling routines. On the
  *                            Sparc the IRQ's are basically 'cast in stone'
  *                            and you are supposed to probe the prom's device
@@ -193,116 +193,102 @@ unsigned char global_irq_holder = NO_PROC_ID;
 /* This protects IRQ's. */
 spinlock_t global_irq_lock = SPIN_LOCK_UNLOCKED;
 
-/* This protects the global irq count. */
-spinlock_t global_irq_mutex = SPIN_LOCK_UNLOCKED;
-
-/* This protects BH software state (intr_count as well). */
+/* This protects BH software state (masks, things like that). */
 spinlock_t global_bh_lock = SPIN_LOCK_UNLOCKED;
 
 /* Global IRQ locking depth. */
-unsigned volatile int global_irq_count;
-
-/* debugging */
-static int stuck_times = 0;
+atomic_t global_irq_count = ATOMIC_INIT;
 
 #define irq_active(cpu) \
-	(global_irq_count != local_irq_count[cpu])
+	(atomic_read(&global_irq_count) != local_irq_count[cpu])
+
+static unsigned long previous_irqholder;
 
 #define INIT_STUCK 10000000
 
-#define STUCK(x) \
+#define STUCK \
 if (!--stuck) { \
-	printk(#x " stuck at %08lx, waiting for [%08lx:%08lx:%08lx]\n", where, previous, previous1, previous2); \
-     	stuck = INIT_STUCK; \
-	if(stuck_times++ > 3) { \
-		extern void smp_message_pass(int target, int msg, \
-			unsigned long data, int wait); \
-		__cli(); \
-		smp_message_pass(MSG_ALL_BUT_SELF, MSG_STOP_CPU, 0, 0); \
-		global_irq_lock = 0; \
-		printk("Stop me, I'm dyeing...\n"); \
-		__sti(); \
-		while(1) barrier(); \
-	} \
+	printk("wait_on_irq CPU#%d stuck at %08lx, waiting for [%08lx:%x] " \
+	       "(local=[%d(%x:%x:%x:%x)], global=[%d:%x]) ", \
+	       cpu, where, previous_irqholder, global_irq_holder, \
+	       local_count, local_irq_count[0], local_irq_count[1], \
+	       local_irq_count[2], local_irq_count[3], \
+	       atomic_read(&global_irq_count), global_irq_lock); \
+	printk("g[%d:%x]\n", atomic_read(&global_irq_count), global_irq_lock); \
+	stuck = INIT_STUCK; \
 }
 
-/* "global_cli()" is a special case, in that it can hold the
- * interrupts disabled for a longish time.
- *
- * However this is no matter for checking purposes on Sparc
- * since we receive TLB invalidations using non maskable
- * interrupts which is the right way to do it.  In Sparc-land
- * we don't have broken IDE controllers to worry about. ;-)
- */
-static inline unsigned long irq_lock_try(spinlock_t *lock)
+static inline void wait_on_irq(int cpu, unsigned long where)
 {
-	unsigned long retval;
-	__asm__ __volatile__("ldstub [%1], %0"
-			     : "=r" (retval)
-			     : "r" (lock));
-	return retval;
+	int stuck = INIT_STUCK;
+	int local_count = local_irq_count[cpu];
+
+	while(local_count != atomic_read(&global_irq_count)) {
+		atomic_sub(local_count, &global_irq_count);
+		spin_unlock(&global_irq_lock);
+		while(1) {
+			STUCK;
+			if(atomic_read(&global_irq_count))
+				continue;
+			if(global_irq_lock)
+				continue;
+			if(spin_trylock(&global_irq_lock))
+				break;
+		}
+		atomic_add(local_count, &global_irq_count);
+	}
 }
+
+/* There has to be a better way. */
+void synchronize_irq(void)
+{
+	int cpu = smp_processor_id();
+	int local_count = local_irq_count[cpu];
+
+	if(local_count != atomic_read(&global_irq_count)) {
+		unsigned long flags;
+
+		/* See comment below at __global_save_flags to understand
+		 * why we must do it this way on Sparc.
+		 */
+		save_and_cli(flags);
+		restore_flags(flags);
+	}
+}
+
+#undef INIT_STUCK
+#define INIT_STUCK 10000000
+
+#undef STUCK
+#define STUCK \
+if (!--stuck) {printk("get_irqlock stuck at %08lx, waiting for %08lx\n", where, previous_irqholder); stuck = INIT_STUCK;}
 
 static inline void get_irqlock(int cpu, unsigned long where)
 {
-	static unsigned long previous;  /* debugging */
-	static unsigned long previous1; /* debugging */
-	static unsigned long previous2; /* debugging */
-	int stuck = INIT_STUCK;         /* debugging */
-	int local_count;
+	int stuck = INIT_STUCK;
 
-	if(irq_lock_try(&global_irq_lock)) {
-		/* Somebody has it already, maybe it's us. */
+	if(!spin_trylock(&global_irq_lock)) {
 		if((unsigned char) cpu == global_irq_holder)
 			return;
-
-		/* Sit and spin on this... */
 		do {
 			do {
-				STUCK(irqlock1);
+				STUCK;
+				barrier();
 			} while(global_irq_lock);
-		} while(irq_lock_try(&global_irq_lock));
+		} while(!spin_trylock(&global_irq_lock));
 	}
-
-	/* Lock is ours, now see if others are servicing an IRQ. */
-	local_count = local_irq_count[cpu];
-	while(local_count != global_irq_count) {
-		/* Somebody else active, release lock and our count. */
-
-		spin_lock(&global_irq_mutex);
-		global_irq_count -= local_count;
-		spin_unlock(&global_irq_mutex);
-
-		/* Drop the lock. */
-		global_irq_lock = 0;
-
-		/* Wait until we can get in. */
-		while(1) {
-			STUCK(irqlock2);
-			if(global_irq_count || global_irq_lock)
-				continue;
-			if(!irq_lock_try(&global_irq_lock))
-				break;
-		}
-
-		spin_lock(&global_irq_mutex);
-		global_irq_count += local_count;
-		spin_unlock(&global_irq_mutex);
-	}
-
-	/* We're in. */
+	wait_on_irq(cpu, where);
 	global_irq_holder = cpu;
-	previous2 = previous1;
-	previous1 = previous;
-	previous = where;
+	previous_irqholder = where;
 }
 
 void __global_cli(void)
 {
 	int cpu = smp_processor_id();
 	unsigned long where;
-	__cli();
+
 	__asm__ __volatile__("mov %%i7, %0\n\t" : "=r" (where));
+	__cli();
 	get_irqlock(cpu, where);
 }
 
@@ -312,27 +298,38 @@ void __global_sti(void)
 	__sti();
 }
 
+/* Yes, I know this is broken, but for the time being...
+ *
+ * On Sparc we must differentiate between real local processor
+ * interrupts being disabled and global interrupt locking, this
+ * is so that interrupt handlers which call this stuff don't get
+ * interrupts turned back on when restore_flags() runs because
+ * our current drivers will be very surprised about this, yes I
+ * know they need to be fixed... -DaveM
+ */
 unsigned long __global_save_flags(void)
 {
-	return global_irq_holder == (unsigned char) smp_processor_id();
+	unsigned long flags, retval = 0;
+
+	__save_flags(flags);
+	if(global_irq_holder == (unsigned char) smp_processor_id())
+		retval |= 1;
+	if(flags & PSR_PIL)
+		retval |= 2;
+	return retval;
 }
 
 void __global_restore_flags(unsigned long flags)
 {
-	if(flags == 0)
-		__global_sti();
-	else if(flags == 1)
+	if(flags & 1) {
 		__global_cli();
-	else
-		printk("global_restore_flags: %08lx (%p)\n",
-		       flags, __builtin_return_address(0));
-}
+	} else {
+		release_irqlock(smp_processor_id());
 
-void synchronize_irq(void)
-{
-	if(local_irq_count[smp_processor_id()] != global_irq_count) {
-		__global_cli();
-		__global_sti();
+		if(flags & 2)
+			__cli();
+		else
+			__sti();
 	}
 }
 
@@ -358,6 +355,7 @@ static void irq_enter(int cpu, int irq)
 			break;
 		}
 		STUCK;
+		barrier();
 	}
 	atomic_inc(&intr_count);
 }

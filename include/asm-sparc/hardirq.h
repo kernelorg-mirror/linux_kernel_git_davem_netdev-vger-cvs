@@ -30,54 +30,43 @@ extern unsigned int local_irq_count[NR_CPUS];
 
 extern unsigned char global_irq_holder;
 extern spinlock_t global_irq_lock;
-extern spinlock_t global_irq_mutex;
-extern unsigned volatile int global_irq_count;
+extern atomic_t global_irq_count;
 
 static inline void release_irqlock(int cpu)
 {
 	if(global_irq_holder == (unsigned char) cpu) {
 		global_irq_holder = NO_PROC_ID;
-		global_irq_lock = 0;
+		spin_unlock(&global_irq_lock);
 	}
 }
 
 static inline void hardirq_enter(int cpu)
 {
 	++local_irq_count[cpu];
-	spin_lock(&global_irq_mutex);
-	++global_irq_count;
-	spin_unlock(&global_irq_mutex);
+	atomic_inc(&global_irq_count);
 }
 
 static inline void hardirq_exit(int cpu)
 {
-	spin_lock(&global_irq_mutex);
-	--global_irq_count;
-	spin_unlock(&global_irq_mutex);
+	atomic_dec(&global_irq_count);
 	--local_irq_count[cpu];
 }
 
 static inline int hardirq_trylock(int cpu)
 {
 	unsigned long flags;
-	int ret = 0;
 
 	__save_flags(flags);
 	__cli();
-	if(spin_trylock(&global_irq_lock)) {
-		spin_lock(&global_irq_mutex);
-		if(!global_irq_count) {
-			ret = global_irq_count = 1;
-			++local_irq_count[cpu];
-		}
-		spin_unlock(&global_irq_mutex);
-		spin_unlock(&global_irq_lock);
-	}
-	if(ret)
-		__sti();
-	else
+	atomic_inc(&global_irq_count);
+	if(atomic_read(&global_irq_count) != 1 || global_irq_lock) {
+		atomic_dec(&global_irq_count);
 		__restore_flags(flags);
-	return ret;
+		return 0;
+	}
+	++local_irq_count[cpu];
+	__sti();
+	return 1;
 }
 
 static inline void hardirq_endlock(int cpu)
