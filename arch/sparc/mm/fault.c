@@ -1,4 +1,4 @@
-/* $Id: fault.c,v 1.64 1996-04-30 00:40:11 davem Exp $
+/* $Id: fault.c,v 1.65 1996-04-30 08:00:34 davem Exp $
  * fault.c:  Page fault handlers for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -187,10 +187,9 @@ good_area:
 	 */
 bad_area:
 	if(from_user) {
-#if 1
+#if 0
 		printk(KERN_DEBUG "Fault whee %s [%d]: segfaults at %08lx pc=%08lx\n",
 		       current->comm, current->pid, address, regs->pc);
-		show_regs(regs);
 #endif
 		current->tss.sig_address = address;
 		current->tss.sig_desc = SUBSIG_NOMAPPING;
@@ -237,7 +236,7 @@ good_area:
 	handle_mm_fault(vma, address, write);
 	return;
 bad_area:
-#if 1
+#if 0
 	printk(KERN_DEBUG "Window whee %s [%d]: segfaults at %08lx\n",
 	       current->comm, current->pid, address);
 #endif
@@ -249,25 +248,41 @@ bad_area:
 
 void window_overflow_fault(void)
 {
-	unsigned long sp = current->tss.rwbuf_stkptrs[0];
+	unsigned long sp, flags;
 
-	if(((sp + 0x38) & PAGE_MASK) != (sp & PAGE_MASK))
+	save_flags(flags); cli();
+	sp = current->tss.rwbuf_stkptrs[0];
+	if(((sp + 0x38) & PAGE_MASK) != (sp & PAGE_MASK)) {
 		force_user_fault(sp + 0x38, 1);
+		cli(); /* we might have slept. */
+	}
 	force_user_fault(sp, 1);
+	restore_flags(flags);
 }
 
 void window_underflow_fault(unsigned long sp)
 {
-	if(((sp + 0x38) & PAGE_MASK) != (sp & PAGE_MASK))
+	unsigned long flags;
+
+	save_flags(flags); cli();
+	if(((sp + 0x38) & PAGE_MASK) != (sp & PAGE_MASK)) {
 		force_user_fault(sp + 0x38, 0);
+		cli(); /* we might have slept. */
+	}
 	force_user_fault(sp, 0);
+	restore_flags(flags);
 }
 
 void window_ret_fault(struct pt_regs *regs)
 {
-	unsigned long sp = regs->u_regs[UREG_FP];
+	unsigned long sp, flags;
 
-	if(((sp + 0x38) & PAGE_MASK) != (sp & PAGE_MASK))
+	save_flags(flags); cli();
+	sp = regs->u_regs[UREG_FP];
+	if(((sp + 0x38) & PAGE_MASK) != (sp & PAGE_MASK)) {
 		force_user_fault(sp + 0x38, 0);
+		cli(); /* we might have slept. */
+	}
 	force_user_fault(sp, 0);
+	restore_flags(flags);
 }

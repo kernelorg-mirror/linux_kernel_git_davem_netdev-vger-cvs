@@ -1,4 +1,4 @@
-/* $Id: wof.S,v 1.22 1996-04-03 02:15:10 davem Exp $
+/* $Id: wof.S,v 1.23 1996-04-30 08:00:30 davem Exp $
  * wof.S: Sparc window overflow handler.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -192,6 +192,7 @@ spwin_finish_up:
 	/* Restore saved globals */
 	mov	%saved_g5, %g5
 	mov	%saved_g6, %g6
+
 	wr	%t_psr, 0x0, %psr
 	WRITE_PAUSE
 	jmp	%t_pc

@@ -37,13 +37,17 @@ static inline void shift_window_buffer(int first_win, int last_win, struct threa
  */
 void synchronize_user_stack(void)
 {
-	struct thread_struct *tp = &current->tss;
+	struct thread_struct *tp;
+	unsigned long flags;
 	int window;
 
+	save_flags(flags); cli();
 	flush_user_windows();
-
-	if(!tp->w_saved)
+	tp = &current->tss;
+	if(!tp->w_saved) {
+		restore_flags(flags);
 		return;
+	}
 
 	/* Ok, there is some dirty work to do. */
 	for(window = tp->w_saved - 1; window >= 0; window--) {
@@ -55,9 +59,13 @@ void synchronize_user_stack(void)
 
 		/* Ok, let it rip. */
 		memcpy((char *) sp, &tp->reg_window[window], sizeof(struct reg_window));
+
+		cli(); /* we could have slept. */
+
 		shift_window_buffer(window, tp->w_saved - 1, tp);
 		tp->w_saved--;
 	}
+	restore_flags(flags);
 }
 
 /* An optimization. */
@@ -92,10 +100,13 @@ static inline void copy_aligned_window(void *dest, const void *src)
 
 void try_to_clear_window_buffer(struct pt_regs *regs, int who)
 {
-	struct thread_struct *tp = &current->tss;
+	struct thread_struct *tp;
+	unsigned long flags;
 	int window;
 
+	save_flags(flags); cli();
 	flush_user_windows();
+	tp = &current->tss;
 	for(window = 0; window < tp->w_saved; window++) {
 		unsigned long sp = tp->rwbuf_stkptrs[window];
 
@@ -103,6 +114,9 @@ void try_to_clear_window_buffer(struct pt_regs *regs, int who)
 			do_exit(SIGILL);
 		else
 			copy_aligned_window((char *) sp, &tp->reg_window[window]);
+
+		cli(); /* we could have slept. */
 	}
 	tp->w_saved = 0;
+	restore_flags(flags);
 }

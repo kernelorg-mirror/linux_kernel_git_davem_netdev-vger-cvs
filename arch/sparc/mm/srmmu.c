@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.66 1996-04-30 00:40:14 davem Exp $
+/* $Id: srmmu.c,v 1.67 1996-04-30 08:00:37 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -216,7 +216,10 @@ static void srmmu_pmd_set(pmd_t * pmdp, pte_t * ptep)
 }
 
 static pte_t srmmu_pte_modify(pte_t pte, pgprot_t newprot)
-{ pte_val(pte) = (pte_val(pte) & ~0xff) | pgprot_val(newprot); return pte; }
+{
+	pte_val(pte) = (pte_val(pte) & SRMMU_CHG_MASK) | pgprot_val(newprot);
+	return pte;
+}
 
 /* to find an entry in a top-level page table... */
 static pgd_t *srmmu_pgd_offset(struct mm_struct * mm, unsigned long address)
