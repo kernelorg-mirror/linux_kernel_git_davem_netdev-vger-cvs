@@ -76,6 +76,11 @@
 #define EXT2_LINK_MAX		32000
 
 /*
+ * Magic for large dev_t in chr or blk device inode
+ */
+#define EXT2_LARGE_RDEV		0xDEF0FFFF
+
+/*
  * Macro-instructions used to manage several block sizes
  */
 #define EXT2_MIN_BLOCK_SIZE		1024
