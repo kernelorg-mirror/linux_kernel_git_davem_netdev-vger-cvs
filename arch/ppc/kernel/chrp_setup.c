@@ -189,7 +189,7 @@ chrp_setup_arch(unsigned long * memory_start_p, unsigned long * memory_end_p))
 	
 	aux_device_present = 0xaa;
 
-	ROOT_DEV = to_kdev_t(0x0806); /* sda2 (sda1 is for the kernel) */
+	ROOT_DEV = to_kdev_t(0x0802); /* sda2 (sda1 is for the kernel) */
 	
 	printk("Boot arguments: %s\n", cmd_line);
 	
