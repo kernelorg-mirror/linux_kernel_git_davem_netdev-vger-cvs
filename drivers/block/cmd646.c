@@ -1,7 +1,9 @@
-/* $Id: cmd646.c,v 1.4 1998-04-23 09:54:50 davem Exp $
+/* $Id: cmd646.c,v 1.5 1998-04-27 00:48:44 davem Exp $
  * cmd646.c: Enable interrupts at initialization time on Ultra/PCI machines.
  *           Note, this driver is not used at all on other systems because
  *           there the "BIOS" has done all of the following already.
+ *           Due to massive hardware bugs, UltraDMA is only supported
+ *           on the 646U2 and not on the 646U.
  *
  * Copyright (C) 1998       Eddie C. Dost  (ecd@skynet.be)
  * Copyright (C) 1998       David S. Miller (davem@dm.cobaltmicro.com)
@@ -11,9 +13,6 @@
 #include <linux/delay.h>
 #include <asm/io.h>
 #include "ide.h"
-
-/* Not working just yet... */
-#undef UDMA_ENABLE
 
 static int cmd646_config_drive_for_dma(ide_drive_t *drive)
 {
@@ -66,105 +65,98 @@ static __inline__ unsigned char udma2_bits_to_command(unsigned char bits)
 
 static __inline__ int wait_for_ready(ide_drive_t *drive)
 {
-	int timeout = 100000;
+	int timeout = 10;
+	byte stat;
 
 	while(--timeout) {
-		byte stat = GET_STAT();
+		stat = GET_STAT();
 
-		if(!(stat & BUSY_STAT) && !(stat & ERR_STAT)) {
-			if(stat & READY_STAT)
+		printk("STAT(%2x) ", stat);
+		if(!(stat & BUSY_STAT)) {
+			if((stat & READY_STAT) || (stat & ERR_STAT))
 				break;
 		}
-		if(stat & ERR_STAT)
-			return 1;
+		udelay(100);
 	}
-	if(timeout == 0)
+	if((stat & ERR_STAT) || timeout <= 0)
 		return 1;
-
-	/* Success. */
 	return 0;
 }
 
-/* Caller my __cli() so this runs with ints off. */
-static int cmd646_do_setfeature(ide_drive_t *drive, byte command)
+static void cmd646_do_setfeature(ide_drive_t *drive, byte command)
 {
+	unsigned long flags;
 	byte old_select;
 
+	save_flags(flags);
+	cli();
+	printk("SELECT ");
 	old_select = IN_BYTE(IDE_SELECT_REG);
 	OUT_BYTE(drive->select.all, IDE_SELECT_REG);
+	printk("SETXFER ");
 	OUT_BYTE(IDE_SETXFER, IDE_FEATURE_REG);
+	printk("CMND ");
 	OUT_BYTE(command, IDE_NSECTOR_REG);
+	printk("wait ");
 	if(wait_for_ready(drive))
-		goto fail;
+		goto out;
+	printk("SETFEATURE ");
 	OUT_BYTE(IDE_SETFEATURE, IDE_COMMAND_REG);
-	if(wait_for_ready(drive))
-		goto fail;
-
-	/* Success. */
+	printk("wait ");
+	(void) wait_for_ready(drive);
+out:
 	OUT_BYTE(old_select, IDE_SELECT_REG);
-	return 0;
-
-	/* Failure. */
-fail:
-	OUT_BYTE(old_select, IDE_SELECT_REG);
-	return 1;
+	restore_flags(flags);
 }
 
-static int cmd646_dma2_enable(ide_drive_t *drive, unsigned long dma_base)
+static void cmd646_dma2_enable(ide_drive_t *drive, unsigned long dma_base)
 {
-	unsigned long flags;
 	byte unit = (drive->select.b.unit & 0x01);
 	byte bits = (drive->id->dma_mword | drive->id->dma_1word) & 0x07;
-	int ret = 0;
 
-	__save_and_cli(flags);
-	if(cmd646_do_setfeature(drive, dma2_bits_to_command(bits)) == 0) {
-		/* Enable DMA */
-		outb(inb(dma_base+2)|(1<<(5+unit)), dma_base+2);
-	} else {
-		ret = 1;
-	}
-	__restore_flags(flags);
-	return ret;
+	printk("CMD646: MDMA enable [");
+	if((drive->id->dma_mword & 0x0007) << 8 !=
+	   (drive->id->dma_mword & 0x0700))
+		cmd646_do_setfeature(drive, dma2_bits_to_command(bits));
+	printk("DMA_CAP ");
+	outb(inb(dma_base+2)|(1<<(5+unit)), dma_base+2);
+	printk("DONE]\n");
 }
 
-#ifdef UDMA_ENABLE
-static int cmd646_udma_enable(ide_drive_t *drive, unsigned long dma_base)
+static void cmd646_udma_enable(ide_drive_t *drive, unsigned long dma_base)
 {
-	unsigned long flags;
 	byte unit = (drive->select.b.unit & 0x01);
 	byte udma_ctrl, bits = drive->id->dma_ultra & 0x07;
 	byte udma_timing_bits;
-	int ret = 0;
 
-	__save_and_cli(flags);
-	if(cmd646_do_setfeature(drive, udma2_bits_to_command(bits)) == 0) {
-		/* Enable DMA and UltraDMA */
-		outb(inb(dma_base+2)|(1<<(5+unit)), dma_base+2);
+	printk("CMD646: UDMA enable [");
+	if((drive->id->dma_ultra & 0x0007) << 8 !=
+	   (drive->id->dma_ultra & 0x0700))
+		cmd646_do_setfeature(drive, udma2_bits_to_command(bits));
 
-		udma_ctrl = inb(dma_base + 3);
+	/* Enable DMA and UltraDMA */
+	printk("DMA_CAP ");
+	outb(inb(dma_base+2)|(1<<(5+unit)), dma_base+2);
 
-		/* Put this channel into UDMA mode. */
-		udma_ctrl |= (1 << unit);
+	udma_ctrl = inb(dma_base + 3);
 
-		/* Set UDMA2 usable timings. */
-		if(bits & 0x04)
-			udma_timing_bits = 0x10;
-		else if(bits & 0x02)
-			udma_timing_bits = 0x20;
-		else
-			udma_timing_bits = 0x30;
-		udma_ctrl &= ~(0x30 << (unit * 2));
-		udma_ctrl |=  (udma_timing_bits << (unit * 2));
+	/* Put this channel into UDMA mode. */
+	printk("UDMA_CTRL ");
+	udma_ctrl |= (1 << unit);
 
-		outb(udma_ctrl, dma_base+3);
-	} else {
-		ret = 1;
-	}
-	__restore_flags(flags);
-	return ret;
+	/* Set UDMA2 usable timings. */
+	if(bits & 0x04)
+		udma_timing_bits = 0x10;
+	else if(bits & 0x02)
+		udma_timing_bits = 0x20;
+	else
+		udma_timing_bits = 0x30;
+	udma_ctrl &= ~(0x30 << (unit * 2));
+	udma_ctrl |=  (udma_timing_bits << (unit * 2));
+
+	outb(udma_ctrl, dma_base+3);
+	printk("DONE]\n");
 }
-#endif /* UDMA_ENABLE */
 
 static int cmd646_dma_onoff(ide_drive_t *drive, int enable)
 {
@@ -172,29 +164,31 @@ static int cmd646_dma_onoff(ide_drive_t *drive, int enable)
 		ide_hwif_t *hwif = HWIF(drive);
 		unsigned long dma_base = hwif->dma_base;
 		struct hd_driveid *id = drive->id;
-#ifdef UDMA_ENABLE
 		unsigned int class_rev;
 
-		pci_read_config_dword(hwif->pci_dev, PCI_CLASS_REVISION, &class_rev);
-		class_rev &= 0xff;
 		/* UltraDMA only supported on PCI646U and PCI646U2,
 		 * which correspond to revisions 0x03 and 0x05 respectively.
 		 * Actually, although the CMD tech support people won't
-		 * tell me the details, the 0x03 revision is so full
-		 * of hardware bugs wrt. UDMA that it cannot be used.
-		 * So we only do this on revision 0x05.
+		 * tell me the details, the 0x03 revision cannot support
+		 * UDMA correctly without hardware modifications, and even
+		 * then it only works with Quantum disks due to some
+		 * hold time assumptions in the 646U part which are fixed
+		 * in the 646U2.
+		 * So we only do UltraDMA on revision 0x05 chipsets.
 		 */
+		pci_read_config_dword(hwif->pci_dev,
+				      PCI_CLASS_REVISION,
+				      &class_rev);
+		class_rev &= 0xff;
 		if((class_rev == 0x05) &&
 		   (id->field_valid & 0x0004) &&
-		   (id->dma_ultra & 0x0007))
+		   (id->dma_ultra & 0x07)) {
+			/* UltraDMA modes. */
 			cmd646_udma_enable(drive, dma_base);
-		else
-#endif
-			/* Many drives do not like to be put into
-			 * MDMA2 mode when they are already in it.
-			 */
-			if((id->dma_mword & 0x0404) == 0x0004)
-				cmd646_dma2_enable(drive, dma_base);
+		} else {
+			/* Normal MultiWord DMA modes. */
+			cmd646_dma2_enable(drive, dma_base);
+		}
 	}
 	drive->using_dma = enable;
 	return 0;
@@ -206,28 +200,6 @@ static int cmd646_dmaproc(ide_dma_action_t func, ide_drive_t *drive)
 		return cmd646_config_drive_for_dma(drive);
 	else if(func == ide_dma_on || func == ide_dma_off || func == ide_dma_off_quietly)
 		return cmd646_dma_onoff(drive, (func == ide_dma_on));
-	else if(func == ide_dma_end) {
-		unsigned long dma_base = HWIF(drive)->dma_base;
-		byte dma_stat = inb(dma_base+2);
-		int rc = (dma_stat & 6) != 4;
-#if 0		/* XXX UDMA debugging -DaveM */
-		printk("D<%d:%x:%x", drive->select.b.unit, dma_stat,
-		       inb(dma_base + 3));
-		/* In UDMA mode, I get early interrupts,
-		 * no DMA error conditions, but the DMA
-		 * transfer is not complete, aparently we
-		 * need to sit for a bit. -DaveM
-		 */
-		if((dma_stat & 7) == 1) {
-			do {	dma_stat = inb(dma_base+2);
-			} while((dma_stat & 7)==1);
-		}
-		printk(">");
-#endif
-		outb(inb(dma_base)&~1, dma_base);
-		outb(dma_stat|7, dma_base+2);
-		return rc;	/* verify good DMA status */
-	}
 
 	/* Other cases are done by generic IDE-DMA code. */
 	return ide_dmaproc(func, drive);
@@ -236,8 +208,7 @@ static int cmd646_dmaproc(ide_dma_action_t func, ide_drive_t *drive)
 __initfunc(void ide_init_cmd646 (ide_hwif_t *hwif))
 {
 	struct pci_dev *dev = hwif->pci_dev;
-	unsigned char mrdmode, stat;
-	int timeout;
+	unsigned char mrdmode;
 
 	hwif->chipset = ide_cmd646;
 
@@ -267,16 +238,4 @@ __initfunc(void ide_init_cmd646 (ide_hwif_t *hwif))
 	(void) pci_write_config_byte(dev, 0x5b, 0x3f);
 
 	hwif->dmaproc = &cmd646_dmaproc;
-
-	/* Reset the IDE interface. */
-	timeout = 10000;
-	outb(12, hwif->io_ports[IDE_CONTROL_OFFSET]);
-	udelay(10);
-	outb(8, hwif->io_ports[IDE_CONTROL_OFFSET]);
-	do {
-		udelay(50);
-		stat = inb(hwif->io_ports[IDE_STATUS_OFFSET]);
-		if (stat == 0xff)
-			break;
-	} while ((stat & BUSY_STAT) && --timeout);
 }
