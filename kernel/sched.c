@@ -1168,13 +1168,10 @@ static void update_process_times(unsigned long ticks, unsigned long system)
 			if (cpu == i) {
 				utime = ticks-system;
 				stime = system;
-			}
-#if 0 /* -DaveM */
-			else if (smp_proc_in_lock[j]) {
+			} else if (smp_proc_in_lock[j]) {
 				utime = 0;
 				stime = ticks;
 			}
-#endif
 
 			update_one_process(p, ticks, utime, stime);
 

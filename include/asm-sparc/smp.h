@@ -82,6 +82,7 @@ extern __inline__ void xc5(smpfunc_t func, unsigned long arg1, unsigned long arg
 
 extern __volatile__ int cpu_number_map[NR_CPUS];
 extern __volatile__ int cpu_logical_map[NR_CPUS];
+extern unsigned long smp_proc_in_lock[NR_CPUS];
 
 extern __inline__ int smp_processor_id(void)
 {
