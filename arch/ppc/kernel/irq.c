@@ -1,5 +1,5 @@
 /*
- * $Id: irq.c,v 1.112 1999/09/14 19:07:38 cort Exp $
+ * $Id: irq.c,v 1.113 1999/09/17 17:22:56 cort Exp $
  *
  *  arch/ppc/kernel/irq.c
  *
@@ -241,6 +241,8 @@ int get_irq_list(char *buf)
 #endif /* __SMP__ */
 		if ( irq_desc[i].ctl )		
 			len += sprintf(buf+len, " %s ", irq_desc[i].ctl->typename );
+		else
+			len += sprintf(buf+len, "  None      ");
 		len += sprintf(buf+len, "    %s",action->name);
 		for (action=action->next; action; action = action->next) {
 			len += sprintf(buf+len, ", %s", action->name);
