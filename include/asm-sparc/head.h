@@ -40,13 +40,6 @@
 #define TRAP_ENTRY_INTERRUPT(int_level) \
         mov int_level, %l3; b real_irq_entry; rd %psr, %l0; nop;
 
-/* Here is the macro for soft interrupts (ie. not as urgent as hard ones)
- * which need to jump to a different handler.
- */
-
-#define TRAP_ENTRY_INTERRUPT_SOFT(int_level, ident) \
-        mov int_level, %l3; rd %psr, %l0; b stray_irq_entry; mov ident, %l4;
-
 /* The above two macros are for generic traps. The following is made
  * especially for timer interrupts at IRQ level 14.
  */
