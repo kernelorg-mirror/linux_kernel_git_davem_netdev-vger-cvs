@@ -1,5 +1,5 @@
 /*
- * $Id: pci.c,v 1.50 1999/03/01 16:54:11 cort Exp $
+ * $Id: pci.c,v 1.51 1999/03/03 15:09:43 cort Exp $
  * Common pmac/prep/chrp pci routines. -- Cort
  */
 
@@ -126,7 +126,6 @@ void __init pcibios_init(void)
 void __init setup_pci_ptrs(void)
 {
 #ifndef CONFIG_MBX
-	extern void python_init(void);
 	PPC_DEVICE *hostbridge;
 	switch (_machine) {
 	case _MACH_prep:
@@ -186,6 +185,7 @@ void __init setup_pci_ptrs(void)
 					   "ibm,model-class", NULL),2) )
 		
 			{
+				/* these are changed later in chrp_setup_arch() -- Cort */
 				pci_dram_offset = 0x80000000;
 				isa_mem_base = 0xa0000000;
 				isa_io_base = 0x88000000;
