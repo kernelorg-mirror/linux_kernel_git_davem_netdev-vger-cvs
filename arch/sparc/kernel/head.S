@@ -198,12 +198,12 @@ C_LABEL(trapbase):
 	b gokernel; nop; nop; nop;	! we never get trap #0 it is special 
 
 	TRAP_ENTRY(0x1, sparc_text_fault) /* Instruction Access Exception */
-	TRAP_ENTRY(0x2, my_trap_handler) /* Illegal Instruction */
-	TRAP_ENTRY(0x3, my_trap_handler) /* Privileged Instruction */
+	TRAP_ENTRY(0x2, bad_instruction) /* Illegal Instruction */
+	TRAP_ENTRY(0x3, bad_instruction) /* Privileged Instruction */
 	TRAP_ENTRY(0x4, my_trap_handler) /* Floating Point Disabled */
 	TRAP_ENTRY(0x5, spill_window_entry)   /* Window Overflow */
 	TRAP_ENTRY(0x6, fill_window_entry)  /* Window Underflow */
-	TRAP_ENTRY(0x7, my_trap_handler) /* Memory Address Not Aligned */
+	TRAP_ENTRY(0x7, mna_handler) /* Memory Address Not Aligned */
 	TRAP_ENTRY(0x8, my_trap_handler) /* Floating Point Exception */
 	TRAP_ENTRY(0x9, sparc_data_fault) /* Data Miss Exception */
 	TRAP_ENTRY(0xa, my_trap_handler) /* Tagged Instruction Overflow */
