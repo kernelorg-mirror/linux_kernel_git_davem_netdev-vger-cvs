@@ -73,8 +73,8 @@ struct thread_struct {
 		    __pgprot(0x0) , VM_READ | VM_WRITE | VM_EXEC }
 
 #define INIT_TSS  { \
-/* uwinmask, w_saved, ksp, sig_address, sig_desc, tss_flags, */  \
-   0,        0,       0,   0,           0,        0, \
+/* uwinmask, w_saved, ksp, sig_address, sig_desc, tss_flags, pad, */  \
+   0,        0,       0,   0,           0,        0,         0, \
 /* reg_window */  \
 { { { 0, }, { 0, } }, }, \
 /* rwbuf_stkptrs */  \
