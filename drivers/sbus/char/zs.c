@@ -1,4 +1,4 @@
-/* $Id: zs.c,v 1.18 1998-02-17 12:24:08 jj Exp $
+/* $Id: zs.c,v 1.19 1998-02-22 11:47:05 ecd Exp $
  * zs.c: Zilog serial port driver for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -261,7 +261,7 @@ static inline void load_zsregs(struct sun_serial *info, unsigned char *regs)
 	restore_flags(flags);
 }
 
-#define ZS_PUT_CHAR_MAX_DELAY	400	/* 2 ms */
+#define ZS_PUT_CHAR_MAX_DELAY	2000	/* 10 ms */
 
 static inline void zs_put_char(struct sun_zschannel *channel, char ch)
 {
@@ -1049,12 +1049,12 @@ static void zs_flush_chars(struct tty_struct *tty)
 	if (serial_paranoia_check(info, tty->device, "zs_flush_chars"))
 		return;
 
+	save_flags(flags); cli();
 	if (info->xmit_cnt <= 0 || tty->stopped || tty->hw_stopped ||
 	    !info->xmit_buf)
-		return;
+		goto out;
 
 	/* Enable transmitter */
-	save_flags(flags); cli();
 	info->curregs[1] |= TxINT_ENAB|EXT_INT_ENAB;
 	write_zsreg(info->zs_channel, 1, info->curregs[1]);
 	info->curregs[5] |= TxENAB;
@@ -1071,6 +1071,7 @@ static void zs_flush_chars(struct tty_struct *tty)
 	info->xmit_tail = info->xmit_tail & (SERIAL_XMIT_SIZE-1);
 	info->xmit_cnt--;
 
+out:
 	restore_flags(flags);
 }
 
@@ -1112,21 +1113,21 @@ static int zs_write(struct tty_struct * tty, int from_user,
 		total += c;
 	}
 
+	cli();		
 	if (info->xmit_cnt && !tty->stopped && !tty->hw_stopped) {
 		/* Enable transmitter */
 		info->curregs[1] |= TxINT_ENAB|EXT_INT_ENAB;
 		write_zsreg(info->zs_channel, 1, info->curregs[1]);
 		info->curregs[5] |= TxENAB;
 		write_zsreg(info->zs_channel, 5, info->curregs[5]);
-	}
 #if 1
-	if (info->xmit_cnt && !tty->stopped && !tty->hw_stopped) {
 		zs_put_char(info->zs_channel,
 			    info->xmit_buf[info->xmit_tail++]);
 		info->xmit_tail = info->xmit_tail & (SERIAL_XMIT_SIZE-1);
 		info->xmit_cnt--;
-	}
 #endif
+	}
+
 	restore_flags(flags);
 	return total;
 }
@@ -1831,7 +1832,7 @@ int zs_open(struct tty_struct *tty, struct file * filp)
 
 static void show_serial_version(void)
 {
-	char *revision = "$Revision: 1.18 $";
+	char *revision = "$Revision: 1.19 $";
 	char *version, *p;
 
 	version = strchr(revision, ' ');
@@ -2526,6 +2527,7 @@ zs_kgdb_hook(int tty_num))
 static void
 zs_console_putchar(struct sun_serial *info, char ch)
 {
+	int loops = ZS_PUT_CHAR_MAX_DELAY;
 	unsigned long flags;
 
 	if(!info->zs_channel)
@@ -2533,6 +2535,8 @@ zs_console_putchar(struct sun_serial *info, char ch)
 
 	save_flags(flags); cli();
 	zs_put_char(info->zs_channel, ch);
+	while (!(read_zsreg(info->zs_channel, R1) & ALL_SNT) && --loops)
+		udelay(5);
 	restore_flags(flags);
 }
 
