@@ -110,8 +110,7 @@ asmlinkage int sys_idle(void)
 	/* endless idle loop with no priority at all */
 	current->priority = -100;
 	current->counter = -100;
-	for (;;) 
-	{
+	for (;;) {
 		/*
 		 *	We are locked at this point. So we can safely call
 		 *	the APM bios knowing only one CPU at a time will do
@@ -120,11 +119,8 @@ asmlinkage int sys_idle(void)
 		if (!start_idle) 
 			start_idle = jiffies;
 		if (jiffies - start_idle > HARD_IDLE_TIMEOUT) 
-		{
 			hard_idle();
-		} 
-		else 
-		{
+		else  {
 			if (hlt_works_ok && !hlt_counter && !resched_needed())
 		        	__asm__("hlt");
 		}
@@ -181,6 +177,7 @@ asmlinkage int sys_idle(void)
  * controller to pulse the reset-line low. We try that for a while,
  * and if it doesn't work, we do some other stupid things.
  */
+
 static long no_idt[2] = {0, 0};
 static int reboot_mode = 0;
 static int reboot_thru_bios = 0;
@@ -222,7 +219,7 @@ real_mode_gdt_entries [3] =
 {
 	0x0000000000000000ULL,	/* Null descriptor */
 	0x00009a000000ffffULL,	/* 16-bit real-mode 64k code at 0x00000000 */
-	0x000092000100ffffULL		/* 16-bit real-mode 64k data at 0x00000100 */
+	0x000092000100ffffULL	/* 16-bit real-mode 64k data at 0x00000100 */
 };
 
 static struct
@@ -256,16 +253,16 @@ static unsigned char real_mode_switch [] =
 {
 	0x66, 0x0f, 0x20, 0xc0,			/*    movl  %cr0,%eax        */
 	0x66, 0x83, 0xe0, 0x11,			/*    andl  $0x00000011,%eax */
-	0x66, 0x0d, 0x00, 0x00, 0x00, 0x60,		/*    orl   $0x60000000,%eax */
+	0x66, 0x0d, 0x00, 0x00, 0x00, 0x60,	/*    orl   $0x60000000,%eax */
 	0x66, 0x0f, 0x22, 0xc0,			/*    movl  %eax,%cr0        */
 	0x66, 0x0f, 0x22, 0xd8,			/*    movl  %eax,%cr3        */
 	0x66, 0x0f, 0x20, 0xc3,			/*    movl  %cr0,%ebx        */
 	0x66, 0x81, 0xe3, 0x00, 0x00, 0x00, 0x60,	/*    andl  $0x60000000,%ebx */
-	0x74, 0x02,					/*    jz    f                */
-	0x0f, 0x08,					/*    invd                   */
-	0x24, 0x10,					/* f: andb  $0x10,al         */
+	0x74, 0x02,				/*    jz    f                */
+	0x0f, 0x08,				/*    invd                   */
+	0x24, 0x10,				/* f: andb  $0x10,al         */
 	0x66, 0x0f, 0x22, 0xc0,			/*    movl  %eax,%cr0        */
-	0xea, 0x00, 0x00, 0xff, 0xff			/*    ljmp  $0xffff,$0x0000  */
+	0xea, 0x00, 0x00, 0xff, 0xff		/*    ljmp  $0xffff,$0x0000  */
 };
 
 static inline void kb_wait(void)
@@ -279,14 +276,12 @@ static inline void kb_wait(void)
 
 void machine_restart(char * __unused)
 {
-
 	if(!reboot_thru_bios) {
 		/* rebooting needs to touch the page at absolute addr 0 */
 		*((unsigned short *)__va(0x472)) = reboot_mode;
 		for (;;) {
 			int i;
 			for (i=0; i<100; i++) {
-				int j;
 				kb_wait();
 				udelay(10000);
 				outb(0xfe,0x64);         /* pulse reset low */
@@ -296,7 +291,7 @@ void machine_restart(char * __unused)
 		}
 	}
 
-	cli ();
+	cli();
 
 	/* Write zero to CMOS register number 0x0f, which the BIOS POST
 	   routine will recognize as telling it to do a proper reboot.  (Well
@@ -320,7 +315,7 @@ void machine_restart(char * __unused)
 	/* Make sure the first page is mapped to the start of physical memory.
 	   It is normally not mapped, to trap kernel NULL pointer dereferences. */
 
-	pg0 [0] = 7;
+	pg0[0] = 7;
 
 	/*
 	 * Use `swapper_pg_dir' as our page directory.  We bother with
