@@ -210,7 +210,9 @@ pmac_do_IRQ(struct pt_regs *regs,
         {
                 ppc_irq_dispatch_handler( regs, irq );
         }
+#ifdef CONFIG_SMP	
 out:
+#endif /* CONFIG_SMP */
         hardirq_exit(cpu);
 }
 
