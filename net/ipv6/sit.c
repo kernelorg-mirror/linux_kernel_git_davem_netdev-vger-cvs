@@ -403,6 +403,7 @@ static int sit_rcv(struct sk_buff *skb, unsigned short len)
 	skb->ip_summed = CHECKSUM_NONE;
 
 	stats = (struct enet_statistics *)dev->priv;
+	stats->rx_bytes += len;
 	stats->rx_packets++;
 
 	ipv6_rcv(skb, dev, NULL);
@@ -523,6 +524,7 @@ static int sit_xmit(struct sk_buff *skb, struct device *dev)
 
 	ip_send(skb);
 
+	stats->tx_bytes += skb->len;
 	stats->tx_packets++;
 
 	return 0;
