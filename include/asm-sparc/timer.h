@@ -24,6 +24,22 @@ struct sparc_timer_info {
   unsigned int timer_limit14;
 };
 
+/* A sun4m has two blocks of registers which are probably of the same
+ * structure. LSI Logic's L64851 is told to _decrement_ from the limit
+ * value. Aurora behaves similarly but its limit value is compacted in
+ * other fashion (it's wider). Documented fields are defined here.
+ */
+
+#define SUN4M_PRM_CNT_L       0x80000000
+#define SUN4M_PRM_CNT_LVALUE  0x7FFFFC00
+
+struct sun4m_timer_info {
+  unsigned int timer_limit;        /* Initial value is 0x009c4000 */
+  unsigned int cur_count;
+  unsigned int do_not_refer;       /* Data access error is here */
+  unsigned int unknown;            /* =1 after POST on Aurora */
+};
+
 struct sparc_clock_info {
   unsigned char hsec;
   unsigned char hr;
