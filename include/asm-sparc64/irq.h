@@ -1,4 +1,4 @@
-/* $Id: irq.h,v 1.10 1998-05-29 06:00:39 ecd Exp $
+/* $Id: irq.h,v 1.11 1998-11-23 09:25:55 davem Exp $
  * irq.h: IRQ registers on the 64-bit Sparc.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -19,8 +19,10 @@ struct devid_cookie {
 struct ino_bucket {
 	unsigned short ino;
 	short imap_off;
-	unsigned short pil;
-	unsigned short flags;
+	unsigned char pil;
+	unsigned char flags;
+	unsigned char cpu;
+	unsigned char __pad;
 	unsigned int *iclr;
 };
 

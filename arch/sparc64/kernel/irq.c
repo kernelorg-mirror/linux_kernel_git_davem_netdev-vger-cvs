@@ -1,4 +1,4 @@
-/* $Id: irq.c,v 1.67 1998-11-22 08:07:50 davem Exp $
+/* $Id: irq.c,v 1.68 1998-11-23 09:25:44 davem Exp $
  * irq.c: UltraSparc IRQ handling/init/registry.
  *
  * Copyright (C) 1997  David S. Miller  (davem@caip.rutgers.edu)
@@ -69,6 +69,7 @@ struct irqaction *irq_action[NR_IRQS+1] = {
 	  NULL, NULL, NULL, NULL, NULL, NULL , NULL, NULL
 };
 
+/* Only 8-bits are available, be careful.  -DaveM */
 #define IBF_DMA_SYNC	0x01
 #define IBF_PCI		0x02
 #define IBF_ACTIVE	0x04
@@ -246,11 +247,25 @@ void enable_irq(unsigned int irq)
 	unsigned int *imap;
 
 	imap = __imap(bucket);
-	if (!imap) return;
+	if (!imap)
+		return;
 
-	/* We send it to our UPA MID, for SMP this will be different. */
-	__asm__ __volatile__("ldxa [%%g0] %1, %0" : "=r" (tid) : "i" (ASI_UPA_CONFIG));
-	tid = ((tid & UPA_CONFIG_MID) << 9);
+#ifdef __SMP__
+	if (bucket->pil != 12)
+#endif
+	{
+		/* We send it to our UPA MID, for SMP this will be different. */
+		__asm__ __volatile__("ldxa [%%g0] %1, %0"
+				     : "=r" (tid)
+				     : "i" (ASI_UPA_CONFIG));
+		tid = ((tid & UPA_CONFIG_MID) << 9);
+	}
+#ifdef __SMP__
+	else {
+		tid = __cpu_logical_map[0] << 26;
+	}
+#endif
+	bucket->cpu = tid >> 26;
 
 	/* NOTE NOTE NOTE, IGN and INO are read-only, IGN is a product
 	 * of this SYSIO's preconfigured IGN in the SYSIO Control
@@ -295,7 +310,7 @@ unsigned int build_irq(int pil, int inofixup, unsigned int *iclr, unsigned int *
 		buckets->ino = 0;
 		
 	buckets->iclr = iclr;
-	buckets->flags = 0;
+	buckets->flags = buckets->cpu = 0;
 	buckets->imap_off = imap - iclr;
 	return __irq(buckets++);
 }
@@ -806,6 +821,9 @@ void handler_irq(int irq, struct pt_regs *regs)
 	struct ino_bucket *bucket = NULL;
 	struct irqaction *action, *act;
 	int cpu = smp_processor_id();
+#ifdef __SMP__
+	int mid = __cpu_logical_map[cpu];
+#endif
 
 #ifndef __SMP__
 	/*
@@ -826,6 +844,10 @@ void handler_irq(int irq, struct pt_regs *regs)
 		do {
 			if(act->flags & SA_IMAP_MASKED) {
 				bucket = (struct ino_bucket *)act->mask;
+#ifdef __SMP__
+				if(bucket->cpu != mid)
+					continue;
+#endif
 				if(!(ivector_to_mask[bucket->ino] & 0x80000000))
 					continue;
 			}
@@ -835,6 +857,10 @@ void handler_irq(int irq, struct pt_regs *regs)
 		do {
 			if(act->flags & SA_IMAP_MASKED) {
 				bucket = (struct ino_bucket *)act->mask;
+#ifdef __SMP__
+				if(bucket->cpu != mid)
+					continue;
+#endif
 				if(!(ivector_to_mask[bucket->ino] & 0x80000000))
 					continue;
 				ivector_to_mask[bucket->ino] &= ~(0x80000000);
@@ -1047,7 +1073,14 @@ void distribute_irqs(void)
 				struct ino_bucket *bucket = (struct ino_bucket *)p->mask;
 				unsigned int *imap = __imap(bucket);
 				unsigned int val;
-				unsigned long tid = __cpu_logical_map[cpu] << 26;
+				unsigned long tid;
+
+				/* Force boot cpu for serial interrupts. */
+				if (bucket->pil == 12)
+					cpu = 0;
+
+				tid = __cpu_logical_map[cpu] << 26;
+				bucket->cpu = tid >> 26;
 
 				val = *imap;
 				*imap = SYSIO_IMAP_VALID | (tid & SYSIO_IMAP_TID);
