@@ -64,14 +64,14 @@ prom_setsync(sfunc_t funcp)
  * format type.  'num_bytes' is the number of bytes that your idbuf
  * has space for.  Returns 0xff on error.
  */
-char
+unsigned char
 prom_getidp(char *idbuf, int num_bytes)
 {
-	int node, len;
+	int len;
 
-	len = prom_getproplen(prom_node_root, "idprom");
+	len = prom_getproplen(prom_root_node, "idprom");
 	if((len>num_bytes) || (len==-1)) return 0xff;
-	if(!prom_getproperty(prom_node_root, "idprom", idbuf, num_bytes))
+	if(!prom_getproperty(prom_root_node, "idprom", idbuf, num_bytes))
 		return idbuf[0];
 
 	return 0xff;
