@@ -1,4 +1,4 @@
-/* $Id: irq.c,v 1.30 1997-08-09 09:03:25 davem Exp $
+/* $Id: irq.c,v 1.31 1997-08-10 09:29:34 ecd Exp $
  * irq.c: UltraSparc IRQ handling/init/registry.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -27,6 +27,9 @@
 #include <asm/smp.h>
 #include <asm/hardirq.h>
 #include <asm/softirq.h>
+#ifdef CONFIG_PCI
+#include <asm/psycho.h>
+#endif
 
 /* Internal flag, should not be visible elsewhere at all. */
 #define SA_IMAP_MASKED		0x100
@@ -200,6 +203,53 @@ static unsigned int *sysio_imap_to_iclr(unsigned int *imap)
 
 #undef offset
 
+#ifdef CONFIG_PCI
+/* PCI PSYCHO INO number to Sparc PIL level. */
+unsigned char psycho_ino_to_pil[] = {
+	7, 5, 5, 2,			/* PCI A slot 0  Int A, B, C, D */
+	7, 5, 5, 2,			/* PCI A slot 1  Int A, B, C, D */
+	0, 0, 0, 0,
+	0, 0, 0, 0,
+	6, 4, 3, 1,			/* PCI B slot 0  Int A, B, C, D */
+	6, 4, 3, 1,			/* PCI B slot 1  Int A, B, C, D */
+	6, 4, 3, 1,			/* PCI B slot 2  Int A, B, C, D */
+	6, 4, 3, 1,			/* PCI B slot 3  Int A, B, C, D */
+	3, /* SCSI */
+	3, /* Ethernet */
+	2, /* Parallel Port */
+	8, /* Audio Record */
+	7, /* Audio Playback */
+	8, /* PowerFail */
+	7, /* Keyboard/Mouse/Serial */
+	8, /* Floppy */
+	2, /* Spare Hardware */
+	4, /* Keyboard */
+	4, /* Mouse */
+	7, /* Serial */
+	6, /* Timer 0 */
+	6, /* Timer 1 */
+	8, /* Uncorrectable ECC */
+	8, /* Correctable ECC */
+	8, /* PCI Bus A Error */
+	7, /* PCI Bus B Error */
+	1, /* Power Management */
+};
+
+/* INO number to IMAP register offset for PSYCHO external IRQ's.
+ */
+#define offset(x) ((unsigned long)(&(((struct psycho_regs *)0)->x)))
+
+#define psycho_imap_offset(ino)						\
+	((ino & 0x20) ? (offset(imap_scsi) + (((ino) & 0x1f) << 3)) :	\
+			(offset(imap_a_slot0) + (((ino) & 0x3c) << 1)))
+
+#define psycho_iclr_offset(ino)						\
+	((ino & 0x20) ? (offset(iclr_scsi) + (((ino) & 0x1f) << 3)) :	\
+			(offset(iclr_a_slot0[0]) + (((ino) & 0x1f) << 3)))
+
+#undef offset
+#endif
+
 /* Now these are always passed a true fully specified sun4u INO. */
 void enable_irq(unsigned int ino)
 {
@@ -283,30 +333,25 @@ static void get_irq_translations(int *cpu_irq,
 		return;
 	}
 #ifdef CONFIG_PCI
-	/* EDDIE: This is just so you get the idea. -DaveM */
 	if(SA_BUS(flags) == SA_PCI) {
 		struct pci_bus *pbusp = busp;
-		struct psycho_regs *pregs = pbusp->sysdata;
-		unsigned long offset;
+		struct psycho_regs *pregs = pbusp->iommu->psycho_regs;
 
-		*cpu_irq = psycho_ino_to_pil[irq];
+		*cpu_irq = psycho_ino_to_pil[irq & 0x3f];
 		if(*cpu_irq == 0) {
 			printk("get_irq_translations: Bad PSYCHO INO[%x]\n", irq);
 			panic("Bad PSYCHO IRQ translations...");
 		}
-		offset = psycho_irq_offset[*cpu_irq];
+		offset = psycho_imap_offset(irq);
 		if(offset == ((unsigned long)-1)) {
 			printk("get_irq_translations: Bad PSYCHO INO[%x] cpu[%d]\n",
 			       irq, *cpu_irq);
 			panic("Bad PSYCHO IRQ offset...");
 		}
 		offset += ((unsigned long)pregs);
-		*imap = (((unsigned int *)offset)+1);
-		*iclr = psycho_imap_to_iclr(*imap);
+		*imap = ((unsigned int *)offset) + 1;
+		*iclr = ((unsigned long)pregs) + psycho_imap_offset(irq);
 		return;
-	}
-	if(SA_BUS(flags) == SA_EBUS) {
-		/* EDDIE: Add similar code here for EBUS irq mechanism. -DaveM */
 	}
 #endif
 #if 0	/* XXX More to do before we can use this. -DaveM */
