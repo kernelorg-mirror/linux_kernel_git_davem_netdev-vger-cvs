@@ -1484,8 +1484,6 @@ copy_and_flush:
  */
 
 start_here:
-	.long 0
-	
 #ifndef CONFIG_8xx
 	/*
 	 * Enable caches and 604-specific features if necessary.
