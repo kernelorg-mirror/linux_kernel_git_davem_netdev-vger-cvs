@@ -459,7 +459,7 @@ __initfunc(unsigned long tgafb_init(unsigned long mem_start))
     unsigned char *cbp;
     struct pci_dev *pdev;
 
-    pdev = pci_find_device(PCI_VENDOR_ID_DEC, PCI_DEVICE_ID_DEC_TGA);
+    pdev = pci_find_device(PCI_VENDOR_ID_DEC, PCI_DEVICE_ID_DEC_TGA, NULL);
     if (!pdev)
 	return mem_start;
     tga_mem_base = pdev->base_address[0] & PCI_BASE_ADDRESS_MEM_MASK;
