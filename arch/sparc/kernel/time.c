@@ -1,4 +1,4 @@
-/* $Id: time.c,v 1.45 1999-08-31 06:54:30 davem Exp $
+/* $Id: time.c,v 1.46 1999-08-31 13:11:26 anton Exp $
  * linux/arch/sparc/kernel/time.c
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -43,7 +43,7 @@ extern rwlock_t xtime_lock;
 
 enum sparc_clock_type sp_clock_typ;
 unsigned long mstk48t02_regs = 0UL;
-sstatic struct mostek48t08 *mstk48t08_regs = 0;
+static struct mostek48t08 *mstk48t08_regs = 0;
 static int set_rtc_mmss(unsigned long);
 static void sbus_do_settimeofday(struct timeval *tv);
 
@@ -212,7 +212,7 @@ static __inline__ void sun4_clock_probe(void)
 		sp_clock_typ = MSTK48T02;
 		mstk48t02_regs = (unsigned long) 
 				sparc_alloc_io(sun4_clock_physaddr, 0,
-				       sizeof(*mstk48t02_regs),
+				       sizeof(struct mostek48t02),
 				       "clock", 0x0, 0x0);
 		mstk48t08_regs = 0;  /* To catch weirdness */
 		intersil_clock = 0;  /* just in case */
@@ -299,7 +299,7 @@ static __inline__ void clock_probe(void)
 		/* Map the clock register io area read-only */
 		mstk48t02_regs = (unsigned long) 
 			sparc_alloc_io(clk_reg[0].phys_addr,
-				       (void *) 0, sizeof(*mstk48t02_regs),
+				       (void *) 0, sizeof(struct mostek48t02),
 				       "clock", clk_reg[0].which_io, 0x0);
 		mstk48t08_regs = 0;  /* To catch weirdness */
 	} else if (strcmp(model, "mk48t08") == 0) {
@@ -330,7 +330,7 @@ static __inline__ void clock_probe(void)
 		printk(KERN_CRIT "NVRAM: Low battery voltage!\n");
 
 	/* Kick start the clock if it is completely stopped. */
-	if (mostek_read(mstk48t02_regs, MOSTEK_SEC) & MSTK_STOP)
+	if (mostek_read(mstk48t02_regs + MOSTEK_SEC) & MSTK_STOP)
 		kick_start_clock();
 }
 
