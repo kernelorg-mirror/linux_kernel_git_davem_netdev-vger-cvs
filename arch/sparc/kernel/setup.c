@@ -118,7 +118,7 @@ void setup_arch(char **cmdline_p,
 	unsigned long * memory_start_p, unsigned long * memory_end_p)
 {
 	int counter;
-	char *cp;
+	char *cp, *s;
 
 	switch(romvec->pv_romvers) {
 	case 0:
@@ -150,9 +150,12 @@ void setup_arch(char **cmdline_p,
 	case 3:
 		register_console(sparc_console_print_v3);
 		*cmdline_p = cp = sparc_command_line;
-		for(counter=0; counter < 8; counter++) {
-			strcpy(cp, romvec->pv_v2bootargs.bootargs[counter]);
-			cp += strlen(cp); *cp++=' ';
+		for(s = *romvec->pv_v2bootargs.bootpath; *s != 0; s++) {
+			*cp++ = *s;
+		}
+		*cp++=' ';
+		for(s = *romvec->pv_v2bootargs.bootargs; *s != 0; s++) {
+			*cp++ = *s;
 		}
 		*cp=0;
 #ifdef DEBUG_CMDLINE
@@ -179,6 +182,9 @@ void setup_arch(char **cmdline_p,
 	  {
 	  case sun4c:
 	    printk(" SUN4C\n");
+	    break;
+          case sun4m:
+	    printk(" SUN4M\n");
 	    break;
 	  case sun4d:
 	    printk(" SUN4D\n");
@@ -208,6 +214,10 @@ void setup_arch(char **cmdline_p,
 	flush_user_windows();
 	printk("done\n");
 #endif
+
+	for(counter=1; counter<NR_TASKS; counter++) {
+		task[counter] = NULL;
+	}
 
 	*memory_end_p = (((unsigned long) end_of_phys_memory));
 }
