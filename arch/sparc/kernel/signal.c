@@ -59,7 +59,7 @@ asmlinkage void do_sigreturn(struct pt_regs *regs)
 	flush_user_windows();
 
 	current->blocked = scptr->sigc_mask & _BLOCKABLE;
-	current->tss.sstk_info = (scptr->sigc_onstack & 0x1);
+	current->tss.sstk_info.cur_status = (scptr->sigc_onstack & 0x1);
 	regs->pc = scptr->sigc_pc;
 	regs->npc = scptr->sigc_npc;
 	regs->u_regs[UREG_FP] = scptr->sigc_sp;
@@ -331,7 +331,7 @@ sys_sigstack(struct sigstack *ssptr, struct sigstack *ossptr)
 	if(ssptr) {
 		if(verify_area(VERIFY_READ, ssptr, sizeof(struct sigstack)))
 			return -EFAULT;
-		memcpy(&current->tss.stk_info, ssptr, sizeof(struct sigstack));
+		memcpy(&current->tss.sstk_info, ssptr, sizeof(struct sigstack));
 	}
 	return 0;
 }
