@@ -1,4 +1,4 @@
-/* $Id: sys_sunos.c,v 1.47 1996-07-22 21:07:24 ralp Exp $
+/* $Id: sys_sunos.c,v 1.48 1996-08-14 01:39:51 tridge Exp $
  * sys_sunos.c: SunOS specific syscall compatibility support.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -26,6 +26,7 @@
  * to do the inverse mapping.
  */
 
+#include <linux/config.h>
 #include <linux/kernel.h>
 #include <linux/sched.h>
 #include <linux/types.h>
@@ -840,7 +841,11 @@ asmlinkage int sunos_audit(void)
 
 extern asmlinkage unsigned long sunos_gethostid(void)
 {
+#if CONFIG_AP1000
+	return mpp_cid();
+#else
 	return (unsigned long) idprom->id_sernum;
+#endif
 }
 
 extern asmlinkage long sunos_sysconf (int name)
@@ -1121,15 +1126,28 @@ extern asmlinkage int sys_write(unsigned int fd,char *buf,int count);
 extern asmlinkage int sys_recv(int fd, void * ubuf, int size, unsigned flags);
 extern asmlinkage int sys_send(int fd, void * buff, int len, unsigned flags);
 extern asmlinkage int sys_accept(int fd, struct sockaddr *sa, int *addrlen);
+extern asmlinkage int sys_readv(unsigned long fd, const struct iovec * vector, long count);
+extern asmlinkage int sys_writev(unsigned long fd, const struct iovec * vector, long count);
+
 
 asmlinkage int sunos_read(unsigned int fd,char *buf,int count)
 {
 	return check_nonblock(sys_read(fd,buf,count),fd);
 }
 
+asmlinkage int sunos_readv(unsigned long fd, const struct iovec * vector, long count)
+{
+	return check_nonblock(sys_readv(fd,vector,count),fd);
+}
+
 asmlinkage int sunos_write(unsigned int fd,char *buf,int count)
 {
 	return check_nonblock(sys_write(fd,buf,count),fd);
+}
+
+asmlinkage int sunos_writev(unsigned long fd, const struct iovec * vector, long count)
+{
+	return check_nonblock(sys_writev(fd,vector,count),fd);
 }
 
 asmlinkage int sunos_recv(int fd, void * ubuf, int size, unsigned flags)
