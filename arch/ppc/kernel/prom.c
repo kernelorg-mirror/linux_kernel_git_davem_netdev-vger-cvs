@@ -1,5 +1,5 @@
 /*
- * $Id: prom.c,v 1.29 1998/05/25 22:00:15 geert Exp $
+ * $Id: prom.c,v 1.30 1998/06/16 23:34:05 cort Exp $
  *
  * Procedures for interfacing to the Open Firmware PROM on
  * Power Macintosh computers.
@@ -304,7 +304,7 @@ check_display(unsigned long mem)
 	phandle node;
 	ihandle ih;
 	unsigned long offset = reloc_offset();
-	char type[16], *path;
+	char type[16], name[16], *path;
 
 	for (node = 0; prom_next_node(&node); ) {
 		type[0] = 0;
@@ -323,9 +323,17 @@ check_display(unsigned long mem)
 		ih = call_prom(RELOC("open"), 1, 1, path);
 		if (ih == 0 || ih == (ihandle) -1) {
 			prom_print(RELOC("... failed\n"));
-			continue;
+			/* platinum kludge. platinum is a valid display,
+			 * but not handled by OF. Make sure prom_num_display
+			 * is incremented anyway
+			 */
+			call_prom(RELOC("getprop"), 4, 1, node, RELOC("name"),
+				  name, sizeof(name));
+			if (strncmp(name, RELOC("platinum"), 8))
+			    continue;
+		} else {
+			prom_print(RELOC("... ok\n"));
 		}
-		prom_print(RELOC("... ok\n"));
 		mem += strlen(path) + 1;
 		RELOC(prom_display_paths[RELOC(prom_num_displays)++])
 			= PTRUNRELOC(path);
@@ -487,8 +495,19 @@ finish_node(struct device_node *np, unsigned long mem_start,
 	np->type = get_property(np, "device_type", 0);
 
 	/* get the device addresses and interrupts */
-	if (ifunc != NULL)
+	if (ifunc != NULL) {
 		mem_start = ifunc(np, mem_start);
+	} else {
+		/* jonh */
+		if (!strncmp(np->name, "platinum", 8)) {
+			mem_start = interpret_macio_props(np, mem_start);
+
+			printk("jonh: platinum hack took effect:\n");
+			printk("jonh: invoked not ifunc %08lx but _macio_props for %s, type %s\n",
+				(long) ifunc, np->name?np->name:"(?)", np->type?np->type:"(?)");
+
+		}
+	}
 
 	if (!strcmp(np->name, "device-tree"))
 		ifunc = interpret_root_props;

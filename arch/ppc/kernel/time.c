@@ -1,5 +1,5 @@
 /*
- * $Id: time.c,v 1.33 1998/05/25 22:00:20 geert Exp $
+ * $Id: time.c,v 1.34 1998/06/17 22:51:01 cort Exp $
  * Common time routines among all ppc machines.
  *
  * Written by Cort Dougan (cort@cs.nmt.edu) to merge
@@ -95,10 +95,12 @@ void timer_interrupt(struct pt_regs * regs)
 			 * update the rtc when needed
 			 */
 			if ( xtime.tv_sec > last_rtc_update + 660 )
+			{
 				if (set_rtc_time(xtime.tv_sec) == 0)
 					last_rtc_update = xtime.tv_sec;
 				else
 					last_rtc_update = xtime.tv_sec - 600; /* do it again in 60 s */
+			}
 		}
 	}
 #ifdef __SMP__
