@@ -388,9 +388,6 @@ struct dentry * lookup_dentry(const char * name, struct dentry * base, int follo
 		struct qstr this;
 		char c, follow;
 
-		dentry = base;
-		if (IS_ERR(base))
-			break;
 		dentry = ERR_PTR(-ENOENT);
 		if (!base->d_inode)
 			break;
