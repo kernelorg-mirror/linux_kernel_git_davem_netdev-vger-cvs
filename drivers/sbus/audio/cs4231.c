@@ -1409,7 +1409,11 @@ static void cs4231_audio_getdev(struct sparcaudio_driver *drv,
   struct cs4231_chip *cs4231_chip = (struct cs4231_chip *)drv->private;
 
   strncpy(audinfo->name, "SUNW,CS4231", sizeof(audinfo->name) - 1);
-  /* versions: SPARCstation 4/5=a, Ultra=b */
+  /* versions */
+  /* a: SPARCstation 4/5          b: Ultra 1/2 (electron)       */
+  /* c: Ultra 1/2 PCI? (positron) d: ppc                        */
+  /* e: x86                       f: Ultra Enterprise? (tazmo)  */
+  /* g: Ultra 30? (quark)         h: Ultra 5/10? (darwin)       */
   /* apparently Ultra 1, Ultra 2 don't have internal CD input */
   if (cs4231_chip->status & CS_STATUS_IS_ULTRA)
     strncpy(audinfo->version, "b", sizeof(audinfo->version) - 1);
