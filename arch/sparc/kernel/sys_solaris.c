@@ -21,7 +21,6 @@ do_solaris_syscall (struct pt_regs *regs)
 	current->exec_domain = lookup_exec_domain(PER_SVR4);
 
 	if (current->exec_domain && current->exec_domain->handler){
-		int rv;
 		current->exec_domain->handler (regs);
 		current->exec_domain->use_count = 0;
 		return regs->u_regs [UREG_I0];
