@@ -1160,6 +1160,13 @@ void
 local_flush_tlb_range(struct mm_struct *mm, unsigned long start, unsigned long end)
 {
 	start &= PAGE_MASK;
+
+	if ( (end-start)/PAGE_SIZE > 20 )
+	{
+		flush_tlb_mm(mm);
+		return;
+	}
+
 	for (; start < end && start < TASK_SIZE; start += PAGE_SIZE)
 	{
 		flush_hash_page(mm->context, start);

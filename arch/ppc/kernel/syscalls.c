@@ -208,7 +208,8 @@ asmlinkage unsigned long sys_mmap(unsigned long addr, size_t len,
 		if (fd >= NR_OPEN || !(file = current->files->fd[fd]))
 			goto out;
 	}
-	flags &= ~(MAP_EXECUTABLE | MAP_DENYWRITE);
+	
+	/*flags &= ~(MAP_EXECUTABLE | MAP_DENYWRITE);*/
 	ret = do_mmap(file, addr, len, prot, flags, offset);
 out:
 	unlock_kernel();

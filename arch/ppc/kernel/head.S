@@ -30,6 +30,11 @@
 #include <linux/errno.h>
 #include <linux/config.h>
 
+/* optimization for 603 to load the tlb directly from the linux table */
+#define NO_RELOAD_HTAB 1
+/* lock the cache for performance while reloading tlb */
+#undef LOCK_CACHE 0
+	
 #define SYNC() \
 	sync; \
 	isync
@@ -152,8 +157,8 @@ _start:
  * managing the hash table.  Interrupts are disabled.  The stack
  * pointer (r1) points to just below the end of the half-meg region
  * from 0x380000 - 0x400000, which is mapped in already.
- */
-/* PREP
+ *
+ * PREP
  * This is jumped to on prep systems right after the kernel is relocated
  * to its proper place in memory by the boot loader.  The expected layout
  * of the regs is:	
@@ -313,6 +318,12 @@ label:						\
 DataAccess:
 	EXCEPTION_PROLOG
 	mfspr	r20,DSISR
+#ifdef NO_RELOAD_HTAB
+	mfspr	r0,PVR
+	rlwinm	r0,r0,16,16,31
+	andi.	r0,r0,0x2	/* if bit 2 is set - it's a 603(e)(ev) -- Cort */
+	bne	1f		/* if 603 then tlb handler couldn't find pte */
+#endif /* NO_RELOAD_HTAB */		
 	andis.	r0,r20,0x8470		/* weird error? */
 	bne	1f			/* if not, try to put a PTE */
 	mfspr	r3,DAR			/* into the hash table */
@@ -335,8 +346,15 @@ DataAccess:
 	. = 0x400
 InstructionAccess:
 	EXCEPTION_PROLOG
+#ifdef NO_RELOAD_HTAB
+	mfspr	r0,PVR
+	rlwinm	r0,r0,16,16,31
+	andi.	r0,r0,0x2	/* if bit 2 is set - it's a 603(e)(ev) -- Cort */
+	bne	1f		/* if 603 then tlb handler couldn't find pte */
+#endif /* NO_RELOAD_HTAB */		
 	andis.	r0,r23,0x4000		/* no pte found? */
 	beq	1f			/* if so, try to put a PTE */
+	mfspr	r0,PVR
 	mr	r3,r22			/* into the hash table */
 	rlwinm	r4,r23,32-13,30,30	/* MSR_PR -> _PAGE_USER */
 	mr	r20,r23			/* SRR1 has reason bits */
@@ -417,6 +435,50 @@ SystemCall:
  */
 	. = 0x1000
 InstructionTLBMiss:
+#ifdef NO_RELOAD_HTAB
+/*
+ * r0:	stored ctr
+ * r1:	linux style pte ( later becomes ppc hardware pte )
+ * r2:	ptr to linux-style pte
+ * r3:	scratch
+ */
+	mfctr	r0
+	/* Get PTE (linux-style) and check access */
+	mfspr	r2,SPRG3
+	lwz	r2,PG_TABLES(r2)		
+	addis	r2,r2,-KERNELBASE@h	/* convert to phys addr */
+	mfspr	r3,IMISS
+	rlwimi	r2,r3,12,20,29		/* insert top 10 bits of address */
+	lwz	r2,0(r2)		/* get pmd entry */
+	rlwinm.	r2,r2,0,0,19		/* extract address of pte page */
+	beq-	InstructionAddressInvalid	/* return if no mapping */
+	addis	r2,r2,-KERNELBASE@h
+	rlwimi	r2,r3,22,20,29		/* insert next 10 bits of address */
+	lwz	r1,0(r2)		/* get linux-style pte */
+	/* setup access flags in r3 */
+	mfmsr	r3
+	rlwinm	r3,r3,32-13,30,30	/* MSR_PR -> _PAGE_USER */
+	ori	r3,r3,1			/* set _PAGE_PRESENT bit in access */
+	/* save r2 and use it as scratch for the andc. */	
+	mtspr	SPRG2,r2
+	andc.	r2,r3,r1		/* check access & ~permission */
+	bne-	InstructionAddressInvalid	/* return if access not permitted */
+	mfspr	r2,SPRG2
+	ori	r1,r1,0x100		/* set _PAGE_ACCESSED in pte */
+	stw	r1,0(r2)		/* update PTE (accessed bit) */
+	/* Convert linux-style PTE to low word of PPC-style PTE */
+	/* this computation could be done better -- Cort */
+	rlwinm	r3,r1,32-9,31,31	/* _PAGE_HWWRITE -> PP lsb */
+	rlwimi	r1,r1,32-1,31,31	/* _PAGE_USER -> PP (both bits now) */
+	ori	r3,r3,0xe04		/* clear out reserved bits */
+	andc	r1,r1,r3		/* PP=2 or 0, when _PAGE_HWWRITE */
+	mtspr	RPA,r1
+	mfspr	r3,IMISS
+	tlbli	r3
+	mfspr	r3,SRR1		/* Need to restore CR0 */
+	mtcrf	0x80,r3
+	rfi	
+#else
 	mfctr	r0		/* Need to save this - CTR can't be touched! */
 	mfspr	r2,HASH1	/* Get PTE pointer */
 	mfspr	r3,ICMP		/* Partial item compare value */
@@ -441,6 +503,7 @@ InstructionTLBMiss:
 	mfspr	r2,HASH2	/* Get hash table pointer */
 	ori	r3,r3,0x40	/* Set secondary hash */
 	b	00b		/* Try lookup again */
+#endif /* NO_RELOAD_HTAB */
 InstructionAddressInvalid:
 	mfspr	r3,SRR1
 	rlwinm	r1,r3,9,6,6	/* Get load/store bit */
@@ -467,6 +530,50 @@ InstructionAddressInvalid:
  */
 	. = 0x1100
 DataLoadTLBMiss:
+#ifdef NO_RELOAD_HTAB
+/*
+ * r0:	stored ctr
+ * r1:	linux style pte ( later becomes ppc hardware pte )
+ * r2:	ptr to linux-style pte
+ * r3:	scratch
+ */
+	mfctr	r0
+	/* Get PTE (linux-style) and check access */
+	mfspr	r2,SPRG3
+	lwz	r2,PG_TABLES(r2)		
+	addis	r2,r2,-KERNELBASE@h	/* convert to phys addr */
+	mfspr	r3,DMISS
+	rlwimi	r2,r3,12,20,29		/* insert top 10 bits of address */
+	lwz	r2,0(r2)		/* get pmd entry */
+	rlwinm.	r2,r2,0,0,19		/* extract address of pte page */
+	beq-	DataAddressInvalid	/* return if no mapping */
+	addis	r2,r2,-KERNELBASE@h
+	rlwimi	r2,r3,22,20,29		/* insert next 10 bits of address */
+	lwz	r1,0(r2)		/* get linux-style pte */
+	/* setup access flags in r3 */
+	mfmsr	r3
+	rlwinm	r3,r3,32-13,30,30	/* MSR_PR -> _PAGE_USER */
+	ori	r3,r3,1			/* set _PAGE_PRESENT bit in access */
+	/* save r2 and use it as scratch for the andc. */	
+	mtspr	SPRG2,r2
+	andc.	r2,r3,r1		/* check access & ~permission */
+	bne-	DataAddressInvalid	/* return if access not permitted */
+	mfspr	r2,SPRG2
+	ori	r1,r1,0x100		/* set _PAGE_ACCESSED in pte */
+	stw	r1,0(r2)		/* update PTE (accessed bit) */
+	/* Convert linux-style PTE to low word of PPC-style PTE */
+	/* this computation could be done better -- Cort */
+	rlwinm	r3,r1,32-9,31,31	/* _PAGE_HWWRITE -> PP lsb */
+	rlwimi	r1,r1,32-1,31,31	/* _PAGE_USER -> PP (both bits now) */
+	ori	r3,r3,0xe04		/* clear out reserved bits */
+	andc	r1,r1,r3		/* PP=2 or 0, when _PAGE_HWWRITE */
+	mtspr	RPA,r1
+	mfspr	r3,DMISS
+	tlbld	r3
+	mfspr	r3,SRR1		/* Need to restore CR0 */
+	mtcrf	0x80,r3
+	rfi	
+#else
 	mfctr	r0		/* Need to save this - CTR can't be touched! */
 	mfspr	r2,HASH1	/* Get PTE pointer */
 	mfspr	r3,DCMP		/* Partial item compare value */
@@ -491,6 +598,7 @@ DataLoadTLBMiss:
 	mfspr	r2,HASH2	/* Get hash table pointer */
 	ori	r3,r3,0x40	/* Set secondary hash */
 	b	00b		/* Try lookup again */
+#endif /* NO_RELOAD_HTAB */
 DataAddressInvalid:
 	mfspr	r3,SRR1
 	rlwinm	r1,r3,9,6,6	/* Get load/store bit */
@@ -516,6 +624,50 @@ DataAddressInvalid:
  */
 	. = 0x1200
 DataStoreTLBMiss:
+#ifdef NO_RELOAD_HTAB
+/*
+ * r0:	stored ctr
+ * r1:	linux style pte ( later becomes ppc hardware pte )
+ * r2:	ptr to linux-style pte
+ * r3:	scratch
+ */
+	mfctr	r0
+	/* Get PTE (linux-style) and check access */
+	mfspr	r2,SPRG3
+	lwz	r2,PG_TABLES(r2)		
+	addis	r2,r2,-KERNELBASE@h	/* convert to phys addr */
+	mfspr	r3,DMISS
+	rlwimi	r2,r3,12,20,29		/* insert top 10 bits of address */
+	lwz	r2,0(r2)		/* get pmd entry */
+	rlwinm.	r2,r2,0,0,19		/* extract address of pte page */
+	beq-	DataAddressInvalid	/* return if no mapping */
+	addis	r2,r2,-KERNELBASE@h
+	rlwimi	r2,r3,22,20,29		/* insert next 10 bits of address */
+	lwz	r1,0(r2)		/* get linux-style pte */
+	/* setup access flags in r3 */
+	mfmsr	r3
+	rlwinm	r3,r3,32-13,30,30	/* MSR_PR -> _PAGE_USER */
+	ori	r3,r3,0x5		/* _PAGE_PRESENT|_PAGE_RW */
+	/* save r2 and use it as scratch for the andc. */	
+	mtspr	SPRG2,r2
+	andc.	r2,r3,r1		/* check access & ~permission */
+	bne-	DataAddressInvalid	/* return if access not permitted */
+	mfspr	r2,SPRG2
+	ori	r1,r1,0x384		/* set _PAGE_ACCESSED|_PAGE_DIRTY|_PAGE_RW|_PAGE_HWWRITE in pte */
+	stw	r1,0(r2)		/* update PTE (accessed bit) */
+	/* Convert linux-style PTE to low word of PPC-style PTE */
+	/* this computation could be done better -- Cort */
+	rlwinm	r3,r1,32-9,31,31	/* _PAGE_HWWRITE -> PP lsb */
+	rlwimi	r1,r1,32-1,31,31	/* _PAGE_USER -> PP (both bits now) */
+	ori	r3,r3,0xe04		/* clear out reserved bits */
+	andc	r1,r1,r3		/* PP=2 or 0, when _PAGE_HWWRITE */
+	mtspr	RPA,r1
+	mfspr	r3,DMISS
+	tlbld	r3
+	mfspr	r3,SRR1		/* Need to restore CR0 */
+	mtcrf	0x80,r3
+	rfi	
+#else	
 	mfctr	r0		/* Need to save this - CTR can't be touched! */
 	mfspr	r2,HASH1	/* Get PTE pointer */
 	mfspr	r3,DCMP		/* Partial item compare value */
@@ -540,6 +692,7 @@ DataStoreTLBMiss:
 	mfspr	r2,HASH2	/* Get hash table pointer */
 	ori	r3,r3,0x40	/* Set secondary hash */
 	b	00b			/* Try lookup again */
+#endif /* NO_RELOAD_HTAB */
 
 /* Instruction address breakpoint exception (on 603/604) */
 	STD_EXCEPTION(0x1300, Trap_13, InstructionBreakpoint)
@@ -630,12 +783,6 @@ load_up_fpu:
 	subi	r4,r5,TSS
 	addis	r4,r4,KERNELBASE@h
 	stw	r4,last_task_used_math@l(r3)
-#if 0	
-	lis	r3,fpu_tss@ha
-	addis	r4,r5,KERNELBASE@h
-	addis	r3,r3,-KERNELBASE@h
-	stw	r4,fpu_tss@l(r3)
-#endif	
 	/* restore registers and return */
 	lwz	r3,_CCR(r21)
 	lwz	r4,_LINK(r21)
@@ -670,6 +817,12 @@ load_up_fpu:
  * physical address of the hash table are known.  These definitions
  * of Hash_base and Hash_bits below are just an example.
  */
+/*
+ * Note that eventually only the 604's will come here, since the 603
+ * loads tlb directly into the tlb from the linux tables, while the
+ * 604 calls hash_page() to load entries from the linux tables into
+ * the hash table.  -- Cort
+ */	
 Hash_base = 0x180000
 Hash_bits = 12				/* e.g. 256kB hash table */
 Hash_msk = (((1 << Hash_bits) - 1) * 64)
@@ -689,6 +842,7 @@ hash_page:
 	ori	r4,r4,1			/* set _PAGE_PRESENT bit in access */
 	andc.	r0,r4,r6		/* check access & ~permission */
 	bnelr-				/* return if access not permitted */
+
 	ori	r6,r6,0x100		/* set _PAGE_ACCESSED in pte */
 	rlwinm	r5,r4,5,24,24		/* _PAGE_RW access -> _PAGE_DIRTY */
 	rlwimi	r5,r4,7,22,22		/* _PAGE_RW -> _PAGE_HWWRITE */
@@ -800,6 +954,7 @@ found_slot:
 
 next_slot:
 	.long	0
+
 
 /*
  * This is where the main kernel code starts.
@@ -1383,6 +1538,12 @@ _GLOBAL(flush_page_to_ram)
  * given.
  */
 _GLOBAL(flush_hash_segments)
+#ifdef NO_RELOAD_HTAB
+	mfspr	r0,PVR
+	rlwinm	r0,r0,16,16,31
+	andi.	r0,r0,0x2	/* if bit 2 is set - it's a 603(e)(ev) -- Cort */
+	bne	99f
+#endif /* NO_RELOAD_HTAB */		
 	rlwinm	r3,r3,7,1,24		/* put VSID lower limit in position */
 	oris	r3,r3,0x8000		/* set V bit */
 	rlwinm	r4,r4,7,1,24		/* put VSID upper limit in position */
@@ -1404,7 +1565,7 @@ _GLOBAL(flush_hash_segments)
 	stw	r0,0(r5)		/* invalidate entry */
 2:	bdnz	1b			/* continue with loop */
 	sync
-	tlbia
+99:	tlbia
 	isync
 	blr
 
@@ -1414,6 +1575,12 @@ _GLOBAL(flush_hash_segments)
  * flush_hash_page(unsigned context, unsigned long va)
  */
 _GLOBAL(flush_hash_page)
+#ifdef NO_RELOAD_HTAB
+	mfspr	r0,PVR
+	rlwinm	r0,r0,16,16,31
+	andi.	r0,r0,0x2    /* if bit 2 is set - it's a 603(e)(ev) -- Cort */
+	bne	99f
+#endif /* NO_RELOAD_HTAB */		
 	rlwinm	r3,r3,11,1,20		/* put context into vsid */
 	rlwimi	r3,r4,11,21,24		/* put top 4 bits of va into vsid */
 	oris	r3,r3,0x8000		/* set V (valid) bit */
@@ -1446,7 +1613,7 @@ _GLOBAL(flush_hash_page)
 3:	li	r0,0
 	stw	r0,0(r7)		/* invalidate entry */
 4:	sync
-	tlbie	r4			/* in hw tlb too */
+99:	tlbie	r4			/* in hw tlb too */
 	isync
 	blr
 
@@ -1674,4 +1841,3 @@ swapper_pg_dir:
 	.globl	cmd_line
 cmd_line:
 	.space	512
-
