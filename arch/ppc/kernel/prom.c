@@ -1,5 +1,5 @@
 /*
- * $Id: prom.c,v 1.57 1999/05/20 20:34:27 cort Exp $
+ * $Id: prom.c,v 1.58 1999/05/24 20:48:32 cort Exp $
  *
  * Procedures for interfacing to the Open Firmware PROM on
  * Power Macintosh computers.
@@ -24,6 +24,7 @@
 #include <asm/io.h>
 #include <asm/smp.h>
 #include <asm/bootx.h>
+#include <asm/system.h>
 
 /*
  * Properties whose value is longer than this get excluded from our
