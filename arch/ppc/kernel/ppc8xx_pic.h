@@ -10,6 +10,7 @@ void m8xx_pic_init(void);
 void m8xx_do_IRQ(struct pt_regs *regs,
                  int            cpu,
                  int            isfake);
+int m8xx_get_irq(struct pt_regs *regs);
 
 #ifdef CONFIG_MBX
 #include "i8259.h"
