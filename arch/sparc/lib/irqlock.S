@@ -1,4 +1,4 @@
-/* $Id: irqlock.S,v 1.1 1997-04-18 05:44:40 davem Exp $
+/* $Id: irqlock.S,v 1.2 1997-04-19 04:33:37 davem Exp $
  * irqlock.S: High performance IRQ global locking and interrupt entry.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -122,9 +122,9 @@ ___global_cli:
 	ldub	[%g3 + %lo(global_irq_holder)], %g1
 	rd	%psr, %g2
 	cmp	%g1, %g7
+	or	%g2, PSR_PIL, %g2
 	be	__global_cli_out
-	 or	%g2, PSR_PIL, %g2
-	wr	%g2, 0x0, %psr
+	 wr	%g2, 0x0, %psr			! XXX some sparcs may choke on this...
 	sethi	%hi(local_irq_count), %g3
 	or	%g3, %lo(local_irq_count), %g3
 	or	%g5, %lo(global_irq_lock), %g1
