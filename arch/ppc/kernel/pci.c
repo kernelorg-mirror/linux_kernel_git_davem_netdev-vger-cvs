@@ -1,5 +1,5 @@
 /*
- * $Id: pci.c,v 1.34 1998/07/08 21:02:34 geert Exp $
+ * $Id: pci.c,v 1.35 1998/07/15 20:34:36 mj Exp $
  * Common pmac/prep/chrp pci routines. -- Cort
  */
 
@@ -51,71 +51,34 @@ int (*ptr_pcibios_write_config_word)(unsigned char bus, unsigned char dev_fn,
 int (*ptr_pcibios_write_config_dword)(unsigned char bus, unsigned char dev_fn,
 				      unsigned char offset, unsigned int val);
 
-extern int pmac_pcibios_read_config_byte(unsigned char bus, unsigned char dev_fn,
-					 unsigned char offset, unsigned char *val);
-extern int pmac_pcibios_read_config_word(unsigned char bus, unsigned char dev_fn,
-					 unsigned char offset, unsigned short *val);
-extern int pmac_pcibios_read_config_dword(unsigned char bus, unsigned char dev_fn,
-					  unsigned char offset, unsigned int *val);
-extern int pmac_pcibios_write_config_byte(unsigned char bus, unsigned char dev_fn,
-					  unsigned char offset, unsigned char val);
-extern int pmac_pcibios_write_config_word(unsigned char bus, unsigned char dev_fn,
-					  unsigned char offset, unsigned short val);
-extern int pmac_pcibios_write_config_dword(unsigned char bus, unsigned char dev_fn,
-					   unsigned char offset, unsigned int val);
+#define decl_config_access_method(name) \
+extern int name##_pcibios_read_config_byte(unsigned char bus, \
+	unsigned char dev_fn, unsigned char offset, unsigned char *val); \
+extern int name##_pcibios_read_config_word(unsigned char bus, \
+	unsigned char dev_fn, unsigned char offset, unsigned short *val); \
+extern int name##_pcibios_read_config_dword(unsigned char bus, \
+	unsigned char dev_fn, unsigned char offset, unsigned int *val); \
+extern int name##_pcibios_write_config_byte(unsigned char bus, \
+	unsigned char dev_fn, unsigned char offset, unsigned char val); \
+extern int name##_pcibios_write_config_word(unsigned char bus, \
+	unsigned char dev_fn, unsigned char offset, unsigned short val); \
+extern int name##_pcibios_write_config_dword(unsigned char bus, \
+	unsigned char dev_fn, unsigned char offset, unsigned int val)
 
-extern int gg2_pcibios_read_config_byte(unsigned char bus, unsigned char dev_fn,
-					 unsigned char offset, unsigned char *val);
-extern int gg2_pcibios_read_config_word(unsigned char bus, unsigned char dev_fn,
-					 unsigned char offset, unsigned short *val);
-extern int gg2_pcibios_read_config_dword(unsigned char bus, unsigned char dev_fn,
-					  unsigned char offset, unsigned int *val);
-extern int gg2_pcibios_write_config_byte(unsigned char bus, unsigned char dev_fn,
-					  unsigned char offset, unsigned char val);
-extern int gg2_pcibios_write_config_word(unsigned char bus, unsigned char dev_fn,
-					  unsigned char offset, unsigned short val);
-extern int gg2_pcibios_write_config_dword(unsigned char bus, unsigned char dev_fn,
-					   unsigned char offset, unsigned int val);
+#define set_config_access_method(name) \
+	ptr_pcibios_read_config_byte = name##_pcibios_read_config_byte; \
+	ptr_pcibios_read_config_word = name##_pcibios_read_config_word; \
+	ptr_pcibios_read_config_dword = name##_pcibios_read_config_dword; \
+	ptr_pcibios_write_config_byte = name##_pcibios_write_config_byte; \
+	ptr_pcibios_write_config_word = name##_pcibios_write_config_word; \
+	ptr_pcibios_write_config_dword = name##_pcibios_write_config_dword
 
-extern int raven_pcibios_read_config_byte(unsigned char bus, unsigned char dev_fn,
-					 unsigned char offset, unsigned char *val);
-extern int raven_pcibios_read_config_word(unsigned char bus, unsigned char dev_fn,
-					 unsigned char offset, unsigned short *val);
-extern int raven_pcibios_read_config_dword(unsigned char bus, unsigned char dev_fn,
-					  unsigned char offset, unsigned int *val);
-extern int raven_pcibios_write_config_byte(unsigned char bus, unsigned char dev_fn,
-					  unsigned char offset, unsigned char val);
-extern int raven_pcibios_write_config_word(unsigned char bus, unsigned char dev_fn,
-					  unsigned char offset, unsigned short val);
-extern int raven_pcibios_write_config_dword(unsigned char bus, unsigned char dev_fn,
-					   unsigned char offset, unsigned int val);
-
-
-extern int prep_pcibios_read_config_byte(unsigned char bus, unsigned char dev_fn,
-					 unsigned char offset, unsigned char *val);
-extern int prep_pcibios_read_config_word(unsigned char bus, unsigned char dev_fn,
-					 unsigned char offset, unsigned short *val);
-extern int prep_pcibios_read_config_dword(unsigned char bus, unsigned char dev_fn,
-					  unsigned char offset, unsigned int *val);
-extern int prep_pcibios_write_config_byte(unsigned char bus, unsigned char dev_fn,
-					  unsigned char offset, unsigned char val);
-extern int prep_pcibios_write_config_word(unsigned char bus, unsigned char dev_fn,
-					  unsigned char offset, unsigned short val);
-extern int prep_pcibios_write_config_dword(unsigned char bus, unsigned char dev_fn,
-					   unsigned char offset, unsigned int val);
-
-extern int mbx_pcibios_read_config_byte(unsigned char bus, unsigned char dev_fn,
-					 unsigned char offset, unsigned char *val);
-extern int mbx_pcibios_read_config_word(unsigned char bus, unsigned char dev_fn,
-					 unsigned char offset, unsigned short *val);
-extern int mbx_pcibios_read_config_dword(unsigned char bus, unsigned char dev_fn,
-					  unsigned char offset, unsigned int *val);
-extern int mbx_pcibios_write_config_byte(unsigned char bus, unsigned char dev_fn,
-					  unsigned char offset, unsigned char val);
-extern int mbx_pcibios_write_config_word(unsigned char bus, unsigned char dev_fn,
-					  unsigned char offset, unsigned short val);
-extern int mbx_pcibios_write_config_dword(unsigned char bus, unsigned char dev_fn,
-					   unsigned char offset, unsigned int val);
+decl_config_access_method(pmac);
+decl_config_access_method(grackle);
+decl_config_access_method(gg2);
+decl_config_access_method(raven);
+decl_config_access_method(prep);
+decl_config_access_method(mbx);
 
 int pcibios_read_config_byte(unsigned char bus, unsigned char dev_fn,
 			     unsigned char offset, unsigned char *val)
@@ -160,14 +123,6 @@ __initfunc(void pcibios_init(void))
 __initfunc(void
 	   setup_pci_ptrs(void))
 {
-#define set_config_access_method(name) \
-	ptr_pcibios_read_config_byte = name##_pcibios_read_config_byte; \
-	ptr_pcibios_read_config_word = name##_pcibios_read_config_word; \
-	ptr_pcibios_read_config_dword = name##_pcibios_read_config_dword; \
-	ptr_pcibios_write_config_byte = name##_pcibios_write_config_byte; \
-	ptr_pcibios_write_config_word = name##_pcibios_write_config_word; \
-	ptr_pcibios_write_config_dword = name##_pcibios_write_config_dword
-
 	PPC_DEVICE *hostbridge;
 #ifndef CONFIG_MBX  
 	switch (_machine) {
@@ -197,7 +152,12 @@ __initfunc(void
 		}
 		break;
 	case _MACH_Pmac:
-		set_config_access_method(pmac);
+		if (find_devices("pci") != 0) {
+			/* looks like a G3 powermac */
+			set_config_access_method(grackle);
+		} else {
+			set_config_access_method(pmac);
+		}
 		break;
 	case _MACH_chrp:
 		if ( !strncmp("MOT",
