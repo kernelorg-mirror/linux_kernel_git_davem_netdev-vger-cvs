@@ -590,9 +590,9 @@ static int vfb_getcolreg(u_int regno, u_int *red, u_int *green, u_int *blue,
 {
     if (regno > 255)
 	return 1;
-    *red = (palette[regno].red<<8) || palette[regno].red;
-    *green = (palette[regno].green<<8) || palette[regno].green;
-    *blue = (palette[regno].blue<<8) || palette[regno].blue;
+    *red = (palette[regno].red<<8) | palette[regno].red;
+    *green = (palette[regno].green<<8) | palette[regno].green;
+    *blue = (palette[regno].blue<<8) | palette[regno].blue;
     *transp = 0;
     return 0;
 }

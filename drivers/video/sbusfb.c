@@ -811,9 +811,9 @@ static int sbusfb_getcolreg(u_int regno, u_int *red, u_int *green, u_int *blue,
 
 	if (!fb->color_map || regno > 255)
 		return 1;
-	*red = (fb->color_map CM(regno, 0)<<8) || fb->color_map CM(regno, 0);
-	*green = (fb->color_map CM(regno, 1)<<8) || fb->color_map CM(regno, 1);
-	*blue = (fb->color_map CM(regno, 2)<<8) || fb->color_map CM(regno, 2);
+	*red = (fb->color_map CM(regno, 0)<<8) | fb->color_map CM(regno, 0);
+	*green = (fb->color_map CM(regno, 1)<<8) | fb->color_map CM(regno, 1);
+	*blue = (fb->color_map CM(regno, 2)<<8) | fb->color_map CM(regno, 2);
 	*transp = 0;
 	return 0;
 }
