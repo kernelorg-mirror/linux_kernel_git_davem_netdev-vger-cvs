@@ -98,4 +98,8 @@ typedef elf_fpreg_t elf_fpregset_t[ELF_NFPREG];
 	_dest[32] = _dump.regs[EF_PS];				\
 }
 
+#ifdef __KERNEL__
+#define SET_PERSONALITY(ibcs2) current->personality = (ibcs2 ? PER_SVR4 : PER_LINUX)
+#endif
+
 #endif

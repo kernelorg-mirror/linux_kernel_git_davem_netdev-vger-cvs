@@ -70,4 +70,8 @@ typedef struct user_i387_struct elf_fpregset_t;
 	pr_reg[15] = regs->esp;				\
 	pr_reg[16] = regs->xss;
 
+#ifdef __KERNEL__
+#define SET_PERSONALITY(ibcs2) current->personality = (ibcs2 ? PER_SVR4 : PER_LINUX)
+#endif
+
 #endif

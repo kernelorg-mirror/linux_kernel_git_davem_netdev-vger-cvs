@@ -1,4 +1,4 @@
-/* $Id: elf.h,v 1.8 1997-08-21 18:09:07 richard Exp $ */
+/* $Id: elf.h,v 1.9 1997-09-23 12:54:08 jj Exp $ */
 #ifndef __ASM_SPARC64_ELF_H
 #define __ASM_SPARC64_ELF_H
 
@@ -46,6 +46,16 @@ typedef unsigned long elf_fpregset_t;
 
 #ifndef ELF_ET_DYN_BASE
 #define ELF_ET_DYN_BASE         (2 * TASK_SIZE / 3)
+#endif
+
+#ifdef __KERNEL__
+#define SET_PERSONALITY(ibcs2)					\
+do {								\
+	if (ibcs2)						\
+		current->personality = PER_SVR4;		\
+	else if (current->personality != PER_LINUX32)		\
+		current->personality = PER_LINUX;		\
+} while (0)
 #endif
 
 #endif /* !(__ASM_SPARC64_ELF_H) */

@@ -696,7 +696,7 @@ do_load_elf_binary(struct linux_binprm * bprm, struct pt_regs * regs)
 	kfree(elf_phdata);
 
 	if (interpreter_type != INTERPRETER_AOUT) sys_close(elf_exec_fileno);
-	current->personality = (ibcs2_interpreter ? PER_SVR4 : PER_LINUX);
+	SET_PERSONALITY(ibcs2_interpreter);
 
 	if (current->exec_domain && current->exec_domain->module)
 		__MOD_DEC_USE_COUNT(current->exec_domain->module);
