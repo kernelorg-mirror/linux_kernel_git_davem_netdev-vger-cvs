@@ -1,4 +1,4 @@
-/* $Id: processor.h,v 1.54 1999-05-25 16:53:38 jj Exp $
+/* $Id: processor.h,v 1.55 1999-05-27 04:52:54 davem Exp $
  * include/asm-sparc64/processor.h
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -6,6 +6,12 @@
 
 #ifndef __ASM_SPARC64_PROCESSOR_H
 #define __ASM_SPARC64_PROCESSOR_H
+
+/*
+ * Sparc64 implementation of macro that returns current
+ * instruction pointer ("program counter").
+ */
+#define current_text_addr() ({ void *pc; __asm__("rd %%pc, %0" : "=r" (pc)); pc; })
 
 #include <asm/asi.h>
 #include <asm/a.out.h>

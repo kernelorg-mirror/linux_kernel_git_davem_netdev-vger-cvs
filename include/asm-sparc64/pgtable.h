@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.104 1999-05-13 07:15:35 jj Exp $
+/* $Id: pgtable.h,v 1.105 1999-05-27 04:52:51 davem Exp $
  * pgtable.h: SpitFire page table operations.
  *
  * Copyright 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -247,17 +247,6 @@ extern __inline__ void flush_tlb_page(struct vm_area_struct *vma, unsigned long 
 }
 
 #endif
-
-/* This will change for Cheetah and later chips. */
-#define VPTE_BASE	0xfffffffe00000000
-
-extern __inline__ void flush_tlb_pgtables(struct mm_struct *mm, unsigned long start,
-					  unsigned long end)
-{
-	flush_tlb_range(mm,
-			VPTE_BASE + (((long)start) >> (PAGE_SHIFT - 3)),
-			VPTE_BASE + (((long)end) >> (PAGE_SHIFT - 3)));
-}
 
 #define mk_pte(page, pgprot)		(__pte(__pa(page) | pgprot_val(pgprot)))
 #define mk_pte_phys(physpage, pgprot)	(__pte((physpage) | pgprot_val(pgprot)))
