@@ -1,7 +1,8 @@
-/* $Id$
+/* $Id: ppc-stub.c,v 1.1 1998/04/10 10:18:58 geert Exp $
  * ppc-stub.c:  KGDB support for the Linux kernel.
  *
  * adapted from arch/sparc/kernel/sparc-stub.c for the PowerPC
+ * some stuff borrowed from Paul Mackerras' xmon
  * Copyright (C) 1998 Michael AK Tesch (tesch@cs.wisc.edu)
  *
  * Modifications to run under Linux
@@ -61,8 +62,7 @@
  *
  *    g             return the value of the CPU registers  hex data or ENN
  *    G             set the value of the CPU registers     OK or ENN
- *    qOffsets      Get section offsets.  Reply is
-Text=xxx;Data=yyy;Bss=zzz
+ *    qOffsets      Get section offsets.  Reply is Text=xxx;Data=yyy;Bss=zzz
  *
  *    mAA..AA,LLLL  Read LLLL bytes at address AA..AA      hex data or ENN
  *    MAA..AA,LLLL: Write LLLL bytes at address AA.AA      OK or ENN
@@ -87,8 +87,7 @@ Text=xxx;Data=yyy;Bss=zzz
  *
  * where
  * <packet info> :: <characters representing the command or response>
- * <checksum>    :: < two hex digits computed as modulo 256 sum of
-<packetinfo>>
+ * <checksum>    :: <two hex digits computed as modulo 256 sum of <packetinfo>>
  *
  * When a packet is received, it is first acknowledged with either '+' or '-'.
  * '+' indicates a successful transfer.  '-' indicates a failed transfer.
@@ -142,6 +141,28 @@ static void exceptionHandler(int tnum, unsigned int *tfunc)
 }
 #endif
 
+int
+kgdb_setjmp(long *buf)
+{
+	asm ("mflr 0; stw 0,0(%0);"
+	     "stw 1,4(%0); stw 2,8(%0);"
+	     "mfcr 0; stw 0,12(%0);"
+	     "stmw 13,16(%0)"
+	     : : "r" (buf));
+	/* XXX should save fp regs as well */
+	return 0;
+}
+void
+kgdb_longjmp(long *buf, int val)
+{
+	if (val == 0)
+		val = 1;
+	asm ("lmw 13,16(%0);"
+	     "lwz 0,12(%0); mtcrf 0x38,0;"
+	     "lwz 0,0(%0); lwz 1,4(%0); lwz 2,8(%0);"
+	     "mtlr 0; mr 3,%1"
+	     : : "r" (buf), "r" (val));
+}
 /* Convert ch from a hex digit to an int */
 static int
 hex(unsigned char ch)
@@ -164,7 +185,7 @@ mem2hex(char *mem, char *buf, int count)
 {
 	unsigned char ch;
 
-	if (setjmp((long*)fault_jmp_buf) == 0) {
+	if (kgdb_setjmp((long*)fault_jmp_buf) == 0) {
 		debugger_fault_handler = kgdb_fault_handler;
 		while (count-- > 0) {
 			ch = *mem++;
@@ -188,7 +209,7 @@ hex2mem(char *buf, char *mem, int count)
 	int i;
 	unsigned char ch;
 
-	if (setjmp((long*)fault_jmp_buf) == 0) {
+	if (kgdb_setjmp((long*)fault_jmp_buf) == 0) {
 		debugger_fault_handler = kgdb_fault_handler;
 		for (i=0; i<count; i++) {
 			ch = hex(*buf++) << 4;
@@ -215,7 +236,7 @@ hexToInt(char **ptr, int *intValue)
 
 	*intValue = 0;
 
-	if (setjmp((long*)fault_jmp_buf) == 0) {
+	if (kgdb_setjmp((long*)fault_jmp_buf) == 0) {
 		debugger_fault_handler = kgdb_fault_handler;
 		while (**ptr) {
 			hexValue = hex(**ptr);
@@ -247,7 +268,7 @@ getpacket(char *buffer)
 
 	do {
 		/* wait around for the start character, ignore all other
-characters */
+		 * characters */
 		while ((ch = (getDebugChar() & 0x7f)) != '$') ;
 
 		checksum = 0;
@@ -277,8 +298,7 @@ characters */
 				putDebugChar('-');	/* failed checksum */
 			else {
 				putDebugChar('+'); /* successful transfer */
-				/* if a sequence char is present, reply the
-ID */
+				/* if a sequence char is present, reply the ID */
 				if (buffer[2] == ':') {
 					putDebugChar(buffer[0]);
 					putDebugChar(buffer[1]);
@@ -371,7 +391,7 @@ void set_debug_traps(void)
 
 static void kgdb_fault_handler(struct pt_regs *regs)
 {
-	longjmp((long*)fault_jmp_buf, 1);
+	kgdb_longjmp((long*)fault_jmp_buf, 1);
 }
 
 int kgdb_bpt(struct pt_regs *regs)
@@ -420,8 +440,7 @@ static struct hard_trap_info
 	{ 0x400, SIGBUS },			/* instruction bus error */
 	{ 0x500, SIGINT },			/* interrupt */
 	{ 0x600, SIGBUS },			/* alingment */
-	{ 0x700, SIGILL },			/* reserved instruction or
-sumpin' */
+	{ 0x700, SIGILL },			/* reserved instruction or sumpin' */
 	{ 0x800, SIGFPE },			/* fpu unavail */
 	{ 0x900, SIGALRM },			/* decrementer */
 	{ 0xa00, SIGILL },			/* reserved */
@@ -590,17 +609,15 @@ handle_exception (struct pt_regs *regs)
 			strcpy(remcomOutBuffer,"OK");
 			break;
 
-		case 'm':	  /* mAA..AA,LLLL  Read LLLL bytes at
-address AA..AA */
-			/* Try to read %x,%x.  */
+		case 'm':	/* mAA..AA,LLLL  Read LLLL bytes at address AA..AA */
+				/* Try to read %x,%x.  */
 
 			ptr = &remcomInBuffer[1];
 
 			if (hexToInt(&ptr, &addr)
 			    && *ptr++ == ','
 			    && hexToInt(&ptr, &length))	{
-				if (mem2hex((char *)addr, remcomOutBuffer,
-length))
+				if (mem2hex((char *)addr, remcomOutBuffer,length))
 					break;
 				strcpy (remcomOutBuffer, "E03");
 			} else {
@@ -608,8 +625,7 @@ length))
 			}
 			break;
 
-		case 'M': /* MAA..AA,LLLL: Write LLLL bytes at address
-AA.AA return OK */
+		case 'M': /* MAA..AA,LLLL: Write LLLL bytes at address AA.AA return OK */
 			/* Try to read '%x,%x:'.  */
 
 			ptr = &remcomInBuffer[1];
@@ -631,8 +647,7 @@ AA.AA return OK */
 
 		case 'k':    /* kill the program, actually just continue */
 		case 'c':    /* cAA..AA  Continue; address AA..AA optional */
-			/* try to read optional parameter, pc unchanged if
-no parm */
+			/* try to read optional parameter, pc unchanged if no parm */
 
 			ptr = &remcomInBuffer[1];
 			if (hexToInt(&ptr, &addr)) {

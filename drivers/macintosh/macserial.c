@@ -296,7 +296,8 @@ static _INLINE_ void receive_chars(struct mac_serial *info,
 
 #ifdef CONFIG_KGDB
 		if (info->kgdb_channel) {
-			breakpoint();
+			if (ch == 0x03 || ch == '$')
+				breakpoint();
 			return;
 		}
 #endif

@@ -1,4 +1,4 @@
-/* $Id$
+/* $Id: kgdb.h,v 1.1 1998/04/10 10:19:14 geert Exp $
  * kgdb.h: Defines and declarations for serial line source level
  *         remote debugging of the Linux kernel using gdb.
  *
@@ -43,13 +43,6 @@ static void handle_exception (struct pt_regs *regs);
 extern void kgdb_interruptible(int); /* control interrupts from serial */
 extern void putDebugChar(char);   /* write a single character      */
 extern char getDebugChar(void);   /* read and return a single char */
-
-/* Things that we rely on xmon for */
-int xmon_setjmp(long *buf);
-void xmon_longjmp(long *buf, int val);
-
-#define setjmp xmon_setjmp
-#define longjmp xmon_longjmp
 
 #endif /* !(__ASSEMBLY__) */
 #endif /* !(_PPC_KGDB_H) */
