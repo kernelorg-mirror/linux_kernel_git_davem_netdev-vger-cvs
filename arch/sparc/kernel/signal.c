@@ -1,4 +1,4 @@
-/*  $Id: signal.c,v 1.52 1996-10-11 00:59:57 davem Exp $
+/*  $Id: signal.c,v 1.53 1996-10-15 03:50:31 miguel Exp $
  *  linux/arch/sparc/kernel/signal.c
  *
  *  Copyright (C) 1991, 1992  Linus Torvalds
@@ -55,16 +55,15 @@ asmlinkage inline void _sigpause_common(unsigned int set, struct pt_regs *regs)
 	while (1) {
 		current->state = TASK_INTERRUPTIBLE;
 		schedule();
-		if (do_signal(mask, regs, 0, 0)) {
-			/*
-			 * Return -EINTR and set condition code here,
-			 * so the interrupted system call actually returns
-			 * these.
-			 */
-			regs->psr |= PSR_C;
-			regs->u_regs[UREG_I0] = EINTR;
+		/*
+		 * Return -EINTR and set condition code here,
+		 * so the interrupted system call actually returns
+		 * these.
+		 */
+		regs->psr |= PSR_C;
+		regs->u_regs[UREG_I0] = EINTR;
+		if (do_signal(mask, regs, 0, 0))
 			return;
-		}
 	}
 }
 
@@ -228,9 +227,9 @@ setup_svr4_frame(struct sigaction *sa, unsigned long pc, unsigned long npc,
 	svr4_gwindows_t *gw;
 	svr4_ucontext_t *uc;
 	int window = 0;
-	
+
 	synchronize_user_stack();
-	sfp = (svr4_signal_frame_t *) regs->u_regs[UREG_FP];
+	sfp = (svr4_signal_frame_t *) regs->u_regs[UREG_FP] - REGWIN_SZ;
 	sfp = (svr4_signal_frame_t *) (((unsigned long) sfp)-SVR4_SF_ALIGNED);
 
 	if (invalid_frame_pointer (sfp, sizeof (*sfp))){
@@ -313,9 +312,19 @@ setup_svr4_frame(struct sigaction *sa, unsigned long pc, unsigned long npc,
 	regs->npc = (regs->pc + 4);
 
 	/* Arguments passed to signal handler */
-	regs->u_regs[UREG_I0] = signr;
-	regs->u_regs[UREG_I1] = (uint) si;
-	regs->u_regs[UREG_I2] = (uint) uc;
+	if (regs->u_regs [14]){
+		struct reg_window *rw = (struct reg_window *) regs->u_regs [14];
+
+		rw->ins [0] = signr;
+		rw->ins [1] = (uint) si;
+		rw->ins [2] = (uint) uc;
+		rw->ins [6] = sfp;            /* frame pointer */
+#if 0
+		regs->u_regs[UREG_I0] = signr;
+		regs->u_regs[UREG_I1] = (uint) si;
+		regs->u_regs[UREG_I2] = (uint) uc;
+#endif
+	}
 }
 
 asmlinkage int
