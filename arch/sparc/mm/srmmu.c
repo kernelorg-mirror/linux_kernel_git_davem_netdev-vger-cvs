@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.144 1997-05-04 02:21:31 davem Exp $
+/* $Id: srmmu.c,v 1.145 1997-05-04 10:02:15 ecd Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -77,7 +77,7 @@ ctxd_t *srmmu_context_table;
 /* Don't change this without changing access to this
  * in arch/sparc/mm/viking.S
  */
-struct srmmu_trans {
+static struct srmmu_trans {
 	unsigned long vbase;
 	unsigned long pbase;
 	unsigned long size;
@@ -85,7 +85,8 @@ struct srmmu_trans {
 
 #define SRMMU_HASHSZ	256
 
-static struct srmmu_trans *srmmu_v2p_hash[SRMMU_HASHSZ];
+/* Not static, viking.S uses it. */
+struct srmmu_trans *srmmu_v2p_hash[SRMMU_HASHSZ];
 static struct srmmu_trans *srmmu_p2v_hash[SRMMU_HASHSZ];
 
 #define srmmu_ahashfn(addr)	((addr) >> 24)
@@ -2042,7 +2043,7 @@ check_and_return:
 	stack_top = page_offset - PAGE_SIZE;
 #if 1
 	for(entry = 0; srmmu_map[entry].size; entry++) {
-		printk("[%d]: v[%08lx,%08lx](%x) p[%08lx]\n", entry,
+		printk("[%d]: v[%08lx,%08lx](%lx) p[%08lx]\n", entry,
 		       srmmu_map[entry].vbase,
 		       srmmu_map[entry].vbase + srmmu_map[entry].size,
 		       srmmu_map[entry].size,
