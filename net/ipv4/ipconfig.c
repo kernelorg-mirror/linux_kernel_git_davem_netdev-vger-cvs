@@ -1,5 +1,5 @@
 /*
- *  $Id: ipconfig.c,v 1.12 1998-05-03 14:30:53 alan Exp $
+ *  $Id: ipconfig.c,v 1.13 1998-06-09 03:40:47 zaitcev Exp $
  *
  *  Automatic Configuration of IP -- use BOOTP or RARP or user-supplied
  *  information to configure own IP address and routes.
@@ -1072,8 +1072,8 @@ __initfunc(int ip_auto_config(void))
 }
 
 /*
- *  Decode any IP configuration options in the "ipconfig" kernel command
- *  line parameter. It consists of option fields separated by colons in
+ *  Decode any IP configuration options in the "ip=" or "nfsaddrs=" kernel
+ *  command line parameter. It consists of option fields separated by colons in
  *  the following order:
  *
  *  <client-ip>:<server-ip>:<gw-ip>:<netmask>:<host name>:<device>:<bootp|rarp>
