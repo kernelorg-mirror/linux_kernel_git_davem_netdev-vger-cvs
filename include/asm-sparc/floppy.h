@@ -129,14 +129,12 @@ static void sun_82072_fd_outb(unsigned char value, int port)
 		 *               drive attached to a Sun controller
 		 *               and it will be at drive zero.
 		 */
-#if 0
-		if(value & 0xf0)
-#else
-		if(value & 0x10)
-#endif
-			set_auxio(AUXIO_FLPY_DSEL, 0);
-		else
-			set_auxio(0, AUXIO_FLPY_DSEL);
+		{
+			unsigned bits = 0;
+			if (value & 0x10) bits |= AUXIO_FLPY_DSEL;
+			if ((value & 0x80) == 0) bits |= AUXIO_FLPY_EJCT;
+			set_auxio(bits, (~bits) & (AUXIO_FLPY_DSEL|AUXIO_FLPY_EJCT));
+		}
 		break;
 	case 5: /* FD_DATA */
 		sun_fdc->data_82072 = value;
@@ -347,14 +345,17 @@ static int sun_floppy_init(void)
 		}
 	}
 
-	/* P3: The only realiable way which I found for ejection
+	/* P3: The only reliable way which I found for ejection
 	 * of boot floppy. AUXIO_FLPY_EJCT is not enougth alone.
 	 */
+	/* Bring EJECT line to normal. */
 	set_auxio(AUXIO_FLPY_EJCT, 0);
 	udelay(1000);
+	/* Start the pulse, enable drive activity. */
 	set_auxio(AUXIO_FLPY_DSEL, AUXIO_FLPY_EJCT);
 	udelay(1000);
-	set_auxio(0, AUXIO_FLPY_DSEL);
+	/* End the pulse. */
+	set_auxio(AUXIO_FLPY_EJCT, AUXIO_FLPY_DSEL);
 
 	/* Success... */
 	return (int) sun_fdc;
