@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.72 1998-09-09 05:35:58 davem Exp $
+/*  $Id: process.c,v 1.73 1998-09-19 04:33:47 davem Exp $
  *  arch/sparc64/kernel/process.c
  *
  *  Copyright (C) 1995, 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -407,7 +407,10 @@ void flush_thread(void)
 		 * where we grab a new one.
 		 */
 		spin_lock(&scheduler_lock);
-		get_mmu_context(current);
+		__cli();
+		/* NOTE: flushw_user() is not needed... */
+		__get_mmu_context(current);
+		__sti();
 		spin_unlock(&scheduler_lock);
 	}
 	if (current->tss.flags & SPARC_FLAG_32BIT)

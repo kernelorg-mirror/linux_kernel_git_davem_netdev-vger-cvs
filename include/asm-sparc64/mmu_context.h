@@ -1,4 +1,4 @@
-/* $Id: mmu_context.h,v 1.26 1998-07-31 10:42:38 jj Exp $ */
+/* $Id: mmu_context.h,v 1.27 1998-09-19 04:33:57 davem Exp $ */
 #ifndef __SPARC64_MMU_CONTEXT_H
 #define __SPARC64_MMU_CONTEXT_H
 
@@ -37,13 +37,20 @@ extern void get_new_mmu_context(struct mm_struct *mm);
 	} 									\
 } while (0)
 
-extern __inline__ void get_mmu_context(struct task_struct *tsk)
+/* This routine must called with interrupts off,
+ * this is necessary to guarentee that the current->tss.ctx
+ * to CPU secontary context register relationship is maintained
+ * when traps can happen.
+ *
+ * Also the caller must flush the current set of user windows
+ * to the stack (if necessary) before we get here.
+ */
+extern __inline__ void __get_mmu_context(struct task_struct *tsk)
 {
 	register unsigned long paddr asm("o5");
 	register unsigned long pgd_cache asm("o4");
 	struct mm_struct *mm = tsk->mm;
 
-	flushw_user();
 	if(!(tsk->tss.flags & SPARC_FLAG_KTHREAD)	&&
 	   !(tsk->flags & PF_EXITING)) {
 		unsigned long ctx = tlb_context_cache;
@@ -82,11 +89,24 @@ extern __inline__ void get_mmu_context(struct task_struct *tsk)
 	  : "o3");
 }
 
+/* Now we define this as a do nothing macro, because the only
+ * generic user right now is the scheduler, and we handle all
+ * the atomicity issues by having switch_to() call the above
+ * function itself.
+ */
+#define get_mmu_context(x)	do { } while(0)
+
 /*
  * After we have set current->mm to a new value, this activates
  * the context for the new mm so we see the new mappings.
  */
-#define activate_context(tsk)	get_mmu_context(tsk)
+#define activate_context(__tsk)		\
+do {	unsigned long __flags;		\
+	__save_and_cli(__flags);	\
+	flushw_user();			\
+	__get_mmu_context(__tsk);	\
+	__restore_flags(__flags);	\
+} while(0)
 
 #endif /* !(__ASSEMBLY__) */
 
