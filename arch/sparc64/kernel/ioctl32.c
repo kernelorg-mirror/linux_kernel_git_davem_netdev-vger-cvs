@@ -1,4 +1,4 @@
-/* $Id: ioctl32.c,v 1.4 1997-05-29 12:44:52 jj Exp $
+/* $Id: ioctl32.c,v 1.5 1997-05-31 05:04:49 davem Exp $
  * ioctl32.c: Conversion between 32bit and 64bit native ioctls.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -19,9 +19,11 @@
 #include <asm/types.h>
 #include <asm/uaccess.h>
 
-/* As gcc will warn about casting u32 to some ptr, we have to cast it to unsigned long first, and that's what is A() for.
- * You just do (void *)A(x), instead of having to type (void *)((unsigned long)x) or instead of just (void *)x, which will
- * produce warnings */
+/* As gcc will warn about casting u32 to some ptr, we have to cast it to
+ * unsigned long first, and that's what is A() for.
+ * You just do (void *)A(x), instead of having to type (void *)((unsigned long)x)
+ * or instead of just (void *)x, which will produce warnings.
+ */
 #define A(x) ((unsigned long)x)
 
 extern asmlinkage int sys_ioctl(unsigned int fd, unsigned int cmd, unsigned long arg);
@@ -117,25 +119,88 @@ asmlinkage int sys32_ioctl(unsigned int fd, unsigned int cmd, u32 arg)
 
 	lock_kernel();
 	if (fd >= NR_OPEN || !(filp = current->files->fd[fd]))
-		goto out;
+		goto out2;
 	if (!filp->f_op || !filp->f_op->ioctl) {
 		error = sys_ioctl (fd, cmd, (unsigned long)arg);
 		goto out;
 	}
 	error = -EFAULT;
 	switch (cmd) {
-		case SIOCGIFCONF:
-			error = dev_ifconf(fd, arg);
-			goto out;
-			break;
-		default:
-			error = sys_ioctl (fd, cmd, (unsigned long)arg);
-			goto out;
+	case SIOCGIFCONF:
+		error = dev_ifconf(fd, arg);
+		goto out;
+		break;
+
+	/* List here exlicitly which ioctl's are known to have
+	 * compatable types passed or none at all...
+	 */
+
+	/* Bit T */
+	case TCGETA:
+	case TCSETA:
+	case TCSETAW:
+	case TCSETAF:
+	case TCSBRK:
+	case TCXONC:
+	case TCFLSH:
+	case TCGETS:
+	case TCSETS:
+	case TCSETSW:
+	case TCSETSF:
+
+	/* Little t */
+	case TIOCGETD:
+	case TIOCSETD:
+	case TIOCEXCL:
+	case TIOCNXCL:
+	case TIOCCONS:
+	case TIOCGSOFTCAR:
+	case TIOCSSOFTCAR:
+	case TIOCSWINSZ:
+	case TIOCGWINSZ:
+	case TIOCMGET:
+	case TIOCMBIC:
+	case TIOCMBIS:
+	case TIOCMSET:
+	case TIOCPKT:
+	case TIOCNOTTY:
+	case TIOCSTI:
+	case TIOCOUTQ:
+	case TIOCSPGRP:
+	case TIOCGPGRP:
+	case TIOCSCTTY:
+
+	/* Little f */
+	case FIOCLEX:
+	case FIONCLEX:
+	case FIOASYNC:
+	case FIONBIO:
+	case FIONREAD: /* This is also TIOCINQ */
+
+	/* Socket level stuff */
+	case FIOSETOWN:
+	case SIOCSPGRP:
+	case FIOGETOWN:
+	case SIOCGPGRP:
+	case SIOCATMARK:
+	case SIOCGSTAMP:
+		error = sys_ioctl (fd, cmd, (unsigned long)arg);
+		goto out;
+		break;
+
+	default:
+		printk("sys32_ioctl: Unknown cmd fd(%d) cmd(%08x) arg(%08x)\n",
+		       (int)fd, (unsigned int)cmd, (unsigned int)arg);
+		error = -EINVAL;
+		goto out2;
+		break;
 	}
 out:
 	if (error == -EINVAL) {
-		printk ("sys32_ioctl on %016lx's %08x returns EINVAL\n", filp->f_op ? (long)filp->f_op->ioctl : 0UL, cmd);
+		printk ("sys32_ioctl on %016lx's %08x returns EINVAL\n",
+			filp->f_op ? (long)filp->f_op->ioctl : 0UL, cmd);
 	}
+out2:
 	unlock_kernel();
 	return error;
 }
