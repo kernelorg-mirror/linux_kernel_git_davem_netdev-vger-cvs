@@ -7,29 +7,15 @@
 #
 # Note 2! The CFLAGS definition is now in the main makefile...
 
-.s.o:
-	$(AS) -o $*.o $<
-.c.o:
-	$(CC) $(CFLAGS) -c $<
-.S.s:
-	$(CPP) -D__ASSEMBLY__ -ansi $< -o $*.s
-.S.o:
-	$(CC) -D__ASSEMBLY__ -ansi -c $< -o $*.o
+# Also note that s4ctlb.o _must_ be the last object file
 
-# Note that s4ctlb.o _must_ be the last object file
-
-OBJS	= fault.o vac-flush.o init.o sun4c.o srmmu.o loadmmu.o mbus.o \
-	  s4ctlb.o
-
-mm.o: $(OBJS)
-	$(LD) -r -o mm.o $(OBJS)
+O_TARGET := mm.o
+O_OBJS   := fault.o vac-flush.o init.o sun4c.o srmmu.o loadmmu.o mbus.o \
+            s4ctlb.o
 
 s4ctlb.o: s4ctlb.s
 
 s4ctlb.s: s4ctlb.S
 	$(CPP) -D__KERNEL__ -D__ASSEMBLY__ -ansi -o $*.s $<
 
-modules:
-
-dep:
-	$(CPP) -M *.c > .depend
+include $(TOPDIR)/Rules.make
