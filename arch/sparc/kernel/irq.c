@@ -34,7 +34,7 @@ unsigned char *interrupt_enable = 0;
 struct sun4m_intregs *sun4m_interrupts;
 
 void
-disable_irq(unsigned int irq_nr)
+sun4c_disable_irq(unsigned int irq_nr)
 {
 	unsigned long flags;
 	unsigned char current_mask, new_mask;
@@ -66,7 +66,26 @@ disable_irq(unsigned int irq_nr)
 }
 
 void
-enable_irq(unsigned int irq_nr)
+sun4m_disable_irq(unsigned int irq_nr)
+{
+	printk("IRQ routines not yet written for the sun4m\n");
+	panic("disable_irq: Unsupported arch.");
+}
+disable_irq(unsigned int irq_nr)
+{
+	switch(sparc_cpu_model) {
+	case sun4c:
+		sun4c_disable_irq(irq_nr);
+		break;
+	case sun4m:
+		sun4m_disable_irq(irq_nr);
+	default:
+		panic("disable_irq: Unsupported arch.");
+	}
+}
+
+void
+sun4c_enable_irq(unsigned int irq_nr)
 {
 	unsigned long flags;
 	unsigned char current_mask, new_mask;
@@ -95,6 +114,28 @@ enable_irq(unsigned int irq_nr)
 
 	*interrupt_enable = new_mask;
 	restore_flags(flags);
+}
+
+void
+sun4m_enable_irq(unsigned int irq_nr)
+{
+	printk("IRQ routines not written for the sun4m yet.\n");
+	panic("IRQ unsupported arch.");
+}
+
+void
+enable_irq(unsigned int irq_nr)
+{
+	switch(sparc_cpu_model) {
+	case sun4c:
+		sun4c_enable_irq(irq_nr);
+		break;
+	case sun4m:
+		sun4m_enable_irq(irq_nr);
+		break;
+	default:
+		panic("IRQ unsupported arch.");
+	}
 }
 
 /*
@@ -217,8 +258,6 @@ do_fast_IRQ(int irq)
 	return;
 }
 
-extern void probe_clock(void);
-		
 int
 request_fast_irq(unsigned int irq, void (*handler)(int, struct pt_regs *),
 		 unsigned long irqflags, const char *devname)
@@ -253,6 +292,8 @@ request_fast_irq(unsigned int irq, void (*handler)(int, struct pt_regs *),
 	return 0;
 }
 
+extern void probe_clock(void);
+		
 int
 request_irq(unsigned int irq, void (*handler)(int, struct pt_regs *),
 	    unsigned long irqflags, const char * devname)
