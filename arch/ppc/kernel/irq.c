@@ -906,6 +906,8 @@ __initfunc(void init_IRQ(void))
 {
 	extern void xmon_irq(int, void *, struct pt_regs *);
 	int i;
+	struct device_node *irqctrler;
+	unsigned long addr;
 
 #ifndef CONFIG_8xx
 	switch (_machine)
@@ -916,7 +918,17 @@ __initfunc(void init_IRQ(void))
 		unmask_irq = pmac_unmask_irq;
 
 		/* G3 powermacs have 64 interrupts, others have 32 */
-		max_irqs = (find_devices("mac-io") ? 64 : 32);
+		max_irqs = 32;
+		irqctrler = find_devices("mac-io");
+		if (irqctrler)
+			max_irqs = 64;
+		if (irqctrler && irqctrler->n_addrs > 0) {
+			addr = (unsigned long) 
+				ioremap(irqctrler->addrs[0].address, 0x40);
+			for (i = 0; i < 2; ++i)
+				pmac_irq_hw[i] = (volatile struct pmac_irq_hw*)
+					(addr + (2 - i) * 0x10);
+		}
 		printk("System has %d possible interrupts\n", max_irqs);
 
 		for (i = 0; i * 32 < max_irqs; ++i)

@@ -1,5 +1,5 @@
 /*
- * $Id: prom.c,v 1.39 1998/09/18 09:14:52 paulus Exp $
+ * $Id: prom.c,v 1.40 1998/10/06 03:12:55 cort Exp $
  *
  * Procedures for interfacing to the Open Firmware PROM on
  * Power Macintosh computers.
@@ -552,16 +552,17 @@ finish_node(struct device_node *np, unsigned long mem_start,
 		ifunc = NULL;
 	else if (!strcmp(np->type, "pci") || !strcmp(np->type, "vci"))
 		ifunc = interpret_pci_props;
-	else if (!strcmp(np->type, "dbdma")
-		|| (ifunc == interpret_dbdma_props
-		    && (!strcmp(np->type, "escc")
-			|| !strcmp(np->type, "media-bay"))))
+	else if (!strcmp(np->type, "dbdma"))
 		ifunc = interpret_dbdma_props;
-	else if (!strcmp(np->type, "mac-io"))
+	else if (!strcmp(np->type, "mac-io")
+		 || ifunc == interpret_macio_props)
 		ifunc = interpret_macio_props;
 	else if (!strcmp(np->type, "isa"))
 		ifunc = interpret_isa_props;
-	else
+	else if (!((ifunc == interpret_dbdma_props
+		    || ifunc == interpret_macio_props)
+		   && (!strcmp(np->type, "escc")
+		       || !strcmp(np->type, "media-bay"))))
 		ifunc = NULL;
 
 	/* if we were booted from BootX, convert the full name */
@@ -744,12 +745,22 @@ interpret_macio_props(struct device_node *np, unsigned long mem_start)
 		ip = (int *) get_property(np, "AAPL,interrupts", &l);
 	if (ip != 0) {
 		np->intrs = (struct interrupt_info *) mem_start;
-		np->n_intrs = l / (2 * sizeof(int));
-		mem_start += np->n_intrs * sizeof(struct interrupt_info);
-		for (i = 0; i < np->n_intrs; ++i) {
-			np->intrs[i].line = openpic_to_irq(*ip++);
-			np->intrs[i].sense = *ip++;
+		if (_machine == _MACH_Pmac) {
+			/* for the iMac */
+			np->n_intrs = l / sizeof(int);
+			for (i = 0; i < np->n_intrs; ++i) {
+				np->intrs[i].line = *ip++;
+				np->intrs[i].sense = 0;
+			}
+		} else {
+			/* CHRP machines */
+			np->n_intrs = l / (2 * sizeof(int));
+			for (i = 0; i < np->n_intrs; ++i) {
+				np->intrs[i].line = openpic_to_irq(*ip++);
+				np->intrs[i].sense = *ip++;
+			}
 		}
+		mem_start += np->n_intrs * sizeof(struct interrupt_info);
 	}
 
 	return mem_start;
@@ -882,14 +893,24 @@ find_compatible_devices(const char *type, const char *compat)
 {
 	struct device_node *head, **prevp, *np;
 	const char *cp;
+	int cplen, l;
 
 	prevp = &head;
 	for (np = allnodes; np != 0; np = np->allnext) {
 		if (type != NULL
 		    && !(np->type != 0 && strcasecmp(np->type, type) == 0))
 			continue;
-		cp = (char *) get_property(np, "compatible", NULL);
-		if (cp != NULL && strcasecmp(cp, compat) == 0) {
+		cp = (char *) get_property(np, "compatible", &cplen);
+		if (cp == NULL)
+			continue;
+		while (cplen > 0) {
+			if (strcasecmp(cp, compat) == 0)
+				break;
+			l = strlen(cp) + 1;
+			cp += l;
+			cplen -= l;
+		}
+		if (cplen > 0) {
 			*prevp = np;
 			prevp = &np->next;
 		}
