@@ -1,6 +1,8 @@
 #ifndef _I386_STAT_H
 #define _I386_STAT_H
 
+#include <asm/types.h>
+
 struct __old_kernel_stat {
 	unsigned short st_dev;
 	unsigned short st_ino;
