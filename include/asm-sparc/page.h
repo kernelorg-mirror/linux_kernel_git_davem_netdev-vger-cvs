@@ -23,11 +23,11 @@
 #ifndef __ASSEMBLY__
 
 /* The following structure is used to hold the physical
- * memory configuration of the machine.  This is filled
- * in probe_memory() and is later used by mem_init() to
- * set up mem_map[].  We statically allocate 14 of these
- * structs, this is arbitrary.  The entry after the last
- * valid one has num_bytes==0.
+ * memory configuration of the machine.  This is filled in
+ * probe_memory() and is later used by mem_init() to set up
+ * mem_map[].  We statically allocate SPARC_PHYS_BANKS of
+ * these structs, this is arbitrary.  The entry after the
+ * last valid one has num_bytes==0.
  */
 
 struct sparc_phys_banks {
@@ -272,7 +272,7 @@ extern __inline__ int get_context(void)
 
   __asm__ __volatile__("lduba [%1] %2, %0" :
 		       "=r" (ctx) :
-		       "r" (0x30000000), "i" (ASI_CONTROL));
+		       "r" (AC_CONTEXT), "i" (ASI_CONTROL));
 
   return ctx;
 }
