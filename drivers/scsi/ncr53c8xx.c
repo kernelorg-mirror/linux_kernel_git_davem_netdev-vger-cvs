@@ -1547,7 +1547,7 @@ static void process_waiting_list(ncb_p np, int sts);
 
 #if 0
 static char ident[] =
- 	"\n$Id: ncr53c8xx.c,v 1.2 1996-07-27 15:22:43 ecd Exp $\n";
+ 	"\n$Id: ncr53c8xx.c,v 1.3 1996-08-21 22:38:07 ecd Exp $\n";
 static u_long	ncr_version = NCR_VERSION	* 11
 	+ (u_long) sizeof (struct ncb)	*  7
 	+ (u_long) sizeof (struct ccb)	*  5
@@ -8142,7 +8142,7 @@ static int ncr_host_info(ncb_p np, char *ptr, off_t offset, int len)
 	copy_info(&info, "  IO port address 0x%lx, ", (u_long) np->port);
 	copy_info(&info, "IRQ number %d\n", (int) np->irq);
 
-#ifndef SCSI_NCR_IOMAPPED
+#ifndef NCR_IOMAPPED
 	if (np->use_mmio)
 		copy_info(&info, "  Using memory mapped IO at virtual address 0x%lx\n",
 		                  (u_long) np->reg_remapped);

@@ -5,7 +5,7 @@
  *
  *  Swap reorganised 29.12.95, Stephen Tweedie.
  *  kswapd added: 7.1.96  sct
- *  Version: $Id: vmscan.c,v 1.11 1996/06/07 01:47:55 ecd Exp $
+ *  Version: $Id: vmscan.c,v 1.12 1996/07/18 07:40:16 ecd Exp $
  */
 
 #include <linux/mm.h>
@@ -370,7 +370,7 @@ int try_to_free_page(int priority, int dma, int wait)
 int kswapd(void *unused)
 {
 	int i;
-	char *revision="$Revision: 1.11 $", *s, *e;
+	char *revision="$Revision: 1.12 $", *s, *e;
 	
 	current->session = 1;
 	current->pgrp = 1;
@@ -428,7 +428,6 @@ void swap_tick(void)
 		if (!kswapd_awake && kswapd_ctl.maxpages > 0) {
 			wake_up(&kswapd_wait);
 			need_resched = 1;
-			kswapd_awake = 1;
 		}
 		next_swap_jiffies = jiffies + swapout_interval;
 	}
