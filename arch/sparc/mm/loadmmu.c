@@ -73,7 +73,7 @@ void (*pgd_reuse)(pgd_t *);
 pte_t (*mk_pte)(unsigned long, pgprot_t);
 void (*pgd_set)(pgd_t *, pmd_t *);
 pte_t (*pte_modify)(pte_t, pgprot_t);
-pgd_t * (*pgd_offset)(struct task_struct *, unsigned long);
+pgd_t * (*pgd_offset)(struct mm_struct *, unsigned long);
 pmd_t * (*pmd_offset)(pgd_t *, unsigned long);
 pte_t * (*pte_offset)(pmd_t *, unsigned long);
 void (*pte_free_kernel)(pte_t *);
