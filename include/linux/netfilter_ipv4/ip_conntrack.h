@@ -91,13 +91,6 @@ struct ip_conntrack_expect
 #endif
 #endif
 
-#if defined(CONFIG_IP_NF_IRC) || defined(CONFIG_IP_NF_IRC_MODULE)
-#include <linux/netfilter_ipv4/ip_conntrack_irc.h>
-#ifdef CONFIG_IP_NF_NAT_NEEDED
-#include <linux/netfilter_ipv4/ip_nat_irc.h>
-#endif
-#endif
-
 struct ip_conntrack
 {
 	/* Usage count in here is 1 for destruct timer, 1 per skb,
@@ -137,9 +130,6 @@ struct ip_conntrack
 #if defined(CONFIG_IP_NF_FTP) || defined(CONFIG_IP_NF_FTP_MODULE)
 		struct ip_ct_ftp ct_ftp_info;
 #endif
-#if defined(CONFIG_IP_NF_IRC) || defined(CONFIG_IP_NF_IRC_MODULE)
-		struct ip_ct_irc ct_irc_info;
-#endif
 	} help;
 
 #ifdef CONFIG_IP_NF_NAT_NEEDED
@@ -148,9 +138,6 @@ struct ip_conntrack
 		union {
 #if defined(CONFIG_IP_NF_FTP) || defined(CONFIG_IP_NF_FTP_MODULE)
 			struct ip_nat_ftp_info ftp_info[IP_CT_DIR_MAX];
-#endif
-#if defined(CONFIG_IP_NF_IRC) || defined(CONFIG_IP_NF_IRC_MODULE)
-			struct ip_nat_irc_info irc_info;
 #endif
 		} help;
 #if defined(CONFIG_IP_NF_TARGET_MASQUERADE) || \
