@@ -336,7 +336,7 @@ int ip6_input(struct sk_buff *skb)
 
 	raw_sk = ipv6_raw_deliver(skb, opt, nexthdr, len);
 
-	hash = nexthdr & (MAX_INET_PROTOS -1);
+	hash = nexthdr & (MAX_INET_PROTOS - 1);
 	for (ipprot = (struct inet6_protocol *) inet6_protos[hash]; 
 	     ipprot != NULL; 
 	     ipprot = (struct inet6_protocol *) ipprot->next)

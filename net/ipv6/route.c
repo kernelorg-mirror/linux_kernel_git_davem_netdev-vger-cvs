@@ -1370,8 +1370,10 @@ static int rt6_proc_info(char *buffer, char **start, off_t offset, int length,
 
 	arg.len -= offset % RT6_INFO_LEN;
 
-	if (arg.len > length)
+	if(arg.len > length)
 		arg.len = length;
+	if(arg.len < 0)
+		arg.len = 0;
 
 	return arg.len;
 }
@@ -1439,8 +1441,10 @@ static int rt6_proc_tree(char *buffer, char **start, off_t offset, int length,
 
 	arg.len -= offset % RT6_INFO_LEN;
 
-	if (arg.len > length)
+	if(arg.len > length)
 		arg.len = length;
+	if(arg.len < 0)
+		arg.len = 0;
 
 	return arg.len;
 }
@@ -1461,6 +1465,8 @@ static int rt6_proc_stats(char *buffer, char **start, off_t offset, int length,
 
 	if (len > length)
 		len = length;
+	if(len < 0)
+		len = 0;
 
 	*start = buffer + offset;
 
