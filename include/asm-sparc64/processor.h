@@ -1,4 +1,4 @@
-/* $Id: processor.h,v 1.82 2002-02-09 19:49:31 davem Exp $
+/* $Id: processor.h,v 1.83 2002-02-10 06:04:33 davem Exp $
  * include/asm-sparc64/processor.h
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -79,8 +79,8 @@ struct thread_struct {
 #ifndef __ASSEMBLY__
 
 /* Return saved PC of a blocked thread. */
-struct thread_info;
-extern unsigned long thread_saved_pc(struct thread_info *);
+struct task_struct;
+extern unsigned long thread_saved_pc(struct task_struct *);
 
 /* On Uniprocessor, even in RMO processes see TSO semantics */
 #ifdef CONFIG_SMP
