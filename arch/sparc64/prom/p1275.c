@@ -1,4 +1,4 @@
-/* $Id: p1275.c,v 1.9 1997-06-26 12:48:34 jj Exp $
+/* $Id: p1275.c,v 1.10 1997-06-27 04:18:30 davem Exp $
  * p1275.c: Sun IEEE 1275 PROM low level interface routines
  *
  * Copyright (C) 1996,1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -49,7 +49,7 @@ void prom_cif_interface (void)
 	wrpr	%%l4, 0, %%pstate
 	ret
 	 restore
-	" : : "r" (&p1275buf), "i" (PSTATE_AM));
+	" : : "r" (&p1275buf), "i" (0 /* PSTATE_AM */));
 }
 
 long p1275_cmd (char *service, long fmt, ...)

@@ -1,4 +1,4 @@
-/* $Id: head.S,v 1.36 1997-06-27 01:47:12 davem Exp $
+/* $Id: head.S,v 1.37 1997-06-27 04:18:26 davem Exp $
  * head.S: Initial boot code for the Sparc64 port of Linux.
  *
  * Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -88,8 +88,7 @@ sparc64_boot:
 	 * Again, typically PROM has left %pil at 13 or similar, and
 	 * (PSTATE_PRIV | PSTATE_PEF | PSTATE_IE) in %pstate.
          */
-	wrpr	%g0, 0xf, %pil			/* Interrupts off.           */
-	wrpr    %g0, (PSTATE_PRIV|PSTATE_PEF), %pstate
+	wrpr    %g0, (PSTATE_PRIV|PSTATE_PEF|PSTATE_IE), %pstate
 
 create_mappings:
 	/* %g5 holds the tlb data */
@@ -314,8 +313,6 @@ sun4u_init:
 	 nop
 	/* Not reached... */
 
-#define PROM_SET_TRAP_TABLE_IS_BROKEN
-
 	.globl	setup_tba
 setup_tba:
 	save	%sp, -160, %sp
@@ -325,17 +322,12 @@ setup_tba:
 	or	%o1, %lo(prom_tba), %o1
 	stx	%g7, [%o1]
 
-	sethi	%hi(sparc64_ttable_tl0), %g5
-#ifdef PROM_SET_TRAP_TABLE_IS_BROKEN
-	wrpr	%g5, %tba
-#else
-	call	prom_set_trap_table
-	 mov	%g5, %o0
-#endif
-
 	/* Set up MMU globals */
 	rdpr	%pstate, %o1
-	wrpr	%o1, PSTATE_MG, %pstate
+	wrpr	%o1, (PSTATE_MG|PSTATE_IE), %pstate
+
+	sethi	%hi(sparc64_ttable_tl0), %g5
+	wrpr	%g5, %tba
 
 	/* PGD/PMD offset mask, used by TLB miss handlers. */
 	sethi	%hi(0x1ff8), %g2
@@ -348,14 +340,13 @@ setup_tba:
 	clr	%g7
 
 	/* Setup Interrupt globals */
-	wrpr	%o1, PSTATE_IG, %pstate
+	wrpr	%o1, (PSTATE_IG|PSTATE_IE), %pstate
 	sethi	%hi(ivector_to_mask), %g5
 	or	%g5, %lo(ivector_to_mask), %g1  /* IVECTOR table */
 	mov	0x40, %g2			/* INTR data 0 register */
 
-	andn	%o1, PSTATE_IE, %o1
 	wrpr	%g0, %g0, %wstate
-	wrpr	%o1, %g0, %pstate
+	wrpr	%o1, PSTATE_IE, %pstate
 
 	/* Zap TSB BASE to zero with TSB_size==1. */
 	mov	TSB_REG, %o4
@@ -364,6 +355,14 @@ setup_tba:
 	stxa	%o5, [%o4] ASI_IMMU
 
 	membar	#Sync
+
+	sethi	%hi(sparc64_ttable_tl0), %g5
+	call	prom_set_trap_table
+	 mov	%g5, %o0
+
+	rdpr	%pstate, %o1
+	or	%o1, PSTATE_IE, %o1
+	wrpr	%o1, 0, %pstate
 
 	ret
 	 restore

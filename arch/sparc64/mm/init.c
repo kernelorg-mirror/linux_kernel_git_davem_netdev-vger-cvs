@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.34 1997-06-26 15:08:04 jj Exp $
+/*  $Id: init.c,v 1.35 1997-06-27 04:18:29 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -413,17 +413,6 @@ static void inherit_locked_prom_mappings(void)
 /* Give PROM back his world, done during reboots... */
 void prom_reload_locked(void)
 {
-	pte_t cif_pte;
-
-#if 0
-/* XXX write this */
-	cif_pte = mk_pte(((unsigned long)&__p1275_loc)+phys_base, PAGE_KERNEL);
-	__asm__ __volatile__("stxa %0, [%1] %2"
-			     : : "r" (0x8000), "r" (TLB_TAG_ACCESS), "i" (ASI_DMMU));
-	membar("#Sync");
-#endif
-	spitfire_put_dtlb_data(62, pte_val(cif_pte) | _PAGE_L);
-	membar("#Sync");
 	__asm__ __volatile__("stxa %0, [%1] %2"
 			     : : "r" (prom_dtlb_tag), "r" (TLB_TAG_ACCESS),
 			     "i" (ASI_DMMU));
@@ -432,25 +421,39 @@ void prom_reload_locked(void)
 	membar("#Sync");
 
 	__asm__ __volatile__("stxa %0, [%1] %2"
-			     : : "r" (0x8000), "r" (TLB_TAG_ACCESS), "i" (ASI_IMMU));
-	membar("#Sync");
-	spitfire_put_itlb_data(62, pte_val(cif_pte) | _PAGE_L);
-	membar("#Sync");
-	__asm__ __volatile__("stxa %0, [%1] %2"
 			     : : "r" (prom_itlb_tag), "r" (TLB_TAG_ACCESS),
 			     "i" (ASI_IMMU));
 	membar("#Sync");
 	spitfire_put_itlb_data(prom_itlb_ent, prom_itlb_data);
 	membar("#Sync");
+}
 
-#if 0
-/* XXX */
-	/* Now lock in CIF page... */
-	spitfire_flush_dtlb_primary_page(0x8000);
-	membar("#Sync");
-	spitfire_flush_itlb_primary_page(0x8000);
-	membar("#Sync");
-#endif
+/* If not locked, zap it. */
+void flush_tlb_all(void)
+{
+	unsigned long flags;
+	int i;
+
+	save_flags(flags); cli();
+	for(i = 0; i < 64; i++) {
+		if(!(spitfire_get_dtlb_data(i) & _PAGE_L)) {
+			__asm__ __volatile__("stxa %%g0, [%0] %1"
+					     : /* no outputs */
+					     : "r" (TLB_TAG_ACCESS), "i" (ASI_DMMU));
+			membar("#Sync");
+			spitfire_put_dtlb_data(i, 0x0UL);
+			membar("#Sync");
+		}
+		if(!(spitfire_get_itlb_data(i) & _PAGE_L)) {
+			__asm__ __volatile__("stxa %%g0, [%0] %1"
+					     : /* no outputs */
+					     : "r" (TLB_TAG_ACCESS), "i" (ASI_IMMU));
+			membar("#Sync");
+			spitfire_put_itlb_data(i, 0x0UL);
+			membar("#Sync");
+		}
+	}
+	restore_flags(flags);
 }
 
 __initfunc(static void
@@ -556,7 +559,6 @@ paging_init(unsigned long start_mem, unsigned long end_mem))
 	extern void setup_tba(unsigned long kpgdir);
 	extern void __bfill64(void *, unsigned long *);
 	pmd_t *pmdp;
-	pte_t pte;
 	int i;
 	unsigned long alias_base = phys_base + PAGE_OFFSET;
 	unsigned long pt;

@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.22 1997-06-26 12:47:48 jj Exp $
+/*  $Id: process.c,v 1.23 1997-06-27 04:18:27 davem Exp $
  *  arch/sparc64/kernel/process.c
  *
  *  Copyright (C) 1995, 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -137,7 +137,7 @@ void machine_restart(char * cmd)
 		prom_reboot(cmd);
 	if (*reboot_command)
 		prom_reboot(reboot_command);
-	prom_feval ("reset");
+	prom_reboot("");
 	panic("Reboot failed!");
 }
 
