@@ -485,6 +485,8 @@ pci_map_sg(struct pci_dev *pdev, struct scatterlist *sg, int nents)
 			goto error;
 		out++;
 	}
+	if (out != end)
+		out->dma_length = 0;
 
 	if (out - start == 0)
 		printk(KERN_INFO "pci_map_sg failed: no entries?\n");
@@ -499,7 +501,7 @@ error:
 	/* Some allocation failed while mapping the scatterlist
 	   entries.  Unmap them now.  */
 	if (out > start)
-		pci_unmap_sg(pdev, start, out - start);
+		pci_unmap_sg(pdev, start, nents);
 	return 0;
 }
 
@@ -516,9 +518,16 @@ pci_unmap_sg(struct pci_dev *pdev, struct scatterlist *sg, int nents)
 	struct scatterlist *end;
 	dma_addr_t max_dma;
 	dma_addr_t fstart, fend;
+	int i;
 
 	if (! alpha_mv.mv_pci_tbi)
 		return;
+
+	for (i = 0; i < nents; i++) {
+		if (sg[i].dma_length == 0)
+			break;
+	}
+	nents = i;
 
 	hose = pdev ? pdev->sysdata : pci_isa_hose;
 	max_dma = pdev ? pdev->dma_mask : 0x00ffffff;
