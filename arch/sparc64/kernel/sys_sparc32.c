@@ -1,4 +1,4 @@
-/* $Id: sys_sparc32.c,v 1.73 1998-03-13 01:23:54 davem Exp $
+/* $Id: sys_sparc32.c,v 1.74 1998-03-13 17:38:01 jj Exp $
  * sys_sparc32.c: Conversion between 32bit and 64bit native syscalls.
  *
  * Copyright (C) 1997,1998 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -3348,4 +3348,20 @@ asmlinkage ssize_t32 sys32_pwrite(unsigned int fd, u32 ubuf,
 				  __kernel_size_t32 count, u32 pos)
 {
 	return sys_pwrite(fd, (char *) A(ubuf), count, pos);
+}
+
+
+extern asmlinkage int sys_personality(unsigned long);
+
+asmlinkage int sys32_personality(unsigned long personality)
+{
+	int ret;
+	lock_kernel();
+	if (current->personality == PER_LINUX32 && personality == PER_LINUX)
+		personality = PER_LINUX32;
+	ret = sys_personality(personality);
+	unlock_kernel();
+	if (ret == PER_LINUX32)
+		ret = PER_LINUX;
+	return ret;
 }

@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.68 1998-02-25 06:59:46 ecd Exp $
+/*  $Id: init.c,v 1.69 1998-03-13 17:38:08 jj Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -662,7 +662,7 @@ pmd_t *get_pmd_slow(pgd_t *pgd, unsigned long offset)
 {
 	pmd_t *pmd;
 
-	pmd = (pmd_t *) __get_free_page(GFP_DMA);
+	pmd = (pmd_t *) __get_free_page(GFP_DMA|GFP_KERNEL);
 	if(pmd) {
 		__init_pmd(pmd);
 		pgd_set(pgd, pmd);
@@ -675,7 +675,7 @@ pte_t *get_pte_slow(pmd_t *pmd, unsigned long offset)
 {
 	pte_t *pte;
 
-	pte = (pte_t *) __get_free_page(GFP_DMA);
+	pte = (pte_t *) __get_free_page(GFP_DMA|GFP_KERNEL);
 	if(pte) {
 		memset((void *)pte, 0, PTE_TABLE_SIZE);
 		pmd_set(pmd, pte);

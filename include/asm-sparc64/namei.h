@@ -1,4 +1,4 @@
-/* $Id: namei.h,v 1.11 1998-01-15 12:58:26 jj Exp $
+/* $Id: namei.h,v 1.12 1998-03-13 17:38:13 jj Exp $
  * linux/include/asm-sparc64/namei.h
  *
  * Routines to handle famous /usr/gnemul/s*.
@@ -10,7 +10,6 @@
 
 #define SPARC_BSD_EMUL "usr/gnemul/sunos/"
 #define SPARC_SOL_EMUL "usr/gnemul/solaris/"
-#define SPARC_LIN_EMUL "usr/gnemul/linux32/"
 
 static inline struct dentry *
 __sparc64_lookup_dentry(const char *name, int follow_link)
@@ -26,8 +25,6 @@ __sparc64_lookup_dentry(const char *name, int follow_link)
 #endif		
 	case PER_SVR4:
 		emul = SPARC_SOL_EMUL; break;
-	case PER_LINUX32:
-		emul = SPARC_LIN_EMUL; break;
 	default:
 		return NULL;
 	}
