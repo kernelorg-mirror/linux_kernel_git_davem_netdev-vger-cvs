@@ -516,10 +516,12 @@ __initfunc(void vgafb_init(void))
 	|| vga_video_type == VIDEO_TYPE_EGAC
 	|| vga_video_type == VIDEO_TYPE_EGAM) {
 	    video_font_height = ORIG_VIDEO_POINTS;
-	    /* This may be suboptimal but is a safe bet - go with it */
-	    video_scan_lines =
-		    video_font_height * vga_video_num_lines;
+    } else {
+            video_font_height = 16;
     }
+
+    /* This may be suboptimal but is a safe bet - go with it */
+    video_scan_lines = video_font_height * vga_video_num_lines;
 
     fb_fix.smem_start = (char *) vga_video_mem_base;
     fb_fix.smem_len = vga_video_mem_term - vga_video_mem_base;
@@ -542,7 +544,7 @@ __initfunc(void vgafb_init(void))
 			  video_font_height;
 
     fb_var.xoffset = fb_var.yoffset = 0;
-    fb_var.bits_per_pixel = 4;
+    fb_var.bits_per_pixel = vga_can_do_color ? 4 : 1;
     fb_var.grayscale = !vga_can_do_color;
     fb_var.red.offset = 0;
     fb_var.red.length = 6;
