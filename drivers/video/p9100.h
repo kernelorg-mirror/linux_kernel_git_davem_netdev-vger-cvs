@@ -64,7 +64,8 @@ struct p9100_ctrl {
   __volatile__ __u32 vram_refresh_cnt;
   __volatile__ __u32 vram_raslo_max;
   __volatile__ __u32 vram_raslo_cur;
-  __volatile__ __u32 vram_xxx[2];
+  __volatile__ __u32 pwrup_cfg;
+  __volatile__ __u32 vram_xxx[25];
   /* Registers for IBM RGB528 Palette */
   __volatile__ __u32 ramdac_cmap_wridx; 
   __volatile__ __u32 ramdac_palette_data;

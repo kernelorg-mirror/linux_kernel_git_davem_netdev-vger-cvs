@@ -37,6 +37,13 @@ static struct sbus_mmap_map p9100_mmap_map[] = {
   { 0, 0, 0 }
 };
 
+#define _READCTL(member, out) \
+{ \
+  struct p9100_ctrl *actual; \
+  actual = (struct p9100_ctrl *)fb->s.p9100.ctrl; \
+  out = actual-> ## member ; \
+}
+
 #define READCTL(member, out) \
 { \
   struct p9100_ctrl *enab, *actual; \
@@ -58,6 +65,36 @@ static struct sbus_mmap_map p9100_mmap_map[] = {
 
 static void p9100_loadcmap (struct fb_info_sbusfb *fb, struct display *p, int index, int count)
 {
+	int i;
+	u32 tmp;
+
+	_READCTL(pwrup_cfg, tmp);
+	WRITECTL(ramdac_cmap_wridx, (index << 16));
+
+	for (i = index; count--; i++){
+		_READCTL(pwrup_cfg, tmp);
+		WRITECTL(ramdac_palette_data, (fb->color_map CM(i,0) << 16));
+		_READCTL(pwrup_cfg, tmp);
+		WRITECTL(ramdac_palette_data, (fb->color_map CM(i,1) << 16));
+		_READCTL(pwrup_cfg, tmp);
+		WRITECTL(ramdac_palette_data, (fb->color_map CM(i,2) << 16));
+	}
+#if 0
+	printk("updating %d colors starting at %d\n", count, index);
+
+	WRITECTL(ramdac_palette_rdaddr, index);
+	for (i = index; count--; i++){
+		_READCTL(pwrup_cfg, tmp);
+		READCTL(ramdac_palette_data, tmp);
+		printk("%d: red %x ", i, tmp);
+		_READCTL(pwrup_cfg, tmp);
+		READCTL(ramdac_palette_data, tmp);
+		printk("green %x ", tmp);
+		_READCTL(pwrup_cfg, tmp);
+		READCTL(ramdac_palette_data, tmp);
+		printk("blue %x\n", tmp);
+	}
+#endif
 }
 
 static void p9100_blank (struct fb_info_sbusfb *fb)
