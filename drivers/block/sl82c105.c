@@ -7,7 +7,6 @@
 #include <linux/blkdev.h>
 #include <linux/hdreg.h>
 #include <linux/pci.h>
-#include <linux/bios32.h>
 
 #include <asm/io.h>
 #include <asm/dma.h>
@@ -22,7 +21,6 @@ ide_ioreg_t chrp_idedma_regbase;
 
 void ide_init_sl82c105(byte bus, byte fn) {
 
-	unsigned char t8;
 	unsigned short t16;
 	unsigned int t32;
 
