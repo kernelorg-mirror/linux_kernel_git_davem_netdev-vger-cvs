@@ -158,6 +158,10 @@ EXPORT_SYMBOL(giveup_fpu);
 EXPORT_SYMBOL(flush_icache_range);
 EXPORT_SYMBOL(xchg_u32);
 
+#ifndef CONFIG_MACH_SPECIFIC
+EXPORT_SYMBOL(_machine);
+#endif
+
 EXPORT_SYMBOL(adb_request);
 EXPORT_SYMBOL(adb_autopoll);
 EXPORT_SYMBOL(adb_register);
