@@ -148,6 +148,114 @@ static __inline__ void ide_release_region (ide_ioreg_t from, unsigned int extent
    chars are endian independant, of course, but strings need to be flipped.
    (Despite what it says in drivers/block/ide.h, they come up as little endian...)
    Changes to linux/hdreg.h may require changes here. */
+#if LINUX_VERSION_CODE >= 131584 /* 2.2.0 */
+static __inline__ void ide_fix_driveid (struct hd_driveid *id) {
+	if (( _machine == _MACH_Pmac ) || (_machine == _MACH_chrp)|| (_machine == _MACH_mbx) ) {
+		int i;
+		unsigned short *stringcast;
+		id->config         = __le16_to_cpu(id->config);
+		id->cyls           = __le16_to_cpu(id->cyls);
+		id->reserved2      = __le16_to_cpu(id->reserved2);
+		id->heads          = __le16_to_cpu(id->heads);
+		id->track_bytes    = __le16_to_cpu(id->track_bytes);
+		id->sector_bytes   = __le16_to_cpu(id->sector_bytes);
+		id->sectors        = __le16_to_cpu(id->sectors);
+		id->vendor0        = __le16_to_cpu(id->vendor0);
+		id->vendor1        = __le16_to_cpu(id->vendor1);
+		id->vendor2        = __le16_to_cpu(id->vendor2);
+		stringcast = (unsigned short *)&id->serial_no[0];
+		for (i=0; i<(20/2); i++)
+			stringcast[i] = __le16_to_cpu(stringcast[i]);
+		id->buf_type       = __le16_to_cpu(id->buf_type);
+		id->buf_size       = __le16_to_cpu(id->buf_size);
+		id->ecc_bytes      = __le16_to_cpu(id->ecc_bytes);
+		stringcast = (unsigned short *)&id->fw_rev[0];
+		for (i=0; i<(8/2); i++)
+			stringcast[i] = __le16_to_cpu(stringcast[i]);
+		stringcast = (unsigned short *)&id->model[0];
+		for (i=0; i<(40/2); i++)
+			stringcast[i] = __le16_to_cpu(stringcast[i]);
+		id->dword_io       = __le16_to_cpu(id->dword_io);
+		id->reserved50     = __le16_to_cpu(id->reserved50);
+		id->field_valid    = __le16_to_cpu(id->field_valid);
+		id->cur_cyls       = __le16_to_cpu(id->cur_cyls);
+		id->cur_heads      = __le16_to_cpu(id->cur_heads);
+		id->cur_sectors    = __le16_to_cpu(id->cur_sectors);
+		id->cur_capacity0  = __le16_to_cpu(id->cur_capacity0);
+		id->cur_capacity1  = __le16_to_cpu(id->cur_capacity1);
+		id->lba_capacity   = __le32_to_cpu(id->lba_capacity);
+		id->dma_1word      = __le16_to_cpu(id->dma_1word);
+		id->dma_mword      = __le16_to_cpu(id->dma_mword);
+		id->eide_pio_modes = __le16_to_cpu(id->eide_pio_modes);
+		id->eide_dma_min   = __le16_to_cpu(id->eide_dma_min);
+		id->eide_dma_time  = __le16_to_cpu(id->eide_dma_time);
+		id->eide_pio       = __le16_to_cpu(id->eide_pio);
+		id->eide_pio_iordy = __le16_to_cpu(id->eide_pio_iordy);
+		id->word69         = __le16_to_cpu(id->word69);
+		id->word70         = __le16_to_cpu(id->word70);
+		id->word71         = __le16_to_cpu(id->word71);
+		id->word72         = __le16_to_cpu(id->word72);
+		id->word73         = __le16_to_cpu(id->word73);
+		id->word74         = __le16_to_cpu(id->word74);
+		id->word75         = __le16_to_cpu(id->word75);
+		id->word76         = __le16_to_cpu(id->word76);
+		id->word77         = __le16_to_cpu(id->word77);
+		id->word78         = __le16_to_cpu(id->word78);
+		id->word79         = __le16_to_cpu(id->word79);
+		id->word80         = __le16_to_cpu(id->word80);
+		id->word81         = __le16_to_cpu(id->word81);
+		id->command_sets   = __le16_to_cpu(id->command_sets);
+		id->word83         = __le16_to_cpu(id->word83);
+		id->word84         = __le16_to_cpu(id->word84);
+		id->word85         = __le16_to_cpu(id->word85);
+		id->word86         = __le16_to_cpu(id->word86);
+		id->word87         = __le16_to_cpu(id->word87);
+		id->dma_ultra      = __le16_to_cpu(id->dma_ultra);
+		id->word89         = __le16_to_cpu(id->word89);
+		id->word90         = __le16_to_cpu(id->word90);
+		id->word91         = __le16_to_cpu(id->word91);
+		id->word92         = __le16_to_cpu(id->word92);
+		id->word93         = __le16_to_cpu(id->word93);
+		id->word94         = __le16_to_cpu(id->word94);
+		id->word95         = __le16_to_cpu(id->word95);
+		id->word96         = __le16_to_cpu(id->word96);
+		id->word97         = __le16_to_cpu(id->word97);
+		id->word98         = __le16_to_cpu(id->word98);
+		id->word99         = __le16_to_cpu(id->word99);
+		id->word100        = __le16_to_cpu(id->word100);
+		id->word101        = __le16_to_cpu(id->word101);
+		id->word102        = __le16_to_cpu(id->word102);
+		id->word103        = __le16_to_cpu(id->word103);
+		id->word104        = __le16_to_cpu(id->word104);
+		id->word105        = __le16_to_cpu(id->word105);
+		id->word106        = __le16_to_cpu(id->word106);
+		id->word107        = __le16_to_cpu(id->word107);
+		id->word108        = __le16_to_cpu(id->word108);
+		id->word109        = __le16_to_cpu(id->word109);
+		id->word110        = __le16_to_cpu(id->word110);
+		id->word111        = __le16_to_cpu(id->word111);
+		id->word112        = __le16_to_cpu(id->word112);
+		id->word113        = __le16_to_cpu(id->word113);
+		id->word114        = __le16_to_cpu(id->word114);
+		id->word115        = __le16_to_cpu(id->word115);
+		id->word116        = __le16_to_cpu(id->word116);
+		id->word117        = __le16_to_cpu(id->word117);
+		id->word118        = __le16_to_cpu(id->word118);
+		id->word119        = __le16_to_cpu(id->word119);
+		id->word120        = __le16_to_cpu(id->word120);
+		id->word121        = __le16_to_cpu(id->word121);
+		id->word122        = __le16_to_cpu(id->word122);
+		id->word123        = __le16_to_cpu(id->word123);
+		id->word124        = __le16_to_cpu(id->word124);
+		id->word125        = __le16_to_cpu(id->word125);
+		id->word126        = __le16_to_cpu(id->word126);
+		id->word127        = __le16_to_cpu(id->word127);
+		id->security       = __le16_to_cpu(id->security);
+		for (i=0; i<127; i++)
+			id->reserved[i] = __le16_to_cpu(id->reserved[i]);
+	}
+}
+#else
 static __inline__ void ide_fix_driveid (struct hd_driveid *id) {
 	if (( _machine == _MACH_Pmac ) || (_machine == _MACH_chrp)|| (_machine == _MACH_mbx) ) {
 		int i;
@@ -214,7 +322,7 @@ static __inline__ void ide_fix_driveid (struct hd_driveid *id) {
 			id->reserved[i] = __le16_to_cpu(id->reserved[i]);
 	}
 }
-
+#endif
 
 #undef insw
 #define insw(port, buf, ns) 	do {			\
