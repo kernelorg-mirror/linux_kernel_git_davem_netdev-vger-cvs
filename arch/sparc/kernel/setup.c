@@ -231,6 +231,23 @@ void setup_arch(char **cmdline_p,
 	init_task.mm->mmap->vm_page_prot = PAGE_SHARED;
 
 	*memory_end_p = (end_of_phys_memory + PAGE_OFFSET);
+
+	{
+		extern int serial_console;  /* in console.c, of course */
+		int idev = prom_query_input_device();
+		int odev = prom_query_output_device();
+		if (idev == PROMDEV_IKBD && odev == PROMDEV_OSCREEN) {
+			serial_console = 0;
+		} else if (idev == PROMDEV_ITTYA && odev == PROMDEV_OTTYA) {
+			serial_console = 1;
+		} else if (idev == PROMDEV_ITTYB && odev == PROMDEV_OTTYB) {
+			prom_printf("Console on ttyb is not supported\n");
+			prom_halt();
+		} else {
+			prom_printf("Inconsistent console\n");
+			prom_halt();
+		}
+	}
 }
 
 asmlinkage int sys_ioperm(unsigned long from, unsigned long num, int on)
