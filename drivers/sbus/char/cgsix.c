@@ -1,4 +1,4 @@
-/* $Id: cgsix.c,v 1.39 1998-03-10 20:18:25 jj Exp $
+/* $Id: cgsix.c,v 1.40 1998-05-19 13:32:01 alan Exp $
  * cgsix.c: cgsix frame buffer driver
  *
  * Copyright (C) 1996 Miguel de Icaza (miguel@nuclecu.unam.mx)
@@ -26,7 +26,7 @@
 /*
  * Brooktree is the video dac and is funny to program on the cg6.
  * (it's even funnier on the cg3)
- * The FBC could be the the frame buffer control
+ * The FBC could be the frame buffer control
  * The FHC could is the frame buffer hardware control.
  */
 #define CG6_ROM_OFFSET       0x0

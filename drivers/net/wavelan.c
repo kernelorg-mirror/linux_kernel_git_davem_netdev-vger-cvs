@@ -2632,7 +2632,7 @@ wv_receive(device *	dev)
  * Each block contain a transmit command, a nop command,
  * a transmit block descriptor and a buffer.
  * The CU read the transmit block which point to the tbd,
- * read the tbd and the the content of the buffer.
+ * read the tbd and the content of the buffer.
  * When it has finish with it, it goes to the next command
  * which in our case is the nop. The nop point on itself,
  * so the CU stop here.
@@ -2772,7 +2772,7 @@ if (lp->tx_n_in_use > 0)
 /*------------------------------------------------------------------*/
 /*
  * This routine is called when we want to send a packet (NET3 callback)
- * In this routine, we check if the the harware is ready to accept
+ * In this routine, we check if the harware is ready to accept
  * the packet. We also prevent reentrance. Then, we call the function
  * to send the packet...
  */
