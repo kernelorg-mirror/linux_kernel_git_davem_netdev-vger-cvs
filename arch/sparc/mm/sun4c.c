@@ -6,6 +6,9 @@
 /* The SUN4C has an MMU based upon a Translation Lookaside Buffer scheme
  * where only so many translations can be loaded at once.  As Linus said
  * in Boston, this is a broken way of doing things.
+ *
+ * NOTE:  Free page pool and tables now live in high memory, see
+ *        asm-sparc/pgtsun4c.c and asm-sparc/page.h for details.
  */
 
 #include <linux/kernel.h>  /* for printk */
@@ -20,6 +23,33 @@
 unsigned int sun4c_pmd_align(unsigned int addr) { return SUN4C_PMD_ALIGN(addr); }
 unsigned int sun4c_pgdir_align(unsigned int addr) { return SUN4C_PGDIR_ALIGN(addr); }
 
+extern struct sparc_phys_banks sp_banks[SPARC_PHYS_BANKS];
+
+/* Idea taken from Hamish McDonald's MC680x0 Linux code, nice job.
+ * The only function that actually uses this is sun4c_mk_pte() and
+ * to have a complete physical ram structure walk happen for each
+ * invocation is quite costly.  However, this does do some nice
+ * sanity checking and we'll see when our maps don't match.  Eventually
+ * when I trust my code I will just do a direct mmu probe in mk_pte().
+ */
+static inline unsigned int sun4c_virt_to_phys(unsigned int vaddr)
+{
+	unsigned int paddr = 0;
+	unsigned int voff = (vaddr - PAGE_OFFSET);
+	int i;
+
+	for(i=0; sp_banks[i].num_bytes != 0; i++) {
+		if(voff < paddr + sp_banks[i].num_bytes) {
+			/* This matches. */
+			return sp_banks[i].base_addr + voff - paddr;
+		} else
+			paddr += sp_banks[i].num_bytes;
+	}
+	/* Shit, gotta consult the MMU, this shouldn't happen... */
+	printk("sun4c_virt_to_phys: Consulting MMU for translation...do the twist %08lx\n", vaddr);
+	return (get_pte(vaddr) & PTE_PHYPG) << PAGE_SHIFT;
+}		
+
 unsigned long
 sun4c_vmalloc_start(void)
 {
@@ -33,7 +63,7 @@ sun4c_vmalloc_start(void)
 unsigned long
 sun4c_pte_page(pte_t pte)
 {
-	return ((pte_val(pte) & _SUN4C_PFN_MASK) << (PAGE_SHIFT));
+	return PAGE_OFFSET + ((pte_val(pte) & _SUN4C_PFN_MASK) << (PAGE_SHIFT));
 }
 
 unsigned long 
@@ -116,6 +146,9 @@ pte_t
 sun4c_mk_pte(unsigned long page, pgprot_t pgprot)
 {
 	pte_t pte;
+
+	if(page & (~PAGE_MASK)) panic("mk_pte() called with unaligned page");
+	page = sun4c_virt_to_phys(page);
 	pte_val(pte) = ((page>>PAGE_SHIFT)&_SUN4C_PFN_MASK);
 	pte_val(pte) |= (pgprot_val(pgprot) & _SUN4C_MMU_MASK);
 	return pte;
@@ -125,7 +158,8 @@ void
 sun4c_pgd_set(pgd_t * pgdp, pte_t * ptep)
 {
 	pgd_val(*pgdp) = (_SUN4C_PAGE_TABLE & _SUN4C_PGD_MMU_MASK);
-	pgd_val(*pgdp) |= ((((unsigned long) ptep) >> (_SUN4C_PGD_PAGE_SHIFT)) & _SUN4C_PGD_PFN_MASK);
+	pgd_val(*pgdp) |= (((((unsigned long) ptep)) >>
+			    (_SUN4C_PGD_PAGE_SHIFT)) & _SUN4C_PGD_PFN_MASK);
 }
 
 pte_t
@@ -140,7 +174,8 @@ sun4c_pte_modify(pte_t pte, pgprot_t newprot)
 pgd_t *
 sun4c_pgd_offset(struct task_struct * tsk, unsigned long address)
 {
-	return (pgd_t *) tsk->tss.pgd_ptr + (address >> SUN4C_PGDIR_SHIFT);
+	return (pgd_t *) (tsk->tss.pgd_ptr) +
+		(address >> SUN4C_PGDIR_SHIFT);
 }
 
 /* Find an entry in the second-level page table.. */
@@ -375,6 +410,7 @@ sun4c_pmd_alloc(pgd_t * pgd, unsigned long address)
 	return (pmd_t *) pgd;
 }
 
+/* ACK! FIX THIS XXX */
 void
 sun4c_pgd_free(pgd_t *pgd)
 {
@@ -442,22 +478,25 @@ sun4c_mapioaddr(unsigned long physaddr, unsigned long virt_addr)
 
 /* Paging initialization on the Sun4c. */
 extern unsigned long free_area_init(unsigned long, unsigned long);
-extern struct sparc_phys_banks sp_banks[SPARC_PHYS_BANKS];
 extern unsigned long eintstack, intstack;
 
-/* This code was soooo krufty, I have to rewrite this now! XXX */
+/* This code was soooo krufty, I have to rewrite this now! XXX
+ * Ok, things are cleaning up.  I have now decided that it makes
+ * a lot of sense to put the free page pool in upper ram right
+ * after the kernel.  We map these free pages to be virtually
+ * contiguous, that way we don't get so many reserved pages
+ * during mem_init().  I think this will work out nicely.
+ */
 extern unsigned long start;
 
 /* #define DEBUG_PAGING */
 unsigned long
 sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 {
-	unsigned long addr, kern_begin, kern_end;
+	unsigned long addr, vaddr, kern_begin, kern_end;
 	unsigned long prom_begin, prom_end, kern_low_end;
 	unsigned long first_phys, last_phys, low_start_mem;
 	int num_segs, num_ctx, phys_seg, bank_iter, i, min_prom_segmap;
-	pgd_t *pg_dir;
-	pte_t *pg_table;
 
 	num_segs = num_segmaps;
 	num_ctx = num_contexts;
@@ -504,50 +543,57 @@ sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 	 * the entire segmep (if the whole segment is used by the kernel) or
 	 * just invalidating the relevant pte's.
 	 */
-	bank_iter = 0; phys_seg = 0; addr = 0;
-	first_phys = sp_banks[0].base_addr;
+	bank_iter = 0; phys_seg = 0;
+	addr = first_phys = sp_banks[0].base_addr;
+	vaddr = (addr + PAGE_OFFSET);
 	last_phys = (first_phys + sp_banks[0].num_bytes);
 	/* Lay down the segmaps. */
 	while(sp_banks[bank_iter].num_bytes != 0) {
-		if(addr & (~SUN4C_PGDIR_MASK)) {
-			printk("paging_init: Physical RAM address not segmap aligned, halting...\n");
-			halt();
+		if(vaddr & (~SUN4C_PGDIR_MASK)) {
+			panic("paging_init() Physical RAM address not segmap aligned");
 		}
 		if(addr < last_phys) {
 			if(addr >= first_phys) {
-				put_segmap(addr, phys_seg);
+				put_segmap(vaddr, phys_seg);
+				/* Grrr, REAL PARANOID!!! */
+				printk("addr %08lx vaddr %08lx\n", addr, vaddr);
+				if(addr != sun4c_virt_to_phys(vaddr))
+					panic("v-to-p maps don't match, GRRR!");
+				vaddr += SUN4C_PGDIR_SIZE;
 				phys_seg_map[phys_seg++] = PSEG_USED;
+				addr += SUN4C_PGDIR_SIZE;
+				continue;
 			}
-			addr += SUN4C_PGDIR_SIZE;
-			continue;
+			panic("Physical memory map makes no sense...");
 		}
+		vaddr -= (addr - last_phys);
 		bank_iter++;
 		first_phys = sp_banks[bank_iter].base_addr;
 		last_phys = (first_phys + sp_banks[bank_iter].num_bytes);
 		addr = first_phys;
-	}
-	if(addr != 0xdeadbeef) {
-		printk("paging_init: BOTCH! halting...\n");
-		halt();
+		while(vaddr & (~SUN4C_PGDIR_MASK)) {
+			vaddr += PAGE_SIZE;
+			addr += PAGE_SIZE;
+		}
 	}
 
-	bank_iter = 0; addr = 0;
-	first_phys = sp_banks[0].base_addr;
+	bank_iter = 0;
+	addr = first_phys = sp_banks[0].base_addr;
+	vaddr = addr + PAGE_OFFSET;
 	last_phys = (first_phys + sp_banks[0].num_bytes);
-	pg_table = (pte_t *) start_mem; start_mem += SUN4C_PAGE_TABLE_SIZE;
 	/* Lay down the ptes. */
 	while(sp_banks[bank_iter].num_bytes != 0) {
-		if(addr < last_phys) {
+		if((addr < last_phys) && ((addr + PAGE_SIZE) <= last_phys)) {
 			if(addr >= first_phys) {
-				pg_dir = sun4c_pgd_offset(&init_task, addr);
-				sun4c_pgd_set(pg_dir, pg_table);
-				*pg_table = sun4c_mk_pte(addr, PAGE_KERNEL);
-				put_pte(addr, pte_val(*pg_table++));
+				put_pte(vaddr, pte_val(sun4c_mk_pte(vaddr, SUN4C_PAGE_KERNEL)));
+				/* Grrr, REAL PARANOID!!! */
+				if(addr != sun4c_virt_to_phys(vaddr))
+					panic("v-to-p maps don't match, GRRR!");
+				vaddr += PAGE_SIZE;
+				addr += PAGE_SIZE;
+				continue;
 			}
-			if(((unsigned long) pg_table) == start_mem)
-				start_mem += SUN4C_PAGE_TABLE_SIZE;
-			addr += PAGE_SIZE;
-			continue;
+			panic("Physical memory map makes no sense...");
 		}
 		bank_iter++;
 		first_phys = sp_banks[bank_iter].base_addr;
@@ -555,8 +601,7 @@ sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 		addr = first_phys;
 	}
 	if(addr != 0xdeadbeef) {
-		printk("paging_init: DOUBLE BOTCH! halting...\n");
-		halt();
+		panic("paging_init() DOUBLE BOTCH! halting...");
 	}
 
 	/* Now map the kernel, and mark the segmaps as PSEG_KERN.
@@ -565,8 +610,7 @@ sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 	 *       segment aligned.
 	 */
 	if(kern_begin & (~SUN4C_PGDIR_MASK)) {
-		printk("paging_init: Kernel not segmap aligned, halting...\n");
-		halt();
+		panic("paging_init() Kernel not segmap aligned, halting...");
 	}
 
 #ifdef DEBUG_PAGING
@@ -577,8 +621,7 @@ sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 	 */
 	for(addr=kern_begin; addr < kern_end; addr += SUN4C_PGDIR_SIZE) {
 		if(get_segmap(addr) == invalid_segment) {
-			printk("paging_init: AIEEE, Kernel has invalid mapping, halting...\n");
-			halt();
+			panic("paging_init() AIEEE, Kernel has invalid mapping, halting...");
 		}
 		phys_seg = get_segmap(addr);
 		phys_seg_map[phys_seg] = PSEG_KERNEL;
@@ -587,27 +630,9 @@ sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 			(*romvec->pv_setctxt)(i, (char *) addr, phys_seg);
 	}
 
-	pg_table = (pte_t *) start_mem; start_mem += SUN4C_PAGE_TABLE_SIZE;
-	for(addr=kern_begin; addr < kern_end; addr += PAGE_SIZE) {
-		pg_dir = sun4c_pgd_offset(&init_task, addr);
-		sun4c_pgd_set(pg_dir, pg_table);
-		pte_val(*pg_table++) = get_pte(addr);
-		if(((unsigned long) pg_table) == start_mem)
-			start_mem += SUN4C_PAGE_TABLE_SIZE;
-		/* Make text pages not writable */
-		/* For now, don't make the trap table cacheable as this
-		 * can cause SparcStation2 machines to crash.
-		 */
-#if 0
-		if((addr >= (unsigned long) (&start)) && 
-		   (addr < (unsigned long) (&swapper_pg_dir)))
-			put_pte(addr, (get_pte(addr) & (~(PTE_W | PTE_NC))));
-#endif
-
-		if((addr > (unsigned long) (&empty_zero_page)) &&
-		   (addr < (unsigned long) (&etext)))
-			put_pte(addr, (get_pte(addr) & (~(PTE_W | PTE_NC))));
-	}
+	for(addr=((unsigned long) (&empty_zero_page)) + PAGE_SIZE; 
+	    addr < ((unsigned long) (&etext)); addr += PAGE_SIZE)
+		put_pte(addr, (get_pte(addr) & (~(PTE_W | PTE_NC))));
 
 	/* Finally map the prom's address space.  Any segments that
 	 * are not the invalid segment are marked as PSEG_RESV so
@@ -619,7 +644,7 @@ sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 	 * is doing something *really* bad.
 	 */
 	if(prom_begin & (~SUN4C_PGDIR_MASK)) {
-		printk("paging_init: Boot PROM not segmap aligned, halting...\n");
+		panic("paging_init() Boot PROM not segmap aligned, halting...");
 		halt();
 	}
 
@@ -633,8 +658,9 @@ sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 		phys_seg = get_segmap(addr);
 		if(phys_seg < min_prom_segmap) min_prom_segmap = phys_seg;
 		phys_seg_map[phys_seg] = PSEG_RSV;
-		pg_dir = sun4c_pgd_offset(&init_task, addr);
-		pgd_val(*pg_dir) = 0;
+		/* Make the prom pages unaccessible from userland. */
+		for(vaddr=addr; vaddr < (addr+SUN4C_PGDIR_SIZE); vaddr+=PAGE_SIZE)
+			put_pte(vaddr, (get_pte(vaddr) | PTE_P));
 		/* Map this segment in every context */
 		for(i=0; i<num_contexts; i++)
 			(*romvec->pv_setctxt)(i, (char *) addr, phys_seg);
@@ -643,16 +669,8 @@ sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 	/* Finally, unmap kernel page zero.  This is really two pages, one
 	 * at the low mapping (0x0) and one at the high mapping (0xf8000000).
 	 */
-	pg_dir = sun4c_pgd_offset(&init_task, 0x0);
-	pg_table = sun4c_pte_offset((pmd_t *) pg_dir, 0x0);
-	pte_val(*pg_table) = 0x0;
 	put_pte(0x0, 0x0);
-	pg_dir = sun4c_pgd_offset(&init_task, 0xf8000000);
-	pg_table = sun4c_pte_offset((pmd_t *) pg_dir, 0xf8000000);
-	pte_val(*pg_table) = 0x0;
 	put_pte(0xf8000000, 0x0);
-
-	invalidate();
 
 	/* Hard pin down the IO area segmaps */
 #ifdef DEBUG_PAGING
@@ -662,8 +680,7 @@ sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 	for(addr = (IOBASE_VADDR + SUN4C_PGDIR_SIZE); addr < (IOBASE_VADDR + IOBASE_LEN);
 	    addr += SUN4C_PGDIR_SIZE) {
 		if(addr & (~SUN4C_PGDIR_MASK)) {
-			printk("paging_init: IO segment not aligned, halting...\n");
-			halt();
+			panic("paging_init() IO segment not aligned, halting...");
 		}
 		phys_seg_map[phys_seg] = PSEG_RSV; /* Don't touch */
 		put_segmap(addr, phys_seg--);
@@ -671,6 +688,8 @@ sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 	phys_seg_map[IOBASE_SUN4C_SEGMAP] = PSEG_RSV;
 
 	/* That should be it. */
+	invalidate();
+
 	return start_mem;
 }
 
@@ -679,24 +698,25 @@ unsigned long
 sun4c_test_wp(unsigned long start_mem)
 {
 	unsigned long addr, segmap;
+	unsigned long page_entry;
 
 	wp_works_ok = -1;
-	pg0[0] = pte_val(sun4c_mk_pte(0, SUN4C_PAGE_READONLY));
-	put_pte((unsigned long) 0x0, pg0[0]);
+	page_entry = pte_val(sun4c_mk_pte(PAGE_OFFSET, SUN4C_PAGE_READONLY));
+	put_pte((unsigned long) 0x0, page_entry);
 
 	/* Let it rip... */
 	__asm__ __volatile__("st %%g0, [0x0]\n\t": : :"memory");
-	pg0[0] = 0;
-	put_pte((unsigned long) 0x0, pg0[0]);
+	put_pte((unsigned long) 0x0, 0x0);
 	if (wp_works_ok < 0)
 		wp_works_ok = 0;
 
 	/* Make all kernet static segmaps PSEG_KERNEL. */
-	for(addr=0xf8000000; addr<start_mem; addr+=SUN4C_PGDIR_SIZE)
+	for(addr=PAGE_OFFSET; addr<start_mem; addr+=SUN4C_PGDIR_SIZE)
 		phys_seg_map[get_segmap(addr)]=PSEG_KERNEL;
 
 	phys_seg_map[invalid_segment]=PSEG_KERNEL;
 
+	/* Map all the segmaps not valid on this machine as reserved. */
 	for(segmap=invalid_segment; segmap<PSEG_ENTRIES; segmap++)
 		phys_seg_map[segmap]=PSEG_RSV;
 
