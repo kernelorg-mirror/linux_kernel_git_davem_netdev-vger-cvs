@@ -245,10 +245,10 @@ __start:
  * If the MMU is already turned on, we copy stuff to KERNELBASE,
  * otherwise we copy it to 0.
  */
-#ifndef CONFIG_PREP
 	bl	reloc_offset
 	mr	r26,r3
-	tophys(r4,r3,r4)		/* current address of _start */
+	addis	r4,r3,KERNELBASE@h
+	/*tophys(r4,r3,r4)*/		/* current address of _start */
 	cmpwi	0,r4,0			/* are we already running at 0? */
 	beq	2f			/* assume it's OK if so */
 	li	r3,0
@@ -284,7 +284,6 @@ __start:
 4:	mr	r5,r25
 	bl	copy_and_flush		/* copy the rest */
 2:
-#endif /* ndef CONFIG_PREP */
 	
 /*
  * we now have the 1st 16M of ram mapped with the bats.
