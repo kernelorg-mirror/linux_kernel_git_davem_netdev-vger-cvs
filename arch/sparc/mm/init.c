@@ -29,7 +29,7 @@ extern void show_net_buffers(void);
 
 extern int map_the_prom(int);
 
-struct sparc_phys_banks sp_banks[14];
+struct sparc_phys_banks sp_banks[SPARC_PHYS_BANKS];
 
 /* The following number keeps track of which page table is to
  * next be allocated in a page.  This is necessary since there
