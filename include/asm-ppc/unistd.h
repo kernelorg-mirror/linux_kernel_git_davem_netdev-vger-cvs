@@ -221,7 +221,7 @@ type name(type1 arg1) \
 
 #define _syscall2(type,name,type1,arg1,type2,arg2) \
 type name(type1 arg1,type2 arg2) \
-{ type1 res; __do_syscall(__NR_##name); __syscall_return(type,res); }
+{ type res; __do_syscall(__NR_##name); __syscall_return(type,res); }
 
 #define _syscall3(type,name,type1,arg1,type2,arg2,type3,arg3) \
 type name(type1 arg1,type2 arg2,type3 arg3) \
@@ -232,9 +232,9 @@ type name (type1 arg1, type2 arg2, type3 arg3, type4 arg4) \
 { type res; __do_syscall(__NR_##name); __syscall_return(type,res); }
 
 #define _syscall5(type,name,type1,arg1,type2,arg2,type3,arg3,type4,arg4, \
-	  type5,arg5) \
-type name (type1 arg1,type2 arg2,type3 arg3,type4 arg4,type5 arg5) \
-{ type1 res; __do_syscall(__NR_##name); __syscall_return(type,res); }
+		  type5,arg5) \
+type name (type1 arg1, type2 arg2, type3 arg3, type4 arg4, type5 arg5) \
+{ type res; __do_syscall(__NR_##name); __syscall_return(type,res); }
 
 #ifdef __KERNEL_SYSCALLS__
 
