@@ -97,11 +97,14 @@ fill_sbus_device(int nd, struct linux_sbus_device *sbus_dev, unsigned long mem_s
   printk("Found %s at SBUS slot %d offset %08lx irq-level %d\n",
 	 sbus_dev->prom_name, sbus_dev->slot, sbus_dev->offset,
 	 sbus_dev->irqs[0].pri);
+#if 0
   if (!strcmp (sbus_dev->prom_name, "le")){
       printk ("Calling lance_init\n");
       mem_start = lance_init (mem_start, sbus_dev, 0);
       printk ("Back from lance init\n");
   }
+#endif
+
 #if 0
   printk("Base address %08lx\n", sbus_dev->sbus_addr);
   printk("REGISTERS: Probed %d register(s)\n", sbus_dev->num_registers);
