@@ -619,6 +619,10 @@ void proc_root_init(void)
 	}
 
 	proc_tty_init();
+
+#ifdef CONFIG_PROC_DEVICETREE
+	proc_device_tree_init();
+#endif
 }
 
 /*
