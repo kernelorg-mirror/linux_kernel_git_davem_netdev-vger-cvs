@@ -1,4 +1,4 @@
-/* $Id: blockops.S,v 1.33 2001-08-31 03:26:01 kanoj Exp $
+/* $Id: blockops.S,v 1.34 2001-09-03 01:34:18 kanoj Exp $
  * blockops.S: UltraSparc block zero optimized routines.
  *
  * Copyright (C) 1996, 1998, 1999, 2000 David S. Miller (davem@redhat.com)
@@ -18,27 +18,16 @@
 	fmovd	%reg6, %f60; 	fmovd	%reg7, %f62;
 
 #define	TLBTEMP_BASE	(8 * 1024 * 1024)
-#define	DCACHE_SIZE	(1 << 14)
+#define	DCACHE_SIZE	(PAGE_SIZE * 2)
 #define TLBTEMP_ENT1	(61 << 3)
 #define TLBTEMP_ENT2	(62 << 3)
 #define TLBTEMP_ENTSZ	(1 << 3)
-
-#if (PAGE_SHIFT == 13) || (PAGE_SHIFT == 19)
-#define PAGE_SIZE_REM	0x80
-#else
-#define PAGE_SIZE_REM	0x40
-#endif
 
 	.text
 
 	.align		32
 	.globl		_copy_page
 	.type		_copy_page,@function
-#if PAGE_SHIFT != 13
-	.globl		copy_user_page
-	.type		copy_user_page,@function
-copy_user_page: /* %o0=dest, %o1=src, %o2=vaddr */
-#endif
 _copy_page: /* %o0=dest, %o1=src */
 	VISEntry
 	membar		#LoadStore | #StoreStore | #StoreLoad
@@ -46,7 +35,7 @@ _copy_page: /* %o0=dest, %o1=src */
 	add		%o1, 0x40, %o1
 	ldda		[%o1] ASI_BLK_P, %f16
 	add		%o1, 0x40, %o1
-	sethi		%hi(PAGE_SIZE), %o2
+	sethi		%hi(8192), %o2
 1:	TOUCH(f0, f2, f4, f6, f8, f10, f12, f14)
 	ldda		[%o1] ASI_BLK_P, %f32
 	stda		%f48, [%o0] ASI_BLK_P
@@ -64,21 +53,18 @@ _copy_page: /* %o0=dest, %o1=src */
 	stda		%f48, [%o0] ASI_BLK_P
 	sub		%o2, 0x40, %o2
 	add		%o1, 0x40, %o1
-	cmp		%o2, PAGE_SIZE_REM
+	cmp		%o2, 0x80
 	bne,pt		%xcc, 1b
 	 add		%o0, 0x40, %o0
 	membar		#Sync
 	stda		%f0, [%o0] ASI_BLK_P
-#if (PAGE_SHIFT == 13) || (PAGE_SHIFT == 19)
 	add		%o0, 0x40, %o0
 	stda		%f16, [%o0] ASI_BLK_P
-#endif /* (PAGE_SHIFT == 13) || (PAGE_SHIFT == 19) */
 	membar		#Sync
 	VISExit
 	retl
 	 nop
 
-#if PAGE_SHIFT == 13
 	.globl		copy_user_page
 	.type		copy_user_page,@function
 copy_user_page: /* %o0=dest, %o1=src, %o2=vaddr */
@@ -253,7 +239,7 @@ spitfire_copy_user_page:
 	add		%o1, 0x40, %o1
 	ldda		[%o1] ASI_BLK_P, %f16
 	add		%o1, 0x40, %o1
-	sethi		%hi(PAGE_SIZE), %o2
+	sethi		%hi(8192), %o2
 1:	TOUCH(f0, f2, f4, f6, f8, f10, f12, f14)
 	ldda		[%o1] ASI_BLK_P, %f32
 	stda		%f48, [%o0] ASI_BLK_P
@@ -300,7 +286,7 @@ copy_page_using_blkcommit:
 	add		%o1, 0x40, %o1
 	ldda		[%o1] ASI_BLK_P, %f16
 	add		%o1, 0x40, %o1
-	sethi		%hi(PAGE_SIZE), %o2
+	sethi		%hi(8192), %o2
 1:	TOUCH(f0, f2, f4, f6, f8, f10, f12, f14)
 	ldda		[%o1] ASI_BLK_P, %f32
 	stda		%f48, [%o0] ASI_BLK_COMMIT_P
@@ -326,7 +312,6 @@ copy_page_using_blkcommit:
 	add		%o0, 0x40, %o0
 	ba,pt		%xcc, copy_user_page_continue
 	 stda		%f16, [%o0] ASI_BLK_COMMIT_P
-#endif /* PAGE_SHIFT == 13 */
 
 	.align		32
 	.globl		_clear_page
@@ -341,7 +326,6 @@ _clear_page:	/* %o0=dest */
 	.type		clear_user_page,@function
 clear_user_page:	/* %o0=dest, %o1=vaddr */
 	VISEntryHalf
-#if PAGE_SHIFT == 13
 	sethi		%hi(PAGE_SIZE), %g3
 	sub		%o0, %g4, %g1
 	and		%o1, %g3, %o0
@@ -376,12 +360,11 @@ cheetah_patch_2:
 	membar		#Sync
 
 	mov		1, %o4
-#endif /* PAGE_SHIFT == 13 */
 
 clear_page_common:
 	membar		#StoreLoad | #StoreStore | #LoadStore	! LSU	Group
 	fzero		%f0				! FPA	Group
-	mov		PAGE_SIZE/256, %o1		! IEU0
+	mov		32, %o1				! IEU0
 	fzero		%f2				! FPA	Group
 	faddd		%f0, %f2, %f4			! FPA	Group
 	fmuld		%f0, %f2, %f6			! FPM
@@ -404,10 +387,8 @@ clear_page_common:
 	membar		#Sync				! LSU	Group
 	VISExitHalf
 
-#if PAGE_SHIFT == 13
 	brnz,pt		%o4, 1f
 	 nop
-#endif /* PAGE_SHIFT == 13 */
 
 	retl
 	 nop
@@ -420,7 +401,6 @@ clear_page_common:
 
 	.globl		cheetah_patch_pgcopyops
 cheetah_patch_pgcopyops:
-#if PAGE_SHIFT == 13
 	sethi		%hi(FIX_INSN_1), %g1
 	or		%g1, %lo(FIX_INSN_1), %g1
 	sethi		%hi(cheetah_patch_1), %g2
@@ -433,10 +413,8 @@ cheetah_patch_pgcopyops:
 	or		%g2, %lo(cheetah_patch_2), %g2
 	stw		%g1, [%g2]
 	flush		%g2
-#endif /* PAGE_SHIFT == 13 */
 	retl
 	 nop
 
 #undef FIX_INSN1
 #undef FIX_INSN2
-#undef PAGE_SIZE_REM
