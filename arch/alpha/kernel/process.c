@@ -38,6 +38,7 @@
 #include <asm/system.h>
 #include <asm/io.h>
 #include <asm/pgtable.h>
+#include <asm/hwrpb.h>
 
 /*
  * Initial task structure. Make this a per-architecture thing,
@@ -147,9 +148,9 @@ void machine_halt(void)
 	flags |=  0x0000000000040000UL; /* this is "remain halted" */
 	cpup->flags = flags;					       
 	mb();						
-#endif /* SRM */                                        
 
 	finish_shutdown();
+#endif /* SRM */                                        
 }
 
 void machine_power_off(void)
