@@ -242,111 +242,32 @@ sun4c_pmd_set(pmd_t * pmdp, pte_t * ptep)
 }
 
 
-/* #define DEBUG_PTE_ALLOC_KERNEL */
-
 pte_t *
 sun4c_pte_alloc_kernel(pmd_t *pmd, unsigned long address)
 {
 	pte_t *page;
 
-#ifdef DEBUG_PTE_ALLOC_KERNEL
-	printk("sun4c_pte_alloc_kernel: (pmd = %p, address = %08lx)\n",
-	       pmd, address);
-#endif
 
 	address = (address >> PAGE_SHIFT) & (SUN4C_PTRS_PER_PTE - 1);
-
-#ifdef DEBUG_PTE_ALLOC_KERNEL
-	printk("address after offset calc = %08lx\n", address);
-#endif
-
 	if (sun4c_pmd_none(*pmd)) {
-		/* I hope this works like I intend it to */
-
-#ifdef DEBUG_PTE_ALLOC_KERNEL
-		printk("sun4c_pte_alloc_kernel: pmd_none is true pmd_val(*pmd) = %08lx\n",
-		       (unsigned long) pmd_val(*pmd));
-#endif
-
 		/* New scheme, use a whole page */
 		page = (pte_t *) get_free_page(GFP_KERNEL);
-
-#ifdef DEBUG_PTE_ALLOC_KERNEL
-		printk("pte_alloc_kernel: get_free_page returns %p\n", page);
-#endif
-
 		if (sun4c_pmd_none(*pmd)) {
-
-#ifdef DEBUG_PTE_ALLOC_KERNEL
-			printk("sun4c_pte_alloc_kernel: sun4c_pmd_none is true pmd_val(*pmd) = %08lx\n",
-			       (unsigned long) pmd_val(*pmd));
-#endif
-
 			if (page) {
-
-#ifdef DEBUG_PTE_ALLOC_KERNEL
-				printk("sun4c_pte_alloc_kernel: Page is ok, setting ");
-#endif
-
 				sun4c_pmd_set(pmd, page);
-
-#ifdef DEBUG_PTE_ALLOC_KERNEL
-				printk("pmd_val(*pmd) to %08lx\n",
-				       (unsigned long) pmd_val(*pmd));
-#endif
-
 				mem_map[MAP_NR(page)] = MAP_PAGE_RESERVED;
-
-#ifdef DEBUG_PTE_ALLOC_KERNEL
-				printk("sun4c_pte_alloc_kernel: Returning page(%08lx) + address(%08lx) = %08lx\n",
-				       (unsigned long) page,
-				       (unsigned long) address,
-				       (unsigned long) (page + address));
-#endif
-
 				return page + address;
 			}
-
-#ifdef DEBUG_PTE_ALLOC_KERNEL
-			printk("sun4c_pte_alloc_kernel: Uh oh making page bad because \"page\" was NULL\n");
-#endif
-
 			sun4c_pmd_set(pmd, (pte_t *) BAD_PAGETABLE);
-
-#ifdef DEBUG_PTE_ALLOC_KERNEL
-			printk("sun4c_pte_alloc_kernel: pmd_val(*pmd) = %08lx  returning NULL\n",
-			       (unsigned long) pmd_val(*pmd));
-#endif
-
 			return NULL;
 		}
-
-#ifdef DEBUG_PTE_ALLOC_KERNEL
-		printk("sun4c_pte_alloc_kernel: Freeing page, aieee\n");
-#endif
-
 		free_page((unsigned long) page);
-
 	}
 	if (sun4c_pmd_bad(*pmd)) {
 		printk("Bad pmd in pte_alloc_kernel: %08lx\n", pmd_val(*pmd));
 		sun4c_pmd_set(pmd, (pte_t *) BAD_PAGETABLE);
-
-#ifdef DEBUG_PTE_ALLOC_KERNEL
-		printk("sun4c_pte_alloc_kernel: Returning NULL\n");
-#endif
-
 		return NULL;
 	}
-
-#ifdef DEBUG_PTE_ALLOC_KERNEL
-	printk("sun4c_pte_alloc_kernel: Returning sun4c_pmd_page(*pmd<%08lx,%08lx>)<%08lx> + address<%08lx> = %08lx\n",
-	       (unsigned long) pmd,
-	       (unsigned long) pmd_val(*pmd),
-	       (unsigned long) sun4c_pmd_page(*pmd),
-	       (unsigned long) address,
-	       (unsigned long) (sun4c_pmd_page(*pmd) + address));
-#endif
 
 	return (pte_t *) sun4c_pmd_page(*pmd) + address;
 }
@@ -355,42 +276,21 @@ sun4c_pte_alloc_kernel(pmd_t *pmd, unsigned long address)
  * allocating and freeing a pmd is trivial: the 1-entry pmd is
  * inside the pgd, so has no extra memory associated with it.
  */
-/* #define DEBUG_PMD_FREE_KERNEL */
 void
 sun4c_pmd_free_kernel(pmd_t *pmd)
 {
-#ifdef DEBUG_PMD_FREE_KERNEL
-	printk("sun4c_pmd_free_kernel pmdp<%08lx>pmd_val<%08lx>\n", 
-	       (unsigned long) pmd,
-	       (unsigned long) pmd_val(*pmd));
-#endif
 	return;
 }
-
-/* #define DEBUG_PMD_ALLOC_KERNEL */
 
 pmd_t *
 sun4c_pmd_alloc_kernel(pgd_t *pgd, unsigned long address)
 {
-#ifdef DEBUG_PMD_ALLOC_KERNEL
-	printk("sun4c_pmd_alloc_kernel: pgdp<%08lx>pgd_val<%08lx> address<%08lx>\n",
-	       (unsigned long) pgd, 
-	       (unsigned long) pgd_val(*pgd),
-	       (unsigned long) address);
-#endif
 	return (pmd_t *) pgd;
 }
-
-/* #define DEBUG_PTE_FREE */
 
 void
 sun4c_pte_free(pte_t *pte)
 {
-#ifdef DEBUG_PTE_FREE
-	printk("sun4c_pte_free: ptep<%08lx>pte_val<%08lx>\n",
-	       (unsigned long) pte,
-	       (unsigned long) pte_val(*pte));
-#endif
 	free_page((unsigned long) pte);
 }
 
@@ -401,9 +301,7 @@ sun4c_pte_alloc(pmd_t * pmd, unsigned long address)
 
 	address = (address >> PAGE_SHIFT) & (SUN4C_PTRS_PER_PTE - 1);
 	if (sun4c_pmd_none(*pmd)) {
-
 		page = (pte_t *) get_free_page(GFP_KERNEL);
-
 		if (sun4c_pmd_none(*pmd)) {
 			if (page) {
 				sun4c_pmd_set(pmd, page);
@@ -413,7 +311,6 @@ sun4c_pte_alloc(pmd_t * pmd, unsigned long address)
 			return NULL;
 		}
 		free_page((unsigned long) page);
-
 	}
 	if (sun4c_pmd_bad(*pmd)) {
 		printk("Bad pmd in pte_alloc: %08lx\n", pmd_val(*pmd));
@@ -421,6 +318,7 @@ sun4c_pte_alloc(pmd_t * pmd, unsigned long address)
 		halt();
 		return NULL;
 	}
+
 	return (pte_t *) sun4c_pmd_page(*pmd) + address;
 }
 
@@ -515,43 +413,36 @@ extern unsigned long eintstack, intstack;
  */
 extern unsigned long start;
 
-/* #define DEBUG_PAGING */
 unsigned long
 sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 {
 	unsigned long addr, vaddr, kern_begin, kern_end;
-	unsigned long prom_begin, prom_end, kern_low_end;
-	unsigned long first_phys, last_phys, low_start_mem;
-	int num_segs, num_ctx, phys_seg, bank_iter, i, min_prom_segmap;
+	unsigned long prom_begin, prom_end;
+	int phys_seg, i, min_prom_segmap;
 	pgd_t *pgdp;
 	pmd_t *pmdp;
 	pte_t *ptep;
 
-	num_segs = num_segmaps;
-	num_ctx = num_contexts;
-
-	invalid_segment = (num_segs - 1); /* 127 on most sun4c's, 255 on SS2 I think */
+	/* 127 on most sun4c's, 255 on SS2 and IPX. */
+	invalid_segment = (num_segmaps - 1);
 
 	memset(swapper_pg_dir, 0, PAGE_SIZE);
 	memset(pg0, 0, PAGE_SIZE);
 	start_mem = PAGE_ALIGN(start_mem);
 	start_mem = free_area_init(start_mem, end_mem);
 	start_mem = PAGE_ALIGN(start_mem);
-	low_start_mem = (start_mem - KERNBASE);
 
 	/* Delete low mapping of the kernel and sanitize invalid segmap. */
-	for(addr=0; addr<(4*1024*1024); addr+=SUN4C_REAL_PGDIR_SIZE) 
-		put_segmap(addr, invalid_segment);
-	for(addr=0; addr<(256*1024); addr+=PAGE_SIZE) put_pte(addr, 0);
+	for(vaddr=0; vaddr<(4*1024*1024); vaddr+=SUN4C_REAL_PGDIR_SIZE) 
+		put_segmap(vaddr, invalid_segment);
+	for(vaddr=0; vaddr<(256*1024); vaddr+=PAGE_SIZE) put_pte(vaddr, 0);
 
 	/* Initialize phys_seg_map[] */
-	for(i=0; i<num_segs; i++) phys_seg_map[i] = PSEG_AVL;
-	for(i=num_segs; i<PSEG_ENTRIES; i++) phys_seg_map[i] = PSEG_RSV;
+	for(i=0; i<num_segmaps; i++) phys_seg_map[i] = PSEG_AVL;
+	for(i=num_segmaps; i<PSEG_ENTRIES; i++) phys_seg_map[i] = PSEG_RSV;
 
 	kern_begin = KERNBASE;
 	kern_end = (((unsigned long) &end) + (512*1024)); /* hope 512k is enough */
-	kern_low_end = (kern_end - KERNBASE);
-	kern_low_end = PAGE_ALIGN(kern_low_end);
 	prom_begin = LINUX_OPPROM_BEGVM;
 	prom_end = LINUX_OPPROM_ENDVM;
 
@@ -560,7 +451,7 @@ sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 	 * 2) Where the PROM lives (PROM_BEGVM -> PROM_ENDVM)
 	 *    This is cheese, should do it dynamically XXX
 	 * 3) Where the valid physical pages are (sp_banks[])
-	 *    This is done last.
+	 *    This is done first.
 	 *
 	 * I'm trying to concentrate this into one big loop and localize
 	 * the logic because it is so messy to do it in seperate loop
@@ -599,9 +490,6 @@ sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 		panic("paging_init() Kernel not segmap aligned, halting...");
 	}
 
-#ifdef DEBUG_PAGING
-	printk("Mapping the kernel\n");
-#endif
 	/* Mark the segmaps so that our phys_seg allocator doesn't try to
 	 * use them for TLB misses.
 	 */
@@ -634,9 +522,6 @@ sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 		halt();
 	}
 
-#ifdef DEBUG_PAGING
-	printk("Mapping the boot PROM and kernel debugger space.\n");
-#endif
 	min_prom_segmap = 254;
 	for(addr=KADB_DEBUGGER_BEGVM; addr < prom_end; addr += SUN4C_REAL_PGDIR_SIZE) {
 		if(get_segmap(addr) == invalid_segment)
@@ -656,15 +541,10 @@ sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 			(*romvec->pv_setctxt)(i, (char *) addr, phys_seg);
 	}
 
-	/* Finally, unmap kernel page zero.  This is really two pages, one
-	 * at the low mapping (0x0) and one at the high mapping (KERNBASE).
-	 */
+	/* Finally, unmap kernel page zero. */
 	put_pte(0x0, 0x0);
 
 	/* Hard pin down the IO area segmaps */
-#ifdef DEBUG_PAGING
-	printk("Allocating IO space segmaps\n");
-#endif
 	phys_seg = (min_prom_segmap - 1);
 	for(addr = (IOBASE_VADDR + SUN4C_REAL_PGDIR_SIZE); addr < (IOBASE_VADDR + IOBASE_LEN);
 	    addr += SUN4C_REAL_PGDIR_SIZE) {
@@ -702,8 +582,6 @@ sun4c_test_wp(unsigned long start_mem)
 	/* Make all kernet static segmaps PSEG_KERNEL. */
 	for(addr=PAGE_OFFSET; addr<start_mem; addr+=SUN4C_REAL_PGDIR_SIZE)
 		phys_seg_map[get_segmap(addr)]=PSEG_KERNEL;
-
-	phys_seg_map[invalid_segment]=PSEG_KERNEL;
 
 	/* Map all the segmaps not valid on this machine as reserved. */
 	for(segmap=invalid_segment; segmap<PSEG_ENTRIES; segmap++)
