@@ -1,4 +1,4 @@
-# $Id: config.in,v 1.116 2000-07-06 01:41:29 davem Exp $
+# $Id: config.in,v 1.117 2000-07-10 20:57:35 davem Exp $
 # For a description of the syntax of this configuration file,
 # see the Configure script.
 #
@@ -27,6 +27,7 @@ define_bool CONFIG_VT_CONSOLE y
 bool 'Symmetric multi-processing support' CONFIG_SMP
 
 # Global things across all Sun machines.
+define_bool CONFIG_HAVE_DEC_LOCK y
 define_bool CONFIG_ISA n
 define_bool CONFIG_PCMCIA n
 define_bool CONFIG_SBUS y

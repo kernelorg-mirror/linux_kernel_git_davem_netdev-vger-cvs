@@ -198,8 +198,8 @@ extern void d_rehash(struct dentry *);
  
 static __inline__ void d_add(struct dentry * entry, struct inode * inode)
 {
-	d_rehash(entry);
 	d_instantiate(entry, inode);
+	d_rehash(entry);
 }
 
 /* used for rename() and baskets */
@@ -217,20 +217,29 @@ extern char * __d_path(struct dentry *, struct vfsmount *, struct dentry *,
 /* Allocation counts.. */
 
 /**
- *	dget	-	get a reference to a dentry
+ *	dget, dget_locked	-	get a reference to a dentry
  *	@dentry: dentry to get a reference to
  *
  *	Given a dentry or %NULL pointer increment the reference count
  *	if appropriate and return the dentry. A dentry will not be 
- *	destroyed when it has references.
+ *	destroyed when it has references. dget() should never be
+ *	called for dentries with zero reference counter. For these cases
+ *	(preferably none, functions in dcache.c are sufficient for normal
+ *	needs and they take necessary precautions) you should hold dcache_lock
+ *	and call dget_locked() instead of dget().
  */
  
 static __inline__ struct dentry * dget(struct dentry *dentry)
 {
-	if (dentry)
+	if (dentry) {
+		if (!atomic_read(&dentry->d_count))
+			BUG();
 		atomic_inc(&dentry->d_count);
+	}
 	return dentry;
 }
+
+extern struct dentry * dget_locked(struct dentry *);
 
 /**
  *	d_unhashed -	is dentry hashed
@@ -244,12 +253,7 @@ static __inline__ int d_unhashed(struct dentry *dentry)
 	return list_empty(&dentry->d_hash);
 }
 
-extern void __dput(struct dentry *);
-static __inline__ void dput(struct dentry *dentry)
-{
-	if (dentry && atomic_dec_and_test(&dentry->d_count))
-		__dput(dentry);
-}
+extern void dput(struct dentry *);
 
 static __inline__ int d_mountpoint(struct dentry *dentry)
 {
