@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.77 2000-01-24 03:15:07 anton Exp $
+/*  $Id: init.c,v 1.78 2000-01-24 03:22:38 anton Exp $
  *  linux/arch/sparc/mm/init.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -47,6 +47,8 @@ struct pgtable_cache_struct pgt_quicklists;
 /* References to section boundaries */
 extern char __init_begin, __init_end, _start, end, etext , edata;
 
+unsigned long totalram_pages = 0;
+
 /*
  * BAD_PAGE is the page that is used for page faults when linux
  * is out-of-memory. Older versions of linux just did a
@@ -79,7 +81,7 @@ void show_mem(void)
 	show_free_areas();
 	printk("Free swap:       %6dkB\n",
 	       nr_swap_pages << (PAGE_SHIFT-10));
-	printk("%ld pages of RAM\n", num_physpages);
+	printk("%ld pages of RAM\n", totalram_pages);
 	printk("%d free pages\n", nr_free_pages());
 	printk("%ld pages in page table cache\n",pgtable_cache_size);
 #ifndef __SMP__
@@ -304,6 +306,7 @@ void __init free_mem_map_range(struct page *first, struct page *last)
 		ClearPageReserved(mem_map + MAP_NR(first));
 		set_page_count(mem_map + MAP_NR(first), 1);
 		free_page((unsigned long)first);
+		totalram_pages++;
 		num_physpages++;
 
 		first = (struct page *)((unsigned long)first + PAGE_SIZE);
@@ -402,7 +405,7 @@ void __init mem_init(void)
 #ifdef DEBUG_BOOTMEM
 	prom_printf("mem_init: Calling free_all_bootmem().\n");
 #endif
-	num_physpages = free_all_bootmem();
+	num_physpages = totalram_pages = free_all_bootmem();
 
 #if 0
 	free_unused_mem_map();
@@ -451,6 +454,7 @@ void free_initmem (void)
 		ClearPageReserved(p);
 		set_page_count(p, 1);
 		__free_page(p);
+		totalram_pages++;
 		num_physpages++;
 	}
 	printk ("Freeing unused kernel memory: %dk freed\n", (&__init_end - &__init_begin) >> 10);
@@ -458,7 +462,7 @@ void free_initmem (void)
 
 void si_meminfo(struct sysinfo *val)
 {
-	val->totalram = num_physpages;
+	val->totalram = totalram_pages;
 	val->sharedram = 0;
 	val->freeram = nr_free_pages();
 	val->bufferram = atomic_read(&buffermem_pages);
