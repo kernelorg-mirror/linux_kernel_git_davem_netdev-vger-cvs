@@ -370,7 +370,11 @@ _GLOBAL(_set_THRM1)
 _GLOBAL(_get_L2CR)
 	mfspr	r3,L2CR
 	blr
-	
+
+_GLOBAL(_set_L2CR)
+	mtspr	L2CR,r3
+	blr
+		
 _GLOBAL(_get_PVR)
 	mfspr	r3,PVR
 	blr
