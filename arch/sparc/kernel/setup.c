@@ -1,4 +1,4 @@
-/*  $Id: setup.c,v 1.69 1996-09-25 03:50:03 davem Exp $
+/*  $Id: setup.c,v 1.70 1996-09-25 03:52:52 davem Exp $
  *  linux/arch/sparc/kernel/setup.c
  *
  *  Copyright (C) 1995  David S. Miller (davem@caip.rutgers.edu)
@@ -253,6 +253,7 @@ void setup_arch(char **cmdline_p,
 
 	/* Set sparc_cpu_model */
 	sparc_cpu_model = sun_unknown;
+	if(!strcmp(&cputypval,"sun4 ")) { sparc_cpu_model=sun4; }
 	if(!strcmp(&cputypval,"sun4c")) { sparc_cpu_model=sun4c; }
 	if(!strcmp(&cputypval,"sun4m")) { sparc_cpu_model=sun4m; }
 	if(!strcmp(&cputypval,"sun4d")) { sparc_cpu_model=sun4d; }
@@ -262,6 +263,11 @@ void setup_arch(char **cmdline_p,
 	packed = 0;
 	switch(sparc_cpu_model)
 	  {
+	  case sun4:
+                  printk("SUN4\n");
+                  sun4c_probe_vac();
+                  packed = 0;
+                  break;
 	  case sun4c:
 		  printk("SUN4C\n");
 		  sun4c_probe_vac();
