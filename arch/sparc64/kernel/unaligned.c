@@ -1,4 +1,4 @@
-/* $Id: unaligned.c,v 1.9 1998-06-12 14:54:16 jj Exp $
+/* $Id: unaligned.c,v 1.10 1998-06-19 13:00:32 jj Exp $
  * unaligned.c: Unaligned load/store trap handling with special
  *              cases for the kernel to do them more quickly.
  *
@@ -453,7 +453,7 @@ int handle_popc(u32 insn, struct pt_regs *regs)
 		} else {
 			struct reg_window *win;
 			win = (struct reg_window *)(regs->u_regs[UREG_FP] + STACK_BIAS);
-			get_user(ret, &win->locals[rd - 16]);
+			put_user(ret, &win->locals[rd - 16]);
 		}
 	}
 	advance(regs);
