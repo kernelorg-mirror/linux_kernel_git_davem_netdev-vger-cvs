@@ -1,5 +1,5 @@
 /*
- * $Id: irq_control.h,v 1.7 1999-09-15 21:48:55 cort Exp $
+ * $Id: irq_control.h,v 1.8 1999-09-15 23:58:48 cort Exp $
  *
  * Copyright (C) 1999 Cort Dougan <cort@cs.nmt.edu>
  */
@@ -38,7 +38,7 @@ struct int_control_struct
 };
 extern struct int_control_struct int_control;
 extern unsigned long timer_interrupt_intercept;
-extern unsigned long timer_interrupt_intercept;
+extern unsigned long do_IRQ_intercept;
 void timer_interrupt(struct pt_regs *);
 
 extern void __no_use_sti(void);

@@ -1,7 +1,7 @@
 /*
  *  arch/ppc/kernel/head.S
  *
- *  $Id: head.S,v 1.145 1999/09/14 22:54:10 cort Exp $
+ *  $Id: head.S,v 1.146 1999/09/14 23:42:44 cort Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -425,6 +425,8 @@ HardwareInterrupt:
 	li	r20,MSR_KERNEL
 	li	r4,0
 	bl	transfer_to_handler
+	.globl do_IRQ_intercept
+do_IRQ_intercept:
 	.long	do_IRQ;
 	.long	ret_from_except
 	
@@ -472,7 +474,7 @@ Decrementer:
 	li	r20,MSR_KERNEL
 	bl	transfer_to_handler
 	.globl timer_interrupt_intercept
-timer_interrupt_intercept:	
+timer_interrupt_intercept:
 	.long	timer_interrupt
 	.long	ret_from_except
 
@@ -1028,6 +1030,7 @@ __secondary_hold:
 	.globl	__secondary_start_gemini
 __secondary_start_gemini:
 1011:	b	1011b
+	
         mfspr   r4,HID0
         ori     r4,r4,HID0_ICFI
         li      r3,0
