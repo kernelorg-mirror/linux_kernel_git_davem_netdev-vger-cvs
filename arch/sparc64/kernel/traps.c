@@ -1,4 +1,4 @@
-/* $Id: traps.c,v 1.69 2001-01-31 06:30:13 anton Exp $
+/* $Id: traps.c,v 1.70 2001-02-09 05:46:44 davem Exp $
  * arch/sparc64/kernel/traps.c
  *
  * Copyright (C) 1995,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -639,7 +639,7 @@ void user_instruction_dump (unsigned int *pc)
 	printk("\n");
 }
 
-void show_trace(struct task_struct *tsk)
+void show_trace_task(struct task_struct *tsk)
 {
 	unsigned long pc, fp;
 	unsigned long task_base = (unsigned long)tsk;
