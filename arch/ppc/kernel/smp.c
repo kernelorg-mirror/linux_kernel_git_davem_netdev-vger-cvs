@@ -1,5 +1,5 @@
 /*
- * $Id: smp.c,v 1.58 1999/08/03 19:16:42 cort Exp $
+ * $Id: smp.c,v 1.59 1999/08/06 01:42:44 davem Exp $
  *
  * Smp support for ppc.
  *
@@ -30,7 +30,7 @@
 #include <asm/spinlock.h>
 #include <asm/hardirq.h>
 #include <asm/softirq.h>
-#include <linux/init.h>
+#include <asm/init.h>
 #include <asm/io.h>
 #include <asm/prom.h>
 
