@@ -1088,15 +1088,17 @@ static int sl_ioctl(struct device *dev,struct ifreq *rq,int cmd)
 	struct slip *sl = (struct slip*)(dev->priv);
 
 	if (sl == NULL)		/* Allocation failed ?? */
-	  return -ENODEV;
+		return -ENODEV;
 
-       switch(cmd){
+	switch(cmd){
         case SIOCSKEEPALIVE:
-                if (((unsigned)rq->ifr_data) > 255) /* max for unchar */
+		/* max for unchar */
+                if (((unsigned int)((unsigned long)rq->ifr_data)) > 255)
 			return -EINVAL;
                 if (sl->keepalive)
                         (void)del_timer (&sl->keepalive_timer);
-		if ((sl->keepalive = (unchar)((unsigned) rq->ifr_data)) != 0) {
+		sl->keepalive = (unchar) ((unsigned long)rq->ifr_data);
+		if (sl->keepalive != 0) {
 			sl->keepalive_timer.expires=jiffies+sl->keepalive*HZ;
 			add_timer(&sl->keepalive_timer);
 			set_bit(SLF_KEEPTEST, &sl->flags);
@@ -1104,15 +1106,15 @@ static int sl_ioctl(struct device *dev,struct ifreq *rq,int cmd)
 		break;
 
         case SIOCGKEEPALIVE:
-		rq->ifr_data=(caddr_t)((int)sl->keepalive);
+		rq->ifr_data=(caddr_t)((unsigned long)sl->keepalive);
 		break;
 
         case SIOCSOUTFILL:
-                if (((unsigned)rq->ifr_data) > 255) /* max for unchar */
+                if (((unsigned)((unsigned long)rq->ifr_data)) > 255) /* max for unchar */
 			return -EINVAL;
                 if (sl->outfill)
-                         (void)del_timer (&sl->outfill_timer);
-                if ((sl->outfill = (unchar)((unsigned) rq->ifr_data)) != 0){
+			del_timer (&sl->outfill_timer);
+                if ((sl->outfill = (unchar)((unsigned long) rq->ifr_data)) != 0){
 			sl->outfill_timer.expires=jiffies+sl->outfill*HZ;
 			add_timer(&sl->outfill_timer);
 			set_bit(SLF_OUTWAIT, &sl->flags);
@@ -1120,9 +1122,9 @@ static int sl_ioctl(struct device *dev,struct ifreq *rq,int cmd)
                 break;
 
         case SIOCGOUTFILL:
-		rq->ifr_data=(caddr_t)((int)sl->outfill);
-	}
-                return 0;
+		rq->ifr_data=(caddr_t)((unsigned long)sl->outfill);
+	};
+	return 0;
 }
 #endif
 /* VSV changes end */
