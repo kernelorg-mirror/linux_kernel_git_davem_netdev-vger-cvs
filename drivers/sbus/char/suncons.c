@@ -621,7 +621,8 @@ get_phys (uint addr)
 
 
 static char *known_cards [] = {
-	"cgsix", "cgthree", "cgthree+", "bwtwo", "SUNW,tcx", "cgfourteen", 0
+	"cgsix", "cgthree", "cgthree+", "bwtwo", "SUNW,tcx", "cgfourteen",
+	"SUNW,cgRDI", 0
 };
 
 static int
@@ -702,7 +703,9 @@ sparc_console_probe(void)
 					fbbase = (uint) sbdp->reg_addrs [0].phys_addr;
 					fbiospace = sbdp->reg_addrs[0].which_io;
 					break;
-				} else if(!strncmp(sbdp->prom_name, "cgthree", 7)) {
+				} else if(   !strncmp(sbdp->prom_name, "cgthree", 7)
+					  || !strncmp(sbdp->prom_name, "SUNW,cgRDI", 10)
+				          || !strncmp(sbdp->prom_name, "cgRDI", 5)) {
 					con_type = FBTYPE_SUN3COLOR;
 					fbbase = (uint) sbdp->reg_addrs [0].phys_addr;
 					fbiospace = sbdp->reg_addrs[0].which_io;
@@ -773,6 +776,8 @@ sparc_console_probe(void)
 				con_type = FBTYPE_SUNFAST_COLOR;
 			} else if(!strncmp(con_name, "cgthree+", sizeof (con_name))) {
 				con_type = FBTYPE_SUNFAST_COLOR;
+			} else if(!strncmp(con_name, "cgthree", sizeof (con_name))) {
+				con_type = FBTYPE_SUN3COLOR;
 			} else if(!strncmp(con_name, "cgthree", sizeof (con_name))) {
 				con_type = FBTYPE_SUN3COLOR;
 			} else if(!strncmp(con_name, "cgfourteen", sizeof (con_name))) {
