@@ -36,12 +36,8 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- *      $Id: sequencer.h,v 1.2 1997/06/27 19:38:52 gibbs Exp $
+ *      $Id: sequencer.h,v 1.2 1997/08/05 19:20:50 davem Exp $
  */
-
-#if defined(__KERNEL__)
-typedef unsigned char u_int8_t;
-#endif
 
 struct ins_format1 {
 	u_int8_t immediate;
