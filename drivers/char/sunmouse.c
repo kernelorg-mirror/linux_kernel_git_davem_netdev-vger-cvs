@@ -44,7 +44,6 @@
 #include <linux/mm.h>
 #include <asm/segment.h>
 #include <asm/system.h>
-#include <linux/mouse.h>
 #include <asm/vuid_event.h>
 #include <linux/random.h>
 /* The following keeps track of software state for the Sun
