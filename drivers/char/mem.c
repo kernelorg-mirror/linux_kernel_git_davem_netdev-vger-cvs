@@ -38,7 +38,7 @@ void pcwatchdog_init(void);
 #ifdef CONFIG_FB
 extern void fbmem_init(void);
 #endif
-#ifdef CONFIG_PMAC
+#if defined(CONFIG_PMAC) || defined(CONFIG_CHRP)
 extern void adbdev_init(void);
 #endif
 
@@ -557,7 +557,7 @@ __initfunc(int chr_dev_init(void))
 #ifdef CONFIG_FB
 	fbmem_init();
 #endif
-#ifdef CONFIG_PMAC
+#if defined(CONFIG_PMAC) || defined(CONFIG_CHRP)
 	adbdev_init();
 #endif
 	return 0;

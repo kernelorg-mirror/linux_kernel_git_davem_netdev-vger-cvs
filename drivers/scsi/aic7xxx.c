@@ -6116,6 +6116,20 @@ aic7xxx_detect(Scsi_Host_Template *template)
             continue;
           }
 
+#if defined(__powerpc__)
+          /* Enable bus mastering, I/O access and memory access */
+          {
+            unsigned short pci_command;
+
+            pcibios_read_config_word(pci_bus, pci_device_fn,
+                                     PCI_COMMAND, &pci_command);
+            pci_command |= PCI_COMMAND_MASTER | PCI_COMMAND_MEMORY
+                           | PCI_COMMAND_IO;
+            pcibios_write_config_word(pci_bus, pci_device_fn,
+                                      PCI_COMMAND, pci_command);
+          }
+#endif
+
           /* Remember to set the channel number, irq, and chip class. */
           p->chan_num = chan_num;
 #ifdef __sparc_v9__

@@ -281,13 +281,13 @@ endif
 
 ifeq ($(CONFIG_NVRAM),y)
 M = y
-  ifneq ($(CONFIG_PMAC),y)
+  ifeq ($(CONFIG_PMAC)$(CONFIG_CHRP),)
   L_OBJS += nvram.o
   endif
 else
   ifeq ($(CONFIG_NVRAM),m)
     MM = m
-    ifneq ($(CONFIG_PMAC),y)
+    ifeq ($(CONFIG_PMAC)$(CONFIG_CHRP),)
     M_OBJS += nvram.o
     endif
   endif

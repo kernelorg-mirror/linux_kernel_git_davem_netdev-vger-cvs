@@ -23,6 +23,9 @@
 #include <asm/io.h>
 #include <asm/prom.h>
 #include <asm/system.h>
+#include <asm/irq.h>
+#include <asm/hydra.h>
+#include <asm/processor.h>
 
 #include "scsi.h"
 #include "hosts.h"
@@ -209,10 +212,20 @@ mesh_detect(Scsi_Host_Template *tp)
 
 	nmeshes = 0;
 	prev_statep = &all_meshes;
-	for (mesh = find_devices("mesh"); mesh != 0; mesh = mesh->next) {
-		if (mesh->n_addrs != 2 || mesh->n_intrs != 2)
-			panic("mesh: expected 2 addrs and intrs (got %d/%d)",
-			      mesh->n_addrs, mesh->n_intrs);
+	/*
+	 * On powermacs, the MESH node has device_type "mesh".
+	 * On chrp machines, its device_type is "scsi" with
+	 * "chrp,mesh0" as its `compatible' property.
+	 */
+	mesh = find_devices("mesh");
+	if (mesh == 0)
+		mesh = find_compatible_devices("scsi", "chrp,mesh0");
+	for (; mesh != 0; mesh = mesh->next) {
+		if (mesh->n_addrs != 2 || mesh->n_intrs == 0) {
+			printk(KERN_ERR "mesh: expected 2 addrs and some intrs"
+			       " (got %d,%d)", mesh->n_addrs, mesh->n_intrs);
+			continue;
+		}
 		mesh_host = scsi_register(tp, sizeof(struct mesh_state));
 		if (mesh_host == 0)
 			panic("couldn't register mesh host");
@@ -226,10 +239,18 @@ mesh_detect(Scsi_Host_Template *tp)
 		ms->host = mesh_host;
 		ms->mesh = (volatile struct mesh_regs *)
 			mesh->addrs[0].address;
-		ms->meshintr = mesh->intrs[0];
 		ms->dma = (volatile struct dbdma_regs *)
 			mesh->addrs[1].address;
-		ms->dmaintr = mesh->intrs[1];
+		if (mesh->n_intrs == 4) {
+			/* intrs have 2 words each on chrp - the
+			 * second word is the polarity and sense. */
+			/* XXX this should be handled in copy_device_tree */
+			ms->meshintr = openpic_to_irq(mesh->intrs[0]);
+			ms->dmaintr = openpic_to_irq(mesh->intrs[2]);
+		} else {
+			ms->meshintr = mesh->intrs[0];
+			ms->dmaintr = mesh->intrs[1];
+		}
 
 		/* Space for dma command list: +1 for stop command,
 		   +1 to allow for aligning. */
@@ -258,8 +279,8 @@ mesh_detect(Scsi_Host_Template *tp)
 			printk(KERN_ERR "MESH: can't get irq %d\n", ms->meshintr);
 		}
 
-		cfp = (int *) get_property(mesh, "clock-frequency", NULL);
-		if (cfp) {
+		if ((cfp = (int *) get_property(mesh, "clock-frequency",
+						NULL))) {
 			ms->clk_freq = *cfp;
 		} else {
 			printk(KERN_INFO "mesh: assuming 50MHz clock frequency\n");
@@ -275,7 +296,7 @@ mesh_detect(Scsi_Host_Template *tp)
 
 		++nmeshes;
 	}
-	if (nmeshes > 0)
+	if (_machine == _MACH_Pmac && nmeshes > 0)
 		register_reboot_notifier(&mesh_notifier);
 
 	return nmeshes;
@@ -1550,6 +1571,10 @@ halt_dma(struct mesh_state *ms)
 		printk(KERN_ERR "mesh: halt_dma: data_ptr=%d (nb=%d, ms=%p)\n",
 		       ms->data_ptr, nb, ms);
 		ms->data_ptr = 0;
+#ifdef MESH_DBG
+		dumplog(ms, ms->conn_tgt);
+		dumpslog(ms);
+#endif /* MESH_DBG */
 	} else if (cmd && cmd->request_bufflen != 0 &&
 		   ms->data_ptr > cmd->request_bufflen) {
 		printk(KERN_DEBUG "mesh: target %d overrun, "
