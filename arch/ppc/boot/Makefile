@@ -50,10 +50,10 @@ floppy.initrd: $(TOPDIR)/vmlinux zImage
 	dd if=zImage.initrd of=/dev/fd0H1440 bs=64b
 
 znetboot : zImage mkprep
-	cp zImage /usr/local/tftpboot/vmlinux
+	cp zImage /tftpboot/vmlinux
 
 znetboot.initrd : zImage.initrd mkprep
-	cp zImage.initrd /usr/local/tftpboot/vmlinux
+	cp zImage.initrd /tftpboot/vmlinux
 
 zvmlinux: $(OBJECTS) $(SYSTEM) mkprep  find_name vmlinux.gz piggyback
 	$(LD) $(ZLINKFLAGS) -o zvmlinux.tmp $(OBJECTS)

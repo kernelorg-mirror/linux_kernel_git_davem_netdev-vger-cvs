@@ -24,10 +24,10 @@ OBJS = crt0.o start.o main.o misc.o string.o zlib.o
 LIBS = $(TOPDIR)/lib/lib.a
 
 znetboot: vmlinux.coff
-	cp vmlinux.coff /usr/local/tftpboot/vmlinux.coff
+	cp vmlinux.coff /tftpboot/vmlinux.coff
 
 znetboot.initrd: vmlinux.coff.initrd
-	cp vmlinux.coff /usr/local/tftpboot/vmlinux.coff
+	cp vmlinux.coff /tftpboot/vmlinux.coff
 
 floppy: vmlinux.coff
 	# Should probably mount the floppy and copy the image to it
