@@ -93,7 +93,7 @@ extern void (*invalidate)(void);
 /* We now put the free page pool mapped contiguously in high memory above
  * the kernel.
  */
-#define MAP_NR(addr) (((unsigned long)(addr - PAGE_OFFSET)) >> PAGE_SHIFT)
+#define MAP_NR(addr) ((((unsigned long)addr) - PAGE_OFFSET) >> PAGE_SHIFT)
 #define MAP_PAGE_RESERVED (1<<15)
 
 
@@ -138,7 +138,6 @@ extern void (*invalidate)(void);
 #define SRMMU_IDX3_MASK       0x0003f000
 
 #define SRMMU_PGOFFSET_MASK   0x00000fff
-
 /* The page table sizes for the various levels in bytes. */
 #define SRMMU_LV1_PTSIZE      1024
 #define SRMMU_LV2_PTSIZE      256
