@@ -17,7 +17,7 @@ struct openpromio
 	char	oprom_array[1];		/* Holds property names and values. */
 };
 
-#define	OPROMMAXPARAM	8192		/* Maximum size of oprom_array. */
+#define	OPROMMAXPARAM	4096		/* Maximum size of oprom_array. */
 
 #define	OPROMGETOPT		0x20004F01
 #define	OPROMSETOPT		0x20004F02
