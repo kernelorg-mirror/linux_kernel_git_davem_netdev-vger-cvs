@@ -9,16 +9,14 @@
 
 #include <asm/asi.h>        /* for get/set segmap/pte routines */
 #include <asm/contregs.h>   /* for switch_to_context */
+#include <asm/head.h>       /* for KERNBASE */
 
 #define PAGE_SHIFT   12             /* This is the virtual page... */
-#define PAGE_OFFSET    0xf8000000
-
-#ifndef __ASSEMBLY__
-#define PAGE_SIZE    (1UL << PAGE_SHIFT)
+#define PAGE_OFFSET    KERNBASE
+#define PAGE_SIZE    (1 << PAGE_SHIFT)
 
 /* to mask away the intra-page address bits */
 #define PAGE_MASK         (~(PAGE_SIZE-1))
-#endif /* !(__ASSEMBLY__)*/
 
 #ifdef __KERNEL__
 #ifndef __ASSEMBLY__
