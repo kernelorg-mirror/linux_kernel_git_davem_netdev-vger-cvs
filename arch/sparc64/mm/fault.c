@@ -1,4 +1,4 @@
-/* $Id: fault.c,v 1.30 1999-03-02 15:42:23 jj Exp $
+/* $Id: fault.c,v 1.31 1999-03-02 15:55:03 jj Exp $
  * arch/sparc64/mm/fault.c: Page fault handlers for the 64-bit Sparc.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -128,6 +128,7 @@ asmlinkage void do_sparc64_fault(struct pt_regs *regs, unsigned long address, in
 {
 	struct mm_struct *mm = current->mm;
 	struct vm_area_struct *vma;
+	unsigned int insn = 0;
 #ifdef DEBUG_LOCKUPS
 	static unsigned long lastaddr, lastpc;
 	static int lastwrite, lockcnt;
@@ -154,10 +155,20 @@ asmlinkage void do_sparc64_fault(struct pt_regs *regs, unsigned long address, in
 		lockcnt = 0;
 	}
 #endif
-	write &= 0xf;
 	vma = find_vma(mm, address);
 	if(!vma)
 		goto bad_area;
+	if (write & 0x10) {
+		write = 0;
+		if((vma->vm_flags & VM_WRITE)) {
+			if (regs->tstate & TSTATE_PRIV)
+				insn = *(unsigned int *)regs->tpc;
+			else
+				insn = get_user_insn(regs->tpc);
+			if ((insn & 0xc0200000) == 0xc0200000 && (insn & 0x1780000) != 0x1680000)
+				write = 1;
+		}
+	}
 	if(vma->vm_start <= address)
 		goto good_area;
 	if(!(vma->vm_flags & VM_GROWSDOWN))
@@ -193,13 +204,14 @@ do_kernel_fault:
 	{
 		unsigned long g2;
 		unsigned char asi = ASI_P;
-		unsigned int insn;
 		
-		if (regs->tstate & TSTATE_PRIV)
-			insn = *(unsigned int *)regs->tpc;
-		else
-			insn = get_user_insn(regs->tpc);
-		if (!write && (insn & 0xc0800000) == 0xc0800000) {
+		if (!insn) {
+			if (regs->tstate & TSTATE_PRIV)
+				insn = *(unsigned int *)regs->tpc;
+			else
+				insn = get_user_insn(regs->tpc);
+		}
+		if (write != 1 && (insn & 0xc0800000) == 0xc0800000) {
 			if (insn & 0x2000)
 				asi = (regs->tstate >> 24);
 			else
