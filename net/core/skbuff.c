@@ -55,6 +55,7 @@
 
 #include <asm/uaccess.h>
 #include <asm/system.h>
+#include <asm/hardirq.h>
 
 /*
  *	Resource tracking variables
@@ -606,7 +607,7 @@ struct sk_buff *alloc_skb(unsigned int size,int priority)
 	int len;
 	unsigned char *bptr;
 
-	if (intr_count && priority!=GFP_ATOMIC) 
+	if (in_interrupt() && priority!=GFP_ATOMIC) 
 	{
 		static int count = 0;
 		if (++count < 5) {

@@ -111,6 +111,7 @@
 
 #include <asm/system.h>
 #include <asm/uaccess.h>
+#include <asm/hardirq.h>
 
 /*
  *	Configurable Parameters
@@ -232,7 +233,7 @@ int sysctl_arp_dead_res_time = ARP_DEAD_RES_TIME;
 
 
 #if RT_CACHE_DEBUG >= 1
-#define ASSERT_BH() if (!intr_count) printk(KERN_CRIT __FUNCTION__ " called from SPL=0\n");
+#define ASSERT_BH() if (!in_interrupt()) printk(KERN_CRIT __FUNCTION__ " called from SPL=0\n");
 #else
 #define ASSERT_BH()
 #endif

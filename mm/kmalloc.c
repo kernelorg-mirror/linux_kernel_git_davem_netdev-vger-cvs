@@ -20,6 +20,7 @@
 
 #include <asm/system.h>
 #include <asm/dma.h>
+#include <asm/hardirq.h>
 
 /* Define this if you want slow routines that try to trip errors */
 #undef SADISTIC_KMALLOC
@@ -266,7 +267,8 @@ void *kmalloc(size_t size, int priority)
 	priority &= GFP_LEVEL_MASK;
 
 /* Sanity check... */
-	if (intr_count && priority != GFP_ATOMIC) {
+
+	if (in_interrupt() && priority != GFP_ATOMIC) {
 		static int count = 0;
 		if (++count < 5) {
 			printk("kmalloc called nonatomically from interrupt %p\n",

@@ -921,7 +921,7 @@ static void happy_meal_init_rings(struct happy_meal *hp, int from_irq)
 	struct device *dev = hp->dev;
 	int i, gfp_flags = GFP_KERNEL;
 
-	if(from_irq || intr_count)
+	if(from_irq || in_interrupt())
 		gfp_flags = GFP_ATOMIC;
 
 	HMD(("happy_meal_init_rings: counters to zero, "));

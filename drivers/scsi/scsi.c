@@ -52,6 +52,7 @@
 #include <asm/system.h>
 #include <asm/irq.h>
 #include <asm/dma.h>
+#include <asm/hardirq.h>
 
 #include "scsi.h"
 #include "hosts.h"
@@ -64,7 +65,7 @@
 #undef USE_STATIC_SCSI_MEMORY
 
 /*
-static const char RCSid[] = "$Header: /vger/u4/cvs/linux/drivers/scsi/scsi.c,v 1.40 1997/02/08 03:51:39 davem Exp $";
+static const char RCSid[] = "$Header: /vger/u4/cvs/linux/drivers/scsi/scsi.c,v 1.41 1997/03/11 01:46:24 davem Exp $";
 */
 
 
@@ -266,6 +267,7 @@ static struct dev_info device_list[] =
 {"HP", "C1750A", "3226", BLIST_NOLUN},          /* scanjet iic */
 {"HP", "C1790A", "", BLIST_NOLUN},              /* scanjet iip */
 {"HP", "C2500A", "", BLIST_NOLUN},              /* scanjet iicx */
+{"YAMAHA", "CDR102", "1.00", BLIST_NOLUN},	/* extra reset */
 
 /*
  * Other types of devices that have special flags.
@@ -1027,7 +1029,7 @@ Scsi_Cmnd * allocate_device (struct request ** reqp, Scsi_Device * device,
 
     host = device->host;
 
-    if (intr_count && SCSI_BLOCK(host)) return NULL;
+    if (in_interrupt() && SCSI_BLOCK(host)) return NULL;
 
     while (1==1){
 	if (!device->single_lun) {
@@ -1242,12 +1244,12 @@ inline void internal_cmnd (Scsi_Cmnd * SCpnt)
 	 * interrupt.
 	 */
 
-	if(!intr_count && SCpnt->host->irq)
+	if(!in_interrupt() && SCpnt->host->irq)
 	    disable_irq(SCpnt->host->irq);
 
 	host->hostt->queuecommand (SCpnt, scsi_done);
 
-	if(!intr_count && SCpnt->host->irq)
+	if(!in_interrupt() && SCpnt->host->irq)
 	    enable_irq(SCpnt->host->irq);
     }
     else

@@ -131,7 +131,7 @@ static void qe_init_rings(struct sunqe *qep, int from_irq)
 	struct device *dev = qep->dev;
 	int i, gfp_flags = GFP_KERNEL;
 
-	if(from_irq || intr_count)
+	if(from_irq || in_interrupt())
 		gfp_flags = GFP_ATOMIC;
 
 	qep->rx_new = qep->rx_old = qep->tx_new = qep->tx_old = 0;

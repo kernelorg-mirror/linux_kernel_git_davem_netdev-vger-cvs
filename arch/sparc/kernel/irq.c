@@ -1,4 +1,4 @@
-/*  $Id: irq.c,v 1.59 1997-01-06 06:52:21 davem Exp $
+/*  $Id: irq.c,v 1.60 1997-04-01 02:21:46 davem Exp $
  *  arch/sparc/kernel/irq.c:  Interrupt request handling routines. On the
  *                            Sparc the IRQ's are basically 'cast in stone'
  *                            and you are supposed to probe the prom's device
@@ -37,6 +37,9 @@
 #include <asm/irq.h>
 #include <asm/io.h>
 #include <asm/pgtable.h>
+#include <asm/spinlock.h>
+#include <asm/hardirq.h>
+#include <asm/softirq.h>
 
 /*
  * Dave Redman (djhr@tadpole.co.uk)
@@ -178,6 +181,198 @@ void free_irq(unsigned int irq, void *dev_id)
         restore_flags(flags);
 }
 
+/* Per-processor IRQ locking depth, both SMP and non-SMP code use this. */
+unsigned int local_irq_count[NR_CPUS];
+
+#ifdef __SMP__
+/* SMP interrupt locking on Sparc. */
+
+/* Who has global_irq_lock. */
+unsigned char global_irq_holder = NO_PROC_ID;
+
+/* This protects IRQ's. */
+spinlock_t global_irq_lock = SPIN_LOCK_UNLOCKED;
+
+/* This protects the global irq count. */
+spinlock_t global_irq_mutex = SPIN_LOCK_UNLOCKED;
+
+/* This protects BH software state (intr_count as well). */
+spinlock_t global_bh_lock = SPIN_LOCK_UNLOCKED;
+
+/* Global IRQ locking depth. */
+unsigned volatile int global_irq_count;
+
+/* debugging */
+static int stuck_times = 0;
+
+#define irq_active(cpu) \
+	(global_irq_count != local_irq_count[cpu])
+
+#define INIT_STUCK 10000000
+
+#define STUCK(x) \
+if (!--stuck) { \
+	printk(#x " stuck at %08lx, waiting for [%08lx:%08lx:%08lx]\n", where, previous, previous1, previous2); \
+     	stuck = INIT_STUCK; \
+	if(stuck_times++ > 3) { \
+		extern void smp_message_pass(int target, int msg, \
+			unsigned long data, int wait); \
+		__cli(); \
+		smp_message_pass(MSG_ALL_BUT_SELF, MSG_STOP_CPU, 0, 0); \
+		global_irq_lock = 0; \
+		printk("Stop me, I'm dyeing...\n"); \
+		__sti(); \
+		while(1) barrier(); \
+	} \
+}
+
+/* "global_cli()" is a special case, in that it can hold the
+ * interrupts disabled for a longish time.
+ *
+ * However this is no matter for checking purposes on Sparc
+ * since we receive TLB invalidations using non maskable
+ * interrupts which is the right way to do it.  In Sparc-land
+ * we don't have broken IDE controllers to worry about. ;-)
+ */
+static inline unsigned long irq_lock_try(spinlock_t *lock)
+{
+	unsigned long retval;
+	__asm__ __volatile__("ldstub [%1], %0"
+			     : "=r" (retval)
+			     : "r" (lock));
+	return retval;
+}
+
+static inline void get_irqlock(int cpu, unsigned long where)
+{
+	static unsigned long previous;  /* debugging */
+	static unsigned long previous1; /* debugging */
+	static unsigned long previous2; /* debugging */
+	int stuck = INIT_STUCK;         /* debugging */
+	int local_count;
+
+	if(irq_lock_try(&global_irq_lock)) {
+		/* Somebody has it already, maybe it's us. */
+		if((unsigned char) cpu == global_irq_holder)
+			return;
+
+		/* Sit and spin on this... */
+		do {
+			do {
+				STUCK(irqlock1);
+			} while(global_irq_lock);
+		} while(irq_lock_try(&global_irq_lock));
+	}
+
+	/* Lock is ours, now see if others are servicing an IRQ. */
+	local_count = local_irq_count[cpu];
+	while(local_count != global_irq_count) {
+		/* Somebody else active, release lock and our count. */
+
+		spin_lock(&global_irq_mutex);
+		global_irq_count -= local_count;
+		spin_unlock(&global_irq_mutex);
+
+		/* Drop the lock. */
+		global_irq_lock = 0;
+
+		/* Wait until we can get in. */
+		while(1) {
+			STUCK(irqlock2);
+			if(global_irq_count || global_irq_lock)
+				continue;
+			if(!irq_lock_try(&global_irq_lock))
+				break;
+		}
+
+		spin_lock(&global_irq_mutex);
+		global_irq_count += local_count;
+		spin_unlock(&global_irq_mutex);
+	}
+
+	/* We're in. */
+	global_irq_holder = cpu;
+	previous2 = previous1;
+	previous1 = previous;
+	previous = where;
+}
+
+void __global_cli(void)
+{
+	int cpu = smp_processor_id();
+	unsigned long where;
+	__cli();
+	__asm__ __volatile__("mov %%i7, %0\n\t" : "=r" (where));
+	get_irqlock(cpu, where);
+}
+
+void __global_sti(void)
+{
+	release_irqlock(smp_processor_id());
+	__sti();
+}
+
+unsigned long __global_save_flags(void)
+{
+	return global_irq_holder == (unsigned char) smp_processor_id();
+}
+
+void __global_restore_flags(unsigned long flags)
+{
+	if(flags == 0)
+		__global_sti();
+	else if(flags == 1)
+		__global_cli();
+	else
+		printk("global_restore_flags: %08lx (%p)\n",
+		       flags, __builtin_return_address(0));
+}
+
+#undef INIT_STUCK
+#define INIT_STUCK 200000000
+
+#undef STUCK
+#define STUCK \
+if (!--stuck) { \
+	printk("irq_enter stuck (irq=%d, cpu=%d, global=%d)\n", \
+	       irq, cpu, global_irq_holder); \
+	stuck = INIT_STUCK; \
+}
+
+static void irq_enter(int cpu, int irq)
+{
+	int stuck = INIT_STUCK;
+
+	hardirq_enter(cpu);
+	while(global_irq_lock) {
+		if((unsigned char) cpu == global_irq_holder) {
+			printk("YEEEE Local interrupts enabled, global disabled\n");
+			break;
+		}
+		STUCK;
+	}
+	spin_lock(&global_bh_lock);
+	intr_count++;
+	spin_unlock(&global_bh_lock);
+}
+
+static void irq_exit(int cpu, int irq)
+{
+	__cli();
+	spin_lock(&global_bh_lock);
+	intr_count--;
+	spin_unlock(&global_bh_lock);
+	hardirq_exit(cpu);
+	release_irqlock(cpu);
+}
+
+#else /* !__SMP__ */
+
+#define irq_enter(cpu, irq)	do { } while(0)
+#define irq_exit(cpu, irq)	do { } while(0)
+
+#endif /* __SMP__ */
+
 void unexpected_irq(int irq, void *dev_id, struct pt_regs * regs)
 {
         int i;
@@ -205,9 +400,9 @@ void handler_irq(int irq, struct pt_regs * regs)
 {
 	struct irqaction * action;
 	unsigned int cpu_irq;
+	int cpu = smp_processor_id();
 	
-	lock_kernel();
-	intr_count++;
+	irq_enter(cpu, irq);
 	cpu_irq = irq & NR_IRQS;
 	action = *(cpu_irq + irq_action);
 	kstat.interrupts[cpu_irq]++;
@@ -217,8 +412,7 @@ void handler_irq(int irq, struct pt_regs * regs)
 		action->handler(irq, action->dev_id, regs);
 		action = action->next;
 	} while (action);
-	intr_count--;
-	unlock_kernel();
+	irq_exit(cpu, irq);
 }
 
 #ifdef CONFIG_BLK_DEV_FD
@@ -226,11 +420,11 @@ extern void floppy_interrupt(int irq, void *dev_id, struct pt_regs *regs);
 
 void sparc_floppy_irq(int irq, void *dev_id, struct pt_regs *regs)
 {
-	lock_kernel();
-	intr_count++;
+	int cpu = smp_processor_id();
+
+	irq_enter(cpu, irq);
 	floppy_interrupt(irq, dev_id, regs);
-	intr_count--;
-	unlock_kernel();
+	irq_exit(cpu, irq);
 }
 #endif
 
@@ -434,4 +628,7 @@ __initfunc(void init_IRQ(void))
 		prom_printf("Cannot initialize IRQ's on this Sun machine...");
 		break;
 	}
+#ifdef __SMP__
+	global_irq_holder = smp_processor_id();
+#endif
 }

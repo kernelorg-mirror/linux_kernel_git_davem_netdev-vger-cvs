@@ -1,4 +1,4 @@
-/* $Id: sunserial.c,v 1.27 1997-03-04 19:33:55 davem Exp $
+/* $Id: sunserial.c,v 1.28 1997-04-01 02:22:15 davem Exp $
  * serial.c: Serial port driver for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -391,7 +391,7 @@ static _INLINE_ void rs_sched_event(struct sun_serial *info,
 				  int event)
 {
 	info->event |= 1 << event;
-	queue_task_irq_off(&info->tqueue, &tq_serial);
+	queue_task(&info->tqueue, &tq_serial);
 	mark_bh(SERIAL_BH);
 }
 
@@ -469,7 +469,7 @@ static _INLINE_ void receive_chars(struct sun_serial *info, struct pt_regs *regs
 		goto clear_and_exit;
 
 	if (tty->flip.count >= TTY_FLIPBUF_SIZE)
-		queue_task_irq_off(&tty->flip.tqueue, &tq_timer);
+		queue_task(&tty->flip.tqueue, &tq_timer);
 	tty->flip.count++;
 	if(stat & PAR_ERR)
 		*tty->flip.flag_buf_ptr++ = TTY_PARITY;
@@ -481,7 +481,7 @@ static _INLINE_ void receive_chars(struct sun_serial *info, struct pt_regs *regs
 		*tty->flip.flag_buf_ptr++ = 0; /* XXX */
 	*tty->flip.char_buf_ptr++ = ch;
 
-	queue_task_irq_off(&tty->flip.tqueue, &tq_timer);
+	queue_task(&tty->flip.tqueue, &tq_timer);
 
 clear_and_exit:
 	rs_recv_clear(info->zs_channel);
@@ -1736,7 +1736,7 @@ int rs_open(struct tty_struct *tty, struct file * filp)
 
 static void show_serial_version(void)
 {
-	char *revision = "$Revision: 1.27 $";
+	char *revision = "$Revision: 1.28 $";
 	char *version, *p;
 
 	version = strchr(revision, ' ');

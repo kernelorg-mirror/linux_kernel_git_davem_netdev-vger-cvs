@@ -1,4 +1,4 @@
-/* $Id: ptifddi.c,v 1.3 1997-02-04 07:28:37 davem Exp $
+/* $Id: ptifddi.c,v 1.4 1997-04-01 02:21:07 davem Exp $
  * ptifddi.c: Network driver for Performance Technologies single-attach
  *            and dual-attach FDDI sbus cards.
  *
@@ -124,7 +124,7 @@ static int pti_open(struct device *dev)
 {
 	struct ptifddi *pp = (struct ptifddi *) dev->priv;
 
-	return pti_init(pp, intr_count);
+	return pti_init(pp, in_interrupt());
 }
 
 static int pti_close(struct device *dev)

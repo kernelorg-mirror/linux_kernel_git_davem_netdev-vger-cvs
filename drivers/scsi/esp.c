@@ -169,7 +169,6 @@ static int esps_running = 0;
 
 /* Forward declarations. */
 static void esp_intr(int irq, void *dev_id, struct pt_regs *pregs);
-static void esp_done(struct Sparc_ESP *esp, int error);
 
 /* Debugging routines */
 struct esp_cmdstrings {
@@ -692,6 +691,7 @@ int esp_detect(Scsi_Host_Template *tpnt)
 			esp->ehost = esp_host;
 			esp->edev = esp_dev;
 			esp->esp_id = nesps++;
+
 			/* Put into the chain of esp chips detected */
 			if(espchain) {
 				elink = espchain;
@@ -1503,7 +1503,6 @@ int esp_queue(Scsi_Cmnd *SCpnt, void (*done)(Scsi_Cmnd *))
 	struct Sparc_ESP *esp;
 	struct sparc_dma_registers *dregs;
 	unsigned long flags;
-	int don;
 
 	save_flags(flags); cli();
 
@@ -1513,10 +1512,6 @@ int esp_queue(Scsi_Cmnd *SCpnt, void (*done)(Scsi_Cmnd *))
 
 	esp = (struct Sparc_ESP *) SCpnt->host->hostdata;
 	dregs = esp->dregs;
-
-	don = (dregs->cond_reg & DMA_INT_ENAB);
-	if(don)
-		DMA_INTSOFF(dregs);
 
 	/* We use the scratch area. */
 	ESPQUEUE(("esp_queue: target=%d lun=%d ", SCpnt->target, SCpnt->lun));
@@ -1563,8 +1558,6 @@ int esp_queue(Scsi_Cmnd *SCpnt, void (*done)(Scsi_Cmnd *))
 	if(!esp->current_SC && !esp->resetting_bus)
 		esp_exec_cmd(esp);
 
-	if(don)
-		DMA_INTSON(dregs);
 	restore_flags(flags);
 	return 0;
 }
@@ -1648,8 +1641,6 @@ int esp_abort(Scsi_Cmnd *SCptr)
 	int don;
 
 	ESPLOG(("esp%d: Aborting command\n", esp->esp_id));
-	save_flags(flags); cli();
-
 	esp_dump_state(esp, eregs, dregs);
 
 	/* Wheee, if this is the current command on the bus, the
@@ -1658,6 +1649,7 @@ int esp_abort(Scsi_Cmnd *SCptr)
 	 * in the driver and timeout because the eventual phase change
 	 * will cause the ESP to (eventually) give an interrupt.
 	 */
+	save_and_cli(flags);
 	if(esp->current_SC == SCptr) {
 		esp->cur_msgout[0] = ABORT;
 		esp->msgout_len = 1;
@@ -1684,7 +1676,6 @@ int esp_abort(Scsi_Cmnd *SCptr)
 				this->host_scribble = NULL;
 				this->result = DID_ABORT << 16;
 				this->done(this);
-				cli();
 				if(don)
 					DMA_INTSON(dregs);
 				restore_flags(flags);
@@ -1699,8 +1690,6 @@ int esp_abort(Scsi_Cmnd *SCptr)
 	 * a little bit and try again later.
 	 */
 	if(esp->current_SC) {
-		if(don)
-			DMA_INTSON(dregs);
 		restore_flags(flags);
 		return SCSI_ABORT_BUSY;
 	}
@@ -1712,8 +1701,6 @@ int esp_abort(Scsi_Cmnd *SCptr)
 	 * happens, we are really hung so reset the bug.
 	 */
 
-	if(don)
-		DMA_INTSON(dregs);
 	restore_flags(flags);
 	return SCSI_ABORT_SNOOZE;
 }
@@ -1733,15 +1720,12 @@ int esp_reset(Scsi_Cmnd *SCptr, unsigned int how)
 }
 
 /* Internal ESP done function. */
-static inline void esp_done(struct Sparc_ESP *esp, int error)
+static void esp_done(struct Sparc_ESP *esp, int error)
 {
 	unsigned long flags;
 	Scsi_Cmnd *done_SC;
 
 	if(esp->current_SC) {
-		/* Critical section... */
-		save_flags(flags); cli();
-
 		done_SC = esp->current_SC;
 		esp->current_SC = NULL;
 
@@ -1765,27 +1749,15 @@ static inline void esp_done(struct Sparc_ESP *esp, int error)
 		}
 
 		done_SC->result = error;
-		if(done_SC->scsi_done)
-			done_SC->scsi_done(done_SC);
-		else
-			panic("esp: esp->current_SC->scsi_done() == NULL");
+		done_SC->scsi_done(done_SC);
 
-		/* There is a window of time within the scsi_done() path
-		 * of execution where interrupts are turned back on full
-		 * blast and left that way.  During that time we could
-		 * reconnect to a disconnected command, then we'd bomb
-		 * out below.  We could also end up executing two commands
-		 * at _once_.  ...just so you know why the cli() is here...
-		 */
-
-		cli(); /* GRRR!!! */
+		save_and_cli(flags);
 
 		/* Bus is free, issue any commands in the queue. */
 		if(esp->issue_SC && !esp->current_SC)
 			esp_exec_cmd(esp);
 
 		restore_flags(flags);
-		/* End of critical section... */
 	} else {
 		/* Panic is safe as current_SC is null so we may still
 		 * be able to accept more commands to sync disk buffers.
@@ -2255,25 +2227,6 @@ static inline void advance_sg(Scsi_Cmnd *sp)
 	sp->SCp.ptr = sp->SCp.buffer->dvma_address;
 }
 
-/* Complete a command, this is the only way to safely finish
- * a command with disconnected commands or a reset interrupt
- * pending because scsi_done() can enable interrupts full blast.
- */
-static inline void safe_esp_done(struct Sparc_ESP *esp,
-				 struct sparc_dma_registers *dregs,
-				 int error)
-{
-	int before = 0;
-
-	if(dregs->cond_reg & DMA_INT_ENAB) {
-		before = 1;
-		DMA_INTSOFF(dregs);
-	}
-	esp_done(esp, error);
-	if(before)
-		DMA_INTSON(dregs);
-}
-
 /* Please note that the way I've coded these routines is that I _always_
  * check for a disconnect during any and all information transfer
  * phases.  The SCSI standard states that the target _can_ cause a BUS
@@ -2536,9 +2489,9 @@ static inline int esp_do_freebus(struct Sparc_ESP *esp, struct Sparc_ESP_regs *e
 				SCptr->device->sync = 0;
 		}
 		ESPDISC(("F<%02x,%02x>", SCptr->target, SCptr->lun));
-		safe_esp_done(esp, dregs, ((SCptr->SCp.Status & 0xff) |
-					   ((SCptr->SCp.Message & 0xff)<<8) |
-					   (DID_OK << 16)));
+		esp_done(esp, ((SCptr->SCp.Status & 0xff) |
+			       ((SCptr->SCp.Message & 0xff)<<8) |
+			       (DID_OK << 16)));
 	} else if(esp->prevmsgin == DISCONNECT) {
 		/* Normal disconnect. */
 		esp_cmd(esp, eregs, ESP_CMD_ESEL);
@@ -2834,7 +2787,7 @@ static int esp_do_phase_determine(struct Sparc_ESP *esp,
 			/* We didn't expect this to happen at all. */
 			ESPLOG(("device is bolixed\n"));
 			esp_advance_phase(SCptr, in_tgterror);
-			safe_esp_done(esp, dregs, (DID_ERROR << 16));
+			esp_done(esp, (DID_ERROR << 16));
 			break;
 
 		case BUS_DEVICE_RESET:
@@ -2843,13 +2796,13 @@ static int esp_do_phase_determine(struct Sparc_ESP *esp,
 			dp->sync_min_period = 0;
 			dp->sync = 0;
 			esp_advance_phase(SCptr, in_resetdev);
-			safe_esp_done(esp, dregs, (DID_RESET << 16));
+			esp_done(esp, (DID_RESET << 16));
 			break;
 
 		case ABORT:
 			ESPLOG(("device abort successful\n"));
 			esp_advance_phase(SCptr, in_abortone);
-			safe_esp_done(esp, dregs, (DID_ABORT << 16));
+			esp_done(esp, (DID_ABORT << 16));
 			break;
 
 		};
@@ -3088,13 +3041,13 @@ static int esp_select_complete(struct Sparc_ESP *esp, struct Sparc_ESP_regs *ere
 			 * Therefore, we assume that if we've talked successfully
 			 * to this target before, bad parity is the problem.
 			 */
-			safe_esp_done(esp, dregs, (DID_PARITY << 16));
+			esp_done(esp, (DID_PARITY << 16));
 		} else {
 			/* Else, there really isn't anyone there. */
 			ESPMISC(("esp: selection failure, maybe nobody there?\n"));
 			ESPMISC(("esp: target %d lun %d\n",
 				 SCptr->target, SCptr->lun));
-			safe_esp_done(esp, dregs, (DID_BAD_TARGET << 16));
+			esp_done(esp, (DID_BAD_TARGET << 16));
 		}
 		return do_intr_end;
 	}
@@ -3794,7 +3747,7 @@ static inline void esp_handle(struct Sparc_ESP *esp)
 	dregs = esp->dregs;
 	SCptr = esp->current_SC;
 
-	DMA_IRQ_ENTRY(esp->dma, dregs);
+	DMA_INTSOFF(dregs);
 
 	/* Check for errors. */
 	esp->sreg = eregs->esp_status;
@@ -4003,6 +3956,7 @@ again:
 						     SCptr->use_sg - 1,
 						     esp->edev->my_bus);
 			SCptr->result = (DID_RESET << 16);
+
 			SCptr->scsi_done(SCptr);
 			cli();
 		}
@@ -4021,6 +3975,7 @@ again:
 							     SCptr->use_sg - 1,
 							     esp->edev->my_bus);
 				SCptr->result = (DID_RESET << 16);
+
 				SCptr->scsi_done(SCptr);
 				cli();
 			}
@@ -4051,35 +4006,28 @@ again:
 	goto again;
 
 esp_handle_done:
-	DMA_IRQ_EXIT(esp->dma, dregs);
+	DMA_INTSON(dregs);
 	return;
 }
 
 static void esp_intr(int irq, void *dev_id, struct pt_regs *pregs)
 {
 	struct Sparc_ESP *esp;
-	static int running = 0;
 	int again;
 
-	/* It is ok to take irq's on one esp while the other
-	 * is amidst the processing of a reset.
-	 */
-	running++;
-	if(running > esps_running)
-		ESPLOG(("esp_intr: yieee, recursive interrupt!\n"));
-
-	/* Handle all ESP interrupts showing */
+	/* Handle all ESP interrupts showing at this IRQ level. */
 repeat:
 	again = 0;
 	for_each_esp(esp) {
-		if(DMA_IRQ_P(esp->dregs)) {
-			again = 1;
-			ESPIRQ(("I%d(", esp->esp_id));
-			esp_handle(esp);
-			ESPIRQ((")"));
+		if((esp->irq & 0xf) == irq) {
+			if(DMA_IRQ_P(esp->dregs)) {
+				again = 1;
+				ESPIRQ(("I%d(", esp->esp_id));
+				esp_handle(esp);
+				ESPIRQ((")"));
+			}
 		}
 	}
 	if(again)
 		goto repeat;
-	running--;
 }

@@ -35,9 +35,6 @@
 #ifdef CONFIG_ROOT_NFS
 #include <linux/nfs_fs.h>
 #endif
-#ifdef __MPP__
-#include <linux/mpp.h>
-#endif
 
 #include <asm/system.h>
 #include <asm/io.h>
@@ -207,10 +204,6 @@ extern void wdt_setup(char *str, int *ints);
 
 #if defined(CONFIG_SYSVIPC) || defined(CONFIG_KERNELD)
 extern void ipc_init(void);
-#endif
-
-#ifdef __MPP__
-extern void mpp_init(void);
 #endif
 
 #ifdef __sparc__
@@ -904,9 +897,6 @@ asmlinkage void start_kernel(void)
 	sock_init();
 #if defined(CONFIG_SYSVIPC) || defined(CONFIG_KERNELD)
 	ipc_init();
-#endif
-#if __MPP__
-	mpp_init();
 #endif
 	dquot_init();
 	sti();

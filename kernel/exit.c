@@ -24,6 +24,7 @@
 #include <asm/uaccess.h>
 #include <asm/pgtable.h>
 #include <asm/mmu_context.h>
+#include <asm/hardirq.h>
 
 extern void sem_exit (void);
 extern void acct_process (long exitcode);
@@ -577,9 +578,11 @@ static void exit_notify(void)
 
 NORET_TYPE void do_exit(long code)
 {
-	if (intr_count) {
+	if (in_interrupt()) {
 		printk("Aiee, killing interrupt handler\n");
-		intr_count = 0;
+
+		/* XXX This isn't entirely right... */
+		local_irq_count[smp_processor_id()] = 0;
 	}
 fake_volatile:
 	acct_process(code);

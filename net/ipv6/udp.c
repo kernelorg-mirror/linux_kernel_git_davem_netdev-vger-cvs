@@ -7,7 +7,7 @@
  *
  *	Based on linux/ipv4/udp.c
  *
- *	$Id: udp.c,v 1.12 1997-03-18 18:24:59 davem Exp $
+ *	$Id: udp.c,v 1.13 1997-04-01 02:23:36 davem Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -552,7 +552,7 @@ int udpv6_rcv(struct sk_buff *skb, struct device *dev,
 
 	/* deliver */
 
-	if (sk->users)
+	if (sk->sock_readers)
 		__skb_queue_tail(&sk->back_log, skb);
 	else
 		udpv6_queue_rcv_skb(sk, skb);

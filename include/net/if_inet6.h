@@ -69,7 +69,7 @@ struct ifmcaddr6 {
 	struct ifmcaddr6	*if_next;
 	struct timer_list	mca_timer;
 	unsigned long		mca_flags;
-        atomic_t		mca_users;	
+	atomic_t		mca_users;	
 };
 
 #define	IFA_HOST	IPV6_ADDR_LOOPBACK
