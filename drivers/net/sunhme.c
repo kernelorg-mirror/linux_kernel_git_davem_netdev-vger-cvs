@@ -1,4 +1,4 @@
-/* $Id: sunhme.c,v 1.115 2001-03-29 06:37:09 davem Exp $
+/* $Id: sunhme.c,v 1.116 2001-04-17 07:20:52 davem Exp $
  * sunhme.c: Sparc HME/BigMac 10/100baseT half/full duplex auto switching,
  *           auto carrier detecting ethernet driver.  Also known as the
  *           "Happy Meal Ethernet" found on SunSwift SBUS cards.
@@ -1997,16 +1997,12 @@ static void happy_meal_tx(struct happy_meal *hp)
 			dma_len &= TXFLAG_SIZE;
 			hme_dma_unmap(hp, dma_addr, dma_len, DMA_TODEVICE);
 
-			if (frag != skb_shinfo(skb)->nr_frags) {
-				elem = NEXT_TX(elem);
-				this = &txbase[elem];
-			}
+			elem = NEXT_TX(elem);
+			this = &txbase[elem];
 		}
 
 		dev_kfree_skb_irq(skb);
-
 		hp->net_stats.tx_packets++;
-		elem = NEXT_TX(elem);
 	}
 	hp->tx_old = elem;
 	TXD((">"));
