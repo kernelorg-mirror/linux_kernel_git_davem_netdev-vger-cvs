@@ -58,16 +58,17 @@ static inline void get__openreq(struct sock *sk, struct open_request *req,
 	sprintf(tmpbuf, "%4d: %08lX:%04X %08lX:%04X"
 		" %02X %08X:%08X %02X:%08lX %08X %5d %8d %lu",
 		i,
-		req->af.v4_req.loc_addr,ntohs(sk->dummy_th.source),
+		(long unsigned int)req->af.v4_req.loc_addr,
+		ntohs(sk->dummy_th.source),
 		(long unsigned int)req->af.v4_req.rmt_addr,
-		(long unsigned int)req->rmt_port,
+		req->rmt_port,
 		TCP_SYN_RECV,
 		0,0, /* use sizeof(struct open_request) here? */
-		0, req->expires - jiffies, /* ??? */
-		(unsigned)req->retrans,
+		0, (unsigned long)(req->expires - jiffies), /* ??? */
+		req->retrans,
 		sk->socket ? sk->socket->inode->i_uid : 0,
 		0,      /* ??? */
-		sk->socket ? (long unsigned)sk->socket->inode->i_ino:0);
+		sk->socket ? sk->socket->inode->i_ino:0);
 }
 
 /* Format a single socket into tmpbuf. */
@@ -158,13 +159,10 @@ get__netinfo(struct proto *pro, char *buffer, int format, char **start, off_t of
  */
 	SOCKHASH_LOCK(); 
 	sp = pro->sklist_next;
-	lock_sock(sp);
-	/* SOCKHASH_UNLOCK(); */
 	while(sp != (struct sock *)pro) {
 		if (format == 0 && sp->state == TCP_LISTEN) {
 			struct open_request *req;
 
-			/* SOCKHASH_LOCK(); */  /* needed :( */
 			for (req = sp->tp_pinfo.af_tcp.syn_wait_queue; req;
 			     i++, req = req->dl_next) {
 				pos += 128;
@@ -175,7 +173,6 @@ get__netinfo(struct proto *pro, char *buffer, int format, char **start, off_t of
 				if(len >= length)
 					break; 
 			}
-			/* SOCKHASH_UNLOCK(); */
 		}
 		
 		pos += 128;
@@ -188,11 +185,7 @@ get__netinfo(struct proto *pro, char *buffer, int format, char **start, off_t of
 		if(len >= length)
 			break;
 	next:
-/*		SOCKHASH_LOCK();  */
 		next = sp->sklist_next;
-/*		lock_sock(next);
-		release_sock(sp);  
-		SOCKHASH_UNLOCK(); */
 		sp = next;
 		i++;
 	}
