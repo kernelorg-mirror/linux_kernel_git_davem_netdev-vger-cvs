@@ -74,10 +74,10 @@ state		=  0
 counter		=  4
 priority	=  8
 flags		= 12
-sigpending	= 16
-dbgreg6		= 44
-dbgreg7		= 48
-exec_domain	= 52
+sigpending	= 20
+dbgreg6		= 48
+dbgreg7		= 52
+exec_domain	= 56
 
 ENOSYS = 38
 
