@@ -1,4 +1,4 @@
-/*  $Id: signal.c,v 1.37 1996-07-08 11:44:05 ecd Exp $
+/*  $Id: signal.c,v 1.38 1996-07-16 03:21:55 miguel Exp $
  *  linux/arch/sparc/kernel/signal.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -215,9 +215,9 @@ setup_svr4_frame(struct sigaction *sa, struct sigcontext_struct **fp,
 	svr4_signal_frame_t *sfp;
 	svr4_gregset_t  *gr;
 	svr4_siginfo_t  *si;
-	svr4_ucontext_t *uc;
 	svr4_mcontext_t *mc;
 	svr4_gwindows_t *gw;
+	svr4_ucontext_t *uc;
 	int window = 0;
 	
 	synchronize_user_stack();
@@ -225,6 +225,7 @@ setup_svr4_frame(struct sigaction *sa, struct sigcontext_struct **fp,
 	sfp = (svr4_signal_frame_t *) (((unsigned long) sfp)-SVR4_SF_ALIGNED);
 
 	if (invalid_frame_pointer (sfp, sizeof (*sfp))){
+	        printk ("Invalid stack frame\n");
 		do_exit(SIGILL);
 		return;
 	}
@@ -269,16 +270,20 @@ setup_svr4_frame(struct sigaction *sa, struct sigcontext_struct **fp,
 	gw->count = current->tss.w_saved;
 
 	/* 3. Save each valid window
-	 *    Currently, it makes a copy of the windows from the kernel copy
+	 *    Currently, it makes a copy of the windows from the kernel copy.
 	 *    David's code for SunOS, makes the copy but keeps the pointer to
 	 *    the kernel.  My version makes the pointer point to a userland 
 	 *    copy of those.  Mhm, I wonder if I shouldn't just ignore those
 	 *    on setcontext and use those that are on the kernel, the signal
 	 *    handler should not be modyfing those, mhm.
+	 *
+	 *    These windows are just used in case synchronize_user_stack failed
+	 *    to flush the user windows.
 	 */
 	for(window = 0; window < current->tss.w_saved; window++) {
 		gw->winptr [window] = (int *) &(gw->win [window]);
 		memcpy (&gw->win [window], &current->tss.reg_window [window], sizeof (svr4_rwindow_t));
+		gw->winptr [window] = 0;
 	}
 
 	/* 4. We just pay attention to the gw->count field on setcontext */
@@ -299,6 +304,52 @@ setup_svr4_frame(struct sigaction *sa, struct sigcontext_struct **fp,
 	regs->u_regs[UREG_I1] = (uint) si;
 	regs->u_regs[UREG_I2] = (uint) uc;
 }
+
+asmlinkage int
+svr4_getcontext (svr4_ucontext_t *uc, struct pt_regs *regs)
+{
+	svr4_gregset_t  *gr;
+	svr4_mcontext_t *mc;
+	int error;
+
+	error = verify_area (VERIFY_WRITE, uc, sizeof (svr4_ucontext_t));
+	if (error)
+		return error;
+	synchronize_user_stack ();
+	if (current->tss.w_saved){
+		printk ("Uh oh, w_saved is not zero (%ld)\n", current->tss.w_saved);
+		do_exit (SIGSEGV);
+	}
+	memset (uc, 0, sizeof (*uc));
+
+	/* Setup convenience variables */
+	mc = &uc->mcontext;
+	gr = &mc->greg;
+	
+	/* We only have < 32 signals, fill the first slot only */
+	uc->sigmask.sigbits [0] = current->sig->action->sa_mask;
+
+	/* Store registers */
+	uc->mcontext.greg [SVR4_PC]  = regs->pc;
+	uc->mcontext.greg [SVR4_NPC] = regs->npc;
+	uc->mcontext.greg [SVR4_PSR] = regs->psr;
+        uc->mcontext.greg [SVR4_Y]   = regs->y;
+	
+	/* Copy g [1..7] and o [0..7] registers */
+	memcpy (&(*gr)[SVR4_G1], &regs->u_regs [UREG_G1], sizeof (uint) * 7);
+	memcpy (&(*gr)[SVR4_O0], &regs->u_regs [UREG_I0], sizeof (uint) * 8);
+
+	/* Setup sigaltstack, FIXME */
+	uc->stack.sp   = (void *) 0xdeadbeef;
+	uc->stack.size = 0;
+	uc->stack.flags = 0;	/* Possible: ONSTACK, DISABLE */
+
+	/* The register file is not saved
+	** we have already sutffed all of it with sync_user_stack
+	*/
+	return 0;
+}
+
 
 /* Set the context for a svr4 application, this is Solaris way to sigreturn */
 asmlinkage int svr4_setcontext (svr4_ucontext_t *c, struct pt_regs *regs)
@@ -342,6 +393,7 @@ asmlinkage int svr4_setcontext (svr4_ucontext_t *c, struct pt_regs *regs)
 	memcpy (&regs->u_regs [UREG_G1], &(*gr)[SVR4_G1], sizeof (uint) * 7);
 	memcpy (&regs->u_regs [UREG_I0], &(*gr)[SVR4_O0], sizeof (uint) * 8);
 
+	printk ("Setting PC=%lx nPC=%lx\n", regs->pc, regs->npc);
 	return -EINTR;
 }
 
@@ -413,12 +465,13 @@ asmlinkage int do_signal(unsigned long oldmask, struct pt_regs * regs)
 
 			case SIGQUIT: case SIGILL: case SIGTRAP:
 			case SIGABRT: case SIGFPE: case SIGSEGV:
+			        printk ("KERN_EMERG  Received a SIGILL\n");
 				if(current->binfmt && current->binfmt->core_dump) {
 					if(current->binfmt->core_dump(signr, regs))
 						signr |= 0x80;
 				}
-				/* show_regs (regs); */
-				/* instruction_dump ((unsigned long *) regs->pc); */
+				show_regs (regs);
+				instruction_dump ((unsigned long *) regs->pc);
 				/* fall through */
 			default:
 				current->signal |= _S(signr & 0x7f);
