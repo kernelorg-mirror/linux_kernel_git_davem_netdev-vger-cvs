@@ -4,7 +4,7 @@
  *	Authors:	Alan Cox <iiitac@pyr.swan.ac.uk>
  *			Florian La Roche <rzsfl@rz.uni-sb.de>
  *
- *	Version:	$Id: skbuff.c,v 1.82 2001-01-25 17:40:22 davem Exp $
+ *	Version:	$Id: skbuff.c,v 1.83 2001-02-02 23:42:42 davem Exp $
  *
  *	Fixes:	
  *		Alan Cox	:	Fixed the worst of the load balancer bugs.
@@ -858,8 +858,9 @@ unsigned char * __pskb_pull_tail(struct sk_buff *skb, int delta)
 
 			if (list->len <= eat) {
 				/* Eaten as whole. */
-				list = list->next;
 				eat -= list->len;
+				list = list->next;
+				insp = list;
 			} else {
 				/* Eaten partially. */
 

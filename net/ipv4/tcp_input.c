@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_input.c,v 1.208 2001-01-30 01:38:22 davem Exp $
+ * Version:	$Id: tcp_input.c,v 1.209 2001-02-02 23:42:42 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -2615,6 +2615,12 @@ out_of_window:
 			   TCP_SKB_CB(skb)->end_seq);
 
 		tcp_dsack_set(tp, TCP_SKB_CB(skb)->seq, tp->rcv_nxt);
+		
+		/* If window is closed, drop tail of packet. But after
+		 * remembering D-SACK for its head made in previous line.
+		 */
+		if (!tcp_receive_window(tp))
+			goto out_of_window;
 		goto queue_and_out;
 	}
 
@@ -3047,9 +3053,10 @@ static inline void tcp_urg(struct sock *sk, struct sk_buff *skb, struct tcphdr *
 
 		/* Is the urgent pointer pointing into this packet? */	 
 		if (ptr < skb->len) {
-			if (skb_copy_bits(skb, ptr, &tp->urg_data, 1))
+			u8 tmp;
+			if (skb_copy_bits(skb, ptr, &tmp, 1))
 				BUG();
-			tp->urg_data |= TCP_URG_VALID;
+			tp->urg_data = TCP_URG_VALID | tmp;
 			if (!sk->dead)
 				sk->data_ready(sk,0);
 		}
