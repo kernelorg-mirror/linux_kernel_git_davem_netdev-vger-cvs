@@ -1,4 +1,4 @@
-/*  $Id: setup.c,v 1.56 1996-03-12 17:47:41 davem Exp $
+/*  $Id: setup.c,v 1.57 1996-03-18 12:20:39 davem Exp $
  *  linux/arch/sparc/kernel/setup.c
  *
  *  Copyright (C) 1995  David S. Miller (davem@caip.rutgers.edu)
@@ -47,7 +47,6 @@ struct screen_info screen_info = {
 	16                      /* orig-video-points */
 };
 
-char wp_works_ok = 0;
 unsigned int phys_bytes_of_ram, end_of_phys_memory;
 
 unsigned long bios32_init(unsigned long memory_start, unsigned long memory_end)
@@ -313,7 +312,6 @@ int get_cpuinfo(char *buffer)
 	return sprintf(buffer, "cpu\t\t: %s\n"
             "fpu\t\t: %s\n"
             "promlib\t\t: Version %d Revision %d\n"
-            "wp\t\t: %s\n"
             "type\t\t: %s\n"
             "Elf Support\t: %s\n"   /* I can't remember when I do --ralp */
             "BogoMips\t: %lu.%02lu\n"
@@ -321,7 +319,6 @@ int get_cpuinfo(char *buffer)
             sparc_cpu_type[cpuid],
             sparc_fpu_type[cpuid],
             romvec->pv_romvers, prom_rev,
-            wp_works_ok ? "yes" : "no",
             &cputypval,
 #if CONFIG_BINFMT_ELF
             "yes",

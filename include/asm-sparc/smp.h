@@ -6,6 +6,8 @@
 #ifndef _SPARC_SMP_H
 #define _SPARC_SMP_H
 
+#ifdef __SMP__
+
 #include <asm/bitops.h>
 #include <asm/ptrace.h>
 
@@ -87,5 +89,7 @@ extern _inline_ int smp_processor_id(void)
 #define NO_PROC_ID            0xFF
 
 #define PROC_CHANGE_PENALTY   0x23
+
+#endif /* !(__SMP__) */
 
 #endif /* !(_SPARC_SMP_H) */

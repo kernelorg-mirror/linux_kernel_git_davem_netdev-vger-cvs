@@ -1,4 +1,4 @@
-/* $Id: fault.c,v 1.54 1996-03-12 17:47:49 davem Exp $
+/* $Id: fault.c,v 1.55 1996-03-18 12:20:43 davem Exp $
  * fault.c:  Page fault handlers for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -175,16 +175,6 @@ bad_area:
 		current->tss.sig_address = address;
 		current->tss.sig_desc = SUBSIG_NOMAPPING;
 		send_sig(SIGSEGV, current, 1);
-		return;
-	}
-	/* Uh oh, a kernel fault.  Check for bootup wp_test... */
-	if (wp_works_ok < 0 && address == 0x0) {
-		wp_works_ok = 1;
-		printk("This Sparc honours the WP bit even when in supervisor mode. "
-		       "Good.\n");
-		/* Advance program counter over the store. */
-		regs->pc = regs->npc;
-		regs->npc += 4;
 		return;
 	}
 	if((unsigned long) address < PAGE_SIZE) {

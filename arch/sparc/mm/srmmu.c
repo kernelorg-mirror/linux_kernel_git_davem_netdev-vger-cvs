@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.41 1996-03-17 07:36:29 davem Exp $
+/* $Id: srmmu.c,v 1.42 1996-03-18 12:20:48 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -1318,31 +1318,6 @@ unsigned long srmmu_paging_init(unsigned long start_mem, unsigned long end_mem)
 	start_mem = free_area_init(start_mem, end_mem);
 
 	return PAGE_ALIGN(start_mem);
-}
-
-
-/* Test the WP bit on the Sparc Reference MMU. */
-void srmmu_test_wp(void)
-{
-#if 0
-	pgd_t *pgdp;
-	
-	wp_works_ok = -1;
-	/* We mapped page zero as a read-only page in paging_init()
-	 * So fire up the test, then invalidate the pgd for page zero.
-	 * It is no longer needed.
-	 */
-
-	/* Let it rip... */
-	__asm__ __volatile__("st %%g0, [0x0]\n\t": : :"memory");
-	if (wp_works_ok < 0)
-		wp_works_ok = 0;
-
-	pgdp = srmmu_pgd_offset(init_task.mm, 0x0);
-	pgd_val(*pgdp) = 0x0;
-#else
-	wp_works_ok = 1;
-#endif
 }
 
 static char srmmuinfo[512];

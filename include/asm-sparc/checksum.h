@@ -1,4 +1,4 @@
-/* $Id: checksum.h,v 1.11 1996-03-07 06:37:50 davem Exp $ */
+/* $Id: checksum.h,v 1.12 1996-03-18 12:22:48 davem Exp $ */
 #ifndef __SPARC_CHECKSUM_H
 #define __SPARC_CHECKSUM_H
 
@@ -167,15 +167,101 @@ extern inline unsigned short ip_fast_csum(const unsigned char *iph, unsigned int
  */
 extern inline unsigned int csum_partial(unsigned char * buff, int len, unsigned int sum)
 {
-	unsigned long result = do_csum(buff, len);
-
 	__asm__ __volatile__("
-		addcc	%0, %1, %0
-		addxcc	%%g0, %0, %0
-		"
-		: "=r" (result)
-		: "r" (sum), "0" (result)); 
-	return result; /* 32-bit partial csum */
+		mov	0, %%g5			! g5 = result
+		cmp	%1, 0
+		bgu,a	1f
+		 andcc	%0, 1, %%g7		! g7 = odd
+
+		b,a	9f
+
+1:
+		be,a	1f
+		 srl	%1, 1, %%g6		! g6 = count = (len >> 1)
+
+		sub	%1, 1, %1	! if(odd) { result = *buff;
+		ldub	[%0], %%g5	!           len--;
+		add	%0, 1, %0	!           buff++ }
+
+		srl	%1, 1, %%g6
+1:
+		cmp	%%g6, 0		! if (count) {
+		be,a	8f
+		 andcc	%1, 1, %%g0
+
+		andcc	%0, 2, %%g0	! if (2 & buff) {
+		be,a	1f
+		 srl	%%g6, 1, %%g6
+
+		sub	%1, 2, %1	!	result += *(unsigned short *) buff;
+		lduh	[%0], %%g1	!	count--; 
+		sub	%%g6, 1, %%g6	!	len -= 2;
+		add	%%g1, %%g5, %%g5!	buff += 2; 
+		add	%0, 2, %0	! }
+
+		srl	%%g6, 1, %%g6
+1:
+		cmp	%%g6, 0		! if (count) {
+		be,a	2f
+		 andcc	%1, 2, %%g0
+
+		ld	[%0], %%g1		! csum aligned 32bit words
+1:
+		add	%0, 4, %0
+		addcc	%%g1, %%g5, %%g5
+		addx	%%g5, %%g0, %%g5
+		subcc	%%g6, 1, %%g6
+		bne,a	1b
+		 ld	[%0], %%g1
+
+		sethi	%%hi(0xffff), %%g3
+		srl	%%g5, 16, %%g2
+		or	%%g3, %%lo(0xffff), %%g3
+		and	%%g5, %%g3, %%g5
+		add	%%g2, %%g5, %%g5! }
+
+		andcc	%1, 2, %%g0
+2:
+		be,a	8f		! if (len & 2) {
+		 andcc	%1, 1, %%g0
+
+		lduh	[%0], %%g1	!	result += *(unsigned short *) buff; 
+		add	%%g5, %%g1, %%g5!	buff += 2; 
+		add	%0, 2, %0	! }
+
+
+		andcc	%1, 1, %%g0
+8:
+		be,a	1f		! if (len & 1) {
+		 sll	%%g5, 16, %%g1
+
+		ldub	[%0], %%g1
+		sll	%%g1, 8, %%g1	!	result += (*buff << 8); 
+		add	%%g5, %%g1, %%g5! }
+
+		sll	%%g5, 16, %%g1
+1:
+		addcc	%%g1, %%g5, %%g5! result = from32to16(result);
+		srl	%%g5, 16, %%g1
+		addx	%%g0, %%g1, %%g5
+
+		orcc	%%g7, %%g0, %%g0! if(odd) {
+		be	9f
+		 srl	%%g5, 8, %%g1
+
+		and	%%g5, 0xff, %%g2!	result = ((result >> 8) & 0xff) |
+		and	%%g1, 0xff, %%g1!		((result & 0xff) << 8);
+		sll	%%g2, 8, %%g2
+		or	%%g2, %%g1, %%g5! }
+9:
+		addcc	%2, %%g5, %2	! add result and sum with carry
+		addx	%%g0, %2, %2
+	" :
+        "=&r" (buff), "=&r" (len), "=&r" (sum) :
+        "0" (buff), "1" (len), "2" (sum) :
+	"g1", "g2", "g3", "g5", "g6", "g7"); 
+
+	return sum;
 }
 
 /*

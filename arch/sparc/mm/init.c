@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.34 1996-03-12 17:47:52 davem Exp $
+/*  $Id: init.c,v 1.35 1996-03-18 12:20:45 davem Exp $
  *  linux/arch/sparc/mm/init.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -152,9 +152,6 @@ unsigned long paging_init(unsigned long start_mem, unsigned long end_mem)
 	return device_scan(start_mem);
 }
 
-extern void sun4c_test_wp(void);
-extern void srmmu_test_wp(void);
-
 struct cache_palias *sparc_aliases;
 
 extern int min_free_pages;
@@ -232,21 +229,6 @@ void mem_init(unsigned long start_mem, unsigned long end_mem)
 	free_pages_low = min_free_pages + (min_free_pages >> 1);
 	free_pages_high = min_free_pages + min_free_pages;
 
-	switch(sparc_cpu_model) {
-	case sun4c:
-	case sun4e:
-		sun4c_test_wp();
-		break;
-	case sun4m:
-	case sun4d:
-		srmmu_test_wp();
-		break;
-	default:
-		printk("mem_init: Could not test WP bit on this machine.\n");
-		printk("mem_init: sparc_cpu_model = %d\n", sparc_cpu_model);
-		printk("mem_init: Halting...\n");
-		panic("mem_init()");
-	};
 }
 
 void si_meminfo(struct sysinfo *val)
