@@ -1,4 +1,4 @@
-/* $Id: tg3.c,v 1.32 2001-07-31 05:27:24 davem Exp $
+/* $Id: tg3.c,v 1.33 2001-07-31 06:14:34 davem Exp $
  * tg3.c: Broadcom Tigon3 ethernet driver.
  *
  * Copyright (C) 2001 David S. Miller (davem@redhat.com)
@@ -1033,6 +1033,81 @@ static int __devinit tg3_phy_probe(struct tg3 *tp)
 	return err;
 }
 
+static int __devinit tg3_read_partno(struct tg3 *tp)
+{
+	unsigned char vpd_data[256];
+	int i;
+
+	/* Enable seeprom accesses. */
+	tw32(GRC_LOCAL_CTRL, GRC_LCLCTRL_AUTO_SEEPROM);
+	udelay(100);
+
+	for (i = 0; i < 256; i += 4) {
+		u32 tmp;
+		u16 stat;
+		int limit = 5000;
+
+		pci_write_config_word(tp->pdev, TG3PCI_VPD_ADDR_FLAG, i);
+		while (--limit) {
+			pci_read_config_word(tp->pdev, TG3PCI_VPD_ADDR_FLAG, &stat);
+			if ((stat & 0x8000) != 0)
+				break;
+			udelay(100);
+		}
+		if (!limit)
+			return -EBUSY;
+
+		pci_read_config_dword(tp->pdev, TG3PCI_VPD_DATA, &tmp);
+
+		vpd_data[i + 0] = ((tmp >>  0) & 0xff);
+		vpd_data[i + 1] = ((tmp >>  8) & 0xff);
+		vpd_data[i + 2] = ((tmp >> 16) & 0xff);
+		vpd_data[i + 3] = ((tmp >> 24) & 0xff);
+	}
+
+	/* Now parse and find the part number. */
+	for (i = 0; i < 256; ) {
+		unsigned char val = vpd_data[i];
+		int block_end;
+
+		if (val == 0x82 || val == 0x91) {
+			i = (i + 3 +
+			     (vpd_data[i + 1] +
+			      (vpd_data[i + 2] << 8)));
+			continue;
+		}
+
+		if (val != 0x90)
+			return -ENODEV;
+
+		block_end = (i + 3 +
+			     (vpd_data[i + 1] +
+			      (vpd_data[i + 2] << 8)));
+		i += 3;
+		while (i < block_end) {
+			if (vpd_data[i + 0] == 'P' &&
+			    vpd_data[i + 1] == 'N') {
+				int partno_len = vpd_data[i + 2];
+
+				if (partno_len > 24)
+					return -EINVAL;
+
+				memcpy(tp->board_part_number,
+				       &vpd_data[i + 3],
+				       partno_len);
+
+				/* Success. */
+				return 0;
+			}
+		}
+
+		/* Part number not found. */
+		break;
+	}
+
+	return -ENODEV;
+}
+
 static int __devinit tg3_get_invariants(struct tg3 *tp)
 {
 	u32 misc_ctrl_reg;
@@ -1119,6 +1194,8 @@ static int __devinit tg3_get_invariants(struct tg3 *tp)
 	tw32(GRC_MODE, tp->grc_mode);
 
 	err = tg3_phy_probe(tp);
+	if (!err)
+		err = tg3_read_partno(tp);
 
 	return err;
 }
@@ -1337,8 +1414,9 @@ static int __devinit tg3_init_one(struct pci_dev *pdev,
 
 	pci_set_drvdata(pdev, dev);
 
-	printk(KERN_INFO "%s: Broadcom Tigon3 [rev %04x PHY(%s)] (PCI%s:%s:%s) 10/100/1000BaseT Ethernet ",
+	printk(KERN_INFO "%s: Tigon3 [partno(%s) rev %04x PHY(%s)] (PCI%s:%s:%s) 10/100/1000BaseT Ethernet ",
 	       dev->name,
+	       tp->board_part_number,
 	       tp->pci_chip_rev_id,
 	       ((tp->phy_id & PHY_ID_MASK) == PHY_ID_BCM5400) ? "5400" : "5401",
 	       ((tp->tg3_flags & TG3_FLAG_PCIX_MODE) ? "X" : ""),

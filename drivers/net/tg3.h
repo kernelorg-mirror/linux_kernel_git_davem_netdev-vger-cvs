@@ -1,4 +1,4 @@
-/* $Id: tg3.h,v 1.29 2001-07-31 05:27:24 davem Exp $
+/* $Id: tg3.h,v 1.30 2001-07-31 06:14:34 davem Exp $
  * tg3.h: Definitions for Broadcom Tigon3 ethernet driver.
  *
  * Copyright (C) 2001 David S. Miller (davem@redhat.com)
@@ -1373,6 +1373,8 @@ struct tg3 {
 #define PHY_REV_BCM5401_C0		0x6
 
 	enum phy_led_mode		led_mode;
+
+	char				board_part_number[24];
 
 	/* This macro assumes the passed PHY ID is already masked
 	 * with PHY_ID_MASK.
