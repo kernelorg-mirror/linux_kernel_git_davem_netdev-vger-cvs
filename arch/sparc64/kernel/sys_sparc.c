@@ -1,4 +1,4 @@
-/* $Id: sys_sparc.c,v 1.3 1997-07-29 09:35:10 davem Exp $
+/* $Id: sys_sparc.c,v 1.4 1997-08-29 15:51:31 jj Exp $
  * linux/arch/sparc64/kernel/sys_sparc.c
  *
  * This file contains various random system calls that
@@ -256,4 +256,16 @@ sparc_sigaction (int signum, const struct sigaction *action, struct sigaction *o
 asmlinkage int sys_aplib(void)
 {
 	return -ENOSYS;
+}
+
+asmlinkage int solaris_syscall(struct pt_regs *regs)
+{
+	lock_kernel();
+	regs->tpc = regs->tnpc;
+	regs->tnpc += 4;
+	printk ("For Solaris binary emulation you need solaris module loaded\n");
+	show_regs (regs);
+	send_sig(SIGSEGV, current, 1);
+	unlock_kernel();
+	return 0;
 }

@@ -1,4 +1,4 @@
-# $Id: config.in,v 1.14 1997-08-29 00:00:01 davem Exp $
+# $Id: config.in,v 1.15 1997-08-29 15:51:54 jj Exp $
 # For a description of the syntax of this configuration file,
 # see the Configure script.
 #
@@ -62,6 +62,9 @@ if [ "$CONFIG_EXPERIMENTAL" = "y" ]; then
 fi
 if [ "$CONFIG_EXPERIMENTAL" = "y" ]; then
   tristate 'Kernel support for MISC binaries' CONFIG_BINFMT_MISC
+fi
+if [ "$CONFIG_EXPERIMENTAL" = "y" ]; then
+  tristate 'Solaris binary emulation' CONFIG_SOLARIS_EMUL
 fi
 endmenu
 

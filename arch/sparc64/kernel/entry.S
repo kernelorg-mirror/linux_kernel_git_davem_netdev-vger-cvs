@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.64 1997-08-28 13:07:07 davem Exp $
+/* $Id: entry.S,v 1.65 1997-08-29 15:51:29 jj Exp $
  * arch/sparc64/kernel/entry.S:  Sparc64 trap low-level entry points.
  *
  * Copyright (C) 1995,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -435,10 +435,8 @@ floppy_dosoftint:
 #endif /* CONFIG_BLK_DEV_FD */
 
 	/* XXX Here is stuff we still need to write... -DaveM XXX */
-	.globl		indirect_syscall, netbsd_syscall, solaris_syscall
-indirect_syscall:
+	.globl		netbsd_syscall
 netbsd_syscall:
-solaris_syscall:
 	retl
 	 nop
 

@@ -503,7 +503,16 @@ do_load_elf_binary(struct linux_binprm * bprm, struct pt_regs * regs)
 			if (retval >= 0) {
 				old_fs = get_fs(); /* This could probably be optimized */
 				set_fs(get_ds());
-				interpreter_dentry = open_namei(elf_interpreter, 0, 0);
+#ifdef __sparc__
+				if (ibcs2_interpreter) {
+					unsigned long old_pers = current->personality;
+					
+					current->personality = PER_SVR4;
+					interpreter_dentry = open_namei(elf_interpreter, 0, 0);
+					current->personality = old_pers;
+				} else
+#endif					
+					interpreter_dentry = open_namei(elf_interpreter, 0, 0);
 				set_fs(old_fs);
 				if (IS_ERR(interpreter_dentry))
 					retval = PTR_ERR(interpreter_dentry);
