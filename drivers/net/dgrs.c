@@ -19,7 +19,7 @@
  *
  */
 
-static char *version = "$Id: dgrs.c,v 1.3 1996/05/10 19:45:34 davem Exp $";
+static char *version = "$Id: dgrs.c,v 1.4 1996/10/27 08:41:34 davem Exp $";
 
 #include <linux/module.h>
 
@@ -36,6 +36,7 @@ static char *version = "$Id: dgrs.c,v 1.3 1996/05/10 19:45:34 davem Exp $";
 #include <asm/bitops.h>
 #include <asm/io.h>
 #include <asm/byteorder.h>
+#include <asm/uaccess.h>
 
 #include <linux/netdevice.h>
 #include <linux/etherdevice.h>

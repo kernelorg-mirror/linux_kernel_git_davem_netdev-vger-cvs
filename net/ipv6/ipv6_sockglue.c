@@ -7,7 +7,7 @@
  *
  *	Based on linux/net/ipv4/ip_sockglue.c
  *
- *	$Id: ipv6_sockglue.c,v 1.2 1996-11-13 02:33:30 davem Exp $
+ *	$Id: ipv6_sockglue.c,v 1.3 1996-11-19 11:27:57 davem Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -163,10 +163,6 @@ int ipv6_setsockopt(struct sock *sk, int level, int optname, char *optval,
 	case IPV6_MULTICAST_IF:
 	{
 		struct in6_addr addr;
-
-		err=verify_area(VERIFY_READ, optval, sizeof(struct in6_addr));
-		if(err)
-			return err;
 
 		err = copy_from_user(&addr, optval, sizeof(struct in6_addr));
 		if(err)

@@ -1,4 +1,4 @@
-/* $Id: bitops.h,v 1.37 1996-11-17 01:47:07 davem Exp $
+/* $Id: bitops.h,v 1.38 1996-11-19 11:26:12 davem Exp $
  * bitops.h: Bit string operations on the Sparc.
  *
  * Copyright 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -361,9 +361,13 @@ extern __inline__ int test_le_bit(int nr, __const__ void * addr)
 	return ((mask & *ADDR) != 0);
 }
 
-#define __ext2_set_bit   set_le_bit
-#define __ext2_clear_bit clear_le_bit
-#define __ext2_test_bit  test_le_bit
+#ifdef __KERNEL__
+
+#define ext2_set_bit   set_le_bit
+#define ext2_clear_bit clear_le_bit
+#define ext2_test_bit  test_le_bit
+
+#endif /* __KERNEL__ */
 
 #define find_first_zero_le_bit(addr, size) \
         find_next_zero_le_bit((addr), (size), 0)
@@ -410,7 +414,11 @@ found_middle:
 	return result + ffz(__swab32(tmp));
 }
 
-#define __ext2_find_first_zero_bit     find_first_zero_le_bit
-#define __ext2_find_next_zero_bit      find_next_zero_le_bit
+#ifdef __KERNEL__
+
+#define ext2_find_first_zero_bit     find_first_zero_le_bit
+#define ext2_find_next_zero_bit      find_next_zero_le_bit
+
+#endif /* __KERNEL__ */
 
 #endif /* defined(_SPARC_BITOPS_H) */

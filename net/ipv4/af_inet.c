@@ -454,6 +454,10 @@ int inet_setsockopt(struct socket *sock, int level, int optname,
 
 /*
  *	Get a socket option on an AF_INET socket.
+ *
+ *	FIX: POSIX 1003.1g is very ambiguous here. It states that
+ *	asynchronous errors should be reported by getsockopt. We assume
+ *	this means if you specify SO_ERROR (otherwise whats the point of it).
  */
 
 int inet_getsockopt(struct socket *sock, int level, int optname,
@@ -762,7 +766,7 @@ int inet_release(struct socket *sock, struct socket *peer)
 
 
 static int inet_bind(struct socket *sock, struct sockaddr *uaddr,
-	       int addr_len)
+	       size_t addr_len)
 {
 	struct sockaddr_in *addr=(struct sockaddr_in *)uaddr;
 	struct sock *sk=(struct sock *)sock->data, *sk2;
@@ -918,7 +922,7 @@ static int inet_bind(struct socket *sock, struct sockaddr *uaddr,
  */
  
 int inet_connect(struct socket *sock, struct sockaddr * uaddr,
-		 int addr_len, int flags)
+		 size_t addr_len, int flags)
 {
 	struct sock *sk=(struct sock *)sock->data;
 	int err;
@@ -1085,7 +1089,7 @@ int inet_accept(struct socket *sock, struct socket *newsock, int flags)
  */
  
 static int inet_getname(struct socket *sock, struct sockaddr *uaddr,
-		 int *uaddr_len, int peer)
+		 size_t *uaddr_len, int peer)
 {
 	struct sockaddr_in *sin=(struct sockaddr_in *)uaddr;
 	struct sock *sk;
@@ -1207,10 +1211,9 @@ static int inet_ioctl(struct socket *sock, unsigned int cmd, unsigned long arg)
 	{
 		case FIOSETOWN:
 		case SIOCSPGRP:
-			err=verify_area(VERIFY_READ,(int *)arg,sizeof(long));
-			if(err)
-				return err;
-			get_user(pid, (int *) arg);
+			err = get_user(pid, (int *) arg);
+			if (err)
+				return err; 
 			/* see inet_fcntl */
 			if (current->pid != pid && current->pgrp != -pid && !suser())
 				return -EPERM;
@@ -1218,19 +1221,16 @@ static int inet_ioctl(struct socket *sock, unsigned int cmd, unsigned long arg)
 			return(0);
 		case FIOGETOWN:
 		case SIOCGPGRP:
-			err=verify_area(VERIFY_WRITE,(void *) arg, sizeof(int));
-			if(err)
-				return err;
-			put_user(sk->proc, (int *)arg);
-			return(0);			
+			return put_user(sk->proc, (int *)arg);
 		case SIOCGSTAMP:
 			if(sk->stamp.tv_sec==0)
 				return -ENOENT;
-			err=verify_area(VERIFY_WRITE,(void *)arg,sizeof(struct timeval));
-			if(err)
-				return err;
-			copy_to_user((void *)arg,&sk->stamp,sizeof(struct timeval));
-			return 0;
+			err = copy_to_user((void *)arg,&sk->stamp,sizeof(struct timeval));
+			if (err)
+			{
+				err = -EFAULT;
+			}
+			return err;
 		case SIOCADDRT:
 		case SIOCDELRT:
 			return(ip_rt_ioctl(cmd,(void *) arg));
@@ -1619,7 +1619,7 @@ void inet_proto_init(struct net_proto *pro)
 	int i;
 
 
-	printk("Swansea University Computer Society TCP/IP for NET3.034\n");
+	printk("Swansea University Computer Society TCP/IP for NET3.037\n");
 
 	/*
 	 *	Tell SOCKET that we are alive... 

@@ -4,7 +4,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>
  *
- *	$Id: ipv6.h,v 1.1 1996-11-10 21:20:30 davem Exp $
+ *	$Id: ipv6.h,v 1.2 1996-11-19 11:26:32 davem Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -133,7 +133,7 @@ extern int			ipv6_reassembly(struct sk_buff **skb,
  *	Function prototype for build_xmit
  */
 
-typedef void		(*inet_getfrag_t) (const void *data,
+typedef int		(*inet_getfrag_t) (const void *data,
 					   struct in6_addr *addr,
 					   char *,
 					   unsigned int, unsigned int);

@@ -1,5 +1,5 @@
 /*	linux/drivers/cdrom/optcd.c - Optics Storage 8000 AT CDROM driver
-	$Id: optcd.c,v 1.7 1996/06/07 01:43:31 ecd Exp $
+	$Id: optcd.c,v 1.8 1996/10/27 08:38:12 davem Exp $
 
 	Copyright (C) 1995 Leo Spiekman (spiekman@dutette.et.tudelft.nl)
 
@@ -72,6 +72,8 @@
 
 #include <linux/cdrom.h>
 #include <linux/optcd.h>
+
+#include <asm/uaccess.h>
 
 
 /* Debug support */

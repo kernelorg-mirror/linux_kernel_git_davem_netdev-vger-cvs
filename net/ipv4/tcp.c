@@ -204,8 +204,7 @@
  *
  *		Rewrite output state machine to use a single queue.
  *		Speed up input assembly algorithm.
- *		RFC1323 - PAWS and window scaling. PAWS is required for IPv6 so we
- *		could do with it working on IPv4
+ *		RFC1323 - PAWS and window scaling. 
  *		User settable/learned rtt/max window/mtu
  *
  *		Change the fundamental structure to a single send queue maintained
@@ -658,7 +657,6 @@ int tcp_select(struct sock *sk, int sel_type, select_table *wait)
 
 int tcp_ioctl(struct sock *sk, int cmd, unsigned long arg)
 {
-	int err;
 	switch(cmd)
 	{
 
@@ -675,21 +673,12 @@ int tcp_ioctl(struct sock *sk, int cmd, unsigned long arg)
 			lock_sock(sk);
 			amount = tcp_readable(sk);
 			release_sock(sk);
-			err=verify_area(VERIFY_WRITE,(void *)arg, sizeof(int));
-			if(err)
-				return err;
-			put_user(amount, (int *)arg);
-			return(0);
+			return put_user(amount, (int *)arg);
 		}
 		case SIOCATMARK:
 		{
 			int answ = sk->urg_data && sk->urg_seq == sk->copied_seq;
-
-			err = verify_area(VERIFY_WRITE,(void *) arg, sizeof(int));
-			if (err)
-				return err;
-			put_user(answ,(int *) arg);
-			return(0);
+			return put_user(answ,(int *) arg);
 		}
 		case TIOCOUTQ:
 		{
@@ -697,11 +686,7 @@ int tcp_ioctl(struct sock *sk, int cmd, unsigned long arg)
 
 			if (sk->state == TCP_LISTEN) return(-EINVAL);
 			amount = sock_wspace(sk);
-			err=verify_area(VERIFY_WRITE,(void *)arg, sizeof(int));
-			if(err)
-				return err;
-			put_user(amount, (int *)arg);
-			return(0);
+			return put_user(amount, (int *)arg);
 		}
 		default:
 			return(-EINVAL);
@@ -718,9 +703,9 @@ extern __inline int tcp_build_header(struct tcphdr *th, struct sock *sk, int pus
 	struct tcp_opt *tp=&(sk->tp_pinfo.af_tcp);
 	memcpy(th,(void *) &(sk->dummy_th), sizeof(*th));
 	th->seq = htonl(sk->write_seq);
-#if 0
+
 	th->psh =(push == 0) ? 1 : 0;
-#endif
+
 	sk->bytes_rcv = 0;
 	sk->ack_timed = 0;
 	th->ack_seq = htonl(tp->rcv_nxt);
@@ -919,19 +904,20 @@ int tcp_do_sendmsg(struct sock *sk, int iovlen, struct iovec *iov,
 				    sk->mss - tcp_size > 0 &&
 				    skb->end_seq < tp->snd_una + tp->snd_wnd) 
 				{
+					int tcopy;
 					
-					copy = tcp_append_tail(sk, skb, from,
+					tcopy = tcp_append_tail(sk, skb, from,
 							       tcp_size,
 							       seglen);
-					if (copy == -1)
+					if (tcopy == -1)
 					{
 						return -EFAULT;
 					}
 					
-					from += copy;
-					copied += copy;
-					len -= copy;
-					seglen -= copy;
+					from += tcopy;
+					copied += tcopy;
+					len -= tcopy;
+					seglen -= tcopy;
 					
 					/*
 					 *	FIXME: if we're nagling we
@@ -986,7 +972,7 @@ int tcp_do_sendmsg(struct sock *sk, int iovlen, struct iovec *iov,
 			{
 				tmp += copy;
 			}
-			
+
 			skb = sock_wmalloc(sk, tmp, 0, GFP_KERNEL);
 	
 			/*
@@ -1106,6 +1092,7 @@ static int tcp_recv_urg(struct sock * sk, int nonblock,
 			struct msghdr *msg, int len, int flags, 
 			int *addr_len)
 {
+	int err=0; 
 	struct tcp_opt *tp = &(sk->tp_pinfo.af_tcp);
 
 	/*
@@ -1138,7 +1125,12 @@ static int tcp_recv_urg(struct sock * sk, int nonblock,
 		char c = sk->urg_data;
 		if (!(flags & MSG_PEEK))
 			sk->urg_data = URG_READ;
-		memcpy_toiovec(msg->msg_iov, &c, 1);
+			
+		if(len>0)
+			err = memcpy_toiovec(msg->msg_iov, &c, 1);
+		else
+			msg->msg_flags|=MSG_TRUNC;
+			
 		if(msg->msg_name)
 		{
 			tp->af_specific->addr2sockaddr(sk, (struct sockaddr *)
@@ -1146,9 +1138,12 @@ static int tcp_recv_urg(struct sock * sk, int nonblock,
 		}
 		if(addr_len)
 			*addr_len= tp->af_specific->sockaddr_len;
-
+		/* 
+		 *	Read urgent data
+		 */
+		msg->msg_flags|=MSG_OOB;
 		release_sock(sk);
-		return 1;
+		return err ? -EFAULT : 1;
 	}
 	release_sock(sk);
 
@@ -1226,10 +1221,8 @@ int tcp_recvmsg(struct sock *sk, struct msghdr *msg,
 	u32 peek_seq;
 	volatile u32 *seq;	/* So gcc doesn't overoptimise */
 	unsigned long used;
-
-	/*
-	 *	This error should be checked.
-	 */
+	int err = 0; 
+	int target = 1;		/* Read at least this may bytes */
 
 	if (sk->state == TCP_LISTEN)
 		return -ENOTCONN;
@@ -1251,6 +1244,13 @@ int tcp_recvmsg(struct sock *sk, struct msghdr *msg,
 	seq = &sk->copied_seq;
 	if (flags & MSG_PEEK)
 		seq = &peek_seq;
+		
+	/*
+	 *	Handle the POSIX bogosity MSG_WAITALL
+	 */
+	 
+	if (flags & MSG_WAITALL)
+		target=len;
 
 	add_wait_queue(sk->sleep, &wait);
 	lock_sock(sk);
@@ -1268,7 +1268,8 @@ int tcp_recvmsg(struct sock *sk, struct msghdr *msg,
 
 		/*
 		 * We need to check signals first, to get correct SIGURG
-		 * handling.
+		 * handling. FIXME: Need to check this doesnt impact 1003.1g
+		 * and move it down to the bottom of the loop
 		 */
 		if (current->signal & ~current->blocked) {
 			if (copied)
@@ -1310,7 +1311,7 @@ int tcp_recvmsg(struct sock *sk, struct msghdr *msg,
 		}
 		while (skb != (struct sk_buff *)&sk->receive_queue);
 
-		if (copied)
+		if (copied >= target)
 			break;
 
 		if (sk->err && !(flags&MSG_PEEK))
@@ -1398,13 +1399,23 @@ int tcp_recvmsg(struct sock *sk, struct msghdr *msg,
 		*seq += used;
 
 		/*
-		 *	This memcpy_tofs can sleep. If it sleeps and we
+		 *	This memcpy_toiovec can sleep. If it sleeps and we
 		 *	do a second read it relies on the skb->users to avoid
 		 *	a crash when cleanup_rbuf() gets called.
 		 */
 
-		memcpy_toiovec(msg->msg_iov,((unsigned char *)skb->h.th) +
-			skb->h.th->doff*4 + offset, used);
+		err = memcpy_toiovec(msg->msg_iov, ((unsigned char *)skb->h.th) + skb->h.th->doff*4 + offset, used);
+		
+		if (err)
+		{
+			/*
+			 *	exception. bailout!
+			 */
+			*seq -= err;
+			skb->users--;
+			return -EFAULT;
+		}
+
 		copied += used;
 		len -= used;
 
@@ -1414,7 +1425,7 @@ int tcp_recvmsg(struct sock *sk, struct msghdr *msg,
 		 *	but you'll just have to fix it neatly ;)
 		 */
 
-		skb->users --;
+		skb->users--;
 
 		if (after(sk->copied_seq,sk->urg_seq))
 			sk->urg_data = 0;
@@ -1422,7 +1433,8 @@ int tcp_recvmsg(struct sock *sk, struct msghdr *msg,
 			continue;
 
 		/*
-		 *	Process the FIN.
+		 *	Process the FIN. We may also need to handle PSH
+		 *	here and make it break out of MSG_WAITALL
 		 */
 
 		if (skb->h.th->fin)
@@ -1824,17 +1836,12 @@ int tcp_getsockopt(struct sock *sk, int level, int optname, char *optval,
 		default:
 			return(-ENOPROTOOPT);
 	}
-	err=verify_area(VERIFY_WRITE, optlen, sizeof(int));
-	if(err)
-  		return err;
-  	put_user(sizeof(int),(int *) optlen);
 
-  	err=verify_area(VERIFY_WRITE, optval, sizeof(int));
-  	if(err)
-  		return err;
-  	put_user(val,(int *)optval);
+  	err = put_user(sizeof(int),(int *) optlen);
+	if (!err)
+		err = put_user(val,(int *)optval);
 
-  	return(0);
+  	return err;
 }
 
 void tcp_set_keepalive(struct sock *sk, int val)

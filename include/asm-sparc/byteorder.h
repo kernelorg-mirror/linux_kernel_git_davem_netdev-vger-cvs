@@ -1,4 +1,4 @@
-/* $Id: byteorder.h,v 1.10 1996-11-17 01:47:08 davem Exp $ */
+/* $Id: byteorder.h,v 1.11 1996-11-19 11:26:13 davem Exp $ */
 #ifndef _SPARC_BYTEORDER_H
 #define _SPARC_BYTEORDER_H
 
@@ -22,6 +22,7 @@
 #endif
 
 #ifdef __KERNEL__
+
 /* Convert from CPU byte order, to specified byte order. */
 extern __inline__ __u16 cpu_to_le16(__u16 value)
 {
@@ -49,6 +50,7 @@ extern __inline__ __u32 le32_to_cpu(__u32 value)
 }
 #define be16_to_cpu(x)  (x)
 #define be32_to_cpu(x)  (x)
+
 #endif /* __KERNEL__ */
 
 #endif /* !(_SPARC_BYTEORDER_H) */

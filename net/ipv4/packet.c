@@ -120,7 +120,8 @@ static int packet_sendmsg(struct sock *sk, struct msghdr *msg, int len,
 	struct device *dev;
 	struct sockaddr_pkt *saddr=(struct sockaddr_pkt *)msg->msg_name;
 	unsigned short proto=0;
-
+	int err;
+	
 	/*
 	 *	Check the flags. 
 	 */
@@ -180,18 +181,33 @@ static int packet_sendmsg(struct sock *sk, struct msghdr *msg, int len,
 	 
 	skb->sk = sk;
 	skb->free = 1;
-	memcpy_fromiovec(skb_put(skb,len), msg->msg_iov, len);
-	skb->arp = 1;		/* No ARP needs doing on this (complete) frame */
+	err = memcpy_fromiovec(skb_put(skb,len), msg->msg_iov, len);
+	skb->arp = 1;	/* No ARP needs doing on this (complete) frame */
 	skb->protocol = proto;
 
 	/*
 	 *	Now send it
 	 */
 
-	if (dev->flags & IFF_UP) 
-		dev_queue_xmit(skb, dev, sk->priority);
+	if (err)
+	{
+		err = -EFAULT;
+	}
 	else
+	{
+		if (!(dev->flags & IFF_UP))
+		{
+			err = -ENODEV;
+		}
+	}
+	
+	if (err) 
+	{
 		kfree_skb(skb, FREE_WRITE);
+		return err;
+	}
+		
+	dev_queue_xmit(skb, dev, sk->priority);
 	return(len);
 }
 
@@ -266,7 +282,7 @@ int packet_attach(struct sock *sk, struct device *dev)
  *	Bind a packet socket to a device
  */
 
-static int packet_bind(struct sock *sk, struct sockaddr *uaddr, int addr_len)
+static int packet_bind(struct sock *sk, struct sockaddr *uaddr, size_t addr_len)
 {
 	char name[15];
 	struct device *dev;
@@ -394,9 +410,6 @@ int packet_recvmsg(struct sock *sk, struct msghdr *msg, int len,
 	struct sockaddr_pkt *saddr=(struct sockaddr_pkt *)msg->msg_name;
 	int err;
 
-	if (sk->shutdown & RCV_SHUTDOWN) 
-		return(0);
-		
 	/*
 	 *	If there is no protocol hook then the device is down.
 	 */
@@ -434,9 +447,20 @@ int packet_recvmsg(struct sock *sk, struct msghdr *msg, int len,
 	 *	user program they can ask the device for its MTU anyway.
 	 */
 	 
-	copied = min(len, skb->len);
+	copied = skb->len;
+	if(copied>len)
+	{
+		copied=len;
+		msg->msg_flags|=MSG_TRUNC;
+	}
+	
+	/* We can't use skb_copy_datagram here */
+	err = memcpy_toiovec(msg->msg_iov, skb->data, copied);
+	if (err)
+	{
+		return -EFAULT;
+	}
 
-	memcpy_toiovec(msg->msg_iov, skb->data, copied);	/* We can't use skb_copy_datagram here */
 	sk->stamp=skb->stamp;
 
 	/*

@@ -6,12 +6,20 @@
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *	Mike Shaver		<shaver@ingenia.com>
  *
- *	$Id: ndisc.c,v 1.2 1996-11-13 02:33:32 davem Exp $
+ *	$Id: ndisc.c,v 1.3 1996-11-19 11:27:59 davem Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
  *      as published by the Free Software Foundation; either version
  *      2 of the License, or (at your option) any later version.
+ */
+
+/*
+ *	Changes:
+ *
+ *	Lars Fenneberg			:	fixed MTU setting on receipt
+ *						of an RA. 
+ *
  */
 
 /*
@@ -1383,7 +1391,7 @@ static void ndisc_router_discovery(struct sk_buff *skb)
 				int mtu;
 				struct device *dev;
 				
-				mtu = htonl(*(__u32 *)opt+4);
+				mtu = htonl(*(__u32 *)(opt+4));
 				dev = rt->rt_nexthop->dev;
 
 				if (mtu < 576)

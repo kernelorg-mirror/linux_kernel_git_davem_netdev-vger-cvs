@@ -159,8 +159,11 @@ int move_addr_to_user(void *kaddr, int klen, void *uaddr, int *ulen)
 		if(copy_to_user(uaddr,kaddr,len))
 			return -EFAULT;
 	}
- 	put_user(len, ulen);
- 	return 0;
+	/*
+	 *	"fromlen shall refer to the value before truncation.."
+	 *			1003.1g
+	 */
+ 	return put_user(klen, ulen);
 }
 
 /*
@@ -648,17 +651,14 @@ asmlinkage int sys_socketpair(int family, int type, int protocol, int usockvec[2
 	sock1->state = SS_CONNECTED;
 	sock2->state = SS_CONNECTED;
 
-	er=verify_area(VERIFY_WRITE, usockvec, sizeof(usockvec));
-	if(er)
-	{
+	er = put_user(fd1, &usockvec[0]); 
+	if (!er) 
+		er = put_user(fd2, &usockvec[1]);
+	if (er) {
 		sys_close(fd1);
 		sys_close(fd2);
-	 	return er;
 	}
-	put_user(fd1, &usockvec[0]);
-	put_user(fd2, &usockvec[1]);
-
-	return(0);
+	return er;
 }
 
 
@@ -727,8 +727,12 @@ asmlinkage int sys_listen(int fd, int backlog)
  *	For accept, we attempt to create a new socket, set up the link
  *	with the client, wake up the client, then return the new
  *	connected fd. We collect the address of the connector in kernel
- *	space and move it to user at the very end. This is buggy because
+ *	space and move it to user at the very end. This is unclean because
  *	we open the socket then return an error.
+ *
+ *	1003.1g addcs the ability to recvmsg() to query connection pending
+ *	status to recvmsg. We need to add that support in a way thats
+ *	clean when we restucture accept also.
  */
 
 asmlinkage int sys_accept(int fd, struct sockaddr *upeer_sockaddr, int *upeer_addrlen)
@@ -792,9 +796,16 @@ asmlinkage int sys_accept(int fd, struct sockaddr *upeer_sockaddr, int *upeer_ad
 /*
  *	Attempt to connect to a socket with the server address.  The address
  *	is in user space so we verify it is OK and move it to kernel space.
+ *
+ *	For 1003.1g we need to add clean support for a bind to AF_UNSPEC to
+ *	break bindings
+ *
+ *	NOTE: 1003.1g draft 6.3 is broken with respect to AX.25/NetROM and
+ *	other SEQPACKET protocols that take time to connect() as it doesn't
+ *	include the -EINPROGRESS status for such sockets.
  */
  
-asmlinkage int sys_connect(int fd, struct sockaddr *uservaddr, int addrlen)
+asmlinkage int sys_connect(int fd, struct sockaddr *uservaddr, size_t addrlen)
 {
 	struct socket *sock;
 	struct file *file;
@@ -845,7 +856,7 @@ asmlinkage int sys_connect(int fd, struct sockaddr *uservaddr, int addrlen)
  *	name to user space.
  */
 
-asmlinkage int sys_getsockname(int fd, struct sockaddr *usockaddr, int *usockaddr_len)
+asmlinkage int sys_getsockname(int fd, struct sockaddr *usockaddr, size_t *usockaddr_len)
 {
 	struct socket *sock;
 	char address[MAX_SOCK_ADDR];
@@ -870,7 +881,7 @@ asmlinkage int sys_getsockname(int fd, struct sockaddr *usockaddr, int *usockadd
  *	name to user space.
  */
  
-asmlinkage int sys_getpeername(int fd, struct sockaddr *usockaddr, int *usockaddr_len)
+asmlinkage int sys_getpeername(int fd, struct sockaddr *usockaddr, size_t *usockaddr_len)
 {
 	struct socket *sock;
 	char address[MAX_SOCK_ADDR];
@@ -895,7 +906,7 @@ asmlinkage int sys_getpeername(int fd, struct sockaddr *usockaddr, int *usockadd
  *	in user space. We check it can be read.
  */
 
-asmlinkage int sys_send(int fd, void * buff, int len, unsigned flags)
+asmlinkage int sys_send(int fd, void * buff, size_t len, unsigned flags)
 {
 	struct socket *sock;
 	struct file *file;
@@ -929,8 +940,8 @@ asmlinkage int sys_send(int fd, void * buff, int len, unsigned flags)
  *	the protocol.
  */
 
-asmlinkage int sys_sendto(int fd, void * buff, int len, unsigned flags,
-	   struct sockaddr *addr, int addr_len)
+asmlinkage int sys_sendto(int fd, void * buff, size_t len, unsigned flags,
+	   struct sockaddr *addr, size_t addr_len)
 {
 	struct socket *sock;
 	struct file *file;
@@ -974,7 +985,7 @@ asmlinkage int sys_sendto(int fd, void * buff, int len, unsigned flags,
  *	Receive a datagram from a socket. Call the protocol recvmsg method
  */
 
-asmlinkage int sys_recv(int fd, void * ubuf, int size, unsigned flags)
+asmlinkage int sys_recv(int fd, void * ubuf, size_t size, unsigned flags)
 {
 	struct iovec iov;
 	struct msghdr msg;
@@ -1012,8 +1023,8 @@ asmlinkage int sys_recv(int fd, void * ubuf, int size, unsigned flags)
  *	sender address from kernel to user space.
  */
 
-asmlinkage int sys_recvfrom(int fd, void * ubuf, int size, unsigned flags,
-	     struct sockaddr *addr, int *addr_len)
+asmlinkage int sys_recvfrom(int fd, void * ubuf, size_t size, unsigned flags,
+	     struct sockaddr *addr, size_t *addr_len)
 {
 	struct socket *sock;
 	struct file *file;
@@ -1132,12 +1143,8 @@ asmlinkage int sys_sendmsg(int fd, struct msghdr *msg, unsigned int flags)
 	if(sock->ops->sendmsg==NULL)
 		return -EOPNOTSUPP;
 
-
-	err=verify_area(VERIFY_READ, msg,sizeof(struct msghdr));
-	if(err)
-		return err;
-
-	copy_from_user(&msg_sys,msg,sizeof(struct msghdr));
+	if (copy_from_user(&msg_sys,msg,sizeof(struct msghdr)))
+		return -EFAULT; 
 
 	/* do not move before msg_sys is valid */
 	if(msg_sys.msg_iovlen>UIO_MAXIOV)
@@ -1199,11 +1206,8 @@ asmlinkage int sys_recvmsg(int fd, struct msghdr *msg, unsigned int flags)
 	if (!(sock = sockfd_lookup(fd, NULL)))
 		return(-ENOTSOCK);
 	
-	err=verify_area(VERIFY_READ, msg,sizeof(struct msghdr));
-	if(err)
-		return err;
-
-	copy_from_user(&msg_sys,msg,sizeof(struct msghdr));
+	if (copy_from_user(&msg_sys,msg,sizeof(struct msghdr)))
+		return -EFAULT; 
 
 	if(msg_sys.msg_iovlen>UIO_MAXIOV)
 		return -EINVAL;
@@ -1239,19 +1243,24 @@ asmlinkage int sys_recvmsg(int fd, struct msghdr *msg, unsigned int flags)
 	if(len<0)
 		return len;
 
-	if (uaddr != NULL) {
+	if (uaddr != NULL)
+	{
 		err = move_addr_to_user(addr, addr_len, uaddr, uaddr_len);
-		if (err)
-			return err;
 	}
 
 	if (msg_sys.msg_control)
 	{
-		copy_to_user(usr_msg_ctl, krn_msg_ctl, msg_sys.msg_controllen);
-		kfree(krn_msg_ctl);
+		if (!err)
+		{
+			err = copy_to_user(usr_msg_ctl, krn_msg_ctl,
+					   msg_sys.msg_controllen);
+			if (err)
+			    err = -EFAULT; 
+		}
+		kfree(krn_msg_ctl);		
 	}
 
-	return len;
+	return err ? err : len;
 }
 
 
@@ -1284,7 +1293,6 @@ int sock_fcntl(struct file *filp, unsigned int cmd, unsigned long arg)
 
 asmlinkage int sys_socketcall(int call, unsigned long *args)
 {
-	int er;
 	unsigned char nargs[18]={0,3,3,3,2,3,3,3,
 				 4,4,4,6,6,2,5,5,3,3};
 	unsigned long a[6];
@@ -1293,10 +1301,8 @@ asmlinkage int sys_socketcall(int call, unsigned long *args)
 	if(call<1||call>SYS_RECVMSG)
 		return -EINVAL;
 		
-	er=verify_area(VERIFY_READ, args, nargs[call] * sizeof(unsigned long));
-	if(er)
-		return er;
-	copy_from_user(a, args, nargs[call] * sizeof(unsigned long));
+	if ((copy_from_user(a, args, nargs[call] * sizeof(unsigned long))))
+		return -EFAULT;
 		
 	a0=a[0];
 	a1=a[1];
@@ -1448,7 +1454,7 @@ void sock_init(void)
 {
 	int i;
 
-	printk(KERN_INFO "Swansea University Computer Society NET3.035 for Linux 2.0\n");
+	printk(KERN_INFO "Swansea University Computer Society NET3.037 for Linux 2.1\n");
 
 	/*
 	 *	Initialize the sk and skb slab allocation caches.

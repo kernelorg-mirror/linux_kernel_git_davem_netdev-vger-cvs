@@ -1,4 +1,4 @@
-/* $Id: uaccess.h,v 1.2 1996-10-31 00:59:56 davem Exp $ */
+/* $Id: uaccess.h,v 1.3 1996-11-19 11:26:14 davem Exp $ */
 #ifndef _ASM_UACCESS_H
 #define _ASM_UACCESS_H
 
@@ -255,6 +255,16 @@ long __sfu_res = -EFAULT; \
 if(__access_ok(__sfu_src, __sfu_count)) { \
 __sfu_res = __strncpy_from_user((unsigned long) (dest), __sfu_src, __sfu_count); \
 } __sfu_res; })
+
+extern int __strlen_user(const char *);
+
+extern __inline__ int strlen_user(const char *str)
+{
+	int len = __strlen_user(str);
+	if(!access_ok(VERIFY_READ, str, len))
+		len = 0;
+	return len;
+}
 
 #endif  /* __ASSEMBLY__ */
 

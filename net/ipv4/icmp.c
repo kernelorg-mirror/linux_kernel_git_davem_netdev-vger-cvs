@@ -474,16 +474,17 @@ static void icmp_out_count(int type)
  *	Checksum each fragment, and on the first include the headers and final checksum.
  */
  
-static void icmp_glue_bits(const void *p, __u32 saddr, char *to, unsigned int offset, unsigned int fraglen)
+static int icmp_glue_bits(const void *p, __u32 saddr, char *to, unsigned int offset, unsigned int fraglen)
 {
 	struct icmp_bxm *icmp_param = (struct icmp_bxm *)p;
 	struct icmphdr *icmph;
 	unsigned long csum;
 
-	if (offset) {
+	if (offset)
+	{
 		icmp_param->csum=csum_partial_copy(icmp_param->data_ptr+offset-sizeof(struct icmphdr), 
 				to, fraglen,icmp_param->csum);
-		return;
+		return 0;
 	}
 
 	/*
@@ -499,6 +500,8 @@ static void icmp_glue_bits(const void *p, __u32 saddr, char *to, unsigned int of
 		fraglen-sizeof(struct icmphdr), csum);
 	icmph=(struct icmphdr *)to;
 	icmph->checksum = csum_fold(csum);
+
+	return 0; 
 }
  
 /*
@@ -640,8 +643,15 @@ static void icmp_unreach(struct icmphdr *icmph, struct sk_buff *skb, struct devi
 	struct inet_protocol *ipprot;
 	unsigned char *dp;	
 	__u32 info = 0;
+	
+	if(len<sizeof(struct iphdr))
+		goto flush_it;
 
 	iph = (struct iphdr *) (icmph + 1);
+	
+	len-=iph->ihl<<2;
+	if(len<0)
+		goto flush_it;
 	
 	dp= ((unsigned char *)iph)+(iph->ihl<<2);
 	
@@ -775,11 +785,12 @@ static void icmp_unreach(struct icmphdr *icmph, struct sk_buff *skb, struct devi
 		if (iph->protocol == ipprot->protocol && ipprot->err_handler) 
 		{
 			ipprot->err_handler(icmph->type, icmph->code, dp, info,
-					    iph->daddr, iph->saddr, ipprot);
+					    iph->daddr, iph->saddr, ipprot, len);
 		}
 
 		ipprot = nextip;
   	}
+flush_it:
 	kfree_skb(skb, FREE_READ);
 }
 
@@ -796,6 +807,9 @@ static void icmp_redirect(struct icmphdr *icmph, struct sk_buff *skb, struct dev
 	/*
 	 *	Get the copied header of the packet that caused the redirect
 	 */
+	
+	if(len<=sizeof(struct iphdr))
+		goto flush_it;
 	 
 	iph = (struct iphdr *) (icmph + 1);
 	ip = iph->daddr;
@@ -851,7 +865,7 @@ static void icmp_redirect(struct icmphdr *icmph, struct sk_buff *skb, struct dev
   	/*
   	 *	Discard the original packet
   	 */
-  	 
+flush_it:
   	kfree_skb(skb, FREE_READ);
 }
 

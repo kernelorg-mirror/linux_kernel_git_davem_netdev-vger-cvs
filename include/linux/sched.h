@@ -321,7 +321,7 @@ extern struct task_struct *current_set[NR_CPUS];
  *	has finished with it, which gcc will optimise away.
  */
 #ifndef __sparc__
-#define current (0+current_set[smp_processor_id()])	/* Current on this processor */
+#define current (current_set[smp_processor_id()])	/* Current on this processor */
 #else
 /* Sparc rules... */
 register struct task_struct *current asm("g6");

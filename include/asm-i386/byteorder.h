@@ -17,6 +17,21 @@
 /* For avoiding bswap on i386 */
 #ifdef __KERNEL__
 #include <linux/config.h>
+
+/*
+ * In-kernel byte order macros to handle stuff like
+ * byte-order-dependent filesystems etc.
+ */
+#define cpu_to_le32(x) (x)
+#define le32_to_cpu(x) (x)
+#define cpu_to_le16(x) (x)
+#define le16_to_cpu(x) (x)
+
+#define cpu_to_be32(x) htonl((x))
+#define be32_to_cpu(x) ntohl((x))
+#define cpu_to_be16(x) htons((x))
+#define be16_to_cpu(x) ntohs((x))
+
 #endif
 
 extern unsigned long int	ntohl(unsigned long int);
@@ -86,36 +101,5 @@ __ntohs(unsigned short int x)
  __constant_htons((x)) : \
  __htons((x)))
 #endif
-
-#ifdef __KERNEL__
-/* Convert from CPU byte order, to specified byte order. */
-#define cpu_to_le16(x)  (x)
-#define cpu_to_le32(x)  (x)
-extern __inline__ __u16 cpu_to_be16(__u16 value)
-{
-	return (value >> 8) | (value << 8);
-}
-
-extern __inline__ __u32 cpu_to_be32(__u32 value)
-{
-	return((value>>24) | ((value>>8)&0xff00) |
-	       ((value<<8)&0xff0000) | (value<<24));
-}
-
-/* Convert from specified byte order, to CPU byte order. */
-#define le16_to_cpu(x)  (x)
-#define le32_to_cpu(x)  (x)
-
-extern __inline__ __u16 be16_to_cpu(__u16 value)
-{
-	return (value >> 8) | (value << 8);
-}
-
-extern __inline__ __u32 be32_to_cpu(__u32 value)
-{
-	return((value>>24) | ((value>>8)&0xff00) |
-	       ((value<<8)&0xff0000) | (value<<24));
-}
-#endif /* __KERNEL__ */
 
 #endif

@@ -1,4 +1,4 @@
-/* $Id: icn.h,v 1.21 1996/08/29 20:35:57 fritz Exp $
+/* $Id: icn.h,v 1.7 1996/09/01 07:44:34 davem Exp $
  *
  * ISDN lowlevel-module for the ICN active ISDN-Card.
  *
@@ -19,6 +19,9 @@
  * Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA. 
  *
  * $Log: icn.h,v $
+ * Revision 1.7  1996/09/01 07:44:34  davem
+ * Merge to real 2.0.16, plus fixes for ppp/slip bitstring members.
+ *
  * Revision 1.6  1996/07/18 07:28:05  ecd
  * merge to 2.0.7
  *
@@ -124,6 +127,7 @@ typedef struct icn_cdef {
 #if defined(__KERNEL__) || defined(__DEBUGVAR__)
 
 #ifdef __KERNEL__
+
 /* Kernel includes */
 
 #include <linux/module.h>
@@ -133,6 +137,7 @@ typedef struct icn_cdef {
 #include <linux/major.h>
 #include <asm/segment.h>
 #include <asm/io.h>
+#include <asm/uaccess.h>
 #include <linux/kernel.h>
 #include <linux/signal.h>
 #include <linux/malloc.h>
@@ -142,6 +147,7 @@ typedef struct icn_cdef {
 #include <linux/timer.h>
 #include <linux/wait.h>
 #include <linux/isdnif.h>
+
 
 #endif /* __KERNEL__ */
 

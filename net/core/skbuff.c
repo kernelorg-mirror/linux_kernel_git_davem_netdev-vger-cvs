@@ -70,6 +70,13 @@ atomic_t net_free_locked = 0;
 
 extern atomic_t ip_frag_mem;
 
+/*
+ *	Strings we don't want inline's duplicating
+ */
+ 
+char *skb_push_errstr="skpush:under: %p:%d";
+char *skb_put_errstr ="skput:over: %p:%d";
+
 void show_net_buffers(void)
 {
 	printk(KERN_INFO "Networking buffers in use          : %u\n",net_skbcount);
@@ -752,7 +759,7 @@ struct sk_buff *skb_clone(struct sk_buff *skb, int priority)
 	int inbuff = 0;
 	
 	IS_SKB(skb);
-	if (!skb->inclone && (skb_tailroom(skb) >= sizeof(struct sk_buff)))
+	if (!skb->inclone && skb_tailroom(skb) >= sizeof(struct sk_buff))
 	{
 		n = ((struct sk_buff *) skb->end) - 1;
 		skb->end -= sizeof(struct sk_buff);
