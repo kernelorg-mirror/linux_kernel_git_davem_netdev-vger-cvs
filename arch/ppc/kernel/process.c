@@ -166,12 +166,17 @@ switch_to(struct task_struct *prev, struct task_struct *new)
 	     (new->processor != new->last_processor) )
 		panic("last_task_used_math switched processors");
 	/*
-	 * Just avoid this complexity for the moment -- Cort
+	 * Just avoid this complexity for the moment.
+	 * I need to figure out some way of doing lazy fpu switching
+	 * in SMP.  Changing the code to keep a last_task_used_math_set[]
+	 * just like current_set[] would work.
+	 * -- Cort
 	 */
-	if ( last_task_used_math == prev )
+	if ( prev->tss.regs->msr & MSR_FP )
 	{
 		printk("switch_to(): cpu %d giving up fpu %s/%d",
 		       smp_processor_id(),prev->comm,prev->pid);
+		last_task_used_math = prev;
 		giveup_fpu();
 	}
 	/* be noisy about processor changes for debugging -- Cort */
