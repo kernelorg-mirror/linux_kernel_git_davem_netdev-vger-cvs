@@ -1,5 +1,5 @@
 /*
- * $Id: prom.c,v 1.31 1998/07/24 11:05:45 geert Exp $
+ * $Id: prom.c,v 1.32 1998/07/28 20:28:46 geert Exp $
  *
  * Procedures for interfacing to the Open Firmware PROM on
  * Power Macintosh computers.
@@ -69,6 +69,7 @@ static interpret_func interpret_root_props;
 
 char *prom_display_paths[FB_MAX] __initdata = { 0, };
 unsigned int prom_num_displays = 0;
+char *of_stdout_device = 0;
 
 prom_entry prom = 0;
 ihandle prom_chosen = 0, prom_stdout = 0;
@@ -228,8 +229,15 @@ prom_init(int r3, int r4, prom_entry pp)
 			    sizeof(prom_stdout)) <= 0)
 		prom_exit();
 
-	/* Get the boot device and translate it to a full OF pathname. */
+	/* Get the full OF pathname of the stdout device */
 	mem = (unsigned long) RELOC(klimit) + offset;
+	p = (char *) mem;
+	memset(p, 0, 256);
+	call_prom(RELOC("instance-to-path"), 3, 1, RELOC(prom_stdout), p, 255);
+	RELOC(of_stdout_device) = PTRUNRELOC(p);
+	mem += strlen(p) + 1;
+
+	/* Get the boot device and translate it to a full OF pathname. */
 	p = (char *) mem;
 	l = (int) call_prom(RELOC("getprop"), 4, 1, RELOC(prom_chosen),
 			    RELOC("bootpath"), p, 1<<20);
@@ -303,6 +311,7 @@ check_display(unsigned long mem)
 {
 	phandle node;
 	ihandle ih;
+	int i;
 	unsigned long offset = reloc_offset();
 	char type[16], name[16], *path;
 
@@ -329,14 +338,25 @@ check_display(unsigned long mem)
 			 */
 			call_prom(RELOC("getprop"), 4, 1, node, RELOC("name"),
 				  name, sizeof(name));
-			if (strncmp(name, RELOC("platinum"), 8))
-			    continue;
+			if (strncmp(name, RELOC("platinum"), 8) != 0)
+				continue;
 		} else {
 			prom_print(RELOC("... ok\n"));
 		}
+
+		/*
+		 * If this display is the device that OF is using for stdout,
+		 * move it to the front of the list.
+		 */
 		mem += strlen(path) + 1;
-		RELOC(prom_display_paths[RELOC(prom_num_displays)++])
-			= PTRUNRELOC(path);
+		i = RELOC(prom_num_displays)++;
+		if (RELOC(of_stdout_device) != 0 && i > 0
+		    && strcmp(PTRRELOC(RELOC(of_stdout_device)), path) == 0) {
+			for (; i > 0; --i)
+				RELOC(prom_display_paths[i])
+					= RELOC(prom_display_paths[i-1]);
+		}
+		RELOC(prom_display_paths[i]) = PTRUNRELOC(path);
 		if (RELOC(prom_num_displays) >= FB_MAX)
 			break;
 	}
