@@ -3036,14 +3036,6 @@ static struct quattro * __init quattro_pci_find(int node)
 
 		/* No range tricks necessary on PCI. */
 		qp->nranges = 0;
-		
-		printk("sunhme: Quattro HME (PCI/CheerIO) 10/100baseT Ethernet ");
-		if (pdev->vendor == PCI_VENDOR_ID_DEC &&
-		    pdev->device == PCI_DEVICE_ID_DEC_21153)
-			printk("DEC 21153 PCI Bridge\n");
-		else
-			printk("unknown bridge %04x.%04x\n", 
-				pdev->vendor, pdev->device);
 	}
 	return qp;
 }
@@ -3315,6 +3307,20 @@ static int __init happy_meal_pci_init(struct device *dev, struct pci_dev *pdev)
 	if(hme_version_printed++ == 0)
 		printk(version);
 
+	if (!qfe_slot) {
+		prom_name[0] = 0;
+		if (!strncmp(dev->name, "eth", 3)) {
+			int i = simple_strtoul(dev->name + 3, NULL, 10);
+			sprintf(prom_name, "-%d", i + 3);
+		}
+		printk("%s%s: Quattro HME (PCI/CheerIO) 10/100baseT Ethernet ", dev->name, prom_name);
+		if (qp->quattro_pci_dev->vendor == PCI_VENDOR_ID_DEC &&
+		    qp->quattro_pci_dev->device == PCI_DEVICE_ID_DEC_21153)
+			printk("DEC 21153 PCI Bridge\n");
+		else
+			printk("unknown bridge %04x.%04x\n", 
+				qp->quattro_pci_dev->vendor, qp->quattro_pci_dev->device);
+	}
 	if(qfe_slot != -1)
 		printk("%s: Quattro HME slot %d (PCI/CheerIO) 10/100baseT Ethernet ",
 		       dev->name, qfe_slot);
