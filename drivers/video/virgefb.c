@@ -14,7 +14,7 @@
  * for more details.
  */
 
-#define VIRGEFBDEBUG
+#undef VIRGEFBDEBUG
 
 #include <linux/config.h>
 #include <linux/module.h>
@@ -32,7 +32,7 @@
 #include <asm/system.h>
 #include <asm/irq.h>
 #include <asm/pgtable.h>
-#include <asm/amigahw.h>
+#include <asm/amiga/hardware.h>
 
 #include "s3blit.h"
 #include "fbcon.h"

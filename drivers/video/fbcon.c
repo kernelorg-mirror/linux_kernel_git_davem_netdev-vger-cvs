@@ -48,7 +48,7 @@
  *  more details.
  */
 
-#define FBCONDEBUG
+#undef FBCONDEBUG
 
 #define SUPPORT_SCROLLBACK	0
 #define FLASHING_CURSOR		1
@@ -74,14 +74,14 @@
 #include <asm/system.h>
 #include <asm/uaccess.h>
 #ifdef CONFIG_AMIGA
-#include <asm/amigahw.h>
-#include <asm/amigaints.h>
+#include <asm/amiga/hardware.h>
+#include <asm/amiga/ints.h>
 #endif /* CONFIG_AMIGA */
 #ifdef CONFIG_ATARI
-#include <asm/atariints.h>
+#include <asm/atari/ints.h>
 #endif
 #ifdef CONFIG_MAC
-#include <asm/macints.h>
+#include <asm/mac/ints.h>
 #endif
 #ifdef __mc68000__
 #include <asm/machdep.h>

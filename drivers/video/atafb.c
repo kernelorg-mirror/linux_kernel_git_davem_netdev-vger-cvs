@@ -64,19 +64,31 @@
 #include <asm/pgtable.h>
 #include <asm/irq.h>
 
-#include <asm/atarihw.h>
-#include <asm/atariints.h>
-#include <asm/atari_stram.h>
+#include <asm/atari/hardware.h>
+#include <asm/atari/ints.h>
+#include <asm/atari/stram.h>
 
 #include <linux/fb.h>
-#include <asm/atarikb.h>
+#include <asm/atari/keyboard.h>
 
+#ifdef CONFIG_FBCON_CFB8
 #include "fbcon-cfb8.h"
+#endif
+#ifdef CONFIG_FBCON_CFB16
 #include "fbcon-cfb16.h"
+#endif
+#ifdef CONFIG_FBCON_IPLAN2P2
 #include "fbcon-iplan2p2.h"
+#endif
+#ifdef CONFIG_FBCON_IPLAN2P4
 #include "fbcon-iplan2p4.h"
+#endif
+#ifdef CONFIG_FBCON_IPLAN2P8
 #include "fbcon-iplan2p8.h"
+#endif
+#ifdef CONFIG_FBCON_MFB
 #include "fbcon-mfb.h"
+#endif
 
 
 #define SWITCH_ACIA 0x01		/* modes for switch on OverScan */
@@ -105,11 +117,14 @@ static int ovsc_offset=0, ovsc_addlen=0;
 static struct atafb_par {
 	unsigned long screen_base;
 	int yres_virtual;
+#if defined ATAFB_TT || defined ATAFB_STE
 	union {
 		struct {
 			int mode;
 			int sync;
 		} tt, st;
+#endif
+#ifdef ATAFB_FALCON
 		struct falcon_hw {
 			/* Here are fields for storing a video mode, as direct
 			 * parameters for the hardware.
@@ -129,6 +144,7 @@ static struct atafb_par {
 			short ste_mode;
 			short bpp;
 		} falcon;
+#endif
 		/* Nothing needed for external mode */
 	} hw;
 } current_par;
@@ -138,6 +154,7 @@ static struct atafb_par {
  * hardware extensions (e.g. ScreenBlaster)  */
 static int DontCalcRes = 0; 
 
+#ifdef ATAFB_FALCON
 #define HHT hw.falcon.hht
 #define HBB hw.falcon.hbb
 #define HBE hw.falcon.hbe
@@ -158,6 +175,7 @@ static int DontCalcRes = 0;
 #define VMO_DOUBLE		0x01
 #define VMO_INTER		0x02
 #define VMO_PREMASK		0x0c
+#endif
 
 static struct fb_info fb_info;
 
@@ -1365,12 +1383,13 @@ static int falcon_encode_var( struct fb_var_screeninfo *var,
 	var->transp.msb_right=0;
 
 	linelen = var->xres_virtual * var->bits_per_pixel / 8;
-	if (screen_len)
+	if (screen_len) {
 		if (par->yres_virtual)
 			var->yres_virtual = par->yres_virtual;
 		else
 			/* yres_virtual==0 means use maximum */
 			var->yres_virtual = screen_len / linelen;
+	}
 	else {
 		if (hwscroll < 0)
 			var->yres_virtual = 2 * var->yres;
@@ -1862,12 +1881,13 @@ static int stste_encode_var( struct fb_var_screeninfo *var,
 	
 	if (! use_hwscroll)
 		var->yres_virtual=var->yres;
-	else if (screen_len)
+	else if (screen_len) {
 		if (par->yres_virtual)
 			var->yres_virtual = par->yres_virtual;
 		else
 			/* yres_virtual==0 means use maximum */
 			var->yres_virtual = screen_len / linelen;
+	}
 	else {
 		if (hwscroll < 0)
 			var->yres_virtual = 2 * var->yres;
@@ -2461,37 +2481,41 @@ atafb_set_disp(int con, struct fb_info *info)
 	switch (fix.type) {
 	    case FB_TYPE_INTERLEAVED_PLANES:
 		switch (var.bits_per_pixel) {
+#ifdef CONFIG_FBCON_IPLAN2P2
 		    case 2:
 			display->dispsw = &fbcon_iplan2p2;
 			break;
+#endif
+#ifdef CONFIG_FBCON_IPLAN2P4
 		    case 4:
 			display->dispsw = &fbcon_iplan2p4;
 			break;
+#endif
+#ifdef CONFIG_FBCON_IPLAN2P8
 		    case 8:
 			display->dispsw = &fbcon_iplan2p8;
 			break;
-		    default:
-			display->dispsw = NULL;
-			break;
+#endif
 		}
 		break;
 	    case FB_TYPE_PACKED_PIXELS:
 		switch (var.bits_per_pixel) {
+#ifdef CONFIG_FBCON_MFB
 		    case 1:
 			display->dispsw = &fbcon_mfb;
 			break;
+#endif
+#ifdef CONFIG_FBCON_CFB8
 		    case 8:
 			display->dispsw = &fbcon_cfb8;
 			break;
+#endif
+#ifdef CONFIG_FBCON_CFB16
 		    case 16:
 			display->dispsw = &fbcon_cfb16;
 			break;
-		    default:
-			display->dispsw = NULL;
-			break;
+#endif
 		}
-	    default:
-		display->dispsw = NULL;
 		break;
 	}
 }

@@ -11,7 +11,7 @@
 #include <asm/segment.h>
 #include <asm/system.h>
 #include <asm/irq.h>
-#include <asm/apollohw.h>
+#include <asm/apollo/hardware.h>
 #include <linux/fb.h>
 #include <linux/module.h>
 

@@ -56,8 +56,8 @@
 #include <asm/uaccess.h>
 #include <asm/system.h>
 #include <asm/irq.h>
-#include <asm/amigahw.h>
-#include <asm/amigaints.h>
+#include <asm/amiga/hardware.h>
+#include <asm/amiga/ints.h>
 #include <asm/setup.h>
 
 #include "fbcon-afb.h"
