@@ -19,7 +19,8 @@
 #define _BLOCKABLE (~(_S(SIGKILL) | _S(SIGSTOP)))
 
 asmlinkage int sys_waitpid(pid_t pid,unsigned long * stat_addr, int options);
-
+asmlinkage int do_signal(unsigned long, struct pt_regs *, struct switch_stack *,
+	unsigned long, unsigned long);
 /*
  * atomically swap in the new signal mask, and wait for a signal.
  */
