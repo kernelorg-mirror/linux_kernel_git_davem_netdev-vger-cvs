@@ -1,4 +1,4 @@
-/*  $Id: setup.c,v 1.46 1995-12-28 19:51:52 miguel Exp $
+/*  $Id: setup.c,v 1.47 1996-01-03 03:34:53 davem Exp $
  *  linux/arch/sparc/kernel/setup.c
  *
  *  Copyright (C) 1995  David S. Miller (davem@caip.rutgers.edu)
@@ -46,6 +46,7 @@ struct screen_info screen_info = {
 };
 
 char wp_works_ok = 0;
+unsigned int phys_bytes_of_ram, end_of_phys_memory;
 
 unsigned long bios32_init(unsigned long memory_start, unsigned long memory_end)
 {
@@ -60,6 +61,7 @@ unsigned long bios32_init(unsigned long memory_start, unsigned long memory_end)
 
 extern unsigned long trapbase;
 extern void breakpoint(void);
+extern void console_restore_palette(void);
 asmlinkage void sys_sync(void);	/* it's really int */
 
 /* Pretty sick eh? */
@@ -157,13 +159,13 @@ boot_flags_init(char *commands)
 
 extern void load_mmu(void);
 extern int prom_probe_memory(void);
-extern void probe_vac(void);
+extern void sun4c_probe_vac(void);
 extern void get_idprom(void);
-extern unsigned int end_of_phys_memory;
 extern char cputypval;
 extern unsigned long start, end;
 
 char sparc_command_line[256];  /* Should be enough */
+char saved_command_line[256];
 enum sparc_cpu sparc_cpu_model;
 
 struct tt_entry *sparc_ttable;
@@ -177,6 +179,7 @@ void setup_arch(char **cmdline_p,
 
 	/* Initialize PROM console and command line. */
 	*cmdline_p = prom_getbootargs();
+	strcpy(saved_command_line, *cmdline_p);
 
 	/* Set sparc_cpu_model */
 	sparc_cpu_model = sun_unknown;
@@ -190,7 +193,7 @@ void setup_arch(char **cmdline_p,
 	  {
 	  case sun4c:
 		  printk("SUN4C\n");
-		  probe_vac();
+		  sun4c_probe_vac();
 		  break;
           case sun4m:
 		  printk("SUN4M\n");
@@ -224,7 +227,7 @@ void setup_arch(char **cmdline_p,
 	load_mmu();
 	total = prom_probe_memory();
 	*memory_start_p = (((unsigned long) &end));
-	printk("Physical Memory: %d bytes (in hex %08lx)\n", (int) total,
+	prom_printf("Physical Memory: %d bytes (in hex %08lx)\n", (int) total,
 		    (unsigned long) total);
 
 	for(i=0; sp_banks[i].num_bytes != 0; i++) {
@@ -242,11 +245,14 @@ void setup_arch(char **cmdline_p,
 	init_task.mm->mmap->vm_page_prot = PAGE_SHARED;
 
 	*memory_end_p = (end_of_phys_memory + PAGE_OFFSET);
+	if(*memory_end_p > IOBASE_VADDR)
+		*memory_end_p = IOBASE_VADDR;
 
 	{
 		extern int serial_console;  /* in console.c, of course */
 		int idev = prom_query_input_device();
 		int odev = prom_query_output_device();
+		prom_printf("idev = %d odev = %d\n", idev, odev);
 		if (idev == PROMDEV_IKBD && odev == PROMDEV_OSCREEN) {
 			serial_console = 0;
 		} else if (idev == PROMDEV_ITTYA && odev == PROMDEV_OTTYA) {

@@ -1,4 +1,4 @@
-/* $Id: traps.c,v 1.28 1995-12-29 21:47:30 davem Exp $
+/* $Id: traps.c,v 1.29 1996-01-03 03:35:04 davem Exp $
  * arch/sparc/kernel/traps.c
  *
  * Copyright 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -76,6 +76,7 @@ do_illegal_instruction(struct pt_regs *regs, unsigned long pc, unsigned long npc
 		printk("KERNEL ILLEGAL INSTRUCTION pc<%08lx> npc<%08lx> psr<%08lx>\n",
 		       pc, npc, psr);
 		show_regs(regs);
+		prom_printf("Kernel illegal instruction\n");
 		prom_halt();
 	}
 	current->tss.sig_address = pc;
@@ -266,7 +267,7 @@ handle_hw_divzero(struct pt_regs *regs, unsigned long pc, unsigned long npc,
 extern void sparc_cpu_startup(void);
 
 extern int linux_num_cpus;
-extern pgd_t *lnx_root;
+extern pgd_t **srmmu_context_table;
 
 int linux_smp_still_initting;
 unsigned int thiscpus_tbr;
@@ -292,7 +293,7 @@ trap_init(void)
 	       linux_num_cpus);
 	linux_smp_still_initting = 1;
 	ctx_reg.which_io = 0x0;  /* real ram */
-	ctx_reg.phys_addr = (char *) (((unsigned long) lnx_root) - PAGE_OFFSET);
+	ctx_reg.phys_addr = (char *) (((unsigned long) srmmu_context_table) - PAGE_OFFSET);
 	ctx_reg.reg_size = 0x0;
 	/* This basically takes every cpu, loads up our Linux context table
 	 * into it's context table pointer register, inits it at the low level

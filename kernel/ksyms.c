@@ -15,6 +15,7 @@
 #include <linux/fs.h>
 #include <linux/blkdev.h>
 #include <linux/sched.h>
+#include <linux/kernel_stat.h>
 #include <linux/mm.h>
 #include <linux/malloc.h>
 #include <linux/ptrace.h>
@@ -35,6 +36,10 @@
 #include <linux/sem.h>
 #include <linux/minix_fs.h>
 #include <linux/ext2_fs.h>
+#include <linux/random.h>
+#include <linux/mount.h>
+
+extern unsigned char aux_device_present, kbd_read_mask;
 
 #ifdef __alpha__
 # include <asm/io.h>
@@ -60,6 +65,9 @@ extern void __remqu (void);
 #include <linux/net.h>
 #include <linux/netdevice.h>
 #include <linux/firewall.h>
+
+#include <linux/trdevice.h>
+
 #ifdef CONFIG_AX25
 #include <net/ax25.h>
 #endif
@@ -72,9 +80,13 @@ extern void __remqu (void);
 #include <net/udp.h>
 #include <net/tcp.h>
 #include <net/route.h>
+#include <linux/net_alias.h>
 #if defined(CONFIG_PPP) || defined(CONFIG_SLIP)
 #include "../drivers/net/slhc.h"
 #endif
+#endif
+#ifdef CONFIG_NET_ALIAS
+#include <linux/net_alias.h>
 #endif
 #endif
 #ifdef CONFIG_PCI
@@ -112,14 +124,11 @@ extern void *sys_call_table;
 #include "../drivers/scsi/scsi_ioctl.h"
 #include "../drivers/scsi/hosts.h"
 #include "../drivers/scsi/constants.h"
+#include "../drivers/scsi/sd.h"
 #include <linux/scsicam.h>
 
 extern int generic_proc_info(char *, char **, off_t, int, int, int);
 #endif
-
-int (* dispatch_scsi_info_ptr) (int ino, char *buffer, char **start, 
-				off_t offset, int length, 
-				int inode, int func) = 0; /* Dirty hack */
 
 extern int sys_tz;
 extern int request_dma(unsigned int dmanr, char * deviceID);
@@ -127,6 +136,11 @@ extern void free_dma(unsigned int dmanr);
 extern int (*rarp_ioctl_hook)(int,void*);
 
 extern void (* iABI_hook)(struct pt_regs * regs);
+
+#ifdef CONFIG_BINFMT_ELF
+#include <linux/elfcore.h>
+extern int dump_fpu(elf_fpregset_t *);
+#endif
 
 struct symbol_table symbol_table = {
 #include <linux/symtab_begin.h>
@@ -237,6 +251,7 @@ struct symbol_table symbol_table = {
 	X(dcache_lookup),
 	X(dcache_add),
 	X(aout_core_dump),
+	X(add_blkdev_randomness),
 
 	/* device registration */
 	X(register_chrdev),
@@ -336,8 +351,10 @@ struct symbol_table symbol_table = {
 #endif	
 	X(jiffies),
 	X(xtime),
+	X(do_gettimeofday),
 	X(loops_per_sec),
 	X(need_resched),
+	X(kstat),
 	X(kill_proc),
 	X(kill_pg),
 	X(kill_sl),
@@ -382,6 +399,7 @@ struct symbol_table symbol_table = {
 	X(rarp_ioctl_hook),
 	X(init_etherdev),
 	X(ip_rt_route),
+	X(ip_rt_put),
 	X(arp_send),
 #ifdef CONFIG_IP_FORWARD
 	X(ip_forward),
@@ -389,7 +407,7 @@ struct symbol_table symbol_table = {
 #if	defined(CONFIG_ULTRA)	||	defined(CONFIG_WD80x3)		|| \
 	defined(CONFIG_EL2)	||	defined(CONFIG_NE2000)		|| \
 	defined(CONFIG_E2100)	||	defined(CONFIG_HPLAN_PLUS)	|| \
-	defined(CONFIG_HPLAN)	||	defined(CONFIG_AC3200)		
+	defined(CONFIG_HPLAN)	||	defined(CONFIG_AC3200)
 	/* If 8390 NIC support is built in, we will need these. */
 	X(ei_open),
 	X(ei_close),
@@ -407,10 +425,17 @@ struct symbol_table symbol_table = {
 	X(slhc_uncompress),
 	X(slhc_toss),
 #endif
+#ifdef CONFIG_NET_ALIAS
+#include <linux/net_alias.h>
+#endif
 #endif
 	/* Device callback registration */
 	X(register_netdevice_notifier),
 	X(unregister_netdevice_notifier),
+#ifdef CONFIG_NET_ALIAS
+	X(register_net_alias_type),
+	X(unregister_net_alias_type),
+#endif
 #endif
 
 	/* support for loadable net drivers */
@@ -451,11 +476,7 @@ struct symbol_table symbol_table = {
  	 * So we add it here too.  There is a duplicate set in scsi.c
  	 * that is used when the entire scsi subsystem is a loadable
  	 * module.
-    	 * 
- 	 * in_scan_scsis is a hack, and should go away once the new 
-	 * memory allocation code is in the NCR driver 
 	 */
-    	X(in_scan_scsis),
 	X(scsi_register_module),
 	X(scsi_unregister_module),
 	X(scsi_free),
@@ -469,6 +490,7 @@ struct symbol_table symbol_table = {
  	X(scsi_init_malloc),
  	X(scsi_init_free),
  	X(scsi_ioctl),
+	X(scsi_mark_host_bus_reset),
   	X(print_command),
       	X(print_msg),
   	X(print_status),
@@ -477,7 +499,6 @@ struct symbol_table symbol_table = {
  	X(kernel_scsi_ioctl),
  	X(need_isa_buffer),
  	X(request_queueable),
- 	X(dispatch_scsi_info_ptr),
 	X(generic_proc_info),
  	X(scsi_devices),
 	X(gendisk_head), /* Needed for sd.c */
@@ -492,7 +513,6 @@ struct symbol_table symbol_table = {
 	 */
 	X(gendisk_head),
 	X(resetup_one_dev),
-	X(dispatch_scsi_info_ptr),
 #endif
 	/* Added to make file system as module */
 	X(set_writetime),
@@ -540,9 +560,29 @@ struct symbol_table symbol_table = {
 	X(proc_unregister),
 	X(in_group_p),
 	X(generate_cluster),
+#ifdef CONFIG_SCSI
 	X(proc_scsi),
 	X(proc_scsi_inode_operations),
 #endif
+	X(proc_net_inode_operations),
+	X(proc_net),
+#endif
+/* all busmice */
+	X(add_mouse_randomness),
+	X(fasync_helper),
+/* psaux mouse */
+	X(aux_device_present),
+	X(kbd_read_mask),
+
+#ifdef CONFIG_TR
+	X(tr_setup),
+	X(tr_type_trans),
+#endif
+
+#ifdef CONFIG_BINFMT_ELF
+	X(dump_fpu),
+#endif
+
 	/********************************************************
 	 * Do not add anything below this line,
 	 * as the stacked modules depend on this!

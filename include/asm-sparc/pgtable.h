@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.28 1995-12-26 02:24:15 davem Exp $ */
+/* $Id: pgtable.h,v 1.29 1996-01-03 03:53:09 davem Exp $ */
 #ifndef _SPARC_PGTABLE_H
 #define _SPARC_PGTABLE_H
 
@@ -57,7 +57,6 @@ extern pgprot_t page_shared;
 extern pgprot_t page_copy;
 extern pgprot_t page_readonly;
 extern pgprot_t page_kernel;
-extern pgprot_t page_invalid;
 
 #define PMD_SHIFT      (pmd_shift)
 #define PMD_SIZE       (pmd_size)
@@ -189,25 +188,17 @@ extern void (*pgd_reuse)(pgd_t *);
  * The following only work if pte_present() is true.
  * Undefined behaviour if not..
  */
-extern int (*pte_read)(pte_t);
 extern int (*pte_write)(pte_t);
-extern int (*pte_exec)(pte_t);
 extern int (*pte_dirty)(pte_t);
 extern int (*pte_young)(pte_t);
 extern int (*pte_cow)(pte_t);
 
 extern pte_t (*pte_wrprotect)(pte_t);
-extern pte_t (*pte_rdprotect)(pte_t);
-extern pte_t (*pte_exprotect)(pte_t);
 extern pte_t (*pte_mkclean)(pte_t);
 extern pte_t (*pte_mkold)(pte_t);
-extern pte_t (*pte_uncow)(pte_t);
 extern pte_t (*pte_mkwrite)(pte_t);
-extern pte_t (*pte_mkread)(pte_t);
-extern pte_t (*pte_mkexec)(pte_t);
 extern pte_t (*pte_mkdirty)(pte_t);
 extern pte_t (*pte_mkyoung)(pte_t);
-extern pte_t (*pte_mkcow)(pte_t);
 
 /*
  * Conversion functions: convert a page and protection to a page entry,
@@ -261,6 +252,21 @@ extern void (*pgd_free)(pgd_t *);
 
 extern pgd_t * (*pgd_alloc)(void);
 
+/* Fine grained invalidation. */
+extern void (*invalidate_all)(void);
+extern void (*invalidate_mm)(struct mm_struct *);
+extern void (*invalidate_range)(struct mm_struct *, unsigned long start, unsigned long end);
+extern void (*invalidate_page)(struct vm_area_struct *, unsigned long address);
+
+/* MMU context switching. */
+extern void (*switch_to_context)(struct task_struct *tsk);
+
+/* Certain architectures need to do special things when pte's
+ * within a page table are directly modified.  Thus, the following
+ * hook is made available.
+ */
+extern void (*set_pte)(pte_t *pteptr, pte_t pteval);
+
 /* Fault handler stuff... */
 #define FAULT_CODE_PROT     0x1
 #define FAULT_CODE_WRITE    0x2
@@ -270,9 +276,9 @@ extern void (*update_mmu_cache)(struct vm_area_struct *vma, unsigned long addres
 
 extern int invalid_segment;
 
-#define SWP_TYPE(entry) (((entry)) & 0x7f)
-#define SWP_OFFSET(entry) ((entry) >> 7)
-#define SWP_ENTRY(type,offset) (((type)) | ((offset) << 7))
+#define SWP_TYPE(entry) (((entry)>>2) & 0x7f)
+#define SWP_OFFSET(entry) ((entry) >> 9)
+#define SWP_ENTRY(type,offset) (((type) << 2) | ((offset) << 9))
 
 struct ctx_list {
 	struct ctx_list *next;
@@ -284,6 +290,8 @@ struct ctx_list {
 extern struct ctx_list *ctx_list_pool;  /* Dynamically allocated */
 extern struct ctx_list ctx_free;        /* Head of free list */
 extern struct ctx_list ctx_used;        /* Head of used contexts list */
+
+#define NO_CONTEXT     -1
 
 extern inline void remove_from_ctx_list(struct ctx_list *entry)
 {

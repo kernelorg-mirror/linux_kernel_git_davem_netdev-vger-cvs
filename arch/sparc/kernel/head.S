@@ -1,4 +1,4 @@
-/* $Id: head.S,v 1.43 1995-12-29 21:47:09 davem Exp $
+/* $Id: head.S,v 1.44 1996-01-03 03:34:38 davem Exp $
  * head.S: The initial boot code for the Sparc port of Linux.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -186,16 +186,6 @@ C_LABEL(end_traptable):
 /* This was the only reasonable way I could think of to properly align
  * these page-table data structures.
  */
-
-	.globl C_LABEL(auxio_reg_addr)
-C_LABEL(auxio_reg_addr):	.skip	(PAGE_SIZE)
-
-	.globl C_LABEL(clock_reg_addr)
-C_LABEL(clock_reg_addr):	.skip	(PAGE_SIZE*5)
-
-	.globl C_LABEL(int_reg_addr)
-C_LABEL(int_reg_addr):		.skip	(PAGE_SIZE*5)
-
 	.globl C_LABEL(bootup_user_stack)
 	.globl C_LABEL(bootup_kernel_stack)
 	.globl C_LABEL(pg0)

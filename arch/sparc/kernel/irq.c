@@ -1,4 +1,4 @@
-/*  $Id: irq.c,v 1.31 1995-12-25 23:31:21 davem Exp $
+/*  $Id: irq.c,v 1.32 1996-01-03 03:34:44 davem Exp $
  *  arch/sparc/kernel/irq.c:  Interrupt request handling routines. On the
  *                            Sparc the IRQ's are basically 'cast in stone'
  *                            and you are supposed to probe the prom's device
@@ -33,8 +33,7 @@
 unsigned char *interrupt_enable = 0;
 struct sun4m_intregs *sun4m_interrupts;
 
-void
-sun4c_disable_irq(unsigned int irq_nr)
+void sun4c_disable_irq(unsigned int irq_nr)
 {
 	unsigned long flags;
 	unsigned char current_mask, new_mask;
@@ -59,21 +58,18 @@ sun4c_disable_irq(unsigned int irq_nr)
 	default:
 		restore_flags(flags);
 		return;
-	};
-  
+	}
 	*interrupt_enable = new_mask;
 	restore_flags(flags);
 }
 
-void
-sun4m_disable_irq(unsigned int irq_nr)
+void sun4m_disable_irq(unsigned int irq_nr)
 {
 	printk("IRQ routines not yet written for the sun4m\n");
 	panic("disable_irq: Unsupported arch.");
 }
 
-void
-disable_irq(unsigned int irq_nr)
+void disable_irq(unsigned int irq_nr)
 {
 	switch(sparc_cpu_model) {
 	case sun4c:
@@ -86,8 +82,7 @@ disable_irq(unsigned int irq_nr)
 	}
 }
 
-void
-sun4c_enable_irq(unsigned int irq_nr)
+void sun4c_enable_irq(unsigned int irq_nr)
 {
 	unsigned long flags;
 	unsigned char current_mask, new_mask;
@@ -112,21 +107,18 @@ sun4c_enable_irq(unsigned int irq_nr)
 	default:
 		restore_flags(flags);
 		return;
-	};
-
+	}
 	*interrupt_enable = new_mask;
 	restore_flags(flags);
 }
 
-void
-sun4m_enable_irq(unsigned int irq_nr)
+void sun4m_enable_irq(unsigned int irq_nr)
 {
 	printk("IRQ routines not written for the sun4m yet.\n");
 	panic("IRQ unsupported arch.");
 }
 
-void
-enable_irq(unsigned int irq_nr)
+void enable_irq(unsigned int irq_nr)
 {
 	switch(sparc_cpu_model) {
 	case sun4c:
@@ -162,8 +154,7 @@ static struct irqaction irq_action[16] = {
 };
 
 
-int
-get_irq_list(char *buf)
+int get_irq_list(char *buf)
 {
 	int i, len = 0;
 	struct irqaction * action = irq_action;
@@ -179,8 +170,7 @@ get_irq_list(char *buf)
 	return len;
 }
 
-void
-free_irq(unsigned int irq)
+void free_irq(unsigned int irq)
 {
         struct irqaction * action = irq + irq_action;
         unsigned long flags;
@@ -202,8 +192,7 @@ free_irq(unsigned int irq)
         restore_flags(flags);
 }
 
-void
-unexpected_irq(int irq, struct pt_regs * regs)
+void unexpected_irq(int irq, struct pt_regs * regs)
 {
         int i;
 
@@ -219,11 +208,7 @@ unexpected_irq(int irq, struct pt_regs * regs)
 	panic("bogus interrupt received");
 }
 
-extern void sys_fork(void);
-extern void sys_clone(void);
-
-void
-handler_irq(int irq, struct pt_regs * regs)
+void handler_irq(int irq, struct pt_regs * regs)
 {
 	struct irqaction * action = irq_action + irq;
 
@@ -241,8 +226,7 @@ handler_irq(int irq, struct pt_regs * regs)
  * IRQ's should use this format: notably the keyboard/timer
  * routines.
  */
-asmlinkage void
-do_IRQ(int irq, struct pt_regs * regs)
+asmlinkage void do_IRQ(int irq, struct pt_regs * regs)
 {
 	struct irqaction *action = irq + irq_action;
 
@@ -256,17 +240,15 @@ do_IRQ(int irq, struct pt_regs * regs)
  * stuff - the handler is also running with interrupts disabled unless
  * it explicitly enables them later.
  */
-asmlinkage void
-do_fast_IRQ(int irq)
+asmlinkage void do_fast_IRQ(int irq)
 {
 	kstat.interrupts[irq]++;
 	printk("Got FAST_IRQ number %04lx\n", (long unsigned int) irq);
 	return;
 }
 
-int
-request_fast_irq(unsigned int irq, void (*handler)(int, struct pt_regs *),
-		 unsigned long irqflags, const char *devname)
+int request_fast_irq(unsigned int irq, void (*handler)(int, struct pt_regs *),
+		     unsigned long irqflags, const char *devname)
 {
 	struct irqaction *action;
 	unsigned long flags;
@@ -298,11 +280,8 @@ request_fast_irq(unsigned int irq, void (*handler)(int, struct pt_regs *),
 	return 0;
 }
 
-extern void probe_clock(void);
-		
-int
-request_irq(unsigned int irq, void (*handler)(int, struct pt_regs *),
-	    unsigned long irqflags, const char * devname)
+int request_irq(unsigned int irq, void (*handler)(int, struct pt_regs *),
+		unsigned long irqflags, const char * devname)
 {
 	struct irqaction *action;
 	unsigned long flags;
@@ -322,8 +301,6 @@ request_irq(unsigned int irq, void (*handler)(int, struct pt_regs *),
 	action->mask = 0;
 	action->name = devname;
 	enable_irq(irq);
-	if(irq == 10)
-		probe_clock();
 	restore_flags(flags);
 	return 0;
 }
@@ -341,8 +318,7 @@ int probe_irq_off(unsigned long mask)
   return 0;
 }
 
-void
-sun4c_init_IRQ(void)
+void sun4c_init_IRQ(void)
 {
 	struct linux_prom_registers int_regs[2];
 	int ie_node;
@@ -353,19 +329,15 @@ sun4c_init_IRQ(void)
 		panic("Cannot find /interrupt-enable node");
 	/* Depending on the "address" property is bad news... */
 	prom_getproperty(ie_node, "reg", (char *) int_regs, sizeof(int_regs));
-	sparc_alloc_io(int_regs[0].phys_addr, (void *) INTREG_VADDR,
-		       int_regs[0].reg_size, "sun4c_interrupts",
-		       int_regs[0].which_io, 0x0);
-
-	interrupt_enable = (char *) INTREG_VADDR;
-
-	/* Default value, accept interrupts, but no one is actually active */
+	interrupt_enable = (char *) sparc_alloc_io(int_regs[0].phys_addr, 0,
+						   int_regs[0].reg_size,
+						   "sun4c_interrupts",
+						   int_regs[0].which_io, 0x0);
 	*interrupt_enable = (SUN4C_INT_ENABLE);
-	sti(); /* Turn irq's on full-blast. */
+	sti();
 }
 
-void
-sun4m_init_IRQ(void)
+void sun4m_init_IRQ(void)
 {
 	int ie_node;
 
@@ -373,7 +345,6 @@ sun4m_init_IRQ(void)
 	int num_regs;
 
 	cli();
-
 	if((ie_node = prom_searchsiblings(prom_getchild(prom_root_node), "obio")) == 0 ||
 	   (ie_node = prom_getchild (ie_node)) == 0 ||
 	   (ie_node = prom_searchsiblings (ie_node, "interrupt")) == 0)
@@ -386,22 +357,18 @@ sun4m_init_IRQ(void)
 	prom_apply_obio_ranges(int_regs, num_regs);
 
 	/* Map the interrupt registers for all possible cpus. */
-	sparc_alloc_io(int_regs[0].phys_addr, (void *) INTREG_VADDR,
-		       PAGE_SIZE*NCPUS, "interrupts_percpu",
-		       int_regs[0].which_io, 0x0);
+	sun4m_interrupts = sparc_alloc_io(int_regs[0].phys_addr, 0,
+					  PAGE_SIZE*NCPUS, "interrupts_percpu",
+					  int_regs[0].which_io, 0x0);
 
 	/* Map the system interrupt control registers. */
-	sparc_alloc_io(int_regs[num_regs-1].phys_addr,
-		       (void *) INTREG_VADDR+(NCPUS*PAGE_SIZE),
+	sparc_alloc_io(int_regs[num_regs-1].phys_addr, 0,
 		       int_regs[num_regs-1].reg_size, "interrupts_system",
 		       int_regs[num_regs-1].which_io, 0x0);
-
-	sun4m_interrupts = (struct sun4m_intregs *) INTREG_VADDR;
 	sti();
 }
 
-void
-init_IRQ(void)
+void init_IRQ(void)
 {
 	switch(sparc_cpu_model) {
 	case sun4c:
@@ -411,7 +378,7 @@ init_IRQ(void)
 		sun4m_init_IRQ();
 		break;
 	default:
-		panic("Cannot initialize IRQ's on this Sun machine...");
+		prom_printf("Cannot initialize IRQ's on this Sun machine...");
 		break;
-	};
+	}
 }

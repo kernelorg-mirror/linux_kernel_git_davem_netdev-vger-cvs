@@ -1,4 +1,4 @@
-/* $Id: vaddrs.h,v 1.15 1995-11-25 02:33:20 davem Exp $ */
+/* $Id: vaddrs.h,v 1.16 1996-01-03 03:53:25 davem Exp $ */
 #ifndef _SPARC_VADDRS_H
 #define _SPARC_VADDRS_H
 
@@ -16,19 +16,21 @@
  * mappings for devices and is the speedup improvements of not loading
  * a pointer and then the value in the assembly code
  */
-
-#define  AUXIO_VADDR  (KERNBASE+0x6000)    /* Auxiliary IO register */
-#define  TIMER_VADDR  (AUXIO_VADDR+0x1000) /* One page after AUXIO, length is
-					    * 5 pages which is needed on sun4m.
-					    */
-#define  INTREG_VADDR (TIMER_VADDR+0x5000)
-
 #define  IOBASE_VADDR   0xfe000000  /* Base for mapping pages */
 #define  IOBASE_LEN     0x00100000  /* Length of the IO area */
 #define  IOBASE_END     0xfe100000
 #define  DVMA_VADDR     0xfff00000  /* Base area of the DVMA on suns */
 #define  DVMA_LEN       0x00040000  /* Size of the DVMA address space */
 #define  DVMA_END       0xfff40000
+
+/* IOMMU Mapping area, must be on a 16MB boundry!  Note this
+ * doesn't count the DVMA areas, the prom lives between the
+ * iommu mapping area (for scsi transfer buffers) and the
+ * dvma upper range (for lance packet ring buffers).
+ */
+#define  IOMMU_VADDR    0xff000000
+#define  IOMMU_LEN      0x00c00000
+#define  IOMMU_END      0xffc00000
 
 /* On sun4m machines we need per-cpu virtual areas */
 #define  PERCPU_VADDR   0xff000000  /* Base for per-cpu virtual mappings */
@@ -44,3 +46,4 @@
 #define  PERCPU_ISIDLING_OFFSET 0x03008      /* Is CPU in idle loop spinning? */
 
 #endif /* !(_SPARC_VADDRS_H) */
+

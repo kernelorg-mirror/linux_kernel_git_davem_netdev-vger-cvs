@@ -1,4 +1,4 @@
-/* $Id: processor.h,v 1.35 1995-12-29 21:47:58 davem Exp $
+/* $Id: processor.h,v 1.36 1996-01-03 03:53:18 davem Exp $
  * include/asm-sparc/processor.h
  *
  * Copyright (C) 1994 David S. Miller (davem@caip.rutgers.edu)
@@ -110,7 +110,22 @@ extern inline unsigned long thread_saved_pc(struct thread_struct *t)
 /*
  * Do necessary setup to start up a newly executed thread.
  */
-extern void start_thread(struct pt_regs * regs, unsigned long pc, unsigned long sp);
+extern inline void start_thread(struct pt_regs * regs, unsigned long pc, unsigned long sp)
+{
+	unsigned long saved_psr = (regs->psr & (PSR_CWP)) | PSR_S;
+	int i;
+
+	for(i = 0; i < 16; i++) regs->u_regs[i] = 0;
+	regs->y = 0;
+	regs->pc = ((pc & (~3)) - 4);
+	regs->npc = regs->pc + 4;
+	regs->psr = saved_psr;
+	regs->u_regs[UREG_G1] = sp; /* Base of arg/env stack area */
+	regs->u_regs[UREG_G2] = regs->u_regs[UREG_G7] = regs->npc;
+	regs->u_regs[UREG_FP] = (sp - REGWIN_SZ);
+}
+
+#define alloc_kernel_stack() __get_free_pages(GFP_KERNEL, 1, ~0UL)
+#define free_kernel_stack(oldstack) free_pages(oldstack, 1)
 
 #endif /* __ASM_SPARC_PROCESSOR_H */
-

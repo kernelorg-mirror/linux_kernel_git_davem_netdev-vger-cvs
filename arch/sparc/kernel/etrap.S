@@ -1,4 +1,4 @@
-/* $Id: etrap.S,v 1.14 1995-12-29 21:47:06 davem Exp $
+/* $Id: etrap.S,v 1.15 1996-01-03 03:34:34 davem Exp $
  * etrap.S: Sparc trap window preparation for entry into the
  *          Linux kernel.
  *
@@ -7,6 +7,8 @@
 
 #include <asm/cprefix.h>
 #include <asm/head.h>
+#include <asm/asi.h>
+#include <asm/contregs.h>
 #include <asm/page.h>
 #include <asm/psr.h>
 #include <asm/ptrace.h>

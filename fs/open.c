@@ -61,21 +61,27 @@ asmlinkage int sys_fstatfs(unsigned int fd, struct statfs * buf)
 	return 0;
 }
 
-static int do_truncate(struct inode *inode, unsigned long length)
+int do_truncate(struct inode *inode, unsigned long length)
 {
+	int error;
 	struct iattr newattrs;
+
+	newattrs.ia_size = length;
+	newattrs.ia_ctime = newattrs.ia_mtime = CURRENT_TIME;
+	newattrs.ia_valid = ATTR_SIZE | ATTR_CTIME | ATTR_MTIME;
+	error = notify_change(inode, &newattrs);
+	if (error)
+		return error;
 
 	/* truncate virtual mappings of this file */
 	down(&inode->i_sem);
 	vmtruncate(inode, length);
-	inode->i_size = newattrs.ia_size = length;
+	inode->i_size = length;
+	inode->i_dirt = 1;
 	if (inode->i_op && inode->i_op->truncate)
 		inode->i_op->truncate(inode);
 	up(&inode->i_sem);
-	newattrs.ia_ctime = newattrs.ia_mtime = CURRENT_TIME;
-	newattrs.ia_valid = ATTR_SIZE | ATTR_CTIME | ATTR_MTIME;
-	inode->i_dirt = 1;
-	return notify_change(inode, &newattrs);
+	return 0;
 }
 
 asmlinkage int sys_truncate(const char * path, unsigned long length)
@@ -122,7 +128,7 @@ asmlinkage int sys_ftruncate(unsigned int fd, unsigned long length)
 		return -EBADF;
 	if (!(inode = file->f_inode))
 		return -ENOENT;
-	if (S_ISDIR(inode->i_mode) || !(file->f_mode & 2))
+	if (S_ISDIR(inode->i_mode) || !(file->f_mode & FMODE_WRITE))
 		return -EACCES;
 	if (IS_IMMUTABLE(inode) || IS_APPEND(inode))
 		return -EPERM;
@@ -367,6 +373,7 @@ asmlinkage int sys_fchown(unsigned int fd, uid_t user, gid_t group)
 	struct inode * inode;
 	struct file * file;
 	struct iattr newattrs;
+	int error;
 
 	if (fd >= NR_OPEN || !(file = current->files->fd[fd]))
 		return -EBADF;
@@ -400,7 +407,16 @@ asmlinkage int sys_fchown(unsigned int fd, uid_t user, gid_t group)
 		newattrs.ia_valid |= ATTR_MODE;
 	}
 	inode->i_dirt = 1;
-	return notify_change(inode, &newattrs);
+	if (inode->i_sb->dq_op) {
+		inode->i_sb->dq_op->initialize(inode, -1);
+		if (inode->i_sb->dq_op->transfer(inode, &newattrs, 0))
+			return -EDQUOT;
+		error = notify_change(inode, &newattrs);
+		if (error)
+			inode->i_sb->dq_op->transfer(inode, &newattrs, 1);
+	} else
+		error = notify_change(inode, &newattrs);
+	return error;
 }
 
 asmlinkage int sys_chown(const char * filename, uid_t user, gid_t group)
@@ -444,7 +460,15 @@ asmlinkage int sys_chown(const char * filename, uid_t user, gid_t group)
 		newattrs.ia_valid |= ATTR_MODE;
 	}
 	inode->i_dirt = 1;
-	error = notify_change(inode, &newattrs);
+	if (inode->i_sb->dq_op) {
+		inode->i_sb->dq_op->initialize(inode, -1);
+		if (inode->i_sb->dq_op->transfer(inode, &newattrs, 0))
+			return -EDQUOT;
+		error = notify_change(inode, &newattrs);
+		if (error)
+			inode->i_sb->dq_op->transfer(inode, &newattrs, 1);
+	} else
+		error = notify_change(inode, &newattrs);
 	iput(inode);
 	return(error);
 }
@@ -481,7 +505,7 @@ int do_open(const char * filename,int flags,int mode)
 	error = open_namei(filename,flag,mode,&inode,NULL);
 	if (error)
 		goto cleanup_file;
-	if (f->f_mode & 2) {
+	if (f->f_mode & FMODE_WRITE) {
 		error = get_write_access(inode);
 		if (error)
 			goto cleanup_inode;
@@ -516,7 +540,7 @@ int do_open(const char * filename,int flags,int mode)
 	if (f->f_op && f->f_op->release)
 		f->f_op->release(inode,f);
 cleanup_all:
-	if (f->f_mode & 2)
+	if (f->f_mode & FMODE_WRITE)
 		put_write_access(inode);
 cleanup_inode:
 	iput(inode);
@@ -562,7 +586,8 @@ int close_fp(struct file *filp)
 		filp->f_op->release(inode,filp);
 	filp->f_count--;
 	filp->f_inode = NULL;
-	if (filp->f_mode & 2) put_write_access(inode);
+	if (filp->f_mode & FMODE_WRITE)
+		put_write_access(inode);
 	iput(inode);
 	return 0;
 }

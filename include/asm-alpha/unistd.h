@@ -100,6 +100,7 @@
 #define __NR_getrlimit		144
 #define __NR_setrlimit		145
 #define __NR_setsid		147
+#define __NR_quotactl		148
 #define __NR_getsockname	150
 #define __NR_sigaction		156
 #define __NR_msgctl		200
@@ -112,6 +113,11 @@
 #define __NR_shmctl		210
 #define __NR_shmdt		211
 #define __NR_shmget		212
+
+#define __NR_getsid		234
+
+#define __NR_getsysinfo		256
+#define __NR_setsysinfo		257
 
 /*
  * Linux-specific system calls begin at 300
@@ -130,6 +136,10 @@
 #define __NR_reboot		311
 #define __NR_clone		312
 #define __NR_uselib		313
+#define __NR_mlock		314
+#define __NR_munlock		315
+#define __NR_mlockall		316
+#define __NR_munlockall		317
 
 #ifdef __LIBRARY__
 

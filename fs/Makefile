@@ -16,7 +16,14 @@ O_OBJS    = open.o read_write.o inode.o devices.o file_table.o buffer.o \
 		dcache.o $(BINFMTS) 
 
 MOD_LIST_NAME := FS_MODULES
-ALL_SUB_DIRS = minix ext ext2 msdos proc isofs nfs xiafs umsdos hpfs sysv smbfs
+ALL_SUB_DIRS = minix ext ext2 msdos proc isofs nfs xiafs umsdos hpfs sysv \
+		smbfs ncpfs
+
+ifeq ($(CONFIG_QUOTA),y)
+O_OBJS += dquot.o
+else
+O_OBJS += noquot.o
+endif
 
 ifeq ($(CONFIG_MINIX_FS),y)
 SUB_DIRS += minix
@@ -99,6 +106,14 @@ SUB_DIRS += smbfs
 else
   ifeq ($(CONFIG_SMB_FS),m)
   MOD_SUB_DIRS += smbfs
+  endif
+endif
+
+ifeq ($(CONFIG_NCP_FS),y)
+SUB_DIRS += ncpfs
+else
+  ifeq ($(CONFIG_NCP_FS),m)
+  MOD_SUB_DIRS += ncpfs
   endif
 endif
 

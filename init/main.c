@@ -29,6 +29,9 @@
 #include <linux/hdreg.h>
 #include <linux/mm.h>
 #include <linux/major.h>
+#ifdef CONFIG_APM
+#include <linux/apm_bios.h>
+#endif
 
 #include <asm/bugs.h>
 
@@ -40,13 +43,13 @@ static char printbuf[1024];
 extern int console_loglevel;
 
 static int init(void *);
+extern int bdflush(void *);
 
 extern void init_IRQ(void);
 extern void init_modules(void);
 extern long console_init(long, long);
 extern long kmalloc_init(long,long);
 extern void sock_init(void);
-extern long rd_init(long mem_start, int length);
 extern long pci_init(long, long);
 extern long sbus_init(long, long);
 
@@ -100,7 +103,11 @@ extern void optcd_setup(char *str, int *ints);
 #ifdef CONFIG_SJCD
 extern void sjcd_setup(char *str, int *ints);
 #endif CONFIG_SJCD
-static void ramdisk_setup(char *str, int *ints);
+#ifdef CONFIG_BLK_DEV_RAM
+static void ramdisk_start_setup(char *str, int *ints);
+static void load_ramdisk(char *str, int *ints);
+static void prompt_ramdisk(char *str, int *ints);
+#endif CONFIG_BLK_DEV_RAM
 
 #ifdef CONFIG_SYSVIPC
 extern void ipc_init(void);
@@ -121,7 +128,12 @@ static unsigned long memory_end = 0;
 
 int rows, cols;
 
-int ramdisk_size;
+#ifdef CONFIG_BLK_DEV_RAM
+extern int rd_doload;		/* 1 = load ramdisk, 0 = don't load */
+extern int rd_prompt;		/* 1 = prompt for ramdisk, 0 = don't prompt */
+extern int rd_image_start;	/* starting block # of image */
+#endif
+
 int root_mountflags = MS_RDONLY;
 char *execute_command = 0;
 
@@ -129,6 +141,8 @@ char *execute_command = 0;
 char nfs_root_name[256] = { NFS_ROOT };
 char nfs_root_addrs[128] = { "" };
 #endif
+
+extern void dquot_init(void);
 
 static char * argv_init[MAX_INIT_ARGS+2] = { "init", NULL, };
 static char * envp_init[MAX_INIT_ENVS+2] = { "HOME=/", "TERM=linux", NULL, };
@@ -171,7 +185,11 @@ struct {
 } bootsetups[] = {
 	{ "reserve=", reserve_setup },
 	{ "profile=", profile_setup },
-	{ "ramdisk=", ramdisk_setup },
+#ifdef CONFIG_BLK_DEV_RAM
+	{ "ramdisk_start=", ramdisk_start_setup },
+	{ "load_ramdisk=", load_ramdisk },
+	{ "prompt_ramdisk=", prompt_ramdisk },
+#endif
 	{ "swap=", swap_setup },
 	{ "buff=", buff_setup },
 #ifdef CONFIG_BUGi386
@@ -266,11 +284,25 @@ struct {
 	{ 0, 0 }
 };
 
-static void ramdisk_setup(char *str, int *ints)
+#ifdef CONFIG_BLK_DEV_RAM
+static void ramdisk_start_setup(char *str, int *ints)
 {
    if (ints[0] > 0 && ints[1] >= 0)
-      ramdisk_size = ints[1];
+      rd_image_start = ints[1];
 }
+
+static void load_ramdisk(char *str, int *ints)
+{
+   if (ints[0] > 0 && ints[1] >= 0)
+      rd_doload = ints[1] & 1;
+}
+
+static void prompt_ramdisk(char *str, int *ints)
+{
+   if (ints[0] > 0 && ints[1] >= 0)
+      rd_prompt = ints[1] & 1;
+}
+#endif
 
 static int checksetup(char *line)
 {
@@ -361,13 +393,10 @@ void calibrate_delay(void)
 static void parse_options(char *line)
 {
 	char *next;
-#ifdef CONFIG_ROOT_NFS
-	char *devnames[] = { "nfs", "hda", "hdb", "hdc", "hdd", "sda", "sdb", "sdc", "sdd", "sde", "fd", "xda", "xdb", NULL };
-	int devnums[]    = { 0x0FF, 0x300, 0x340, 0x1600, 0x1640, 0x800, 0x810, 0x820, 0x830, 0x840, 0x200, 0xD00, 0xD40, 0};
-#else
-	static const char *devnames[] = { "hda", "hdb", "hdc", "hdd", "sda", "sdb", "sdc", "sdd", "sde", "fd", "xda", "xdb", NULL };
-	static int devnums[]    = { 0x300, 0x340, 0x1600, 0x1640, 0x800, 0x810, 0x820, 0x830, 0x840, 0x200, 0xD00, 0xD40, 0};
-#endif
+	char *devnames[] = { "nfs", "hda", "hdb", "hdc", "hdd", "sda", "sdb",
+		"sdc", "sdd", "sde", "fd", "xda", "xdb", NULL };
+	int devnums[]    = { 0x0FF, 0x300, 0x340, 0x1600, 0x1640, 0x800,
+		0x810, 0x820, 0x830, 0x840, 0x200, 0xD00, 0xD40, 0};
 	int args, envs;
 	if (!*line)
 		return;
@@ -403,11 +432,10 @@ static void parse_options(char *line)
 		if (!strncmp(line, "nfsroot=", 8)) {
 			int n;
 			line += 8;
-			/* This implies ROOT_DEV=nfs */
-			ROOT_DEV = 0x0ff;
+			ROOT_DEV = MKDEV(UNNAMED_MAJOR, 255);
 			if (line[0] == '/' || (line[0] >= '0' && line[0] <= '9')) {
 				strncpy(nfs_root_name, line, sizeof(nfs_root_name));
-				nfs_root_name[sizeof(nfs_root_name) - 1] = '\0';
+				nfs_root_name[sizeof(nfs_root_name)-1] = '\0';
 				continue;
 			}
 			n = strlen(line) + strlen(NFS_ROOT);
@@ -460,9 +488,29 @@ static void parse_options(char *line)
 	envp_init[envs+1] = NULL;
 }
 
+
 extern void setup_arch(char **, unsigned long *, unsigned long *);
 
-#ifdef __SMP__
+#ifndef __SMP__
+
+/*
+ *	Uniprocessor idle thread
+ */
+ 
+int cpu_idle(void *unused)
+{
+	for(;;)
+		idle();
+}
+
+#else
+
+/*
+ *	Multiprocessor idle thread is in arch/...
+ */
+ 
+extern int cpu_idle(void * unused);
+
 /*
  *	Activate a secondary processor.
  */
@@ -472,15 +520,10 @@ asmlinkage void start_secondary(void)
 	trap_init();
 	init_IRQ();
 	smp_callin();
-	for(;;)
-		idle();
+	cpu_idle(NULL);
 }
 
-int smp_idle(void * unused)
-{
-	for (;;)
-		idle();
-}
+
 
 /*
  *	Called by CPU#0 to activate the rest.
@@ -497,7 +540,7 @@ static void smp_init(void)
 
 	for(i=1;i<smp_num_cpus;i++)
 	{
-		kernel_thread(smp_idle, NULL, CLONE_PID);
+		kernel_thread(cpu_idle, NULL, CLONE_PID);
 		/*
 		 *	Assume linear processor numbering
 		 */
@@ -551,7 +594,9 @@ asmlinkage void start_kernel(void)
 	sched_init();
 	time_init();
 	parse_options(command_line);
+#ifdef CONFIG_MODULES
 	init_modules();
+#endif
 #ifdef CONFIG_PROFILE
 	if (!prof_shift)
 #ifdef CONFIG_PROFILE_SHIFT
@@ -580,14 +625,16 @@ asmlinkage void start_kernel(void)
 	memory_start = inode_init(memory_start,memory_end);
 	memory_start = file_table_init(memory_start,memory_end);
 	memory_start = name_cache_init(memory_start,memory_end);
-	if (ramdisk_size)
-		memory_start += rd_init(memory_start, ramdisk_size*1024);
 	mem_init(memory_start,memory_end);
 	buffer_init();
 	sock_init();
 #ifdef CONFIG_SYSVIPC
 	ipc_init();
 #endif
+#ifdef CONFIG_APM
+	apm_bios_init();
+#endif
+	dquot_init();
 	sti();
 	check_bugs();
 
@@ -606,8 +653,7 @@ asmlinkage void start_kernel(void)
  *
  * Right now task[0] just does a infinite idle loop.
  */
-	for(;;)
-		idle();
+ 	cpu_idle(NULL);
 }
 
 static int printf(const char *fmt, ...)
@@ -647,6 +693,9 @@ static int init(void * unused)
 {
 	int pid,i;
 
+	/* Launch bdflush from here, instead of the old syscall way. */
+	kernel_thread(bdflush, NULL, 0);
+
 	setup();
 
 #ifdef __SMP__
@@ -685,7 +734,6 @@ static int init(void * unused)
 		execve("/etc/init",argv_init,envp_init);
 		execve("/bin/init",argv_init,envp_init);
 		execve("/sbin/init",argv_init,envp_init);
-
 		/* if this fails, fall through to original stuff */
 
 		pid = kernel_thread(do_rc, "/etc/rc", SIGCHLD);

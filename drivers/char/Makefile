@@ -92,6 +92,11 @@ else
   endif
 endif
 
+ifdef CONFIG_SOFT_WATCHDOG
+L_OBJS += softdog.o
+M = y
+endif
+
 ifeq ($(CONFIG_SUN_MOUSE),y)
 M = y
 L_OBJS += sunmouse.o
@@ -99,6 +104,10 @@ endif
 
 ifdef CONFIG_QIC02_TAPE
 L_OBJS += tpqic02.o 
+endif
+
+ifdef CONFIG_APM
+LX_OBJS += apm_bios.o
 endif
 
 ifdef M

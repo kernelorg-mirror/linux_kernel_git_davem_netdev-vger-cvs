@@ -2,9 +2,11 @@
  *	Linux NET3:	Internet Gateway Management Protocol  [IGMP]
  *
  *	This code implements the IGMP protocol as defined in RFC1122. There has
- *	been a further revision of this protocol since, but since it is not
- *	cleanly specified in any IETF standards we implement the old one properly
- *	rather than play a game of guess the BSD unofficial extensions.
+ *	been a further revision of this protocol since which is now supported.
+ *
+ *	If you have trouble with this module be careful what gcc you have used,
+ *	the older version didnt come out right using gcc 2.5.8, the newer one
+ *	seems to fall out with gcc 2.6.2.
  *
  *	Authors:
  *		Alan Cox <Alan.Cox@linux.org>
@@ -28,9 +30,11 @@
  *					desired by mrouted, fixed the fact it has been
  *					broken since 1.3.6 and cleaned up a few minor
  *					points.
+ *
  *		Chih-Jen Chang	:	Tried to revise IGMP to Version 2
- *		Tsu-Sheng Tsao		chihjenc@scf.usc.edu and tsusheng@scf.usc.edu
- *					The enhancements are based on Steve Deering's ipmulti-3.5 code
+ *		Tsu-Sheng Tsao		E-mail: chihjenc@scf.usc.edu and tsusheng@scf.usc.edu
+ *					The enhancements are mainly based on Steve Deering's 
+ * 					ipmulti-3.5 source code.
  *		Chih-Jen Chang	:	Added the igmp_get_mrouter_info and
  *		Tsu-Sheng Tsao		igmp_set_mrouter_info to keep track of
  *					the mrouted version on that device.
@@ -38,6 +42,10 @@
  *		Tsu-Sheng Tsao		igmp_heard_query(). Using this parameter
  *					to identify the multicast router verion
  *					and do what the IGMP version 2 specified.
+ *		Chih-Jen Chang	:	Added a timer to revert to IGMP V2 router
+ *		Tsu-Sheng Tsao		if the specified time expired.
+ *		Alan Cox	:	Stop IGMP from 0.0.0.0 being accepted.
+ *		Alan Cox	:	Use GFP_ATOMIC in the right places.
  */
 
 
@@ -66,20 +74,33 @@
 
 
 /*
+ *	If time expired, change the router type to IGMP_NEW_ROUTER.
+ */
+
+static void ip_router_timer_expire(unsigned long data)
+{
+	struct ip_router_info *i=(struct ip_router_info *)data;
+
+	del_timer(&i->timer);
+	i->type=IGMP_NEW_ROUTER;	/* Revert to new multicast router */
+	i->time=0;
+}
+
+/*
  *	Multicast router info manager
  */
 
-struct	router_info	*router_info_head=(struct router_info *)0;
+struct	ip_router_info	*ip_router_info_head=(struct ip_router_info *)0;
 
 /*
  *	Get the multicast router info on that device
  */
 
-static	struct	router_info	*igmp_get_mrouter_info(struct device *dev)
+static	struct	ip_router_info	*igmp_get_mrouter_info(struct device *dev)
 {
-	register struct router_info *i;
+	register struct ip_router_info *i;
 
-	for(i=router_info_head;i!=NULL;i=i->next)
+	for(i=ip_router_info_head;i!=NULL;i=i->next)
 	{
 		if (i->dev == dev)
 		{
@@ -90,12 +111,20 @@ static	struct	router_info	*igmp_get_mrouter_info(struct device *dev)
 	/*
 	 *  Not found. Create a new entry. The default is IGMP V2 router
 	 */
-	i=(struct router_info *)kmalloc(sizeof(*i), GFP_KERNEL);
+	 
+	i=(struct ip_router_info *)kmalloc(sizeof(*i), GFP_ATOMIC);
+	if(i==NULL)
+		return NULL;
 	i->dev = dev;
 	i->type = IGMP_NEW_ROUTER;
 	i->time = IGMP_AGE_THRESHOLD;
-	i->next = router_info_head;
-	router_info_head = i;
+	i->next = ip_router_info_head;
+	ip_router_info_head = i;
+
+	init_timer(&i->timer);
+	i->timer.data=(unsigned long)i;
+	i->timer.function=&ip_router_timer_expire;
+
 	return i;
 }
 
@@ -103,16 +132,27 @@ static	struct	router_info	*igmp_get_mrouter_info(struct device *dev)
  *	Set the multicast router info on that device
  */
 
-static	struct	router_info	*igmp_set_mrouter_info(struct device *dev,int type,int time)
+static	struct	ip_router_info	*igmp_set_mrouter_info(struct device *dev,int type,int time)
 {
-	register struct router_info *i;
+	register struct ip_router_info *i;
 
-	for(i=router_info_head;i!=NULL;i=i->next)
+	for(i=ip_router_info_head;i!=NULL;i=i->next)
 	{
 		if (i->dev == dev)
 		{
+			if(i->type==IGMP_OLD_ROUTER)
+			{
+				del_timer(&i->timer);
+			}
+
 			i->type = type;
 			i->time = time;
+
+			if(i->type==IGMP_OLD_ROUTER)
+			{
+				i->timer.expires=jiffies+i->time*HZ;
+				add_timer(&i->timer);
+			}
 			return i;
 		}
 	}
@@ -120,12 +160,24 @@ static	struct	router_info	*igmp_set_mrouter_info(struct device *dev,int type,int
 	/*
 	 *  Not found. Create a new entry.
 	 */
-	i=(struct router_info *)kmalloc(sizeof(*i), GFP_KERNEL);
+	i=(struct ip_router_info *)kmalloc(sizeof(*i), GFP_ATOMIC);
+	if(i==NULL)
+		return NULL;
 	i->dev = dev;
 	i->type = type;
 	i->time = time;
-	i->next = router_info_head;
-	router_info_head = i;
+	i->next = ip_router_info_head;
+	ip_router_info_head = i;
+
+	init_timer(&i->timer);
+	i->timer.data=(unsigned long)i;
+	i->timer.function=&ip_router_timer_expire;
+	if(i->type==IGMP_OLD_ROUTER)
+	{
+		i->timer.expires=jiffies+i->time*HZ;
+		add_timer(&i->timer);
+	}
+
 	return i;
 }
 
@@ -133,7 +185,6 @@ static	struct	router_info	*igmp_set_mrouter_info(struct device *dev,int type,int
 /*
  *	Timer management
  */
-
 
 static void igmp_stop_timer(struct ip_mc_list *im)
 {
@@ -197,9 +248,11 @@ static void igmp_send_report(struct device *dev, unsigned long address, int type
 static void igmp_timer_expire(unsigned long data)
 {
 	struct ip_mc_list *im=(struct ip_mc_list *)data;
-	struct router_info *r;
+	struct ip_router_info *r;
 	igmp_stop_timer(im);
 	r=igmp_get_mrouter_info(im->interface);
+	if(r==NULL)
+		return;
 	if(r->type==IGMP_NEW_ROUTER)
 		igmp_send_report(im->interface, im->multiaddr, IGMP_HOST_NEW_MEMBERSHIP_REPORT);
 	else
@@ -235,7 +288,8 @@ static void igmp_heard_query(struct device *dev,unsigned char max_resp_time)
 	{
 		mrouter_type=IGMP_NEW_ROUTER;
 
-		igmp_set_mrouter_info(dev,mrouter_type,0);
+		if(igmp_set_mrouter_info(dev,mrouter_type,0)==NULL)
+			return;
 		/*
 		 * - Start the timers in all of our membership records
 		 *   that the query applies to for the interface on
@@ -268,7 +322,8 @@ static void igmp_heard_query(struct device *dev,unsigned char max_resp_time)
 		mrouter_type=IGMP_OLD_ROUTER;
 		max_resp_time=IGMP_MAX_HOST_REPORT_DELAY*IGMP_TIMER_SCALE;
 
-		igmp_set_mrouter_info(dev,mrouter_type,IGMP_AGE_THRESHOLD);
+		if(igmp_set_mrouter_info(dev,mrouter_type,IGMP_AGE_THRESHOLD)==NULL)
+			return;
 
 		/*
 		 * Start the timers in all of our membership records for
@@ -337,10 +392,12 @@ extern __inline__ void igmp_group_dropped(struct ip_mc_list *im)
 
 extern __inline__ void igmp_group_added(struct ip_mc_list *im)
 {
-	struct router_info *r;
+	struct ip_router_info *r;
 	igmp_init_timer(im);
 	ip_mc_filter_add(im->interface, im->multiaddr);
 	r=igmp_get_mrouter_info(im->interface);
+	if(r==NULL)
+		return;
 	if(r->type==IGMP_NEW_ROUTER)
 		igmp_send_report(im->interface, im->multiaddr, IGMP_HOST_NEW_MEMBERSHIP_REPORT);
 	else
@@ -370,6 +427,18 @@ int igmp_rcv(struct sk_buff *skb, struct device *dev, struct options *opt,
 
 	if(skb->len <sizeof(struct igmphdr) || skb->ip_hdr->ttl>1 || ip_compute_csum((void *)skb->h.raw,sizeof(struct igmphdr)))
 	{
+		kfree_skb(skb, FREE_READ);
+		return 0;
+	}
+	
+	/*
+	 *	I have a report that someone does this!
+	 */
+	 
+	if(saddr==0)
+	{
+		printk("Broken multicast host using 0.0.0.0 heard on %s\n",
+			dev->name);
 		kfree_skb(skb, FREE_READ);
 		return 0;
 	}
@@ -462,20 +531,9 @@ void ip_mc_drop_device(struct device *dev)
 void ip_mc_allhost(struct device *dev)
 {
 	struct ip_mc_list *i;
-	/*
-	 *	Don't add to non multicast units
-	 */
-	if(!(dev->flags&IFF_MULTICAST))
-		return;
-	/*
-	 *	No duplicates
-	 */
 	for(i=dev->ip_mc_list;i!=NULL;i=i->next)
 		if(i->multiaddr==IGMP_ALL_HOSTS)
 			return;
-	/*
-	 *	Add it
-	 */
 	i=(struct ip_mc_list *)kmalloc(sizeof(*i), GFP_KERNEL);
 	if(!i)
 		return;

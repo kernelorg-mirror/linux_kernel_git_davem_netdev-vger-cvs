@@ -20,10 +20,6 @@
 #include <asm/pgtable.h>
 
 extern void die_if_kernel(char *,struct pt_regs *,long);
-extern void tbi(unsigned long type, unsigned long arg);
-#define tbisi(x) tbi(1,(x))
-#define tbisd(x) tbi(2,(x))
-#define tbis(x)  tbi(3,(x))
 
 /*
  * This routine handles page faults.  It determines the address,
@@ -91,7 +87,8 @@ bad_area:
  * Oops. The kernel tried to access some bad page. We'll have to
  * terminate things with extreme prejudice.
  */
-	printk(KERN_ALERT "Unable to handle kernel paging request at virtual address %08lx\n",address);
+	printk(KERN_ALERT 
+	       "Unable to handle kernel paging request at virtual address %016lx\n", address);
 	die_if_kernel("Oops", &regs, cause);
 	do_exit(SIGKILL);
 }

@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.35 1995-12-29 21:47:13 davem Exp $
+/*  $Id: process.c,v 1.36 1996-01-03 03:34:47 davem Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -48,6 +48,7 @@ asmlinkage int sys_idle(void)
 
 void hard_reset_now(void)
 {
+	prom_printf("Hard reset now\n");
 	prom_halt();
 }
 
@@ -153,7 +154,7 @@ void copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 	unsigned long stack_offset;
 
 	if(p->mm->count == 1)
-		p->mm->context = -1;
+		p->mm->context = NO_CONTEXT;
 
 	if(last_task_used_math == current) {
 		put_psr(get_psr() | PSR_EF);
@@ -251,17 +252,4 @@ asmlinkage int sparc_execve(struct pt_regs *regs)
 			  (char **) regs->u_regs[UREG_I2], regs);
 	putname(filename);
 	return error;
-}
-
-void start_thread(struct pt_regs * regs, unsigned long pc, unsigned long sp)
-{
-	unsigned long saved_psr = (regs->psr & (PSR_CWP)) | PSR_S;
-
-	memset(regs, 0, sizeof(struct pt_regs));
-	regs->pc = ((pc & (~3)) - 4); /* whee borken a.out header fields... */
-	regs->npc = regs->pc + 4;
-	regs->psr = saved_psr;
-	regs->u_regs[UREG_G1] = sp; /* Base of arg/env stack area */
-	regs->u_regs[UREG_G2] = regs->u_regs[UREG_G7] = regs->npc;
-	regs->u_regs[UREG_FP] = (sp - REGWIN_SZ);
 }

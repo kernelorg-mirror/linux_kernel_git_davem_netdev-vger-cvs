@@ -13,6 +13,9 @@
 #include <linux/proc_fs.h>
 #include <linux/stat.h>
 #include <linux/config.h>
+#ifdef CONFIG_APM
+#include <linux/apm_bios.h>
+#endif
 
 /*
  * Offset of the first process in the /proc root directory..
@@ -59,6 +62,8 @@ static struct inode_operations proc_dir_inode_operations = {
 	NULL,			/* rename */
 	NULL,			/* readlink */
 	NULL,			/* follow_link */
+	NULL,			/* readpage */
+	NULL,			/* writepage */
 	NULL,			/* bmap */
 	NULL,			/* truncate */
 	NULL			/* permission */
@@ -98,6 +103,8 @@ static struct inode_operations proc_root_inode_operations = {
 	NULL,			/* rename */
 	NULL,			/* readlink */
 	NULL,			/* follow_link */
+	NULL,			/* readpage */
+	NULL,			/* writepage */
 	NULL,			/* bmap */
 	NULL,			/* truncate */
 	NULL			/* permission */
@@ -124,6 +131,7 @@ struct proc_dir_entry proc_net = {
 	NULL, NULL	
 };
 
+#ifdef CONFIG_SCSI
 struct proc_dir_entry proc_scsi = {
 	PROC_SCSI, 4, "scsi",
 	S_IFDIR | S_IRUGO | S_IXUGO, 2, 0, 0,
@@ -131,6 +139,7 @@ struct proc_dir_entry proc_scsi = {
 	NULL, NULL,
 	NULL, &proc_root, NULL
 };
+#endif
 
 int proc_register(struct proc_dir_entry * dir, struct proc_dir_entry * dp)
 {
@@ -199,6 +208,8 @@ static struct inode_operations proc_self_inode_operations = {
 	NULL,			/* rename */
 	proc_self_readlink,	/* readlink */
 	proc_self_followlink,	/* follow_link */
+	NULL,			/* readpage */
+	NULL,			/* writepage */
 	NULL,			/* bmap */
 	NULL,			/* truncate */
 	NULL			/* permission */
@@ -249,7 +260,9 @@ void proc_root_init(void)
 	});
 	proc_register(&proc_root, &proc_net);
 
+#ifdef CONFIG_SCSI
 	proc_register(&proc_root, &proc_scsi);
+#endif
 
 #ifdef CONFIG_DEBUG_MALLOC
 	proc_register(&proc_root, &(struct proc_dir_entry) {
@@ -261,10 +274,17 @@ void proc_root_init(void)
 		PROC_KCORE, 5, "kcore",
 		S_IFREG | S_IRUSR, 1, 0, 0,
 	});
+
+#ifdef CONFIG_MODULES
 	proc_register(&proc_root, &(struct proc_dir_entry) {
 		PROC_MODULES, 7, "modules",
 		S_IFREG | S_IRUGO, 1, 0, 0,
 	});
+	proc_register(&proc_root, &(struct proc_dir_entry) {
+		PROC_KSYMS, 5, "ksyms",
+		S_IFREG | S_IRUGO, 1, 0, 0,
+	});
+#endif
 	proc_register(&proc_root, &(struct proc_dir_entry) {
 		PROC_STAT, 4, "stat",
 		S_IFREG | S_IRUGO, 1, 0, 0,
@@ -282,10 +302,6 @@ void proc_root_init(void)
 		S_IFREG | S_IRUGO, 1, 0, 0,
 	});
 	proc_register(&proc_root, &(struct proc_dir_entry) {
-		PROC_KSYMS, 5, "ksyms",
-		S_IFREG | S_IRUGO, 1, 0, 0,
-	});
-	proc_register(&proc_root, &(struct proc_dir_entry) {
 		PROC_DMA, 3, "dma",
 		S_IFREG | S_IRUGO, 1, 0, 0,
 	});
@@ -293,7 +309,17 @@ void proc_root_init(void)
 		PROC_IOPORTS, 7, "ioports",
 		S_IFREG | S_IRUGO, 1, 0, 0,
 	});
-
+#ifdef CONFIG_APM
+	proc_register(&proc_root, &(struct proc_dir_entry) {
+	        PROC_APM, 3, "apm",
+		S_IFREG | S_IRUGO, 1, 0, 0,
+	});
+#endif
+	proc_register(&proc_root, &(struct proc_dir_entry) {
+		PROC_CMDLINE, 7, "cmdline",
+		S_IFREG | S_IRUGO, 1, 0, 0,
+	});
+		   
 	if (prof_shift) {
 		proc_register(&proc_root, &(struct proc_dir_entry) {
 			PROC_PROFILE, 7, "profile",

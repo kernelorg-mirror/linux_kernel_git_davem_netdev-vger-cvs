@@ -16,7 +16,7 @@
 
 
 L_TARGET := block.a
-L_OBJS   := ll_rw_blk.o ramdisk.o genhd.o 
+L_OBJS   := ll_rw_blk.o genhd.o 
 M_OBJS   :=
 MOD_LIST_NAME := BLOCK_MODULES
 
@@ -25,6 +25,14 @@ L_OBJS += floppy.o
 else
   ifeq ($(CONFIG_BLK_DEV_FD),m)
   M_OBJS += floppy.o
+  endif
+endif
+
+ifeq ($(CONFIG_BLK_DEV_RAM),y)
+L_OBJS += rd.o
+else
+  ifeq ($(CONFIG_BLK_DEV_RAM),m)
+  M_OBJS += rd.o
   endif
 endif
 
@@ -42,6 +50,10 @@ endif
 
 ifeq ($(CONFIG_BLK_DEV_IDECD),y)
 L_OBJS += ide-cd.o
+endif
+
+ifeq ($(CONFIG_BLK_DEV_IDETAPE),y)
+L_OBJS += ide-tape.o
 endif
 
 ifeq ($(CONFIG_BLK_DEV_XD),y)

@@ -49,17 +49,8 @@ static int read_mem(struct inode * inode, struct file * file, char * buf, int co
 	if (count > high_memory - p)
 		count = high_memory - p;
 	read = 0;
-#if defined(__i386__)		/* we don't have page 0 mapped on x86.. */
+#if defined(__i386__) || defined(__sparc__) /* we don't have page 0 mapped on x86/sparc.. */
 	while (p < PAGE_OFFSET + PAGE_SIZE && count > 0) {
-		put_user(0,buf);
-		buf++;
-		p++;
-		count--;
-		read++;
-	}
-#endif
-#if defined(__sparc__)		/* we don't have page 0 mapped on sparc.. */
-	while (p < PAGE_SIZE && count > 0) {
 		put_user(0,buf);
 		buf++;
 		p++;
@@ -86,17 +77,8 @@ static int write_mem(struct inode * inode, struct file * file, const char * buf,
 	if (count > high_memory - p)
 		count = high_memory - p;
 	written = 0;
-#if defined(__i386__)		/* we don't have page 0 mapped on x86.. */
+#if defined(__i386__) || defined(__sparc__) /* we don't have page 0 mapped on x86/sparc.. */
 	while (PAGE_OFFSET + p < PAGE_SIZE && count > 0) {
-		/* Hmm. Do something? */
-		buf++;
-		p++;
-		count--;
-		written++;
-	}
-#endif
-#if defined(__sparc__)		/* we don't have page 0 mapped on sparc.. */
-	while (p < PAGE_SIZE && count > 0) {
 		/* Hmm. Do something? */
 		buf++;
 		p++;
@@ -403,7 +385,8 @@ int chr_dev_init(void)
 #endif
 #if defined (CONFIG_BUSMOUSE) || defined (CONFIG_82C710_MOUSE) || \
     defined (CONFIG_PSMOUSE) || defined (CONFIG_MS_BUSMOUSE) || \
-    defined (CONFIG_ATIXL_BUSMOUSE) || defined(CONFIG_SUN_MOUSE)
+    defined (CONFIG_ATIXL_BUSMOUSE) || defined(CONFIG_SOFT_WATCHDOG) || \
+    defined (CONFIG_SUN_MOUSE)
 	mouse_init();
 #endif
 #ifdef CONFIG_SOUND

@@ -34,7 +34,9 @@ enum root_directory_inos {
 	PROC_KSYMS,
 	PROC_DMA,	
 	PROC_IOPORTS,
-	PROC_PROFILE /* whether enabled or not */
+	PROC_APM,
+	PROC_PROFILE, /* whether enabled or not */
+	PROC_CMDLINE
 };
 
 enum pid_directory_inos {
@@ -87,6 +89,9 @@ enum net_directory_inos {
 	PROC_NET_NR,
 	PROC_NET_SOCKSTAT,
 	PROC_NET_RTCACHE,
+	PROC_NET_AX25_BPQETHER,
+	PROC_NET_ALIAS_TYPES,
+	PROC_NET_ALIASES,
 	PROC_NET_LAST
 };
 
@@ -111,6 +116,7 @@ enum scsi_directory_inos {
 	PROC_SCSI_ULTRASTOR,
 	PROC_SCSI_7000FASST,
 	PROC_SCSI_EATA2X,
+	PROC_SCSI_SSC,
 	PROC_SCSI_ESP,
 	PROC_SCSI_SCSI_DEBUG,	
 	PROC_SCSI_NOT_PRESENT,

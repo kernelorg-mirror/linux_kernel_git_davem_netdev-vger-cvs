@@ -96,7 +96,7 @@ void release(struct task_struct * p)
 			release_thread(p);
 			if (STACK_MAGIC != *(unsigned long *)p->kernel_stack_page)
 				printk(KERN_ALERT "release: %s kernel stack corruption. Aiee\n", p->comm);
-			free_pages(p->kernel_stack_page, 1);
+			free_kernel_stack(p->kernel_stack_page);
 			current->cmin_flt += p->min_flt + p->cmin_flt;
 			current->cmaj_flt += p->maj_flt + p->cmaj_flt;
 			current->cnswap += p->nswap + p->cnswap;
@@ -446,7 +446,7 @@ static void exit_notify(void)
 	/* 
 	 * Check to see if any process groups have become orphaned
 	 * as a result of our exiting, and if they have any stopped
-	 * jobs, send them a SIGUP and then a SIGCONT.  (POSIX 3.2.2.2)
+	 * jobs, send them a SIGHUP and then a SIGCONT.  (POSIX 3.2.2.2)
 	 *
 	 * Case i: Our father is in a different pgrp than we are
 	 * and we were the only connection outside, so our pgrp
@@ -503,9 +503,6 @@ static void exit_notify(void)
 
 NORET_TYPE void do_exit(long code)
 {
-#if 0
-	printk("%s [%d]: do_exit(%d)\n", current->comm, current->pid, (int) code);
-#endif
 	if (intr_count) {
 		printk("Aiee, killing interrupt handler\n");
 		intr_count = 0;
@@ -568,16 +565,6 @@ asmlinkage int sys_wait4(pid_t pid,unsigned int * stat_addr, int options, struct
 			return flag;
 	}
 	add_wait_queue(&current->wait_chldexit,&wait);
-#if 0
-	{
-		struct pt_regs *regs = (struct pt_regs *) (current->kernel_stack_page +
-							   (PAGE_SIZE * 2) -
-							   TRACEREG_SZ);
-		if(!strcmp(current->comm, "sh"))
-			printk("%s [%d]: pc=%08lx sys_wait4(%d,%d) ...", current->comm,
-			       current->pid, regs->pc, pid, options);
-	}
-#endif
 repeat:
 	flag=0;
  	for (p = current->p_cptr ; p ; p = p->p_osptr) {
@@ -637,15 +624,7 @@ repeat:
 		if (options & WNOHANG)
 			goto end_wait4;
 		current->state=TASK_INTERRUPTIBLE;
-#if 0
-		if(!strcmp(current->comm, "sh"))
-			printk("flag=%d, sleeping\n", flag);
-#endif
 		schedule();
-#if 0
-		if(!strcmp(current->comm, "sh"))
-			printk("%s [%d]: sys_wait4 wakes up ...", current->comm, current->pid);
-#endif
 		current->signal &= ~(1<<(SIGCHLD-1));
 		retval = -ERESTARTSYS;
 		if (current->signal & ~current->blocked)
@@ -655,10 +634,6 @@ repeat:
 	retval = -ECHILD;
 end_wait4:
 	remove_wait_queue(&current->wait_chldexit,&wait);
-#if 0
-	if(!strcmp(current->comm, "sh"))
-		printk("Returning %d\n", retval);
-#endif
 	return retval;
 }
 

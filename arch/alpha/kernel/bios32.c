@@ -427,6 +427,14 @@ static inline void common_fixup(long min_idsel, long max_idsel, long irqs_per_sl
 		pcibios_write_config_byte(dev->bus->number, dev->devfn,
 					  PCI_INTERRUPT_LINE, dev->irq);
 #endif
+		/*
+		 * if its a VGA, enable its BIOS ROM at C0000
+		 */
+		if ((dev->class >> 8) == PCI_CLASS_DISPLAY_VGA) {
+			pcibios_write_config_dword(dev->bus->number, dev->devfn,
+						   PCI_ROM_ADDRESS,
+						   0x000c0000 | PCI_ROM_ADDRESS_ENABLE);
+		}
 	}
 	if (ide_base) {
 		enable_ide(ide_base);
@@ -573,7 +581,7 @@ static inline void avanti_and_noname_fixup(void)
 		{ 0,  0,  2,  1,  0}, /* idsel 11 (slot furthest from ISA) KN25_PCI_SLOT0 */
 		{ 1,  1,  0,  2,  1}, /* idsel 12 (middle slot) KN25_PCI_SLOT1 */
 #ifdef CONFIG_ALPHA_AVANTI
-		{ 1,  1, -1, -1, -1}, /* idsel 13 KN25_PCI_SLOT2 ??? */
+		{ 1,  1, -1, -1, -1}, /* idsel 13 KN25_PCI_SLOT2 */
 #endif /* CONFIG_ALPHA_AVANTI */
 	};
 	/*
@@ -587,7 +595,8 @@ static inline void avanti_and_noname_fixup(void)
 	 * example, sound boards seem to like using IRQ 9.
 	 */
 	const unsigned int route_tab = 0x0b0a090f;
-	unsigned char pin, level_bits;
+	unsigned int level_bits;
+	unsigned char pin;
 	int pirq;
 
 	pcibios_write_config_dword(0, PCI_DEVFN(7, 0), 0x60, route_tab);
@@ -612,15 +621,21 @@ static inline void avanti_and_noname_fixup(void)
 		if (pirq < 0) {
 			continue;
 		}
+		/*
+		 * if its a VGA, enable its BIOS ROM at C0000
+		 */
+		if ((dev->class >> 8) == PCI_CLASS_DISPLAY_VGA) {
+			pcibios_write_config_dword(dev->bus->number, dev->devfn,
+						   PCI_ROM_ADDRESS,
+						   0x000c0000 | PCI_ROM_ADDRESS_ENABLE);
+		}
 		if ((dev->class >> 16) == PCI_BASE_CLASS_DISPLAY) {
 			continue; /* for now, displays get no IRQ */
 		}
 		dev->irq = (route_tab >> (8 * pirq)) & 0xff;
 
 		/* must set the PCI IRQs to level triggered */
-		/* assume they are all >= 8 */
-		level_bits |= (1 << (dev->irq - 8));
-		outb(level_bits, 0x4d1);
+		level_bits |= (1 << dev->irq);
 
 #if PCI_MODIFY
 		/* tell the device: */
@@ -628,6 +643,10 @@ static inline void avanti_and_noname_fixup(void)
 					  PCI_INTERRUPT_LINE, dev->irq);
 #endif
 	}
+	/* now, set any level-triggered IRQs */
+	if (level_bits)
+		outw(level_bits, 0x4d0);
+
 
 #if PCI_MODIFY
 	{

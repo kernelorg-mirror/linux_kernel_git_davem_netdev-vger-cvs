@@ -55,7 +55,7 @@ extern void dump_thread(struct pt_regs *, struct user *);
 
 /*
  * Here are the actual binaries that will be accepted:
- * add more with "register_binfmt()"..
+ * add more with "register_binfmt()" if using modules...
  */
 extern struct linux_binfmt elf_format;
 
@@ -69,6 +69,7 @@ static struct linux_binfmt aout_format = {
 
 static struct linux_binfmt *formats = &aout_format;
 
+#ifdef CONFIG_MODULES
 int register_binfmt(struct linux_binfmt * fmt)
 {
 	struct linux_binfmt ** tmp = &formats;
@@ -100,6 +101,7 @@ int unregister_binfmt(struct linux_binfmt * fmt)
 	}
 	return -EINVAL;
 }
+#endif	/* CONFIG_MODULES */
 
 int open_inode(struct inode * inode, int mode)
 {
@@ -709,7 +711,7 @@ restart_interp:
 		goto exec_error2;
 	}
 	/* better not execute files which are being written to */
-	if (bprm.inode->i_wcount > 0) {
+	if (bprm.inode->i_writecount > 0) {
 		retval = -ETXTBSY;
 		goto exec_error2;
 	}
@@ -791,8 +793,13 @@ restart_interp:
 		goto restart_interp;
 	}
 #ifdef __alpha__
-/* handle /sbin/loader.. */
-	if (!loader && (((struct exec *) bprm.buf)->fh.f_flags & 0x3000)) {
+	/* handle /sbin/loader.. */
+	{
+	    struct exec * eh = (struct exec *) bprm.buf;
+
+	    if (!loader && eh->fh.f_magic == 0x183 &&
+		(eh->fh.f_flags & 0x3000) == 0x3000)
+	    {
 		char * dynloader[] = { "/sbin/loader" };
 		iput(bprm.inode);
 		loader = 1;
@@ -802,6 +809,7 @@ restart_interp:
 		if (retval)
 			goto exec_error1;
 		goto restart_interp;
+	    }
 	}
 #endif
 	if (!sh_bang) {

@@ -1,4 +1,4 @@
-/* $Id: sys_sunos.c,v 1.27 1995-12-29 21:47:24 davem Exp $
+/* $Id: sys_sunos.c,v 1.28 1996-01-03 03:34:56 davem Exp $
  * sys_sunos.c: SunOS specific syscall compatability support.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -660,7 +660,7 @@ struct sunos_nfs_mount_args {
 
 extern asmlinkage int sys_mount(char *, char *, char *, unsigned long, void *);
 
-extern int do_mount(dev_t, const char *, char *, int, void *);
+extern int do_mount(kdev_t, const char *, const char *, char *, int, void *);
 extern dev_t get_unnamed_dev(void);
 extern void put_unnamed_dev(dev_t);
 
@@ -785,7 +785,7 @@ asmlinkage int sunos_nfs_mount(char *dir_name, int linux_flags, void *data)
 
 	dev = get_unnamed_dev ();
 	
-	ret = do_mount (dev, dir_name, "nfs", linux_flags, &linux_nfs_mount);
+	ret = do_mount (dev, "", dir_name, "nfs", linux_flags, &linux_nfs_mount);
 	if (ret)
 	    put_unnamed_dev(dev);
 

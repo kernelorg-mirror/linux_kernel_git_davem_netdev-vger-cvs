@@ -2,7 +2,7 @@
 #ifndef _ST_H
 	#define _ST_H
 /*
-	$Header: /usr/src/linux/kernel/blk_drv/scsi/RCS/st.h,v 1.1 1992/04/24 18:01:50 root Exp root $
+	$Header: /vger/u4/cvs/linux/drivers/scsi/st.h,v 1.1.1.1 1995/10/27 00:46:30 davem Exp $
 */
 
 #ifndef _SCSI_H
@@ -45,6 +45,7 @@ typedef struct {
   unsigned char fast_mteom;
   unsigned char density;
   unsigned char door_locked;
+  unsigned char rew_at_close;
   ST_buffer * buffer;
   struct semaphore sem;
   int block_size;

@@ -11,7 +11,7 @@
  *		the status register flipped, I'll fix this "RSN"
  *
  *      This card does all the I/O via memory mapped I/O, so there is no need
- *      to check or snarf a region of the I/O address space.
+ *      to check or allocate a region of the I/O address space.
  */
 
 /*
@@ -363,6 +363,8 @@ int seagate_st0x_detect (Scsi_Host_Template * tpnt)
 				hostno, (int) irq);
 			return 0;
 		}
+		instance->irq = irq;
+		instance->io_port = (unsigned int) base_address;
 #ifdef SLOW_HANDSHAKE
 		borken_init();
 #endif

@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.28 1995-12-25 23:31:29 davem Exp $
+/*  $Id: init.c,v 1.29 1996-01-03 03:35:19 davem Exp $
  *  linux/arch/sparc/mm/init.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -87,6 +87,26 @@ void show_mem(void)
 
 extern pgprot_t protection_map[16];
 
+unsigned long sparc_context_init(unsigned long start_mem, int numctx)
+{
+	int ctx;
+
+	ctx_list_pool = (struct ctx_list *) start_mem;
+	start_mem += (numctx * sizeof(struct ctx_list));
+	for(ctx = 0; ctx < numctx; ctx++) {
+		struct ctx_list *clist;
+
+		clist = (ctx_list_pool + ctx);
+		clist->ctx_number = ctx;
+		clist->ctx_mm = 0;
+	}
+	ctx_free.next = ctx_free.prev = &ctx_free;
+	ctx_used.next = ctx_used.prev = &ctx_used;
+	for(ctx = 0; ctx < numctx; ctx++)
+		add_to_free_ctxlist(ctx_list_pool + ctx);
+	return start_mem;
+}
+
 /*
  * paging_init() sets up the page tables: We call the MMU specific
  * init routine based upon the Sun model type on the Sparc.
@@ -94,7 +114,7 @@ extern pgprot_t protection_map[16];
  */
 extern unsigned long sun4c_paging_init(unsigned long, unsigned long);
 extern unsigned long srmmu_paging_init(unsigned long, unsigned long);
-extern unsigned long probe_devices(unsigned long);
+extern unsigned long device_scan(unsigned long);
 
 unsigned long paging_init(unsigned long start_mem, unsigned long end_mem)
 {
@@ -108,10 +128,10 @@ unsigned long paging_init(unsigned long start_mem, unsigned long end_mem)
 		start_mem = srmmu_paging_init(start_mem, end_mem);
 		break;
 	default:
-		printk("paging_init: Cannot init paging on this Sparc\n");
-		printk("paging_init: sparc_cpu_model = %d\n", sparc_cpu_model);
-		printk("paging_init: Halting...\n");
-		panic("paging_init");
+		prom_printf("paging_init: Cannot init paging on this Sparc\n");
+		prom_printf("paging_init: sparc_cpu_model = %d\n", sparc_cpu_model);
+		prom_printf("paging_init: Halting...\n");
+		prom_halt();
 	};
 
 	/* Initialize the protection map with non-constant values
@@ -133,7 +153,7 @@ unsigned long paging_init(unsigned long start_mem, unsigned long end_mem)
 	protection_map[13] = PAGE_READONLY;
 	protection_map[14] = PAGE_SHARED;
 	protection_map[15] = PAGE_SHARED;
-	return probe_devices(start_mem);
+	return device_scan(start_mem);
 }
 
 extern void sun4c_test_wp(void);

@@ -1,4 +1,4 @@
-/* $Id: systbls.S,v 1.26 1995-12-29 21:47:27 davem Exp $
+/* $Id: systbls.S,v 1.27 1996-01-03 03:34:59 davem Exp $
  * systbls.S: System call entry point tables for OS compatability.
  *            The native Linux system call table lives here also.
  *
@@ -183,7 +183,7 @@ C_LABEL(sys_call_table):
 	.long C_LABEL(sys_ni_syscall)
 	.long C_LABEL(sys_setdomainname)
 	.long C_LABEL(sys_ni_syscall)
-	.long C_LABEL(sys_ni_syscall)		/* sys_quotactl -- 165 */
+	.long C_LABEL(sys_quotactl)		/* 165 */
 	.long C_LABEL(sys_ni_syscall)
 	.long C_LABEL(sys_mount)
 	.long C_LABEL(sys_ustat)
@@ -446,7 +446,7 @@ C_LABEL(sunos_sys_table):
 	.long C_LABEL(sunos_getdomainname)	/* getdomainname */
 	.long C_LABEL(sys_setdomainname)
 	.long C_LABEL(sunos_nosys)		/* Obsolete sys_pcfs_mount */
-	.long C_LABEL(sunos_nosys)		/* quotactl -- 165 */
+	.long C_LABEL(sys_quotactl)		/* 165 */
 	.long C_LABEL(sunos_nosys)		/* exportfs */
 	.long C_LABEL(sunos_mount)
 	.long C_LABEL(sys_ustat)

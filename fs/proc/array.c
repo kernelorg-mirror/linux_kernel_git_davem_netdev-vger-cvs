@@ -41,6 +41,10 @@
 #include <linux/ioport.h>
 #include <linux/config.h>
 #include <linux/mm.h>
+#include <linux/pagemap.h>
+#ifdef CONFIG_APM
+#include <linux/apm_bios.h>
+#endif
 
 #include <asm/segment.h>
 #include <asm/pgtable.h>
@@ -273,10 +277,10 @@ static int get_meminfo(char * buffer)
 
 	si_meminfo(&i);
 	si_swapinfo(&i);
-	return sprintf(buffer, "        total:   used:    free:   shared:  buffers:\n"
-		"Mem:  %8lu %8lu %8lu %8lu %8lu\n"
+	return sprintf(buffer, "        total:    used:    free:  shared: buffers:  cached:\n"
+		"Mem:  %8lu %8lu %8lu %8lu %8lu %8lu\n"
 		"Swap: %8lu %8lu %8lu\n",
-		i.totalram, i.totalram-i.freeram, i.freeram, i.sharedram, i.bufferram,
+		i.totalram, i.totalram-i.freeram, i.freeram, i.sharedram, i.bufferram, page_cache_size*PAGE_SIZE,
 		i.totalswap, i.totalswap-i.freeswap, i.freeswap);
 }
 
@@ -286,6 +290,13 @@ static int get_version(char * buffer)
 
 	strcpy(buffer, linux_banner);
 	return strlen(buffer);
+}
+
+static int get_cmdline(char * buffer)
+{
+	extern char saved_command_line[];
+
+	return sprintf(buffer, "%s\n", saved_command_line);
 }
 
 static struct task_struct ** get_task(pid_t pid)
@@ -462,9 +473,9 @@ static int get_stat(int pid, char * buffer)
 	if (tsk->state < 0 || tsk->state > 5)
 		state = '.';
 	else
-		state = "RSDZTD"[tsk->state];
+		state = "RSDZTW"[tsk->state];
 	vsize = eip = esp = 0;
-	if (tsk->mm) {
+	if (tsk->mm && tsk->mm != &init_mm) {
 		struct vm_area_struct *vma = tsk->mm->mmap;
 		while (vma) {
 			vsize += vma->vm_end - vma->vm_start;
@@ -623,7 +634,7 @@ static int get_statm(int pid, char * buffer)
 
 	if (!p || (tsk = *p) == NULL)
 		return 0;
-	if (tsk->mm) {
+	if (tsk->mm && tsk->mm != &init_mm) {
 		struct vm_area_struct * vma = tsk->mm->mmap;
 
 		while (vma) {
@@ -687,7 +698,7 @@ static int read_maps (int pid, struct file * file, char * buf, int count)
 	if (!p || !*p)
 		return -EINVAL;
 
-	if (!(*p)->mm || count == 0)
+	if (!(*p)->mm || (*p)->mm == &init_mm || count == 0)
 		return 0;
 
 	/* decode f_pos */
@@ -765,10 +776,12 @@ static int read_maps (int pid, struct file * file, char * buf, int count)
 	return destptr-buf;
 }
 
+#ifdef CONFIG_MODULES
 extern int get_module_list(char *);
+extern int get_ksyms_list(char *, char **, off_t, int);
+#endif
 extern int get_device_list(char *);
 extern int get_filesystem_list(char *);
-extern int get_ksyms_list(char *, char **, off_t, int);
 extern int get_irq_list(char *);
 extern int get_dma_list(char *);
 extern int get_cpuinfo(char *);
@@ -802,8 +815,13 @@ static int get_root_array(char * page, int type, char **start, off_t offset, int
 			return get_malloc(page);
 #endif
 
+#ifdef CONFIG_MODULES
 		case PROC_MODULES:
 			return get_module_list(page);
+
+		case PROC_KSYMS:
+			return get_ksyms_list(page, start, offset, length);
+#endif
 
 		case PROC_STAT:
 			return get_kstat(page);
@@ -817,14 +835,17 @@ static int get_root_array(char * page, int type, char **start, off_t offset, int
 		case PROC_FILESYSTEMS:
 			return get_filesystem_list(page);
 
-		case PROC_KSYMS:
-			return get_ksyms_list(page, start, offset, length);
-
 		case PROC_DMA:
 			return get_dma_list(page);
 
 		case PROC_IOPORTS:
 			return get_ioport_list(page);
+#ifdef CONFIG_APM
+		case PROC_APM:
+			return apm_proc(page);
+#endif
+		case PROC_CMDLINE:
+			return get_cmdline(page);
 	}
 	return -EBADF;
 }
@@ -925,6 +946,8 @@ struct inode_operations proc_array_inode_operations = {
 	NULL,			/* rename */
 	NULL,			/* readlink */
 	NULL,			/* follow_link */
+	NULL,			/* readpage */
+	NULL,			/* writepage */
 	NULL,			/* bmap */
 	NULL,			/* truncate */
 	NULL			/* permission */
@@ -971,6 +994,8 @@ struct inode_operations proc_arraylong_inode_operations = {
 	NULL,			/* rename */
 	NULL,			/* readlink */
 	NULL,			/* follow_link */
+	NULL,			/* readpage */
+	NULL,			/* writepage */
 	NULL,			/* bmap */
 	NULL,			/* truncate */
 	NULL			/* permission */

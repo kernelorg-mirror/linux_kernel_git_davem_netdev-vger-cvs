@@ -1,6 +1,6 @@
 VERSION = 1
 PATCHLEVEL = 3
-SUBLEVEL = 45
+SUBLEVEL = 53
 
 ARCH = sparc
 
@@ -176,8 +176,8 @@ oldconfig: symlinks
 	$(CONFIG_SHELL) scripts/Configure -d arch/$(ARCH)/config.in
 
 xconfig: symlinks
-	( cd scripts ; make kconfig.tk)
-	./scripts/kconfig.tk
+	$(MAKE) -C scripts kconfig.tk
+	wish -f scripts/kconfig.tk
 
 config: symlinks
 	$(CONFIG_SHELL) scripts/Configure arch/$(ARCH)/config.in
@@ -247,13 +247,13 @@ net: dummy
 	$(MAKE) linuxsubdirs SUBDIRS=net
 
 MODFLAGS = -DMODULE
-
+ifdef CONFIG_MODULES
 ifdef CONFIG_MODVERSIONS
 MODFLAGS += -DMODVERSIONS -include $(HPATH)/linux/modversions.h
 endif
 
 modules: include/linux/version.h
-	@set -e; for i in $(SUBDIRS); do $(MAKE) -C $$i CFLAGS="$(CFLAGS) $(MODFLAGS)" modules; done
+	@set -e; for i in $(SUBDIRS); do $(MAKE) -C $$i CFLAGS="-dc $(CFLAGS) $(MODFLAGS)" modules; done
 
 modules_install:
 	@( \
@@ -265,16 +265,30 @@ modules_install:
 		echo Installing modules under $$MODLIB/$$2; \
 	}; \
 	\
-	if [ -f NET_MODULES  ]; then inst_mod NET_MODULES  net;  fi; \
-	if [ -f IPV4_MODULES ]; then inst_mod IPV4_MODULES ipv4; fi; \
-	if [ -f SCSI_MODULES ]; then inst_mod SCSI_MODULES scsi; fi; \
-	if [ -f FS_MODULES   ]; then inst_mod FS_MODULES   fs;   fi; \
+	if [ -f BLOCK_MODULES ]; then inst_mod BLOCK_MODULES block; fi; \
+	if [ -f NET_MODULES   ]; then inst_mod NET_MODULES   net;   fi; \
+	if [ -f IPV4_MODULES  ]; then inst_mod IPV4_MODULES  ipv4;  fi; \
+	if [ -f SCSI_MODULES  ]; then inst_mod SCSI_MODULES  scsi;  fi; \
+	if [ -f FS_MODULES    ]; then inst_mod FS_MODULES    fs;    fi; \
+	if [ -f CDROM_MODULES ]; then inst_mod CDROM_MODULES cdrom; fi; \
 	\
 	ls *.o > .allmods; \
 	echo $$MODULES | tr ' ' '\n' | sort | comm -23 .allmods - > .misc; \
 	if [ -s .misc ]; then inst_mod .misc misc; fi; \
 	rm -f .misc .allmods; \
 	)
+
+# modules disabled....
+
+else
+modules modules_install: dummy
+	@echo
+	@echo "The present kernel configuration has modules disabled."
+	@echo "Type 'make config' and enable loadable module support."
+	@echo "Then build a kernel with module support enabled."
+	@echo
+	@exit 1
+endif
 
 clean:	archclean
 	rm -f kernel/ksyms.lst include/linux/compile.h
@@ -295,10 +309,11 @@ mrproper: clean
 	rm -f .depend `find . -name .depend -print`
 	rm -f .hdepend
 	rm -f $(TOPDIR)/include/linux/modversions.h
-#	rm -f $(TOPDIR)/include/linux/modules/*
+	rm -f $(TOPDIR)/include/linux/modules/*
 
 distclean: mrproper
-	rm -f core `find . -name '*.orig' -print`
+	rm -f core `find . \( -name '*.orig' -o -name '*~' -o -name '*.bak' \
+		-o -name '#*#' -o -name '.*.orig' \) -print`
 
 
 backup: mrproper

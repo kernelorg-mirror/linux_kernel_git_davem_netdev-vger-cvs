@@ -1,4 +1,4 @@
-/* $Id: ross.h,v 1.3 1995-11-25 02:32:37 davem Exp $
+/* $Id: ross.h,v 1.4 1996-01-03 03:53:20 davem Exp $
  * ross.h: Ross module specific definitions and defines.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -6,6 +6,8 @@
 
 #ifndef _SPARC_ROSS_H
 #define _SPARC_ROSS_H
+
+#include <asm/asi.h>
 
 /* Ross made Hypersparcs have a %psr 'impl' field of '0001'.  The 'vers'
  * field has '1111'.

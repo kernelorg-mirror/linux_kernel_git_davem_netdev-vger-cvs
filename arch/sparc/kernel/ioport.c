@@ -1,4 +1,4 @@
-/* $Id: ioport.c,v 1.13 1995-12-26 01:35:38 davem Exp $
+/* $Id: ioport.c,v 1.14 1996-01-03 03:34:41 davem Exp $
  * ioport.c:  Simple io mapping allocator.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -61,11 +61,11 @@ void *sparc_alloc_io (void *address, void *virtual, int len, char *name,
 		
 	len += offset;
 	if(((unsigned long) virtual + len) > (IOBASE_VADDR + IOBASE_LEN)) {
-		printk("alloc_io: Mapping ouside IOBASE area\n");
+		prom_printf("alloc_io: Mapping ouside IOBASE area\n");
 		prom_halt();
 	}
 	if(check_region ((vaddr | offset), len)) {
-		printk("alloc_io: 0x%lx is already in use\n", vaddr);
+		prom_printf("alloc_io: 0x%lx is already in use\n", vaddr);
 		prom_halt();
 	}
 
@@ -99,11 +99,11 @@ void *sparc_dvma_malloc (int len, char *name)
 
 	vaddr = dvma_next_free;
 	if(check_region (vaddr, len)) {
-		printk("alloc_dma: 0x%lx is already in use\n", vaddr);
+		prom_printf("alloc_dma: 0x%lx is already in use\n", vaddr);
 		prom_halt();
 	}
 	if(vaddr + len > (DVMA_VADDR + DVMA_LEN)) {
-		printk("alloc_dvma: out of dvma memory\n");
+		prom_printf("alloc_dvma: out of dvma memory\n");
 		prom_halt();
 	}
 

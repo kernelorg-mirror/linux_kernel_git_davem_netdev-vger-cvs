@@ -206,10 +206,9 @@ int do_fork(unsigned long clone_flags, unsigned long usp, struct pt_regs *regs)
 	p = (struct task_struct *) kmalloc(sizeof(*p), GFP_KERNEL);
 	if (!p)
 		goto bad_fork;
-	new_stack = __get_free_pages(GFP_KERNEL, 1, ~0UL);
+	new_stack = alloc_kernel_stack();
 	if (!new_stack)
 		goto bad_fork_free_p;
-	memset((void *) new_stack, 0, (PAGE_SIZE * 2));
 	error = -EAGAIN;
 	nr = find_empty_process();
 	if (nr < 0)
@@ -286,7 +285,7 @@ bad_fork_cleanup:
 	REMOVE_LINKS(p);
 	nr_tasks--;
 bad_fork_free_stack:
-	free_pages(new_stack, 1);
+	free_kernel_stack(new_stack);
 bad_fork_free_p:
 	kfree(p);
 bad_fork:

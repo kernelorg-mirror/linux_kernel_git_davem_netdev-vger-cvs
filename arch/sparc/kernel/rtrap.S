@@ -1,4 +1,4 @@
-/* $Id: rtrap.S,v 1.18 1995-12-29 21:47:15 davem Exp $
+/* $Id: rtrap.S,v 1.19 1996-01-03 03:34:50 davem Exp $
  * rtrap.S: Return from Sparc trap low-level code.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -115,12 +115,7 @@ ret_trap_continue:
 	call	C_LABEL(try_to_clear_window_buffer)
 	 add	%sp, REGWIN_SZ, %o0
 
-	wr	%t_psr, 0x0, %psr
-	WRITE_PAUSE
-
-	LOAD_PT_INS(sp)
-
-	b	ret_trap_pull_one_window
+	b	ret_trap_entry
 	 nop
 
 ret_trap_nobufwins:
@@ -239,18 +234,10 @@ ret_trap_user_stack_is_bolixed:
 	wr	%t_psr, PSR_ET, %psr
 	WRITE_PAUSE
 
-#if 0
-	call	C_LABEL(try_to_grab_rett_window)
-	 add	%sp, REGWIN_SZ, %o0
-#else
 	call	C_LABEL(window_ret_fault)
 	 add	%sp, REGWIN_SZ, %o0
-#endif
 
-	wr	%t_psr, 0x0, %psr
-	WRITE_PAUSE
-
-	b	ret_trap_pull_one_window
+	b	ret_trap_entry
 	 nop
 
 	.globl	C_LABEL(sun4c_rett_stackchk)

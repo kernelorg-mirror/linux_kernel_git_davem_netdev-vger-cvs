@@ -52,7 +52,10 @@
  */
  
 /*
- * $Log: generic_NCR5380.c,v $
+ * $Log: g_NCR5380.c,v $
+ * Revision 1.1.1.1  1995/10/27 00:46:33  davem
+ * Linux 1.3.36 src without Sparc files
+ *
  */
 
 #define AUTOPROBE_IRQ
@@ -177,3 +180,10 @@ const char * generic_NCR5380_info (void) {
 }
 
 #include "NCR5380.c"
+#ifdef MODULE
+/* Eventually this will go into an include file, but this will be later */
+Scsi_Host_Template driver_template = GENERIC_NCR5380;
+
+#include <linux/module.h>
+#include "scsi_module.c"
+#endif

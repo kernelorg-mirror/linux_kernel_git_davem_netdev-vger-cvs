@@ -41,6 +41,9 @@
  *
  * New TIOCLINUX variants added.
  *	-- mj@k332.feld.cvut.cz, 19-Nov-95
+ * 
+ * Restrict vt switching via ioctl()
+ *      -- grif@cs.ucr.edu, 5-Dec-95
  */
 
 #include <linux/config.h>
@@ -72,7 +75,6 @@
 
 #define CONSOLE_DEV MKDEV(TTY_MAJOR,0)
 #define TTY_DEV MKDEV(TTYAUX_MAJOR,0)
-#define SYSTTY_DEV MKDEV(TTYAUX_MAJOR,255)
 
 #undef TTY_DEBUG_HANGUP
 
@@ -98,6 +100,7 @@ int last_console = 0;
 int kmsg_redirect = 0;
 struct tty_struct * redirect = NULL;
 struct wait_queue * keypress_wait = NULL;
+char vt_dont_switch = 0;
 
 static void initialize_tty_struct(struct tty_struct *tty);
 
@@ -524,7 +527,7 @@ void complete_change_console(unsigned int new_console)
 {
 	unsigned char old_vc_mode;
 
-        if (new_console == fg_console)
+        if ((new_console == fg_console) || (vt_dont_switch))
                 return;
         if (!vc_cons_allocated(new_console))
                 return;
@@ -595,7 +598,7 @@ void complete_change_console(unsigned int new_console)
  */
 void change_console(unsigned int new_console)
 {
-        if (new_console == fg_console)
+        if ((new_console == fg_console) || (vt_dont_switch))
                 return;
         if (!vc_cons_allocated(new_console))
 		return;
@@ -739,8 +742,7 @@ static int tty_write(struct inode * inode, struct file * file, const char * buf,
 	int i, is_console;
 	struct tty_struct * tty;
 
-	is_console = (inode->i_rdev == CONSOLE_DEV ||
-		      inode->i_rdev == SYSTTY_DEV);
+	is_console = (inode->i_rdev == CONSOLE_DEV);
 
 	if (is_console && redirect)
 		tty = redirect;
@@ -1152,8 +1154,6 @@ static int tty_open(struct inode * inode, struct file * filp)
 	int noctty, retval;
 	kdev_t device;
 
-	extern int serial_console;
-
 retry_open:
 	noctty = filp->f_flags & O_NOCTTY;
 	device = inode->i_rdev;
@@ -1165,13 +1165,6 @@ retry_open:
 	}
 	if (device == CONSOLE_DEV) {
 		device = MKDEV(TTY_MAJOR, fg_console+1);
-		noctty = 1;
-	}
-	if (device == SYSTTY_DEV) {
-		if (serial_console)
-			device = MKDEV(TTY_MAJOR, serial_console);
-		else
-			device = MKDEV(TTY_MAJOR, fg_console+1);
 		noctty = 1;
 	}
 	minor = MINOR(device);

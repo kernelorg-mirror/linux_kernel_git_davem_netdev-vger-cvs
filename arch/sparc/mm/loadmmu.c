@@ -1,4 +1,4 @@
-/* $Id: loadmmu.c,v 1.15 1995-12-26 02:23:54 davem Exp $
+/* $Id: loadmmu.c,v 1.16 1996-01-03 03:35:22 davem Exp $
  * loadmmu.c:  This code loads up all the mm function pointers once the
  *             machine type has been determined.  It also sets the static
  *             mmu values such as PAGE_NONE, etc.
@@ -31,9 +31,9 @@ int (*get_fault_info)(unsigned long *, unsigned long *, unsigned long);
 void (*update_mmu_cache)(struct vm_area_struct *vma, unsigned long address, pte_t pte);
 
 void (*invalidate_all)(void);
-void (*invalidate_mm)(void *);
-void (*invalidate_range)(void *, unsigned long start, unsigned long end);
-void (*invalidate_page)(void *, unsigned long address);
+void (*invalidate_mm)(struct mm_struct *);
+void (*invalidate_range)(struct mm_struct *, unsigned long start, unsigned long end);
+void (*invalidate_page)(struct vm_area_struct *, unsigned long address);
 
 void (*set_pte)(pte_t *pteptr, pte_t pteval);
 
@@ -44,7 +44,6 @@ unsigned int (*pgdir_align)(unsigned int);
 unsigned int ptrs_per_pte, ptrs_per_pmd, ptrs_per_pgd;
 
 pgprot_t page_none, page_shared, page_copy, page_readonly, page_kernel;
-pgprot_t page_invalid;
 
 unsigned long (*pte_page)(pte_t);
 unsigned long (*pmd_page)(pmd_t);
@@ -52,7 +51,7 @@ unsigned long (*pgd_page)(pgd_t);
 
 void (*sparc_update_rootmmu_dir)(struct task_struct *, pgd_t *pgdir);
 unsigned long (*(vmalloc_start))(void);
-void (*switch_to_context)(void *vtask);
+void (*switch_to_context)(struct task_struct *tsk);
 
 int (*pte_none)(pte_t);
 int (*pte_present)(pte_t);
@@ -94,25 +93,17 @@ void (*pgd_free)(pgd_t *);
 
 pgd_t * (*pgd_alloc)(void);
 
-int (*pte_read)(pte_t);
 int (*pte_write)(pte_t);
-int (*pte_exec)(pte_t);
 int (*pte_dirty)(pte_t);
 int (*pte_young)(pte_t);
 int (*pte_cow)(pte_t);
 
 pte_t (*pte_wrprotect)(pte_t);
-pte_t (*pte_rdprotect)(pte_t);
-pte_t (*pte_exprotect)(pte_t);
 pte_t (*pte_mkclean)(pte_t);
 pte_t (*pte_mkold)(pte_t);
-pte_t (*pte_uncow)(pte_t);
 pte_t (*pte_mkwrite)(pte_t);
-pte_t (*pte_mkread)(pte_t);
-pte_t (*pte_mkexec)(pte_t);
 pte_t (*pte_mkdirty)(pte_t);
 pte_t (*pte_mkyoung)(pte_t);
-pte_t (*pte_mkcow)(pte_t);
 
 unsigned long (*sparc_virt_to_phys)(unsigned long);
 unsigned long (*sparc_phys_to_virt)(unsigned long);
