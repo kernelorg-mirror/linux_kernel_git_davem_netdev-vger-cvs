@@ -114,6 +114,22 @@ else
   endif
 endif
 
+ifeq ($(CONFIG_FBCON_CFB24),y)
+LX_OBJS += fbcon-cfb24.o
+else
+  ifeq ($(CONFIG_FBCON_CFB24),m)
+  MX_OBJS += fbcon-cfb24.o
+  endif
+endif
+
+ifeq ($(CONFIG_FBCON_CFB32),y)
+LX_OBJS += fbcon-cfb32.o
+else
+  ifeq ($(CONFIG_FBCON_CFB32),m)
+  MX_OBJS += fbcon-cfb32.o
+  endif
+endif
+
 ifeq ($(CONFIG_FBCON_ILBM),y)
 L_OBJS += fbcon-ilbm.o
 else

@@ -68,7 +68,9 @@ static u32 nibbletab_cfb8[] = {
 
 static int open_cfb8(struct display *p)
 {
-    if (p->type != FB_TYPE_PACKED_PIXELS || p->var.bits_per_pixel != 8)
+    if (p->type != FB_TYPE_PACKED_PIXELS || p->var.bits_per_pixel != 8 ||
+	(p->visual != FB_VISUAL_PSEUDOCOLOR &&
+	 p->visual != FB_VISUAL_STATIC_PSEUDOCOLOR))
 	return -EINVAL;
 
     p->next_line = p->var.xres_virtual;

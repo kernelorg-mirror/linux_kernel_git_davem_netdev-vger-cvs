@@ -240,7 +240,7 @@ extern int fontwidth_8x16;
 extern unsigned char fontdata_8x16[];
 
 /* import first 16 colors from fbcon.c */
-extern unsigned short packed16_cmap[16];
+extern unsigned short cfb16_cmap[16];
 
 
 /* ++roman: This structure abstracts from the underlying hardware (ST(e),
@@ -1626,7 +1626,7 @@ static int falcon_setcolreg( unsigned regno, unsigned red,
 			(((green & 0xe) >> 1) | ((green & 1) << 3) << 4) |
 			((blue & 0xe) >> 1) | ((blue & 1) << 3);
 #ifdef CONFIG_FBCON_CFB16
-		packed16_cmap[regno] = (red << 11) | (green << 5) | blue;
+		cfb16_cmap[regno] = (red << 11) | (green << 5) | blue;
 #endif
 	}
 	return 0;
