@@ -38,6 +38,14 @@ struct tt_v9_entry {
 extern struct tt_v9_entry *sparc_v9_ttablel0;
 extern struct tt_v9_entry *sparc_v9_ttablel1;
 
+extern __inline__ unsigned long get_tbr(void)
+{
+	unsigned long tbr;
+
+	__asm__ __volatile__("rd %%tbr, %0\n\t" : "=r" (tbr));
+	return tbr;
+}
+
 /* For patching the trap table at boot time, we need to know how to
  * form various common Sparc instructions.  Thus these macros...
  */
