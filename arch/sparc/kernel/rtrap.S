@@ -1,4 +1,4 @@
-/* $Id: rtrap.S,v 1.35 1996-10-06 02:01:28 davem Exp $
+/* $Id: rtrap.S,v 1.36 1996-10-08 22:41:20 miguel Exp $
  * rtrap.S: Return from Sparc trap low-level code.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -57,14 +57,14 @@ ret_trap_entry:
 9:
 	ld	[%l4 + %lo(C_LABEL(bh_mask))], %g5
 	ld	[%l3 + %lo(C_LABEL(bh_active))], %g4
-	sethi	%hi(intr_count), %l7
+	sethi	%hi(C_LABEL(intr_count)), %l7
 	andcc	%g4, %g5, %g0
 	be	0f
 	 mov	1, %g7
 	call	C_LABEL(do_bottom_half)
-	 st	%g7, [%l7 + %lo(intr_count)]
+	 st	%g7, [%l7 + %lo(C_LABEL(intr_count))]
 	b	9b
-	 st	%g0, [%l7 + %lo(intr_count)]
+	 st	%g0, [%l7 + %lo(C_LABEL(intr_count))]
 0:
 	andcc	%t_psr, PSR_PS, %g0
 	be	1f
