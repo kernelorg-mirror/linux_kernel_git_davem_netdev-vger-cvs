@@ -184,6 +184,9 @@ EXPORT_SYMBOL(csum_partial);
 EXPORT_SYMBOL(dev_lockct);
 EXPORT_SYMBOL(ndisc_eth_hook);
 EXPORT_SYMBOL(memcpy_fromiovecend);
+#ifndef __sparc__
+EXPORT_SYMBOL(csum_partial_copy);
+#endif
 EXPORT_SYMBOL(csum_partial_copy_fromiovecend);
 EXPORT_SYMBOL(__release_sock);
 EXPORT_SYMBOL(net_timer);
