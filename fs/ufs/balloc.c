@@ -103,7 +103,7 @@ void ufs_free_fragments (struct inode * inode, unsigned fragment, unsigned count
 			"bit already cleared for fragment %u", i);
 	}
 	
-	DQUOT_FREE_BLOCK (sb, inode, count)
+	DQUOT_FREE_BLOCK (sb, inode, count);
 	ADD_SWAB32(ucg->cg_cs.cs_nffree, count);
 	ADD_SWAB32(usb1->fs_cstotal.cs_nffree, count);
 	ADD_SWAB32(sb->fs_cs(cgno).cs_nffree, count);
@@ -465,7 +465,10 @@ unsigned ufs_add_fragments (struct inode * inode, unsigned fragment,
 		INC_SWAB32(ucg->cg_frsum[fragsize - count]);
 	for (i = oldcount; i < newcount; i++)
 		ubh_clrbit (UCPI_UBH, ucpi->c_freeoff, fragno + i);
-	DQUOT_ALLOC_BLOCK(sb, inode, count);
+	if(DQUOT_ALLOC_BLOCK(sb, inode, count)) {
+		*err = -EDQUOT;
+		return 0;
+	}
 	SUB_SWAB32(ucg->cg_cs.cs_nffree, count);
 	SUB_SWAB32(sb->fs_cs(cgno).cs_nffree, count);
 	SUB_SWAB32(usb1->fs_cstotal.cs_nffree, count);
@@ -585,9 +588,12 @@ cg_found:
 	result = ufs_bitmap_search (sb, ucpi, goal, allocsize);
 	if (result == (unsigned)-1)
 		return 0;
+	if(DQUOT_ALLOC_BLOCK(sb, inode, count)) {
+		*err = -EDQUOT;
+		return 0;
+	}
 	for (i = 0; i < count; i++)
 		ubh_clrbit (UCPI_UBH, ucpi->c_freeoff, result + i);
-	DQUOT_ALLOC_BLOCK(sb, inode, count);
 	SUB_SWAB32(ucg->cg_cs.cs_nffree, count);
 	SUB_SWAB32(usb1->fs_cstotal.cs_nffree, count);
 	SUB_SWAB32(sb->fs_cs(cgno).cs_nffree, count);
@@ -656,7 +662,10 @@ norot:
 gotit:
 	blkno = ufs_fragstoblks(result);
 	ubh_clrblock(UCPI_UBH, ucpi->c_freeoff, blkno);
-	DQUOT_ALLOC_BLOCK(sb, inode, uspi->s_fpb);
+	if(DQUOT_ALLOC_BLOCK(sb, inode, uspi->s_fpb)) {
+		*err = -EDQUOT;
+		return (unsigned)-1;
+	}
 	DEC_SWAB32(ucg->cg_cs.cs_nbfree);
 	DEC_SWAB32(usb1->fs_cstotal.cs_nbfree);
 	DEC_SWAB32(sb->fs_cs(ucpi->c_cgx).cs_nbfree);

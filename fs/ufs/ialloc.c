@@ -320,7 +320,13 @@ cg_found:
 	
 	unlock_super (sb);
 
-	DQUOT_ALLOC_INODE(sb, inode);
+	if(DQUOT_ALLOC_INODE(sb, inode)) {
+		sb->dq_op->drop(inode);
+		inode->i_nlink = 0;
+		iput(inode);
+		*err = -EDQUOT;
+		return NULL;
+	}
 
 	UFSD(("allocating inode %lu\n", inode->i_ino))
 	*err = 0;
