@@ -1,4 +1,4 @@
-/*  $Id: atyfb.c,v 1.87 1998/11/09 13:48:43 geert Exp $
+/*  $Id: atyfb.c,v 1.88 1998/11/09 19:36:47 ecd Exp $
  *  linux/drivers/video/atyfb.c -- Frame buffer device for ATI Mach64
  *
  *	Copyright (C) 1997-1998  Geert Uytterhoeven
@@ -1348,7 +1348,7 @@ static void aty_set_pll_gx(const struct fb_info_aty *info,
 	    aty_st_514(0x03, 0x00, info);	/* Sync Control */
 	    aty_st_514(0x05, 0x00, info);	/* Power Management */
 	    aty_st_514(0x20, pll->m, info);	/* F0 / M0 */
-	    aty_st_514(0x21, pll->m, info);	/* F1 / N0 */
+	    aty_st_514(0x21, pll->n, info);	/* F1 / N0 */
 	    break;
     }
 }
