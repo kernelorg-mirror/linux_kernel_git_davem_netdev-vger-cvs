@@ -1,4 +1,4 @@
-/* $Id: fault.c,v 1.69 1996-08-04 10:43:58 ecd Exp $
+/* $Id: fault.c,v 1.70 1996-08-21 23:10:01 ecd Exp $
  * fault.c:  Page fault handlers for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -18,7 +18,6 @@
 
 #include <asm/system.h>
 #include <asm/segment.h>
-#include <asm/openprom.h>
 #include <asm/page.h>
 #include <asm/pgtable.h>
 #include <asm/memreg.h>
