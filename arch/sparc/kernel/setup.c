@@ -29,6 +29,7 @@
 #include <asm/page.h>
 #include <asm/pgtable.h>
 #include <asm/vaddrs.h>
+#include <asm/kdebug.h>
 
 extern void get_idprom(void);
 extern unsigned long probe_devices(unsigned long);
@@ -174,6 +175,16 @@ void setup_arch(char **cmdline_p,
 		printk("GRRR:  Bad romvec PROM version %d\n", romvec->pv_romvers);
 		printk("Halting...\n");
 		halt();
+	}
+
+	/* Synchronize with debugger if necessary */
+	if((linux_dbvec!=0) && ((*(short *)linux_dbvec) != -1)) {
+		printk("Booted under debugger. Syncing up trap table.\n");
+		/* Sync us up... */
+		(*(linux_dbvec->teach_debugger))();
+
+		printk("\nEntering debugger\n");
+		SP_ENTER_DEBUGGER;
 	}
 
 	/* Set sparc_cpu_model */
