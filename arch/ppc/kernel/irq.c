@@ -1,5 +1,5 @@
 /*
- * $Id: irq.c,v 1.88 1998/11/15 20:21:10 cort Exp $
+ * $Id: irq.c,v 1.89 1998/11/22 03:32:59 cort Exp $
  *
  *  arch/ppc/kernel/irq.c
  *
@@ -1096,17 +1096,6 @@ __initfunc(void init_IRQ(void))
 			 */
 			if ( _prep_type == _PREP_IBM )
 				irq_mode2 |= 0xa0;
-			/*
-			 * Sound on the Powerstack reportedly needs to be edge triggered
-			 */
-			if ( _prep_type == _PREP_Motorola )
-			{
-				irq_mode2 &= ~0x04L;
-				irq_mode2 = 0xca;
-				outb( irq_mode1 , 0x4d0 );
-				outb( irq_mode2 , 0x4d1 );
-			}
-
 		}
 		break;
 #ifdef CONFIG_APUS		
