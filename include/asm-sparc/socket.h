@@ -10,7 +10,7 @@
 #define SIOCGSTAMP	0x8906		/* Get stamp */
 
 /* For setsockoptions(2) */
-#define SOL_SOCKET	1
+#define SOL_SOCKET	0xffff
 
 #define SO_DEBUG	0x0001
 #define SO_REUSEADDR	0x0004
