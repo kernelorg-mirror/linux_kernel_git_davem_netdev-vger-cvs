@@ -1,8 +1,9 @@
 #include "soft-fp.h"
 #include "quad.h"
 
-int FABSQ(void *rd, void *rs2)
+int FABSQ(unsigned long *rd, unsigned long *rs2)
 {
+/*
 	FP_DECL_Q(A); FP_DECL_Q(R);
 
 	__FP_UNPACK_Q(A, rs2);
@@ -11,5 +12,8 @@ int FABSQ(void *rd, void *rs2)
 	R_e = A_e;
 	R_s = 0;
 	__FP_PACK_Q(rd, R);
+ */
+	rd[0] = rs2[0] & 0x7fffffffffffffffUL;
+	rd[1] = rs2[1];
 	return 1;
 }

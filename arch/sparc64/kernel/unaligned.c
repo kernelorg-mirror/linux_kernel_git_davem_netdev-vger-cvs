@@ -1,4 +1,4 @@
-/* $Id: unaligned.c,v 1.6 1997-09-11 16:26:56 jj Exp $
+/* $Id: unaligned.c,v 1.7 1997-09-24 20:29:57 jj Exp $
  * unaligned.c: Unaligned load/store trap handling with special
  *              cases for the kernel to do them more quickly.
  *
@@ -488,7 +488,7 @@ int handle_ldq_stq(u32 insn, struct pt_regs *regs)
 		}
 		if (asi < 0x80) {
 			do_privact(regs);
-			return 0;
+			return 1;
 		}
 		switch (asi) {
 		case ASI_P:
@@ -505,35 +505,35 @@ int handle_ldq_stq(u32 insn, struct pt_regs *regs)
 			}
 		default:
 			data_access_exception(regs);
-			return 0;
+			return 1;
 		}
 		if (put_user (first >> 32, (u32 *)addr) ||
 		    __put_user ((u32)first, (u32 *)(addr + 4)) ||
 		    __put_user (second >> 32, (u32 *)(addr + 8)) ||
 		    __put_user ((u32)second, (u32 *)(addr + 12))) {
 		    	data_access_exception(regs);
-		    	return 0;
+		    	return 1;
 		}
 	} else {
 		/* LDQ */
 		u32 first, second, third, fourth;
-		
+
 		if (asi < 0x80) {
 			do_privact(regs);
-			return 0;
+			return 1;
 		} else if (asi > ASI_SNFL) {
 			data_access_exception(regs);
-			return 0;
+			return 1;
 		}
 		if (get_user (first, (u32 *)addr) ||
-		    __put_user (second, (u32 *)(addr + 4)) ||
-		    __put_user (third, (u32 *)(addr + 8)) ||
-		    __put_user (fourth, (u32 *)(addr + 12))) {
+		    __get_user (second, (u32 *)(addr + 4)) ||
+		    __get_user (third, (u32 *)(addr + 8)) ||
+		    __get_user (fourth, (u32 *)(addr + 12))) {
 			if (asi & 0x2) /* NF */ {
 				first = 0; second = 0; third = 0; fourth = 0;
 			} else {
 		    		data_access_exception(regs);
-		    		return 0;
+		    		return 1;
 		    	}
 		}
 		if (asi & 0x8) /* Little */ {
