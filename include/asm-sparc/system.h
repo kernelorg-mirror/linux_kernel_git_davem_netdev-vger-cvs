@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.48 1997-01-06 06:53:26 davem Exp $ */
+/* $Id: system.h,v 1.49 1997-01-15 09:14:32 davem Exp $ */
 #ifndef __SPARC_SYSTEM_H
 #define __SPARC_SYSTEM_H
 
@@ -55,6 +55,7 @@ extern void fpsave(unsigned long *fpregs, unsigned long *fsr,
 #define SWITCH_ENTER \
 	cli(); \
 	if(prev->flags & PF_USEDFPU) { \
+		put_psr(get_psr() | PSR_EF); \
 		fpsave(&prev->tss.float_regs[0], &prev->tss.fsr, \
 		       &prev->tss.fpqueue[0], &prev->tss.fpqdepth); \
 		prev->flags &= ~PF_USEDFPU; \
