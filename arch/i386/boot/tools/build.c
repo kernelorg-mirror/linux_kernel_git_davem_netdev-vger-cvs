@@ -1,5 +1,5 @@
 /*
- *  $Id: build.c,v 1.7 1998/05/21 07:34:14 davem Exp $
+ *  $Id: build.c,v 1.5 1997/05/19 12:29:58 mj Exp $
  *
  *  Copyright (C) 1991, 1992  Linus Torvalds
  *  Copyright (C) 1997 Martin Mares
