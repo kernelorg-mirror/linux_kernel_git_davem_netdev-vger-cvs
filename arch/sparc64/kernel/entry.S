@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.48 1997-07-13 20:02:40 davem Exp $
+/* $Id: entry.S,v 1.49 1997-07-14 00:51:50 davem Exp $
  * arch/sparc64/kernel/entry.S:  Sparc64 trap low-level entry points.
  *
  * Copyright (C) 1995,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -197,12 +197,13 @@ fpdis_exit:
 	 * for SMP things will be different.  In particular the data
 	 * registers for cross calls will be:
 	 *
-	 * DATA 0: Address of function to call
-	 * DATA 1: Argument 1, place in %g6
-	 * DATA 2: Argument 2, place in %g7
+	 * DATA 0: [low 32-bits]  Address of function to call, jmp to this
+	 *         [high 32-bits] MMU Context Argument 0, place in %g5
+	 * DATA 1: Address Argument 1, place in %g6
+	 * DATA 2: Address Argument 2, place in %g7
 	 *
 	 * With this method we can do most of the cross-call tlb/cache
-	 * flushing in very quickly.
+	 * flushing very quickly.
 	 */
 	.align	32
 	.globl	do_ivec
@@ -213,12 +214,14 @@ do_ivec:
 	 mov		0x40, %g2
 
 	/* Load up Interrupt Vector Data 0 register. */
+	sethi		%hi(KERNBASE), %g4
 	ldxa		[%g2] ASI_UDB_INTR_R, %g3
-	sethi		%hi(ivector_to_mask), %g5
+	cmp		%g3, %g4
+	bgeu,pn		%xcc, do_ivec_xcall
+	 nop
 	and		%g3, 0x7ff, %g3
-	orcc		%g5, %lo(ivector_to_mask), %g5
 	sllx		%g3, 3, %g3
-	ldx		[%g5 + %g3], %g2
+	ldx		[%g1 + %g3], %g2
 	brz,pn		%g2, do_ivec_spurious
 	 nop
 
@@ -233,7 +236,14 @@ do_ivec_return:
 	stxa		%g0, [%g0] ASI_INTR_RECEIVE
 	membar		#Sync
 	retry
-
+do_ivec_xcall:
+	srlx		%g3, 32, %g5
+	add		%g2, 0x10, %g2
+	sra		%g3, 0, %g3
+	ldxa		[%g2] ASI_UDB_INTR_R, %g6
+	add		%g2, 0x10, %g2
+	jmpl		%g3, %g0
+	 ldxa		[%g2] ASI_UDB_INTR_R, %g7
 do_ivec_spurious:
 	stxa		%g0, [%g0] ASI_INTR_RECEIVE
 	membar		#Sync
