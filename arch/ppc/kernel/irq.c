@@ -124,9 +124,21 @@ volatile struct pmac_irq_hw *pmac_irq_hw[4] = {
    controller. Happens on PowerBooks G3 Series (a second mac-io)
    -- BenH
  */
-static int second_irq = -1;
+static int second_irq = -999;
 
+/* Returns the number of 0's to the left of the most significant 1 bit */
+static inline int cntlzw(int bits)
+{
+	int lz;
 
+	asm ("cntlzw %0,%1" : "=r" (lz) : "r" (bits));
+	return lz;
+}
+
+static inline void sync(void)
+{
+	asm volatile ("sync");
+}
 
 /* nasty hack for shared irq's since we need to do kmalloc calls but
  * can't very very early in the boot when we need to do a request irq.
@@ -189,7 +201,7 @@ void __pmac pmac_mask_and_ack_irq(int irq_nr)
 	unsigned long bit = 1UL << (irq_nr & 0x1f);
 	int i = irq_nr >> 5;
 
-	if (irq_nr >= max_irqs)
+	if ((unsigned)irq_nr >= max_irqs)
 		return;
 	/*spin_lock(&irq_controller_lock);*/
 
@@ -199,6 +211,8 @@ void __pmac pmac_mask_and_ack_irq(int irq_nr)
 	out_le32(&pmac_irq_hw[i]->ack, bit);
 	out_le32(&pmac_irq_hw[i]->enable, cached_irq_mask[i]);
 	out_le32(&pmac_irq_hw[i]->ack, bit);
+	/* make sure ack gets to controller before we enable interrupts */
+	sync();
 
 	/*spin_unlock(&irq_controller_lock);*/
 	/*if ( irq_controller_lock.lock )
@@ -227,7 +241,7 @@ static void __pmac pmac_set_irq_mask(int irq_nr)
 	unsigned long bit = 1UL << (irq_nr & 0x1f);
 	int i = irq_nr >> 5;
 
-	if (irq_nr >= max_irqs)
+	if ((unsigned)irq_nr >= max_irqs)
 		return;
 
 	/* enable unmasked interrupts */
@@ -266,6 +280,7 @@ static void __pmac pmac_mask_irq(unsigned int irq_nr)
 {
 	clear_bit(irq_nr, cached_irq_mask);
 	pmac_set_irq_mask(irq_nr);
+	sync();
 }
 
 static void __pmac pmac_unmask_irq(unsigned int irq_nr)
@@ -656,47 +671,44 @@ asmlinkage void do_IRQ(struct pt_regs *regs)
 	{
 	case _MACH_Pmac:
 		for (irq = max_real_irqs - 1; irq > 0; irq -= 32) {
-			int i = irq >> 5, lz;
+			int i = irq >> 5;
 			bits = ld_le32(&pmac_irq_hw[i]->flag)
 				| lost_interrupts[i];
 			if (bits == 0)
 				continue;
-			/* lz = number of 0 bits to left of most sig. 1 */
-			asm ("cntlzw %0,%1" : "=r" (lz) : "r" (bits));
-			irq -= lz;
-
-			/* Here, we handle interrupts coming from Gatwick, normal interrupt
-			   code will take care of acking and masking the irq on Gatwick itself
-			   but we ack&mask the Gatwick main interrupt on Heathrow now. It's
-			   unmasked later, after interrupt handling. -- BenH 
-			 */
-			if (irq == second_irq) {
-				mask_and_ack_irq(second_irq);
-				for (irq = max_irqs - 1; irq > max_real_irqs; irq -= 32) {
-					i = irq >> 5;
-					bits = ld_le32(&pmac_irq_hw[i]->flag)
-						| lost_interrupts[i];
-					if (bits == 0)
-						continue;
-					/* lz = number of 0 bits to left of most sig. 1 */
-					asm ("cntlzw %0,%1" : "=r" (lz) : "r" (bits));
-					irq -= lz;
-					break;
-				}
-				/* If not found, on exit, irq is 63 (128-1-32-32).
-				   We set it to -1 and revalidate second controller
-				 */
-				if (irq < max_real_irqs)
-				{
-					irq -= max_real_irqs;
-					unmask_irq(second_irq);
-				}
-#ifdef SHOW_GATWICK_IRQS
-				printk("Gatwick irq %d (i:%d, bits:0x%08lx\n", irq, i, bits);
-#endif
-			}
+			irq -= cntlzw(bits);
 			break;
 		}
+
+		/* Here, we handle interrupts coming from Gatwick,
+		 * normal interrupt code will take care of acking and
+		 * masking the irq on Gatwick itself but we ack&mask
+		 * the Gatwick main interrupt on Heathrow now. It's
+		 * unmasked later, after interrupt handling. -- BenH 
+		 */
+		if (irq == second_irq) {
+			mask_and_ack_irq(second_irq);
+			for (irq = max_irqs - 1; irq > max_real_irqs; irq -= 32) {
+				int i = irq >> 5;
+				bits = ld_le32(&pmac_irq_hw[i]->flag)
+					| lost_interrupts[i];
+				if (bits == 0)
+					continue;
+				irq -= cntlzw(bits);
+				break;
+			}
+			/* If not found, on exit, irq is 63 (128-1-32-32).
+			 * We set it to -1 and revalidate second controller
+			 */
+			if (irq < max_real_irqs) {
+				irq = -1;
+				unmask_irq(second_irq);
+			}
+#ifdef SHOW_GATWICK_IRQS
+			printk("Gatwick irq %d (i:%d, bits:0x%08lx\n", irq, i, bits);
+#endif
+		}
+
 		break;
 	case _MACH_chrp:
 		irq = openpic_irq(0);
@@ -785,8 +797,7 @@ apus_out:
 #endif	
 	}
 
-	/* we can get -1 interrupts from the Gatwick now. -- Cort */
-	if (irq < -1) {
+	if (irq < 0) {
 		printk(KERN_DEBUG "Bogus interrupt %d from PC = %lx\n",
 		       irq, regs->nip);
 		spurious_interrupts++;
