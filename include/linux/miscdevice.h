@@ -8,6 +8,7 @@
 #define AMIGAMOUSE_MINOR 4
 #define ATARIMOUSE_MINOR 5
 #define SUN_MOUSE_MINOR 6
+#define SUN_OPENPROM_MINOR 40
 #define MISC_DYNAMIC_MINOR 255
 
 extern int misc_init(void);
