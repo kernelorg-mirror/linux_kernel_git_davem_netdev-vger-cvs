@@ -1,5 +1,5 @@
 /*
- * $Id: m8xx_setup.c,v 1.1 1999/09/14 05:30:23 dmalek Exp $
+ * $Id: m8xx_setup.c,v 1.2 1999/09/15 00:46:04 dmalek Exp $
  *
  *  linux/arch/ppc/kernel/setup.c
  *
@@ -64,6 +64,7 @@ extern void mackbd_init_hw(void);
 
 extern unsigned long loops_per_sec;
 
+unsigned char __res[sizeof(bd_t)] = {0,};
 unsigned long empty_zero_page[1024];
 
 #ifdef CONFIG_BLK_DEV_RAM
@@ -469,7 +470,7 @@ m8xx_init(unsigned long r3, unsigned long r4, unsigned long r5,
 	ppc_md.get_cpuinfo    = NULL;
 	ppc_md.irq_cannonicalize = NULL;
 	ppc_md.init_IRQ       = m8xx_init_IRQ;
-	ppc_md.do_IRQ         = m8xx_do_IRQ;
+	ppc_md.get_irq	      = m8xx_get_irq;
 	ppc_md.init           = NULL;
 
 	ppc_md.restart        = m8xx_restart;

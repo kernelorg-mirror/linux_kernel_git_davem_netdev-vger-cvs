@@ -80,6 +80,7 @@ struct hw_interrupt_type ppc8xx_pic = {
 	0
 };
 
+#if 0
 void
 m8xx_do_IRQ(struct pt_regs *regs,
 	   int            cpu,
@@ -106,6 +107,24 @@ m8xx_do_IRQ(struct pt_regs *regs,
                 ppc_irq_dispatch_handler( regs, irq );
 	}
 
+}
+#endif
+
+
+int
+m8xx_get_irq(struct pt_regs *regs)
+{
+	int irq;
+        unsigned long bits = 0;
+
+        /* For MPC8xx, read the SIVEC register and shift the bits down
+         * to get the irq number.         */
+        bits = ((immap_t *)IMAP_ADDR)->im_siu_conf.sc_sivec;
+        irq = bits >> 26;
+#if 0
+        irq += ppc8xx_pic.irq_offset;
+#endif
+	return irq;
 }
 
 /* The MBX is the only 8xx board that uses the 8259.

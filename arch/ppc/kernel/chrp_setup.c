@@ -349,6 +349,46 @@ chrp_irq_cannonicalize(u_int irq)
 	}
 }
 
+int chrp_get_irq( struct pt_regs *regs )
+{
+        int irq;
+
+        irq = openpic_irq( smp_processor_id() );
+        if (irq == IRQ_8259_CASCADE)
+        {
+                /*
+                 * This magic address generates a PCI IACK cycle.
+                 */
+		if ( chrp_int_ack_special )
+			irq = *chrp_int_ack_special;
+		else
+			irq = i8259_irq( smp_processor_id() );
+                /*
+                 * Acknowledge as soon as possible to allow i8259
+                 * interrupt nesting                         */
+                openpic_eoi( smp_processor_id() );
+        }
+        if (irq == OPENPIC_VEC_SPURIOUS)
+                /*
+                 * Spurious interrupts should never be
+                 * acknowledged
+                 */
+		irq = -1;
+	return irq;
+}
+
+void chrp_post_irq(int irq)
+{
+	/*
+	 * If it's an i8259 irq then we've already done the
+	 * openpic irq.  So we just check to make sure the controller
+	 * is an openpic and if it is then eoi -- Cort
+	 */
+	if ( irq_desc[irq].ctl == &open_pic )
+		openpic_eoi( smp_processor_id() );
+}
+
+#if 0
 void
 chrp_do_IRQ(struct pt_regs *regs,
 	    int            cpu,
@@ -423,9 +463,9 @@ out:
         if (!openpic_eoi_done)
                 openpic_eoi(0);
 }
+#endif
 
-void __init
-	   chrp_init_IRQ(void)
+void __init chrp_init_IRQ(void)
 {
 	struct device_node *np;
 	int i;
@@ -456,9 +496,8 @@ void __init
 }
 
 void __init
-	   chrp_init2(void)
+chrp_init2(void)
 {
-	/* Should this be here? - Corey */
 	pmac_nvram_init();
 }
 
@@ -471,8 +510,9 @@ int chrp_ide_ports_known = 0;
 ide_ioreg_t chrp_ide_regbase[MAX_HWIFS];
 ide_ioreg_t chrp_idedma_regbase;
 
-void chrp_ide_probe(void) {
-
+void
+chrp_ide_probe(void)
+{
         struct pci_dev *pdev = pci_find_device(PCI_VENDOR_ID_WINBOND, PCI_DEVICE_ID_WINBOND_82C105, NULL);
 
         chrp_ide_ports_known = 1;
@@ -591,7 +631,8 @@ void __init
 	ppc_md.get_cpuinfo    = chrp_get_cpuinfo;
 	ppc_md.irq_cannonicalize = chrp_irq_cannonicalize;
 	ppc_md.init_IRQ       = chrp_init_IRQ;
-	ppc_md.do_IRQ         = chrp_do_IRQ;
+	ppc_md.get_irq        = chrp_get_irq;
+	ppc_md.post_irq	      = chrp_post_irq;
 		
 	ppc_md.init           = chrp_init2;
 
@@ -668,7 +709,8 @@ void __init
 	if ( ppc_md.progress ) ppc_md.progress("Linux/PPC "UTS_RELEASE"\n", 0x0);
 }
 
-void chrp_progress(char *s, unsigned short hex)
+void
+chrp_progress(char *s, unsigned short hex)
 {
 	extern unsigned int rtas_data;
 	int max_width, width;

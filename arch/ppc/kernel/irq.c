@@ -1,5 +1,5 @@
 /*
- * $Id: irq.c,v 1.111 1999/09/14 05:26:43 dmalek Exp $
+ * $Id: irq.c,v 1.112 1999/09/14 19:07:38 cort Exp $
  *
  *  arch/ppc/kernel/irq.c
  *
@@ -288,11 +288,27 @@ void ppc_irq_dispatch_handler(struct pt_regs *regs, int irq)
 asmlinkage void do_IRQ(struct pt_regs *regs, int isfake)
 {
 	int cpu = smp_processor_id();
+	int irq;
 
-        hardirq_enter(cpu);
-        ppc_md.do_IRQ(regs, cpu, isfake);
-        hardirq_exit(cpu);
+        hardirq_enter( cpu );
+
+	/* every arch is required to have a get_irq -- Cort */
+	irq = ppc_md.get_irq( regs );
+	if ( irq < 0 )
+	{
+                printk(KERN_DEBUG "Bogus interrupt %d from PC = %lx\n",
+                       irq, regs->nip);
+                ppc_spurious_interrupts++;
+		return;
+	}
+	ppc_irq_dispatch_handler( regs, irq );
+	if ( ppc_md.post_irq )
+		ppc_md.post_irq( irq );
+	
+        hardirq_exit( cpu );
 }
+
+
 
 unsigned long probe_irq_on (void)
 {

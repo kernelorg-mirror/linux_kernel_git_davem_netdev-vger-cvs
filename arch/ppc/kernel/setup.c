@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.156 1999/09/14 19:34:35 cort Exp $
+ * $Id: setup.c,v 1.157 1999/09/15 00:05:07 dmalek Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -95,12 +95,10 @@ struct machdep_calls ppc_md;
 
 /* copy of the residual data */
 #ifndef CONFIG_8xx
-unsigned char __res[sizeof(RESIDUAL)] __prepdata = {0,};
+extern unsigned char __res[sizeof(RESIDUAL)];
 #else
-unsigned char __res[sizeof(bd_t)] = {0,};
+extern unsigned char __res[sizeof(bd_t)];
 #endif
-
-RESIDUAL *res = (RESIDUAL *)&__res;
 
 /*
  * Perhaps we can put the pmac screen_info[] here
@@ -291,7 +289,7 @@ int get_cpuinfo(char *buffer)
 		{
 			bd_t	*binfo;
 			
-			binfo = (bd_t *)res;
+			binfo = (bd_t *)__res;
 
 			len += sprintf(len+buffer, "clock\t\t: %dMHz\n",
 							binfo->bi_intfreq);

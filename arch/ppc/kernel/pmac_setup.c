@@ -375,7 +375,9 @@ void __init
 pmac_init2(void)
 {
 	pmac_nvram_init();
+#ifdef CONFIG_PMAC_PBOOK	
 	media_bay_init();
+#endif	
 }
 
 #ifdef CONFIG_SCSI
@@ -632,7 +634,7 @@ pmac_init(unsigned long r3, unsigned long r4, unsigned long r5,
 	ppc_md.get_cpuinfo    = pmac_get_cpuinfo;
 	ppc_md.irq_cannonicalize = NULL;
 	ppc_md.init_IRQ       = pmac_pic_init;
-	ppc_md.do_IRQ         = pmac_do_IRQ;
+	ppc_md.get_irq        = pmac_get_irq;
 	ppc_md.init           = pmac_init2;
 
 	ppc_md.restart        = pmac_restart;
@@ -671,4 +673,3 @@ pmac_init(unsigned long r3, unsigned long r4, unsigned long r5,
         ppc_ide_md.io_base = _IO_BASE;	/* actually too early for this :-( */
 #endif		
 }
-
