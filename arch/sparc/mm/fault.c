@@ -197,10 +197,10 @@ bad_area:
 		return;
 	}
 	/* Also check for window testing... */
-	if(current->testing_windows) {
+	if(current->tss.testing_windows) {
 		regs->pc = regs->npc;
 		regs->npc += 4;
-		current->window_test_success = 0;
+		current->tss.window_test_success = 0;
 		return;
 	}
 	if((unsigned long) address < PAGE_SIZE) {
