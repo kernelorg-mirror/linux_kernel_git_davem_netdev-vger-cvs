@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp.c,v 1.183 2000-12-13 19:59:05 davem Exp $
+ * Version:	$Id: tcp.c,v 1.184 2001-01-25 10:07:27 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -1002,12 +1002,16 @@ ssize_t do_tcp_sendpages(struct sock *sk, struct page **pages, int poffset, size
 		skb = sk->write_queue.prev;
 		if (tp->send_head &&
 		    (copy = mss_now - skb->len) > 0) {
+			int full = 0;
 			int i = skb_shinfo(skb)->nr_frags;
-			if (i >= MAX_SKB_FRAGS) {
-				TCP_SKB_CB(skb)->flags |= TCPCB_FLAG_PSH;
-				tp->pushed_seq = tp->write_seq;
-				__tcp_push_pending_frames(sk, tp, mss_now, 1);
-			} else {
+			if (i &&
+			    skb_shinfo(skb)->frags[i-1].page == page &&
+			    skb_shinfo(skb)->frags[i-1].page_offset +
+			    skb_shinfo(skb)->frags[i-1].size == offset) {
+				if (copy > size)
+					copy = size;
+				skb_shinfo(skb)->frags[i-1].size += copy;
+			} else if (i < MAX_SKB_FRAGS) {
 				if (copy > size)
 					copy = size;
 
@@ -1016,6 +1020,14 @@ ssize_t do_tcp_sendpages(struct sock *sk, struct page **pages, int poffset, size
 				skb_shinfo(skb)->frags[i].page_offset = offset;
 				skb_shinfo(skb)->frags[i].size = copy;
 				skb_shinfo(skb)->nr_frags = i+1;
+			} else {
+				full = 1;
+			}
+			if (full) {
+				TCP_SKB_CB(skb)->flags |= TCPCB_FLAG_PSH;
+				tp->pushed_seq = tp->write_seq;
+				__tcp_push_pending_frames(sk, tp, mss_now, 1);
+			} else {
 				skb->len += copy;
 				skb->data_len += copy;
 				skb->ip_summed = CHECKSUM_HW;
