@@ -136,7 +136,8 @@ struct irqaction {
 	const char *name;
 };
 
-static struct irqaction irq_action[16] = {
+/* Exported for entry.S */
+struct irqaction irq_action[16] = {
   { NULL, 0, 0, NULL }, { NULL, 0, 0, NULL },
   { NULL, 0, 0, NULL }, { NULL, 0, 0, NULL },
   { NULL, 0, 0, NULL }, { NULL, 0, 0, NULL },
@@ -210,8 +211,8 @@ void unexpected_irq(int irq, struct pt_regs * regs)
         printk("Expecting: ");
         for (i = 0; i < 16; i++)
                 if (irq_action[i].handler)
-                        printk("[%s:%d:0x%x] ", irq_action[i].name, i,
-			       irq_action [i].handler);
+                        printk("[%s:%d:0x%x] ", irq_action[i].name, (int) i,
+			       (unsigned int) irq_action[i].handler);
         printk("AIEEE\n");
 	prom_halt();
 }
@@ -252,21 +253,8 @@ asmlinkage void do_IRQ(int irq, struct pt_regs * regs)
 asmlinkage void do_sparc_timer(int irq, struct pt_regs * regs)
 {
 	struct irqaction *action = irq + irq_action;
-	register volatile int clear;
 
 	kstat.interrupts[irq]++;
-
-	/* Update the task_struct */
-	current->tss.pc = regs->pc;
-	current->tss.npc = regs->npc;
-	current->tss.psr = regs->psr;
-	current->tss.usp = regs->u_regs[14];
-	current->tss.yreg = regs->y;
-
-	/* I do the following already in the entry code, better safe than
-	 * sorry for now. Reading the limit register clears the interrupt.
-	 */
-	clear = TIMER_STRUCT->timer_limit14;
 
 	action->handler(irq, regs);
 	return;
@@ -296,9 +284,12 @@ int request_irq(unsigned int irq, void (*handler)(int, struct pt_regs *),
 	if(irq > 14)  /* Only levels 1-14 are valid on the Sparc. */
 		return -EINVAL;
 
+	/* i386 keyboard interrupt request, just return */
+	if(irq == 1) return 0;
+
 	/* sched_init() requesting the timer IRQ */
 	if(irq == 0) {
-		irq = 14;
+		irq = 10;
 		probe_clock(first_descent);
 	}
 
