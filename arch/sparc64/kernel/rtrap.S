@@ -1,4 +1,4 @@
-/* $Id: rtrap.S,v 1.20 1997-06-02 06:33:33 davem Exp $
+/* $Id: rtrap.S,v 1.21 1997-06-02 07:26:54 davem Exp $
  * rtrap.S: Preparing for return from trap on Sparc V9.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -42,7 +42,7 @@ rtrap:	sethi		%hi(bh_active), %l2
 	andn		%l1, %l4, %l1
 	be,pt		%icc, to_user
 	 andn		%l7, PSTATE_IE, %l7
-3:	ldx		[%g6 + AOFF_task_tss + AOFF_thread_ctx], %l6
+3:	ldx		[%g6 + AOFF_task_tss + AOFF_thread_ctx], %l0
 	ldx		[%sp + STACK_BIAS + REGWIN_SZ + PT_V9_G1], %g1
 	ldx		[%sp + STACK_BIAS + REGWIN_SZ + PT_V9_G2], %g2
 
@@ -78,7 +78,7 @@ rtrap:	sethi		%hi(bh_active), %l2
 	 restore
 	sethi		%uhi(KERNBASE), %l5
 	sllx		%l5, 32, %l5
-	stxa		%l6, [%l7] ASI_DMMU
+	stxa		%l0, [%l7] ASI_DMMU
 	flush		%l5
 	rdpr		%wstate, %l1
 
@@ -116,10 +116,10 @@ check_signal:
 	call	do_signal
 	 add	%sp, STACK_BIAS + REGWIN_SZ, %o1
 	ldx	[%g6 + AOFF_task_tss + AOFF_thread_w_saved], %o2
-check_user_wins:				! XXX Odd insn fetch
+	clr	%l6
+check_user_wins:
 	brz,pt	%o2, 3b
 	 nop
-	nop
 
 	call	fault_in_user_windows
 	 add	%sp, STACK_BIAS + REGWIN_SZ, %o0
