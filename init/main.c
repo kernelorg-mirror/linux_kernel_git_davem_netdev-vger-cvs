@@ -72,6 +72,7 @@ extern unsigned long pci_init(unsigned long, unsigned long);
 extern long mca_init(long, long);
 extern long sbus_init(long, long);
 extern void sysctl_init(void);
+extern void filescache_init(void);
 
 extern void smp_setup(char *str, int *ints);
 extern void no_scroll(char *str, int *ints);
@@ -886,6 +887,7 @@ __initfunc(asmlinkage void start_kernel(void))
 	proc_root_init();
 #endif
 	uidcache_init();
+	filescache_init();
 	vma_init();
 	buffer_init();
 	inode_init();
