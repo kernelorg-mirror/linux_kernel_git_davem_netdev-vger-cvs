@@ -177,6 +177,7 @@ EXPORT_SYMBOL(generic_file_write);
 EXPORT_SYMBOL(generic_file_mmap);
 EXPORT_SYMBOL(generic_readpage);
 EXPORT_SYMBOL(file_lock_table);
+EXPORT_SYMBOL(locks_remove_flock);
 EXPORT_SYMBOL(posix_lock_file);
 EXPORT_SYMBOL(posix_test_lock);
 EXPORT_SYMBOL(posix_block_lock);
