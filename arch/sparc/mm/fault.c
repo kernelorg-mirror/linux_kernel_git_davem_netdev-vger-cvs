@@ -222,7 +222,7 @@ bad_area:
  */
 
 /* #define DEBUG_WINFAULT */
-
+extern void show_regwindow(struct reg_window *);
 asmlinkage void do_sparc_winfault(struct pt_regs *regs, int push)
 {
 	int wincount = 0;
@@ -233,14 +233,16 @@ asmlinkage void do_sparc_winfault(struct pt_regs *regs, int push)
 #ifdef DEBUG_WINFAULT
 	{
 		int i;
-		printk("wfault<%d>: WINDOW DUMP --> ", push);
-		if(push)
+		printk("%s[%d]wfault<%d>: WINDOW DUMP --> ", current->comm,
+		       current->pid, push);
+		if(push==1)
 			for(i = 0; i < tsp->w_saved; i++)
 				printk("w[%d]sp<%08lx>, ",
 				       i, tsp->rwbuf_stkptrs[i]);
 		else
 			printk("w[0]sp<%08lx>", regs->u_regs[UREG_FP]);
-		printk("\n");
+		if(push!=2)
+			printk("\n");
 	}
 #endif
 	if(push==1) {
@@ -278,6 +280,10 @@ asmlinkage void do_sparc_winfault(struct pt_regs *regs, int push)
 			       sizeof(struct reg_window));
 		if(push==2 && !signal) {
 			unsigned long sp = tsp->reg_window[0].ins[6];
+#ifdef DEBUG_WINFAULT
+			printk(", w[1]sp<%08lx>\n", sp);
+			show_regwindow(&tsp->reg_window[0]);
+#endif
 			if((sp & 7) || (sp > KERNBASE) ||
 			   verify_area(VERIFY_READ, (char *) sp,
 				       sizeof(struct reg_window)))

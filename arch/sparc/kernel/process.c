@@ -51,6 +51,16 @@ void hard_reset_now(void)
 	prom_halt();
 }
 
+void show_regwindow(struct reg_window *rw)
+{
+	printk("l0:%08lx l1:%08lx l2:%08lx l3:%08lx l4:%08lx l5:%08lx l6:%08lx l7:%08lx\n",
+	       rw->locals[0], rw->locals[1], rw->locals[2], rw->locals[3],
+	       rw->locals[4], rw->locals[5], rw->locals[6], rw->locals[7]);
+	printk("i0:%08lx i1:%08lx i2:%08lx i3:%08lx i4:%08lx i5:%08lx i6:%08lx i7:%08lx\n",
+	       rw->ins[0], rw->ins[1], rw->ins[2], rw->ins[3],
+	       rw->ins[4], rw->ins[5], rw->ins[6], rw->ins[7]);
+}
+
 void show_regs(struct pt_regs * regs)
 {
         printk("PSR: %08lx PC: %08lx NPC: %08lx Y: %08lx\n", regs->psr,
@@ -92,6 +102,7 @@ void flush_thread(void)
 	/* Make sure old user windows don't get in the way. */
 	mmu_flush_hook(current);
 	flush_user_windows();
+	current->signal &= ~(1<<(SIGILL-1));
 	current->tss.w_saved = 0;
 	current->tss.uwinmask = 0;
 

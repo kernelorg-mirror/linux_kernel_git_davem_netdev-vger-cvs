@@ -710,7 +710,8 @@ C_LABEL(sys_sigreturn):
 	 * of SunOS vfork() will use sys_clone() instead.
 	 */
 	.align	4
-	.globl	C_LABEL(sys_fork)
+	.globl	C_LABEL(sys_fork), C_LABEL(sys_vfork)
+C_LABEL(sys_vfork):
 C_LABEL(sys_fork):
 	/* Save the kernel state as of now. */
 	FLUSH_ALL_KERNEL_WINDOWS;
@@ -752,6 +753,7 @@ C_LABEL(sys_clone):
 	b	scall_store_args
 	 nop
 
+#if 0 /* XXX Much later... XXX */
 	/* Whee, vfork... */
 	.globl	C_LABEL(sys_vfork)
 C_LABEL(sys_vfork):
@@ -764,13 +766,15 @@ C_LABEL(sys_vfork):
 	std	%g4, [%g6 + THREAD_KPSR]
 	std	%sp, [%g6 + THREAD_KSP]
 
-	set	(0x00002100 | SIGCHLD), %o0
+	set	(0x2100 | SIGCHLD), %o0			! CLONE_VFORK,CLONE_VM,SIGCHLD
 	mov	%fp, %o1				! use current usp
+1:
 	call	C_LABEL(do_fork)
 	 add	%sp, STACKFRAME_SZ, %o2			! arg2:	pt_regs ptr
 
 	b	scall_store_args
 	 nop
+#endif
 
 	/* All system calls enter here... */
 	.align	4

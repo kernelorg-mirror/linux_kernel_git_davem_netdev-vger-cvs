@@ -140,7 +140,7 @@ struct mm_struct {
 		0, 0, 0, 0, \
 		0, 0, 0, 0, \
 		0, 0, 0, 0, \
-		0, \
+		0, NULL, \
 		&init_mmap, &init_mmap }
 
 struct signal_struct {
