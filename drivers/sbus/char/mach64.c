@@ -1,4 +1,4 @@
-/* $Id: mach64.c,v 1.10 1997-10-08 09:14:35 ecd Exp $
+/* $Id: mach64.c,v 1.11 1997-10-17 04:13:35 davem Exp $
  * mach64.c: Ultra/PCI Mach64 console driver.
  *
  * Just about all of this is from the PPC/mac driver, see that for
@@ -169,7 +169,6 @@ int mach64_init(fbinfo_t *fb)
 	struct linux_pbm_info *pbm;
 	unsigned long addr;
 	unsigned int tmp;
-	int rng;
 
 	memset(&mach64, 0, sizeof(mach64));
 	for(pdev = pci_devices; pdev; pdev = pdev->next) {
