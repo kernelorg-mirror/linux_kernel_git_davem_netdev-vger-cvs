@@ -1,4 +1,4 @@
-/* $Id: tg3.h,v 1.33 2001-08-07 08:16:16 davem Exp $
+/* $Id: tg3.h,v 1.34 2001-08-07 09:25:12 davem Exp $
  * tg3.h: Definitions for Broadcom Tigon3 ethernet driver.
  *
  * Copyright (C) 2001 David S. Miller (davem@redhat.com)
@@ -9,6 +9,14 @@
 
 #define TG3_64BIT_REG_HIGH		0x00UL
 #define TG3_64BIT_REG_LOW		0x04UL
+
+/* Descriptor block info. */
+#define TG3_BDINFO_HOST_ADDR		0x0UL /* 64-bit */
+#define TG3_BDINFO_FLAGS		0x8UL /* 16-bit */
+#define  BDINFO_FLAGS_USE_EXT_RECV	0x0001
+#define  BDINFO_FLAGS_DISABLED		0x0002
+#define TG3_BDINFO_MAXLEN		0xaUL /* 16-bit */
+#define TG3_BDINFO_NIC_ADDR		0xcUL /* 32-bit */
 
 /* First 256 bytes are a mirror of PCI config space. */
 #define TG3PCI_VENDOR			0x00000000
@@ -574,18 +582,9 @@
 #define  RCVDBDI_STATUS_INV_RING_SZ	0x00000010
 #define RCVDBDI_SPLIT_FRAME_MINSZ	0x00002408
 /* 0x240c --> 0x2440 unused */
-#define RCVDBDI_JUMBO_HOST_RNG_ADDR	0x00002440 /* 64-bit */
-#define RCVDBDI_JUMBO_FLAGS		0x00002448 /* 16-bit */
-#define RCVDBDI_JUMBO_MAXLEN		0x0000244a /* 16-bit */
-#define RCVDBDI_JUMBO_NIC_RNG_ADDR	0x0000244c /* 32-bit */
-#define RCVDBDI_STD_HOST_RNG_ADDR	0x00002450 /* 64-bit */
-#define RCVDBDI_STD_FLAGS		0x00002458 /* 16-bit */
-#define RCVDBDI_STD_MAXLEN		0x0000245a /* 16-bit */
-#define RCVDBDI_STD_NIC_RNG_ADDR	0x0000245c /* 32-bit */
-#define RCVDBDI_MINI_HOST_RNG_ADDR	0x00002460 /* 64-bit */
-#define RCVDBDI_MINI_FLAGS		0x00002468 /* 16-bit */
-#define RCVDBDI_MINI_MAXLEN		0x0000246a /* 16-bit */
-#define RCVDBDI_MINI_NIC_RNG_ADDR	0x0000246c /* 32-bit */
+#define RCVDBDI_JUMBO_BD		0x00002440 /* TG3_BDINFO_... */
+#define RCVDBDI_STD_BD			0x00002450 /* TG3_BDINFO_... */
+#define RCVDBDI_MINI_BD			0x00002460 /* TG3_BDINFO_... */
 #define RCVDBDI_JUMBO_CON_IDX		0x00002470
 #define RCVDBDI_STD_CON_IDX		0x00002474
 #define RCVDBDI_MINI_CON_IDX		0x00002478
@@ -1114,6 +1113,15 @@
 /* 32K Window into NIC internal memory */
 #define NIC_SRAM_WIN_BASE		0x00008000
 
+/* Offsets into first 32k of NIC internal memory. */
+#define NIC_SRAM_PAGE_ZERO		0x00000000
+#define NIC_SRAM_SEND_RCB		0x00000100 /* 16 * TG3_BDINFO_... */
+#define NIC_SRAM_RCV_RET_RCB		0x00000200 /* 16 * TG3_BDINFO_... */
+#define NIC_SRAM_STATS_BLK		0x00000300
+#define NIC_SRAM_STATUS_BLK		0x00000b00
+#define NIC_SRAM_DMA_DESCS		0x00002000
+#define NIC_SRAM_BUFFER_DESC		0x00004000
+
 /* Currently this is fixed. */
 #define PHY_ADDR		0x01
 
@@ -1144,6 +1152,40 @@
 
 #define RX_OFFSET 2
 
+/* There are two ways to manage the TX descriptors on the tigon3.
+ * Either the descriptors are in host DMA'able memory, or they
+ * exist only in the cards on-chip SRAM.  All 16 send bds are under
+ * the same mode, they may not be configured individually.
+ *
+ * To use host memory TX descriptors:
+ *	1) Set GRC_MODE_HOST_SENDBDS in GRC_MODE register.
+ *	   Make sure GRC_MODE_4X_NIC_SEND_RINGS is clear.
+ *	2) Allocate DMA'able memory.
+ *	3) In NIC_SRAM_SEND_RCB (of desired index) of on-chip SRAM:
+ *	   a) Set TG3_BDINFO_HOST_ADDR to DMA address of memory
+ *	      obtained in step 2
+ *	   b) Set TG3_BDINFO_NIC_ADDR to NIC_SRAM_BUFFER_DESC.
+ *	   c) Set TG3_BDINFO_MAXLEN to number of TX descriptors.
+ *	   d) Clear TG3_BDINFO_FLAGS
+ *	4) Access TX descriptors via host memory.  The chip
+ *	   will refetch into local SRAM as needed when producer
+ *	   indexes are updated.
+ *
+ * To use on-chip TX descriptors:
+ *	1) Set GRC_MODE_4X_NIC_SEND_RINGS in GRC_MODE register.
+ *	   Make sure GRC_MODE_HOST_SENDBDS is clear.
+ *	2) In NIC_SRAM_SEND_RCB (of desired index) of on-chip SRAM:
+ *	   a) Set TG3_BDINFO_HOST_ADDR to zero.
+ *	   b) Set TG3_BDINFO_NIC_ADDR to NIC_SRAM_BUFFER_DESC
+ *	   c) TG3_BDINFO_{MAXLEN,FLAGS} are both don't care.
+ *	3) Access TX descriptors directly in on-chip SRAM
+ *	   using normal {read,write}l().  (and not using
+ *         pointer dereferencing of ioremap()'d memory like
+ *	   the broken Broadcom driver does)
+ *
+ * Note that BDINFO_FLAGS_DISABLED should be set in the
+ * TG3_BDINFO_FLAGS of all unused SEND_RCB indices.
+ */
 struct tg3_tx_buffer_desc {
 	u32				addr_hi;
 	u32				addr_lo;
@@ -1357,30 +1399,31 @@ struct ring_info {
 	dma_addr_t			mapping;
 };
 
+struct tg3_config_info {
+	u32				flags;
+};
+
 struct tg3 {
 	spinlock_t			lock;
-	unsigned long			regs;
-
-	int				rx_new, rx_old;
-	int				tx_new, tx_old;
+	u32				tx_std_ptr;
+	u32				rx_std_ptr;
+	spinlock_t			indirect_lock;
 
 	struct net_device_stats		net_stats;
 
-	spinlock_t			indirect_lock;
-
-	unsigned long			tg3_flags;
-#define TG3_FLAG_PCIX_MODE		0x00000001UL
-#define TG3_FLAG_PCI_66MHZ		0x00000002UL
-#define TG3_FLAG_PCI_32BIT		0x00000004UL
-#define TG3_FLAG_BROKEN_CHECKSUMS	0x00000008UL
-#define TG3_FLAG_TX_PSEUDO_CSUM		0x00000010UL
-#define TG3_FLAG_RX_PSEUDO_CSUM		0x00000020UL
-#define TG3_FLAG_NIC_SEND_BD		0x00000040UL
-#define TG3_FLAG_AUTONEG_DISABLE	0x00000080UL
-#define TG3_FLAG_USE_PHY_IRQ		0x00000100UL
-#define TG3_FLAG_PHY_RESET_ON_INIT	0x00000200UL
-#define TG3_FLAG_PCIX_TARGET_HWBUG	0x00000400UL
-#define TG3_FLAG_TAGGED_IRQ_STATUS	0x00000800UL
+	u32				tg3_flags;
+#define TG3_FLAG_PCIX_MODE		0x00000001
+#define TG3_FLAG_PCI_66MHZ		0x00000002
+#define TG3_FLAG_PCI_32BIT		0x00000004
+#define TG3_FLAG_BROKEN_CHECKSUMS	0x00000008
+#define TG3_FLAG_TX_PSEUDO_CSUM		0x00000010
+#define TG3_FLAG_RX_PSEUDO_CSUM		0x00000020
+#define TG3_FLAG_NIC_SEND_BD		0x00000040
+#define TG3_FLAG_AUTONEG_DISABLE	0x00000080
+#define TG3_FLAG_USE_PHY_IRQ		0x00000100
+#define TG3_FLAG_PHY_RESET_ON_INIT	0x00000200
+#define TG3_FLAG_PCIX_TARGET_HWBUG	0x00000400
+#define TG3_FLAG_TAGGED_IRQ_STATUS	0x00000800
 
 	struct timer_list		link_timer;
 	int				timer_ticks;
@@ -1430,18 +1473,17 @@ struct tg3 {
 	 (X) == PHY_ID_BCM5411 || (X) == PHY_ID_BCM5701 || \
 	 (X) == PHY_ID_BCM8002 || (X) == PHY_ID_SERDES)
 
+	unsigned long			regs;
 	struct pci_dev			*pdev;
 	struct net_device		*dev;
 
 	struct tg3_rx_buffer_desc	*rx_std;
 	struct ring_info		*rx_std_buffers;
 	dma_addr_t			rx_std_mapping;
-	unsigned long			rx_std_ptr;
 
 	struct tg3_tx_buffer_desc	*tx_ring;
 	struct ring_info		*tx_buffers;
 	dma_addr_t			tx_desc_mapping;
-	unsigned long			tx_std_ptr;
 
 	struct tg3_hw_status		*hw_status;
 	dma_addr_t			status_mapping;
