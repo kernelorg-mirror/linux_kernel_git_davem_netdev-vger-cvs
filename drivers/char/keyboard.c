@@ -897,19 +897,25 @@ static inline unsigned char getleds(void){
  * used, but this allows for easy and efficient race-condition
  * prevention later on.
  */
+
+int keyboard_hardware_ready;
+
 static void kbd_bh(unsigned long dummy)
 {
-	unsigned char leds = getleds();
+	if (keyboard_hardware_ready) {
+		unsigned char leds = getleds();
 
-	if (leds != ledstate) {
-		ledstate = leds;
-		kbd_leds(leds);
-		if (kbd_ledfunc) kbd_ledfunc(leds);
+		if (leds != ledstate) {
+			ledstate = leds;
+			kbd_leds(leds);
+			if (kbd_ledfunc)
+				kbd_ledfunc(leds);
+		}
 	}
 }
 
 EXPORT_SYMBOL(keyboard_tasklet);
-DECLARE_TASKLET_DISABLED(keyboard_tasklet, kbd_bh, 0);
+DECLARE_TASKLET(keyboard_tasklet, kbd_bh, 0);
 
 typedef void (pm_kbd_func) (void);
 
@@ -935,7 +941,8 @@ int __init kbd_init(void)
 
 	kbd_init_hw();
 
-	tasklet_enable(&keyboard_tasklet);
+	keyboard_hardware_ready = 1;
+
 	tasklet_schedule(&keyboard_tasklet);
 	
 	pm_kbd = pm_register(PM_SYS_DEV, PM_SYS_KBC, pm_kbd_request_override);
