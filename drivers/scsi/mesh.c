@@ -281,10 +281,6 @@ mesh_detect(Scsi_Host_Template *tp)
 		*prev_statep = ms;
 		prev_statep = &ms->next;
 
-		if (request_irq(ms->meshintr, do_mesh_interrupt, 0, "MESH", ms)) {
-			printk(KERN_ERR "MESH: can't get irq %d\n", ms->meshintr);
-		}
-
 		if ((cfp = (int *) get_property(mesh, "clock-frequency",
 						NULL))) {
 			ms->clk_freq = *cfp;
@@ -299,6 +295,10 @@ mesh_detect(Scsi_Host_Template *tp)
 			mesh_sync_period = minper;
 
 		mesh_init(ms);
+
+		if (request_irq(ms->meshintr, do_mesh_interrupt, 0, "MESH", ms)) {
+			printk(KERN_ERR "MESH: can't get irq %d\n", ms->meshintr);
+		}
 
 		++nmeshes;
 	}
