@@ -56,6 +56,7 @@
 #define MATSUSHITA_CDROM4_MAJOR 28
 #define STL_SIOMEMMAJOR 28
 #define AZTECH_CDROM_MAJOR 29
+#define GRAPHDEV_MAJOR 29	/* SparcLinux /dev/fb */
 #define CM206_CDROM_MAJOR 32
 #define IDE2_MAJOR	33
 #define IDE3_MAJOR	34
