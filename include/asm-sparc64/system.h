@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.65 2001-11-15 15:49:25 davem Exp $ */
+/* $Id: system.h,v 1.66 2001-11-15 16:26:16 davem Exp $ */
 #ifndef __SPARC64_SYSTEM_H
 #define __SPARC64_SYSTEM_H
 
@@ -149,14 +149,17 @@ extern void __flushw_user(void);
 #define CHECK_LOCKS(PREV)	do { } while(0)
 #else /* SPIN_LOCK_DEBUG */
 #define CHECK_LOCKS(PREV)						\
-if ((PREV)->smp_lock_count) {						\
+if ((PREV)->thread.smp_lock_count) {					\
 	unsigned long rpc;						\
 	__asm__ __volatile__("mov %%i7, %0" : "=r" (rpc));		\
 	printk(KERN_CRIT "(%s)[%d]: Sleeping with %d locks held!\n",	\
-	       (PREV)->comm, (PREV)->pid, (PREV)->smp_lock_count);	\
+	       (PREV)->comm, (PREV)->pid,				\
+	       (PREV)->thread.smp_lock_count);				\
 	printk(KERN_CRIT "(%s)[%d]: Last lock at %08x\n",		\
-	       (PREV)->smp_lock_pc);					\
-	printk(KERN_CRIT "(%s)[%d]: Sched caller %016lx\n", rpc);	\
+	       (PREV)->comm, (PREV)->pid,				\
+	       (PREV)->thread.smp_lock_pc);				\
+	printk(KERN_CRIT "(%s)[%d]: Sched caller %016lx\n",		\
+	       (PREV)->comm, (PREV)->pid, rpc);				\
 }
 #endif /* !(SPIN_LOCK_DEBUG) */
 
