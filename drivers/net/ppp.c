@@ -122,6 +122,13 @@ static int ppp_register_compressor (struct compressor *cp);
 static void ppp_unregister_compressor (struct compressor *cp);
 
 /*
+ * XXX: for DaveM:
+ * This is the kludge to know what size of buffer to
+ * copy back to the user... (ecd)
+ */
+extern int ifr_data_len;
+
+/*
  * Local functions
  */
 
@@ -521,7 +528,7 @@ ppp_free_buf (struct ppp_buffer *ptr)
 extern inline int
 lock_buffer (register struct ppp_buffer *buf)
 {
-	register int state;
+	register long state;
 	int flags;
 /*
  * Save the current state and if free then set it to the "busy" state
@@ -1071,6 +1078,7 @@ ppp_tty_receive (struct tty_struct *tty, const __u8 * data,
  */
 	if (ppp->flags & SC_LOG_RAWIN)
 		ppp_print_buffer ("receive buffer", data, count);
+
 /*
  * Collect the character and error condition for the character. Set the toss
  * flag for the first character error.
@@ -1083,6 +1091,7 @@ ppp_tty_receive (struct tty_struct *tty, const __u8 * data,
 				ppp->toss = *flags;
 			++flags;
 		}
+
 /*
  * Set the flags for 8 data bits and no parity.
  *
@@ -1467,6 +1476,7 @@ static void ppp_doframe_lower (struct ppp *ppp, __u8 *data, int count)
 {
 	__u16		proto = PPP_PROTOCOL (data);
 	ppp_proto_type	*proto_ptr;
+
 /*
  * Ignore empty frames
  */
@@ -1507,6 +1517,7 @@ ppp_doframe (struct ppp *ppp)
 	int	addr, ctrl, proto;
 	int	new_count;
 	__u8 *new_data;
+
 /*
  * If there is a pending error from the receiver then log it and discard
  * the damaged frame.
@@ -2674,6 +2685,8 @@ ppp_dev_ioctl_version (struct ppp *ppp, struct ifreq *ifr)
 	int error;
 	int len;
 	char *result;
+
+	ifr_data_len = 0;
 /*
  * Must have write access to the buffer.
  */
@@ -2683,8 +2696,10 @@ ppp_dev_ioctl_version (struct ppp *ppp, struct ifreq *ifr)
 /*
  * Move the version data
  */
-	if (error == 0)
+	if (error == 0) {
 		copy_to_user (result, szVersion, len);
+		ifr_data_len = len;
+	}
 
 	return error;
 }
@@ -2698,6 +2713,7 @@ ppp_dev_ioctl_stats (struct ppp *ppp, struct ifreq *ifr, struct device *dev)
 {
 	struct ppp_stats *result, temp;
 	int    error;
+	int	ifr_data_len = 0;
 /*
  * Must have write access to the buffer.
  */
@@ -2725,8 +2741,10 @@ ppp_dev_ioctl_stats (struct ppp *ppp, struct ifreq *ifr, struct device *dev)
 		}
 	}
 
-	if (error == 0)
+	if (error == 0) {
 		copy_to_user (result, &temp, sizeof (temp));
+		ifr_data_len = sizeof(temp);
+	}
 	return error;
 }
 

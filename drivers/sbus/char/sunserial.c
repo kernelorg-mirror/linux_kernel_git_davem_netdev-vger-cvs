@@ -1,4 +1,4 @@
-/* $Id: sunserial.c,v 1.49 1997-09-01 05:40:18 tdyas Exp $
+/* $Id: sunserial.c,v 1.50 1997-09-03 11:54:59 ecd Exp $
  * serial.c: Serial port driver infrastructure for the Sparc.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -13,12 +13,6 @@
 #include <asm/oplib.h>
 
 #include "sunserial.h"
-
-static int nop_rs_init(void)
-{
-	printk("Oops: %s called\n", __FUNCTION__);
-	return -ENODEV;
-}
 
 static void nop_rs_cons_hook(int chip, int out, int line)
 {
@@ -44,7 +38,7 @@ static int nop_rs_read_proc(char *page, char **start, off_t off, int count,
 
 
 struct sunserial_operations rs_ops = {
-	nop_rs_init,
+	0,
 	nop_rs_cons_hook,
 	nop_rs_kgdb_hook,
 	nop_rs_change_mouse_baud,
@@ -53,7 +47,15 @@ struct sunserial_operations rs_ops = {
 
 int rs_init(void)
 {
-	return rs_ops.rs_init();
+	struct rs_initfunc *init;
+	int err = -ENODEV;
+
+	init = rs_ops.rs_init;
+	while (init) {
+		err = init->rs_init();
+		init = init->next;
+	}
+	return err;
 }
 
 void rs_cons_hook(int chip, int out, int line)
@@ -86,21 +88,43 @@ void unregister_serial(int line)
 {
 }
 
-extern unsigned long zs_probe(unsigned long);
+void
+sunserial_setinitfunc(unsigned long *memory_start, int (*init) (void))
+{
+	struct rs_initfunc *rs_init;
+
+	*memory_start = (*memory_start + 7) & ~(7);
+	rs_init = (struct rs_initfunc *) *memory_start;
+	*memory_start += sizeof(struct rs_initfunc);
+
+	rs_init->rs_init = init;
+	rs_init->next = rs_ops.rs_init;
+	rs_ops.rs_init = rs_init;
+}
+
+extern int zs_probe(unsigned long *);
+#ifdef CONFIG_SAB82532
+extern int sab82532_probe(unsigned long *);
+#endif
 #ifdef __sparc_v9__
-extern unsigned long su_probe(unsigned long);
+extern int ps2kbd_probe(unsigned long *);
+extern int su_probe(unsigned long *);
 #endif
 
 unsigned long
 sun_serial_setup(unsigned long memory_start)
 {
-	/* probe for controllers. */
-	memory_start = zs_probe(memory_start);
-	if (rs_ops.rs_init != nop_rs_init)
+	/* Probe for controllers. */
+	if (zs_probe(&memory_start) == 0)
 		return memory_start;
+
+#ifdef CONFIG_SAB82532
+	sab82532_probe(&memory_start);
+#endif
 #ifdef __sparc_v9__
-	memory_start = su_probe(memory_start);
-	if (rs_ops.rs_init != nop_rs_init)
+	if (ps2kbd_probe(&memory_start) == 0)
+		return memory_start;
+	if (su_probe(&memory_start) == 0)
 		return memory_start;
 #endif
 

@@ -54,6 +54,10 @@ O_OBJ    := ${FB_OBJS} suncons.o sbuscons.o pcicons.o sunfb.o
 O_OBJS   := ${O_OBJ} sunkbd.o sunkeymap.o sunmouse.o sunserial.o zs.o
 M_OBJS   :=
 
+ifeq ($(ARCH),sparc64)
+O_OBJS += su.o pcikbd.o
+endif
+
 ifeq ($(CONFIG_SUN_OPENPROMIO),y)
 O_OBJS += openprom.o
 else
@@ -92,10 +96,6 @@ else
   ifeq ($(CONFIG_SAB82532),m)
   M_OBJS += sab82532.o
   endif
-endif
-
-ifeq ($(ARCH),sparc64)
-O_OBJS += su.o
 endif
 
 # Add PCI console/fb drivers here.

@@ -1,4 +1,4 @@
-/* $Id: zs.c,v 1.1 1997-08-28 02:23:43 ecd Exp $
+/* $Id: zs.c,v 1.2 1997-09-03 11:55:00 ecd Exp $
  * zs.c: Zilog serial port driver for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -1875,7 +1875,7 @@ int zs_open(struct tty_struct *tty, struct file * filp)
 
 static void show_serial_version(void)
 {
-	char *revision = "$Revision: 1.1 $";
+	char *revision = "$Revision: 1.2 $";
 	char *version, *p;
 
 	version = strchr(revision, ' ');
@@ -2338,15 +2338,7 @@ void zs_change_mouse_baud(int newbaud)
 	write_zsreg(zs_soft[channel].zs_channel, R13, ((brg >> 8) & 0xff));
 }
 
-__initfunc(static void fill_rs_operations(void))
-{
-	rs_ops.rs_init = zs_init;
-	rs_ops.rs_cons_hook = zs_cons_hook;
-	rs_ops.rs_kgdb_hook = zs_kgdb_hook;
-	rs_ops.rs_change_mouse_baud = zs_change_mouse_baud;
-}
-
-__initfunc(unsigned long zs_probe (unsigned long memory_start))
+__initfunc(int zs_probe (unsigned long *memory_start))
 {
 	char *p;
 	int node;
@@ -2373,7 +2365,7 @@ __initfunc(unsigned long zs_probe (unsigned long memory_start))
 		if(node)
 			node = prom_getchild(node);
 		if(!node)
-			return memory_start;
+			return -ENODEV;
 	} else {
 		node = prom_searchsiblings(node, "obio");
 		if(node)
@@ -2383,10 +2375,10 @@ __initfunc(unsigned long zs_probe (unsigned long memory_start))
 
 	node = prom_searchsiblings(node, "zs");
 	if (!node)
-		return memory_start;
+		return -ENODEV;
 
 no_probe:
-	p = (char *)((memory_start + 7) & ~7);
+	p = (char *)((*memory_start + 7) & ~7);
 	zs_chips = (struct sun_zslayout **)(p);
 	i = NUM_SERIAL * sizeof (struct sun_zslayout *);
 	zs_channels = (struct sun_zschannel **)(p + i);
@@ -2406,9 +2398,13 @@ no_probe:
 	memset (p, 0, i);
 
 	/* Fill in rs_ops struct... */
-	fill_rs_operations();
+	sunserial_setinitfunc(memory_start, zs_init);
+	rs_ops.rs_cons_hook = zs_cons_hook;
+	rs_ops.rs_kgdb_hook = zs_kgdb_hook;
+	rs_ops.rs_change_mouse_baud = zs_change_mouse_baud;
 
-	return (((unsigned long)p) + i + 7) & ~7;
+	*memory_start = (((unsigned long)p) + i + 7) & ~7;
+	return 0;
 }
 
 __initfunc(int zs_init(void))

@@ -1,4 +1,4 @@
-/* $Id: su.c,v 1.2 1997-08-28 09:30:08 davem Exp $
+/* $Id: su.c,v 1.3 1997-09-03 11:54:56 ecd Exp $
  * su.c: Small serial driver for keyboard/mouse interface on Ultra/AX
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -49,11 +49,14 @@ struct su_struct {
 	unsigned char	 MCR;
 	int		 line;
 	int		 cflag;
+	int		 kbd_node;
+	int		 ms_node;
+	char		 name[16];
 };
 
 static struct su_struct su_table[] = {
-	{ 0, 0x3f8, BAUD_BASE, PORT_UNKNOWN },
-	{ 0, 0x2f8, BAUD_BASE, PORT_UNKNOWN }
+	{ 0, 0, BAUD_BASE, PORT_UNKNOWN },
+	{ 0, 0, BAUD_BASE, PORT_UNKNOWN }
 };
 
 #define NR_PORTS (sizeof(su_table) / sizeof(struct su_struct))
@@ -111,8 +114,7 @@ receive_chars(struct su_struct *info, struct pt_regs *regs)
 		printk("DR%02x:%02x...", ch, status);
 #endif
 
-		if (info->line == 0) {
-
+		if (info->kbd_node) {
 			if(ch == SUNKBD_RESET) {
                         	l1a_state.kbd_id = 1;
                         	l1a_state.l1_down = 0;
@@ -131,11 +133,8 @@ receive_chars(struct su_struct *info, struct pt_regs *regs)
                         	return;
                 	}
                 	sunkbd_inchar(ch, regs);
-
 		} else {
-
 			sun_mouse_inbyte(ch);
-
 		}
 
 		status = su_inb(info, UART_LSR);
@@ -150,6 +149,16 @@ su_interrupt(int irq, void *dev_id, struct pt_regs * regs)
 {
 	struct su_struct *info = (struct su_struct *)dev_id;
 	unsigned char status;
+
+	/*
+	 * We might share interrupts with ps2kbd/ms driver,
+	 * in case we want to use the 16550A as general serial
+	 * driver in the presence of ps2 devices, so do a
+	 * sanity check here, needs to be done in ps2kbd/ms
+	 * driver, too.
+	 */
+	if (!info || info->magic != SERIAL_MAGIC)
+		return;
 
 #ifdef SERIAL_DEBUG_INTR
 	printk("su_interrupt(%d)...", irq);
@@ -215,14 +224,13 @@ startup(struct su_struct * info)
 	 * Allocate the IRQ if necessary
 	 */
 	retval = request_irq(info->irq, su_interrupt, SA_SHIRQ,
-			     "serial", info);
+			     info->name, info);
 	if (retval)
 		goto errout;
 
 	/*
 	 * Clear the interrupt registers.
 	 */
-     /* su_inb(info, UART_LSR); */   /* (see above) */
 	su_inb(info, UART_RX);
 	su_inb(info, UART_IIR);
 	su_inb(info, UART_MSR);
@@ -338,8 +346,11 @@ change_speed(struct su_struct *info)
 static void
 su_put_char(unsigned char c)
 {
-	struct su_struct *info = su_table + 0;
+	struct su_struct *info = su_table;
 	int lsr;
+
+	if (!info->kbd_node)
+		++info;
 
 	do {
 		lsr = inb(info->port + UART_LSR);
@@ -352,7 +363,12 @@ su_put_char(unsigned char c)
 static void
 su_change_mouse_baud(int baud)
 {
-	struct su_struct *info = su_table + 1;
+	struct su_struct *info = su_table;
+
+	if (!info->ms_node)
+		++info;
+	if (!info)
+		return;
 
 	info->cflag &= ~(CBAUDEX | CBAUD);
 	switch(baud) {
@@ -401,18 +417,16 @@ autoconfig(struct su_struct *info)
 	unsigned char status1, status2, scratch, scratch2;
 	struct linux_ebus_device *dev;
 	struct linux_ebus *ebus;
-	char name[16];
 	unsigned long flags;
 
-	info->type = PORT_UNKNOWN;
-	
-	if (!info->port)
-		return;
-		
-	for_all_ebusdev(dev, ebus)
-		if (!strncmp(dev->prom_name, "su", 2) &&
-		    (dev->base_address[0] & 0x3ff) == info->port)
-			break;
+	for_all_ebusdev(dev, ebus) {
+		if (!strncmp(dev->prom_name, "su", 2)) {
+			if (dev->prom_node == info->kbd_node)
+				break;
+			if (dev->prom_node == info->ms_node)
+				break;
+		}
+	}
 	if (!dev)
 		return;
 
@@ -525,8 +539,8 @@ autoconfig(struct su_struct *info)
 		return;
 	}
 
-	sprintf(name, "su(%s)", info->line ? "mouse" : "kbd");
-	request_region(info->port, 8, name);
+	sprintf(info->name, "su(%s)", info->ms_node ? "mouse" : "kbd");
+	request_region(info->port, 8, info->name);
 
 	/*
 	 * Reset the UART.
@@ -545,27 +559,27 @@ autoconfig(struct su_struct *info)
 __initfunc(int su_init(void))
 {
 	int i;
-	struct su_struct * info;
+	struct su_struct *info;
 	
 	show_su_version();
 
 	for (i = 0, info = su_table; i < NR_PORTS; i++, info++) {
 		info->line = i;
-		if (info->line == 0)
+		if (info->kbd_node)
 			info->cflag = B1200 | CS8 | CREAD;
 		else
 			info->cflag = B4800 | CS8 | CREAD;
+
 		autoconfig(info);
 		if (info->type == PORT_UNKNOWN)
 			continue;
 
 		printk(KERN_INFO "%s at %16lx (irq = %08x) is a %s\n",
-		       info->line ? "mouse" : "kbd",
-		       info->port, info->irq,
+		       info->name, info->port, info->irq,
 		       uart_config[info->type].name);
 
 		startup(info);
-		if (info->line == 0)
+		if (info->kbd_node)
 			keyboard_zsinit(su_put_char);
 		else
 			sun_mouse_zsinit();
@@ -573,35 +587,92 @@ __initfunc(int su_init(void))
 	return 0;
 }
 
-__initfunc(static void fill_rs_operations(void))
+__initfunc(int su_probe (unsigned long *memory_start))
 {
-        rs_ops.rs_init = su_init;
-        rs_ops.rs_change_mouse_baud = su_change_mouse_baud;
-}
+	struct su_struct *info = su_table;
+        int node, enode, sunode;
+	int kbnode = 0, msnode = 0;
+	int devices = 0;
+	char prop[128];
+	int len;
 
-__initfunc(unsigned long su_probe (unsigned long memory_start))
-{
-        int pcinode, enode, sunode;
+	/*
+	 * Get the nodes for keyboard and mouse from 'aliases'...
+	 */
+        node = prom_getchild(prom_root_node);
+	node = prom_searchsiblings(node, "aliases");
+	if (!node)
+		return -ENODEV;
 
-        pcinode = prom_getchild(prom_root_node);
-	pcinode = prom_searchsiblings(pcinode, "pci");
-	while (pcinode) {
-		enode = prom_getchild(pcinode);
+	len = prom_getproperty(node, "keyboard", prop, sizeof(prop));
+	if (len > 0)
+		kbnode = prom_pathtoinode(prop);
+	if (!kbnode)
+		return -ENODEV;
+
+	len = prom_getproperty(node, "mouse", prop, sizeof(prop));
+	if (len > 0)
+		msnode = prom_pathtoinode(prop);
+	if (!msnode)
+		return -ENODEV;
+
+	/*
+	 * Find matching EBus nodes...
+	 */
+        node = prom_getchild(prom_root_node);
+	node = prom_searchsiblings(node, "pci");
+
+	/*
+	 * For each PCI bus...
+	 */
+	while (node) {
+		enode = prom_getchild(node);
 		enode = prom_searchsiblings(enode, "ebus");
+
+		/*
+		 * For each EBus on this PCI...
+		 */
 		while (enode) {
 			sunode = prom_getchild(enode);
 			sunode = prom_searchsiblings(sunode, "su");
-			if (sunode)
-				goto found;
+
+			/*
+			 * For each 'su' on this EBus...
+			 */
+			while (sunode) {
+				/*
+				 * Does it match?
+				 */
+				if (sunode == kbnode) {
+					info->kbd_node = kbnode;
+					++info;
+					++devices;
+				}
+				if (sunode == msnode) {
+					info->ms_node = msnode;
+					++info;
+					++devices;
+				}
+
+				/*
+				 * Found everything we need?
+				 */
+				if (devices == NR_PORTS)
+					goto found;
+
+				sunode = prom_getsibling(sunode);
+				sunode = prom_searchsiblings(sunode, "su");
+			}
 			enode = prom_getsibling(enode);
 			enode = prom_searchsiblings(enode, "ebus");
 		}
-		pcinode = prom_getsibling(pcinode);
-		pcinode = prom_searchsiblings(pcinode, "ebus");
+		node = prom_getsibling(node);
+		node = prom_searchsiblings(node, "pci");
 	}
-	return memory_start;
+	return -ENODEV;
 
 found:
-	fill_rs_operations();
-	return memory_start;
+        sunserial_setinitfunc(memory_start, su_init);
+        rs_ops.rs_change_mouse_baud = su_change_mouse_baud;
+	return 0;
 }

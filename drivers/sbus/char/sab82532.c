@@ -1,4 +1,4 @@
-/* $Id: sab82532.c,v 1.2 1997-08-28 02:23:28 ecd Exp $
+/* $Id: sab82532.c,v 1.3 1997-09-03 11:54:55 ecd Exp $
  * sab82532.c: ASYNC Driver for the SIEMENS SAB82532 DUSCC.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -30,6 +30,8 @@
 #include <asm/uaccess.h>
 #include <asm/ebus.h>
 
+#include "sunserial.h"
+
 static DECLARE_TASK_QUEUE(tq_serial);
 
 static struct tty_driver serial_driver, callout_driver;
@@ -39,10 +41,10 @@ static int sab82532_refcount;
 #define WAKEUP_CHARS 256
 
 /* Set of debugging defines */
-#define SERIAL_DEBUG_INTR
-#define SERIAL_DEBUG_OPEN
-#define SERIAL_DEBUG_FLOW
-#define SERIAL_DEBUG_WAIT_UNTIL_SENT
+#undef SERIAL_DEBUG_INTR
+#undef SERIAL_DEBUG_OPEN
+#undef SERIAL_DEBUG_FLOW
+#undef SERIAL_DEBUG_WAIT_UNTIL_SENT
 
 static void change_speed(struct sab82532 *info);
 static void sab82532_wait_until_sent(struct tty_struct *tty, int timeout);
@@ -52,7 +54,7 @@ static void sab82532_wait_until_sent(struct tty_struct *tty, int timeout);
  */
 #define BASE_BAUD ( 29491200 / 16 )
 
-static struct sab82532 *sab82532_chain;
+static struct sab82532 *sab82532_chain = 0;
 static struct tty_struct *sab82532_table[NR_PORTS];
 static struct termios *sab82532_termios[NR_PORTS];
 static struct termios *sab82532_termios_locked[NR_PORTS];
@@ -62,7 +64,7 @@ static struct termios *sab82532_termios_locked[NR_PORTS];
 #endif
 
 /*
- * tmp_buf is used as a temporary buffer by serial_write.  We need to
+ * tmp_buf is used as a temporary buffer by sab82532_write.  We need to
  * lock it in case the copy_from_user blocks while swapping in a page,
  * and some other program tries to do a serial write at the same time.
  * Since the lock will only come under contention when the system is
@@ -159,7 +161,7 @@ static void sab82532_stop(struct tty_struct *tty)
 
 	save_flags(flags); cli();
 	info->interrupt_mask1 |= SAB82532_IMR1_XPR;
-	info->regs->w.imr1 = info->interrupt_mask0;
+	info->regs->w.imr1 = info->interrupt_mask1;
 	restore_flags(flags);
 }
 
@@ -173,7 +175,7 @@ static void sab82532_start(struct tty_struct *tty)
 
 	save_flags(flags); cli();
 	info->interrupt_mask1 &= ~(SAB82532_IMR1_XPR);
-	info->regs->w.imr1 = info->interrupt_mask0;
+	info->regs->w.imr1 = info->interrupt_mask1;
 	restore_flags(flags);
 }
 
@@ -227,15 +229,52 @@ static inline void sab82532_sched_event(struct sab82532 *info, int event)
 	mark_bh(SERIAL_BH);
 }
 
-static inline void receive_chars(struct sab82532 *info)
+static inline void receive_chars(struct sab82532 *info,
+				 union sab82532_irq_status *stat)
 {
 	struct tty_struct *tty = info->tty;
-	unsigned char stat;
-	int i, count;
+	unsigned char buf[32];
+	unsigned char status;
+	int free_fifo = 0;
+	int i, count = 0;
 
 	/* Read number of BYTES (Character + Status) available. */
-	count = info->regs->r.rbcl & 0x1f;
+	if (stat->sreg.isr0 & SAB82532_ISR0_RPF) {
+		count = info->recv_fifo_size;
+		free_fifo++;
+	}
+	if (stat->sreg.isr0 & SAB82532_ISR0_TCD) {
+		count = info->regs->r.rbcl & (info->recv_fifo_size - 1);
+		free_fifo++;
+	}
+	if (stat->sreg.isr0 & SAB82532_ISR0_RFO) {
+#if 1
+		printk("sab82532: receive_chars: RFO");
+#endif
+		free_fifo++;
+	}
 
+	/* Issue a FIFO read command in case we where idle. */
+	if (stat->sreg.isr0 & SAB82532_ISR0_TIME) {
+		while (info->regs->r.star & SAB82532_STAR_CEC)
+			udelay(1);
+		info->regs->w.cmdr = SAB82532_CMDR_RFRD;
+	}
+
+	/* Read the FIFO. */
+	for (i = 0; i < (count << 1); i++)
+		buf[i] = info->regs->r.rfifo[i];
+
+	/* Issue Receive Message Complete command. */
+	if (free_fifo) {
+		while (info->regs->r.star & SAB82532_STAR_CEC)
+			udelay(1);
+		info->regs->w.cmdr = SAB82532_CMDR_RMC;
+	}
+
+#if 0
+printk("RX[%d]:", count >> 1);
+#endif
 	for (i = 0; i < count; ) {
 		if (tty->flip.count >= TTY_FLIPBUF_SIZE) {
 			info->icount.buf_overrun++;
@@ -243,33 +282,37 @@ static inline void receive_chars(struct sab82532 *info)
 		}
 
 		tty->flip.count++;
-		*tty->flip.char_buf_ptr++ = info->regs->r.rfifo[i++];
-		stat = info->regs->r.rfifo[i++];
+		*tty->flip.char_buf_ptr++ = buf[i++];
+		status = buf[i++];
 		info->icount.rx++;
 
+#if 0
+printk(" %02x:%02x", (unsigned char)*(tty->flip.char_buf_ptr - 1), status);
+#endif
 #ifdef SERIAL_DEBUG_INTR
-                printk("DR%02x:%02x...", *(tty->flip.char_buf_ptr - 1), stat);
+                printk("DR%02x:%02x...", (unsigned char)*(tty->flip.char_buf_ptr - 1), status);
 #endif
 
-		if (stat & SAB82532_RSTAT_PE) {
+		if (status & SAB82532_RSTAT_PE) {
 			*tty->flip.flag_buf_ptr++ = TTY_PARITY;
 			info->icount.parity++;
-		} else if (stat & SAB82532_RSTAT_FE) {
+		} else if (status & SAB82532_RSTAT_FE) {
 			*tty->flip.flag_buf_ptr++ = TTY_FRAME;
 			info->icount.frame++;
 		}
 #ifdef CMSPAR
-		else if (stat & SAB82532_RSTAT_PARITY)
+		else if (status & SAB82532_RSTAT_PARITY)
 			*tty->flip.flag_buf_ptr++ = TTY_PARITY;
 #endif
 		else
 			*tty->flip.flag_buf_ptr++ = TTY_NORMAL;
+#if 0
+printk(":%02x", (unsigned char)*(tty->flip.flag_buf_ptr - 1));
+#endif
 	}
-
-	/* Issue Receive Message Complete command. */
-	while (info->regs->r.star & SAB82532_STAR_CEC)
-		udelay(1);
-	info->regs->w.cmdr = SAB82532_CMDR_RMC;
+#if 0
+printk("\n");
+#endif
 
 	queue_task(&tty->flip.tqueue, &tq_timer);
 }
@@ -284,19 +327,28 @@ static inline void transmit_chars(struct sab82532 *info,
 		if (stat->sreg.isr1 & SAB82532_ISR1_ALLS)
 			info->all_sent = 1;
 		info->interrupt_mask1 |= SAB82532_IMR1_XPR;
-		info->regs->w.imr1 = info->interrupt_mask0;
+		info->regs->w.imr1 = info->interrupt_mask1;
 		return;
 	}
 
 	/* Stuff 32 bytes into Transmit FIFO. */
+#if 0
+printk("TX:");
+#endif
 	info->all_sent = 0;
 	for (i = 0; i < info->xmit_fifo_size; i++) {
+#if 0
+printk(" %02x", info->xmit_buf[info->xmit_tail]);
+#endif
 		info->regs->w.xfifo[i] = info->xmit_buf[info->xmit_tail++];
 		info->xmit_tail &= (SERIAL_XMIT_SIZE - 1);
 		info->icount.tx++;
 		if (--info->xmit_cnt <= 0)
 			break;
 	}
+#if 0
+printk("\n");
+#endif
 
 	/* Issue a Transmit Frame command. */
 	while (info->regs->r.star & SAB82532_STAR_CEC)
@@ -311,7 +363,7 @@ static inline void transmit_chars(struct sab82532 *info,
 #endif
 	if (info->xmit_cnt <= 0) {
 		info->interrupt_mask1 |= SAB82532_IMR1_XPR;
-		info->regs->w.imr1 = info->interrupt_mask0;
+		info->regs->w.imr1 = info->interrupt_mask1;
 	}
 }
 
@@ -352,16 +404,28 @@ static inline void check_status(struct sab82532 *info,
 
 check_modem:
 	if (stat->sreg.isr0 & SAB82532_ISR0_CDSC) {
+		info->dcd = (info->regs->r.vstr & SAB82532_VSTR_CD) ? 0 : 1;
 		info->icount.dcd++;
 		modem_change++;
+#if 0
+		printk("DCD change: %d\n", info->icount.dcd);
+#endif
 	}
 	if (stat->sreg.isr1 & SAB82532_ISR1_CSC) {
+		info->cts = info->regs->r.star & SAB82532_STAR_CTS;
 		info->icount.cts++;
 		modem_change++;
+#if 0
+		printk("CTS change: %d, CTS %s\n", info->icount.cts, info->cts ? "on" : "off");
+#endif
 	}
-	if (stat->sreg.ddsr) {
+	if ((info->regs->r.pvr & info->pvr_dsr_bit) ^ info->dsr) {
+		info->dsr = info->regs->r.pvr & info->pvr_dsr_bit;
 		info->icount.dsr++;
 		modem_change++;
+#if 0
+		printk("DSR change: %d\n", info->icount.dsr);
+#endif
 	}
 	if (modem_change)
 		wake_up_interruptible(&info->delta_msr_wait);
@@ -371,10 +435,10 @@ check_modem:
 
 #if (defined(SERIAL_DEBUG_OPEN) || defined(SERIAL_DEBUG_INTR))
 		printk("ttys%d CD now %s...", info->line,
-		       (info->regs->r.vstr & SAB82532_VSTR_CD) ? "on" : "off");
+		       (info->dcd) ? "on" : "off");
 #endif		
 
-		if (info->regs->r.vstr & SAB82532_VSTR_CD)
+		if (info->dcd)
 			wake_up_interruptible(&info->open_wait);
 		else if (!((info->flags & ASYNC_CALLOUT_ACTIVE) &&
 			   (info->flags & ASYNC_CALLOUT_NOHUP))) {
@@ -389,24 +453,23 @@ check_modem:
 
 	if (info->flags & ASYNC_CTS_FLOW) {
 		if (info->tty->hw_stopped) {
-			if (info->regs->r.star & SAB82532_STAR_CTS) {
+			if (info->cts) {
 
 #if (defined(SERIAL_DEBUG_INTR) || defined(SERIAL_DEBUG_FLOW))
 				printk("CTS tx start...");
 #endif
-
 				info->tty->hw_stopped = 0;
 				sab82532_sched_event(info,
 						     RS_EVENT_WRITE_WAKEUP);
-				return;
+				info->interrupt_mask1 &= ~(SAB82532_IMR1_XPR);
+				info->regs->w.imr1 = info->interrupt_mask1;
 			}
 		} else {
-			if (!(info->regs->r.star & SAB82532_STAR_CTS)) {
+			if (!(info->cts)) {
 
 #if (defined(SERIAL_DEBUG_INTR) || defined(SERIAL_DEBUG_FLOW))
 				printk("CTS tx stop...");
 #endif
-
 				info->tty->hw_stopped = 1;
 			}
 		}
@@ -420,49 +483,56 @@ static void sab82532_interrupt(int irq, void *dev_id, struct pt_regs *regs)
 {
 	struct sab82532 *info = dev_id;
 	union sab82532_irq_status status;
-	unsigned char pis;
 
 #ifdef SERIAL_DEBUG_INTR
 	printk("sab82532_interrupt(%d)...", irq);
 #endif
 
-	pis = 0;
-	if (info->regs->r.gis & SAB82532_GIS_PI)
-		pis = info->regs->r.pis;
-
 	status.stat = 0;
-	status.sreg.ddsr = (pis & SAB82532_PIS_SYNC_A) ? 1 : 0;
 	if (info->regs->r.gis & SAB82532_GIS_ISA0)
 		status.sreg.isr0 = info->regs->r.isr0;
 	if (info->regs->r.gis & SAB82532_GIS_ISA1)
 		status.sreg.isr1 = info->regs->r.isr1;
 
+#ifdef SERIAL_DEBUG_INTR
+	printk("%d<%02x.%02x>", info->line,
+	       status.sreg.isr0, status.sreg.isr1);
+#endif
+
 	if (!status.stat)
 		goto next;
 
 	if (status.sreg.isr0 & (SAB82532_ISR0_TCD | SAB82532_ISR0_TIME |
-				SAB82532_ISR0_RPF))
-		receive_chars(info);
-	check_status(info, &status);
+				SAB82532_ISR0_RFO | SAB82532_ISR0_RPF))
+		receive_chars(info, &status);
+	if ((status.sreg.isr0 & SAB82532_ISR0_CDSC) ||
+	    (status.sreg.isr1 & (SAB82532_ISR1_BRK | SAB82532_ISR1_CSC)))
+		check_status(info, &status);
 	if (status.sreg.isr1 & (SAB82532_ISR1_ALLS | SAB82532_ISR1_XPR))
 		transmit_chars(info, &status);
 
 next:
 	info = info->next;
 	status.stat = 0;
-	status.sreg.ddsr = (pis & SAB82532_PIS_SYNC_B) ? 1 : 0;
 	if (info->regs->r.gis & SAB82532_GIS_ISB0)
 		status.sreg.isr0 = info->regs->r.isr0;
 	if (info->regs->r.gis & SAB82532_GIS_ISB1)
 		status.sreg.isr1 = info->regs->r.isr1;
 
+#ifdef SERIAL_DEBUG_INTR
+	printk("%d<%02x.%02x>", info->line,
+	       status.sreg.isr0, status.sreg.isr1);
+#endif
+
 	if (!status.stat)
 		goto done;
 
 	if (status.sreg.isr0 & (SAB82532_ISR0_TCD | SAB82532_ISR0_TIME |
-				SAB82532_ISR0_RPF))
-		receive_chars(info);
-	check_status(info, &status);
+				SAB82532_ISR0_RFO | SAB82532_ISR0_RPF))
+		receive_chars(info, &status);
+	if ((status.sreg.isr0 & SAB82532_ISR0_CDSC) ||
+	    (status.sreg.isr1 & (SAB82532_ISR1_BRK | SAB82532_ISR1_CSC)))
+		check_status(info, &status);
 	if (status.sreg.isr1 & (SAB82532_ISR1_ALLS | SAB82532_ISR1_XPR))
 		transmit_chars(info, &status);
 
@@ -583,23 +653,44 @@ static int startup(struct sab82532 *info)
 	 * Now, initialize the UART 
 	 */
 	info->regs->w.ccr0 = 0;				/* power-down */
-	info->regs->w.ccr4 = SAB82532_CCR4_MCK4 | SAB82532_CCR4_EBRG;
 	info->regs->w.ccr0 = SAB82532_CCR0_MCE | SAB82532_CCR0_SC_NRZ |
 			     SAB82532_CCR0_SM_ASYNC;
-	info->regs->w.ccr1 = SAB82532_CCR1_ODS | SAB82532_CCR1_BCR;
-	info->regs->w.ccr2 = SAB82532_CCR2_SSEL | SAB82532_CCR2_TOE;
+	info->regs->w.ccr1 = SAB82532_CCR1_ODS | SAB82532_CCR1_BCR | 7;
+	info->regs->w.ccr2 = SAB82532_CCR2_BDF | SAB82532_CCR2_SSEL |
+			     SAB82532_CCR2_TOE;
 	info->regs->w.ccr3 = 0;
-	info->regs->w.mode = SAB82532_MODE_RTS | SAB82532_MODE_FCTS;
-	info->regs->w.rfc = SAB82532_RFC_DPS | SAB82532_RFC_RFDF |
-			    SAB82532_RFC_RFTH_32;
+	info->regs->w.ccr4 = SAB82532_CCR4_MCK4 | SAB82532_CCR4_EBRG;
+	info->regs->w.mode = SAB82532_MODE_RTS | SAB82532_MODE_FCTS |
+			     SAB82532_MODE_RAC;
+	info->regs->w.rfc = SAB82532_RFC_DPS | SAB82532_RFC_RFDF;
+	switch (info->recv_fifo_size) {
+		case 1:
+			info->regs->w.rfc |= SAB82532_RFC_RFTH_1;
+			break;
+		case 4:
+			info->regs->w.rfc |= SAB82532_RFC_RFTH_4;
+			break;
+		case 16:
+			info->regs->w.rfc |= SAB82532_RFC_RFTH_16;
+			break;
+		default:
+			info->recv_fifo_size = 32;
+			/* fall through */
+		case 32:
+			info->regs->w.rfc |= SAB82532_RFC_RFTH_32;
+			break;
+	}
 	info->regs->rw.ccr0 |= SAB82532_CCR0_PU;	/* power-up */
 	
 	/*
 	 * Finally, enable interrupts
 	 */
-	info->interrupt_mask0 = SAB82532_IMR0_OR_ME_IN;
+	info->interrupt_mask0 = SAB82532_IMR0_PERR | SAB82532_IMR0_FERR |
+				SAB82532_IMR0_PLLA;
 	info->regs->w.imr0 = info->interrupt_mask0;
-	info->interrupt_mask1 = SAB82532_IMR1_XPR | SAB82532_IMR1_OR_ME_IN;
+	info->interrupt_mask1 = SAB82532_IMR1_BRKT | SAB82532_IMR1_XOFF |
+				SAB82532_IMR1_TIN | SAB82532_IMR1_XON |
+				SAB82532_IMR1_XPR;
 	info->regs->w.imr1 = info->interrupt_mask1;
 
 	if (info->tty)
@@ -654,6 +745,12 @@ static void shutdown(struct sab82532 *info)
 	info->interrupt_mask1 = 0xff;
 	info->regs->w.imr1 = info->interrupt_mask1;
 
+	if (!info->tty || (info->tty->termios->c_cflag & HUPCL)) {
+		info->regs->rw.mode |= SAB82532_MODE_FRTS;
+		info->regs->rw.mode |= SAB82532_MODE_RTS;
+		info->regs->rw.pvr |= info->pvr_dtr_bit;
+	}
+
 	/* Disable break condition */
 	info->regs->rw.dafo &= ~(SAB82532_DAFO_XBRK);
 
@@ -677,7 +774,7 @@ static void shutdown(struct sab82532 *info)
 static void change_speed(struct sab82532 *info)
 {
 	unsigned long	flags;
-	unsigned short	ebrg;
+	unsigned int	ebrg;
 	tcflag_t	cflag;
 	unsigned char	dafo;
 	int		i;
@@ -740,18 +837,23 @@ static void change_speed(struct sab82532 *info)
 		info->flags &= ~(ASYNC_CHECK_CD);
 	else
 		info->flags |= ASYNC_CHECK_CD;
+	if (info->tty)
+		info->tty->hw_stopped = 0;
 
 	/*
 	 * Set up parity check flag
+	 * XXX: not implemented, yet.
 	 */
 #define RELEVANT_IFLAG(iflag) (iflag & (IGNBRK|BRKINT|IGNPAR|PARMRK|INPCK))
 
 	/*
 	 * Characters to ignore
+	 * XXX: not implemented, yet.
 	 */
 
 	/*
 	 * !!! ignore all characters if CREAD is not set
+	 * XXX: not implemented, yet.
 	 */
 	if ((cflag & CREAD) == 0)
 		info->ignore_status_mask |= SAB82532_ISR0_RPF |
@@ -761,13 +863,16 @@ static void change_speed(struct sab82532 *info)
 	save_flags(flags); cli();
 	info->regs->w.dafo = dafo;
 	info->regs->w.bgr = ebrg & 0xff;
-	info->regs->w.ccr2 = (ebrg & 0x300) >> 2;
+	info->regs->w.ccr2 &= ~(0xc0);
+	info->regs->w.ccr2 |= (ebrg >> 2) & 0xc0;
 	if (info->flags & ASYNC_CTS_FLOW) {
 		info->regs->rw.mode &= ~(SAB82532_MODE_RTS);
 		info->regs->rw.mode |= SAB82532_MODE_FRTS;
+		info->regs->rw.mode &= ~(SAB82532_MODE_FCTS);
 	} else {
 		info->regs->rw.mode |= SAB82532_MODE_RTS;
 		info->regs->rw.mode &= ~(SAB82532_MODE_FRTS);
+		info->regs->rw.mode |= SAB82532_MODE_FCTS;
 	}
 	info->regs->rw.mode |= SAB82532_MODE_RAC;
 	restore_flags(flags);
@@ -800,7 +905,7 @@ static void sab82532_flush_chars(struct tty_struct *tty)
 {
 	struct sab82532 *info = (struct sab82532 *)tty->driver_data;
 	unsigned long flags;
-				
+
 	if (serial_paranoia_check(info, tty->device, "sab82532_flush_chars"))
 		return;
 
@@ -810,17 +915,17 @@ static void sab82532_flush_chars(struct tty_struct *tty)
 
 	save_flags(flags); cli();
 	info->interrupt_mask1 &= ~(SAB82532_IMR1_XPR);
-	info->regs->w.imr1 = info->interrupt_mask0;
+	info->regs->w.imr1 = info->interrupt_mask1;
 	restore_flags(flags);
 }
 
 static int sab82532_write(struct tty_struct * tty, int from_user,
-		    const unsigned char *buf, int count)
+			  const unsigned char *buf, int count)
 {
-	int	c, ret = 0;
+	int c, ret = 0;
 	struct sab82532 *info = (struct sab82532 *)tty->driver_data;
 	unsigned long flags;
-				
+
 	if (serial_paranoia_check(info, tty->device, "sab82532_write"))
 		return 0;
 
@@ -862,8 +967,9 @@ static int sab82532_write(struct tty_struct * tty, int from_user,
 	if (info->xmit_cnt && !tty->stopped && !tty->hw_stopped &&
 	    (info->interrupt_mask1 & SAB82532_IMR1_XPR)) {
 		info->interrupt_mask1 &= ~(SAB82532_IMR1_XPR);
-		info->regs->w.imr1 = info->interrupt_mask0;
+		info->regs->w.imr1 = info->interrupt_mask1;
 	}
+
 	restore_flags(flags);
 	return ret;
 }
@@ -871,8 +977,8 @@ static int sab82532_write(struct tty_struct * tty, int from_user,
 static int sab82532_write_room(struct tty_struct *tty)
 {
 	struct sab82532 *info = (struct sab82532 *)tty->driver_data;
-	int	ret;
-				
+	int ret;
+
 	if (serial_paranoia_check(info, tty->device, "sab82532_write_room"))
 		return 0;
 	ret = SERIAL_XMIT_SIZE - info->xmit_cnt - 1;
@@ -944,9 +1050,10 @@ static void sab82532_throttle(struct tty_struct * tty)
 	
 	if (I_IXOFF(tty))
 		sab82532_send_xchar(tty, STOP_CHAR(tty));
-
+#if 0
 	if (tty->termios->c_cflag & CRTSCTS)
 		info->regs->rw.mode |= SAB82532_MODE_RTS;
+#endif
 }
 
 static void sab82532_unthrottle(struct tty_struct * tty)
@@ -969,8 +1076,10 @@ static void sab82532_unthrottle(struct tty_struct * tty)
 			sab82532_send_xchar(tty, START_CHAR(tty));
 	}
 
+#if 0
 	if (tty->termios->c_cflag & CRTSCTS)
 		info->regs->rw.mode &= ~(SAB82532_MODE_RTS);
+#endif
 }
 
 /*
@@ -1033,10 +1142,10 @@ static int get_modem_info(struct sab82532 * info, unsigned int *value)
 {
 	unsigned int result;
 
-	result =  ((info->regs->r.mode & SAB82532_MODE_RTS) ? TIOCM_RTS : 0)
-		| ((info->regs->r.pvr & info->pvr_dtr_bit) ? TIOCM_DTR : 0)
-		| ((info->regs->r.vstr & SAB82532_VSTR_CD) ? TIOCM_CAR : 0)
-		| ((info->regs->r.pvr & info->pvr_dsr_bit) ? TIOCM_DSR : 0)
+	result =  ((info->regs->r.mode & SAB82532_MODE_FRTS) ? 0 : TIOCM_RTS)
+		| ((info->regs->r.pvr & info->pvr_dtr_bit) ? 0 : TIOCM_DTR)
+		| ((info->regs->r.vstr & SAB82532_VSTR_CD) ? 0 : TIOCM_CAR)
+		| ((info->regs->r.pvr & info->pvr_dsr_bit) ? 0 : TIOCM_DSR)
 		| ((info->regs->r.star & SAB82532_STAR_CTS) ? TIOCM_CTS : 0);
 	return put_user(result,value);
 }
@@ -1052,26 +1161,36 @@ static int set_modem_info(struct sab82532 * info, unsigned int cmd,
 		return error;
 	switch (cmd) {
 	case TIOCMBIS: 
-		if (arg & TIOCM_RTS)
+		if (arg & TIOCM_RTS) {
+			info->regs->rw.mode &= ~(SAB82532_MODE_FRTS);
 			info->regs->rw.mode |= SAB82532_MODE_RTS;
-		if (arg & TIOCM_DTR)
-			info->regs->rw.pvr |= info->pvr_dtr_bit;
+		}
+		if (arg & TIOCM_DTR) {
+			info->regs->rw.pvr &= ~(info->pvr_dtr_bit);
+		}
 		break;
 	case TIOCMBIC:
-		if (arg & TIOCM_RTS)
-			info->regs->rw.mode &= ~(SAB82532_MODE_RTS);
-		if (arg & TIOCM_DTR)
-			info->regs->rw.pvr &= ~info->pvr_dtr_bit;
+		if (arg & TIOCM_RTS) {
+			info->regs->rw.mode |= SAB82532_MODE_FRTS;
+			info->regs->rw.mode |= SAB82532_MODE_RTS;
+		}
+		if (arg & TIOCM_DTR) {
+			info->regs->rw.pvr |= info->pvr_dtr_bit;
+		}
 		break;
 	case TIOCMSET:
-		if (arg & TIOCM_RTS)
+		if (arg & TIOCM_RTS) {
+			info->regs->rw.mode &= ~(SAB82532_MODE_FRTS);
 			info->regs->rw.mode |= SAB82532_MODE_RTS;
-		else
-			info->regs->rw.mode &= ~(SAB82532_MODE_RTS);
-		if (arg & TIOCM_DTR)
+		} else {
+			info->regs->rw.mode |= SAB82532_MODE_FRTS;
+			info->regs->rw.mode |= SAB82532_MODE_RTS;
+		}
+		if (arg & TIOCM_DTR) {
+			info->regs->rw.pvr &= ~(info->pvr_dtr_bit);
+		} else {
 			info->regs->rw.pvr |= info->pvr_dtr_bit;
-		else
-			info->regs->rw.pvr &= ~info->pvr_dtr_bit;
+		}
 		break;
 	default:
 		return -EINVAL;
@@ -1285,16 +1404,18 @@ static void sab82532_set_termios(struct tty_struct *tty,
 	/* Handle transition to B0 status */
 	if ((old_termios->c_cflag & CBAUD) &&
 	    !(tty->termios->c_cflag & CBAUD)) {
-		info->regs->w.mode &= ~(SAB82532_MODE_RTS);
-		info->regs->w.pvr &= ~info->pvr_dtr_bit;
+		info->regs->w.mode |= SAB82532_MODE_FRTS;
+		info->regs->w.mode |= SAB82532_MODE_RTS;
+		info->regs->w.pvr |= info->pvr_dtr_bit;
 	}
 	
 	/* Handle transition away from B0 status */
 	if (!(old_termios->c_cflag & CBAUD) &&
 	    (tty->termios->c_cflag & CBAUD)) {
-		info->regs->w.pvr |= info->pvr_dtr_bit;
+		info->regs->w.pvr &= ~(info->pvr_dtr_bit);
 		if (!tty->hw_stopped ||
 		    !(tty->termios->c_cflag & CRTSCTS)) {
+			info->regs->w.mode &= ~(SAB82532_MODE_FRTS);
 			info->regs->w.mode |= SAB82532_MODE_RTS;
 		}
 	}
@@ -1563,7 +1684,7 @@ static int block_til_ready(struct tty_struct *tty, struct file * filp,
 	retval = 0;
 	add_wait_queue(&info->open_wait, &wait);
 #ifdef SERIAL_DEBUG_OPEN
-	printk("block_til_ready before block: ttys%d, count = %d\n",
+	printk("block_til_ready before block: ttyS%d, count = %d\n",
 	       info->line, info->count);
 #endif
 	cli();
@@ -1575,8 +1696,9 @@ static int block_til_ready(struct tty_struct *tty, struct file * filp,
 		cli();
 		if (!(info->flags & ASYNC_CALLOUT_ACTIVE) &&
 		    (tty->termios->c_cflag & CBAUD)) {
-			info->regs->rw.pvr |= info->pvr_dtr_bit;
-			info->regs->rw.mode |= SAB82532_MODE_RTS;
+			info->regs->rw.pvr &= ~(info->pvr_dtr_bit);
+			info->regs->rw.mode |= SAB82532_MODE_FRTS;
+			info->regs->rw.mode &= ~(SAB82532_MODE_RTS);
 		}
 		sti();
 		current->state = TASK_INTERRUPTIBLE;
@@ -1601,8 +1723,8 @@ static int block_til_ready(struct tty_struct *tty, struct file * filp,
 			break;
 		}
 #ifdef SERIAL_DEBUG_OPEN
-		printk("block_til_ready blocking: ttys%d, count = %d\n",
-		       info->line, info->count);
+		printk("block_til_ready blocking: ttyS%d, count = %d, flags = %x, clocal = %d, vstr = %02x\n",
+		       info->line, info->count, info->flags, do_clocal, info->regs->r.vstr);
 #endif
 		schedule();
 	}
@@ -1621,63 +1743,6 @@ static int block_til_ready(struct tty_struct *tty, struct file * filp,
 	return 0;
 }
 
-#include <linux/console.h>
-
-static union sab82532_async_regs *sab82532_regs;
-
-static void sab82532_out_char(unsigned char c)
-{
-	while (sab82532_regs->r.star & SAB82532_STAR_TEC)
-		udelay(1);
-	sab82532_regs->w.tic = c;
-}
-
-static void sab82532_out_string(const char *s, unsigned n)
-{
-	while (n--) {
-		if (*s == '\n')
-			sab82532_out_char('\r');
-		sab82532_out_char(*s++);
-	}
-}
-
-static struct console sab82532_console = {
-	sab82532_out_string, 0, 0, 0, 0
-};
-
-static struct sab82532 *get_sab82532(void)
-{
-	struct linux_ebus *ebus;
-	struct linux_ebus_device *edev;
-	struct sab82532 *sab82532;
-
-	for_all_ebusdev(edev, ebus)
-		if (!strcmp(edev->prom_name, "se"))
-			break;
-	if (!edev)
-		return 0;
-
-	sab82532_regs = (union sab82532_async_regs *)edev->base_address[0];
-#if 1
-	register_console(&sab82532_console);
-#endif
-	printk("%s: SAB82532 at 0x%lx IRQ %x\n", __FUNCTION__,
-	       edev->base_address[0], edev->irqs[0]);
-
-	return 0;
-
-	sab82532 = (struct sab82532 *)kmalloc(sizeof(struct sab82532),
-					      GFP_KERNEL);
-	if (!sab82532)
-		return 0;
-	memset(sab82532, 0, sizeof(struct sab82532));
-
-	sab82532->regs = sab82532_regs;
-	sab82532->irq = edev->irqs[0];
-
-	return sab82532;
-}
-
 /*
  * This routine is called whenever a serial port is opened.  It
  * enables interrupts for a serial port, linking in its async structure into
@@ -1686,13 +1751,29 @@ static struct sab82532 *get_sab82532(void)
  */
 static int sab82532_open(struct tty_struct *tty, struct file * filp)
 {
-	struct sab82532	*info = /* XXX */ 0;
+	struct sab82532	*info = sab82532_chain;
 	int retval, line;
 	unsigned long page;
 
+#ifdef SERIAL_DEBUG_OPEN
+	printk("sab82532_open: count = %d\n", info->count);
+#endif
 	line = MINOR(tty->device) - tty->driver.minor_start;
 	if ((line < 0) || (line >= NR_PORTS))
 		return -ENODEV;
+
+	while (info) {
+		if (info->line == line)
+			break;
+		info = info->next;
+	}
+	if (!info) {
+		printk("sab82532_open: can't find info for line %d\n",
+		       line);
+		return -ENODEV;
+	}
+
+	info->count++;
 	if (serial_paranoia_check(info, tty->device, "sab82532_open"))
 		return -ENODEV;
 
@@ -1743,7 +1824,7 @@ static int sab82532_open(struct tty_struct *tty, struct file * filp)
 	info->pgrp = current->pgrp;
 
 #ifdef SERIAL_DEBUG_OPEN
-	printk("sab82532_open ttys%d successful...", info->line);
+	printk("sab82532_open ttys%d successful... count %d", info->line, info->count);
 #endif
 	return 0;
 }
@@ -1794,7 +1875,7 @@ int sab82532_read_proc(char *page, char **start, off_t off, int count,
 	int i, len = 0;
 	off_t	begin = 0;
 
-	len += sprintf(page, "serinfo:1.0 driver:%s\n", "$Revision: 1.2 $");
+	len += sprintf(page, "serinfo:1.0 driver:%s\n", "$Revision: 1.3 $");
 	for (i = 0; i < NR_PORTS && len < 4000; i++) {
 		len += line_info(page + len, sab82532_table[i]);
 		if (len+begin > off+count)
@@ -1819,9 +1900,79 @@ done:
  * sab82532_init() is called at boot-time to initialize the serial driver.
  * ---------------------------------------------------------------------
  */
-static void show_serial_version(void)
+__initfunc(static int get_sab82532(void))
 {
-	char *revision = "$Revision: 1.2 $";
+	struct linux_ebus *ebus;
+	struct linux_ebus_device *edev;
+	struct sab82532 *sab;
+	unsigned long regs, offset;
+	int i;
+
+	for_all_ebusdev(edev, ebus)
+		if (!strcmp(edev->prom_name, "se"))
+			break;
+	if (!edev)
+		return -ENODEV;
+
+	printk("%s: SAB82532 at 0x%lx IRQ %x\n", __FUNCTION__,
+	       edev->base_address[0], edev->irqs[0]);
+
+	regs = edev->base_address[0];
+	offset = sizeof(union sab82532_async_regs);
+
+	for (i = 0; i < 2; i++) {
+		sab = (struct sab82532 *)kmalloc(sizeof(struct sab82532),
+						 GFP_KERNEL);
+		if (!sab) {
+			printk("sab82532: can't alloc sab struct\n");
+			break;
+		}
+		memset(sab, 0, sizeof(struct sab82532));
+
+		sab->regs = (union sab82532_async_regs *)(regs + offset);
+		sab->irq = edev->irqs[0];
+
+		if (check_region((unsigned long)sab->regs,
+				 sizeof(union sab82532_async_regs))) {
+			kfree(sab);
+			continue;
+		}
+		request_region((unsigned long)sab->regs,
+			       sizeof(union sab82532_async_regs),
+			       "serial(sab82532)");
+
+		sab->regs->w.ipc = SAB82532_IPC_IC_ACT_LOW;
+
+		sab->next = sab82532_chain;
+		sab82532_chain = sab;
+
+		offset -= sizeof(union sab82532_async_regs);
+	}
+	return 0;
+}
+
+/* Hooks for running a serial console. con_init() calls this if the
+ * console is run over one of the ttya/ttyb serial ports.
+ * 'chip' should be zero, as for now we only have one chip on board.
+ * 'line' is decoded as 0=ttya, 1=ttyb.
+ */
+void
+sab82532_cons_hook(int chip, int out, int line)
+{
+	prom_printf("sab82532: serial console is not implemented, yet\n");
+	prom_halt();
+}
+
+void
+sab82532_kgdb_hook(int line)
+{
+	prom_printf("sab82532: kgdb support is not implemented, yet\n");
+	prom_halt();
+}
+
+__initfunc(static inline void show_serial_version(void))
+{
+	char *revision = "$Revision: 1.3 $";
 	char *version, *p;
 
 	version = strchr(revision, ' ');
@@ -1839,7 +1990,7 @@ __initfunc(int sab82532_init(void))
 	int i;
 
 	if (!sab82532_chain)
-		sab82532_chain = get_sab82532();
+		get_sab82532();
 	if (!sab82532_chain)
 		return -ENODEV;
 
@@ -1905,7 +2056,24 @@ __initfunc(int sab82532_init(void))
 		info->magic = SERIAL_MAGIC;
 		info->line = i;
 		info->tty = 0;
-		info->type = 0; /* XXX */
+		info->count = 0;
+
+		info->type = info->regs->r.vstr & 0x0f;
+		info->regs->w.pcr = ~((1 << 1) | (1 << 2) | (1 << 4));
+		info->regs->w.pim = 0xff;
+		if (info->line == 0) {
+			info->pvr_dsr_bit = (1 << 0);
+			info->pvr_dtr_bit = (1 << 1);
+		} else {
+			info->pvr_dsr_bit = (1 << 3);
+			info->pvr_dtr_bit = (1 << 2);
+		}
+		info->regs->w.pvr = (1 << 1) | (1 << 2) | (1 << 4);
+		info->regs->rw.mode |= SAB82532_MODE_FRTS;
+		info->regs->rw.mode |= SAB82532_MODE_RTS;
+
+		info->xmit_fifo_size = 32;
+		info->recv_fifo_size = 32;
 		info->custom_divisor = 16;
 		info->close_delay = 5*HZ/10;
 		info->closing_wait = 30*HZ;
@@ -1928,19 +2096,66 @@ __initfunc(int sab82532_init(void))
 		info->icount.frame = info->icount.parity = 0;
 		info->icount.overrun = info->icount.brk = 0;
 
-		printk(KERN_INFO "ttyS%02d at 0x%lx (irq = %d) is a %s\n",
+		if (!(info->line & 0x01)) {
+			if (request_irq(info->irq, sab82532_interrupt, SA_SHIRQ,
+					"serial(sab82532)", info)) {
+				printk("sab82532: can't get IRQ %x\n",
+				       info->irq);
+				panic("sab82532 initialization failed");
+			}
+		}
+	
+		printk(KERN_INFO "ttyS%02d at 0x%lx (irq = %x) is a %s\n",
 		       info->line, (unsigned long)info->regs, info->irq,
 		       "SAB82532");
 	}
+	return 0;
+}
 
-	request_irq(info->irq, sab82532_interrupt, SA_INTERRUPT,
-		    "SAB82532", info);
+__initfunc(int sab82532_probe(unsigned long *memory_start))
+{
+	int node, enode, snode;
+
+        node = prom_getchild(prom_root_node);
+	node = prom_searchsiblings(node, "pci");
+
+	/*
+	 * For each PCI bus...
+	 */
+	while (node) {
+		enode = prom_getchild(node);
+		enode = prom_searchsiblings(enode, "ebus");
+
+		/*
+		 * For each EBus on this PCI...
+		 */
+		while (enode) {
+			snode = prom_getchild(enode);
+			snode = prom_searchsiblings(snode, "se");
+			if (snode)
+				goto found;
+
+			enode = prom_getsibling(enode);
+			enode = prom_searchsiblings(enode, "ebus");
+		}
+		node = prom_getsibling(node);
+		node = prom_searchsiblings(node, "pci");
+	}
+	return -ENODEV;
+
+found:
+	sunserial_setinitfunc(memory_start, sab82532_init);
+	rs_ops.rs_cons_hook = sab82532_cons_hook;
+	rs_ops.rs_kgdb_hook = sab82532_kgdb_hook;
 	return 0;
 }
 
 #ifdef MODULE
 int init_module(void)
 {
+	if (get_sab82532())
+		return -ENODEV;
+
 	return sab82532_init();
 }
 
@@ -1975,138 +2190,3 @@ void cleanup_module(void)
 	}
 }
 #endif /* MODULE */
-
-
-/*
- * ------------------------------------------------------------
- * Serial console driver
- * ------------------------------------------------------------
- */
-#ifdef CONFIG_SERIAL_CONSOLE
-
-#include <linux/console.h>
-
-/*
- * this defines the index into sab82532_table for the port to use
- */
-#ifndef CONFIG_SERIAL_CONSOLE_PORT
-#define CONFIG_SERIAL_CONSOLE_PORT	0
-#endif
-
-#define BOTH_EMPTY (UART_LSR_TEMT | UART_LSR_THRE)
-
-/* Wait for transmitter & holding register to empty */
-static inline void wait_for_xmitr(struct serial_state *ser)
-{
-	int lsr;
-	do {
-		lsr = inb(ser->port + UART_LSR);
-	} while ((lsr & BOTH_EMPTY) != BOTH_EMPTY);
-}
-
-/*
- * Print a string to the serial port trying not to disturb any possible
- * real use of the port...
- */
-static int serial_console_write(const char *s, unsigned count)
-{
-	struct serial_state *ser;
-	int ier;
-	unsigned i;
-
-	ser = sab82532_table + CONFIG_SERIAL_CONSOLE_PORT;
-	/*
-	 * First save the IER then disable the interrupts
-	 */
-	ier = inb(ser->port + UART_IER);
-	outb(0x00, ser->port + UART_IER);
-
-	/*
-	 * Now, do each character
-	 */
-	for (i = 0; i < count; i++, s++) {
-		wait_for_xmitr(ser);
-
-		/* Send the character out. */
-		outb(*s, ser->port + UART_TX);
-
-		/* if a LF, also do CR... */
-		if (*s == 10) {
-			wait_for_xmitr(ser);
-			outb(13, ser->port + UART_TX);
-		}
-	}
-
-	/*
-	 * Finally, Wait for transmitter & holding register to empty
-	 *  and restore the IER
-	 */
-	wait_for_xmitr(ser);
-	outb(ier, ser->port + UART_IER);
-
-	return (0);
-}
-
-/*
- * Receive character from the serial port
- */
-static int serial_console_wait_key(void)
-{
-	struct serial_state *ser;
-	int ier;
-	int lsr;
-	int c;
-
-	ser = sab82532_table + CONFIG_SERIAL_CONSOLE_PORT;
-
-	/*
-	 * First save the IER then disable the interrupts so
-	 * that the real driver for the port does not get the
-	 * character.
-	 */
-	ier = inb(ser->port + UART_IER);
-	outb(0x00, ser->port + UART_IER);
-
-	do {
-		lsr = inb(ser->port + UART_LSR);
-	} while (!(lsr & UART_LSR_DR));
-	c = inb(ser->port + UART_RX);
-
-	/* Restore the interrupts */
-	outb(ier, ser->port + UART_IER);
-
-	return c;
-}
-
-static int serial_console_device(void)
-{
-	return MKDEV(TTYAUX_MAJOR, 64 + CONFIG_SERIAL_CONSOLE_PORT);
-}
-
-long serial_console_init(long kmem_start, long kmem_end)
-{
-	static struct console console = {
-		serial_console_write, 0,
-                serial_console_wait_key, serial_console_device
-	};
-	struct serial_state *ser;
-
-	ser = sab82532_table + CONFIG_SERIAL_CONSOLE_PORT;
-
-	/* Disable all interrupts, it works in polled mode */
-	outb(0x00, ser->port + UART_IER); 
-
-	/*
-	 * now do hardwired init
-	 */
-	outb(0x03, ser->port + UART_LCR); /* No parity, 8 data bits, 1 stop */
-	outb(0x83, ser->port + UART_LCR); /* Access divisor latch */
-	outb(0x00, ser->port + UART_DLM); /* 9600 baud */
-	outb(0x0c, ser->port + UART_DLL);
-	outb(0x03, ser->port + UART_LCR); /* Done with divisor */
-
-	register_console(&console);
-	return kmem_start;
-}
-
-#endif
