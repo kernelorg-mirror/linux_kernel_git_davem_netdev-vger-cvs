@@ -1,4 +1,4 @@
-/* $Id: sun4c.c,v 1.120 1996-10-27 08:36:56 davem Exp $
+/* $Id: sun4c.c,v 1.121 1996-11-01 20:36:27 ecd Exp $
  * sun4c.c: Doing in software what should be done in hardware.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -984,11 +984,13 @@ static char *sun4c_lockarea(char *vaddr, unsigned long size)
 	unsigned long pte;
 	unsigned long apage;
 	unsigned long high;
+	unsigned long flags;
 
 	npages = (((unsigned long)vaddr & ~PAGE_MASK) +
 		  size + (PAGE_SIZE-1)) >> PAGE_SHIFT;
 
 	scan = 0;
+	save_and_cli(flags);
 	for (;;) {
 		scan = find_next_zero_bit(sun4c_iobuffer_map,
 					  iobuffer_map_size, scan);
@@ -1019,10 +1021,12 @@ found:
 		sun4c_put_pte(apage, pte);
 		vpage += PAGE_SIZE;
 	}
+	restore_flags(flags);
 	return (char *) ((base << PAGE_SHIFT) + sun4c_iobuffer_start +
 			 (((unsigned long) vaddr) & ~PAGE_MASK));
 
 abend:
+	restore_flags(flags);
 	printk("DMA vaddr=0x%p size=%08lx\n", vaddr, size);
 	panic("Out of iobuffer table");
 	return 0;
@@ -1031,6 +1035,7 @@ abend:
 static void sun4c_unlockarea(char *vaddr, unsigned long size)
 {
 	unsigned long vpage, npages;
+	unsigned long flags;
 	int scan, high;
 
 	vpage = (unsigned long)vaddr & PAGE_MASK;
@@ -1045,6 +1050,7 @@ static void sun4c_unlockarea(char *vaddr, unsigned long size)
 	}
 
 	/* garbage collect */
+	save_and_cli(flags);
 	scan = (sun4c_iobuffer_high - sun4c_iobuffer_start) >> PAGE_SHIFT;
 	while (scan >= 0 && !sun4c_iobuffer_map[scan >> 5])
 		scan -= 32;
@@ -1055,6 +1061,7 @@ static void sun4c_unlockarea(char *vaddr, unsigned long size)
 		sun4c_iobuffer_high -= SUN4C_REAL_PGDIR_SIZE;
 		free_locked_segment(sun4c_iobuffer_high);
 	}
+	restore_flags(flags);
 }
 
 /* Note the scsi code at init time passes to here buffers
