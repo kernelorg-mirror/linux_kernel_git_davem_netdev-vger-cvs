@@ -1,4 +1,4 @@
-/*  $Id: init.c,v 1.142 1999-12-15 22:25:09 davem Exp $
+/*  $Id: init.c,v 1.143 1999-12-16 16:15:14 davem Exp $
  *  arch/sparc64/mm/init.c
  *
  *  Copyright (C) 1996-1999 David S. Miller (davem@caip.rutgers.edu)
@@ -930,9 +930,7 @@ void __init paging_init(void)
 	{
 		unsigned int zones_size[MAX_NR_ZONES] = { 0, 0, 0};
 
-		zones_size[ZONE_DMA] = (1 << 24) >> PAGE_SHIFT;
-		zones_size[ZONE_NORMAL] =
-			end_pfn - zones_size[ZONE_DMA];
+		zones_size[ZONE_DMA] = end_pfn;
 		free_area_init(zones_size);
 	}
 
