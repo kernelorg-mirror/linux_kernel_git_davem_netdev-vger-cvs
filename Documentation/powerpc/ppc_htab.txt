@@ -1,6 +1,9 @@
                  Information about /proc/ppc_htab
 =====================================================================
 
+This document and the related code was written by me (Cort Dougan), please
+email me (cort@cs.nmt.edu) if you have questions, comments or corrections.
+
 This entry in the proc directory is readable by all users but only
 writable by root.
 
@@ -11,11 +14,11 @@ writable by root.
   hash table that serves as an extended tlb for page translation on the
   powerpc.
 
-  Explaination of the fields:
+  Explanation of the fields:
 
     Size - hash table size in Kb.
     Buckets -  number of buckets in the table.
-    Addess - the virtual kernel address of the hash table base.
+    Address - the virtual kernel address of the hash table base.
     Entries - the number of ptes that can be stored in the hash table.
     User/Kernel - how many pte's are in use by the kernel or user at that time.
     Overflows - How many of the entries are in their secondary hash location.
