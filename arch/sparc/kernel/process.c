@@ -84,13 +84,19 @@ void release_thread(struct task_struct *dead_task)
 
 void flush_thread(void)
 {
-	/* Initialize thread state for this new task. */
+	/* Make sure old user windows don't get in the way. */
 	flush_user_windows();
 	current->tss.w_saved = 0;
 	current->tss.uwinmask = 0;
+
 	current->tss.sig_address = 0;
 	current->tss.sig_desc = 0;
 	current->tss.tss_flags = 0;
+
+	/* Signal stack state does not inherit. XXX Really? XXX */
+	current->tss.sstk_info.cur_status = 0;
+	current->tss.sstk_info.the_stack = 0;
+
 	memset(&current->tss.reg_window[0], 0,
 	       (sizeof(struct reg_window) * NUM_SPARCWINS));
 	memset(&current->tss.rwbuf_stkptrs[0], 0,
