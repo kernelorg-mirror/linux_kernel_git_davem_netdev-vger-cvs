@@ -333,11 +333,6 @@ C_LABEL(floppy_hardint):
 	 * %l7 -- floppy_softint
 	 */
 
-	/* Allow traps (for yuck transfer page faults)... */
-	or	%l0, PSR_PIL, %l4
-	wr	%l4, 0x0, %psr
-	wr	%l4, PSR_ET, %psr
-
 	/* Do we have work to do? */
 	sethi	%hi(C_LABEL(doing_pdma)), %l4
 	ld	[%l4 + %lo(C_LABEL(doing_pdma))], %l4
@@ -420,6 +415,7 @@ floppy_fifo_emptied:
 	st	%l4, [%l5 + %lo(C_LABEL(pdma_vaddr))]
 	sethi	%hi(C_LABEL(pdma_size)), %l7
 	st	%l6, [%l7 + %lo(C_LABEL(pdma_size))]
+	/* Restore condition codes */
 	wr	%l0, 0x0, %psr
 	nop
 	jmp	%l1
@@ -501,12 +497,12 @@ sparc_timer:
 	or	%g0, %g1, %l7
 	rd	%y, %l6
 	std	%g4, [%sp + STACKFRAME_SZ + PT_G4]
-	andn	%l0, PSR_PIL, %l4
 	std	%g6, [%sp + STACKFRAME_SZ + PT_G6]
 
 	/* Magic, we can't increase PIL and set ET at the same
 	 * time or the chip calls prom_panic().
 	 */
+	andn	%l0, PSR_PIL, %l4
 	wr	%l4, PSR_ET, %psr
 
 	or	%g0, 10, %o0
@@ -1261,6 +1257,14 @@ linux_trap_nmi:
 	.align 4
 	.globl sparc_text_fault
 sparc_text_fault:
+	andcc	%l0, PSR_PS, %g0
+	be	sparc_text_userfault
+	sethi	%hi(C_LABEL(sun4c_ktlb_load)), %l6
+	or	%l6, %lo(C_LABEL(sun4c_ktlb_load)), %l6
+	jmpl	%l6, %l7
+	nop
+
+sparc_text_userfault:
 	ENTER_TRAP(sparc_text_fault)
 	st	%g1, [%sp + STACKFRAME_SZ + PT_G1]
 	std	%g2, [%sp + STACKFRAME_SZ + PT_G2]
@@ -1346,6 +1350,14 @@ normal_page_fault:
 	.align 4
 	.globl sparc_data_fault
 sparc_data_fault:
+	andcc	%l0, PSR_PS, %g0
+	be	sparc_data_userfault
+	sethi	%hi(C_LABEL(sun4c_ktlb_load)), %l6
+	or	%l6, %lo(C_LABEL(sun4c_ktlb_load)), %l6
+	jmpl	%l6, %l7
+	nop
+
+sparc_data_userfault:
 	ENTER_TRAP(sparc_data_fault)
 	st	%g1, [%sp + STACKFRAME_SZ + PT_G1]
 	std	%g2, [%sp + STACKFRAME_SZ + PT_G2]
