@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.100 1998/08/26 00:14:08 paulus Exp $
+ * $Id: setup.c,v 1.101 1998/09/02 17:31:55 geert Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -27,6 +27,7 @@
 #ifdef CONFIG_MBX
 #include <asm/mbx.h>
 #endif
+#include <asm/bootx.h>
 
 /* APUS defs */
 extern unsigned long m68k_machtype;
@@ -57,6 +58,8 @@ unsigned char __res[sizeof(RESIDUAL)] __prepdata = {0,};
 RESIDUAL *res = (RESIDUAL *)&__res;
 
 int _prep_type;
+
+extern boot_infos_t *boot_infos;
 
 /*
  * Perhaps we can put the pmac screen_info[] here
@@ -549,10 +552,19 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 		 * are used for initrd_start and initrd_size,
 		 * otherwise they contain 0xdeadbeef.  
 		 */
-		cmd_line[0] = 0;
 		if (r3 >= 0x4000 && r3 < 0x800000 && r4 == 0) {
+			cmd_line[0] = 0;
 			strncpy(cmd_line, (char *)r3 + KERNELBASE,
 				sizeof(cmd_line));
+		} else if (boot_infos != 0) {
+			/* booted by BootX - check for ramdisk */
+#ifdef CONFIG_BLK_DEV_INITRD
+			if (boot_infos->ramDisk) {
+				initrd_start = KERNELBASE
+					+ (unsigned long) boot_infos->ramDisk;
+				initrd_end = initrd_start + boot_infos->ramDiskSize;
+			}
+#endif
 		} else {
 			struct device_node *chosen;
 			char *p;
@@ -565,6 +577,7 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 				ROOT_DEV = MKDEV(RAMDISK_MAJOR, 0);
 			}
 #endif
+			cmd_line[0] = 0;
 			chosen = find_devices("chosen");
 			if (chosen != NULL) {
 				p = get_property(chosen, "bootargs", NULL);
@@ -673,6 +686,7 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 	default:
 		printk("Unknown machine type in identify_machine!\n");
 	}
+
 #else /* CONFIG_MBX */
 
 	if ( r3 )

@@ -8,10 +8,7 @@
 typedef void *phandle;
 typedef void *ihandle;
 
-#ifndef FB_MAX
-#define FB_MAX	8	/* I don't want to include the whole console stuff */
-#endif
-extern char *prom_display_paths[FB_MAX];
+extern char *prom_display_paths[];
 extern unsigned int prom_num_displays;
 
 struct address_range {
