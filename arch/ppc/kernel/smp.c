@@ -1,5 +1,5 @@
 /*
- * $Id: smp.c,v 1.21 1998/04/07 18:49:44 cort Exp $
+ * $Id: smp.c,v 1.22 1998/04/10 01:53:34 cort Exp $
  *
  * Smp support for ppc.
  *
@@ -18,6 +18,7 @@
 #include <linux/delay.h>
 #define __KERNEL_SYSCALLS__
 #include <linux/unistd.h>
+#include <linux/init.h>
 
 #include <asm/ptrace.h>
 #include <asm/atomic.h>
@@ -53,7 +54,7 @@ int start_secondary(void *);
 
 extern int cpu_idle(void *unused);
 
-void smp_boot_cpus(void)
+__initfunc(void smp_boot_cpus(void))
 {
 	extern unsigned long secondary_entry[];
 	extern struct task_struct *current_set[NR_CPUS];
@@ -132,7 +133,7 @@ void smp_boot_cpus(void)
 	}
 }
 
-void smp_commence(void)
+__initfunc(void smp_commence(void))
 {
 	printk("SMP %d: smp_commence()\n",current->processor);
 	/*
@@ -144,19 +145,19 @@ void smp_commence(void)
 }
 
 /* intel needs this */
-void initialize_secondary(void)
+__initfunc(void initialize_secondary(void))
 {
 }
 
 /* Activate a secondary processor. */
-int start_secondary(void *unused)
+__initfunc(int start_secondary(void *unused))
 {
 	printk("SMP %d: start_secondary()\n",current->processor);
 	smp_callin();
 	return cpu_idle(NULL);
 }
 
-void smp_callin(void)
+__initfunc(void smp_callin(void))
 {
 	printk("SMP %d: smp_callin()\n",current->processor);
         smp_store_cpu_info(1);
@@ -174,7 +175,7 @@ void smp_callin(void)
 	__sti();
 }
 
-void smp_setup(char *str, int *ints)
+__initfunc(void smp_setup(char *str, int *ints))
 {
 	printk("SMP %d: smp_setup()\n",current->processor);
 }
@@ -295,7 +296,7 @@ void smp_message_pass(int target, int msg, unsigned long data, int wait)
 	spin_unlock(&mesg_pass_lock);	
 }
 
-int setup_profiling_timer(unsigned int multiplier)
+__initfunc(int setup_profiling_timer(unsigned int multiplier))
 {
 	return 0;
 }
