@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.13 1997-04-09 08:25:19 jj Exp $
+/* $Id: entry.S,v 1.14 1997-04-14 06:56:54 davem Exp $
  * arch/sparc64/kernel/entry.S:  Sparc64 trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -40,7 +40,7 @@ sparc64_dtlb_refbit_catch:
 	ba,pt	%xcc, etrap
 	 rd	%pc, %g7
 	call	sparc64_dtlb_refbit_handler
-	 nop
+	 add	%sp, STACK_BIAS + REGWIN_SZ, %o0
 
 sparc64_itlb_refbit_catch:
 	rdpr	%pstate, %g1

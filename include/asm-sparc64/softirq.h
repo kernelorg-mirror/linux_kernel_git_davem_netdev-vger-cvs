@@ -48,8 +48,10 @@ do {	int ent = nr;			\
 		bh_mask |= 1 << ent;	\
 } while(0)
 
-#define start_bh_atomic() do { atoimc_inc(&intr_count); synchronize_irq(); } while(0)
-#define end_bh_atomic()	  do { atomic_dec(&intr_count); } while(0)
+#define start_bh_atomic() \
+	do { atomic_inc(&__sparc64_bh_counter); synchronize_irq(); } while(0)
+
+#define end_bh_atomic()	  do { atomic_dec(&__sparc64_bh_counter); } while(0)
 
 #endif /* !(__SMP__) */
 

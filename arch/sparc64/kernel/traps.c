@@ -1,4 +1,4 @@
-/* $Id: traps.c,v 1.4 1997-04-01 11:44:17 jj Exp $
+/* $Id: traps.c,v 1.5 1997-04-14 06:56:55 davem Exp $
  * arch/sparc/kernel/traps.c
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -51,9 +51,9 @@ void sparc64_dtlb_fault_handler (void)
 	/* Die for now... */
 }
 
-void sparc64_dtlb_refbit_handler (void)
+void sparc64_dtlb_refbit_handler (struct pt_regs *regs)
 {
-	printk ("sparc64_dtlb_refbit_handler\n");
+	printk ("sparc64_dtlb_refbit_handler[%016lx]\n", regs->tpc);
 	while (1);
 	/* Die for now... */
 }
