@@ -19,6 +19,7 @@
 #include <asm/memreg.h>
 #include <asm/openprom.h>
 #include <asm/oplib.h>
+#include <asm/traps.h>
 #include <asm/kdebug.h>
 
 #define ELEMENTS(arr) (sizeof (arr)/sizeof (arr[0]))
@@ -112,396 +113,82 @@ asmlinkage void sparc_lvl15_nmi(struct pt_regs *regs, unsigned long serr,
 				unsigned long svaddr, unsigned long aerr,
 				unsigned long avaddr)
 {
-	printk("AIEEE: NMI received, whopeee!\n");
+	printk("FAULT: NMI received\n");
 	printk("SREGS: Synchronous Error %08lx\n", serr);
 	printk("       Synchronous Vaddr %08lx\n", svaddr);
 	printk("      Asynchronous Error %08lx\n", aerr);
 	printk("      Asynchronous Vaddr %08lx\n", avaddr);
-	printk("\nREGISTER DUMP:\n");
+	printk("REGISTER DUMP:\n");
 	show_regs(regs);
-	panic("NMI memory error, yieee!");
+	panic("Unrecoverable NMI memory error, yieee!");
 }
 
-asmlinkage void sparc_txtmem_error(int type, unsigned long sync_err_reg,
-				   unsigned long sync_vaddr,
-				   unsigned long async_err_reg,
-				   unsigned long async_vaddr)
-{
-	prom_printf("Aieee, sparc text page access error, halting\n");
-	prom_printf("type = %d  sync_err_reg = 0x%x  sync_vaddr = 0x%x\n",
-	       type, (unsigned int) sync_err_reg, (unsigned int) sync_vaddr);
-	prom_printf("async_err_reg = 0x%x  async_vaddr = 0x%x\n",
-	       (unsigned int) async_err_reg, (unsigned int) async_vaddr);
-	halt();
-}
-
-asmlinkage void sparc_text_access_fault(int type, unsigned long sync_err_reg,
-					unsigned long sync_vaddr,
-					unsigned long pc, unsigned long psr,
-					struct pt_regs *regs)
+/* Whee, looks like an i386 to me ;-) */
+asmlinkage void do_sparc_fault(struct pt_regs *regs, unsigned long tbr)
 {
 	struct vm_area_struct *vma;
-	unsigned long address;
+	unsigned long address, error_code, trap_type;
+	unsigned long from_user;
 
-	address = sync_vaddr;
-	vma = find_vma(current, address);
-	if(!vma)
+	from_user = (((regs->psr & PSR_PS) >> 4) ^ FAULT_CODE_USER);
+	if(get_fault_info(&address, &error_code, from_user))
 		goto bad_area;
+	trap_type = ((tbr>>4)&0xff);
+	if(trap_type == SP_TRAP_TFLT) {
+		/* We play it 'safe'... */
+		address = regs->pc;
+		error_code = (from_user); /* no page, read */
+	} else if(trap_type != SP_TRAP_DFLT)
+		panic("Bad sparc trap, trap_type not data or text fault...");
 
-	if(vma->vm_start <= address)
-		goto good_area;
-
-	goto bad_area;
-
-/*
- * Ok, we have a good vm_area for this memory access, so
- * we can handle it..
- */
-good_area:
-	handle_mm_fault(vma, address, 0);
-	return;
-
-/*
- * Something tried to access memory that isn't in our memory map..
- * Fix it, but check if it's kernel or user first..
- */
-bad_area:
-	if((unsigned long) address < PAGE_SIZE) {
-		printk(KERN_ALERT "Unable to handle kernel NULL pointer dereference");
-	} else
-		printk(KERN_ALERT "Unable to handle kernel paging request");
-
-	printk(" at virtual address %08lx\n",address);
-	printk(KERN_ALERT "current->tss.pgd_ptr = %08lx\n",
-	       (unsigned long) current->tss.pgd_ptr);
-	show_regs(regs);
-	halt();
-}
-
-asmlinkage void sparc_datamem_error(int type, unsigned long sync_err_reg,
-				    unsigned long sync_vaddr,
-				    unsigned long async_err_reg,
-				    unsigned long async_vaddr)
-{
-	prom_printf("Aieee, sparc data page access error, halting\n");
-	prom_printf("type = %d  sync_err_reg = 0x%x  sync_vaddr = 0x%x\n",
-		    type, (unsigned int) sync_err_reg, (unsigned int) sync_vaddr);
-	prom_printf("async_err_reg = 0x%x  async_vaddr = 0x%x\n",
-		    (unsigned int) async_err_reg, (unsigned int) async_vaddr);
-	prom_printf("SYNC PAGE has MMU entry %08lx\n",
-		    (unsigned long) get_pte(sync_vaddr));
-	halt();
-}
-
-asmlinkage void sparc_data_access_fault(int type, unsigned long sync_err_reg,
-					unsigned long sync_vaddr,
-					unsigned long pc, unsigned long psr,
-					struct pt_regs *regs)
-{
-	struct vm_area_struct *vma;
-	unsigned long address;
-	int error_code;
-
-	address = sync_vaddr;
+	/* Now actually handle the fault. */
 	vma = find_vma(current, address);
 	if(!vma)
 		goto bad_area;
 	if(vma->vm_start <= address)
 		goto good_area;
-
 	if(!(vma->vm_flags & VM_GROWSDOWN))
 		goto bad_area;
-
 	if(vma->vm_end - address > current->rlim[RLIMIT_STACK].rlim_cur)
 		goto bad_area;
-
 	vma->vm_offset -= vma->vm_start - (address & PAGE_MASK);
 	vma->vm_start = (address & PAGE_MASK);
-
-/*
- * Ok, we have a good vm_area for this memory access, so
- * we can handle it..
- */
+	/*
+	 * Ok, we have a good vm_area for this memory access, so
+	 * we can handle it..
+	 */
 good_area:
-	if((sync_err_reg & SUN4C_SYNC_BADWRITE) &&
-	   (sync_err_reg & SUN4C_SYNC_NPRESENT)) {
+	if(error_code & FAULT_CODE_WRITE) {
 		if(!(vma->vm_flags & VM_WRITE))
 			goto bad_area;
 	} else {
-		if(sync_err_reg & SUN4C_SYNC_PROT)
-			goto bad_area;
+		/* Allow reads even for write-only mappings */
 		if(!(vma->vm_flags & (VM_READ | VM_EXEC)))
 			goto bad_area;
 	}
-
-	if(sync_err_reg & SUN4C_SYNC_BADWRITE)
-		error_code = 0x2;
-	else
-		error_code = 0x0;
-
-	handle_mm_fault(vma, address, error_code);
+	handle_mm_fault(vma, address, error_code & FAULT_CODE_WRITE);
 	return;
-
-/*
- * Something tried to access memory that isn't in our memory map..
- * Fix it, but check if it's kernel or user first..
- */
+	/*
+	 * Something tried to access memory that isn't in our memory map..
+	 * Fix it, but check if it's kernel or user first..
+	 */
 bad_area:
+	if(error_code & FAULT_CODE_USER) {
+		current->tss.sig_address = address;
+		current->tss.sig_desc = SUBSIG_NOMAPPING;
+		send_sig(SIGSEGV, current, 1);
+		return;
+	}
+	/* Uh oh, a kernel fault.  Check for bootup wp_test... */
 	if (wp_works_ok < 0 && address == 0x0) {
 		wp_works_ok = 1;
-		printk("This Sparc honours the WP bit even when in supervisor mode. Good.\n");
+		printk("This Sparc honours the WP bit even when in supervisor mode. "
+		       "Good.\n");
 		/* Advance program counter over the store. */
 		regs->pc = regs->npc;
 		regs->npc += 4;
 		return;
 	}
-
-/* We could be attempting to stash away the users windows into his stack,
- * possibly causing a grow() of sorts.  If we are doing so we end up
- * with current->tss.fault_jmp having a non-zero value.  Test for this.
- */
-	if(current->tss.fault_jmp) {
-		regs->pc = current->tss.fault_jmp;
-		regs->npc = regs->pc + 4;
-		/* The person who set fault_jmp will clear it. */
-		return;
-	}
-
-	if((unsigned long) address < PAGE_SIZE) {
-		printk(KERN_ALERT "Unable to handle kernel NULL pointer dereference");
-	} else
-		printk(KERN_ALERT "Unable to handle kernel paging request");
-
-	printk(" at virtual address %08lx\n",address);
-	printk("At PC %08lx nPC %08lx\n", (unsigned long) regs->pc,
-	       (unsigned long) regs->npc);
-	printk(KERN_ALERT "current->tss.pgd_ptr = %08lx\n",
-	       (unsigned long) current->tss.pgd_ptr);
-	show_regs(regs);
-	halt();
-}
-
-/* Dump the contents of the SRMMU fsr in a human readable format. */
-void
-dump_srmmu_fsr(unsigned long fsr)
-{
-	unsigned long ebe, l, at, ft, fav, ow;
-
-	ebe = (fsr&SRMMU_FSR_EBE_MASK)>>10;
-	l = (fsr&SRMMU_FSR_L_MASK)>>8;
-	at = (fsr&SRMMU_FSR_AT_MASK)>>5;
-	ft = (fsr&SRMMU_FSR_FT_MASK)>>2;
-	fav = (fsr&SRMMU_FSR_FAV_MASK)>>1;
-	ow = (fsr&SRMMU_FSR_OW_MASK);
-
-	printk("FSR %08lx: ", fsr);
-
-	/* Ugh, the ebe is arch-dep, have to find out the meanings. */
-	printk("EBE<%s> ", (ebe == 0 ? "none" : (ebe == 1 ? "bus err" :
-						 (ebe == 2 ? "bus timeout" :
-						  (ebe == 4 ? "uncorrectable err" :
-						   (ebe == 8 ? "undefined err" :
-						    (ebe == 16 ? "parity err" :
-						     (ebe == 24 ? "tsunami parity err" :
-						      (ebe == 32 ? "store buf err" :
-						       (ebe == 64 ? "control space err" :
-							"VIKING emergency response team"))))))))));
-	printk("L<%s> ", (l == 0 ? "context table" : (l == 1 ? "level1" :
-						      (l == 2 ? "level2" :
-						       "level3"))));
-	printk("AT<%s> ", (at == 0 ? "user load" :
-			   (at == 1 ? "priv load" :
-			    (at == 2 ? "user rd/exec" :
-			     (at == 3 ? "priv rd/exec" :
-			      (at == 4 ? "user store data" :
-			       (at == 5 ? "priv store data" :
-				(at == 6 ? "user store inst" :
-				 "priv store inst"))))))));
-
-	printk("FT<%s> ", (ft == 0 ? "none" :
-			   (ft == 1 ? "invalid address" :
-			    (ft == 2 ? "prot violation" :
-			     (ft == 3 ? "priv violation" :
-			      (ft == 4 ? "translation error" :
-			       (ft == 5 ? "bus acc error" :
-				(ft == 6 ? "internal error" :
-				 "reserved"))))))));
-
-	printk("FAV<%s> ", (fav == 0 ? "faddr invalid" : "faddr valid"));
-	printk("OW<%s>\n", (ow == 0 ? "fsr not overwritten" : "fsr overwritten"));
-
-	return;
-}
-
-void
-really_bad_srmmu_fault(int type, unsigned long fstatus, unsigned long faddr)
-{
-	/* Learn how to handle these later... */
-	printk("REALLY BAD SRMMU FAULT DETECTED\n");
-	printk("Bailing out...\n");
-	dump_srmmu_fsr(fstatus);
-	prom_halt();
-	return;
-}
-
-asmlinkage void srmmu_text_access_fault(int type, unsigned long fstatus,
-					unsigned long faddr,
-					unsigned long pc, unsigned long psr,
-					struct pt_regs *regs)
-{
-	struct vm_area_struct *vma;
-	unsigned long address;
-
-	/* Check for external bus errors and uncorrectable errors */
-	if(fstatus&SRMMU_FSR_EBE_MASK)
-		printk("External Bus Error detected during a text fault.\n");
-
-	/* Check for multiple faults... */
-	if(fstatus&SRMMU_FSR_OW_MASK && (fstatus&SRMMU_FSR_FT_TRANS)) {
-		printk("Multiple faults detected in text fault handler\n");
-		printk("Fault number one: Text fault at addr %08lx", faddr);
-		printk("Fault number two: Translation Error\n");
-		printk("Giving up...\n");
-		prom_halt();
-	}
-	  
-	if(fstatus&(SRMMU_FSR_EBE_BERR | SRMMU_FSR_EBE_BTIMEO | SRMMU_FSR_EBE_UNCOR))
-		really_bad_srmmu_fault(type, fstatus, faddr);
-
-	/* Ok, we should be able to handle it at this point. */
-
-	address = faddr;
-
-	/* Ugh, how often does this happen? ;-( */
-	if(!(fstatus&SRMMU_FSR_FAV_MASK)) {
-		printk("Fault address register is INVALID!  Since this is a text\n");
-		printk("fault I'll use the value of the trapped PC instead...\n");
-		address = regs->pc;
-	}
-
-	/* Ugh, I don't wanna know... */
-
-	vma = find_vma(current, address);
-	if(!vma)
-		goto bad_area;
-
-	if(vma->vm_start <= address)
-		goto good_area;
-
-  goto bad_area;
-
-/*
- * Ok, we have a good vm_area for this memory access, so
- * we can handle it..
- */
-good_area:
-	do_no_page(vma, address, 0);
-	return;
-
-/*
- * Something tried to access memory that isn't in our memory map..
- * Fix it, but check if it's kernel or user first..
- */
-bad_area:
-	if((unsigned long) address < PAGE_SIZE) {
-		printk(KERN_ALERT "Unable to handle kernel NULL pointer dereference");
-	} else
-		printk(KERN_ALERT "Unable to handle kernel paging request");
-
-	printk(" at virtual address %08lx\n",address);
-	printk(KERN_ALERT "current->tss.pgd_ptr = %08lx\n",
-	       (unsigned long) current->tss.pgd_ptr);
-	halt();
-}
-
-asmlinkage void srmmu_data_access_fault(int type, unsigned long fstatus,
-					unsigned long faddr,
-					unsigned long afstatus,
-					unsigned long afaddr,
-					struct pt_regs *regs)
-{
-	struct vm_area_struct *vma;
-	unsigned long address, pc, psr;
-	int error_code;
-
-	pc = regs->pc;
-	psr= regs->psr;
-	address = faddr;
-
-	/* I figure if I make the panic's look like they came from SunOS or Solaris
-	 * my life will be a lot easier ;-)
-	 */
-	if(!(fstatus&SRMMU_FSR_FAV_MASK)) {
-		dump_srmmu_fsr(fstatus);
-		panic("hat_pteload: Fault address is invalid on a data fault, I "
-		      "am SunOS and I am confused...\n");
-	}
-
-#if 0 /* I see this all the time on supersparcs ;-( */
-	if(fstatus&SRMMU_FSR_OW_MASK) {
-		dump_srmmu_fsr(fstatus);
-		panic("hat_pteload: Multiple faults at once, giving up...\n");
-	}
-#endif
-
-	vma = find_vma(current, address);
-	if(!vma)
-		goto bad_area;
-	if(vma->vm_start <= address)
-		goto good_area;
-
-	if(!(vma->vm_flags & VM_GROWSDOWN))
-		goto bad_area;
-
-	if(vma->vm_end - address > current->rlim[RLIMIT_STACK].rlim_cur)
-		goto bad_area;
-
-	vma->vm_offset -= vma->vm_start - (address & PAGE_MASK);
-	vma->vm_start = (address & PAGE_MASK);
-
-/*
- * Ok, we have a good vm_area for this memory access, so
- * we can handle it..
- */
-good_area:
-	/* XXX SHIT, FIX THIS SUN4C SHIT NOW, THIS IS
-	 * XXX AN SRMMU FAULT ROUTINE HANDLER YOU
-	 * XXX PINHEAD!
-	 */
-
-	if((fstatus & SUN4C_SYNC_BADWRITE) &&
-	   (fstatus & SUN4C_SYNC_NPRESENT)) {
-		if(!(vma->vm_flags & VM_WRITE))
-			goto bad_area;
-	} else {
-		if(fstatus & SUN4C_SYNC_PROT)
-			goto bad_area;
-		if(!(vma->vm_flags & (VM_READ | VM_EXEC)))
-			goto bad_area;
-	}
-
-	if(fstatus & SUN4C_SYNC_BADWRITE)
-		error_code = 0x2;
-	else
-		error_code = 0x0;
-
-	do_no_page(vma, address, error_code);
-	return;
-
-/*
- * Something tried to access memory that isn't in our memory map..
- * Fix it, but check if it's kernel or user first..
- */
-bad_area:
-	if (wp_works_ok < 0 && address == 0x0) {
-		wp_works_ok = 1;
-		/* Advance the PC and NPC over the test store. */
-		regs->pc = regs->npc;
-		regs->npc += 4;
-		printk("This Sparc honours the WP bit even when in supervisor mode. Good.\n");
-		return;
-	}
-
 	/* We could be attempting to stash away the users windows into his stack,
 	 * possibly causing a grow() of sorts.  If we are doing so we end up
 	 * with current->tss.fault_jmp having a non-zero value.  Test for this.
@@ -512,14 +199,15 @@ bad_area:
 		/* The person who set fault_jmp will clear it. */
 		return;
 	}
-
 	if((unsigned long) address < PAGE_SIZE) {
 		printk(KERN_ALERT "Unable to handle kernel NULL pointer dereference");
 	} else
 		printk(KERN_ALERT "Unable to handle kernel paging request");
-
 	printk(" at virtual address %08lx\n",address);
+	printk("At PC %08lx nPC %08lx\n", (unsigned long) regs->pc,
+	       (unsigned long) regs->npc);
 	printk(KERN_ALERT "current->tss.pgd_ptr = %08lx\n",
 	       (unsigned long) current->tss.pgd_ptr);
+	show_regs(regs);
 	halt();
 }
