@@ -106,6 +106,15 @@ extern int amiga_floppy_init(void);
 #ifdef CONFIG_ATARI_FLOPPY
 extern int atari_floppy_init(void);
 #endif
+#ifdef CONFIG_BLK_DEV_NBD
+extern int nbd_init(void);
+#endif
+#ifdef CONFIG_BLK_DEV_EZ
+extern int ez_init(void);
+#endif
+#ifdef CONFIG_BPCD
+extern int bpcd_init(void);
+#endif
 
 extern void set_device_ro(kdev_t dev,int flag);
 void add_blkdev_randomness(int major);
@@ -375,6 +384,14 @@ static void floppy_off(unsigned int nr);
 #define DEVICE_ON(device) 
 #define DEVICE_OFF(device)
 
+#elif (MAJOR_NR == NBD_MAJOR)
+
+#define DEVICE_NAME "nbd"
+#define DEVICE_REQUEST do_nbd_request
+#define DEVICE_NR(device) (MINOR(device))
+#define DEVICE_ON(device) 
+#define DEVICE_OFF(device)
+
 #endif /* MAJOR_NR == whatever */
 
 #if (MAJOR_NR != SCSI_TAPE_MAJOR)
@@ -432,11 +449,15 @@ static void (DEVICE_REQUEST)(void);
 
 #endif /* !defined(IDE_DRIVER) */
 
-/* end_request() - SCSI devices have their own version */
-/*               - IDE drivers have their own copy too */
+/* end_request() - SCSI devices have their own version
+ *               - IDE drivers have their own copy too 
+ * FIXME: Move all these `local versions' away.
+ */
+
+int end_that_request_first( struct request *req, int uptodate, char *name );
+void end_that_request_last( struct request *req );
 
 #if ! SCSI_BLK_MAJOR(MAJOR_NR)
-
 #if defined(IDE_DRIVER) && !defined(_IDE_C) /* shared copy for IDE modules */
 void ide_end_request(byte uptodate, ide_hwgroup_t *hwgroup);
 #else
@@ -444,60 +465,34 @@ void ide_end_request(byte uptodate, ide_hwgroup_t *hwgroup);
 #ifdef IDE_DRIVER
 void ide_end_request(byte uptodate, ide_hwgroup_t *hwgroup) {
 	struct request *req = hwgroup->rq;
-#else
-static void end_request(int uptodate) {
-	struct request *req = CURRENT;
-#endif /* IDE_DRIVER */
-	struct buffer_head * bh;
-	int nsect;
+	if (end_that_request_first( req, uptodate, "ide" ))
+		return;
 
-	req->errors = 0;
-	if (!uptodate) {
-		printk("end_request: I/O error, dev %s, sector %lu\n",
-			kdevname(req->rq_dev), req->sector);
-		if ((bh = req->bh) != NULL) {
-			nsect = bh->b_size >> 9;
-			req->nr_sectors--;
-			req->nr_sectors &= ~(nsect - 1);
-			req->sector += nsect;
-			req->sector &= ~(nsect - 1);
-		}
-	}
-
-	if ((bh = req->bh) != NULL) {
-		req->bh = bh->b_reqnext;
-		bh->b_reqnext = NULL;
-		bh->b_end_io(bh, uptodate);
-		if ((bh = req->bh) != NULL) {
-			req->current_nr_sectors = bh->b_size >> 9;
-			if (req->nr_sectors < req->current_nr_sectors) {
-				req->nr_sectors = req->current_nr_sectors;
-				printk("end_request: buffer-list destroyed\n");
-			}
-			req->buffer = bh->b_data;
-			return;
-		}
-	}
-#ifndef DEVICE_NO_RANDOM
-	add_blkdev_randomness(MAJOR(req->rq_dev));
-#endif
-#ifdef IDE_DRIVER
 	hwgroup->drive->queue = req->next;
 	blk_dev[MAJOR(req->rq_dev)].current_request = NULL;
 	hwgroup->rq = NULL;
+	add_blkdev_randomness(MAJOR(req->rq_dev));
+	
+	end_that_request_last( req );
+}
 #else
+static void end_request(int uptodate) {
+	struct request *req = CURRENT;
+
+	if (end_that_request_first( req, uptodate, DEVICE_NAME ))
+		return;
+#ifndef DEVICE_NO_RANDOM
+	add_blkdev_randomness(MAJOR(req->rq_dev));
+#endif
 	DEVICE_OFF(req->rq_dev);
 	CURRENT = req->next;
-#endif /* IDE_DRIVER */
-	if (req->sem != NULL)
-		up(req->sem);
-	req->rq_status = RQ_INACTIVE;
-	wake_up(&wait_for_request);
+	end_that_request_last( req );
 }
+#endif /* IDE_DRIVER */
+
 #endif /* defined(IDE_DRIVER) && !defined(_IDE_C) */
 #endif /* ! SCSI_BLK_MAJOR(MAJOR_NR) */
 #endif /* (MAJOR_NR != SCSI_TAPE_MAJOR) */
-
 #endif /* defined(MAJOR_NR) || defined(IDE_DRIVER) */
 
 #endif /* _BLK_H */

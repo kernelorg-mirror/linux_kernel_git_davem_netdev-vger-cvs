@@ -518,6 +518,11 @@ P:	Vojtech Pavlik
 M:	vojtech@atrey.karlin.mff.cuni.cz
 S:	Maintained
 
+NETWORK BLOCK DEVICE
+P:	Pavel Machek
+M:	pavel@atrey.karlin.mff.cuni.cz
+S:	Maintained
+
 REST:
 P:	Linus Torvalds
 S:	Buried alive in diapers

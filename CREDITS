@@ -963,6 +963,7 @@ D: Initial implementation of VC's, pty's and select()
 N: Pavel Machek
 E: pavel@atrey.karlin.mff.cuni.cz
 D: Softcursor for vga, hypertech cdrom support, vcsa bugfix
+D: Network block device
 S: Volkova 1131
 S: 198 00 Praha 9
 S: Czech Republic
