@@ -230,9 +230,9 @@ __start:
 	addis	r8,r8,KERNELBASE@h
 	addi	r8,r8,2
 #endif
-	mtspr	DBAT0U,r11
+5:	mtspr	DBAT0U,r11
 	mtspr	DBAT0L,r8
-5:	mtspr	IBAT0U,r11
+	mtspr	IBAT0U,r11
 	mtspr	IBAT0L,r8
 	isync
 
