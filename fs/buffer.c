@@ -28,7 +28,7 @@
 #include <asm/system.h>
 #include <asm/segment.h>
 #include <asm/io.h>
-#inlcude <asm/bitops.h>  /* for generate_cluster_swab32() */
+#include <asm/bitops.h>  /* for generate_cluster_swab32() */
 
 #define NR_SIZES 4
 static char buffersize_index[9] = {-1,  0,  1, -1,  2, -1, -1, -1, 3};
