@@ -1,4 +1,4 @@
-/* $Id: pcicons.c,v 1.16 1998-04-26 06:10:02 davem Exp $
+/* $Id: pcicons.c,v 1.17 1998-05-03 21:56:10 davem Exp $
  * pcicons.c: PCI specific probing and console operations layer.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -599,6 +599,7 @@ __initfunc(static void pci_con_type_init_finish(void))
 
 unsigned long pcivga_iobase = 0;
 unsigned long pcivga_membase = 0;
+unsigned long pcivga_membase2 = 0;
 
 static struct {
 	int depth;
