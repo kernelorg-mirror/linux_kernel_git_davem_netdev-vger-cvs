@@ -1,4 +1,5 @@
-/* cache.h:  Cache specific code for the Sparc.  These include flushing
+/* $Id: cache.h,v 1.3 1995-11-25 02:31:22 davem Exp $
+ * cache.h:  Cache specific code for the Sparc.  These include flushing
  *           and direct tag/data line access.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)

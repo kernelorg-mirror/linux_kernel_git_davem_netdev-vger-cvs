@@ -1,3 +1,4 @@
+/* $Id: head.h,v 1.19 1995-11-25 02:31:47 davem Exp $ */
 #ifndef __SPARC_HEAD_H
 #define __SPARC_HEAD_H
 

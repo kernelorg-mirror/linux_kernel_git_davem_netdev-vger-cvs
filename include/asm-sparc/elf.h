@@ -1,3 +1,4 @@
+/* $Id: elf.h,v 1.2 1995-11-25 02:31:40 davem Exp $ */
 #ifndef __ASMSPARC_ELF_H
 #define __ASMSPARC_ELF_H
 

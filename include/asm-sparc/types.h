@@ -1,3 +1,4 @@
+/* $Id: types.h,v 1.8 1995-11-25 02:33:08 davem Exp $ */
 #ifndef _SPARC_TYPES_H
 #define _SPARC_TYPES_H
 

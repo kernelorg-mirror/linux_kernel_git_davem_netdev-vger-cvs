@@ -1,3 +1,4 @@
+/* $Id: a.out.h,v 1.8 1995-11-25 02:31:09 davem Exp $ */
 #ifndef __SPARC_A_OUT_H__
 #define __SPARC_A_OUT_H__
 

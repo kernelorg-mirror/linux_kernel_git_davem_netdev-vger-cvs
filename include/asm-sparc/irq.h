@@ -1,4 +1,5 @@
-/* irq.h: IRQ registers on the Sparc.
+/* $Id: irq.h,v 1.8 1995-11-25 02:31:54 davem Exp $
+ * irq.h: IRQ registers on the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  */

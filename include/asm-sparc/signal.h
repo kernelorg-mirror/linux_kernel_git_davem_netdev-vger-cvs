@@ -1,3 +1,4 @@
+/* $Id: signal.h,v 1.14 1995-11-25 02:32:46 davem Exp $ */
 #ifndef _ASMSPARC_SIGNAL_H
 #define _ASMSPARC_SIGNAL_H
 

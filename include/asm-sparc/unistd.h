@@ -1,3 +1,4 @@
+/* $Id: unistd.h,v 1.15 1995-11-25 02:33:12 davem Exp $ */
 #ifndef _SPARC_UNISTD_H
 #define _SPARC_UNISTD_H
 
@@ -251,8 +252,11 @@
 #define __NR_stime              233 /* Linux Specific                              */
 #define __NR_oldfstat           234 /* Linux Specific                              */
 #define __NR_phys               235 /* Linux Specific                              */
-
 #define __NR__llseek            236 /* Linux Specific                              */
+#define __NR_mlock              237
+#define __NR_munlock            238
+#define __NR_mlockall           239
+#define __NR_munlockall         240
 
 /* XXX - _foo needs to be __foo, while __NR_bar could be _NR_bar.
  * XXX These need to be fixed to check the condition codes to see

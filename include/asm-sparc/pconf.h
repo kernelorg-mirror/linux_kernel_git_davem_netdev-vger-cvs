@@ -1,4 +1,5 @@
-/* pconf.h: pathconf() and fpathconf() defines for SunOS
+/* $Id: pconf.h,v 1.2 1995-11-25 02:32:20 davem Exp $
+ * pconf.h: pathconf() and fpathconf() defines for SunOS
  *          system call compatability.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)

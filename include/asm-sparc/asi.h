@@ -1,3 +1,4 @@
+/* $Id: asi.h,v 1.11 1995-11-25 02:31:11 davem Exp $ */
 #ifndef _SPARC_ASI_H
 #define _SPARC_ASI_H
 

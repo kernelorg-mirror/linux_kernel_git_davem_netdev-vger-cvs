@@ -1,3 +1,4 @@
+/* $Id: pgtable.h,v 1.25 1995-11-25 02:32:22 davem Exp $ */
 #ifndef _SPARC_PGTABLE_H
 #define _SPARC_PGTABLE_H
 

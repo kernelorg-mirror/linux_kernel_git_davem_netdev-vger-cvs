@@ -1,4 +1,5 @@
-/* bitops.h: Bit string operations on the Sparc.
+/* $Id: bitops.h,v 1.17 1995-11-25 02:31:15 davem Exp $
+ * bitops.h: Bit string operations on the Sparc.
  *
  * Copyright 1995, David S. Miller (davem@caip.rutgers.edu).
  */

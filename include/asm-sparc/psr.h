@@ -1,4 +1,5 @@
-/* psr.h: This file holds the macros for masking off various parts of
+/* $Id: psr.h,v 1.5 1995-11-25 02:32:31 davem Exp $
+ * psr.h: This file holds the macros for masking off various parts of
  *        the processor status register on the Sparc. This is valid
  *        for Version 8. On the V9 this is renamed to the PSTATE
  *        register and its members are accessed as fields like

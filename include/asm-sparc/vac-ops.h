@@ -1,3 +1,4 @@
+/* $Id: vac-ops.h,v 1.7 1995-11-25 02:33:18 davem Exp $ */
 #ifndef _SPARC_VAC_OPS_H
 #define _SPARC_VAC_OPS_H
 

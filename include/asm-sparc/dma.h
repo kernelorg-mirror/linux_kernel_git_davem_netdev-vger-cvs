@@ -1,4 +1,5 @@
-/* include/asm-sparc/dma.h
+/* $Id: dma.h,v 1.12 1995-11-25 02:31:34 davem Exp $
+ * include/asm-sparc/dma.h
  *
  * Copyright 1995 (C) David S. Miller (davem@caip.rutgers.edu)
  */

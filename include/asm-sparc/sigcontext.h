@@ -1,3 +1,4 @@
+/* $Id: sigcontext.h,v 1.7 1995-11-25 02:32:44 davem Exp $ */
 #ifndef _ASMsparc_SIGCONTEXT_H
 #define _ASMsparc_SIGCONTEXT_H
 

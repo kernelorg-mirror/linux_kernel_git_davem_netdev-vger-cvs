@@ -1,3 +1,4 @@
+/* $Id: fcntl.h,v 1.5 1995-11-25 02:31:43 davem Exp $ */
 #ifndef _SPARC_FCNTL_H
 #define _SPARC_FCNTL_H
 

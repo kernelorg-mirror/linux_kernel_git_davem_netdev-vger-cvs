@@ -1,4 +1,5 @@
-/* kdebug.h:  Defines and definitions for debugging the Linux kernel
+/* $Id: kdebug.h,v 1.7 1995-11-25 02:31:55 davem Exp $
+ * kdebug.h:  Defines and definitions for debugging the Linux kernel
  *            under various kernel debuggers.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)

@@ -1,4 +1,5 @@
-/* delay.h: Linux delay routines on the Sparc.
+/* $Id: delay.h,v 1.7 1995-11-25 02:31:32 davem Exp $
+ * delay.h: Linux delay routines on the Sparc.
  *
  * Copyright (C) 1994 David S. Miller (davem@caip.rutgers.edu).
  */

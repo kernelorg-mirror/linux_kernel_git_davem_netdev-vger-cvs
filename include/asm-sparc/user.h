@@ -1,4 +1,5 @@
-/* asm-sparc/user.h: Core file definitions for the Sparc.
+/* $Id: user.h,v 1.2 1995-11-25 02:33:15 davem Exp $
+ * asm-sparc/user.h: Core file definitions for the Sparc.
  *
  * Copyright (C) 1995 (davem@caip.rutgers.edu)
  */

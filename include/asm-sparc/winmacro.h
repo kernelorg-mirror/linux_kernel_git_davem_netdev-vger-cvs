@@ -1,4 +1,5 @@
-/* winmacro.h: Window loading-unloading macros.
+/* $Id: winmacro.h,v 1.11 1995-11-25 02:33:23 davem Exp $
+ * winmacro.h: Window loading-unloading macros.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  */

@@ -1,4 +1,5 @@
-/* page.h:  Various defines and such for MMU operations on the Sparc for
+/* $Id: page.h,v 1.22 1995-11-25 02:32:16 davem Exp $
+ * page.h:  Various defines and such for MMU operations on the Sparc for
  *          the Linux kernel.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -103,12 +104,6 @@ extern void (*set_pte)(pte_t *pteptr, pte_t pteval);
  */
 #define MAP_NR(addr) ((((unsigned long) (addr)) - PAGE_OFFSET) >> PAGE_SHIFT)
 
-typedef struct {
-	unsigned count:24,
-                 age:6,
-                 dirty:1,
-                 reserved:1;
-} mem_map_t;
 #endif /* !(__ASSEMBLY__) */
 
 /* The rest is kind of funky because on the sparc, the offsets into the mmu 

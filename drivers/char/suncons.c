@@ -271,7 +271,7 @@ set_cursor(int currcons)
 }
 
 unsigned long
-con_type_init(unsigned long kmem_start, char *display_desc)
+con_type_init(unsigned long kmem_start, const char **display_desc)
 {
         can_do_color = (con_type != BWTWO);
 
@@ -283,7 +283,7 @@ con_type_init(unsigned long kmem_start, char *display_desc)
         video_mem_term = kmem_start;
 
         video_type = VIDEO_TYPE_SUN;
-        strcpy(display_desc,"SUN");
+        *display_desc = "SUN";
 
 	return kmem_start;
 }

@@ -1,4 +1,5 @@
-/* traps.h:  Format of entries for the Sparc trap table.
+/* $Id: traps.h,v 1.5 1995-11-25 02:33:05 davem Exp $
+ * traps.h:  Format of entries for the Sparc trap table.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  */

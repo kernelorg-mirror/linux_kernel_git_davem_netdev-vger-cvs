@@ -1,3 +1,4 @@
+/* $Id: stat.h,v 1.6 1995-11-25 02:32:53 davem Exp $ */
 #ifndef _SPARC_STAT_H
 #define _SPARC_STAT_H
 

@@ -1,3 +1,4 @@
+/* $Id: socket.h,v 1.4 1995-11-25 02:32:49 davem Exp $ */
 #ifndef _ASM_SOCKET_H
 #define _ASM_SOCKET_H
 

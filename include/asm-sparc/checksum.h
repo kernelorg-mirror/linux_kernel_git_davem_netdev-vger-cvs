@@ -1,3 +1,4 @@
+/* $Id: checksum.h,v 1.10 1995-11-25 02:31:23 davem Exp $ */
 #ifndef __SPARC_CHECKSUM_H
 #define __SPARC_CHECKSUM_H
 

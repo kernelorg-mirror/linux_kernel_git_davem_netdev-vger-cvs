@@ -1,3 +1,4 @@
+/* $Id: termios.h,v 1.10 1995-11-25 02:33:01 davem Exp $ */
 #ifndef _SPARC_TERMIOS_H
 #define _SPARC_TERMIOS_H
 

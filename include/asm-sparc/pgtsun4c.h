@@ -1,4 +1,5 @@
-/* pgtsun4c.h:  Sun4c specific pgtable.h defines and code.
+/* $Id: pgtsun4c.h,v 1.16 1995-11-25 02:32:28 davem Exp $
+ * pgtsun4c.h:  Sun4c specific pgtable.h defines and code.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  */

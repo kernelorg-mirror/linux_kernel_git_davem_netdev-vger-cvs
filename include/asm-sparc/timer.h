@@ -1,4 +1,5 @@
-/* timer.h:  Definitions for the timer chips on the Sparc.
+/* $Id: timer.h,v 1.10 1995-11-25 02:33:03 davem Exp $
+ * timer.h:  Definitions for the timer chips on the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  */

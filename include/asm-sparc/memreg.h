@@ -1,3 +1,4 @@
+/* $Id: memreg.h,v 1.4 1995-11-25 02:32:02 davem Exp $ */
 #ifndef _SPARC_MEMREG_H
 #define _SPARC_MEMREG_H
 /* memreg.h:  Definitions of the values found in the synchronous

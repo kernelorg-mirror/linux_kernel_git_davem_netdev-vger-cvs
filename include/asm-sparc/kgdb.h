@@ -1,4 +1,5 @@
-/* kgdb.h: Defines and declarations for serial line source level
+/* $Id: kgdb.h,v 1.6 1995-11-25 02:31:57 davem Exp $
+ * kgdb.h: Defines and declarations for serial line source level
  *         remote debugging of the Linux kernel using gdb.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)

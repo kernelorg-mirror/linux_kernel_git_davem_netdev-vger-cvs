@@ -1,3 +1,4 @@
+/* $Id: segment.h,v 1.6 1995-11-25 02:32:40 davem Exp $ */
 #ifndef _ASM_SEGMENT_H
 #define _ASM_SEGMENT_H
 

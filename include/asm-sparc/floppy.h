@@ -1,4 +1,5 @@
-/* asm-sparc/floppy.h: Sparc specific parts of the Floppy driver.
+/* $Id: floppy.h,v 1.8 1995-11-25 02:31:45 davem Exp $
+ * asm-sparc/floppy.h: Sparc specific parts of the Floppy driver.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  */

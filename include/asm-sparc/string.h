@@ -1,4 +1,5 @@
-/* string.h: External definitions for optimized assembly string
+/* $Id: string.h,v 1.15 1995-11-25 02:32:56 davem Exp $
+ * string.h: External definitions for optimized assembly string
  *           routines for the Linux Kernel.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)

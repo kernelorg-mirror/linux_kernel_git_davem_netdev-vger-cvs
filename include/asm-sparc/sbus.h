@@ -1,4 +1,5 @@
-/* sbus.h:  Defines for the Sun SBus.
+/* $Id: sbus.h,v 1.8 1995-11-25 02:32:38 davem Exp $
+ * sbus.h:  Defines for the Sun SBus.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  */

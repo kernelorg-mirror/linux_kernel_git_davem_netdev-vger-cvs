@@ -349,7 +349,7 @@ static struct nfs_bool_opts
 	{ NULL,		0,			0 }};
 
 
-unsigned long get_address (char **str)
+static unsigned long get_address (char **str)
 {
    unsigned long l;
    unsigned int val;

@@ -1,4 +1,5 @@
-/* solerrno.h: Solaris error return codes for compatability.
+/* $Id: solerrno.h,v 1.3 1995-11-25 02:32:51 davem Exp $
+ * solerrno.h: Solaris error return codes for compatability.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  */

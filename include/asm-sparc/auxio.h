@@ -1,4 +1,5 @@
-/* auxio.h:  Definitons and code for the Auxiliary I/O register.
+/* $Id: auxio.h,v 1.8 1995-11-25 02:31:13 davem Exp $
+ * auxio.h:  Definitons and code for the Auxiliary I/O register.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
  */

@@ -1,3 +1,4 @@
+/* $Id: shmparam.h,v 1.3 1995-11-25 02:32:42 davem Exp $ */
 #ifndef _ASMSPARC_SHMPARAM_H
 #define _ASMSPARC_SHMPARAM_H
 
