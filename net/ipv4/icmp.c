@@ -977,7 +977,7 @@ static void icmp_discard(struct icmphdr *icmph, struct sk_buff *skb, int len)
  *	in udp.c or tcp.c...
  */
 
-/* XXX NO_DAVEM_HACK fix fix fix */
+/* This should work with the new hashes now. -DaveM */
 extern struct sock *tcp_v4_lookup(u32 saddr, u16 sport, u32 daddr, u16 dport);
 extern struct sock *udp_v4_lookup(u32 saddr, u16 sport, u32 daddr, u16 dport);
 

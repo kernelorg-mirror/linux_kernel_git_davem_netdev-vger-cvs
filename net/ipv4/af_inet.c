@@ -50,9 +50,8 @@
  *		Alan Cox	:	Loosened bind a little.
  *		Mike McLagan	:	ADD/DEL DLCI Ioctls
  *	Willy Konynenberg	:	Transparent proxying support.
- *		David S. Miller	:	New socket loopup architecture.
- *					All cli/sti's are gone, lots of
- *					speedups.
+ *		David S. Miller	:	New socket lookup architecture.
+ *					Some other random speedups.
  *
  *		This program is free software; you can redistribute it and/or
  *		modify it under the terms of the GNU General Public License

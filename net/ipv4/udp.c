@@ -300,7 +300,7 @@ struct sock *udp_v4_lookup_longway(u32 saddr, u16 sport, u32 daddr, u16 dport)
 	return result;
 }
 
-static __inline__ struct sock *udp_v4_lookup(u32 saddr, u16 sport, u32 daddr, u16 dport)
+__inline__ struct sock *udp_v4_lookup(u32 saddr, u16 sport, u32 daddr, u16 dport)
 {
 	struct sock *sk;
 
@@ -322,10 +322,11 @@ static __inline__ struct sock *udp_v4_lookup(u32 saddr, u16 sport, u32 daddr, u1
 
 #ifdef CONFIG_IP_TRANSPARENT_PROXY
 #define secondlist(hpnum, sk, fpass) \
-({ if(!(sk) && (fpass)--) \
-	udp_hash[(hpnum) & (TCP_HTABLE_SIZE - 1)]; \
+({ struct sock *s1; if(!(sk) && (fpass)--) \
+	s1 = udp_hash[(hpnum) & (TCP_HTABLE_SIZE - 1)]; \
    else \
-	(sk); \
+	s1 = (sk); \
+   s1; \
 })
 
 #define udp_v4_proxy_loop_init(hnum, hpnum, sk, fpass) \

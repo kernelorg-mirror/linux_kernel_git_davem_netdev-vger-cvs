@@ -301,14 +301,18 @@ hit:
 	return sk;
 }
 
-#define tcp_v4_lookup(sa, sp, da, dp) __tcp_v4_lookup((0),(sa),(sp),(da),(dp))
+__inline__ struct sock *tcp_v4_lookup(u32 saddr, u16 sport, u32 daddr, u16 dport)
+{
+	return __tcp_v4_lookup(0, saddr, sport, daddr, dport);
+}
 
 #ifdef CONFIG_IP_TRANSPARENT_PROXY
 #define secondlist(hpnum, sk, fpass) \
-({ if(!(sk) && (fpass)--) \
-	tcp_bound_hash[tcp_bhashfn(hpnum)]; \
+({ struct sock *s1; if(!(sk) && (fpass)--) \
+	s1 = tcp_bound_hash[tcp_bhashfn(hpnum)]; \
    else \
-	(sk); \
+	s1 = (sk); \
+   s1; \
 })
 
 #define tcp_v4_proxy_loop_init(hnum, hpnum, sk, fpass) \
