@@ -8,6 +8,8 @@
 
 #else
 
+#include <asm/pgtable.h>
+
 /* Locking the kernel */
 extern __inline void lock_kernel(void)
 {
