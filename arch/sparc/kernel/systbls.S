@@ -334,7 +334,7 @@ C_LABEL(sunos_sys_table):
 	.long C_LABEL(sys_acct)
 	.long C_LABEL(sunos_nosys)
 	.long C_LABEL(sunos_mctl)
-	.long C_LABEL(sys_ioctl)
+	.long C_LABEL(sunos_ioctl)
 	.long C_LABEL(sys_reboot)		/* 55 */
 	.long C_LABEL(sunos_nosys)
 	.long C_LABEL(sys_symlink)
@@ -405,7 +405,7 @@ C_LABEL(sunos_sys_table):
 	.long C_LABEL(sys_settimeofday)
 	.long C_LABEL(sys_fchown)
 	.long C_LABEL(sys_fchmod)
-	.long C_LABEL(sunos_nosys)		/* recvfrom -- 125 */
+	.long C_LABEL(sys_recvfrom)		/* recvfrom -- 125 */
 	.long C_LABEL(sys_setreuid)
 	.long C_LABEL(sys_setregid)
 	.long C_LABEL(sys_rename)
@@ -413,7 +413,7 @@ C_LABEL(sunos_sys_table):
 	.long C_LABEL(sys_ftruncate)		/* 130 */
 	.long C_LABEL(sys_flock)
 	.long C_LABEL(sunos_nosys)
-	.long C_LABEL(sunos_nosys)		/* sendto */
+	.long C_LABEL(sys_sendto)		/* sendto */
 	.long C_LABEL(sunos_nosys)		/* shutdown */
 	.long C_LABEL(sunos_nosys)		/* socketpair -- 135 */
 	.long C_LABEL(sys_mkdir)
