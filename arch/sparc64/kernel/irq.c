@@ -1,4 +1,4 @@
-/* $Id: irq.c,v 1.53 1998-04-20 07:14:58 ecd Exp $
+/* $Id: irq.c,v 1.54 1998-05-16 17:18:15 ecd Exp $
  * irq.c: UltraSparc IRQ handling/init/registry.
  *
  * Copyright (C) 1997  David S. Miller  (davem@caip.rutgers.edu)
@@ -543,7 +543,20 @@ int request_irq(unsigned int irq, void (*handler)(int, void *, struct pt_regs *)
 		irqflags |= SA_IMAP_MASKED;
 #ifdef CONFIG_PCI
 		if(PCI_IRQ_P(irq)) {
-			pci_irq_frobnicate(&cpu_irq, &ivindex_fixup, &imap, &iclr, irq);
+			pci_irq_frobnicate(&cpu_irq, &ivindex_fixup,
+					   &imap, &iclr, irq);
+
+			/*
+			 * PCI IRQs should never use SA_INTERRUPT.
+			 */
+			irqflags &= ~(SA_INTERRUPT);
+
+			/*
+			 * Check wether we _should_ use DMA Write Sync
+			 * (for devices behind bridges behind APB). 
+			 *
+			 * XXX: Not implemented, yet.
+			 */
 			if (irq & PCI_IRQ_DMA_SYNC)
 				irqflags |= SA_DMA_SYNC;
 		} else
