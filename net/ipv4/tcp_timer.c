@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_timer.c,v 1.49 1998-04-13 17:05:59 davem Exp $
+ * Version:	$Id: tcp_timer.c,v 1.50 1998-04-14 09:08:59 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -44,8 +44,8 @@ struct timer_list	tcp_slow_timer = {
 struct tcp_sl_timer tcp_slt_array[TCP_SLT_MAX] = {
 	{ATOMIC_INIT(0), TCP_SYNACK_PERIOD, 0, tcp_syn_recv_timer},/* SYNACK	*/
 	{ATOMIC_INIT(0), TCP_KEEPALIVE_PERIOD, 0, tcp_keepalive},  /* KEEPALIVE	*/
-	{ATOMIC_INIT(0), TCP_BUCKETGC_PERIOD, 0, tcp_bucketgc},    /* BUCKETGC	*/
-	{ATOMIC_INIT(0), TCP_TWKILL_PERIOD, 0, tcp_twkill}         /* TWKILL	*/
+	{ATOMIC_INIT(0), TCP_TWKILL_PERIOD, 0, tcp_twkill},        /* TWKILL	*/
+	{ATOMIC_INIT(0), TCP_BUCKETGC_PERIOD, 0, tcp_bucketgc}     /* BUCKETGC	*/
 };
 
 const char timer_bug_msg[] = KERN_DEBUG "tcpbug: unknown timer value\n";
@@ -168,11 +168,10 @@ void tcp_delack_timer(unsigned long data)
 {
 	struct sock *sk = (struct sock*)data;
 
-	if(sk->zapped)
-		return;
-	
-	if (sk->tp_pinfo.af_tcp.delayed_acks)
-		tcp_read_wakeup(sk); 		
+	if(!sk->zapped &&
+	   sk->tp_pinfo.af_tcp.delayed_acks &&
+	   sk->state != TCP_CLOSE)
+		tcp_send_ack(sk);
 }
 
 void tcp_probe_timer(unsigned long data)
@@ -325,7 +324,7 @@ void tcp_tw_reschedule(struct tcp_tw_bucket *tw)
 
 	walk = tcp_tw_death_row[slot];
 	if(walk == tw) {
-		tcp_tw_death_row[slot] = NULL;
+		tcp_tw_death_row[slot] = tw->next_death;
 	} else {
 		while(walk->next_death != tw)
 			walk = walk->next_death;
@@ -346,7 +345,7 @@ void tcp_tw_deschedule(struct tcp_tw_bucket *tw)
 
 	walk = tcp_tw_death_row[slot];
 	if(walk == tw) {
-		tcp_tw_death_row[slot] = NULL;
+		tcp_tw_death_row[slot] = tw->next_death;
 	} else {
 		while(walk->next_death != tw)
 			walk = walk->next_death;
@@ -604,9 +603,8 @@ void tcp_sltimer_handler(unsigned long data)
 				next = min(next, trigger);
 		}
 	}
-	if (next != ~0UL) {
+	if (next != ~0UL)
 		mod_timer(&tcp_slow_timer, (now + next));
-	}
 }
 
 void __tcp_inc_slow_timer(struct tcp_sl_timer *slt)
@@ -619,9 +617,8 @@ void __tcp_inc_slow_timer(struct tcp_sl_timer *slt)
 	when = now + slt->period;
 
 	if (tcp_slow_timer.prev) {
-		if ((long)(tcp_slow_timer.expires - when) >= 0) {
+		if ((long)(tcp_slow_timer.expires - when) >= 0)
 			mod_timer(&tcp_slow_timer, when);
-		}
 	} else {
 		tcp_slow_timer.expires = when;
 		add_timer(&tcp_slow_timer);

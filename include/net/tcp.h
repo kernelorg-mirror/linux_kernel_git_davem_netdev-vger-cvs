@@ -620,8 +620,8 @@ struct tcp_sl_timer {
 
 #define TCP_SLT_SYNACK		0
 #define TCP_SLT_KEEPALIVE	1
-#define TCP_SLT_BUCKETGC	2
-#define TCP_SLT_TWKILL		3
+#define TCP_SLT_TWKILL		2
+#define TCP_SLT_BUCKETGC	3
 #define TCP_SLT_MAX		4
 
 extern struct tcp_sl_timer tcp_slt_array[TCP_SLT_MAX];
