@@ -1,12 +1,18 @@
 /*
  * drivers/sbus/audio/amd7930.c
  *
- * Copyright (C) 1996 Thomas K. Dyas (tdyas@noc.rutgers.edu)
+ * Copyright (C) 1996,1997 Thomas K. Dyas (tdyas@eden.rutgers.edu)
  *
  * This is the lowlevel driver for the AMD7930 audio chip found on all
  * sun4c machines and some sun4m machines.
  *
- * XXX Add note about the fun of getting the docs.
+ * The amd7930 is actually an ISDN chip which has a very simple
+ * integrated audio encoder/decoder. When Sun decided on what chip to
+ * use for audio, they had the brilliant idea of using the amd7930 and
+ * only connecting the audio encoder/decoder pins.
+ *
+ * Thanks to the AMD engineer who was able to get us the AMD79C30
+ * databook which has all the programming information and gain tables.
  */
 
 #include <linux/config.h>
@@ -43,6 +49,9 @@ struct amd7930_info {
 	struct amd7930 *regs;
 	unsigned long regs_size;
 	struct amd7930_map map;
+
+	/* Volume information. */
+	int pgain, rgain, mgain;
 
 	/* Device interrupt information. */
 	int irq;
@@ -154,7 +163,7 @@ static __inline__ void amd7930_disable_ints(struct sparcaudio_driver *drv)
 }  
 
 /* Commit the local copy of the MAP registers to the amd7930. */
-static void amd7930_commit_map(struct sparcaudio_driver *drv)
+static void amd7930_write_map(struct sparcaudio_driver *drv)
 {
 	struct amd7930_info *info = (struct amd7930_info *)drv->private;
 	struct amd7930      *regs = info->regs;
@@ -182,6 +191,31 @@ static void amd7930_commit_map(struct sparcaudio_driver *drv)
 	regs->dr = map->mmr2;
 
 	restore_flags(flags);
+}
+
+/* Update the MAP registers with new settings. */
+static void amd7930_update_map(struct sparcaudio_driver *drv)
+{
+	struct amd7930_info *info = (struct amd7930_info *)drv->private;
+	struct amd7930_map  *map  = &info->map;
+	int level;
+
+	map->gx = gx_coeff[info->rgain];
+	map->stgr = gx_coeff[info->mgain];
+
+	level = (info->pgain * (256 + NR_GER_COEFFS)) >> 8;
+	if (level >= 256) {
+		map->ger = ger_coeff[level - 256];
+		map->gr = gx_coeff[255];
+	} else {
+		map->ger = ger_coeff[0];
+		map->gr = gx_coeff[level];
+	}
+
+	/* force output to speaker for now */
+	map->mmr2 |= AM_MAP_MMR2_LS;
+
+	amd7930_write_map(drv);
 }
 
 /* Interrupt handler (The chip takes only one byte per interrupt. Grrr!) */
@@ -231,24 +265,12 @@ static int amd7930_open(struct inode * inode, struct file * file,
 			struct sparcaudio_driver *drv)
 {
 	struct amd7930_info *info = (struct amd7930_info *)drv->private;
-	int level;
 
 	/* Set the default audio parameters. */
-	info->map.gx = gx_coeff[128];
-	info->map.stgr = gx_coeff[0];
-
-	level = (128 * (256 + NR_GER_COEFFS)) >> 8;
-	if (level >= 256) {
-		info->map.ger = ger_coeff[level-256];
-		info->map.gr = gx_coeff[255];
-	} else {
-		info->map.ger = ger_coeff[0];
-		info->map.gr = gx_coeff[level];
-	}
-
-	info->map.mmr2 |= AM_MAP_MMR2_LS;
-
-	amd7930_commit_map(drv);
+	info->rgain = 128;
+	info->pgain = 200;
+	info->mgain = 0;
+	amd7930_update_map(drv);
 
 	MOD_INC_USE_COUNT;
 
@@ -312,6 +334,55 @@ static void amd7930_sunaudio_getdev(struct sparcaudio_driver *drv,
 	strncpy(audinfo->config, "audio", sizeof(audinfo->config) - 1);
 }
 
+static int amd7930_set_output_volume(struct sparcaudio_driver *drv, int vol)
+{
+	struct amd7930_info *info = (struct amd7930_info *)drv->private;
+
+	info->pgain = vol;
+	amd7930_update_map(drv);
+	return 0;
+}
+
+static int amd7930_get_output_volume(struct sparcaudio_driver *drv)
+{
+	struct amd7930_info *info = (struct amd7930_info *)drv->private;
+
+	return info->pgain;
+}
+
+static int amd7930_set_input_volume(struct sparcaudio_driver *drv, int vol)
+{
+	struct amd7930_info *info = (struct amd7930_info *)drv->private;
+
+	info->rgain = vol;
+	amd7930_update_map(drv);
+	return 0;
+}
+
+static int amd7930_get_input_volume(struct sparcaudio_driver *drv)
+{
+	struct amd7930_info *info = (struct amd7930_info *)drv->private;
+
+	return info->rgain;
+}
+
+static int amd7930_set_monitor_volume(struct sparcaudio_driver *drv, int vol)
+{
+	struct amd7930_info *info = (struct amd7930_info *)drv->private;
+
+	info->mgain = vol;
+	amd7930_update_map(drv);
+	return 0;
+}
+
+static int amd7930_get_monitor_volume(struct sparcaudio_driver *drv)
+{
+	struct amd7930_info *info = (struct amd7930_info *)drv->private;
+
+	return info->mgain;
+}
+
+
 
 /*
  *	Device detection and initialization.
@@ -323,12 +394,18 @@ static int num_drivers;
 static struct sparcaudio_operations amd7930_ops = {
 	amd7930_open,
 	amd7930_release,
-	NULL,			/* amd7930_ioctl */
+	NULL,				/* amd7930_ioctl */
 	amd7930_start_output,
 	amd7930_stop_output,
 	amd7930_start_input,
 	amd7930_stop_input,
 	amd7930_sunaudio_getdev,
+	amd7930_set_output_volume,
+	amd7930_get_output_volume,
+	amd7930_set_input_volume,
+	amd7930_get_input_volume,
+	amd7930_set_monitor_volume,
+	amd7930_get_monitor_volume
 };
 
 /* Attach to an amd7930 chip given its PROM node. */
@@ -432,12 +509,6 @@ __initfunc(int amd7930_init(void))
 	struct linux_sbus *bus;
 	struct linux_sbus_device *sdev;
 	int node;
-
-#if 0
-#ifdef MODULE
-	register_symtab(0);
-#endif
-#endif
 
 	/* Try to find the sun4c "audio" node first. */
 	node = prom_getchild(prom_root_node);

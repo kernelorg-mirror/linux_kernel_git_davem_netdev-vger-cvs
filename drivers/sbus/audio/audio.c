@@ -1,7 +1,7 @@
 /*
  * drivers/sbus/audio/audio.c
  *
- * Copyright (C) 1996 Thomas K. Dyas (tdyas@noc.rutgers.edu)
+ * Copyright (C) 1996,1997 Thomas K. Dyas (tdyas@eden.rutgers.edu)
  *
  * This is the audio midlayer that sits between the VFS character
  * devices and the low-level audio hardware device drivers.
@@ -19,6 +19,7 @@
 #include <linux/malloc.h>
 #include <linux/interrupt.h>
 #include <linux/init.h>
+#include <linux/soundcard.h>
 #include <asm/uaccess.h>
 
 #include "audio.h"
@@ -157,7 +158,7 @@ void sparcaudio_input_done(struct sparcaudio_driver * drv)
  *	VFS layer interface
  */
 
-static long long sparcaudio_llseek(struct inode * inode, struct file * file,
+static long long sparcaudio_llseek(struct file * file,
 			    long long offset, int origin)
 {
 	return -ESPIPE;
@@ -194,8 +195,7 @@ static void sparcaudio_sync_output(struct sparcaudio_driver * driver)
 static long sparcaudio_write(struct inode * inode, struct file * file,
 			    const char *buf, unsigned long count)
 {
-	unsigned long flags;
-	int bytes_written = 0, bytes_to_copy, err;
+	int bytes_written = 0, bytes_to_copy;
 
 	/* Ensure that we have something to write. */
 	if (count < 1) {
@@ -214,7 +214,7 @@ static long sparcaudio_write(struct inode * inode, struct file * file,
  			/* We need buffers, so... */
 			sparcaudio_sync_output(driver);
  			interruptible_sleep_on(&driver->output_write_wait);
-			if (current->signal & ~current->blocked)
+			if (signal_pending(current))
 				return bytes_written > 0 ? bytes_written : -EINTR;
 		}
 
@@ -233,7 +233,7 @@ static long sparcaudio_write(struct inode * inode, struct file * file,
 		driver->output_sizes[driver->output_rear] = bytes_to_copy;
 		driver->output_rear = (driver->output_rear + 1) % driver->num_output_buffers;
 		driver->output_count++;
-		driver->output_size+=bytes_to_copy;
+		driver->output_size += bytes_to_copy;
 
 		/* Activate the driver if more than page of data is waiting. */
 		if (driver->output_size > 4096)
@@ -250,6 +250,7 @@ static int sparcaudio_ioctl(struct inode * inode, struct file * file,
 	int retval = 0;
 
 	switch (cmd) {
+	case SNDCTL_DSP_SYNC:
 	case AUDIO_DRAIN:
 		if (driver->output_count > 0) {
 			interruptible_sleep_on(&driver->output_drain_wait);
@@ -266,6 +267,14 @@ static int sparcaudio_ioctl(struct inode * inode, struct file * file,
 			copy_to_user_ret((audio_device_t *)arg, &tmp, sizeof(tmp), -EFAULT);
 		} else
 			retval = -EINVAL;
+		break;
+
+	case AUDIO_GETINFO:
+		printk(KERN_INFO "sparcaudio_ioctl: AUDIO_GETINFO\n");
+		break;
+
+	case AUDIO_SETINFO:
+		printk(KERN_INFO "sparcaudio_ioctl: AUDIO_SETINFO\n");
 		break;
 
 	default:

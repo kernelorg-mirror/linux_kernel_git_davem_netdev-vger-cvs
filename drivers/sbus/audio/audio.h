@@ -214,18 +214,6 @@ struct audtrace_hdr {
 };
 #endif
 
-/* For i386 sound driver compatibility */
-#define AFMT_QUERY               0x0        /* Return current fmt */
-#define AFMT_MU_LAW              0x1
-#define AFMT_A_LAW               0x2
-#define AFMT_IMA_ADPCM           0x4
-#define AFMT_U8                  0x8
-#define AFMT_S16_LE              0x10       /* Little endian S16 */
-#define AFMT_S16_BE              0x20       /* Big endian S16 */
-#define AFMT_S8                  0x40
-#define AFMT_U16_LE              0x80       /* Little endian U16 */
-#define AFMT_U16_BE              0x100      /* Big endian U16 */
-#define AFMT_MPEG                0x200      /* MPEG (2) audio */
 
 /*
  *	Linux kernel internal implementation.
@@ -283,6 +271,18 @@ struct sparcaudio_operations
 
 	/* Return driver name/version to caller. (/dev/audio specific) */
 	void (*sunaudio_getdev)(struct sparcaudio_driver *, audio_device_t *);
+
+	/* Get and set the output volume. (0-255) */
+	int (*set_output_volume)(struct sparcaudio_driver *, int);
+	int (*get_output_volume)(struct sparcaudio_driver *);
+
+	/* Get and set the input volume. (0-255) */
+	int (*set_input_volume)(struct sparcaudio_driver *, int);
+	int (*get_input_volume)(struct sparcaudio_driver *);
+
+	/* Get and set the monitor volume. (0-255) */
+	int (*set_monitor_volume)(struct sparcaudio_driver *, int);
+	int (*get_monitor_volume)(struct sparcaudio_driver *);
 };
 
 extern int register_sparcaudio_driver(struct sparcaudio_driver *);
@@ -293,6 +293,6 @@ extern int sparcaudio_init(void);
 extern int amd7930_init(void);
 extern int cs4231_init(void);
 
-#endif
+#endif  /* __KERNEL__ */
 
-#endif
+#endif  /* _AUDIO_H */
