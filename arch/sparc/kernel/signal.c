@@ -57,28 +57,29 @@ asmlinkage void do_sigreturn(struct pt_regs *regs)
 	   ((scptr->sigc_pc | scptr->sigc_npc) & 3))
 		do_exit(SIGSEGV);
 	flush_user_windows();
-	/* XXX Sig stack stuff goes here... XXX */
+
 	current->blocked = scptr->sigc_mask & _BLOCKABLE;
+	current->tss.sstk_info = (scptr->sigc_onstack & 0x1);
 	regs->pc = scptr->sigc_pc;
 	regs->npc = scptr->sigc_npc;
 	regs->u_regs[UREG_FP] = scptr->sigc_sp;
 	regs->u_regs[UREG_I0] = scptr->sigc_o0;
 	regs->u_regs[UREG_G1] = scptr->sigc_g1;
-	regs->psr &= PSR_ICC;
+
+	/* User can only change condition codes in %psr. */
+	regs->psr &= (~PSR_ICC);
 	regs->psr = (scptr->sigc_psr & PSR_ICC);
-	/* Make sure user is not trying to fool us. */
 	if((scptr->sigc_oswins + current->tss.w_saved) > nwindows)
 		/* No way... */
 		current->tss.w_saved = 0;
 	else {
-		/* Ok, copy them back over. */
 		wsvd = current->tss.w_saved;
 		memcpy(&current->tss.rwbuf_stkptrs[wsvd],
 		       &scptr->sigc_spbuf[0],
 		       sizeof(unsigned long) * scptr->sigc_oswins);
 		memcpy(&current->tss.reg_window[wsvd],
 		       &scptr->sigc_wbuf[0],
-		       sizeof(struct reg_window) & scptr->sigc_oswins);
+		       sizeof(struct reg_window) * scptr->sigc_oswins);
 		current->tss.w_saved = (wsvd + scptr->sigc_oswins);
 	}
 }
@@ -91,7 +92,7 @@ do_magic_sparc_stuff(void)
 	int this_win;
 
 	flush_user_windows();
-	if((this_win = current->tss.w_saved)!=0)
+	if((this_win = current->tss.w_saved) != 0)
 		while(--this_win >= 0) {
 			sp = current->tss.rwbuf_stkptrs[this_win];
 			window = (unsigned long)
@@ -133,6 +134,8 @@ struct do_the_nasty {
 	struct sigcontext_struct sig_context;
 };
 
+#define SPARCSIG_TRACE
+
 static inline void
 setup_frame(struct sigaction * sa, struct sigcontext_struct ** fp, unsigned long pc,
 	    struct pt_regs * regs, int signr, unsigned long oldmask)
@@ -140,8 +143,19 @@ setup_frame(struct sigaction * sa, struct sigcontext_struct ** fp, unsigned long
 	struct do_the_nasty *dtnp;
 	struct sigcontext_struct *sc;
 	int window = 0;
+	int old_status = current->tss.sstk_info.cur_status;
 
-	dtnp = (struct do_the_nasty *) *fp;
+#ifdef SPARCSIG_TRACE
+	printk("%s[%d]: setup_frame <%p, %p, %08lx, %p, %d, %08lx>\n",
+	       current->comm, current->pid, sa, *fp, pc, regs, signr, oldmask);
+#endif
+	if(!current->tss.sstk_info.cur_status &&
+	   current->sigaction[signr].sa_flags & SA_STACK) {
+		current->tss.sstk_info.cur_status = 1;
+		dtnp = (struct do_the_nasty *) current->tss.sstk_info.the_stack;
+	} else {
+		dtnp = (struct do_the_nasty *) *fp;
+	}
 	dtnp--;
 	sc = &dtnp->sig_context;
 	if(verify_area(VERIFY_WRITE, dtnp, sizeof(*dtnp)) ||
@@ -155,15 +169,15 @@ setup_frame(struct sigaction * sa, struct sigcontext_struct ** fp, unsigned long
 		/* Don't change signal code and address, so that
 		 * post mortem debuggers can have a look.
 		 */
-		current->sigaction[SIGILL-1].sa_handler = NULL;
+		current->sigaction[SIGILL-1].sa_handler = SIG_DFL;
 		current->blocked &= ~(1<<(SIGILL-1));
 		send_sig(SIGILL,current,1);
 		return;
 	}
 	*fp = (struct sigcontext_struct *) dtnp;
 	do_magic_sparc_stuff();
-	/* XXX Ack, should support this some day. XXX */
-	sc->sigc_onstack = 0; /* XXX */
+
+	sc->sigc_onstack = old_status;
 	sc->sigc_mask = oldmask;
 	sc->sigc_sp = regs->u_regs[UREG_FP];
 	sc->sigc_pc = regs->pc;
@@ -182,6 +196,7 @@ setup_frame(struct sigaction * sa, struct sigcontext_struct ** fp, unsigned long
 		}
 	else
 		memcpy((char *)regs->u_regs[UREG_FP], dtnp, sizeof(struct reg_window));
+
 	current->tss.w_saved = 0; /* So process is allowed to execute. */
 	dtnp->sig_num = signr;
 	if(signr == SIGSEGV ||
@@ -300,4 +315,23 @@ asmlinkage int do_signal(unsigned long oldmask, struct pt_regs * regs)
 	regs->npc = pc + 4;
 
 	return 1;
+}
+
+asmlinkage int
+sys_sigstack(struct sigstack *ssptr, struct sigstack *ossptr)
+{
+	/* First see if old state is wanted. */
+	if(ossptr) {
+		if(verify_area(VERIFY_WRITE, ossptr, sizeof(struct sigstack)))
+			return -EFAULT;
+		memcpy(ossptr, &current->tss.sstk_info, sizeof(struct sigstack));
+	}
+
+	/* Now see if we want to update the new state. */
+	if(ssptr) {
+		if(verify_area(VERIFY_READ, ssptr, sizeof(struct sigstack)))
+			return -EFAULT;
+		memcpy(&current->tss.stk_info, ssptr, sizeof(struct sigstack));
+	}
+	return 0;
 }
