@@ -75,6 +75,7 @@ struct vm_area_struct {
 
 #define VM_EXECUTABLE	0x1000
 #define VM_LOCKED	0x2000
+#define VM_IO           0x4000  /* Memory mapped I/O or similar */
 
 #define VM_STACK_FLAGS	0x0177
 
