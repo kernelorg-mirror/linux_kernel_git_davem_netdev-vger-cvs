@@ -1,4 +1,4 @@
-/*  $Id: signal.c,v 1.68 1997-01-15 01:28:25 miguel Exp $
+/*  $Id: signal.c,v 1.69 1997-01-17 14:52:54 davem Exp $
  *  linux/arch/sparc/kernel/signal.c
  *
  *  Copyright (C) 1991, 1992  Linus Torvalds
@@ -128,7 +128,7 @@ asmlinkage void do_sigsuspend (struct pt_regs *regs)
 void do_new_sigreturn (struct pt_regs *regs)
 {
 	struct new_signal_frame *sf;
-	unsigned long up_psr;
+	unsigned long up_psr, pc, npc, mask;
 	
 	lock_kernel();
 	sf = (struct new_signal_frame *) regs->u_regs [UREG_FP];
@@ -141,14 +141,18 @@ void do_new_sigreturn (struct pt_regs *regs)
 		do_exit (SIGSEGV);
 		goto out;
 	}
-	if ((sf->info.si_regs.pc | sf->info.si_regs.npc) & 3){
+
+	__get_user(pc,  &sf->info.si_regs.pc);
+	__get_user(npc, &sf->info.si_regs.npc);
+
+	if ((pc | npc) & 3) {
 		do_exit (SIGSEGV);
 		goto out;
 	}
 	
 	/* 2. Restore the state */
 	up_psr = regs->psr;
-	memcpy (regs, &sf->info.si_regs, sizeof (struct pt_regs));
+	copy_from_user(regs, &sf->info.si_regs, sizeof (struct pt_regs));
 
 	/* User can only change condition codes and FPU enabling in the %psr. */
 	regs->psr = (up_psr & ~(PSR_ICC | PSR_EF)) | (regs->psr & (PSR_ICC | PSR_EF));
@@ -163,14 +167,16 @@ void do_new_sigreturn (struct pt_regs *regs)
 		current->flags &= ~(PF_USEDFPU);
 
 		/* Copy signal FPU state into thread struct FPU state. */
-		memcpy(&current->tss.float_regs[0], &sf->info.si_float_regs[0],
-		       (sizeof(unsigned long) * 64));
-		current->tss.fsr = sf->info.si_fsr;
-		if((current->tss.fpqdepth = sf->info.si_fpqdepth) != 0)
-		    memcpy(&current->tss.fpqueue[0], &sf->info.si_fpqueue[0],
-		           ((sizeof(unsigned long) + (sizeof(unsigned long *))) * 16));
+		copy_from_user(&current->tss.float_regs[0], &sf->info.si_float_regs[0],
+			       (sizeof(unsigned long) * 64));
+		__get_user(current->tss.fsr, &sf->info.si_fsr);
+		__get_user(current->tss.fpqdepth, &sf->info.si_fpqdepth);
+		if(current->tss.fpqdepth != 0)
+		  copy_from_user(&current->tss.fpqueue[0], &sf->info.si_fpqueue[0],
+				 ((sizeof(unsigned long)+(sizeof(unsigned long *)))*16));
 	}
-	current->blocked = sf->info.si_mask & _BLOCKABLE;
+	__get_user(mask, &sf->info.si_mask);
+	current->blocked = (mask & _BLOCKABLE);
 out:
 	unlock_kernel();
 }
@@ -324,20 +330,21 @@ new_setup_frame(struct sigaction *sa, struct pt_regs *regs, int signo, unsigned 
 	}
 
 	/* 2. Save the current process state */
-	memcpy (&sf->info.si_regs, regs, sizeof (struct pt_regs));
+	copy_to_user(&sf->info.si_regs, regs, sizeof (struct pt_regs));
 #ifdef __SMP__
 	if(current->flags & PF_USEDFPU) {
 		put_psr(get_psr() | PSR_EF);
-		fpsave (&sf->info.si_float_regs [0], &sf->info.si_fsr,
-			&sf->info.si_fpqueue[0], &sf->info.si_fpqdepth);
+		fpsave(&current->tss.float_regs[0], &current->tss.fsr,
+		       &current->tss.fpqueue[0], &current->tss.fpqdepth);
 
-		/* Save a copy into thread struct as well. */
-		memcpy(&current->tss.float_regs[0], &sf->info.si_float_regs[0],
-		       (sizeof(unsigned long) * 64));
-		current->tss.fsr = sf->info.si_fsr;
-		if((current->tss.fpqdepth = sf->info.si_fpqdepth) != 0)
-		    memcpy(&current->tss.fpqueue[0], &sf->info.si_fpqueue[0],
-			   ((sizeof(unsigned long) + (sizeof(unsigned long *))) * 16));
+		/* Save a copy into signal frame as well. */
+		copy_to_user(&sf->info.si_float_regs[0], &current->tss.float_regs[0],
+			     (sizeof(unsigned long) * 64));
+		__put_user(current->tss.fsr, &sf->info.si_fsr);
+		__put_user(current->tss.fpqdepth, &sf->info.si_fpqdepth);
+		if(current->tss.fpqdepth != 0)
+		    copy_to_user(&sf->info.si_fpqueue[0], &current->tss.fpqueue[0],
+				 ((sizeof(unsigned long)+(sizeof(unsigned long *)))*16));
 
 		regs->psr &= ~(PSR_EF);
 		current->flags &= ~(PF_USEDFPU);
@@ -345,16 +352,17 @@ new_setup_frame(struct sigaction *sa, struct pt_regs *regs, int signo, unsigned 
 #else
 	if(current == last_task_used_math) {
 		put_psr(get_psr() | PSR_EF);
-		fpsave (&sf->info.si_float_regs [0], &sf->info.si_fsr,
-			&sf->info.si_fpqueue[0], &sf->info.si_fpqdepth);
+		fpsave(&current->tss.float_regs[0], &current->tss.fsr,
+		       &current->tss.fpqueue[0], &current->tss.fpqdepth);
 
-		/* Save a copy into thread struct as well. */
-		memcpy(&current->tss.float_regs[0], &sf->info.si_float_regs[0],
-		       (sizeof(unsigned long) * 64));
-		current->tss.fsr = sf->info.si_fsr;
-		if((current->tss.fpqdepth = sf->info.si_fpqdepth) != 0)
-		    memcpy(&current->tss.fpqueue[0], &sf->info.si_fpqueue[0],
-			   ((sizeof(unsigned long) + (sizeof(unsigned long *))) * 16));
+		/* Save a copy into signal frame as well. */
+		copy_to_user(&sf->info.si_float_regs[0], &current->tss.float_regs[0],
+			     (sizeof(unsigned long) * 64));
+		__put_user(current->tss.fsr, &sf->info.si_fsr);
+		__put_user(current->tss.fpqdepth, &sf->info.si_fpqdepth);
+		if(current->tss.fpqdepth != 0)
+		    copy_to_user(&sf->info.si_fpqueue[0], &current->tss.fpqueue[0],
+				 ((sizeof(unsigned long)+(sizeof(unsigned long *)))*16));
 
 		last_task_used_math = NULL;
 		regs->psr &= ~(PSR_EF);
@@ -364,12 +372,12 @@ new_setup_frame(struct sigaction *sa, struct pt_regs *regs, int signo, unsigned 
 	/* This new thread of control has not used the FPU. */
 	current->used_math = 0;
 
-	sf->info.si_mask = oldmask;
-	memcpy (sf, (char *) regs->u_regs [UREG_FP], sizeof (struct reg_window));
+	__put_user(oldmask, &sf->info.si_mask);
+	copy_to_user(sf, (char *) regs->u_regs [UREG_FP], sizeof (struct reg_window));
 	
 	/* 3. return to kernel instructions */
-	sf->insns [0] = 0x821020d8; /* mov __NR_sigreturn,%g1 */
-	sf->insns [1] = 0x91d02010; /* t 0x10 */
+	__put_user(0x821020d8, &sf->insns [0]); /* mov __NR_sigreturn,%g1 */
+	__put_user(0x91d02010, &sf->insns [1]); /* t 0x10 */
 
 	/* 4. signal handler back-trampoline and parameters */
 	regs->u_regs[UREG_FP] = (unsigned long) sf;

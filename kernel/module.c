@@ -187,14 +187,13 @@ sys_init_module(const char *name_user, struct module *mod_user)
 		goto err1;
 	}
 
-	/* Check for legal module header sizes.  */
+	/* Check module header size.  We allow a bit of slop over the 
+	   size we are familiar with to cope with a version of insmod
+	   for a newer kernel.  But don't over do it. */
 	if ((error = get_user(mod_user_size, &mod_user->size_of_struct)) != 0)
 		goto err1;
-	switch (mod_user_size) {
-	  case sizeof(struct module):
-	  case &((struct module *)0L)->persist_start:
-		break;
-	  default:
+	if (mod_user_size < (unsigned long)&((struct module *)0L)->persist_start
+	    || mod_user_size > sizeof(struct module) + 16*sizeof(void*)) {
 		printk(KERN_ERR "init_module: Invalid module header size.\n"
 		       KERN_ERR "A new version of the modutils is likely "
 				"needed.\n");
@@ -267,6 +266,11 @@ sys_init_module(const char *name_user, struct module *mod_user)
 		goto err2;
 	}
 #endif
+	if (mod_member_present(mod, can_unload)
+	    && mod->can_unload && !bound(mod->can_unload, 0, mod)) {
+		printk(KERN_ERR "init_module: mod->can_unload out of bounds.\n");
+		goto err2;
+	}
 
 #undef bound
 
@@ -282,14 +286,12 @@ sys_init_module(const char *name_user, struct module *mod_user)
 		printk(KERN_ERR "init_module: changed module name to "
 				"`%s' from `%s'\n",
 		       n_name, mod_tmp.name);
-		error = -EINVAL;
 		goto err3;
 	}
 
 	/* Ok, that's about all the sanity we can stomach; copy the rest.  */
 
-	error = copy_from_user(mod+1, mod_user+1, mod->size-sizeof(*mod));
-	if (error) {
+	if (copy_from_user(mod+1, mod_user+1, mod->size-sizeof(*mod))) {
 		error = -EFAULT;
 		goto err3;
 	}
@@ -304,7 +306,6 @@ sys_init_module(const char *name_user, struct module *mod_user)
 		if (d == mod) {
 			printk(KERN_ERR "init_module: self-referential "
 					"dependancy in mod->deps.\n");
-			error = -EINVAL;
 			goto err3;
 		}
 
@@ -313,13 +314,15 @@ sys_init_module(const char *name_user, struct module *mod_user)
 
 		printk(KERN_ERR "init_module: found dependancy that is "
 				"(no longer?) a module.\n");
-		error = -EINVAL;
 		goto err3;
 		
 	found_dep:
 		dep->ref = mod;
 		dep->next_ref = d->refs;
 		d->refs = dep;
+		/* Being referenced by a dependant module counts as a 
+		   use as far as kerneld is concerned.  */
+		d->flags |= MOD_USED_ONCE;
 	}
 
 	/* Free our temporary memory.  */
@@ -377,7 +380,7 @@ sys_delete_module(const char *name_user)
 		}
 		put_mod_name(name);
 		error = -EBUSY;
-		if (mod->refs != NULL || mod->usecount != 0)
+ 		if (mod->refs != NULL || __MOD_IN_USE(mod))
 			goto out;
 
 		free_module(mod);
@@ -389,10 +392,10 @@ sys_delete_module(const char *name_user)
 	for (mod = module_list; mod != &kernel_module; mod = next) {
 		next = mod->next;
 		if (mod->refs == NULL &&
-		    mod->usecount == 0 &&
 		    ((mod->flags
 		      & (MOD_AUTOCLEAN|MOD_RUNNING|MOD_DELETED|MOD_USED_ONCE))
-		     == (MOD_AUTOCLEAN|MOD_RUNNING|MOD_USED_ONCE))) {
+		     == (MOD_AUTOCLEAN|MOD_RUNNING|MOD_USED_ONCE)) &&
+		    !__MOD_IN_USE(mod)) {
 			if (mod->flags & MOD_VISITED)
 				mod->flags &= ~MOD_VISITED;
 			else
@@ -432,7 +435,8 @@ qm_modules(char *buf, size_t bufsize, size_t *ret)
 		return 0;
 
 calc_space_needed:
-	for (space += len; mod; mod = mod->next)
+	space += len;
+	while ((mod = mod->next) != &kernel_module)
 		space += strlen(mod->name)+1;
 
 	if (put_user(space, ret))
@@ -474,7 +478,8 @@ qm_deps(struct module *mod, char *buf, size_t bufsize, size_t *ret)
 		return 0;
 
 calc_space_needed:
-	for (space += len; i < mod->ndeps; ++i)
+	space += len;
+	while (++i < mod->ndeps)
 		space += strlen(mod->deps[i].dep->name)+1;
 
 	if (put_user(space, ret))
@@ -517,7 +522,8 @@ qm_refs(struct module *mod, char *buf, size_t bufsize, size_t *ret)
 		return 0;
 
 calc_space_needed:
-	for (space += len; ref; ref = ref->next_ref)
+	space += len;
+	while ((ref = ref->next_ref) != NULL)
 		space += strlen(ref->ref->name)+1;
 
 	if (put_user(space, ret))
@@ -542,14 +548,14 @@ qm_symbols(struct module *mod, char *buf, size_t bufsize, size_t *ret)
 
 	space = mod->nsyms * 2*sizeof(void *);
 
-	if (!access_ok(VERIFY_WRITE, buf, space))
-		return -EFAULT;
-
 	i = len = 0;
 	s = mod->syms;
 
 	if (space > bufsize)
 		goto calc_space_needed;
+
+	if (!access_ok(VERIFY_WRITE, buf, space))
+		return -EFAULT;
 
 	bufsize -= space;
 	vals = (unsigned long *)buf;
@@ -576,8 +582,9 @@ qm_symbols(struct module *mod, char *buf, size_t bufsize, size_t *ret)
 		return 0;
 
 calc_space_needed:
-	for (space += len; i < mod->nsyms; ++i, ++s)
-		space += strlen(s->name)+1;
+	space += len;
+	while (++i < mod->nsyms)
+		space += strlen((++s)->name)+1;
 
 	if (put_user(space, ret))
 		return -EFAULT;
@@ -598,6 +605,8 @@ qm_info(struct module *mod, char *buf, size_t bufsize, size_t *ret)
 		info.addr = (unsigned long)mod;
 		info.size = mod->size;
 		info.flags = mod->flags;
+		info.usecount = (mod_member_present(mod, can_unload)
+				 && mod->can_unload ? -1 : mod->usecount);
 
 		if (copy_to_user(buf, &info, sizeof(struct module_info)))
 			return -EFAULT;
@@ -671,8 +680,8 @@ out:
  * Copy the kernel symbol table to user space.  If the argument is
  * NULL, just return the size of the table.
  *
- * This call is depreciated in favour of query_module+QM_SYMBOLS which
- * does not arbitrarily limit the length of the symbol.
+ * This call is obsolete.  New programs should use query_module+QM_SYMBOLS
+ * which does not arbitrarily limit the length of symbols.
  */
 
 asmlinkage int
@@ -803,15 +812,16 @@ int get_module_list(char *p)
 		long len;
 		const char *q;
 
-#define safe_copystr(str, len)						\
+#define safe_copy_str(str, len)						\
 		do {							\
 			if (left < len)					\
 				goto fini;				\
 			memcpy(p, str, len); p += len, left -= len;	\
 		} while (0)
+#define safe_copy_cstr(str)	safe_copy_str(str, sizeof(str)-1)
 
         	len = strlen(mod->name);
-		safe_copystr(mod->name, len);
+		safe_copy_str(mod->name, len);
 
 		if ((len = 20 - len) > 0) {
 			if (left < len)
@@ -822,47 +832,45 @@ int get_module_list(char *p)
 		}
 
 		len = sprintf(tmpstr, "%8lu", mod->size);
-		safe_copystr(tmpstr, len);
+		safe_copy_str(tmpstr, len);
 
 		if (mod->flags & MOD_RUNNING) {
-			len = sprintf(tmpstr, "%4lu", mod->usecount);
-			safe_copystr(tmpstr, len);
+			len = sprintf(tmpstr, "%4ld",
+				      (mod_member_present(mod, can_unload)
+				       && mod->can_unload
+				       ? -1 : mod->usecount));
+			safe_copy_str(tmpstr, len);
 		}
 
 		if (mod->flags & MOD_DELETED)
-			q = "  (deleted)";
-		else if (mod->flags & MOD_RUNNING)
-			q = "";
-		else
-			q = "  (uninitialized)";
-		len = strlen(q);
-		safe_copystr(q, len);
-
-		safe_copystr("\t", 1);
+			safe_copy_cstr(" (deleted)");
+		else if (mod->flags & MOD_RUNNING) {
+			if (mod->flags & MOD_AUTOCLEAN)
+				safe_copy_cstr(" (autoclean)");
+			if (!(mod->flags & MOD_USED_ONCE))
+				safe_copy_cstr(" (unused)");
+		} else
+			safe_copy_cstr(" (uninitialized)");
 
 		if ((ref = mod->refs) != NULL) {
-			safe_copystr("[", 1);
+			safe_copy_cstr(" [");
 			while (1) {
 				q = ref->ref->name;
 				len = strlen(q);
-				safe_copystr(q, len);
+				safe_copy_str(q, len);
 
 				if ((ref = ref->next_ref) != NULL)
-					safe_copystr(" ", 1);
+					safe_copy_cstr(" ");
 				else
 					break;
 			}
-			safe_copystr("]", 1);
+			safe_copy_cstr("]");
 		}
 
-		if ((mod->flags & (MOD_RUNNING | MOD_AUTOCLEAN))
-		    == (MOD_RUNNING | MOD_AUTOCLEAN)) {
-			safe_copystr(" (autoclean)", 12);
-		}
+		safe_copy_cstr("\n");
 
-		safe_copystr("\n", 1);
-
-#undef safe_copystr
+#undef safe_copy_str
+#undef safe_copy_cstr
 	}
 
 fini:
