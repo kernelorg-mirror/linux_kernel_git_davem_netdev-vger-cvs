@@ -189,7 +189,6 @@ _start:
 	
 	.globl	__start
 __start:
-
 /*
  * We have to do any OF calls before we map ourselves to KERNELBASE,
  * because OF may have I/O devices mapped in in that area
@@ -247,8 +246,7 @@ __start:
  */
 	bl	reloc_offset
 	mr	r26,r3
-	addis	r4,r3,KERNELBASE@h
-	/*tophys(r4,r3,r4)*/		/* current address of _start */
+	addis	r4,r3,KERNELBASE@h	/* current address of _start */
 	cmpwi	0,r4,0			/* are we already running at 0? */
 	beq	2f			/* assume it's OK if so */
 	li	r3,0
@@ -284,15 +282,14 @@ __start:
 4:	mr	r5,r25
 	bl	copy_and_flush		/* copy the rest */
 2:
-	
 /*
  * we now have the 1st 16M of ram mapped with the bats.
  * prep needs the mmu to be turned on here, but pmac already has it on.
  * this shouldn't bother the pmac since it just gets turned on again
  * as we jump to our code at KERNELBASE. -- Cort
  */
+	
 #else /* CONFIG_8xx */
-
 	tlbia			/* Invalidate all TLB entries */
 	li	r8, 0
 	mtspr	MI_CTR, r8	/* Set instruction control to zero */
@@ -348,10 +345,12 @@ __start:
 	 * does not want to work with copyback enabled.  For now,
 	 * at least enable write through.
 	 */
+#if 0	
 	lis	r8, DC_SFWT@h
 	mtspr	DC_CST, r8
 	lis	r8, IDC_ENABLE@h
 	mtspr	DC_CST, r8
+#endif	
 #endif
 
 /* We now have the lower 8 Meg mapped into TLB entries, and the caches
@@ -1267,16 +1266,6 @@ Hash_msk = (((1 << Hash_bits) - 1) * 64)
 
 	.globl	hash_page
 hash_page:
-#ifdef __SMP__
-	lis	r6,hash_table_lock@h
-	ori	r6,r6,hash_table_lock@l
-	tophys(r6,r6,r2)
-1011:	lwarx	r0,0,r6
-	stwcx.	r6,0,r6
-	bne-	1011b
-	cmpi	0,r0,0
-	bne	1011b
-#endif /* __SMP__ */	
 	/* Get PTE (linux-style) and check access */
 	lwz	r5,PG_TABLES(r5)		
 	tophys(r5,r5,r2)		/* convert to phys addr */
@@ -1434,13 +1423,6 @@ found_slot:
 	mtcrf	0xff,r3
 	mtlr	r4
 	mtctr	r5
-#ifdef __SMP__
-	lis	r5,hash_table_lock@h
-	ori	r5,r5,hash_table_lock@l
-	tophys(r5,r5,r6)
-	li	r6,0
-	stw	r6,0(r5)
-#endif /* __SMP__ */	
 	REST_GPR(0, r21)
 	REST_2GPRS(1, r21)
 	REST_4GPRS(3, r21)
@@ -1456,13 +1438,6 @@ found_slot:
 	rfi
 	
 hash_page_out:
-#ifdef __SMP__
-	lis	r5,hash_table_lock@h
-	ori	r5,r5,hash_table_lock@l
-	tophys(r5,r5,r6)
-	li	r6,0
-	stw	r6,0(r5)
-#endif /* __SMP__ */	
 	blr
 next_slot:
 	.long	0
@@ -1509,6 +1484,8 @@ copy_and_flush:
  */
 
 start_here:
+	.long 0
+	
 #ifndef CONFIG_8xx
 	/*
 	 * Enable caches and 604-specific features if necessary.
@@ -2163,15 +2140,6 @@ _GLOBAL(flush_hash_segments)
 	rlwnm.	r0,r9,r0,0,0
 	bne	99f
 #endif /* NO_RELOAD_HTAB */
-#ifdef __SMP__
-	lis	r6,hash_table_lock@h
-	ori	r6,r6,hash_table_lock@l
-1011:	lwarx	r0,0,r6
-	stwcx.	r6,0,r6
-	bne-	1011b
-	cmpi	0,r0,0
-	bne	1011b
-#endif /* __SMP__ */	
 	rlwinm	r3,r3,7,1,24		/* put VSID lower limit in position */
 	oris	r3,r3,0x8000		/* set V bit */
 	rlwinm	r4,r4,7,1,24		/* put VSID upper limit in position */
@@ -2193,12 +2161,6 @@ _GLOBAL(flush_hash_segments)
 	stw	r0,0(r5)		/* invalidate entry */
 2:	bdnz	1b			/* continue with loop */
 	sync
-#ifdef __SMP__
-	lis	r5,hash_table_lock@h
-	ori	r5,r5,hash_table_lock@l
-	li	r6,0
-	stw	r6,0(r5)
-#endif /* __SMP__ */	
 99:	tlbia
 	isync
 	blr
@@ -2216,15 +2178,6 @@ _GLOBAL(flush_hash_page)
 	rlwnm.	r0,r9,r0,0,0
 	bne	99f
 #endif /* NO_RELOAD_HTAB */		
-#ifdef __SMP__
-	lis	r6,hash_table_lock@h
-	ori	r6,r6,hash_table_lock@l
-1011:	lwarx	r0,0,r6
-	stwcx.	r6,0,r6
-	bne-	1011b
-	cmpi	0,r0,0
-	bne	1011b
-#endif /* __SMP__ */	
 	rlwinm	r3,r3,11,1,20		/* put context into vsid */
 	rlwimi	r3,r4,11,21,24		/* put top 4 bits of va into vsid */
 	oris	r3,r3,0x8000		/* set V (valid) bit */
@@ -2257,12 +2210,6 @@ _GLOBAL(flush_hash_page)
 3:	li	r0,0
 	stw	r0,0(r7)		/* invalidate entry */
 4:	sync
-#ifdef __SMP__
-	lis	r5,hash_table_lock@h
-	ori	r5,r5,hash_table_lock@l
-	li	r6,0
-	stw	r6,0(r5)
-#endif /* __SMP__ */	
 99:	tlbie	r4			/* in hw tlb too */
 	isync
 	blr
