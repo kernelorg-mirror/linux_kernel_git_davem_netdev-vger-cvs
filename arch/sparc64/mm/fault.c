@@ -1,4 +1,4 @@
-/* $Id: fault.c,v 1.6 1997-05-17 04:08:56 davem Exp $
+/* $Id: fault.c,v 1.7 1997-05-17 11:51:07 davem Exp $
  * arch/sparc64/mm/fault.c: Page fault handlers for the 64-bit Sparc.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -134,7 +134,7 @@ asmlinkage int lookup_fault(unsigned long pc, unsigned long ret_pc,
 	return 0;
 }
 
-/* #define FAULT_TRACER */
+#define FAULT_TRACER
 
 asmlinkage void do_sparc64_fault(struct pt_regs *regs, int text_fault, int write,
 				 unsigned long address, unsigned long tag,
@@ -150,10 +150,8 @@ asmlinkage void do_sparc64_fault(struct pt_regs *regs, int text_fault, int write
 	static unsigned long last_addr = 0;
 	static int rcnt = 0;
 
-	printk("do_sparc64_fault(PC[%016lx],t[%d],w[%d],addr[%016lx]tag[%016lx]sfar[%016lx]): ",
-	       regs->tpc, text_fault, write, address, tag, sfsr);
-	printk("current->mm->context[%d], 2ndary_ctx[%d]\n",
-	       (int)current->mm->context, (int)spitfire_get_secondary_context());
+	printk("do_sparc64_fault(PC[%016lx],t[%d],w[%d],addr[%016lx]tag[%016lx]"
+	       "sfar[%016lx])\n", regs->tpc, text_fault, write, address, tag, sfsr);
 	if(address == last_addr && rcnt++ > 5) {
 		printk("Wheee lotsa bogus faults, something wrong, spinning\n");
 		while(1)

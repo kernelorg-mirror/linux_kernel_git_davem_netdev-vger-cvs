@@ -1,4 +1,4 @@
-/* $Id: etrap.S,v 1.14 1997-05-17 08:22:23 davem Exp $
+/* $Id: etrap.S,v 1.15 1997-05-17 11:50:49 davem Exp $
  * etrap.S: Preparing for entry into the kernel on Sparc V9.
  *
  * Copyright (C) 1996, 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -50,23 +50,16 @@ etrap_irq:
 	mov		SECONDARY_CONTEXT, %g1
 	stxa		%g2, [%g1] ASI_DMMU
 
-	rdpr		%wstate, %g1
-	sll		%g1, 3, %g1
-	wrpr		%g1, %wstate
-
 	sethi		%uhi(KERNBASE), %g2
 	or		%g2, %ulo(KERNBASE), %g2
 	sethi		%hi(current_set), %g1
 	or		%g1, %lo(current_set), %g1
 	sllx		%g2, 32, %g2
+	flush		%g2				! needed for set of PRIMARY_CTX
 	ldx		[%g1 + %g2], %g1
 #ifdef __SMP__
 /* FIXME: Fix the above insn for SMP */
 #endif
-	rdpr		%canrestore, %g2
-	wrpr		%g0, 0, %canrestore
-	wrpr		%g2, 0, %otherwin
-
 	mov		1, %g2
 	sllx		%g2, (PAGE_SHIFT + 1), %g2
 	sub		%g2, (TRACEREG_SZ + REGWIN_SZ), %g2
@@ -85,6 +78,21 @@ etrap_irq:
 
 	rdpr		%pstate, %g1
 	save		%g2, -STACK_BIAS, %sp
+
+	/* Must guarentee that here andcc of TSTATE_PRIV at the top is
+	 * still valid in %ccr register.  Don't show this trick to your
+	 * mom. -DaveM
+	 */
+	bne,pn		%xcc, 1f
+	 rdpr		%canrestore, %l0
+	wrpr		%g0, 0, %canrestore
+	wrpr		%l0, 0, %otherwin
+
+	rdpr		%wstate, %l7
+	sll		%l7, 3, %l7
+	wrpr		%l7, %wstate
+
+1:
 	mov		%g1, %l1
 	mov		%g4, %l4
 	mov		%g5, %l5
