@@ -1,5 +1,5 @@
 /*
- *  $Id: init.c,v 1.178 1999/08/22 12:31:03 paulus Exp $
+ *  $Id: init.c,v 1.179 1999/08/23 02:54:19 paulus Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -903,7 +903,7 @@ static void __init mapin_ram(void)
 #endif /* CONFIG_8xx */
 }
 
-/* This can get called from ioremap, so don't make it an initfunc, OK? */
+/* This can get called from ioremap, so don't make it an __init, OK? */
 static void __init *MMU_get_page(void)
 {
 	void *p;

@@ -147,7 +147,7 @@ static void openpic_safe_writefield(volatile u_int *addr, u_int mask,
 	openpic_writefield(addr, mask | OPENPIC_MASK, field | OPENPIC_MASK);
 }
 
-__initfunc(void openpic_init(int main_pic))
+void __init openpic_init(int main_pic)
 {
 	u_int t, i;
 	u_int timerfreq;

@@ -1,4 +1,4 @@
-/* $Id: envctrl.c,v 1.11 1999-08-30 10:10:00 davem Exp $
+/* $Id: envctrl.c,v 1.12 1999-08-31 06:58:04 davem Exp $
  * envctrl.c: Temperature and Fan monitoring on Machines providing it.
  *
  * Copyright (C) 1998  Eddie C. Dost  (ecd@skynet.be)
@@ -549,7 +549,7 @@ i2c_free_devices(void)
 	}
 }
 
-__initfunc(static int i2c_scan_bus(void))
+static __init int i2c_scan_bus(void)
 {
 	struct i2c_device *dev, **last;
 	unsigned int addr;
@@ -1542,7 +1542,7 @@ static struct miscdevice envctrl_dev = {
 #ifdef MODULE
 int init_module(void)
 #else
-__initfunc(int envctrl_init(void))
+int __init envctrl_init(void)
 #endif
 {
 #ifdef CONFIG_PCI

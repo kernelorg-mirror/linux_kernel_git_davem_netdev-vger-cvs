@@ -1,4 +1,4 @@
-/* $Id: flash.c,v 1.12 1999-08-30 10:10:02 davem Exp $
+/* $Id: flash.c,v 1.13 1999-08-31 06:58:06 davem Exp $
  * flash.c: Allow mmap access to the OBP Flash, for OBP updates.
  *
  * Copyright (C) 1997  Eddie C. Dost  (ecd@skynet.be)
@@ -152,7 +152,7 @@ EXPORT_NO_SYMBOLS;
 #ifdef MODULE
 int init_module(void)
 #else
-__initfunc(int flash_init(void))
+int __init flash_init(void)
 #endif
 {
 	struct linux_sbus *sbus;

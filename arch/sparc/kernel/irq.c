@@ -1,4 +1,4 @@
-/*  $Id: irq.c,v 1.95 1999-08-14 03:51:12 anton Exp $
+/*  $Id: irq.c,v 1.96 1999-08-31 06:54:21 davem Exp $
  *  arch/sparc/kernel/irq.c:  Interrupt request handling routines. On the
  *                            Sparc the IRQ's are basically 'cast in stone'
  *                            and you are supposed to probe the prom's device
@@ -711,7 +711,7 @@ int probe_irq_off(unsigned long mask)
  *
  */
 
-__initfunc(void init_IRQ(void))
+void __init init_IRQ(void)
 {
 	extern void sun4c_init_IRQ( void );
 	extern void sun4m_init_IRQ( void );

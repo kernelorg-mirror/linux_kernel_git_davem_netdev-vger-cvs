@@ -114,7 +114,7 @@ static u_char gemini_openpic_initsenses[] = {
 #define GEMINI_MPIC_ADDR (0xfcfc0000)
 #define GEMINI_MPIC_PCI_CFG (0x80005800)
 
-__initfunc(void gemini_openpic_init(void))
+void __init gemini_openpic_init(void)
 {
 	grackle_write(GEMINI_MPIC_PCI_CFG + PCI_BASE_ADDRESS_0, 
 		      GEMINI_MPIC_ADDR);
@@ -133,8 +133,7 @@ extern int root_mountflags;
 extern char cmd_line[];
 
 
-__initfunc(void
-	   gemini_setup_arch(unsigned long *memstart, unsigned long *memend))
+void __init gemini_setup_arch(unsigned long *memstart, unsigned long *memend)
 {
 	unsigned int cpu;
 	extern char cmd_line[];
@@ -227,7 +226,7 @@ gemini_get_clock_speed(void)
 #define L2CR_L2E           (0x80000000)   /* enable */
 #define L2CR_L2WT          (0x00080000)   /* write-through */
 
-__initfunc(void gemini_init_l2(void))
+void __init gemini_init_l2(void)
 {
 	unsigned char reg;
 	unsigned long cache;
@@ -326,7 +325,7 @@ gemini_halt(void)
 	gemini_restart(NULL);
 }
 
-__initfunc(void gemini_init_IRQ(void))
+void __init gemini_init_IRQ(void)
 {
 	int i;
 
@@ -449,7 +448,7 @@ gemini_set_rtc_time( unsigned long now )
 }
 
 /*  use the RTC to determine the decrementer count */
-__initfunc(void gemini_calibrate_decr(void))
+void __init gemini_calibrate_decr(void)
 {
 	int freq, divisor;
 	unsigned char reg;
@@ -478,9 +477,8 @@ __initfunc(void gemini_calibrate_decr(void))
 }
 
 
-__initfunc(void
-	   gemini_init(unsigned long r3, unsigned long r4, unsigned long r5,
-		       unsigned long r6, unsigned long r7))
+void __init gemini_init(unsigned long r3, unsigned long r4, unsigned long r5,
+			unsigned long r6, unsigned long r7)
 {
 	void chrp_do_IRQ(struct pt_regs *, int, int);
 	gemini_setup_pci_ptrs();

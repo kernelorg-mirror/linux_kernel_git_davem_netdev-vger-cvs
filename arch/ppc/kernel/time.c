@@ -1,5 +1,5 @@
 /*
- * $Id: time.c,v 1.53 1999/08/27 04:21:22 cort Exp $
+ * $Id: time.c,v 1.54 1999/08/29 16:04:39 cort Exp $
  * Common time routines among all ppc machines.
  *
  * Written by Cort Dougan (cort@cs.nmt.edu) to merge
@@ -176,7 +176,7 @@ void do_settimeofday(struct timeval *tv)
 }
 
 
-__initfunc(void time_init(void))
+void __init time_init(void)
 {
         if (ppc_md.time_init != NULL)
         {

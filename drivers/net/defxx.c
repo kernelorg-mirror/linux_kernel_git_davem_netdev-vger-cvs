@@ -554,6 +554,7 @@ int __init dfx_probe(struct net_device *dev)
 				/* Verify port address range is not already being used */
 
 				port_len = PFI_K_CSR_IO_LEN;
+
 				if (check_region(port, port_len) == 0)
 					{
 					/* Allocate a new device structure for this adapter */

@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.144 1999/08/24 01:23:59 cort Exp $
+ * $Id: setup.c,v 1.145 1999/08/24 21:14:38 cort Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -128,11 +128,11 @@ struct screen_info screen_info = {
 /*
  * I really need to add multiple-console support... -- Cort
  */
-__initfunc(int pmac_display_supported(char *name))
+int __init pmac_display_supported(char *name)
 {
 	return 0;
 }
-__initfunc(void pmac_find_display(void))
+void __init pmac_find_display(void)
 {
 }
 
@@ -521,8 +521,7 @@ void ppc_setup_l2cr(char *str, int *ints)
 	}
 }
 
-__initfunc(void
-	   ppc_init(void))
+void __init ppc_init(void)
 {
 	/* clear the progress line */
 	if ( ppc_md.progress ) ppc_md.progress(" ", 0xffff);
@@ -532,8 +531,8 @@ __initfunc(void
 	}
 }
 
-__initfunc(void setup_arch(char **cmdline_p,
-			   unsigned long * memory_start_p, unsigned long * memory_end_p))
+void __init setup_arch(char **cmdline_p,
+		       unsigned long * memory_start_p, unsigned long * memory_end_p)
 {
 	extern int panic_timeout;
 	extern char _etext[], _edata[];

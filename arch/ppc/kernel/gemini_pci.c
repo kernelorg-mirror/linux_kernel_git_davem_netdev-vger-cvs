@@ -100,7 +100,7 @@ static int gemini_map_count = (sizeof( gemini_map ) /
  
 
 /*  This just sets up the known devices on the board. */
-__initfunc(static void mapin_device( struct pci_dev *dev ))
+static void __init mapin_device( struct pci_dev *dev )
 {
 	struct gemini_device *p;
 	unsigned short cmd;
@@ -152,7 +152,7 @@ static unsigned int mem_base = FIRST_MEM_ADDR;
 
 
 
-__initfunc(static void layout_dev( struct pci_dev *dev ))
+static __init void layout_dev( struct pci_dev *dev )
 {
 	int i;
 	struct pci_bus *bus;
@@ -225,7 +225,7 @@ __initfunc(static void layout_dev( struct pci_dev *dev ))
 					  (cmd|PCI_COMMAND_MASTER));
 }
 
-__initfunc(static void layout_bus( struct pci_bus *bus ))
+static __init void layout_bus( struct pci_bus *bus )
 {
 	struct pci_dev *dev;
 
@@ -242,7 +242,7 @@ __initfunc(static void layout_bus( struct pci_bus *bus ))
 	}
 }
 
-__initfunc(void gemini_pcibios_fixup(void))
+void __init gemini_pcibios_fixup(void)
 {
 	struct pci_bus *bus;
 	unsigned long orig_mem_base, orig_io_base;
@@ -261,7 +261,7 @@ decl_config_access_method(gemini);
 
 /* The "bootloader" for Synergy boards does none of this for us, so we need to
    lay it all out ourselves... --Dan */
-__initfunc(void gemini_setup_pci_ptrs(void))
+void __init gemini_setup_pci_ptrs(void)
 {
 	set_config_access_method(gemini);
 	ppc_md.pcibios_fixup = gemini_pcibios_fixup;

@@ -2290,7 +2290,7 @@ static int eb4231_attach(struct sparcaudio_driver *drv,
 #ifdef MODULE
 int init_module(void)
 #else
-__initfunc(int cs4231_init(void))
+int __init cs4231_init(void)
 #endif
 {
   struct linux_sbus *sbus;

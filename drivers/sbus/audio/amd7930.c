@@ -1679,7 +1679,7 @@ static void amd7930_detach(struct sparcaudio_driver *drv)
 #ifdef MODULE
 int init_module(void)
 #else
-__initfunc(int amd7930_init(void))
+int __init amd7930_init(void)
 #endif
 {
 	struct linux_sbus *bus;

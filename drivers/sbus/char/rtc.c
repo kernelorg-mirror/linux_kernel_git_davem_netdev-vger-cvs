@@ -1,4 +1,4 @@
-/* $Id: rtc.c,v 1.15 1999-08-30 10:10:07 davem Exp $
+/* $Id: rtc.c,v 1.16 1999-08-31 06:58:14 davem Exp $
  *
  * Linux/SPARC Real Time Clock Driver
  * Copyright (C) 1996 Thomas K. Dyas (tdyas@eden.rutgers.edu)
@@ -156,7 +156,7 @@ EXPORT_NO_SYMBOLS;
 #ifdef MODULE
 int init_module(void)
 #else
-__initfunc(int rtc_sun_init(void))
+int __init rtc_sun_init(void)
 #endif
 {
 	int error;

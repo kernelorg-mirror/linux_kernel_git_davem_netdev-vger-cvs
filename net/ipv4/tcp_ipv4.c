@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.186 1999-08-21 21:46:29 davem Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.187 1999-08-31 07:03:48 davem Exp $
  *
  *		IPv4 specific functions
  *
@@ -2222,7 +2222,7 @@ struct proto tcp_prot = {
 
 
 
-__initfunc(void tcp_v4_init(struct net_proto_family *ops))
+void __init tcp_v4_init(struct net_proto_family *ops)
 {
 	int err;
 

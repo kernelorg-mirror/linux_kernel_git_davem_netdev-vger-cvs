@@ -1,4 +1,4 @@
-/* $Id: parport_sunbpp.c,v 1.5 1999-08-15 05:58:42 shadow Exp $
+/* $Id: parport_sunbpp.c,v 1.6 1999-08-31 06:57:22 davem Exp $
  * Parallel-port routines for Sun architecture
  * 
  * Author: Derrick J. Brashear <shadow@dementia.org>
@@ -354,7 +354,7 @@ EXPORT_NO_SYMBOLS;
 #ifdef MODULE
 int init_module(void)
 #else
-__initfunc(int parport_sunbpp_init(void))
+int __init parport_sunbpp_init(void)
 #endif
 {
         struct linux_sbus *sbus;

@@ -1,5 +1,5 @@
 /*
- * $Id: process.c,v 1.93 1999/08/22 12:30:59 paulus Exp $
+ * $Id: process.c,v 1.94 1999/08/30 01:59:14 paulus Exp $
  *
  *  linux/arch/ppc/kernel/process.c
  *
@@ -458,7 +458,7 @@ print_backtrace(unsigned long *sp)
 /*
  * Low level print for debugging - Cort
  */
-__initfunc(int ll_printk(const char *fmt, ...))
+int __init ll_printk(const char *fmt, ...)
 {
         va_list args;
 	char buf[256];
@@ -487,7 +487,7 @@ void puthex(unsigned long val)
 	prom_print(buf);
 }
 
-__initfunc(void ll_puts(const char *s))
+void __init ll_puts(const char *s)
 {
 	int x,y;
 	char *vidmem = (char *)/*(_ISA_MEM_BASE + 0xB8000) */0xD00B8000;

@@ -2347,7 +2347,7 @@ static int dbri_attach(struct sparcaudio_driver *drv,
 #ifdef MODULE
 int init_module(void)
 #else
-__initfunc(int dbri_init(void))
+int __init dbri_init(void)
 #endif
 {
 	struct linux_sbus *bus;

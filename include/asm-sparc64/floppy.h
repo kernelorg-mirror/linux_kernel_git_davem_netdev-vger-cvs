@@ -1,4 +1,4 @@
-/* $Id: floppy.h,v 1.21 1999-08-30 10:14:40 davem Exp $
+/* $Id: floppy.h,v 1.22 1999-08-31 07:02:12 davem Exp $
  * asm-sparc64/floppy.h: Sparc specific parts of the Floppy driver.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -549,7 +549,7 @@ static int sun_pci_fd_test_drive(unsigned long port, int drive)
 
 static struct linux_prom_registers fd_regs[2];
 
-__initfunc(static unsigned long sun_floppy_init(void))
+static unsigned long __init sun_floppy_init(void)
 {
 	char state[128];
 	int fd_node, num_regs;
