@@ -1,4 +1,4 @@
-/* $Id: psycho.c,v 1.23 1997-09-17 17:26:32 davem Exp $
+/* $Id: psycho.c,v 1.24 1997-10-04 08:57:20 ecd Exp $
  * psycho.c: Ultra/AX U2P PCI controller support.
  *
  * Copyright (C) 1997 David S. Miller (davem@caipfs.rutgers.edu)
@@ -1168,7 +1168,7 @@ static char *pci_mkaddr(unsigned char bus, unsigned char device_fn,
 static inline int out_of_range(unsigned char bus, unsigned char device_fn)
 {
 	return ((bus == 0 && PCI_SLOT(device_fn) > 4) ||
-		(bus == 1 && PCI_SLOT(device_fn) > 6) ||
+		(bus == 128 && PCI_SLOT(device_fn) > 6) ||
 		(pci_probe_enable == 0));
 }
 
@@ -1353,15 +1353,15 @@ asmlinkage int sys_pciconfig_read(unsigned long bus,
 	switch(len) {
 	case 1:
 		pcibios_read_config_byte(bus, dfn, off, &ubyte);
-		put_user(ubyte, buf);
+		put_user(ubyte, (unsigned char *)buf);
 		break;
 	case 2:
 		pcibios_read_config_word(bus, dfn, off, &ushort);
-		put_user(ushort, buf);
+		put_user(ushort, (unsigned short *)buf);
 		break;
 	case 4:
 		pcibios_read_config_dword(bus, dfn, off, &uint);
-		put_user(uint, buf);
+		put_user(uint, (unsigned int *)buf);
 		break;
 
 	default:
