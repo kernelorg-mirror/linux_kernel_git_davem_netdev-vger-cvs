@@ -1,5 +1,5 @@
 /*
- * $Id: ppc_htab.c,v 1.3 1997/08/02 20:57:43 cort Exp $
+ * $Id: ppc_htab.c,v 1.4 1997/08/12 04:24:54 cort Exp $
  * PowerPC hash table management proc entry.  Will show information
  * about the current hash table and will allow changes to it.
  *
@@ -83,6 +83,7 @@ static long ppc_htab_read(struct inode * inode, struct file * file,
 	unsigned int kptes = 0, overflow = 0, uptes = 0;
 	PTE *ptr;
 	struct task_struct *p;
+	char buffer[128];
 	
 	if (nbytes < 0)
 		return -EINVAL;
@@ -94,7 +95,7 @@ static long ppc_htab_read(struct inode * inode, struct file * file,
 	 * due to the way tlb invalidation is handled on the ppc
 	 * -- Cort
 	 */
-	for ( ptr = Hash ; ptr < (PTE *)(Hash+Hash_size) ; ptr+=sizeof(PTE))
+	for ( ptr = Hash ; ptr < Hash_end ; ptr+=sizeof(PTE))
 	{
 		if (ptr->v)
 		{
@@ -118,7 +119,8 @@ static long ppc_htab_read(struct inode * inode, struct file * file,
 				overflow++;
 		}
 	}
-	n += sprintf( buf,
+	
+	n += sprintf( buffer,
 		      "Size\t\t: %luKb\n"
 		      "Buckets\t\t: %lu\n"
  		      "Address\t\t: %08lx\n"
@@ -136,9 +138,12 @@ static long ppc_htab_read(struct inode * inode, struct file * file,
 		      overflow,
 		      ((kptes+uptes)*100) / (Hash_size/sizeof(PTE))
 		);
-	/* if we're trying to read part of the file that isn't there */
-	if ( file->f_pos > n )
-		return -ENOMEM;
+
+	if (file->f_pos >= strlen(buffer))
+		return 0;
+	if (n > strlen(buffer) - file->f_pos)
+		n = strlen(buffer) - file->f_pos;
+	copy_to_user(buf, buffer + file->f_pos, n);
 	file->f_pos += n;
 	return n;
 }
