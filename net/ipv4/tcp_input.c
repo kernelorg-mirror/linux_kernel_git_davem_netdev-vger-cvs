@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_input.c,v 1.124 1998-08-15 01:08:18 freitag Exp $
+ * Version:	$Id: tcp_input.c,v 1.125 1998-08-24 08:14:57 freitag Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -1432,7 +1432,6 @@ static int tcp_data(struct sk_buff *skb, struct sock *sk, unsigned int len)
 		}
 	}
 
-	/* We no longer have anyone receiving data on this connection. */
 	tcp_data_queue(sk, skb);
 
 	if (before(tp->rcv_nxt, tp->copied_seq)) {
