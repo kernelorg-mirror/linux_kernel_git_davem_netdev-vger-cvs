@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.82 1999-09-10 10:44:21 davem Exp $ */
+/* $Id: pgtable.h,v 1.83 1999-09-11 15:12:04 anton Exp $ */
 #ifndef _SPARC_PGTABLE_H
 #define _SPARC_PGTABLE_H
 
@@ -195,10 +195,6 @@ BTFIXUPDEF_CALL_CONST(unsigned long, pgd_page, pgd_t)
 #define pmd_page(pmd) BTFIXUP_CALL(pmd_page)(pmd)
 #define pgd_page(pgd) BTFIXUP_CALL(pgd_page)(pgd)
 
-BTFIXUPDEF_CALL(void, sparc_update_rootmmu_dir, struct task_struct *, pgd_t *pgdir)
-
-#define SET_PAGE_DIR(tsk,pgdir) BTFIXUP_CALL(sparc_update_rootmmu_dir)(tsk, pgdir)
-       
 /* to find an entry in a page-table */
 #define PAGE_PTR(address) \
 ((unsigned long)(address)>>(PAGE_SHIFT-SIZEOF_PTR_LOG2)&PTR_MASK&~PAGE_MASK)
@@ -480,11 +476,6 @@ BTFIXUPDEF_CALL(void, flush_sig_insns, struct mm_struct *, unsigned long)
 
 /* The permissions for pgprot_val to make a page mapped on the obio space */
 extern unsigned int pg_iobits;
-
-/* MMU context switching. */
-BTFIXUPDEF_CALL(void, switch_to_context, struct task_struct *)
-
-#define switch_to_context(tsk) BTFIXUP_CALL(switch_to_context)(tsk)
 
 /* Certain architectures need to do special things when pte's
  * within a page table are directly modified.  Thus, the following
