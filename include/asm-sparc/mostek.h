@@ -1,4 +1,4 @@
-/* $Id: mostek.h,v 1.7 1996-08-21 23:17:36 ecd Exp $
+/* $Id: mostek.h,v 1.8 1996-11-04 00:45:30 ecd Exp $
  * mostek.h:  Describes the various Mostek time of day clock registers.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -98,7 +98,7 @@ extern struct mostek48t02 *mstk48t02_regs;
 #define	MSTK_SET_REG_SEC(regs,value)	MSTK_SET(regs,sec,value,SEC)
 #define	MSTK_SET_REG_MIN(regs,value)	MSTK_SET(regs,min,value,MIN)
 #define	MSTK_SET_REG_HOUR(regs,value)	MSTK_SET(regs,hour,value,HOUR)
-#define	MSTK_SET_REG_DOW(regs,value)	MSTK_SET(regs,hour,value,DOW)
+#define	MSTK_SET_REG_DOW(regs,value)	MSTK_SET(regs,dow,value,DOW)
 #define	MSTK_SET_REG_DOM(regs,value)	MSTK_SET(regs,dom,value,DOM)
 #define	MSTK_SET_REG_MONTH(regs,value)	MSTK_SET(regs,month,value,MONTH)
 #define	MSTK_SET_REG_YEAR(regs,value)	MSTK_SET(regs,year,value,YEAR)
