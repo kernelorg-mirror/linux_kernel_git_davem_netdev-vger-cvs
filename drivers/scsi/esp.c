@@ -48,10 +48,18 @@
 enum {
 	not_issued   = 0x01,  /* Still in the issue_SC queue.          */
 	in_selection = 0x02,  /* ESP is arbitrating, awaiting IRQ      */
+	in_command   = 0x03,  /* Feeding command byte-by-byte          */
 	in_datain    = 0x04,  /* Data is transferring over the bus     */
 	in_dataout   = 0x08,  /* Data is transferring over the bus     */
+	in_msgin     = 0x09,  /* Eating message from target            */
+	in_msgout    = 0x0a,  /* Sending message to target             */
 	in_status    = 0x10,  /* Awaiting status/msg bytes from target */
 	in_finale    = 0x11,  /* Sent Msg ack, awaiting disconnect     */
+
+	/* Special states, ie. not normal bus transitions... */
+	in_abortone  = 0x80,  /* Aborting one command currently        */
+	in_abortall  = 0x81,  /* Blowing away all commands we have     */
+	in_resetbus  = 0x90,  /* SCSI bus reset in progress            */
 };
 
 struct proc_dir_entry proc_scsi_esp = {
@@ -244,19 +252,41 @@ static inline Scsi_Cmnd *remove_SC(Scsi_Cmnd **SC, int target, int lun)
 static inline void esp_bootup_reset(struct Sparc_ESP *esp, struct Sparc_ESP_regs *eregs)
 {
 	struct sparc_dma_registers *dregs = esp->dregs;
+	int can_do_burst16, can_do_burst32, i;
 	volatile unchar trash;
+
+	can_do_burst16 = esp->bursts & DMA_BURST16;
+	can_do_burst32 = esp->bursts & DMA_BURST32;
 
 	/* Punt the DVMA into a known state. */
 	dregs->cond_reg |= DMA_RST_SCSI;
 	dregs->cond_reg &= ~(DMA_RST_SCSI);
-	if(esp->dma->revision == dvmarev2) {
+	switch(esp->dma->revision) {
+	case dvmarev2:
+		/* This is the gate array found in the sun4m
+		 * NCR SBUS I/O subsystem onboard.
+		 */
 		if(esp->erev != esp100)
 			dregs->cond_reg |= DMA_3CLKS;
-	} else if(esp->dma->revision == dvmarev3) {
+		break;
+	case dvmarev3:
 		dregs->cond_reg &= ~(DMA_3CLKS);
 		dregs->cond_reg |= DMA_2CLKS;
-	} else if(esp->dma->revision == dvmaesc1)
+		if(can_do_burst32) {
+			dregs->cond_reg &= ~(DMA_BRST_SZ);
+			dregs->cond_reg |= DMA_BRST32;
+		}
+		break;
+	case dvmaesc1:
 		dregs->cond_reg |= DMA_ADD_ENABLE;
+		if(!can_do_burst32 && can_do_burst16) {
+			dregs->cond_reg &= ~(DMA_BRST_SZ);
+			dregs->cond_reg |= DMA_BRST16;
+		}
+		break;
+	default:
+		break;
+	};
 	DMA_INTSON(dregs);
 
 	/* Now reset the ESP chip */
@@ -265,15 +295,66 @@ static inline void esp_bootup_reset(struct Sparc_ESP *esp, struct Sparc_ESP_regs
 	eregs->esp_cmd = (ESP_CMD_NULL | ESP_CMD_DMA); /* borken hardware... */
 
 	/* Reload the configuration registers */
-	eregs->esp_cfg1  = esp->config1;
 	eregs->esp_cfact = esp->cfact;
 	eregs->esp_stp   = 0;
 	eregs->esp_soff  = 0;
-	eregs->esp_timeo = esp->sync_defp;
-	if(esp->erev == esp100a || esp->erev == esp236)
+	eregs->esp_timeo = esp->neg_defp;
+
+	if(esp->erev == fast) {
+		can_do_burst16 = eregs->esp_uid;
+
+		/* family code */
+		can_do_burst32 = (can_do_burst16 & 0xf8) >> 3;
+
+		if(can_do_burst32 == 2)
+			esp->erev = fas236;
+		else
+			esp->erev = fas100a;
+		printk("esp: FAST chip is %s (family=%d, version=%d)\n",
+		       (esp->erev == fas236) ? "fas236" : "fas100a",
+		       can_do_burst32, (can_do_burst16 & 7));
+	}
+
+	eregs->esp_cfg1  = esp->config1;
+	switch(esp->erev) {
+	case fast:
+		panic("Bewilderment: Impossible ESP type (fast)!");
+		break;
+	case esp100:
+		/* nothing to do */
+		break;
+	case esp100a:
 		eregs->esp_cfg2 = esp->config2;
-	if(esp->erev == esp236)
+		break;
+	case esp236:
+		/* Slow 236 */
+		eregs->esp_cfg2 = esp->config2;
 		eregs->esp_cfg3 = esp->config3[0];
+		break;
+	case fas236:
+		/* Fast 236 */
+		eregs->esp_cfg2 = esp->config2;
+		for(i=0; i<8; i++)
+			esp->config3[i] |= ESP_CONFIG3_FCLK;
+		eregs->esp_cfg3 = esp->config3[0];
+		if(esp->diff)
+			esp->radelay = 0;
+		else
+			esp->radelay = 96;
+		break;
+	case fas100a:
+		/* Fast 100a */
+		eregs->esp_cfg2 = esp->config2;
+		for(i=0; i<8; i++)
+			esp->config3[i] |= ESP_CONFIG3_FCLOCK;
+		eregs->esp_cfg3 = esp->config3[0];
+		esp->radelay = 32;
+		break;
+	default:
+		panic("esp: what could it be... I wonder...");
+		break;
+	};
+
 	/* Eat any bitrot in the chip */
 	trash = eregs->esp_intrpt;
 
@@ -309,6 +390,8 @@ int esp_detect(Scsi_Host_Template *tpnt)
 		panic("No SBUS in esp_detect()");
 	for_each_sbus(sbus) {
 		for_each_sbusdev(sbdev_iter, sbus) {
+			struct linux_sbus_device *espdma = 0;
+
 			/* Is it an esp sbus device? */
 			esp_dev = sbdev_iter;
 			if(strcmp(esp_dev->prom_name, "esp") &&
@@ -316,6 +399,7 @@ int esp_detect(Scsi_Host_Template *tpnt)
 				if(!esp_dev->child ||
 				   strcmp(esp_dev->prom_name, "espdma"))
 					continue; /* nope... */
+				espdma = esp_dev;
 				esp_dev = esp_dev->child;
 				if(strcmp(esp_dev->prom_name, "esp") &&
 				   strcmp(esp_dev->prom_name, "SUNW,esp"))
@@ -350,12 +434,22 @@ int esp_detect(Scsi_Host_Template *tpnt)
 			prom_getstring(esp_node, "name", esp->prom_name,
 				       sizeof(esp->prom_name));
 			esp->prom_node = esp_node;
-			for_each_dvma(dlink) {
-				if(ESP_IS_MY_DVMA(esp, dlink) && !dlink->allocated)
-					break;
+			if(espdma) {
+				for_each_dvma(dlink) {
+					if(dlink->SBus_dev == espdma)
+						break;
+				}
+			} else {
+				for_each_dvma(dlink) {
+					if(ESP_IS_MY_DVMA(esp, dlink) &&
+					   !dlink->allocated)
+						break;
+				}
 			}
 #undef ESP_IS_MY_DVMA
-			/* If we don't know how to handle the dvma, do not use this device */
+			/* If we don't know how to handle the dvma,
+			 * do not use this device.
+			 */
 			if(!dlink){
 				printk ("Cannot find dvma for ESP SCSI\n");
 				scsi_unregister (esp_host);
@@ -389,7 +483,6 @@ int esp_detect(Scsi_Host_Template *tpnt)
 			esp->ehost->io_port = (unsigned int) esp->eregs;
 			esp->ehost->n_io_port = (unsigned char)
 				esp->edev->reg_addrs[0].reg_size;
-			/* XXX The following may be different on sun4ms XXX */
 			esp->ehost->irq = esp->irq = esp->edev->irqs[0].pri;
 
 			/* Allocate the irq only if necessary */
@@ -398,41 +491,103 @@ int esp_detect(Scsi_Host_Template *tpnt)
 					goto esp_irq_acquired; /* BASIC rulez */
 				}
 			}
-			/* XXX We have shared interrupts per level now, maybe
-			 * XXX use them, maybe not...
-			 */
 			if(request_irq(esp->ehost->irq, esp_intr, SA_INTERRUPT,
 				       "Sparc ESP SCSI", NULL))
 				panic("Cannot acquire ESP irq line");
 esp_irq_acquired:
 			printk("esp%d: IRQ %d ", nesps, esp->ehost->irq);
+
 			/* Figure out our scsi ID on the bus */
 			esp->scsi_id = prom_getintdefault(esp->prom_node,
-							  "initiator-id", -1);
+							  "initiator-id",
+							  -1);
 			if(esp->scsi_id == -1)
 				esp->scsi_id = prom_getintdefault(esp->prom_node,
-								  "scsi-initiator-id", -1);
+								  "scsi-initiator-id",
+								  -1);
 			if(esp->scsi_id == -1)
 				esp->scsi_id =
 					prom_getintdefault(esp->edev->my_bus->prom_node,
-							   "scsi-initiator-id", 7);
+							   "scsi-initiator-id",
+							   7);
 			esp->ehost->this_id = esp->scsi_id;
 			esp->scsi_id_mask = (1 << esp->scsi_id);
-			/* Check for differential bus */
-			esp->diff = prom_getintdefault(esp->prom_node, "differential", -1);
+
+			/* Check for differential SCSI-bus */
+			esp->diff = prom_getintdefault(esp->prom_node,
+						       "differential",
+						       -1);
 			esp->diff = (esp->diff == -1) ? 0 : 1;
-			/* Check out the clock properties of the chip */
-			fmhz = prom_getintdefault(esp->prom_node, "clock-frequency", -1);
+
+			/* Check out the clock properties of the chip. */
+
+			/* This is getting messy but it has to be done
+			 * correctly or else you get weird behavior all
+			 * over the place.  We are trying to basically
+			 * figure out three pieces of information.
+			 *
+			 * a) Clock Conversion Factor
+			 *
+			 *    This is a representation of the input
+			 *    crystal clock frequency going into the
+			 *    ESP on this machine.  Any operation whose
+			 *    timing is longer than 400ns depends on this
+			 *    value being correct.  For example, you'll
+			 *    get blips for arbitration/selection during
+			 *    high load or with multiple targets if this
+			 *    is not set correctly.
+			 *
+			 * b) Selection Time-Out
+			 *
+			 *    The ESP isn't very bright and will arbitrate
+			 *    for the bus and try to select a target
+			 *    forever if you let it.  This value tells
+			 *    the ESP when it has taken too long to
+			 *    negotiate and that it should interrupt
+			 *    the CPU so we can see what happened.
+			 *    The value is computed as follows (from
+			 *    NCR/Symbios chip docs).
+			 *
+			 *          (Time Out Period) *  (Input Clock)
+			 *    STO = ----------------------------------
+			 *          (8192) * (Clock Conversion Factor)
+			 *
+			 *    You usually want the time out period to be
+			 *    around 250ms, I think we'll set it a little
+			 *    bit higher to account for fully loaded SCSI
+			 *    bus's and slow devices that don't respond so
+			 *    quickly to selection attempts. (yeah, I know
+			 *    this is out of spec. but there is a lot of
+			 *    buggy pieces of firmware out there so bite me)
+			 *
+			 * c) Imperical constants for synchronous offset
+			 *    and transfer period register values
+			 *
+			 * XXX document 'c' when I have sync mode working XXX
+			 *
+			 */
+
+			fmhz = prom_getintdefault(esp->prom_node,
+						  "clock-frequency",
+						  -1);
 			if(fmhz==-1)
 				fmhz = prom_getintdefault(esp->edev->my_bus->prom_node,
-							  "clock-frequency", -1);
-			if(fmhz <= (5000))
+							  "clock-frequency",
+							  -1);
+			if(fmhz <= (5000000))
 				ccf = 0;
 			else
-				ccf = (((5000 - 1) + (fmhz))/(5000));
+				ccf = (((5000000 - 1) + (fmhz))/(5000000));
 			if(!ccf || ccf > 8) {
+				/* If we can't find anything reasonable,
+				 * just assume 20MHZ.  This is the clock
+				 * frequency of the older sun4c's where I've
+				 * been unable to find the clock-frequency
+				 * PROM property.  All other machines provide
+				 * useful values it seems.
+				 */
 				ccf = ESP_CCF_F4;
-				fmhz = (5000 * 4);
+				fmhz = (20000000);
 			}
 			if(ccf==(ESP_CCF_F7+1))
 				esp->cfact = ESP_CCF_F0;
@@ -441,31 +596,37 @@ esp_irq_acquired:
 			else
 				esp->cfact = ccf;
 			esp->cfreq = fmhz;
-			esp->ccycle = ((1000000000) / ((fmhz)/1000));
-			esp->ctick = ((7682 * esp->cfact * esp->ccycle)/1000);
-			esp->sync_defp = ((7682 + esp->ctick - 1) / esp->ctick);
+			esp->neg_defp = ESP_NEG_DEFP(fmhz, ccf);
+			esp->sync_defp = SYNC_DEFP_SLOW;
 
-			/* XXX HACK HACK HACK XXX */
-			if (esp->sync_defp < 153)
-				esp->sync_defp = 153;
+			printk("SCSI ID %d  Clock %d MHz CCF=%d Time-Out %d ",
+			       esp->scsi_id, (fmhz / 1000000),
+			       ccf, (int) esp->neg_defp);
 
-			printk("SCSI ID %d  Clock %d MHz Period %2x ", esp->scsi_id,
-			       (fmhz / 1000), esp->sync_defp);
-
-			/* Find the burst sizes this dma supports. */
+			/* Find the burst sizes this dma/sbus/esp supports. */
 			bsizes = prom_getintdefault(esp->prom_node, "burst-sizes", 0xff);
+			bsizes &= 0xff;
+			if(espdma) {
+				bsizes_more = prom_getintdefault(
+						  espdma->prom_node,
+						  "burst-sizes", 0xff);
+				if(bsizes_more != 0xff)
+					bsizes &= bsizes_more;
+			}
 			bsizes_more = prom_getintdefault(esp->edev->my_bus->prom_node,
 							 "burst-sizes", 0xff);
-			if(bsizes_more != 0xff) bsizes &= bsizes_more;
+			if(bsizes_more != 0xff)
+				bsizes &= bsizes_more;
+
 			if(bsizes == 0xff || (bsizes & DMA_BURST16)==0 ||
 			   (bsizes & DMA_BURST32)==0)
 				bsizes = (DMA_BURST32 - 1);
+
 			esp->bursts = bsizes;
 
 			/* Probe the revision of this esp */
 			esp->config1 = (ESP_CONFIG1_PENABLE | (esp->scsi_id & 7));
 			esp->config2 = (ESP_CONFIG2_SCSI2ENAB | ESP_CONFIG2_REGPARITY);
-			esp->config3[0] = ESP_CONFIG3_TENB;
 			eregs->esp_cfg2 = esp->config2;
 			if((eregs->esp_cfg2 & ~(ESP_CONFIG2_MAGIC)) !=
 			   (ESP_CONFIG2_SCSI2ENAB | ESP_CONFIG2_REGPARITY)) {
@@ -484,11 +645,11 @@ esp_irq_acquired:
 					for(target=0; target<8; target++)
 						esp->config3[target] = 0;
 					eregs->esp_cfg3 = 0;
-					if(esp->cfact > ESP_CCF_F5) {
+					if(ccf > ESP_CCF_F5) {
 						printk("NCR53C9XF(espfast) detected\n");
 						esp->erev = fast;
-						esp->config2 |= ESP_CONFIG2_FENAB;
-						eregs->esp_cfg2 = esp->config2;
+						eregs->esp_cfg2 = esp->config2 = 0;
+						esp->sync_defp = SYNC_DEFP_FAST;
 					} else {
 						printk("NCR53C9x(esp236) detected\n");
 						esp->erev = esp236;
@@ -501,6 +662,12 @@ esp_irq_acquired:
 			esp->current_SC = 0;
 			esp->disconnected_SC = 0;
 			esp->issue_SC = 0;
+
+			/* Per target bitmasks, clear 'em. */
+			esp->targ_talked_to = 0;
+			esp->targ_synced_to = 0;
+			esp->targ_wont_go_away = 0;
+			esp->targ_losing = 0;
 
 			/* Reset the thing before we try anything... */
 			esp_bootup_reset(esp, eregs);
@@ -531,8 +698,6 @@ const char *esp_info(struct Scsi_Host *host)
 		return "Sparc ESP100A (NCR53C90A)";
 	case esp236:
 		return "Sparc ESP236";
-	case fast:
-		return "Sparc ESP-FAST (236 or 100A)";
 	case fas236:
 		return "Sparc ESP236-FAST";
 	case fas100a:
@@ -592,7 +757,7 @@ static inline void esp_exec_cmd(struct Sparc_ESP *esp)
 
 	/* Load bus-id and timeout values. */
 	eregs->esp_busid = (SCptr->target & 7);
-	eregs->esp_timeo = esp->sync_defp;
+	eregs->esp_timeo = esp->neg_defp;
 
 	eregs->esp_soff  = 0; /* This means async transfer... */
 	eregs->esp_stp   = 0;
@@ -611,6 +776,116 @@ static inline void esp_exec_cmd(struct Sparc_ESP *esp)
 bad:
 	panic("esp: daaarrrkk starrr crashesss....");
 }
+
+#ifdef new_esp_driver
+static inline void esp_exec_cmd(struct Sparc_ESP *esp)
+{
+	struct sparc_dma_registers *dregs;
+	struct Sparc_ESP_regs *eregs;
+	Scsi_Cmnd *SCptr;
+	unsigned char *cmdp;
+	unsigned char the_esp_command;
+	int lun, target;
+	int i;
+
+	eregs = esp->eregs;
+	dregs = esp->dregs;
+
+	/* Grab first member of the issue queue. */
+	SCptr = esp->current_SC = remove_first_SC(&esp->issue_SC);
+	if(!SCptr)
+		goto bad;
+	lun = SCptr->lun;
+	target = SCptr->target;
+
+	if(DMA_IRQ_P(dregs)) {
+		/* wheee... reselect... down boy down... */
+		esp->current_SC = 0;
+		append_SC(&esp->issue_SC, SCpnt);
+		esp_handle(esp);
+		return;
+	}
+
+	esp->snip = 0;
+	esp->msgout_len = 0;
+
+	/* Send it out whole, or piece by piece? */
+	if((SCpnt->cmd_len != 6) &&
+	   (SCpnt->cmd_len != 10) &&
+	   (SCpnt->cmd_len != 12)) {
+		/* ugh */
+		esp->esp_slowcmd = 1;
+		esp->esp_scmdleft = SCpnt->cmd_len;
+		esp->esp_scmdp = &SCpnt->cmnd[0];
+	} else {
+		esp->esp_slowcmd = 0;
+	}
+
+	cmdp = esp->esp_command;
+
+	/* Here we go... */
+	if((SCpnt->device->borken) ||              /* never talked to before */
+	   (!SCpnt->device->disconnect)) {         /* or wont disconnect     */
+		*cmdp++ = IDENTIFY(0, lun);
+		esp->cur_msgout[0] = NOP;
+		esp->msgout_len = 1;
+		the_esp_command = (ESP_CMD_SELA | ESP_CMD_DMA);
+	} else if(SCpnt->device->sync) {
+		/* this targets sync is known */
+		*cmdp++ = IDENTIFY(1, lun);
+		if(!esp->esp_slowcmd) {
+			the_esp_command = (ESP_CMD_SELA | ESP_CMD_DMA);
+		} else {
+			the_esp_command = (ESP_CMD_SELAS | ESP_CMD_DMA);
+		}
+	} else {
+		/* We've talked to this guy before,
+		 * but never negotiated.. lets try
+		 */
+		*cmdp++ = IDENTIFY(1, lun);
+
+		/* Build negotiation message. */
+		esp->cur_msgout[0] = EXTENDED_MESSAGE; /* what this is         */
+		esp->cur_msgout[1] = 3;                /* length of msg        */
+		esp->cur_msgout[2] = EXTENDED_SDTR;    /* sync nego. msg       */
+		esp->cur_msgout[3] = esp->sync_defp;   /* period               */
+		esp->cur_msgout[4] = 15;               /* offset (esp fifo sz) */
+		esp->msgout_len = 5;
+
+		/* ESP fifo is only so big...
+		 * Make this look like a slow command.
+		 */
+		esp->esp_slowcmd = 1;
+		esp->esp_scmdleft = SCpnt->cmd_len;
+		esp->esp_scmdp = &SCpnt->cmnd[0];
+
+		the_esp_command = (ESP_CMD_SELAS | ESP_CMD_DMA);
+	}
+
+	if(!esp->esp_slowcmd)
+		for(i = 0; i < SCpnt->cmd_len; i++)
+			*cmdp++ = SCpnt->cmnd[i];
+
+	eregs->esp_busid = (target & 7);
+	eregs->soff = SCpnt->device->sync_max_offset;
+	eregs->stp  = SCpnt->device->sync_min_period;
+
+	i = (cmdp - esp->esp_command);
+
+	/* Set up the DMA and ESP counters */
+	eregs->esp_tclow = i;
+	eregs->esp_tcmed = 0;
+	dregs->cond_reg &= ~(DMA_ST_WRITE);
+	dregs->cond_reg |= DMA_ENABLE;
+	dregs->st_addr = esp->esp_command;
+
+	/* We're committed, set the state. */
+	SCptr->SCp.phase = in_selection;
+
+	/* Tell ESP to "go". */
+	eregs->esp_cmd = the_esp_command;
+}
+#endif
 
 /* Queue a SCSI command delivered from the mid-level Linux SCSI code. */
 int esp_queue(Scsi_Cmnd *SCpnt, void (*done)(Scsi_Cmnd *))

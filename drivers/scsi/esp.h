@@ -98,10 +98,17 @@ struct Sparc_ESP {
   /* The current command we are sending to the ESP chip.  This esp_command
    * ptr needs to be mapped in DVMA area so we can send commands and read
    * from the ESP fifo without burning precious CPU cycles.  Programmed I/O
-   * sucks when we have the DVMA to do it for us.
+   * sucks when we have the DVMA to do it for us.  The ESP is stupid and will
+   * only send out 6, 10, and 12 byte SCSI commands, others we need to send
+   * one byte at a time.  esp_slowcmd being set says that we are doing one
+   * of the command types ESP doesn't understand, esp_scmdp keeps track of
+   * which byte we are sending, esp_scmdleft says how many bytes to go.
    */
   volatile unchar *esp_command;           /* Location of command */
-  int esp_clen;                           /* Length of this command */
+  unsigned char esp_clen;                 /* Length of this command */
+  unsigned char esp_slowcmd;
+  unsigned char *esp_scmdp;
+  unsigned char esp_scmdleft;
 
   /* To hold onto the dvma buffer ptr. */
   char *dvma_hold;
@@ -118,7 +125,18 @@ struct Sparc_ESP {
   unsigned int cfact;                    /* Clock conversion factor */
   unsigned int ccycle;                   /* One ESP clock cycle */
   unsigned int ctick;                    /* One ESP clock time */
-  unsigned int sync_defp;                /* Default negotiation period */
+  unsigned int radelay;                  /* FAST chip req/ack delay */
+  unsigned int neg_defp;                 /* Default negotiation period */
+  unsigned int sync_defp;                /* Default sync transfer period */
+  /* For slow to medium speed input clock rates we shoot for 5mb/s,
+   * but for high input clock rates we try to do 10mb/s although I
+   * don't think a transfer can even run that fast with an ESP even
+   * with DMA2 scatter gather pipelining.
+   */
+#define SYNC_DEFP_SLOW            0x32   /* 5mb/s  */
+#define SYNC_DEFP_FAST            0x19   /* 10mb/s */
+
+  unsigned int snip;                     /* Sync. negotiation in progress */
 
   /* Misc. info about this ESP */
   enum esp_rev erev;                      /* ESP revision */
@@ -128,6 +146,14 @@ struct Sparc_ESP {
   int diff;                               /* Differential SCSI? */
   int bursts;                             /* Burst sizes our DVMA supports */
 
+#if 0
+  /* stuff about targets */
+  int targ_talked_to;                     /* Yeah, I've spoken to that guy...    */
+  int targ_synced_to;                     /* Ja mon, we be synchronous...        */
+  int targ_wont_go_away;                  /* Homey don't play that disconnect... */
+  int targ_losing;                        /* Sigh...                             */
+#endif
+
   /* Our command queues, only one cmd lives in the current_SC queue. */
   Scsi_Cmnd *issue_SC;           /* Commands to be issued */
   Scsi_Cmnd *current_SC;         /* Who is currently working the bus */
@@ -136,6 +162,11 @@ struct Sparc_ESP {
 #ifdef THREADED_ESP_DRIVER
   Scsi_Cmnd *eatme_SC;           /* Cmds waiting for esp thread to process. */
 #endif
+
+  /* Message goo */
+  unsigned char cur_msgout[16];
+  unsigned char cur_msgin[16];
+  unsigned char msgout_len, msgin_len;
 
   /* Abortion status */
   int aborting, abortion_complete, abort_result;
@@ -310,6 +341,11 @@ struct Sparc_ESP {
 #define ESP_CCF_F5            0x05             /* 20.01MHz - 25MHz */
 #define ESP_CCF_F6            0x06             /* 25.01MHz - 30MHz */
 #define ESP_CCF_F7            0x07             /* 30.01MHz - 35MHz */
+
+#define ESP_BUS_TIMEOUT        275             /* In milli-seconds */
+#define ESP_TIMEO_CONST       8192
+#define ESP_NEG_DEFP(mhz, cfact) \
+        ((ESP_BUS_TIMEOUT * ((mhz) / 1000)) / (8192 * (cfact)))
 
 extern int esp_detect(struct SHT *);
 extern const char *esp_info(struct Scsi_Host *);
