@@ -48,7 +48,7 @@ fill_sbus_device(int nd, struct linux_sbus_device *sbus_dev)
 	len = prom_getproperty(nd, "reg", (void *) sbus_dev->reg_addrs,
 			       sizeof(sbus_dev->reg_addrs));
 	if(len%sizeof(struct linux_prom_registers)) {
-		printk("WHOOPS:  proplen for %s was %d, need multiple of %d\n",
+		prom_printf("WHOOPS:  proplen for %s was %d, need multiple of %d\n",
 		       sbus_dev->prom_name, len,
 		       (int) sizeof(struct linux_prom_registers));
 		panic("fill_sbus_device");
@@ -74,7 +74,7 @@ fill_sbus_device(int nd, struct linux_sbus_device *sbus_dev)
 	sbus_dev->sbus_addr = (unsigned long) sbus_dev->reg_addrs[0].phys_addr;
 
 	if(len>(sizeof(struct linux_prom_registers)*PROMREG_MAX)) {
-		printk("WHOOPS:  I got too many register addresses for %s  len=%d\n",
+		prom_printf("WHOOPS:  I got too many register addresses for %s  len=%d\n",
 		       sbus_dev->prom_name, len);
 		panic("sbus device register overflow");
 	}
@@ -83,7 +83,7 @@ fill_sbus_device(int nd, struct linux_sbus_device *sbus_dev)
 			       sizeof(sbus_dev->sbus_vaddrs));
 	if(len == -1) len=0;
 	if(len&3) {
-		printk("Grrr, I didn't get a multiple of 4 proplen "
+		prom_printf("Grrr, I didn't get a multiple of 4 proplen "
 		       "for device %s got %d\n", sbus_dev->prom_name, len);
 		len=0;
 	}
@@ -93,7 +93,7 @@ fill_sbus_device(int nd, struct linux_sbus_device *sbus_dev)
 			       sizeof(sbus_dev->irqs));
 	if (len == -1) len=0;
 	if (len&7) {
-		printk("Grrr, I didn't get a multiple of 8 proplen for "
+		prom_printf("Grrr, I didn't get a multiple of 8 proplen for "
 		       "device %s got %d\n", sbus_dev->prom_name, len);
 		len=0;
 	}
@@ -105,13 +105,13 @@ fill_sbus_device(int nd, struct linux_sbus_device *sbus_dev)
 	if(sbus_dev->num_irqs == 0) sbus_dev->irqs[0].pri=0;
 
 #ifdef DEBUG_FILL
-	printk("Found %s at SBUS slot %d offset %08lx irq-level %d\n",
+	prom_printf("Found %s at SBUS slot %d offset %08lx irq-level %d\n",
 	       sbus_dev->prom_name, sbus_dev->slot, sbus_dev->offset,
 	       sbus_dev->irqs[0].pri);
-	printk("Base address %08lx\n", sbus_dev->sbus_addr);
-	printk("REGISTERS: Probed %d register(s)\n", sbus_dev->num_registers);
+	prom_printf("Base address %08lx\n", sbus_dev->sbus_addr);
+	prom_printf("REGISTERS: Probed %d register(s)\n", sbus_dev->num_registers);
 	for(len=0; len<sbus_dev->num_registers; len++)
-		printk("Regs<%d> at address<%08lx> IO-space<%d> size<%d "
+		prom_printf("Regs<%d> at address<%08lx> IO-space<%d> size<%d "
 		       "bytes, %d words>\n", (int) len,
 		       (unsigned long) sbus_dev->reg_addrs[len].phys_addr,
 		       sbus_dev->reg_addrs[len].which_io,
@@ -160,12 +160,12 @@ sbus_init(unsigned long memory_start, unsigned long memory_end)
 
 	/* Loop until we find no more SBUS's */
 	while(this_sbus) {
-		printk("sbus%d: ", num_sbus);
+		prom_printf("sbus%d: ", num_sbus);
 		sbus_clock = prom_getint(this_sbus, "clock-frequency");
 		if(sbus_clock==-1) sbus_clock = (25*1000*1000);
-		printk("Clock %d.%d MHz\n", (int) ((sbus_clock/1000)/1000),
-		       (int) (((sbus_clock/1000)%1000 != 0) ? 
-			      (((sbus_clock/1000)%1000) + 1000) : 0));
+		prom_printf("Clock %d.%d MHz\n", (int) ((sbus_clock/1000)/1000),
+			    (int) (((sbus_clock/1000)%1000 != 0) ? 
+				   (((sbus_clock/1000)%1000) + 1000) : 0));
 
 		prom_getstring(this_sbus, "name", lbuf, sizeof(lbuf));
 		sbus->prom_node = this_sbus;
