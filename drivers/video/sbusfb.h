@@ -99,6 +99,7 @@ struct fb_info_sbusfb {
 	int y_margin;
 	int vtconsole;
 	int consolecnt;
+	int graphmode;
 	int emulations[4];
 	struct sbus_mmap_map *mmap_map;
 	unsigned long physbase;
