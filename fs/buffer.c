@@ -670,13 +670,10 @@ static void refill_freelist(int size)
 	}
 }
 
-void init_buffer(struct buffer_head *bh, kdev_t dev, int block,
-		 bh_end_io_t *handler, void *dev_id)
+void init_buffer(struct buffer_head *bh, bh_end_io_t *handler, void *dev_id)
 {
 	bh->b_list = BUF_CLEAN;
 	bh->b_flushtime = 0;
-	bh->b_dev = dev;
-	bh->b_blocknr = block;
 	bh->b_end_io = handler;
 	bh->b_dev_id = dev_id;
 }
@@ -727,7 +724,7 @@ static void end_buffer_io_async(struct buffer_head * bh, int uptodate)
 	bh->b_count--;
 	tmp = bh->b_this_page;
 	while (tmp != bh) {
-		if (tmp->b_count)
+		if (tmp->b_count && (tmp->b_end_io == end_buffer_io_async))
 			goto still_busy;
 		tmp = tmp->b_this_page;
 	}
@@ -806,9 +803,11 @@ get_free:
 	/* OK, FINALLY we know that this buffer is the only one of its kind,
 	 * and that it's unused (b_count=0), unlocked, and clean.
 	 */
-	init_buffer(bh, dev, block, end_buffer_io_sync, NULL);
+	init_buffer(bh, end_buffer_io_sync, NULL);
+	bh->b_dev = dev;
+	bh->b_blocknr = block;
 	bh->b_count = 1;
-	bh->b_state = 0;
+	bh->b_state = 1 << BH_Allocated;
 
 	/* Insert the buffer into the regular lists */
 	insert_into_lru_list(bh);
@@ -1209,7 +1208,9 @@ static int create_page_buffers(int rw, struct page *page, kdev_t dev, int b[], i
 		block = *(b++);
 
 		tail = bh;
-		init_buffer(bh, dev, block, end_buffer_io_async, NULL);
+		init_buffer(bh, end_buffer_io_async, NULL);
+		bh->b_dev = dev;
+		bh->b_blocknr = block;
 
 		/*
 		 * When we use bmap, we define block zero to represent
@@ -1219,7 +1220,10 @@ static int create_page_buffers(int rw, struct page *page, kdev_t dev, int b[], i
 		 */
 		if (bmap && !block) {
 			memset(bh->b_data, 0, size);
+			set_bit(BH_Uptodate, &bh->b_state);
+			continue;
 		}
+		set_bit(BH_Allocated, &bh->b_state);
 	}
 	tail->b_this_page = head;
 	get_page(page);
@@ -1255,13 +1259,14 @@ int block_flushpage(struct inode *inode, struct page *page, unsigned long offset
 		 * is this block fully flushed?
 		 */
 		if (offset <= curr_off) {
-			if (bh->b_blocknr) {
+			if (buffer_allocated(bh)) {
 				bh->b_count++;
 				wait_on_buffer(bh);
 				if (bh->b_dev == B_FREE)
 					BUG();
 				mark_buffer_clean(bh);
 				clear_bit(BH_Uptodate, &bh->b_state);
+				clear_bit(BH_Allocated, &bh->b_state);
 				bh->b_blocknr = 0;
 				bh->b_count--;
 			}
@@ -1353,8 +1358,8 @@ int block_write_full_page (struct file *file, struct page *page, fs_getblock_t f
 		 * decisions (block #0 may actually be a valid block)
 		 */
 		bh->b_end_io = end_buffer_io_sync;
-		if (!buffer_uptodate(bh)) {
-			err = fs_get_block(inode, block, bh, 0);
+		if (!buffer_allocated(bh)) {
+			err = fs_get_block(inode, block, bh, FS_GETBLK_ALLOCATE);
 			if (err)
 				goto out;
 		}
@@ -1442,12 +1447,25 @@ int block_write_partial_page (struct file *file, struct page *page, unsigned lon
 		 * not going to fill it completely.
 		 */
 		bh->b_end_io = end_buffer_io_sync;
-		if (!buffer_uptodate(bh)) {
-			int update = start_offset || (end_bytes && (i == end_block));
-
-			err = fs_get_block(inode, block, bh, update);
+		if (!buffer_allocated(bh)) {
+			unsigned int flags = FS_GETBLK_ALLOCATE;
+			if (start_offset || (end_bytes && (i == end_block)))
+				flags |= FS_GETBLK_UPDATE;
+			err = fs_get_block(inode, block, bh, flags);
 			if (err)
 				goto out;
+		}
+
+		if (start_offset || (end_bytes && (i == end_block))) {
+			if (!buffer_uptodate(bh)) {
+				lock_kernel();
+				ll_rw_block(READ, 1, &bh);
+				wait_on_buffer(bh);
+				unlock_kernel();
+				err = -EIO;
+				if (!buffer_uptodate(bh))
+					goto out;
+			}
 		}
 
 		err = -EFAULT;
@@ -1654,24 +1672,30 @@ int block_read_full_page(struct file * file, struct page * page)
 		 * their bnr cached but had an IO error!
 		 */
 		if (!buffer_uptodate(bh)) {
-			phys_block = inode->i_op->bmap(inode, iblock);
+			unsigned long phys_block = bh->b_blocknr;
+			if (!buffer_allocated(bh)) {
+				phys_block = inode->i_op->bmap(inode, iblock);
+				if (phys_block) {
+					bh->b_dev = inode->i_dev;
+					bh->b_blocknr = phys_block;
+					set_bit(BH_Allocated, &bh->b_state);
+				}
+			}
+					
 			/*
 			 * this is safe to do because we hold the page lock:
 			 */
 			if (phys_block) {
-				init_buffer(bh, inode->i_dev, phys_block, end_buffer_io_async, NULL);
+				init_buffer(bh, end_buffer_io_async, NULL);
 				arr[nr] = bh;
 				bh->b_count++;
 				nr++;
 			} else {
 				/*
 				 * filesystem 'hole' represents zero-contents.
-				 *
-				 * Don't mark the buffer up-to-date (that also implies
-				 * that it is ok on disk, which it isn't), but _do_
-				 * zero out the contents so that readers see the zeroes.
 				 */
 				memset(bh->b_data, 0, blocksize);
+				set_bit(BH_Uptodate, &bh->b_state);
 			}
 		}
 		iblock++;
