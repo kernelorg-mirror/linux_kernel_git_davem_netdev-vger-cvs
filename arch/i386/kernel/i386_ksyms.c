@@ -32,6 +32,7 @@ EXPORT_SYMBOL(cpu_data);
 EXPORT_SYMBOL(kernel_flag);
 EXPORT_SYMBOL(active_kernel_processor);
 EXPORT_SYMBOL(smp_invalidate_needed);
+EXPORT_SYMBOL_NOVERS(__lock_kernel);
 #endif
 
 #ifdef CONFIG_MCA
