@@ -1,3 +1,4 @@
+
 /*
 net-3-driver for the 3c523 Etherlink/MC card (i82586 Ethernet chip)
 
@@ -77,7 +78,7 @@ History:
   Feb 15th, 1996
   	added shared irq support
 
-  $Header: /vger/u4/cvs/linux/drivers/net/3c523.c,v 1.5 1997/04/03 08:41:08 davem Exp $
+  $Header: /fsys2/home/chrisb/linux-1.3.59-MCA/drivers/net/RCS/3c523.c,v 1.1 1996/02/05 01:53:46 chrisb Exp chrisb $
 */
 
 #ifdef MODULE

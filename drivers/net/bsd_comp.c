@@ -1,3 +1,4 @@
+
 /* Because this code is derived from the 4.3BSD compress source:
  *
  * Copyright (c) 1985, 1986 The Regents of the University of California.
@@ -49,7 +50,7 @@
  *     install a new bsd_comp.c file. Don't change the format of that
  *     line otherwise, so the installation script can recognize it.
  *
- * $Id: bsd_comp.c,v 1.9 1996/10/30 05:50:50 davem Exp $
+ * $Id: bsd_comp.c,v 1.1 1994/12/08 01:59:58 paulus Exp $
  */
 
 #ifndef MODULE

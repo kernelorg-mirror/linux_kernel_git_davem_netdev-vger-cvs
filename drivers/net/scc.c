@@ -1,4 +1,5 @@
-#define RCS_ID "$Id: scc.c,v 1.8 1997/04/15 09:01:52 davem Exp $"
+
+#define RCS_ID "$Id: scc.c,v 1.69 1997/04/06 19:22:45 jreuter Exp jreuter $"
 
 #define VERSION "3.0"
 #define BANNER  "Z8530 SCC driver version "VERSION".dl1bke (experimental) by DL1BKE\n"

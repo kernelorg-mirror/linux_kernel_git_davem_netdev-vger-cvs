@@ -1,3 +1,4 @@
+
 /*
  *	Digi RightSwitch SE-X loadable device driver for Linux
  *
@@ -73,7 +74,7 @@
  *
  */
 
-static char *version = "$Id: dgrs.c,v 1.9 1997/02/08 03:50:30 davem Exp $";
+static char *version = "$Id: dgrs.c,v 1.12 1996/12/21 13:43:58 rick Exp $";
 
 #include <linux/version.h>
 #include <linux/module.h>

@@ -1,5 +1,6 @@
+
 static const char *version =
-	"de600.c: $Revision: 1.7 $,  Bjorn Ekwall (bj0rn@blox.se)\n";
+	"de600.c: $Revision: 1.40 $,  Bjorn Ekwall (bj0rn@blox.se)\n";
 /*
  *	de600.c
  *

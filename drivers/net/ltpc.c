@@ -1,3 +1,4 @@
+
 /***    ltpc.c -- a driver for the LocalTalk PC card.
  *
  *      Copyright (c) 1995,1996 Bradford W. Johnson <johns393@maroon.tc.umn.edu>
@@ -62,23 +63,6 @@
 /***
  *
  * $Log: ltpc.c,v $
- * Revision 1.5  1997/04/17 22:03:46  jj
- * drivers/net reduction diet.
- *
- * Revision 1.4  1997/04/03 08:41:47  davem
- * Merge to 2.1.31, UP seems reasonably stable.
- * I will attempt to get SMP stable again after LinuxEXPO.
- * Ultra changes coming up in an hour or two.
- *
- * Revision 1.3  1997/03/17 04:50:16  davem
- * Networking updates from Alan Cox.
- *
- * Revision 1.2  1997/02/28 10:48:09  davem
- * Merge to 2.1.27
- *
- * Revision 1.1  1997/02/03 00:31:25  davem
- * Merge to 2.1.25
- *
  * Revision 1.8  1997/01/28 05:44:54  bradford
  * Clean up for non-module a little.
  * Hacked about a bit to clean things up - Alan Cox 

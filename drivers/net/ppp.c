@@ -1,3 +1,4 @@
+
 /*  PPP for Linux
  *
  *  Michael Callahan <callahan@maths.ox.ac.uk>
@@ -51,7 +52,7 @@
 #define PPP_MAX_DEV	256
 #endif
 
-/* $Id: ppp.c,v 1.30 1997/03/04 19:33:38 davem Exp $
+/* $Id: ppp.c,v 1.27 1997/01/26 07:13:29 davem Exp $
  * Added dynamic allocation of channels to eliminate
  *   compiled-in limits on the number of channels.
  *

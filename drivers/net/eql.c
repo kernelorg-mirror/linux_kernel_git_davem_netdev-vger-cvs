@@ -1,3 +1,4 @@
+
 /*
  * Equalizer Load-balancer for serial network interfaces.
  *
@@ -17,7 +18,7 @@
  */
 
 static const char *version = 
-	"Equalizer1996: $Revision: 1.16 $ $Date: 1997/02/03 00:32:07 $ Simon Janes (simon@ncm.com)\n";
+	"Equalizer1996: $Revision: 1.2.1 $ $Date: 1996/09/22 13:52:00 $ Simon Janes (simon@ncm.com)\n";
 
 /*
  * Sources:
@@ -31,27 +32,6 @@ static const char *version =
 
 /*
  * $Log: eql.c,v $
- * Revision 1.16  1997/02/03 00:32:07  davem
- * Merge to 2.1.25
- *
- * Revision 1.15  1997/01/24 00:33:27  davem
- * Merge to 2.1.22
- *
- * Revision 1.14  1997/01/03 01:35:02  davem
- * Merge to 2.0.20
- *
- * Revision 1.13  1996/12/19 08:07:08  davem
- * Merge to 2.1.16
- *
- * Revision 1.12  1996/12/12 19:18:10  davem
- * Merge to 2.1.15
- *
- * Revision 1.11  1996/11/05 23:21:42  davem
- * Merge to 2.1.7
- *
- * Revision 1.10  1996/10/27 08:41:49  davem
- * Merge main trunk to 2.1.5
- *
  * Revision 1.2  1996/04/11 17:51:52  guru
  * Added one-line eql_remove_slave patch.
  *
