@@ -1,4 +1,4 @@
-/*  $Id: sun4d_irq.c,v 1.3 1997-12-22 16:09:15 jj Exp $
+/*  $Id: sun4d_irq.c,v 1.4 1998-01-28 23:10:22 ecd Exp $
  *  arch/sparc/kernel/sun4d_irq.c: 
  *			SS1000/SC2000 interrupt handling.
  *
@@ -62,6 +62,9 @@ int sun4d_get_irq_list(char *buf)
 {
 	int i, j = 0, k = 0, len = 0, sbusl;
 	struct irqaction * action;
+#ifdef __SMP__
+	int x;
+#endif
 
 	for (i = 0 ; i < NR_IRQS ; i++) {
 		sbusl = pil_to_sbus[i];
@@ -77,8 +80,15 @@ int sun4d_get_irq_list(char *buf)
 			}
 			continue;
 		}
-found_it:	len += sprintf(buf+len, "%2d: %8d %c %s",
-			i, kstat.interrupts[i],
+found_it:	len += sprintf(buf+len, "%3d: ", i);
+#ifndef __SMP__
+		len += sprintf(buf+len, "%10u ", kstat.interrupts[0][i]);
+#else
+		for (x = 0; x < smp_num_cpus; x++)
+			len += sprintf(buf+len, "%10u ",
+				       kstat.interrupts[x][i]);
+#endif
+		len += sprintf(buf+len, "%c %s",
 			(action->flags & SA_INTERRUPT) ? '+' : ' ',
 			action->name);
 		action = action->next;
@@ -172,7 +182,7 @@ void sun4d_handler_irq(int irq, struct pt_regs * regs)
 	cc_set_iclr(1 << irq);
 	
 	irq_enter(cpu, irq, regs);
-	kstat.interrupts[irq]++;
+	kstat.interrupts[cpu][irq]++;
 	if (!sbusl) {
 		action = *(irq + irq_action);
 		if (!action)

@@ -1,4 +1,4 @@
-/* $Id: sun4c.c,v 1.151 1998-01-28 09:52:30 ecd Exp $
+/* $Id: sun4c.c,v 1.152 1998-01-28 23:10:47 ecd Exp $
  * sun4c.c: Doing in software what should be done in hardware.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -2378,7 +2378,7 @@ static pmd_t *sun4c_pmd_alloc_kernel(pgd_t *pgd, unsigned long address)
 	return (pmd_t *) pgd;
 }
 
-extern __inline__ pgd_t *get_pgd_fast(void)
+extern __inline__ pgd_t *sun4c_get_pgd_fast(void)
 {
 	unsigned long *ret;
 
@@ -2391,14 +2391,14 @@ extern __inline__ pgd_t *get_pgd_fast(void)
 	return (pgd_t *)ret;
 }
 
-extern __inline__ void free_pgd_fast(pgd_t *pgd)
+extern __inline__ void sun4c_free_pgd_fast(pgd_t *pgd)
 {
 	*(unsigned long *)pgd = (unsigned long) pgd_quicklist;
 	pgd_quicklist = (unsigned long *) pgd;
 	pgtable_cache_size++;
 }
 
-extern __inline__ pte_t *get_pte_fast(void)
+extern __inline__ pte_t *sun4c_get_pte_fast(void)
 {
 	unsigned long *ret;
 
@@ -2410,7 +2410,7 @@ extern __inline__ pte_t *get_pte_fast(void)
 	return (pte_t *)ret;
 }
 
-extern __inline__ void free_pte_fast(pte_t *pte)
+extern __inline__ void sun4c_free_pte_fast(pte_t *pte)
 {
 	*(unsigned long *)pte = (unsigned long) pte_quicklist;
 	pte_quicklist = (unsigned long *) pte;
@@ -2419,14 +2419,14 @@ extern __inline__ void free_pte_fast(pte_t *pte)
 
 static void sun4c_pte_free(pte_t *pte)
 {
-	free_pte_fast(pte);
+	sun4c_free_pte_fast(pte);
 }
 
 static pte_t *sun4c_pte_alloc(pmd_t * pmd, unsigned long address)
 {
 	address = (address >> PAGE_SHIFT) & (SUN4C_PTRS_PER_PTE - 1);
 	if (sun4c_pmd_none(*pmd)) {
-		pte_t *page = (pte_t *) get_pte_fast();
+		pte_t *page = (pte_t *) sun4c_get_pte_fast();
 		
 		if (page) {
 			*pmd = __pmd(PGD_TABLE | (unsigned long) page);
@@ -2451,6 +2451,11 @@ static pte_t *sun4c_pte_alloc(pmd_t * pmd, unsigned long address)
 	return (pte_t *) sun4c_pmd_page(*pmd) + address;
 }
 
+static pte_t *sun4c_pte_get(void)
+{
+	return sun4c_get_pte_fast();
+}
+
 /*
  * allocating and freeing a pmd is trivial: the 1-entry pmd is
  * inside the pgd, so has no extra memory associated with it.
@@ -2466,17 +2471,12 @@ static pmd_t *sun4c_pmd_alloc(pgd_t * pgd, unsigned long address)
 
 static void sun4c_pgd_free(pgd_t *pgd)
 {
-	free_pgd_fast(pgd);
+	sun4c_free_pgd_fast(pgd);
 }
 
 static pgd_t *sun4c_pgd_alloc(void)
 {
-	return get_pgd_fast();
-}
-
-static pte_t *sun4c_get_pte_fast(void)
-{
-	return get_pte_fast();
+	return sun4c_get_pgd_fast();
 }
 
 static pmd_t *sun4c_get_pmd_fast(void)
@@ -2647,7 +2647,7 @@ __initfunc(void ld_mmu_sun4c(void))
 		    _SUN4C_PAGE_IO | _SUN4C_PAGE_NOCACHE;
 	
 	/* Functions */
-	get_pte_fast = sun4c_get_pte_fast;
+	get_pte_fast = sun4c_pte_get;
 	get_pmd_fast = sun4c_get_pmd_fast;
 	get_pgd_fast = sun4c_pgd_alloc;
 	free_pte_slow = sun4c_free_pte_slow;

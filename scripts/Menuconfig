@@ -1128,6 +1128,9 @@ save_configuration () {
 	echo -n "."
 	if . $CONFIG_IN >>.menuconfig.log 2>&1
 	then
+		echo                                     >> $CONFIG_H
+		echo "#endif /* !(_LINUX_AUTOCONF_H) */" >> $CONFIG_H
+
 		if [ "$DEF_CONFIG" = ".config" ]
 		then
 			mv $CONFIG_H $DEF_CONFIG_H
