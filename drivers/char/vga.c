@@ -91,7 +91,7 @@
 #define dac_val (0x3c9)
 
 #ifdef __powerpc__
-#define VGA_OFFSET _ISA_MEM_BASE;
+#define VGA_OFFSET _ISA_MEM_BASE
 #else
 #define VGA_OFFSET 0x0
 #endif
