@@ -1,4 +1,4 @@
-/* $Id: unistd.h,v 1.49 1998-11-24 13:23:19 anton Exp $ */
+/* $Id: unistd.h,v 1.50 1998-11-26 05:47:59 anton Exp $ */
 #ifndef _SPARC_UNISTD_H
 #define _SPARC_UNISTD_H
 
@@ -440,8 +440,6 @@ static __inline__ pid_t wait(int * wait_stat)
 {
 	return waitpid(-1,wait_stat,0);
 }
-
-extern pid_t kernel_thread(int (*fn)(void *), void * arg, unsigned long flags);
 
 #endif /* __KERNEL_SYSCALLS__ */
 
