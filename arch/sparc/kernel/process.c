@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.111 1998-05-16 22:54:18 davem Exp $
+/*  $Id: process.c,v 1.112 1998-05-23 12:48:04 davem Exp $
  *  linux/arch/sparc/kernel/process.c
  *
  *  Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -42,6 +42,7 @@
 extern void fpsave(unsigned long *, unsigned long *, void *, unsigned long *);
 extern void srmmu_check_pgt_cache(void);
 
+struct task_struct *last_task_used_math = NULL;
 struct task_struct *current_set[NR_CPUS] = {&init_task, };
 
 #ifndef __SMP__

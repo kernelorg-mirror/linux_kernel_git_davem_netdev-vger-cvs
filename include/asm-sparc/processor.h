@@ -1,4 +1,4 @@
-/* $Id: processor.h,v 1.63 1998-04-23 08:26:22 davem Exp $
+/* $Id: processor.h,v 1.64 1998-05-23 12:48:11 davem Exp $
  * include/asm-sparc/processor.h
  *
  * Copyright (C) 1994 David S. Miller (davem@caip.rutgers.edu)
@@ -158,6 +158,8 @@ extern __inline__ void start_thread(struct pt_regs * regs, unsigned long pc,
 #define release_segments(mm)		do { } while (0)
 
 #ifdef __KERNEL__
+
+extern struct task_struct *last_task_used_math;
 
 /* Allocation and freeing of basic task resources. */
 BTFIXUPDEF_CALL(struct task_struct *, alloc_task_struct, void)

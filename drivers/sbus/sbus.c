@@ -1,4 +1,4 @@
-/* $Id: sbus.c,v 1.62 1998-05-22 14:33:31 jj Exp $
+/* $Id: sbus.c,v 1.63 1998-05-23 12:48:09 davem Exp $
  * sbus.c:  SBus support routines.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -144,7 +144,7 @@ no_regs:
 		sbus_dev->irqs[0]=0;
 	else
 		for (len = 0; len < sbus_dev->num_irqs; len++)
-			sbus_dev->irqs[len] = irqs[len];
+			sbus_dev->irqs[len] = irqs[len].pri;
 #endif
 
 #ifdef DEBUG_FILL
