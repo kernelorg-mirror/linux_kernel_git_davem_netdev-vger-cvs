@@ -39,7 +39,7 @@ extern inline u16 scr_readw(const u16 *addr)
 		return (*(addr));
 	else
 #endif /* CONFIG_FB */
-		return ld_le16(addr);
+		return ld_le16((unsigned short *)addr);
 }
 
 #define VT_BUF_HAVE_MEMCPYF
