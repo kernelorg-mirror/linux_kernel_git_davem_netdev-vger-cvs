@@ -716,178 +716,6 @@ static void UDELAY(long us) { udelay(us); }
 static void MDELAY(long ms) { while (ms--) UDELAY(1000); }
 #endif
 
-/*
-**	Simple power of two buddy-like allocator
-**	----------------------------------------
-**	This simple code is not intended to be fast, but to provide 
-**	power of 2 aligned memory allocations.
-**	Since the SCRIPTS processor only supplies 8 bit arithmetic,
-**	this allocator allows simple and fast address calculations  
-**	from the SCRIPTS code. In addition, cache line alignment 
-**	is guaranteed for power of 2 cache line size.
-*/
-
-#define MEMO_SHIFT	4	/* 16 bytes minimum memory chunk */
-#define MEMO_PAGE_ORDER	0	/* 1 PAGE maximum (for now (ever?) */
-typedef unsigned long addr;	/* Enough bits to bit-hack addresses */
-
-#define MEMO_FREE_UNUSED	/* Free unused pages immediately */
-
-struct m_link {
-	struct m_link *next;	/* Simple links are enough */
-};
-
-#ifndef GFP_DMA_32BIT
-#define GFP_DMA_32BIT	0	/* Will this flag ever exist */
-#endif
-
-#if LINUX_VERSION_CODE >= LinuxVersionCode(2,1,0)
-#define GetPages(order) __get_free_pages(GFP_ATOMIC | GFP_DMA_32BIT, order)
-#else
-#define GetPages(order) __get_free_pages(GFP_ATOMIC | GFP_DMA_32BIT, order, 0)
-#endif
-
-/*
-**	Lists of available memory chunks.
-**	Starts with 16 bytes chunks until 1 PAGE chunks.
-*/
-static struct m_link h[PAGE_SHIFT-MEMO_SHIFT+MEMO_PAGE_ORDER+1];
-
-/*
-**	Allocate a memory area aligned on the lowest power of 2 
-**	greater than the requested size.
-*/
-static void *__m_alloc(int size)
-{
-	int i = 0;
-	int s = (1 << MEMO_SHIFT);
-	int j;
-	addr a ;
-
-	if (size > (PAGE_SIZE << MEMO_PAGE_ORDER))
-		return 0;
-
-	while (size > s) {
-		s <<= 1;
-		++i;
-	}
-
-	j = i;
-	while (!h[j].next) {
-		if (s == (PAGE_SIZE << MEMO_PAGE_ORDER)) {
-			h[j].next = (struct m_link *) GetPages(MEMO_PAGE_ORDER);
-			if (h[j].next)
-				h[j].next->next = 0;
-			break;
-		}
-		++j;
-		s <<= 1;
-	}
-	a = (addr) h[j].next;
-	if (a) {
-		h[j].next = h[j].next->next;
-		while (j > i) {
-			j -= 1;
-			s >>= 1;
-			h[j].next = (struct m_link *) (a+s);
-			h[j].next->next = 0;
-		}
-	}
-#ifdef DEBUG
-	printk("m_alloc(%d) = %p\n", size, (void *) a);
-#endif
-	return (void *) a;
-}
-
-/*
-**	Free a memory area allocated using m_alloc().
-**	Coalesce buddies.
-**	Free pages that become unused if MEMO_FREE_UNUSED is defined.
-*/
-static void __m_free(void *ptr, int size)
-{
-	int i = 0;
-	int s = (1 << MEMO_SHIFT);
-	struct m_link *q;
-	addr a, b;
-
-#ifdef DEBUG
-	printk("m_free(%p, %d)\n", ptr, size);
-#endif
-
-	if (size > (PAGE_SIZE << MEMO_PAGE_ORDER))
-		return;
-
-	while (size > s) {
-		s <<= 1;
-		++i;
-	}
-
-	a = (addr) ptr;
-
-	while (1) {
-#ifdef MEMO_FREE_UNUSED
-		if (s == (PAGE_SIZE << MEMO_PAGE_ORDER)) {
-			free_pages(a, MEMO_PAGE_ORDER);
-			break;
-		}
-#endif
-		b = a ^ s;
-		q = &h[i];
-		while (q->next && q->next != (struct m_link *) b) {
-			q = q->next;
-		}
-		if (!q->next) {
-			((struct m_link *) a)->next = h[i].next;
-			h[i].next = (struct m_link *) a;
-			break;
-		}
-		q->next = q->next->next;
-		a = a & b;
-		s <<= 1;
-		++i;
-	}
-}
-
-#define MEMO_WARN	1
-
-/*
-**	The memory pool is shared by all instances.
-**	We use a global SMP LOCK to be SMP safe.
-*/
-
-static void *m_calloc(int size, char *name, int uflags)
-{
-	u_long flags;
-	void *p;
-
-	NCR_LOCK_DRIVER(flags);
-	p = __m_alloc(size);
-	NCR_UNLOCK_DRIVER(flags);
-
-	if (DEBUG_FLAGS & DEBUG_ALLOC)
-		printk ("new %-10s[%4d] @%p.\n", name, size, p);
-
-	if (p)
-		memset(p, 0, size);
-	else if (uflags & MEMO_WARN)
-		printk (NAME53C8XX ": failed to allocate %s[%d]\n", name, size);
-
-	return p;
-}
-
-static void m_free(void *ptr, int size, char *name)
-{
-	u_long flags;
-
-	if (DEBUG_FLAGS & DEBUG_ALLOC)
-		printk ("freeing %-10s[%4d] @%p.\n", name, size, ptr);
-
-	NCR_LOCK_DRIVER(flags);
-	__m_free(ptr, size);
-	NCR_UNLOCK_DRIVER(flags);
-}
-
 static void ncr_print_hex(u_char *p, int n)
 {
 	while (n-- > 0)
@@ -4554,7 +4382,7 @@ ncr_script_copy_and_bind (ncb_p np,ncrcmd *src,ncrcmd *dst,int len)
 				if (((old & ~RELOC_MASK) < SCRIPT_KVAR_FIRST) ||
 				    ((old & ~RELOC_MASK) > SCRIPT_KVAR_LAST))
 					panic("ncr KVAR out of range");
-				new = vtobus(script_kvars[old & ~RELOC_MASK]);
+				new = virt_to_bus(script_kvars[old & ~RELOC_MASK]);
 #endif
 				break;
 			case 0:
@@ -5768,8 +5596,9 @@ static void ncr_free_resources(ncb_p np)
 						    MAX_TASKS * sizeof(u_int32),
 						    lp->tasktbl, lp->p_tasktbl);
 			if (lp->cb_tags)
-				m_free(lp->cb_tags, MAX_TAGS, "CB_TAGS");
-			m_free(lp, sizeof(*lp), "LCB");
+				kfree(lp->cb_tags);
+			pci_free_consistent(np->pdev, sizeof(struct lcb),
+					    lp, lp->p_lcb);
 		}
 		if (tp->luntbl)
 			pci_free_consistent(np->pdev,
@@ -5777,7 +5606,7 @@ static void ncr_free_resources(ncb_p np)
 					    tp->luntbl, tp->p_luntbl);
 #if MAX_LUN > 1
 		if (tp->lmp)
-			m_free(tp->lmp, MAX_LUN * sizeof(lcb_p), "LMP");
+			kfree(tp->lmp);
 #endif 
 	}
 
@@ -10598,9 +10427,10 @@ static lcb_p ncr_alloc_lcb (ncb_p np, u_char tn, u_char ln)
 	**	Allocate the table of pointers for LUN(s) > 0, if needed.
 	*/
 	if (ln && !tp->lmp) {
-		tp->lmp = m_calloc(MAX_LUN * sizeof(lcb_p), "LMP", MEMO_WARN);
+		tp->lmp = kmalloc(MAX_LUN * sizeof(lcb_p), GFP_ATOMIC);
 		if (!tp->lmp)
 			goto fail;
+		bzero(tp->lmp, MAX_LUN * sizeof(lcb_p));
 	}
 
 	/*
@@ -10738,7 +10568,7 @@ static lcb_p ncr_setup_lcb (ncb_p np, u_char tn, u_char ln, u_char *inq_data)
 		for (i = 0 ; i < MAX_TASKS ; i++)
 			lp->tasktbl[i] = cpu_to_scr(np->p_notask);
 
-		lp->cb_tags = m_calloc(MAX_TAGS, "CB_TAGS", MEMO_WARN);
+		lp->cb_tags = kmalloc(MAX_TAGS, GFP_ATOMIC);
 		if (!lp->cb_tags)
 			goto fail;
 		for (i = 0 ; i < MAX_TAGS ; i++)
@@ -11678,7 +11508,7 @@ if (sym53c8xx)
 	**	overflow the kernel stack.
 	**	1 x 4K PAGE is enough for more than 40 devices for i386.
 	*/
-	devtbl = m_calloc(PAGE_SIZE, "devtbl", MEMO_WARN);
+	devtbl = (ncr_device *) get_free_page(GFP_ATOMIC);
 	if (!devtbl)
 		return 0;
 
@@ -11815,7 +11645,7 @@ next:
 		}
 	}
 
-	m_free(devtbl, PAGE_SIZE, "devtbl");
+	free_page((unsigned long) devtbl);
 
 	return attach_count;
 }
