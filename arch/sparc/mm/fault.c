@@ -1,4 +1,4 @@
-/* $Id: fault.c,v 1.66 1996-04-30 22:57:49 davem Exp $
+/* $Id: fault.c,v 1.67 1996-06-26 22:37:19 ecd Exp $
  * fault.c:  Page fault handlers for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -146,15 +146,8 @@ asmlinkage void do_sparc_fault(struct pt_regs *regs, int text_fault, int write,
 	 * we'd fault recursively until all our stack is gone. ;-(
 	 */
 	if(!from_user && address >= KERNBASE) {
-#ifdef __SMP__
-		printk("CPU[%d]: Kernel faults at addr=%08lx\n",
-		       smp_processor_id(), address);
-		while(1)
-			;
-#else
 		quick_kernel_fault(address);
 		return;
-#endif
 	}
 
 	vma = find_vma(current, address);
