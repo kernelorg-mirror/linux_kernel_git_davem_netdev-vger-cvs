@@ -1,5 +1,5 @@
 /*
- * $Id$
+ * $Id: irq.c,v 1.87 1998/11/15 19:58:44 cort Exp $
  *
  *  arch/ppc/kernel/irq.c
  *
@@ -1119,8 +1119,7 @@ __initfunc(void init_IRQ(void))
 /* This routine will fix some missing interrupt values in the device tree
  * on the gatwick mac-io controller used by some PowerBooks
  */
-__pmac
-static void pmac_fix_gatwick_interrupts(struct device_node *gw, int irq_base)
+static void __init pmac_fix_gatwick_interrupts(struct device_node *gw, int irq_base)
 {
 	struct device_node *node;
 	static struct interrupt_info int_pool[4];
