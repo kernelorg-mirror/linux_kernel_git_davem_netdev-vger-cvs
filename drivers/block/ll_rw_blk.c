@@ -294,6 +294,8 @@ static void make_request(int major,int rw, struct buffer_head * bh)
 		if (blk_size[major][MINOR(bh->b_dev)] < (sector + count)>>1) {
 			bh->b_state = 0;
 			printk("attempt to access beyond end of device\n");
+			printk("%s: rw=%d, want=%d, limit=%d\n", kdevname(bh->b_dev),
+			 rw, (sector + count)>>1, blk_size[major][MINOR(bh->b_dev)]);
 			return;
 		}
 	/* Uhhuh.. Nasty dead-lock possible here.. */
@@ -355,8 +357,10 @@ static void make_request(int major,int rw, struct buffer_head * bh)
 	     || major == IDE3_MAJOR)
 	    && (req = blk_dev[major].current_request))
 	{
-		if (major != SCSI_DISK_MAJOR && major != SCSI_CDROM_MAJOR)
-			req = req->next;
+		if (major != SCSI_DISK_MAJOR &&
+		    major != SCSI_CDROM_MAJOR &&
+		    major != MD_MAJOR)
+		        req = req->next;
 
 		while (req) {
 			if (req->rq_dev == bh->b_dev &&

@@ -1,4 +1,4 @@
-/* $Id: signal.h,v 1.17 1996-03-01 07:21:02 davem Exp $ */
+/* $Id: signal.h,v 1.18 1996-03-07 06:38:01 davem Exp $ */
 #ifndef _ASMSPARC_SIGNAL_H
 #define _ASMSPARC_SIGNAL_H
 
@@ -100,6 +100,7 @@ struct sigstack {
  * the changes in signal handling. LBT 010493.
  * SA_INTERRUPT is a no-op, but left due to historical reasons. Use the
  * SA_RESTART flag to get restarting signals (which were the default long ago)
+ * SA_SHIRQ flag is for shared interrupt support on PCI and EISA.
  */
 #define SA_NOCLDSTOP	SV_IGNCHILD
 #define SA_STACK	SV_SSTACK
@@ -107,6 +108,7 @@ struct sigstack {
 #define SA_ONESHOT	SV_RESET
 #define SA_INTERRUPT	0x10
 #define SA_NOMASK	0x20
+#define SA_SHIRQ	0x40
 
 #define SIG_BLOCK          0x01	/* for blocking signals */
 #define SIG_UNBLOCK        0x02	/* for unblocking signals */

@@ -1,4 +1,4 @@
-/* $Id: viking.h,v 1.6 1996-03-01 07:21:05 davem Exp $
+/* $Id: viking.h,v 1.7 1996-03-07 06:38:08 davem Exp $
  * viking.h:  Defines specific to the TI Viking MBUS module.
  *            This is SRMMU stuff.
  *
@@ -6,6 +6,8 @@
  */
 #ifndef _SPARC_VIKING_H
 #define _SPARC_VIKING_H
+
+#include <asm/mxcc.h>
 
 /* Bits in the SRMMU control register for TI Viking modules.
  *
@@ -59,6 +61,18 @@ extern inline void viking_flush_dcache(void)
 {
 	__asm__ __volatile__("sta %%g0, [%%g0] %0\n\t" : :
 			     "i" (ASI_M_DC_FLCLEAR));
+}
+
+/* MXCC stuff... */
+extern inline void viking_enable_mxcc(void)
+{
+}
+
+extern inline void viking_mxcc_scrape(void)
+{
+	/* David, what did you learn in school today? */
+
+
 }
 
 #endif /* !(_SPARC_VIKING_H) */

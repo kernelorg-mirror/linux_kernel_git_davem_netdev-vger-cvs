@@ -1,4 +1,4 @@
-/* $Id: traps.c,v 1.32 1996-03-01 07:16:08 davem Exp $
+/* $Id: traps.c,v 1.33 1996-03-07 06:27:07 davem Exp $
  * arch/sparc/kernel/traps.c
  *
  * Copyright 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -47,7 +47,7 @@ void die_if_kernel(char *str, struct pt_regs *regs)
 	unsigned long *pc;
 
 	if(regs->psr & PSR_PS)
-		return;
+		do_exit(SIGKILL);
 	printk("%s(%d): %s\n", current->comm, current->pid, str);
 	show_regs(regs);
 	printk("Instruction DUMP:");

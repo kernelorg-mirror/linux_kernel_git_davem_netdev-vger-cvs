@@ -668,7 +668,7 @@ isac_new_ph(struct IsdnCardState *sp)
 }
 
 static void
-teles_interrupt(int intno, struct pt_regs *regs)
+teles_interrupt(int intno, void *dev_id, struct pt_regs *regs)
 {
 	byte                 val, val2, r;
 	struct IsdnCardState *sp;
@@ -1050,6 +1050,15 @@ checkcard(int cardnr)
                                readhscx_0(card->membase, 1, HSCX_VSTR) & 0xf);
                 }
         } else {
+                switch (card->iobase) {
+                        case 0x180:
+                        case 0x280:
+                        case 0x380:
+                                printk(KERN_INFO "teles: port 0x%x specified, assuming 0x%x\n",
+                                       card->iobase, (card->iobase | 0xc00));
+                                card->iobase |= 0xc00;
+                                break;
+                }
                 if (check_region(card->iobase, 8)) {
                         printk(KERN_WARNING
                                "teles: ports %x-%x already in use\n",
@@ -1521,7 +1530,7 @@ get_irq(int cardnr)
 	save_flags(flags);
 	cli();
 	if (request_irq(card->interrupt, &teles_interrupt,
-			SA_INTERRUPT, "teles")) {
+			SA_INTERRUPT, "teles", NULL)) {
 		printk(KERN_WARNING "Teles couldn't get interrupt %d\n",
                        card->interrupt);
 		restore_flags(flags);
@@ -1538,7 +1547,7 @@ release_irq(int cardnr)
 	struct IsdnCard *card = cards + cardnr;
 
 	irq2dev_map[card->interrupt] = NULL;
-	free_irq(card->interrupt);
+	free_irq(card->interrupt, NULL);
 }
 
 void

@@ -337,7 +337,6 @@ lance_rx (struct device *dev)
 	 rd = &ib->brx_ring [lp->rx_new]){
 	int pkt_len;
 	struct sk_buff *skb;
-	char *buf;
 
 	/* We got an incomplete frame? */
 	if ((bits & LE_R1_POK) != LE_R1_POK){
@@ -364,8 +363,10 @@ lance_rx (struct device *dev)
 	    
 	    skb->dev = dev;
 	    skb_reserve (skb, 2);               /* 16 byte align */
-	    buf = skb_put (skb, pkt_len);       /* make room */
-	    memcpy (buf, (char *) &(ib->rx_buf [lp->rx_new][0]), pkt_len);
+	    skb_put (skb, pkt_len);             /* make room */
+	    eth_copy_and_sum(skb,
+			     (unsigned char *)&(ib->rx_buf [lp->rx_new][0]),
+			     pkt_len, 0);
 	    skb->protocol = eth_type_trans (skb,dev);
 	    netif_rx (skb);
 	    lp->stats.rx_packets++;
@@ -428,7 +429,7 @@ lance_tx (struct device *dev)
 }
 
 static void
-lance_interrupt (int irq, struct pt_regs *regs)
+lance_interrupt (int irq, void *dev_id, struct pt_regs *regs)
 {
     struct device *dev = (struct device *) (irq2dev_map [irq]);
     struct lance_private *lp;
@@ -488,7 +489,7 @@ lance_open (struct device *dev)
 
     last_dev = dev;
 
-    if (request_irq (dev->irq, &lance_interrupt, 0, lancestr)){
+    if (request_irq (dev->irq, &lance_interrupt, 0, lancestr, NULL)){
 	printk ("Lance: Can't get irq %d\n", dev->irq);
 	return -EAGAIN;
     }
@@ -535,7 +536,7 @@ lance_close (struct device *dev)
     ll->rap = LE_CSR0;
     ll->rdp = LE_C0_STOP;
 
-    free_irq (dev->irq);
+    free_irq (dev->irq, NULL);
     irq2dev_map [dev->irq] = NULL;
     
     return 0;
@@ -633,7 +634,7 @@ lance_start_xmit (struct sk_buff *skb, struct device *dev)
 	}
     }
 #endif
-    len = (skblen < ETH_ZLEN) ? ETH_ZLEN : skblen;
+    len = (skblen <= ETH_ZLEN) ? ETH_ZLEN : skblen;
     entry = lp->tx_new & TX_RING_MOD_MASK;
     ib->btx_ring [entry].length = (-len) | 0xf000;
     ib->btx_ring [entry].misc = 0;

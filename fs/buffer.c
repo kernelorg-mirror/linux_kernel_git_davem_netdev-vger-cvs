@@ -212,7 +212,7 @@ static int sync_buffers(kdev_t dev, int wait)
 				 printk("[%d %s %ld] ", nlist,
 					kdevname(bh->b_dev), bh->b_blocknr);
 				 ncount++;
-			 };
+			 }
 			 bh->b_count--;
 			 retry = 1;
 		 }
@@ -364,7 +364,7 @@ static inline void remove_from_free_list(struct buffer_head * bh)
 		bh->b_next_free->b_prev_free = bh->b_prev_free;
 		if (free_list[isize] == bh)
 			 free_list[isize] = bh->b_next_free;
-	};
+	}
 	bh->b_next_free = bh->b_prev_free = NULL;
 }
 
@@ -374,7 +374,7 @@ static inline void remove_from_queues(struct buffer_head * bh)
 		remove_from_free_list(bh); /* Free list entries should not be
 					      in the hash queue */
 		return;
-	};
+	}
 	nr_buffers_type[bh->b_list]--;
 	nr_buffers_st[BUFSIZE_INDEX(bh->b_size)][bh->b_list]--;
 	remove_from_hash_queue(bh);
@@ -399,7 +399,7 @@ static inline void put_last_lru(struct buffer_head * bh)
 	if(!lru_list[bh->b_list]) {
 		lru_list[bh->b_list] = bh;
 		lru_list[bh->b_list]->b_prev_free = bh;
-	};
+	}
 	if (!next_to_age[bh->b_list])
 		next_to_age[bh->b_list] = bh;
 
@@ -421,7 +421,7 @@ static inline void put_last_free(struct buffer_head * bh)
 	if(!free_list[isize]) {
 		free_list[isize] = bh;
 		bh->b_prev_free = bh;
-	};
+	}
 
 	nr_free[isize]++;
 	bh->b_next_free = free_list[isize];
@@ -726,7 +726,7 @@ repeat0:
 		if (grow_buffers(GFP_BUFFER, size)) {
 	                needed -= PAGE_SIZE;
 			goto repeat0;
-		};
+		}
 	}
 	
 	/* and repeat until we find something good */
@@ -1572,14 +1572,16 @@ void show_buffers(void)
 			protected++;
 		if (buffer_dirty(bh))
 			dirty++;
-		if(mem_map[MAP_NR(((unsigned long) bh->b_data))].count !=1) shared++;
+		if (mem_map[MAP_NR(((unsigned long) bh->b_data))].count != 1)
+			shared++;
 		if (bh->b_count)
 			used++, lastused = found;
 		bh = bh->b_next_free;
-	      } while (bh != lru_list[nlist]);
-	printk("Buffer[%d] mem: %d buffers, %d used (last=%d), %d locked, "
-	       "%d protected, %d dirty %d shrd\n",
-		nlist, found, used, lastused, locked, protected, dirty, shared);
+	  } while (bh != lru_list[nlist]);
+	  printk("Buffer[%d] mem: %d buffers, %d used (last=%d), "
+		 "%d locked, %d protected, %d dirty %d shrd\n",
+		 nlist, found, used, lastused,
+		 locked, protected, dirty, shared);
 	};
 	printk("Size    [LAV]     Free  Clean  Unshar     Lck    Lck1   Dirty  Shared \n");
 	for(isize = 0; isize<NR_SIZES; isize++){

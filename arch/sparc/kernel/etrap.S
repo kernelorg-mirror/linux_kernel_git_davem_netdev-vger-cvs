@@ -1,4 +1,4 @@
-/* $Id: etrap.S,v 1.16 1996-02-20 07:45:01 davem Exp $
+/* $Id: etrap.S,v 1.17 1996-03-07 06:26:43 davem Exp $
  * etrap.S: Sparc trap window preparation for entry into the
  *          Linux kernel.
  *
@@ -105,7 +105,7 @@ trap_setup:
 	 mov	%t_kstack, %sp		! jump onto new stack
 
 trap_setup_kernel_spill:
-	LOAD_CURRENT(curptr)
+	LOAD_CURRENT(curptr, g1)
 	ld	[%curptr + THREAD_UMASK], %g1
 	orcc	%g0, %g1, %g0
 	bne	trap_setup_user_spill	! there are some user windows, yuck
@@ -135,14 +135,16 @@ tsetup_patch2:	and	%g2, 0xff, %g2		! patched on 7 window Sparcs
 
 trap_setup_from_user:
 	/* We can't use %curptr yet. */
-	LOAD_CURRENT(t_kstack)
+	LOAD_CURRENT(t_kstack, t_twinmask)
+	mov	1, %t_twinmask
 	ld	[%t_kstack + TASK_SAVED_KSTACK], %t_kstack
+	sll	%t_twinmask, %t_psr, %t_twinmask ! t_twinmask = (1 << psr)
 
 	/* Build pt_regs frame. */
 	STORE_PT_ALL(t_kstack, t_psr, t_pc, t_npc, g2)
 
 	/* Clear current->tss.w_saved */
-	LOAD_CURRENT(curptr)
+	LOAD_CURRENT(curptr, g1)
 	st	%g0, [%curptr + THREAD_W_SAVED]
 
 	/* See if we are in the trap window. */

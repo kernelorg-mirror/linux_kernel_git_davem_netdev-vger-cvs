@@ -1,4 +1,4 @@
-/* $Id: entry.S,v 1.79 1996-03-01 07:15:54 davem Exp $
+/* $Id: entry.S,v 1.80 1996-03-07 06:26:40 davem Exp $
  * arch/sparc/kernel/entry.S:  Sparc trap low-level entry points.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -594,6 +594,10 @@ do_flush_windows:
 	wr	%l0, PSR_ET, %psr
 	WRITE_PAUSE
 
+	andcc	%l0, PSR_PS, %g0
+	bne	dfw_kernel
+	 nop
+
 	call	C_LABEL(flush_user_windows)
 	 nop
 
@@ -603,6 +607,11 @@ do_flush_windows:
 	st	%l1, [%sp + REGWIN_SZ + PT_PC]
 	st	%l2, [%sp + REGWIN_SZ + PT_NPC]
 
+	RESTORE_ALL
+
+	/* We get these for debugging routines using __builtin_return_address() */
+dfw_kernel:
+	FLUSH_ALL_KERNEL_WINDOWS
 	RESTORE_ALL
 
 	/* The getcc software trap.  The user wants the condition codes from
@@ -638,8 +647,8 @@ setcc_trap_handler:
 	rett	%l2 + 0x4	! like this...
 
 	.align	4
-	.globl	linux_trap_nmi
-linux_trap_nmi:
+	.globl	linux_trap_nmi_sun4c
+linux_trap_nmi_sun4c:
 	SAVE_ALL
 
 	/* Ugh, we need to clear the IRQ line.  This is now
@@ -675,6 +684,13 @@ linux_trap_nmi:
 	RESTORE_ALL
 
 	.align	4
+	.globl	sun4m_ipi
+linux_trap_nmi_sun4m:
+	SAVE_ALL
+
+	RESTORE_ALL
+
+	.align	4
 	.globl	sun4c_fault
 sun4c_fault:
 	SAVE_ALL
@@ -699,14 +715,23 @@ sun4c_fault:
 	.align	4
 	.globl	C_LABEL(srmmu_fault)
 C_LABEL(srmmu_fault):
+	/* Slot 1 */
 	mov	0x400, %l5
+	mov	0x300, %l4
+
+	/* Slot 2 */
 	lda	[%l5] ASI_M_MMUREGS, %l6	! read sfar first
-	mov	0x300, %l5
+	lda	[%l4] ASI_M_MMUREGS, %l5	! read sfsr last
+
+	/* Slot 3 */
 	andn	%l6, 0xfff, %l6
-	lda	[%l5] ASI_M_MMUREGS, %l5	! read sfsr last
 	srl	%l5, 6, %l5			! and encode all info into l7
+
+	/* Slot 4 */
 	and	%l5, 2, %l5
 	or	%l5, %l6, %l6
+
+	/* Slot 5 */
 	or	%l6, %l7, %l7			! l7 = [addr,write,txtfault]
 
 	SAVE_ALL
@@ -828,7 +853,7 @@ C_LABEL(sys_fork):
 	/* Save the kernel state as of now. */
 	FLUSH_ALL_KERNEL_WINDOWS;
 	STORE_WINDOW(sp)
-	LOAD_CURRENT(g6)
+	LOAD_CURRENT(g6, g5)
 	rd	%psr, %g4
 	rd	%wim, %g5
 	std	%g4, [%g6 + THREAD_FORK_KPSR]
@@ -847,7 +872,7 @@ C_LABEL(sys_clone):
 	/* Save the kernel state as of now. */
 	FLUSH_ALL_KERNEL_WINDOWS;
 	STORE_WINDOW(sp)
-	LOAD_CURRENT(g6)
+	LOAD_CURRENT(g6, g5)
 	rd	%psr, %g4
 	rd	%wim, %g5
 	std	%g4, [%g6 + THREAD_FORK_KPSR]

@@ -1,4 +1,4 @@
-/* $Id: switch.S,v 1.14 1995-12-29 21:47:22 davem Exp $
+/* $Id: switch.S,v 1.15 1996-03-07 06:26:59 davem Exp $
  * switch.S: Sparc task switch code.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -32,7 +32,7 @@ C_LABEL(sparc_switch_to):
 	FLUSH_ALL_KERNEL_WINDOWS; 
 	STORE_WINDOW(sp)
 	rd	%psr, %sw_psr
-	LOAD_CURRENT(sw_tmp)
+	LOAD_CURRENT(sw_tmp, sw_wim)
 	rd	%wim, %sw_wim
 	std	%sw_psr, [%sw_tmp + THREAD_KPSR]
 	std	%sp, [%sw_tmp + THREAD_KSP]

@@ -1961,7 +1961,7 @@ static void con_setsize(unsigned long rows, unsigned long cols)
  * us the option to easily disable it to avoid races when we
  * need to write to the console.
  */
-static void console_bh(void * unused)
+static void console_bh(void)
 {
 	if (want_console >= 0) {
 		if (want_console != fg_console) {
@@ -2004,7 +2004,7 @@ unsigned long con_init(unsigned long kmem_start)
 	console_driver.num = MAX_NR_CONSOLES;
 	console_driver.type = TTY_DRIVER_TYPE_CONSOLE;
 	console_driver.init_termios = tty_std_termios;
-	console_driver.flags = TTY_DRIVER_REAL_RAW;
+	console_driver.flags = TTY_DRIVER_REAL_RAW | TTY_DRIVER_RESET_TERMIOS;
 	console_driver.refcount = &console_refcount;
 	console_driver.table = console_table;
 	console_driver.termios = console_termios;
@@ -2111,9 +2111,7 @@ unsigned long con_init(unsigned long kmem_start)
 			register_console(console_print);
 	}
 
-	bh_base[CONSOLE_BH].routine = console_bh;
-	enable_bh(CONSOLE_BH);
-
+	init_bh(CONSOLE_BH, console_bh);
 	return kmem_start;
 }
 

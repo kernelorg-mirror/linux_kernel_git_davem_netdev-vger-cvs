@@ -1,4 +1,4 @@
-/* $Id: system.h,v 1.24 1996-02-11 00:42:39 davem Exp $ */
+/* $Id: system.h,v 1.25 1996-03-07 06:38:06 davem Exp $ */
 #ifndef __SPARC_SYSTEM_H
 #define __SPARC_SYSTEM_H
 
@@ -44,12 +44,12 @@ extern struct linux_romvec *romvec;
 extern void flush_user_windows(void);
 extern void synchronize_user_stack(void);
 extern void sparc_switch_to(void *new_task);
-#define switch_to(p) do { \
+#define switch_to(prev, next) do { \
 			  flush_user_windows(); \
-		          switch_to_context(p); \
-			  current->tss.current_ds = active_ds; \
-                          active_ds = p->tss.current_ds; \
-                          sparc_switch_to(p); \
+		          switch_to_context(next); \
+			  prev->tss.current_ds = active_ds; \
+                          active_ds = next->tss.current_ds; \
+                          sparc_switch_to(next); \
                      } while(0)
 
 /* Changing the IRQ level on the Sparc. */

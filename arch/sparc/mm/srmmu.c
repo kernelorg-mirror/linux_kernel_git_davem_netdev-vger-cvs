@@ -1,4 +1,4 @@
-/* $Id: srmmu.c,v 1.34 1996-03-01 07:16:23 davem Exp $
+/* $Id: srmmu.c,v 1.35 1996-03-07 06:27:17 davem Exp $
  * srmmu.c:  SRMMU specific routines for memory management.
  *
  * Copyright (C) 1995 David S. Miller  (davem@caip.rutgers.edu)
@@ -28,6 +28,34 @@
 
 enum mbus_module srmmu_modtype;
 unsigned int hwbug_bitmask;
+int hyper_cache_size;
+
+#if 0
+
+static struct srmmu_stats {
+	int whole_tlb_flushes;
+	int region_tlb_flushes;
+	int segment_tlb_flushes;
+	int page_tlb_flushes;
+	int ctx_tlb_flushes;
+	int user_tlb_flushes;
+
+	/* cache stuff... */
+	int dcache_flclears; /* tsunami and viking only */
+	int icache_flclears; /* tsunami and viking only */
+	int pgflushes_combined; /* swift/cypress only */
+	int segflushes_combined; /* swift/cypress only */
+	int regflushes_combined; /* swift/cypress only */
+	int ctxflushes_combined; /* swift/cypress only */
+	int hicache_flushes; /* hypersparc only */
+} module_stats;
+
+/* Ick, special case shit for the mxcc... */
+static struct mxcc_info {
+	/* soon */
+} mxcc_stats;
+
+#endif
 
 ctxd_t *srmmu_context_table;
 
@@ -378,6 +406,7 @@ static void tsunami_invalidate_range(struct mm_struct *mm, unsigned long start, 
 	tsunami_invalidate_all();
 }
 
+/* XXX do page level tlb flushes at some point XXX */
 static void tsunami_invalidate_page(struct vm_area_struct *vmp, unsigned long page)
 {
 	tsunami_invalidate_all();
@@ -389,17 +418,83 @@ static void tsunami_invalidate_page(struct vm_area_struct *vmp, unsigned long pa
  */
 static inline void swift_invalidate_all(void)
 {
-	unsigned long addr = 0;
-
-	/* Invalidate all cache tags */
-	for(addr = 0; addr < (PAGE_SIZE << 2); addr += 16) {
-		swift_inv_insn_tag(addr); /* whiz- */
-		swift_inv_data_tag(addr); /* bang */
-	}
+	swift_idflash_clear();
 	srmmu_flush_whole_tlb();
 }
 
 static void swift_invalidate_mm(struct mm_struct *mm)
+{
+	swift_idflash_clear();
+	srmmu_flush_whole_tlb();
+}
+
+static void swift_invalidate_range(struct mm_struct *mm, unsigned long start, unsigned long end)
+{
+	swift_idflash_clear();
+	srmmu_flush_whole_tlb();
+}
+
+static void swift_invalidate_page(struct vm_area_struct *vmp, unsigned long page)
+{
+	swift_idflash_clear();
+	srmmu_flush_whole_tlb();
+}
+
+#if 0
+/* To work around hardware bugs some day... */
+static void swift_anal_set_pte(pte_t *ptep, pte_t pteval)
+{
+	srmmu_set_entry(ptep, pte_val(pteval));
+	swift_invalidate_all();
+}
+#endif
+
+/* The following are all MBUS based SRMMU modules, and therefore could
+ * be found in a multiprocessor configuration.
+ */
+
+/* Viking invalidates.  For Sun's mainline MBUS processor it is pretty much
+ * a crappy mmu.  The on-chip I&D caches only have full flushes, no fine
+ * grained cache invalidations.  It only has these "flash clear" things
+ * just like the MicroSparcI.  Added to this many revs of the chip are
+ * teaming with hardware buggery.
+ *
+ * XXX need to handle SMP broadcast invalidations! XXX
+ */
+static inline void viking_invalidate_all(void)
+{
+	viking_flush_icache();
+	viking_flush_dcache();
+	srmmu_flush_whole_tlb();
+}
+static void viking_invalidate_mm(struct mm_struct *mm)
+{
+	viking_flush_icache();
+	viking_flush_dcache();
+	srmmu_flush_whole_tlb();
+}
+
+static void viking_invalidate_range(struct mm_struct *mm, unsigned long start, unsigned long end)
+{
+	viking_flush_icache();
+	viking_flush_dcache();
+	srmmu_flush_whole_tlb();
+}
+
+static void viking_invalidate_page(struct vm_area_struct *vmp, unsigned long page)
+{
+	viking_flush_icache();
+	viking_flush_dcache();
+	srmmu_flush_whole_tlb();
+}
+
+/* Cypress invalidates. */
+static inline void cypress_invalidate_all(void)
+{
+	srmmu_flush_whole_tlb();
+}
+
+static void cypress_invalidate_mm(struct mm_struct *mm)
 {
 	unsigned long flags;
 	int cc, ncc = mm->context;
@@ -413,15 +508,14 @@ static void swift_invalidate_mm(struct mm_struct *mm)
 	if(cc != ncc)
 		srmmu_set_context(ncc);
 
-	swift_flush_context(); /* POOF! */
-	srmmu_flush_tlb_ctx(); /* POW! */
+	cypress_flush_context(); /* POOF! */
+	srmmu_flush_whole_tlb(); /* POW! */
 
 	if(cc != ncc)
 		srmmu_set_context(cc);
 	restore_flags(flags);
 }
-
-static void swift_invalidate_range(struct mm_struct *mm, unsigned long start, unsigned long end)
+static void cypress_invalidate_range(struct mm_struct *mm, unsigned long start, unsigned long end)
 {
 	unsigned long flags, addr;
 	int cc, ncc = mm->context;
@@ -437,99 +531,17 @@ static void swift_invalidate_range(struct mm_struct *mm, unsigned long start, un
 	/* XXX Inefficient, we don't do the best we can... XXX */
 	addr = start & SRMMU_PGDIR_MASK;
 	while(addr < end) {
-		swift_flush_region(addr);
-		srmmu_flush_tlb_region(addr);
+		cypress_flush_region(addr);
 		addr += SRMMU_PGDIR_SIZE;
 	}
-
-	if(cc != ncc)
-		srmmu_set_context(cc);
-	restore_flags(flags);
-}
-
-static void swift_invalidate_page(struct vm_area_struct *vmp, unsigned long page)
-{
-	unsigned long flags;
-	int cc, ncc = vmp->vm_mm->context;
-
-	if(ncc == NO_CONTEXT)
-		return;
-
-	save_flags(flags); cli();
-	cc = srmmu_get_context();
-	if(cc != ncc)
-		srmmu_set_context(ncc);
-
-	swift_flush_page(page);
-	srmmu_flush_tlb_page(page);
-
-	if(cc != ncc)
-		srmmu_set_context(cc);
-	restore_flags(flags);
-}
-
-/* Viking invalidates.  For Sun's mainline MBUS processor it is pretty much
- * a crappy mmu.  The on-chip I&D caches only have full flushes, no fine
- * grained cache invalidations.  It only has these "flash clear" things
- * just like the MicroSparcI.
- *
- * XXX need to handle SMP broadcast invalidations! XXX
- */
-static inline void viking_invalidate_all(void)
-{
-	viking_flush_icache();
-	viking_flush_dcache();
 	srmmu_flush_whole_tlb();
-}
-static void viking_invalidate_mm(struct mm_struct *mm)
-{
-	unsigned long flags;
-	int cc, ncc = mm->context;
-
-	if(ncc == NO_CONTEXT)
-		return;
-
-	save_flags(flags); cli();
-	cc = srmmu_get_context();
-	if(cc != ncc)
-		srmmu_set_context(ncc);
-
-	viking_flush_icache();
-	viking_flush_dcache();
-	srmmu_flush_tlb_ctx();
 
 	if(cc != ncc)
 		srmmu_set_context(cc);
 	restore_flags(flags);
 }
 
-static void viking_invalidate_range(struct mm_struct *mm, unsigned long start, unsigned long end)
-{
-	unsigned long flags, addr;
-	int cc, ncc = mm->context;
-
-	if(ncc == NO_CONTEXT)
-		return;
-
-	save_flags(flags); cli();
-	cc = srmmu_get_context();
-	if(cc != ncc)
-		srmmu_set_context(ncc);
-
-	/* XXX Inefficient, we don't do the best we can... XXX */
-	viking_flush_icache();
-	viking_flush_dcache();
-	addr = start & SRMMU_PGDIR_MASK;
-	while(addr < end) {
-		srmmu_flush_tlb_region(addr);
-		addr += SRMMU_PGDIR_SIZE;
-	}
-
-	if(cc != ncc)
-		srmmu_set_context(cc);
-	restore_flags(flags);
-}
-static void viking_invalidate_page(struct vm_area_struct *vmp, unsigned long page)
+static void cypress_invalidate_page(struct vm_area_struct *vmp, unsigned long page)
 {
 	unsigned long flags;
 	int cc, ncc = vmp->vm_mm->context;
@@ -542,26 +554,36 @@ static void viking_invalidate_page(struct vm_area_struct *vmp, unsigned long pag
 	if(cc != ncc)
 		srmmu_set_context(ncc);
 
-	viking_flush_icache();
-	viking_flush_dcache();
-	srmmu_flush_tlb_page(page);
+	cypress_flush_page(page);
+	srmmu_flush_whole_tlb();
 
 	if(cc != ncc)
 		srmmu_set_context(cc);
 	restore_flags(flags);
 }
-
-/* Cypress invalidates. */
-static inline void cypress_invalidate_all(void) { }
-static void cypress_invalidate_mm(struct mm_struct *mm) { }
-static void cypress_invalidate_range(struct mm_struct *mm, unsigned long start, unsigned long end) { }
-static void cypress_invalidate_page(struct vm_area_struct *vmp, unsigned long page) { }
 
 /* Hypersparc invalidates. */
-static inline void hypersparc_invalidate_all(void) { }
-static void hypersparc_invalidate_mm(struct mm_struct *mm) { }
-static void hypersparc_invalidate_range(struct mm_struct *mm, unsigned long start, unsigned long end) { }
-static void hypersparc_invalidate_page(struct vm_area_struct *vmp, unsigned long page) { }
+static inline void hypersparc_invalidate_all(void)
+{
+
+	hyper_flush_whole_icache();
+	srmmu_flush_whole_tlb();
+}
+
+static void hypersparc_invalidate_mm(struct mm_struct *mm)
+{
+
+}
+
+static void hypersparc_invalidate_range(struct mm_struct *mm, unsigned long start, unsigned long end)
+{
+
+}
+
+static void hypersparc_invalidate_page(struct vm_area_struct *vmp, unsigned long page)
+{
+
+}
 
 static void srmmu_set_pte(pte_t *ptep, pte_t pteval)
 {
@@ -878,29 +900,59 @@ static inline void srmmu_inherit_prom_mappings(void)
 	pgd_t *pgdp;
 	pmd_t *pmdp;
 	pte_t *ptep;
+	int what = 0; /* 0 = normal-pte, 1 = pmd-level pte, 2 = pgd-level pte */
 	unsigned long start, end;
 	unsigned long prompte;
 
 	start = KADB_DEBUGGER_BEGVM;
 	end = LINUX_OPPROM_ENDVM;
 	while(start < end) {
-		/* XXX Reliable on all SRMMU implementations? */
-		prompte = srmmu_hwprobe(start);
-
-		if((prompte & SRMMU_ET_MASK) == SRMMU_ET_PTE) {
-			pgdp = srmmu_pgd_offset(init_task.mm, start);
-			if(srmmu_pgd_none(*pgdp)) {
-				pmdp = srmmu_init_alloc(&mempool, SRMMU_PMD_TABLE_SIZE);
-				srmmu_pgd_set(pgdp, pmdp);
-			}
-			pmdp = srmmu_pmd_offset(pgdp, start);
-			if(srmmu_pmd_none(*pmdp)) {
-				ptep = srmmu_init_alloc(&mempool, SRMMU_PTE_TABLE_SIZE);
-				srmmu_pmd_set(pmdp, ptep);
-			}
-			ptep = srmmu_pte_offset(pmdp, start);
-			pte_val(*ptep) = prompte;
+		if(!(prompte = srmmu_hwprobe(start))) {
+			start += PAGE_SIZE;
+			continue;
 		}
+
+		/* A red snapper, see what it really is. */
+		what = 0;
+		if(!(start & ~(SRMMU_PGDIR_MASK))) {
+			what = 2;
+			if(srmmu_hwprobe(start + SRMMU_PGDIR_SIZE - PAGE_SIZE) !=
+			   prompte)
+				what = 0;
+		}
+		if(!(start & ~(SRMMU_PMD_MASK))) {
+			what = 1;
+			if(srmmu_hwprobe(start + SRMMU_PMD_SIZE - PAGE_SIZE) !=
+			   prompte)
+				what = 0;
+		}
+
+		pgdp = srmmu_pgd_offset(init_task.mm, start);
+		if(what == 2) {
+			prom_printf("Setting PGD level PTE, tell davem this code "
+				    "is actually being used addr=%08lx\n", start);
+			pgd_val(*pgdp) = prompte;
+			start += SRMMU_PGDIR_SIZE;
+			continue;
+		}
+		if(srmmu_pgd_none(*pgdp)) {
+			pmdp = srmmu_init_alloc(&mempool, SRMMU_PMD_TABLE_SIZE);
+			srmmu_pgd_set(pgdp, pmdp);
+		}
+		pmdp = srmmu_pmd_offset(pgdp, start);
+		if(what == 2) {
+			prom_printf("Setting PMD level PTE, tell davem this code "
+				    "is actually being used addr=%08lx\n", start);
+			pmd_val(*pmdp) = prompte;
+			start += SRMMU_PMD_SIZE;
+			continue;
+		}
+		if(srmmu_pmd_none(*pmdp)) {
+			ptep = srmmu_init_alloc(&mempool, SRMMU_PTE_TABLE_SIZE);
+			srmmu_pmd_set(pmdp, ptep);
+		}
+		ptep = srmmu_pte_offset(pmdp, start);
+		pte_val(*ptep) = prompte;
 		start += PAGE_SIZE;
 	}
 }
@@ -994,9 +1046,12 @@ unsigned long srmmu_paging_init(unsigned long start_mem, unsigned long end_mem)
 		srmmu_ctxd_set(&srmmu_context_table[i], swapper_pg_dir);
 
 	prom_printf("Taking over MMU from PROM.\n");
-	srmmu_flush_whole_tlb();
+	invalidate_all();
 	srmmu_set_ctable_ptr(((unsigned)srmmu_context_table) - PAGE_OFFSET);
-	srmmu_flush_whole_tlb();
+	nop(); nop(); nop(); nop(); nop(); nop(); nop(); nop();
+	nop(); nop(); nop(); nop(); nop(); nop(); nop(); nop();
+	nop(); nop(); nop(); nop(); nop(); nop(); nop(); nop();
+	invalidate_all();
 
 	start_mem = PAGE_ALIGN(mempool);
 	start_mem = sparc_context_init(start_mem, num_contexts);
@@ -1071,13 +1126,22 @@ void init_hypersparc(void)
 	unsigned long mreg = srmmu_get_mmureg();
 
 	prom_printf("HyperSparc MMU detected.\n");
+	if(mreg & HYPERSPARC_CSIZE)
+		hyper_cache_size = (256 * 1024);
+	else
+		hyper_cache_size = (128 * 1024);
+
 	srmmu_modtype = HyperSparc;
 	hwbug_bitmask |= HWBUG_VACFLUSH_BITROT;
+
+	hyper_flush_whole_icache();
+	hyper_flush_all_combined();
+
 	/* Keep things sane for now, cache in write-through mode. */
 	mreg &= ~(HYPERSPARC_CWENABLE | HYPERSPARC_CMODE | HYPERSPARC_WBENABLE);
 	mreg |= HYPERSPARC_CENABLE;
 	srmmu_set_mmureg(mreg);
-	flush_whole_icache();
+	put_ross_icr(get_ross_icr() | 0x3);
 	invalidate_all = hypersparc_invalidate_all;
 	invalidate_mm = hypersparc_invalidate_mm;
 	invalidate_page = hypersparc_invalidate_page;
@@ -1099,14 +1163,14 @@ void init_cypress_common(void)
 
 void init_cypress_604(void)
 {
-	prom_printf("Cypress 604 MMU detected.\n");
+	prom_printf("Cypress 604(UP) MMU detected.\n");
 	srmmu_modtype = Cypress;
 	init_cypress_common();
 }
 
 void init_cypress_605(unsigned long mrev)
 {
-	prom_printf("Cypress 605 MMU detected.\n");
+	prom_printf("Cypress 605(MP) MMU detected.\n");
 	if(mrev == 0xe) {
 		srmmu_modtype = Cypress_vE;
 		hwbug_bitmask |= HWBUG_COPYBACK_BROKEN;
@@ -1121,17 +1185,17 @@ void init_cypress_605(unsigned long mrev)
 	init_cypress_common();
 }
 
-#define SWIFT_REVISION_ADDR  0x10003000
+#define SWIFT_MASKID_ADDR  0x10003018
 void init_swift(void)
 {
-	unsigned long swift_rev, addr;
+	unsigned long swift_rev;
 	unsigned long mreg = srmmu_get_mmureg();
 
-	prom_printf("Swift MMU detected.\n");
 	__asm__ __volatile__("lda [%1] %2, %0\n\t"
 			     "srl %0, 0x18, %0\n\t" :
 			     "=r" (swift_rev) :
-			     "r" (SWIFT_REVISION_ADDR), "i" (0x20));
+			     "r" (SWIFT_MASKID_ADDR), "i" (ASI_M_BYPASS));
+	prom_printf("Swift MMU detected revision %02x.\n", swift_rev);
 	switch(swift_rev) {
 	case 0x11:
 	case 0x20:
@@ -1170,10 +1234,7 @@ void init_swift(void)
 		break;
 	};
 	/* Clear any crap from the cache or else... */
-	for(addr = 0; addr < (PAGE_SIZE * 4); addr += 16) {
-		swift_inv_insn_tag(addr); /* whiz- */
-		swift_inv_data_tag(addr); /* bang */
-	}
+	swift_idflash_clear();
 	mreg |= (SWIFT_IE | SWIFT_DE); /* I & D caches on */
 
 	/* The Swift branch folding logic is completely broken.  At

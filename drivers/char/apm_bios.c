@@ -12,7 +12,7 @@
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
  * General Public License for more details.
  *
- * $Id: apm_bios.c,v 1.1 1996/01/03 02:51:20 davem Exp $
+ * $Id: apm_bios.c,v 1.2 1996/02/25 06:50:48 davem Exp $
  *
  * October 1995, Rik Faith (faith@cs.unc.edu):
  *    Minor enhancements and updates (to the patch set) for 1.3.x
@@ -741,6 +741,9 @@ void apm_do_busy(void)
 
 #ifndef ALWAYS_CALL_BUSY
 	if (!clock_slowed)
+		return;
+#else
+	if (!apm_enabled)
 		return;
 #endif
 

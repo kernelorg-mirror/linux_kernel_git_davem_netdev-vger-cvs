@@ -54,9 +54,9 @@ extern void wrmces (unsigned long);
 
 extern void alpha_switch_to(unsigned long pctxp);
 
-#define switch_to(p) do { \
-	current_set[0] = p; \
-	alpha_switch_to((unsigned long) &(p)->tss - 0xfffffc0000000000); \
+#define switch_to(prev,next) do { \
+	current_set[0] = next; \
+	alpha_switch_to((unsigned long) &(next)->tss - 0xfffffc0000000000); \
 } while (0)
 
 extern void imb(void);

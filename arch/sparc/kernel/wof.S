@@ -1,4 +1,4 @@
-/* $Id: wof.S,v 1.20 1996-02-20 07:45:18 davem Exp $
+/* $Id: wof.S,v 1.21 1996-03-07 06:27:10 davem Exp $
  * wof.S: Sparc window overflow handler.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -87,7 +87,7 @@ spnwin_patch2:	and	%glob_tmp, 0xff, %glob_tmp
 	 * up for us to see if this is from user or kernel.
 	 * Get the load of 'curptr' out of the way.
 	 */
-	LOAD_CURRENT(curptr)
+	LOAD_CURRENT(curptr, twin_tmp)
 
 	andcc	%t_psr, PSR_PS, %g0
 	be	spwin_fromuser				! all user wins, branch

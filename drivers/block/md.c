@@ -28,6 +28,7 @@
 #include <linux/fs.h>
 #include <linux/proc_fs.h>
 #include <linux/blkdev.h>
+#include <linux/genhd.h>
 #include <errno.h>
 
 #define MAJOR_NR MD_MAJOR
@@ -94,8 +95,6 @@ char *partition_name (kdev_t dev)
   static char name[10];		/* This should be long
 				   enough for a device name ! */
   struct gendisk *hd=find_gendisk (dev);
-  char base_name;
-  int minor=MINOR(dev);
 
   if (!hd)
   {
@@ -104,12 +103,7 @@ char *partition_name (kdev_t dev)
     return (name);
   }
 
-  base_name = (hd->major == IDE1_MAJOR) ? 'c' : 'a';
-  sprintf(name, "%s%c%d",
-	  hd->major_name,
-	  base_name + (minor >> hd->minor_shift),
-	  minor & ((1 << hd->minor_shift) - 1));
-  return (name);
+  return disk_name (hd, MINOR(dev), name);  /* routine in genhd.c */
 }
 
 
@@ -181,7 +175,7 @@ static int md_ioctl (struct inode *inode, struct file *file,
        paging). This is NOT done by fdisk when partitionning,
        but that's a DOS thing anyway... */
     
-    devices[minor][index].size=gen_real->sizes[MINOR(dev)] & (PAGE_MASK>>10);
+    devices[minor][index].size=gen_real->sizes[MINOR(dev)] & ~((PAGE_SIZE >> 10)-1);
     devices[minor][index].offset=index ?
       (devices[minor][index-1].offset + devices[minor][index-1].size) : 0;
 
@@ -467,10 +461,12 @@ void make_md_request (struct request *pending, int n)
 	 || major == IDE3_MAJOR)
 	&& (req = blk_dev[major].current_request))
     {
-#ifdef CONFIG_BLK_DEV_HD
-      if (major == HD_MAJOR)
+      /*
+       * Thanx to Gadi Oxman <gadio@netvision.net.il>
+       * (He reads my own code better than I do... ;-)
+       */
+      if (major != SCSI_DISK_MAJOR)
 	req = req->next;
-#endif CONFIG_BLK_DEV_HD
 
       while (req && !found)
       {

@@ -60,7 +60,7 @@ struct proc_dir_entry proc_scsi_esp = {
 
 struct Sparc_ESP *espchain;
 
-static void esp_intr(int irq, struct pt_regs *pregs);
+static void esp_intr(int irq, void *dev_id, struct pt_regs *pregs);
 static void esp_done(struct Sparc_ESP *esp, int error);
 
 /* Debugging routines */
@@ -408,8 +408,11 @@ int esp_detect(Scsi_Host_Template *tpnt)
 					goto esp_irq_acquired; /* BASIC rulez */
 				}
 			}
+			/* XXX We have shared interrupts per level now, maybe
+			 * XXX use them, maybe not...
+			 */
 			if(request_irq(esp->ehost->irq, esp_intr, SA_INTERRUPT,
-				       "Sparc ESP SCSI"))
+				       "Sparc ESP SCSI", NULL))
 				panic("Cannot acquire ESP irq line");
 esp_irq_acquired:
 			printk("esp%d: IRQ %d ", nesps, esp->ehost->irq);
@@ -1002,7 +1005,7 @@ esp_handle_done:
 }
 
 static void
-esp_intr(int irq, struct pt_regs *pregs)
+esp_intr(int irq, void *dev_id, struct pt_regs *pregs)
 {
 	struct Sparc_ESP *esp;
 

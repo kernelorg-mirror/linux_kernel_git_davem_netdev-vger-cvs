@@ -1,4 +1,4 @@
-/* $Id: rtrap.S,v 1.21 1996-02-20 07:45:11 davem Exp $
+/* $Id: rtrap.S,v 1.22 1996-03-07 06:26:51 davem Exp $
  * rtrap.S: Return from Sparc trap low-level code.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -69,7 +69,7 @@ ret_trap_entry:
 
 signal_p:
 	/* No signals for swapper. */
-	LOAD_CURRENT(twin_tmp1)
+	LOAD_CURRENT(twin_tmp1, twin_tmp3)
 	set	C_LABEL(init_task), %twin_tmp3
 	cmp	%twin_tmp3, %twin_tmp1
 	be	ret_trap_continue
@@ -91,7 +91,7 @@ ret_trap_continue:
 	WRITE_PAUSE
 
 	/* If not current fpu proc, disable fp-ops */
-	LOAD_CURRENT(twin_tmp2)
+	LOAD_CURRENT(twin_tmp2, twin_tmp1)
 	set	C_LABEL(last_task_used_math), %twin_tmp1
 	ld	[%twin_tmp1], %twin_tmp1
 	cmp	%twin_tmp2, %twin_tmp1

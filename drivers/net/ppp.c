@@ -59,7 +59,7 @@
 #define PPP_MAX_DEV	256
 #endif
 
-/* $Id: ppp.c,v 1.5 1996/01/03 03:40:23 davem Exp $
+/* $Id: ppp.c,v 1.6 1996/02/25 06:53:10 davem Exp $
  * Added dynamic allocation of channels to eliminate
  *   compiled-in limits on the number of channels.
  *
@@ -87,7 +87,7 @@
 #include <asm/system.h>
 #include <asm/bitops.h>
 #include <asm/segment.h>
-#include <net/if.h>
+#include <linux/if.h>
 #include <linux/if_ether.h>
 #include <linux/netdevice.h>
 #include <linux/skbuff.h>
@@ -101,8 +101,8 @@ typedef struct sk_buff	     sk_buff;
 #define skb_data(skb)	     ((unsigned char *) (skb)->data)
 #endif
 
-#include <netinet/ip.h>
-#include <netinet/tcp.h>
+#include <linux/ip.h>
+#include <linux/tcp.h>
 #include <linux/if_arp.h>
 #include "slhc.h"
 #include <linux/ppp_defs.h>

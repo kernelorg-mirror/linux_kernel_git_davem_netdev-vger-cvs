@@ -1,4 +1,4 @@
-/* $Id: head.S,v 1.47 1996-02-15 09:11:57 davem Exp $
+/* $Id: head.S,v 1.48 1996-03-07 06:26:45 davem Exp $
  * head.S: The initial boot code for the Sparc port of Linux.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -648,7 +648,7 @@ sun4c_continue_boot:
 		st	%g4, [%g2]
 
 		/* So now this should work. */
-		LOAD_CURRENT(g2)
+		LOAD_CURRENT(g2, g4)
 		set	C_LABEL(bootup_kernel_stack), %g4
 		st	%g4, [%g2 + TASK_KSTACK_PG]
 		st	%g0, [%g2 + THREAD_UMASK]

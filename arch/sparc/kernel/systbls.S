@@ -1,4 +1,4 @@
-/* $Id: systbls.S,v 1.30 1996-03-04 18:29:48 miguel Exp $
+/* $Id: systbls.S,v 1.31 1996-03-07 06:27:02 davem Exp $
  * systbls.S: System call entry point tables for OS compatability.
  *            The native Linux system call table lives here also.
  *
@@ -138,7 +138,7 @@ C_LABEL(sys_call_table):
 	.globl C_LABEL(sunos_sys_table)
 C_LABEL(sunos_sys_table):
 /*0*/	.long C_LABEL(sunos_indir), C_LABEL(sys_exit), C_LABEL(sys_fork)
-	.long C_LABEL(sys_read), LOWSYS(write), C_LABEL(sys_open)
+	.long C_LABEL(sys_read), C_LABEL(sys_write), C_LABEL(sys_open)
 	.long C_LABEL(sys_close), C_LABEL(sunos_wait4), C_LABEL(sys_creat)
 	.long C_LABEL(sys_link), C_LABEL(sys_unlink), C_LABEL(sunos_execv)
 	.long C_LABEL(sys_chdir), C_LABEL(sunos_nosys), C_LABEL(sys_mknod)

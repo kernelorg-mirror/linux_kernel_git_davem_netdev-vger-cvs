@@ -1,4 +1,4 @@
-/* $Id: time.c,v 1.7 1996-03-01 07:16:05 davem Exp $
+/* $Id: time.c,v 1.8 1996-03-07 06:27:05 davem Exp $
  * linux/arch/sparc/kernel/time.c
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -18,6 +18,7 @@
 #include <asm/timer.h>
 #include <asm/mostek.h>
 #include <asm/system.h>
+#include <asm/irq.h>
 #include <asm/io.h>
 
 #define TIMER_IRQ  10    /* Also at level 14, but we ignore that one. */
@@ -35,7 +36,7 @@ static int set_rtc_mmss(unsigned long);
  * timer_interrupt() needs to keep up the real-time clock,
  * as well as call the "do_timer()" routine every clocktick
  */
-void timer_interrupt(int irq, struct pt_regs * regs)
+void timer_interrupt(int irq, void *dev_id, struct pt_regs * regs)
 {
 	/* last time the cmos clock got updated */
 	static long last_rtc_update=0;
@@ -236,7 +237,8 @@ void time_init(void)
 	struct mostek48t02 *mregs;
 
 	clock_probe();
-	request_irq(TIMER_IRQ, timer_interrupt, SA_INTERRUPT, "timer");
+	/*	request_irq(TIMER_IRQ, timer_interrupt, SA_INTERRUPT, "timer", NULL); */
+	enable_irq(TIMER_IRQ);
 	mregs = mstk48t02_regs;
 	if(!mregs) {
 		prom_printf("Something wrong, clock regs not mapped yet.\n");

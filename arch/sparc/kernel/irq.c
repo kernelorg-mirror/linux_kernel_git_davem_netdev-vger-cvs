@@ -1,4 +1,4 @@
-/*  $Id: irq.c,v 1.34 1996-02-20 07:45:04 davem Exp $
+/*  $Id: irq.c,v 1.35 1996-03-07 06:26:49 davem Exp $
  *  arch/sparc/kernel/irq.c:  Interrupt request handling routines. On the
  *                            Sparc the IRQ's are basically 'cast in stone'
  *                            and you are supposed to probe the prom's device
@@ -16,6 +16,7 @@
 #include <linux/signal.h>
 #include <linux/sched.h>
 #include <linux/interrupt.h>
+#include <linux/malloc.h>
 
 #include <asm/ptrace.h>
 #include <asm/processor.h>
@@ -140,88 +141,122 @@ void enable_irq(unsigned int irq_nr)
 /*
  * Initial irq handlers.
  */
-struct irqaction {
-	void (*handler)(int, struct pt_regs *);
-	unsigned long flags;
-	unsigned long mask;
-	const char *name;
+extern void timer_interrupt(int, void *, struct pt_regs *);
+extern void rs_interrupt(int, void *, struct pt_regs *);
+
+static struct irqaction timer_irq = {
+	timer_interrupt,
+	SA_INTERRUPT,
+	0, "timer",
+	NULL, NULL
 };
 
-static struct irqaction irq_action[16] = {
-  { NULL, 0, 0, NULL }, { NULL, 0, 0, NULL },
-  { NULL, 0, 0, NULL }, { NULL, 0, 0, NULL },
-  { NULL, 0, 0, NULL }, { NULL, 0, 0, NULL },
-  { NULL, 0, 0, NULL }, { NULL, 0, 0, NULL },
-  { NULL, 0, 0, NULL }, { NULL, 0, 0, NULL },
-  { NULL, 0, 0, NULL }, { NULL, 0, 0, NULL },
-  { NULL, 0, 0, NULL }, { NULL, 0, 0, NULL },
-  { NULL, 0, 0, NULL }, { NULL, 0, 0, NULL }
+static struct irqaction serial_irq = {
+	rs_interrupt,
+	SA_INTERRUPT,
+	0, "zilog serial",
+	NULL, NULL
+};
+
+static struct irqaction *irq_action[16] = {
+	  NULL, NULL, NULL, NULL, NULL, NULL , NULL, NULL,
+	  NULL, NULL, &timer_irq, NULL, &serial_irq, NULL , NULL, NULL
 };
 
 
 int get_irq_list(char *buf)
 {
 	int i, len = 0;
-	struct irqaction * action = irq_action;
+	struct irqaction * action;
 
-	for (i = 0 ; i < 16 ; i++, action++) {
-		if (!action->handler)
-			continue;
-		len += sprintf(buf+len, "%2d: %8d %c %s\n",
-			       i, kstat.interrupts[i],
-			       (action->flags & SA_INTERRUPT) ? '+' : ' ',
-			       action->name);
+	for (i = 0 ; i < 16 ; i++) {
+	        action = *(i + irq_action);
+		if (!action) 
+		        continue;
+		len += sprintf(buf+len, "%2d: %8d %c %s",
+			i, kstat.interrupts[i],
+			(action->flags & SA_INTERRUPT) ? '+' : ' ',
+			action->name);
+		for (action=action->next; action; action = action->next) {
+			len += sprintf(buf+len, ",%s %s",
+				(action->flags & SA_INTERRUPT) ? " +" : "",
+				action->name);
+		}
+		len += sprintf(buf+len, "\n");
 	}
 	return len;
 }
 
-void free_irq(unsigned int irq)
+void free_irq(unsigned int irq, void *dev_id)
 {
-        struct irqaction * action = irq + irq_action;
+	struct irqaction * action = *(irq + irq_action);
+	struct irqaction * tmp = NULL;
         unsigned long flags;
 
         if (irq > 14) {  /* 14 irq levels on the sparc */
                 printk("Trying to free bogus IRQ %d\n", irq);
                 return;
         }
-        if (!action->handler) {
-                printk("Trying to free free IRQ%d\n", irq);
-                return;
-        }
+	if (!action->handler) {
+		printk("Trying to free free IRQ%d\n",irq);
+		return;
+	}
+	if (dev_id) {
+		for (; action; action = action->next) {
+			if (action->dev_id == dev_id) break;
+			tmp = action;
+		}
+		if (!action) {
+			printk("Trying to free free shared IRQ%d\n",irq);
+			return;
+		}
+	} else if (action->flags & SA_SHIRQ) {
+		printk("Trying to free shared IRQ%d with NULL device ID\n", irq);
+		return;
+	}
         save_flags(flags); cli();
-        disable_irq(irq);
-        action->handler = NULL;
-        action->flags = 0;
-        action->mask = 0;
-        action->name = NULL;
+	if (action && tmp)
+		tmp->next = action->next;
+	else
+		*(irq + irq_action) = action->next;
+
+	kfree_s(action, sizeof(struct irqaction));
+
+	if (!(*(irq + irq_action)))
+		disable_irq(irq);
+
         restore_flags(flags);
 }
 
-void unexpected_irq(int irq, struct pt_regs * regs)
+void unexpected_irq(int irq, void *dev_id, struct pt_regs * regs)
 {
         int i;
+	struct irqaction * action = *(irq + irq_action);
 
         printk("IO device interrupt, irq = %d\n", irq);
         printk("PC = %08lx NPC = %08lx FP=%08lx\n", regs->pc, 
 		    regs->npc, regs->u_regs[14]);
         printk("Expecting: ");
         for (i = 0; i < 16; i++)
-                if (irq_action[i].handler)
-                        prom_printf("[%s:%d:0x%x] ", irq_action[i].name, (int) i,
-			       (unsigned int) irq_action[i].handler);
+                if (action->handler)
+                        prom_printf("[%s:%d:0x%x] ", action->name, (int) i,
+				    (unsigned int) action->handler);
         printk("AIEEE\n");
 	panic("bogus interrupt received");
 }
 
 void handler_irq(int irq, struct pt_regs * regs)
 {
-	struct irqaction * action = irq_action + irq;
+	struct irqaction * action = *(irq + irq_action);
 
 	kstat.interrupts[irq]++;
-	if (!action->handler)
-		unexpected_irq(irq, regs);
-	else
-		action->handler(irq, regs);
+	while (action) {
+		if (!action->handler)
+			unexpected_irq(irq, action->dev_id, regs);
+		else
+			action->handler(irq, action->dev_id, regs);
+		action = action->next;
+	}
 }
 
 /*
@@ -233,11 +268,13 @@ void handler_irq(int irq, struct pt_regs * regs)
  */
 asmlinkage void do_IRQ(int irq, struct pt_regs * regs)
 {
-	struct irqaction *action = irq + irq_action;
+	struct irqaction * action = *(irq + irq_action);
 
 	kstat.interrupts[irq]++;
-	action->handler(irq, regs);
-	return;
+	while (action) {
+		action->handler(irq, action->dev_id, regs);
+		action = action->next;
+	}
 }
 
 /*
@@ -252,7 +289,10 @@ asmlinkage void do_fast_IRQ(int irq)
 	return;
 }
 
-int request_fast_irq(unsigned int irq, void (*handler)(int, struct pt_regs *),
+/* Fast IRQ's on the Sparc can only have one routine attached to them,
+ * thus no sharing possible.
+ */
+int request_fast_irq(unsigned int irq, void (*handler)(int, void *, struct pt_regs *),
 		     unsigned long irqflags, const char *devname)
 {
 	struct irqaction *action;
@@ -260,13 +300,27 @@ int request_fast_irq(unsigned int irq, void (*handler)(int, struct pt_regs *),
 
 	if(irq > 14)
 		return -EINVAL;
-	action = irq + irq_action;
-	if(action->handler)
-		return -EBUSY;
 	if(!handler)
 		return -EINVAL;
+	action = *(irq + irq_action);
+	if(action) {
+		if(action->flags & SA_SHIRQ)
+			panic("Trying to register fast irq when already shared.\n");
+		if(irqflags & SA_SHIRQ)
+			panic("Trying to register fast irq as shared.\n");
+
+		/* Anyway, someone already owns it so cannot be made fast. */
+		return -EBUSY;
+	}
 
 	save_flags(flags); cli();
+
+	action = (struct irqaction *)kmalloc(sizeof(struct irqaction), GFP_KERNEL);
+
+	if (!action) { 
+		restore_flags(flags);
+		return -ENOMEM;
+	}
 
 	/* Dork with trap table if we get this far. */
 	sparc_ttable[SP_TRAP_IRQ1+(irq-1)].inst_one =
@@ -280,31 +334,58 @@ int request_fast_irq(unsigned int irq, void (*handler)(int, struct pt_regs *),
 	action->flags = irqflags;
 	action->mask = 0;
 	action->name = devname;
+	action->dev_id = NULL;
+
+	*(irq + irq_action) = action;
 
 	restore_flags(flags);
 	return 0;
 }
 
-int request_irq(unsigned int irq, void (*handler)(int, struct pt_regs *),
-		unsigned long irqflags, const char * devname)
+int request_irq(unsigned int irq, void (*handler)(int, void *, struct pt_regs *),
+		unsigned long irqflags, const char * devname, void *dev_id)
 {
-	struct irqaction *action;
+	struct irqaction * action, *tmp = NULL;
 	unsigned long flags;
 
 	if(irq > 14)
 		return -EINVAL;
 
-	action = irq + irq_action;
-	if(action->handler)
-		return -EBUSY;
-	if(!handler)
-		return -EINVAL;
+	if (!handler)
+	    return -EINVAL;
+	action = *(irq + irq_action);
+	if (action) {
+		if ((action->flags & SA_SHIRQ) && (irqflags & SA_SHIRQ)) {
+			for (tmp = action; tmp->next; tmp = tmp->next);
+		} else {
+			return -EBUSY;
+		}
+		if ((action->flags & SA_INTERRUPT) ^ (irqflags & SA_INTERRUPT)) {
+			printk("Attempt to mix fast and slow interrupts on IRQ%d denied\n", irq);
+			return -EBUSY;
+		}   
+	}
 
 	save_flags(flags); cli();
+	action = (struct irqaction *)kmalloc(sizeof(struct irqaction), GFP_KERNEL);
+
+	if (!action) { 
+		restore_flags(flags);
+		return -ENOMEM;
+	}
+
 	action->handler = handler;
 	action->flags = irqflags;
 	action->mask = 0;
 	action->name = devname;
+	action->next = NULL;
+	action->dev_id = dev_id;
+
+	if (tmp)
+		tmp->next = action;
+	else
+		*(irq + irq_action) = action;
+
 	enable_irq(irq);
 	restore_flags(flags);
 	return 0;

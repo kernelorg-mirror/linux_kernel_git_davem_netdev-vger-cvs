@@ -36,7 +36,7 @@ LABEL(sunosnop):
 
 	.globl	LABEL(sunosgetpid)
 LABEL(sunosgetpid):
-	LOAD_CURRENT(l4)
+	LOAD_CURRENT(l4, l5)
 	ld	[%l4 + 108], %i0
 	ld	[%l4 + 256], %l5
 	ld	[%l5 + 108], %i1
@@ -44,14 +44,14 @@ LABEL(sunosgetpid):
 
 	.globl	LABEL(sunosgetuid)
 LABEL(sunosgetuid):
-	LOAD_CURRENT(l4)
+	LOAD_CURRENT(l4, l5)
 	lduh	[%l4 + 280], %i0
 	lduh	[%l4 + 282], %i1
 	CC_AND_RETT
 
 	.globl	LABEL(sunosgetgid)
 LABEL(sunosgetgid):
-	LOAD_CURRENT(l4)
+	LOAD_CURRENT(l4, l5)
 	lduh	[%l4 + 288], %i0
 	lduh	[%l4 + 290], %i1
 	CC_AND_RETT
@@ -68,7 +68,7 @@ LABEL(sunosgdtsize):
 
 	.globl	LABEL(sunossblock)
 LABEL(sunossblock):
-	LOAD_CURRENT(l4)
+	LOAD_CURRENT(l4, l5)
 	set	-65793, %l5
 	and	%i0, %l5, %l5
 	ld	[%l4 + TASK_BLOCKED], %i0
@@ -78,7 +78,7 @@ LABEL(sunossblock):
 
 	.globl	LABEL(sunossmask)
 LABEL(sunossmask):
-	LOAD_CURRENT(l4)
+	LOAD_CURRENT(l4, l5)
 	set	-65793, %l5
 	and	%i0, %l5, %l5
 	ld	[%l4 + TASK_BLOCKED], %i0
@@ -92,7 +92,7 @@ LABEL(getpagesize):
 
 	.globl	LABEL(umask)
 LABEL(umask):
-	LOAD_CURRENT(l4)
+	LOAD_CURRENT(l4, l5)
 	ld	[%l4 + 1560], %l5
 	and	%i0, 511, %l4
 	lduh	[%l5 + 4], %i0
@@ -105,7 +105,7 @@ LABEL(write):
 	bgu,a	write_error_return
 	 mov	EBADF, %i0
 
-	LOAD_CURRENT(l4)
+	LOAD_CURRENT(l4, l5)
 	ld	[%l4 + 1564], %l5
 	sll	%i0, 2, %l6
 	add	%l5, %l6, %l5
@@ -189,33 +189,3 @@ write_error_return:
 	/* XXX sys_getpgid() XXX */
 	/* XXX sys_setsid() XXX */
 	/* XXX sys_getsid() XXX */
-
-
-
-	/* XXX FIXME, Only works on srmmu's for now XXX */
-#if 0
-	set	0xf0000000, %l4
-	cmp	%i1, %l4
-	bgeu,a	write_error_return
-	 mov	EFAULT, %i0
-
-	set	0x1000, %l3	/* PAGE_SIZE */
-	mov	%i1, %l4	/* base address */
-	andn	%l4, -4096, %l4	/* only page bits */
-	or	%l4, 0x400, %l4	/* or in srmmu "probe pte" bit */
-	add	%l4, %i2, %l5	/* upper limit */
-vrfyarea_srmmu:
-	or	%l4, 0x400, %l6
-	lda	[%l6] 0x03, %l6
-	cmp	%l6, 0
-	be,a	write_error_return
-	 mov	EFAULT, %i0
-	andcc	%l6, 0x10, %g0
-	bne,a	write_error_return
-	 mov	EFAULT, %i0
-	add	%l4, %l3, %l4
-	cmp	%l4, %l5
-	blu	vrfyarea_srmmu
-	 nop
-#endif
-	
