@@ -51,7 +51,7 @@
  */	
 #define LOAD_BATS(RA,RB) \
 	mfspr	RA,PVR		; \
-	srwi	r5,r5,16	; \
+	srwi	RA,RA,16	; \
 	cmpi	0,RA,1		; \
 	beq	199f		; \
 	/* load bats for 60x */	; \
@@ -916,6 +916,7 @@ start_here:
 	bdnz	3b
 
 	lis	r3,_machine@ha
+	addis	r3,r3,-KERNELBASE@h
 	lwz	r0,_machine@l(r3)
 	cmpi	0,r0,_MACH_Pmac
 	beq	99f

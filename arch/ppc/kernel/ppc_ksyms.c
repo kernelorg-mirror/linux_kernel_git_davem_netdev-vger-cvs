@@ -13,6 +13,7 @@
 #include <asm/atomic.h>
 #include <asm/bitops.h>
 #include <asm/checksum.h>
+#include <asm/pgtable.h>
 #include <asm/cuda.h>
 #include <asm/prom.h>
 #include <asm/system.h>
@@ -28,6 +29,8 @@ void ProgramCheckException();
 void SingleStepException();
 void FloatingPointCheckException();
 void sys_sigreturn();
+extern unsigned lost_interrupts;
+extern void do_lost_interrupts(unsigned long);
 
 EXPORT_SYMBOL(do_signal);
 EXPORT_SYMBOL(syscall_trace);
@@ -40,6 +43,8 @@ EXPORT_SYMBOL(AlignmentException);
 EXPORT_SYMBOL(ProgramCheckException);
 EXPORT_SYMBOL(SingleStepException);
 EXPORT_SYMBOL(sys_sigreturn);
+EXPORT_SYMBOL(lost_interrupts);
+EXPORT_SYMBOL(do_lost_interrupts);
 
 EXPORT_SYMBOL(atomic_add);
 EXPORT_SYMBOL(atomic_sub);
@@ -118,6 +123,7 @@ EXPORT_SYMBOL(_enable_interrupts);
 EXPORT_SYMBOL(flush_instruction_cache);
 EXPORT_SYMBOL(_get_PVR);
 EXPORT_SYMBOL(giveup_fpu);
+EXPORT_SYMBOL(flush_icache_range);
 EXPORT_SYMBOL(xchg_u32);
 
 EXPORT_SYMBOL(cuda_request);
