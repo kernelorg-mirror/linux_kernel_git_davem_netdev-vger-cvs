@@ -1,4 +1,4 @@
-/* $Id: io.h,v 1.37 2001-11-10 08:29:59 davem Exp $ */
+/* $Id: io.h,v 1.38 2001-11-10 08:42:05 davem Exp $ */
 #ifndef __SPARC64_IO_H
 #define __SPARC64_IO_H
 
@@ -26,9 +26,9 @@ extern unsigned long pci_memspace_mask;
 
 #define bus_dvma_to_mem(__vaddr) ((__vaddr) & pci_memspace_mask)
 
-extern __inline__ unsigned int inb(unsigned long addr)
+extern __inline__ u8 inb(unsigned long addr)
 {
-	unsigned int ret;
+	u8 ret;
 
 	__asm__ __volatile__("lduba\t[%1] %2, %0\t/* pci_inb */"
 			     : "=r" (ret)
@@ -37,9 +37,9 @@ extern __inline__ unsigned int inb(unsigned long addr)
 	return ret;
 }
 
-extern __inline__ unsigned int inw(unsigned long addr)
+extern __inline__ u16 inw(unsigned long addr)
 {
-	unsigned int ret;
+	u16 ret;
 
 	__asm__ __volatile__("lduha\t[%1] %2, %0\t/* pci_inw */"
 			     : "=r" (ret)
@@ -48,9 +48,9 @@ extern __inline__ unsigned int inw(unsigned long addr)
 	return ret;
 }
 
-extern __inline__ unsigned int inl(unsigned long addr)
+extern __inline__ u32 inl(unsigned long addr)
 {
-	unsigned int ret;
+	u32 ret;
 
 	__asm__ __volatile__("lduwa\t[%1] %2, %0\t/* pci_inl */"
 			     : "=r" (ret)
@@ -59,21 +59,21 @@ extern __inline__ unsigned int inl(unsigned long addr)
 	return ret;
 }
 
-extern __inline__ void outb(unsigned char b, unsigned long addr)
+extern __inline__ void outb(u8 b, unsigned long addr)
 {
 	__asm__ __volatile__("stba\t%r0, [%1] %2\t/* pci_outb */"
 			     : /* no outputs */
 			     : "Jr" (b), "r" (addr), "i" (ASI_PHYS_BYPASS_EC_E_L));
 }
 
-extern __inline__ void outw(unsigned short w, unsigned long addr)
+extern __inline__ void outw(u16 w, unsigned long addr)
 {
 	__asm__ __volatile__("stha\t%r0, [%1] %2\t/* pci_outw */"
 			     : /* no outputs */
 			     : "Jr" (w), "r" (addr), "i" (ASI_PHYS_BYPASS_EC_E_L));
 }
 
-extern __inline__ void outl(unsigned int l, unsigned long addr)
+extern __inline__ void outl(u32 l, unsigned long addr)
 {
 	__asm__ __volatile__("stwa\t%r0, [%1] %2\t/* pci_outl */"
 			     : /* no outputs */
@@ -97,7 +97,7 @@ extern void insl(unsigned long addr, void *dst, unsigned long count);
 /* Memory functions, same as I/O accesses on Ultra. */
 extern __inline__ u8 _readb(unsigned long addr)
 {
-	unsigned int ret;
+	u8 ret;
 
 	__asm__ __volatile__("lduba\t[%1] %2, %0\t/* pci_readb */"
 			     : "=r" (ret)
@@ -108,7 +108,7 @@ extern __inline__ u8 _readb(unsigned long addr)
 
 extern __inline__ u16 _readw(unsigned long addr)
 {
-	unsigned int ret;
+	u16 ret;
 
 	__asm__ __volatile__("lduha\t[%1] %2, %0\t/* pci_readw */"
 			     : "=r" (ret)
@@ -119,7 +119,7 @@ extern __inline__ u16 _readw(unsigned long addr)
 
 extern __inline__ u32 _readl(unsigned long addr)
 {
-	unsigned int ret;
+	u32 ret;
 
 	__asm__ __volatile__("lduwa\t[%1] %2, %0\t/* pci_readl */"
 			     : "=r" (ret)
