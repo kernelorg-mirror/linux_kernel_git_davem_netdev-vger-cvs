@@ -1,4 +1,4 @@
-/* $Id: unistd.h,v 1.21 1996-04-25 06:13:35 davem Exp $ */
+/* $Id: unistd.h,v 1.22 1996-05-17 10:38:55 davem Exp $ */
 #ifndef _SPARC_UNISTD_H
 #define _SPARC_UNISTD_H
 
@@ -320,7 +320,7 @@ __asm__ volatile ("or %%g0, %0, %%g1\n\t" \
 		  "t 0x10\n\t" \
 		  "bcc 1f\n\t" \
 		  "or %%g0, %%o0, %0\n\t" \
-		  "sub %%g0,%%o0,%0\n\t" \
+		  "sub %%g0, %%o0, %0\n\t" \
 		  "1:\n\t" \
 		  : "=r" (__res), "=r" ((long)(arg1)), "=r" ((long)(arg2)) \
 		  : "0" (__NR_##name),"1" ((long)(arg1)),"2" ((long)(arg2)) \
@@ -398,8 +398,8 @@ __asm__ volatile ("or %%g0, %1, %%o0\n\t" \
 		  "sub %%g0, %%o0, %0\n\t" \
 		  "1:\n\t" \
 		  : "=r" (__res) \
-		  : "0" ((long)(arg1)),"1" ((long)(arg2)), \
-		    "2" ((long)(arg3)),"3" ((long)(arg4)),"4" ((long)(arg5)), \
+		  : "r" ((long)(arg1)),"r" ((long)(arg2)), \
+		    "r" ((long)(arg3)),"r" ((long)(arg4)),"r" ((long)(arg5)), \
 		    "i" (__NR_##name)  \
 		  : "g1", "o0", "o1", "o2", "o3", "o4"); \
 if (__res>=0) \

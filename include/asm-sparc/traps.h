@@ -1,4 +1,4 @@
-/* $Id: traps.h,v 1.7 1996-05-05 03:03:01 zaitcev Exp $
+/* $Id: traps.h,v 1.8 1996-05-17 10:38:53 davem Exp $
  * traps.h:  Format of entries for the Sparc trap table.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -8,6 +8,8 @@
 #define _SPARC_TRAPS_H
 
 #define NUM_SPARC_TRAPS  255
+
+#ifndef __ASSEMBLY__
 
 /* This is for V8 and V9 compliant Sparc CPUS */
 struct tt_entry {
@@ -46,6 +48,8 @@ extern __inline__ unsigned long get_tbr(void)
 	__asm__ __volatile__("rd %%tbr, %0\n\t" : "=r" (tbr));
 	return tbr;
 }
+
+#endif /* !(__ASSEMBLY__) */
 
 /* For patching the trap table at boot time, we need to know how to
  * form various common Sparc instructions.  Thus these macros...

@@ -12,7 +12,6 @@
 #include <linux/module.h>
 #include <linux/config.h>
 #include <linux/kernel.h>
-#include <linux/smp.h>
 #include <linux/fs.h>
 #include <linux/blkdev.h>
 #include <linux/sched.h>
@@ -45,8 +44,6 @@
 #include <linux/skbuff.h>
 #include <linux/genhd.h>
 #include <linux/swap.h>
-
-extern unsigned char aux_device_present, kbd_read_mask;
 
 #ifdef CONFIG_PCI
 #include <linux/bios32.h>
@@ -345,9 +342,6 @@ struct symbol_table symbol_table = {
 /* all busmice */
 	X(add_mouse_randomness),
 	X(fasync_helper),
-/* psaux mouse */
-	X(aux_device_present),
-	X(kbd_read_mask),
 
 #ifdef CONFIG_BLK_DEV_IDE_PCMCIA
 	X(ide_register),

@@ -3,6 +3,11 @@
 #
 
 #
+# Loadable module support
+#
+# CONFIG_MODULES is not set
+
+#
 # General setup
 #
 # CONFIG_AP1000 is not set

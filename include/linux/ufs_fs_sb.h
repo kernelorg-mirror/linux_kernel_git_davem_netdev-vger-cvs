@@ -6,12 +6,14 @@
  * Laboratory for Computer Science Research Computing Facility
  * Rutgers, The State University of New Jersey
  *
- * $Id: ufs_fs_sb.h,v 1.2 1996/04/25 09:12:17 davem Exp $
+ * $Id: ufs_fs_sb.h,v 1.3 1996/05/03 04:02:27 davem Exp $
  *
  */
 
 #ifndef __LINUX_UFS_FS_SB_H
 #define __LINUX_UFS_FS_SB_H
+
+#include <linux/ufs_fs.h>
 
 struct ufs_sb_info {
 	struct ufs_superblock * s_raw_sb;

@@ -1,0 +1,93 @@
+/* $Id: sparc_ksyms.c,v 1.1 1996-05-17 10:38:47 davem Exp $
+ * arch/sparc/kernel/ksyms.c: Sparc specific ksyms support.
+ *
+ * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
+ */
+
+#include <linux/module.h>
+#include <linux/config.h>
+#include <linux/types.h>
+#include <linux/string.h>
+
+#include <asm/oplib.h>
+#include <asm/delay.h>
+#include <asm/system.h>
+#include <asm/auxio.h>
+#include <asm/pgtable.h>
+#include <asm/io.h>
+#include <asm/irq.h>
+#include <asm/idprom.h>
+
+extern int active_ds; /* from process.c */
+
+extern void bcopy (const char *src, char *dst, int len);
+extern int __ashrdi3(int, int);
+
+/* One thing to note is that the way the symbols of the mul/div
+ * support routines are named is a mess, they all start with
+ * a '.' which makes it a bitch to export, here is the trick:
+ */
+#define DD(sym) extern int __sparc_dot_ ## sym (int) __asm__("." ## #sym)
+#define XD(sym) { (void *) & __sparc_dot_ ## sym, "." ## #sym }
+#define XN(sym) { (void *) & sym, #sym }
+
+DD(rem);
+DD(urem);
+DD(div);
+DD(udiv);
+DD(mul);
+DD(umul);
+
+static struct symbol_table arch_symbol_table = {
+#include <linux/symtab_begin.h>
+
+	/* used by the iso filesystem */
+	X(active_ds),
+
+	/* used by various drivers */
+	X(udelay),
+	X(sparc_cpu_model),
+	X(auxio_register),
+	X(request_fast_irq),
+	X(sparc_alloc_io),
+	X(mmu_unlockarea),
+	X(mmu_lockarea),
+
+	/* prom symbols */
+	X(idprom),
+	X(prom_root_node),
+	X(prom_getchild),
+	X(prom_searchsiblings),
+	X(prom_apply_obio_ranges),
+	X(prom_getproperty),
+
+	/* sparc libary symbols */
+	X(bcopy),
+	X(memmove),
+	X(memcpy),
+	X(memset),
+	X(memcmp),
+	X(strlen),
+	X(strcat),
+	X(strncat),
+	X(strcmp),
+	X(strncmp),
+	X(strchr),
+	X(strtok),
+
+	/* no version information on these! */
+	XN(__ashrdi3),
+
+	XD(rem),
+	XD(urem),
+	XD(mul),
+	XD(umul),
+	XD(div),
+	XD(udiv),
+#include <linux/symtab_end.h>
+};
+
+void arch_syms_export(void)
+{
+	register_symtab(&arch_symbol_table);
+}
