@@ -446,16 +446,6 @@ static struct display_switch fbcon_aty32;
 #endif
 
 
-#ifdef CONFIG_FB_COMPAT_XPMAC
-extern struct vc_mode display_info;
-extern struct fb_info *console_fb_info;
-extern int (*console_setmode_ptr)(struct vc_mode *, int);
-extern int (*console_set_cmap_ptr)(struct fb_cmap *, int, int,
-				   struct fb_info *);
-static int atyfb_console_setmode(struct vc_mode *, int);
-#endif /* CONFIG_FB_COMPAT_XPMAC */
-
-
     /*
      *  Internal routines
      */
@@ -2454,11 +2444,8 @@ __initfunc(void atyfb_of_init(struct device_node *dp))
 	}
 
 #ifdef CONFIG_FB_COMPAT_XPMAC
-	if (!console_fb_info) {
+	if (!console_fb_info)
 	    console_fb_info = &info->fb_info;
-	    console_setmode_ptr = atyfb_console_setmode;
-	    console_set_cmap_ptr = atyfb_set_cmap;
-	}
 #endif /* CONFIG_FB_COMPAT_XPMAC */
     }
 }
@@ -2874,46 +2861,3 @@ static struct display_switch fbcon_aty32 = {
     fbcon_aty32_putcs, fbcon_cfb32_revc, NULL, NULL, FONTWIDTH(8)
 };
 #endif
-
-
-#ifdef CONFIG_FB_COMPAT_XPMAC
-
-    /*
-     *  Backward compatibility mode for Xpmac
-     *
-     *  This should move to offb.c once this driver supports arbitrary video
-     *  modes
-     */
-
-static int atyfb_console_setmode(struct vc_mode *mode, int doit)
-{
-    struct fb_var_screeninfo var;
-    struct atyfb_par par;
-    int vmode, cmode;
-
-    if (mode->mode <= 0 || mode->mode > VMODE_MAX )
-	return -EINVAL;
-    vmode = mode->mode;
-
-    switch (mode->depth) {
-	case 24:
-	case 32:
-	    cmode = CMODE_32;
-	    break;
-	case 16:
-	    cmode = CMODE_16;
-	    break;
-	case 8:
-	case 0:			/* (default) */
-	    cmode = CMODE_8;
-	    break;
-	default:
-	    return -EINVAL;
-    }
-    init_par(&par, vmode, cmode);
-    encode_var(&var, &par, (struct fb_info_aty *)console_fb_info);
-    var.activate = doit ? FB_ACTIVATE_NOW : FB_ACTIVATE_TEST;
-    return atyfb_set_var(&var, currcon, console_fb_info);
-}
-
-#endif /* CONFIG_FB_COMPAT_XPMAC */
