@@ -308,7 +308,6 @@
 #define __NR_capget			368
 #define __NR_capset			369
 
-
 #if defined(__LIBRARY__) && defined(__GNUC__)
 
 #define _syscall_return(type)						\
