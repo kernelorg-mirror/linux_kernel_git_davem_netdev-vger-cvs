@@ -1,4 +1,4 @@
-/* $Id: head.S,v 1.70 2001-03-09 17:56:37 davem Exp $
+/* $Id: head.S,v 1.71 2001-03-20 05:50:01 davem Exp $
  * head.S: Initial boot code for the Sparc64 port of Linux.
  *
  * Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -399,8 +399,10 @@ cheetah_tlb_fixup:
 	sethi	%hi(tlb_type), %g5
 	stw	%g2, [%g5 + %lo(tlb_type)]
 
-	/* Patch copy operations to cheetah optimized versions. */
+	/* Patch copy/page operations to cheetah optimized versions. */
 	call	cheetah_patch_copyops
+	 nop
+	call	cheetah_patch_pgcopyops
 	 nop
 
 	ba,pt	%xcc, tlb_fixup_done
