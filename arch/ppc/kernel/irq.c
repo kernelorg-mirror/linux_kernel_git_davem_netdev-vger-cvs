@@ -876,7 +876,7 @@ __initfunc(void init_IRQ(void))
 		unmask_irq = chrp_unmask_irq;
 		gg2_int_ack_special = (volatile unsigned char *)
 			ioremap(GG2_INT_ACK_SPECIAL, 1);
-		openpic_init();
+		openpic_init(1);
 		i8259_init();
 		cached_irq_mask[0] = cached_irq_mask[1] = ~0UL;
 #ifdef CONFIG_XMON

@@ -173,7 +173,7 @@ static void openpic_safe_writefield(volatile u_int *addr, u_int mask,
      *  Initialize the OpenPIC
      */
 
-__initfunc(void openpic_init(void))
+__initfunc(void openpic_init(int main_pic))
 {
     u_int t, i;
     u_int vendorid, devid, stepping, timerfreq;
@@ -233,14 +233,7 @@ __initfunc(void openpic_init(void))
     else
 	printk("not set\n");
 
-    /*
-     * We only want to setup the rest on a CHRP since
-     * the primary intr controller on the CHRP is the openpic
-     * but if we have a TotalMP card this isn't the case.
-     * This means we have to rewrite if we want totalMP cards
-     * on a chrp, or add an arg to openpic_init().  -- Cort
-     */
-    if ( _machine == _MACH_chrp )
+    if ( main_pic )
     {
 	    /* Initialize timer interrupts */
 	    for (i = 0; i < OPENPIC_NUM_TIMERS; i++) {
@@ -539,5 +532,3 @@ void openpic_set_sense(u_int irq, int sense)
     			    OPENPIC_SENSE_LEVEL,
 			    (sense ? OPENPIC_SENSE_LEVEL : 0));
 }
-
-
