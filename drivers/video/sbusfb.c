@@ -1079,7 +1079,7 @@ sizechange:
 			add_timer(&fb->cursor.timer);
 		}
 	}
-	fb->cursor.mode = CURSOR_SHAPE | CURSOR_BLINK;
+	fb->cursor.mode = CURSOR_SHAPE;
 	fb->dispsw.set_font = sbusfb_set_font;
 	fb->setup = fb->dispsw.setup;
 	fb->dispsw.setup = sbusfb_disp_setup;
