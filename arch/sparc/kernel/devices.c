@@ -16,6 +16,7 @@ struct prom_cpuinfo linux_cpus[NCPUS];
 int linux_num_cpus;
 
 extern void cpu_probe(void);
+extern void clock_stop_probe(void); /* tadpole.c */
 
 unsigned long
 device_scan(unsigned long mem_start)
