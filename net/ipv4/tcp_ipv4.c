@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.93 1998-03-07 02:24:27 davem Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.94 1998-03-07 19:20:14 davem Exp $
  *
  *		IPv4 specific functions
  *
@@ -160,7 +160,7 @@ static int tcp_v4_verify_bind(struct sock *sk, unsigned short snum)
 		int sk_reuse = sk->reuse;
 		for(sk2 = tb->owners; sk2; sk2 = sk2->tp_pinfo.af_tcp.bind_next) {
 			if(sk->bound_dev_if == sk2->bound_dev_if) {
-				if(sk_reuse || !sk2->reuse || sk2->state == TCP_LISTEN) {
+				if(!sk_reuse || !sk2->reuse || sk2->state == TCP_LISTEN) {
 					if(!sk2->rcv_saddr		||
 					   !sk->rcv_saddr		||
 					   (sk2->rcv_saddr == sk->rcv_saddr))
@@ -171,7 +171,9 @@ static int tcp_v4_verify_bind(struct sock *sk, unsigned short snum)
 		if(sk2 != NULL)
 			result = 1;
 	}
-	if((result == 0) && (tcp_bucket_create(snum) == NULL))
+	if((result == 0) &&
+	   (tb == NULL) &&
+	   (tcp_bucket_create(snum) == NULL))
 		result = 1;
 	SOCKHASH_UNLOCK();
 	return result;
@@ -480,9 +482,10 @@ static inline __u32 tcp_v4_init_sequence(struct sock *sk, struct sk_buff *skb)
  * work.
  */
 
-static int tcp_unique_address(unsigned short snum)
+static int tcp_unique_address(struct sock *sk)
 {
 	struct tcp_bind_bucket *tb;
+	unsigned short snum = sk->num;
 	int retval = 1;
 
 	/* Freeze the hash while we snoop around. */
@@ -490,8 +493,18 @@ static int tcp_unique_address(unsigned short snum)
 	tb = tcp_bound_hash[tcp_bhashfn(snum)];
 	for(; tb; tb = tb->next) {
 		if((tb->port & 0xffff) == snum) {
-			if(tb->owners != NULL)
-				retval = 0;
+			struct sock *sk2;
+
+			for(sk2 = tb->owners; sk2; sk2 = sk2->tp_pinfo.af_tcp.bind_next) {
+				if(sk2 != sk					&&
+				   sk2->daddr == sk->daddr			&&
+				   sk2->dummy_th.dest == sk->dummy_th.dest	&&
+				   sk2->rcv_saddr == sk->rcv_saddr		&&
+				   sk2->bound_dev_if == sk->bound_dev_if) {
+					retval = 0;
+					break;
+				}
+			}
 			break;
 		}
 	}
@@ -546,7 +559,7 @@ int tcp_v4_connect(struct sock *sk, struct sockaddr *uaddr, int addr_len)
 		return -ENETUNREACH;
 	}
 
-	if (!tcp_unique_address(sk->num)) {
+	if (!tcp_unique_address(sk)) {
 		ip_rt_put(rt);
 		return -EADDRNOTAVAIL;
 	}

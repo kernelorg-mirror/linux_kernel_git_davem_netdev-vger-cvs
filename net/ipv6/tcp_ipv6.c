@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: tcp_ipv6.c,v 1.51 1998-03-07 02:24:29 davem Exp $
+ *	$Id: tcp_ipv6.c,v 1.52 1998-03-07 19:20:28 davem Exp $
  *
  *	Based on: 
  *	linux/net/ipv4/tcp.c
@@ -102,7 +102,7 @@ static int tcp_v6_verify_bind(struct sock *sk, unsigned short snum)
 		struct sock *sk2;
 		int sk_reuse = sk->reuse;
 		for(sk2 = tb->owners; sk2; sk2 = sk2->tp_pinfo.af_tcp.bind_next) {
-			if(sk_reuse || !sk2->reuse || sk2->state == TCP_LISTEN) {
+			if(!sk_reuse || !sk2->reuse || sk2->state == TCP_LISTEN) {
 				if(addr_type == IPV6_ADDR_ANY	||
 				   !sk2->rcv_saddr		||
 				   !ipv6_addr_cmp(&sk->net_pinfo.af_inet6.rcv_saddr,
@@ -113,7 +113,9 @@ static int tcp_v6_verify_bind(struct sock *sk, unsigned short snum)
 		if(sk2 != NULL)
 			result = 1;
 	}
-	if((result == 0) && (tcp_bucket_create(snum) == NULL))
+	if((result == 0) &&
+	   (tb == NULL) &&
+	   (tcp_bucket_create(snum) == NULL))
 		result = 1;
 	SOCKHASH_UNLOCK();
 	return result;
