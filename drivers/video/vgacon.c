@@ -292,7 +292,6 @@ static void vgacon_init(struct vc_data *c, int init)
 	c->vc_cols = vga_video_num_columns;
 	c->vc_rows = vga_video_num_lines;
 	c->vc_complement_mask = 0x7700;
-	c->vc_hi_font_mask = (vga_video_type == VIDEO_TYPE_VGAC) ? 0x0800 : 0;
 }
 
 static void vgacon_deinit(struct vc_data *c)
