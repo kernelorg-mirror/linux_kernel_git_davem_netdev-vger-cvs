@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_input.c,v 1.60 1997-09-19 05:18:55 davem Exp $
+ * Version:	$Id: tcp_input.c,v 1.61 1997-10-11 03:04:38 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -63,6 +63,8 @@ static void tcp_cong_avoid_vegas(struct sock *sk, u32 seq, u32 ack,
 #else
 #define SYNC_INIT 1
 #endif
+
+extern int sysctl_tcp_fin_timeout;
 
 int sysctl_tcp_cong_avoidance;
 int sysctl_tcp_hoe_retransmits;
@@ -1797,6 +1799,8 @@ int tcp_rcv_state_process(struct sock *sk, struct sk_buff *skb,
 				tcp_set_state(sk, TCP_FIN_WAIT2);
 				if (!sk->dead)
 					sk->state_change(sk);
+				else
+					tcp_reset_msl_timer(sk, TIME_CLOSE, sysctl_tcp_fin_timeout);
 			}
 			break;
 
