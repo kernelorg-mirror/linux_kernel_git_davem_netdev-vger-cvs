@@ -5,7 +5,7 @@
  *
  *		ROUTE - implementation of the IP router.
  *
- * Version:	$Id: route.c,v 1.36 1997-12-17 20:14:18 kuznet Exp $
+ * Version:	$Id: route.c,v 1.37 1998-01-11 18:42:50 kuznet Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -251,8 +251,8 @@ static void rt_check_expire(unsigned long dummy)
 			if (!rth_next)
 				break;
 
-			if ( rth_next->u.dst.lastuse - rth->u.dst.lastuse > RT_CACHE_BUBBLE_THRESHOLD ||
-			    (rth->u.dst.lastuse - rth_next->u.dst.lastuse < 0 &&
+			if ( (signed)(rth_next->u.dst.lastuse - rth->u.dst.lastuse) > RT_CACHE_BUBBLE_THRESHOLD ||
+			    ((signed)(rth->u.dst.lastuse - rth_next->u.dst.lastuse) < 0 &&
 			     atomic_read(&rth->u.dst.refcnt) < atomic_read(&rth_next->u.dst.refcnt))) {
 #if RT_CACHE_DEBUG >= 2
 				printk("rt_check_expire bubbled %02x@%08x<->%08x\n", rover, rth->rt_dst, rth_next->rt_dst);
@@ -305,7 +305,7 @@ void rt_cache_flush(int delay)
 {
 	start_bh_atomic();
 	if (delay && rt_flush_timer.function &&
-	    rt_flush_timer.expires - jiffies < delay) {
+	    (signed)(rt_flush_timer.expires - jiffies) < delay) {
 		end_bh_atomic();
 		return;
 	}
