@@ -144,17 +144,31 @@ extern void (*invalidate)(void);
 #define SRMMU_LV2_PTSIZE      256
 #define SRMMU_LV3_PTSIZE      256
 
-/* Page table descriptor bits. */
-#define SRMMU_PTD_PTP_SHIFT   0x2
-#define SRMMU_PTD_PTP_MASK    0xfffffffc
-#define SRMMU_PTD_ET_SHIFT    0x0
-#define SRMMU_PTD_ET_MASK     0x00000003
-
 /* Definition of the values in the ET field of PTD's and PTE's */
 #define SRMMU_ET_INVALID      0x0
 #define SRMMU_ET_PTD          0x1
 #define SRMMU_ET_PTE          0x2
 #define SRMMU_ET_RESV         0x3
+#define SRMMU_ET_PTDBAD       0x3   /* Upward compatability my butt. */
+
+/* Page table directory bits.
+ *
+ * ----------------
+ * |  PTP    | ET |
+ * ----------------
+ * 31       2 1  0
+ *
+ * PTP:  The physical page table pointer.  This value appears on
+ *       bits 35->6 on the physical address bus during translation.
+ *
+ * ET:   Entry type field.  Must be 1 for a PTD.
+ */
+
+#define SRMMU_PTD_PTP_SHIFT         0x2
+#define SRMMU_PTD_PTP_MASK          0xfffffffc
+#define SRMMU_PTD_PTP_PADDR_SHIFT   0x4
+#define SRMMU_PTD_ET_SHIFT          0x0
+#define SRMMU_PTD_ET_MASK           0x00000003
 
 /* Page table entry bits.
  *
@@ -164,7 +178,9 @@ extern void (*invalidate)(void);
  * 31                     8   7   6   5  4   2  1  0
  *
  * PPN: Physical page number, high order 24 bits of the 36-bit
- *      physical address
+ *      physical address, thus is you mask off all the non
+ *      PPN bits you have the physical address of your page.
+ *      No shifting necessary.
  *
  * C:   Whether the page is cacheable in the mmu TLB or not.  If
  *      not set the CPU cannot cache values to these addresses. For
@@ -184,18 +200,19 @@ extern void (*invalidate)(void);
  *      with appropriate macros.
  */
 
-#define SRMMU_PTE_PPN_SHIFT   0x8
-#define SRMMU_PTE_PPN_MASK    0xffffff00
-#define SRMMU_PTE_C_SHIFT     0x7
-#define SRMMU_PTE_C_MASK      0x00000080
-#define SRMMU_PTE_M_SHIFT     0x6
-#define SRMMU_PTE_M_MASK      0x00000040
-#define SRMMU_PTE_R_SHIFT     0x5
-#define SRMMU_PTE_R_MASK      0x00000020
-#define SRMMU_PTE_ACC_SHIFT   0x2
-#define SRMMU_PTE_ACC_MASK    0x0000001c
-#define SRMMU_PTE_ET_SHIFT    0x0
-#define SRMMU_PTE_ET_MASK     0x00000003
+#define SRMMU_PTE_PPN_SHIFT         0x8
+#define SRMMU_PTE_PPN_MASK          0xffffff00
+#define SRMMU_PTE_PPN_PADDR_SHIFT   0x4
+#define SRMMU_PTE_C_SHIFT           0x7
+#define SRMMU_PTE_C_MASK            0x00000080
+#define SRMMU_PTE_M_SHIFT           0x6
+#define SRMMU_PTE_M_MASK            0x00000040
+#define SRMMU_PTE_R_SHIFT           0x5
+#define SRMMU_PTE_R_MASK            0x00000020
+#define SRMMU_PTE_ACC_SHIFT         0x2
+#define SRMMU_PTE_ACC_MASK          0x0000001c
+#define SRMMU_PTE_ET_SHIFT          0x0
+#define SRMMU_PTE_ET_MASK           0x00000003
 
 /* SRMMU pte access bits.
  *
@@ -236,13 +253,13 @@ extern __inline__ unsigned long get_segmap(unsigned long addr)
 		       "=r" (entry) :
 		       "r" (addr), "i" (ASI_SEGMAP));
 
-  return (entry&0x7f);
+  return (entry&0xff);
 }
 
 extern __inline__ void put_segmap(unsigned long addr, unsigned long entry)
 {
 
-  __asm__ __volatile__("stba %1, [%0] %2" : : "r" (addr), "r" (entry&0x7f),
+  __asm__ __volatile__("stba %1, [%0] %2" : : "r" (addr), "r" (entry&0xff),
 		       "i" (ASI_SEGMAP));
 
   return;
