@@ -9,8 +9,6 @@
  * to achieve effects such as fast scrolling by changing the origin.
  */
 
-#include <linux/config.h>
-
 #define NPAR 16
 
 struct vc_data {

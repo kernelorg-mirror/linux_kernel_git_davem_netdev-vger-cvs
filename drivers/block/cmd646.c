@@ -1,4 +1,4 @@
-/* $Id: cmd646.c,v 1.9 1998-07-26 03:03:22 davem Exp $
+/* $Id: cmd646.c,v 1.10 1998-08-03 15:28:42 davem Exp $
  * cmd646.c: Enable interrupts at initialization time on Ultra/PCI machines.
  *           Note, this driver is not used at all on other systems because
  *           there the "BIOS" has done all of the following already.
@@ -29,7 +29,7 @@ static int cmd646_config_drive_for_dma(ide_drive_t *drive)
 	 */
 	if((id != NULL) &&
 	   ((id->capability & 1) != 0) &&
-	   !hwif->no_autodma &&
+	   hwif->autodma &&
 	   (drive->media == ide_disk)) {
 		if(id->field_valid & 0x0004) {
 			if(id->dma_ultra & 0x0007)
