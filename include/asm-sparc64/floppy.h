@@ -1,4 +1,4 @@
-/* $Id: floppy.h,v 1.6 1997-09-07 02:56:45 davem Exp $
+/* $Id: floppy.h,v 1.7 1997-09-07 03:34:08 davem Exp $
  * asm-sparc64/floppy.h: Sparc specific parts of the Floppy driver.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -223,7 +223,7 @@ static int sun_fd_request_irq(void)
 		dcookie.real_dev_id = NULL;
 		dcookie.imap = dcookie.iclr = 0;
 		dcookie.pil = -1;
-		dcookie.bus_cookie = floppy_sdev;
+		dcookie.bus_cookie = floppy_sdev->my_bus;
 
 		error = request_fast_irq(FLOPPY_IRQ, floppy_hardint,
 					 (SA_INTERRUPT | SA_SBUS | SA_DCOOKIE),
@@ -380,13 +380,13 @@ static unsigned long sun_floppy_init(void)
 	char state[128];
 	int fd_node, num_regs;
 	struct linux_sbus *bus;
-	struct linux_sbus_device *sdev;
+	struct linux_sbus_device *sdev = NULL;
 
 	for_all_sbusdev (sdev, bus) {
 		if (!strcmp(sdev->prom_name, "SUNW,fdtwo")) 
 			break;
 	}
-	if(bus) {
+	if(sdev) {
 		floppy_sdev = sdev;
 		FLOPPY_IRQ = sdev->irqs[0].pri;
 	} else {
