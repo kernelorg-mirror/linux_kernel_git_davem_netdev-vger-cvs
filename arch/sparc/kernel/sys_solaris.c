@@ -20,16 +20,13 @@ do_solaris_syscall (struct pt_regs *regs)
 	current->personality = PER_SVR4;
 	current->exec_domain = lookup_exec_domain(PER_SVR4);
 
-	if (current->exec_domain && current->exec_domain->use_count)
-		(*current->exec_domain->use_count)--;
-	
 	if (current->exec_domain && current->exec_domain->handler){
-		printk ("%s(%d): calling solaris handler\n",
-			current->comm, current->pid);
+		int rv;
 		current->exec_domain->handler (regs);
-		return 0;
+		current->exec_domain->use_count = 0;
+		return regs->u_regs [UREG_I0];
 	}
 	printk ("No solaris handler\n");
 	send_sig (SIGSEGV, current, 1);
-	return -1;
+	return 0;
 }
