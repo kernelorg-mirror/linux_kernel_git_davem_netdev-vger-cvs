@@ -941,9 +941,10 @@ scall_store_args:
 	.globl C_LABEL(ret_sys_call)  /* exported for copy_process() */
 C_LABEL(ret_sys_call):	 /* Child of a fork returns here */
 
+	ld	[%sp + STACKFRAME_SZ + PT_I0], %o0
 	sethi	%hi(PSR_C), %l6
-	cmp	%o0, 0
-	bl	1f
+	tst	%o0
+	bneg	1f
 	ld	[%sp + STACKFRAME_SZ + PT_PSR], %l5
 
 	/* System call success, clear Carry condition code. */		
