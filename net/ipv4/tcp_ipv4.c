@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.91 1998-03-06 01:23:15 davem Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.92 1998-03-06 03:05:27 davem Exp $
  *
  *		IPv4 specific functions
  *
@@ -1310,7 +1310,6 @@ struct sock * tcp_v4_syn_recv_sock(struct sock *sk, struct sk_buff *skb,
 	newsk->shutdown = 0;
 	newsk->ack_backlog = 0;
 
-	newtp->fin_seq = req->rcv_isn;
 	newtp->syn_seq = req->rcv_isn;
 	newsk->state = TCP_SYN_RECV;
 	newsk->timeout = 0;

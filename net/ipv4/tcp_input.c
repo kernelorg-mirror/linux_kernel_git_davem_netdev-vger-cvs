@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_input.c,v 1.69 1998-03-06 01:23:13 davem Exp $
+ * Version:	$Id: tcp_input.c,v 1.70 1998-03-06 03:05:19 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -908,15 +908,10 @@ uninteresting_ack:
  
 static int tcp_fin(struct sk_buff *skb, struct sock *sk, struct tcphdr *th)
 {
-	struct tcp_opt *tp = &(sk->tp_pinfo.af_tcp);
-
 	if(sk->state == TCP_SYN_SENT) {
 		/* RFC793 says to drop the segment and return. */
 		return 1;
 	}
-
-	/* XXX This fin_seq thing should disappear... -DaveM */
-	tp->fin_seq = skb->end_seq;
 
 	tcp_send_ack(sk);
 
@@ -1102,11 +1097,7 @@ static int tcp_data(struct sk_buff *skb, struct sock *sk, unsigned int len)
         if (skb->len == 0 && !th->fin)
 		return(0);
 
-	/* FIXME: don't accept data after the received fin.
-	 *
-	 * Would checking snd_seq against fin_seq be enough?
-	 * If so, how do we handle that case exactly? -DaveM
-	 */
+	/* FIXME: don't accept data after the received fin. */
 
 	/* We no longer have anyone receiving data on this connection. */
 	tcp_data_queue(sk, skb);
@@ -1590,8 +1581,6 @@ int tcp_rcv_state_process(struct sock *sk, struct sk_buff *skb,
 			tp->snd_wl1 = skb->seq;
 			tp->snd_wl2 = skb->ack_seq;
 
-			tp->fin_seq = skb->seq;
-
 			tcp_set_state(sk, TCP_ESTABLISHED);
 			tcp_parse_options(th,tp,0);
 			/* FIXME: need to make room for SACK still */
@@ -1825,7 +1814,7 @@ step6:
 	switch (sk->state) {
 	case TCP_CLOSE_WAIT:
 	case TCP_CLOSING:
-		if (!before(skb->seq, tp->fin_seq))
+		if (!before(skb->seq, tp->last_ack_sent))
 			break;
 	
 	case TCP_FIN_WAIT1:

@@ -205,8 +205,6 @@ struct tcp_opt
 
 	__u32	rcv_wup;	/* rcv_nxt on last window update sent	*/
 
-	__u32	fin_seq;	/* XXX This one should go, we don't need it. -DaveM */
-
 	__u32	srtt;		/* smothed round trip time << 3		*/
 	__u32	mdev;		/* medium deviation			*/
 	__u32	rto;		/* retransmit timeout			*/
