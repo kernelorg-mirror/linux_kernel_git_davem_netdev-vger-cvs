@@ -116,9 +116,11 @@ extern unsigned long ISA_DMA_THRESHOLD;
  *
  */
 
+/* used in nasty hack for sound - see prep_setup_arch() -- Cort */
+extern long ppc_cs4232_dma, ppc_cs4232_dma2;
 #ifdef CONFIG_CS4232
-#define SND_DMA1 CS4232_DMA
-#define SND_DMA2 CS4232_DMA2
+#define SND_DMA1 ppc_cs4232_dma
+#define SND_DMA2 ppc_cs4232_dma2
 #else
 #ifdef CONFIG_MSS
 #define SND_DMA1 MSS_DMA

@@ -29,8 +29,6 @@
 #include <linux/blk.h>
 #include <linux/ioport.h>
 
-#include "../../../drivers/char/pc_keyb.h"
-
 #include <asm/mmu.h>
 #include <asm/processor.h>
 #include <asm/residual.h>
@@ -38,25 +36,27 @@
 #include <asm/pgtable.h>
 #include <asm/ide.h>
 
+#include <../drivers/sound/sound_config.h>
+#include <../drivers/sound/dev_table.h>
+
 /* for the mac fs */
 kdev_t boot_dev;
+/* used in nasty hack for sound - see prep_setup_arch() -- Cort */
+long ppc_cs4232_dma, ppc_cs4232_dma2;
+unsigned long empty_zero_page[1024];
 
 extern PTE *Hash, *Hash_end;
 extern unsigned long Hash_size, Hash_mask;
 extern int probingmem;
 extern unsigned long loops_per_sec;
-
-unsigned long empty_zero_page[1024];
 extern unsigned char aux_device_present;
+extern char saved_command_line[256];
 
 #ifdef CONFIG_BLK_DEV_RAM
 extern int rd_doload;		/* 1 = load ramdisk, 0 = don't load */
 extern int rd_prompt;		/* 1 = prompt for ramdisk, 0 = don't prompt */
 extern int rd_image_start;	/* starting block # of image */
 #endif
-
-
-extern char saved_command_line[256];
 
 void prep_ide_init_hwif_ports (ide_ioreg_t *p, ide_ioreg_t base, int *irq)
 {
@@ -77,9 +77,7 @@ prep_get_cpuinfo(char *buffer)
 	extern char *Motherboard_map_name;
 	extern RESIDUAL res;
 	int i;
-	int pvr = _get_PVR();
 	int len;
-	char *model;
   
 #ifdef __SMP__
 #define CD(X)		(cpu_data[n].X)  
@@ -175,6 +173,9 @@ prep_setup_arch(char **cmdline_p, unsigned long * memory_start_p,
 	extern char _etext[], _edata[], _end[];
 	extern int panic_timeout;
 	unsigned char reg;
+	extern struct card_info snd_installed_cards[];
+	struct card_info  *snd_ptr;
+	
 	/* Save unparsed command line copy for /proc/cmdline */
 	strcpy( saved_command_line, cmd_line );
 	*cmdline_p = cmd_line;
@@ -227,6 +228,43 @@ prep_setup_arch(char **cmdline_p, unsigned long * memory_start_p,
 #endif
 
 	printk("Boot arguments: %s\n", cmd_line);
+	
+#ifdef CONFIG_CS4232
+	/*
+	 * setup proper values for the cs4232 driver so we don't have
+	 * to recompile for the motorola or ibm workstations sound systems.
+	 * This is a really nasty hack, but unless we change the driver
+	 * it's the only way to support both addrs from one binary.
+	 * -- Cort
+	 */
+	if ( is_prep )
+	{
+		for ( snd_ptr = snd_installed_cards; 
+		      snd_ptr < &snd_installed_cards[num_sound_cards];
+		      snd_ptr++ )
+		{
+			if ( snd_ptr->card_type == SNDCARD_CS4232 )
+			{
+				if ( _prep_type == _PREP_Motorola )
+				{
+					snd_ptr->config.io_base = 0x830;
+					snd_ptr->config.irq = 10;
+					snd_ptr->config.dma = ppc_cs4232_dma = 6;
+					snd_ptr->config.dma2 = ppc_cs4232_dma2 = 7;
+				}
+				if ( _prep_type == _PREP_IBM )
+				{
+					snd_ptr->config.io_base = 0x530;
+					snd_ptr->config.irq =  5;
+					snd_ptr->config.dma = ppc_cs4232_dma = 1;
+					/* this is wrong - but leave it for now */
+					snd_ptr->config.dma2 = ppc_cs4232_dma2 = 7;
+				}
+			}
+		}
+	}
+#endif /* CONFIG_CS4232 */	
+	
 
 	print_residual_device_info();
         request_region(0x20,0x20,"pic1");
