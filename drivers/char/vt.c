@@ -86,7 +86,6 @@ extern int video_mode_512ch;
 extern unsigned long video_font_height;
 extern unsigned long default_font_height;
 extern unsigned long video_scan_lines;
-int graphics_on = 0;
 
 /*
  * these are the valid i/o ports we're allowed to change. they map all the
@@ -300,9 +299,6 @@ int vt_ioctl(struct tty_struct *tty, struct file * file,
 		/*
 		 * explicitly blank/unblank the screen if switching modes
 		 */
-#ifdef __sparc__
-		graphics_on = (arg == KD_GRAPHICS);
-#endif
 		if (arg == KD_TEXT)
 			do_unblank_screen();
 		else
