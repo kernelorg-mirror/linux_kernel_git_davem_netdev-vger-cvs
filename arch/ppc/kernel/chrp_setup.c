@@ -81,57 +81,7 @@ void chrp_ide_init_hwif_ports (ide_ioreg_t *p, ide_ioreg_t base, int *irq)
 int
 chrp_get_cpuinfo(char *buffer)
 {
-	int pvr = _get_PVR();
-	int len;
-	char *model;
-
-	switch (pvr>>16)
-	{
-	case 1:
-		model = "601";
-		break;
-	case 3:
-		model = "603";
-		break;
-	case 4:
-		model = "604";
-		break;
-	case 6:
-		model = "603e";
-		break;
-	case 7:
-		model = "603ev";
-		break;
-	case 9:
-		model = "604e";
-		break;
-	default:
-		model = "unknown";
-		break;
-	}
-
-	len = sprintf(buffer, "PowerPC %s rev %d.%d\n", model,
-		      (pvr & 0xff00) >> 8, pvr & 0xff);
-
-	len += sprintf(buffer+len, "bogomips\t: %lu.%02lu\n",
-		       (loops_per_sec+2500)/500000,
-		       ((loops_per_sec+2500)/5000) % 100);
-
-	/*
-	 * Ooh's and aah's info about zero'd pages in idle task
-	 */
-	{
-		extern unsigned int zerocount, zerototal, zeropage_hits,zeropage_calls;
-		len += sprintf(buffer+len,"zero pages\t: total %u (%luKb) "
-			       "current: %u (%luKb) hits: %u/%u (%u%%)\n",
-			       zerototal, (zerototal*PAGE_SIZE)>>10,
-			       zerocount, (zerocount*PAGE_SIZE)>>10,
-			       zeropage_hits,zeropage_calls,
-			       /* : 1 below is so we don't div by zero */
-			       (zeropage_hits*100) /
-				    ((zeropage_calls)?zeropage_calls:1));
-	}
-	return len;
+	return 0;
 }
 
 __initfunc(void
@@ -144,7 +94,7 @@ chrp_setup_arch(unsigned long * memory_start_p, unsigned long * memory_end_p))
 	
 	aux_device_present = 0xaa;
 
-	ROOT_DEV = to_kdev_t(0x0804); /* sda2 (sda1 is for the kernel) */
+	ROOT_DEV = to_kdev_t(0x0802); /* sda2 (sda1 is for the kernel) */
 	
 #ifdef CONFIG_BLK_DEV_RAM
 	/* initrd_start and size are setup by boot/head.S and kernel/head.S */
