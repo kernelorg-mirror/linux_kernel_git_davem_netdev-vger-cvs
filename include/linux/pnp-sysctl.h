@@ -16,7 +16,7 @@
  *   along with this program; if not, write to the Free Software
  *   Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
  *
- * $Id: pnp-sysctl.h,v 1.1 1997-11-19 22:38:25 alan Exp $
+ * $Id: pnp-sysctl.h,v 1.2 1998-03-29 16:17:15 alan Exp $
  */
 
 #ifndef _LINUX_PNP_SYSCTL_H_
@@ -51,6 +51,9 @@ enum pnp_sysctl
 	PNP_SYSCTL_STARTCONFIG,
 	PNP_SYSCTL_DONECONFIG,
 	PNP_SYSCTL_CONFIG,
+	PNP_SYSCTL_DECONFIG,
+	PNP_SYSCTL_AUTOCONFIG,	
+	PNP_SYSCTL_SETDRIVER,
 };
 
 struct pnp_sysctl_status
@@ -107,6 +110,11 @@ struct pnp_sysctl_info
 			struct pnp_resource *r;
 			int config_num;
 		} config;
+		struct
+		{
+			int dev_num;
+			int drv_num;
+		} setdriver;
 	} d;
 };
 

@@ -16,7 +16,7 @@
  *   along with this program; if not, write to the Free Software
  *   Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
  *
- * $Id: pnp.h,v 1.1 1997-11-19 22:38:26 alan Exp $
+ * $Id: pnp.h,v 1.2 1998-03-29 16:17:16 alan Exp $
  */
 
 #ifndef _LINUX_PNP_H_
@@ -30,6 +30,8 @@
 #else
 #include <sys/types.h>
 typedef u_int32_t __u32;
+typedef u_int16_t __u16;
+typedef u_int8_t __u8;
 #endif
 
 struct pnp_legacy_dev;
@@ -54,9 +56,16 @@ typedef struct pnp_dev_id
 		} isa;
 		struct
 		{
+			__u32 class;
 			unsigned short vendor, device;
+			unsigned short bus;
 			unsigned char devfn;
 		} pci;
+		struct
+		{
+			__u32 id;
+			__u8 handle;
+		} bios;
 		struct pnp_legacy_dev *legacy;
 		unsigned char pad[16];	/* Padding */
 	} t;
@@ -95,6 +104,7 @@ struct pnp_device
 #define PNP_DEV_WAITING 1 /* Waiting for reconfiguration */
 #define PNP_DEV_LOCK 2	/* Must not be reconfigured */
 #define PNP_DEV_INUSE 4	/* In use by a legacy driver */
+#define PNP_DEV_NOAUTO 8 /* Don't automatically assign to a driver */
 	int in_use;	/* Semaphore */
 	
 	/* The actual info about the device */
@@ -159,6 +169,7 @@ enum pnp_handler_type
 	PNP_HDL_LEGACY = 0,
 	PNP_HDL_ISA,
 	PNP_HDL_PCI,
+	PNP_HDL_BIOS,
 	PNP_HDL_PARPORT,
 	
 	PNP_HDL_DYNAMIC = 128,		/* Will be registered a new type */
@@ -228,6 +239,7 @@ extern int pnp_unregister_handler (struct pnp_handler *dev);
 
 /* config.c */
 extern void pnp_check_devices (void);
+extern int pnp_set_driver (struct pnp_device *d, struct pnp_driver *dr);
 extern int pnp_device_config (struct pnp_device *d);
 extern void pnp_device_deconfig (struct pnp_device *d);
 

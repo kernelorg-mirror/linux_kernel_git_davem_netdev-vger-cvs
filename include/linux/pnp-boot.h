@@ -16,7 +16,7 @@
  *   along with this program; if not, write to the Free Software
  *   Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
  *
- * $Id: pnp-boot.h,v 1.1 1997-11-19 22:38:21 alan Exp $
+ * $Id: pnp-boot.h,v 1.2 1998-03-29 16:17:12 alan Exp $
  */
 
 #ifndef _LINUX_PNP_BOOT_H_
