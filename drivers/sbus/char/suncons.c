@@ -767,6 +767,14 @@ sparc_console_probe(void)
 			propl = prom_getproperty(con_node, "address", (char *) &con_fb_base, 4);
 			if (propl != 4) {
 				con_fb_base = 0;
+
+				/* ECD: I don't know if any of this is right. */
+				if ((con_type == FBTYPE_SUN3COLOR) &&
+				    !strcmp(con_name, "SUNW,tcx") &&
+				    (sbdp->num_registers == 13)) {
+					fbbase = (long) sbdp->reg_addrs [10].phys_addr;
+					fbiospace = sbdp->reg_addrs[10].which_io;
+				}
 			}
 		} else {
 			int bases [2];
@@ -882,7 +890,7 @@ sparc_console_probe(void)
 	default:
 		break;
 	}
-	con_fb_base = fbinfo[0].base;
+	con_fb_base = (unsigned char *)fbinfo[0].base;
 	if (!con_fb_base){
 		prom_printf ("PROM does not have an 'address' property for this\n"
 			     "frame buffer and the Linux drivers do not know how\n"
