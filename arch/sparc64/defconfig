@@ -582,7 +582,7 @@ CONFIG_USB_DEVICEFS=y
 #
 # USB Controllers
 #
-# CONFIG_USB_UHCI is not set
+CONFIG_USB_UHCI=y
 # CONFIG_USB_UHCI_ALT is not set
 CONFIG_USB_OHCI=y
 
