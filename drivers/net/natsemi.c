@@ -738,11 +738,12 @@ static void init_registers(struct net_device *dev)
 	   of the 100Mbit autodetection circuitry.  Also, we only want to do
 	   this for rev C of the chip.
 
-	   There seems to be a typo on page 78: the fixup should be performed
-	   for "DP83815CVNG (SRR = 203h)", but the description of the
-	   SiliconRev regsiters says "DP83815CVNG: 00000302h"
+	   There seems to be a typo on page 78, but there isn't.  The fixup 
+	   should be performed for "DP83815CVNG (SRR = 203h)", which is a 
+	   pretty old rev.  This is not to be confused with 302h, which is 
+	   current.  Confirmed with engineers at NSC.
 	*/
-	if (readl(ioaddr + SiliconRev) == 0x302) {
+	if (readl(ioaddr + SiliconRev) == 0x203) {
 		writew(0x0001, ioaddr + PGSEL);
 		writew(0x189C, ioaddr + PMDCSR);
 		writew(0x0000, ioaddr + TSTDAT);
