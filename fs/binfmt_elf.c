@@ -391,8 +391,8 @@ do_load_elf_binary(struct linux_binprm * bprm, struct pt_regs * regs)
 	struct elfhdr interp_elf_ex;
 	struct file * file;
   	struct exec interp_ex;
-	struct dentry *interpreter_dentry;
-	unsigned long load_addr;
+	struct dentry *interpreter_dentry = NULL; /* to shut gcc up */
+ 	unsigned long load_addr;
 	int load_addr_set = 0;
 	unsigned int interpreter_type = INTERPRETER_NONE;
 	unsigned char ibcs2_interpreter;
