@@ -70,7 +70,7 @@ extern unsigned long *find_end_of_memory(void);
  * this tells the system to map all of ram with the segregs
  * (i.e. page tables) instead of the bats.
  */
-#undef MAP_RAM_WITH_SEGREGS 1
+#define MAP_RAM_WITH_SEGREGS 1
 
 /* optimization for 603 to load the tlb directly from the linux table */
 #define NO_RELOAD_HTAB 1 /* change in kernel/head.S too! */
@@ -686,7 +686,6 @@ unsigned long *prep_find_end_of_memory(void)
 static void mapin_ram()
 {
 	int i;
-	unsigned long tot, bl, done;
 	unsigned long v, p, s, f;
 
 #ifndef MAP_RAM_WITH_SEGREGS
@@ -744,6 +743,7 @@ static void hash_init(void)
 		;
 	Hash_size = h;
 	Hash_mask = (h >> 6) - 1;
+	
 #ifdef NO_RELOAD_HTAB
 	/* shrink the htab since we don't use it on 603's -- Cort */
 	switch ( _get_PVR()>>16 )
@@ -759,6 +759,7 @@ static void hash_init(void)
 		break;
  	}
 #endif /* NO_RELOAD_HTAB */
+	
 	/* Find some memory for the hash table. */
 	if ( Hash_size )
 		Hash = find_mem_piece(Hash_size, Hash_size);
