@@ -1,5 +1,5 @@
 /*
- * $Id: prep_pci.c,v 1.28 1999/03/25 08:00:59 cort Exp $
+ * $Id: prep_pci.c,v 1.29 1999/04/07 21:54:17 cort Exp $
  * PReP pci functions.
  * Originally by Gary Thomas
  * rewritten and updated by Cort Dougan (cort@cs.nmt.edu)
@@ -505,85 +505,6 @@ prep_pcibios_write_config_byte (unsigned char bus,
 	return PCIBIOS_SUCCESSFUL;
 }
 
-#define DEV_FN_MAX (31<<3)
-
-int raven_pcibios_read_config_byte(unsigned char bus, 
-				   unsigned char dev_fn,
-				   unsigned char offset, 
-				   unsigned char *val)
-{
-        if (dev_fn >= DEV_FN_MAX) return PCIBIOS_DEVICE_NOT_FOUND;
-        out_be32(pci_config_address,
-                 0x80|(bus<<8)|(dev_fn<<16)|((offset&~3)<<24));
-        *val = in_8(pci_config_data+(offset&3));
-        return PCIBIOS_SUCCESSFUL;
-}
-
-int raven_pcibios_read_config_word(unsigned char bus, 
-				   unsigned char dev_fn,
-				   unsigned char offset, 
-				   unsigned short *val)
-{
-        if (dev_fn >= DEV_FN_MAX) return PCIBIOS_DEVICE_NOT_FOUND;
-        if (offset&1)return PCIBIOS_BAD_REGISTER_NUMBER;
-        out_be32(pci_config_address,
-                 0x80|(bus<<8)|(dev_fn<<16)|((offset&~3)<<24));
-        *val = in_le16((volatile unsigned short *)
-                       (pci_config_data+(offset&3)));
-        return PCIBIOS_SUCCESSFUL;
-}
-
-int raven_pcibios_read_config_dword(unsigned char bus, 
-				    unsigned char dev_fn,
-				    unsigned char offset, 
-				    unsigned int *val)
-{
-        if (dev_fn >= DEV_FN_MAX) return PCIBIOS_DEVICE_NOT_FOUND;
-        if (offset&3)return PCIBIOS_BAD_REGISTER_NUMBER;
-        out_be32(pci_config_address,
-                 0x80|(bus<<8)|(dev_fn<<16)|(offset<<24));
-        *val = in_le32((volatile unsigned int *)(pci_config_data));
-        return PCIBIOS_SUCCESSFUL;
-}
-
-int raven_pcibios_write_config_byte(unsigned char bus, 
-				    unsigned char dev_fn,
-				    unsigned char offset, 
-				    unsigned char val) 
-{
-        if (dev_fn >= DEV_FN_MAX) return PCIBIOS_DEVICE_NOT_FOUND;
-        out_be32(pci_config_address,
-                 0x80|(bus<<8)|(dev_fn<<16)|((offset&~3)<<24));
-        out_8(pci_config_data+(offset&3),val);
-        return PCIBIOS_SUCCESSFUL;
-}
-
-int raven_pcibios_write_config_word(unsigned char bus, 
-				    unsigned char dev_fn,
-				    unsigned char offset, 
-				    unsigned short val) 
-{
-        if (dev_fn >= DEV_FN_MAX) return PCIBIOS_DEVICE_NOT_FOUND;
-        if (offset&1)return PCIBIOS_BAD_REGISTER_NUMBER;
-        out_be32(pci_config_address,
-                 0x80|(bus<<8)|(dev_fn<<16)|((offset&~3)<<24));
-        out_le16((volatile unsigned short *)(pci_config_data+(offset&3)),val);
-        return PCIBIOS_SUCCESSFUL;
-}
-
-int raven_pcibios_write_config_dword(unsigned char bus, 
-				     unsigned char dev_fn,
-				     unsigned char offset, 
-				     unsigned int val) 
-{
-        if (dev_fn >= DEV_FN_MAX) return PCIBIOS_DEVICE_NOT_FOUND;
-        if (offset&3)return PCIBIOS_BAD_REGISTER_NUMBER;
-        out_be32(pci_config_address,
-                 0x80|(bus<<8)|(dev_fn<<16)|(offset<<24));
-        out_le32((volatile unsigned int *)pci_config_data,val);
-        return PCIBIOS_SUCCESSFUL;
-}
-
 __initfunc(unsigned long prep_route_pci_interrupts(void))
 {
 	unsigned char *ibc_pirq = (unsigned char *)0x80800860;
@@ -809,8 +730,6 @@ static inline void fixup_bases(struct pci_dev *dev)) {
         for (k=0; k<6; k++) {
 		/* FIXME: get the base address physical offset from 
 			the Raven instead of hard coding it.
-			Also, ioremap should be aware that this area
-			is already mapped in a BAT to 0xD0000000
 				-- Troy */
                 if (dev->base_address[k] &&
                     (dev->base_address[k]&PCI_BASE_ADDRESS_SPACE)
@@ -890,32 +809,35 @@ prep_setup_pci_ptrs(void))
         printk("PReP architecture\n");
         if ( _prep_type == _PREP_Radstone )
         {
-		pci_config_address= (unsigned *)0x80000cf8;
-		pci_config_data= (char *)0x80000cfc;
+		pci_config_address = (unsigned *)0x80000cf8;
+		pci_config_data = (char *)0x80000cfc;
                 set_config_access_method(indirect);		
         }
         else
         {
-                hostbridge=residual_find_device(PROCESSORDEVICE, NULL,
-                                                BridgeController, PCIBridge,
-                                                -1, 0);
+                hostbridge = residual_find_device(PROCESSORDEVICE, NULL,
+		       BridgeController, PCIBridge, -1, 0);
                 if (hostbridge &&
                     hostbridge->DeviceId.Interface == PCIBridgeIndirect) {
                         PnP_TAG_PACKET * pkt;
-                        set_config_access_method(raven);
-                        pkt=PnP_find_large_vendor_packet(
-                               res->DevicePnPHeap+hostbridge->AllocatedOffset,
-                               3, 0);
-                        if(pkt) {
+                        set_config_access_method(indirect);
+                        pkt = PnP_find_large_vendor_packet(
+				res->DevicePnPHeap+hostbridge->AllocatedOffset,
+				3, 0);
+                        if(pkt)
+			{
 #define p pkt->L4_Pack.L4_Data.L4_PPCPack
-                                pci_config_address= (unsigned *)
-                                  ld_le32((unsigned *) p.PPCData);                                pci_config_data= (unsigned char *)
-                                  ld_le32((unsigned *) (p.PPCData+8));
-                        } else {/* default values */
+                                pci_config_address= (unsigned *)ld_le32((unsigned *) p.PPCData);
+				pci_config_data= (unsigned char *)ld_le32((unsigned *) (p.PPCData+8));
+                        }
+			else
+			{
                                 pci_config_address= (unsigned *) 0x80000cf8;
                                 pci_config_data= (unsigned char *) 0x80000cfc;
                         }
-                } else {
+                }
+		else
+		{
                         set_config_access_method(prep);
                 }
 
