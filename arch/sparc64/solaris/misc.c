@@ -1,4 +1,4 @@
-/* $Id: misc.c,v 1.6 1997-12-14 23:40:15 ecd Exp $
+/* $Id: misc.c,v 1.7 1998-02-26 14:37:59 jj Exp $
  * misc.c: Miscelaneous syscall emulation for Solaris
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -268,6 +268,8 @@ asmlinkage int solaris_sysinfo(int cmd, u32 buf, s32 count)
 #define	SOLARIS_CONFIG_PHYS_PAGES		26
 #define	SOLARIS_CONFIG_AVPHYS_PAGES		27
 
+extern unsigned prom_cpu_nodes[NR_CPUS];
+
 asmlinkage int solaris_sysconf(int id)
 {
 	switch (id) {
@@ -279,9 +281,8 @@ asmlinkage int solaris_sysconf(int id)
 	case SOLARIS_CONFIG_XOPEN_VER:	return 3;
 	case SOLARIS_CONFIG_CLK_TCK:
 	case SOLARIS_CONFIG_PROF_TCK:
-		return prom_getintdefault(
-			linux_cpus[smp_processor_id()].prom_node,
-			"clock-frequency", 167000000);
+		return prom_getintdefault(prom_cpu_nodes[smp_processor_id()],
+					  "clock-frequency", 167000000);
 #ifdef __SMP__	
 	case SOLARIS_CONFIG_NPROC_CONF:	return NR_CPUS;
 	case SOLARIS_CONFIG_NPROC_ONLN:	return smp_num_cpus;

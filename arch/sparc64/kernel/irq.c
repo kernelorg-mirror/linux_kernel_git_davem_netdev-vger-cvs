@@ -1,4 +1,4 @@
-/* $Id: irq.c,v 1.49 1998-02-08 07:58:58 ecd Exp $
+/* $Id: irq.c,v 1.50 1998-02-26 14:37:50 jj Exp $
  * irq.c: UltraSparc IRQ handling/init/registry.
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -1331,7 +1331,7 @@ void distribute_irqs(void)
 				struct ino_bucket *bucket = (struct ino_bucket *)p->mask;
 				unsigned int *imap = bucket->imap;
 				unsigned int val;
-				unsigned long tid = linux_cpus[cpu].mid << 9;
+				unsigned long tid = __cpu_logical_map[cpu] << 9;
 
 				val = *imap;
 				*imap = SYSIO_IMAP_VALID | (tid & SYSIO_IMAP_TID);
@@ -1342,12 +1342,9 @@ void distribute_irqs(void)
 				       (val & SYSIO_IMAP_INO), cpu,
 				       p->name);
 
-				cpu += 1;
-				while(!(cpu_present_map & (1UL << cpu))) {
-					cpu += 1;
-					if(cpu >= smp_num_cpus)
-						cpu = 0;
-				}
+				cpu++;
+				if (cpu >= NR_CPUS || __cpu_logical_map[cpu] == -1)
+					cpu = 0;
 			}
 			p = p->next;
 		}
