@@ -1,4 +1,4 @@
-/* $Id: tg3.h,v 1.10 2001-06-17 04:43:40 jgarzik Exp $
+/* $Id: tg3.h,v 1.11 2001-06-17 06:23:33 jgarzik Exp $
  * tg3.h: Definitions for Broadcom Tigon3 ethernet driver.
  *
  * Copyright (C) 2001 David S. Miller (davem@redhat.com)
@@ -1060,6 +1060,11 @@ enum link_state {
 	force_wait,
 };
 
+struct ring_info {
+	struct sk_buff			*skb;
+	dma_addr_t			mapping;
+};
+
 struct tg3 {
 	spinlock_t			lock;
 	unsigned long			regs;
@@ -1080,6 +1085,14 @@ struct tg3 {
 
 	struct pci_dev			*pdev;
 	struct net_device		*dev;
+
+	struct tg3_rx_buffer_desc	*rx_std;
+	struct ring_info		*rx_std_buffers;
+	dma_addr_t			rx_std_mapping;
+
+	struct tg3_tx_buffer_desc	*tx_ring;
+	struct ring_info		*tx_buffers;
+	dma_addr_t			tx_desc_mapping;
 };
 
 #endif /* !(_T3_H) */
