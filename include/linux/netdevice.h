@@ -183,6 +183,7 @@ enum netdev_state_t
 {
 	__LINK_STATE_XOFF=0,
 	__LINK_STATE_START,
+	__LINK_STATE_PRESENT,
 	__LINK_STATE_SCHED
 };
 
@@ -475,6 +476,24 @@ extern __inline__ int netif_queue_stopped(struct net_device *dev)
 extern __inline__ int netif_running(struct net_device *dev)
 {
 	return test_bit(__LINK_STATE_START, &dev->state);
+}
+
+/* Hot-plugging. */
+extern __inline__ int netif_device_present(struct net_device *dev)
+{
+	return test_bit(__LINK_STATE_PRESENT, &dev->state);
+}
+
+extern __inline__ void netif_device_detach(struct net_device *dev)
+{
+	if (test_and_clear_bit(__LINK_STATE_PRESENT, &dev->state))
+		netif_stop_queue(dev);
+}
+
+extern __inline__ void netif_device_attach(struct net_device *dev)
+{
+	if (test_and_set_bit(__LINK_STATE_PRESENT, &dev->state))
+		netif_wake_queue(dev);
 }
 
 extern __inline__ void dev_kfree_skb_irq(struct sk_buff *skb)
