@@ -1,4 +1,4 @@
-/* $Id: misc.c,v 1.1 1997-08-29 15:51:47 jj Exp $
+/* $Id: misc.c,v 1.2 1997-08-29 17:36:19 jj Exp $
  * misc.c: Miscelaneous syscall emulation for Solaris
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -11,6 +11,8 @@
 
 #include <asm/uaccess.h>
 #include <asm/string.h>
+#include <asm/idprom.h>
+#include <asm/machines.h>
 
 #include "conv.h"
 
@@ -75,6 +77,57 @@ static char *machine(void)
 	}
 }
 
+static char *platform(char *buffer)
+{
+	int i;
+	struct {
+		char *platform;
+		int id_machtype;
+	} platforms [] = {
+		{ "sun4", (SM_SUN4 | SM_4_110) },
+		{ "sun4", (SM_SUN4 | SM_4_260) },
+		{ "sun4", (SM_SUN4 | SM_4_330) },
+		{ "sun4", (SM_SUN4 | SM_4_470) },
+		{ "SUNW,Sun_4_60", (SM_SUN4C | SM_4C_SS1) },
+		{ "SUNW,Sun_4_40", (SM_SUN4C | SM_4C_IPC) },
+		{ "SUNW,Sun_4_65", (SM_SUN4C | SM_4C_SS1PLUS) },
+		{ "SUNW,Sun_4_20", (SM_SUN4C | SM_4C_SLC) },
+		{ "SUNW,Sun_4_75", (SM_SUN4C | SM_4C_SS2) },
+		{ "SUNW,Sun_4_25", (SM_SUN4C | SM_4C_ELC) },
+		{ "SUNW,Sun_4_50", (SM_SUN4C | SM_4C_IPX) },
+		{ "SUNW,Sun_4_600", (SM_SUN4M | SM_4M_SS60) },
+		{ "SUNW,SPARCstation-5", (SM_SUN4M | SM_4M_SS50) },
+		{ "SUNW,SPARCstation-20", (SM_SUN4M | SM_4M_SS40) }
+	};
+
+	*buffer = 0;
+	prom_getproperty(prom_root_node, "name", buffer, 256);
+	if (*buffer) {
+		char *p;
+
+		for (p = buffer; *p; p++)
+			if (*p == '/' || *p == ' ') *p = '_';
+		return buffer;
+	}
+	for (i = 0; i < sizeof (platforms)/sizeof (platforms[0]); i++)
+		if (platforms[i].id_machtype == idprom->id_machtype)
+			return platforms[i].platform;
+	return "sun4c";
+}
+
+static char *serial(char *buffer)
+{
+	int node = prom_getchild(prom_root_node);
+
+	node = prom_searchsiblings(node, "options");
+	*buffer = 0;
+	prom_getproperty(node, "system-board-serial#", buffer, 256);
+	if (!*buffer)
+		return "4512348717234";
+	else
+		return buffer;
+}
+
 asmlinkage int solaris_utssys(u32 buf, u32 flags, int which, u32 buf2)
 {
 	switch (which) {
@@ -116,6 +169,49 @@ asmlinkage int solaris_utsname(u32 buf)
 	return 0;
 }
 
+#define SI_SYSNAME		1       /* return name of operating system */
+#define SI_HOSTNAME		2       /* return name of node */
+#define SI_RELEASE		3       /* return release of operating system */
+#define SI_VERSION		4       /* return version field of utsname */
+#define SI_MACHINE		5       /* return kind of machine */
+#define SI_ARCHITECTURE		6       /* return instruction set arch */
+#define SI_HW_SERIAL		7       /* return hardware serial number */
+#define SI_HW_PROVIDER		8       /* return hardware manufacturer */
+#define SI_SRPC_DOMAIN		9       /* return secure RPC domain */
+#define SI_PLATFORM		513     /* return platform identifier */
+
+asmlinkage int solaris_sysinfo(int cmd, u32 buf, s32 count)
+{
+	char *p, *q, *r;
+	char buffer[256];
+	int len;
+	
+	/* Again, we cheat :)) */
+	switch (cmd) {
+	case SI_SYSNAME: r = "SunOS"; break;
+	case SI_HOSTNAME:
+		r = buffer + 256;
+		for (p = system_utsname.nodename, q = buffer; 
+		     q < r && *p && *p != '.'; *q++ = *p++);
+		*q = 0;
+		r = buffer;
+		break;
+	case SI_RELEASE: r = "5.6"; break;
+	case SI_MACHINE: r = machine(); break;
+	case SI_ARCHITECTURE: r = "sparc"; break;
+	case SI_HW_PROVIDER: r = "Sun_Microsystems"; break;
+	case SI_HW_SERIAL: r = serial(buffer); break;
+	case SI_PLATFORM: r = platform(buffer); break;
+	case SI_SRPC_DOMAIN: r = ""; break;
+	case SI_VERSION: r = "Generic"; break;
+	default: return -EINVAL;
+	}
+	len = strlen(r) + 1;
+	if (count < len) len = count;
+	copy_to_user_ret((char *)A(buf), r, len, -EFAULT);
+	return len;
+}
+
 asmlinkage int do_sol_unimplemented(struct pt_regs *regs)
 {
 	printk ("Unimplemented Solaris syscall %d\n", (unsigned)regs->u_regs[UREG_G1]);
@@ -127,7 +223,7 @@ asmlinkage void solaris_register(void)
 {
 	lock_kernel();
 	current->personality = PER_SVR4;
-        if (current->exec_domain && current->exec_domain->module)
+	if (current->exec_domain && current->exec_domain->module)
 		__MOD_DEC_USE_COUNT(current->exec_domain->module);
 	current->exec_domain = lookup_exec_domain(current->personality);
 	if (current->exec_domain && current->exec_domain->module)
@@ -138,7 +234,7 @@ asmlinkage void solaris_register(void)
 extern long solaris_to_linux_signals[], linux_to_solaris_signals[];
 
 struct exec_domain solaris_exec_domain = {
-        "Solaris",
+	"Solaris",
 	(lcall7_func)NULL,
 	1, 1,	/* PER_SVR4 personality */
 	solaris_to_linux_signals,

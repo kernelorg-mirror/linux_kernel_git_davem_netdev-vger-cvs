@@ -1,4 +1,4 @@
-/* $Id: systbl.S,v 1.1 1997-08-29 15:51:49 jj Exp $
+/* $Id: systbl.S,v 1.2 1997-08-29 17:36:22 jj Exp $
  * systbl.S: System call entry point table for Solaris compatibility.
  *
  * Copyright (C) 1997 Jakub Jelinek (jj@sunsite.mff.cuni.cz)
@@ -30,7 +30,6 @@
 #define solaris_setgroups	solaris_unimplemented
 #define solaris_shmsys		solaris_unimplemented
 #define solaris_sysconf		solaris_unimplemented
-#define solaris_sysinfo		solaris_unimplemented
 #define solaris_syslocal	solaris_unimplemented
 #define solaris_ulimit		solaris_unimplemented
 #define solaris_wait		solaris_unimplemented

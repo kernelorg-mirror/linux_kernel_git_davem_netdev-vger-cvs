@@ -1,4 +1,4 @@
-/* $Id: entry64.S,v 1.1 1997-08-29 15:51:46 jj Exp $
+/* $Id: entry64.S,v 1.2 1997-08-29 17:36:16 jj Exp $
  * entry64.S:  Solaris syscall emulation entry point.
  *
  * Copyright (C) 1996,1997 Jakub Jelinek   (jj@sunsite.mff.cuni.cz)
@@ -124,7 +124,7 @@ ret_from_solaris2:
 	add		%l1, 0x4, %l2				         !npc = npc+4
 	stx		%l1, [%sp + STACK_BIAS + REGWIN_SZ + PT_V9_TPC]
 	clr		%l6
-	b,pt		%xcc, rtrap
+	call		rtrap
 	 stx		%l2, [%sp + STACK_BIAS + REGWIN_SZ + PT_V9_TNPC]
 1:
 	/* System call failure, set Carry condition code.
@@ -140,13 +140,13 @@ ret_from_solaris2:
 	add		%l1, 0x4, %l2				         !npc = npc+4
 
 	stx		%l1, [%sp + STACK_BIAS + REGWIN_SZ + PT_V9_TPC]
-	b,pt		%xcc, rtrap
+	call		rtrap
 	 stx		%l2, [%sp + STACK_BIAS + REGWIN_SZ + PT_V9_TNPC]
 solaris_syscall_trace2:
 	call		syscall_trace
 	 add		%l1, 0x4, %l2			/* npc = npc+4 */
 	stx		%l1, [%sp + STACK_BIAS + REGWIN_SZ + PT_V9_TPC]
-	ba,pt		%xcc, rtrap
+	call		rtrap
 	 stx		%l2, [%sp + STACK_BIAS + REGWIN_SZ + PT_V9_TNPC]
 
 	/* This one is tricky, so that's why we do it in assembly */
@@ -156,7 +156,7 @@ solaris_sigsuspend:
 	 nop
 	brlz,pn		%o0, ret_from_solaris
 	 nop
-	ba,pt		%xcc, sys_sigsuspend
+	call		sys_sigsuspend
 	 stx		%o0, [%sp + STACK_BIAS + REGWIN_SZ + PT_V9_I0]
 
 	.globl		solaris_getpid
