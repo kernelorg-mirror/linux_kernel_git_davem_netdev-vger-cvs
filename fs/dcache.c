@@ -76,7 +76,7 @@
 /* #define DEBUG */
 /*#undef DEBUG*/
 /* #define DEBUG_DDIR_COUNT */
-#define DEBUG_ALIASES
+/* #define DEBUG_ALIASES */
 
 #define D_HASHSIZE   64
 
