@@ -14,7 +14,7 @@ MOD_SUB_DIRS := $(SUB_DIRS)
 
 L_TARGET := macintosh.a
 M_OBJS   :=
-L_OBJS   := via-cuda.o adb.o
+L_OBJS   := via-cuda.o adb.o nvram.o
 
 ifeq ($(CONFIG_SERIAL),y)
   LX_OBJS += macserial.o
