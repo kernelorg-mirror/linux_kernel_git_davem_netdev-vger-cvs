@@ -99,9 +99,11 @@ void sparc_console_print_v3 (const char *p)
  * This should sync all filesystems and return, for now it just
  * prints out pretty messages and returns.
  */
+extern unsigned long tick_sp;
 void prom_sync_me(void)
 {
 	printk("PROM SYNC COMMAND...\n");
+	printk("tick_sp <%08lx>\n", tick_sp);
 	printk("Returning to prom\n");
 	return;
 }
