@@ -27,6 +27,14 @@
  * speed up the bit blit.  Doing multiplies, divides, and
  * remainer routines end up calling software library routines
  * since not all Sparcs have the hardware to do it.
+ *
+ * TODO:
+ * do not use minor to index into instances of the frame buffer,
+ * since the numbers assigned to us are not consecutive.
+ *
+ * do not blank the screen when frame buffer is mapped.
+ *
+ * Change the detection loop to use more than one video card.
  */
 
 
@@ -490,7 +498,6 @@ struct bwtwo_info {
 
 struct cg3_info {
 	struct bt_regs *bt;	/* brooktree (color) registers */
-	char *video;
 };
 
 /* Array holding the information for the frame buffers */
@@ -500,8 +507,10 @@ typedef struct {
 		struct cg3_info   cg3;
 		struct cg6_info   cg6;
 	} info;		        /* per frame information */
-	int    space;            /* I/O space this card resides in */
+	int    space;           /* I/O space this card resides in */
 	int    blanked;		/* true if video blanked */
+	int    open;		/* is this fb open? */
+	int    mmaped;		/* has this fb been mmapped? */
 	int    vtconsole;	/* virtual console where it is opened */
 	long   base;		/* frame buffer base    */
 	struct fbtype type;	/* frame buffer type    */
@@ -512,7 +521,6 @@ typedef struct {
 	int    (*ioctl)(struct inode *, struct file *, unsigned int, unsigned long, void *);
 } fbinfo_t;
 
-static int fb_opened [FRAME_BUFFERS];
 static fbinfo_t fbinfo [FRAME_BUFFERS];
 
 /* We need to keep a copy of the color map to answer ioctl requests */
@@ -530,9 +538,10 @@ fb_open (struct inode * inode, struct file * file)
 
 	if (minor >= FRAME_BUFFERS)
 		return -EBADF;
-	if (fb_opened [minor])
+	if (fbinfo [minor].open)
 		return -EBUSY;
-	fb_opened [minor]++;
+	fbinfo [minor].open = 1;
+	fbinfo [minor].mmaped = 0;
 	return 0;
 }
 
@@ -642,13 +651,14 @@ fb_close (struct inode * inode, struct file *filp)
 	
 	if (minor >= FRAME_BUFFERS)
 		return;
-	if (fb_opened [minor])
-		fb_opened [minor] = 0;
+	if (fbinfo [minor].open)
+		fbinfo [minor].open = 0;
 	vt_cons [fbinfo [minor].vtconsole]->vc_mode = KD_TEXT;
 
 	/* Leaving graphics mode, turn off the cursor */
 	graphics_on = 0;
-	sun_clear_screen ();
+	if (fbinfo [minor].mmaped)
+		sun_clear_screen ();
 	cursor.set    = FB_CUR_SETCUR;
 	cursor.enable = 0;
 	fb_ioctl (inode, filp, FBIOSCURPOS, (unsigned long) &cursor);
@@ -678,6 +688,7 @@ fb_mmap (struct inode *inode, struct file *file, struct vm_area_struct *vma)
 		
 		v = (*fb->mmap)(inode, file, vma, fb->base, fb);
 		if (v) return v;
+		fbinfo [minor].mmaped = 1;
 		vt_cons [fg_console]->vc_mode = KD_GRAPHICS;
 		graphics_on = 1;
 		return 0;
@@ -770,6 +781,7 @@ get_phys (unsigned int addr)
 #define CG6_THC_OFFSET       0x301000
 #define CG6_FBC_OFFSET       0x700000
 #define CG6_TEC_OFFSET       0x701000
+#define CG6_RAM_OFFSET       0x800000
 
 struct bt_regs {
 	unsigned int  addr;	/* address register */
@@ -1019,7 +1031,6 @@ cg6_setup (int slot, unsigned int cg6, int cg6_io)
 	fbinfo [slot].ioctl = (void *) cg6_ioctl;
 	fbinfo [slot].blank = 0;
 	fbinfo [slot].unblank = 0;
-	fbinfo [slot].space = cg6_io;
 	
 	cg6info = (struct cg6_info *) &fbinfo [slot].info.cg6;
 
@@ -1036,6 +1047,10 @@ cg6_setup (int slot, unsigned int cg6, int cg6_io)
 		 0x40000, "cgsix_dhc", cg6_io, 0);
 	cg6info->fbc = sparc_alloc_io ((void *) cg6+CG6_FBC_OFFSET, 0,
 		 0x1000, "cgsix_fbc", cg6_io, 0);
+	if (!con_fb_base){
+		con_fb_base = sparc_alloc_io ((void *) cg6+CG6_RAM_OFFSET, 0,
+                    fbinfo [slot].type.fb_size, "cgsix_ram", cg6_io, 0);
+	}
 	if (!slot)
 		restore_palette = cg6_restore_palette;
 }
@@ -1119,21 +1134,17 @@ cg3_setup (int slot, unsigned int cg3, int cg3_io)
 	fbinfo [slot].mmap = cg3_mmap;
 	fbinfo [slot].loadcmap = cg3_loadcmap;
 	fbinfo [slot].ioctl = 0; /* no special ioctls */
-	fbinfo [slot].space = cg3_io;
 
 	cg3info = (struct cg3_info *) &fbinfo [slot].info.cg3;
 
 	/* Map the card registers */
-#if 0
-	cg3info->video=sparc_alloc_io ((void*) cg3+CG3_RAM, 0,
-                 fbinfo [slot].type.fb_size, "cg3_ram", cg3_io, 0);
-#endif
 	cg3info->bt = sparc_alloc_io ((void *) cg3+CG3_REGS, 0,
 		 sizeof (struct bt_regs),"cg3_bt", cg3_io, 0);
-#if 0
-	if (!slot)
-		restore_palette = cg3_restore_palette;
-#endif
+	
+	if (!con_fb_base){
+		con_fb_base=sparc_alloc_io ((void*) cg3+CG3_RAM, 0,
+                    fbinfo [slot].type.fb_size, "cg3_ram", cg3_io, 0);
+	}
 }
 
 /* OBio addresses for the bwtwo registers */
@@ -1202,7 +1213,21 @@ bwtwo_setup (int slot, unsigned int bwtwo, int bw2_io)
 	fbinfo [slot].unblank = bwtwo_unblank;
 	fbinfo [slot].info.bwtwo.regs = sparc_alloc_io ((void *) bwtwo+BWTWO_REGISTER_OFFSET,
 		0, sizeof (struct bwtwo_regs), "bwtwo_regs", bw2_io, 0);
-	fbinfo [slot].space = bw2_io;
+}
+
+static char *known_cards [] = {
+	"cgsix", "cgthree", "bwtwo", "SUNW,tcx", 0
+};
+
+static int
+known_card (char *name)
+{
+	int i;
+
+	for (i = 0; known_cards [i]; i++)
+		if (strcmp (name, known_cards [i]) == 0)
+			return 1;
+	return 0;
 }
 
 static struct {
@@ -1224,7 +1249,7 @@ sparc_console_probe(void)
 	struct linux_sbus_device *sbdp;
 	unsigned int fbbase = 0xb001b001;
 	int fbiospace = 0;
-	
+
 	/* XXX The detection code needs to support multiple video cards in one system */
 	con_node = 0;
 	switch(prom_vers) {
@@ -1266,10 +1291,12 @@ sparc_console_probe(void)
 	case PROM_V3:
 	case PROM_P1275:
 		for_each_sbusdev(sbdp, SBus_chain) {
-			
-			if (!sbdp->num_vaddrs)
-				continue;
-			break;
+			if (known_card (sbdp->prom_name))
+				break;
+		}
+		if (!sbdp){
+			prom_printf ("Could not find a know video card on this machine\n");
+			prom_halt ();
 		}
 		prom_apply_sbus_ranges (&sbdp->reg_addrs [0], sbdp->num_registers);
 		fbbase = (long) sbdp->reg_addrs [0].phys_addr;
@@ -1296,16 +1323,15 @@ sparc_console_probe(void)
 			con_type = FBTYPE_MDICOLOR;
 		} else if(!strncmp(con_name, "bwtwo", sizeof (con_name))) {
 			con_type = FBTYPE_SUN2BW;
+		} else if(!strncmp(con_name,"SUNW,tcx", sizeof (con_name))){
+			con_type = FBTYPE_SUN3COLOR;
 		} else {
 			prom_printf("console: \"%s\" is unsupported\n", con_name);
 			return -1;
 		}
-
-		propl = prom_getproperty(con_node, "address",
-					 (char *) &con_fb_base, 4);
+		propl = prom_getproperty(con_node, "address", (char *) &con_fb_base, 4);
 		if (propl != 4) {
-			prom_printf("console: \"address\" is missing\n");
-			return -1;
+		    con_fb_base = 0;
 		}
 		break;
 	default:
@@ -1359,7 +1385,7 @@ sparc_console_probe(void)
 	fbinfo [0].type.fb_width  = con_width;
 	fbinfo [0].type.fb_depth  = con_depth;
 	fbinfo [0].type.fb_size   = PAGE_ALIGN((con_linebytes) * (con_height));
-	fbinfo [0].base = (long) con_fb_base;
+	fbinfo [0].space = fbiospace;
 	fbinfo [0].blanked = 0;
 
 	/* Should be filled in for supported video cards */
@@ -1372,6 +1398,7 @@ sparc_console_probe(void)
 	if (fbbase == 0xb001b001){
 		printk ("Mail miguel@nuclecu.unam.mx video_card=%d (%s)\n", con_type, con_name);
 	}
+
 	/* Per card setup */
 	switch (con_type){
 	case FBTYPE_SUN3COLOR:
@@ -1386,7 +1413,14 @@ sparc_console_probe(void)
 	default:
 		break;
 	}
-
+	if (!con_fb_base){
+		prom_printf ("PROM does not have an 'address' property for this\n"
+			     "frame buffer and the Linux drivers do not know how\n"
+			     "to map the video of this device\n");
+		prom_halt ();
+	}
+	fbinfo [0].base = (long) con_fb_base;
+	
 	/* Register the frame buffer device */
 	if (register_chrdev (GRAPHDEV_MAJOR, "graphics", &graphdev_fops)){
 		printk ("Could not register graphics device\n");
