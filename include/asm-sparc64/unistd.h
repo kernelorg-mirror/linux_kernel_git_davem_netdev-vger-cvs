@@ -1,4 +1,4 @@
-/* $Id: unistd.h,v 1.41 2000-01-29 16:41:27 jj Exp $ */
+/* $Id: unistd.h,v 1.42 2000-01-29 17:57:26 jj Exp $ */
 #ifndef _SPARC64_UNISTD_H
 #define _SPARC64_UNISTD_H
 
@@ -233,7 +233,7 @@
 #define __NR_ipc                215 /* Linux Specific                              */
 #define __NR_sigreturn          216 /* Linux Specific                              */
 #define __NR_clone              217 /* Linux Specific                              */
-#define __NR_afs_syscall	218 /* Andrew File System syscall		   */
+/* #define __NR_modify_ldt      218    Linux Specific - i386 specific, unused      */
 #define __NR_adjtimex           219 /* Linux Specific                              */
 #define __NR_sigprocmask        220 /* Linux Specific                              */
 #define __NR_create_module      221 /* Linux Specific                              */
