@@ -1,7 +1,7 @@
 /*
  *  arch/ppc/kernel/head.S
  *
- *  $Id: head.S,v 1.114 1998/12/28 10:28:45 paulus Exp $
+ *  $Id: head.S,v 1.115 1999/01/03 21:59:34 paulus Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -1204,10 +1204,6 @@ Hash_base = 0x180000
 Hash_bits = 12				/* e.g. 256kB hash table */
 Hash_msk = (((1 << Hash_bits) - 1) * 64)
 	
-	.globl	hash_table_lock
-hash_table_lock:
-.long	0
-	
 	.globl	hash_page
 hash_page:
 #ifdef __SMP__
@@ -1409,6 +1405,11 @@ hash_page_out:
 	stw	r0,hash_table_lock@l(r2)
 #endif		
 	blr
+	
+	.globl	hash_table_lock
+hash_table_lock:
+	.long	0
+	
 next_slot:
 	.long	0
 
