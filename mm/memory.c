@@ -468,7 +468,7 @@ static inline void remap_pte_range(pte_t * pte, unsigned long address, unsigned 
 	do {
 		pte_t oldpage = *pte;
 		pte_clear(pte);
-		if (offset >= high_memory || mem_map[MAP_NR(offset)].reserved || 1){
+		if (offset >= high_memory || mem_map[MAP_NR(offset)].reserved){
  			set_pte(pte, mk_pte(offset, prot));
 		}
 		forget_pte(oldpage);
@@ -521,6 +521,77 @@ int remap_page_range(unsigned long from, unsigned long offset, unsigned long siz
 	invalidate_range(current->mm, from - size, from);
 	return error;
 }
+
+#ifdef __sparc__
+/*
+ * Like remap_page_range, but these map from the obio space.
+ * They use a pgprot that sets PAGE_IO and do not check the mem_map table.
+ */
+static inline void io_remap_pte_range(pte_t * pte, unsigned long address, unsigned long size,
+	unsigned long offset, pgprot_t prot)
+{
+	unsigned long end;
+
+	address &= ~PMD_MASK;
+	end = address + size;
+	if (end > PMD_SIZE)
+		end = PMD_SIZE;
+	do {
+		pte_t oldpage = *pte;
+		pte_clear(pte);
+		set_pte(pte, mk_pte(offset, prot));
+		forget_pte(oldpage);
+		address += PAGE_SIZE;
+		offset += PAGE_SIZE;
+		pte++;
+	} while (address < end);
+}
+
+static inline int io_remap_pmd_range(pmd_t * pmd, unsigned long address, unsigned long size,
+	unsigned long offset, pgprot_t prot)
+{
+	unsigned long end;
+
+	address &= ~PGDIR_MASK;
+	end = address + size;
+	if (end > PGDIR_SIZE)
+		end = PGDIR_SIZE;
+	offset -= address;
+	do {
+		pte_t * pte = pte_alloc(pmd, address);
+		if (!pte)
+			return -ENOMEM;
+		io_remap_pte_range(pte, address, end - address, address + offset, prot);
+		address = (address + PMD_SIZE) & PMD_MASK;
+		pmd++;
+	} while (address < end);
+	return 0;
+}
+
+int io_remap_page_range(unsigned long from, unsigned long offset, unsigned long size, pgprot_t prot)
+{
+	int error = 0;
+	pgd_t * dir;
+	unsigned long end = from + size;
+
+	pgprot_val(prot) = pg_iobits;
+	offset -= from;
+	dir = pgd_offset(current->mm, from);
+	while (from < end) {
+		pmd_t *pmd = pmd_alloc(dir, from);
+		error = -ENOMEM;
+		if (!pmd)
+			break;
+		error = io_remap_pmd_range(pmd, from, end - from, offset + from, prot);
+		if (error)
+			break;
+		from = (from + PGDIR_SIZE) & PGDIR_MASK;
+		dir++;
+	}
+	invalidate_range(current->mm, from - size, from);
+	return error;
+}
+#endif /* __sparc__ */
 
 /*
  * sanity-check function..
