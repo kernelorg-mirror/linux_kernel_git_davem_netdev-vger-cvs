@@ -2,10 +2,9 @@
  *		IP_MASQ_MOD masq modules support
  *
  *
- * Version:	@(#)ip_masq_mod.c  0.02      97/10/30
- *
  * Author:	Juan Jose Ciarlante, <jjciarla@raiz.uncu.edu.ar>
  *
+ * 	$Id: ip_masq_mod.c,v 1.3 1998-03-21 07:44:58 davem Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *	modify it under the terms of the GNU General Public License
@@ -273,7 +272,7 @@ struct ip_masq_mod * ip_masq_mod_getbyname(const char *mmod_name)
 
 	IP_MASQ_DEBUG(1, "searching mmod_name \"%s\"\n", mmod_name);
 	
-	for (mmod=ip_masq_mod_reg_base; mmod ; mmod=mmod->next) {
+	for (mmod=ip_masq_mod_reg_base; mmod ; mmod=mmod->next_reg) {
 		if (mmod->mmod_ctl && *(mmod_name)
 				&& (strcmp(mmod_name, mmod->mmod_name)==0)) {
 			/* HIT */
