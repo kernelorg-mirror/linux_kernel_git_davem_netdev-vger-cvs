@@ -1,4 +1,4 @@
-/* $Id: ultra.S,v 1.7 1997-07-14 00:51:54 davem Exp $
+/* $Id: ultra.S,v 1.8 1997-07-15 05:35:50 davem Exp $
  * ultra.S: Don't expand these all over the place...
  *
  * Copyright (C) 1997 David S. Miller (davem@caip.rutgers.edu)
@@ -182,7 +182,7 @@ xcall_flush_tlb_range:
 1:	b,pt		%xcc, do_ivec_return
 	 flush		%g1	
 
-	/* These two is not performance critical... */
+	/* These two are not performance critical... */
 	.globl		xcall_flush_tlb_all
 xcall_flush_tlb_all:
 	clr		%g2
