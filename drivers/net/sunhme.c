@@ -1244,6 +1244,59 @@ static int happy_meal_init(struct happy_meal *hp, int from_irq)
 	return 0;
 }
 
+static void happy_meal_set_initial_advertisement(struct happy_meal *hp)
+{
+	struct hmeal_tcvregs *tregs	= hp->tcvregs;
+	struct hmeal_bigmacregs *bregs	= hp->bigmacregs;
+	struct hmeal_gregs *gregs	= hp->gregs;
+
+	happy_meal_stop(gregs);
+	tregs->int_mask = 0xffff;
+	if(hp->happy_flags & HFLAG_FENABLE)
+		tregs->cfg &= ~(TCV_CFG_BENABLE);
+	else
+		tregs->cfg |= TCV_CFG_BENABLE;
+	happy_meal_transceiver_check(hp, tregs);
+	switch(hp->tcvr_type) {
+	case none:
+		return;
+	case internal:
+		bregs->xif_cfg = 0;
+		break;
+	case external:
+		bregs->xif_cfg = BIGMAC_XCFG_MIIDISAB;
+		break;
+	};
+	if(happy_meal_tcvr_reset(hp, tregs))
+		return;
+
+	/* Latch PHY registers as of now. */
+	hp->sw_bmsr      = happy_meal_tcvr_read(hp, tregs, DP83840_BMSR);
+	hp->sw_advertise = happy_meal_tcvr_read(hp, tregs, DP83840_ADVERTISE);
+
+	/* Advertise everything we can support. */
+	if(hp->sw_bmsr & BMSR_10HALF)
+		hp->sw_advertise |= (ADVERTISE_10HALF);
+	else
+		hp->sw_advertise &= ~(ADVERTISE_10HALF);
+
+	if(hp->sw_bmsr & BMSR_10FULL)
+		hp->sw_advertise |= (ADVERTISE_10FULL);
+	else
+		hp->sw_advertise &= ~(ADVERTISE_10FULL);
+	if(hp->sw_bmsr & BMSR_100HALF)
+		hp->sw_advertise |= (ADVERTISE_100HALF);
+	else
+		hp->sw_advertise &= ~(ADVERTISE_100HALF);
+	if(hp->sw_bmsr & BMSR_100FULL)
+		hp->sw_advertise |= (ADVERTISE_100FULL);
+	else
+		hp->sw_advertise &= ~(ADVERTISE_100FULL);
+
+	/* Update the PHY advertisement register. */
+	happy_meal_tcvr_write(hp, tregs, DP83840_ADVERTISE, hp->sw_advertise);
+}
+
 /* Once status is latched (by happy_meal_interrupt) it is cleared by
  * the hardware, so we cannot re-read it and get a correct value.
  */
@@ -2076,6 +2129,11 @@ static int happy_meal_ether_init(struct device *dev, struct linux_sbus_device *s
 	/* Force timer state to 'asleep' with count of zero. */
 	hp->timer_state = asleep;
 	hp->timer_ticks = 0;
+
+	/* Grrr, Happy Meal comes up by default not advertising
+	 * full duplex 100baseT capabilities, fix this.
+	 */
+	happy_meal_set_initial_advertisement(hp);
 
 	hp->dev = dev;
 	dev->open = &happy_meal_open;
