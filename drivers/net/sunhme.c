@@ -1,4 +1,4 @@
-/* $Id: sunhme.c,v 1.103 2000-11-17 01:18:06 davem Exp $
+/* $Id: sunhme.c,v 1.104 2000-11-17 01:40:00 davem Exp $
  * sunhme.c: Sparc HME/BigMac 10/100baseT half/full duplex auto switching,
  *           auto carrier detecting ethernet driver.  Also known as the
  *           "Happy Meal Ethernet" found on SunSwift SBUS cards.
@@ -177,7 +177,7 @@ static __inline__ void tx_dump_ring(struct happy_meal *hp)
    where it could be referenced at any time due to hot plugging,
    it should be changed to __devinitdata. */
 
-static struct pci_device_id happymeal_pci_ids[] __initdata = {
+struct pci_device_id happymeal_pci_ids[] __initdata = {
 	{
 	  vendor: PCI_VENDOR_ID_SUN,
 	  device: PCI_DEVICE_ID_SUN_HAPPYMEAL,
