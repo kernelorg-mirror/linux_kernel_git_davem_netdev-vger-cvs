@@ -120,8 +120,9 @@ extern int		ip_build_xmit(struct sock *sk,
 struct ip_reply_arg {
 	struct iovec iov[2];   
 	int          n_iov;    /* redundant */
-	unsigned long csum; 
-	u16	     *hdrcsum; /* position of csum in data[0] */ 
+	u32 	     csum; 
+	int	     csumoffset; /* u16 offset of csum in iov[0].iov_base */
+				 /* -1 if not needed */ 
 }; 
 
 void ip_send_reply(struct sock *sk, struct sk_buff *skb, struct ip_reply_arg *arg,

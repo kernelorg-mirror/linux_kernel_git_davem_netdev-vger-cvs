@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_ipv4.c,v 1.136 1998-04-16 13:01:56 freitag Exp $
+ * Version:	$Id: tcp_ipv4.c,v 1.137 1998-04-16 16:19:24 freitag Exp $
  *
  *		IPv4 specific functions
  *
@@ -60,6 +60,9 @@
 #include <asm/segment.h>
 
 #include <linux/inet.h>
+
+/* That should be really in a standard kernel include file. */
+#define offsetof(t,m) ((unsigned int) (&((t *)0)->m))
 
 extern int sysctl_tcp_timestamps;
 extern int sysctl_tcp_window_scaling;
@@ -879,9 +882,13 @@ static void tcp_v4_send_reset(struct sk_buff *skb)
 	memset(&arg, 0, sizeof arg); 
 	arg.iov[0].iov_base = (unsigned char *)&rth; 
 	arg.iov[0].iov_len  = sizeof rth;
-	arg.csum = tcp_v4_check(&rth, sizeof rth, rth.source, rth.dest, 0);     
+	arg.csum = csum_tcpudp_nofold(skb->nh.iph->daddr, 
+				      skb->nh.iph->saddr, /*XXX*/
+				      sizeof(struct tcphdr),
+				      IPPROTO_TCP,
+				      0); 
 	arg.n_iov = 1;
-	arg.hdrcsum = &(rth.check); 
+	arg.csumoffset = offsetof(struct tcphdr, check) / sizeof(u16); 
 
 	ip_send_reply(tcp_socket->sk, skb, &arg, sizeof rth);
 
