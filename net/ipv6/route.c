@@ -5,7 +5,7 @@
  *	Authors:
  *	Pedro Roque		<roque@di.fc.ul.pt>	
  *
- *	$Id: route.c,v 1.16 1997-09-21 18:33:20 kuznet Exp $
+ *	$Id: route.c,v 1.17 1997-10-07 19:21:23 davem Exp $
  *
  *	This program is free software; you can redistribute it and/or
  *      modify it under the terms of the GNU General Public License
@@ -66,7 +66,7 @@ struct dst_ops ip6_dst_ops = {
 
 struct rt6_info ip6_null_entry = {
 	{{NULL, ATOMIC_INIT(0), ATOMIC_INIT(0), NULL,
-	  0, 0, 0, 0, 0, 0, 0, 0, -ENETUNREACH, NULL, NULL,
+	  0, 0, 0, 0, 0, 0, 0, 0, -ENETUNREACH, 0, NULL, NULL,
 	  ip6_pkt_discard, ip6_pkt_discard, &ip6_dst_ops}},
 	NULL, {{{0}}}, 256, RTF_REJECT|RTF_NONEXTHOP, ~0UL,
 	0, {NULL}, {{{{0}}}, 128}, {{{{0}}}, 128}
@@ -773,6 +773,7 @@ void __rt6_run_bh(void)
 	rt6_bh_mask = 0;
 }
 
+#ifdef CONFIG_NETLINK
 /*
  *	NETLINK interface
  *	routing socket moral equivalent
@@ -811,6 +812,7 @@ out:
 	kfree_skb(skb, FREE_READ);	
 	return count;
 }
+#endif /* CONFIG_NETLINK */
 
 static void rt6_sndrtmsg(struct in6_rtmsg *rtmsg)
 {
