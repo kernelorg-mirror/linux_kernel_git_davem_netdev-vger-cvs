@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_output.c,v 1.99 1999-01-08 04:30:01 davem Exp $
+ * Version:	$Id: tcp_output.c,v 1.100 1999-01-16 08:31:06 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -99,7 +99,7 @@ void tcp_transmit_skb(struct sock *sk, struct sk_buff *skb)
 			}
 			if(sysctl_tcp_sack) {
 				sysctl_flags |= SYSCTL_FLAG_SACK;
-				if(!sysctl_tcp_timestamps)
+				if(!(sysctl_flags & SYSCTL_FLAG_TSTAMPS))
 					tcp_header_size += TCPOLEN_SACKPERM_ALIGNED;
 			}
 		} else if(tp->sack_ok && tp->num_sacks) {

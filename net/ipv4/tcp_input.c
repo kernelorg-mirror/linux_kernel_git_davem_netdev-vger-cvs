@@ -5,7 +5,7 @@
  *
  *		Implementation of the Transmission Control Protocol(TCP).
  *
- * Version:	$Id: tcp_input.c,v 1.149 1999-01-15 11:56:37 davem Exp $
+ * Version:	$Id: tcp_input.c,v 1.150 1999-01-16 08:31:08 davem Exp $
  *
  * Authors:	Ross Biro, <bir7@leland.Stanford.Edu>
  *		Fred N. van Kempen, <waltje@uWalt.NL.Mugnet.ORG>
@@ -1668,7 +1668,7 @@ static inline void tcp_urg(struct sock *sk, struct tcphdr *th, unsigned long len
 /* Clean the out_of_order queue if we can, trying to get
  * the socket within its memory limits again.
  *
- * Return less than zero if we should stop dropping frames
+ * Return less than zero if we should start dropping frames
  * until the socket owning process reads some of the data
  * to stabilize the situation.
  */
@@ -1681,15 +1681,22 @@ static int prune_queue(struct sock *sk)
 
 	net_statistics.PruneCalled++; 
 
-	/* Clean the out_of_order queue.
-	 * Start with the end because there are probably the least
-	 * useful packets (crossing fingers).
-	 */
-	while ((skb = __skb_dequeue_tail(&tp->out_of_order_queue))) { 
-		net_statistics.OfoPruned += skb->len; 
-		kfree_skb(skb);
-		if (atomic_read(&sk->rmem_alloc) <= sk->rcvbuf)
-			return 0;
+	/* First, purge the out_of_order queue. */
+	skb = __skb_dequeue_tail(&tp->out_of_order_queue);
+	if(skb != NULL) {
+		/* Free it all. */
+		do {	net_statistics.OfoPruned += skb->len; 
+			kfree_skb(skb);
+			skb = __skb_dequeue_tail(&tp->out_of_order_queue);
+		} while((skb = __skb_dequeue_tail(&tp->out_of_order_queue)) != NULL);
+
+		/* Reset SACK state.  A conforming SACK implementation will
+		 * do the same at a timeout based retransmit.  When a connection
+		 * is in a sad state like this, we care only about integrity
+		 * of the connection not performance.
+		 */
+		if(tp->sack_ok)
+			tp->num_sacks = 0;
 	}
 	
 	/* If we are really being abused, tell the caller to silently
