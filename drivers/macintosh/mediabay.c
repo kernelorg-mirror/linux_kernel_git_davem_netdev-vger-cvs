@@ -66,7 +66,7 @@ int mb_cd_irq;
  * Wait this many ticks after an IDE device (e.g. CD-ROM) is inserted
  * before registering the IDE interface.
  */
-#define MB_IDE_WAIT	50
+#define MB_IDE_WAIT	500
 
 static void poll_media_bay(void);
 static void set_media_bay(int id);
@@ -140,6 +140,7 @@ media_bay_task(void *x)
 	int reset_timer = 0;
 #ifdef CONFIG_BLK_DEV_IDE
 	int cd_timer = 0;
+	int cd_ctr, cd_csr;
 #endif
 
 	strcpy(current->comm, "media-bay");
@@ -152,6 +153,7 @@ media_bay_task(void *x)
 #ifdef CONFIG_BLK_DEV_IDE
 			cd_timer = 0;
 			if (media_bay_id != MB_CD && mb_cd_index >= 0) {
+				printk(KERN_INFO "Unregistering ide %d\n", mb_cd_index);
 				ide_unregister(mb_cd_index);
 				mb_cd_index = -1;
 			}
@@ -163,17 +165,30 @@ media_bay_task(void *x)
 #ifdef CONFIG_BLK_DEV_IDE
 				if (media_bay_id == MB_CD && mb_cd_base != 0)
 					cd_timer = MB_IDE_WAIT;
+				cd_ctr = 0;
+				cd_csr = in_8((volatile unsigned char *)
+					      (mb_cd_base + 0x70));
+				printk(KERN_INFO "mb idecsr=%x at 0\n", cd_csr);
 #endif
 			}
 #ifdef CONFIG_BLK_DEV_IDE
+		} else if (cd_timer > 1) {
+			int nc = in_8((volatile unsigned char *)
+				      (mb_cd_base + 0x70));
+			--cd_timer;
+			++cd_ctr;
+			if (nc != cd_csr)
+				printk(KERN_INFO "mb idecsr=%x at %d\n", nc, cd_ctr);
+			cd_csr = nc;
 		} else if (cd_timer && --cd_timer == 0 && mb_cd_index < 0) {
 			mb_cd_index = ide_register(mb_cd_base, 0, mb_cd_irq);
+			printk(KERN_INFO "Registered media-bay as ide %d\n", mb_cd_index);
 #endif
 		}
 
 		prev = media_bay_id;
 		current->state = TASK_INTERRUPTIBLE;
-		current->timeout = 1;
+		current->timeout = jiffies + 1;
 		schedule();
 		if (signal_pending(current))
 			return 0;

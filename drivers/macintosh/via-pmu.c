@@ -78,6 +78,7 @@ static int data_len;
 static int adb_int_pending;
 static int pmu_adb_flags;
 static int adb_dev_map = 0;
+static struct adb_request bright_req_1, bright_req_2;
 
 static int init_pmu(void);
 static int pmu_queue_request(struct adb_request *req);
@@ -91,6 +92,8 @@ static void pmu_sr_intr(struct pt_regs *regs);
 static void pmu_done(struct adb_request *req);
 static void pmu_handle_data(unsigned char *data, int len,
 			    struct pt_regs *regs);
+static void set_brightness(int level);
+static void set_volume(int level);
 
 /*
  * This table indicates for each PMU opcode:
@@ -187,6 +190,9 @@ via_pmu_init()
 	adb_hardware = ADB_VIAPMU;
 	adb_send_request = pmu_adb_send_request;
 	adb_autopoll = pmu_adb_autopoll;
+
+	bright_req_1.complete = 1;
+	bright_req_2.complete = 1;
 }
 
 static int
@@ -595,7 +601,12 @@ pmu_handle_data(unsigned char *data, int len, struct pt_regs *regs)
 			adb_input(data+1, len-1, regs, 1);
 		}
 	} else {
-		if (show_pmu_ints && !(data[0] == PMU_INT_TICK && len == 1)) {
+		if (data[0] == 0x08 && len == 3) {
+			/* sound/brightness buttons pressed */
+			set_brightness(data[1]);
+			set_volume(data[2]);
+		} else if (show_pmu_ints
+			   && !(data[0] == PMU_INT_TICK && len == 1)) {
 			int i;
 			printk(KERN_DEBUG "pmu intr");
 			for (i = 0; i < len; ++i)
@@ -603,4 +614,51 @@ pmu_handle_data(unsigned char *data, int len, struct pt_regs *regs)
 			printk("\n");
 		}
 	}
+}
+
+int backlight_bright = -1;
+int backlight_enabled = 0;
+
+#define LEVEL_TO_BRIGHT(lev)	((lev) < 8? 0x7f: 0x4a - ((lev) >> 2))
+
+void
+pmu_enable_backlight(int on)
+{
+	struct adb_request req;
+
+	if (on) {
+		if (backlight_bright < 0) {
+			pmu_request(&req, NULL, 2, 0xd9, 0);
+			while (!req.complete)
+				pmu_poll();
+			backlight_bright = LEVEL_TO_BRIGHT(req.reply[1]);
+		}
+		pmu_request(&req, NULL, 2, PMU_BACKLIGHT_BRIGHT,
+			    backlight_bright);
+		while (!req.complete)
+			pmu_poll();
+	}
+	pmu_request(&req, NULL, 2, PMU_BACKLIGHT_CTRL, on? 0x81: 1);
+	while (!req.complete)
+		pmu_poll();
+	backlight_enabled = on;
+}
+
+static void
+set_brightness(int level)
+{
+	backlight_bright = LEVEL_TO_BRIGHT(level);
+	if (bright_req_1.complete)
+		pmu_request(&bright_req_1, NULL, 2, PMU_BACKLIGHT_BRIGHT,
+			    backlight_bright);
+	if (bright_req_2.complete) {
+		backlight_enabled = backlight_bright < 0x7f;
+		pmu_request(&bright_req_2, NULL, 2, PMU_BACKLIGHT_CTRL,
+			    backlight_enabled? 0x81: 1);
+	}
+}
+
+static void
+set_volume(int level)
+{
 }

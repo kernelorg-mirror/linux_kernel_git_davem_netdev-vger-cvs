@@ -32,10 +32,6 @@ static unsigned char *io_space;
 static unsigned long chips_base_phys;
 static unsigned long chips_io_phys;
 
-static int backlight_level = 0x10;
-
-static void chips_set_backlight(int on);
-
 void
 map_chips_display(struct device_node *dp)
 {
@@ -134,7 +130,7 @@ chips_init()
 	*p++ = 0;
 
     /* Turn on backlight */
-    chips_set_backlight(1);
+    pmu_enable_backlight(1);
 }
 
 int
@@ -184,20 +180,5 @@ chips_set_palette(unsigned char red[], unsigned char green[],
 void
 chips_set_blanking(int blank_mode)
 {
-    chips_set_backlight(blank_mode == VESA_NO_BLANKING);
-}
-
-static void
-chips_set_backlight(int on)
-{
-    struct adb_request req;
-
-    if (on) {
-	pmu_request(&req, NULL, 2, PMU_BACKLIGHT_BRIGHT, backlight_level);
-	while (!req.complete)
-	    pmu_poll();
-    }
-    pmu_request(&req, NULL, 2, PMU_BACKLIGHT_CTRL, on? 0x81: 1);
-    while (!req.complete)
-	pmu_poll();
+    pmu_enable_backlight(blank_mode == VESA_NO_BLANKING);
 }

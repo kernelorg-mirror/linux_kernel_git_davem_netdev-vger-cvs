@@ -96,6 +96,7 @@ struct mon_map {
 	{0x72d, VMODE_832_624_75},	/* 16" RGB (Goldfish) */
 	{0x730, VMODE_768_576_50I},	/* PAL (Alternate) */
 	{0x73a, VMODE_1152_870_75},	/* 3rd party 19" */
+	{0x73f, VMODE_640_480_67},	/* no sense lines connected at all */
 	{-1,	VMODE_640_480_60},	/* catch-all, must be last */
 };
 
@@ -184,14 +185,22 @@ struct display_interface {
 	  aty_setmode, aty_set_palette, aty_set_blanking },
  	{ "ATY,XCLAIMVR", map_aty_display, aty_init,
 	  aty_setmode, aty_set_palette, aty_set_blanking },
- 	{ "ATY,RAGEII_M", map_aty_display, aty_init, // untested!!
+#if 0 /* problematic */
+ 	{ "ATY,RAGEII_M", map_aty_display, aty_init,
+	  aty_setmode, aty_set_palette, aty_set_blanking },
+#endif
+	{ "ATY,XCLAIMVRPro", map_aty_display, aty_init,
 	  aty_setmode, aty_set_palette, aty_set_blanking },
  	{ "ATY,mach64_3DU", map_aty_display, aty_init,
 	  aty_setmode, aty_set_palette, aty_set_blanking },
 #endif
 #ifdef CONFIG_IMSTT_VIDEO
-	{ "IMS,tt128mb", map_imstt_display, imstt_init, 
-	  imstt_setmode, imstt_set_palette, imstt_set_blanking },
+	{ "IMS,tt128mb", map_imstt_display_ibm, imstt_init, 
+	  imstt_setmode, imstt_set_palette_ibm, imstt_set_blanking },
+	{ "IMS,tt128mb8", map_imstt_display_tvp, imstt_init, 
+	  imstt_setmode, imstt_set_palette_tvp, imstt_set_blanking },
+	{ "IMS,tt128mb8A", map_imstt_display_tvp, imstt_init, 
+	  imstt_setmode, imstt_set_palette_tvp, imstt_set_blanking },
 #endif
 	{ NULL }
 };
@@ -593,6 +602,16 @@ console_setmode(struct vc_mode *mode, int doit)
 	if (doit && err == 0)
 		memset((void *)video_mem_base, 0, video_screen_size);
 	return err;
+}
+
+int
+console_setcmap(int n_entries, unsigned char *red,
+		unsigned char *green, unsigned char *blue)
+{
+	if (current_display == NULL || current_display->set_palette == NULL)
+		return -EOPNOTSUPP;
+	(*current_display->set_palette)(red, green, blue, 0, n_entries);
+	return 0;
 }
 
 int
