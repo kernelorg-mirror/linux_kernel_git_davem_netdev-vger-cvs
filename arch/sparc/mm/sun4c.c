@@ -598,7 +598,7 @@ sun4c_paging_init(unsigned long start_mem, unsigned long end_mem)
 	while(addr <= kern_end) {
 		phys_seg = get_segmap(addr);
 		if(phys_seg == invalid_segment)
-			phys_seg = (get_segmep(addr - SUN4C_REAL_PGDIR_SIZE) + 1);
+			phys_seg = (get_segmap(addr - SUN4C_REAL_PGDIR_SIZE) + 1);
 
 		/* Lock it. */
 		sun4c_psegadd_locked(phys_seg, addr);
