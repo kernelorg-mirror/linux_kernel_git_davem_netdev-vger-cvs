@@ -214,7 +214,18 @@ struct audtrace_hdr {
 };
 #endif
 
-
+/* For i386 sound driver compatibility */
+#define AFMT_QUERY               0x0        /* Return current fmt */
+#define AFMT_MU_LAW              0x1
+#define AFMT_A_LAW               0x2
+#define AFMT_IMA_ADPCM           0x4
+#define AFMT_U8                  0x8
+#define AFMT_S16_LE              0x10       /* Little endian S16 */
+#define AFMT_S16_BE              0x20       /* Big endian S16 */
+#define AFMT_S8                  0x40
+#define AFMT_U16_LE              0x80       /* Little endian U16 */
+#define AFMT_U16_BE              0x100      /* Big endian U16 */
+#define AFMT_MPEG                0x200      /* MPEG (2) audio */
 
 /*
  *	Linux kernel internal implementation.
@@ -245,7 +256,7 @@ struct sparcaudio_driver
 
 	/* Support for a circular queue of output buffers. */
 	__u8 **output_buffers;
-	size_t *output_sizes;
+	size_t *output_sizes, output_size;
 	int num_output_buffers, output_front, output_rear;
 	int output_count, output_active;
 	struct wait_queue *output_write_wait, *output_drain_wait;

@@ -117,6 +117,7 @@ static void sparcaudio_output_done_task(void * arg)
 void sparcaudio_output_done(struct sparcaudio_driver * drv)
 {
 	/* Point the queue after the "done" buffer. */
+	drv->output_size -= drv->output_sizes[drv->output_front];
 	drv->output_front = (drv->output_front + 1) % drv->num_output_buffers;
 	drv->output_count--;
 
@@ -169,6 +170,27 @@ static long sparcaudio_read(struct inode * inode, struct file * file,
 	return -EINVAL;
 }
 
+static void sparcaudio_reorganize_buffers(struct sparcaudio_driver * driver)
+{
+  /* It may never matter but if it does this routine will pack */
+  /* buffers to free space for more data */
+}
+
+static void sparcaudio_sync_output(struct sparcaudio_driver * driver)
+{
+	unsigned long flags;
+
+	/* If the low-level driver is not active, activate it. */
+	save_and_cli(flags);
+	if (! driver->output_active) {
+		driver->ops->start_output(driver,
+				driver->output_buffers[driver->output_front],
+				driver->output_sizes[driver->output_front]);
+		driver->output_active = 1;
+	}
+	restore_flags(flags);
+}
+
 static long sparcaudio_write(struct inode * inode, struct file * file,
 			    const char *buf, unsigned long count)
 {
@@ -176,14 +198,22 @@ static long sparcaudio_write(struct inode * inode, struct file * file,
 	int bytes_written = 0, bytes_to_copy, err;
 
 	/* Ensure that we have something to write. */
-	if (count < 1)
+	if (count < 1) {
+		sparcaudio_sync_output(driver);
 		return 0;
+	}
 
 	/* Loop until all output is written to device. */
 	while (count > 0) {
 		/* Check to make sure that an output buffer is available. */
+		/* If not, make valiant attempt */
+		if (driver->output_count == driver->num_output_buffers)
+			sparcaudio_reorganize_buffers(driver);
+
 		if (driver->output_count == driver->num_output_buffers) {
-			interruptible_sleep_on(&driver->output_write_wait);
+ 			/* We need buffers, so... */
+			sparcaudio_sync_output(driver);
+ 			interruptible_sleep_on(&driver->output_write_wait);
 			if (current->signal & ~current->blocked)
 				return bytes_written > 0 ? bytes_written : -EINTR;
 		}
@@ -203,15 +233,11 @@ static long sparcaudio_write(struct inode * inode, struct file * file,
 		driver->output_sizes[driver->output_rear] = bytes_to_copy;
 		driver->output_rear = (driver->output_rear + 1) % driver->num_output_buffers;
 		driver->output_count++;
+		driver->output_size+=bytes_to_copy;
 
-		/* If the low-level driver is not active, activate it. */
-		save_and_cli(flags);
-		if (! driver->output_active) {
-			driver->ops->start_output(driver, driver->output_buffers[driver->output_front],
-						  driver->output_sizes[driver->output_front]);
-			driver->output_active = 1;
-		}
-		restore_flags(flags);
+		/* Activate the driver if more than page of data is waiting. */
+		if (driver->output_size > 4096)
+			sparcaudio_sync_output(driver);
 	}
 
 	/* Return the number of bytes written to the caller. */
@@ -289,6 +315,7 @@ static int sparcaudio_open(struct inode * inode, struct file * file)
 	if (file->f_mode & FMODE_READ)
 		driver->flags |= SDF_OPEN_READ;
 	if (file->f_mode & FMODE_WRITE) {
+		driver->output_size = 0;
 		driver->output_front = 0;
 		driver->output_rear = 0;
 		driver->output_count = 0;
