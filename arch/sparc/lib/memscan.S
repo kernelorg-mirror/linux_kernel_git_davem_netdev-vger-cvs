@@ -1,4 +1,4 @@
-/* $Id: memscan.S,v 1.2 1996-09-07 19:55:39 davem Exp $
+/* $Id: memscan.S,v 1.3 1996-09-07 21:55:46 davem Exp $
  * memscan.S: Optimized memscan for the Sparc.
  *
  * Copyright (C) 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -24,7 +24,7 @@ C_LABEL(__memscan_zero):
 	 nop
 
 1:
-	be	mzero_scan_words
+	be	mzero_scan_word
 	 sethi	%hi(HI_MAGIC), %g2
 
 	ldsb	[%o0], %g3
