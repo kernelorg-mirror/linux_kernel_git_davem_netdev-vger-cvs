@@ -1,4 +1,4 @@
-/*  $Id: process.c,v 1.81 1998-10-16 03:19:22 davem Exp $
+/*  $Id: process.c,v 1.82 1998-10-19 21:52:23 davem Exp $
  *  arch/sparc64/kernel/process.c
  *
  *  Copyright (C) 1995, 1996 David S. Miller (davem@caip.rutgers.edu)
@@ -570,6 +570,7 @@ int copy_thread(int nr, unsigned long clone_flags, unsigned long sp,
 	p->tss.kregs = (struct pt_regs *)(child_trap_frame+sizeof(struct reg_window));
 	p->tss.cwp = (regs->tstate + 1) & TSTATE_CWP;
 	p->tss.fpsaved[0] = 0;
+	p->mm->segments = (void *) 0;
 	if(regs->tstate & TSTATE_PRIV) {
 		/* Special case, if we are spawning a kernel thread from
 		 * a userspace task (via KMOD, NFS, or similar) we must

@@ -1,4 +1,4 @@
-/* $Id: pgtable.h,v 1.92 1998-10-18 06:39:11 davem Exp $
+/* $Id: pgtable.h,v 1.93 1998-10-19 21:52:30 davem Exp $
  * pgtable.h: SpitFire page table operations.
  *
  * Copyright 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -596,8 +596,11 @@ do { \
 		unsigned long __pgsz = PAGE_SIZE; \
 		__asm__ __volatile__( \
 			"\n	membar	#StoreStore\n" \
-			"1:	flush	%0\n" \
-			"	subcc	%1, 0x8, %1\n" \
+			"1:	flush	%0 + 0x00\n" \
+			"	flush	%0 + 0x08\n" \
+			"	flush	%0 + 0x10\n" \
+			"	flush	%0 + 0x18\n" \
+			"	subcc	%1, 0x20, %1\n" \
 			"	bne,pt	%%xcc, 1b\n" \
 			"	 add	%0, 0x8, %0\n\n" \
 			: "=&r" (__begin), "=&r" (__pgsz) \

@@ -43,6 +43,7 @@ static pte_t *get_page(struct task_struct * tsk,
 
 repeat:
 	pgdir = pgd_offset(vma->vm_mm, addr);
+	tsk->mm->segments = (void *) (addr & PAGE_SIZE);
 	if (pgd_none(*pgdir)) {
 		handle_mm_fault(tsk, vma, addr, write);
 		goto repeat;
