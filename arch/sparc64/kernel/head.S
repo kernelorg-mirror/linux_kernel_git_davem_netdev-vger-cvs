@@ -1,4 +1,4 @@
-/* $Id: head.S,v 1.69 2001-03-09 01:31:39 davem Exp $
+/* $Id: head.S,v 1.70 2001-03-09 17:56:37 davem Exp $
  * head.S: Initial boot code for the Sparc64 port of Linux.
  *
  * Copyright (C) 1996,1997 David S. Miller (davem@caip.rutgers.edu)
@@ -93,8 +93,7 @@ cheetah_boot:
 	sethi	%uhi(DCU_ME | DCU_RE | DCU_PE | DCU_HPE | DCU_SPE | DCU_SL | DCU_WE), %g5
 	or	%g5, %ulo(DCU_ME | DCU_RE | DCU_PE | DCU_HPE | DCU_SPE | DCU_SL | DCU_WE), %g5
 	sllx	%g5, 32, %g5
-	ldxa	[%g0] ASI_DCU_CONTROL_REG, %g1
-	or	%g1, %g5, %g1
+	or	%g5, DCU_DM | DCU_IM | DCU_DC | DCU_IC, %g5
 	stxa	%g5, [%g0] ASI_DCU_CONTROL_REG
 	membar	#Sync
 
@@ -463,28 +462,19 @@ tlb_fixup_done:
 	wrpr	%g0, 0x0, %tl
 
 	/* Clear the bss */
-	sethi	%hi(8191), %l2
-	or	%l2, %lo(8191), %l2
-	sethi	%hi(__bss_start), %l0
-	or	%l0, %lo(__bss_start), %l0
-	sethi	%hi(_end), %l1
-	or	%l1, %lo(_end), %l1
-	add	%l1, %l2, %l1
-	andn	%l1, %l2, %l1
-	add	%l2, 1, %l2
-	add	%l0, %g0, %o0
-1:
-	mov	%l2, %o1
+	sethi	%hi(__bss_start), %o0
+	or	%o0, %lo(__bss_start), %o0
+	sethi	%hi(_end), %o1
+	or	%o1, %lo(_end), %o1
 	call	__bzero
-	 add	%l0, %l2, %l0
-	cmp	%l0, %l1
-	blu,pt	%xcc, 1b
-	 add	%l0, %g0, %o0
+	 sub	%o1, %o0, %o1
 
 	/* Now clear empty_zero_page */
-	mov	%l2, %o1
+	sethi	%hi(8192), %o1
+	or	%o1, %lo(8192), %o1
+	sethi	%hi(KERNBASE), %g3
 	call	__bzero
-	 mov	%g3, %o0
+	 or	%g3, %lo(KERNBASE), %o0
 
 	mov	%l6, %o1			! OpenPROM stack
 	call	prom_init
@@ -603,9 +593,23 @@ set_worklist:
 	/* Kill PROM timer */
 	wr	%g0, 0, %tick_cmpr
 
+	rdpr		%ver, %g1
+	sethi		%hi(0x003e0014), %g5
+	srlx		%g1, 32, %g1
+	or		%g7, %lo(0x003e0014), %g5
+	cmp		%g1, %g5
+	bne,pt		%icc, 1f
+	 nop
+
+	/* Disable STICK_INT interrupts. */
+	sethi		%hi(0x80000000), %g1
+	sllx		%g1, 32, %g1
+	wr		%g1, %asr25
+
 	/* Ok, we're done setting up all the state our trap mechanims needs,
 	 * now get back into normal globals and let the PROM know what is up.
 	 */
+1:
 	wrpr	%g0, %g0, %wstate
 	wrpr	%o1, PSTATE_IE, %pstate
 
