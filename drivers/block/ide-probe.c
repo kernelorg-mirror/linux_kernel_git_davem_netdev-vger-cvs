@@ -184,7 +184,9 @@ static int try_to_identify (ide_drive_t *drive, byte cmd)
 
 	delay_50ms();				/* take a deep breath */
 	if ((IN_BYTE(IDE_ALTSTATUS_REG) ^ IN_BYTE(IDE_STATUS_REG)) & ~INDEX_STAT) {
+#ifndef __sparc_v9__
 		printk("%s: probing with STATUS instead of ALTSTATUS\n", drive->name);
+#endif
 		hd_status = IDE_STATUS_REG;	/* ancient Seagate drives */
 	} else
 		hd_status = IDE_ALTSTATUS_REG;	/* use non-intrusive polling */
@@ -575,12 +577,17 @@ static int init_irq (ide_hwif_t *hwif)
 	hwgroup->hwif = HWIF(hwgroup->drive);
 	restore_flags(flags);	/* safe now that hwif->hwgroup is set up */
 
+#ifdef __sparc_v9__
+	printk("%s at 0x%016lx-0x%016lx,0x%016lx on irq %x", hwif->name,
+		hwif->io_ports[IDE_DATA_OFFSET], hwif->io_ports[IDE_DATA_OFFSET]+7, hwif->io_ports[IDE_CONTROL_OFFSET], hwif->irq);
+#else
 #ifndef __mc68000__
 	printk("%s at 0x%03x-0x%03x,0x%03x on irq %d", hwif->name,
 		hwif->io_ports[IDE_DATA_OFFSET], hwif->io_ports[IDE_DATA_OFFSET]+7, hwif->io_ports[IDE_CONTROL_OFFSET], hwif->irq);
 #else
 	printk("%s at %p on irq 0x%08x", hwif->name, hwif->io_ports[IDE_DATA_OFFSET], hwif->irq);
 #endif /* __mc68000__ */
+#endif /* __sparc_v9__ */
 	if (match)
 		printk(" (%sed with %s)", hwif->sharing_irq ? "shar" : "serializ", match->name);
 	printk("\n");

@@ -415,6 +415,10 @@ static void init_hwif_data (unsigned int index)
 		drive->name[0]			= 'h';
 		drive->name[1]			= 'd';
 		drive->name[2]			= 'a' + (index * MAX_DRIVES) + unit;
+#ifdef __sparc_v9__
+		/* Don't ask... -DaveM */
+		drive->bswap			= 1;
+#endif
 	}
 }
 
@@ -1441,6 +1445,12 @@ static void unexpected_intr (int irq, ide_hwgroup_t *hwgroup)
 	udelay(100);  /* Ugly, but wait_stat() may not be safe here */
 }
 
+#ifdef __sparc_v9__
+#define IDE_IRQ_EQUAL(irq1, irq2)	(1)
+#else
+#define IDE_IRQ_EQUAL(irq1, irq2)	((irq1) == (irq2))
+#endif
+
 /*
  * entry point for all interrupts, caller does cli() for us
  */
@@ -1453,7 +1463,8 @@ void ide_intr (int irq, void *dev_id, struct pt_regs *regs)
 			   hwgroup->hwif->io_ports[IDE_IRQ_OFFSET]))
 		return;
 
-	if (irq == hwgroup->hwif->irq && (handler = hwgroup->handler) != NULL) {
+	if (IDE_IRQ_EQUAL(irq, hwgroup->hwif->irq) &&
+	    (handler = hwgroup->handler) != NULL) {
 		ide_drive_t *drive = hwgroup->drive;
 		hwgroup->handler = NULL;
 		del_timer(&(hwgroup->timer));
@@ -2551,7 +2562,7 @@ int ide_xlate_1024 (kdev_t i_rdev, int xparm, const char *msg)
 }
 
 #ifdef CONFIG_PCI
-#if defined(CONFIG_BLK_DEV_RZ1000) || defined(CONFIG_BLK_DEV_TRITON) || defined(CONFIG_BLK_DEV_OPTI621)
+#if defined(CONFIG_BLK_DEV_RZ1000) || defined(CONFIG_BLK_DEV_TRITON) || defined(CONFIG_BLK_DEV_OPTI621) || defined(CONFIG_BLK_DEV_NS87415)
 
 typedef void (ide_pci_init_proc_t)(byte, byte);
 
@@ -2573,7 +2584,7 @@ __initfunc(static void ide_probe_pci (unsigned short vendor, unsigned short devi
 	restore_flags(flags);
 }
 
-#endif /* defined(CONFIG_BLK_DEV_RZ1000) || defined(CONFIG_BLK_DEV_TRITON) || defined(CONFIG_BLK_DEV_OPTI621) */
+#endif /* defined(CONFIG_BLK_DEV_RZ1000) || defined(CONFIG_BLK_DEV_TRITON) || defined(CONFIG_BLK_DEV_OPTI621) || defined(CONFIG_BLK_DEV_NS87415) */
 #endif /* CONFIG_PCI */
 
 /*
@@ -2609,6 +2620,9 @@ __initfunc(static void probe_for_hwifs (void))
 #ifdef CONFIG_BLK_DEV_OPTI621
 		ide_probe_pci (PCI_VENDOR_ID_OPTI, PCI_DEVICE_ID_OPTI_82C621, &ide_init_opti621, 0);
 #endif /* CONFIG_BLK_DEV_OPTI621 */
+#ifdef CONFIG_BLK_DEV_NS87415
+		ide_probe_pci (PCI_VENDOR_ID_NS, PCI_DEVICE_ID_NS_87415, &ide_init_ns87415, 0);
+#endif
 	}
 #endif /* CONFIG_PCI */
 #ifdef CONFIG_BLK_DEV_CMD640

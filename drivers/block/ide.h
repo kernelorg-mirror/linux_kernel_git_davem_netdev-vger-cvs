@@ -298,7 +298,7 @@ typedef void (ide_selectproc_t) (ide_drive_t *);
 typedef enum {	ide_unknown,	ide_generic,	ide_triton,
 		ide_cmd640,	ide_dtc2278,	ide_ali14xx,
 		ide_qd6580,	ide_umc8672,	ide_ht6560b,
-		ide_promise,	ide_via }
+		ide_ns87415,	ide_promise,	ide_via }
 	hwif_chipset_t;
 
 typedef struct hwif_s {
@@ -615,6 +615,10 @@ void ide_init_triton (byte, byte);
 #ifdef CONFIG_BLK_DEV_OPTI621
 void ide_init_opti621 (byte, byte);
 #endif /* CONFIG_BLK_DEV_OPTI621 */
+
+#ifdef CONFIG_BLK_DEV_NS87415
+void ide_init_ns87415(byte, byte);
+#endif
 
 #ifdef CONFIG_BLK_DEV_IDE
 int ideprobe_init (void);
