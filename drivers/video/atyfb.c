@@ -1,4 +1,4 @@
-/*  $Id: atyfb.c,v 1.114 1999/08/20 00:21:04 davem Exp $
+/*  $Id: atyfb.c,v 1.115 1999/08/20 01:42:33 davem Exp $
  *  linux/drivers/video/atyfb.c -- Frame buffer device for ATI Mach64
  *
  *	Copyright (C) 1997-1998  Geert Uytterhoeven
@@ -3340,6 +3340,8 @@ int __init atyfb_setup(char *options)
 	    }
 	}
 #endif
+	else
+	    mode_option = this_opt;
     }
     return 0;
 }
