@@ -487,60 +487,23 @@ gokernel:
 		 * will peek into our elf header and load us where
 		 * we want to be, otherwise we have to re-map.
 		 *
-		 * Interesting problem, we don't know what address we
-		 * are executing at.  We can't determine the PC right
-		 * now without trying to jump to address we can't
-		 * guarentee is even there.  There is only one thing
-		 * which knows for certain where we are, and that is
-		 * whoever called us ;).  
-		 *
-		 * So, we pull a little Sparc assembly trick.  The
-		 * 'jmpl' instruction jumps to the address which is
-		 * the first argument, it places the address of itself
-		 * into the second argument.  If we jump to '%o7' we will
-		 * jump to the 'call' or 'jmp' that called us.  We keep
-		 * a state variable in a global register so we can catch
-		 * the second time control passes back to us.  Watch...
+		 * Some boot loaders don't place the jmp'rs address
+		 * in %o7, so we do a pc-relative call to a local
+		 * label, then see what %o7 has.
 		 */
 
-		/* %g4 will be our "state" holder, see if it is the magic
-		 * value already.
-		 */
-		set	0xaddbeef, %g6
-		cmp	%g4, %g6
-		be	got_pc
-		nop
+		or	%g0, %o7, %g4		! Save %o7
 
-		/* This is the first time around, place imperical constant
-		 * in %g4.  And we need to save %o0, %o1, and %o2 because
-		 * our caller may modify these values in the jmpl delay
-		 * slot.  Can't save them in local's because kadb dorks
-		 * around with them in the current window if you have
-		 * not done a save yet.  So if I want to be able to debug
-		 * this code here.....
-		 */
-		or	%g0, %g6, %g4	/* Imperical test constant. */
-
-		or	%g0, %o0, %g1	/* Prom vector. */
-		or	%g0, %o1, %g2	/* Possibly debug struct ptr. */
-		or	%g0, %o2, %g7   /* Possible callback routine ptr. */
-
-		/* Save the current caller return address in a global. */
-		or	%g0, %o7, %g5		! safety
-		
 		/* Jump to it, and pray... */
-current_pc:	jmpl	%g5, %g3
+current_pc:
+		call	1f
 		nop
+
+1:
+		or	%g0, %o7, %g3
 
 got_pc:
-		/* Ok, if we are lucky the PC at the time the jmpl was executed
-		 * should be in %g3 right now.  But first do the nitty gritty
-		 * and restore the PROM/bootloader/debugger return addresses.
-		 */
-		or	%g0, %g5, %o7	/* Previous %o7. */
-		or	%g0, %g1, %o0	/* Prom vector. */
-		or	%g0, %g2, %o1	/* Possible debug struct ptr. */
-		or	%g0, %g7, %o2	/* Possible callback routine ptr. */
+		or	%g0, %g4, %o7	/* Previous %o7. */
 	
 		or	%g0, %o0, %l0		! stash away romvec
 		or	%g0, %o0, %g7		! put it here too
@@ -550,7 +513,7 @@ got_pc:
 		rd	%tbr, %l4		! tbr
 		or	%g0, %o2, %l5		! and the possible magic func
 
-		/* Ok, let's check things out our run time program counter. */
+		/* Ok, let's check out our run time program counter. */
 		set	current_pc, %g5
 		cmp	%g3, %g5
 		be	already_mapped
@@ -1099,7 +1062,7 @@ sun4c_continue_boot:
 
 /* Compute NWINDOWS and stash it away. Now uses %wim trick explained
  * in the V8 manual. Ok, this method seems to work, Sparc is cool...
- * No, it doesn't work, have to play the save/restore/readCWP trick.
+ * No, it doesn't work, have to play the save/readCWP/restore trick.
  */
 
 		rd	%wim, %g1
@@ -1121,7 +1084,9 @@ sun4c_continue_boot:
 		sethi	%hi( C_LABEL(nwindows) ), %g4
 
 
-		/* Nop out one save and one restore in the save state code */
+		/* Nop out one save and one restore in the save state code
+		 * if this is a seven window Sparc.
+		 */
 		sethi	%hi(nop7), %g5
 		or	%g5, %lo(nop7), %g5
 		sethi	%hi(NOP_INSN), %g6
@@ -1137,7 +1102,8 @@ sun4c_continue_boot:
 
 		sethi	%hi( C_LABEL(nwindows) ), %g4
 
-2:		st	%g3, [%g4 + %lo( C_LABEL(nwindows) )]	! store final value
+2:		
+		st	%g3, [%g4 + %lo( C_LABEL(nwindows) )]	! store final value
 		sub	%g3, 0x1, %g3
 		sethi	%hi( C_LABEL(nwindowsm1) ), %g4
 		st	%g3, [%g4 + %lo( C_LABEL(nwindowsm1) )]
@@ -1146,7 +1112,8 @@ sun4c_continue_boot:
 		set	lnx_winmask, %g4
 		or	%g0, 0x2, %g5
 		or	%g0, 0x0, %g6
-msk_loop:	stb	%g5, [%g4 + %g6]
+msk_loop:
+		stb	%g5, [%g4 + %g6]
 		add	%g6, 0x1, %g6
 		cmp	%g6, %g3
 		bl,a	msk_loop
