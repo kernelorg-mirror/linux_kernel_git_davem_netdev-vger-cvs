@@ -1,7 +1,7 @@
 /*
  *  arch/ppc/kernel/head.S
  *
- *  $Id: head.S,v 1.109 1998/10/06 20:10:56 cort Exp $
+ *  $Id: head.S,v 1.110 1998/10/08 20:19:13 cort Exp $
  *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
@@ -2015,6 +2015,8 @@ int_return:
 	beq+	1f
 	addi	r3,r1,STACK_FRAME_OVERHEAD
 	bl	do_IRQ
+	.globl	lost_irq_ret
+lost_irq_ret:
 	b	3b
 1:	lis	r4,bh_mask@ha
 	lwz	r4,bh_mask@l(r4)
@@ -2023,6 +2025,8 @@ int_return:
 	and.	r4,r4,r5
 	beq+	2f
 	bl	do_bottom_half
+	.globl	do_bottom_half_ret
+do_bottom_half_ret:
 	SYNC
 	mtmsr	r30		/* disable interrupts again */
 	SYNC
@@ -2040,6 +2044,8 @@ int_return:
 	li	r3,0
 	addi	r4,r1,STACK_FRAME_OVERHEAD
 	bl	do_signal
+	.globl	do_signal_ret
+do_signal_ret:
 	b	0b
 8:	addi	r4,r1,INT_FRAME_SIZE+STACK_UNDERHEAD	/* size of frame */
 	stw	r4,TSS+KSP(r2)	/* save kernel stack pointer */
