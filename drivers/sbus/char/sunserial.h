@@ -1,4 +1,4 @@
-/* $Id: sunserial.h,v 1.3 1996-07-29 10:52:30 zaitcev Exp $
+/* $Id: sunserial.h,v 1.4 1996-07-29 17:15:28 ecd Exp $
  * serial.h: Definitions for the Sparc Zilog serial driver.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -236,6 +236,7 @@ struct sun_serial {
 #define	RxINT_FCERR	0x8	/* Rx Int on First Character Only or Error */
 #define	INT_ALL_Rx	0x10	/* Int on all Rx Characters or error */
 #define	INT_ERR_Rx	0x18	/* Int on error only */
+#define RxINT_MASK	0x18
 
 #define	WT_RDY_RT	0x20	/* Wait/Ready on R/T */
 #define	WT_FN_RDYFN	0x40	/* Wait/FN/Ready FN */

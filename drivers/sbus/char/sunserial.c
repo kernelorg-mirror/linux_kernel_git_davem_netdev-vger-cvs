@@ -1,4 +1,4 @@
-/* $Id: sunserial.c,v 1.10 1996-07-29 10:56:52 zaitcev Exp $
+/* $Id: sunserial.c,v 1.11 1996-07-29 17:15:32 ecd Exp $
  * serial.c: Serial port driver for the Sparc.
  *
  * Copyright (C) 1995 David S. Miller (davem@caip.rutgers.edu)
@@ -754,7 +754,8 @@ static int startup(struct sun_serial * info)
 	/*
 	 * Finally, enable sequencing and interrupts
 	 */
-	info->curregs[1] |= (info->curregs[1] & ~0x18) | (EXT_INT_ENAB|INT_ALL_Rx);
+	info->curregs[1] |= (info->curregs[1] & ~(RxINT_MASK)) |
+				(EXT_INT_ENAB | INT_ALL_Rx);
 	info->pendregs[1] = info->curregs[1];
 	info->curregs[3] |= (RxENAB | Rx8);
 	info->pendregs[3] = info->curregs[3];
@@ -1523,7 +1524,7 @@ static void rs_close(struct tty_struct *tty, struct file * filp)
 	info->curregs[3] &= ~RxENAB;
 	info->pendregs[3] = info->curregs[3];
 	write_zsreg(info->zs_channel, 3, info->curregs[3]);
-	info->curregs[1] &= ~(0x18);
+	info->curregs[1] &= ~(RxINT_MASK);
 	info->pendregs[1] = info->curregs[1];
 	write_zsreg(info->zs_channel, 1, info->curregs[1]);
 	ZS_CLEARFIFO(info->zs_channel);
@@ -1777,7 +1778,7 @@ int rs_open(struct tty_struct *tty, struct file * filp)
 
 static void show_serial_version(void)
 {
-	printk("Sparc Zilog8530 serial driver $Revision: 1.10 $\n");
+	printk("Sparc Zilog8530 serial driver $Revision: 1.11 $\n");
 }
 
 /* Probe the PROM for the request zs chip number. */
