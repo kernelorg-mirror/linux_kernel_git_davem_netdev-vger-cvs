@@ -38,10 +38,10 @@ ppc_defs.h: mk_defs.c ppc_defs.head \
 	rm mk_defs.s
 
 find_name : find_name.c
-	$(HOSTCC) -DKERNELBASE=$(KERNELBASE) -o find_name find_name.c
+	$(HOSTCC) -o find_name find_name.c
 
 checks: checks.c
-	$(HOSTCC) -DKERNELBASE=$(KERNELBASE) -fno-builtin -I$(TOPDIR)/include -D__KERNEL__ -o checks checks.c
+	$(HOSTCC) -fno-builtin -I$(TOPDIR)/include -D__KERNEL__ -o checks checks.c
 	./checks
 
 include $(TOPDIR)/Rules.make

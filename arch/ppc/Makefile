@@ -14,11 +14,9 @@
 
 ifdef CONFIG_CHRP
 # XXX for now
-KERNELBASE	=0x90000000
-KERNELLOAD	=0x90010000
+KERNELLOAD	=0xc0010000
 else
-KERNELBASE	=0xc0000000 
-KERNELLOAD	=0xc0000000 
+KERNELLOAD	=0xc0000000
 endif
 
 # PowerPC (cross) tools
@@ -32,8 +30,7 @@ ASFLAGS		=
 LINKFLAGS	= -T arch/ppc/vmlinux.lds -Ttext $(KERNELLOAD) -Bstatic
 CFLAGSINC	= -D__KERNEL__ -I$(TOPDIR)/include -D__powerpc__
 CFLAGS		:= $(CFLAGS) -D__powerpc__ -fsigned-char -msoft-float -pipe \
-		-fno-builtin -ffixed-r2 -Wno-uninitialized -mmultiple -mstring \
-		-DKERNELBASE=$(KERNELBASE)
+		-fno-builtin -ffixed-r2 -Wno-uninitialized -mmultiple -mstring
 CPP		= $(CC) -E $(CFLAGS)
 
 ifdef CONFIG_601

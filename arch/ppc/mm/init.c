@@ -895,8 +895,7 @@ MMU_init(void)
 		       IO_PAGE + ((_prep_type == _PREP_IBM)? _PAGE_USER: 0));
 		break;
 	case _MACH_chrp:
-		setbat(0, 0xc0000000, 0xc0000000, 0x10000000, IO_PAGE);
-		setbat(1, 0xf8000000, 0xf8000000, 0x20000, IO_PAGE);
+		setbat(0, 0xf8000000, 0xf8000000, 0x20000, IO_PAGE);
 		break;
 	case _MACH_Pmac:
 		setbat(0, 0xf3000000, 0xf3000000, 0x100000, IO_PAGE);
@@ -959,7 +958,6 @@ __ioremap(unsigned long addr, unsigned long size, unsigned long flags)
 	flags |= pgprot_val(PAGE_KERNEL);
 	if (flags & (_PAGE_NO_CACHE | _PAGE_WRITETHRU))
 		flags |= _PAGE_GUARDED;
-	printk(KERN_INFO "__ioremap(%lx, %lx, %lx) -> %lx\n", p, size, flags, v);
 	for (i = 0; i < size; i += PAGE_SIZE)
 		map_page(&init_task, v+i, p+i, flags);
 
