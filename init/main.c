@@ -36,6 +36,9 @@
 #ifdef CONFIG_ROOT_NFS
 #include <linux/nfs_fs.h>
 #endif
+#ifdef __MPP__
+#include <linux/mpp.h>
+#endif
 
 #include <asm/bugs.h>
 
@@ -176,6 +179,10 @@ extern void baycom_setup(char *str, int *ints);
 
 #if defined(CONFIG_SYSVIPC) || defined(CONFIG_KERNELD)
 extern void ipc_init(void);
+#endif
+
+#ifdef __MPP__
+extern void mpp_init(void);
 #endif
 
 extern int serial_console;
@@ -548,6 +555,9 @@ static void parse_root_dev(char * line)
 		{ "gscd",    0x1000 },
 		{ "sbpcd",   0x1900 },
 		{ "sonycd",  0x1800 },
+#if CONFIG_APBLOCK
+		{ "apblock", APBLOCK_MAJOR << 8},
+#endif
 		{ NULL, 0 }
 	};
 
@@ -825,6 +835,9 @@ asmlinkage void start_kernel(void)
 #if defined(CONFIG_SYSVIPC) || defined(CONFIG_KERNELD)
 	ipc_init();
 #endif
+#if __MPP__
+	mpp_init();
+#endif
 	dquot_init();
 	arch_syms_export();
 	sti();
@@ -917,6 +930,13 @@ static int init(void * unused)
 	/* Start the background pageout daemon. */
 	kernel_thread(kswapd, NULL, 0);
 
+#if CONFIG_AP1000
+	/* Start the async paging daemon. */
+	{
+	  extern int asyncd(void *);	 
+	  kernel_thread(asyncd, NULL, 0);
+	}
+#endif
 
 #ifdef CONFIG_BLK_DEV_INITRD
 	real_root_dev = ROOT_DEV;
