@@ -8,10 +8,14 @@ typedef union sigval {
 	void *sival_ptr;
 } sigval_t;
 
+#ifdef __KERNEL__
+
 typedef union sigval32 {
 	int sival_int;
 	u32 sival_ptr;
 } sigval_t32;
+
+#endif /* __KERNEL__ */
 
 #define SI_MAX_SIZE	128
 #define SI_PAD_SIZE	((SI_MAX_SIZE/sizeof(int)) - 4)
@@ -66,6 +70,8 @@ typedef struct siginfo {
 	} _sifields;
 } siginfo_t;
 
+#ifdef __KERNEL__
+
 typedef struct siginfo32 {
 	int si_signo;
 	int si_errno;
@@ -114,6 +120,8 @@ typedef struct siginfo32 {
 		} _sigpoll;
 	} _sifields;
 } siginfo_t32;
+
+#endif /* __KERNEL__ */
 
 /*
  * How these fields are to be accessed.
@@ -245,6 +253,8 @@ typedef struct sigevent {
 	} _sigev_un;
 } sigevent_t;
 
+#ifdef __KERNEL__
+
 typedef struct sigevent32 {
 	sigval_t sigev_value;
 	int sigev_signo;
@@ -258,6 +268,8 @@ typedef struct sigevent32 {
 		} _sigev_thread;
 	} _sigev_un;
 } sigevent_t32;
+
+#endif /* __KERNEL__ */
 
 #define sigev_notify_function	_sigev_un._sigev_thread._function
 #define sigev_notify_attributes	_sigev_un._sigev_thread._attribute

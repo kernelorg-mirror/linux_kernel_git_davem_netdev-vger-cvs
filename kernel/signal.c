@@ -871,7 +871,7 @@ sys_sigpending(old_sigset_t *set)
 	return copy_to_user(set, &pending, sizeof(*set));
 }
 
-#ifndef __sparc_v9__
+#ifndef __sparc__
 asmlinkage int
 sys_rt_sigaction(int sig, const struct sigaction *act, struct sigaction *oact,
 		 size_t sigsetsize)

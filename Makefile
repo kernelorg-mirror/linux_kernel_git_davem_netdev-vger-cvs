@@ -11,7 +11,7 @@ ARCH := $(shell uname -m | sed -e s/i.86/i386/ -e s/sun4u/sparc64/)
 #
 # NOTE! SMP is experimental. See the file Documentation/SMP.txt
 #
-SMP = 1
+# SMP = 1
 #
 # SMP profiling options
 # SMP_PROF = 1

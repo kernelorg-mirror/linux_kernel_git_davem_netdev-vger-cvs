@@ -1161,7 +1161,7 @@ static int init(void * unused)
 #endif
 
 	setup(1);
-	
+
 	if (open("/dev/console",O_RDWR,0) < 0)
 		printk("Unable to open an initial console.\n");
 
