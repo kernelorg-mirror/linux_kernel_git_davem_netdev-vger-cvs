@@ -3,9 +3,10 @@
  *
  * Copyright (C) 1996 David S. Miller (dm@engr.sgi.com)
  *
- * $Id: indy_mc.c,v 1.2 1998/04/05 11:23:58 ralf Exp $
+ * $Id: indy_mc.c,v 1.2 1998/05/01 01:35:16 ralf Exp $
  */
 #include <linux/init.h>
+#include <linux/kernel.h>
 
 #include <asm/addrspace.h>
 #include <asm/ptrace.h>

@@ -1,11 +1,7 @@
 #
 # Makefile for MIPS-specific library files..
 #
-# Many of these routines are just left over debugging trash of ancient
-# times when I just make my Tyne beep and so ...
-#
-# ...and for when I need to get the DECStation to use the boot prom to
-# do things... Paul M. Antoine.
+# $Id: Makefile,v 1.5 1998/05/04 09:12:51 ralf Exp $
 #
 
 .S.s:
@@ -14,8 +10,8 @@
 	$(CC) $(CFLAGS) -c $< -o $*.o
 
 L_TARGET = lib.a
-L_OBJS	= checksum.o copy_user.o csum.o dump_tlb.o memset.o memcpy.o \
-	  strlen_user.o strncpy_user.o tags.o watch.o
+L_OBJS	= csum_partial.o csum_partial_copy.o dump_tlb.o ide-std.c ide-no.o \
+	  memset.o memcpy.o strlen_user.o strncpy_user.o tags.o watch.o
 
 #
 # Debug console, works without other support from the kernel
