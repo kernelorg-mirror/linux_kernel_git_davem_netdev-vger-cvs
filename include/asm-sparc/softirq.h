@@ -38,6 +38,15 @@ do {	unsigned long flags;				\
 	spin_unlock_irqrestore(&global_bh_lock, flags);	\
 } while(0)
 
+#define remove_bh(nr)					\
+do {	unsigned long flags;				\
+	int ent = nr;					\
+	spin_lock_irqsave(&global_bh_lock, flags);	\
+	bh_base[ent] = NULL;				\
+	bh_mask &= ~(1 << ent);				\
+	spin_unlock_irqrestore(&global_bh_lock, flags);	\
+} while(0)
+
 #define mark_bh(nr)					\
 do {	unsigned long flags;				\
 	spin_lock_irqsave(&global_bh_lock, flags);	\
@@ -96,6 +105,12 @@ do {	int ent = nr;		\
 	bh_base[ent] = routine;	\
 	bh_mask_count[ent] = 0;	\
 	bh_mask |= 1 << ent;	\
+} while(0)
+
+#define release_bh(nr)		\
+do {	int ent = nr;		\
+	bh_base[ent] = NULL;	\
+	bh_mask &= ~(1 << ent);	\
 } while(0)
 
 #define mark_bh(nr)		(bh_active |= (1 << (nr)))

@@ -1,5 +1,5 @@
 static char rcsid[] =
-"$Revision: 1.16 $$Date: 1996/12/08 09:35:08 $";
+"$Revision: 1.17 $$Date: 1997/04/17 21:50:17 $";
 /*
  *  linux/drivers/char/cyclades.c
  *
@@ -24,6 +24,9 @@ static char rcsid[] =
  *   int cy_open(struct tty_struct *tty, struct file *filp);
  *
  * $Log: cyclades.c,v $
+ * Revision 1.17  1997/04/17 21:50:17  jj
+ * Some __init stuff.
+ *
  * Revision 1.16  1996/12/08 09:35:08  davem
  * Merge to 2.1.14 development sources.
  * Note that I have ommitted the new mkdep.c in 2.1.14 as
@@ -2959,13 +2962,17 @@ init_module(void)
 void
 cleanup_module(void)
 {
+    unsigned long flags;
     int i;
 
-
+    save_flags(flags);
+    cli();
+    remove_bh(CYCLADES_BH); 
     if (tty_unregister_driver(&cy_callout_driver))
 	    printk("Couldn't unregister Cyclom callout driver\n");
     if (tty_unregister_driver(&cy_serial_driver))
 	    printk("Couldn't unregister Cyclom serial driver\n");
+    restore_flags(flags);
 
     for (i = 0; i < NR_CARDS; i++) {
         if (cy_card[i].base_addr != 0)
