@@ -14,8 +14,6 @@
  *                -- PMM <pmaydell@chiark.greenend.org.uk>, 05/1998
  */
 
-#include <linux/init.h>    /* for __initfunc() */
-
 /* This function tests for the presence of an address, specially a
  * hardware register address. It is called very early in the kernel
  * initialization process, when the VBR register isn't set up yet. On
@@ -25,7 +23,7 @@
  * a temporary VBR and a vector table for the duration of the test.
  */
 
-__initfunc(int hwreg_present( volatile void *regp ))
+int hwreg_present( volatile void *regp )
 {
     int	ret = 0;
     long	save_sp, save_vbr;
@@ -54,7 +52,7 @@ __initfunc(int hwreg_present( volatile void *regp ))
  * by a bus error handler. Returns 1 if successful, 0 otherwise.
  */
 
-__initfunc(int hwreg_write( volatile void *regp, unsigned short val ))
+int hwreg_write( volatile void *regp, unsigned short val )
 {
 	int		ret;
 	long	save_sp, save_vbr;

@@ -236,8 +236,8 @@ static unsigned char atari_scc_in( void );
 static unsigned char atari_scc_intr( void );
 #endif
 #ifdef CONFIG_AMIGA
-static int amiga_ser_out( unsigned char c );
-static unsigned char amiga_ser_in( void );
+extern int amiga_ser_out( unsigned char c );
+extern unsigned char amiga_ser_in( void );
 #endif
 
 /************************* End of Prototypes **************************/
@@ -1192,35 +1192,3 @@ static unsigned char atari_scc_intr( void )
 }
 
 #endif
-
-
-/* -------------------- Amiga serial I/O -------------------- */
-
-#ifdef CONFIG_AMIGA
-
-static int amiga_ser_out( unsigned char c )
-
-{
-	custom.serdat = c | 0x100;
-	while (!(custom.serdatr & 0x2000))
-		barrier();
-	return( 1 );
-}
-
-
-static unsigned char amiga_ser_in( void )
-
-{
-	unsigned char c;
-	
-	/* XXX: is that ok?? derived from amiga_ser.c... */
-	while( !(custom.intreqr & IF_RBF) )
-		barrier();
-	c = custom.serdatr;
-	/* clear the interrupt, so that another character can be read */
-	custom.intreq = IF_RBF;
-	return( 0 );
-}
-
-#endif
-
