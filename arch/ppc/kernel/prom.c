@@ -1,5 +1,5 @@
 /*
- * $Id: prom.c,v 1.28 1998/05/19 13:04:58 alan Exp $
+ * $Id: prom.c,v 1.29 1998/05/25 22:00:15 geert Exp $
  *
  * Procedures for interfacing to the Open Firmware PROM on
  * Power Macintosh computers.
@@ -195,11 +195,6 @@ prom_print(const char *msg)
 	}
 }
 
-
-#ifdef CONFIG_ALL_PPC
-unsigned char OF_type[16], OF_model[16];
-#endif
-
 /*
  * We enter here early on, when the Open Firmware prom is still
  * handling exceptions and the MMU hash table for us.
@@ -292,20 +287,6 @@ prom_init(int r3, int r4, prom_entry pp)
 			prom_print(RELOC(" done\n"));
 	}
 	RELOC(klimit) = (char *) (mem - offset);
-#ifdef CONFIG_ALL_PPC
-	{
-
-		ihandle prom_root;
-
-		RELOC(prom_root) = call_prom(RELOC("finddevice"), 1, 1, RELOC("/"));
-		call_prom(RELOC("getprop"), 4, 1, RELOC(prom_root),
-			  RELOC("device_type"), RELOC(OF_type),
-			  (void *) 16);
-		call_prom(RELOC("getprop"), 4, 1, RELOC(prom_root),
-			  RELOC("model"), RELOC(OF_model),
-			  (void *) 16);
-	}
-#endif
 }
 
 /*

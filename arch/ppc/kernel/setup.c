@@ -1,5 +1,5 @@
 /*
- * $Id: setup.c,v 1.84 1998/06/10 04:41:32 cort Exp $
+ * $Id: setup.c,v 1.85 1998/06/12 12:58:38 geert Exp $
  * Common prep/pmac/chrp boot and setup code.
  */
 
@@ -515,32 +515,28 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 	extern void setup_pci_ptrs(void);
 #ifndef CONFIG_MBX
 #ifndef CONFIG_MACH_SPECIFIC
+	char *model;
 	/* prep boot loader tells us if we're prep or not */
 	if ( *(unsigned long *)(KERNELBASE) == (0xdeadc0de) )
 	{
 		_machine = _MACH_prep;
 		have_of = 0;
-	} else if ( r3 == 0x61707573 )
+	}
+	/* boot loader will tell us if we're APUS */
+	else if ( r3 == 0x61707573 )
 	{
 		_machine = _MACH_apus;
 		have_of = 0;
 		r3 = 0;
 	} else
 	{
-		/* need to ask OF if we're chrp or pmac */
-		extern unsigned char OF_type[16], OF_model[16];
-		prom_print(OF_type);
-		prom_print(OF_model);
-		if ( !strncmp("chrp", OF_type,4) )
-		{
+		have_of = 1;
+		/* ask the OF info if we're a chrp or pmac */
+		model = get_property(find_path_device("/"), "type", NULL);
+		if ( !strncmp("chrp",model,4) )
 			_machine = _MACH_chrp;
-		}
 		else 
-		{
-		        /*if ( !strncmp("Power Macintosh", type,15) )*/
 			_machine = _MACH_Pmac;
-                }
-		_machine = _MACH_Pmac;
 
 	}
 #endif /* CONFIG_MACH_SPECIFIC */		
@@ -646,7 +642,7 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 		if ( r3 )
 		{
 			initrd_start = r3 + KERNELBASE;
-			initrd_end = r3+ r4 + KERNELBASE;
+			initrd_end = r3 + r4 + KERNELBASE;
 		}
 #endif /* CONFIG_BLK_DEV_INITRD */
 		isa_io_base = CHRP_ISA_IO_BASE;
@@ -707,7 +703,6 @@ identify_machine(unsigned long r3, unsigned long r4, unsigned long r5,
 		*(char *)(r7+KERNELBASE) = 0;
 		strcpy(cmd_line, (char *)(r6+KERNELBASE));
 	}
-
 #endif /* CONFIG_MBX */
 	return 0;
 }

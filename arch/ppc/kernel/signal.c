@@ -1,6 +1,8 @@
 /*
  *  linux/arch/ppc/kernel/signal.c
  *
+ *  $Id$
+ *
  *  PowerPC version 
  *    Copyright (C) 1995-1996 Gary Thomas (gdt@linuxppc.org)
  *

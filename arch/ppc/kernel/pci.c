@@ -1,5 +1,5 @@
 /*
- * $Id: pci.c,v 1.28 1998/05/12 13:40:54 geert Exp $
+ * $Id: pci.c,v 1.29 1998/05/17 23:07:24 paulus Exp $
  * Common pmac/prep/chrp pci routines. -- Cort
  */
 
@@ -58,18 +58,32 @@ extern int pmac_pcibios_write_config_word(unsigned char bus, unsigned char dev_f
 extern int pmac_pcibios_write_config_dword(unsigned char bus, unsigned char dev_fn,
 					   unsigned char offset, unsigned int val);
 
-extern int chrp_pcibios_read_config_byte(unsigned char bus, unsigned char dev_fn,
+extern int gg_pcibios_read_config_byte(unsigned char bus, unsigned char dev_fn,
 					 unsigned char offset, unsigned char *val);
-extern int chrp_pcibios_read_config_word(unsigned char bus, unsigned char dev_fn,
+extern int gg_pcibios_read_config_word(unsigned char bus, unsigned char dev_fn,
 					 unsigned char offset, unsigned short *val);
-extern int chrp_pcibios_read_config_dword(unsigned char bus, unsigned char dev_fn,
+extern int gg_pcibios_read_config_dword(unsigned char bus, unsigned char dev_fn,
 					  unsigned char offset, unsigned int *val);
-extern int chrp_pcibios_write_config_byte(unsigned char bus, unsigned char dev_fn,
+extern int gg_pcibios_write_config_byte(unsigned char bus, unsigned char dev_fn,
 					  unsigned char offset, unsigned char val);
-extern int chrp_pcibios_write_config_word(unsigned char bus, unsigned char dev_fn,
+extern int gg_pcibios_write_config_word(unsigned char bus, unsigned char dev_fn,
 					  unsigned char offset, unsigned short val);
-extern int chrp_pcibios_write_config_dword(unsigned char bus, unsigned char dev_fn,
+extern int gg_pcibios_write_config_dword(unsigned char bus, unsigned char dev_fn,
 					   unsigned char offset, unsigned int val);
+
+extern int raven_pcibios_read_config_byte(unsigned char bus, unsigned char dev_fn,
+					 unsigned char offset, unsigned char *val);
+extern int raven_pcibios_read_config_word(unsigned char bus, unsigned char dev_fn,
+					 unsigned char offset, unsigned short *val);
+extern int raven_pcibios_read_config_dword(unsigned char bus, unsigned char dev_fn,
+					  unsigned char offset, unsigned int *val);
+extern int raven_pcibios_write_config_byte(unsigned char bus, unsigned char dev_fn,
+					  unsigned char offset, unsigned char val);
+extern int raven_pcibios_write_config_word(unsigned char bus, unsigned char dev_fn,
+					  unsigned char offset, unsigned short val);
+extern int raven_pcibios_write_config_dword(unsigned char bus, unsigned char dev_fn,
+					   unsigned char offset, unsigned int val);
+
 
 extern int prep_pcibios_read_config_byte(unsigned char bus, unsigned char dev_fn,
 					 unsigned char offset, unsigned char *val);
@@ -140,7 +154,7 @@ __initfunc(void pcibios_init(void))
 __initfunc(void
 	   setup_pci_ptrs(void))
 {
-#ifndef CONFIG_MBX  
+#ifndef CONFIG_MBX
 	switch (_machine) {
 	case _MACH_prep:
 		ptr_pcibios_read_config_byte = prep_pcibios_read_config_byte;
@@ -159,12 +173,25 @@ __initfunc(void
 		ptr_pcibios_write_config_dword = pmac_pcibios_write_config_dword;
 		break;
 	case _MACH_chrp:
-		ptr_pcibios_read_config_byte = chrp_pcibios_read_config_byte;
-		ptr_pcibios_read_config_word = chrp_pcibios_read_config_word;
-		ptr_pcibios_read_config_dword = chrp_pcibios_read_config_dword;
-		ptr_pcibios_write_config_byte = chrp_pcibios_write_config_byte;
-		ptr_pcibios_write_config_word = chrp_pcibios_write_config_word;
-		ptr_pcibios_write_config_dword = chrp_pcibios_write_config_dword;
+		if ( !strncmp("MOT",
+			      get_property(find_path_device("/"), "model", NULL),3) )
+		{
+			ptr_pcibios_read_config_byte = raven_pcibios_read_config_byte;
+			ptr_pcibios_read_config_word = raven_pcibios_read_config_word;
+			ptr_pcibios_read_config_dword = raven_pcibios_read_config_dword;
+			ptr_pcibios_write_config_byte = raven_pcibios_write_config_byte;
+			ptr_pcibios_write_config_word = raven_pcibios_write_config_word;
+			ptr_pcibios_write_config_dword = raven_pcibios_write_config_dword;
+		}
+		else
+		{
+			ptr_pcibios_read_config_byte = gg_pcibios_read_config_byte;
+			ptr_pcibios_read_config_word = gg_pcibios_read_config_word;
+			ptr_pcibios_read_config_dword = gg_pcibios_read_config_dword;
+			ptr_pcibios_write_config_byte = gg_pcibios_write_config_byte;
+			ptr_pcibios_write_config_word = gg_pcibios_write_config_word;
+			ptr_pcibios_write_config_dword = gg_pcibios_write_config_dword;
+		}
 		break;
 	default:
 		printk("setup_pci_ptrs(): unknown machine type!\n");
